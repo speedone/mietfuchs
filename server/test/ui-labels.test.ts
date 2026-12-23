@@ -68,6 +68,7 @@ test('Die Ausnahmen sind noch nötig', () => {
 // abgelöst hat, in keiner Meldung und keiner Anleitung mehr zitiert werden (Durchsicht K4). Eine ganze Beschriftung statt
 // eines Teilstrings zu verlangen ist nicht robust: Viele Zitate nennen den Anfang einer Option („Mieter heizt selbst“).
 const RETIRED = [
+  'Akte (Dokumente)', // #1168: „Akte öffnen“
   'Übernehmen', 'Hinzufügen', 'Umstellen', 'Tausch speichern', '+ Wohnung hinzufügen', '+ Mietverhältnis hinzufügen', '+ Zähler hinzufügen',
   '+ Kostenposition manuell erfassen', '+ Zahlung erfassen', '+ weitere Heizanlage',
   'Ablesung speichern', 'Lieferung speichern', 'Lieferung eintragen', 'Mieterwechsel durchführen', 'Zeitraum wechseln',

@@ -36,8 +36,10 @@ import { localToday } from '../periodForm'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useOptionalProperty, withProperty } from '../property'
 import { isFresh, useLoad } from '../useLoad'
+import { OpenFileButton, TenantName } from '../tenancyFileContext'
 import { useSaving } from '../useSaving'
 import {
+  nodeFile,
   archiveRowKey, archiveTableSpec, canHoldFolders, createdFolderId, documentNodeOf, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, documentPlaces, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, folderListSpec, folderRows, folderSheet, kindsOf, moveTargets, nodePath, placeBody,
   readUnterlagenState, searchArchive, searchTenancies, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
   type Hit, type MoveTarget, type TenancyHit, type UnterlagenState,
@@ -466,6 +468,7 @@ function FolderPanel({ node, path, jump, lockOf, wait, onSelect, onAdd, onPacks,
   renderRows: (view: TableView<Hit>) => ReactNode
 }) {
   const [dragOver, setDragOver] = useState(false)
+  const file = nodeFile(node, path.find((n) => n.kind === 'property')?.label ?? node.label)
   // Schaden oder Arbeit (#892): Der Ordner steht auch ohne Datei; Beschreibung und Stand stehen auf „Ausstattung & Wartung“.
   const record = node.kind === 'damage' && node.anchor.damageId !== null ? { kind: 'damage' as const, id: node.anchor.damageId }
     : node.kind === 'work' && node.anchor.workId !== null ? { kind: 'work' as const, id: node.anchor.workId } : null
@@ -494,6 +497,7 @@ function FolderPanel({ node, path, jump, lockOf, wait, onSelect, onAdd, onPacks,
       <PathLine path={path} onSelect={onSelect} />
       <div className="row flex-wrap gap-2 mb-2">
         <a className="btn small secondary" href={zipHref({ node: node.id })} download>Als ZIP</a>
+        {file && <OpenFileButton target={file} />}
         {node.kind === 'tenancy' && <button type="button" className="btn small secondary" onClick={onPacks}>Mappe für die Abrechnung</button>}
         {record && recordProperty && onOpenRecord && (
           <button type="button" className="btn small secondary" onClick={() => onOpenRecord(recordProperty, record)}>{record.kind === 'damage' ? (node.request ? 'Meldung öffnen' : 'Schaden öffnen') : 'Arbeit öffnen'}</button>
@@ -891,7 +895,7 @@ function DiscardPanel({ documents, busy, onDelete }: { documents: readonly Store
           <tbody>
             {list.map((d) => (
               <tr key={d.tenancyId}>
-                <td data-label="Mietverhältnis">{d.tenantName}<div className="muted cell-sub">{d.unitName} · {d.propertyName}</div></td>
+                <td data-label="Mietverhältnis"><TenantName tenancyId={d.tenancyId} name={d.tenantName} propertyId={d.propertyId} /><div className="muted cell-sub">{d.unitName} · {d.propertyName}</div></td>
                 <td data-label="Ausgezogen">{fmtDate(d.end)}</td>
                 <td data-label="Fristen abgelaufen seit">{fmtDate(d.from)}</td>
                 <td data-label="Dokumente" className="num">{d.documents}</td>

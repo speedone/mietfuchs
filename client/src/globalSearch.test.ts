@@ -1,7 +1,7 @@
 // Globale Suche (#1060): Seiten und Lexikon im Client, Gruppen in fester Reihenfolge, „Alle … anzeigen“, Kontext,
 // „Öffnet: …“ und das Sprungziel je Art.
 import { describe, expect, it } from 'vitest'
-import type { SearchHit, SearchResponse } from '../../shared/search.ts'
+import type { SearchHit, SearchResponse, SearchTier } from '../../shared/search.ts'
 import { contextText, hitCount, jumpOf, listEntries, localSearch, opensSearch, searchSections, shortcutLabel, targetText, BADGES, type SearchItem } from './globalSearch'
 
 const hit = (over: Partial<SearchHit> & Pick<SearchHit, 'kind' | 'id'>): SearchHit => ({ propertyId: 'p1', propertyName: 'Lindenweg 12', title: 'Titel', detail: '', tier: 4, ...over })
@@ -38,6 +38,15 @@ describe('Gruppen', () => {
     expect(sections.map((s) => s.label)).toEqual(['Mietverhältnisse', 'Kostenpositionen', 'Seiten und Lexikon'])
     expect(hitCount(sections)).toBe(8 + local.length)
   })
+  it('trifft die Suche den Namen eines Objekts besser als Mieter und Wohnungen, steht das Objekt zuerst (#1168)', () => {
+    const of = (property: SearchTier, tenancy: SearchTier) => searchSections(response([
+      { kind: 'tenancy', total: 1, hits: [hit({ kind: 'tenancy', id: 't1', tier: tenancy })] },
+      { kind: 'unit', total: 1, hits: [hit({ kind: 'unit', id: 'u1', tier: 4 })] },
+      { kind: 'property', total: 1, hits: [hit({ kind: 'property', id: 'p1', tier: property })] },
+    ]), []).map((s) => s.key)
+    expect(of(0, 4)).toEqual(['property', 'tenancy', 'unit'])
+    expect(of(2, 2)).toEqual(['tenancy', 'unit', 'property'])
+  })
   it('je Gruppe fünf, dann „Alle … anzeigen“; aufgeklappt alle', () => {
     const closed = listEntries(sections, new Set())
     const costs = closed[1] ?? []
@@ -64,7 +73,7 @@ describe('Zeile und Ziel', () => {
   it('„Öffnet: …“ nennt Seite, Reiter, Zeitraum und Objekt', () => {
     const label = (_p: string | null, key: string) => (key === '2026-01' ? '2026' : key)
     expect(targetText(hit({ kind: 'costItem', id: 'c1', period: '2026-01' }), label)).toBe('Kosten › Positionen 2026 · Lindenweg 12')
-    expect(targetText(t, label)).toBe('Stammdaten › Mietverhältnisse · Lindenweg 12')
+    expect(targetText(t, label)).toBe('Akte des Mieters · Lindenweg 12')
     expect(targetText(hit({ kind: 'payment', id: 'z', calendarYear: 2025 }), label)).toBe('Mietkonto › Zahlungen 2025 · Lindenweg 12')
     expect(targetText(hit({ kind: 'receipt', id: 'a.pdf', inInbox: true }), label)).toBe('Eingang · Lindenweg 12')
     expect(targetText(hit({ kind: 'receipt', id: 'a.pdf' }), label)).toBe('Unterlagen › Nach Kostenart · Lindenweg 12')
@@ -72,8 +81,8 @@ describe('Zeile und Ziel', () => {
     expect(targetText(page, label)).toBe('Zähler')
   })
   it('Sprungziele: dieselben wie „Hier beheben →“, neue nur für Zahlung, Gerät und Dokument', () => {
-    expect(jumpOf(t)).toEqual({ via: 'page', propertyId: 'p1', target: 'stammdaten', focus: { kind: 'tenancy', id: 't1' } })
-    expect(jumpOf(hit({ kind: 'property', id: 'p1' }))).toEqual({ via: 'page', propertyId: 'p1', target: 'stammdaten:objekt', focus: null })
+    expect(jumpOf(t)).toEqual({ via: 'tenancyFile', tenancyId: 't1', propertyId: 'p1', name: 'Jürgen Müller' })
+    expect(jumpOf(hit({ kind: 'property', id: 'p1' }))).toEqual({ via: 'propertyFile', propertyId: 'p1', name: 'Titel' })
     expect(jumpOf(hit({ kind: 'costItem', id: 'c1', period: '2026-01' }))).toEqual({ via: 'page', propertyId: 'p1', period: '2026-01', target: 'kosten', focus: { kind: 'costItem', id: 'c1' } })
     expect(jumpOf(hit({ kind: 'payment', id: 'z1', period: '2025-01', calendarYear: 2025 }))).toEqual({ via: 'page', propertyId: 'p1', period: '2025-01', calendarYear: 2025, target: 'mietkonto:zahlungen', focus: { kind: 'payment', id: 'z1' } })
     // Abrechnungszeitraum nur mitwechseln, wenn er das Kalenderjahr ist (Durchsicht des Entwurfs, M4)

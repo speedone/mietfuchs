@@ -58,6 +58,7 @@ import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
 import DisclosureButton from '../components/DisclosureButton'
 import UnitProfile from '../components/UnitProfile'
 import { showInArchive } from '../unterlagenView'
+import { OpenFileButton, PlaceName } from '../tenancyFileContext'
 
 type View = MaintenanceTab
 // Die Reiter über den Baustein Tabs (#991); der gewählte gilt je Sitzung. Eine gemerkte Kennung der früheren Reiter leitet
@@ -111,7 +112,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     // Offene Meldungen (#893): Die Karte steht oben im Reiter „Anstehend“.
     if (focus.kind === 'requests') { setRequestsJump(true); onFocusDone?.(); return }
     if (focus.kind === 'dutyDone') setJump({ kind: 'done', ids: focus.ids })
-    else if (focus.kind === 'duties') { if (focus.group) setJump({ kind: 'group', key: focus.group }) }
+    else if (focus.kind === 'duties') { if (focus.group) setJump({ kind: 'group', key: focus.group }); else if (focus.id) setJump({ kind: 'row', id: focus.id }) }
     else setJump({ kind: focus.kind, id: focus.id })
     onFocusDone?.()
   }, [focus, onFocusDone, setView])
@@ -246,7 +247,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
 
   const renderDevice = ({ eq, history, area }: EquipmentTableRow) => (
     <tr key={eq.id} {...devices.rowProps(eq.id)}>
-      {devicesGrouped && <td data-label="Wo">{area.title}</td>}
+      {devicesGrouped && <td data-label="Wo"><PlaceName unitId={eq.unitId} propertyId={eq.propertyId} text={area.title} /></td>}
       <td data-label="Art">{kindSpec(eq.kind).label}</td>
       <td data-label="Bezeichnung">
         {eq.label}
@@ -426,7 +427,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
                 const areaMeters = area.unitId === null ? [] : meters.filter((m) => m.unitId === area.unitId)
                 return (
                   // „+ Gerät anlegen“ steht einmal im Seitenkopf; den Ort wählt das Feld „Wo“ (#991, ein Ort je Aktion)
-                  <Card key={area.key} title={area.title}>
+                  <Card key={area.key} title={area.title} aside={property && <OpenFileButton target={area.unitId === null ? { propertyId: property.id, name: property.name } : { unitId: area.unitId, propertyId: property.id, name: ownUnits.find((u) => u.id === area.unitId)?.name ?? area.title }} />}>
                     {area.rows.length === 0
                       ? <p className="muted m-0">Noch nichts eingetragen; oben rechts mit „+ Gerät anlegen“.</p>
                       : deviceTable(`Ausstattung: ${area.title}`, rows)}

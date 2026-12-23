@@ -1382,7 +1382,9 @@ export type RentStatement = {
   // #1140, „Stand des Mietverhältnisses“: was dasselbe Konto außer dem Rückstand sagt, auch ohne Zeile im Jahr (vor dem Jahr
   // ausgezogen): nicht mehr einzeln einforderbar, laut Ratenvereinbarung gestundet, Endsaldo zum 31.12. (positiv: mehr gezahlt
   // als Soll). `null`: kein geführtes Konto, dann ist auch „kein Rückstand“ keine Auskunft.
-  account: { notDemandableCents: number; deferredCents: number; closingBalanceCents: number } | null
+  // `notDemandable` (#1213): derselbe Betrag je Grund wie in `row`, auch ohne sie; `inStatement` steckt schon im Saldo einer
+  // Abrechnung und darf neben ihr nicht noch einmal stehen.
+  account: { notDemandableCents: number; notDemandable?: NotDemandable[]; deferredCents: number; closingBalanceCents: number } | null
   // #1140, was dasselbe Blatt über die Erfassung sagt, auch ohne geführtes Konto. Gezählt sind wie im Konto Buchungen bis zum
   // 31.12. des Jahres.
   recording: {

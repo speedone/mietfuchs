@@ -19,6 +19,7 @@ import { rulesOf } from '../../../shared/period.ts'
 import { andList } from '../../../shared/wording.ts'
 import { filesByItem } from '../receipts'
 import { softBreak } from '../softBreak'
+import { PropertyName } from '../tenancyFileContext'
 import { overviewRow, overviewSubtitle, sortByUrgency, splitQuiet, upcomingOfAll, type OverviewUpcomingRow, type PropertyLoad } from '../propertyOverview'
 import { BACKUP_TARGET } from '../jumpTargets'
 import PageHeader from '../components/PageHeader'
@@ -169,7 +170,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
             {shownRows.map((r) => (
               <tr key={r.propertyId} data-row={r.propertyId}>
                 <td data-label="Objekt">
-                  {softBreak(r.name)}
+                  <PropertyName propertyId={r.propertyId} name={softBreak(r.name)} />
                   {r.propertyId === property?.id && <div className="muted cell-sub">gewähltes Objekt</div>}
                   {r.archived && <div className="muted cell-sub">{r.archived}</div>}
                 </td>

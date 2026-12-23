@@ -58,7 +58,7 @@ test('Treffer in Gruppen mit Kontext, Zahl und „Öffnet: …“; das gewählte
   expect(within(list).getAllByRole('option')[2]?.textContent).toMatch(/412,00\s€$/)
   // 9 vom Server, dazu Seiten und Lexikon
   expect(Number(/^(\d+) Treffer$/.exec(screen.getByRole('status').textContent ?? '')?.[1])).toBeGreaterThanOrEqual(9)
-  expect(screen.getByText('Öffnet: Stammdaten › Mietverhältnisse · Lindenweg 12')).toBeTruthy()
+  expect(screen.getByText('Öffnet: Akte des Mieters · Lindenweg 12')).toBeTruthy()
   expect(box.getAttribute('aria-expanded')).toBe('true')
   expect(box.getAttribute('aria-activedescendant')).toBeNull()
 })
@@ -70,7 +70,7 @@ test('Pfeil runter wählt, Enter öffnet; der Fuß folgt der Wahl', async () => 
   fireEvent.keyDown(box, { key: 'ArrowDown' })
   const active = box.getAttribute('aria-activedescendant') ?? expect.fail('kein aktiver Eintrag')
   expect(document.getElementById(active)?.textContent).toContain('Petra Müller')
-  expect(screen.getByText('Öffnet: Stammdaten › Mietverhältnisse · Am Bach 3')).toBeTruthy()
+  expect(screen.getByText('Öffnet: Akte des Mieters · Am Bach 3')).toBeTruthy()
   fireEvent.keyDown(box, { key: 'ArrowUp' })
   fireEvent.keyDown(box, { key: 'ArrowUp' })
   expect(document.getElementById(box.getAttribute('aria-activedescendant') ?? '')?.textContent).not.toContain('Petra Müller')

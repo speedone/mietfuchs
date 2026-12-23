@@ -34,7 +34,7 @@
     "package:linux": "node scripts/package-linux.mjs",
     "test:server": "npm --prefix server test",
     "test:client": "npm --prefix client test",
-    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck && node scripts/typecheck-desktop.mjs",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck && npm --prefix client run typecheck:server && node scripts/typecheck-desktop.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "browser-check": "node scripts/browser-check.mjs",
     "desktop": "npm --prefix desktop start"

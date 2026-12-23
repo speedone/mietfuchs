@@ -13,6 +13,7 @@ import type { DocumentKind } from '../../shared/types.ts'
 import { centsSearchText, foldSearch, matchesWords, searchWords } from '../../shared/search.ts'
 import { fmtDate } from './api'
 import type { TableSpec } from './tableView'
+import type { FileTarget } from './tenancyFileContext'
 
 export type Hit = { entry: ArchiveEntry; path: string[]; nodeId: string }
 
@@ -419,4 +420,13 @@ export function folderSheet(path: readonly Pick<ArchiveNode, 'kind' | 'label'>[]
     place: path.find((n) => n.kind === 'property')?.label ?? '',
     context: folders.length > 1 ? [{ label: 'Ordner', value: folders.map((n) => n.label).join(' › ') }] : [],
   }
+}
+
+// Die Akte zu einem Ordner (#1168): am Objekt und an „Haus allgemein“ die des Objekts, an Wohnung und Mietverhältnis deren eigene
+export function nodeFile(node: Pick<ArchiveNode, 'kind' | 'label' | 'anchor'>, propertyName: string): FileTarget | null {
+  const { propertyId, unitId, tenancyId } = node.anchor
+  if (node.kind === 'tenancy' && tenancyId !== null) return { tenancyId, propertyId, name: tenancyLabelName(node.label) }
+  if (propertyId === null) return null
+  if (node.kind === 'unit' && unitId !== null) return { unitId, propertyId, name: node.label }
+  return node.kind === 'property' || node.kind === 'common' ? { propertyId, name: propertyName } : null
 }

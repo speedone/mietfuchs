@@ -3,6 +3,7 @@ import type { Property } from '../types'
 import { PROPERTY_KIND_LABELS } from '../types'
 import { useProperty, useSwitchProperty } from '../property'
 import { propertyName } from '../propertyView'
+import { PropertyName } from '../tenancyFileContext'
 import Card from './Card'
 import Table from './Table'
 import NewPropertyDrawer, { useOpenNewProperty } from './NewPropertyDrawer'
@@ -59,7 +60,7 @@ export function OtherPropertiesView({ current, others, onCreate, onSwitch }: {
           <tbody>
             {others.map((p) => (
               <tr key={p.id}>
-                <td data-label="Bezeichnung">{propertyName(p)}</td>
+                <td data-label="Bezeichnung"><PropertyName propertyId={p.id} name={propertyName(p)} /></td>
                 <td data-label="Art">{PROPERTY_KIND_LABELS[p.kind]}</td>
                 <td data-label="Adresse">{p.address.trim() || '-'}</td>
                 <td className="actions no-print">

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Notiz am Mietverhältnis zum Lesen (#886): Bisher stand sie nur im Formular „Mietverhältnis bearbeiten“. Die Zeile trägt
 // „Notiz lesen“, das Fenster zeigt den Text ohne Formular, „Bearbeiten“ darin öffnet das Formular des Mietverhältnisses.
+import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Tenancy, Unit } from '../types'
@@ -9,6 +10,8 @@ import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Stammdaten from './Stammdaten'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
+import { TenancyFileHost, type FileTarget } from '../tenancyFileContext'
+import type { JumpTarget } from '../focus'
 
 vi.setConfig({ testTimeout: 20000 })
 
@@ -18,11 +21,27 @@ const tenancy = (id: string, notes?: string): Tenancy => ({
   prepayments: [], prepaymentOverrides: {}, baseRents: [], ...(notes !== undefined ? { notes } : {}),
 })
 
+// Was der Server als Mietverhältnisse liefert (die Akte lädt selbst)
+let served: Tenancy[] = []
+// Stammdaten mit der Akte wie in der App: Der Sprung daraus kommt als `focus` zurück.
+function Page({ tenancies }: { tenancies: Tenancy[] }) {
+  const [file, setFile] = useState<FileTarget | null>(null)
+  const [focus, setFocus] = useState<JumpTarget | null>(null)
+  return (
+    <TenancyFileHost target={file} onTarget={setFile} onJump={(_, j) => setFocus(j.focus)}>
+      <Stammdaten units={UNITS} tenancies={tenancies} settings={null} reload={async () => {}} focus={focus} onFocusDone={() => setFocus(null)} />
+    </TenancyFileHost>
+  )
+}
+
 beforeEach(() => {
+  served = []
   vi.stubGlobal('fetch', async (url: string) => {
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
+    if (path === '/api/tenancies') return json(served)
+    if (path === '/api/units') return json(UNITS)
     return json([])
   })
 })
@@ -53,15 +72,16 @@ test('„Notiz lesen“ nur mit Notiz; Lesen ohne Formular, „Bearbeiten“ öf
 })
 
 test('Durchsicht S1: „Notiz bearbeiten“ in der Akte klappt im Formular auf und setzt den Fokus aufs Notizfeld; ✎ wie bisher nicht', async () => {
+  served = [tenancy('a', 'Schlüssel 2 beim Nachbarn.')]
   render(
     <PeriodProvider><PropertyProvider><UIProvider>
-      <Stammdaten units={UNITS} tenancies={[tenancy('a', 'Schlüssel 2 beim Nachbarn.')]} settings={null} reload={async () => {}} />
+      <Page tenancies={served} />
     </UIProvider></PropertyProvider></PeriodProvider>,
   )
   fireEvent.click(await screen.findByRole('button', { name: /Mehr/ }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Akte (Dokumente)' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Akte öffnen' }))
   const akte = await screen.findByRole('dialog', { name: 'Akte: Mieter a' })
-  fireEvent.click(within(akte).getByRole('button', { name: '✎ Bearbeiten: Notiz' }))
+  fireEvent.click(await within(akte).findByRole('button', { name: '✎ Bearbeiten: Notiz' }))
   const form = await screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
   const field = within(form).getByDisplayValue('Schlüssel 2 beim Nachbarn.')
   expect((field.closest('details') as HTMLDetailsElement).open).toBe(true)
@@ -75,21 +95,17 @@ test('Durchsicht S1: „Notiz bearbeiten“ in der Akte klappt im Formular auf u
 })
 
 test('Akte: die Notiz steht lesbar darin, „Notiz bearbeiten“ ist ein eigener Knopf; ohne Notiz kein Abschnitt', async () => {
-  const edits: string[] = []
-  const { unmount } = render(<UIProvider>
-    <TenancyFileDrawer tenancy={tenancy('a', 'Schlüssel 2\nbeim Nachbarn.')} unit={{ id: 'eg', name: 'EG' }} propertyId="objekt-1" propertyName="A"
-      depositLine="Keine Kaution vereinbart." onOpenDeposit={() => {}} onClose={() => {}} onEditNote={() => edits.push('a')} />
-  </UIProvider>)
+  const jumps: unknown[] = []
+  served = [tenancy('a', 'Schlüssel 2\nbeim Nachbarn.'), tenancy('b')]
+  const { unmount } = render(<UIProvider><TenancyFileDrawer tenancyId="a" name="Mieter a" propertyId="objekt-1" onClose={() => {}} onJump={(j) => jumps.push(j.focus)} /></UIProvider>)
   const akte = await screen.findByRole('dialog', { name: 'Akte: Mieter a' })
-  const section = within(akte).getByRole('region', { name: 'Notiz' })
+  const section = await within(akte).findByRole('region', { name: 'Notiz' })
   expect(within(section).getByText(/Schlüssel 2/).textContent).toBe('Schlüssel 2\nbeim Nachbarn.')
   fireEvent.click(within(section).getByRole('button', { name: '✎ Bearbeiten: Notiz' }))
-  expect(edits).toEqual(['a'])
+  expect(jumps).toEqual([{ kind: 'tenancyNote', tenancyId: 'a' }])
   unmount()
-  render(<UIProvider>
-    <TenancyFileDrawer tenancy={tenancy('b')} unit={{ id: 'eg', name: 'EG' }} propertyId="objekt-1" propertyName="A"
-      depositLine="Keine Kaution vereinbart." onOpenDeposit={() => {}} onClose={() => {}} onEditNote={() => {}} />
-  </UIProvider>)
+  render(<UIProvider><TenancyFileDrawer tenancyId="b" name="Mieter b" propertyId="objekt-1" onClose={() => {}} onJump={() => {}} /></UIProvider>)
   const other = await screen.findByRole('dialog', { name: 'Akte: Mieter b' })
+  await within(other).findByRole('region', { name: 'Eckdaten' })
   expect(within(other).queryByRole('region', { name: 'Notiz' })).toBeNull()
 })

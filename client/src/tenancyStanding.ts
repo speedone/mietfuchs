@@ -16,6 +16,7 @@
 // keine Bitte um Zahlung und keine Unterschrift, nennt keine Rechtsfolge und spricht von Mieter und Vermieter, nicht von „Ihnen“.
 import { depositState } from '../../shared/deposit.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
+import { statedInSettlement } from '../../shared/notDemandable.ts'
 import { fmtDate, fmtEuro } from './api'
 import { depositStatusLabel, formWithoutMoney } from './depositForm'
 import { arrearsPlanLine, RATE_STATE_LABELS } from './installmentForm'
@@ -67,7 +68,16 @@ function runs(list: readonly { month: string; cents: number }[]): { months: stri
   return out
 }
 
-function rentSection(i: TenancyStandingInput): StandingSection {
+// Offene Vorauszahlungen, die nur noch über eine Abrechnung laufen und dort noch nicht stehen (#1213): Was die erteilte
+// Abrechnung schon im Saldo führt, steht als Nachzahlung da und bliebe hier auch nach deren Bezahlung stehen.
+export function notInStatementCents(s: Pick<RentStatementView['statement'], 'row' | 'account'>): number {
+  if (s.account === null) return 0
+  return Math.max(0, s.account.notDemandableCents - statedInSettlement(s.account.notDemandable ?? s.row?.notDemandable ?? []))
+}
+
+// Auch für die Akte (#1168, tenancyFile.ts): Sie zeigt dieselben Sätze, wo ein Stand fehlt oder nur zum Teil gilt.
+// `here`: wo der Leser den Stand sucht; das Druckblatt spricht von sich, die Akte nicht.
+export function rentSection(i: Pick<TenancyStandingInput, 'view' | 'tenancy' | 'property'>, here = 'auf diesem Blatt'): StandingSection {
   const s = i.view.statement
   const asOf = asOfOf(i)
   const { row, account, recording } = s
@@ -76,7 +86,7 @@ function rentSection(i: TenancyStandingInput): StandingSection {
   // Vor dem Jahr ausgezogen gibt es keine Zeile; dann sagt nur die Angabe am Objekt, ob ein anderes Programm die Mieten führt.
   const from = i.property?.rentElsewhereFrom
   const goneElsewhere = row === null && from !== undefined && i.tenancy.end !== null && i.tenancy.end.slice(0, 7) >= from
-  if ((row && fullyElsewhere(row)) || (account === null && goneElsewhere)) return only('Die Mieten dieses Mietverhältnisses werden in einem anderen Programm geführt. Ihr Stand steht nicht auf diesem Blatt.')
+  if ((row && fullyElsewhere(row)) || (account === null && goneElsewhere)) return only(`Die Mieten dieses Mietverhältnisses werden in einem anderen Programm geführt. Ihr Stand steht nicht ${here}.`)
   if (account === null && i.tenancy.start > asOf) {
     const starts = `Das Mietverhältnis beginnt am ${fmtDate(i.tenancy.start)}.`
     if (recording.rentReceivedCents <= 0) return only(from !== undefined && i.tenancy.start.slice(0, 7) >= from ? `${starts} Die Mieten werden in einem anderen Programm geführt.` : `${starts} Fällige Mieten gibt es noch nicht.`)
@@ -88,7 +98,7 @@ function rentSection(i: TenancyStandingInput): StandingSection {
   if (row && withoutRentAfterTransfer(row) && row.paidYearCents === 0 && s.openTotalCents === 0 && (account === null || account.closingBalanceCents === 0)) return only(transferred.join(' '))
   if (row && account && row.sollYearCents === 0 && row.paidYearCents === 0 && s.openTotalCents === 0 && account.closingBalanceCents === 0) return only('Für dieses Mietverhältnis ist keine Miete hinterlegt.')
   // Ohne jede Mietzahlung im Objekt ist „offen“ keine Auskunft: Erfasst hat sie niemand, und frühere Jahre zählt das Konto nicht.
-  if (!recording.rentRecorded) return only('Für dieses Objekt sind keine Mietzahlungen erfasst. Ob Mieten offen sind, steht deshalb nicht auf diesem Blatt.')
+  if (!recording.rentRecorded) return only(`Für dieses Objekt sind keine Mietzahlungen erfasst. Ob Mieten offen sind, steht deshalb nicht ${here}.`)
   if (account === null) return only('Für dieses Mietverhältnis sind keine Mieten erfasst.')
 
   const elsewhere = row?.rentElsewhere !== undefined || goneElsewhere
@@ -97,7 +107,8 @@ function rentSection(i: TenancyStandingInput): StandingSection {
   if (row && i.view.depositRentCents > 0) rows.push(['davon aus der Kaution', fmtEuro(i.view.depositRentCents)])
   rows.push([`Rückstand aus fälligen Monaten${elsewhere ? ', soweit hier erfasst' : ''}`, fmtEuro(s.openTotalCents)])
   if (account.deferredCents > 0) rows.push(['Laut Ratenvereinbarung gestundet, zählt nicht als Rückstand', fmtEuro(account.deferredCents)])
-  if (account.notDemandableCents > 0) rows.push(['Vorauszahlungen, nicht mehr einzeln einforderbar (über die Abrechnung)', fmtEuro(account.notDemandableCents)])
+  const notInStatement = notInStatementCents(s)
+  if (notInStatement > 0) rows.push(['Vorauszahlungen, nicht mehr einzeln einforderbar (über die Abrechnung)', fmtEuro(notInStatement)])
   let awaited = false
   for (const mo of s.months) {
     const cents = mo.openCents - (mo.deferredCents ?? 0)
@@ -105,7 +116,7 @@ function rentSection(i: TenancyStandingInput): StandingSection {
     awaited = true
     rows.push([`${monthLabel(mo.month)}, fällig seit ${fmtDate(mo.dueOn)}, zählt noch nicht als Rückstand`, fmtEuro(cents)])
   }
-  // Der Endsaldo gleicht eine Vorauszahlung mit einem offenen Monat aus. Ist beides da, stehen die gezahlten Monate selbst.
+  // Der Endsaldo gleicht eine Vorauszahlung mit einem offenen Monat aus, auch mit einem, der schon in der Abrechnung steckt. Ist beides da, stehen die gezahlten Monate selbst.
   const open = awaited || s.openTotalCents > 0 || account.deferredCents > 0 || account.notDemandableCents > 0
   if (open && recording.prepaid.length > 0) {
     for (const r of runs(recording.prepaid)) rows.push([`Schon gezahlt für ${monthSpanText(r.months)}`, fmtEuro(r.cents)])

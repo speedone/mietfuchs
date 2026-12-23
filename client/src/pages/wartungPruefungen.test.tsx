@@ -9,6 +9,7 @@ import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment } from '../../../shared/types.ts'
 import type { Unit } from '../types'
 import { press } from '../testing/keys'
+import { TenancyFileHost, type FileTarget } from '../tenancyFileContext'
 import Wartung from './Wartung'
 
 const units = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participates: true }] as Unit[]
@@ -21,8 +22,10 @@ const duty = (over: Partial<DutyListItem>): DutyListItem => ({
 
 let sent: { url: string; method: string; body: unknown }[]
 let reminders: CustomReminder[]
+let more: DutyListItem[] = []
 beforeEach(() => {
   sent = []
+  more = []
   reminders = [{ id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2027-01-31', anchorDay: 31, repeatMonths: 18, note: null, doneOn: null }]
   const items = [
     duty({}),
@@ -35,7 +38,7 @@ beforeEach(() => {
     const method = init?.method ?? 'GET'
     sent.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
-    if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items })
+    if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [...items, ...more] })
     if (url.startsWith('/api/custom-reminders') && method === 'GET') return json(reminders)
     if (url.includes('/done')) return json({ ...reminders[0], dueOn: '2028-07-31' })
     if (url.startsWith('/api/custom-reminders')) return json(reminders[0], method === 'POST' ? 201 : 200)
@@ -184,4 +187,24 @@ test('Termin: „Löschen …“ steht links im Fuß des Fensters „… bearbei
   const foot = within(drawer.querySelector('footer') as HTMLElement).getAllByRole('button').map((b) => b.textContent)
   expect(foot[0]).toBe('Löschen …')
   expect(within(drawer).queryByRole('button', { name: /^Termin löschen/ })).toBeNull()
+})
+
+// #1168 (K3): Die zusammengefasste Zeile einer Akte führt zu genau dieser Zeile, nicht nur in den Reiter
+test('Sprung zu gebündelten Prüfungen landet bei ihrer Zeile', async () => {
+  more = ['a', 'b'].map((id) => duty({ id: `${id}:smokeAlarm.inspection`, equipmentId: id, dutyKey: 'smokeAlarm.inspection', title: 'Rauchwarnmelder prüfen', nextDue: '2026-10-01', kindLabel: 'Rauchwarnmelder', unitId: `u${id}`, unitName: id.toUpperCase() }))
+  render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duties', id: 'a:smokeAlarm.inspection' }} onFocusDone={() => {}} /></UIProvider>)
+  await waitFor(() => expect(document.activeElement?.getAttribute('data-duty-bundle')).toBe('bundle:a:smokeAlarm.inspection'))
+  expect(document.activeElement?.textContent).toContain('2 Wohnungen')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// #1168 (K4)
+test('Eigene Termine: Die Wohnung öffnet ihre Akte', async () => {
+  reminders = [{ id: 'r2', propertyId: 'p1', unitId: 'u1', equipmentId: null, title: 'Filter', dueOn: '2027-01-31', anchorDay: 31, repeatMonths: 12, note: null, doneOn: null }]
+  const opened: (FileTarget | null)[] = []
+  render(<UIProvider><TenancyFileHost target={null} onTarget={(t) => opened.push(t)} onJump={() => {}}><Wartung units={units} tenancies={[]} /></TenancyFileHost></UIProvider>)
+  const table = within(await screen.findByRole('table', { name: 'Eigene Termine' }))
+  fireEvent.click(table.getByRole('button', { name: 'EG, Akte öffnen' }))
+  expect(opened).toEqual([{ unitId: 'u1', propertyId: 'p1', name: 'EG' }])
+  expect(table.getByText(/jährlich/)).toBeTruthy()
 })

@@ -1,0 +1,14 @@
+// Tests, die Seite und Berechnung des Servers zusammen prüfen (`*.server.test.ts`, #1168). Der Server braucht Node-Typen, die
+// Oberfläche das DOM; nur hier gilt beides, damit in der Oberfläche nichts aus Node als vorhanden gilt.
+// Strenge Einstellungen wie in tsconfig.json. Aufgerufen nur über `npm run typecheck` der Wurzel (`typecheck:server`): Der
+// Build der Oberfläche läuft in der CI auch ohne die Pakete des Servers.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src/**/*.server.test.ts", "../server/src/**/*.d.ts"],
+  "exclude": []
+}

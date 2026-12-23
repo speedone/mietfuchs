@@ -25,6 +25,8 @@ export type UnitTableRow = {
   kind: UnitKind | null
   // Laufende Mieter heute; ohne laufendes Mietverhältnis leer
   tenants: string[]
+  // Dieselben mit Kennung, für den Weg zur Akte (#1168)
+  running: { id: string; name: string }[]
   // Ein künftiges Mietverhältnis, solange keines läuft: „ab 01.02.2027: Name“
   upcoming: string | null
   // Kaltmiete heute; laufen mehrere Mietverhältnisse zugleich (WG ohne Zimmer, Überschneidung #204), ihre Summe, denn
@@ -91,6 +93,7 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
         hasRooms: r.hasRooms,
         kind: r.kind,
         tenants: current.map((t) => t.tenantName),
+        running: current.map((t) => ({ id: t.id, name: t.tenantName })),
         upcoming: current.length === 0 && future ? `${future.period}: ${future.tenantName}` : null,
         rentCents: rent,
         rentParts: parts,

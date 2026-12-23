@@ -5,6 +5,7 @@
 // (occupancyView.ts).
 import { Fragment, useMemo, useState } from 'react'
 import { api, fmtDate, fmtEuro } from '../api'
+import { TenantName, UnitName } from '../tenancyFileContext'
 import { saveBlob } from '../download'
 import { occupancyRows } from '../occupancy'
 import { FRAME_NOTE, occupancyCsv, occupancyPrint, occupancyView, type OccupancyBlock, type OccupancyPart } from '../occupancyView'
@@ -41,7 +42,7 @@ function OccupancyTable({ block, name }: { block: OccupancyBlock; name: string }
           return (
             <Fragment key={key}>
               <tr>
-                <td data-label="Einheit" className={indent ? 'pl-6' : undefined}>{indent && <span aria-hidden="true">↳ </span>}<span id={nameId}>{label}</span></td>
+                <td data-label="Einheit" className={indent ? 'pl-6' : undefined}>{indent && <span aria-hidden="true">↳ </span>}<span id={nameId}><UnitName unitId={r.unitId} name={label} propertyId={partId} /></span></td>
                 <td data-label="Art">{r.kindLabel ?? ''}</td>
                 <td data-label="Stand heute">
                   {r.text}
@@ -62,7 +63,7 @@ function OccupancyTable({ block, name }: { block: OccupancyBlock; name: string }
                       <tbody>
                         {r.tenancies.map((t) => (
                           <tr key={t.id}>
-                            <td data-label="Mieter">{t.tenantName}{t.parking && <div className="muted cell-sub">{t.parking}</div>}</td>
+                            <td data-label="Mieter"><TenantName tenancyId={t.id} name={t.tenantName} propertyId={partId} />{t.parking && <div className="muted cell-sub">{t.parking}</div>}</td>
                             <td data-label="Zeitraum">{t.period}</td>
                             <td data-label="Kaltmiete je Monat" className="num">
                               {t.rentCents !== null ? <><span className="muted">{t.rentLabel}:</span> <span className="nowrap">{fmtEuro(t.rentCents)}</span></> : <span className="muted">nicht erfasst</span>}

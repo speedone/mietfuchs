@@ -39,6 +39,8 @@ export type JumpTarget =
   | { kind: 'property'; part: PropertyPart }
   // Das Seitenfenster der Kaution eines Mietverhältnisses (#228), aus „Kaution abrechnen“ in „Demnächst fällig“ (#190).
   | { kind: 'deposit'; tenancyId: string }
+  // Das Formular des Mietverhältnisses mit dem Fokus auf der Notiz, aus der Akte (#1168).
+  | { kind: 'tenancyNote'; tenancyId: string }
   // Das Seitenfenster „Mieterhöhung“ eines Mietverhältnisses (#191, PR 4), aus den Einträgen der Mieterhöhung in
   // „Demnächst fällig“.
   // `back` (#1067): aus der Übersicht der Mieterhöhungen eines anderen Objekts; beim Schließen des Fensters kommt sie
@@ -57,7 +59,8 @@ export type JumpTarget =
   // Praxisrunde A: der Reiter „Anstehend“ ohne einen Eintrag (zusammengefasste Zeile), und „Erledigt eintragen“ für eine
   // oder mehrere Prüfungen (Kennungen `Gerät:Pflicht`), das die Arbeit vorbelegt öffnet.
   // `group`: zur Gruppe „Datum der letzten Prüfung fehlt“ (Sammelzeile des Cockpits, Durchsicht S1).
-  | { kind: 'duties'; group?: 'missingDate' }
+  // `id`: zur zusammengefassten Zeile, in der diese Prüfung steht (Akte, #1168).
+  | { kind: 'duties'; group?: 'missingDate'; id?: string }
   | { kind: 'dutyDone'; ids: string[] }
   // Die offenen Meldungen im Reiter „Anstehend“ (#893, Sammelzeile des Cockpits)
   | { kind: 'requests' }

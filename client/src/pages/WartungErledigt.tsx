@@ -15,6 +15,7 @@ import type { CostItem, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../.
 import { damageMenu, damageRows, type DamageAction } from '../damageForm'
 import { historyRows, type HistoryRow } from '../maintenanceView'
 import { isRequest } from '../../../shared/damages.ts'
+import { PlaceName } from '../tenancyFileContext'
 import { workRows } from '../workForm'
 
 const NO_PINS: readonly string[] = []
@@ -69,7 +70,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
           <td data-label="Am">{r.date}</td>
           <td data-label="Art">{r.kind}</td>
           <td data-label="Was">{r.what || '-'}{r.work.note && <p className="muted m-0">{r.work.note}</p>}</td>
-          <td data-label="Wo">{r.where}</td>
+          <td data-label="Wo"><PlaceName unitId={r.work.unitId} propertyId={r.work.propertyId} text={r.where} /></td>
           <td data-label="Stand">erledigt</td>
           <td data-label="Kosten" className="num">{r.costCount === 0 ? '-' : fmtEuro(r.costCents)}</td>
           <td>
@@ -93,7 +94,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
           {r.damage.reportedBy && <p className="muted m-0">{`gemeldet von ${r.damage.reportedBy}`}</p>}
           {!isRequest(r.damage) && <p className="muted m-0">{`Ursache: ${r.cause}`}</p>}
         </td>
-        <td data-label="Wo">{r.where}</td>
+        <td data-label="Wo"><PlaceName unitId={r.damage.unitId} propertyId={r.damage.propertyId} text={r.where} /></td>
         <td data-label="Stand">{r.status}</td>
         <td data-label="Kosten" className="num">{r.costCount === 0 ? '-' : fmtEuro(r.costCents)}</td>
         <td>

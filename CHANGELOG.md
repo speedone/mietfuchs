@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Akten für Mieter, Wohnung und Objekt: Ein Klick auf den Namen öffnet rechts ein Fenster mit allem dazu. Oben steht, was offen
+  ist, auch Einwendungen, überfällige Prüfungen und Termine; darunter Eckdaten, Notiz, Verlauf und Dokumente. Beim Mieter kommt die Kaution
+  dazu, bei der Wohnung ihre Mieter, Zimmer, Schlüssel, Zähler mit letzter Ablesung und Ausstattung, beim Objekt alle
+  Einheiten mit ihren Mietern. Jede Zeile führt dorthin, wo Sie den Eintrag bearbeiten, und im selben Fenster geht es von einer
+  Akte zur anderen. Anklickbar sind die Namen im Mietkonto, in den Stammdaten, bei Kautionen, Meldungen und in Berichten und die
+  Spalte „Wo“ in „Ausstattung & Wartung“; in den Unterlagen steht „Akte öffnen“ am Ordner, und auch die Suche öffnet jetzt die
+  Akte statt des Formulars ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
 - Versand der Abrechnung je Mieter: Bekommt ein Mieter seine Abrechnung an einem anderen Tag als die übrigen oder noch
   gar nicht, etwa weil nach dem Auszug die Anschrift fehlt, tragen Sie das nach dem Abschluss mit „Versand …“ in seiner
   Zeile ein, auf Wunsch auch, wie sie zugestellt wurde. „Demnächst fällig“, Cockpit und Kalender lassen die
@@ -65,6 +72,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- „Stand des Mietverhältnisses“ und die Warnung beim Verrechnen der Kaution: Eine nicht gezahlte Vorauszahlung, die ganz
+  oder zum Teil schon im Ergebnis einer Abrechnung steckt, zählt nicht mehr zusätzlich als offene Miete
+  ([#1213](https://github.com/speedone/mietfuchs/issues/1213)).
+- Mietkonto: Enthält eine versandte Abrechnung ein Mietverhältnis nicht, bleiben dessen offene Vorauszahlungen Rückstand, bis
+  die Abrechnungsfrist abläuft. Bisher galten sie als in der Abrechnung enthalten und standen nirgends. Das betrifft ein erst
+  danach angelegtes Mietverhältnis, eine Pauschale mit noch eingetragener Vorauszahlung, eine Zeit ohne Vermietung und eine
+  Heizkostenabrechnung ohne Kosten ([#1215](https://github.com/speedone/mietfuchs/issues/1215)).
 - Müllmeldung: Eine Garage oder ein Stellplatz mit 0 m² und ohne Bewohner steht nicht mehr als Wohnung im Bericht, auch
   wenn an der Einheit keine Art gewählt ist. Bisher hieß es dort „Personenzahl fehlt“ oder „frei“. Eine Einheit mit
   0 m², in der jemand wohnt oder gewohnt hat, bleibt in der Liste. Was ohne gewählte Art fehlt, nennt der Bericht unter

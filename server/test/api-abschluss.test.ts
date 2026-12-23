@@ -2,7 +2,7 @@
 // `error` nur nach Bestätigung (#319), für die Abrechnung des Objekts und die Heizkostenabrechnung.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, FuelDelivery, FuelGapQuestion, HeatingPlant, Notice, PrepaymentArrear, RentLedger, Settlement, SettlementClaims, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { CostItem, FuelDelivery, FuelGapQuestion, HeatingPlant, Notice, PrepaymentArrear, RentLedger, RentStatementView, Settlement, SettlementClaims, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -557,6 +557,15 @@ test('Abschließen bei Rückstand (#790): gemischte Wahl, Heizstaffel ohne Anlag
     const ledger = await s.api<RentLedger>('/api/rentledger/2026')
     assert.deepEqual(ledger.carriedOnly.map((c) => [c.tenantName, c.openCents, c.notDemandable.map((n) => [n.reason, n.cents])]).sort(),
       [['Anna', 50000, [['inStatement', 15000]]], ['Bert', 50000, [['creditedAsPaid', 10000]]]])
+    // #1168: Der Auszug nennt den Grund auch für vor dem Jahr Ausgezogene, die keine Zeile haben (`row` null)
+    for (const [t, reason, cents] of [[anna, 'inStatement', 15000], [bert, 'creditedAsPaid', 10000]] as const) {
+      const { statement } = await s.api<RentStatementView>(`/api/rentledger/2026/statement/${t.id}`)
+      assert.equal(statement.row, null)
+      assert.equal(statement.account?.notDemandableCents, cents)
+      assert.deepEqual(statement.account?.notDemandable?.map((n) => [n.reason, n.cents]), [[reason, cents]])
+      const before = (await s.api<RentStatementView>(`/api/rentledger/2025/statement/${t.id}`)).statement
+      assert.deepEqual(before.account?.notDemandable, before.row?.notDemandable, 'mit Zeile dieselben Gründe')
+    }
   } finally {
     s.stop()
   }

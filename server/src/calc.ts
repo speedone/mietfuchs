@@ -1547,8 +1547,11 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   const verdictOf = (s: LedgerStatement): NotDemandableVerdict | null => {
     const known = verdicts.get(s)
     if (known !== undefined) return known
+    // Erteilt ist sie nur für die Mietverhältnisse, die sie enthält (#1215): Ein später angelegtes hat keine Abrechnung, seine
+    // offene Vorauszahlung stünde sonst weder im Rückstand noch in einem Saldo.
+    const statedCents = s.credited?.get(t.id)
     const sentAt = s.sentAtOf ? s.sentAtOf(t.id) : s.sentAt
-    const issued = s.closed && sentAt !== null && compareText(sentAt, cutoff) <= 0
+    const issued = s.closed && statedCents !== undefined && sentAt !== null && compareText(sentAt, cutoff) <= 0
     let verdict: NotDemandableVerdict | null = null
     if (issued) {
       // Rechnet die erteilte Abrechnung höchstens das tatsächlich Gezahlte an, steckt die offene Vorauszahlung in ihrem
@@ -1568,8 +1571,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
         if (!c) continue
         for (const comp of A_COMPONENTS) if (s.covers(t.id, m, comp)) paid += c.paid[comp]
       }
-      const credited = s.credited?.get(t.id) ?? 0
-      verdict = credited <= paid ? { reason: 'inStatement' } : { reason: 'creditedAsPaid', differenceCents: credited - paid }
+      verdict = statedCents <= paid ? { reason: 'inStatement' } : { reason: 'creditedAsPaid', differenceCents: statedCents - paid }
     } else if (compareText(cutoff, s.deadline) > 0) {
       verdict = { reason: 'deadlinePassed' }
     }
@@ -2040,13 +2042,20 @@ type StatementPayment = RentStatementMonth['payments'][number]
 const listed = (byPayment: ReadonlyMap<string, StatementPayment>): StatementPayment[] =>
   [...byPayment.values()].filter((p) => p.cents !== 0).sort((a, b) => compareText(a.date, b.date) || compareText(a.paymentId, b.paymentId))
 
-function statementAccountOf(whole: Snapshot, tenancyId: string, options: LedgerOptions) {
+// Was die Auszüge aller Mietverhältnisse gemeinsam haben, einmal je Schnappschuss: Die Akte eines Objekts (#1168) braucht sie
+// alle, und die Zeilen des Mietkontos je Mietverhältnis neu zu rechnen, wüchse mit dem Quadrat.
+export type StatementShared = { snapshot: Snapshot, due: ReturnType<typeof dueContextOf>, rows: ReturnType<typeof ledgerRows> }
+export function statementShared(whole: Snapshot, options: LedgerOptions = {}): StatementShared {
   const snapshot = asOfSource(whole, options.asOf)
+  return { snapshot, due: dueContextOf(snapshot, options), rows: ledgerRows(whole, calendarYearPeriod(snapshot.year), options) }
+}
+
+function statementAccountOf(whole: Snapshot, tenancyId: string, options: LedgerOptions, shared: StatementShared = statementShared(whole, options)) {
+  const { snapshot, due } = shared
   const t = snapshot.tenancies.find((x) => x.id === tenancyId)
   if (!t) return null
   const span = calendarYearPeriod(snapshot.year)
-  const due = dueContextOf(snapshot, options)
-  const row = ledgerRows(whole, span, options).find((r) => r.tenancyId === t.id) ?? null
+  const row = shared.rows.find((r) => r.tenancyId === t.id) ?? null
   const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
   // Ohne Zeile ein Konto nur wie in `carriedOnly`: vor dem Jahr beendet und geführt.
   const kept = row !== null || (t.end !== null && compareText(t.end, span.from) < 0 && isTracked(tracked))
@@ -2066,9 +2075,9 @@ export function rentOpenByMonth(snapshot: Snapshot, tenancyId: string, options: 
   return out
 }
 
-export function rentStatement(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): RentStatement | null {
+export function rentStatement(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}, shared?: StatementShared): RentStatement | null {
   const whole = snapshot
-  const base = statementAccountOf(whole, tenancyId, options)
+  const base = statementAccountOf(whole, tenancyId, options, shared)
   if (!base) return null
   const { t, span, due, row, account, tracked } = base
   snapshot = base.snapshot
@@ -2127,6 +2136,7 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
     openTotalCents: account?.arrearsCents ?? 0,
     account: account === null ? null : {
       notDemandableCents: account.notDemandableCents,
+      notDemandable: account.notDemandable,
       deferredCents: [...account.deferredByMonth.values()].reduce((a, c) => a + c, 0),
       closingBalanceCents: account.closingBalanceCents,
     },
