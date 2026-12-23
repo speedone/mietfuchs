@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Property, RentLedger, Unit } from '../../shared/types.ts'
-import type { PropertyReturn } from '../../shared/propertyReturn.ts'
+import { costsOf, flowOf, incomeOf } from '../../shared/cashFlow.ts'
+import { returnRows, type PropertyReturn } from '../../shared/propertyReturn.ts'
 import { errorFrom, putJson, restore, startServer, withEnv, type Server } from '../testing/api.ts'
 import { newest, revert } from '../testing/revert.ts'
 
@@ -80,5 +81,26 @@ test('#1148 Bericht: Kaltmiete je Jahr gleich dem Soll des Mietkontos; mit Kaufp
       assert.equal(y.priceCents, 40_000_000, 'ohne Eigennutzung der ganze Kaufpreis')
     }
     assert.equal((await fetch(`${s.base}/api/property-return?property=gibt-es-nicht`)).status, 404)
+  })
+})
+
+test('#1148 Geldfluss: Einnahmen gleich den Zahlungen des Mietkontos, Kosten gleich der Steuerübersicht, Rendite nach Kosten 5,18 %', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const p = await first(s)
+    await putJson(s, `/api/properties/${p.id}`, { purchasePriceCents: 40_000_000, purchaseCostsCents: 4_000_000 })
+    const unit = await post<Unit>(s, '/api/units', { propertyId: p.id, name: 'EG', areaM2: 80, participates: true })
+    const tenancy = await post<{ id: string }>(s, '/api/tenancies', { unitId: unit.id, tenantName: 'A', persons: 1, start: '2025-01-01', end: null, baseRents: [{ from: '2025-01', monthlyCents: 220000 }], prepayments: [] })
+    for (let m = 1; m <= 12; m++) await post(s, '/api/payments', { tenancyId: tenancy.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 220000 })
+    const cost = (description: string, amountCents: number) => post<{ id: string }>(s, '/api/costitems', { propertyId: p.id, period: '2025-01', category: 'Nicht umlagefähig', description, amountCents, key: 'area' })
+    await cost('Reparatur Dach', 360_000)
+    const interest = await cost('Darlehenszinsen', 900_000)
+    const r = await s.api<PropertyReturn>(`/api/property-return?property=${p.id}`)
+    const y = r.cash.find((c) => c.year === 2025)
+    if (!y?.ok) assert.fail('2025 fehlt')
+    const tax = await s.api<{ income: { paidCents: number }; expenses: { totalCents: number } }>('/api/taxreport/2025')
+    assert.deepEqual([y.lines.rent, y.lines.taxCosts], [tax.income.paidCents, tax.expenses.totalCents])
+    assert.deepEqual([incomeOf(y.lines), costsOf(y.lines), flowOf(y.lines)], [2_640_000, 360_000, 2_280_000])
+    assert.deepEqual(y.financing.map((f) => f.costItemId), [interest.id])
+    assert.equal(returnRows([r]).find((x) => x.year === 2025)?.netHundredths, 518)
   })
 })

@@ -165,6 +165,11 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   nicht. Der Kaufpreis des vermieteten Teils gilt für die letzte Aufteilung mit Eigennutzung; war sie anders oder wechselt sie im Jahr, steht
   der Grund statt einer Rendite. Jahre ohne Mietverhältnis seit dem Kauf zählen mit 0 €, Jahre mit einem Mietverhältnis ohne
   Kaltmiete fehlen; was der Summe fehlt, nennt sie (`invariant-rendite.test.ts`). Gelesen werden die Angaben nur hier. Weitere Kennzahlen bekommen Spalten am Ende.
+  Der **Geldfluss** ([cashFlow.ts](../../server/src/cashFlow.ts)) zerlegt je Jahr den gemerkten Bericht der Steuer (`taxReportOf`) in Zeilen, statt
+  neu zu rechnen: Ausgang sind `income.paidCents` und `expenses.totalCents`, jede Position steht in genau einer Zeile
+  (`invariant-geldfluss.test.ts`). Finanzierung erkennt nur der Text (`looksLikeFinancing`), deshalb mit Betrag und Sprung zur Position.
+  Zeilen, Summen und Sätze stehen in [shared/cashFlow.ts](../../shared/cashFlow.ts), die Tabellen in
+  [cashFlowView.ts](../../client/src/cashFlowView.ts). Eine neue Zeile gehört in `INCOME_LINES` oder `COST_LINES`, dann zählt sie überall mit.
 - **Verbrauch je Wohnung** (#1147, `consumption`, [ConsumptionReport.tsx](../../client/src/components/ConsumptionReport.tsx), Logik in
   [consumptionView.ts](../../client/src/consumptionView.ts)): lädt `GET /api/unit-consumption/:period` je Objekt und Zeitraum wie
   `costsOverview`. Je Zählerart eine Tabelle, Hauszähler in einer eigenen und in keiner Summe. Eine Summe gibt es nur je Objekt, bei

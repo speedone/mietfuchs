@@ -39,10 +39,10 @@ function property(seed: number, name: string): Case {
     properties: (base.properties ?? []).map((p) => ({ ...p, ...(bought ? { ownershipTransferOn: bought } : {}), ...(sold ? { archivedOn: sold, archiveReason: 'verkauft' as const } : {}) })),
   } as typeof base
   const withVat = (s: Snapshot): Snapshot => ({ ...s, tenancies: s.tenancies.map((t) => (taxable.has(t.id) ? { ...t, vatMonths: VAT } : t)) })
-  const data = propertyReturnOf({
+  const data = { cash: [], ...propertyReturnOf({
     property: { id: TAX_STOCK_PROPERTY, name, ...(rnd() < 0.7 ? { purchasePriceCents: 30_000_000 + seed } : {}), ...(rnd() < 0.7 ? { rentedPurchasePriceCents: 20_000_000 + seed } : {}), archivedOn: sold ?? null },
-    snapshot: withVat(snapshotFor(source, TAX_STOCK_PROPERTY, calendarYearPeriod(2029))), today: TODAY,
-  })
+    snapshot: withVat(snapshotFor(source, TAX_STOCK_PROPERTY, calendarYearPeriod(2029))), today: TODAY, ownCosts: new Map(),
+  }) }
   // Das Mietkonto kennt den Kauf nicht: Der Mietbeginn steht dafür auf dem Tag des Übergangs. Ohne Zahlungen, denn nach dem Verkauf ist
   // sein Soll, was trotzdem noch einging (#1161)
   const cut = bought === undefined ? { ...source, payments: [] } : { ...source, payments: [], tenancies: source.tenancies.filter((t) => t.end === null || t.end >= bought).map((t) => (t.start < bought ? { ...t, start: bought } : t)) } as typeof source

@@ -29,7 +29,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   auf ein Wochenende oder einen Feiertag, erst nach dem nächsten Werktag. An den Beträgen ändert ein
   Eintrag nichts ([#1016](https://github.com/speedone/mietfuchs/issues/1016)).
 - Bericht „Rendite und Geldfluss“: Er zeigt je Kalenderjahr die vereinbarte Kaltmiete im Verhältnis zum Kaufpreis, die
-  Mietrendite vor Kosten, für ein oder mehrere Objekte, zum Drucken und als CSV-Datei. Den Kaufpreis tragen Sie freiwillig
+  Mietrendite vor Kosten, für ein oder mehrere Objekte, zum Drucken und als CSV-Datei. Mit den Kaufnebenkosten kommt die
+  Mietrendite nach Kosten dazu. Der Geldfluss vor Finanzierung und vor Einkommensteuer stellt mehrere Jahre nebeneinander:
+  die Zahlungen aus dem Mietkonto und die Kosten der Steuerübersicht, jede Abweichung davon in einer eigenen Zeile. Erfasste
+  Zinsen und Raten nimmt er als „Vermutlich Finanzierung“ heraus und nennt jede Position. Den Kaufpreis tragen Sie freiwillig
   unter „Objekt bearbeiten“ im Abschnitt „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten und, wenn Sie einen Teil selbst
   nutzen, den Kaufpreis des vermieteten Teils. Ohne Kaufpreis steht ein Strich. Abrechnung, Mietkonto und Steuer ändern
   sich nicht ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).

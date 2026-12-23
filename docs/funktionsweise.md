@@ -667,13 +667,21 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.
    **Rendite und Geldfluss** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) teilt die vereinbarte Kaltmiete eines
    Kalenderjahres durch den Kaufpreis (Mietrendite vor Kosten): 26.400 € Miete und 400.000 € ergeben 6,60 %. Den Kaufpreis trägst du
-   freiwillig in der Karte „Objekt“ über „Bearbeiten“ unter „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten, die hier noch nicht
-   mitzählen. Ohne Kaufpreis steht ein Strich. Bewohnst du einen Teil selbst, fragt Mietfuchs nach dem Kaufpreis des vermieteten Teils
+   freiwillig in der Karte „Objekt“ über „Bearbeiten“ unter „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten. Mit ihnen steht
+   daneben die Mietrendite nach Kosten: die Miete abzüglich der nicht umgelegten Kosten und der Zuführung zur Erhaltungsrücklage, geteilt
+   durch Kaufpreis und Kaufnebenkosten (bei 3.600 € Kosten und 40.000 € Kaufnebenkosten 5,18 %). Ohne Kaufpreis steht ein Strich. Bewohnst du einen Teil selbst, fragt Mietfuchs nach dem Kaufpreis des vermieteten Teils
    und bezieht die Miete darauf; ändert sich im Jahr, was du selbst nutzt, gibt es für dieses Jahr keine Rendite. Bei Kauf oder Verkauf
    im Jahr zählt nur die Miete, die dir zusteht, ohne Hochrechnung auf ein Jahr. Über mehrere Objekte werden Mieten und
    Kaufpreise addiert und dann geteilt; ein Objekt ohne Kaufpreis zählt nicht mit und wird genannt.
    Steht am Objekt der Tag des Übergangs (unter „Für die Steuer“), zählen auch die leeren Jahre seit dem Kauf, mit 0 € und gekennzeichnet. Abrechnung, Mietkonto und Steuer
-   ändern sich durch diese Angaben nicht.
+   ändern sich durch diese Angaben nicht. Darunter steht der **Geldfluss vor Finanzierung, vor Einkommensteuer**, mehrere Jahre
+   nebeneinander und ohne weitere Angaben: die Zahlungen des Mietkontos nach dem Tag des Eingangs und die Kosten der Steuerübersicht vor
+   deren Kürzungen. Jede Abweichung davon hat eine eigene Zeile: Zahlungen auf Forderungen, die Zuführung zur Erhaltungsrücklage (sie
+   zählt, was daraus bezahlt wird nicht), dein privater Teil bei Eigennutzung und was vor dem Kauf oder nach dem Verkauf nicht dir
+   gehörte. Positionen, deren Beschreibung nach Zinsen oder Raten klingt, nimmt der Bericht als „Vermutlich Finanzierung“ heraus und
+   nennt jede mit Betrag; stimmt das nicht, ändere die Beschreibung. Kosten ohne Zahlungsdatum zählen im Jahr ihrer Abrechnung und
+   stehen in einer Liste, aus der du die Position öffnest. Anders als beim steuerlichen Überschuss gibt es keine Zehn-Tage-Regel und keine
+   Verteilung nach § 82b EStDV. Ist Miete vereinbart, aber keine Zahlung erfasst, steht ein Strich.
    **Verbrauch je Wohnung** ([#1147](https://github.com/speedone/mietfuchs/issues/1147)) zeigt Wasser, Wärme und Strom aus deinen
    Ablesungen im Abrechnungszeitraum, daneben den Zeitraum davor. Gerechnet wird wie auf der Seite „Zähler“ und beim Umlageschlüssel
    „nach Verbrauch“, zwischen zwei Ablesungen also gleichmäßig je Tag. Fehlen Ablesungen, steht nur da, was gemessen ist, mit

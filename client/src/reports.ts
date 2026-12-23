@@ -125,7 +125,7 @@ export const REPORTS: readonly ReportEntry[] = [
   // #1148
   {
     kind: 'report', id: 'propertyReturn', group: 'rendite', title: 'Rendite und Geldfluss',
-    text: 'Vereinbarte Kaltmiete je Kalenderjahr im Verhältnis zum Kaufpreis (Mietrendite vor Kosten), je Objekt oder für mehrere.',
+    text: 'Je Kalenderjahr die Mietrendite vor und nach Kosten und der Geldfluss vor Finanzierung: was nach den Kosten übrig bleibt.',
     view: 'propertyReturn', fits: needsTenancy,
   },
   {

@@ -1325,6 +1325,15 @@ export const PRINT_VIEWS = [
       const flat = { name: 'EG', areaM2: 90, floor: 'EG', start, prepay: 20000 }
       const priced = await createHouse(api, { name: `Kaufweg ${LONG_WORD}`, address: 'Kaufweg 1, 12345 Musterstadt', flats: [{ ...flat, tenant: `Familie ${LONG_WORD}`, rent: 1061000 }] })
       await api.put(`/api/properties/${priced.id}`, { purchasePriceCents: 1234567890, purchaseCostsCents: 123456789, ownershipTransferOn: `${stock.YEAR - 2}-05-16` })
+      // Schritt 2: Zahlungen und Kosten im Millionenbereich über vier Jahre, Zinsen, Rücklage und eine Zahlung vor dem Kauf
+      const tenant = (await api.get(`/api/tenancies?property=${priced.id}`))[0].id
+      for (let y = stock.YEAR - 2; y <= stock.YEAR; y++) {
+        for (const day of [`${y}-02-03`, `${y}-08-03`]) await api.post('/api/payments', { tenancyId: tenant, date: day, amountCents: 234567890 })
+        const cost = (category, description, amountCents) => api.post('/api/costitems', { propertyId: priced.id, period: `${y}-01`, category, description, amountCents, key: 'area' })
+        await cost('Nicht umlagefähig', `Dachsanierung ${LONG_WORD}`, 123456789)
+        await cost('Nicht umlagefähig', `Darlehenszinsen ${LONG_WORD}`, 98765432)
+        await cost('Zuführung Erhaltungsrücklage', 'Zuführung zur Rücklage', 45678901)
+      }
       const plain = await createHouse(api, { name: `Erbweg ${LONG_WORD}`, address: 'Erbweg 1, 12345 Musterstadt', flats: [{ ...flat, tenant: 'Jonas Petersen', rent: 64000 }] })
       Object.assign(ids, { kaufhaus: priced.id, erbhaus: plain.id })
     },

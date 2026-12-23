@@ -8,6 +8,7 @@ import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
 import Berichte from '../pages/Berichte'
 import type { Property, Tenancy, Unit } from '../types'
+import { noLines } from '../../../shared/cashFlow.ts'
 import type { PropertyReturn } from '../../../shared/propertyReturn.ts'
 
 const TITLE = 'Rendite und Geldfluss'
@@ -17,10 +18,12 @@ const tenancies = [{ id: 't1', unitId: 'eg' }] as Tenancy[]
 const plain = (t: string | null | undefined) => (t ?? '').replace(/\u00a0/g, ' ')
 let properties: Property[]
 let answers: Record<string, PropertyReturn['years']>
+let cashOf: Record<string, PropertyReturn['cash']>
 let saved: string[]
 beforeEach(() => {
   properties = [property]
   answers = { p1: [{ year: 2025, rentCents: 2_640_000, priceCents: 40_000_000 }] }
+  cashOf = {}
   saved = []
   sessionStorage.clear()
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
@@ -31,7 +34,7 @@ beforeEach(() => {
     const [path = '', query] = String(url).split('?')
     const id = new URLSearchParams(query).get('property') ?? ''
     if (path === '/api/properties') return json(properties)
-    if (path === '/api/property-return') return json({ propertyId: id, propertyName: '', years: answers[id] ?? [] })
+    if (path === '/api/property-return') return json({ propertyId: id, propertyName: '', years: answers[id] ?? [], cash: cashOf[id] ?? [] })
     if (path === '/api/units') return json(id === 'p1' ? units : [])
     if (path === '/api/tenancies') return json(id === 'p1' ? tenancies : [])
     return json([])
@@ -52,7 +55,7 @@ async function open(navigate: Parameters<typeof Berichte>[0]['onNavigate'] = vi.
 test('26.400 € und 400.000 € ergeben 6,60 %, mit Formel; Blatt und Datei aus der Seite', async () => {
   const report = await open()
   const table = await within(report).findByRole('table', { name: `${TITLE}: Haus Eins` })
-  expect(plain(within(table).getAllByRole('row')[1]?.textContent)).toBe('202526.400,00 €400.000,00 €6,60 %-')
+  expect(plain(within(table).getAllByRole('row')[1]?.textContent)).toBe('202526.400,00 €400.000,00 €6,60 %--')
   expect(plain(report.textContent)).toContain('= vereinbarte Kaltmiete des Kalenderjahres ÷ Kaufpreis × 100')
   expect(within(report).getByRole('button', { name: 'Kaufpreis bearbeiten' })).toBeTruthy()
   fireEvent.click(within(report).getByRole('button', { name: 'Drucken' }))
@@ -68,7 +71,7 @@ test('ohne Kaufpreis ein Strich; „Kaufpreis eintragen“ öffnet „Objekt bea
   const report = await open(navigate)
   fireEvent.change(await within(report).findByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
   const table = await within(report).findByRole('table', { name: `${TITLE}: Haus Zwei` })
-  expect(plain(within(table).getAllByRole('row')[1]?.textContent)).toBe('202510.000,00 €--Kaufpreis fehlt.')
+  expect(plain(within(table).getAllByRole('row')[1]?.textContent)).toBe('202510.000,00 €---Kaufpreis fehlt.')
   fireEvent.click(within(report).getByRole('button', { name: 'Kaufpreis eintragen: Haus Zwei' }))
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten:objekt', { kind: 'property', part: 'purchase' }))
 })
@@ -82,4 +85,18 @@ test('ohne Gruppierung: jedes Objekt ohne Kaufpreis hat seinen Weg zum Eintragen
   fireEvent.change(within(report).getByRole('combobox', { name: 'Gruppieren nach' }), { target: { value: 'none' } })
   fireEvent.click(await within(report).findByRole('button', { name: 'Kaufpreis des vermieteten Teils eintragen: Haus Zwei' }))
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten:objekt', { kind: 'property', part: 'purchaseRented' }))
+})
+
+test('Geldfluss: vermutliche Finanzierung mit Betrag, „Ansehen“ öffnet die Position in Objekt und Zeitraum', async () => {
+  const entry = { costItemId: 'k1', description: 'Darlehenszinsen Bank', period: '2025-01', cents: 900_000 }
+  cashOf.p1 = [{ year: 2025, ok: true, lines: { ...noLines(), rent: 2_640_000, taxCosts: 1_260_000, financing: -900_000 }, financing: [entry], undated: [{ ...entry, costItemId: 'k2', description: 'Reparatur' }] }]
+  const navigate = vi.fn()
+  const report = await open(navigate)
+  const flow = await within(report).findByRole('table', { name: 'Geldfluss vor Finanzierung, vor Einkommensteuer: Haus Eins, 2025' })
+  expect(plain(within(flow).getAllByRole('row').at(-1)?.textContent)).toBe('Geldfluss vor Finanzierung22.800,00 €')
+  const list = within(report).getByRole('table', { name: 'Vermutlich Finanzierung' })
+  expect(plain(list.textContent)).toContain('Darlehenszinsen Bank')
+  fireEvent.click(within(list).getByRole('button', { name: 'Position öffnen: Darlehenszinsen Bank' }))
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'costItem', id: 'k1' }))
+  expect(within(report).getByText(/^Kosten ohne Zahlungsdatum \(1\)$/)).toBeTruthy()
 })

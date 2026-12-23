@@ -9,7 +9,8 @@ export type ReportColumn<R> = PrintColumn & { lines: (row: R) => ReportCell }
 export type ReportTable = {
   label: string
   columns: readonly PrintColumn[]
-  rows: readonly { key: string; cells: readonly ReportCell[] }[]
+  // `strong`: eine Zwischensumme
+  rows: readonly { key: string; cells: readonly ReportCell[]; strong?: true }[]
   foot: readonly ReportCell[] | null
 }
 export const NO_AMOUNT = '-'

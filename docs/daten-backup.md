@@ -336,16 +336,20 @@ am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Rendite und Geldfluss als CSV (Seite „Berichte“, „Rendite und Geldfluss“, „Als CSV“)
 
-Je Kalenderjahr ab der ersten erfassten Kaltmiete eine Zeile, mit eingetragenem Übergang beim Kauf ab diesem Jahr, ältestes Jahr zuerst. Die Spalten:
+Je Kalenderjahr ab der ersten erfassten Kaltmiete, Zahlung oder Kostenposition eine Zeile, mit eingetragenem Übergang beim Kauf ab diesem Jahr, ältestes Jahr zuerst. Die Spalten:
 
-`Jahr;Objekt;Kaltmiete (EUR);Kaufpreis (EUR);Mietrendite vor Kosten (%);Hinweis`
+`Jahr;Objekt;Kaltmiete (EUR);Kaufpreis (EUR);Mietrendite vor Kosten (%);Hinweis;Kaltmiete nach Kosten (EUR);Kaufpreis mit Kaufnebenkosten (EUR);Mietrendite nach Kosten (%);Mieten und Vorauszahlungen (EUR);Nachzahlungen (EUR);Ausgezahlte Guthaben (EUR);Verrechnete Hauswartvergütung (EUR);Sonstige Forderungen (EUR);Eingegangen vor Kauf (EUR);Miete des Erwerbers (EUR);Einnahmen (EUR);Kosten laut Steuerübersicht (EUR);Aus der Rücklage bezahlt (EUR);Bezahlt vor Kauf (EUR);Vermutlich Finanzierung (EUR);Zuführung zur Rücklage (EUR);Privater Teil (EUR);Kosten (EUR);Geldfluss vor Finanzierung (EUR);Hinweis zum Geldfluss`
 
 `Kaltmiete` ist die vereinbarte des Kalenderjahres mit Stellplätzen, ohne Vorauszahlungen, Pauschalen und Umsatzsteuer. `Kaufpreis` ist
 der eingetragene ohne Kaufnebenkosten, bei Eigennutzung der des vermieteten Teils. Die Rendite hat zwei Nachkommastellen; ohne Kaufpreis
 sind beide leer, nie 0. In der Summe mehrerer Objekte zählen nur die mit Kaufpreis, die übrigen nennt `Hinweis`. Hat keines einen,
-steht nur die Summe der Mieten da. Nach Objekt gruppiert hat jedes Objekt seine Zeilen, ohne Summe über alle. Die Datei heißt
+steht nur die Summe der Mieten da. `Kaltmiete nach Kosten` ist die Miete abzüglich der nicht umgelegten Kosten und der Zuführung zur
+Erhaltungsrücklage; geteilt durch `Kaufpreis mit Kaufnebenkosten` ergibt sie `Mietrendite nach Kosten`, beide nur über die Objekte, die sie
+ergeben. Danach folgt der Geldfluss vor Finanzierung: `Einnahmen` und `Kosten` sind die Summe der Spalten davor, eine Kürzung steht mit
+Minus, `Geldfluss vor Finanzierung` ist `Einnahmen` minus `Kosten`. Ohne eine einzige erfasste Zahlung trotz vereinbarter Miete sind die
+Einnahmen und der Geldfluss leer. Nach Objekt gruppiert hat jedes Objekt seine Zeilen, ohne Summe über alle. Die Datei heißt
 `rendite-und-geldfluss-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit gewählten Jahren dahinter (`-2021-2025`) und dem Zusatz
-`-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
+`-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` und `Hinweis zum Geldfluss` ist Anzeige und nicht Teil der Zusage.
 
 ### Betriebskosten je m² als CSV (Seite „Berichte“, „Betriebskosten je m² im Verlauf“, „Als CSV“)
 

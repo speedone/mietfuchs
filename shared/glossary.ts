@@ -2512,9 +2512,27 @@ export const GLOSSARY = {
   netRentalYield: {
     topic: 'operation',
     title: 'Mietrendite nach Kosten',
-    short: 'Die Kaltmiete eines Jahres abzüglich der Kosten, die Sie nicht auf die Mieter umlegen, geteilt durch Kaufpreis und Kaufnebenkosten zusammen, in Prozent; auch Nettomietrendite genannt. Mietfuchs rechnet sie noch nicht.',
+    short: 'Die Kaltmiete eines Jahres abzüglich der Kosten, die Sie nicht auf die Mieter umlegen, geteilt durch Kaufpreis und Kaufnebenkosten zusammen, in Prozent; auch Nettomietrendite genannt.',
     example: 'Kaltmiete 26.400 €, nicht umlegbare Kosten 3.600 €, Kaufpreis 400.000 € und Kaufnebenkosten 40.000 €: 22.800 ÷ 440.000 ergibt 5,18 %.',
-    needed: 'Wenn Sie Angebote oder Rechner vergleichen: Fragen Sie, welche Kosten abgezogen und ob die Kaufnebenkosten mitgezählt sind, denn das ist nicht einheitlich. Zinsen und Tilgung gehören nicht hinein.',
+    needed: 'Im Bericht „Rendite und Geldfluss“, sobald beim Objekt unter „Kauf“ Kaufpreis und Kaufnebenkosten stehen. Gab es keine Kaufnebenkosten, tragen Sie 0 ein.',
+    more: [
+      { heading: 'Welche Kosten zählen', text: 'Ihre Positionen der Kostenart „Nicht umlagefähig“ und die Zuführung zur Erhaltungsrücklage, bei Eigennutzung nur für den vermieteten Teil. Eine Reparatur, die die Gemeinschaft aus der Rücklage bezahlt, zählt nicht noch einmal. Zinsen und Tilgung gehören nicht hinein.' },
+      { heading: 'Wann ein Strich steht', text: 'Im laufenden Jahr, weil die Kosten noch nicht vollständig sind, und bei Mieten, die Betriebskosten enthalten: Diese wären sonst nirgends abgezogen.' },
+      { heading: 'Vergleichen', text: 'Fragen Sie bei Angeboten und Rechnern, welche Kosten abgezogen und ob die Kaufnebenkosten mitgezählt sind, denn das ist nicht einheitlich.' },
+    ],
+  },
+  cashFlow: {
+    topic: 'operation',
+    title: 'Geldfluss',
+    short: 'Was in einem Kalenderjahr mit einem Objekt an Geld eingegangen ist, abzüglich dessen, was Sie dafür bezahlt haben. Mietfuchs zeigt ihn vor Finanzierung und vor Einkommensteuer; Zinsen, Tilgung und Steuer gehen also noch ab. Auch Cashflow genannt.',
+    example: 'Im Jahr gehen 26.400 € Miete ein, für Reparaturen zahlen Sie 3.600 €: Der Geldfluss vor Finanzierung beträgt 22.800 €. Zahlen Sie der Bank 15.000 € Zinsen und Tilgung, bleiben davon 7.800 € vor Einkommensteuer.',
+    needed: 'Im Bericht „Rendite und Geldfluss“. Er nimmt die Zahlungen aus dem Mietkonto und die Kosten der Steuerübersicht; jede Abweichung steht dort als eigene Zeile.',
+    more: [
+      { heading: 'Unterschied zum steuerlichen Überschuss', text: 'Die Steuer verteilt größeren Erhaltungsaufwand auf Wunsch auf mehrere Jahre, zählt Zahlungen um den Jahreswechsel zum Teil im anderen Jahr (Zehn-Tage-Regel), zieht Abschreibung und Schuldzinsen ab und die Zuführung zur Erhaltungsrücklage nicht. Der Geldfluss zählt alles im Jahr der Zahlung, ohne Abschreibung, und die Zuführung sofort. Beide Zahlen können deshalb weit auseinanderliegen.' },
+      { heading: 'Vermutlich Finanzierung', text: 'Haben Sie Zinsen oder Raten als Kostenposition erfasst, nimmt der Bericht sie heraus und nennt jede mit ihrem Betrag. Er erkennt sie nur an der Beschreibung.' },
+      { heading: 'Was nicht zählt', text: 'Kautionen, denn sie gehören dem Mieter, und Miete, die wegen Leerstand gar nicht einging. Behalten Sie einen Teil der Kaution ein und verrechnen ihn mit einer Forderung, zählt er in diesem Jahr als Einnahme.' },
+      { heading: 'Eigennutzung, Kauf und Verkauf', text: 'Bewohnen Sie einen Teil selbst, steht Ihr privater Anteil an den Kosten in einer eigenen Zeile und zählt nicht mit. Was vor dem Übergang beim Kauf floss oder nach dem Verkauf als Miete des Erwerbers bei Ihnen einging, ebenso.' },
+    ],
   },
   purchaseCosts: {
     topic: 'operation',
@@ -2522,7 +2540,7 @@ export const GLOSSARY = {
     short: 'Was beim Kauf zum Kaufpreis dazukommt, vor allem Grunderwerbsteuer, Notar, Grundbuch und Makler.',
     example: 'Kaufpreis 400.000 €, Grunderwerbsteuer, Notar, Grundbuch und Makler zusammen 40.000 €: Tragen Sie beim Objekt unter „Kauf“ 400.000 € als Kaufpreis und 40.000 € als Kaufnebenkosten ein.',
     norm: '§ 255 Abs. 1 HGB',
-    needed: 'Freiwillig in den Stammdaten beim Objekt unter „Kauf“. In der Mietrendite vor Kosten zählen sie nicht mit. Kosten für das Darlehen, etwa die Eintragung einer Grundschuld, gehören nicht dazu.',
+    needed: 'Freiwillig in den Stammdaten beim Objekt unter „Kauf“. Sie zählen in der Mietrendite nach Kosten mit, in der vor Kosten nicht. Kosten für das Darlehen, etwa die Eintragung einer Grundschuld, gehören nicht dazu.',
   },
   // #1099 (Entwurf 2026-12-21-auswertungen-design.md): die Seite „Berichte“ (bis #1128 „Auswertungen“). Bewusst ohne
   // Namen einzelner Berichte, damit eine neue Kachel den Begriff nicht ändern muss.
@@ -2537,7 +2555,7 @@ export const GLOSSARY = {
       { heading: 'Ansicht speichern', text: 'Eine Auswahl, die Sie öfter brauchen, merken Sie sich im Bericht mit „Ansicht speichern“ unter einem eigenen Namen. Sie steht dann oben auf der Seite „Berichte“ und im Backup. Gemerkt wird nur die Auswahl: Beim Öffnen rechnet der Bericht mit den Daten, die dann erfasst sind, wahlweise für das Jahr der Seitenleiste oder immer für dasselbe. Ihre eigene Auswahl in den Berichten bleibt davon unberührt: Verlassen Sie die Ansicht mit „← Alle Berichte“, gilt sie wieder wie vorher.' },
       { heading: 'Verbrauch je Wohnung', text: 'Zeigt Wasser, Wärme und Strom aus Ihren Ablesungen neben dem Zeitraum davor, mit denselben Zahlen wie die Seite „Zähler“ und die Abrechnung. Fehlen Ablesungen, steht dort, welche; hochgerechnet wird nichts, und ohne zwei ganz gemessene Zeiträume gibt es keine Veränderung.' },
       { heading: 'Offene Posten, Mieteinnahmen und Überschuss', text: '„Offene Posten“ zeigt, was Mieter heute schulden, gleich woraus. „Mieteinnahmen“ zeigt je Monat oder Jahr, was laut Mietkonto vereinbart und gezahlt ist. Für die Steuer gilt „Überschuss je Objekt über die Jahre“, denn dort zählen auch andere Einnahmen und in der Regel der Tag, an dem das Geld einging.' },
-      { heading: 'Rendite und Geldfluss', text: 'Zeigt je Kalenderjahr die vereinbarte Kaltmiete und, wenn beim Objekt unter „Kauf“ ein Kaufpreis steht, die Mietrendite vor Kosten. Ohne Kaufpreis steht dort ein Strich.' },
+      { heading: 'Rendite und Geldfluss', text: 'Zeigt je Kalenderjahr die vereinbarte Kaltmiete und, wenn beim Objekt unter „Kauf“ ein Kaufpreis steht, die Mietrendite vor und nach Kosten. Ohne Kaufpreis steht dort ein Strich. Darunter stehen Einnahmen, Kosten und der Geldfluss vor Finanzierung, mehrere Jahre nebeneinander.' },
     ],
   },
 } satisfies Record<string, Term>

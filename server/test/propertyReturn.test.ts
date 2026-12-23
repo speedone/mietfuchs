@@ -12,10 +12,10 @@ const tenancy = (id: string, unitId: string, start: string, end: string | null, 
   id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [], start, end, prepayments: [], prepaymentOverrides: {}, baseRents: rents, ...extra,
 }) as SnapshotTenancy
 type Case = { prices?: Partial<Pick<Property, 'purchasePriceCents' | 'purchaseCostsCents' | 'rentedPurchasePriceCents' | 'archivedOn'>>; units?: Unit[]; tenancies: SnapshotTenancy[]; ownership?: { from?: string; transferMonth?: string }; today?: string }
-const run = (c: Case): PropertyReturn => propertyReturnOf({
+const run = (c: Case): PropertyReturn => ({ cash: [], ...propertyReturnOf({
   property: { id: 'p', name: 'Haus', ...c.prices },
-  snapshot: { units: c.units ?? [unit('A')], tenancies: c.tenancies, ...(c.ownership ? { ownership: c.ownership } : {}) }, today: c.today ?? '2026-12-23',
-})
+  snapshot: { units: c.units ?? [unit('A')], tenancies: c.tenancies, ...(c.ownership ? { ownership: c.ownership } : {}) }, today: c.today ?? '2026-12-23', ownCosts: new Map(),
+}) })
 const yearOf = (r: PropertyReturn, year: number) => r.years.find((y) => y.year === year) ?? assert.fail(`${year} fehlt`)
 const FULL = [{ from: '2020-01', monthlyCents: 220000 }]
 const PRICE = { purchasePriceCents: 40_000_000 }
@@ -110,7 +110,7 @@ test('nach dem Archivieren ohne Miete fehlen die Jahre, Leerstand davor steht mi
   assert.deepEqual(run({ prices: PRICE, tenancies: [] }).years, [])
 })
 
-const part = (name: string, rentCents: number, priceCents: number | null): PropertyReturn => ({ propertyId: name, propertyName: name, years: [{ year: 2025, rentCents, priceCents, ...(priceCents === null ? { gap: 'price' as const } : {}) }] })
+const part = (name: string, rentCents: number, priceCents: number | null): PropertyReturn => ({ propertyId: name, propertyName: name, cash: [], years: [{ year: 2025, rentCents, priceCents, ...(priceCents === null ? { gap: 'price' as const } : {}) }] })
 
 test('mehrere Objekte: Zähler und Nenner addiert, nie Prozente; ohne Kaufpreis zählt ein Objekt gar nicht und wird genannt', () => {
   const both = returnRows([part('A', 2_640_000, 40_000_000), part('B', 1_000_000, 10_000_000)])[0] ?? assert.fail()

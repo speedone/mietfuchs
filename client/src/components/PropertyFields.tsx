@@ -93,18 +93,19 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         </div>
       </details>
       {/* #1148: nur für den Bericht „Rendite und Geldfluss“, zugeklappt, solange nichts eingetragen ist. */}
-      <details className="extra-details" open={part === 'purchase' || part === 'purchaseRented' || Object.values(form.purchaseSaved).some((v) => v !== '')}>
+      <details className="extra-details" open={part === 'purchase' || part === 'purchaseRented' || part === 'purchaseCosts' || Object.values(form.purchaseSaved).some((v) => v !== '')}>
         <summary>Kauf</summary>
         <p className="muted">
           Alles freiwillig und nur für den Bericht „Rendite und Geldfluss“. Abrechnung, Mietkonto und Steuer ändern sich dadurch nicht.
-          Der Wert nur des Gebäudes gehört unter „Für die Steuer (Anlage V)“.
+          Der Wert nur des Gebäudes gehört unter „Für die Steuer (Anlage V)“. Die Kaufnebenkosten zählen in der Mietrendite nach Kosten;
+          gab es keine, tragen Sie 0 ein.
         </p>
         <div className="field-grid">
           <Field label={PURCHASE_LABELS.purchasePrice} width="s" {...errors.field('purchasePrice')} hint="Mit Grund und Boden, ohne Kaufnebenkosten.">
             <input inputMode="decimal" data-autofocus={part === 'purchase' || undefined} value={form.purchasePrice} onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })} />
           </Field>
           <Field label={<><Term id="purchaseCosts">Kaufnebenkosten</Term> (€)</>} width="s" {...errors.field('purchaseCosts')} hint="Etwa Grunderwerbsteuer, Notar, Grundbuch und Makler.">
-            <input inputMode="decimal" value={form.purchaseCosts} onChange={(e) => setForm({ ...form, purchaseCosts: e.target.value })} />
+            <input inputMode="decimal" data-autofocus={part === 'purchaseCosts' || undefined} value={form.purchaseCosts} onChange={(e) => setForm({ ...form, purchaseCosts: e.target.value })} />
           </Field>
           {/* Beim Sprung hierher gleich da: Die Wohnungen laden nach dem Fenster, und der Fokus fände das Feld sonst nicht */}
           {(part === 'purchaseRented' || showsRentedPart(selfUse, form)) && (

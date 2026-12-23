@@ -14,7 +14,7 @@
 // fehlte das Haus in der Summe mehrerer mit seinem Kaufpreis. Läuft ein Mietverhältnis ohne erfasste Kaltmiete, beginnt der Bericht erst
 // mit ihr.
 import type { Property } from '../../shared/types.ts'
-import type { PropertyReturn, PropertyReturnYear } from '../../shared/propertyReturn.ts'
+import type { NetGap, PropertyReturn, PropertyReturnYear } from '../../shared/propertyReturn.ts'
 import { monthShare, monthSollWithVat, overlapDays, vatMonthOf } from '../../shared/monthRate.ts'
 import { usageAt, usageChangesOf } from '../../shared/unitUsage.ts'
 import { compareText } from './apportion.ts'
@@ -23,10 +23,12 @@ import type { Snapshot, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 import { PLAUSIBLE_FROM } from './surplusYears.ts'
 
 export type PropertyReturnInput = {
-  property: Pick<Property, 'id' | 'name'> & Partial<Pick<Property, 'purchasePriceCents' | 'rentedPurchasePriceCents' | 'archivedOn'>>
+  property: Pick<Property, 'id' | 'name'> & Partial<Pick<Property, 'purchasePriceCents' | 'purchaseCostsCents' | 'rentedPurchasePriceCents' | 'archivedOn'>>
   // Der Schnappschuss des laufenden Jahres: Seine Mietverhältnisse tragen Staffeln und Steuer aller Jahre
   snapshot: Pick<Snapshot, 'units' | 'tenancies' | 'ownership'>
   today: string
+  // Je Jahr die nicht umgelegten Kosten aus `cashFlowOf`; `null`, wenn die Steuer des Jahres nicht rechnet
+  ownCosts: ReadonlyMap<number, number | null>
 }
 
 const monthsOf = (year: number): string[] => Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
@@ -45,7 +47,7 @@ const allSelfUsedOn = (units: readonly SnapshotUnit[], day: string): boolean => 
   return usages.length > 0 && usages.every((u) => u === 'eigen')
 }
 
-export function propertyReturnOf({ property, snapshot: { units, tenancies, ownership }, today }: PropertyReturnInput): PropertyReturn {
+export function propertyReturnOf({ property, snapshot: { units, tenancies, ownership }, today, ownCosts }: PropertyReturnInput): Omit<PropertyReturn, 'cash'> {
   const thisYear = Number(today.slice(0, 4))
   const bought = ownership?.from
   // Der Mietbeginn auf den Tag des Übergangs gekürzt; wer davor auszog, zählt nicht
@@ -62,6 +64,21 @@ export function propertyReturnOf({ property, snapshot: { units, tenancies, owner
     if (states.size > 1 || (state !== '' && state !== entered)) return { priceCents: null, gap: 'selfUseChanged' }
     if (state !== '') return property.rentedPurchasePriceCents != null ? { priceCents: property.rentedPurchasePriceCents, rentedPart: true } : { priceCents: null, gap: 'rentedPrice' }
     return property.purchasePriceCents != null ? { priceCents: property.purchasePriceCents } : { priceCents: null, gap: 'price' }
+  }
+
+  // Nach Kosten: dieselbe Miete, Bezug samt Kaufnebenkosten, bei Eigennutzung mit dem Anteil des vermieteten Teils daran
+  const netOf = (year: number, price: Pick<PropertyReturnYear, 'priceCents' | 'rentedPart'>, inclusive: boolean): { net?: { costsCents: number; baseCents: number }; netGap?: NetGap } => {
+    if (price.priceCents === null) return {}
+    if (year === thisYear) return { netGap: 'running' }
+    if (inclusive) return { netGap: 'inclusive' }
+    const fees = property.purchaseCostsCents
+    if (fees == null) return { netGap: 'purchaseCosts' }
+    const whole = price.rentedPart ? property.purchasePriceCents : price.priceCents
+    if (whole == null && fees > 0) return { netGap: 'wholePrice' }
+    // Ein Jahr ohne Zahlung und Kosten im Bestand hat keine
+    const costs = ownCosts.has(year) ? ownCosts.get(year) : 0
+    if (costs == null) return { netGap: 'failed' }
+    return { net: { costsCents: costs, baseCents: price.priceCents + (whole ? Math.round((fees * price.priceCents) / whole) : 0) } }
   }
 
   const starts = owned.flatMap((t) => [...(t.baseRents ?? []), ...(t.parkingRents ?? [])].map((s) => Number((s.from > t.start ? s.from : t.start).slice(0, 4)))).filter((y) => y >= PLAUSIBLE_FROM)
@@ -88,6 +105,7 @@ export function propertyReturnOf({ property, snapshot: { units, tenancies, owner
     const price = priceOf(from, to)
     years.push({
       year, rentCents, ...price, ...(rents.length === 0 && price.gap !== 'allSelfUsed' && !owned.some((t) => t.start < from) ? { noTenancy: true as const } : {}),
+      ...netOf(year, price, inclusive.length > 0),
       ...(from > `${year}-01-01` ? { from } : {}), ...(to < `${year}-12-31` ? { to } : {}),
       ...(firstDay !== null && firstDay > `${year}-01-01` ? { rentFrom: firstDay } : {}),
       ...(year === thisYear ? { running: true as const } : {}),

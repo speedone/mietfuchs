@@ -156,6 +156,15 @@ export const looksLikeRepayment = (text: string | null | undefined): boolean => 
 // Finanzierung schlägt jede Kostenart, die die KI nennt; bei Sanierung, Anwalt und Makler bleibt deren Angabe stehen.
 export const isFinancingText = (text: string | null): boolean => text !== null && text !== OCCASION_TEXT
 
+// Sind die Kosten vermutlich die eines Darlehens (#1148)? Zinsen, Raten, Tilgung und Nebenkosten der Finanzierung, nicht aber
+// Guthabenzinsen, Zuschüsse, Kontoführung und der Erbbauzins: Der läuft wie eine Pacht weiter und gehört zu keinem Darlehen.
+export function looksLikeFinancing(text: string | null | undefined): boolean {
+  const unclear = unclearCostText(text)
+  if (unclear !== null) return isFinancingText(unclear) && unclear !== CREDIT_INTEREST_TEXT && unclear !== GRANT_TEXT && unclear !== RESERVE_INTEREST_TEXT
+  const s = (text ?? '').trim().toLowerCase()
+  return !RESERVE.test(s) && !/erbbau|erbpacht/.test(s) && (onlyInterest(s) || LOAN_FEE.test(s))
+}
+
 // Ein Wort, das neben einer Leistung nur den Empfänger, die Firma oder den Anlass nennt; für Dateinamen, die Wort für Wort
 // gelesen werden (`categoryFromName`).
 export const isIncidentalWord = (word: string): boolean => /verwalter(?!verg|geb|kost|hono)|rechtsanw|makler|sanierung/.test(word.toLowerCase())
