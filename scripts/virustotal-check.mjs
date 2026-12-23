@@ -13,7 +13,7 @@
 // den man gemeldet und geprüft hat; danach „Re-run failed jobs“. Hinterher die Variable wieder entfernen.
 //
 // Ohne VT_API_KEY oder wenn VirusTotal nicht antwortet: Warnung, Exit 0. Ein Ausfall des Dienstes soll kein Release
-// aufhalten, ein Treffer schon. Das kostenlose Konto erlaubt vier Anfragen je Minute; das Skript wartet entsprechend.
+// aufhalten, ein Treffer schon. Nur der Nachscan wird rot, wenn er gar kein Ergebnis bekommt (#1190). Das kostenlose Konto erlaubt vier Anfragen je Minute; das Skript wartet entsprechend.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -23,7 +23,11 @@ const API = 'https://www.virustotal.com/api/v3'
 // Bis hierhin nimmt /files direkt an, größere Dateien gehen über eine eigene Upload-Adresse (bis 650 MB)
 const DIRECT_LIMIT = 32 * 1024 * 1024
 const PAUSE_MS = 16_000
+// Gemeinsame Frist für alle Neuanalysen eines Laufs: Je Datei eine halbe Stunde sprengte die Stunde des wöchentlichen Laufs
+// (#1190). Rest der Stunde für Anfordern, letzten bekannten Stand und Wartezeiten bei zu vielen Anfragen.
 const ANALYSIS_TIMEOUT_MS = 30 * 60_000
+// Älter ist der letzte bekannte Stand kein Ersatz mehr für den wöchentlichen Nachscan
+const STALE_MS = 14 * 24 * 60 * 60_000
 
 /**
  * Die Befunde einer Analyse: je Scanner mit „malicious“ oder „suspicious“ ein Eintrag.
@@ -39,12 +43,12 @@ export function findings(results) {
 
 /**
  * Bericht als Markdown für die Zusammenfassung des Jobs.
- * @param {{ file: string, sha256: string, stats: Record<string, number> | null, found: ReturnType<typeof findings>, error?: string }[]} checked
+ * @param {{ file: string, sha256: string, stats: Record<string, number> | null, found: ReturnType<typeof findings>, error?: string, analysedOn?: string }[]} checked
  */
 export function report(checked) {
   const lines = ['## VirusTotal', '', '| Datei | Ergebnis | Link |', '| --- | --- | --- |']
   for (const c of checked) {
-    const result = c.error ? `nicht geprüft: ${c.error}` : c.found.length ? c.found.map((f) => `${f.engine}: ${f.category} ${f.result}`).join('<br>') : `sauber (${c.stats?.undetected ?? 0} ohne Befund)`
+    const result = (c.error ? `nicht geprüft: ${c.error}` : c.found.length ? c.found.map((f) => `${f.engine}: ${f.category} ${f.result}`).join('<br>') : `sauber (${c.stats?.undetected ?? 0} ohne Befund)`) + (c.analysedOn ? ` (Stand ${c.analysedOn})` : '')
     lines.push(`| ${path.basename(c.file)} | ${result} | [Analyse](https://www.virustotal.com/gui/file/${c.sha256}) |`)
   }
   return `${lines.join('\n')}\n`
@@ -55,15 +59,26 @@ const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(
 // Ein falscher oder abgelaufener Schlüssel ist ein Einrichtungsfehler, kein Ausfall des Dienstes: der Lauf wird rot
 class KeyError extends Error {}
 
-/** @param {string} key @param {string} url @param {RequestInit} [init] */
-async function vt(key, url, init = {}) {
+/** @param {unknown} err */
+const errorText = (err) => err instanceof Error ? err.message : String(err)
+
+/**
+ * Netz und Uhr, im Test ersetzt.
+ * @typedef {{ fetch: (url: string, init?: RequestInit) => Promise<Response>, sleep: (ms: number) => Promise<unknown>, now: () => number }} Io
+ */
+/** @type {Io} */
+const REAL = { fetch: (url, init) => fetch(url, init), sleep, now: Date.now }
+
+/** @param {string} key @param {string} url @param {RequestInit} [init] @param {Io} [io] */
+async function vt(key, url, init = {}, io = REAL) {
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, { ...init, headers: { 'x-apikey': key, ...(init.headers ?? {}) }, signal: AbortSignal.timeout(15 * 60_000) })
+    const res = await io.fetch(url, { ...init, headers: { 'x-apikey': key, ...(init.headers ?? {}) }, signal: AbortSignal.timeout(15 * 60_000) })
     // Zu viele Anfragen: kurz warten und erneut
     if (res.status === 429 && attempt < 5) {
-      await sleep(60_000)
+      await io.sleep(60_000)
       continue
     }
+    if (res.status === 401) throw new KeyError('VirusTotal lehnt den Schlüssel ab (HTTP 401)')
     return res
   }
 }
@@ -79,10 +94,10 @@ async function check(key, file) {
       const found = findings(attrs.last_analysis_results)
       // Ein alter Treffer kann inzwischen behoben sein (gemeldeter Fehlalarm): dann neu analysieren statt das alte Ergebnis
       // zu übernehmen, sonst hülfe „Re-run failed jobs“ nie
-      if (found.some((f) => f.category === 'malicious')) return recheck(key, sha256, file)
+      if (found.some((f) => f.category === 'malicious')) return (await recheckAll(key, [{ sha256, name: file }]))[0]
       return { file, sha256, stats: attrs.last_analysis_stats ?? null, found }
     }
-  } else if (known.status === 401 || known.status === 403) throw new KeyError(`VirusTotal lehnt den Schlüssel ab (HTTP ${known.status})`)
+  } else if (known.status === 403) throw new KeyError('VirusTotal lehnt den Schlüssel ab (HTTP 403)')
   else if (known.status !== 404) throw new Error(`Abfrage HTTP ${known.status}`)
 
   const size = fs.statSync(file).size
@@ -113,25 +128,89 @@ async function check(key, file) {
 }
 
 /**
- * Nachscan einer bekannten Datei über ihre Prüfsumme: VirusTotal analysiert sie mit dem heutigen Stand der Scanner neu,
- * ohne dass jemand sie herunterlädt (ein Download zählte auf der Website mit).
- * @param {string} key @param {string} sha256 @param {string} name
+ * Nachscan bekannter Dateien über ihre Prüfsumme: VirusTotal analysiert sie mit dem heutigen Stand der Scanner neu,
+ * ohne dass jemand sie herunterlädt (ein Download zählte auf der Website mit). Erst alle anfordern, dann gemeinsam
+ * abwarten (#1190). Wird eine Analyse nicht fertig, zählt der letzte bekannte Stand, mit seinem Datum.
+ * @param {string} key @param {{ sha256: string, name: string }[]} targets @param {Io} [io]
+ * @returns {Promise<Parameters<typeof report>[0]>} in der Reihenfolge der Dateien
  */
-async function recheck(key, sha256, name) {
-  const res = await vt(key, `${API}/files/${sha256}/analyse`, { method: 'POST' })
-  if (res.status === 404) throw new Error('VirusTotal kennt die Datei nicht')
-  if (!res.ok) throw new Error(`Neuanalyse HTTP ${res.status}`)
-  const id = /** @type {any} */ (await res.json()).data?.id
-  const until = Date.now() + ANALYSIS_TIMEOUT_MS
-  for (;;) {
-    await sleep(PAUSE_MS)
-    const a = await vt(key, `${API}/analyses/${id}`)
-    if (a.status === 404 && Date.now() < until) continue
-    if (!a.ok) throw new Error(`Analyse HTTP ${a.status}`)
-    const attrs = /** @type {any} */ (await a.json()).data?.attributes ?? {}
-    if (attrs.status === 'completed') return { file: name, sha256, stats: attrs.stats ?? null, found: findings(attrs.results) }
-    if (Date.now() > until) throw new Error('Analyse nicht rechtzeitig fertig')
+export async function recheckAll(key, targets, io = REAL) {
+  const analyses = `${API}/analyses`
+  /** @type {Parameters<typeof report>[0]} */
+  const done = []
+  /** @type {Map<number, string>} */
+  const waiting = new Map()
+  /** @type {Map<number, string>} */
+  const why = new Map()
+  for (const [i, { sha256 }] of targets.entries()) {
+    try {
+      const res = await vt(key, `${API}/files/${sha256}/analyse`, { method: 'POST' }, io)
+      if (res.ok) {
+        const id = /** @type {any} */ (await res.json()).data?.id
+        if (id) waiting.set(i, id)
+        else why.set(i, 'keine Analyse-ID')
+      } else why.set(i, res.status === 404 ? 'VirusTotal kennt die Datei nicht' : `Neuanalyse HTTP ${res.status}`)
+    } catch (err) {
+      if (err instanceof KeyError) throw err
+      why.set(i, errorText(err))
+    }
+    await io.sleep(PAUSE_MS)
   }
+  const until = io.now() + ANALYSIS_TIMEOUT_MS
+  while (waiting.size > 0 && io.now() < until) {
+    for (const [i, id] of [...waiting]) {
+      if (io.now() >= until) break
+      await io.sleep(PAUSE_MS)
+      try {
+        const a = await vt(key, `${analyses}/${id}`, {}, io)
+        // Direkt nach dem Anfordern kennt VirusTotal die Analyse manchmal noch nicht; ein Aussetzer heilt in der nächsten Runde
+        if (!a.ok) continue
+        const attrs = /** @type {any} */ (await a.json()).data?.attributes ?? {}
+        if (attrs.status !== 'completed') continue
+        done[i] = { file: targets[i].name, sha256: targets[i].sha256, stats: attrs.stats ?? null, found: findings(attrs.results) }
+        waiting.delete(i)
+      } catch (err) {
+        if (err instanceof KeyError) throw err
+      }
+    }
+  }
+  for (const i of waiting.keys()) why.set(i, 'Analyse nicht rechtzeitig fertig')
+  for (const [i, error] of why) {
+    const { sha256, name } = targets[i]
+    await io.sleep(PAUSE_MS)
+    done[i] = await lastKnown(key, sha256, name, io) ?? { file: name, sha256, stats: null, found: [], error }
+  }
+  return done
+}
+
+/**
+ * Der letzte bekannte Stand einer Datei, wenn er noch etwas aussagt.
+ * @param {string} key @param {string} sha256 @param {string} name @param {Io} io
+ * @returns {Promise<Parameters<typeof report>[0][number] | null>}
+ */
+async function lastKnown(key, sha256, name, io) {
+  try {
+    const res = await vt(key, `${API}/files/${sha256}`, {}, io)
+    if (!res.ok) return null
+    const attrs = /** @type {any} */ (await res.json()).data?.attributes ?? {}
+    const at = Number(attrs.last_analysis_date) * 1000
+    if (!(at > 0)) return null
+    const found = findings(attrs.last_analysis_results)
+    // Ein alter Treffer zählt trotzdem: „Nicht geprüft“ ließe eine gemeldete Datei durch
+    if (io.now() - at > STALE_MS && !found.some((f) => f.category === 'malicious')) return null
+    return { file: name, sha256, stats: attrs.last_analysis_stats ?? null, found, analysedOn: new Date(at).toISOString().slice(0, 10) }
+  } catch (err) {
+    if (err instanceof KeyError) throw err
+    return null
+  }
+}
+
+/** @param {Parameters<typeof report>[0][number]} c */
+function print(c) {
+  const name = path.basename(c.file)
+  if (c.error) { console.log(`::warning::${name} nicht bei VirusTotal geprüft: ${c.error}`); return }
+  const result = c.found.length ? c.found.map((f) => `${f.engine} ${f.category} ${f.result}`).join('; ') : 'sauber'
+  console.log(`${name}: ${result}${c.analysedOn ? ` (neue Analyse nicht fertig, Stand ${c.analysedOn})` : ''}`)
 }
 
 async function main() {
@@ -158,22 +237,24 @@ async function main() {
     console.log(`::error::Für die Prüfung bei VirusTotal fehlt ${missing.join(', ')}`)
     process.exit(1)
   }
-  for (const [i, file] of files.entries()) {
-    const sha256 = hashes ? hashes[i].sha256 : crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
-    try {
-      const c = hashes ? await recheck(key, sha256, file) : await check(key, file)
-      checked.push(c)
-      console.log(`${path.basename(file)}: ${c.found.length ? c.found.map((f) => `${f.engine} ${f.category} ${f.result}`).join('; ') : 'sauber'}`)
-    } catch (err) {
-      if (err instanceof KeyError) {
-        console.log(`::error::${err.message}; Secret VT_API_KEY prüfen`)
-        process.exit(1)
+  try {
+    if (hashes) checked.push(...await recheckAll(key, hashes))
+    else for (const file of files) {
+      try {
+        checked.push(await check(key, file))
+      } catch (err) {
+        if (err instanceof KeyError) throw err
+        const sha256 = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+        checked.push({ file, sha256, stats: null, found: [], error: errorText(err) })
       }
-      const error = err instanceof Error ? err.message : String(err)
-      checked.push({ file, sha256, stats: null, found: [], error })
-      console.log(`::warning::${path.basename(file)} nicht bei VirusTotal geprüft: ${error}`)
+      print(checked[checked.length - 1])
     }
+  } catch (err) {
+    if (!(err instanceof KeyError)) throw err
+    console.log(`::error::${err.message}; Secret VT_API_KEY prüfen`)
+    process.exit(1)
   }
+  if (hashes) checked.forEach(print)
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, report(checked))
   const malicious = checked.flatMap((c) => c.found.filter((f) => f.category === 'malicious').map((f) => `${path.basename(c.file)}: ${f.engine} ${f.result}`))
   for (const c of checked) for (const f of c.found.filter((x) => x.category === 'suspicious')) console.log(`::warning::${path.basename(c.file)}: ${f.engine} hält die Datei für verdächtig (${f.result})`)
@@ -181,6 +262,11 @@ async function main() {
     console.log(`::warning::VirusTotal meldet Schadsoftware; VT_PRUEFUNG=warnen, deshalb nur eine Warnung:\n${malicious.join('\n')}`)
   } else if (malicious.length) {
     console.log(`::error::VirusTotal meldet Schadsoftware${hashes ? '' : ', das Release bleibt ein Entwurf'}:\n${malicious.join('\n')}`)
+    process.exit(1)
+  }
+  // Der Nachscan hat nur den Zweck, etwas zu melden: Ohne ein einziges Ergebnis bliebe sein Ausfall sonst unbemerkt (#1190)
+  if (hashes && checked.every((c) => c.error)) {
+    console.log('::error::Keine Datei wurde bei VirusTotal geprüft')
     process.exit(1)
   }
 }
