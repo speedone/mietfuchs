@@ -370,6 +370,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0164_gespeicherte_ansichten': 'd4a57ab9bb4e46313ecf1fb983336ccfc9acb166a89c6192c53adbd52f0083e5',
   // Runde einer Mieterhöhung (#1154): zwei neue Tabellen, `rent_increases` bleibt, wie sie ist.
   '0165_mieterhoehung_runde': '3c65ebdd937aab8887e744b5b7a346de397ebf73e5565f5b9ba01d93fcace222',
+  // Übergabe der Kaution an den Erwerber (#1169): `deposit_entries` neu gebaut mit einer weiteren Art, keine Datenanweisung.
+  '0166_kaution_erwerber': '53fd2e63a394be50e77fa8c83ba0f08d22d7b0230451af63332d533bce96f6dd',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

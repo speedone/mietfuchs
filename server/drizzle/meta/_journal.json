@@ -1163,6 +1163,13 @@
       "when": 1797978744302,
       "tag": "0165_mieterhoehung_runde",
       "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "6",
+      "when": 1797984755874,
+      "tag": "0166_kaution_erwerber",
+      "breakpoints": true
     }
   ]
 }

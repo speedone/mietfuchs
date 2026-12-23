@@ -243,6 +243,7 @@ function depositSection(i: TenancyStandingInput): StandingSection {
     if (state.interestCents !== 0) rows.push(['Erträge (Zinsen)', fmtEuro(state.interestCents)])
     if (state.appliedCents !== 0) rows.push(['Verrechnet', fmtEuro(state.appliedCents)])
     if (state.refundedCents !== 0) rows.push(['An den Mieter zurückgezahlt', fmtEuro(state.refundedCents)])
+    if (state.handedOverCents !== 0) rows.push(['An den Erwerber übergeben', fmtEuro(state.handedOverCents)])
   }
   if (state.derived || !noMoney) rows.push(['Stand laut Buchungen', state.derived ? fmtEuro(state.balanceCents) : NONE])
   // Solange das Mietverhältnis läuft, sagt der Satz, wozu die Kaution da ist; danach wäre er falsch, denn dann ist sie

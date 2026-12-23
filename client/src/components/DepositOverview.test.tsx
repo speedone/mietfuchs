@@ -217,7 +217,9 @@ test('alle Objekte: ein archiviertes mit Kautionsgeld steht mit „(archiviert)�
   expect(within(drawer).queryByRole('heading', { name: /Haus Leer/ })).toBeNull()
   const row = within(table).getAllByRole('row').find((r) => r.closest('tbody'))!
   expect(within(row as HTMLElement).getByText('abrechnen oder dem Erwerber übergeben').className).toBe('badge amber')
-  expect(text(row)).toContain('§ 566a BGB')
+  // Der lange Satz steht einmal unter der Tabelle, nicht in jeder Zeile
+  expect(text(row)).not.toContain('§ 566a BGB')
+  expect(text(within(drawer).getByRole('region', { name: 'Haus Verkauft (archiviert)' }))).toContain('„abrechnen oder dem Erwerber übergeben“: Ist der Mieter')
 })
 
 test('die Wahl „Alle Objekte“ steht erst ab zwei nicht archivierten Objekten', async () => {
@@ -316,4 +318,27 @@ test('ein gemerkter Filter lässt „Ohne eingetragene Kaution“ stehen, auch b
   await screen.findByRole('table', { name: 'Kautionen, Haus Eins' })
   expect(text(screen.getByRole('list', { name: 'Ohne eingetragene Kaution:' }))).toContain('Mieter ohne')
   localStorage.clear()
+})
+
+// #1169: Mit der Übergabe liegt am verkauften Objekt nichts mehr. Die Zeile bleibt trotzdem stehen, sonst schlösse sich das Fenster
+// beim Buchen und der Reiter wäre leer.
+test('Übergabe an den Erwerber buchen: Zeile und Fenster bleiben stehen, die Marke geht, die Spalte kommt', async () => {
+  for (const all of [false, true]) {
+    added = []
+    properties = [property('alt', 'Haus Verkauft', { archivedOn: '2026-09-30', archiveReason: 'verkauft' }), ...(all ? [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')] : [])]
+    renderOverview()
+    if (all) await chooseAll()
+    const table = () => screen.findByRole('table', { name: 'Kautionen, Haus Verkauft (archiviert)' })
+    expect(text(await table())).not.toContain('Dem Erwerber übergeben')
+    fireEvent.click(within(await table()).getByRole('button', { name: 'Kaution führen Mieter altweg' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Kaution führen: Mieter altweg' })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Übergabe erfassen' }))
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+    await waitFor(async () => expect(text(await table())).toContain('an den Erwerber übergeben'))
+    const row = within(await table()).getAllByRole('row').find((r) => r.closest('tbody')) ?? expect.fail('Zeile fehlt')
+    expect([cell(row, 'Verrechnet oder ausgezahlt'), cell(row, 'Dem Erwerber übergeben'), cell(row, 'Stand')]).toEqual(['0,00 €', '700,00 €', '0,00 €'])
+    expect(row.querySelector('.badge.amber')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Kaution führen: Mieter altweg' })).toBeTruthy()
+    cleanup()
+  }
 })

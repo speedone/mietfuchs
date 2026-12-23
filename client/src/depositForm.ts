@@ -1,6 +1,6 @@
 // Das Formular „Kautionsbuchung“ im Seitenfenster der Kaution (#228), ohne DOM, damit es prüfbar bleibt
 // (depositForm.test.ts). Das Fenster rendert nur. Der Stand selbst kommt aus shared/deposit.ts.
-import type { DepositState } from '../../shared/deposit.ts'
+import { depositDelta, type DepositState } from '../../shared/deposit.ts'
 import { fmtEuro, parseEuro } from './api'
 import { demandCents } from './claimLetter'
 import type { Checked, Problem } from './formProblems'
@@ -15,10 +15,23 @@ export const DEPOSIT_KIND_LABELS: Record<DepositEntryKind, string> = {
   interest: 'Ertrag (Zinsen)',
   applied: 'Verrechnung',
   refunded: 'Rückzahlung an den Mieter',
+  handedOver: 'Übergabe an den Erwerber',
 }
-// Jeder Wert, den das Formular halten kann, steht in der Liste (client/CLAUDE.md, Selects).
-export const DEPOSIT_KIND_OPTIONS: readonly { value: DepositEntryKind; label: string }[] =
-  (['received', 'interest', 'applied', 'refunded'] as const).map((value) => ({ value, label: DEPOSIT_KIND_LABELS[value] }))
+// Jeder Wert, den das Formular halten kann, steht in der Liste (client/CLAUDE.md, Selects). Die Übergabe an den Erwerber (#1169)
+// nur, wo sie gebucht werden kann (`handOverProblem`, shared/archive.ts), oder wenn das Formular sie schon trägt.
+export const depositKindOptions = (mayHandOver: boolean, current: DepositEntryKind): { value: DepositEntryKind; label: string }[] =>
+  (['received', 'interest', 'applied', 'refunded', 'handedOver'] as const)
+    .filter((value) => value !== 'handedOver' || mayHandOver || current === 'handedOver')
+    .map((value) => ({ value, label: DEPOSIT_KIND_LABELS[value] }))
+
+// Nach der Übergabe (#1169): Kann der Mieter die Kaution am Ende vom Erwerber nicht erlangen, zahlt der bisherige Vermieter
+// sie zurück, auch wenn er sie weitergeleitet hat (§ 566a Satz 2 BGB; BGH VIII ZR 143/12, Rn. 17).
+export const DEPOSIT_HANDED_OVER_TEXT = 'Sie haften weiter: Bekommt der Mieter die Kaution, soweit sie ihm zusteht, am Ende des Mietverhältnisses vom Erwerber nicht zurück, müssen Sie sie ihm zahlen (§ 566a BGB; BGH, Urteil vom 23.01.2013, VIII ZR 143/12). Bewahren Sie den Beleg der Übergabe auf.'
+// Übergabe gebucht, das Objekt aber nicht (mehr) verkauft (Durchsicht S3)
+export const DEPOSIT_HAND_OVER_CHECK_TEXT = 'Eine Übergabe der Kaution an den Erwerber ist gebucht, das Objekt ist aber nicht als verkauft oder übertragen archiviert. Fand die Übergabe nicht statt, löschen Sie die Buchung. Haben Sie die Kaution zurückbekommen, buchen Sie das als Eingang.'
+// Rückfrage vor einer Übergabe nach einem Mietende vor dem Übergang (`handOverQuestion`), im Fenster und im Kontoauszug
+export const HAND_OVER_QUESTION_TITLE = 'Kaution dem Erwerber übergeben?'
+export const DEPOSIT_HAND_OVER_FIRST_TEXT = 'Das Objekt ist verkauft oder übertragen; laut Stammdaten haben Sie die Kaution erhalten, gebucht ist sie nicht. Buchen Sie zuerst den Eingang, dann können Sie die Übergabe an den Erwerber erfassen.'
 
 // Die Zwecke einer Verrechnung. Mietrückstand und Nachzahlung legen eine gebundene Zahlung im Mietkonto an
 // (server/src/db/deposits.ts); Schaden und Sonstiges nicht.
@@ -57,6 +70,10 @@ export const DEPOSIT_RATES_TEXT = 'Eine Geldsumme darf der Mieter in drei gleich
 // „Eingang erfassen“ an einer Rate: der offene Rest dieser Rate, heute.
 export const rateDepositForm = (rate: { cents: number; paidCents: number }, index: number, today: string): DepositFormState =>
   ({ ...emptyDepositForm(today), amount: ((rate.cents - rate.paidCents) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }), note: `${index + 1}. Rate` })
+
+// „Übergabe erfassen“ (#1169): alles, was laut Buchungen noch da ist, heute.
+export const handOverDepositForm = (balanceCents: number, today: string): DepositFormState =>
+  ({ ...emptyDepositForm(today), kind: 'handedOver', amount: (balanceCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) })
 
 export const emptyDepositForm = (today: string): DepositFormState => ({ date: today, kind: 'received', purpose: '', amount: '', note: '', claim: '' })
 
@@ -130,23 +147,25 @@ export function depositEntryBody(form: DepositFormState, tenancyId: string): Che
   return { body: { tenancyId, date: form.date, kind: form.kind, amountCents: cents, purpose: form.kind === 'applied' && form.purpose !== '' ? form.purpose : null, note: form.note.trim(), designatedClaim: withClaim ? form.claim : null } }
 }
 
-// Der Betrag, wie er auf den Stand wirkt: Verrechnung und Rückzahlung mindern.
-export const signedCents = (entry: Pick<DepositEntry, 'kind' | 'amountCents'>): number =>
-  entry.kind === 'applied' || entry.kind === 'refunded' ? -entry.amountCents : entry.amountCents
+// Der Betrag, wie er auf den Stand wirkt: Verrechnung, Rückzahlung und Übergabe mindern.
+export const signedCents = depositDelta
 
 export const depositKindText = (entry: Pick<DepositEntry, 'kind' | 'purpose'>): string =>
   entry.kind === 'applied' && entry.purpose ? `${DEPOSIT_KIND_LABELS.applied} (${DEPOSIT_PURPOSE_LABELS[entry.purpose]})` : DEPOSIT_KIND_LABELS[entry.kind]
 
 // Die Marke zum Stand. Einen gespeicherten Wert „abgerechnet“ gibt es nicht: Er ergibt sich aus `zurückgezahlt`, wenn
-// etwas verrechnet wurde.
+// etwas verrechnet wurde. Ebenso „an den Erwerber übergeben“ (#1169), sobald etwas übergeben ist: Zurückgezahlt ist dann nichts.
+export const HANDED_OVER_STATUS = 'an den Erwerber übergeben'
 export const depositStatusLabel = (state: DepositState): string =>
-  state.derived && state.status === 'zurückgezahlt' && state.appliedCents > 0 ? 'abgerechnet' : DEPOSIT_STATUS_LABELS[state.status]
+  !state.derived || state.status !== 'zurückgezahlt' ? DEPOSIT_STATUS_LABELS[state.status]
+    : state.handedOverCents > 0 ? HANDED_OVER_STATUS : state.appliedCents > 0 ? 'abgerechnet' : DEPOSIT_STATUS_LABELS[state.status]
 
 // Mehr eingegangen als vereinbart ist meist eine doppelt erfasste Zahlung (von Hand, umgebucht, aus dem Kontoauszug).
-// Auch in der Übersicht der Kautionen (#886).
+// Auch in der Übersicht der Kautionen (#886). Was dem Erwerber übergeben ist, zählt nicht mit: Kam es zurück, ist es ein
+// zweiter Eingang (#1169).
 export const DEPOSIT_OVER_TEXT = 'Eingegangen ist mehr als vereinbart; prüfen Sie, ob ein Eingang doppelt erfasst ist.'
 export const receivedOverAgreed = (state: DepositState, tenancy: Pick<Tenancy, 'depositCents'>): boolean =>
-  tenancy.depositCents !== undefined && tenancy.depositCents !== null && tenancy.depositCents > 0 && state.receivedCents > tenancy.depositCents
+  tenancy.depositCents !== undefined && tenancy.depositCents !== null && tenancy.depositCents > 0 && state.receivedCents - state.handedOverCents > tenancy.depositCents
 
 // Der Stand in einem Satz, für den Kopf des Seitenfensters.
 export function depositStateText(state: DepositState, tenancy: Pick<Tenancy, 'depositCents'>): string {
@@ -156,6 +175,7 @@ export function depositStateText(state: DepositState, tenancy: Pick<Tenancy, 'de
     if (state.interestCents > 0) parts.push(`Erträge ${fmtEuro(state.interestCents)}`)
     if (state.appliedCents > 0) parts.push(`verrechnet ${fmtEuro(state.appliedCents)}`)
     if (state.refundedCents > 0) parts.push(`ausgezahlt ${fmtEuro(state.refundedCents)}`)
+    if (state.handedOverCents > 0) parts.push(`dem Erwerber übergeben ${fmtEuro(state.handedOverCents)}`)
     return `Die Kaution ist ${depositStatusLabel(state)}: ${parts.join(', ')}.`
   }
   const parts: string[] = []
@@ -165,6 +185,7 @@ export function depositStateText(state: DepositState, tenancy: Pick<Tenancy, 'de
   // Praxistest vor 0.18.0: Ohne Verrechnetes und Ausgezahltes ging die Zeile rechnerisch nicht auf.
   if (state.appliedCents > 0) parts.push(`verrechnet ${fmtEuro(state.appliedCents)}`)
   if (state.refundedCents > 0) parts.push(`ausgezahlt ${fmtEuro(state.refundedCents)}`)
+  if (state.handedOverCents > 0) parts.push(`dem Erwerber übergeben ${fmtEuro(state.handedOverCents)}`)
   parts.push(`bei Ihnen liegen ${fmtEuro(state.balanceCents)}`)
   const text = parts.join(', ')
   const over = receivedOverAgreed(state, tenancy) ? ` ${DEPOSIT_OVER_TEXT}` : ''
