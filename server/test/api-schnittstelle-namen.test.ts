@@ -1,6 +1,7 @@
 // Ohne das Recht auf Namen und Kontaktdaten verlässt kein Name, keine Anschrift, keine IBAN und kein Freitext Mietfuchs
 // (#1244). Der Bestand trägt dafür in **jeder** Textspalte, die Freitext aufnimmt, ein eindeutiges Merkwort: Ausgenommen ist
 // nur, was in `STRUCTURAL` steht. Eine neue Textspalte ist damit von selbst dabei.
+import { ACTIONS } from '../src/api/handlers.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { besideServer, rawRequest, type Server } from '../testing/api.ts'
@@ -60,6 +61,8 @@ async function poison(s: Server): Promise<{ marked: string[], refused: string[] 
 
 async function everything(s: Server, key: string): Promise<Answer[]> {
   const answers = await crawl(s, key, YEARS)
+  // Eine neue Aktion, die `crawl` (testing/apiV1.ts) nicht abruft, fiele sonst still aus dieser Prüfung heraus
+  assert.deepEqual([...new Set(answers.map((x) => x.template))].sort(), ACTIONS.map((x) => x.spec.path).sort(), 'crawl ruft nicht jede Aktion ab')
   for (const a of answers) assert.equal(a.status, 200, `${a.path}: ${a.text}`)
   assert.ok(answers.some((a) => a.body.closed === true) && answers.some((a) => a.body.closed === false), 'offen und abgeschlossen')
   assert.ok(answers.some((a) => a.body.rows?.length > 0), 'Zeilen mit Rechenweg')
