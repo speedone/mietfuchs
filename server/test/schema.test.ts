@@ -344,6 +344,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'base_rents',
       'change_groups',
       'change_log',
+      'claim_numbers',
       'closed_heating_settlement_history',
       'closed_heating_settlements',
       'closed_settlement_history',

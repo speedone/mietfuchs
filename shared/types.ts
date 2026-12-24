@@ -1179,6 +1179,8 @@ export type TenantClaimView = {
   damageId?: string
   taxable?: boolean
   note?: string
+  // #1250: ihre Nummer (shared/claimNumber.ts); fehlt ohne
+  number?: string
   // Mietrückstand aus einem anderen Programm, seit das Objekt ein Mietkonto führt: Der Rückstand kommt aus dem Mietkonto,
   // diese Forderung zählt in keiner Summe mehr (offen 0) und steht nur noch zum Löschen da.
   superseded?: true

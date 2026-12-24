@@ -88,7 +88,7 @@ export type MatchContext = {
   // #1035, #900: sonstige Forderungen des Mietverhältnisses (server/src/tenantClaims.ts) mit dem offenen Rest, für den gelben
   // Vorschlag am Betrag; beglichene stehen mit 0 darin, damit ein Zweck sie noch nennt (#1220). Fehlt die Angabe, gibt es ihn nicht.
   // `proposedCents`: Teil des Offenen, den ein anderer noch nicht gebuchter Umsatz schon vorschlägt (db/bank.ts); in `openCents` fehlt er.
-  openTenantClaims?: (tenancyId: string) => readonly { designation: string; label: string; openCents: number; proposedCents?: number }[]
+  openTenantClaims?: (tenancyId: string) => readonly { designation: string; label: string; openCents: number; number?: string; proposedCents?: number }[]
 }
 
 export type BookedTransaction = {

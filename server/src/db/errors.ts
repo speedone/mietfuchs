@@ -330,6 +330,8 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   tenant_claims_amount_positive: 'Der Betrag einer Forderung ist größer als 0. Bitte tragen Sie ihn ein, etwa 250,00.',
   tenant_claims_reason_complete: 'Zu einer Forderung gehört ein Grund. Bitte tragen Sie ihn ein, etwa „Brandfleck im Parkett“.',
   tenant_claims_taxable_known: 'Ob Zahlungen auf die Forderung als Einnahme zählen, ist ja oder nein. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
+  claim_numbers_designation_known: 'Diese Forderung kennt Mietfuchs nicht. Bitte laden Sie die Seite neu.',
+  claim_numbers_number_valid: 'Die Nummer der Forderung fehlt oder ist länger als 40 Zeichen.',
   tenant_claims_date_valid: 'Der Tag der Forderung ist kein Datum in der Form JJJJ-MM-TT. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
   deposit_entries_date_valid: 'Der Tag der Kautionsbuchung ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie ihn im Kalender.',
   // Kontoauszug (#188); bank/importPlan.ts und db/bank.ts prüfen vorher, jede dieser Meldungen ist ein Fehler im Programm.

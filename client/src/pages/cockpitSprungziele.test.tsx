@@ -10,11 +10,15 @@ import { calendarPeriod, calendarYearPeriod, settlementPeriod } from '../../../s
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Cockpit from './Cockpit'
+import { fixedToday } from '../testing/fixedToday'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
 
-const YEAR = new Date().getFullYear() - 1
+const YEAR = 2025
 const unit = (id: string, patch: Partial<Unit> = {}): Unit => ({ id, propertyId: 'objekt-1', name: id.toUpperCase(), areaM2: 80, participates: true, ...patch })
 const tenancy = (id: string, unitId: string, patch: Partial<Tenancy> = {}): Tenancy => ({
   id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [{ from: '2020-01-01', persons: 1 }], start: '2020-01-01', end: null,

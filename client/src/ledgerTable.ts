@@ -236,7 +236,7 @@ export function claimTableSpec(today: string): TableSpec<TenantClaimView> {
   const status = (c: TenantClaimView): string => claimRowView(c).badge.text
   return {
     key: claimKey,
-    text: (c) => [c.tenantName, c.unitName, c.label, status(c), cents(c.amountCents, openOf(c))].join(' '),
+    text: (c) => [c.tenantName, c.unitName, c.label, c.number ?? '', status(c), cents(c.amountCents, openOf(c))].join(' '),
     columns: [
       { id: 'tenant', label: 'Mieter', value: (c) => c.tenantName, then: (c) => c.date },
       { id: 'unit', label: 'Wohnung', value: (c) => c.unitName, in: ['print', 'csv'] },
@@ -245,7 +245,9 @@ export function claimTableSpec(today: string): TableSpec<TenantClaimView> {
       { id: 'amount', label: 'Betrag', value: (c) => c.amountCents, format: 'cents' },
       { id: 'open', label: 'noch offen', value: openOf, format: 'cents', in: ['csv'] },
       { id: 'status', label: 'Stand', value: (c) => openOf(c), show: status },
-      { id: 'hint', label: 'Hinweis', value: (c) => joined(remarks(c)), parts: remarks, in: ['print', 'csv'] },
+      { id: 'hint', label: 'Hinweis', value: (c) => joined(remarks(c)), parts: (c) => [...(c.number !== undefined ? [`Nummer ${c.number}.`] : []), ...remarks(c)], in: ['print', 'csv'] },
+      // #1250: im Druck steht sie im Hinweis, sonst hätte jede Liste ohne Nummern eine leere Spalte
+      { id: 'number', label: 'Nummer', value: (c) => c.number ?? null, in: ['csv'] },
     ],
     groupings: [
       { id: 'tenant', label: 'Mieter', of: (c) => ({ key: c.tenancyId, label: `${c.tenantName} · ${c.unitName}` }) },

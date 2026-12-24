@@ -49,7 +49,7 @@ describe('Vorbelegung', () => {
 
   it('Schaden: Art, Grund, Verknüpfung, Betrag aus der Rechnung mit Satz zur Herkunft', () => {
     const s = start(damage(), stock())
-    expect(s.form).toEqual({ tenancyId: 't1', kind: 'damage', date: '2026-04-20', amount: '180,00', reason: 'Balkontür beschädigt', damageId: 'd1', taxable: true, note: '' })
+    expect(s.form).toEqual({ tenancyId: 't1', kind: 'damage', date: '2026-04-20', amount: '180,00', reason: 'Balkontür beschädigt', damageId: 'd1', taxable: true, note: '', number: '' })
     expect(plain(s.notice)).toBe(`Der Betrag ist ein Vorschlag aus der verknüpften Kostenposition: 180,00 €. ${LIABILITY_TEXT}`)
     expect(s.origin).toEqual({ kind: 'damage', id: 'd1', label: 'Zurück zum Schaden' })
   })

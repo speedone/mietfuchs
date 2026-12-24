@@ -11,8 +11,11 @@ import type { DepositEntry, Property, RentLedger, RentLedgerRow, RentMonth, Tena
 import DepositOverview from './DepositOverview'
 import { UIProvider } from './feedback'
 import { ArrearsCard } from './OverviewExtraCards'
+import { fixedToday } from '../testing/fixedToday'
 
-const YEAR = new Date().getFullYear()
+// Fester Tag: Versand und Fälligkeiten der Testdaten sollen nicht in der Zukunft liegen (#1257).
+fixedToday('2026-12-05')
+const YEAR = 2026
 const house = (id: string, name: string, patch: Partial<Property> = {}): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, ...patch })
 const HOUSES = [house('p1', 'Lindenweg'), house('p2', 'Hafenstraße')]
 const UNITS: Unit[] = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 80, participates: true }, { id: 'u2', propertyId: 'p1', name: 'OG', areaM2: 60, participates: true }]

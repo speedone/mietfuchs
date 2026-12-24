@@ -18,6 +18,10 @@ import Mietkonto from './Mietkonto'
 import { deleteInDrawer } from '../testing/deleteInDrawer'
 import { chooseAction } from '../testing/actionMenu'
 import Stammdaten from './Stammdaten'
+import { fixedToday } from '../testing/fixedToday'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 const MSG = 'Die Kostenposition gehört zu Objekt A. Bitte wählen Sie eine Wohnung desselben Objekts.'
 
@@ -158,7 +162,7 @@ test('Stammdaten: überschneidet sich das neue Mietverhältnis, fragt die Seite 
 })
 
 test('Kosten: die Ablehnung beim Löschen ist zu sehen', async () => {
-  const item = { id: 'c1', propertyId: 'objekt-1', period: calendarPeriod(new Date().getFullYear() - 1), category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 10000, key: 'units' }
+  const item = { id: 'c1', propertyId: 'objekt-1', period: calendarPeriod(2025), category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 10000, key: 'units' }
   const base = globalThis.fetch
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
     (init?.method ?? 'GET') === 'GET' && url.startsWith('/api/costItems')
@@ -279,7 +283,7 @@ test('Mietkonto: ein abgelehntes Löschen steht im Fenster, kein Kasten oben auf
     const path = url.split('?')[0] ?? url
     const body = path.startsWith('/api/rentledger/') ? LEDGER
       : path === '/api/tenancies' ? TENANCIES
-        : path === '/api/payments' ? [{ id: 'p1', tenancyId: 't1', date: `${new Date().getFullYear() - 1}-03-01`, amountCents: 50000, kind: 'rent' }]
+        : path === '/api/payments' ? [{ id: 'p1', tenancyId: 't1', date: `${2025}-03-01`, amountCents: 50000, kind: 'rent' }]
           : path === '/api/properties' ? [{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }] : []
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })

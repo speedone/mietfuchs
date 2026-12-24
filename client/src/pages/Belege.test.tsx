@@ -20,13 +20,17 @@ import { EvaluationQueueProvider } from '../evaluationQueue'
 vi.mock('../pdfIntake', async (importOriginal) => ({ ...(await importOriginal<typeof import('../pdfIntake')>()), hasEInvoice: async (f: File) => f.name === 'zugferd.pdf' }))
 import { PERIOD_FOLLOWS_ASSESSMENT, PLACEMENT_FIRST } from '../components/ReceiptParts'
 import { PeriodSelect } from '../components/PeriodSelect'
+import { fixedToday } from '../testing/fixedToday'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 const PROPS: Property[] = [
   { id: 'p1', name: 'Lindenstraße', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null },
   { id: 'p2', name: 'Ahornweg', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null },
 ] as Property[]
 
-const YEAR = new Date().getFullYear() - 1
+const YEAR = 2025
 
 const up = (file: string, sha = file): UploadInfo => ({
   file, size: 2048, mtime: '2026-01-02T10:00:00.000Z', originalName: file.replace(/^\d+_/, ''), mimeType: 'application/pdf',

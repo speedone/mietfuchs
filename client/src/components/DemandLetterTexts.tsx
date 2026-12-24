@@ -63,11 +63,13 @@ export const demandTextProblems = (kind: DemandLetterKind, own: DemandOwnTexts, 
     ? [...problems, { field: 'texts.purpose', short: purposeProblem, text: `Verwendungszweck: ${purposeProblem}` }] : problems
 }
 
-export default function DemandLetterTextsSection({ state, propertyId, own, values, errors, onChange }: {
+export default function DemandLetterTextsSection({ state, propertyId, own, values, purposeValues, errors, onChange }: {
   state: DemandTextState
   propertyId: string | undefined
   own: DemandOwnTexts
   values: Record<DemandLetterField, string>
+  // Am Feld „Verwendungszweck“, wenn dort etwas anderes eingesetzt wird (#1250)
+  purposeValues?: Record<DemandLetterField, string>
   errors: ReturnType<typeof useFormError<string>>
   onChange: (f: (old: DemandOwnTexts) => DemandOwnTexts) => void
 }) {
@@ -119,7 +121,7 @@ export default function DemandLetterTextsSection({ state, propertyId, own, value
                 Vorlage des Objekts entfernen<span className="sr-only">{` (${blockLabel(set, b)})`}</span>
               </button>
             )}
-            values={values} errors={errors} onChange={onChange} />
+            values={values} valuesOf={(b) => (b === 'purpose' ? purposeValues : undefined)} errors={errors} onChange={onChange} />
           {propertyId !== undefined && (
             <div className="flex gap-2 flex-wrap items-center">
               <button type="button" className="btn secondary" disabled={busy || Object.keys(mine).length === 0}

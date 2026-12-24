@@ -123,7 +123,7 @@ function ClaimsBody({ letter: v }: { letter: ClaimLetter }) {
             <tr><th>Forderung</th><th className="num">Betrag</th><th>Gezahlt</th><th className="num">{v.dueOnly ? 'Fällig' : 'Offen'}</th></tr>
           </thead>
           <tbody>
-            {v.rows.map((r) => <tr key={r.key}><td>{softBreak(r.label)}</td><td className="num">{r.amount}</td><td>{r.paid ?? 'nichts'}</td><td className="num">{r.open}</td></tr>)}
+            {v.rows.map((r) => <tr key={r.key}><td>{softBreak(r.label)}{r.number !== null && <div>{softBreak(`Nummer: ${r.number}`)}</div>}</td><td className="num">{r.amount}</td><td>{r.paid ?? 'nichts'}</td><td className="num">{r.open}</td></tr>)}
             <tr className="rent-letter-total"><td><strong>{v.dueOnly ? 'Summe fällig' : 'Summe offen'}</strong></td><td></td><td></td><td className="num"><strong>{v.total}</strong></td></tr>
           </tbody>
         </Table>

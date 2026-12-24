@@ -29,11 +29,12 @@ import Steuer from './Steuer'
 import { periodKey } from '../../../shared/period.ts'
 import { fmtEuro } from '../api'
 import { anlageVLines } from '../anlageV'
+import { fixedToday } from '../testing/fixedToday'
 
-// Dasselbe Jahr, das der PeriodProvider von sich aus wählt. Eine feste Jahreszahl wäre eine
-// Zeitbombe: Der erste Entwurf prüfte auf „Die Abrechnung 2025", und das wäre am 1. Januar 2027
-// von selbst rot geworden, ohne dass jemand Code anfasst.
-const JAHR = new Date().getFullYear() - 1
+// Das Jahr, das der PeriodProvider am festen Tag von sich aus wählt (#1257). Es braucht einen gelesenen Vordruck in
+// anlageV.ts; was die Seite ohne ihn zeigt, prüfen eigene Tests.
+fixedToday('2026-12-05')
+const JAHR = 2025
 
 const REPORT = (over: Partial<TaxReport> = {}, income: Partial<TaxReport['income']> = {}): TaxReport => ({
   year: JAHR,
@@ -586,7 +587,6 @@ const zeile = (key: string): HTMLElement => {
   return tr
 }
 const zeilen = (): string[] => [...document.querySelectorAll<HTMLElement>('tbody tr[data-row]')].map((tr) => tr.dataset.row ?? '')
-const LINES = anlageVLines(JAHR)?.income
 
 test('Die Zeilen der Tabelle sind die des Berichts, auf der Ist-Grundlage eingegangen vorn, vereinbart zum Abgleich', async () => {
   // 12 × 800 € (600 Kalt, 200 Vorauszahlung), 150 € Nachzahlung, 200 € Guthaben erstattet, 300 € Rückstand aus dem Vorjahr.
@@ -601,15 +601,11 @@ test('Die Zeilen der Tabelle sind die des Berichts, auf der Ist-Grundlage eingeg
   expect(zeile('settlement').textContent).toMatch(/[−-]50,00\s€.*–/)
   expect(zeile('formerYears').textContent).toMatch(/300,00\s€.*–/)
   expect(zeile('total').textContent).toMatch(/9\.850,00\s€.*9\.600,00\s€/)
-  // Die Kennzahl in der Spalte „Zeile“ nur, wo der Vordruck des Jahres gelesen ist (JAHR folgt der Uhr).
-  if (LINES?.formerYears) {
-    expect(zeile('homes').textContent).toMatch(/15, 18Kennzahl 01, 02/)
-    expect(zeile('formerYears').textContent).toMatch(/25Kennzahl 06/)
-    expect(zeile('total').textContent).toMatch(/32/)
-    expect(screen.getByRole('columnheader', { name: 'Zeile' })).toBeTruthy()
-  } else {
-    expect(screen.queryByRole('columnheader', { name: 'Zeile' })).toBeNull()
-  }
+  // Die Kennzahl in der Spalte „Zeile“; ohne gelesenen Vordruck siehe den Test darunter.
+  expect(zeile('homes').textContent).toMatch(/15, 18Kennzahl 01, 02/)
+  expect(zeile('formerYears').textContent).toMatch(/25Kennzahl 06/)
+  expect(zeile('total').textContent).toMatch(/32/)
+  expect(screen.getByRole('columnheader', { name: 'Zeile' })).toBeTruthy()
   // Die angesetzten Einnahmen sind die Summe der Zeilen.
   expect(screen.getByText(`Einnahmen ${JAHR}`).closest('.kpi')?.textContent).toMatch(/9\.850,00/)
   // Auf der Soll-Grundlage tauschen nur die Spalten.
@@ -618,6 +614,19 @@ test('Die Zeilen der Tabelle sind die des Berichts, auf der Ist-Grundlage eingeg
   expect(sollHeads.slice(-2)).toEqual(['vereinbart (Soll)', 'eingegangen (Ist), zum Abgleich'])
   expect(zeilen()).toEqual(['homes', 'allocations', 'settlement', 'formerYears'])
   expect(zeile('total').textContent).toMatch(/9\.600,00\s€.*9\.850,00\s€/)
+})
+
+// #1257: Im Januar steht die Seite schon im neuen Vorjahr, dessen Vordruck womöglich noch nicht gelesen ist. Dann nennt sie
+// keine Zeilen und keine Kennzahlen. 2099 bleibt ohne Vordruck, auch wenn anlageV.ts weitere Jahre bekommt.
+test('Jahr ohne gelesenen Vordruck: Tabelle, Summe und Kopf ohne Zeile und Kennzahl', async () => {
+  vi.setSystemTime(new Date('2100-01-15T12:00:00'))
+  expect(anlageVLines(2099)).toBeNull()
+  await zeige(MIT(RECEIVED(), {}, { year: 2099, costModels: { tenancies: 1, inclusive: 0, partlyInclusive: 0, flatRate: 0, relativeTenancies: 1 } }), 'ist', 'mfh')
+  expect(await screen.findByText('1 = Ja')).toBeTruthy()
+  expect(screen.queryByText(/Kennzahl/)).toBeNull()
+  expect(screen.queryByRole('columnheader', { name: 'Zeile' })).toBeNull()
+  expect(screen.getByText(/Tragen Sie jede Zeile einzeln ein/).textContent).toMatch(/ergibt sich daraus/)
+  expect(screen.getByRole('button', { name: 'Je Wohnung' })).toBeTruthy()
 })
 
 test('Tabelle am Handy gestapelt: jede Betragszelle trägt ihre Beschriftung', async () => {
@@ -648,7 +657,7 @@ test('Mit Angehörigen: Zeilen 19, 22, 23 eigens, das Soll je Zeile vom Server',
 
 test('Unter der Tabelle: jede Zeile einzeln, Vergleich nur in der Summe, „Mehr dazu“ mit Tilgung und Abrechnungsreife', async () => {
   await zeige(MIT(RECEIVED()))
-  expect(screen.getByText(/Tragen Sie jede Zeile einzeln ein/).textContent).toMatch(LINES?.total ? /in Zeile 32/ : /ergibt sich daraus/)
+  expect(screen.getByText(/Tragen Sie jede Zeile einzeln ein/).textContent).toMatch(/in Zeile 32/)
   expect(screen.getByText(/lassen sich nur in der Summe vergleichen/)).toBeTruthy()
   const reife = screen.getByText(/Vorauszahlungen eines schon abgerechneten Zeitraums nach/)
   // Eingeklappt am Bildschirm, im Druck offen.
@@ -666,7 +675,7 @@ test('Je Wohnung für die Zeilen 13 und 14: aufklappbar, im Druck offen', async 
   expect(box?.classList.contains('print:block')).toBe(true)
   expect(table.textContent).toMatch(/EG.*80\s?m².*7\.200,00/)
   expect(table.textContent).toMatch(/OGan Angehörige vermietet/)
-  const knopf = screen.getByRole('button', { name: LINES?.perUnit ? 'Je Wohnung (für die Zeilen 13 und 14)' : 'Je Wohnung' })
+  const knopf = screen.getByRole('button', { name: 'Je Wohnung (für die Zeilen 13 und 14)' })
   fireEvent.click(knopf)
   expect(table.closest('[hidden]')).toBeNull()
   expect(screen.getByRole('button', { name: 'Je Wohnung schließen' })).toBeTruthy()
@@ -809,9 +818,7 @@ test('Kopf der Anlage V: Aktenzeichen ohne Sonderzeichen, Eigentumsübergang, Fe
   expect(screen.getByText('01.07.2023')).toBeTruthy()
   expect(screen.getAllByText('nicht eingetragen').length).toBe(3)
   expect(screen.getByText('1 = Ja')).toBeTruthy()
-  // Die Nummer nur, solange der Vordruck des Jahres gelesen ist (JAHR folgt der Uhr, siehe oben).
-  if (anlageVLines(JAHR)?.header?.use === 10) expect(screen.getByText('Zeile 10, Kennzahl 62')).toBeTruthy()
-  else expect(screen.queryByText(/Kennzahl 62/)).toBeNull()
+  expect(screen.getByText('Zeile 10, Kennzahl 62')).toBeTruthy()
 })
 
 // #554: „Hier eintragen → Stammdaten“ öffnet dort das Objekt mit dem Teil „Für die Steuer“, nicht nur die Seite.
@@ -870,11 +877,9 @@ test('Block der Zeilen 57 bis 72: Gesamtbetrag, Anteil und Ergebnis in der Reihe
   expect(heads.indexOf('Gesamtbetrag')).toBeLessThan(heads.indexOf('abzugsfähiger Anteil'))
   expect(heads.indexOf('abzugsfähiger Anteil')).toBeLessThan(heads.indexOf(`in ${JAHR} abzuziehen`))
   const rows = [...started.querySelectorAll('tbody tr[data-row]')].map((tr) => plain(tr))
-  const lines = anlageVLines(JAHR)?.maintenance
-  if (lines?.spread) {
-    expect(rows[0]).toMatch(new RegExp(`^${lines.spread.total}Gesamtaufwand ${JAHR}, davon ${JAHR} abzuziehen10\\.000,00 €3\\.333,34 €`))
-    expect(rows.some((r) => r.startsWith(`${lines.spread?.direct}Dachsanierung (direkt zugeordnet)`))).toBe(true)
-  }
+  const spread = anlageVLines(JAHR)?.maintenance?.spread ?? expect.unreachable('Zeilen der Verteilung fehlen')
+  expect(rows[0]).toMatch(new RegExp(`^${spread.total}Gesamtaufwand ${JAHR}, davon ${JAHR} abzuziehen10\\.000,00 €3\\.333,34 €`))
+  expect(rows.some((r) => r.startsWith(`${spread.direct}Dachsanierung (direkt zugeordnet)`))).toBe(true)
   // K3: am Handy beschriftet jede Zelle nach dem Vordruck, Zeile 57 mit „Gesamtaufwand“.
   const total = started.querySelector('tbody tr[data-row="started-total"]')
   expect([...(total?.querySelectorAll('td[data-label]') ?? [])].map((td) => td.getAttribute('data-label'))).toEqual(expect.arrayContaining(['Gesamtaufwand', `davon in ${JAHR} abzuziehen`]))
@@ -1186,7 +1191,7 @@ test('Steuerübersicht: Anschrift des Vermieters nur auf Wunsch; „Als PDF spei
   const save = await screen.findByRole('button', { name: 'Als PDF speichern …' })
   expect(screen.queryByText(/Anschrift des Vermieters/)).toBeNull()
   rerender(page(true))
-  expect(screen.getByText(/Anschrift des Vermieters/).closest('.no-print')).toBeNull()
+  expect((await screen.findByText(/Anschrift des Vermieters/)).closest('.no-print')).toBeNull()
   await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(save)
   await screen.findByText('Blatt als PDF gespeichert.')

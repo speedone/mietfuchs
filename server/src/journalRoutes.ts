@@ -74,6 +74,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/tenant-claims': s('Forderung angelegt', 'tenant_claims'),
   'PUT /api/tenant-claims/:id': s('Forderung geändert', 'tenant_claims'),
   'DELETE /api/tenant-claims/:id': s('Forderung gelöscht', 'tenant_claims'),
+  'PUT /api/claim-numbers': s('Nummer der Forderung gespeichert', 'claim_numbers'),
   'POST /api/installment-plans': s('Ratenvereinbarung angelegt', 'installment_plans'),
   'PUT /api/installment-plans/:id': s('Ratenvereinbarung geändert', 'installment_plans'),
   'DELETE /api/installment-plans/:id': s('Ratenvereinbarung gelöscht', 'installment_plans'),

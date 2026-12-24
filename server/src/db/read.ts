@@ -25,6 +25,8 @@ import type { LockKey, LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, 
 import { readLawOverrides } from './lawOverrides.ts'
 import { readInstallmentPlans } from './installments.ts'
 import { readStoredTenantClaims } from './tenantClaims.ts'
+import { readClaimNumbers } from './claimNumbers.ts'
+import type { ClaimNumber } from '../../../shared/claimNumber.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './issuedInvoices.ts'
 import { asBrowserId } from '../browser.ts'
 import { periodKey } from '../../../shared/period.ts'
@@ -118,6 +120,8 @@ export type Stock = Omit<SnapshotSource, 'claimPayments'> & {
   // #900: gespeicherte Forderungen gegen den Mieter (db/tenantClaims.ts); eigener Leser, damit Steuer und Mietkonto einer
   // Änderung folgen (Durchsicht M2).
   tenantClaims?: StoredTenantClaim[]
+  // #1250: die Nummern der Forderungen, auch die gelöschter
+  claimNumbers?: ClaimNumber[]
   // #900 (Durchsicht M1): die Zahlungen, die eine Verrechnung der Kaution angelegt hat. Sie beginnen kein Mietkonto; sonst
   // höbe die Verrechnung mit „Mietrückstand“ einen Rückstand aus einem anderen Programm stillschweigend auf.
   depositPaymentIds?: string[]
@@ -1128,6 +1132,7 @@ const STOCK_READERS = {
   equipment: readEquipmentForStock,
   installmentPlans: readInstallmentPlans,
   tenantClaims: readStoredTenantClaims,
+  claimNumbers: readClaimNumbers,
   depositPaymentIds: readDepositPaymentIds,
   settings: readSettings,
 } satisfies { [K in keyof Stock]-?: (db: Executor) => Promise<NonNullable<Stock[K]>> }

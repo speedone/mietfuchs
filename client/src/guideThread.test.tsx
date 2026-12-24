@@ -8,6 +8,10 @@ import type { Property, Tenancy, Unit } from './types'
 import App from './App'
 import { GUIDES } from '../../shared/guides.ts'
 import { MOBILE_QUERY } from './components/MobileNav'
+import { fixedToday } from './testing/fixedToday'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 const PROPERTIES: Property[] = [{ id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }]
 const UNITS: Unit[] = [{ id: 'u-a', propertyId: 'objekt-1', name: 'DG', areaM2: 60, participates: true }]
