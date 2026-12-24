@@ -166,7 +166,7 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
   )
 
   return (
-    <Drawer key={mode.kind} open title={title} width={680} cancelLabel={mode.kind === 'list' ? 'Schließen' : 'Abbrechen'} onClose={mode.kind === 'list' ? onClose : backToList}
+    <Drawer key={mode.kind} open title={title} width={mode.kind === 'list' ? 920 : 680} cancelLabel={mode.kind === 'list' ? 'Schließen' : 'Abbrechen'} onClose={mode.kind === 'list' ? onClose : backToList}
       value={mode.kind === 'list' ? null : mode.kind === 'repayment' ? repayment : { year, file: file?.name ?? null }} busy={saving.busy} errors={errors}
       onSubmit={submit ? () => void saving.run(submit) : undefined}
       actions={submit ? <button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{savedYearValue || savedRepayment ? 'Speichern' : 'Anlegen'}</button> : undefined}
@@ -221,12 +221,12 @@ export function LoanYearsList({ loan, propertyId, propertyName, onYear, onRepaym
 }) {
   const rows = yearRows(loan, propertyId)
   const shared = isShared(loan, propertyId)
-  const other = loan.files.filter((f) => f.year === null)
   // Bei einem geteilten Darlehen steht unter dem Wert der Bank der Anteil des gewählten Objekts.
   const cell = (total: number | null, own: number | null | undefined) => <>{centsText(total)}{own !== null && own !== undefined && <span className="muted block">{`davon hier ${fmtEuro(own)}`}</span>}</>
   const fileLine = (f: LoanFile) => (
     <span className="flex flex-wrap items-baseline gap-2">
       <a href={`/uploads/${encodeURIComponent(f.file)}`} target="_blank" rel="noopener">{f.originalName}</a>
+      {f.year !== null && <span className="muted">{`Jahresauszug ${f.year}`}</span>}
       <button type="button" className="btn small ghost" onClick={() => onRemoveFile(f)}>Vom Darlehen entfernen …<span className="sr-only">{`: ${f.originalName}`}</span></button>
     </span>
   )
@@ -242,11 +242,11 @@ export function LoanYearsList({ loan, propertyId, propertyName, onYear, onRepaym
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.year}>
-                    <td data-label="Jahr">{r.year}{r.approximate && <span className="badge gray ml-2">Näherung</span>}</td>
+                    <td data-label="Jahr">{r.year}{r.approximate && <span className="block"><span className="badge gray">Näherung</span></span>}</td>
                     <td className="num" data-label="Zinsen">{cell(r.values?.interestCents ?? null, r.own?.interestCents)}</td>
                     <td className="num" data-label="Tilgung">{cell(r.values?.principalCents ?? null, r.own?.principalCents)}</td>
                     <td className="num" data-label="Restschuld">{cell(r.values?.balanceCents ?? null, r.own?.balanceCents)}</td>
-                    <td data-label="Auszug">{r.files.length === 0 ? 'fehlt' : r.files.map((f) => <span key={f.file} className="block">{fileLine(f)}</span>)}</td>
+                    <td data-label="Auszug">{r.files.length === 0 ? 'fehlt' : r.files.map((f) => <a key={f.file} className="block" href={`/uploads/${encodeURIComponent(f.file)}`} target="_blank" rel="noopener">Öffnen<span className="sr-only">{`: ${f.originalName}`}</span></a>)}</td>
                     <td className="actions"><button type="button" className="btn small secondary" onClick={() => onYear(savedYear(loan, r.year))}>✎ Bearbeiten<span className="sr-only">{`: ${r.year}`}</span></button></td>
                   </tr>
                 ))}
@@ -274,9 +274,9 @@ export function LoanYearsList({ loan, propertyId, propertyName, onYear, onRepaym
           </Table>
         )}
       </section>
-      <section className="field-group" aria-label="Weitere Dokumente">
-        <CardHeader level={3} title="Weitere Dokumente" aside={<button type="button" className="btn small secondary" onClick={onFile}>+ Dokument anlegen</button>} />
-        {other.length === 0 ? <p className="muted m-0">Etwa der Darlehensvertrag.</p> : <ul className="m-0">{other.map((f) => <li key={f.file}>{fileLine(f)}</li>)}</ul>}
+      <section className="field-group" aria-label="Dokumente">
+        <CardHeader level={3} title="Dokumente" aside={<button type="button" className="btn small secondary" onClick={onFile}>+ Dokument anlegen</button>} />
+        {loan.files.length === 0 ? <p className="muted m-0">Noch keine. Hier stehen die Jahresauszüge und etwa der Darlehensvertrag.</p> : <ul className="m-0">{loan.files.map((f) => <li key={f.file}>{fileLine(f)}</li>)}</ul>}
       </section>
     </>
   )

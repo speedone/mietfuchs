@@ -105,6 +105,8 @@ export function LoanFields({ form, setForm, errors, storedIban, propertyId, prop
 }) {
   // Eine Änderung an der Aufteilung kann Zeilen verschieben: Meldungen an ihnen gälten dann der falschen.
   const change = (next: LoanForm) => { errors.clear(); setForm(next) }
+  // Die Meldung zur Summe gilt nicht mehr, sobald ein Betrag anders ist; daneben steht schon der neue Rest.
+  const edit = (next: LoanForm) => { errors.clearField('splits'); setForm(next) }
   return (
     <div className="stack">
       <Field label="Bezeichnung" required hint="Wie Sie das Darlehen nennen, etwa „Kauf 2019“." {...errors.field('label')}>
@@ -112,7 +114,7 @@ export function LoanFields({ form, setForm, errors, storedIban, propertyId, prop
       </Field>
       <div className="field-grid">
         <Field label="Darlehensbetrag €" hint="Der ursprüngliche Betrag laut Vertrag, nicht die heutige Restschuld." {...errors.field('amount')}>
-          <input value={form.amount} inputMode="decimal" onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+          <input value={form.amount} inputMode="decimal" onChange={(e) => edit({ ...form, amount: e.target.value })} />
         </Field>
         <Field label={<><Term id="fixedInterest">Zinsbindung</Term> bis</>} width="s" hint="Bis dahin ist Ihr Zinssatz fest." {...errors.field('fixedUntil')}>
           <input type="date" value={form.fixedUntil} onChange={(e) => setForm({ ...form, fixedUntil: e.target.value })} />
@@ -126,23 +128,23 @@ export function LoanFields({ form, setForm, errors, storedIban, propertyId, prop
       </div>
       <fieldset className="field-group" id={errors.idFor('splits')} tabIndex={-1}>
         <legend className="field-legend">Wofür das Geld verwendet wurde</legend>
-        {errors.field('splits').error && <FieldMessage error={errors.field('splits').error ?? ''} />}
+        {errors.field('splits').error && <FieldMessage error={errors.field('splits').error ?? ''} className="inline-message" />}
         {!form.divided ? (
           <>
-            <p className="m-0">{`Das Darlehen gehört ganz zu „${propertyName}“.`}</p>
+            <p>{`Das Darlehen gehört ganz zu „${propertyName}“.`}</p>
             <div><button type="button" className="btn small secondary" onClick={() => change(divide(form))}>Auf mehrere aufteilen</button></div>
-            <p className="muted m-0">Nötig, wenn ein Darlehen mehrere Häuser oder Wohnungen bezahlt hat oder ein Teil privat ist.</p>
+            <p className="muted">Nötig, wenn ein Darlehen mehrere Häuser oder Wohnungen bezahlt hat oder ein Teil privat ist.</p>
           </>
         ) : (
           <>
-            <p className="muted m-0">Tragen Sie je Haus oder Wohnung ein, wie viel Euro des Darlehens dafür verwendet wurden. Es zählt die Verwendung, nicht, auf welchem Haus die Grundschuld liegt. Was übrig bleibt, gilt als privat oder nicht zugeordnet.</p>
-            {unitsMissing && <p className="m-0">Die Wohnungen ließen sich nicht laden. Schließen Sie das Fenster und öffnen Sie es noch einmal, um eine Wohnung zu wählen.</p>}
-            {form.splits.map((s, i) => <SplitFields key={i} form={form} index={i} change={change} setForm={setForm} errors={errors} places={places} />)}
+            <p className="muted">Tragen Sie je Haus oder Wohnung ein, wie viel Euro des Darlehens dafür verwendet wurden. Es zählt die Verwendung, nicht, auf welchem Haus die Grundschuld liegt. Was übrig bleibt, gilt als privat oder nicht zugeordnet.</p>
+            {unitsMissing && <p>Die Wohnungen ließen sich nicht laden. Schließen Sie das Fenster und öffnen Sie es noch einmal, um eine Wohnung zu wählen.</p>}
+            {form.splits.map((s, i) => <SplitFields key={i} form={form} index={i} change={change} edit={edit} errors={errors} places={places} />)}
             <div className="flex gap-2 flex-wrap">
               <button type="button" className="btn small secondary" onClick={() => change(addSplit(form))}>+ weitere Aufteilung ab einem Tag</button>
               <button type="button" className="btn small ghost" onClick={() => change(undivide(form, propertyId))}>{`Nicht aufteilen, ganz zu „${propertyName}“`}</button>
             </div>
-            <p className="muted m-0">Eine neue Aufteilung brauchen Sie nur, wenn sich etwas ändert, etwa beim Verkauf einer Wohnung. Frühere Jahre rechnen weiter mit der bisherigen.</p>
+            <p className="muted">Eine neue Aufteilung brauchen Sie nur, wenn sich etwas ändert, etwa beim Verkauf einer Wohnung. Frühere Jahre rechnen weiter mit der bisherigen.</p>
           </>
         )}
       </fieldset>
@@ -157,8 +159,8 @@ export function LoanFields({ form, setForm, errors, storedIban, propertyId, prop
   )
 }
 
-function SplitFields({ form, index: i, change, setForm, errors, places }: {
-  form: LoanForm; index: number; change: (f: LoanForm) => void; setForm: (f: LoanForm) => void; errors: FormErrors<LoanField>; places: readonly PlaceGroup[]
+function SplitFields({ form, index: i, change, edit, errors, places }: {
+  form: LoanForm; index: number; change: (f: LoanForm) => void; edit: (f: LoanForm) => void; errors: FormErrors<LoanField>; places: readonly PlaceGroup[]
 }) {
   const split = form.splits[i]
   if (!split) return null
@@ -167,27 +169,27 @@ function SplitFields({ form, index: i, change, setForm, errors, places }: {
   const title = i === 0 ? 'Von Anfang an' : split.validFrom ? `Ab ${fmtDate(split.validFrom)}` : 'Neue Aufteilung'
   return (
     <section className="field-group" aria-label={several ? `Aufteilung: ${title}` : 'Aufteilung'}>
-      {several && <h4 className="m-0">{title}</h4>}
+      {several && <h4>{title}</h4>}
       {i > 0 && (
         <Field label="Gilt ab" required {...errors.field(`from-${i}`)}>
-          <input type="date" value={split.validFrom} onChange={(e) => setForm(setSplitFrom(form, i, e.target.value))} />
+          <input type="date" value={split.validFrom} onChange={(e) => edit(setSplitFrom(form, i, e.target.value))} />
         </Field>
       )}
       {split.parts.map((p, k) => (
         <div key={k} className="field-grid">
           <Field label={`${k + 1}. Teil: Haus oder Wohnung`} required {...errors.field(`place-${i}-${k}`)}>
-            <select value={p.place} onChange={(e) => setForm(setPart(form, i, k, { place: e.target.value }))}>
+            <select value={p.place} onChange={(e) => edit(setPart(form, i, k, { place: e.target.value }))}>
               <option value="">Bitte wählen …</option>
               {places.map((g) => <optgroup key={g.label} label={g.label}>{g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>)}
             </select>
           </Field>
           <Field label={`${k + 1}. Teil €`} required={split.parts.length > 1} {...errors.field(`part-${i}-${k}`)}>
-            <input value={p.amount} inputMode="decimal" onChange={(e) => setForm(setPart(form, i, k, { amount: e.target.value }))} />
+            <input value={p.amount} inputMode="decimal" onChange={(e) => edit(setPart(form, i, k, { amount: e.target.value }))} />
           </Field>
           {(i > 0 || split.parts.length > 1) && <div className="self-end"><button type="button" className="btn small ghost" onClick={() => change(removePart(form, i, k))}>Teil entfernen<span className="sr-only">{` (${k + 1}. Teil, ${title})`}</span></button></div>}
         </div>
       ))}
-      {rest && <p role="status" className={rest.over ? 'm-0 text-red' : 'm-0'}>{rest.text}</p>}
+      {rest && <p role="status" className={rest.over ? 'text-red' : undefined}>{rest.text}</p>}
       <div className="flex gap-2 flex-wrap">
         <button type="button" className="btn small secondary" onClick={() => change(addPart(form, i))}>+ weiterer Teil<span className="sr-only">{several ? ` (${title})` : ''}</span></button>
         {i > 0 && <button type="button" className="btn small ghost" onClick={() => change(removeSplit(form, i))}>Diese Aufteilung entfernen<span className="sr-only">{` (${title})`}</span></button>}
