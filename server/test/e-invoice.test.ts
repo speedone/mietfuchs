@@ -13,7 +13,7 @@ import { detectEInvoice } from '../src/eInvoice/detect.ts'
 import { readModel } from '../src/eInvoice/read.ts'
 import { checkEInvoice } from '../src/eInvoice/check.ts'
 import { inputVatFromEInvoice, toRawExtraction } from '../src/eInvoice/toRaw.ts'
-import { readEInvoice, type EInvoiceResult } from '../src/eInvoice/index.ts'
+import { isEInvoiceDocument, readEInvoice, type EInvoiceResult } from '../src/eInvoice/index.ts'
 import { normalizeAmounts } from '../src/invoiceAmounts.ts'
 import { toExtraction } from '../src/extract.ts'
 import { informsOnly } from '../../shared/assessment.ts'
@@ -715,4 +715,22 @@ test('E-Rechnung je Zeile: Steuer der Positionen, Zuschlag ohne Angabe, steuerfr
   ])
   assert.equal(inputVat[3], null, 'der Zuschlag als eigene Zeile hat keine bekannte Steuer')
   inputVat.forEach((v, i) => { if (v !== null) assert.ok(v.inputVatCents >= 0 && v.inputVatCents <= (cents[i] ?? 0)) })
+})
+
+// Solange der Parser liest, antwortet der ganze Server nicht; ein Programm kann so etwas in einer Schleife schicken (#1247)
+test('Eine Datei aus sehr vielen Elementen oder offenen Anfängen wird schnell abgelehnt, eine lange Rechnung mit großem Anhang nicht', () => {
+  const root = '<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">'
+  const line = '<InvoiceLine><ID>1</ID><InvoicedQuantity unitCode="H87">1</InvoicedQuantity><LineExtensionAmount currencyID="EUR">10.00</LineExtensionAmount><Item><Name>Wartung</Name></Item></InvoiceLine>'
+  const attachment = `<EmbeddedDocumentBinaryObject mimeCode="application/pdf">${'QUJD'.repeat(3_000_000)}</EmbeddedDocumentBinaryObject>`
+  assert.equal(isEInvoiceDocument(Buffer.from(`${root}${attachment}${line.repeat(2000)}</Invoice>`)), true)
+  for (const [name, xml] of [
+    ['verschachtelt', `${root}${'<a>'.repeat(3_000_000)}${'</a>'.repeat(3_000_000)}</Invoice>`],
+    ['nebeneinander', `${root}${'<a></a>'.repeat(3_000_000)}</Invoice>`],
+    ['nie geschlossen', `${root}${'<AttachmentBinaryObject '.repeat(40_000)}`],
+  ] as const) {
+    const start = performance.now()
+    assert.equal(isEInvoiceDocument(Buffer.from(xml)), false, name)
+    // Vorher 3 bis 40 Sekunden, jetzt unter 0,1; großzügig wegen langsamer Rechner
+    assert.ok(performance.now() - start < 1500, `${name}: ${Math.round(performance.now() - start)} ms`)
+  }
 })
