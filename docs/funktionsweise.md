@@ -674,9 +674,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    im Jahr zählt nur die Miete, die dir zusteht, ohne Hochrechnung auf ein Jahr. Über mehrere Objekte werden Mieten und
    Kaufpreise addiert und dann geteilt; ein Objekt ohne Kaufpreis zählt nicht mit und wird genannt.
    Steht am Objekt der Tag des Übergangs (unter „Für die Steuer“), zählt ein Jahr vor der ersten Vermietung mit 0 €,
-   sobald darin eine Zahlung oder Kostenposition erfasst ist. Ist nichts erfasst, steht ein Strich („2005 bis 2021: keine
+   sobald darin nach dem Übergang eine Zahlung oder Kostenposition erfasst ist; bei einem frisch gekauften, leeren Haus sagt der Bericht
+   das dazu. Ohne diesen Tag beginnt der Bericht mit dem ersten Mietverhältnis. Ist nichts erfasst, steht ein Strich („2005 bis 2021: keine
    Mietverhältnisse erfasst“), und das Objekt zählt in der Summe mehrerer nicht mit. Ebenso gibt es ohne Zahlung und Kosten im Jahr keine
-   Rendite nach Kosten. Vermietest du mit Umsatzsteuer, ist die abziehbare Vorsteuer nicht in den Kosten. Abrechnung, Mietkonto und Steuer
+   Rendite nach Kosten. Vermietest du mit Umsatzsteuer, ist die abziehbare Vorsteuer nicht in den Kosten;
+   steht eine Einheit das ganze Jahr leer, gilt dafür die letzte Vermietung weiter, mit einem Hinweis. Abrechnung, Mietkonto und Steuer
    ändern sich durch diese Angaben nicht. Darunter steht der **Geldfluss vor Finanzierung, vor Einkommensteuer**, mehrere Jahre
    nebeneinander und ohne weitere Angaben: die Zahlungen des Mietkontos nach dem Tag des Eingangs und die Kosten der Steuerübersicht vor
    deren Kürzungen. Jede Abweichung davon hat eine eigene Zeile: Zahlungen auf Forderungen, die Zuführung zur Erhaltungsrücklage (sie

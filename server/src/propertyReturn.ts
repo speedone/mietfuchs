@@ -90,8 +90,8 @@ export function propertyReturnOf({ property, snapshot: { units, tenancies, owner
   // Ohne ein einziges Mietverhältnis nur, wenn etwas zu vermieten ist; mit Mietverhältnissen ohne Kaltmiete gibt es nichts zu zeigen
   const rentable = starts.length > 0 || (owned.length === 0 && [bought ?? '', ...changes].some((d) => units.some((u) => usageAt(u, d) === 'vermietet')))
   const boughtYear = bought === undefined ? null : Number(bought.slice(0, 4))
-  // Ohne Tag des Übergangs mit dem ersten Mietverhältnis oder der ersten Erfassung davor
-  const possible = [...starts, ...owned.map((t) => Number(t.start.slice(0, 4))), ...ownCosts.keys()].filter((y) => y >= PLAUSIBLE_FROM)
+  // Ohne Tag des Übergangs mit dem ersten Mietverhältnis: Kosten davor belegen keinen Leerstand, etwa beim Bau
+  const possible = [...starts, ...owned.map((t) => Number(t.start.slice(0, 4)))].filter((y) => y >= PLAUSIBLE_FROM)
   const first = !rentable ? thisYear + 1 : boughtYear !== null && boughtYear >= PLAUSIBLE_FROM ? boughtYear : starts.length > 0 ? Math.min(...possible) : thisYear + 1
   const years: PropertyReturnYear[] = []
   for (let year = first; year <= thisYear; year++) {

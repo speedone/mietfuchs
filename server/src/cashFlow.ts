@@ -13,9 +13,10 @@ import { isNotAllocable, looksLikeFinancing, RESERVE_CONTRIBUTION_CATEGORY, RESE
 import { allowsPaidOn } from '../../shared/paidOn.ts'
 import { vatMonthOf } from '../../shared/monthRate.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
+import { rentedWithin } from '../../shared/unitUsage.ts'
 import { compareText } from './apportion.ts'
 import { caretakerOffsetsAsOf, caretakerOffsetsForTax } from './caretaker.ts'
-import { snapshotFor, type Snapshot } from './snapshot.ts'
+import { snapshotFor, type Snapshot, type SnapshotTenancy } from './snapshot.ts'
 import { firstYearOf } from './surplusYears.ts'
 
 type Source = Parameters<typeof snapshotFor>[0]
@@ -25,28 +26,27 @@ export type CashFlowInput = { source: Source; propertyId: string; today: string;
 export type CashFlow = { years: CashFlowYear[]; ownCosts: Map<number, OwnCosts | null> }
 
 // Der steuerpflichtig vermietete Anteil eines Jahres, je Einheit und für das ganze Gebäude nach Fläche (§ 15 Abs. 4 UStG): Nur in
-// diesem Umfang ist die Vorsteuer abziehbar. Je Einheit zählen die vermieteten Monate; ohne Mieter gibt es keinen Anteil.
-function taxableShare(snapshot: Pick<Snapshot, 'units' | 'tenancies'>, year: number): (unitIds: readonly string[] | null) => number {
+// diesem Umfang ist die Vorsteuer abziehbar. Je Einheit zählen die vermieteten Monate. Steht sie das ganze Jahr leer, gilt die letzte
+// Vermietung weiter: Maßgeblich ist die Verwendungsabsicht, und die frühere Nutzung spricht im Regelfall für die weitere (BFH V R 46/13
+// vom 15.04.2015, Rn. 13 f.). Bei dauerhaftem Leerstand kann die ernsthafte Absicht fehlen (BFH V R 23/16 vom 26.04.2018, Rn. 12); das
+// weiß Mietfuchs nicht, deshalb meldet `vacant` die Annahme.
+function taxableShare(snapshot: Pick<Snapshot, 'units' | 'tenancies'>, year: number): (unitIds: readonly string[] | null) => { share: number; vacant: boolean } {
+  const [from, to] = [`${year}-01-01`, `${year}-12-31`]
+  const shareAt = (t: SnapshotTenancy, month: string): number => { const vat = vatMonthOf(t, month); return vat?.taxable ? vat.share : 0 }
   const shares = new Map(snapshot.units.map((u) => {
-    let rented = 0
-    let taxed = 0
-    for (const t of snapshot.tenancies) {
-      if (t.unitId !== u.id) continue
-      for (let m = 1; m <= 12; m++) {
-        const month = `${year}-${String(m).padStart(2, '0')}`
-        if (compareText(t.start.slice(0, 7), month) > 0 || (t.end !== null && compareText(t.end.slice(0, 7), month) < 0)) continue
-        const vat = vatMonthOf(t, month)
-        rented++
-        if (vat?.taxable) taxed += vat.share
-      }
-    }
-    return [u.id, { area: u.areaM2, share: rented > 0 ? taxed / rented : 0 }]
+    const own = snapshot.tenancies.filter((t) => t.unitId === u.id)
+    const months = own.flatMap((t) => Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
+      .filter((m) => compareText(t.start.slice(0, 7), m) <= 0 && (t.end === null || compareText(t.end.slice(0, 7), m) >= 0)).map((m) => shareAt(t, m)))
+    if (months.length > 0) return [u.id, { area: u.areaM2, share: months.reduce((a, s) => a + s, 0) / months.length, vacant: false }]
+    const last = rentedWithin(u, from, to) ? own.filter((t) => t.end !== null && t.end < from).sort((a, b) => compareText(a.end ?? '', b.end ?? '')).at(-1) : undefined
+    const share = last?.end ? shareAt(last, last.end.slice(0, 7)) : 0
+    return [u.id, { area: u.areaM2, share, vacant: share > 0 }]
   }))
   return (unitIds) => {
     const list = [...shares].filter(([id]) => unitIds === null || unitIds.includes(id)).map(([, s]) => s)
     const area = list.reduce((a, s) => a + s.area, 0)
-    if (area > 0) return list.reduce((a, s) => a + s.area * s.share, 0) / area
-    return list.length > 0 ? list.reduce((a, s) => a + s.share, 0) / list.length : 0
+    const share = area > 0 ? list.reduce((a, s) => a + s.area * s.share, 0) / area : list.length > 0 ? list.reduce((a, s) => a + s.share, 0) / list.length : 0
+    return { share, vacant: list.some((s) => s.vacant) }
   }
 }
 
@@ -104,6 +104,8 @@ export function cashFlowOf({ source, propertyId, today, reportOf }: CashFlowInpu
     const own: OwnCosts = { costsCents: 0, financing: [] }
     let inputVatCents = 0
     let vatUnknown = 0
+    // Geld vor dem Übergang beim Kauf zählt nicht und sagt nichts darüber, ob das Jahr danach erfasst ist
+    let recorded = [...ledger, ...offsets, ...claims].some((p) => !beforePurchase(p.date)) || report.reserveContributionCents !== 0
     lines.taxCosts = report.expenses.totalCents
     lines.reserve = report.reserveContributionCents
     for (const item of report.expenses.items) {
@@ -114,14 +116,18 @@ export function cashFlowOf({ source, propertyId, today, reportOf }: CashFlowInpu
         lines.private -= item.privateCents
         if (isNotAllocable(item.category)) {
           own.costsCents += item.amountCents - item.privateCents
-          const share = stored ? taxable(item.taxUnits?.map((u) => u.unitId) ?? null) : 0
+          const { share, vacant } = taxable(item.taxUnits?.map((u) => u.unitId) ?? null)
           if (share > 0 && stored && stored.amountCents !== 0) {
             if (stored.inputVatCents == null) vatUnknown++
-            else inputVatCents += Math.round((stored.inputVatCents * item.amountCents * share) / stored.amountCents)
+            else {
+              inputVatCents += Math.round((stored.inputVatCents * item.amountCents * share) / stored.amountCents)
+              if (vacant && stored.inputVatCents !== 0) own.vatVacant = true
+            }
           }
         }
         if (sold !== undefined && stored?.paidOn != null && compareText(stored.paidOn.slice(0, 7), sold) >= 0) afterSaleCents += item.amountCents - item.privateCents
       }
+      if (stored !== undefined && line !== 'costsBeforePurchase') recorded = true
       // Abgeleitete Zeilen (Raten nach § 82b EStDV, Ausgleich beim Betriebsstrom) sind keine Position
       if (stored === undefined) continue
       const entry: CashItem = { costItemId: stored.id, description: stored.description || stored.category, period: stored.period, cents: item.amountCents }
@@ -145,7 +151,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf }: CashFlowInpu
     for (const k of Object.keys(lines) as CashLine[]) if (lines[k] === 0) lines[k] = 0
 
     const nothing = ledger.length + claims.length + offsets.length === 0
-    if (!nothing || report.expenses.items.some((i) => byId.has(i.costItemId)) || lines.reserve !== 0) ownCosts.set(year, own)
+    if (recorded) ownCosts.set(year, own)
     const depositCents = cents([...ledger, ...claims].filter((p) => 'id' in p && fromDeposit.has(p.id)))
     const caretakerCents = cents(ledger.filter((p) => p.caretakerOffset === true))
     years.push({

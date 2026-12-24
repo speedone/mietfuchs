@@ -206,3 +206,17 @@ test('Summe: ein Objekt ohne Kaufdatum ist in den Jahren vor seiner ersten Miete
   assert.match(text, /Ohne Haus B: keine Kaltmiete erfasst\./)
   assert.doesNotMatch(text, /Haus C/)
 })
+
+// Nachprüfung zu Schritt 1 und 2
+test('ohne Kaufdatum beginnt der Bericht mit dem ersten Mietverhältnis, Kosten davor ziehen kein Leerstandsjahr herein', () => {
+  const r = run({ prices: PRICE, tenancies: [tenancy('t', 'A', '2022-01-01', null, R)], recorded: [2020, 2022] })
+  assert.equal(r.years[0]?.year, 2022)
+})
+
+test('frisch gekauft und leer: der Bericht sagt, ab wann Leerstand zählt; mit späterem Mieter nicht', () => {
+  const fresh = run({ prices: PRICE, ownership: { from: '2025-11-01' }, tenancies: [], recorded: [2026] })
+  assert.match(notes(fresh, 2025), /Leerstand zählt erst in einem Jahr, in dem nach dem Übergang eine Zahlung oder Kostenposition erfasst ist\./)
+  assert.doesNotMatch(notes(fresh, 2026), /zählt erst/)
+  const old = run({ prices: PRICE, ownership: { from: '2005-03-01' }, tenancies: [tenancy('t', 'A', '2022-04-01', null, R)] })
+  assert.doesNotMatch(notes(old, 2010), /zählt erst/)
+})

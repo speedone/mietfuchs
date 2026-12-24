@@ -164,7 +164,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   shared/propertyReturn.ts, für Ansicht, Blatt und Datei: Beträge, nie Prozente, und ohne Kaufpreis zählt ein Objekt auch mit seiner Miete
   nicht. Der Kaufpreis des vermieteten Teils gilt für die letzte Aufteilung mit Eigennutzung; war sie anders oder wechselt sie im Jahr, steht
   der Grund statt einer Rendite. Vor dem ersten Mietverhältnis zählt ein Jahr nur mit einer
-  Erfassung (Zahlung oder Kostenposition, `ownCosts`) als Leerstand mit 0 €, sonst ist die Miete unbekannt (`noTenancy`, ebenso `noRent` bei
+  Erfassung (Zahlung oder Kostenposition, `ownCosts`; was nur vor dem Übergang floss, zählt nicht) als Leerstand mit 0 €, sonst ist die Miete unbekannt (`noTenancy`, ebenso `noRent` bei
   einem Mietverhältnis ohne Kaltmiete) und das Objekt zählt in der Summe nirgends; `mergeGaps` fasst solche Jahre für die Ansicht zusammen, die
   Datei nennt jedes. Was der Summe fehlt, nennt sie (`invariant-rendite.test.ts`). Gelesen werden die Angaben nur hier. Weitere Kennzahlen bekommen Spalten am Ende.
   Der **Geldfluss** ([cashFlow.ts](../../server/src/cashFlow.ts)) zerlegt je Jahr den gemerkten Bericht der Steuer (`taxReportOf`) in Zeilen, statt

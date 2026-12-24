@@ -26,8 +26,8 @@ export type NetGap =
   | 'failed' // die Steuer des Jahres rechnet nicht
   | 'nothingRecorded' // weder Zahlung noch Kostenposition im Jahr
 // Nicht umgelegte Kosten eines Jahres, ohne abziehbare Vorsteuer (`inputVatCents`). `vatUnknown`: Positionen ohne Angabe der
-// enthaltenen Umsatzsteuer trotz steuerpflichtiger Vermietung, sie zählen voll. `financing`: herausgenommen, nur am Text erkannt.
-export type OwnCosts = { costsCents: number; inputVatCents?: number; vatUnknown?: number; financing: { description: string; cents: number }[] }
+// enthaltenen Umsatzsteuer trotz steuerpflichtiger Vermietung, sie zählen voll. `vatVacant`: auch für leere Einheiten abgezogen. `financing`: herausgenommen, nur am Text erkannt.
+export type OwnCosts = { costsCents: number; inputVatCents?: number; vatUnknown?: number; vatVacant?: true; financing: { description: string; cents: number }[] }
 export type PropertyReturnYear = {
   year: number
   // Vereinbarte Kaltmiete samt Stellplatz als eigenem Posten, ohne Umsatzsteuer, nur in der Besitzzeit
@@ -103,6 +103,7 @@ function notesOf(y: PropertyReturnYear): string[] {
     ...(y.withoutRent ? [`Ohne Kaltmiete: ${y.withoutRent.join(', ')}.`] : []),
     ...(y.neverLet ? [`Für ${y.neverLet.homes ? countOf(y.neverLet.count, 'Wohnung', 'Wohnungen') : countOf(y.neverLet.count, 'Einheit', 'Einheiten')} ist in diesem Jahr kein Mietverhältnis erfasst.`] : []),
     ...(y.net?.inputVatCents ? [`Nach Kosten ohne abziehbare Vorsteuer von ${euroText(y.net.inputVatCents)}.`] : []),
+    ...(y.net?.vatVacant ? ['Bei leer stehenden Einheiten gilt dafür die letzte Vermietung mit Umsatzsteuer weiter; das setzt voraus, dass Sie wieder so vermieten wollen.'] : []),
     ...(y.net?.vatUnknown ? [`Bei ${countOf(y.net.vatUnknown, 'Position', 'Positionen')} fehlt die enthaltene Umsatzsteuer, sie ${plural(y.net.vatUnknown, 'zählt', 'zählen')} mit dem vollen Betrag.`] : []),
     ...(y.net && y.flatRate ? ['Decken die Pauschalen die Betriebskosten nicht, ist der Fehlbetrag nicht abgezogen.'] : []),
   ]
@@ -131,6 +132,9 @@ export function returnRows(parts: readonly PropertyReturn[], allNames = false): 
     const missing = gaps.map((gap) => (several
       ? `${priced.length > 0 || (counted.length > 0 && (gap === 'noTenancy' || gap === 'noRent')) ? 'Ohne ' : ''}${names(cells.filter(({ y }) => y.gap === gap))}: ${GAP_TEXT[gap]}.`
       : `${capital(GAP_TEXT[gap])}.`))
+    // Noch nie vermietet, etwa gerade gekauft: sagen, wann aus dem Strich eine Zahl wird
+    const waiting = parts.filter((p) => p.years.some((y) => y.year === year && y.gap === 'noTenancy') && p.years.every((y) => y.gap === 'noTenancy' || y.noTenancy)).map((p) => ({ name: p.propertyName }))
+    if (waiting.length > 0) missing.push(`${several ? `${names(waiting)}: ` : ''}Leerstand zählt erst in einem Jahr, in dem nach dem Übergang eine Zahlung oder Kostenposition erfasst ist.`)
     // Ein Objekt, das in diesem Jahr keine Zeile hat, fehlt der Summe: benannt, außer es gehörte dem Vermieter da noch nicht oder nicht mehr
     const silent = several ? parts.filter((p) => {
       const first = p.years[0]?.year

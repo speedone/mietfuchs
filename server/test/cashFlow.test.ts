@@ -224,3 +224,22 @@ test('viele Objekte: Hinweis einmal mit addiertem Betrag und gekürzten Namen, f
   assert.deepEqual(cashRows(parts)[0]?.notes, ['H1, H2 und 12 weitere: Davon 140,00 € aus einbehaltener Kaution.'])
   assert.match(cashRows(parts, true)[0]?.notes[0] ?? '', /^H1, H2, H3, .*H13 und H14: Davon/)
 })
+
+// Nachprüfung zu Schritt 1 und 2
+test('Umsatzsteuer: ganzjährig leer nach steuerpflichtiger Vermietung gilt die letzte weiter, mit Hinweis; nach steuerfreier nicht', () => {
+  const vat = { vat: [{ from: '2024-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }], vatEnteredNet: true }
+  const units = [{ id: 'A', propertyId: P, name: 'Laden', areaM2: 50, participates: true, kind: 'gewerbe' }]
+  const at = (tenancy: Record<string, unknown>) => run({
+    property: { ownVatEntity: true, vatStatus: [{ from: '2020-01-01', status: 'regular' }] }, payments: [], items: [{ id: 'Reparatur', amountCents: 119_000, inputVatCents: 19_000 }],
+    tenancy: { start: '2024-01-01', end: '2024-12-31', baseRents: [{ from: '2024-01', monthlyCents: 100_000 }], ...tenancy }, extra: { units } as unknown as Partial<TaxSource>,
+  }).yieldAt(2025)
+  assert.equal(at(vat).net?.costsCents, 100_000)
+  assert.match(at(vat).notes.join(' '), /leer stehenden Einheiten gilt dafür die letzte Vermietung/)
+  assert.equal(at({}).net?.costsCents, 119_000)
+})
+
+test('Kaufjahr: Was nur vor dem Übergang bezahlt ist, macht das Jahr nicht zu Leerstand', () => {
+  const at = (paidOn: string) => run({ property: { ownershipTransferOn: '2025-07-01' }, tenancy: { start: '2026-03-01' }, payments: [], items: [{ id: 'Renovierung', amountCents: 500_000, paidOn }] }).yieldAt(2025)
+  assert.deepEqual([at('2025-05-01').yieldHundredths, at('2025-05-01').rentCents], [null, null])
+  assert.deepEqual([at('2025-08-01').yieldHundredths, at('2025-08-01').rentCents], [0, 0])
+})
