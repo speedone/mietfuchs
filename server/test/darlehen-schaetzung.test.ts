@@ -236,7 +236,7 @@ test('unplausible und fehlende Angaben nennen einen Grund statt einer Zahl', () 
 
 test('ein Bankwert ersetzt die Schätzung ganz, Lücken bleiben Lücken, und danach wird von ihm aus gerechnet', () => {
   const l = loan({ years: [bank(2025, 1_130_000, null, 29_400_000)] })
-  assert.deepEqual(yearOf(l, 2025), { year: 2025, source: 'bank', interestCents: 1_130_000, principalCents: null, balanceCents: 29_400_000 })
+  assert.deepEqual(yearOf(l, 2025), { year: 2025, source: 'bank', interestCents: 1_130_000, principalCents: null, extraCents: 0, grantCents: 0, payoffCents: 0, balanceCents: 29_400_000 })
   const next = est(l, 2026)
   assert.equal(next.basisYear, 2025)
   assert.deepEqual(three(next), three(est(loan({ amountCents: 29_400_000, paidOutOn: '2025-12-31' }), 2026)))
@@ -280,6 +280,92 @@ test('Monatsrate aus der Anfangstilgung', () => {
   // 100.000 € * 3,555 % / 12 = 296,25 €; 100.001 € * 3,555 % / 12 = 296,253 €
   assert.equal(paymentFromInitialRepayment(10_000_100, 2555, 1000), 29_625)
   assert.equal(paymentFromInitialRepayment(100_000_000_000, 100_000, 100_000), 16_666_666_667)
+})
+
+// Befunde der Durchsicht
+test('Zinsbindung bis zum letzten Februartag und neue Stufe ab 1. März: lückenlos, auch bei Raten am 28. und 29.', () => {
+  for (const [first, end] of [['2025-01-28', '2026-02-28'], ['2025-01-29', '2026-02-28'], ['2025-01-29', '2028-02-29'], ['2025-01-31', '2026-02-28']] as const) {
+    const year = Number(end.slice(0, 4))
+    const l = loan({ firstPaymentOn: first, terms: [term({ fixedUntil: end }), term({ validFrom: `${year}-03-01`, rateMilli: 4000 })] })
+    assert.equal(reasonOf(l, year), 'estimate', `${first}, ${end}`)
+  }
+})
+
+test('neue Stufe am 31.: Die Rate vom 30. ist noch die alte, eine Rate am Monatsende schon die neue', () => {
+  const terms = [term({}), term({ validFrom: '2025-01-31', paymentCents: 500_000 })]
+  const paid = (l: LoanEstimateInput) => { const y = est(l, 2025, '2025-01-31'); return y.interestCents + y.principalCents }
+  assert.equal(paid(loan({ firstPaymentOn: '2025-01-30', terms })), 145_000)
+  assert.equal(paid(loan({ firstPaymentOn: '2025-01-31', terms })), 500_000)
+})
+
+test('Ablösung bis 31 Tage nach dem Ende ersetzt die Schlusszahlung', () => {
+  const debt = est(loan({}), 2025, '2025-06-30').balanceCents
+  for (const [date, replaces] of [['2025-07-01', true], ['2025-07-31', true], ['2025-08-01', false]] as const) {
+    const y = est(loan({ endsOn: '2025-06-30', repayments: [extra(date, debt, 'payoff')] }), 2025)
+    assert.deepEqual([y.finalCents, y.payoffResult, y.balanceCents], replaces ? [0, 'settled', 0] : [debt, 'excess', 0], date)
+  }
+  // Deckt sie die Schuld nicht, ist der Rest an ihrem Tag die Schlusszahlung
+  const part = est(loan({ endsOn: '2025-06-30', repayments: [extra('2025-07-10', 20_000_000, 'payoff')] }), 2025)
+  assert.deepEqual([part.finalCents, part.payoffResult, part.balanceCents], [debt - 20_000_000, 'partial', 0])
+})
+
+test('Ablösung im Januar nach dem Ende zum 31.12.: Das alte Jahr behält die Restschuld, das neue zeigt die Ablösung', () => {
+  const plain = est(loan({}), 2025)
+  for (const firstPaymentOn of [null, '2025-01-15']) {
+    const l = loan({ firstPaymentOn, endsOn: '2025-12-31', terms: [term({ fixedUntil: '2025-12-31' })], repayments: [extra('2026-01-02', plain.balanceCents, 'payoff')] })
+    const y = est(l, 2025)
+    assert.equal(y.finalCents, 0)
+    assert.ok(y.balanceCents > 0)
+    const next = est(l, 2026)
+    assert.deepEqual([next.interestCents, next.principalCents, next.payoffResult, next.balanceCents], [0, 0, 'settled', 0])
+    // Ebenso ab der Restschuld der Bank
+    assert.deepEqual({ ...est({ ...l, years: [bank(2025, null, null, y.balanceCents)] }, 2026), basisYear: null }, next)
+    assert.deepEqual(three(est(l, 2027)), [0, 0, 0])
+  }
+})
+
+test('mehrere Ablösungen am selben Tag zählen zusammen', () => {
+  const y = est(loan({ repayments: [extra('2025-06-30', 29_400_000, 'payoff'), { ...extra('2025-06-30', 297_615, 'payoff'), id: 'b' }] }), 2025)
+  assert.deepEqual(payoffOf(y), [29_697_615, 0, 'settled', 0])
+})
+
+test('Restschuld am 31.12. ist der Stand, von dem das Folgejahr rechnet, auch wenn die Bank nur die Tilgung nennt', () => {
+  const l = loan({ years: [bank(2025, null, 600_000, null)] })
+  assert.deepEqual(estimateLoanBalance(l, '2025-12-31'), { balanceCents: 29_400_000 })
+})
+
+test('das erste angefragte Jahr wählt nur aus', () => {
+  const l = loan({ paidOutOn: null, endsOn: '2020-05-31' })
+  assert.deepEqual(yearOf(l, 2025), estimateLoanYears(l, 2019, '2025-12-31').years.at(-1))
+  assert.deepEqual(three(est(l, 2025)), [0, 0, 0])
+})
+
+test('Vorgänge und Bankwerte vor der Auszahlung nennen einen Grund, bis eine Restschuld der Bank sie überholt', () => {
+  const early: Partial<LoanEstimateInput>[] = [{ repayments: [extra('2024-12-30', 100)] }, { years: [bank(2023, null, null, 30_000_000)] }]
+  for (const over of early) {
+    assert.equal(reasonOf(loan(over), 2025), 'entryBeforePayout')
+    assert.equal(reasonOf(loan(over), 2022), 'beforePayout')
+    assert.equal(reasonOf(loan({ ...over, years: [...(over.years ?? []), bank(2025, null, null, 29_400_000)] }), 2026), 'estimate')
+  }
+  assert.equal(reasonOf(loan({ years: [bank(2023, null, null, null)] }), 2025), 'estimate')
+})
+
+test('auch ein Bankjahr nennt Sondertilgung, Zuschuss und Ablösung aus den eingetragenen Vorgängen', () => {
+  const l = loan({ years: [bank(2025, 1, 2, 3)], repayments: [extra('2025-03-01', 10), extra('2025-04-01', 20, 'grant'), extra('2025-05-01', 40, 'payoff'), extra('2025-06-01', 80), extra('2026-01-01', 160)] })
+  assert.deepEqual(yearOf(l, 2025), { year: 2025, source: 'bank', interestCents: 1, principalCents: 2, extraCents: 90, grantCents: 20, payoffCents: 40, balanceCents: 3 })
+  const until = yearOf(l, 2025, '2025-04-30')
+  assert.ok(until.source === 'bank')
+  assert.deepEqual([until.extraCents, until.grantCents, until.payoffCents], [10, 20, 0])
+})
+
+test('deckt die Rate genau die Zinsen und ist ein Ende eingetragen, rechnet die Schätzung wie endfällig', () => {
+  const l = loan({ endsOn: '2026-06-30', terms: [term({ paymentCents: 95_000 })] })
+  assert.deepEqual(estimateLoanYears(l, 2025, '2026-12-31').years, estimateLoanYears({ ...l, terms: [term({ paymentCents: null, repaymentKind: 'bullet' })] }, 2025, '2026-12-31').years)
+})
+
+test('erste Rate am letzten Februartag: Raten am Monatsende sind eine Annahme und stehen als solche dabei', () => {
+  const assumed = (firstPaymentOn: string) => estimateLoanYears(loan({ firstPaymentOn }), 2025, '2025-12-31').monthEndAssumed
+  assert.deepEqual(['2025-02-28', '2028-02-29', '2028-02-28', '2025-01-31'].map(assumed), [true, true, false, false])
 })
 
 // Zufällige Darlehen mit Ratentag, Stufen, Sondertilgungen und Zuschüssen
@@ -380,4 +466,56 @@ test('Invariante: Ab einem Bankwert, der dem gerechneten gleicht, ergibt sich da
     }
   }
   assert.ok(to - from < 100 || compared > 1000)
+})
+
+// Zufällige Bankwerte nahe der Schätzung, mit Lücken; dazu Ende und Ablösung dicht beieinander, auch über den Jahreswechsel
+function withBank(seed: number, l: LoanEstimateInput): LoanEstimateInput {
+  const rnd = makeRng(seed * 15_485_863 + 5)
+  const near = (cents: number): number | null => (rnd() < 0.4 ? null : Math.max(0, Math.round(cents * (0.99 + rnd() / 50))))
+  const years = estimateLoanYears(l, FIRST, `${LAST}-12-31`).years.flatMap((y) => (y.source === 'estimate' && rnd() < 0.3 ? [bank(y.year, near(y.interestCents), near(y.principalCents), near(y.balanceCents))] : []))
+  return { ...l, years }
+}
+const DAY = 86_400_000
+function withClose(seed: number): { l: LoanEstimateInput; days: number } {
+  const base = { ...randomLoan(seed), repayments: [] }
+  const endsOn = seed % 2 ? `${2018 + (seed % 5)}-12-${pad(20 + (seed % 12))}` : `${2018 + (seed % 5)}-${pad(1 + (seed % 12))}-${pad(1 + (seed % 28))}`
+  const days = (seed * 7) % 80 - 40
+  const date = new Date(Date.parse(`${endsOn}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
+  const at = estimateLoanBalance({ ...base, endsOn: null }, days < 0 ? date : endsOn)
+  assert.ok('balanceCents' in at)
+  return { l: { ...base, endsOn, repayments: at.balanceCents === 0 ? [] : [extra(date, Math.max(1, Math.round(at.balanceCents * (seed % 5 === 0 ? 0.9 : 1.005))), 'payoff')] }, days }
+}
+
+test('Invariante: Eine Ablösung dicht am Ende steht nie doppelt da, und die Schuld geht auf', () => {
+  for (let seed = from; seed <= to; seed++) {
+    const { l, days } = withClose(seed)
+    const years = estimates(l)
+    const total = (pick: (y: Estimate) => number) => years.reduce((a, y) => a + pick(y), 0)
+    assert.equal(total((y) => y.principalCents + y.payoffCents - y.payoffDifferenceCents), l.amountCents, `Startwert ${seed}`)
+    assert.equal(years.at(-1)?.balanceCents, 0, `Startwert ${seed}`)
+    if (l.repayments.length === 0 || days > 31) continue
+    // Nach einer Teilablösung vor dem Ende können die Raten den Rest noch tilgen
+    if (years.some((y) => y.payoffResult === 'settled' || y.payoffResult === 'excess')) assert.equal(total((y) => y.finalCents), 0, `Startwert ${seed}, ${days} Tage`)
+    else if (days >= 0) assert.ok(total((y) => y.finalCents) > 0, `Startwert ${seed}, ${days} Tage`)
+  }
+})
+
+test('Invariante: Das erste angefragte Jahr ändert nichts, und estimateLoanBalance nennt dieselbe Restschuld', () => {
+  for (let seed = from; seed <= to; seed++) {
+    for (const l of [withBank(seed, randomStock(seed)), withBank(seed + 1, withClose(seed).l)]) {
+      const all = estimateLoanYears(l, 2010, `${LAST}-12-31`).years
+      for (const first of [2015, 2018, 2024, LAST]) {
+        assert.deepEqual(estimateLoanYears(l, first, `${LAST}-12-31`).years, all.filter((y) => y.year >= first), `Startwert ${seed}, ab ${first}`)
+      }
+      for (const [i, y] of all.entries()) {
+        const at = estimateLoanBalance(l, `${y.year}-12-31`)
+        const label = `Startwert ${seed}, ${y.year}`
+        if (y.source === 'estimate') assert.deepEqual(at, { balanceCents: y.balanceCents }, label)
+        const next = all[i + 1]
+        if (next?.source !== 'estimate' || y.source === 'none') continue
+        const opening = next.balanceCents + next.principalCents + next.extraCents + next.grantCents + next.payoffCents - next.payoffDifferenceCents
+        assert.deepEqual(at, { balanceCents: opening }, label)
+      }
+    }
+  }
 })
