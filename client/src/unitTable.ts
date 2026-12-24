@@ -4,7 +4,7 @@
 // herein.
 import { fmtEuro } from './api'
 import { compareLabel } from './tableView'
-import { occupancyRows, type OccupancyRow, type OccupancyStatus } from './occupancy'
+import { hasInclusiveRent, INCLUSIVE_NOTE, occupancyRows, type OccupancyRow, type OccupancyStatus } from './occupancy'
 import { UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import { lockKeysText } from '../../shared/lockKeys.ts'
 import type { Tenancy, Unit, UnitKind } from '../../shared/types.ts'
@@ -78,7 +78,7 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
       const rent = parts.length > 0 ? parts.reduce((a, b) => a + b, 0) : null
       const inclusive = current.some((t) => {
         const contract = tenancyById.get(t.id)
-        return contract !== undefined && (contract.costModel === 'inclusive' || contract.heatingModel === 'inclusive')
+        return contract !== undefined && hasInclusiveRent(contract)
       })
       const area = unit.areaM2 > 0 ? unit.areaM2 : null
       const parent = r.parentId !== null ? byId.get(r.parentId) : undefined
@@ -109,7 +109,7 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
   })
 }
 
-export const INCLUSIVE_NOTE = 'inkl. Nebenkosten'
+export { INCLUSIVE_NOTE }
 export const PER_M2_HINT = `Mieten ${INCLUSIVE_NOTE} haben keinen Wert je m² und fallen heraus.`
 export const perM2Text = (cents: number | null): string => (cents === null ? '' : fmtEuro(Math.round(cents)))
 
