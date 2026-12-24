@@ -751,8 +751,8 @@ async function codesFor(db: Executor, propertyId: string, tenancyId: string, ran
 export type IssueInput = {
   statement: Statement
   ctx: InvoiceContext
-  at: string                 // Zeitpunkt (ISO, UTC); der Tag ist das Ausstellungsdatum
-  issuedOn: string           // Tag der Ausstellung (heute nach der Uhr des Servers bzw. NKA_TEST_TODAY)
+  at: string                 // Zeitpunkt (ISO, UTC)
+  issuedOn: string           // Tag der Ausstellung: der örtliche Tag von `at`; er gilt für Rechnungsdatum, Nummer und Sperre
   propertyId: string
   periodKey: string
   calendar: boolean
@@ -783,7 +783,7 @@ export async function issueInvoice(db: Executor, input: IssueInput): Promise<Iss
   const kind: InvoiceKind = correction ? 'K' : heating ? 'H' : 'B'
   const { propertyCode, tenancyCode } = await codesFor(db, input.propertyId, st.tenancyId, input.random ?? (() => randomInt(0, 1_000_000) / 1_000_000))
   const taken = new Set((await db.select({ number: issuedInvoices.number }).from(issuedInvoices)).map((r) => r.number))
-  const number = nextFreeNumber({ propertyCode, kind, period: invoicePeriodPart(input.periodKey, input.calendar), tenancyCode, at: input.at }, taken)
+  const number = nextFreeNumber({ propertyCode, kind, period: invoicePeriodPart(input.periodKey, input.calendar), tenancyCode, issuedOn: input.issuedOn, at: input.at }, taken)
   const corrects = correction ? { number: correction.prev.number, date: correction.prev.issuedOn } : null
   const model = invoiceModelOf(st, { ...input.ctx, propertyCode }, number, input.issuedOn, corrects, kind, {
     reason: correction?.reason ?? null, eInvoice: correction?.prev.eInvoice === true, heating, ...(correction ? { prev: correction.prev } : {}),
@@ -797,7 +797,7 @@ export async function issueInvoice(db: Executor, input: IssueInput): Promise<Iss
   const json = JSON.stringify(model)
   await appendIssuedInvoice(db, {
     number, kind, propertyId: input.propertyId, tenancyId: st.tenancyId, period: input.periodKey, plantId: input.plantId ?? null,
-    issuedAt: input.at, corrects: corrects?.number ?? null, reason: model.reason, fingerprint: modelFingerprint(json), model: json, eInvoice: model.eInvoice,
+    issuedAt: input.at, issuedOn: input.issuedOn, corrects: corrects?.number ?? null, reason: model.reason, fingerprint: modelFingerprint(json), model: json, eInvoice: model.eInvoice,
   })
   let eInvoiceFile: string | null = null
   if (model.eInvoice) {

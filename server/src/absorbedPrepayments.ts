@@ -6,6 +6,7 @@
 //
 // Hier steht auch `creditedByTenancy` (ledgerStatements.ts reicht es weiter): Diese Datei importiert nichts aus
 // snapshot.ts, damit snapshot.ts sie ohne Kreis lesen kann.
+import { dayOfStamp } from '../../shared/today.ts'
 import { periodMonths, periodOfKey } from '../../shared/period.ts'
 import { separateOwner, servesUnit, type PlantWay } from '../../shared/heatingPeriod.ts'
 import { monthSollOf } from '../../shared/monthRate.ts'
@@ -117,10 +118,10 @@ export function absorbedPrepaymentsOf(input: {
   return out
 }
 
-// Der Tag des Abschlusses ('JJJJ-MM-TT') aus `closedAt` (ISO-Zeitpunkt in UTC). Lässt sich daraus kein Kalendertag
+// Der Tag des Abschlusses ('JJJJ-MM-TT') nach der Ortszeit aus `closedAt` (ISO-Zeitpunkt in UTC). Lässt sich daraus kein Kalendertag
 // bilden, `ClosedAtUnreadable` mit dem Abschluss im Satz.
 function closingDay(closedAt: unknown, what: string): string {
-  const day = typeof closedAt === 'string' ? closedAt.slice(0, 10) : ''
+  const day = typeof closedAt === 'string' ? dayOfStamp(closedAt) : ''
   const [y, m, d] = day.split('-').map(Number)
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day) && y !== undefined && m !== undefined && d !== undefined ? new Date(Date.UTC(y, m - 1, d)) : null
   if (date !== null && date.toISOString().slice(0, 10) === day) return day

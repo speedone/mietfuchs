@@ -5,6 +5,7 @@
 // gefunden, die nicht stimmten. Eine ungeprüfte Bedingung in einer Komponente ist keine
 // Formalie, sondern die Stelle, an der so etwas sitzt.
 
+import { localDay } from '../../shared/today.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import type { FederalState, NotDemandable, RentDueInfo, RentLedgerCarried, RentLedgerRow, RentMonth } from './types'
 import { stateName, weekdayOf } from '../../shared/holidays.ts'
@@ -258,7 +259,7 @@ export function carriedRest(r: RentLedgerCarried): string {
 // bezahlt erfassen“). Ohne Fälligkeitstag (vor 1995) wie bisher: ein fälliger Monat am Ersten, ein noch nicht fälliger
 // (#133) heute, denn wer ihn jetzt bucht, hat heute gezahlt, und für die Steuer zählt der Tag des Zuflusses. Örtlich.
 export function bookingDate(year: number, mo: RentMonth, today: Date): string {
-  const now = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  const now = localDay(today)
   const month = `${year}-${String(mo.month).padStart(2, '0')}`
   if (mo.dueOn) return rentPaidOn(month, mo.dueOn, now)
   return mo.status !== 'notDue' ? `${month}-01` : now
@@ -272,7 +273,7 @@ export function newPaymentDate(year: number, today: Date): string {
   const y = today.getFullYear()
   if (year < y) return `${year}-12-31`
   if (year > y) return `${year}-01-01`
-  return `${y}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  return localDay(today)
 }
 
 // Der Zusatz im angebrochenen Ein- oder Auszugsmonat (#311): Das Soll ist dort nach Kalendertagen

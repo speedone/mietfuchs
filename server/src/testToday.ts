@@ -17,6 +17,13 @@ export function testTodayOf(raw: string | undefined): { value: string | null; er
     : { value: null, error: `NKA_TEST_TODAY „${raw}“ ist kein Kalenderdatum (JJJJ-MM-TT, etwa 2027-01-02). Dieser Testgriff ist nur für Tests gedacht; lassen Sie ihn sonst weg.` }
 }
 
-// „Heute“ für den ganzen Server (#1231): der Testgriff, sonst der Kalendertag nach der Ortszeit des Rechners.
-export const serverDay = (now: Date = new Date(), testDay: string | undefined = process.env.NKA_TEST_TODAY): string =>
-  testTodayOf(testDay).value ?? localDay(now)
+// Der Augenblick für den ganzen Server: jetzt, mit dem Testgriff dieselbe örtliche Uhrzeit am festen Tag.
+export function serverNow(now: Date = new Date(), testDay: string | undefined = process.env.NKA_TEST_TODAY): Date {
+  const [y, m, d] = (testTodayOf(testDay).value ?? '').split('-').map(Number)
+  if (y === undefined || m === undefined || d === undefined) return now
+  const at = new Date(now)
+  at.setFullYear(y, m - 1, d)
+  return at
+}
+// „Heute“ (#1231): der Kalendertag nach der Ortszeit des Rechners.
+export const serverDay = (now?: Date, testDay?: string): string => localDay(serverNow(now, testDay))

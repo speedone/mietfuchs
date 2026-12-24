@@ -93,7 +93,7 @@ import { connect, loadMigrations, type Database, type Executor } from './db/clie
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
 import { archiveOpenItems, handOverProblem, handOverQuestion, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
-import { localDay, localStamp } from '../../shared/today.ts'
+import { localDay } from '../../shared/today.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, FederalState, StoredTenantClaim, TenancyObjection, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
@@ -195,7 +195,7 @@ import { createDelivery, createEstimates, freezeFuelCarries, fuelGapQuestions, l
 import { assignableHeatingItems, createHeatingPlant, heatingPlantOpenItems, heatingPlantRemovalBlock, heatingSystemRefusal, listHeatingPlants, splitRefusal, removeHeatingPlant, replaceHeatingPlant, updateHeatingPlant, type PlantRemoval } from './db/heating.ts'
 import { bookOperatingPower, OperatingPowerQuestion } from './db/operatingPower.ts'
 import { applyHeatingPeriodChange, previewHeatingPeriodChange } from './db/heatingPeriodChange.ts'
-import { serverDay, testTodayOf } from './testToday.ts'
+import { serverDay, serverNow, testTodayOf } from './testToday.ts'
 import { applySeparate, previewSeparate } from './db/separateSettlement.ts'
 import { applyPeriodChange, previewPeriodChange } from './db/periodChange.ts'
 import {
@@ -1326,9 +1326,11 @@ app.put('/api/properties/:id', async (req, res) => {
 // Testgriff `NKA_TEST_TODAY` (testToday.ts): ein fester Tag nur für Tests. Ohne ihn der wirkliche Tag.
 const TEST_TODAY = testTodayOf(process.env.NKA_TEST_TODAY)
 const today = (): string => serverDay()
-// Zeitpunkt einer Rechnung (#316): der Tag wie `today()` (auch mit NKA_TEST_TODAY), die Uhrzeit von jetzt, beides Ortszeit. So passen
-// Nummer, Ausstellungsdatum und Sperre zueinander.
-const issueStamp = (): string => `${today()}${localStamp(new Date()).slice(10)}`
+// Wann eine Rechnung ausgestellt ist (#316): der Zeitpunkt in UTC und sein örtlicher Tag, aus derselben Uhr.
+const issueMoment = (): { at: string; issuedOn: string } => {
+  const now = serverNow()
+  return { at: now.toISOString(), issuedOn: localDay(now) }
+}
 
 // Rechtswerte, die eine Behörde später veröffentlicht (Heizung PR 17, Entwurf 4.5): je Parameter und
 // Jahr ein Eintrag des Vermieters mit Quelle. Installationsweit, deshalb ohne `?property=`.
@@ -1374,14 +1376,14 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     const rules = await rulesForProperty(db, propertyId)
     const ended = (key: PeriodKey) => periodOfKey(rules, key)?.to ?? day
     const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date, ...(i.missing ? { missing: i.missing } : {}) }] : []))
-    // Offene Einwendungen (#1016) ohne Grenze am Übergang: Sie richten sich gegen eine Abrechnung des Veräußerers. Nicht aus
-    // `upcoming`: Mit dem Fenster des Kalenders fehlen dort Einträge ohne Termin.
     // Getrennte Heizkostenabrechnungen, gemessen wie die Abrechnung des Objekts
     const scoped = narrowToProperty(stock, propertyId)
     const openHeating = unsentHeatingSettlements({
       rules, tenancies: scoped.tenancies as readonly Tenancy[], units: scoped.units as readonly Unit[], costItems: scoped.costItems as readonly CostItem[],
       plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId), closed: stock.closedHeatingSettlements,
     }, day).filter((h) => h.to <= asOf).map((h) => ({ ...h, heating: true }))
+    // Offene Einwendungen (#1016) ohne Grenze am Übergang: Sie richten sich gegen eine Abrechnung des Veräußerers. Nicht aus
+    // `upcoming`: Mit dem Fenster des Kalenders fehlen dort Einträge ohne Termin.
     const objections = ((await openObjectionsOf(db, propertyId, stock.units as readonly Unit[], stock.tenancies as readonly Tenancy[], property.state ?? null)) ?? [])
       .map((o) => ({ tenancyId: o.tenancyId, tenantName: o.tenantName, label: o.label, receivedOn: o.date, heating: o.heating !== undefined }))
     const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
@@ -3205,7 +3207,7 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
         const closedAt = new Date().toISOString()
         // #1049: BT-20 folgt dem Text der Nachzahlung, wie das Anschreiben gleich einfriert (`{Zahlungstag}`).
         const pending = await openLetters(tx, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key })
-        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, invoiceCharges, openLetters: pending })
+        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, ...issueMoment(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, invoiceCharges, openLetters: pending })
         invoiceRun.outcome = outcome
         const settlement = { ...computed, statements: outcome.statements }
         await closeHeatingSettlement(tx, {
@@ -3237,7 +3239,7 @@ app.post('/api/heating-settlement/:plant/:period/invoices', async (req, res) => 
     const stand = openFrozen(closed.settlement) ?? {}
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     if (!Array.isArray(frozenStatements)) throw new RouteProblem(409, 'Der eingefrorene Stand dieser Heizkostenabrechnung nennt keine Mieter. Öffnen Sie sie wieder und schließen Sie sie neu ab.')
-    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, letters: frozenLettersOf(stand) }))
+    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: frozenStatements as Statement[], ...issueMoment(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, letters: frozenLettersOf(stand) }))
   })
   res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
 })
@@ -4826,7 +4828,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         const closedAt = new Date().toISOString()
         // #1049: BT-20 folgt dem Text der Nachzahlung, wie das Anschreiben gleich einfriert (`{Zahlungstag}`).
         const pending = await openLetters(tx, computed, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined)
-        const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, invoiceCharges, openLetters: pending })
+        const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, ...issueMoment(), dataDir: DATA_DIR, newId, written, invoiceCharges, openLetters: pending })
         invoiceRun.outcome = invoiceOutcome
         const settlement = { ...computed, statements: invoiceOutcome.statements }
         const frozenStand = stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined) }, APP_VERSION)
@@ -5125,7 +5127,7 @@ app.post('/api/settlement/:period/invoices', async (req, res) => {
     const stand = openFrozen(closed.settlement) ?? {}
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     if (!Array.isArray(frozenStatements)) throw new RouteProblem(409, 'Der eingefrorene Stand dieser Abrechnung nennt keine Mieter. Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab.')
-    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, letters: frozenLettersOf(stand) }))
+    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: frozenStatements as Statement[], ...issueMoment(), dataDir: DATA_DIR, newId, written, letters: frozenLettersOf(stand) }))
   })
   res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
 })

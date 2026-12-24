@@ -317,6 +317,16 @@ test('Mit „Gezahlte ansetzen“ abgeschlossen: der fehlende Juni steckt im Sal
   assert.deepEqual(view(five, 220000), { later: [], notDemandable: [['inStatement', 20000]] })
   assert.deepEqual(view(five, 240000), { later: [], notDemandable: [['creditedAsPaid', 20000]] })
   assert.deepEqual(view([...five, pay('A', '2027-03-01', 20000, { designatedMonth: '2026-06' })], 220000).later, [['2026-01|A', 20000]])
+  // #1231: am Tag des Abschlusses gezahlt ist nicht nachgezahlt, auch wenn er kurz nach Mitternacht (in UTC am Vortag) geschah
+  const zone = process.env.TZ
+  process.env.TZ = 'Europe/Berlin'
+  try {
+    const paidThen = (closedAt: string) => [...laterPrepayments(at(stock(sold('2026-06-30'), [...five, pay('A', '2027-03-01', 20000, { designatedMonth: '2026-06' })], [tenancy('A')]), 2027), [{ ...statement(220000), closedAt }], asOf.asOf)]
+    assert.deepEqual(paidThen('2027-03-01T09:00:00Z'), [])
+    assert.deepEqual(paidThen('2027-02-28T23:30:00Z'), [])
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone
+  }
 })
 
 test('Zahlung nach dem Übergang tilgt einen Rückstand davor: Die Zeile sagt es, „Für Monat“ lässt ihn offen', () => {

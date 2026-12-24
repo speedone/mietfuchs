@@ -74,9 +74,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 ### Behoben
 
 - Kurz nach Mitternacht (im Winter bis 1 Uhr, im Sommer bis 2 Uhr) hielt Mietfuchs an vielen Stellen noch den Vortag für
-  heute. Eine am neuen Tag erledigte Prüfung oder Arbeit wies es als „in der Zukunft“ ab, Ansichten nannten zwei
-  verschiedene Tage, und eine Rechnung mit Umsatzsteuer trug das Datum des Vortags. Jetzt zählt überall die Ortszeit des
-  Rechners. Das Docker-Image rechnet dafür mit deutscher Zeit; eine andere stellen Sie mit der Umgebungsvariablen `TZ` ein
+  heute. Eine am neuen Tag erledigte Prüfung oder Arbeit wies es als „in der Zukunft“ ab, eine Rechnung mit Umsatzsteuer
+  und „abgeschlossen am“ trugen das Datum des Vortags, und am 1. Januar galt die Abrechnungsfrist noch nicht als
+  abgelaufen. Jetzt zählt überall die Ortszeit des Rechners. Die Beträge abgeschlossener Abrechnungen ändern sich nicht. Das Docker-Image rechnet dafür mit deutscher Zeit; eine andere stellen Sie mit der Umgebungsvariablen `TZ` ein
   ([#1231](https://github.com/speedone/mietfuchs/issues/1231)).
 - Objekt archivieren: „Was offen bleibt“ nennt jetzt auch offene Einwendungen, noch nicht versandte getrennte
   Heizkostenabrechnungen und die Mieter, an die eine Abrechnung noch nicht versandt ist. Ein offener Posten sagt, aus welcher

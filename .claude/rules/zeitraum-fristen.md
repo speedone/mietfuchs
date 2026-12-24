@@ -8,6 +8,8 @@ paths:
   - "shared/paidOn.ts"
   - "shared/dutyBundle.ts"
   - "shared/calendarTexts.ts"
+  - "shared/today.ts"
+  - "server/src/testToday.ts"
   - "server/src/db/periodChange.ts"
   - "server/src/db/standText.ts"
   - "server/src/serviceSplit.ts"
@@ -17,6 +19,8 @@ paths:
   - "server/src/calendar.ts"
   - "client/src/period.tsx"
   - "client/src/periodForm.ts"
+  - "client/src/cockpitChecklist.ts"
+  - "client/src/settlementHistory.ts"
 ---
 # Abrechnungszeitraum, Fristen, Termine
 
@@ -40,7 +44,7 @@ Hintergrund: `docs/entwicklung/zeitraum-fristen.md` (vor größeren Änderungen 
 
 ## Fristen und Feiertage
 
-- **„Heute“** kommt nur aus `today()` bzw. `serverDay` (Server) und `localToday` (Client), beide nach der Ortszeit (`shared/today.ts`), nie aus `toISOString()`: Das wäre nach Mitternacht der Vortag.
+- **„Heute“** kommt nur aus `today()` bzw. `serverDay` (Server) und `localToday` (Client), beide nach der Ortszeit (`shared/today.ts`), nie aus `toISOString()`: Das wäre nach Mitternacht der Vortag. Zeitpunkte bleiben in UTC gespeichert; ihren Tag liest nur `dayOfStamp`.
 - **Feiertage und Fristregeln** stehen im Rechtsregister, gerechnet wird rein in UTC, ohne Uhr. date-holidays dürfen nur Tests importieren (Lizenz).
 - **Gemeindeweise Feiertage** zählen in `holidays.ts` und `deadlines.ts` nie, ohne Land dort nur bundesweite. Für den Rückstand (`rentDue.ts`) zählen sie mit, und ohne Land gilt der späteste Tag aller Länder: Beides darf ihn nur nach hinten schieben.
 - **Rückstand nie zu früh**: Ist ein Tag nicht `holidaysCheckedOn`, gilt `safeArrearsFrom`, nie früher als mit Feiertagen.
