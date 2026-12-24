@@ -1,7 +1,7 @@
 // Das Fenster „Jahresauszüge der Bank“ (#1148, Schritt 6): die Werte eines Jahres für alle Darlehen, denen etwas fehlt, je
 // Darlehen mit seinem Auszug. Gespeichert wird je Darlehen auf demselben Weg wie im LoanYearsDrawer. Stimmt die Restschuld
 // danach nicht mit dem Vorjahr überein, bleibt das Fenster offen und fragt; geändert wird dadurch nichts.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { storeReceipt } from '../aiUpload'
 import { api, errorText } from '../api'
 import type { LoanYearForm } from '../loanForm'
@@ -39,6 +39,8 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
   const [seen, setSeen] = useState<Record<string, Loan>>(() => Object.fromEntries(loans.map((l) => [l.id, l])))
   // Zählt jedes gelungene Speichern: Das Fenster beginnt danach ohne ungespeicherte Änderungen
   const [round, setRound] = useState(0)
+  // Gespeichert, aber noch nicht nachgefragt: Scheitert ein anderes Darlehen, fragt erst das nächste Speichern
+  const unasked = useRef(new Map<string, Loan>())
   const errors = useFormError<StatementField>()
   const saving = useSaving()
   const toast = useToast()
@@ -51,14 +53,13 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
 
   async function save() {
     if (settled) { onClose(); return }
-    const checked = statementsBody(filled, year, today)
+    const checked = unasked.current.size > 0 && nothingNew(filled, year) ? { body: [] } : statementsBody(filled, year, today)
     if ('problems' in checked) { errors.report(checked.problems); return }
     errors.clear()
     const done: string[] = []
-    let asks = false
     for (const { loan, values } of checked.body) {
       const propertyId = loanPropertyIds(loan)[0] ?? ''
-      const accept = (next: Loan) => { onChanged(next); setSeen((all) => ({ ...all, [next.id]: next })) }
+      const accept = (next: Loan) => { onChanged(next); setSeen((all) => ({ ...all, [next.id]: next })); unasked.current.set(next.id, next) }
       try {
         let current = loan
         if (values) {
@@ -74,7 +75,6 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
           set(loan.id, { file: null })
         }
         done.push(loan.label)
-        asks ||= balanceFindings(current).some((f) => f.year === year)
       } catch (e) {
         const text = staleText(e, savedYear(loan, year), FIELDS) ?? errorText(e)
         errors.show(`${loan.label}: ${text}${done.length > 0 ? ` Schon gespeichert: ${andList(done)}.` : ''}`)
@@ -82,6 +82,8 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
         return
       }
     }
+    const asks = [...unasked.current.values()].some((l) => balanceFindings(l).some((f) => f.year === year))
+    unasked.current.clear()
     if (asks) { setRound((n) => n + 1); toast('Gespeichert. Bitte prüfen Sie die Restschuld.', 'info'); return }
     toast(`Jahreswerte ${year} gespeichert.`)
     onClose()

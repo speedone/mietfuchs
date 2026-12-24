@@ -132,6 +132,34 @@ test('nach der Gegenprobe ohne neue Eingabe: „Stimmt so, schließen“ schlie�
   expect(writes.map((w) => w.url)).toEqual(['/api/loans/l1/years/2026?property=a', '/api/upload', '/api/loans/l1/files?property=a'])
 })
 
+test('scheitert das zweite Darlehen, kommt die Nachfrage zum ersten mit dem nächsten Speichern, auch wenn das zweite wieder leer ist', async () => {
+  const prev = { years: [{ year: 2025, interestCents: 0, principalCents: 0, balanceCents: 10_000_000 }] }
+  const fine = globalThis.fetch
+  for (const emptied of [false, true]) {
+    loans = [loan('l1', 'Kauf', 'a', prev), loan('l2', 'Dach', 'b', prev)]
+    writes = []
+    let broken = true
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (broken && init?.method === 'PUT' && url.includes('/l2/')
+      ? new Response(JSON.stringify({ error: 'Kaputt' }), { status: 500, headers: { 'content-type': 'application/json' } }) : fine(url, init)))
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Jahreswerte eintragen' }))
+    const box = (name: string) => within(screen.getByRole('dialog')).getByRole('region', { name })
+    for (const [name, balance] of [['Kauf', '90.000'], ['Dach', '95.000']] as const) {
+      type(box(name), /^Zinsen/, '1.000')
+      type(box(name), /^Tilgung/, '5.000')
+      type(box(name), /^Restschuld/, balance)
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByText(/Schon gespeichert: Kauf/)
+    broken = false
+    if (emptied) for (const label of [/^Zinsen/, /^Tilgung/, /^Restschuld/]) type(box('Dach'), label, '')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByText(/Gab es eine Sondertilgung/)
+    expect(writes).toHaveLength(emptied ? 1 : 2)
+    cleanup()
+  }
+})
+
 test('die Karte sagt bei fehlender Tilgung, dass bei reiner Zinszahlung 0 einzutragen ist; steht die Art der Rate fest, nur bei endfälligen', async () => {
   const term = (repaymentKind: 'annuity' | 'bullet') => [{ validFrom: null, rateMilli: null, paymentCents: null, repaymentKind, fixedUntil: null }]
   for (const [over, there] of [[{}, true], [{ terms: term('bullet') }, true], [{ terms: term('annuity') }, false], [{ years: [{ year: 2026, interestCents: 1, principalCents: 0, balanceCents: null }] }, false]] as const) {
