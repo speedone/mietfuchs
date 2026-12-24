@@ -12,7 +12,7 @@ export const CONTRACTOR_IMPORT_COLUMNS = [
 ] as const
 export type ContractorImportColumn = (typeof CONTRACTOR_IMPORT_COLUMNS)[number]['id']
 
-// Die Antwort je Zeile: anlegen, auslassen, das Leere ergänzen (`fill`, beim Doppeleintrag mit der Kennung `fill:<id>`)
+// Die Antwort je Zeile: anlegen, auslassen, das Leere ergänzen (`fill`, beim Doppeleintrag und bei `differs` mit der Kennung `fill:<id>`)
 export type ContractorImportAnswer = 'create' | 'skip' | 'fill' | `fill:${string}`
 export type ContractorImportDecisions = {
   // Ob die Datei eine Zeile mit Spaltennamen hat; ohne Angabe entscheidet es der Server
@@ -36,6 +36,8 @@ export type ContractorImportRow = {
   // Bei `repeated`, `fill` und `known`: der Name, unter dem „anlegen“ die Zeile anlegt. Namen sind eindeutig, deshalb trägt ein
   // Zweiter gleichen Namens seinen Ort dahinter
   createAs?: string
+  // Eine vorhandene Angabe weicht ab, es kann jemand anderes sein: Ergänzt wird nur mit `fill:<id>`, nie über die Sammelwahl
+  differs?: true
   notes: string[]
 }
 export type ContractorImportPreview = {

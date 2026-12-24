@@ -276,11 +276,17 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
 
 - **Spalten ordnet der Vermieter zu** (`decisions.columns`, je Spalte ein Ziel), denn eine gewachsene Adressliste heißt, wie sie
   heißt. Der Vorschlag kommt aus den Spaltennamen, ohne Kopfzeile (`decisions.header`) aus dem Inhalt.
+  **Sicheres erkennt Mietfuchs, bei Unsicherem fragt es, still verloren geht nichts**: Als Kopfzeile gilt nur eine Zeile mit
+  zwei erkannten Spalten und ohne Nummern; sonst bleibt sie als Zeile in der Vorschau, und eine Frage steht darüber. Jede
+  Spalte mit Inhalt und ohne Ziel wird genannt. Neue Sonderregeln erst, wenn Fragen nicht genügt.
   Die Kopfzeile darf unter einem Titel stehen; Spalten mit Inhalt wählen zuerst, denn ein Adressbuch hat jede Angabe mehrfach.
   Typische Kopfzeilen prüft die Tabelle `HEADERS` in contractor-import.test.ts: Fehlt eine Schreibweise, dort zuerst ergänzen.
 - **Namen sind eindeutig**, weil über sie verknüpft wird. Ein Zweiter gleichen Namens mit anderer Anschrift ist wählbar und heißt
   dann „Hans Müller (München)“ (`createAs`). Eine ausgelassene Zeile hält die nächste gleichen Namens nicht auf, legt sie aber
-  auch nicht von selbst an.
+  auch nicht von selbst an. Steht „Hans Müller (München)“ mit gleicher Anschrift schon da, ist die Zeile dieser Eintrag: Dieselbe
+  Liste ein zweites Mal ergibt nichts Neues.
+- **Weicht eine vorhandene Angabe ab** (`differs`), ergänzt nur `fill:<id>` für genau diese Zeile, nicht die Sammelwahl `fill`:
+  Es kann jemand anderes gleichen Namens sein.
 - **Nie überschreiben, nie still zusammenführen**: Geschrieben wird über `writeContractorBatch`; Ergänzen und mögliche
   Doppeleinträge brauchen je Zeile eine Antwort (`decisions.answers`), ohne sie bleibt die Zeile aus.
 - **Verlorene Nullen werden genannt, nicht geraten** (Telefon ohne 0 oder +, vierstellige PLZ); eine Nummer in der Schreibweise

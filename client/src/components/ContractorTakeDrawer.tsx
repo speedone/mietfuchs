@@ -77,7 +77,7 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
       {reading && <p className="muted" role="status">{`Mietfuchs sucht Anschriften in E-Rechnungen${pending > 0 ? `, noch ${pending.toLocaleString('de-DE')}` : ''} … Sie müssen darauf nicht warten: Gespeichert wird, was gerade dasteht${mode === 'names' ? '; was fehlt, holen Sie später mit „Anschriften ergänzen …“ nach' : ''}.`}</p>}
       {aiBusy && <p id="contractor-take-why" className="muted" role="status">Speichern können Sie, sobald die KI fertig ist oder Sie das Lesen abbrechen.</p>}
       {state.phase === 'failed' && <NoticeBox level="warning" title="Anschriften nicht geladen" action={state.message} fix={{ label: 'Erneut versuchen', onClick: retry }} />}
-      {nothing && <p>Zu keinem Dienstleister ohne Anschrift gibt es eine Rechnung in Mietfuchs. Tragen Sie die Anschrift mit „Bearbeiten“ ein.</p>}
+      {nothing && <p>Zu keinem Dienstleister ohne Anschrift gibt es eine Rechnung in Mietfuchs. Tragen Sie die Anschrift mit „✎ Bearbeiten“ ein.</p>}
       {rows.length > 0 && (
         <div className="stack">
           <SelectAllRow count={plain.length} state={takeState(plain, chosen)} onToggle={() => setPicked(toggleAll(plain, chosen))} note={doubtNote(rows)} selected={chosen.size} countText={chosenText} disabled={saving.busy} />

@@ -50,3 +50,11 @@ test('#1277 gleicher Name, andere Anschrift: die Wahl nennt den Namen, unter dem
   expect(answerOptions(known).map((o) => o.label)).toEqual(['Bitte wählen', 'Als „Hans Müller (München)“ zusätzlich anlegen', 'Nichts ändern'])
   expect(rowBadge(row(6, { kind: 'heading', action: null }), '').text).toBe('Spaltennamen')
 })
+
+test('#1277 die Sammelwahl ergänzt nichts, wo eine vorhandene Angabe abweicht', () => {
+  const same = row(2, { kind: 'fill', action: null, targets: [{ id: 'c1', name: 'F2', fields: ['Telefon'] }] })
+  const other = row(3, { kind: 'fill', action: null, differs: true, targets: [{ id: 'c2', name: 'F3', fields: ['Telefon'] }] })
+  expect(answerAll([same, other], 'fill', 'fill', {})).toEqual({ 2: 'fill' })
+  expect(answerOptions(other).map((o) => o.value)).toEqual(['', 'fill:c2', 'skip'])
+  expect(rowBadge(other, '').text).toBe('weicht vom Verzeichnis ab')
+})

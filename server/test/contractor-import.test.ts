@@ -15,6 +15,7 @@ const plan = (csv: string | Buffer, list: Contractor[] = [], decisions: Partial<
   if ('problem' in read) return assert.fail(read.problem)
   return planContractorImport(read.table, list, { answers: {}, ...decisions })
 }
+const textsOf = (p: ReturnType<typeof plan>) => p.notices.map((n) => n.text).join(' ')
 const targets = (p: ReturnType<typeof plan>) => p.columns.map((c) => c.target)
 
 test('#1277 deutsche Tabelle in Windows-1252 und UTF-8 mit Marke: Spalten erkannt, führende Nullen bleiben', () => {
@@ -68,8 +69,8 @@ test('#1277 Vorhandenes bleibt: ergänzt wird nur Leeres nach Antwort, Abweichen
   const asked = plan(csv, list)
   assert.deepEqual([asked.rows[0]?.kind, asked.rows[0]?.action, asked.ready, asked.summary.undecided], ['fill', null, false, 1])
   assert.deepEqual(asked.rows[0]?.targets, [{ id: 'c1', name: 'Klar AG', fields: ['E-Mail'] }])
-  assert.deepEqual(asked.rows[0]?.notes, ['Telefon: Im Verzeichnis steht „0351 / 123“, das bleibt.'])
-  assert.deepEqual(plan(csv, list, { answers: { 2: 'fill' } }).batch, { create: [], fill: [{ id: 'c1', values: { email: 'info@klar.example' } }] })
+  assert.deepEqual(asked.rows[0]?.notes, ['Telefon: Im Verzeichnis steht „0351 / 123“, das bleibt.', 'Ist es jemand anderes, legen Sie die Zeile unter eigenem Namen an.'])
+  assert.deepEqual(plan(csv, list, { answers: { 2: 'fill:c1' } }).batch, { create: [], fill: [{ id: 'c1', values: { email: 'info@klar.example' } }] })
   const known = plan('Name;Telefon\nKlar AG;+49 351 123\n', list)
   assert.deepEqual([known.rows[0]?.kind, known.rows[0]?.notes], ['known', []], 'dieselbe Nummer in anderer Schreibweise')
 })
@@ -133,7 +134,6 @@ const HEADERS: [string, string, Partial<typeof KLAR> & { contactPerson?: string;
   ['Titelzeile, die selbst wie eine Spalte heißt', 'Dienstleister;;\nName;Telefon;Anschrift\nKlar GmbH;0351 1234567;Werkstraße 7, 01067 Dresden', KLAR],
   ['Buchhaltung mit „Name 1“', 'Kreditorennr.;Name 1;Name 2;Straße;PLZ;Ort;Telefon 1;E-Mail\n70001;Klar GmbH;;Werkstraße 7;01067;Dresden;0351 1234567;info@klar.example', { ...KLAR, email: 'info@klar.example' }],
   ['eigene Worte', 'Bezeichnung der Firma;Tel. Büro;Straße + Hausnr.;Postleitzahl;Wohnort;Mailkontakt\nKlar GmbH;0351 1234567;Werkstraße 7;01067;Dresden;info@klar.example', { ...KLAR, email: 'info@klar.example' }],
-  ['unbekannte Spaltennamen, der Inhalt entscheidet', 'Wer;Wie erreichbar;Wo;Schreiben an\nKlar GmbH;0351 1234567;Werkstraße 7, 01067 Dresden;info@klar.example\nDach Meier;0341 987654;Weg 1, 04109 Leipzig;meier@dach.example', { ...KLAR, email: 'info@klar.example' }],
   ['Firma und Ansprechpartner', 'Gewerk;Firma;Ansprechpartner;Telefon;Notdienst;Adresse;PLZ;Ort\nGlas;Klar GmbH;Eva Glas;0351 1234567;0171 1;Werkstraße 7;01067;Dresden', { ...KLAR, contactPerson: 'Eva Glas', emergencyPhone: '0171 1' }],
   ['Outlook deutsch', `${OUTLOOK_DE}\n;Eva;;Glas;;Klar GmbH;;;Werkstraße 7;;Dresden;;01067;Deutschland;;;;;0351 1234567;;;info@klar.example;Normal;Keine Angabe;`, { ...KLAR, contactPerson: 'Eva Glas', email: 'info@klar.example' }],
   ['Outlook englisch', `${OUTLOOK_EN}\n,Eva,,Glas,,Klar GmbH,,,Werkstraße 7,,Dresden,,01067,Germany,,,,,0351 1234567,,,info@klar.example,Normal,Unspecified,`, { ...KLAR, contactPerson: 'Eva Glas', email: 'info@klar.example' }],
@@ -150,7 +150,7 @@ for (const [label, csv, want] of HEADERS) {
     const got = c && { name: c.name, address: c.address, phone: c.phone, ...('contactPerson' in want ? { contactPerson: c.contactPerson ?? undefined } : {}), ...(want.email ? { email: c.email } : {}), ...(want.emergencyPhone ? { emergencyPhone: c.emergencyPhone } : {}) }
     assert.deepEqual(got, want)
     assert.equal(p.rows.filter((r) => r.kind === 'rejected').length, 0)
-    assert.ok(!p.notices.some((n) => /ohne Ziel/.test(n.text)) || /Buchhaltung/.test(label), JSON.stringify(p.notices))
+    assert.ok(!p.notices.some((n) => n.level === 'warning') || /Buchhaltung/.test(label), JSON.stringify(p.notices))
   })
 }
 
@@ -166,15 +166,48 @@ test('#1277 was über den Spaltennamen steht, wird genannt; eine wiederholte Kop
   assert.deepEqual(plan('Klar;0351 123456;Dresden\nFirma;Telefon;Ort\nGlas;0351 234567;Dresden\n').rows.map((r) => r.kind), ['new', 'heading', 'new'])
 })
 
-const textsOf = (p: ReturnType<typeof plan>) => p.notices.map((n) => n.text).join(' ')
-test('#1277 Warnungen: mehrere Spalten ohne Ziel, nur Namen erkannt, geratene Kopfzeile, Straßen ohne Hausnummer', () => {
-  const loose = plan('Firma;Rabatt;Konto\nKlar;5 %;4711\n')
-  assert.match(textsOf(loose), /ohne Ziel: „Rabatt“ und „Konto“/)
-  assert.deepEqual(plan('Firma;Rabatt;Konto\nKlar;5 %;4711\n', [], { columns: ['name', null, null] }).notices, [], 'wer selbst gewählt hat, weiß es')
-  assert.deepEqual(plan('Firma;Rabatt\nKlar;5 %\n').notices, [])
+test('#1277 jede Spalte mit Inhalt und ohne Ziel wird genannt, ab einer', () => {
+  assert.match(textsOf(plan('Firma;Telefon;Rabatt\nKlar;0351 1;5 %\n')), /ohne Ziel: .*„Rabatt“ \(z\. B\. „5 %“\)/)
+  assert.match(textsOf(plan('Klar GmbH;Sanitär;0351 123456\nGlas AG;Glaser;0351 234567\n')), /„Spalte 2“ \(z\. B\. „Sanitär“\)/)
+  const chosen = plan('Firma;Telefon;Rabatt\nKlar;0351 1;5 %\n', [], { columns: ['name', 'phone', null] })
+  assert.deepEqual(chosen.notices.map((n) => n.level), ['hint'], 'nach eigener Wahl nur noch ein Hinweis')
   assert.match(textsOf(plan('Sehr geehrte Damen und Herren\nanbei erhalten Sie das Angebot\nMit freundlichen Grüßen\n')), /nur Namen.*richtige Datei/)
-  assert.match(textsOf(plan('Wer;Womit;Wo\nKlar;0351 123456;01067 Dresden\n')), /sieht nach Spaltennamen aus/)
   assert.match(textsOf(plan('Firma;Straße;Haus;Ort\nKlar;Werkstraße;7;Dresden\n')), /Hausnummer/)
+})
+
+test('#1277 zusammengesetzte Spaltennamen: alle Teile müssen dasselbe meinen', () => {
+  assert.deepEqual(targets(plan('Name/Firma;Telefon/Mobil;Gewerk / Leistung;Telefon/E-Mail;Telefon/Fax\nKlar;0351 1;Glas;x;y\n')), ['name', 'phone', 'trade', null, null])
+  assert.deepEqual(targets(plan('Firma;Tel. / Handy\nKlar;0351 1\n')), ['name', 'phone'])
+})
+
+test('#1277 eine Spalte aus Nummern ist nie der Name', () => {
+  for (const [head, name] of [['Kreditor', 'Name1'], ['Lieferant', 'Firma'], ['Firma', 'Name']]) {
+    const p = plan(`${head};${name};Ort\n70001;Klar GmbH;Dresden\n70002;Glas AG;Leipzig\n`)
+    assert.deepEqual(p.batch.create.map((c) => c.name), ['Klar GmbH', 'Glas AG'])
+    assert.match(textsOf(p), new RegExp(`ohne Ziel: .*„${head}“`))
+  }
+  assert.deepEqual(plan('70001;Klar GmbH;0351 123456\n70002;Glas AG;0351 234567\n').batch.create.map((c) => c.name), ['Klar GmbH', 'Glas AG'])
+})
+
+test('#1277 unsichere Kopfzeile: Die Zeile bleibt in der Vorschau, und Mietfuchs fragt', () => {
+  const asks = (csv: string, first: string, question = true) => {
+    const p = plan(csv)
+    assert.equal(p.header, false, csv)
+    assert.equal(p.rows[0]?.name, first)
+    assert.equal(/Ist die erste Zeile die Überschrift\?/.test(textsOf(p)), question, csv)
+    return p
+  }
+  assert.deepEqual(asks('Müller GmbH;Handwerker;0351 1234567\nMaurer;Handwerker;0351 2234567\nMaler;Handwerker;0351 3234567\n', 'Müller GmbH', false).batch.create.map((c) => c.name), ['Müller GmbH', 'Maurer', 'Maler'])
+  asks('Name;0351 1234567\nKlar;0351 2234567\n', 'Name', false)
+  asks('Firma;Rabatt\nKlar;5 %\n', 'Firma')
+  const words = 'Wer;Wie erreichbar;Wo\nKlar GmbH;0351 1234567;Werkstraße 7, 01067 Dresden\n'
+  assert.deepEqual(targets(asks(words, 'Wer')), ['name', 'phone', 'address'])
+  assert.deepEqual(plan(words, [], { header: true }).batch.create.map((c) => [c.name, c.phone]), [['Klar GmbH', '0351 1234567']])
+  assert.doesNotMatch(textsOf(plan(words, [], { header: false })), /Überschrift/)
+  // Einspaltig: Ein „Betrieb“ in Zeile 4 schluckt nicht die Namen darüber
+  assert.deepEqual(plan('Klar\nGlas\nDach Meier\nBetrieb\nRohr\n').batch.create.map((c) => c.name), ['Klar', 'Glas', 'Dach Meier', 'Betrieb', 'Rohr'])
+  // Spaltennamen neben Nummern oder Adressen sind keine
+  assert.equal(plan('Klar;Handwerker;Kontakt;0351 1234567\nGlas;Handwerker;Kontakt;0351 2234567\n').rows[0]?.kind, 'new')
 })
 
 test('#1277 ist die Firma leer, ist der Ansprechpartner der Name, und die Zeile sagt es', () => {
@@ -248,5 +281,122 @@ test('#1277 zufällige Listen: Kein Name entsteht zweimal, kein ähnlicher ohne 
     assert.equal(new Set(p.batch.fill.map((f) => f.id)).size, p.batch.fill.length, at)
     assert.equal(p.rows.filter((r) => r.action !== null).length, p.batch.create.length + p.batch.fill.length, at)
     for (const r of p.rows) assert.ok(r.action !== null || r.notes.length > 0 || given[r.line] === 'skip' || r.kind === 'fill' || r.kind === 'known', at)
+  }
+})
+
+test('#1277 weicht eine vorhandene Angabe ab, genügt die Sammelwahl nicht: Ergänzt wird nur nach eigener Antwort', () => {
+  for (const [column, now, next] of [['Anschrift', { address: 'Weg 1, 01067 Dresden' }, 'Gasse 9, 80331 München'], ['Telefon', { phone: '0351 1' }, '089 2'], ['E-Mail', { email: 'a@a.example' }, 'b@b.example'], ['Kundennummer', { customerNumber: '1' }, '2']] as const) {
+    const list = [contractor('c1', 'Hans Müller', now)]
+    const csv = `Name;${column};Notdienst\nHans Müller;${next};0171 5\n`
+    const bulk = plan(csv, list, { answers: { 2: 'fill' } })
+    assert.deepEqual([bulk.rows[0]?.differs, bulk.rows[0]?.action, bulk.batch.fill, bulk.summary.undecided], [true, null, [], 1], column)
+    assert.deepEqual(plan(csv, list, { answers: { 2: 'fill:c1' } }).batch.fill, [{ id: 'c1', values: { emergencyPhone: '0171 5' } }])
+  }
+  const plainRow = plan('Name;Telefon\nHans Müller;089 2\n', [contractor('c1', 'Hans Müller')], { answers: { 2: 'fill' } })
+  assert.deepEqual([plainRow.rows[0]?.differs, plainRow.batch.fill.length], [undefined, 1])
+})
+
+test('#1277 „Name (Ort)“ mit gleicher Anschrift ist derselbe: keine Frage nach einem dritten', () => {
+  const list = [contractor('c1', 'Hans Müller', { address: 'Weg 1, 01067 Dresden' }), contractor('c2', 'Hans Müller (München)', { address: 'Gasse 9, 80331 München' })]
+  const p = plan('Name;Anschrift;Telefon\nHans Müller;Gasse 9, 80331 München;089 2\n', list)
+  assert.deepEqual([p.rows[0]?.kind, p.rows[0]?.createAs, p.rows[0]?.targets[0]?.id], ['fill', undefined, 'c2'])
+  assert.match(p.rows[0]?.notes[0] ?? '', /als „Hans Müller \(München\)“/)
+})
+
+test('#1277 Gleichnamige ohne Anschrift: Ein anderes Telefon macht sie wählbar, in der Datei und gegen das Verzeichnis', () => {
+  const p = plan('Name;Telefon\nHans Müller;0351 1\nHans Müller;089 2\nHans Müller;+49 351 1\n')
+  assert.deepEqual(p.rows.map((x) => x.createAs), [undefined, 'Hans Müller (2)', undefined])
+  assert.match(p.rows[1]?.notes[0] ?? '', /mit dem Telefon „0351 1“/)
+  assert.equal(plan('Name;Telefon\nHans Müller;089 2\n', [contractor('c1', 'Hans Müller', { phone: '0351 1' })]).rows[0]?.createAs, 'Hans Müller (2)')
+})
+
+test('#1277 Land: nur ein bekanntes kommt in die Anschrift, sonst bleibt die Spalte ohne Ziel', () => {
+  const p = plan('Firma;Ort;Land\nKlar;Dresden;Sachsen\n')
+  assert.deepEqual([p.batch.create[0]?.address, p.columns[2]?.target], ['Dresden', null])
+  assert.match(textsOf(p), /ohne Ziel: .*„Land“ \(z\. B\. „Sachsen“\)/)
+  const mixed = plan('Firma;Ort;Land\nKlar;Dresden;DEU\nGlas;Wien;AT\nRohr;Wien;Austria\nDach;Ort;Nirgendwo\n')
+  assert.deepEqual(mixed.batch.create.map((c) => c.address), ['Dresden', 'Wien, AT', 'Wien, Austria', 'Ort'])
+  assert.match(mixed.rows[3]?.notes.join(' ') ?? '', /„Nirgendwo“/)
+})
+
+test('#1277 fünf Listen aus der Nachprüfung', () => {
+  const made = (p: ReturnType<typeof plan>) => p.batch.create.map((c) => [c.name, c.address, c.phone])
+  const one = plan(Buffer.from('Meine Handwerker;;;;;;\nStand Dezember;;;;;;\nGewerk;Firma;Ansprechpartner;Straße;Nr;PLZ/Ort;Handy\nSanitär;Klar GmbH;;Werkstraße;7;01067 Dresden;0171 1\n;Glas AG;;Hofstraße;2;04109 Leipzig;0171 2\n;;Hans Huber;Am Markt;3;01067 Dresden;0171 3\n', 'latin1'))
+  assert.deepEqual(made(one), [['Klar GmbH', 'Werkstraße 7, 01067 Dresden', '0171 1'], ['Glas AG', 'Hofstraße 2, 04109 Leipzig', '0171 2'], ['Hans Huber', 'Am Markt 3, 01067 Dresden', '0171 3']])
+  const two = plan('Klar GmbH;Sanitär;0351 1234567;Werkstraße 7, 01067 Dresden\nGlas AG;Glaser;0341 1234567;Hofstraße 2, 04109 Leipzig\n')
+  assert.deepEqual(made(two), [['Klar GmbH', 'Werkstraße 7, 01067 Dresden', '0351 1234567'], ['Glas AG', 'Hofstraße 2, 04109 Leipzig', '0341 1234567']])
+  assert.match(textsOf(two), /„Spalte 2“ \(z\. B\. „Sanitär“\)/)
+  const three = plan('First Name,Last Name,Organization Name,Labels,Phone 1 - Label,Phone 1 - Value,Phone 2 - Label,Phone 2 - Value\nEva,Glas,Klar GmbH,* myContacts,Work,0351 1,Mobile,0171 1\n')
+  assert.deepEqual(made(three), [['Klar GmbH', null, '0351 1']])
+  assert.match(textsOf(three), /„Phone 2 - Value“ \(z\. B\. „0171 1“\)/)
+  const four = plan('Kreditor;Name1;Straße;PLZ;Ort\n70001;Klar GmbH;Werkstraße 7;01067;Dresden\n70002;Glas AG;Hofstraße 2;04109;Leipzig\n')
+  assert.deepEqual(made(four), [['Klar GmbH', 'Werkstraße 7, 01067 Dresden', null], ['Glas AG', 'Hofstraße 2, 04109 Leipzig', null]])
+  assert.match(textsOf(four), /„Kreditor“/)
+  const text = 'Firma\tAnschrift\tKd.-Nr.\tTelefon/Mobil\nKlar GmbH\tWerkstraße 7, 01067 Dresden\tK-1\t0351 1 / 0171 1\nGlas AG\tHofstraße 2, 04109 Leipzig\tK-2\t0341 2\n'
+  const five = plan(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]))
+  assert.deepEqual(made(five), [['Klar GmbH', 'Werkstraße 7, 01067 Dresden', '0351 1 / 0171 1'], ['Glas AG', 'Hofstraße 2, 04109 Leipzig', '0341 2']])
+  assert.deepEqual(five.batch.create.map((c) => c.customerNumber), ['K-1', 'K-2'])
+})
+
+// ---------- Invarianten über zufällige Listen ----------
+const randomPick = (seed: number) => <T>(list: readonly T[]): T => list[(seed = (seed * 48271) % 2147483647) % list.length]!
+
+test('#1277 dieselbe Liste ein zweites Mal: nichts Neues und keine Frage nach einem neuen Eintrag', () => {
+  const pick = randomPick(11)
+  for (let run = 0; run < 400; run++) {
+    const row = () => [pick(['Hans Müller', 'Hans  müller', 'Müller GmbH', 'Fa. Müller', 'Klar']), pick(['Weg 1, 01067 Dresden', 'Ring 2, 80331 München', 'Allee 3, 80331 München', '']), pick(['', '0351 1', '089 2']), pick(['', 'a@a.example'])].join(';')
+    const csv = `Name;Anschrift;Telefon;E-Mail\n${Array.from({ length: 7 }, row).join('\n')}\n`
+    const before = pick([[], [contractor('c0', 'Hans Müller', { address: pick([null, 'Weg 1, 01067 Dresden']), phone: pick([null, '0351 1']) })]])
+    // Allem zustimmen, was gefragt wird; eine Antwort kann die nächste Zeile ändern
+    const answers: ContractorImportDecisions['answers'] = {}
+    let p = plan(csv, before)
+    for (let i = 0; i < 20; i++) {
+      const open = p.rows.find((x) => x.action === null && answers[x.line] === undefined && (x.kind === 'similar' || x.createAs || x.targets.length > 0))
+      if (!open) break
+      answers[open.line] = open.kind === 'similar' || open.createAs ? 'create' : `fill:${open.targets[0]!.id}`
+      p = plan(csv, before, { answers })
+    }
+    const after = before.map((c) => ({ ...c, ...p.batch.fill.find((f) => f.id === c.id)?.values }))
+    p.batch.create.forEach(({ despiteSimilar: _seen, ...c }, i) => after.push(contractor(`n${i}`, c.name, c)))
+    const again = plan(csv, after)
+    const at = JSON.stringify([csv, before, answers, again.rows], null, 1)
+    assert.deepEqual(again.batch, { create: [], fill: [] }, at)
+    assert.ok(again.rows.every((x) => x.createAs === undefined && x.kind !== 'similar' && x.kind !== 'new'), at)
+  }
+})
+
+test('#1277 still verloren geht nichts: Jeder Wert steht im Ergebnis oder in einem Hinweis', () => {
+  const pick = randomPick(23)
+  const heads = ['Firma', 'Name', 'Name 1', 'Name 2', 'Vorname', 'Nachname', 'Ansprechpartner', 'Gewerk', 'Telefon', 'Telefon 2', 'Telefon/Mobil', 'Mobil', 'Notdienst', 'E-Mail', 'Adresse', 'Straße', 'Nr.', 'PLZ', 'Ort', 'Land', 'Kundennummer', 'Notiz', 'Rabatt', 'Labels', 'Anrede', 'Telefon privat', 'Ort privat', 'Kreditor', 'Fax', '']
+  for (let run = 0; run < 1500; run++) {
+    const width = pick([2, 3, 4, 6, 9])
+    const columns = Array.from({ length: width }, () => pick(heads))
+    let n = 0
+    const value = (head: string) => {
+      n++
+      const word = `Wert${String.fromCharCode(97 + (n % 26))}${String.fromCharCode(97 + (Math.floor(n / 26) % 26))}x`
+      if (pick([true, false, false])) return ''
+      if (/Tel|Mobil|Notd|Fax/.test(head)) return `0351 ${1000 + n}`
+      if (/PLZ|Kred/.test(head)) return String(10000 + n)
+      return head === 'Land' ? pick(['Deutschland', 'AT', 'Sachsen']) : head === 'E-Mail' ? `${word}@a.example` : head === 'Straße' ? pick([word, `${word} ${n}`]) : word
+    }
+    const body = Array.from({ length: pick([1, 3, 5]) }, () => columns.map(value))
+    const lines = [...(pick([true, false]) ? [['Titel oben', ...columns.slice(1).map(() => '')]] : []), ...(pick([true, true, false]) ? [columns] : []), ...body]
+    const csv = `${lines.map((l) => l.join(';')).join('\n')}\n`
+    const read = readCsv(Buffer.from(csv), CONTRACTOR_TABLE)
+    if ('problem' in read) continue
+    const p = plan(csv)
+    if (p.problem !== null) continue
+    const notices = textsOf(p)
+    const at = `${csv}\n${notices}\n${JSON.stringify(p.rows, null, 1)}`
+    for (const [i, cells] of lines.entries()) {
+      if (cells.every((c) => c === '')) continue
+      const row = p.rows.find((x) => x.line === i + 1)
+      const unread = p.columns.flatMap((c, k) => (c.target === null && c.sample !== null && notices.includes(`„${c.name}“`) ? [k] : []))
+      // Die Zeile mit den Spaltennamen steht als Beschriftung der Spalten da, ein Titel darüber im Hinweis
+      const shown = row ? `${row.name}\n${row.details.map((d) => d.value).join('\n')}\n${row.notes.join('\n')}\n${notices}` : `${p.columns.map((c) => c.name).join('\n')}\n${notices}`
+      if (row && ['heading', 'rejected'].includes(row.kind)) { assert.ok(row.notes.length > 0, at); continue }
+      for (const [k, cell] of cells.entries()) if (cell !== '' && !(row && unread.includes(k))) assert.ok(shown.includes(cell), `„${cell}“ fehlt\n${at}`)
+    }
   }
 })

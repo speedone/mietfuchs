@@ -31,7 +31,7 @@ export function answerOptions(r: ContractorImportRow): AnswerOption[] {
   const own = (more = ''): AnswerOption[] => (r.createAs === undefined ? [] : [{ value: 'create', label: r.createAs === r.name ? 'Anlegen' : `Als „${r.createAs}“ ${more}anlegen` }])
   if (r.kind === 'repeated' && r.createAs !== undefined) return [{ value: '', label: 'Bitte wählen' }, ...own(), { value: 'skip', label: 'Auslassen' }]
   if (r.kind === 'known' && r.createAs !== undefined) return [{ value: '', label: 'Bitte wählen' }, ...own('zusätzlich '), { value: 'skip', label: 'Nichts ändern' }]
-  if (r.kind === 'fill') return [{ value: '', label: 'Bitte wählen' }, ...r.targets.map((t) => ({ value: 'fill' as const, label: `Ergänzen: ${andList(t.fields)}` })), ...own('zusätzlich '), { value: 'skip', label: 'Nichts ändern' }]
+  if (r.kind === 'fill') return [{ value: '', label: 'Bitte wählen' }, ...r.targets.map((t) => ({ value: r.differs ? `fill:${t.id}` as const : 'fill' as const, label: `Ergänzen: ${andList(t.fields)}` })), ...own('zusätzlich '), { value: 'skip', label: 'Nichts ändern' }]
   if (r.kind === 'similar') {
     return [{ value: '', label: 'Bitte wählen' }, { value: 'create', label: 'Zusätzlich anlegen' },
       ...r.targets.map((t) => ({ value: `fill:${t.id}` as const, label: `Bei „${t.name}“ ergänzen: ${andList(t.fields)}` })), { value: 'skip', label: 'Auslassen' }]
@@ -52,12 +52,12 @@ export function rowBadge(r: ContractorImportRow, answer: ContractorImportAnswer 
   if (r.kind === 'repeated' && r.createAs === undefined) return { className: 'badge gray', text: 'doppelt in der Datei' }
   if (answer !== '') return { className: 'badge gray', text: answer === 'skip' && r.kind === 'fill' ? 'bleibt unverändert' : 'wird ausgelassen' }
   if (r.kind === 'repeated') return { className: 'badge amber', text: 'gleicher Name' }
-  return r.kind === 'similar' ? { className: 'badge amber', text: 'möglicher Doppeleintrag' } : { className: 'badge amber', text: 'Angaben fehlen im Verzeichnis' }
+  return r.kind === 'similar' ? { className: 'badge amber', text: 'möglicher Doppeleintrag' } : r.differs ? { className: 'badge amber', text: 'weicht vom Verzeichnis ab' } : { className: 'badge amber', text: 'Angaben fehlen im Verzeichnis' }
 }
 
-// Für viele Zeilen auf einmal. Ein möglicher Doppeleintrag bleibt immer eine einzelne Entscheidung.
+// Für viele Zeilen auf einmal. Ein möglicher Doppeleintrag und eine abweichende Angabe bleiben immer eine einzelne Entscheidung.
 export function answerAll(rows: readonly ContractorImportRow[], kind: 'new' | 'fill', answer: ContractorImportAnswer, answers: ImportChoices['answers']): ImportChoices['answers'] {
-  const lines = rows.filter((r) => r.kind === kind).map((r) => String(r.line))
+  const lines = rows.filter((r) => r.kind === kind && !r.differs).map((r) => String(r.line))
   // Neue Zeilen werden ohnehin angelegt: Dafür genügt es, das Auslassen zurückzunehmen
   if (kind === 'new' && answer === 'create') return Object.fromEntries(Object.entries(answers).filter(([line]) => !lines.includes(line)))
   return { ...answers, ...Object.fromEntries(lines.map((line) => [line, answer])) }

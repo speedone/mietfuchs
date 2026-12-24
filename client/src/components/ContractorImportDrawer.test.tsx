@@ -61,7 +61,7 @@ test('Spalten: die Wahl schickt alle Ziele, und ein Mangel an den Spalten steht 
   await screen.findByText(/in welcher Spalte der Name/)
   expect(screen.queryByRole('table')).toBeNull()
   expect(button().disabled).toBe(true)
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Die erste Zeile enthält die Spaltennamen' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Die erste Zeile enthält die Spaltennamen und wird nicht eingelesen' }))
   await waitFor(() => expect(sent.at(-1)?.decisions).toEqual({ header: false, answers: {} }))
 })
 

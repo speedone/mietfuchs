@@ -63,7 +63,7 @@ export default function ContractorImportDrawer({ onClose, onDone }: { onClose: (
   }
 
   const shown = preview ? shownImportRows(preview.rows, showAll ? Infinity : undefined) : null
-  const rowsOf = (kind: 'new' | 'fill') => preview?.rows.filter((r) => r.kind === kind) ?? []
+  const rowsOf = (kind: 'new' | 'fill') => preview?.rows.filter((r) => r.kind === kind && !r.differs) ?? []
   const [fresh, fillable] = [rowsOf('new'), rowsOf('fill')]
   const allSkipped = fresh.length > 0 && fresh.every((r) => r.action === null)
   // Leere Spalten sagen nichts; was ohne Ziel bleibt, steht eingeklappt, denn ein Adressbuch hat Dutzende
@@ -102,7 +102,7 @@ export default function ContractorImportDrawer({ onClose, onDone }: { onClose: (
           <section aria-labelledby="contractor-import-columns" className="stack">
             <h3 id="contractor-import-columns" className="m-0">Spalten</h3>
             <p className="muted m-0">Mietfuchs schlägt vor, was in welcher Spalte steht. Bitte prüfen Sie es.</p>
-            <label className="row center"><input type="checkbox" checked={preview.header} onChange={(e) => change(withHeader(e.target.checked))} /> {preview.headerLine === null ? 'Die erste Zeile' : `Zeile ${preview.headerLine.toLocaleString('de-DE')}`} enthält die Spaltennamen</label>
+            <label className="flex gap-2 items-center"><input type="checkbox" className="shrink-0" checked={preview.header} onChange={(e) => change(withHeader(e.target.checked))} /> {preview.headerLine === null ? 'Die erste Zeile' : `Zeile ${preview.headerLine.toLocaleString('de-DE')}`} enthält die Spaltennamen und wird nicht eingelesen</label>
             {preview.notices.map((n) => <NoticeBox key={n.text} level={n.level} action={n.text} />)}
             <div className="field-grid">{used.map(columnField)}</div>
             {unused.length > 0 && (

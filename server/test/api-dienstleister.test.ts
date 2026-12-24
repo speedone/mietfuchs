@@ -284,7 +284,7 @@ test('#1277 Tabelle einlesen: Vorschau schreibt nichts, danach ein Schritt im Ve
   try {
     const old = await post<Contractor>(s, '/api/contractors', { name: 'Dach Meier', phone: '1' })
     const csv = 'Name;Telefon;PLZ;Ort\r\nDach Meier;2;01067;Dresden\r\nKlar AG;0351 1;;\r\n'
-    const decisions = JSON.stringify({ answers: { 2: 'fill' } })
+    const decisions = JSON.stringify({ answers: { 2: `fill:${old.id}` } })
     const journal = (await journalOf(s)).length
     const preview = await (await table('/api/import/contractors/plan', csv, { decisions })).json() as ContractorImportPreview
     assert.deepEqual([preview.summary.create, preview.summary.fill], [1, 1])
