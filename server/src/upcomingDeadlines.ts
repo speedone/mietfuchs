@@ -8,8 +8,10 @@
 //   Kommend: Fristende in den nächsten `UPCOMING_HORIZON_DAYS` Tagen. Abgelaufen: nur, wenn für den Zeitraum etwas
 //   erfasst ist (Kosten oder ein Abschluss) und er vor höchstens drei Jahren endete; ältere Zeiträume ohne Daten
 //   stammen meist aus der Zeit vor Mietfuchs und wären Lärm. Ohne Verschiebung nach § 193 BGB (früher ist sicher).
-// - **Einwendungsfrist** des Mieters (§ 556 Abs. 3 Satz 5 BGB, `objectionDeadline`) je versendeter Abrechnung, nur
-//   solange sie läuft und wenn sie im Fenster endet; eine Information, keine Aufgabe.
+//   Ebenso je getrennt abgerechneter Heizperiode (`unsentHeatingSettlements`, #1233).
+// - **Einwendungsfrist** des Mieters (§ 556 Abs. 3 Satz 5 BGB, `objectionDeadline`) je versendeter Abrechnung,
+//   auch der getrennten Heizkostenabrechnung (#1234), nur solange sie läuft und wenn sie im Fenster endet; eine
+//   Information, keine Aufgabe.
 // - **Kaution nach Auszug** (`depositsAfterMoveOut`, #228) ohne Fenster, solange laut den Buchungen Geld beim Vermieter
 //   liegt. Eine feste Frist gibt es nicht (§ 551 BGB); `date` ist das Mietende. Bei einem Ende am oder nach dem Übergang
 //   eines verkauften oder übertragenen Objekts mit Kennzeichen `acquirer` (`depositMayPassToAcquirer`, #802): abrechnen,
@@ -52,11 +54,10 @@ import { rateOpenCents } from '../../shared/installments.ts'
 import { consentMissing, consentStage } from '../../shared/rentConsent.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
-import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
-import { plantRules, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { dayAfter, dayBefore, shiftMonths, valueAt } from '../../shared/law/register.ts'
 import { ustgInvoiceDueMonths } from '../../shared/law/ustg.ts'
-import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
+import { objectionDeadline, periodContaining, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { isDamageClosed, isRequest } from '../../shared/damages.ts'
 import { limitationReminderDay } from '../../shared/claimLimitation.ts'
@@ -64,7 +65,8 @@ import type { ArchiveReason, InstallmentPlanView, RentEvents, BillingPeriod, Cos
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
-import { dispatchOf } from './settlementDispatch.ts'
+import { dispatchOf, frozenTenantsOf } from './settlementDispatch.ts'
+import { getsObjectSettlement, getsPlantSettlement, hasHeatingInObject, hasHeatingInPlant, plantServes, type RecipientItem, type RecipientStock } from './settlementRecipients.ts'
 import { isOpen } from './rentIncreaseSave.ts'
 
 export const UPCOMING_HORIZON_DAYS = 90
@@ -86,8 +88,8 @@ export type UpcomingInput = {
   tenancies: readonly UpcomingTenancy[]
   // Zeiträume, für die Kosten erfasst sind
   costPeriods: ReadonlySet<PeriodKey>
-  // Die Kostenpositionen des Objekts; gebraucht wird nur, ob im Zeitraum eine Heizposition erfasst ist (`mayGetSettlementIn`, #756)
-  costItems: readonly Pick<CostItem, 'period' | 'category' | 'serviceFrom' | 'serviceTo'>[]
+  // Die Kostenpositionen des Objekts; gebraucht wird nur, wen im Zeitraum eine Heizposition trifft (`getsObjectSettlement`, #756, #1239)
+  costItems: readonly RecipientItem[]
   // Mit dem eingefrorenen Stand (`settlement`), wenn es Angaben je Mieter gibt (#699): Aus ihm kommen die Mieter.
   closed: readonly { period: PeriodKey; sentAt: string | null; dispatches?: SettlementDispatch[]; settlement?: unknown }[]
   meters: readonly UpcomingMeter[]
@@ -114,6 +116,8 @@ export type UpcomingInput = {
   issuedInvoices?: readonly { tenancyId: string; period: PeriodKey; plantId?: string | null }[]
   // Heizanlagen des Objekts (R4: Frist der Rechnung H je getrennt abgerechneter Heizperiode); ohne Angabe keine.
   heatingPlants?: readonly UpcomingPlant[]
+  // Abgeschlossene getrennte Heizkostenabrechnungen (#1233), auch anderer Objekte; ohne Angabe keine.
+  closedHeating?: readonly (UpcomingInput['closed'][number] & { plantId: string })[]
   // Forderungen gegen die Mieter des Objekts (#1071, `tenantClaimsView`) mit ihrer Verjährung; ohne Angabe keine.
   claims?: readonly TenantClaimView[]
   // Offene Einwendungen gegen Abrechnungen des Objekts (#1016), fertig gerechnet; ohne Angabe keine.
@@ -121,7 +125,7 @@ export type UpcomingInput = {
   // Ratenvereinbarungen der Mietverhältnisse des Objekts mit ihrem Stand heute (#1036, `planViews`); ohne Angabe keine.
   installments?: readonly InstallmentPlanView[]
 }
-export type UpcomingPlant = Pick<HeatingPlant, 'id' | 'name' | 'periodStartMonth' | 'periodChanges' | 'separateSpans' | 'units'>
+export type UpcomingPlant = Pick<HeatingPlant, 'id' | 'name' | 'periodStartMonth' | 'periodChanges' | 'separateSpans' | 'units'> & Partial<Pick<HeatingPlant, 'method'>>
 
 // Ab so vielen Tagen vor dem Ende der Frist für die Rechnung steht der Eintrag als Warnung da (Praxis: ein Monat Vorlauf).
 export const INVOICE_WARNING_DAYS = 30
@@ -163,16 +167,15 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   // Abrechnungsfrist
   const first = input.tenancies.map((t) => t.start).reduce<string | null>((a, b) => (a === null || compareText(b, a) < 0 ? b : a), null)
   const lookback = shiftMonths(today, -SETTLEMENT_LOOKBACK_MONTHS)
+  const stock: RecipientStock = { rules: input.rules, units: input.units, plants: input.heatingPlants ?? [], costItems: input.costItems }
   if (first !== null && compareText(first, today) < 0) {
     for (const p of periodsBetween(input.rules, first, today)) {
       // Der laufende Zeitraum nur im Kalender (Entwurf 9.3); im Cockpit läge seine Frist ohnehin hinter dem Fenster.
       if (compareText(p.to, today) >= 0 && !calendar) continue
       // Archiviert: Ein Zeitraum, der erst nach dem Übergang beginnt, ist nicht mehr Sache dieses Vermieters
       if (endsWithTransfer(p.from, input.archivedOn)) continue
-      const heatingCost = hasHeatingCost(input.costItems, p)
-      // Die Regel der Berechnung (`getsSettlement`) mit dem Anlass im Restfall „Mieter heizt selbst“ (#756)
-      const due = input.tenancies.filter((t) => mayGetSettlementIn(t, p, heatingCost) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
-      if (due.length === 0) continue
+      const deadline = settlementDeadline(p)
+      if (compareText(deadline, until) > 0) continue
       // E19 (#316): Rechnet der Zeitraum nur Einheiten ab, die als Gewerbe, Stellplatz oder Lager gewählt sind, gilt § 556
       // Abs. 3 BGB nicht; der Eintrag nennt dann die angemessene Frist der Rechtsprechung (upcomingView.ts).
       const closed = input.closed.find((c) => c.period === p.key)
@@ -180,16 +183,18 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       const sent = closed === undefined ? null : dispatchOf(closed)
       if (sent?.complete) continue
       // Fehlt sie nur einzelnen, zählen allein sie; ein gelöschtes Mietverhältnis gilt als Wohnraum.
-      const missing = sent?.partly ? sent.missing.map((m) => due.find((t) => t.id === m.tenancyId)) : due
+      const missing = recipientsOf(input, closed, sent, () => input.tenancies.filter((t) => getsObjectSettlement(t, p, stock)))
+      if (missing.length === 0) continue
       const nonResidential = missing.every((t) => t !== undefined && allNonResidential(input.units, [t], p.to))
-      const deadline = settlementDeadline(p)
-      if (compareText(deadline, until) > 0) continue
       const upcoming = compareText(deadline, today) >= 0
-      const recorded = closed !== undefined || input.costPeriods.has(p.key)
+      const recorded = closed !== undefined || input.costPeriods.has(p.key) || hasHeatingInObject(p, stock)
       if (!upcoming && !(recorded && compareText(p.to, lookback) >= 0)) continue
       items.push({ kind: 'settlement', id: `settlement:${p.key}`, date: deadline, period: p.key, label: periodLabel(p), closed: closed !== undefined, ...(nonResidential ? { nonResidential: true } : {}), ...(sent?.partly ? { missing: sent.missing.map((t) => t.tenantName) } : {}) })
     }
   }
+
+  // Ebenso je getrennt abgerechneter Heizperiode, die vom Zeitraum des Objekts abweichen kann (#1233)
+  items.push(...unsentHeatingSettlements(input, today, { until, running: calendar }).map((h) => h.item))
 
   // Frist der Rechnung an einen Mieter mit Umsatzsteuer (#316, S1-7.1): sechs Monate nach Ausführung der Leistung
   // (§ 14 Abs. 2 Satz 2 UStG), bei der Abrechnung über einen Zeitraum nach dessen Ende; versäumt ist eine
@@ -213,7 +218,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
           if (issued.has(`${plant?.id ?? ''}|${p.key}|${t.id}`) || !vatInPeriod(t, p.from, p.to)) continue
           if (plant !== null) {
             const unit = input.units.find((u) => u.id === t.unitId)
-            if (unit === undefined || !servesUnit(plant, { id: unit.id, noConnection: unit.noConnection ?? [], parentUnitId: unit.parentUnitId ?? null })) continue
+            if (unit === undefined || !plantServes(plant, unit)) continue
           }
           const warning = compareText(addDays(today, INVOICE_WARNING_DAYS), due) >= 0
           const id = plant === null ? `vat.invoice-due:${p.key}:${t.id}` : `vat.invoice-due:heating:${plant.id}:${p.key}:${t.id}`
@@ -223,9 +228,16 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
     }
   }
 
-  // Einwendungsfrist, je Versanddatum (#699): Sie läuft für jeden Mieter ab seinem Zugang.
-  for (const c of input.closed) {
-    const p = periodOfKey(input.rules, c.period)
+  // Einwendungsfrist, je Versanddatum (#699): Sie läuft für jeden Mieter ab seinem Zugang. Ebenso für jede getrennte
+  // Heizkostenabrechnung (#1234); `closedHeating` enthält auch die anderer Objekte.
+  const plants = input.heatingPlants ?? []
+  const settled = [
+    ...input.closed.map((c) => ({ c, rules: input.rules, id: `objection:${c.period}`, plant: null })),
+    ...(input.closedHeating ?? []).flatMap((c) => plants.filter((x) => x.id === c.plantId)
+      .map((plant) => ({ c, rules: plantRules(plant, input.rules), id: `objection:heating:${plant.id}:${c.period}`, plant }))),
+  ]
+  for (const { c, rules, id, plant } of settled) {
+    const p = periodOfKey(rules, c.period)
     if (!p) continue
     const { groups, partly } = dispatchOf(c)
     for (const g of groups) {
@@ -234,11 +246,15 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       if (compareText(end, today) < 0 || compareText(end, until) > 0) continue
       // Ging sie an alle am selben Tag hinaus, bleibt der Eintrag, wie er war; sonst nennt jeder seine Mieter.
       const apart = groups.length > 1 || partly
-      const ids = new Set(g.tenants.map((t) => t.tenancyId))
-      const inPeriod = input.tenancies.filter((t) => (!apart || ids.has(t.id)) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
-      const nonResidential = inPeriod.length > 0 && allNonResidential(input.units, inPeriod, p.to)
+      // Es zählen die Mieter des eingefrorenen Stands; ein seither gelöschtes Mietverhältnis gilt wie in `recipientsOf` als
+      // Wohnraum. Nennt der Stand keine, zählt, wer im Zeitraum wohnte.
+      const named = apart ? g.tenants : frozenTenantsOf(c)
+      const recipients = named.length > 0 ? named.map((m) => input.tenancies.find((t) => t.id === m.tenancyId))
+        : input.tenancies.filter((t) => compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
+      const nonResidential = recipients.length > 0 && recipients.every((t) => t !== undefined && allNonResidential(input.units, [t], p.to))
       items.push({
-        kind: 'objection', id: g.sentAt === c.sentAt || !apart ? `objection:${c.period}` : `objection:${c.period}:${g.sentAt}`, date: end, period: c.period, label: periodLabel(p), sentAt: g.sentAt,
+        kind: 'objection', id: g.sentAt === c.sentAt || !apart ? id : `${id}:${g.sentAt}`, date: end, sentAt: g.sentAt,
+        ...(plant ? { period: periodContaining(input.rules, p.to).key, label: heatingLabel(plants, plant, p), heating: `${plant.id}|${c.period}` } : { period: c.period, label: periodLabel(p) }),
         ...(nonResidential ? { nonResidential: true } : {}), ...(apart ? { tenants: g.tenants.map((t) => t.tenantName) } : {}),
       })
     }
@@ -478,33 +494,48 @@ function reminderItems(input: UpcomingInput, until: string, items: UpcomingDeadl
   }
 }
 
-// Getrennte Heizkostenabrechnungen, die noch nicht an alle Mieter versandt sind (#1230, „Was offen bleibt“ beim Archivieren).
-// Dieselbe Regel wie bei der Abrechnung des Objekts oben: abgelaufene Heizperioden mit offener Frist, dazu versäumte mit
-// Kosten oder Abschluss bis drei Jahre zurück.
-export function unsentHeatingSettlements(input: {
-  rules: PeriodRules
-  tenancies: readonly UpcomingTenancy[]
-  units: readonly UpcomingUnit[]
-  costItems: readonly Pick<CostItem, 'period' | 'heatingPlantId'>[]
-  plants: readonly UpcomingPlant[]
-  closed: readonly (UpcomingInput['closed'][number] & { plantId: string })[]
-}, today: string): { label: string; deadline: string; to: string; missing?: string[] }[] {
+// Wem die Abrechnung noch fehlt; `undefined` ist ein gelöschtes Mietverhältnis und gilt als Wohnraum. Nach dem Abschluss
+// zählen die Mieter des eingefrorenen Stands: Wechselt danach das Mietmodell, läuft die Frist der abgeschlossenen
+// Abrechnung weiter (#1239). Vorher, und wo der Stand keine nennt, zählt der Bestand von heute (`live`).
+function recipientsOf(input: Pick<UpcomingInput, 'tenancies'>, closed: UpcomingInput['closed'][number] | undefined, sent: ReturnType<typeof dispatchOf> | null, live: () => readonly UpcomingTenancy[]): readonly (UpcomingTenancy | undefined)[] {
+  const frozen = closed === undefined ? [] : sent?.partly ? sent.missing : frozenTenantsOf(closed)
+  return frozen.length > 0 ? frozen.map((m) => input.tenancies.find((t) => t.id === m.tenancyId)) : live()
+}
+
+// Eine Heizperiode, bei mehreren Anlagen mit dem Namen der ihren
+const heatingLabel = (plants: readonly UpcomingPlant[], plant: UpcomingPlant, h: BillingPeriod): string =>
+  plants.length > 1 ? `${periodLabel(h)} (${plant.name.trim() || `Heizanlage ${plants.indexOf(plant) + 1}`})` : periodLabel(h)
+
+// Frist der getrennten Heizkostenabrechnungen, die noch nicht an alle Mieter versandt sind (#1233), je Anlage und Heizperiode
+// ein Eintrag, nach denselben Regeln wie die Abrechnung des Objekts oben. „Was offen bleibt“ beim Archivieren fragt ohne
+// Fenster (#1230); `to` ist das Ende der Heizperiode. `options.running`: auch die laufende (Kalender).
+export type HeatingSettlementsInput = Pick<UpcomingInput, 'rules' | 'tenancies' | 'units' | 'costItems' | 'heatingPlants' | 'closedHeating' | 'archivedOn'>
+export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: string, options: { until?: string; running?: boolean } = {}): { item: Extract<UpcomingDeadline, { kind: 'settlement' }>; to: string }[] {
+  const plants = input.heatingPlants ?? []
   const first = input.tenancies.map((t) => t.start).sort(compareText)[0]
   if (first === undefined || compareText(first, today) >= 0) return []
   const lookback = shiftMonths(today, -SETTLEMENT_LOOKBACK_MONTHS)
-  return input.plants.flatMap((plant) => {
-    const served = new Set(input.units.filter((u) => servesUnit(plant, { id: u.id, noConnection: u.noConnection ?? [], parentUnitId: u.parentUnitId ?? null })).map((u) => u.id))
+  return plants.flatMap((plant) => {
     return periodsBetween(plantRules(plant, input.rules), first, today).flatMap((h) => {
-      if (compareText(h.to, today) >= 0 || !settledSeparately(plant, input.rules, h)) return []
-      if (!input.tenancies.some((t) => served.has(t.unitId) && mayGetSettlementIn(t, h, true) && compareText(t.start, h.to) <= 0 && (t.end === null || compareText(t.end, h.from) >= 0))) return []
-      const closed = input.closed.find((c) => c.plantId === plant.id && c.period === h.key)
+      if ((compareText(h.to, today) >= 0 && !options.running) || !settledSeparately(plant, input.rules, h) || endsWithTransfer(h.from, input.archivedOn)) return []
+      const closed = (input.closedHeating ?? []).find((c) => c.plantId === plant.id && c.period === h.key)
       const sent = closed === undefined ? null : dispatchOf(closed)
       if (sent?.complete) return []
       const deadline = settlementDeadline(h)
-      const recorded = closed !== undefined || input.costItems.some((c) => c.heatingPlantId === plant.id && c.period === h.key)
+      if (options.until !== undefined && compareText(deadline, options.until) > 0) return []
+      const recorded = closed !== undefined || hasHeatingInPlant(plant, h, { rules: input.rules, plants, costItems: input.costItems })
       if (compareText(deadline, today) < 0 && !(recorded && compareText(h.to, lookback) >= 0)) return []
-      const label = input.plants.length > 1 && plant.name ? `${periodLabel(h)} (${plant.name})` : periodLabel(h)
-      return [{ label, deadline, to: h.to, ...(sent?.partly ? { missing: sent.missing.map((t) => t.tenantName) } : {}) }]
+      const missing = recipientsOf(input, closed, sent, () => input.tenancies.filter((t) => getsPlantSettlement(t, plant, h, input)))
+      if (missing.length === 0) return []
+      const nonResidential = missing.every((t) => t !== undefined && allNonResidential(input.units, [t], h.to))
+      return [{
+        to: h.to,
+        item: {
+          kind: 'settlement' as const, id: `settlement:heating:${plant.id}:${h.key}`, date: deadline, period: periodContaining(input.rules, h.to).key,
+          label: heatingLabel(plants, plant, h), closed: closed !== undefined, heating: `${plant.id}|${h.key}`,
+          ...(nonResidential ? { nonResidential: true as const } : {}), ...(sent?.partly ? { missing: sent.missing.map((t) => t.tenantName) } : {}),
+        },
+      }]
     })
   })
 }

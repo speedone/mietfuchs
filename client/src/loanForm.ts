@@ -74,10 +74,10 @@ export function restText(form: LoanForm, i: number): { text: string; over: boole
 // erhöht, verschöbe still die Anteile früherer Jahre. Deshalb fragt das Fenster, sobald es etwas zu verschieben gibt.
 
 export type AmountChange = 'raised' | 'lowered' | null
-export function amountChangeOf(form: Pick<LoanForm, 'amount'>, loan: Pick<Loan, 'amountCents' | 'years' | 'splits'> | null): AmountChange {
+export function amountChangeOf(form: Pick<LoanForm, 'amount'>, loan: Pick<Loan, 'amountCents' | 'years' | 'splits' | 'repayments'> | null): AmountChange {
   const next = parseEuro(form.amount)
   if (!loan || loan.amountCents === null || next === null || next <= 0 || next === loan.amountCents) return null
-  if (loan.years.length === 0 && loan.splits.length < 2) return null
+  if (loan.years.length === 0 && loan.repayments.length === 0 && loan.splits.length < 2) return null
   return next > loan.amountCents ? 'raised' : 'lowered'
 }
 // Aufgestockt: Dieses Darlehen behält seinen Betrag, der Mehrbetrag wird ein zweites.
@@ -139,8 +139,9 @@ export function loanBody(input: LoanForm, loan: Loan | null): Checked<LoanBody, 
   if (partsOk && !badAmount) {
     const sorted = [...splits].sort((a, b) => ((a.validFrom ?? '') < (b.validFrom ?? '') ? -1 : (a.validFrom ?? '') > (b.validFrom ?? '') ? 1 : 0))
     const problem = splitProblem(amountCents, sorted)
-    // Fehlt nur der Betrag, gehört die Meldung an sein Feld.
-    if (problem !== null) problems.push(amountCents === null && sorted.some((s) => s.parts.some((p) => p.amountCents !== null)) ? { field: 'amount', text: problem, short: 'Betrag fehlt' } : { field: 'splits', text: problem })
+    // Fehlt nur der Betrag, gehört die Meldung an sein Feld. Bei einer Aufstockung steht im Feld ein anderer Betrag, als hier gilt.
+    if (problem !== null && isTopUp(input, loan)) problems.push({ field: 'splits', text: `${problem} Hier gilt der bisherige Betrag von ${fmtEuro(amountCents ?? 0)}; was der Mehrbetrag bezahlt hat, teilen Sie im zweiten Darlehen auf.` })
+    else if (problem !== null) problems.push(amountCents === null && sorted.some((s) => s.parts.some((p) => p.amountCents !== null)) ? { field: 'amount', text: problem, short: 'Betrag fehlt' } : { field: 'splits', text: problem })
   }
   if (problems.length > 0) return { problems }
   return {
@@ -181,7 +182,7 @@ export const isShared = (loan: Pick<Loan, 'splits'>, propertyId: string): boolea
 export const otherProperties = (loan: Pick<Loan, 'splits'>, propertyId: string, properties: readonly Pick<Property, 'id' | 'name'>[]): string[] =>
   loanPropertyIds(loan).filter((id) => id !== propertyId).map((id) => nameOf(properties.find((p) => p.id === id)?.name))
 
-export type LoanSummary = { share: string | null; balance: string; fixedUntil: string | null; ended: string | null; overAmount: boolean }
+export type LoanSummary = { share: string | null; balance: string; fixedUntil: string | null; ended: string | null; paidOffOn: string | null; overAmount: boolean }
 export function loanSummary(loan: Loan, propertyId: string, today: string): LoanSummary {
   const shared = isShared(loan, propertyId)
   const split = splitAt(loan.splits, today)
@@ -195,7 +196,10 @@ export function loanSummary(loan: Loan, propertyId: string, today: string): Loan
   const balance = last === null ? 'noch keine Restschuld eingetragen'
     : shared ? `${fmtEuro(propertyCents(last.shares, propertyId))} von ${fmtEuro(last.cents)} am 31.12.${last.year}` : `${fmtEuro(last.cents)} am 31.12.${last.year}`
   const fixed = loan.terms.at(-1)?.fixedUntil ?? null
+  // Eine Restschuld aus dem Jahr der Ablösung oder danach heißt: Es wurde nur ein Teil abgelöst.
+  const payoff = loan.repayments.filter((r) => r.kind === 'payoff' && !loan.years.some((y) => y.year >= Number(r.date.slice(0, 4)) && (y.balanceCents ?? 0) > 0)).map((r) => r.date).sort().at(-1) ?? null
   return {
+    paidOffOn: payoff === null ? null : fmtDate(payoff),
     share, balance, fixedUntil: fixed === null ? null : fmtDate(fixed), ended: loan.endsOn !== null && loan.endsOn < today ? fmtDate(loan.endsOn) : null,
     // Kein Fehler (etwa gestundete Zinsen), aber meist ein Tippfehler
     overAmount: amount !== null && last !== null && last.cents > amount,

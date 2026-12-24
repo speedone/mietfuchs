@@ -95,9 +95,11 @@ export default function LoanDrawer({ loan, start = null, propertyId, properties,
   }
 
   return (
-    <Drawer open title={loan ? 'Darlehen bearbeiten' : 'Darlehen anlegen'} subtitle={loan?.label} width={640} onClose={onClose} value={form} busy={saving.busy} errors={errors}
+    <Drawer open title={loan ? 'Darlehen bearbeiten' : 'Darlehen anlegen'} subtitle={loan?.label} width={640} onClose={onClose} value={form} changedFrom={start ? { value: newLoanForm(propertyId) } : undefined} busy={saving.busy} errors={errors}
       onSubmit={() => void saving.run(save)} remove={loan ? { onRemove: () => void remove(loan) } : undefined}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{isTopUp(form, stored) ? 'Speichern und zweites anlegen' : loan ? 'Speichern' : 'Anlegen'}</button>}>
+      {/* Vorbelegt geöffnet gilt das Fenster als geändert: Der Mehrbetrag steht bis zum Anlegen nirgends. */}
+      {start && <p role="status">Der Mehrbetrag der Aufstockung ist noch nicht gespeichert. Die Aufteilung des ersten Darlehens gilt hier nicht: Hat der Mehrbetrag mehrere Häuser oder Wohnungen bezahlt, teilen Sie ihn unten neu auf.</p>}
       <LoanFields form={form} setForm={setForm} errors={errors} stored={stored} storedIban={loan?.iban ?? null} propertyId={propertyId}
         propertyName={properties.find((p) => p.id === propertyId)?.name || 'dieses Objekt'}
         places={placeGroups(properties, units, form.splits.flatMap((s) => s.parts.map((p) => p.place)))} unitsMissing={unitsMissing} />

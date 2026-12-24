@@ -148,6 +148,10 @@ test('Aufstockung: das Fenster fragt nach dem Grund und öffnet danach ein vorbe
   expect(calls[0]).toMatchObject({ method: 'PUT', body: { amountCents: 10_000_000 } })
   await waitFor(() => expect((screen.getByLabelText(/^Bezeichnung/) as HTMLInputElement).value).toBe('Kauf (Aufstockung)'))
   expect((screen.getByLabelText(/^Darlehensbetrag/) as HTMLInputElement).value).toMatch(/^20\.?000/)
+  // Der Mehrbetrag steht noch nirgends: Abbrechen fragt, auch ohne Eingabe
+  expect(screen.getByText(/Mehrbetrag der Aufstockung ist noch nicht gespeichert/)).toBeTruthy()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Abbrechen' }))
+  await screen.findByText('Änderungen verwerfen?')
 })
 
 test('in zwei Fenstern bearbeitet: genannt wird nur, was sich geändert hat, die Eingabe bleibt', async () => {

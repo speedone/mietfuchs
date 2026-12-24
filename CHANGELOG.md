@@ -72,7 +72,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Bank, dem Auszug selbst, Sondertilgungen, Tilgungszuschüssen und Ablösungen. Der Bericht „Rendite und Geldfluss“ zieht
   Zinsen und Tilgung vom Geldfluss ab und zeigt, was vor Einkommensteuer übrig bleibt und zu wie viel Prozent die Raten
   gedeckt sind. Stehen die Zinsen für die Steuer schon als Kostenposition da, ordnen Sie sie dem Darlehen zu, dann zählen
-  sie nur einmal; Mietfuchs fragt danach, sobald Sie den Jahreswert eintragen. Andere Finanzierungskosten, etwa eine
+  sie nur einmal; Mietfuchs fragt danach, sobald Sie den Jahreswert eintragen, und
+  legt den Auszug auf Wunsch an beiden Stellen ab. Andere Finanzierungskosten, etwa eine
   Vorfälligkeitsentschädigung, ordnen Sie ebenso zu, und was der Beschreibung nach zur Finanzierung gehört, nennt der
   Bericht mit Betrag. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens. Die CSV-Datei hat dafür neue Spalten
   am Ende. Steuer, Abrechnung und Mietkonto lesen die Darlehen nicht
@@ -196,6 +197,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   nicht; als „Nicht umlagefähig“ erfasst zählen sie zu den Werbungskosten, in der Gruppe „Verwaltung & Instandhaltung“. Bei
   verbilligter Vermietung kürzen Sie nur die Zinsen selbst, die nicht unter den Kosten stehen
   ([#1209](https://github.com/speedone/mietfuchs/issues/1209)).
+- „Demnächst fällig“ nennt jetzt auch die Abrechnungsfrist der getrennten Heizkostenabrechnung, mit ihrer eigenen Heizperiode
+  und den Mietern, denen sie noch fehlt; der Klick führt zu dieser Abrechnung. Sie steht auch in der Übersicht aller
+  Objekte, in der Kalenderdatei und im Kalender-Abo
+  ([#1233](https://github.com/speedone/mietfuchs/issues/1233)).
+- Sind die kalten Betriebskosten pauschal und rechnen Sie nur die Heizung getrennt ab, erinnert Mietfuchs nicht mehr an
+  eine Betriebskostenabrechnung, die niemand bekommt, auch nicht beim Archivieren und in der Aufstellung zur Kaution
+  ([#1239](https://github.com/speedone/mietfuchs/issues/1239)).
+- Bekommt für ein Jahr nur noch ein ausgezogener Mieter seine Heizkosten abgerechnet, nennen „Demnächst fällig“, der
+  Kalender, das Archivieren und die Aufstellung zur Kaution jetzt auch diese Frist
+  ([#1241](https://github.com/speedone/mietfuchs/issues/1241)).
+- Nach dem Versand einer getrennten Heizkostenabrechnung nennen „Demnächst fällig“ und der Kalender jetzt auch ihre
+  Einwendungsfrist, bei verschiedenen Versanddaten je Mieter; der Klick führt zu dieser Abrechnung
+  ([#1234](https://github.com/speedone/mietfuchs/issues/1234)).
 - Schreiben zur Forderung und Zahlungserinnerung dazu: Der Verwendungszweck nennt jetzt die Forderung, etwa „Schlüssel:
   Haustürschlüssel verloren vom 03.11.2026, EG links“ statt „Forderung, EG links“, im Text und im QR-Code gleich. Bei mehreren
   stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung

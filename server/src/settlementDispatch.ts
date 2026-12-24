@@ -22,6 +22,17 @@ export function settledTenantsIn(raw: unknown): SettledTenant[] {
 }
 const tenantsOfEntry = standExtract((stand) => settledTenantsIn(stand))
 
+// Dieselben Mieter für die Fristen (#1239), nach dem Vorab-Auszug ohne den Stand zu entpacken. Lässt er sich nicht lesen,
+// eine leere Liste: Die Frist darf daran nicht scheitern, sie fragt dann den Bestand von heute.
+export function frozenTenantsOf(closed: object): readonly SettledTenant[] {
+  if (!('settlement' in closed)) return []
+  try {
+    return tenantsOfEntry(closed)
+  } catch {
+    return []
+  }
+}
+
 // Ohne Angaben je Mieter zählt allein das gemeinsame Datum, und der Stand bleibt zu (#1084: Fristen aller Objekte öffnen
 // sonst jeden Abschluss).
 export function dispatchOf(closed: SentSource & object): DispatchOverview<SettledTenant> {

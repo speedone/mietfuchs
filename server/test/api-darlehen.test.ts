@@ -318,6 +318,32 @@ test('Darlehen: Ablösung mit Verweis auf das neue, geleerte Jahreswerte, Suche 
   })
 })
 
+test('Darlehen: Ablösungen im Kreis lehnt der Server ab, auch über mehrere; einer aus einem Backup stört nicht', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const h = await houses(s)
+    const make = (label: string) => post<Loan>(s, `/api/loans?property=${h.a}`, { label })
+    const [a, b, c] = [await make('Erstes'), await make('Zweites'), await make('Drittes')]
+    const url = (id: string, rest = '') => `/api/loans/${id}/repayments${rest}?property=${h.a}`
+    const body = (newLoanId: string | null) => ({ kind: 'payoff', date: '2025-06-30', amountCents: 100, newLoanId })
+    await post(s, url(a.id), body(b.id))
+    await refused(await send(s, 'POST', url(b.id), body(a.id)), 400, /„Erstes“ wurde laut Ihren Angaben selbst durch „Zweites“ abgelöst/)
+    await post(s, url(b.id), body(c.id))
+    const open = (await post<Loan>(s, url(c.id), body(null))).repayments[0] ?? assert.fail('keine Ablösung')
+    await refused(await send(s, 'PUT', url(c.id, `/${open.id}`), { newLoanId: a.id }), 400, /über weitere Darlehen durch „Drittes“/)
+
+    const db = await besideServer(s.dataDir)
+    try { db.exec(`UPDATE loan_repayments SET new_loan_id = '${a.id}' WHERE id = '${open.id}'`) } finally { db.close() }
+    const circle = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    assert.equal((await restore(s, circle)).status, 200)
+    assert.equal((await s.api<Loan[]>(`/api/loans?property=${h.a}`)).length, 3)
+    const changed = await put<Loan>(s, url(c.id, `/${open.id}`), { amountCents: 200, newLoanId: a.id })
+    assert.equal(changed.repayments[0]?.amountCents, 200)
+    const fourth = await make('Viertes')
+    await post(s, url(fourth.id), body(a.id))
+    await s.api(`/api/loans/${b.id}?property=${h.a}`, { method: 'DELETE' })
+  })
+})
+
 test('Darlehen: Backup hin und zurück ist zeilengleich, ein krummes wird abgelehnt', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const h = await houses(s)

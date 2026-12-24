@@ -192,8 +192,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   useEffect(() => { setTarget(null); setPreviewId(null) }, [param, propertyId])
   // Das Ziel aus dem Cockpit, sobald die Liste da ist und es darin steht (E45).
   useFocusTarget(focus, 'heatingSettlement', heatingList, (h) => `${h.plantId}|${h.period.key}`, (h) => setTarget({ plantId: h.plantId, period: h.period.key }), onFocusDone)
-  // #1016: ebenso, und danach weiter zur Karte „Einwendungen“; das Ziel ist erst mit ihr erreicht (`atObjections`).
+  // #1016: ebenso, und danach weiter zur Karte „Einwendungen“; das Ziel ist erst mit ihr erreicht (`atHeating`).
   useFocusTarget(focus, 'heatingObjections', heatingList, (h) => `${h.plantId}|${h.period.key}`, (h) => setTarget({ plantId: h.plantId, period: h.period.key }), undefined)
+  // #1233: ebenso zum Versand
+  useFocusTarget(focus, 'heatingDispatch', heatingList, (h) => `${h.plantId}|${h.period.key}`, (h) => setTarget({ plantId: h.plantId, period: h.period.key }), undefined)
   // „Abrechnung ansehen“, „Als versendet markieren“ aus dem Cockpit (#554): zur Karte, sobald die Abrechnung geladen ist.
 
   // Export der Abrechnung als Daten (#415, Teil 3): Der Server baut die Datei, hier wird sie nur gespeichert.
@@ -1034,8 +1036,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // ohne Hinweise nach oben. Erst hier, denn welche Karte da ist, steht erst mit der Abrechnung fest.
   const hintsElsewhere = focus?.kind === 'section' && focus.section === 'hints' && !(zones.top && zones.bottom)
   // Erst wenn der Inhalt bedienbar ist: Solange er `inert` ist, nimmt die Karte den Fokus nicht an.
-  const atObjections = focus?.kind === 'heatingObjections' && target !== null && focus.id === `${target.plantId}|${target.period}` && loadedPath === paths.load && isFresh(loadState)
-  const sectionFocus = useMemo<JumpTarget | null | undefined>(() => (hintsElsewhere ? CHECKS_TARGET : atObjections ? OBJECTIONS_TARGET : focus), [hintsElsewhere, atObjections, focus])
+  const atHeating = (focus?.kind === 'heatingObjections' || focus?.kind === 'heatingDispatch') && target !== null && focus.id === `${target.plantId}|${target.period}` && loadedPath === paths.load && isFresh(loadState)
+  const sectionFocus = useMemo<JumpTarget | null | undefined>(() => (hintsElsewhere ? CHECKS_TARGET : !atHeating ? focus : focus?.kind === 'heatingDispatch' ? { kind: 'section', section: focus.section } : OBJECTIONS_TARGET), [hintsElsewhere, atHeating, focus])
   const jumpAt = useSectionJump(sectionFocus, ABRECHNUNG_SECTIONS, !!data, onFocusDone)
 
   // Die Aktionen unter „Mehr“: Anschreiben und Briefpapier des Objekts, Export.
@@ -1214,8 +1216,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           <div className="segmented no-print" role="group" aria-label="Welche Abrechnung?">
             <button type="button" aria-pressed={target === null} onClick={() => void switchTarget(null)}>{`Betriebskosten ${label}`}</button>
             {choices.map((h) => (
-              <button type="button" key={`${h.plantId}|${h.period.key}`} aria-pressed={target?.period === h.period.key} onClick={() => void switchTarget({ plantId: h.plantId, period: h.period.key })}>
-                {`Heizkosten ${h.period.label} (eigene Abrechnung, Frist ${fmtDate(h.deadline)})`}
+              <button type="button" key={`${h.plantId}|${h.period.key}`} aria-pressed={target?.plantId === h.plantId && target.period === h.period.key} onClick={() => void switchTarget({ plantId: h.plantId, period: h.period.key })}>
+                {`Heizkosten ${h.period.label}${h.plantName && choices.some((c) => c.plantId !== h.plantId) ? `, ${h.plantName}` : ''} (eigene Abrechnung, Frist ${fmtDate(h.deadline)})`}
               </button>
             ))}
           </div>

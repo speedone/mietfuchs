@@ -404,19 +404,20 @@ export function inboxOf(cards: ReceiptCard[], filter: FolderFilter): { here: Rec
   return { here, elsewhere: unlinked.length - here.length }
 }
 
-// Die Jahresauszüge unter einem Beleg, die ein Objekt angehen: Es ist am Darlehen beteiligt (#1148).
-export const loanStatements = (u: ReceiptUpload, propertyId: string): UploadLoanLink[] => (u.loanLinks ?? []).filter((l) => l.year !== null && l.propertyIds.includes(propertyId))
-// „Jahresauszug 2025 Kauf 2019“, wie in den Unterlagen
-export const statementName = (l: UploadLoanLink): string => loanFileTitle(l.label, l.year, '')
+// Was ein Beleg an den Darlehen eines Objekts ist (#1148): ein Jahresauszug oder, ohne Jahr, ein anderes Dokument.
+export const loanStatements = (u: ReceiptUpload, propertyId: string): UploadLoanLink[] => (u.loanLinks ?? []).filter((l) => l.propertyIds.includes(propertyId))
+// „Jahresauszug 2025 Kauf 2019“, wie in den Unterlagen; ein anderes Dokument mit seinem Dateinamen und dem Darlehen
+export const statementName = (u: ReceiptUpload, l: UploadLoanLink): string => (l.year === null ? `${receiptName(u)} (${l.label})` : loanFileTitle(l.label, l.year, ''))
 
 // Ein Jahresauszug passt zur Position, wenn sein Jahr in ihren Zeitraum reicht, gleich welchem Objekt der Beleg zugedacht ist
-// und ob er schon an einer anderen Position hängt. Ohne `loanLinks` (älterer Server) zählt das Jahr des Belegs.
+// und ob er schon an einer anderen Position hängt. Ein Dokument ohne Jahr (die Abrechnung der Vorfälligkeitsentschädigung)
+// steht an jeder Position zur Wahl. Ohne `loanLinks` (älterer Server) zählt das Jahr des Belegs.
 function statementFits(card: ReceiptCard, c: CostItem, rules: PeriodRules | undefined): boolean {
   if (card.upload.atLoan !== true) return false
   const years = card.upload.loanLinks === undefined ? [card.upload.year] : loanStatements(card.upload, c.propertyId).map((l) => l.year)
   const p = periodOfKey(rules ?? CALENDAR_RULES, c.period)
   const [first, last] = p ? [Number(p.from.slice(0, 4)), Number(p.to.slice(0, 4))] : [startYearOf(c.period), startYearOf(c.period)]
-  return years.some((y) => (y === null ? card.upload.loanLinks === undefined : y >= first && y <= last))
+  return years.some((y) => (y === null || (y >= first && y <= last)))
 }
 
 // Die Auswahl an einer Position ohne Beleg, getrennt nach Herkunft: Ein Jahresauszug liegt am Darlehen und nicht im Eingang.
@@ -424,7 +425,7 @@ export function attachGroups(cards: readonly ReceiptCard[], c: CostItem): { inbo
   const option = (card: ReceiptCard, label: string) => ({ value: card.upload.file, label })
   return {
     inbox: cards.filter((x) => x.upload.atLoan !== true).map((x) => option(x, receiptName(x.upload))),
-    loans: cards.filter((x) => x.upload.atLoan === true).map((x) => option(x, loanStatements(x.upload, c.propertyId).map(statementName).join(', ') || receiptName(x.upload))),
+    loans: cards.filter((x) => x.upload.atLoan === true).map((x) => option(x, loanStatements(x.upload, c.propertyId).map((l) => statementName(x.upload, l)).join(', ') || receiptName(x.upload))),
   }
 }
 

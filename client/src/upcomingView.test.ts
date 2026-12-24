@@ -496,6 +496,15 @@ test('#699: Einwendungsfristen je Versanddatum nennen ihre Mieter', () => {
   expect(row?.detail).toMatch(/^Versendet am 10\.02\.2026 an Berger\. /)
 })
 
+test('#1234: Einwendungsfrist der getrennten Heizkostenabrechnung nennt sie und springt in sie', () => {
+  const item = { kind: 'objection', id: 'objection:heating:h1:2025-05', date: '2027-06-30', period: calendarPeriod(2026), label: '2025/2026', sentAt: '2026-06-10', heating: 'h1|2025-05' } as const
+  const [row] = upcomingRows(list(item))
+  expect(row).toMatchObject({ level: 'info', title: 'Einwendungsfrist der Mieter, Heizkostenabrechnung 2025/2026', action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: '2026-01', focus: { kind: 'heatingSettlement', id: 'h1|2025-05' } } })
+  const [commercial] = upcomingRows(list({ ...item, nonResidential: true }))
+  expect(commercial?.title).toBe('Einwendungen der Mieter, Heizkostenabrechnung 2025/2026')
+  expect(commercial?.action.focus).toEqual({ kind: 'heatingSettlement', id: 'h1|2025-05' })
+})
+
 test('#1016: offene Einwendung, verspätet mit Satz 6, ohne „abgelaufen“', () => {
   const o = { kind: 'openObjection' as const, id: 'openObjection:1', date: '2026-03-01', period: calendarPeriod(2025), label: '2025', tenancyId: 'a', tenantName: 'Adler', late: false }
   const [row] = upcomingRows(list(o))
@@ -504,4 +513,15 @@ test('#1016: offene Einwendung, verspätet mit Satz 6, ohne „abgelaufen“', (
   const [late] = upcomingRows(list({ ...o, late: true, heating: 'h1|2025-05' }))
   expect(late?.detail).toMatch(/^Gegen die Heizkostenabrechnung 2025.*[Vv]ermutlich.*§ 193 BGB.*nicht zu vertreten.*Satz 6/)
   expect(late?.action.focus).toEqual({ kind: 'heatingObjections', id: 'h1|2025-05' })
+})
+
+test('#1233: Frist der getrennten Heizkostenabrechnung, mit Sprung in ihre Abrechnung', () => {
+  const item = { kind: 'settlement', id: 'settlement:heating:h1:2025-05', date: '2027-04-30', period: calendarPeriod(2026), label: '2025/2026', closed: false, heating: 'h1|2025-05' } as const
+  const row = (over: object) => upcomingRows({ today: '2027-03-15', until: '2027-06-13', items: [{ ...item, ...over }] })[0]
+  expect(row({})).toMatchObject({ level: 'open', title: 'Heizkostenabrechnung 2025/2026 versenden', when: 'Frist bis 30.04.2027 (in 46 Tagen)', action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: '2026-01', focus: { kind: 'heatingSettlement', id: 'h1|2025-05' } } })
+  expect(row({ closed: true })?.action).toMatchObject({ label: 'Als versendet markieren', focus: { kind: 'heatingDispatch', id: 'h1|2025-05', section: 'sentAt' } })
+  const missing = row({ closed: true, missing: ['Berger'] })
+  expect(missing?.title).toBe('Heizkostenabrechnung 2025/2026 an Berger versenden')
+  expect(missing?.action).toMatchObject({ label: 'Versand eintragen', focus: { kind: 'heatingDispatch', id: 'h1|2025-05', section: 'dispatch' } })
+  expect(row({ nonResidential: true })?.title).toBe('Heizkostenabrechnung 2025/2026 versenden')
 })

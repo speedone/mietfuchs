@@ -70,6 +70,10 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
     ({ id: item.id, level, levelText: LEVEL_TEXT[level], ...rest })
   switch (item.kind) {
     case 'settlement': {
+      // #1233: Die getrennte Heizkostenabrechnung steht auf derselben Seite unter ihrem eigenen Reiter.
+      const heating = item.heating
+      const noun = heating ? 'Heizkostenabrechnung' : 'Abrechnung'
+      const at = (section: 'sentAt' | 'dispatch'): JumpTarget => heating ? { kind: 'heatingDispatch', id: heating, section } : section === 'sentAt' ? SENT_AT_TARGET : DISPATCH_TARGET
       // #699: Einige haben sie schon; die Frist läuft für die übrigen weiter, und die Zeile nennt sie.
       const missing = item.missing && item.missing.length > 0 ? andList(item.missing) : null
       const state = missing
@@ -77,49 +81,50 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         : item.closed
         ? 'Abgeschlossen, aber nicht als versendet markiert. Ist sie verschickt, tragen Sie das Versanddatum ein.'
         : 'Noch nicht abgeschlossen.'
+      const action: UpcomingAction = missing
+        ? { label: 'Versand eintragen', tab: 'abrechnung', focus: at('dispatch'), period: item.period }
+        : item.closed
+        ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: at('sentAt'), period: item.period }
+        : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period, ...(heating ? { focus: { kind: 'heatingSettlement', id: heating } } : {}) }
       // E19 (#316): Nur Gewerbe, Stellplatz oder Lager: § 556 Abs. 3 BGB gilt nicht. Das Datum ist ein Anhalt, keine
       // Ausschlussfrist; deshalb nie „abgelaufen“ (BGH, Urteil vom 27.01.2010, XII ZR 22/07).
       if (item.nonResidential) {
         return row(overdue ? 'info' : 'open', {
-          title: missing ? `Abrechnung ${item.label} an ${missing} versenden` : `Abrechnung ${item.label} versenden`,
+          title: missing ? `${noun} ${item.label} an ${missing} versenden` : `${noun} ${item.label} versenden`,
           when: `Anhalt: ${date} (${dueText(item.date, today)})`,
           detail: `${state} ${COMMERCIAL_SETTLEMENT_RULE}`,
-          action: missing
-            ? { label: 'Versand eintragen', tab: 'abrechnung', focus: DISPATCH_TARGET, period: item.period }
-            : item.closed
-            ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
-            : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+          action,
         })
       }
       const rule = overdue
         ? 'Nach Ablauf der Frist können Sie eine Nachzahlung nur verlangen, wenn Sie die Verspätung nicht zu vertreten haben (§ 556 Abs. 3 Satz 3 BGB); ein Guthaben der Mieter bleibt fällig.'
         : `Die Abrechnung muss ${missing ? 'auch dort' : 'den Mietern'} bis zum ${date} zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.`
       return row(overdue ? 'overdue' : 'open', {
-        title: missing ? `Abrechnung ${item.label} an ${missing} versenden` : `Abrechnung ${item.label} versenden`,
+        title: missing ? `${noun} ${item.label} an ${missing} versenden` : `${noun} ${item.label} versenden`,
         when: overdue ? `Frist am ${date} abgelaufen` : `Frist bis ${date} (${dueText(item.date, today)})`,
         detail: `${state} ${rule}`,
-        action: missing
-          ? { label: 'Versand eintragen', tab: 'abrechnung', focus: DISPATCH_TARGET, period: item.period }
-          : item.closed
-          ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
-          : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+        action,
       })
     }
-    case 'objection':
+    case 'objection': {
+      // #1234: Auch die getrennte Heizkostenabrechnung hat ihre Einwendungsfrist; der Klick führt in sie.
+      const noun = item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'
+      const action: UpcomingAction = { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period, ...(item.heating ? { focus: { kind: 'heatingSettlement', id: item.heating } } : {}) }
       // #316 (Durchsicht S2): Nur Gewerbe, Stellplatz oder Lager: § 556 Abs. 3 BGB gilt nicht.
       if (item.nonResidential) return row('info', {
-        title: `Einwendungen der Mieter, Abrechnung ${item.label}`,
+        title: `Einwendungen der Mieter, ${noun} ${item.label}`,
         when: `Anhalt: ${date} (${dueText(item.date, today)})`,
         detail: `Versendet am ${fmtDate(item.sentAt)}${item.tenants ? ` an ${andList(item.tenants)}` : ''}. Die Einwendungsfrist für Wohnraum gilt hier nicht; § 578 BGB verweist für Gewerbe nicht auf sie. Was Ihr Vertrag zu Einwendungen sagt, geht vor; halten Sie die Belege bereit.`,
-        action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+        action,
       })
       return row('info', {
-        title: `Einwendungsfrist ${item.tenants ? `von ${andList(item.tenants)}` : 'der Mieter'}, Abrechnung ${item.label}`,
+        title: `Einwendungsfrist ${item.tenants ? `von ${andList(item.tenants)}` : 'der Mieter'}, ${noun} ${item.label}`,
         when: `bis etwa ${date} (${dueText(item.date, today)})`,
         detail: `Versendet am ${fmtDate(item.sentAt)}${item.tenants ? ` an ${andList(item.tenants)}` : ''}. Einwendungen gegen die Abrechnung müssen die Mieter bis zum Ablauf des zwölften Monats nach Zugang mitteilen; danach sind sie ausgeschlossen, wenn die Mieter die Verspätung zu vertreten haben (§ 556 Abs. 3 Satz 5 und 6 BGB). ` +
           'Den Zugang kennt Mietfuchs nicht: Gerechnet ist ab dem Versanddatum bis zum Monatsende. Geht die Abrechnung später zu oder fällt das Ende auf einen Sonnabend, Sonntag oder Feiertag, endet die Frist später.',
-        action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+        action,
       })
+    }
     case 'deposit':
       // Mietende am oder nach dem Übergang an einen Erwerber (#802): ob der Mieter vor der Eintragung auszog, kennt
       // Mietfuchs nicht (§ 566a BGB; BGH VIII ZR 219/06, Leitsatz a)

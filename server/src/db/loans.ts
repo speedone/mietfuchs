@@ -281,6 +281,18 @@ export async function removeLoanYear(db: Executor, id: string, yearValue: unknow
   return readLoan(db, id)
 }
 
+// Ein Kreis (A löst B ab, B löst A ab), auch über mehrere Darlehen: Der Satz dazu, sonst `null`. Aus einem Backup kann trotzdem
+// einer kommen; jedes Darlehen wird deshalb nur einmal besucht.
+async function payoffCircle(db: Executor, loanId: string, newLoanId: string): Promise<string | null> {
+  const links = await db.select({ from: loanRepayments.loanId, to: loanRepayments.newLoanId }).from(loanRepayments).where(isNotNull(loanRepayments.newLoanId))
+  const later = new Set([newLoanId])
+  for (const id of later) for (const l of links) if (l.from === id && l.to !== null) later.add(l.to)
+  if (!later.has(loanId)) return null
+  const names = new Map((await db.select({ id: loans.id, label: loans.label }).from(loans)).map((l) => [l.id, l.label]))
+  const direct = links.some((l) => l.from === newLoanId && l.to === loanId)
+  return `Das neue Darlehen „${names.get(newLoanId) ?? ''}“ wurde laut Ihren Angaben selbst ${direct ? '' : 'über weitere Darlehen '}durch „${names.get(loanId) ?? ''}“ abgelöst. Bitte wählen Sie das Darlehen, das danach kam, oder lassen Sie die Angabe leer.`
+}
+
 async function repaymentOf(db: Executor, loanId: string, body: Body, current: LoanRepayment | null, today: string): Promise<Omit<LoanRepayment, 'id'>> {
   const kind = given(body, 'kind') || !current ? body.kind : current.kind
   if (!(LOAN_REPAYMENT_KIND_VALUES as readonly unknown[]).includes(kind)) throw new LoanError(400, 'Bitte wählen Sie „Sondertilgung“, „Tilgungszuschuss“ oder „Ablösung“.')
@@ -295,6 +307,9 @@ async function repaymentOf(db: Executor, loanId: string, body: Body, current: Lo
   const newLoanId = kind === 'payoff' && typeof wanted === 'string' && wanted !== '' ? wanted : null
   if (newLoanId === loanId) throw new LoanError(400, 'Ein Darlehen löst sich nicht selbst ab. Bitte wählen Sie das neue Darlehen oder lassen Sie die Angabe leer.')
   if (newLoanId !== null && (await db.select({ id: loans.id }).from(loans).where(eq(loans.id, newLoanId))).length === 0) throw new LoanError(400, 'Das neue Darlehen gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+  // Nur eine neue Angabe: Betrag und Tag einer Zahlung bleiben auch in einem Kreis aus einem Backup änderbar.
+  const circle = newLoanId === null || newLoanId === current?.newLoanId ? null : await payoffCircle(db, loanId, newLoanId)
+  if (circle !== null) throw new LoanError(400, circle)
   return { kind: kind as LoanRepaymentKind, date, amountCents, newLoanId }
 }
 export async function insertLoanRepayment(db: Executor, id: string, repaymentId: string, body: Body, today: string): Promise<Loan | null> {

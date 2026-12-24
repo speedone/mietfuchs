@@ -65,9 +65,10 @@ export function LoanItem({ loan, others = [], propertyId, today, onEdit, onYears
     ...(s.share ? [{ label: 'Anteil', value: s.share }] : []),
     ...(others.length > 0 ? [{ label: 'Auch beteiligt', value: others.join(', ') }] : []),
     { label: 'Letzte Restschuld', value: s.balance },
+    ...(s.paidOffOn ? [{ label: 'Abgelöst am', value: s.paidOffOn }] : []),
     ...(loan.lender ? [{ label: 'Bank', value: loan.lender }] : []),
     ...(s.fixedUntil ? [{ label: 'Zinsbindung bis', value: s.fixedUntil }] : []),
-    ...(s.ended ? [{ label: 'Beendet am', value: s.ended }] : []),
+    ...(s.ended && s.ended !== s.paidOffOn ? [{ label: 'Beendet am', value: s.ended }] : []),
   ]
   return (
     <section className="field-group" aria-label={loan.label}>

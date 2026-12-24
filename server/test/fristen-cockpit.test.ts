@@ -147,6 +147,53 @@ test('Einwendungsfrist: ein Versanddatum nach heute zählt nicht', () => {
   assert.equal(kinds(upcomingDeadlines(future, '2026-11-20').items, 'objection').length, 0)
 })
 
+// #1234: Liste und Kalender lesen dieselben Einträge; der Kalender blickt nur weiter voraus.
+test('Einwendungsfrist, Invariante: Kalender und Liste sagen dasselbe, je Versanddatum des Objekts und der Heizkostenabrechnung einmal', () => {
+  let seed = 1234
+  const r = (n: number) => { seed = (seed * 48271) % 2147483647; return Math.floor((seed / 2147483647) * n) }
+  const day = (from: string, n: number) => new Date(Date.parse(from) + n * 86400000).toISOString().slice(0, 10)
+  const plant = (id: string, name: string): NonNullable<UpcomingInput['heatingPlants']>[number] =>
+    ({ id, name, periodStartMonth: 5, periodChanges: [], separateSpans: [{ from: '2020-05', until: null }], units: null })
+  const people = [tenancy({ id: 'a', unitId: 'ua', tenantName: 'Adler' }), tenancy({ id: 'b', unitId: 'ub', tenantName: 'Berger' }), tenancy({ id: 'c', unitId: 'uc', tenantName: 'Conrad' })]
+  const settlement = { statements: people.map((t) => ({ tenancyId: t.id, tenantName: t.tenantName })) }
+  let shown = 0
+  let commercial = 0
+  for (let n = 0; n < 400; n++) {
+    const today = day('2027-01-01', r(500))
+    const some = () => {
+      const dispatches = people.flatMap((t) => r(3) === 0 ? [{ tenancyId: t.id, ownDate: true, sentAt: r(4) === 0 ? null : day('2026-01-01', r(500)), delivery: null }] : [])
+      return { sentAt: r(4) === 0 ? null : day('2026-01-01', r(500)), settlement, ...(dispatches.length > 0 ? { dispatches } : {}) }
+    }
+    const closed = r(3) === 0 ? [] : [{ period: key('2025-01'), ...some() }]
+    // `fremd` gehört zu einem anderen Objekt
+    const closedHeating = ['h1', 'h2', 'fremd'].flatMap((plantId) => r(4) === 0 ? [] : [{ plantId, period: key('2024-05'), ...some() }])
+    // Gewerbe oder Wohnung; ein gelöschtes Mietverhältnis steht nur noch im Stand und gilt als Wohnraum
+    const units = people.map((t) => ({ id: t.unitId, name: t.unitId, areaM2: 50, kind: r(3) > 0 ? 'gewerbe' as const : 'wohnung' as const }))
+    const left = people.filter(() => r(6) > 0)
+    const shop = (id: string) => left.some((t) => t.id === id && units.some((u) => u.id === t.unitId && u.kind === 'gewerbe'))
+    const stock = input({ tenancies: left, units, closed, closedHeating, heatingPlants: [plant('h1', 'Nord'), plant('h2', 'Süd')] })
+    const wanted = [...closed.map((c) => ({ c, heating: '' })), ...closedHeating.filter((c) => c.plantId !== 'fremd').map((c) => ({ c, heating: `${c.plantId}|2024-05` }))]
+      .flatMap(({ c, heating }) => {
+        const dated = people.map((t) => { const own = c.dispatches?.find((d) => d.tenancyId === t.id); return { t, day: own ? own.sentAt : c.sentAt } })
+        const days = [...new Set(dated.map((x) => x.day))]
+        return days.flatMap((d) => {
+          const got = dated.filter((x) => x.day === d).map((x) => x.t)
+          return d === null || d > today || objectionDeadline(d) < today ? [] : [`${heating}/${d}/${objectionDeadline(d)}/${got.every((t) => shop(t.id))}/${days.length > 1 ? got.map((t) => t.tenantName).join() : ''}`]
+        })
+      }).sort()
+    const of = (horizon: number) => upcomingDeadlines(stock, today, horizon).items.flatMap((i) => i.kind === 'objection' ? [i] : [])
+    const text = (list: ReturnType<typeof of>) => list.map((i) => `${i.heating ?? ''}/${i.sentAt}/${i.date}/${i.nonResidential === true}/${(i.tenants ?? []).join()}`).sort()
+    const calendar = of(400)
+    assert.deepEqual(text(calendar), wanted, `Fall ${n}, Kalender`)
+    const until = upcomingDeadlines(stock, today).until
+    assert.deepEqual(of(UPCOMING_HORIZON_DAYS), calendar.filter((i) => i.date <= until), `Fall ${n}, Liste`)
+    assert.equal(new Set(calendar.map((i) => calendarUid(i, 'p1'))).size, calendar.length, `Fall ${n}: eigene Kennung je Eintrag`)
+    shown += calendar.filter((i) => i.heating !== undefined).length
+    commercial += calendar.filter((i) => i.nonResidential).length
+  }
+  assert.ok(shown > 100 && commercial > 50, `${shown} ${commercial}`)
+})
+
 // ---------- Kaution nach Auszug ----------
 
 test('Kaution nach Auszug: aus den Buchungen, ohne Frist, mit dem Mietende als Tag', () => {
