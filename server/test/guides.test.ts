@@ -15,6 +15,7 @@
 // <Term> mitten im Satz, ein `{year}` im Knopf); solche Stellen zitiert die Anleitung nicht. HTML-
 // Entitäten im JSX-Text werden vor dem Vergleich aufgelöst (`&amp;` ist `&`).
 
+import { loanYearShares } from '../../shared/loanShares.ts'
 import { calendarPeriod, calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
 import { dutiesOf } from '../../shared/maintenance/duties.ts'
 import { din14676Inspection, din14676Replacement } from '../../shared/law/maintenance.ts'
@@ -72,7 +73,7 @@ const CLOSED_ISSUES: readonly number[] = [97, 99, 210, 218]
 // ---------- Aufbau ----------
 
 test('Anleitungen: die Vermietungsarten aus #164 und der Abrechnungszeitraum (#208), jede mit allen fünf Abschnitten', () => {
-  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'vatShop', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'installments', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms', 'tenantRequests', 'archive'])
+  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'vatShop', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'installments', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms', 'tenantRequests', 'loans', 'archive'])
   const titles = ids.map((id) => GUIDES[id].title)
   assert.equal(new Set(titles).size, titles.length, 'doppelter Titel')
   for (const id of ids) {
@@ -884,6 +885,16 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
   },
   // Unterlagen (#802): die Belegnummer wird vierstellig geschrieben, die Suche findet sie mit und ohne Nullen
   // (client/src/unterlagenView.test.ts); Betrag deutsch geschrieben.
+  loans: () => {
+    const p = (propertyId: string, unitId: string | null, amountCents: number) => ({ propertyId, unitId, amountCents })
+    const r = loanYearShares({
+      amountCents: 30_000_000, paidOutOn: null, endsOn: null, years: [{ year: 2025, interestCents: 600_000, principalCents: null, balanceCents: null }],
+      splits: [{ validFrom: null, parts: [p('A', null, 16_000_000), p('B', 'b1', 7_000_000), p('B', 'b2', 5_000_000)] }],
+    }, 2025)
+    const cents = (unitId: string | null, propertyId: string | null) => r?.parts.find((x) => x.propertyId === propertyId && x.unitId === unitId)?.interestCents
+    assert.deepEqual([cents(null, 'A'), cents('b1', 'B'), cents('b2', 'B'), cents(null, null)], [320_000, 140_000, 100_000, 40_000])
+    inOrder(GUIDES.loans.example, ['300.000 €', '160.000 €', '70.000 €', '50.000 €', '20.000 €', '6.000 €', '3.200 €', '1.400 €', '1.000 €', '400 €'], 'loans')
+  },
   archive: () => {
     inOrder(GUIDES.archive.example, ['412,30 €', `Belegnummer ${formatSerial(142)}`, 'nach 142', '412,30', '15.02.2021', 'ab 2021'], 'archive')
   },

@@ -27,6 +27,8 @@ import { vatBody, vatFormOf } from './vatForm'
 import { buildCaretakerTasks, buildSchedule } from './tenancyModel'
 import { anchorOfKey, asDocumentBody, classifyIntake, placeKeyOf } from './intakeClassify'
 import { propertyBody, propertyToForm } from './propertyForm'
+import type { Loan } from '../../shared/types.ts'
+import { divide, loanBody, loanToForm, newLoanForm, newRepaymentForm, newYearForm, repaymentBody, savedYear, setPart, yearBody } from './loanForm'
 import { tenantNumberBody } from './tenantNumber'
 import { asPaymentMethod, paymentMethodOf } from './paymentMethod'
 import type { HeatingPeriodView, HeatingPlant, Property } from './types'
@@ -342,4 +344,22 @@ test('Betriebsstrom: geschätzt gebucht, wieder geöffnet und geändert mit dem 
   const preview = operatingPowerPreview(changed, [strom])
   if (!preview.ok) return expect.unreachable(preview.text)
   expect(items.map((c) => c.amountCents).sort((a, b) => a - b)).toEqual([-preview.cents, preview.cents])
+})
+
+// #1148: Darlehen, Jahreswert und Sondertilgung mit den Rümpfen der Fenster, wieder geöffnet und unverändert gespeichert.
+test('Darlehen: angelegt, aufgeteilt, Jahreswert und Sondertilgung mit den Rümpfen der Fenster', async () => {
+  const [house] = await s.api<Property[]>('/api/properties')
+  const unit = units[0]
+  if (!house || !unit) return expect.unreachable('Bestand fehlt')
+  const q = `?property=${house.id}`
+  const whole = await send<Loan>('POST', `/api/loans${q}`, bodyOf(loanBody({ ...newLoanForm(house.id), label: 'Kauf', amount: '100.000', iban: 'DE58123456780123456789', fixedUntil: '2030-06-30' }, null)))
+  expect(loanBody(loanToForm(whole), whole)).toEqual({ body: { label: 'Kauf', lender: null, iban: whole.iban, amountCents: 10_000_000, paidOutOn: null, endsOn: null, note: null, splits: whole.splits, terms: whole.terms } })
+  const form = setPart(setPart(divide(loanToForm(whole)), 0, 0, { amount: '60.000' }), 0, 1, { place: `${house.id}/${unit.id}`, amount: '30.000' })
+  const shared = await send<Loan>('PUT', `/api/loans/${whole.id}${q}`, { ...bodyOf(loanBody(form, whole)), ifUnchanged: whole })
+  expect(shared.splits[0]?.parts.map((p) => [p.unitId, p.amountCents])).toEqual([[null, 6_000_000], [unit.id, 3_000_000]])
+  const { year, values } = bodyOf(yearBody({ ...newYearForm(shared, TODAY), year: '2024', interest: '0', balance: '90.000' }, TODAY, { hasFile: false, isNew: true, loan: shared }))
+  const withYear = await send<Loan>('PUT', `/api/loans/${whole.id}/years/${year}${q}`, { ...values, ifUnchanged: savedYear(shared, year) })
+  expect(withYear.years).toEqual([{ year: 2024, interestCents: 0, principalCents: null, balanceCents: 9_000_000 }])
+  const extra = await send<Loan>('POST', `/api/loans/${whole.id}/repayments${q}`, bodyOf(repaymentBody({ ...newRepaymentForm(), date: '2024-06-30', amount: '5.000' }, TODAY)))
+  expect(extra.repayments.map((r) => [r.kind, r.date, r.amountCents])).toEqual([['extra', '2024-06-30', 500_000]])
 })

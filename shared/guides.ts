@@ -1083,6 +1083,35 @@ const GUIDE_DATA = {
     ],
     terms: ['tenantRequest', 'damage', 'work'],
   },
+  // #1148, Schritt 3: beide Fälle aus dem Issue; maßgeblich ist die Verwendung des Geldes (BFH, 06.10.2004, IX R 68/01).
+  loans: {
+    group: 'operation',
+    title: 'Darlehen eintragen',
+    applies: 'Sie haben ein Haus oder eine Wohnung mit einem Darlehen bezahlt und möchten Zinsen, Tilgung und Restschuld bei Ihrem Objekt festhalten. Ein Darlehen darf mehrere Häuser oder Wohnungen betreffen, und ein Haus darf mehrere Darlehen haben. Die Angaben sind freiwillig.',
+    steps: [
+      { page: 'stammdaten', view: 'objekt', text: 'Klicken Sie in den Stammdaten im Reiter „Objekt“ in der Karte „Darlehen“ auf „+ Darlehen anlegen“. Tragen Sie eine Bezeichnung und den „Darlehensbetrag €“ laut Vertrag ein, dazu, wenn Sie mögen, „Zinsbindung bis“, Auszahlung, Bank und IBAN. Ein Haus mit zwei Darlehen: Legen Sie zwei an.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Betrifft das Darlehen nur dieses Objekt, sind Sie mit „Anlegen“ fertig. Sonst klicken Sie auf „Auf mehrere aufteilen“, wählen je Teil das Haus oder die Wohnung und tragen ein, wie viel Euro des Darlehens dafür verwendet wurden. Weitere Teile legen Sie mit „+ weiterer Teil“ an. Was übrig bleibt, nennt Mietfuchs „privat oder nicht zugeordnet“.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Einmal im Jahr kommt der Jahresauszug der Bank. Klicken Sie beim Darlehen auf „Jahreswerte und Dokumente“, dann auf „+ Jahr anlegen“, und übernehmen Sie Zinsen, Tilgung und Restschuld. Den Auszug legen Sie dort unter „Jahresauszug der Bank“ gleich mit ab.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Haben Sie außer der Rate etwas zurückgezahlt, tragen Sie es mit „+ Sondertilgung anlegen“ und dem Datum ein. In der Tilgung des Jahres zählen Sie es nicht noch einmal mit.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Verkaufen Sie ein Haus oder eine Wohnung und läuft das Darlehen weiter, öffnen Sie es mit „✎ Bearbeiten“ und klicken auf „+ weitere Aufteilung ab einem Tag“. Frühere Jahre behalten die bisherige Aufteilung.' },
+    ],
+    result: [
+      'In der Karte „Darlehen“ jedes beteiligten Objekts der Anteil und die letzte Restschuld.',
+      'Bei „Jahreswerte und Dokumente“ je Jahr die Werte der Bank und darunter der Anteil dieses Objekts. Ändert sich die Aufteilung mitten im Jahr, teilt Mietfuchs Zinsen und Tilgung nach Tagen und kennzeichnet das Jahr als „Näherung“.',
+      'Die Auszüge und Verträge stehen auch auf der Seite „Unterlagen“ im Ordner „Darlehen“ des Objekts, der Jahresauszug außerdem in den Belegen für die Steuer.',
+    ],
+    example: 'Ein Darlehen über 300.000 € hat Haus A mit 160.000 € und in Haus B zwei Wohnungen mit 70.000 € und 50.000 € bezahlt; 20.000 € waren privat. Von 6.000 € Zinsen im Jahr entfallen 3.200 € auf Haus A, 1.400 € und 1.000 € auf die Wohnungen und 400 € auf den privaten Teil.',
+    caveats: [
+      { text: 'Es zählt, wofür Sie das Geld tatsächlich verwendet haben, nicht, auf welchem Haus die Grundschuld liegt. Haben Sie mit einem Darlehen auf Haus A die Wohnung in Haus B bezahlt, gehört dieser Teil zu Haus B.', norm: '§ 9 Abs. 1 Satz 3 Nr. 1 EStG' },
+      { text: 'In der Steuer zählen nur die Zinsen, nicht die Tilgung. Die Steuerübersicht liest das Darlehen nicht: Tragen Sie die Zinsen weiter als Kostenposition ein.', norm: '§ 9 Abs. 1 Satz 3 Nr. 1 EStG' },
+      { text: 'Im Zweifel klären Sie die Aufteilung mit Ihrer Steuerberatung und bleiben danach bei ihr.' },
+    ],
+    gaps: [
+      { text: 'Der Bericht „Rendite und Geldfluss“ rechnet noch ohne Darlehen.', issue: 1148 },
+      { text: 'Einen Tilgungsplan aus Zinssatz und Rate rechnet Mietfuchs nicht; es gelten die Werte aus dem Jahresauszug.', issue: 1148 },
+    ],
+    terms: ['remainingDebt', 'loanRepayment', 'fixedInterest'],
+  },
   // #802 (Entwurf 2026-12-05 Abschnitte 4 bis 6): die Seite „Unterlagen“ vom Ablegen bis zum ZIP für die Steuerberatung.
   archive: {
     group: 'operation',
