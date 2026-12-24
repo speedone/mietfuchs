@@ -16,7 +16,7 @@ import type {
   Labor35aKind,
   PaymentMethod,
   CaretakerTask,
-  RentLetterBlock,
+  RentLetterBlock, DemandLetterBlock, DemandLetterKind, FreeLetterAudience, FiledLetterContent,
   InvoiceKind,
   LandlordVatStatus,
   VatByRate,
@@ -188,6 +188,10 @@ const AI_SLOT_NAMES = exactly<AiSlotName>()(['text', 'images'] as const)
 export const LETTER_BLOCKS = exactly<LetterBlock>()(['subject', 'salutation', 'intro', 'credit', 'creditMovedOut', 'creditOffset', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing', 'greeting', 'signature', 'paymentPurpose'] as const)
 // Die freien Texte des Schreibens einer Mieterhöhung (#793); Beschriftungen in shared/rentLetterTexts.ts.
 export const RENT_LETTER_BLOCKS = exactly<RentLetterBlock>()(['subject', 'salutation', 'intro', 'closing', 'greeting'] as const)
+// Eigene Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225); Beschriftungen in shared/demandLetterTexts.ts.
+export const DEMAND_LETTER_KINDS = exactly<DemandLetterKind>()(['rentReminder', 'settlementReminder', 'claimStatement', 'claimReminder'] as const)
+export const FREE_LETTER_AUDIENCES = exactly<FreeLetterAudience>()(['tenant', 'contractor'] as const)
+export const DEMAND_LETTER_BLOCKS = exactly<DemandLetterBlock>()(['subject', 'salutation', 'intro', 'purpose', 'closing', 'greeting'] as const)
 export const LETTER_ADJUSTMENT_MODES = exactly<LetterAdjustmentMode>()(['none', 'suggestion', 'custom'] as const)
 // Die Regel, nach der eine aufgeteilte Rechnung ihre Teile ergibt (#455); weitere kommen in 1.x mit eigener Bedingung.
 export const SOURCE_RULES = exactly<SourceRule>()(['days'] as const)
@@ -2655,6 +2659,8 @@ export const settings = sqliteTable(
     printPaymentQr: integer('print_payment_qr', { mode: 'boolean' }),
     // #1011: die Mieternummer auf Brief und Aufstellung; ohne Angabe aus.
     printTenantNumber: integer('print_tenant_number', { mode: 'boolean' }),
+    // Vermieter mit Anschrift auf Berichten und Listen (#1223); NULL heißt nein
+    printLandlord: integer('print_landlord', { mode: 'boolean' }),
     landlordAddress: text('landlord_address'),
     landlordContact: text('landlord_contact'),
     // Ohne Wert wurde noch nicht gefragt; 'on' erlaubt die Abfrage bei GitHub.
@@ -3184,6 +3190,37 @@ export const propertyRentLetterTexts = sqliteTable(
   ],
 )
 
+// Die Vorlagen der freien Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225), aufgebaut wie die darüber;
+// geprüft in shared/demandLetterTexts.ts. Die Schreiben selbst speichert Mietfuchs nicht.
+export const demandLetterTexts = sqliteTable(
+  'demand_letter_texts',
+  {
+    kind: text('kind', { enum: DEMAND_LETTER_KINDS }).notNull(),
+    block: text('block', { enum: DEMAND_LETTER_BLOCKS }).notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.block] }),
+    oneOf('demand_letter_texts_kind_known', 'kind', DEMAND_LETTER_KINDS),
+    oneOf('demand_letter_texts_block_known', 'block', DEMAND_LETTER_BLOCKS),
+  ],
+)
+
+export const propertyDemandLetterTexts = sqliteTable(
+  'property_demand_letter_texts',
+  {
+    propertyId: text('property_id').notNull().references(() => properties.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: DEMAND_LETTER_KINDS }).notNull(),
+    block: text('block', { enum: DEMAND_LETTER_BLOCKS }).notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.propertyId, t.kind, t.block] }),
+    oneOf('property_demand_letter_texts_kind_known', 'kind', DEMAND_LETTER_KINDS),
+    oneOf('property_demand_letter_texts_block_known', 'block', DEMAND_LETTER_BLOCKS),
+  ],
+)
+
 // Je Mietverhältnis und Abrechnung (`doc`: der Zeitraum `JJJJ-MM` der Betriebskostenabrechnung, bei einer
 // getrennten Heizkostenabrechnung `heating:<Anlage>:<Heizperiode>`). Gilt, solange die Abrechnung offen
 // ist; beim Abschluss friert der gedruckte Text im Stand ein, diese Zeilen bleiben für ein Wiederöffnen.
@@ -3624,11 +3661,15 @@ export const customReminders = sqliteTable(
     repeatMonths: integer('repeat_months'),
     note: text('note'),
     doneOn: text('done_on'),
+    // Meldung oder Schaden, für den der Termin steht (#1224). Bewusst ohne Fremdschlüssel (`ALTER TABLE ADD` verlöre
+    // `ON DELETE`): `detachDamages` leert ihn, `reminderViolations` prüft das Objekt.
+    damageId: text('damage_id'),
   },
   (t) => [
     index('custom_reminders_property_idx').on(t.propertyId),
     index('custom_reminders_unit_idx').on(t.unitId),
     index('custom_reminders_equipment_idx').on(t.equipmentId),
+    index('custom_reminders_damage_idx').on(t.damageId),
     check('custom_reminders_title_valid', sql.raw(`length(trim("title")) BETWEEN 1 AND 120`)),
     check('custom_reminders_due_on_valid', sql.raw(`"due_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
     check('custom_reminders_anchor_day_valid', sql.raw(`typeof("anchor_day") = 'integer' AND "anchor_day" BETWEEN 1 AND 31`)),
@@ -3744,6 +3785,8 @@ export const damages = sqliteTable(
     // #893 (Schritt 0152): `request` ist eine Meldung, NULL ein Schaden. Die Bedingung `damages_kind_known` kam mit dem
     // Neubau in 0153 (zusammen mit dem Stand `declined`), getrennt wie 0085/0086.
     kind: text('kind', { enum: ['request'] }),
+    // #901: wer beauftragt ist. Ohne Bedingung, damit die Tabelle nicht neu gebaut wird; die Länge prüft damages.ts.
+    contractor: text('contractor'),
   },
   (t) => [
     index('damages_property_idx').on(t.propertyId),
@@ -3763,7 +3806,7 @@ export const damages = sqliteTable(
   ],
 )
 
-// ---------- Darlehen (#1148, Schritt 3, Schritt 0173) ----------
+// ---------- Darlehen (#1148, Schritt 3, Schritt 0178) ----------
 //
 // Regeln in db/loans.ts und shared/loans.ts. **Ein Darlehen gehört keinem Objekt**, deshalb steht an `loans` keines; wohin
 // es zählt, sagen `loan_splits` (Stufe „gültig ab“) und `loan_parts`. Der Rest zum Darlehensbetrag ist „privat oder nicht
@@ -3796,7 +3839,7 @@ export const loans = sqliteTable(
     wholeCents('loans_amount_valid', 'amount_cents', '> 0'),
     isoDate('loans_paid_out_on_valid', 'paid_out_on'),
     isoDate('loans_first_payment_on_valid', 'first_payment_on'),
-    check('loans_first_payment_after_payout', sql.raw(`"paid_out_on" IS NULL OR "first_payment_on" IS NULL OR "first_payment_on" >= "paid_out_on"`)),
+    check('loans_first_payment_order_valid', sql.raw(`"paid_out_on" IS NULL OR "first_payment_on" IS NULL OR "first_payment_on" >= "paid_out_on"`)),
     isoDate('loans_ends_on_valid', 'ends_on'),
     check('loans_term_valid', sql.raw(`"paid_out_on" IS NULL OR "ends_on" IS NULL OR "ends_on" >= "paid_out_on"`)),
     check('loans_note_valid', sql.raw(`"note" IS NULL OR length("note") <= 2000`)),
@@ -3919,6 +3962,25 @@ export const loanFiles = sqliteTable(
     check('loan_files_file_valid', sql.raw(`length("file") > 0`)),
     check('loan_files_year_valid', sql.raw(`"year" IS NULL OR (typeof("year") = 'integer' AND "year" BETWEEN 1950 AND 2200)`)),
   ],
+)
+
+// Dienstleister (#901), für den ganzen Bestand. **Ohne Verweis von Arbeit und Schaden**: Dort steht der Name als Text, gleich
+// ist, was `contractorKey` (shared/contractors.ts) gleich macht. Dass ein Name nur einmal vorkommt, prüft db/contractors.ts.
+export const contractors = sqliteTable(
+  'contractors',
+  {
+    id: text('id').primaryKey().notNull(),
+    name: text('name').notNull(),
+    trade: text('trade'),
+    contactPerson: text('contact_person'),
+    address: text('address'),
+    phone: text('phone'),
+    emergencyPhone: text('emergency_phone'),
+    email: text('email'),
+    customerNumber: text('customer_number'),
+    note: text('note'),
+  },
+  () => [check('contractors_name_valid', sql.raw(`length(trim("name")) BETWEEN 1 AND 120`))],
 )
 
 // ---------- Umsatzsteuer (#316, Stufe 1, Schritt 0129) ----------
@@ -4127,6 +4189,34 @@ export const operatingPowerDevices = sqliteTable(
     check('operating_power_devices_hours_valid', sql.raw('"hours_per_day" > 0 AND "hours_per_day" <= 24')),
     check('operating_power_devices_days_valid', sql.raw('"days" BETWEEN 1 AND 366')),
   ],
+)
+
+// Freie Briefe (#1226). Vorlagen gelten für alle Objekte, je Empfängerart (Mieter, Dienstleister); dass ein Name je Art nur
+// einmal vorkommt, prüft db/freeLetters.ts. `filed_letters` hält den Brief zu einem Eintrag der Unterlagen, wie er gedruckt
+// wurde; er geht mit dem Eintrag.
+export const freeLetterTemplates = sqliteTable(
+  'free_letter_templates',
+  {
+    id: text('id').primaryKey().notNull(),
+    audience: text('audience', { enum: FREE_LETTER_AUDIENCES }).notNull(),
+    name: text('name').notNull(),
+    subject: text('subject').notNull(),
+    salutation: text('salutation').notNull(),
+    body: text('body').notNull(),
+    greeting: text('greeting').notNull(),
+  },
+  () => [
+    oneOf('free_letter_templates_audience_known', 'audience', FREE_LETTER_AUDIENCES),
+    check('free_letter_templates_name_valid', sql.raw(`length(trim("name")) BETWEEN 1 AND 80`)),
+  ],
+)
+export const filedLetters = sqliteTable(
+  'filed_letters',
+  {
+    documentId: text('document_id').primaryKey().notNull().references(() => documents.id, { onDelete: 'cascade' }),
+    content: text('content', { mode: 'json' }).$type<FiledLetterContent>().notNull(),
+  },
+  () => [check('filed_letters_content_valid', sql.raw(`json_valid("content") AND json_type("content") = 'object'`))],
 )
 
 // Gespeicherte Ansichten der Seite „Berichte“ (#1147), für alle Objekte zusammen. **Ohne Fremdschlüssel**: Die gewählten Objekte

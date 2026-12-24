@@ -296,7 +296,7 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
         {parts.length === 0 && <p className="muted">Noch keine Mietverhältnisse.</p>}
         <TableTools view={view} noun={{ one: 'Kaution', many: 'Kautionen', none: 'Keine Kaution' }} searchIn="Mieter, Wohnung, Betrag"
           list={{
-            title: 'Kautionen', wait, leftOut: leftOut || null, ...(shown === 'all' ? { place: 'Alle Objekte' } : {}),
+            title: 'Kautionen', wait, leftOut: leftOut || null, ...(shown === 'all' ? { place: 'Alle Objekte', propertyOf: (r: DepositTableRow) => r.partId } : { place: undefined, propertyOf: undefined }),
             sections: parts.map((p) => ({ title: shown === 'all' ? p.name : null, rows: view.rows.filter((r) => r.partId === p.id) })),
           }} />
         {/* Wer keine eingetragene Kaution hat, steht in keiner Zeile, also auch in keinem Filter: Der Hinweis bleibt stehen. */}

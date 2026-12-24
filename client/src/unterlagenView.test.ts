@@ -256,7 +256,7 @@ test('Verweis: neuer Unterordner bleibt im Ordner des Mieters, Ort des Originals
 
 test('Druck und CSV der Unterlagen: Belegnummer, Tag, Betrag, Platz und was die Zeile sonst sagt (#1140)', () => {
   const entry = { source: 'document', id: 'd1', serial: 7, date: '2026-02-03', kind: 'mietvertrag', title: 'Vertrag', amountCents: 1250, costItemId: null, generated: true, locked: false, retainUntil: '2030-12-31', permanent: true, file: 'x.pdf', originalName: 'scan.pdf', category: null, allocable: null } as const
-  const rows = [{ entry: { ...entry }, path: ['Haus', 'EG'], nodeId: 'n' }]
+  const rows = [{ entry: { ...entry }, path: ['Haus', 'EG'], nodeId: 'n', propertyId: 'p' }]
   const csv = (spec: typeof archiveTableSpec) => listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(rows, spec, EMPTY_TABLE_STATE) }).replace('\ufeff', '').trimEnd().split('\r\n')
   const all = csv(archiveTableSpec)
   expect(all[0]).toBe('Nr.;Datum;Art;Titel;Platz;Betrag (EUR);Datei;Hinweis')
@@ -268,7 +268,7 @@ test('Druck und CSV der Unterlagen: Belegnummer, Tag, Betrag, Platz und was die 
 })
 
 test('Blatt eines Ordners: das Objekt nur, wo es eins gibt, und kein Name doppelt (#1140)', () => {
-  const at = (...path: [string, string][]) => folderSheet(path.map(([kind, label]) => ({ kind, label }) as { kind: 'property'; label: string }))
+  const at = (...path: [string, string][]) => { const { propertyOf: _of, ...sheet } = folderSheet(path.map(([kind, label]) => ({ kind, label }) as { kind: 'property'; label: string })); return sheet }
   expect(at(['folder', 'Mietverträge'])).toEqual({ title: 'Unterlagen: Mietverträge', place: '', context: [] })
   expect(at(['property', 'Lindenweg 12'])).toEqual({ title: 'Unterlagen', place: 'Lindenweg 12', context: [] })
   expect(at(['property', 'Lindenweg 12'], ['unit', 'EG'], ['tenancy', 'Becker'])).toEqual({ title: 'Unterlagen: Becker', place: 'Lindenweg 12', context: [{ label: 'Ordner', value: 'EG › Becker' }] })

@@ -43,7 +43,10 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   (409 bei anderem Stand), ebenso „Erledigt“ eines eigenen Termins. **Eigene Termine** (`custom_reminders`): Objekt, Wohnung oder Gerät, oder ohne Objekt für alle
   (`allProperties` nur beim Anlegen, ein Wechsel wird abgelehnt), Wiederholung in Monaten auf den Ankertag
   (`nextReminderDue`: ein kürzerer Monat nimmt seinen letzten Tag, danach zurück zum Ankertag); `POST …/:id/done` rückt
-  weiter oder schließt einen einmaligen Termin. Routen `GET/POST /api/custom-reminders`, `PUT/DELETE …/:id`. Journal,
+  weiter oder schließt einen einmaligen Termin. `damageId` (#1224) nennt die Meldung oder den Schaden desselben Objekts
+  (nie bei „für alle Objekte“); Erledigen ändert daran nichts, Löschen leert den Verweis (`detachDamages`). Kommt
+  ein Gerät in eine andere Wohnung, zieht der Termin mit (`followEquipmentReminders`, #1238). Den Titel belegt
+  `reminderPresetOf` neutral vor, wenn `mentionsName` darin einen Namen erkennt (im Zweifel ersetzt, kein vollständiger Schutz), denn er geht in den Kalender. Routen `GET/POST /api/custom-reminders`, `PUT/DELETE …/:id`. Journal,
   Rücksprung und Backup kennen beide Tabellen. Tests: api-pruefungen.test.ts, pruefungen.test.ts.
 - **Schlüssel nach Anzahl der Geräte** (PR 6, Entwurf 7; `devices` in calc.ts, Regeln in shared/deviceKey.ts, Formular
   client/src/deviceKeyForm.ts): `CostItem.deviceKind` (Art, nur `DEVICE_KEY_KINDS`: Arten mit Ort Wohnung, nie „Sonstiges“)
@@ -310,3 +313,13 @@ components/TenancyFileDrawer.tsx (Akte).
   reine Regel in client/src/documentFilter.ts (die Oberfläche der Seite wird neu besprochen).
 - Tests: api-dokumente.test.ts, taxDocuments.test.ts, trash.test.ts, client documentForm.test.ts, documentBatch.test.ts,
   documentFilter.test.ts, components/DocumentDrawer.test.tsx, pages/Dokumente.test.tsx, pages/wartungSchaeden.test.tsx.
+
+## Dienstleister (#901)
+
+- **Verknüpft über den Namen**, nicht über eine Kennung ([shared/contractors.ts](../../shared/contractors.ts)): An Arbeit, Schaden und
+  Meldung steht wie bisher freier Text. Wer nichts anlegt, merkt nichts, und ein gelöschter Dienstleister lässt nirgends eine Lücke.
+  Dafür zieht ein neuer Name in `works.contractor` und `damages.contractor` mit, im selben Schreibvorgang.
+- Gleich ist nur derselbe Name: „Müller GmbH“ und „Fa. Müller“ bleiben zwei Firmen. Raten würde Telefon und Briefe zweier Betriebe mischen.
+- **Der Rechnungssteller der Kosten zieht nicht mit** und wird nicht verknüpft: An ihm hängt die Prüfung auf doppelte Rechnungen.
+- **Für den ganzen Bestand**, nicht je Objekt: Derselbe Installateur kommt in jedes Haus.
+- `damages.contractor` hat keine Bedingung in der Datenbank, sonst müsste die Tabelle neu gebaut werden; die Länge prüft damages.ts.

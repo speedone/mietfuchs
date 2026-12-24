@@ -176,7 +176,8 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   Validator und der Umstieg kennen sie nicht (die db.json kennt keine Ausstattung).
 - **Prüfungen und Termine** (#801, Schritt 0119): `equipment_duty_settings` (Schlüssel Gerät und Pflicht, CASCADE mit dem
   Gerät; nur Abweichungen, die Pflichten selbst rechnet `dutiesOf`) und `custom_reminders` (Objekt RESTRICT, leer heißt
-  „für alle Objekte“; Wohnung CASCADE, Gerät SET NULL). Wandern mit Backup und Vorversion, stehen in Journal und
+  „für alle Objekte“; Wohnung CASCADE, Gerät SET NULL; Meldung oder Schaden `damage_id` seit #1224 ohne Fremdschlüssel,
+  `detachDamages` leert ihn, `reminderViolations` prüft das Objekt). Wandern mit Backup und Vorversion, stehen in Journal und
   Rücksprung; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
 - **Gespeicherte Ansichten der Berichte** (#1147, Schritt 0164): `report_views`, installationsweit, die Auswahl als JSON (`settings`) und
   bewusst ohne Fremdschlüssel auf die Objekte: Ein gelöschtes nennt die Ansicht beim Öffnen. Doppelte Namen prüft
@@ -481,11 +482,11 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   eine Wohnung trägt, die Startliste liegt nur im Client. Dieselben sind sie ohne Groß- und Kleinschreibung und überzählige
   Leerzeichen; das Repository setzt beim Schreiben die Schreibweise der ersten Verwendung über alle Objekte. Umbenennen und
   Löschen ist je eine Gruppe im Journal. Der eingefrorene Eingang (`SnapshotUnit`) kennt sie nicht.
-- **Kauf am Objekt** (#1148, Schritt 0172): `purchase_price_cents`, `purchase_costs_cents`, `rented_purchase_price_cents` an `properties`,
+- **Kauf am Objekt** (#1148, Schritt 0174): `purchase_price_cents`, `purchase_costs_cents`, `rented_purchase_price_cents` an `properties`,
   alle leer heißt nicht eingetragen, ohne Bedingung wie Schritt 0122 (die Grenzen und „vermieteter Teil höchstens der ganze Kaufpreis“
   prüft `mergeProperty`). Nicht zu verwechseln mit `building_acquisition_cost_cents`: Das ist nur das Gebäude, für die 15-%-Grenze.
   Der eingefrorene Eingang kennt sie nicht; gelesen werden sie nur vom Bericht „Rendite und Geldfluss“.
-- **Darlehen** (#1148, Schritt 0173): `loans` trägt **keine** `property_id`, denn ein Darlehen reicht über Objekte. `loan_splits` sind die Stufen
+- **Darlehen** (#1148, Schritt 0178): `loans` trägt **keine** `property_id`, denn ein Darlehen reicht über Objekte. `loan_splits` sind die Stufen
   „gültig ab“ (NULL nur bei der ersten), `loan_parts` ihre Teile in Euro des ursprünglichen Betrags (NULL: das ganze Darlehen); der Rest
   „privat oder nicht zugeordnet“ wird gerechnet, nie gespeichert. `loan_terms` (Konditionen), `loan_years` (Jahreswerte der Bank, NULL
   ist nicht 0), `loan_repayments` (Sondertilgung, Tilgungszuschuss, Ablösung) und `loan_files` (Belege aus `uploads/`, ohne Fremdschlüssel wie

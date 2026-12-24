@@ -79,7 +79,7 @@ beforeEach(() => {
         : path === '/api/installment-plans' ? [PLAN]
           : path === '/api/settlement-claims' ? { claims: [], unassigned: [], staleDesignations: [] }
             : path === '/api/tenant-claims' ? { claims: [], stale: [] }
-              : path === '/api/deposit-entries' ? [] : path === '/api/letter-design' ? { global: { logo: null, paper: null }, own: null } : {}
+              : path === '/api/deposit-entries' ? [] : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : path === '/api/letter-design' ? { global: { logo: null, paper: null }, own: null } : {}
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
 })
@@ -97,8 +97,8 @@ const CASES: { what: string; node: ReactNode; sheet: string; bodyClass: string; 
   { what: 'Zahlungserinnerung zur Nachzahlung', node: <SettlementReminderDrawer claim={SETTLEMENT} tenancy={TENANCY} property={PROPERTY} landlord={LANDLORD} onClose={() => {}} />, sheet: '.reminder-print', bodyClass: 'print-reminder', file: 'Zahlungserinnerung_EG links_Erika Mustermann', text: /200,00/ },
   { what: 'Forderung', node: <ClaimLetterDrawer tenancy={TENANCY} first="claim:c1" claims={[CLAIM]} property={PROPERTY} landlord={LANDLORD} qrDefault={false} onClose={() => {}} />, sheet: '.rent-letter-print', bodyClass: 'print-rent-letter', file: 'Forderung_EG links_Erika Mustermann', text: /90,00/ },
   { what: 'Ratenvereinbarung', node: <InstallmentDrawer tenancy={TENANCY} onClose={() => {}} />, sheet: '.installment-print', bodyClass: 'print-installment', file: 'Ratenvereinbarung_EG links_Erika Mustermann', text: /300,00/ },
-  { what: 'Liste', node: <ListPrint list={LIST} quiet />, sheet: '.list-print', bodyClass: 'print-list', file: 'Kosten je Wohnung_Haus Birke', text: /EG links/, done: 'Liste als PDF gespeichert.' },
-  { what: 'Bericht', node: <ListPrint list={() => LIST} quiet noun={REPORT_PDF} />, sheet: '.list-print', bodyClass: 'print-list', file: 'Kosten je Wohnung_Haus Birke', text: /EG links/, done: 'Bericht als PDF gespeichert.' },
+  { what: 'Liste', node: <ListPrint about={[]} list={LIST} quiet />, sheet: '.list-print', bodyClass: 'print-list', file: 'Kosten je Wohnung_Haus Birke', text: /EG links/, done: 'Liste als PDF gespeichert.' },
+  { what: 'Bericht', node: <ListPrint about={[]} list={() => LIST} quiet noun={REPORT_PDF} />, sheet: '.list-print', bodyClass: 'print-list', file: 'Kosten je Wohnung_Haus Birke', text: /EG links/, done: 'Bericht als PDF gespeichert.' },
 ]
 const saveButton = async () => {
   const button = await screen.findByRole('button', { name: /^Als PDF speichern …/ }) as HTMLButtonElement
@@ -185,7 +185,7 @@ test('Zwei Listen auf einer Seite: Solange die eine gespeichert wird, ist die an
   hold = new Promise((resolve) => { release = resolve })
   const { pdf } = stubPdf('.list-print')
   const title = document.title
-  const page = (first: boolean) => <UIProvider>{first && <ListPrint key="a" list={LIST} quiet tag="2025" />}<ListPrint key="b" list={{ ...LIST, title: 'Zweite' }} quiet name="Zweite drucken" /></UIProvider>
+  const page = (first: boolean) => <UIProvider>{first && <ListPrint about={[]} key="a" list={LIST} quiet tag="2025" />}<ListPrint about={[]} key="b" list={{ ...LIST, title: 'Zweite' }} quiet name="Zweite drucken" /></UIProvider>
   const { rerender } = render(page(true))
   const second = () => screen.getByRole('button', { name: 'Zweite drucken' }) as HTMLButtonElement
   fireEvent.click(screen.getAllByRole('button', { name: /^Als PDF speichern/ })[0] ?? expect.fail('Knopf'))

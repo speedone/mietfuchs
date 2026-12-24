@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
-import type { Damage } from '../../../shared/types.ts'
+import type { CustomReminder, Damage } from '../../../shared/types.ts'
 import type { Tenancy, Unit } from '../types'
 import { chooseAction } from '../testing/actionMenu'
 import Wartung from './Wartung'
@@ -14,22 +14,35 @@ const units = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participate
 const tenancies = [{ id: 't1', unitId: 'u1', tenantName: 'Erika Muster', start: '2024-01-01', end: null }] as Tenancy[]
 const request: Damage = {
   id: 'm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', noticedOn: '2026-11-02', reportedBy: 'Erika Muster',
-  title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request',
+  title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', contractor: null,
 }
 
+let stored: Damage = request
+let reminders: CustomReminder[] = []
+let failDone = false
+const termin = (patch: Partial<CustomReminder> = {}): CustomReminder => ({ id: 'r1', propertyId: 'p1', unitId: 'u1', equipmentId: null, title: 'Installateur', dueOn: '2026-12-10', anchorDay: 10, repeatMonths: null, note: null, doneOn: null, damageId: 'm1', ...patch })
 let sent: { url: string; method: string; body: unknown }[]
 beforeEach(() => {
   sent = []
+  stored = request
+  reminders = []
+  failDone = false
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null
     sent.push({ url, method, body })
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
     if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [] })
-    if (url.startsWith('/api/custom-reminders') || url.startsWith('/api/meters') || url.startsWith('/api/costItems') || url.startsWith('/api/documents')) return json([])
-    if (url.startsWith('/api/damages') && method === 'GET') return json([request])
+    if (url.includes('/done') && failDone) return json({ error: 'Gerade nicht möglich.' }, 500)
+    if (url.includes('/done')) { reminders = reminders.map((r) => ({ ...r, doneOn: '2026-12-05' })); return json(reminders[0]) }
+    if (url.startsWith('/api/custom-reminders') && method === 'POST') { reminders = [termin(body as Partial<CustomReminder>)]; return json(reminders[0], 201) }
+    if (url.startsWith('/api/custom-reminders') && method === 'PUT') { reminders = [{ ...termin(), ...(body as Partial<CustomReminder>) }]; return json(reminders[0]) }
+    if (url.startsWith('/api/custom-reminders')) return json(reminders)
+    if (url.startsWith('/api/meters') || url.startsWith('/api/costItems') || url.startsWith('/api/documents')) return json([])
+    if (url.startsWith('/api/damages') && method === 'GET') return json([stored])
     if (url.startsWith('/api/damages')) return json(request, method === 'POST' ? 201 : 200)
     if (url.startsWith('/api/works') && method === 'GET') return json([])
+    if (url.startsWith('/api/equipment')) return json([{ id: 'th', propertyId: 'p1', unitId: 'u1', kind: 'heating', label: 'Gastherme', quantity: 1 }])
     if (url.startsWith('/api/works')) return json({ id: 'w1', ...(body as object), costItemIds: [], dutyEquipmentIds: [] }, 201)
     return json([])
   })
@@ -122,4 +135,142 @@ test('Sprung aus dem Cockpit: Fokus und Scroll auf die Karte „Offene Meldungen
   } finally {
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
   }
+})
+
+test('Eine Meldung mit Gerät zeigt Wohnung und Gerät getrennt und behält beim Speichern ihr Gerät (#1222)', async () => {
+  stored = { ...request, equipmentId: 'th' }
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Abfluss verstopft' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Meldung bearbeiten' })
+  const where = within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement
+  expect([...where.options].map((o) => o.value)).toEqual(['', 'unit:u1'])
+  expect(where.value).toBe('unit:u1')
+  expect((within(drawer).getByLabelText(/^Gerät/) as HTMLSelectElement).value).toBe('equipment:th')
+  fireEvent.change(within(drawer).getByLabelText(/^Beschreibung/), { target: { value: 'Tropft' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent.some((s) => s.method === 'PUT')).toBe(true))
+  expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ equipmentId: 'th', tenancyId: 't1', description: 'Tropft' })
+})
+
+const page = () => render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+const openRequest = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Abfluss verstopft' }))
+  return screen.findByRole('dialog', { name: 'Meldung bearbeiten' })
+}
+
+test('#1224: „Termin anlegen“ im Menü der Meldung belegt Titel, Ort und Meldung vor', async () => {
+  page()
+  await chooseAction(await screen.findByRole('button', { name: /Mehr.*Abfluss verstopft/ }), 'Termin anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Termin anlegen' })
+  expect((within(drawer).getByLabelText(/^Titel/) as HTMLInputElement).value).toBe('Abfluss verstopft')
+  expect((within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement).value).toBe('unit:u1')
+  expect((within(drawer).getByLabelText(/^Zur Meldung/) as HTMLSelectElement).value).toBe('m1')
+  fireEvent.change(within(drawer).getByLabelText(/^Am/), { target: { value: '2026-12-10' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ title: 'Abfluss verstopft', dueOn: '2026-12-10', unitId: 'u1', damageId: 'm1', allProperties: false }))
+  const own = await screen.findByRole('table', { name: 'Eigene Termine' })
+  expect(await within(own).findByRole('button', { name: 'Meldung: Abfluss verstopft' })).toBeTruthy()
+})
+
+test('#1224: von der Meldung zum Termin und zurück, mit Änderungen erst nach dem Speichern', async () => {
+  reminders = [termin(), termin({ id: 'r2', title: 'Fremd', damageId: null })]
+  page()
+  const drawer = await openRequest()
+  const list = await within(drawer).findByRole('list', { name: 'Termine zu dieser Meldung' })
+  expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+  fireEvent.click(within(list).getByRole('button', { name: 'Installateur am 10.12.2026' }))
+  const edit = await screen.findByRole('dialog', { name: 'Installateur bearbeiten' })
+  fireEvent.click(await within(edit).findByRole('button', { name: 'Meldung öffnen' }))
+  expect(await screen.findByRole('dialog', { name: 'Meldung bearbeiten' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+  // Auch aus der Liste der Termine
+  fireEvent.click(screen.getByRole('button', { name: 'Meldung: Abfluss verstopft' }))
+  expect(await screen.findByRole('dialog', { name: 'Meldung bearbeiten' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Installateur' }))
+  const again = await screen.findByRole('dialog', { name: 'Installateur bearbeiten' })
+  fireEvent.change(within(again).getByLabelText(/^Notiz/), { target: { value: 'Klingeln' } })
+  fireEvent.click(within(again).getByRole('button', { name: 'Speichern und Meldung öffnen' }))
+  expect(await screen.findByRole('dialog', { name: 'Meldung bearbeiten' })).toBeTruthy()
+  expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ note: 'Klingeln', damageId: 'm1' })
+})
+
+test('#1224: Erledigt lässt die Meldung offen und bietet die Arbeit an; „Später“ holt sie am erledigten Termin nach', async () => {
+  reminders = [termin()]
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Installateur' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Installateur bearbeiten' })).getByRole('button', { name: 'Erledigt' }))
+  const ask = await screen.findByRole('alertdialog')
+  expect(ask.textContent).toMatch(/bleibt offen/)
+  fireEvent.click(within(ask).getByRole('button', { name: 'Später' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent.some((s) => s.url.startsWith('/api/damages') && s.method !== 'GET')).toBe(false)
+  fireEvent.click(await screen.findByText('Erledigt (1)'))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Installateur' }))
+  fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Installateur bearbeiten' })).findByRole('button', { name: 'Arbeit anlegen' }))
+  const work = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
+  expect((within(work).getByLabelText(/^Zur Meldung/) as HTMLSelectElement).value).toBe('m1')
+})
+
+test('#1224: „Arbeit anlegen“ in der Frage nach dem Erledigen öffnet die Arbeit zur Meldung', async () => {
+  reminders = [termin()]
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Installateur' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Installateur bearbeiten' })).getByRole('button', { name: 'Erledigt' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Arbeit anlegen' }))
+  const work = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
+  expect((within(work).getByLabelText(/^Zur Meldung/) as HTMLSelectElement).value).toBe('m1')
+})
+
+test('#1224: „Erledigt“ speichert zuerst, was im Fenster geändert ist, und schickt den gespeicherten Stand mit', async () => {
+  reminders = [termin({ damageId: null })]
+  failDone = true
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Installateur' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Installateur bearbeiten' })
+  fireEvent.change(await within(drawer).findByLabelText(/^Zur Meldung/), { target: { value: 'm1' } })
+  const before = sent.filter((s) => s.method === 'GET' && s.url.startsWith('/api/damages')).length
+  fireEvent.change(within(drawer).getByLabelText(/^Notiz/), { target: { value: 'Klingeln' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Erledigt' }))
+  expect(await within(drawer).findByText(/Gerade nicht möglich/)).toBeTruthy()
+  // Die Seite lädt auch die Meldungen neu: Der Termin steht schon an seiner
+  const loads = () => sent.filter((s) => s.method === 'GET' && s.url.startsWith('/api/damages')).length
+  await waitFor(() => expect(loads()).toBeGreaterThan(before))
+  // Gescheitert ist nur das Erledigen: Beim zweiten Mal wird nicht noch einmal gespeichert
+  failDone = false
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Erledigt' }))
+  expect((await screen.findByRole('alertdialog')).textContent).toMatch(/bleibt offen/)
+  expect(sent.filter((s) => s.method === 'PUT')).toHaveLength(1)
+  expect(sent.filter((s) => s.url.includes('/done')).map((s) => s.body)).toEqual(Array(2).fill({ ifUnchanged: expect.objectContaining({ note: 'Klingeln', damageId: 'm1' }) }))
+  expect(reminders[0]).toMatchObject({ doneOn: '2026-12-05', note: 'Klingeln', damageId: 'm1' })
+})
+
+test('#1224: „Erledigt“ mit ungültiger Eingabe erledigt nichts', async () => {
+  reminders = [termin()]
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Installateur' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Installateur bearbeiten' })
+  fireEvent.change(within(drawer).getByLabelText(/^Titel/), { target: { value: ' ' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Erledigt' }))
+  expect((await within(drawer).findAllByText(/Titel/)).length).toBeGreaterThan(1)
+  expect(sent.some((s) => s.method !== 'GET')).toBe(false)
+})
+
+test('#1224: Nennt der Titel den Mieter, sagt das Feld, warum er ersetzt ist', async () => {
+  stored = { ...request, title: 'Dusche bei Muster tropft' }
+  page()
+  await chooseAction(await screen.findByRole('button', { name: /Mehr.*Dusche bei Muster/ }), 'Termin anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Termin anlegen' })
+  expect((within(drawer).getByLabelText(/^Titel/) as HTMLInputElement).value).toMatch(/^Meldung vom /)
+  expect(within(drawer).getByText(/enthält vermutlich einen Namen/)).toBeTruthy()
+})
+
+test('#1224: „Erledigt & Schäden“ nennt den offenen Termin an der Zeile und öffnet ihn', async () => {
+  reminders = [termin(), termin({ id: 'r2', title: 'Vorbei', doneOn: '2026-12-01' })]
+  page()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
+  const table = await screen.findByRole('table', { name: 'Erledigt & Schäden' })
+  expect(within(table).queryByText(/Vorbei/)).toBeNull()
+  fireEvent.click(await within(table).findByRole('button', { name: 'Termin: Installateur am 10.12.2026' }))
+  expect(await screen.findByRole('dialog', { name: 'Installateur bearbeiten' })).toBeTruthy()
 })

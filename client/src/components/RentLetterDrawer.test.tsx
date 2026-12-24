@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     asked.push(`${init?.method ?? 'GET'} ${url}`)
     const path = url.split('?')[0] ?? url
-    const body = path.startsWith('/api/rentledger/') ? statement : path === '/api/letter-design' ? { global: { logo: null, paper: null }, own: null } : {}
+    const body = path.startsWith('/api/rentledger/') ? statement : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : path === '/api/letter-design' ? { global: { logo: null, paper: null }, own: null } : {}
     if (/claims$|plans$|entries$/.test(path)) return parts[path] === undefined ? new Response(JSON.stringify({ error: 'kaputt' }), { status: 500 }) : new Response(JSON.stringify(parts[path]), { status: 200, headers: { 'content-type': 'application/json' } })
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
@@ -69,7 +69,7 @@ const open = (start: 'statement' | 'standing' | 'reminder' = 'reminder', tenancy
 const sheet = () => document.querySelector('.rent-letter-print') ?? expect.fail('kein Blatt im Dokument')
 const ready = async () => {
   const dialog = await screen.findByRole('dialog')
-  await within(dialog).findByText(/Vorschau/)
+  await within(dialog).findByRole('heading', { name: /Vorschau/ })
   return dialog
 }
 
@@ -233,7 +233,7 @@ const openStanding = async (year = YEAR) => {
 
 test('Stand: druckt ohne Anrede und Gruß, mit Fußzeile auf jeder Seite, eigenem Dateinamen und ohne fremde Mieter', async () => {
   const dialog = await openStanding(YEAR - 1)
-  await within(dialog).findByText(/Vorschau/)
+  await within(dialog).findByRole('heading', { name: /Vorschau/ })
   expect(asked).toContain(`GET /api/rentledger/${YEAR}/statement/t1?property=objekt-1`)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }))
   await waitFor(() => expect(document.body.classList.contains('print-rent-letter')).toBe(true))

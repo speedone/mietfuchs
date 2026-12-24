@@ -73,6 +73,8 @@ let rentAnswerTurn = 0
 // Zähler der Schritte zu den Texten der Mieterhöhung (#793), statt `ctx.rng`.
 let rentTextTurn = 0
 let rentPropertyTextTurn = 0
+let demandTextTurn = 0
+let demandPropertyTextTurn = 0
 let documentTurn = 0
 let installmentTurn = 0
 let claimTurn = 0
@@ -373,6 +375,14 @@ export const STEPS: readonly Step[] = [
   {
     name: 'Texte des Schreibens zur Mieterhöhung am Objekt', routes: ['PUT /api/properties/:id/rent-letter-texts/:kind'], fixedOnly: true,
     run: ({ s }) => send(s, 'PUT', `/api/properties/${P}/rent-letter-texts/${rentPropertyTextTurn % 4 < 2 ? 'comparison' : 'index'}`, { texts: { intro: rentPropertyTextTurn++ % 2 === 1 ? null : `Wie besprochen, {Mieter}. (${rentPropertyTextTurn})` } }),
+  },
+  {
+    name: 'Texte der Zahlungserinnerung', routes: ['PUT /api/demand-letter-texts/:kind'], fixedOnly: true,
+    run: ({ s }) => send(s, 'PUT', `/api/demand-letter-texts/${demandTextTurn % 4 < 2 ? 'rentReminder' : 'claimStatement'}`, { texts: { greeting: demandTextTurn++ % 2 === 1 ? null : `Viele Grüße (${demandTextTurn})` } }),
+  },
+  {
+    name: 'Texte der Zahlungserinnerung am Objekt', routes: ['PUT /api/properties/:id/demand-letter-texts/:kind'], fixedOnly: true,
+    run: ({ s }) => send(s, 'PUT', `/api/properties/${P}/demand-letter-texts/settlementReminder`, { texts: { intro: demandPropertyTextTurn++ % 2 === 1 ? null : `Wie besprochen, {Mieter}. (${demandPropertyTextTurn})` } }),
   },
   {
     // #1013: manchmal mit gewählter Aufrechnung (Zeile in tenancy_letter_offsets), damit der Rücksprung sie mitnimmt;
@@ -759,6 +769,8 @@ export const STEPS: readonly Step[] = [
       if (!damage) return
       await send(ctx.s, 'POST', `/api/works?property=${property}`, { unitId: u.id, kind: 'repair', doneOn: '2024-02-12', damageId: damage.id })
       await send(ctx.s, 'POST', `/api/documents?property=${property}`, { kind: 'notiz', date: '2024-02-01', text: 'Foto', damageId: damage.id })
+      // Termin zum Schaden (#1224): Löschen des Schadens leert den Verweis, der Termin bleibt.
+      await send(ctx.s, 'POST', `/api/custom-reminders?property=${property}`, { title: `Handwerker ${damageTurn}`, dueOn: '2024-02-12', unitId: u.id, damageId: damage.id })
       await send(ctx.s, 'PUT', `/api/damages/${damage.id}`, { status: 'done', doneOn: '2024-02-12', insurance: 'claimed' })
       if (damageTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/damages/${damage.id}`)
     },
@@ -1050,6 +1062,33 @@ export const CLOSING_STEPS: readonly Step[] = [
       const [first, second] = (await get<{ objections: { id: string }[] }>(s, `${url}${Q}`, { objections: [] })).objections
       if (first) await send(s, 'PUT', `${url}/${first.id}${Q}`, { receivedOn: '2022-04-02', status: 'done', note: 'geklärt' })
       if (second) await send(s, 'DELETE', `${url}/${second.id}${Q}`)
+    },
+  },
+  // #901: Dienstleister, mit dem neuen Namen an einer Arbeit. Ohne Zug aus `ctx.rng`, nur im festen Teil.
+  {
+    name: 'Dienstleister anlegen, umbenennen und löschen', fixedOnly: true,
+    routes: ['POST /api/contractors', 'PUT /api/contractors/:id', 'DELETE /api/contractors/:id'],
+    run: async ({ s }) => {
+      const a = await json<Row>(await send(s, 'POST', '/api/contractors', { name: 'Glaserei Klar', phone: '01234 5678' }))
+      const b = await json<Row>(await send(s, 'POST', '/api/contractors', { name: 'Dach Meier' }))
+      await send(s, 'POST', `/api/works${Q}`, { kind: 'repair', doneOn: '2025-05-02', contractor: 'Glaserei Klar' })
+      if (a) await send(s, 'PUT', `/api/contractors/${a.id}`, { name: 'Glaserei Klar GmbH' })
+      if (b) await send(s, 'DELETE', `/api/contractors/${b.id}`)
+    },
+  },
+  // #1226: freie Briefe. Ohne Zug aus `ctx.rng`, nur im festen Teil.
+  {
+    name: 'Briefvorlage anlegen, ändern, löschen und einen Brief ablegen', fixedOnly: true,
+    routes: ['POST /api/letter-templates', 'PUT /api/letter-templates/:id', 'DELETE /api/letter-templates/:id', 'POST /api/letters'],
+    run: async ({ s }) => {
+      const texts = { audience: 'tenant', subject: 'Termin', salutation: '{Anrede}', body: 'er kommt in {Wohnung}.', greeting: 'Viele Grüße' }
+      const made: Row[] = []
+      for (const name of ['Termin A', 'Termin B']) { const row = await json<Row>(await send(s, 'POST', '/api/letter-templates', { ...texts, name })); if (row) made.push(row) }
+      const [a, b] = made
+      if (a) await send(s, 'PUT', `/api/letter-templates/${a.id}`, { ...texts, name: 'Termin C', body: 'neu' })
+      if (b) await send(s, 'DELETE', `/api/letter-templates/${b.id}`)
+      const [t] = await get<Row[]>(s, `/api/tenancies${Q}`, [])
+      if (t) await send(s, 'POST', '/api/letters', { letters: [{ tenancyId: t.id, date: '2025-05-02', content: { head: { sender: 'Max', senderAddress: '', returnLine: '', recipient: ['Mieter'], info: [] }, subject: 'Termin', salutation: 'Guten Tag,', body: 'er kommt.', greeting: 'Gruß', signature: 'Max' } }] })
     },
   },
   // Einträge „von Mietfuchs“ (#802, PR 3): Der Abschluss legt je Mieter einen Eintrag ohne Datei an; „PDF dazulegen“

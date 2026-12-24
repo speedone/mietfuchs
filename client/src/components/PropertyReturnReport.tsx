@@ -5,7 +5,7 @@
 // öffnen“ die Kostenposition in ihrem Objekt und Zeitraum.
 import { useMemo, useState } from 'react'
 import { api } from '../api'
-import { FINANCING_TITLE, positionTable, UNDATED_TITLE, type CashPosition, type CashView } from '../cashFlowView'
+import { EARLY_TITLE, FINANCING_TITLE, positionTable, UNDATED_TITLE, type CashPosition, type CashView } from '../cashFlowView'
 import { saveBlob } from '../download'
 import { useSwitchTo } from '../period'
 import { withProperty } from '../property'
@@ -15,7 +15,7 @@ import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
 import { useReportParts, useWhenFresh } from '../useReportParts'
-import { CASH_NOTE, CASH_TITLE, FINANCING_NOTE, UNDATED_NOTE } from '../../../shared/cashFlow.ts'
+import { CASH_NOTE, CASH_TITLE, EARLY_NOTE, FINANCING_NOTE, UNDATED_NOTE } from '../../../shared/cashFlow.ts'
 import { NET_FORMULA, RETURN_FORMULA, RETURN_NOTE, type PropertyReturn } from '../../../shared/propertyReturn.ts'
 import { propertyReturnCsv } from '../../../shared/propertyReturnCsv.ts'
 import { useToast } from './feedback'
@@ -106,6 +106,7 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
                   <p className="muted fine">{CASH_NOTE}</p>
                   <CashTables cash={v.cash} />
                   {v.cash.financing.length > 0 && <><h4 className="m-0">{FINANCING_TITLE}</h4><Positions title={FINANCING_TITLE} note={FINANCING_NOTE} list={v.cash.financing} several={v.several} onOpen={(p) => void openItem(p)} /></>}
+                  {v.cash.early.length > 0 && <><h4 className="m-0">{EARLY_TITLE}</h4><Positions title={EARLY_TITLE} note={EARLY_NOTE} list={v.cash.early} several={v.several} onOpen={(p) => void openItem(p)} /></>}
                   {v.cash.undated.length > 0 && (
                     <details className="no-print" open={undatedOpen} onToggle={(e) => setUndatedOpen(e.currentTarget.open)}>
                       <summary>{`${UNDATED_TITLE} (${v.cash.undated.length})`}</summary>

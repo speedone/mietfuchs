@@ -3,13 +3,16 @@
 // shared/reminders.ts). Ob ein eigener Abstand gilt (bei gesetzlicher Frist nur kürzer), entscheidet der Server mit
 // `dutiesOf`; das Fenster sagt die Regel vorher.
 import type { Checked, Problem } from './formProblems'
-import { unitText } from './unitText'
 import { DUTY_INTERVAL_MAX, DUTY_KEYS_WITH_DUE_MONTH, DUTY_KEYS_WITH_OPTIMIZATION, DUTY_REASON_MAX, OWN_INTERVAL_REFUSED } from '../../shared/dutySettings.ts'
 import { isFullDay } from '../../shared/equipment.ts'
 import type { DutyKey } from '../../shared/maintenance/catalog.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { REMINDER_NOTE_MAX, REMINDER_REPEAT_MAX, REMINDER_TITLE_MAX } from '../../shared/reminders.ts'
-import type { CustomReminder, Equipment, Unit } from '../../shared/types.ts'
+import { damageNoun } from '../../shared/damages.ts'
+import { fmtDate } from './api'
+import { placeOfDamage } from './damageForm'
+import { mentionsName } from './reminderTitle'
+import type { CustomReminder, Damage, Tenancy, Unit } from '../../shared/types.ts'
 
 // ---------- Prüfung einstellen ----------
 
@@ -121,6 +124,8 @@ export type ReminderForm = {
   // '' = Objekt, `unit:<id>`, `equipment:<id>`
   place: string
   allProperties: boolean
+  // Meldung oder Schaden, für den der Termin steht (#1224), '' keiner
+  damageId: string
 }
 export type ReminderField = 'title' | 'dueOn' | 'repeatMonths' | 'note'
 export type ReminderBody = {
@@ -130,6 +135,7 @@ export type ReminderBody = {
   note: string | null
   unitId: string | null
   equipmentId: string | null
+  damageId: string | null
   allProperties?: boolean
 }
 
@@ -151,23 +157,17 @@ export function repeatOptions(current: string): { value: string; label: string }
 export const placeOfReminder = (r: Pick<CustomReminder, 'unitId' | 'equipmentId'>): string =>
   r.equipmentId ? `equipment:${r.equipmentId}` : r.unitId ? `unit:${r.unitId}` : ''
 
-// Wohin ein Termin gehört: das Objekt, eine Wohnung oder ein Gerät (nicht ausgebaut); die gespeicherte Wahl steht immer
-// darin.
-export function reminderPlaceOptions(units: readonly Unit[], equipment: readonly Equipment[], current: string): { value: string; label: string }[] {
-  const options = [
-    { value: '', label: 'Ganzes Objekt' },
-    ...units.map((u) => ({ value: `unit:${u.id}`, label: unitText(u.name) })),
-    ...equipment.filter((e) => !e.removedOn || current === `equipment:${e.id}`).map((e) => {
-      const unit = e.unitId ? units.find((u) => u.id === e.unitId)?.name : null
-      return { value: `equipment:${e.id}`, label: unit ? `${e.label} (${unit})` : e.label }
-    }),
-  ]
-  if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Nicht mehr vorhanden' })
-  return options
+// „Termin anlegen“ an einer Meldung oder einem Schaden (#1224): Titel und Ort vorbelegt. Der Titel steht im Kalender, und
+// der nennt nie den Mieter: Nennt der Titel einen Namen (reminderTitle.ts), stehen statt seiner nur Art und Tag, und `nameHidden` sagt es.
+export type ReminderPreset = { title: string; place: string; damageId: string; nameHidden: boolean }
+export function reminderPresetOf(d: Pick<Damage, 'id' | 'title' | 'kind' | 'noticedOn' | 'reportedBy' | 'unitId' | 'equipmentId'>, tenancies: readonly Pick<Tenancy, 'tenantName'>[], units: readonly Pick<Unit, 'name'>[] = []): ReminderPreset {
+  const nameHidden = mentionsName(d.title, tenancies.map((t) => t.tenantName), d.reportedBy, units.map((u) => u.name))
+  return { title: nameHidden ? `${damageNoun(d)} vom ${fmtDate(d.noticedOn)}` : d.title, place: placeOfDamage(d), damageId: d.id, nameHidden }
 }
+export const NAME_HIDDEN_HINT = 'Der Titel der Meldung oder des Schadens enthält vermutlich einen Namen. Er ist hier ersetzt, denn der Titel des Termins steht im Kalender.'
 
-export function reminderFormOf(r: CustomReminder | null): ReminderForm {
-  if (!r) return { title: '', dueOn: '', repeatMonths: '', note: '', place: '', allProperties: false }
+export function reminderFormOf(r: CustomReminder | null, preset: ReminderPreset | null = null): ReminderForm {
+  if (!r) return { title: preset?.title ?? '', dueOn: '', repeatMonths: '', note: '', place: preset?.place ?? '', allProperties: false, damageId: preset?.damageId ?? '' }
   return {
     title: r.title,
     dueOn: r.dueOn,
@@ -175,6 +175,7 @@ export function reminderFormOf(r: CustomReminder | null): ReminderForm {
     note: r.note ?? '',
     place: placeOfReminder(r),
     allProperties: r.propertyId === null,
+    damageId: r.damageId ?? '',
   }
 }
 
@@ -202,6 +203,7 @@ export function reminderBody(form: ReminderForm, creating: boolean): Checked<Rem
     note: note === '' ? null : note,
     unitId: !all && kind === 'unit' && id ? id : null,
     equipmentId: !all && kind === 'equipment' && id ? id : null,
+    damageId: !all && form.damageId !== '' ? form.damageId : null,
   }
   // Ein Gerät einer Wohnung nennt der Server mit seiner Wohnung; geschickt wird nur das Gerät.
   if (creating) body.allProperties = all

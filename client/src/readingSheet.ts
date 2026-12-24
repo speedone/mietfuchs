@@ -3,6 +3,7 @@
 // gilt `name` als Bezeichnung und Ort.
 import type { HeatingPlant, Meter, Reading, Unit } from './types'
 import { METER_TYPE_LABELS } from './types'
+import { localDay } from '../../shared/today.ts'
 
 export type SheetOptions = {
   /** Fernablesbare Zähler (`remoteReadable`) aufführen. */
@@ -124,6 +125,5 @@ export function buildReadingSheet(input: {
 
 /** Heute als JJJJ-MM-TT nach der Ortszeit (nicht UTC), wie der Nutzer den Tag sieht. */
 export function todayIso(now: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  return localDay(now)
 }

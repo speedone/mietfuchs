@@ -13,6 +13,7 @@ import type { Database } from './db/client.ts'
 import { readStock, type Stock } from './db/read.ts'
 import { stockCountsOf, stockStateOf } from './db/stockCache.ts'
 import { allDocuments } from './db/documents.ts'
+import { listContractors } from './db/contractors.ts'
 import { listDamagesOfAll } from './db/damages.ts'
 import { allLoans, loanFileProperties } from './db/loans.ts'
 import { loanPropertyIds } from '../../shared/loans.ts'
@@ -23,8 +24,8 @@ import { buildSearchIndex, type SearchIndex, type SearchSource } from './search.
 
 export type SearchIndexParts = { stock: SearchIndex; records: SearchIndex; uploads: SearchIndex }
 
-// Die Tabellen, die `allDocuments`, `listDamagesOfAll` und (für Bezeichnung, Bank und Objekte) `allLoans` lesen. Wer dort eine weitere Tabelle dazunimmt, nennt sie hier.
-const RECORD_TABLES = ['documents', 'damages', 'loans', 'loan_splits', 'loan_parts'] as const
+// Die Tabellen, die `allDocuments`, `listDamagesOfAll`, `listContractors` und (für Bezeichnung, Bank und Objekte) `allLoans` lesen. Wer dort eine weitere Tabelle dazunimmt, nennt sie hier.
+const RECORD_TABLES = ['documents', 'damages', 'contractors', 'loans', 'loan_splits', 'loan_parts'] as const
 
 const keptRecords = new WeakMap<Stock, { key: string; index: SearchIndex }>()
 
@@ -63,7 +64,7 @@ export async function readSearchIndex(db: Database, uploadDir: string): Promise<
   else {
     // Die Wohnungen aus dem Bestand nennen beim Schaden die Wohnung; der Eintrag hängt ohnehin am Bestandsobjekt. Objekte und
     // Wohnungen selbst stehen nur im Teil `stock` (#1120).
-    records = buildSearchIndex({ ...NONE, lookupOnly: true, properties, units: stock.units, documents: await allDocuments(db), damages: await listDamagesOfAll(db),
+    records = buildSearchIndex({ ...NONE, lookupOnly: true, properties, units: stock.units, documents: await allDocuments(db), damages: await listDamagesOfAll(db), contractors: await listContractors(db),
       loans: (await allLoans(db)).map((l) => ({ id: l.id, label: l.label, lender: l.lender, propertyIds: loanPropertyIds(l) })) })
     // Erst nach dem Lesen nachsehen: Hat sich inzwischen etwas geändert (ein Schreiben im selben Vorgang), wird nicht gemerkt.
     if (key !== null && recordsKey(db) === key) keptRecords.set(stock, { key, index: records })

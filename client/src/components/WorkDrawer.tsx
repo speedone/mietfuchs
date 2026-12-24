@@ -15,22 +15,25 @@ import { COMMUNITY_INVOICE_NOTE } from '../workInvoice'
 import { useSaving } from '../useSaving'
 import {
   WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workDutyTargets, workFormOf, workKindLabel, renewalHint, withDuty,
-  withKind, withPlace, workPlaceOptions, renewableEquipment, type WorkField, type WorkPreset,
+  withKind, withPlace, renewableEquipment, workContractors, type WorkField, type WorkPreset,
 } from '../workForm'
 import { isDamageClosed } from '../../../shared/damages.ts'
 import { isWorkKind } from '../../../shared/works.ts'
+import { deviceHint, placeChoice, whereHint } from '../placeChoice'
 import { claimCaseOfWork, claimOffer, claimStart } from '../claimStart'
 import { unitOfPlace } from '../damageForm'
 import AttachedDocuments from './AttachedDocuments'
 import ClaimOfferBlock, { type ClaimWay } from './ClaimOfferBlock'
+import ContractorField from './ContractorField'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field, { FieldMessage } from './Field'
+import PlaceFields from './PlaceFields'
 
 export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf der Seite Kosten oder über den Beleg im Eingang; hier verknüpfen Sie ihn nur. So zählt er einmal, in Abrechnung, Steuer und „Kosten je Wohnung“.'
 
-export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice, onRenew, claim }: {
+export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice, onRenew, onLetter, claim }: {
   propertyId: string | null
   work: WorkEntry | null
   // Vorbelegung aus der Zeile, an der „Arbeit anlegen“ gewählt wurde
@@ -50,6 +53,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   onInvoice?: (work: WorkEntry, refund: boolean) => void
   // „Gerät erneuern“ (#893, E6): nach dem Speichern ins Fenster „Erneuern“ des Geräts; ohne fehlt der Knopf.
   onRenew?: (equipment: Equipment) => void
+  // „Brief schreiben“ an den Ausführenden (#1228), nach dem Speichern; ohne fehlt der Knopf.
+  onLetter?: (work: WorkEntry, name: string) => void
   // „Forderung anlegen“ im Mietkonto (#1125); ohne fehlt der Abschnitt
   claim?: ClaimWay
 }) {
@@ -63,7 +68,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const toast = useToast()
   const confirm = useConfirm()
   const creating = work === null
-  const places = workPlaceOptions(units, equipment, form.place, useOptionalProperty()?.property?.kind)
+  const places = placeChoice(units, equipment, form.place, useOptionalProperty()?.property?.kind, true)
   const duties = workDutyOptions(equipment, form)
   const targets = workDutyTargets(units, equipment, form)
   const damageChoices = damages.length > 0 || form.damageId !== '' ? workDamageOptions(damages, form.damageId) : null
@@ -74,6 +79,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const damage = damages.find((d) => d.id === form.damageId) ?? null
   const refundOpen = damage?.insurance === 'paid'
   const renewable = renewableEquipment(form, equipment, today)
+  const addressees = workContractors(form, costItems)
   const path = work ? `/api/works/${encodeURIComponent(work.id)}` : '/api/works'
 
   // Das Angebot folgt dem Formular (Ort, Tag, Meldung, Kosten), die Vorbelegung dem gespeicherten Stand.
@@ -133,6 +139,13 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
     if (saved) onRenew(eq)
   }
 
+  // Der Brief hängt an der Arbeit und nennt sie; Geändertes also erst speichern.
+  async function letter(name: string) {
+    if (!onLetter) return
+    const saved = changed ? await store() : seen.current ?? work
+    if (saved) onLetter(saved, name)
+  }
+
   async function remove() {
     if (!work) return
     const ok = await confirm({ title: `${workKindLabel(work.kind)} vom ${work.doneOn.split('-').reverse().join('.')} löschen?`, message: workDeleteQuestion(work), confirmLabel: 'Löschen', danger: true })
@@ -169,14 +182,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
             <input type="date" value={form.doneOn} onChange={(e) => setForm({ ...form, doneOn: e.target.value })} />
           </Field>
         </div>
-        <Field label="Wo">
-          <select value={form.place} onChange={(e) => {
-            const v = places.find((o) => o.value === e.target.value)?.value
-            if (v !== undefined) setForm(withPlace(form, v))
-          }}>
-            {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </Field>
+        <PlaceFields choice={places} onChange={(place) => setForm(withPlace(form, place))} whereHint={whereHint(form.kind, places, equipment)} deviceHint={deviceHint(form.kind, form.place)} />
         {renewalHint(form) && (
           <div className="flex flex-wrap gap-2 items-baseline">
             <p className="muted m-0">{renewalHint(form)}</p>
@@ -228,9 +234,17 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
             {' '}{damage.kind === 'request' ? 'Meldung damit erledigt' : 'Schaden damit erledigt'}
           </label>
         )}
-        <Field label="Ausgeführt von" {...errors.field('contractor')} hint="Leer heißt: der Rechnungssteller der verknüpften Kosten.">
-          <input value={form.contractor} onChange={(e) => setForm({ ...form, contractor: e.target.value })} />
-        </Field>
+        <ContractorField label="Ausgeführt von" {...errors.field('contractor')} hint="Leer heißt: der Rechnungssteller der verknüpften Kosten."
+          value={form.contractor} onChange={(contractor) => setForm({ ...form, contractor })} />
+        {onLetter && addressees.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {addressees.map((name) => (
+              <button key={name} type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => letter(name))}>
+                {`${changed ? 'Speichern und Brief schreiben' : 'Brief schreiben'}${form.contractor.trim() === '' ? ` an ${name}` : ''} …`}
+              </button>
+            ))}
+          </div>
+        )}
         <label className="checkline">
           <input type="checkbox" checked={form.byCommunity} onChange={(e) => setForm({ ...form, byCommunity: e.target.checked })} />
           {' '}Durch die Gemeinschaft der Eigentümer veranlasst

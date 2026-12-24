@@ -5,14 +5,17 @@
 export type PrintColumn = { label: string; num?: true; wraps?: true }
 export type PrintRows = readonly (readonly string[])[]
 // Ein Teil mit eigener Überschrift, darin Gruppen mit Kopfzeile (`head`, null: ohne). Berichte (#1144): `columns` eigene
-// Spalten dieses Teils statt der des Blatts, `foot` eine Summenzeile unter der Gruppe, je Spalte eine Zelle; `notes` Sätze
+// Spalten dieses Teils statt der des Blatts, `foot` eine Summenzeile unter der Gruppe, je Spalte eine Zelle, `strong` die Nummern
+// der Zeilen, die eine Zwischensumme sind; `notes` Sätze
 // unter der Tabelle; `headed`: Der Titel steht im Tabellenkopf, der sich je Seite wiederholt, statt darüber (Tabellen, die über eine
 // Seite reichen können); `ownPage`: beginnt dazu auf einer neuen Seite;
 // `keepGroups`: Eine Gruppe wird nicht über zwei Seiten gerissen (nur, wo jede kürzer als eine Seite ist).
-export type PrintSection = { title: string | null; ownPage?: true; headed?: true; keepGroups?: true; notes?: readonly string[]; columns?: readonly PrintColumn[]; groups: readonly { head: string | null; rows: PrintRows; foot?: readonly string[] }[] }
+export type PrintSection = { title: string | null; ownPage?: true; headed?: true; keepGroups?: true; notes?: readonly string[]; columns?: readonly PrintColumn[]; groups: readonly { head: string | null; rows: PrintRows; foot?: readonly string[]; strong?: readonly number[] }[] }
 export type PrintList = {
   title: string
   facts: readonly { label: string; value: string }[]
+  // Kennungen der Objekte, die wirklich auf dem Blatt stehen, wo das weniger sind als gewählt (Vermieter im Kopf, #1223)
+  about?: readonly (string | null)[]
   // Sätze über der Tabelle, wo sie sonst allein auf einer Seite stünden
   intro?: readonly string[]
   columns: readonly PrintColumn[]

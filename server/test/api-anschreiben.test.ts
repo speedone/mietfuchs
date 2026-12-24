@@ -897,6 +897,11 @@ test('#1011: Mieternummer im Anschreiben eingefroren, Schalter „Mieternummer�
     assert.equal((await jsonOf<{ error: string }>(wrong)).error, '„Mieternummer“ ist ja oder nein.')
     assert.equal((await send(s, '/api/settings', 'PUT', { printTenantNumber: true })).status, 200)
     assert.equal((await s.api<Settings>('/api/settings')).printTenantNumber, true)
+    // #1223: Vermieter auf Berichten und Listen, ohne Angabe aus
+    assert.equal((await s.api<Settings>('/api/settings')).printLandlord, undefined)
+    assert.equal((await send(s, '/api/settings', 'PUT', { printLandlord: 'ja' })).status, 400)
+    assert.equal((await send(s, '/api/settings', 'PUT', { printLandlord: true })).status, 200)
+    assert.equal((await s.api<Settings>('/api/settings')).printLandlord, true)
   } finally {
     s.stop()
   }

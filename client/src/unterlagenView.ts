@@ -15,7 +15,8 @@ import { fmtDate } from './api'
 import type { TableSpec } from './tableView'
 import type { FileTarget } from './tenancyFileContext'
 
-export type Hit = { entry: ArchiveEntry; path: string[]; nodeId: string }
+// `propertyId`: das Objekt des Ordners, `null` bei einer Unterlage ohne Objekt
+export type Hit = { entry: ArchiveEntry; path: string[]; nodeId: string; propertyId: string | null }
 
 // Alle Einträge mit dem Pfad ihres Knotens (Bezeichnungen ab der obersten Ebene). Verweise (#892, Schaden im Ordner des
 // Mieters) zählen nicht: Ihre Einträge stehen schon am Original, Suche und Sichten nennen jeden einmal.
@@ -28,19 +29,20 @@ function hitsWithNumbers(tree: readonly ArchiveNode[]): { hit: Hit; numbers: str
   const out: { hit: Hit; numbers: string[] }[] = []
   // Ein Beleg an zwei Darlehen (#1148) steht in beiden Ordnern und zählt hier einmal.
   const seen = new Set<string>()
-  const walk = (n: ArchiveNode, path: string[], numbers: string[]): void => {
+  const walk = (n: ArchiveNode, path: string[], numbers: string[], above: string | null): void => {
     if (n.refOf !== null) return
+    const propertyId = n.kind === 'property' ? n.anchor.propertyId : above
     const here = [...path, n.label]
     const nums = n.tenantNumber ? [...numbers, n.tenantNumber] : numbers
     for (const entry of n.entries) {
       const key = archiveRowKey(entry)
       if (seen.has(key)) continue
       seen.add(key)
-      out.push({ hit: { entry, path: here, nodeId: n.id }, numbers: nums })
+      out.push({ hit: { entry, path: here, nodeId: n.id, propertyId }, numbers: nums })
     }
-    n.children.forEach((c) => walk(c, here, nums))
+    n.children.forEach((c) => walk(c, here, nums, propertyId))
   }
-  tree.forEach((n) => walk(n, [], []))
+  tree.forEach((n) => walk(n, [], [], null))
   return out
 }
 
@@ -134,7 +136,8 @@ export const folderTableSpec: TableSpec<Hit> = folderListSpec(() => null)
 // Die Einträge eines Ordners als Zeilen der Tabelle, neueste zuerst.
 export function folderRows(node: ArchiveNode, path: readonly ArchiveNode[]): Hit[] {
   const labels = path.map((n) => n.label)
-  return [...node.entries].sort(byDateDesc).map((entry) => ({ entry, path: labels, nodeId: node.id }))
+  const propertyId = path.find((n) => n.kind === 'property')?.anchor.propertyId ?? null
+  return [...node.entries].sort(byDateDesc).map((entry) => ({ entry, path: labels, nodeId: node.id, propertyId }))
 }
 
 // Der Weg von oben bis zum Knoten (Pfadzeile); leer, wenn es ihn nicht gibt.
@@ -419,12 +422,13 @@ export const inboxWaitingText = (n: number): string =>
   n === 1 ? 'Im Eingang wartet 1 Datei auf Sie.' : `Im Eingang warten ${n} Dateien auf Sie.`
 
 // Kopf und Dateiname des Blatts eines Ordners (#1140): das Objekt nur, wenn der Ordner in einem liegt, und jeder Name einmal.
-export function folderSheet(path: readonly Pick<ArchiveNode, 'kind' | 'label'>[]): { title: string; place: string; context: { label: string; value: string }[] } {
+export function folderSheet(path: readonly Pick<ArchiveNode, 'kind' | 'label'>[]): { title: string; place: string; propertyOf: (h: Hit) => string | null; context: { label: string; value: string }[] } {
   const folders = path.filter((n) => n.kind !== 'property')
   const own = path.at(-1)
   return {
     title: own && own.kind !== 'property' ? `Unterlagen: ${own.label}` : 'Unterlagen',
     place: path.find((n) => n.kind === 'property')?.label ?? '',
+    propertyOf: (h) => h.propertyId,
     context: folders.length > 1 ? [{ label: 'Ordner', value: folders.map((n) => n.label).join(' › ') }] : [],
   }
 }

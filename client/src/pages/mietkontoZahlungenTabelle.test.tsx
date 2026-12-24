@@ -72,7 +72,7 @@ beforeEach(() => {
       '/api/payments': PAYMENTS,
       '/api/units': UNITS,
     }
-    return json(path.startsWith('/api/rentledger/') ? ledger : responses[path] ?? [])
+    return json(path.startsWith('/api/rentledger/') ? ledger : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : responses[path] ?? [])
   })
 })
 afterEach(() => {

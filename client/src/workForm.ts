@@ -5,8 +5,8 @@
 // Geld steht nie an der Arbeit (Entwurf 6.2, E4): Das Fenster verknüpft bestehende Kostenpositionen. Wer den Betrag
 // noch nicht erfasst hat, legt ihn auf der Seite Kosten oder über den Beleg an.
 //
-// Sammelerledigung (Praxisrunde A): Unter „Wo“ steht „Alle Rauchwarnmelder (6)“ (`kind:<Art>`), sobald eine Art
-// mindestens zwei eingebaute Geräte hat. Mit einer Pflicht nennt „Erledigt die Prüfung für“ jedes Gerät der Art,
+// Sammelerledigung (Praxisrunde A): Unter „Gerät“ steht am Haus „Alle Rauchwarnmelder (6)“ (`kind:<Art>`,
+// placeChoice.ts), sobald eine Art mindestens zwei eingebaute Geräte hat. Mit einer Pflicht nennt „Erledigt die Prüfung für“ jedes Gerät der Art,
 // vorbelegt mit allen; der Rumpf schickt sie als `dutyEquipmentIds`, und die Arbeit steht am Haus.
 import { fmtDate, fmtEuro } from './api'
 import type { Checked, Problem } from './formProblems'
@@ -17,8 +17,7 @@ import { DUTY_SPECS, EQUIPMENT_KINDS, kindSpec, type DutyKey } from '../../share
 import { mayFulfilDuty, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_KIND_LABELS, WORK_KINDS, WORK_NOTE_MAX, isWorkKind } from '../../shared/works.ts'
 import { isDamageClosed } from '../../shared/damages.ts'
 import { isRemoved } from '../../shared/equipment.ts'
-import type { CostItem, CostsByUnit, Damage, Equipment, PropertyKind, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
-import { houseLabel } from './equipmentForm'
+import type { CostItem, CostsByUnit, Damage, Equipment, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
 import { unitText } from './unitText'
 
 export type WorkField = 'kind' | 'doneOn' | 'contractor' | 'description' | 'note' | 'dutyEquipmentIds'
@@ -62,13 +61,13 @@ export const workKindLabel = (kind: WorkKind): string => WORK_KIND_LABELS[kind] 
 
 // Vorbelegt aus der Zeile, an der „Arbeit anlegen“ bzw. „Erledigt eintragen“ gewählt wurde: Gerät (und Pflicht),
 // alle Geräte einer Art samt Auswahl, Wohnung oder Haus.
-export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; damageDone?: true; dutyEquipmentIds?: readonly string[]; done?: true }
+export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; contractor?: string; damageDone?: true; dutyEquipmentIds?: readonly string[]; done?: true }
 export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}, equipment: readonly Pick<Equipment, 'id' | 'kind'>[] = []): WorkForm {
   if (!work) {
     const kind: WorkKind | '' = preset.kind ?? (preset.dutyKey ? 'inspection' : '')
     return {
       kind, doneOn: today, place: preset.place ?? '', dutyKey: preset.dutyKey ?? '', dutyEquipmentIds: [...(preset.dutyEquipmentIds ?? [])],
-      contractor: '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', damageDone: preset.damageDone === true && preset.damageId !== undefined, costItemIds: [],
+      contractor: preset.contractor ?? '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', damageDone: preset.damageDone === true && preset.damageId !== undefined, costItemIds: [],
     }
   }
   const firstKind = work.dutyEquipmentIds.length > 0 ? equipment.find((e) => work.dutyEquipmentIds.includes(e.id))?.kind : undefined
@@ -90,12 +89,6 @@ export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPr
 export const placeOfWork = (w: Pick<WorkEntry, 'unitId' | 'equipmentId'>): string =>
   w.equipmentId ? `equipment:${w.equipmentId}` : w.unitId ? `unit:${w.unitId}` : ''
 
-// Arten mit mindestens zwei eingebauten Geräten und Pflichten, in der Reihenfolge des Katalogs (Sammelerledigung).
-function groupKinds(equipment: readonly Pick<Equipment, 'kind' | 'removedOn'>[]): string[] {
-  const count = new Map<string, number>()
-  for (const e of equipment) if (!e.removedOn) count.set(e.kind, (count.get(e.kind) ?? 0) + 1)
-  return [...count].filter(([k, n]) => n >= 2 && kindSpec(k).duties.length > 0).map(([k]) => k)
-}
 const isActive = (e: Pick<Equipment, 'removedOn'>) => !e.removedOn
 
 // „Erledigt eintragen“ an einer Prüfung oder einer zusammengefassten Zeile (Praxisrunde A): ein Gerät ergibt die Arbeit
@@ -109,23 +102,6 @@ export function workPresetForDuties(items: readonly { equipmentId: string | null
   // Die Art aus der Ausstattung, sonst aus der Zeile: Ein Sprung aus dem Cockpit kann vor dem Laden der Ausstattung kommen.
   const eqKind = equipment.find((e) => e.id === ids[0])?.kind ?? EQUIPMENT_KINDS.find((k) => k.label === first?.kindLabel)?.kind ?? 'unknown'
   return { place: `kind:${eqKind}`, dutyKey, kind, dutyEquipmentIds: ids, done: true }
-}
-
-// Ganzes Haus, alle Geräte einer Art, die Wohnungen, die eingebauten Geräte; ein ausgebautes nur, wenn die Arbeit es nennt.
-export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>[], current: string, propertyKind?: PropertyKind | null): Option[] {
-  const kinds = groupKinds(equipment)
-  if (current.startsWith('kind:') && !kinds.includes(current.slice('kind:'.length))) kinds.push(current.slice('kind:'.length))
-  const options: Option[] = [
-    { value: '', label: houseLabel(propertyKind) },
-    ...kinds.map((k) => ({ value: `kind:${k}`, label: `Alle ${kindSpec(k).plural} (${equipment.filter((e) => e.kind === k && isActive(e)).length})` })),
-    ...units.map((u) => ({ value: `unit:${u.id}`, label: unitText(u.name) })),
-    ...equipment.filter((e) => !e.removedOn || current === `equipment:${e.id}`).map((e) => {
-      const unit = e.unitId ? units.find((u) => u.id === e.unitId)?.name : null
-      return { value: `equipment:${e.id}`, label: unit ? `${e.label} (${unit})` : e.label }
-    }),
-  ]
-  if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Nicht mehr vorhanden' })
-  return options
 }
 
 // Art und Ort wechseln: Kann die Arbeit danach keine Pflicht mehr erledigen, fällt sie auch im Formular weg, damit die
@@ -154,7 +130,7 @@ export function renewableEquipment<T extends Pick<Equipment, 'id' | 'removedOn' 
 export const renewalHint = (form: Pick<WorkForm, 'kind' | 'place'>): string | null =>
   form.kind === 'renewal' && form.place.startsWith('equipment:') ? RENEWAL_HINT : null
 
-// Kurze Beschriftung einer Pflicht in der Auswahl „Erledigt die Prüfung“: Das Gerät steht schon unter „Wo“, und das
+// Kurze Beschriftung einer Pflicht in der Auswahl „Erledigt die Prüfung“: Das Gerät steht schon darüber, und das
 // Feld ist im Seitenfenster rund 266 px breit (Browserlauf). Lange Titel des Katalogs ohne das Gerät, höchstens 30 Zeichen.
 const DUTY_SHORT: Partial<Record<DutyKey, string>> = {
   'smokeAlarm.inspection': 'Inspektion und Wartung',
@@ -285,6 +261,13 @@ export const WORK_STALE_FIELDS = {
 // ---------- Liste ----------
 
 export type WorkRow = { work: WorkEntry; date: string; kind: string; where: string; what: string; costCents: number; costCount: number }
+// Wer eine Arbeit ausgeführt hat: der eingetragene Name, sonst die Rechnungssteller der verknüpften Positionen (so sagt es das
+// Fenster), jeder einmal.
+export function workContractors(w: Pick<WorkEntry, 'contractor' | 'costItemIds'>, costs: readonly { id: string; vendor?: string | null }[]): string[] {
+  if (w.contractor?.trim()) return [w.contractor.trim()]
+  const linked = new Map(costs.map((c) => [c.id, c.vendor?.trim() ?? '']))
+  return [...new Set(w.costItemIds.map((id) => linked.get(id) ?? '').filter((v) => v !== ''))]
+}
 export function workRows(
   works: readonly WorkEntry[],
   units: readonly Pick<Unit, 'id' | 'name'>[],
@@ -294,13 +277,6 @@ export function workRows(
   const unitName = new Map(units.map((u) => [u.id, u.name]))
   const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
   const amount = new Map(costs.map((c) => [c.id, c.amountCents]))
-  const vendor = new Map(costs.map((c) => [c.id, c.vendor?.trim() ?? '']))
-  // Ohne eingetragenen Ausführenden gilt der Rechnungssteller der verknüpften Positionen (so sagt es das Fenster).
-  const byWhom = (w: WorkEntry): string | null => {
-    if (w.contractor) return w.contractor
-    const names = [...new Set(w.costItemIds.map((id) => vendor.get(id) ?? '').filter((v) => v !== ''))]
-    return names.length > 0 ? names.join(', ') : null
-  }
   // Die jüngste zuerst; am selben Tag nach Kennung, damit die Reihenfolge fest ist.
   return works
     .slice()
@@ -311,7 +287,7 @@ export function workRows(
       const where = w.equipmentId ? `${eqLabel.get(w.equipmentId) ?? 'Gerät'}${w.unitId ? `, ${unit}` : ''}`
         : first ? `${eqLabel.get(first) ?? 'Gerät'}, ${w.dutyEquipmentIds.length} Geräte` : unit
       const duty = w.dutyKey ? DUTY_SPECS[w.dutyKey as DutyKey]?.title : undefined
-      const who = byWhom(w)
+      const who = workContractors(w, costs).join(', ')
       const what = [w.description, duty ? `erledigt: ${duty}` : null, who ? `von ${who}` : null, w.byCommunity ? 'durch die Gemeinschaft' : null].filter(Boolean).join(' · ')
       return {
         work: w,

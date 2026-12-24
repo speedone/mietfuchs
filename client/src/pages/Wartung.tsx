@@ -1,9 +1,10 @@
-// Seite „Ausstattung & Wartung“ (#801): drei Reiter (Entwurf 2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 9,
+// Seite „Ausstattung & Wartung“ (#801): vier Reiter (Entwurf 2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 9,
 // maintenanceView.ts). „Anstehend“ (WartungPruefungen.tsx) zeigt oben, was in den nächsten 90 Tagen ansteht oder eine
 // Angabe braucht, den Rest eingeklappt, dazu eigene Termine und den Kalender. „Geräte“: was in Haus und Wohnungen
 // eingebaut ist, je Bereich eine Karte („Ganzes Haus“, dann jede Wohnung), mit „Seit“, Eigentum, Zustand und dem Verlauf
 // erneuerter Geräte; Ausgebaute erst auf Wunsch, unter jeder Wohnung die Zähler zur Ansicht (Logik in equipmentForm.ts).
-// „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Kosten je Wohnung“ ist
+// „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Dienstleister“ (#901,
+// WartungDienstleister.tsx): das Verzeichnis für alle Objekte. „Kosten je Wohnung“ ist
 // seit #1128 ein Bericht der Seite „Berichte“ (CostsByUnitReport.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
 // eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
 // hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit anlegen“ und „Dokument anlegen“.
@@ -16,11 +17,14 @@ import { contextDateOf } from '../documentBatch'
 import { damageSubjectOptions, documentKindFor, equipmentSubjectOptions, subjectOptions, workSubjectOptions } from '../documentForm'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
+import ContractorLetterDrawer from '../components/ContractorLetterDrawer'
 import EmptyState from '../components/EmptyState'
 import EquipmentDrawer from '../components/EquipmentDrawer'
 import { useConfirm, useToast } from '../components/feedback'
 import LoadGate from '../components/LoadGate'
 import PageHeader from '../components/PageHeader'
+import ReminderDrawer from '../components/ReminderDrawer'
+import { reminderPresetOf, type ReminderPreset } from '../dutyForm'
 import RenewEquipmentDrawer from '../components/RenewEquipmentDrawer'
 import SmokeAlarmsDrawer from '../components/SmokeAlarmsDrawer'
 import Table from '../components/Table'
@@ -31,12 +35,12 @@ import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { isRemoved } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
-import type { CostItem, Damage, DamageKind, Equipment, HeatingPlant, Meter, TenantClaims, TenantClaimView, WorkEntry } from '../../../shared/types.ts'
+import type { CostItem, CustomReminder, Damage, DamageKind, Equipment, HeatingPlant, Meter, TenantClaims, TenantClaimView, WorkEntry } from '../../../shared/types.ts'
 import OpenRequestsCard from '../components/OpenRequestsCard'
 import { ifUnchanged } from '../staleRecord'
 import type { DamageAction } from '../damageForm'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
-import { METER_TYPE_LABELS, type Tenancy, type Unit } from '../types'
+import { METER_TYPE_LABELS, type Settings, type Tenancy, type Unit } from '../types'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import { flushSync } from 'react-dom'
@@ -53,6 +57,7 @@ import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { equipmentTableRows, equipmentTableSpec, historyKeyOf, type EquipmentTableRow } from '../maintenanceTable'
 import { usePinned, useTableView } from '../useTableView'
+import WartungDienstleister from './WartungDienstleister'
 import WartungErledigt from './WartungErledigt'
 import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
 import DisclosureButton from '../components/DisclosureButton'
@@ -74,18 +79,23 @@ type Editing =
   | { kind: 'edit'; eq: Equipment; removeOn?: string }
   | { kind: 'renew'; eq: Equipment }
   | { kind: 'smoke' }
+  | { kind: 'letter'; name: string; work: WorkEntry | null }
   | { kind: 'work'; work: WorkEntry | null; preset?: WorkPreset }
   | { kind: 'document'; subject: string; duty?: boolean }
   | { kind: 'damage'; damage: Damage | null; as?: DamageKind }
+  // Termin zu einer Meldung oder einem Schaden (#1224); die übrigen öffnet der Reiter „Anstehend“ selbst
+  | { kind: 'reminder'; reminder: CustomReminder | null; preset?: ReminderPreset }
 
 // Karte der gruppierten Liste und Blatt heißen gleich (#1140)
 const DEVICES_TITLE = 'Ausstattung in Haus und Wohnungen'
 
 type RowAction = 'work' | 'document' | 'renew' | 'remove'
 
-export default function Wartung({ units, tenancies, plants, focus, onFocusDone, onNavigate, onInvoice, onOpenClaim }: {
+export default function Wartung({ units, tenancies, settings = null, plants, focus, onFocusDone, onNavigate, onInvoice, onOpenClaim }: {
   units: Unit[] | null
   tenancies: Tenancy[] | null
+  // Für den Briefkopf (#1228); ohne fehlt „Brief schreiben“
+  settings?: Settings | null
   plants?: readonly HeatingPlant[]
   focus?: JumpTarget | null
   onFocusDone?: () => void
@@ -100,6 +110,9 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const property = propertyCtx?.property ?? null
   const multipleProperties = (propertyCtx?.properties.length ?? 0) > 1
   const [newReminder, setNewReminder] = useState(0)
+  const [newContractor, setNewContractor] = useState(0)
+  const [contractorJump, setContractorJump] = useState<string | null>(null)
+  const contractorJumped = useCallback(() => setContractorJump(null), [])
   const [view, setView] = useStoredTab<View>('mietfuchs.wartung.reiter', MAINTENANCE_TABS, 'anstehend', { page: 'wartung', migrate: migrateTab })
   const [stamp, setStamp] = useState(0)
   const [jump, setJump] = useState<WartungFocus | null>(null)
@@ -123,6 +136,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const [works, setWorks] = useState<WorkEntry[]>([])
   const [costItems, setCostItems] = useState<CostItem[]>([])
   const [damages, setDamages] = useState<Damage[]>([])
+  const [reminders, setReminders] = useState<CustomReminder[]>([])
   // Forderungen des Objekts (#1125), damit keine zweite angeboten wird; `null`, wenn sie sich nicht laden lassen
   const [claims, setClaims] = useState<TenantClaimView[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -144,12 +158,13 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const today = localToday()
 
   const fetchAll = useCallback(async (signal: AbortSignal) => {
-    const [eqs, ms, ws, cs, ds, tc] = await Promise.all([
+    const [eqs, ms, ws, cs, ds, rs, tc] = await Promise.all([
       api<Equipment[]>(withProperty('/api/equipment', propertyId), { signal }),
       api<Meter[]>(withProperty('/api/meters', propertyId), { signal }),
       api<WorkEntry[]>(withProperty('/api/works', propertyId), { signal }),
       api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
       api<Damage[]>(withProperty('/api/damages', propertyId), { signal }),
+      api<CustomReminder[]>(withProperty('/api/custom-reminders', propertyId), { signal }),
       api<TenantClaims>(withProperty('/api/tenant-claims', propertyId), { signal }).then((c) => tenantClaimsOf(c)?.claims ?? null, () => null),
     ])
     if (signal.aborted) return
@@ -158,6 +173,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     setWorks(ws)
     setCostItems(cs)
     setDamages(ds)
+    setReminders(rs)
     setClaims(tc)
   }, [propertyId])
   const { state, retry, reload } = useLoad(fetchAll)
@@ -198,6 +214,13 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     }
     onFocusDone?.()
   }, [focus, onFocusDone, state, works, damages, setView])
+  // Aus der globalen Suche: ein Dienstleister (#901)
+  useEffect(() => {
+    if (focus?.kind !== 'contractor') return
+    setView('dienstleister')
+    setContractorJump(focus.id)
+    onFocusDone?.()
+  }, [focus, onFocusDone, setView])
   // Aus der globalen Suche (#1060): ein Gerät im Reiter „Geräte“ mit seinem Fenster; ein ausgebautes blendet die
   // ausgebauten ein, sonst stünde das Fenster über einer Liste ohne seine Zeile.
   useEffect(() => {
@@ -303,7 +326,10 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const addDamage = () => setEditing({ kind: 'damage', damage: null })
   const addRequest = () => setEditing({ kind: 'damage', damage: null, as: 'request' })
   // An einer Meldung ist „damit erledigt“ vorbelegt (#893, E4), an einem Schaden nicht.
-  const workForDamage = (d: Damage) => setEditing({ kind: 'work', work: null, preset: { place: placeOfDamage(d), kind: 'repair', damageId: d.id, ...(d.kind === 'request' ? { damageDone: true as const } : {}) } })
+  const workForDamage = (d: Damage) => setEditing({ kind: 'work', work: null, preset: { place: placeOfDamage(d), kind: 'repair', damageId: d.id, ...(d.contractor ? { contractor: d.contractor } : {}), ...(d.kind === 'request' ? { damageDone: true as const } : {}) } })
+  // Ein künftiger Termin dazu (#1224), Titel und Ort vorbelegt.
+  const reminderForDamage = (d: Damage) => setEditing({ kind: 'reminder', reminder: null, preset: reminderPresetOf(d, ownTenancies, ownUnits) })
+  const openReminder = (id: string) => { const reminder = reminders.find((r) => r.id === id); if (reminder) setEditing({ kind: 'reminder', reminder }) }
   // „Erledigt“ an der Meldung (#893, E5): Stand erledigt mit heute, auf dem gesehenen Stand.
   // Fehler als Fehler (Durchsicht Soll 1); die Erfolgsmeldung nur, wenn wirklich gespeichert wurde.
   async function markDone(d: Damage) {
@@ -322,6 +348,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   }
   const damageAction = (d: Damage, action: DamageAction) => {
     if (action === 'work') workForDamage(d)
+    else if (action === 'reminder') reminderForDamage(d)
     else if (action === 'done') void markDone(d)
     else setEditing({ kind: 'document', subject: `d:${d.id}` })
   }
@@ -360,6 +387,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             <button className="btn" onClick={() => add(null)}>+ Gerät anlegen</button>
             {dwellings.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
           </>
+        ) : view === 'dienstleister' ? (
+          <button className="btn" onClick={() => setNewContractor((n) => n + 1)}>+ Dienstleister anlegen</button>
         ) : view === 'erledigt' && (
           <>
             <button className="btn" onClick={addWork}>+ Arbeit anlegen</button>
@@ -374,16 +403,21 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
           pins={saved} jump={requestsJump} onJumped={() => setRequestsJump(false)} />
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
           stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties}
-          onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} newReminder={newReminder} pins={saved} />
+          onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} newReminder={newReminder} pins={saved}
+          damages={damages} onOpenDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} onRemindersChanged={() => void reload()} />
       </TabPanel>
       <TabPanel idPrefix="wartung" id="erledigt" value={view} keepMounted>
         <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">
-          <WartungErledigt pins={saved} jump={historyJump} tenancies={ownTenancies} works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
+          <WartungErledigt reminders={reminders} onOpenReminder={openReminder} pins={saved} jump={historyJump} tenancies={ownTenancies} works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
-            onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} onDamageDone={(d) => void markDone(d)}
+            onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} onDamageReminder={reminderForDamage} onDamageDone={(d) => void markDone(d)}
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
             onCosts={onNavigate ? () => onNavigate('berichte:costsByUnit') : undefined} />
         </LoadGate>
+      </TabPanel>
+      <TabPanel idPrefix="wartung" id="dienstleister" value={view} keepMounted>
+        <WartungDienstleister active={view === 'dienstleister'} newContractor={newContractor} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()}
+          {...(settings ? { onLetter: (name: string) => setEditing({ kind: 'letter', name, work: null }) } : {})} />
       </TabPanel>
       <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>
       <LoadGate state={state} retry={retry} what="die Ausstattung">
@@ -480,9 +514,13 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       {editing?.kind === 'renew' && (
         <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
       )}
+      {editing?.kind === 'letter' && settings && (
+        <ContractorLetterDrawer name={editing.name} work={editing.work} units={ownUnits} property={property} settings={settings} onClose={() => setEditing(null)} />
+      )}
       {editing?.kind === 'work' && (
         <WorkDrawer key={editing.work?.id ?? 'new'} propertyId={propertyId} work={editing.work} preset={editing.preset} units={ownUnits} equipment={all}
           costItems={costItems} damages={damages} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
+          {...(settings ? { onLetter: (work: WorkEntry, name: string) => { void reload(); setEditing({ kind: 'letter', name, work }) } } : {})}
           onInvoice={onInvoice ? (work, refund) => {
             // Erst schließen (gespeichert ist schon), sonst fragte der Sprung „Ungespeicherte Änderungen verwerfen?“ (Browserprüfung)
             flushSync(() => setEditing(null))
@@ -497,7 +535,15 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
           tenancies={ownTenancies} works={editing.damage ? works.filter((w) => w.damageId === editing.damage?.id) : []} today={today}
           onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} onDeposit={onNavigate ? toDeposit : undefined} claim={claimWay}
           onOpenWork={(id) => { const work = works.find((w) => w.id === id); if (work) setEditing({ kind: 'work', work }) }}
+          reminders={editing.damage ? reminders.filter((r) => r.damageId === editing.damage?.id) : []}
+          onOpenReminder={openReminder}
+          onNewReminder={reminderForDamage}
           onNewWork={editing.damage ? () => { if (editing.damage) workForDamage(editing.damage) } : undefined} />
+      )}
+      {editing?.kind === 'reminder' && (
+        <ReminderDrawer key={editing.reminder?.id ?? 'new'} propertyId={propertyId} reminder={editing.reminder} preset={editing.preset} units={ownUnits} equipment={all} damages={damages}
+          multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => { setStamp((n) => n + 1); void reload() }}
+          onOpenDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} />
       )}
       {editing?.kind === 'document' && (
         <DocumentDrawer propertyId={propertyId} subjects={documentSubjects(editing.subject)} subject={editing.subject} today={today}

@@ -413,13 +413,15 @@ export async function documentViolations(db: Executor): Promise<string[]> {
 // Seitenleiste). Jeder Schritt hat eine neue Kennung (Abschluss, Versand eines Verlangens), eine Sperre gegen doppelte
 // Einträge braucht es deshalb nicht: Jede neue Fassung bekommt einen Eintrag. Vorschau und Druck rufen das nie. Ins
 // Steuer-ZIP kommt der Eintrag immer (als Zeile im Inhaltsverzeichnis, mit PDF auch als Datei).
-export type GeneratedRef = { kind: 'abrechnung' | 'schreiben', refId: string, at: string, tenancyId: string, date: string, title: string, target?: string }
+// Bezug: das Mietverhältnis, beim Brief an einen Dienstleister (#1228) die Arbeit oder das Objekt.
+// `inTaxZip`: ein freier Brief (#1226) gehört nicht zur Steuer, alles andere ohne Angabe schon.
+export type GeneratedRef = { kind: 'abrechnung' | 'schreiben', refId: string, at: string, tenancyId?: string, workId?: string, propertyId?: string, date: string, title: string, target?: string, inTaxZip?: boolean }
 
 export async function fileGenerated(db: Executor, ref: GeneratedRef): Promise<StoredDocument> {
   const generatedRef = `${ref.kind}:${ref.refId}:${ref.at}${ref.target ? `#${ref.target}` : ''}`
-  const subject = await resolveSubject(db, null, null, ref.tenancyId)
+  const subject = await resolveSubject(db, ref.propertyId ?? null, null, ref.tenancyId ?? null, null, ref.workId ?? null)
   const prepared = {
-    kind: ref.kind, subject, date: ref.date, title: ref.title.slice(0, DOCUMENT_TITLE_MAX), text: null, inTaxZip: true,
+    kind: ref.kind, subject, date: ref.date, title: ref.title.slice(0, DOCUMENT_TITLE_MAX), text: null, inTaxZip: ref.inTaxZip ?? true,
     retainUntil: null, permanent: defaultPermanent(ref.kind), validUntil: null,
   }
   return insertDocument(db, newId(), prepared, null, ref.at, generatedRef)

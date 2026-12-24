@@ -12,9 +12,12 @@
 // Raten (#1036): Ist eine Forderung in Raten vereinbart, ist nur die überfällige Rate einzufordern, der Rest gestundet
 // (`installmentOverdueCents` vom Server, wie bei der Nachzahlung in settlementReminder.ts); ohne überfällige Rate steht sie
 // nicht zur Wahl.
+import type { DemandLetterTexts } from '../../shared/demandLetterTexts.ts'
+import { epcText } from '../../shared/epcQr.ts'
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { fmtDate, fmtEuro } from './api'
-import { frameOf, reminderQr, whereOf, type Frame, type LetterInput } from './rentLetter'
+import { afterIntro, demandParts, demandPurpose, type DemandValues } from './demandLetter'
+import { demandValues, frameOf, purposeFits, reminderQr, whereOf, type Frame, type LetterInput } from './rentLetter'
 import type { PaymentQrData } from './paymentQr'
 import type { TenantClaimView } from './types'
 
@@ -35,7 +38,12 @@ export type ClaimLetter = Frame & {
   payment: string
   qr: PaymentQrData | null
   extra: string[]
-  closing: string
+  // #1225, wie in rentLetter.ts
+  lead: string | null
+  closing: string | null
+  purposeProblem: string | null
+  // #1225: was für die Platzhalter eingesetzt wird, für die Vorschau an den Feldern
+  values: DemandValues
 }
 type ClaimLetterInput = Pick<LetterInput, 'tenancy' | 'property' | 'unit' | 'units' | 'landlord' | 'today'> & {
   mode: ClaimLetterMode
@@ -43,6 +51,8 @@ type ClaimLetterInput = Pick<LetterInput, 'tenancy' | 'property' | 'unit' | 'uni
   payBy: string
   extra: string
   qr: boolean
+  // #1225: eigene Texte aus Vorlagen und diesem Schreiben
+  texts?: DemandLetterTexts
 }
 
 // Was ein Brief fordern kann: offen über 0 und nicht durch eine Abrechnung abgelöst, nur dieses Mietverhältnis; die
@@ -52,6 +62,38 @@ export const demandCents = (c: Pick<TenantClaimView, 'openCents' | 'installmentP
 export function claimLetterChoices(claims: readonly TenantClaimView[], tenancyId: string, first: string): TenantClaimView[] {
   const open = claims.filter((c) => c.tenancyId === tenancyId && demandCents(c) > 0 && !c.superseded)
   return [...open.filter((c) => c.designation === first), ...open.filter((c) => c.designation !== first)]
+}
+
+// Der Verwendungszweck (#1220): die Forderung mit Tag und die Wohnung, bei mehreren die Arten mit Tag. Satz und QR-Code nennen
+// denselben, deshalb nur Zeichen des QR-Codes und höchstens, was er fasst (140 Zeichen, mit vielen Umlauten weniger). Gekürzt
+// wird der Grund, nie Art, Tag oder Wohnung. An dieser Form erkennt der Kontoauszug die Forderung (server/src/bank/purposeClaims.ts).
+// `wrap` setzt ihn in den eigenen Zweck ein (#1225); passen muss das Ganze.
+function purposeOf(i: ClaimLetterInput, unitName: string, cents: number, wrap: (purpose: string) => string): string {
+  const unit = unitName.trim() !== '' && unitName !== '-' ? `, ${unitName.trim()}` : ''
+  const fitsAlone = purposeFits(i.landlord, cents)
+  const fits = (text: string): boolean => fitsAlone(wrap(text))
+  // Kurz „Mietrückstand“ statt „Mietrückstand aus einem anderen Programm“: Dem Mieter sagt der Zusatz nichts.
+  const kindOf = (c: TenantClaimView): string => (c.kind === 'arrears' ? 'Mietrückstand' : c.label.split(':')[0] ?? '')
+  const [only, second] = i.claims
+  let purpose = ''
+  if (only && !second) {
+    const day = ` vom ${fmtDate(only.date)}`
+    const head = only.label.endsWith(day) ? only.label.slice(0, -day.length) : only.label
+    // Ohne Zeichen, die der QR-Code kennt, bleibt vom Grund nichts; dann auch kein Doppelpunkt.
+    const reason = head.includes(':') ? epcText(head.slice(head.indexOf(':') + 1)) : ''
+    const kind = kindOf(only)
+    const letters = /[\p{L}\p{N}]/u.test(reason) ? [...reason] : []
+    purpose = epcText(`${kind}${letters.length > 0 ? `: ${reason}` : ''}${day}${unit}`)
+    for (let n = letters.length - 1; n > 0 && !fits(purpose); n--) {
+      purpose = epcText(`${kind}: ${letters.slice(0, n).join('').replace(/[\s.,;:-]+$/, '')}...${day}${unit}`)
+    }
+  } else {
+    purpose = epcText(`${i.claims.map((c) => `${kindOf(c)} vom ${fmtDate(c.date)}`).join(', ')}${unit}`)
+    if (!fits(purpose)) purpose = epcText(`Forderungen laut Schreiben vom ${fmtDate(i.today)}${unit}`)
+  }
+  // Nur bei einem überlangen Namen der Wohnung
+  while (!fitsAlone(purpose)) purpose = [...purpose].slice(0, -1).join('').trimEnd()
+  return purpose
 }
 
 export function claimLetter(i: ClaimLetterInput): ClaimLetter {
@@ -64,17 +106,24 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
   const open = dueOnly ? 'fälligen' : 'offenen'
   const name = i.landlord.landlordName.trim()
   const iban = normalizeIban(i.landlord.iban)
-  // Derselbe Zweck im Satz und im QR-Code.
-  const purpose = unitName.trim() !== '' && unitName !== '-' ? `Forderung, ${unitName.trim()}` : 'Forderung'
   const what = one ? (i.claims[0]?.label ?? 'Forderung') : 'Forderungen aus dem Mietverhältnis'
   const forWhere = where ? ` für ${where}` : ''
   const stand = `mit Stand vom ${fmtDate(i.today)}`
+  const kind = i.mode === 'reminder' ? 'claimReminder' : 'claimStatement'
+  const frame = frameOf(i)
+  const subject = `${i.mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung'}: ${what}${where ? `\n${where}` : ''}`
+  const values = demandValues(i, { subject, salutation: frame.salutation, unitName, claim: what, amount: total, payBy: i.payBy, purpose: '' })
+  const own = demandParts(kind, i.texts, values)
+  const { purpose, problem } = demandPurpose(kind, i.texts, values, (wrap) => purposeOf(i, unitName, totalCents, wrap), purposeFits(i.landlord, totalCents))
   return {
-    ...frameOf(i),
-    subject: `${i.mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung'}: ${what}${where ? `\n${where}` : ''}`,
-    intro: i.mode === 'reminder'
+    ...frame,
+    subject: own.subject,
+    salutation: own.salutation,
+    greeting: own.greeting,
+    lead: own.intro,
+    intro: afterIntro(own, i.mode === 'reminder'
       ? `aus dem Mietverhältnis${forWhere} ${one ? `ist ${stand} die folgende Forderung noch offen:` : `sind ${stand} die folgenden Forderungen noch offen:`}`
-      : `aus dem Mietverhältnis${forWhere} ${one ? `ist ${stand} die folgende Forderung offen:` : `sind ${stand} die folgenden Forderungen offen:`}`,
+      : `aus dem Mietverhältnis${forWhere} ${one ? `ist ${stand} die folgende Forderung offen:` : `sind ${stand} die folgenden Forderungen offen:`}`),
     rows: i.claims.map((c) => ({
       key: c.designation,
       label: c.installmentPlanId !== undefined ? `${c.label} (in Raten vereinbart${demandCents(c) < c.openCents ? `; weitere ${fmtEuro(c.openCents - demandCents(c))} sind gestundet und noch nicht fällig` : ''})` : c.label,
@@ -89,9 +138,9 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
       : `Bitte zahlen Sie den ${open} Betrag von ${total} bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
     qr: i.qr ? reminderQr(i.landlord, totalCents, purpose) : null,
     extra: i.extra.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p !== ''),
-    closing: i.mode === 'reminder'
-      ? 'Haben Sie den Betrag in den letzten Tagen schon gezahlt, ist dieses Schreiben damit erledigt. Fehlt hier eine Zahlung, geben Sie bitte kurz Bescheid.'
-      : 'Haben Sie Fragen zu dieser Aufstellung oder fehlt hier eine Zahlung, geben Sie bitte kurz Bescheid.',
+    closing: own.closing,
+    purposeProblem: problem,
+    values: { ...values, Zweck: purposeOf(i, unitName, totalCents, (x) => x) },
   }
 }
 

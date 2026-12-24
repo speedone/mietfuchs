@@ -4,9 +4,9 @@
 // Gemeinschaft“, „Sache der Mieter“, „Zur Information“ und Ausgeschaltetes eingeklappt darunter (`splitDutyGroups`). „Einstellen“ öffnet DutySettingsDrawer, ein Termin ReminderDrawer.
 // „Liste | Jahresplan“ (Entwurf 9.3) schaltet die Pflichten zwischen Gruppen und Jahresplan (YearPlan.tsx); die Wahl
 // merkt der Browser (`YEAR_PLAN_VIEW_KEY`), Voreinstellung Liste. Eigene Termine und Kalender stehen in beiden Ansichten,
-// gedruckt wird mit „Jahresplan drucken“ nur der Plan.
+// gedruckt wird mit „Jahresplan drucken“ nur der Plan. Erledigte eigene Termine stehen eingeklappt unter den offenen (#1221).
 // Ein Sprung aus „Demnächst fällig“ (`focus`) öffnet die Prüfung bzw. den Termin. Gruppen und Texte in dutyView.ts.
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { ActionMenu } from '../components/ActionMenu'
 import DisclosureButton from '../components/DisclosureButton'
@@ -23,11 +23,11 @@ import Term from '../components/Term'
 import { DUTY_LEVEL_TEXT, DUTY_SOON_DAYS, dutyGroups, reminderRows, type DutyGroupKey, type DutyLevel, type DutyRow, type ReminderRow } from '../dutyView'
 import { useOptionalProperty, withProperty } from '../property'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
-import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
+import type { CustomReminder, Damage, Equipment, Unit } from '../../../shared/types.ts'
 import { dutyDoneByWork } from '../../../shared/works.ts'
 import { useLoad } from '../useLoad'
 import { PlaceName } from '../tenancyFileContext'
-import { dutyTableRows, dutyTableSpec, mergeDuties, reminderTableSpec, shownDutyGroups, type DutyCard, type DutyTableRow } from '../maintenanceTable'
+import { dutyTableRows, dutyTableSpec, mergeDuties, reminderAbout, reminderTableSpec, shownDutyGroups, type DutyCard, type DutyTableRow } from '../maintenanceTable'
 import { splitDutyGroups } from '../maintenanceView'
 import { showsTools } from '../tableView'
 import { usePinned, useTableView, type TableView } from '../useTableView'
@@ -41,12 +41,13 @@ function storedPlanView(): YearPlanView {
 }
 
 const NO_PINS: readonly string[] = []
+const NO_DAMAGES: readonly Damage[] = []
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder' | 'row'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0, pins }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0, pins, damages = NO_DAMAGES, onOpenDamage, onDamageWork, onRemindersChanged }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -69,6 +70,12 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   newReminder?: number
   // Eben Gespeichertes aus den Fenstern der Seite bleibt zu sehen
   pins?: readonly string[]
+  // Meldungen und Schäden für die Termine dazu (#1224), mit dem Weg dorthin und zur Arbeit; die Seite öffnet das Fenster
+  damages?: readonly Damage[]
+  onOpenDamage?: (damage: Damage) => void
+  onDamageWork?: (damage: Damage) => void
+  // Ein Termin wurde gespeichert, erledigt oder gelöscht: Die Seite zeigt ihn auch an der Meldung.
+  onRemindersChanged?: () => void
 }) {
   const [planView, setPlanViewState] = useState<YearPlanView>(storedPlanView)
   // Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern (Durchsicht M3); erst die nächste Wahl gilt.
@@ -89,6 +96,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const [saved, setSaved] = useState<readonly string[]>([])
   // Von Hand aufgeklappte Gruppen; zugeklappte fehlen auf dem Blatt, und es sagt das.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
+  const [doneOpen, setDoneOpen] = useState(false)
+  const doneSummary = useRef<HTMLElement>(null)
+  const justSaved = useRef<string | null>(null)
   const propertyName = useOptionalProperty()?.properties.find((p) => p.id === propertyId)?.name ?? ''
 
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -135,7 +145,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       setNotice(item?.equipmentId ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
     } else {
       const reminder = reminders.find((r) => r.id === focus.id)
-      if (reminder) { reminderView.show(reminder.id); setEditing({ kind: 'reminder', reminder }) }
+      if (reminder) { reminderView.show(reminder.id); if (reminder.doneOn !== null) setDoneOpen(true); setEditing({ kind: 'reminder', reminder }) }
       setNotice(reminder ? '' : 'Diesen Termin gibt es nicht mehr. Wurde er gelöscht, holt ihn der Verlauf zurück.')
     }
     onFocusDone()
@@ -175,15 +185,35 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const reminderList = useMemo(() => (reminders && duties ? reminderRows(reminders, duties.today, {
     units: new Map(units.map((u) => [u.id, u.name])),
     equipment: new Map(equipment.map((e) => [e.id, e.label])),
-  }) : []), [reminders, duties, units, equipment])
+    damages,
+  }) : []), [reminders, duties, units, equipment, damages])
   const reminderView = useTableView({ id: 'termine', rows: reminderList, spec: reminderTableSpec })
   usePinned(reminderView, saved)
+  usePinned(reminderView, pins ?? NO_PINS)
   usePinned(found, pins ?? NO_PINS)
+  // Erledigte für sich, solange nichts eingegrenzt oder gruppiert ist (#1221); sonst stehen Treffer aus beiden offen da.
+  const splitReminders = !reminderView.result.narrowed && reminderView.groups() === null && reminderList.some((r) => r.done)
+  const doneReminders = splitReminders ? reminderView.rows.filter((r) => r.done) : []
+  const listedReminders = splitReminders ? reminderView.rows.filter((r) => !r.done) : reminderView.rows
+  // Auf dem Blatt wie oben: Zugeklapptes fehlt und wird genannt; ist nichts offen, ist alles darauf.
+  const doneClosed = splitReminders && !doneOpen && listedReminders.length > 0
+  const reminderSheet = !splitReminders ? {} : doneClosed
+    ? { sections: [{ title: null, rows: listedReminders }], leftOut: `Erledigt: ${doneReminders.length} ${doneReminders.length === 1 ? 'Termin' : 'Termine'}` }
+    : { sections: [{ title: 'Offen', rows: listedReminders }, { title: 'Erledigt', rows: doneReminders }] }
+  // Eben erledigt rückt die Zeile unter „Erledigt“; der Fokus ginge mit ihrem Knopf verloren.
+  useEffect(() => {
+    const id = justSaved.current
+    justSaved.current = null
+    if (id !== null && document.activeElement === document.body && reminders?.some((r) => r.id === id && r.doneOn !== null)) doneSummary.current?.focus()
+  }, [reminders])
   const renderReminder = (r: ReminderRow) => (
     <tr key={r.id} data-reminder={r.id} {...reminderView.rowProps(r.id, r.done ? 'muted' : undefined)}>
       <td data-label="Termin">
         {r.level !== 'neutral' && <><span className={BADGE[r.level]}>{DUTY_LEVEL_TEXT[r.level]}</span>{' '}</>}
         {r.title}
+        {r.damage && (onOpenDamage
+          ? <p className="m-0"><button type="button" className="btn small ghost" onClick={() => { reminderView.pin(r.id); if (r.damage) onOpenDamage(r.damage) }}>{reminderAbout(r)}</button></p>
+          : <p className="muted m-0">{reminderAbout(r)}</p>)}
         {r.reminder.note && <p className="muted m-0">{r.reminder.note}</p>}
       </td>
       <td data-label="Wann">{r.when}</td>
@@ -195,7 +225,20 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       </td>
     </tr>
   )
-  const done = (id?: string) => { setEditing(null); if (id !== undefined) setSaved([id]); void reload() }
+  const reminderTable = (label: string, rows: readonly ReminderRow[]) => (
+    <Table aria-label={label} className="stacked">
+      <thead>
+        <tr>
+          <SortHeader view={reminderView} column="title">Termin</SortHeader>
+          <SortHeader view={reminderView} column="when">Wann</SortHeader>
+          <SortHeader view={reminderView} column="detail">Wiederholung und Ort</SortHeader>
+          <th><span className="sr-only">Aktionen</span></th>
+        </tr>
+      </thead>
+      <tbody>{groupedRows(reminderView, 4, renderReminder, rows)}</tbody>
+    </Table>
+  )
+  const done = (id?: string) => { setEditing(null); if (id !== undefined) { setSaved([id]); justSaved.current = id } void reload(); if (editing?.kind === 'reminder') onRemindersChanged?.() }
   // Das Blatt zeigt, was dasteht: Zugeklapptes nennt es unter „Nicht auf dieser Liste“. Steht oben nichts, ist alles darauf.
   const closed = plain && top.length > 0 ? folded.filter((f) => !unfolded.has(f.group.key)) : []
   useEffect(() => {
@@ -259,20 +302,16 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
             ? <p className="muted m-0">Noch keine eigenen Termine; oben rechts mit „+ Termin anlegen“. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
             : (
               <>
-                <TableTools view={reminderView} noun={{ one: 'Termin', many: 'Termine', of: 'Terminen', none: 'Kein Termin' }} searchIn="Termin, Ort, Notiz" list={{ title: 'Eigene Termine' }} />
-                <div hidden={reminderView.noMatch}>
-                  <Table aria-label="Eigene Termine" className="stacked">
-                    <thead>
-                      <tr>
-                        <SortHeader view={reminderView} column="title">Termin</SortHeader>
-                        <SortHeader view={reminderView} column="when">Wann</SortHeader>
-                        <SortHeader view={reminderView} column="detail">Wiederholung und Ort</SortHeader>
-                        <th><span className="sr-only">Aktionen</span></th>
-                      </tr>
-                    </thead>
-                    <tbody>{groupedRows(reminderView, 4, renderReminder)}</tbody>
-                  </Table>
-                </div>
+                <TableTools view={reminderView} noun={{ one: 'Termin', many: 'Termine', of: 'Terminen', none: 'Kein Termin' }} searchIn="Termin, Ort, Notiz" list={{ title: 'Eigene Termine', ...reminderSheet }} />
+                {listedReminders.length === 0
+                  ? <p className="muted">Kein eigener Termin ist offen.</p>
+                  : <div hidden={reminderView.noMatch}>{reminderTable('Eigene Termine', listedReminders)}</div>}
+                {splitReminders && (
+                  <details data-reminder-fold open={doneOpen} onToggle={(e) => setDoneOpen(e.currentTarget.open)}>
+                    <summary ref={doneSummary}>{`Erledigt (${doneReminders.length})`}</summary>
+                    {reminderTable('Erledigte Termine', doneReminders)}
+                  </details>
+                )}
               </>
             )}
         </Card>
@@ -283,7 +322,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       )}
       {editing?.kind === 'reminder' && (
         <ReminderDrawer key={editing.reminder?.id ?? 'new'} propertyId={propertyId} reminder={editing.reminder} units={units}
-          equipment={equipment} multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
+          equipment={equipment} damages={damages} multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => { void reload(); onRemindersChanged?.() }}
+          onOpenDamage={onOpenDamage && ((d) => { setEditing(null); onOpenDamage(d) })} onDamageWork={onDamageWork && ((d) => { setEditing(null); onDamageWork(d) })} />
       )}
     </>
   )

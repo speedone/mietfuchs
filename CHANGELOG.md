@@ -8,6 +8,36 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Dienstleister: Der neue Reiter „Dienstleister“ auf „Ausstattung & Wartung“ hält Handwerker, Wartungsfirmen und Hausmeister für
+  alle Objekte fest, mit Gewerk, Ansprechpartner, Telefon, Notdienst, E-Mail, Anschrift, Ihrer Kundennummer und Notiz; nur der Name
+  ist Pflicht. Schon erfasste Handwerker und Rechnungssteller übernehmen Sie mit einem Klick. An Arbeit, Schaden und Meldung
+  schlägt Mietfuchs die Namen vor und zeigt Telefon und Notdienst gleich darunter, die Eingabe bleibt frei. An Schaden und
+  Meldung ist das Feld „Beauftragt“ neu ([#901](https://github.com/speedone/mietfuchs/issues/901)).
+- Brief an einen Dienstleister, etwa eine Reklamation: „Brief schreiben …“ steht an jedem Dienstleister und an der Arbeit. Ihre
+  Kundennummer steht im Kopf; aus einer Arbeit heraus setzt Mietfuchs Art, Tag, Ort, Beschreibung und die Nummer der verknüpften
+  E-Rechnung ein, aber nichts über den Mieter. Der Brief liegt auf Wunsch an der Arbeit in den Unterlagen
+  ([#1228](https://github.com/speedone/mietfuchs/issues/1228)).
+- Freie Briefe an einen Mieter: „Brief schreiben …“ steht am Mietverhältnis unter „Mehr“ und in seiner Akte. Betreff und Text
+  sind frei, Briefkopf, Anschrift und Anrede setzt Mietfuchs ein, auch nach dem Auszug, mit Platzhaltern für Name, Wohnung,
+  Objekt und Datum und mit Vorschau. Eigene Briefe speichern Sie als Vorlage. Der gedruckte Brief liegt auf Wunsch in den
+  Unterlagen des Mieters und lässt sich dort wieder öffnen und drucken
+  ([#1226](https://github.com/speedone/mietfuchs/issues/1226)).
+- „Brief an mehrere Mieter …“ unter „Stammdaten“, Reiter „Mietverhältnisse“: Empfänger ankreuzen oder das ganze Objekt wählen,
+  jeder Mieter bekommt einen eigenen Brief mit seiner Anschrift und Anrede, im Programmfenster je Mieter eine PDF. Wem eine
+  Angabe fehlt, steht vor dem Druck da ([#1227](https://github.com/speedone/mietfuchs/issues/1227)).
+- Eigene Texte für Zahlungserinnerungen und das Schreiben zur Forderung: Betreff, Anrede, ein Absatz am Anfang, Verwendungszweck,
+  Schluss und Gruß lassen sich frei formulieren, mit Platzhaltern für Mieter, Wohnung, Objekt, Forderung, Betrag, Zahlungsziel und
+  Datum und mit Vorschau. Die Vorlage für alle Objekte steht in den Einstellungen unter „Vorlagen für Schreiben“, eine für ein
+  Objekt oder nur für einen Druck im Druckfenster unter „Texte des Schreibens ändern“. Tabelle, Beträge, Zahlungsziel und
+  Bankverbindung bleiben fest; Text und QR-Code nennen denselben Verwendungszweck. Ohne eigene Texte druckt jedes Schreiben wie bisher,
+  mit einer Ausnahme: Endet die Anrede auf „!“, „.“ oder „?“, beginnt der Text danach groß, auch bei einer eigenen Anrede am
+  Mietverhältnis wie „Hallo Erika!“ ([#1225](https://github.com/speedone/mietfuchs/issues/1225)).
+- Termin zu einer Meldung oder einem Schaden: „Termin anlegen“ im Menü und im Fenster belegt Titel und Ort vor. Die Meldung nennt
+  ihre Termine, der Termin nennt die Meldung, und von beiden Seiten führt ein Klick zur anderen; auch ein vorhandener
+  Termin lässt sich zuordnen, und „Erledigt & Schäden“ zeigt den offenen Termin an der Zeile. Haken Sie den Termin ab,
+  bleibt die Meldung offen, und Mietfuchs bietet an, die Arbeit einzutragen. Wird die Meldung gelöscht, bleibt der Termin.
+  Was im Titel des Termins steht, steht auch im Kalender; erkennt Mietfuchs im Titel der Meldung einen Namen, schlägt es
+  einen neutralen Titel vor ([#1224](https://github.com/speedone/mietfuchs/issues/1224)).
 - Akten für Mieter, Wohnung und Objekt: Ein Klick auf den Namen öffnet rechts ein Fenster mit allem dazu. Oben steht, was offen
   ist, auch Einwendungen, überfällige Prüfungen und Termine; darunter Eckdaten, Notiz, Verlauf und Dokumente. Beim Mieter kommt die Kaution
   dazu, bei der Wohnung ihre Mieter, Zimmer, Schlüssel, Zähler mit letzter Ablesung und Ausstattung, beim Objekt alle
@@ -24,7 +54,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#699](https://github.com/speedone/mietfuchs/issues/699)).
 - Einwendungen gegen die Abrechnung: Widerspricht ein Mieter, tragen Sie auf der Seite Abrechnung ein, wann seine
   Einwendung einging, ob sie offen oder erledigt ist, und auf Wunsch eine Notiz. Offene stehen im Cockpit und unter
-  „Demnächst fällig“, auch nachdem Sie die Abrechnung wieder geöffnet haben. Kam eine Einwendung nach dem Ende der
+  „Demnächst fällig“, auch nachdem Sie die Abrechnung wieder geöffnet haben; der Verlauf in der Akte des Mieters nennt auch
+  die erledigten. Kam eine Einwendung nach dem Ende der
   Einwendungsfrist, nennt Mietfuchs sie vermutlich verspätet, mit der Ausnahme aus § 556 Abs. 3 Satz 6 BGB; fällt das Ende
   auf ein Wochenende oder einen Feiertag, erst nach dem nächsten Werktag. An den Beträgen ändert ein
   Eintrag nichts ([#1016](https://github.com/speedone/mietfuchs/issues/1016)).
@@ -32,14 +63,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietrendite vor Kosten, für ein oder mehrere Objekte, zum Drucken und als CSV-Datei. Mit den Kaufnebenkosten kommt die
   Mietrendite nach Kosten dazu. Der Geldfluss vor Finanzierung und vor Einkommensteuer stellt mehrere Jahre nebeneinander:
   die Zahlungen aus dem Mietkonto und die Kosten der Steuerübersicht, jede Abweichung davon in einer eigenen Zeile. Erfasste
-  Zinsen und Raten nimmt er als „Vermutlich Finanzierung“ heraus und nennt jede Position. Den Kaufpreis tragen Sie freiwillig
+  Zinsen und Raten nimmt er als „Vermutlich Finanzierung“ heraus und nennt jede Position. Jahre, für die nichts erfasst ist,
+  stehen mit einem Strich und dem Grund da, nicht mit 0 %. Den Kaufpreis tragen Sie freiwillig
   unter „Objekt bearbeiten“ im Abschnitt „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten und, wenn Sie einen Teil selbst
   nutzen, den Kaufpreis des vermieteten Teils. Ohne Kaufpreis steht ein Strich. Abrechnung, Mietkonto und Steuer ändern
   sich nicht ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
-  tragen Sie frei ein. Sie stehen danach in der Liste der Wohnungen und auf der Karte „Objekt“, auch in Suche, Druck und CSV-Datei
-  ([#1198](https://github.com/speedone/mietfuchs/issues/1198)).
+  tragen Sie frei ein. Sie stehen danach auf der Karte „Objekt“ und in der Liste der Wohnungen, auch in der Suche der Liste, im
+  Druck und in der CSV-Datei ([#1198](https://github.com/speedone/mietfuchs/issues/1198)).
 - Leerstandsmiete je Wohnung: Unter „Wohnung bearbeiten“ tragen Sie freiwillig ein, was die Wohnung leer im Monat bringen
   könnte, auch mehrere Beträge mit „gültig ab“. Der Bericht „Leerstand und Mietausfall“ schätzt damit statt mit der letzten
   Miete, auch wenn es vorher keinen Mieter gab, und nennt je Zeile, womit er gerechnet hat. Ohne Eintrag bleibt alles wie
@@ -49,6 +81,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnisses, Zahlungserinnerungen, Schreiben zur Forderung und Ratenvereinbarung. Neben jeder Liste und jedem
   Bericht steht dafür „Als PDF …“. Im Browser geht das weiter über den Druckdialog
   ([#1150](https://github.com/speedone/mietfuchs/issues/1150)).
+- Programmfenster: „Als PDF speichern …“ steht jetzt auch bei Steuerübersicht, Jahresplan, Ableseformular, monatlicher
+  Verbrauchsinformation, CO₂-Angaben für den Messdienst, Ableseergebnis und E-Rechnung. Der Druck
+  schlägt dabei überall einen passenden Dateinamen vor, auch im Browser
+  ([#1195](https://github.com/speedone/mietfuchs/issues/1195)).
 - Übergabe der Kaution an den Erwerber: Haben Sie das Objekt als verkauft oder übertragen archiviert, buchen Sie im
   Fenster „Kaution führen“ mit „Übergabe erfassen“, dass Sie die Kaution weitergegeben haben. Bis dahin trägt sie die
   Marke „noch dem Erwerber zu übergeben“ (bisher „dem Erwerber übergeben“). Danach steht sie nicht mehr unter „etwas zu
@@ -56,9 +92,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Rückzahlung. Den Ausgang im Kontoauszug ordnen Sie mit „Kaution an den Erwerber übergeben“ zu. Haben Sie die Übergabe
   früher als Rückzahlung gebucht, stellen Sie sie mit „Bearbeiten“ um. Ihre Haftung bleibt, falls der Mieter die Kaution
   vom Erwerber nicht bekommt (§ 566a BGB); das sagt Mietfuchs dazu. Endete das Mietverhältnis vor dem Übergang, fragt
-  Mietfuchs vorher nach, und „Was offen bleibt“ beim Archivieren nennt dafür jetzt beide Fälle: Selbst abrechnen Sie,
-  wenn der Mieter vor der Eintragung des Erwerbers im Grundbuch ausgezogen ist (BGH, Urteil vom 04.04.2007, VIII ZR
-  219/06) ([#1169](https://github.com/speedone/mietfuchs/issues/1169)).
+  Mietfuchs vorher nach, und „Was offen bleibt“ beim Archivieren nennt dafür jetzt beide Fälle: Ist der Mieter vor der
+  Eintragung des Erwerbers im Grundbuch ausgezogen, rechnen Sie selbst mit ihm ab (BGH, Urteil vom 04.04.2007, VIII ZR
+  219/06); wohnte er da noch dort, tritt nach überwiegender Ansicht der Erwerber ein ([#1169](https://github.com/speedone/mietfuchs/issues/1169)).
 - Bescheinigung nach § 35a EStG, nach Art getrennt: Neben dem Lohnanteil einer Kostenposition wählen Sie die „Art der
   Arbeitskosten“ (haushaltsnahe Dienstleistung, Handwerkerleistung oder sozialversicherungspflichtige Beschäftigung).
   Mietfuchs schlägt sie nach Kostenart und Beschreibung vor, wo das Schreiben des Bundesfinanzministeriums vom 09.11.2016 (geändert
@@ -69,6 +105,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   `labor35aKind` je Zeile und `total35aByKind` je Mieter, im CSV-Export als letzte die Spalte „Art nach § 35a“, jeweils nur, wenn eine
   Art angegeben ist, und in der CSV-Datei der Kostenliste als letzte die Spalte „Art der Arbeitskosten“
   ([#698](https://github.com/speedone/mietfuchs/issues/698)).
+- Vermieter auf Berichten und Listen: Mit dem neuen Haken „Vermieter auf Berichten und Listen nennen“ in der Karte
+  „Vermieter & Zahlung“ stehen Name und Anschrift im Kopf jedes Berichts und jeder Liste, die Sie drucken oder als PDF
+  speichern, auch auf Steuerübersicht und Jahresplan. Handelt das Blatt von Objekten verschiedener Vermieter, nennt es alle Namen und die
+  Anschrift nur, wenn sie für alle gleich ist; hat ein Objekt einen eigenen Vermieter ohne Anschrift, steht nur dessen Name da. Ohne den
+  Haken bleibt alles wie bisher
+  ([#1223](https://github.com/speedone/mietfuchs/issues/1223)).
 
 ### Geändert
 
@@ -77,9 +119,24 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
 - Zur Abrechnungsfrist steht nach dem Versand statt „Frist gewahrt“ jetzt „rechtzeitig versendet“ mit dem Hinweis, dass der
   Zugang beim Mieter zählt; den kennt Mietfuchs nicht ([#699](https://github.com/speedone/mietfuchs/issues/699)).
+- Meldung, Schaden, Arbeit und Termin: „Wo“ nennt nur noch das Haus und die Wohnungen. Hat der gewählte Ort Ausstattung,
+  steht darunter „Gerät (optional)“ mit genau diesen Geräten, bei einer Arbeit am Haus auch „Alle Rauchwarnmelder (6)“.
+  Bisher standen sämtliche Geräte aller Wohnungen in einer langen Auswahl. Eingetragene Geräte bleiben erhalten
+  ([#1222](https://github.com/speedone/mietfuchs/issues/1222)).
 
 ### Behoben
 
+- Eigener Termin an einem Gerät: Kommt das Gerät in eine andere Wohnung, zieht der Termin mit. Bisher blieb er bei der alten
+  Wohnung stehen und verschwand, wenn sie gelöscht wurde ([#1238](https://github.com/speedone/mietfuchs/issues/1238)).
+- Kurz nach Mitternacht (im Winter bis 1 Uhr, im Sommer bis 2 Uhr) hielt Mietfuchs an vielen Stellen noch den Vortag für
+  heute. Eine am neuen Tag erledigte Prüfung oder Arbeit wies es als „in der Zukunft“ ab, eine Rechnung mit Umsatzsteuer
+  und „abgeschlossen am“ trugen das Datum des Vortags, und am 1. Januar galt die Abrechnungsfrist noch nicht als
+  abgelaufen. Jetzt zählt überall die Ortszeit des Rechners. Die Beträge abgeschlossener Abrechnungen ändern sich nicht. Das Docker-Image rechnet dafür mit deutscher Zeit; eine andere stellen Sie mit der Umgebungsvariablen `TZ` ein
+  ([#1231](https://github.com/speedone/mietfuchs/issues/1231)).
+- Objekt archivieren: „Was offen bleibt“ nennt jetzt auch offene Einwendungen, noch nicht versandte getrennte
+  Heizkostenabrechnungen und die Mieter, an die eine Abrechnung noch nicht versandt ist. Ein offener Posten sagt, aus welcher
+  Abrechnung er stammt. Lässt sich die Liste nicht laden, steht dort eine Fehlermeldung statt „Nichts Offenes gefunden.“
+  ([#1230](https://github.com/speedone/mietfuchs/issues/1230)).
 - „Stand des Mietverhältnisses“ und die Warnung beim Verrechnen der Kaution: Eine nicht gezahlte Vorauszahlung, die ganz
   oder zum Teil schon im Ergebnis einer Abrechnung steckt, zählt nicht mehr zusätzlich als offene Miete
   ([#1213](https://github.com/speedone/mietfuchs/issues/1213)).
@@ -98,6 +155,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#698](https://github.com/speedone/mietfuchs/issues/698)).
 - Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
   ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
+- Programmfenster: Lädt die Seite neu, während „Als PDF speichern …“ schreibt, stand bisher die neu geladene Seite unter dem
+  gewählten Namen in der Datei. Jetzt schreibt Mietfuchs dann nichts und sagt es
+  ([#1235](https://github.com/speedone/mietfuchs/issues/1235)).
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
@@ -120,13 +180,23 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Tilgung und Raten auch die Seite Steuer weisen darauf hin
   ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
 - Eine Stadtverwaltung als Absender macht aus Grundsteuer oder Abwasser keine Verwaltungskosten mehr, und Zinsen oder Kontoführung
-  des Rücklagenkontos gelten nicht mehr als Zuführung zur Erhaltungsrücklage; Zinsen auf Kaution oder Tagesgeld schlägt es nicht
-  als Kosten vor
+  des Rücklagenkontos gelten nicht mehr als Zuführung zur Erhaltungsrücklage; Zinsen auf Kaution oder Tagesgeld schlägt
+  Mietfuchs nicht als Kosten vor
   ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
 - Anleitung, Seite Steuer und der Bericht zum Überschuss sagen jetzt dasselbe zu Schuldzinsen: Eine eigene Kostenart gibt es
   nicht; als „Nicht umlagefähig“ erfasst zählen sie zu den Werbungskosten, in der Gruppe „Verwaltung & Instandhaltung“. Bei
   verbilligter Vermietung kürzen Sie nur die Zinsen selbst, die nicht unter den Kosten stehen
   ([#1209](https://github.com/speedone/mietfuchs/issues/1209)).
+- Schreiben zur Forderung und Zahlungserinnerung dazu: Der Verwendungszweck nennt jetzt die Forderung, etwa „Schlüssel:
+  Haustürschlüssel verloren vom 03.11.2026, EG links“ statt „Forderung, EG links“, im Text und im QR-Code gleich. Bei mehreren
+  stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung
+  vor, auch bei Raten, und nicht als Miete, wenn der Grund „Miete November 2026“ heißt; nie mehr, als offen ist. Miete und
+  Forderung in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht
+  ([#1220](https://github.com/speedone/mietfuchs/issues/1220)).
+- Ausstattung & Wartung, Reiter „Anstehend“: Erledigte eigene Termine stehen jetzt eingeklappt unter den offenen, etwa
+  „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappen Sie die erledigten auf,
+  kommen sie mit. Suche und Filter finden sie weiterhin
+  ([#1221](https://github.com/speedone/mietfuchs/issues/1221)).
 
 ## [0.28.0] – 2026-12-23
 

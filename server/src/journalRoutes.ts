@@ -100,6 +100,13 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'DELETE /api/custom-reminders/:id': s('Termin gelöscht', 'custom_reminders'),
   'POST /api/custom-reminders/:id/done': s('Termin erledigt', 'custom_reminders'),
   // Gespeicherte Ansichten der Berichte (#1147)
+  'POST /api/letter-templates': s('Briefvorlage gespeichert', 'free_letter_templates'),
+  'PUT /api/letter-templates/:id': s('Briefvorlage geändert', 'free_letter_templates'),
+  'DELETE /api/letter-templates/:id': s('Briefvorlage gelöscht', 'free_letter_templates'),
+  'POST /api/contractors': s('Dienstleister angelegt', 'contractors'),
+  'PUT /api/contractors/:id': s('Dienstleister geändert', 'contractors'),
+  'DELETE /api/contractors/:id': s('Dienstleister gelöscht', 'contractors'),
+  'POST /api/letters': s('Brief in den Unterlagen abgelegt', 'documents'),
   'POST /api/report-views': s('Ansicht gespeichert', 'report_views'),
   'PUT /api/report-views/:id': s('Ansicht geändert', 'report_views'),
   'DELETE /api/report-views/:id': s('Ansicht gelöscht', 'report_views'),
@@ -171,6 +178,8 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/properties/:id/letter-texts': s('Texte des Anschreibens für das Objekt geändert'),
   'PUT /api/rent-letter-texts/:kind': s('Texte des Schreibens zur Mieterhöhung geändert'),
   'PUT /api/properties/:id/rent-letter-texts/:kind': s('Texte des Schreibens zur Mieterhöhung für das Objekt geändert'),
+  'PUT /api/demand-letter-texts/:kind': s('Texte eines Schreibens an Mieter geändert'),
+  'PUT /api/properties/:id/demand-letter-texts/:kind': s('Texte eines Schreibens an Mieter für das Objekt geändert'),
   // #415, Teil 2b: Logo und Briefpapier; Dateien kommen mit derselben Anfrage (hochladen, ersetzen, entfernen).
   'PUT /api/letter-design': s('Logo und Briefpapier geändert'),
   'PUT /api/properties/:id/letter-design': s('Logo und Briefpapier für das Objekt geändert', 'properties'),

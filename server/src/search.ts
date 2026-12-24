@@ -6,7 +6,7 @@
 // Datenbank, damit der Test der Leistung (500 Wohnungen in 50 Objekten) ohne Server läuft. Welche Felder je Art
 // durchsucht werden, steht im Entwurf, Abschnitt 1; Seiten, Einstellungen und Lexikon sucht der Client selbst.
 import { compareText } from '../../shared/apportion.ts'
-import type { CostItem, Damage, Equipment, Meter, Payment, Property, StoredDocument, Tenancy, UploadInfo, Unit } from '../../shared/types.ts'
+import type { Contractor, CostItem, Damage, Equipment, Meter, Payment, Property, StoredDocument, Tenancy, UploadInfo, Unit } from '../../shared/types.ts'
 import { centsSearchText, dateSearchText, foldSearch, matchTier, SEARCH_DATA_KINDS, SEARCH_LIMIT, SEARCH_MIN_LENGTH, searchWords, type SearchDataKind, type SearchGroup, type SearchHit, type SearchResponse } from '../../shared/search.ts'
 import { meterTypeLabel } from '../../shared/wording.ts'
 import { DOCUMENT_KIND_LABELS } from '../../shared/documents.ts'
@@ -26,8 +26,10 @@ export type SearchSource = {
   loans?: { id: string; label: string; lender: string | null; propertyIds: readonly string[] }[]
   uploads: Pick<UploadInfo, 'file' | 'originalName' | 'propertyId' | 'year' | 'invoiceDate' | 'kind' | 'serial'>[]
   documents: Pick<StoredDocument, 'id' | 'propertyId' | 'unitId' | 'tenancyId' | 'subjectLabel' | 'kind' | 'date' | 'title' | 'text'>[]
+  // #901: für den ganzen Bestand, ohne Objekt
+  contractors?: Contractor[]
   equipment: Pick<Equipment, 'id' | 'propertyId' | 'unitId' | 'kind' | 'label'>[]
-  damages: Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'title' | 'description' | 'noticedOn'>[]
+  damages: Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'title' | 'description' | 'noticedOn' | 'contractor'>[]
   // Die Positionen, an denen Belege hängen, wenn sie nicht selbst in diesem Index stehen (Teil `uploads`, searchIndex.ts)
   invoiceItems?: Pick<CostItem, 'propertyId' | 'category' | 'invoiceFile'>[]
   // #1120: Objekte und Wohnungen nur zum Nachschlagen (Name des Objekts, Wohnung am Schaden), ohne eigene Treffer. Die
@@ -104,7 +106,10 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
     add('document', d.id, d.propertyId, d.title, join(DOCUMENT_KIND_LABELS[d.kind] ?? d.kind, d.subjectLabel), d.text ?? '', { date: d.date })
   }
   for (const e of src.equipment) add('equipment', e.id, e.propertyId, e.label, join(kindSpec(e.kind).label, e.unitId ? unitName(e.unitId) : 'Haus'), '')
-  for (const d of src.damages) add('damage', d.id, d.propertyId, d.title, join('Schaden', d.unitId ? unitName(d.unitId) : 'Haus'), d.description ?? '', { date: d.noticedOn })
+  for (const c of src.contractors ?? []) {
+    add('contractor', c.id, null, c.name, join(c.trade, c.contactPerson, c.phone), [c.address, c.email, c.emergencyPhone, c.customerNumber, c.note].filter(Boolean).join(' '))
+  }
+  for (const d of src.damages) add('damage', d.id, d.propertyId, d.title, join('Schaden', d.unitId ? unitName(d.unitId) : 'Haus'), [d.description, d.contractor].filter(Boolean).join(' '), { date: d.noticedOn })
   for (const l of src.loans ?? []) {
     const places = l.propertyIds.map((id): Place => ({ propertyId: id, propertyName: properties.get(id)?.name ?? null, ...(properties.get(id)?.archivedOn ? { archived: true as const } : {}) }))
     add('loan', l.id, l.propertyIds[0] ?? null, l.label, join('Darlehen', l.lender), places.map((p: Place) => p.propertyName ?? '').join(' '))

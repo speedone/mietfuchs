@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "43ef5741-601e-41ca-9e37-bc9e15786d47",
+  "id": "300a087e-e6d2-40fd-b645-f694733397fc",
   "prevId": "e2180e2e-8271-4bc4-a8dc-bf7f3942744b",
   "tables": {
     "ai_slots": {
@@ -9459,27 +9459,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "purchase_price_cents": {
-          "name": "purchase_price_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "purchase_costs_cents": {
-          "name": "purchase_costs_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "rented_purchase_price_cents": {
-          "name": "rented_purchase_price_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "archived_on": {
           "name": "archived_on",
           "type": "text",
@@ -10725,6 +10704,13 @@
         },
         "print_tenant_number": {
           "name": "print_tenant_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "print_landlord": {
+          "name": "print_landlord",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

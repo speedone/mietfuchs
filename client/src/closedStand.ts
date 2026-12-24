@@ -6,6 +6,7 @@
 //
 // Auch die Rückfrage vor „Wieder öffnen“ steht hier (`reopenQuestion`): Sie sagt vorher, was es bedeutet, mit denselben
 // Rechtsaussagen wie die Seite Abrechnung (`deviationView`, `deadlineView`); eine neue Aussage zum Recht kommt nicht dazu.
+import { dayOfStamp } from '../../shared/today.ts'
 import { dispatchText, groupsText, namesOf, type DispatchTenant } from './dispatchView'
 import { dispatchOverview } from '../../shared/sentAt.ts'
 import { fmtDate, fmtEuro } from './api'
@@ -93,7 +94,7 @@ export function deviationSentence(cmp: SettlementComparison | undefined): string
 // `doc`: „Abrechnung“ oder bei einer getrennten Heizkostenabrechnung „Heizkostenabrechnung“.
 // `statements`: für den Versand je Mieter (#699); ohne sie zählt das gemeinsame Datum.
 export function standTitle(label: string, closed: NonNullable<Settlement['closed']>, doc = 'Abrechnung', statements: readonly DispatchTenant[] = []): string {
-  const at = `abgeschlossen am ${fmtDate(closed.closedAt.slice(0, 10))}`
+  const at = `abgeschlossen am ${fmtDate(dayOfStamp(closed.closedAt))}`
   return `${doc} ${label} ${at}, ${dispatchText(dispatchOverview(closed, statements))}`
 }
 

@@ -17,7 +17,7 @@ const equipment: Equipment[] = [
 ]
 const damages = nr(6).map((i): Damage => ({
   id: `s${i}`, propertyId: 'p1', unitId: `u${i}`, equipmentId: null, tenancyId: null, noticedOn: `2026-03-0${i}`, reportedBy: null, title: `Vorfall ${i}`, description: null,
-  cause: 'unknown', insurance: null, status: i === 1 ? 'done' : 'open', doneOn: i === 1 ? '2026-03-20' : null, kind: i > 4 ? 'request' : null,
+  cause: 'unknown', insurance: null, status: i === 1 ? 'done' : 'open', doneOn: i === 1 ? '2026-03-20' : null, kind: i > 4 ? 'request' : null, contractor: null,
 }))
 const works = nr(6).map((i): WorkEntry => ({
   id: `w${i}`, propertyId: 'p1', unitId: `u${i}`, equipmentId: null, dutyKey: null, kind: 'repair', doneOn: `2026-02-0${i}`, contractor: null, byCommunity: false,
@@ -170,4 +170,91 @@ test('Prüfungen drucken: nur, was offen dasteht; zugeklapptes nennt das Blatt m
   const second = await print()
   expect(second).toContain('Pflicht 7')
   expect(second).not.toContain('Nicht auf dieser Liste')
+})
+
+// #1221: Offene Termine stehen in der Liste, erledigte eingeklappt darunter; Blatt und Datei folgen dem.
+const termin = (id: string, doneOn: string | null) => ({ id, propertyId: 'p1', unitId: null, equipmentId: null, title: `Termin ${id}`, dueOn: '2026-06-01', repeatMonths: null, doneOn, note: null })
+const withReminders = (list: unknown[]) => {
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (url.startsWith('/api/custom-reminders') ? new Response(JSON.stringify(list), { status: 200, headers: { 'content-type': 'application/json' } }) : inner(url, init)))
+}
+const SIX = [...nr(3).map((i) => termin(`offen${i}`, null)), ...nr(3).map((i) => termin(`fertig${i}`, `2026-02-0${i}`))]
+const remindersCard = async () => within((await screen.findByRole('heading', { name: 'Eigene Termine' })).closest<HTMLElement>('.card') ?? expect.fail('Karte fehlt'))
+const doneFold = () => document.querySelector<HTMLDetailsElement>('[data-reminder-fold]')
+const printReminders = async () => {
+  vi.stubGlobal('print', vi.fn())
+  fireEvent.click((await remindersCard()).getByRole('button', { name: 'Liste drucken' }))
+  const text = (await waitFor(() => document.querySelector<HTMLElement>('.list-print') ?? expect.fail('Blatt fehlt'))).textContent ?? ''
+  await waitFor(() => expect(window.print).toHaveBeenCalled())
+  window.dispatchEvent(new Event('afterprint'))
+  fireEvent.pointerDown(document.body)
+  await waitFor(() => expect(document.querySelector('.list-print')).toBeNull())
+  return text
+}
+
+test('#1221: drei offene und drei erledigte Termine: erledigte eingeklappt, das Blatt zeigt nur die offenen und nennt den Rest', async () => {
+  withReminders(SIX)
+  const panel = await openTab('Anstehend')
+  expect(shownRows(await panel.findByRole('table', { name: 'Eigene Termine' }))).toHaveLength(3)
+  expect(doneFold()?.open).toBe(false)
+  expect(doneFold()?.querySelector('summary')?.textContent).toBe('Erledigt (3)')
+  const first = await printReminders()
+  expect(first).toContain('Termin offen1')
+  expect(first).not.toContain('Termin fertig1')
+  expect(first).toContain('Nicht auf dieser ListeErledigt: 3 Termine')
+  const fold = doneFold() ?? expect.fail('Gruppe fehlt')
+  fold.open = true
+  fireEvent(fold, new Event('toggle'))
+  expect(shownRows(within(fold).getByRole('table', { name: 'Erledigte Termine' }))).toHaveLength(3)
+  const second = await printReminders()
+  expect(second).toContain('Termin fertig1')
+  expect(second).not.toContain('Nicht auf dieser Liste')
+})
+
+test('#1221: die Suche zeigt Treffer unter den erledigten offen da', async () => {
+  withReminders([...SIX, ...nr(5).map((i) => termin(`weitere${i}`, null))])
+  await openTab('Anstehend')
+  const card = await remindersCard()
+  fireEvent.change(card.getByRole('searchbox'), { target: { value: 'fertig2' } })
+  await waitFor(() => expect(doneFold()).toBeNull())
+  expect(shownRows(card.getByRole('table', { name: 'Eigene Termine' })).map((r) => r.dataset.reminder)).toEqual(['fertig2'])
+})
+
+test('#1221: nur erledigte Termine: Die Karte sagt, dass nichts offen ist, und druckt sie; ohne erledigte sieht sie aus wie bisher', async () => {
+  withReminders(SIX.slice(3))
+  const panel = await openTab('Anstehend')
+  expect(await panel.findByText('Kein eigener Termin ist offen.')).toBeTruthy()
+  expect(panel.queryByRole('table', { name: 'Eigene Termine' })).toBeNull()
+  expect(doneFold()?.open).toBe(false)
+  expect(await printReminders()).toContain('Termin fertig1')
+  cleanup()
+  withReminders(SIX.slice(0, 3))
+  const other = await openTab('Anstehend')
+  expect(shownRows(await other.findByRole('table', { name: 'Eigene Termine' }))).toHaveLength(3)
+  expect(doneFold()).toBeNull()
+})
+
+test('#1221: Sprung zu einem erledigten Termin klappt auf', async () => {
+  withReminders(SIX)
+  render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'reminder', id: 'fertig2' }} onFocusDone={() => {}} /></UIProvider>)
+  await screen.findByRole('dialog', { name: 'Termin fertig2 bearbeiten' })
+  await waitFor(() => expect(doneFold()?.open).toBe(true))
+})
+
+test('#1221: eben erledigt rückt der Termin unter „Erledigt“, und der Fokus steht dort', async () => {
+  const list = [termin('offen1', null), termin('offen2', null)]
+  withReminders(list)
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.includes('/offen1/done')) return inner(url, init)
+    list[0] = termin('offen1', '2026-04-20')
+    return new Response(JSON.stringify(list[0]), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  const panel = await openTab('Anstehend')
+  const edit = await panel.findByRole('button', { name: '✎ Bearbeiten: Termin offen1' })
+  edit.focus()
+  fireEvent.click(edit)
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Erledigt' }))
+  await waitFor(() => expect(doneFold()?.querySelector('summary')?.textContent).toBe('Erledigt (1)'))
+  await waitFor(() => expect(document.activeElement).toBe(doneFold()?.querySelector('summary')))
 })

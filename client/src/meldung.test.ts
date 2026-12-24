@@ -15,7 +15,7 @@ import { GUIDES } from '../../shared/guides.ts'
 const TODAY = '2026-12-05'
 const entry = (patch: Partial<Damage> = {}): Damage => ({
   id: 'm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: null,
-  title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', ...patch,
+  title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', contractor: null, ...patch,
 })
 
 describe('Meldung: Formular', () => {

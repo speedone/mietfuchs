@@ -26,8 +26,10 @@ type Exception = {
   reason: string
 }
 
-// Leer seit #281: Die Art einer Zahlung im Mietkonto ist mit dem Monat laut Verwendungszweck ein Entwurf.
-const EXCEPTIONS: Exception[] = []
+// Seit #281 speichert kein Feld mehr sofort: Die Art einer Zahlung im Mietkonto ist mit dem Monat laut Verwendungszweck ein Entwurf.
+const EXCEPTIONS: Exception[] = [
+  { file: './components/FreeLetterDrawer.tsx', via: 'choose', count: 1, reason: 'Erlaubt: „Womit beginnen?“ liest einen abgelegten Brief (GET) als Entwurf ins Fenster und speichert nichts (#1226).' },
+]
 
 const files = Object.keys(sources).filter((f) => f.endsWith('.tsx'))
 const keyOf = (file: string, via: string) => `${file} → ${via}`

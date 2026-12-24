@@ -20,6 +20,7 @@ import { loadStanding } from '../standingLoad'
 import { defaultPayBy, formerAddressText, payByProblem, remindable, REMINDER_IBAN_MISSING } from '../settlementReminder'
 import type { EffectiveLandlord, EntranceUnit } from '../../../shared/landlord.ts'
 import type { Property, RentStatementView, SettlementClaim, Tenancy } from '../types'
+import DemandLetterTextsSection, { demandTextProblems, demandTextsOf, emptyDemandTexts, useDemandTemplates, type DemandOwnTexts } from './DemandLetterTexts'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import Field from './Field'
@@ -54,10 +55,10 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
   onClose: () => void
 }) {
   const today = localToday()
-  const [choice, setChoice] = useState<{ kind: Kind; payBy: string; extra: string; qr: boolean }>(() => ({ kind: start, payBy: defaultPayBy(today), extra: '', qr: qrDefault }))
+  const [choice, setChoice] = useState<{ kind: Kind; payBy: string; extra: string; qr: boolean; texts: DemandOwnTexts }>(() => ({ kind: start, payBy: defaultPayBy(today), extra: '', qr: qrDefault, texts: emptyDemandTexts('rentReminder') }))
   const [view, setView] = useState<RentStatementView | null>(null)
   const [error, setError] = useState('')
-  const errors = useFormError<'payBy'>()
+  const errors = useFormError<string>()
   // Bis zur Antwort gilt das Briefpapier als vorhanden, damit die Warnungen nicht kurz aufblinken (wie im Fenster „Kaution“).
   const [paper, setPaper] = useState<boolean | null>(null)
   const [paperSkipped, setPaperSkipped] = useState(false)
@@ -99,6 +100,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
   // Was auf dem Blatt anders steht, als der Vermieter es auf der Seite sieht, und was er dafür tun kann.
   const notSent = standing === null ? [] : unsentLabels({ tenancy, ...standing })
   const noRent = standing !== null && !standing.view.statement.recording.rentRecorded && property?.rentElsewhereFrom === undefined && tenancy.start <= today
+  const templates = useDemandTemplates(choice.kind === 'reminder' ? 'rentReminder' : null, propertyId)
   const qrReason = reminderQrReason(landlord)
   const problem = payByProblem(choice.payBy, today)
   const ownClaims = claims.filter((c) => c.tenancyId === tenancy.id)
@@ -107,7 +109,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
     : view === null ? null
     : choice.kind === 'statement'
       ? { kind: 'statement', letter: rentStatementLetter({ tenancy, property, unit, units, landlord, view, today, claims: ownClaims }) }
-      : { kind: 'reminder', letter: rentReminderLetter({ tenancy, property, unit, units, landlord, view, today, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null }) }
+      : { kind: 'reminder', letter: rentReminderLetter({ tenancy, property, unit, units, landlord, view, today, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null, texts: demandTextsOf(templates, choice.texts) }) }
   const unitName = (view ?? standing?.view)?.statement.unitName ?? ''
   const former = formerAddressText(tenancy, unitName, today)
   const openClaim = ownClaims.find(remindable)
@@ -123,13 +125,14 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
         : choice.kind === 'reminder' && view.reminder.totalCents <= 0 ? 'Aus fälligen Monaten ist nichts offen; es gibt nichts zu erinnern.'
           // Integrationsdurchsicht 0.21 S1: ganz ausgeglichen mit nachgezahlten Vorauszahlungen (#790)
           : choice.kind === 'reminder' && offset && offset.remainingCents <= 0 ? `Der Rückstand gleicht sich ganz mit nachgezahlten Vorauszahlungen aus ${offsetSources} aus; es gibt nichts zu erinnern.`
-            : null
+            : templates?.blocked ?? null
   function print(output: PrintOutput) {
     if (blocked !== null || letter === null) return
-    if (choice.kind === 'reminder' && problem !== null) {
-      errors.report([{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }])
-      return
-    }
+    const problems = letter.kind !== 'reminder' ? [] : [
+      ...(problem === null ? [] : [{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }]),
+      ...demandTextProblems('rentReminder', choice.texts, letter.letter.purposeProblem),
+    ]
+    if (problems.length > 0) { errors.report(problems); return }
     errors.clear()
     setPrinting({ view: letter, output })
   }
@@ -171,7 +174,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
           <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>
             <input type="date" value={choice.payBy} onChange={(e) => setChoice({ ...choice, payBy: e.target.value })} />
           </Field>
-          <p className="muted m-0">Der Brief nennt die offenen Monate mit Fälligkeit und Betrag und bittet um Zahlung bis zu diesem Tag. Kosten, Zinsen oder Folgen nennt er nicht; ob und wann ein Mieter in Verzug ist, prüft Mietfuchs nicht. Vorauszahlungen, die das Mietkonto als nicht mehr einzeln einforderbar führt, stehen nicht darin.</p>
+          <p className="muted m-0">Der Brief nennt die offenen Monate mit Fälligkeit und Betrag und bittet um Zahlung bis zu diesem Tag. Kosten, Zinsen oder Folgen nennt er von sich aus nicht; ob und wann ein Mieter in Verzug ist, prüft Mietfuchs nicht. Vorauszahlungen, die das Mietkonto als nicht mehr einzeln einforderbar führt, stehen nicht darin.</p>
           <Field label="Zusätzlicher Absatz" hint="Steht unter der Bitte um Zahlung. Er gilt nur für diesen Druck und wird nicht gespeichert.">
             <textarea rows={4} value={choice.extra} onChange={(e) => setChoice({ ...choice, extra: e.target.value })} />
           </Field>
@@ -180,6 +183,8 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
               onChange={(e) => setChoice({ ...choice, qr: e.target.checked })} />
             <span>QR-Code zum Bezahlen mitdrucken{qrReason !== null && <span id="rent-letter-qr-reason" className="muted"> {qrReason}</span>}</span>
           </label>
+          {templates && letter?.kind === 'reminder' && <DemandLetterTextsSection state={templates} propertyId={propertyId} own={choice.texts} values={letter.letter.values} errors={errors}
+            onChange={(f) => setChoice((c) => ({ ...c, texts: f(c.texts) }))} />}
           {offset && offset.remainingCents > 0 && <p className="m-0">{`Mit diesem Schreiben verrechnen Sie ${fmtEuro(offset.cents)} des Guthabens mit dem Rückstand. Zahlen Sie diesen Betrag danach nicht zusätzlich aus.`}</p>}
           {landlord.iban.trim() === '' && <NoticeBox level="warning" title={IBAN_MISSING_TITLE} action={REMINDER_IBAN_MISSING} />}
           {openClaim && <p className="muted m-0">{`${openClaim.dueCents > 0 ? 'Die offene Nachzahlung' : `Der zurückzufordernde Betrag`} aus der ${openClaim.label}${openClaim.dueCents < 0 ? ' (zu viel ausgezahltes Guthaben)' : openClaim.dueCents === 0 ? ' (zu viel ausgezahlt)' : ''} steht nicht in diesem Brief; dafür gibt es „Zahlungserinnerung drucken …“ in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“.`}</p>}

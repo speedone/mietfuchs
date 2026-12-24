@@ -28,7 +28,7 @@ test('Offene Meldungen und „Erledigt & Schäden“: die Einheit, am Haus das O
   expect(opened).toEqual([{ unitId: 'eg', propertyId: 'p', name: 'Wohnung EG' }, { propertyId: 'p', name: 'Ganzes Haus' }])
   cleanup()
   const work = { id: 'w', propertyId: 'p', unitId: 'eg', equipmentId: null, damageId: null, dutyKey: null, dutyEquipmentIds: [], kind: 'repair', description: 'Hahn', contractor: null, note: null, doneOn: '2026-05-01', costItemIds: [], byCommunity: false } as unknown as WorkEntry
-  show(<WartungErledigt works={[work]} damages={[damage('Dach', { unitId: null })]} units={units} equipment={[]} costItems={[]} onNewWork={none} onNewDamage={none} onEditWork={none} onWorkDocument={none} onEditDamage={none} onDamageWork={none} onDamageDone={none} onDamageDocument={none} />)
+  show(<WartungErledigt works={[work]} damages={[damage('Dach', { unitId: null })]} units={units} equipment={[]} costItems={[]} onNewWork={none} onNewDamage={none} onEditWork={none} onWorkDocument={none} onEditDamage={none} onDamageWork={none} onDamageReminder={none} onDamageDone={none} onDamageDocument={none} />)
   click('Wohnung EG'); click('Ganzes Haus')
   expect(opened).toHaveLength(2)
 })

@@ -30,7 +30,7 @@ function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = fa
   return cockpitChecklist({
     settings: { landlordName: 'Erika Beispiel', landlordAddress: '', iban: '', paymentDeadlineDays: 30 } as Settings, property, view, settlement,
     units: [unit], tenancies, costItems: costs?.items(view.at) ?? [], meters: [], consumption: [], heatingList: [], plants: costs?.plants ?? [], uploadFiles: null, bookedFiles: new Map(),
-    steps: sent?.steps ?? null, claims: sent?.claims ?? null, upcoming, today: sent?.today ?? TODAY, nowMs: Date.parse(`${sent?.today ?? TODAY}T10:00:00Z`),
+    steps: sent?.steps ?? null, claims: sent?.claims ?? null, upcoming, today: sent?.today ?? TODAY,
   })
 }
 

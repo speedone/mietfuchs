@@ -97,7 +97,7 @@ CREATE TABLE `loans` (
 	CONSTRAINT "loans_amount_valid" CHECK("amount_cents" IS NULL OR (typeof("amount_cents") = 'integer' AND "amount_cents" > 0 AND "amount_cents" <= 100000000000)),
 	CONSTRAINT "loans_paid_out_on_valid" CHECK("paid_out_on" IS NULL OR "paid_out_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
 	CONSTRAINT "loans_first_payment_on_valid" CHECK("first_payment_on" IS NULL OR "first_payment_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-	CONSTRAINT "loans_first_payment_after_payout" CHECK("paid_out_on" IS NULL OR "first_payment_on" IS NULL OR "first_payment_on" >= "paid_out_on"),
+	CONSTRAINT "loans_first_payment_order_valid" CHECK("paid_out_on" IS NULL OR "first_payment_on" IS NULL OR "first_payment_on" >= "paid_out_on"),
 	CONSTRAINT "loans_ends_on_valid" CHECK("ends_on" IS NULL OR "ends_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
 	CONSTRAINT "loans_term_valid" CHECK("paid_out_on" IS NULL OR "ends_on" IS NULL OR "ends_on" >= "paid_out_on"),
 	CONSTRAINT "loans_note_valid" CHECK("note" IS NULL OR length("note") <= 2000)

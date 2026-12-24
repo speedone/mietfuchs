@@ -8,8 +8,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { eq as sqlEq } from 'drizzle-orm'
 import { insertReminder, reminderViolations } from '../src/db/customReminders.ts'
+import { insertDamage } from '../src/db/damages.ts'
 import { createEntity, createProperty, crossPropertyViolations } from '../src/db/repository.ts'
-import { units } from '../src/db/schema.ts'
+import { customReminders, units } from '../src/db/schema.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { propertyDuties, type DutyListInput } from '../src/duties.ts'
 import { calendarUid, upcomingDeadlines, type UpcomingInput } from '../src/upcomingDeadlines.ts'
@@ -26,7 +27,7 @@ const listInput = (over: Partial<DutyListInput> = {}): DutyListInput => ({
 })
 const find = (list: readonly DutyListItem[], id: string): DutyListItem => list.find((d) => d.id === id) ?? assert.fail(`${id} fehlt: ${list.map((d) => d.id).join(', ')}`)
 const reminder = (over: Partial<CustomReminder> = {}): CustomReminder => ({
-  id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2026-12-20', anchorDay: 20, repeatMonths: null, note: null, doneOn: null, ...over,
+  id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2026-12-20', anchorDay: 20, repeatMonths: null, note: null, doneOn: null, damageId: null, ...over,
 })
 const upcoming = (over: Partial<UpcomingInput> = {}): UpcomingInput => ({
   rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], ...over,
@@ -242,6 +243,12 @@ test('Eigene Termine: Verweis auf eine Wohnung eines anderen Objekts meldet cros
     assert.deepEqual(await opened.read(reminderViolations), ['Der Termin „Dachrinne reinigen“ verweist auf eine Wohnung oder Ausstattung eines anderen Objekts.'])
     const befunde = await opened.read(crossPropertyViolations)
     assert.ok(befunde.some((b) => /Termin „Dachrinne reinigen“/.test(b)), befunde.join('\n'))
+    // Ebenso ein Termin zu einer Meldung des anderen Objekts (#1224)
+    await opened.write(async (db) => {
+      await insertDamage(db, 'd1', 'objekt-2', { title: 'Zaun', noticedOn: '2026-12-01' }, '2026-12-05')
+      await db.update(customReminders).set({ damageId: 'd1', unitId: null }).where(sqlEq(customReminders.id, 'r1'))
+    })
+    assert.deepEqual(await opened.read(reminderViolations), ['Der Termin „Dachrinne reinigen“ verweist auf eine Meldung oder einen Schaden eines anderen Objekts.'])
   } finally {
     opened.close()
     fs.rmSync(dataDir, { recursive: true, force: true })

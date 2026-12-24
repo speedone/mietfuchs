@@ -128,7 +128,7 @@ export function wastePrint(parts: readonly WastePart[], several: boolean, year: 
   const filled = parts.filter((p) => p.report.groups.length > 0)
   const missing = wasteMissing(parts, year, several)
   return {
-    title: `Müllmeldung ${year}`, facts: missing.length > 0 && several ? facts.map((f) => (f.label === 'Objekte' ? { ...f, value: `${filled.length} von ${chosen}` } : f)) : facts, rows: [],
+    title: `Müllmeldung ${year}`, about: filled.map((p) => p.id), facts: missing.length > 0 && several ? facts.map((f) => (f.label === 'Objekte' ? { ...f, value: `${filled.length} von ${chosen}` } : f)) : facts, rows: [],
     columns: [{ label: 'Einheit' }, ...WASTE_MONTHS.map((label) => ({ label, num: true as const, wraps: true as const })), { label: 'Personen\u00admonate', num: true, wraps: true }],
     sections: filled.map(({ name, report: r }): PrintSection => ({
       // Steht im Tabellenkopf und damit auf jeder Seite: Jedes Blatt geht für sich an die Gemeinde

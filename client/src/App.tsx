@@ -12,6 +12,7 @@ import LoginDialog, { SessionWarning, type LoginResult } from './components/Logi
 import { watchSession, type SessionWatch } from './sessionWatch'
 import Anmeldung from './pages/Anmeldung'
 import Einrichtung from './pages/Einrichtung'
+import { SheetLandlordProvider } from './sheetLandlord'
 import { PeriodProvider, usePeriod, useSetCalendarYear, useSwitchTo } from './period'
 import { PeriodSelect } from './components/PeriodSelect'
 import { PropertyProvider, PropertySwitcher, useProperty, useSwitchProperty, withProperty } from './property'
@@ -907,6 +908,7 @@ function Shell() {
           </nav>
         )}
         <Fragment key={`${propertyId ?? ''}:${periodKeyNow}:${remount}`}>
+        <SheetLandlordProvider settings={settings}>
         {/* Wirft die Seite beim Zeichnen (#1134), bleiben Seitenleiste und Kopf; Wechsel von Seite, Objekt und Zeitraum setzt zurück */}
         <PageErrorBoundary resetKey={tab} place={tabLabel(tab)} onRetry={() => setLostFocus((n) => n + 1)}>
         <ViewJumpProvider value={viewJump} onDone={viewJumpDone}>
@@ -938,7 +940,7 @@ function Shell() {
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} focus={focus} onFocusDone={clearFocus} />}
         {tab === 'berichte' && <MobileContextSetter value={setViewContext}><Berichte units={units} tenancies={tenancies} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} /></MobileContextSetter>}
-        {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
+        {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} settings={settings} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} onOpenClaim={(propertyId, year) => void openLedger(propertyId, year, TENANT_CLAIMS_TARGET)} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
@@ -961,6 +963,7 @@ function Shell() {
         </>}
         </ViewJumpProvider>
         </PageErrorBoundary>
+        </SheetLandlordProvider>
         </Fragment>
         {/* Außerhalb der je Objekt und Jahr neu aufgestellten Seite: Die Leiste bleibt zwischen zwei Schritten dieselbe
             und behält den Fokus auf „Nächster Schritt“. */}

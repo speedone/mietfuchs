@@ -6,11 +6,11 @@ import { api, fmtDate } from '../api'
 import { documentKindFor, subjectOptions } from '../documentForm'
 import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
-import { INCOMPLETE_ANSWER, loadOpenObjections, loadStanding } from '../standingLoad'
+import { INCOMPLETE_ANSWER, loadStanding } from '../standingLoad'
 import { FILE_ELSEWHERE, fileDepositText, fileFacts, fileHistory, fileLedgerYear, fileOpenItems, fileRentNote, type FileJump, type TenancyFileInput } from '../tenancyFile'
 import { PropertyName, UnitName, type TenancyFileTarget } from '../tenancyFileContext'
 import { tenancyUnitWord } from '../tenancyModel'
-import type { Damage, RentIncrease, StoredDocument, WorkEntry } from '../../../shared/types.ts'
+import type { Damage, RentIncrease, StoredDocument, TenancyObjection, WorkEntry } from '../../../shared/types.ts'
 import type { Tenancy, Unit } from '../types'
 import { isFresh, useLoad } from '../useLoad'
 import DocumentDrawer from './DocumentDrawer'
@@ -45,11 +45,11 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
   }, [tenancyId, propertyId])
   const loadData = useCallback(async (signal: AbortSignal) => {
     const [standing, objections, increases, damages, works] = await Promise.all([
-      loadStanding(tenancyId, propertyId, today, signal), loadOpenObjections(propertyId, signal),
+      loadStanding(tenancyId, propertyId, today, signal), api<TenancyObjection[]>(withProperty(`/api/tenancies/${encodeURIComponent(tenancyId)}/objections`, propertyId), { signal }),
       api<RentIncrease[]>(withProperty(`/api/tenancies/${encodeURIComponent(tenancyId)}/rent-increases`, propertyId), { signal }), api<Damage[]>(withProperty('/api/damages', propertyId), { signal }),
       api<WorkEntry[]>(withProperty('/api/works', propertyId), { signal }),
     ])
-    if (![increases, damages, works].every((x) => Array.isArray(x))) throw new Error(INCOMPLETE_ANSWER)
+    if (![objections, increases, damages, works].every((x) => Array.isArray(x))) throw new Error(INCOMPLETE_ANSWER)
     if (!signal.aborted) setData({ ...standing, objections, increases, damages, works })
   }, [tenancyId, propertyId, today])
   const loadDocs = useCallback(async (signal: AbortSignal) => {
@@ -141,7 +141,12 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
               </section>
             )}
             <section aria-label="Dokumente" className="field-group">
-              <CardHeader level={3} title={isFresh(docLoad.state) ? `Dokumente (${docs.length})` : 'Dokumente'} aside={<button type="button" className="btn small secondary" onClick={() => setAdding(true)}>+ Dokument anlegen</button>} />
+              <CardHeader level={3} title={isFresh(docLoad.state) ? `Dokumente (${docs.length})` : 'Dokumente'} aside={(
+                <span className="flex flex-wrap gap-2">
+                  <button type="button" className="btn small secondary" onClick={() => onJump({ label: '', target: 'stammdaten', focus: { kind: 'letter', tenancyId } })}>Brief schreiben …</button>
+                  <button type="button" className="btn small secondary" onClick={() => setAdding(true)}>+ Dokument anlegen</button>
+                </span>
+              )} />
               <LoadGate state={docLoad.state} retry={docLoad.retry} what="die Dokumente">
                 {docs.length === 0
                   ? <p className="muted">Noch keine Dokumente zu diesem Mietverhältnis, etwa Mietvertrag, Übergabeprotokoll oder Schriftwechsel.</p>

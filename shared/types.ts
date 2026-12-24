@@ -484,6 +484,26 @@ export type RentEquipmentGroup = 'fittings' | 'devices'
 export type RentLetterEquipment = { group: RentEquipmentGroup; label: string; text: string; byTenant?: true; atHouse?: true }
 export type RentLetterBlock = 'subject' | 'salutation' | 'intro' | 'closing' | 'greeting'
 export type RentLetterTexts = Partial<Record<RentLetterBlock, string>>
+// Eigene Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225, shared/demandLetterTexts.ts).
+// Freie Briefe (#1226, #1227, #1228): für wen, welche Texte, und der fertige Brief, wie er gedruckt wurde.
+export type FreeLetterAudience = 'tenant' | 'contractor'
+export type FreeLetterBlock = 'subject' | 'salutation' | 'body' | 'greeting'
+export type FreeLetterTexts = Record<FreeLetterBlock, string>
+export type FreeLetterTemplate = { id: string; audience: FreeLetterAudience; name: string } & FreeLetterTexts
+export type FreeLetterContent = FreeLetterTexts & {
+  head: { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: { label: string | null; value: string }[] }
+  signature: string
+}
+// An wen ein abgelegter Brief ging (#1228). Nur danach wird er als Ausgangstext angeboten, nie nach dem Bezug in den Unterlagen:
+// Der verliert das Mietverhältnis, wenn es gelöscht wird. Ohne sicheren Empfänger wird nichts angeboten.
+export type LetterAddressee = { audience: 'tenant'; tenancyId: string } | { audience: 'contractor'; id: string | null; name: string }
+// `texts`: der Text mit Platzhaltern, aus dem er entstand. Nur damit beginnt ein neuer Brief oder eine Vorlage; der fertige Text
+// nennt schon einen bestimmten Mieter. Beim Ablegen für den ganzen Lauf einmal, gespeichert an jedem Brief.
+export type FiledLetterContent = FreeLetterContent & { addressee?: LetterAddressee; texts?: FreeLetterTexts }
+export type FiledLetterRef = { id: string; title: string; date: string }
+
+export type DemandLetterKind = 'rentReminder' | 'settlementReminder' | 'claimStatement' | 'claimReminder'
+export type DemandLetterBlock = 'subject' | 'salutation' | 'intro' | 'purpose' | 'closing' | 'greeting'
 // Die Vorlagen, wie `GET /api/rent-letter-texts` sie liefert: Vorgaben von Mietfuchs, Vorlage für alle Objekte, die des
 // Objekts (`null` ohne Objekt in der Anfrage).
 export type RentLetterTemplates = {
@@ -2003,6 +2023,8 @@ export type Settings = {
   printFooter?: boolean // Fußzeile mit Kontakt und Bank (#415, Teil 2, Standard: nein)
   printPaymentQr?: boolean // QR-Code zum Bezahlen bei Nachzahlung (#624, Standard: nein); nur Druck, nicht eingefroren
   printTenantNumber?: boolean // Mieternummer auf Brief und Aufstellung (#1011, Standard: nein); nur Druck, nicht eingefroren
+  // Vermieter mit Anschrift im Kopf gedruckter Berichte und Listen (#1223, Standard: nein); `sheetLandlord` in shared/landlord.ts
+  printLandlord?: boolean
   // Anschrift („Straße, PLZ Ort“) und Kontakt (Telefon, E-Mail) des Vermieters (#415, Teil 2): Rücksendeangabe
   // und Fußzeile des Briefs. Ohne Anschrift steht dort wie bisher die Adresse des Objekts.
   landlordAddress?: string
@@ -2505,6 +2527,7 @@ export type EquipmentDutySetting = {
 // Ein eigener Termin (#801, PR 4, Entwurf 9.2, `custom_reminders`): am Objekt, an einer Wohnung oder einem Gerät, oder
 // für alle Objekte (`propertyId` null, dann ohne Wohnung und Gerät). `repeatMonths` (1 bis 120) lässt „Erledigt“ den
 // Termin weiterrücken, auf den Tag `anchorDay` bzw. den Monatsletzten; ohne Wiederholung setzt „Erledigt“ `doneOn`.
+// `damageId` (#1224): die Meldung oder der Schaden desselben Objekts, für den der Termin steht; er schließt sie nie von selbst.
 export type CustomReminder = {
   id: string
   propertyId: string | null
@@ -2516,6 +2539,7 @@ export type CustomReminder = {
   repeatMonths: number | null
   note: string | null
   doneOn: string | null
+  damageId: string | null
 }
 
 // Eine gespeicherte Ansicht der Seite „Berichte“ (#1147, `report_views`): ein Bericht samt Auswahl unter einem Namen des Nutzers,
@@ -2591,7 +2615,27 @@ export type Damage = {
   status: DamageStatus
   doneOn: string | null
   kind: DamageKind | null
+  // #901: wer beauftragt ist, freier Text wie an der Arbeit
+  contractor: string | null
 }
+
+// Dienstleister (#901, shared/contractors.ts), für den ganzen Bestand
+export type Contractor = {
+  id: string
+  name: string
+  trade: string | null
+  contactPerson: string | null
+  address: string | null
+  phone: string | null
+  emergencyPhone: string | null
+  email: string | null
+  // Die Nummer, unter der die Firma den Vermieter führt
+  customerNumber: string | null
+  note: string | null
+}
+// `suggestions`: Namen, die an Arbeiten, Schäden und Meldungen schon stehen, ohne die angelegten;
+// `vendors` die, die nur als Rechnungssteller an Kosten stehen (Versorger, Versicherung), und nicht noch einmal in `suggestions`
+export type ContractorList = { contractors: Contractor[]; suggestions: string[]; vendors: string[] }
 
 // Die Summe für die 15-%-Grenze nach § 6 Abs. 1 Nr. 1a EStG (#261, #801 PR 7, Entwurf 8.3), gerechnet vom Server
 // (server/src/taxAcquisition.ts), nur mit Anschaffungskosten des Gebäudes und Eigentumsübergang bzw. Kaufvertrag am
@@ -4528,6 +4572,8 @@ export type SettlementObjection = {
 // welche gilt, sagt der Tag des Eingangs (`versionFor` in shared/objection.ts)
 export type ObjectionVersion = Pick<SettlementObjection, 'deadline' | 'lastDay' | 'earlier'> & { sentAt: string }
 export type ObjectionTenant = Pick<SettlementObjection, 'tenancyId' | 'tenantName'> & { versions: ObjectionVersion[] }
+// Eine Einwendung in der Akte ihres Mieters, offen oder erledigt; die übrigen Felder wie `openObjection` in „Demnächst fällig“
+export type TenancyObjection = Omit<Extract<UpcomingDeadline, { kind: 'openObjection' }>, 'kind'> & { status: ObjectionStatus }
 export type SettlementObjections = { objections: SettlementObjection[]; tenants: ObjectionTenant[] }
 
 export type HeatingPeriodRef = { plantId: string; period: SettlementPeriod }

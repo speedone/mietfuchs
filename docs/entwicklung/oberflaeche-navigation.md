@@ -163,11 +163,15 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Umsatzsteuer, und nur aus der Besitzzeit (`ownedWindow`, `rentTransferFrom`). Geteilt und addiert wird einmal in
   shared/propertyReturn.ts, für Ansicht, Blatt und Datei: Beträge, nie Prozente, und ohne Kaufpreis zählt ein Objekt auch mit seiner Miete
   nicht. Der Kaufpreis des vermieteten Teils gilt für die letzte Aufteilung mit Eigennutzung; war sie anders oder wechselt sie im Jahr, steht
-  der Grund statt einer Rendite. Jahre ohne Mietverhältnis seit dem Kauf zählen mit 0 €, Jahre mit einem Mietverhältnis ohne
-  Kaltmiete fehlen; was der Summe fehlt, nennt sie (`invariant-rendite.test.ts`). Gelesen werden die Angaben nur hier. Weitere Kennzahlen bekommen Spalten am Ende.
+  der Grund statt einer Rendite. Vor dem ersten Mietverhältnis zählt ein Jahr nur mit einer
+  Erfassung (Zahlung oder Kostenposition, `ownCosts`; was nur vor dem Übergang floss, zählt nicht) als Leerstand mit 0 €, sonst ist die Miete unbekannt (`noTenancy`, ebenso `noRent` bei
+  einem Mietverhältnis ohne Kaltmiete) und das Objekt zählt in der Summe nirgends; `mergeGaps` fasst solche Jahre für die Ansicht zusammen, die
+  Datei nennt jedes. Was der Summe fehlt, nennt sie (`invariant-rendite.test.ts`). Gelesen werden die Angaben nur hier. Weitere Kennzahlen bekommen Spalten am Ende.
   Der **Geldfluss** ([cashFlow.ts](../../server/src/cashFlow.ts)) zerlegt je Jahr den gemerkten Bericht der Steuer (`taxReportOf`) in Zeilen, statt
   neu zu rechnen: Ausgang sind `income.paidCents` und `expenses.totalCents`, jede Position steht in genau einer Zeile
-  (`invariant-geldfluss.test.ts`). Finanzierung erkennt nur der Text (`looksLikeFinancing`), deshalb mit Betrag und Sprung zur Position.
+  (`invariant-geldfluss.test.ts`). Finanzierung erkennt nur der Text (`looksLikeFinancing`, mit eigenen Mustern, die den
+  Vorschlag der Kostenart nicht ändern), deshalb mit Betrag und Sprung zur Position. Geld vor dem Übergang beim Kauf hat seine Zeile und sein
+  Jahr, zählt aber nicht: Wer gezahlt hat, weiß Mietfuchs nicht. Hinweise kürzen lange Namenslisten (`nameList`), die Datei nennt alle.
   Zeilen, Summen und Sätze stehen in [shared/cashFlow.ts](../../shared/cashFlow.ts), die Tabellen in
   [cashFlowView.ts](../../client/src/cashFlowView.ts). Eine neue Zeile gehört in `INCOME_LINES` oder `COST_LINES`, dann zählt sie überall mit.
 - **Verbrauch je Wohnung** (#1147, `consumption`, [ConsumptionReport.tsx](../../client/src/components/ConsumptionReport.tsx), Logik in
@@ -426,8 +430,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   angelegten Wohnungen („Ja, laut 6 Wohnungen“, `answerOptions` mit `UNIT_COUNT_ANSWERS`, nicht bei `etw`), so wie
   `dutiesOf` ohne Antwort rechnet. „Zuständig“ nennt die Vorgabe nur einmal (`responsibleOptions`). Alle Auswahlfelder
   speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es).
-  **Drei Reiter** (Entwurf 2026-12-05 9.1, [maintenanceView.ts](../../client/src/maintenanceView.ts)): „Anstehend“ (Voreinstellung),
-  „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“; über den Baustein Tabs mit `keepMounted` (alle
+  **Vier Reiter** (Entwurf 2026-12-05 9.1, [maintenanceView.ts](../../client/src/maintenanceView.ts)): „Anstehend“ (Voreinstellung),
+  „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“, „Dienstleister“ (#901, für alle Objekte); über den Baustein Tabs mit `keepMounted` (alle
   eingehängt), Wahl je Sitzung (`mietfuchs.wartung.reiter`), Sprung `wartung:<Reiter>`. Alte Kennungen leiten über `maintenanceTabFor` weiter (pruefungen → anstehend, ausstattung →
   geraete, arbeiten und schaeden → erledigt, kosten → bisher „Kosten je Wohnung“, `maintenanceTabFor` nennt dafür das Ziel
   `berichte:costsByUnit`, die gemerkte Wahl fällt auf „Anstehend“). **Steckbrief je Wohnung** (9.4,

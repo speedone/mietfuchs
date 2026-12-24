@@ -2,6 +2,7 @@
 // docs/superpowers/specs/2026-12-19-tabellen-design.md): Suche, Sortierung, Chips nach Dateiart, gemerkt wie die übrigen
 // Listen. Die Karten bleiben Karten (Vorschaubild, Zuordnen, Kästchen der Auswahl); von hier kommen nur Reihenfolge und
 // welche zu sehen sind. Ursprünglich: die neuesten zuerst, wie der Bestand sie liefert.
+import { dayOfStamp } from '../../shared/today.ts'
 import { dateSearchText } from '../../shared/search.ts'
 import { receiptName, type ReceiptCard } from './receipts'
 import { fmtDate } from './api'
@@ -24,14 +25,14 @@ const TYPES: { id: FileType; label: string }[] = [
   { id: 'other', label: 'Sonstige' },
 ]
 
-// `uploadedAt` ist ein Zeitstempel (ISO); in der Liste zählt der Tag.
-const uploadedOn = (c: ReceiptCard): string => c.upload.uploadedAt.slice(0, 10)
+// `uploadedAt` ist ein Zeitstempel (ISO); in der Liste zählt der örtliche Tag.
+const uploadedOn = (c: ReceiptCard): string => dayOfStamp(c.upload.uploadedAt)
 
 export const INBOX_SEARCH_IN = 'Name, Rechnungssteller, Rechnungsdatum, Tag der Ablage'
 
 export const inboxTableSpec: TableSpec<ReceiptCard> = {
   key: (c) => c.upload.file,
-  text: (c) => [receiptName(c.upload), c.upload.file, c.vendor ?? '', dateSearchText(c.upload.invoiceDate), dateSearchText(c.upload.uploadedAt.slice(0, 10))].join(' '),
+  text: (c) => [receiptName(c.upload), c.upload.file, c.vendor ?? '', dateSearchText(c.upload.invoiceDate), dateSearchText(dayOfStamp(c.upload.uploadedAt))].join(' '),
   columns: [
     { id: 'name', label: 'Name', value: (c) => receiptName(c.upload) },
     { id: 'uploaded', label: 'Tag der Ablage', value: (c) => c.upload.uploadedAt, show: (c) => fmtDate(uploadedOn(c)) },

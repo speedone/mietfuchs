@@ -7,6 +7,7 @@ import { isDense, isHeaded, isPrintListEmpty, printSections, type PrintColumn, t
 import { LIST_PDF, listPdfName, type PdfNoun } from '../pdfExport'
 import { localToday } from '../periodForm'
 import { startPrint, type PrintOutput } from '../printJob'
+import { useSheetLandlord, withLandlord, type SheetProperties } from '../sheetLandlord'
 import { softBreak } from '../softBreak'
 import PrintButtons, { useSheetPdf } from './PrintButtons'
 import Table from './Table'
@@ -54,7 +55,7 @@ function Printer({ list, tag, output, noun, onDone }: { list: PrintList; tag: st
               {groups.flatMap((g, k) => [
                 ...(g.head !== null ? [<tr key={`kopf ${k}`} className="group-head"><th scope="colgroup" colSpan={columns.length}>{softBreak(g.head)}</th></tr>] : []),
                 ...g.rows.map((row, i) => (
-                  <tr key={`${k} ${i}`}>
+                  <tr key={`${k} ${i}`} className={g.strong?.includes(i) ? 'list-strong' : undefined}>
                     {row.map((cell, j) => <td key={j} className={numClass(columns[j])}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}
                   </tr>
                 )),
@@ -77,15 +78,22 @@ function Printer({ list, tag, output, noun, onDone }: { list: PrintList; tag: st
 // der Aufrufer. `quiet`: blasser Knopf in der Werkzeugzeile einer Liste (TableTools.tsx), kürzer beschriftet, statt im Kopf einer Karte; `disabled` nur mit
 // `describedBy`, dem Satz, warum. `name`: Name für Vorleser, wo es keine Liste ist (Berichte: „Drucken“).
 // `tag`: Zusatz im Namen der PDF wie im Namen der CSV, etwa das Jahr, das der Titel nicht nennt.
-export default function ListPrint({ list, className = '', quiet = false, disabled = false, describedBy, name = 'Liste drucken', noun = LIST_PDF, tag = '' }: { list: PrintList | (() => PrintList); className?: string; quiet?: boolean; disabled?: boolean; describedBy?: string; name?: string; noun?: PdfNoun; tag?: string }) {
+// `about`: die Objekte, von denen das Blatt handelt, für den Vermieter im Kopf (#1223, sheetLandlord.tsx); nennt das Blatt selbst welche
+// (`PrintList.about`), gelten die.
+export default function ListPrint({ list, about, className = '', quiet = false, disabled = false, describedBy, name = 'Liste drucken', noun = LIST_PDF, tag = '' }: { list: PrintList | (() => PrintList); about: SheetProperties; className?: string; quiet?: boolean; disabled?: boolean; describedBy?: string; name?: string; noun?: PdfNoun; tag?: string }) {
   // Der Stand beim Klick: Ändert sich die Liste danach, druckt nichts von selbst noch einmal.
   const [printing, setPrinting] = useState<{ list: PrintList; output: PrintOutput } | null>(null)
+  const landlordOf = useSheetLandlord()
+  const built = (): PrintList => {
+    const sheet = typeof list === 'function' ? list() : list
+    return { ...sheet, facts: withLandlord(sheet.facts, landlordOf(sheet.about ?? about)) }
+  }
   const empty = typeof list !== 'function' && isPrintListEmpty(list)
   return (
     <>
       <PrintButtons className={`btn ${quiet ? 'ghost' : 'small secondary'} no-print ${className}`.trim()} pdfClassName={`btn ${quiet ? 'ghost' : 'small secondary'} no-print`}
         label={quiet ? '🖨 Drucken' : '🖨 Liste drucken'} pdfLabel={quiet ? 'Als PDF …' : undefined} name={quiet ? name : undefined} pdfName={quiet ? 'Als PDF speichern …' : undefined}
-        describedBy={describedBy} disabled={disabled || empty || printing !== null} onPrint={(output) => setPrinting({ list: typeof list === 'function' ? list() : list, output })} />
+        describedBy={describedBy} disabled={disabled || empty || printing !== null} onPrint={(output) => setPrinting({ list: built(), output })} />
       {printing && <Printer list={printing.list} tag={tag} output={printing.output} noun={noun} onDone={() => setPrinting(null)} />}
     </>
   )

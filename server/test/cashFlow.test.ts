@@ -9,7 +9,7 @@ import { snapshotFor } from '../src/snapshot.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { cashRows, costsOf, flowOf, incomeOf, type CashFlowYear } from '../../shared/cashFlow.ts'
 import { returnRows, yieldText } from '../../shared/propertyReturn.ts'
-import { looksLikeFinancing } from '../../shared/categories.ts'
+import { LOAN_REPAYMENT_TEXT, looksLikeFinancing, unclearCostText } from '../../shared/categories.ts'
 import type { TaxSource } from '../testing/taxStock.ts'
 
 const P = 'p'
@@ -72,8 +72,38 @@ test('Zinsen und Raten: als vermutliche Finanzierung herausgenommen, mit Positio
 })
 
 test('was nach Finanzierung aussieht und was nicht', () => {
-  for (const t of ['Darlehenszinsen 2025', 'Zinsen', 'Zinsanteil Kredit Bank', 'Tilgung', 'Kreditrate', 'Annuität', 'Vorfälligkeitsentschädigung', 'Disagio', 'Finanzierungskosten', 'Bereitstellungszinsen']) assert.equal(looksLikeFinancing(t), true, t)
-  for (const t of ['', 'Reparatur Heizung', 'Kontoführung', 'Erbbauzins 2025', 'Zinsen Mietkaution', 'Guthabenzinsen', 'KfW-Zuschuss', 'Notarkosten', 'Sanierung Dach', 'Zinsen Rücklage', 'Zuführung Rücklage', 'Gebäudeversicherung Darlehen Sicherungsschein', null]) assert.equal(looksLikeFinancing(t), false, String(t))
+  const yes = [
+    'Darlehenszinsen 2025', 'Zinsen', 'Zinsen Sparkasse', 'Sollzinsen', 'Zinsen Hypothek', 'Hypothek', 'Hypothekenzinsen',
+    'Hypothekendarlehen', 'Kreditrate', 'Rate Sparkasse', 'Bankrate', 'Monatsrate Bank', 'Annuität', 'Annuitäten 2025',
+    'Annuitätendarlehen', 'Baufinanzierung', 'Immobilienkredit', 'Immobiliendarlehen', 'Bankdarlehen', 'KfW-Darlehen', 'KfW 261',
+    'KfW Rate', 'KfW-Zinsen', 'Bauspardarlehen', 'Bausparrate', 'Zins und Tilgung', 'Zins/Tilgung', 'Tilgungsrate', 'Tilgung',
+    'Sondertilgung', 'Kapitaldienst', 'Schuldendienst', 'Kreditzinsen', 'Bankzinsen', 'Zinszahlung', 'Zinsen lt. Jahresbescheinigung',
+    'Zinsaufwand', 'Zinsbelastung 2025', 'Jahreszins', 'Zinsanteil Kredit Bank', 'Bereitstellungszinsen',
+    'Vorfälligkeitsentschädigung', 'Grundschuldbestellung', 'Disagio', 'Restschuldversicherung', 'Kontokorrentzinsen',
+    'Darlehen Nr. 123456', 'Darlehenskonto 4711', 'Kredit Bank', 'Finanzierung Haus', 'Finanzierungsrate', 'Finanzierungskosten',
+    'Privatdarlehen Eltern', 'Zinsen an Eltern', 'Zinsen und Gebühren Bank', 'Rückzahlung Kredit', 'Darlehnszinsen', 'Kreditkosten',
+    'Umschuldung', 'Darlehen der WEG', 'Modernisierungskredit', 'Heizung, Kreditrate Mai',
+  ]
+  const no = [
+    '', 'Reparatur', 'Reparatur Heizung', 'Verzugszinsen Handwerker', 'Säumniszuschlag', 'Mahnkosten Zinsen Grundsteuer',
+    'Nachzahlungszinsen Finanzamt', 'Grundsteuer 3. Rate', 'Zinsen Grundsteuer', 'Stundungszinsen Stadt', 'Ratenzahlung Dachdecker',
+    '2. Rate Fenster', 'Erbbauzins 2025', 'Erbpacht', 'Kautionszinsen Auszahlung', 'Zinsen Kaution', 'Zinsen Mietkaution',
+    'Zinsen Mietsicherheit', 'Guthabenzinsen', 'Kontoführung', 'Bankgebühren', 'Dach, finanziert über Kredit',
+    'Heizung (über KfW-Kredit bezahlt)', 'Neue Heizung, Kredit Sparkasse', 'Reparatur Heizung, bezahlt aus Kredit',
+    'Fenster finanziert mit KfW-Darlehen', 'Sanierung Bad, Finanzierung Bank', 'Energieberatung KfW-Darlehen', 'KfW-Zuschuss',
+    'Tilgungszuschuss KfW', 'Kreditorennummer 700123', 'Kreditkarte Baumarkt', 'Zinshaus Verwaltung', 'Zinsstraße 5 Reparatur',
+    'Abwasser inkl. Zinsen', 'Versicherung Rate 1', 'Gebäudeversicherung Bankdarlehen',
+    'Gebäudeversicherung Darlehen Sicherungsschein', 'Zinsen Rücklage', 'Zuführung Rücklage', 'Sonderumlage Dach Darlehen WEG',
+    'Anwalt wegen Darlehen', 'Notarkosten', 'Notarkosten Löschung Grundschuld', 'Sanierung Dach', 'Heizöl Rate', 'Abschlag Strom Rate',
+  ]
+  assert.deepEqual(yes.filter((t) => !looksLikeFinancing(t)), [], 'nicht erkannt')
+  assert.deepEqual(no.filter((t) => looksLikeFinancing(t)), [], 'fälschlich erkannt')
+  assert.equal(looksLikeFinancing(null), false)
+})
+
+test('die weitere Erkennung gilt nur für den Geldfluss, nicht für den Vorschlag der Kostenart', () => {
+  for (const t of ['Hypothek', 'Bankrate', 'Kapitaldienst', 'Umschuldung']) assert.equal(unclearCostText(t), null, t)
+  assert.equal(unclearCostText('Neue Heizung, Kredit Sparkasse'), LOAN_REPAYMENT_TEXT)
 })
 
 test('Eigennutzung: nur der vermietete Teil zählt, der private in eigener Zeile, auch an der Rücklage', () => {
@@ -96,6 +126,7 @@ test('Kauf im Jahr: was vor dem Übergang floss, ist herausgenommen und benannt'
   }).at(2025)
   assert.deepEqual([y.lines.beforePurchase, incomeOf(y.lines)], [-220_000, 220_000])
   assert.deepEqual([y.lines.costsBeforePurchase, costsOf(y.lines)], [-10_000, 20_000])
+  assert.deepEqual(y.beforePurchase?.map((x) => x.costItemId), ['vorher'])
 })
 
 test('Verkauf: Miete, die nach dem Übergang für den Erwerber einging, zählt nicht; späte Kosten der eigenen Zeit zählen', () => {
@@ -136,4 +167,79 @@ test('mehrere Objekte: je Zeile addiert, eines ohne Geldfluss zählt ganz nicht 
   const early = cashRows([{ name: 'A', years: a }, { name: 'E', years: [] }, { name: 'F', ownedFrom: '2026-01-01', years: [] }]).find((x) => x.year === 2025)
   assert.deepEqual(early?.notes, ['Ohne E: keine Zahlungen und Kosten der Vermietung erfasst.'])
   assert.match(mixed.notes.join(' '), /Ohne C: .*Ohne D: Rechnet nicht\./)
+})
+
+// Durchsicht zu Schritt 2
+test('Geld aus dem Jahr vor dem Übergang: eigenes Jahr, jede Position genannt, nichts davon zählt', () => {
+  const r = run({
+    property: { ownershipTransferOn: '2026-01-01' }, tenancy: { start: '2026-01-01' }, payments: [{ date: '2025-12-30', cents: 100_000 }, { date: '2026-02-02', cents: 100_000 }],
+    items: [{ id: 'Renovierung', amountCents: 800_000, paidOn: '2025-12-20' }, { id: 'ohne Tag', amountCents: 5_000 }, { id: 'z', category: 'Zuführung Erhaltungsrücklage', amountCents: 7_000 }],
+  })
+  const y = r.at(2025)
+  assert.deepEqual([y.lines.rent, y.lines.beforePurchase, y.lines.taxCosts, y.lines.reserve, y.lines.costsBeforePurchase], [100_000, -100_000, 805_000, 7_000, -812_000])
+  assert.deepEqual([flowOf(y.lines), y.gap, y.undated.length], [0, undefined, 0])
+  assert.deepEqual(y.beforePurchase?.map((x) => x.costItemId).sort(), ['Renovierung', 'ohne Tag', 'z'])
+  assert.deepEqual(r.data.cash.map((c) => c.year), [2025, 2026])
+  assert.deepEqual(r.data.years.map((c) => c.year), [2026], 'die Rendite beginnt mit dem Besitz')
+})
+
+test('Rendite nach Kosten: herausgenommene Finanzierung steht mit Betrag und Position dabei', () => {
+  const y = run({ items: [{ id: 'Darlehenszinsen Bank', amountCents: 900_000 }, { id: 'Kreditrate Mai', category: 'Sonstige Betriebskosten', amountCents: 100_000 }] }).yieldAt(2025)
+  assert.deepEqual(y.net?.costsCents, 0)
+  assert.ok(y.notes.includes('Nach Kosten ohne vermutliche Finanzierung von 9.000,00 €, erkannt nur an der Beschreibung: „Darlehenszinsen Bank“.'), y.notes.join(' '))
+})
+
+test('Umsatzsteuer: abziehbare Vorsteuer zählt nicht zu den Kosten, ohne Option der volle Betrag, je nach Fläche ein Teil', () => {
+  const vat = { vat: [{ from: '2025-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }], vatEnteredNet: true }
+  const status = { ownVatEntity: true, vatStatus: [{ from: '2020-01-01', status: 'regular' }] }
+  const office = { id: 'A', propertyId: P, name: 'Laden', areaM2: 50, participates: true, kind: 'gewerbe' }
+  const home = { id: 'B', propertyId: P, name: 'OG', areaM2: 150, participates: true, kind: 'wohnung' }
+  const rep: Item = { id: 'Reparatur', amountCents: 119_000, inputVatCents: 19_000 }
+  const costs = (c: Case) => { const y = run(c).yieldAt(2025); return [y.net?.costsCents, y.notes.join(' ')] as const }
+  const shop = (units: object[], items: Item[]): Case => ({ property: status, tenancy: vat, items, extra: { units } as unknown as Partial<TaxSource> })
+  assert.equal(costs(shop([office], [rep]))[0], 100_000)
+  assert.match(costs(shop([office], [rep]))[1], /ohne abziehbare Vorsteuer von 190,00 €/)
+  assert.equal(costs(shop([office, home], [rep]))[0], 119_000 - 4_750, 'ein Viertel der Fläche ist steuerpflichtig vermietet')
+  assert.equal(costs({ items: [rep] })[0], 119_000, 'ohne Option kein Vorsteuerabzug')
+  const open = costs(shop([office], [{ id: 'Reparatur', amountCents: 119_000 }]))
+  assert.equal(open[0], 119_000)
+  assert.match(open[1], /Bei 1 Position fehlt die enthaltene Umsatzsteuer, sie zählt mit dem vollen Betrag/)
+  assert.equal(flowOf(run(shop([office], [rep])).at(2025).lines), 2_640_000 - 119_000, 'der Geldfluss zählt, was geflossen ist')
+})
+
+test('Jahr ohne eine einzige Zahlung oder Kostenposition: keine Rendite nach Kosten, mit Grund', () => {
+  const y = run({ tenancy: { start: '2015-01-01', baseRents: [{ from: '2015-01', monthlyCents: 100_000 }] } }).yieldAt(2016)
+  assert.deepEqual([y.yieldHundredths, y.netHundredths], [300, null])
+  assert.match(y.notes.join(' '), /keine Zahlungen und Kosten erfasst/)
+})
+
+test('Pauschalen: Hinweis auf eine mögliche Unterdeckung an der Rendite nach Kosten', () => {
+  const y = run({ tenancy: { costModel: 'flatRate', flatRates: [{ from: '2025-01', monthlyCents: 20_000 }] } }).yieldAt(2025)
+  assert.match(y.notes.join(' '), /Decken die Pauschalen die Betriebskosten nicht/)
+})
+
+test('viele Objekte: Hinweis einmal mit addiertem Betrag und gekürzten Namen, für die Datei mit allen', () => {
+  const y = { ...run({}).at(2025), fromDepositCents: 1_000 }
+  const parts = Array.from({ length: 14 }, (_, i) => ({ name: `H${i + 1}`, years: [y] }))
+  assert.deepEqual(cashRows(parts)[0]?.notes, ['H1, H2 und 12 weitere: Davon 140,00 € aus einbehaltener Kaution.'])
+  assert.match(cashRows(parts, true)[0]?.notes[0] ?? '', /^H1, H2, H3, .*H13 und H14: Davon/)
+})
+
+// Nachprüfung zu Schritt 1 und 2
+test('Umsatzsteuer: ganzjährig leer nach steuerpflichtiger Vermietung gilt die letzte weiter, mit Hinweis; nach steuerfreier nicht', () => {
+  const vat = { vat: [{ from: '2024-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }], vatEnteredNet: true }
+  const units = [{ id: 'A', propertyId: P, name: 'Laden', areaM2: 50, participates: true, kind: 'gewerbe' }]
+  const at = (tenancy: Record<string, unknown>) => run({
+    property: { ownVatEntity: true, vatStatus: [{ from: '2020-01-01', status: 'regular' }] }, payments: [], items: [{ id: 'Reparatur', amountCents: 119_000, inputVatCents: 19_000 }],
+    tenancy: { start: '2024-01-01', end: '2024-12-31', baseRents: [{ from: '2024-01', monthlyCents: 100_000 }], ...tenancy }, extra: { units } as unknown as Partial<TaxSource>,
+  }).yieldAt(2025)
+  assert.equal(at(vat).net?.costsCents, 100_000)
+  assert.match(at(vat).notes.join(' '), /leer stehenden Einheiten gilt dafür die letzte Vermietung/)
+  assert.equal(at({}).net?.costsCents, 119_000)
+})
+
+test('Kaufjahr: Was nur vor dem Übergang bezahlt ist, macht das Jahr nicht zu Leerstand', () => {
+  const at = (paidOn: string) => run({ property: { ownershipTransferOn: '2025-07-01' }, tenancy: { start: '2026-03-01' }, payments: [], items: [{ id: 'Renovierung', amountCents: 500_000, paidOn }] }).yieldAt(2025)
+  assert.deepEqual([at('2025-05-01').yieldHundredths, at('2025-05-01').rentCents], [null, null])
+  assert.deepEqual([at('2025-08-01').yieldHundredths, at('2025-08-01').rentCents], [0, 0])
 })

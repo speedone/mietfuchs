@@ -6,6 +6,7 @@
 import type { Property, Settings } from './types.ts'
 import { formatIban } from './iban.ts'
 import { splitAddress } from './invoiceAddress.ts'
+import { andList } from './wording.ts'
 
 export type EffectiveLandlord = { landlordName: string, iban: string, paymentDeadlineDays: number, landlordAddress: string, landlordContact: string }
 
@@ -32,6 +33,32 @@ export function otherLandlord(
 ): boolean {
   const own = property?.landlordName ?? null
   return own !== null && own.trim() !== '' && sameName(own) !== sameName(settings.landlordName)
+}
+
+// Die Anschrift neben dem Namen auf Berichten, Listen und Steuerübersicht (#1223). Anders als im Brief, der sie erbt und danach
+// fragt (#761), gilt die aus den Einstellungen hier nicht für einen anderen Vermieter: Ohne eigene steht nur sein Name da.
+export function sheetAddress(
+  property: Parameters<typeof effectiveLandlord>[0],
+  settings: Parameters<typeof effectiveLandlord>[1],
+): string {
+  return (property?.landlordAddress ?? null) === null && otherLandlord(property, settings) ? '' : effectiveLandlord(property, settings).landlordAddress
+}
+
+// Der Vermieter im Kopf gedruckter Berichte und Listen (#1223), `null` ohne den Schalter oder ohne Namen. `properties`: die
+// Objekte, von denen das Blatt handelt. Mehrere Vermieter stehen alle mit Namen da, die Anschrift nur, wenn sie für jedes
+// Objekt dieselbe ist. Ein Objekt ohne Namen wird genannt, sonst gälte der eines anderen auch dafür.
+type SheetProperty = Pick<Property, 'name' | 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'>
+export type SheetLandlordSettings = Pick<Settings, 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact' | 'printLandlord'>
+export function sheetLandlord(properties: readonly SheetProperty[], settings: SheetLandlordSettings | null | undefined): string | null {
+  if (settings?.printLandlord !== true) return null
+  const all = properties.map((p) => ({ property: p.name.trim(), landlordName: effectiveLandlord(p, settings).landlordName, landlordAddress: sheetAddress(p, settings) }))
+  const names = all.map((l) => l.landlordName.trim()).filter((n, i, list) => n !== '' && list.findIndex((x) => sameName(x) === sameName(n)) === i)
+  if (names.length === 0) return null
+  const unnamed = all.filter((l) => l.landlordName.trim() === '').map((l) => l.property)
+  const first = all[0]?.landlordAddress ?? ''
+  const address = unnamed.length === 0 && first !== '' && all.every((l) => sameName(l.landlordAddress) === sameName(first)) ? first : ''
+  const shown = [andList(names), address].filter((x) => x !== '').join(' · ')
+  return unnamed.length > 0 ? `${shown} (nicht eingetragen für ${andList(unnamed)})` : shown
 }
 
 // Was ein Objekt aus den Einstellungen erbt (#761): Anschrift, Kontakt und IBAN, die am Objekt leer (`null`) sind und in den
