@@ -34,6 +34,7 @@ export function historyTableSpec({ works, costs, tenancies }: {
   const title = (h: HistoryRow): string => (h.kind === 'work' ? h.row.what : h.row.damage.title)
   const tenant = (h: HistoryRow): string | null => (h.kind === 'work' ? null : tenantOf(h.row.damage, tenancies))
   const reporter = (h: HistoryRow): string | null => (h.kind === 'work' ? null : h.row.damage.reportedBy)
+  const contractor = (h: HistoryRow): string | null => (h.kind === 'work' ? h.row.work.contractor : h.row.damage.contractor)
   const cause = (h: HistoryRow): string | null => (h.kind === 'work' || isRequest(h.row.damage) ? null : h.row.cause)
   const note = (h: HistoryRow): string | null => (h.kind === 'work' ? h.row.work.note : null)
   const status = (h: HistoryRow): string => (h.kind === 'work' ? 'erledigt' : h.row.status)
@@ -42,17 +43,18 @@ export function historyTableSpec({ works, costs, tenancies }: {
   const isOpen = (h: HistoryRow): boolean => h.kind === 'damage' && !isDamageClosed(h.row.damage.status)
   return {
     key: historyKey,
-    text: (h) => [kind(h), title(h), h.row.where, tenant(h), reporter(h), cause(h), note(h), status(h), h.row.costCount > 0 && centsSearchText(h.row.costCents)].filter(Boolean).join(' '),
+    text: (h) => [kind(h), title(h), h.row.where, tenant(h), reporter(h), contractor(h), cause(h), note(h), status(h), h.row.costCount > 0 && centsSearchText(h.row.costCents)].filter(Boolean).join(' '),
     columns: [
       { id: 'on', label: 'Am', value: (h) => h.on, format: 'date' },
       { id: 'kind', label: 'Art', value: kind, then: (h) => h.on },
-      { id: 'what', label: 'Was', value: title, show: (h) => lines(title(h) || '-', reporter(h) && `gemeldet von ${reporter(h)}`, cause(h) && `Ursache: ${cause(h)}`, note(h), hint(h)), in: ['sort', 'print'] },
+      { id: 'what', label: 'Was', value: title, show: (h) => lines(title(h) || '-', reporter(h) && `gemeldet von ${reporter(h)}`, h.kind === 'damage' && h.row.damage.contractor && `beauftragt: ${h.row.damage.contractor}`, cause(h) && `Ursache: ${cause(h)}`, note(h), hint(h)), in: ['sort', 'print'] },
       { id: 'title', label: 'Was', value: title, in: ['csv'] },
       { id: 'where', label: 'Wo', value: (h) => h.row.where, then: (h) => h.on },
       { id: 'tenant', label: 'Mieter', value: tenant, in: ['print', 'csv'] },
       { id: 'status', label: 'Stand', value: (h) => (isOpen(h) ? 0 : 1), then: (h) => h.on, show: status },
       { id: 'cost', label: 'Kosten', value: cents, format: 'cents' },
       { id: 'reporter', label: 'gemeldet von', value: reporter, in: ['csv'] },
+      { id: 'contractor', label: 'Dienstleister', value: contractor, in: ['csv'] },
       { id: 'cause', label: 'Ursache', value: cause, in: ['csv'] },
       { id: 'note', label: 'Notiz', value: note, in: ['csv'] },
       { id: 'hint', label: 'Hinweis', value: hint, in: ['csv'] },

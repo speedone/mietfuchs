@@ -22,7 +22,7 @@ const work = (patch: Partial<WorkEntry> & Pick<WorkEntry, 'id' | 'doneOn'>): Wor
 })
 const damage: Damage = {
   id: 'd1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-10-02', reportedBy: null,
-  title: 'Wasserfleck an der Decke', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null,
+  title: 'Wasserfleck an der Decke', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null, contractor: null,
 }
 const cost = (id: string, amountCents: number): Pick<CostItem, 'id' | 'amountCents'> => ({ id, amountCents })
 

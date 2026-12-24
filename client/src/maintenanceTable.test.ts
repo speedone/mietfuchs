@@ -26,7 +26,7 @@ const csv = <R>(v: ReturnType<typeof view<R>>) => listCsv(v).replace('\ufeff', '
 
 const damage = (patch: Partial<Damage>): Damage => ({
   id: 'd1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', noticedOn: '2026-03-01', reportedBy: 'Frau Becker', title: 'Schlüssel verloren',
-  description: 'Haustür', cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', ...patch,
+  description: 'Haustür', cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', contractor: null, ...patch,
 })
 const work: WorkEntry = {
   id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-03-10', contractor: null, byCommunity: false,
@@ -63,8 +63,8 @@ describe('Erledigt & Schäden', () => {
   })
   test('CSV: Angaben in eigenen Spalten, Betrag als Zahl', () => {
     const lines = csv(view(rows, spec, { filters: ['damage', 'request', 'open'] }))
-    expect(lines[0]).toBe('Am;Art;Was;Wo;Mieter;Stand;Kosten (EUR);gemeldet von;Ursache;Notiz;Hinweis')
-    expect(lines.slice(1)).toEqual(['01.03.2026;Meldung;Schlüssel verloren;Wohnung EG;Becker;offen;180,00;Frau Becker;;;Kosten stehen auch bei der Arbeit'])
+    expect(lines[0]).toBe('Am;Art;Was;Wo;Mieter;Stand;Kosten (EUR);gemeldet von;Dienstleister;Ursache;Notiz;Hinweis')
+    expect(lines.slice(1)).toEqual(['01.03.2026;Meldung;Schlüssel verloren;Wohnung EG;Becker;offen;180,00;Frau Becker;;;;Kosten stehen auch bei der Arbeit'])
   })
   test('gruppiert nach Art', () => {
     const v = view(rows, spec, { group: 'kind' })

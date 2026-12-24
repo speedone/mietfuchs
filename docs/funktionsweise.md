@@ -629,6 +629,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Meldungen stehen im Reiter „Anstehend“ und im Cockpit, die älteste zuerst, bis du sie mit einer Arbeit („Meldung damit
    erledigt“) oder direkt mit „Heute erledigt“ abschließt; ein abgelehnter Wunsch bekommt den Stand „abgelehnt oder
    zurückgezogen“. „Drucken“ über den offenen Meldungen und über „Erledigt & Schäden“ druckt die gezeigte Liste.
+   Im Reiter **„Dienstleister“** ([#901](https://github.com/speedone/mietfuchs/issues/901)) stehen Handwerker, Wartungsfirmen und
+   Hausmeister für alle Objekte, mit Telefon, Notdienst, Ansprechpartner, Anschrift und deiner Kundennummer; Pflicht ist nur der
+   Name. „Schon erfasst“ nennt die Namen, die an Arbeiten, Schäden und Kosten schon stehen, zum Übernehmen. An „Ausgeführt von“
+   und „Beauftragt“ schlägt Mietfuchs beide vor, du kannst dort aber weiter jeden Namen eintippen. Änderst du den Namen eines
+   Dienstleisters, zieht er in Arbeiten, Schäden und Meldungen mit; der Rechnungssteller an den Kosten bleibt, wie er auf der
+   Rechnung steht.
    Der Bericht „Kosten je Wohnung“ (Seite „Berichte“, Knopf „Kosten je Wohnung“ im Reiter „Erledigt &
    Schäden“) zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen

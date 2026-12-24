@@ -55,8 +55,8 @@ afterEach(() => {
 
 test('Reiter mit Pfeiltasten; Pflichten in Gruppen mit Grundlage, die Empfehlung ausdrücklich ohne Pflicht', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  // Drei Reiter in fester Reihenfolge (Entwurf 2026-12-05 9.1); die Seite beginnt mit „Anstehend“.
-  expect((await screen.findAllByRole('tab')).map((t) => t.textContent)).toEqual(['Anstehend', 'Geräte', 'Erledigt & Schäden'])
+  // Vier Reiter in fester Reihenfolge (Entwurf 2026-12-05 9.1); die Seite beginnt mit „Anstehend“.
+  expect((await screen.findAllByRole('tab')).map((t) => t.textContent)).toEqual(['Anstehend', 'Geräte', 'Erledigt & Schäden', 'Dienstleister'])
   const tab = screen.getByRole('tab', { name: 'Anstehend' })
   expect(tab.getAttribute('aria-selected')).toBe('true')
   tab.focus()

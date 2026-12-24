@@ -2597,7 +2597,26 @@ export type Damage = {
   status: DamageStatus
   doneOn: string | null
   kind: DamageKind | null
+  // #901: wer beauftragt ist, freier Text wie an der Arbeit
+  contractor: string | null
 }
+
+// Dienstleister (#901, shared/contractors.ts), für den ganzen Bestand
+export type Contractor = {
+  id: string
+  name: string
+  trade: string | null
+  contactPerson: string | null
+  address: string | null
+  phone: string | null
+  emergencyPhone: string | null
+  email: string | null
+  // Die Nummer, unter der die Firma den Vermieter führt
+  customerNumber: string | null
+  note: string | null
+}
+// `suggestions`: Namen, die an Arbeiten, Schäden, Meldungen und Kosten schon stehen, ohne die angelegten
+export type ContractorList = { contractors: Contractor[]; suggestions: string[] }
 
 // Die Summe für die 15-%-Grenze nach § 6 Abs. 1 Nr. 1a EStG (#261, #801 PR 7, Entwurf 8.3), gerechnet vom Server
 // (server/src/taxAcquisition.ts), nur mit Anschaffungskosten des Gebäudes und Eigentumsübergang bzw. Kaufvertrag am

@@ -1,9 +1,10 @@
-// Seite „Ausstattung & Wartung“ (#801): drei Reiter (Entwurf 2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 9,
+// Seite „Ausstattung & Wartung“ (#801): vier Reiter (Entwurf 2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 9,
 // maintenanceView.ts). „Anstehend“ (WartungPruefungen.tsx) zeigt oben, was in den nächsten 90 Tagen ansteht oder eine
 // Angabe braucht, den Rest eingeklappt, dazu eigene Termine und den Kalender. „Geräte“: was in Haus und Wohnungen
 // eingebaut ist, je Bereich eine Karte („Ganzes Haus“, dann jede Wohnung), mit „Seit“, Eigentum, Zustand und dem Verlauf
 // erneuerter Geräte; Ausgebaute erst auf Wunsch, unter jeder Wohnung die Zähler zur Ansicht (Logik in equipmentForm.ts).
-// „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Kosten je Wohnung“ ist
+// „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Dienstleister“ (#901,
+// WartungDienstleister.tsx): das Verzeichnis für alle Objekte. „Kosten je Wohnung“ ist
 // seit #1128 ein Bericht der Seite „Berichte“ (CostsByUnitReport.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
 // eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
 // hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit anlegen“ und „Dokument anlegen“.
@@ -53,6 +54,7 @@ import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { equipmentTableRows, equipmentTableSpec, historyKeyOf, type EquipmentTableRow } from '../maintenanceTable'
 import { usePinned, useTableView } from '../useTableView'
+import WartungDienstleister from './WartungDienstleister'
 import WartungErledigt from './WartungErledigt'
 import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
 import DisclosureButton from '../components/DisclosureButton'
@@ -100,6 +102,9 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const property = propertyCtx?.property ?? null
   const multipleProperties = (propertyCtx?.properties.length ?? 0) > 1
   const [newReminder, setNewReminder] = useState(0)
+  const [newContractor, setNewContractor] = useState(0)
+  const [contractorJump, setContractorJump] = useState<string | null>(null)
+  const contractorJumped = useCallback(() => setContractorJump(null), [])
   const [view, setView] = useStoredTab<View>('mietfuchs.wartung.reiter', MAINTENANCE_TABS, 'anstehend', { page: 'wartung', migrate: migrateTab })
   const [stamp, setStamp] = useState(0)
   const [jump, setJump] = useState<WartungFocus | null>(null)
@@ -198,6 +203,13 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     }
     onFocusDone?.()
   }, [focus, onFocusDone, state, works, damages, setView])
+  // Aus der globalen Suche: ein Dienstleister (#901)
+  useEffect(() => {
+    if (focus?.kind !== 'contractor') return
+    setView('dienstleister')
+    setContractorJump(focus.id)
+    onFocusDone?.()
+  }, [focus, onFocusDone, setView])
   // Aus der globalen Suche (#1060): ein Gerät im Reiter „Geräte“ mit seinem Fenster; ein ausgebautes blendet die
   // ausgebauten ein, sonst stünde das Fenster über einer Liste ohne seine Zeile.
   useEffect(() => {
@@ -303,7 +315,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const addDamage = () => setEditing({ kind: 'damage', damage: null })
   const addRequest = () => setEditing({ kind: 'damage', damage: null, as: 'request' })
   // An einer Meldung ist „damit erledigt“ vorbelegt (#893, E4), an einem Schaden nicht.
-  const workForDamage = (d: Damage) => setEditing({ kind: 'work', work: null, preset: { place: placeOfDamage(d), kind: 'repair', damageId: d.id, ...(d.kind === 'request' ? { damageDone: true as const } : {}) } })
+  const workForDamage = (d: Damage) => setEditing({ kind: 'work', work: null, preset: { place: placeOfDamage(d), kind: 'repair', damageId: d.id, ...(d.contractor ? { contractor: d.contractor } : {}), ...(d.kind === 'request' ? { damageDone: true as const } : {}) } })
   // „Erledigt“ an der Meldung (#893, E5): Stand erledigt mit heute, auf dem gesehenen Stand.
   // Fehler als Fehler (Durchsicht Soll 1); die Erfolgsmeldung nur, wenn wirklich gespeichert wurde.
   async function markDone(d: Damage) {
@@ -360,6 +372,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             <button className="btn" onClick={() => add(null)}>+ Gerät anlegen</button>
             {dwellings.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
           </>
+        ) : view === 'dienstleister' ? (
+          <button className="btn" onClick={() => setNewContractor((n) => n + 1)}>+ Dienstleister anlegen</button>
         ) : view === 'erledigt' && (
           <>
             <button className="btn" onClick={addWork}>+ Arbeit anlegen</button>
@@ -384,6 +398,9 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
             onCosts={onNavigate ? () => onNavigate('berichte:costsByUnit') : undefined} />
         </LoadGate>
+      </TabPanel>
+      <TabPanel idPrefix="wartung" id="dienstleister" value={view} keepMounted>
+        <WartungDienstleister newContractor={newContractor} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()} />
       </TabPanel>
       <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>
       <LoadGate state={state} retry={retry} what="die Ausstattung">

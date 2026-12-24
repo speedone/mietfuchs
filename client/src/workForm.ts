@@ -62,13 +62,13 @@ export const workKindLabel = (kind: WorkKind): string => WORK_KIND_LABELS[kind] 
 
 // Vorbelegt aus der Zeile, an der „Arbeit anlegen“ bzw. „Erledigt eintragen“ gewählt wurde: Gerät (und Pflicht),
 // alle Geräte einer Art samt Auswahl, Wohnung oder Haus.
-export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; damageDone?: true; dutyEquipmentIds?: readonly string[]; done?: true }
+export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; contractor?: string; damageDone?: true; dutyEquipmentIds?: readonly string[]; done?: true }
 export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}, equipment: readonly Pick<Equipment, 'id' | 'kind'>[] = []): WorkForm {
   if (!work) {
     const kind: WorkKind | '' = preset.kind ?? (preset.dutyKey ? 'inspection' : '')
     return {
       kind, doneOn: today, place: preset.place ?? '', dutyKey: preset.dutyKey ?? '', dutyEquipmentIds: [...(preset.dutyEquipmentIds ?? [])],
-      contractor: '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', damageDone: preset.damageDone === true && preset.damageId !== undefined, costItemIds: [],
+      contractor: preset.contractor ?? '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', damageDone: preset.damageDone === true && preset.damageId !== undefined, costItemIds: [],
     }
   }
   const firstKind = work.dutyEquipmentIds.length > 0 ? equipment.find((e) => work.dutyEquipmentIds.includes(e.id))?.kind : undefined

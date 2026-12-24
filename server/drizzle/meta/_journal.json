@@ -1219,6 +1219,13 @@
       "when": 1798069974943,
       "tag": "0173_freie_briefe",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "6",
+      "when": 1798071010751,
+      "tag": "0174_dienstleister",
+      "breakpoints": true
     }
   ]
 }

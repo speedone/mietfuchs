@@ -92,6 +92,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
         <td data-label="Was">
           {r.damage.title}
           {r.damage.reportedBy && <p className="muted m-0">{`gemeldet von ${r.damage.reportedBy}`}</p>}
+          {r.damage.contractor && <p className="muted m-0">{`beauftragt: ${r.damage.contractor}`}</p>}
           {!isRequest(r.damage) && <p className="muted m-0">{`Ursache: ${r.cause}`}</p>}
         </td>
         <td data-label="Wo"><PlaceName unitId={r.damage.unitId} propertyId={r.damage.propertyId} text={r.where} /></td>

@@ -85,7 +85,7 @@ export type BelegeView = 'eingang' | 'ordner'
 // stehen hier und nicht bei der Seite, weil scripts/browser-check.mjs diese Datei unmittelbar mit Node lädt: nav.ts
 // importiert zur Laufzeit nichts aus dem Client (maintenanceView.ts übernimmt die Reiter der Wartung von hier).
 export const PAGE_VIEWS = {
-  wartung: { anstehend: 'Anstehend', geraete: 'Geräte', erledigt: 'Erledigt & Schäden' },
+  wartung: { anstehend: 'Anstehend', geraete: 'Geräte', erledigt: 'Erledigt & Schäden', dienstleister: 'Dienstleister' },
   unterlagen: { ordner: 'Nach Kostenart' },
   // Mietkonto und Kosten in Reitern (#991, Schritt 4); vorher die Seiten „Kontoauszug“ und „Kostenvergleich“.
   mietkonto: { zahlungen: 'Zahlungen', kontoauszug: 'Kontoauszug', kautionen: 'Kautionen' },

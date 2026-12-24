@@ -3773,6 +3773,8 @@ export const damages = sqliteTable(
     // #893 (Schritt 0152): `request` ist eine Meldung, NULL ein Schaden. Die Bedingung `damages_kind_known` kam mit dem
     // Neubau in 0153 (zusammen mit dem Stand `declined`), getrennt wie 0085/0086.
     kind: text('kind', { enum: ['request'] }),
+    // #901: wer beauftragt ist. Ohne Bedingung, damit die Tabelle nicht neu gebaut wird; die Länge prüft damages.ts.
+    contractor: text('contractor'),
   },
   (t) => [
     index('damages_property_idx').on(t.propertyId),
@@ -3790,6 +3792,25 @@ export const damages = sqliteTable(
     check('damages_reported_by_valid', sql.raw(`"reported_by" IS NULL OR length(trim("reported_by")) BETWEEN 1 AND 120`)),
     check('damages_description_valid', sql.raw(`"description" IS NULL OR length("description") <= 2000`)),
   ],
+)
+
+// Dienstleister (#901), für den ganzen Bestand. **Ohne Verweis von Arbeit und Schaden**: Dort steht der Name als Text, gleich
+// ist, was `contractorKey` (shared/contractors.ts) gleich macht. Dass ein Name nur einmal vorkommt, prüft db/contractors.ts.
+export const contractors = sqliteTable(
+  'contractors',
+  {
+    id: text('id').primaryKey().notNull(),
+    name: text('name').notNull(),
+    trade: text('trade'),
+    contactPerson: text('contact_person'),
+    address: text('address'),
+    phone: text('phone'),
+    emergencyPhone: text('emergency_phone'),
+    email: text('email'),
+    customerNumber: text('customer_number'),
+    note: text('note'),
+  },
+  () => [check('contractors_name_valid', sql.raw(`length(trim("name")) BETWEEN 1 AND 120`))],
 )
 
 // ---------- Umsatzsteuer (#316, Stufe 1, Schritt 0129) ----------

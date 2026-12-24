@@ -58,7 +58,7 @@ afterEach(() => {
 })
 
 const selectsShowStored = (drawer: HTMLElement) => {
-  for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) expect(s.selectedOptions[0]?.value).toBe(s.value)
+  for (const s of drawer.querySelectorAll('select')) expect(s.selectedOptions[0]?.value).toBe(s.value)
 }
 
 test('„Arbeit anlegen“ an der Gerätezeile: Ort vorbelegt, gespeichert wird über /api/works', async () => {

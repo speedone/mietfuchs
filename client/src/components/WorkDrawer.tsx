@@ -23,6 +23,7 @@ import { claimCaseOfWork, claimOffer, claimStart } from '../claimStart'
 import { unitOfPlace } from '../damageForm'
 import AttachedDocuments from './AttachedDocuments'
 import ClaimOfferBlock, { type ClaimWay } from './ClaimOfferBlock'
+import ContractorField from './ContractorField'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
@@ -228,9 +229,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
             {' '}{damage.kind === 'request' ? 'Meldung damit erledigt' : 'Schaden damit erledigt'}
           </label>
         )}
-        <Field label="Ausgeführt von" {...errors.field('contractor')} hint="Leer heißt: der Rechnungssteller der verknüpften Kosten.">
-          <input value={form.contractor} onChange={(e) => setForm({ ...form, contractor: e.target.value })} />
-        </Field>
+        <ContractorField label="Ausgeführt von" {...errors.field('contractor')} hint="Leer heißt: der Rechnungssteller der verknüpften Kosten."
+          value={form.contractor} onChange={(contractor) => setForm({ ...form, contractor })} />
         <label className="checkline">
           <input type="checkbox" checked={form.byCommunity} onChange={(e) => setForm({ ...form, byCommunity: e.target.checked })} />
           {' '}Durch die Gemeinschaft der Eigentümer veranlasst

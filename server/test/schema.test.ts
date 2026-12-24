@@ -343,6 +343,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'co2_refunds',
       'co2_statements',
       'co2_tenant_reliefs',
+      'contractors',
       'cost_item_amounts',
       'cost_item_caretaker',
       'cost_item_commercial_share',

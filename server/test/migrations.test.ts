@@ -386,6 +386,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0172_eigene_texte': '1a50c47ceb9e46a456c97748603ced6924bd11543dd87ef297ef64ee1bd993d4',
   // Freie Briefe (#1226): Vorlagen und abgelegte Briefe, zwei eigene Tabellen.
   '0173_freie_briefe': 'f872b2de43cdc69a7f1daa2fb8668c03a4c054b16b307b5b0ea2ec141b4360d3',
+  // Dienstleister (#901): eigene Tabelle und die Spalte „Beauftragt“ am Schaden.
+  '0174_dienstleister': 'a4309e49d91ad98e9eb29662e47067687e151f6bd30da28d80445eda21e37dd1',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

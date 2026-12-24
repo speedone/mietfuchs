@@ -13,6 +13,7 @@ import type { Database } from './db/client.ts'
 import { readStock, type Stock } from './db/read.ts'
 import { stockCountsOf, stockStateOf } from './db/stockCache.ts'
 import { allDocuments } from './db/documents.ts'
+import { listContractors } from './db/contractors.ts'
 import { listDamagesOfAll } from './db/damages.ts'
 import { uploadRows } from './db/uploads.ts'
 import { describeFolder } from './uploads.ts'
@@ -21,8 +22,8 @@ import { buildSearchIndex, type SearchIndex, type SearchSource } from './search.
 
 export type SearchIndexParts = { stock: SearchIndex; records: SearchIndex; uploads: SearchIndex }
 
-// Die Tabellen, die `allDocuments` und `listDamagesOfAll` lesen. Wer dort eine weitere Tabelle dazunimmt, nennt sie hier.
-const RECORD_TABLES = ['documents', 'damages'] as const
+// Die Tabellen, die `allDocuments`, `listDamagesOfAll` und `listContractors` lesen. Wer dort eine weitere Tabelle dazunimmt, nennt sie hier.
+const RECORD_TABLES = ['documents', 'damages', 'contractors'] as const
 
 const keptRecords = new WeakMap<Stock, { key: string; index: SearchIndex }>()
 
@@ -61,7 +62,7 @@ export async function readSearchIndex(db: Database, uploadDir: string): Promise<
   else {
     // Die Wohnungen aus dem Bestand nennen beim Schaden die Wohnung; der Eintrag hängt ohnehin am Bestandsobjekt. Objekte und
     // Wohnungen selbst stehen nur im Teil `stock` (#1120).
-    records = buildSearchIndex({ ...NONE, lookupOnly: true, properties, units: stock.units, documents: await allDocuments(db), damages: await listDamagesOfAll(db) })
+    records = buildSearchIndex({ ...NONE, lookupOnly: true, properties, units: stock.units, documents: await allDocuments(db), damages: await listDamagesOfAll(db), contractors: await listContractors(db) })
     // Erst nach dem Lesen nachsehen: Hat sich inzwischen etwas geändert (ein Schreiben im selben Vorgang), wird nicht gemerkt.
     if (key !== null && recordsKey(db) === key) keptRecords.set(stock, { key, index: records })
   }

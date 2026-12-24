@@ -744,6 +744,7 @@ export const GLOSSARY = {
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
     more: [
       { heading: 'Mehrere Geräte auf einmal', text: 'Prüft eine Firma alle Rauchwarnmelder des Hauses, tragen Sie eine Arbeit ein und wählen unter „Erledigt die Prüfung für:“ die Melder; die Prüfung gilt dann für jeden von ihnen als erledigt.' },
+      { heading: 'Dienstleister', text: 'Im Reiter „Dienstleister“ führen Sie Handwerker, Wartungsfirmen und Hausmeister für alle Objekte, mit Telefon, Notdienst und Ihrer Kundennummer. An „Ausgeführt von“ schlägt Mietfuchs sie vor und zeigt, wie Sie sie erreichen. Nötig ist das nicht, Sie können dort jeden Namen eintippen.' },
     ],
   },
   // #801, PR 7 (Entwurf 2026-12-04-wartung-design.md, 8): Schäden (seit Entwurf 2026-12-05 9.5 im Reiter „Erledigt & Schäden“). Kein Betrag am Schaden (E4, E30).

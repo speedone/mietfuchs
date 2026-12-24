@@ -17,7 +17,7 @@ const equipment: Equipment[] = [
 ]
 const damages = nr(6).map((i): Damage => ({
   id: `s${i}`, propertyId: 'p1', unitId: `u${i}`, equipmentId: null, tenancyId: null, noticedOn: `2026-03-0${i}`, reportedBy: null, title: `Vorfall ${i}`, description: null,
-  cause: 'unknown', insurance: null, status: i === 1 ? 'done' : 'open', doneOn: i === 1 ? '2026-03-20' : null, kind: i > 4 ? 'request' : null,
+  cause: 'unknown', insurance: null, status: i === 1 ? 'done' : 'open', doneOn: i === 1 ? '2026-03-20' : null, kind: i > 4 ? 'request' : null, contractor: null,
 }))
 const works = nr(6).map((i): WorkEntry => ({
   id: `w${i}`, propertyId: 'p1', unitId: `u${i}`, equipmentId: null, dutyKey: null, kind: 'repair', doneOn: `2026-02-0${i}`, contractor: null, byCommunity: false,

@@ -16,6 +16,7 @@ import {
   DAMAGE_DESCRIPTION_MAX, DAMAGE_REPORTED_BY_MAX, DAMAGE_TITLE_MAX, isDamageCause, isDamageClosed, isDamageInsurance, isDamageKind, isDamageStatus,
 } from '../../../shared/damages.ts'
 import type { Damage } from '../../../shared/types.ts'
+import { WORK_CONTRACTOR_MAX } from '../../../shared/works.ts'
 import { requireUnchanged } from './repository.ts'
 import { followDamageDocuments } from './documents.ts'
 
@@ -172,6 +173,7 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
     status,
     doneOn,
     kind,
+    contractor: given(body, 'contractor') ? textOf(body.contractor, WORK_CONTRACTOR_MAX, '„Beauftragt“') : current?.contractor ?? null,
   }
 }
 

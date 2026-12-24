@@ -1032,6 +1032,18 @@ export const CLOSING_STEPS: readonly Step[] = [
       if (second) await send(s, 'DELETE', `${url}/${second.id}${Q}`)
     },
   },
+  // #901: Dienstleister, mit dem neuen Namen an einer Arbeit. Ohne Zug aus `ctx.rng`, nur im festen Teil.
+  {
+    name: 'Dienstleister anlegen, umbenennen und löschen', fixedOnly: true,
+    routes: ['POST /api/contractors', 'PUT /api/contractors/:id', 'DELETE /api/contractors/:id'],
+    run: async ({ s }) => {
+      const a = await json<Row>(await send(s, 'POST', '/api/contractors', { name: 'Glaserei Klar', phone: '01234 5678' }))
+      const b = await json<Row>(await send(s, 'POST', '/api/contractors', { name: 'Dach Meier' }))
+      await send(s, 'POST', `/api/works${Q}`, { kind: 'repair', doneOn: '2025-05-02', contractor: 'Glaserei Klar' })
+      if (a) await send(s, 'PUT', `/api/contractors/${a.id}`, { name: 'Glaserei Klar GmbH' })
+      if (b) await send(s, 'DELETE', `/api/contractors/${b.id}`)
+    },
+  },
   // #1226: freie Briefe. Ohne Zug aus `ctx.rng`, nur im festen Teil.
   {
     name: 'Briefvorlage anlegen, ändern, löschen und einen Brief ablegen', fixedOnly: true,

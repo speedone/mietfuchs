@@ -382,6 +382,7 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   works_kind_known: 'Bitte wählen Sie die Art der Arbeit aus der Liste.',
   works_done_on_valid: 'Das Datum der Arbeit ist kein Tag in der Form JJJJ-MM-TT. Bitte wählen Sie es im Kalender.',
   works_duty_valid: 'Eine Prüfpflicht erledigt nur eine Prüfung oder Wartung.',
+  contractors_name_valid: 'Der Name des Dienstleisters fehlt oder ist länger als 120 Zeichen.',
   works_contractor_valid: 'Der Ausführende ist länger als 120 Zeichen.',
   works_by_community_known: '„Durch die Gemeinschaft“ ist ja oder nein.',
   works_description_valid: 'Die Beschreibung der Arbeit ist länger als 500 Zeichen.',

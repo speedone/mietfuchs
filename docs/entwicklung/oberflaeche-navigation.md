@@ -413,8 +413,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   angelegten Wohnungen („Ja, laut 6 Wohnungen“, `answerOptions` mit `UNIT_COUNT_ANSWERS`, nicht bei `etw`), so wie
   `dutiesOf` ohne Antwort rechnet. „Zuständig“ nennt die Vorgabe nur einmal (`responsibleOptions`). Alle Auswahlfelder
   speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es).
-  **Drei Reiter** (Entwurf 2026-12-05 9.1, [maintenanceView.ts](../../client/src/maintenanceView.ts)): „Anstehend“ (Voreinstellung),
-  „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“; über den Baustein Tabs mit `keepMounted` (alle
+  **Vier Reiter** (Entwurf 2026-12-05 9.1, [maintenanceView.ts](../../client/src/maintenanceView.ts)): „Anstehend“ (Voreinstellung),
+  „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“, „Dienstleister“ (#901, für alle Objekte); über den Baustein Tabs mit `keepMounted` (alle
   eingehängt), Wahl je Sitzung (`mietfuchs.wartung.reiter`), Sprung `wartung:<Reiter>`. Alte Kennungen leiten über `maintenanceTabFor` weiter (pruefungen → anstehend, ausstattung →
   geraete, arbeiten und schaeden → erledigt, kosten → bisher „Kosten je Wohnung“, `maintenanceTabFor` nennt dafür das Ziel
   `berichte:costsByUnit`, die gemerkte Wahl fällt auf „Anstehend“). **Steckbrief je Wohnung** (9.4,
