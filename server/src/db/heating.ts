@@ -44,6 +44,7 @@ import { roomView } from '../../../shared/rooms.ts'
 import { asNullableFilled, asNullableText, asText, guardServedChange, has, heatingPeriodAt, heatingRulesOf, HeatingError, insertEntityIn, ISO_DATE, itemPeriodClosed, merged, oneOfOrUndefined, raw, rulesForProperty, sameProperty } from './repository.ts'
 import { dropOpenHeatingLetters } from './letters.ts'
 import { buildingCycle, lineRoot, plantUnitValues, sameLine, servesUnit, unitBasisOf, unitBasisValue } from '../../../shared/heatingPeriod.ts'
+import { localDay } from '../../../shared/today.ts'
 import {
   AREA_BASES_HEAT, CAPTURE_METHODS, CHANGE_SPLITS, CO2_RESTRICTIONS, HEAT_GENERATIONS, HEAT_PUMP_MAJORITIES, HOT_WATER, fuelDeliveries, closedHeatingSettlementHistory, co2Statements, closedHeatingSettlements, closedSettlements, costItems, DEVICES_INSTALLED_AFTER, DEVICES_REMOTE, HEATING_ENERGIES, HEATING_METHODS,
   HEATING_SOURCES, HEATING_SUPPLIES, NEW_DEVICES_INSTALLS, OPERATING_POWER_HANDLINGS, PREVIOUS_SUPPLIES, co2Statements as co2StatementRows, heatingPeriodChanges, heatingPeriods, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingSelfSpans, heatingSeparateSpans, meters, units,
@@ -971,7 +972,7 @@ type PlantRemovalBlock = Exclude<PlantRemoval, { removed: true }>
 
 // Was das Entfernen einer Anlage sperrt, oder `null`. Einmal für das Entfernen selbst und für die Auskunft davor
 // (#720): Die Karte „Heizung“ fragt, bevor sie eine Umstellung anbietet, die mit dem Entfernen beginnt.
-async function removalBlock(tx: Executor, id: string, today: string = new Date().toISOString().slice(0, 10)): Promise<PlantRemovalBlock | null> {
+async function removalBlock(tx: Executor, id: string, today: string = localDay(new Date())): Promise<PlantRemovalBlock | null> {
   const [plant] = await tx.select({ id: heatingPlants.id }).from(heatingPlants).where(eq(heatingPlants.id, id))
   if (!plant) return { removed: false, reason: 'missing' }
   // CO₂-Angaben (Heizung PR 6) fielen mit den Heizperioden (CASCADE). Sie sind erfasste Arbeit des

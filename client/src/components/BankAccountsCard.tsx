@@ -1,6 +1,7 @@
 // Karte „Konten“ der Seite „Kontoauszug“ (#188, Teil 3): je Konto Bezeichnung, IBAN, Art, der Satz zur Lückenlosigkeit
 // und die Importe mit „Zurücknehmen …“. „Nur für die Vermietung …“ fragt ausdrücklich nach, denn ab dann wird jeder
 // Umsatz einzeln gespeichert.
+import { dayOfStamp } from '../../../shared/today.ts'
 import { useState } from 'react'
 import { api, errorText, fmtDate } from '../api'
 import { accountLabelProblem, accountRemoveBlock, coverageText } from '../bankView'
@@ -99,7 +100,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
           <ul>
             {a.imports.map((i) => (
               <li key={i.id} className="flex flex-wrap items-baseline gap-2">
-                <span>{`${fmtDate(i.fromDate)} bis ${fmtDate(i.toDate)}, ${i.fileName}, eingelesen am ${fmtDate(i.importedAt.slice(0, 10))}`}</span>
+                <span>{`${fmtDate(i.fromDate)} bis ${fmtDate(i.toDate)}, ${i.fileName}, eingelesen am ${fmtDate(dayOfStamp(i.importedAt))}`}</span>
                 <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void (async () => {
                   const ok = await confirm({
                     title: 'Import zurücknehmen?',

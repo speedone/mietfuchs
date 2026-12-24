@@ -110,6 +110,7 @@ import { guardRoomMeter, guardRoomRecipients, guardRooms, guardRoomsRemoval, gua
 import { dropUnitFromMeterRest, guardMeterRest, meterRestUnitLinks, meterRestUnitRefs, meterRestUsedText, meterRestUsers, meterRestViolations, MeterRestError, readMeterRest, writeMeterRest } from './meterRest.ts'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 import { offsetPaymentRefusal } from './letterOffsets.ts'
+import { localDay } from '../../../shared/today.ts'
 
 export type CollectionName = 'units' | 'tenancies' | 'costItems' | 'meters' | 'readings' | 'payments'
 export type CollectionEntity = Unit | Tenancy | CostItem | Meter | Reading | Payment
@@ -3706,7 +3707,7 @@ async function requireSpreadRest(db: Executor, propertyId: string, before: numbe
 // und über sie Zahlungen und Einzelbeträge, Zähler und über sie Ablesungen, dazu die vereinbarten
 // Anteile, Teilnahmen und Eigenbeträge der Wohnung. Direkt zugeordnete Rechnungen bleiben
 // (`SET NULL`) und stehen deshalb getrennt da. `null`, wenn es die Wohnung nicht gibt.
-export async function unitDependents(db: Executor, unitId: string, today: string = new Date().toISOString().slice(0, 10)): Promise<UnitDependents | null> {
+export async function unitDependents(db: Executor, unitId: string, today: string = localDay(new Date())): Promise<UnitDependents | null> {
   const unit = await db.select({ id: units.id }).from(units).where(eq(units.id, unitId))
   if (unit.length === 0) return null
   const n = async (rows: Promise<{ n: number }[]>) => (await rows)[0]?.n ?? 0

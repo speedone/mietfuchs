@@ -168,6 +168,8 @@ const KEPT_NEBENKOSTEN: readonly { file: string; text: string; reason: string }[
   { file: 'shared/glossary.ts', text: 'entfallen 80 % der Nebenkosten von 20.000 €', reason: 'Nebenkosten des Kaufs (Anschaffungskosten)' },
   // Produktbeschreibung wie Website und Store
   { file: 'client/src/App.tsx', text: "'Nebenkosten im Griff'", reason: 'Leitsatz der Marke in der Seitenleiste' },
+  // Erkennung im Verwendungszweck: Mieter schreiben das Wort, die Oberfläche zeigt es nicht
+  { file: 'server/src/bank/purposeClaims.ts', text: 'vorbehalt|nebenkosten|nk|heizkosten', reason: 'Wort in Überweisungen der Mieter, nicht angezeigt' },
   // Prompts an das Modell: keine Oberfläche, eine Änderung verlangte einen KI-Prüflauf
   { file: 'server/src/extract.ts', text: 'Du bist ein Assistent für die Nebenkostenabrechnung', reason: 'Prompt an das Modell' },
   { file: 'server/src/extract.ts', text: 'für eine Nebenkostenabrechnung:', reason: 'Prompt an das Modell' },

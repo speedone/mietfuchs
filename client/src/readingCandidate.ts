@@ -4,6 +4,7 @@
 import type { Meter, MeterReadingExtraction, Reading } from './types'
 import { autoMatchMeter, scoreReading } from './triage'
 import { parseQuantity } from './costForm'
+import { localDay } from '../../shared/today.ts'
 
 export type ReadingCandidate = {
   meterNumber: string
@@ -23,7 +24,7 @@ export const parseNum = (s: string): number | null => parseQuantity(s)
 // würde als 1234 gelesen.
 export const quantityInput = (n: number): string => n.toLocaleString('de-DE', { useGrouping: false, maximumFractionDigits: 6 })
 
-const todayISO = () => new Date().toISOString().slice(0, 10)
+const todayISO = () => localDay(new Date())
 
 // Der Vorschlag aus der Antwort des Modells: Zähler nach der gelesenen Nummer, Datum vom Bild, sonst aus dem Foto,
 // sonst heute; angehakt, solange die Ampel nicht rot ist.

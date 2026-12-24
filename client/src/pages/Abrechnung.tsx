@@ -1,3 +1,4 @@
+import { dayOfStamp } from '../../../shared/today.ts'
 import { Fragment, useCallback, useEffect, useMemo, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PAGE_NUMBER_CSS, startPrint } from '../printJob'
@@ -1239,7 +1240,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                   {/* Neutral, keine Erfolgsmeldung (#337): Nach dem Abschluss steht der Versand noch aus. */}
                   <span className="badge">abgeschlossen</span>{' '}
                   <span className="muted">
-                    am {fmtDate(data.closed!.closedAt.slice(0, 10))} eingefroren - Änderungen an Kosten/Stammdaten wirken sich nicht mehr aus.
+                    am {fmtDate(dayOfStamp(data.closed!.closedAt))} eingefroren - Änderungen an Kosten/Stammdaten wirken sich nicht mehr aus.
                   </span>
                 </>
               ) : (
