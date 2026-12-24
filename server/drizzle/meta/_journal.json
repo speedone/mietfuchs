@@ -1207,10 +1207,10 @@
       "breakpoints": true
     },
     {
-      "idx": 172,
+      "idx": 174,
       "version": "6",
-      "when": 1798063266983,
-      "tag": "0172_kaufpreis",
+      "when": 1798083712092,
+      "tag": "0174_kaufpreis",
       "breakpoints": true
     }
   ]
