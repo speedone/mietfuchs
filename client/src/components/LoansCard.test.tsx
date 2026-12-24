@@ -18,10 +18,12 @@ type Call = { method: string; url: string; body: unknown }
 let calls: Call[]
 let loans: Loan[]
 let conflict: unknown
+let costs: unknown[]
 beforeEach(() => {
   calls = []
   loans = []
   conflict = null
+  costs = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const path = url.split('?')[0] ?? ''
@@ -30,9 +32,9 @@ beforeEach(() => {
     const year = /^\/api\/loans\/l1\/years\/(\d+)$/.exec(path)
     const answer: unknown = path === '/api/properties' ? [house('a', 'Haus A'), house('b', 'Haus B')]
       : path === '/api/units' ? (url.includes('property=b') ? [{ id: 'b1', propertyId: 'b', name: 'EG', areaM2: 50, participates: true }] : [])
-        : path === '/api/upload' ? { file: 'neu.pdf' }
+        : path === '/api/costItems' ? costs : path === '/api/upload' ? { file: 'neu.pdf' }
           : path === '/api/loans' && method === 'GET' ? loans
-            : year ? { ...saved, years: [{ year: Number(year[1]), interestCents: 0, principalCents: null, balanceCents: null }] }
+            : year ? { ...saved, years: [{ year: Number(year[1]), interestCents: 0, principalCents: null, balanceCents: null }], files: [{ file: 'a.pdf', year: Number(year[1]), originalName: 'Auszug.pdf', inUse: false }] }
               : path.startsWith('/api/loans') ? saved : []
     return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
   })
@@ -91,6 +93,28 @@ test('ein neues Jahr mit Auszug: erst die Werte, dann die Datei; leer bleibt lee
   expect(calls.map((c) => [c.method, c.url])).toEqual([['PUT', '/api/loans/l1/years/2025?property=a'], ['POST', '/api/upload'], ['POST', '/api/loans/l1/files?property=a']])
   expect(calls[0]?.body).toEqual({ interestCents: 0, principalCents: null, balanceCents: null, ifUnchanged: { year: 2025, interestCents: null, principalCents: null, balanceCents: null } })
   expect(calls[2]?.body).toEqual({ file: 'neu.pdf', year: 2025 })
+})
+
+test('Zinsen schon als Kostenposition erfasst: Mietfuchs fragt, nichts ist angehakt, der Auszug geht auf Wunsch mit', async () => {
+  loans = [saved]
+  const cost = { id: 'k1', propertyId: 'a', period: '2025', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', key: 'area', amountCents: 480_000 }
+  costs = [cost, { ...cost, id: 'k2', description: 'Dach', amountCents: 1 }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Jahreswerte und Dokumente: Kauf/ }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '+ Jahr anlegen' }))
+  fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Zinsen €'), { target: { value: '4.800' } })
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: /Zinsen 2025 schon als Kostenposition erfasst/ })
+  expect(within(drawer).getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([false])
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await within(drawer).findAllByText(/Haken Sie mindestens eine Position an/)
+  fireEvent.click(within(drawer).getByLabelText(/Darlehenszinsen/))
+  fireEvent.click(within(drawer).getByLabelText(/Jahresauszug 2025 auch als Beleg/))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(calls).toHaveLength(2))
+  expect(calls[1]).toEqual({ method: 'PUT', url: '/api/costItems/k1/financing?property=a', body: { decision: 'interest', loanId: 'l1', statementFile: 'a.pdf', ifUnchanged: {} } })
+  // Danach steht wieder die Liste da
+  expect(await screen.findByRole('button', { name: '+ Jahr anlegen' })).toBeTruthy()
 })
 
 test('alle Jahreswerte geleert: erst die Rückfrage, dann drei leere Werte; der Auszug bleibt', async () => {

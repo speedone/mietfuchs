@@ -33,6 +33,7 @@ import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMa
 import { taxOverview } from './taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
 import { cashFlowOf } from './cashFlow.ts'
+import { loanFixedEndsOf } from './loanFlow.ts'
 import { propertyReturnOf } from './propertyReturn.ts'
 import type { PropertyReturn } from '../../shared/propertyReturn.ts'
 import { surplusCsvFilename, type SurplusScope } from '../../shared/surplusYears.ts'
@@ -183,6 +184,7 @@ import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { deleteUnitFeature, listUnitFeatures, renameUnitFeature, UnitFeatureError } from './db/unitFeatures.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
+import { listItemFinancing, removeItemFinancing, saveItemFinancing } from './db/itemFinancing.ts'
 import { allLoans, attachLoanFile, detachLoanFile, filesAtLoans, insertLoan, insertLoanRepayment, listLoans, LoanError, loanLinksByFile, NO_LOAN, propertiesOfLoan, RECEIPT_AT_LOAN, removeLoan, removeLoanRepayment, removeLoanYear, saveLoanYear, updateLoan, updateLoanRepayment } from './db/loans.ts'
 import { loanFileTitle } from '../../shared/archiveTree.ts'
 import { loanPropertiesOfYear } from '../../shared/loanShares.ts'
@@ -975,6 +977,28 @@ app.put('/api/costItems/:id/split', async (req, res) => {
     await requireInProperty(db, req, 'costItems', req.params.id)
     return saveCostItemSplit(db, null, bodyObject(req), req.params.id, newId)
   }))
+})
+
+// Zuordnung zur Finanzierung (#1148, Schritt 4; db/itemFinancing.ts), nur für den Bericht „Rendite und Geldfluss“. Eigene
+// Antwort und kein Feld der Kostenposition: Steuer und Abrechnung lesen sie nicht.
+app.get('/api/item-financing', async (req, res) => {
+  res.json(await readData(async (db) => listItemFinancing(db, await propertyOf(db, req))))
+})
+app.put('/api/costItems/:id/financing', async (req, res) => {
+  const saved = await writeData(async (db) => {
+    await requireInProperty(db, req, 'costItems', req.params.id)
+    return db.transaction((tx) => saveItemFinancing(tx, req.params.id, bodyObject(req), today()))
+  })
+  if (!saved) return res.status(404).json({ error: GONE.costItems })
+  res.json(saved)
+})
+app.delete('/api/costItems/:id/financing', async (req, res) => {
+  const removed = await writeData(async (db) => {
+    await requireInProperty(db, req, 'costItems', req.params.id)
+    return removeItemFinancing(db, req.params.id)
+  })
+  if (!removed) return res.status(404).json({ error: 'Diese Position ist nicht (mehr) zugeordnet. Bitte laden Sie die Seite neu.' })
+  res.json({ ok: true })
 })
 
 // Jemand speichert an einem Datensatz, den ein anderes Fenster oder Gerät inzwischen gelöscht hat: ein Satz statt
@@ -6101,18 +6125,20 @@ app.get('/api/rent-history', async (req, res) => {
 })
 
 // Rendite und Geldfluss (#1148, Berichte): je Kalenderjahr die vereinbarte Kaltmiete und der Kaufpreis, auf den sie sich bezieht
-// (propertyReturn.ts), dazu der Geldfluss vor Finanzierung aus dem Bericht der Steuer (cashFlow.ts). Nur lesend; geteilt und über Objekte addiert wird in shared/propertyReturn.ts, die Datei schreibt die Seite.
+// (propertyReturn.ts), dazu der Geldfluss aus dem Bericht der Steuer (cashFlow.ts) mit den Raten der Darlehen (loanFlow.ts). Nur lesend; geteilt und über Objekte addiert wird in shared/propertyReturn.ts, die Datei schreibt die Seite.
 app.get('/api/property-return', async (req, res) => {
-  const { property, stock } = await readData(async (db) => {
+  const { property, stock, loans, decisions } = await readData(async (db) => {
     const propertyId = await propertyOf(db, req)
     const property = (await readProperties(db)).find((p) => p.id === propertyId)
     if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
-    return { property, stock: await readStock(db) }
+    // Alle Darlehen: Eine Ablösung nennt das neue auch, wenn es zu einem anderen Objekt gehört
+    return { property, stock: await readStock(db), loans: await allLoans(db), decisions: await listItemFinancing(db, property.id) }
   })
   const day = today()
-  const flow = cashFlowOf({ source: stock, propertyId: property.id, today: day, reportOf: (year) => taxReportOf(stock, property.id, year) })
+  const flow = cashFlowOf({ source: stock, propertyId: property.id, today: day, loans, decisions, reportOf: (year) => taxReportOf(stock, property.id, year) })
   const data = propertyReturnOf({ property, snapshot: snapshotFor(stock, property.id, calendarYearPeriod(Number(day.slice(0, 4)))), today: day, ownCosts: flow.ownCosts })
-  res.json({ ...data, cash: flow.years } satisfies PropertyReturn)
+  const loanEnds = loanFixedEndsOf(loans, property.id, day)
+  res.json({ ...data, cash: flow.years, ...(loanEnds.length > 0 ? { loanEnds } : {}) } satisfies PropertyReturn)
 })
 
 // ---------- Belege & KI-Auswertung ----------

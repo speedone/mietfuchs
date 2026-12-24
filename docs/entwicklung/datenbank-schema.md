@@ -498,6 +498,10 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   `first_payment_on` (erste volle Rate) liest nur die Schätzung; `payment_cents` ist bei `linear` die feste Tilgung ohne Zinsen.
   Drei geleerte Jahreswerte entfernen die Zeile in `loan_years`, der Auszug in `loan_files` bleibt.
   Das Darlehen steht nicht in `readStock`; Steuerübersicht, Abrechnung und Mietkonto lesen es nicht (darlehen-waechter.test.ts). Die Suche findet es über Bezeichnung und Bank, nicht über die IBAN.
+- **Zuordnung zur Finanzierung** (#1148, Schritt 0179, [itemFinancing.ts](../../server/src/db/itemFinancing.ts)): `cost_item_financing`,
+  höchstens eine Zeile je Kostenposition: `interest` (enthält die Zinsen von `loan_id`), `other` (Darlehen freiwillig) oder `none`. Keine Zeile
+  heißt: Die Beschreibung entscheidet. Beide Verweise CASCADE; beim Löschen des Darlehens leert `removeLoan` vorher den Verweis bei `other`.
+  Eigene Route und Antwort (`GET /api/item-financing`), nicht an `CostItem` und nicht in `readStock`: Nur der Bericht liest sie.
 - **Runde einer Mieterhöhung** (#1154, Schritt 0165, [rentIncreaseRounds.ts](../../server/src/db/rentIncreaseRounds.ts)): zwei neue
   Tabellen, die Zugehörigkeit mit dem Schreiben als Schlüssel (beide Seiten CASCADE). Keine Spalte an `rent_increases`: Angehängt
   verlöre sie das `ON DELETE`. Siehe [mieterhoehung.md](mieterhoehung.md).

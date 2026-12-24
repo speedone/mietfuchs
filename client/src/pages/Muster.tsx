@@ -62,9 +62,12 @@ import { RentIncreasePlanView } from '../components/RentIncreaseDrawer'
 import { PlanForm as InstallmentPlanForm, PlanList as InstallmentPlanList } from '../components/InstallmentDrawer'
 import { LoanItem } from '../components/LoansCard'
 import { LoanFields } from '../components/LoanDrawer'
-import { LoanYearsList } from '../components/LoanYearsDrawer'
+import { FinancingFields } from '../components/FinancingDrawer'
+import { InterestQuestion, LoanYearsList } from '../components/LoanYearsDrawer'
 import { loanToForm, placeGroups, type LoanField, type LoanForm } from '../loanForm'
-import type { Loan } from '../../../shared/types.ts'
+import { financingToForm, type FinancingField, type FinancingForm } from '../financingForm'
+import { periodKey } from '../../../shared/period.ts'
+import type { CostItem, Loan } from '../../../shared/types.ts'
 import { installmentFormOf, suggestRates, targetCents, type InstallmentField, type InstallmentFormState } from '../installmentForm'
 import { dutyGroups } from '../dutyView'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
@@ -190,6 +193,9 @@ export default function Muster() {
   // Ratenvereinbarung (#988): Formular einer bestehenden Vereinbarung über einen Mietrückstand, ohne Server.
   const installmentErrors = useFormError<InstallmentField>()
   const loanErrors = useFormError<LoanField>()
+  const [financing, setFinancing] = useState<FinancingForm>(financingToForm(null))
+  const financingErrors = useFormError<FinancingField>()
+  const [chosenInterest, setChosenInterest] = useState<{ ids: string[]; receipt: boolean }>({ ids: ['zinsen'], receipt: false })
   const [loan, setLoan] = useState<LoanForm>(() => loanToForm(SAMPLE_LOAN))
   const [installment, setInstallment] = useState<InstallmentFormState>(() => installmentFormOf(SAMPLE_INSTALLMENT))
   const [restOff, setRestOff] = useState<ItemForm>({ ...EMPTY_ITEM_FORM, category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser' })
@@ -492,6 +498,8 @@ export default function Muster() {
       <Card title="Darlehen">
         <LoanItem loan={SAMPLE_LOAN} others={['Haus B']} propertyId="a" today="2026-12-05" onEdit={() => undefined} onYears={() => undefined} />
         <LoanYearsList loan={SAMPLE_LOAN} propertyId="a" propertyName="Haus A" today="2026-12-05" onTerms={() => undefined} onYear={() => undefined} onRepayment={() => undefined} onFile={() => undefined} onFileYear={() => undefined} onRemoveFile={() => undefined} />
+        <FinancingFields form={financing} setForm={setFinancing} item={SAMPLE_INTEREST} loans={[SAMPLE_LOAN]} errors={financingErrors} />
+        <InterestQuestion loanLabel={SAMPLE_LOAN.label} year={2025} candidates={[SAMPLE_INTEREST]} hasStatement chosen={chosenInterest} setChosen={setChosenInterest} />
         <LoanFields form={loan} setForm={setLoan} errors={loanErrors} openTerms storedIban={null} propertyId="a" propertyName="Haus A"
           places={placeGroups([{ id: 'a', name: 'Haus A' }, { id: 'b', name: 'Haus B' }], [{ id: 'b1', name: 'EG', propertyId: 'b' }], [])} />
       </Card>
@@ -507,6 +515,9 @@ export default function Muster() {
     </>
   )
 }
+
+// Zinsen als Kostenposition, noch ohne Beleg (#1148, Schritt 4)
+const SAMPLE_INTEREST: CostItem = { id: 'zinsen', propertyId: 'a', period: periodKey('2025-01'), category: 'Nicht umlagefähig', description: 'Darlehenszinsen Kauf', key: 'area', amountCents: 480_000 }
 
 // Mietrückstand in drei Raten, die erste bezahlt, die zweite überfällig, mit Verfallklausel (#988).
 const SAMPLE_LOAN: Loan = {

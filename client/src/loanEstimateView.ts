@@ -4,31 +4,11 @@
 import { fmtDate, fmtEuro } from './api'
 import { hasTerms } from './loanTermsForm'
 import { isShared, ownOfYear, yearRows, type LoanYearRow } from './loanForm'
-import { estimateLoanBalance, estimateLoanYears, type LoanEstimateGap, type LoanEstimateReason } from '../../shared/loanEstimate.ts'
-import { dayAfter } from '../../shared/law/register.ts'
+import { ESTIMATE_WORD, estimatedYearShares, estimateLoanYears, estimateReasonText, nextFixedEnd } from '../../shared/loanEstimate.ts'
 import { propertyCents, sharesOnDay } from '../../shared/loanShares.ts'
 import type { Loan, LoanFile } from '../../shared/types.ts'
 
-export const ESTIMATE_WORD = 'Schätzung'
 export const ESTIMATE_TEXT = 'Jahre ohne Wert der Bank rechnet Mietfuchs aus den Konditionen; jede dieser Zahlen trägt das Wort „Schätzung“. Tragen Sie den Wert der Bank ein, gilt nur noch er. Für die Steuererklärung taugt die Schätzung nicht.'
-
-const REASONS: Record<LoanEstimateReason, string> = {
-  beforePayout: 'Das Darlehen war noch nicht ausgezahlt.',
-  entryBeforePayout: 'Eine Zahlung oder ein Jahreswert liegt vor dem Tag der Auszahlung. Prüfen Sie „Ausgezahlt am“ und die Einträge.',
-  missingAmount: 'Dafür fehlt der Darlehensbetrag oder eine frühere Restschuld laut Bank.',
-  missingPaidOutOn: 'Dafür fehlt der Tag unter „Ausgezahlt am“ oder eine frühere Restschuld laut Bank.',
-  missingRate: 'Dafür fehlt der Sollzins.',
-  missingPayment: 'Dafür fehlt die Monatsrate oder die Tilgung im Monat.',
-  missingKind: 'Dafür fehlt die Art der Rückzahlung.',
-  paymentBelowInterest: 'Die Rate ist niedriger als die Zinsen, das Darlehen würde nie kleiner. Prüfen Sie Sollzins und Rate.',
-  neverRepaid: 'Die Rate deckt nur die Zinsen, das Darlehen würde nie kleiner. Prüfen Sie die Rate, oder wählen Sie „nur Zinsen“.',
-  fixedRateEnded: 'Die Zinsbindung ist zu Ende, und es sind keine neuen Konditionen eingetragen.',
-  bankMismatch: 'Die Tilgung laut Bank ist höher als die Restschuld davor. Prüfen Sie die Jahreswerte.',
-  balanceAfterEnd: 'Laut Bank besteht nach dem „Ende des Darlehens“ noch eine Restschuld. Prüfen Sie beide Angaben.',
-}
-export const estimateReasonText = ({ reason, termsUntil }: LoanEstimateGap): string =>
-  termsUntil === undefined ? REASONS[reason]
-    : `Die eingetragenen Konditionen reichen bis zum ${fmtDate(termsUntil)}. Ab dem ${fmtDate(dayAfter(termsUntil))} fehlen die neuen Konditionen.`
 
 type YearCents = { year: number; interestCents: number; principalCents: number; balanceCents: number }
 export type LoanTableRow =
@@ -70,9 +50,7 @@ export function loanTable(loan: Loan, propertyId: string, today: string): LoanTa
     const idle = y.balanceCents === 0 && y.interestCents + y.principalCents + y.extraCents + y.grantCents + y.payoffCents === 0
     if (idle && files.length === 0) continue
     const values: YearCents = { year: y.year, interestCents: y.interestCents, principalCents: y.principalCents, balanceCents: y.balanceCents }
-    const { own, approximate } = ownOfYear(loan, propertyId, values)
-    // Die Restschuld im laufenden Jahr gilt heute und folgt der Aufteilung dieses Tages
-    if (own && y.until !== null) own.balanceCents = propertyCents(sharesOnDay(loan, y.until, y.balanceCents), propertyId)
+    const { own, approximate } = ownOfYear(loan, propertyId, values, () => estimatedYearShares(loan, y))
     rows.push({ kind: 'estimate', row: { year: y.year, values, files, own: shared ? own : null, approximate }, until: y.until, finalCents: y.finalCents })
     if (y.payoffResult === 'settled' && y.payoffDifferenceCents !== 0) payoffNotes.push(`Ablösung ${y.year}: Der eingetragene Betrag liegt ${fmtEuro(Math.abs(y.payoffDifferenceCents))} ${y.payoffDifferenceCents > 0 ? 'über' : 'unter'} der geschätzten Restschuld. Das ist bei einer Schätzung üblich, das Darlehen gilt als abgelöst.`)
     if (y.payoffResult === 'excess') payoffNotes.push(`Ablösung ${y.year}: Der eingetragene Betrag liegt ${fmtEuro(y.payoffDifferenceCents)} über der geschätzten Restschuld. Prüfen Sie Betrag, Konditionen und „Ende des Darlehens“.`)
@@ -94,11 +72,10 @@ export function loanTable(loan: Loan, propertyId: string, today: string): LoanTa
 export type FixedEnd = { date: string } & ({ cents: number; ownCents: number | null } | { reason: string })
 export function fixedEnd(loan: Loan, propertyId: string, today: string): FixedEnd | null {
   if (!hasTerms(loan.terms)) return null
-  const date = loan.terms.flatMap((t) => (t.fixedUntil !== null && t.fixedUntil >= today ? [t.fixedUntil] : [])).sort()[0]
-  if (date === undefined || (loan.endsOn !== null && loan.endsOn <= date)) return null
-  const at = estimateLoanBalance(loan, date)
-  if ('reason' in at) return { date, reason: estimateReasonText(at) }
-  return at.balanceCents === 0 ? null : { date, cents: at.balanceCents, ownCents: isShared(loan, propertyId) ? propertyCents(sharesOnDay(loan, date, at.balanceCents), propertyId) : null }
+  const at = nextFixedEnd(loan, today)
+  if (at === null) return null
+  if ('reason' in at) return { date: at.date, reason: estimateReasonText(at) }
+  return { date: at.date, cents: at.balanceCents, ownCents: isShared(loan, propertyId) ? propertyCents(sharesOnDay(loan, at.date, at.balanceCents), propertyId) : null }
 }
 export const fixedEndText = (f: FixedEnd): string =>
   'reason' in f ? `Die Restschuld am Ende der Zinsbindung (${fmtDate(f.date)}) lässt sich nicht schätzen. ${f.reason}`

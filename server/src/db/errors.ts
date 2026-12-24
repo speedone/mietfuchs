@@ -404,6 +404,8 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   loan_repayments_new_loan_valid: 'Ein neues Darlehen gehört nur zu einer Ablösung, und es ist ein anderes als das abgelöste.',
   loan_repayments_date_valid: 'Der Tag der Zahlung ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie ihn im Kalender.',
   loan_repayments_amount_valid: 'Der Betrag der Zahlung muss größer als null sein.',
+  cost_item_financing_decision_known: 'Bitte wählen Sie, was diese Position mit der Finanzierung zu tun hat.',
+  cost_item_financing_loan_valid: 'Zu welchem Darlehen gehören die Zinsen? Bitte wählen Sie es aus.',
   loan_files_file_valid: 'Der Beleg am Darlehen hat keinen Dateinamen. Bitte laden Sie die Seite neu.',
   loan_files_year_valid: 'Bitte geben Sie das Jahr vierstellig an, etwa 2025.',
   works_kind_known: 'Bitte wählen Sie die Art der Arbeit aus der Liste.',

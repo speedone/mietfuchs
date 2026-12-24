@@ -22,6 +22,9 @@
 // - Ausdrücklich 0 % wird gerechnet (Familiendarlehen), ein fehlender Zins nicht.
 // Nicht abgebildet: vierteljährliche oder jährliche Raten, Auszahlung in Teilen, Bereitstellungszinsen, veränderlicher Zins, Gebühren, Disagio.
 import { compareText } from './apportion.ts'
+import { dayAfter, germanDate } from './law/register.ts'
+import { loanEnd } from './loans.ts'
+import { loanYearShares, sharesOnDay, type LoanYearShares } from './loanShares.ts'
 import type { Loan, LoanRepayment, LoanRepaymentKind, LoanTerm, LoanYear } from './types.ts'
 
 // `payoff`: Ablösung durch ein neues Darlehen, mindert die Schuld ohne Geldabfluss
@@ -356,4 +359,49 @@ export function estimateLoanBalance(loan: LoanEstimateInput, date: string): { ba
 // Monatsrate aus Sollzins und anfänglicher Tilgung (beide im Jahr, Tausendstel Prozent): Darlehen * Summe / 12.
 export function paymentFromInitialRepayment(amountCents: number, rateMilli: number, repaymentMilli: number): number {
   return roundDiv(BigInt(amountCents) * BigInt(rateMilli + repaymentMilli), 1_200_000n)
+}
+
+// Steht an jeder geschätzten Zahl und an jeder Summe, die eine enthält
+export const ESTIMATE_WORD = 'Schätzung'
+
+// Die Gründe in Worten, für die Jahrestabelle am Darlehen und den Bericht
+const REASONS: Record<LoanEstimateReason, string> = {
+  beforePayout: 'Das Darlehen war noch nicht ausgezahlt.',
+  entryBeforePayout: 'Eine Zahlung oder ein Jahreswert liegt vor dem Tag der Auszahlung. Prüfen Sie „Ausgezahlt am“ und die Einträge.',
+  missingAmount: 'Dafür fehlt der Darlehensbetrag oder eine frühere Restschuld laut Bank.',
+  missingPaidOutOn: 'Dafür fehlt der Tag unter „Ausgezahlt am“ oder eine frühere Restschuld laut Bank.',
+  missingRate: 'Dafür fehlt der Sollzins.',
+  missingPayment: 'Dafür fehlt die Monatsrate oder die Tilgung im Monat.',
+  missingKind: 'Dafür fehlt die Art der Rückzahlung.',
+  paymentBelowInterest: 'Die Rate ist niedriger als die Zinsen, das Darlehen würde nie kleiner. Prüfen Sie Sollzins und Rate.',
+  neverRepaid: 'Die Rate deckt nur die Zinsen, das Darlehen würde nie kleiner. Prüfen Sie die Rate, oder wählen Sie „nur Zinsen“.',
+  fixedRateEnded: 'Die Zinsbindung ist zu Ende, und es sind keine neuen Konditionen eingetragen.',
+  bankMismatch: 'Die Tilgung laut Bank ist höher als die Restschuld davor. Prüfen Sie die Jahreswerte.',
+  balanceAfterEnd: 'Laut Bank besteht nach dem „Ende des Darlehens“ noch eine Restschuld. Prüfen Sie beide Angaben.',
+}
+export const estimateReasonText = ({ reason, termsUntil }: LoanEstimateGap): string =>
+  termsUntil === undefined ? REASONS[reason]
+    : `Die eingetragenen Konditionen reichen bis zum ${germanDate(termsUntil)}. Ab dem ${germanDate(dayAfter(termsUntil))} fehlen die neuen Konditionen.`
+
+// Die geschätzten Werte eines Jahres je Teil, auf demselben Weg wie die der Bank. Im laufenden Jahr zählen nur die Tage bis
+// `until`: Eine Aufteilung, die erst später gilt, teilt keine Zahlung von vorher, und die Restschuld folgt dem Tag `until`.
+export function estimatedYearShares(loan: Loan, y: Pick<Extract<LoanEstimateYear, { source: 'estimate' }>, 'year' | 'until' | 'interestCents' | 'principalCents' | 'balanceCents'>): LoanYearShares {
+  const endsOn = y.until !== null && (loan.endsOn === null || y.until < loan.endsOn) ? y.until : loan.endsOn
+  const values = { year: y.year, interestCents: y.interestCents, principalCents: y.principalCents, balanceCents: y.balanceCents }
+  const shares = loanYearShares({ ...loan, endsOn, years: [values] }, y.year)
+  if (shares === null) throw new Error('Jahreswerte fehlen')
+  if (y.until === null) return shares
+  const day = sharesOnDay(loan, y.until, y.balanceCents)
+  return { ...shares, parts: shares.parts.map((p) => ({ ...p, balanceCents: day.find((d) => d.propertyId === p.propertyId && d.unitId === p.unitId)?.cents ?? 0 })) }
+}
+
+// Das nächste Ende einer Zinsbindung mit der Restschuld an diesem Tag; `null`, wenn keines bevorsteht oder das Darlehen dann
+// zu Ende oder getilgt ist
+export type LoanFixedEnd = { date: string } & ({ balanceCents: number } | LoanEstimateGap)
+export function nextFixedEnd(loan: Loan, today: string): LoanFixedEnd | null {
+  const date = loan.terms.flatMap((t) => (t.fixedUntil !== null && t.fixedUntil >= today ? [t.fixedUntil] : [])).sort()[0]
+  const end = loanEnd(loan)
+  if (date === undefined || (end !== null && end <= date)) return null
+  const at = estimateLoanBalance(loan, date)
+  return 'balanceCents' in at && at.balanceCents === 0 ? null : { date, ...at }
 }

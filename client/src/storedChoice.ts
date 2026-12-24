@@ -11,8 +11,10 @@ export const ITEMS_CHOICE: ReportChoice = { id: 'items', key: 'mietfuchs.bericht
 export const MONTHS_CHOICE: ReportChoice = { id: 'months', key: 'mietfuchs.berichte.monate', kind: 'flag', words: (v) => (v ? 'mit Monaten' : 'nur Summen je Jahr') }
 export const COUNT_DAY_CHOICE: ReportChoice = { id: 'day', key: 'mietfuchs.berichte.zaehltag', kind: 'day', words: (v) => `gezählt am ${v}. des Monats`, special: () => true }
 export const COUNT_SELF_CHOICE: ReportChoice = { id: 'self', key: 'mietfuchs.berichte.selbst', kind: 'flag', words: (v) => (v ? 'mit selbst genutzten Wohnungen' : 'ohne selbst genutzte Wohnungen'), special: (v) => v === false }
+export const ESTIMATE_CHOICE: ReportChoice = { id: 'estimates', key: 'mietfuchs.berichte.schaetzung', kind: 'flag', words: (v) => (v ? 'Jahre ohne Bankwert geschätzt' : 'ohne Schätzung'), special: (v) => v === true }
 export const REPORT_CHOICES: Readonly<Record<string, readonly ReportChoice[]>> = {
   openItems: [ITEMS_CHOICE],
+  propertyReturn: [ESTIMATE_CHOICE],
   rentIncome: [MONTHS_CHOICE],
   wasteReport: [COUNT_DAY_CHOICE, COUNT_SELF_CHOICE],
 }

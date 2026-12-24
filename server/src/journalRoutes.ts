@@ -35,6 +35,8 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'DELETE /api/ai/consent/:slot': s('Bestätigung für einen KI-Dienst zurückgenommen'),
   'POST /api/costItems/split': s('Kostenposition aufgeteilt angelegt', 'cost_items'),
   'PUT /api/costItems/:id/split': s('Kostenposition aufgeteilt', 'cost_items'),
+  'PUT /api/costItems/:id/financing': s('Zuordnung zur Finanzierung gespeichert', 'cost_items'),
+  'DELETE /api/costItems/:id/financing': s('Zuordnung zur Finanzierung entfernt', 'cost_items'),
   'PUT /api/cost-items/input-vat': s('Umsatzsteuer nachgetragen', 'cost_items'),
   'PUT /api/cost-items/bulk': s('Kostenpositionen gemeinsam geändert', 'cost_items'),
   'POST /api/cost-items/delete': s('Kostenpositionen gelöscht', 'cost_items'),

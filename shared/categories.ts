@@ -191,6 +191,12 @@ export function looksLikeFinancing(text: string | null | undefined): boolean {
   return loan && !ACCOUNT_COSTS.test(s) && !worksBeforeLoan(s)
 }
 
+// Kosten eines Darlehens, die nicht im Jahreswert der Zinsen stehen (#1148): Vorfälligkeitsentschädigung, Gebühren, Versicherung
+export function looksLikeLoanFee(text: string | null | undefined): boolean {
+  const s = (text ?? '').trim().toLowerCase()
+  return PREPAYMENT_PENALTY.test(s) || LOAN_INSURANCE.test(s) || LOAN_FEE.test(s)
+}
+
 // Ein Wort, das neben einer Leistung nur den Empfänger, die Firma oder den Anlass nennt; für Dateinamen, die Wort für Wort
 // gelesen werden (`categoryFromName`).
 export const isIncidentalWord = (word: string): boolean => /verwalter(?!verg|geb|kost|hono)|rechtsanw|makler|sanierung/.test(word.toLowerCase())

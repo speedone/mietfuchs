@@ -715,6 +715,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    der Zinsbindung; jede dieser Zahlen trägt das Wort „Schätzung“, und ein eingetragener Wert der Bank ersetzt sie ganz. Sie rechnet jeden
    Monat mit 30 Tagen und kennt weder Teilauszahlungen, Bereitstellungszinsen, veränderliche Zinsen, Gebühren und Disagio noch vierteljährliche
    Raten. Steuer, Abrechnung und Mietkonto lesen das Darlehen nicht: Die Zinsen trägst du für die Steuer weiter als Kostenposition ein.
+   Hast du sie schon erfasst, fragt Mietfuchs beim ersten Jahreswert danach und verknüpft beides, auf Wunsch samt Auszug als Beleg.
    **Rendite und Geldfluss** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) teilt die vereinbarte Kaltmiete eines
    Kalenderjahres durch den Kaufpreis (Mietrendite vor Kosten): 26.400 € Miete und 400.000 € ergeben 6,60 %. Den Kaufpreis trägst du
    freiwillig in der Karte „Objekt“ über „Bearbeiten“ unter „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten. Mit ihnen steht
@@ -735,7 +736,15 @@ Kurzfassung steht im [README](../README.md#funktionen).
    zählt, was daraus bezahlt wird nicht), dein privater Teil bei Eigennutzung, was vor dem Übergang beim Kauf floss (jede
    Position einzeln, denn vielleicht hast du sie selbst bezahlt) und was nach dem Verkauf dem Erwerber gehörte. Kaufpreis und
    Kaufnebenkosten sind nicht enthalten. Positionen, deren Beschreibung nach Zinsen oder Raten klingt, nimmt der Bericht als „Vermutlich Finanzierung“ heraus und
-   nennt jede mit Betrag; stimmt das nicht, ändere die Beschreibung. Kosten ohne Zahlungsdatum zählen im Jahr ihrer Abrechnung und
+   nennt jede mit Betrag. Mit „Zuordnen“ entscheidest du selbst: „Zinsen eines Darlehens“ (dann zählt nur der Jahreswert der Bank, eine
+   Abweichung steht dabei), „Andere Finanzierungskosten“ (etwa eine Vorfälligkeitsentschädigung, sie geht nach den Raten ab) oder „Keine
+   Finanzierung“. Dieselbe Zuordnung steht an der Kostenposition. Sobald ein Darlehen eingetragen ist, folgt der **Geldfluss nach
+   Raten, vor Einkommensteuer**: 22.800,00 € vor Finanzierung, 13.071,16 € Zinsen und 8.795,30 € Tilgung lassen 933,54 € übrig, die Raten sind
+   zu 104 % gedeckt. Sondertilgungen gehen ab, Tilgungszuschuss und Ablösung werden nur genannt, der private Teil eines Darlehens steht
+   in einer eigenen Zeile. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens und nicht 0. Mit dem Häkchen
+   „Jahre ohne Bankwert schätzen“ rechnet der Bericht solche Jahre aus den Konditionen; „Schätzung“ steht dann an jeder Zahl und an jeder
+   Summe, die auch nur ein geschätztes Darlehen enthält, auf dem Blatt und in der CSV-Spalte `Herkunft`, dazu die geschätzte Restschuld am
+   Ende der Zinsbindung. Ohne das Häkchen zählen nur Werte der Bank, und wo einer steht, gilt immer er. Kosten ohne Zahlungsdatum zählen im Jahr ihrer Abrechnung und
    stehen in einer Liste, aus der du die Position öffnest. Anders als beim steuerlichen Überschuss gibt es keine Zehn-Tage-Regel und keine
    Verteilung nach § 82b EStDV. Ist Miete vereinbart, aber keine Zahlung erfasst, steht ein Strich.
    **Verbrauch je Wohnung** ([#1147](https://github.com/speedone/mietfuchs/issues/1147)) zeigt Wasser, Wärme und Strom aus deinen

@@ -414,6 +414,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0177_dienstleister': 'a4309e49d91ad98e9eb29662e47067687e151f6bd30da28d80445eda21e37dd1',
   // #1148: Darlehen mit Aufteilung, Konditionen, Jahreswerten, Sondertilgungen und Belegen; sieben neue Tabellen
   '0178_darlehen': '58b931e83c1c34590c2807bd2e4d484d3a5d31b413335b03ec02989852d8c5bd',
+  // #1148: Zuordnung einer Kostenposition zur Finanzierung, eine neue Tabelle
+  '0179_zuordnung_finanzierung': '68520c2042ba54937f393c2831e8c8154e06db683da7a3d6c94d9eb0909f68e6',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

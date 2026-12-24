@@ -108,7 +108,7 @@ import type {
   StoredAssessment,
   UploadKind,
   StockUnit,
-  SmallRepairYearBasis, LoanRepaymentKind, LoanTermKind,
+  SmallRepairYearBasis, FinancingDecision, LoanRepaymentKind, LoanTermKind,
 } from '../../../shared/types.ts'
 
 // Die Werte der Aufzählungstypen stehen hier noch einmal, weil `shared/types.ts` bewusst keinen
@@ -3961,6 +3961,27 @@ export const loanFiles = sqliteTable(
     index('loan_files_file_idx').on(t.file),
     check('loan_files_file_valid', sql.raw(`length("file") > 0`)),
     check('loan_files_year_valid', sql.raw(`"year" IS NULL OR (typeof("year") = 'integer' AND "year" BETWEEN 1950 AND 2200)`)),
+  ],
+)
+
+// Zuordnung einer Kostenposition zur Finanzierung (Schritt 4, Schritt 0179), höchstens eine Zeile je Position. Eigene Tabelle
+// statt einer Spalte an `cost_items`, damit Steuer und Abrechnung sie nicht lesen. Mit dem Darlehen fällt die Zuordnung der
+// Zinsen weg; bei `other` leert `removeLoan` vorher nur den Verweis, denn die Kosten bleiben welche der Finanzierung.
+export const FINANCING_DECISIONS = exactly<FinancingDecision>()(['interest', 'other', 'none'] as const)
+export const costItemFinancing = sqliteTable(
+  'cost_item_financing',
+  {
+    costItemId: text('cost_item_id')
+      .primaryKey()
+      .notNull()
+      .references(() => costItems.id, { onDelete: 'cascade' }),
+    decision: text('decision', { enum: FINANCING_DECISIONS }).notNull(),
+    loanId: text('loan_id').references(() => loans.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    index('cost_item_financing_loan_idx').on(t.loanId),
+    oneOf('cost_item_financing_decision_known', 'decision', FINANCING_DECISIONS),
+    check('cost_item_financing_loan_valid', sql.raw(`("decision" = 'interest' AND "loan_id" IS NOT NULL) OR "decision" = 'other' OR ("decision" = 'none' AND "loan_id" IS NULL)`)),
   ],
 )
 

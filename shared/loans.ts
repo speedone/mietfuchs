@@ -4,7 +4,7 @@
 // gespeichert. Gerechnet wird in loanShares.ts. **Steuerübersicht, Abrechnung und Mietkonto lesen kein Darlehen**
 // (Wächter in server/test/darlehen-waechter.test.ts).
 import { euroText } from './exportNames.ts'
-import type { Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind } from './types.ts'
+import type { FinancingDecision, Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind } from './types.ts'
 
 export const LOAN_LABEL_MAX = 120
 export const LOAN_LENDER_MAX = 120
@@ -18,6 +18,8 @@ export const LOAN_REST_LABEL = 'privat oder nicht zugeordnet'
 // Tilgungszuschuss mindert nur die Schuld. Eine Ablösung zahlt das neue Darlehen, auch sie ist kein Abfluss; wer aus eigenem
 // Geld ablöst, trägt eine Sondertilgung ein. Eine Vorfälligkeitsentschädigung ist eine Kostenposition.
 export const LOAN_REPAYMENT_LABELS: Record<LoanRepaymentKind, string> = { extra: 'Sondertilgung', grant: 'Tilgungszuschuss', payoff: 'Ablösung' }
+// Die Zuordnung einer Kostenposition (`cost_item_financing`), in Auswahl, Bericht und Verlauf
+export const FINANCING_LABELS: Record<FinancingDecision, string> = { interest: 'Zinsen eines Darlehens', other: 'Andere Finanzierungskosten', none: 'Keine Finanzierung' }
 export const LOAN_TERM_KIND_LABELS: Record<LoanTermKind, string> = { annuity: 'gleichbleibende Rate', linear: 'feste Tilgung', bullet: 'nur Zinsen (endfällig oder tilgungsfrei)' }
 
 // Wortgleich am Darlehen und in der Anleitung
@@ -55,4 +57,25 @@ export function splitProblem(amountCents: number | null, splits: readonly LoanSp
     if (splitCents(s) > amountCents) return `Die Teile ergeben zusammen ${euroText(splitCents(s))}, das Darlehen aber nur ${euroText(amountCents)}${from}. Bitte senken Sie einen Teil um ${euroText(splitCents(s) - amountCents)} oder prüfen Sie den Darlehensbetrag.`
   }
   return null
+}
+
+// ---------- Laufzeit und Zinsbindung (Schritt 6) ----------
+
+// Der Tag, an dem das Darlehen endet oder geendet hat, `null` ohne Anhalt: das eingetragene Ende, eine Ablösung oder eine
+// Restschuld von null am 31.12., was zuerst kommt. Steht danach noch eine Restschuld, war es damit nicht zu Ende. Eine Null
+// vor der Auszahlung (Bereitstellungszinsen) ist kein Ende.
+export function loanEnd(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments'>): string | null {
+  const owedFrom = (year: number): boolean => loan.years.some((y) => y.year >= year && (y.balanceCents ?? 0) > 0)
+  const ends = [
+    ...(loan.endsOn === null ? [] : [loan.endsOn]),
+    ...loan.repayments.filter((r) => r.kind === 'payoff' && !owedFrom(Number(r.date.slice(0, 4)))).map((r) => r.date),
+    ...loan.years.filter((y) => y.balanceCents === 0 && !owedFrom(y.year)).map((y) => `${y.year}-12-31`).filter((d) => loan.paidOutOn === null || loan.paidOutOn <= d),
+  ]
+  return ends.sort()[0] ?? null
+}
+
+// Ob es das Darlehen in diesem Jahr gab, und sei es nur einen Tag.
+export function loanExistedIn(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments'>, year: number): boolean {
+  const end = loanEnd(loan)
+  return (loan.paidOutOn === null || loan.paidOutOn <= `${year}-12-31`) && (end === null || end >= `${year}-01-01`)
 }

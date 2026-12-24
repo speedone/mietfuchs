@@ -8,7 +8,7 @@
 // Stammdaten und schriebe sonst einen in einem zweiten Fenster eingetragenen Jahreswert zurück.
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
-import { assessmentLines, assessments, costItems, loanFiles, loanParts, loanRepayments, loans, loanSplits, loanTerms, loanYears, LOAN_REPAYMENT_KIND_VALUES, LOAN_TERM_KIND_VALUES, properties, units, uploads } from './schema.ts'
+import { assessmentLines, assessments, costItemFinancing, costItems, loanFiles, loanParts, loanRepayments, loans, loanSplits, loanTerms, loanYears, LOAN_REPAYMENT_KIND_VALUES, LOAN_TERM_KIND_VALUES, properties, units, uploads } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
 import { IBAN_LABELS } from '../../../shared/iban.ts'
 import { LOAN_CENTS_MAX, LOAN_LABEL_MAX, LOAN_LENDER_MAX, LOAN_NOTE_MAX, LOAN_REPAYMENT_LABELS, LOAN_YEAR_MIN, loanPropertyIds, splitProblem, wholeSplit } from '../../../shared/loans.ts'
@@ -357,6 +357,8 @@ export async function detachLoanFile(db: Executor, id: string, file: string): Pr
 export async function removeLoan(db: Executor, id: string): Promise<LoanFilesRemoved | null> {
   const loan = await readLoan(db, id)
   if (!loan) return null
+  // Andere Finanzierungskosten bleiben welche, nur ohne Darlehen; die Zuordnung der Zinsen geht mit (CASCADE).
+  await db.update(costItemFinancing).set({ loanId: null }).where(and(eq(costItemFinancing.loanId, id), eq(costItemFinancing.decision, 'other')))
   await db.delete(loans).where(eq(loans.id, id))
   return { orphaned: loan.files.filter((f) => !f.inUse).map((f) => f.file) }
 }

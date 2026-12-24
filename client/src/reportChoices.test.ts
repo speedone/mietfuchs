@@ -10,7 +10,7 @@ const fs = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path:
 const read = (path: string): string => fs.readFileSync(new URL(path, import.meta.url), 'utf8')
 // Zustand, der keine Zahl ändert: Auf- und Zugeklapptes, geladene Antworten, ein Satz
 const HARMLESS: Record<string, readonly string[]> = {
-  ComparisonReport: ['tax'], CostsByUnitReport: ['open'], MaintenanceHistoryReport: ['open'], OccupancyReport: ['open'], PropertyReturnReport: ['undatedOpen'],
+  ComparisonReport: ['tax'], CostsByUnitReport: ['open'], MaintenanceHistoryReport: ['open'], OccupancyReport: ['open'], PropertyReturnReport: ['undatedOpen', 'version', 'assigning'],
   RentIncomeReport: ['open'], RentIncreaseReport: ['minimum'], SurplusYearsReport: ['data'],
 }
 const files = [...new Set([...read('./reportViews.tsx').matchAll(/from '\.\/components\/(\w+)'/g)].map((m) => m[1] ?? ''))]

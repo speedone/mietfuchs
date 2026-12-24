@@ -9,7 +9,7 @@ import { centsInput } from './installmentForm'
 import { zerosHint } from './propertyForm'
 import { startYearOf } from '../../shared/period.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
-import { lastBalance, loanYearShares, propertyCents, splitAt } from '../../shared/loanShares.ts'
+import { lastBalance, loanYearShares, propertyCents, splitAt, type LoanYearShares } from '../../shared/loanShares.ts'
 import { isWhole, LOAN_REPAYMENT_LABELS, LOAN_REST_LABEL, loanPropertyIds, partKey, splitCents, splitProblem, wholeSplit } from '../../shared/loans.ts'
 import { newTermForm, termsBody, termsToForm, type LoanTermField, type LoanTermForm } from './loanTermsForm'
 import type { CostItem, Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanYear, Property, Unit, UploadEntry } from '../../shared/types.ts'
@@ -251,8 +251,8 @@ export function yearBody(form: LoanYearForm, today: string, opts: { hasFile: boo
 
 export type LoanYearRow = { year: number; values: LoanYear | null; files: LoanFile[]; own: Omit<LoanYear, 'year'> | null; approximate: boolean }
 // Der Anteil des Objekts an den Werten eines Jahres, `null` bei einem ungeteilten Darlehen
-export function ownOfYear(loan: Loan, propertyId: string, values: LoanYear): Pick<LoanYearRow, 'own' | 'approximate'> {
-  const shares = isShared(loan, propertyId) ? loanYearShares({ ...loan, years: [values] }, values.year) : null
+export function ownOfYear(loan: Loan, propertyId: string, values: LoanYear, sharesOf = (): LoanYearShares | null => loanYearShares({ ...loan, years: [values] }, values.year)): Pick<LoanYearRow, 'own' | 'approximate'> {
+  const shares = isShared(loan, propertyId) ? sharesOf() : null
   if (shares === null) return { own: null, approximate: false }
   const mine = shares.parts.filter((p) => p.propertyId === propertyId)
   const sum = (key: 'interestCents' | 'principalCents' | 'balanceCents'): number | null => (values[key] === null ? null : mine.reduce((a, p) => a + (p[key] ?? 0), 0))

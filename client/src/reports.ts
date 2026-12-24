@@ -125,7 +125,7 @@ export const REPORTS: readonly ReportEntry[] = [
   // #1148
   {
     kind: 'report', id: 'propertyReturn', group: 'rendite', title: 'Rendite und Geldfluss',
-    text: 'Je Kalenderjahr die Mietrendite vor und nach Kosten und der Geldfluss vor Finanzierung: was nach den Kosten übrig bleibt.',
+    text: 'Je Kalenderjahr die Mietrendite vor und nach Kosten und der Geldfluss: was nach Kosten und Raten übrig bleibt.',
     view: 'propertyReturn', fits: needsTenancy,
   },
   {
