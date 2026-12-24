@@ -756,7 +756,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    nimmt sie mit, solange das Darlehen läuft, sonst fragt Mietfuchs. Sobald ein Darlehen eingetragen ist, folgt der **Geldfluss nach
    Raten, vor Einkommensteuer**: 22.800,00 € vor Finanzierung, 13.071,16 € Zinsen und 8.795,30 € Tilgung lassen 933,54 € übrig, die Raten sind
    zu 104 % gedeckt. Sondertilgungen gehen ab, Tilgungszuschuss und Ablösung werden nur genannt, der private Teil eines Darlehens steht
-   in einer eigenen Zeile. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens und nicht 0. Kosten ohne Zahlungsdatum zählen im Jahr ihrer Abrechnung und
+   in einer eigenen Zeile. Hast du das Haus ein ganzes Jahr selbst bewohnt, zählen seine Raten nicht; war es nur ein Teil des Jahres, zählen sie ganz, mit einem Hinweis. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens und nicht 0. Kosten ohne Zahlungsdatum zählen im Jahr ihrer Abrechnung und
    stehen in einer Liste, aus der du die Position öffnest. Anders als beim steuerlichen Überschuss gibt es keine Zehn-Tage-Regel und keine
    Verteilung nach § 82b EStDV. Ist Miete vereinbart, aber keine Zahlung erfasst, steht ein Strich.
    **Verbrauch je Wohnung** ([#1147](https://github.com/speedone/mietfuchs/issues/1147)) zeigt Wasser, Wärme und Strom aus deinen
