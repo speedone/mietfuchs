@@ -1,7 +1,7 @@
 // Darlehen (#1148, Schritt 3): die Entscheidungen von Karte und Fenstern ohne DOM.
 import { describe, expect, test } from 'vitest'
 import type { CostItem, Loan, UploadEntry } from '../../shared/types.ts'
-import { loanEnd } from '../../shared/loans.ts'
+import { loanEnd } from '../../shared/loanLife.ts'
 import { fmtEuro } from './api'
 import { addPart, addSplit, amountChangeOf, amountHint, divide, fileYearBody, isCleared, otherProperties, receiptChoices, repaymentText, topUpForm, yearToForm, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows } from './loanForm'
 
@@ -35,7 +35,7 @@ describe('Darlehen anlegen und bearbeiten', () => {
     const r = loanBody(f, null)
     expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['part-0-0', 'place-0-1', 'part-0-1', 'from-1', 'part-1-0', 'place-1-1', 'part-1-1'])
   })
-  test('hin und zurück bleibt alles, auch Konditionen, nach denen das Formular nicht fragt', () => {
+  test('hin und zurück bleibt alles, auch die Konditionen', () => {
     const terms = [{ validFrom: null, rateMilli: 1900, paymentCents: 80_000, repaymentKind: 'annuity' as const, fixedUntil: '2025-01-31' }, { validFrom: '2025-02-01', rateMilli: 3500, paymentCents: 90_000, repaymentKind: 'annuity' as const, fixedUntil: '2030-01-31' }]
     const loan = loanOf({ ...shared, terms, iban: 'DE58123456780123456789', splits: [...shared.splits, { validFrom: '2024-07-01', parts: [{ propertyId: 'a', unitId: null, amountCents: null }] }] })
     const { id: _i, years: _y, repayments: _r, files: _f, ...core } = loan
@@ -150,11 +150,11 @@ describe('Durchsicht Schritt 3', () => {
     expect('problems' in r && r.problems[0]?.text).toContain(`Hier gilt der bisherige Betrag von ${fmtEuro(total)}`)
   })
   test('Karte nach einer Ablösung: der Tag steht neben der alten Restschuld, bei einer späteren Restschuld nicht', () => {
-    const payoff = { id: 'r', kind: 'payoff' as const, date: '2026-06-30', amountCents: 1, newLoanId: null }
+    const payoff = { id: 'r', kind: 'payoff' as const, date: '2026-06-30', amountCents: 500, newLoanId: null }
     expect(loanSummary(loanOf({ years: [year], repayments: [payoff] }), 'a', TODAY).paidOffOn).toBe('30.06.2026')
     expect(loanSummary(loanOf({ years: [year] }), 'a', TODAY).paidOffOn).toBeNull()
     // Zwei Ablösungen im selben Jahr: Zu Ende war es mit der letzten, für Karte und Laufzeit dieselbe Regel
-    const both = loanOf({ years: [year], repayments: [payoff, { ...payoff, id: 's', date: '2026-09-30' }] })
+    const both = loanOf({ years: [year], repayments: [{ ...payoff, amountCents: 200 }, { ...payoff, id: 's', date: '2026-09-30' }] })
     expect([loanSummary(both, 'a', TODAY).paidOffOn, loanEnd(both)]).toEqual(['30.09.2026', '2026-09-30'])
     expect(loanSummary(loanOf({ years: [year], repayments: [{ ...payoff, date: '2025-06-30' }] }), 'a', TODAY).paidOffOn).toBeNull()
   })

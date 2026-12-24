@@ -17,7 +17,7 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { rentedWithin, usageAt, usageChangesOf } from '../../shared/unitUsage.ts'
 import { compareText } from './apportion.ts'
 import { caretakerOffsetsAsOf, caretakerOffsetsForTax } from './caretaker.ts'
-import { loanFlowsOf, loanYearsWithAmounts } from './loanFlow.ts'
+import { loanEstimatesOf, loanFlowsOf, openPayoffsOf, loanYearsWithAmounts } from './loanFlow.ts'
 import { snapshotFor, type Snapshot, type SnapshotTenancy } from './snapshot.ts'
 import { firstYearOf } from './surplusYears.ts'
 
@@ -71,6 +71,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
   const bought = ownership?.from !== undefined && (sold === undefined || ownership.from.slice(0, 7) < sold) ? ownership.from : undefined
   const fromDeposit = new Set(source.depositPaymentIds ?? [])
 
+  const estimates = loanEstimatesOf(loans, first ?? thisYear, today)
   const years: CashFlowYear[] = []
   const ownCosts = new Map<number, OwnCosts | null>()
   for (let year = first ?? thisYear + 1; year <= thisYear; year++) {
@@ -87,10 +88,11 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     const inYear = (p: { date: string }): boolean => p.date.startsWith(`${year}-`)
     const beforePurchase = (day: string | null | undefined): boolean => before || (bought !== undefined && day != null && compareText(day, bought) < 0)
     const lines = noLines()
-    const flows = loanFlowsOf(loans, propertyId, year)
+    const flows = loanFlowsOf(loans, propertyId, year, estimates)
+    const openPayoffs = openPayoffsOf(loans, propertyId, year)
     // Im Jahr ganz selbst bewohnt: Die Raten sind privat, der Bericht nennt es (Rundung der Fläche auf zwei Stellen)
     const ownHome = report.totalAreaM2 > 0 && report.selfUsedAreaM2 >= report.totalAreaM2 - 0.005
-    const ownPart = !ownHome && flows.some(hasAmounts) && ownHomeWithin(homeUnits, year)
+    const ownPart = !ownHome && flows.some((f) => hasAmounts(f) || (f.estimate !== undefined && !('reason' in f.estimate))) && ownHomeWithin(homeUnits, year)
 
     // Einnahmen: die Zahlungen des Mietkontos nach Datum, dieselben wie `paidCents`
     const snapshot = snapshotFor(source, propertyId, calendarYearPeriod(year))
@@ -176,7 +178,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     const depositCents = cents([...ledger, ...claims].filter((p) => 'id' in p && fromDeposit.has(p.id)))
     const caretakerCents = cents(ledger.filter((p) => p.caretakerOffset === true))
     years.push({
-      year, ok: true, lines, financing, undated, ...(decided.length > 0 ? { decided } : {}), ...(financingCosts !== null ? { financingCosts } : {}), ...(flows.length === 0 ? {} : ownHome ? { ownHome: true as const } : { loans: flows }), ...(ownPart ? { ownPart: true as const } : {}), ...(early.length > 0 ? { beforePurchase: early } : {}),
+      year, ok: true, lines, financing, undated, ...(decided.length > 0 ? { decided } : {}), ...(financingCosts !== null ? { financingCosts } : {}), ...(flows.length === 0 ? {} : ownHome ? { ownHome: true as const } : { loans: flows }), ...(ownPart ? { ownPart: true as const } : {}), ...(openPayoffs.length > 0 && !ownHome ? { openPayoffs } : {}), ...(early.length > 0 ? { beforePurchase: early } : {}),
       ...(year === thisYear ? { running: true as const } : {}),
       ...(before ? {} : nothing && report.income.sollCents > 0 ? { gap: 'noPayments' as const } : report.income.tenanciesWithoutPayment > 0 ? { withoutPayment: report.income.tenanciesWithoutPayment } : {}),
       ...(depositCents !== 0 ? { fromDepositCents: depositCents } : {}), ...(caretakerCents !== 0 ? { caretakerCents } : {}), ...(afterSaleCents !== 0 ? { afterSaleCents } : {}),

@@ -302,7 +302,7 @@ von der Route (NKA_TEST_TODAY wirkt).
 - **Eichfrist**: 31.12. von `calibratedUntil`, zwölf Monate vorher (`CALIBRATION_LEAD_MONTHS`, ein Tausch braucht
   Vorlauf); abgelaufen im ersten Jahr danach oder, solange eine Ablesung nach dem Ende liegt. Die gelbe Zeile
   „Eichfrist“ der Checkliste bleibt daneben.
-- **Ende der Zinsbindung** (`loanFixedRate`, #1148) mit demselben Vorlauf, `openFixedRateEnd` in shared/loans.ts: die jüngste Stufe mit
+- **Ende der Zinsbindung** (`loanFixedRate`, #1148) mit demselben Vorlauf, `openFixedRateEnd` in shared/loanLife.ts: die jüngste Stufe mit
   Angabe, keine Zeile, wenn das Darlehen bis dahin endet (`loanEnd`) oder ein Anschluss eingetragen ist, und keine nach dem Tag.
   Ein Darlehen gehört keinem Objekt: Der Eintrag steht in der Liste jedes am Tag beteiligten Objekts (`propertyIds`), in Übersicht
   und Kalender einmal (`calendarUid` mit `loan:` statt des Objekts). Stufe „zur Information“, sonst nennte ihn „Stand je Objekt“ bei

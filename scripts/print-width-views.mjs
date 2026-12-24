@@ -1461,7 +1461,9 @@ export const PRINT_VIEWS = [
       const q = `?property=${priced.id}`
       const items = (await api.get(`/api/costItems${q}`)).filter((c) => c.description.startsWith('Darlehenszinsen'))
       for (const [i, label] of [`Kaufdarlehen ${LONG_WORD}`, 'Förderdarlehen'].entries()) {
-        const loan = await api.post(`/api/loans${q}`, { label, amountCents: 900000000, paidOutOn: `${stock.YEAR - 2}-05-16`, splits: [{ validFrom: null, parts: [{ propertyId: priced.id, unitId: null, amountCents: 800000000 }] }] })
+        const loan = await api.post(`/api/loans${q}`, { label, amountCents: 900000000, paidOutOn: `${stock.YEAR - 2}-05-16`, splits: [{ validFrom: null, parts: [{ propertyId: priced.id, unitId: null, amountCents: 800000000 }] }],
+          // Schritt 5: das fehlende Jahr des zweiten wird geschätzt
+          ...(i === 1 ? { terms: [{ validFrom: null, rateMilli: 3000, paymentCents: 5000000, repaymentKind: 'annuity', fixedUntil: `${stock.YEAR + 4}-06-30` }] } : {}) })
         for (let y = stock.YEAR - 2; y <= stock.YEAR - i; y++) await api.put(`/api/loans/${loan.id}/years/${y}${q}`, { interestCents: 98765432, principalCents: 45678901 })
         await api.post(`/api/loans/${loan.id}/repayments${q}`, { kind: i === 0 ? 'extra' : 'grant', date: `${stock.YEAR - 1}-06-30`, amountCents: 12345678 })
         if (i === 0) for (const [n, c] of items.slice(0, 2).entries()) await api.put(`/api/costItems/${c.id}/financing${q}`, { decision: n === 0 ? 'interest' : 'other', loanId: loan.id })
@@ -1478,6 +1480,7 @@ export const PRINT_VIEWS = [
       const sheet = await report(page, 'Rendite und Geldfluss')
       await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
       await shown(sheet.getByRole('table', { name: /Alle Objekte/ }), 'Tabelle im Bericht „Rendite und Geldfluss“')
+      await sheet.getByRole('checkbox', { name: 'Darlehen: Jahre ohne Bankwert schätzen' }).check()
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Rendite und Geldfluss')
       await attached(page.locator('.list-print'), 'Blatt „Rendite und Geldfluss“ im Dokument')

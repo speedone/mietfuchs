@@ -28,7 +28,9 @@ test('Steuerübersicht, Abrechnung, Mietkonto und Bestand sind mit Darlehen dies
       return { out, stock: await storedDb(s) }
     }
     const before = await read()
-    const loan = await post<Loan>(s, '/api/loans', { label: 'Kauf', amountCents: 20_000_000 })
+    const loan = await post<Loan>(s, '/api/loans', { label: 'Kauf', amountCents: 20_000_000, paidOutOn: '2024-12-31', terms: [{ validFrom: null, rateMilli: 3800, paymentCents: 100_000, repaymentKind: 'annuity', fixedUntil: null }] })
+    // Mit Konditionen und ohne Bankwert gibt es eine Schätzung; auch sie erreicht keine dieser Seiten
+    assert.deepEqual(await read(), before)
     await s.api(`/api/loans/${loan.id}/years/2025`, { method: 'PUT', body: JSON.stringify({ interestCents: 600_000, principalCents: 400_000, balanceCents: 19_000_000 }) })
     await post(s, `/api/loans/${loan.id}/repayments`, { kind: 'extra', date: '2025-05-02', amountCents: 100_000 })
     assert.deepEqual(await read(), before)
@@ -44,7 +46,7 @@ test('Die Rechenmodule von Steuer, Abrechnung und Mietkonto beziehen kein Darleh
     // Das Repository schreibt den ganzen Bestand und kennt Darlehen; was die Rechnung daraus liest (`readStock`), prüft oben `stock`.
     if (seen.has(file) || !file.endsWith('.ts') || file.endsWith('/db/repository.ts')) return
     seen.add(file)
-    assert.ok(!/\/(loans|loanShares)\.ts$/.test(file), `${[...via, file].map((f) => path.relative(serverRoot, f)).join(' → ')}`)
+    assert.ok(!/\/(loans|loanShares|loanEstimate|loanLife|loanFlow)\.ts$/.test(file), `${[...via, file].map((f) => path.relative(serverRoot, f)).join(' → ')}`)
     for (const m of fs.readFileSync(file, 'utf8').matchAll(/^(?:import|export)(?! type)[^'"\n]*?from '(\.[^']+)'/gm)) walk(path.resolve(path.dirname(file), m[1] as string), [...via, file])
   }
   for (const root of roots) walk(root, [])

@@ -153,3 +153,18 @@ test('das Blatt nennt auf Wunsch den Vermieter (#1223), im Programmfenster geht 
   await ready()
   expect(screen.getByRole('button', { name: 'Als PDF speichern …' })).toBeTruthy()
 })
+
+test('Jahre ohne Bankwert schätzen: ohne Häkchen ein Strich, mit ihm die Schätzung; die Wahl bleibt in der Sitzung, das Blatt nennt sie', async () => {
+  const flow = { loanId: 'l1', label: 'Bank', source: 'bank' as const, interestCents: null, principalCents: null, extraCents: 0, restCents: null, estimate: { until: null, interestCents: 1_093_684, principalCents: 646_316, restCents: 0 } }
+  cashOf.p1 = [{ year: 2025, ok: true, lines: { ...noLines(), rent: 2_640_000 }, financing: [], undated: [], loans: [flow] }]
+  const report = await open()
+  const box = await within(report).findByRole('checkbox', { name: 'Darlehen: Jahre ohne Bankwert schätzen' }) as HTMLInputElement
+  const table = () => plain(within(report).getByRole('table', { name: /^Geldfluss nach Raten/ }).textContent)
+  expect([box.checked, table().includes('Schätzung')]).toEqual([false, false])
+  expect(within(report).getByText(/^Ausgeschaltet: Es zählen nur Werte der Bank/)).toBeTruthy()
+  fireEvent.click(box)
+  await waitFor(() => expect(table()).toContain('10.936,84 €Schätzung'))
+  expect(sessionStorage.getItem('mietfuchs.berichte.schaetzung')).toBe('1')
+  fireEvent.click(within(report).getByRole('button', { name: 'Drucken' }))
+  await waitFor(() => expect(plain(document.querySelector('.list-print')?.textContent)).toContain('geschätzt, wo es geht'))
+})

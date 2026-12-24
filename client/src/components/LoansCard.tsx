@@ -16,7 +16,7 @@ import LoanDrawer from './LoanDrawer'
 import LoanYearsDrawer from './LoanYearsDrawer'
 import { NoticeBox } from './Notice'
 
-type Open = { kind: 'new'; start?: LoanForm } | { kind: 'edit' | 'years'; id: string; year?: number }
+type Open = { kind: 'new'; start?: LoanForm } | { kind: 'edit'; id: string; terms?: boolean } | { kind: 'years'; id: string; year?: number }
 
 export default function LoansCard({ today = localToday(), focus, onFocusDone }: { today?: string } & FocusProps) {
   const { property, properties } = useProperty()
@@ -45,13 +45,13 @@ export default function LoansCard({ today = localToday(), focus, onFocusDone }: 
           : <div className="stack">{loans.map((l) => <LoanItem key={l.id} loan={l} others={otherProperties(l, propertyId, properties)} propertyId={propertyId} today={today} onEdit={() => setOpen({ kind: 'edit', id: l.id })} onYears={() => setOpen({ kind: 'years', id: l.id })} />)}</div>}
       </LoadGate>
       {(open?.kind === 'new' || (open?.kind === 'edit' && current)) && (
-        <LoanDrawer key={current?.id ?? 'neu'} loan={current} start={open.kind === 'new' ? open.start ?? null : null} propertyId={propertyId} properties={properties}
+        <LoanDrawer key={current?.id ?? 'neu'} loan={current} start={open.kind === 'new' ? open.start ?? null : null} openTerms={open.kind === 'edit' && open.terms === true} propertyId={propertyId} properties={properties}
           onTopUp={(start) => { setOpen({ kind: 'new', start }); refresh() }}
           onClose={() => setOpen(null)} onStale={refresh} onSaved={() => { setOpen(null); refresh() }} />
       )}
       {open?.kind === 'years' && current && (
         <LoanYearsDrawer key={`${current.id}:${open.year ?? ''}`} loan={current} startYear={open.year} loans={loans} propertyId={propertyId} propertyName={property.name} properties={properties} today={today}
-          onClose={() => setOpen(null)} onStale={refresh} onChanged={changed} />
+          onClose={() => setOpen(null)} onStale={refresh} onChanged={changed} onTerms={() => setOpen({ kind: 'edit', id: current.id, terms: true })} />
       )}
     </Card>
   )

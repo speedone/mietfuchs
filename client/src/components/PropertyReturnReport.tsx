@@ -15,8 +15,9 @@ import { loanJump } from '../loanStatements'
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
+import { ESTIMATE_CHOICE, useStoredChoice } from '../storedChoice'
 import { useReportParts, useWhenFresh } from '../useReportParts'
-import { AFTER_NOTE, AFTER_TITLE, CASH_NOTE, CASH_TITLE, DECIDED_NOTE, EARLY_NOTE, FINANCING_NOTE, UNDATED_NOTE } from '../../../shared/cashFlow.ts'
+import { AFTER_NOTE, AFTER_TITLE, CASH_NOTE, CASH_TITLE, DECIDED_NOTE, EARLY_NOTE, ESTIMATE_NOTE, FINANCING_NOTE, LOAN_ENDS_NOTE, LOAN_ENDS_TITLE, UNDATED_NOTE } from '../../../shared/cashFlow.ts'
 import { NET_FORMULA, RETURN_FORMULA, RETURN_NOTE, type PropertyReturn } from '../../../shared/propertyReturn.ts'
 import { propertyReturnCsv } from '../../../shared/propertyReturnCsv.ts'
 import { useToast } from './feedback'
@@ -75,7 +76,10 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
   const switchTo = useSwitchTo()
   const toast = useToast()
   const place = placeText(filter, chosen)
-  const view = useMemo(() => returnView(parts, range, grouping === 'property', place), [parts, range, grouping, place])
+  const [wanted, choose] = useStoredChoice(ESTIMATE_CHOICE)
+  // Ohne eigene Wahl zählen nur Werte der Bank
+  const estimates = wanted ?? false
+  const view = useMemo(() => returnView(parts, range, grouping === 'property', place, estimates), [parts, range, grouping, place, estimates])
   const shown = useWhenFresh({ view, failed, several, range, none: chosen.length === 0, loaded: parts.length > 0, id: parts[0]?.id ?? '' }, fresh)
   const v = shown.view
   const hasData = view.rows.length > 0 || view.cash.rows.length > 0
@@ -85,14 +89,23 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
     saveBlob(new Blob([propertyReturnCsv(returnFileBlocks(view, place))], { type: 'text/csv;charset=utf-8' }), reportFilename('rendite-und-geldfluss', range ? view.years.replace(' bis ', '-') : '', sel, failed))
     toast(exportedText(RETURN_TITLE, sel, failed))
   }
-  const print = () => returnPrint(view, place, reportFacts(sel, failed, [{ label: 'Kalenderjahre', value: view.years }]))
+  const print = () => returnPrint(view, place, reportFacts(sel, failed, [{ label: 'Kalenderjahre', value: view.years }, ...(view.cash.offersEstimate ? [{ label: 'Jahre ohne Bankwert', value: estimates ? 'geschätzt, wo es geht' : 'nicht geschätzt' }] : [])]))
   const edit = async (id: string, missing: MissingPurchase | null) => { if (await switchTo(id, undefined)) onNavigate('stammdaten:objekt', { kind: 'property', part: missing ?? 'purchase' }) }
   const openItem = async (p: CashPosition) => { if (await switchTo(p.propertyId, p.item.period)) onNavigate('kosten', { kind: 'costItem', id: p.item.costItemId }) }
   const enterYear = async (m: MissingYear) => { if (await switchTo(m.propertyId, undefined)) { const { tab, focus } = loanJump(m.loanId, m.year); onNavigate(tab, focus) } }
   const filled = v.rows.length > 0 || v.cash.rows.length > 0
   return (
     <ReportFrame title={RETURN_TITLE} subtitle="Je Kalenderjahr die Miete im Verhältnis zu Ihrem Kaufpreis und was nach Kosten und Raten übrig bleibt, vor Einkommensteuer." onClose={onClose}>
-      <ReportBar sel={sel} groups={[]} ranges={[]} rows={0} dataYears={returnYears(parts)} print={hasData ? print : null} csv={hasData ? csv : null} wait={fresh ? null : WAIT_TEXT} />
+      <ReportBar sel={sel} choices={{ [ESTIMATE_CHOICE.id]: estimates }} groups={[]} ranges={[]} rows={0} dataYears={returnYears(parts)} print={hasData ? print : null} csv={hasData ? csv : null} wait={fresh ? null : WAIT_TEXT} />
+      {(view.cash.offersEstimate || wanted === true) && (
+        <div>
+          <label className="checkline">
+            <input type="checkbox" checked={estimates} onChange={(e) => choose(e.target.checked)} />
+            Darlehen: Jahre ohne Bankwert schätzen
+          </label>
+          <p className="muted text-s m-0">{estimates ? 'Eingeschaltet: Zinsen und Tilgung ohne Wert der Bank rechnet Mietfuchs aus den Konditionen des Darlehens. Jede solche Zahl trägt das Wort „Schätzung“.' : 'Ausgeschaltet: Es zählen nur Werte der Bank, ohne sie steht ein Strich.'}</p>
+        </div>
+      )}
       <p className="m-0"><Term id="grossRentalYield">Mietrendite vor Kosten</Term>{RETURN_FORMULA.replace('Mietrendite vor Kosten', '')}</p>
       <p className="m-0"><Term id="netRentalYield">Mietrendite nach Kosten</Term>{NET_FORMULA.replace('Mietrendite nach Kosten', '')}</p>
       <p className="muted fine">{RETURN_NOTE}</p>
@@ -117,6 +130,8 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
                   <CashTables cash={v.cash}>
                     {v.cash.after.length > 0 && <><h3 className="m-0"><Term id="cashFlowAfterRates">Geldfluss nach Raten</Term>{AFTER_TITLE.replace('Geldfluss nach Raten', '')}</h3><p className="muted fine">{AFTER_NOTE}</p></>}
                   </CashTables>
+                  {v.cash.estimated && <p className="m-0">{ESTIMATE_NOTE}</p>}
+                  {v.cash.ends && <><h4 className="m-0">{LOAN_ENDS_TITLE}</h4><p className="muted m-0">{LOAN_ENDS_NOTE}</p><ReportTable table={v.cash.ends} /></>}
                   {v.cash.missing.length > 0 && (
                     <div className="row no-print">
                       {v.cash.missing.map((m) => <button key={m.key} type="button" className="btn small secondary" onClick={() => void enterYear(m)}>{`Jahreswerte eintragen: ${m.label} ${m.year}`}</button>)}

@@ -721,9 +721,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    mehrere Häuser oder Wohnungen bezahlt, verteilst du es über „Auf mehrere aufteilen“ in Euro, und was übrig bleibt, gilt als privat oder
    nicht zugeordnet. Einmal im Jahr überträgst du Zinsen, Tilgung und Restschuld aus dem Jahresauszug der Bank und legst ihn gleich mit ab;
    Sondertilgungen, Tilgungszuschüsse und die Ablösung durch ein neues Darlehen stehen einzeln mit Datum; eine Aufstockung ist ein eigenes
-   Darlehen. Denselben Auszug wählst du an der Zinsposition jedes beteiligten Hauses als Beleg, ohne ihn noch einmal hochzuladen. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
+   Darlehen. Deckt eine Ablösung laut
+   Schätzung nur einen Teil, läuft das Darlehen weiter; ohne Schätzung gilt es als abgelöst, und der Bericht fragt bei einem auffällig kleinen
+   Betrag nach. Ein „Ende des Darlehens“ am Tag der Ablösung beantwortet die Frage. Denselben Auszug wählst du an der Zinsposition jedes beteiligten Hauses als Beleg, ohne ihn noch einmal hochzuladen. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
    Restschuld. Ändert sich die Aufteilung mitten im Jahr, teilt Mietfuchs Zinsen und Tilgung nach Tagen und kennzeichnet das Jahr als
-   Näherung. Steuer, Abrechnung und Mietkonto lesen das Darlehen nicht: Die Zinsen trägst du für die Steuer weiter als Kostenposition ein.
+   Näherung. Trägst du unter „Konditionen“ Sollzins und Rate ein, schätzt Mietfuchs die Jahre ohne Wert der Bank und die Restschuld am Ende
+   der Zinsbindung; jede dieser Zahlen trägt das Wort „Schätzung“, und ein eingetragener Wert der Bank ersetzt sie ganz. Sie rechnet jeden
+   Monat mit 30 Tagen und kennt weder Teilauszahlungen, Bereitstellungszinsen, veränderliche Zinsen, Gebühren und Disagio noch vierteljährliche
+   Raten. Steuer, Abrechnung und Mietkonto lesen das Darlehen nicht: Die Zinsen trägst du für die Steuer weiter als Kostenposition ein.
    Hast du sie schon erfasst, fragt Mietfuchs beim ersten Jahreswert danach und verknüpft beides, auf Wunsch samt Auszug als Beleg.
    Von Januar bis März fragt im Cockpit die Karte „Jahresauszüge der Bank“ nach den fehlenden Werten des Vorjahrs, für alle Darlehen in einem
    Fenster. Sie verschwindet, sobald alles eingetragen ist; „Prüfe ich später“ stellt sie bis zum nächsten Monatsersten zurück. Passt die
@@ -756,7 +761,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    nimmt sie mit, solange das Darlehen läuft, sonst fragt Mietfuchs. Sobald ein Darlehen eingetragen ist, folgt der **Geldfluss nach
    Raten, vor Einkommensteuer**: 22.800,00 € vor Finanzierung, 13.071,16 € Zinsen und 8.795,30 € Tilgung lassen 933,54 € übrig, die Raten sind
    zu 104 % gedeckt. Sondertilgungen gehen ab, Tilgungszuschuss und Ablösung werden nur genannt, der private Teil eines Darlehens steht
-   in einer eigenen Zeile. Hast du das Haus ein ganzes Jahr selbst bewohnt, zählen seine Raten nicht; war es nur ein Teil des Jahres, zählen sie ganz, mit einem Hinweis. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens und nicht 0. Kosten ohne Zahlungsdatum zählen im Jahr ihrer Abrechnung und
+   in einer eigenen Zeile. Hast du das Haus ein ganzes Jahr selbst bewohnt, zählen seine Raten nicht; war es nur ein Teil des Jahres,
+   zählen sie ganz, mit einem Hinweis. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens und nicht 0. Mit dem Häkchen
+   „Jahre ohne Bankwert schätzen“ rechnet der Bericht solche Jahre aus den Konditionen; „Schätzung“ steht dann an jeder Zahl und an jeder
+   Summe, die auch nur ein geschätztes Darlehen enthält, auf dem Blatt und in der CSV-Spalte `Herkunft`, dazu die geschätzte Restschuld am
+   Ende der Zinsbindung. Ohne das Häkchen zählen nur Werte der Bank, und wo einer steht, gilt immer er. Kosten ohne Zahlungsdatum zählen im Jahr ihrer Abrechnung und
    stehen in einer Liste, aus der du die Position öffnest. Anders als beim steuerlichen Überschuss gibt es keine Zehn-Tage-Regel und keine
    Verteilung nach § 82b EStDV. Ist Miete vereinbart, aber keine Zahlung erfasst, steht ein Strich.
    **Verbrauch je Wohnung** ([#1147](https://github.com/speedone/mietfuchs/issues/1147)) zeigt Wasser, Wärme und Strom aus deinen

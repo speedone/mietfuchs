@@ -4,7 +4,7 @@
 // **Addiert werden Beträge, nie Prozente**: Über mehrere Objekte zählen Miete und Kaufpreis nur der Objekte, die beides haben;
 // die übrigen nennt der Hinweis. Sonst stünde die Miete eines Hauses ohne Kaufpreis im Zähler und fehlte im Nenner.
 import { germanDate } from './law/register.ts'
-import { euroText, FINANCING_BY_TEXT, type CashFlowYear } from './cashFlow.ts'
+import { euroText, FINANCING_BY_TEXT, type CashFlowYear, type LoanFixedEndShare } from './cashFlow.ts'
 import { countOf, nameList, plural } from './wording.ts'
 
 // Warum es keinen Kaufpreis gibt, auf den sich die Miete beziehen lässt
@@ -56,7 +56,8 @@ export type PropertyReturnYear = {
   inclusive?: string[]
   withoutRent?: string[]
 }
-export type PropertyReturn = { propertyId: string; propertyName: string; archivedOn?: string; ownedFrom?: string; years: PropertyReturnYear[]; cash: CashFlowYear[] }
+export type PropertyReturn = { propertyId: string; propertyName: string; archivedOn?: string; ownedFrom?: string; years: PropertyReturnYear[]; cash: CashFlowYear[]
+  loanEnds?: LoanFixedEndShare[] }
 
 // `priceCents` in einer Summe: nur der Objekte, die im Jahr Miete und Kaufpreis haben. `rentCents` null: Die Miete ist unbekannt
 export type ReturnRow = { year: number; rentCents: number | null; priceCents: number | null; yieldHundredths: number | null

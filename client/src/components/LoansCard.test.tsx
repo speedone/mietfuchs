@@ -196,6 +196,56 @@ test('ein Dokument entfernen fragt vorher und nennt den Papierkorb', async () =>
   await waitFor(() => expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', '/api/loans/l1/files/v.pdf?property=a']]))
 })
 
+test('Schätzung (#1148, Schritt 5): steht an jeder Zahl, „Bankwert eintragen“ übernimmt nichts, Konditionen öffnen sich', async () => {
+  loans = [{ ...saved, paidOutOn: '2024-12-31', terms: [{ validFrom: null, rateMilli: 3800, paymentCents: 50_000, repaymentKind: 'annuity', fixedUntil: null }] }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Jahreswerte und Dokumente: Kauf/ }))
+  const list = await screen.findByRole('dialog')
+  const row = within(list).getByRole('button', { name: 'Bankwert eintragen: 2025' }).closest('tr') ?? expect.fail('Zeile fehlt')
+  expect(within(row).getAllByText('Schätzung')).toHaveLength(3)
+  fireEvent.click(within(row).getByRole('button', { name: 'Bankwert eintragen: 2025' }))
+  const year = await screen.findByRole('dialog')
+  for (const name of ['Zinsen €', /^Tilgung/, /^Restschuld/]) expect((within(year).getByLabelText(name) as HTMLInputElement).value).toBe('')
+  fireEvent.click(within(year).getByRole('button', { name: 'Speichern' }))
+  expect((await within(year).findAllByText(/Tragen Sie mindestens einen Wert ein/)).length).toBeGreaterThan(0)
+  expect(calls).toEqual([])
+  fireEvent.click(within(year).getByRole('button', { name: 'Abbrechen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Konditionen bearbeiten' }))
+  const drawer = await screen.findByRole('dialog', { name: /Darlehen bearbeiten/ })
+  const section = within(drawer).getByText('Konditionen', { selector: 'summary' }).closest('details')
+  expect(section?.open).toBe(true)
+  fireEvent.change(within(drawer).getByLabelText('Art der Rückzahlung'), { target: { value: 'linear' } })
+  fireEvent.change(within(drawer).getByLabelText('Tilgung im Monat €, ohne Zinsen'), { target: { value: '400' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]?.body).toMatchObject({ terms: [{ validFrom: null, rateMilli: 3800, paymentCents: 40_000, repaymentKind: 'linear', fixedUntil: null }] })
+})
+test('Bankwert eintragen steht auch an einer Sammelzeile, bei Auszahlung am 31.12. nicht für ihr Jahr', async () => {
+  loans = [{ ...saved, paidOutOn: '2021-12-31', terms: [{ validFrom: null, rateMilli: 3800, paymentCents: 50_000, repaymentKind: 'annuity', fixedUntil: '2022-12-31' }] }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Jahreswerte und Dokumente: Kauf/ }))
+  const list = await screen.findByRole('dialog')
+  expect(within(list).getByText('keiner nötig').closest('tr')?.querySelector('button')).toBeNull()
+  fireEvent.click(within(list).getByRole('button', { name: /^Bankwert \d{4} eintragen$/ }))
+  expect(await screen.findByRole('dialog', { name: /^Jahr \d{4} bearbeiten$/ })).toBeTruthy()
+})
+test('ein neues Darlehen hat die Konditionen zugeklappt', async () => {
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: '+ Darlehen anlegen' }))
+  expect(within(await screen.findByRole('dialog')).getByText('Konditionen', { selector: 'summary' }).closest('details')?.open).toBe(false)
+})
+test('Aufstockung: Die Rate aus der anfänglichen Tilgung rechnet mit dem bisherigen Betrag, wie beim Speichern', async () => {
+  loans = [{ ...saved, amountCents: 30_000_000, years: [{ year: 2024, interestCents: 1, principalCents: 1, balanceCents: 1 }], terms: [{ validFrom: null, rateMilli: 3800, paymentCents: null, repaymentKind: 'annuity', fixedUntil: null }] }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText('Oder anfängliche Tilgung %'), { target: { value: '2' } })
+  fireEvent.change(within(drawer).getByLabelText(/^Darlehensbetrag/), { target: { value: '600.000' } })
+  expect(within(drawer).getByText(/Das ergibt eine Monatsrate von 2\.900,00/)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('radio', { name: /aufgestockt/ }))
+  expect(within(drawer).getByText(/Das ergibt eine Monatsrate von 1\.450,00/)).toBeTruthy()
+})
+
 test('Sprung aus dem Bericht „Jahreswerte eintragen: Kauf 2023“ öffnet die Eingabe für 2023', async () => {
   loans = [saved]
   render(<PropertyProvider><UIProvider><LoansCard today="2026-12-05" focus={{ kind: 'loan', id: 'l1', year: 2023 }} onFocusDone={() => undefined} /></UIProvider></PropertyProvider>)

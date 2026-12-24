@@ -33,6 +33,7 @@ import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMa
 import { taxOverview } from './taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
 import { cashFlowOf } from './cashFlow.ts'
+import { loanFixedEndsOf } from './loanFlow.ts'
 import { propertyReturnOf } from './propertyReturn.ts'
 import type { PropertyReturn } from '../../shared/propertyReturn.ts'
 import { surplusCsvFilename, type SurplusScope } from '../../shared/surplusYears.ts'
@@ -6181,7 +6182,8 @@ app.get('/api/property-return', async (req, res) => {
   const day = today()
   const flow = cashFlowOf({ source: stock, propertyId: property.id, today: day, loans, decisions, reportOf: (year) => taxReportOf(stock, property.id, year) })
   const data = propertyReturnOf({ property, snapshot: snapshotFor(stock, property.id, calendarYearPeriod(Number(day.slice(0, 4)))), today: day, ownCosts: flow.ownCosts })
-  res.json({ ...data, cash: flow.years } satisfies PropertyReturn)
+  const loanEnds = loanFixedEndsOf(loans, property.id, day)
+  res.json({ ...data, cash: flow.years, ...(loanEnds.length > 0 ? { loanEnds } : {}) } satisfies PropertyReturn)
 })
 
 // ---------- Belege & KI-Auswertung ----------

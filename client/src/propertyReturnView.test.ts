@@ -30,7 +30,7 @@ test('ohne Kaufpreis ein Strich, keine Null; in der Datei leer', () => {
   const v = returnView([B], null, true, 'Haus B')
   expect(cells(v.table.rows)).toEqual([['2025', '10.000,00 €', '-', '-', '-', 'Kaufpreis fehlt.']])
   expect(v.missing).toBe('purchase')
-  expect(propertyReturnCsv(returnFileBlocks(v, 'Haus B'))).toBe(`\ufeff${RETURN_CSV_HEADER}\r\n2025;Haus B;10000,00;;;Kaufpreis fehlt.${';'.repeat(29)}\r\n`)
+  expect(propertyReturnCsv(returnFileBlocks(v, 'Haus B'))).toBe(`\ufeff${RETURN_CSV_HEADER}\r\n2025;Haus B;10000,00;;;Kaufpreis fehlt.${';'.repeat(30)}\r\n`)
 })
 
 test('mehrere Objekte: Summe nur über Objekte mit Kaufpreis, je Objekt ein Block; Blatt und Datei vollständig', () => {
@@ -39,7 +39,7 @@ test('mehrere Objekte: Summe nur über Objekte mit Kaufpreis, je Objekt ein Bloc
   expect(v.blocks.map((b) => [b.name, b.sum, b.missing])).toEqual([['Haus A', 'Mietrendite vor Kosten 2025: 6,60 %', null], ['Haus B', 'ohne Rendite', 'purchase']])
   expect(returnPrint(v, 'Alle Objekte', []).sections?.map((s) => s.title)).toEqual(['Alle Objekte · 2024 bis 2026', 'Haus A', 'Haus B'])
   const lines = propertyReturnCsv(returnFileBlocks(v, 'Alle Objekte')).trimEnd().split('\r\n')
-  expect(lines[2]).toBe(`2025;Haus A;26400,00;400000,00;6,60;;22800,00;440000,00;5,18${';'.repeat(26)}`)
+  expect(lines[2]).toBe(`2025;Haus A;26400,00;400000,00;6,60;;22800,00;440000,00;5,18${';'.repeat(27)}`)
   expect(lines).toHaveLength(5)
   expect(returnView([A, B], null, false, 'Alle Objekte').blocks).toEqual([])
 })
@@ -180,4 +180,39 @@ test('ohne Darlehen keine zweite Tabelle; fehlt ein Jahreswert, ein Strich und d
   const v = returnView([part('A', [], { cash: [cash(2024, { rent: 100 }, { loans: [gap] }), cash(2025, { rent: 100 }, { loans: [gap] }), cash(2026, { rent: 100 }, { loans: [gap], running: true })] })], null, true, 'Haus A')
   expect(cells(v.cash.after[0]?.rows ?? []).find((r) => r[0] === 'Bleibt übrig')).toEqual(['Bleibt übrig', '-', '-', '-'])
   expect(v.cash.missing).toEqual([{ key: 'l1', propertyId: 'A', loanId: 'l1', label: 'Bank', year: 2025 }])
+})
+
+// ---------- Schritt 5: Schätzung ----------
+
+const guess = { ...bank, interestCents: null, principalCents: null, restCents: null, estimate: { until: null, interestCents: 1_093_684, principalCents: 646_316, restCents: 0 } }
+const guessed = part('A', [], { cash: [cash(2025, { rent: 2_640_000, taxCosts: 360_000 }, { loans: [bank, subsidy] }), cash(2026, { rent: 2_640_000, taxCosts: 360_000 }, { loans: [guess, subsidy] })],
+  loanEnds: [{ loanId: 'l1', label: 'Bank', date: '2030-06-30', balanceCents: 25_000_000, ownCents: 15_000_000 }, { loanId: 'l2', label: 'Förder', date: '2029-12-31', reason: 'missingRate' }] })
+test('Schätzung: ohne Häkchen ein Strich, mit ihm das Wort an jeder Zahl aus dem geschätzten Darlehen, nicht an der Bank', () => {
+  const off = returnView([guessed], null, true, 'Haus A').cash
+  expect([off.offersEstimate, off.estimated, off.ends]).toEqual([true, false, null])
+  expect(cells(off.after[0]?.rows ?? [])[1]).toEqual(['Zinsen', '13.071,16 €', '-'])
+  const v = returnView([guessed], null, true, 'Haus A', true)
+  expect(cells(v.cash.after[0]?.rows ?? [])).toEqual([
+    ['Geldfluss vor Finanzierung', '22.800,00 €', '22.800,00 €'], ['Zinsen', '13.071,16 €', '13.071,16 €|Schätzung'], ['Tilgung', '8.795,30 €', '8.795,30 €|Schätzung'],
+    ['Bleibt übrig', '933,54 €', '933,54 €|Schätzung'], ['Deckung der Raten', '104 %', '104 %|Schätzung'],
+  ])
+  expect(v.cash.missing.map((m) => m.year), 'der Bankwert bleibt gefragt').toEqual([2026])
+  const rows = propertyReturnCsv(returnFileBlocks(v, 'Haus A')).trimEnd().split('\r\n')
+  expect(rows.map((r) => r.split(';').at(-1))).toEqual(['Herkunft', 'Bank', 'Schätzung'])
+  expect(propertyReturnCsv(returnFileBlocks(returnView([guessed], null, true, 'Haus A'), 'Haus A')).trimEnd().split('\r\n').at(-1)?.split(';').at(-1)).toBe('')
+})
+test('Schätzung über mehrere Objekte: ein geschätztes Darlehen macht die Summe zur Schätzung, das andere Objekt bleibt ohne', () => {
+  const other = part('B', [], { cash: [cash(2026, { rent: 1_000_000 }, { loans: [{ ...subsidy, loanId: 'l3' }] })] })
+  const v = returnView([guessed, other], null, true, 'Alle Objekte', true)
+  expect(cells(v.cash.after[0]?.rows ?? []).find((r) => r[0] === 'Bleibt übrig')?.[2]).toMatch(/\|Schätzung$/)
+  expect(JSON.stringify(v.blocks[1]?.cash.after)).not.toContain('Schätzung')
+})
+test('Restschuld am Ende der Zinsbindung: nach Tag, mit Anteil und Grund; Blatt mit Wort und Grenzen', () => {
+  const v = returnView([guessed], null, true, 'Haus A', true)
+  expect(cells(v.cash.ends?.rows ?? [])).toEqual([
+    ['Förder', '31.12.2029', '-', '-', 'Dafür fehlt der Sollzins.'], ['Bank', '30.06.2030', '250.000,00 €|Schätzung', '150.000,00 €|Schätzung', '-'],
+  ])
+  const sheet = JSON.stringify(returnPrint(v, 'Haus A', []))
+  for (const text of ['Schätzung', 'Restschuld am Ende der Zinsbindung', 'Bereitstellungszinsen', 'Steuererklärung']) expect(sheet).toContain(text)
+  expect(JSON.stringify(returnPrint(returnView([guessed], null, true, 'Haus A'), 'Haus A', []))).not.toContain('Schätzung')
 })

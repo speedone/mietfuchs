@@ -47,10 +47,10 @@ const tableOf = (label: string, rows: readonly ReturnRow[]): ReportTable => repo
 
 export const returnYears = (parts: readonly ReturnPart[]): number[] => [...new Set(parts.flatMap((p) => [...p.data.years, ...p.data.cash].map((y) => y.year)))].sort((a, b) => a - b)
 
-const cashPart = (p: ReturnPart) => ({ id: p.id, name: p.name, years: p.data.cash, ...(p.data.ownedFrom ? { ownedFrom: p.data.ownedFrom } : {}) })
+const cashPart = (p: ReturnPart) => ({ id: p.id, name: p.name, years: p.data.cash, ...(p.data.loanEnds ? { loanEnds: p.data.loanEnds } : {}), ...(p.data.ownedFrom ? { ownedFrom: p.data.ownedFrom } : {}) })
 const filled = (b: Pick<ReturnBlock, 'rows' | 'cash'>): boolean => b.rows.length > 0 || b.cash.rows.length > 0
 
-export function returnView(parts: readonly ReturnPart[], range: YearRange | null, grouped: boolean, place: string): ReturnView {
+export function returnView(parts: readonly ReturnPart[], range: YearRange | null, grouped: boolean, place: string, estimates = false): ReturnView {
   // Der Name wie in der Seitenleiste, auch bei einem Objekt ohne Namen
   const named = parts.map((p): PropertyReturn => ({ ...p.data, propertyName: p.name }))
   const rowsOf = (list: readonly PropertyReturn[], allNames = false): ReturnRow[] => returnRows(list, allNames).filter((r) => inRange(r.year, range))
@@ -66,14 +66,14 @@ export function returnView(parts: readonly ReturnPart[], range: YearRange | null
     const gap = p.data.years.filter((y) => inRange(y.year, range) && (y.gap === 'price' || y.gap === 'rentedPrice')).at(-1)?.gap
     const netGap = p.data.years.filter((y) => inRange(y.year, range) && (y.netGap === 'purchaseCosts' || y.netGap === 'wholePrice')).at(-1)?.netGap
     return {
-      id: p.id, name: p.name, rows, fileRows: rows, table: tableOf(`${RETURN_TITLE}: ${p.name}`, rows), cash: cashView([cashPart(p)], range, p.name),
+      id: p.id, name: p.name, rows, fileRows: rows, table: tableOf(`${RETURN_TITLE}: ${p.name}`, rows), cash: cashView([cashPart(p)], range, p.name, estimates),
       sum: last ? `Mietrendite vor Kosten ${last.year}${partial.get(last.year) ?? ''}: ${yieldText(last.yieldHundredths)}` : 'ohne Rendite',
       gap: archiveGapText(p.data.archivedOn, rows.map((r) => r.year), range, 'Kaltmiete'),
       missing: gap === 'price' ? 'purchase' : gap === 'rentedPrice' ? 'purchaseRented' : netGap === 'purchaseCosts' ? 'purchaseCosts' : netGap === 'wholePrice' ? 'purchase' : null,
     }
   })
   const rows = rowsOf(named)
-  const cash = cashView(parts.map(cashPart), range, place)
+  const cash = cashView(parts.map(cashPart), range, place, estimates)
   const years = [...rows, ...cash.rows].map((r) => r.year)
   const only = several ? undefined : each[0]
   return {

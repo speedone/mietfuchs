@@ -1,6 +1,8 @@
 // Der Geldfluss im Bericht „Rendite und Geldfluss“ (#1148, Schritte 2 und 4), ohne DOM (propertyReturnView.test.ts): die Zeilen aus
 // shared/cashFlow.ts mit den Jahren nebeneinander und die Positionen, die er nennt. Gerechnet wird hier nichts.
-import { AFTER_NOTE, AFTER_TITLE, CASH_LABELS, CASH_NOTE, CASH_TITLE, cashRows, COST_LINES, DECIDED_NOTE, EARLY_NOTE, FINANCING_NOTE, INCOME_LINES, UNDATED_NOTE, type CashFlowYear, type CashItem, type CashLine, type CashRow, type DecidedItem } from '../../shared/cashFlow.ts'
+import { fmtDate } from './api'
+import { AFTER_NOTE, AFTER_TITLE, CASH_LABELS, CASH_NOTE, CASH_TITLE, cashRows, COST_LINES, DECIDED_NOTE, EARLY_NOTE, ESTIMATE_NOTE, FINANCING_NOTE, INCOME_LINES, LOAN_ENDS_NOTE, LOAN_ENDS_TITLE, UNDATED_NOTE, type CashFlowYear, type CashItem, type CashLine, type CashRow, type DecidedItem, type LoanFixedEndShare } from '../../shared/cashFlow.ts'
+import { ESTIMATE_WORD, estimateReasonText } from '../../shared/loanEstimate.ts'
 import { FINANCING_LABELS } from '../../shared/loans.ts'
 import type { PrintSection } from './printList'
 import { inRange, spanText, type YearRange } from './reportFilter'
@@ -13,8 +15,9 @@ export type CashPosition = { key: string; propertyId: string; name: string; year
 // Ein Darlehen, dem in einem abgeschlossenen Jahr Zinsen oder Tilgung fehlen, je Darlehen das jüngste Jahr
 export type MissingYear = { key: string; propertyId: string; loanId: string; label: string; year: number }
 // `after`: der Geldfluss nach Raten; leer, wo es kein Darlehen und keine anderen Finanzierungskosten gibt
-export type CashView = { rows: CashRow[]; fileRows: CashRow[]; tables: ReportTable[]; after: ReportTable[]; missing: MissingYear[]; notes: string[]; financing: CashPosition[]; decided: CashPosition[]; undated: CashPosition[]; early: CashPosition[] }
-export type CashPart = { id: string; name: string; ownedFrom?: string; years: readonly CashFlowYear[] }
+// `offersEstimate`: Es gibt etwas zu schätzen; `estimated`: Eine der Zahlen ist geschätzt; `ends`: nur mit Schätzung
+export type CashView = { offersEstimate: boolean; estimated: boolean; ends: ReportTable | null; rows: CashRow[]; fileRows: CashRow[]; tables: ReportTable[]; after: ReportTable[]; missing: MissingYear[]; notes: string[]; financing: CashPosition[]; decided: CashPosition[]; undated: CashPosition[]; early: CashPosition[] }
+export type CashPart = { id: string; name: string; ownedFrom?: string; years: readonly CashFlowYear[]; loanEnds?: readonly LoanFixedEndShare[] }
 
 const TOTAL = 'Geldfluss vor Finanzierung'
 
@@ -46,19 +49,22 @@ const coverage = (hundredths: number | null | undefined): string => (hundredths 
 function afterTables(rows: readonly CashRow[], place: string): ReportTable[] {
   if (!rows.some((r) => r.withLoans)) return []
   const used = (of: (r: CashRow) => number | null | undefined): boolean => rows.some((r) => (of(r) ?? 0) !== 0)
-  type Line = { key: string; label: string; text: (r: CashRow) => string; strong?: true }
-  const cents = (key: string, label: string, of: (r: CashRow) => number | null | undefined, strong?: true): Line => ({ key, label, text: (r) => amount(of(r) ?? null), ...(strong ? { strong } : {}) })
+  type Line = { key: string; label: string; text: (r: CashRow) => string; strong?: true; ofLoans?: true }
+  const cents = (key: string, label: string, of: (r: CashRow) => number | null | undefined, more: Pick<Line, 'strong' | 'ofLoans'> = {}): Line => ({ key, label, text: (r) => amount(of(r) ?? null), ...more })
+  // `ofLoans`: enthält Zinsen und Tilgung und trägt deshalb das Wort „Schätzung“, sobald ein Darlehen geschätzt ist
+  const ofLoans = true as const
+  const cell = (l: Line, r: CashRow): ReportCell => { const text = l.text(r); return l.ofLoans && r.after?.origin === 'estimate' && text !== NO_AMOUNT ? [text, ESTIMATE_WORD] : [text] }
   const lines: Line[] = [
-    cents('before', TOTAL, (r) => r.flowCents, true), cents('interest', 'Zinsen', (r) => r.after?.interestCents), cents('principal', 'Tilgung', (r) => r.after?.principalCents),
+    cents('before', TOTAL, (r) => r.flowCents, { strong: true }), cents('interest', 'Zinsen', (r) => r.after?.interestCents, { ofLoans }), cents('principal', 'Tilgung', (r) => r.after?.principalCents, { ofLoans }),
     ...(used((r) => r.after?.extraCents) ? [cents('extra', 'Sondertilgung', (r) => r.after?.extraCents)] : []),
     ...(used((r) => r.after?.otherCents) ? [cents('other', 'Andere Finanzierungskosten', (r) => r.after?.otherCents)] : []),
-    cents('left', 'Bleibt übrig', (r) => r.after?.leftCents, true),
-    { key: 'coverage', label: 'Deckung der Raten', text: (r) => coverage(r.after?.coverageHundredths) },
-    ...(used((r) => r.after?.restCents) ? [cents('rest', 'Privater oder nicht zugeordneter Teil der Darlehen, zählt nicht mit', (r) => r.after?.restCents)] : []),
+    cents('left', 'Bleibt übrig', (r) => r.after?.leftCents, { strong: true, ofLoans }),
+    { key: 'coverage', label: 'Deckung der Raten', text: (r) => coverage(r.after?.coverageHundredths), ofLoans },
+    ...(used((r) => r.after?.restCents) ? [cents('rest', 'Privater oder nicht zugeordneter Teil der Darlehen, zählt nicht mit', (r) => r.after?.restCents, { ofLoans })] : []),
   ]
   return chunks(rows).map((years) => {
     const table = reportTable(`${AFTER_TITLE}: ${place}, ${spanText({ from: years[0]?.year ?? 0, to: years.at(-1)?.year ?? 0 })}`, [
-      { label: 'Geldfluss', lines: (l: Line) => [l.label] }, ...years.map((r) => ({ label: String(r.year), num: true as const, lines: (l: Line): ReportCell => [l.text(r)] })),
+      { label: 'Geldfluss', lines: (l: Line) => [l.label] }, ...years.map((r) => ({ label: String(r.year), num: true as const, lines: (l: Line): ReportCell => cell(l, r) })),
     ], lines, (l) => l.key)
     return { ...table, rows: table.rows.map((r, n) => (lines[n]?.strong ? { ...r, strong: true as const } : r)) }
   })
@@ -83,14 +89,31 @@ function yearsText(years: readonly number[]): string {
   return runs.map((r) => (r.length > 2 ? `${r[0]} bis ${r.at(-1)}` : r.join(', '))).join(', ')
 }
 
-export function cashView(parts: readonly CashPart[], range: YearRange | null, place: string): CashView {
-  const rows = cashRows(parts).filter((r) => inRange(r.year, range))
+// Je Darlehen eine Zeile; über mehrere Objekte ist der Anteil die Summe der gewählten
+function endsTable(parts: readonly CashPart[], place: string): ReportTable | null {
+  const byLoan = new Map<string, { end: LoanFixedEndShare; ownCents: number }>()
+  for (const end of parts.flatMap((p) => p.loanEnds ?? [])) byLoan.set(end.loanId, { end, ownCents: (byLoan.get(end.loanId)?.ownCents ?? 0) + ('ownCents' in end ? end.ownCents : 0) })
+  const rows = [...byLoan.values()].sort((a, b) => (a.end.date < b.end.date ? -1 : a.end.date > b.end.date ? 1 : 0))
+  if (rows.length === 0) return null
+  const shared = rows.some(({ end, ownCents }) => 'balanceCents' in end && end.balanceCents !== ownCents)
+  const columns: ReportColumn<(typeof rows)[number]>[] = [
+    { label: 'Darlehen', lines: ({ end }) => [end.label] }, { label: 'Zinsbindung bis', lines: ({ end }) => [fmtDate(end.date)] },
+    { label: 'Restschuld', num: true, lines: ({ end }) => ('balanceCents' in end ? [amount(end.balanceCents), ESTIMATE_WORD] : []) },
+    ...(shared ? [{ label: parts.length > 1 ? 'Anteil dieser Objekte' : 'Anteil dieses Objekts', num: true as const, lines: ({ end, ownCents }: (typeof rows)[number]) => ('balanceCents' in end ? [amount(ownCents), ESTIMATE_WORD] : []) }] : []),
+    ...(rows.some(({ end }) => 'reason' in end) ? [{ label: 'Hinweis', lines: ({ end }: (typeof rows)[number]) => ('reason' in end ? [estimateReasonText(end)] : ['']) }] : []),
+  ]
+  return reportTable(`${LOAN_ENDS_TITLE}: ${place}`, columns, rows, ({ end }) => end.loanId)
+}
+
+export function cashView(parts: readonly CashPart[], range: YearRange | null, place: string, estimates = false): CashView {
+  const rows = cashRows(parts, false, estimates).filter((r) => inRange(r.year, range))
   const pick = (kind: 'financing' | 'decided' | 'undated' | 'beforePurchase'): CashPosition[] => parts.flatMap((p) => p.years.flatMap((y) => (y.ok && inRange(y.year, range)
     ? (y[kind] ?? []).map((item) => ({ key: `${p.id}-${y.year}-${item.costItemId}`, propertyId: p.id, name: p.name, year: y.year, item })) : [])))
   // Derselbe Satz in mehreren Jahren steht einmal da, mit den Jahren davor
   const byText = new Map<string, number[]>()
   for (const r of rows) for (const n of r.notes) byText.set(n, [...(byText.get(n) ?? []), r.year])
-  return { rows, fileRows: cashRows(parts, true).filter((r) => inRange(r.year, range)), tables: tablesOf(rows, place), after: afterTables(rows, place), missing: missingYears(parts, range), notes: [...byText].map(([n, years]) => `${yearsText(years)}: ${n}`), financing: pick('financing'), decided: pick('decided'), undated: pick('undated'), early: pick('beforePurchase') }
+  const offersEstimate = parts.some((p) => (p.loanEnds ?? []).length > 0 || p.years.some((y) => y.ok && inRange(y.year, range) && (y.loans ?? []).some((l) => l.estimate !== undefined)))
+  return { offersEstimate, estimated: rows.some((r) => r.after?.origin === 'estimate'), ends: estimates ? endsTable(parts, place) : null, rows, fileRows: cashRows(parts, true, estimates).filter((r) => inRange(r.year, range)), tables: tablesOf(rows, place), after: afterTables(rows, place), missing: missingYears(parts, range), notes: [...byText].map(([n, years]) => `${yearsText(years)}: ${n}`), financing: pick('financing'), decided: pick('decided'), undated: pick('undated'), early: pick('beforePurchase') }
 }
 
 const POSITION_COLUMNS: readonly ReportColumn<CashPosition>[] = [
@@ -123,7 +146,8 @@ export function cashPrint(v: CashView, place: string, several: boolean, main: bo
     ...v.tables.map((t, i): PrintSection => printTable(t, t.label, i === last ? [
       ...(v.after.length > 0 ? [] : v.notes), ...(main && v.undated.length > 0 ? [`${UNDATED_TITLE}: ${v.undated.length}. ${UNDATED_NOTE}`] : []), ...(main ? [CASH_NOTE] : []),
     ] : [], true)),
-    ...v.after.map((t, i): PrintSection => printTable(t, t.label, i === v.after.length - 1 ? [...v.notes, ...(main ? [AFTER_NOTE] : [])] : [], true)),
+    ...v.after.map((t, i): PrintSection => printTable(t, t.label, i === v.after.length - 1 ? [...v.notes, ...(main ? [AFTER_NOTE, ...(v.estimated ? [ESTIMATE_NOTE] : [])] : [])] : [], true)),
+    ...(main && v.ends ? [printTable(v.ends, v.ends.label, [LOAN_ENDS_NOTE], shortTable(v.ends))] : []),
     ...(main ? [...positions(DECIDED_TITLE, DECIDED_NOTE, v.decided), ...positions(FINANCING_TITLE, FINANCING_NOTE, v.financing), ...positions(EARLY_TITLE, EARLY_NOTE, v.early)] : []),
   ]
 }

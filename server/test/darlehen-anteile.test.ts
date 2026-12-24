@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { lastBalance, loanYearShares, propertyCents, sharesOnDay } from '../../shared/loanShares.ts'
-import { loanEnd, loanExistedIn, openFixedRateEnd, partKey, splitProblem, wholeSplit } from '../../shared/loans.ts'
+import { loanEnd, loanExistedIn, openFixedRateEnd } from '../../shared/loanLife.ts'
+import { partKey, splitProblem, wholeSplit } from '../../shared/loans.ts'
 import type { Loan, LoanPart } from '../../shared/types.ts'
 import { makeRng } from '../testing/taxStock.ts'
 
@@ -141,7 +142,7 @@ test('Invariante: Die Teile ergeben samt Rest auf den Cent das Ganze, unabhängi
 // ---------- Laufzeit und Zinsbindung (Schritt 6) ----------
 
 type Span = Parameters<typeof openFixedRateEnd>[0]
-const span = (over: Partial<Span> = {}): Span => ({ paidOutOn: null, endsOn: null, years: [], repayments: [], terms: [], ...over })
+const span = (over: Partial<Span> = {}): Span => ({ amountCents: null, paidOutOn: null, firstPaymentOn: null, endsOn: null, years: [], repayments: [], terms: [], ...over })
 const balance = (year: number, balanceCents: number | null) => ({ year, interestCents: null, principalCents: null, balanceCents })
 const payoff = (date: string) => ({ id: date, kind: 'payoff' as const, date, amountCents: 1, newLoanId: null })
 const stage = (validFrom: string | null, fixedUntil: string | null) => ({ validFrom, rateMilli: null, paymentCents: null, repaymentKind: null, fixedUntil })
@@ -155,8 +156,19 @@ test('Laufzeit: Ende aus Eintrag, Ablösung oder Restschuld null, was zuerst kom
   assert.equal(loanEnd(span({ years: [balance(2024, 0), balance(2025, 500)] })), null)
   // Bereitstellungszinsen im Jahr vor der Auszahlung
   assert.equal(loanEnd(span({ paidOutOn: '2026-02-01', years: [balance(2025, 0)] })), null)
-  const loan = span({ paidOutOn: '2023-12-31', endsOn: '2025-01-01' })
-  assert.deepEqual([2022, 2023, 2024, 2025, 2026].map((y) => loanExistedIn(loan, y)), [false, true, true, true, false])
+  // Das eingetragene Ende gilt nicht, solange noch etwas geschuldet war: Restschuld laut Bank oder Ablösung erst nach über 31 Tagen
+  assert.equal(loanEnd(span({ endsOn: '2023-06-30', repayments: [payoff('2023-07-31')] })), '2023-06-30')
+  assert.equal(loanEnd(span({ endsOn: '2023-06-30', repayments: [payoff('2026-02-15')] })), '2026-02-15')
+  assert.equal(loanEnd(span({ endsOn: '2023-06-30', years: [balance(2024, 500)] })), null)
+  assert.equal(loanEnd(span({ endsOn: '2023-06-30', years: [balance(2024, 500), balance(2025, 0)] })), '2025-12-31')
+  // Am 31.12. ausgezahlt: Für diesen einen Tag fragt niemand nach einem Auszug
+  // Unter 1 € ist es ein Rundungsrest; ohne bekannte Rate gilt ein Viertel der Jahresleistung als letzte Rate
+  assert.equal(loanEnd(span({ years: [balance(2025, 99)] })), '2025-12-31')
+  assert.equal(loanEnd(span({ years: [balance(2025, 100)] })), null)
+  const quarterly = (balanceCents: number) => span({ endsOn: '2025-12-31', years: [{ year: 2025, interestCents: 200_000, principalCents: 1_000_000, balanceCents }] })
+  assert.deepEqual([loanEnd(quarterly(300_000)), loanEnd(quarterly(300_100))], ['2025-12-31', null])
+  const existed = (paidOutOn: string) => [2022, 2023, 2024, 2025, 2026].filter((y) => loanExistedIn(span({ paidOutOn, endsOn: '2025-01-01' }), y))
+  assert.deepEqual([existed('2023-12-30'), existed('2023-12-31')], [[2023, 2024, 2025], [2024, 2025]])
 })
 
 test('Zinsbindung: die jüngste Angabe; mit Anschluss, nach dem Ende des Darlehens oder ohne Angabe keine', () => {

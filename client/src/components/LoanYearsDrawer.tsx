@@ -5,12 +5,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { storeReceipt } from '../aiUpload'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
-import { APPROXIMATE_TEXT, centsText, clearYearQuestion, fileYearBody, isCleared, receiptChoices, repaymentText, isShared, newRepaymentForm, newYearForm, removeFileQuestion, repaymentBody, repaymentToForm, savedYear, yearBody, yearRows, yearToForm, type LoanRepaymentField, type LoanRepaymentForm, type LoanYearField, type LoanYearForm } from '../loanForm'
+import { APPROXIMATE_TEXT, centsText, clearYearQuestion, fileYearBody, isCleared, receiptChoices, repaymentText, isShared, newRepaymentForm, newYearForm, removeFileQuestion, repaymentBody, repaymentToForm, savedYear, yearBody, yearToForm, type LoanRepaymentField, type LoanRepaymentForm, type LoanYearField, type LoanYearForm } from '../loanForm'
+import { ESTIMATE_TEXT, fixedEnd, fixedEndText, loanTable, missingEnd, type LoanTableRow } from '../loanEstimateView'
+import { hasTerms } from '../loanTermsForm'
 import { balanceFindings } from '../loanStatements'
 import { asksForInterest } from '../financingForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, type StaleFields } from '../staleRecord'
-import { LOAN_REPAYMENT_LABELS, loanPropertyIds } from '../../../shared/loans.ts'
+import { ESTIMATE_WORD } from '../../../shared/loanEstimate.ts'
+import { LOAN_ESTIMATE_LIMITS, LOAN_REPAYMENT_LABELS, loanPropertyIds } from '../../../shared/loans.ts'
 import { loanYearShares, propertyCents, sharesOnDay } from '../../../shared/loanShares.ts'
 import type { CostItem, ItemFinancing, Loan, LoanFile, LoanRepayment, LoanRepaymentKind, LoanYear, Property, UploadEntry } from '../../../shared/types.ts'
 import { plural } from '../../../shared/wording.ts'
@@ -41,7 +44,7 @@ type Mode =
   // Nach dem ersten Eintrag der Zinsen: schon erfasste Kostenpositionen, die sie enthalten könnten
   | { kind: 'interest'; year: number; candidates: CostItem[] }
 
-export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName, properties, today, startYear, onClose, onChanged, onStale }: {
+export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName, properties, today, startYear, onClose, onChanged, onStale, onTerms }: {
   loan: Loan
   // Die Darlehen des Objekts, für den Verweis einer Ablösung
   loans: readonly Loan[]
@@ -54,6 +57,8 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
   onClose: () => void
   onChanged: (loan: Loan) => void
   onStale: () => void
+  // Zum Abschnitt „Konditionen“ des Darlehens
+  onTerms: () => void
 }) {
   const startSaved = startYear === undefined ? null : loan.years.find((y) => y.year === startYear) ?? null
   const [mode, setMode] = useState<Mode>(startYear === undefined ? { kind: 'list' } : { kind: 'year', saved: startSaved })
@@ -226,7 +231,7 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
         : savedRepayment ? { onRemove: () => void remove(`repayments/${savedRepayment.id}`, { title: `${LOAN_REPAYMENT_LABELS[savedRepayment.kind]} vom ${fmtDate(savedRepayment.date)} löschen?`, message: `${fmtEuro(savedRepayment.amountCents)}. Der Verlauf holt sie zurück.` }, 'Zahlung gelöscht.') } : undefined}>
       <div className="stack">
         {mode.kind === 'list' && (
-          <LoanYearsList loan={loan} loans={loans} propertyId={propertyId} propertyName={propertyName} onYear={openYear} onRepayment={openRepayment} onFile={() => { setYear({ ...year, existing: '' }); show({ kind: 'file' }) }} onFileYear={(f) => { setFileYear(f.year === null ? '' : String(f.year)); show({ kind: 'fileYear', file: f }) }} onRemoveFile={(f) => void removeFile(f)} />
+          <LoanYearsList loan={loan} loans={loans} propertyId={propertyId} propertyName={propertyName} today={today} onTerms={onTerms} onYear={openYear} onRepayment={openRepayment} onFile={() => { setYear({ ...year, existing: '' }); show({ kind: 'file' }) }} onFileYear={(f) => { setFileYear(f.year === null ? '' : String(f.year)); show({ kind: 'fileYear', file: f }) }} onRemoveFile={(f) => void removeFile(f)} />
         )}
         {mode.kind === 'year' && (
           <>
@@ -279,17 +284,68 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
 }
 
 // Exportiert für die Musterseite (pages/Muster.tsx).
-export function LoanYearsList({ loan, loans = [], propertyId, propertyName, onYear, onRepayment, onFile, onFileYear, onRemoveFile }: {
-  loan: Loan; loans?: readonly Loan[]; propertyId: string; propertyName: string
+export function LoanYearsList({ loan, loans = [], propertyId, propertyName, today, onTerms, onYear, onRepayment, onFile, onFileYear, onRemoveFile }: {
+  loan: Loan; loans?: readonly Loan[]; propertyId: string; propertyName: string; today: string
+  onTerms: () => void
   onYear: (saved: LoanYear | null) => void
   onRepayment: (saved: LoanRepayment | null) => void
   onFile: () => void
   onFileYear: (f: LoanFile) => void
   onRemoveFile: (f: LoanFile) => void
 }) {
-  const rows = yearRows(loan, propertyId)
+  const { rows, estimated, assumption, payoffNotes } = loanTable(loan, propertyId, today)
+  const end = fixedEnd(loan, propertyId, today)
+  const withTerms = hasTerms(loan.terms)
+  const termsLabel = withTerms ? 'Konditionen bearbeiten' : 'Konditionen eintragen'
   const shared = isShared(loan, propertyId)
   const findings = balanceFindings(loan)
+  // Das Wort „Schätzung“ steht an jeder geschätzten Zahl. Ein Wort für alle Zahlen der Zelle hält die Tabelle schmal genug.
+  const guess = (total: number, own: number | null | undefined, finalCents = 0) => {
+    const more = [...(own === null || own === undefined ? [] : [`davon hier ${fmtEuro(own)}`]), ...(finalCents > 0 ? [`${own === null || own === undefined ? 'davon' : 'insgesamt'} am Ende ${fmtEuro(finalCents)}`] : [])]
+    return <>{fmtEuro(total)}{more.map((t) => <span key={t} className="muted block">{t}</span>)}<span className="muted block">{more.length === 0 ? ESTIMATE_WORD : more.length === 1 ? `beides ${ESTIMATE_WORD}` : `alles ${ESTIMATE_WORD}`}</span></>
+  }
+  const filesOf = (files: readonly LoanFile[], none: string) => (files.length === 0 ? none : files.map((f) => <a key={f.file} className="block" href={`/uploads/${encodeURIComponent(f.file)}`} target="_blank" rel="noopener">Öffnen<span className="sr-only">{`: ${f.originalName}`}</span></a>))
+  // In einer Sammelzeile nennt der Knopf das jüngste abgelaufene Jahr
+  const enter = (year: number, named = false) => <button type="button" className="btn small secondary" onClick={() => onYear(savedYear(loan, year))}>{named ? `Bankwert ${year} eintragen` : <>Bankwert eintragen<span className="sr-only">{`: ${year}`}</span></>}</button>
+  const tableRow = (r: LoanTableRow) => {
+    if (r.kind === 'none') {
+      const year = Math.min(r.to, Number(today.slice(0, 4)) - 1)
+      return (
+        <tr key={r.from}>
+          <td data-label="Jahr">{r.from === r.to ? r.from : `${r.from} bis ${r.to}`}</td>
+          <td colSpan={3} data-label="Werte"><span className="block">Keine Schätzung möglich.</span><span className="muted">{r.reason}</span></td>
+          <td data-label="Auszug">{filesOf(r.files, 'fehlt')}</td>
+          <td className="actions">{year >= r.from && enter(year, r.from !== r.to)}</td>
+        </tr>
+      )
+    }
+    const row = r.row
+    const year = <td data-label="Jahr">{row.year}{row.approximate && <span className="block"><span className="badge gray">Näherung</span></span>}{r.kind === 'estimate' && r.until !== null && <span className="muted block">{`bis ${fmtDate(r.until)}`}</span>}</td>
+    if (r.kind === 'estimate') {
+      // Der Auszug des laufenden Jahres kommt erst im Januar; bei Auszahlung am 31.12. gibt es für ihr Jahr nichts einzutragen
+      const none = r.until !== null ? 'noch keiner' : loan.paidOutOn === `${row.year}-12-31` ? 'keiner nötig' : 'fehlt'
+      return (
+        <tr key={row.year}>
+          {year}
+          <td className="num" data-label="Zinsen">{guess(r.row.values.interestCents, row.own?.interestCents)}</td>
+          <td className="num" data-label="Tilgung">{guess(r.row.values.principalCents, row.own?.principalCents, r.finalCents)}</td>
+          <td className="num" data-label="Restschuld">{guess(r.row.values.balanceCents, row.own?.balanceCents)}</td>
+          <td data-label="Auszug">{filesOf(row.files, none)}</td>
+          <td className="actions">{none === 'fehlt' && enter(row.year)}</td>
+        </tr>
+      )
+    }
+    return (
+      <tr key={row.year}>
+        {year}
+        <td className="num" data-label="Zinsen">{cell(row.values?.interestCents ?? null, row.own?.interestCents)}</td>
+        <td className="num" data-label="Tilgung">{cell(row.values?.principalCents ?? null, row.own?.principalCents)}</td>
+        <td className="num" data-label="Restschuld">{cell(row.values?.balanceCents ?? null, row.own?.balanceCents)}</td>
+        <td data-label="Auszug">{filesOf(row.files, 'fehlt')}</td>
+        <td className="actions"><button type="button" className="btn small secondary" onClick={() => onYear(savedYear(loan, row.year))}>✎ Bearbeiten<span className="sr-only">{`: ${row.year}`}</span></button></td>
+      </tr>
+    )
+  }
   // Bei einem geteilten Darlehen steht unter dem Wert der Bank der Anteil des gewählten Objekts.
   const cell = (total: number | null, own: number | null | undefined) => <>{centsText(total)}{own !== null && own !== undefined && <span className="muted block">{`davon hier ${fmtEuro(own)}`}</span>}</>
   const fileLine = (f: LoanFile) => (
@@ -310,23 +366,23 @@ export function LoanYearsList({ loan, loans = [], propertyId, propertyName, onYe
             <Table className="stacked" aria-label="Jahreswerte">
               <thead><tr><th>Jahr</th><th className="num">Zinsen</th><th className="num">Tilgung</th><th className="num">Restschuld</th><th>Auszug</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
               <tbody>
-                {rows.map((r) => (
-                  <tr key={r.year}>
-                    <td data-label="Jahr">{r.year}{r.approximate && <span className="block"><span className="badge gray">Näherung</span></span>}</td>
-                    <td className="num" data-label="Zinsen">{cell(r.values?.interestCents ?? null, r.own?.interestCents)}</td>
-                    <td className="num" data-label="Tilgung">{cell(r.values?.principalCents ?? null, r.own?.principalCents)}</td>
-                    <td className="num" data-label="Restschuld">{cell(r.values?.balanceCents ?? null, r.own?.balanceCents)}</td>
-                    <td data-label="Auszug">{r.files.length === 0 ? 'fehlt' : r.files.map((f) => <a key={f.file} className="block" href={`/uploads/${encodeURIComponent(f.file)}`} target="_blank" rel="noopener">Öffnen<span className="sr-only">{`: ${f.originalName}`}</span></a>)}</td>
-                    <td className="actions"><button type="button" className="btn small secondary" onClick={() => onYear(savedYear(loan, r.year))}>✎ Bearbeiten<span className="sr-only">{`: ${r.year}`}</span></button></td>
-                  </tr>
-                ))}
+                {rows.map(tableRow)}
               </tbody>
             </Table>
             {findings.map((f) => <NoticeBox key={f.year} level="info" title={f.title} action={f.text}><p>{f.ask}</p></NoticeBox>)}
-            {rows.some((r) => r.approximate) && <p className="muted m-0">{APPROXIMATE_TEXT}</p>}
+            {rows.some((r) => r.kind !== 'none' && r.row.approximate) && <p className="muted m-0">{APPROXIMATE_TEXT}</p>}
           </>
         )}
+        {estimated && <p className="m-0">{ESTIMATE_TEXT}</p>}
+        {assumption !== null && <p className="muted m-0">{assumption}</p>}
+        {payoffNotes.map((t) => <p key={t} className="m-0">{t}</p>)}
+        {end !== null && <p className="m-0">{fixedEndText(end)}</p>}
+        {withTerms
+          ? <details className="extra-details"><summary>Was die Schätzung nicht abbildet</summary><p className="muted">{`Nicht enthalten sind ${LOAN_ESTIMATE_LIMITS}. Der Wert der Bank kann deshalb abweichen.`}</p></details>
+          : <p className="muted m-0">Fehlt der Auszug eines Jahres, kann Mietfuchs die Werte schätzen. Dafür braucht es Sollzins und Rate.</p>}
+        <div><button type="button" className="btn small secondary" onClick={onTerms}>{termsLabel}</button></div>
       </section>
+      {missingEnd(loan) && <NoticeBox level="info" title="Ist das Darlehen abgelöst?" action="Dann tragen Sie beim Darlehen unter „✎ Bearbeiten“ das „Ende des Darlehens“ ein." />}
       <section className="field-group" aria-label="Sondertilgung, Zuschuss, Ablösung">
         <CardHeader level={3} title="Sondertilgung, Zuschuss, Ablösung" aside={<button type="button" className="btn small secondary" onClick={() => onRepayment(null)}>+ Zahlung anlegen</button>} />
         {loan.repayments.length === 0 ? <p className="muted m-0">Keine eingetragen.</p> : (

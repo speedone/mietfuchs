@@ -174,6 +174,26 @@ test('die Karte sagt bei fehlender Tilgung, dass bei reiner Zinszahlung 0 einzut
   }
 })
 
+test('steht nach dem Ende noch eine Restschuld laut Bank, nennt die Karte den Grund; ist es nur die letzte Rate, fragt sie nicht', async () => {
+  const over = (balanceCents: number): Partial<Loan> => ({
+    endsOn: '2025-12-31', years: [{ year: 2025, interestCents: 1, principalCents: 1, balanceCents }],
+    terms: [{ validFrom: null, rateMilli: 3_800, paymentCents: 145_000, repaymentKind: 'annuity', fixedUntil: null }],
+  })
+  loans = [loan('l1', 'Kauf', 'a', over(5_000_000)), loan('l2', 'Dach', 'a', over(145_000))]
+  show()
+  await screen.findByText(/Für 2026 fehlen noch Werte bei einem Darlehen\./)
+  expect(screen.getByText(/nach dem „Ende des Darlehens“ noch eine Restschuld\. Prüfen Sie beide Angaben/)).toBeTruthy()
+})
+
+test('deckt eine Ablösung laut Schätzung nur einen Teil, nennt die Karte in den Jahren danach die Ursache und den Ausweg', async () => {
+  loans = [loan('l1', 'Kauf', 'a', {
+    paidOutOn: '2020-01-01', repayments: [{ id: 'p', kind: 'payoff', date: '2024-06-30', amountCents: 100_000, newLoanId: null }],
+    terms: [{ validFrom: null, rateMilli: 3_800, paymentCents: 145_000, repaymentKind: 'annuity', fixedUntil: '2024-06-30' }],
+  })]
+  show()
+  expect(await screen.findByText(/Die Ablösung vom 30\.06\.2024 deckt nur einen Teil .* tragen Sie diesen Tag als „Ende des Darlehens“ ein/)).toBeTruthy()
+})
+
 test('„Prüfe ich später“ speichert den Tag, ab dem wieder gefragt wird', async () => {
   loans = [loan('l1', 'Kauf', 'a')]
   const { changed } = show()
