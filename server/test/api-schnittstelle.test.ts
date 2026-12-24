@@ -8,7 +8,7 @@ import AdmZip from 'adm-zip'
 import * as z from 'zod'
 import type { AccessKeyList } from '../../shared/accessKeys.ts'
 import type { Settlement } from '../../shared/types.ts'
-import { archive, errorFrom, jsonOf, rawRequest, restore, serverRoot, signIn, startServer, startServerIn, TEST_PASSWORD, setupCode, sessionOf, withProperties, type Server } from '../testing/api.ts'
+import { archive, besideServer, errorFrom, jsonOf, rawRequest, restore, serverRoot, signIn, startServer, startServerIn, TEST_PASSWORD, setupCode, sessionOf, withProperties, type Server } from '../testing/api.ts'
 import { bearer, call, crawl, createKey, keyBody, newDir, startFixture } from '../testing/apiV1.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { ACTIONS } from '../src/api/handlers.ts'
@@ -376,6 +376,86 @@ test('Schnittstelle: Was noch kein Ergebnis hat, ist ein Entwurf mit Grund, eine
       }
     }
     assert.ok(kinds.has('closed') && kinds.has('noCosts') && kinds.has('ready'), [...kinds].join(', '))
+  } finally {
+    await s.stop()
+  }
+})
+
+// ---------- Umsatzsteuer ----------
+test('Schnittstelle: Mit Umsatzsteuer sagt jeder Betrag, ob er netto oder brutto ist', async () => {
+  const s = await startServerIn(newDir(), { NKA_TEST_TODAY: '2027-01-15' })
+  try {
+    const send = async <T>(method: string, url: string, body: unknown): Promise<T> => {
+      const res = await fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      assert.ok(res.ok, `${url}: ${res.status} ${await res.clone().text()}`)
+      return jsonOf<T>(res)
+    }
+    await send('PUT', '/api/settings', { vatStatus: [{ from: '2025-01-01', status: 'regular' }] })
+    const unit = await send<{ id: string, propertyId: string }>('POST', '/api/units', { name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' })
+    const flat = await send<{ id: string }>('POST', '/api/units', { name: 'EG', areaM2: 100, participates: true, kind: 'wohnung' })
+    const base = { persons: 1, start: '2025-01-01', end: null, prepaymentOverrides: {} }
+    const shop = await send<{ id: string }>('POST', '/api/tenancies', { ...base, unitId: unit.id, tenantName: 'Korn', prepayments: [{ from: '2025-01', monthlyCents: 35700 }], baseRents: [{ from: '2025-01', monthlyCents: 119000 }],
+      vat: [{ from: '2025-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }] })
+    const home = await send<{ id: string }>('POST', '/api/tenancies', { ...base, unitId: flat.id, tenantName: 'Muster', prepayments: [{ from: '2025-01', monthlyCents: 15000 }], baseRents: [] })
+    await send('PUT', `/api/tenancies/${shop.id}/vat-convert`, { from: '2025-01' })
+    await send('POST', '/api/costItems', { period: '2025-01', category: 'Hauswart', description: 'Hauswart', amountCents: 952000, key: 'area', inputVatCents: 152000 })
+
+    const { key } = await createKey(s)
+    const list = async (): Promise<any[]> => (await call(s, key, `/properties/${unit.propertyId}/tenancies`)).body.tenancies
+    const of = (all: any[], id: string) => all.find((t) => t.id === id)
+    assert.deepEqual(of(await list(), shop.id).prepayments, [{ from: '2025-01', monthlyCents: 30000, basis: 'net' }])
+    assert.deepEqual(of(await list(), shop.id).baseRents, [{ from: '2025-01', monthlyCents: 100000, basis: 'net' }])
+    assert.deepEqual(of(await list(), home.id).prepayments, [{ from: '2025-01', monthlyCents: 15000, basis: null }], 'ohne Umsatzsteuer keine Angabe')
+
+    const at = async (id: string) => (await call(s, key, `/properties/${unit.propertyId}/settlements/2025-01/statements/${id}`)).body
+    const internal = (await jsonOf<Settlement>(await fetch(`${s.base}/api/settlement/2025-01?property=${unit.propertyId}`))).statements.find((x) => x.tenancyId === shop.id) ?? assert.fail()
+    const st = await at(shop.id)
+    assert.deepEqual([st.costsCents, st.prepaymentCents], [476000, 428400], 'brutto')
+    assert.deepEqual([st.suggestedMonthlyCents, st.suggestedMonthlyBasis], [internal.suggestedMonthlyCents, 'net'])
+    assert.equal(internal.prepaymentBasis, 'net')
+    assert.equal((await at(home.id)).suggestedMonthlyBasis, null)
+
+    // Endet die Option, gilt derselbe Betrag ab dann brutto: eine eigene Stufe, sonst läse man ihn weiter als netto
+    const stored = (await jsonOf<any[]>(await fetch(`${s.base}/api/tenancies`))).find((t) => t.id === shop.id)
+    await send('PUT', `/api/tenancies/${shop.id}`, { ...stored, vat: [...stored.vat, { from: '2026-07', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: 'withdrawn', consentOn: null }] })
+    assert.deepEqual(of(await list(), shop.id).prepayments, [{ from: '2025-01', monthlyCents: 30000, basis: 'net' }, { from: '2026-07', monthlyCents: 30000, basis: 'gross' }])
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Schnittstelle: Eine Pauschale steht mit Betrag da, ein fehlender Vorschlag ist null und nicht 0', async () => {
+  const s = await startFixture('0.28.0')
+  try {
+    const c = await besideServer(s.dataDir)
+    const id = String(c.rows("SELECT id FROM tenancies WHERE \"end\" IS NULL LIMIT 1")[0]?.[0])
+    c.exec(`UPDATE tenancies SET cost_model = 'flatRate' WHERE id = '${id}'`)
+    c.exec(`INSERT INTO flat_rates (tenancy_id, "from", monthly_cents) VALUES ('${id}', '2025-01', 15000)`)
+    c.close()
+    const { key } = await createKey(s)
+    const answers = await crawl(s, key, [2023, 2024, 2025, 2026])
+    const tenancy = answers.flatMap((a) => a.body.tenancies ?? []).find((t: any) => t.id === id)
+    assert.deepEqual([tenancy.costModel, tenancy.flatRates], ['flatRate', [{ from: '2025-01', monthlyCents: 15000, basis: null }]])
+    const suggestions = answers.filter((a) => a.path.includes('/statements/')).map((a) => a.body.suggestedMonthlyCents)
+    assert.ok(suggestions.includes(null) && suggestions.some((x) => x > 0) && !suggestions.includes(0), suggestions.join())
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Schnittstelle: Ein festgeschriebener Stand mit unbekannten Werten gibt den Satz dazu, keinen Fehler 500', async () => {
+  const s = await startFixture('0.28.0')
+  try {
+    const c = await besideServer(s.dataDir)
+    const [rowid, propertyId, period, stand] = c.rows('SELECT rowid, property_id, period, settlement FROM closed_settlements LIMIT 1')[0] ?? assert.fail()
+    const next = JSON.parse(String(stand))
+    next.landlord.rows.push({ ...next.statements[0].rows[0], landlordParts: [{ reason: 'spaeter', cents: 1 }] })
+    c.exec(`UPDATE closed_settlements SET settlement = '${JSON.stringify(next).replaceAll("'", "''")}' WHERE rowid = ${String(rowid)}`)
+    c.close()
+    const { key } = await createKey(s)
+    const res = await call(s, key, `/properties/${String(propertyId)}/settlements/${String(period)}`)
+    assert.equal(res.status, 409, res.text)
+    assert.match(res.body.error, /anderen Version/)
   } finally {
     await s.stop()
   }

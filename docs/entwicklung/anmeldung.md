@@ -126,7 +126,7 @@ Vertrauenszone (andere Dienste auf anderem Port bekommen das Cookie).
   leeren sie (`startServerIn`/`startServerRaw`). Geprüft in access.test.ts und api-anmeldung.test.ts.
 - **Zurücksetzen** über die Datei `passwort-zuruecksetzen` (nur eine Datei zählt, nie ihr Inhalt): geprüft beim
   Start, vor Anmeldung und Einrichtung und höchstens einmal je Sekunde bei einer Anfrage (`checkReset`). Ergibt `setup`
-  mit neuem Code im Protokoll, meldet alle ab, leert die Bremse und löscht die Datei; lässt sie sich nicht löschen,
+  mit neuem Code im Protokoll, meldet alle ab, löscht gekoppelte Fenster und Zugänge für andere Programme (#1244), leert die Bremse und löscht die Datei; lässt sie sich nicht löschen,
   sagt es das Protokoll einmal.
 - **Fensterschlüssel**: Das Fenster erzeugt je Start 32 Bytes und reicht sie als `NKA_WINDOW_KEY`; index.ts liest und
   löscht ihn aus `process.env`, kein Kindprozess erbt ihn. Die Seite trägt `X-Mietfuchs-Window` über

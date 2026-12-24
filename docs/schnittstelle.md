@@ -75,6 +75,10 @@ Was es gibt, alles mit `GET`:
 `{period}` ist der Monat, in dem der Zeitraum beginnt (`2025-01`). Beträge sind ganze Zahlen in Cent, Tage `JJJJ-MM-TT`.
 `balanceCents` ist das Ergebnis eines Mieters: positiv ein Guthaben, negativ eine Nachzahlung.
 
+Bei Umsatzsteuer sind `costsCents`, `prepaymentCents` und `balanceCents` Endbeträge einschließlich Steuer. Ob eine Miete, eine
+monatliche Vorauszahlung oder Pauschale netto gemeint ist, sagt `basis` an der Stufe, beim Vorschlag `suggestedMonthlyBasis`:
+`net` (die Umsatzsteuer kommt hinzu), `gross` (Endbetrag) oder `null` (ohne Umsatzsteuer).
+
 Steht `draft` auf `true`, sind die Zahlen vorläufig, auch ein Guthaben. `draftReasons` nennt die Gründe:
 `running` (der Zeitraum ist noch nicht zu Ende), `noCosts` (keine Kosten erfasst), `undistributed` (Kosten lassen sich
 noch nicht verteilen) und `errors` (Angaben widersprechen sich). Bei einer abgeschlossenen Abrechnung ist die Liste leer. Bei `heatingSeparate: true` werden die Heizkosten
@@ -99,7 +103,9 @@ kann, steht `stepsComplete` auf `false`.
 - Ein Schlüssel ist wie ein Passwort. Schreib ihn nicht in ein Skript, das du weitergibst, und nicht in eine Adresse.
 - Im Heimnetz geht der Schlüssel ohne HTTPS lesbar durchs Netz. Nimm dort [HTTPS](docker.md) oder lass das andere Programm
   auf demselben Rechner laufen.
-- Ein neues Passwort und „Auf allen Geräten abmelden“ lassen Zugänge gelten. Widerrufe sie einzeln.
+- Ein neues Passwort und „Auf allen Geräten abmelden“ lassen Zugänge gelten. Widerrufe sie einzeln. Das
+  [Zurücksetzen des Passworts](docker.md#passwort-vergessen) (`passwort-zuruecksetzen`) löscht alle.
+- Beim Umzug ins Programmfenster ziehen Zugänge nicht mit; leg sie dort neu an.
 - Die Zugänge stehen in `schnittstelle.json` im Datenordner, [nicht im Backup](daten-backup.md). Ein eingespieltes Backup macht
   einen widerrufenen Zugang nicht wieder gültig.
 - Verlangt ein vorgeschalteter Proxy eine eigene Anmeldung (Basic Auth), belegt sie dieselbe Kopfzeile. Nimm `/api/v1` dort aus.

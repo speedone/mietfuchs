@@ -106,6 +106,7 @@ import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
 import { costPerAreaFilename } from '../../shared/costPerArea.ts'
 import { storedClaimDesignation, takesPayment } from '../../shared/claims.ts'
 import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRentElsewhere } from './db/rentElsewhere.ts'
+import { readKeysFile } from './api/keys.ts'
 import { createAccessKeys } from './api/keysServer.ts'
 import { apiRouter } from './api/routes.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
@@ -334,6 +335,8 @@ const ACCESS = createAccess({
   version: APP_VERSION,
   trustProxy: PROXY_TRUST,
   originRefusal: (hostname) => originHostRefusal(hostname, GUARD),
+  // Erst beim Zurücksetzen gerufen, also nach dem Anlegen von ACCESS_KEYS
+  removeAccessKeys: () => ACCESS_KEYS.removeAll(),
   // Testgriff: verkürzt die Gültigkeit eines Kopplungscodes (sonst 10 Minuten); das Fenster löscht NKA_TEST_*
   ...(Number(process.env.NKA_TEST_PAIRING_SECONDS) > 0 ? { pairingSeconds: Number(process.env.NKA_TEST_PAIRING_SECONDS) } : {}),
   // Testgriff (#774): wie lang eine Minute der Abmeldezeit dauert, damit eine Prüfung im Browser nicht 15 Minuten wartet
@@ -8599,6 +8602,11 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
     } catch (err) {
       notes.push(`Die gespeicherten Schlüssel für KI-Dienste ließen sich nicht mitnehmen (${messageOf(err)}); tragen Sie sie bitte in den Einstellungen neu ein.`)
     }
+  }
+  // Zugänge für andere Programme (#1244) ziehen nicht mit: Der alte Ordner antwortet ihnen mit 423, die Adresse ist ohnehin neu
+  const accessKeys = readKeysFile(folder)
+  if (accessKeys.keys.length > 0 || accessKeys.state !== 'ok') {
+    notes.push('Zugänge für andere Programme ziehen nicht mit um. Legen Sie sie in den Einstellungen unter „Zugang & Geräte“ neu an und tragen Sie Schlüssel und Adresse im anderen Programm ein.')
   }
   try {
     writeMovedMarker(folder, { version: 1, movedTo: DATA_DIR, at, appVersion: APP_VERSION })

@@ -1,17 +1,148 @@
 // Ohne das Recht auf Namen und Kontaktdaten verlässt kein Name, keine Anschrift, keine IBAN und kein Freitext Mietfuchs
-// (#1244). Der Bestand trägt dafür in **jeder** Textspalte, die Freitext aufnimmt, ein eindeutiges Merkwort: Ausgenommen ist
-// nur, was in `STRUCTURAL` steht. Eine neue Textspalte ist damit von selbst dabei.
+// (#1244). Zwei Netze, beide gelten von selbst für jede neue Aktion in `ACTIONS`:
+//
+// - **Am Schema**: Jedes Textfeld ohne `only` steht mit Grund in `OPEN_TEXT`. Ein neues fällt hier auf, auch wenn kein Bestand
+//   es füllt.
+// - **Am Bestand**: Jede Spalte mit Freitext trägt ein eindeutiges Merkwort, leere Tabellen bekommen dafür eine Zeile. Was
+//   sich nicht füllen lässt, steht ausdrücklich in `WITHOUT_MARK`; ausgenommen sind Kennungen, Tage und Auswahlwerte.
+import * as z from 'zod'
+import { neededFor, only } from '../src/api/define.ts'
 import { ACTIONS } from '../src/api/handlers.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { besideServer, rawRequest, type Server } from '../testing/api.ts'
 import { bearer, call, crawl, createKey, startFixture, type Answer } from '../testing/apiV1.ts'
 
+// ---------- Am Schema ----------
+// Grund, warum ein Textfeld ohne eigenes Recht hinausgehen darf → `aktion.feld` (Listen ohne Klammern)
+const OPEN_TEXT: Record<string, readonly string[]> = {
+  'Kennung eines Datensatzes': [
+    'get_settlement.landlord.rows.costItemId', 'get_settlement.statements.tenancyId', 'get_settlement.statements.unitId',
+    'get_settlement.undistributed.costItemId', 'get_settlement.undistributed.tenancyIds', 'get_settlement.withoutSettlement.tenancyId',
+    'get_statement.rows.costItemId', 'get_statement.tenancyId', 'get_statement.unitId', 'list_properties.properties.id', 'list_tenancies.tenancies.id',
+    'list_tenancies.tenancies.unitId', 'list_units.units.id', 'list_units.units.parentUnitId', 'list_units.units.propertyId',
+  ],
+  'Zeitpunkt, Monat oder Bezeichnung des Zeitraums, von Mietfuchs gebildet': [
+    'get_settlement.closedAt', 'get_settlement.period.key', 'get_settlement.period.label', 'get_statement.period.key', 'get_statement.period.label',
+    'list_properties.properties.currentPeriod.key', 'list_properties.properties.currentPeriod.label', 'list_properties.properties.previousPeriod.key',
+    'list_properties.properties.previousPeriod.label', 'list_tenancies.tenancies.baseRents.from', 'list_tenancies.tenancies.flatRates.from',
+    'list_tenancies.tenancies.heatingPrepayments.from', 'list_tenancies.tenancies.prepayments.from',
+  ],
+  'fester Wortlaut von Mietfuchs (NOTICE_KINDS), nie aus dem Stand': [
+    'get_settlement.notices.code', 'get_settlement.notices.title',
+  ],
+  'Bezeichnung: ohne das Recht neutral (`naming`)': [
+    'get_settlement.statements.tenantName', 'get_settlement.statements.unitName', 'get_settlement.withoutSettlement.tenantName',
+    'get_statement.tenantName', 'get_statement.unitName', 'list_properties.properties.name', 'list_tenancies.tenancies.tenantName',
+    'list_units.units.name',
+  ],
+  'ohne das Recht nur bekannte Formen (safeText.ts)': [
+    'get_settlement.landlord.rows.category', 'get_statement.rows.basisText', 'get_statement.rows.category', 'get_statement.rows.keyLabel',
+    'get_statement.rows.steps.label', 'get_statement.rows.steps.value',
+  ],
+}
+// Jedes Textfeld einer Antwort, das nicht an ein weiteres Recht gebunden ist. Eine Art, die hier nicht steht, ist ein Fehler:
+// Was `z.unknown()` oder `z.record()` heraus lässt, sieht niemand.
+function openTextOf(schema: z.core.$ZodType, at: string): string[] {
+  if (neededFor(schema) !== undefined) return []
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) return openTextOf(schema.unwrap(), at)
+  if (schema instanceof z.ZodArray) return openTextOf(schema.element, at)
+  if (schema instanceof z.ZodObject) return Object.entries(schema.shape).flatMap(([k, field]) => openTextOf(field as z.core.$ZodType, `${at}.${k}`))
+  if (schema instanceof z.ZodString) return [at]
+  if (schema instanceof z.ZodEnum || schema instanceof z.ZodNumber || schema instanceof z.ZodBoolean || schema instanceof z.ZodLiteral || schema instanceof z.ZodISODate) return []
+  return assert.fail(`${at}: Art ${schema._zod.def.type} kennt die Prüfung nicht`)
+}
+test('Schema: Jedes Textfeld ohne eigenes Recht steht mit Grund in der Liste', () => {
+  const found = ACTIONS.flatMap((a) => openTextOf(a.spec.output, a.spec.name)).sort()
+  assert.deepEqual(found, Object.values(OPEN_TEXT).flat().sort(), 'Neues Textfeld: mit `only` an ein Recht binden oder hier mit Grund eintragen')
+})
+test('Schema: Die Prüfung findet ein Textfeld ohne Recht, in Listen und verschachtelt, und übergeht das mit Recht', () => {
+  const label = z.object({ parkingLabel: z.string().nullable(), checked: only('names', z.string(), 'Name') })
+  assert.deepEqual(openTextOf(z.object({ tenancies: z.array(label) }), 'list_tenancies'), ['list_tenancies.tenancies.parkingLabel'])
+  assert.throws(() => openTextOf(z.object({ rest: z.unknown() }), 'x'), /x\.rest/)
+})
+
+// ---------- Am Bestand ----------
 const YEARS = [2022, 2023, 2024, 2025, 2026]
 const MARK = 'Merkwort'
-// Kennungen, Tage, Auswahlwerte und Dateinamen im Belegordner; mit einem Merkwort läse Mietfuchs den Bestand nicht mehr
-const STRUCTURAL = /(^|_)(id|on|date|at|for|from|to|start|end|period|sha256|mime_type|file|reason|method|component|with|rate|later|dismissed)$|^(ai_|ollama_|open_with|labor_|preset$|url$|model$|consent_|generated_ref|service_|climate_|info_|consumer_|state$)/
+// Kennungen, Tage und Monate erkennt man am Namen der Spalte
+const STRUCTURAL = /(^|_)(id|ids|on|date|at|for|from|to|start|end|until|period|month|sha256|mime_type|fingerprint)$/
+// Auswahlwerte, Dateien, Adressen und verschlüsselte Angaben ohne CHECK: Mit einem Merkwort läse Mietfuchs den Bestand nicht
+const FIXED_VALUES = new Set<string>([
+  'heating_plants.heat_delivery_since', 'heating_plants.new_building_first_use', 'letter_design.logo_file', 'letter_design.paper_file', 'letter_design.paper_next_file',
+  'property_letter_designs.logo_file', 'property_letter_designs.paper_file', 'property_letter_designs.paper_next_file', 'properties.code', 'tenancies.code', 'payments.designated_settlement',
+  'payments.designated_claim', 'damages.kind', 'documents.lock_rule', 'documents.retain_rule', 'issued_invoices.lock_rule', 'cost_items.input_vat_by_rate', 'law_overrides.value_json',
+  'report_views.report', 'equipment_duty_settings.duty_key', 'equipment_duty_settings.due_override',
+])
+// Freitext, der in keinem der beiden Bestände ein Merkwort bekommt (`*`: die ganze Tabelle). Wer etwas davon über die
+// Schnittstelle herausgibt, legt es in `ROWS` oder `SPECIAL` an und streicht es hier.
+const WITHOUT_MARK = new Set<string>(['cost_items.operating_power_basis'])
+// Was `fill` und die Merkworte nicht von selbst treffen, als SQL; `null` lässt die Spalte weg
+const mark = (what: string) => `'${MARK}-${what}-1'`
+const ROWS: Record<string, Record<string, string | null>> = {
+  damages: { kind: "'request'" },
+  equipment: { answers: "'{}'", tenant_tenancy_id: null },
+  rent_increases: { effective_from: "'2025-01'", basis: "'{}'", status: "'draft'", agreed_cents: null },
+  issued_invoices: { kind: "'K'", model: "'{}'", fingerprint: `'${'a'.repeat(64)}'`, property_id: "'x'", tenancy_id: "'x'", period: "'2025-01'", locked_until: "'2035-12-31'" },
+  filed_letters: { content: "'{}'" },
+  deposit_entries: { kind: "'applied'", purpose: "'other'" },
+  claim_numbers: { designation: "'forderung:1'" },
+  law_overrides: { value_json: "'{}'" },
+  report_views: { settings: "'{}'" },
+  unit_local_rents: { from: "'2025-01'" },
+  fuel_deliveries: { invoice_from: null, invoice_to: null },
+}
+const JSON_MARK = (column: string) => `'{"x":"${MARK}-${column}"}'`
+const SPECIAL: Record<string, string> = {
+  'filed_letters.content': `UPDATE filed_letters SET content = ${JSON_MARK('filed_letters')}`,
+  'rent_increases.basis': `UPDATE rent_increases SET basis = ${JSON_MARK('rent_increases')}`,
+  'issued_invoices.model': `UPDATE issued_invoices SET model = ${JSON_MARK('issued_invoices')}`,
+  'equipment.answers': `UPDATE equipment SET answers = ${JSON_MARK('equipment')}`,
+  'report_views.settings': `UPDATE report_views SET settings = ${JSON_MARK('report_views')}`,
+  'documents.text': `UPDATE documents SET kind = 'notiz', file = NULL, text = ${mark('documents-text')} WHERE rowid = (SELECT max(rowid) FROM documents)`,
+  'readings.estimate_reason': `UPDATE readings SET estimated = 1, estimate_reason = ${mark('readings-estimate_reason')} WHERE rowid = (SELECT max(rowid) FROM readings)`,
+  'properties.ground_tax_file_number': `UPDATE properties SET ground_tax_file_number = '${MARK}-ground_tax'`,
+  'claim_numbers.designation': `UPDATE claim_numbers SET designation = 'forderung:${MARK}'`,
+}
 const SKIPPED_TABLES = /^(__|sqlite_|change_|closed_|ai_slots)/
+
+type Column = { name: string, text: boolean, required: boolean }
+type Db = Awaited<ReturnType<typeof besideServer>>
+const quote = (x: string) => `"${x}"`
+const columnsOf = (c: Db, table: string): Column[] => c.rows(`PRAGMA table_info(${quote(table)})`)
+  .map(([, name, type, notNull, preset]) => ({ name: String(name), text: /TEXT/i.test(String(type)), required: notNull === 1 && preset === null }))
+const isFree = (table: string, k: Column): boolean => k.text && !STRUCTURAL.test(k.name) && !FIXED_VALUES.has(`${table}.${k.name}`)
+const sqlOf = (c: Db, table: string): string => String(c.rows(`SELECT sql FROM sqlite_master WHERE name = '${table}'`)[0]?.[0])
+const choicesOf = (sql: string, column: string): string | undefined => new RegExp(`"${column}" in \\('([^']*)'`, 'i').exec(sql)?.[1]
+
+// Eine Zeile für eine leere Tabelle: Verweise auf den ersten Datensatz, Auswahlwerte aus dem CHECK, sonst ein Merkwort
+function fill(c: Db, table: string): boolean {
+  const sql = sqlOf(c, table)
+  const parents = new Map(c.rows(`PRAGMA foreign_key_list(${quote(table)})`).map((r) => [String(r[3]), [String(r[2]), String(r[4])] as const]))
+  const values: [string, string][] = []
+  for (const k of columnsOf(c, table)) {
+    const own = ROWS[table]?.[k.name]
+    if (own !== undefined) {
+      if (own !== null) values.push([k.name, own])
+      continue
+    }
+    const parent = parents.get(k.name)
+    const choice = choicesOf(sql, k.name)
+    if (parent) {
+      const found = c.rows(`SELECT ${quote(parent[1])} FROM ${quote(parent[0])} LIMIT 1`)[0]?.[0]
+      if (found !== undefined) values.push([k.name, `'${String(found)}'`])
+      else if (k.required) return false
+    } else if (choice !== undefined) { if (k.required) values.push([k.name, `'${choice}'`]) }
+    else if (isFree(table, k)) values.push([k.name, `'${MARK}-${table}-${k.name}-1'`])
+    else if (k.required) values.push([k.name, !k.text ? '1' : /(_|^)(month|from_month|to_month)$/.test(k.name) ? "'2025-01'" : /period/.test(k.name) ? "'2025-01'" : /(_|^)id$/.test(k.name) ? `'${table}-1'` : "'2025-01-01'"])
+  }
+  try {
+    c.exec(`INSERT INTO ${quote(table)} (${values.map(([k]) => quote(k)).join(', ')}) VALUES (${values.map(([, v]) => v).join(', ')})`)
+    return true
+  } catch {
+    return false
+  }
+}
 
 // Freitext im festgeschriebenen Stand: jedes Blatt unter diesen Feldern
 const FROZEN_TEXT = new Set(['tenantName', 'unitName', 'description', 'text', 'finding', 'todo', 'name', 'prepaymentNote', 'parkingLabel'])
@@ -22,24 +153,32 @@ function poisonStand(value: unknown, inText = false): unknown {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, poisonStand(v, inText || FROZEN_TEXT.has(k) || k === 'letters' || k === 'warnings')]))
 }
 
-async function poison(s: Server): Promise<{ marked: string[], refused: string[] }> {
+// Über beide Bestände: jede Spalte mit Freitext, und welche davon ein Merkwort trug
+const freeColumns = new Set<string>()
+const everMarked = new Set<string>()
+async function poison(s: Server): Promise<Set<string>> {
   const c = await besideServer(s.dataDir)
-  const marked: string[] = []
-  const refused: string[] = []
-  const quote = (x: string) => `"${x}"`
+  const marked = new Set<string>()
   try {
-    for (const [table] of c.rows("SELECT name FROM sqlite_master WHERE type = 'table'")) {
-      if (typeof table !== 'string' || SKIPPED_TABLES.test(table) || c.rows(`SELECT 1 FROM ${quote(table)} LIMIT 1`).length === 0) continue
-      for (const [, column, type] of c.rows(`PRAGMA table_info(${quote(table)})`)) {
-        if (typeof column !== 'string' || !/TEXT/i.test(String(type)) || STRUCTURAL.test(column)) continue
+    const tables = c.rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map(([t]) => String(t)).filter((t) => !SKIPPED_TABLES.test(t))
+    const isEmpty = (t: string): boolean => c.rows(`SELECT 1 FROM ${quote(t)} LIMIT 1`).length === 0
+    const free = new Map(tables.map((t) => [t, columnsOf(c, t).filter((k) => isFree(t, k) && choicesOf(sqlOf(c, t), k.name) === undefined)]))
+    // Mehrmals, weil eine Zeile erst geht, wenn die Tabelle da ist, auf die sie verweist
+    let empty = tables.filter((t) => isEmpty(t) && (free.get(t) ?? []).length > 0 && !WITHOUT_MARK.has(`${t}.*`))
+    for (let i = 0; i < 4; i++) empty = empty.filter((t) => !fill(c, t))
+    for (const [table, columns] of free) {
+      for (const { name } of columns) {
+        const key = `${table}.${name}`
+        freeColumns.add(key)
+        if (isEmpty(table)) continue
         // Die Kostenart steuert die Berechnung: ein Merkwort nur an einer Position
-        const where = column === 'category' ? ` WHERE rowid = (SELECT max(rowid) FROM ${quote(table)} WHERE category = 'Grundsteuer')` : ''
+        const where = key === 'cost_items.category' ? " WHERE rowid = (SELECT max(rowid) FROM cost_items WHERE category = 'Grundsteuer')" : ''
         try {
-          c.exec(`UPDATE ${quote(table)} SET ${quote(column)} = '${MARK}-${table}-${column}-' || rowid${where}`)
-          marked.push(`${table}.${column}`)
+          c.exec(SPECIAL[key] ?? `UPDATE ${quote(table)} SET ${quote(name)} = '${MARK}-${table}-${name}-' || rowid${where}`)
+          marked.add(key)
+          everMarked.add(key)
         } catch {
-          // eine Auswahl mit festen Werten (CHECK)
-          refused.push(`${table}.${column}`)
+          // Der letzte Test nennt, was in keinem Bestand gelang
         }
       }
     }
@@ -56,7 +195,7 @@ async function poison(s: Server): Promise<{ marked: string[], refused: string[] 
   } finally {
     c.close()
   }
-  return { marked, refused }
+  return marked
 }
 
 async function everything(s: Server, key: string): Promise<Answer[]> {
@@ -76,10 +215,10 @@ for (const fixture of ['0.28.0', '0.28.0+heizung']) {
   test(`Ohne Namensrecht: kein Merkwort in keiner Antwort, Bestand der Version ${fixture}`, async () => {
     const s = await startFixture(fixture)
     try {
-      const { marked, refused } = await poison(s)
+      const marked = await poison(s)
       const needed = ['tenancies.tenant_name', 'tenancies.email', 'tenancies.phone', 'tenancies.correspondence_address', 'tenancies.letter_salutation', 'tenancies.iban', 'tenancies.notes', 'tenancies.tenant_number', 'tenancies.deposit_hold_note',
         'units.name', 'units.floor', 'units.address', 'units.notes', 'properties.name', 'properties.address', 'properties.landlord_name', 'properties.iban', 'cost_items.description', 'cost_items.vendor', 'cost_items.note', 'cost_items.category', 'settings.landlord_name', 'settings.iban']
-      for (const column of [...needed, ...(fixture.includes('heizung') ? ['heating_plants.name'] : ['meters.name', 'readings.note'])]) assert.ok(marked.includes(column), `${column} trägt kein Merkwort (abgelehnt: ${refused.join(', ')})`)
+      for (const column of [...needed, ...(fixture.includes('heizung') ? ['heating_plants.name'] : ['meters.name', 'readings.note'])]) assert.ok(marked.has(column), `${column} trägt kein Merkwort`)
 
       const { key } = await createKey(s, { name: 'nur lesen' })
       for (const a of await everything(s, key)) {
@@ -107,6 +246,13 @@ for (const fixture of ['0.28.0', '0.28.0+heizung']) {
     }
   })
 }
+
+test('Jede Spalte mit Freitext trug in einem der Bestände ein Merkwort oder steht ausdrücklich in der Liste', () => {
+  const missing = [...freeColumns].filter((k) => !everMarked.has(k))
+  const listed = (k: string): boolean => WITHOUT_MARK.has(k) || WITHOUT_MARK.has(`${k.split('.')[0]}.*`)
+  assert.deepEqual(missing.filter((k) => !listed(k)), [], 'Neuer Freitext ohne Merkwort: in ROWS oder SPECIAL anlegen, sonst in WITHOUT_MARK eintragen')
+  assert.deepEqual([...WITHOUT_MARK].filter((x) => !missing.some((k) => k === x || `${k.split('.')[0]}.*` === x)), [], 'Eintrag in WITHOUT_MARK ohne Anlass; streichen')
+})
 
 // Stände, wie frühere Versionen sie schrieben: Hier stehen die echten (erfundenen) Namen des Bestands
 for (const fixture of ['0.13.1', '0.19.0+heizung', '0.24.0']) {

@@ -217,6 +217,18 @@ export function createKeyStore({ dataDir, today, now = Date.now, logError = cons
       save(keys.filter((k) => k.id !== id))
       usedAt.delete(id)
     },
+    // Alle Zugänge weg, auch aus einer beschädigten oder unlesbaren Datei (Zurücksetzen des Passworts). `true`: Es gab welche
+    clear(): boolean {
+      const had = loaded.keys.length > 0 || loaded.state !== 'ok'
+      loaded = { state: 'ok', keys: [] }
+      usedAt.clear()
+      try {
+        fs.rmSync(path.join(dataDir, KEYS_FILE), { force: true })
+      } catch (err) {
+        logError(`${KEYS_FILE} ließ sich nicht löschen: ${(err as Error).message}. Bitte entfernen Sie die Datei, sonst gelten die Zugänge nach dem nächsten Start wieder.`)
+      }
+      return had
+    },
     // Jeder Eintrag wird verglichen, zeitkonstant über die Prüfwerte
     match(token: string): KeyMatch {
       if (!KEY_SHAPE.test(token)) return { status: 'invalid' }

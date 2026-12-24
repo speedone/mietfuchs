@@ -8,12 +8,14 @@
 import type * as z from 'zod'
 import type { KeyPermission } from '../../../shared/accessKeys.ts'
 import { effectiveLandlord } from '../../../shared/landlord.ts'
+import { addMonths } from '../../../shared/monthlyInfo.ts'
 import { blockingErrors } from '../../../shared/notices.ts'
 import { periodContaining, previousPeriod, resolvePeriodParam, rulesOf, settlementPeriod } from '../../../shared/period.ts'
 import type { BillingPeriod, Notice, Property, Settlement, SettlementRow, Statement, Tenancy, Unit } from '../../../shared/types.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
 import { usageAt } from '../../../shared/unitUsage.ts'
-import { chargeOf } from '../../../shared/vat.ts'
+import { chargedBasis, chargeOf } from '../../../shared/vat.ts'
+import { conversionContext } from '../../../shared/vatConvert.ts'
 import { NOTICE_KINDS } from '../calc.ts'
 import type { Stock } from '../db/read.ts'
 import { frozenExportable } from '../settlementExport.ts'
@@ -47,7 +49,7 @@ export class ApiProblem extends Error {
 }
 const NO_PROPERTY = 'Dieses Objekt gibt es nicht, oder der Zugang umfasst es nicht.'
 const NO_STATEMENT = 'Für dieses Mietverhältnis gibt es in diesem Zeitraum keine Abrechnung.'
-const OLD_STAND = 'Diese abgeschlossene Abrechnung stammt aus einer früheren Version und lässt sich hier nicht lesen. In Mietfuchs steht sie unverändert.'
+export const OLD_STAND = 'Diese abgeschlossene Abrechnung stammt aus einer anderen Version und lässt sich hier nicht lesen. In Mietfuchs steht sie unverändert.'
 
 type Handler<I extends z.ZodObject, O extends z.ZodObject> = (input: z.output<I>, caller: Caller, source: Source) => Promise<z.input<O>>
 export type Action = { spec: ActionSpec, run: (input: unknown, caller: Caller, source: Source) => Promise<unknown> }
@@ -109,15 +111,39 @@ const units = action(listUnits, async ({ propertyId }, caller, source) => {
   }
 })
 
+// Eine Staffel mit der Angabe netto oder brutto nach derselben Regel wie der Vorschlag der Abrechnung (`chargedBasis`). Wechselt
+// sie mitten in einer Stufe (Option endet, Bestätigung fehlt), gilt derselbe Betrag ab dann anders: eine eigene Stufe.
+type BasisAt = { at: (month: string) => 'net' | 'gross', until: string } | null
+function basisOf(stock: ApiStock, property: Property, t: Tenancy): BasisAt {
+  if ((t.vat ?? []).length === 0) return null
+  const unit = stock.units.find((u) => u.id === t.unitId)
+  const { treatmentAt, horizon } = conversionContext(t, unit, stock.units.find((u) => u.id === unit?.parentUnitId), property.ownVatEntity === true ? property.vatStatus : stock.settings.vatStatus)
+  const last = t.end?.slice(0, 7)
+  return { at: (month) => chargedBasis(treatmentAt(month)), until: last !== undefined && last < horizon ? last : horizon }
+}
+function amounts(list: Parameters<typeof months>[0], basis: BasisAt) {
+  const steps = months(list).sort((a, b) => byText(a.from, b.from))
+  if (basis === null) return steps.map((s) => ({ ...s, basis: null }))
+  return steps.flatMap((step, i) => {
+    const out = [{ ...step, basis: basis.at(step.from) }]
+    const next = steps[i + 1]?.from
+    for (let month = addMonths(step.from, 1); month <= basis.until && (next === undefined || month < next); month = addMonths(month, 1)) {
+      if (basis.at(month) !== out.at(-1)?.basis) out.push({ ...step, from: month, basis: basis.at(month) })
+    }
+    return out
+  })
+}
+
 const tenancies = action(listTenancies, async ({ propertyId }, caller, source) => {
   const stock = await source.stock()
-  const list = tenanciesOf(stock, propertyFor(stock, caller, propertyId).id)
+  const property = propertyFor(stock, caller, propertyId)
+  const list = tenanciesOf(stock, property.id)
   const nameOf = naming(caller, 'tenancy', list.map((t) => t.id))
   return {
-    tenancies: list.map((t) => ({
+    tenancies: list.map((t) => [t, basisOf(stock, property, t)] as const).map(([t, basis]) => ({
       id: t.id, unitId: t.unitId, tenantName: nameOf(t.id, t.tenantName), start: t.start, end: t.end, persons: t.persons,
       costModel: t.costModel ?? 'settlement', heatingModel: t.heatingModel ?? null,
-      baseRents: months(t.baseRents), prepayments: months(t.prepayments), heatingPrepayments: months(t.heatingPrepayments),
+      baseRents: amounts(t.baseRents, basis), prepayments: amounts(t.prepayments, basis), flatRates: amounts(t.flatRates, basis), heatingPrepayments: amounts(t.heatingPrepayments, basis),
       tenantNumber: t.tenantNumber, email: t.email, phone: t.phone, correspondenceAddress: t.correspondenceAddress, iban: t.iban,
     })),
   }
@@ -221,9 +247,12 @@ const statement = action(getStatement, async (input, caller, source) => {
   const st = stand.settlement.statements.find((x) => x.tenancyId === input.tenancyId)
   if (!st) throw new ApiProblem(404, NO_STATEMENT)
   const old: Partial<Statement> = st
+  // 0 heißt in der Abrechnung „kein Vorschlag“, ein Programm läse es als neuen Betrag
+  const suggested = old.suggestedMonthlyCents || null
   return {
     ...stand.head, ...sumOf(st, stand), days: old.days ?? null, persons: old.persons ?? null,
-    rows: st.rows.map((r) => tenantRow(r, caller.granted.has('names'))), totalShareCents: st.totalShareCents, suggestedMonthlyCents: old.suggestedMonthlyCents ?? null,
+    rows: st.rows.map((r) => tenantRow(r, caller.granted.has('names'))), totalShareCents: st.totalShareCents, 
+    suggestedMonthlyCents: suggested, suggestedMonthlyBasis: suggested === null ? null : old.prepaymentBasis ?? null,
   }
 })
 

@@ -289,7 +289,8 @@ es auf dem Gerät unter *Einstellungen → Zugang & Geräte → Anmeldung*.
 Rechners und dem letzten Kontakt, höchstens 20. „Löschen …“ meldet eines ab. Passwort ändern und
 „Auf allen Geräten abmelden“ lassen gekoppelte Fenster angemeldet; ein verlorenes Notebook löschst
 du deshalb in dieser Liste. Das Zurücksetzen des Passworts (`passwort-zuruecksetzen`) und das
-Ausschalten der Anmeldung löschen alle.
+Ausschalten der Anmeldung löschen alle. Das Zurücksetzen löscht auch die [Zugänge für andere
+Programme](schnittstelle.md).
 
 **Wenn es hakt:** Ist das Gerät nicht erreichbar, kennt es das Fenster nicht mehr oder zeigt es ein
 anderes Zertifikat als beim Koppeln, fragt das Fenster nach „Erneut versuchen“, „Verbindung trennen“
@@ -395,7 +396,8 @@ dieser Rechner. Brauchst du keinen Zugriff von anderen Geräten, starte die Date
 `NKA_HOST=127.0.0.1` (unten): Dann gibt es keine Anmeldung. Ein Ordner `data/` mit Daten von vor
 Version 0.17 bleibt offen wie bisher, mit Hinweis in der Seitenleiste; ab Version 1.0.0-rc.1, der ersten Testversion von 1.0, verlangt Mietfuchs auch dort ein Passwort. **Passwort vergessen:** Lege im Ordner `data/` eine leere Datei
 `passwort-zuruecksetzen` an und lade die Seite neu. Mietfuchs löscht das Passwort, meldet alle
-Geräte ab und nennt im Konsolenfenster einen neuen Code; die Daten bleiben.
+Geräte ab, löscht die [Zugänge für andere Programme](schnittstelle.md) und nennt im Konsolenfenster einen neuen Code; die Daten
+bleiben.
 
 Beim ersten Start meldet sich das Betriebssystem, weil die Datei nicht kostenpflichtig
 signiert ist:

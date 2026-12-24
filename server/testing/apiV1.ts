@@ -8,7 +8,14 @@ import type { AccessKeyCreated, AccessKeyInput } from '../../shared/accessKeys.t
 import { jsonOf, startServerIn, type Server } from './api.ts'
 import { RELEASES_DIR } from './frozenFixtures.ts'
 
-export const newDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-schnittstelle-'))
+// Am Ende des Laufs wieder weg, auch wenn ein Test scheitert
+const dirs: string[] = []
+process.on('exit', () => { for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) })
+export function newDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-schnittstelle-'))
+  dirs.push(dir)
+  return dir
+}
 
 // Der Bestand einer veröffentlichten Version, mit abgeschlossenen und offenen Abrechnungen
 export async function startFixture(fixture: string, env: NodeJS.ProcessEnv = {}): Promise<Server> {

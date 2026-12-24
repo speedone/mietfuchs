@@ -4,7 +4,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import * as z from 'zod'
 import { PERMISSION_LABELS, restrict } from './define.ts'
-import { ACTIONS, ApiProblem, type Action, type Caller, type Source } from './handlers.ts'
+import { ACTIONS, ApiProblem, OLD_STAND, type Action, type Caller, type Source } from './handlers.ts'
 import { openApi } from './openapi.ts'
 
 const NOT_FOUND = 'Diese Adresse gibt es in der Schnittstelle nicht. Welche es gibt, steht unter /api/v1/openapi.json.'
@@ -16,7 +16,12 @@ export async function runAction({ spec, run }: Action, given: unknown, caller: C
   if (!caller.granted.has(spec.permission)) throw new ApiProblem(403, `Diesem Zugang fehlt das Recht „${PERMISSION_LABELS[spec.permission]}“.`)
   const input = z.safeParse(spec.input, given)
   if (!input.success) throw new ApiProblem(400, [...new Set(input.error.issues.map((i) => i.message))].join(' '))
-  return z.parse(spec.output, restrict(spec.output, await run(input.data, caller, source), caller.granted))
+  const answer = await run(input.data, caller, source)
+  const output = z.safeParse(spec.output, restrict(spec.output, answer, caller.granted))
+  if (output.success) return output.data
+  // Ein festgeschriebener Stand kann Werte tragen, die diese Fassung nicht kennt; bei heutiger Berechnung wäre es ein Fehler
+  if (answer !== null && typeof answer === 'object' && 'closed' in answer && answer.closed === true) throw new ApiProblem(409, OLD_STAND)
+  throw output.error
 }
 
 export function apiRouter({ source, callerOf, version, logError = console.error }: { source: Source, callerOf: (req: Request) => Caller, version: string, logError?: (line: string) => void }): Router {

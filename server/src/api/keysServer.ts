@@ -99,6 +99,9 @@ export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, mo
       const refusal = createRefusal(req)
       if (refusal !== null) return void res.status(403).json({ error: refusal })
       const ids = await propertyIds()
+      // Inzwischen zurückgesetzt oder abgemeldet: kein Zugang, der das überlebt
+      const late = createRefusal(req)
+      if (late !== null) return void res.status(403).json({ error: late })
       answer(res, () => {
         const created: AccessKeyCreated = store.create(bodyObject(req), ids)
         res.status(201).json(created)
@@ -116,6 +119,7 @@ export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, mo
   return {
     door,
     install,
+    removeAll: (): boolean => store.clear(),
     callerOf(req: Request): Caller {
       const caller = callers.get(req)
       // Ohne Tür keine Daten, auch wenn jemand die Routen einmal anders einhängt

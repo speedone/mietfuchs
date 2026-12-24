@@ -73,7 +73,12 @@ export const listUnits = describeAction({
 // ---------- Mietverhältnisse ----------
 export const CostModelSchema = z.enum(['settlement', 'flatRate', 'inclusive'])
 export const HeatingModelSchema = z.enum(['settlement', 'flatRate', 'inclusive', 'selfSupply'])
-export const MonthlySchema = z.object({ from: z.string().describe('ab diesem Monat (JJJJ-MM)'), monthlyCents: cents('Betrag je Monat') }).meta({ id: 'MonthlyAmount' })
+// Umsatzsteuer: dieselbe Angabe wie `prepaymentBasis` im Export der Abrechnung (docs/daten-backup.md)
+export const AmountBasisSchema = z.enum(['net', 'gross']).nullable()
+export const MonthlySchema = z.object({
+  from: z.string().describe('ab diesem Monat (JJJJ-MM)'), monthlyCents: cents('Betrag je Monat'),
+  basis: AmountBasisSchema.describe('net: zuzüglich Umsatzsteuer; gross: Endbetrag; null: Mietverhältnis ohne Umsatzsteuer'),
+}).meta({ id: 'MonthlyAmount' })
 export const TenancySchema = z.object({
   id: id('des Mietverhältnisses'),
   unitId: id('der Einheit'),
@@ -85,6 +90,7 @@ export const TenancySchema = z.object({
   heatingModel: HeatingModelSchema.nullable().describe('Heizkosten, falls anders vereinbart; selfSupply: der Mieter heizt auf eigene Rechnung'),
   baseRents: z.array(MonthlySchema).describe('Kaltmiete je Stufe'),
   prepayments: z.array(MonthlySchema).describe('Vorauszahlung auf die Betriebskosten je Stufe'),
+  flatRates: z.array(MonthlySchema).describe('Pauschale für Betriebs- oder Heizkosten je Stufe; leer ohne Pauschale'),
   heatingPrepayments: z.array(MonthlySchema).describe('eigene Vorauszahlung auf die Heizkosten je Stufe; leer, wenn es nur eine Vorauszahlung gibt'),
   tenantNumber: only('names', z.string(), 'Mieternummer'),
   email: only('names', z.string(), 'E-Mail-Adresse'),
@@ -143,7 +149,7 @@ const sumFields = {
   from: day.describe('erster abgerechneter Tag'),
   to: day.describe('letzter abgerechneter Tag'),
   costsCents: cents('Kosten des Mieters, bei Umsatzsteuer einschließlich Steuer,'),
-  prepaymentCents: cents('angerechnete Vorauszahlungen'),
+  prepaymentCents: cents('angerechnete Vorauszahlungen, bei Umsatzsteuer einschließlich Steuer,'),
   balanceCents: cents('Ergebnis: Vorauszahlungen minus Kosten, positiv Guthaben, negativ Nachzahlung,'),
 }
 export const StatementSumSchema = z.object(sumFields).meta({ id: 'StatementSummary' })
@@ -197,8 +203,9 @@ export const getStatement = describeAction({
     days: z.int().nullable().describe('abgerechnete Tage'),
     persons: z.number().nullable().describe('Personenzahl'),
     rows: z.array(TenantRowSchema),
-    totalShareCents: cents('Summe der Anteile'),
-    suggestedMonthlyCents: z.int().nullable().describe('Vorschlag für die neue monatliche Vorauszahlung in Cent'),
+    totalShareCents: cents('Summe der Anteile, wie auf den Rechnungen; bei Umsatzsteuer zählt für das Ergebnis costsCents,'),
+    suggestedMonthlyCents: z.int().nullable().describe('Vorschlag für die neue monatliche Vorauszahlung in Cent; null: kein Vorschlag, die Vorauszahlung bleibt'),
+    suggestedMonthlyBasis: AmountBasisSchema.describe('ob suggestedMonthlyCents net (zuzüglich Umsatzsteuer) oder gross (Endbetrag) ist; null: ohne Umsatzsteuer oder kein Vorschlag'),
   }),
 })
 
@@ -218,7 +225,7 @@ export type Checks = [
   Assert<Same<z.output<typeof LandlordReasonSchema>, LandlordReason>>,
   Assert<Same<z.output<typeof NoticeLevelSchema>, NoticeLevel>>,
   Assert<Same<Shape<typeof PeriodSchema>, Flat<SettlementPeriod>>>,
-  Assert<Same<Shape<typeof MonthlySchema>, Flat<PrepaymentEntry>>>,
+  Assert<Same<Fields<typeof MonthlySchema, 'from' | 'monthlyCents'>, Flat<PrepaymentEntry>>>,
   Assert<Same<Shape<typeof StepSchema>, Flat<Pick<CalcStep, 'label' | 'value'>>>>,
   Assert<Same<Shape<typeof LandlordPartSchema>, Flat<LandlordPart>>>,
   Assert<Same<Fields<typeof PropertySchema, 'id' | 'name' | 'kind'>, Flat<Pick<Property, 'id' | 'name' | 'kind'>>>>,
