@@ -69,8 +69,9 @@ docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md.
   wird nach eigener Zählung statt über `next`. Neue Fassungen eines geholten Dokuments kommen nicht nach.
   Dieselbe Kennung mit demselben Zeitpunkt unter anderer Adresse ist dasselbe Archiv (`adoptMoved`). Scheitert ein einzelnes
   Dokument, geht es mit dem nächsten weiter; aufgehört wird nur ohne Verbindung oder wenn noch keines gelang und auch eine
-  Probe scheitert. Geschrieben wird nach `paperless-ablage/` neben dem Belegordner und erst mit der Zeile verschoben, sonst
-  nähme der Abgleich nach einem Absturz die Datei als namenlosen Beleg auf (`recover`). `tagged` hält fest, was beim letzten Lauf das Schlagwort
+  Probe scheitert. Geschrieben wird nach `uploads/.paperless-ablage/` und erst mit der Zeile verschoben, sonst
+  nähme der Abgleich nach einem Absturz die Datei als namenlosen Beleg auf (`recover`). Der Ordner liegt **im** Belegordner:
+  Daneben könnte ein anderer Datenträger sein, und Kopieren statt Umbenennen ließe nach einem Absturz eine halbe Datei zurück. `tagged` hält fest, was beim letzten Lauf das Schlagwort
   trug; Abgelehntes ohne Schlagwort wird vergessen, das ist der Weg zu einem neuen Versuch.
 - **Backup und Umstieg**: Die Tabelle kommt mit dem Schnappschuss der Datenbank; ein Archiv ohne
   sie ergibt eine leere Tabelle (Praxislauf Fall 13).

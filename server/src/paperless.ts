@@ -101,6 +101,8 @@ function documentOf(value: unknown): ArchiveDocument | null {
     id: value.id,
     title: text(value.title).trim() || text(value.original_file_name) || `Dokument ${value.id}`,
     tags: Array.isArray(value.tags) ? value.tags.filter(isId) : [],
+    // **Auf die Millisekunde**, nicht genauer: Der Export von Paperless-ngx kürzt darauf (gemessen an 3.6.3). Mit den
+    // Mikrosekunden der Schnittstelle passte nach Export und Import kein Dokument mehr zu seinem Beleg.
     added: Number.isNaN(at.getTime()) ? '' : at.toISOString(),
     mimeType: text(value.mime_type),
     originalName: text(value.original_file_name),

@@ -314,7 +314,7 @@ test('Paperless: Fehlt dort die Datei, steht das Dokument da; ist es inzwischen 
   })
   const result = await fetchNow(s)
   assert.deepEqual([result.taken, result.error], [1, null])
-  assert.match(result.notes.join(), /^„Beleg 2“ ließ sich nicht laden/)
+  assert.deepEqual(result.notes, ['Zu „Beleg 2“ fehlt in Paperless-ngx die Datei. Holen lässt sich das erst, wenn sie dort wieder da ist.'])
 }))
 
 // Nachprüfung, K1
@@ -488,7 +488,7 @@ test('Paperless: Ein Absturz beim Übernehmen hinterlässt weder einen namenlose
   s.child.kill('SIGKILL')
   await waitForExit(s.child)
   // Zeile da, Datei noch nicht an ihrem Platz; und eine Datei ohne Zeile
-  const waitingDir = path.join(s.dataDir, 'paperless-ablage')
+  const waitingDir = path.join(s.dataDir, 'uploads', '.paperless-ablage')
   fs.mkdirSync(waitingDir, { recursive: true })
   fs.renameSync(path.join(s.dataDir, 'uploads', before[0].file), path.join(waitingDir, before[0].file))
   fs.writeFileSync(path.join(waitingDir, '1700000000000_Beleg_18.pdf'), 'x')
@@ -499,6 +499,78 @@ test('Paperless: Ein Absturz beim Übernehmen hinterlässt weder einen namenlose
     assert.ok(!fs.existsSync(waitingDir))
   } finally {
     again.stop()
+  }
+}))
+
+// Dritte Nachprüfung, Muss: Der Belegordner als Verweis auf einen anderen Datenträger (oder ein eigenes Docker-Volume)
+const otherDisk = ['/dev/shm'].find((dir) => fs.existsSync(dir) && fs.statSync(dir).dev !== fs.statSync(os.tmpdir()).dev)
+test('Paperless: Der Belegordner darf auf einem anderen Datenträger liegen', { skip: !otherDisk }, async () => {
+  const uploads = fs.mkdtempSync(path.join(otherDisk ?? '', 'mietfuchs-test-'))
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  fs.symlinkSync(uploads, path.join(dataDir, 'uploads'))
+  const fake = await startFakePaperless({ documents: many(3) })
+  const s = await startServerIn(dataDir)
+  try {
+    await connect(s, fake)
+    const result = await fetchNow(s)
+    assert.deepEqual([result.taken, result.notes, result.error], [3, [], null])
+    assert.equal((await inbox(s)).length, 3)
+    fake.state.documents.push(fakeDocument(9, 'Neu'))
+    assert.deepEqual([(await fetchNow(s)).taken, (await inbox(s)).length], [1, 4])
+    assert.ok(fs.readdirSync(uploads, { withFileTypes: true }).every((e) => e.isFile()))
+  } finally {
+    s.stop()
+    fake.stop()
+    fs.rmSync(uploads, { recursive: true, force: true })
+  }
+})
+
+// Gesperrt wie unter Windows von einem Virenscanner; hier hält das fehlende Schreibrecht am Belegordner die Datei fest.
+test('Paperless: Eine festgehaltene Datei bricht keinen Lauf ab, heißt nicht „nicht geladen“ und kommt nach', { skip: process.getuid === undefined || process.getuid() === 0 }, () => withArchive(many(3), async (s, fake) => {
+  await connect(s, fake)
+  const uploads = path.join(s.dataDir, 'uploads')
+  fs.mkdirSync(path.join(uploads, '.paperless-ablage'))
+  fs.chmodSync(uploads, 0o555)
+  try {
+    for (const taken of [3, 0]) {
+      const result = await fetchNow(s)
+      assert.deepEqual([result.taken, result.error], [taken, null])
+      assert.match(result.notes.join(), /^„Beleg 1.pdf“, „Beleg 2.pdf“ und „Beleg 3.pdf“ ließen sich noch nicht in den Eingang legen/)
+    }
+    // Backup und Eingang übergehen die Ablage, und abrufen lässt sie sich nicht
+    assert.deepEqual(await inbox(s), [])
+    const [name] = fs.readdirSync(path.join(uploads, '.paperless-ablage'))
+    assert.equal((await fetch(`${s.base}/uploads/.paperless-ablage/${encodeURIComponent(name)}`)).status, 404)
+    const zip = new AdmZip(Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer()))
+    assert.deepEqual(zip.getEntries().filter((e) => e.entryName.includes('ablage')), [])
+  } finally {
+    fs.chmodSync(uploads, 0o755)
+  }
+  assert.deepEqual((await fetchNow(s)).notes, [])
+  assert.equal((await inbox(s)).length, 3)
+}))
+
+// Dritte Nachprüfung, Soll
+test('Paperless: Während der Prüfung getrennt bleibt getrennt', () => withArchive(three(), async (s, fake) => {
+  await connect(s, fake)
+  for (const body of [{ url: fake.url, token: '' }, { url: fake.url, token: FAKE_TOKEN }]) {
+    let asked = () => {}
+    let goOn = () => {}
+    const reached = new Promise<void>((resolve) => { asked = resolve })
+    const held = new Promise<void>((resolve) => { goOn = resolve })
+    fake.state.answer = (_req, res) => {
+      asked()
+      void held.then(() => res.writeHead(200, { 'Content-Type': 'application/json', 'X-Api-Version': '10' }).end('{"count":0,"results":[]}'))
+      return true
+    }
+    const saving = putJson(s, '/api/document-archive/connection', body)
+    await reached
+    assert.ok((await fetch(`${s.base}/api/document-archive/connection`, { method: 'DELETE' })).ok)
+    goOn()
+    assert.equal((await saving).status, 409)
+    fake.state.answer = null
+    assert.deepEqual(await s.api('/api/document-archive'), { connected: false })
+    await connect(s, fake)
   }
 }))
 

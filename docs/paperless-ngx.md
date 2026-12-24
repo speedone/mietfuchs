@@ -78,18 +78,25 @@ Meldest du dich als dieser Benutzer an, um den Schlüssel zu erzeugen, zeigt Pap
 Das stört nicht, der Schlüssel lässt sich trotzdem erzeugen.
 
 **Neue Dokumente** gehören dem, der sie hochlädt, und sind für andere erst einmal unsichtbar. Damit du nicht jede Rechnung
-einzeln freigeben musst, lege in Paperless-ngx unter *Arbeitsabläufe* einen an: Auslöser „Dokument hinzugefügt“, Aktion
-„Zuordnung“, und trage dort bei „Anzeigeberechtigungen zuweisen“ den Benutzer für Mietfuchs ein. Zum Markieren trägst du ihn
-auch bei „Bearbeitungsberechtigungen zuweisen“ ein. Mehr dazu in der
+einzeln freigeben musst, lege in Paperless-ngx unter *Arbeitsabläufe* einen an: Gib ihm einen Namen und trage
+bei „Sortierreihenfolge“ eine 1 ein (bleibt das Feld leer, lässt er sich nicht speichern). Auslöser ist „Dokument
+hinzugefügt“, Aktion „Zuordnung“; trage dort bei „Anzeigeberechtigungen zuweisen“ den Benutzer für Mietfuchs ein. Zum
+Markieren trägst du ihn auch bei „Bearbeitungsberechtigungen zuweisen“ ein. Mehr dazu in der
 [Anleitung von Paperless-ngx](https://docs.paperless-ngx.com/usage/#workflows). Der Ablauf gilt für Dokumente, die danach
-dazukommen; vorhandene gibst du in der Dokumentenliste über „Berechtigungen“ gemeinsam frei. Sieht Mietfuchs gar kein
+dazukommen; vorhandene gibst du in der Dokumentenliste über „Berechtigungen“ gemeinsam frei.
+
+Bedenke die Reichweite: So ein Ablauf gibt dem Benutzer für Mietfuchs **jedes** neue Dokument frei, auch private. Geholt wird
+trotzdem nur, was das Schlagwort trägt. Du kannst den Auslöser auf das Schlagwort einschränken; Dokumente, die es erst später
+bekommen, lässt der Ablauf dann aber womöglich aus, und du gibst sie selbst frei.
+
+Sieht Mietfuchs gar kein
 Dokument mit dem Schlagwort, sagt es das; fehlen nur einzelne, kann es das nicht erkennen.
 
 ## Wenn es nicht klappt
 
 Fällt Paperless-ngx aus, läuft Mietfuchs ganz normal weiter. Der Grund steht in der Karte, und beim nächsten Holen geht es
 dort weiter, wo es aufgehört hat. Lässt sich nur ein einzelnes Dokument nicht laden, nennt Mietfuchs es, holt die übrigen und
-versucht es beim nächsten Mal wieder.
+versucht es beim nächsten Mal wieder. Fehlt in Paperless-ngx die Datei zu einem Dokument, steht das ausdrücklich dabei.
 
 | Meldung | Was hilft |
 | --- | --- |

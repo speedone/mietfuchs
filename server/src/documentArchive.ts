@@ -76,8 +76,9 @@ const stopped = (message: string): ArchiveProblem => new ArchiveProblem(message,
 const DISK_CODES = new Set(['ENOSPC', 'EDQUOT', 'EROFS', 'EACCES', 'EPERM', 'ENOENT'])
 
 export function documentArchive(deps: ArchiveDeps) {
-  // Neben dem Belegordner, damit das Verschieben auf demselben Datenträger bleibt
-  const waitingDir = path.join(path.dirname(deps.uploadDir), 'paperless-ablage')
+  // **Im** Belegordner, damit das Verschieben immer auf demselben Datenträger bleibt, auch wenn er ein Verweis oder ein
+  // eigenes Volume ist. Unterordner übergehen Eingang, Backup und Abgleich, `/uploads` liefert nichts mit Punkt davor.
+  const waitingDir = path.join(deps.uploadDir, '.paperless-ablage')
   let run: Run | null = null
   let last: DocumentArchiveResult | null = null
   let logged = ''
@@ -115,6 +116,14 @@ export function documentArchive(deps: ArchiveDeps) {
     }
   }
 
+  // Nach jedem Warten: Inzwischen getrennt oder neu verbunden, dann nicht darüberschreiben. **Zwischen dieser Frage und
+  // `setArchiveConnection` steht kein `await`**, sonst käme eine getrennte Verbindung samt Schlüssel zurück.
+  const unchanged = (c: ArchiveConnection | null): ArchiveConnection | null => {
+    const now = archiveConnection()
+    if (now?.url !== c?.url || now?.token !== c?.token) throw new RouteProblem(409, 'Die Verbindung wurde inzwischen geändert. Bitte laden Sie die Seite neu.')
+    return now
+  }
+
   // Erst prüfen, dann speichern: Was in den Einstellungen steht, hat einmal funktioniert.
   async function connect(url: unknown, token: unknown): Promise<void> {
     const address = normalizeAddress(url)
@@ -124,10 +133,11 @@ export function documentArchive(deps: ArchiveDeps) {
     if (before && !keep && before.url !== address && (token === undefined || token === '')) throw new RouteProblem(400, 'Zu einer anderen Adresse gehört ein eigener Schlüssel. Bitte tragen Sie ihn ein.')
     const key = keep ? before.token : acceptArchiveToken(token)
     await paperlessClient(address, key).check()
+    const now = unchanged(before)
     if (before?.url !== address) last = null
     if (before?.url !== address || before.token !== key) stop('Das Abholen wurde abgebrochen, weil sich die Verbindung geändert hat. Schon geholte Belege liegen im Eingang.')
-    setArchiveConnection(before && before.url === address
-      ? { ...before, token: key }
+    setArchiveConnection(now && now.url === address
+      ? { ...now, token: key }
       : { url: address, token: key, tagId: null, tagName: '', doneTagId: null, doneTagName: '', autoFetch: false })
   }
 
@@ -164,15 +174,12 @@ export function documentArchive(deps: ArchiveDeps) {
     }
     const tagName = await nameOf(tagId)
     const doneTagName = doneTagId === null ? '' : await nameOf(doneTagId)
-    // Inzwischen getrennt oder neu verbunden: nicht darüberschreiben
-    const now = connected()
-    if (now.url !== c.url || now.token !== c.token) throw new RouteProblem(409, 'Die Verbindung wurde inzwischen geändert. Bitte laden Sie die Seite neu.')
-    if (now.tagId !== tagId) {
-      stop('Das Abholen wurde abgebrochen, weil Sie ein anderes Schlagwort gewählt haben. Schon geholte Belege liegen im Eingang.')
-      // Was trägt das neue Schlagwort? Das weiß erst der nächste Lauf; bis dahin gilt vom alten nichts mehr.
-      await deps.write((db) => noteTagged(db, archiveSource(c.url), new Set()), metaOf(null, false))
-    }
+    const now = unchanged(c) ?? c
+    const changed = now.tagId !== tagId
+    if (changed) stop('Das Abholen wurde abgebrochen, weil Sie ein anderes Schlagwort gewählt haben. Schon geholte Belege liegen im Eingang.')
     setArchiveConnection({ ...now, tagId, tagName, doneTagId, doneTagName, autoFetch: body.autoFetch === true })
+    // Was trägt das neue Schlagwort? Das weiß erst der nächste Lauf; bis dahin gilt vom alten nichts mehr. Nach dem Speichern.
+    if (changed) await deps.write((db) => noteTagged(db, archiveSource(c.url), new Set()), metaOf(null, false))
   }
 
   async function listed(client: PaperlessClient, c: ArchiveConnection): Promise<ArchiveDocument[]> {
@@ -252,6 +259,8 @@ export function documentArchive(deps: ArchiveDeps) {
       if (reason) throw stopped(reason)
     }
     const failed: string[] = []
+    // Dort steht das Dokument, aber seine Datei fehlt
+    const absent: string[] = []
     try {
       await recover()
       const client = paperlessClient(c.url, c.token, signal)
@@ -278,10 +287,11 @@ export function documentArchive(deps: ArchiveDeps) {
           ownFailures = 0
         } catch (err) {
           if (!await onlyThisOne(client, err)) throw err
-          failed.push(doc.title)
+          const titles = err instanceof ArchiveProblem && err.kind === 'missing' ? absent : failed
+          titles.push(doc.title)
           // Scheitert das Übernehmen hier in Mietfuchs mehrmals nacheinander, liegt es nicht am Dokument
           if (!(err instanceof ArchiveProblem) && ++ownFailures === FAILURES_MAX) throw err
-          if (!loaded && failed.length === FAILURES_MAX) {
+          if (!loaded && failed.length + absent.length === FAILURES_MAX) {
             const others = docs.filter((d) => !fresh.includes(d))
             if (!await loadsAny(client, others.length > 0 ? others : fresh.slice(i + 1))) {
               result.error = `Drei Dokumente hintereinander und eine Probe ließen sich nicht laden, deshalb hat Mietfuchs aufgehört. ${failureText(err)}`
@@ -306,11 +316,10 @@ export function documentArchive(deps: ArchiveDeps) {
       if (signal.aborted) cancelled(result, failureText(signal.reason))
       else result.error = failureText(err)
     }
-    if (failed.length > 0) {
-      const named = andList(failed.slice(0, NAMED_FAILURES).map((t) => `„${t}“`).concat(failed.length > NAMED_FAILURES ? [`${failed.length - NAMED_FAILURES} weitere`] : []))
-      result.notes.push(`${named} ${failed.length === 1 ? 'ließ' : 'ließen'} sich nicht laden. Mietfuchs versucht es beim nächsten Holen noch einmal.`)
-    }
-    await recover().catch(() => { /* beim nächsten Mal */ })
+    if (failed.length > 0) result.notes.push(`${named(failed)} ${failed.length === 1 ? 'ließ' : 'ließen'} sich nicht laden. Mietfuchs versucht es beim nächsten Holen noch einmal.`)
+    if (absent.length > 0) result.notes.push(`Zu ${named(absent)} fehlt in Paperless-ngx die Datei. Holen lässt sich das erst, wenn sie dort wieder da ist.`)
+    const stuck = await recover().catch((): string[] => [])
+    if (stuck.length > 0) result.notes.push(`${named(stuck)} ${stuck.length === 1 ? 'ließ' : 'ließen'} sich noch nicht in den Eingang legen. Vielleicht hält ein anderes Programm die Datei fest, oder Mietfuchs darf im Belegordner nicht schreiben. Es versucht das beim nächsten Holen und beim nächsten Start noch einmal.`)
     result.at = new Date().toISOString()
     return result
   }
@@ -382,24 +391,25 @@ export function documentArchive(deps: ArchiveDeps) {
       outcome = await deps.write((db) => takeFetched(db, key, {
         file: stored.name, originalName: name, mimeType: storedTypeOf(stored.name, file.mimeType), size: file.content.length, sha256, uploadedAt: new Date(stored.stamp).toISOString(),
       }, again), meta)
-      if (outcome === 'taken') fs.renameSync(path.join(waitingDir, stored.name), path.join(deps.uploadDir, stored.name))
+      if (outcome === 'taken') {
+        // Gerade gesperrt (Virenscanner): Übernommen ist er trotzdem, `recover` legt ihn am Ende des Laufs an seinen Platz.
+        try {
+          fs.renameSync(path.join(waitingDir, stored.name), path.join(deps.uploadDir, stored.name))
+        } catch { /* siehe oben */ }
+      }
       return outcome
     } finally {
-      // Schon vorhanden oder nicht gespeichert. Scheiterte nur das Verschieben, holt `recover` es nach.
+      // Schon vorhanden oder nicht gespeichert
       if (outcome !== 'taken') fs.rmSync(path.join(waitingDir, stored.name), { force: true })
     }
   }
 
-  // Nach einem Absturz zwischen Zeile und Datei, beim Start und vor jedem Lauf: Was eine Zeile hat, kommt an seinen Platz.
-  async function recover(): Promise<void> {
-    if (!fs.existsSync(waitingDir)) return
+  // Beim Start, vor und nach jedem Lauf: Was eine Zeile hat, kommt an seinen Platz, auch nach einem Absturz dazwischen.
+  // Ergibt die Namen der Belege, die noch festhängen.
+  async function recover(): Promise<string[]> {
+    if (!fs.existsSync(waitingDir)) return []
     const rows = await deps.read(uploadRows)
-    for (const name of fs.readdirSync(waitingDir)) {
-      const [from, to] = [path.join(waitingDir, name), path.join(deps.uploadDir, name)]
-      if (rows.has(name) && !fs.existsSync(to)) fs.renameSync(from, to)
-      else fs.rmSync(from, { force: true })
-    }
-    fs.rmdirSync(waitingDir)
+    return (await placeWaiting(waitingDir, deps.uploadDir, new Set(rows.keys()))).map((file) => rows.get(file)?.originalName ?? file)
   }
 
   // Auf Wunsch „übernommen“ setzen: an allem, was hier bekannt ist und es noch nicht trägt, auch aus früheren Läufen.
@@ -432,6 +442,41 @@ export function documentArchive(deps: ArchiveDeps) {
   }
 
   return { view, connect, disconnect, tags, choose, waiting, start, cancel, tick, recover }
+}
+
+const named = (titles: readonly string[]): string =>
+  andList(titles.slice(0, NAMED_FAILURES).map((t) => `„${t}“`).concat(titles.length > NAMED_FAILURES ? [`${titles.length - NAMED_FAILURES} weitere`] : []))
+
+// Legt an ihren Platz, was eine Zeile hat, und räumt den Rest weg. **Wirft bei einer einzelnen Datei nie**, sonst hielte
+// eine gesperrte jeden Lauf auf; ihr Name steht im Ergebnis. Nur Umbenennen, nie Kopieren: Eine halbe Kopie trüge nach
+// einem Absturz schon den endgültigen Namen. Wiederholt wird wie bei `moveIntoPlace`, bis eine Datei dauerhaft hängt.
+export async function placeWaiting(waitingDir: string, uploadDir: string, known: ReadonlySet<string>, { rename = fs.renameSync, pauseMs = 100 }: { rename?: (from: string, to: string) => void, pauseMs?: number } = {}): Promise<string[]> {
+  const stuck: string[] = []
+  for (const name of fs.readdirSync(waitingDir)) {
+    const [from, to] = [path.join(waitingDir, name), path.join(uploadDir, name)]
+    const wanted = known.has(name) && !fs.existsSync(to)
+    for (let attempt = 1; ; attempt++) {
+      try {
+        if (wanted) rename(from, to)
+        else fs.rmSync(from, { force: true })
+        break
+      } catch (err) {
+        if (stuck.length === 0 && attempt < 5) {
+          await new Promise((resolve) => setTimeout(resolve, pauseMs))
+          continue
+        }
+        if (wanted) {
+          console.warn(`Paperless-ngx: ${name} ließ sich nicht in den Belegordner legen: ${String(err)}`)
+          stuck.push(name)
+        }
+        break
+      }
+    }
+  }
+  try {
+    fs.rmdirSync(waitingDir)
+  } catch { /* noch etwas darin, oder beim nächsten Mal */ }
+  return stuck
 }
 
 // Schreibt nie über eine vorhandene Datei: Bei gleichem Namen in derselben Millisekunde rückt der Zeitstempel weiter.

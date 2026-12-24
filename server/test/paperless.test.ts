@@ -172,3 +172,11 @@ test('Paperless: Eine endlose Liste endet mit einem Satz statt im vollen Speiche
   assert.match((await problemOf(client.documents(1))).message, /mehr als 50\.000/)
   assert.equal(pages, 11)
 }))
+
+// Der Export von Paperless-ngx kürzt den Zeitpunkt auf Millisekunden; nach dem Import ist es dasselbe Dokument.
+test('Paperless: Der Zeitpunkt der Aufnahme zählt auf die Millisekunde', () => withFake({
+  documents: ['2026-03-04T05:06:07.123456Z', '2026-03-04T05:06:07.123Z'].map((added, i) => fakeDocument(i + 1, 'a', { added })),
+}, async (fake) => {
+  const docs = await paperlessClient(fake.url, FAKE_TOKEN).documents(1)
+  assert.deepEqual(docs.map((d) => d.added), ['2026-03-04T05:06:07.123Z', '2026-03-04T05:06:07.123Z'])
+}))
