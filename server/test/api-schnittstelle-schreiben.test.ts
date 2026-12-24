@@ -331,7 +331,7 @@ test('Belege: Ist der Datenträger fast voll, wird abgelehnt, bevor die Oberflä
   try {
     const a = await file(s, await writer(s), '%PDF-1.4 x', 'a.pdf', { sendingId: 'voll' })
     assert.deepEqual([a.status, a.body.reason], [507, 'storageFull'])
-    assert.match(a.body.error, /zu wenig Platz/)
+    assert.match(a.body.error, /zu wenig Platz \(unter 525 MB frei\)/)
     assert.deepEqual(files(s), [])
   } finally {
     await s.stop()
@@ -358,13 +358,17 @@ test('Belege: Nach 200 in 24 Stunden oder 1 GB ist für diesen Zugang Schluss, W
     const big = await file(s, key, '%PDF-1.4 1', 'b.pdf', { sendingId: 'm-1' })
     assert.deepEqual([big.status, big.body.reason], [429, 'dailyLimit'])
     size(10)
+    // Eine Uhr, die einmal vorging: Was nach jetzt liegt, zählt nicht, sonst wäre der Zugang bis dahin gesperrt
+    const early = db.prepare(`INSERT INTO api_sendings (key_id, sending_id, kind, fingerprint, record_id, answer, at) VALUES (?, ?, 'receipt', 'x', 'weg', '{}', ?)`)
+    for (let i = 0; i < 250; i++) early.run(entry.id, `frueh-${i}`, new Date(Date.now() + 30 * 24 * 3600_000).toISOString())
+    assert.equal((await file(s, key, '%PDF-1.4 9', 'z.pdf', { sendingId: 'm-9' })).status, 201)
     const add = db.prepare(`INSERT INTO api_sendings (key_id, sending_id, kind, fingerprint, record_id, answer, at) VALUES (?, ?, 'receipt', 'x', 'weg', '{}', ?)`)
     const at = new Date().toISOString()
-    for (let i = 0; i < 199; i++) add.run(entry.id, `alt-${i}`, at)
+    for (let i = 0; i < 198; i++) add.run(entry.id, `alt-${i}`, at)
     const many = await file(s, key, '%PDF-1.4 1', 'b.pdf', { sendingId: 'm-1' })
     assert.deepEqual([many.status, many.body.reason], [429, 'dailyLimit'])
     assert.equal((await file(s, key, '%PDF-1.4 0', 'a.pdf', { sendingId: 'm-0' })).status, 201)
-    assert.equal(files(s).length, 1)
+    assert.equal(files(s).length, 2)
     // Ein anderer Zugang ist davon nicht betroffen, und morgen geht es weiter
     assert.equal((await file(s, await writer(s), '%PDF-1.4 2', 'c.pdf', { sendingId: 'm-2' })).status, 201)
     db.prepare('UPDATE api_sendings SET at = ? WHERE key_id = ?').run(new Date(Date.now() - 25 * 3600_000).toISOString(), entry.id)

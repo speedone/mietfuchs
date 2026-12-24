@@ -201,7 +201,7 @@ curl -X POST http://127.0.0.1:17517/api/v1/receipts \
 
 PDF, Bild (JPG, PNG, WebP, GIF, TIFF, HEIC) oder E-Rechnung (XML), höchstens 25 MB, eine Datei je Sendung. Mietfuchs prüft den
 Inhalt, und er muss zur Endung des Dateinamens passen. Ein Zugang legt in 24 Stunden höchstens 200 Belege oder zusammen 1 GB ab;
-auf dem Datenträger müssen gut 500 MB frei bleiben. Der Beleg liegt danach im Eingang. Ausgelesen wird er
+auf dem Datenträger müssen mindestens 525 MB frei sein. Der Beleg liegt danach im Eingang. Ausgelesen wird er
 nicht von selbst, auch nicht von der KI. Mit `propertyId` bestimmst du das Objekt; ohne die Angabe ist es das einzige Objekt des
 Zugangs, bei mehreren ordnest du ihn in Mietfuchs zu.
 

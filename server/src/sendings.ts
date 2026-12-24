@@ -103,7 +103,7 @@ export async function submitReceipt(db: Database, given: Given<typeof addReceipt
   if (propertyId !== null) requireActive(stock, propertyId)
   if (await fileKnown(db, file.sha256)) refuse('duplicateFile', 'Diese Datei liegt schon in Mietfuchs und wird nicht noch einmal abgelegt.')
 
-  const day = await receiptsSince(db, caller.keyId, new Date(now.getTime() - 24 * 60 * 60_000).toISOString())
+  const day = await receiptsSince(db, caller.keyId, new Date(now.getTime() - 24 * 60 * 60_000).toISOString(), now.toISOString())
   if (day.count >= RECEIPTS_PER_DAY || day.bytes + file.size > RECEIPT_BYTES_PER_DAY) {
     throw new ApiProblem(429, `Über diesen Zugang kamen in den letzten 24 Stunden schon sehr viele Belege (erlaubt sind ${RECEIPTS_PER_DAY} oder zusammen 1 GB). Dieser wurde nicht angenommen.`, 'dailyLimit')
   }

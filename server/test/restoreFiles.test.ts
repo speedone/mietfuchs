@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { cleanRestoreLeftovers, diskFullMessage, exchangeName, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath } from '../src/restoreFiles.ts'
+import { cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath } from '../src/restoreFiles.ts'
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-restorefiles-'))
@@ -131,4 +131,13 @@ test('Austausch: der Name restore-<id> entsteht auch, wenn das Umbenennen zuerst
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('Freier Platz: 0 Blöcke insgesamt heißt unbekannt, 0 freie heißt voll', (t) => {
+  const stats = { type: 0, bsize: 4096, blocks: 0, bfree: 0, bavail: 0, files: 0, ffree: 0 }
+  const statfs = t.mock.method(fs, 'statfsSync', () => stats)
+  assert.equal(freeBytes('/x'), null)
+  stats.blocks = 100
+  assert.equal(freeBytes('/x'), 0)
+  assert.equal(statfs.mock.callCount(), 2)
 })

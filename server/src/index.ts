@@ -482,11 +482,11 @@ function dropUpload(req: Request): void {
 
 // Belege eines anderen Programms (#1247), die Datenbank liegt auf derselben Platte: Ist sie voll, speichert auch die Oberfläche
 // nichts mehr. Geprüft, bevor der Rumpf gelesen wird; kennt das System den freien Platz nicht, geht es weiter.
-const STORAGE_RESERVE_BYTES = 500 * 1024 * 1024
+const STORAGE_RESERVE_BYTES = 500 * 1024 * 1024 + UPLOAD_MAX_BYTES
 function keepStorageFree(_req: Request, _res: Response, next: NextFunction): void {
   const free = freeBytes(UPLOAD_DIR)
-  if (free === null || free >= STORAGE_RESERVE_BYTES + UPLOAD_MAX_BYTES) return next()
-  next(new ApiProblem(507, 'Auf dem Datenträger des Datenordners ist zu wenig Platz (unter 500 MB). Bitte schaffen Sie Platz, danach nimmt Mietfuchs wieder Belege an.', 'storageFull'))
+  if (free === null || free >= STORAGE_RESERVE_BYTES) return next()
+  next(new ApiProblem(507, `Auf dem Datenträger des Datenordners ist zu wenig Platz (unter ${STORAGE_RESERVE_BYTES / 1024 ** 2} MB frei). Bitte schaffen Sie Platz, danach nimmt Mietfuchs wieder Belege an.`, 'storageFull'))
 }
 async function checkSentFile(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const file = storedUpload(req.file)
