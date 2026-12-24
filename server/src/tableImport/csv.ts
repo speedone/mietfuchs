@@ -84,14 +84,32 @@ function recordsOf(text: string, delimiter: string): { records: string[][] } | {
   return { records: records.map((r) => r.map((c) => c.trim())) }
 }
 
-export function readCsv(data: Buffer): CsvRead {
-  if (data.length > MAX_TABLE_BYTES) return { problem: `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.` }
+// `isHeader`: erkennt eine Kopfzeile; steht darüber eine Titelzeile ohne (oder mit anderem) Trennzeichen, entscheidet die
+// Kopfzeile. `split`: wie sich eine zu große Tabelle aufteilen lässt.
+export type CsvOptions = { isHeader?: (cells: readonly string[]) => boolean; split?: string }
+const HEADER_WITHIN = 10
+function delimiterByHeader(text: string, isHeader: (cells: readonly string[]) => boolean): string | null {
+  const start = text.split(/\r\n|\r|\n/, HEADER_WITHIN)
+  let best: { delimiter: string; cells: number } | null = null
+  for (const line of start) {
+    for (const delimiter of [';', ',', '\t']) {
+      const read = recordsOf(line, delimiter)
+      const cells = 'records' in read ? read.records[0] ?? [] : []
+      if (cells.length > (best?.cells ?? 1) && isHeader(cells)) best = { delimiter, cells: cells.length }
+    }
+    if (best) return best.delimiter
+  }
+  return null
+}
+
+export function readCsv(data: Buffer, { isHeader, split = 'zum Beispiel je Jahr' }: CsvOptions = {}): CsvRead {
+  if (data.length > MAX_TABLE_BYTES) return { problem: `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, ${split}.` }
   const text = textOf(data)
   if (text === null) return { problem: NOT_CSV }
   // Eine Zeile „sep=;“ am Anfang nennt dem Tabellenprogramm das Trennzeichen; es zeigt sie nicht und zählt sie nicht.
   const sep = /^sep=(.)\r?\n?/i.exec(text)
   const body = sep ? text.slice(sep[0].length) : text
-  const read = recordsOf(body, sep?.[1] ?? delimiterOf(body))
+  const read = recordsOf(body, sep?.[1] ?? (isHeader ? delimiterByHeader(body, isHeader) : null) ?? delimiterOf(body))
   if ('openAt' in read) {
     return { problem: `In Zeile ${read.openAt + 1} öffnet ein Anführungszeichen eine Zelle, die bis zum Ende der Datei nicht geschlossen wird. Bitte schließen Sie es oder entfernen Sie es und laden Sie die Datei erneut.` }
   }
@@ -100,7 +118,7 @@ export function readCsv(data: Buffer): CsvRead {
   const filled = records.map((cells, i) => ({ line: i + 1, cells })).filter((r) => r.cells.some((c) => c !== ''))
   const [head, ...rows] = filled
   if (!head) return { problem: 'Die Datei ist leer.' }
-  if (rows.length > MAX_TABLE_ROWS) return { problem: `Die Tabelle hat mehr als ${MAX_TABLE_ROWS.toLocaleString('de-DE')} Zeilen. Bitte teilen Sie sie auf, zum Beispiel je Jahr.` }
+  if (rows.length > MAX_TABLE_ROWS) return { problem: `Die Tabelle hat mehr als ${MAX_TABLE_ROWS.toLocaleString('de-DE')} Zeilen. Bitte teilen Sie sie auf, ${split}.` }
   return { table: { header: head.cells, rows, headerLine: head.line } }
 }
 

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CONTRACTOR_IMPORT_COLUMNS, type ContractorImportAnswer, type ContractorImportColumn, type ContractorImportPreview } from '../../../shared/contractorImport.ts'
 import type { ContractorBatchResult } from '../../../shared/contractors.ts'
 import { api, ApiError, errorText } from '../api'
-import { answerAll, answerOptions, answerValue, importForm, importSummaryText, NO_CHOICES, rowBadge, shownImportRows, withColumn, withHeader, type ImportChoices } from '../contractorImportView'
+import { answerAll, answerOptions, answerValue, importForm, importSummaryText, NO_CHOICES, rowBadge, shownImportRows, withAnswer, withColumn, withHeader, type ImportChoices } from '../contractorImportView'
 import { UNDO_TEXT } from '../contractorTake'
 import Drawer from './Drawer'
 import Field from './Field'
@@ -102,7 +102,8 @@ export default function ContractorImportDrawer({ onClose, onDone }: { onClose: (
           <section aria-labelledby="contractor-import-columns" className="stack">
             <h3 id="contractor-import-columns" className="m-0">Spalten</h3>
             <p className="muted m-0">Mietfuchs schlägt vor, was in welcher Spalte steht. Bitte prüfen Sie es.</p>
-            <label className="row center"><input type="checkbox" checked={preview.header} onChange={(e) => change(withHeader(e.target.checked))} /> Die erste Zeile enthält die Spaltennamen</label>
+            <label className="row center"><input type="checkbox" checked={preview.header} onChange={(e) => change(withHeader(e.target.checked))} /> {preview.headerLine === null ? 'Die erste Zeile' : `Zeile ${preview.headerLine.toLocaleString('de-DE')}`} enthält die Spaltennamen</label>
+            {preview.notices.map((n) => <NoticeBox key={n.text} level={n.level} action={n.text} />)}
             <div className="field-grid">{used.map(columnField)}</div>
             {unused.length > 0 && (
               <details className="extra-details" open={used.length === 0 || undefined}>
@@ -136,10 +137,7 @@ export default function ContractorImportDrawer({ onClose, onDone }: { onClose: (
                           <span className={badge.className}>{badge.text}</span>
                           {r.notes.map((n) => <p key={n} className="muted m-0">{n}</p>)}
                           {options.length > 0 && (
-                            <select className="block mt-1" aria-label={`Zeile ${r.line}, ${r.name}`} value={value} onChange={(e) => {
-                              const { [String(r.line)]: _before, ...others } = choices.answers
-                              change({ ...choices, answers: e.target.value === '' ? others : { ...others, [r.line]: e.target.value as ContractorImportAnswer } })
-                            }}>
+                            <select className="block mt-1 w-full max-w-sm" aria-label={`Zeile ${r.line}, ${r.name}`} value={value} onChange={(e) => change({ ...choices, answers: withAnswer(choices.answers, r, e.target.value as ContractorImportAnswer | '') })}>
                               {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                             </select>
                           )}

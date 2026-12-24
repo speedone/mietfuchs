@@ -2,7 +2,7 @@
 // Ein möglicher Doppeleintrag (anderer Name, der dieselbe Firma sein kann) wird gezeigt und nie mit „Alle auswählen“
 // angekreuzt. Was ähnlich ist, sagt allein `contractorSimilarKey` (shared/contractors.ts).
 import { contractorKey, contractorProblem, contractorSimilarKey, type ContractorBatch } from '../../shared/contractors.ts'
-import { suggestedAddress, suggestionText, type AddressSuggestion, type ContractorInvoices, type FoundAddress } from '../../shared/contractorAddress.ts'
+import { issuerText, suggestedAddress, suggestionText, type AddressSuggestion, type ContractorInvoices, type FoundAddress } from '../../shared/contractorAddress.ts'
 import type { Contractor, ContractorList } from '../../shared/types.ts'
 import type { SelectionState } from './inboxSelection'
 import { andList } from '../../shared/wording.ts'
@@ -36,9 +36,8 @@ export function addressRows(list: ContractorList, invoices: readonly ContractorI
 export type RowAddress = AddressSuggestion & { ai?: { issuer: string | null; image: boolean } }
 // Woher der Vorschlag kommt. Bei der KI auch, wen sie als Aussteller gelesen hat, wenn der Name ein anderer ist
 export function sourceText(name: string, a: RowAddress): string {
-  if (!a.ai) return suggestionText(a)
-  const other = a.ai.issuer !== null && contractorSimilarKey(a.ai.issuer) !== contractorSimilarKey(name) ? ` Als Aussteller steht dort „${a.ai.issuer}“.` : ''
-  return `Von der KI gelesen, bitte mit der Rechnung vergleichen.${other}${a.ai.image ? ' Gelesen aus einem Bild, deshalb konnte Mietfuchs die Angabe nicht am Text prüfen.' : ''}`
+  if (!a.ai) return suggestionText(name, a)
+  return `Von der KI gelesen, bitte mit der Rechnung vergleichen.${issuerText(name, a.ai.issuer)}${a.ai.image ? ' Gelesen aus einem Bild, deshalb konnte Mietfuchs die Angabe nicht am Text prüfen.' : ''}`
 }
 // Je Zeile der Vorschlag: aus den XML-Dateien des Servers und den PDFs, die der Browser inzwischen gelesen hat
 export function addressesOf(invoices: readonly ContractorInvoices[], fromPdf: Readonly<Record<string, FoundAddress | null>>, fromAi: Readonly<Record<string, RowAddress>> = {}): Map<string, RowAddress> {
@@ -57,9 +56,10 @@ export const addressIn = (key: string, typed: Readonly<Record<string, string>>, 
 
 export const isDoubtful = (r: TakeRow): boolean => r.similarTo.length + r.similarNames.length > 0
 const quoted = (names: readonly string[]) => andList(names.map((n) => `„${n}“`))
-export function doubtText(r: TakeRow): string {
+// `filled`: bei wem nur die Anschrift ergänzt wird, wenn so gewählt
+export function doubtText(r: TakeRow, filled: Contractor | null = null): string {
   return [
-    ...(r.similarTo.length > 0 ? [`Im Verzeichnis steht schon ${quoted(r.similarTo.map((c) => c.name))}. Ankreuzen legt „${r.name}“ zusätzlich an.`] : []),
+    ...(r.similarTo.length > 0 ? [`Im Verzeichnis steht schon ${quoted(r.similarTo.map((c) => c.name))}. ${filled ? `Ergänzt wird nur ${r.similarTo.length > 1 ? `bei „${filled.name}“` : 'dort'} die Anschrift.` : `Ankreuzen legt „${r.name}“ zusätzlich an.`}`] : []),
     ...(r.similarNames.length > 0 ? [`Ähnlich in dieser Liste: ${quoted(r.similarNames)}. Kreuzen Sie nur an, was eine eigene Firma ist.`] : []),
   ].join(' ')
 }

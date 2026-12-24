@@ -12,7 +12,7 @@ test('#1277 die jüngste Rechnung zählt; eine andere Anschrift in einer ältere
     { address: 'Ohne Datum 3', date: null, file: 'c.xml' },
   ])
   assert.equal(s?.address, 'Neuweg 2, 22222 Ort')
-  assert.equal(suggestionText(s!), 'Aus der Rechnung vom 03.02.2025. Die Rechnungen nennen verschiedene Anschriften, vorgeschlagen ist die jüngste; in der Rechnung vom 01.05.2023 steht „Altweg 1, 11111 Ort“.')
+  assert.equal(suggestionText('Klar', s!), 'Aus der Rechnung vom 03.02.2025. Die Rechnungen nennen verschiedene Anschriften, vorgeschlagen ist die jüngste; in der Rechnung vom 01.05.2023 steht „Altweg 1, 11111 Ort“.')
   assert.equal(suggestedAddress([]), null)
 })
 
@@ -24,7 +24,7 @@ test('#1277 dieselbe Anschrift in anderer Schreibweise ist keine andere', () => 
 })
 
 test('#1277 Verkäufer, nie Käufer; Land nur im Ausland; nur ein Land oder zu langer Text ist keine Anschrift', () => {
-  assert.deepEqual(sellerAddressOf(Buffer.from(xmlOf(invoice()))), { address: 'Werkstraße 7, 12345 Musterstadt', date: '2025-03-14' })
+  assert.deepEqual(sellerAddressOf(Buffer.from(xmlOf(invoice()))), { address: 'Werkstraße 7, 12345 Musterstadt', date: '2025-03-14', seller: invoice().seller })
   assert.equal(sellerAddressOf(Buffer.from(xmlOf(invoice({ sellerAddress: null })))), null)
   assert.equal(sellerAddressOf(Buffer.from('<notiz/>')), null)
   assert.equal(eInvoiceAddressText({ lines: ['Ring 1'], postcode: '1010', city: 'Wien', country: 'AT' }), 'Ring 1, 1010 Wien, AT')

@@ -16,7 +16,7 @@ import { SelectAllRow } from './InboxBulk'
 import { NoticeBox } from './Notice'
 import Table from './Table'
 
-export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onStale }: {
+export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onStale, onOpenAiSettings }: {
   // `names`: „Mehrere übernehmen …“; `addresses`: „Anschriften ergänzen …“ bei denen, die schon im Verzeichnis stehen
   mode: 'names' | 'addresses'
   list: ContractorList
@@ -24,6 +24,7 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
   onClose: () => void
   // Der Bestand ist inzwischen ein anderer: neu laden, das Fenster bleibt offen
   onStale: () => void
+  onOpenAiSettings?: () => void
 }) {
   const { state, retry, reload, invoices, fromPdf, pending } = useInvoiceAddresses()
   const rows = useMemo(() => (mode === 'names' ? takeRows(list) : addressRows(list, invoices)), [mode, list, invoices])
@@ -42,9 +43,9 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
   const saving = useSaving()
   const toast = useToast()
   const toggle = (key: string) => setPicked((now) => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next })
-  // Solange gelesen wird, kann sich ein Vorschlag noch ändern; gespeichert wird nur, was zu sehen war
+  // Das Lesen vieler PDFs hält das Speichern nicht auf: Gespeichert wird, was gerade zu sehen ist
   const reading = state.phase === 'loading' || pending > 0
-  const blocked = saving.busy || reading || aiBusy
+  const blocked = saving.busy || aiBusy
   const receipts = new Map(invoices.flatMap((i) => (i.receipt ? [[i.key, i.receipt] as const] : [])))
   const unread = reading ? [] : rows.flatMap((r) => { const receipt = receipts.get(r.key); return receipt && address(r.key).trim() === '' ? [{ key: r.key, name: r.name, ...receipt }] : [] })
 
@@ -53,7 +54,7 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
 
   async function submit() {
     if (nothing) return
-    if (reading || aiBusy) return
+    if (aiBusy) return
     const result = takeBody(rows, chosen, address, targets)
     if ('problems' in result) { errors.show(result.problems.join(' ')); return }
     try {
@@ -68,13 +69,13 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
 
   return (
     <Drawer open title={mode === 'names' ? 'Mehrere übernehmen' : 'Anschriften ergänzen'} width={860} onClose={onClose} value={{ chosen: [...chosen].sort(), typed, targets }} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
-      actions={nothing ? null : <button type="button" className="btn" disabled={blocked} aria-describedby={reading || aiBusy ? 'contractor-take-why' : undefined} onClick={() => void saving.run(submit)}>Speichern</button>}>
+      actions={nothing ? null : <button type="button" className="btn" disabled={blocked} aria-describedby={aiBusy ? 'contractor-take-why' : undefined} onClick={() => void saving.run(submit)}>Speichern</button>}>
       {!nothing && <p>
         {mode === 'names' ? 'Kreuzen Sie an, wen Sie ins Verzeichnis übernehmen möchten.' : 'Diese Dienstleister haben noch keine Anschrift. Kreuzen Sie an, bei wem Sie eine ergänzen möchten.'}{' '}
         Mietfuchs schlägt Anschriften aus E-Rechnungen vor; bitte prüfen Sie sie. Was im Verzeichnis schon eingetragen ist, bleibt, wie es ist.
       </p>}
-      {reading && <p id="contractor-take-why" className="muted" role="status">{`Mietfuchs sucht Anschriften in E-Rechnungen${pending > 0 ? `, noch ${pending.toLocaleString('de-DE')}` : ''} …`}</p>}
-      {!reading && aiBusy && <p id="contractor-take-why" className="muted" role="status">Speichern können Sie, sobald die KI fertig ist oder Sie das Lesen abbrechen.</p>}
+      {reading && <p className="muted" role="status">{`Mietfuchs sucht Anschriften in E-Rechnungen${pending > 0 ? `, noch ${pending.toLocaleString('de-DE')}` : ''} … Sie müssen darauf nicht warten: Gespeichert wird, was gerade dasteht${mode === 'names' ? '; was fehlt, holen Sie später mit „Anschriften ergänzen …“ nach' : ''}.`}</p>}
+      {aiBusy && <p id="contractor-take-why" className="muted" role="status">Speichern können Sie, sobald die KI fertig ist oder Sie das Lesen abbrechen.</p>}
       {state.phase === 'failed' && <NoticeBox level="warning" title="Anschriften nicht geladen" action={state.message} fix={{ label: 'Erneut versuchen', onClick: retry }} />}
       {nothing && <p>Zu keinem Dienstleister ohne Anschrift gibt es eine Rechnung in Mietfuchs. Tragen Sie die Anschrift mit „Bearbeiten“ ein.</p>}
       {rows.length > 0 && (
@@ -90,9 +91,9 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
                   <tr key={r.key}>
                     <td data-label="Name">
                       <label className="flex gap-2 items-center"><input type="checkbox" checked={chosen.has(r.key)} onChange={() => toggle(r.key)} /> {r.name}</label>
-                      {isDoubtful(r) && <p className="m-0"><span className="badge amber">möglicher Doppeleintrag</span> <span className="muted">{doubtText(r)}</span></p>}
+                      {isDoubtful(r) && <p className="m-0"><span className="badge amber">möglicher Doppeleintrag</span> <span className="muted">{doubtText(r, options.find((c) => c.id === targets[r.key]) ?? null)}</span></p>}
                       {options.length > 0 && (
-                        <select aria-label={`Was mit „${r.name}“ geschehen soll`} value={options.some((c) => c.id === targets[r.key]) ? targets[r.key] : ''} onChange={(e) => setTargets((now) => ({ ...now, [r.key]: e.target.value }))}>
+                        <select className="w-full max-w-sm" aria-label={`Was mit „${r.name}“ geschehen soll`} value={options.some((c) => c.id === targets[r.key]) ? targets[r.key] : ''} onChange={(e) => setTargets((now) => ({ ...now, [r.key]: e.target.value }))}>
                           <option value="">Zusätzlich anlegen</option>
                           {options.map((c) => <option key={c.id} value={c.id}>{`Nur die Anschrift bei „${c.name}“ ergänzen`}</option>)}
                         </select>
@@ -116,12 +117,15 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
           </Table>
           <p className="muted" role="status">{chosenText(chosen.size)}.</p>
           {(unread.length > 0 || aiBusy) && (
-            <AddressAiReader targets={unread.filter((u) => chosen.has(u.key))} disabled={saving.busy} onBusy={setAiBusy} onFound={(key, result) => {
+            <AddressAiReader onOpenAiSettings={onOpenAiSettings} targets={unread.filter((u) => chosen.has(u.key))} disabled={saving.busy} onBusy={setAiBusy} onFound={(key, result) => {
               if (typeof result === 'string') { setAiNotes((now) => ({ ...now, [key]: result })); return }
               const { issuer, image, ...rest } = result
               setFromAi((now) => ({ ...now, [key]: { ...rest, other: null, ai: { issuer, image } } }))
-              // Ein geleertes Feld gilt als leer; sonst bliebe der Vorschlag unsichtbar
-              setTyped(({ [key]: _cleared, ...others }) => others)
+              // Ein geleertes Feld gilt als leer, sonst bliebe der Vorschlag unsichtbar. Was inzwischen eingetippt ist, bleibt
+              setTyped((now) => {
+                const { [key]: before, ...others } = now
+                return (before ?? '').trim() === '' ? others : now
+              })
             }} />
           )}
         </div>

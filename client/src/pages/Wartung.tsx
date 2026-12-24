@@ -91,7 +91,7 @@ const DEVICES_TITLE = 'Ausstattung in Haus und Wohnungen'
 
 type RowAction = 'work' | 'document' | 'renew' | 'remove'
 
-export default function Wartung({ units, tenancies, settings = null, plants, focus, onFocusDone, onNavigate, onInvoice, onOpenClaim }: {
+export default function Wartung({ units, tenancies, settings = null, plants, focus, onFocusDone, onNavigate, onInvoice, onOpenClaim, onOpenAiSettings }: {
   units: Unit[] | null
   tenancies: Tenancy[] | null
   // Für den Briefkopf (#1228); ohne fehlt „Brief schreiben“
@@ -105,6 +105,7 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
   onInvoice?: (start: WorkInvoiceStart) => void
   // Zu einer vorhandenen Forderung im Mietkonto (#1125), im Jahr, in dem sie dort steht
   onOpenClaim?: (propertyId: string, year: number) => void
+  onOpenAiSettings?: () => void
 }) {
   const propertyCtx = useOptionalProperty()
   const property = propertyCtx?.property ?? null
@@ -420,7 +421,7 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
         </LoadGate>
       </TabPanel>
       <TabPanel idPrefix="wartung" id="dienstleister" value={view} keepMounted>
-        <WartungDienstleister active={view === 'dienstleister'} newContractor={newContractor} importing={importingContractors} onImportClosed={() => setImportingContractors(false)} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()}
+        <WartungDienstleister onOpenAiSettings={onOpenAiSettings} active={view === 'dienstleister'} newContractor={newContractor} importing={importingContractors} onImportClosed={() => setImportingContractors(false)} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()}
           {...(settings ? { onLetter: (name: string) => setEditing({ kind: 'letter', name, work: null }) } : {})} />
       </TabPanel>
       <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>

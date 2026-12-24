@@ -45,7 +45,7 @@ const Names = ({ names, onTake }: { names: readonly string[]; onTake: (name: str
   </ul>
 )
 
-export default function WartungDienstleister({ active, newContractor, importing, onImportClosed, jump, onJumped, onChanged, onLetter }: {
+export default function WartungDienstleister({ active, newContractor, importing, onImportClosed, jump, onJumped, onChanged, onLetter, onOpenAiSettings }: {
   // Der Reiter bleibt eingehängt: Beim Öffnen lädt er neu, denn an Arbeiten und Schäden kann inzwischen ein Name stehen
   active: boolean
   // Zählt „+ Dienstleister anlegen“ im Seitenkopf
@@ -59,6 +59,7 @@ export default function WartungDienstleister({ active, newContractor, importing,
   onChanged: () => void
   // „Brief schreiben“ (#1228)
   onLetter?: (name: string) => void
+  onOpenAiSettings?: () => void
 }) {
   const [list, setList] = useState<ContractorList | null>(null)
   const [editing, setEditing] = useState<{ contractor: Contractor | null; name?: string } | null>(null)
@@ -145,7 +146,7 @@ export default function WartungDienstleister({ active, newContractor, importing,
       </LoadGate>
       {importing && <ContractorImportDrawer onClose={onImportClosed} onDone={(message) => { onImportClosed(); toast(message); void reload(); onChanged() }} />}
       {taking && list && (
-        <ContractorTakeDrawer mode={taking} list={list} onSaved={() => { setTaking(null); void reload(); onChanged() }} onClose={() => setTaking(null)} onStale={() => void reload()} />
+        <ContractorTakeDrawer onOpenAiSettings={onOpenAiSettings} mode={taking} list={list} onSaved={() => { setTaking(null); void reload(); onChanged() }} onClose={() => setTaking(null)} onStale={() => void reload()} />
       )}
       {editing && (
         <ContractorDrawer key={editing.contractor?.id ?? `neu:${editing.name ?? ''}`} contractor={editing.contractor} {...(editing.name !== undefined ? { name: editing.name } : {})} all={contractors}

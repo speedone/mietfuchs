@@ -24,13 +24,13 @@ export function eInvoiceAddressText(a: EInvoiceAddress | null): string | null {
   const text = [...a.lines, city, country].filter(Boolean).join(', ').replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim()
   return text === '' || contractorProblem('address', text) !== null ? null : text
 }
-export type SellerAddress = { address: string; date: string | null }
+export type SellerAddress = { address: string; date: string | null; seller: string | null }
 // Der Verkäufer, nie der Käufer: Ohne seine Anschrift gibt es keine. Auch eine E-Rechnung, die Mietfuchs nicht in die Kosten
 // übernimmt (Profil MINIMUM, Abschlagsrechnung), nennt sie.
 export function sellerAddressOf(xml: Buffer): SellerAddress | null {
   const invoice = viewEInvoice(xml)?.invoice
   const address = invoice ? eInvoiceAddressText(invoice.sellerAddress) : null
-  return invoice && address !== null ? { address, date: invoice.issueDate } : null
+  return invoice && address !== null ? { address, date: invoice.issueDate, seller: invoice.seller } : null
 }
 
 // Ein Beleg wird nie überschrieben; Größe und Zeit stehen im Schlüssel, falls ein Backup eine andere Datei unter dem Namen
@@ -91,7 +91,7 @@ export async function contractorInvoices(db: Database, uploadDir: string): Promi
     for (const f of recent) {
       if (extension(f.file) !== '.xml') continue
       const found = await readStored(uploadDir, f.file)
-      if (found) addresses.push({ address: found.address, date: found.date ?? f.date, file: f.file })
+      if (found) addresses.push({ address: found.address, date: found.date ?? f.date, file: f.file, seller: found.seller })
     }
     const readable = own.map((f) => ({ file: f.file, date: f.date, mimeType: mimeTypeOf(f.file) })).find((f) => f.mimeType === 'application/pdf' || f.mimeType.startsWith('image/'))
     out.push({ key, name, contractorId, addresses, pdfs: recent.filter((f) => extension(f.file) === '.pdf').map(({ file, date }) => ({ file, date })), receipt: readable ?? null })

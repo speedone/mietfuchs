@@ -32,7 +32,8 @@ export function contractorSimilarKey(name: string): string {
   const words = contractorKey(name).replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .normalize('NFKD').replace(/\p{M}/gu, '')
     // „e. K.“ und „e.K.“ sind ein Wort, „Dr.Dach“ und „Dr. Dach“ derselbe Name
-    .replace(/\be\.?\s?(k|v|g)\b\.?/g, ' e$1 ').replace(/\./g, '')
+    // „Fa.Müller“ und „Co.KG“: Der Punkt trennt dort zwei Wörter
+    .replace(/\be\.?\s?(k|v|g)\b\.?/g, ' e$1 ').replace(/\b(fa|co|gebr)\./g, '$1 ').replace(/\bgebr\b/g, 'gebrueder').replace(/\./g, '')
     .split(/[^\p{L}\p{N}]+/u).filter(Boolean)
   const core = words.filter((w) => !LEGAL_WORDS.has(w))
   return (core.length > 0 ? core : words).join('')

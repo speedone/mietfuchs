@@ -28,6 +28,7 @@ beforeEach(() => {
     const method = init?.method ?? 'GET'
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
     if (url === '/api/contractors/read-address') { aiAsked.push(String((init?.body as FormData).get('existingFile'))); return aiReply() }
+    if (url === '/uploads/haengt.pdf') return new Promise<Response>(() => {})
     if (url.startsWith('/uploads/')) return new Response(new Blob(['x'], { type: 'image/jpeg' }))
     if (method !== 'GET') { const body = JSON.parse(String(init?.body ?? 'null')); sent.push({ url, method, body }); if (url.endsWith('/batch')) return batchReply?.() ?? json({ created: body.create.length, filled: body.fill.length, sentence: '2 Dienstleister angelegt.' }); return json({ ...C, ...body, id: 'neu' }) }
     if (url === '/api/contractors/invoices') return json(invoices)
@@ -205,4 +206,61 @@ test('#1277 KI nur auf Knopfdruck und nur für Angekreuzte; der Vorschlag steht 
   expect((within(d).getByRole('textbox', { name: 'Anschrift von Foto Eins' }) as HTMLInputElement).value).toBe('Neuweg 2, 01067 Dresden')
   expect(aiAsked).toEqual(['f0.jpg', 'f0.jpg'])
   expect(sent).toHaveLength(0)
+})
+
+const receiptOf = (name: string, i: number) => ({ key: name.toLowerCase(), name, contractorId: null, addresses: [], pdfs: [], receipt: { file: `f${i}.jpg`, date: '2025-01-02', mimeType: 'image/jpeg' } })
+const jsonReply = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
+// „Mehrere übernehmen“ mit Fotos, alle angekreuzt
+const openForAi = async (names: string[], props: { onOpenAiSettings?: () => void } = {}) => {
+  list = { contractors: [], suggestions: names, vendors: [] }
+  invoices = names.map(receiptOf)
+  render(<UIProvider><Wartung units={units} tenancies={[]} {...props} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Dienstleister' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehrere übernehmen …' }))
+  const d = await screen.findByRole('dialog', { name: 'Mehrere übernehmen' })
+  fireEvent.click(within(d).getByRole('checkbox', { name: /^Alle/ }))
+  return { d, start: async () => fireEvent.click(await within(d).findByRole('button', { name: `Fehlende Anschriften mit KI lesen (${names.length})` })), field: (name: string) => within(d).getByRole('textbox', { name: `Anschrift von ${name}` }) as HTMLInputElement }
+}
+
+test('#1277 was während des Lesens von Hand eingetippt wird, überschreibt die KI nicht', async () => {
+  const { d, start, field } = await openForAi(['Foto Eins', 'Foto Zwei'])
+  aiReply = () => {
+    if (aiAsked.length === 1) fireEvent.change(field('Foto Zwei'), { target: { value: 'Von Hand 99, 01067 Dresden' } })
+    return jsonReply({ address: 'Gartenweg 12, 01067 Musterstadt', issuer: null, image: true, reason: null })
+  }
+  await start()
+  await waitFor(() => expect(aiAsked).toHaveLength(2))
+  await waitFor(() => expect(within(d).queryByRole('button', { name: 'Lesen abbrechen' })).toBeNull())
+  expect(field('Foto Eins').value).toBe('Gartenweg 12, 01067 Musterstadt')
+  expect(field('Foto Zwei').value).toBe('Von Hand 99, 01067 Dresden')
+})
+
+test('#1277 ein Beleg, den die KI nicht lesen kann, hält die übrigen nicht auf; ist die KI weg, endet es mit Namen', async () => {
+  const settings = vi.fn()
+  const { d, start, field } = await openForAi(['Foto Eins', 'Foto Zwei'], { onOpenAiSettings: settings })
+  aiReply = () => (aiAsked.at(-1) === 'f0.jpg' ? jsonReply({ error: 'kann keine Bilder', reason: 'model', kept: true, file: 'f0.jpg' }, 502) : jsonReply({ address: 'Neuweg 2, 01067 Dresden', issuer: null, image: true, reason: null }))
+  await start()
+  await waitFor(() => expect(field('Foto Zwei').value).toBe('Neuweg 2, 01067 Dresden'))
+  expect(within(d).getByText(/KI-Modell steht nicht bereit oder kann diesen Beleg nicht lesen/)).toBeTruthy()
+  fireEvent.click(await within(d).findByRole('button', { name: 'KI-Einstellungen öffnen' }))
+  expect(settings).toHaveBeenCalledTimes(1)
+  cleanup()
+  aiAsked = []
+  aiReply = () => jsonReply({ error: 'weg', reason: 'unreachable', kept: true, file: 'f0.jpg' }, 502)
+  const again = await openForAi(['Foto Eins', 'Foto Zwei'])
+  await again.start()
+  await within(again.d).findByText(/Bei „Foto Eins“ abgebrochen.*nicht erreichbar/)
+  expect(aiAsked).toEqual(['f0.jpg'])
+})
+
+test('#1277 Speichern wartet nicht auf das Lesen der E-Rechnungen', async () => {
+  list = { contractors: [], suggestions: ['Glas Klar', 'Stadtwerke'], vendors: [] }
+  invoices = [{ ...klar, addresses: [], pdfs: [{ file: 'haengt.pdf', date: null }] }]
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehrere übernehmen …' }))
+  const d = await screen.findByRole('dialog', { name: 'Mehrere übernehmen' })
+  fireEvent.click(within(d).getByRole('checkbox', { name: 'Stadtwerke' }))
+  await within(d).findByText(/noch 1/)
+  fireEvent.click(within(d).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent[0]?.body).toEqual({ create: [{ name: 'Stadtwerke' }], fill: [] }))
 })

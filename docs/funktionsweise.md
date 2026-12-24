@@ -659,7 +659,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    schlägt Mietfuchs aus vorhandenen E-Rechnungen vor, bei verschiedenen die der jüngsten; aus anderen Rechnungen liest sie auf
    Knopfdruck eine [eingerichtete KI](ki-belegauswertung.md). „Anschriften ergänzen …“ macht dasselbe für Dienstleister, die
    schon im Verzeichnis stehen. Eine vorhandene Liste liest du mit „Dienstleister einlesen“ als CSV-Datei ein: Du prüfst die
-   Zuordnung der Spalten und siehst je Zeile, was geschieht; was im Verzeichnis steht, wird nie überschrieben. An „Ausgeführt von“
+   Zuordnung der Spalten und siehst je Zeile, was geschieht; tragen zwei denselben Namen und verschiedene Anschriften, kannst du
+   beide anlegen, den zweiten mit dem Ort hinter dem Namen; was im Verzeichnis steht, wird nie überschrieben. An „Ausgeführt von“
    und „Beauftragt“ schlägt Mietfuchs beide vor, du kannst dort aber weiter jeden Namen eintippen. Änderst du den Namen eines
    Dienstleisters, zieht er in Arbeiten, Schäden und Meldungen mit; der Rechnungssteller an den Kosten bleibt, wie er auf der
    Rechnung steht. **„Brief schreiben …“** ([#1228](https://github.com/speedone/mietfuchs/issues/1228)) steht am Dienstleister und an

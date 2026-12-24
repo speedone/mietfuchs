@@ -11,7 +11,7 @@ export default function InvoiceAddressHint({ nameKey, onTake }: { nameKey: strin
   if (!found) return null
   return (
     <div className="row center" role="status">
-      <span>{found.address} <span className="muted">{suggestionText(found)}</span></span>
+      <span>{found.address} <span className="muted">{suggestionText(nameKey, found)}</span></span>
       <button type="button" className="btn small secondary" onClick={() => onTake(found.address)}>Eintragen<span className="sr-only">{`: ${found.address}`}</span></button>
     </div>
   )

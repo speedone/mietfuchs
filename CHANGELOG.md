@@ -12,9 +12,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Schäden und Rechnungen stehen, in einem Schritt, den der Verlauf auch als Ganzes zurücknimmt. Was dieselbe Firma in anderer
   Schreibweise sein kann, etwa „Müller GmbH“ und „Fa. Mueller“, zeigt Mietfuchs als möglichen Doppeleintrag und überlässt
   Ihnen die Entscheidung ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
-- Dienstleister aus einer CSV-Datei einlesen: „Dienstleister einlesen“ nimmt eine vorhandene Liste, auch ohne Spaltennamen,
-  schlägt vor, was in welcher Spalte steht, und zeigt vor dem Speichern, was mit jeder Zeile geschieht. Schon Eingetragenes
-  bleibt, Leeres wird nur ergänzt, wenn Sie es wählen ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
+- Dienstleister aus einer CSV-Datei einlesen: „Dienstleister einlesen“ nimmt eine vorhandene Liste, auch ohne Spaltennamen oder
+  aus einem Adressbuch, schlägt vor, was in welcher Spalte steht, und zeigt vor dem Speichern, was mit jeder Zeile
+  geschieht. Schon Eingetragenes bleibt, Leeres wird nur ergänzt, wenn Sie es wählen ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
 - Fehlende Anschriften mit KI lesen: Auf Knopfdruck liest eine eingerichtete KI für die angekreuzten Dienstleister die
   Anschrift aus der jüngsten Rechnung. Was nicht auf der Rechnung steht oder dem Empfänger gehört, verwirft Mietfuchs; bei
   Foto und Scan sagt es, dass Sie selbst vergleichen müssen ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).

@@ -7,7 +7,7 @@ import ContractorImportDrawer from './ContractorImportDrawer'
 import { UIProvider } from './feedback'
 
 const PREVIEW: ContractorImportPreview = {
-  header: true, problem: null, ready: true, token: 't1', summary: { total: 3, create: 1, fill: 0, undecided: 1, rejected: 1 },
+  header: true, headerLine: null, notices: [{ level: 'warning', text: 'Mehrere Spalten sind ohne Ziel: „A“ und „B“.' }], problem: null, ready: true, token: 't1', summary: { total: 3, create: 1, fill: 0, undecided: 1, rejected: 1 },
   columns: [{ name: 'Firma', sample: 'Klar AG', target: 'name' }, { name: 'Rabatt', sample: '5 %', target: null }, { name: 'Leer', sample: null, target: null }],
   rows: [
     { line: 2, name: 'Klar AG', kind: 'new', action: 'create', details: [{ label: 'Telefon', value: '0351 1' }], targets: [], notes: [] },
@@ -42,6 +42,7 @@ test('Vorschau zeigt jede Zeile mit Befund; die Wahl plant neu, und „Einlesen�
   const table = await screen.findByRole('table', { name: 'Vorschau der Dienstleister' })
   for (const text of ['wird angelegt', 'möglicher Doppeleintrag', 'abgelehnt', 'Der Name fehlt.']) expect(within(table).getByText(text)).toBeTruthy()
   expect(screen.queryByLabelText('Leer')).toBeNull()
+  expect(screen.getByText(/ohne Ziel: „A“ und „B“/)).toBeTruthy()
   fireEvent.change(within(table).getByRole('combobox', { name: 'Zeile 3, Fa. Müller' }), { target: { value: 'fill:c1' } })
   await waitFor(() => expect(sent.at(-1)?.decisions.answers).toEqual({ 3: 'fill:c1' }))
   await waitFor(() => expect(button().disabled).toBe(false))

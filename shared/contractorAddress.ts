@@ -1,10 +1,12 @@
 // Die Anschrift eines Dienstleisters aus seinen Rechnungen vorschlagen (#1277). **Ein Vorschlag, nie mehr**: Gespeichert wird
 // sie erst, wenn der Vermieter sie gesehen hat. Nennen mehrere Rechnungen verschiedene Anschriften, gilt die der jüngsten, und
 // die Oberfläche sagt es: Eine Firma zieht um, eine ältere Rechnung weiß davon nichts.
+import { contractorSimilarKey } from './contractors.ts'
 import { germanDate } from './law/register.ts'
 
-// `date`: das Rechnungsdatum, 'JJJJ-MM-TT', `null` ohne Angabe
-export type FoundAddress = { address: string; date: string | null; file: string }
+// `date`: das Rechnungsdatum, 'JJJJ-MM-TT', `null` ohne Angabe. `seller`: wen die E-Rechnung als Verkäufer nennt; an der
+// Kostenposition kann ein anderer Name stehen
+export type FoundAddress = { address: string; date: string | null; file: string; seller?: string | null }
 // Zu jedem Namen aus „Schon erfasst“ und zu jedem Dienstleister ohne Anschrift: was die E-Rechnungen (XML) nennen, welche PDFs
 // mit E-Rechnung der Browser noch lesen kann (der Server öffnet keine PDFs) und die jüngste Rechnung, die eine KI lesen könnte.
 export type ContractorInvoices = {
@@ -26,6 +28,10 @@ export const newestFirst = <T extends { date: string | null }>(list: readonly T[
 export const addressKey = (address: string): string => address.normalize('NFC').toLowerCase()
   .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
   .replace(/str(?:asse|\.|(?=\s*\d))/g, 'str').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/(?<!\d) | (?!\d)/g, '')
+// Dieselbe Schreibweise mit Wortgrenzen: „Weg 2“ steht nicht in „Neuweg 2“, „Berlin“ nicht in „Berliner Straße“
+export const addressWords = (address: string): string => ` ${address.normalize('NFC').toLowerCase()
+  .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+  .replace(/str(?:asse|\.|(?=\s*\d))/g, 'str').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
 // Ob ein Text die Angabe nennt: ganze Zahlen, „Weg 1“ steht nicht in „Weg 12“
 export function mentions(textKey: string, part: string): boolean {
   const key = addressKey(part)
@@ -37,14 +43,17 @@ export function mentions(textKey: string, part: string): boolean {
   return false
 }
 
-export type AddressSuggestion = { address: string; date: string | null; file: string; other: { address: string; date: string | null } | null }
+export type AddressSuggestion = FoundAddress & { other: { address: string; date: string | null } | null }
 export function suggestedAddress(found: readonly FoundAddress[]): AddressSuggestion | null {
   const [first, ...older] = newestFirst(found)
   if (!first) return null
   const other = older.find((f) => addressKey(f.address) !== addressKey(first.address))
   return { ...first, other: other ? { address: other.address, date: other.date } : null }
 }
-export function suggestionText(s: Pick<AddressSuggestion, 'date' | 'other'>): string {
+// Nennt der Beleg einen anderen Aussteller als die Zeile, steht er dabei: Die Anschrift ist dann seine
+export const issuerText = (name: string, issuer: string | null | undefined): string =>
+  issuer && contractorSimilarKey(issuer) !== contractorSimilarKey(name) ? ` Als Aussteller steht dort „${issuer}“.` : ''
+export function suggestionText(name: string, s: Pick<AddressSuggestion, 'date' | 'other' | 'seller'>): string {
   const from = (date: string | null) => (date === null ? 'einer Rechnung ohne Datum' : `der Rechnung vom ${germanDate(date)}`)
-  return `Aus ${from(s.date)}.${s.other ? ` Die Rechnungen nennen verschiedene Anschriften, vorgeschlagen ist die jüngste; in ${from(s.other.date)} steht „${s.other.address}“.` : ''}`
+  return `Aus ${from(s.date)}.${issuerText(name, s.seller)}${s.other ? ` Die Rechnungen nennen verschiedene Anschriften, vorgeschlagen ist die jüngste; in ${from(s.other.date)} steht „${s.other.address}“.` : ''}`
 }

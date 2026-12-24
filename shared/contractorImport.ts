@@ -7,7 +7,7 @@ export const CONTRACTOR_IMPORT_COLUMNS = [
   { id: 'name', label: 'Name oder Firma' }, { id: 'firstName', label: 'Vorname' }, { id: 'lastName', label: 'Nachname' },
   { id: 'trade', label: 'Gewerk' }, { id: 'contactPerson', label: 'Ansprechpartner' },
   { id: 'phone', label: 'Telefon' }, { id: 'mobile', label: 'Mobil' }, { id: 'emergencyPhone', label: 'Notdienst' }, { id: 'email', label: 'E-Mail' },
-  { id: 'address', label: 'Anschrift' }, { id: 'street', label: 'Straße' }, { id: 'houseNumber', label: 'Hausnummer' }, { id: 'postcode', label: 'PLZ' }, { id: 'city', label: 'Ort' },
+  { id: 'address', label: 'Anschrift' }, { id: 'street', label: 'Straße' }, { id: 'houseNumber', label: 'Hausnummer' }, { id: 'postcode', label: 'PLZ' }, { id: 'city', label: 'Ort' }, { id: 'country', label: 'Land' },
   { id: 'customerNumber', label: 'Ihre Kundennummer' }, { id: 'note', label: 'Notiz' },
 ] as const
 export type ContractorImportColumn = (typeof CONTRACTOR_IMPORT_COLUMNS)[number]['id']
@@ -15,15 +15,15 @@ export type ContractorImportColumn = (typeof CONTRACTOR_IMPORT_COLUMNS)[number][
 // Die Antwort je Zeile: anlegen, auslassen, das Leere ergänzen (`fill`, beim Doppeleintrag mit der Kennung `fill:<id>`)
 export type ContractorImportAnswer = 'create' | 'skip' | 'fill' | `fill:${string}`
 export type ContractorImportDecisions = {
-  // Ob die erste Zeile Spaltennamen trägt; ohne Angabe entscheidet es der Server
+  // Ob die Datei eine Zeile mit Spaltennamen hat; ohne Angabe entscheidet es der Server
   header?: boolean
   // Je Spalte das Ziel, `null`: nicht einlesen; ohne Angabe der Vorschlag
   columns?: (ContractorImportColumn | null)[]
   answers: Record<string, ContractorImportAnswer>
 }
 // new: neu · similar: möglicher Doppeleintrag · fill: steht im Verzeichnis, dort fehlen Angaben · known: nichts zu ergänzen ·
-// repeated: derselbe Name steht schon weiter oben in der Datei · rejected: nicht lesbar
-export type ContractorImportKind = 'new' | 'similar' | 'fill' | 'known' | 'repeated' | 'rejected'
+// repeated: derselbe Name steht schon weiter oben in der Datei · heading: nur Spaltennamen · rejected: nicht lesbar
+export type ContractorImportKind = 'new' | 'similar' | 'fill' | 'known' | 'repeated' | 'heading' | 'rejected'
 export type ContractorImportRow = {
   line: number
   name: string
@@ -33,10 +33,17 @@ export type ContractorImportRow = {
   details: { label: string; value: string }[]
   // Wo ergänzt werden kann, mit den Feldern, die dort leer sind
   targets: { id: string; name: string; fields: string[] }[]
+  // Bei `repeated`, `fill` und `known`: der Name, unter dem „anlegen“ die Zeile anlegt. Namen sind eindeutig, deshalb trägt ein
+  // Zweiter gleichen Namens seinen Ort dahinter
+  createAs?: string
   notes: string[]
 }
 export type ContractorImportPreview = {
   header: boolean
+  // Wo die Spaltennamen stehen, wenn nicht in der ersten Zeile (eine Titelzeile darüber)
+  headerLine: number | null
+  // Was an der ganzen Tabelle auffällt
+  notices: { level: 'hint' | 'warning'; text: string }[]
   // `sample`: der erste gefüllte Wert; `null` bei einer ganz leeren Spalte
   columns: { name: string; sample: string | null; target: ContractorImportColumn | null }[]
   // Was an den Spalten fehlt, bevor es eine Vorschau gibt

@@ -64,3 +64,14 @@ test('#1277 KI-Vorschlag: E-Rechnung geht vor; ein anderer Aussteller und ein Bi
   expect(sourceText('Klar', ai)).toMatch(/bitte mit der Rechnung vergleichen\. Als Aussteller steht dort „Ganz Anders AG“\. Gelesen aus einem Bild/)
   expect(sourceText('Fa. Ganz Anders', { ...ai, ai: { issuer: 'Ganz Anders AG', image: false } })).toBe('Von der KI gelesen, bitte mit der Rechnung vergleichen.')
 })
+
+test('#1277 nennt die E-Rechnung einen anderen Aussteller, steht er dabei; derselbe in anderer Schreibweise nicht', () => {
+  const a = { address: 'Nordweg 9', date: '2025-03-14', file: 'a.xml', other: null, seller: 'Messdienst Nord GmbH' }
+  expect(sourceText('Hausmeister Max', a)).toBe('Aus der Rechnung vom 14.03.2025. Als Aussteller steht dort „Messdienst Nord GmbH“.')
+  expect(sourceText('messdienst nord', a)).toBe('Aus der Rechnung vom 14.03.2025.')
+})
+
+test('#1277 wird nur die Anschrift ergänzt, behauptet die Zeile kein zusätzliches Anlegen', () => {
+  const row = takeRows(list)[1]!
+  expect(doubtText(row, contractor('c1', 'Müller GmbH'))).toBe('Im Verzeichnis steht schon „Müller GmbH“. Ergänzt wird nur dort die Anschrift.')
+})

@@ -169,7 +169,7 @@ import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetter
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
 import type { ContractorBatchResult } from '../../shared/contractors.ts'
 import type { ContractorImportPlan, ContractorImportPreview } from '../../shared/contractorImport.ts'
-import { CONTRACTOR_TEMPLATE, contractorDecisionsOf, contractorImportTitle, contractorImportToken, planContractorImport } from './tableImport/contractorImport.ts'
+import { CONTRACTOR_SPLIT, CONTRACTOR_TABLE, CONTRACTOR_TEMPLATE, contractorDecisionsOf, contractorImportTitle, contractorImportToken, planContractorImport } from './tableImport/contractorImport.ts'
 import { extractVendorAddress } from './extractVendorAddress.ts'
 import { contractorInvoices, sellerAddressOf } from './contractorInvoices.ts'
 import { insertContractor, invoiceNumbersOfWork, listContractors, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor, writeContractorBatch } from './db/contractors.ts'
@@ -1633,7 +1633,7 @@ app.post('/api/bank/import', bankUpload.single('statement'), inRequest, async (r
 // `?property=`, nie aus einer Spalte. Die Datei bleibt im Arbeitsspeicher. Regeln in tableImport/readingImport.ts.
 const eInvoiceXmlUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: UPLOAD_MAX_BYTES, files: 1 } })
 const tableUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_TABLE_BYTES, files: 1 }, defParamCharset: 'utf8' })
-const TABLE_TOO_BIG = `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.`
+const tableTooBig = (split = 'zum Beispiel je Jahr') => `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, ${split}.`
 type ReadingTablePlan = { plan: ReadingImportPlan, token: string }
 // Die Anlagen des Objekts und ihre abgeschlossenen getrennten Heizkostenabrechnungen (Weg d) für beide Einlesen.
 function closedHeatingOf(stock: Awaited<ReturnType<typeof readStock>>, propertyId: string, rules: PeriodRules) {
@@ -1856,7 +1856,7 @@ async function contractorTablePlanOf(db: Database, req: Request): Promise<{ plan
   if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Dienstleistern.')
   const decisions = contractorDecisionsOf(bodyObject(req).decisions)
   if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
-  const read = readCsv(file.buffer)
+  const read = readCsv(file.buffer, CONTRACTOR_TABLE)
   if ('problem' in read) throw new RouteProblem(400, read.problem)
   const plan = planContractorImport(read.table, await listContractors(db), decisions)
   return { plan, token: contractorImportToken(plan) }
@@ -9203,7 +9203,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/bank/')) return res.status(413).json({ error: BANK_TOO_BIG })
     if (err.code === 'LIMIT_FILE_SIZE' && routePath(req.path) === '/import/readings/read') return res.status(413).json({ error: LIST_TOO_BIG })
-    if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: TABLE_TOO_BIG })
+    if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: routePath(req.path).startsWith('/import/contractors') ? tableTooBig(CONTRACTOR_SPLIT) : tableTooBig() })
     if ((err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') && routePath(req.path) === '/import/readings/read') return res.status(400).json({ error: `Höchstens ${READING_LIST_MAX_PAGES} Seiten liest Mietfuchs auf einmal. Bitte teilen Sie die Datei auf.` })
     const limit = req.path === '/restore' ? RESTORE_MAX_BYTES : req.path.includes('letter-design') ? LETTER_DESIGN_LIMITS.paper : UPLOAD_MAX_BYTES
     const message =

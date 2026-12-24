@@ -21,8 +21,8 @@ export async function addressFromPdf(file: string, date: string | null, signal: 
     if (!xml) return null
     const body = new FormData()
     body.append('eInvoiceXml', xml, 'e-rechnung.xml')
-    const { found } = await api<{ found: { address: string; date: string | null } | null }>('/api/contractors/e-invoice-address', { method: 'POST', body, signal })
-    return found ? { address: found.address, date: found.date ?? date, file } : null
+    const { found } = await api<{ found: { address: string; date: string | null; seller: string | null } | null }>('/api/contractors/e-invoice-address', { method: 'POST', body, signal })
+    return found ? { address: found.address, date: found.date ?? date, file, seller: found.seller } : null
   } finally {
     doc.close()
   }

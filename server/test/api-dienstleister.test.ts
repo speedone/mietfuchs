@@ -225,14 +225,14 @@ test('#1277 Anschrift aus vorhandenen E-Rechnungen: je Name, ohne etwas zu speic
     const found = await s.api<ContractorInvoices[]>('/api/contractors/invoices')
     assert.deepEqual(found.map((i) => i.name).sort(), ['Haustechnik Beispiel GmbH', 'Klar AG'])
     const house = found.find((i) => i.contractorId === null)!
-    assert.deepEqual(suggestedAddress(house.addresses), { address: 'Neuweg 2, 01067 Dresden', date: '2025-01-02', file: young, other: { address: 'Altweg 1, 01067 Dresden', date: '2023-01-02' } })
+    assert.deepEqual(suggestedAddress(house.addresses), { address: 'Neuweg 2, 01067 Dresden', date: '2025-01-02', file: young, seller: 'Haustechnik Beispiel GmbH', other: { address: 'Altweg 1, 01067 Dresden', date: '2023-01-02' } })
     assert.equal(house.receipt, null)
     const clear = found.find((i) => i.contractorId === c.id)!
     assert.deepEqual([clear.addresses, clear.pdfs, clear.receipt?.file], [[], [{ file: pdf, date: '2025-02-02' }], pdf])
 
     const fd = new FormData()
     fd.append('eInvoiceXml', new Blob([xmlOf(invoice())], { type: 'application/xml' }), 'x.xml')
-    assert.deepEqual(await (await fetch(`${s.base}/api/contractors/e-invoice-address`, { method: 'POST', body: fd })).json(), { found: { address: 'Werkstraße 7, 12345 Musterstadt', date: '2025-03-14' } })
+    assert.deepEqual(await (await fetch(`${s.base}/api/contractors/e-invoice-address`, { method: 'POST', body: fd })).json(), { found: { address: 'Werkstraße 7, 12345 Musterstadt', date: '2025-03-14', seller: invoice().seller } })
     assert.equal((await journalOf(s)).length, journal, 'Lesen schreibt nichts')
     // Wer eine Anschrift hat, wird nicht mehr gefragt
     assert.equal((await send(s, 'PUT', `/api/contractors/${c.id}`, { name: 'Klar AG', address: 'Eigene 1' })).status, 200)
