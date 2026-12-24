@@ -244,7 +244,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Auswertung läuft weiter, wenn du die Seite wechselst), ohne KI oder mit „Nur ablegen“ speichert er
    sie nur. **E-Rechnungen** (XRechnung als XML-Datei, ZUGFeRD oder Factur-X im PDF) liest Mietfuchs
    auch ohne KI, Betrag, Datum und Positionen kommen direkt aus der Rechnung; eine XML-Datei zeigt er
-   geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Einen Kontoauszug der Bank weist der
+   geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Liegen deine Rechnungen in Paperless-ngx,
+   holt Mietfuchs sie von dort ([Einrichten](paperless-ngx.md)). Einen Kontoauszug der Bank weist der
    Eingang ab und führt in den Reiter „Kontoauszug“ des Mietkontos. Rechnest du nicht im Kalenderjahr ab, stehen Belege
    ohne Position im Abrechnungszeitraum, ein ausgewerteter in dem, in den er bucht, und das Feld am Beleg heißt
    „Zeitraum“. Gebucht wird nach dem Leistungszeitraum der Rechnung, ohne ihn nach dem Rechnungsdatum. Reicht der

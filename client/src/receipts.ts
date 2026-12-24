@@ -13,7 +13,7 @@
 // Der Ordner gliedert nach Kalenderjahren, denn Belege tragen Kalenderjahre (#208, Entwurf 5.2:
 // `uploads.year` bleibt); das Jahr einer Position ist das Jahr, in dem ihr Zeitraum beginnt. Für das Objekt der
 // Seitenleiste gilt bei einem anderen Rhythmus der gewählte Zeitraum (`FolderFilter.period`, #346 Schritt 12).
-import type { CostItem, PeriodKey, PeriodRules, UploadInfo, UploadLinks, UploadLoanLink } from './types'
+import type { CostItem, PeriodKey, PeriodRules, UploadEntry, UploadInfo, UploadLinks, UploadLoanLink } from './types'
 import { CATEGORIES, matchCategory } from './types'
 import { fmtEuro, parseEuro } from './api'
 import { amountProblem } from './costForm'
@@ -27,7 +27,7 @@ import { foldSearch, matchesWords, searchWords } from '../../shared/search.ts'
 
 // Ein Beleg, wie GET /api/uploads ihn liefert. Die Angaben der Belegbuchung (#170) fehlen bei
 // einem älteren Server und in Tests, die sie nicht brauchen.
-export type ReceiptUpload = UploadInfo & Partial<UploadLinks>
+export type ReceiptUpload = UploadInfo & Partial<UploadLinks> & Pick<UploadEntry, 'archive'>
 
 // `period`: der in der Seitenleiste gewählte Zeitraum eines Objekts. Nach einem Wechsel des Rhythmus beginnen Rumpf und
 // neuer Zeitraum im selben Jahr; für dieses Objekt gilt dann der Zeitraum, für die übrigen weiter das Jahr (#346 Schritt 12).

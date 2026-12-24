@@ -45,6 +45,8 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
 - die Abo-Adresse des Kalenders (nur ihr Hash, ebenfalls in `secrets.json`); auf einem anderen Rechner
   schaltest du das Abo in den Einstellungen neu ein und trägst die neue Adresse im Kalenderprogramm ein.
   Ein Backup oder ein Rücksprung holt eine abgeschaltete oder erneuerte Adresse nicht zurück,
+- die Verbindung zu [Paperless-ngx](paperless-ngx.md) (Adresse, Schlüssel und Schlagworte, ebenfalls in `secrets.json`); auf
+  einem anderen Rechner verbindest du dort neu. Welche Dokumente schon geholt sind, steht dagegen im Backup,
 - Passwort und gekoppelte Fenster (`zugang.json`, `einrichtungscode.txt`) und das Zertifikat (`tls/`),
   siehe unten,
 - die automatischen Sicherungen: `vorversionen/` (wöchentlich, die vier jüngsten) und die Sicherungen
