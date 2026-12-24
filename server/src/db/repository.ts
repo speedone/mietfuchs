@@ -89,6 +89,7 @@ import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, sprea
 import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOnQuestions, taxYearQuestions, type YearSpan } from '../../../shared/paidOn.ts'
 import { statedOutflowYear } from '../outflow.ts'
 import type { Database, Executor } from './client.ts'
+import { financingOf, giveFinancing } from './financingParts.ts'
 import { currentGroupId, retitleCurrentGroup } from './journal.ts'
 import { readFeatures, writeUnitFeatures } from './unitFeatures.ts'
 import {
@@ -4579,6 +4580,7 @@ export async function writeCostItemParts(tx: Executor, base: CostItem, parts: re
     else await costItemCollection.insert(tx, entity)
     written.push(id)
   }
+  await giveFinancing(tx, written, await financingOf(tx, [base.id]))
   return written
 }
 
@@ -4587,9 +4589,10 @@ export async function writeCostItemParts(tx: Executor, base: CostItem, parts: re
 // sonst die eines übrigen; was übrig bleibt, wird gelöscht. Vorher wandern die gebuchten Zeilen
 // einer Belegauswertung und der Beleg auf einen verbleibenden Teil derselben Rechnung: Mit
 // `SET NULL` stünde die schon gebuchte Rechnung sonst wieder offen im Posteingang und ließe sich ein
-// zweites Mal buchen (#184). Ohne Transaktion, der Aufrufer läuft in einer. `heir` (#455): ein stehender Teil derselben
-// Quelle, zu dem ein Teil zusammengefasst wird; er übernimmt Belegzeilen und Beleg, wenn kein neuer Teil bleibt.
-export async function rewriteCostItemFamily(tx: Executor, members: readonly CostItem[], parts: readonly PartWrite[], newId: () => string, guardOptions: CostItemGuardOptions = { splitPart: true }, heir?: CostItem): Promise<string[]> {
+// zweites Mal buchen (#184). Ohne Transaktion, der Aufrufer läuft in einer. `heirs` (#455): stehende Teile derselben
+// Quelle, zu denen Teile zusammengefasst werden; der erste übernimmt Belegzeilen und Beleg, wenn kein neuer Teil bleibt.
+export async function rewriteCostItemFamily(tx: Executor, members: readonly CostItem[], parts: readonly PartWrite[], newId: () => string, guardOptions: CostItemGuardOptions = { splitPart: true }, heirs: readonly CostItem[] = []): Promise<string[]> {
+  const heir = heirs[0]
   const first = members[0]
   if (first === undefined) return []
   const unused = [...members]
@@ -4599,6 +4602,12 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
   }
   const exact = parts.map((p) => take(unused.find((m) => m.period === p.period)))
   const chosen = exact.map((m) => m ?? take(unused[0]))
+  // Die Zuordnung zur Finanzierung (#1148): Neue und zusammengelegte Teile bekommen die der Rechnung. Widersprechen sich die
+  // Teile, entscheidet das der Vermieter, statt dass eine still verloren geht.
+  const financing = await financingOf(tx, [...members, ...heirs].map((m) => m.id))
+  if (financing === 'conflict' && (unused.length > 0 || chosen.includes(undefined))) {
+    throw new PeriodConflict(`Die Teile von „${first.description}“ sind der Finanzierung verschieden zugeordnet und würden zusammengelegt oder neu geteilt. Ordnen Sie sie zuerst gleich zu, an der Kostenposition unter „Finanzierung“. Gespeichert wurde nichts.`)
+  }
   const written: string[] = []
   for (const [i, part] of parts.entries()) {
     const fields = partFields(part)
@@ -4648,6 +4657,7 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
     }
     await costItemCollection.remove(tx, m.id)
   }
+  await giveFinancing(tx, [...written, ...heirs.map((h) => h.id)], financing)
   // Die Art der Arbeitskosten (#698) gilt für die ganze Rechnung: Fehlt sie am bleibenden Teil, kommt die der
   // wegfallenden; widersprechen sie sich, gilt sie als nicht angegeben, statt still einer der beiden zu folgen.
   const kinds = [...new Set([keep, ...unused].flatMap((m) => m?.labor35aKind ?? []))]

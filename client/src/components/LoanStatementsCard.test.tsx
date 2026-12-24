@@ -205,3 +205,30 @@ test('Zinsen schon als Kostenposition erfasst: Nach dem Speichern fragt auch das
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(writes[2]).toMatchObject({ method: 'PUT', url: '/api/costItems/k1/financing?property=a', body: { decision: 'interest', loanId: 'l1' } })
 })
+
+test('Gegenprobe, dann „Jahreswerte und Dokumente öffnen“: Die Frage nach erfassten Zinsen geht nicht verloren', async () => {
+  costs = [{ id: 'k1', propertyId: 'a', period: '2026-01', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 100_000, key: 'area' }]
+  loans = [loan('l1', 'Kauf', 'a', { years: [{ year: 2025, interestCents: 0, principalCents: 0, balanceCents: 10_000_000 }] })]
+  const { navigate } = show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Jahreswerte eintragen' }))
+  const box = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Kauf' })
+  type(box, /^Zinsen/, '1.000'); type(box, /^Tilgung/, '5.000'); type(box, /^Restschuld/, '90.000')
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Jahreswerte und Dokumente öffnen/ }))
+  await waitFor(() => expect(navigate.mock.calls.length + screen.queryAllByText(/schon als Kostenposition erfasst/).length).toBeGreaterThan(0))
+  expect(urls.some((u) => u.startsWith('/api/costItems?')), 'nach Kostenpositionen gesehen').toBe(true)
+  fireEvent.click(within(await screen.findByRole('dialog', { name: /schon als Kostenposition erfasst/ })).getByRole('button', { name: 'Überspringen' }))
+  await waitFor(() => expect(navigate).toHaveBeenCalled())
+})
+test('Gegenprobe, dann ✕: Die Frage kommt', async () => {
+  costs = [{ id: 'k1', propertyId: 'a', period: '2026-01', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 100_000, key: 'area' }]
+  loans = [loan('l1', 'Kauf', 'a', { years: [{ year: 2025, interestCents: 0, principalCents: 0, balanceCents: 10_000_000 }] })]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Jahreswerte eintragen' }))
+  const box = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Kauf' })
+  type(box, /^Zinsen/, '1.000'); type(box, /^Tilgung/, '5.000'); type(box, /^Restschuld/, '90.000')
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await screen.findByRole('button', { name: /^Jahreswerte und Dokumente öffnen/ })
+  fireEvent.click(screen.getAllByRole('button', { name: 'Schließen' }).at(-1) as HTMLElement)
+  await screen.findByRole('dialog', { name: /schon als Kostenposition erfasst/ })
+})

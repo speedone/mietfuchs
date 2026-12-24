@@ -1289,8 +1289,8 @@ async function writeChangeIn(
         const none: InputVatPart = { inputVatCents: null, inputVatByRate: null }
         const own = parts.filter((_, i) => targets[i] === undefined)
         const ownVats = vats.filter((_, i) => targets[i] === undefined)
-        const heir = targets.find((t) => t !== undefined)
-        const ids = await rewriteCostItemFamily(tx, family, own.map((p, k) => ({ ...write(p), inputVat: ownVats[k] ?? none })), newId, guard, heir)
+        const heirs = targets.filter((t) => t !== undefined)
+        const ids = await rewriteCostItemFamily(tx, family, own.map((p, k) => ({ ...write(p), inputVat: ownVats[k] ?? none })), newId, guard, heirs)
         own.forEach((p, k) => {
           const id = ids[k]
           if (id !== undefined) namer.seed(id, p.period.key, p.span)

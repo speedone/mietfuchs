@@ -354,7 +354,7 @@ Einnahmen und der Geldfluss leer. Die Spalten nach `Hinweis zum Geldfluss` sind 
 `Kosten` schon berücksichtigt), `Zinsen` und `Tilgung` die Jahreswerte der Bank, `Geldfluss nach Raten` ist `Geldfluss vor Finanzierung`
 minus `Zinsen`, `Tilgung`, `Sondertilgung` und `Andere Finanzierungskosten`. Diese enthalten den privaten Teil bei Eigennutzung nicht, dafür
 zugeordnete Zinsen, wenn in dem Jahr kein Teil des Darlehens auf das Objekt entfällt; `Hinweis zum Geldfluss` nennt beides. Fehlt ein Jahreswert, bleiben er, der Geldfluss nach Raten
-und die Deckung leer. `Privater Teil der Darlehen` zählt nirgends mit.
+und die Deckung leer. `Deckung der Raten` hat zwei Nachkommastellen, abgerundet; der Bericht zeigt ganze Prozent. `Privater Teil der Darlehen` zählt nirgends mit.
 Nach Objekt gruppiert hat jedes Objekt seine Zeilen, ohne Summe über alle. Die Datei heißt
 `rendite-und-geldfluss-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit gewählten Jahren dahinter (`-2021-2025`) und dem Zusatz
 `-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` und `Hinweis zum Geldfluss` ist Anzeige und nicht Teil der Zusage.

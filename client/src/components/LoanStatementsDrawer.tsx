@@ -57,6 +57,8 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
   const interest = useRef(new Map<string, Loan>())
   const settled = round > 0 && nothingNew(filled, year)
 
+  // Wohin es nach den Fragen geht: schließen oder zum Darlehen
+  const leave = useRef(onClose)
   async function finish(): Promise<void> {
     setQuestion(null)
     for (const [id, loan] of [...interest.current]) {
@@ -64,7 +66,7 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
       const candidates = await loadInterestCandidates(loan, year, loanPropertyIds(loan))
       if (candidates.length > 0) { setQuestion({ loan, candidates }); return }
     }
-    onClose()
+    leave.current()
   }
   async function save() {
     if (settled) { await finish(); return }
@@ -116,7 +118,7 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
         {findings.map((f) => (
           <NoticeBox key={f.loan.id} level="info" title={`${f.loan.label}: ${f.title}`} action={f.text}>
             <p>{`${f.ask} Ihre Werte sind gespeichert, Mietfuchs ändert daran nichts.`}</p>
-            <button type="button" className="btn small secondary" onClick={() => onOpenLoan(f.loan)}>Jahreswerte und Dokumente öffnen<span className="sr-only">{`: ${f.loan.label}`}</span></button>
+            <button type="button" className="btn small secondary" onClick={() => { leave.current = () => onOpenLoan(f.loan); void finish() }}>Jahreswerte und Dokumente öffnen<span className="sr-only">{`: ${f.loan.label}`}</span></button>
           </NoticeBox>
         ))}
         <p className="muted mt-2 mb-0">Die Werte stehen im Jahresauszug der Bank. Was Sie nicht wissen, lassen Sie leer; 0 heißt null Euro, etwa bei der Tilgung, wenn Sie nur Zinsen zahlen.</p>
