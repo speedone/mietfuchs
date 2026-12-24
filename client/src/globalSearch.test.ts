@@ -15,6 +15,12 @@ describe('Seiten und Lexikon', () => {
     expect(localSearch('heizkosten', { hasHeatingPlant: false }).some((h) => h.kind === 'page' && h.title === 'Heizkosten')).toBe(false)
     expect(localSearch('heizkosten', { hasHeatingPlant: true }).some((h) => h.kind === 'page' && h.title === 'Heizkosten')).toBe(true)
   })
+  it('findet den Bericht „Belegung“, wer nach Stellplätzen oder freien Garagen sucht (#1276)', () => {
+    for (const q of ['Stellplatz', 'Stellplätze', 'Stellplatzübersicht', 'Garage']) {
+      expect(localSearch(q, { hasHeatingPlant: false }).some((h) => h.kind === 'page' && h.target === 'berichte:occupancy'), q).toBe(true)
+    }
+  })
+
   // Durchsicht #1128: Die Seite „Berichte“ hieß vorher „Auswertungen“; beide Wörter und „Reports“ finden sie
   it('findet die Seite „Berichte“ unter ihrem alten Namen und als „Reports“', () => {
     for (const q of ['Auswertungen', 'Reports']) {
