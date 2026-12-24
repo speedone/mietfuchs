@@ -24,12 +24,12 @@ benutzt wurde.
 
 | Recht | Was das Programm damit liest |
 | --- | --- |
-| Lesen (immer) | Objekte, Wohnungen, Mietverhältnisse und Abrechnungen mit allen Beträgen. Statt der Namen stehen dort „Mieter A“, „Einheit 1“ und „Objekt 1“, je Zugang immer dieselben |
-| Namen und Kontaktdaten | dazu Namen, Etage, Anschriften, E-Mail, Telefon, Mieternummer, eigene Bezeichnungen und Beschreibungen der Kosten, Hinweise und Rechenwege im vollen Wortlaut |
+| Lesen (immer) | Objekte, Wohnungen, Mietverhältnisse, Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Rückständen, Kautionen, Fristen und Berichte, mit allen Beträgen. Statt der Namen stehen dort „Mieter A“, „Einheit 1“ und „Objekt 1“, je Zugang immer dieselben |
+| Namen und Kontaktdaten | dazu Namen, Etage, Anschriften, E-Mail, Telefon und Mieternummer; Zählernummer und Marktlokation; Rechnungssteller und Beschreibung der Kosten; deine eigenen Bezeichnungen, etwa von Zählern, Stellplätzen, Heizanlagen, Geräten, Darlehen, Terminen und Forderungen samt Grund; warum ein Zählerstand geschätzt ist; Hinweise und Rechenwege im vollen Wortlaut |
 | Bankdaten | dazu deine IBAN und die deiner Mieter |
 
-Ohne Namen sind die Daten nicht anonym: Mieten, Flächen und Einzugsdaten passen oft nur auf einen Mieter. Notizen und
-Dateien gibt die Schnittstelle nie heraus.
+Ohne Namen sind die Daten nicht anonym: Mieten, Flächen und Einzugsdaten passen oft nur auf einen Mieter. Nennt ein Eintrag
+mehrere Objekte, etwa ein Darlehen, steht seine Bezeichnung nur bei einem Zugang für alle Objekte. Notizen und Dateien gibt die Schnittstelle nie heraus.
 
 **Bei einer KI** geht alles, was der Zugang liest, an das Modell, das du in dem KI-Programm gewählt hast, bei einem Anbieter
 im Internet also aus deinem Rechner hinaus. Verantwortlich dafür bist du als Vermieter; siehe
@@ -95,7 +95,8 @@ Was es gibt, alles mit `GET`. `{period}` ist der Monat, in dem der Zeitraum begi
 
 - Beträge sind ganze Zahlen in Cent und enden auf `Cents`, Tage stehen als `JJJJ-MM-TT`, Monate als `JJJJ-MM`.
 - **Wer wem schuldet, steht im Namen.** `tenantOwesCents` ist das Ergebnis einer Abrechnung oder Forderung: positiv eine
-  Nachzahlung, negativ ein Guthaben des Mieters. Davon noch offen ist `tenantStillOwesCents`. `arrearsCents` (Rückstand),
+  Nachzahlung, negativ ein Guthaben des Mieters (umgekehrt zu `balanceCents` im
+  [Export der Abrechnung](daten-backup.md)). Davon noch offen ist `tenantStillOwesCents`. `arrearsCents` (Rückstand),
   `dueCents` (heute fällig), `openCents` (noch offen) und `creditCents` (Guthaben des Mieters) sind nie negativ.
 - **`null` heißt nicht bekannt oder nicht erfasst, `0` heißt null Euro.**
 - **Beträge sind brutto**, wenn nichts anderes dabeisteht. Ob eine Miete, eine monatliche Vorauszahlung oder Pauschale netto
