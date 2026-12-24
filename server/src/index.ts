@@ -3085,6 +3085,24 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
   }, day, horizonDays)
 }
 
+// Für die Schnittstelle (#1244): mit längerem Fenster die Einträge des Kalenders und dazu die ohne Termin, die nur das Cockpit
+// nennt. Gerechnet wird nichts anderes; Gerät und eigener Termin kennen im Eintrag nur den Namen ihrer Einheit.
+async function deadlinesForApi(propertyId: string, days: number) {
+  return readData(async (db) => {
+    const stock = await readStock(db)
+    const near = await upcomingOf(db, stock, propertyId, UPCOMING_HORIZON_DAYS)
+    const found = days > UPCOMING_HORIZON_DAYS ? await upcomingOf(db, stock, propertyId, days) : near
+    const known = new Set(found.items.map((i) => i.id))
+    const equipmentUnits = new Map((await listEquipment(db, propertyId)).map((e) => [e.id, e.unitId]))
+    const items = [...found.items, ...near.items.filter((i) => !known.has(i.id))]
+    const unitOf = new Map<string, string | null>([
+      ...items.flatMap((i) => (i.kind === 'duty' ? [[i.id, equipmentUnits.get(i.equipmentId) ?? null] as const] : [])),
+      ...(await listReminders(db, propertyId)).map((r) => [`custom:${r.id}`, r.unitId] as const),
+    ])
+    return { ...found, items, unitOf }
+  })
+}
+
 // Kalenderdatei (#801, PR 8, Entwurf 9.3, calendar.ts): „Demnächst fällig“ aller Objekte oder eines (`?property=`) mit
 // einem Fenster von zwei Jahren. Ab Werk ohne Namen; `names=1` nimmt Mieter und Notizen in die Beschreibung auf.
 // Ein Objekt, das sich nicht rechnen lässt (Durchsicht M1, etwa ein Mietverhältnis ohne Einzug), fällt heraus und steht
@@ -3418,7 +3436,7 @@ const API_SOURCE: Source = {
   // Mietkonto und Kautionen
   ledger: {},
   // Fristen, Hinweise und Berichte
-  reports: {},
+  reports: { deadlines: deadlinesForApi, cashFlow: async (propertyId) => (await propertyReturnAnswer(propertyId)).cash },
 }
 app.use('/api/v1', apiRouter({ source: API_SOURCE, callerOf: ACCESS_KEYS.callerOf, version: APP_VERSION }))
 
@@ -6029,9 +6047,9 @@ app.get('/api/rent-history', async (req, res) => {
 
 // Rendite und Geldfluss (#1148, Berichte): je Kalenderjahr die vereinbarte Kaltmiete und der Kaufpreis, auf den sie sich bezieht
 // (propertyReturn.ts), dazu der Geldfluss aus dem Bericht der Steuer (cashFlow.ts) mit den Raten der Darlehen (loanFlow.ts). Nur lesend; geteilt und über Objekte addiert wird in shared/propertyReturn.ts, die Datei schreibt die Seite.
-app.get('/api/property-return', async (req, res) => {
+// Eine Funktion für die Route und die Schnittstelle (#1244).
+async function propertyReturnAnswer(propertyId: string): Promise<PropertyReturn> {
   const { property, stock, loans, decisions } = await readData(async (db) => {
-    const propertyId = await propertyOf(db, req)
     const property = (await readProperties(db)).find((p) => p.id === propertyId)
     if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
     // Alle Darlehen: Eine Ablösung nennt das neue auch, wenn es zu einem anderen Objekt gehört
@@ -6041,7 +6059,10 @@ app.get('/api/property-return', async (req, res) => {
   const flow = cashFlowOf({ source: stock, propertyId: property.id, today: day, loans, decisions, reportOf: (year) => taxReportOf(stock, property.id, year) })
   const data = propertyReturnOf({ property, snapshot: snapshotFor(stock, property.id, calendarYearPeriod(Number(day.slice(0, 4)))), today: day, ownCosts: flow.ownCosts })
   const loanEnds = loanFixedEndsOf(loans, property.id, day)
-  res.json({ ...data, cash: flow.years, ...(loanEnds.length > 0 ? { loanEnds } : {}) } satisfies PropertyReturn)
+  return { ...data, cash: flow.years, ...(loanEnds.length > 0 ? { loanEnds } : {}) }
+}
+app.get('/api/property-return', async (req, res) => {
+  res.json(await propertyReturnAnswer(await readData((db) => propertyOf(db, req))))
 })
 
 // ---------- Belege & KI-Auswertung ----------

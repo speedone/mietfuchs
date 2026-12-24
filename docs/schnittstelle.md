@@ -107,7 +107,18 @@ die Belegdatei nie.
 
 <!-- Mietkonto und Kautionen: Tabelle hier -->
 
-<!-- Fristen, Hinweise und Berichte: Tabelle hier -->
+Fristen, Hinweise und Berichte:
+
+| Adresse unter `/api/v1` | Inhalt |
+| --- | --- |
+| `/properties/{propertyId}/deadlines` | Was ansteht oder überfällig ist, wie „Demnächst fällig“: 90 Tage voraus, mit `?days=730` zwei Jahre |
+| `/properties/{propertyId}/settlements/{period}/notices` | Hinweise zu einer Abrechnung, je mit der Stelle, auf die sie sich beziehen |
+| `/properties/{propertyId}/vacancy/{year}` | Belegung heute, dazu vermietete und leer stehende Tage des Jahres und die geschätzte entgangene Miete |
+| `/properties/{propertyId}/cash-flow` | Einnahmen und Ausgaben je Kalenderjahr nach dem Tag der Zahlung, brutto, mit Zinsen und Tilgung laut Bank |
+
+Was `date` bei einer Frist bedeutet, sagt `dateMeaning`: `due` bis dahin zu tun, `ends` eine Frist endet, `from` ab dann möglich,
+`since` offen seit. Der Geldfluss ist kein steuerlicher Überschuss. Steht dort `null` statt einer Zahl, ist sie unbekannt und
+nicht 0.
 
 `{period}` ist der Monat, in dem der Zeitraum beginnt (`2025-01`). Beträge sind ganze Zahlen in Cent, Tage `JJJJ-MM-TT`.
 `balanceCents` ist das Ergebnis eines Mieters: positiv ein Guthaben, negativ eine Nachzahlung.

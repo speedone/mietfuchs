@@ -122,7 +122,7 @@ function draftReasonsOf(s: Figures, notices: readonly Notice[], { period, today,
   }
   return DraftReasonSchema.options.filter((r) => found[r])
 }
-async function standOf(input: { propertyId: string, period: string }, caller: Caller, source: Source): Promise<Stand> {
+export async function standOf(input: { propertyId: string, period: string }, caller: Caller, source: Source): Promise<Stand> {
   const stock = await source.stock()
   const property = propertyFor(stock, caller, input.propertyId)
   const resolved = resolvePeriodParam(rulesOf(property), input.period)
