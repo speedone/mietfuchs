@@ -6,13 +6,13 @@
 // - Passt eine Ablösung zum eingetragenen Ende (bis 31 Tage davor oder danach), ist es damit zu Ende, auch gegen die Schätzung.
 // - Sonst beendet eine Ablösung es nur, wenn sie deckt, was laut Schätzung offen war. Deckt sie nur einen Teil, läuft es weiter,
 //   und Bericht und Karte nennen das in jedem Jahr danach. Ohne Schätzung gilt sie als vollständig; liegt sie weit unter der
-//   letzten bekannten Schuld, fragt der Bericht jedes Jahr nach, bis ein Ende oder eine Restschuld eingetragen ist (`openPayoff`).
+//   letzten bekannten Schuld oder ist danach noch eine Zahlung eingetragen, fragt der Bericht jedes Jahr nach, bis ein Ende oder eine Restschuld eingetragen ist (`openPayoff`).
 // - Kam die Ablösung mehr als 31 Tage nach dem eingetragenen Ende, besteht es bis zu ihr.
 // - Eine Schätzung allein beendet nichts: Sagt sie „getilgt“, wird weiter nach dem Wert der Bank gefragt.
 //
 // Alle Fälle stehen als Wahrheitstabelle in client/src/loanLife.test.ts.
-import { estimateLoanBalance, estimateLoanYears, payoffDoubtText, payoffShortText, type LoanEstimate, type LoanEstimateGap, type LoanSettled } from './loanEstimate.ts'
-import { openBalance, owedFrom, paidOffLate } from './loans.ts'
+import { estimateLoanBalance, estimateLoanYears, payoffDoubtText, payoffLaterText, payoffShortText, type LoanEstimate, type LoanEstimateGap, type LoanSettled } from './loanEstimate.ts'
+import { matchesEnd, openBalance, owedFrom, paidOffLate } from './loans.ts'
 import type { Loan } from './types.ts'
 
 export type LoanSpan = Pick<Loan, 'amountCents' | 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'years' | 'repayments' | 'terms'>
@@ -73,23 +73,27 @@ function knownDebt(loan: LoanSpan, date: string): number | null {
 }
 
 // Was zu einer Ablösung in diesem Jahr noch offen ist, sonst `null`. `short`: Laut Schätzung deckt sie nur einen Teil, das Darlehen
-// läuft weiter. `doubt`: Es gilt als abgelöst, der Betrag liegt aber unter drei Vierteln der letzten bekannten Schuld. Ein
-// passendes Ende oder eine Restschuld laut Bank vom Jahr der Ablösung an beantwortet beides.
-export type OpenPayoff = { kind: 'short' | 'doubt'; date: string }
+// läuft weiter. `doubt`: Es gilt als abgelöst, der Betrag liegt aber unter drei Vierteln der letzten bekannten Schuld.
+// `later`: Es gilt als abgelöst, danach ist aber noch eine Tilgung oder Zahlung eingetragen, gleich wie hoch die Ablösung war. Ein
+// passendes Ende oder eine Restschuld laut Bank vom Jahr der Ablösung an beantwortet alles; eine Null gilt erst ab ihrem Jahr.
+export type OpenPayoff = { kind: 'short' | 'doubt' | 'later'; date: string }
 export function openPayoff(loan: LoanSpan, year: number): OpenPayoff | null {
   const { settled, short } = payoffOf(loan)
-  const date = short ?? (settled?.measured === false ? settled.date : null)
+  const date = short ?? settled?.date ?? null
   // Nach dem Ende ohne Ablösung erst spät und nur zum Teil bezahlt: Dann fehlen die Werte schon seit dem Ende
   const from = short !== null && loan.endsOn !== null && loan.endsOn < short ? loan.endsOn : date
-  if (date === null || from === null || year < yearOf(from) || loan.years.some((y) => y.year >= yearOf(date) && y.balanceCents !== null)) return null
+  if (date === null || from === null || year < yearOf(from) || loan.years.some((y) => y.year >= yearOf(date) && y.balanceCents !== null && (y.year <= year || openBalance(loan, y) > 0))) return null
   if (short !== null) return loanExistedIn(loan, year) ? { kind: 'short', date } : null
   // Mit einem späteren Ende sagt der Vermieter selbst, von wann an nichts mehr offen ist
   if (loan.endsOn !== null && loan.endsOn >= date && year > yearOf(loan.endsOn)) return null
+  if (loan.endsOn !== null && matchesEnd(loan.endsOn, date)) return null
+  if (loan.repayments.some((r) => r.date > date) || loan.years.some((y) => y.year > yearOf(date) && (y.principalCents ?? 0) > 0)) return { kind: 'later', date }
+  if (settled?.measured !== false) return null
   const debt = knownDebt(loan, date)
   const paid = loan.repayments.reduce((a, r) => (r.kind === 'payoff' && r.date === date ? a + r.amountCents : a), 0)
   return debt !== null && paid * 4 < debt * 3 ? { kind: 'doubt', date } : null
 }
-export const openPayoffText = (p: OpenPayoff): string => (p.kind === 'short' ? payoffShortText : payoffDoubtText)(p.date)
+export const openPayoffText = (p: OpenPayoff): string => ({ short: payoffShortText, doubt: payoffDoubtText, later: payoffLaterText })[p.kind](p.date)
 
 // Das Ende der Zinsbindung, nach dem noch etwas zu regeln ist: das der jüngsten Stufe mit einer Angabe. `null`, wenn das
 // Darlehen bis dahin endet oder schon eine Stufe danach eingetragen ist (die Anschlussfinanzierung steht dann fest).

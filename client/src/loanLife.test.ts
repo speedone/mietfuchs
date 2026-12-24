@@ -37,7 +37,7 @@ const CONFLICT = /nach dem „Ende des Darlehens“|deckt nur einen Teil|Laut Ba
 function stateOf(l: Loan, year: number): string {
   const r = report(l, year, true)
   const said = r.notes.join(' ')
-  if (missingYearValues(l, year).length === 0) return said.includes('weit unter der letzten bekannten Schuld') ? 'F' : '-'
+  if (missingYearValues(l, year).length === 0) return said.includes('gilt seitdem trotzdem als abgelöst') ? 'F' : '-'
   if (r.after?.origin === 'estimate') return said.includes('deckt nur einen Teil') ? 'T' : 's'
   return CONFLICT.test(said) ? '!' : '?'
 }
@@ -117,7 +117,7 @@ teilweise | offen vor | ?T--- | ??--- | ?TTTT | ??FFF
 teilweise | null im | s?--- | ??--- | s?--- | ??---
 teilweise | eine Rate im | s?--- | ??!!! | s?sss | ?????
 teilweise | offen im | s?!!! | ??!!! | s?sss | ?????
-teilweise | null nach | ss--- | ??--- | ss?-- | ??---
+teilweise | null nach | sT--- | ??--- | sT?-- | ??---
 teilweise | offen nach | s!?!! | ?!?!! | ss?ss | ?????
 spät | keine | s!!!- | ?!!!- | ssss- | ????-
 spät | null vor | ?---- | ?---- | ?---- | ?----
@@ -181,6 +181,18 @@ test('Wahrheitstabelle: Alter des Bankwerts und Tilgungstempo', () => {
     return [tempo, age ?? 'keiner', ...cells].join(' | ')
   }))
   expect(got).toEqual(TEMPO_TABLE.trim().split('\n'))
+})
+
+test('Zahlung nach der Ablösung: gefragt wird auch bei einem passenden Betrag, bis ein passendes Ende eingetragen ist', () => {
+  const paid = payoff('2023-07-10', 28_000_000)
+  const extra: LoanRepayment = { ...payoff('2025-03-01', 500_000), kind: 'extra' }
+  for (const known of [true, false]) for (const x of [
+    { repayments: [paid, extra] }, { repayments: [paid], years: [{ year: 2025, interestCents: null, principalCents: 500_000, balanceCents: null }] },
+  ]) {
+    const l = loanOf({ terms: terms(known), ...x })
+    expect(YEARS.map((y) => openPayoff(l, y)?.kind ?? null)).toEqual([null, 'later', 'later', 'later', 'later'])
+    expect(openPayoff({ ...l, endsOn: '2023-07-10' }, 2026)).toBeNull()
+  }
 })
 
 test('Zufall: Bericht, Jahrestabelle, Karte und Erinnerung sind sich in jedem Jahr einig', () => {
