@@ -665,7 +665,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
 11. **Berichte** (eigener Eintrag in der Seitenleiste, mit einer Linie unter „Haus & Verträge“ abgesetzt, [#1099](https://github.com/speedone/mietfuchs/issues/1099)): Die Seite
    ordnet die Berichte nach Fragen, etwa „Was kostet mein Haus?“, „Was ergibt die Abrechnung?“ oder „Wie ist belegt?“.
    Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten zum Vorjahr, Kosten je Wohnung, Verbrauch je Wohnung, Zähler, Ergebnis je Mieter,
-   offene Posten, Mieteinnahmen, Nachzahlungen und Guthaben, Kautionen, Mieterhöhungen, Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
+   offene Posten, Mieteinnahmen, Nachzahlungen und Guthaben, Kautionen, Mieterhöhungen, Rendite und Geldfluss, Belegung, Müllmeldung, Leerstand, Objektvergleich, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
    Oben hat jeder Bericht dieselbe Leiste ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten
    wählst du eines, mehrere oder alle, dazu das Jahr (in den Berichten über mehrere Jahre alle, die letzten fünf, eins oder „Von … bis
@@ -834,7 +834,7 @@ mit Einliegerwohnung, das Mehrfamilienhaus, die vermietete Eigentumswohnung mit
 Hausgeldabrechnung, mehrere Objekte, das Haus mit Laden, Praxis oder Büro, den Laden mit Umsatzsteuer, Garage oder Stellplatz, Pauschale oder Inklusivmiete, die
 fertige Abrechnung eines Messdienstes, CO₂-Kosten aufteilen, Heizkosten selbst abrechnen,
 Brennstoff mit Tank oder Lager, Kesseltausch und mehrere Heizungen, den Abrechnungszeitraum Mai
-bis April, den Mieterwechsel mit Leerstand, die Kaution vom Eingang bis zum Auszug, die Ratenzahlung, die Meldungen der Mieter, den Kontoauszug
+bis April, den Mieterwechsel mit Leerstand, die Kaution vom Eingang bis zum Auszug, die Ratenzahlung, die Meldungen der Mieter, das Darlehen, den Kontoauszug
 mit dem Zuordnen der Mieteingänge, das Einlesen von Zählerständen aus einer Tabelle, die Anmeldung mit Passwort im Netz und das
 Programmfenster, das sich mit einem Mietfuchs im Heimnetz verbindet. Jede nennt, ob sie auf
 dich zutrifft, die Schritte mit einem Knopf zur passenden Seite, ein nachgerechnetes Beispiel, die
@@ -904,10 +904,10 @@ vermietet, merkt davon nichts.
 
 Je Position lässt sich die Verteilbasis auf bestimmte Wohnungen eingrenzen (z. B. Aufzug nur für
 die oberen Etagen). Korrekturen der tatsächlich gezahlten Vorauszahlungen (z. B. ausgefallene
-Zahlung) direkt in der Abrechnung über „✎ anpassen".
+Zahlung) direkt in der Abrechnung über „✎ anpassen“.
 
 Zeiträume ohne Mieter (Leerstand), der Anteil selbstgenutzter Wohnungen und von Mietverhältnissen
-mit Pauschale oder Inklusivmiete sowie Positionen „Nicht umlagefähig" trägt der Vermieter. Alle
+mit Pauschale oder Inklusivmiete sowie Positionen „Nicht umlagefähig“ trägt der Vermieter. Alle
 Beträge werden intern in Cent gerechnet und centgenau verteilt (Hare-Verfahren).
 
 Eine Kostenposition gehört zu dem Abrechnungszeitraum, dem sie beim Erfassen zugeordnet wird;

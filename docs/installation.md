@@ -400,7 +400,7 @@ Geräte ab und nennt im Konsolenfenster einen neuen Code; die Daten bleiben.
 Beim ersten Start meldet sich das Betriebssystem, weil die Datei nicht kostenpflichtig
 signiert ist:
 
-- **Windows:** „Der Computer wurde durch Windows geschützt" → *Weitere Informationen* →
+- **Windows:** „Der Computer wurde durch Windows geschützt“ → *Weitere Informationen* →
   *Trotzdem ausführen*. Ohne diese Warnung geht es über den
   [Microsoft Store](#windows-aus-dem-microsoft-store-empfohlen).
 - **macOS:** der erste Start wird blockiert: Dialog schließen, dann in
@@ -440,7 +440,7 @@ und `aarch64` statt `x86_64`.
 
 Ein Klick im Startmenü startet Mietfuchs und öffnet den Browser; ein Konsolenfenster gibt es
 dabei nicht. Beim ersten Start öffnet der Browser die Einrichtung eines Passworts mit dem Code schon
-eingetragen, wie bei der [Programmdatei](#bisherige-programmdatei-ohne-installation). Zum Beenden dient der Knopf **„Mietfuchs beenden"** unten in der Seitenleiste. Ein
+eingetragen, wie bei der [Programmdatei](#bisherige-programmdatei-ohne-installation). Zum Beenden dient der Knopf **„Mietfuchs beenden“** unten in der Seitenleiste. Ein
 zweiter Klick im Menü holt einfach die laufende Oberfläche nach vorn.
 
 **Mit welchem Browser:** Ohne weitere Angabe öffnet sich Mietfuchs im Standardbrowser deines Systems.

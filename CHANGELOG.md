@@ -51,19 +51,20 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ist, auch Einwendungen, überfällige Prüfungen und Termine; darunter Eckdaten, Notiz, Verlauf und Dokumente. Beim Mieter kommt die Kaution
   dazu, bei der Wohnung ihre Mieter, Zimmer, Schlüssel, Zähler mit letzter Ablesung und Ausstattung, beim Objekt alle
   Einheiten mit ihren Mietern. Jede Zeile führt dorthin, wo Sie den Eintrag bearbeiten, und im selben Fenster geht es von einer
-  Akte zur anderen. Anklickbar sind die Namen im Mietkonto, in den Stammdaten, bei Kautionen, Meldungen und in Berichten und die
+  Akte zur anderen. Anklickbar sind die Namen im Mietkonto, in der Abrechnung, in den Stammdaten, bei Kautionen, Meldungen und in Berichten und die
   Spalte „Wo“ in „Ausstattung & Wartung“; in den Unterlagen steht „Akte öffnen“ am Ordner, und auch die Suche öffnet jetzt die
   Akte statt des Formulars ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
 - Versand der Abrechnung je Mieter: Bekommt ein Mieter seine Abrechnung an einem anderen Tag als die übrigen oder noch
   gar nicht, etwa weil nach dem Auszug die Anschrift fehlt, tragen Sie das nach dem Abschluss mit „Versand …“ in seiner
   Zeile ein, auf Wunsch auch, wie sie zugestellt wurde. „Demnächst fällig“, Cockpit und Kalender lassen die
-  Abrechnungsfrist (§ 556 Abs. 3 BGB) offen, bis jeder Mieter ein Versanddatum hat, und nennen, wer noch fehlt; die
+  Abrechnungsfrist (§ 556 Abs. 3 BGB) offen, bis jeder Mieter ein Versanddatum hat, und nennen, wer noch fehlt, ebenso „Was
+  offen bleibt“ beim Archivieren; die
   Einwendungsfrist, offene Posten und der Tag einer Aufrechnung rechnen mit dem Datum des Mieters. Das gilt auch für die
   getrennte Heizkostenabrechnung. Geht alles am selben Tag hinaus, bleibt es bei dem einen Datum
   ([#699](https://github.com/speedone/mietfuchs/issues/699)).
 - Einwendungen gegen die Abrechnung: Widerspricht ein Mieter, tragen Sie auf der Seite Abrechnung ein, wann seine
-  Einwendung einging, ob sie offen oder erledigt ist, und auf Wunsch eine Notiz. Offene stehen im Cockpit und unter
-  „Demnächst fällig“, auch nachdem Sie die Abrechnung wieder geöffnet haben; der Verlauf in der Akte des Mieters nennt auch
+  Einwendung einging, ob sie offen oder erledigt ist, und auf Wunsch eine Notiz. Offene stehen im Cockpit, unter
+  „Demnächst fällig“ und beim Archivieren des Objekts unter „Was offen bleibt“, auch nachdem Sie die Abrechnung wieder geöffnet haben; der Verlauf in der Akte des Mieters nennt auch
   die erledigten. Kam eine Einwendung nach dem Ende der
   Einwendungsfrist, nennt Mietfuchs sie vermutlich verspätet, mit der Ausnahme aus § 556 Abs. 3 Satz 6 BGB; fällt das Ende
   auf ein Wochenende oder einen Feiertag, erst nach dem nächsten Werktag. An den Beträgen ändert ein
@@ -137,8 +138,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1253](https://github.com/speedone/mietfuchs/issues/1253)).
 - Neuer Bericht „Zähler“: Er listet alle Zähler eines oder mehrerer Objekte, getrennt nach Zählerart, mit Zählernummer, Zuordnung und
   letztem Stand samt Datum. Mit den Filtern „Hauptzähler“ und „Zähler leerer Wohnungen“ zusammen sehen Sie nur, was meist Sie selbst
-  melden; „Zähler für einen Teil des Hauses“, etwa den Allgemeinstrom, wählen Sie dazu. Zum Ablesen drucken Sie auf Wunsch zwei leere Spalten für Datum und neuen Stand mit. Druck, PDF, CSV-Datei und gespeicherte
-  Ansichten gibt es wie bei den anderen Berichten ([#1262](https://github.com/speedone/mietfuchs/issues/1262)).
+  melden; „Zähler für einen Teil des Hauses“, etwa den Allgemeinstrom, wählen Sie dazu. Zum Ablesen drucken
+  Sie auf Wunsch zwei leere Spalten für Datum und neuen Stand mit. Druck, PDF, CSV-Datei und gespeicherte Ansichten gibt es wie bei den anderen Berichten ([#1262](https://github.com/speedone/mietfuchs/issues/1262)).
 - Marktlokation am Stromzähler: Auf der Seite „Zähler“ tragen Sie, wenn Sie möchten, die elfstellige Nummer von der Stromrechnung
   ein. Sie steht in der Liste, im Druck, als letzte Spalte der CSV-Datei und in der Suche. Stimmt die Prüfziffer nicht, weist
   Mietfuchs darauf hin und speichert trotzdem. Beim Zählerwechsel bleibt die Nummer, denn sie gehört zur Verbrauchsstelle;
@@ -165,11 +166,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kurz nach Mitternacht (im Winter bis 1 Uhr, im Sommer bis 2 Uhr) hielt Mietfuchs an vielen Stellen noch den Vortag für
   heute. Eine am neuen Tag erledigte Prüfung oder Arbeit wies es als „in der Zukunft“ ab, eine Rechnung mit Umsatzsteuer
   und „abgeschlossen am“ trugen das Datum des Vortags, und am 1. Januar galt die Abrechnungsfrist noch nicht als
-  abgelaufen. Jetzt zählt überall die Ortszeit des Rechners. Die Beträge abgeschlossener Abrechnungen ändern sich nicht. Das Docker-Image rechnet dafür mit deutscher Zeit; eine andere stellen Sie mit der Umgebungsvariablen `TZ` ein
+  abgelaufen. Jetzt zählt überall die Ortszeit des Rechners. Die Beträge abgeschlossener Abrechnungen ändern sich nicht. Das
+  Docker-Image rechnet dafür mit deutscher Zeit; eine andere stellen Sie mit der Umgebungsvariablen `TZ` ein
   ([#1231](https://github.com/speedone/mietfuchs/issues/1231)).
-- Objekt archivieren: „Was offen bleibt“ nennt jetzt auch offene Einwendungen, noch nicht versandte getrennte
-  Heizkostenabrechnungen und die Mieter, an die eine Abrechnung noch nicht versandt ist. Ein offener Posten sagt, aus welcher
-  Abrechnung er stammt. Lässt sich die Liste nicht laden, steht dort eine Fehlermeldung statt „Nichts Offenes gefunden.“
+- Objekt archivieren: „Was offen bleibt“ nennt jetzt auch noch nicht versandte getrennte Heizkostenabrechnungen, und ein
+  offener Posten sagt, aus welcher Abrechnung er stammt. Lässt sich die Liste nicht laden, steht dort eine Fehlermeldung statt „Nichts Offenes gefunden.“
   ([#1230](https://github.com/speedone/mietfuchs/issues/1230)).
 - „Stand des Mietverhältnisses“ und die Warnung beim Verrechnen der Kaution: Eine nicht gezahlte Vorauszahlung, die ganz
   oder zum Teil schon im Ergebnis einer Abrechnung steckt, zählt nicht mehr zusätzlich als offene Miete
