@@ -276,6 +276,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappen Sie die erledigten auf,
   kommen sie mit. Suche und Filter finden sie weiterhin
   ([#1221](https://github.com/speedone/mietfuchs/issues/1221)).
+- Stammdaten, Mietverhältnisse: „Bearbeiten“ und „Mehr“ standen ohne Abstand nebeneinander.
 
 ## [0.28.0] – 2026-12-23
 

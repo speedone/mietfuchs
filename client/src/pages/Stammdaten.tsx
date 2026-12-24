@@ -1106,7 +1106,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       <td className="actions no-print">
         {/* #765, Punkt 6: Bearbeiten bleibt als Knopf, die seltenen Aktionen stehen im Menü „Mehr“ (tenancyActions.ts) */}
         <div className="cell-actions">
-        <span className="nowrap">
+        <span className="flex gap-2 nowrap">
         <button className="btn small secondary" data-tenancy-edit
           aria-label={`Mietverhältnis bearbeiten: ${t.tenantName}`}
           onClick={() => {
