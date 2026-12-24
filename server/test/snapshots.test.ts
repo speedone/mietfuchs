@@ -117,6 +117,7 @@ test('Sicherungspunkte: Versionen je Schritt aus den veröffentlichten Versionen
   assert.equal(releaseStepsOf('0.26.0'), 150)
   assert.equal(releaseStepsOf('0.27.0'), 160)
   assert.equal(releaseStepsOf('0.28.0'), 166)
+  assert.equal(releaseStepsOf('0.29.0'), 183)
   assert.ok(RELEASE_STEPS.every((r) => r.steps <= count))
 })
 
