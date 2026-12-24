@@ -11922,7 +11922,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Ein Kürzungsrecht je Mieter, nicht je Monat (Prüfung M3); nur für die Mieter, die über die Anlage abgerechnet werden.
     const affected = billed.filter((id) => !months || open.some((o) => o.tenancyIds.includes(id)))
     const flatKnown = uninformed.filter((t) => remoteOf(t.unitId) === 'yes')
-    const flatNames = flatKnown.length > 0 ? andList(flatKnown.map((t) => `${t.tenantName} (${t.unit.name})`)) : 'einem Teil der Mieter'
+    const flatNames = flatKnown.length === 0
+      ? 'einem Teil der Mieter'
+      : `${andList(flatKnown.map((t) => `${t.tenantName} (${t.unit.name})`))}${flatKnown.length < uninformed.length ? ' und möglicherweise weiteren Mietern' : ''}`
     const caseByCase = partlyRemote || unitDevices.some((m) => m.remoteReadable !== true && !(allRemote && m.remoteReadable !== false))
       ? `${REASON}Sind im Haus nur einige Geräte fernablesbar, ist nach der Verordnungsbegründung im Einzelfall zu prüfen, ob die monatliche Information möglich und zumutbar ist (BR-Drs. 643/21, S. 18). `
       : ''

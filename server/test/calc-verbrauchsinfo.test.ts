@@ -295,3 +295,11 @@ test('Nur Pauschalen: Ein ausdrückliches Nein am Zähler geht „alle fernables
   assert.match(nurA, /mit Mieter A \(A\) ist.*im Einzelfall zu prüfen/s)
   assert.doesNotMatch(nurA, /Mieter B/)
 })
+
+test('„Teilweise“ mit einem ausdrücklichen Ja: Mieter ohne Angabe am Gerät bleiben nicht ungenannt', () => {
+  const teils = pauschal(fern(beispiel({ plant: { devicesRemote: 'partial' } }), ['wz-a', 'xw-a']))
+  assert.match(einziger(teils), /mit Mieter A \(A\) und möglicherweise weiteren Mietern ist für Heizung/)
+  // Tragen alle übrigen Geräte ein ausdrückliches Nein, bleibt es bei Mieter A.
+  const klar: Snapshot = { ...teils, meters: teils.meters.map((m) => (m.unitId === 'b' || m.unitId === 'c' ? { ...m, remoteReadable: false } : m)) }
+  assert.match(einziger(klar), /mit Mieter A \(A\) ist für Heizung/)
+})
