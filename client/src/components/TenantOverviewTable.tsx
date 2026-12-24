@@ -4,24 +4,25 @@
 import { fmtEuro } from '../api'
 import type { OverviewSums } from '../../../shared/tenantOverview.ts'
 import { resultText } from '../settlementOverview'
-import { NO_VALUE, type RowView } from '../tenantOverviewView'
-import { blockFoot, blockFootLabel, prepaymentLines, RESULT_SUM_COLUMNS, type ResultsBlock, type ResultsSummary, type ResultsView } from '../tenantResultsView'
+import { NO_VALUE } from '../tenantOverviewView'
+import { blockFoot, blockFootLabel, prepaymentLines, RESULT_SUM_COLUMNS, type ResultsBlock, type ResultsRow, type ResultsSummary, type ResultsView } from '../tenantResultsView'
+import { TenantName } from '../tenancyFileContext'
 import Table from './Table'
 
 const COLUMNS = 6
 
-function Row({ r }: { r: RowView }) {
+function Row({ r }: { r: ResultsRow }) {
   if (!r.settled) {
     return (
       <tr>
-        <td>{r.tenant}<div className="cell-sub">{r.unit}</div></td>
+        <td><TenantName tenancyId={r.tenancyId} name={r.tenant} propertyId={r.propertyId} /><div className="cell-sub">{r.unit}</div></td>
         <td colSpan={COLUMNS - 1} data-label="">{r.reason}</td>
       </tr>
     )
   }
   return (
     <tr>
-      <td>{r.tenant}<div className="cell-sub">{r.unit}</div>{r.source !== null && <div className="cell-sub">{r.source}</div>}</td>
+      <td><TenantName tenancyId={r.tenancyId} name={r.tenant} propertyId={r.propertyId} /><div className="cell-sub">{r.unit}</div>{r.source !== null && <div className="cell-sub">{r.source}</div>}</td>
       <td data-label="Zeitraum">{r.period}{r.periodNote !== null && <div className="cell-sub">{r.periodNote}</div>}</td>
       <td className="num" data-label="Kosten">{r.costs}</td>
       <td className="num wraps" data-label="Vorauszahlungen">{r.prepayments}{r.prepaymentNote !== null && <div className="cell-sub">{r.prepaymentNote}</div>}</td>

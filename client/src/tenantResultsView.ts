@@ -13,6 +13,8 @@ import type { PrintColumn, PrintList, PrintSection } from './printList'
 // `parts`: je Abrechnungszeitraum, der im Jahr beginnt, einer (nach einer Umstellung zwei); `tenancies`: Nutzungsart und Fläche
 // der Einheit von heute je Mietverhältnis
 export type ResultsPart = { id: string; name: string; parts: readonly OverviewPart[]; tenancies: ReadonlyMap<string, UnitFacts> }
+// `tenancyId` und `propertyId`: die Akte des Mieters, die sein Name öffnet
+export type ResultsRow = RowView & { tenancyId: string; propertyId: string }
 export type ResultsBlock = {
   key: string
   title: string | null
@@ -22,7 +24,7 @@ export type ResultsBlock = {
   remarks: string[]
   // Der Satz statt der Tabelle
   empty: string | null
-  rows: RowView[]
+  rows: ResultsRow[]
   sums: OverviewSplitSums
 }
 // Eine Übersicht vor den Gruppen: Beschriftung und sechs Zahlen je Zeile (`RESULT_SUM_COLUMNS`)
@@ -101,9 +103,10 @@ export function resultsView(given: readonly ResultsPart[], filter: ReportFilter,
 
   const remarksOf = (p: OverviewPart): string[] => [...(p.deviation !== null ? [p.deviation] : []), ...p.problems.map((t) => `Nicht lesbar: ${t}`)]
   // Zeilen mehrerer Abrechnungen in einer Tabelle nennen Objekt und Stand selbst
-  const mixedRow = (x: Shown, r: OverviewRow, i: number): RowView => {
+  const fileOf = (x: Shown, r: OverviewRow) => ({ tenancyId: r.tenancyId, propertyId: x.id })
+  const mixedRow = (x: Shown, r: OverviewRow, i: number): ResultsRow => {
     const v = rowView(r, `${x.id}|${x.part.period?.key ?? ''}|${r.tenancyId}|${i}`)
-    const place = several ? { unit: `${x.name} · ${v.unit}` } : {}
+    const place = { ...fileOf(x, r), ...(several ? { unit: `${x.name} · ${v.unit}` } : {}) }
     return v.settled && r.settled && v.periodNote === null ? { ...v, ...place, periodNote: standShort(r.state) } : { ...v, ...place }
   }
   const mixed = (key: string, title: string | null, keep: (r: OverviewRow, x: Shown) => boolean): ResultsBlock => {
@@ -122,7 +125,7 @@ export function resultsView(given: readonly ResultsPart[], filter: ReportFilter,
       empty: p.period === null ? `Für „${x.name}“ beginnt im Jahr ${year} kein Abrechnungszeitraum, deshalb gibt es hier keine Abrechnung.`
         : p.rows.length > 0 || p.problems.length > 0 ? null
           : narrowed ? 'Zu dieser Auswahl gibt es keine Abrechnung.' : `Für „${x.name}“ gibt es im Zeitraum ${p.period.label} keine Mietverhältnisse und damit keine Abrechnung.`,
-      rows: p.rows.map((r, i) => rowView(r, `${r.tenancyId}|${i}`)), sums: p.sums,
+      rows: p.rows.map((r, i) => ({ ...rowView(r, `${r.tenancyId}|${i}`), ...fileOf(x, r) })), sums: p.sums,
     }
   }
   const perPart = grouping === 'property' || (grouping === 'none' && !several)

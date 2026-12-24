@@ -7,6 +7,7 @@ import { PeriodProvider } from '../period'
 import type { LetterTemplates, Settings, Settlement, Statement, Tenancy } from '../types'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
+import { TenancyFileHost, type FileTarget } from '../tenancyFileContext'
 import Abrechnung from './Abrechnung'
 import { DEFAULT_LETTER_TEXTS, adjustFromFor, lettersOf } from '../../../shared/letter.ts'
 import { monthLabel } from '../monthText'
@@ -1010,4 +1011,14 @@ test('#1081: Titel „Betriebskosten …, darin“ aus 0.25.0: Anlage wie damals
   settlement = { ...settlement, closed: closedAt, mietfuchsVersion: '0.25.0', letters: withFrozenTitle(DARIN) }
   expect(await attachmentCaption()).toMatch(new RegExp(`^Anlage 1 zur Nebenkostenabrechnung ${YEAR}: `))
   expect(await printTitle()).toBe(`${DARIN} EG Meier`)
+})
+
+test('„Abrechnungen je Mieter“: der Name des Mieters öffnet seine Akte, wie in den Berichten (#1168)', async () => {
+  const opened: (FileTarget | null)[] = []
+  render(<PeriodProvider><PropertyProvider><UIProvider><TenancyFileHost target={null} onTarget={(t) => opened.push(t)} onJump={() => {}}>
+    <Abrechnung settings={SETTINGS} units={[]} tenancies={TENANCIES} reload={async () => {}} />
+  </TenancyFileHost></UIProvider></PropertyProvider></PeriodProvider>)
+  const table = await screen.findByRole('table', { name: 'Abrechnungen je Mieter' }, SLOW)
+  fireEvent.click(within(table).getByRole('button', { name: 'Meier, Akte öffnen' }))
+  expect(opened).toEqual([{ tenancyId: 't1', propertyId: 'objekt-1', name: 'Meier' }])
 })
