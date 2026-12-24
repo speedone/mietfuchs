@@ -2,12 +2,24 @@
 // dessen Monaten und die Suche danach.
 import { describe, expect, it } from 'vitest'
 import { localSearch } from './globalSearch'
-import { rentElsewhereOffer, rentUnclaimedText, tileAmounts } from './ledgerView'
-import type { RentMonth } from './types'
+import { rentElsewhereOffer, rentMissingText, rentUnclaimedText, tileAmounts } from './ledgerView'
+import type { RentLedger, RentMonth } from './types'
 
 const T = [{ id: 'A', start: '2024-01-01', end: null }, { id: 'B', start: '2024-01-01', end: null }]
 const pay = (tenancyId: string, date: string) => ({ tenancyId, date, kind: 'rent', amountCents: 100000 })
 const TODAY = '2026-12-22'
+
+describe('rentMissingText (#1293)', () => {
+  const l = (year: number) => ({ year, rows: [{ arrearsCents: 100, months: [{ status: 'open' }] }] }) as unknown as RentLedger
+  it('nennt das Jahr ohne Mietzahlung, die Frage nach dem anderen Programm folgt ohne Wiederholung', () => {
+    expect(rentMissingText(l(2026), [pay('A', '2025-12-02')], TODAY)).toBe('Im Jahr 2026 ist in diesem Objekt noch keine Mietzahlung erfasst. Als Rückstand stehen hier deshalb auch alle fälligen Mieten dieses Jahres.')
+    expect(rentMissingText(l(2025), [pay('A', '2024-12-02')], TODAY)).toMatch(/^Im Jahr 2025 ist in diesem Objekt keine Mietzahlung/)
+    expect(rentMissingText(l(2026), [], TODAY)).toMatch(/^In diesem Objekt ist noch keine Miete erfasst\. Als Rückstand/)
+    expect(rentMissingText(l(2026), [pay('A', '2026-01-02')], TODAY)).toBeNull()
+    expect(rentElsewhereOffer(false, 100, [], T, TODAY, true)).toBe('Ziehen Sie die Mieten in einem anderen Programm ein?')
+    expect(rentElsewhereOffer(false, 100, [pay('A', '2025-06-02')], T, TODAY, true)).toBe('Ziehen Sie die Mieten jetzt in einem anderen Programm ein?')
+  })
+})
 
 describe('rentElsewhereOffer', () => {
   it('fragt ohne jede erfasste Miete und nach drei Monaten ohne Miete aller laufenden Mietverhältnisse', () => {

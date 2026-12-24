@@ -37,3 +37,11 @@ test('Belege: Zeile je Objekt mit offenen Einträgen im Eingang', () => {
   expect(inboxLine(1)).toBe('1 Eintrag im Eingang offen')
   expect(inboxLine(4)).toBe('4 Einträge im Eingang offen')
 })
+
+test('#1297: Möglicher Mehrbetrag im Cockpit ohne Betrag, auch ohne Rückstand, und nie gezählt', () => {
+  const gap = { from: '2024-01', to: '2024-12', possiblyMoreCents: 720000, end: null }
+  const rows = arrearsOf('p1', 'A', { ...ledger([row('t1', 'M', 'EG', 1000), row('t2', 'N', 'OG', 0)]), rentGaps: [{ ...gap, tenancyId: 't1', tenantName: 'M', unitName: 'EG' }, { ...gap, tenancyId: 't2', tenantName: 'N', unitName: 'OG' }] })
+  expect(rows.map((r) => [r.tenancyId, r.cents, r.more])).toEqual([['t1', 1000, true], ['t2', 0, true]])
+  expect(arrearsTotalText(rows)).toBe('1 Mietverhältnis mit Rückstand, zusammen 10,00\u00a0€; bei einem weiteren möglich.')
+  expect(arrearsTotalText(rows.slice(1))).toBe('Nach dem Mietkonto ist kein Mieter im Rückstand, es kann aber etwas offen sein.')
+})

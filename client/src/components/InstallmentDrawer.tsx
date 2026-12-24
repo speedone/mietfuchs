@@ -2,11 +2,12 @@
 // „+ Ratenvereinbarung anlegen“. Anlegen und „✎ Bearbeiten“ zeigen im selben Fenster das Formular (Logik in
 // installmentForm.ts); gelöscht wird nur dort („Löschen …“ im Fuß). Gedruckt wird der Ausdruck „Ratenzahlungsvereinbarung“
 // (InstallmentLetter.tsx). Den Stand je Rate rechnet der Server (GET /api/installment-plans), das Fenster rechnet nichts.
+import { ratePaidParts } from '../../../shared/installments.ts'
 import { useCallback, useEffect, useState } from 'react'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
-  ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, CAPPED_TEXT, NOTHING_TO_AGREE, RATE_STATE_LABELS, SUBJECT_LABELS, subjectLabel, differenceText, installmentBody,
-  installmentFormOf, lapsedText, newInstallmentForm, planSummary, rateStateTone, removeQuestion, suggestRates, targetCents, withDesignation, withSubject,
+  ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, CAPPED_TEXT, NOTHING_TO_AGREE, SUBJECT_LABELS, subjectLabel, differenceText, installmentBody,
+  installmentFormOf, lapsedText, newInstallmentForm, otherwiseText, planSummary, rateStateLabel, rateStateTone, removeQuestion, suggestRates, targetCents, withDesignation, withSubject,
   untrackedText, type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
 import { installmentLetterView } from '../installmentLetter'
@@ -242,12 +243,13 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
       {plans.map((p) => {
         const lapsed = lapsedText(p)
         const untracked = untrackedText(p)
+        const parts = ratePaidParts(p)
         return (
           <section key={p.id} className="field-group" aria-label={p.label}>
             <h4 className="m-0">{p.label}</h4>
             <p className="m-0">{planSummary(p)}</p>
             {p.acceleration && <p className="muted m-0">Mit Verfallklausel.</p>}
-            {p.capped && <NoticeBox level="warning" title="Vereinbarung prüfen" action={CAPPED_TEXT} />}
+            {p.capped && <NoticeBox level="warning" title="Vereinbarung prüfen" action={[otherwiseText(p), CAPPED_TEXT].filter((t) => t !== null).join(' ')} />}
             {untracked && <NoticeBox level="warning" title="Nicht mehr im Mietkonto geführt" action={untracked} />}
             {lapsed && <NoticeBox level="warning" title="Rate überfällig" action={lapsed} />}
             {/* Durchsicht C3: am Handy (unter 640 px) jede Rate als Karte, sonst rollte das schmale Fenster seitlich */}
@@ -262,8 +264,10 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
                     <tr key={k}>
                       <td data-label="Fällig am">{fmtDate(r.dueOn)}</td>
                       <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
-                      <td className="num" data-label="Gezahlt">{fmtEuro(r.paidCents)}</td>
-                      <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
+                      <td className="num" data-label="Gezahlt">{fmtEuro(parts[k]?.paid ?? 0)}
+                        {/* Unter dem Betrag statt als Spalte: sonst rollte die Tabelle im Fenster seitlich */}
+                        {(parts[k]?.otherwise ?? 0) > 0 && <><br /><span className="muted fine">anders erledigt:<br />{fmtEuro(parts[k]?.otherwise ?? 0)}</span></>}</td>
+                      <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{rateStateLabel(r.state, parts[k])}</span></td>
                       {onPay && <td className="actions">{payable && <button type="button" className="btn small secondary" disabled={printBusy || preparing !== null} onClick={() => void pay(p, k)}>{busy ? 'Wird vorbereitet …' : 'Zahlung erfassen'}<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
                     </tr>
                   )

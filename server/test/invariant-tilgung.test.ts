@@ -13,6 +13,7 @@ import { valueAt } from '../../shared/law/register.ts'
 import { STATE_CODES } from '../../shared/holidays.ts'
 import { allocateRentPayments, FUTURE_MONTHS, monthCoverage, openingBalance, type AllocationPayment, type AllocationSlice } from '../src/rentAllocation.ts'
 import type { SnapshotTenancy } from '../src/snapshot.ts'
+import { allocateRentPayments as allocateBefore } from '../testing/rentAllocationMain.ts'
 import { addMonths, makeRng, monthsBetween, randomRentStock } from '../testing/rentStock.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
@@ -184,6 +185,30 @@ test('Zehn-Tage-Regel (E8): die Januarmiete ist in jedem Land 1995 bis 2100 spä
     for (const state of [...STATE_CODES, null]) {
       const due = rentDueDate(`${year}-01`, state)
       assert.ok(due <= `${year}-01-${String(days).padStart(2, '0')}`, `${state ?? 'ohne Land'} ${year}: fällig am ${due}`)
+    }
+  }
+})
+
+// ---------- #1297: Kaltmiete erst ab einem späteren Monat eingetragen ----------
+
+// Dasselbe Mietverhältnis, die Staffeln erst ab `known` eingetragen
+const enteredFrom = (t: SnapshotTenancy, known: string): SnapshotTenancy => {
+  const cut = (s: readonly { from: string, monthlyCents: number }[]) => s.map((x) => (x.from < known ? { ...x, from: known } : x)).filter((x, i, all) => all.findLastIndex((y) => y.from === x.from) === i)
+  return { ...t, baseRents: cut(t.baseRents ?? []) }
+}
+
+test('#1297: Eine fehlende Kaltmiete ändert weder Teile noch Saldo: verteilt wird wie immer', () => {
+  for (const seed of seeds()) {
+    const stock = randomRentStock(makeRng(seed))
+    const known = addMonths(stock.tenancy.start.slice(0, 7), 1 + (seed % 14))
+    for (const [name, tenancy] of [['durchgehend', stock.tenancy], ['erst später', enteredFrom(stock.tenancy, known)]] as const) {
+      assert.deepEqual(allocateRentPayments(tenancy, stock.payments), allocateBefore(tenancy, stock.payments), `Startwert ${seed}, ${name}`)
+      for (const year of yearsOf(tenancy.start, tenancy.end)) {
+        const on = `${year + 1}-01-01`
+        const paid = stock.payments.filter((p) => isRent(p) && p.date < on).reduce((a, p) => a + p.amountCents, 0)
+        const soll = monthsBetween(tenancy.start.slice(0, 7), `${year}-12`).reduce((a, m) => a + COMPONENTS.reduce((x, c) => x + Math.max(0, monthSoll(tenancy, m)[c]), 0), 0)
+        assert.equal(openingBalance(tenancy, stock.payments, on), paid - soll, `Startwert ${seed}, ${name}, ${on}`)
+      }
     }
   }
 })

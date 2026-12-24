@@ -102,6 +102,10 @@ export function depositSettlement(
   }
 }
 
+// #1288: der Satz im Kautionsfenster zu einem Guthaben aus dem Mietkonto
+export const rentCreditText = (cents: number): string =>
+  `Der Mieter hat außerdem ${fmtEuro(cents)} mehr Miete gezahlt als bis zum Mietende vereinbart. Das steht ihm zusätzlich zur Kaution zu. Zahlen Sie es aus, tragen Sie es im Mietkonto als „Miete“ mit Minus ein, nicht hier.`
+
 // Die Kautionen nach Auszug stehen seit #190 in shared/deposit.ts, denn der Server rechnet sie für „Demnächst fällig“.
 export { depositsAfterMoveOut } from '../../shared/deposit.ts'
 

@@ -5,11 +5,11 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, rentLedger, type LedgerStatement } from '../src/calc.ts'
+import { computeSettlement, rentLedger, rentStatement, type LedgerStatement } from '../src/calc.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { snapshotOf, type SnapshotPayment, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
 import type { RentLedger, RentLedgerRow, RentMonth } from '../../shared/types.ts'
-import { monthsBetween } from '../testing/rentStock.ts'
+import { addMonths, monthsBetween } from '../testing/rentStock.ts'
 
 // Ab 01.01.2024, 800 € im Monat: 600 € Kaltmiete und 200 € Vorauszahlung (die Zahlen aus dem Issue).
 const tenancy = (over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
@@ -121,6 +121,73 @@ test('Auszug mit Rückstand: im Folgejahr keine Zeile, aber der Rückstand steht
   assert.equal(l.totals.openCents, 80000)
   // Ausgeglichen: kein Eintrag.
   assert.deepEqual(ledger({ tenancies: [t], payments: monthly('2024-01', '2024-06') }, 2025, { asOf: '2025-03-01' }).carriedOnly, [])
+})
+
+// #1288: Das Guthaben stand nur im Auszugsjahr da
+test('Auszug mit zu viel gezahlter Miete: in jedem späteren Jahr mit Herkunftsjahr, bis sie zurückgezahlt ist', () => {
+  const t = tenancy({ end: '2024-06-30' })
+  const over = [...monthly('2024-01', '2024-06'), pay('2024-07-02', 80000)]
+  const credit = { tenancyId: 't', tenantName: 'Mieter', unitName: 'EG', end: '2024-06-30', creditCents: 80000, years: [2024] }
+  const of = (payments: SnapshotPayment[], year: number) => ledger({ tenancies: [t], payments }, year, { asOf: `${year}-03-01` })
+  assert.equal(of(over, 2024).creditOnly, undefined, 'im Auszugsjahr steht es in der Zeile')
+  assert.deepEqual([of(over, 2025).creditOnly, of(over, 2027).creditOnly], [[credit], [credit]])
+  assert.deepEqual([of(over, 2025).carriedOnly, of(over, 2025).totals.openCents], [[], 0])
+  // Eine Zahlung nach dem Auszug in einem anderen Jahr
+  assert.deepEqual(of([...over, pay('2025-01-10', 5000)], 2026).creditOnly, [{ ...credit, creditCents: 85000, years: [2024, 2025] }])
+  // Zum Teil zurückgezahlt, dann ganz: ab dem Tag der Rückzahlung
+  assert.deepEqual(of([...over, pay('2025-02-01', -30000)], 2025).creditOnly, [{ ...credit, creditCents: 50000 }])
+  assert.equal(of([...over, pay('2025-02-01', -80000)], 2025).creditOnly, undefined)
+})
+
+// Durchsicht zu #1288: Ohne eingetragene Kaltmiete ist jede Zahlung „zu viel“; daraus folgt kein Guthaben
+test('Auszug ohne (durchgehend) eingetragene Kaltmiete: kein Guthaben, weder im Auszugsjahr noch danach', () => {
+  const payments = monthly('2023-01', '2024-12', 65000)
+  const of = (over: Partial<SnapshotTenancy>, year: number, end: string | null = '2024-12-31') =>
+    ledger({ tenancies: [tenancy({ start: '2023-01-01', end, prepayments: [{ from: '2023-01', monthlyCents: 15000 }], ...over })], payments }, year, { asOf: `${year}-12-31` })
+  const rent = (from: string, monthlyCents = 50000) => ({ baseRents: [{ from, monthlyCents }] })
+  const cases: [string, Partial<SnapshotTenancy>, boolean][] = [
+    ['nur Vorauszahlung', { baseRents: [] }, true], ['ganz ohne Soll', { baseRents: [], prepayments: [] }, true], ['ausdrücklich 0 € für die ganze Zeit', rent('2023-01', 0), false],
+    ['ganze Miete als Pauschale', { baseRents: [], flatRates: [{ from: '2023-01', monthlyCents: 45000 }] }, true],
+    ['nur Stellplatzmiete', { baseRents: [], prepayments: [], parking: 'separate', parkingRents: [{ from: '2023-01', monthlyCents: 6000 }] }, true],
+    ['Pauschale und ausdrücklich 0 € Kaltmiete', { ...rent('2023-01', 0), flatRates: [{ from: '2023-01', monthlyCents: 45000 }] }, false],
+    ['erst ab 2024 eingetragen', rent('2024-01'), true], ['durchgehend', rent('2023-01', 45000), false],
+    ['mietfreier Beginn, ausdrücklich 0 €', { baseRents: [{ from: '2023-01', monthlyCents: 0 }, { from: '2023-03', monthlyCents: 50000 }] }, false],
+  ]
+  for (const [name, over, unknown] of cases) {
+    assert.equal(of(over, 2026).creditOnly === undefined, unknown, name)
+    assert.equal(rowOf(of(over, 2024)).rentUnknown, unknown ? true : undefined, `${name}: Auszugsjahr`)
+  }
+  // #1295: laufende Mietverhältnisse und Jahre vor dem Auszug ebenso
+  for (const end of [null, '2026-06-30']) for (const year of [2023, 2024]) {
+    for (const [name, over, unknown] of cases) assert.equal(rowOf(of(over, year, end)).rentUnknown, unknown ? true : undefined, `${name}: ${year}, Ende ${end}`)
+  }
+})
+
+// Nachprüfung zu #1288: „NK-Pauschale“ ist nicht die Miete; vergessene Kaltmiete ergab 3.000 € Guthaben mit Knopf zur Rückzahlung
+test('NK-Pauschale 120 €, Kaltmiete vergessen, sechs Monate 620 € gezahlt, ausgezogen: kein Guthaben', () => {
+  const t = tenancy({ start: '2024-01-01', end: '2024-06-30', baseRents: [], prepayments: [], flatRates: [{ from: '2024-01', monthlyCents: 12000 }] })
+  const payments = monthly('2024-01', '2024-06', 62000)
+  assert.equal(rowOf(ledger({ tenancies: [t], payments }, 2024, { asOf: '2024-12-31' })).rentUnknown, true)
+  assert.equal(ledger({ tenancies: [t], payments }, 2025, { asOf: '2025-12-31' }).creditOnly, undefined)
+})
+
+test('#1295: ein Jahr ganz ohne Soll sagt, ob 0 € eingetragen sind (`zeroRent`)', () => {
+  const zeroOf = (over: Partial<SnapshotTenancy>) => rowOf(ledger({ tenancies: [tenancy({ prepayments: [], ...over })] }, 2024)).zeroRent
+  assert.equal(zeroOf({ baseRents: [{ from: '2024-01', monthlyCents: 0 }] }), true)
+  assert.equal(zeroOf({ baseRents: [] }), undefined)
+  assert.equal(zeroOf({ baseRents: [{ from: '2025-01', monthlyCents: 60000 }] }), undefined, 'erst danach eingetragen')
+  assert.equal(zeroOf({}), undefined, 'mit Soll')
+})
+
+test('#1295: Kaltmiete erst ab dem Folgejahr: auch der Übertrag ist kein Guthaben, ein Rückstand bleibt einer', () => {
+  const t = tenancy({ start: '2024-01-01', baseRents: [{ from: '2025-01', monthlyCents: 60000 }] })
+  const row = (payments: SnapshotPayment[]) => rowOf(ledger({ tenancies: [t], payments }, 2025, { asOf: '2025-12-31' }))
+  assert.equal(row(monthly('2024-01', '2025-12')).rentUnknown, true, '7.200 € Übertrag aus 2024')
+  const none = row(monthly('2024-01', '2024-12'))
+  assert.deepEqual([none.rentUnknown, none.arrearsCents > 0], [true, true], 'das falsche Guthaben ist aufgebraucht')
+  // Vor dem Beginn der Erfassung fehlt nichts
+  assert.equal(row(monthly('2025-01', '2025-12')).rentUnknown, undefined)
+  assert.equal(row([...monthly('2025-01', '2025-12'), pay('2025-12-28', 80000)]).rentUnknown, undefined, 'echte Vorauszahlung')
 })
 
 test('Endsaldo eines Jahres ist der Anfangssaldo des nächsten', () => {
@@ -725,3 +792,76 @@ test('#925 Durchsicht: zahlen alle per Dauerauftrag zum Monatsende, ist der Deze
   const l26 = ledger(s, 2026, { asOf: '2026-03-20' })
   assert.deepEqual(['t', 'o', 'c'].map((id) => rowOf(l26, id).ledgerStart), ['2026-01-01', '2026-01-01', '2026-01-01'])
 })
+
+// ---------- #1297: Kaltmiete erst ab einem späteren Monat eingetragen ----------
+
+const base = (from: string, monthlyCents = 60000) => ({ baseRents: [{ from, monthlyCents }] })
+const none = { prepayments: [] }
+// Stand eines Tages: nur, was bis dahin gezahlt war
+const gapsOf = (t: SnapshotTenancy, payments: SnapshotPayment[], asOf: string) => {
+  const l = ledger({ tenancies: [t], payments: payments.filter((p) => p.date <= asOf) }, Number(asOf.slice(0, 4)), { asOf })
+  return { l, arrears: l.totals.openCents, gaps: (l.rentGaps ?? []).map((g) => [g.from, g.to, g.possiblyMoreCents]) }
+}
+
+// Durchsicht zu #1297: Jede dieser Personen hat alles gezahlt. Geld aus der Zeit ohne Eintrag nicht anzurechnen, machte sie zu
+// Schuldnern; die Warnung darf bei ihnen ebenso wenig kommen.
+test('#1297: Wer immer gezahlt hat, steht nicht im Rückstand und bekommt keine Warnung', () => {
+  const ahead = (from: string, to: string, day: number, cents = 80000) => monthsBetween(from, to).map((m) => pay(`${addMonths(m, -1)}-${day}`, cents))
+  const cases: [string, SnapshotTenancy, SnapshotPayment[]][] = [
+    ...[15, 18, 21, 28].map((day): [string, SnapshotTenancy, SnapshotPayment[]] => [`Dauerauftrag am ${day}. des Vormonats`, tenancy(base('2025-01')), [pay('2024-01-02', 80000), ...ahead('2024-02', '2027-12', day)]]),
+    ['Umsteiger, Kaltmiete ab 2027, Zahlung am 20.12.', tenancy({ start: '2020-01-01', ...none, ...base('2027-01', 80000) }), ahead('2027-01', '2027-12', 20)],
+    ['Einzug am 20.01., Kaltmiete ab Februar', tenancy({ start: '2025-01-20', ...none, ...base('2025-02', 80000) }), [pay('2025-01-20', 80000), ...monthly('2025-03', '2027-12')]],
+    ['Vertrag ab 15.12., Zahlung am 15.12.', tenancy({ start: '2024-12-15', ...none, ...base('2025-01', 80000) }), [pay('2024-12-15', 80000), ...monthly('2025-02', '2027-12')]],
+    ['Mieterhöhung als erster Eintrag', tenancy(base('2025-01')), [...monthly('2024-01', '2024-11', 75000), ...ahead('2025-01', '2027-12', 20), pay('2024-12-03', 75000)]],
+    ['im Dezember zwei Monate voraus', tenancy(base('2025-01')), [...monthly('2024-01', '2024-12'), pay('2024-12-20', 160000), ...monthly('2025-03', '2027-12')]],
+    ['im Dezember ein Quartal voraus', tenancy(base('2025-01')), [...monthly('2024-01', '2024-12'), pay('2024-12-20', 240000), ...monthly('2025-04', '2027-12')]],
+    ['immer ein Quartal voraus', tenancy(base('2025-01')), [pay('2024-01-02', 240000), ...monthsBetween('2024-01', '2027-06').filter((m) => ['03', '06', '09', '12'].includes(m.slice(5))).map((m) => pay(`${m}-20`, 240000))]],
+  ]
+  for (const [name, t, payments] of cases) {
+    for (const asOf of ['2025-01-31', '2025-02-28', '2025-03-31', '2025-04-30', '2026-06-30', '2027-09-15']) {
+      const { arrears, gaps } = gapsOf(t, payments, asOf)
+      if (name.startsWith('Umsteiger') && asOf < '2027') continue
+      assert.deepEqual([arrears, gaps], [0, []], `${name}, ${asOf}`)
+    }
+  }
+})
+
+test('#1297: Kaltmiete 2024 vergessen, ab März 2026 zahlt der Mieter nichts: Der Rückstand bleibt, die Warnung nennt den Betrag', () => {
+  for (const over of [{ ...none, ...base('2025-01', 60000) }, { prepayments: [{ from: '2024-01', monthlyCents: 20000 }], ...base('2025-01', 40000) }]) {
+    const hidden = over.prepayments.length === 0 ? 720000 : 480000
+    const t = tenancy(over)
+    const payments = monthly('2024-01', '2026-02', 60000)
+    const at = (asOf: string, u = t) => gapsOf(u, payments, asOf)
+    assert.deepEqual(at('2026-02-28').gaps, [], 'noch alles gezahlt')
+    assert.deepEqual(at('2026-03-31').gaps, [], 'ein Monat allein sagt nichts')
+    assert.deepEqual([at('2026-04-30').arrears, at('2026-04-30').gaps], [0, [['2024-01', '2024-12', 120000]]])
+    // Zehn Monate offen; danach ist das Geld aufgebraucht, die Warnung bleibt mit dem ganzen Betrag
+    const e26 = at('2026-12-31')
+    assert.deepEqual([e26.arrears, e26.gaps], [600000 - Math.min(600000, hidden), [['2024-01', '2024-12', Math.min(600000, hidden)]]])
+    const e27 = at('2027-12-31')
+    assert.deepEqual([e27.arrears, e27.gaps], [600000 + 720000 - hidden, [['2024-01', '2024-12', hidden]]])
+    // Früherer Mieter: ohne Zeile und ohne Rückstand trotzdem genannt, mit dem Auszug
+    const gone = at('2027-02-28', { ...t, end: '2026-10-31' }).l
+    assert.deepEqual([gone.rows, gone.creditOnly, gone.rentGaps?.map((g) => [g.end, g.possiblyMoreCents])], [[], undefined, [['2026-10-31', Math.min(480000, hidden)]]])
+    // Nachgetragen: der ganze Rückstand, keine Warnung
+    const fixed = at('2026-12-31', { ...t, baseRents: (over.baseRents ?? []).map((r) => ({ ...r, from: '2024-01' })) })
+    assert.deepEqual([fixed.arrears, fixed.gaps], [600000, []])
+  }
+})
+
+test('#1297: Der Betrag ist eine Schätzung, keine Obergrenze: Wer schon in der Lücke nichts zahlte, schuldet mehr', () => {
+  const payments = monthly('2024-01', '2024-12')
+  const { arrears, gaps } = gapsOf(tenancy(base('2026-01')), payments, '2027-02-15')
+  assert.deepEqual([arrears, gaps], [640000, [['2024-01', '2025-12', 480000]]])
+  // Mit nachgetragener Kaltmiete: 26 Monate zu 800 €
+  assert.deepEqual(gapsOf(tenancy(base('2024-01')), payments, '2027-02-15').arrears, 2080000)
+})
+
+test('#1297: Ausdrücklich 0 € zu Beginn ist eingetragen; ganz ohne Kaltmiete gibt es keinen Betrag, nur die Lücke', () => {
+  const free = tenancy({ ...none, baseRents: [{ from: '2024-01', monthlyCents: 0 }, { from: '2024-03', monthlyCents: 60000 }] })
+  const paid = [pay('2024-01-10', 240000)]
+  assert.deepEqual([gapsOf(free, paid, '2024-12-31').gaps, statementGap(free, paid, '2024-12-31')], [[], undefined])
+  const without = tenancy({ baseRents: [] })
+  assert.deepEqual([gapsOf(without, paid, '2024-12-31').gaps, statementGap(without, paid, '2024-12-31')], [[], { from: '2024-01', to: '2024-12', possiblyMoreCents: 0 }])
+})
+const statementGap = (t: SnapshotTenancy, payments: SnapshotPayment[], asOf: string) => rentStatement(snapshotOf(source({ tenancies: [t], payments }), Number(asOf.slice(0, 4))), 't', { asOf })?.rentGap

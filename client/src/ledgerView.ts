@@ -7,11 +7,12 @@
 
 import { localDay } from '../../shared/today.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
-import type { FederalState, NotDemandable, RentDueInfo, RentLedgerCarried, RentLedgerRow, RentMonth } from './types'
+import type { FederalState, NotDemandable, RentDueInfo, RentGapInfo, RentLedger, RentLedgerCarried, RentLedgerCredit, RentLedgerRow, RentMonth } from './types'
 import { stateName, weekdayOf } from '../../shared/holidays.ts'
 import { dayAfter, germanDate } from '../../shared/law/register.ts'
 import { bgbRentDueAtStart } from '../../shared/law/bgb-betrkv.ts'
 import { rentPaidOn } from '../../shared/rentDue.ts'
+import { rentMissingIn, rentRecorded, type RecordedPayment } from '../../shared/rentRecorded.ts'
 import { MONTH_NAMES } from './monthText'
 import { andList } from '../../shared/wording.ts'
 import { fmtDate, fmtEuro } from './api'
@@ -33,7 +34,8 @@ import { fmtDate, fmtEuro } from './api'
 // Stichtag des Servers (`RentLedger.asOf`).
 // `elsewhere` (#1119): nichts offen, aber Monate des Jahres führt ein anderes Programm; „vollständig bezahlt“ wäre geraten.
 // `transferred` (#1161): Das Objekt ist verkauft oder übertragen, und im ganzen Jahr steht hier keine Miete mehr.
-export type RowStanding = { kind: 'elsewhere' | 'transferred' | 'arrears' | 'credit' | 'paidSoFar' | 'paid' | 'viaSettlement' | 'dueAwaiting' | 'nothingDue', cents: number, since?: string }
+// `rentUnknown` (#1288, #1295): Für Monate fehlt die Miete; was darüber gezahlt ist, ist kein Guthaben.
+export type RowStanding = { kind: 'elsewhere' | 'rentUnknown' | 'transferred' | 'arrears' | 'credit' | 'paidSoFar' | 'paid' | 'viaSettlement' | 'dueAwaiting' | 'nothingDue', cents: number, since?: string }
 
 // Ob ein Monat zum Stichtag fällig war: mit Auskunft des Servers ab dem Fälligkeitstag, sonst nach dem Status.
 const wasDue = (mo: RentMonth, asOf: string | undefined): boolean =>
@@ -46,6 +48,7 @@ export function rowStanding(row: RentLedgerRow, asOf?: string): RowStanding {
   if (awaiting?.dueOn) return { kind: 'dueAwaiting', cents: awaiting.sollCents - awaiting.paidCents, since: awaiting.dueOn }
   if (row.rentElsewhere && row.closingBalanceCents === 0) return { kind: 'elsewhere', cents: 0 }
   if (withoutRentAfterTransfer(row) && row.closingBalanceCents === 0) return { kind: 'transferred', cents: 0 }
+  if (row.rentUnknown) return { kind: 'rentUnknown', cents: 0 }
   if (row.closingBalanceCents > 0) return { kind: 'credit', cents: row.closingBalanceCents }
   if (row.closingBalanceCents < 0) {
     if (!row.months.some((mo) => wasDue(mo, asOf)) && row.openingBalanceCents >= 0) return { kind: 'nothingDue', cents: 0 }
@@ -110,28 +113,36 @@ export function transferredText(row: Pick<RentLedgerRow, 'rentTransfer' | 'month
 }
 export const unclaimedText = (cents: number, year: number): string => `${fmtEuro(cents)} aus Zahlungen des Jahres ${year} sind keinem Monat zugeordnet.`
 
+// `told`: Dass keine Miete erfasst ist, steht schon davor (`rentMissingText`); dann bleibt die Frage.
 // Der Weg zum Häkchen am Objekt: nur, wenn etwas offen steht und entweder noch nie eine Miete erfasst ist oder seit drei
 // Monaten bei keinem laufenden Mietverhältnis. Zahlt einer von mehreren nicht, ist es ein gewöhnlicher Rückstand, und
 // es kommt kein Satz; bei nur einem Mieter lässt sich das nicht unterscheiden, deshalb fragt er.
 const OFFER_MONTHS = 3
 export function rentElsewhereOffer(
   elsewhere: boolean, openCents: number, payments: readonly { tenancyId: string; date: string; kind: string; amountCents: number; fromDeposit?: boolean }[],
-  tenancies: readonly { id: string; start: string; end: string | null }[], today: string,
+  tenancies: readonly { id: string; start: string; end: string | null }[], today: string, told = false,
 ): string | null {
   if (elsewhere || openCents <= 0) return null
   const rent = payments.filter((p) => p.kind === 'rent' && p.amountCents > 0 && p.fromDeposit !== true)
-  if (rent.length === 0) return 'In diesem Objekt ist noch keine Miete erfasst. Ziehen Sie die Mieten in einem anderen Programm ein?'
+  if (rent.length === 0) return `${told ? '' : 'In diesem Objekt ist noch keine Miete erfasst. '}Ziehen Sie die Mieten in einem anderen Programm ein?`
   const day = new Date(`${today}T00:00:00Z`)
   const since = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() - OFFER_MONTHS, day.getUTCDate())).toISOString().slice(0, 10)
   const running = new Set(tenancies.filter((t) => t.end === null || t.end >= today).filter((t) => t.start <= today).map((t) => t.id))
   if (!tenancies.some((t) => running.has(t.id) && t.start <= since) || rent.some((p) => running.has(p.tenancyId) && p.date > since)) return null
-  return 'Seit mindestens drei Monaten ist in diesem Objekt keine Miete erfasst. Ziehen Sie die Mieten jetzt in einem anderen Programm ein?'
+  return `${told ? '' : 'Seit mindestens drei Monaten ist in diesem Objekt keine Miete erfasst. '}Ziehen Sie die Mieten jetzt in einem anderen Programm ein?`
+}
+
+// #1293: vor den Zahlen des Mietkontos, wenn für das gezeigte Jahr Miete im Rückstand, aber keine Zahlung erfasst ist
+export function rentMissingText(ledger: Pick<RentLedger, 'year' | 'rows'>, payments: readonly RecordedPayment[], today: string): string | null {
+  if (!rentMissingIn(ledger, payments)) return null
+  const head = rentRecorded(payments) ? `Im Jahr ${ledger.year} ist in diesem Objekt ${ledger.year >= Number(today.slice(0, 4)) ? 'noch ' : ''}keine Mietzahlung erfasst` : 'In diesem Objekt ist noch keine Miete erfasst'
+  return `${head}. Als Rückstand stehen hier deshalb auch alle fälligen Mieten dieses Jahres.`
 }
 
 // „Übertrag aus {Y−1}“ oben in der Karte, oder `null` bei 0.
-export function carryText(row: Pick<RentLedgerRow, 'openingBalanceCents'>, year: number): string | null {
+export function carryText(row: Pick<RentLedgerRow, 'openingBalanceCents' | 'rentUnknown'>, year: number): string | null {
   const c = row.openingBalanceCents
-  if (c === 0) return null
+  if (c === 0 || (c > 0 && row.rentUnknown)) return null
   return `Übertrag aus ${year - 1}: ${c < 0 ? `Rückstand ${fmtEuro(-c)}` : `vorausbezahlt ${fmtEuro(c)}`}`
 }
 
@@ -160,15 +171,43 @@ export function ledgerStartText(row: Pick<RentLedgerRow, 'ledgerStart' | 'ledger
   return `${head} (erste erfasste Mietzahlung); frühere Monate sind nicht erfasst.`
 }
 
+// #1288, #1295: warum kein Stand dasteht; „nicht durchgehend“ auch, wenn nur ein Teil der Zeit fehlt
+export const RENT_UNKNOWN_STATUS = 'Kaltmiete nicht durchgehend hinterlegt'
+export const RENT_UNKNOWN_TEXT = 'Die Kaltmiete ist nicht für die ganze Mietzeit hinterlegt. Ob mehr Miete gezahlt ist als vereinbart, lässt sich deshalb nicht sagen.'
+// Neben einem Rückstand (#1297) geht es nicht um zu viel Gezahltes, sondern darum, ob der Rückstand stimmt
+export const rentUnknownText = (arrearsCents: number): string =>
+  arrearsCents > 0 ? 'Die Kaltmiete ist nicht für die ganze Mietzeit hinterlegt. Der Rückstand ist deshalb unsicher.' : RENT_UNKNOWN_TEXT
+
+// ---------- Möglicher Mehrbetrag, weil Kaltmiete fehlt (#1297) ----------
+// „2024“, „2023 bis 2024“ oder „Januar 2024 bis März 2025“
+export function gapSpanText({ from, to }: Pick<RentGapInfo, 'from' | 'to'>): string {
+  const [a, b] = [from.slice(0, 4), to.slice(0, 4)]
+  return from.endsWith('-01') && to.endsWith('-12') ? (a === b ? a : `${a} bis ${b}`) : monthSpanText([from, to])
+}
+const RENT_WAY = 'Stammdaten → Mietverhältnis bearbeiten, ohne vereinbarte Kaltmiete mit 0 €.'
+// „können“ und „etwa“: Es kann auch alles gezahlt sein, und es kann mehr sein, denn die fehlende Kaltmiete selbst fehlt in der Rechnung. Der Betrag steht deshalb in keiner Summe und nie im Brief an den Mieter.
+export const possiblyMoreText = (g: RentGapInfo): string =>
+  `Es können etwa ${fmtEuro(g.possiblyMoreCents)} mehr offen sein, weil für ${gapSpanText(g)} keine Kaltmiete eingetragen ist. Genau lässt es sich erst sagen, wenn Sie sie nachtragen: ${RENT_WAY}`
+// Vor dem Druck einer Zahlungserinnerung oder des Blatts „Stand heute“, auch ohne bezifferten Mehrbetrag
+export const reminderGapText = (g: RentGapInfo, sheet: 'letter' | 'standing' = 'letter'): string =>
+  g.possiblyMoreCents > 0 ? `${possiblyMoreText(g)} ${sheet === 'letter' ? 'Der Brief fordert' : 'Das Blatt nennt'} nur den Rückstand laut Mietkonto.`
+    : `Für ${gapSpanText(g)} ist keine Kaltmiete eingetragen. ${sheet === 'letter' ? 'Der Betrag im Brief' : 'Der Rückstand auf dem Blatt'} ist deshalb unsicher. Tragen Sie sie nach: ${RENT_WAY}`
+
+// Ein Jahr ganz ohne Soll: Kaltmiete fehlt (`missing`) oder ist ausdrücklich mit 0 € hinterlegt (`zero`); sonst null
+export const noRentOf = (row: RentLedgerRow): 'missing' | 'zero' | null =>
+  row.sollYearCents !== 0 || withoutRentAfterTransfer(row) ? null : row.zeroRent && !row.rentUnknown ? 'zero' : 'missing'
+// Nur für den Vermieter, nicht auf dem Blatt des Mieters
+export const RENT_UNKNOWN_FIX = 'Sie ergänzen sie unter Stammdaten → Mietverhältnis bearbeiten. Ist keine Kaltmiete vereinbart, tragen Sie dort ab Mietbeginn 0 € ein.'
+
 // Das Zeilenende: „Stand 31.12.{Y}“ (Endsaldo), darunter getrennt der Rückstand und der nicht mehr einzeln
 // einforderbare Teil, jeweils nur, wenn nicht 0. `tone` wählt die Farbe (rot nur für einen Rückstand).
 export type ClosingLine = { label: string, cents: number, tone: 'red' | 'green' | 'muted' }
 
-export function closingLines(row: Pick<RentLedgerRow, 'closingBalanceCents' | 'arrearsCents' | 'notDemandableCents'>, year: number): ClosingLine[] {
+export function closingLines(row: Pick<RentLedgerRow, 'rentUnknown' | 'closingBalanceCents' | 'arrearsCents' | 'notDemandableCents'>, year: number): ClosingLine[] {
   const c = row.closingBalanceCents
-  const lines: ClosingLine[] = [{ label: `Stand 31.12.${year}`, cents: c, tone: c < 0 ? (row.arrearsCents > 0 ? 'red' : 'muted') : 'green' }]
-  if (row.arrearsCents !== 0) lines.push({ label: 'davon Rückstand', cents: row.arrearsCents, tone: 'red' })
-  if (row.notDemandableCents !== 0) lines.push({ label: 'davon nicht mehr einzeln einforderbar', cents: row.notDemandableCents, tone: 'muted' })
+  const lines: ClosingLine[] = row.rentUnknown ? [] : [{ label: `Stand 31.12.${year}`, cents: c, tone: c < 0 ? (row.arrearsCents > 0 ? 'red' : 'muted') : 'green' }]
+  if (row.arrearsCents !== 0) lines.push({ label: row.rentUnknown ? 'Rückstand' : 'davon Rückstand', cents: row.arrearsCents, tone: 'red' })
+  if (row.notDemandableCents !== 0) lines.push({ label: row.rentUnknown ? 'Nicht mehr einzeln einforderbar' : 'davon nicht mehr einzeln einforderbar', cents: row.notDemandableCents, tone: 'muted' })
   return lines
 }
 
@@ -253,6 +292,10 @@ export function carriedRest(r: RentLedgerCarried): string {
   const rest = r.notDemandableCents > 0 ? `, dazu ${fmtEuro(r.notDemandableCents)} nicht mehr einzeln einforderbar` : ''
   return `ausgezogen am ${fmtDate(r.end)}: offen ${fmtEuro(r.openCents)}${rest}`
 }
+
+// Ebenso ein Guthaben aus zu viel gezahlter Miete (`creditOnly`, #1288)
+export const creditYearsText = (r: Pick<RentLedgerCredit, 'years'>): string => (r.years.length === 1 ? `aus dem Jahr ${r.years[0]}` : `aus den Jahren ${andList(r.years.map(String))}`)
+export const creditRest = (r: RentLedgerCredit): string => `ausgezogen am ${fmtDate(r.end)}: ${fmtEuro(r.creditCents)} mehr gezahlt als bis zum Mietende vereinbart, ${creditYearsText(r)}`
 
 // Das Datum, mit dem ein Klick auf einen Monat die Zahlung vorbelegt (#608): der Fälligkeitstag, den der Server nennt
 // (`RentMonth.dueOn`), höchstens der Monatsletzte und nie nach heute (`rentPaidOn`, dieselbe Regel wie „Offene Monate als

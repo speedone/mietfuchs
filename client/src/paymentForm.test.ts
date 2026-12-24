@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Payment } from './types'
-import { emptyPaymentForm, withPaymentTenancy, hasSettlementPayments, kindChangeQuestion, newPaymentForm, paymentChangeBody, noRentYearText, PAYMENT_BANK_LOCK_HINT, PAYMENT_KIND_OPTIONS, PAYMENT_TENANCY_FIXED_HINT, paymentBody, paymentEditNotes, paymentFormHints, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, savedText, SETTLEMENT_OFFSET_HINT, offsetMissedText } from './paymentForm'
+import { rentWithoutRowQuestion, rentWithoutRowConfirm, rentRefundForm, emptyPaymentForm, withPaymentTenancy, hasSettlementPayments, kindChangeQuestion, newPaymentForm, paymentChangeBody, noRentYearText, PAYMENT_BANK_LOCK_HINT, PAYMENT_KIND_OPTIONS, PAYMENT_TENANCY_FIXED_HINT, paymentBody, paymentEditNotes, paymentFormHints, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, savedText, SETTLEMENT_OFFSET_HINT, offsetMissedText } from './paymentForm'
 
 const ledger = { rows: [{ tenancyId: 't1', tenantName: 'Müller', unitName: 'EG' }] } as const
 const tenancies = [
@@ -91,6 +91,20 @@ describe('Durchsicht von #280', () => {
     expect(rentWithoutRow({ kind: 'settlement', tenancyId: 't0' }, ledger)).toBe(false)
     expect(rentWithoutRow({ kind: 'rent', tenancyId: 't1' }, ledger)).toBe(false)
     expect(rentWithoutRow({ kind: 'rent', tenancyId: '' }, ledger)).toBe(false)
+  })
+
+  test('#1288: Rückzahlung zu viel gezahlter Miete eines früheren Mieters: vorbelegt und ohne Rückfrage', () => {
+    const l = { ...ledger, creditOnly: [{ tenancyId: 't0' }] }
+    const form = rentRefundForm({ tenancyId: 't0', creditCents: 159000 }, '2026-02-20')
+    expect(paymentBody(form)).toMatchObject({ body: { tenancyId: 't0', date: '2026-02-20', amountCents: -159000, kind: 'rent' } })
+    expect(rentWithoutRow(form, l)).toBe(false)
+    // Minus vergessen: gefragt wird nach der Rückzahlung, nicht nach der Art „Abrechnung“
+    expect(rentWithoutRowConfirm({ ...form, amount: '200' }, l, 2026, 'Weg')).toMatchObject({ title: 'Rückzahlung? Dann mit Minus.', message: expect.stringMatching(/200,00\s€ .*„-200,00“/) })
+    expect(rentWithoutRowConfirm({ ...form, amount: '200' }, ledger, 2026, 'Weg')).toMatchObject({ title: 'Miete ohne Mietverhältnis im Jahr?', message: rentWithoutRowQuestion(2026, 'Weg') })
+    // Eine Einnahme und eine Rückzahlung ohne Guthaben fragen weiter
+    expect(rentWithoutRow({ ...form, amount: '100,00' }, l)).toBe(true)
+    expect(rentWithoutRow(form, ledger)).toBe(true)
+    expect(savedText({ amountCents: -159000, kind: 'rent' })).toMatch(/^Rückzahlung über 1\.590,00\s€ angelegt\.$/)
   })
 
   test('N1: Zahlungen aus der Abrechnung zählen nach Vorhandensein, nicht nach Summe', () => {

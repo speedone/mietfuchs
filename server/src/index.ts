@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 import yazl from 'yazl'
 import { openZip, ZipRefusal, type ZipItem, type ZipLimits, type ZipReader } from './zipRead.ts'
 import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
-import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
+import type { DepositStatementInfo, AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { bookedFiles, followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
@@ -27,7 +27,7 @@ import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.t
 import type { RentLedger, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, statementShared, trackedTenancyOf, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
+import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentViaStatementByMonth, rentSlicesOf, rentStatement, statementShared, trackedTenancyOf, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
@@ -2221,6 +2221,12 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
       ...ledger.rows.map((r): [string, number] => [r.tenancyId, Math.max(0, -r.closingBalanceCents - statedInSettlement(r.notDemandable))]),
       ...ledger.carriedOnly.map((c): [string, number] => [c.tenancyId, Math.max(0, c.openCents + c.notDemandableCents - statedInSettlement(c.notDemandable))]),
     ])
+    // #1288: zu viel gezahlte Miete nach dem Auszug, wie „Offene Posten“ sie nennt
+    const left = new Set(snapshot.tenancies.filter((t) => t.end !== null && t.end <= today()).map((t) => t.id))
+    const rentCredit = new Map<string, number>([
+      ...ledger.rows.filter((r) => left.has(r.tenancyId) && r.arrearsCents <= 0 && !r.rentUnknown && r.closingBalanceCents > 0).map((r): [string, number] => [r.tenancyId, r.closingBalanceCents]),
+      ...(ledger.creditOnly ?? []).map((c): [string, number] => [c.tenancyId, c.creditCents]),
+    ])
     // #791: der offene Rest der letzten Abrechnung aus den offenen Posten (#763), im Vorzeichen des Saldos (Guthaben positiv),
     // mit den nach dem Abschluss gezahlten Vorauszahlungen wie Mietkonto, Cockpit und Kontoauszug (#790, Integrationsdurchsicht
     // 0.21 S2). Der Rest kann das Vorzeichen des Saldos wechseln: Nachzahlung bezahlt, der Vermieter schuldet das Nachgezahlte.
@@ -2233,7 +2239,10 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
       ...(o.laterPrepaymentCents ? { laterCents: o.laterPrepaymentCents } : {}),
       ...(o.rentArrearsOffsetCents ? { offsetCents: o.rentArrearsOffsetCents } : {}),
     }]))
-    return depositStatements(db, property, asOf, openRent, openClaims)
+    return (await depositStatements(db, property, asOf, openRent, openClaims)).map((i): DepositStatementInfo => {
+      const cents = rentCredit.get(i.tenancyId)
+      return cents === undefined ? i : { ...i, rentCreditCents: cents }
+    })
   }))
 })
 app.post('/api/deposit-entries', async (req, res) => {
@@ -5619,7 +5628,7 @@ function statementViews({ year, view, now, bound, offsetDocs }: Awaited<ReturnTy
     const offsetCents = Math.min(totalCents, offsets.reduce((a, c) => a + (c.rentArrearsOffsetCents ?? 0), 0))
     const creditCents = offsets.reduce((a, c) => a + Math.max(0, -c.openCents), 0)
     const arrearsOffset = offsetCents > 0 ? { cents: offsetCents, labels: offsets.map((c) => c.label), remainingCents: totalCents - offsetCents, creditCents: Math.max(creditCents, offsetCents) } : null
-    return { statement: marked, depositRentCents, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents, ...(arrearsOffset ? { arrearsOffset } : {}) } }
+    return { statement: marked, depositRentCents, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents, ...(current?.rentGap ? { rentGap: current.rentGap } : {}), ...(arrearsOffset ? { arrearsOffset } : {}) } }
   }
 }
 app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
@@ -5701,6 +5710,11 @@ function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
       if (!m) { m = rentOpenByMonth(ledger.snapshot, id, ledger.options); openCache.set(id, m) }
       return m
     },
+    viaStatementOf: (id) => rentViaStatementByMonth(ledger.snapshot, id, ledger.options),
+    assignedOf: (id) => [...ctx.stock.payments, ...ctx.stock.claimPayments].flatMap((p) => {
+      const designation = p.designatedSettlement ?? p.designatedClaim
+      return p.tenancyId === id && designation ? [{ date: p.date, cents: p.amountCents, designation }] : []
+    }),
     names: (id) => {
       const t = ctx.snapshot.tenancies.find((x) => x.id === id)
       return { tenantName: t?.tenantName ?? '-', unitName: ctx.snapshot.units.find((u) => u.id === t?.unitId)?.name ?? '-' }

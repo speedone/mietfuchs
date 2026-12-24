@@ -205,6 +205,7 @@ test('Nachzahlung in Raten: nach dem Wiederöffnen der Abrechnung ist nichts off
   await post(s, '/api/installment-plans', { tenancyId: t.id, subject: 'settlement', designation: claim.designation, agreedOn: '2026-02-15', acceleration: true, rates: [{ dueOn: '2026-03-01', cents: claim.openCents }] })
   const before = (await s.api<InstallmentPlanView[]>('/api/installment-plans'))[0]
   assert.equal(before?.lapsedOn, '2026-03-01')
+  const part = await post<{ id: string }>(s, '/api/payments', { tenancyId: t.id, date: '2026-03-05', amountCents: 10000, kind: 'settlement', designatedSettlement: claim.designation })
 
   assert.equal((await send(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
   const reopened = (await s.api<InstallmentPlanView[]>('/api/installment-plans'))[0]
@@ -214,6 +215,9 @@ test('Nachzahlung in Raten: nach dem Wiederöffnen der Abrechnung ist nichts off
   assert.equal(reopened.overdueCents, 0)
   assert.equal(reopened.lapsedOn, undefined)
   assert.equal(reopened.capped, true)
+  // Durchsicht zu #1289: Was auf die Abrechnung gezahlt ist, bleibt gezahlt, auch solange sie zurückgenommen ist
+  assert.equal(reopened.explainedCents, 10000)
+  assert.equal((await send(s, 'DELETE', `/api/payments/${part.id}`)).status, 200)
 
   // Kleiner neu abgeschlossen: offen ist der kleinere Posten, die Vereinbarung bleibt zu prüfen.
   assert.equal((await send(s, 'PUT', `/api/costItems/${item.id}`, { amountCents: 300000 })).status, 200)

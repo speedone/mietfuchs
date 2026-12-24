@@ -117,6 +117,14 @@ test('Mietkonto: Vorausbezahltes, nach dem Auszug zu viel Gezahltes, auch ohne Z
   expect(section(input({ tenancy: { ...TENANCY, end: '2026-12-31' }, view: view({ total: 0, account }) }), 'Mietkonto')).toContain('["Mehr gezahlt als bis zum Mietende vereinbart","600,00 €"]')
   expect(section(input({ tenancy: { ...TENANCY, end: '2027-03-31' }, view: view({ total: 0, account }) }), 'Mietkonto')).toContain('Vorausbezahlt über den 31.12.2026 hinaus')
   expect(gone).not.toContain('Miete eingegangen')
+  // Durchsicht zu #1288: ohne durchgehend hinterlegte Kaltmiete kein Betrag, sondern der Grund
+  const unknown = section(input({ tenancy: { ...TENANCY, end: '2025-06-30' }, view: view({ total: 0, row: null, account: { ...account, rentUnknown: true } }) }), 'Mietkonto')
+  expect(unknown).not.toContain('600,00')
+  // #1295: laufend, mit einem noch erwarteten Monat: auch „Schon gezahlt für“ stammte aus dem falschen Plus
+  const running = view({ total: 0, account: { ...account, deferredCents: 100, rentUnknown: true } })
+  running.statement.recording.prepaid = [{ month: '2026-12', cents: 60000 }]
+  expect(section(input({ view: running }), 'Mietkonto')).not.toContain('600,00')
+  expect(unknown).toContain('Die Kaltmiete ist nicht für die ganze Mietzeit hinterlegt.')
 })
 
 test('Mietkonto: fällig, Eingang noch erwartet, steht als eigene Zeile und nicht als Rückstand', () => {
@@ -189,6 +197,13 @@ test('Zahlungen ohne Abrechnung oder Forderung verschwinden nicht', () => {
   })
   expect(section(i, 'Abrechnungen')).toContain('Keiner Abrechnung zugeordnet: 43,00 € am 05.01.2026')
   expect(section(i, 'Sonstige Forderungen')).toContain('Keiner Forderung zugeordnet: 12,00 € am 05.02.2026')
+})
+
+test('Raten: Gezahlt nennt nur Zahlungen, anders Erledigtes steht in eigener Spalte mit Satz (#1289)', () => {
+  const text = section(input({ plans: [plan({ paidCents: 2000, explainedCents: 500, viaStatementCents: 1500, capped: true, rates: [{ dueOn: '2026-12-01', cents: 3500, paidCents: 2000, state: 'overdue' }] })] }), 'Ratenvereinbarungen')
+  expect(text).toContain('gezahlt 5,00 €, anders erledigt 15,00 €')
+  expect(text).toContain('["01.12.2026","35,00 €","5,00 €","15,00 €","überfällig"]')
+  expect(text).toContain('15,00 € sind nicht gezahlt, aber hier erledigt')
 })
 
 test('Raten: nur Vereinbarungen mit offenem Rest, die unbezahlten Raten, und dass sie keine weitere Forderung sind', () => {

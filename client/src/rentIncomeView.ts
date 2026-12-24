@@ -20,7 +20,7 @@ import type { PrintList, PrintSection } from './printList'
 import { monthArrears, tenantHints } from './openItemsView'
 import { spanText, stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
 import { amount, NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable, type TenantRef } from './reportList'
-import { archivedNotes, neverRecordedNote, unknownArrearsNote } from './reportNotes'
+import { archivedNotes, neverRecordedNote, rentMissingNote, unknownArrearsNote } from './reportNotes'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { namesText } from './tenantResultsView'
 import type { InstallmentPlanView, RentLedger, RentLedgerRow, RentMonth, SettlementClaim, Tenancy } from './types'
@@ -39,6 +39,8 @@ export type IncomePart = {
   archivedOn: string | null; ownedFrom: string | null; rentElsewhere: boolean
   // Im Objekt ist je eine Mietzahlung erfasst; ohne sie steht das ganze gezeigte Jahr offen
   rentRecorded: boolean
+  // #1293: Jahre mit Miete im Rückstand, aber ohne erfasste Zahlung (`rentMissingIn`)
+  rentMissingYears: readonly number[]
 }
 
 // `null` heißt nicht bekannt oder nicht geführt. `open` ist nur, was Rückstand ist: Die Summe der Monate und der Teil aus früheren
@@ -284,12 +286,17 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
   ]
   const away = list.filter((x) => x.p.rentElsewhere).map((x) => x.p.name)
   const never = list.filter((x) => !x.p.rentRecorded && cellsOfAll(x.rows).some((c) => (c.arrearsCents ?? 0) > 0)).map((x) => x.p.name)
+  const missing = unique(list.flatMap((x) => (x.p.rentRecorded ? x.p.rentMissingYears : []))).sort((a, b) => a - b).flatMap((y) => {
+    const names = list.filter((x) => x.p.rentRecorded && x.p.rentMissingYears.includes(y) && cellsOfAll(x.rows).some((c) => c.year === y && (c.arrearsCents ?? 0) > 0)).map((x) => x.p.name)
+    return names.length > 0 ? [rentMissingNote(several ? names : [], y, y >= currentYear)] : []
+  })
   const unsure = list.filter((x) => !x.p.rentRecorded && !x.p.rentElsewhere && cellsOfAll(x.rows).some((c) => c.year === year && c.row?.rentTransfer !== undefined && c.arrearsCents === null)).map((x) => x.p.name)
   const gaps = rows.filter((r) => r.cells.some((c) => c.gaps && c.standing !== 'elsewhere')).length
   const sold = list.filter((x) => cellsOfAll(x.rows).some((c) => c.row?.rentTransfer !== undefined)).map((x) => x.p.name)
   const settlementOnly = list.some((x) => x.p.ledgers.some((l) => l.settlementOnly.length > 0 || l.rows.some((r) => r.settlementYearCents !== 0)))
   const notes = [
     ...(never.length > 0 ? [neverRecordedNote(several ? never : [], multi ? 'des jeweiligen Jahres' : past ? `des Jahres ${year}` : undefined)] : []),
+    ...missing,
     ...(unsure.length > 0 ? [unknownArrearsNote(several ? unsure : [])] : []),
     ...(multi ? [`Der Rückstand ist je Jahr der Stand am 31.12.${past ? '' : ', im laufenden Jahr der von heute'}, und er enthält die Jahre davor. Er wird deshalb nicht zusammengezählt.`] : []),
     ...(gaps > 0 ? [`Bei ${gaps} ${gaps === 1 ? 'Mieter sind' : 'Mietern sind'} nicht alle Monate hier erfasst; in den Summen fehlt, was dort gezahlt wurde.`] : []),

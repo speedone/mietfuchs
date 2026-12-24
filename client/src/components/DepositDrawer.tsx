@@ -10,7 +10,7 @@ import {
   arrearsBeyondRest, claimBeyondDue, HAND_OVER_QUESTION_TITLE, depositKindOptions, DEPOSIT_HAND_OVER_CHECK_TEXT, DEPOSIT_HAND_OVER_FIRST_TEXT, DEPOSIT_HANDED_OVER_TEXT, handOverDepositForm, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
   holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, withPurpose, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT, DEPOSIT_RATES_TEXT, DEPOSIT_TERMINATION_TEXT, rateDepositForm } from '../depositForm'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositLetterView, depositSenderMissing } from '../depositLetter'
-import { depositSettlement } from '../depositSettlement'
+import { depositSettlement, rentCreditText } from '../depositSettlement'
 import { ACQUIRER_TEXTS, acquirerAttention, handOverToCheck } from '../depositOverview'
 import { handOverProblem, handOverQuestion } from '../../../shared/archive.ts'
 import { RATE_STATE_LABELS, rateStateTone } from '../installmentForm'
@@ -330,6 +330,8 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
         <section aria-label="Aufstellung zum Auszug" className="field-group" ref={holdSection}>
           <h3>Aufstellung zum Auszug</h3>
           <SettlementView settlement={settlement} />
+          {/* #1288: gehört nicht zur Kaution, wird beim Auszug aber mit ihr ausgezahlt; nur hier, nicht auf dem Blatt */}
+          {info?.rentCreditCents !== undefined && <p>{rentCreditText(info.rentCreditCents)}</p>}
           {/* Ganz dem Erwerber übergeben (#1169): Abzurechnen ist hier nichts mehr */}
           {!(state.handedOverCents > 0 && state.balanceCents <= 0) && <p className="muted">{DEPOSIT_DEADLINE_TEXT}</p>}
           {/* Bei Stand 0 gibt es nichts zurückzuhalten; ein gespeicherter Einbehalt bleibt sichtbar, damit er sich leeren lässt. */}

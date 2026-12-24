@@ -304,3 +304,26 @@ test('Stand ohne Mietzahlung im Objekt: Grund und Weg zum Häkchen am Objekt; de
   fireEvent.change(within(dialog).getByLabelText('Was drucken?'), { target: { value: 'statement' } })
   expect(within(dialog).queryByText('In diesem Objekt ist keine Miete erfasst')).toBeNull()
 })
+
+test('#1297: Fehlt Kaltmiete, sagt es das Fenster vor dem Druck; der Brief sagt nichts davon', async () => {
+  for (const [possiblyMoreCents, text] of [[720000, 'Es können etwa 7.200,00 € mehr offen sein, weil für 2024 keine Kaltmiete eingetragen ist.'], [0, 'Für 2024 ist keine Kaltmiete eingetragen. Der Betrag im Brief ist deshalb unsicher.']] as const) {
+    statement = { ...view(), reminder: { ...view().reminder, rentGap: { from: '2024-01', to: '2024-12', possiblyMoreCents } } }
+    open()
+    fireEvent.click(within(await ready()).getByRole('button', { name: 'Drucken' }))
+    expect(flat(document.body.textContent).replace(/\u00a0/g, ' ')).toContain(text)
+    expect(sheet().textContent).not.toMatch(/Kaltmiete eingetragen|mehr offen/)
+    cleanup()
+  }
+})
+
+test('#1297: Das Fenster „Stand heute“ warnt ebenso; das Blatt sagt nichts davon, ohne Lücke steht nichts da', async () => {
+  statement = { ...view(), reminder: { ...view().reminder, rentGap: { from: '2024-01', to: '2024-12', possiblyMoreCents: 720000 } } }
+  open('standing')
+  const dialog = await ready()
+  expect(flat(dialog.textContent).replace(/\u00a0/g, ' ')).toMatch(/Es können etwa 7\.200,00 € mehr offen sein.* Das Blatt nennt nur den Rückstand laut Mietkonto\./)
+  expect(within(dialog).getByRole('region', { name: 'Vorschau' }).textContent).not.toContain('mehr offen')
+  cleanup()
+  statement = view()
+  open('standing')
+  expect(within(await ready()).queryByText('Der Rückstand ist unsicher')).toBeNull()
+})

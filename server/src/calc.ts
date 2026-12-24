@@ -33,6 +33,7 @@ import type {
   NotDemandable,
   NotDemandableReason,
   RentLedger,
+  RentLedgerCredit, RentLedgerGap,
   RentLedgerRow,
   RentMonth,
   RentStatement,
@@ -82,7 +83,7 @@ import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDay
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
-import { allocateRentPayments, isTracked, isTrackedMonth, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, rentElsewhereOf, isUnclaimedElsewhere, openingBalance, type AllocationSlice, type AllocationTenancy, type MonthCoverage } from './rentAllocation.ts'
+import { allocateRentPayments, isTracked, isTrackedMonth, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, rentElsewhereOf, isUnclaimedElsewhere, openingBalance, rentGapMatters, rentGapOf, type AllocationSlice, type AllocationTenancy, type MonthCoverage } from './rentAllocation.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { applicableRanges, blendedPermille, halfAmounts, halfSplitStatus, intersect as intersectRange, termsFromDeliveries, termsFromPieces, termsWeight, tightMarketIn, twoFamilyOf, type HalfDelivery, type HalfSplitStatus, type HalfSplitTerm, type Piece, type TwoFamily } from './halfSplit.ts'
 import { CO2_EMISSIONS_FIELD, CO2_RELIEF_LABEL, ENCLOSED_SELF_USED, enclosedCondition, includesWaterProbeText } from '../../shared/co2Probe.ts'
@@ -1518,8 +1519,8 @@ type TenancyAccount = {
 // Hauswartvergütung bis Dezember. Der Saldo führt das Soll bis zum Ende der Spanne; ohne die Verrechnung derselben Monate
 // stünde zum 31.12. eine Schuld, die es nicht gibt (sie ginge etwa in die Kautionsaufstellung). Status, Gezahlt und
 // Rückstand lesen `own`, nur bis zum Stichtag.
-function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: readonly SnapshotPayment[], span: Pick<BillingPeriod, 'from' | 'to'>, options: LedgerOptions, due: DueContext, balanceOwn: readonly SnapshotPayment[] = own): TenancyAccount {
-  const slices = allocateRentPayments(t, own)
+function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: readonly SnapshotPayment[], span: Pick<BillingPeriod, 'from' | 'to'>, options: LedgerOptions, due: DueContext, balanceOwn: readonly SnapshotPayment[] = own, knownFrom: string | null = null): TenancyAccount {
+  const slices = allocateRentPayments(t, own, knownFrom)
   const spanMonths = periodMonths(span)
   const spanLast = spanMonths.at(-1) ?? span.to.slice(0, 7)
   const first = t.start.slice(0, 7)
@@ -1862,6 +1863,8 @@ export function ledgerRows(
         openMonths: rowMonths.filter((mo) => mo.status === 'open' || mo.status === 'partial').length,
         openingBalanceCents: account.openingBalanceCents,
         closingBalanceCents: account.closingBalanceCents,
+        ...(rentUnknownOf(t, tracked, account, span.to) ? { rentUnknown: true as const } : {}),
+        ...(sollYearCents === 0 && (t.baseRents ?? []).some((r) => compareText(r.from, span.to.slice(0, 7)) <= 0) ? { zeroRent: true as const } : {}),
         ...(designatedOutside.length > 0 ? { designatedOutside } : {}),
         ...(elsewhere !== null && months.some(isElsewhere) ? { rentElsewhere: { from: elsewhere.from, sollCents: rowMonths.reduce((a, mo, k) => (isElsewhere(months[k] ?? '') ? a + mo.sollCents - mo.paidCents : a), 0), ...(unclaimedCents !== 0 ? { unclaimedCents } : {}) } } : {}),
         // Was ohne Monat blieb, steht nur einmal: beim anderen Programm (#1119), sonst hier.
@@ -1971,6 +1974,39 @@ function dueContextOf(source: Partial<Pick<Snapshot, 'property'>>, options: Ledg
   }
 }
 
+// Durchsicht zu #1288, #1295: Rechnerisch ist (oder war zum Jahresbeginn) mehr gezahlt als vereinbart, aber für einen geführten
+// Monat ist keine Kaltmiete eingetragen. Dann fehlt die Vereinbarung und nicht die Rückzahlung: kein Guthaben. Nur die Kaltmiete zählt, auch mit ausdrücklich
+// 0 €: Neben der „NK-Pauschale“, dem Stellplatz oder einer Vorauszahlung ist eine vergessene Kaltmiete der häufigere Fall.
+function rentUnknownOf(t: SnapshotTenancy, tracked: Pick<AllocationTenancy, 'start' | 'end'>, account: Pick<TenancyAccount, 'openingBalanceCents' | 'closingBalanceCents'>, until: string): boolean {
+  if ((account.openingBalanceCents <= 0 && account.closingBalanceCents <= 0) || !isTracked(tracked) || compareText(tracked.start, until) > 0) return false
+  const first = (t.baseRents ?? []).reduce((a, r) => minText(a, r.from), '9999-12')
+  return compareText(tracked.start.slice(0, 7), first) < 0
+}
+
+// #1297: Fehlt für geführte Monate die Kaltmiete, der Zeitraum und was etwa mehr offen sein kann: der Unterschied zur
+// zweiten Rechnung (`knownFrom` in rentAllocation.ts), 0 ohne Anhalt. Nur Warnung, in keinem Rückstand und keiner Summe.
+function rentGapFor(t: SnapshotTenancy, tracked: SnapshotTenancy, account: TenancyAccount, own: readonly SnapshotPayment[], span: Pick<BillingPeriod, 'from' | 'to'>, options: LedgerOptions, due: DueContext): RentStatement['rentGap'] {
+  const gap = rentGapOf(tracked, options.asOf !== undefined ? minText(options.asOf, span.to).slice(0, 7) : span.to.slice(0, 7))
+  if (gap === null) return undefined
+  const { from, to, knownFrom } = gap
+  if (knownFrom === null) return { from, to, possiblyMoreCents: 0 }
+  const strict = tenancyAccount(tracked, t, own, span, options, due, own, knownFrom)
+  const moreCents = strict.arrearsCents - account.arrearsCents
+  return { from, to, possiblyMoreCents: rentGapMatters(tracked, gap, strict.slices, moreCents) ? moreCents : 0 }
+}
+
+// Aus welchen Jahren die Zahlungen stammen, denen keine Forderung gegenübersteht; eine Rückzahlung zählt zu der, die sie zurücknimmt
+function creditYears(slices: readonly AllocationSlice[], until: string, end: string): number[] {
+  const byYear = new Map<number, number>()
+  for (const s of slices) {
+    if (s.component !== 'unallocated' || compareText(s.paidOn, until) > 0) continue
+    const year = Number((s.reversesPaidOn ?? s.paidOn).slice(0, 4))
+    byYear.set(year, (byYear.get(year) ?? 0) + s.cents)
+  }
+  const years = [...byYear].filter(([, cents]) => cents > 0).map(([year]) => year).sort((a, b) => a - b)
+  return years.length > 0 ? years : [Number(end.slice(0, 4))]
+}
+
 // Das Mietkonto bleibt im Kalenderjahr (#208, Entwurf 3.11), auch wenn die Abrechnung einen anderen
 // Zeitraum hat: Es ist die Grundlage der Einnahmen in der Steuer. `asOf` wie bei der Abrechnung:
 // Ein Monat ist bis zum spätesten erwarteten Eingang „noch nicht fällig“ und kein Rückstand (#334, `monthIsArrears`).
@@ -2002,6 +2038,8 @@ export function rentLedger(snapshot: Snapshot, options: LedgerOptions = {}): Ren
     .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
   // Ein Rückstand eines Ausgezogenen verschwindet nicht (#281, E2): Ein Mietverhältnis, das vor dem Jahr endete und zum
   // 31.12. noch schuldet, steht in einer eigenen Liste, aus demselben Grund wie `settlementOnly` nicht als Zeile.
+  // Ebenso ein Guthaben aus zu viel gezahlter Miete (#1288); mit Rückstand steht nur der da, wie im Bericht.
+  const creditOnly: RentLedgerCredit[] = []
   const carriedOnly: RentLedger['carriedOnly'] = snapshot.tenancies
     .filter((t) => !withRow.has(t.id) && t.end !== null && t.end < span.from)
     .flatMap((t) => {
@@ -2012,6 +2050,8 @@ export function rentLedger(snapshot: Snapshot, options: LedgerOptions = {}): Ren
       // Endete das Mietverhältnis vor dem Beginn der Erfassung im Objekt, gibt es kein geführtes Konto, also keinen Übertrag.
       if (!isTracked(tracked)) return []
       const account = tenancyAccount(tracked, t, own, span, options, dueContextOf(snapshot, options), paymentsOfTenancy(whole.payments, t.id))
+      const creditCents = account.closingBalanceCents
+      if (account.arrearsCents <= 0 && creditCents > 0 && !rentUnknownOf(t, tracked, account, span.to)) creditOnly.push({ tenancyId: t.id, tenantName: t.tenantName, unitName: unitById.get(t.unitId)?.name ?? '-', end, creditCents, years: creditYears(account.slices, span.to, end) })
       if (account.arrearsCents <= 0 && account.notDemandableCents <= 0) return []
       return [{
         tenancyId: t.id,
@@ -2024,12 +2064,26 @@ export function rentLedger(snapshot: Snapshot, options: LedgerOptions = {}): Ren
       }]
     })
     .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
+  // #1297: je Mietverhältnis mit geführtem Konto, auch vor dem Jahr beendet
+  const rentGaps = snapshot.tenancies.flatMap((t): RentLedgerGap[] => {
+    if (options.asOf === undefined || (t.baseRents ?? []).length === 0) return []
+    const before = t.end !== null && compareText(t.end, span.from) < 0
+    if (!withRow.has(t.id) && !before) return []
+    const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
+    if (rentGapOf(tracked, span.to.slice(0, 7)) === null) return []
+    const own = paymentsOfTenancy(snapshot.payments, t.id)
+    const due = dueContextOf(snapshot, options)
+    const gap = rentGapFor(t, tracked, tenancyAccount(tracked, t, own, span, options, due, own), own, span, options, due)
+    return gap === undefined || gap.possiblyMoreCents <= 0 ? [] : [{ tenancyId: t.id, tenantName: t.tenantName, unitName: unitById.get(t.unitId)?.name ?? '-', end: before ? t.end : null, ...gap }]
+  }).sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
   return {
     year: snapshot.year,
     ...(options.asOf !== undefined ? { asOf: options.asOf } : {}),
     rows,
+    ...(rentGaps.length > 0 ? { rentGaps } : {}),
     settlementOnly,
     carriedOnly,
+    ...(creditOnly.length > 0 ? { creditOnly: creditOnly.sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName)) } : {}),
     totals: {
       sollYearCents: rows.reduce((a, r) => a + r.sollYearCents, 0),
       paidYearCents: rows.reduce((a, r) => a + r.paidYearCents, 0),
@@ -2083,12 +2137,17 @@ export function rentOpenByMonth(snapshot: Snapshot, tenancyId: string, options: 
   return out
 }
 
+// Je Monat die offene Vorauszahlung, die sich nur noch über die Abrechnung verlangen lässt (#1289)
+export const rentViaStatementByMonth = (snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): ReadonlyMap<string, number> =>
+  statementAccountOf(snapshot, tenancyId, options)?.account?.notDemandableByMonth ?? new Map<string, number>()
+
 export function rentStatement(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}, shared?: StatementShared): RentStatement | null {
   const whole = snapshot
   const base = statementAccountOf(whole, tenancyId, options, shared)
   if (!base) return null
   const { t, span, due, row, account, tracked } = base
   snapshot = base.snapshot
+  const rentGap = account === null || options.asOf === undefined ? undefined : rentGapFor(t, tracked, account, paymentsOfTenancy(snapshot.payments, t.id), span, options, due)
   const rentRecorded = recordingStart(snapshot.payments, snapshot.year).fromPayment
   const rentUntilEnd = paymentsOfTenancy(snapshot.payments, t.id).filter((p) => isRentPayment(p) && compareText(p.date, span.to) <= 0)
   const thisMonth = (options.asOf ?? span.to).slice(0, 7)
@@ -2142,11 +2201,13 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
     months,
     open,
     openTotalCents: account?.arrearsCents ?? 0,
+    ...(rentGap !== undefined ? { rentGap } : {}),
     account: account === null ? null : {
       notDemandableCents: account.notDemandableCents,
       notDemandable: account.notDemandable,
       deferredCents: [...account.deferredByMonth.values()].reduce((a, c) => a + c, 0),
       closingBalanceCents: account.closingBalanceCents,
+      ...(rentUnknownOf(t, tracked, account, span.to) ? { rentUnknown: true as const } : {}),
     },
     recording: {
       rentRecorded,

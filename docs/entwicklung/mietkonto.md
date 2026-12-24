@@ -175,6 +175,20 @@ Salden nur über `monthCoverage` und `openingBalance` (`tenancyAccount`), keine 
 importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die Steuer liest dieselben Teile mit demselben
 `ledgerTenancy` (`income.received`, siehe Steuer; Kreuz-Invariante X9 a in invariant-steuer-zufluss.test.ts).
 
+- **Kaltmiete erst ab einem späteren Monat eingetragen** (#1297): Geld aus der Zeit davor findet dort keine Forderung und
+  deckt spätere Monate, ein Rückstand bleibt so verdeckt. **Die Verteilung ändert das nicht.** Eine Regel „Geld von vor dem
+  ersten Eintrag tilgt keinen Monat ab dort“ wurde verworfen: Am Datum ist die vergessene Kaltmiete nicht von der Zahlung
+  am 20. für den Folgemonat, einem Einzug mitten im Monat oder einem vorausgezahlten Quartal zu unterscheiden. Sie machte
+  Mieter, die immer gezahlt haben, zu Schuldnern und änderte vergangene Steuerjahre. Stattdessen rechnet `rentGapFor` sie
+  als zweite Rechnung (`allocateRentPayments(…, knownFrom)`); der Unterschied im Rückstand ist die Warnung
+  `possiblyMoreCents`, die in keiner Summe steht. **Sie ist eine Schätzung, keine Obergrenze**: Die fehlende Kaltmiete selbst
+  zählt nicht mit, hat der Mieter schon in der Lücke zu wenig gezahlt, ist mehr offen; deshalb nie „bis zu“. **Wann sie kommt** (`rentGapMatters`): Zwei Monatsmieten
+  Unterschied allein trennen nicht, ein Quartal voraus ergibt drei. Deshalb zählt zuerst als Vorauszahlung, was aus der
+  Zeit ohne Eintrag nach der ersten eingetragenen Kaltmiete für diese Monate übrig bleibt; der Rest muss zwei Monatsmieten
+  erreichen. Zu Unrecht warnt sie noch, wer in einer langen Lücke deutlich weniger zahlte und dann mehrere Monate voraus.
+  Ganz ohne eingetragene Kaltmiete gibt es keinen Betrag, nur die Fenster von Erinnerung und „Stand heute“ nennen die Lücke (`rentGap`).
+  Invariante: verteilt wird wie vorher (invariant-tilgung.test.ts gegen `rentAllocationMain.ts`).
+
 - **Mieten in einem anderen Programm** (#1119, `properties.rent_elsewhere_from`, Entwurf
   docs/superpowers/specs/2026-12-22-mieten-anderswo-design.md): Der Schnappschuss hängt den Monat M an jedes Mietverhältnis
   (`rentElsewhereFrom`), `ledgerTenancy` beendet das Konto mit M − 1. **Wer fragt, ob ein Monat geführt ist, nimmt

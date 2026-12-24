@@ -842,6 +842,8 @@ export type DepositStatementInfo = {
   lastHeating: DepositStatementLast | null
   pending: string[]
   openRentCents: number
+  // #1288: nach dem Auszug mehr Miete gezahlt als bis zum Mietende vereinbart. Fehlt ohne Guthaben.
+  rentCreditCents?: number
 }
 export type DepositEntry = {
   id: string
@@ -917,6 +919,8 @@ export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   capped?: true
   // Nur mit `capped`: was Zahlungen seit der Vereinbarung davon belegen, weniger als `paidCents`
   explainedCents?: number
+  // Nur mit `capped` und bei `arrears` (#1289): der Teil, der nicht gezahlt ist und sich nur noch über die Abrechnung verlangen lässt
+  viaStatementCents?: number
   // #1185, nur bei `arrears`: vereinbart = `paidCents` + `openCents` + Summe hier. Fehlt sonst.
   untracked?: InstallmentUntracked[]
   // Nur bei `arrears` (#1094, Durchsicht M1): je Monat der Vereinbarung, älteste zuerst, was heute noch offen ist (höchstens
@@ -1306,6 +1310,11 @@ export type RentLedgerRow = {
   // negativ Rückstand. Endsaldo eines Jahres = Anfangssaldo des nächsten.
   openingBalanceCents: number
   closingBalanceCents: number
+  // #1288, #1295: rechnerisch mehr gezahlt (jetzt oder zum Jahresbeginn), aber für einen geführten Monat ist keine Kaltmiete eingetragen,
+  // auch nicht 0 € (Pauschale und Stellplatz ersetzen sie nicht). Der Saldo ist dann kein Guthaben; Anzeige, Blatt, Datei und Schnittstelle nennen ihn nicht. Fehlt sonst.
+  rentUnknown?: true
+  // #1295: Das Soll des Jahres ist 0, und das ist eingetragen (Kaltmiete ausdrücklich 0 €). Fehlt sonst.
+  zeroRent?: true
   // Zahlungen, deren Monat laut Verwendungszweck außerhalb des Mietverhältnisses liegt (wirkt wie keine Bestimmung).
   designatedOutside?: string[]
   // #1013, Durchsicht S2: Aufrechnungen im Anschreiben, die ihren Monat nicht getilgt haben (er war beim Versand schon
@@ -1364,6 +1373,18 @@ export type RentLedgerCarried = {
   notDemandable: NotDemandable[]
 }
 
+// Wer vor dem Jahr auszog und mehr Miete gezahlt hat als bis zum Mietende vereinbart (#1288), bis es zurückgezahlt ist.
+// Ohne durchgehend eingetragene Kaltmiete fehlt der Eintrag (`RentLedgerRow.rentUnknown`).
+// `years`: die Jahre der Zahlungen, aus denen das Guthaben stammt, aufsteigend.
+export type RentLedgerCredit = { tenancyId: string; tenantName: string; unitName: string; end: string; creditCents: number; years: number[] }
+
+// #1297: geführte Monate ohne eingetragene Kaltmiete ('JJJJ-MM'); `possiblyMoreCents`: so viel kann etwa mehr offen sein, weil
+// Geld aus dieser Zeit spätere Monate deckt, die sonst offen stünden. Schätzung, weder Ober- noch Untergrenze; 0 ohne Anhalt dafür. Nur Warnung: Es steht in keinem
+// Rückstand, keiner Summe, keiner Erinnerung und keiner Steuer.
+export type RentGapInfo = { from: string; to: string; possiblyMoreCents: number }
+// `end` nur, wer vor dem Jahr auszog (dann ohne Zeile), sonst null
+export type RentLedgerGap = RentGapInfo & { tenancyId: string; tenantName: string; unitName: string; end: string | null }
+
 export type RentLedger = {
   year: number
   // Der Stichtag, mit dem gerechnet ist (#334; die Route setzt heute), damit die Oberfläche „fällig am“ und „fällig seit“
@@ -1374,6 +1395,10 @@ export type RentLedger = {
   // (#280): Nachzahlung und Guthaben kommen oft erst nach dem Auszug.
   settlementOnly: { tenancyId: string; tenantName: string; unitName: string; settlementYearCents: number }[]
   carriedOnly: RentLedgerCarried[]
+  // Fehlt, wenn es keines gibt; steht in keiner Summe.
+  creditOnly?: RentLedgerCredit[]
+  // Nur, wo etwas mehr offen sein kann; fehlt sonst.
+  rentGaps?: RentLedgerGap[]
   totals: {
     sollYearCents: number
     paidYearCents: number
@@ -1416,12 +1441,14 @@ export type RentStatement = {
   // Die Summanden von `arrearsCents` (bzw. `openCents` eines Ausgezogenen) je Monat, über alle Jahre, aufsteigend.
   open: RentStatementOpenMonth[]
   openTotalCents: number
+  // #1297: Kaltmiete fehlt für einen Teil der Zeit, auch ohne `possiblyMoreCents`; der Rückstand ist dann unsicher. Fehlt sonst.
+  rentGap?: RentGapInfo
   // #1140, „Stand des Mietverhältnisses“: was dasselbe Konto außer dem Rückstand sagt, auch ohne Zeile im Jahr (vor dem Jahr
   // ausgezogen): nicht mehr einzeln einforderbar, laut Ratenvereinbarung gestundet, Endsaldo zum 31.12. (positiv: mehr gezahlt
   // als Soll). `null`: kein geführtes Konto, dann ist auch „kein Rückstand“ keine Auskunft.
   // `notDemandable` (#1213): derselbe Betrag je Grund wie in `row`, auch ohne sie; `inStatement` steckt schon im Saldo einer
   // Abrechnung und darf neben ihr nicht noch einmal stehen.
-  account: { notDemandableCents: number; notDemandable?: NotDemandable[]; deferredCents: number; closingBalanceCents: number } | null
+  account: { notDemandableCents: number; notDemandable?: NotDemandable[]; deferredCents: number; closingBalanceCents: number; rentUnknown?: true } | null
   // #1140, was dasselbe Blatt über die Erfassung sagt, auch ohne geführtes Konto. Gezählt sind wie im Konto Buchungen bis zum
   // 31.12. des Jahres.
   recording: {
@@ -1442,7 +1469,7 @@ export type RentStatementView = {
   // Abrechnungen ausgleicht (`SettlementClaim.rentArrearsOffsetCents` der Posten des Mieters, `labels` ihre Bezeichnungen);
   // die Erinnerung verrechnet ihn und fordert `remainingCents`. `creditCents`: das ganze offene Guthaben dieser Posten
   // (Durchsicht S-a), mindestens `cents`. Fehlt ohne Ausgleich.
-  reminder: { asOf: string; open: RentStatementOpenMonth[]; totalCents: number; arrearsOffset?: { cents: number; labels: string[]; remainingCents: number; creditCents: number } }
+  reminder: { asOf: string; open: RentStatementOpenMonth[]; totalCents: number; rentGap?: RentGapInfo; arrearsOffset?: { cents: number; labels: string[]; remainingCents: number; creditCents: number } }
 }
 
 // „Monate als bezahlt erfassen“ (#608, server/src/markPaid.ts): je offenem Monat bis `through` eine Mietzahlung

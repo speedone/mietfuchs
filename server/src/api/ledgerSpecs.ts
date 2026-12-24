@@ -27,6 +27,7 @@ const planId = z.string().nullable().describe('Kennung der Ratenvereinbarung aus
 // ---------- Was für das ganze Objekt gilt ----------
 const recording = {
   rentPaymentsRecorded: z.boolean().describe('false: Für dieses Objekt ist keine Mietzahlung erfasst. Ein genannter Rückstand sagt dann nichts über die Mieter, denn das ganze laufende Jahr steht als offen da. Ist der Rückstand null, gibt es dazu keine Aussage, etwa weil ein anderes Programm die Mieten führt'),
+  rentPaymentsMissing: z.boolean().describe('true: Im laufenden Jahr ist Miete im Rückstand, für das ganze Objekt aber seit dem 1. Januar keine Mietzahlung erfasst. Der Rückstand kann dann allein daran liegen, dass niemand die Zahlungen eingetragen hat. false: Dieser Verdacht besteht nicht'),
   rentElsewhereFrom: z.string().nullable().describe('ab diesem Monat (JJJJ-MM) führt ein anderes Programm die Mieten; von dort kennt Mietfuchs keinen Rückstand. null: Mietfuchs führt sie selbst'),
 }
 
@@ -63,11 +64,12 @@ export const OpenMonthSchema = z.object({
   arrearsCents: cents('Rückstand dieses Monats'),
 }).meta({ id: 'RentArrearsMonth' })
 const rentArrears = {
-  arrearsCents: cents('Mietrückstand über alle Jahre, wie im Mietkonto. Nicht dabei sind Monate, deren Eingang noch nicht zu erwarten war, gestundete Beträge und Vorauszahlungen, die nur noch über die Abrechnung laufen. null: nicht bekannt, weil die Mieten hier nicht erfasst sind; 0: kein Rückstand,').nullable(),
+  arrearsCents: cents('Mietrückstand über alle Jahre, wie im Mietkonto. Kann mehr offen sein, steht es in possiblyMoreDueCents. Nicht dabei sind Monate, deren Eingang noch nicht zu erwarten war, gestundete Beträge und Vorauszahlungen, die nur noch über die Abrechnung laufen. null: nicht bekannt, weil die Mieten hier nicht erfasst sind; 0: kein Rückstand,').nullable(),
   arrearsSince: day.nullable().describe('Fälligkeitstag des ältesten Rückstands: eines Monats oder, wo eine Ratenvereinbarung gilt, der ältesten überfälligen Rate; null ohne Rückstand oder wenn er nicht bekannt ist'),
   arrearsMonths: z.array(OpenMonthSchema).describe('der Rückstand je Monat, ältester zuerst, auch der Teil aus überfälligen Raten; dueOn ist der ursprüngliche Tag des Monats'),
   arrearsOffsetCents: cents('Teil des Rückstands, der sich mit einem Guthaben aus einer Abrechnung ausgleicht; eine Zahlungserinnerung fordert nur den Rest,'),
   deferredCents: cents('Mietrückstand, den eine Ratenvereinbarung stundet; nicht in arrearsCents,'),
+  possiblyMoreDueCents: cents('Warnung, keine Forderung: Geschätzt, wie viel Miete neben arrearsCents noch offen sein kann, weil für einen Teil der Mietzeit keine Kaltmiete eingetragen ist und Geld aus dieser Zeit spätere Monate deckt. Weder in arrearsCents noch in dueCents oder einer Summe enthalten; nicht mit dueCents addieren. Weder Ober- noch Untergrenze: Der Mieter kann alles gezahlt haben, es kann aber auch mehr offen sein. Genau lässt es sich erst sagen, wenn der Vermieter die Kaltmiete nachgetragen hat. 0: kein Anhaltspunkt dafür, nicht dass sicher nichts fehlt; null: nicht bekannt, weil die Mieten hier nicht erfasst sind,').nullable(),
 }
 export const OpenAccountSchema = z.object({
   ...claimant,
@@ -78,7 +80,7 @@ export const OpenAccountSchema = z.object({
   creditCents: cents('Guthaben des Mieters, als positiver Betrag; mit nichts verrechnet,'),
   rent: z.object({
     ...rentArrears,
-    overpaidCents: cents('nach dem Auszug: mehr Miete gezahlt als bis zum Mietende vereinbart und noch nicht zurückgezahlt, gleich in welchem Jahr der Mieter auszog; in creditCents enthalten. null, solange das Mietverhältnis läuft (vorausbezahlte Miete nennt get_rent_account) oder wenn der Stand nicht bekannt ist,').nullable(),
+    overpaidCents: cents('nach dem Auszug: mehr Miete gezahlt als bis zum Mietende vereinbart und noch nicht zurückgezahlt, gleich in welchem Jahr der Mieter auszog; in creditCents enthalten. null, solange das Mietverhältnis läuft (vorausbezahlte Miete nennt get_rent_account) oder wenn unbekannt ist, ob zu viel gezahlt wurde, etwa weil für einen Teil der Mietzeit keine Kaltmiete (auch nicht 0 €) eingetragen ist,').nullable(),
   }).describe('Mietkonto'),
   claims: z.array(ClaimSchema).describe('offene Ergebnisse von Abrechnungen und sonstige Forderungen; beglichene fehlen'),
 }).meta({ id: 'OpenAccount' })
@@ -86,7 +88,7 @@ export const OpenAccountSchema = z.object({
 export const listOpenItems = describeAction({
   name: 'list_open_items',
   title: 'Rückstände und offene Posten',
-  description: 'Wer heute im Rückstand ist, seit wann und mit wie viel: je Mietverhältnis eines Objekts der Mietrückstand nach Monaten, offene Nachzahlungen aus Abrechnungen und sonstige Forderungen, dazu Guthaben der Mieter. Auch ausgezogene Mieter. Das Ergebnis einer Abrechnung zählt erst, wenn sie abgeschlossen ist. Wer nicht in der Liste steht, hat in diesem Objekt nichts Offenes, soweit Mietfuchs die Mieten kennt (siehe rentPaymentsRecorded und rentElsewhereFrom). Das Ergebnis einer Abrechnung steht beim Objekt dieser Abrechnung, auch wenn das Mietverhältnis inzwischen zu einem anderen gehört (movedAway). Kautionen liefert list_deposits.',
+  description: 'Wer heute im Rückstand ist, seit wann und mit wie viel: je Mietverhältnis eines Objekts der Mietrückstand nach Monaten, offene Nachzahlungen aus Abrechnungen und sonstige Forderungen, dazu Guthaben der Mieter und, wo die Kaltmiete für einen Teil der Zeit fehlt, was möglicherweise mehr offen ist (possiblyMoreDueCents). Auch ausgezogene Mieter. Das Ergebnis einer Abrechnung zählt erst, wenn sie abgeschlossen ist. Wer nicht in der Liste steht, hat in diesem Objekt nichts Offenes, soweit Mietfuchs die Mieten kennt (siehe rentPaymentsRecorded und rentElsewhereFrom). Das Ergebnis einer Abrechnung steht beim Objekt dieser Abrechnung, auch wenn das Mietverhältnis inzwischen zu einem anderen gehört (movedAway). Kautionen liefert list_deposits.',
   path: '/properties/{propertyId}/open-items',
   permission: 'read',
   input: inputOf({ propertyId }),
@@ -130,6 +132,9 @@ export const PaymentSchema = z.object({
   fromDeposit: z.boolean().describe('true: aus der Kaution verrechnet, kein Geldeingang'),
 }).meta({ id: 'Payment' })
 
+// Wann ein Saldo unbekannt ist (#1295), wie `RentLedgerRow.rentUnknown`
+const RENT_UNKNOWN = 'null auch, wenn für einen Teil der geführten Zeit keine Kaltmiete (auch nicht 0 €) eingetragen ist und zum 1. Januar oder 31. Dezember dieses Jahres rechnerisch mehr gezahlt war als eingetragen: Dann ist der Saldo unbekannt, weder 0 noch ein Guthaben. Fehlt die Kaltmiete und ist nicht mehr gezahlt, zählt nur das Eingetragene'
+
 export const getRentAccount = describeAction({
   name: 'get_rent_account',
   title: 'Mietkonto eines Mietverhältnisses',
@@ -149,9 +154,9 @@ export const getRentAccount = describeAction({
     recordedFrom: z.string().nullable().describe('erster Monat (JJJJ-MM), den das Mietkonto führt, wenn er nach dem Mietbeginn liegt; frühere sind nicht erfasst'),
     ...rentArrears,
     onlyInSettlementCents: cents('offene Vorauszahlungen, die nur noch über die Abrechnung laufen; kein Rückstand,').nullable(),
-    tenantOwesAtYearStartCents: cents('Saldo am 1. Januar: vereinbarte Miete aller Monate davor minus Mietzahlungen; positiv schuldete der Mieter, negativ hatte er vorausbezahlt. Gestundetes ist mitgezählt. null für ein künftiges Jahr,').nullable(),
-    tenantOwesAtYearEndCents: cents('Saldo am 31. Dezember, ebenso gerechnet; null, solange running true ist: Den Stand von heute nennt arrearsCents,').nullable(),
-    rentReceivedCents: cents('im Jahr eingegangene Miete samt verrechneter Vergütung für Hauswarttätigkeiten').nullable(),
+    tenantOwesAtYearStartCents: cents(`Saldo am 1. Januar: vereinbarte Miete aller Monate davor minus Mietzahlungen; positiv schuldete der Mieter, negativ hatte er vorausbezahlt. Gestundetes ist mitgezählt. null für ein künftiges Jahr. ${RENT_UNKNOWN},`).nullable(),
+    tenantOwesAtYearEndCents: cents(`Saldo am 31. Dezember, ebenso gerechnet. null, solange running true ist: Den Stand von heute nennt arrearsCents. ${RENT_UNKNOWN},`).nullable(),
+    rentReceivedCents: cents('im Jahr eingegangene Miete samt verrechneter Vergütung für Hauswarttätigkeiten; null: Mietfuchs führt in diesem Jahr keinen Monat, weil er nicht erfasst ist oder in einem anderen Programm läuft,').nullable(),
     months: z.array(RentMonthSchema).describe('die Monate des Jahres mit vereinbarter Miete oder Zahlung; leer, wenn das Mietverhältnis in diesem Jahr nicht bestand'),
     payments: z.array(PaymentSchema).describe('alle Zahlungen mit Datum in diesem Jahr'),
     claims: z.array(ClaimSchema).describe('alle Ergebnisse abgeschlossener Abrechnungen dieses Objekts und sonstigen Forderungen dieses Mietverhältnisses, auch beglichene, gleich aus welchem Jahr'),

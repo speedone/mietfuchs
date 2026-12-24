@@ -516,7 +516,11 @@ export function isTrackedMonth(tracked: Pick<AllocationTenancy, 'start' | 'end'>
 }
 export const isTracked = (tracked: Pick<AllocationTenancy, 'start' | 'end'>): boolean => tracked.end === null || compareText(tracked.start, tracked.end) <= 0
 
-export function allocateRentPayments(t: AllocationTenancy, payments: readonly AllocationPayment[]): AllocationSlice[] {
+// **Zweite Rechnung für die Warnung „Es können etwa … mehr offen sein“** (#1297): Mit `knownFrom` (Monat 'JJJJ-MM', ab dem
+// eine Kaltmiete eingetragen ist) tilgt Geld von davor ohne Bestimmung keinen Monat ab dort. Nie für Konto, Erinnerung oder
+// Steuer: Wer am 20. für den Folgemonat zahlt, stünde sonst im Rückstand, obwohl er immer gezahlt hat.
+export function allocateRentPayments(t: AllocationTenancy, payments: readonly AllocationPayment[], knownFrom: string | null = null): AllocationSlice[] {
+  const reachOf = (paidMonth: number): number => (knownFrom === null || paidMonth >= monthIndex(knownFrom) ? Infinity : monthIndex(knownFrom) - 1)
   const first = monthIndex(t.start)
   const last = t.end === null ? null : monthIndex(t.end)
   const recorded = (month: string): boolean => isTrackedMonth(t, month)
@@ -677,7 +681,8 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     //    Monat der Zahlung kommen vor der Miete des Folgemonats.
     //    #1119: Von einer Zahlung ab dem Monat des anderen Programms nur der Monat ihres Datums (`contractMonth`).
     const own = late ? contractMonth(t, paidMonth) : null
-    const futureLast = own ?? (contract.end === null ? paidMonth + FUTURE_MONTHS : monthIndex(contract.end))
+    const reach = reachOf(paidMonth)
+    const futureLast = Math.min(reach, own ?? (contract.end === null ? paidMonth + FUTURE_MONTHS : monthIndex(contract.end)))
     const rateMonths = new Set(deferred.map((x) => x.rateMonth))
     for (let k = Math.min(paidMonth, own ?? paidMonth); k <= futureLast && rest > 0; k++) {
       if (rateMonths.has(k)) {
@@ -702,7 +707,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     //    Nicht mit laufenden Monaten in einem anderen Programm (#1119): Dort gibt es weitere Forderungen.
     if (own === null || !inElsewhere(t, own)) for (const [k, c] of absorbedKeys) {
       if (rest <= 0) break
-      rest = payClass(p, k, [c], rest, true)
+      if (k <= reach) rest = payClass(p, k, [c], rest, true)
     }
     // 4. Ohne Forderung.
     unclaimed(p, rest)
@@ -742,6 +747,37 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     else if (p.amountCents < 0) reverse(p)
   }
   return out
+}
+
+// Geführte Monate ohne eingetragene Kaltmiete (#1295, #1297), höchstens bis zum Monat `until`; ausdrücklich 0 € ist ein Eintrag.
+// `knownFrom`: der erste Monat mit Eintrag, `null` ohne jeden.
+export type RentGap = { from: string; to: string; knownFrom: string | null }
+export function rentGapOf(tracked: AllocationTenancy, until: string): RentGap | null {
+  if (!isTracked(tracked)) return null
+  const from = tracked.start.slice(0, 7)
+  const knownFrom = (tracked.baseRents ?? []).reduce<string | null>((a, r) => (a === null || compareText(r.from, a) < 0 ? r.from : a), null)
+  if (compareText(from, until) > 0 || (knownFrom !== null && compareText(knownFrom, from) <= 0)) return null
+  const lasts = [until, ...(tracked.end === null ? [] : [tracked.end.slice(0, 7)]), ...(knownFrom === null ? [] : [monthAt(monthIndex(knownFrom) - 1)])]
+  return { from, to: lasts.reduce((a, b) => (compareText(b, a) < 0 ? b : a)), knownFrom }
+}
+
+// Ist ein Mehr an Rückstand aus der zweiten Rechnung (`moreCents`) eine Warnung wert (#1297)? Nicht, was sich als echte
+// Vorauszahlung erklärt: Aus der Zeit ohne Eintrag bleibt nach der ersten eingetragenen Kaltmiete für diese Monate etwas übrig
+// (Zahlung im Vormonat, zwei Monate oder ein Quartal voraus). Was danach unerklärt ist, muss zwei Monatsmieten erreichen: Eine
+// einzelne kann am Tag der Zahlung oder an einem angebrochenen ersten Monat liegen. `strict`: die Teile der zweiten Rechnung.
+export function rentGapMatters(t: AllocationTenancy, gap: RentGap, strict: readonly AllocationSlice[], moreCents: number): boolean {
+  const { knownFrom } = gap
+  if (knownFrom === null || moreCents <= 0) return false
+  const first = (t.baseRents ?? []).filter((r) => r.monthlyCents > 0).reduce<MonthlySchedule | null>((a, r) => (a === null || compareText(r.from, a.from) < 0 ? r : a), null)
+  if (first === null) return false
+  const surplus = strict.reduce((a, s) => (s.month === null && compareText((s.reversesPaidOn ?? s.paidOn).slice(0, 7), knownFrom) < 0 ? a + s.cents : a), 0)
+  let rent = 0
+  for (let k = monthIndex(gap.from); k <= monthIndex(gap.to); k++) {
+    const share = monthShare(t, monthAt(k))
+    rent += Math.round((first.monthlyCents * share.days) / share.of)
+  }
+  const monthly = total(claimOf({ ...t, start: `${first.from}-01`, end: null }, first.from))
+  return moreCents - Math.max(0, surplus - rent) >= 2 * monthly
 }
 
 export type MonthCoverage = {

@@ -19,8 +19,9 @@ import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { statedInSettlement } from '../../shared/notDemandable.ts'
 import { fmtDate, fmtEuro } from './api'
 import { depositStatusLabel, formWithoutMoney } from './depositForm'
-import { arrearsPlanLine, RATE_STATE_LABELS } from './installmentForm'
-import { fullyElsewhere, transferredText, unclaimedText, withoutRentAfterTransfer } from './ledgerView'
+import { ratePaidParts } from '../../shared/installments.ts'
+import { arrearsPlanLine, otherwiseText, rateStateLabel } from './installmentForm'
+import { rentUnknownText, fullyElsewhere, transferredText, unclaimedText, withoutRentAfterTransfer } from './ledgerView'
 import { monthLabel } from './monthText'
 import { frameOf, whereOf, type Head, type LetterInput } from './rentLetter'
 import { claimsForYear, claimView } from './settlementClaimsView'
@@ -118,9 +119,9 @@ export function rentSection(i: Pick<TenancyStandingInput, 'view' | 'tenancy' | '
   }
   // Der Endsaldo gleicht eine Vorauszahlung mit einem offenen Monat aus, auch mit einem, der schon in der Abrechnung steckt. Ist beides da, stehen die gezahlten Monate selbst.
   const open = awaited || s.openTotalCents > 0 || account.deferredCents > 0 || account.notDemandableCents > 0
-  if (open && recording.prepaid.length > 0) {
+  if (open && recording.prepaid.length > 0 && !account.rentUnknown) {
     for (const r of runs(recording.prepaid)) rows.push([`Schon gezahlt für ${monthSpanText(r.months)}`, fmtEuro(r.cents)])
-  } else if (account.closingBalanceCents > 0) {
+  } else if (account.closingBalanceCents > 0 && !account.rentUnknown) {
     const ends = i.tenancy.end !== null && i.tenancy.end <= `${s.year}-12-31`
     rows.push([ends ? 'Mehr gezahlt als bis zum Mietende vereinbart' : `Vorausbezahlt über den 31.12.${s.year} hinaus`, fmtEuro(account.closingBalanceCents)])
   }
@@ -137,6 +138,7 @@ export function rentSection(i: Pick<TenancyStandingInput, 'view' | 'tenancy' | '
     const since = row?.rentElsewhere ? row.rentElsewhere.from : from ?? null
     notes.push(since === null ? 'Weitere Mieten werden in einem anderen Programm geführt und fehlen hier.' : `Die Mieten ab ${monthSpanText([since])} werden in einem anderen Programm geführt und fehlen hier.`)
   }
+  if (account.rentUnknown) notes.push(rentUnknownText(s.openTotalCents))
   notes.push(...transferred)
   const unclaimed = row?.rentElsewhere?.unclaimedCents ?? row?.rentTransfer?.unclaimedCents ?? 0
   if (unclaimed > 0) notes.push(unclaimedText(unclaimed, s.year))
@@ -218,14 +220,20 @@ function installmentSection(i: TenancyStandingInput): StandingSection[] {
   if (own.length === 0) return []
   return [{
     title: 'Ratenvereinbarungen',
-    tables: own.map((p) => ({
-      before: `${arrearsPlanLine(p)}, vereinbart am ${fmtDate(p.agreedOn)}. Noch nicht ganz gezahlte Raten:`,
-      table: {
-        label: `Raten: ${p.label}`, head: [{ text: 'Fällig am' }, { text: 'Rate', num: true as const }, { text: 'Gezahlt', num: true as const }, { text: 'Stand' }],
-        rows: p.rates.filter((r) => r.state !== 'paid' && r.state !== 'untracked').map((r) => [fmtDate(r.dueOn), fmtEuro(r.cents), fmtEuro(r.paidCents), RATE_STATE_LABELS[r.state]]),
-      },
-    })),
+    tables: own.map((p) => {
+      const parts = ratePaidParts(p)
+      const otherwise = parts.some((x) => x.otherwise > 0)
+      return {
+        before: `${arrearsPlanLine(p)}, vereinbart am ${fmtDate(p.agreedOn)}. Noch offene Raten:`,
+        table: {
+          label: `Raten: ${p.label}`, head: [{ text: 'Fällig am' }, { text: 'Rate', num: true as const }, { text: 'Gezahlt', num: true as const }, ...(otherwise ? [{ text: 'Anders erledigt', num: true as const }] : []), { text: 'Stand' }],
+          rows: p.rates.flatMap((r, k) => (r.state === 'paid' || r.state === 'untracked' ? []
+            : [[fmtDate(r.dueOn), fmtEuro(r.cents), fmtEuro(parts[k]?.paid ?? 0), ...(otherwise ? [fmtEuro(parts[k]?.otherwise ?? 0)] : []), rateStateLabel(r.state, parts[k])]])),
+        },
+      }
+    }),
     notes: [
+      ...own.flatMap((p) => otherwiseText(p, true) ?? []),
       ...(own.some((p) => p.capped) ? ['Offen ist weniger als die Summe der Raten; es gilt der genannte Rest.'] : []),
       // Ohne erfasste Mieten nennt das Mietkonto oben keinen Rückstand, auf den der Satz verweisen könnte
       own.some((p) => p.subject === 'arrears') && !i.view.statement.recording.rentRecorded

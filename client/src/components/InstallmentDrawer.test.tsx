@@ -181,6 +181,17 @@ test('vereinbart mehr als noch offen: das Fenster sagt es und meldet nicht „Al
   expect(within(drawer).queryByText(/Alles bezahlt/)).toBeNull()
 })
 
+test('nicht Gezahltes, das sich anders erledigt hat, steht getrennt unter dem Gezahlten, mit Grund (#1289)', async () => {
+  const [first, ...rest] = PLAN.rates
+  if (!first) throw new Error('ohne Rate')
+  plans = [{ ...PLAN, subject: 'arrears', designation: undefined, months: [{ month: '2025-11', cents: PLAN.totalCents }], paidCents: 1500, explainedCents: 0, viaStatementCents: 1500, openCents: PLAN.totalCents - 1500, overdueCents: 0, capped: true,
+    rates: [{ ...first, paidCents: 1500, state: 'partial' as const }, ...rest.map((r) => ({ ...r, paidCents: 0, state: 'open' as const }))] }]
+  const { drawer } = await open()
+  expect((await within(drawer).findByText(/anders erledigt:15,00/)).closest('td')?.textContent).toMatch(/^0,00\s€anders erledigt:15,00\s€$/)
+  expect(within(drawer).getByText('teilweise erledigt')).toBeTruthy()
+  expect(within(drawer).getByText(/nur noch über die Abrechnung verlangen/)).toBeTruthy()
+})
+
 test('nicht mehr geführte Monate: das Fenster sagt, was damit ist, ohne „bezahlt“ und ohne „Zahlung erfassen“ (#1185)', async () => {
   plans = [{
     ...PLAN, subject: 'arrears', designation: undefined, months: [{ month: '2019-10', cents: PLAN.totalCents }], paidCents: 0, openCents: 0, overdueCents: 0, untracked: [{ reason: 'elsewhere', from: '2019-10', cents: PLAN.totalCents }],

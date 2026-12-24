@@ -3,7 +3,7 @@
 
 import { takesPayment } from '../../shared/claims.ts'
 import { CLAIM_WITH_ARREARS_LABEL } from './tenantClaimForm'
-import type { Payment, PaymentKind, RentLedgerRow, SettlementClaim, Tenancy, TenantClaimView } from './types'
+import type { Payment, PaymentKind, RentLedgerCredit, RentLedgerRow, SettlementClaim, Tenancy, TenantClaimView } from './types'
 import type { Checked, Problem } from './formProblems'
 import { fmtEuro, parseEuro } from './api'
 import { monthLabel, parseMonthText } from './monthText'
@@ -89,13 +89,27 @@ export function newPaymentForm(ledger: { rows: readonly Pick<RentLedgerRow, 'ten
 // etwa wenn nach Wahl eines ausgezogenen Mieters unter „Abrechnung“ zurück auf „Miete“ gestellt wurde
 // oder die Dezembermiete nach dem Auszug im Januar einging. Im Mietkonto erschiene sie nicht, in der
 // Steuer schon. Gespeichert wird deshalb erst nach Rückfrage.
-export function rentWithoutRow(form: Pick<PaymentForm, 'kind' | 'tenancyId'>, ledger: { rows: readonly Pick<RentLedgerRow, 'tenancyId'>[] } | null): boolean {
+// Eine Rückzahlung (Minus) an einen früheren Mieter mit Guthaben (#1288) ist der vorgesehene Weg und fragt nicht.
+export function rentWithoutRow(form: Pick<PaymentForm, 'kind' | 'tenancyId'> & Partial<Pick<PaymentForm, 'amount'>>, ledger: { rows: readonly Pick<RentLedgerRow, 'tenancyId'>[]; creditOnly?: readonly Pick<RentLedgerCredit, 'tenancyId'>[] } | null): boolean {
+  if ((parseEuro(form.amount ?? '') ?? 0) < 0 && (ledger?.creditOnly ?? []).some((c) => c.tenancyId === form.tenancyId)) return false
   return form.kind === 'rent' && form.tenancyId !== '' && !(ledger?.rows ?? []).some((r) => r.tenancyId === form.tenancyId)
 }
 
 export const rentWithoutRowQuestion = (year: number, tenantName: string): string =>
   `Das Mietverhältnis von ${tenantName} besteht in ${year} nicht. Als Miete erscheint die Zahlung im Mietkonto ${year} nicht, ` +
   'in der Steuerübersicht zählt sie als Zufluss. Ist es eine Nachzahlung oder ein Guthaben aus der Abrechnung, wählen Sie als Art „Abrechnung“.'
+
+// Die Rückfrage dazu. Hat der frühere Mieter ein Guthaben (#1288), fehlt am ehesten das Minus.
+export function rentWithoutRowConfirm(form: Pick<PaymentForm, 'tenancyId' | 'amount'>, ledger: Parameters<typeof rentWithoutRow>[1], year: number, tenantName: string): { title: string; message: string; confirmLabel: string } {
+  const cents = parseEuro(form.amount) ?? 0
+  return cents > 0 && (ledger?.creditOnly ?? []).some((c) => c.tenancyId === form.tenancyId)
+    ? {
+        title: 'Rückzahlung? Dann mit Minus.',
+        message: `Ohne Minus sind ${fmtEuro(cents)} eine weitere Zahlung von ${tenantName}, und das Guthaben wächst. Haben Sie das Geld zurückgezahlt, brechen Sie ab und geben „-${centsText(cents)}“ ein.`,
+        confirmLabel: 'Trotzdem als Eingang speichern',
+      }
+    : { title: 'Miete ohne Mietverhältnis im Jahr?', message: rentWithoutRowQuestion(year, tenantName), confirmLabel: 'Trotzdem als Miete speichern' }
+}
 
 // Gibt es im Jahr Zahlungen aus der Abrechnung (Durchsicht N1)? Gefragt wird nach den Zahlungen und
 // nicht nach der Summe: +150 € und −150 € heben sich auf und sind trotzdem gebucht.
@@ -144,6 +158,14 @@ export function paymentTenancyOptions(
   return [...rows, ...others]
 }
 
+// „Rückzahlung erfassen“ (#1288): zu viel gezahlte Miete eines früheren Mieters, vorbelegt mit dem ganzen Betrag und heute
+export const rentRefundForm = (c: Pick<RentLedgerCredit, 'tenancyId' | 'creditCents'>, today: string): PaymentForm =>
+  ({ ...emptyPaymentForm(c.tenancyId, today), amount: centsText(-c.creditCents), note: 'Rückzahlung zu viel gezahlter Miete' })
+export const RENT_REFUND_NOTICE =
+  'Eine Rückzahlung steht mit Minus da. War es nur ein Teil, ändern Sie den Betrag; der Rest bleibt als Guthaben stehen. ' +
+  'Haben Sie das Guthaben mit einer Nachzahlung verrechnet, erfassen Sie diese zusätzlich mit demselben Betrag ohne Minus als „Nachzahlung oder Guthaben aus der Abrechnung“. ' +
+  'Haben Sie es zusammen mit der Kaution ausgezahlt, gehört hierher nur der Teil für die Miete.'
+
 export type PaymentBody = Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'kind'> & { note?: string; designatedMonth?: string; designatedSettlement?: string; designatedClaim?: string }
 
 // Der Rumpf für POST /api/payments, oder die Angaben, die fehlen, je mit Feld (#346, Schritt 3). Vorher
@@ -186,7 +208,7 @@ export function savedText(body: Pick<PaymentBody, 'amountCents' | 'kind'> & { da
     ? body.amountCents < 0
       ? `Guthaben aus der Abrechnung über ${fmtEuro(-body.amountCents)} angelegt.`
       : `Nachzahlung aus der Abrechnung über ${fmtEuro(body.amountCents)} angelegt.`
-    : `Zahlung über ${fmtEuro(body.amountCents)} angelegt.`
+    : body.amountCents < 0 ? `Rückzahlung über ${fmtEuro(-body.amountCents)} angelegt.` : `Zahlung über ${fmtEuro(body.amountCents)} angelegt.`
   const year = body.date?.slice(0, 4)
   return shownYear !== undefined && year !== undefined && year !== String(shownYear)
     ? `${text} Sie steht im Jahr ${year} und erscheint unter ${shownYear} nicht.`
