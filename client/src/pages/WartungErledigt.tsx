@@ -100,7 +100,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
           {r.damage.contractor && <p className="muted m-0">{`beauftragt: ${r.damage.contractor}`}</p>}
           {!isRequest(r.damage) && <p className="muted m-0">{`Ursache: ${r.cause}`}</p>}
           {openReminderLines(r.damage.id, reminders).map((t) => (onOpenReminder
-            ? <p key={t.id} className="m-0"><button type="button" className="btn small ghost" onClick={held(() => onOpenReminder(t.id))}>{`Termin: ${t.text}`}</button></p>
+            ? <p key={t.id} className="mt-2 mb-0"><button type="button" className="btn small ghost" onClick={held(() => onOpenReminder(t.id))}>{`Termin: ${t.text}`}</button></p>
             : <p key={t.id} className="muted m-0">{`Termin: ${t.text}`}</p>))}
         </td>
         <td data-label="Wo"><PlaceName unitId={r.damage.unitId} propertyId={r.damage.propertyId} text={r.where} /></td>

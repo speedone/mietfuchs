@@ -49,7 +49,7 @@ function MissingDeposits({ part, onOpen }: { part: Part; onOpen?: (propertyId: s
   return (
     <div>
       <p className="m-0" id={`ohne-kaution-${part.id}`}>Ohne eingetragene Kaution:</p>
-      <ul className="m-0" aria-labelledby={`ohne-kaution-${part.id}`}>
+      <ul className="m-0 flex flex-col gap-2" aria-labelledby={`ohne-kaution-${part.id}`}>
         {part.withoutDeposit.map((t) => (
           <li key={t.tenancyId} className="flex flex-wrap items-center gap-2">
             <span><TenantName tenancyId={t.tenancyId} name={t.tenantName} propertyId={part.id} />{t.unitName && ` · ${t.unitName}`}</span>
