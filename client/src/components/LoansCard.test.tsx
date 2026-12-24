@@ -189,3 +189,14 @@ test('ein neues Darlehen hat die Konditionen zugeklappt', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '+ Darlehen anlegen' }))
   expect(within(await screen.findByRole('dialog')).getByText('Konditionen', { selector: 'summary' }).closest('details')?.open).toBe(false)
 })
+test('Aufstockung: Die Rate aus der anfänglichen Tilgung rechnet mit dem bisherigen Betrag, wie beim Speichern', async () => {
+  loans = [{ ...saved, amountCents: 30_000_000, years: [{ year: 2024, interestCents: 1, principalCents: 1, balanceCents: 1 }], terms: [{ validFrom: null, rateMilli: 3800, paymentCents: null, repaymentKind: 'annuity', fixedUntil: null }] }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText('Oder anfängliche Tilgung %'), { target: { value: '2' } })
+  fireEvent.change(within(drawer).getByLabelText(/^Darlehensbetrag/), { target: { value: '600.000' } })
+  expect(within(drawer).getByText(/Das ergibt eine Monatsrate von 2\.900,00/)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('radio', { name: /aufgestockt/ }))
+  expect(within(drawer).getByText(/Das ergibt eine Monatsrate von 1\.450,00/)).toBeTruthy()
+})

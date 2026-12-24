@@ -172,7 +172,7 @@ export function LoanFields({ form, setForm, errors, stored = null, storedIban, p
           <input type="date" value={form.endsOn} onChange={(e) => setForm({ ...form, endsOn: e.target.value })} />
         </Field>
       </div>
-      <LoanTermsFields form={form} setForm={setForm} errors={errors} open={openTerms || hasTerms(stored?.terms ?? [])} jump={openTerms} />
+      <LoanTermsFields form={form} amount={counted.amount} setForm={setForm} errors={errors} open={openTerms || hasTerms(stored?.terms ?? [])} jump={openTerms} />
       <fieldset className="field-group" id={errors.idFor('splits')} tabIndex={-1}>
         <legend className="field-legend">Wofür das Geld verwendet wurde</legend>
         {errors.field('splits').error && <FieldMessage error={errors.field('splits').error ?? ''} className="inline-message" />}

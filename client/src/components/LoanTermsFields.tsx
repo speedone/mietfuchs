@@ -15,7 +15,8 @@ const KIND_TEXTS: Record<LoanTermKind, string> = {
   bullet: 'Sie zahlen nur Zinsen. Ist das Darlehen endfällig, tragen Sie oben das vereinbarte „Ende des Darlehens“ ein. Beginnt danach die Tilgung, legen Sie dafür weitere Konditionen an.',
 }
 
-export default function LoanTermsFields({ form, setForm, errors, open, jump }: { form: LoanForm; setForm: (f: LoanForm) => void; errors: FormErrors<LoanField>; open: boolean; jump: boolean }) {
+// `amount`: der Betrag, mit dem auch das Speichern rechnet, bei einer Aufstockung der bisherige (`effectiveForm`)
+export default function LoanTermsFields({ form, amount, setForm, errors, open, jump }: { form: LoanForm; amount: string; setForm: (f: LoanForm) => void; errors: FormErrors<LoanField>; open: boolean; jump: boolean }) {
   // Hinzufügen und Entfernen verschiebt Zeilen: Meldungen an ihnen gälten dann der falschen.
   const change = (next: LoanForm) => { errors.clear(); setForm(next) }
   const several = form.terms.length > 1
@@ -27,7 +28,7 @@ export default function LoanTermsFields({ form, setForm, errors, open, jump }: {
         {form.terms.map((t, i) => {
           const title = i === 0 && t.validFrom === '' ? 'Von Anfang an' : t.validFrom ? `Ab ${fmtDate(t.validFrom)}` : 'Neue Konditionen'
           const last = i === form.terms.length - 1
-          const payment = i === 0 ? initialPayment(form.amount, t) : null
+          const payment = i === 0 ? initialPayment(amount, t) : null
           return (
             <section key={i} className="field-group" aria-label={several ? `Konditionen: ${title}` : 'Konditionen'}>
               {several && <h4>{title}</h4>}
