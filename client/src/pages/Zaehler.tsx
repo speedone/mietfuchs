@@ -20,6 +20,7 @@ import ReadingImportDrawer from '../components/ReadingImportDrawer'
 import ReadingsOnDateDrawer from '../components/ReadingsOnDateDrawer'
 import UndoRun, { type UndoableRun } from '../components/UndoRun'
 import { SheetPrinter } from '../components/ReadingSheet'
+import type { PrintOutput } from '../printJob'
 import { todayIso, type ReadingSheet } from '../readingSheet'
 import { CalcNotice, NoticeBox } from '../components/Notice'
 import { useSaving } from '../useSaving'
@@ -115,7 +116,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   // Stände zu einem Stichtag (#1004): das Fenster und danach die Bestätigung mit „Rückgängig …“ für diesen Lauf.
   const [onDate, setOnDate] = useState(false)
   const [undoRun, setUndoRun] = useState<UndoableRun | null>(null)
-  const [sheet, setSheet] = useState<ReadingSheet | null>(null)
+  const [sheet, setSheet] = useState<{ sheet: ReadingSheet; output: PrintOutput } | null>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
   const readingError = useFormError<ReadingField>()
   const meterErrors = useFormError<MeterField>()
@@ -421,10 +422,10 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
           plants={plants}
           today={todayIso()}
           onClose={() => setSheetChoice(false)}
-          onPrint={(next) => { setSheetChoice(false); setSheet(next) }}
+          onPrint={(next, output) => { setSheetChoice(false); setSheet({ sheet: next, output }) }}
         />
       )}
-      {sheet && <SheetPrinter sheet={sheet} propertyName={property?.name ?? ''} onDone={closeSheet} />}
+      {sheet && <SheetPrinter {...sheet} propertyName={property?.name ?? ''} onDone={closeSheet} />}
 
       {readingMeter && (
         <Drawer

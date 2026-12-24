@@ -228,7 +228,7 @@ export default function Kontoauszug() {
             <div id="bank-done">
               {done === null ? <p className="muted">Wird geladen …</p> : done.length === 0 ? <p>Noch keine erledigten Umsätze.</p> : (
                 <>
-                <TableTools view={doneView} noun={{ one: 'Umsatz', many: 'Umsätze', of: 'Umsätzen', none: 'Kein Umsatz' }} searchIn="Gegenseite, Zweck, Datum, Betrag" list={{ title: 'Erledigte Umsätze', place: 'Alle Objekte', wait: busy ? 'Drucken und CSV gibt es, sobald die Umsätze geladen sind.' : null }} />
+                <TableTools view={doneView} noun={{ one: 'Umsatz', many: 'Umsätze', of: 'Umsätzen', none: 'Kein Umsatz' }} searchIn="Gegenseite, Zweck, Datum, Betrag" list={{ title: 'Erledigte Umsätze', place: 'Alle Objekte', propertyOf: () => null, wait: busy ? 'Drucken und CSV gibt es, sobald die Umsätze geladen sind.' : null }} />
                 <div hidden={doneView.noMatch}>
                 <Table className="stacked" aria-label="Erledigte Umsätze">
                   <thead>

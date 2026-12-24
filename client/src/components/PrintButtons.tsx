@@ -5,9 +5,12 @@
 // Ein weiteres Schreiben braucht drei Dinge: `PrintButtons` statt des Druckknopfs, `useSheetPdf` im Blatt und den
 // Dateinamen aus `letterPdfName`. Sperre und Rückfrage vor dem Druck stehen beim Aufrufer und gelten für beide Knöpfe.
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
-import { LETTER_PDF, pdfBridge, pdfProgressText, type PdfNoun, type PdfProgressState } from '../pdfExport'
-import { pdfWriting, type PdfJob, type PrintOutput } from '../printJob'
+import { LETTER_PDF, pdfBridge, SHEET_PDF, pdfProgressText, type PdfNoun, type PdfProgressState } from '../pdfExport'
+import { pdfWriting, startPrint, type PdfJob, type PrintJob, type PrintOutput } from '../printJob'
 import { useToast } from './feedback'
+
+// Der große Druckknopf oben auf einer Seite. Im Browser führt er auch zum PDF; im Programmfenster steht das Speichern daneben.
+export const printLabel = (): string => (pdfBridge() ? '🖨 Drucken' : '🖨 Drucken / PDF')
 
 export default function PrintButtons({ label = 'Drucken', pdfLabel = 'Als PDF speichern …', about, className = 'btn secondary', pdfClassName = 'btn secondary', name, pdfName, disabled: blocked = false, describedBy, onPrint }: {
   label?: ReactNode
@@ -61,12 +64,32 @@ export function PdfProgress({ progress, onCancel }: { progress: PdfProgressState
 // Der Auftrag für ein Blatt, das eine Datei ergibt; `null` heißt drucken. `sheet`: der Selektor des Blatts.
 // Das Fenster dazu bleibt `busy`, solange gespeichert wird, sonst schlösse jemand das Blatt mitten im Schreiben.
 export function useSheetPdf(output: PrintOutput, name: string, sheet: string, noun: PdfNoun = LETTER_PDF): PdfJob | null {
-  const toast = useToast()
+  return sheetPdf(useToast(), output, name, sheet, noun)
+}
+
+function sheetPdf(toast: ReturnType<typeof useToast>, output: PrintOutput, name: string, sheet: string, noun: PdfNoun): PdfJob | null {
   const bridge = pdfBridge()
   if (output !== 'pdf' || !bridge) return null
   return {
     bridge, mode: 'file', items: [{ id: name, name }], noun,
     sheet: () => document.querySelector(sheet),
     onEnd: (text, ok) => toast(text, ok ? 'ok' : 'error'),
+  }
+}
+
+// Ein Blatt, das in der Seite selbst steht (#1195: Steuerübersicht, Jahresplan, CO₂-Blatt, Ableseergebnis, E-Rechnung), statt
+// für den Druck am Ende von `body`. `sheet`: sein Selektor; was der Druckdialog sonst noch zeigte, fehlt in der Datei
+// (Schutz in pdfExport.ts), und solange sie geschrieben wird, nimmt die Seite keine Bedienung an (printJob.ts). `bodyClass`: für
+// Regeln, die beim Drucken den Rest der Seite ausblenden.
+export function usePrintInPage(sheet: string): (output: PrintOutput, options: { title: string; pdfName: string; pageCss?: string; bodyClass?: string }) => void {
+  const toast = useToast()
+  const job = useRef<(PrintJob & { clear: () => void }) | null>(null)
+  const stop = () => { job.current?.cancel(); job.current?.clear(); job.current = null }
+  useEffect(() => stop, [])
+  return (output, { title, pdfName, pageCss, bodyClass }) => {
+    stop()
+    const clear = () => { if (bodyClass) document.body.classList.remove(bodyClass) }
+    if (bodyClass) document.body.classList.add(bodyClass)
+    job.current = { ...startPrint({ title, pageCss, pdf: sheetPdf(toast, output, pdfName, sheet, SHEET_PDF), onDone: clear }), clear }
   }
 }

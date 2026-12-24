@@ -1,7 +1,7 @@
 
 // Vermieter, IBAN und Zahlungsfrist am Objekt oder aus den Einstellungen (#92); die Regel steht in
 // shared/landlord.ts, weil auch der Server das Anschreiben damit füllt (#415).
-export { effectiveLandlord } from '../../shared/landlord.ts'
+export { effectiveLandlord, sheetAddress } from '../../shared/landlord.ts'
 
 // Kopfzeile (Rücksendeangabe) und Anschrift des Mieters stehen in shared/landlord.ts, weil der Server sie ins
 // Anschreiben einsetzt und mit ihm einfriert (#415).

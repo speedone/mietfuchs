@@ -71,12 +71,12 @@ export function groupedCards<R>(view: Pick<TableView<R>, 'groups' | 'rows'>, car
 }
 
 // Was „Liste drucken“ und „Als CSV exportieren“ über die Liste wissen müssen. `place`: das Objekt im Kopf des Blatts und im Dateinamen,
-// Vorgabe das gewählte; `context`: weitere Angaben im Kopf (Zeitraum, Vergleichsmiete); `tag`: Zusatz im Dateinamen;
+// Vorgabe das gewählte; wer es setzt, sagt mit `propertyOf` je Zeile, zu welchem Objekt sie gehört (`null`: zu keinem), sonst
+// nennte das Blatt den falschen Vermieter (#1223); `context`: weitere Angaben im Kopf (Zeitraum, Vergleichsmiete); `tag`: Zusatz im Dateinamen;
 // `sections`: Teile mit eigener Überschrift, wo die Seite die Liste teilt; `leftOut`: was dabei fehlt, als Satz;
 // `wait`: warum beides gerade noch nicht geht (es wird geladen), dann sind die Knöpfe gesperrt und der Satz steht da.
-export type ListInfo<R> = {
+export type ListInfo<R> = ListPlace<R> & {
   title: string
-  place?: string
   context?: { label: string; value: string }[]
   tag?: string
   sections?: ListSection<R>[]
@@ -86,15 +86,24 @@ export type ListInfo<R> = {
   wait?: string | null
 }
 
+type ListPlace<R> = { place?: undefined; propertyOf?: undefined } | { place: string; propertyOf: (row: R) => string | null }
+
 function ListActions<R>({ view, list, noun, narrowed, reasonId }: { view: TableView<R>; list: ListInfo<R>; noun: TableNoun; narrowed: string; reasonId: string }) {
   const waiting = !!list.wait
   const toast = useToast()
-  const property = useOptionalProperty()?.property?.name ?? ''
-  const place = list.place ?? property
+  const current = useOptionalProperty()?.property
+  const place = list.place ?? current?.name ?? ''
   const shown = { spec: view.spec, state: view.state, result: view.result }
+  // Die Objekte der gedruckten Zeilen: Wer die Liste auf ein Haus eingrenzt, bekommt nur dessen Vermieter
+  const about = (): (string | null)[] => {
+    const { propertyOf } = list
+    if (!propertyOf) return current ? [current.id] : []
+    const rows = (list.sections ? list.sections.flatMap((s) => s.rows) : view.result.rows).filter((r) => view.result.counted.has(view.spec.key(r)))
+    return [...new Set(rows.map(propertyOf))]
+  }
   const print = () => {
     const plan = listPlan(shown, list.sections, list.merge)
-    return listPrint(list.title, plan, [
+    const sheet = listPrint(list.title, plan, [
       ...(place !== '' ? [{ label: 'Objekt', value: place }] : []),
       ...(list.context ?? []),
       narrowed !== '' ? { label: 'Gezeigt', value: `${plan.count} von ${countText(view.result.total, noun)} (${narrowed})` } : { label: 'Anzahl', value: String(plan.count) },
@@ -102,6 +111,7 @@ function ListActions<R>({ view, list, noun, narrowed, reasonId }: { view: TableV
       ...(plan.sortedBy !== null ? [{ label: 'Sortiert nach', value: plan.sortedBy }] : []),
       ...(list.leftOut ? [{ label: 'Nicht auf dieser Liste', value: list.leftOut }] : []),
     ])
+    return { ...sheet, about: about() }
   }
   const csv = () => {
     saveBlob(new Blob([listCsv(shown, list.sections)], { type: 'text/csv;charset=utf-8' }), listFilename(list.title, place, list.tag))
@@ -110,7 +120,7 @@ function ListActions<R>({ view, list, noun, narrowed, reasonId }: { view: TableV
   }
   return (
     <span className="table-list-actions">
-      <ListPrint list={print} quiet tag={list.tag} disabled={waiting} describedBy={waiting ? reasonId : undefined} />
+      <ListPrint list={print} about={[]} quiet tag={list.tag} disabled={waiting} describedBy={waiting ? reasonId : undefined} />
       <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={waiting} aria-describedby={waiting ? reasonId : undefined} onClick={csv}>Als CSV</button>
     </span>
   )

@@ -23,6 +23,8 @@ import { prepaymentSplitHint, separateHeatingFor, separateHeatingPlant } from '.
 import { settlesHeating } from '../../../shared/heatingModel.ts'
 import Drawer from '../components/Drawer'
 import { SheetPrinter } from '../components/ReadingSheet'
+import PrintButtons from '../components/PrintButtons'
+import type { PrintOutput } from '../printJob'
 import { localToday } from '../periodForm'
 import { buildReadingSheet, DEFAULT_SHEET_OPTIONS, todayIso, type ReadingSheet } from '../readingSheet'
 import { useSaving } from '../useSaving'
@@ -2084,7 +2086,7 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', o
   const errors = useFormError<TenantChangeField>()
   const [busy, setBusy] = useState(false)
   // Ableseformular nur mit den Zählern dieser Wohnung (#320)
-  const [sheet, setSheet] = useState<ReadingSheet | null>(null)
+  const [sheet, setSheet] = useState<{ sheet: ReadingSheet; output: PrintOutput } | null>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
 
   // Zähler der Wohnung + Hauptzähler (Dokumentation) laden, aus dem Objekt der Wohnung (#92)
@@ -2097,10 +2099,10 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', o
       .catch(() => setMeters([]))
   }, [tenancy.unitId, propertyId])
 
-  async function printSheet() {
+  async function printSheet(output: PrintOutput) {
     try {
       const readings = await api<Reading[]>(withProperty('/api/readings', propertyId))
-      setSheet(buildReadingSheet({ meters, readings, units: unit ? [unit] : [], plants: [], today: todayIso(), options: { ...DEFAULT_SHEET_OPTIONS, unitId: tenancy.unitId } }))
+      setSheet({ sheet: buildReadingSheet({ meters, readings, units: unit ? [unit] : [], plants: [], today: todayIso(), options: { ...DEFAULT_SHEET_OPTIONS, unitId: tenancy.unitId } }), output })
     } catch (e) {
       errors.show(errorText(e))
     }
@@ -2173,9 +2175,9 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', o
       onClose={onClose}
       onSubmit={() => void commit()}
       value={{ endDate, contact, meterValues, meterDates, vacancy, newTenant, gap }}
-      busy={busy}
+      busy={busy || sheet?.output === 'pdf'}
       errors={errors}
-      actions={<button className="btn" disabled={busy} onClick={() => void commit()}>{busy && <span className="spinner" />}Speichern</button>}
+      actions={<button className="btn" disabled={busy || sheet?.output === 'pdf'} onClick={() => void commit()}>{busy && <span className="spinner" />}Speichern</button>}
     >
       <section className="stack">
         <h3>1. Auszug</h3>
@@ -2201,10 +2203,10 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', o
       <section className="stack">
         <h3>2. Zwischenablesung der Zähler</h3>
         <div className="row">
-          <button type="button" className="btn secondary" disabled={unitMeters.length === 0} aria-describedby={unitMeters.length === 0 ? 'sheet-none' : undefined} onClick={() => void printSheet()}>Ableseformular drucken</button>
+          <PrintButtons label="Ableseformular drucken" disabled={unitMeters.length === 0} describedBy={unitMeters.length === 0 ? 'sheet-none' : undefined} onPrint={(output) => void printSheet(output)} />
           {unitMeters.length === 0 && <span id="sheet-none" className="muted">{texts.noMeters}</span>}
         </div>
-        {sheet && <SheetPrinter sheet={sheet} propertyName={property?.name ?? ''} subtitle={`${unit?.name ?? ''} · Zwischenablesung`} onDone={closeSheet} />}
+        {sheet && <SheetPrinter {...sheet} propertyName={property?.name ?? ''} subtitle={`${unit?.name ?? ''} · Zwischenablesung`} onDone={closeSheet} />}
         {meters.length === 0 ? (
           <p className="muted">Keine Zähler erfasst - nichts abzulesen. (Wasser nach Personen braucht keine Ablesung.)</p>
         ) : (

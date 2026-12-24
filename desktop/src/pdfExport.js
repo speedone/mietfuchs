@@ -256,6 +256,10 @@ export function pdfRunRegistry(throttle, newId) {
       run.written.add(index)
       return file
     },
+    /** Läuft er noch? @param {string} id @param {number} sender */
+    active(id, sender) {
+      return runs.get(id)?.sender === sender
+    },
     /** @param {string} id @param {number} sender */
     end(id, sender) {
       own(id, sender)
@@ -270,4 +274,26 @@ export function pdfRunRegistry(throttle, newId) {
       return runs.size
     },
   }
+}
+
+/**
+ * Drucken und schreiben. Gedruckt wird, was das Fenster gerade zeigt: Lädt es in dieser Zeit neu, ist der Lauf beendet, und
+ * die Bytes sind die der neuen Seite (#1235). Dann wird nichts geschrieben, und `lost` meldet es im Fenster, denn die Seite,
+ * die auf eine Antwort wartet, gibt es nicht mehr.
+ * @template T
+ * @param {{
+ *   runs: Pick<ReturnType<typeof pdfRunRegistry>, 'active'>, run: string, sender: number, name: string,
+ *   print: () => Promise<T>, write: (pdf: T) => Promise<void>, lost: (message: string) => void,
+ * }} step
+ */
+export async function savePrinted({ runs, run, sender, name, print, write, lost }) {
+  /** @type {{ pdf: T } | { error: unknown }} */
+  const printed = await print().then((pdf) => ({ pdf }), (error) => ({ error }))
+  if (!runs.active(run, sender)) {
+    const message = `Die Datei „${name}“ wurde nicht gespeichert: Die Seite wurde inzwischen neu geladen oder geschlossen. Bitte noch einmal speichern.`
+    lost(message)
+    throw new Error(message)
+  }
+  if ('error' in printed) throw printed.error
+  await write(printed.pdf)
 }

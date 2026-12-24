@@ -1,5 +1,7 @@
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
-import { startPrint, type PrintJob } from '../printJob'
+import { Fragment, useCallback, useEffect, useId, useState } from 'react'
+import PrintButtons, { printLabel, usePrintInPage } from '../components/PrintButtons'
+import { listPdfName, pdfBridge } from '../pdfExport'
+import type { PrintOutput } from '../printJob'
 import { ClosedStandNotesOfYear } from '../components/ClosedStandNote'
 import { useSectionJump, type JumpProps, type JumpTarget } from '../focus'
 import { TAX_HEADER_TARGET } from '../jumpTargets'
@@ -20,7 +22,7 @@ import { useOptionalProperty, useProperty, useSwitchProperty, withProperty } fro
 import { taxReceiptsPath } from '../documentForm'
 import Card from '../components/Card'
 import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../taxOverview'
-import { effectiveLandlord, letterhead } from '../landlord'
+import { effectiveLandlord, letterhead, sheetAddress } from '../landlord'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import { rentElsewhereTaxText, costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, lateRentText, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
@@ -59,6 +61,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
   const propertyId = property?.id
   // Vermieter, IBAN und Frist: am Objekt abweichend, sonst aus den Einstellungen (#92).
   const landlord = settings ? effectiveLandlord(property, settings) : null
+  const landlordAddress = settings?.printLandlord === true ? sheetAddress(property, settings) : ''
   const [data, setData] = useState<TaxReport | null>(null)
   // Steuerlich maßgeblich ist das tatsächlich Zugeflossene; das vereinbarte Soll bleibt zum
   // Abgleich umschaltbar. Die Begründung steht in taxView.ts.
@@ -86,11 +89,10 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
 
   // Der Seitentitel wird zum Dateinamen beim „Als PDF speichern“; zurückgesetzt wird er erst bei der
   // nächsten Bedienung (Safari, siehe printJob.ts).
-  const printJob = useRef<PrintJob | null>(null)
-  useEffect(() => () => printJob.current?.cancel(), [])
-  function print() {
-    printJob.current?.cancel()
-    printJob.current = startPrint({ title: `Steuerübersicht Anlage V ${year}`, delayMs: 60 })
+  const printSheet = usePrintInPage('[data-tax-sheet]')
+  const print = (output: PrintOutput) => {
+    const title = `Steuerübersicht Anlage V ${year}`
+    printSheet(output, { title, pdfName: listPdfName({ when: localToday(), title, place: property?.name ?? '' }) })
   }
 
   const incomeCents = data ? incomeCentsFor(data, basis) : 0
@@ -117,10 +119,10 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
         {/* Drucken und das ZIP stehen oben rechts wie die Knöpfe jeder Seite (#991, ein Ort je Aktion); Jahr, Ansatz und der
             Haken für das ZIP bleiben in der Karte darunter. Gesperrt, solange Jahr und geladene Zahlen nicht zusammengehören
             (#758), sonst druckte der Knopf die Zahlen des alten Jahres unter der Überschrift des neuen. */}
-        <PageHeader context="calendar" title="Steuer (Anlage V)" subtitle={'Jahresübersicht für die Einkünfte aus Vermietung - Einnahmen, Werbungskosten und Überschuss. Als PDF speichern über „🖨 Drucken / PDF“.'}
+        <PageHeader context="calendar" title="Steuer (Anlage V)" subtitle={`Jahresübersicht für die Einkünfte aus Vermietung - Einnahmen, Werbungskosten und Überschuss.${pdfBridge() ? '' : ' Als PDF speichern über „🖨 Drucken / PDF“.'}`}
           actions={!empty && (
             <>
-              <button className="btn" onClick={print} disabled={!data || !isFresh(loadState) || data.year !== year}>🖨 Drucken / PDF</button>
+              <PrintButtons className="btn" label={printLabel()} onPrint={print} disabled={!data || !isFresh(loadState) || data.year !== year} />
               {/* Dasselbe ZIP wie in den Unterlagen, Ansicht „Nach Kostenart“ (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
               <a className="btn secondary" href={withProperty(taxReceiptsPath(year, withDocuments), propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
             </>
@@ -198,12 +200,14 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
             </div>
           </div>
 
-          <div className="card">
+          <div className="card" data-tax-sheet="">
             {/* Kopfzeile mit dem Tag des Ausdrucks (N5, #341), wie auf der Abrechnung */}
             <div className="muted flex flex-wrap justify-between gap-x-4">
               <span>{letterhead(landlord?.landlordName, property)}</span>
               <span>Stand {fmtDate(localToday())}</span>
             </div>
+            {/* #1223: Der Name steht schon in der Kopfzeile */}
+            {landlordAddress !== '' && <div className="muted">{softBreak(`Anschrift des Vermieters: ${landlordAddress}`)}</div>}
             <h2>Steuerübersicht {year} - Einkünfte aus Vermietung und Verpachtung</h2>
             <div className="muted">
               Einnahmen angesetzt als {basis === 'soll' ? 'vereinbartes Soll' : 'tatsächlich gezahlt (Zuflussprinzip)'}.

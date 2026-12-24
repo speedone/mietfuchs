@@ -27,10 +27,11 @@ const ibanText = (value: unknown): string => (typeof value === 'string' && value
 const onOff = (value: unknown): string => (value === true ? 'ein' : 'aus')
 const numberOr = (unit: string) => (value: unknown): string => (typeof value === 'number' ? `${value}${unit}` : 'Standard')
 
-export const LANDLORD_KEYS = ['landlordName', 'iban', 'paymentDeadlineDays', 'landlordAddress', 'landlordContact'] as const
+export const LANDLORD_KEYS = ['landlordName', 'iban', 'paymentDeadlineDays', 'landlordAddress', 'landlordContact', 'printLandlord'] as const
 export type LandlordKey = typeof LANDLORD_KEYS[number]
 export const LANDLORD_LABELS: Record<LandlordKey, string> = {
   landlordName: 'Name des Vermieters', iban: 'IBAN', paymentDeadlineDays: 'Zahlungsfrist', landlordAddress: 'Anschrift', landlordContact: 'Kontakt',
+  printLandlord: 'Vermieter auf Berichten und Listen nennen',
 }
 export const LANDLORD_STALE_FIELDS: StaleFields = {
   landlordName: { label: LANDLORD_LABELS.landlordName, now: quoted },
@@ -38,6 +39,7 @@ export const LANDLORD_STALE_FIELDS: StaleFields = {
   paymentDeadlineDays: { label: LANDLORD_LABELS.paymentDeadlineDays, now: (v) => (typeof v === 'number' ? `${v} Tage` : null) },
   landlordAddress: { label: LANDLORD_LABELS.landlordAddress, now: quoted },
   landlordContact: { label: LANDLORD_LABELS.landlordContact, now: quoted },
+  printLandlord: { label: LANDLORD_LABELS.printLandlord, now: onOff },
 }
 // Was der Brief zusammen druckt und deshalb nur zusammen stimmt: Kontoinhaber und IBAN in der Zahlungsaufforderung und
 // im QR-Code (shared/letter.ts, `Vermieter` und `IBAN`), Name und Anschrift in Absender und Rücksendeangabe. Eine BIC

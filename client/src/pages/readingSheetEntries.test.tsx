@@ -80,6 +80,7 @@ test('Zähler: Knopf, Fenster mit Auswahl, dann das Blatt mit dem letzten Stand 
   expect(document.body.classList.contains('print-reading-sheet')).toBe(true)
   await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
   window.dispatchEvent(new Event('afterprint'))
+  window.dispatchEvent(new Event('pointerdown'))
   await waitFor(() => expect(document.querySelector('.reading-sheet-print')).toBeNull())
 })
 
