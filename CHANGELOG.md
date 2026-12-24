@@ -68,6 +68,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   unter „Objekt bearbeiten“ im Abschnitt „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten und, wenn Sie einen Teil selbst
   nutzen, den Kaufpreis des vermieteten Teils. Ohne Kaufpreis steht ein Strich. Abrechnung, Mietkonto und Steuer ändern
   sich nicht ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
+- Jahresauszüge der Bank: Haben Sie Darlehen eingetragen, fragt das Cockpit von Januar bis März nach Zinsen, Tilgung und
+  Restschuld des Vorjahrs, für alle Darlehen in einem Fenster. Die Karte verschwindet, sobald alles eingetragen ist; „Prüfe ich
+  später“ stellt sie zurück. Passt eine Restschuld nicht zum Vorjahr, fragt Mietfuchs nach einer Sondertilgung, einem Zuschuss
+  oder einer Ablösung und ändert nichts. An das Ende der Zinsbindung erinnern „Demnächst fällig“, die Übersicht aller Objekte
+  und der Kalender, auch bei mehreren Objekten nur einmal ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
   tragen Sie frei ein. Sie stehen danach auf der Karte „Objekt“ und in der Liste der Wohnungen, auch in der Suche der Liste, im

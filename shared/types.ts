@@ -963,6 +963,9 @@ export type UpcomingDeadline =
   | { kind: 'deposit'; id: string; date: string; tenancyId: string; tenantName: string; balanceCents: number; acquirer?: true }
   // Ende der Eichfrist eines Zählers (§ 34 Abs. 2 MessEV), der 31.12. des eingetragenen Jahres.
   | { kind: 'calibration'; id: string; date: string; meterId: string; meterName: string }
+  // Ende der Zinsbindung eines Darlehens (#1148), zwölf Monate vorher. `propertyIds`: die Objekte, die an diesem Tag beteiligt
+  // sind; der Eintrag steht in der Liste jedes von ihnen und in Übersicht und Kalender einmal. Kein Betrag.
+  | { kind: 'loanFixedRate'; id: string; date: string; loanId: string; label: string; propertyIds: string[] }
   // Mieterhöhung (#191, PR 4). Je Mietverhältnis mit der Wohnung (`unitName`, für den Titel) und dem Mieter (nur im Text).
   // Stufe einer Staffelmiete (§ 557a BGB), die in den nächsten 90 Tagen beginnt; `date` ist der Erste ihres Monats,
   // `fromCents` die Miete davor. `last`: die letzte vereinbarte Stufe; `comparisonFrom`: frühester Zugang eines
@@ -2035,6 +2038,7 @@ export type Settings = {
   // Update-Hinweis: ohne Wert wurde noch nicht gefragt, 'on' erlaubt die Abfrage bei GitHub
   updateCheck?: 'on' | 'off'
   updateDismissed?: string // Version, deren Hinweis mit „Später“ ausgeblendet wurde
+  loanStatementsLater?: string // „Prüfe ich später“ an der Karte „Jahresauszüge der Bank“ (#1148): ab diesem Tag fragt sie wieder
   desktopHintDismissed?: string // installierte Version, bei der der Hinweis auf das Programmfenster (#517) „Später“ bekam
   // Womit sich Mietfuchs beim Start öffnet (#735): ein auf dem Rechner gefundener Browser, ohne Angabe der Standardbrowser.
   // Nur die Kennung, nie ein Pfad (server/src/browser.ts).

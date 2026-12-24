@@ -2577,7 +2577,7 @@ export const GLOSSARY = {
     title: 'Zinsbindung',
     short: 'Der Zeitraum, für den der Zinssatz Ihres Darlehens fest vereinbart ist. Danach brauchen Sie für die Restschuld eine neue Vereinbarung oder zahlen sie zurück.',
     example: 'Zinsbindung bis 30.06.2030: Bis dahin bleibt Ihr Zinssatz gleich. Ist das Darlehen dann noch nicht getilgt, gilt für die Restschuld ein neuer Zinssatz.',
-    needed: 'Freiwillig beim Darlehen unter „Zinsbindung bis“. Das Ende der Zinsbindung ist meist nicht das Ende des Darlehens.',
+    needed: 'Freiwillig beim Darlehen unter „Zinsbindung bis“. Mietfuchs erinnert zwölf Monate vorher unter „Demnächst fällig“. Das Ende der Zinsbindung ist meist nicht das Ende des Darlehens.',
   },
   // #1099 (Entwurf 2026-12-21-auswertungen-design.md): die Seite „Berichte“ (bis #1128 „Auswertungen“). Bewusst ohne
   // Namen einzelner Berichte, damit eine neue Kachel den Begriff nicht ändern muss.

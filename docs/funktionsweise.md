@@ -716,6 +716,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Darlehen. Denselben Auszug wählst du an der Zinsposition jedes beteiligten Hauses als Beleg, ohne ihn noch einmal hochzuladen. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
    Restschuld. Ändert sich die Aufteilung mitten im Jahr, teilt Mietfuchs Zinsen und Tilgung nach Tagen und kennzeichnet das Jahr als
    Näherung. Steuer, Abrechnung und Mietkonto lesen das Darlehen nicht: Die Zinsen trägst du für die Steuer weiter als Kostenposition ein.
+   Von Januar bis März fragt im Cockpit die Karte „Jahresauszüge der Bank“ nach den fehlenden Werten des Vorjahrs, für alle Darlehen in einem
+   Fenster. Sie verschwindet, sobald alles eingetragen ist; „Prüfe ich später“ stellt sie bis zum nächsten Monatsersten zurück. Passt die
+   Restschuld nicht zum Vorjahr abzüglich Tilgung, Sondertilgungen, Zuschüssen und Ablösungen, fragt Mietfuchs nach und ändert nichts. Das
+   Ende der Zinsbindung steht zwölf Monate vorher unter „Demnächst fällig“, dazu im Kalender, auch bei mehreren Objekten nur einmal.
    **Rendite und Geldfluss** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) teilt die vereinbarte Kaltmiete eines
    Kalenderjahres durch den Kaufpreis (Mietrendite vor Kosten): 26.400 € Miete und 400.000 € ergeben 6,60 %. Den Kaufpreis trägst du
    freiwillig in der Karte „Objekt“ über „Bearbeiten“ unter „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten. Mit ihnen steht

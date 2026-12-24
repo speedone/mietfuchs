@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { storeReceipt } from '../aiUpload'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
-import { APPROXIMATE_TEXT, centsText, clearYearQuestion, fileYearBody, isCleared, receiptChoices, repaymentText, risingBalances, isShared, newRepaymentForm, newYearForm, removeFileQuestion, repaymentBody, repaymentToForm, savedYear, yearBody, yearRows, yearToForm, type LoanRepaymentField, type LoanRepaymentForm, type LoanYearField, type LoanYearForm } from '../loanForm'
+import { APPROXIMATE_TEXT, centsText, clearYearQuestion, fileYearBody, isCleared, receiptChoices, repaymentText, isShared, newRepaymentForm, newYearForm, removeFileQuestion, repaymentBody, repaymentToForm, savedYear, yearBody, yearRows, yearToForm, type LoanRepaymentField, type LoanRepaymentForm, type LoanYearField, type LoanYearForm } from '../loanForm'
+import { balanceFindings } from '../loanStatements'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, type StaleFields } from '../staleRecord'
 import { LOAN_REPAYMENT_LABELS, loanPropertyIds } from '../../../shared/loans.ts'
@@ -19,7 +20,7 @@ import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 import Table from './Table'
-import Term from './Term'
+import LoanYearFields from './LoanYearFields'
 
 const YEAR_FIELDS: StaleFields = { interestCents: 'Zinsen', principalCents: 'Tilgung', balanceCents: 'Restschuld' }
 const REPAYMENT_FIELDS: StaleFields = { kind: 'Art', date: 'Datum', amountCents: 'Betrag', newLoanId: 'Neues Darlehen' }
@@ -35,7 +36,7 @@ type Mode =
   | { kind: 'file' }
   | { kind: 'fileYear'; file: LoanFile }
 
-export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName, properties, today, onClose, onChanged, onStale }: {
+export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName, properties, today, startYear, onClose, onChanged, onStale }: {
   loan: Loan
   // Die Darlehen des Objekts, für den Verweis einer Ablösung
   loans: readonly Loan[]
@@ -43,12 +44,15 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
   propertyName: string
   properties: readonly Pick<Property, 'id' | 'name'>[]
   today: string
+  // Öffnet gleich die Eingabe dieses Jahres (Sprung aus dem Bericht, `loanJump`)
+  startYear?: number
   onClose: () => void
   onChanged: (loan: Loan) => void
   onStale: () => void
 }) {
-  const [mode, setMode] = useState<Mode>({ kind: 'list' })
-  const [year, setYear] = useState<LoanYearForm>(() => newYearForm(loan, today))
+  const startSaved = startYear === undefined ? null : loan.years.find((y) => y.year === startYear) ?? null
+  const [mode, setMode] = useState<Mode>(startYear === undefined ? { kind: 'list' } : { kind: 'year', saved: startSaved })
+  const [year, setYear] = useState<LoanYearForm>(() => (startSaved ? yearToForm(startSaved) : { ...newYearForm(loan, today), ...(startYear === undefined ? {} : { year: String(startYear) }) }))
   const [repayment, setRepayment] = useState<LoanRepaymentForm>(newRepaymentForm)
   const [file, setFile] = useState<File | null>(null)
   const [receipts, setReceipts] = useState<{ uploads: UploadEntry[]; items: CostItem[] }>({ uploads: [], items: [] })
@@ -58,7 +62,7 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
   const confirm = useConfirm()
   const toast = useToast()
   // Der Stand, den das Formular zeigt: bei einem neuen Jahr der leere, sonst überschriebe es ein anderswo eingetragenes.
-  const seen = useRef<object | null>(null)
+  const seen = useRef<object | null>(startSaved)
   const base = `/api/loans/${loan.id}`
   const owners = [...new Set([propertyId, ...loanPropertyIds(loan).filter((id) => properties.some((p) => p.id === id))])].join(' ')
   const withFile = mode.kind === 'year' || mode.kind === 'file'
@@ -211,11 +215,7 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
             {mode.saved
               ? <p className="m-0">{`Jahr ${mode.saved.year}`}</p>
               : <Field label="Jahr" required {...errors.field('year')}><input value={year.year} inputMode="numeric" maxLength={4} onChange={(e) => setYear({ ...year, year: e.target.value })} /></Field>}
-            <div className="field-grid">
-              <Field label="Zinsen €" hint="Im Jahr gezahlt." {...errors.field('interest')}><input value={year.interest} inputMode="decimal" onChange={(e) => setYear({ ...year, interest: e.target.value })} /></Field>
-              <Field label={<><Term id="loanRepayment">Tilgung</Term> €</>} width="s" hint="Ohne Sondertilgung und Tilgungszuschuss." {...errors.field('principal')}><input value={year.principal} inputMode="decimal" onChange={(e) => setYear({ ...year, principal: e.target.value })} /></Field>
-              <Field label={<><Term id="remainingDebt">Restschuld</Term> €</>} width="s" hint="Am 31. Dezember." {...errors.field('balance')}><input value={year.balance} inputMode="decimal" onChange={(e) => setYear({ ...year, balance: e.target.value })} /></Field>
-            </div>
+            <LoanYearFields value={year} onChange={(patch) => setYear({ ...year, ...patch })} field={errors.field} />
             {fileFields}
           </>
         )}
@@ -270,7 +270,7 @@ export function LoanYearsList({ loan, loans = [], propertyId, propertyName, onYe
 }) {
   const rows = yearRows(loan, propertyId)
   const shared = isShared(loan, propertyId)
-  const rising = risingBalances(loan)
+  const findings = balanceFindings(loan)
   // Bei einem geteilten Darlehen steht unter dem Wert der Bank der Anteil des gewählten Objekts.
   const cell = (total: number | null, own: number | null | undefined) => <>{centsText(total)}{own !== null && own !== undefined && <span className="muted block">{`davon hier ${fmtEuro(own)}`}</span>}</>
   const fileLine = (f: LoanFile) => (
@@ -303,7 +303,7 @@ export function LoanYearsList({ loan, loans = [], propertyId, propertyName, onYe
                 ))}
               </tbody>
             </Table>
-            {rising.length > 0 && <NoticeBox level="info" title="Restschuld steigt" action="Das kommt vor, etwa bei Auszahlung in Teilen oder gestundeten Zinsen. Eine Aufstockung legen Sie als eigenes Darlehen an. Prüfen Sie sonst die Werte.">{rising.map((t) => <p key={t}>{t}</p>)}</NoticeBox>}
+            {findings.map((f) => <NoticeBox key={f.year} level="info" title={f.title} action={f.text}><p>{f.ask}</p></NoticeBox>)}
             {rows.some((r) => r.approximate) && <p className="muted m-0">{APPROXIMATE_TEXT}</p>}
           </>
         )}

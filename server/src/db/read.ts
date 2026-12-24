@@ -1221,6 +1221,7 @@ export async function readSettings(db: Executor): Promise<MigratedSettings> {
     ...(row.landlordContact == null ? {} : { landlordContact: row.landlordContact }),
     ...(row.updateCheck == null ? {} : { updateCheck: row.updateCheck }),
     ...(row.updateDismissed == null ? {} : { updateDismissed: row.updateDismissed }),
+    ...(row.loanStatementsLater == null ? {} : { loanStatementsLater: row.loanStatementsLater }),
     ...(row.desktopHintDismissed == null ? {} : { desktopHintDismissed: row.desktopHintDismissed }),
     ...(openWith === null ? {} : { openWith }),
     // Umsatzsteuer (#316): nur mit Angabe; ohne Stufe gilt `none`, das bisherige Verhalten.

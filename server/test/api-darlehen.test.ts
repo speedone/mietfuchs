@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import type { CostItem, Loan, Property, Unit, UnitDependents, UploadEntry } from '../../shared/types.ts'
+import type { CostItem, Loan, Property, Settings, Unit, UnitDependents, UpcomingDeadlines, UploadEntry } from '../../shared/types.ts'
 import type { SearchResponse } from '../../shared/search.ts'
 import { loanYearShares, propertyCents } from '../../shared/loanShares.ts'
 import { type Server, besideServer, errorFrom, restore, uploadBelegFile, withEnv } from '../testing/api.ts'
@@ -315,6 +315,36 @@ test('Darlehen: Ablösung mit Verweis auf das neue, geleerte Jahreswerte, Suche 
     assert.deepEqual(await loanHits(IBAN), [])
     await put(s, url(), { label: 'Hauskauf Nord' })
     assert.deepEqual(await loanHits('Nord'), [loan.id], 'der Index folgt der Änderung')
+  })
+})
+
+test('Darlehen: Zinsbindung in „Demnächst fällig“ und Kalender, alle Darlehen in einer Liste, „Prüfe ich später“ bleibt gespeichert', async () => {
+  const upcoming = async (s: Server, id: string) => (await s.api<UpcomingDeadlines>(`/api/upcoming?property=${id}`)).items.filter((i) => i.kind === 'loanFixedRate')
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const h = await houses(s)
+    assert.deepEqual(await s.api('/api/loans?all=1'), [])
+    const terms = [{ validFrom: null, rateMilli: null, paymentCents: null, repaymentKind: null, fixedUntil: '2027-12-05' }]
+    const shared = await post<Loan>(s, '/api/loans', { ...sharedBody(h), terms })
+    await post<Loan>(s, `/api/loans?property=${h.c}`, { label: 'Dach', terms: [{ ...terms[0], fixedUntil: '2027-12-06' }] })
+    assert.deepEqual((await s.api<Loan[]>('/api/loans?all=1')).map((l) => l.label), ['Kauf 2019', 'Dach'])
+    // Genau zwölf Monate vorher ja, einen Tag früher noch nicht; bei jedem beteiligten Objekt, bei keinem anderen
+    assert.deepEqual((await upcoming(s, h.a)).map((i) => [i.id, i.date]), [[`loanFixedRate:${shared.id}`, '2027-12-05']])
+    assert.equal((await upcoming(s, h.b)).length, 1)
+    assert.equal((await upcoming(s, h.c)).length, 0)
+    const calendar = await (await fetch(`${s.base}/api/calendar.ics`)).text()
+    assert.equal(calendar.split('Zinsbindung endet').length - 1, 2, 'je Darlehen einmal')
+    const feed = await post<{ path: string }>(s, '/api/calendar-feed', {})
+    assert.equal((await (await fetch(`${s.base}${feed.path}`)).text()).split('Zinsbindung endet').length - 1, 2)
+    // Endet das Darlehen vorher, gibt es nichts zu regeln
+    await put(s, `/api/loans/${shared.id}`, { endsOn: '2027-11-30' })
+    assert.equal((await upcoming(s, h.a)).length, 0)
+
+    await refused(await send(s, 'PUT', '/api/settings', { loanStatementsLater: 'bald' }), 400, /ungültig/)
+    await put(s, '/api/settings', { loanStatementsLater: '2027-02-01' })
+    await put(s, '/api/settings', { landlordName: 'Erika' })
+    assert.equal((await s.api<Settings>('/api/settings')).loanStatementsLater, '2027-02-01')
+    await put(s, '/api/settings', { loanStatementsLater: null })
+    assert.equal((await s.api<Settings>('/api/settings')).loanStatementsLater, undefined)
   })
 })
 
