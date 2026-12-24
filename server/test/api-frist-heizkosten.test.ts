@@ -47,9 +47,11 @@ test('Kalenderdatei und Abo: ein Termin je Heizperiode, auch der laufenden; Miet
   const text = async (path: string) => (await (await fetch(path.startsWith('http') ? path : `${s.base}${path}`)).text()).replace(/\r\n /g, '')
   const titles = (t: string) => t.split('\r\n').filter((l) => l.startsWith('SUMMARY') && l.includes('Heizkostenabrechnung')).map((l) => l.replace(/^.*?(?=Heizkostenabrechnung)/, ''))
   const plain = await text('/api/calendar.ics')
-  assert.deepEqual(titles(plain), ['Heizkostenabrechnung 2025/2026 versenden (Frist)', 'Heizkostenabrechnung 2026/2027 versenden (Frist)'])
+  // Dazwischen die Einwendungsfrist (#1234): Adler hat sie schon bekommen
+  assert.deepEqual(titles(plain), ['Heizkostenabrechnung 2025/2026 versenden (Frist)', 'Heizkostenabrechnung 2025/2026', 'Heizkostenabrechnung 2026/2027 versenden (Frist)'])
+  assert.match(plain, /Einwendungsfrist der Mieter endet etwa\\, Heizkostenabrechnung 2025\/2026/)
   assert.ok(plain.includes(`settlement:heating:${plant.id}:2025-05:2027-04-30@mietfuchs`))
-  assert.doesNotMatch(plain, /Berger/)
+  assert.doesNotMatch(plain, /Adler|Berger/)
   assert.match(await text('/api/calendar.ics?names=1'), /Noch nicht versendet an: Berger/)
   const feed = await (await json(s, 'POST', '/api/calendar-feed')).json() as Record<string, unknown>
   const address = Object.values(feed).find((v): v is string => typeof v === 'string' && v.includes('/')) ?? assert.fail(JSON.stringify(feed))
@@ -406,3 +408,54 @@ test('Mieter heizt selbst, trägt aber den Teil einer Nachbarrechnung: Die Heizk
   const info = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((i) => i.tenancyId === a.id)
   assert.ok(info?.pending.includes('Heizkosten 2025/2026'), JSON.stringify(info))
 }))
+
+// ---------- Einwendungsfrist der getrennten Heizkostenabrechnung (#1234) ----------
+
+const objectionsOf = async (s: Server) => (await s.api<UpcomingDeadlines>('/api/upcoming')).items.filter((i) => i.kind === 'objection')
+const objectionEvents = async (s: Server, query = '') =>
+  (await (await fetch(`${s.base}/api/calendar.ics${query}`)).text()).replace(/\r\n /g, '').split('\r\n').filter((l) => l.startsWith('SUMMARY:') && l.includes('Einwendung')).map((l) => l.replace(/^SUMMARY:.*?Einwendung/, 'Einwendung').replaceAll('\\,', ','))
+
+test('Einwendungsfrist der Heizkostenabrechnung nach dem Versand, neben der des Objekts, im Cockpit und im Kalender', () => withEnv({ NKA_TEST_TODAY: '2027-04-20' }, async (s) => {
+  const { b } = await house(s)
+  const plant = await separatePlant(s)
+  const url = `/api/heating-settlement/${plant.id}/2025-05`
+  await ok(await json(s, 'POST', `${url}/close`, {}), 201)
+  assert.deepEqual(await objectionsOf(s), [])
+  await ok(await json(s, 'PUT', `${url}/close`, { sentAt: '2026-06-10' }))
+  await ok(await json(s, 'POST', '/api/settlement/2025-01/close', { sentAt: '2026-05-05' }), 201)
+  const item = { kind: 'objection', id: `objection:heating:${plant.id}:2025-05`, date: '2027-06-30', period: '2026-01', label: '2025/2026', sentAt: '2026-06-10', heating: `${plant.id}|2025-05` }
+  assert.deepEqual((await objectionsOf(s)).filter((i) => i.heating !== undefined), [item])
+  assert.deepEqual((await objectionsOf(s)).map((i) => i.id), ['objection:2025-01', item.id])
+  assert.deepEqual((await objectionEvents(s)).sort(), ['Einwendungsfrist der Mieter endet etwa, Abrechnung 2025', 'Einwendungsfrist der Mieter endet etwa, Heizkostenabrechnung 2025/2026'])
+  // #699: Berger bekam sie an einem anderen Tag; je Datum ein Eintrag mit seinen Mietern
+  await ok(await json(s, 'PUT', `${url}/dispatch/${b.id}`, { ownDate: true, sentAt: '2026-05-20' }))
+  assert.deepEqual((await objectionsOf(s)).filter((i) => i.heating !== undefined), [
+    { ...item, id: `${item.id}:2026-05-20`, date: '2027-05-31', sentAt: '2026-05-20', tenants: ['Berger'] }, { ...item, tenants: ['Adler'] },
+  ])
+  // Ein zweites Objekt nennt sie nicht
+  const other = await post<{ id: string }>(s, '/api/properties', { name: 'Haus 2' })
+  assert.deepEqual((await s.api<UpcomingDeadlines>(`/api/upcoming?property=${other.id}`)).items.filter((i) => i.kind === 'objection'), [])
+}))
+
+test('Heizkostenabrechnung nur an das Gewerbe versandt: kein Verweis auf § 556 BGB bei der Einwendungsfrist', () => withEnv({ NKA_TEST_TODAY: '2027-04-20' }, async (s) => {
+  const { b, eg } = await house(s)
+  const plant = await separatePlant(s)
+  await ok(await json(s, 'PUT', `/api/units/${eg.id}`, { ...eg, kind: 'gewerbe' }))
+  await change(s, b.id, { heatingModel: 'inclusive', heatingPrepayments: [] })
+  assert.deepEqual(await namesIn(s, `/api/heating-settlement/${plant.id}/2025-05`), ['Adler'])
+  await ok(await json(s, 'POST', `/api/heating-settlement/${plant.id}/2025-05/close`, { sentAt: '2026-06-10' }), 201)
+  assert.deepEqual((await objectionsOf(s)).map((i) => [i.heating, i.nonResidential]), [[`${plant.id}|2025-05`, true]])
+}))
+
+for (const heating of [true, false]) {
+  test(`Mieter der Wohnung danach gelöscht, daneben Gewerbe: Die Einwendungsfrist gilt weiter (${heating ? 'Heizkostenabrechnung' : 'Abrechnung des Objekts'})`, () => withEnv({ NKA_TEST_TODAY: '2027-04-20' }, async (s) => {
+    const { b, eg } = await house(s)
+    const plant = await separatePlant(s)
+    await ok(await json(s, 'PUT', `/api/units/${eg.id}`, { ...eg, kind: 'gewerbe' }))
+    await ok(await json(s, 'POST', heating ? `/api/heating-settlement/${plant.id}/2025-05/close` : '/api/settlement/2025-01/close', { sentAt: '2026-06-10' }), 201)
+    const flags = async () => (await objectionsOf(s)).map((i) => i.nonResidential === true)
+    assert.deepEqual(await flags(), [false])
+    await ok(await json(s, 'DELETE', `/api/tenancies/${b.id}`))
+    assert.deepEqual(await flags(), [false])
+  }))
+}

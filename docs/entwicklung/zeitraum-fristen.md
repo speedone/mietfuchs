@@ -294,7 +294,8 @@ von der Route (NKA_TEST_TODAY wirkt).
   `checked`) ab dem Versanddatum, Ende am Monatsletzten (`practice.objection-end-of-month`, so LG Frankfurt (Oder) 16 S 47/12, strittig,
   das spätere der beiden Lesarten), ohne § 193; nur solange sie läuft und im Fenster endet. Die Oberfläche sagt „bis etwa“ und dass sich
   das Ende durch späteren Zugang oder ein Wochenende nach hinten schiebt. Bei verschiedenen Versanddaten ein Eintrag je
-  Datum mit `tenants` (#699); der des gemeinsamen Datums behält die Kennung `objection:<Zeitraum>`.
+  Datum mit `tenants` (#699); der des gemeinsamen Datums behält die Kennung `objection:<Zeitraum>`. Ebenso je getrennter
+  Heizkostenabrechnung (`heating`, Kennung `objection:heating:<Anlage>:<Heizperiode>`, #1234).
 - **Kaution**: `depositsAfterMoveOut`, ohne Fenster und ohne Frist (§ 551 BGB nennt keine; BGH VIII ZR 71/05, Rn. 9 f.:
   angemessene, nicht allgemein bestimmbare Frist, gelesen über die Zitate in VIII ZR 141/17 und VIII ZR 184/23, der
   Volltext war nicht abrufbar). Keine Zahl von Monaten.

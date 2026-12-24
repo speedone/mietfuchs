@@ -208,6 +208,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Bekommt für ein Jahr nur noch ein ausgezogener Mieter seine Heizkosten abgerechnet, nennen „Demnächst fällig“, der
   Kalender, das Archivieren und die Aufstellung zur Kaution jetzt auch diese Frist
   ([#1241](https://github.com/speedone/mietfuchs/issues/1241)).
+- Nach dem Versand einer getrennten Heizkostenabrechnung nennen „Demnächst fällig“ und der Kalender jetzt auch ihre
+  Einwendungsfrist, bei verschiedenen Versanddaten je Mieter; der Klick führt zu dieser Abrechnung
+  ([#1234](https://github.com/speedone/mietfuchs/issues/1234)).
 - Schreiben zur Forderung und Zahlungserinnerung dazu: Der Verwendungszweck nennt jetzt die Forderung, etwa „Schlüssel:
   Haustürschlüssel verloren vom 03.11.2026, EG links“ statt „Forderung, EG links“, im Text und im QR-Code gleich. Bei mehreren
   stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung

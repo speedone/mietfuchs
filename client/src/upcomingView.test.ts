@@ -496,6 +496,15 @@ test('#699: Einwendungsfristen je Versanddatum nennen ihre Mieter', () => {
   expect(row?.detail).toMatch(/^Versendet am 10\.02\.2026 an Berger\. /)
 })
 
+test('#1234: Einwendungsfrist der getrennten Heizkostenabrechnung nennt sie und springt in sie', () => {
+  const item = { kind: 'objection', id: 'objection:heating:h1:2025-05', date: '2027-06-30', period: calendarPeriod(2026), label: '2025/2026', sentAt: '2026-06-10', heating: 'h1|2025-05' } as const
+  const [row] = upcomingRows(list(item))
+  expect(row).toMatchObject({ level: 'info', title: 'Einwendungsfrist der Mieter, Heizkostenabrechnung 2025/2026', action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: '2026-01', focus: { kind: 'heatingSettlement', id: 'h1|2025-05' } } })
+  const [commercial] = upcomingRows(list({ ...item, nonResidential: true }))
+  expect(commercial?.title).toBe('Einwendungen der Mieter, Heizkostenabrechnung 2025/2026')
+  expect(commercial?.action.focus).toEqual({ kind: 'heatingSettlement', id: 'h1|2025-05' })
+})
+
 test('#1016: offene Einwendung, verspätet mit Satz 6, ohne „abgelaufen“', () => {
   const o = { kind: 'openObjection' as const, id: 'openObjection:1', date: '2026-03-01', period: calendarPeriod(2025), label: '2025', tenancyId: 'a', tenantName: 'Adler', late: false }
   const [row] = upcomingRows(list(o))

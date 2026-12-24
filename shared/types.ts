@@ -951,7 +951,8 @@ export type UpcomingDeadline =
   // Einwendungsfrist des Mieters (§ 556 Abs. 3 Satz 5 BGB), gerechnet ab dem Versanddatum statt ab dem Zugang.
   // `tenants` (#699): die Mieter dieses Versanddatums, nur wenn die Abrechnung an verschiedenen Tagen hinausging.
   // `nonResidential` (#316, Durchsicht S2): wie bei der Abrechnungsfrist; § 556 Abs. 3 Satz 5 BGB gilt dann nicht.
-  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string; nonResidential?: true; tenants?: string[] }
+  // `heating` (#1234) wie bei `settlement`: die getrennte Heizkostenabrechnung, `Anlage|Heizperiode`
+  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string; nonResidential?: true; tenants?: string[]; heating?: string }
   // Offene Einwendung eines Mieters gegen eine Abrechnung (#1016), kein Termin: `date` ist der Tag des Eingangs. `period` ist
   // der Zeitraum des Objekts, in dem sie steht, `late`: vermutlich nach dem Ende der Einwendungsfrist eingegangen (§ 556 Abs. 3 Satz 6
   // BGB). `heating`: gegen eine getrennte Heizkostenabrechnung (`Anlage|Heizperiode`, Ziel wie im Cockpit).
