@@ -27,13 +27,14 @@ export function askBoard<F extends string>(decisions: Answers): { ask: Ask<F>; q
 
 type Outcome = Pick<ImportPreview<string, string, ImportRow>, 'summary' | 'ready'>
 export const noImport = (problem: string, total: number): Outcome & { problem: string; questions: []; rows: [] } =>
-  ({ problem, questions: [], rows: [], summary: { total, create: 0, amountCents: 0, undecided: 0, left: 0, rejected: 0 }, ready: false })
+  ({ problem, questions: [], rows: [], summary: { total, create: 0, fill: 0, amountCents: 0, undecided: 0, left: 0, rejected: 0 }, ready: false })
 // Abgelehnte Zeilen sperren nicht; eine offene Rückfrage oder Zeile schon
 export function settled(rows: readonly ImportRow[], decisions: Answers, amountCents: number): Outcome {
   const create = rows.filter((r) => r.action === 'create').length
+  const fill = rows.filter((r) => r.action === 'fill').length
   const undecided = rows.filter((r) => r.kind === 'open' || (r.action === null && ['doubt', 'similar', 'repeated'].includes(r.kind) && answerOf(decisions, r.line) !== 'skip')).length
   const rejected = rows.filter((r) => r.kind === 'rejected').length
-  return { summary: { total: rows.length, create, amountCents, undecided, rejected, left: rows.length - create - undecided - rejected }, ready: create > 0 && undecided === 0 }
+  return { summary: { total: rows.length, create, fill, amountCents, undecided, rejected, left: rows.length - create - fill - undecided - rejected }, ready: create + fill > 0 && undecided === 0 }
 }
 
 export const importToken = (plan: Pick<ImportPreview<string, string, ImportRow>, 'columns' | 'questions' | 'rows'>, writes: unknown): string =>
@@ -49,7 +50,7 @@ export function decisionsOf<C extends string>(raw: unknown, known: readonly { id
   const recordOf = (r: unknown, test: (x: unknown) => boolean): boolean => r !== null && typeof r === 'object' && !Array.isArray(r) && Object.values(r).every(test)
   if (header !== undefined && typeof header !== 'boolean') return null
   if (columns !== undefined && !(Array.isArray(columns) && columns.every((c) => c === null || known.some((x) => x.id === c)))) return null
-  if (!recordOf(values, (x) => typeof x === 'string') || !recordOf(answers, (x) => x === 'create' || x === 'credit' || x === 'skip')) return null
+  if (!recordOf(values, (x) => typeof x === 'string') || !recordOf(answers, (x) => x === 'create' || x === 'credit' || x === 'skip' || x === 'fill')) return null
   return { ...(header === undefined ? {} : { header }), ...(columns === undefined ? {} : { columns: columns as (C | null)[] }), values: values as Record<string, string>, answers: answers as Record<string, ImportAnswer> }
 }
 

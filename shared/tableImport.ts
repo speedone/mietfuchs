@@ -1,6 +1,7 @@
 // Was das Einlesen einer Tabelle mit Rückfragen (#1024) für Kosten und Zahlungen gemeinsam hat: Antworten, Rückfragen, Zeilen und Vorschau.
 // `credit`: Der Betrag steht mit Plus da, gemeint ist Minus (Gutschrift, Auszahlung)
-export type ImportAnswer = 'create' | 'credit' | 'skip'
+// `fill`: Leeres an Vorhandenem ergänzen
+export type ImportAnswer = 'create' | 'credit' | 'skip' | 'fill'
 export type ImportDecisions<C extends string> = {
   // Ob die Datei eine Zeile mit Spaltennamen hat; ohne Angabe entscheidet es der Server
   header?: boolean
@@ -25,14 +26,14 @@ export type ImportQuestion<F extends string> = {
   answer: string | null
 }
 // new: neu · open: wartet auf eine Rückfrage zur Tabelle · doubt: nur nach Bestätigung · similar: vielleicht schon erfasst ·
-// repeated: gleicht einer Zeile weiter oben · known: genau so schon erfasst · other: gehört zu einem anderen Objekt ·
+// existing: vorhanden, Leeres lässt sich auf Wahl ergänzen (#1019) · repeated: gleicht einer Zeile weiter oben · known: genau so schon erfasst · other: gehört zu einem anderen Objekt ·
 // left: mit einer Rückfrage ausgelassen · heading: Spaltennamen oder Summe · rejected: nicht lesbar
-export type ImportKind = 'new' | 'open' | 'doubt' | 'similar' | 'repeated' | 'known' | 'other' | 'left' | 'heading' | 'rejected'
+export type ImportKind = 'new' | 'open' | 'doubt' | 'similar' | 'existing' | 'repeated' | 'known' | 'other' | 'left' | 'heading' | 'rejected'
 export type ImportRow = {
   line: number
   kind: ImportKind
   // Was „Einlesen“ mit der Zeile täte; `null`: nichts
-  action: 'create' | null
+  action: 'create' | 'fill' | null
   description: string
   amountCents: number | null
   details: { label: string; value: string }[]
@@ -40,7 +41,7 @@ export type ImportRow = {
   // Der Betrag kann auch mit Minus gemeint sein
   credit?: true
 }
-export type ImportSummary = { total: number; create: number; amountCents: number; undecided: number; left: number; rejected: number }
+export type ImportSummary = { total: number; create: number; fill: number; amountCents: number; undecided: number; left: number; rejected: number }
 export type ImportPreview<C extends string, F extends string, R extends ImportRow> = {
   header: boolean
   headerLine: number | null

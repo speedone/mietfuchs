@@ -6,7 +6,8 @@ import { fmtEuro } from './api'
 type Answers = ImportDecisions<string>['answers']
 type Question = ImportQuestion<string>
 // Wie die Zeilen einer Art heißen: „Rechnung“ und „Gutschrift“ bei den Kosten
-export type ImportWords = { credit: string; plain: string; heading: string; one: string; many: string }
+// `sum: false`: ohne Betrag, bei den Wohnungen
+export type ImportWords = { credit: string; plain: string; heading: string; one: string; many: string; sum?: false }
 
 export const NO_CHOICES: ImportDecisions<never> = { values: {}, answers: {} }
 export const importForm = (file: File, choices: ImportDecisions<string>, token?: string): FormData => {
@@ -43,6 +44,7 @@ export type AnswerOption = { value: ImportAnswer | ''; label: string }
 const asks = (r: ImportRow): boolean => r.kind === 'doubt' || r.kind === 'similar' || r.kind === 'repeated'
 export function answerOptions(r: ImportRow, words: Pick<ImportWords, 'credit' | 'plain'> = { credit: '', plain: '' }): AnswerOption[] {
   if (r.kind === 'new') return [{ value: 'create', label: 'Einlesen' }, { value: 'skip', label: 'Auslassen' }]
+  if (r.kind === 'existing') return [{ value: '', label: 'So lassen' }, { value: 'fill', label: 'Leeres ergänzen' }]
   if (!asks(r)) return []
   const more = r.kind === 'doubt' ? 'einlesen' : 'zusätzlich einlesen'
   return [{ value: '', label: 'Bitte wählen' }, ...(r.credit
@@ -69,6 +71,8 @@ export const takeSimilar = (rows: readonly ImportRow[], answers: Answers): Answe
 
 export function rowBadge(r: ImportRow, answer: ImportAnswer | '', words: Pick<ImportWords, 'heading'>): { className: string; text: string } {
   if (r.action === 'create') return { className: 'badge green', text: 'wird eingelesen' }
+  if (r.action === 'fill') return { className: 'badge green', text: 'wird ergänzt' }
+  if (r.kind === 'existing') return { className: 'badge gray', text: 'schon erfasst' }
   if (r.kind === 'rejected') return { className: 'badge red', text: 'abgelehnt' }
   if (r.kind === 'open') return { className: 'badge amber', text: 'Rückfrage oben offen' }
   if (r.kind === 'known') return { className: 'badge gray', text: 'schon erfasst' }
@@ -79,9 +83,10 @@ export function rowBadge(r: ImportRow, answer: ImportAnswer | '', words: Pick<Im
 }
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('de-DE')} ${n === 1 ? one : many}`
-export function importSummaryText({ total, create, amountCents, undecided, left }: ImportSummary, words: Pick<ImportWords, 'one' | 'many'>): string {
+export function importSummaryText({ total, create, fill, amountCents, undecided, left }: ImportSummary, words: Pick<ImportWords, 'one' | 'many' | 'sum'>): string {
   return [
-    `Von ${count(total, 'Zeile', 'Zeilen')}: ${create === 0 ? 'bisher wird nichts eingelesen' : `${count(create, `${words.one} wird`, `${words.many} werden`)} eingelesen, zusammen ${fmtEuro(amountCents)}`}.`,
+    `Von ${count(total, 'Zeile', 'Zeilen')}: ${create === 0 ? (fill > 0 ? `keine neue ${words.one}` : 'bisher wird nichts eingelesen') : `${count(create, `${words.one} wird`, `${words.many} werden`)} eingelesen${words.sum === false ? '' : `, zusammen ${fmtEuro(amountCents)}`}`}.`,
+    ...(fill > 0 ? [`${count(fill, 'vorhandene wird', 'vorhandene werden')} ergänzt.`] : []),
     ...(undecided > 0 ? [`${count(undecided, 'Zeile wartet', 'Zeilen warten')} auf Ihre Wahl.`] : []),
     ...(left > 0 ? [`${count(left, 'Zeile bleibt', 'Zeilen bleiben')} aus.`] : []),
     'Gespeichert wird erst mit „Einlesen“.',

@@ -1876,6 +1876,33 @@ export async function paymentRefusal(db: Executor, body: unknown): Promise<strin
   }
 }
 
+// Wohnungen aus einer Tabelle (#1019): was der Wächter beim Anlegen (`id` null) oder Ergänzen ablehnte, und das Schreiben beider in
+// einer Transaktion, wie POST und PUT /api/units.
+export async function unitRefusal(db: Executor, id: string | null, body: unknown): Promise<string | null> {
+  try {
+    const before = id === null ? null : (await readUnits(db)).find((u) => u.id === id) ?? null
+    await guardUnit(db, before, mergeUnit(before ?? emptyUnit(''), body))
+    return null
+  } catch (e) {
+    if (e instanceof HeatingError || e instanceof CrossPropertyError || e instanceof LetterInputError) return e.message
+    throw e
+  }
+}
+export async function writeTableUnits(db: Database, writes: { creates: readonly object[]; fills: readonly { id: string; body: unknown }[] }, propertyId: string, newId: () => string, title: string): Promise<void> {
+  await db.transaction((tx) => keepingArrears(tx, async () => {
+    for (const body of writes.creates) await insertEntityIn(tx, 'units', newId(), { ...body, propertyId })
+    const stored = new Map((await readUnits(tx)).map((u) => [u.id, u]))
+    for (const { id, body } of writes.fills) {
+      const before = stored.get(id)
+      if (!before) throw new HeatingError(409, 'Eine Wohnung der Tabelle gibt es nicht mehr. Bitte laden Sie die Seite neu.')
+      const after = mergeUnit(before, body)
+      await guardUnit(tx, before, after)
+      await unitCollection.replace(tx, after)
+    }
+    if (writes.creates.length + writes.fills.length > 0) await retitleCurrentGroup(tx, title)
+  }))
+}
+
 // Zählerstände aus einer Tabelle (#695): alle in einer Transaktion, ganz oder gar nicht, je Rumpf dieselbe
 // Verschmelzung und derselbe Wächter wie POST /api/readings. Ein Eintrag im Verlauf mit der Zahl im Satz; „Rückgängig“
 // nimmt genau diese Ablesungen wieder heraus.

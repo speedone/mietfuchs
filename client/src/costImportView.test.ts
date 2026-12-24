@@ -34,7 +34,7 @@ test('je Zeile: Gutschrift nur bei Zweifel am Vorzeichen; auf einmal geht nur da
 })
 
 test('der Satz nennt Summe, Offenes, Ausgelassenes und Abgelehntes; Zeilen mit Befund stehen immer da', () => {
-  expect(importSummaryText({ total: 5, create: 2, amountCents: 12345, undecided: 1, left: 1, rejected: 1 }, COST_WORDS)).toMatch(/^Von 5 Zeilen: 2 Rechnungen werden eingelesen, zusammen 123,45\s€\. 1 Zeile wartet auf Ihre Wahl\. 1 Zeile bleibt aus\./)
+  expect(importSummaryText({ total: 5, create: 2, fill: 0, amountCents: 12345, undecided: 1, left: 1, rejected: 1 }, COST_WORDS)).toMatch(/^Von 5 Zeilen: 2 Rechnungen werden eingelesen, zusammen 123,45\s€\. 1 Zeile wartet auf Ihre Wahl\. 1 Zeile bleibt aus\./)
   const rows = [row(2, 'new'), row(3, 'new'), row(4, 'rejected'), row(5, 'known', { notes: ['Genau so schon erfasst.'] }), row(6, 'new', { notes: ['x'] })]
   expect([shownImportRows(rows, 1).rows.map((r) => r.line), shownImportRows(rows, 1).hidden]).toEqual([[2, 4, 6], 2])
 })

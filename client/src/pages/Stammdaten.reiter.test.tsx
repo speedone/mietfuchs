@@ -213,7 +213,7 @@ test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf z
   page(UNITS, [tenancy('t1', 'Müller')])
   await screen.findAllByRole('tab', undefined, SLOW)
   // Belegung und Müllmeldung gelten dem ganzen Reiter (siebte Durchsicht): oben rechts, sekundär
-  expect(names()).toEqual(['P + Wohnung anlegen', 'S Belegung ansehen', 'S Müllmeldung ansehen'])
+  expect(names()).toEqual(['P + Wohnung anlegen', 'S Wohnungen einlesen', 'S Belegung ansehen', 'S Müllmeldung ansehen'])
   expect(screen.getAllByRole('button', { name: '+ Wohnung anlegen' })).toHaveLength(1)
   fireEvent.click(screen.getByRole('tab', { name: /^Mietverhältnisse/ }))
   // #1067: die Übersicht der Mieterhöhungen gilt dem ganzen Reiter, sekundär nach dem Einlesen

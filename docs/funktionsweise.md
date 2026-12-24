@@ -43,7 +43,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    in jeden Text des Anschreibens, etwa in den Verwendungszweck. Mit dem Abschluss friert sie im Anschreiben ein. Beim
    Mieterwechsel beginnt der Nachmieter ohne Nummer ([#1011](https://github.com/speedone/mietfuchs/issues/1011)). Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
    **Staffel** geführt („ab X gilt Y“): Geburt, Auszug einzelner Personen oder
-   Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Führst du deine Mieter in einer
+   Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Deine Wohnungen
+   liest „Wohnungen einlesen“ im Reiter „Wohnungen“ aus einer CSV-Datei ein ([#1019](https://github.com/speedone/mietfuchs/issues/1019)):
+   Name und Fläche, dazu Etage, Art, Nutzung, Zimmerzahl, Miteigentumsanteile und Notiz. Eine schon angelegte Wohnung
+   überschreibt es nie; weicht die Tabelle ab, nennt die Vorschau beide Werte, und Leeres ergänzt sie auf Wahl. Summenzeilen
+   bleiben aus; was nur wie eine Summe aussieht, gleiche Namen und ungewöhnlich große Flächen bestätigst du, und ob ein
+   Stellplatz mit Fläche Kosten nach Fläche mitträgt, fragt sie einmal. Ist das Objekt eine Eigentumswohnung, fragt sie ab der
+   zweiten Einheit bei jeder Zeile, ob sie deine ist. Führst du deine Mieter in einer
    Tabelle, liest „Mietverhältnisse einlesen“ sie aus einer CSV-Datei ein (Spalten Wohnung, Mieter,
    Einzug, Auszug, Personen, Kaltmiete, Vorauszahlung, Gilt ab; eine Vorlage gibt es im Fenster): Eine
    Änderung der Miete oder der Personen ist eine weitere Zeile desselben Mietverhältnisses mit dem Tag in

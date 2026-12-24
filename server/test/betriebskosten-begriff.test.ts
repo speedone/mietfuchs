@@ -174,6 +174,7 @@ const KEPT_NEBENKOSTEN: readonly { file: string; text: string; reason: string }[
   { file: 'server/src/tableImport/paymentImport.ts', text: "'mieteundnebenkosten', 'vorauszahlung'", reason: 'Wort in Tabellen und Überweisungen (#1024), nicht angezeigt' },
   { file: 'server/src/tableImport/paymentImport.ts', text: "settlement: ['abrechnung', 'nebenkostenabrechnung'", reason: 'Wort in Tabellen und Überweisungen (#1024), nicht angezeigt' },
   { file: 'server/src/tableImport/paymentImport.ts', text: "text.replace(/\\bNK\\b/gi, 'Nebenkosten')", reason: 'Wort in Tabellen und Überweisungen (#1024), nicht angezeigt' },
+  { file: 'server/src/tableImport/unitImport.ts', text: "'warmmiete', 'nebenkosten'", reason: 'Spaltenköpfe einer fremden Tabelle beim Einlesen (#1019), nicht angezeigt' },
   // Prompts an das Modell: keine Oberfläche, eine Änderung verlangte einen KI-Prüflauf
   { file: 'server/src/extract.ts', text: 'Du bist ein Assistent für die Nebenkostenabrechnung', reason: 'Prompt an das Modell' },
   { file: 'server/src/extract.ts', text: 'für eine Nebenkostenabrechnung:', reason: 'Prompt an das Modell' },

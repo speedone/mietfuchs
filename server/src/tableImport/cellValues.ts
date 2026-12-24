@@ -1,6 +1,6 @@
 // Beträge, Tage und Zeiträume, wie sie in gewachsenen Tabellen stehen (#1024). Was zwei Lesarten hat, wird genannt und nicht
 // gedeutet: „03/04/2025“ fragt die Vorschau nach, „1,200“ entscheiden die übrigen Beträge der Tabelle.
-import { ambiguousComma, ambiguousThousands, numberStyleEvidence, parseNumberDe, type NumberStyle } from '../../../shared/numbers.ts'
+import { ambiguousComma, ambiguousNumber, ambiguousThousands, parseAmbiguousNumber, numberStyleEvidence, parseNumberDe, type NumberStyle } from '../../../shared/numbers.ts'
 import { NAMES } from '../bank/purposeMonth.ts'
 import { fold, parseDay } from './tableText.ts'
 
@@ -40,6 +40,23 @@ export function readAmount(raw: string, style: NumberStyle | null): { cents: num
   if (value === null || (!technical && /,\d{3,}$/.test(digits)) || /\.\d{4,}$/.test(digits)) return { problem: `„${raw.trim()}“ ist kein Betrag in Euro. Bitte schreiben Sie ihn als Zahl, zum Beispiel 1.234,56.` }
   const cents = Math.round(value * 100)
   return { cents: negative && cents !== 0 ? -cents : cents }
+}
+
+// ---------- Flächen und andere Mengen (#1019) ----------
+
+// „65,5 m²“, „ca. 65.5 qm“, „3 Zi.“: die Zahl ohne Einheit
+const bareQuantity = (raw: string): string => raw.trim().replace(/−/g, '-').replace(/^(?:ca|rd)\.?\s*/i, '').replace(/\s*(?:m²|m2|m\^2|qm|quadratmeter|zimmer|zi)\.?$/i, '').replace(/\s/g, '')
+export function quantityStyle(cells: readonly string[]): NumberStyle | null {
+  const found = new Set(cells.map((c) => numberStyleEvidence(bareQuantity(c))).filter((s) => s !== null))
+  return found.size === 1 ? [...found][0] ?? null : null
+}
+// „65.125“ ist 65125 oder 65,125: Das entscheiden die übrigen Zahlen der Tabelle, sonst ist es keine lesbare Angabe
+export function readQuantity(raw: string, style: NumberStyle | null): { value: number } | Problem {
+  const text = bareQuantity(raw)
+  const unclear = ambiguousNumber(text)
+  if (unclear && style === null) return { problem: `„${raw.trim()}“ hat drei Stellen nach dem Trennzeichen und ist nicht eindeutig. Bitte schreiben Sie die Zahl zum Beispiel als 65,5 oder 1200.` }
+  const value = !/^\d[\d.,]*$/.test(text) ? null : unclear && style ? parseAmbiguousNumber(text, style) : parseNumberDe(/^\d{1,3}(,\d{3})+\.\d+$/.test(text) ? text.replace(/,/g, '') : text)
+  return value === null ? { problem: `„${raw.trim()}“ ist keine Zahl. Bitte schreiben Sie sie zum Beispiel als 65,5.` } : { value }
 }
 
 // ---------- Tage ----------
