@@ -164,7 +164,10 @@ test('Schreiben: Was die Oberfläche nur nach Rückfrage tut, wird mit Grund abg
 
 test('Schreiben: Die Einheit wird in jeder üblichen Schreibweise erkannt, auch „Einheiten“ aus list_meters', () => withMeter(async ({ s, meter, property }) => {
   const key = await writer(s)
-  const hkv = await jsonOf<Meter>(await postJson(s, '/api/meters', { propertyId: property.id, name: 'Heizkörper Bad', unitId: null, type: 'hkv', unit: 'Striche' }))
+  const flat = await jsonOf<{ id: string }>(await postJson(s, '/api/units', { propertyId: property.id, name: 'EG', areaM2: 50, participates: true, selfUsed: false }))
+  const created = await postJson(s, '/api/meters', { propertyId: property.id, name: 'Heizkörper Bad', unitId: flat.id, type: 'hkv', unit: 'Striche', hcaScale: 'product' })
+  assert.equal(created.status, 201, await created.clone().text())
+  const hkv = await jsonOf<Meter>(created)
   for (const [i, [meterId, unit, status]] of ([[meter.id, 'm3', 201], [meter.id, 'l', 409], [hkv.id, 'Einheiten', 201], [hkv.id, 'striche', 201], [hkv.id, 'kWh', 409]] as const).entries()) {
     const a = await send(s, key, { meterId, unit, date: `2026-06-0${i + 1}`, value: 200, sendingId: `e-${i}` })
     assert.equal(a.status, status, `${unit}: ${a.text}`)
