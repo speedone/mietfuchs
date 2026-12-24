@@ -171,6 +171,12 @@ export async function completeReminder(db: Executor, id: string, body: Body, tod
   return readReminder(db, id)
 }
 
+// Ein Gerät hängt in eine andere Wohnung oder ans Haus um (#1238): Seine Termine ziehen mit. Sonst stünden sie weiter in
+// der Akte der alten Wohnung, und deren Löschen nähme sie mit (CASCADE).
+export async function followEquipmentReminders(db: Executor, equipmentId: string, unitId: string | null): Promise<void> {
+  await db.update(customReminders).set({ unitId }).where(eq(customReminders.equipmentId, equipmentId))
+}
+
 // ---------- Zählen und Sicherheitsnetz ----------
 
 export async function countRemindersOf(db: Executor, propertyId: string): Promise<number> {

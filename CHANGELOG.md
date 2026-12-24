@@ -82,6 +82,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Eigener Termin an einem Gerät: Kommt das Gerät in eine andere Wohnung, zieht der Termin mit. Bisher blieb er bei der alten
+  Wohnung stehen und verschwand, wenn sie gelöscht wurde ([#1238](https://github.com/speedone/mietfuchs/issues/1238)).
 - Kurz nach Mitternacht (im Winter bis 1 Uhr, im Sommer bis 2 Uhr) hielt Mietfuchs an vielen Stellen noch den Vortag für
   heute. Eine am neuen Tag erledigte Prüfung oder Arbeit wies es als „in der Zukunft“ ab, eine Rechnung mit Umsatzsteuer
   und „abgeschlossen am“ trugen das Datum des Vortags, und am 1. Januar galt die Abrechnungsfrist noch nicht als

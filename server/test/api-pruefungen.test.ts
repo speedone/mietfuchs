@@ -271,6 +271,10 @@ test('Termin zur Meldung: verknüpfen, lösen, erledigen lässt sie offen, nur i
     assert.equal((await put<CustomReminder>(s, `/api/custom-reminders/${linked.id}${at}`, { note: 'Klingeln' })).damageId, request.id)
     assert.equal((await put<CustomReminder>(s, `/api/custom-reminders/${linked.id}${at}`, { damageId: null })).damageId, null)
     await put(s, `/api/custom-reminders/${linked.id}${at}`, { damageId: request.id })
+    // Der Verlauf nennt die Meldung mit ihrem Titel statt mit der Kennung (`UNCONSTRAINED_PARENTS`)
+    const [change] = await journalOf(s, '?limit=1')
+    const detail = await s.api<{ changes: { table: string, refs: Record<string, string> }[] }>(`/api/journal/${change.id}`)
+    assert.match(detail.changes.find((c) => c.table === 'custom_reminders')?.refs[`damage_id=${request.id}`] ?? '', /Abfluss verstopft/)
 
     // Einmal in „Demnächst fällig“, und der Kalender nennt den Mieter der Meldung nicht
     const { items } = await s.api<UpcomingDeadlines>(`/api/upcoming${at}`)
@@ -305,5 +309,35 @@ test('Termin zur Meldung: Löschen der Meldung oder ihrer Wohnung löst den Verw
     await restore(s, zip)
     assert.equal(await refOf(), request.id)
     assert.equal((await s.api<Damage[]>('/api/damages')).length, 1)
+  })
+})
+
+// #1238: Der Termin an einem Gerät zieht mit ihm um, wie Arbeiten und Meldungen.
+test('Gerät in eine andere Wohnung: sein Termin zieht mit, überlebt die alte Wohnung, Rückgängig stellt beides her', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const og = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 80, participates: true })
+    const boiler = await post<Equipment>(s, '/api/equipment', { kind: 'heating', label: 'Therme', unitId: eg.id, quantity: 1 })
+    const request = await post<Damage>(s, '/api/damages', { kind: 'request', title: 'Kalt', equipmentId: boiler.id, noticedOn: '2026-12-01' })
+    const own = await post<CustomReminder>(s, '/api/custom-reminders', { title: 'Monteur', dueOn: '2026-12-10', equipmentId: boiler.id, damageId: request.id })
+    const other = await post<CustomReminder>(s, '/api/custom-reminders', { title: 'Fenster', dueOn: '2026-12-10', unitId: eg.id })
+    const unitOf = async (id: string) => (await reminders(s)).find((r) => r.id === id)?.unitId
+
+    await put(s, `/api/equipment/${boiler.id}`, { unitId: og.id })
+    assert.equal(await unitOf(own.id), og.id)
+    assert.equal(await unitOf(other.id), eg.id, 'ein Termin ohne dieses Gerät bleibt')
+
+    const [entry] = await journalOf(s, '?limit=1')
+    const detail = await s.api<{ changes: { table: string, refs: Record<string, string> }[] }>(`/api/journal/${entry.id}`)
+    assert.ok(detail.changes.some((c) => c.table === 'custom_reminders'), 'ein Eintrag im Verlauf für Gerät und Termin')
+    await revert(s, entry.id)
+    assert.equal(await unitOf(own.id), eg.id)
+    assert.equal((await s.api<Equipment[]>('/api/equipment')).find((e) => e.id === boiler.id)?.unitId, eg.id)
+
+    await put(s, `/api/equipment/${boiler.id}`, { unitId: null })
+    assert.equal(await unitOf(own.id), null, 'das Gerät ans Haus')
+    await put(s, `/api/equipment/${boiler.id}`, { unitId: og.id })
+    assert.ok((await send(s, 'DELETE', `/api/units/${eg.id}`)).ok)
+    assert.deepEqual((await reminders(s)).map((r) => r.id), [own.id])
   })
 })
