@@ -9,7 +9,7 @@ import { EInvoiceView } from './EInvoiceView'
 import { listPdfName } from '../pdfExport'
 import { localToday } from '../periodForm'
 import { NoticeBox } from './Notice'
-import PrintButtons, { usePrintInPage } from './PrintButtons'
+import PrintButtons, { printLabel, usePrintInPage } from './PrintButtons'
 
 type Props = { file: string; load?: (file: string) => Promise<View> }
 
@@ -34,7 +34,7 @@ export function EInvoicePage({ file, load = loadView }: Props) {
           <p className="text-muted m-0">E-Rechnung als XML-Datei, lesbar dargestellt. Maßgeblich ist die Datei selbst.</p>
         </div>
         <div className="flex flex-wrap gap-2 no-print">
-          <PrintButtons className="btn" label="🖨 Drucken / PDF" disabled={!view}
+          <PrintButtons className="btn" label={printLabel()} disabled={!view}
             onPrint={(output) => printPage(output, { title, pdfName: listPdfName({ when: view?.invoice.issueDate ?? localToday(), title, place: view?.invoice.seller ?? '' }) })} />
           <a className="btn secondary" href={`/uploads/${encodeURIComponent(file)}`} download>Original (XML) herunterladen</a>
         </div>

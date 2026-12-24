@@ -32,7 +32,8 @@ const AMPEL: Record<Light, string> = { green: 'gruen', yellow: 'gelb', red: 'rot
 export default function SelfHeatingCards({ plant, view, self, onChanged }: {
   plant: HeatingPlant; view: HeatingPeriodView; self: SelfHeatingStatement | null; onChanged: () => void
 }) {
-  const propertyId = useOptionalProperty()?.property?.id
+  const property = useOptionalProperty()?.property
+  const propertyId = property?.id
   const toast = useToast()
   // Fehler als Sammelmeldung oben in der Karte (#346, Schritt 3)
   const errors = useFormError()
@@ -73,7 +74,7 @@ export default function SelfHeatingCards({ plant, view, self, onChanged }: {
   const printResult = usePrintInPage('.reading-result')
   const print = (output: PrintOutput) => {
     const title = `Ableseergebnis ${view.label}`
-    printResult(output, { title, pdfName: listPdfName({ when: localToday(), title, place: self?.units.find((u) => u.unitId === printUnit)?.unitName ?? '' }), bodyClass: 'print-reading' })
+    printResult(output, { title, pdfName: listPdfName({ when: localToday(), title, place: [property?.name, self?.units.find((u) => u.unitId === printUnit)?.unitName].filter(Boolean).join(', ') }), bodyClass: 'print-reading' })
   }
 
   async function saveShare() {

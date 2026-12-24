@@ -9,6 +9,9 @@ import { LETTER_PDF, pdfBridge, SHEET_PDF, pdfProgressText, type PdfNoun, type P
 import { pdfWriting, startPrint, type PdfJob, type PrintJob, type PrintOutput } from '../printJob'
 import { useToast } from './feedback'
 
+// Der große Druckknopf oben auf einer Seite. Im Browser führt er auch zum PDF; im Programmfenster steht das Speichern daneben.
+export const printLabel = (): string => (pdfBridge() ? '🖨 Drucken' : '🖨 Drucken / PDF')
+
 export default function PrintButtons({ label = 'Drucken', pdfLabel = 'Als PDF speichern …', about, className = 'btn secondary', pdfClassName = 'btn secondary', name, pdfName, disabled: blocked = false, describedBy, onPrint }: {
   label?: ReactNode
   pdfLabel?: string

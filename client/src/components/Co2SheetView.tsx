@@ -7,7 +7,7 @@ import { SHEET_COLUMNS, sheetFacts, sheetHead, sheetNotes, sheetRows } from '../
 import { listPdfName } from '../pdfExport'
 import { localToday } from '../periodForm'
 import PageHeader from './PageHeader'
-import PrintButtons, { usePrintInPage } from './PrintButtons'
+import PrintButtons, { printLabel, usePrintInPage } from './PrintButtons'
 import Table from './Table'
 import type { Co2Sheet } from '../types'
 import { NoticeBox } from './Notice'
@@ -38,7 +38,7 @@ export default function Co2SheetView({ plantId, period, onClose }: { plantId: st
     {/* Wie Abrechnung und Steuer: Drucken oben rechts im Seitenkopf, der Rückweg daneben (#991, Durchsicht der Einheitlichkeit) */}
     <div className="no-print">
       <PageHeader title="CO₂-Angaben für den Messdienst" context="property"
-        actions={<><PrintButtons className="btn" label="🖨 Drucken / PDF" onPrint={(output) => printSheet(output, { title: fileTitle, pdfName: listPdfName({ when: localToday(), title: fileTitle, place: sheet.propertyName }) })} />{back}</>} />
+        actions={<><PrintButtons className="btn" label={printLabel()} onPrint={(output) => printSheet(output, { title: fileTitle, pdfName: listPdfName({ when: localToday(), title: fileTitle, place: sheet.propertyName }) })} />{back}</>} />
     </div>
     <div className="card" data-co2-sheet="">
       <p className="muted no-print">

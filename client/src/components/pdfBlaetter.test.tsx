@@ -9,6 +9,7 @@ import type { Co2Sheet, EInvoiceView, HeatingPeriodView, HeatingPlant, MonthlyIn
 import { periodKey } from '../../../shared/period.ts'
 import Co2SheetView from './Co2SheetView'
 import { EInvoicePage } from './EInvoicePage'
+import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
 import MonthlyInfoCard from './MonthlyInfoCard'
 import { SheetPrinter } from './ReadingSheet'
@@ -59,7 +60,7 @@ beforeEach(() => {
   print.mockClear()
   vi.stubGlobal('print', print)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
-  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.includes('monthly-info') ? MONTHS : CO2), { status: 200, headers: { 'content-type': 'application/json' } }))
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/properties' ? [{ id: 'p', name: 'Haus Birke', kind: 'mfh', address: '', landlordName: null }] : url.includes('monthly-info') ? MONTHS : CO2), { status: 200, headers: { 'content-type': 'application/json' } }))
 })
 afterEach(() => {
   cleanup()
@@ -68,11 +69,11 @@ afterEach(() => {
 })
 
 const yearPlan = <YearPlan groups={[]} works={[]} today="2026-05-01" propertyName="Haus Birke" />
-const CASES: { what: string; node: ReactNode; sheet: string; file: string; prefix?: string; title: string }[] = [
+const CASES: { what: string; node: ReactNode; sheet: string; file: string; prefix?: string; title: string; label?: true }[] = [
   { what: 'Jahresplan', node: yearPlan, sheet: '[data-year-plan]', file: 'Jahresplan 2026_Haus Birke', title: 'Jahresplan 2026' },
-  { what: 'CO₂-Blatt', node: <Co2SheetView plantId="hp" period="2025-01" onClose={() => {}} />, sheet: '[data-co2-sheet]', file: 'CO₂-Angaben 2025-01-01 bis 2025-12-31_Haus Birke', title: 'CO₂-Angaben 2025-01-01 bis 2025-12-31' },
-  { what: 'E-Rechnung', node: <EInvoicePage file="a.xml" load={loadInvoice} />, sheet: 'main', file: 'Rechnung Nr. 4711_Testverkäufer', prefix: '2025-04-23', title: 'Rechnung Nr. 4711' },
-  { what: 'Ableseergebnis', node: <SelfHeatingCards plant={{ id: 'hp', method: 'self', energy: 'districtHeating', hotWater: 'none' } as HeatingPlant} view={{ period: '2025-01', label: '2025', distribution: null } as HeatingPeriodView} self={SELF} onChanged={() => {}} />, sheet: '.reading-result', file: 'Ableseergebnis 2025_EG links', title: 'Ableseergebnis 2025' },
+  { what: 'CO₂-Blatt', node: <Co2SheetView plantId="hp" period="2025-01" onClose={() => {}} />, sheet: '[data-co2-sheet]', file: 'CO₂-Angaben 2025-01-01 bis 2025-12-31_Haus Birke', title: 'CO₂-Angaben 2025-01-01 bis 2025-12-31', label: true },
+  { what: 'E-Rechnung', node: <EInvoicePage file="a.xml" load={loadInvoice} />, sheet: 'main', file: 'Rechnung Nr. 4711_Testverkäufer', prefix: '2025-04-23', title: 'Rechnung Nr. 4711', label: true },
+  { what: 'Ableseergebnis', node: <PropertyProvider><SelfHeatingCards plant={{ id: 'hp', method: 'self', energy: 'districtHeating', hotWater: 'none' } as HeatingPlant} view={{ period: '2025-01', label: '2025', distribution: null } as HeatingPeriodView} self={SELF} onChanged={() => {}} /></PropertyProvider>, sheet: '.reading-result', file: 'Ableseergebnis 2025_Haus Birke, EG links', title: 'Ableseergebnis 2025' },
 ]
 const saveButton = async () => {
   const button = await screen.findByRole('button', { name: /^Als PDF speichern …/ }) as HTMLButtonElement
@@ -80,10 +81,13 @@ const saveButton = async () => {
   return button
 }
 
-test.each(CASES)('$what als PDF: nur das Blatt der Seite, mit Namen, ohne Druckdialog, danach aufgeräumt', async ({ node, sheet, file, prefix = TODAY }) => {
+test.each(CASES)('$what als PDF: nur das Blatt der Seite, mit Namen, ohne Druckdialog, danach aufgeräumt', async ({ node, sheet, file, prefix = TODAY, label }) => {
   const { pdf, marked } = stubPdf()
   render(<UIProvider>{node}</UIProvider>)
-  fireEvent.click(await saveButton())
+  const save = await saveButton()
+  // Daneben steht das Speichern, der Druckknopf verspricht es nicht noch einmal
+  if (label) expect(screen.getByRole('button', { name: /^🖨/ }).textContent).toBe('🖨 Drucken')
+  fireEvent.click(save)
   await screen.findByText('Blatt als PDF gespeichert.')
   expect(pdf.begin.mock.calls.map((c) => c[0])).toEqual([{ mode: 'file', names: [`${prefix}_${file}.pdf`] }])
   expect(marked).toEqual([document.querySelector(sheet)])
@@ -93,9 +97,10 @@ test.each(CASES)('$what als PDF: nur das Blatt der Seite, mit Namen, ohne Druckd
   expect(document.body.className).toBe('')
 })
 
-test.each(CASES)('$what im Browser: Druck mit Titel, kein Knopf zum Speichern', async ({ node, title }) => {
+test.each(CASES)('$what im Browser: Druck mit Titel, kein Knopf zum Speichern', async ({ node, title, label }) => {
   render(<UIProvider>{node}</UIProvider>)
   const button = await screen.findByRole('button', { name: /[Dd]rucken/ }) as HTMLButtonElement
+  if (label) expect(button.textContent).toBe('🖨 Drucken / PDF')
   await waitFor(() => expect(button.disabled).toBe(false))
   expect(screen.queryByRole('button', { name: /Als PDF/ })).toBeNull()
   print.mockImplementationOnce(() => { expect(document.title).toBe(title) })
@@ -132,6 +137,30 @@ test('Blatt in der Seite: Verschwindet es beim Schreiben, zählt die Datei nicht
   await screen.findByText(/ist unvollständig: Das Blatt wurde beim Speichern geschlossen/)
   fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
   expect(other).toHaveBeenCalledTimes(1)
+})
+
+// Was die Regeln des Schutzes (pdfExport.ts) im Druck ausblenden, an jedem Element geprüft: jsdom druckt nicht
+const hiddenInPrint = (root: ParentNode): Element[] => {
+  const css = document.querySelector('style[data-pdf-guard]')?.textContent ?? ''
+  const rules = [...css.replace('@media print {', '').matchAll(/([^{}]+)\{ display: none !important; \}/g)].map((m) => (m[1] ?? '').trim())
+  expect(rules.length).toBeGreaterThan(0)
+  return [...root.querySelectorAll('*')].filter((e) => rules.some((r) => e.matches(r)))
+}
+test('Blatt in der Seite: In die Datei kommt nur das Blatt und was darum herum steht, sonst nichts von der Seite', async () => {
+  hold = new Promise((resolve) => { release = resolve })
+  const { pdf } = stubPdf()
+  render(<UIProvider><nav>Seitenleiste</nav><section><p>Andere Mieter</p><div><i>Hinweis</i>{yearPlan}</div></section></UIProvider>)
+  fireEvent.click(await saveButton())
+  await waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1))
+  const sheet = document.querySelector('[data-pdf-sheet]') ?? expect.unreachable('Blatt')
+  const hidden = hiddenInPrint(document.body)
+  for (const element of document.body.querySelectorAll('*')) {
+    const stays = element.contains(sheet) || sheet.contains(element)
+    expect(hidden.includes(element), `<${element.tagName.toLowerCase()}> ${element.textContent?.slice(0, 40)}`).toBe(!stays)
+  }
+  expect(hidden.map((e) => e.textContent)).toEqual(expect.arrayContaining(['Seitenleiste', 'Andere Mieter', 'Hinweis']))
+  release()
+  await screen.findByText('Blatt als PDF gespeichert.')
 })
 
 test('Ableseformular und Verbrauchsinformation: eine Datei mit Namen, danach ist das Blatt weg', async () => {
