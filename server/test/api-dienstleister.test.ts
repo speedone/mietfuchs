@@ -6,7 +6,11 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Contractor, ContractorList, CostItem, Damage, FiledLetterRef, Property, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import type { SearchResponse } from '../../shared/search.ts'
-import { errorFrom, startServerIn, type Server } from '../testing/api.ts'
+import { chatRequests, errorFrom, LONG_TEXT, PDF, startServerIn, withOllama, type Server } from '../testing/api.ts'
+import { journalOf, revert } from '../testing/revert.ts'
+import { invoice, xmlOf } from '../testing/eInvoiceXml.ts'
+import { suggestedAddress, type ContractorInvoices } from '../../shared/contractorAddress.ts'
+import type { ContractorImportPreview } from '../../shared/contractorImport.ts'
 
 const send = (s: Server, method: string, url: string, body?: unknown) =>
   fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
@@ -145,6 +149,164 @@ test('#1228 als Ausgangstext nur Briefe an genau diesen Empfänger, auch nach L�
     assert.ok(names.includes('Anna Alt') && names.includes('Ben Neu') && !names.includes('Sanitär Muster'), names.join())
   } finally {
     s.stop()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('#1277 mehrere auf einmal: ein Schritt im Verlauf, ganz oder gar nicht, nur Leeres wird gefüllt', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, {})
+  try {
+    const batch = (body: unknown) => send(s, 'POST', '/api/contractors/batch', body)
+    const names = async () => (await s.api<ContractorList>('/api/contractors')).contractors.map((c) => c.name)
+    const old = await post<Contractor>(s, '/api/contractors', { name: 'Dach Meier', phone: '0123' })
+    const res = await batch({ create: [{ name: 'Glaserei Klar', address: 'Weg 1, 01067 Dresden' }, { name: 'Stadtwerke' }], fill: [{ id: old.id, values: { address: 'Gasse 2, 12345 Ort' } }] })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { created: 2, filled: 1, sentence: '2 Dienstleister angelegt, bei einem Dienstleister Angaben ergänzt.' })
+    const list = (await s.api<ContractorList>('/api/contractors')).contractors
+    assert.deepEqual(list.map((c) => [c.name, c.address, c.phone]), [['Dach Meier', 'Gasse 2, 12345 Ort', '0123'], ['Glaserei Klar', 'Weg 1, 01067 Dresden', null], ['Stadtwerke', null, null]])
+
+    // Eine Ablehnung schreibt nichts, auch nicht die guten Zeilen davor
+    const refused = async (body: unknown, status: number, text: RegExp) => {
+      const r = await batch(body)
+      assert.equal(r.status, status)
+      assert.match(await errorFrom(r), text)
+      assert.deepEqual(await names(), ['Dach Meier', 'Glaserei Klar', 'Stadtwerke'])
+    }
+    await refused({ create: [{ name: 'Neu' }, { name: 'STADTWERKE' }] }, 409, /„Stadtwerke“ gibt es schon.*Gespeichert wurde nichts/s)
+    await refused({ create: [{ name: 'Neu' }, { name: 'neu ' }] }, 400, /zweimal/)
+    await refused({ create: [{ name: 'Neu' }, { name: 'Glaserei Klar GmbH' }] }, 409, /ähnlich wie „Glaserei Klar“/)
+    await refused({ create: [{ name: 'Neu GmbH' }, { name: 'Neu' }] }, 409, /ähnlich wie „Neu GmbH“/)
+    await refused({ create: [{ name: 'Neu' }, { name: '' }] }, 400, /Bitte geben Sie den Namen an/)
+    await refused({ create: [{ name: 'Neu' }], fill: [{ id: old.id, values: { phone: '999' } }] }, 409, /„Dach Meier“.*Telefon.*schon/)
+    await refused({ create: [{ name: 'Neu' }], fill: [{ id: old.id, values: { name: 'Anders' } }] }, 400, /Name/)
+    await refused({ create: [{ name: 'Neu' }], fill: [{ id: 'weg', values: { trade: 'Dach' } }] }, 404, /gibt es nicht/)
+    await refused({ create: [], fill: [] }, 400, /mindestens einen/)
+    await refused({ create: 'x' }, 400, /nicht lesbar/)
+
+    const ok = await batch({ create: [{ name: 'Glaserei Klar GmbH', despiteSimilar: true }] })
+    assert.equal(ok.status, 200)
+
+    // Rückgängig nimmt jeden Stapel als Ganzes zurück
+    const [last, first] = await journalOf(s)
+    assert.deepEqual([last?.description, first?.description], ['Ein Dienstleister angelegt', '2 Dienstleister angelegt, bei einem Dienstleister Angaben ergänzt'])
+    await revert(s, first?.id ?? 0)
+    assert.deepEqual((await s.api<ContractorList>('/api/contractors')).contractors, [{ ...old }])
+  } finally {
+    s.stop()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('#1277 Anschrift aus vorhandenen E-Rechnungen: je Name, ohne etwas zu speichern; ein PDF liest der Browser', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, { OLLAMA_URL: 'http://127.0.0.1:9' })
+  const sendInvoice = async (route: string, name: string, xml: string, pdf = false) => {
+    const fd = new FormData()
+    fd.append('file', new Blob([pdf ? '%PDF-1.4' : xml], { type: pdf ? 'application/pdf' : 'application/xml' }), name)
+    if (pdf) fd.append('eInvoiceXml', new Blob([xml], { type: 'application/xml' }), 'factur-x.xml')
+    const res = await fetch(`${s.base}${route}`, { method: 'POST', body: fd })
+    assert.equal(res.status, 200)
+    return (await res.json() as { file: string }).file
+  }
+  const at = (line: string) => ({ lines: [line], postcode: '01067', city: 'Dresden', country: 'DE' })
+  try {
+    const p = await post<Property>(s, '/api/properties', { name: 'Haus', kind: 'mfh', address: '' })
+    const cost = (vendor: string, invoiceFile?: string) => post(s, `/api/costItems?property=${p.id}`, { period: '2025-01', category: 'Wasserversorgung', description: '', amountCents: 1000, key: 'area', vendor, ...(invoiceFile ? { invoiceFile } : {}) })
+    const old = await sendInvoice('/api/intake', 'alt.xml', xmlOf(invoice({ number: 'A1', issueDate: '2023-01-02', sellerAddress: at('Altweg 1') })))
+    const young = await sendInvoice('/api/upload', 'neu.xml', xmlOf(invoice({ number: 'A2', issueDate: '2025-01-02', sellerAddress: at('Neuweg 2') })))
+    const pdf = await sendInvoice('/api/intake', 'zugferd.pdf', xmlOf(invoice({ number: 'A3', seller: 'Klar AG', issueDate: '2025-02-02' })), true)
+    await cost('Haustechnik Beispiel GmbH', old)
+    await cost('Haustechnik Beispiel GmbH', young)
+    await cost('Klar AG', pdf)
+    await cost('Ohne Rechnung')
+    const c = await post<Contractor>(s, '/api/contractors', { name: 'Klar AG' })
+    const journal = (await journalOf(s)).length
+    const found = await s.api<ContractorInvoices[]>('/api/contractors/invoices')
+    assert.deepEqual(found.map((i) => i.name).sort(), ['Haustechnik Beispiel GmbH', 'Klar AG'])
+    const house = found.find((i) => i.contractorId === null)!
+    assert.deepEqual(suggestedAddress(house.addresses), { address: 'Neuweg 2, 01067 Dresden', date: '2025-01-02', file: young, seller: 'Haustechnik Beispiel GmbH', other: { address: 'Altweg 1, 01067 Dresden', date: '2023-01-02' } })
+    assert.equal(house.receipt, null)
+    const clear = found.find((i) => i.contractorId === c.id)!
+    assert.deepEqual([clear.addresses, clear.pdfs, clear.receipt?.file], [[], [{ file: pdf, date: '2025-02-02' }], pdf])
+
+    const fd = new FormData()
+    fd.append('eInvoiceXml', new Blob([xmlOf(invoice())], { type: 'application/xml' }), 'x.xml')
+    assert.deepEqual(await (await fetch(`${s.base}/api/contractors/e-invoice-address`, { method: 'POST', body: fd })).json(), { found: { address: 'Werkstraße 7, 12345 Musterstadt', date: '2025-03-14', seller: invoice().seller } })
+    assert.equal((await journalOf(s)).length, journal, 'Lesen schreibt nichts')
+    // Wer eine Anschrift hat, wird nicht mehr gefragt
+    assert.equal((await send(s, 'PUT', `/api/contractors/${c.id}`, { name: 'Klar AG', address: 'Eigene 1' })).status, 200)
+    assert.deepEqual((await s.api<ContractorInvoices[]>('/api/contractors/invoices')).map((i) => i.name), ['Haustechnik Beispiel GmbH'])
+    // Eine fehlende Datei ist kein Fehler, nur kein Vorschlag
+    fs.rmSync(path.join(dataDir, 'uploads', young))
+    assert.equal(suggestedAddress((await s.api<ContractorInvoices[]>('/api/contractors/invoices'))[0]!.addresses)?.address, 'Altweg 1, 01067 Dresden')
+  } finally {
+    await s.stop()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('#1277 Anschrift per KI: nur zum gespeicherten Beleg, schreibt nichts, Empfänger und Erfundenes fallen weg, Fehler mit Grund', async () => {
+  await withOllama(async (s, ollama) => {
+    const fd = new FormData()
+    fd.append('file', new Blob([PDF], { type: 'application/pdf' }), 'rechnung.pdf')
+    const { file } = await (await fetch(`${s.base}/api/upload`, { method: 'POST', body: fd })).json() as { file: string }
+    const journal = (await journalOf(s)).length
+    const read = (pdfText: string, existingFile = file) => {
+      const body = new FormData()
+      body.append('existingFile', existingFile)
+      body.append('pdfText', pdfText)
+      return fetch(`${s.base}/api/contractors/read-address`, { method: 'POST', body })
+    }
+    assert.equal(chatRequests(ollama).length, 0, 'gefragt wird erst auf Knopfdruck')
+    const good = await (await read(`Glas Klar GmbH, Neuweg 2, 01067 Dresden. ${LONG_TEXT}`)).json() as { address: string | null }
+    assert.equal(good.address, 'Neuweg 2, 01067 Dresden')
+    const invented = await (await read(LONG_TEXT)).json() as { address: string | null; reason: string }
+    assert.deepEqual([invented.address, invented.reason], [null, 'Die gelesene Anschrift steht so nicht auf der Rechnung.'])
+    assert.equal((await read(LONG_TEXT, 'fehlt.pdf')).status, 400)
+    assert.equal((await journalOf(s)).length, journal, 'Lesen schreibt nichts')
+    await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ ollamaUrl: 'http://127.0.0.1:9', ollamaModel: 'test' }) })
+    const failed = await read(LONG_TEXT)
+    assert.equal(failed.status, 502)
+    assert.equal((await failed.json() as { reason: string }).reason, 'unreachable')
+  })
+})
+
+test('#1277 Tabelle einlesen: Vorschau schreibt nichts, danach ein Schritt im Verlauf; veraltete Vorschau 409', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, {})
+  const table = (route: string, csv: string, fields: Record<string, string> = {}) => {
+    const fd = new FormData()
+    fd.append('table', new Blob([csv], { type: 'text/csv' }), 'liste.csv')
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v)
+    return fetch(`${s.base}${route}`, { method: 'POST', body: fd })
+  }
+  try {
+    const old = await post<Contractor>(s, '/api/contractors', { name: 'Dach Meier', phone: '1' })
+    const csv = 'Name;Telefon;PLZ;Ort\r\nDach Meier;2;01067;Dresden\r\nKlar AG;0351 1;;\r\n'
+    const decisions = JSON.stringify({ answers: { 2: `fill:${old.id}` } })
+    const journal = (await journalOf(s)).length
+    const preview = await (await table('/api/import/contractors/plan', csv, { decisions })).json() as ContractorImportPreview
+    assert.deepEqual([preview.summary.create, preview.summary.fill], [1, 1])
+    assert.ok(!('batch' in preview))
+    assert.equal((await journalOf(s)).length, journal)
+    assert.equal((await table('/api/import/contractors', csv, { decisions })).status, 400, 'ohne Marke')
+    const stale = await table('/api/import/contractors', csv, { decisions, token: 'x' })
+    assert.equal(stale.status, 409)
+    assert.equal((await stale.json() as { preview: ContractorImportPreview }).preview.token, preview.token)
+    const done = await table('/api/import/contractors', csv, { decisions, token: preview.token })
+    assert.equal(done.status, 200, await done.clone().text())
+    const { contractors } = await s.api<ContractorList>('/api/contractors')
+    assert.deepEqual(contractors.map((c) => [c.name, c.phone, c.address]), [['Dach Meier', '1', '01067 Dresden'], ['Klar AG', '0351 1', null]])
+    const [entry] = await journalOf(s)
+    assert.equal((await journalOf(s)).length, journal + 1)
+    assert.match(entry!.description, /^Ein Dienstleister angelegt, bei einem Dienstleister Angaben ergänzt \(aus einer Tabelle\)/)
+    await revert(s, entry!.id)
+    assert.deepEqual((await s.api<ContractorList>('/api/contractors')).contractors, [old])
+    assert.match(await (await fetch(`${s.base}/api/import/contractors/template`)).text(), /Sanitär Muster/)
+    assert.equal((await table('/api/import/contractors/plan', '')).status, 400)
+  } finally {
+    await s.stop()
     fs.rmSync(dataDir, { recursive: true, force: true })
   }
 })

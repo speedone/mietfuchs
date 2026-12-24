@@ -172,7 +172,12 @@ import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetterTemplates, listTenantNames, SameLetterQuestion, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
-import { insertContractor, invoiceNumbersOfWork, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor } from './db/contractors.ts'
+import type { ContractorBatchResult } from '../../shared/contractors.ts'
+import type { ContractorImportPlan, ContractorImportPreview } from '../../shared/contractorImport.ts'
+import { CONTRACTOR_SPLIT, CONTRACTOR_TABLE, CONTRACTOR_TEMPLATE, contractorDecisionsOf, contractorImportTitle, contractorImportToken, planContractorImport } from './tableImport/contractorImport.ts'
+import { extractVendorAddress } from './extractVendorAddress.ts'
+import { contractorInvoices, sellerAddressOf } from './contractorInvoices.ts'
+import { insertContractor, invoiceNumbersOfWork, listContractors, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor, writeContractorBatch } from './db/contractors.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -377,6 +382,8 @@ app.use((req, res, next) => {
 app.use('/api/uploads/delete', express.json({ limit: '1mb' }))
 // Ebenso mehrere Kostenpositionen (#1012): bis zu 1000 Kennungen mit ihrem Stand als Prüfwert.
 app.use(['/api/cost-items/bulk', '/api/cost-items/delete'], express.json({ limit: '1mb' }))
+// Mehrere Dienstleister auf einmal (#1277): bis zu 5.000 mit Anschrift
+app.use('/api/contractors/batch', express.json({ limit: '4mb' }))
 // Briefe an mehrere Mieter (#1227): bis zu 500 fertige Briefe in einem Lauf.
 app.use('/api/letters', express.json({ limit: FREE_LETTER_REQUEST_LIMIT }))
 app.use(express.json())
@@ -1642,8 +1649,9 @@ app.post('/api/bank/import', bankUpload.single('statement'), inRequest, async (r
 // Zählerstände aus einer CSV-Datei, in zwei Schritten wie der Kontoauszug: Die Vorschau plant und schreibt nichts, das
 // Einlesen plant in der Schreibschlange neu und schreibt nur, wenn die Marke noch stimmt. Das Objekt kommt aus
 // `?property=`, nie aus einer Spalte. Die Datei bleibt im Arbeitsspeicher. Regeln in tableImport/readingImport.ts.
+const eInvoiceXmlUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: UPLOAD_MAX_BYTES, files: 1 } })
 const tableUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_TABLE_BYTES, files: 1 }, defParamCharset: 'utf8' })
-const TABLE_TOO_BIG = `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.`
+const tableTooBig = (split = 'zum Beispiel je Jahr') => `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, ${split}.`
 type ReadingTablePlan = { plan: ReadingImportPlan, token: string }
 // Die Anlagen des Objekts und ihre abgeschlossenen getrennten Heizkostenabrechnungen (Weg d) für beide Einlesen.
 function closedHeatingOf(stock: Awaited<ReturnType<typeof readStock>>, propertyId: string, rules: PeriodRules) {
@@ -1858,6 +1866,39 @@ app.post('/api/import/tenancies', tableUpload.single('table'), inRequest, async 
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: tenancyTablePreview(result.stale) })
   res.json({ ok: true, sentence: `${tenancyImportTitle(result.done)}.`, written: result.done })
+})
+
+// Dienstleister aus einer CSV-Datei (#1277), derselbe Ablauf, für den ganzen Bestand. Regeln in tableImport/contractorImport.ts.
+async function contractorTablePlanOf(db: Database, req: Request): Promise<{ plan: ContractorImportPlan, token: string }> {
+  const file = req.file
+  if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Dienstleistern.')
+  const decisions = contractorDecisionsOf(bodyObject(req).decisions)
+  if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
+  const read = readCsv(file.buffer, CONTRACTOR_TABLE)
+  if ('problem' in read) throw new RouteProblem(400, read.problem)
+  const plan = planContractorImport(read.table, await listContractors(db), decisions)
+  return { plan, token: contractorImportToken(plan) }
+}
+const contractorTablePreview = ({ plan: { batch: _batch, ...plan }, token }: { plan: ContractorImportPlan, token: string }): ContractorImportPreview => ({ ...plan, token })
+app.get('/api/import/contractors/template', (_req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="dienstleister-vorlage.csv"')
+  res.type('text/csv; charset=utf-8').send(csvTemplate(CONTRACTOR_TEMPLATE))
+})
+app.post('/api/import/contractors/plan', tableUpload.single('table'), inRequest, async (req, res) => {
+  res.json(await readData(async (db) => contractorTablePreview(await contractorTablePlanOf(db, req))))
+})
+app.post('/api/import/contractors', tableUpload.single('table'), inRequest, async (req, res) => {
+  const token: unknown = bodyObject(req).token
+  if (typeof token !== 'string' || token === '') throw new RouteProblem(400, 'Eingelesen wird nur, was die Vorschau gezeigt hat. Bitte zeigen Sie zuerst die Vorschau an.')
+  const result = await writeData(async (db): Promise<{ stale: { plan: ContractorImportPlan, token: string } } | { done: ContractorBatchResult }> => {
+    const planned = await contractorTablePlanOf(db, req)
+    if (planned.token !== token) return { stale: planned }
+    const { batch, ready } = planned.plan
+    if (!ready) throw new RouteProblem(400, 'In dieser Tabelle ist nichts einzulesen, oder eine Rückfrage der Vorschau ist noch nicht beantwortet.')
+    return { done: await writeContractorBatch(db, batch, newId, contractorImportTitle(batch.create.length, batch.fill.length)) }
+  })
+  if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: contractorTablePreview(result.stale) })
+  res.json({ ok: true, ...result.done })
 })
 
 app.get('/api/bank/accounts', async (_req, res) => {
@@ -2662,6 +2703,35 @@ app.get('/api/contractors', async (_req, res) => {
 })
 app.post('/api/contractors', async (req, res) => {
   res.status(201).json(await writeData((db) => insertContractor(db, newId(), bodyObject(req))))
+})
+// Mehrere auf einmal (#1277): ein Schritt im Verlauf, Vorhandenes wird nur ergänzt, nie überschrieben.
+app.post('/api/contractors/batch', async (req, res) => {
+  res.json(await writeData((db) => writeContractorBatch(db, bodyObject(req), newId)))
+})
+// Anschriften aus vorhandenen Rechnungen (#1277): nur ein Vorschlag, gespeichert wird hier nichts.
+app.get('/api/contractors/invoices', async (_req, res) => {
+  res.json(await readData((db) => contractorInvoices(db, UPLOAD_DIR)))
+})
+// Das XML einer E-Rechnung aus einem PDF, das der Browser gelesen hat: nur die Anschrift des Verkäufers daraus.
+app.post('/api/contractors/e-invoice-address', eInvoiceXmlUpload.single('eInvoiceXml'), inRequest, (req, res) => {
+  res.json({ found: req.file ? sellerAddressOf(req.file.buffer) : null })
+})
+// Die Anschrift eines Rechnungsstellers per KI (#1277), nur auf Knopfdruck. Der Beleg liegt schon da (`existingFile`), Text und
+// Seitenbilder liest der Browser; geschrieben wird nichts. Regeln in extractVendorAddress.ts.
+app.post('/api/contractors/read-address', upload.fields([{ name: 'pages', maxCount: MAX_PAGES }]), checkPageSizes, inRequest, async (req: Request, res: Response) => {
+  const file = await documentOf(req, res)
+  if (!file) return
+  const own = await readData(async (db) => {
+    const { properties } = await readStock(db)
+    return [effectiveSettings().landlordAddress, ...properties.flatMap((p) => [p.address, p.landlordAddress])].filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+  })
+  const answer = aiResponse(req, res)
+  const { signal, stats, onProgress } = answer
+  try {
+    answer.done({ ...await extractVendorAddress(file.path, file.mimetype, effectiveSettings(), { ...aiInput(req), own, signal, stats, onProgress }), stats })
+  } catch (err) {
+    answer.fail(failureOf(file, err, stats))
+  }
 })
 app.put('/api/contractors/:id', async (req, res) => {
   const updated = await writeData((db) => db.transaction((tx) => updateContractor(tx, req.params.id, bodyObject(req))))
@@ -9245,7 +9315,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/bank/')) return res.status(413).json({ error: BANK_TOO_BIG })
     if (err.code === 'LIMIT_FILE_SIZE' && routePath(req.path) === '/import/readings/read') return res.status(413).json({ error: LIST_TOO_BIG })
-    if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: TABLE_TOO_BIG })
+    if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: routePath(req.path).startsWith('/import/contractors') ? tableTooBig(CONTRACTOR_SPLIT) : tableTooBig() })
     if ((err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') && routePath(req.path) === '/import/readings/read') return res.status(400).json({ error: `Höchstens ${READING_LIST_MAX_PAGES} Seiten liest Mietfuchs auf einmal. Bitte teilen Sie die Datei auf.` })
     const limit = req.path === '/restore' ? RESTORE_MAX_BYTES : req.path.includes('letter-design') ? LETTER_DESIGN_LIMITS.paper : UPLOAD_MAX_BYTES
     const message =

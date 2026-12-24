@@ -47,6 +47,11 @@ export const MORE_INVOICES = {
   },
 }
 
+export const VENDOR_ADDRESS = {
+  issuer: { name: 'Gärtnerei Grün', street: 'Gartenweg 12', postcode: '01067', city: 'Musterstadt' },
+  recipient: { name: 'Erika Mustermann', street: 'Am Hang 3', postcode: '54321', city: 'Beispieldorf' },
+}
+
 // Heizung PR 20 (#103): die Messdienstabrechnung und die beiden Lieferantenrechnungen des KI-Prüflaufs
 // (scripts/ai-eval/invoices/), so wie ein Modell sie richtig liest. Erkannt am Schema (`blocks`, `parts`);
 // die Heizölrechnung am Namen des Lieferanten im Text (der Prompt selbst nennt Heizöl), sonst die Gasrechnung.
@@ -108,7 +113,9 @@ export function startFakeOllama({ port = 0, sequence = Object.keys(INVOICES) } =
       const j = body ? JSON.parse(body) : {}
       const props = j.format?.properties ?? {}
       let answer
-      if (props.blocks) answer = HEATING.service
+      // Anschrift des Rechnungsstellers (#1277)
+      if (props.issuer) answer = VENDOR_ADDRESS
+      else if (props.blocks) answer = HEATING.service
       else if (props.parts) answer = JSON.stringify(j.messages ?? []).includes('Heizöl Beispiel') ? HEATING.oil : HEATING.gas
       else if (props.docType) answer = { docType: 'rechnung' }
       else if (props.categories) answer = { categories: (last?.positions ?? []).map((/** @type {any} */ p) => p.category) }

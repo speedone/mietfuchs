@@ -8,6 +8,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Mehrere Dienstleister auf einmal: Im Reiter „Dienstleister“ übernimmt „Mehrere übernehmen …“ die Namen, die an Arbeiten,
+  Schäden und Rechnungen stehen, in einem Schritt, den der Verlauf auch als Ganzes zurücknimmt. Was dieselbe Firma in anderer
+  Schreibweise sein kann, etwa „Müller GmbH“ und „Fa. Mueller“, zeigt Mietfuchs als möglichen Doppeleintrag und überlässt
+  Ihnen die Entscheidung ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
+- Dienstleister aus einer CSV-Datei einlesen: „Dienstleister einlesen“ nimmt eine vorhandene Liste, auch ohne Spaltennamen oder
+  aus einem Adressbuch, schlägt vor, was in welcher Spalte steht, und zeigt vor dem Speichern, was mit jeder Zeile
+  geschieht. Schon Eingetragenes bleibt, Leeres wird nur ergänzt, wenn Sie es wählen ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
+- Fehlende Anschriften mit KI lesen: Auf Knopfdruck liest eine eingerichtete KI für die angekreuzten Dienstleister die
+  Anschrift aus der jüngsten Rechnung. Was nicht auf der Rechnung steht oder dem Empfänger gehört, verwirft Mietfuchs; bei
+  Foto und Scan sagt es, dass Sie selbst vergleichen müssen ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
+- Anschrift aus E-Rechnungen: Beim Übernehmen, mit „Anschriften ergänzen …“ und am einzelnen Dienstleister schlägt Mietfuchs
+  die Anschrift vor, die in vorhandenen E-Rechnungen steht, ohne KI. Nennen mehrere Rechnungen verschiedene, ist es die der
+  jüngsten, und Mietfuchs sagt es. Was schon eingetragen ist, bleibt ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
 - Zugänge für andere Programme (Vorschau): Unter „Einstellungen → Zugang & Geräte“ legen Sie einen Schlüssel an, mit dem ein
   anderes Programm, ein eigenes Skript oder eine KI Ihre Daten liest: Objekte, Wohnungen und Mietverhältnisse, Abrechnungen samt
   Rechenweg und getrennter Heizkostenabrechnung, Kosten, Zähler und Verbrauch, Mietkonten und offene Posten, Ratenvereinbarungen,

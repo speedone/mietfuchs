@@ -127,7 +127,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - ✅ **Prüfpflichten mit Fundstelle:** was wann fällig ist, als Liste oder Jahresplan zum Drucken; Empfehlungen sind als solche gekennzeichnet
 - 📣 **Meldungen der Mieter:** Anliegen wie ein verstopfter Abfluss festhalten, offene im Blick, erledigt mit einer Arbeit oder „Heute erledigt“
 - 🪛 **Arbeiten und Schäden:** erledigte Prüfungen und Reparaturen mit Dokumenten und verknüpften Kosten, Schäden mit Ursache und Versicherung, Kosten je Wohnung
-- 📇 **Dienstleister:** Handwerker, Wartungsfirmen und Hausmeister für alle Objekte, mit Telefon, Notdienst und deiner Kundennummer; an Arbeit, Schaden und Meldung schlägt Mietfuchs sie vor
+- 📇 **Dienstleister:** Handwerker, Wartungsfirmen und Hausmeister für alle Objekte, mit Telefon, Notdienst und deiner Kundennummer; an Arbeit, Schaden und Meldung schlägt Mietfuchs sie vor; eine vorhandene Liste liest du als CSV-Datei ein
 - 📅 **Termine im Kalender:** als Datei oder als Abo für dein Kalenderprogramm
 - 🔢 **Umlage nach Anzahl der Geräte,** etwa für die Wartung der Rauchwarnmelder, zeitanteilig nach Ein- und Ausbau
 
