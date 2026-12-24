@@ -72,7 +72,20 @@ Was es gibt, alles mit `GET`:
 | `/properties/{propertyId}/settlements/{period}/statements/{tenancyId}` | Abrechnung eines Mieters, jede Position mit Rechenweg |
 | `/openapi.json` | Beschreibung aller Adressen und Felder (OpenAPI 3.1), auch sie nur mit Schlüssel |
 
-<!-- Zähler und Ablesungen: Tabelle hier -->
+Zähler und Ablesungen:
+
+| Adresse unter `/api/v1` | Inhalt |
+| --- | --- |
+| `/properties/{propertyId}/meters` | Zähler mit Art, Einheit, Zuordnung, Eichfrist, Zählerwechseln und letztem Stand |
+| `/properties/{propertyId}/readings` | Ablesungen, auf Wunsch mit `from`, `to` (Tage) und `meterId`; ohne `from` ab dem Tag vor dem letzten Abrechnungszeitraum. Höchstens 500 je Antwort, weiter mit `offset` aus `nextOffset` |
+| `/properties/{propertyId}/consumption/{period}` | Verbrauch je Wohnung und Zählerart mit dem Zeitraum davor, und je Zähler, welche Ablesung fehlt |
+
+`basis` sagt, ob ein Verbrauch abgelesen (`read`), geschätzt (`estimated`) oder zwischen zwei Ablesungen gerechnet
+(`interpolated`) ist. Hochgerechnet wird nie: Bei `complete: false` fehlen Tage, bei `ongoing: true` läuft der Zeitraum noch, und
+`null` heißt nicht gemessen, nicht 0. Ein Hauptzähler (`place: house`) misst mit, was die Wohnungszähler messen; zähl beide nicht
+zusammen. Die Kennung eines Zählers bleibt beim Umbenennen und bei einem Zählerwechsel dieselbe. Bezeichnung, Zählernummer und
+Marktlokation stehen nur mit dem Recht „Namen und Kontaktdaten“ da: Über solche Nummern finden Netzbetreiber und Versorger den
+Anschluss und damit den Mieter.
 
 <!-- Kosten und Heizkostenabrechnung: Tabelle hier -->
 

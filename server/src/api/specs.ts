@@ -9,11 +9,11 @@ import { describeAction, inputOf, only, text, type Assert, type Flat, type Same 
 const cents = (what: string) => z.int().describe(`${what} in Cent`)
 const day = z.iso.date()
 const id = (what: string) => z.string().describe(`Kennung ${what}`)
-const ID = /^[^\s/]{1,200}$/
+export const ID = /^[^\s/]{1,200}$/
 
 // ---------- Eingabe ----------
-const propertyId = text(ID, 'Die Kennung des Objekts ist ungültig.').describe('Kennung des Objekts aus list_properties')
-const period = text(/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/, 'Der Zeitraum ist ungültig: Erwartet wird der Monat des Beginns als JJJJ-MM, etwa 2025-01.')
+export const propertyId = text(ID, 'Die Kennung des Objekts ist ungültig.').describe('Kennung des Objekts aus list_properties')
+export const period = text(/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/, 'Der Zeitraum ist ungültig: Erwartet wird der Monat des Beginns als JJJJ-MM, etwa 2025-01.')
   .describe('Beginn des Abrechnungszeitraums als JJJJ-MM; rechnet das Objekt nach dem Kalenderjahr ab, auch JJJJ')
 
 // ---------- Objekte ----------

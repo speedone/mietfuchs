@@ -3396,7 +3396,13 @@ const API_SOURCE: Source = {
   settlement: settlementAnswer,
   today,
   // Zähler und Ablesungen
-  meters: {},
+  meters: {
+    consumption: (propertyId, period) => readData(async (db) => {
+      const stock = await readStock(db)
+      const day = today()
+      return { meters: consumptionOfStock(stock, propertyId, period, day), report: unitConsumptionOfStock(stock, propertyId, period, day) }
+    }),
+  },
   // Kosten und Heizkostenabrechnung
   costs: {},
   // Mietkonto und Kautionen
