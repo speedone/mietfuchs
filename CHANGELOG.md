@@ -9,17 +9,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 ### Hinzugefügt
 
 - Dienstleister: Der neue Reiter „Dienstleister“ auf „Ausstattung & Wartung“ hält Handwerker, Wartungsfirmen und Hausmeister für
-  alle Objekte fest, mit Gewerk, Ansprechpartner, Telefon, Notdienst, E-Mail, Anschrift, deiner Kundennummer und Notiz; nur der Name
-  ist Pflicht. Schon erfasste Handwerker und Rechnungssteller übernimmst du mit einem Klick. An Arbeit, Schaden und Meldung
+  alle Objekte fest, mit Gewerk, Ansprechpartner, Telefon, Notdienst, E-Mail, Anschrift, Ihrer Kundennummer und Notiz; nur der Name
+  ist Pflicht. Schon erfasste Handwerker und Rechnungssteller übernehmen Sie mit einem Klick. An Arbeit, Schaden und Meldung
   schlägt Mietfuchs die Namen vor und zeigt Telefon und Notdienst gleich darunter, die Eingabe bleibt frei. An Schaden und
   Meldung ist das Feld „Beauftragt“ neu ([#901](https://github.com/speedone/mietfuchs/issues/901)).
-- Brief an einen Dienstleister, etwa eine Reklamation: „Brief schreiben …“ steht an jedem Dienstleister und an der Arbeit. Deine
+- Brief an einen Dienstleister, etwa eine Reklamation: „Brief schreiben …“ steht an jedem Dienstleister und an der Arbeit. Ihre
   Kundennummer steht im Kopf; aus einer Arbeit heraus setzt Mietfuchs Art, Tag, Ort, Beschreibung und die Nummer der verknüpften
   E-Rechnung ein, aber nichts über den Mieter. Der Brief liegt auf Wunsch an der Arbeit in den Unterlagen
   ([#1228](https://github.com/speedone/mietfuchs/issues/1228)).
 - Freie Briefe an einen Mieter: „Brief schreiben …“ steht am Mietverhältnis unter „Mehr“ und in seiner Akte. Betreff und Text
   sind frei, Briefkopf, Anschrift und Anrede setzt Mietfuchs ein, auch nach dem Auszug, mit Platzhaltern für Name, Wohnung,
-  Objekt und Datum und mit Vorschau. Eigene Briefe speicherst du als Vorlage. Der gedruckte Brief liegt auf Wunsch in den
+  Objekt und Datum und mit Vorschau. Eigene Briefe speichern Sie als Vorlage. Der gedruckte Brief liegt auf Wunsch in den
   Unterlagen des Mieters und lässt sich dort wieder öffnen und drucken
   ([#1226](https://github.com/speedone/mietfuchs/issues/1226)).
 - „Brief an mehrere Mieter …“ unter „Stammdaten“, Reiter „Mietverhältnisse“: Empfänger ankreuzen oder das ganze Objekt wählen,
@@ -34,7 +34,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis wie „Hallo Erika!“ ([#1225](https://github.com/speedone/mietfuchs/issues/1225)).
 - Termin zu einer Meldung oder einem Schaden: „Termin anlegen“ im Menü und im Fenster belegt Titel und Ort vor. Die Meldung nennt
   ihre Termine, der Termin nennt die Meldung, und von beiden Seiten führt ein Klick zur anderen; auch ein vorhandener
-  Termin lässt sich zuordnen, und „Erledigt & Schäden“ zeigt den offenen Termin an der Zeile. Hakst du den Termin ab,
+  Termin lässt sich zuordnen, und „Erledigt & Schäden“ zeigt den offenen Termin an der Zeile. Haken Sie den Termin ab,
   bleibt die Meldung offen, und Mietfuchs bietet an, die Arbeit einzutragen. Wird die Meldung gelöscht, bleibt der Termin.
   Was im Titel des Termins steht, steht auch im Kalender; erkennt Mietfuchs im Titel der Meldung einen Namen, schlägt es
   einen neutralen Titel vor ([#1224](https://github.com/speedone/mietfuchs/issues/1224)).
@@ -59,6 +59,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Einwendungsfrist, nennt Mietfuchs sie vermutlich verspätet, mit der Ausnahme aus § 556 Abs. 3 Satz 6 BGB; fällt das Ende
   auf ein Wochenende oder einen Feiertag, erst nach dem nächsten Werktag. An den Beträgen ändert ein
   Eintrag nichts ([#1016](https://github.com/speedone/mietfuchs/issues/1016)).
+- Bericht „Rendite und Geldfluss“: Er zeigt je Kalenderjahr die vereinbarte Kaltmiete im Verhältnis zum Kaufpreis, die
+  Mietrendite vor Kosten, für ein oder mehrere Objekte, zum Drucken und als CSV-Datei. Mit den Kaufnebenkosten kommt die
+  Mietrendite nach Kosten dazu. Der Geldfluss vor Finanzierung und vor Einkommensteuer stellt mehrere Jahre nebeneinander:
+  die Zahlungen aus dem Mietkonto und die Kosten der Steuerübersicht, jede Abweichung davon in einer eigenen Zeile. Erfasste
+  Zinsen und Raten nimmt er als „Vermutlich Finanzierung“ heraus und nennt jede Position. Jahre, für die nichts erfasst ist,
+  stehen mit einem Strich und dem Grund da, nicht mit 0 %. Den Kaufpreis tragen Sie freiwillig
+  unter „Objekt bearbeiten“ im Abschnitt „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten und, wenn Sie einen Teil selbst
+  nutzen, den Kaufpreis des vermieteten Teils. Ohne Kaufpreis steht ein Strich. Abrechnung, Mietkonto und Steuer ändern
+  sich nicht ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
   tragen Sie frei ein. Sie stehen danach auf der Karte „Objekt“ und in der Liste der Wohnungen, auch in der Suche der Liste, im
@@ -185,7 +194,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Forderung in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht
   ([#1220](https://github.com/speedone/mietfuchs/issues/1220)).
 - Ausstattung & Wartung, Reiter „Anstehend“: Erledigte eigene Termine stehen jetzt eingeklappt unter den offenen, etwa
-  „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappst du die erledigten auf,
+  „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappen Sie die erledigten auf,
   kommen sie mit. Suche und Filter finden sie weiterhin
   ([#1221](https://github.com/speedone/mietfuchs/issues/1221)).
 

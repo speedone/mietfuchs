@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "dbd75b01-6ae6-4685-88a9-23be20ce8c6a",
-  "prevId": "df3e4141-0c19-4c84-bb8b-93f19154bb69",
+  "id": "df3e4141-0c19-4c84-bb8b-93f19154bb69",
+  "prevId": "88f34344-8949-4e29-9b2e-e2ce98372dd2",
   "tables": {
     "ai_slots": {
       "name": "ai_slots",
@@ -2320,91 +2320,6 @@
         }
       }
     },
-    "contractors": {
-      "name": "contractors",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "trade": {
-          "name": "trade",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "contact_person": {
-          "name": "contact_person",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "address": {
-          "name": "address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "emergency_phone": {
-          "name": "emergency_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "customer_number": {
-          "name": "customer_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "contractors_name_valid": {
-          "name": "contractors_name_valid",
-          "value": "length(trim(\"name\")) BETWEEN 1 AND 120"
-        }
-      }
-    },
     "cost_item_amounts": {
       "name": "cost_item_amounts",
       "columns": {
@@ -4154,13 +4069,6 @@
         },
         "kind": {
           "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "contractor": {
-          "name": "contractor",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -9719,6 +9627,27 @@
         },
         "acquisition_warn_percent": {
           "name": "acquisition_warn_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "purchase_price_cents": {
+          "name": "purchase_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "purchase_costs_cents": {
+          "name": "purchase_costs_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rented_purchase_price_cents": {
+          "name": "rented_purchase_price_cents",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

@@ -17,7 +17,7 @@ export default function ReportTable({ table, action, name }: { table: TableData;
     <Table className="stacked report-rows" aria-label={table.label}>
       <thead><tr>{table.columns.map((c) => <th key={c.label} scope="col" className={c.num ? `num${c.wraps ? ' wraps' : ''}` : undefined}>{c.label}</th>)}</tr></thead>
       <tbody>
-        {table.rows.map((r) => <tr key={r.key}>{cells(r.cells, false, action?.(r.key), r.key)}</tr>)}
+        {table.rows.map((r) => <tr key={r.key}>{cells(r.cells, r.strong === true, action?.(r.key), r.key)}</tr>)}
         {table.foot && <tr>{cells(table.foot, true)}</tr>}
       </tbody>
     </Table>

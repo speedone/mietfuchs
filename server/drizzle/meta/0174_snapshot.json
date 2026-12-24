@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "88f34344-8949-4e29-9b2e-e2ce98372dd2",
+  "id": "8588336d-920b-437c-9222-cffe78bc2631",
   "prevId": "7ce3bfc8-2340-47cd-8b9d-ce9a99b99b94",
   "tables": {
     "ai_slots": {
@@ -4263,54 +4263,6 @@
         "degree_day_values_value_positive": {
           "name": "degree_day_values_value_positive",
           "value": "\"value\" > 0"
-        }
-      }
-    },
-    "demand_letter_texts": {
-      "name": "demand_letter_texts",
-      "columns": {
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "block": {
-          "name": "block",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "demand_letter_texts_kind_block_pk": {
-          "columns": [
-            "kind",
-            "block"
-          ],
-          "name": "demand_letter_texts_kind_block_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "demand_letter_texts_kind_known": {
-          "name": "demand_letter_texts_kind_known",
-          "value": "\"kind\" IN ('rentReminder', 'settlementReminder', 'claimStatement', 'claimReminder')"
-        },
-        "demand_letter_texts_block_known": {
-          "name": "demand_letter_texts_block_known",
-          "value": "\"block\" IN ('subject', 'salutation', 'intro', 'purpose', 'closing', 'greeting')"
         }
       }
     },
@@ -9521,6 +9473,27 @@
           "notNull": false,
           "autoincrement": false
         },
+        "purchase_price_cents": {
+          "name": "purchase_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "purchase_costs_cents": {
+          "name": "purchase_costs_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rented_purchase_price_cents": {
+          "name": "rented_purchase_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "archived_on": {
           "name": "archived_on",
           "type": "text",
@@ -9658,76 +9631,6 @@
         "properties_own_vat_entity_known": {
           "name": "properties_own_vat_entity_known",
           "value": "\"own_vat_entity\" IS NULL OR \"own_vat_entity\" IN (0, 1)"
-        }
-      }
-    },
-    "property_demand_letter_texts": {
-      "name": "property_demand_letter_texts",
-      "columns": {
-        "property_id": {
-          "name": "property_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "block": {
-          "name": "block",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "property_demand_letter_texts_property_id_properties_id_fk": {
-          "name": "property_demand_letter_texts_property_id_properties_id_fk",
-          "tableFrom": "property_demand_letter_texts",
-          "tableTo": "properties",
-          "columnsFrom": [
-            "property_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "property_demand_letter_texts_property_id_kind_block_pk": {
-          "columns": [
-            "property_id",
-            "kind",
-            "block"
-          ],
-          "name": "property_demand_letter_texts_property_id_kind_block_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "property_demand_letter_texts_kind_known": {
-          "name": "property_demand_letter_texts_kind_known",
-          "value": "\"kind\" IN ('rentReminder', 'settlementReminder', 'claimStatement', 'claimReminder')"
-        },
-        "property_demand_letter_texts_block_known": {
-          "name": "property_demand_letter_texts_block_known",
-          "value": "\"block\" IN ('subject', 'salutation', 'intro', 'purpose', 'closing', 'greeting')"
         }
       }
     },

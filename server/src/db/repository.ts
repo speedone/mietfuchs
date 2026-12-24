@@ -3572,6 +3572,10 @@ function mergeProperty(current: Property, body: unknown): Property {
     // Hinweis zur 15-%-Grenze (#261, #801 PR 7): leer heißt nicht eingetragen.
     buildingAcquisitionCostCents: merged(body, 'buildingAcquisitionCostCents', current.buildingAcquisitionCostCents ?? null, buildingCostOf),
     acquisitionWarnPercent: merged(body, 'acquisitionWarnPercent', current.acquisitionWarnPercent ?? null, warnPercentOf),
+    // Kauf (#1148): leer heißt nicht eingetragen; Nebenkosten dürfen 0 sein (geerbt, geschenkt, keine angefallen).
+    purchasePriceCents: merged(body, 'purchasePriceCents', current.purchasePriceCents ?? null, (v) => purchaseCentsOf(v, 'Der Kaufpreis', 1)),
+    purchaseCostsCents: merged(body, 'purchaseCostsCents', current.purchaseCostsCents ?? null, (v) => purchaseCentsOf(v, 'Die Kaufnebenkosten', 0)),
+    rentedPurchasePriceCents: merged(body, 'rentedPurchasePriceCents', current.rentedPurchasePriceCents ?? null, (v) => purchaseCentsOf(v, 'Der Kaufpreis des vermieteten Teils', 1)),
     // Umsatzsteuer (#316, S1-4): Steuernummer und USt-IdNr. am Objekt (`null`: die der Einstellungen), eigener Status.
     // Die Stufen des eigenen Status stehen in `property_vat_status` (`writeOwnVatStatus`); das Kurzzeichen kommt nie
     // aus dem Rumpf.
@@ -3591,7 +3595,19 @@ function mergeProperty(current: Property, body: unknown): Property {
   if (next.tightMarketFrom && next.tightMarketTo && next.tightMarketFrom > next.tightMarketTo) {
     throw new HeatingError(400, 'Der Beginn der Verordnung liegt nach dem Ende. Bitte prüfen Sie beide Tage.')
   }
+  if (next.purchasePriceCents != null && next.rentedPurchasePriceCents != null && next.rentedPurchasePriceCents > next.purchasePriceCents) {
+    throw new HeatingError(400, 'Der Kaufpreis des vermieteten Teils ist höher als der ganze Kaufpreis. Bitte prüfen Sie beide Beträge.')
+  }
   return next
+}
+
+// Kaufpreis und Kaufnebenkosten in Cent (#1148), Grenze nach oben wie beim Gebäude.
+function purchaseCentsOf(v: unknown, what: string, min: 0 | 1): number | null {
+  if (v === null || v === undefined || v === '') return null
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > BUILDING_COST_MAX_CENTS) {
+    throw new HeatingError(400, `${what}: ein Betrag ${min === 0 ? 'ab' : 'über'} 0 €, höchstens 100 Mio. €. Bitte prüfen Sie die Angabe oder lassen Sie das Feld leer.`)
+  }
+  return v
 }
 
 // Anschaffungskosten des Gebäudes in Cent (#261, #801 PR 7): ganze Cent über 0, höchstens 100 Mio. €. Ohne Bedingung

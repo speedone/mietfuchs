@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "df3e4141-0c19-4c84-bb8b-93f19154bb69",
-  "prevId": "88f34344-8949-4e29-9b2e-e2ce98372dd2",
+  "id": "88f34344-8949-4e29-9b2e-e2ce98372dd2",
+  "prevId": "8588336d-920b-437c-9222-cffe78bc2631",
   "tables": {
     "ai_slots": {
       "name": "ai_slots",
@@ -5340,49 +5340,6 @@
         }
       }
     },
-    "filed_letters": {
-      "name": "filed_letters",
-      "columns": {
-        "document_id": {
-          "name": "document_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "content": {
-          "name": "content",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "filed_letters_document_id_documents_id_fk": {
-          "name": "filed_letters_document_id_documents_id_fk",
-          "tableFrom": "filed_letters",
-          "tableTo": "documents",
-          "columnsFrom": [
-            "document_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "filed_letters_content_valid": {
-          "name": "filed_letters_content_valid",
-          "value": "json_valid(\"content\") AND json_type(\"content\") = 'object'"
-        }
-      }
-    },
     "flat_rates": {
       "name": "flat_rates",
       "columns": {
@@ -5438,74 +5395,6 @@
         "flat_rates_monthly_not_negative": {
           "name": "flat_rates_monthly_not_negative",
           "value": "\"monthly_cents\" >= 0"
-        }
-      }
-    },
-    "free_letter_templates": {
-      "name": "free_letter_templates",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "audience": {
-          "name": "audience",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "subject": {
-          "name": "subject",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "salutation": {
-          "name": "salutation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "greeting": {
-          "name": "greeting",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "free_letter_templates_audience_known": {
-          "name": "free_letter_templates_audience_known",
-          "value": "\"audience\" IN ('tenant', 'contractor')"
-        },
-        "free_letter_templates_name_valid": {
-          "name": "free_letter_templates_name_valid",
-          "value": "length(trim(\"name\")) BETWEEN 1 AND 80"
         }
       }
     },
@@ -9627,6 +9516,27 @@
         },
         "acquisition_warn_percent": {
           "name": "acquisition_warn_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "purchase_price_cents": {
+          "name": "purchase_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "purchase_costs_cents": {
+          "name": "purchase_costs_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rented_purchase_price_cents": {
+          "name": "rented_purchase_price_cents",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

@@ -208,7 +208,8 @@ test('#1097: Die Oberfläche sagt „Betriebskosten“, verbliebenes „Nebenkos
   for (const file of ['client/src', 'shared', 'server/src'].flatMap(sourceFiles)) {
     const lines = withoutComments(fs.readFileSync(new URL(file, ROOT), 'utf8')).split('\n')
     lines.forEach((line, i) => {
-      if (!WORD.test(line)) return
+      // Kaufnebenkosten (#1148: Grunderwerbsteuer, Notar, Makler) sind ein eigener Begriff, keine Betriebskosten.
+      if (!WORD.test(line.replace(/Kaufnebenkosten/g, ''))) return
       const hit = KEPT_NEBENKOSTEN.findIndex((k) => k.file === file && line.includes(k.text))
       if (hit === -1) unexpected.push(`${file}:${i + 1}: ${line.trim().slice(0, 160)}`)
       else used.add(hit)

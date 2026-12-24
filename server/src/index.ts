@@ -32,6 +32,9 @@ import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rent
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
+import { cashFlowOf } from './cashFlow.ts'
+import { propertyReturnOf } from './propertyReturn.ts'
+import type { PropertyReturn } from '../../shared/propertyReturn.ts'
 import { surplusCsvFilename, type SurplusScope } from '../../shared/surplusYears.ts'
 import { vacancyCsv, vacancyReport } from './vacancy.ts'
 import { vacancyFilename } from '../../shared/vacancy.ts'
@@ -5995,6 +5998,21 @@ app.get('/api/rent-history', async (req, res) => {
     return res.type('text/csv; charset=utf-8').send(rentHistoryCsv(report))
   }
   res.json(report)
+})
+
+// Rendite und Geldfluss (#1148, Berichte): je Kalenderjahr die vereinbarte Kaltmiete und der Kaufpreis, auf den sie sich bezieht
+// (propertyReturn.ts), dazu der Geldfluss vor Finanzierung aus dem Bericht der Steuer (cashFlow.ts). Nur lesend; geteilt und über Objekte addiert wird in shared/propertyReturn.ts, die Datei schreibt die Seite.
+app.get('/api/property-return', async (req, res) => {
+  const { property, stock } = await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const property = (await readProperties(db)).find((p) => p.id === propertyId)
+    if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    return { property, stock: await readStock(db) }
+  })
+  const day = today()
+  const flow = cashFlowOf({ source: stock, propertyId: property.id, today: day, reportOf: (year) => taxReportOf(stock, property.id, year) })
+  const data = propertyReturnOf({ property, snapshot: snapshotFor(stock, property.id, calendarYearPeriod(Number(day.slice(0, 4)))), today: day, ownCosts: flow.ownCosts })
+  res.json({ ...data, cash: flow.years } satisfies PropertyReturn)
 })
 
 // ---------- Belege & KI-Auswertung ----------

@@ -111,7 +111,7 @@ describe('Marken', () => {
     expect(reach({ filters: ['free:yes'] })).toEqual({ views: ['occupancy'], every: true })
     expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'maintenance', 'resultHistory', 'settlementClaims', 'openItems', 'rentIncome', 'consumption', 'deposits', 'occupancy'], every: true })
     expect(reach({ filters: ['cost:Grundsteuer', 'free:yes'] })).toEqual({ views: ['costsByUnit', 'maintenance', 'costPerM2', 'costsOverview', 'occupancy'], every: false })
-    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'wasteReport', 'surplus', 'maintenance', 'costPerM2', 'resultHistory', 'rentHistory', 'costsOverview', 'settlementClaims', 'rentIncome', 'consumption', 'comparison'], every: true })
+    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'wasteReport', 'surplus', 'maintenance', 'costPerM2', 'resultHistory', 'rentHistory', 'costsOverview', 'settlementClaims', 'rentIncome', 'consumption', 'comparison', 'propertyReturn'], every: true })
     // Das Jahr der Vorgabe grenzt einen Bericht über ein Jahr nicht ein, einen über alle Jahre schon
     expect(reportReach(filter({ time: { kind: 'year', year: 2026 } }), PROPERTIES, 2026, { year: 2026, calendarYear: 2026 }).views).toContain('surplus')
   })

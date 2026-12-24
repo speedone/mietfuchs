@@ -43,6 +43,7 @@ import { SURPLUS_CSV_HEADER, surplusYearsCsv } from '../src/surplusYears.ts'
 import { VACANCY_CSV_HEADER, vacancyCsv, vacancyReport } from '../src/vacancy.ts'
 import { resultHistoryCsv } from '../src/resultHistory.ts'
 import { RESULT_HISTORY_CSV_HEADER } from '../../shared/resultHistory.ts'
+import { propertyReturnCsv, RETURN_CSV_HEADER } from '../../shared/propertyReturnCsv.ts'
 import { MAINTENANCE_CSV_HEADER, maintenanceHistoryCsv } from '../src/maintenanceHistory.ts'
 import { COST_PER_AREA_HEADER, costPerAreaCsv } from '../src/costPerArea.ts'
 
@@ -373,7 +374,7 @@ test('Steuer-ZIP, Dokumente.csv: Kopfzeile wortgleich, Ordner „00 Dauerunterla
 })
 
 test('alle CSV-Exporte: Byte-Order-Mark, Semikolon, Zeilenende CRLF', () => {
-  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()], ['Kosten je Wohnung', costsByUnitFile()], ['Müllmeldung', wasteFile()], ['Überschuss je Jahr', surplusFile()], ['Betriebskosten je m²', costPerAreaFile()], ['Miete im Verlauf', rentHistoryFile()], ['Leerstand und Mietausfall', vacancyFile()], ['Ergebnisse über die Jahre', resultHistoryFile()], ['Instandhaltung', maintenanceFile()]] as const) {
+  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Rendite und Geldfluss', propertyReturnCsv([])], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()], ['Kosten je Wohnung', costsByUnitFile()], ['Müllmeldung', wasteFile()], ['Überschuss je Jahr', surplusFile()], ['Betriebskosten je m²', costPerAreaFile()], ['Miete im Verlauf', rentHistoryFile()], ['Leerstand und Mietausfall', vacancyFile()], ['Ergebnisse über die Jahre', resultHistoryFile()], ['Instandhaltung', maintenanceFile()]] as const) {
     assert.ok(csv.startsWith('﻿'), `${name}: Byte-Order-Mark`)
     assert.ok(csv.endsWith('\r\n') && !csv.replace(/\r\n/g, '').includes('\n'), `${name}: Zeilenende CRLF`)
     assert.ok(firstLine(csv).includes(';'), `${name}: Semikolon`)
@@ -395,6 +396,7 @@ test('docs/daten-backup.md nennt die Fassung des JSON-Exports, sein Beispiel, se
   need(`\`${COSTS_BY_UNIT_HEADER}\``)
   need(`\`${SURPLUS_CSV_HEADER}\``)
   need(`\`${VACANCY_CSV_HEADER}\``)
+  need(`\`${RETURN_CSV_HEADER}\``)
   need(`\`${MAINTENANCE_CSV_HEADER}\``)
   need(`\`${COST_PER_AREA_HEADER}\``)
   need(`\`${firstLine(wasteFile()).replace(/2025/g, '<Jahr>')}\``)
