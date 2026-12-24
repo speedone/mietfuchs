@@ -141,7 +141,12 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
               </section>
             )}
             <section aria-label="Dokumente" className="field-group">
-              <CardHeader level={3} title={isFresh(docLoad.state) ? `Dokumente (${docs.length})` : 'Dokumente'} aside={<button type="button" className="btn small secondary" onClick={() => setAdding(true)}>+ Dokument anlegen</button>} />
+              <CardHeader level={3} title={isFresh(docLoad.state) ? `Dokumente (${docs.length})` : 'Dokumente'} aside={(
+                <span className="flex flex-wrap gap-2">
+                  <button type="button" className="btn small secondary" onClick={() => onJump({ label: '', target: 'stammdaten', focus: { kind: 'letter', tenancyId } })}>Brief schreiben …</button>
+                  <button type="button" className="btn small secondary" onClick={() => setAdding(true)}>+ Dokument anlegen</button>
+                </span>
+              )} />
               <LoadGate state={docLoad.state} retry={docLoad.retry} what="die Dokumente">
                 {docs.length === 0
                   ? <p className="muted">Noch keine Dokumente zu diesem Mietverhältnis, etwa Mietvertrag, Übergabeprotokoll oder Schriftwechsel.</p>

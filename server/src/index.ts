@@ -160,6 +160,7 @@ import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError }
 import { conversionContext, planConversion, skippedReason, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
+import { fileLetters, insertFreeLetterTemplate, listFreeLetterTemplates, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
@@ -2764,6 +2765,34 @@ app.delete('/api/custom-reminders/:id', async (req, res) => {
   const removed = await writeData((db) => removeReminder(db, req.params.id))
   if (!removed) return res.status(404).json({ error: NO_REMINDER })
   res.json({ ok: true })
+})
+
+// ---------- Freie Briefe (#1226) ----------
+// Vorlagen gelten für alle Objekte. Abgelegt wird der fertige Brief, je Empfänger ein Eintrag in den Unterlagen.
+app.get('/api/letter-templates', async (_req, res) => {
+  res.json(await readData(listFreeLetterTemplates))
+})
+app.post('/api/letter-templates', async (req, res) => {
+  res.status(201).json(await writeData((db) => insertFreeLetterTemplate(db, newId(), bodyObject(req))))
+})
+app.put('/api/letter-templates/:id', async (req, res) => {
+  const updated = await writeData((db) => updateFreeLetterTemplate(db, req.params.id, bodyObject(req)))
+  if (!updated) return res.status(404).json({ error: NO_FREE_LETTER_TEMPLATE })
+  res.json(updated)
+})
+app.delete('/api/letter-templates/:id', async (req, res) => {
+  const removed = await writeData((db) => removeFreeLetterTemplate(db, req.params.id))
+  if (!removed) return res.status(404).json({ error: NO_FREE_LETTER_TEMPLATE })
+  res.json({ ok: true })
+})
+app.post('/api/letters', async (req, res) => {
+  const body = bodyObject(req)
+  res.status(201).json({ documents: await writeData((db) => db.transaction((tx) => fileLetters(tx, body, new Date().toISOString()))) })
+})
+app.get('/api/documents/:id/letter', async (req, res) => {
+  const content = await readData((db) => readFiledLetter(db, req.params.id))
+  if (!content) return res.status(404).json({ error: 'Diesen Brief gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  res.json(content)
 })
 
 // ---------- Gespeicherte Ansichten der Berichte (#1147) ----------

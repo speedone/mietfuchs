@@ -8,6 +8,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Freie Briefe an einen Mieter: „Brief schreiben …“ steht am Mietverhältnis unter „Mehr“ und in seiner Akte. Betreff und Text
+  sind frei, Briefkopf, Anschrift und Anrede setzt Mietfuchs ein, auch nach dem Auszug, mit Platzhaltern für Name, Wohnung,
+  Objekt und Datum und mit Vorschau. Eigene Briefe speicherst du als Vorlage. Der gedruckte Brief liegt auf Wunsch in den
+  Unterlagen des Mieters und lässt sich dort wieder öffnen und drucken
+  ([#1226](https://github.com/speedone/mietfuchs/issues/1226)).
 - Eigene Texte für Zahlungserinnerungen und das Schreiben zur Forderung: Betreff, Anrede, ein Absatz am Anfang, Verwendungszweck,
   Schluss und Gruß lassen sich frei formulieren, mit Platzhaltern für Mieter, Wohnung, Objekt, Forderung, Betrag, Zahlungsziel und
   Datum und mit Vorschau. Die Vorlage für alle Objekte steht in den Einstellungen unter „Vorlagen für Schreiben“, eine für ein

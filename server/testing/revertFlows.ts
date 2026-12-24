@@ -1032,6 +1032,21 @@ export const CLOSING_STEPS: readonly Step[] = [
       if (second) await send(s, 'DELETE', `${url}/${second.id}${Q}`)
     },
   },
+  // #1226: freie Briefe. Ohne Zug aus `ctx.rng`, nur im festen Teil.
+  {
+    name: 'Briefvorlage anlegen, ändern, löschen und einen Brief ablegen', fixedOnly: true,
+    routes: ['POST /api/letter-templates', 'PUT /api/letter-templates/:id', 'DELETE /api/letter-templates/:id', 'POST /api/letters'],
+    run: async ({ s }) => {
+      const texts = { audience: 'tenant', subject: 'Termin', salutation: '{Anrede}', body: 'er kommt in {Wohnung}.', greeting: 'Viele Grüße' }
+      const made: Row[] = []
+      for (const name of ['Termin A', 'Termin B']) { const row = await json<Row>(await send(s, 'POST', '/api/letter-templates', { ...texts, name })); if (row) made.push(row) }
+      const [a, b] = made
+      if (a) await send(s, 'PUT', `/api/letter-templates/${a.id}`, { ...texts, name: 'Termin C', body: 'neu' })
+      if (b) await send(s, 'DELETE', `/api/letter-templates/${b.id}`)
+      const [t] = await get<Row[]>(s, `/api/tenancies${Q}`, [])
+      if (t) await send(s, 'POST', '/api/letters', { letters: [{ tenancyId: t.id, date: '2025-05-02', content: { head: { sender: 'Max', senderAddress: '', returnLine: '', recipient: ['Mieter'], info: [] }, subject: 'Termin', salutation: 'Guten Tag,', body: 'er kommt.', greeting: 'Gruß', signature: 'Max' } }] })
+    },
+  },
   // Einträge „von Mietfuchs“ (#802, PR 3): Der Abschluss legt je Mieter einen Eintrag ohne Datei an; „PDF dazulegen“
   // hängt die gedruckte Abrechnung an den ersten. Ohne Zug aus `rng`.
   {

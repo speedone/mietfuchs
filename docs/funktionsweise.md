@@ -270,7 +270,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Jahr“ und „Nach Art“ gelten über alle Objekte; ihre Listen sortierst du über die Spaltenköpfe, ab zehn Einträgen
    filterst du nach Art, und die Suche oben links gilt allen Ordnern. Jeder Ordner und jede Ansicht geht „Als ZIP“ mit
    Inhaltsverzeichnis an den Steuerberater; „Belege für die Steuer“ nimmt auf Wunsch die Verträge mit. Abgeschlossene
-   Abrechnungen und versendete Mieterhöhungen stehen als Eintrag „von Mietfuchs“ beim Mietverhältnis. Die Sicht „Kann
+   Abrechnungen, versendete Mieterhöhungen und abgelegte Briefe stehen als Eintrag „von Mietfuchs“ beim Mietverhältnis. Die Sicht „Kann
    weg“ nennt Ordner früherer Mieter, deren Fristen abgelaufen sind; gelöscht wird nur auf deinen Wunsch, und Gelöschtes
    liegt zwölf Monate im Papierkorb. Ein Dokument ist nie ein Beleg der Kosten. Was zur Aufbewahrung gilt, erklärt das
    Lexikon unter „Dokumente und Aufbewahrung“.
@@ -480,6 +480,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    einem unveränderten `{Zweck}` erkennt der Kontoauszug, zu welcher Nachzahlung oder Forderung gezahlt wurde; schreibst du ihn um,
    ordnest du die Zahlung dort selbst zu. Ob deine Worte eine Mahnung sind, prüft Mietfuchs
    nicht.
+   **Freie Briefe** ([#1226](https://github.com/speedone/mietfuchs/issues/1226)): „Brief schreiben …“ am Mietverhältnis unter „Mehr“
+   oder in der Akte des Mieters öffnet einen Brief mit deinem Absender, seiner Anschrift und Anrede; Betreff und Text schreibst
+   du selbst, mit `{Name}`, `{Wohnung}`, `{Objekt}` und `{Datum}`. Fehlt etwas, etwa die neue Anschrift nach dem Auszug, steht es
+   vor dem Druck da. Einen Text, den du öfter brauchst, speicherst du als Vorlage für alle Objekte. Mit dem Haken „In den
+   Unterlagen des Mieters ablegen“ liegt der Brief beim Drucken dort; „Brief öffnen“ zeigt ihn wieder, so wie er gedruckt wurde.
+   Den Inhalt prüft Mietfuchs nicht. Eine Kündigung braucht die schriftliche Form (§ 568 Abs. 1 BGB), eine PDF per E-Mail genügt
+   dafür nicht.
    Der Eintrag „Stand heute“ im selben Fenster druckt den **Stand des Mietverhältnisses**: eine Übersicht nur zu diesem Mietverhältnis
    mit Mietkonto, Ergebnissen der Abrechnungen, offenen Forderungen samt Raten und Kaution, etwa für den Mieter, deine Akte
    oder eine Kanzlei. Er gilt immer für heute, denn Forderungen, Raten und Kaution kennt Mietfuchs nur mit dem heutigen Stand.

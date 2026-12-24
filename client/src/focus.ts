@@ -49,6 +49,8 @@ export type JumpTarget =
   | { kind: 'rentIncrease'; tenancyId: string; increaseId?: string; back?: { comparison: string; roundId?: string } }
   // Das Seitenfenster „Ratenvereinbarung“ eines Mietverhältnisses (#1036), aus einer Rate in „Demnächst fällig“.
   | { kind: 'installments'; tenancyId: string }
+  // Das Seitenfenster „Brief schreiben“ eines Mietverhältnisses (#1226), aus der Akte.
+  | { kind: 'letter'; tenancyId: string }
   // Eine Prüfung (Kennung `Gerät:Pflicht`) oder ein eigener Termin auf „Ausstattung & Wartung“ (#801, PR 4), aus
   // „Demnächst fällig“; die Seite wechselt in den Reiter „Anstehend“.
   | { kind: 'duty'; id: string }

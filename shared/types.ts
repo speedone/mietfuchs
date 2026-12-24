@@ -478,6 +478,16 @@ export type RentLetterEquipment = { group: RentEquipmentGroup; label: string; te
 export type RentLetterBlock = 'subject' | 'salutation' | 'intro' | 'closing' | 'greeting'
 export type RentLetterTexts = Partial<Record<RentLetterBlock, string>>
 // Eigene Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225, shared/demandLetterTexts.ts).
+// Freie Briefe (#1226, #1227, #1228): für wen, welche Texte, und der fertige Brief, wie er gedruckt wurde.
+export type FreeLetterAudience = 'tenant' | 'contractor'
+export type FreeLetterBlock = 'subject' | 'salutation' | 'body' | 'greeting'
+export type FreeLetterTexts = Record<FreeLetterBlock, string>
+export type FreeLetterTemplate = { id: string; audience: FreeLetterAudience; name: string } & FreeLetterTexts
+export type FreeLetterContent = FreeLetterTexts & {
+  head: { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: { label: string | null; value: string }[] }
+  signature: string
+}
+
 export type DemandLetterKind = 'rentReminder' | 'settlementReminder' | 'claimStatement' | 'claimReminder'
 export type DemandLetterBlock = 'subject' | 'salutation' | 'intro' | 'purpose' | 'closing' | 'greeting'
 // Die Vorlagen, wie `GET /api/rent-letter-texts` sie liefert: Vorgaben von Mietfuchs, Vorlage für alle Objekte, die des

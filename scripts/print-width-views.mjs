@@ -538,6 +538,23 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'brief-mieter',
+    label: 'Freier Brief an einen Mieter über mehrere Seiten (Stammdaten, #1226)',
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Stammdaten')
+      await openTab(page, 'Mietverhältnisse')
+      const row = await shown(page.locator('table.tenancy-table tbody tr', { hasText: 'Anna Becker' }), 'Zeile „Anna Becker“')
+      await menuAction(page, row, 'Brief schreiben', 'Eintrag „Brief schreiben …“')
+      const window = await drawer(page, 'Brief schreiben: Anna Becker')
+      await window.getByRole('textbox', { name: /^Betreff/ }).fill(`Betreff ${LONG_WORD}`)
+      await window.getByRole('textbox', { name: /^Text/ }).fill(Array.from({ length: 30 }, (_, i) => `Absatz ${i + 1} an {Name} in {Wohnung}: ${LONG_WORD} und noch ein Satz, der über eine Zeile hinausgeht.`).join('\n\n'))
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Brief')
+      await attached(page.locator('.rent-letter-print .letter'), 'freier Brief im Dokument')
+    },
+  },
+  {
     name: 'mieterhoehung',
     label: 'Mieterhöhung, Schreiben mit Vergleichswohnungen (Stammdaten)',
     // Familie Yilmaz am Lindenweg: Miete nach Vertrag, ein Entwurf mit drei Vergleichswohnungen; die Anschrift der ersten

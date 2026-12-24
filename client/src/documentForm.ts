@@ -1,6 +1,7 @@
 // Das Ablagefenster der Dokumente (#802, Entwurf 10.5 und 11), ohne DOM, damit es prüfbar bleibt (documentForm.test.ts).
 // Das Fenster (components/DocumentDrawer.tsx) und die Listen rendern nur. Arten, Grenzen und Regeln stehen in
 // shared/documents.ts, Sperre und Aufbewahrung prüft der Server noch einmal.
+import { isFiledLetter } from '../../shared/freeLetter.ts'
 import { defaultPermanent, DOCUMENT_KIND_LABELS, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, OFFERED_DOCUMENT_KINDS, inTaxZipByDefault, isLocked, isRetained, looksLikeInvoice } from '../../shared/documents.ts'
 import type { Damage, DocumentKind, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
@@ -249,7 +250,8 @@ export type GeneratedTarget = {
 }
 const KEY = /^\d{4}-\d{2}$/
 export function generatedTarget(d: Pick<StoredDocument, 'generatedRef' | 'file' | 'tenancyId' | 'propertyId' | 'kind'>): GeneratedTarget | null {
-  if (d.generatedRef === null || d.file !== null) return null
+  // Ein abgelegter freier Brief (#1226) öffnet sein eigenes Fenster (FiledLetterDrawer), keine Seite.
+  if (d.generatedRef === null || d.file !== null || isFiledLetter(d)) return null
   // Das Schreiben zur Freigabe der Kaution (#899, Zusatz `#kaution`) öffnet das Fenster der Kaution; der Brief ist fester
   // Text und zeigt dort den Stand von heute.
   if (d.generatedRef.startsWith('schreiben:') && d.generatedRef.endsWith('#kaution') && d.tenancyId !== null) return { tab: 'stammdaten', propertyId: d.propertyId, period: null, focus: { kind: 'deposit', tenancyId: d.tenancyId } }

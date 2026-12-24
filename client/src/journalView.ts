@@ -159,6 +159,8 @@ const TABLE_LABELS: Record<string, string> = {
   equipment_duty_settings: 'Einstellung einer Prüfung',
   custom_reminders: 'Eigener Termin',
   report_views: 'Gespeicherte Ansicht',
+  free_letter_templates: 'Briefvorlage',
+  filed_letters: 'Abgelegter Brief',
   works: 'Erledigte Arbeit',
   work_equipment: 'Gerät einer Arbeit',
   // Durchsicht S2: bisher ohne Namen (Wächter in journalView.test.ts).
@@ -202,6 +204,12 @@ const FIELD_LABELS: Record<string, string> = {
   feature: 'Merkmal',
   // #988: Ratenvereinbarung, wie im Fenster
   subject: 'Gegenstand',
+  audience: 'Für wen',
+  salutation: 'Anrede',
+  body: 'Text',
+  greeting: 'Gruß',
+  document_id: 'Dokument',
+  content: 'Inhalt',
   designation: 'Abrechnung oder Forderung',
   agreed_on: 'Vereinbart am',
   total_cents: 'Betrag',
@@ -562,6 +570,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   equipment_duty_settings: { duty_key: Object.fromEntries(Object.entries(DUTY_SPECS).map(([k, v]) => [k, v.title])) },
   works: { kind: asLabels(WORK_KIND_LABELS), duty_key: Object.fromEntries(Object.entries(DUTY_SPECS).map(([k, v]) => [k, v.title])) },
   // #801, PR 7: wie im Fenster „Schaden“.
+  free_letter_templates: { audience: { tenant: 'Mieter', contractor: 'Dienstleister' } },
   damages: { cause: asLabels(DAMAGE_CAUSE_LABELS), insurance: asLabels(DAMAGE_INSURANCE_LABELS), status: asLabels(DAMAGE_STATUS_LABELS), kind: { request: 'Meldung' } },
   payments: { kind: asLabels(PAYMENT_KIND_LABELS), designated_component: { baseRent: 'Grundmiete' } },
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
@@ -624,7 +633,17 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
   cost_item_commercial_share: { mode: 'Vorwegabzug als' },
   damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis', kind: 'Art' },
+  free_letter_templates: { name: 'Name', subject: 'Betreff', body: 'Text' },
+  filed_letters: { content: 'Brief' },
   tenant_claims: { date: 'Tag der Forderung', reason: 'Grund', damage_id: 'Schaden', tenancy_id: 'Mietverhältnis' },
+}
+// Ein abgelegter Brief (#1226) in einer Zeile: sein Betreff, der Rest steht im Brief
+function filedLetterWords(value: unknown): string {
+  try {
+    const c: unknown = typeof value === 'string' ? JSON.parse(value) : value
+    if (c !== null && typeof c === 'object' && 'subject' in c && typeof c.subject === 'string') return `„${c.subject}“`
+  } catch { /* unlesbar */ }
+  return 'unlesbar'
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column
 
@@ -676,6 +695,7 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   if (typeof value === 'number' && column === 'year_percent_tenths') return `${(value / 10).toLocaleString('de-DE')} %`
   // Die Wiederholung eines eigenen Termins wie in seinem Fenster (Durchsicht K2).
   if (typeof value === 'number' && column === 'repeat_months') return repeatOptions(String(value)).find((o) => o.value === String(value))?.label ?? String(value)
+  if (column === 'content' && table === 'filed_letters') return filedLetterWords(value)
   if (column === 'report' && table === 'report_views') return reportTitle(String(value))
   if (column === 'settings' && table === 'report_views' && typeof value === 'string') return settingsWords(value)
   if (column === 'e_invoice_notes' && typeof value === 'string') return notesText(value)

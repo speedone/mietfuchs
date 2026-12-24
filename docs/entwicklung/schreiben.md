@@ -354,6 +354,16 @@ Entwurf: [docs/superpowers/specs/2026-11-09-zahlungs-qr-design.md](../superpower
   und das steht am Feld (`note`). Gesperrt ist nur „Kaution“, weil daraus ein falscher Vorschlag würde. Gekürzt wird weiter nur der Grund der Forderung, jetzt so, dass auch
   die eigenen Worte passen; reicht das nicht, hält eine Meldung den Druck an.
 
+## Freie Briefe (#1226)
+
+- **Ein Fenster für alle Empfänger** ([FreeLetterDrawer.tsx](../../client/src/components/FreeLetterDrawer.tsx)): Der Aufrufer reicht
+  fertige Empfänger (`LetterRecipient`, [freeLetter.ts](../../client/src/freeLetter.ts)) mit Briefkopf, Werten der Platzhalter und
+  fehlenden Angaben herein. Jeder Brief entsteht nur aus seinem Empfänger; so steht nie etwas über einen anderen darin.
+- **Vorlagen** (`free_letter_templates`) gelten für alle Objekte, getrennt nach Empfängerart; sie behalten die Platzhalter.
+- **Ablage**: ein Eintrag „von Mietfuchs“ in den Unterlagen (Zusatz `#brief` am Bezug, nicht im Steuer-ZIP) und dazu in `filed_letters` der
+  fertige Brief. Er geht mit dem Eintrag. Abgelegt wird vor dem Druck; scheitert das, wird nicht gedruckt. Derselbe Brief desselben
+  Tages bleibt ein Eintrag. Im Browser gibt es keine PDF, die sich ablegen ließe, deshalb der Inhalt und nicht die Datei.
+
 ## IBAN (#279)
 
 Die Prüfung nach ISO 13616 steht einmal in [shared/iban.ts](../../shared/iban.ts). Geprüft wird nur

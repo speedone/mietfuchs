@@ -1212,6 +1212,13 @@
       "when": 1798069228092,
       "tag": "0172_eigene_texte",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "6",
+      "when": 1798069974943,
+      "tag": "0173_freie_briefe",
+      "breakpoints": true
     }
   ]
 }
