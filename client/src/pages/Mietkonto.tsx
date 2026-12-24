@@ -42,6 +42,8 @@ import { ledgerStep } from '../emptyStock'
 import type { NavTarget } from '../nav'
 import type { ClaimOrigin, ClaimStart } from '../claimStart'
 import { MONTH_SHORT, parseMonthText } from '../monthText'
+import PaymentImportDrawer from '../components/PaymentImportDrawer'
+import NotReadNotice from '../components/NotReadNotice'
 import { NoticeBox } from '../components/Notice'
 import { PROPERTY_RENT_ELSEWHERE_TARGET } from '../jumpTargets'
 import Card from '../components/Card'
@@ -591,6 +593,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       setPreparingNext(false)
     }
   }
+  // „Zahlungen einlesen“ (#1024) und was sich dabei nicht lesen ließ
+  const [importing, setImporting] = useState(false)
+  const [notRead, setNotRead] = useState<string | null>(null)
   const markPaidBlocked = ledger ? markPaidBlockedReason(ledger.rows, year, new Date()) : null
   // Die Einzelheiten zur Fälligkeit (#334): ob die Feiertage am Stichtag gelesen oder abgeglichen sind, entscheidet der Text.
   const dueChecked = ledger?.asOf ? holidaysCheckedOn(ledger.asOf) : false
@@ -623,6 +628,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 + Forderung anlegen
               </button>
             )}
+            {tenancies.length > 0 && <button type="button" className="btn secondary" disabled={!fits} onClick={() => setImporting(true)}>Zahlungen einlesen</button>}
             {/* #608: offene Monate in einem Schritt, mit Vorschau; Teilzahlungen bleiben bei „+ Zahlung anlegen“. Ohne
                 Mietverhältnis im Jahr sagt der Leerzustand den Grund mit Weg, der gesperrte Knopf wiederholte ihn (#999). */}
             {tenancies.length > 0 && ledger?.rows.length !== 0 && (
@@ -640,6 +646,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             )}
           </>
         } />
+      {importing && <PaymentImportDrawer propertyId={propertyId} onClose={() => setImporting(false)} onDone={(message, rejected) => { setImporting(false); setNotRead(rejected); void load(); toast(message) }} />}
+      {notRead && <NotReadNotice text={notRead} onHide={() => setNotRead(null)} />}
       {error && <NoticeBox level="error" action={error} />}
       {claimDone && (
         <div ref={claimDoneRef} className="ok no-print flex flex-wrap items-center gap-2" role="status">

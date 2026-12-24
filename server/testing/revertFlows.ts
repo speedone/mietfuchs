@@ -66,7 +66,7 @@ async function writingKey(s: Server): Promise<string> {
 async function sent(res: Response): Promise<void> {
   if (res.status !== 201) throw new Error(`Schnittstelle: ${res.status} ${await res.text()}`)
 }
-async function importTable(s: Server, kind: 'readings' | 'tenancies' | 'contractors', csv: string): Promise<void> {
+async function importTable(s: Server, kind: 'readings' | 'tenancies' | 'contractors' | 'costs' | 'payments', csv: string): Promise<void> {
   const form = (fields: Record<string, string>): FormData => {
     const fd = new FormData()
     fd.append('table', new Blob([csv], { type: 'text/csv' }), 'tabelle.csv')
@@ -969,6 +969,24 @@ export const STEPS: readonly Step[] = [
       const n = ++tableTurn
       const meter = await json<Row>(await send(s, 'POST', '/api/meters', { propertyId: P, name: `Tabelle ${n}`, meterNumber: `TAB-${n}`, unitId: null, type: 'kaltwasser', unit: 'm³' }))
       if (meter) await importTable(s, 'readings', `Zählernummer;Datum;Stand\r\nTAB-${n};15.01.2026;${n}\r\n`)
+    },
+  },
+  {
+    name: 'Zahlungen aus einer Tabelle einlesen', routes: ['POST /api/import/payments'],
+    run: async ({ s }) => {
+      const n = ++tableTurn
+      const unit = await json<Row>(await send(s, 'POST', '/api/units', { propertyId: P, name: `Zahlung ${n}`, areaM2: 40, participates: true, selfUsed: false }))
+      if (unit) await send(s, 'POST', '/api/tenancies', { unitId: unit.id, tenantName: `Zahler ${n}`, persons: 1, start: '2024-01-01', prepayments: [] })
+      // Keine Miete: Nach Umzug, Übergang oder „in einem anderen Programm“ fragte die Vorschau zu Recht nach
+      if (unit) await importTable(s, 'payments', `Datum;Mieter;Wohnung;Betrag;Zahlungsart\r\n05.01.2024;Zahler ${n};Zahlung ${n};900;Kaution\r\n10.02.2025;Zahler ${n};Zahlung ${n};${n},50;Abrechnung\r\n`)
+    },
+  },
+  {
+    name: 'Kosten aus einer Tabelle einlesen', routes: ['POST /api/import/costs'],
+    run: async ({ s }) => {
+      const n = ++tableTurn
+// Mit Tagen und Rechnungsdatum, damit auch nach „Abrechnungszeitraum ändern“ keine Rückfrage entsteht
+      await importTable(s, 'costs', `Zeitraum;Rechnungsdatum;Kostenart;Beschreibung;Betrag\r\n01.07.2026 - 30.06.2027;10.07.2026;Sonstige Betriebskosten;Tabelle ${n} Wartung;${n},50\r\n02.2026;10.02.2026;Sonstige Betriebskosten;Rauchmelder ${n};12\r\n`)
     },
   },
   // Stände zu einem Stichtag (#1004): ein eigener Zähler je Lauf, damit kein anderer Schritt den Tag schon belegt.

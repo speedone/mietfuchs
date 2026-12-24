@@ -1779,6 +1779,22 @@ export const GLOSSARY = {
       { heading: 'Ableseliste als PDF oder Foto', text: 'Mit einer eingerichteten KI liest Mietfuchs auch die Ableseliste des Messdienstes oder Ihre eigene als PDF oder Foto. Die KI schreibt nur ab: je Zeile Zählernummer, Datum, Stand und die Zeile, wie sie in der Liste steht. Steht der gelesene Stand oder die Nummer nicht genau so in dieser Zeile (bei einem PDF mit Text auch im Text der Seite), lässt Mietfuchs die Zeile weg und nennt sie; ebenso einen Stand mit Leerzeichen zwischen den Ziffern („12 345“), denn ob das eine Zahl ist oder zwei, lässt sich nicht sicher sagen. Nennt die Zeile mehrere Daten (etwa Vorjahr und Ablesung), muss der Stand beim gelesenen Datum stehen, sonst fällt die Zeile weg; nennt sie nur ein anderes Datum oder stehen beim Datum mehrere Zahlen, die der Stand sein können (etwa Vorjahresstand und Verbrauch daneben), wird die Zeile eine Rückfrage, die Sie an der Liste prüfen und mit „Trotzdem einlesen“ bestätigen. Danach zeigt dieselbe Vorschau jeden Stand neben dem Text der Datei, bei einem Foto neben der Zeile, wie die KI sie gelesen hat; gespeichert wird erst mit „Einlesen“.' },
     ],
   },
+  // #1024: Kosten aus einer CSV-Datei. Keine Rechtsaussage; das Beispiel rechnet cost-import.test.ts mit dem Plan nach.
+  costImport: {
+    topic: 'costs',
+    title: 'Kosten einlesen',
+    short: 'Statt jede Rechnung einzeln einzutippen, lesen Sie eine Tabelle als CSV-Datei ein: je Zeile Betrag und Kostenart, dazu möglichst der Zeitraum, das Rechnungsdatum und der Rechnungssteller. Vor dem Speichern zeigt eine Vorschau je Zeile, was geschieht; was unklar ist, fragt Mietfuchs, und der Verlauf nimmt das Einlesen in einem Schritt zurück.',
+    example: 'Eine Versicherung über 365,00 € für 01.07.2024 bis 30.06.2025 wird nach Tagen auf die Abrechnungen 2024 (184,00 €) und 2025 (181,00 €) geteilt. „Müllgebühr“ kennt Mietfuchs nicht als Kostenart: Es schlägt „Müllabfuhr“ vor und wartet auf Ihre Wahl.',
+    needed: 'Wenn Ihre Rechnungen schon in einer Tabelle stehen oder Sie mehrere Jahre nachtragen. Für eine einzelne Rechnung ist „+ Kostenposition anlegen“ der kürzere Weg, für Rechnungen als Datei der Eingang.',
+  },
+  // #1024: Zahlungen aus einer CSV-Datei. Keine Rechtsaussage; das Beispiel rechnet payment-import.test.ts mit dem Plan nach.
+  paymentImport: {
+    topic: 'tenants',
+    title: 'Zahlungen einlesen',
+    short: 'Statt jede Miete einzeln zu erfassen, lesen Sie im Mietkonto eine Tabelle als CSV-Datei ein: je Zeile Datum, Mieter und Betrag, dazu möglichst Wohnung, Zahlungsart und Monat. Kautionen werden als Kaution gebucht, nicht als Miete. Vor dem Speichern zeigt eine Vorschau je Zeile, was geschieht; was unklar ist, fragt Mietfuchs, und der Verlauf nimmt das Einlesen in einem Schritt zurück.',
+    example: 'In der Wohnung OG wohnte bis 30.06.2024 Hans Alt, seitdem Lena Neu. Steht in der Tabelle nur „OG“, fragt Mietfuchs, wer gezahlt hat, oder ordnet auf Ihre Wahl nach dem Datum zu: Die Zahlung vom 03.05.2024 gehört dann Hans Alt, die vom 03.08.2024 Lena Neu.',
+    needed: 'Wenn Sie frühere Zahlungen aus einer Tabelle übernehmen. Laufende Zahlungen ordnet der Reiter „Kontoauszug“ über die IBAN zu, und „Monate als bezahlt erfassen …“ genügt, wenn alles pünktlich kam.',
+  },
   // #695, zweite Stufe: Mietverhältnisse aus einer CSV-Datei. Keine Rechtsaussage; das Beispiel rechnet guides.test.ts
   // mit dem Plan nach.
   tenancyImport: {

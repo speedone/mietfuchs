@@ -130,10 +130,10 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, paymentRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, claimDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
-  requireUnchanged,
+  requireUnchanged, insertCostItems, previewCostItem,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
 import { MeterRestError } from './db/meterRest.ts'
@@ -177,6 +177,12 @@ import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetter
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
 import type { ContractorBatchResult } from '../../shared/contractors.ts'
 import type { ContractorImportPlan, ContractorImportPreview } from '../../shared/contractorImport.ts'
+import { hasVatTenancyIn } from '../../shared/vat.ts'
+import { PAYMENT_TABLE, PAYMENT_TEMPLATE, paymentDecisionsOf, paymentImportSentence, paymentImportTitle, paymentImportToken, planPaymentImport, type PaymentImportPlan } from './tableImport/paymentImport.ts'
+import type { PaymentImportPreview } from '../../shared/paymentImport.ts'
+import { rejectedText } from '../../shared/tableImport.ts'
+import { COST_TABLE, COST_TEMPLATE, costDecisionsOf, costImportSentence, costImportTitle, costImportToken, planCostImport, type CostImportPlan } from './tableImport/costImport.ts'
+import type { CostImportPreview } from '../../shared/costImport.ts'
 import { CONTRACTOR_SPLIT, CONTRACTOR_TABLE, CONTRACTOR_TEMPLATE, contractorDecisionsOf, contractorImportTitle, contractorImportToken, planContractorImport } from './tableImport/contractorImport.ts'
 import { extractVendorAddress } from './extractVendorAddress.ts'
 import { contractorInvoices, sellerAddressOf } from './contractorInvoices.ts'
@@ -213,7 +219,7 @@ import { saveClaimNumber, saveClaimNumbers } from './db/claimNumbers.ts'
 import { mergeTenantClaim, NO_TENANT_CLAIM, readStoredTenantClaims, removeTenantClaim, TenantClaimError, writeTenantClaim } from './db/tenantClaims.ts'
 import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
 import { planViews, rateProposalOf, withClaimInstallments, withInstallments } from './installments.ts'
-import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
+import { createDepositEntry, DepositError, depositStatements, insertTablePayments, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
 import { heatingPeriodViews, removeCo2Statement, saveCo2Statement, saveDhwTemperature, saveHotWater } from './db/co2.ts'
 import { saveServiceValues } from './db/serviceValues.ts'
 import { removeEstimate, saveEstimate } from './db/heatingEstimates.ts'
@@ -1921,6 +1927,105 @@ app.post('/api/import/contractors', tableUpload.single('table'), inRequest, asyn
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: contractorTablePreview(result.stale) })
   res.json({ ok: true, ...result.done })
+})
+// Kosten eines Objekts (#1024), derselbe Ablauf. Regeln in tableImport/costImport.ts.
+async function costTablePlanOf(db: Database, req: Request): Promise<{ plan: CostImportPlan, token: string }> {
+  const file = req.file
+  if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Kosten.')
+  const decisions = costDecisionsOf(bodyObject(req).decisions)
+  if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
+  const read = readCsv(file.buffer, COST_TABLE)
+  if ('problem' in read) throw new RouteProblem(400, read.problem)
+  const propertyId = await propertyOf(db, req)
+  const stock = await readStock(db)
+  const property = stock.properties.find((p) => p.id === propertyId)
+  const scoped = narrowToProperty(stock, propertyId)
+  const within = hasVatTenancyIn(stock.tenancies, stock.units, propertyId)
+  const plan = await planCostImport(read.table, {
+    property: { id: propertyId, name: property?.name ?? '', kind: property?.kind ?? null }, properties: stock.properties, units: scoped.units, items: scoped.costItems, rules: rulesOf(property),
+    closed: new Set(scoped.closedSettlements.map((c) => c.period)), vatIn: within('0000-01-01', '9999-12-31') ? within : null, today: today(),
+  }, decisions, (write) => previewCostItem(db, write))
+  return { plan, token: costImportToken(plan) }
+}
+const costTablePreview = ({ plan: { writes: _writes, ...plan }, token }: { plan: CostImportPlan, token: string }): CostImportPreview => ({ ...plan, token })
+app.get('/api/import/costs/template', (_req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="kosten-vorlage.csv"')
+  res.type('text/csv; charset=utf-8').send(csvTemplate(COST_TEMPLATE))
+})
+app.post('/api/import/costs/plan', tableUpload.single('table'), inRequest, async (req, res) => {
+  res.json(await readData(async (db) => costTablePreview(await costTablePlanOf(db, req))))
+})
+app.post('/api/import/costs', tableUpload.single('table'), inRequest, async (req, res) => {
+  const token: unknown = bodyObject(req).token
+  if (typeof token !== 'string' || token === '') throw new RouteProblem(400, 'Eingelesen wird nur, was die Vorschau gezeigt hat. Bitte zeigen Sie zuerst die Vorschau an.')
+  const result = await writeData(async (db): Promise<{ stale: { plan: CostImportPlan, token: string } } | { done: CostImportPlan }> => {
+    const planned = await costTablePlanOf(db, req)
+    if (planned.token !== token) return { stale: planned }
+    if (!planned.plan.ready) throw new RouteProblem(400, 'In dieser Tabelle ist nichts einzulesen, oder eine Rückfrage der Vorschau ist noch nicht beantwortet.')
+    await insertCostItems(db, planned.plan.writes, newId, costImportTitle(planned.plan.writes.length))
+    return { done: planned.plan }
+  })
+  if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: costTablePreview(result.stale) })
+  res.json({ ok: true, created: result.done.writes.length, sentence: costImportSentence(result.done), rejected: rejectedText(result.done.rows) })
+})
+
+// Zahlungen und Kautionen eines Objekts (#1024), derselbe Ablauf. Regeln in tableImport/paymentImport.ts.
+async function paymentTablePlanOf(db: Database, req: Request): Promise<{ plan: PaymentImportPlan, token: string }> {
+  const file = req.file
+  if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Zahlungen.')
+  const decisions = paymentDecisionsOf(bodyObject(req).decisions)
+  if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
+  const read = readCsv(file.buffer, PAYMENT_TABLE)
+  if ('problem' in read) throw new RouteProblem(400, read.problem)
+  const propertyId = await propertyOf(db, req)
+  const stock = await readStock(db)
+  const property = stock.properties.find((p) => p.id === propertyId)
+  const scoped = narrowToProperty(stock, propertyId)
+  const own = new Set(scoped.tenancies.map((t) => t.id))
+  const deposits = (await readDepositEntries(db)).filter((e) => own.has(e.tenancyId))
+  const [linked, offset] = [await db.select({ payment: bankTransactionLinks.paymentId, deposit: bankTransactionLinks.depositEntryId }).from(bankTransactionLinks), await offsetPaymentIds(db)]
+  const fromBank = new Set(linked.flatMap((l) => [l.payment, l.deposit]))
+  // Ohne Geldfluss: die Verrechnung der Kaution und die Aufrechnung im Anschreiben, wie beim Kontoauszug (db/bank.ts)
+  const bound = new Set([...deposits.flatMap((e) => (e.paymentId ? [e.paymentId] : [])), ...offset])
+  const { views } = await readBankState(db, { monthlySollCents: () => null })
+  const started = recordingStart(scoped.payments, Number(today().slice(0, 4)))
+  const [elsewhere, transfer] = [property?.rentElsewhereFrom ?? null, property ? rentTransferMonth(property) : null]
+  const plan = await planPaymentImport(read.table, {
+    property: { id: propertyId, name: property?.name ?? '' }, properties: stock.properties, units: scoped.units, tenancies: scoped.tenancies,
+    elsewhere: stock.properties.filter((p) => p.id !== propertyId).flatMap((p) => narrowToProperty(stock, p.id).tenancies.map((t) => ({ tenantName: t.tenantName, property: p.name }))),
+    recorded: [
+      ...[...scoped.payments, ...stock.claimPayments.filter((p) => own.has(p.tenancyId))].filter((p) => !bound.has(p.id))
+        .map((p) => ({ tenancyId: p.tenancyId, date: p.date, amountCents: p.amountCents, type: p.kind ?? 'rent', month: p.designatedMonth ?? null, note: p.note ?? '', fromBank: fromBank.has(p.id) })),
+      ...deposits.filter((e) => e.kind === 'received' || e.kind === 'refunded').map((e) => ({ tenancyId: e.tenancyId, date: e.date, amountCents: e.kind === 'refunded' ? -e.amountCents : e.amountCents, type: 'deposit' as const, month: null, note: e.note ?? '', fromBank: fromBank.has(e.id) })),
+    ],
+    deposits,
+    openBank: views.flatMap((v) => (v.openCents !== 0 && (v.suggestion === null || own.has(v.suggestion.tenancyId)) ? [{ tenancyId: v.suggestion?.tenancyId ?? null, date: v.bookingDate, amountCents: v.openCents }] : [])),
+    ledgerStart: started.fromPayment ? started.start.slice(0, 7) : null,
+    rentEnds: transfer !== null && (elsewhere === null || transfer <= elsewhere) ? { from: transfer, why: 'transfer' } : elsewhere !== null ? { from: elsewhere, why: 'elsewhere' } : null,
+    today: today(),
+  }, decisions, (body) => paymentRefusal(db, body))
+  return { plan, token: paymentImportToken(plan) }
+}
+const paymentTablePreview = ({ plan: { payments: _payments, deposits: _deposits, ...plan }, token }: { plan: PaymentImportPlan, token: string }): PaymentImportPreview => ({ ...plan, token })
+app.get('/api/import/payments/template', (_req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="zahlungen-vorlage.csv"')
+  res.type('text/csv; charset=utf-8').send(csvTemplate(PAYMENT_TEMPLATE))
+})
+app.post('/api/import/payments/plan', tableUpload.single('table'), inRequest, async (req, res) => {
+  res.json(await readData(async (db) => paymentTablePreview(await paymentTablePlanOf(db, req))))
+})
+app.post('/api/import/payments', tableUpload.single('table'), inRequest, async (req, res) => {
+  const token: unknown = bodyObject(req).token
+  if (typeof token !== 'string' || token === '') throw new RouteProblem(400, 'Eingelesen wird nur, was die Vorschau gezeigt hat. Bitte zeigen Sie zuerst die Vorschau an.')
+  const result = await writeData(async (db): Promise<{ stale: { plan: PaymentImportPlan, token: string } } | { done: PaymentImportPlan }> => {
+    const planned = await paymentTablePlanOf(db, req)
+    if (planned.token !== token) return { stale: planned }
+    if (!planned.plan.ready) throw new RouteProblem(400, 'In dieser Tabelle ist nichts einzulesen, oder eine Rückfrage der Vorschau ist noch nicht beantwortet.')
+    await insertTablePayments(db, planned.plan, newId, paymentImportTitle(planned.plan.summary.create))
+    return { done: planned.plan }
+  })
+  if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: paymentTablePreview(result.stale) })
+  res.json({ ok: true, created: result.done.summary.create, sentence: paymentImportSentence(result.done), rejected: rejectedText(result.done.rows) })
 })
 
 app.get('/api/bank/accounts', async (_req, res) => {

@@ -20,6 +20,7 @@ import { andList } from '../../../shared/wording.ts'
 import { DamageError } from '../db/damages.ts'
 import { contractorFieldsOf } from '../db/contractors.ts'
 import type { CsvOptions, CsvTable } from './csv.ts'
+import { aboveNotice, cellText, filledCells, headerKey, headerTests, layoutOf, quotedList, unreadNotices } from './columns.ts'
 import { plain } from './tableText.ts'
 
 export const CONTRACTOR_TEMPLATE: readonly (readonly string[])[] = [
@@ -60,7 +61,6 @@ const NOTE_WITH_NAME = ['name2', 'firma2', 'zusatz', 'namenszusatz', 'firmenzusa
 // Füllt ein Adressbuch bei jedem Eintrag von selbst; dafür warnt niemand
 const NEVER_MISSED = /label$|type$|formatted$|^(?:labels|groupmembership|photo|fileas|anrede|prioritaet|priority|geschlecht|gender|privat|private|vertraulichkeit|sensitivity|nr|lfdnr|id)$/
 const GENERIC_NAME = ['name', 'bezeichnung', 'namedesdienstleisters']
-const headerKey = (cell: string): string => plain(cell.replace(/\s*[([][^)\]]*[)\]]\s*$/, ''))
 const byHeader = new Map<string, ContractorImportColumn>((Object.keys(COLUMN_NAMES) as ContractorImportColumn[]).flatMap((id) => COLUMN_NAMES[id].map((n) => [n, id] as const)))
 const byPrivate = new Map<string, ContractorImportColumn>((Object.keys(PRIVATE_NAMES) as ContractorImportColumn[]).flatMap((id) => (PRIVATE_NAMES[id] ?? []).map((n) => [n, id] as const)))
 const PHONES: readonly (ContractorImportColumn | undefined)[] = ['phone', 'mobile', 'emergencyPhone']
@@ -77,21 +77,9 @@ const isKnownName = (cell: string): boolean => {
   const key = headerKey(cell)
   return columnOf(cell) !== undefined || byPrivate.has(key) || GENERIC_NAME.includes(key) || NOTE_WITH_NAME.includes(key) || NO_TARGET.includes(key)
 }
-const filledCells = (cells: readonly string[]): string[] => cells.filter((c) => c !== '')
-const knownCount = (cells: readonly string[]): number => cells.filter(isKnownName).length
 export const CONTRACTOR_SPLIT = 'zum Beispiel nach Anfangsbuchstaben'
-// Sicher ist eine Kopfzeile mit drei erkannten Spalten, auch neben „Umsatz 2025“, oder mit zweien ohne Nummer und „@“. Alles andere fragt Mietfuchs, statt eine
-// Firma zu verschlucken
-const hasValue = (cells: readonly string[]): boolean => cells.some((c) => /\d{3}|@/.test(c) && !isKnownName(c))
-const couldBeHeader = (cells: readonly string[]): boolean => knownCount(cells) >= 2
-const isHeader = (cells: readonly string[]): boolean => knownCount(cells) >= 3 || (couldBeHeader(cells) && !hasValue(cells))
+const { knownCount, hasValue, couldBeHeader, isHeader } = headerTests(isKnownName)
 export const CONTRACTOR_TABLE: CsvOptions = { isHeader: couldBeHeader, split: CONTRACTOR_SPLIT }
-
-type Line = { line: number; cells: string[] }
-const HEADER_WITHIN = 10
-// Wo die Spaltennamen stehen, -1 ohne. Darüber darf nur ein Titel stehen, kein voller Eintrag.
-const headerIndex = (all: readonly Line[], test: (cells: readonly string[]) => boolean): number => all.slice(0, HEADER_WITHIN).findIndex(({ cells }, i) =>
-  test(cells) && all.slice(0, i).every((r) => filledCells(r.cells).length < Math.min(filledCells(cells).length, 3)))
 
 // Steht „Firma“ und „Name“ da, ist „Name“ die Person dort. Eine zweite Spalte für dieselbe Angabe bleibt ohne Vorschlag.
 // Spalten mit Inhalt wählen zuerst: Ein Adressbuch hat jede Angabe mehrfach, die meisten leer.
@@ -159,26 +147,12 @@ function suggestByContent(columns: readonly string[][]): (ContractorImportColumn
   return out
 }
 
-// Ob die erste Zeile eine Überschrift sein könnte: Ein Wort heißt wie eine Spalte, oder unter „Büro“ stehen lauter Nummern
-function maybeHeader(all: readonly Line[]): boolean {
-  const [first, ...rest] = all
-  const cells = first?.cells ?? []
-  // Mit einer Nummer oder „@“ und höchstens einem Spaltennamen ist die Zeile ein Eintrag
-  if (rest.length === 0 || hasValue(cells)) return false
-  if (knownCount(cells) > 0) return true
-  if (filledCells(cells).length < 2) return false
-  return suggestByContent(cells.map((_, i) => rest.slice(0, 50).map((r) => cellText(r.cells[i] ?? ''))))
-    .some((id, i) => id !== null && id !== 'name' && id !== 'city' && cells[i] !== '')
-}
+// Unter einer Überschrift wie „Büro“ stehen lauter Nummern; Name und Ort sagen dafür nichts
+const typedColumns = (columns: readonly string[][]): boolean[] => suggestByContent(columns).map((id) => id !== null && id !== 'name' && id !== 'city')
 
 // ---------- Eine Zeile ----------
 
 const labelOf = (id: ContractorField): string => CONTRACTOR_FIELDS.find((f) => f.id === id)?.label ?? id
-// Der Apostroph, den die eigene Ausfuhr vor „+49 …“ setzt, und die Schreibweise ="0351…", mit der manche Liste ihre Nullen rettet
-const cellText = (raw: string): string => {
-  const text = raw.replace(/^'(?=\s*[=+\-@])/, '').trim()
-  return (/^="([^"]*)"$/.exec(text)?.[1] ?? text).trim()
-}
 const NUMBER_COLUMNS: readonly ContractorImportColumn[] = ['phone', 'mobile', 'emergencyPhone', 'customerNumber', 'postcode']
 const columnLabel = (id: ContractorImportColumn): string => CONTRACTOR_IMPORT_COLUMNS.find((c) => c.id === id)?.label ?? id
 
@@ -269,23 +243,8 @@ const surelySame = (a: Who, b: Who): boolean => (a.address !== null || b.address
 const whereText = ({ address, phone }: Who): string => (address !== null ? `mit der Anschrift „${address}“` : `mit dem Telefon „${phone}“`)
 // Weicht eine dieser Angaben ab, kann es jemand anderes sein: Dann ergänzt nur eine Antwort für genau diese Zeile
 const TELLING: readonly ContractorField[] = ['contactPerson', 'address', 'phone', 'emergencyPhone', 'email', 'customerNumber']
-const LISTED = 5
-const quotedList = (list: readonly string[]): string =>
-  andList([...list.slice(0, LISTED).map((n) => `„${n}“`), ...(list.length > LISTED ? [`${(list.length - LISTED).toLocaleString('de-DE')} weitere`] : [])])
-
 export function planContractorImport(table: CsvTable, list: readonly Contractor[], decisions: ContractorImportDecisions): ContractorImportPlan {
-  const all: Line[] = [{ line: table.headerLine ?? 1, cells: table.header }, ...table.rows]
-  const found = headerIndex(all, isHeader)
-  const possible = found === -1 ? headerIndex(all, couldBeHeader) : -1
-  const header = decisions.header ?? found !== -1
-  const asked = decisions.header === undefined && !header && (possible !== -1 || maybeHeader(all))
-  const at = Math.max(found, possible, 0)
-  const headCells = all[at]?.cells ?? []
-  const rows = header ? all.slice(at + 1) : all
-  const width = header ? headCells.length : Math.max(...rows.map((r) => r.cells.length))
-  const cellsOf = (i: number) => rows.map((r) => cellText(r.cells[i] ?? ''))
-  const indexes = Array.from({ length: width }, (_, i) => i)
-  const contents = indexes.map(cellsOf)
+  const { header, asked, at, all, headCells, rows, width, contents, indexes, headerLine } = layoutOf(table, { knownCount, hasValue, couldBeHeader, isHeader }, typedColumns, decisions.header)
   const suggested = header && knownCount(headCells) > 0 ? suggestByHeader(headCells, contents) : suggestByContent(contents.map((c) => c.slice(asked ? at + 1 : 0, 50 + at)))
   const targets = indexes.map((i) => (decisions.columns?.[i] !== undefined ? decisions.columns[i] ?? null : suggested[i] ?? null))
   const columns = indexes.map((i) => ({
@@ -294,18 +253,14 @@ export function planContractorImport(table: CsvTable, list: readonly Contractor[
 
   const notices: ContractorImportPlan['notices'] = []
   const warn = (text: string) => notices.push({ level: 'warning', text })
-  const above = header ? all.slice(0, at).flatMap((r) => filledCells(r.cells)) : []
-  if (above.length > 0) notices.push({ level: 'hint', text: `Über den Spaltennamen steht ${andList(above.map((t) => `„${t}“`))}. Das wird nicht eingelesen.` })
+  notices.push(...aboveNotice(all, at, header))
   if (asked) warn(`Ist ${at === 0 ? 'die erste Zeile' : `Zeile ${all[at]?.line.toLocaleString('de-DE')}`} die Überschrift? Dort steht ${quotedList(filledCells(headCells))}. Dann setzen Sie das Häkchen, sonst zählt sie als Dienstleister.`)
   // Was ohne Ziel bleibt, steht immer da, ab einer Spalte; eine Warnung ist es, solange der Vermieter nichts gewählt hat
   // Der volle Name neben Vor- und Nachname steht schon im Ergebnis
   const [first, last] = [contents[targets.indexOf('firstName')], contents[targets.indexOf('lastName')]]
   const isFullName = (i: number) => !!first && !!last && !!contents[i]?.every((c, k) => c === '' || contractorKey(c) === contractorKey(`${first[k]} ${last[k]}`))
   const open = columns.filter((c, i) => c.target === null && c.sample !== null && !isFullName(i)).map((c) => ({ ...c, minor: header && NEVER_MISSED.test(headerKey(c.name)) }))
-  const unread = (list: typeof open) => andList(list.map((c) => `„${c.name}“ (z. B. „${c.sample?.slice(0, 40)}“)`))
-  const [missed, minor] = decisions.columns === undefined ? [open.filter((c) => !c.minor), open.filter((c) => c.minor)] : [[], open]
-  if (missed.length > 0) warn(`Noch ohne Ziel: ${unread(missed)}. Das wird nicht eingelesen; ordnen Sie zu, was Sie brauchen.`)
-  if (minor.length > 0) notices.push({ level: 'hint', text: `Nicht eingelesen wird: ${unread(minor)}.` })
+  notices.push(...unreadNotices(open, decisions.columns !== undefined))
   const homeland = contents[targets.indexOf('country')]?.find((c) => HOME.has(plain(c)))
   if (homeland) notices.push({ level: 'hint', text: `Das Land steht nur bei Anschriften im Ausland dabei, „${homeland}“ also nicht.` })
   if (decisions.columns === undefined && !header && targets.every((t) => t === null || t === 'name')) warn('Mietfuchs hat nur Namen erkannt, keine Telefonnummern und keine Anschriften. Ist das die richtige Datei? Dann stimmt es so.')
@@ -313,7 +268,7 @@ export function planContractorImport(table: CsvTable, list: readonly Contractor[
   if (streets && filledCells(streets).length > 0 && !targets.includes('houseNumber') && !mostlyNumbered(streets)) warn('Bei den meisten Straßen fehlt die Hausnummer. Steht sie in einer anderen Spalte, wählen Sie dort „Hausnummer“.')
 
   const nothing = (problem: string): ContractorImportPlan => ({
-    header, headerLine: at > 0 ? all[at]?.line ?? null : null, notices, columns, problem, rows: [], summary: { total: rows.length, create: 0, fill: 0, undecided: 0, rejected: 0 }, ready: false, batch: { create: [], fill: [] },
+    header, headerLine, notices, columns, problem, rows: [], summary: { total: rows.length, create: 0, fill: 0, undecided: 0, rejected: 0 }, ready: false, batch: { create: [], fill: [] },
   })
   if (rows.length === 0) return nothing('Die Tabelle enthält nur die Spaltennamen und keine Dienstleister.')
   if (rows.length > CONTRACTOR_BATCH_MAX) return nothing(`Höchstens ${CONTRACTOR_BATCH_MAX.toLocaleString('de-DE')} Dienstleister lassen sich auf einmal einlesen. Bitte teilen Sie die Tabelle auf, ${CONTRACTOR_SPLIT}.`)
@@ -461,7 +416,7 @@ export function planContractorImport(table: CsvTable, list: readonly Contractor[
   const asks = (r: ContractorImportRow) => r.asks === true || r.kind === 'similar' || r.kind === 'fill' || (r.kind === 'repeated' && r.createAs !== undefined)
   const undecided = out.filter((r) => asks(r) && r.action === null && (answerOf(decisions, r.line) === undefined || (r.differs && answerOf(decisions, r.line) === 'fill'))).length
   return {
-    header, headerLine: at > 0 ? all[at]?.line ?? null : null, notices, columns, problem: null, rows: out, batch,
+    header, headerLine, notices, columns, problem: null, rows: out, batch,
     summary: { total: out.length, create: batch.create.length, fill: batch.fill.length, undecided, rejected: out.filter((r) => r.kind === 'rejected').length },
     ready: batch.create.length + batch.fill.length > 0,
   }

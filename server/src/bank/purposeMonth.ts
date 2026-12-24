@@ -28,7 +28,7 @@ const WEAK_NAMES: Readonly<Record<string, number>> = {
   april: 4, mai: 5, juli: 7, august: 8,
   jan: 1, feb: 2, maer: 3, mrz: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, okt: 10, nov: 11, dez: 12,
 }
-const NAMES: Readonly<Record<string, number>> = { ...SAFE_NAMES, ...WEAK_NAMES }
+export const NAMES: Readonly<Record<string, number>> = { ...SAFE_NAMES, ...WEAK_NAMES }
 // Längere Namen zuerst, damit „sept“ nicht als „sep“ mit Rest gelesen wird.
 const NAME = new RegExp(`(?<![a-z])(${Object.keys(NAMES).sort((a, b) => b.length - a.length).join('|')})(?![a-z])`, 'g')
 const MONTH_YEAR = /(?<![\d./-])(\d{1,2})[/.-](20\d{2})(?!\d|[/.-]\d)/g
