@@ -12,6 +12,7 @@ import { areaRanges, effectiveText, filterGroups } from '../reportFilter'
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
+import { TenantName, TenantText } from '../tenancyFileContext'
 import type { Tenancy, Unit } from '../types'
 import { unitFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
@@ -55,7 +56,7 @@ function UnitsTable({ block, name, year, onFill }: { block: VacancyBlock; name: 
               {r.months && <div className="muted cell-sub">{r.months}</div>}
             </td>
             <td className="whitespace-normal" data-label="Zeiträume">{r.spans}</td>
-            <td className="num wraps" data-label="Angesetzte Kaltmiete">{r.basis}</td>
+            <td className="num wraps" data-label="Angesetzte Kaltmiete"><TenantText text={r.basis} tenants={r.basisTenants} /></td>
             <td className="num" data-label="Entgangene Kaltmiete (Schätzung)">{r.lost}</td>
           </tr>
         ))}
@@ -87,7 +88,7 @@ function ArrearsTable({ block, name }: { block: VacancyBlock; name: string | nul
         {block.arrears.map((r) => (
           <tr key={r.key}>
             <td data-label="Mieter">
-              {r.tenant}
+              <TenantName tenancyId={r.tenancyId} name={r.tenant} propertyId={r.propertyId} />
               {r.note && <div className="muted cell-sub">{r.note}</div>}
             </td>
             <td data-label="Einheit">{r.unit}</td>

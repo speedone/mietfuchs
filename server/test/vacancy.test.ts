@@ -23,7 +23,7 @@ test('Leerstand zwischen zwei Mietverhältnissen: Tage, Monate, Zeitraum und Sch
   assert.deepEqual({ rented: a.rentedDays, self: a.selfDays, vacant: a.vacantDays, tenths: a.vacantMonthsTenths }, { rented: 274, self: 0, vacant: 91, tenths: 30 })
   assert.deepEqual(a.spans, [{ from: '2025-04-01', to: '2025-06-30' }])
   assert.equal(a.lostRentCents, 180000)
-  assert.deepEqual(a.bases, [{ cents: 60000, tenantName: 'Mieter t1', inclusive: false }])
+  assert.deepEqual(a.bases, [{ cents: 60000, tenantName: 'Mieter t1', inclusive: false, tenancyId: 't1' }])
   assert.equal(a.withoutBasisDays, 0)
 })
 
@@ -108,10 +108,10 @@ test('Durchsicht C3/C4: Mietverhältnis mit Ende vor Beginn zählt nicht als Gru
     tenancy('a', 'A', '2025-01-01', '2025-06-30', [{ from: '2025-01', monthlyCents: 50000 }]),
     tenancy('b', 'A', '2025-03-01', '2025-02-01', [{ from: '2025-03', monthlyCents: 90000 }]),
   ], YEAR_2025, 365)
-  assert.deepEqual(only(broken, 'A').bases, [{ cents: 50000, tenantName: 'Mieter a', inclusive: false }])
+  assert.deepEqual(only(broken, 'A').bases, [{ cents: 50000, tenantName: 'Mieter a', inclusive: false, tenancyId: 'a' }])
   assert.equal(only(broken, 'A').lostRentCents, 6 * 50000)
   const warm = vacancyOfUnits([unit('A')], [tenancy('a', 'A', '2024-01-01', '2024-12-31', [{ from: '2024-01', monthlyCents: 70000 }], { costModel: 'inclusive' })], YEAR_2025, 365)
-  assert.deepEqual(only(warm, 'A').bases, [{ cents: 70000, tenantName: 'Mieter a', inclusive: true }])
+  assert.deepEqual(only(warm, 'A').bases, [{ cents: 70000, tenantName: 'Mieter a', inclusive: true, tenancyId: 'a' }])
 })
 
 test('Leerstandsmiete (#1199): geht ab ihrem Monat der letzten Miete vor, auch mehrere Werte und ohne Mietverhältnis davor', () => {
@@ -121,7 +121,7 @@ test('Leerstandsmiete (#1199): geht ab ihrem Monat der letzten Miete vor, auch m
   // Januar und Februar 500 €, März bis Mai 650 €, ab Juni 700 €
   assert.equal(a.lostRentCents, 2 * 50000 + 3 * 65000 + 7 * 70000)
   assert.deepEqual(a.bases, [
-    { cents: 50000, tenantName: 'Mieter t1', inclusive: false },
+    { cents: 50000, tenantName: 'Mieter t1', inclusive: false, tenancyId: 't1' },
     { cents: 65000, tenantName: '', inclusive: false, ownFrom: '2025-03' },
     { cents: 70000, tenantName: '', inclusive: false, ownFrom: '2025-06' },
   ])

@@ -9,6 +9,7 @@ import { resultText } from './settlementOverview'
 import type { ChartSeries } from './components/Chart'
 import type { PrintColumn, PrintList, PrintSection } from './printList'
 import { inRange, settlementTest, spanText, unitTest, type ReportFilter, type SettlementFacts, type UnitFacts, type YearRange } from './reportFilter'
+import type { TenantRef } from './reportList'
 import { countText, namesText } from './tenantResultsView'
 import { NO_VALUE } from './tenantOverviewView'
 import { ownershipNotes, ownershipSummary, type ShownSpan } from './ownershipNote'
@@ -107,7 +108,7 @@ export function sumYears(parts: readonly Shown[], narrowed = false): SumLine[] {
 }
 
 export type CellLine = { result: string; parts: string[]; note: string; above: boolean }
-export type TenantLine = { key: string; name: string; unit: string; cells: CellLine[][] }
+export type TenantLine = { key: string; tenancyId: string; propertyId: string; name: string; unit: string; cells: CellLine[][] }
 
 const EMPTY_CELL: CellLine = { result: NO_VALUE, parts: [], note: '', above: false }
 
@@ -140,7 +141,7 @@ export function tenantTable(full: ResultHistoryReport, last?: number): TenantTab
   const report = last === undefined ? full : pickPeriods(full, (_, i) => i >= full.periods.length - last)
   return {
     columns: report.periods.map((p) => ({ key: p.key, label: p.label })),
-    lines: report.tenants.map((t) => ({ key: t.tenancyId, name: t.tenantName, unit: t.unitName, cells: t.cells.map((c) => [c ? cellLine(c) : EMPTY_CELL]) })),
+    lines: report.tenants.map((t) => ({ key: t.tenancyId, tenancyId: t.tenancyId, propertyId: report.propertyId, name: t.tenantName, unit: t.unitName, cells: t.cells.map((c) => [c ? cellLine(c) : EMPTY_CELL]) })),
   }
 }
 // Mehrere Objekte in einer Tabelle: je Abrechnungsjahr eine Spalte. Heißt der Zeitraum nicht wie das Jahr oder beginnen darin zwei,
@@ -154,17 +155,17 @@ export function mixedTenantTable(parts: readonly Shown[], last?: number): Tenant
       const line = cellLine(c)
       return [p.label === String(year) ? line : { ...line, parts: [p.label, ...line.parts] }]
     }))
-    return cells.some((c) => c.length > 0) ? [{ key: `${id}:${t.tenancyId}`, name: t.tenantName, unit: `${name} · ${t.unitName}`, cells: cells.map((c) => (c.length > 0 ? c : [EMPTY_CELL])) }] : []
+    return cells.some((c) => c.length > 0) ? [{ key: `${id}:${t.tenancyId}`, tenancyId: t.tenancyId, propertyId: id, name: t.tenantName, unit: `${name} · ${t.unitName}`, cells: cells.map((c) => (c.length > 0 ? c : [EMPTY_CELL])) }] : []
   }))
   return { columns: years.map((y) => ({ key: String(y), label: String(y) })), lines }
 }
 
-export type NoticeLine = { key: string; title: string; text: string }
+export type NoticeLine = { key: string; title: string; tenant: TenantRef; text: string }
 // Der Hinweis gilt den Nachzahlungen bis zu seinem jüngsten Zeitraum: Er steht nur, wo der gezeigt ist
 export function noticeLines(report: ResultHistoryReport, property: string | null = null): NoticeLine[] {
   return report.tenants.flatMap((t) => {
     const at = report.periods.findIndex((p) => p.key === t.notice?.toKey)
-    return t.notice && t.cells[at] ? [{ key: `${report.propertyId}:${t.tenancyId}`, title: `${t.tenantName} (${property === null ? '' : `${property} · `}${t.unitName})`, text: noticeText(t.notice) }] : []
+    return t.notice && t.cells[at] ? [{ key: `${report.propertyId}:${t.tenancyId}`, title: `${t.tenantName} (${property === null ? '' : `${property} · `}${t.unitName})`, tenant: { tenancyId: t.tenancyId, propertyId: report.propertyId, name: t.tenantName }, text: noticeText(t.notice) }] : []
   })
 }
 

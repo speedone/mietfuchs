@@ -4,6 +4,7 @@
 import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
 import { fmtEuro } from './api'
 import { monthLabel } from './monthText'
+import type { TenantRef } from './reportList'
 import { dayText, spansText, tenthsText, type VacancyReport } from '../../shared/vacancy.ts'
 
 export type VacancyUnitRow = {
@@ -14,6 +15,7 @@ export type VacancyUnitRow = {
   months: string
   spans: string
   basis: string
+  basisTenants: TenantRef[]
   lost: string
   // Freie Tage ohne Grundlage: hierhin führt der Knopf, der die Leerstandsmiete eintragen lässt
   fill: { propertyId: string; unitId: string } | null
@@ -41,6 +43,8 @@ export function vacancyUnitRows(r: VacancyReport, flats = r.units): VacancyUnitR
       months: u.vacantDays === 0 ? '' : `${tenthsText(u.vacantMonthsTenths)} Monate`,
       spans: spansText(u.spans),
       basis: u.bases.map((b) => `${fmtEuro(b.cents)}${b.inclusive ? ' Inklusivmiete' : ''} (${b.ownFrom !== undefined ? `Leerstandsmiete ab ${monthLabel(b.ownFrom)}` : b.tenantName})`).join(', '),
+      // Wessen frühere Miete angesetzt ist
+      basisTenants: u.bases.flatMap((b): TenantRef[] => (b.tenancyId !== undefined ? [{ tenancyId: b.tenancyId, propertyId: r.propertyId, name: b.tenantName }] : [])),
       // Kein Tag davon ließ sich schätzen: kein „0,00 €“, sonst liest es sich als kein Ausfall
       lost: u.vacantDays === 0 ? '' : u.withoutBasisDays >= u.vacantDays ? NOT_ESTIMATED : fmtEuro(u.lostRentCents),
       fill: u.withoutBasisDays > 0 ? { propertyId: r.propertyId, unitId: u.unitId } : null,
@@ -49,10 +53,10 @@ export function vacancyUnitRows(r: VacancyReport, flats = r.units): VacancyUnitR
   })
 }
 
-export type VacancyArrearsRow = { key: string; tenant: string; unit: string; amount: string; note: string }
+export type VacancyArrearsRow = { key: string; tenancyId: string; propertyId: string; tenant: string; unit: string; amount: string; note: string }
 
 export const vacancyArrearsRows = (r: VacancyReport): VacancyArrearsRow[] => r.arrears.map((a) => ({
-  key: a.tenancyId, tenant: a.tenantName, unit: a.unitName, amount: fmtEuro(a.cents), note: a.movedOut ? `ausgezogen am ${dayText(a.movedOut)}` : '',
+  key: a.tenancyId, tenancyId: a.tenancyId, propertyId: r.propertyId, tenant: a.tenantName, unit: a.unitName, amount: fmtEuro(a.cents), note: a.movedOut ? `ausgezogen am ${dayText(a.movedOut)}` : '',
 }))
 
 // Der Satz über den Rückständen

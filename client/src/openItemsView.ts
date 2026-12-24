@@ -19,7 +19,7 @@ import { listCsv } from './listExport'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
 import type { PrintList } from './printList'
 import { ITEM_AGES, ITEM_KINDS, stateTest, unitTest, type GroupingId, type ItemAge, type ItemKind, type ReportFilter, type UnitFacts } from './reportFilter'
-import { hintText, NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
+import { hintText, NO_AMOUNT, printTable, reportTable, tenantIn, type ReportColumn, type ReportTable } from './reportList'
 import { archivedNotes, neverRecordedNote, unknownArrearsNote } from './reportNotes'
 import { claimView } from './settlementClaimsView'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
@@ -304,14 +304,14 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
   const all = sumsOf(items, credits)
   const tenants = (own: readonly Pick<Person, 'propertyId' | 'tenancyId'>[]): number => new Set(own.map(personKey)).size
   const itemColumns = (withProperty: boolean): ReportColumn<OpenItem>[] => [
-    { label: 'Mieter', lines: (i) => who(i, withProperty) },
+    { label: 'Mieter', lines: (i) => who(i, withProperty), tenants: tenantIn(0) },
     { label: 'Wofür', lines: (i) => [i.label, ...(i.kind === 'rent' ? [] : [i.kind === 'settlement' ? 'Nachzahlung' : kindLabel(i.kind)]), ...i.lines] },
     { label: 'Fällig am', lines: (i) => [i.dueOn === null ? NO_AMOUNT : `${i.first ? 'ab ' : ''}${fmtDate(i.dueOn)}`, i.dueHint ?? ''] },
     { label: 'Alter', lines: (i) => [ageText(i, today), i.ageHint ?? ''] },
     { label: 'Offen', num: true, lines: (i) => [fmtEuro(i.openCents)] },
   ]
   const creditColumns = (withProperty: boolean): ReportColumn<Credit>[] => [
-    { label: 'Mieter', lines: (c) => who(c, withProperty) }, { label: 'Woraus', lines: (c) => [c.label, ...c.lines] }, { label: 'Guthaben', num: true, lines: (c) => [fmtEuro(c.cents)] },
+    { label: 'Mieter', lines: (c) => who(c, withProperty), tenants: tenantIn(0) }, { label: 'Woraus', lines: (c) => [c.label, ...c.lines] }, { label: 'Guthaben', num: true, lines: (c) => [fmtEuro(c.cents)] },
   ]
   const withRent = !byKind || byKind('rent')
   const stateOf = new Map(shown.map((x) => [x.p.id, x.state]))
@@ -330,7 +330,7 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
     return {
       key, title, sum: sumsLine(sumsOf(own, owed), known ? undefined : 'Miete nicht bekannt'),
       tenants: !withItems || (people.length > 1 && own.length > people.length)
-        ? reportTable(`Je Mieter${at}`, [{ label: 'Mieter', lines: (x: OpenItemsView['people'][number]) => who(x, withProperty) }, ...sumColumns(withItems ? AGE_COLUMNS : WITH_CREDIT, (x: OpenItemsView['people'][number]) => cellsOf(x.sums, x.due !== null))], people, (x) => x.key) : null,
+        ? reportTable(`Je Mieter${at}`, [{ label: 'Mieter', lines: (x: OpenItemsView['people'][number]) => who(x, withProperty), tenants: tenantIn(0) }, ...sumColumns(withItems ? AGE_COLUMNS : WITH_CREDIT, (x: OpenItemsView['people'][number]) => cellsOf(x.sums, x.due !== null))], people, (x) => x.key) : null,
       items: withItems && own.length > 0 ? reportTable(`${OPEN_ITEMS_TITLE}${at}`, itemColumns(withProperty), own, (i) => i.key) : null,
       credits: withItems && owed.length > 0 ? reportTable(`${CREDITS_TITLE}${at}`, creditColumns(withProperty), owed, (c) => c.key) : null,
       notes: [...(accountSpec.footnotes?.(accounts.filter((a) => own.some((i) => i.kind === 'rent' && i.tenancyId === a.tenancyId))) ?? [])],

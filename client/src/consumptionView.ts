@@ -113,13 +113,13 @@ function lineOf(part: ConsumptionPart, row: UnitConsumptionRow): ConsumptionLine
 }
 // Wer welchen Teil verbraucht hat, nur wo im Zeitraum nicht dasselbe Mietverhältnis durchlief
 const VACANT = 'Ohne Mietverhältnis'
-type Split = { name: string; from: string; to: string; value: number | null; measured: boolean }
+type Split = { tenancyId: string | null; name: string; from: string; to: string; value: number | null; measured: boolean }
 function splitOf(row: UnitConsumptionRow): Split[] {
   const [first] = row.tenants
   const { current } = row
   if (first === undefined || current.value === null || (row.tenants.length === 1 && Math.abs((first.value ?? 0) - current.value) < 0.005)) return []
   const rest = current.value - row.tenants.reduce((a, t) => a + (t.value ?? 0), 0)
-  return [...row.tenants.map((t) => ({ name: t.tenantName, from: t.from, to: t.to, value: t.value, measured: t.measured })), ...(Math.abs(rest) >= 0.005 ? [{ name: VACANT, from: '', to: '', value: rest, measured: true }] : [])]
+  return [...row.tenants.map((t) => ({ tenancyId: t.tenancyId, name: t.tenantName, from: t.from, to: t.to, value: t.value, measured: t.measured })), ...(Math.abs(rest) >= 0.005 ? [{ tenancyId: null, name: VACANT, from: '', to: '', value: rest, measured: true }] : [])]
 }
 const valueText = (l: ConsumptionLine, v: number | null): string => (v === null ? NO_AMOUNT : withUnit(numberText(v, digits(l.row)), l.row.unit))
 const valueCell = (l: ConsumptionLine, v: ConsumptionValue): ReportCell => [valueText(l, v.value), v.value === null || v.full ? '' : toCheck(v) ? 'bitte prüfen' : 'unvollständig']
@@ -181,7 +181,11 @@ export function consumptionView(parts: readonly ConsumptionPart[], filter: Repor
       if (list.length === 0) return []
       // Mehrere Zeilen derselben Wohnung sind einzelne Geräte
       const devices = new Set(list.map((l) => `${l.part.id}|${l.part.report.period.key}|${l.row.unitId}`)).size < list.length
-      const columns = columnsFor(list, [...objects, { label: 'Wohnung', lines: (l) => [l.place, ...(devices || t === 'sonstig' ? [l.row.meters.map((m) => m.name).join(', ')] : []), ...splitOf(l.row).map((p) => `${p.name}${p.from === '' ? '' : `, ${fmtDate(p.from)} bis ${fmtDate(p.to)}`}: ${valueText(l, p.value)}`)] }])
+      const head = (l: ConsumptionLine): string[] => [l.place, ...(devices || t === 'sonstig' ? [l.row.meters.map((m) => m.name).join(', ')] : [])]
+      const columns = columnsFor(list, [...objects, {
+        label: 'Wohnung', lines: (l) => [...head(l), ...splitOf(l.row).map((p) => `${p.name}${p.from === '' ? '' : `, ${fmtDate(p.from)} bis ${fmtDate(p.to)}`}: ${valueText(l, p.value)}`)],
+        tenants: (l, line) => { const p = splitOf(l.row)[line - head(l).length]; return p && p.tenancyId !== null ? [{ tenancyId: p.tenancyId, propertyId: l.part.id, name: p.name }] : [] },
+      }])
       const { foot, note } = across ? { foot: null, note: null } : footOf(list, columns)
       const without = across || test !== null || t === 'sonstig' ? [] : withoutMeter(list)
       return [{

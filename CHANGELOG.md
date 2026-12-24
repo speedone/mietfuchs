@@ -51,8 +51,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ist, auch Einwendungen, überfällige Prüfungen und Termine; darunter Eckdaten, Notiz, Verlauf und Dokumente. Beim Mieter kommt die Kaution
   dazu, bei der Wohnung ihre Mieter, Zimmer, Schlüssel, Zähler mit letzter Ablesung und Ausstattung, beim Objekt alle
   Einheiten mit ihren Mietern. Jede Zeile führt dorthin, wo Sie den Eintrag bearbeiten, und im selben Fenster geht es von einer
-  Akte zur anderen. Anklickbar sind die Namen im Mietkonto, in der Abrechnung, in den Stammdaten, bei Kautionen, Meldungen und in Berichten und die
-  Spalte „Wo“ in „Ausstattung & Wartung“; in den Unterlagen steht „Akte öffnen“ am Ordner, und auch die Suche öffnet jetzt die
+  Akte zur anderen. Anklickbar sind die Namen im Mietkonto, in der Abrechnung, in den Stammdaten, bei Kautionen, in Meldungen
+  und in den Tabellen aller Berichte, dazu die Spalte „Wo“ in „Ausstattung & Wartung“; in den Unterlagen steht „Akte öffnen“ am Ordner, und auch die Suche öffnet jetzt die
   Akte statt des Formulars ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
 - Versand der Abrechnung je Mieter: Bekommt ein Mieter seine Abrechnung an einem anderen Tag als die übrigen oder noch
   gar nicht, etwa weil nach dem Auszug die Anschrift fehlt, tragen Sie das nach dem Abschluss mit „Versand …“ in seiner

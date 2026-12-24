@@ -8,7 +8,7 @@ import { listCsv } from './listExport'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
 import type { PrintList } from './printList'
 import { settlementTest, stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
-import { NO_AMOUNT, printTable, reportTable, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
+import { NO_AMOUNT, printTable, reportTable, tenantIn, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
 import { claimsForYear, claimView, issuedOn, offsetHints, payoutCents, unassignedForYear, unassignedText } from './settlementClaimsView'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { namesText } from './tenantResultsView'
@@ -53,7 +53,7 @@ export type ClaimsView = {
 
 const columnsFor = (withProperty: boolean): ReportColumn<ClaimRow>[] => [
   ...(withProperty ? [{ label: 'Objekt', lines: (c: ClaimRow) => [c.propertyName] }] : []),
-  { label: 'Mieter', lines: (c) => [c.tenantName, c.unitName] },
+  { label: 'Mieter', lines: (c) => [c.tenantName, c.unitName], tenants: tenantIn(0) },
   { label: 'Abrechnung', lines: (c) => { const v = claimView(c); return [v.meta, v.later ?? '', v.paid ?? '', v.offset ?? '', v.installment ?? ''] } },
   { label: 'Ergebnis', num: true, lines: (c) => [claimView(c).result] },
   { label: 'Stand heute', lines: (c) => [claimView(c).badge.text] },

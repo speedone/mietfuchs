@@ -49,7 +49,7 @@ function basisOn(unit: Pick<Unit, 'vacancyRents'>, own: readonly Tenancy[], day:
   const endMonth = (last.end !== null && last.end < day ? last.end : day).slice(0, 7)
   const cents = rentIn(last.baseRents, endMonth, last.start.slice(0, 7))
   const inclusive = last.costModel === 'inclusive' || last.heatingModel === 'inclusive'
-  return cents === null || cents <= 0 ? null : { cents, tenantName: last.tenantName, inclusive, key: last.id }
+  return cents === null || cents <= 0 ? null : { cents, tenantName: last.tenantName, inclusive, tenancyId: last.id, key: last.id }
 }
 
 type Acc = {
@@ -98,7 +98,7 @@ export function vacancyOfUnits(units: readonly Unit[], tenancies: readonly Tenan
       const slot = a.owed.get(key) ?? { month, cents: basis.cents, days: 0 }
       slot.days++
       a.owed.set(key, slot)
-      a.bases.set(`${basis.key}:${basis.cents}`, { cents: basis.cents, tenantName: basis.tenantName, inclusive: basis.inclusive, ...(basis.ownFrom !== undefined ? { ownFrom: basis.ownFrom } : {}) })
+      a.bases.set(`${basis.key}:${basis.cents}`, { cents: basis.cents, tenantName: basis.tenantName, inclusive: basis.inclusive, ...(basis.ownFrom !== undefined ? { ownFrom: basis.ownFrom } : {}), ...(basis.tenancyId !== undefined ? { tenancyId: basis.tenancyId } : {}) })
     }
   }
   return ordered.map((u): VacancyUnit => {

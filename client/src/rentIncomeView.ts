@@ -19,7 +19,7 @@ import { ownershipNotes, ownershipSummary } from './ownershipNote'
 import type { PrintList, PrintSection } from './printList'
 import { monthArrears, tenantHints } from './openItemsView'
 import { spanText, stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
-import { amount, NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
+import { amount, NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable, type TenantRef } from './reportList'
 import { archivedNotes, neverRecordedNote, unknownArrearsNote } from './reportNotes'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { namesText } from './tenantResultsView'
@@ -74,8 +74,9 @@ function factsOf(row: Pick<RentLedgerRow, 'rentElsewhere' | 'rentTransfer'>, mo:
 // anderer Jahre zählt, abzüglich dessen, was für Monate dieses Jahres schon vorher da war
 type MonthRow = { year: number; month: number; facts: MonthFacts }
 export type IncomeCell = LedgerTableRow & { year: number; olderCents: number; otherCents: number; hints: string[]; months: MonthRow[] }
-// Ein Mieter oder eine Wohnung über die gewählten Jahre; `cells` nach Jahr, bei einer Wohnung auch mehrere Mieter je Jahr
-export type IncomeRow = Sums & { key: string; propertyId: string; propertyName: string; tenantName: string; unitName: string; unitKey: string; under: string[]; cells: IncomeCell[] }
+// Ein Mieter oder eine Wohnung über die gewählten Jahre; `cells` nach Jahr, bei einer Wohnung auch mehrere Mieter je Jahr.
+// `people`: wer in der Reihe steht, in der Reihenfolge der Namen
+export type IncomeRow = Sums & { key: string; propertyId: string; propertyName: string; tenantName: string; unitName: string; unitKey: string; under: string[]; people: TenantRef[]; cells: IncomeCell[] }
 export type IncomeDetail = { key: string; name: string; tables: ReportTable[]; notes: string[] }
 export type IncomeBlock = { key: string; title: string | null; table: ReportTable; details: IncomeDetail[]; sum: string; notes: string[] }
 export type IncomeView = {
@@ -107,6 +108,7 @@ export const PARKING_LABEL = 'davon Stellplatz'
 const agreedLines = (s: Pick<Sums, 'agreed' | 'parking'>): string[] => [amount(s.agreed), ...(s.parking !== null ? [`${PARKING_LABEL} ${fmtEuro(s.parking)}`] : [])]
 // `year`: das Jahr, dessen Rückstand gilt; wer darin nicht vorkommt, schuldet nichts mehr
 const sumsOf = (cells: readonly IncomeCell[], year: number): Sums => ({ agreed: add(cells.map((r) => r.sollCents)), parking: add(cells.map(parkingOf)), paid: add(cells.map((r) => r.paidCents)), arrears: add(cells.filter((c) => c.year === year).map((r) => r.arrearsCents)) })
+const refOf = (c: Pick<IncomeCell, 'tenancyId' | 'tenantName'>, propertyId: string): TenantRef => ({ tenancyId: c.tenancyId, propertyId, name: c.tenantName })
 const unique = <T,>(list: readonly T[]): T[] => [...new Set(list)]
 
 // Mehrere Mieter in einem Monat: in einer Wohnung mit Namen, sonst gezählt
@@ -176,7 +178,7 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
     for (const cell of [...p.ledgers].sort((a, b) => a.year - b.year).flatMap(cellsOf)) byTenancy.set(cell.tenancyId, [...(byTenancy.get(cell.tenancyId) ?? []), cell])
     const all = [...byTenancy].map(([id, cells]): IncomeRow => {
       const last = cells.at(-1) as IncomeCell
-      return { key: `${p.id}:${id}`, propertyId: p.id, propertyName: p.name, tenantName: last.tenantName, unitName: last.unitName, unitKey: `${p.id}:${tenancies.get(id)?.unitId ?? last.unitName}`, under: [last.unitName], cells, ...sumsOf(cells, year) }
+      return { key: `${p.id}:${id}`, propertyId: p.id, propertyName: p.name, tenantName: last.tenantName, unitName: last.unitName, unitKey: `${p.id}:${tenancies.get(id)?.unitId ?? last.unitName}`, under: [last.unitName], people: [refOf(last, p.id)], cells, ...sumsOf(cells, year) }
     })
     // Der Stand der Miete ist der des letzten Jahres, in dem der Mieter vorkommt
     const rows = all.filter((r) => { const facts = p.units.get(r.cells[0]?.tenancyId ?? ''); return (!byUnit || (facts !== undefined && byUnit(facts))) && (!byState || byState(r.cells.at(-1)?.standing ?? '')) })
@@ -191,12 +193,12 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
     const mine = own.filter((r) => r.unitKey === key)
     const [first] = mine
     const cells = cellsOfAll(mine).sort((a, b) => a.year - b.year)
-    return first ? [{ ...first, key, under: [namesText(mine.map((r) => r.tenantName))], cells, ...sumsOf(cells, year) }] : []
+    return first ? [{ ...first, key, under: [namesText(mine.map((r) => r.tenantName))], people: mine.flatMap((r) => r.people), cells, ...sumsOf(cells, year) }] : []
   })
   const byFlat = grouping === 'unit'
+  const statusCells = (r: IncomeRow): IncomeCell[] => r.cells.filter((c) => c.year === r.cells.at(-1)?.year)
   const statusLines = (r: IncomeRow): string[] => {
-    const lastYear = r.cells.at(-1)?.year
-    const own = r.cells.filter((c) => c.year === lastYear)
+    const own = statusCells(r)
     const opening = own.length === 1 && !multi ? own[0]?.openingCents ?? null : null
     return [
       ...own.map((c) => `${multi ? `${c.year}: ` : ''}${byFlat && own.length > 1 ? `${c.tenantName}: ` : ''}${c.status}`),
@@ -212,12 +214,17 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
     const when = (list: readonly number[]): string => { const [from, to] = [list[0] ?? year, list.at(-1) ?? year]; return to - from + 1 === list.length ? spanText({ from, to }) : list.join(', ') }
     return [...found].map(([text, own]) => (multi ? `${when(own)}: ${text}` : text))
   }
+  // Heißen zwei gleich, steht der Name nur einmal da (`namesText`) und meint keinen von beiden allein. Nach Wohnung stehen sie in der zweiten Zeile
+  const tenantsOf = (r: IncomeRow): TenantRef[] => r.people.filter((t) => r.people.filter((x) => x.name === t.name).length === 1)
   const columns = (withProperty: boolean): ReportColumn<IncomeRow>[] => [
-    { label: byFlat ? 'Wohnung' : 'Mieter', lines: (r) => [byFlat ? r.unitName : r.tenantName, ...r.under, withProperty ? r.propertyName : ''] },
+    {
+      label: byFlat ? 'Wohnung' : 'Mieter', lines: (r) => [byFlat ? r.unitName : r.tenantName, ...r.under, withProperty ? r.propertyName : ''],
+      tenants: (r, line) => (line === (byFlat ? 1 : 0) ? tenantsOf(r) : []),
+    },
     { label: 'Vereinbart', num: true, ...(rows.some((r) => r.parking !== null) ? { wraps: true as const } : {}), lines: agreedLines },
     { label: paidWord, num: true, lines: (r) => [amount(r.paid)] },
     { label: arrearsWord, num: true, lines: (r) => [amount(r.arrears)] },
-    { label: 'Stand', lines: statusLines },
+    { label: 'Stand', lines: statusLines, tenants: (r, line) => { const own = statusCells(r); return byFlat && own.length > 1 ? own.slice(line, line + 1).map((c) => refOf(c, r.propertyId)) : [] } },
   ]
   const yearTable = (label: string, cells: readonly IncomeCell[]): ReportTable => {
     const own = unique(cells.map((c) => c.year)).sort((a, b) => a - b)
@@ -230,11 +237,12 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
       { label: 'Stand', lines: (y) => { const mine = cells.filter((c) => c.year === y); const n = mine.filter((c) => c.gaps).length; return mine.length === 1 ? [mine[0]?.status ?? ''] : [n > 0 ? `bei ${n} von ${mine.length} Mietern nicht alle Monate hier erfasst` : ''] } },
     ], own, String, own.length > 1 ? [['Summe'], agreedLines(total), [amount(total.paid)], ['nicht addiert'], ['']] : null)
   }
-  const monthTable = (label: string, cells: readonly IncomeCell[], named: boolean): ReportTable => {
-    const byMonth = new Map<string, { tenantName: string; facts: MonthFacts }[]>()
-    for (const c of cells) for (const m of c.months) { const key = `${m.year}-${String(m.month).padStart(2, '0')}`; byMonth.set(key, [...(byMonth.get(key) ?? []), { tenantName: c.tenantName, facts: m.facts }]) }
-    const other = unique(cells.map((c) => c.year)).flatMap((y) => { const facts = otherFacts(y, cells.filter((c) => c.year === y).map((c) => c.otherCents)); return facts ? [{ key: `${y}-13`, facts }] : [] })
-    const own = [...[...byMonth].map(([key, facts]) => ({ key, facts: mergedFacts(facts, named) })), ...other].sort((a, b) => (a.key < b.key ? -1 : 1))
+  // `owner`: das Objekt eines Mieters oder einer Wohnung, deren Mieter im Monat eines Wechsels mit Namen dastehen; `null`: alle zusammen, gezählt
+  const monthTable = (label: string, cells: readonly IncomeCell[], owner: string | null): ReportTable => {
+    const byMonth = new Map<string, (Pick<IncomeCell, 'tenancyId' | 'tenantName'> & { facts: MonthFacts })[]>()
+    for (const c of cells) for (const m of c.months) { const key = `${m.year}-${String(m.month).padStart(2, '0')}`; byMonth.set(key, [...(byMonth.get(key) ?? []), { tenancyId: c.tenancyId, tenantName: c.tenantName, facts: m.facts }]) }
+    const other = unique(cells.map((c) => c.year)).flatMap((y) => { const facts = otherFacts(y, cells.filter((c) => c.year === y).map((c) => c.otherCents)); return facts ? [{ key: `${y}-13`, facts, who: [] }] : [] })
+    const own = [...[...byMonth].map(([key, facts]) => ({ key, facts: mergedFacts(facts, owner !== null), who: owner !== null && facts.length > 1 ? facts.map((f) => refOf(f, owner)) : [] })), ...other].sort((a, b) => (a.key < b.key ? -1 : 1))
     const heads = monthHeads(closed)
     const sum = (pick: (f: MonthFacts) => number | null): string => amount(add(own.map((m) => pick(m.facts))))
     return reportTable(label, [
@@ -242,7 +250,7 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
       { label: 'Vereinbart', num: true, lines: (m) => [amount(m.facts.agreed)] },
       { label: heads.paid, num: true, lines: (m) => [amount(m.facts.paid)] },
       { label: heads.open, num: true, lines: (m) => [amount(m.facts.open)] },
-      { label: 'Stand', lines: (m) => m.facts.lines },
+      { label: 'Stand', lines: (m) => m.facts.lines, tenants: (m, line) => m.who.slice(line, line + 1) },
     ], own, (m) => m.key, [['Summe'], agreedLines({ agreed: add(own.map((m) => m.facts.agreed)), parking: add(own.map((m) => m.facts.parking ?? null)) }), [sum((f) => f.paid)], [multi ? 'nicht addiert' : sum((f) => f.open)], ['']])
   }
   const detail = (r: IncomeRow, withProperty: boolean): IncomeDetail => {
@@ -250,7 +258,7 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
     const older = r.cells.filter((c) => c.year === firstYear).reduce((a, c) => a + c.olderCents, 0)
     return {
       key: r.key, name, notes: [...(older > 0 ? [`Dazu aus ${multi ? `den Jahren vor ${firstYear}` : 'früheren Jahren'} offen${multi && firstYear < currentYear ? ` (am 31.12.${firstYear})` : ''}: ${fmtEuro(older)}.`] : []), ...hintsOf(r)],
-      tables: [...(multi ? [yearTable(`${INCOME_TITLE} je Jahr: ${name}`, r.cells)] : []), ...(withMonths && r.cells.some((c) => c.months.length > 0) ? [monthTable(`${INCOME_TITLE} je Monat: ${name}`, r.cells, true)] : [])],
+      tables: [...(multi ? [yearTable(`${INCOME_TITLE} je Jahr: ${name}`, r.cells)] : []), ...(withMonths && r.cells.some((c) => c.months.length > 0) ? [monthTable(`${INCOME_TITLE} je Monat: ${name}`, r.cells, r.propertyId)] : [])],
     }
   }
   const heading = byFlat ? 'Je Wohnung' : 'Je Mieter'
@@ -272,7 +280,7 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
   const overall = rows.length > 1 || grouping === 'none'
   const periods = rows.length === 0 ? [] : [
     ...((multi && overall) || (grouping === 'none' && !withMonths) ? [yearTable('Je Jahr', cells)] : []),
-    ...(withMonths && overall ? [monthTable('Je Monat', cells, false)] : []),
+    ...(withMonths && overall ? [monthTable('Je Monat', cells, null)] : []),
   ]
   const away = list.filter((x) => x.p.rentElsewhere).map((x) => x.p.name)
   const never = list.filter((x) => !x.p.rentRecorded && cellsOfAll(x.rows).some((c) => (c.arrearsCents ?? 0) > 0)).map((x) => x.p.name)

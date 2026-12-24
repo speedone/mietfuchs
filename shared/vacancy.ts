@@ -13,8 +13,9 @@ export type VacancySpan = { from: string; to: string }
 
 // Womit geschätzt wurde. `ownFrom` ('YYYY-MM'): die eingetragene Leerstandsmiete ab diesem Monat, `tenantName` ist dann leer.
 // Sonst die zuletzt vereinbarte Kaltmiete, mit der geschätzt wurde: die des Mietverhältnisses, das zuletzt vor dem freien Tag
-// begann, in seinem letzten Monat. `inclusive`: eine Inklusivmiete (Nebenkosten eingeschlossen), keine Nettokaltmiete.
-export type VacancyBasis = { cents: number; tenantName: string; inclusive: boolean; ownFrom?: string }
+// begann, in seinem letzten Monat. `inclusive`: eine Inklusivmiete (Nebenkosten eingeschlossen), keine Nettokaltmiete. `tenancyId`: dieses
+// Mietverhältnis, für den Weg zu seiner Akte (#1168); fehlt mit `ownFrom`.
+export type VacancyBasis = { cents: number; tenantName: string; inclusive: boolean; ownFrom?: string; tenancyId?: string }
 
 export type VacancyUnit = {
   unitId: string

@@ -7,6 +7,7 @@ import { withProperty } from './property'
 import { CHART_COLORS, type ChartSeries } from './components/Chart'
 import type { PrintColumn, PrintList, PrintSection } from './printList'
 import { inRange, spanText, unitTest, type ReportFilter, type YearRange } from './reportFilter'
+import type { TenantRef } from './reportList'
 import { namesText } from './tenantResultsView'
 import { NO_VALUE } from './tenantOverviewView'
 import { ownershipNotes, ownershipSummary, type ShownSpan } from './ownershipNote'
@@ -68,9 +69,9 @@ export function lastChangeText(change: RentHistoryUnit['lastChange']): string {
   return change.kind === 'newTenancy' ? `${RENT_CHANGE_LABELS.newTenancy} am ${fmtDate(change.on)}` : `${RENT_CHANGE_LABELS[change.kind]} ab ${fmtDate(change.on)}`
 }
 
-export type RentHistoryCellLine = { rent: string; perM2: string; tenant: string; note: string }
+export type RentHistoryCellLine = { rent: string; perM2: string; tenant: string; ref: TenantRef | null; note: string }
 export type RentHistoryLine = { key: string; name: string; area: string; cells: RentHistoryCellLine[]; lastChange: string }
-const GAP: RentHistoryCellLine = { rent: NO_VALUE, perM2: '', tenant: '', note: '' }
+const GAP: RentHistoryCellLine = { rent: NO_VALUE, perM2: '', tenant: '', ref: null, note: '' }
 const unitName = (u: RentHistoryUnit): string => (u.room ? `${u.unitName} (Zimmer)` : u.unitName)
 
 export function unitLines(report: RentHistoryReport): RentHistoryLine[] {
@@ -88,7 +89,7 @@ export function unitLines(report: RentHistoryReport): RentHistoryLine[] {
         c.garageLike ? 'ohne Bewohner' : '',
         c.rentCents !== null && !c.inSpread ? 'nicht im Abstand' : '',
       ].filter((t) => t !== '').join(', ')
-      return { rent: c.rentCents === null ? NO_VALUE : fmtEuro(c.rentCents), perM2: c.perM2Cents === null ? '' : perM2Text(c.perM2Cents), tenant: c.tenantName, note }
+      return { rent: c.rentCents === null ? NO_VALUE : fmtEuro(c.rentCents), perM2: c.perM2Cents === null ? '' : perM2Text(c.perM2Cents), tenant: c.tenantName, ref: { tenancyId: c.tenancyId, propertyId: report.propertyId, name: c.tenantName }, note }
     }),
     lastChange: lastChangeText(u.lastChange),
   }))

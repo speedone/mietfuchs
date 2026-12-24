@@ -275,7 +275,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Objekt (Haus allgemein, Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Meldungen, Arbeiten und eigene Ordner), rechts den
    Inhalt; ein Schaden oder eine Meldung, die ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters, ebenso
    unter „Forderungen“ jede Forderung gegen ihn mit Betrag, Grund und Stand. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
-   ab (ein Klick auf den Namen des Mieters öffnet sie; ein Klick auf den Namen der Wohnung öffnet deren Akte mit Mietern,
+   ab (ein Klick auf den Namen des Mieters öffnet sie, auch in den Berichten; ein Klick auf den Namen der Wohnung öffnet deren Akte mit Mietern,
    Zählern, Ausstattung und Verlauf; „Akte öffnen“ auf der Karte „Objekt“ zeigt dasselbe für das ganze Haus). Jedes Dokument und jeder Beleg bekommt eine feste Belegnummer;
    Verträge, Versicherung oder Kaufvertrag „Gilt dauerhaft“ stehen in jedem Jahr, in dem sie gelten. Die Ansichten „Nach
    Jahr“ und „Nach Art“ gelten über alle Objekte; ihre Listen sortierst du über die Spaltenköpfe, ab zehn Einträgen
