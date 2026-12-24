@@ -151,8 +151,8 @@ Route, Zahl der Migrationsschritte) und `change_log` (je Zeile Tabelle, Schlüss
   dieselbe Staffel in anderer Reihenfolge keinen Eintrag, und Antwort und Bestand laufen nie auseinander.
   `endGroup` leert zuerst `journal_current` und **wirft nie**. Vorher kosteten Anlegen und Objekt zwei Festschreibungen
   je Anfrage und verdoppelten 300 `PUT` (Durchsicht von PR #430).
-- **Ohne `journal` wird nichts erfasst** (Systemarbeit). `writeData` in index.ts reicht `journal` aus der laufenden
-  Anfrage (AsyncLocalStorage `requestScope`, nach `express.json()`, hinter multer noch einmal als Sicherung), **nur für
+- **Ohne `journal` wird nichts erfasst** (Systemarbeit). `writeData` ([dataAccess.ts](../../server/src/dataAccess.ts)) reicht `journal` aus der laufenden
+  Anfrage (AsyncLocalStorage `requestScope` in [requestContext.ts](../../server/src/requestContext.ts), nach `express.json()`, hinter multer noch einmal als Sicherung), **nur für
   POST/PUT/DELETE mit Satz**: Eine Route ohne Satz wird nicht erfasst und steht auf der Konsole. Hintergrundarbeit, die
   eine Anfrage anstößt, startet mit `requestScope.exit` (`backfillUploads`), sonst landete sie in deren Gruppe. Eine
   Anfrage ist eine Gruppe, solange keine andere dazwischen schreibt.
@@ -174,12 +174,16 @@ Route, Zahl der Migrationsschritte) und `change_log` (je Zeile Tabelle, Schlüss
   der Änderungen), `GET /api/journal/:id` (Änderungen samt `refs`, den Namen der Zeilen, auf die eine Spalte verweist;
   `collapse` fasst unverändert gelöscht-und-neu-eingefügte Zeilen zusammen, gespeichert bleibt die wirkliche Folge).
   Seite „Verlauf“ (client/src/pages/Verlauf.tsx, Feldnamen und Aufzählungen in client/src/journalView.ts).
-- **Ein Eintrag je Aktion** (Schritt 4): Jede Gruppe trägt `request_id` (Kennung der Anfrage aus index.ts). Schreibt eine
+- **Ein Eintrag je Aktion** (Schritt 4): Jede Gruppe trägt `request_id` (Kennung der Anfrage, `requestIdOf`). Schreibt eine
   Anfrage mehrmals und eine andere dazwischen (Beleg speichern, KI-Auswertung, Auswertung speichern), entstehen mehrere
   Gruppen; der Verlauf zeigt sie als einen Eintrag (`id` = jüngste, `firstId` = älteste Gruppe, `entryRows`). Routen mit
   mehr als einem `writeData` stehen mit Grund in `MULTI_WRITE_ROUTES` (journalRoutes.ts); journal-routes.test.ts zählt
   die Schreibvorgänge je Route über die Funktionen von index.ts hinweg. Der Abbruch einer KI-Auswertung schreibt im
   Kontext der ausgewerteten Anfrage (`requestScope.run`).
+- **Auslöser** (#1243): `change_groups.actor_kind` (`key`: anderes Programm mit Schlüssel, `ai`: KI) und `actor_name`; beide
+  leer heißt: der Mensch in Mietfuchs, so auch jeder ältere Eintrag. Er kommt aus dem Kontext der Anfrage (`setRequestActor` in
+  requestContext.ts), **nie aus Kopfzeile oder Rumpf**. `actor` steht in `GET /api/journal` und `/api/journal/:id` nur, wenn es
+  nicht der Mensch war. Ein Rücksprung ist eine eigene Gruppe mit eigenem Auslöser; ohne CHECK (Grund in schema.ts).
 - **Filter** in `GET /api/journal`: `from`/`to` (ISO-Zeitpunkte, `to` ausschließlich; die Oberfläche rechnet Tage in
   ihrer Zeitzone um), `kind` (Bereich aus `TABLE_KINDS`, Liste in shared/journal.ts; ein Wächter verlangt einen Bereich
   je erfasster Tabelle), `q` (LIKE in Satz und Zeilen, `%` und `_` sind Text; Groß und Klein nur bei ASCII gleich). Was

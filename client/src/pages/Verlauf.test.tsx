@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import Verlauf from './Verlauf'
 import { PropertyProvider } from '../property'
-import { changeTitle, fieldLines, formatValue, type JournalChange, type JournalDetail, type JournalGroup } from '../journalView'
+import { actorText, changeTitle, fieldLines, formatValue, type JournalChange, type JournalDetail, type JournalGroup } from '../journalView'
 
 const GROUP: JournalGroup = {
   id: 7, at: '2026-10-24T08:15:00.000Z', method: 'DELETE', route: '/api/units/:id', description: 'Wohnung gelöscht',
@@ -140,4 +140,18 @@ test('Filter nennt das Objekt beim Namen, die Einleitung folgt der Wahl', async 
   fireEvent.change(option.closest('select')!, { target: { value: 'all' } })
   expect(await screen.findByText(/Angezeigt werden die Änderungen aller Objekte\./)).toBeTruthy()
   expect(screen.queryByText(/Angezeigt werden die Änderungen dieses Objekts/)).toBeNull()
+})
+
+test('Auslöser (#1243): Ein anderes Programm und die KI stehen mit Namen da, beim Menschen nichts Neues', async () => {
+  listed = [
+    { ...GROUP, id: 9, title: 'Zahlung angelegt', actor: { kind: 'key', name: 'Ablage im Büro' } },
+    { ...GROUP, id: 8, title: 'Beleg ausgewertet', actor: { kind: 'ai', name: 'Assistent' } },
+    GROUP,
+  ]
+  render(<Verlauf />)
+  const line = async (title: string) => (await screen.findByText(title)).closest('summary')?.textContent
+  expect(await line('Zahlung angelegt')).toMatch(/\(2 Änderungen\) · Anderes Programm: Ablage im Büro$/)
+  expect(await line('Beleg ausgewertet')).toMatch(/ · KI: Assistent$/)
+  expect(await line('Wohnung gelöscht: EG links')).toMatch(/\(2 Änderungen\)$/)
+  expect(actorText({ kind: 'ai', name: ' ' })).toBe('KI')
 })

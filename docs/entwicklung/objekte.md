@@ -447,7 +447,7 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
   alle. Belege, Backup, die Gesamtsicht der Steuer (`/api/tax/overview`) und die globale Suche (`/api/search`, #1060:
   `?only=`/`?prefer=` statt `?property=`, Index in [search.ts](../../server/src/search.ts), gemerkt in Teilen je Quelle in [searchIndex.ts](../../server/src/searchIndex.ts)) sind installationsweit.
-- **Ändern und Löschen prüfen das genannte Objekt** (#692, `requireInProperty` in index.ts): `PUT` und `DELETE
+- **Ändern und Löschen prüfen das genannte Objekt** (#692, `requireInProperty` in [requestProperty.ts](../../server/src/requestProperty.ts)): `PUT` und `DELETE
   /api/<Sammlung>/:id` und `PUT /api/costItems/:id/split` lehnen mit 409 und Satz ab („Diese Wohnung gehört zu „A“, gewählt
   ist „B“. Geändert wurde nichts. Wechseln Sie zu „A“ oder laden Sie die Seite neu.“, ohne Bezeichnung „Ohne Namen“), wenn `?property=` ein anderes Objekt nennt als das des Datensatzes (Wurzel oder geerbt wie
   in `narrowToProperty`). **Ohne `?property=` gilt die Kennung allein, wie bisher**, auch bei mehreren Objekten: Skripte

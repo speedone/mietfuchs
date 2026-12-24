@@ -19,6 +19,8 @@ const columns = new Set([...schema.matchAll(/\b(?:text|integer|real|blob)\(\s*'(
 const EXCEPTIONS: Record<string, string> = {
   id: 'Kennung, steht im Verlauf nicht (HIDDEN in journalView.ts).',
   property_id: 'Verweis aufs Objekt, steht im Verlauf nicht (HIDDEN in journalView.ts).',
+  actor_kind: 'Auslöser am Eintrag selbst (change_groups, #1243), keine erfasste Tabelle; der Verlauf zeigt ihn über `actorText`.',
+  actor_name: 'Wie actor_kind.',
   next: 'Zähler der Belegnummern (serial_counter, #802), steht nicht im Verlauf (NOT_JOURNALED in server/src/db/journal.ts).',
 }
 

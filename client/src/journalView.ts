@@ -21,6 +21,7 @@ import { LABOR_35A_LABELS } from '../../shared/labor35a.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { DAMAGE_CAUSE_LABELS, DAMAGE_INSURANCE_LABELS, DAMAGE_STATUS_LABELS } from '../../shared/damages.ts'
 import { repeatOptions } from './dutyForm'
+import type { JournalActor, JournalActorKind } from '../../shared/journal.ts'
 import { reportTitle, settingsWords } from './reportViewState'
 import { VAT_STATUS_OPTIONS } from './vatSettingsForm'
 import { PAYMENT_METHOD_OPTIONS } from './paymentMethod'
@@ -46,6 +47,8 @@ export type JournalGroup = {
   // Die neueste Gruppe überhaupt (Durchsicht von PR #439, K4): Nur dann gibt es „Rückgängig …“. Der oberste Eintrag der
   // Liste ist es nicht immer, denn sie zeigt nur das gewählte Objekt.
   newest: boolean
+  // Der Auslöser (#1243), nur wenn es nicht der Mensch in Mietfuchs war.
+  actor?: JournalActor
 }
 
 export type JournalChange = {
@@ -794,5 +797,9 @@ export function journalWhen(iso: string): string {
   const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
   return `${date}, ${time} Uhr`
 }
+
+// Wer den Eintrag ausgelöst hat; beim Menschen in Mietfuchs steht nichts da.
+const ACTOR_LABELS: Record<JournalActorKind, string> = { key: 'Anderes Programm', ai: 'KI' }
+export const actorText = (actor: JournalActor): string => (actor.name.trim() ? `${ACTOR_LABELS[actor.kind]}: ${actor.name.trim()}` : ACTOR_LABELS[actor.kind])
 
 export const changesText = (n: number): string => (n === 1 ? '1 Änderung' : `${n} Änderungen`)

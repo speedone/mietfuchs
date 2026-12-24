@@ -18,7 +18,7 @@ import { NoticeBox } from '../components/Notice'
 import { useConfirm, useToast } from '../components/feedback'
 import { useOptionalProperty } from '../property'
 import {
-  changeTitle, changesText, fieldLines, journalWhen, type JournalDetail, type JournalGroup,
+  actorText, changeTitle, changesText, fieldLines, journalWhen, type JournalDetail, type JournalGroup,
 } from '../journalView'
 import {
   dropRestoreNotes, EMPTY_FILTER, fileSize, filterActive, isSnapshot, journalQuery, keepRestoreNotes, KIND_OPTIONS, readRestoreNotes,
@@ -59,10 +59,11 @@ function GroupDetails({ group, newest, onRevert }: {
   }
   return (
     <details className="border-b border-line py-2" onToggle={(e) => { if (e.currentTarget.open) load() }}>
-      <summary>
+      <summary className="wrap-anywhere">
         <span className="muted">{journalWhen(group.at)}</span>{' · '}
         <strong>{group.title}</strong>{' '}
         {group.barrier === null && <span className="muted">({changesText(group.rows)})</span>}
+        {group.actor && <span className="muted"> · {actorText(group.actor)}</span>}
         {group.revertedBy !== null && <span className="muted"> · zurückgenommen</span>}
       </summary>
       {group.barrier !== null && <p className="muted">{BARRIER_NOTE}</p>}

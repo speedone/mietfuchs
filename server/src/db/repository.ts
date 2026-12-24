@@ -1359,7 +1359,7 @@ export const smallRepairDroppedText = (tenantName: string): string =>
 // gibt es Anlegen und Ändern nur einmal, und ein Feld, das beim Anlegen anders behandelt würde
 // als beim Ändern, kann gar nicht erst entstehen.
 // Ein leeres Objekt (`''`) gibt es nicht; ohne `propertyId` im Rumpf scheitert das Anlegen am
-// Fremdschlüssel. Die Route setzt es deshalb immer (index.ts, `propertyOf`).
+// Fremdschlüssel. Die Route setzt es deshalb immer (requestProperty.ts, `propertyOf`).
 const emptyUnit = (id: string): Unit => ({ id, propertyId: '', name: '', areaM2: 0, participates: false })
 const emptyTenancy = (id: string): Tenancy => ({
   id, unitId: '', tenantName: '', persons: 1, personHistory: [], start: '', end: null,

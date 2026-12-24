@@ -36,7 +36,7 @@ import { createHash } from 'node:crypto'
 import { gte, inArray, sql } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
 import { changeGroups, changeLog } from './schema.ts'
-import { collapse, currentGroupId, groupTitle, latestBarrierId, Resolver, ROWID, type JournalSchema, type LogRow } from './journal.ts'
+import { collapse, currentGroupId, groupTitle, INSERT_CURRENT_GROUP, latestBarrierId, Resolver, ROWID, type JournalSchema, type LogRow } from './journal.ts'
 import { crossPropertyViolations, orphanPeriodKeys } from './repository.ts'
 import { heatingPlantViolations } from './heating.ts'
 import { existsIn, moveToTrash, restoreFromTrash, storeDir, trashDir, type FileStore } from '../trash.ts'
@@ -508,9 +508,7 @@ export async function applyRevert(
       if (groupId !== null) {
         // Die Gruppe des Rücksprungs gibt es, sobald er eine Zeile geändert hat; ohne Zeile (nur leere Gruppen im
         // Bereich) entsteht sie hier, damit die Markierung einen Bezug hat.
-        await tx.run(sql`INSERT INTO change_groups (id, at, method, route, description, subject_table, schema_steps, request_id)
-          SELECT group_id, at, method, route, description, subject_table, schema_steps, request_id FROM temp.journal_current
-          WHERE NOT EXISTS (SELECT 1 FROM change_groups WHERE id = (SELECT group_id FROM temp.journal_current))`)
+        await tx.run(sql.raw(INSERT_CURRENT_GROUP))
         // Was ein zurückgenommener Rücksprung zurückgenommen hatte, gilt wieder (außer es liegt selbst im Bereich).
         await tx.run(sql`UPDATE change_groups SET reverted_by = NULL WHERE reverted_by IN (SELECT id FROM change_groups WHERE id >= ${range.startId} AND id <> ${groupId})`)
         await tx.run(sql`UPDATE change_groups SET reverted_by = ${groupId} WHERE id >= ${range.startId} AND id <> ${groupId} AND reverted_by IS NULL`)
