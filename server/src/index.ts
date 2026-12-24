@@ -81,7 +81,7 @@ import { extractReadingList, listPagesOf, READING_LIST_MAX_PAGES } from './extra
 import { listOllamaModels, findOllama, defaultCandidates, pullOllamaModel } from './ai/ollama.ts'
 import { createRecommendations } from './ai/recommendations.ts'
 import { listOpenAiModels } from './ai/openai.ts'
-import { calendarFeedEnabled, calendarFeedMatches, checkKeyEnvironment, deleteKey, forgetSecretsCache, keyInfo, removeCalendarFeed, renewCalendarFeed, setKey } from './secrets.ts'
+import { archiveConnection, calendarFeedEnabled, calendarFeedMatches, checkKeyEnvironment, deleteKey, forgetSecretsCache, keyInfo, removeCalendarFeed, renewCalendarFeed, setKey } from './secrets.ts'
 import {
   SLOTS, aiFromEnv, applyAiChanges, effectiveAi, fixedFields, isExternalUrl, migrateAi,
   type MigratedSettings,
@@ -240,7 +240,7 @@ import {
 } from './relocation.ts'
 import { filesInScope, type UploadScope } from './uploadScope.ts'
 import { stockStateOf } from './db/stockCache.ts'
-import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, listedUploads, mimeTypeOf, servedTypeOf, sha256Of as sha256OfBuffer, storedTypeOf, uploadedAtOf } from './uploads.ts'
+import { BANK_FILE_TEXT, SCRIPT_REFUSAL, UPLOAD_MAX_BYTES, carriesScript, describeFile, describeFolder, hashFile, listedUploads, mimeTypeOf, servedTypeOf, sha256Of as sha256OfBuffer, storedNameOf, storedTypeOf, uploadedAtOf } from './uploads.ts'
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { roomView } from '../../shared/rooms.ts'
@@ -267,6 +267,8 @@ import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
 import { spaFallback, SPA_PATHS } from './spaFallback.ts'
 import { diskAssets, gzipAssets, packedAssets } from './clientGzip.ts'
+import { documentArchive } from './documentArchive.ts'
+import { fetchedByUpload, fetchedRows, keepFetched, type FetchedDocument } from './db/fetchedDocuments.ts'
 import { forgetUpload, placeUpload, recordIfMissing, recordUpload, rowOf, uploadRows, type Placement, type UploadRow } from './db/uploads.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -392,16 +394,13 @@ const filesOf = (req: Request): Record<string, Express.Multer.File[]> =>
 const diskStore = multer.diskStorage({
   destination: UPLOAD_DIR,
   filename: (req, file, cb) => {
-    // NFC: macOS liefert „ü“ gern zerlegt als „u“ plus Trema, das der Filter sonst zerschnitte
-    const safe = file.originalname.normalize('NFC').replace(/[^\w.\-äöüÄÖÜß]/g, '_')
-    cb(null, `${Date.now()}_${safe}`)
+    cb(null, storedNameOf(file.originalname, Date.now()))
   },
 })
 const memoryStore = multer.memoryStorage()
 // Seitenbilder und das XML einer E-Rechnung aus einem PDF (#189) braucht nur die Auswertung: Arbeitsspeicher, nie der Ordner.
 const IN_MEMORY_FIELDS = new Set(['pages', 'eInvoiceXml'])
 const storageFor = (file: Express.Multer.File): multer.StorageEngine => (IN_MEMORY_FIELDS.has(file.fieldname) ? memoryStore : diskStore)
-const UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 // Die Routen, auf denen ein Beleg eine E-Rechnung als XML-Datei sein darf (#189). Die Heizrouten nicht: Dort liest nur die KI.
 const E_INVOICE_XML_ROUTES = new Set(['/api/upload', '/api/intake', '/api/extract'])
 const upload = multer({
@@ -460,7 +459,6 @@ const checkPageSizes = (req: Request, res: Response, next: NextFunction): void =
 // Kontoauszüge gehören in den Reiter „Kontoauszug“ des Mietkontos (#188): Bankdaten gehen nie an eine KI. Vor jeder Prüfung und Auswertung
 // erkannt am Inhalt (`looksLikeBankFile`), nicht am Namen; die Datei, die multer schon abgelegt hat, wird sofort wieder
 // gelöscht, im Belegordner bleibt nichts.
-const BANK_FILE_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug“ ein.'
 async function refuseBankFile(req: Request, res: Response, next: NextFunction): Promise<void> {
   const file = storedUpload(req.file ?? filesOf(req).file?.[0])
   if (!file) return next()
@@ -613,6 +611,7 @@ const OPEN_WITH_HERE = 'Womit sich Mietfuchs beim Start öffnet, legen Sie nur a
 const AT_THIS_COMPUTER: [RegExp, string][] = [
   [/^\/api\/quit$/, 'Beenden geht nur am Rechner, auf dem Mietfuchs läuft.'],
   [/^\/api\/ai\/(key|consent)(\/|$)/, 'KI-Schlüssel und Zustimmungen ändern Sie nur am Rechner, auf dem Mietfuchs läuft.'],
+  [/^\/api\/document-archive\/connection(\/|$)/, 'Die Verbindung zu Paperless-ngx ändern Sie nur am Rechner, auf dem Mietfuchs läuft.'],
 ]
 const UPDATE_CHECK_HERE = 'Die Update-Prüfung schalten Sie nur am Rechner ein oder aus, auf dem Mietfuchs läuft.'
 app.use((req, res, next) => {
@@ -6672,6 +6671,12 @@ app.get('/api/uploads', async (req, res) => {
   const links = await readData((db) => onDataState(db, 'uploadLinks', () => uploadLinks(db))).catch(() => new Map<string, UploadLinks>())
   const loanLinks = await readData((db) => onDataState(db, 'loanLinks', () => loanLinksByFile(db))).catch(() => new Map<string, UploadLoanLink[]>())
   const loanFiles = new Map([...loanLinks].map(([file, list]) => [file, new Set(list.flatMap((l) => l.propertyIds))]))
+  const origins = await readData((db) => onDataState(db, 'fetchedByUpload', () => fetchedByUpload(db))).catch(() => new Map<string, FetchedDocument>())
+  const archiveUrl = archiveConnection()?.url ?? null
+  const originOf = (file: string): Pick<UploadEntry, 'archive'> => {
+    const d = origins.get(file)
+    return d ? { archive: { title: d.title, url: archiveUrl && `${archiveUrl}/documents/${d.documentId}`, matched: d.outcome === 'matched' } } : {}
+  }
   const property = typeof req.query.property === 'string' && req.query.property !== '' ? req.query.property : null
   const scope: UploadScope | null = req.query.unlinked === '1' ? { kind: 'unlinked', ...(property !== null ? { propertyId: property } : {}) }
     : property !== null ? { kind: 'property', propertyId: property } : null
@@ -6683,7 +6688,7 @@ app.get('/api/uploads', async (req, res) => {
     names = all.filter((name) => only.has(name))
   }
   const list: UploadEntry[] = describeFolder(UPLOAD_DIR, rows ?? new Map<string, UploadRow>(), names)
-    .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS), ...(loanLinks.has(u.file) ? { atLoan: true, loanLinks: loanLinks.get(u.file) ?? [] } : {}) }))
+    .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS), ...originOf(u.file), ...(loanLinks.has(u.file) ? { atLoan: true, loanLinks: loanLinks.get(u.file) ?? [] } : {}) }))
   // Ohne den Kontext der Anfrage: Das Nachtragen ist Systemarbeit und kein Schritt im Verlauf.
   if (rows && list.some((u) => !u.sha256)) requestScope.exit(() => void backfillUploads())
   // `?fields=coverage` (#1079): nur Datei und gebuchte Positionen, für „Belege vollständig“ der Übersicht aller Objekte
@@ -6726,6 +6731,41 @@ function backfillUploads(): Promise<void> {
   })()
   return backfillRunning
 }
+
+// ---------- Belege aus Paperless-ngx (#1246) ----------
+// Die Regeln stehen in documentArchive.ts. Der Lauf schreibt neben der Anfrage und nennt dem Verlauf deshalb selbst, was
+// er tut; `requestScope.exit` nimmt ihm die Anfrage, sonst zählte das Nachtragen der Prüfsummen zu ihr.
+const ARCHIVE = documentArchive({
+  uploadDir: UPLOAD_DIR,
+  read: (work) => readData(work),
+  write: (work, meta) => onDatabase((opened) => opened.write(work, meta)),
+  completeHashes: () => backfillUploads(),
+  blocked: () => (shuttingDown ? SHUTTING_DOWN : restoreRunning ? 'Gerade wird ein Stand eingespielt. Bitte holen Sie die Belege danach.' : movedNow() ? 'Diese Daten sind ins Programmfenster umgezogen.' : null),
+})
+app.get('/api/document-archive', async (_req, res) => res.json(await ARCHIVE.view()))
+app.put('/api/document-archive/connection', async (req, res) => {
+  const { url, token } = bodyObject(req)
+  await ARCHIVE.connect(url, token)
+  res.json(await ARCHIVE.view())
+})
+app.delete('/api/document-archive/connection', async (_req, res) => {
+  ARCHIVE.disconnect()
+  res.json(await ARCHIVE.view())
+})
+app.get('/api/document-archive/tags', async (_req, res) => res.json(await ARCHIVE.tags()))
+app.put('/api/document-archive', async (req, res) => {
+  await ARCHIVE.choose(bodyObject(req))
+  res.json(await ARCHIVE.view())
+})
+app.get('/api/document-archive/waiting', async (req, res) => res.json({ count: await ARCHIVE.waiting(req.query.again === '1') }))
+app.post('/api/document-archive/fetch', async (req, res) => {
+  requestScope.exit(() => ARCHIVE.start({ again: bodyObject(req).again === true }))
+  res.status(202).json(await ARCHIVE.view())
+})
+app.delete('/api/document-archive/fetch', async (_req, res) => {
+  ARCHIVE.cancel()
+  res.json(await ARCHIVE.view())
+})
 
 // Objekt, Jahr und Rechnungsdatum eines Belegs ändern (#170, Posteingang). Zugeordnet wird einer
 // Position weiterhin über die Position (`PUT /api/costItems/:id` mit `invoiceFile`).
@@ -7500,6 +7540,8 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   const locked = await lockedNow()
   // Die nächste freie Belegnummer von jetzt (#802, Durchsicht Daten D1); danach gilt das Größere.
   const serials = await serialNow()
+  // Eine Vorversion tauscht nur die Datenbank: Was seither aus Paperless-ngx kam, bleibt bekannt (`keepFetched`)
+  const fetched = barrier === 'priorVersion' ? await fetchedNow() : []
   const offen = database
   database = null
   if (offen) {
@@ -7570,7 +7612,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
       notes: [], protocol: null, database,
     }
     await markBarrier(barrier, at, barrierText)
-    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepSerials(serials), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepSerials(serials), ...await keepFetchedAfter(fetched), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
   }
 
   // Fall 2: neu aufbauen. Scheitert er, ist nichts verloren - die wiederhergestellte db.json
@@ -7635,6 +7677,24 @@ async function keepSerials(floor: number): Promise<string[]> {
     return []
   } catch (err) {
     return [`Die Belegnummern ließen sich nach dem Einspielen nicht angleichen: ${messageOf(err)}`]
+  }
+}
+
+// Die Dokumente aus Paperless-ngx beim Einspielen einer Vorversion (#1246, Muster wie die Belegnummern). Wirft nie.
+async function fetchedNow(): Promise<FetchedDocument[]> {
+  try {
+    return await stockDatabase()?.read(fetchedRows) ?? []
+  } catch (err) {
+    console.error(`Die Liste der Dokumente aus Paperless-ngx ließ sich vor dem Einspielen nicht lesen: ${messageOf(err)}`)
+    return []
+  }
+}
+async function keepFetchedAfter(rows: FetchedDocument[]): Promise<string[]> {
+  try {
+    if (rows.length > 0) await database?.write((db) => keepFetched(db, rows))
+    return []
+  } catch (err) {
+    return [`Welche Dokumente aus Paperless-ngx schon geholt sind, ließ sich nicht übernehmen: ${messageOf(err)}`]
   }
 }
 
@@ -9782,6 +9842,11 @@ if (!MOVED_AWAY) {
   await checkPriorVersion()
   // Testgriff NKA_TEST_PRIOR_INTERVAL_MS: ein kurzer Takt für den Test der Hintergrundarbeit
   setInterval(() => void checkPriorVersion(true), Number(process.env.NKA_TEST_PRIOR_INTERVAL_MS) || PRIOR_CHECK_INTERVAL_MS).unref()
+  // Paperless-ngx (#1246): kurz nach dem Start, denn viele lassen Mietfuchs nur eine halbe Stunde laufen, dann stündlich.
+  // Testgriff NKA_TEST_ARCHIVE_INTERVAL_MS: beides in diesem Takt
+  const archiveEvery = Number(process.env.NKA_TEST_ARCHIVE_INTERVAL_MS) || null
+  setTimeout(() => ARCHIVE.tick(), archiveEvery ?? 20_000).unref()
+  setInterval(() => ARCHIVE.tick(), archiveEvery ?? 3_600_000).unref()
 }
 
 // Jetzt erst gilt der Start als gelungen: Meldung, Browser und die Anfragen, die gewartet haben.
