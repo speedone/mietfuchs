@@ -8,14 +8,17 @@
 //   Nr. 3, Stand 06/2026; OLG Frankfurt, 17 UKl 1/25, zu Kontoüberziehungen, nicht rechtskräftig. Rechnet eine Bank taggenau
 //   durch 360, sind die Zinsen gut 1 % höher; taggenau durch 365 ergibt fast dasselbe. Der letzte Februartag zählt als 30.
 // - **Monatlich nachträglich**, die Tilgung mindert die Schuld sofort. Zinsen werden je Rate einmal kaufmännisch auf den Cent
-//   gerundet, der Bruchteil verfällt. Vierteljährliche Raten oder spätere Verrechnung bildet das nicht ab.
+//   gerundet, der Bruchteil verfällt. Eine spätere Verrechnung bildet das nicht ab.
 // - Vor der ersten vollen Rate sind monatlich nur die Zinsen fällig. Ohne deren Tag liegen die Raten am Monatsende, die
 //   erste volle nach einem ganzen Monat (`monthEndAssumed`).
 // - Sondertilgung, Zuschuss und Ablösung mindern die Schuld an ihrem Tag, die Rate bleibt und die Laufzeit wird kürzer (für
 //   Teilrückzahlungen ebenso KfW a. a. O., Nr. 5 Abs. 3: Anrechnung auf die zuletzt fälligen Raten).
 // - Die Rate zählt im Jahr ihrer Fälligkeit, ohne Verschiebung am Wochenende. Nach dem Ende der Zinsbindung ohne neue Stufe
 //   ist der Zins unbekannt, dann gibt es keine Zahl.
-// Nicht abgebildet: Auszahlung in Teilen, Bereitstellungszinsen, veränderlicher Zins, Gebühren, Disagio.
+// - Eine Ablösung bis 2 % neben der geschätzten Restschuld löst das Darlehen ganz ab: Die Schätzung liegt daneben, nicht die
+//   Eingabe. Der eingetragene Betrag bleibt stehen, die Differenz steht eigens dabei.
+// - Ausdrücklich 0 % wird gerechnet (Familiendarlehen), ein fehlender Zins nicht.
+// Nicht abgebildet: vierteljährliche oder jährliche Raten, Auszahlung in Teilen, Bereitstellungszinsen, veränderlicher Zins, Gebühren, Disagio.
 import type { Loan, LoanRepayment, LoanRepaymentKind, LoanTerm, LoanYear } from './types.ts'
 
 // `payoff`: Ablösung durch ein neues Darlehen, mindert die Schuld ohne Geldabfluss
@@ -32,7 +35,6 @@ export type LoanEstimateReason =
   | 'missingRate'
   | 'missingPayment'
   | 'missingKind'
-  | 'zeroRate'
   // Die Rate deckt die Zinsen nicht, oder nur die Zinsen: Die Schuld sinkt nie.
   | 'paymentBelowInterest'
   | 'neverRepaid'
@@ -40,6 +42,10 @@ export type LoanEstimateReason =
   // Tilgung laut Bank höher als die Schuld; Restschuld laut Bank nach dem Ende des Darlehens
   | 'bankMismatch'
   | 'balanceAfterEnd'
+
+// `settled`: abgelöst, höchstens 2 % neben der Schätzung. `partial`: mehr darunter, das Darlehen läuft weiter. `excess`: mehr
+// darüber, die Schuld ist null, aber Betrag oder Konditionen passen nicht zusammen
+export type LoanPayoffResult = 'settled' | 'partial' | 'excess'
 
 export type LoanEstimateYear =
   | { year: number; source: 'none'; reason: LoanEstimateReason }
@@ -59,7 +65,12 @@ export type LoanEstimateYear =
       finalCents: number
       extraCents: number
       grantCents: number
+      // Ablösung, wie eingetragen. `payoffDifferenceCents`: was davon über (+) oder unter (-) der geschätzten Schuld liegt,
+      // die sie auf null setzt; bei `partial` 0, der Rest steht dann in der Restschuld. Es gilt:
+      // Schuld am Anfang = Tilgung + Sondertilgung + Zuschuss + Ablösung - Differenz + Restschuld
       payoffCents: number
+      payoffDifferenceCents: number
+      payoffResult: LoanPayoffResult | null
       balanceCents: number
     }
 
@@ -72,6 +83,9 @@ const roundDiv = (n: bigint, d: bigint): number => Number((2n * n + d) / (2n * d
 const lastDayOf = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate()
 const pad = (n: number): string => String(n).padStart(2, '0')
 const yearOfIso = (iso: string): number => Number(iso.slice(0, 4))
+
+const payoffResult = (balance: number, paid: number): LoanPayoffResult =>
+  Math.abs(paid - balance) * 50 <= balance ? 'settled' : paid < balance ? 'partial' : 'excess'
 
 type Debt = { balance: number; accrued: bigint; at: number; basisYear: number | null }
 type State = { debt: Debt } | { reason: LoanEstimateReason }
@@ -118,7 +132,7 @@ function estimator(loan: LoanEstimateInput) {
   const repayments = loan.repayments
     .filter((r) => loan.paidOutOn === null || r.date >= loan.paidOutOn)
     .map((r) => ({ ...r, index: dayIndex(r.date), year: yearOfIso(r.date) }))
-    .sort((a, b) => a.index - b.index)
+    .sort((a, b) => a.index - b.index || Number(a.kind === 'payoff') - Number(b.kind === 'payoff'))
 
   const stageAt = (day: number) => {
     const i = terms.findLastIndex((s) => s.from <= day)
@@ -132,7 +146,6 @@ function estimator(loan: LoanEstimateInput) {
       const { t, until, next } = stageAt(debt.at + 1)
       if (until <= debt.at) throw new Stop('fixedRateEnded')
       if (t.rateMilli === null) throw new Stop('missingRate')
-      if (t.rateMilli === 0) throw new Stop('zeroRate')
       const upTo = Math.min(to, next - 1, until)
       debt.accrued += BigInt(debt.balance) * BigInt(t.rateMilli) * BigInt(upTo - debt.at)
       debt.at = upTo
@@ -160,12 +173,13 @@ function estimator(loan: LoanEstimateInput) {
 
   // Rechnet ein Jahr bis `until` und führt `debt` weiter. Am selben Tag kommt die Rate vor der Sondertilgung.
   const runYear = (debt: Debt, year: number, until: string) => {
-    const sum = { interestCents: 0, principalCents: 0, finalCents: 0, extraCents: 0, grantCents: 0, payoffCents: 0 }
+    const sum = { interestCents: 0, principalCents: 0, finalCents: 0, extraCents: 0, grantCents: 0, payoffCents: 0, payoffDifferenceCents: 0 }
+    let payoff: LoanPayoffResult | null = null
     const events: { index: number; order: number; run: () => void }[] = []
     const endsNow = end !== null && end.year === year && end.date <= until
     for (let month = 1; month <= 12; month++) {
       const index = payIndex(year, month)
-      if (payDate(year, month) > until || (payout !== null && index <= payout) || (endsNow && index >= end.index)) continue
+      if (payDate(year, month) > until || (payout !== null && index <= payout) || (endsNow && index > end.index)) continue
       events.push({ index, order: 0, run: () => {
         accrue(debt, index)
         const interest = takeInterest(debt)
@@ -179,6 +193,17 @@ function estimator(loan: LoanEstimateInput) {
       if (r.year !== year || r.date > until) continue
       events.push({ index: r.index, order: 1, run: () => {
         accrue(debt, r.index)
+        if (r.kind === 'payoff') {
+          payoff = payoffResult(debt.balance, r.amountCents)
+          sum.payoffCents += r.amountCents
+          if (payoff === 'partial') debt.balance -= r.amountCents
+          else {
+            sum.payoffDifferenceCents += r.amountCents - debt.balance
+            sum.interestCents += takeInterest(debt)
+            debt.balance = 0
+          }
+          return
+        }
         const cents = Math.min(debt.balance, r.amountCents)
         sum[`${r.kind}Cents`] += cents
         debt.balance -= cents
@@ -194,7 +219,7 @@ function estimator(loan: LoanEstimateInput) {
       } })
     }
     for (const e of events.sort((a, b) => a.index - b.index || a.order - b.order)) e.run()
-    return sum
+    return { ...sum, payoffResult: payoff }
   }
 
   // Stand am 31.12. mit der Restschuld der Bank. Die Zinsen seit der letzten Rate laufen noch auf, dazwischen gezahlte
@@ -229,21 +254,26 @@ function estimator(loan: LoanEstimateInput) {
       let entry: LoanEstimateYear = { year, source: 'none', reason: 'beforePayout' }
       if (started) {
         const before = 'debt' in state ? state.debt.balance : null
-        let done: LoanEstimateYear | null = null
+        const done: LoanEstimateYear[] = []
         state = guarded(() => {
           if (!('debt' in state)) return state
           // `debt` wird fortgeschrieben, `state` bleibt bei einem Abbruch nicht halb gerechnet stehen
           const debt = { ...state.debt }
           const sum = runYear(debt, year, stop)
-          done = { year, source: 'estimate', until: stop === yearEnd ? null : stop, basisYear: debt.basisYear, ...sum, balanceCents: debt.balance }
+          done.push({ year, source: 'estimate', until: stop === yearEnd ? null : stop, basisYear: debt.basisYear, ...sum, balanceCents: debt.balance })
           return { debt }
         })
-        entry = done ?? { year, source: 'none', reason: 'reason' in state ? state.reason : 'missingRate' }
+        entry = done[0] ?? { year, source: 'none', reason: 'reason' in state ? state.reason : 'missingRate' }
         // Nach dem Ende des Darlehens fließt nichts mehr, auch wenn sich die Jahre davor nicht rechnen ließen
         if (end !== null && end.year === year && end.date <= stop && 'reason' in state) state = { debt: { balance: 0, accrued: 0n, at: end.index, basisYear: null } }
         if (given && given.balanceCents !== null) state = fromBank(year, given.balanceCents)
         else if (given && given.principalCents !== null && before !== null && (end === null || end.year > year)) {
-          const rest = before - given.principalCents - repayments.filter((r) => r.year === year).reduce((a, r) => a + r.amountCents, 0)
+          const inYear = repayments.filter((r) => r.year === year)
+          const owed = inYear.reduce((a, r) => (r.kind === 'payoff' ? a : a - r.amountCents), before - given.principalCents)
+          const paid = inYear.reduce((a, r) => (r.kind === 'payoff' ? a + r.amountCents : a), 0)
+          // Ob das Darlehen abgelöst ist, sagt der Tag der Ablösung; `owed` enthält auch die Raten nach einer Teilablösung.
+          const result = (entry.source === 'estimate' ? entry.payoffResult : null) ?? payoffResult(owed, paid)
+          const rest = paid > 0 && owed >= 0 && (result !== 'partial' || paid >= owed) ? 0 : owed - paid
           state = rest < 0 ? { reason: 'bankMismatch' } : fromBank(year, rest)
         }
       }
