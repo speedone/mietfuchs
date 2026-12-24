@@ -11,17 +11,18 @@ import Table from '../components/Table'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { historyKey, historyTableSpec } from '../maintenanceTable'
 import { usePinned, useTableView } from '../useTableView'
-import type { CostItem, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
-import { damageMenu, damageRows, type DamageAction } from '../damageForm'
+import type { CostItem, CustomReminder, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
+import { damageMenu, damageRows, openReminderLines, type DamageAction } from '../damageForm'
 import { historyRows, type HistoryRow } from '../maintenanceView'
 import { isRequest } from '../../../shared/damages.ts'
 import { PlaceName } from '../tenancyFileContext'
 import { workRows } from '../workForm'
 
 const NO_PINS: readonly string[] = []
+const NO_REMINDERS: readonly CustomReminder[] = []
 const NO_TENANCIES: readonly Pick<Tenancy, 'id' | 'tenantName'>[] = []
 
-export default function WartungErledigt({ works, damages, units, equipment, costItems, tenancies = NO_TENANCIES, pins = NO_PINS, jump = null, onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageDone, onDamageDocument, onCosts }: {
+export default function WartungErledigt({ works, damages, units, equipment, costItems, tenancies = NO_TENANCIES, reminders = NO_REMINDERS, pins = NO_PINS, jump = null, onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageReminder, onDamageDone, onDamageDocument, onOpenReminder, onCosts }: {
   works: readonly WorkEntry[]
   damages: readonly Damage[]
   units: readonly Pick<Unit, 'id' | 'name'>[]
@@ -29,6 +30,9 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   costItems: readonly Pick<CostItem, 'id' | 'amountCents' | 'vendor'>[]
   // Mieter für Suche, Druck und Datei (#1125)
   tenancies?: readonly Pick<Tenancy, 'id' | 'tenantName'>[]
+  // Eigene Termine (#1224): Die offenen stehen an ihrer Meldung oder ihrem Schaden
+  reminders?: readonly CustomReminder[]
+  onOpenReminder?: (reminderId: string) => void
   // Eben Gespeichertes und das Ziel eines Sprungs bleiben zu sehen
   pins?: readonly string[]
   jump?: { key: string } | null
@@ -39,13 +43,14 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   onWorkDocument: (work: WorkEntry) => void
   onEditDamage: (damage: Damage) => void
   onDamageWork: (damage: Damage) => void
+  onDamageReminder: (damage: Damage) => void
   onDamageDone: (damage: Damage) => void
   onDamageDocument: (damage: Damage) => void
   // „Kosten je Wohnung“ ist seit #1128 ein Bericht der Seite „Berichte“; ohne Navigation (Seitentests) fehlt der Knopf.
   onCosts?: () => void
 }) {
   const rows = useMemo(() => historyRows(workRows(works, units, equipment, costItems), damageRows(damages, units, equipment, works, costItems)), [works, damages, units, equipment, costItems])
-  const spec = useMemo(() => historyTableSpec({ works, costs: costItems, tenancies }), [works, costItems, tenancies])
+  const spec = useMemo(() => historyTableSpec({ works, costs: costItems, tenancies, reminders }), [works, costItems, tenancies, reminders])
   const view = useTableView({ id: 'erledigt', rows, spec })
   usePinned(view, pins)
   const { show } = view
@@ -94,6 +99,9 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
           {r.damage.reportedBy && <p className="muted m-0">{`gemeldet von ${r.damage.reportedBy}`}</p>}
           {r.damage.contractor && <p className="muted m-0">{`beauftragt: ${r.damage.contractor}`}</p>}
           {!isRequest(r.damage) && <p className="muted m-0">{`Ursache: ${r.cause}`}</p>}
+          {openReminderLines(r.damage.id, reminders).map((t) => (onOpenReminder
+            ? <p key={t.id} className="m-0"><button type="button" className="btn small ghost" onClick={held(() => onOpenReminder(t.id))}>{`Termin: ${t.text}`}</button></p>
+            : <p key={t.id} className="muted m-0">{`Termin: ${t.text}`}</p>))}
         </td>
         <td data-label="Wo"><PlaceName unitId={r.damage.unitId} propertyId={r.damage.propertyId} text={r.where} /></td>
         <td data-label="Stand">{r.status}</td>
@@ -104,7 +112,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
           </button>
           {' '}
           <ActionMenu context={r.damage.title} items={damageMenu(r.damage)}
-            onSelect={(id: DamageAction) => held(() => (id === 'work' ? onDamageWork(r.damage) : id === 'done' ? onDamageDone(r.damage) : onDamageDocument(r.damage)))()} />
+            onSelect={(id: DamageAction) => held(() => (id === 'work' ? onDamageWork(r.damage) : id === 'reminder' ? onDamageReminder(r.damage) : id === 'done' ? onDamageDone(r.damage) : onDamageDocument(r.damage)))()} />
         </td>
       </tr>
     )

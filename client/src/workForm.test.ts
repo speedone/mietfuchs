@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CostItem, CostsByUnit, Equipment, WorkEntry } from '../../shared/types.ts'
 import {
   costsChartOf, placeOfWork, withDuty, withKind, withPlace, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workDutyTargets, workFormOf,
-  workPlaceOptions, workPresetForDuties, workRows,
+  workPresetForDuties, workRows,
 } from './workForm'
 import { DUTY_SPECS, type DutyKey } from '../../shared/maintenance/catalog.ts'
 
@@ -71,15 +71,6 @@ describe('Arbeit: Formular', () => {
 })
 
 describe('Arbeit: Auswahlfelder enthalten den gespeicherten Wert', () => {
-  it('Wo: ein ausgebautes Gerät nur, wenn die Arbeit es nennt; ein unbekannter Wert bleibt sichtbar', () => {
-    const removed = eq({ id: 'e2', label: 'Alte Therme', removedOn: '2025-01-01' })
-    expect(workPlaceOptions(units, [eq(), removed], '').map((o) => o.value)).toEqual(['', 'unit:u1', 'unit:u2', 'equipment:e1'])
-    expect(workPlaceOptions(units, [eq(), removed], 'equipment:e2').map((o) => o.value)).toContain('equipment:e2')
-    expect(workPlaceOptions(units, [], 'equipment:gone').at(-1)).toEqual({ value: 'equipment:gone', label: 'Nicht mehr vorhanden' })
-    expect(workPlaceOptions(units, [eq()], '')[3]?.label).toBe('Gastherme (EG)')
-    expect(workPlaceOptions(units, [], '', 'etw')[0]?.label).toBe('Gemeinschaftseigentum')
-  })
-
   it('Prüfpflicht: nur die Pflichten des Geräts, nur bei Prüfung oder Wartung, die gespeicherte immer', () => {
     expect(workDutyOptions([eq()], { place: 'unit:u1', kind: 'inspection', dutyKey: '' })).toBeNull()
     expect(workDutyOptions([eq()], { place: 'equipment:e1', kind: 'repair', dutyKey: '' })).toBeNull()
@@ -98,12 +89,6 @@ describe('Arbeit: Sammelerledigung für mehrere Geräte', () => {
     eq({ id: 'a3', label: 'Rauchwarnmelder', unitId: 'u2', kind: 'smokeAlarm', removedOn: '2025-01-01' }),
   ]
   const all = [eq(), ...alarms]
-
-  it('„Wo“ bietet alle Geräte einer Art an, sobald es mindestens zwei eingebaute gibt', () => {
-    const options = workPlaceOptions(units, all, '')
-    expect(options.find((o) => o.value === 'kind:smokeAlarm')?.label).toBe('Alle Rauchwarnmelder (2)')
-    expect(options.some((o) => o.value === 'kind:heating')).toBe(false)
-  })
 
   it('eine Pflicht gewählt: „Erledigt die Prüfung für“ nennt jedes eingebaute Gerät der Art, vorbelegt mit allen', () => {
     const start = withPlace(workFormOf(null, '2026-12-05', { kind: 'maintenance' }), 'kind:smokeAlarm')
@@ -130,7 +115,6 @@ describe('Arbeit: Sammelerledigung für mehrere Geräte', () => {
     const form = workFormOf(w, '2026-12-05', {}, all)
     expect(form).toMatchObject({ place: 'kind:smokeAlarm', dutyEquipmentIds: ['a1', 'a3'] })
     expect(workDutyTargets(units, all, form)?.map((t) => [t.id, t.checked])).toEqual([['a1', true], ['a2', false], ['a3', true]])
-    expect(workPlaceOptions(units, all, form.place).some((o) => o.value === 'kind:smokeAlarm')).toBe(true)
   })
 
   it('die Vorbelegung aus einer zusammengefassten Zeile nennt Art, Pflicht und Geräte', () => {

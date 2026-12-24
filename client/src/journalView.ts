@@ -638,6 +638,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   // #982: an der Kleinreparatur ist der Tag der Zahlung der des Mieters.
   cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
   cost_item_commercial_share: { mode: 'Vorwegabzug als' },
+  custom_reminders: { damage_id: 'Zur Meldung oder zum Schaden' },
   contractors: { name: 'Name' },
   damages: { contractor: 'Beauftragt', title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis', kind: 'Art' },
   free_letter_templates: { name: 'Name', subject: 'Betreff', body: 'Text' },

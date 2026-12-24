@@ -15,10 +15,11 @@ import { COMMUNITY_INVOICE_NOTE } from '../workInvoice'
 import { useSaving } from '../useSaving'
 import {
   WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workDutyTargets, workFormOf, workKindLabel, renewalHint, withDuty,
-  withKind, withPlace, workPlaceOptions, renewableEquipment, workContractors, type WorkField, type WorkPreset,
+  withKind, withPlace, renewableEquipment, workContractors, type WorkField, type WorkPreset,
 } from '../workForm'
 import { isDamageClosed } from '../../../shared/damages.ts'
 import { isWorkKind } from '../../../shared/works.ts'
+import { deviceHint, placeChoice, whereHint } from '../placeChoice'
 import { claimCaseOfWork, claimOffer, claimStart } from '../claimStart'
 import { unitOfPlace } from '../damageForm'
 import AttachedDocuments from './AttachedDocuments'
@@ -28,6 +29,7 @@ import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field, { FieldMessage } from './Field'
+import PlaceFields from './PlaceFields'
 
 export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf der Seite Kosten oder über den Beleg im Eingang; hier verknüpfen Sie ihn nur. So zählt er einmal, in Abrechnung, Steuer und „Kosten je Wohnung“.'
 
@@ -66,7 +68,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const toast = useToast()
   const confirm = useConfirm()
   const creating = work === null
-  const places = workPlaceOptions(units, equipment, form.place, useOptionalProperty()?.property?.kind)
+  const places = placeChoice(units, equipment, form.place, useOptionalProperty()?.property?.kind, true)
   const duties = workDutyOptions(equipment, form)
   const targets = workDutyTargets(units, equipment, form)
   const damageChoices = damages.length > 0 || form.damageId !== '' ? workDamageOptions(damages, form.damageId) : null
@@ -180,14 +182,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
             <input type="date" value={form.doneOn} onChange={(e) => setForm({ ...form, doneOn: e.target.value })} />
           </Field>
         </div>
-        <Field label="Wo">
-          <select value={form.place} onChange={(e) => {
-            const v = places.find((o) => o.value === e.target.value)?.value
-            if (v !== undefined) setForm(withPlace(form, v))
-          }}>
-            {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </Field>
+        <PlaceFields choice={places} onChange={(place) => setForm(withPlace(form, place))} whereHint={whereHint(form.kind, places, equipment)} deviceHint={deviceHint(form.kind, form.place)} />
         {renewalHint(form) && (
           <div className="flex flex-wrap gap-2 items-baseline">
             <p className="muted m-0">{renewalHint(form)}</p>

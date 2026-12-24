@@ -272,7 +272,7 @@ export default function Muster() {
         works={WORK_SAMPLE} costItems={[{ id: 'c1', amountCents: 42000, vendor: 'Glaserei Klar' }]}
         onNewWork={() => toast('Arbeit anlegen geöffnet.')} onNewDamage={() => toast('Schaden anlegen geöffnet.')}
         onEditWork={() => toast('Arbeit geöffnet.')} onWorkDocument={() => toast('Dokument anlegen geöffnet.')}
-        onEditDamage={() => toast('Schaden geöffnet.')} onDamageWork={() => toast('Arbeit anlegen geöffnet.')} onDamageDone={() => toast('Meldung erledigt.')}
+        onEditDamage={() => toast('Schaden geöffnet.')} onDamageWork={() => toast('Arbeit anlegen geöffnet.')} onDamageReminder={() => toast('Termin anlegen geöffnet.')} onDamageDone={() => toast('Meldung erledigt.')}
         onDamageDocument={() => toast('Dokument anlegen geöffnet.')} onCosts={() => toast('Kosten je Wohnung geöffnet.')} />
 
       <Card title="Seitenfenster" aside={<button className="btn secondary" onClick={() => { setDrawerForm({ name: '' }); setOpen(true) }}>+ Muster anlegen</button>}>

@@ -384,12 +384,14 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0171_einwendungen': '178b7c69df02fb1fc59979705943567df2882601c823de3c088db9f968c66cf7',
   // Vermieter auf Berichten und Listen (#1223): ein Schalter in den Einstellungen, NULL heißt nein.
   '0172_vermieter_auf_blaettern': 'ec6d6fa137f196408977be91119618b22a36828687ebe4b50d20cd863d306ac1',
+  // Termin zu Meldung oder Schaden (#1224): eine Spalte an `custom_reminders` samt Index, ohne Fremdschlüssel.
+  '0173_termin_meldung': '44d72542119df5b4d88cb93bf3a5fea51b9dce0dbfdea07ba3b347e2c6002974',
   // Eigene Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225): zwei eigene Tabellen.
-  '0173_eigene_texte': '1a50c47ceb9e46a456c97748603ced6924bd11543dd87ef297ef64ee1bd993d4',
+  '0174_eigene_texte': '1a50c47ceb9e46a456c97748603ced6924bd11543dd87ef297ef64ee1bd993d4',
   // Freie Briefe (#1226): Vorlagen und abgelegte Briefe, zwei eigene Tabellen.
-  '0174_freie_briefe': 'f872b2de43cdc69a7f1daa2fb8668c03a4c054b16b307b5b0ea2ec141b4360d3',
+  '0175_freie_briefe': 'f872b2de43cdc69a7f1daa2fb8668c03a4c054b16b307b5b0ea2ec141b4360d3',
   // Dienstleister (#901): eigene Tabelle und die Spalte „Beauftragt“ am Schaden.
-  '0175_dienstleister': 'a4309e49d91ad98e9eb29662e47067687e151f6bd30da28d80445eda21e37dd1',
+  '0176_dienstleister': 'a4309e49d91ad98e9eb29662e47067687e151f6bd30da28d80445eda21e37dd1',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

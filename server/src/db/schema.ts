@@ -3655,11 +3655,15 @@ export const customReminders = sqliteTable(
     repeatMonths: integer('repeat_months'),
     note: text('note'),
     doneOn: text('done_on'),
+    // Meldung oder Schaden, für den der Termin steht (#1224). Bewusst ohne Fremdschlüssel (`ALTER TABLE ADD` verlöre
+    // `ON DELETE`): `detachDamages` leert ihn, `reminderViolations` prüft das Objekt.
+    damageId: text('damage_id'),
   },
   (t) => [
     index('custom_reminders_property_idx').on(t.propertyId),
     index('custom_reminders_unit_idx').on(t.unitId),
     index('custom_reminders_equipment_idx').on(t.equipmentId),
+    index('custom_reminders_damage_idx').on(t.damageId),
     check('custom_reminders_title_valid', sql.raw(`length(trim("title")) BETWEEN 1 AND 120`)),
     check('custom_reminders_due_on_valid', sql.raw(`"due_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
     check('custom_reminders_anchor_day_valid', sql.raw(`typeof("anchor_day") = 'integer' AND "anchor_day" BETWEEN 1 AND 31`)),

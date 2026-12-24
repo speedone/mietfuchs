@@ -824,6 +824,7 @@ export const GLOSSARY = {
     needed: 'Wenn Sie an etwas erinnert werden wollen, das Mietfuchs nicht selbst kennt. Ein Termin für alle Objekte lässt sich später nicht einem einzelnen zuordnen; legen Sie ihn dann neu an.',
     more: [
       'Wiederkehrende Termine rücken auf denselben Tag im Monat weiter. Hat ein Monat den Tag nicht, gilt sein letzter, und danach kehrt der Termin zum ursprünglichen Tag zurück: 31.01., 28.02., 31.03.',
+      { heading: 'Zu einer Meldung oder einem Schaden', text: 'Mit „Termin anlegen“ an einer Meldung oder einem Schaden halten Sie fest, wann etwa der Handwerker kommt; Titel und Ort sind vorbelegt. Von beiden Seiten führt ein Klick zur anderen. Ein erledigter Termin schließt die Meldung nicht, bietet aber an, die Arbeit einzutragen. Was im Titel steht, steht auch im Kalender: Erkennt Mietfuchs im Titel der Meldung einen Namen, schlägt es einen neutralen Titel vor, etwa „Meldung vom 02.11.2026“. Prüfen Sie den Titel trotzdem, denn nicht jeder Name lässt sich erkennen.' },
     ],
   },
   namedOtherCosts: {

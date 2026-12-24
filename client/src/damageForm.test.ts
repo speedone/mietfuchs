@@ -6,7 +6,7 @@ import {
 } from './damageForm'
 import { DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { damageSubjectOptions } from './documentForm'
-import { workPlaceOptions } from './workForm'
+import { placeChoice } from './placeChoice'
 
 const damage = (patch: Partial<Damage> = {}): Damage => ({
   id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin',
@@ -197,7 +197,7 @@ describe('Schaden: Liste', () => {
   it('„Wohnung“ steht nur davor, wo der Name nicht schon so beginnt', () => {
     const names = [{ id: 'a', name: 'Wohnung 5' }, { id: 'b', name: 'EG links' }, { id: 'c', name: 'Einliegerwohnung' }]
     expect(names.map((u) => damagePlaceText({ unitId: u.id, equipmentId: null }, names, []))).toEqual(['Wohnung 5', 'Wohnung EG links', 'Einliegerwohnung'])
-    expect(workPlaceOptions(names, [], 'house').map((o) => o.label)).toEqual(expect.arrayContaining(['Wohnung 5', 'Wohnung EG links']))
+    expect(placeChoice(names, [], '').wheres.map((o) => o.label)).toEqual(expect.arrayContaining(['Wohnung 5', 'Wohnung EG links']))
   })
 
   it('die Löschfrage nennt die Arbeiten', () => {

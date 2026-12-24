@@ -15,7 +15,7 @@
 import { fmtDate } from './api'
 import { RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
-import type { CustomReminder } from '../../shared/types.ts'
+import type { CustomReminder, Damage } from '../../shared/types.ts'
 import { addDays } from '../../shared/holidays.ts'
 
 // Wie das Fenster von „Demnächst fällig“ (UPCOMING_HORIZON_DAYS in server/src/upcomingDeadlines.ts).
@@ -193,9 +193,10 @@ export function dutyBundles(rows: readonly DutyRow[], group: DutyGroupKey): Duty
 
 // ---------- Eigene Termine ----------
 
-export type ReminderRow = { id: string; title: string; when: string; detail: string; repeat: string; place: string; level: DutyLevel; done: boolean; reminder: CustomReminder }
+export type ReminderRow = { id: string; title: string; when: string; detail: string; repeat: string; place: string; level: DutyLevel; done: boolean; reminder: CustomReminder; damage: Damage | null }
 
-export function reminderRow(r: CustomReminder, today: string, places: { units: ReadonlyMap<string, string>; equipment: ReadonlyMap<string, string> }): ReminderRow {
+type ReminderPlaces = { units: ReadonlyMap<string, string>; equipment: ReadonlyMap<string, string>; damages?: readonly Damage[] }
+export function reminderRow(r: CustomReminder, today: string, places: ReminderPlaces): ReminderRow {
   const done = r.doneOn !== null
   const where = [
     r.propertyId === null ? 'für alle Objekte' : null,
@@ -214,11 +215,13 @@ export function reminderRow(r: CustomReminder, today: string, places: { units: R
     level: done ? 'neutral' : r.dueOn < today ? 'overdue' : r.dueOn <= addDays(today, DUTY_SOON_DAYS) ? 'open' : 'neutral',
     done,
     reminder: r,
+    // Die Meldung oder der Schaden dazu (#1224)
+    damage: r.damageId === null ? null : places.damages?.find((d) => d.id === r.damageId) ?? null,
   }
 }
 
 // Offene zuerst nach Termin, erledigte danach (jüngste zuerst).
-export function reminderRows(list: readonly CustomReminder[], today: string, places: { units: ReadonlyMap<string, string>; equipment: ReadonlyMap<string, string> }): ReminderRow[] {
+export function reminderRows(list: readonly CustomReminder[], today: string, places: ReminderPlaces): ReminderRow[] {
   const rows = list.map((r) => reminderRow(r, today, places))
   const open = rows.filter((r) => !r.done).sort((a, b) => (a.reminder.dueOn < b.reminder.dueOn ? -1 : a.reminder.dueOn > b.reminder.dueOn ? 1 : 0))
   const done = rows.filter((r) => r.done).sort((a, b) => ((a.reminder.doneOn ?? '') > (b.reminder.doneOn ?? '') ? -1 : 1))

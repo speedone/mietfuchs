@@ -6,11 +6,11 @@
 // Versicherung eine Gutschrift auf demselben Weg (Kosten, Belegbuchung). Die Ursache liest nur der Hinweis zur
 // 15-%-Grenze (taxAcquisition.ts); Abrechnung, Mietkonto, Kaution und die Zahlen der Steuer lesen nichts davon.
 //
-// Arbeiten und Dokumente verweisen ohne Fremdschlüssel auf den Schaden (Schritt 0122, schema.ts); `detachDamages`
-// leert beide, wenn Schäden wegfallen (Löschen des Schadens, Löschen der Wohnung).
+// Arbeiten, Dokumente und eigene Termine (#1224) verweisen ohne Fremdschlüssel auf den Schaden (schema.ts); `detachDamages`
+// leert sie, wenn Schäden wegfallen (Löschen des Schadens, Löschen der Wohnung).
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
-import { damages, documents, equipment, properties, tenancies, units, works } from './schema.ts'
+import { customReminders, damages, documents, equipment, properties, tenancies, units, works } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
 import {
   DAMAGE_DESCRIPTION_MAX, DAMAGE_REPORTED_BY_MAX, DAMAGE_TITLE_MAX, isDamageCause, isDamageClosed, isDamageInsurance, isDamageKind, isDamageStatus,
@@ -216,7 +216,7 @@ export async function markDamageDone(db: Executor, id: string, doneOn: string): 
   await db.update(damages).set({ status: 'done', doneOn }).where(eq(damages.id, id))
 }
 
-// Löschen lässt Arbeiten und Dokumente des Schadens stehen; sie verlieren nur den Verweis.
+// Löschen lässt Arbeiten, Dokumente und Termine des Schadens stehen; sie verlieren nur den Verweis.
 export async function removeDamage(db: Executor, id: string): Promise<boolean> {
   const current = await readDamage(db, id)
   if (!current) return false
@@ -225,11 +225,12 @@ export async function removeDamage(db: Executor, id: string): Promise<boolean> {
   return true
 }
 
-// Arbeiten und Dokumente, die auf wegfallende Schäden zeigen, verlieren den Verweis (ohne Fremdschlüssel, Schritt 0122).
+// Arbeiten, Dokumente und Termine, die auf wegfallende Schäden zeigen, verlieren den Verweis (ohne Fremdschlüssel, Schritt 0122).
 export async function detachDamages(db: Executor, damageIds: readonly string[]): Promise<void> {
   if (damageIds.length === 0) return
   await db.update(works).set({ damageId: null }).where(inArray(works.damageId, [...damageIds]))
   await db.update(documents).set({ damageId: null }).where(inArray(documents.damageId, [...damageIds]))
+  await db.update(customReminders).set({ damageId: null }).where(inArray(customReminders.damageId, [...damageIds]))
 }
 
 // Vor dem Löschen einer Wohnung: Ihre Schäden fallen per CASCADE, Arbeiten anderswo und Dokumente bleiben ohne Verweis.
