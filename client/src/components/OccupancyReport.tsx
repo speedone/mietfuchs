@@ -9,7 +9,7 @@ import { TenantName, TenantText, UnitName } from '../tenancyFileContext'
 import { saveBlob } from '../download'
 import { occupancyRows, type OccupancyRow } from '../occupancy'
 import { parkingLines, withSameNames } from '../occupancyParking'
-import { FRAME_NOTE, occupancyCsv, occupancyPrint, occupancyView, PARKING_KIND, parkingRentCell, unitRentCells, type RentCell, type OccupancyBlock, type OccupancyPart } from '../occupancyView'
+import { FRAME_NOTE, occupancyCsv, occupancyPrint, maybeParking, occupancyView, PARKING_KIND, parkingRentCell, unitRentCells, WITHOUT_KIND_HEAD, WITHOUT_KIND_TAIL, type RentCell, type OccupancyBlock, type OccupancyPart } from '../occupancyView'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import { areaRanges, filterGroups, placeText } from '../reportFilter'
@@ -26,7 +26,9 @@ import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WA
 import ReportFrame from './ReportFrame'
 import Table from './Table'
 
-export const OCCUPANCY_NOTE = 'Frei heißt: heute ohne Mietverhältnis, auch wenn ein künftiges schon feststeht. Ein Stellplatz, der am Mietverhältnis einer Wohnung eingetragen ist, steht bei dieser Wohnung; mit dem Filter „Stellplatz oder Garage“ steht er für sich und zählt nicht als Einheit. Ob noch ein Platz frei ist, zeigt der Bericht nur für Stellplätze, die als eigene Einheit angelegt sind.'
+// Vom Filter ist nur die Rede, wo es ihn gibt; reine Wohnhäuser lesen dasselbe wie vorher
+const NOTE = 'Frei heißt: heute ohne Mietverhältnis, auch wenn ein künftiges schon feststeht. Ein Stellplatz, der am Mietverhältnis einer Wohnung eingetragen ist, steht bei dieser Wohnung'
+const FILTER_NOTE = '; mit dem Filter „Stellplatz oder Garage“ steht er für sich und zählt nicht als Einheit. Ob noch ein Platz frei ist, zeigt der Bericht nur für Stellplätze, die als eigene Einheit angelegt sind.'
 
 // Der Mieter im Satz des Stands öffnet seine Akte wie in der aufgeklappten Liste
 const namedTenants = (r: OccupancyRow) => {
@@ -152,9 +154,14 @@ export default function OccupancyReport({ onClose }: ReportViewProps) {
   const parts = useMemo((): OccupancyPart[] => loaded.map((p) => ({ id: p.id, name: p.name, ...p.data })), [loaded])
   const view = useMemo(() => occupancyView(parts, filter, grouping, several), [parts, filter, grouping, several])
   const all = useMemo(() => parts.flatMap((p) => p.rows), [parts])
-  // Ein Stellplatz am Mietverhältnis ist eine Zeile unter „Stellplatz oder Garage“ (#1276)
-  const parking = useMemo(() => parts.flatMap((p) => p.parking ?? []), [parts])
-  const groups = filterGroups(scope, { usage: [...all.map((r) => r.kind ?? 'wohnung'), ...parking.map(() => 'stellplatz')], free: all.filter((r) => r.free).map(() => 'yes') }, filter)
+  // Unter „Stellplatz oder Garage“ zählen auch die laufenden Posten am Mietverhältnis (#1276), außer dem weiteren Platz an einem
+  // Stellplatz, der in dessen Zeile steht. Ohne Zahl steht die Wahl da, wo es nur spätere gibt oder Einheiten, deren Art fehlt.
+  const parking = useMemo(() => parts.flatMap((p) => {
+    const own = new Set(p.rows.filter((r) => r.kind === 'stellplatz').map((r) => r.unitId))
+    return (p.parking ?? []).filter((l) => !own.has(l.unitId))
+  }), [parts])
+  const groups = filterGroups(scope, { usage: [...all.map((r) => r.kind ?? 'wohnung'), ...parking.filter((l) => !l.later).map(() => 'stellplatz')], free: all.filter((r) => r.free).map(() => 'yes') }, filter, { usage: parking.length > 0 || all.some(maybeParking) ? ['stellplatz'] : [] })
+  const note = NOTE + (groups.some((g) => g.chips.some((c) => c.id === 'usage:stellplatz')) ? FILTER_NOTE : '.')
   const place = placeText(filter, chosen)
   const hasData = view.counts.units + view.parking > 0
   const csv = () => {
@@ -162,20 +169,27 @@ export default function OccupancyReport({ onClose }: ReportViewProps) {
     saveBlob(new Blob([occupancyCsv(occupancyView(parts, filter, 'property', several))], { type: 'text/csv;charset=utf-8' }), reportFilename('Belegung', localToday(), sel, failed))
     toast(exportedText('Belegung', sel, failed))
   }
-  const print = () => occupancyPrint(view, reportFacts(sel, failed, [{ label: 'Stand', value: `heute, ${fmtDate(localToday())}` }]), [OCCUPANCY_NOTE])
+  const print = () => occupancyPrint(view, reportFacts(sel, failed, [{ label: 'Stand', value: `heute, ${fmtDate(localToday())}` }]), [note])
   const shown = useWhenFresh({
     view, place, failed, several, grouped: several || grouping !== 'none', none: chosen.length === 0, rows: all.length, hasData, emptyParts: parts.filter((p) => p.rows.length === 0).map((p) => p.name),
   }, fresh)
   return (
     <ReportFrame title="Belegung" subtitle="Welche Einheiten heute frei oder vermietet sind und seit oder ab wann." onClose={onClose}>
-      <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, all.map((r) => r.areaM2), filter)} rows={all.length + parking.length}
+      <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, all.map((r) => r.areaM2), filter)} rows={all.length}
         print={hasData ? print : null} csv={hasData ? csv : null} wait={fresh ? null : WAIT_TEXT} />
-      <p className="muted fine">{OCCUPANCY_NOTE}</p>
+      <p className="muted fine">{note}</p>
       <LoadGate state={state} retry={retryFrom(retry)} what={`die Belegung${progress ? ` (${progress})` : ''}`}>
         {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
         <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
         {shown.grouped && shown.hasData && <p className="m-0">{`Zusammen ${shown.view.sum}${shown.failed.length > 0 ? `, ${missingText(shown.failed)}` : ''}.${shown.view.rooms ? ' Zimmer zählen als eigene Einheit.' : ''}`}</p>}
         {shown.view.frames && <p className="muted m-0">{FRAME_NOTE}</p>}
+        {shown.view.withoutKind.length > 0 && (
+          <p className="m-0 mb-2">
+            {WITHOUT_KIND_HEAD}
+            {shown.view.withoutKind.map((u, i) => <Fragment key={u.key}>{i > 0 && ', '}<UnitName unitId={u.unitId} name={u.name} propertyId={u.partId} /></Fragment>)}
+            {WITHOUT_KIND_TAIL}
+          </p>
+        )}
         {shown.view.blocks.map((b) => (
           <section key={b.key} aria-label={b.title ?? shown.place} className="mb-4">
             {b.title !== null && <h3>{b.title} <span className="muted font-normal text-s">{b.sum}</span></h3>}

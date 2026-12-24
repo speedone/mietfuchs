@@ -21,7 +21,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    heute frei oder vermietet sind und seit oder ab wann, auch über mehrere Objekte und nur die freien, dazu die
    Kaltmiete von heute und je Einheit aufklappbar alle Mieter mit Zeitraum und Kaltmiete. Der Filter „Stellplatz oder Garage“
    macht daraus eine Stellplatzübersicht: Stellplätze mit eigenem Vertrag und solche am Mietverhältnis einer Wohnung, mit
-   Mieter, Beginn und Miete. Welche noch frei sind, siehst du nur bei Stellplätzen, die du als eigene Einheit angelegt hast. Daneben steht der Bericht **„Müllmeldung“** („Müllmeldung ansehen“), die Liste, die viele Gemeinden
+   Mieter, Beginn und Miete. Welche noch frei sind, siehst du nur bei Stellplätzen, die du als eigene Einheit mit der Art „Stellplatz oder Garage“ angelegt hast; Einheiten ohne
+   Art und ohne Fläche nennt der Bericht als Hinweis. Daneben steht der Bericht **„Müllmeldung“** („Müllmeldung ansehen“), die Liste, die viele Gemeinden
    für die Abfallgebühr verlangen: je Wohnung und Monat eines Jahres die Personen, Summe je Eingang und für das Objekt,
    zum Drucken (A4 quer) und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe der Monatserste, wählbar ist jeder
    Tag bis zum 31., in kürzeren Monaten zählt der letzte Tag), die Personen kommen aus der Personenstaffel der Mietverhältnisse, eine freie Wohnung steht mit 0 und „frei“

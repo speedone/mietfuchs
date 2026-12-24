@@ -2,14 +2,12 @@
 // Einheiten, ist nie „frei“ (ob ein Platz ohne Mietverhältnis übrig ist, weiß Mietfuchs nur von einer Einheit) und trägt nur, was am
 // Mietverhältnis steht. Rein, „heute“ kommt herein.
 //
-// - Beginn des eigenen Postens ist der Monat seiner ersten Stufe, wenn sie später liegt als der Einzug (dazugemietet); dieselbe
-//   Regel wie `rentIn`: Eine Stufe im Monat nach dem Einzug gilt ab dem Einzug.
+// - Beginn und Miete des eigenen Postens sagen `parkingStart` und `parkingRentIn` (occupancy.ts), wie in der Zeile der Wohnung.
 // - `later`: Mietverhältnis oder Posten beginnt erst nach heute.
 // - Einheit und Posten haben keine Verbindung im Bestand. Gleiche Namen im selben Objekt sind nur ein Anlass für einen Hinweis an
 //   der Einheit (`withSameNames`), nie für eine andere Zahl oder einen anderen Stand.
 import { fmtDate } from './api'
-import { parkingName, vatNote, type OccupancyRow, type VatOf } from './occupancy'
-import { monthAfter, rentIn } from '../../shared/occupancy.ts'
+import { parkingName, parkingRentIn, parkingStart, vatNote, type OccupancyRow, type VatOf } from './occupancy'
 import type { Tenancy, Unit } from '../../shared/types.ts'
 
 export type ParkingLine = {
@@ -45,10 +43,9 @@ export function parkingLines(units: readonly Unit[], tenancies: readonly Tenancy
       const included = t.parking === 'included'
       const startMonth = t.start.slice(0, 7)
       const steps = included ? [] : [...(t.parkingRents ?? [])].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
-      const first = steps[0]
-      const start = first && first.from > monthAfter(startMonth) ? `${first.from}-01` : t.start
+      const start = parkingStart(t)
       const later = start > today
-      const rentCents = included || later ? null : rentIn(steps, month, startMonth)
+      const rentCents = later ? null : parkingRentIn(t, month)
       const step = steps.filter((s) => s.from <= month).at(-1)
       const note = rentCents !== null ? vatNote(t, month, rentCents, vatOf) : null
       return {

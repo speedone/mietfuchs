@@ -1,5 +1,6 @@
 // Stellplätze am Mietverhältnis in der Belegung (#1276): was als Zeile dasteht, mit Mieter, Beginn und Miete.
 import { expect, test } from 'vitest'
+import { monthSoll } from '../../shared/monthRate.ts'
 import { vatTreatmentAt } from '../../shared/vat.ts'
 import type { Tenancy, Unit } from '../../shared/types.ts'
 import { occupancyRows } from './occupancy'
@@ -84,4 +85,42 @@ test('gleicher Name: Eine Einheit, die heißt wie ein Posten, bekommt einen Hinw
   expect(added(3)).toEqual(['heißt wie der Stellplatz am Mietverhältnis von Mieter z (Whg A): Ist es derselbe, ist er ab 01.02.2027 vergeben'])
   // Ein Posten ohne Bezeichnung sagt nichts über eine Einheit
   expect(added(4)).toEqual([])
+})
+
+// Durchsicht #1276
+const clean = (s: string | null | undefined) => s?.replace(/\u00a0/g, ' ')
+test('S4: ein Posten, der erst beginnt, steht bei der Wohnung mit seinem Tag, in der Mieterliste ebenso', () => {
+  const [row] = occupancyRows([unit('A')], [tenancy('x', 'A', '2020-01-01', null, separate('TG 9', ['2027-02', 5000]))], TODAY)
+  expect(row?.notes).toEqual(['ab 01.02.2027 mit Stellplatz „TG 9“ am Mietverhältnis'])
+  expect(row?.tenancies[0]?.parking).toBe('Stellplatz „TG 9“ als eigener Posten ab 01.02.2027')
+  expect(row?.tenancies[0]?.parkingItem?.rentCents).toBeNull()
+})
+test('K1: Die Wohnungszeile nennt die Umsatzsteuer auf den Stellplatz wie seine eigene Zeile', () => {
+  const t = tenancy('x', 'L', '2024-01-01', null, { baseRents: [{ from: '2024-01', monthlyCents: 100000 }], ...separate('P', ['2024-01', 6000]), vatConfirmations: [{ year: 2026, answer: 'yes', areaM2: null, confirmedOn: '2026-01-01' }],
+    vat: [{ from: '2024-01', treatment: 'opted', onTop: 'yes', optedAreaM2: null, endReason: null, consentOn: null, amountsBasis: 'net' }] })
+  const vatOf = (x: Tenancy, month: string) => vatTreatmentAt(x, 'gewerbe', 'regular', month)
+  const [row] = occupancyRows([unit('L', { kind: 'gewerbe' })], [t], TODAY, vatOf)
+  expect(clean(row?.tenancies[0]?.parkingItem?.rentNote)).toBe('zzgl. 11,40 € Umsatzsteuer')
+})
+test('K2: Einzug am Ersten, Stellplatz ab dem Folgemonat: davor keine Miete; bei Einzug mitten im Monat gilt die Stufe ab dem Einzug', () => {
+  const at = (start: string, today: string) => {
+    const t = tenancy('x', 'A', start, null, { baseRents: [{ from: '2027-01', monthlyCents: 65000 }], ...separate('P', ['2027-01', 5000]) })
+    const row = occupancyRows([unit('A')], [t], today)[0]?.tenancies[0]
+    const line = parkingLines([unit('A')], [t], today)[0]
+    return [line?.start, line?.rentCents, row?.parkingItem?.rentCents, row?.rentCents]
+  }
+  expect(at('2026-12-01', TODAY)).toEqual(['2027-01-01', null, null, 65000])
+  expect(at('2026-12-10', TODAY)).toEqual(['2026-12-10', 5000, 5000, 65000])
+})
+test('K2: ab dem ersten vollen Monat nennt der Posten den Betrag des Mietkontos (monthSoll)', () => {
+  const months = ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05']
+  for (const start of ['2025-06-01', '2026-01-01', '2026-01-10', '2026-02-01']) for (const first of months) for (const second of months) {
+    if (first >= second) continue
+    const t = tenancy('x', 'A', start, null, separate('P', [first, 5000], [second, 6000]))
+    for (const month of months) {
+      if (`${month}-01` < start) continue
+      const line = parkingLines([unit('A')], [t], `${month}-15`)[0]
+      expect(line?.rentCents ?? 0, `${start} ${first} ${second} ${month}`).toBe(monthSoll(t, month).parkingRent)
+    }
+  }
 })

@@ -136,7 +136,7 @@ export const REPORTS: readonly ReportEntry[] = [
   },
   {
     kind: 'report', id: 'occupancy', group: 'belegung', title: 'Belegung',
-    text: 'Welche Wohnungen frei oder vermietet sind und ab wann, je Wohnung die Mieter mit Zeitraum und Kaltmiete.',
+    text: 'Welche Wohnung und welcher Stellplatz frei oder vermietet ist, an wen und seit oder ab wann, mit der Kaltmiete von heute.',
     view: 'occupancy', fits: needsUnit,
   },
   {

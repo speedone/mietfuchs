@@ -16,7 +16,13 @@ export type OccupancyLine = { key: string; partId: string; property: string; lab
 export type OccupancyParkingLine = { key: string; partId: string; property: string; place: string; line: ParkingLine }
 export type OccupancyCounts = { units: number; free: number }
 export type OccupancyBlock = { key: string; title: string | null; rows: OccupancyLine[]; parking: OccupancyParkingLine[]; counts: OccupancyCounts; sum: string }
-export type OccupancyView = { blocks: OccupancyBlock[]; counts: OccupancyCounts; sum: string; rooms: boolean; frames: boolean; parking: number }
+export type OccupancyView = { blocks: OccupancyBlock[]; counts: OccupancyCounts; sum: string; rooms: boolean; frames: boolean; parking: number; withoutKind: UnkindedUnit[] }
+// Eine Einheit ohne gewählte Art und ohne Fläche: Sie zählt als Wohnung, ist aber womöglich ein Stellplatz. Geraten wird nicht, eine
+// Wohnung mit vergessener Fläche sieht genauso aus; wer nach Stellplätzen filtert, erfährt, dass sie fehlt.
+export type UnkindedUnit = { key: string; unitId: string; partId: string; name: string }
+export const maybeParking = (r: OccupancyRow): boolean => r.kind === null && r.areaM2 === null && !r.room && !r.hasRooms
+export const WITHOUT_KIND_HEAD = 'Ohne gewählte Art und ohne Fläche, deshalb nicht dabei: '
+export const WITHOUT_KIND_TAIL = '. Ist es ein Stellplatz, wählen Sie das in den Stammdaten an der Einheit bei „Was ist diese Einheit?“.'
 
 // Die letzte nur für Stellplätze am Mietverhältnis: Ob der Platz bis dahin frei ist, steht nirgends
 const LATER = 'Später vermietet'
@@ -28,9 +34,17 @@ const countsOf = (rows: readonly OccupancyLine[]): OccupancyCounts => ({ units: 
 const unitsText = (n: number): string => `${n} ${n === 1 ? 'Einheit' : 'Einheiten'}`
 export const countsText = (c: OccupancyCounts): string => `${unitsText(c.units)}, ${c.free} frei`
 
-const parkingText = (n: number): string => `${n} ${n === 1 ? 'Stellplatz' : 'Stellplätze'} am Mietverhältnis`
+// Laufende und spätere getrennt: Beim Mieterwechsel ist es oft derselbe Platz
+function parkingText(lines: readonly OccupancyParkingLine[]): string {
+  const later = lines.filter((l) => l.line.later).length
+  const now = lines.length - later
+  const places = (n: number): string => `${n === 1 ? 'Stellplatz' : 'Stellplätze'} am Mietverhältnis`
+  const laterText = `${later} später ${later === 1 ? 'vermieteter' : 'vermietete'}`
+  if (now === 0) return `${laterText} ${places(later)}`
+  return `${now} ${places(now)}${later > 0 ? ` und ${laterText}` : ''}`
+}
 // Die Stellplätze am Mietverhältnis neben, nie in der Zahl der Einheiten
-const withParking = (text: string, units: number, parking: number): string => (parking === 0 ? text : units === 0 ? parkingText(parking) : `${text}, dazu ${parkingText(parking)}`)
+const withParking = (text: string, units: number, parking: readonly OccupancyParkingLine[]): string => (parking.length === 0 ? text : units === 0 ? parkingText(parking) : `${text}, dazu ${parkingText(parking)}`)
 
 // Mit „Nur freie“ sind alle gezeigten frei; dann sagt erst die Zahl aller Einheiten (`of`) etwas
 const freeText = (free: number, of: number): string => `${free} ${free === 1 ? 'freie Einheit' : 'freie Einheiten'} von ${of}`
@@ -68,7 +82,7 @@ export function occupancyView(parts: readonly OccupancyPart[], filter: ReportFil
   const sumOf = (counts: OccupancyCounts, of: number): string => (free ? freeText(counts.free, of) : countsText(counts))
   const block = (key: string, title: string | null, rows: OccupancyLine[], parking: OccupancyParkingLine[], of = 0): OccupancyBlock => {
     const counts = countsOf(rows)
-    return { key, title, rows, parking, counts, sum: withParking(grouping === 'status' ? unitsText(counts.units) : sumOf(counts, of), counts.units, parking.length) }
+    return { key, title, rows, parking, counts, sum: withParking(grouping === 'status' ? unitsText(counts.units) : sumOf(counts, of), counts.units, parking) }
   }
   let blocks: OccupancyBlock[]
   if (grouping === 'property') blocks = parts.map((p) => block(p.id, p.name, linesOf(p, false, true), parkingOf(p, false), p.rows.length))
@@ -80,8 +94,12 @@ export function occupancyView(parts: readonly OccupancyPart[], filter: ReportFil
   blocks = blocks.filter((b) => b.rows.length > 0 || b.parking.length > 0)
   const rows = blocks.flatMap((b) => b.rows)
   const counts = countsOf(rows)
-  const parking = blocks.reduce((n, b) => n + b.parking.length, 0)
-  return { blocks, counts, parking, sum: withParking(sumOf(counts, parts.reduce((n, p) => n + p.rows.length, 0)), counts.units, parking), frames: rows.some((r) => r.frame), rooms: rows.some((r) => r.row.room) }
+  const parking = blocks.flatMap((b) => b.parking)
+  // Nicht dabei nur wegen der Art: Als Stellplatz stünde die Einheit da, als Wohnung fällt sie heraus
+  const withoutKind = filter.filters.includes('usage:stellplatz') && unit !== null && unit({ kind: 'stellplatz', areaM2: null })
+    ? parts.flatMap((p) => p.rows.filter((r) => maybeParking(r) && (!free || r.free) && !passes(r)).map((r) => ({ key: `${p.id}:${r.unitId}`, unitId: r.unitId, partId: p.id, name: several ? `${p.name} · ${r.name}` : r.name })))
+    : []
+  return { blocks, counts, parking: parking.length, withoutKind, sum: withParking(sumOf(counts, parts.reduce((n, p) => n + p.rows.length, 0)), counts.units, parking), frames: rows.some((r) => r.frame), rooms: rows.some((r) => r.row.room) }
 }
 
 const runningTenancies = (r: OccupancyRow) => r.tenancies.filter((t) => t.state === 'current')
@@ -89,7 +107,7 @@ const runningTenancies = (r: OccupancyRow) => r.tenancies.filter((t) => t.state 
 // Die Miete heute, für Seite und Blatt gleich (#1276): je laufendem Mietverhältnis der eingetragene Betrag, darunter, was dazugehört
 export type RentCell = { key: string; amount: string; notes: string[] }
 const parkingNote = (p: NonNullable<OccupancyTenancy['parkingItem']>): string | null =>
-  p.included ? 'Stellplatz enthalten' : p.rentCents !== null ? `Stellplatz: ${fmtEuro(p.rentCents)}` : null
+  p.included ? 'Stellplatz in der Miete enthalten' : p.rentCents !== null ? `Stellplatz: ${fmtEuro(p.rentCents)}${p.rentNote ? `, ${p.rentNote}` : ''}` : null
 export const unitRentCells = (r: OccupancyRow): RentCell[] => runningTenancies(r).map((t) => ({
   key: t.id, amount: t.rentCents !== null ? fmtEuro(t.rentCents) : 'nicht erfasst',
   notes: [t.rentNote, t.parkingItem ? parkingNote(t.parkingItem) : null].filter((n) => typeof n === 'string'),
@@ -104,6 +122,7 @@ export const parkingPlace = (l: Pick<OccupancyParkingLine, 'place'>): string => 
 export function occupancyPrint(v: OccupancyView, facts: PrintList['facts'], notes: readonly string[] = []): PrintList {
   return {
     title: 'Belegung', facts, rows: [],
+    ...(v.withoutKind.length > 0 ? { intro: [`${WITHOUT_KIND_HEAD}${v.withoutKind.map((u) => u.name).join(', ')}${WITHOUT_KIND_TAIL}`] } : {}),
     columns: [{ label: 'Einheit' }, { label: 'Art' }, { label: 'Fläche', num: true }, { label: 'Stand heute' }, { label: 'Kaltmiete heute', num: true, wraps: true }],
     sections: v.blocks.map((b) => ({
       title: b.title === null ? null : `${b.title} (${b.sum})`,

@@ -109,7 +109,7 @@ describe('Stellplätze am Mietverhältnis', () => {
     expect(v.blocks[0]?.rows.map((r) => r.label)).toEqual(['Garage 1'])
     expect(parkingOf(v)).toEqual([[null, ['p', 'q', 'r']]])
     expect(v.counts).toEqual({ units: 1, free: 1 })
-    expect(v.sum).toBe('1 Einheit, 1 frei, dazu 3 Stellplätze am Mietverhältnis')
+    expect(v.sum).toBe('1 Einheit, 1 frei, dazu 2 Stellplätze am Mietverhältnis und 1 später vermieteter')
   })
   test('jeder Posten genau einmal: Steht seine Wohnung da, steht er bei ihr', () => {
     const v = occupancyView([C], filter({ filters: ['usage:stellplatz', 'usage:wohnung'] }), 'none')
@@ -122,13 +122,13 @@ describe('Stellplätze am Mietverhältnis', () => {
   test('nach Stand: vermietete zu „Vermietet“, spätere in eigener Gruppe, nie unter „Frei“', () => {
     const v = occupancyView([C, A], filter({ filters: ['usage:stellplatz'] }), 'status')
     expect(parkingOf(v)).toEqual([['Vermietet', ['p', 'q']], ['Frei', []], ['Später vermietet', ['r']]])
-    expect(v.blocks.map((b) => b.sum)).toEqual(['2 Stellplätze am Mietverhältnis', '2 Einheiten', '1 Stellplatz am Mietverhältnis'])
+    expect(v.blocks.map((b) => b.sum)).toEqual(['2 Stellplätze am Mietverhältnis', '2 Einheiten', '1 später vermieteter Stellplatz am Mietverhältnis'])
     expect(v.blocks[0]?.parking[0]?.place).toBe('Haus C · Whg 1')
   })
   test('ein Objekt ohne Stellplatz-Einheit steht mit seinen Posten da', () => {
     const only: OccupancyPart = { ...C, rows: C.rows.filter((r) => r.unitId !== 'G') }
     const v = occupancyView([only], filter({ filters: ['usage:stellplatz'] }), 'property')
-    expect(v.blocks.map((b) => [b.title, b.sum])).toEqual([['Haus C', '3 Stellplätze am Mietverhältnis']])
+    expect(v.blocks.map((b) => [b.title, b.sum])).toEqual([['Haus C', '2 Stellplätze am Mietverhältnis und 1 später vermieteter']])
   })
   test('Datei: eigene Zeile mit der Einheit des Mietverhältnisses, die Miete nur in der Spalte des Stellplatzes', () => {
     const lines = occupancyCsv(occupancyView([C], filter({ filters: ['usage:stellplatz'] }), 'property')).trimEnd().split('\r\n').slice(1)
@@ -159,6 +159,31 @@ describe('Stellplätze am Mietverhältnis', () => {
       ['Stellplatz\nam Mietverhältnis: Whg 2', 'Stellplatz oder Garage', '', 'vermietet an Mieter q seit 01.01.2022', 'in der Miete enthalten'],
       ['Stellplatz „P3“\nam Mietverhältnis: Whg 3', 'Stellplatz oder Garage', '', 'vermietet ab 01.02.2027 an Mieter r', ''],
     ])
-    expect(cells({})?.slice(0, 2).map((r) => r.at(-1))).toEqual(['650,00 €\nStellplatz: 50,00 €', '700,00 €\nStellplatz enthalten'])
+    expect(cells({})?.slice(0, 2).map((r) => r.at(-1))).toEqual(['650,00 €\nStellplatz: 50,00 €', '700,00 €\nStellplatz in der Miete enthalten'])
+  })
+})
+
+// Durchsicht #1276, S1
+describe('ohne gewählte Art und ohne Fläche', () => {
+  const part: OccupancyPart = { id: 'e', name: 'Haus E', rows: occupancyRows([
+    unit('1', 'e'), unit('H', 'e', { name: 'Stellplatz Hof', areaM2: 0 }), unit('F', 'e', { name: 'Platz 2', areaM2: 0 }), unit('L', 'e', { kind: 'lager', areaM2: 0 }),
+    unit('W', 'e', { name: 'WG', areaM2: 0 }), unit('Z', 'e', { name: 'Zimmer', parentUnitId: 'W', areaM2: 0 }),
+  ], [tenancy('h', 'H', '2024-01-01', null)], TODAY) }
+  const names = (f: string[], ranges?: ReportFilter['ranges']) => occupancyView([part], filter({ filters: f, ...(ranges ? { ranges } : {}) }), 'none').withoutKind.map((x) => x.name)
+  test('mit dem Stellplatz-Filter genannt, nicht mitgezählt; Wohnung mit Fläche, andere Art und Zimmer nicht', () => {
+    expect(names(['usage:stellplatz'])).toEqual(['Stellplatz Hof', 'Platz 2'])
+    const v = occupancyView([part], filter({ filters: ['usage:stellplatz'] }), 'none')
+    expect([v.counts.units, v.blocks]).toEqual([0, []])
+  })
+  test('nur freie: nur die freien; steht die Einheit als Wohnung da oder filtert die Fläche, kein Hinweis', () => {
+    expect(names(['usage:stellplatz', 'free:yes'])).toEqual(['Platz 2'])
+    expect(names([])).toEqual([])
+    expect(names(['usage:stellplatz', 'usage:wohnung'])).toEqual([])
+    expect(names(['usage:stellplatz'], { area: { from: '10', to: '' } })).toEqual([])
+  })
+  test('Blatt: derselbe Satz über den Tabellen, bei mehreren Objekten mit Objekt', () => {
+    const f = filter({ filters: ['usage:stellplatz'] })
+    expect(occupancyPrint(occupancyView([part, C], f, 'none'), []).intro).toEqual(['Ohne gewählte Art und ohne Fläche, deshalb nicht dabei: Haus E · Stellplatz Hof, Haus E · Platz 2. Ist es ein Stellplatz, wählen Sie das in den Stammdaten an der Einheit bei „Was ist diese Einheit?“.'])
+    expect(occupancyPrint(occupancyView([C], f, 'none'), []).intro).toBeUndefined()
   })
 })
