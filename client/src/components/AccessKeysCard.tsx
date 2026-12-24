@@ -5,9 +5,9 @@
 // und der Schlüssel wäre verloren. Bis „Fertig“ fragt auch ein Seitenwechsel nach.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AccessKeyCreated, AccessKeyInfo, AccessKeyList, KeyPermission } from '../../../shared/accessKeys.ts'
-import { API_DOCS_URL, API_PRIVACY_URL } from '../../../shared/support.ts'
+import { AI_DOCS_URL, aiPackageUrl, API_DOCS_URL, API_PRIVACY_URL } from '../../../shared/support.ts'
 import {
-  ADD_RECEIPTS_TEXT, AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, meterIdProperties, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, reloadFailedText, REVOKE_TEXT, scopeLine, usageLine, WRITE_NOTE, WRITE_READINGS_TEXT, type KeyField, type KeyForm,
+  ADD_RECEIPTS_TEXT, AI_PACKAGE_TEXT, AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, meterIdProperties, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, reloadFailedText, REVOKE_TEXT, scopeLine, usageLine, WRITE_NOTE, WRITE_READINGS_TEXT, type KeyField, type KeyForm,
 } from '../accessKeysView'
 import { useAccess } from '../access'
 import { api, errorText } from '../api'
@@ -28,7 +28,8 @@ import MeterIds from './MeterIds'
 import { NoticeBox } from './Notice'
 import { useConfirm, useToast } from './feedback'
 
-export default function AccessKeysCard() {
+// `version`: die laufende Fassung, solange unbekannt `null`
+export default function AccessKeysCard({ version }: { version: string | null }) {
   const { properties } = useProperty()
   const access = useAccess()
   const [list, setList] = useState<AccessKeyList | null>(null)
@@ -66,7 +67,7 @@ export default function AccessKeysCard() {
       setForm(null)
       setCreated(answer)
       // Sofort: Scheitert das Neuladen, stünde sonst „Kein Zugang angelegt“ unter dem neuen Schlüssel
-      setList((l) => (l ? { ...l, keys: [answer.entry, ...l.keys] } : l))
+      setList((l) => (l ? { ...l, keys: [...l.keys, answer.entry] } : l))
     } catch (e) {
       return errors.show(errorText(e))
     }
@@ -107,6 +108,7 @@ export default function AccessKeysCard() {
   const keys = [...(list?.keys ?? [])].reverse()
   const meterProperties = meterIdProperties(keys, properties)
   const writes = keys.some((k) => k.permissions.some((p) => p === 'writeReadings' || p === 'addReceipts'))
+  const packageUrl = aiPackageUrl(version)
   const address = `${window.location.origin}/api/v1`
   return (
     <Card ref={card} title={<>Zugänge für andere Programme <span className="badge">Vorschau</span></>}
@@ -124,6 +126,15 @@ export default function AccessKeysCard() {
             <code className="min-w-0 break-all select-all">{created.key}</code>
             <button type="button" className="btn" onClick={() => void copy(created.key, 'Schlüssel')}>Schlüssel kopieren</button>
           </div>
+          {created.entry.kind === 'ai' && (
+            <>
+              {packageUrl !== null && <p>{AI_PACKAGE_TEXT}</p>}
+              <div className="row">
+                {packageUrl !== null && <a className="btn secondary" href={packageUrl} target="_blank" rel="noreferrer">Paket für KI-Programme herunterladen</a>}
+                <a href={AI_DOCS_URL} target="_blank" rel="noreferrer">Anleitung: KI-Programm verbinden</a>
+              </div>
+            </>
+          )}
           <div className="row"><button type="button" className="btn secondary" onClick={done}>Fertig</button></div>
         </div>
       )}

@@ -107,6 +107,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/letter-templates/:id': s('Briefvorlage geändert', 'free_letter_templates'),
   'DELETE /api/letter-templates/:id': s('Briefvorlage gelöscht', 'free_letter_templates'),
   'POST /api/contractors': s('Dienstleister angelegt', 'contractors'),
+  'POST /api/contractors/batch': s('Dienstleister übernommen', 'contractors'),
   'PUT /api/contractors/:id': s('Dienstleister geändert', 'contractors'),
   'DELETE /api/contractors/:id': s('Dienstleister gelöscht', 'contractors'),
   'POST /api/letters': s('Brief in den Unterlagen abgelegt', 'documents'),
@@ -158,6 +159,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   // Vorschau (…/plan) liest nur.
   'POST /api/import/readings': s('Zählerstände aus einer Tabelle eingelesen', 'readings'),
   'POST /api/readings/on-date': s('Zählerstände zu einem Stichtag erfasst', 'readings'),
+  'POST /api/import/contractors': s('Dienstleister aus einer Tabelle eingelesen', 'contractors'),
   'POST /api/import/tenancies': s('Mietverhältnisse aus einer Tabelle eingelesen', 'tenancies'),
   'POST /api/co2-refunds': s('CO₂-Erstattung angelegt'),
   'PUT /api/co2-refunds/:id': s('CO₂-Erstattung geändert'),
@@ -239,6 +241,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   // #695: Vorschau einer Tabelle mit Zählerständen; schreibt nichts.
   'POST /api/import/readings/plan',
   'POST /api/import/tenancies/plan',
+  'POST /api/import/contractors/plan',
   'POST /api/heating-plants/:id/period/preview',
   'POST /api/heating-plants/:id/separate/preview',
   'POST /api/properties/:id/period/preview',

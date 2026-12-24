@@ -3583,6 +3583,40 @@ export const serialCounter = sqliteTable(
   ],
 )
 
+// ---------- Belege aus einem Dokumentenarchiv (#1246) ----------
+//
+// Welche Dokumente aus Paperless-ngx Mietfuchs schon kennt, damit keines ein zweites Mal kommt, auch wenn der Beleg
+// inzwischen gelöscht oder ein Dokument geworden ist. Schlüssel ist die Kennung dort **und** der Zeitpunkt, zu dem es
+// dort angelegt wurde: Ein neu aufgesetztes Archiv zählt seine Kennungen wieder ab 1.
+// **Nicht im Verlauf** (NOT_JOURNALED in journal.ts): Ein Rücksprung nimmt den Beleg zurück, die Liste bleibt, sonst
+// holte der nächste Lauf ihn wieder. `upload` nennt den Beleg im Belegordner, ist aber **kein Dateiverweis** (nicht in
+// FILE_COLUMNS): Der Beleg darf fehlen, und die Zeile hält keine Datei am Leben. Adresse und Schlüssel stehen in
+// secrets.json.
+export const FETCHED_OUTCOMES = ['taken', 'matched', 'refused'] as const
+
+export const fetchedDocuments = sqliteTable(
+  'fetched_documents',
+  {
+    // Aus welchem Paperless-ngx: ein Kürzel der Adresse (`archiveSource`), nicht sie selbst, denn die Datenbank geht ins Backup
+    source: text('source').notNull(),
+    documentId: integer('document_id').notNull(),
+    added: text('added').notNull(),
+    title: text('title').notNull(),
+    upload: text('upload'),
+    sha256: text('sha256').notNull(),
+    fetchedAt: text('fetched_at').notNull(),
+    // taken: als Beleg übernommen; matched: dieselbe Datei gab es schon; refused: abgelehnt, Grund in `note`
+    outcome: text('outcome', { enum: FETCHED_OUTCOMES }).notNull(),
+    note: text('note'),
+    // Trug beim letzten Lauf das Schlagwort, lässt sich also (wieder) holen
+    tagged: integer('tagged', { mode: 'boolean' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.source, t.documentId, t.added] }),
+    oneOf('fetched_documents_outcome_known', 'outcome', FETCHED_OUTCOMES),
+  ],
+)
+
 // ---------- Ausstattung (#801, PR 3) ----------
 
 export const EQUIPMENT_OWNERSHIPS = exactly<EquipmentOwnership>()(['owned', 'rented', 'tenant'] as const)

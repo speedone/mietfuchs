@@ -11,7 +11,8 @@ import { CONSENT_COLUMNS } from '../src/db/revert.ts'
 const SKIP = new Set(['change_groups', 'change_log', '__drizzle_migrations'])
 // Der Zähler der Belegnummern (#802) läuft mit einem Rücksprung nie zurück (NOT_JOURNALED in journal.ts); außer mit `raw`
 // nicht verglichen, wie die Zustimmungen.
-const NOT_REVERTED = new Set(['serial_counter', 'api_sendings'])
+// Ebenso die Sendungen der Schnittstelle (#1247) und die Liste der Dokumente aus Paperless-ngx (#1246).
+const NOT_REVERTED = new Set(['serial_counter', 'api_sendings', 'fetched_documents'])
 
 // Der Bestand als Text je Tabelle: jede Zeile mit `rowid`, in der Reihenfolge der `rowid` (read.ts liest so). Die
 // Zustimmungen (`CONSENT_COLUMNS`) nimmt ein Rücksprung bewusst nicht zurück; sie stehen deshalb als `*` da, außer mit

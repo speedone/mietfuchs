@@ -26,6 +26,7 @@ export const AI_TITLE = 'Die KI gibt die Daten weiter'
 export const AI_TEXT = 'Alles, was dieser Zugang liest, geht an das Modell, das Sie in dem KI-Programm gewählt haben. Läuft es bei einem Anbieter im Internet, verlassen die Daten Ihren Rechner, auch Mieten, Rückstände und Abrechnungen Ihrer Mieter. Verantwortlich dafür sind Sie als Vermieter; mit einem Anbieter im Internet brauchen Sie in der Regel einen Vertrag zur Auftragsverarbeitung. Geben Sie nur frei, was die KI wirklich braucht.'
 export const ALL_PROPERTIES_TEXT = 'Auch Objekte, die Sie später anlegen.'
 export const ONCE_TEXT = 'Kopieren Sie den Schlüssel jetzt in das andere Programm. Mietfuchs zeigt ihn nur dieses eine Mal. Behandeln Sie ihn wie ein Passwort: Wer ihn hat, kann alles, was Sie diesem Zugang erlauben.'
+export const AI_PACKAGE_TEXT = 'Für ein KI-Programm auf Ihrem Rechner, das MCP unterstützt, gibt es ein Installationspaket. Es fragt nach diesem Schlüssel und nach der Adresse der Schnittstelle, die unter dem Schlüssel steht.'
 export const LOST_TEXT = 'Schlüssel verloren? Widerrufen Sie den Zugang und legen Sie einen neuen an.'
 export const REVOKE_TEXT = 'Das Programm kann danach sofort nichts mehr lesen oder eintragen. Was es schon gelesen hat, bleibt dort, und was es eingetragen hat, bleibt in Mietfuchs. Rückgängig machen lässt sich das nicht; bei Bedarf legen Sie einen neuen Zugang an.'
 

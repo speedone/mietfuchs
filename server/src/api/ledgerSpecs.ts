@@ -26,7 +26,7 @@ const planId = z.string().nullable().describe('Kennung der Ratenvereinbarung aus
 
 // ---------- Was für das ganze Objekt gilt ----------
 const recording = {
-  rentPaymentsRecorded: z.boolean().describe('false: Für dieses Objekt ist keine Mietzahlung erfasst. Ein Rückstand sagt dann nichts über die Mieter, denn das ganze laufende Jahr steht als offen da'),
+  rentPaymentsRecorded: z.boolean().describe('false: Für dieses Objekt ist keine Mietzahlung erfasst. Ein genannter Rückstand sagt dann nichts über die Mieter, denn das ganze laufende Jahr steht als offen da. Ist der Rückstand null, gibt es dazu keine Aussage, etwa weil ein anderes Programm die Mieten führt'),
   rentElsewhereFrom: z.string().nullable().describe('ab diesem Monat (JJJJ-MM) führt ein anderes Programm die Mieten; von dort kennt Mietfuchs keinen Rückstand. null: Mietfuchs führt sie selbst'),
 }
 

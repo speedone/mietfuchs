@@ -31,6 +31,7 @@ import { networkBridge } from '../desktopNetwork'
 import { remoteBridge } from '../desktopRemote'
 import RemoteCard from '../components/RemoteCard'
 import VatSettingsCard from '../components/VatSettingsCard'
+import DocumentArchiveCard from '../components/DocumentArchiveCard'
 import BrowserCard from '../components/BrowserCard'
 import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import { PAGE_VIEWS } from '../nav'
@@ -56,7 +57,7 @@ type Props = { settings: Settings; reload: () => Promise<void>; update: UpdateSt
 // Der unsichtbare Rahmen, in den der Backup-Link lädt (siehe dort)
 const BACKUP_FRAME = 'mietfuchs-backup'
 
-const SETTINGS_SECTIONS = ['landlord', 'vat', 'ai', 'about', 'access', 'backup'] as const
+const SETTINGS_SECTIONS = ['landlord', 'vat', 'ai', 'about', 'access', 'backup', 'documentArchive'] as const
 // Die Reiter (#991, Schritt 2); Beschriftungen aus nav.ts, wo ein Sprung `einstellungen:<Reiter>` sie findet.
 const TAB_DEFS: TabDef<SettingsTab>[] = SETTINGS_TABS.map((id) => ({ id, label: PAGE_VIEWS.einstellungen[id] }))
 // Was die Karten dieser Seite aus den Einstellungen der App füllen (settingsSeen.ts, `useFreshSettings`).
@@ -386,6 +387,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
           {folder && <>Ihre Daten liegen im Datenordner von Mietfuchs: <code>{folder}</code>. </>}
           Belege gehen nur an einen externen KI-Dienst, und nur, wenn Sie dem zugestimmt haben; die Update-Prüfung fragt bei
           GitHub nach der neuesten Version, wenn sie eingeschaltet ist, und sendet dabei keine Daten.
+          Aus Paperless-ngx holt Mietfuchs Belege nur, wenn Sie es unten verbinden.
           Sonst verlässt nichts den Rechner, auf dem Mietfuchs läuft.
         </p>
         {backup && (
@@ -427,6 +429,8 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
         <a href="#" onClick={(e) => { e.preventDefault(); setTab('verlauf') }}>im Verlauf</a>.
       </p>
 
+      <DocumentArchiveCard jump={jumpAt('documentArchive')} />
+
       {/* Eigene Rechtswerte gehören zu den Daten: Sie ändern, womit Mietfuchs rechnet, und gehen mit ins Backup. */}
       <LawOverridesCard />
       </TabPanel>
@@ -449,7 +453,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       <AccessCard jump={jumpAt('access')} alone={!network && !remote} />
 
       {/* Zugänge für andere Programme (#1244), nach der Anmeldung: Beides sagt, wer an die Daten kommt */}
-      <AccessKeysCard />
+      <AccessKeysCard version={update.status?.current ?? null} />
       </TabPanel>
 
       <TabPanel idPrefix="einstellungen" id="ueber" value={tab}>

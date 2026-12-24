@@ -59,6 +59,21 @@ docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md.
   stehen** (`listedUploads` in uploads.ts statt `existsSync`; eine Verknüpfung auf eine Datei zählt wie in `describeFolder`): Unter Windows und macOS träfe ein Name in anderer Groß-
   und Kleinschreibung oder Unicode-Form dieselbe Datei, ihre Zeile aber nicht. Im Generator der Rücksprung-Invariante
   steht die Route als Schritt ohne Zufall (revertFlows.ts), damit die festen Startwerte dieselben Schritte treffen.
+- **Belege aus Paperless-ngx (#1246)** ([documentArchive.ts](../../server/src/documentArchive.ts), Gegenstelle in
+  [paperless.ts](../../server/src/paperless.ts), Nutzerdoku [paperless-ngx.md](../paperless-ngx.md)): Mietfuchs fragt ab. Was schon
+  bekannt ist, sagt `fetched_documents` (Kürzel der Adresse, Kennung **und** `added`: Jedes Paperless-ngx zählt seine
+  Kennungen für sich, ein neu aufgesetztes von vorn), dazu die Prüfsumme gegen Belege, Dokumente und diese Liste. Die Tabelle steht **nicht im Journal**, und eine
+  eingespielte Vorversion behält sie (`keepFetched`): Sonst holte der nächste Lauf nach einem Rücksprung alles Gelöschte
+  wieder. Ein Backup bringt seine eigene mit. Die ganze Verbindung samt Adresse liegt in secrets.json: Läge die Adresse in der
+  Datenbank, schickte ein Rücksprung oder Backup den Schlüssel an eine andere. Weiterleitungen folgt der Abruf nie, geblättert
+  wird nach eigener Zählung statt über `next`. Neue Fassungen eines geholten Dokuments kommen nicht nach.
+  Dieselbe Kennung mit demselben Zeitpunkt unter anderer Adresse ist dasselbe Archiv (`adoptMoved`). Scheitert ein einzelnes
+  Dokument, geht es mit dem nächsten weiter; aufgehört wird nur ohne Verbindung oder wenn noch keines gelang und auch eine
+  Probe scheitert. Geschrieben wird nach `uploads/.paperless-ablage/` und erst mit der Zeile verschoben, sonst
+  nähme der Abgleich nach einem Absturz die Datei als namenlosen Beleg auf (`recover`). Der Ordner liegt **im** Belegordner:
+  Daneben könnte ein anderer Datenträger sein, und Kopieren statt Umbenennen ließe nach einem Absturz eine halbe Datei zurück.
+  Backup und Umzug nehmen daraus mit, was eine Zeile hat (`unlistedUploads`). `tagged` hält fest, was beim letzten Lauf das Schlagwort
+  trug; Abgelehntes ohne Schlagwort wird vergessen, das ist der Weg zu einem neuen Versuch.
 - **Backup und Umstieg**: Die Tabelle kommt mit dem Schnappschuss der Datenbank; ein Archiv ohne
   sie ergibt eine leere Tabelle (Praxislauf Fall 13).
 - **Vorschaubilder** ([client/src/previewQueue.ts](../../client/src/previewQueue.ts), pdfPreview.ts): ein gemeinsamer

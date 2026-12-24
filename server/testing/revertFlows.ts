@@ -66,7 +66,7 @@ async function writingKey(s: Server): Promise<string> {
 async function sent(res: Response): Promise<void> {
   if (res.status !== 201) throw new Error(`Schnittstelle: ${res.status} ${await res.text()}`)
 }
-async function importTable(s: Server, kind: 'readings' | 'tenancies', csv: string): Promise<void> {
+async function importTable(s: Server, kind: 'readings' | 'tenancies' | 'contractors', csv: string): Promise<void> {
   const form = (fields: Record<string, string>): FormData => {
     const fd = new FormData()
     fd.append('table', new Blob([csv], { type: 'text/csv' }), 'tabelle.csv')
@@ -1111,12 +1111,14 @@ export const CLOSING_STEPS: readonly Step[] = [
   // #901: Dienstleister, mit dem neuen Namen an einer Arbeit. Ohne Zug aus `ctx.rng`, nur im festen Teil.
   {
     name: 'Dienstleister anlegen, umbenennen und löschen', fixedOnly: true,
-    routes: ['POST /api/contractors', 'PUT /api/contractors/:id', 'DELETE /api/contractors/:id'],
+    routes: ['POST /api/contractors', 'POST /api/contractors/batch', 'POST /api/import/contractors', 'PUT /api/contractors/:id', 'DELETE /api/contractors/:id'],
     run: async ({ s }) => {
       const a = await json<Row>(await send(s, 'POST', '/api/contractors', { name: 'Glaserei Klar', phone: '01234 5678' }))
       const b = await json<Row>(await send(s, 'POST', '/api/contractors', { name: 'Dach Meier' }))
       await send(s, 'POST', `/api/works${Q}`, { kind: 'repair', doneOn: '2025-05-02', contractor: 'Glaserei Klar' })
       if (a) await send(s, 'PUT', `/api/contractors/${a.id}`, { name: 'Glaserei Klar GmbH' })
+      if (b) await send(s, 'POST', '/api/contractors/batch', { create: [{ name: 'Maler Bunt', address: 'Weg 1' }, { name: 'Stadtwerke' }], fill: [{ id: b.id, values: { address: 'Gasse 2' } }] })
+      await importTable(s, 'contractors', 'Firma;Telefon;PLZ;Ort\r\nKamin Rauch;0351 1;01067;Dresden\r\nGarten Grün;0351 2;;\r\n')
       if (b) await send(s, 'DELETE', `/api/contractors/${b.id}`)
     },
   },

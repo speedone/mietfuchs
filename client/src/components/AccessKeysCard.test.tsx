@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const entry = (over: Partial<AccessKeyInfo> = {}): AccessKeyInfo => ({ id: 'k1', name: 'Tabelle', kind: 'program', permissions: ['read'], properties: 'all', expiresOn: null, expired: false, createdAt: '2026-12-01T10:00:00.000Z', lastUsedAt: null, ...over })
 const KEY = 'mietfuchs_GEHEIM'
 
-function setup({ keys = [], problem = null, createRefusal = null, fail = {} }: Partial<AccessKeyList> & { fail?: Record<string, { status: number; error: string }> } = {}) {
+function setup({ keys = [], problem = null, createRefusal = null, fail = {}, version = '0.30.0' }: Partial<AccessKeyList> & { version?: string | null; fail?: Record<string, { status: number; error: string }> } = {}) {
   const calls: { url: string; method: string; body: any }[] = []
   let stored = [...keys]
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -35,7 +35,7 @@ function setup({ keys = [], problem = null, createRefusal = null, fail = {} }: P
     if (method === 'DELETE') { stored = stored.filter((k) => !url.endsWith(k.id)); return json({ ok: true }) }
     return json({ keys: stored, problem, createRefusal })
   })
-  render(<UIProvider><PropertyProvider><AccessKeysCard /></PropertyProvider></UIProvider>)
+  render(<UIProvider><PropertyProvider><AccessKeysCard version={version} /></PropertyProvider></UIProvider>)
   return { calls }
 }
 const openDrawer = async () => {
@@ -97,6 +97,7 @@ test('Scheitert das Neuladen nach dem Anlegen oder Widerrufen, stimmt die Liste 
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
   expect(await screen.findByRole('button', { name: 'Widerrufen …: Neu' })).toBeTruthy()
   expect(await screen.findByText(/Die Liste ließ sich nicht neu laden/)).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: /^Widerrufen …:/ }).map((b) => b.textContent)).toEqual(['Widerrufen …: Neu', 'Widerrufen …: Tabelle'])
   fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
   fireEvent.click(screen.getByRole('button', { name: 'Widerrufen …: Tabelle' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Widerrufen' }))
@@ -119,6 +120,43 @@ test('Bei einer KI steht der Hinweis auf die Weitergabe, beim Programm nicht', a
   expect(kindOf(drawer).value).toBe('')
   chooseKind(drawer, 'ai')
   expect(drawer.textContent).toContain('geht an das Modell, das Sie in dem KI-Programm gewählt haben')
+})
+
+const create = async (kind: string) => {
+  const drawer = await openDrawer()
+  fireEvent.change(within(drawer).getByRole('textbox', { name: /Name/ }), { target: { value: 'Neu' } })
+  chooseKind(drawer, kind)
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await screen.findByText(KEY)
+}
+
+test('Nach dem Anlegen für eine KI stehen Paket und Anleitung neben dem Schlüssel, in neuem Tab, bis „Fertig“', async () => {
+  setup()
+  await create('ai')
+  const box = within(document.querySelector<HTMLElement>('[data-new-key]')!)
+  const load = box.getByRole('link', { name: 'Paket für KI-Programme herunterladen' })
+  // Dieselbe Fassung wie Mietfuchs; im selben Tab käme erst die Rückfrage wegen des Schlüssels
+  expect(load.getAttribute('href')).toBe('https://github.com/speedone/mietfuchs/releases/download/v0.30.0/mietfuchs-ki.mcpb')
+  expect(load.getAttribute('target')).toBe('_blank')
+  expect(box.getByRole('link', { name: 'Anleitung: KI-Programm verbinden' }).getAttribute('href')).toContain('docs/ki-programm.md')
+  fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+  expect(screen.queryByRole('link', { name: /KI-Programm/ })).toBeNull()
+})
+
+test('Beim Zugang für ein anderes Programm steht kein Paket', async () => {
+  setup()
+  await create('program')
+  expect(screen.queryByRole('link', { name: /KI-Programm/ })).toBeNull()
+})
+
+test('Ohne Release mit Paket oder ohne bekannte Version bleibt nur die Anleitung, kein Link ins Leere', async () => {
+  for (const version of ['0.29.0', null]) {
+    setup({ version })
+    await create('ai')
+    expect(screen.queryByRole('link', { name: /herunterladen/ })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Anleitung: KI-Programm verbinden' })).toBeTruthy()
+    cleanup()
+  }
 })
 
 test('Fehlende Angaben stehen am Feld, die Ablehnung des Servers im Fenster', async () => {

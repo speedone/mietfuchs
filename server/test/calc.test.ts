@@ -1437,7 +1437,9 @@ test('Einheitenschlüssel ohne Wohnung in der Abrechnungseinheit: Meldung, Betra
   db.costItems.push({ id: 'c1', year: 2025, category: 'Hauswart', description: 'Hauswart', amountCents: 24000, key: 'units' })
   const s = computeSettlement(snapshotFromDb(db, 2025))
   assert.equal(s.landlord.totalCents, 24000)
-  assert.deepEqual(s.warnings, ['„Hauswart“: keine Wohnung gehört zur Abrechnungseinheit - Betrag geht an den Vermieter.'])
+  // #1287: dazu je Mietverhältnis die Auskunft, dass seine Wohnung außen vor bleibt
+  assert.deepEqual(s.notices.map((n) => n.code), ['usage.tenancy-outside', 'usage.tenancy-outside', 'item.no-basis'])
+  assert.equal(s.warnings.at(-1), '„Hauswart“: keine Wohnung gehört zur Abrechnungseinheit - Betrag geht an den Vermieter.')
 })
 
 test('Vermietete Wohnung ohne Wohnfläche: Meldung nennt die Wohnung, einmal im Jahr', () => {

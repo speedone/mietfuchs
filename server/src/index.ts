@@ -82,7 +82,7 @@ import { extractReadingList, listPagesOf, READING_LIST_MAX_PAGES } from './extra
 import { listOllamaModels, findOllama, defaultCandidates, pullOllamaModel } from './ai/ollama.ts'
 import { createRecommendations } from './ai/recommendations.ts'
 import { listOpenAiModels } from './ai/openai.ts'
-import { calendarFeedEnabled, calendarFeedMatches, checkKeyEnvironment, deleteKey, forgetSecretsCache, keyInfo, removeCalendarFeed, renewCalendarFeed, setKey } from './secrets.ts'
+import { archiveConnection, calendarFeedEnabled, calendarFeedMatches, checkKeyEnvironment, deleteKey, forgetSecretsCache, keyInfo, removeCalendarFeed, renewCalendarFeed, setKey } from './secrets.ts'
 import {
   SLOTS, aiFromEnv, applyAiChanges, effectiveAi, fixedFields, isExternalUrl, migrateAi,
   type MigratedSettings,
@@ -175,7 +175,12 @@ import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetterTemplates, listTenantNames, SameLetterQuestion, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
-import { insertContractor, invoiceNumbersOfWork, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor } from './db/contractors.ts'
+import type { ContractorBatchResult } from '../../shared/contractors.ts'
+import type { ContractorImportPlan, ContractorImportPreview } from '../../shared/contractorImport.ts'
+import { CONTRACTOR_SPLIT, CONTRACTOR_TABLE, CONTRACTOR_TEMPLATE, contractorDecisionsOf, contractorImportTitle, contractorImportToken, planContractorImport } from './tableImport/contractorImport.ts'
+import { extractVendorAddress } from './extractVendorAddress.ts'
+import { contractorInvoices, sellerAddressOf } from './contractorInvoices.ts'
+import { insertContractor, invoiceNumbersOfWork, listContractors, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor, writeContractorBatch } from './db/contractors.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -248,7 +253,7 @@ import {
 } from './relocation.ts'
 import { filesInScope, type UploadScope } from './uploadScope.ts'
 import { stockStateOf } from './db/stockCache.ts'
-import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, listedUploads, mimeTypeOf, servedTypeOf, sha256Of as sha256OfBuffer, storedTypeOf, uploadedAtOf } from './uploads.ts'
+import { BANK_FILE_TEXT, SCRIPT_REFUSAL, UPLOAD_MAX_BYTES, carriesScript, describeFile, describeFolder, hashFile, listedUploads, mimeTypeOf, servedTypeOf, sha256Of as sha256OfBuffer, storedNameOf, storedTypeOf, uploadedAtOf } from './uploads.ts'
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { roomView } from '../../shared/rooms.ts'
@@ -275,6 +280,8 @@ import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
 import { spaFallback, SPA_PATHS } from './spaFallback.ts'
 import { diskAssets, gzipAssets, packedAssets } from './clientGzip.ts'
+import { documentArchive, unlistedUploads, waitingDirOf } from './documentArchive.ts'
+import { archiveSource, fetchedByUpload, fetchedRows, keepFetched, type FetchedDocument } from './db/fetchedDocuments.ts'
 import { forgetUpload, placeUpload, recordIfMissing, recordUpload, rowOf, uploadRows, type Placement, type UploadRow } from './db/uploads.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -381,6 +388,8 @@ app.use((req, res, next) => {
 app.use('/api/uploads/delete', express.json({ limit: '1mb' }))
 // Ebenso mehrere Kostenpositionen (#1012): bis zu 1000 Kennungen mit ihrem Stand als Prüfwert.
 app.use(['/api/cost-items/bulk', '/api/cost-items/delete'], express.json({ limit: '1mb' }))
+// Mehrere Dienstleister auf einmal (#1277): bis zu 5.000 mit Anschrift
+app.use('/api/contractors/batch', express.json({ limit: '4mb' }))
 // Briefe an mehrere Mieter (#1227): bis zu 500 fertige Briefe in einem Lauf.
 app.use('/api/letters', express.json({ limit: FREE_LETTER_REQUEST_LIMIT }))
 app.use(express.json())
@@ -415,18 +424,15 @@ let lastStamp = 0
 const diskStore = multer.diskStorage({
   destination: UPLOAD_DIR,
   filename: (req, file, cb) => {
-    // NFC: macOS liefert „ü“ gern zerlegt als „u“ plus Trema, das der Filter sonst zerschnitte
-    const safe = file.originalname.normalize('NFC').replace(/[^\w.\-äöüÄÖÜß]/g, '_')
     // Nie zweimal derselbe: Zwei Programme schicken gleichnamige Dateien auch in derselben Millisekunde (#1247)
     lastStamp = Math.max(Date.now(), lastStamp + 1)
-    cb(null, `${lastStamp}_${safe}`)
+    cb(null, storedNameOf(file.originalname, lastStamp))
   },
 })
 const memoryStore = multer.memoryStorage()
 // Seitenbilder und das XML einer E-Rechnung aus einem PDF (#189) braucht nur die Auswertung: Arbeitsspeicher, nie der Ordner.
 const IN_MEMORY_FIELDS = new Set(['pages', 'eInvoiceXml'])
 const storageFor = (file: Express.Multer.File): multer.StorageEngine => (IN_MEMORY_FIELDS.has(file.fieldname) ? memoryStore : diskStore)
-const UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 // Die Routen, auf denen ein Beleg eine E-Rechnung als XML-Datei sein darf (#189). Die Heizrouten nicht: Dort liest nur die KI.
 const E_INVOICE_XML_ROUTES = new Set(['/api/upload', '/api/intake', '/api/extract', '/api/v1/receipts'])
 const upload = multer({
@@ -518,7 +524,6 @@ const checkPageSizes = (req: Request, res: Response, next: NextFunction): void =
 // Kontoauszüge gehören in den Reiter „Kontoauszug“ des Mietkontos (#188): Bankdaten gehen nie an eine KI. Vor jeder Prüfung und Auswertung
 // erkannt am Inhalt (`looksLikeBankFile`), nicht am Namen; die Datei, die multer schon abgelegt hat, wird sofort wieder
 // gelöscht, im Belegordner bleibt nichts.
-const BANK_FILE_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug“ ein.'
 async function refuseBankFile(req: Request, res: Response, next: NextFunction): Promise<void> {
   const file = storedUpload(req.file ?? filesOf(req).file?.[0])
   if (!file) return next()
@@ -671,6 +676,7 @@ const OPEN_WITH_HERE = 'Womit sich Mietfuchs beim Start öffnet, legen Sie nur a
 const AT_THIS_COMPUTER: [RegExp, string][] = [
   [/^\/api\/quit$/, 'Beenden geht nur am Rechner, auf dem Mietfuchs läuft.'],
   [/^\/api\/ai\/(key|consent)(\/|$)/, 'KI-Schlüssel und Zustimmungen ändern Sie nur am Rechner, auf dem Mietfuchs läuft.'],
+  [/^\/api\/document-archive\/connection(\/|$)/, 'Die Verbindung zu Paperless-ngx ändern Sie nur am Rechner, auf dem Mietfuchs läuft.'],
 ]
 const UPDATE_CHECK_HERE = 'Die Update-Prüfung schalten Sie nur am Rechner ein oder aus, auf dem Mietfuchs läuft.'
 app.use((req, res, next) => {
@@ -1682,8 +1688,9 @@ app.post('/api/bank/import', bankUpload.single('statement'), inRequest, async (r
 // Zählerstände aus einer CSV-Datei, in zwei Schritten wie der Kontoauszug: Die Vorschau plant und schreibt nichts, das
 // Einlesen plant in der Schreibschlange neu und schreibt nur, wenn die Marke noch stimmt. Das Objekt kommt aus
 // `?property=`, nie aus einer Spalte. Die Datei bleibt im Arbeitsspeicher. Regeln in tableImport/readingImport.ts.
+const eInvoiceXmlUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: UPLOAD_MAX_BYTES, files: 1 } })
 const tableUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_TABLE_BYTES, files: 1 }, defParamCharset: 'utf8' })
-const TABLE_TOO_BIG = `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.`
+const tableTooBig = (split = 'zum Beispiel je Jahr') => `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, ${split}.`
 type ReadingTablePlan = { plan: ReadingImportPlan, token: string }
 async function readingTablePlanOf(db: Database, req: Request): Promise<ReadingTablePlan> {
   const file = req.file
@@ -1881,6 +1888,39 @@ app.post('/api/import/tenancies', tableUpload.single('table'), inRequest, async 
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: tenancyTablePreview(result.stale) })
   res.json({ ok: true, sentence: `${tenancyImportTitle(result.done)}.`, written: result.done })
+})
+
+// Dienstleister aus einer CSV-Datei (#1277), derselbe Ablauf, für den ganzen Bestand. Regeln in tableImport/contractorImport.ts.
+async function contractorTablePlanOf(db: Database, req: Request): Promise<{ plan: ContractorImportPlan, token: string }> {
+  const file = req.file
+  if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Dienstleistern.')
+  const decisions = contractorDecisionsOf(bodyObject(req).decisions)
+  if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
+  const read = readCsv(file.buffer, CONTRACTOR_TABLE)
+  if ('problem' in read) throw new RouteProblem(400, read.problem)
+  const plan = planContractorImport(read.table, await listContractors(db), decisions)
+  return { plan, token: contractorImportToken(plan) }
+}
+const contractorTablePreview = ({ plan: { batch: _batch, ...plan }, token }: { plan: ContractorImportPlan, token: string }): ContractorImportPreview => ({ ...plan, token })
+app.get('/api/import/contractors/template', (_req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="dienstleister-vorlage.csv"')
+  res.type('text/csv; charset=utf-8').send(csvTemplate(CONTRACTOR_TEMPLATE))
+})
+app.post('/api/import/contractors/plan', tableUpload.single('table'), inRequest, async (req, res) => {
+  res.json(await readData(async (db) => contractorTablePreview(await contractorTablePlanOf(db, req))))
+})
+app.post('/api/import/contractors', tableUpload.single('table'), inRequest, async (req, res) => {
+  const token: unknown = bodyObject(req).token
+  if (typeof token !== 'string' || token === '') throw new RouteProblem(400, 'Eingelesen wird nur, was die Vorschau gezeigt hat. Bitte zeigen Sie zuerst die Vorschau an.')
+  const result = await writeData(async (db): Promise<{ stale: { plan: ContractorImportPlan, token: string } } | { done: ContractorBatchResult }> => {
+    const planned = await contractorTablePlanOf(db, req)
+    if (planned.token !== token) return { stale: planned }
+    const { batch, ready } = planned.plan
+    if (!ready) throw new RouteProblem(400, 'In dieser Tabelle ist nichts einzulesen, oder eine Rückfrage der Vorschau ist noch nicht beantwortet.')
+    return { done: await writeContractorBatch(db, batch, newId, contractorImportTitle(batch.create.length, batch.fill.length)) }
+  })
+  if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: contractorTablePreview(result.stale) })
+  res.json({ ok: true, ...result.done })
 })
 
 app.get('/api/bank/accounts', async (_req, res) => {
@@ -2685,6 +2725,35 @@ app.get('/api/contractors', async (_req, res) => {
 })
 app.post('/api/contractors', async (req, res) => {
   res.status(201).json(await writeData((db) => insertContractor(db, newId(), bodyObject(req))))
+})
+// Mehrere auf einmal (#1277): ein Schritt im Verlauf, Vorhandenes wird nur ergänzt, nie überschrieben.
+app.post('/api/contractors/batch', async (req, res) => {
+  res.json(await writeData((db) => writeContractorBatch(db, bodyObject(req), newId)))
+})
+// Anschriften aus vorhandenen Rechnungen (#1277): nur ein Vorschlag, gespeichert wird hier nichts.
+app.get('/api/contractors/invoices', async (_req, res) => {
+  res.json(await readData((db) => contractorInvoices(db, UPLOAD_DIR)))
+})
+// Das XML einer E-Rechnung aus einem PDF, das der Browser gelesen hat: nur die Anschrift des Verkäufers daraus.
+app.post('/api/contractors/e-invoice-address', eInvoiceXmlUpload.single('eInvoiceXml'), inRequest, (req, res) => {
+  res.json({ found: req.file ? sellerAddressOf(req.file.buffer) : null })
+})
+// Die Anschrift eines Rechnungsstellers per KI (#1277), nur auf Knopfdruck. Der Beleg liegt schon da (`existingFile`), Text und
+// Seitenbilder liest der Browser; geschrieben wird nichts. Regeln in extractVendorAddress.ts.
+app.post('/api/contractors/read-address', upload.fields([{ name: 'pages', maxCount: MAX_PAGES }]), checkPageSizes, inRequest, async (req: Request, res: Response) => {
+  const file = await documentOf(req, res)
+  if (!file) return
+  const own = await readData(async (db) => {
+    const { properties } = await readStock(db)
+    return [effectiveSettings().landlordAddress, ...properties.flatMap((p) => [p.address, p.landlordAddress])].filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+  })
+  const answer = aiResponse(req, res)
+  const { signal, stats, onProgress } = answer
+  try {
+    answer.done({ ...await extractVendorAddress(file.path, file.mimetype, effectiveSettings(), { ...aiInput(req), own, signal, stats, onProgress }), stats })
+  } catch (err) {
+    answer.fail(failureOf(file, err, stats))
+  }
 })
 app.put('/api/contractors/:id', async (req, res) => {
   const updated = await writeData((db) => db.transaction((tx) => updateContractor(tx, req.params.id, bodyObject(req))))
@@ -6820,6 +6889,13 @@ app.get('/api/uploads', async (req, res) => {
   const links = await readData((db) => onDataState(db, 'uploadLinks', () => uploadLinks(db))).catch(() => new Map<string, UploadLinks>())
   const loanLinks = await readData((db) => onDataState(db, 'loanLinks', () => loanLinksByFile(db))).catch(() => new Map<string, UploadLoanLink[]>())
   const loanFiles = new Map([...loanLinks].map(([file, list]) => [file, new Set(list.flatMap((l) => l.propertyIds))]))
+  const archiveUrl = archiveConnection()?.url ?? null
+  const source = archiveUrl === null ? null : archiveSource(archiveUrl)
+  const origins = await readData((db) => onDataState(db, `fetchedByUpload ${source}`, () => fetchedByUpload(db, source))).catch(() => new Map<string, FetchedDocument & { linked: boolean }>())
+  const originOf = (file: string): Pick<UploadEntry, 'archive'> => {
+    const d = origins.get(file)
+    return d ? { archive: { title: d.title, url: d.linked ? `${archiveUrl}/documents/${d.documentId}` : null, matched: d.outcome === 'matched' } } : {}
+  }
   const property = typeof req.query.property === 'string' && req.query.property !== '' ? req.query.property : null
   const scope: UploadScope | null = req.query.unlinked === '1' ? { kind: 'unlinked', ...(property !== null ? { propertyId: property } : {}) }
     : property !== null ? { kind: 'property', propertyId: property } : null
@@ -6831,7 +6907,7 @@ app.get('/api/uploads', async (req, res) => {
     names = all.filter((name) => only.has(name))
   }
   const list: UploadEntry[] = describeFolder(UPLOAD_DIR, rows ?? new Map<string, UploadRow>(), names)
-    .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS), ...(loanLinks.has(u.file) ? { atLoan: true, loanLinks: loanLinks.get(u.file) ?? [] } : {}) }))
+    .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS), ...originOf(u.file), ...(loanLinks.has(u.file) ? { atLoan: true, loanLinks: loanLinks.get(u.file) ?? [] } : {}) }))
   // Ohne den Kontext der Anfrage: Das Nachtragen ist Systemarbeit und kein Schritt im Verlauf.
   if (rows && list.some((u) => !u.sha256)) requestScope.exit(() => void backfillUploads())
   // `?fields=coverage` (#1079): nur Datei und gebuchte Positionen, für „Belege vollständig“ der Übersicht aller Objekte
@@ -6874,6 +6950,41 @@ function backfillUploads(): Promise<void> {
   })()
   return backfillRunning
 }
+
+// ---------- Belege aus Paperless-ngx (#1246) ----------
+// Die Regeln stehen in documentArchive.ts. Der Lauf schreibt neben der Anfrage und nennt dem Verlauf deshalb selbst, was
+// er tut; `requestScope.exit` nimmt ihm die Anfrage, sonst zählte das Nachtragen der Prüfsummen zu ihr.
+const ARCHIVE = documentArchive({
+  uploadDir: UPLOAD_DIR,
+  read: (work) => readData(work),
+  write: (work, meta) => onDatabase((opened) => opened.write(work, meta)),
+  completeHashes: () => backfillUploads(),
+  blocked: () => (shuttingDown ? SHUTTING_DOWN : restoreRunning ? 'Gerade wird ein Stand eingespielt. Bitte holen Sie die Belege danach.' : movedNow() ? 'Diese Daten sind ins Programmfenster umgezogen.' : null),
+})
+app.get('/api/document-archive', async (_req, res) => res.json(await ARCHIVE.view()))
+app.put('/api/document-archive/connection', async (req, res) => {
+  const { url, token } = bodyObject(req)
+  await ARCHIVE.connect(url, token)
+  res.json(await ARCHIVE.view())
+})
+app.delete('/api/document-archive/connection', async (_req, res) => {
+  ARCHIVE.disconnect()
+  res.json(await ARCHIVE.view())
+})
+app.get('/api/document-archive/tags', async (_req, res) => res.json(await ARCHIVE.tags()))
+app.put('/api/document-archive', async (req, res) => {
+  await ARCHIVE.choose(bodyObject(req))
+  res.json(await ARCHIVE.view())
+})
+app.get('/api/document-archive/waiting', async (req, res) => res.json({ count: await ARCHIVE.waiting(req.query.again === '1') }))
+app.post('/api/document-archive/fetch', async (req, res) => {
+  requestScope.exit(() => ARCHIVE.start({ again: bodyObject(req).again === true }))
+  res.status(202).json(await ARCHIVE.view())
+})
+app.delete('/api/document-archive/fetch', async (_req, res) => {
+  ARCHIVE.cancel()
+  res.json(await ARCHIVE.view())
+})
 
 // Objekt, Jahr und Rechnungsdatum eines Belegs ändern (#170, Posteingang). Zugeordnet wird einer
 // Position weiterhin über die Position (`PUT /api/costItems/:id` mit `invoiceFile`).
@@ -7254,9 +7365,8 @@ app.get('/api/backup', async (req, res) => {
   if (!traegtDenBestand) out.addFile(jsonFile, 'db.json')
   // Nur Dateien: Einen Unterordner liest der Belegordner nicht (uploads.ts) und das
   // Wiederherstellen lehnt ihn ab; adm-zip brach hier an ihm mit einem Serverfehler ab.
-  for (const entry of fs.readdirSync(UPLOAD_DIR, { withFileTypes: true })) {
-    if (entry.isFile()) out.addFile(path.join(UPLOAD_DIR, entry.name), `uploads/${entry.name}`)
-  }
+  const listed = new Set(fs.readdirSync(UPLOAD_DIR, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name))
+  for (const name of listed) out.addFile(path.join(UPLOAD_DIR, name), `uploads/${name}`)
   // Logo und Briefpapier (#415, Teil 2b): nur Namen der eigenen Gestalt, und nur, worauf eine Gestaltung des Bestands
   // verweist (Integrationsdurchsicht 0.13.0). Eine liegengebliebene Datei, etwa nach einem abgebrochenen Ersetzen, gehört
   // zu keinem Stand; eine db.json kennt gar keine Gestaltung.
@@ -7302,6 +7412,14 @@ app.get('/api/backup', async (req, res) => {
       await writeDatabaseSnapshot(database, temp)
       // Der Verlauf nur auf ausdrücklichen Wunsch (db/backup.ts, `stripJournal`).
       if (req.query.journal !== '1') await stripJournal(temp)
+      // Geholte Belege, die noch auf ihren Platz warten (#1246). Gefragt wird der Schnappschuss, nicht der Bestand von jetzt.
+      // Gelesen wird erst beim Senden: Liegt die Datei dann schon an ihrem Platz, kommt sie von dort.
+      for (const { name, file } of await unlistedUploads(temp, UPLOAD_DIR, listed)) {
+        const mtime = fs.statSync(file, { throwIfNoEntry: false })?.mtime ?? new Date()
+        out.zip.addReadStreamLazy(`uploads/${name}`, { mtime, ...(ALREADY_PACKED.test(name) ? { compressionLevel: 1 } : {}) }, (send) => {
+          send(null, fs.createReadStream(fs.existsSync(file) ? file : path.join(UPLOAD_DIR, name)))
+        })
+      }
     } catch (err) {
       fs.rmSync(temp, { force: true })
       if (snapshotDir) fs.rmSync(snapshotDir, { recursive: true, force: true })
@@ -7648,6 +7766,8 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   const locked = await lockedNow()
   // Die nächste freie Belegnummer von jetzt (#802, Durchsicht Daten D1); danach gilt das Größere.
   const serials = await serialNow()
+  // Eine Vorversion tauscht nur die Datenbank: Was seither aus Paperless-ngx kam, bleibt bekannt (`keepFetched`)
+  const fetched = barrier === 'priorVersion' ? await fetchedNow() : []
   const offen = database
   database = null
   if (offen) {
@@ -7718,7 +7838,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
       notes: [], protocol: null, database,
     }
     await markBarrier(barrier, at, barrierText)
-    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepSerials(serials), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepSerials(serials), ...await keepFetchedAfter(fetched), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
   }
 
   // Fall 2: neu aufbauen. Scheitert er, ist nichts verloren - die wiederhergestellte db.json
@@ -7783,6 +7903,24 @@ async function keepSerials(floor: number): Promise<string[]> {
     return []
   } catch (err) {
     return [`Die Belegnummern ließen sich nach dem Einspielen nicht angleichen: ${messageOf(err)}`]
+  }
+}
+
+// Die Dokumente aus Paperless-ngx beim Einspielen einer Vorversion (#1246, Muster wie die Belegnummern). Wirft nie.
+async function fetchedNow(): Promise<FetchedDocument[]> {
+  try {
+    return await stockDatabase()?.read(fetchedRows) ?? []
+  } catch (err) {
+    console.error(`Die Liste der Dokumente aus Paperless-ngx ließ sich vor dem Einspielen nicht lesen: ${messageOf(err)}`)
+    return []
+  }
+}
+async function keepFetchedAfter(rows: FetchedDocument[]): Promise<string[]> {
+  try {
+    if (rows.length > 0) await database?.write((db) => keepFetched(db, rows))
+    return []
+  } catch (err) {
+    return [`Welche Dokumente aus Paperless-ngx schon geholt sind, ließ sich nicht übernehmen: ${messageOf(err)}`]
   }
 }
 
@@ -8541,7 +8679,7 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   const sourceDb = path.join(folder, kind === 'json' ? 'db.json' : 'mietfuchs.sqlite')
   // Platz für die Kopie samt der Sicherungen, die danach entstehen (wie beim Wiederherstellen)
   const needed = restoreSpaceNeeded({
-    files: [...receipts, ...designs, ...documentsOnDisk].reduce((sum, f) => sum + f.size, 0),
+    files: [...receipts, ...filesIn(waitingDirOf(path.join(folder, 'uploads'))), ...designs, ...documentsOnDisk].reduce((sum, f) => sum + f.size, 0),
     database: kind === 'database' ? fs.statSync(sourceDb).size : 0,
     currentDatabase: fs.statSync(databaseFile(DATA_DIR)).size,
     dbJson: kind === 'json' ? fs.statSync(sourceDb).size : 0,
@@ -8637,6 +8775,15 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
     const reason = result.message.split('\n\n').slice(1).join(' ').trim()
     if (result.state !== 'done') throw new AdoptRefusal(`Die Datei db.json im alten Ordner ließ sich nicht übernehmen.${reason ? ` ${reason}` : ''} ${ADOPT_UNCHANGED}`)
     fs.renameSync(databaseFile(jsonDir), stagedDatabase)
+  }
+  // Geholte Belege, die im alten Ordner noch auf ihren Platz warteten (#1246); welche dazugehören, sagt erst die Kopie
+  const oldUploads = path.join(folder, 'uploads')
+  for (const [i, { name, file }] of (await unlistedUploads(stagedDatabase, oldUploads, new Set(receipts.map((r) => r.name)))).entries()) {
+    const staged = path.join(staging, `wartend-${i}`)
+    const size = await copyWithTime(file, staged)
+    files.push({ fileName: name, staged })
+    receipts.push({ name, size })
+    copiedSizes.push({ name, size })
   }
   await copied(sourceSize)
   adoptProgress = { ...adoptProgress, phase: 'check' }
@@ -9214,6 +9361,7 @@ function shutDown(): void {
     void startup.then(drainAndExit)
     return
   }
+  ARCHIVE.cancel()
   drainAndExit()
 }
 
@@ -9286,7 +9434,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/bank/')) return res.status(413).json({ error: BANK_TOO_BIG })
     if (err.code === 'LIMIT_FILE_SIZE' && routePath(req.path) === '/import/readings/read') return res.status(413).json({ error: LIST_TOO_BIG })
-    if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: TABLE_TOO_BIG })
+    if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: routePath(req.path).startsWith('/import/contractors') ? tableTooBig(CONTRACTOR_SPLIT) : tableTooBig() })
     if ((err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') && routePath(req.path) === '/import/readings/read') return res.status(400).json({ error: `Höchstens ${READING_LIST_MAX_PAGES} Seiten liest Mietfuchs auf einmal. Bitte teilen Sie die Datei auf.` })
     const limit = req.path === '/restore' ? RESTORE_MAX_BYTES : req.path.includes('letter-design') ? LETTER_DESIGN_LIMITS.paper : UPLOAD_MAX_BYTES
     const message =
@@ -9930,11 +10078,17 @@ function databaseState(): DatabaseState {
 // Belegordner, Briefpapier und Papierkorb gegen den Bestand abgleichen (M1, K1), vor dem Aufräumen des Papierkorbs.
 if (!MOVED_AWAY) {
   if (database && databaseUnavailable(databaseState()) === null) {
+    await ARCHIVE.recover().catch((err) => console.warn(`Belege aus Paperless-ngx nicht abgeglichen: ${messageOf(err)}`))
     for (const note of await reconcileAfterRestore()) console.log(note)
   }
   await checkPriorVersion()
   // Testgriff NKA_TEST_PRIOR_INTERVAL_MS: ein kurzer Takt für den Test der Hintergrundarbeit
   setInterval(() => void checkPriorVersion(true), Number(process.env.NKA_TEST_PRIOR_INTERVAL_MS) || PRIOR_CHECK_INTERVAL_MS).unref()
+  // Paperless-ngx (#1246): kurz nach dem Start, denn viele lassen Mietfuchs nur eine halbe Stunde laufen, dann stündlich.
+  // Testgriff NKA_TEST_ARCHIVE_INTERVAL_MS: beides in diesem Takt
+  const archiveEvery = Number(process.env.NKA_TEST_ARCHIVE_INTERVAL_MS) || null
+  setTimeout(() => ARCHIVE.tick(), archiveEvery ?? 20_000).unref()
+  setInterval(() => ARCHIVE.tick(), archiveEvery ?? 3_600_000).unref()
 }
 
 // Jetzt erst gilt der Start als gelungen: Meldung, Browser und die Anfragen, die gewartet haben.

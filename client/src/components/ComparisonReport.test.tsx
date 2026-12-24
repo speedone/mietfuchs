@@ -61,12 +61,15 @@ test('ohne Wahl stehen alle Objekte da; die schnellen Spalten vor den Betriebsko
   expect((within(report).getByRole('combobox', { name: 'Objekte' }) as HTMLSelectElement).value).toBe('all')
   expect(within(report).getAllByRole('row')).toHaveLength(4)
   await waitFor(() => expect(text(within(report).getByRole('status'))).toContain('Wird noch geladen: Betriebskosten je m²'))
+  // Die Tabelle wächst noch; Knöpfe darunter rückten mit (#1273)
+  expect(within(report).queryByRole('button', { name: 'Leerstand und Mietausfall' })).toBeNull()
   // Die langsame Rechnung fängt erst an, wenn die übrigen da sind
   const first = calls.findIndex((c) => c.startsWith('/api/cost-per-area'))
   for (const p of ['/api/rent-history', '/api/vacancy/', '/api/maintenance-history', '/api/tax/']) expect(calls.map((c) => c.startsWith(p)).lastIndexOf(true), p).toBeLessThan(first)
   release?.()
   await waitFor(() => expect(text(within(report).getByRole('status'))).toBe(''))
   expect(text(within(report).getByRole('table', { name: 'Objektvergleich' }))).not.toContain('wird geladen')
+  expect(within(report).getByRole('button', { name: 'Leerstand und Mietausfall' })).toBeTruthy()
 })
 
 test('scheitert eine Spalte, stehen die übrigen da, und die Meldung nennt sie', async () => {

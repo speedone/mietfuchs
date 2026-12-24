@@ -95,14 +95,20 @@ jobs:
       # Das Programmfenster (#517) installiert npm install nicht mit; die Typprüfung verlangt es in der CI
       - name: Programmfenster installieren
         run: npm --prefix desktop ci
+      # Ebenso der Adapter für KI-Programme (#1245), mit dem einzigen SDK, das nicht in den Server gehört
+      - name: MCP-Adapter installieren
+        run: npm --prefix mcp ci
       - name: Typen prüfen
         run: npm run typecheck
-      # Tests der Oberfläche (vitest) und des Programmfensters; die des Servers laufen in „Servertests“. Zusammen ist das
+      # Tests der Oberfläche (vitest), des Programmfensters und des MCP-Adapters; die des Servers laufen in „Servertests“. Zusammen ist das
       # derselbe Umfang wie `npm test`.
       - name: Tests der Oberfläche
         run: npm run test:client
       - name: Tests des Programmfensters
         run: npm --prefix desktop test
+      # Baut das Installationspaket und startet es gegen den echten Server
+      - name: Tests des MCP-Adapters
+        run: npm --prefix mcp test
       # Typecheck (tsc --noEmit) + Vite-Build
       - run: npm run build
       # Derselbe Test von außen wie für Programmdateien und Docker-Image (#22), hier gegen den

@@ -425,7 +425,10 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // #1243: Wer eine Änderung ausgelöst hat, zwei Spalten an `change_groups`, ohne Bedingung. Wird vor dem Merge ein anderer
   // PR davor eingereiht, wird der Schritt neu erzeugt und die Marke ersetzt.
   '0183_journal_ausloeser': '1ab9a0f16cc3ca0ad2dea563bb0102e073e8fbd918e31cc853591bc3d0f900f4',
-  '0184_schnittstelle_sendungen': 'b440a585eaa7083fb40217f1b7a1a559a42c445158482418e3ab5b9d28b00316',
+  // Welche Dokumente aus Paperless-ngx schon geholt sind (#1246).
+  '0184_paperless': '4c19fee6936972370b2077dede6250eb3f9f950500e8769c75cedb84c10fa7eb',
+  // Welche Sendungen anderer Programme schon angenommen sind (#1247).
+  '0185_schnittstelle_sendungen': 'b440a585eaa7083fb40217f1b7a1a559a42c445158482418e3ab5b9d28b00316',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

@@ -381,6 +381,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'documents',
       'equipment',
       'equipment_duty_settings',
+      'fetched_documents',
       'filed_letters',
       'flat_rates',
       'free_letter_templates',

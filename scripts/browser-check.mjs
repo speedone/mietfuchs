@@ -20,6 +20,7 @@
 //   - die Seite ist nicht breiter als das Fenster (`scrollWidth` ≤ `clientWidth`, MOB1),
 //   - kein Feld schneidet Wert, Platzhalter oder gewählten Eintrag ab, auch in den Seitenfenstern der Seite
 //     (#346 Schritt 7b; ein voll breites Feld als eigene Art, Ausnahmen in browser-check-fields.json),
+//   - keine umgebrochenen Knöpfe einer Tabellenzelle, die sich berühren (#1274),
 //   - axe-core ohne Verstöße der Stufen „serious“ und „critical“, außer den Ausnahmen in
 //     browser-check-axe.json, deren Anzahl nur sinken darf.
 // Dazu je Engine und Ansicht die Bedienproben: Seitenfenster (Esc fragt, Enter auf „Abbrechen“ lässt es
@@ -30,6 +31,9 @@
 // kein fokussiertes Element ganz unter der Leiste liegen darf (WCAG 2.4.11). Er läuft mit `--pages hilfe-begriffe`
 // oder `--pages faden`. Ebenso der Gang „lexikon“ (#488, Teil 3): Hilfe → „Alle von A bis Z“ (die Liste) und ein
 // Begriff darin, je mit denselben Prüfungen wie eine Seite (`--pages lexikon`).
+//
+// Paperless-ngx (#1246): Der Bestand ist mit dem nachgebauten verbunden, mit einem abgelehnten Dokument. So prüfen die
+// Einstellungen und der Eingang ohne eigenen Gang den verbundenen Zustand; der unverbundene ist ein Satz und ein Knopf.
 //
 // Jeder Befund ergibt einen Exit-Code ungleich 0. Der Bericht steht als Markdown in `<out>/bericht.md` und,
 // in GitHub Actions, in der Zusammenfassung des Laufs. Die Fotos je Seite liegen in `<out>/<engine>/…`;
@@ -55,6 +59,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { navFor, PAGE_VIEWS } from '../client/src/nav.ts'
 import { loadPlaywright, startDemo, startServer, textPdf } from './demo-stock.mjs'
+import { fakeDocument, FAKE_TOKEN, startFakePaperless } from './fake-paperless.mjs'
 import { seedBrowserCheck } from './browser-check-stock.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -379,6 +384,25 @@ async function visibleErrors(page) {
   })
 }
 
+// Knöpfe einer Tabellenzelle, die umgebrochen weniger als 4 px übereinander stehen (#1274); den Abstand setzt tables.css.
+/** @returns {Promise<string[]>} */
+async function touchingButtons(page) {
+  return page.evaluate(() => {
+    const out = new Set()
+    for (const cell of (/** @type {any} */ (globalThis)).document.querySelectorAll('main td, main th')) {
+      const buttons = [...cell.querySelectorAll('.btn')].filter((b) => b.closest('td, th') === cell && b.offsetWidth > 0 && !b.closest('[popover]'))
+        .map((b) => ({ name: (b.textContent ?? '').trim().slice(0, 40), r: b.getBoundingClientRect() }))
+      buttons.forEach((a, i) => buttons.slice(i + 1).forEach((b) => {
+        const beside = Math.min(a.r.right, b.r.right) <= Math.max(a.r.left, b.r.left)
+        const gap = Math.max(a.r.top, b.r.top) - Math.min(a.r.bottom, b.r.bottom)
+        // Weit im Minus liegen sie in einer Zeile
+        if (!beside && gap > -8 && gap < 4) out.add(`„${a.name}“ und „${b.name}“ stehen ${Math.round(gap * 10) / 10} px übereinander`)
+      }))
+    }
+    return [...out].slice(0, 3)
+  })
+}
+
 // Gezielte Prüfungen eines Objekts (#584, `expect` in browser-check-stock.mjs): Je Erwartung muss ein sichtbares Element
 // zu `selector` mit passendem Text dastehen, mit `absent` darf keines dastehen. Ergibt die Sätze der nicht erfüllten.
 /** @param {import('./browser-check-stock.mjs').Expectation[]} list @returns {Promise<string[]>} */
@@ -579,6 +603,7 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
     }
     for (const text of await visibleErrors(page)) add(id, 'Fehlermeldung', text)
     for (const text of await arrowsBesideText(page, 'main')) add(id, 'Aufklappen', text)
+    for (const text of await touchingButtons(page)) add(id, 'Knöpfe', text)
     const clippedClosed = await clippedFields(page, 'main')
     reportClipped(id, clippedClosed)
     reportClipped(id, clippedOpen.filter((f) => !clippedClosed.some((c) => c.name === f.name && c.text === f.text)), 'aufgeklappt: ')
@@ -1305,6 +1330,24 @@ async function checkAccessPages(browser, combo, AxeBuilder, pages) {
 }
 
 // ---------- Ablauf ----------
+async function connectPaperless(base, url) {
+  const call = async (method, route, body) => {
+    const res = await fetch(`${base}/api/document-archive${route}`, { method, headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    if (!res.ok) throw new Error(`Paperless-ngx im Browserlauf: ${method} ${route} ergab ${res.status}`)
+    return /** @type {any} */ (await res.json())
+  }
+  await call('PUT', '/connection', { url, token: FAKE_TOKEN })
+  await call('PUT', '', { tagId: 1, doneTagId: 2, autoFetch: false })
+  await call('POST', '/fetch', {})
+  for (let i = 0; i < 100; i++) {
+    const view = await call('GET', '')
+    if (view.running) await new Promise((resolve) => setTimeout(resolve, 50))
+    else if (view.refused.length === 1) return
+    else break
+  }
+  throw new Error('Paperless-ngx im Browserlauf: Das abgelehnte Dokument fehlt.')
+}
+
 async function main() {
   const playwright = await loadPlaywright()
   const { default: AxeBuilder } = await import('@axe-core/playwright')
@@ -1320,6 +1363,7 @@ async function main() {
   const demo = await startDemo({ pdf: textPdf, prefix: 'mietfuchs-browserlauf-' })
   /** @type {Awaited<ReturnType<typeof startAccessServers>> | null} */
   let access = null
+  const paperless = await startFakePaperless({ documents: [fakeDocument(1, 'Zeichnung', { mime_type: 'image/svg+xml', original_file_name: 'a.svg', content: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') })] })
   // Bericht und Zusammenfassung entstehen auch, wenn die Prüfung selbst scheitert: Der Fehler wird ein Befund.
   try {
     // Eine Heizanlage mit freien Schlüsseln, damit die Seite Heizkosten in der Navigation steht. Sie ändert
@@ -1328,6 +1372,7 @@ async function main() {
     // Die Zustände, die nur der Browserlauf prüft (#584): je ein weiteres Objekt mit WG, geschätzter Ablesung und
     // Bezugszähler, abgeschlossen, abgeschlossen und versendet. Auch sie nicht im Bestand der Bildschirmfotos.
     const passes = await seedBrowserCheck(demo.api, demo.ids)
+    await connectPaperless(demo.base, paperless.url)
     // Welche Seiten die Navigation zeigen muss: alle aus nav.ts, die Heizkosten, weil der Bestand eine Anlage hat.
     // Fehlt eine, prüfte der Lauf sonst still eine Seite weniger.
     const expected = navFor(true).flatMap((g) => g.items.map((i) => i.label))
@@ -1410,6 +1455,7 @@ async function main() {
   } finally {
     await access?.stop()
     await demo.stop()
+    paperless.stop()
     const text = report()
     fs.writeFileSync(path.join(OUT, 'bericht.md'), `${text}\n`)
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`)

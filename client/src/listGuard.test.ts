@@ -21,6 +21,8 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
   'Co2Block.tsx': [2, PAPER],
   'Co2SheetView.tsx': [1, CALC],
   'CockpitOverview.tsx': [1, 'Startseite: je Objekt eine Zeile als Sprung in das Objekt'],
+  'ContractorImportDrawer.tsx': [1, FORM],
+  'ContractorTakeDrawer.tsx': [1, FORM],
   'ControlView.tsx': [2, CALC],
   'DepositDrawer.tsx': [2, FORM],
   'DepositLetter.tsx': [1, PAPER],

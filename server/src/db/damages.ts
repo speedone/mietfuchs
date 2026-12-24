@@ -21,8 +21,8 @@ import { requireUnchanged } from './repository.ts'
 import { followDamageDocuments } from './documents.ts'
 
 export class DamageError extends Error {
-  status: 400 | 404
-  constructor(status: 400 | 404, message: string) {
+  status: 400 | 404 | 409
+  constructor(status: 400 | 404 | 409, message: string) {
     super(message)
     this.status = status
   }

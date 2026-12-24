@@ -18,3 +18,10 @@ export const SECOND_DEVICE_URL = `${REPO_URL}/blob/main/docs/installation.md#zug
 // Wächter prüft Datei und Überschrift.
 export const API_DOCS_URL = `${REPO_URL}/blob/main/docs/schnittstelle.md`
 export const API_PRIVACY_URL = `${REPO_URL}/blob/main/docs/datenschutz.md#zugänge-für-andere-programme`
+
+// Ein KI-Programm über das Installationspaket anbinden (#1245). Karte und Paket erscheinen mit derselben Fassung, deshalb
+// führt der Link zu genau diesem Release. 0.29.0 ist das letzte ohne Paket; solange der Quellcode diese Fassung trägt oder
+// sie unbekannt ist, gibt es keinen Link statt eines ins Leere.
+export const AI_DOCS_URL = `${REPO_URL}/blob/main/docs/ki-programm.md`
+export const aiPackageUrl = (version: string | null): string | null =>
+  version === null || version === '0.29.0' ? null : `${REPO_URL}/releases/download/v${version}/mietfuchs-ki.mcpb`

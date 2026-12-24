@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { API_DOCS_URL, API_PRIVACY_URL, DISCUSSIONS_URL, NEW_ISSUE_URL, SECOND_DEVICE_URL, SECURITY_REPORT_URL } from '../../shared/support.ts'
+import { AI_DOCS_URL, aiPackageUrl, API_DOCS_URL, API_PRIVACY_URL, DISCUSSIONS_URL, NEW_ISSUE_URL, SECOND_DEVICE_URL, SECURITY_REPORT_URL } from '../../shared/support.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const DIR = path.join(ROOT, '.github/ISSUE_TEMPLATE')
@@ -76,6 +76,17 @@ test('Weitere Geräte: die verlinkte Überschrift steht in docs/installation.md'
   if (file === undefined || anchor === undefined) return assert.fail(`Adresse ohne Datei oder Sprungmarke: ${SECOND_DEVICE_URL}`)
   const slugs = read(file).split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => l.replace(/^#+ /, '').trim().toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').replace(/ /g, '-'))
   assert.ok(slugs.includes(anchor), `Überschrift zu #${anchor} fehlt in ${file}`)
+})
+
+// #1245: Der Knopf zum Paket führt zu der Datei, die release.yml unter dem Tag der eigenen Fassung anhängt
+test('KI-Programm: Anleitung gibt es, und das Paket heißt wie am Release', () => {
+  assert.ok(read(AI_DOCS_URL.replace(/^.*\/blob\/main\//, '')).startsWith('# KI-Programm verbinden'))
+  const [, tag, file = ''] = /\/releases\/download\/([^/]+)\/([^/]+)$/.exec(aiPackageUrl('0.30.0-rc.1') ?? '') ?? []
+  assert.equal(tag, 'v0.30.0-rc.1')
+  assert.ok(read('.github/workflows/release.yml').includes(`path: dist-bin/${file}\n`), file)
+  // Die letzte Fassung ohne das Paket, und eine unbekannte
+  assert.equal(aiPackageUrl('0.29.0'), null)
+  assert.equal(aiPackageUrl(null), null)
 })
 
 // #1244: ebenso die Karte „Zugänge für andere Programme“

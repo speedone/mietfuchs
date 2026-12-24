@@ -6,6 +6,9 @@
 // länger. Deshalb gilt hier nur das Zeitlimit des Aufrufers (über `signal`):
 // - unter Node über node:http und node:https, die keine solche Grenze kennen,
 // - unter Bun (Programmdatei) über fetch mit `timeout: false`, wie von Bun dokumentiert.
+//
+// node:http folgt nie einer Weiterleitung, fetch schon und nähme den Schlüssel mit. Wer einen Schlüssel an eine
+// Adresse des Nutzers schickt, setzt deshalb `redirect: 'manual'` (Paperless-ngx, paperless.ts).
 // Verbreitetes Problem, siehe ollama/ollama-js#72 und cline/cline#6549.
 
 import http from 'node:http'
@@ -17,6 +20,7 @@ export type HttpOptions = {
   body?: string
   signal?: AbortSignal
   timeoutMs?: number
+  redirect?: 'follow' | 'manual'
 }
 
 // Antwort-Header sind je nach Transportweg unterschiedlich geformt (fetch liefert nur einzelne
@@ -33,14 +37,14 @@ export type HttpResponse = {
 // Liefert Status, Header (Namen klein geschrieben) und den Rumpf als asynchron iterierbare
 // Folge von Bytes. Wirft, wenn keine Verbindung zustande kommt oder `signal` abbricht; bricht
 // `signal` später ab, wirft das Lesen des Rumpfs.
-export function openRequest(url: string, { method = 'GET', headers = {}, body, signal }: HttpOptions = {}): Promise<HttpResponse> {
-  return globalThis.Bun ? viaFetch(url, { method, headers, body, signal }) : viaNodeHttp(url, { method, headers, body, signal })
+export function openRequest(url: string, { method = 'GET', headers = {}, body, signal, redirect }: HttpOptions = {}): Promise<HttpResponse> {
+  return globalThis.Bun ? viaFetch(url, { method, headers, body, signal, redirect }) : viaNodeHttp(url, { method, headers, body, signal })
 }
 
-async function viaFetch(url: string, { method, headers, body, signal }: HttpOptions): Promise<HttpResponse> {
+async function viaFetch(url: string, { method, headers, body, signal, redirect }: HttpOptions): Promise<HttpResponse> {
   // `timeout: false` ist eine Bun-Erweiterung von fetch, die TypeScript (mit den Node-Typen)
   // nicht kennt; ansonsten unverändert die Standard-fetch-Optionen.
-  const init: RequestInit & { timeout?: false } = { method, headers, body, signal, timeout: false }
+  const init: RequestInit & { timeout?: false } = { method, headers, body, signal, timeout: false, ...(redirect ? { redirect } : {}) }
   const res = await fetch(url, init)
   const empty: AsyncIterable<Uint8Array> = (async function* () {})()
   return { status: res.status, ok: res.ok, headers: Object.fromEntries(res.headers), body: res.body ?? empty }

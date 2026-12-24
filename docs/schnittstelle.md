@@ -40,8 +40,9 @@ mehrere Objekte, etwa ein Darlehen, steht seine Bezeichnung nur bei einem Zugang
 im Internet also aus deinem Rechner hinaus. Verantwortlich dafür bist du als Vermieter; siehe
 [Datenschutzerklärung](datenschutz.md#zugänge-für-andere-programme).
 
-Das KI-Programm muss selbst Adressen mit einer eigenen Kopfzeile abrufen können und deinen Rechner erreichen. Ein Chat im
-Browser eines Anbieters kann das in der Regel nicht. Welche Adressen es gibt, liest das Programm aus `/api/v1/openapi.json`.
+Ein KI-Programm auf deinem Rechner verbindest du ohne eigenes Skript: [KI-Programm verbinden](ki-programm.md). Ohne dieses
+Paket muss es selbst Adressen mit einer eigenen Kopfzeile abrufen können und deinen Rechner erreichen. Ein Chat im Browser
+eines Anbieters kann das in der Regel nicht. Welche Adressen es gibt, liest das Programm aus `/api/v1/openapi.json`.
 
 ## Abfragen
 
