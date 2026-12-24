@@ -325,13 +325,13 @@ export function InterestQuestion({ loanLabel, year, candidates, hasStatement, ch
       <p className="m-0">{`Haken Sie an, welche Position die Zinsen von „${loanLabel}“ enthält. Im Bericht „Rendite und Geldfluss“ zählen sie dann nur einmal, mit dem Wert der Bank.`}</p>
       <div className="field-group" role="group" aria-label="Kostenpositionen">
         {candidates.map((c) => (
-          <label key={c.id} className="field checkline"><span><input type="checkbox" checked={chosen.ids.includes(c.id)}
-            onChange={(e) => setChosen({ ...chosen, ids: e.target.checked ? [...chosen.ids, c.id] : chosen.ids.filter((x) => x !== c.id) })} />{` ${candidateText(c)}`}</span></label>
+          <label key={c.id} className="checkline"><input type="checkbox" checked={chosen.ids.includes(c.id)}
+            onChange={(e) => setChosen({ ...chosen, ids: e.target.checked ? [...chosen.ids, c.id] : chosen.ids.filter((x) => x !== c.id) })} />{candidateText(c)}</label>
         ))}
       </div>
       {offer && (
-        <label className="field checkline"><span><input type="checkbox" checked={chosen.receipt} onChange={(e) => setChosen({ ...chosen, receipt: e.target.checked })} />
-          {hasStatement ? ` Den Jahresauszug ${year} auch als Beleg der Position ablegen, wo noch keiner hängt` : ` Den Beleg der Position auch als Jahresauszug ${year} beim Darlehen ablegen`}</span></label>
+        <label className="checkline"><input type="checkbox" checked={chosen.receipt} onChange={(e) => setChosen({ ...chosen, receipt: e.target.checked })} />
+          {hasStatement ? `Den Jahresauszug ${year} auch als Beleg der Position ablegen, wo noch keiner hängt` : `Den Beleg der Position auch als Jahresauszug ${year} beim Darlehen ablegen`}</label>
       )}
       <p className="muted m-0">{`${TAX_STAYS} Später ändern Sie die Zuordnung im Bericht oder an der Kostenposition.`}</p>
     </>

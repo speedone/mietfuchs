@@ -57,7 +57,7 @@ export function FinancingFields({ form, setForm, item, loans, errors, offerRecei
         </Field>
       ) : <p className="muted m-0">{`Den Jahresauszug ${year} können Sie im Formular der Position unter „Beleg“ auswählen.`}</p>)}
       {offer.upwards && (
-        <label className="field checkline"><span><input type="checkbox" checked={form.receipt} onChange={(e) => setForm({ ...form, receipt: e.target.checked })} />{` Den Beleg der Position auch als Jahresauszug ${year} beim Darlehen ablegen`}</span></label>
+        <label className="checkline"><input type="checkbox" checked={form.receipt} onChange={(e) => setForm({ ...form, receipt: e.target.checked })} />{`Den Beleg der Position auch als Jahresauszug ${year} beim Darlehen ablegen`}</label>
       )}
       <p className="muted m-0">{TAX_STAYS}</p>
     </>

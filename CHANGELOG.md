@@ -72,7 +72,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Bank, dem Auszug selbst, Sondertilgungen, Tilgungszuschüssen und Ablösungen. Der Bericht „Rendite und Geldfluss“ zieht
   Zinsen und Tilgung vom Geldfluss ab und zeigt, was vor Einkommensteuer übrig bleibt und zu wie viel Prozent die Raten
   gedeckt sind. Stehen die Zinsen für die Steuer schon als Kostenposition da, ordnen Sie sie dem Darlehen zu, dann zählen
-  sie nur einmal; Mietfuchs fragt danach, sobald Sie den Jahreswert eintragen. Andere Finanzierungskosten, etwa eine
+  sie nur einmal; Mietfuchs fragt danach, sobald Sie den Jahreswert eintragen, und
+  legt den Auszug auf Wunsch an beiden Stellen ab. Andere Finanzierungskosten, etwa eine
   Vorfälligkeitsentschädigung, ordnen Sie ebenso zu, und was der Beschreibung nach zur Finanzierung gehört, nennt der
   Bericht mit Betrag. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens. Tragen Sie freiwillig
   Sollzins und Rate ein, schätzt Mietfuchs solche Jahre und die Restschuld am Ende der Zinsbindung: am Darlehen immer, im
