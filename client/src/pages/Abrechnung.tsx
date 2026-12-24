@@ -1428,7 +1428,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               {(data.notSettled ?? []).some((n) => n.usageConflict) && (
                 <p className="muted">
                   Ein Mietverhältnis, das ganz in einer Zeit liegt, in der die Einheit laut ihrer Nutzung nicht vermietet
-                  ist, bekommt keine Abrechnung. Bitte prüfen Sie Ein- und Auszug oder den Nutzungswechsel in den Stammdaten.
+                  ist, bekommt keine Abrechnung. Bitte prüfen Sie in den Stammdaten Ein- und Auszug, den Nutzungswechsel und ob die
+                  Betriebskosten überhaupt abgerechnet werden.
                 </p>
               )}
             </Card>

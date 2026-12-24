@@ -30,6 +30,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   dazugehört: ein Stellplatz, enthaltene Nebenkosten, hinzukommende oder enthaltene Umsatzsteuer
   ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
 
+### Behoben
+
+- Hinweise zur Heizkostenabrechnung nennen immer Name und Wohnung. Wohnte ein Mieter in einer Wohnung, die noch als
+  selbstgenutzt oder ausgenommen geführt wird, stand dort eine interne Kennung. Der Hinweis zu den Angaben nach § 6a
+  HeizkostenV und die Seite Heizkosten nennen nur noch Mieter, denen Heizkosten abgerechnet werden; zu Pauschale und Warmmiete
+  gibt es einen eigenen Hinweis
+  ([#1286](https://github.com/speedone/mietfuchs/issues/1286)).
+- Zieht jemand in eine Wohnung ein, die durchgehend als selbstgenutzt geführt wird, sagt die Abrechnung jetzt, dass für das
+  Mietverhältnis keine Abrechnung entsteht, welche Vorauszahlungen nirgends angerechnet werden und wie Sie die Nutzung ab dem
+  Einzug umstellen. Bisher fehlte der Mieter ohne ein Wort. Ohne Vorauszahlung, etwa bei Angehörigen oder Untermietern, ist
+  es nur eine Warnung mit dem Weg über Pauschale oder Inklusivmiete; nach einem vergessenen Auszug steht
+  der Auszug zuerst. Ist die Wohnung „nicht beteiligt“, steht dort eine Auskunft, denn das kann gewollt sein. Bei Pauschale
+  und Inklusivmiete bleibt es still, und kein Betrag ändert sich
+  ([#1287](https://github.com/speedone/mietfuchs/issues/1287)).
+
 ## [0.29.0] – 2026-12-24
 
 ### Hinzugefügt

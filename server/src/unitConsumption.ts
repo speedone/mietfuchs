@@ -24,7 +24,7 @@ type Group = { place: UnitConsumptionRow['place']; unitId: string | null; type: 
 const TYPE_ORDER: readonly MeterType[] = ['kaltwasser', 'warmwasser', 'waerme', 'hkv', 'strom', 'sonstig']
 const PLACE_ORDER: readonly UnitConsumptionRow['place'][] = ['unit', 'house', 'common', 'plant']
 const PROBLEMS: Record<string, ConsumptionProblem['kind']> = { 'meter.negative': 'negative', 'meter.replacement-without-end': 'replacement', 'meter.same-day': 'sameDay', 'meter.reading-future': 'future' }
-const nameOf = (m: SnapshotMeter): string => m.name ?? m.id
+const nameOf = (m: SnapshotMeter): string => m.name || 'ohne Namen'
 const placeOf = (m: SnapshotMeter): UnitConsumptionRow['place'] => (m.unitId ? 'unit' : (m.heatingPlantId ?? null) !== null ? 'plant' : m.scope === 'common' ? 'common' : 'house')
 
 export function unitConsumption(snapshot: Snapshot, options: { asOf?: string } = {}): UnitConsumptionReport {
