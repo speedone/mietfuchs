@@ -7,6 +7,8 @@ import type { PropertyReturn } from '../../shared/propertyReturn.ts'
 import type { Equipment, Meter, Property, Settlement, Tenancy, Unit, UpcomingDeadlines } from '../../shared/types.ts'
 import type { VacancyReport } from '../../shared/vacancy.ts'
 import { besideServer, withEnv, type Server } from '../testing/api.ts'
+import type { Caller, Source } from '../src/api/action.ts'
+import { REPORT_ACTIONS } from '../src/api/reports.ts'
 import { call, createKey, startFixture } from '../testing/apiV1.ts'
 
 const post = <T>(s: Server, url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
@@ -146,10 +148,10 @@ test('Schnittstelle, Fristen und Berichte: Fehlt ein Einzugstag, nennt der Satz 
       c.close()
     }
     const { key } = await createKey(s)
-    for (const path of ['deadlines', 'settlements/2025/notices', 'cash-flow', 'vacancy/2026']) {
+    for (const path of ['deadlines', 'settlements/2025/notices', 'cash-flow', 'vacancy/2026', 'tenancies', 'settlements/2025', 'consumption/2025', `settlements/2025/statements/${h.out.id}`, 'open-items', 'installment-plans', 'deposits', 'costs/2025', 'heating-settlements/2025']) {
       const res = await call(s, key, `/properties/${h.a}/${path}`)
       assert.ok(!res.text.includes('Geheim'), res.text)
-      if (res.status !== 200) assert.deepEqual([res.status, /Tag des Einzugs/.test(res.body.error)], [409, true], `${path}: ${res.text}`)
+      if (res.status !== 200) assert.deepEqual([res.status, /fehlt der Einzug/.test(res.body.error)], [409, true], `${path}: ${res.text}`)
     }
     assert.equal((await call(s, key, `/properties/${h.a}/deadlines`)).status, 409)
   })
@@ -168,4 +170,98 @@ test('Schnittstelle, Fristen: Die nächste Stufe einer Staffelmiete sagt, ob sie
     const of = (id: string) => { const d = steps.find((x: any) => x.tenancyId === id); return [d?.date, d?.newRentCents, d?.newRentBasis] }
     assert.deepEqual([of(net.id), of(none.id)], [['2027-01-01', 110000, 'net'], ['2027-01-01', 110000, null]])
   })
+})
+
+// Eine getrennte Heizkostenabrechnung mit Umsatzsteuer ist in keinem Bestand; der Eintrag kommt deshalb unmittelbar
+test('Schnittstelle, Fristen: Die Rechnung zur Heizperiode nennt den Zeitraum, unter dem get_heating_settlements sie zeigt', async () => {
+  const property = { id: 'o', name: 'Haus', kind: 'mfh', periodRules: { startMonth: 7, changes: [] } }
+  const plant = { id: 'p1', propertyId: 'o', periodStartMonth: 5, periodChanges: [] }
+  const entry = { kind: 'invoiceDue', date: '2026-10-31', label: '', tenancyId: 'x', tenantName: 'x', warning: false }
+  const items = [{ ...entry, id: 'a', period: '2025-05', plantId: 'p1' }, { ...entry, id: 'b', period: '2025-07' }, { ...entry, id: 'c', period: '2025-05', plantId: 'fort' }]
+  const source = {
+    today: () => TODAY, stock: async () => ({ properties: [property], units: [], tenancies: [], meters: [], heatingPlants: [plant], settings: {} }),
+    reports: { deadlines: async () => ({ today: TODAY, until: TODAY, items, unitOf: new Map() }) },
+  } as unknown as Source
+  const run = REPORT_ACTIONS.find((a) => a.spec.name === 'list_deadlines')?.run ?? assert.fail('Aktion fehlt')
+  const { deadlines } = await run({ propertyId: 'o' }, { properties: 'all', granted: new Set(['read']), labels: () => new Map() } as unknown as Caller, source) as { deadlines: any[] }
+  assert.deepEqual(deadlines.map((d) => [d.id, d.periodKey, d.heatingPeriodKey, d.heatingPlantId]), [['a', '2025-07', '2025-05', 'p1'], ['b', '2025-07', null, null], ['c', null, '2025-05', 'fort']])
+})
+
+test('Schnittstelle, Leerstand: Ohne Miete zum Schätzen ist die entgangene Miete nicht bekannt', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const h = await twoHouses(s)
+    const cellar = await post<Unit>(s, `/api/units?property=${h.a}`, { name: 'Keller', areaM2: 20, participates: true })
+    const only = await post<Unit>(s, `/api/units?property=${h.b}`, { name: 'Leer', areaM2: 20, participates: true })
+    const { key } = await createKey(s)
+    const at = async (id: string) => (await call(s, key, `/properties/${id}/vacancy/2025`)).body
+    const a = await at(h.a)
+    assert.deepEqual(a.units.map((u: any) => [u.unitId, u.vacantDays, u.lostRentCents, u.daysWithoutEstimate]), [[h.eg.id, 0, 0, 0], [h.og.id, 0, 0, 0], [cellar.id, 365, null, 365]])
+    assert.equal(a.lostRentCents, null, 'nichts davon ließ sich schätzen')
+    const b = await at(h.b)
+    assert.deepEqual([b.units.find((u: any) => u.unitId === only.id).lostRentCents, b.lostRentCents], [null, null])
+    // Ein Teil ist geschätzt: Die Summe nennt ihn
+    assert.ok((await call(s, key, `/properties/${h.a}/vacancy/2026`)).body.lostRentCents > 0)
+  })
+})
+
+test('Schnittstelle: Eine unlesbare Ablesung gibt den Satz dazu, keinen Fehler 500', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const h = await twoHouses(s)
+    for (const [date, value] of [['2024-12-31', 1], ['2025-12-31', 9]] as const) await post(s, `/api/readings?property=${h.a}`, { meterId: h.meter.id, date, value })
+    const c = await besideServer(s.dataDir)
+    try {
+      c.exec("UPDATE readings SET value = 'Geheim-Stand' WHERE date = '2025-12-31'")
+    } finally {
+      c.close()
+    }
+    const { key } = await createKey(s)
+    let refused = 0
+    for (const path of ['consumption/2025', 'readings?from=2020-01-01', 'meters']) {
+      const res = await call(s, key, `/properties/${h.a}/${path}`)
+      assert.ok(res.status === 200 || (res.status === 409 && /Ablesung/.test(res.body.error)), `${path}: ${res.status} ${res.text}`)
+      assert.ok(!res.text.includes('Geheim'), res.text)
+      if (res.status === 409) refused++
+    }
+    assert.ok(refused > 0)
+  })
+})
+
+// Über die App entsteht das nicht; ein geänderter Bestand oder Stand gibt trotzdem nichts Fremdes heraus
+test('Schnittstelle: Verweise auf ein anderes Objekt und unbekannte Werte eines festgeschriebenen Stands gehen nicht hinaus', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const h = await twoHouses(s)
+    const foreign = await post<Unit>(s, `/api/units?property=${h.b}`, { name: 'Fremd', areaM2: 50, participates: true })
+    const far = await post<Meter>(s, `/api/meters?property=${h.b}`, { name: 'Fremd', unitId: null, type: 'kaltwasser', unit: 'm³' })
+    const { key } = await createKey(s)
+    const [item] = await s.api<{ id: string }[]>(`/api/costItems?property=${h.a}`)
+    const costs = async () => { const res = await call(s, key, `/properties/${h.a}/costs/2025`); return res.body.costs?.find((c: any) => c.id === item?.id)?.unitIds ?? assert.fail(res.text) }
+    await s.api(`/api/costItems/${item?.id}?property=${h.a}`, { method: 'PUT', body: JSON.stringify({ ...item, participantUnitIds: [h.eg.id] }) })
+    assert.deepEqual(await costs(), [h.eg.id])
+    const water = await post<{ id: string }>(s, `/api/costItems?property=${h.a}`, {
+      period: '2025-01', category: 'Wasserversorgung', description: 'Wasser', amountCents: 10000, key: 'meter', meterType: 'kaltwasser',
+      meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'landlord', unitIds: null, subMeters: [] },
+    })
+    const c = await besideServer(s.dataDir)
+    try {
+      for (const [table, column] of c.rows("SELECT m.name, p.name FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND m.name LIKE 'cost_item%' AND p.name = 'unit_id'")) c.exec(`UPDATE ${table} SET ${column} = '${foreign.id}' WHERE ${column} = '${h.eg.id}'`)
+      const changed = c.rows(`UPDATE cost_item_meter_rest SET behind_all = 0, reference_meter_id = '${far.id}' WHERE cost_item_id = '${water.id}' RETURNING cost_item_id`)
+      assert.equal(changed.length, 1)
+    } finally {
+      c.close()
+    }
+    assert.deepEqual(await costs(), [])
+    const res = await call(s, key, `/properties/${h.a}/consumption/2025`)
+    assert.equal(res.status, 200, res.text)
+    assert.deepEqual(res.body.subMeters, [])
+    for (const path of ['costs/2025', 'consumption/2025']) assert.ok(!(await call(s, key, `/properties/${h.a}/${path}`)).text.includes(foreign.id))
+  })
+  const notice = (code: string, subject: object) => ({ code, level: 'info', title: 'x', text: 'x', subject })
+  const answer = {
+    statements: [], landlord: { totalCents: 0, rows: [] }, totalCostsCents: 0, deadline: '2026-12-31', closed: { closedAt: '2026-01-01T00:00:00Z' }, period: {},
+    notices: [notice('Geheim-Code', { kind: 'unit', id: 'Geheim-Stelle' }), notice('meter.calibration-overdue', { kind: 'unit', id: 'u' })],
+  }
+  const source = { today: () => TODAY, stock: async () => ({ properties: [{ id: 'o', name: 'Haus' }], units: [{ id: 'u', propertyId: 'o', name: 'EG' }], tenancies: [], meters: [], costItems: [], heatingPlants: [], settings: {} }), settlement: async () => answer } as unknown as Source
+  const run = REPORT_ACTIONS.find((a) => a.spec.name === 'list_notices')?.run ?? assert.fail('Aktion fehlt')
+  const got = await run({ propertyId: 'o', period: '2025-01' }, { properties: 'all', granted: new Set(['read']), labels: () => new Map() } as unknown as Caller, source) as { notices: any[] }
+  assert.deepEqual(got.notices.map((n) => [n.code, n.subjectId]), [['unknown', null], ['meter.calibration-overdue', 'u']])
 })

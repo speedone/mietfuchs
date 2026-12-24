@@ -17,7 +17,7 @@ const queryDay = (what: string) => z.iso.date({ error: `Die Angabe ${what} ist k
 
 export const MeterTypeSchema = z.enum(['kaltwasser', 'warmwasser', 'strom', 'waerme', 'hkv', 'sonstig'])
 export const MeterPlaceSchema = z.enum(['unit', 'house', 'common', 'plant'])
-const type = MeterTypeSchema.describe('Zählerart; hkv Heizkostenverteiler, sonstig etwa Gas oder Gartenwasser')
+const type = MeterTypeSchema.describe('Zählerart: kaltwasser Kaltwasser, warmwasser Warmwasser, strom Strom, waerme Wärmemenge, hkv Heizkostenverteiler, sonstig etwa Gas oder Gartenwasser')
 const place = MeterPlaceSchema.describe('unit: Zähler einer Wohnung oder anderen Einheit; house: Hauptzähler des Objekts, misst mit, was die Zähler der Wohnungen messen, also nie zusammenzählen; common: ein Teil des Hauses, etwa Allgemeinstrom; plant: Zähler der Heizanlage')
 const unitFields = {
   unitId: z.string().nullable().describe('Kennung der Einheit bei place unit, sonst null'),
@@ -43,7 +43,7 @@ export const MeterSchema = z.object({
     oldEndValue: z.number().nullable().describe('Endstand des alten Geräts; null: nicht erfasst, der Verbrauch davor fehlt dann'),
     newStartValue: z.number().describe('Anfangsstand des neuen Geräts'),
   })).describe('Tausch des Geräts unter derselben Kennung. Wurde das neue Gerät als eigener Zähler angelegt, steht es als eigener Eintrag in der Liste'),
-  lastReading: z.object({ date: day, value: z.number(), estimated: z.boolean().describe('true: geschätzt statt abgelesen') }).nullable().describe('jüngster Stand bis heute, in der Einheit des Zählers'),
+  lastReading: z.object({ date: day.describe('Tag der Ablesung'), value: z.number().describe('Stand'), estimated: z.boolean().describe('true: geschätzt statt abgelesen') }).nullable().describe('jüngster Stand bis heute, in der Einheit des Zählers'),
   name: only('names', z.string(), 'Bezeichnung, die der Vermieter vergeben hat'),
   meterNumber: only('names', z.string(), 'Zählernummer des heutigen Geräts'),
   marketLocation: only('names', z.string(), 'Marktlokation (MaLo), elfstellige Nummer der Verbrauchsstelle beim Strom'),
@@ -107,10 +107,10 @@ export const ConsumptionValueSchema = z.object({
   coveredDays: z.int().describe('Tage mit gemessenem Verbrauch'),
   periodDays: z.int().describe('Tage des Zeitraums'),
   estimatedOn: z.array(day).describe('Tage der geschätzten Stände, aus denen der Wert entsteht'),
-  interpolated: z.array(z.object({ day, before: day, after: day })).describe('gerechneter Stand am Tag day zwischen den Ablesungen vom before und after'),
+  interpolated: z.array(z.object({ day: day.describe('Tag des gerechneten Stands'), before: day.describe('Ablesung davor'), after: day.describe('Ablesung danach') })).describe('gerechneter Stand am Tag day zwischen den Ablesungen vom before und after'),
   problems: z.array(ConsumptionProblemSchema).describe('negative: ein Stand ist kleiner als der davor; replacement: Zählerwechsel ohne Endstand des alten Geräts; sameDay: zwei Stände am selben Tag; future: Ablesung mit Datum in der Zukunft'),
 }).meta({ id: 'ConsumptionValue' })
-const exchange = z.object({ day, gap: z.boolean().describe('true: Zwischen beiden Geräten fehlen einige Tage; day ist dann die letzte bzw. erste Ablesung') })
+const exchange = z.object({ day: day.describe('Tag des Tauschs'), gap: z.boolean().describe('true: Zwischen beiden Geräten fehlen einige Tage; day ist dann die letzte bzw. erste Ablesung') })
 export const ConsumptionRowSchema = z.object({
   place, ...unitFields, type,
   meterIds: z.array(z.string()).describe('die zusammengezählten Zähler, etwa Küche und Bad oder altes und neues Gerät'),
@@ -121,9 +121,9 @@ export const ConsumptionRowSchema = z.object({
   current: ConsumptionValueSchema.describe('im angefragten Zeitraum'),
   previous: ConsumptionValueSchema.describe('im Zeitraum davor'),
   tenants: z.array(z.object({
-    tenancyId: id('des Mietverhältnisses'), tenantName: z.string().describe('wie in list_tenancies'), from: day, to: day,
+    tenancyId: id('des Mietverhältnisses'), tenantName: z.string().describe('wie in list_tenancies'), from: day.describe('erster Tag im Zeitraum'), to: day.describe('letzter Tag im Zeitraum'),
     value: z.number().nullable().describe('gemessener Verbrauch in dieser Zeit, unvollständig, wenn current.complete false ist; null: nicht gemessen'),
-    measured: z.boolean().describe('true: An jedem Mieterwechsel liegt eine Ablesung; false: nach Tagen geteilt'),
+    measured: z.boolean().nullable().describe('wie value entstand: true, an jedem Mieterwechsel liegt eine Ablesung, false, nach Tagen geteilt; null, wenn value null ist'),
   })).describe('wer im angefragten Zeitraum dort wohnte, mit seinem Teil'),
 }).meta({ id: 'ConsumptionRow' })
 export const MeterCheckSchema = z.object({

@@ -169,17 +169,26 @@ export function tenantRow(r: SettlementRow, named: boolean) {
     stepsComplete: complete && all.length > 0 && (basisText !== null || r.basisText === undefined),
   }
 }
+// Von den Anteilen (brutto wie die Rechnungen) zu den Kosten des Mieters: Ist die Steuer zuzüglich vereinbart, geht die Vorsteuer
+// des Vermieters ab und seine Umsatzsteuer kommt dazu; ist sie enthalten, ändert sich der Betrag nicht.
+function vatOf(st: Statement) {
+  const charge = chargeOf(st)
+  const vatAddedCents = charge.byRate.reduce((a, r) => a + (r.included ? 0 : r.vatCents), 0)
+  return { costsCents: charge.costsCents, vatCents: charge.outputVatCents, vatAddedCents, inputVatDeductedCents: st.totalShareCents + vatAddedCents - charge.costsCents }
+}
 export const sumOf = (st: Statement, stand: Stand) => ({
   tenancyId: st.tenancyId, tenantName: stand.tenant(st.tenancyId, st.tenantName), ...stand.unitOf(st), from: st.periodStart, to: st.periodEnd,
-  costsCents: chargeOf(st).costsCents, prepaymentCents: st.prepaymentCents, tenantOwesCents: 0 - st.balanceCents,
+  ...vatOf(st), prepaymentCents: st.prepaymentCents, tenantOwesCents: 0 - st.balanceCents,
 })
 
 export const landlordOf = ({ settlement: { landlord } }: Stand, named: boolean) => ({
   totalShareCents: landlord.totalCents, rows: landlord.rows.map((r) => ({ ...rowOf(r, named), parts: (r.landlordParts ?? []).map(({ reason, cents }) => ({ reason, amountCents: cents })) })),
 })
 export const undistributedOf = ({ settlement }: Stand) => (settlement.undistributed ?? []).map(({ costItemId, cents, tenancyIds }) => ({ costItemId, amountCents: cents, tenancyIds }))
+// Ein festgeschriebener Stand ist, was eine frühere Version schrieb; hinaus geht nur eine Art, die diese kennt
+export const noticeCode = (code: string): string => (Object.hasOwn(NOTICE_KINDS, code) ? code : 'unknown')
 // Der Titel aus der Liste von Mietfuchs, nicht aus dem Stand; der Text nennt oft Namen und Beschreibungen
-export const noticesOf = ({ notices }: Stand) => notices.map((n) => ({ code: n.code, level: n.level, title: NOTICE_KINDS[n.code]?.title ?? null, text: n.text }))
+export const noticesOf = ({ notices }: Stand) => notices.map((n) => ({ code: noticeCode(n.code), level: n.level, title: NOTICE_KINDS[n.code]?.title ?? null, text: n.text }))
 
 const settlement = action(getSettlement, async (input, caller, source) => {
   const stand = await standOf(input, caller, source)

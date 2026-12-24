@@ -223,6 +223,11 @@ test('Schnittstelle: Eingabefehler sind deutsche Sätze und wiederholen nie, was
 })
 
 // ---------- Zahlen ----------
+// Was die Mieter tragen, der Vermieter trägt und noch offen ist, ergibt die Gesamtkosten, auch mit Umsatzsteuer
+const assertSumsUp = (b: any, at: string): void => {
+  const tenants = b.statements.reduce((a: number, t: any) => a + t.costsCents - t.vatAddedCents + t.inputVatDeductedCents, 0)
+  assert.equal(tenants + b.landlord.totalShareCents + b.undistributed.reduce((a: number, u: any) => a + u.amountCents, 0), b.totalCostsCents, at)
+}
 async function assertSameNumbers(s: Server, key: string, years: readonly number[]): Promise<number> {
   let compared = 0
   for (const a of await crawl(s, key, years)) {
@@ -237,12 +242,14 @@ async function assertSameNumbers(s: Server, key: string, years: readonly number[
       assert.deepEqual(b.landlord.rows.map((r: any) => [r.costItemId, r.totalCents, r.shareCents]), internal.landlord.rows.map((r) => [r.costItemId, r.totalCents, r.shareCents]), a.path)
       assert.deepEqual(b.statements.map((t: any) => [t.tenancyId, t.prepaymentCents, 0 - t.tenantOwesCents]), internal.statements.map((t) => [t.tenancyId, t.prepaymentCents, t.balanceCents]), a.path)
       assert.equal(b.closed, internal.closed !== null)
+      assertSumsUp(b, a.path)
       assert.equal(b.deadline, internal.deadline)
     } else {
       const st = internal.statements.find((x) => x.tenancyId === tenancyId) ?? assert.fail(a.path)
       assert.deepEqual([b.totalShareCents, b.prepaymentCents, 0 - b.tenantOwesCents, b.from, b.to], [st.totalShareCents, st.prepaymentCents, st.balanceCents, st.periodStart, st.periodEnd], a.path)
       assert.deepEqual(b.rows.map((r: any) => [r.costItemId, r.totalCents, r.shareCents, r.key]), st.rows.map((r) => [r.costItemId, r.totalCents, r.shareCents, r.key ?? null]), a.path)
       assert.equal(b.costsCents - b.prepaymentCents, b.tenantOwesCents, a.path)
+      assert.equal(b.totalShareCents - b.inputVatDeductedCents + b.vatAddedCents, b.costsCents, a.path)
       compared += st.rows.length
     }
   }
@@ -414,6 +421,10 @@ test('Schnittstelle: Mit Umsatzsteuer sagt jeder Betrag, ob er netto oder brutto
     const internal = (await jsonOf<Settlement>(await fetch(`${s.base}/api/settlement/2025-01?property=${unit.propertyId}`))).statements.find((x) => x.tenancyId === shop.id) ?? assert.fail()
     const st = await at(shop.id)
     assert.deepEqual([st.costsCents, st.prepaymentCents], [476000, 428400], 'brutto')
+    // Anteil 4.760 € brutto, davon 760 € Vorsteuer ab, 760 € Umsatzsteuer dazu
+    assert.deepEqual([st.totalShareCents, st.inputVatDeductedCents, st.vatAddedCents, st.vatCents], [476000, 76000, 76000, 76000])
+    assert.deepEqual([(await at(home.id)).inputVatDeductedCents, (await at(home.id)).vatAddedCents, (await at(home.id)).vatCents], [0, 0, 0])
+    assertSumsUp((await call(s, key, `/properties/${unit.propertyId}/settlements/2025-01`)).body, 'mit Umsatzsteuer')
     assert.deepEqual([st.suggestedMonthlyCents, st.suggestedMonthlyBasis], [internal.suggestedMonthlyCents, 'net'])
     assert.equal(internal.prepaymentBasis, 'net')
     assert.equal((await at(home.id)).suggestedMonthlyBasis, null)

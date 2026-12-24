@@ -5,7 +5,7 @@ import type { DayState } from '../../../shared/occupancy.ts'
 import type { NoticeSubject, UpcomingDeadline, UpcomingDeadlineKind } from '../../../shared/types.ts'
 import type { VacancySpan } from '../../../shared/vacancy.ts'
 import { describeAction, inputOf, only, text, type Assert, type Flat, type Same } from './define.ts'
-import { AmountBasisSchema, asOf, calendarYear, cents, day, NoticeLevelSchema, period, propertyId, SpanSchema, stand } from './specs.ts'
+import { AmountBasisSchema, asOf, calendarYear, cents, day, noticeCode, NoticeLevelSchema, period, propertyId, SpanSchema, stand } from './specs.ts'
 
 
 // ---------- Fristen ----------
@@ -29,7 +29,7 @@ export const DeadlineSchema = z.object({
   dateMeaning: z.enum(['due', 'ends', 'from', 'since']).nullable().describe('due: bis dahin zu tun; ends: an diesem Tag endet eine Frist oder Bindung; from: ab diesem Tag gilt es oder ist es möglich; since: offen seit'),
   latestDate: day.nullable().describe('spätester Tag, wo es neben date einen gibt: Ende des Spielraums einer empfohlenen Prüfung, letzter Tag einer pünktlichen Zahlung'),
   guidelineOnly: z.boolean().describe('true: Es geht nur um Gewerbe, Stellplatz oder Lager; das Datum ist ein Anhalt und keine gesetzliche Frist'),
-  stage: DeadlineStageSchema.nullable().describe('Stand: Abrechnung notClosed nicht abgeschlossen, notSent nicht versandt, partlySent nicht an alle versandt; Einwendung received, receivedLate vermutlich verspätet; '
+  stage: DeadlineStageSchema.nullable().describe('Stand: Abrechnung notClosed nicht abgeschlossen, notSent nicht versandt, partlySent nicht an alle versandt; Einwendung received eingegangen, receivedLate vermutlich verspätet eingegangen; '
     + 'Kaution settle abrechnen, settleOrHandOver abrechnen oder dem Erwerber übergeben; Mieterhöhung exclusionOpen: ob der Vertrag sie ausschließt, ist nicht eingetragen; '
     + 'Zustimmung consentRunning Frist des Mieters läuft, suitRunning Klagefrist läuft, lapsed beide vorbei, refused abgelehnt, partial teilweise zugestimmt; '
     + 'Raten planLapsed Verfallklausel ausgelöst, planToCheck Vereinbarung prüfen; Kaution arrearsThreshold: Rückstand nach § 569 Abs. 2a BGB erreicht'),
@@ -37,8 +37,8 @@ export const DeadlineSchema = z.object({
   tenantName: z.string().nullable().describe('wie in list_tenancies'),
   unitId: z.string().nullable(),
   unitName: z.string().nullable().describe('wie in list_units'),
-  periodKey: z.string().nullable().describe('Beginn des Abrechnungszeitraums des Objekts als JJJJ-MM, die Angabe period für get_settlement; null, wo es keinen gibt'),
-  heatingPeriodKey: z.string().nullable().describe('Beginn der Heizperiode als JJJJ-MM, wenn es um eine getrennte Heizkostenabrechnung geht'),
+  periodKey: z.string().nullable().describe('Beginn des Abrechnungszeitraums des Objekts als JJJJ-MM, die Angabe period für get_settlement, mit heatingPeriodKey die für get_heating_settlements; null, wo es keinen gibt'),
+  heatingPeriodKey: z.string().nullable().describe('Beginn der Heizperiode als JJJJ-MM, wenn es um eine getrennte Heizkostenabrechnung geht; keine Angabe period'),
   heatingPlantId: z.string().nullable().describe('deren Heizanlage'),
   meterId: z.string().nullable().describe('Zähler, bei calibration'),
   dutyRank: DutyRankSchema.nullable().describe('bei duty: due gesetzlich mit Abstand, dutyNoInterval gesetzlich ohne festen Abstand (der Termin folgt einer Empfehlung), recommended nur empfohlen'),
@@ -74,12 +74,12 @@ export const listDeadlines = describeAction({
 // ---------- Hinweise ----------
 export const NoticeSubjectKindSchema = z.enum(['costItem', 'unit', 'tenancy', 'meter', 'rentLedger', 'heatingPlant', 'heatingCosts', 'heatingDevices', 'heatingSettlement'])
 export const PeriodNoticeSchema = z.object({
-  code: z.string().describe('gleichbleibende Kennung der Art des Hinweises'),
-  level: NoticeLevelSchema.describe('error: Das Ergebnis ist falsch oder unvollständig; warning: vermutlich zu ändern; hint: prüfen; info: nur zur Kenntnis'),
+  code: noticeCode,
+  level: NoticeLevelSchema,
   title: z.string().nullable().describe('fester Titel; null bei einer Art, die diese Version nicht mehr kennt'),
   informational: z.boolean().describe('true: reine Auskunft, nichts zu tun'),
-  subjectKind: NoticeSubjectKindSchema.nullable().describe('worauf er sich bezieht: costItem Kostenposition, unit Einheit, tenancy Mietverhältnis, rentLedger Mietkonto eines Mietverhältnisses, meter Zähler, heating… eine Heizanlage'),
-  subjectId: z.string().nullable().describe('dessen Kennung'),
+  subjectKind: NoticeSubjectKindSchema.nullable().describe('worauf er sich bezieht: costItem Kostenposition, unit Einheit, tenancy Mietverhältnis, rentLedger Mietkonto eines Mietverhältnisses, meter Zähler, heatingPlant Heizanlage, heatingCosts deren Heizkosten, heatingDevices deren Geräte und Ablesungen, heatingSettlement deren getrennte Abrechnung'),
+  subjectId: z.string().nullable().describe('dessen Kennung (bei den vier Werten mit heating die der Heizanlage); null ohne Angabe oder wenn es das nicht mehr gibt'),
   finding: only('names', z.string(), 'Befund'),
   todo: only('names', z.string(), 'was zu tun ist; fehlt, wenn nichts'),
   reason: only('names', z.string(), 'Begründung mit Fundstellen'),
@@ -115,9 +115,9 @@ export const VacancyUnitSchema = z.object({
   selfUsedDays: z.int().describe('selbst genutzte Tage, kein Leerstand'),
   vacantDays: z.int().describe('leer stehende Tage'),
   vacantSpans: z.array(SpanSchema).describe('leer stehende Zeiträume, erster und letzter Tag eingeschlossen'),
-  lostRentCents: cents('entgangene Miete, geschätzt, ohne gesondert vereinbarte Umsatzsteuer,'),
+  lostRentCents: cents('entgangene Miete, geschätzt, ohne gesondert vereinbarte Umsatzsteuer; null: nicht bekannt, weil es für keinen der leeren Tage eine Miete zum Schätzen gibt,').nullable(),
   estimateInclusive: z.boolean().describe('true: geschätzt mit einer Inklusivmiete, die Betriebskosten enthält, statt mit einer Kaltmiete'),
-  daysWithoutEstimate: z.int().describe('leer stehende Tage, für die es keine Miete zum Schätzen gibt; sie fehlen in lostRentCents, 0 Cent heißt dann nicht, dass nichts entgangen ist'),
+  daysWithoutEstimate: z.int().describe('leer stehende Tage, für die es keine Miete zum Schätzen gibt; sie fehlen in lostRentCents, der Betrag ist dann zu niedrig'),
   daysCountedWithFlat: z.int().describe('bei einem Zimmer: leer stehende Tage, deren entgangene Miete schon bei der Wohnung steht'),
 }).meta({ id: 'VacancyUnit' })
 
@@ -135,13 +135,18 @@ export const getVacancy = describeAction({
     running: z.boolean().describe('true: laufendes Jahr, gezählt nur bis heute'),
     counted: SpanSchema.nullable().describe('der gezählte Zeitraum: das Kalenderjahr, im laufenden bis heute, ab dem Kauf und bis zum Verkauf; null, wenn kein Tag zählt'),
     units: z.array(VacancyUnitSchema),
-    lostRentCents: cents('Summe der geschätzten entgangenen Miete, ohne die Tage aus daysWithoutEstimate,'),
+    lostRentCents: cents('Summe der geschätzten entgangenen Miete, ohne die Tage aus daysWithoutEstimate; null, wenn sich nichts davon schätzen ließ,').nullable(),
   }),
 })
 
 // ---------- Einnahmen und Ausgaben ----------
 export const IncomeLineSchema = z.enum(INCOME_LINES)
+  .describe('rent Mieten und Vorauszahlungen, backPayments Nachzahlungen aus Abrechnungen, refunds ausgezahlte Guthaben aus Abrechnungen, offsetBefore mit Hauswartvergütung verrechnet und nicht im Mietkonto, '
+    + 'claims Zahlungen auf sonstige Forderungen, beforePurchase vor dem Übergang beim Kauf eingegangen und nicht gezählt, acquirer nach dem Verkauf eingegangene Miete des Erwerbers')
 export const ExpenseLineSchema = z.enum(COST_LINES)
+  .describe('taxCosts Kosten laut Steuerübersicht vor Kürzungen, withdrawal aus der Erhaltungsrücklage bezahlt, costsBeforePurchase vor dem Übergang beim Kauf bezahlt und nicht gezählt, '
+    + 'financing vermutlich Finanzierung (Zinsen, Raten), loanInterest als Zinsen eines Darlehens zugeordnet, loanOther als andere Finanzierungskosten zugeordnet (beide zählen stattdessen im Feld financing des Jahres), '
+    + 'reserve Zuführung zur Erhaltungsrücklage, private privater Teil bei Eigennutzung')
 const line = <T extends z.ZodType>(key: T, sign: string) => z.object({ key, label: z.string().describe('Bezeichnung der Zeile'), amountCents: cents(sign) })
 export const CashFlowYearSchema = z.object({
   year: z.int(),

@@ -15,6 +15,13 @@ const tenant = {
   unitId: id('der Einheit'),
   unitName: z.string().describe('wie in list_units'),
 }
+// Wo ein Mietverhältnis stehen kann, das inzwischen zu einem anderen Objekt gehört
+const claimant = {
+  ...tenant,
+  unitId: id('der Einheit').nullable().describe('Kennung der Einheit; null, wenn movedAway true ist'),
+  unitName: z.string().nullable().describe('wie in list_units; null, wenn movedAway true ist'),
+  movedAway: z.boolean().describe('true: Das Mietverhältnis gehört inzwischen zu einem anderen Objekt. Hier steht nur, was aus Abrechnungen dieses Objekts offen ist; Miete, Kaution und alles Weitere stehen dort'),
+}
 const planId = z.string().nullable().describe('Kennung der Ratenvereinbarung aus list_installment_plans; null ohne')
 
 // ---------- Was für das ganze Objekt gilt ----------
@@ -26,14 +33,15 @@ const recording = {
 // ---------- Abrechnungssalden und sonstige Forderungen ----------
 export const PaymentPartSchema = z.object({
   paymentId: z.string().describe('Kennung der Zahlung'),
-  date: day, receivedCents: cents('vom Mieter gezahlt; negativ an ihn ausgezahlt oder zurückgebucht,'),
+  date: day.describe('Tag der Zahlung'), receivedCents: cents('vom Mieter gezahlt; negativ an ihn ausgezahlt oder zurückgebucht,'),
 }).meta({ id: 'PaymentPart' })
 export const TenantClaimKindSchema = z.enum(['smallRepair', 'damage', 'key', 'arrears', 'other'])
 export const ClaimKindSchema = z.enum(['settlement', 'heatingSettlement', ...TenantClaimKindSchema.options])
 export const ClaimSchema = z.object({
   kind: ClaimKindSchema.describe('settlement Ergebnis der Betriebskostenabrechnung, heatingSettlement Ergebnis einer getrennten Heizkostenabrechnung, smallRepair Kleinreparatur, damage Schaden, key Schlüssel, arrears Mietrückstand aus einem anderen Programm (nicht im Mietkonto enthalten), other Sonstiges'),
-  periodKey: z.string().nullable().describe('bei settlement der Beginn des Abrechnungszeitraums als JJJJ-MM, die Angabe period für get_settlement'),
-  heatingPeriodKey: z.string().nullable().describe('bei heatingSettlement der Beginn der Heizperiode als JJJJ-MM'),
+  periodKey: z.string().nullable().describe('bei einer Abrechnung der Beginn des Abrechnungszeitraums des Objekts als JJJJ-MM, die Angabe period: bei settlement für get_settlement, bei heatingSettlement für get_heating_settlements (der Zeitraum, in dem die Heizperiode endet)'),
+  heatingPeriodKey: z.string().nullable().describe('bei heatingSettlement der Beginn der Heizperiode als JJJJ-MM; er ist keine Angabe period'),
+  heatingPlantId: z.string().nullable().describe('bei heatingSettlement die Heizanlage'),
   claimId: z.string().nullable().describe('Kennung einer eingetragenen Forderung'),
   costItemId: z.string().nullable().describe('bei einer Kleinreparatur die Kostenposition'),
   date: day.describe('Tag, an dem die Forderung entstand; bei einer Abrechnung das Ende des Zeitraums'),
@@ -44,7 +52,7 @@ export const ClaimSchema = z.object({
   dueCents: cents('davon heute fällig, nie negativ. Nicht dabei sind noch nicht versandte Abrechnungen, laufende Zahlungsfristen und gestundete Raten;'),
   dueOn: day.nullable().describe('Fälligkeit des offenen Betrags: Ende der Zahlungsfrist, Tag der Forderung oder Tag der ältesten offenen Rate; null, wenn nichts offen oder kein Versand eingetragen ist'),
   installmentPlanId: planId,
-  arrearsOffsetCents: cents('nur bei einem Guthaben aus einer Abrechnung: der Teil, der sich mit dem Mietrückstand ausgleicht und nicht auszuzahlen ist,'),
+  arrearsOffsetCents: cents('nur bei einem Guthaben aus einer Abrechnung: der Teil, der sich mit dem Mietrückstand ausgleicht und nicht auszuzahlen ist; null: nicht bekannt, weil das Mietkonto bei einem anderen Objekt steht,').nullable(),
   payments: z.array(PaymentPartSchema).describe('Zahlungen auf diese Forderung'),
   label: only('names', z.string(), 'Bezeichnung mit dem eingetragenen Grund'),
 }).meta({ id: 'Claim' })
@@ -56,21 +64,21 @@ export const OpenMonthSchema = z.object({
 }).meta({ id: 'RentArrearsMonth' })
 const rentArrears = {
   arrearsCents: cents('Mietrückstand über alle Jahre, wie im Mietkonto. Nicht dabei sind Monate, deren Eingang noch nicht zu erwarten war, gestundete Beträge und Vorauszahlungen, die nur noch über die Abrechnung laufen. null: nicht bekannt, weil die Mieten hier nicht erfasst sind; 0: kein Rückstand,').nullable(),
-  arrearsSince: day.nullable().describe('Fälligkeitstag des ältesten Monats im Rückstand; null ohne Rückstand oder wenn er nicht bekannt ist'),
-  arrearsMonths: z.array(OpenMonthSchema).describe('der Rückstand je Monat, ältester zuerst'),
+  arrearsSince: day.nullable().describe('Fälligkeitstag des ältesten Rückstands: eines Monats oder, wo eine Ratenvereinbarung gilt, der ältesten überfälligen Rate; null ohne Rückstand oder wenn er nicht bekannt ist'),
+  arrearsMonths: z.array(OpenMonthSchema).describe('der Rückstand je Monat, ältester zuerst, auch der Teil aus überfälligen Raten; dueOn ist der ursprüngliche Tag des Monats'),
   arrearsOffsetCents: cents('Teil des Rückstands, der sich mit einem Guthaben aus einer Abrechnung ausgleicht; eine Zahlungserinnerung fordert nur den Rest,'),
   deferredCents: cents('Mietrückstand, den eine Ratenvereinbarung stundet; nicht in arrearsCents,'),
 }
 export const OpenAccountSchema = z.object({
-  ...tenant,
-  end: day.nullable().describe('letzter Tag des Mietverhältnisses; null, solange es läuft'),
+  ...claimant,
+  end: day.nullable().describe('letzter Tag des Mietverhältnisses; null, solange es läuft oder wenn movedAway true ist'),
   dueCents: cents('heute fällig: Mietrückstand, soweit bekannt, und der fällige Teil der Forderungen zusammen, positiv schuldet der Mieter; null: nicht bekannt, weil die Mieten hier nicht erfasst sind,').nullable(),
   dueSince: day.nullable().describe('ältester Fälligkeitstag darunter'),
   notDueCents: cents('offen, aber noch nicht fällig: gestundete Raten, laufende Zahlungsfristen, nicht versandte Abrechnungen;'),
   creditCents: cents('Guthaben des Mieters, als positiver Betrag; mit nichts verrechnet,'),
   rent: z.object({
     ...rentArrears,
-    overpaidCents: cents('nach dem Auszug: mehr Miete gezahlt als bis zum Mietende vereinbart; in creditCents enthalten,'),
+    overpaidCents: cents('nach dem Auszug: mehr Miete gezahlt als bis zum Mietende vereinbart und noch nicht zurückgezahlt, gleich in welchem Jahr der Mieter auszog; in creditCents enthalten. null, solange das Mietverhältnis läuft (vorausbezahlte Miete nennt get_rent_account) oder wenn der Stand nicht bekannt ist,').nullable(),
   }).describe('Mietkonto'),
   claims: z.array(ClaimSchema).describe('offene Ergebnisse von Abrechnungen und sonstige Forderungen; beglichene fehlen'),
 }).meta({ id: 'OpenAccount' })
@@ -78,7 +86,7 @@ export const OpenAccountSchema = z.object({
 export const listOpenItems = describeAction({
   name: 'list_open_items',
   title: 'Rückstände und offene Posten',
-  description: 'Wer heute im Rückstand ist, seit wann und mit wie viel: je Mietverhältnis eines Objekts der Mietrückstand nach Monaten, offene Nachzahlungen aus Abrechnungen und sonstige Forderungen, dazu Guthaben der Mieter. Auch ausgezogene Mieter. Das Ergebnis einer Abrechnung zählt erst, wenn sie abgeschlossen ist. Wer nicht in der Liste steht, hat nichts Offenes, soweit Mietfuchs die Mieten kennt (siehe rentPaymentsRecorded und rentElsewhereFrom). Kautionen liefert list_deposits.',
+  description: 'Wer heute im Rückstand ist, seit wann und mit wie viel: je Mietverhältnis eines Objekts der Mietrückstand nach Monaten, offene Nachzahlungen aus Abrechnungen und sonstige Forderungen, dazu Guthaben der Mieter. Auch ausgezogene Mieter. Das Ergebnis einer Abrechnung zählt erst, wenn sie abgeschlossen ist. Wer nicht in der Liste steht, hat in diesem Objekt nichts Offenes, soweit Mietfuchs die Mieten kennt (siehe rentPaymentsRecorded und rentElsewhereFrom). Das Ergebnis einer Abrechnung steht beim Objekt dieser Abrechnung, auch wenn das Mietverhältnis inzwischen zu einem anderen gehört (movedAway). Kautionen liefert list_deposits.',
   path: '/properties/{propertyId}/open-items',
   permission: 'read',
   input: inputOf({ propertyId }),
@@ -115,7 +123,7 @@ export const RentMonthSchema = z.object({
 export const PaymentKindSchema = z.enum(['rent', 'settlement', 'tenantClaim'])
 export const PaymentSchema = z.object({
   id: id('der Zahlung'),
-  date: day,
+  date: day.describe('Tag der Zahlung'),
   receivedCents: cents('vom Mieter gezahlt; negativ an ihn ausgezahlt oder zurückgebucht,'),
   kind: PaymentKindSchema.describe('rent Miete, settlement Nachzahlung oder ausgezahltes Guthaben aus einer Abrechnung, tenantClaim Zahlung auf eine sonstige Forderung'),
   designatedMonth: z.string().nullable().describe('Monat (JJJJ-MM), für den der Mieter die Miete bestimmt hat; null ohne Angabe'),
@@ -125,7 +133,7 @@ export const PaymentSchema = z.object({
 export const getRentAccount = describeAction({
   name: 'get_rent_account',
   title: 'Mietkonto eines Mietverhältnisses',
-  description: 'Das Mietkonto eines Mietverhältnisses für ein Kalenderjahr: Miete, Zahlungen und Stand je Monat, alle Zahlungen des Jahres, dazu der Rückstand von heute und alle Forderungen aus abgeschlossenen Abrechnungen und anderem, gleich aus welchem Jahr.',
+  description: 'Das Mietkonto eines Mietverhältnisses für ein Kalenderjahr: Miete, Zahlungen und Stand je Monat, alle Zahlungen des Jahres, dazu der Rückstand von heute und alle Forderungen aus abgeschlossenen Abrechnungen dieses Objekts und anderem, gleich aus welchem Jahr. Gehörte das Mietverhältnis früher zu einem anderen Objekt, stehen dessen Abrechnungen dort in list_open_items.',
   path: '/properties/{propertyId}/tenancies/{tenancyId}/rent-account/{year}',
   permission: 'read',
   input: inputOf({
@@ -146,7 +154,7 @@ export const getRentAccount = describeAction({
     rentReceivedCents: cents('im Jahr eingegangene Miete samt verrechneter Vergütung für Hauswarttätigkeiten').nullable(),
     months: z.array(RentMonthSchema).describe('die Monate des Jahres mit vereinbarter Miete oder Zahlung; leer, wenn das Mietverhältnis in diesem Jahr nicht bestand'),
     payments: z.array(PaymentSchema).describe('alle Zahlungen mit Datum in diesem Jahr'),
-    claims: z.array(ClaimSchema).describe('alle Ergebnisse abgeschlossener Abrechnungen und sonstigen Forderungen dieses Mietverhältnisses, auch beglichene, gleich aus welchem Jahr'),
+    claims: z.array(ClaimSchema).describe('alle Ergebnisse abgeschlossener Abrechnungen dieses Objekts und sonstigen Forderungen dieses Mietverhältnisses, auch beglichene, gleich aus welchem Jahr'),
     unassignedPayments: z.array(PaymentPartSchema).describe('Zahlungen zu Abrechnungen oder Forderungen, die keiner zugeordnet sind und in keinem offenen Betrag zählen, gleich aus welchem Jahr'),
   }),
 })
@@ -156,25 +164,26 @@ export const RateStateSchema = z.enum(['paid', 'partial', 'open', 'overdue', 'un
 const rateFields = {
   dueOn: day.describe('Tag, an dem die Rate fällig ist'),
   amountCents: cents('Höhe der Rate'),
-  paidCents: cents('davon gezahlt'),
+  settledCents: cents('davon erledigt, durch Zahlung oder anders (vereinbart minus offen); was gezahlt ist, sagt bei einer Ratenvereinbarung deren paidCents,'),
   openCents: cents('davon offen'),
-  state: RateStateSchema.describe('paid bezahlt, partial zum Teil bezahlt und nicht überfällig, open offen und nicht überfällig, overdue überfällig, untracked für Monate, die Mietfuchs nicht mehr führt'),
+  state: RateStateSchema.describe('paid ganz erledigt, partial zum Teil erledigt und nicht überfällig, open offen und nicht überfällig, overdue überfällig, untracked für Monate, die Mietfuchs nicht mehr führt'),
 }
 export const RateSchema = z.object(rateFields).meta({ id: 'InstallmentRate' })
 export const InstallmentSubjectSchema = z.enum(['settlement', 'arrears', 'claim'])
 export const InstallmentPlanSchema = z.object({
   id: id('der Vereinbarung'),
-  ...tenant,
+  ...claimant,
   subject: InstallmentSubjectSchema.describe('worüber: settlement Nachzahlung aus einer Abrechnung, arrears Mietrückstand, claim sonstige Forderung'),
   months: z.array(z.object({ month, amountCents: cents('vereinbarter Betrag') })).describe('bei einem Mietrückstand die Monate; sonst leer'),
   agreedOn: day.describe('Tag der Vereinbarung'),
   totalCents: cents('vereinbarter Betrag'),
-  paidCents: cents('davon gezahlt'),
+  settledCents: cents('davon erledigt, durch Zahlung oder anders (vereinbart minus offen und ohne untrackedCents),'),
+  paidCents: cents('davon durch Zahlungen seit der Vereinbarung belegt, auch aus der Kaution oder verrechnet. Weniger als settledCents (dann ist needsReview true): Der Rest hat sich anders erledigt, etwa weil er in eine Abrechnung überging oder eine ältere Zahlung nachgetragen wurde,'),
   openCents: cents('davon offen, fällig oder nicht,'),
   dueCents: cents('davon fällig und nicht gezahlt (Raten mit state overdue); nur das zählt als Rückstand,'),
   untrackedCents: cents('davon für Monate, die Mietfuchs nicht mehr führt; weder gezahlt noch offen,'),
   accelerationSince: day.nullable().describe('nur mit Verfallklausel: Tag der ersten überfälligen Rate; Mietfuchs stellt den Rest nicht von selbst fällig'),
-  needsReview: z.boolean().describe('true: Es ist weniger offen, als die Raten verlangen, die Vereinbarung ist zu prüfen'),
+  needsReview: z.boolean().describe('true: Es ist weniger offen, als die Raten verlangen und Zahlungen erklären (paidCents unter settledCents), die Vereinbarung ist zu prüfen'),
   rates: z.array(RateSchema),
   label: only('names', z.string(), 'Bezeichnung dessen, worüber die Raten vereinbart sind'),
 }).meta({ id: 'InstallmentPlan' })
@@ -182,7 +191,7 @@ export const InstallmentPlanSchema = z.object({
 export const listInstallmentPlans = describeAction({
   name: 'list_installment_plans',
   title: 'Ratenvereinbarungen',
-  description: 'Alle Ratenvereinbarungen eines Objekts mit jeder Rate: was vereinbart, gezahlt, offen und überfällig ist. Auch erledigte. Die Raten der Kaution liefert list_deposits.',
+  description: 'Alle Ratenvereinbarungen eines Objekts mit jeder Rate: was vereinbart, erledigt, gezahlt, offen und überfällig ist. Auch erledigte. Die Raten der Kaution liefert list_deposits.',
   path: '/properties/{propertyId}/installment-plans',
   permission: 'read',
   input: inputOf({ propertyId }),
@@ -196,7 +205,7 @@ export const DepositEntryKindSchema = z.enum(['received', 'interest', 'applied',
 export const DepositPurposeSchema = z.enum(['rent', 'settlement', 'damage', 'other'])
 export const DepositEntrySchema = z.object({
   id: id('der Buchung'),
-  date: day,
+  date: day.describe('Tag der Buchung'),
   kind: DepositEntryKindSchema.describe('received Eingang, interest Zinsen, applied mit einer Forderung verrechnet, refunded an den Mieter ausgezahlt, handedOver dem Käufer des Objekts übergeben'),
   amountCents: cents('Betrag, immer positiv: received und interest erhöhen den Bestand, die übrigen mindern ihn;'),
   purpose: DepositPurposeSchema.nullable().describe('nur bei applied, womit verrechnet: rent Mietrückstand, settlement Nachzahlung, damage Schaden, other Sonstiges'),
@@ -207,7 +216,7 @@ export const DepositSchema = z.object({
   end: day.nullable().describe('letzter Tag des Mietverhältnisses; null, solange es läuft'),
   agreedCents: cents('vereinbarte Kaution; null ohne Angabe,').nullable(),
   form: DepositFormSchema.nullable().describe('account Konto des Vermieters, pledged verpfändetes Sparbuch, guarantee Bürgschaft oder Versicherung, other andere; null ohne Angabe. Bei pledged und guarantee fließt kein Geld an den Vermieter'),
-  status: DepositStatusSchema.describe('offen, teilweise (eingegangen), erhalten oder zurückgezahlt. zurückgezahlt heißt: nichts mehr beim Vermieter, auch wenn sie verrechnet oder übergeben wurde'),
+  status: DepositStatusSchema.describe('offen noch nichts eingegangen, teilweise zum Teil eingegangen, erhalten ganz eingegangen, zurückgezahlt nichts mehr beim Vermieter, auch wenn sie verrechnet oder übergeben wurde'),
   fromEntries: z.boolean().describe('true: Stand und Beträge folgen aus den Buchungen; false: keine Buchung erfasst, status ist die Angabe des Vermieters'),
   receivedCents: booked('eingegangen'),
   interestCents: booked('Zinsen'),
@@ -215,7 +224,7 @@ export const DepositSchema = z.object({
   refundedCents: booked('an den Mieter ausgezahlt'),
   handedOverCents: booked('dem Käufer des Objekts übergeben'),
   heldCents: booked('heute beim Vermieter'),
-  missingCents: cents('von der vereinbarten Kaution noch nicht eingegangen; 0, wenn nichts mehr aussteht, null, wenn keine Buchung erfasst ist,').nullable(),
+  missingCents: cents('von der vereinbarten Kaution noch nicht eingegangen; 0, wenn nichts mehr aussteht, null, wenn keine Buchung erfasst ist: Dann ist nicht bekannt, ob etwas eingegangen ist, und rates und dueCents gelten nur, falls nichts einging,').nullable(),
   unsettledAfterMoveOut: z.boolean().describe('true: Das Mietverhältnis ist beendet, und laut den Buchungen liegt noch Geld beim Vermieter; die Kaution ist noch nicht abgerechnet'),
   rates: z.array(RateSchema).describe('die drei gesetzlichen Monatsraten (§ 551 Abs. 2 BGB), solange noch etwas fehlt; leer, wenn keine mehr aussteht, das Mietverhältnis beendet ist oder Mietfuchs den Eingang nicht kennt'),
   dueCents: cents('davon fällig und nicht gezahlt (Raten mit state overdue); null, wenn rates leer ist,').nullable(),

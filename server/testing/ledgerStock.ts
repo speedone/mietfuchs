@@ -76,5 +76,13 @@ export async function ledgerStock(s: Server) {
     }
     if (res.status !== 201) throw new Error(`Abschluss: ${res.status} ${(await res.text()).slice(0, 1500)}`)
   }
-  return { first, second, third, late, even, flat, gone, away, blind }
+  // Umgezogen: Die Abrechnung bleibt beim alten Objekt, das Mietverhältnis gehört zum neuen. Ihre Nachzahlung ist in Raten
+  const fourth = await post<Property>('/api/properties', { name: 'Umzugsweg 7', kind: 'etw' })
+  const moved = await tenant(fourth, 'Uwe Umzug', '2025-01-01', null)
+  await post(`/api/costitems?property=${fourth.id}`, { propertyId: fourth.id, year: 2025, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 200000, key: 'area' })
+  await post(`/api/settlement/2025/close?property=${fourth.id}`, { sentAt: '2026-01-05' })
+  const target = await post<Unit>(`/api/units?property=${third.id}`, { propertyId: third.id, name: 'Neue Wohnung', areaM2: 50, participates: true })
+  const stored = (await s.api<Tenancy[]>(`/api/tenancies?property=${fourth.id}`)).find((t) => t.id === moved)
+  await s.api(`/api/tenancies/${moved}`, { method: 'PUT', body: JSON.stringify({ ...stored, unitId: target.id }) })
+  return { fourth, moved, first, second, third, late, even, flat, gone, away, blind }
 }

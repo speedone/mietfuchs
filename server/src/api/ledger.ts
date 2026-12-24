@@ -4,16 +4,17 @@
 // (`accounts`, gefüllt in index.ts), der Stand der Kaution aus shared/deposit.ts. Was davon heute **fällig** ist, sagt
 // shared/claimDue.ts wie im Bericht „Offene Posten“; openItemsApi.server.test.ts vergleicht beide auf den Cent.
 //
-// **Nur eigene Mietverhältnisse**: Ein Posten steht bei dem Objekt seiner Abrechnung, sein Mieter kann einem anderen gehören.
-import { claimDueCents, settlementDue, tenantClaimDue, type ClaimDue } from '../../../shared/claimDue.ts'
+// **Eine Nachzahlung steht beim Objekt ihrer Abrechnung**, auch wenn das Mietverhältnis inzwischen in ein anderes umgezogen ist
+// (`movedAway`), wie im Bericht. Von dort kommt dann nichts weiter: keine Wohnung, kein Ende, kein Rückstand.
+import { arrearsSince, claimDueCents, settlementDue, tenantClaimDue, type ClaimDue } from '../../../shared/claimDue.ts'
 import { depositMissing, depositsAfterMoveOut, depositState } from '../../../shared/deposit.ts'
 import { depositRates } from '../../../shared/depositRates.ts'
 import { rateOpenCents } from '../../../shared/installments.ts'
 import { effectiveLandlord } from '../../../shared/landlord.ts'
+import { periodContaining, rulesOf } from '../../../shared/period.ts'
 import { ledgerArrears } from '../../../shared/rentArrears.ts'
 import type { DepositEntry, InstallmentPlanView, InstallmentRateView, Property, RentLedger, RentStatementPayment, RentStatementView, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, TenantClaimView } from '../../../shared/types.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
-import { TenancyStartMissing } from '../snapshot.ts'
 import { action, ApiProblem, byText, naming, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock, type Caller, type Source } from './action.ts'
 import { getRentAccount, listDeposits, listInstallmentPlans, listOpenItems } from './ledgerSpecs.ts'
 
@@ -33,31 +34,24 @@ export type LedgerSource = {
 }
 
 const NO_TENANCY = 'Dieses Mietverhältnis gibt es in diesem Objekt nicht.'
-const NO_START = 'Bei einem Mietverhältnis dieses Objekts fehlt der Einzug, deshalb lässt sich das Mietkonto nicht rechnen. Tragen Sie ihn in Mietfuchs ein.'
 const LATE_YEAR = 'Das Mietkonto gibt es höchstens für das nächste Kalenderjahr.'
-
-async function accountsOf(source: Source, propertyId: string, year: number): Promise<LedgerAccounts> {
-  try {
-    return await source.ledger.accounts(propertyId, year)
-  } catch (e) {
-    // Die Meldung selbst nennt Mieter und Wohnung
-    if (e instanceof TenancyStartMissing) throw new ApiProblem(409, NO_START)
-    throw e
-  }
-}
 
 const sum = <T>(list: readonly T[], of: (x: T) => number): number => list.reduce((a, x) => a + of(x), 0)
 const earliest = (days: readonly (string | null)[]): string | null => days.reduce<string | null>((a, d) => (d !== null && (a === null || d < a) ? d : a), null)
 
-function tenantsOf(stock: ApiStock, property: Property, caller: Caller) {
+function tenantsOf(stock: ApiStock, property: Property, caller: Caller, claimed: readonly string[] = []) {
   const tenancies = tenanciesOf(stock, property.id)
+  const away = new Set(claimed)
+  for (const t of tenancies) away.delete(t.id)
+  const moved = stock.tenancies.filter((t) => away.has(t.id)).sort((a, b) => byText(a.id, b.id))
   const units = unitsOf(stock, property.id)
-  const tenantName = naming(caller, 'tenancy', tenancies.map((t) => t.id))
+  const tenantName = naming(caller, 'tenancy', [...tenancies, ...moved].map((t) => t.id))
   const unitName = naming(caller, 'unit', units.map((u) => u.id))
   const unitOf = new Map(units.map((u) => [u.id, u]))
+  const headOf = (t: Tenancy) => ({ tenancyId: t.id, tenantName: tenantName(t.id, t.tenantName), unitId: t.unitId, unitName: unitName(t.unitId, unitOf.get(t.unitId)?.name ?? '') })
   return {
-    tenancies, unitOf, byId: new Map(tenancies.map((t) => [t.id, t])),
-    headOf: (t: Tenancy) => ({ tenancyId: t.id, tenantName: tenantName(t.id, t.tenantName), unitId: t.unitId, unitName: unitName(t.unitId, unitOf.get(t.unitId)?.name ?? '') }),
+    tenancies, moved, unitOf, byId: new Map(tenancies.map((t) => [t.id, t])), headOf,
+    claimHeadOf: (t: Tenancy) => (unitOf.has(t.unitId) ? { ...headOf(t), movedAway: false } : { tenancyId: t.id, tenantName: tenantName(t.id, t.tenantName), unitId: null, unitName: null, movedAway: true }),
   }
 }
 
@@ -69,7 +63,7 @@ const recordingOf = (stock: ApiStock, property: Property, own: ReadonlyMap<strin
 // ---------- Forderungen ----------
 
 const partOf = ({ paymentId, date, cents }: { paymentId: string, date: string, cents: number }) => ({ paymentId, date, receivedCents: cents })
-type Frame = { today: string, deadlineDays: number, plans: readonly InstallmentPlanView[] }
+type Frame = { today: string, deadlineDays: number, plans: readonly InstallmentPlanView[], property: Property }
 function dueOf(c: Pick<SettlementClaim, 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>, { dueOn, due }: ClaimDue, plans: Frame['plans']) {
   const plan = plans.find((p) => p.id === c.installmentPlanId)
   return {
@@ -77,10 +71,11 @@ function dueOf(c: Pick<SettlementClaim, 'openCents' | 'installmentPlanId' | 'ins
     dueOn: c.openCents <= 0 ? null : plan?.rates.find((r) => rateOpenCents(r) > 0)?.dueOn ?? dueOn,
   }
 }
-function settlementClaim(c: SettlementClaim, { today, deadlineDays, plans }: Frame) {
+function settlementClaim(c: SettlementClaim, { today, deadlineDays, plans, property }: Frame) {
   const heating = c.source.kind === 'heating'
   return {
-    kind: heating ? 'heatingSettlement' as const : 'settlement' as const, periodKey: heating ? null : c.source.period, heatingPeriodKey: heating ? c.source.period : null, claimId: null, costItemId: null,
+    kind: heating ? 'heatingSettlement' as const : 'settlement' as const, periodKey: heating ? periodContaining(rulesOf(property), c.periodTo).key : c.source.period,
+    heatingPeriodKey: heating ? c.source.period : null, heatingPlantId: c.source.kind === 'heating' ? c.source.plantId : null, claimId: null, costItemId: null,
     date: c.periodTo, sentOn: c.sentAt, tenantOwesCents: c.dueCents, laterPrepaymentCents: c.laterPrepaymentCents ?? 0, tenantStillOwesCents: c.openCents,
     ...dueOf(c, settlementDue(c.sentAt, deadlineDays, today), plans),
     installmentPlanId: c.installmentPlanId ?? null, arrearsOffsetCents: c.rentArrearsOffsetCents ?? 0, payments: c.payments.map(partOf), label: c.label,
@@ -88,7 +83,7 @@ function settlementClaim(c: SettlementClaim, { today, deadlineDays, plans }: Fra
 }
 function tenantClaim(c: TenantClaimView, { today, plans }: Frame) {
   return {
-    kind: c.kind, periodKey: null, heatingPeriodKey: null, claimId: c.claimId ?? null, costItemId: c.costItemId ?? null,
+    kind: c.kind, periodKey: null, heatingPeriodKey: null, heatingPlantId: null, claimId: c.claimId ?? null, costItemId: c.costItemId ?? null,
     date: c.date, sentOn: null, tenantOwesCents: c.amountCents, laterPrepaymentCents: 0, tenantStillOwesCents: c.openCents,
     ...dueOf(c, tenantClaimDue(c.date, today), plans),
     installmentPlanId: c.installmentPlanId ?? null, arrearsOffsetCents: 0, payments: c.payments.map(partOf), label: c.label,
@@ -102,7 +97,7 @@ function claimsOf(a: LedgerAccounts, tenancyId: string, frame: Frame) {
   ]
 }
 const frameOf = (stock: ApiStock, property: Property, a: LedgerAccounts): Frame =>
-  ({ today: a.asOf, deadlineDays: effectiveLandlord(property, stock.settings).paymentDeadlineDays, plans: a.plans })
+  ({ today: a.asOf, deadlineDays: effectiveLandlord(property, stock.settings).paymentDeadlineDays, plans: a.plans, property })
 
 // ---------- Mietrückstand ----------
 
@@ -115,39 +110,51 @@ function rentKnown(a: LedgerAccounts, t: Tenancy, recording: ReturnType<typeof r
   return recording.rentPaymentsRecorded && recording.rentElsewhereFrom === null
 }
 function rentArrearsOf(a: LedgerAccounts, tenancyId: string, view: RentStatementView | null, known: boolean) {
+  const plans = a.plans.filter((p) => p.subject === 'arrears' && p.tenancyId === tenancyId)
   const arrearsMonths = (view?.reminder.open ?? []).map((o) => ({ month: o.month, dueOn: o.dueOn ?? null, arrearsCents: o.openCents }))
   return {
     arrearsCents: known ? view?.reminder.totalCents ?? 0 : null,
-    arrearsSince: earliest(arrearsMonths.map((m) => m.dueOn)),
+    arrearsSince: arrearsSince(view?.reminder.open ?? [], plans, view?.reminder.totalCents ?? 0),
     arrearsMonths,
     arrearsOffsetCents: view?.reminder.arrearsOffset?.cents ?? 0,
-    deferredCents: sum(a.plans.filter((p) => p.subject === 'arrears' && p.tenancyId === tenancyId), (p) => p.openCents - p.overdueCents),
+    deferredCents: sum(plans, (p) => p.openCents - p.overdueCents),
   }
+}
+
+// Was nach dem Auszug zu viel gezahlt ist. Wer vor diesem Jahr auszog, hat im Mietkonto keine Zeile; sein Stand steht im Auszug.
+// Solange der Vertrag läuft, ist vorausbezahlte Miete kein Guthaben, das jemand zurückverlangt.
+function overpaidOf(a: LedgerAccounts, t: Tenancy, known: boolean, arrearsCents: number | null): number | null {
+  if (t.end === null || t.end > a.asOf) return null
+  if (arrearsCents !== null && arrearsCents > 0) return 0
+  const closing = a.ledger.rows.find((r) => r.tenancyId === t.id)?.closingBalanceCents ?? a.statementOf(t.id)?.statement.account?.closingBalanceCents
+  return closing === undefined || (closing <= 0 && !known) ? null : Math.max(0, closing)
 }
 
 const openItems = action(listOpenItems, async ({ propertyId }, caller, source) => {
   const stock = await source.stock()
   const property = propertyFor(stock, caller, propertyId)
-  const a = await accountsOf(source, property.id, Number(source.today().slice(0, 4)))
-  const { tenancies, byId, headOf } = tenantsOf(stock, property, caller)
+  const a = await source.ledger.accounts(property.id, Number(source.today().slice(0, 4)))
+  const { tenancies, moved, byId, claimHeadOf } = tenantsOf(stock, property, caller, a.settlements.claims.map((c) => c.tenancyId))
   const frame = frameOf(stock, property, a)
   const recording = recordingOf(stock, property, byId)
   const late = new Set(ledgerArrears(a.ledger).map((x) => x.tenancyId))
-  const accounts = tenancies.map((t) => {
+  const accounts = [...tenancies, ...moved].map((t) => {
+    const here = byId.has(t.id)
+    const known = here && rentKnown(a, t, recording)
     // Der Auszug nur, wo ein Rückstand steht: Ihn für jeden zu rechnen, dauert bei vielen Mietern
-    const rent = rentArrearsOf(a, t.id, late.has(t.id) ? a.statementOf(t.id) : null, rentKnown(a, t, recording))
+    const rent = rentArrearsOf(a, t.id, here && late.has(t.id) ? a.statementOf(t.id) : null, known)
     const claims = claimsOf(a, t.id, frame).filter((c) => c.tenantStillOwesCents !== 0)
-    // Vorausbezahlte Miete eines laufenden Vertrags ist kein Guthaben, das jemand zurückverlangt
-    const row = a.ledger.rows.find((r) => r.tenancyId === t.id)
-    const overpaidCents = row !== undefined && t.end !== null && t.end <= a.asOf && row.arrearsCents <= 0 ? Math.max(0, row.closingBalanceCents) : 0
+      // Der Ausgleich käme aus dem Mietkonto des anderen Objekts
+      .map((c) => (here ? c : { ...c, arrearsOffsetCents: null }))
+    const overpaidCents = here ? overpaidOf(a, t, known, rent.arrearsCents) : null
     const due = (rent.arrearsCents ?? 0) + sum(claims, (c) => c.dueCents)
     // Ist sonst nichts fällig und die Miete unbekannt, wäre 0 geraten; so steht es auch im Bericht
     const dueCents = due === 0 && rent.arrearsCents === null ? null : due
     return {
-      ...headOf(t), end: t.end, dueCents,
+      ...claimHeadOf(t), end: here ? t.end : null, dueCents,
       dueSince: earliest([rent.arrearsSince, ...claims.filter((c) => c.dueCents > 0).map((c) => c.dueOn)]),
       notDueCents: rent.deferredCents + sum(claims, (c) => Math.max(0, c.tenantStillOwesCents) - c.dueCents),
-      creditCents: overpaidCents + sum(claims, (c) => Math.max(0, -c.tenantStillOwesCents)),
+      creditCents: (overpaidCents ?? 0) + sum(claims, (c) => Math.max(0, -c.tenantStillOwesCents)),
       rent: { ...rent, overpaidCents }, claims,
     }
   }).filter((x) => (x.dueCents ?? 0) > 0 || x.notDueCents > 0 || x.creditCents > 0)
@@ -173,7 +180,7 @@ const rentAccount = action(getRentAccount, async (input, caller, source) => {
   const year = Number(input.year)
   const thisYear = Number(source.today().slice(0, 4))
   if (year > thisYear + 1) throw new ApiProblem(400, LATE_YEAR)
-  const a = await accountsOf(source, property.id, year)
+  const a = await source.ledger.accounts(property.id, year)
   const view = a.statementOf(t.id)
   if (view === null) throw new ApiProblem(404, NO_TENANCY)
   const { row, account, recording, months } = view.statement
@@ -207,20 +214,21 @@ const rentAccount = action(getRentAccount, async (input, caller, source) => {
 
 // ---------- Raten und Kautionen ----------
 
-const rateOf = (r: InstallmentRateView) => ({ dueOn: r.dueOn, amountCents: r.cents, paidCents: r.paidCents, openCents: rateOpenCents(r), state: r.state })
+const rateOf = (r: InstallmentRateView) => ({ dueOn: r.dueOn, amountCents: r.cents, settledCents: r.paidCents, openCents: rateOpenCents(r), state: r.state })
 
 const installmentPlans = action(listInstallmentPlans, async ({ propertyId }, caller, source) => {
   const stock = await source.stock()
   const property = propertyFor(stock, caller, propertyId)
-  const a = await accountsOf(source, property.id, Number(source.today().slice(0, 4)))
-  const { byId, headOf } = tenantsOf(stock, property, caller)
+  const a = await source.ledger.accounts(property.id, Number(source.today().slice(0, 4)))
+  const { tenancies, moved, claimHeadOf } = tenantsOf(stock, property, caller, [...a.settlements.claims, ...a.plans].map((x) => x.tenancyId))
+  const byId = new Map([...tenancies, ...moved].map((t) => [t.id, t]))
   return {
     asOf: a.asOf,
     plans: a.plans.flatMap((p) => {
       const t = byId.get(p.tenancyId)
       return t === undefined ? [] : [{
-        id: p.id, ...headOf(t), subject: p.subject, months: (p.months ?? []).map(({ month, cents }) => ({ month, amountCents: cents })), agreedOn: p.agreedOn,
-        totalCents: p.totalCents, paidCents: p.paidCents, openCents: p.openCents, dueCents: p.overdueCents, untrackedCents: sum(p.untracked ?? [], (u) => u.cents),
+        id: p.id, ...claimHeadOf(t), subject: p.subject, months: (p.months ?? []).map(({ month, cents }) => ({ month, amountCents: cents })), agreedOn: p.agreedOn,
+        totalCents: p.totalCents, settledCents: p.paidCents, paidCents: p.explainedCents ?? p.paidCents, openCents: p.openCents, dueCents: p.overdueCents, untrackedCents: sum(p.untracked ?? [], (u) => u.cents),
         accelerationSince: p.lapsedOn ?? null, needsReview: p.capped === true, rates: p.rates.map(rateOf), label: p.label,
       }]
     }),

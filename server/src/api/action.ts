@@ -43,6 +43,9 @@ export class ApiProblem extends Error {
     this.status = status
   }
 }
+// Ein Bestand von vor der Prüfung beim Speichern; ohne Mieter und Wohnung zu nennen
+export const NO_START = 'Bei einem Mietverhältnis fehlt der Einzug, oder er ist kein Datum. Bis er in den Stammdaten von Mietfuchs steht, lässt sich das nicht ausgeben.'
+export const BAD_READING = 'Eine Ablesung dieses Objekts trägt keinen lesbaren Tag oder Stand. Bis sie in Mietfuchs berichtigt ist, lässt sich das nicht ausgeben.'
 const NO_PROPERTY = 'Dieses Objekt gibt es nicht, oder der Zugang umfasst es nicht.'
 
 type Handler<I extends z.ZodObject, O extends z.ZodObject> = (input: z.output<I>, caller: Caller, source: Source) => Promise<z.input<O>>

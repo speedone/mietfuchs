@@ -25,19 +25,20 @@ export const period = text(/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/, 'Der Zeitraum ist u
   .describe('Beginn des Abrechnungszeitraums als JJJJ-MM; rechnet das Objekt nach dem Kalenderjahr ab, auch JJJJ')
 
 export const calendarYear = text(/^(?:19[5-9]\d|2\d{3})$/, 'Das Jahr ist ungültig: Erwartet wird ein Kalenderjahr als JJJJ, etwa 2025.')
-export const SpanSchema = z.object({ from: day, to: day }).meta({ id: 'DaySpan' })
+export const SpanSchema = z.object({ from: day.describe('erster Tag'), to: day.describe('letzter Tag') }).meta({ id: 'DaySpan' })
 export const asOf = day.describe('Stichtag: der Tag der Abfrage')
 
 // ---------- Objekte ----------
 export const PropertyKindSchema = z.enum(['mfh', 'etw', 'efh', 'zfh', 'sonstiges'])
+  .describe('mfh Mehrfamilienhaus, etw vermietete Eigentumswohnung, efh Einfamilienhaus, zfh Zweifamilienhaus, sonstiges anderes, etwa ein Garagenhof')
 export const PeriodSchema = z.object({
   key: z.string().describe('Beginn als JJJJ-MM, zugleich die Angabe period der Abrechnung'),
-  from: day, to: day, short: z.boolean().describe('kürzer als ein Jahr'), label: z.string(),
+  from: day.describe('erster Tag'), to: day.describe('letzter Tag'), short: z.boolean().describe('kürzer als ein Jahr'), label: z.string(),
 }).meta({ id: 'Period' })
 export const PropertySchema = z.object({
   id: id('des Objekts'),
   name: z.string().describe('Bezeichnung; ohne das Recht „Namen und Kontaktdaten“ neutral, etwa „Objekt 1“'),
-  kind: PropertyKindSchema.describe('mfh Mehrfamilienhaus, etw Eigentumswohnung, efh Einfamilienhaus, zfh Zweifamilienhaus'),
+  kind: PropertyKindSchema,
   archivedOn: day.nullable().describe('aus der Verwaltung genommen am'),
   currentPeriod: PeriodSchema.describe('der laufende Abrechnungszeitraum'),
   previousPeriod: PeriodSchema.describe('der zuletzt beendete Abrechnungszeitraum'),
@@ -64,8 +65,8 @@ export const UnitSchema = z.object({
   propertyId: id('des Objekts'),
   parentUnitId: z.string().nullable().describe('bei einem Zimmer die Kennung der Wohnung'),
   name: z.string().describe('Bezeichnung; ohne das Recht „Namen und Kontaktdaten“ neutral, etwa „Einheit 1“'),
-  kind: UnitKindSchema.nullable().describe('Art heute; null ohne Angabe'),
-  usage: UnitUsageSchema.describe('Nutzung heute: vermietet, eigen (selbst genutzt) oder ausgenommen (nicht in der Abrechnung)'),
+  kind: UnitKindSchema.nullable().describe('Art heute: wohnung Wohnung, gewerbe Gewerbe, stellplatz Stellplatz oder Garage, lager Lager oder Keller; null ohne Angabe'),
+  usage: UnitUsageSchema.describe('Nutzung heute: vermietet zum Vermieten bestimmt, auch wenn sie leer steht, eigen (selbst genutzt), ausgenommen (nicht in der Abrechnung)'),
   areaM2: z.number().describe('Wohn- oder Nutzfläche in m²'),
   rooms: z.number().nullable().describe('Zimmerzahl'),
   floor: only('names', z.string(), 'Etage'),
@@ -84,7 +85,9 @@ export const listUnits = describeAction({
 
 // ---------- Mietverhältnisse ----------
 export const CostModelSchema = z.enum(['settlement', 'flatRate', 'inclusive'])
+  .describe('settlement Vorauszahlung mit Abrechnung, flatRate Pauschale, inclusive in der Miete enthalten')
 export const HeatingModelSchema = z.enum(['settlement', 'flatRate', 'inclusive', 'selfSupply'])
+  .describe('settlement Vorauszahlung mit Abrechnung, flatRate Pauschale, inclusive in der Miete enthalten, selfSupply der Mieter heizt auf eigene Rechnung')
 // Umsatzsteuer: dieselbe Angabe wie `prepaymentBasis` im Export der Abrechnung (docs/daten-backup.md)
 export const AmountBasisSchema = z.enum(['net', 'gross']).nullable()
 export const MonthlySchema = z.object({
@@ -95,11 +98,11 @@ export const TenancySchema = z.object({
   id: id('des Mietverhältnisses'),
   unitId: id('der Einheit'),
   tenantName: z.string().describe('Name; ohne das Recht „Namen und Kontaktdaten“ neutral, etwa „Mieter A“, für dasselbe Mietverhältnis immer gleich'),
-  start: day,
+  start: day.describe('erster Tag'),
   end: day.nullable().describe('letzter Tag; null, solange es läuft'),
   persons: z.number().describe('Personenzahl nach der letzten Änderung'),
-  costModel: CostModelSchema.describe('Betriebskosten: settlement Vorauszahlung mit Abrechnung, flatRate Pauschale, inclusive in der Miete enthalten'),
-  heatingModel: HeatingModelSchema.nullable().describe('Heizkosten, falls anders vereinbart; selfSupply: der Mieter heizt auf eigene Rechnung'),
+  costModel: CostModelSchema.describe('wie die Betriebskosten vereinbart sind: settlement Vorauszahlung mit Abrechnung, flatRate Pauschale, inclusive in der Miete enthalten'),
+  heatingModel: HeatingModelSchema.nullable().describe('Heizkosten, falls anders vereinbart als costModel: settlement Vorauszahlung mit Abrechnung, flatRate Pauschale, inclusive in der Miete enthalten, selfSupply der Mieter heizt auf eigene Rechnung; null: wie costModel'),
   baseRents: z.array(MonthlySchema).describe('Kaltmiete je Stufe'),
   prepayments: z.array(MonthlySchema).describe('Vorauszahlung auf die Betriebskosten je Stufe'),
   flatRates: z.array(MonthlySchema).describe('Pauschale für Betriebs- oder Heizkosten je Stufe; leer ohne Pauschale'),
@@ -125,20 +128,33 @@ export const listTenancies = describeAction({
 
 // ---------- Abrechnung ----------
 export const CostKeySchema = z.enum(['area', 'persons', 'units', 'direct', 'meter', 'custom', 'external', 'amounts', 'heatingSystem', 'devices'])
+  .describe('area nach Fläche, persons nach Personen, units nach Einheiten, direct ganz einer Einheit zugeordnet, meter nach Verbrauch laut Zähler, custom nach vereinbarten Anteilen, '
+    + 'external laut Abrechnung der Eigentümergemeinschaft, amounts mit einem eigenen Betrag je Mietverhältnis, heatingSystem nach der Heizkostenverordnung, devices nach Anzahl der Geräte')
 // Warum eine offene Abrechnung noch kein Ergebnis hat, das man verwenden darf
 export const DraftReasonSchema = z.enum(['running', 'noCosts', 'undistributed', 'errors'])
+  .describe('running der Zeitraum ist noch nicht zu Ende oder beginnt erst, noCosts keine Kosten erfasst, insgesamt oder für einen Mieter mit Vorauszahlung, undistributed Kosten lassen sich noch nicht verteilen, errors Angaben widersprechen sich')
 export const RowKindSchema = z.enum(['co2Relief', 'fuelCarry', 'gmodgRelief', 'co2Refund'])
+  .describe('co2Relief Anteil des Vermieters an den CO₂-Kosten, den Mietern abgezogen, fuelCarry Teil einer Brennstoffrechnung aus einer anderen Heizperiode, '
+    + 'gmodgRelief Anteil des Vermieters an Netzentgelten und Biobrennstoff (§ 5a CO2KostAufG), den Mietern abgezogen, co2Refund CO₂-Erstattung an einen Mieter, der selbst heizt (§ 6 Abs. 2 CO2KostAufG)')
 export const NoticeLevelSchema = z.enum(['info', 'hint', 'warning', 'error'])
+  .describe('error Angaben widersprechen sich, das Ergebnis ist falsch oder unvollständig; warning vermutlich zu ändern; hint zu prüfen; info nur zur Kenntnis')
 export const LandlordReasonSchema = z.enum([
   'notAllocable', 'noBasis', 'selfUse', 'vacancy', 'flatRate', 'inclusive', 'outsideUnit', 'amountsRest', 'customRest', 'mainMeterRest', 'co2Share',
   'fuelCarry', 'fuelClosedPeriod', 'fuelEstimateDiff', 'stockRemaining', 'gmodgShare', 'co2Refund', 'notAgreed', 'rounding', 'noWaterConnection', 'noDevices', 'notCommercial',
-])
+]).describe('notAllocable Kostenart nicht umlagefähig, noBasis Position ließ sich nicht verteilen (siehe Hinweise), selfUse Anteil selbst genutzter Wohnungen, vacancy Leerstand, '
+  + 'flatRate Mieter mit Pauschale für diese Kosten, inclusive Mieter mit Inklusivmiete, outsideUnit Wohnung außerhalb der Abrechnungseinheit, amountsRest Rest, den bei Einzelbeträgen kein Mieter trägt, '
+  + 'customRest was bei vereinbarten Anteilen unter 100 % fehlt, mainMeterRest Verbrauch am Hauptzähler, den kein Wohnungszähler misst, co2Share CO₂-Anteil des Vermieters, '
+  + 'fuelCarry Teil einer Brennstoffrechnung, der in eine andere Heizperiode gehört (Gegenzeile, gleicht sich über die Zeiträume aus), fuelClosedPeriod Brennstoff einer schon abgeschlossenen Heizperiode, '
+  + 'fuelEstimateDiff Abweichung von der Schätzung einer abgeschlossenen Heizperiode, auch negativ, stockRemaining Restbestand im Vorrat einer stillgelegten Heizanlage, '
+  + 'gmodgShare Anteil an Netzentgelten und Biobrennstoff (§ 5a CO2KostAufG), co2Refund CO₂-Erstattung an einen Mieter, der selbst heizt, notAgreed laut Mietvertrag nicht umgelegt, '
+  + 'rounding Rundungsrest, noWaterConnection Warmwasser, an das keine Wohnung angeschlossen ist, noDevices Zeit ohne Geräte der Art, nach der verteilt wird, '
+  + 'notCommercial Tage, an denen die Einheit kein Gewerbe war, bei Kosten nur für Gewerbe')
 export const StepSchema = z.object({ label: z.string(), value: z.string() }).meta({ id: 'CalcStep' })
 export const LandlordPartSchema = z.object({ reason: LandlordReasonSchema, amountCents: cents('Betrag') }).meta({ id: 'LandlordPart' })
 const rowFields = {
   costItemId: id('der Kostenposition'),
   category: z.string().describe('Kostenart; ohne das Recht „Namen und Kontaktdaten“ heißt eine frei benannte „Andere Kostenart“'),
-  kind: RowKindSchema.nullable().describe('Zeile ohne eigene Kostenposition: Entlastung nach CO2KostAufG oder § 5a, Übertrag von Brennstoff, Erstattung'),
+  kind: RowKindSchema.nullable().describe('Zeile ohne eigene Kostenposition; null bei einer Kostenposition'),
   totalCents: cents('Gesamtbetrag der Position'),
   shareCents: cents('Anteil'),
   description: only('names', z.string(), 'Beschreibung der Kostenposition'),
@@ -162,15 +178,19 @@ export const sumFields = {
   unitName: z.string().nullable().describe('wie in list_units'),
   from: day.describe('erster abgerechneter Tag'),
   to: day.describe('letzter abgerechneter Tag'),
-  costsCents: cents('Kosten des Mieters, bei Umsatzsteuer einschließlich Steuer,'),
+  costsCents: cents('Kosten des Mieters, bei Umsatzsteuer einschließlich Steuer: Summe seiner Anteile minus inputVatDeductedCents plus vatAddedCents,'),
+  vatCents: cents('in costsCents enthaltene Umsatzsteuer; 0 ohne Umsatzsteuer,'),
+  vatAddedCents: cents('davon auf die Anteile aufgeschlagen; 0 ohne Umsatzsteuer oder wenn die vereinbarten Beträge sie schon enthalten,'),
+  inputVatDeductedCents: cents('Vorsteuer des Vermieters, die in seinen Rechnungen steckt und dem Mieter vor dem Aufschlag abgezogen ist; sonst 0,'),
   prepaymentCents: cents('angerechnete Vorauszahlungen, bei Umsatzsteuer einschließlich Steuer,'),
   tenantOwesCents: cents('Ergebnis: Kosten minus Vorauszahlungen; positiv schuldet der Mieter eine Nachzahlung, negativ ist es sein Guthaben,'),
 }
 export const StatementSumSchema = z.object(sumFields).meta({ id: 'StatementSummary' })
+export const noticeCode = z.string().describe('gleichbleibende Kennung der Art des Hinweises; unknown bei einer Art, die diese Version nicht kennt')
 export const NoticeSchema = z.object({
-  code: z.string(),
+  code: noticeCode,
   level: NoticeLevelSchema,
-  title: z.string().nullable(),
+  title: z.string().nullable().describe('fester Titel; null bei einer Art, die diese Version nicht kennt'),
   text: only('names', z.string(), 'voller Text'),
 }).meta({ id: 'Notice' })
 export const undistributed = z.array(z.object({ costItemId: id('der Kostenposition'), amountCents: cents('Betrag'), tenancyIds: z.array(z.string()).describe('betroffene Mietverhältnisse') }))
@@ -180,7 +200,7 @@ export const stand = {
   closed: z.boolean().describe('true: abgeschlossen, die Zahlen sind der festgeschriebene Stand; false: heutige Berechnung, die sich noch ändern kann, auch wenn draft false ist'),
   draft: z.boolean().describe('true: Die Zahlen sind vorläufig, ein Guthaben oder eine Nachzahlung steht noch nicht fest; warum, sagt draftReasons. Bei closed immer false'),
   draftReasons: z.array(DraftReasonSchema)
-    .describe('running: Der Zeitraum ist noch nicht zu Ende oder beginnt erst. noCosts: Es sind keine Kosten erfasst, insgesamt oder für einen Mieter mit Vorauszahlung. undistributed: Kosten lassen sich noch nicht verteilen. errors: Angaben widersprechen sich. Leer, wenn draft false ist'),
+    .describe('warum die Zahlen vorläufig sind; leer, wenn draft false ist'),
   heatingSeparate: z.boolean().describe('true: Für eine Heizperiode, die in diesem Zeitraum endet, werden die Heizkosten getrennt abgerechnet. Sie fehlen hier, das Ergebnis eines Mieters ist dann nicht vollständig; der Rest steht in get_heating_settlements'),
 }
 
@@ -195,7 +215,7 @@ export const getSettlement = describeAction({
     ...stand,
     closedAt: z.string().nullable().describe('Zeitpunkt des Abschlusses'),
     deadline: day.describe('Ende der Frist, bis zu der die Abrechnung beim Mieter sein muss'),
-    totalCostsCents: cents('Gesamtkosten, brutto,'),
+    totalCostsCents: cents('Gesamtkosten laut Rechnungen, brutto. Sie ergeben sich aus dem Anteil des Vermieters, undistributed und je Mieter costsCents minus vatAddedCents plus inputVatDeductedCents,'),
     statements: z.array(StatementSumSchema),
     landlord: z.object({ totalShareCents: cents('Anteil des Vermieters'), rows: z.array(LandlordRowSchema) }),
     undistributed,

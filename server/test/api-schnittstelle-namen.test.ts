@@ -29,15 +29,16 @@ const OPEN_TEXT: Record<string, readonly string[]> = {
     'get_heating_settlements.settlements.statements.rows.costItemId', 'get_heating_settlements.settlements.landlord.rows.costItemId',
     'get_heating_settlements.settlements.undistributed.costItemId', 'get_heating_settlements.settlements.undistributed.tenancyIds',
     'get_heating_settlements.settlements.withoutSettlement.tenancyId', 'list_open_items.accounts.tenancyId', 'list_open_items.accounts.unitId',
-    'list_open_items.accounts.claims.claimId', 'list_open_items.accounts.claims.costItemId', 'list_open_items.accounts.claims.installmentPlanId',
+    'list_open_items.accounts.claims.claimId', 'list_open_items.accounts.claims.heatingPlantId', 'get_rent_account.claims.heatingPlantId', 'list_open_items.accounts.claims.costItemId', 'list_open_items.accounts.claims.installmentPlanId',
     'list_open_items.accounts.claims.payments.paymentId', 'get_rent_account.tenancyId', 'get_rent_account.unitId', 'get_rent_account.months.payments.paymentId',
     'get_rent_account.payments.id', 'get_rent_account.claims.claimId', 'get_rent_account.claims.costItemId', 'get_rent_account.claims.installmentPlanId',
     'get_rent_account.claims.payments.paymentId', 'get_rent_account.unassignedPayments.paymentId', 'list_installment_plans.plans.id',
     'list_installment_plans.plans.tenancyId', 'list_installment_plans.plans.unitId', 'list_deposits.deposits.tenancyId', 'list_deposits.deposits.unitId',
     'list_deposits.deposits.entries.id', 'list_deadlines.deadlines.id', 'list_deadlines.deadlines.tenancyId', 'list_deadlines.deadlines.unitId',
-    'list_deadlines.deadlines.heatingPlantId', 'list_deadlines.deadlines.meterId', 'list_notices.notices.subjectId', 'get_vacancy.units.unitId',
+    'list_deadlines.deadlines.heatingPlantId', 'list_deadlines.deadlines.meterId', 'get_vacancy.units.unitId',
     'get_vacancy.units.parentUnitId',
   ],
+  'Kennung aus dem Stand, nur wenn es sie im Objekt gibt (`subjectOf`)': ['list_notices.notices.subjectId'],
   'Zeitpunkt, Monat oder Bezeichnung des Zeitraums, von Mietfuchs gebildet': [
     'get_settlement.closedAt', 'get_settlement.period.key', 'get_settlement.period.label', 'get_statement.period.key', 'get_statement.period.label',
     'list_properties.properties.currentPeriod.key', 'list_properties.properties.currentPeriod.label', 'list_properties.properties.previousPeriod.key',
@@ -55,7 +56,7 @@ const OPEN_TEXT: Record<string, readonly string[]> = {
     'list_deadlines.deadlines.periodKey', 'list_deadlines.deadlines.heatingPeriodKey', 'list_deadlines.deadlines.effectiveFrom', 'list_notices.period.key',
     'list_notices.period.label',
   ],
-  'fester Wortlaut von Mietfuchs (NOTICE_KINDS, Titel der Fristen, CASH_LABELS, Fundstellen), nie aus dem Stand': [
+  'fester Wortlaut von Mietfuchs (NOTICE_KINDS, Titel der Fristen, CASH_LABELS, Fundstellen); ein code aus dem Stand nur, wenn NOTICE_KINDS ihn kennt': [
     'get_settlement.notices.code', 'get_settlement.notices.title',
     'get_consumption.meters.notices.code', 'get_consumption.meters.notices.title', 'get_heating_settlements.settlements.notices.code',
     'get_heating_settlements.settlements.notices.title', 'list_deadlines.deadlines.title', 'list_deadlines.deadlines.norm', 'list_notices.notices.code',
@@ -101,6 +102,35 @@ test('Schema: Die Prüfung findet ein Textfeld ohne Recht, in Listen und verscha
   const label = z.object({ parkingLabel: z.string().nullable(), checked: only('names', z.string(), 'Name') })
   assert.deepEqual(openTextOf(z.object({ tenancies: z.array(label) }), 'list_tenancies'), ['list_tenancies.tenancies.parkingLabel'])
   assert.throws(() => openTextOf(z.object({ rest: z.unknown() }), 'x'), /x\.rest/)
+})
+
+// Jeder Auswahlwert, der hinausgeht, ist an seiner Stelle erklärt: Ein Programm oder eine KI sieht nur den Code. `said` sind
+// die Beschreibungen des Felds samt seiner Hüllen.
+function unexplained(schema: z.core.$ZodType, at: string, said = ''): string[] {
+  const here = `${said} ${schema instanceof z.ZodType ? schema.description ?? '' : ''}`
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) return unexplained(schema.unwrap(), at, here)
+  if (schema instanceof z.ZodArray) return unexplained(schema.element, at, here)
+  if (schema instanceof z.ZodObject) return Object.entries(schema.shape).flatMap(([k, field]) => unexplained(field as z.core.$ZodType, `${at}.${k}`))
+  if (!(schema instanceof z.ZodEnum)) return []
+  // Der Code und danach ein Wort, nicht nur eine Aufzählung der Codes
+  return schema.options.filter((code) => !new RegExp(`(?<![\\p{L}\\p{N}])${code}:? [\\p{L}§(]`, 'u').test(here)).map((code) => `${at}: ${code}`)
+}
+// Jeder Tag und jeder Betrag sagt selbst, was er bedeutet: Ohne eigenen Satz nimmt ein Modell den des Objekts darum
+function silent(schema: z.core.$ZodType, at: string, said = false): string[] {
+  const here = said || (schema instanceof z.ZodType && (schema.description ?? '') !== '')
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) return silent(schema.unwrap(), at, here)
+  if (schema instanceof z.ZodArray) return silent(schema.element, at, here)
+  if (schema instanceof z.ZodObject) return Object.entries(schema.shape).flatMap(([k, field]) => silent(field as z.core.$ZodType, `${at}.${k}`))
+  return !here && (schema instanceof z.ZodISODate || /Cents$/.test(at)) ? [at] : []
+}
+test('Schema: Jeder Tag und jeder Betrag hat eine eigene Beschreibung', () => {
+  assert.deepEqual(ACTIONS.flatMap((a) => silent(a.spec.output, a.spec.name)), [])
+  assert.deepEqual(silent(z.object({ list: z.array(z.object({ date: z.iso.date().nullable(), dueCents: z.int() })).describe('Liste') }), 'x'), ['x.list.date', 'x.list.dueCents'])
+})
+test('Schema: Jeder Auswahlwert ist beschrieben', () => {
+  assert.deepEqual(ACTIONS.flatMap((a) => unexplained(a.spec.output, a.spec.name)), [])
+  const kind = z.enum(['mfh', 'etw'])
+  assert.deepEqual(unexplained(z.object({ list: z.array(z.object({ kind: kind.nullable().describe('mfh Mehrfamilienhaus, etw') })) }), 'x'), ['x.list.kind: etw'])
 })
 
 // ---------- Am Bestand ----------

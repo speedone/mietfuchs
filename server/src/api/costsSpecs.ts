@@ -8,7 +8,7 @@ import { cents, CostKeySchema, CostModelSchema, day, HeatingModelSchema, ID, id,
 // ---------- Kosten eines Zeitraums ----------
 export const AllocationSchema = z.enum(['allocable', 'commercialOnly', 'notAllocable'])
 export const Labor35aKindSchema = z.enum(['beschaeftigung', 'dienstleistung', 'handwerk'])
-const allocation = AllocationSchema.describe('ob die Kostenart auf Mieter umgelegt werden kann: allocable ja, commercialOnly nur auf Gewerbe laut Vertrag, notAllocable nein, sie bleibt ganz beim Vermieter. Was die Mieter wirklich tragen, steht erst in der Abrechnung')
+const allocation = AllocationSchema.describe('ob die Kostenart auf Mieter umgelegt werden kann: allocable ist umlagefähig, commercialOnly nur auf Gewerbe laut Vertrag, notAllocable ist es nicht, sie bleibt ganz beim Vermieter. Was die Mieter wirklich tragen, steht erst in der Abrechnung')
 const category = z.string().describe('Kostenart; ohne das Recht „Namen und Kontaktdaten“ heißt eine frei benannte „Andere Kostenart“')
 const recordedPeriod = PeriodSchema.describe('Abrechnungszeitraum des Objekts')
 const centsOrNull = (what: string) => z.int().nullable().describe(`${what} in Cent`)
@@ -31,7 +31,7 @@ export const CostSchema = z.object({
   heatingSeparate: z.boolean().describe('true: steht nicht in der Betriebskostenabrechnung, sondern in der getrennten Heizkostenabrechnung (get_heating_settlements)'),
   includesWater: z.boolean().describe('true: Der Betrag des Messdienstes enthält auch Kaltwasser und Abwasser'),
   labor35aCents: z.int().nullable().describe('im Betrag enthaltene Arbeitskosten nach § 35a EStG in Cent, für die ganze Position; null ohne gültige Angabe'),
-  labor35aKind: Labor35aKindSchema.nullable().describe('Art der Arbeitskosten: beschaeftigung, dienstleistung oder handwerk; null ohne Angabe'),
+  labor35aKind: Labor35aKindSchema.nullable().describe('Art der Arbeitskosten: beschaeftigung sozialversicherungspflichtige Beschäftigung, dienstleistung haushaltsnahe Dienstleistung (auch ein Minijob), handwerk Handwerkerleistung; null ohne Angabe'),
   hasReceipt: z.boolean().describe('true: Ein Beleg ist abgelegt. Die Datei selbst gibt die Schnittstelle nicht heraus'),
   description: only('names', z.string(), 'Beschreibung'),
   issuer: only('names', z.string(), 'Rechnungssteller'),
@@ -55,7 +55,7 @@ export const listCosts = describeAction({
 
 // ---------- Vergleich mit dem Zeitraum davor ----------
 export const NotComparableSchema = z.enum(['length', 'startMonth'])
-const notComparable = NotComparableSchema.nullable().describe('null: vergleichbar. Sonst sagt eine Veränderung nichts aus: length, die Zeiträume (bei Heizkosten die Heizperioden) sind verschieden lang; startMonth, sie beginnen in verschiedenen Monaten')
+const notComparable = NotComparableSchema.nullable().describe('null: vergleichbar. Sonst sagt eine Veränderung nichts aus: length die Zeiträume (bei Heizkosten die Heizperioden) sind verschieden lang; startMonth sie beginnen in verschiedenen Monaten')
 const sideOf = (what: string) => z.object({
   period: PeriodSchema, running, closed, ...totals,
 }).describe(what)
@@ -87,7 +87,7 @@ export const HeatingSettlementSchema = z.object({
   closed: stand.closed, draft: stand.draft, draftReasons: stand.draftReasons,
   closedAt: z.string().nullable().describe('Zeitpunkt des Abschlusses'),
   deadline: day.describe('Ende der Frist, bis zu der diese Heizkostenabrechnung beim Mieter sein muss'),
-  totalCostsCents: cents('Gesamtkosten laut Rechnungen, brutto,'),
+  totalCostsCents: cents('Gesamtkosten laut Rechnungen, brutto, mit derselben Probe wie in get_settlement,'),
   statements: z.array(z.object({
     ...sumFields,
     prepaymentCents: cents('angerechnete Vorauszahlungen auf die Heizkosten, wie costsCents bei Umsatzsteuer einschließlich Steuer; Pauschalen zählen nicht dazu,'),

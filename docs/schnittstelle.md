@@ -113,7 +113,12 @@ Was es gibt, alles mit `GET`. `{period}` ist der Monat, in dem der Zeitraum begi
 
 Bei `heatingSeparate: true` werden die Heizkosten getrennt abgerechnet und fehlen in den Zahlen: Was ein Mieter insgesamt
 schuldet, ergibt sich erst mit der Heizkostenabrechnung unter `heating-settlements`. Fehlt im Rechenweg etwas, weil es einen
-Namen oder freien Text enthalten kann, steht `stepsComplete` auf `false`.
+Namen oder freien Text enthalten kann, steht `stepsComplete` auf `false`. `{period}` ist auch dort der Abrechnungszeitraum des
+Objekts, in dem die Heizperiode endet: Nimm `periodKey` aus einer Forderung oder Frist, nicht `heatingPeriodKey`.
+
+**Mit Umsatzsteuer** sind die Kosten eines Mieters nicht die Summe seiner Anteile: `costsCents` ist `totalShareCents` minus
+`inputVatDeductedCents` (deine Vorsteuer) plus `vatAddedCents` (die Umsatzsteuer darauf). Für die Probe gegen
+`totalCostsCents` rechnest du beides wieder heraus. Ohne Umsatzsteuer sind beide 0.
 
 Die Kosten sind der heutige Stand, auch wenn die Abrechnung schon abgeschlossen ist. `allocation` sagt nur, ob eine Kostenart
 umlagefähig ist: Bei `notAllocable` trägst du alles, bei `allocable` steht der Anteil der Mieter erst in der Abrechnung
@@ -136,7 +141,13 @@ Rückstand und Fälliges zählen wie das Mietkonto und der Bericht „Offene Pos
 noch nicht versandte Abrechnungen stehen getrennt daneben. Eine Abrechnung erscheint hier erst, wenn sie abgeschlossen ist.
 Zahlungen stehen als `receivedCents`, negativ, wenn du etwas ausgezahlt hast oder die Bank zurückgebucht hat. `heldCents` ist
 die Kaution, die heute bei dir liegt. Steht `rentPaymentsRecorded` auf `false`, hast du in diesem Objekt noch keine Mietzahlung
-erfasst, und ein Rückstand sagt nichts über die Mieter. Verwendungszweck und Notizen fehlen immer.
+erfasst, und ein Rückstand sagt nichts über die Mieter.
+
+Dieselbe Forderung kann in offenen Posten, Mietkonto, Ratenvereinbarungen und Fristen stehen: Zähl die Beträge verschiedener
+Adressen nicht zusammen. Bei einer Ratenvereinbarung heißt `settledCents` erledigt, gleich wie; wirklich gezahlt ist
+`paidCents`. Bei einer Kaution ohne Buchung (`fromEntries: false`) weiß Mietfuchs nicht, ob etwas eingegangen ist. Zieht ein
+Mietverhältnis in ein anderes Objekt um, bleibt das Ergebnis einer Abrechnung beim Objekt dieser Abrechnung
+(`movedAway: true`); der Rest steht beim neuen. Verwendungszweck und Notizen fehlen immer.
 
 ### Fristen und Berichte
 
@@ -152,7 +163,7 @@ möglich, `since` offen seit. Der Geldfluss ist kein steuerlicher Überschuss.
 | 403 | Mit einem Schlüssel öffnet sich nur `/api/v1` |
 | 404 | Gibt es nicht, oder der Zugang darf dieses Objekt nicht sehen |
 | 405 | Nur Lesen (`GET`) ist möglich |
-| 409 | Der festgeschriebene Stand dieser Abrechnung lässt sich nicht lesen, oder für das Mietkonto fehlt bei einem Mietverhältnis der Einzug |
+| 409 | Der festgeschriebene Stand dieser Abrechnung lässt sich nicht lesen, bei einem Mietverhältnis fehlt der Einzug, oder eine Ablesung ist unlesbar |
 | 423 | Dieser Datenordner ist umgezogen |
 | 429 | Zu viele falsche Schlüssel, kurz warten |
 | 500 | Die Anfrage ist in Mietfuchs fehlgeschlagen, der Grund steht im Protokoll |

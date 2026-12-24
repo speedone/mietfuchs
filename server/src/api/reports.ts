@@ -7,13 +7,14 @@
 import { CASH_LABELS, cashRows, COST_LINES, INCOME_LINES, type CashFlowYear, type CashLine } from '../../../shared/cashFlow.ts'
 import { DUTY_SPECS } from '../../../shared/maintenance/catalog.ts'
 import { blockingErrors, closeBlocks, INFORMATIONAL } from '../../../shared/notices.ts'
+import { plantRules } from '../../../shared/heatingPeriod.ts'
+import { periodContaining, periodOfKey, rulesOf } from '../../../shared/period.ts'
 import { statesOn } from '../../../shared/occupancy.ts'
-import type { UpcomingDeadline, UpcomingDeadlines } from '../../../shared/types.ts'
+import type { NoticeSubject, PeriodKey, Property, UpcomingDeadline, UpcomingDeadlines } from '../../../shared/types.ts'
 import { NOTICE_KINDS } from '../calc.ts'
-import { TenancyStartMissing } from '../snapshot.ts'
 import { vacancyReport } from '../vacancy.ts'
-import { action, ApiProblem, byText, naming, propertyFor, tenanciesOf, unitsOf, type Action } from './action.ts'
-import { basisOf, standOf } from './handlers.ts'
+import { action, ApiProblem, byText, naming, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock } from './action.ts'
+import { basisOf, noticeCode, standOf } from './handlers.ts'
 import { getCashFlow, getVacancy, listDeadlines, listNotices } from './reportsSpecs.ts'
 
 // Was dieses Thema außer dem Bestand braucht, gefüllt in index.ts (`source.reports`)
@@ -22,17 +23,6 @@ export type ReportSource = {
   deadlines: (propertyId: string, days: number) => Promise<UpcomingDeadlines & { unitOf: ReadonlyMap<string, string | null> }>
   // Der Geldfluss aus GET /api/property-return
   cashFlow: (propertyId: string) => Promise<readonly CashFlowYear[]>
-}
-
-const NO_START = 'Bei einem Mietverhältnis dieses Objekts fehlt der Tag des Einzugs, deshalb lässt sich das nicht rechnen. Mietfuchs nennt es im Cockpit des Objekts.'
-// Der Satz des Fehlers nennt den Mieter
-async function withStarts<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run()
-  } catch (e) {
-    if (e instanceof TenancyStartMissing) throw new ApiProblem(409, NO_START)
-    throw e
-  }
 }
 
 // ---------- Fristen ----------
@@ -82,8 +72,15 @@ function periodsOf(i: { period: string, heating?: string }) {
   const cut = i.heating?.lastIndexOf('|') ?? -1
   return { periodKey: i.period, heatingPlantId: i.heating?.slice(0, cut) ?? null, heatingPeriodKey: i.heating?.slice(cut + 1) ?? null }
 }
+// Der Zeitraum des Objekts, in dem eine Heizperiode endet: Unter ihm steht sie in get_heating_settlements
+function endingIn({ heatingPlants }: ApiStock, property: Property, plantId: string, heatingPeriod: PeriodKey): string | null {
+  const plant = heatingPlants.find((p) => p.id === plantId)
+  const rules = rulesOf(property)
+  const ended = plant && periodOfKey(plantRules(plant, rules), heatingPeriod)
+  return ended ? periodContaining(rules, ended.to).key : null
+}
 // `all`: Der Zugang umfasst alle Objekte
-function detailsOf(i: UpcomingDeadline, all: boolean) {
+function detailsOf(i: UpcomingDeadline, all: boolean, stock: ApiStock, property: Property) {
   switch (i.kind) {
     case 'settlement': return { ...NONE, ...periodsOf(i), guidelineOnly: i.nonResidential === true, stage: i.missing ? 'partlySent' as const : i.closed ? 'notSent' as const : 'notClosed' as const, tenantNames: i.missing }
     case 'objection': return { ...NONE, ...periodsOf(i), guidelineOnly: i.nonResidential === true, tenantNames: i.tenants }
@@ -99,7 +96,7 @@ function detailsOf(i: UpcomingDeadline, all: boolean) {
     case 'requestsOpen': return { ...NONE, count: i.count }
     case 'custom': return { ...NONE, subject: all || !i.allProperties ? i.title : undefined }
     // Mit `plantId` ist `period` die Heizperiode
-    case 'invoiceDue': return i.plantId === undefined ? { ...NONE, periodKey: i.period } : { ...NONE, heatingPeriodKey: i.period, heatingPlantId: i.plantId }
+    case 'invoiceDue': return i.plantId === undefined ? { ...NONE, periodKey: i.period } : { ...NONE, periodKey: endingIn(stock, property, i.plantId, i.period), heatingPeriodKey: i.period, heatingPlantId: i.plantId }
     case 'claimLimitation': return { ...NONE, openCents: i.openCents, subject: i.label }
     case 'installment': return { ...NONE, openCents: i.openCents, latestDate: i.lastDay ?? null, stage: i.lapsedOn !== undefined ? 'planLapsed' as const : i.capped ? 'planToCheck' as const : null, subject: i.label }
     case 'depositRate': return { ...NONE, openCents: i.openCents, latestDate: i.expectedBy, stage: i.termination ? 'arrearsThreshold' as const : null }
@@ -109,7 +106,7 @@ function detailsOf(i: UpcomingDeadline, all: boolean) {
 const deadlines = action(listDeadlines, async ({ propertyId, days }, caller, source) => {
   const stock = await source.stock()
   const property = propertyFor(stock, caller, propertyId)
-  const found = await withStarts(() => source.reports.deadlines(property.id, Number(days ?? '90')))
+  const found = await source.reports.deadlines(property.id, Number(days ?? '90'))
   const own = tenanciesOf(stock, property.id)
   const units = unitsOf(stock, property.id)
   const tenant = naming(caller, 'tenancy', own.map((t) => t.id))
@@ -121,7 +118,7 @@ const deadlines = action(listDeadlines, async ({ propertyId, days }, caller, sou
     return {
       id: i.id, kind: i.kind, title: titleOf(i), date: i.kind === 'dutiesMissingDate' ? null : i.kind === 'requestsOpen' ? i.oldest : i.date, dateMeaning: TITLES[i.kind][1],
       tenancyId: tenancy?.id ?? null, tenantName: tenancy ? tenant(tenancy.id, tenancy.tenantName) : null,
-      unitId: home?.id ?? null, unitName: home ? unit(home.id, home.name) : null, ...detailsOf(i, caller.properties === 'all'),
+      unitId: home?.id ?? null, unitName: home ? unit(home.id, home.name) : null, ...detailsOf(i, caller.properties === 'all', stock, property),
       ...(i.kind === 'rentStep' && tenancy ? { newRentBasis: basisOf(stock, property, tenancy)?.at(i.date.slice(0, 7)) ?? null } : {}),
     }
   })
@@ -130,16 +127,28 @@ const deadlines = action(listDeadlines, async ({ propertyId, days }, caller, sou
 
 // ---------- Hinweise ----------
 
+// Die Kennung nur, wenn es sie in diesem Objekt gibt: Ein festgeschriebener Stand kann auf Gelöschtes zeigen
+// Zeilen ohne eigene Kostenposition (`SettlementRow.kind`) tragen eine gebildete Kennung aus Kennungen und Zeiträumen
+const BUILT_ROW = /^(?:co2|fuel|gmodg|co2refund)(?::[0-9a-f-]{4,40}){1,4}$/
+function subjectOf(stock: ApiStock, propertyId: string, subject: NoticeSubject | undefined): string | null {
+  if (!subject?.id) return null
+  const at = (list: readonly { id: string, propertyId?: string | null }[]): boolean => list.some((x) => x.id === subject.id && x.propertyId === propertyId)
+  const known = subject.kind === 'costItem' ? BUILT_ROW.test(subject.id) || at(stock.costItems) : subject.kind === 'unit' ? at(stock.units) : subject.kind === 'meter' ? at(stock.meters)
+    : subject.kind === 'tenancy' || subject.kind === 'rentLedger' ? tenanciesOf(stock, propertyId).some((t) => t.id === subject.id) : at(stock.heatingPlants)
+  return known ? subject.id : null
+}
+
 const notices = action(listNotices, async (input, caller, source) => {
   // Der Stand kommt geprüft aus `frozenExportable` (standOf)
-  const { head, notices: list } = await withStarts(() => standOf(input, caller, source))
+  const { head, notices: list } = await standOf(input, caller, source)
+  const stock = await source.stock()
   return {
     ...head,
     blocking: head.closed ? 0 : new Set([...blockingErrors(list), ...closeBlocks(list)]).size,
     // Titel aus der Liste von Mietfuchs, nicht aus dem Stand (handlers.ts). Vor #1014 festgeschriebene Hinweise kennen nur `text`.
     notices: list.map((n) => ({
-      code: n.code, level: n.level, title: NOTICE_KINDS[n.code]?.title ?? null, informational: INFORMATIONAL.has(n.code),
-      subjectKind: n.subject?.kind ?? null, subjectId: n.subject?.id || null, finding: n.finding ?? n.text, todo: n.todo, reason: n.reason,
+      code: noticeCode(n.code), level: n.level, title: NOTICE_KINDS[n.code]?.title ?? null, informational: INFORMATIONAL.has(n.code),
+      subjectKind: n.subject?.kind ?? null, subjectId: subjectOf(stock, input.propertyId, n.subject), finding: n.finding ?? n.text, todo: n.todo, reason: n.reason,
     })),
   }
 })
@@ -156,15 +165,17 @@ const vacancy = action(getVacancy, async (input, caller, source) => {
   const own = tenanciesOf(stock, property.id)
   // Ohne Mietkonto: Der Rückstand gehört zum Thema Mietkonto und bleibt hier weg
   const report = vacancyReport({ property, units, tenancies: own, year, today, ledger: { error: '' } })
+  // Leere Tage, für die es keine Miete zum Schätzen gibt, sind kein entgangenes Nichts
+  const lost = (cents: number, unknownDays: number): number | null => (cents === 0 && unknownDays > 0 ? null : cents)
   const states = statesOn(units, own, today)
   const nameOf = naming(caller, 'unit', units.map((u) => u.id))
   return {
-    year, asOf: today, running: year === Number(today.slice(0, 4)), counted: report.window, lostRentCents: report.totals.lostRentCents,
+    year, asOf: today, running: year === Number(today.slice(0, 4)), counted: report.window, lostRentCents: lost(report.totals.lostRentCents, report.units.reduce((a, u) => a + u.withoutBasisDays, 0)),
     units: report.units.map((u) => ({
       unitId: u.unitId, unitName: nameOf(u.unitId, u.name), parentUnitId: u.parentId, stateToday: states.get(u.unitId) ?? 'free',
       nextTenancyStart: own.find((t) => t.unitId === u.unitId && t.start > today)?.start ?? null,
       rentedDays: u.rentedDays, selfUsedDays: u.selfDays, vacantDays: u.vacantDays, vacantSpans: u.spans,
-      lostRentCents: u.lostRentCents, estimateInclusive: u.bases.some((b) => b.inclusive), daysWithoutEstimate: u.withoutBasisDays, daysCountedWithFlat: u.coveredByFlatDays,
+      lostRentCents: lost(u.lostRentCents, u.withoutBasisDays), estimateInclusive: u.bases.some((b) => b.inclusive), daysWithoutEstimate: u.withoutBasisDays, daysCountedWithFlat: u.coveredByFlatDays,
     })),
   }
 })
@@ -173,7 +184,7 @@ const vacancy = action(getVacancy, async (input, caller, source) => {
 
 const cashFlow = action(getCashFlow, async ({ propertyId }, caller, source) => {
   const property = propertyFor(await source.stock(), caller, propertyId)
-  const years = await withStarts(() => source.reports.cashFlow(property.id))
+  const years = await source.reports.cashFlow(property.id)
   const byYear = new Map(years.map((y) => [y.year, y]))
   return {
     years: cashRows([{ name: property.name, years }]).map((r) => {

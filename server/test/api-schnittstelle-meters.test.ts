@@ -98,6 +98,8 @@ test('Zähler: abgelesen, geschätzt, gerechnet, fehlend, Zählerwechsel, Haupt-
     assert.deepEqual([check(garden).missing, row(garden).current.complete], [{ from: '2025-10-01', to: '2025-12-31' }, false])
     // Nie abgelesen heißt null, nicht 0
     assert.deepEqual([check(never).consumption, check(never).missing, check(never).lastReadingOn, check(never).usedByCosts, row(never).current.quality], [null, { from: '2025-01-01', to: '2025-12-31' }, null, false, 'none'])
+    // Ohne Verbrauch gibt es nichts zu teilen
+    assert.deepEqual([row(never).tenants[0].value, row(never).tenants[0].measured, row(water).tenants[0].measured], [null, null, true])
     assert.equal(check(water).usedByCosts, true)
     assert.equal(body.running, false)
     const running = (await call(s, key, `${at}/consumption/2026`)).body

@@ -131,7 +131,7 @@ const consumption = action(getConsumption, async (input, caller, source) => {
     rows: report.rows.map((r) => ({
       place: r.place, ...unit(r.unitId), type: r.type, meterIds: r.meters.map((m) => m.id), unit: unitOf(r.type, r.unit, named), rated: r.rated,
       replacedOn: r.replacedOn, replacesSince: r.replacesSince, current: valueOf(r.current, r.rated), previous: valueOf(r.previous, r.rated),
-      tenants: r.tenants.map((t) => ({ tenancyId: t.tenancyId, tenantName: tenant(t.tenancyId, t.tenantName), from: t.from, to: t.to, value: rounded(t.value, r.rated), measured: t.measured })),
+      tenants: r.tenants.map((t) => ({ tenancyId: t.tenancyId, tenantName: tenant(t.tenancyId, t.tenantName), from: t.from, to: t.to, value: rounded(t.value, r.rated), measured: t.value === null ? null : t.measured })),
     })),
     meters: checks.flatMap((c) => {
       const m = byId.get(c.meterId)
@@ -143,7 +143,7 @@ const consumption = action(getConsumption, async (input, caller, source) => {
         usedByCosts: used.has(m.type), notices: c.notices.map((n) => ({ code: n.code, level: n.level, title: NOTICE_KINDS[n.code]?.title ?? null, text: n.text })),
       }]
     }),
-    subMeters: items.flatMap((c) => (c.key !== 'meter' || !c.meterRest || !c.meterType || isNotAllocable(c.category) ? [] : [{
+    subMeters: items.flatMap((c) => (c.key !== 'meter' || !c.meterRest || !c.meterType || isNotAllocable(c.category) || (c.meterRest.referenceMeterId !== null && !own(c.meterRest.referenceMeterId)) ? [] : [{
       costItemId: c.id, mainMeterId: c.meterRest.referenceMeterId, type: c.meterType,
       unitMeterIds: c.meterRest.behindMeterIds?.filter(own) ?? null, commonMeterIds: c.meterRest.subMeters.map((s) => s.meterId).filter(own),
     }])),

@@ -5546,9 +5546,18 @@ async function ledgerAccounts(property: string, year: number): Promise<LedgerAcc
     statementOf: statementViews(sources),
     settlements: claimsViewOf(stock, property, asOf),
     claims: tenantClaimsOf(stock, property, asOf),
-    plans: installmentViewsFor(installmentContextFor(stock, property, asOf)),
+    plans: installmentViewsFor({ ...installmentContextFor(stock, property, asOf), plans: plansAt(stock, property) }),
   }
 }
+// Zog ein Mietverhältnis in ein anderes Objekt um, bleibt die Vereinbarung über eine Nachzahlung bei der Abrechnung, wie die
+// Nachzahlung selbst (`settlementClaimsView`); alles andere geht mit dem Mietverhältnis.
+function plansAt(stock: Stock, property: string): InstallmentPlan[] {
+  const homeOf = new Map((stock.units as readonly Unit[]).map((u) => [u.id, u.propertyId]))
+  const own = new Set(stock.tenancies.filter((t) => homeOf.get(t.unitId) === property).map((t) => t.id))
+  return (stock.installmentPlans ?? []).filter((p) => (settledAt(p, stock) ?? (own.has(p.tenancyId) ? property : null)) === property)
+}
+const settledAt = (p: InstallmentPlan, stock: Stock): string | null => (p.subject !== 'settlement' || p.designation === undefined ? null
+  : stock.properties.find((x) => p.designation?.startsWith(`objekt:${x.id}|`))?.id ?? stock.heatingPlants.find((x) => p.designation?.startsWith(`anlage:${x.id}|`))?.propertyId ?? null)
 
 // Die offenen Posten eines Objekts am Tag `asOf`, eine Stelle für die Route und die Zahlungserinnerung zur Miete.
 // Der Tag gehört in den Schlüssel: Die nicht angerechneten gezahlten Vorauszahlungen zählen bis heute (#790).

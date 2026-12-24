@@ -6,7 +6,7 @@
 // mit ihrem Tag. Zusammen ergeben sie den Posten, nie mehr.
 // **0,00 € heißt: nichts offen.** Wo Mietfuchs die Mieten nicht kennt (`RentState`), steht ein Strich.
 // **Ein Guthaben mindert nichts.** Es steht in einer eigenen Tabelle: Aufrechnen müsste der Vermieter erklären (§ 388 BGB).
-import { claimDueCents, settlementDue, tenantClaimDue } from '../../shared/claimDue.ts'
+import { claimDueCents, settlementDue, tenantClaimDue, withoutRates } from '../../shared/claimDue.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
@@ -128,27 +128,6 @@ function monthRuns(open: readonly RentStatementOpenMonth[], today: string): Mont
   }
   return runs
 }
-// Die offenen Monate ohne den Teil, den überfällige Raten verlangen: der steht mit dem Tag der Rate da. `planned`: dieser Teil je
-// Vereinbarung. Fehlen die Monate, gilt der überfällige Betrag der Vereinbarung.
-function withoutRates(open: readonly RentStatementOpenMonth[], plans: readonly InstallmentPlanView[], arrears: number): { months: RentStatementOpenMonth[]; planned: Map<string, number> } {
-  const planned = new Map<string, number>()
-  if (open.length === 0) {
-    let left = arrears
-    for (const p of plans) { const cents = Math.min(left, p.overdueCents); planned.set(p.id, cents); left -= cents }
-    return { months: [], planned }
-  }
-  const months = open.flatMap((o) => {
-    const plan = plans.find((p) => p.months?.some((m) => m.month === o.month))
-    if (!plan) return [o]
-    const taken = planned.get(plan.id) ?? 0
-    const inPlan = plan.openMonths?.find((m) => m.month === o.month)?.cents ?? o.openCents
-    const cents = Math.max(0, Math.min(o.openCents, inPlan, plan.overdueCents - taken))
-    planned.set(plan.id, taken + cents)
-    return o.openCents > cents ? [{ ...o, openCents: o.openCents - cents }] : []
-  })
-  return { months, planned }
-}
-
 // ---------- Was Mietfuchs über die Mieten eines Objekts weiß ----------
 
 // `none`: kein Mietverhältnis, `ahead`: es beginnt erst, `filtered`: keins in der Auswahl

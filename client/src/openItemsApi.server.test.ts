@@ -2,7 +2,7 @@
 // Die Regel der Fälligkeit steht auf beiden Seiten (openItemsView.ts und server/src/api/ledger.ts), hier fällt auf, wenn sie
 // auseinanderlaufen. Server und Bestand werden wie in formBodies.server.test.ts geladen.
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { openItemsView, type OpenItemsPart } from './openItemsView'
+import { openItemsView, type OpenItem, type OpenItemsPart } from './openItemsView'
 import { EMPTY_REPORT_FILTER } from './reportFilter'
 import type { InstallmentPlanView, Property, RentLedger, RentStatementView, SettlementClaims, Settings, Tenancy, TenantClaims } from './types'
 
@@ -18,6 +18,8 @@ beforeAll(async () => { s = await startServerIn(newDir(), { NKA_TEST_TODAY: LEDG
 afterAll(() => s.stop())
 
 type Account = { tenancyId: string; dueCents: number | null; notDueCents: number; creditCents: number; dueSince: string | null }
+// Der Tag des ältesten fälligen Postens eines Mieters
+const oldest = (items: readonly OpenItem[], tenancyId: string): string | null => items.filter((i) => i.tenancyId === tenancyId && i.age !== 'notDue').map((i) => i.dueOn).sort()[0] ?? null
 test('Offene Posten: Schnittstelle und Bericht, je Mieter auf den Cent', async () => {
   const { key } = await createKey(s)
   const settings = await s.api<Settings>('/api/settings')
@@ -38,8 +40,9 @@ test('Offene Posten: Schnittstelle und Bericht, je Mieter auf den Cent', async (
     const res = await fetch(`${s.base}/api/v1/properties/${p.id}/open-items`, { headers: { authorization: `Bearer ${key}` } })
     const { accounts } = (await res.json()) as { accounts: Account[] }
     const sorted = <T extends { id: string }>(list: T[]): T[] => list.sort((a, b) => (a.id < b.id ? -1 : 1))
-    expect(sorted(accounts.map((a) => ({ id: a.tenancyId, due: a.dueCents, notDue: a.notDueCents, credit: a.creditCents })))).toEqual(sorted(report.people.map((x) => ({ id: x.tenancyId, due: x.due, notDue: x.sums.notDue, credit: x.sums.credit }))))
+    expect(sorted(accounts.map((a) => ({ id: a.tenancyId, due: a.dueCents, notDue: a.notDueCents, credit: a.creditCents, since: a.dueSince })))).toEqual(sorted(report.people.map((x) => ({ id: x.tenancyId, due: x.due, notDue: x.sums.notDue, credit: x.sums.credit, since: oldest(report.items, x.tenancyId) }))))
     seen += accounts.length
   }
-  expect(seen).toBe(6)
+  // Das umgezogene Mietverhältnis steht zweimal: mit der Nachzahlung beim alten, mit der Miete beim neuen Objekt
+  expect(seen).toBe(8)
 }, 60_000)

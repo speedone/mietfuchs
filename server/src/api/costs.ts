@@ -11,7 +11,7 @@ import { isItemCovered, partsBySource } from '../../../shared/receiptCover.ts'
 import type { BillingPeriod, CostItem, HeatingPlant, HeatingSettlementInfo, NotSettled, PeriodRules, Property } from '../../../shared/types.ts'
 import { KEY_LABELS, validLabor35aCents } from '../calc.ts'
 import type { StoredClosedSettlement } from '../db/read.ts'
-import { action, ApiProblem, byText, propertyFor, type Action, type ApiStock, type Caller } from './action.ts'
+import { action, ApiProblem, byText, propertyFor, unitsOf, type Action, type ApiStock, type Caller } from './action.ts'
 import { getCostComparison, getHeatingSettlements, listCosts } from './costsSpecs.ts'
 import { landlordOf, noticesOf, standFrom, sumOf, tenantRow, undistributedOf } from './handlers.ts'
 import { safeCategory } from './safeText.ts'
@@ -59,7 +59,10 @@ function heatingPeriodOf(c: CostItem, { plants, rules }: Scope) {
   const period = periodOfKey(plantRules(plant, rules), c.period)
   return period && settlementPeriod(period)
 }
-function unitIdsOf(c: CostItem): string[] | null {
+function unitIdsOf(c: CostItem, own: ReadonlySet<string>): string[] | null {
+  return affectedUnits(c)?.filter((id) => own.has(id)) ?? null
+}
+function affectedUnits(c: CostItem): string[] | null {
   if (c.directUnitId && (c.key === 'direct' || isNotAllocable(c.category))) return [c.directUnitId]
   if (isNotAllocable(c.category)) return null
   return c.key === 'custom' && c.customShares ? Object.entries(c.customShares).filter(([, share]) => share > 0).map(([unitId]) => unitId) : c.participantUnitIds ?? null
@@ -68,6 +71,7 @@ function unitIdsOf(c: CostItem): string[] | null {
 const costs = action(listCosts, async (input, caller, source) => {
   const scope = scopeOf(await source.stock(), caller, input)
   const { items, period, plants, rules } = scope
+  const own = new Set(unitsOf(scope.stock, scope.property.id).map((u) => u.id))
   const { present, booked } = await source.costs.receipts()
   const parts = partsBySource(items)
   return {
@@ -79,7 +83,7 @@ const costs = action(listCosts, async (input, caller, source) => {
       const distributed = allocation !== 'notAllocable'
       return [{
         id: c.id, category: c.category, allocation, amountCents: c.amountCents, inputVatCents: c.inputVatCents ?? null, communityTotalCents: distributed && c.key === 'external' ? c.externalBasis?.totalCents ?? null : null,
-        key: distributed ? c.key : null, keyLabel: distributed ? KEY_LABELS[c.key] : null, unitIds: unitIdsOf(c),
+        key: distributed ? c.key : null, keyLabel: distributed ? KEY_LABELS[c.key] : null, unitIds: unitIdsOf(c, own),
         serviceFrom: c.serviceFrom ?? null, serviceTo: c.serviceTo ?? null, heatingPeriod: heatingPeriodOf(c, scope), heatingSeparate: separate, includesWater: c.includesWater === true,
         labor35aCents: validLabor35aCents(c) || null, labor35aKind: validLabor35aCents(c) ? c.labor35aKind ?? null : null,
         hasReceipt: isItemCovered(c, present, booked, parts), description: c.description, issuer: c.vendor,

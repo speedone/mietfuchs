@@ -3,10 +3,12 @@
 // nennen, deshalb gibt es außer den Sätzen von `ApiProblem` nur allgemeine.
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import * as z from 'zod'
-import { ApiProblem, type Action, type Caller, type Source } from './action.ts'
+import { TenancyStartMissing } from '../snapshot.ts'
+import { ApiProblem, BAD_READING, NO_START, tenanciesOf, type Action, type Caller, type Source } from './action.ts'
 import { ACTIONS } from './actions.ts'
 import { PERMISSION_LABELS, restrict } from './define.ts'
 import { OLD_STAND } from './handlers.ts'
+import { isDay } from './keys.ts'
 import { openApi } from './openapi.ts'
 
 const NOT_FOUND = 'Diese Adresse gibt es in der Schnittstelle nicht. Welche es gibt, steht unter /api/v1/openapi.json.'
@@ -23,8 +25,25 @@ function insideClosed(answer: unknown, path: readonly PropertyKey[]): boolean {
   }
   return false
 }
+// Woran eine Anfrage scheitert, wenn der Bestand eine Angabe trägt, die Mietfuchs heute nicht mehr annimmt. Gefragt wird erst
+// nach dem Scheitern; `null`: Es liegt nicht am Bestand.
+async function problemOfStock(cause: unknown, propertyId: unknown, source: Source): Promise<ApiProblem | null> {
+  if (cause instanceof TenancyStartMissing) return new ApiProblem(409, NO_START)
+  if (cause instanceof ApiProblem || typeof propertyId !== 'string') return null
+  const stock = await source.stock()
+  if (tenanciesOf(stock, propertyId).some((t) => !isDay(t.start))) return new ApiProblem(409, NO_START)
+  const meters = new Set(stock.meters.filter((m) => m.propertyId === propertyId).map((m) => m.id))
+  return stock.readings.some((r) => meters.has(r.meterId) && !(isDay(r.date) && Number.isFinite(r.value))) ? new ApiProblem(409, BAD_READING) : null
+}
 // Eine Aktion für einen geprüften Aufrufer: Recht, Eingabe, Rumpf, dann nur die erlaubten und beschriebenen Felder
-export async function runAction({ spec, run }: Action, given: unknown, caller: Caller, source: Source): Promise<unknown> {
+export async function runAction(action: Action, given: unknown, caller: Caller, source: Source): Promise<unknown> {
+  try {
+    return await answerOf(action, given, caller, source)
+  } catch (cause) {
+    throw await problemOfStock(cause, (given as { propertyId?: unknown }).propertyId, source).catch(() => null) ?? cause
+  }
+}
+async function answerOf({ spec, run }: Action, given: unknown, caller: Caller, source: Source): Promise<unknown> {
   if (!caller.granted.has(spec.permission)) throw new ApiProblem(403, `Diesem Zugang fehlt das Recht „${PERMISSION_LABELS[spec.permission]}“.`)
   const input = z.safeParse(spec.input, given)
   if (!input.success) throw new ApiProblem(400, [...new Set(input.error.issues.map((i) => i.message))].join(' '))
