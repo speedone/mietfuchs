@@ -52,6 +52,7 @@ function renderPage(initialAuth: Record<string, unknown> | null = null) {
       return new Response(JSON.stringify({ error: 'Ein Passwort ist schon festgelegt.' }), { status: 409, headers: { 'content-type': 'application/json' } })
     }
     if (url === '/api/auth/setup') return new Response(JSON.stringify({ ok: true, mode: 'password' }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url === '/api/access-keys') return new Response(JSON.stringify({ keys: [], problem: null, createRefusal: null }), { status: 200, headers: { 'content-type': 'application/json' } })
     return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
   })
   render(
