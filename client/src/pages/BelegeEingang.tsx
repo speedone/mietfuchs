@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { JumpTarget } from '../focus'
 import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, PeriodKey, PeriodRules, Reading, Settings, Tenancy, Unit, UploadInfo, Meter } from '../types'
 import { costDeviceKinds } from '../deviceKeyForm'
+import type { DocumentArchiveResult } from '../../../shared/types.ts'
 import { calendarPeriod, isCalendarRules, periodContext, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
 import { attachPeriods, inboxPeriodLabel } from '../inboxPeriod'
 import { useLoad, combineLoads, isFresh } from '../useLoad'
@@ -56,6 +57,9 @@ import IntakeDocuments, { type IntakeDocRow } from '../components/IntakeDocument
 import { BatchNotice, BulkBar, SelectAllRow } from '../components/InboxBulk'
 import TableTools, { groupedCards } from '../components/TableTools'
 import { useTableView } from '../useTableView'
+import ArchiveResult from '../components/ArchiveResult'
+import { resultText, runningText } from '../documentArchiveView'
+import { useDocumentArchive } from '../useDocumentArchive'
 import { INBOX_SEARCH_IN, inboxListSpec } from '../inboxTable'
 import {
   batchDone, batchStatus, bulkPlan, deleteQuestion, deleteResultText, keepPresent, selectionState, skipText, toggleAll, toggleFile, unsavedText,
@@ -187,6 +191,17 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // (Durchsicht S3, Nachdurchsicht S-A); sonst stünde es als „übernommen“ oder mit „Erneut versuchen“ da.
   const forgetKept = (file: string) => forgetFile(file)
   const attach = useAttach(stock, properties, setError, forgetKept)
+  // Belege aus Paperless-ngx (#1246): der Knopf nur, wenn es verbunden und ein Schlagwort gewählt ist. Ausgewertet wird
+  // nichts von selbst; Geholtes steht unter „Ohne Position“ wie ein nur abgelegter Beleg.
+  const [archiveResult, setArchiveResult] = useState<DocumentArchiveResult | null>(null)
+  const archive = useDocumentArchive((result) => {
+    setArchiveResult(result)
+    const text = resultText(result)
+    if (text) toast(text)
+    void stock.reload()
+  })
+  const toArchiveCard = { label: 'Zur Verbindung → Einstellungen', onClick: () => onNavigate('einstellungen:daten', { kind: 'section', section: 'documentArchive' }) }
+  const archiveReady = archive.view?.connected === true && archive.view.tagId !== null ? archive.view : null
 
   // Gespeicherte Auswertungen dieses Objekts (#170): die offenen vom Server, dazu die in dieser
   // Sitzung gebuchten, damit „✓ übernommen“ stehen bleibt.
@@ -1104,6 +1119,11 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         ? <NoticeBox level="error" action={error}><button type="button" className="btn small secondary" onClick={() => onNavigate('mietkonto:kontoauszug')}>Zum Kontoauszug</button></NoticeBox>
         : <NoticeBox level="error" action={error || stock.error} />)}
       {pending && <div className="warn">{pending}</div>}
+      {archiveReady?.running && (
+        <p className="no-print" role="status"><span className="spinner" />{runningText(archiveReady.running)}</p>
+      )}
+      {archive.error && <NoticeBox level="error" title="Paperless-ngx" action={archive.error} fix={toArchiveCard} className="no-print" />}
+      {archiveResult && <ArchiveResult result={archiveResult} fix={toArchiveCard} />}
       <AmountCheckBox attach={attach} properties={properties} onOpenItem={onOpenItem} />
 
       <div className="card no-print">
@@ -1121,6 +1141,9 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
           <TabActions slot={headSlot}>
             <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>Dateien ablegen …</button>
             <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>
+            {archiveReady && (
+              <button type="button" className="btn secondary" disabled={archive.running || archive.asking} onClick={() => { setArchiveResult(null); void archive.fetchNow() }}>Aus Paperless-ngx holen</button>
+            )}
           </TabActions>
         )}
         <div

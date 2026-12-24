@@ -22,6 +22,11 @@ const EXCEPTIONS: Record<string, string> = {
   actor_kind: 'Auslöser am Eintrag selbst (change_groups, #1243), keine erfasste Tabelle; der Verlauf zeigt ihn über `actorText`.',
   actor_name: 'Wie actor_kind.',
   next: 'Zähler der Belegnummern (serial_counter, #802), steht nicht im Verlauf (NOT_JOURNALED in server/src/db/journal.ts).',
+  added: 'Liste der aus Paperless-ngx geholten Dokumente (fetched_documents, #1246), steht nicht im Verlauf (NOT_JOURNALED).',
+  upload: 'Wie added.',
+  fetched_at: 'Wie added.',
+  outcome: 'Wie added.',
+  tagged: 'Wie added.',
 }
 
 // Noch ohne Beschriftung (Stand #281); der Verlauf zeigt dort den Spaltennamen. Nur streichen, nie ergänzen.

@@ -29,6 +29,7 @@ Hintergrund: `docs/entwicklung/kosten.md` und `docs/entwicklung/belege.md` (vor 
 - **Verknüpft** ist ein Beleg auch nur über eine gebuchte Zeile: Posteingang, Abdeckung, Mappe, Steuer-ZIP und Löschsperre müssen das gleich sehen.
 - **Belegmappe für Mieter**: Belege nur einzelner Mieter nur auf ausdrückliche Wahl, nichts nicht Umlagefähiges.
 - **Dateinamen** vor `matchCategory` mit NFC normalisieren.
+- **`fetched_documents`** (Paperless-ngx) nie ins Journal und nie beim Löschen eines Belegs mitlöschen, sonst kommt Gelöschtes beim nächsten Abholen wieder.
 - **pdf.js** nur über previewQueue.ts, ein Worker für alles; je Bild ein eigener ließ den Tab abstürzen.
 
 ## Belegbuchung

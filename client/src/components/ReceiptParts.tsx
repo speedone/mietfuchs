@@ -127,6 +127,12 @@ export function ReceiptItem({ card, renderThumb, jumped, place, hint, onDelete, 
           {card.vendor && <>{receiptName(upload)} · </>}hochgeladen {fmtDay(upload.uploadedAt)} · {fmtSize(upload.size)}
           {place && <> · <span className="badge gray">{place}</span></>}
         </div>
+        {/* Die Herkunft (#1246); der Link führt zum Dokument in Paperless-ngx. Ein geholter Beleg heißt schon wie das
+            Dokument, ein von Hand hochgeladener nicht: Nur dort steht der Titel dabei. */}
+        {upload.archive && (upload.archive.matched
+          ? <div className="muted">Auch in Paperless-ngx: {upload.archive.url ? <a href={upload.archive.url} target="_blank" rel="noreferrer">{upload.archive.title}</a> : upload.archive.title}</div>
+          : <div className="muted">{upload.archive.url ? <a href={upload.archive.url} target="_blank" rel="noreferrer" aria-label={`Aus Paperless-ngx: ${upload.archive.title}`}>Aus Paperless-ngx</a> : 'Aus Paperless-ngx'}</div>
+        )}
         {children}
         {upload.invoiceDate && <div className="muted">Rechnungsdatum {fmtDate(upload.invoiceDate)}</div>}
         {hint && <div className="receipt-hint">⚠ {hint}</div>}
