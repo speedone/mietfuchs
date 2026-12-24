@@ -89,7 +89,7 @@ const startOf = (fn: ReturnType<typeof vi.fn>): ClaimStart => fn.mock.calls[0]?.
 test('Meldung: springt vorbelegt ins Mietkonto, das Fenster ist zu, gespeichert wurde nichts', async () => {
   const { onNavigate } = page()
   const box = await openRow(/Bearbeiten: Schlüssel verloren/)
-  fireEvent.click(within(box).getByRole('button', { name: 'Forderung anlegen' }))
+  fireEvent.click(within(box).getByRole('button', { name: '+ Forderung anlegen' }))
   await waitFor(() => expect(onNavigate).toHaveBeenCalledTimes(1))
   expect(onNavigate.mock.calls[0]?.[0]).toBe('mietkonto:zahlungen')
   expect(startOf(onNavigate).form).toMatchObject({ tenancyId: 't1', kind: '', damageId: '', amount: '180,00', reason: 'Schlüssel verloren' })
@@ -113,7 +113,7 @@ test('Kleinreparatur nur über eine Position: beide Wege', async () => {
   const { onNavigate } = page()
   const box = await openRow(/Bearbeiten: Schlüssel verloren/)
   expect(await within(box).findByRole('button', { name: 'Im Mietkonto öffnen' })).toBeTruthy()
-  fireEvent.click(within(box).getByRole('button', { name: 'Forderung anlegen' }))
+  fireEvent.click(within(box).getByRole('button', { name: '+ Forderung anlegen' }))
   await waitFor(() => expect(startOf(onNavigate).form.amount).toBe('50,00'))
 })
 
@@ -136,7 +136,7 @@ test('Schaden: nur bei „durch den Mieter“; geändert wird zuerst gespeichert
 test('Arbeit zu einer Meldung: dieselbe Vorbelegung, zurück zur Meldung', async () => {
   const { onNavigate } = page()
   const box = await openRow(/Bearbeiten: Reparatur am 10.03.2026/)
-  fireEvent.click(within(box).getByRole('button', { name: 'Forderung anlegen' }))
+  fireEvent.click(within(box).getByRole('button', { name: '+ Forderung anlegen' }))
   await waitFor(() => expect(onNavigate).toHaveBeenCalledTimes(1))
   expect(startOf(onNavigate)).toMatchObject({ form: { amount: '180,00', reason: 'Schlüssel verloren' }, origin: { kind: 'damage', id: 'm1', label: 'Zurück zur Meldung' } })
 })
@@ -146,7 +146,7 @@ test('vorhandene Forderung: genannt, statt einer zweiten der Weg zu ihr im Jahr 
   const { onNavigate, onOpenClaim } = page()
   const box = await openRow(/Bearbeiten: Balkontür beschädigt/)
   expect(await within(box).findByText(/Dazu steht schon eine Forderung im Mietkonto/)).toBeTruthy()
-  expect(within(box).queryByRole('button', { name: 'Forderung anlegen' })).toBeNull()
+  expect(within(box).queryByRole('button', { name: '+ Forderung anlegen' })).toBeNull()
   fireEvent.click(within(box).getByRole('button', { name: 'Im Mietkonto öffnen' }))
   await waitFor(() => expect(onOpenClaim).toHaveBeenCalledWith('p1', 2026))
   expect(onNavigate).not.toHaveBeenCalled()

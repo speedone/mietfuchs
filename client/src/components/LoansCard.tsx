@@ -29,7 +29,7 @@ export default function LoansCard({ today = localToday(), focus, onFocusDone }: 
     if (!signal.aborted) setLoans(list)
   }, [propertyId])
   const { state, retry, reload } = useLoad(load)
-  // Aus Suche und Bericht: das Fenster des Darlehens, sobald die Liste da ist, mit Jahr gleich dessen Eingabe
+  // Aus Suche, „Demnächst fällig“ und Bericht: das Fenster des Darlehens, sobald die Liste da ist, mit Jahr gleich dessen Eingabe
   useFocusTarget(focus, 'loan', loans, (l) => l.id, (l) => setOpen({ kind: 'years', id: l.id, ...(focus?.kind === 'loan' && focus.year !== undefined ? { year: focus.year } : {}) }), onFocusDone)
   if (!property || propertyId === null) return null
   // Das Fenster arbeitet mit der Antwort jeder Änderung weiter; die Liste folgt ihr sofort.

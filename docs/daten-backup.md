@@ -317,6 +317,7 @@ leer, auch in den Summen, mit Grund in `Vermerk`; ein Objekt ganz ohne gezählte
 `Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Über mehrere Objekte kommt als letzte die Spalte `Objekt` dazu, und jedes
 Objekt hat seine eigene Zeile `Summe gesamt`, denn jedes ist eine eigene Meldung. Die Datei heißt
 `muellmeldung-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit dem Zusatz `-unvollständig` wie oben.
+Sie enthält immer alle zwölf Monate, auch wenn der Bericht nur die mit einer Änderung zeigt.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
 
 ### Überschuss je Jahr als CSV (Seite „Berichte“, „Überschuss je Objekt über die Jahre“, „Als CSV“)
@@ -460,6 +461,9 @@ Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat
 `mieteinnahmen-je-jahr-…`. Die Spalten:
 `Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`, über mehrere Jahre
 `Rückstand am Jahresende (EUR)`. Den Rückstand mehrerer Jahre zähle nicht zusammen, er enthält die Jahre davor.
+
+Hat ein Mieter der Datei den Stellplatz als eigenen Posten, kommt in beiden Fassungen als letzte die Spalte `davon Stellplatz (EUR)` dazu. Der
+Betrag steckt schon in `Vereinbart (EUR)`; zähle ihn nicht dazu. Neue Spalten kommen nur am Ende dazu.
 
 ### Verbrauch je Wohnung als CSV (Seite „Berichte“, „Verbrauch je Wohnung“, „Als CSV“)
 

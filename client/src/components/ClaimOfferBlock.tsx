@@ -16,7 +16,7 @@ export default function ClaimOfferBlock({ offer, changed, busy, onNew, onShow }:
 }) {
   const { existing, canCreate } = offer
   const showLabel = changed ? 'Speichern und im Mietkonto öffnen' : 'Im Mietkonto öffnen'
-  const newLabel = changed ? 'Speichern und Forderung anlegen' : 'Forderung anlegen'
+  const newLabel = changed ? 'Speichern und Forderung anlegen' : '+ Forderung anlegen'
   return (
     <fieldset className="field-group">
       <legend className="field-legend">Forderung an den Mieter</legend>

@@ -59,7 +59,7 @@ export function AllUpcomingCard({ upcoming, currentId, onAction }: { upcoming: O
   if (!upcoming || upcoming.rows.length === 0) return null
   // Ein Termin für alle Objekte (#801, PR 4) steht in jedem Objekt; er öffnet sich im gewählten, ohne Wechsel.
   const forAll = (row: OverviewUpcomingRow): boolean => row.key.startsWith('all:')
-  const target = (row: OverviewUpcomingRow): OverviewUpcomingRow => (forAll(row) && currentId ? { ...row, propertyId: currentId } : row)
+  const target = (row: OverviewUpcomingRow): OverviewUpcomingRow => (currentId && (forAll(row) || row.propertyIds?.includes(currentId)) ? { ...row, propertyId: currentId } : row)
   const note = (row: OverviewUpcomingRow): ReactNode => (target(row).propertyId === currentId ? undefined : <> · wechselt zu „{row.propertyName}“</>)
   return (
     <Rows scope="Für alle Objekte" until={upcoming.until}

@@ -174,3 +174,21 @@ test('eigene Angaben: gespeichert wie gezeigt, der Zähltag nur, wenn er von der
   expect(openSettings('wasteReport', { ...plain, choices: { day: 77, self: 5 } }, [A])).toMatchObject({ choices: {}, missing: [expect.stringContaining('eigene Angaben')] })
   expect(settingsWords(JSON.stringify(s))).toContain('gezählt am 15. des Monats')
 })
+
+// #1251, #1252: Neue Angaben und Filter lassen eine Ansicht von vorher, wie sie war
+test('Ansicht von vor der Kurzfassung und den Filtern der Kautionen: öffnet vollständig, nichts fehlt, nichts gilt als geändert', () => {
+  const waste = { v: 1 as const, properties: { kind: 'current' as const }, time: { kind: 'default' as const }, filters: [], choices: { self: true } }
+  expect(openSettings('wasteReport', waste, [A])).toMatchObject({ choices: { self: true }, missing: [] })
+  expect(isChanged('wasteReport', waste, EMPTY_REPORT_FILTER, [A], { self: true }, { self: true })).toBe(false)
+  expect(isChanged('wasteReport', waste, EMPTY_REPORT_FILTER, [A], { self: true, short: true }, { self: true, short: true })).toBe(true)
+  const short = settingsOf('wasteReport', EMPTY_REPORT_FILTER, [A], { self: true, short: true })
+  expect(summaryText('wasteReport', short, [A])).toBe('Müllmeldung · jeweils Vorjahr · nur Monate mit Änderung')
+  // Aus dem Haken genommen, fehlt die Angabe: Die Ansicht hat sich geändert
+  expect(isChanged('wasteReport', short, EMPTY_REPORT_FILTER, [A], { self: true }, { self: true })).toBe(true)
+  const deposits = { v: 1 as const, properties: { kind: 'current' as const }, time: { kind: 'default' as const }, filters: ['deposit:todo'] }
+  const opened = openSettings('deposits', deposits, [A])
+  expect(opened).toMatchObject({ missing: [], filter: { filters: ['deposit:todo'] } })
+  expect(isChanged('deposits', deposits, opened.filter, [A], {}, {})).toBe(false)
+  const held = { ...EMPTY_REPORT_FILTER, filters: ['depositHeld:yes', 'depositForm:guarantee'] }
+  expect(openSettings('deposits', settingsOf('deposits', held, [A], {}), [A]).filter.filters).toEqual(held.filters)
+})

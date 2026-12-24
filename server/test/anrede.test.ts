@@ -40,9 +40,9 @@ const VERBS = word('kannst|musst|hast|bist|willst|solltest|brauchst|findest|sieh
 // („Bitte den Betrag prüfen“) oder siezt („Legen Sie … an“). Ein Satz beginnt auch am Anfang eines
 // Textstücks, also direkt hinter einem JSX-Tag oder hinter `{…}`. „Lade …“ fehlt hier bewusst: Es
 // ist die Fortschrittsanzeige „Lade Abrechnungsstand …“ und spricht niemanden an; als Anrede fällt
-// es erst mit „hoch“ auf (LOAD_UP).
+// es erst mit „hoch“ auf (LOAD_UP). „Prüfe ich später“ (#1148) ist kein Imperativ: Mit „ich“ dahinter spricht der Nutzer.
 const IMPERATIVE_VERBS = 'Lege|Leg|Trage|Trag|Klicke|Wähle|Prüfe|Gib|Nimm|Wirf|Öffne|Starte|Speichere|Schau|Hinterlege|Ergänze|Erfasse|Lösche|Ändere|Füge|Richte|Installiere|Kopiere|Gehe|Geh|Mach|Mache|Setze|Schreibe|Melde|Ziehe|Zieh|Nutze|Verwende|Tippe|Schicke|Lies|Sieh|Lass'
-const IMPERATIVES = new RegExp(`(?:^|[.!?:;\\-–]\\s+|[>}]\\s*|^\\s+)(${IMPERATIVE_VERBS})(?![\\p{L}\\d_])`, 'gmu')
+const IMPERATIVES = new RegExp(`(?:^|[.!?:;\\-–]\\s+|[>}]\\s*|^\\s+)(${IMPERATIVE_VERBS})(?![\\p{L}\\d_])(?!\\s+ich(?![\\p{L}\\d_]))`, 'gmu')
 // „Bitte prüfe …“: hinter „Bitte“ steht der Imperativ klein. „Bitte den Betrag prüfen“ bleibt frei.
 const PLEASE = new RegExp(`(?<![\\p{L}\\d_])[Bb]itte\\s+(${IMPERATIVE_VERBS.toLowerCase()}|lade)(?![\\p{L}\\d_])`, 'gu')
 // „Lade den Beleg hoch“ – im selben Satz.
@@ -129,10 +129,12 @@ test('Anrede: der Wächter erkennt Du-Formen und übersieht Code, Kommentare und
     "const d = 'Wählen Sie Ihre Datei. Laden Sie sie hoch.'",
     'const e = `Wie Sie ${`verschachtelt ${y}`} zurückkommen`',
     "const f = 'Übernommen wird erst, was du geprüft hast.'",
+    "const g = 'Prüfe ich später'",
+    "const h = 'Prüfe ihn später'",
   ].join('\n')
   const { code } = scan(sample)
   const found = check(sample, 'server')
-  assert.deepEqual(found.map((f) => `${f.line}:${f.match}`), ['3:Deine', '4:du', '4:kannst', '5:Lege', '10:du', '10:hast'])
+  assert.deepEqual(found.map((f) => `${f.line}:${f.match}`), ['3:Deine', '4:du', '4:kannst', '5:Lege', '10:du', '10:hast', '12:Prüfe'])
   // Im Code bleibt `dir` als Bezeichner stehen; deshalb zählen nur Textstücke.
   assert.match(code, /const dir/)
   assert.doesNotMatch(code, /Kommentar|Pronomen/)
