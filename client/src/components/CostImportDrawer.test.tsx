@@ -7,7 +7,7 @@ import CostImportDrawer from './CostImportDrawer'
 import { UIProvider } from './feedback'
 
 const PREVIEW: CostImportPreview = {
-  header: true, headerLine: null, notices: [], vat: false, problem: null, ready: true, token: 't1', summary: { total: 3, create: 1, amountCents: 36500, undecided: 2, left: 0, rejected: 0 },
+  header: true, headerLine: null, notices: [], vat: false, problem: null, ready: true, token: 't1', summary: { total: 3, create: 1, fill: 0, amountCents: 36500, undecided: 2, left: 0, rejected: 0 },
   columns: [{ name: 'Art', sample: 'Müll', target: 'category' }, { name: 'Betrag', sample: '10', target: 'amount' }],
   questions: [{ id: 'category:muell', field: 'category', text: 'Müll', rows: 1, firstLine: 3, options: [{ value: 'Müllabfuhr', label: 'Müllabfuhr' }, { value: 'skip', label: 'Nicht einlesen' }], suggestion: 'Müllabfuhr', hint: null, answer: null }],
   rows: [

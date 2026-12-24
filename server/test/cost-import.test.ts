@@ -162,7 +162,7 @@ test('#1024 ohne Spaltennamen schlägt der Inhalt Datum und Betrag vor', async (
 
 test('#1024 Antworten nur in bekannter Gestalt; die Marke hängt an Antworten und Ergebnis', async () => {
   assert.equal(costDecisionsOf('{"values":{"a":1},"answers":{}}'), null)
-  assert.equal(costDecisionsOf('{"values":{},"answers":{"2":"fill"}}'), null)
+  assert.equal(costDecisionsOf('{"values":{},"answers":{"2":"x"}}'), null)
   assert.equal(costDecisionsOf('[]'), null)
   assert.deepEqual(costDecisionsOf(''), NONE)
   const csv = 'Jahr;Kostenart;Beschreibung;Betrag\n2025;Aufzug;A;1\n2025;Aufzug;B;2\n'

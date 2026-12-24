@@ -824,7 +824,7 @@ const GUIDE_DATA = {
     title: 'Mietverhältnisse aus einer Tabelle einlesen',
     applies: 'Sie führen Ihre Mieter bisher in einer Tabelle und möchten sie beim Umstieg auf Mietfuchs nicht einzeln abtippen: mehrere Wohnungen, frühere Mieter oder Mieten, die sich über die Jahre geändert haben.',
     steps: [
-      { page: 'stammdaten', view: 'wohnungen', text: 'Die Wohnungen legen Sie vorher mit „+ Wohnung anlegen“ an. Eingelesen werden nur Mietverhältnisse in Wohnungen des gewählten Objekts; bei mehreren Objekten wählen Sie zuerst in der Seitenleiste das Objekt.' },
+      { page: 'stammdaten', view: 'wohnungen', text: 'Die Wohnungen legen Sie vorher mit „+ Wohnung anlegen“ an oder lesen sie mit „Wohnungen einlesen“ aus einer Tabelle ein. Eingelesen werden nur Mietverhältnisse in Wohnungen des gewählten Objekts; bei mehreren Objekten wählen Sie zuerst in der Seitenleiste das Objekt.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Klicken Sie oben rechts auf „Mietverhältnisse einlesen“ und laden Sie mit „Vorlage herunterladen (CSV)“ die Vorlage. Sie hat die Spalten Wohnung, Mieter, Einzug, Auszug, Personen, Kaltmiete, Vorauszahlung und Gilt ab und zwei Beispielzeilen. Füllen Sie sie im Tabellenprogramm, oder benennen Sie die Spalten Ihrer eigenen Tabelle so und speichern Sie sie als CSV.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Je Mietverhältnis genügt eine Zeile mit Wohnung, Mieter, Einzug und Personenzahl. Hat sich die Kaltmiete, die Vorauszahlung oder die Personenzahl geändert, schreiben Sie eine weitere Zeile mit derselben Wohnung, demselben Mieter und demselben Einzug, nur mit der neuen Angabe und dem Tag in Gilt ab. Eine leere Zelle ändert nichts.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Wählen Sie die Datei. Das Fenster zeigt je Mietverhältnis, was geschieht: „wird angelegt“, „schon erfasst“, „Rückfrage“ oder „abgelehnt“ mit Zeile und Grund, dazu die gelesenen Beträge. Gespeichert ist bis dahin nichts.' },
@@ -844,7 +844,7 @@ const GUIDE_DATA = {
       { text: 'Speichert Ihr Tabellenprogramm mit Komma als Trennzeichen, zerfällt ein Betrag wie 650,50 ohne Anführungszeichen in zwei Zellen. Solche Zeilen lehnt die Vorschau ab, und mit ihnen ihr ganzes Mietverhältnis; speichern Sie mit Semikolon.' },
     ],
     gaps: [
-      { text: 'Wohnungen und Zahlungen legt das Einlesen nicht an, und es liest nur CSV, nicht das eigene Dateiformat eines Tabellenprogramms.', issue: 695 },
+      { text: 'Wohnungen und Zahlungen legt dieses Fenster nicht an, dafür gibt es „Wohnungen einlesen“ und im Mietkonto „Zahlungen einlesen“. Gelesen wird nur CSV, nicht das eigene Dateiformat eines Tabellenprogramms.', issue: 695 },
       { text: 'Kaution, Kontakt, IBAN, Art der Miete und Pauschalen kommen nicht aus der Tabelle; Sie tragen sie nach dem Einlesen im Formular des Mietverhältnisses nach.' },
     ],
     terms: ['tenancyImport', 'readingImport'],

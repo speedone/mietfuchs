@@ -130,7 +130,7 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, paymentRefusal, insertTenancies, tenancyRefusal,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, paymentRefusal, unitRefusal, writeTableUnits, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, claimDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
   requireUnchanged, insertCostItems, previewCostItem,
@@ -180,6 +180,8 @@ import type { ContractorImportPlan, ContractorImportPreview } from '../../shared
 import { hasVatTenancyIn } from '../../shared/vat.ts'
 import { PAYMENT_TABLE, PAYMENT_TEMPLATE, paymentDecisionsOf, paymentImportSentence, paymentImportTitle, paymentImportToken, planPaymentImport, type PaymentImportPlan } from './tableImport/paymentImport.ts'
 import type { PaymentImportPreview } from '../../shared/paymentImport.ts'
+import { planUnitImport, UNIT_TABLE, UNIT_TEMPLATE, unitDecisionsOf, unitImportTitle, unitImportToken, type UnitImportPlan } from './tableImport/unitImport.ts'
+import type { UnitImportPreview } from '../../shared/unitImport.ts'
 import { rejectedText } from '../../shared/tableImport.ts'
 import { COST_TABLE, COST_TEMPLATE, costDecisionsOf, costImportSentence, costImportTitle, costImportToken, planCostImport, type CostImportPlan } from './tableImport/costImport.ts'
 import type { CostImportPreview } from '../../shared/costImport.ts'
@@ -1969,6 +1971,46 @@ app.post('/api/import/costs', tableUpload.single('table'), inRequest, async (req
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: costTablePreview(result.stale) })
   res.json({ ok: true, created: result.done.writes.length, sentence: costImportSentence(result.done), rejected: rejectedText(result.done.rows) })
+})
+
+// Wohnungen eines Objekts (#1019), derselbe Ablauf. Regeln in tableImport/unitImport.ts.
+async function unitTablePlanOf(db: Database, req: Request): Promise<{ plan: UnitImportPlan, token: string, propertyId: string }> {
+  const file = req.file
+  if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Wohnungen.')
+  const decisions = unitDecisionsOf(bodyObject(req).decisions)
+  if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
+  const read = readCsv(file.buffer, UNIT_TABLE)
+  if ('problem' in read) throw new RouteProblem(400, read.problem)
+  const propertyId = await propertyOf(db, req)
+  const stock = await readStock(db)
+  const property = stock.properties.find((p) => p.id === propertyId)
+  // Nicht aus `readStock`: Dem fehlen die Angaben ohne Einfluss auf die Rechnung (Etage, Notiz)
+  const units = (await readUnits(db)).filter((u) => u.propertyId === propertyId)
+  const plan = await planUnitImport(read.table, {
+    property: { id: propertyId, name: property?.name ?? '', kind: property?.kind ?? null }, properties: stock.properties, units, today: today(),
+  }, decisions, (id, body) => unitRefusal(db, id, id === null ? { ...body, propertyId } : body))
+  return { plan, token: unitImportToken(plan), propertyId }
+}
+const unitTablePreview = ({ plan: { creates: _creates, fills: _fills, ...plan }, token }: { plan: UnitImportPlan, token: string }): UnitImportPreview => ({ ...plan, token })
+app.get('/api/import/units/template', (_req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="wohnungen-vorlage.csv"')
+  res.type('text/csv; charset=utf-8').send(csvTemplate(UNIT_TEMPLATE))
+})
+app.post('/api/import/units/plan', tableUpload.single('table'), inRequest, async (req, res) => {
+  res.json(await readData(async (db) => unitTablePreview(await unitTablePlanOf(db, req))))
+})
+app.post('/api/import/units', tableUpload.single('table'), inRequest, async (req, res) => {
+  const token: unknown = bodyObject(req).token
+  if (typeof token !== 'string' || token === '') throw new RouteProblem(400, 'Eingelesen wird nur, was die Vorschau gezeigt hat. Bitte zeigen Sie zuerst die Vorschau an.')
+  const result = await writeData(async (db): Promise<{ stale: { plan: UnitImportPlan, token: string } } | { done: UnitImportPlan }> => {
+    const planned = await unitTablePlanOf(db, req)
+    if (planned.token !== token) return { stale: planned }
+    if (!planned.plan.ready) throw new RouteProblem(400, 'In dieser Tabelle ist nichts einzulesen, oder eine Rückfrage der Vorschau ist noch nicht beantwortet.')
+    await writeTableUnits(db, planned.plan, planned.propertyId, newId, unitImportTitle(planned.plan))
+    return { done: planned.plan }
+  })
+  if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: unitTablePreview(result.stale) })
+  res.json({ ok: true, created: result.done.creates.length, sentence: `${unitImportTitle(result.done)}.`, rejected: rejectedText(result.done.rows) })
 })
 
 // Zahlungen und Kautionen eines Objekts (#1024), derselbe Ablauf. Regeln in tableImport/paymentImport.ts.

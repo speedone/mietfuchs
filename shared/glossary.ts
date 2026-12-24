@@ -1787,6 +1787,14 @@ export const GLOSSARY = {
     example: 'Eine Versicherung über 365,00 € für 01.07.2024 bis 30.06.2025 wird nach Tagen auf die Abrechnungen 2024 (184,00 €) und 2025 (181,00 €) geteilt. „Müllgebühr“ kennt Mietfuchs nicht als Kostenart: Es schlägt „Müllabfuhr“ vor und wartet auf Ihre Wahl.',
     needed: 'Wenn Ihre Rechnungen schon in einer Tabelle stehen oder Sie mehrere Jahre nachtragen. Für eine einzelne Rechnung ist „+ Kostenposition anlegen“ der kürzere Weg, für Rechnungen als Datei der Eingang.',
   },
+  // #1019: Wohnungen aus einer CSV-Datei. Keine Rechtsaussage; das Beispiel rechnet unit-import.test.ts mit dem Plan nach.
+  unitImport: {
+    topic: 'tenants',
+    title: 'Wohnungen einlesen',
+    short: 'Statt jede Wohnung einzeln anzulegen, lesen Sie in den Stammdaten eine Tabelle als CSV-Datei ein: je Zeile Name und Fläche, dazu möglichst Etage, Art und Nutzung. Eine schon angelegte Wohnung ändert das Einlesen nicht; Leeres ergänzt es, wenn Sie es wählen. Der Verlauf nimmt alles in einem Schritt zurück.',
+    example: 'Angelegt ist die Wohnung EG links mit 65,5 m². Die Tabelle nennt EG links mit 68 m² und OG mit 70 m²: Angelegt wird nur OG. Zu EG links zeigt die Vorschau beide Flächen, gespeichert bleiben 65,5 m².',
+    needed: 'Wenn Sie viele Wohnungen, Läden oder Stellplätze übernehmen. Für eine einzelne ist „+ Wohnung anlegen“ der kürzere Weg.',
+  },
   // #1024: Zahlungen aus einer CSV-Datei. Keine Rechtsaussage; das Beispiel rechnet payment-import.test.ts mit dem Plan nach.
   paymentImport: {
     topic: 'tenants',

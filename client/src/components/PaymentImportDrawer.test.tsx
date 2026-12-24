@@ -11,7 +11,7 @@ const question = (field: PaymentImportQuestion['field'], text: string): PaymentI
   ({ id: `${field}:x`, field, text, rows: 1, firstLine: 3, options: [{ value: 't2', label: 'Hans Alt, OG (seit 01.01.2020)' }], suggestion: 't2', hint: null, answer: null })
 const PREVIEW: PaymentImportPreview = {
   header: true, headerLine: null, notices: [], problem: null, ready: true, token: 't1', remark: 'Das Mietkonto des Objekts beginnt früher.',
-  summary: { total: 4, create: 1, amountCents: 85000, undecided: 2, left: 0, rejected: 1 },
+  summary: { total: 4, create: 1, fill: 0, amountCents: 85000, undecided: 2, left: 0, rejected: 1 },
   columns: [{ name: 'Name', sample: 'Alt', target: 'tenant' }], questions: [question('tenancy', 'Alt')],
   rows: [
     { line: 2, kind: 'new', action: 'create', description: 'Erika Muster', date: '2025-01-03', tenancy: 'Erika Muster, EG (seit 01.01.2020)', type: 'rent', month: 'Januar 2025', amountCents: 85000, details: [], notes: [] },

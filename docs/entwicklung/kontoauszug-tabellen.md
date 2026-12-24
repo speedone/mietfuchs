@@ -267,8 +267,7 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   `note` (sperrt nichts; bei Weg d nur, wenn das Mietverhältnis die offene Spanne berührt): Die Vorauszahlung wird als NK-Vorauszahlung angelegt, die Heizvorauszahlung ist von Hand in
   der Staffel nachzutragen (Integrationsdurchsicht 0.21 K4).
   Schreiben über `insertTenancies` (eine Transaktion, Verlauf „N Mietverhältnisse aus einer Tabelle eingelesen“). Tests:
-  tenancy-import.test.ts, api-tabelle-mietverhaeltnisse.test.ts. **Offen** (#695): Wohnungen mit Fläche
-  einlesen; Formate der Tabellenprogramme außer CSV (keine zusätzliche Abhängigkeit).
+  tenancy-import.test.ts, api-tabelle-mietverhaeltnisse.test.ts. **Offen** (#695): Formate der Tabellenprogramme außer CSV (keine zusätzliche Abhängigkeit).
 
 **Dienstleister** (#1277, [tableImport/contractorImport.ts](../../server/src/tableImport/contractorImport.ts), Routen
 `/api/import/contractors` mit `/plan` und `/template`), derselbe Ablauf mit Marke und 409, aber für den ganzen Bestand ohne
@@ -325,3 +324,16 @@ mit denselben Bausteinen (`importPlan.ts`, `shared/tableImport.ts`, `TableImport
   Umsatz über 850 € steht oft als 700 € Miete und 150 € Kaution im Bestand. Was einzeln übereinstimmt, zählt dabei nicht mit.
 - **Der Beginn des Mietkontos** gilt dem ganzen Objekt; verschiebt ihn die Tabelle nach vorn, steht das über der Vorschau (`remark`).
 - **Nicht dabei**: Zahlungen auf Forderungen, denn die Tabelle nennt nicht, auf welche.
+
+**Wohnungen** (#1019, [tableImport/unitImport.ts](../../server/src/tableImport/unitImport.ts), Routen `/api/import/units`), mit
+denselben Bausteinen:
+
+- **Eine gespeicherte Fläche wird nie geändert und gilt nie als leer**, auch 0 m² nicht. Leeres (Art, Etage, Zimmerzahl,
+  Miteigentumsanteile, Notiz) ergänzt die Antwort `fill` einer Zeile `existing`; ohne Antwort bleibt alles.
+- **Zimmer und Umbauten** bekommen keine Art: Sie folgt der Wohnung oder der Staffel. Verglichen werden Art und Nutzung von heute.
+- **Zusätzliche Fläche** belastet die Verteilung ebenso: ein eindeutiges Summenwort allein ist eine Überschrift; nach
+  allem, was so groß ist wie die Zeilen darüber zusammen (auch ohne Stellplätze, auf 1 % oder 1 m²), gleichen Namen und ab
+  1.000 m² wird gefragt; ein Stellplatz mit Fläche einmal für alle (`parkingArea`), auch wenn nur der Name ihn nennt.
+- **Eigentumswohnung**: Eine Tabelle der Gemeinschaft enthält fremde Wohnungen, die den Anteil des eigenen Mieters drückten.
+  Ab der zweiten Einheit, vorhandene mitgezählt, ist jede neue Zeile eine Frage, bei mehreren Wohnungen auch die erste.
+- **Der Bestand kommt aus `readUnits`**, nicht aus `readStock`: Dort fehlen Etage und Notiz.

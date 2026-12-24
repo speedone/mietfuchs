@@ -159,6 +159,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   // Vorschau (…/plan) liest nur.
   'POST /api/import/readings': s('Zählerstände aus einer Tabelle eingelesen', 'readings'),
   'POST /api/readings/on-date': s('Zählerstände zu einem Stichtag erfasst', 'readings'),
+  'POST /api/import/units': s('Wohnungen aus einer Tabelle eingelesen', 'units'),
   'POST /api/import/payments': s('Zahlungen aus einer Tabelle eingelesen', 'payments'),
   'POST /api/import/costs': s('Kosten aus einer Tabelle eingelesen', 'cost_items'),
   'POST /api/import/contractors': s('Dienstleister aus einer Tabelle eingelesen', 'contractors'),
@@ -250,7 +251,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/import/readings/plan',
   'POST /api/import/tenancies/plan',
   'POST /api/import/contractors/plan',
-  'POST /api/import/costs/plan', 'POST /api/import/payments/plan',
+  'POST /api/import/costs/plan', 'POST /api/import/payments/plan', 'POST /api/import/units/plan',
   'POST /api/heating-plants/:id/period/preview',
   'POST /api/heating-plants/:id/separate/preview',
   'POST /api/properties/:id/period/preview',

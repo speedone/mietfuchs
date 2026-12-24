@@ -61,6 +61,8 @@ import { depositStateText, depositStatusLabel } from '../depositForm'
 import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT, exclusionOf, exclusionOptions, RENT_KIND_HINT, rentKindBody, rentKindOptions, rentReasonOptions, rentRowExtraOf, staggeredGapNote, withRentDetails, type ExclusionChoice, type RentKindChoice, type RentRow } from '../rentKindForm'
 import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
+import UnitImportDrawer from '../components/UnitImportDrawer'
+import NotReadNotice from '../components/NotReadNotice'
 import TenancyImportDrawer from '../components/TenancyImportDrawer'
 import { ActionMenu } from '../components/ActionMenu'
 import { rentIncreaseOpen, tenancyActions } from '../tenancyActions'
@@ -554,6 +556,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // Der Fokus vorher auf den Knopf der Karte, wie oben auf das ✎ der Wohnung
   const newUnitButton = useRef<HTMLButtonElement>(null)
   const newTenancyButton = useRef<HTMLButtonElement>(null)
+  // „Wohnungen einlesen“ (#1019) und was sich dabei nicht lesen ließ
+  const [importingUnits, setImportingUnits] = useState(false)
+  const [unitsNotRead, setUnitsNotRead] = useState<string | null>(null)
   // „Mietverhältnisse einlesen“ (#695): das Seitenfenster mit der Vorschau des Servers.
   const [importingTenancies, setImportingTenancies] = useState(false)
   // Sprung aus dem Cockpit (#228): das Seitenfenster der Kaution öffnen, sobald das Mietverhältnis geladen ist.
@@ -1166,8 +1171,6 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
         actions={(
           <>
             {tab === 'wohnungen' && <button ref={newUnitButton} className="btn" onClick={newUnit}>+ Wohnung anlegen</button>}
-            {/* Belegung (#886) und Müllmeldung (#964) gelten dem ganzen Reiter: oben rechts, sekundär (siebte Durchsicht) */}
-            {tab === 'wohnungen' && units.length > 0 && onNavigate && <UnitReportButtons onNavigate={onNavigate} />}
             {/* Ohne Wohnung fehlt die Voraussetzung ganz: kein gesperrter Knopf, der Leerzustand führt hin (#991, wie Mietkonto) */}
             {tab === 'mietverhaeltnisse' && units.length > 0 && (
               <>
@@ -1178,6 +1181,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
                 {tenancies.length > 0 && <button className="btn secondary" onClick={() => setLettersOpen(true)}>Brief an mehrere Mieter …</button>}
               </>
             )}
+            {tab === 'wohnungen' && <button className="btn secondary" onClick={() => setImportingUnits(true)}>Wohnungen einlesen</button>}
+            {/* Belegung (#886) und Müllmeldung (#964) gelten dem ganzen Reiter: oben rechts, sekundär (siebte Durchsicht) */}
+            {tab === 'wohnungen' && units.length > 0 && onNavigate && <UnitReportButtons onNavigate={onNavigate} />}
             <div ref={setHeadSlot} className="contents" />
           </>
         )}
@@ -1193,18 +1199,28 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       </TabPanel>
 
       <TabPanel idPrefix="stammdaten" id="wohnungen" value={tab}>
+      {unitsNotRead && <NotReadNotice text={unitsNotRead} onHide={() => setUnitsNotRead(null)} />}
       {/* #1051: Tabelle mit Mieter, Kaltmiete und je m², Sortierung, Suche und Filter, ab zwei Objekten über alle */}
       <UnitsTable units={units} tenancies={tenancies} showsMeaHere={showsMea} pinned={pinnedUnit} onFocused={openJumpedUnit} onNavigate={onNavigate}
         features={usedFeatures} onFeaturesChanged={() => { reloadFeatures(); return reload() }}
         onEdit={(u) => { setPinnedUnit({ id: u.id }); unitErrors.clear(); setUnitForm(unitToForm(u)) }}
         cardProps={jumpAt('units')}
-        empty={<div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')} Oben rechts mit „+ Wohnung anlegen“.</div>}
+        empty={<div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')} Oben rechts mit „+ Wohnung anlegen“ oder, aus einer Tabelle, mit „Wohnungen einlesen“.</div>}
         after={units.length > 0 && participating.length === 0 && (
           <NoticeBox level="warning" action={<>Keine Wohnung ist an der Kostenverteilung beteiligt - die Abrechnung wäre leer.</>} />
         )} />
       </TabPanel>
 
       {/* Heizung PR 4: optional, nach den Wohnungen, weil Schritt 4 nach ihnen fragt. */}
+      {importingUnits && (
+        <UnitImportDrawer propertyId={propertyId} onClose={() => setImportingUnits(false)}
+          onDone={(message, rejected) => {
+            setImportingUnits(false)
+            setUnitsNotRead(rejected)
+            toast(message)
+            reload().catch(() => { /* die Mitteilung steht, die Seite zeigt den Ladefehler */ })
+          }} />
+      )}
       {importingTenancies && (
         <TenancyImportDrawer propertyId={propertyId} onClose={() => setImportingTenancies(false)}
           onDone={(message) => {

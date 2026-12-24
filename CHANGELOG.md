@@ -26,6 +26,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   oder ein Datum wie „03/04/2025“ wird gefragt und nie geraten; schon Erfasstes bleibt aus, Ähnliches bestätigen Sie. Eine Rechnung
   über zwei Abrechnungszeiträume wird nach Tagen geteilt, abgeschlossene Abrechnungen bleiben unverändert, und der Verlauf nimmt
   alles in einem Schritt zurück ([#1024](https://github.com/speedone/mietfuchs/issues/1024)).
+- Wohnungen aus einer CSV-Datei einlesen: „Wohnungen einlesen“ in den *Stammdaten* legt Wohnungen, Gewerbe und Stellplätze mit
+  Fläche, Etage, Art und Nutzung aus Ihrer Tabelle an, mit Vorschau je Zeile. Schon angelegte Wohnungen und ihre Fläche bleiben
+  unverändert, Leeres ergänzt Mietfuchs nur, wenn Sie es wählen, und der Verlauf nimmt alles in einem Schritt zurück
+  ([#1019](https://github.com/speedone/mietfuchs/issues/1019)).
 - Zahlungen aus einer CSV-Datei einlesen: „Zahlungen einlesen“ im *Mietkonto* übernimmt Mieten, Kautionen und Zahlungen aus
   Abrechnungen aus Ihrer eigenen Tabelle oder der Vorlage. Passt ein Name nicht eindeutig zu einem Mietverhältnis, fragt Mietfuchs
   nach, ebenso bei der Zahlungsart und bei einem Monat im Verwendungszweck. Was schon erfasst oder aus dem Kontoauszug gebucht ist, wird

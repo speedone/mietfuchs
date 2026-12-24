@@ -66,7 +66,7 @@ async function writingKey(s: Server): Promise<string> {
 async function sent(res: Response): Promise<void> {
   if (res.status !== 201) throw new Error(`Schnittstelle: ${res.status} ${await res.text()}`)
 }
-async function importTable(s: Server, kind: 'readings' | 'tenancies' | 'contractors' | 'costs' | 'payments', csv: string): Promise<void> {
+async function importTable(s: Server, kind: 'readings' | 'tenancies' | 'contractors' | 'costs' | 'payments' | 'units', csv: string): Promise<void> {
   const form = (fields: Record<string, string>): FormData => {
     const fd = new FormData()
     fd.append('table', new Blob([csv], { type: 'text/csv' }), 'tabelle.csv')
@@ -446,7 +446,13 @@ export const STEPS: readonly Step[] = [
     run: async (ctx) => {
       const p = ownPlant(ctx)
       const u = pick(ctx.rng, ctx.units)
-      if (p && u) await send(ctx.s, 'PUT', `/api/heating-plants/${p.id}/periods/${periodOf(p)}/estimates/${u.id}/heat`, { value: int(ctx.rng, 1000, 9000), method: 'buildingAverage', reason: 'Zähler defekt', confirmed: true, cause: 'deviceFailure' })
+      if (!p || !u) return
+      const value = int(ctx.rng, 1000, 9000)
+      // Einen Stellplatz versorgt die Anlage nicht; dann die nächste Einheit, sonst hinge die Abdeckung am Zufall
+      for (const x of [u, ...ctx.units.filter((y) => y.id !== u.id)]) {
+        const res = await send(ctx.s, 'PUT', `/api/heating-plants/${p.id}/periods/${periodOf(p)}/estimates/${x.id}/heat`, { value, method: 'buildingAverage', reason: 'Zähler defekt', confirmed: true, cause: 'deviceFailure' })
+        if (res.ok) return
+      }
     },
   },
   {
@@ -969,6 +975,13 @@ export const STEPS: readonly Step[] = [
       const n = ++tableTurn
       const meter = await json<Row>(await send(s, 'POST', '/api/meters', { propertyId: P, name: `Tabelle ${n}`, meterNumber: `TAB-${n}`, unitId: null, type: 'kaltwasser', unit: 'm³' }))
       if (meter) await importTable(s, 'readings', `Zählernummer;Datum;Stand\r\nTAB-${n};15.01.2026;${n}\r\n`)
+    },
+  },
+  {
+    name: 'Wohnungen aus einer Tabelle einlesen', routes: ['POST /api/import/units'],
+    run: async ({ s }) => {
+      const n = ++tableTurn
+      await importTable(s, 'units', `Wohnung;Etage;Fläche;Art;Nutzung\r\nTabelle ${n};${n}. OG;4${n % 10},5;Wohnung;vermietet\r\nPlatz ${n};;0;Stellplatz;vermietet\r\n`)
     },
   },
   {
