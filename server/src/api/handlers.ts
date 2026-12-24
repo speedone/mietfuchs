@@ -1,4 +1,4 @@
-// Was die Aktionen der Schnittstelle liefern (#1244). Nur Lesen: Was hier steht, bekommt den Bestand und die Abrechnung
+// Was die Aktionen zu Objekten, Wohnungen, Mietverhältnissen und Abrechnung liefern (#1244). Nur Lesen: Was hier steht, bekommt den Bestand und die Abrechnung
 // gereicht (`Source`) und kennt weder die Datenbank noch Express.
 //
 // - **Das Objekt prüft `propertyFor`**: Außerhalb des Zugangs gibt es dieselbe Antwort wie bei einem Objekt, das es nicht
@@ -6,78 +6,24 @@
 // - **Felder mit eigenem Recht füllt jede Aktion immer**; `restrict` (define.ts) nimmt sie danach weg. Nur was in jeder
 //   Antwort steht und trotzdem Namen tragen kann, geht über `Caller` (Bezeichnungen) und safeText.ts (Sätze).
 import type * as z from 'zod'
-import type { KeyPermission } from '../../../shared/accessKeys.ts'
 import { effectiveLandlord } from '../../../shared/landlord.ts'
 import { addMonths } from '../../../shared/monthlyInfo.ts'
 import { blockingErrors } from '../../../shared/notices.ts'
 import { periodContaining, previousPeriod, resolvePeriodParam, rulesOf, settlementPeriod } from '../../../shared/period.ts'
-import type { BillingPeriod, Notice, Property, Settlement, SettlementRow, Statement, Tenancy, Unit } from '../../../shared/types.ts'
+import type { BillingPeriod, Notice, Property, Settlement, SettlementRow, Statement, Tenancy } from '../../../shared/types.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
 import { usageAt } from '../../../shared/unitUsage.ts'
 import { chargedBasis, chargeOf } from '../../../shared/vat.ts'
 import { conversionContext } from '../../../shared/vatConvert.ts'
 import { NOTICE_KINDS } from '../calc.ts'
-import type { Stock } from '../db/read.ts'
 import { frozenExportable } from '../settlementExport.ts'
 import { isRunning, openCaveat } from '../tenantOverview.ts'
-import type { ActionSpec } from './define.ts'
-import type { LabelKind } from './keys.ts'
+import { action, allowed, ApiProblem, byText, months, naming, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock, type Caller, type Naming, type Source } from './action.ts'
 import { safeBasis, safeCategory, safeKeyLabel, safeSteps } from './safeText.ts'
 import { DraftReasonSchema, getSettlement, getStatement, listProperties, listTenancies, listUnits } from './specs.ts'
 
-export type ApiStock = { properties: Property[], units: Unit[], tenancies: Tenancy[], settings: Stock['settings'] }
-export type Source = {
-  stock: () => Promise<ApiStock>
-  // Die Antwort der internen Route GET /api/settlement/:period
-  settlement: (propertyId: string, period: BillingPeriod) => Promise<Record<string, unknown>>
-  today: () => string
-}
-export type Caller = {
-  granted: ReadonlySet<KeyPermission>
-  properties: 'all' | readonly string[]
-  // Neutrale Bezeichnungen, stabil je Zugang (keys.ts)
-  labels: (kind: LabelKind, ids: readonly string[]) => ReadonlyMap<string, string>
-}
-
-// Ein Satz, der so an das fremde Programm geht: ohne Namen und ohne das, was es geschickt hat
-export class ApiProblem extends Error {
-  status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
-const NO_PROPERTY = 'Dieses Objekt gibt es nicht, oder der Zugang umfasst es nicht.'
 const NO_STATEMENT = 'Für dieses Mietverhältnis gibt es in diesem Zeitraum keine Abrechnung.'
 export const OLD_STAND = 'Diese abgeschlossene Abrechnung stammt aus einer anderen Version und lässt sich hier nicht lesen. In Mietfuchs steht sie unverändert.'
-
-type Handler<I extends z.ZodObject, O extends z.ZodObject> = (input: z.output<I>, caller: Caller, source: Source) => Promise<z.input<O>>
-export type Action = { spec: ActionSpec, run: (input: unknown, caller: Caller, source: Source) => Promise<unknown> }
-// Beschreibung und Rumpf gehören zusammen; `run` bekommt nur, was `spec.input` schon geprüft hat (routes.ts)
-const action = <I extends z.ZodObject, O extends z.ZodObject>(spec: ActionSpec<I, O>, run: Handler<I, O>): Action => ({ spec, run: (input, caller, source) => run(input as z.output<I>, caller, source) })
-
-const allowed = (caller: Caller, p: Property): boolean => caller.properties === 'all' || caller.properties.includes(p.id)
-function propertyFor(stock: ApiStock, caller: Caller, id: string): Property {
-  const property = stock.properties.find((p) => p.id === id)
-  if (!property || !allowed(caller, property)) throw new ApiProblem(404, NO_PROPERTY)
-  return property
-}
-
-type Naming = (id: string, name: string) => string
-// Mit dem Recht der Name, ohne die Bezeichnung. `ids` ist die ganze Gruppe in fester Reihenfolge, damit die Buchstaben
-// nicht davon abhängen, welche Aktion zuerst kam.
-function naming(caller: Caller, kind: LabelKind, ids: readonly string[]): Naming {
-  if (caller.granted.has('names')) return (_id, name) => name
-  const labels = caller.labels(kind, ids)
-  return (id) => labels.get(id) ?? ''
-}
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
-const unitsOf = (stock: ApiStock, propertyId: string): Unit[] => stock.units.filter((u) => u.propertyId === propertyId)
-function tenanciesOf(stock: ApiStock, propertyId: string): Tenancy[] {
-  const units = new Set(unitsOf(stock, propertyId).map((u) => u.id))
-  return stock.tenancies.filter((t) => units.has(t.unitId)).sort((a, b) => byText(a.start, b.start) || byText(a.id, b.id))
-}
-const months = (list: readonly { from: string, monthlyCents: number }[] | undefined) => (list ?? []).map(({ from, monthlyCents }) => ({ from, monthlyCents }))
 
 const properties = action(listProperties, async (_input, caller, source) => {
   const stock = await source.stock()
@@ -256,4 +202,4 @@ const statement = action(getStatement, async (input, caller, source) => {
   }
 })
 
-export const ACTIONS: readonly Action[] = [properties, units, tenancies, settlement, statement]
+export const BASE_ACTIONS: readonly Action[] = [properties, units, tenancies, settlement, statement]

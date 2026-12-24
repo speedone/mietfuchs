@@ -3,8 +3,10 @@
 // nennen, deshalb gibt es außer den Sätzen von `ApiProblem` nur allgemeine.
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import * as z from 'zod'
+import { ApiProblem, type Action, type Caller, type Source } from './action.ts'
+import { ACTIONS } from './actions.ts'
 import { PERMISSION_LABELS, restrict } from './define.ts'
-import { ACTIONS, ApiProblem, OLD_STAND, type Action, type Caller, type Source } from './handlers.ts'
+import { OLD_STAND } from './handlers.ts'
 import { openApi } from './openapi.ts'
 
 const NOT_FOUND = 'Diese Adresse gibt es in der Schnittstelle nicht. Welche es gibt, steht unter /api/v1/openapi.json.'

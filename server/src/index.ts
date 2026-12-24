@@ -108,6 +108,7 @@ import { storedClaimDesignation, takesPayment } from '../../shared/claims.ts'
 import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRentElsewhere } from './db/rentElsewhere.ts'
 import { readKeysFile } from './api/keys.ts'
 import { createAccessKeys } from './api/keysServer.ts'
+import type { Source } from './api/action.ts'
 import { apiRouter } from './api/routes.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
@@ -3390,7 +3391,20 @@ app.get('/api/settlement/:period', async (req, res) => {
 
 // Die Schnittstelle für andere Programme (#1244): Routen und Prüfungen in api/routes.ts, der Schlüssel in api/keysServer.ts
 ACCESS_KEYS.install(app)
-app.use('/api/v1', apiRouter({ source: { stock: () => readData(readStock), settlement: settlementAnswer, today }, callerOf: ACCESS_KEYS.callerOf, version: APP_VERSION }))
+const API_SOURCE: Source = {
+  stock: () => readData(readStock),
+  settlement: settlementAnswer,
+  today,
+  // Zähler und Ablesungen
+  meters: {},
+  // Kosten und Heizkostenabrechnung
+  costs: {},
+  // Mietkonto und Kautionen
+  ledger: {},
+  // Fristen, Hinweise und Berichte
+  reports: {},
+}
+app.use('/api/v1', apiRouter({ source: API_SOURCE, callerOf: ACCESS_KEYS.callerOf, version: APP_VERSION }))
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
 // auch gedruckt werden; bei abgeschlossener Abrechnung der eingefrorene Stand. Aufbau in settlementExport.ts.

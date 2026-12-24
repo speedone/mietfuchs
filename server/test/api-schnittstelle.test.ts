@@ -11,7 +11,7 @@ import type { Settlement } from '../../shared/types.ts'
 import { archive, besideServer, errorFrom, jsonOf, rawRequest, restore, serverRoot, signIn, startServer, startServerIn, TEST_PASSWORD, setupCode, sessionOf, withProperties, type Server } from '../testing/api.ts'
 import { bearer, call, crawl, createKey, keyBody, newDir, startFixture } from '../testing/apiV1.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
-import { ACTIONS } from '../src/api/handlers.ts'
+import { ACTIONS } from '../src/api/actions.ts'
 import { KEYS_FILE, newKey } from '../src/api/keys.ts'
 
 const NETWORK = { NKA_HOST: '0.0.0.0' }
@@ -182,11 +182,14 @@ test('Schnittstelle: Die Objektgrenze gilt für jede Aktion und jeden Verweis, d
     const { key } = await createKey(s, { name: 'eins', properties: [first.id] })
     assert.deepEqual((await call(s, key, '/properties')).body.properties.map((p: { id: string }) => p.id), [first.id])
     const foreignTenancy = (await call(s, all.key, `/properties/${second.id}/tenancies`)).body.tenancies[0].id
-    for (const rest of ['/units', '/tenancies', '/settlements/2024', `/settlements/2024/statements/${foreignTenancy}`]) {
-      const foreign = await call(s, key, `/properties/${second.id}${rest}`)
-      const missing = await call(s, key, `/properties/gibt-es-nicht${rest}`)
-      assert.equal(foreign.status, 404, rest)
-      assert.equal(foreign.text, missing.text, rest)
+    // Jeder Abruf, der mit allen Objekten etwas liefert, auch der Aktionen, die noch dazukommen
+    const outside = (await crawl(s, all.key, [2024])).filter((a) => a.path.startsWith(`/properties/${second.id}/`))
+    assert.ok(outside.length >= 4)
+    for (const { path: own } of outside) {
+      const foreign = await call(s, key, own)
+      const missing = await call(s, key, own.replace(second.id, 'gibt-es-nicht'))
+      assert.equal(foreign.status, 404, own)
+      assert.equal(foreign.text, missing.text, own)
     }
     const across = await call(s, key, `/properties/${first.id}/settlements/2024/statements/${foreignTenancy}`)
     assert.equal(across.status, 404)

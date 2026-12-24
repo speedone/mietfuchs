@@ -72,6 +72,14 @@ Was es gibt, alles mit `GET`:
 | `/properties/{propertyId}/settlements/{period}/statements/{tenancyId}` | Abrechnung eines Mieters, jede Position mit Rechenweg |
 | `/openapi.json` | Beschreibung aller Adressen und Felder (OpenAPI 3.1), auch sie nur mit Schlüssel |
 
+<!-- Zähler und Ablesungen: Tabelle hier -->
+
+<!-- Kosten und Heizkostenabrechnung: Tabelle hier -->
+
+<!-- Mietkonto und Kautionen: Tabelle hier -->
+
+<!-- Fristen, Hinweise und Berichte: Tabelle hier -->
+
 `{period}` ist der Monat, in dem der Zeitraum beginnt (`2025-01`). Beträge sind ganze Zahlen in Cent, Tage `JJJJ-MM-TT`.
 `balanceCents` ist das Ergebnis eines Mieters: positiv ein Guthaben, negativ eine Nachzahlung.
 

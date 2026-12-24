@@ -7,11 +7,11 @@
 //   sich nicht füllen lässt, steht ausdrücklich in `WITHOUT_MARK`; ausgenommen sind Kennungen, Tage und Auswahlwerte.
 import * as z from 'zod'
 import { neededFor, only } from '../src/api/define.ts'
-import { ACTIONS } from '../src/api/handlers.ts'
+import { ACTIONS } from '../src/api/actions.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { besideServer, rawRequest, type Server } from '../testing/api.ts'
-import { bearer, call, crawl, createKey, startFixture, type Answer } from '../testing/apiV1.ts'
+import { bearer, call, crawl, createKey, startFixture, THEMES, type Answer } from '../testing/apiV1.ts'
 
 // ---------- Am Schema ----------
 // Grund, warum ein Textfeld ohne eigenes Recht hinausgehen darf → `aktion.feld` (Listen ohne Klammern)
@@ -160,6 +160,7 @@ async function poison(s: Server): Promise<Set<string>> {
   const c = await besideServer(s.dataDir)
   const marked = new Set<string>()
   try {
+    for (const theme of THEMES) theme.seed?.(c)
     const tables = c.rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map(([t]) => String(t)).filter((t) => !SKIPPED_TABLES.test(t))
     const isEmpty = (t: string): boolean => c.rows(`SELECT 1 FROM ${quote(t)} LIMIT 1`).length === 0
     const free = new Map(tables.map((t) => [t, columnsOf(c, t).filter((k) => isFree(t, k) && choicesOf(sqlOf(c, t), k.name) === undefined)]))
@@ -218,7 +219,7 @@ for (const fixture of ['0.28.0', '0.28.0+heizung']) {
       const marked = await poison(s)
       const needed = ['tenancies.tenant_name', 'tenancies.email', 'tenancies.phone', 'tenancies.correspondence_address', 'tenancies.letter_salutation', 'tenancies.iban', 'tenancies.notes', 'tenancies.tenant_number', 'tenancies.deposit_hold_note',
         'units.name', 'units.floor', 'units.address', 'units.notes', 'properties.name', 'properties.address', 'properties.landlord_name', 'properties.iban', 'cost_items.description', 'cost_items.vendor', 'cost_items.note', 'cost_items.category', 'settings.landlord_name', 'settings.iban']
-      for (const column of [...needed, ...(fixture.includes('heizung') ? ['heating_plants.name'] : ['meters.name', 'readings.note'])]) assert.ok(marked.has(column), `${column} trägt kein Merkwort`)
+      for (const column of [...needed, ...(fixture.includes('heizung') ? ['heating_plants.name'] : ['meters.name', 'readings.note']), ...THEMES.flatMap((t) => t.marked ?? [])]) assert.ok(marked.has(column), `${column} trägt kein Merkwort`)
 
       const { key } = await createKey(s, { name: 'nur lesen' })
       for (const a of await everything(s, key)) {
@@ -232,15 +233,18 @@ for (const fixture of ['0.28.0', '0.28.0+heizung']) {
 
       // Mit dem Recht sind sie da (die Suche oben greift also), Bankdaten und Notizen aber nicht
       const { key: named } = await createKey(s, { name: 'mit Namen', permissions: ['read', 'names'] })
+      const freed = THEMES.flatMap((t) => t.names ?? []).map((x) => x.replace('.', '-'))
       const withNames = (await everything(s, named)).map((a) => a.text).join('\n')
-      for (const word of ['tenancies-tenant_name', 'tenancies-email', 'tenancies-phone', 'tenancies-correspondence_address', 'units-name', 'units-floor', 'properties-name', 'properties-address', 'cost_items-description', 'stand']) assert.ok(withNames.includes(`${MARK}-${word}`), word)
+      for (const word of ['tenancies-tenant_name', 'tenancies-email', 'tenancies-phone', 'tenancies-correspondence_address', 'units-name', 'units-floor', 'properties-name', 'properties-address', 'cost_items-description', 'stand', ...freed]) assert.ok(withNames.includes(`${MARK}-${word}`), word)
       assert.ok(!/iban/i.test(withNames.replaceAll(/"description":"[^"]*nur mit dem Recht[^"]*"/g, '').replaceAll(/"iban":\{/g, '')), 'keine IBAN')
-      for (const word of ['notes', 'hold_note', 'vendor', '_note-']) assert.ok(!withNames.includes(word), word)
+      // Notizen gibt es nie, außer ein Thema nennt die Spalte ausdrücklich
+      const rest = freed.reduce((text, word) => text.replaceAll(`${MARK}-${word}-`, ''), withNames)
+      for (const word of ['notes', 'hold_note', 'vendor', '_note-']) assert.ok(!rest.includes(word), word)
 
       // Bankdaten sind für sich zu vergeben und bringen keine Namen mit
       const { key: bank } = await createKey(s, { name: 'Bank', permissions: ['read', 'bank'] })
       const words = new Set((await everything(s, bank)).flatMap((a) => [...a.text.matchAll(new RegExp(`${MARK}-([a-z_]+-[a-z_]+)`, 'g'))].map((m) => m[1])))
-      assert.deepEqual([...words].sort(), ['properties-iban', 'tenancies-iban'])
+      assert.deepEqual([...words].sort(), [...new Set(['properties-iban', 'tenancies-iban', ...THEMES.flatMap((t) => t.bank ?? []).map((x) => x.replace('.', '-'))])].sort())
     } finally {
       await s.stop()
     }

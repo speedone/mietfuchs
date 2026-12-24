@@ -6,7 +6,14 @@ import path from 'node:path'
 import AdmZip from 'adm-zip'
 import type { AccessKeyCreated, AccessKeyInput } from '../../shared/accessKeys.ts'
 import { jsonOf, startServerIn, type Server } from './api.ts'
+import { costsCheck } from './apiThemes/costs.ts'
+import { ledgerCheck } from './apiThemes/ledger.ts'
+import { metersCheck } from './apiThemes/meters.ts'
+import { reportsCheck } from './apiThemes/reports.ts'
+import type { ThemeCheck } from './apiThemes/theme.ts'
 import { RELEASES_DIR } from './frozenFixtures.ts'
+
+export const THEMES: readonly ThemeCheck[] = [metersCheck, costsCheck, ledgerCheck, reportsCheck]
 
 // Am Ende des Laufs wieder weg, auch wenn ein Test scheitert
 const dirs: string[] = []
@@ -52,6 +59,7 @@ export async function crawl(s: { base: string }, key: string, years: readonly nu
         out.push(await call(s, key, `/properties/${p.id}/settlements/${year}-01/statements/${st.tenancyId}`, '/properties/{propertyId}/settlements/{period}/statements/{tenancyId}'))
       }
     }
+    for (const theme of THEMES) out.push(...await theme.crawl((apiPath, template) => call(s, key, apiPath, template), p.id, years))
   }
   return out
 }

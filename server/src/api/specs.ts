@@ -209,8 +209,6 @@ export const getStatement = describeAction({
   }),
 })
 
-export const SPECS = [listProperties, listUnits, listTenancies, getSettlement, getStatement] as const
-
 // ---------- Übereinstimmung mit shared/types.ts, zur Übersetzungszeit ----------
 type Shape<S extends z.ZodType> = Flat<z.output<S>>
 type Fields<S extends z.ZodObject, K extends keyof z.output<S>> = Flat<Pick<z.output<S>, K>>
