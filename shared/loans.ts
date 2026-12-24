@@ -55,15 +55,21 @@ export function splitProblem(amountCents: number | null, splits: readonly LoanSp
 
 // ---------- Laufzeit und Zinsbindung (Schritt 6) ----------
 
+const owedFrom = (loan: Pick<Loan, 'years'>, year: number): boolean => loan.years.some((y) => y.year >= year && (y.balanceCents ?? 0) > 0)
+// Der Tag, an dem das Darlehen ganz abgelöst war, `null` ohne eine solche Ablösung. Bei mehreren zählt die letzte. Steht für
+// das Jahr der Ablösung oder danach noch eine Restschuld, wurde nur ein Teil abgelöst.
+export const paidOffOn = (loan: Pick<Loan, 'years' | 'repayments'>): string | null =>
+  loan.repayments.filter((r) => r.kind === 'payoff' && !owedFrom(loan, Number(r.date.slice(0, 4)))).map((r) => r.date).sort().at(-1) ?? null
+
 // Der Tag, an dem das Darlehen endet oder geendet hat, `null` ohne Anhalt: das eingetragene Ende, eine Ablösung oder eine
 // Restschuld von null am 31.12., was zuerst kommt. Steht danach noch eine Restschuld, war es damit nicht zu Ende. Eine Null
 // vor der Auszahlung (Bereitstellungszinsen) ist kein Ende.
 export function loanEnd(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments'>): string | null {
-  const owedFrom = (year: number): boolean => loan.years.some((y) => y.year >= year && (y.balanceCents ?? 0) > 0)
+  const payoff = paidOffOn(loan)
   const ends = [
     ...(loan.endsOn === null ? [] : [loan.endsOn]),
-    ...loan.repayments.filter((r) => r.kind === 'payoff' && !owedFrom(Number(r.date.slice(0, 4)))).map((r) => r.date),
-    ...loan.years.filter((y) => y.balanceCents === 0 && !owedFrom(y.year)).map((y) => `${y.year}-12-31`).filter((d) => loan.paidOutOn === null || loan.paidOutOn <= d),
+    ...(payoff === null ? [] : [payoff]),
+    ...loan.years.filter((y) => y.balanceCents === 0 && !owedFrom(loan, y.year)).map((y) => `${y.year}-12-31`).filter((d) => loan.paidOutOn === null || loan.paidOutOn <= d),
   ]
   return ends.sort()[0] ?? null
 }

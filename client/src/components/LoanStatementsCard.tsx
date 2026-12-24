@@ -4,14 +4,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, errorText } from '../api'
 import type { JumpTarget } from '../focus'
-import { askAgainOn, loanJump, loansToAsk, missingYearValues, statementYear } from '../loanStatements'
+import { askAgainOn, loanJump, loansToAsk, mayPayInterestOnly, missingYearValues, statementYear } from '../loanStatements'
 import type { NavTarget } from '../nav'
 import { useSwitchTo } from '../period'
 import { localToday } from '../periodForm'
 import { useProperty } from '../property'
 import type { Loan, Settings } from '../types'
 import { loanPropertyIds } from '../../../shared/loans.ts'
-import { andList, countOf } from '../../../shared/wording.ts'
+import { andList } from '../../../shared/wording.ts'
 import Card from './Card'
 import { useToast } from './feedback'
 import LoanStatementsDrawer from './LoanStatementsDrawer'
@@ -67,7 +67,7 @@ export default function LoanStatementsCard({ settings, today = localToday(), onC
     <>
       {ask.length > 0 && (
         <Card title="Jahresauszüge der Bank">
-          <p className="m-0">{`Für ${year} fehlen noch Werte bei ${countOf(ask.length, 'Darlehen', 'Darlehen')}. Sie stehen im Jahresauszug der Bank.`}</p>
+          <p className="m-0">{`Für ${year} fehlen noch Werte bei ${ask.length === 1 ? 'einem' : ask.length} Darlehen. Sie stehen im Jahresauszug der Bank.${mayPayInterestOnly(ask, year) ? ' Zahlen Sie für ein Darlehen nur Zinsen, tragen Sie bei der Tilgung 0 ein.' : ''}`}</p>
           <ul>
             {ask.map((l) => (
               <li key={l.id}>{l.label}{properties.length > 1 && ` (${namesOf(l)})`}: <span className="muted">{`${andList(missingYearValues(l, year))} ${missingYearValues(l, year).length === 1 && !missingYearValues(l, year).includes('Zinsen') ? 'fehlt' : 'fehlen'}`}</span></li>

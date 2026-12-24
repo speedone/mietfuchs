@@ -6,7 +6,7 @@ import { storeReceipt } from '../aiUpload'
 import { api, errorText } from '../api'
 import type { LoanYearForm } from '../loanForm'
 import { isCleared, savedYear } from '../loanForm'
-import { balanceFindings, statementForm, statementsBody, type StatementField } from '../loanStatements'
+import { balanceFindings, nothingNew, statementForm, statementsBody, type StatementField } from '../loanStatements'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText } from '../staleRecord'
 import { loanPropertyIds } from '../../../shared/loans.ts'
@@ -45,8 +45,13 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
   const set = (id: string, patch: Partial<Entry>) => setEntries((all) => ({ ...all, [id]: { ...(all[id] as Entry), ...patch } }))
   const findings = round === 0 ? [] : loans.flatMap((loan) => balanceFindings(loan).filter((f) => f.year === year).map((f) => ({ loan, ...f })))
 
+  const filled = loans.flatMap((l) => { const e = entries[l.id]; return e ? [{ loan: seen[l.id] ?? l, form: e.form, hasFile: e.file !== null }] : [] })
+  // Nach der Gegenprobe ist alles gespeichert: Ohne neue Eingabe schließt der Knopf nur noch das Fenster
+  const settled = round > 0 && nothingNew(filled, year)
+
   async function save() {
-    const checked = statementsBody(loans.flatMap((l) => { const e = entries[l.id]; return e ? [{ loan: seen[l.id] ?? l, form: e.form, hasFile: e.file !== null }] : [] }), year, today)
+    if (settled) { onClose(); return }
+    const checked = statementsBody(filled, year, today)
     if ('problems' in checked) { errors.report(checked.problems); return }
     errors.clear()
     const done: string[] = []
@@ -86,7 +91,7 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
     <Drawer key={round} open title={`Jahresauszüge der Bank ${year}`} width={680} cancelLabel={round === 0 ? 'Abbrechen' : 'Schließen'} onClose={onClose} busy={saving.busy} errors={errors}
       value={Object.fromEntries(Object.entries(entries).map(([id, e]) => [id, { form: e.form, file: e.file?.name ?? null }]))}
       onSubmit={() => void saving.run(save)}
-      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>Speichern</button>}>
+      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{settled ? 'Stimmt so, schließen' : 'Speichern'}</button>}>
       <div className="stack">
         {findings.map((f) => (
           <NoticeBox key={f.loan.id} level="info" title={`${f.loan.label}: ${f.title}`} action={f.text}>
@@ -94,18 +99,23 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
             <button type="button" className="btn small secondary" onClick={() => onOpenLoan(f.loan)}>Jahreswerte und Dokumente öffnen<span className="sr-only">{`: ${f.loan.label}`}</span></button>
           </NoticeBox>
         ))}
-        <p className="muted mt-2 mb-0">Die Werte stehen im Jahresauszug der Bank. Was Sie nicht wissen, lassen Sie leer; 0 heißt null Euro.</p>
+        <p className="muted mt-2 mb-0">Die Werte stehen im Jahresauszug der Bank. Was Sie nicht wissen, lassen Sie leer; 0 heißt null Euro, etwa bei der Tilgung, wenn Sie nur Zinsen zahlen.</p>
         {loans.map((l) => {
           const e = entries[l.id]
           if (!e) return null
+          const there = (seen[l.id] ?? l).files.filter((f) => f.year === year)
+          const fileLabel = there.length > 0 ? 'Weiterer Jahresauszug der Bank' : 'Jahresauszug der Bank'
           return (
             <section key={l.id} className="field-group" aria-label={l.label}>
               <h3 className="m-0">{l.label}</h3>
               {namesOf && <p className="muted m-0">{namesOf(l)}</p>}
               {l.paidOutOn === null && isCleared(savedYear(l, year)) && <p className="muted m-0">{`Gab es dieses Darlehen ${year} noch nicht? Tragen Sie beim Darlehen die Auszahlung ein, dann fragt Mietfuchs erst ab diesem Jahr.`}</p>}
               <LoanYearFields value={e.form} onChange={(patch) => set(l.id, { form: { ...e.form, ...patch } })} field={(name) => errors.field(`${name}:${l.id}`)} />
-              <Field label="Jahresauszug der Bank" hint="Freiwillig, PDF oder Bild." {...errors.field(`file:${l.id}`)}>
-                <input type="file" aria-label={`Jahresauszug der Bank: ${l.label}`} onChange={(ev) => set(l.id, { file: ev.target.files?.[0] ?? null })} />
+              {there.map((f) => (
+                <p key={f.file} className="m-0">Jahresauszug liegt schon vor: <a href={`/uploads/${encodeURIComponent(f.file)}`} target="_blank" rel="noopener">{f.originalName}</a></p>
+              ))}
+              <Field label={fileLabel} hint="Freiwillig, PDF oder Bild." {...errors.field(`file:${l.id}`)}>
+                <input type="file" aria-label={`${fileLabel}: ${l.label}`} onChange={(ev) => set(l.id, { file: ev.target.files?.[0] ?? null })} />
               </Field>
             </section>
           )

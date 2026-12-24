@@ -38,6 +38,11 @@ export function askAgainOn(today: string): { day: string; text: string } {
 }
 export const loansToAsk = (loans: readonly Loan[], year: number): Loan[] => loans.filter((l) => missingYearValues(l, year).length > 0)
 
+// Fehlt die Tilgung, weil es keine gibt? Eine 0 beantwortet die Frage, ein leeres Feld nicht. Bei einer Rate mit Tilgung
+// (Art laut Konditionen) steht der Satz nicht da.
+export const mayPayInterestOnly = (loans: readonly Loan[], year: number): boolean =>
+  loans.some((l) => missingYearValues(l, year).includes('Tilgung') && (l.terms.at(-1)?.repaymentKind ?? 'bullet') === 'bullet')
+
 // ---------- Alle Darlehen in einem Fenster ----------
 
 export type StatementField = `${'interest' | 'principal' | 'balance' | 'file'}:${string}`
@@ -48,6 +53,7 @@ const untouched = (e: StatementEntry, year: number): boolean => {
   const saved = statementForm(e.loan, year)
   return !e.hasFile && (['interest', 'principal', 'balance'] as const).every((k) => e.form[k].trim() === saved[k])
 }
+export const nothingNew = (entries: readonly StatementEntry[], year: number): boolean => entries.every((e) => untouched(e, year))
 // Was zu speichern ist: nur Darlehen, bei denen etwas eingetragen wurde. `values: null` heißt, nur der Auszug ist neu.
 export function statementsBody(entries: readonly StatementEntry[], year: number, today: string): { problems: Problem<StatementField>[] } | { body: StatementSave[] } {
   const problems: Problem<StatementField>[] = []
@@ -99,6 +105,6 @@ export function balanceFindings(loan: Pick<Loan, 'years' | 'repayments' | 'paidO
       : []
   }).reverse()
 }
-const MISSING_PAYMENT = 'Gab es eine Sondertilgung, einen Tilgungszuschuss oder eine Ablösung? Tragen Sie sie mit „+ Zahlung anlegen“ ein. Prüfen Sie sonst die Werte.'
+const MISSING_PAYMENT = 'Gab es eine Sondertilgung, einen Tilgungszuschuss oder eine Ablösung? Tragen Sie sie in „Jahreswerte und Dokumente“ unter „Sondertilgung, Zuschuss, Ablösung“ ein. Prüfen Sie sonst die Werte.'
 const COUNTED_TWICE = 'Steckt die Sondertilgung oder der Zuschuss schon in der Tilgung? Ziehen Sie den Betrag dann dort ab.'
 const HIGHER = 'Das kommt vor, etwa bei Auszahlung in Teilen oder gestundeten Zinsen. Eine Aufstockung legen Sie als eigenes Darlehen an. Prüfen Sie sonst die Werte.'
