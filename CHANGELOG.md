@@ -194,7 +194,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Objekte, in der Kalenderdatei und im Kalender-Abo
   ([#1233](https://github.com/speedone/mietfuchs/issues/1233)).
 - Sind die kalten Betriebskosten pauschal und rechnen Sie nur die Heizung getrennt ab, erinnert Mietfuchs nicht mehr an
-  eine Betriebskostenabrechnung, die niemand bekommt, auch nicht beim Archivieren und in der Aufstellung zur Kaution
+  eine Betriebskostenabrechnung, die niemand bekommt, auch nicht beim Archivieren und in der Aufstellung zur Kaution.
+  Reicht eine Brennstoffrechnung in das Vorjahr hinein, etwa von Juli 2023 bis Juni 2024, steht dafür jetzt auch die Frist
+  des Vorjahres da, selbst wenn dort sonst nichts erfasst ist: Ein Teil der Rechnung gehört in die Abrechnung 2023
   ([#1239](https://github.com/speedone/mietfuchs/issues/1239)).
 - Bekommt für ein Jahr nur noch ein ausgezogener Mieter seine Heizkosten abgerechnet, nennen „Demnächst fällig“, der
   Kalender, das Archivieren und die Aufstellung zur Kaution jetzt auch diese Frist

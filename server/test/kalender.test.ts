@@ -174,7 +174,7 @@ const dutyInput = (over: Partial<DutyListInput> = {}): DutyListInput => ({
   equipment: [], settings: [], meters: [], ...over,
 })
 const upcomingInput = (duties: UpcomingInput['duties']): UpcomingInput => ({
-  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], duties,
+  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set(), costItems: [], booksFuel: () => false, closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], duties,
 })
 const calendarItems = (input: DutyListInput): UpcomingDeadline[] => upcomingDeadlines(upcomingInput(propertyDuties(input)), TODAY, CALENDAR_HORIZON_DAYS).items
 const lastDone = (equipmentId: string, lastDoneOn: string): EquipmentDutySetting => ({ equipmentId, dutyKey: 'smokeAlarm.inspection', lastDoneOn })

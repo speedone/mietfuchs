@@ -164,7 +164,7 @@ test('Demnächst fällig: Prüfpflicht nach dem Übergang entfällt, überfälli
     rules: { startMonth: 1, changes: [] },
     tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [] }] as unknown as UpcomingInput['tenancies'],
     costPeriods: new Set(['2025-01']) as unknown as UpcomingInput['costPeriods'],
-    costItems: [],
+    costItems: [], booksFuel: () => false,
     closed: [],
     meters: [],
     readings: [],
