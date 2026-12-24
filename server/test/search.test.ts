@@ -93,6 +93,12 @@ test('Index: Zähler, Beleg, Dokument, Gerät und Schaden mit ihren Angaben', ()
   const index = buildSearchIndex(src)
   const meter = runSearch(index, '4711').groups[0]?.hits[0] ?? assert.fail('kein Zähler')
   assert.deepEqual({ kind: meter.kind, title: meter.title, detail: meter.detail, archived: meter.archived }, { kind: 'meter', title: 'KW-4711', detail: 'Kaltwasser · EG', archived: true })
+  // #1263: Die Marktlokation führt zum Zähler, sein Titel bleibt die Zählernummer
+  src.meters.push({ id: 'm2', propertyId: 'p1', unitId: null, type: 'strom', meterNumber: 'ST-1', name: 'Hausstrom', marketLocation: '41373559241' })
+  assert.deepEqual(runSearch(buildSearchIndex(src), '41373559241').groups[0]?.hits.map((h) => [h.id, h.title]), [['m2', 'ST-1']])
+  // Durchsicht #1267: in Gruppen, wie sie auf der Rechnung steht; eine Telefonnummer mit elf Ziffern findet ihren Text weiter
+  assert.deepEqual(runSearch(buildSearchIndex(src), '41 373 559 241').groups.flatMap((g) => g.hits.map((h) => h.id)), ['m2'])
+  assert.equal(runSearch(buildSearchIndex(src), '41 373 559 242').groups.length, 0)
   const receipt = runSearch(index, 'stadtwerke').groups.find((g) => g.kind === 'receipt')?.hits[0] ?? assert.fail('kein Beleg')
   assert.deepEqual({ id: receipt.id, detail: receipt.detail, propertyId: receipt.propertyId, date: receipt.date, inInbox: receipt.inInbox }, { id: 'a.pdf', detail: 'Nr. 7 · Wasser', propertyId: 'p1', date: '2025-02-01', inInbox: undefined })
   assert.equal(runSearch(index, 'foto').groups.length, 0, 'ein Zählerfoto ist kein Beleg')

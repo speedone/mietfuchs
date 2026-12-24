@@ -50,6 +50,9 @@ tr.report-note td { color: var(--muted); }
   .list-print th.num, .list-print td.num { text-align: right; }
   .list-print td.num { white-space: nowrap; }
   .list-print td.num.wraps { white-space: normal; }
+  /* Zum Eintragen von Hand (#1262), hoch wie im Ableseformular */
+  .list-print th.fill { width: 34mm; }
+  .list-print td.fill { height: 11mm; }
   .list-print th { background: none; color: var(--text); }
   .list-print tr { break-inside: avoid; page-break-inside: avoid; }
   .list-print tbody.keep-together { break-inside: avoid; page-break-inside: avoid; }

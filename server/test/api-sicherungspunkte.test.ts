@@ -51,9 +51,11 @@ const timeline = async (s: Server, query = '') => {
   return jsonOf<Item[]>(res)
 }
 
+// Vor 30 Tagen, denn der Verlauf behält nur zwölf Monate (JOURNAL_KEEP_MONTHS); ein festes Datum fiele irgendwann heraus (#1257)
+const OLD_AT = new Date(Date.now() - 30 * 86_400_000).toISOString()
+
 // Eine Datenbank auf dem Stand vor den letzten beiden Schritten, mit einer Wohnung und dem Eintrag dazu im Verlauf,
 // wie ihn die ältere Version geschrieben hätte. Der Start holt die Schritte nach und legt die Sicherung davor an.
-const OLD_AT = '2026-09-01T10:00:00.000Z'
 async function dataDirBeforeUpdate(): Promise<{ dir: string, backup: string }> {
   const dir = tmp()
   const all = await loadMigrations()

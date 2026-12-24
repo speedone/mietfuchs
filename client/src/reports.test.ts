@@ -15,7 +15,7 @@ test('Gruppen in der Reihenfolge der Fragen, „Neue Berichte“ zuletzt und ohn
     'Wie stehen meine Objekte da?', 'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Was bringt mein Haus ein?', 'Wie ist belegt?', 'Steuer', 'Neue Berichte',
   ])
   expect(ids(STOCK)).toEqual([
-    ['kosten', ['costsOverview', 'costsByUnit', 'consumption', 'maintenance', 'costPerM2']],
+    ['kosten', ['costsOverview', 'costsByUnit', 'consumption', 'meters', 'maintenance', 'costPerM2']],
     ['abrechnung', ['tenantResults', 'resultHistory', 'settlementClaims']],
     ['zahlungen', ['openItems', 'rentIncome', 'deposits']],
     ['miete', ['rentIncreases', 'rentHistory']],
@@ -39,6 +39,7 @@ test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines K
     propertyReturn: 'Erst mit einem Mietverhältnis.',
     costsByUnit: 'Erst mit einer Wohnung in den Stammdaten.',
     consumption: 'Erst mit einem Zähler auf der Seite „Zähler“.',
+    meters: 'Erst mit einem Zähler auf der Seite „Zähler“.',
     maintenance: 'Erst mit einer Wohnung in den Stammdaten.',
     tenantResults: 'Erst mit einem Mietverhältnis.',
     openItems: 'Erst mit einem Mietverhältnis.',

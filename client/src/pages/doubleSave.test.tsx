@@ -12,6 +12,10 @@ import { UIProvider } from '../components/feedback'
 import Kosten from './Kosten'
 import Mietkonto from './Mietkonto'
 import Stammdaten from './Stammdaten'
+import { fixedToday } from '../testing/fixedToday'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }

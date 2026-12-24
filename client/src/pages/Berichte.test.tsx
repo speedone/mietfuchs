@@ -271,7 +271,7 @@ const stored = () => JSON.parse(sessionStorage.getItem('mietfuchs.berichte.filte
 test('gesetzte Filter stehen schon auf den Kacheln, mit den Berichten, in denen sie gelten, und lassen sich dort abwählen', async () => {
   setFilter({ filters: ['usage:lager'] })
   page()
-  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Verbrauch je Wohnung“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Ergebnisse der Abrechnungen über die Jahre“, „Nachzahlungen und Guthaben je Jahr“, „Offene Posten“, „Mieteinnahmen“, „Kautionen“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
+  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Verbrauch je Wohnung“, „Zähler“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Ergebnisse der Abrechnungen über die Jahre“, „Nachzahlungen und Guthaben je Jahr“, „Offene Posten“, „Mieteinnahmen“, „Kautionen“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Lager oder Keller: Filter entfernen' }))
   expect(screen.queryByText(/^Gesetzte Filter/)).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Berichte', level: 1 }))

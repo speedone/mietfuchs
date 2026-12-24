@@ -14,7 +14,7 @@ const typeRank = (m: Meter): number => { const i = TYPES.indexOf(m.type); return
 
 export const meterTableSpec: TableSpec<MeterTableRow> = {
   key: (r) => r.meter.id,
-  text: (r) => [r.meter.name, r.meter.meterNumber ?? '', r.place, typeLabel(r.meter)].join(' '),
+  text: (r) => [r.meter.name, r.meter.meterNumber ?? '', r.meter.marketLocation ?? '', r.place, typeLabel(r.meter)].join(' '),
   columns: [
     { id: 'name', label: 'Zähler', value: (r) => r.meter.name },
     { id: 'number', label: 'Zählernummer', value: (r) => r.meter.meterNumber ?? null, in: ['print', 'csv'] },
@@ -32,3 +32,11 @@ export const meterTableSpec: TableSpec<MeterTableRow> = {
   ],
   filters: TYPES.map((t) => ({ id: `type-${t}`, label: METER_TYPE_LABELS[t], group: 'Sparte', test: (r: MeterTableRow) => r.meter.type === t })),
 }
+
+// #1263: Die Spalte „Marktlokation“ gibt es nur, wo eine eingetragen ist; sonst bleiben Druck und Datei, wie sie sind.
+const withMarketLocation: TableSpec<MeterTableRow> = {
+  ...meterTableSpec,
+  columns: [...meterTableSpec.columns, { id: 'marketLocation', label: 'Marktlokation', value: (r) => r.meter.marketLocation ?? null, in: ['print', 'csv'] }],
+}
+export const meterTableSpecOf = (rows: readonly MeterTableRow[]): TableSpec<MeterTableRow> =>
+  rows.some((r) => r.meter.marketLocation) ? withMarketLocation : meterTableSpec

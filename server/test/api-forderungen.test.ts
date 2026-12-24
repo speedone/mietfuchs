@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Damage, DepositEntry, Payment, Property, StoredTenantClaim, TaxOverview, TaxReport, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
+import type { TakenClaimNumber } from '../../shared/claimNumber.ts'
 import { archive, jsonOf, restore, startServer } from '../testing/api.ts'
 
 type Server = Awaited<ReturnType<typeof startServer>>
@@ -349,6 +350,99 @@ test('Tag der Rückgabe (#1071): im Backup erhalten; ein Backup aus einer db.jso
     const [alt] = await s.api<Tenancy[]>('/api/tenancies')
     assert.equal(alt?.tenantName, 'Alt')
     assert.equal('returnedOn' in (alt ?? {}), false)
+  } finally {
+    await s.stop()
+  }
+})
+
+// ---------- Nummer der Forderung (#1250) ----------
+
+test('#1250 Nummer: mit der Forderung gespeichert, frei änderbar, ein Teilrumpf lässt sie stehen, leer entfernt sie', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s)
+    const body = { tenancyId: tenancy.id, kind: 'other', date: '2026-05-10', amountCents: 4000, reason: 'Reinigung' }
+    const without = await post<StoredTenantClaim>(s, '/api/tenant-claims', body)
+    assert.equal(Object.hasOwn(await viewOf(s, without.id), 'number'), false, 'ohne Nummer fehlt das Feld')
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { ...body, number: '  RE  12 ' })
+    assert.equal((await viewOf(s, claim.id)).number, 'RE 12')
+    await put(s, `/api/tenant-claims/${claim.id}`, { amountCents: 5000 })
+    assert.equal((await viewOf(s, claim.id)).number, 'RE 12', 'ohne Angabe bleibt sie')
+    for (const [number, text] of [['x'.repeat(41), /40 Zeichen/], ['a\u200bb', /nicht zu sehen/], [12, /Text/]] as const) {
+      const res = await raw(s, 'PUT', `/api/tenant-claims/${claim.id}`, { amountCents: 9900, number })
+      assert.equal(res.status, 400)
+      assert.match(await errorText(res), text)
+    }
+    assert.equal((await viewOf(s, claim.id)).amountCents, 5000, 'mit falscher Nummer wird nichts gespeichert')
+    await put(s, `/api/tenant-claims/${claim.id}`, { number: null, previousNumber: 'RE 12' })
+    assert.equal((await viewOf(s, claim.id)).number, undefined)
+  } finally {
+    await s.stop()
+  }
+})
+
+test('#1250 Nummer aus dem Druckfenster: auch an der Kleinreparatur, mit bisherigem Stand; eine geänderte wird nicht überschrieben', async () => {
+  const s = await startServer()
+  try {
+    const { unit, tenancy } = await tenancyIn(s)
+    await put(s, `/api/tenancies/${tenancy.id}`, { smallRepair: { perRepairCents: 10000, yearPercentTenths: 60 } })
+    const item = await post<{ id: string }>(s, '/api/costItems', { year: 2026, category: 'Nicht umlagefähig', description: 'Wasserhahn', amountCents: 8000, key: 'direct', directUnitId: unit.id, smallRepair: { tenancyId: tenancy.id, repairedOn: '2026-03-01' } })
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'other', date: '2026-05-10', amountCents: 4000, reason: 'Reinigung' })
+    const [repair, stored] = [`kleinreparatur:${item.id}`, `forderung:${claim.id}`]
+    await put(s, '/api/claim-numbers', { tenancyId: tenancy.id, numbers: [{ designation: repair, number: 'F-1', previous: null }, { designation: stored, number: 'F-2', previous: null }] })
+    const numbers = async () => new Map((await s.api<TenantClaims>('/api/tenant-claims')).claims.map((c) => [c.designation, c.number]))
+    assert.deepEqual([(await numbers()).get(repair), (await numbers()).get(stored)], ['F-1', 'F-2'])
+    // Inzwischen in einem anderen Fenster geändert: nichts davon wird gespeichert.
+    const stale = await raw(s, 'PUT', '/api/claim-numbers', { tenancyId: tenancy.id, numbers: [{ designation: stored, number: 'F-3', previous: 'F-2' }, { designation: repair, number: 'F-4', previous: null }] })
+    assert.equal(stale.status, 409)
+    assert.match(await errorText(stale), /inzwischen/)
+    assert.deepEqual([(await numbers()).get(repair), (await numbers()).get(stored)], ['F-1', 'F-2'])
+    assert.equal((await raw(s, 'PUT', '/api/claim-numbers', { tenancyId: tenancy.id, numbers: [{ designation: 'forderung:gibt-es-nicht', number: 'F-3', previous: null }] })).status, 404)
+    assert.equal((await raw(s, 'PUT', '/api/claim-numbers', { tenancyId: tenancy.id, numbers: 'x' })).status, 400)
+    // Die Kleinreparatur geht an ein anderes Mietverhältnis: Dessen Forderung hat die Nummer nicht.
+    const other = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 50, participates: true })
+    const second = await post<Tenancy>(s, '/api/tenancies', { unitId: other.id, tenantName: 'Weiß', persons: 1, start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 50000 }], smallRepair: { perRepairCents: 10000, yearPercentTenths: 60 } })
+    await put(s, `/api/costItems/${item.id}`, { directUnitId: other.id, smallRepair: { tenancyId: second.id, repairedOn: '2026-03-01' } })
+    assert.equal((await numbers()).get(repair), undefined)
+    const b = await post<Property>(s, '/api/properties', { name: 'Gartenweg 3', kind: 'mfh' })
+    assert.notEqual((await raw(s, 'PUT', `/api/claim-numbers?property=${b.id}`, { tenancyId: tenancy.id, numbers: [{ designation: stored, number: 'F-3', previous: 'F-2' }] })).status, 200, 'nur im eigenen Objekt')
+  } finally {
+    await s.stop()
+  }
+})
+
+test('#1250 das Fenster der Forderung überschreibt keine inzwischen gedruckte Nummer', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s)
+    const form = { tenancyId: tenancy.id, kind: 'other', date: '2026-05-10', amountCents: 4000, reason: 'Reinigung', number: null }
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', form)
+    await put(s, '/api/claim-numbers', { tenancyId: tenancy.id, numbers: [{ designation: `forderung:${claim.id}`, number: 'F-1', previous: null }] })
+    for (const body of [{ ...form, amountCents: 5000 }, { ...form, amountCents: 5000, number: 'F-2', previousNumber: null }]) {
+      const res = await raw(s, 'PUT', `/api/tenant-claims/${claim.id}`, body)
+      assert.equal(res.status, 409)
+      assert.match(await errorText(res), /inzwischen/)
+    }
+    assert.deepEqual([(await viewOf(s, claim.id)).number, (await viewOf(s, claim.id)).amountCents], ['F-1', 4000], 'nichts gespeichert, auch der Betrag nicht')
+    await put(s, `/api/tenant-claims/${claim.id}`, { ...form, amountCents: 5000, number: 'F-2', previousNumber: 'F-1' })
+    assert.deepEqual([(await viewOf(s, claim.id)).number, (await viewOf(s, claim.id)).amountCents], ['F-2', 5000])
+  } finally {
+    await s.stop()
+  }
+})
+
+test('#1250 vergebene Nummern über alle Objekte: eine doppelte ist erlaubt, eine gelöschte Forderung behält ihre', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s)
+    const body = { tenancyId: tenancy.id, kind: 'other', date: '2026-05-10', amountCents: 4000, reason: 'Reinigung', number: 'RE 12' }
+    const one = await post<StoredTenantClaim>(s, '/api/tenant-claims', body)
+    const two = await post<StoredTenantClaim>(s, '/api/tenant-claims', body)
+    const b = await post<Property>(s, '/api/properties', { name: 'Gartenweg 3', kind: 'mfh' })
+    const taken = async () => s.api<TakenClaimNumber[]>(`/api/claim-numbers?property=${b.id}`)
+    assert.deepEqual((await taken()).map((n) => [n.designation, n.number, n.tenantName, n.unitName, n.label]).sort(), [one, two].map((c) => [`forderung:${c.id}`, 'RE 12', 'Becker', 'EG', 'Sonstiges: Reinigung vom 10.05.2026']).sort())
+    await s.api(`/api/tenant-claims/${one.id}`, { method: 'DELETE' })
+    assert.deepEqual((await taken()).find((n) => n.designation === `forderung:${one.id}`), { tenancyId: tenancy.id, designation: `forderung:${one.id}`, number: 'RE 12', tenantName: 'Becker', unitName: 'EG', propertyName: (await s.api<Property[]>('/api/properties')).find((p) => p.id !== b.id)?.name, label: null })
   } finally {
     await s.stop()
   }

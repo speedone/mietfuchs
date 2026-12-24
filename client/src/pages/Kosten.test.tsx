@@ -634,6 +634,7 @@ test.each(RUNNING_DAYS)('#690: eine andere Position im offenen Fenster erbt nich
 })
 
 test('Durchsicht #241 Runde 2, H1: Eine Position 2025 behält ihr Ziel, auch wenn die Anlage seit 2026 kein Warmwasser bereitet; ein unpassendes Ziel wird nie still ersetzt', async () => {
+  onDay('2026-12-05')
   const anlage = (selfSpans: unknown[]) => ({
     id: 'hp1', propertyId: 'objekt-1', name: '', energy: 'gas', supply: 'central', method: 'self', separateSettlement: null,
     devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', source: 'building', captureInstalledOn: null, capturedOnOct2024: null,

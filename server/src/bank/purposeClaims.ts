@@ -11,9 +11,13 @@
 // weder davor noch dahinter ein Wort der Miete.
 //
 // Verglichen werden nur Buchstaben und Ziffern: Banken liefern den Zweck groß, ohne Umlaute und mit Umbrüchen mitten im Wort.
+// #1250: Hat die Forderung eine Nummer, steht „Nr. <Nummer>, “ davor und gehört zu ihr. Allein nennt nur die eigene, lange Form
+// (`isOwnClaimNumber`) eine Forderung; eine „12“ aus einem anderen Programm steht auch in „Miete 12/2026“.
 // Der Grund ist freier Text („Miete November 2026“); er entscheidet nie über einen Monat der Miete (match.ts).
 
-type Labelled = { designation: string; label: string; openCents: number }
+import { isOwnClaimNumber } from '../../../shared/claimNumber.ts'
+
+type Labelled = { designation: string; label: string; openCents: number; number?: string }
 export type NamedClaims<C> = {
   claims: C[]
   // Hat der ganze Zweck die Form von Mietfuchs? `false`: Daneben steht noch etwas, etwa die Miete.
@@ -59,7 +63,7 @@ export function claimsInPurpose<C extends Labelled>(purpose: string, claims: rea
   const lists = [...key.matchAll(LIST)].map((m) => ({ from: m.index, to: m.index + m[0].length })).filter((s) => startsWord(s.from))
   spans.push(...lists)
 
-  const named = claims.filter((c) => {
+  const byLabel = claims.filter((c) => {
     const m = LABEL.exec(c.label)
     if (!m) return false
     const reason = keyOf(m[2] ?? '')
@@ -78,9 +82,28 @@ export function claimsInPurpose<C extends Labelled>(purpose: string, claims: rea
     }
     return hit
   })
-  if (named.length === 0) {
-    for (const m of key.matchAll(BY_LETTER)) if (startsWord(m.index)) spans.push({ from: m.index, to: m.index + m[0].length })
-    if (spans.length === 0) return null
+  // Ein Schreiben über mehrere Forderungen, von denen eine eine Nummer hat, nennt nicht diese eine.
+  const letters = byLabel.length > 0 ? [] : [...key.matchAll(BY_LETTER)].map((m) => ({ from: m.index, to: m.index + m[0].length })).filter((s) => startsWord(s.from))
+  spans.push(...letters)
+  const byNumber = letters.length > 0 ? [] : claims.filter((c) => {
+    if (c.number === undefined || !isOwnClaimNumber(c.number)) return false
+    const wanted = keyOf(c.number)
+    let hit = false
+    for (let from = key.indexOf(wanted); from >= 0; from = key.indexOf(wanted, from + 1)) {
+      const to = from + wanted.length
+      if (!startsWord(from) || /[\p{L}\p{N}]/u.test(purpose[(at[to - 1] ?? 0) + 1] ?? '')) continue
+      spans.push({ from, to })
+      hit = true
+    }
+    return hit
+  })
+  const named = claims.filter((c) => byLabel.includes(c) || byNumber.includes(c))
+  if (spans.length === 0) return null
+  // „Nr. <Nummer>, “ unmittelbar davor: die einer genannten Forderung, bei „laut Schreiben“ irgendeiner.
+  const prefixes = (letters.length > 0 ? claims : named).flatMap((c) => (c.number !== undefined && keyOf(c.number) !== '' ? [`nr${keyOf(c.number)}`] : []))
+  for (const s of spans) {
+    const prefix = prefixes.find((p) => key.slice(0, s.from).endsWith(p) && startsWord(s.from - p.length))
+    if (prefix !== undefined) s.from -= prefix.length
   }
 
   // Was neben den Forderungen steht: davor nur ein Name, dahinter alles außer der Miete und Bemerkungen.

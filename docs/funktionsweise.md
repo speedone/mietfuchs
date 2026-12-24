@@ -221,7 +221,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Schreiben und Verjährung** ([#1071](https://github.com/speedone/mietfuchs/issues/1071)): „Schreiben drucken …“ an einer
    offenen Forderung druckt ein Schreiben zur Forderung (Betrag, Gezahltes, Offenes) oder eine Zahlungserinnerung, für eine
    oder mehrere Forderungen desselben Mieters, mit Zahlungsziel, Bankverbindung und auf Wunsch QR-Code; Folgen wie Verzug
-   oder Zinsen nennt der Brief nicht, gespeichert wird nichts. Forderungen wegen Schäden oder eines Schlüssels verjähren
+   oder Zinsen nennt der Brief nicht, der Brief selbst wird nicht gespeichert. Buchst du die Forderung in einem anderen Programm
+   ein, gib ihr eine Nummer ([#1250](https://github.com/speedone/mietfuchs/issues/1250)): im Druckfenster oder im Fenster der
+   Forderung, frei oder mit „Nächste Nummer“ (`F-` mit Datum und Uhrzeit). Sie bleibt an der Forderung, steht im Schreiben und in der
+   Zahlungserinnerung und, wenn genau eine der Forderungen eine Nummer hat, vorn im Verwendungszweck. Ist sie schon vergeben, nennt
+   Mietfuchs die andere Forderung, sperrt aber nicht. Eine Rechnung mit Umsatzsteuer wird aus dem Schreiben nicht. Forderungen wegen Schäden oder eines Schlüssels verjähren
    sechs Monate nach der Rückgabe der Wohnung (§ 548 Abs. 1 BGB); den Tag trägst du am Mietverhältnis bei „Wohnung
    zurückerhalten am“ ein, ohne ihn rechnet Mietfuchs ab dem Auszug. Bei Kleinreparatur und Sonstigem nennt es beide
    möglichen Fristen (sechs Monate oder drei Jahre zum Jahresende, §§ 195, 199 BGB). Das Ende steht an der Forderung und
@@ -304,6 +308,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Stand neben dem Text der Datei, bei einem Foto neben der Zeile, wie die KI sie gelesen hat. Stehen
    viele Zähler auf der Liste, die es im Objekt nicht gibt (etwa die eines anderen Hauses), nimmt „Alle N offenen Zähler
    nicht einlesen“ sie auf einmal heraus; eine getroffene Wahl bleibt.
+   Am Stromzähler trägst du, wenn du magst, die **Marktlokation** ein, die elfstellige Nummer der Verbrauchsstelle von der
+   Stromrechnung. Stimmen Länge oder Prüfziffer nicht, steht ein Hinweis am Feld, speichern geht trotzdem. Sie bleibt beim
+   Zählerwechsel, fällt weg, wenn du die Sparte änderst, und hat keine Wirkung auf Verbrauch und Abrechnung.
    Die Liste der Zähler sortierst du über die Spaltenköpfe (der Verbrauch innerhalb der Sparte), ab zehn Zählern mit
    Suche und Filter nach Sparte.
 5. **Heizkosten** (sobald eine Heizanlage angelegt ist): Rechnungen des Versorgers als Lieferungen,
@@ -616,7 +623,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    für den Januar kann im folgenden Jahr zählen. Ist sonst nichts offen, ändert der Monat nichts, und die Zeile bleibt
    grün. Nennt der Verwendungszweck eine Forderung so, wie dein Schreiben zur Forderung darum bittet („Schlüssel:
    Haustürschlüssel verloren vom 03.11.2026, EG links“), schlägt Mietfuchs gelb genau diese vor, auch bei einem Teilbetrag
-   und auch, wenn der Betrag der Miete gleicht, aber nie mehr, als noch offen ist. Mehrere genannte teilt es auf, wenn der
+   und auch, wenn der Betrag der Miete gleicht, aber nie mehr, als noch offen ist. Eine Nummer aus „Nächste Nummer“ genügt dafür
+   auch allein. Mehrere genannte teilt es auf, wenn der
    Betrag ihre Summe ist, ebenso Monatsmiete und Forderung in einer Überweisung; geht es nicht auf, wählst du selbst. Ein
    Zweck wie „Miete Dezember, Wasserschaden vom 03.11.2026“ bleibt eine Miete. Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (Wohnung und Stellplatz), entscheidet der
    Betrag: genau die Miete von einem ist grün wie bei einer eindeutigen IBAN, aber nur, wenn er zu keinem anderen
@@ -656,7 +664,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).
 11. **Berichte** (eigener Eintrag in der Seitenleiste, mit einer Linie unter „Haus & Verträge“ abgesetzt, [#1099](https://github.com/speedone/mietfuchs/issues/1099)): Die Seite
    ordnet die Berichte nach Fragen, etwa „Was kostet mein Haus?“, „Was ergibt die Abrechnung?“ oder „Wie ist belegt?“.
-   Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten zum Vorjahr, Kosten je Wohnung, Verbrauch je Wohnung, Ergebnis je Mieter,
+   Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten zum Vorjahr, Kosten je Wohnung, Verbrauch je Wohnung, Zähler, Ergebnis je Mieter,
    offene Posten, Mieteinnahmen, Nachzahlungen und Guthaben, Kautionen, Mieterhöhungen, Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
    Oben hat jeder Bericht dieselbe Leiste ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten
@@ -760,6 +768,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    zusammen 14 Tage fehlen. Addiert wird nur innerhalb eines Objekts, einer Zählerart und einer Einheit. Heizkostenverteiler zählen
    Einheiten je Heizkörper und haben deshalb keine Summe. Wärme steht auch je m², wenn die Wohnfläche erfasst ist. Haupt- und
    Allgemeinzähler stehen in einer eigenen Tabelle. Ohne einen Zähler nennt die Kachel, was fehlt.
+   **Zähler** ([#1262](https://github.com/speedone/mietfuchs/issues/1262)) listet alle Zähler eines oder mehrerer Objekte, je
+   Zählerart eine Tabelle: Zählernummer, Marktlokation, Zuordnung und letzter Stand mit Datum, ohne Summe. Unter „Filter“ wählst du
+   Zählerarten und welche Zähler; „Hauptzähler“ und „Zähler leerer Wohnungen“ zusammen sind die, die meist du selbst dem Versorger meldest.
+   Hast du den Allgemeinstrom als „Teil des Hauses“ eingetragen, wähle „Zähler für einen Teil des Hauses“ dazu; fehlt so einer, sagt es der Bericht.
+   Leer ist eine Einheit, die heute weder vermietet noch selbst genutzt ist. Fürs Ablesen druckst du auf Wunsch zwei leere
+   Spalten mit, Datum und neuer Stand. Ausgebaute Zähler fehlen, bis du sie einschaltest: Als ausgebaut gilt ein Heizkostenverteiler
+   mit abgelesenem Nachfolger und ein Zähler einer stillgelegten Heizanlage.
    **Objektvergleich** erscheint ab zwei Objekten und stellt sie für ein Jahr nebeneinander: Kaltmiete und Betriebskosten je m²,
    Leerstand, Instandhaltung und Überschuss. Jede Spalte sagt, ob sie einen Tag, ein Abrechnungsjahr oder ein Kalenderjahr zählt; gibt es
    keine Zahl, steht ein Strich mit dem Grund. Unter der Tabelle öffnest du den Bericht zu einer Spalte mit denselben Objekten und
@@ -808,7 +823,7 @@ Verbrauch: Gemessenes ziehst du über einen Zwischenzähler am Bezugszähler ab.
 Oben in der Seitenleiste, unter dem Logo, öffnet **„Suchen …“** das Suchfenster, ebenso **Strg+K** (am Mac **⌘K**) von
 überall und **„/“**, wenn kein Feld den Fokus hat (auf der Seite „Hilfe & Begriffe“ springt „/“ weiter in deren eigenes
 Suchfeld). Am Handy steht dafür eine Lupe im Kopf. Gefunden werden Mietverhältnisse, Wohnungen, Objekte,
-Kostenpositionen, Zahlungen, Zähler, Belege, Schäden (Gruppe „Meldungen“), Geräte (Gruppe „Ausstattung“) und
+Kostenpositionen, Zahlungen, Forderungen (auch nach ihrer Nummer), Zähler, Belege, Schäden (Gruppe „Meldungen“), Geräte (Gruppe „Ausstattung“) und
 Dokumente aller Objekte, dazu Seiten, Einstellungen,
 Anleitungen und Begriffe des Lexikons. Umlaute dürfen fehlen („mueller“ findet „Müller“), Beträge und Daten zählen mit
 („412“, „800 €“, „03.2025“); jedes Wort der Anfrage muss vorkommen. Eine Zahl trifft nur den Anfang einer Zahl: „800“

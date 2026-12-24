@@ -26,11 +26,13 @@ export type LetterTextFieldsProps<B extends string, F extends string> = {
   extra?: (b: B, level: TextLevel) => ReactNode
   warningsOf?: (b: B, text: string) => string[]
   values: Record<F, string>
+  // Was an einem Baustein anders eingesetzt wird als im übrigen Schreiben, für seine Vorschau
+  valuesOf?: (b: B) => Record<F, string> | undefined
   errors: ReturnType<typeof useFormError<string>>
   onChange: (next: (old: OwnTexts<B>) => OwnTexts<B>) => void
 }
 
-export default function LetterTextFields<B extends string, F extends string>({ set: texts, own, base, levelOf, ownLabel, baseLabel, restoreLabel, omittedNote, extra, warningsOf, values, errors, onChange }: LetterTextFieldsProps<B, F>) {
+export default function LetterTextFields<B extends string, F extends string>({ set: texts, own, base, levelOf, ownLabel, baseLabel, restoreLabel, omittedNote, extra, warningsOf, values, valuesOf, errors, onChange }: LetterTextFieldsProps<B, F>) {
   const refs = useRef<Partial<Record<B, HTMLTextAreaElement | HTMLInputElement | null>>>({})
 
   function insert(block: B, field: F) {
@@ -55,7 +57,7 @@ export default function LetterTextFields<B extends string, F extends string>({ s
         const level = levelOf(b.id)
         const levelText = level === 'own' && ownLabel ? ownLabel : TEXT_LEVEL_LABELS[level]
         const emptyMeans = texts.required.includes(b.id) ? `Leer heißt: ${baseLabel}.` : 'Leer heißt: weglassen.'
-        const resolved = resolveText(text, values)
+        const resolved = resolveText(text, valuesOf?.(b.id) ?? values)
         const preview = texts.shown?.(b.id, resolved) ?? resolved
         const warnings = warningsOf?.(b.id, text) ?? []
         const omitted = own[b.id] === '' && !texts.required.includes(b.id)

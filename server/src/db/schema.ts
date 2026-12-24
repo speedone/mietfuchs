@@ -2091,6 +2091,8 @@ export const meters = sqliteTable(
     // Was ein Zähler ohne Wohnung misst (#98): gespeichert wird nur `common` (ein Zähler, der einen Teil des Hauses
     // misst); null ist der Hauptzähler des Objekts, das bisherige Verhalten.
     scope: text('scope', { enum: METER_SCOPES }),
+    // Marktlokation (#1263), nur beim Strom (`mergeMeter`). Ohne Bedingung: Eine unstimmige Nummer ist nur ein Hinweis.
+    marketLocation: text('market_location'),
   },
   () => [
     oneOf('meters_scope_known', 'scope', METER_SCOPES),
@@ -2261,6 +2263,20 @@ export const tenantClaims = sqliteTable('tenant_claims', {
   check('tenant_claims_reason_complete', sql.raw(`length(trim("reason")) > 0`)),
   check('tenant_claims_taxable_known', sql.raw(`"taxable" IN (0, 1)`)),
   isoDate('tenant_claims_date_valid', 'date'),
+])
+
+// Die Nummer einer Forderung (#1250), freiwillig; ohne Zeile hat sie keine. Eigene Tabelle statt einer Spalte an
+// `tenant_claims`, weil auch die abgeleitete Kleinreparatur ein Schreiben bekommt (`designation` wie `payments.designated_claim`,
+// kein Fremdschlüssel). Eine gelöschte Forderung lässt ihre Zeile stehen, damit ihre Nummer als vergeben gilt. Zwei gleiche
+// Nummern sind erlaubt: Sie können aus einem anderen Programm kommen.
+export const claimNumbers = sqliteTable('claim_numbers', {
+  tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
+  designation: text('designation').notNull(),
+  number: text('number').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.tenancyId, t.designation] }),
+  check('claim_numbers_designation_known', sql.raw(`"designation" LIKE 'forderung:_%' OR "designation" LIKE 'kleinreparatur:_%'`)),
+  check('claim_numbers_number_valid', sql.raw(`length(trim("number")) BETWEEN 1 AND 40`)),
 ])
 
 // ---------- Ratenvereinbarung (#988) ----------

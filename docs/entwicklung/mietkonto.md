@@ -31,6 +31,10 @@ Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository l
 - **Steuer**: `received.smallRepairCents` zählt die Zahlungen auf `kleinreparatur:` eines Mietverhältnisses des Objekts im
   Jahr ihres Datums, auch wenn die Position fehlt (`smallRepairIncome`).
 - **Aufbewahrung**: Zahlungen auf Forderungen verlängern die Frist, offene Forderungen halten den Ordner.
+- **Nummer** (#1250, Tabelle `claim_numbers`, shared/claimNumber.ts): je Mietverhältnis und Bestimmung, weil auch die
+  Kleinreparatur ein Schreiben bekommt. Die Zeile einer gelöschten Forderung bleibt, `GET /api/claim-numbers` nennt sie als
+  vergeben. Im Kontoauszug zählt `Nr. <Nummer>, ` vor einem erkannten Zweck zu diesem; allein nennt nur die eigene Form
+  `F-JJJJMMTT-hhmmss` eine Forderung, denn eine „12“ steht auch in „Miete 12/2026“.
 - **Gespeicherte Forderung** (#900, Tabelle `tenant_claims`, `Stock.tenantClaims`, Prüfungen in
   [db/tenantClaims.ts](../../server/src/db/tenantClaims.ts)): Art `damage` | `key` | `arrears` | `other`, Tag, Betrag (> 0), Grund
   (Pflicht), wahlweise ein Schaden desselben Objekts, `taxable` (Vorgabe ja), Notiz; Bestimmung `forderung:<id>`. Routen
