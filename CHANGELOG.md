@@ -99,6 +99,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#698](https://github.com/speedone/mietfuchs/issues/698)).
 - Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
   ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
+- Programmfenster: Lädt die Seite neu, während „Als PDF speichern …“ schreibt, stand bisher die neu geladene Seite unter dem
+  gewählten Namen in der Datei. Jetzt schreibt Mietfuchs dann nichts und sagt es
+  ([#1235](https://github.com/speedone/mietfuchs/issues/1235)).
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
