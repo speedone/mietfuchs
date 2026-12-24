@@ -267,7 +267,8 @@ Datenschutz und Modellempfehlungen: [KI-Belegauswertung](docs/ki-belegauswertung
 
 Andere Programme, eigene Skripte oder eine KI können Mietverhältnisse, Abrechnungen, Kosten, Zählerstände, Mietkonten und
 Fristen lesen, wenn du ihnen in den Einstellungen einen Zugang anlegst; Namen und Bankdaten gibst du einzeln frei. Rechte, Adressen und ein Beispiel:
-[Schnittstelle](docs/schnittstelle.md).
+[Schnittstelle](docs/schnittstelle.md). Ein KI-Programm auf deinem Rechner fragst du mit dem Installationspaket
+`mietfuchs-ki.mcpb` nach deinen Abrechnungen, Kosten und offenen Posten: [KI-Programm verbinden](docs/ki-programm.md).
 
 ## Daten & Datenschutz
 

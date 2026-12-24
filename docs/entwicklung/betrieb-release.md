@@ -312,6 +312,12 @@ Hintergrund und Entscheidungen zu `scripts/`. Verbindliche Regeln stehen in `scr
   Installer und beide Abbilder. Meldet ein Scanner „malicious“, bricht der Job ab, ohne Entwurf; ohne Secret oder bei
   einem Ausfall nur eine Warnung. Anlass: v0.15.1 hielten acht Scanner `server.mjs` für einen Loader, weil es
   `child_process` gleich oben importierte; der Bündler bricht seither ab, wenn das wieder vorkommt (`loaderLikeImports`).
+- **Installationspaket für KI-Programme** ([package-mcp.mjs](../../scripts/package-mcp.mjs), #1245): `mietfuchs-ki.mcpb`, der Adapter
+  aus `mcp/` als eine Datei. Der Name ist fest, die Fassung kommt aus der Wurzel-package.json. Gebaut ohne das Werkzeug
+  `mcpb`, denn es bringt Pakete mit offenen Schwachstellen mit (`tmp`, altes `zod`); Manifest nach Fassung 0.3 seiner
+  Beschreibung. `ajv` aus dem SDK ersetzt der Bau durch einen Stummel: Der Adapter braucht es nicht, und es erzeugt Code zur
+  Laufzeit. release.yml prüft das fertige Paket gegen den echten Server und startet es unter Windows, macOS und Linux mit
+  Node 20 und 24. In einem KI-Programm selbst prüft es niemand automatisch: vor dem Release von Hand.
 - **Alte Fassungen für den Praxislauf** liegen im Zwischenspeicher von main ([alte-fassungen.yml](../../.github/workflows/alte-fassungen.yml),
   täglich, `--nur-laden`), denn Pull Requests teilen ihren Speicher nicht, und jeder Download von den Releases zählt
   auf der Website mit. Kommt eine Fassung dazu, Schlüssel in beiden Workflows und `VERSIONS` im Skript zusammen ändern.

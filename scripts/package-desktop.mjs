@@ -293,9 +293,9 @@ export function loaderLikeImports(code) {
 /**
  * Die Lizenzen der Pakete, aus denen Module im Bündel stammen: je Paket Name, Version, Lizenz und der Text seiner
  * Lizenzdatei (MIT und Verwandte verlangen, dass der Hinweis mitgeht).
- * @param {string[]} moduleIds
+ * @param {string[]} moduleIds @param {string} [where]
  */
-function licenseText(moduleIds) {
+export function licenseText(moduleIds, where = 'im Server des Programmfensters (server.mjs)') {
   /** @type {Set<string>} */
   const dirs = new Set()
   for (const id of moduleIds) {
@@ -317,7 +317,7 @@ function licenseText(moduleIds) {
   }
   const sep = `\n${'-'.repeat(80)}\n\n`
   const sorted = [...parts.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, text]) => text)
-  return `Lizenzen der Abhängigkeiten, die im Server des Programmfensters (server.mjs) gebündelt sind\n${sep}${sorted.join(sep)}`
+  return `Lizenzen der Abhängigkeiten, die ${where} gebündelt sind\n${sep}${sorted.join(sep)}`
 }
 
 /** @param {string} dir @param {string} [rel] @returns {string[]} */

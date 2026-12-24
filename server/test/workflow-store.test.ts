@@ -85,6 +85,17 @@ test('Release: SHA256SUMS.txt nennt jede angehängte Datei', () => {
   assert.match(job, /files: \|\n\s+pruefsummen\/SHA256SUMS\.txt\n/, 'SHA256SUMS.txt selbst geht mit ans Release')
 })
 
+// Das Installationspaket für KI-Programme (#1245): Ein Fehler darin hält das Release an, wie bei jeder anderen Datei
+test('Release: das KI-Paket wird gebaut, auf allen Systemen gestartet und erst dann angehängt', () => {
+  const yml = read('release.yml')
+  const job = publishJob()
+  assert.match(job, /^ {4}needs: \[[^\]]*\bki-paket-pruefen\b[^\]]*\]$/m)
+  assert.match(job, /name: ki-paket\n\s+path: dist-bin\n/)
+  assert.match(stepOf(job, 'uses: softprops/action-gh-release@'), /dist-bin\/\*\.mcpb/)
+  assert.match(yml, /ki-paket-pruefen:[\s\S]*?needs: ki-paket\n[\s\S]*?runner: \[windows-2025, macos-15, ubuntu-24\.04\][\s\S]*?node scripts\/mcp-check\.mjs dist-bin\/mietfuchs-ki\.mcpb/)
+  assert.match(yml.slice(yml.indexOf('    paths:'), yml.indexOf('  workflow_dispatch:')), /- mcp\/\*\*/)
+})
+
 test('Release: Prüfsummen nach dem Signieren, Herkunftsnachweis über dieselbe Liste', () => {
   const job = publishJob()
   const sign = job.indexOf('scripts/sign-update-manifest.mjs')
@@ -179,6 +190,7 @@ test('CI: die Teile der Servertests decken alle Dateien ab, „Tests und Build�
   const checks = jobs.get('checks') ?? assert.fail('Job checks fehlt in ci.yml')
   assert.match(checks, /run: npm run test:client$/m)
   assert.match(checks, /run: npm --prefix desktop test$/m)
+  assert.match(checks, /run: npm --prefix mcp test$/m)
   for (const step of [/run: npm run typecheck$/m, /run: npm run build$/m, /scripts\/smoke-test\.mjs/, /scripts\/print-width-check\.mjs/]) assert.match(checks, step)
   // „Umfang“ darf bei einem Fehler nicht „nur Markdown“ melden: git diff steht für sich, sonst verschluckt eine Pipe seinen Fehler
   const scope = jobs.get('scope') ?? assert.fail('Job scope fehlt in ci.yml')
