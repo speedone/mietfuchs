@@ -67,16 +67,23 @@ export async function startAdapter(dir: string, { url, key, era = ERAS[0], env =
 // ---------- Nachgebautes Mietfuchs ----------
 // Mit der echten Beschreibung des Servers; `extra` steht für Aktionen, die es beim Bau des Adapters noch nicht gab
 
-export type Seen = { path: string, key: string | undefined }
-type Reply = { status?: number, headers?: Record<string, string>, body: unknown }
+export type Seen = { method: string, path: string, key: string | undefined, connection: number | undefined }
+// `hang`: nimmt die Anfrage an und antwortet nie
+type Reply = { status?: number, headers?: Record<string, string>, body: unknown, hang?: true }
 export const HEALTH: Reply = { body: { app: 'mietfuchs', status: 'ok' } }
 export const describe = (extra: readonly ActionSpec<z.ZodObject, z.ZodObject>[] = []): Record<string, unknown> => openApi([...ACTIONS.map((a) => a.spec), ...extra], '9.9.9')
+
+// Was der Server zum Lesen anbietet; daraus und nur daraus werden Werkzeuge
+export const readActions = (): { name: string, title: string, description: string }[] =>
+  Object.values(describe().paths as Record<string, { get?: { operationId: string, summary: string, description: string } }>)
+    .flatMap(({ get }) => (get ? [{ name: get.operationId, title: get.summary, description: get.description }] : []))
 
 export async function serve(replies: Record<string, Reply>, { port = 0, create = (handler: http.RequestListener): http.Server => http.createServer(handler) } = {}) {
   const seen: Seen[] = []
   const server = create((req, res) => {
-    seen.push({ path: req.url ?? '', key: req.headers.authorization })
-    const { status = 200, headers = {}, body } = replies[req.url ?? ''] ?? { status: 404, body: { error: 'Diese Adresse gibt es in der Schnittstelle nicht.' } }
+    seen.push({ method: req.method ?? '', path: req.url ?? '', key: req.headers.authorization, connection: req.socket.remotePort })
+    const { status = 200, headers = {}, body, hang } = replies[req.url ?? ''] ?? { status: 404, body: { error: 'Diese Adresse gibt es in der Schnittstelle nicht.' } }
+    if (hang) return
     const text = typeof body === 'string' ? body : JSON.stringify(body)
     res.writeHead(status, { 'content-type': typeof body === 'string' ? 'text/html' : 'application/json', ...headers }).end(text)
   })

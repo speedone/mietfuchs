@@ -5,9 +5,9 @@
 // und der Schlüssel wäre verloren. Bis „Fertig“ fragt auch ein Seitenwechsel nach.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AccessKeyCreated, AccessKeyInfo, AccessKeyList } from '../../../shared/accessKeys.ts'
-import { API_DOCS_URL, API_PRIVACY_URL } from '../../../shared/support.ts'
+import { AI_DOCS_URL, aiPackageUrl, API_DOCS_URL, API_PRIVACY_URL } from '../../../shared/support.ts'
 import {
-  AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, REVOKE_TEXT, scopeLine, usageLine, type KeyField, type KeyForm,
+  AI_PACKAGE_TEXT, AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, REVOKE_TEXT, scopeLine, usageLine, type KeyField, type KeyForm,
 } from '../accessKeysView'
 import { useAccess } from '../access'
 import { api, errorText } from '../api'
@@ -27,7 +27,8 @@ import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import { useConfirm, useToast } from './feedback'
 
-export default function AccessKeysCard() {
+// `version`: die laufende Fassung, solange unbekannt `null`
+export default function AccessKeysCard({ version }: { version: string | null }) {
   const { properties } = useProperty()
   const access = useAccess()
   const [list, setList] = useState<AccessKeyList | null>(null)
@@ -93,6 +94,7 @@ export default function AccessKeysCard() {
   const refusal = list?.createRefusal ?? null
   // Der neueste oben
   const keys = [...(list?.keys ?? [])].reverse()
+  const packageUrl = aiPackageUrl(version)
   const address = `${window.location.origin}/api/v1`
   return (
     <Card ref={card} title={<>Zugänge für andere Programme <span className="badge">Vorschau</span></>}
@@ -110,6 +112,15 @@ export default function AccessKeysCard() {
             <code className="min-w-0 break-all select-all">{created.key}</code>
             <button type="button" className="btn" onClick={() => void copy(created.key, 'Schlüssel')}>Schlüssel kopieren</button>
           </div>
+          {created.entry.kind === 'ai' && (
+            <>
+              {packageUrl !== null && <p>{AI_PACKAGE_TEXT}</p>}
+              <div className="row">
+                {packageUrl !== null && <a className="btn secondary" href={packageUrl} target="_blank" rel="noreferrer">Paket für KI-Programme herunterladen</a>}
+                <a href={AI_DOCS_URL} target="_blank" rel="noreferrer">Anleitung: KI-Programm verbinden</a>
+              </div>
+            </>
+          )}
           <div className="row"><button type="button" className="btn secondary" onClick={done}>Fertig</button></div>
         </div>
       )}

@@ -28,8 +28,7 @@
     "url": {
       "type": "string",
       "title": "Adresse von Mietfuchs",
-      "description": "Die Adresse, die im Browser steht, wenn Mietfuchs offen ist. Läuft Mietfuchs auf diesem Rechner, passt die Vorgabe meistens.",
-      "default": "http://localhost:3001",
+      "description": "Aus Mietfuchs: „Einstellungen → Zugang & Geräte“, Karte „Zugänge für andere Programme“, Knopf „Adresse kopieren“.",
       "required": true
     },
     "key": {

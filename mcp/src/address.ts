@@ -1,4 +1,5 @@
-// Die Adresse von Mietfuchs, wie der Nutzer sie einträgt. Reine Funktion, ohne Netz.
+// Die Adresse von Mietfuchs, wie der Nutzer sie einträgt. Reine Funktionen, ohne Netz.
+import type { LookupAddress, LookupAllOptions } from 'node:dns'
 import net from 'node:net'
 
 // Ein Satz für den Nutzer. `logged` steht im Protokoll des KI-Programms: nie etwas, das Mietfuchs geantwortet hat.
@@ -21,11 +22,15 @@ const atHome = (host: string): boolean => {
   return family === 0 ? HOME_NAMES.test(host) : homeAddresses.check(host, family === 4 ? 'ipv4' : 'ipv6')
 }
 
-const HINT = 'Tragen Sie die Adresse ein, die im Browser steht, wenn Mietfuchs offen ist, zum Beispiel http://localhost:3001.'
+// Kein Beispiel mit Port: Programmfenster, Docker und Programmdatei haben verschiedene, und die Karte kennt den richtigen
+export const HINT = 'Sie steht in Mietfuchs unter „Einstellungen → Zugang & Geräte“ in der Karte „Zugänge für andere Programme“, Knopf „Adresse kopieren“.'
 
 // Nur Protokoll, Name und Port zählen: Aus der Adresszeile oder mit „Adresse kopieren“ kommt oft noch ein Pfad mit
 export function parseAddress(given: string): URL {
   const text = given.trim()
+  if (!text) throw new Problem(`Es ist keine Adresse eingetragen. ${HINT}`)
+  // Ohne diese Prüfung gälte der Schlüssel als Rechnername und stünde in Meldung, Protokoll und Namensauflösung
+  if (/mietfuchs_/i.test(text)) throw new Problem(`Im Feld für die Adresse steht der Schlüssel. Tragen Sie dort die Adresse ein und den Schlüssel in sein eigenes Feld. ${HINT}`)
   let url: URL
   try {
     url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`)
@@ -39,3 +44,16 @@ export function parseAddress(given: string): URL {
   }
   return new URL(url.origin)
 }
+
+// Ein Name wie nas.fritz.box ist nur im eigenen Netz zu Hause, anderswo kann er ins Internet führen. Ohne HTTPS zählen deshalb
+// nur gefundene Adressen aus dem eigenen Netz; die übrigen fallen weg, denn im Heimnetz nennt der Router oft auch die
+// öffentliche IPv6-Adresse desselben Geräts.
+export type Resolve = (host: string, options: LookupAllOptions, done: (err: NodeJS.ErrnoException | null, found: LookupAddress[]) => void) => void
+export const homeOnly = (resolve: Resolve): net.LookupFunction => (host, options, done) => resolve(host, { ...options, all: true }, (err, found) => {
+  if (err) return done(err, [])
+  const own = found.filter(({ address }) => atHome(address.replace(/%.*$/, '')))
+  const [first] = own
+  if (!first) return done(new Problem(`Der Name ${host} führt zu einer Adresse außerhalb Ihres Netzes. Ohne HTTPS ginge der Schlüssel lesbar durchs Internet, deshalb wurde er nicht gesendet.`), [])
+  if (options.all) done(null, own)
+  else done(null, first.address, first.family)
+})

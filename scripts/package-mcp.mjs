@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { licenseText } from './package-desktop.mjs'
 import { ACTIONS } from '../server/src/api/handlers.ts'
 import { openApi } from '../server/src/api/openapi.ts'
+import { toolsOf } from '../mcp/src/tools.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BUILT_IN = "{ version: '0.0.0', description: null }"
@@ -74,9 +75,9 @@ async function bundleAdapter(version) {
   const outside = [...chunk.imports, ...chunk.dynamicImports].filter((/** @type {string} */ id) => !isBuiltin(id))
   if (outside.length) throw new Error(`Das Bündel des Adapters lädt von außen: ${outside.join(', ')}`)
   // Er redet mit Mietfuchs und sonst mit niemandem: kein Zugriff auf Dateien, keine Prozesse, kein erzeugter Code
-  const forbidden = [...chunk.imports, ...chunk.dynamicImports].filter((/** @type {string} */ id) => !['net', 'http', 'https', 'tls', 'process', 'buffer'].includes(id.replace(/^node:/, '')))
+  const forbidden = [...chunk.imports, ...chunk.dynamicImports].filter((/** @type {string} */ id) => !['net', 'http', 'https', 'tls', 'dns', 'process', 'buffer'].includes(id.replace(/^node:/, '')))
   if (forbidden.length) throw new Error(`Das Bündel des Adapters benutzt ${forbidden.join(', ')}`)
-  return { code: /** @type {string} */ (chunk.code), modules: /** @type {string[]} */ (Object.keys(chunk.modules)), tools: ACTIONS.map((a) => ({ name: a.spec.name, description: a.spec.title })) }
+  return { code: /** @type {string} */ (chunk.code), modules: /** @type {string[]} */ (Object.keys(chunk.modules)), tools: toolsOf(description).map((t) => ({ name: t.name, description: t.title })) }
 }
 
 // Pakete, die das SDK in seine eigenen Dateien eingebaut hat, sieht rolldown nicht. Ihr Hinweis muss trotzdem mit; der Text

@@ -449,7 +449,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       <AccessCard jump={jumpAt('access')} alone={!network && !remote} />
 
       {/* Zugänge für andere Programme (#1244), nach der Anmeldung: Beides sagt, wer an die Daten kommt */}
-      <AccessKeysCard />
+      <AccessKeysCard version={update.status?.current ?? null} />
       </TabPanel>
 
       <TabPanel idPrefix="einstellungen" id="ueber" value={tab}>
