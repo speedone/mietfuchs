@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { type Server, uploadBelegFile } from './api.ts'
+import { openPriceYear } from './openPrice.ts'
 import { allowsSpread, spreadRestQuestions } from '../../shared/spread.ts'
 import type { CostItem, Property } from '../../shared/types.ts'
 import { costItemMark, isBulkKey } from '../../shared/costBulk.ts'
@@ -364,8 +365,8 @@ export const STEPS: readonly Step[] = [
       if (preview) await send(s, 'PUT', `/api/properties/${P}/period`, { rules, answers: { understood: true, token: preview.token } })
     },
   },
-  { name: 'Rechtswert eintragen', routes: ['PUT /api/law-overrides/:paramId/:year'], run: ({ s, rng }) => send(s, 'PUT', '/api/law-overrides/co2.price/2027', { value: int(rng, 55, 70), source: 'UBA' }) },
-  { name: 'Rechtswert entfernen', routes: ['DELETE /api/law-overrides/:paramId/:year'], run: ({ s }) => send(s, 'DELETE', '/api/law-overrides/co2.price/2027') },
+  { name: 'Rechtswert eintragen', routes: ['PUT /api/law-overrides/:paramId/:year'], run: ({ s, rng }) => send(s, 'PUT', `/api/law-overrides/co2.price/${openPriceYear}`, { value: int(rng, 55, 70), source: 'UBA' }) },
+  { name: 'Rechtswert entfernen', routes: ['DELETE /api/law-overrides/:paramId/:year'], run: ({ s }) => send(s, 'DELETE', `/api/law-overrides/co2.price/${openPriceYear}`) },
   { name: 'Texte des Anschreibens', routes: ['PUT /api/letter-texts'], run: ({ s, rng }) => {
       // #947, #1038: Vorgaben der Anpassung oder Termine aus dem gezogenen Wort, ohne weitere Ziehung (sonst verschöbe sich der Lauf)
       const w = word(rng)

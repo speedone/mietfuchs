@@ -84,22 +84,22 @@ test('#251: eine Gutschrift ohne Rechnung (Positionen ergeben weniger als 0 €)
   assert.equal(hints(computeSettlement(snapshotFor(gutschrift, 'objekt-1', P('2025-01')))).length, 0)
 })
 
-const eintrag2027 = [{ paramId: 'co2.price', validFrom: '2027-01-01', value: 64.2, source: 'UBA', enteredAt: '2026-12-20' }]
-// Eine Anlage mit eigener Heizperiode Mai bis April im Kalenderobjekt (Weg b): Die Heizperiode 2026/2027 endet
-// in der Abrechnung 2027 und wird als Teil gerechnet.
+const eintrag2028 = [{ paramId: 'co2.price', validFrom: '2028-01-01', value: 64.2, source: 'UBA', enteredAt: '2027-12-20' }]
+// Eine Anlage mit eigener Heizperiode Mai bis April im Kalenderobjekt (Weg b): Die Heizperiode 2027/2028 endet
+// in der Abrechnung 2028 und wird als Teil gerechnet.
 const wegB = () => {
-  const src = co2Source(2027, { co2CostCents: 76398, invoiceFrom: '2026-05-01', invoiceTo: '2027-04-30', invoiceDate: '2027-05-20' }, eintrag2027, { periodStartMonth: 5, periodChanges: [], separateSpans: [], separateSettlement: false })
-  return { ...src, costItems: src.costItems.map((c) => ({ ...c, period: periodKey('2026-05') })) }
+  const src = co2Source(2028, { co2CostCents: 76398, invoiceFrom: '2027-05-01', invoiceTo: '2028-04-30', invoiceDate: '2028-05-20' }, eintrag2028, { periodStartMonth: 5, periodChanges: [], separateSpans: [], separateSettlement: false })
+  return { ...src, costItems: src.costItems.map((c) => ({ ...c, period: periodKey('2027-05') })) }
 }
 
 test('K5 b: Ein eingetragener Wert aus einer Heizperiode nach Weg b steht genau einmal in den Hinweisen', () => {
-  const s = computeSettlement(snapshotFor(wegB(), 'objekt-1', P('2027-01')))
+  const s = computeSettlement(snapshotFor(wegB(), 'objekt-1', P('2028-01')))
   assert.equal((s.notices ?? []).filter((n) => n.code === 'law.value-overridden').length, 1)
 })
 
 test('K5 c: Die Heizkostenabrechnung nach Weg d bekommt die Einträge des Vermieters', () => {
-  const snap = heatingSnapshotFor(wegB(), 'objekt-1', 'hp', P('2026-05', { startMonth: 5, changes: [] })) ?? assert.fail('kein Schnappschuss')
-  assert.deepEqual(snap.lawOverrides, eintrag2027)
+  const snap = heatingSnapshotFor(wegB(), 'objekt-1', 'hp', P('2027-05', { startMonth: 5, changes: [] })) ?? assert.fail('kein Schnappschuss')
+  assert.deepEqual(snap.lawOverrides, eintrag2028)
 })
 
 // Beim Einreihen hinter Heizung PR 14 (#243): Unter einer Ausnahme nach § 11 für Wärme und Warmwasser ohne

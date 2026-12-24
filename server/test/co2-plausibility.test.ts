@@ -61,15 +61,24 @@ test('Review Focus 3: Fernwärme mit Emissionshandel, Spanne vom nationalen Prei
   assert.deepEqual(kinds({ ...fw, energyKwh: 1000, gasBasis: 'hs', emissionsKg: 99999 }, 'districtHeating'), [])
 })
 
-test('Review Focus 4: Lieferung 2027 ohne Preis keine Prüfung; mit Eintrag gegen den Eintrag', () => {
-  const g = { ...base, invoiceFrom: '2027-01-01', invoiceTo: '2027-12-31', emissionsKg: 10000, co2CostCents: 76398 }
+test('Review Focus 4: Lieferung 2028 ohne Preis keine Prüfung; mit Eintrag gegen den Eintrag', () => {
+  const g = { ...base, invoiceFrom: '2028-01-01', invoiceTo: '2028-12-31', emissionsKg: 10000, co2CostCents: 76398 }
   const ohne = createLawLog()
   assert.deepEqual(kinds(g, 'gas', ohne), [])
   assert.ok(!ohne.values.some((v) => v.id === 'co2.price'), 'ohne Preis steht kein Preis im Rechtsstand')
-  const log = createLawLog([{ paramId: 'co2.price', validFrom: '2027-01-01', value: 64.2, source: 'UBA', enteredAt: '2026-12-20' }])
+  const log = createLawLog([{ paramId: 'co2.price', validFrom: '2028-01-01', value: 64.2, source: 'UBA', enteredAt: '2027-12-20' }])
   assert.deepEqual(kinds(g, 'gas', log), [])
   assert.deepEqual(kinds({ ...g, co2CostCents: 64200 }, 'gas', log), ['cost'])
   assert.ok(log.values.some((v) => v.id === 'co2.price' && v.overridden))
+})
+
+// Veröffentlicht am 11.12.2026: 65,00 €/t für Lieferungen 2027 (Emissionen mal Preis, dazu 19 % Umsatzsteuer)
+test('Lieferung 2027: geprüft mit 65 €/t, ein früherer Eintrag des Vermieters zählt nicht mehr', () => {
+  const g = { ...base, invoiceFrom: '2027-01-01', invoiceTo: '2027-12-31', emissionsKg: 10000, co2CostCents: 77350 }
+  const log = createLawLog([{ paramId: 'co2.price', validFrom: '2027-01-01', value: 40, source: 'UBA', enteredAt: '2026-12-01' }])
+  assert.deepEqual(kinds(g, 'gas', log), [])
+  assert.deepEqual(kinds({ ...g, co2CostCents: 47600 }, 'gas', log), ['cost'])
+  assert.ok(log.values.some((v) => v.id === 'co2.price' && v.value === 65 && !v.overridden))
 })
 
 test('Review Focus 5: Heizöl, in Rechnung gestellt 2022, wird nicht geprüft', () => {

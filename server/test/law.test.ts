@@ -512,9 +512,9 @@ test('Register: coversDate sagt, ob es am Tag eine Fassung gibt', () => {
 
 // ---------- Preise und Standardwerte für die Plausibilität (Heizung PR 17, #97) ----------
 
-test('Stichtag co2.price: 2021 25, 2022 30, 2023 30, 2024 45, 2025 55, 2026 60 (Mittelwert des Korridors), 2027 offen (§ 4 Abs. 1 CO2KostAufG, § 10 Abs. 2 BEHG)', () => {
+test('Stichtag co2.price: 2021 25, 2022 30, 2023 30, 2024 45, 2025 55, 2026 60 (Mittelwert des Korridors), 2027 65 (Versteigerungen), 2028 offen (§ 4 Abs. 1 CO2KostAufG, § 10 Abs. 2 BEHG)', () => {
   const log = createLawLog()
-  assert.deepEqual([2021, 2022, 2023, 2024, 2025, 2026, 2027, 2030].map((y) => lawOverridable(co2Price, { year: y }, log)), [25, 30, 30, 45, 55, 60, null, null])
+  assert.deepEqual([2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2030].map((y) => lawOverridable(co2Price, { year: y }, log)), [25, 30, 30, 45, 55, 60, 65, null, null])
   // Geliefert 2022, in Rechnung gestellt 2023: Die CO₂-Kosten zählen (§ 11 Abs. 2 Satz 2 knüpft an die
   // Rechnung an), mit dem Preis zum Zeitpunkt der Lieferung (§ 3 Abs. 3). Vor 2021 gab es keinen Preis.
   assert.equal(coversDate(co2Price, '2022-12-31'), true)
@@ -522,11 +522,12 @@ test('Stichtag co2.price: 2021 25, 2022 30, 2023 30, 2024 45, 2025 55, 2026 60 (
   assert.equal(co2Price.describe(55), '55,00 €/t')
   assert.equal(co2Price.describe(null), 'noch nicht veröffentlicht')
   assert.match(versionAt(co2Price, '2026-06-01').source.cite, /§ 4 Abs\. 1 Nr\. 2 CO2KostAufG/)
+  assert.match(versionAt(co2Price, '2027-06-01').source.cite, /§ 4 Abs\. 1 Nr\. 3, Abs\. 2 CO2KostAufG.*11\.12\.2026/)
 })
 
 test('Stichtag co2.price-ets: nach Rechnungsjahr der Durchschnitt des Vorjahres (§ 3 Abs. 4 Nr. 4 b, § 4 Abs. 3; DEHSt)', () => {
   const log = createLawLog()
-  assert.deepEqual(['2023-03-01', '2024-03-01', '2025-03-01', '2026-03-01', '2027-03-01'].map((d) => lawOverridable(co2PriceEts, { date: d }, log)), [80.4, 83.68, 65.01, 73.86, null])
+  assert.deepEqual(['2023-03-01', '2024-03-01', '2025-03-01', '2026-03-01', '2027-01-01', '2027-12-31', '2028-01-01'].map((d) => lawOverridable(co2PriceEts, { date: d }, log)), [80.4, 83.68, 65.01, 73.86, 80.63, 80.63, null])
   assert.equal(coversDate(co2PriceEts, '2022-06-30'), false)
 })
 

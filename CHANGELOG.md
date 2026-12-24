@@ -161,6 +161,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- CO₂-Preis für 2027: Das Umweltbundesamt hat ihn am 11.12.2026 veröffentlicht, 65,00 €/t für Lieferungen 2027 und
+  80,63 €/t bei Rechnungen aus 2027 für Wärme aus Anlagen im EU-Emissionshandel. Beide Werte sind jetzt hinterlegt, Sie
+  müssen sie nicht mehr selbst eintragen; ein eigener Eintrag für 2027 gilt nicht mehr. Mietfuchs prüft damit nur, ob die
+  CO₂-Kosten Ihrer Rechnungen stimmen können, an den Beträgen Ihrer Abrechnungen ändert sich nichts
+  ([#110](https://github.com/speedone/mietfuchs/issues/110)).
 - Schnellerer erster Start über eine langsame Verbindung, etwa am Handy im WLAN oder unterwegs über VPN: Mietfuchs
   schickt das Programm jetzt komprimiert. Bei 2 Mbit/s erscheint die Oberfläche beim ersten Öffnen nach rund 5 statt
   16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).

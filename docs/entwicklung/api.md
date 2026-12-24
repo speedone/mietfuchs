@@ -267,7 +267,7 @@ ein Fall zwei, sind es zwei Parameter). Entwurf: `2026-10-05-heizung-gesamt-desi
   seiner Fundstelle durch, legt bei Änderungen neue Fassungen an, trägt veröffentlichte Werte ein,
   sieht das BGBl. (HeizkostenV, CO2KostAufG, GModG, BetrKV, MessEV) und neue Urteile des VIII.
   Senats durch und setzt zuletzt `LAW_AS_OF`.
-- **Werte, die erst später veröffentlicht werden** (`co2.price` ab 2027, `co2.price-ets`) sind
+- **Werte, die erst später veröffentlicht werden** (`co2.price` und `co2.price-ets` ab 2028; für 2027 am 11.12.2026 veröffentlicht) sind
   `null` und `overridable`; nur `lawOverridable` fragt sie und liest einen Eintrag des Vermieters
   aus `law_overrides` (je Kalenderjahr, mit Quelle, [db/lawOverrides.ts](../../server/src/db/lawOverrides.ts)),
   protokolliert als `overridden` und genannt mit `law.value-overridden`. `law()` lehnt
