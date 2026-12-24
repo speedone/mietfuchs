@@ -9,7 +9,7 @@ import { readableMessage } from './api'
 
 // 'serviceStatement' und 'fuelInvoice': Messdienstabrechnung und Lieferantenrechnung (Heizung PR 20)
 // 'readingList': Ableseliste (#896), je Seite eine Anfrage, deshalb mit `page` und `pages`
-export type AiStep = 'extraction' | 'classification' | 'docType' | 'meterReading' | 'serviceStatement' | 'fuelInvoice' | 'readingList'
+export type AiStep = 'extraction' | 'classification' | 'docType' | 'meterReading' | 'serviceStatement' | 'fuelInvoice' | 'readingList' | 'vendorAddress'
 // 'thinking': ein Reasoning-Modell denkt vor der Antwort nach (nur OpenAI-kompatible Dienste)
 export type AiProgress = { step: AiStep; phase: 'waiting' | 'thinking' | 'writing'; chars?: number; page?: number; pages?: number }
 
@@ -146,6 +146,8 @@ export function progressText(progress: AiProgress | null): string {
       if (progress.phase === 'thinking' && progress.chars) return `Modell denkt nach (${progress.chars.toLocaleString('de-DE')} Zeichen) …`
       return page ? `Modell liest ${page}der Ableseliste …` : 'Modell liest die Ableseliste …'
     }
+    case 'vendorAddress':
+      return progress.phase === 'thinking' && progress.chars ? `Modell denkt nach (${progress.chars.toLocaleString('de-DE')} Zeichen) …` : 'Modell liest die Anschrift …'
     case 'serviceStatement':
     case 'fuelInvoice':
     case 'extraction':

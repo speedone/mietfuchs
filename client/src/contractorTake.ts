@@ -2,7 +2,7 @@
 // Ein möglicher Doppeleintrag (anderer Name, der dieselbe Firma sein kann) wird gezeigt und nie mit „Alle auswählen“
 // angekreuzt. Was ähnlich ist, sagt allein `contractorSimilarKey` (shared/contractors.ts).
 import { contractorKey, contractorProblem, contractorSimilarKey, type ContractorBatch } from '../../shared/contractors.ts'
-import { suggestedAddress, type AddressSuggestion, type ContractorInvoices, type FoundAddress } from '../../shared/contractorAddress.ts'
+import { suggestedAddress, suggestionText, type AddressSuggestion, type ContractorInvoices, type FoundAddress } from '../../shared/contractorAddress.ts'
 import type { Contractor, ContractorList } from '../../shared/types.ts'
 import type { SelectionState } from './inboxSelection'
 import { andList } from '../../shared/wording.ts'
@@ -34,9 +34,16 @@ export function addressRows(list: ContractorList, invoices: readonly ContractorI
 // ---------- Anschriften ----------
 
 export type RowAddress = AddressSuggestion & { ai?: { issuer: string | null; image: boolean } }
+// Woher der Vorschlag kommt. Bei der KI auch, wen sie als Aussteller gelesen hat, wenn der Name ein anderer ist
+export function sourceText(name: string, a: RowAddress): string {
+  if (!a.ai) return suggestionText(a)
+  const other = a.ai.issuer !== null && contractorSimilarKey(a.ai.issuer) !== contractorSimilarKey(name) ? ` Als Aussteller steht dort „${a.ai.issuer}“.` : ''
+  return `Von der KI gelesen, bitte mit der Rechnung vergleichen.${other}${a.ai.image ? ' Gelesen aus einem Bild, deshalb konnte Mietfuchs die Angabe nicht am Text prüfen.' : ''}`
+}
 // Je Zeile der Vorschlag: aus den XML-Dateien des Servers und den PDFs, die der Browser inzwischen gelesen hat
-export function addressesOf(invoices: readonly ContractorInvoices[], fromPdf: Readonly<Record<string, FoundAddress | null>>): Map<string, RowAddress> {
-  const out = new Map<string, RowAddress>()
+export function addressesOf(invoices: readonly ContractorInvoices[], fromPdf: Readonly<Record<string, FoundAddress | null>>, fromAi: Readonly<Record<string, RowAddress>> = {}): Map<string, RowAddress> {
+  // Was eine E-Rechnung nennt, geht vor
+  const out = new Map<string, RowAddress>(Object.entries(fromAi))
   for (const i of invoices) {
     const s = suggestedAddress([...i.addresses, ...i.pdfs.flatMap((p) => { const f = fromPdf[p.file]; return f ? [f] : [] })])
     if (s) out.set(i.key, s)

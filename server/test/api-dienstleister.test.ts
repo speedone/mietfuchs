@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Contractor, ContractorList, CostItem, Damage, FiledLetterRef, Property, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import type { SearchResponse } from '../../shared/search.ts'
-import { errorFrom, startServerIn, type Server } from '../testing/api.ts'
+import { chatRequests, errorFrom, LONG_TEXT, PDF, startServerIn, withOllama, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 import { invoice, xmlOf } from '../testing/eInvoiceXml.ts'
 import { suggestedAddress, type ContractorInvoices } from '../../shared/contractorAddress.ts'
@@ -243,4 +243,30 @@ test('#1277 Anschrift aus vorhandenen E-Rechnungen: je Name, ohne etwas zu speic
     await s.stop()
     fs.rmSync(dataDir, { recursive: true, force: true })
   }
+})
+
+test('#1277 Anschrift per KI: nur zum gespeicherten Beleg, schreibt nichts, Empfänger und Erfundenes fallen weg, Fehler mit Grund', async () => {
+  await withOllama(async (s, ollama) => {
+    const fd = new FormData()
+    fd.append('file', new Blob([PDF], { type: 'application/pdf' }), 'rechnung.pdf')
+    const { file } = await (await fetch(`${s.base}/api/upload`, { method: 'POST', body: fd })).json() as { file: string }
+    const journal = (await journalOf(s)).length
+    const read = (pdfText: string, existingFile = file) => {
+      const body = new FormData()
+      body.append('existingFile', existingFile)
+      body.append('pdfText', pdfText)
+      return fetch(`${s.base}/api/contractors/read-address`, { method: 'POST', body })
+    }
+    assert.equal(chatRequests(ollama).length, 0, 'gefragt wird erst auf Knopfdruck')
+    const good = await (await read(`Glas Klar GmbH, Neuweg 2, 01067 Dresden. ${LONG_TEXT}`)).json() as { address: string | null }
+    assert.equal(good.address, 'Neuweg 2, 01067 Dresden')
+    const invented = await (await read(LONG_TEXT)).json() as { address: string | null; reason: string }
+    assert.deepEqual([invented.address, invented.reason], [null, 'Die gelesene Anschrift steht so nicht auf der Rechnung.'])
+    assert.equal((await read(LONG_TEXT, 'fehlt.pdf')).status, 400)
+    assert.equal((await journalOf(s)).length, journal, 'Lesen schreibt nichts')
+    await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ ollamaUrl: 'http://127.0.0.1:9', ollamaModel: 'test' }) })
+    const failed = await read(LONG_TEXT)
+    assert.equal(failed.status, 502)
+    assert.equal((await failed.json() as { reason: string }).reason, 'unreachable')
+  })
 })

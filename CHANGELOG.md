@@ -12,6 +12,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Schäden und Rechnungen stehen, in einem Schritt, den der Verlauf auch als Ganzes zurücknimmt. Was dieselbe Firma in anderer
   Schreibweise sein kann, etwa „Müller GmbH“ und „Fa. Mueller“, zeigt Mietfuchs als möglichen Doppeleintrag und überlässt
   Ihnen die Entscheidung ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
+- Fehlende Anschriften mit KI lesen: Auf Knopfdruck liest eine eingerichtete KI für die angekreuzten Dienstleister die
+  Anschrift aus der jüngsten Rechnung. Was nicht auf der Rechnung steht oder dem Empfänger gehört, verwirft Mietfuchs; bei
+  Foto und Scan sagt es, dass Sie selbst vergleichen müssen ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
 - Anschrift aus E-Rechnungen: Beim Übernehmen, mit „Anschriften ergänzen …“ und am einzelnen Dienstleister schlägt Mietfuchs
   die Anschrift vor, die in vorhandenen E-Rechnungen steht, ohne KI. Nennen mehrere Rechnungen verschiedene, ist es die der
   jüngsten, und Mietfuchs sagt es. Was schon eingetragen ist, bleibt ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).

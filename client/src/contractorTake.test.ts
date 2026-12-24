@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Contractor, ContractorList } from '../../shared/types.ts'
-import { addressesOf, addressIn, addressRows, doubtNote, doubtText, fillTargets, isDoubtful, plainKeys, takeBody, takeRows, takeState, toggleAll } from './contractorTake'
+import { addressesOf, addressIn, addressRows, doubtNote, doubtText, fillTargets, isDoubtful, plainKeys, sourceText, takeBody, takeRows, takeState, toggleAll } from './contractorTake'
 
 const contractor = (id: string, name: string, over: Partial<Contractor> = {}): Contractor =>
   ({ id, name, trade: null, contactPerson: null, address: null, phone: null, emergencyPhone: null, email: null, customerNumber: null, note: null, ...over })
@@ -54,4 +54,13 @@ test('#1277 Anschrift: Vorschlag aus XML und PDF, Getipptes geht vor; ergänzt w
   const missing = addressRows(full, invoices)
   expect(plainKeys(missing, () => '')).toEqual([])
   expect(takeBody(missing, new Set(['müller gmbh']), () => ' ', {})).toHaveProperty('problems')
+})
+
+test('#1277 KI-Vorschlag: E-Rechnung geht vor; ein anderer Aussteller und ein Bild werden genannt', () => {
+  const ai = { address: 'KI-Weg 1, 33333 Ort', date: null, file: 'k.pdf', other: null, ai: { issuer: 'Ganz Anders AG', image: true } }
+  const xml = [{ key: 'klar', name: 'Klar', contractorId: null, addresses: [{ address: 'Neuweg 2', date: '2025-01-01', file: 'a.xml' }], pdfs: [], receipt: null }]
+  expect(addressesOf(xml, {}, { klar: ai }).get('klar')?.address).toBe('Neuweg 2')
+  expect(addressesOf([], {}, { klar: ai }).get('klar')).toBe(ai)
+  expect(sourceText('Klar', ai)).toMatch(/bitte mit der Rechnung vergleichen\. Als Aussteller steht dort „Ganz Anders AG“\. Gelesen aus einem Bild/)
+  expect(sourceText('Fa. Ganz Anders', { ...ai, ai: { issuer: 'Ganz Anders AG', image: false } })).toBe('Von der KI gelesen, bitte mit der Rechnung vergleichen.')
 })

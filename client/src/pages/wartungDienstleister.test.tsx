@@ -13,16 +13,22 @@ const C: Contractor = { id: 'c1', name: 'Sanitär Muster', trade: 'Sanitär', co
 const damage: Damage = { id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: null, title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', contractor: 'Sanitär Muster' }
 let list: { contractors: Contractor[]; suggestions: string[]; vendors?: string[] }
 let invoices: unknown[]
+let aiAsked: string[]
+let aiReply: () => Response
 let batchReply: (() => Response) | null
 let sent: { url: string; method: string; body: unknown }[]
 beforeEach(() => {
   sent = []
   batchReply = null
+  aiAsked = []
+  aiReply = () => new Response('{}', { status: 500 })
   invoices = []
   list = { contractors: [C], suggestions: ['Stadtwerke'] }
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
+    if (url === '/api/contractors/read-address') { aiAsked.push(String((init?.body as FormData).get('existingFile'))); return aiReply() }
+    if (url.startsWith('/uploads/')) return new Response(new Blob(['x'], { type: 'image/jpeg' }))
     if (method !== 'GET') { const body = JSON.parse(String(init?.body ?? 'null')); sent.push({ url, method, body }); if (url.endsWith('/batch')) return batchReply?.() ?? json({ created: body.create.length, filled: body.fill.length, sentence: '2 Dienstleister angelegt.' }); return json({ ...C, ...body, id: 'neu' }) }
     if (url === '/api/contractors/invoices') return json(invoices)
     if (url.startsWith('/api/contractors')) return json(list)
@@ -177,4 +183,26 @@ test('#1277 „Anschriften ergänzen …“ nur bei Dienstleistern ohne Anschrif
   fireEvent.click(await within(e).findByRole('button', { name: /^Eintragen/ }))
   expect((within(e).getByRole('textbox', { name: 'Anschrift' }) as HTMLInputElement).value).toBe('Neuweg 2, 01067 Dresden')
   expect(within(e).queryByRole('button', { name: /^Eintragen/ })).toBeNull()
+})
+
+test('#1277 KI nur auf Knopfdruck und nur für Angekreuzte; der Vorschlag steht im Feld, ein Fehler nennt den Grund', async () => {
+  list = { contractors: [], suggestions: ['Foto Eins', 'Foto Zwei'], vendors: [] }
+  invoices = ['Foto Eins', 'Foto Zwei'].map((name, i) => ({ key: name.toLowerCase(), name, contractorId: null, addresses: [], pdfs: [], receipt: { file: `f${i}.jpg`, date: '2025-01-02', mimeType: 'image/jpeg' } }))
+  const answer = (v: unknown, status = 200) => () => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
+  aiReply = answer({ error: 'nicht bestätigt', reason: 'consent', kept: true, file: 'f0.jpg', service: 'Dienst X' }, 502)
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehrere übernehmen …' }))
+  const d = await screen.findByRole('dialog', { name: 'Mehrere übernehmen' })
+  const button = await within(d).findByRole('button', { name: /^Fehlende Anschriften mit KI lesen/ }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.click(within(d).getByRole('checkbox', { name: 'Foto Eins' }))
+  expect(aiAsked).toEqual([])
+  fireEvent.click(within(d).getByRole('button', { name: 'Fehlende Anschriften mit KI lesen (1)' }))
+  await within(d).findByText(/Übermittlung an Dienst X ist noch nicht bestätigt/)
+  aiReply = answer({ address: 'Neuweg 2, 01067 Dresden', issuer: 'Foto Eins', image: true, reason: null })
+  fireEvent.click(within(d).getByRole('button', { name: 'Fehlende Anschriften mit KI lesen (1)' }))
+  await within(d).findByText(/Von der KI gelesen, bitte mit der Rechnung vergleichen/)
+  expect((within(d).getByRole('textbox', { name: 'Anschrift von Foto Eins' }) as HTMLInputElement).value).toBe('Neuweg 2, 01067 Dresden')
+  expect(aiAsked).toEqual(['f0.jpg', 'f0.jpg'])
+  expect(sent).toHaveLength(0)
 })

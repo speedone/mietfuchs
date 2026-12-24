@@ -21,10 +21,21 @@ export const INVOICES_PER_NAME = 5
 const compareDate = (a: string | null, b: string | null): number => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? 1 : -1)
 export const newestFirst = <T extends { date: string | null }>(list: readonly T[]): T[] => [...list].sort((a, b) => compareDate(a.date, b.date))
 
-// Dieselbe Anschrift, anders geschrieben: „Hauptstr. 7“ und „Hauptstraße 7“, mit und ohne Komma
+// Dieselbe Anschrift, anders geschrieben: „Hauptstr. 7“ und „Hauptstraße 7“, mit und ohne Komma. Zwischen zwei Zahlen bleibt
+// ein Leerzeichen, sonst ergäben „Weg 1, 20095 …“ und „Weg 12, 0095 …“ dasselbe.
 export const addressKey = (address: string): string => address.normalize('NFC').toLowerCase()
   .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
-  .replace(/str(?:asse|\.|(?=\s*\d))/g, 'str').replace(/[^\p{L}\p{N}]/gu, '')
+  .replace(/str(?:asse|\.|(?=\s*\d))/g, 'str').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/(?<!\d) | (?!\d)/g, '')
+// Ob ein Text die Angabe nennt: ganze Zahlen, „Weg 1“ steht nicht in „Weg 12“
+export function mentions(textKey: string, part: string): boolean {
+  const key = addressKey(part)
+  if (key === '') return false
+  const digit = (c: string | undefined) => c !== undefined && /\d/.test(c)
+  for (let i = textKey.indexOf(key); i !== -1; i = textKey.indexOf(key, i + 1)) {
+    if (!(digit(key[0]) && digit(textKey[i - 1])) && !(digit(key.at(-1)) && digit(textKey[i + key.length]))) return true
+  }
+  return false
+}
 
 export type AddressSuggestion = { address: string; date: string | null; file: string; other: { address: string; date: string | null } | null }
 export function suggestedAddress(found: readonly FoundAddress[]): AddressSuggestion | null {

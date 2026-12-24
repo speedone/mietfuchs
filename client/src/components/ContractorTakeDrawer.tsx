@@ -3,12 +3,12 @@
 // und nur, was angekreuzt ist. Logik in contractorTake.ts.
 import { useMemo, useState } from 'react'
 import type { ContractorBatchResult } from '../../../shared/contractors.ts'
-import { suggestionText } from '../../../shared/contractorAddress.ts'
 import type { ContractorList } from '../../../shared/types.ts'
 import { api, ApiError, errorText } from '../api'
-import { addressesOf, addressIn, addressRows, chosenText, doubtNote, doubtText, fillTargets, isDoubtful, plainKeys, SOURCE_TEXT, takeBody, takeRows, takeState, toggleAll, UNDO_TEXT } from '../contractorTake'
+import { addressesOf, addressIn, addressRows, chosenText, doubtNote, doubtText, fillTargets, isDoubtful, plainKeys, SOURCE_TEXT, sourceText, type RowAddress, takeBody, takeRows, takeState, toggleAll, UNDO_TEXT } from '../contractorTake'
 import { useInvoiceAddresses } from '../useInvoiceAddresses'
 import { useSaving } from '../useSaving'
+import AddressAiReader from './AddressAiReader'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
@@ -27,7 +27,10 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
 }) {
   const { state, retry, reload, invoices, fromPdf, pending } = useInvoiceAddresses()
   const rows = useMemo(() => (mode === 'names' ? takeRows(list) : addressRows(list, invoices)), [mode, list, invoices])
-  const found = useMemo(() => addressesOf(invoices, fromPdf), [invoices, fromPdf])
+  const [fromAi, setFromAi] = useState<Record<string, RowAddress>>({})
+  const [aiNotes, setAiNotes] = useState<Record<string, string>>({})
+  const [aiBusy, setAiBusy] = useState(false)
+  const found = useMemo(() => addressesOf(invoices, fromPdf, fromAi), [invoices, fromPdf, fromAi])
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [targets, setTargets] = useState<Record<string, string>>({})
@@ -41,10 +44,12 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
   const toggle = (key: string) => setPicked((now) => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next })
   // Solange gelesen wird, kann sich ein Vorschlag noch ändern; gespeichert wird nur, was zu sehen war
   const reading = state.phase === 'loading' || pending > 0
-  const blocked = saving.busy || reading
+  const blocked = saving.busy || reading || aiBusy
+  const receipts = new Map(invoices.flatMap((i) => (i.receipt ? [[i.key, i.receipt] as const] : [])))
+  const unread = reading ? [] : rows.flatMap((r) => { const receipt = receipts.get(r.key); return receipt && address(r.key).trim() === '' ? [{ key: r.key, name: r.name, ...receipt }] : [] })
 
   async function submit() {
-    if (reading) return
+    if (reading || aiBusy) return
     const result = takeBody(rows, chosen, address, targets)
     if ('problems' in result) { errors.show(result.problems.join(' ')); return }
     try {
@@ -59,12 +64,13 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
 
   return (
     <Drawer open title={mode === 'names' ? 'Mehrere übernehmen' : 'Anschriften ergänzen'} width={860} onClose={onClose} value={{ chosen: [...chosen].sort(), typed, targets }} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
-      actions={<button type="button" className="btn" disabled={blocked} aria-describedby={reading ? 'contractor-take-why' : undefined} onClick={() => void saving.run(submit)}>Speichern</button>}>
+      actions={<button type="button" className="btn" disabled={blocked} aria-describedby={reading || aiBusy ? 'contractor-take-why' : undefined} onClick={() => void saving.run(submit)}>Speichern</button>}>
       <p>
         {mode === 'names' ? 'Kreuzen Sie an, wen Sie ins Verzeichnis übernehmen möchten.' : 'Diese Dienstleister haben noch keine Anschrift. Kreuzen Sie an, bei wem Sie eine ergänzen möchten.'}{' '}
         Mietfuchs schlägt Anschriften aus E-Rechnungen vor; bitte prüfen Sie sie. Was im Verzeichnis schon eingetragen ist, bleibt, wie es ist.
       </p>
       {reading && <p id="contractor-take-why" className="muted" role="status">{`Mietfuchs sucht Anschriften in E-Rechnungen${pending > 0 ? `, noch ${pending.toLocaleString('de-DE')}` : ''} …`}</p>}
+      {!reading && aiBusy && <p id="contractor-take-why" className="muted" role="status">Speichern können Sie, sobald die KI fertig ist oder Sie das Lesen abbrechen.</p>}
       {state.phase === 'failed' && <NoticeBox level="warning" title="Anschriften nicht geladen" action={state.message} fix={{ label: 'Erneut versuchen', onClick: retry }} />}
       {rows.length === 0 && state.phase === 'ready' && <p>Zu keinem dieser Dienstleister gibt es eine Rechnung in Mietfuchs. Tragen Sie die Anschrift mit „Bearbeiten“ ein.</p>}
       {rows.length > 0 && (
@@ -91,7 +97,13 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
                     <td data-label="Steht an">{SOURCE_TEXT[r.source]}</td>
                     <td data-label="Anschrift">
                       <input aria-label={`Anschrift von ${r.name}`} value={address(r.key)} placeholder="Straße 1, 12345 Ort" onChange={(e) => setTyped((now) => ({ ...now, [r.key]: e.target.value }))} />
-                      {suggestion && typed[r.key] === undefined && <p className="muted m-0">{suggestionText(suggestion)}</p>}
+                      {suggestion && address(r.key) === suggestion.address && (
+                        <p className="muted m-0">
+                          {sourceText(r.name, suggestion)}{' '}
+                          <a href={`/uploads/${encodeURIComponent(suggestion.file)}`} target="_blank" rel="noopener">Rechnung öffnen<span className="sr-only">{`: ${r.name}`}</span></a>
+                        </p>
+                      )}
+                      {!suggestion && aiNotes[r.key] && <p className="muted m-0">{aiNotes[r.key]}</p>}
                     </td>
                   </tr>
                 )
@@ -99,6 +111,15 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
             </tbody>
           </Table>
           <p className="muted" role="status">{chosenText(chosen.size)}.</p>
+          {(unread.length > 0 || aiBusy) && (
+            <AddressAiReader targets={unread.filter((u) => chosen.has(u.key))} disabled={saving.busy} onBusy={setAiBusy} onFound={(key, result) => {
+              if (typeof result === 'string') { setAiNotes((now) => ({ ...now, [key]: result })); return }
+              const { issuer, image, ...rest } = result
+              setFromAi((now) => ({ ...now, [key]: { ...rest, other: null, ai: { issuer, image } } }))
+              // Ein geleertes Feld gilt als leer; sonst bliebe der Vorschlag unsichtbar
+              setTyped(({ [key]: _cleared, ...others }) => others)
+            }} />
+          )}
         </div>
       )}
     </Drawer>

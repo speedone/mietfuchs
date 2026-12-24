@@ -167,6 +167,7 @@ import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetterTemplates, listTenantNames, SameLetterQuestion, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
+import { extractVendorAddress } from './extractVendorAddress.ts'
 import { contractorInvoices, sellerAddressOf } from './contractorInvoices.ts'
 import { insertContractor, invoiceNumbersOfWork, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor, writeContractorBatch } from './db/contractors.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
@@ -2660,6 +2661,23 @@ app.get('/api/contractors/invoices', async (_req, res) => {
 // Das XML einer E-Rechnung aus einem PDF, das der Browser gelesen hat: nur die Anschrift des Verkäufers daraus.
 app.post('/api/contractors/e-invoice-address', eInvoiceXmlUpload.single('eInvoiceXml'), inRequest, (req, res) => {
   res.json({ found: req.file ? sellerAddressOf(req.file.buffer) : null })
+})
+// Die Anschrift eines Rechnungsstellers per KI (#1277), nur auf Knopfdruck. Der Beleg liegt schon da (`existingFile`), Text und
+// Seitenbilder liest der Browser; geschrieben wird nichts. Regeln in extractVendorAddress.ts.
+app.post('/api/contractors/read-address', upload.fields([{ name: 'pages', maxCount: MAX_PAGES }]), checkPageSizes, inRequest, async (req: Request, res: Response) => {
+  const file = await documentOf(req, res)
+  if (!file) return
+  const own = await readData(async (db) => {
+    const { properties } = await readStock(db)
+    return [effectiveSettings().landlordAddress, ...properties.flatMap((p) => [p.address, p.landlordAddress])].filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+  })
+  const answer = aiResponse(req, res)
+  const { signal, stats, onProgress } = answer
+  try {
+    answer.done({ ...await extractVendorAddress(file.path, file.mimetype, effectiveSettings(), { ...aiInput(req), own, signal, stats, onProgress }), stats })
+  } catch (err) {
+    answer.fail(failureOf(file, err, stats))
+  }
 })
 app.put('/api/contractors/:id', async (req, res) => {
   const updated = await writeData((db) => db.transaction((tx) => updateContractor(tx, req.params.id, bodyObject(req))))

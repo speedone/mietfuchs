@@ -154,7 +154,8 @@ zugestimmt haben:
    wie OpenAI, IONOS, Mistral oder Ollama Cloud eintragen und die Übermittlung ausdrücklich
    bestätigen, schickt Mietfuchs die Belege, die Sie auswerten lassen, an diesen Dienst, bei einer Mehrfachauswahl im Eingang
    alle ausgewählten. Dasselbe gilt für Ableselisten, die Sie auf der Seite Zähler unter „Aus PDF oder Bild lesen (KI)“
-   einlesen: Ihr Text und die Seitenbilder gehen dorthin. Belege
+   einlesen: Ihr Text und die Seitenbilder gehen dorthin. Ebenso für Rechnungen, aus denen Sie im Reiter „Dienstleister“
+   mit „Fehlende Anschriften mit KI lesen“ die Anschrift lesen lassen. Belege
    enthalten oft personenbezogene Daten, etwa Namen und Anschriften von Mietern, Ableselisten Zählernummern und mitunter Wohnungen oder Namen. Verantwortlich für
    diese Übermittlung sind Sie als Vermieter; dafür brauchen Sie in der Regel einen Vertrag zur
    Auftragsverarbeitung mit dem Anbieter. Es gelten die Bedingungen des gewählten Anbieters. Ohne
