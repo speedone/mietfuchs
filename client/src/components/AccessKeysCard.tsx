@@ -5,10 +5,13 @@
 // und der Schlüssel wäre verloren. Bis „Fertig“ fragt auch ein Seitenwechsel nach.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AccessKeyCreated, AccessKeyInfo, AccessKeyList } from '../../../shared/accessKeys.ts'
+import { API_DOCS_URL, API_PRIVACY_URL } from '../../../shared/support.ts'
 import {
-  AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, BANK_TEXT, EMPTY_KEY_FORM, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, NAMES_TEXT, ONCE_TEXT, READ_TEXT, REVOKE_TEXT, scopeLine, usageLine, type KeyField, type KeyForm,
+  AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, REVOKE_TEXT, scopeLine, usageLine, type KeyField, type KeyForm,
 } from '../accessKeysView'
+import { useAccess } from '../access'
 import { api, errorText } from '../api'
+import { reachOf } from '../calendarView'
 import { copyText } from '../copyText'
 import { useRefocus } from '../focus'
 import { useOpenForm, useProperty } from '../property'
@@ -24,10 +27,9 @@ import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import { useConfirm, useToast } from './feedback'
 
-const DOCS_URL = 'https://github.com/speedone/mietfuchs/blob/main/docs/schnittstelle.md'
-
 export default function AccessKeysCard() {
   const { properties } = useProperty()
+  const access = useAccess()
   const [list, setList] = useState<AccessKeyList | null>(null)
   const [form, setForm] = useState<KeyForm | null>(null)
   const [created, setCreated] = useState<AccessKeyCreated | null>(null)
@@ -37,7 +39,7 @@ export default function AccessKeysCard() {
   const toast = useToast()
   const keyBox = useRef<HTMLDivElement>(null)
   const { ref: card, refocus } = useRefocus<HTMLElement>()
-  useOpenForm(created !== null)
+  useOpenForm(created !== null, LEAVE_KEY)
   useEffect(() => { if (created) keyBox.current?.focus() }, [created])
 
   const loader = useCallback(async (signal: AbortSignal) => {
@@ -55,10 +57,10 @@ export default function AccessKeysCard() {
     setForm((f) => (f ? { ...f, ...next } : f))
   }
   const submit = (f: KeyForm) => saving.run(async () => {
-    const problems = keyProblems(f, localToday())
-    if (problems.length > 0) return errors.report(problems)
+    const problems = keyProblems(f, localToday(), list?.keys.map((k) => k.name))
+    if (problems.length > 0 || f.kind === '') return errors.report(problems)
     try {
-      const answer = await api<AccessKeyCreated>('/api/access-keys', { method: 'POST', body: JSON.stringify(keyInput(f)) })
+      const answer = await api<AccessKeyCreated>('/api/access-keys', { method: 'POST', body: JSON.stringify(keyInput({ ...f, kind: f.kind })) })
       setForm(null)
       setCreated(answer)
     } catch (e) {
@@ -89,15 +91,16 @@ export default function AccessKeysCard() {
   }
 
   const refusal = list?.createRefusal ?? null
-  const keys = list?.keys ?? []
+  // Der neueste oben
+  const keys = [...(list?.keys ?? [])].reverse()
   const address = `${window.location.origin}/api/v1`
   return (
     <Card ref={card} title={<>Zugänge für andere Programme <span className="badge">Vorschau</span></>}
       aside={list !== null && refusal === null && created === null && <button type="button" className="btn small secondary" onClick={open}>+ Zugang anlegen</button>}>
       <p tabIndex={-1} data-jump-focus="">{INTRO_TEXT}</p>
       <p className="muted">
-        Als Vorschau kann sich die Schnittstelle mit jeder Version noch ändern.{' '}
-        <a href={DOCS_URL} target="_blank" rel="noreferrer">Anleitung zur Schnittstelle</a>
+        {PREVIEW_TEXT}{' '}
+        <a href={API_DOCS_URL} target="_blank" rel="noreferrer">Anleitung zur Schnittstelle</a>
       </p>
       {created && (
         <div ref={keyBox} tabIndex={-1} role="group" aria-label={`Schlüssel für ${created.entry.name}`} className="stack border-y border-line py-4" data-new-key="">
@@ -107,16 +110,21 @@ export default function AccessKeysCard() {
             <code className="min-w-0 break-all select-all">{created.key}</code>
             <button type="button" className="btn" onClick={() => void copy(created.key, 'Schlüssel')}>Schlüssel kopieren</button>
           </div>
-          <div className="row">
-            <span className="min-w-0">Adresse der Schnittstelle: <code className="break-all">{address}</code></span>
-            <button type="button" className="btn ghost" onClick={() => void copy(address, 'Adresse')}>Adresse kopieren</button>
-          </div>
           <div className="row"><button type="button" className="btn secondary" onClick={done}>Fertig</button></div>
         </div>
       )}
       <LoadGate state={state} retry={retry} what="die Zugänge">
         {list?.problem && <NoticeBox level="warning" title="Zugänge nicht lesbar">{list.problem}</NoticeBox>}
         {refusal !== null && <p className="muted">{refusal}</p>}
+        {keys.length > 0 && (
+          <div>
+            <div className="row">
+              <span className="min-w-0">Adresse der Schnittstelle: <code className="break-all">{address}</code></span>
+              <button type="button" className="btn small ghost" onClick={() => void copy(address, 'Adresse')}>Adresse kopieren</button>
+            </div>
+            <p className="muted">{apiReachText(reachOf(access?.info ?? null, window.location.origin))}</p>
+          </div>
+        )}
         {keys.length > 0 ? (
           <ul className="stack list-none m-0 p-0">
             {keys.map((k) => (
@@ -130,7 +138,8 @@ export default function AccessKeysCard() {
               </li>
             ))}
           </ul>
-        ) : refusal === null && <EmptyState>Noch kein Programm hat Zugang zu Ihren Daten.</EmptyState>}
+        ) : refusal === null && !list?.problem && <EmptyState>{EMPTY_TEXT}</EmptyState>}
+        {keys.length > 0 && created === null && <p className="muted">{LOST_TEXT}</p>}
       </LoadGate>
 
       <Drawer open={form !== null} title="Zugang anlegen" value={form} busy={saving.busy} errors={errors} onClose={() => setForm(null)}
@@ -141,12 +150,13 @@ export default function AccessKeysCard() {
             <Field label="Name" required width="l" hint="Woran Sie ihn wiedererkennen, etwa der Name des Programms." {...errors.field('name')}>
               <input value={form.name} autoComplete="off" onChange={(e) => change({ name: e.target.value }, 'name')} />
             </Field>
-            <Field label="Wer benutzt den Zugang?">
-              <select value={form.kind} onChange={(e) => change({ kind: e.target.value === 'ai' ? 'ai' : 'program' })}>
+            <Field label="Wer benutzt den Zugang?" required {...errors.field('kind')}>
+              <select value={form.kind} onChange={(e) => change({ kind: e.target.value === 'ai' ? 'ai' : e.target.value === 'program' ? 'program' : '' }, 'kind')}>
+                <option value="">Bitte wählen</option>
                 {(['program', 'ai'] as const).map((k) => <option key={k} value={k}>{KIND_LABELS[k]}</option>)}
               </select>
             </Field>
-            {form.kind === 'ai' && <NoticeBox level="warning" title={AI_TITLE}><p>{AI_TEXT}</p></NoticeBox>}
+            {form.kind === 'ai' && <NoticeBox level="warning" title={AI_TITLE}><p>{AI_TEXT}</p><p><a href={API_PRIVACY_URL} target="_blank" rel="noreferrer">Mehr in der Datenschutzerklärung</a></p></NoticeBox>}
             <fieldset className="field-group">
               <legend className="field-legend">Was darf er lesen?</legend>
               <p>{READ_TEXT}</p>
@@ -168,6 +178,7 @@ export default function AccessKeysCard() {
             {form.scope === 'some' && (
               <fieldset className="field-group" id={errors.field('properties').id} tabIndex={-1}>
                 <legend className="field-legend">Ausgewählte Objekte</legend>
+                {errors.field('properties').error && <FieldMessage className="inline-message" error={errors.field('properties').error ?? ''} />}
                 {properties.map((p) => (
                   <label key={p.id} className="checkline">
                     <input type="checkbox" checked={form.properties.includes(p.id)}
@@ -175,7 +186,6 @@ export default function AccessKeysCard() {
                     <span>{p.name || 'Ohne Namen'}</span>
                   </label>
                 ))}
-                {errors.field('properties').error && <FieldMessage className="inline-message" error={errors.field('properties').error ?? ''} />}
               </fieldset>
             )}
             <Field label="Gilt bis" hint="Leer lassen, wenn der Zugang nicht ablaufen soll." {...errors.field('expiresOn')}>

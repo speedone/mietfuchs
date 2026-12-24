@@ -343,3 +343,40 @@ test('Wächter: /api/v1 schreibt nichts und kennt nur GET', () => {
     for (const [, from] of code.matchAll(/^import (?!type\b)[^\n]*from '(\.\.\/db\/[^']+|\.\.\/dataAccess\.ts)'/gm)) assert.fail(`${file} liest ${from} an der Quelle vorbei`)
   }
 })
+
+// Bedienprüfung M1: Ein laufendes Jahr ohne Kosten las sich als fertige Abrechnung mit einem Guthaben in Höhe aller Vorauszahlungen
+test('Schnittstelle: Was noch kein Ergebnis hat, ist ein Entwurf mit Grund, eine abgeschlossene Abrechnung nie', async () => {
+  const s = await startFixture('0.28.0')
+  try {
+    const { key } = await createKey(s)
+    const standOf = async (propertyId: string, period: string) => {
+      const res = await call(s, key, `/properties/${propertyId}/settlements/${period}`)
+      assert.equal(res.status, 200, res.text)
+      const first = res.body.statements[0]
+      if (first) {
+        const one = await call(s, key, `/properties/${propertyId}/settlements/${period}/statements/${first.tenancyId}`)
+        assert.deepEqual([one.body.draft, one.body.draftReasons], [res.body.draft, res.body.draftReasons], 'beide Aktionen sagen dasselbe')
+      }
+      return { ...res.body, closed: res.body.closed } as { draft: boolean, draftReasons: string[], closed: boolean, statements: { balanceCents: number }[] }
+    }
+    const kinds = new Set<string>()
+    for (const p of (await call(s, key, '/properties')).body.properties) {
+      const next = `${Number(p.currentPeriod.key.slice(0, 4)) + 1}${p.currentPeriod.key.slice(4)}`
+      for (const period of [p.currentPeriod.key, next]) {
+        const running = await standOf(p.id, period)
+        assert.equal(running.draft, true, period)
+        assert.ok(running.draftReasons.includes('running') && running.draftReasons.includes('noCosts'), `${period}: ${running.draftReasons.join()}`)
+      }
+      for (const year of [2022, 2023, 2024, 2025]) {
+        const stand = await standOf(p.id, `${year}${p.currentPeriod.key.slice(4)}`)
+        assert.equal(stand.draft, stand.draftReasons.length > 0)
+        assert.ok(!stand.draftReasons.includes('running'), String(year))
+        if (stand.closed) assert.deepEqual(stand.draftReasons, [])
+        kinds.add(stand.closed ? 'closed' : stand.draftReasons.join('+') || 'ready')
+      }
+    }
+    assert.ok(kinds.has('closed') && kinds.has('noCosts') && kinds.has('ready'), [...kinds].join(', '))
+  } finally {
+    await s.stop()
+  }
+})

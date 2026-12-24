@@ -17,10 +17,11 @@ import { chargeOf } from '../../../shared/vat.ts'
 import { NOTICE_KINDS } from '../calc.ts'
 import type { Stock } from '../db/read.ts'
 import { frozenExportable } from '../settlementExport.ts'
+import { isRunning, openCaveat } from '../tenantOverview.ts'
 import type { ActionSpec } from './define.ts'
 import type { LabelKind } from './keys.ts'
 import { safeBasis, safeCategory, safeKeyLabel, safeSteps } from './safeText.ts'
-import { getSettlement, getStatement, listProperties, listTenancies, listUnits } from './specs.ts'
+import { DraftReasonSchema, getSettlement, getStatement, listProperties, listTenancies, listUnits } from './specs.ts'
 
 export type ApiStock = { properties: Property[], units: Unit[], tenancies: Tenancy[], settings: Stock['settings'] }
 export type Source = {
@@ -124,36 +125,57 @@ const tenancies = action(listTenancies, async ({ propertyId }, caller, source) =
 
 // ---------- Abrechnung ----------
 
-type Stand = {
-  settlement: Pick<Settlement, 'statements' | 'landlord' | 'totalCostsCents'> & Partial<Pick<Settlement, 'undistributed' | 'notSettled' | 'separateHeating'>>
+type DraftReason = z.output<typeof DraftReasonSchema>
+type Figures = Pick<Settlement, 'statements' | 'landlord' | 'totalCostsCents'> & Partial<Pick<Settlement, 'undistributed' | 'notSettled' | 'separateHeating'>>
+export type Stand = {
+  settlement: Figures
   notices: Notice[]
-  head: { period: ReturnType<typeof settlementPeriod>, closed: boolean, draft: boolean }
+  head: { period: ReturnType<typeof settlementPeriod>, closed: boolean, draft: boolean, draftReasons: DraftReason[] }
   closedAt: string | null
   deadline: string
   tenant: Naming
   unitOf: (st: Statement) => { unitId: string | null, unitName: string | null }
+}
+// `costsRecorded`: ob Kosten erfasst sind, wenn die Summe es nicht sagt; sonst zählt, dass sie nicht 0 ist
+export type StandContext = { stock: ApiStock, propertyId: string, period: BillingPeriod, today: string, costsRecorded?: boolean }
+// Wann eine offene Abrechnung noch kein Ergebnis hat, entscheidet dieselbe Regel wie im Bericht „Ergebnis je Mieter“
+// (`openCaveat`), dazu wie auf der Seite Abrechnung: ohne Kosten nichts abzuschließen, mit Fehlern ein Entwurf. Hier alle
+// Gründe statt nur des ersten, für die Abrechnung des ganzen Objekts.
+function draftReasonsOf(s: Figures, notices: readonly Notice[], { period, today, costsRecorded = s.totalCostsCents !== 0 }: StandContext): DraftReason[] {
+  const undistributed = s.undistributed ?? []
+  const missesCosts = s.statements.some((st) => openCaveat({ state: { kind: 'draft' }, undistributed: undistributed.flatMap((u) => u.tenancyIds) }, st) === 'noCosts')
+  const found: Record<DraftReason, boolean> = {
+    running: isRunning(period.to, today), noCosts: !costsRecorded || missesCosts,
+    undistributed: undistributed.length > 0, errors: blockingErrors(notices).length > 0,
+  }
+  return DraftReasonSchema.options.filter((r) => found[r])
 }
 async function standOf(input: { propertyId: string, period: string }, caller: Caller, source: Source): Promise<Stand> {
   const stock = await source.stock()
   const property = propertyFor(stock, caller, input.propertyId)
   const resolved = resolvePeriodParam(rulesOf(property), input.period)
   if ('error' in resolved) throw new ApiProblem(resolved.status, resolved.error)
-  const answer = await source.settlement(property.id, resolved.period)
+  return standFrom(await source.settlement(property.id, resolved.period), { stock, propertyId: property.id, period: resolved.period, today: source.today() }, caller)
+}
+// Aus der Antwort einer Abrechnungsroute; die getrennte Heizkostenabrechnung hat dieselbe Form
+export function standFrom(answer: Record<string, unknown>, context: StandContext, caller: Caller): Stand {
+  const { stock, propertyId, period } = context
   // Ein festgeschriebener Stand ist, was eine frühere Version schrieb: Er wird wie beim Export geprüft, nicht behauptet
   const settlement = frozenExportable(answer)
   if (settlement === null) throw new ApiProblem(409, OLD_STAND)
   const list = <T>(key: keyof Settlement): T[] => (Array.isArray(answer[key]) ? answer[key] as T[] : [])
   const closed = answer.closed as Settlement['closed']
   const notices = list<Notice>('notices')
-  const own = tenanciesOf(stock, property.id)
+  const own = tenanciesOf(stock, propertyId)
   const extra = { undistributed: list<NonNullable<Settlement['undistributed']>[number]>('undistributed'), notSettled: list<NonNullable<Settlement['notSettled']>[number]>('notSettled'), separateHeating: list<NonNullable<Settlement['separateHeating']>[number]>('separateHeating') }
   // Ein festgeschriebener Stand kennt auch Mietverhältnisse und Einheiten, die es nicht mehr gibt
   const tenant = naming(caller, 'tenancy', [...own.map((t) => t.id), ...settlement.statements.map((s) => s.tenancyId), ...extra.notSettled.map((n) => n.tenancyId)])
   const unitIdOf = (st: Statement): string | null => (st as Partial<Statement>).unitId ?? own.find((t) => t.id === st.tenancyId)?.unitId ?? null
-  const unit = naming(caller, 'unit', [...unitsOf(stock, property.id).map((u) => u.id), ...settlement.statements.map(unitIdOf).filter((id) => id !== null)])
+  const unit = naming(caller, 'unit', [...unitsOf(stock, propertyId).map((u) => u.id), ...settlement.statements.map(unitIdOf).filter((id) => id !== null)])
+  const draftReasons = closed === null ? draftReasonsOf({ ...settlement, ...extra }, notices, context) : []
   return {
     settlement: { ...settlement, ...extra }, notices,
-    head: { period: settlementPeriod(resolved.period), closed: closed !== null, draft: closed === null && (blockingErrors(notices).length > 0 || extra.undistributed.length > 0) },
+    head: { period: settlementPeriod(period), closed: closed !== null, draft: draftReasons.length > 0, draftReasons },
     closedAt: closed?.closedAt ?? null, deadline: String(answer.deadline), tenant,
     unitOf: (st) => {
       const unitId = unitIdOf(st)

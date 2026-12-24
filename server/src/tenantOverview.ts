@@ -35,13 +35,16 @@ export type RowContext = { kind: OverviewKind; plantName: string | null; periodL
   // Abrechnung; ein eingefrorener Stand kennt die Angabe nicht und braucht sie nicht)
   undistributed?: readonly string[] }
 
+// Ist der Zeitraum noch nicht zu Ende (Ende am oder nach heute; auch einer, der erst beginnt)?
+export const isRunning = (periodEnd: string, today: string): boolean => periodEnd >= today
+
 // **Die eine Regel für Betriebs- und Heizkostenzeilen**: Eine OFFENE Abrechnung hat kein Ergebnis, solange ihr Zeitraum läuft (Ende
 // am oder nach heute) oder noch keine Kosten erfasst sind (Kosten 0 bei Vorauszahlungen über 0). Eine abgeschlossene nie.
 // #760: Nimmt ein Fehler Kosten aus der Verteilung, die das Mietverhältnis getragen hätte, ist sein Ergebnis unvollständig
 // wie auf der Seite Abrechnung („unvollständig“); es hat dann ebenso kein Ergebnis.
 export function openCaveat(ctx: Pick<RowContext, 'state' | 'today' | 'periodEnd' | 'caveat' | 'undistributed'>, st: Pick<StatementFields, 'totalShareCents' | 'prepaymentCents'> & Partial<Pick<StatementFields, 'tenancyId'>>): OverviewSettledRow['caveat'] {
   if (ctx.state.kind !== 'draft') return null
-  if (ctx.today !== undefined && ctx.periodEnd !== undefined && ctx.periodEnd >= ctx.today) return 'running'
+  if (ctx.today !== undefined && ctx.periodEnd !== undefined && isRunning(ctx.periodEnd, ctx.today)) return 'running'
   // Vor „keine Kosten“: Sind alle Kosten des Mieters nicht verteilt, stehen auch 0 € da, und der Grund ist der Fehler der Verteilung
   if (st.tenancyId !== undefined && (ctx.undistributed ?? []).includes(st.tenancyId)) return 'undistributed'
   if (st.totalShareCents === 0 && st.prepaymentCents > 0) return 'noCosts'

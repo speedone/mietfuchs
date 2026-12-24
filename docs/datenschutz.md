@@ -144,7 +144,8 @@ selbst nichts ins Internet, das andere Programm kann es aber tun: Bei einer KI g
 Sie dort gewählt haben. Verantwortlich für diese Weitergabe sind Sie als Vermieter; bei einem Dienst im Internet brauchen
 Sie dafür in der Regel einen Vertrag zur Auftragsverarbeitung mit dem Anbieter.
 
-Gespeichert sind in `schnittstelle.json` im Datenordner Name, Rechte, Objekte, die Zeit der letzten Nutzung und ein Hash des
+Gespeichert sind in `schnittstelle.json` im Datenordner Name, Art, Rechte und Objekte des Zugangs, wann er angelegt und zuletzt
+benutzt wurde, sein Ablaufdatum, welche neutrale Bezeichnung („Mieter A“) zu welcher Kennung gehört, und ein Hash des
 Schlüssels, nie der Schlüssel selbst. Die Datei geht nicht in Backups und Vorversionen ein. Mit „Widerrufen …“ gilt ein Zugang
 sofort nicht mehr; ein geändertes Passwort und „Auf allen Geräten abmelden“ lassen ihn gelten.
 

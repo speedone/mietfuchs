@@ -105,6 +105,8 @@ export const listTenancies = describeAction({
 
 // ---------- Abrechnung ----------
 export const CostKeySchema = z.enum(['area', 'persons', 'units', 'direct', 'meter', 'custom', 'external', 'amounts', 'heatingSystem', 'devices'])
+// Warum eine offene Abrechnung noch kein Ergebnis hat, das man verwenden darf
+export const DraftReasonSchema = z.enum(['running', 'noCosts', 'undistributed', 'errors'])
 export const RowKindSchema = z.enum(['co2Relief', 'fuelCarry', 'gmodgRelief', 'co2Refund'])
 export const NoticeLevelSchema = z.enum(['info', 'hint', 'warning', 'error'])
 export const LandlordReasonSchema = z.enum([
@@ -154,7 +156,9 @@ export const NoticeSchema = z.object({
 const stand = {
   period: PeriodSchema,
   closed: z.boolean().describe('true: abgeschlossen, die Zahlen sind der festgeschriebene Stand; false: heutige Berechnung'),
-  draft: z.boolean().describe('true: Es fehlen Angaben oder etwas ist falsch, die Zahlen sind vorläufig und nicht zum Versenden'),
+  draft: z.boolean().describe('true: Die Zahlen sind vorläufig, ein Guthaben oder eine Nachzahlung steht noch nicht fest; warum, sagt draftReasons. Bei closed immer false'),
+  draftReasons: z.array(DraftReasonSchema)
+    .describe('running: Der Zeitraum ist noch nicht zu Ende oder beginnt erst. noCosts: Es sind keine Kosten erfasst, insgesamt oder für einen Mieter mit Vorauszahlung. undistributed: Kosten lassen sich noch nicht verteilen. errors: Angaben widersprechen sich. Leer, wenn draft false ist'),
 }
 
 export const getSettlement = describeAction({

@@ -13,7 +13,11 @@ In Mietfuchs unter *Einstellungen → Zugang & Geräte*, Karte *Zugänge für an
 1. Name, Art (Programm oder KI), Rechte, Objekte und auf Wunsch ein Ablaufdatum wählen. Am Ablaufdatum selbst gilt der
    Zugang noch.
 2. Den Schlüssel kopieren. Mietfuchs zeigt ihn nur dieses eine Mal und speichert davon nur einen Hash.
+   Die Adresse steht danach über der Liste. Schlüssel verloren: Zugang widerrufen und einen neuen anlegen.
 3. Brauchst du den Zugang nicht mehr: *Widerrufen …*. Er gilt dann sofort nicht mehr.
+
+Im Programm für Windows und macOS legst du einen Zugang nur am Rechner selbst an; widerrufen kannst du ihn auch von einem
+anderen Gerät.
 
 Lege für jedes Programm einen eigenen Zugang an, dann kannst du einzeln widerrufen und siehst, wann welcher zuletzt
 benutzt wurde.
@@ -21,7 +25,7 @@ benutzt wurde.
 | Recht | Was das Programm damit liest |
 | --- | --- |
 | Lesen (immer) | Objekte, Wohnungen, Mietverhältnisse und Abrechnungen mit allen Beträgen. Statt der Namen stehen dort „Mieter A“, „Einheit 1“ und „Objekt 1“, je Zugang immer dieselben |
-| Namen und Kontaktdaten | dazu Namen, Anschriften, E-Mail, Telefon, Mieternummer, Beschreibungen der Kosten und der volle Text der Hinweise |
+| Namen und Kontaktdaten | dazu Namen, Etage, Anschriften, E-Mail, Telefon, Mieternummer, eigene Bezeichnungen und Beschreibungen der Kosten, Hinweise und Rechenwege im vollen Wortlaut |
 | Bankdaten | dazu deine IBAN und die deiner Mieter |
 
 Ohne Namen sind die Daten nicht anonym: Mieten, Flächen und Einzugsdaten passen oft nur auf einen Mieter. Notizen und
@@ -31,12 +35,18 @@ Dateien gibt die Schnittstelle nie heraus.
 im Internet also aus deinem Rechner hinaus. Verantwortlich dafür bist du als Vermieter; siehe
 [Datenschutzerklärung](datenschutz.md#zugänge-für-andere-programme).
 
+Das KI-Programm muss selbst Adressen mit einer eigenen Kopfzeile abrufen können und deinen Rechner erreichen. Ein Chat im
+Browser eines Anbieters kann das in der Regel nicht. Welche Adressen es gibt, liest das Programm aus `/api/v1/openapi.json`.
+
 ## Abfragen
 
-Der Schlüssel steht in jeder Anfrage in der Kopfzeile `Authorization`:
+Der Schlüssel steht in jeder Anfrage in der Kopfzeile `Authorization`. Setz in den Beispielen deine Adresse aus der Karte ein
+(im Programm für Windows und macOS meist `http://127.0.0.1:17517/api/v1`, mit Docker `http://<gerät>:3001/api/v1`) und den
+ganzen Schlüssel statt `mietfuchs_…`. In der Windows PowerShell schreibst du `curl.exe`: `curl` ist dort
+[ein anderer Befehl](https://learn.microsoft.com/de-de/powershell/module/microsoft.powershell.utility/invoke-webrequest?view=powershell-5.1).
 
 ```bash
-curl -H "Authorization: Bearer mietfuchs_…" http://localhost:3001/api/v1/properties
+curl -H "Authorization: Bearer mietfuchs_…" http://127.0.0.1:17517/api/v1/properties
 ```
 
 ```json
@@ -45,7 +55,13 @@ curl -H "Authorization: Bearer mietfuchs_…" http://localhost:3001/api/v1/prope
   "previousPeriod": { "key": "2025-01", "from": "2025-01-01", "to": "2025-12-31", "short": false, "label": "2025" } }] }
 ```
 
-Die Adresse deines Mietfuchs zeigt die Karte nach dem Anlegen. Was es gibt, alles mit `GET`:
+Die Abrechnung dazu, `a1b2c3` ist die `id` und `2025-01` der `key` von `previousPeriod` aus der ersten Antwort:
+
+```bash
+curl -H "Authorization: Bearer mietfuchs_…" http://127.0.0.1:17517/api/v1/properties/a1b2c3/settlements/2025-01
+```
+
+Was es gibt, alles mit `GET`:
 
 | Adresse unter `/api/v1` | Inhalt |
 | --- | --- |
@@ -57,7 +73,11 @@ Die Adresse deines Mietfuchs zeigt die Karte nach dem Anlegen. Was es gibt, alle
 | `/openapi.json` | Beschreibung aller Adressen und Felder (OpenAPI 3.1), auch sie nur mit Schlüssel |
 
 `{period}` ist der Monat, in dem der Zeitraum beginnt (`2025-01`). Beträge sind ganze Zahlen in Cent, Tage `JJJJ-MM-TT`.
-Steht `draft` auf `true`, fehlen Angaben: Die Zahlen sind dann vorläufig. Bei `heatingSeparate: true` werden die Heizkosten
+`balanceCents` ist das Ergebnis eines Mieters: positiv ein Guthaben, negativ eine Nachzahlung.
+
+Steht `draft` auf `true`, sind die Zahlen vorläufig, auch ein Guthaben. `draftReasons` nennt die Gründe:
+`running` (der Zeitraum ist noch nicht zu Ende), `noCosts` (keine Kosten erfasst), `undistributed` (Kosten lassen sich
+noch nicht verteilen) und `errors` (Angaben widersprechen sich). Bei einer abgeschlossenen Abrechnung ist die Liste leer. Bei `heatingSeparate: true` werden die Heizkosten
 getrennt abgerechnet und stehen nicht in den Zahlen. Fehlt im Rechenweg etwas, weil es einen Namen oder freien Text enthalten
 kann, steht `stepsComplete` auf `false`.
 
@@ -67,9 +87,12 @@ kann, steht `stepsComplete` auf `false`.
 | 401 | Schlüssel fehlt, ist falsch, abgelaufen oder widerrufen, oder in Mietfuchs ist noch kein Passwort festgelegt |
 | 403 | Mit einem Schlüssel öffnet sich nur `/api/v1` |
 | 404 | Gibt es nicht, oder der Zugang darf dieses Objekt nicht sehen |
+| 405 | Nur Lesen (`GET`) ist möglich |
 | 409 | Der festgeschriebene Stand dieser Abrechnung lässt sich nicht lesen |
 | 423 | Dieser Datenordner ist umgezogen |
 | 429 | Zu viele falsche Schlüssel, kurz warten |
+| 500 | Die Anfrage ist in Mietfuchs fehlgeschlagen, der Grund steht im Protokoll |
+| 503 | Mietfuchs hat gerade keinen Zugriff auf seine Daten |
 
 ## Sicherheit
 

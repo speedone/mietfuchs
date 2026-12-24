@@ -51,7 +51,7 @@ const SETTING_WORDS: Record<keyof typeof PAGE_VIEWS.einstellungen, string> = {
   ki: 'KI Anbieter Schlüssel Modell Ollama',
   daten: 'Backup Sicherung einspielen Export Datenordner Rechtswerte',
   verlauf: 'Rückgängig Änderungen Protokoll',
-  zugang: 'Passwort Anmeldung Heimnetz Handy Geräte',
+  zugang: 'Passwort Anmeldung Heimnetz Handy Geräte Zugänge Schnittstelle API Schlüssel KI Programme',
   ueber: 'Version Update Lizenz',
 }
 

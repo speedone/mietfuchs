@@ -1,33 +1,59 @@
 // Zugänge für andere Programme (#1244): Sätze und Entscheidungen der Karte, ohne Seite prüfbar (accessKeysView.test.ts);
 // AccessKeysCard.tsx rendert nur. Geprüft wird im Server (server/src/api/keys.ts).
 import { ACCESS_KEY_NAME_MAX, type AccessKeyInfo, type AccessKeyInput, type AccessKeyKind } from '../../shared/accessKeys.ts'
+import type { Reach } from './calendarView'
 import type { Problem } from './formProblems'
 
 export const KIND_LABELS: Record<AccessKeyKind, string> = { program: 'Ein anderes Programm', ai: 'Eine KI' }
 
-export const INTRO_TEXT = 'Mit einem Zugang liest ein anderes Programm oder eine KI Daten aus Mietfuchs. Ändern kann es nichts.'
-export const READ_TEXT = 'Jeder Zugang liest Objekte, Wohnungen, Mietverhältnisse und Abrechnungen mit allen Beträgen. Namen fehlen dabei: Statt des Mieters steht dort „Mieter A“, statt der Wohnung „Einheit 1“.'
-export const NAMES_TEXT = 'Namen von Mietern, Vermieter, Objekten und Wohnungen, Anschriften, E-Mail, Telefon, Mieternummer und die Beschreibungen Ihrer Kosten.'
+export const INTRO_TEXT = 'Hier geben Sie einem anderen Programm oder einer KI Lesezugriff auf Ihre Daten in Mietfuchs. Ändern kann es nichts. Für die Arbeit mit Mietfuchs brauchen Sie das nicht.'
+export const PREVIEW_TEXT = 'Vorschau: Wie andere Programme die Daten abrufen, kann sich mit jeder Version ändern.'
+export const EMPTY_TEXT = 'Kein Zugang angelegt: Kein anderes Programm kann hier Daten lesen.'
+export const READ_TEXT = 'Jeder Zugang liest Objekte, Wohnungen, Mietverhältnisse und Abrechnungen mit allen Beträgen. Namen fehlen dabei: Statt des Mieters steht dort „Mieter A“, statt der Wohnung „Einheit 1“. Anonym sind die Daten damit nicht: Miete, Fläche und Einzugsdatum passen oft nur auf einen Mieter.'
+export const NAMES_TEXT = 'Namen von Mietern, Vermieter, Objekten und Wohnungen samt Etage, Anschriften, E-Mail, Telefon, Mieternummer, Ihre eigenen Bezeichnungen und Beschreibungen der Kosten sowie Hinweise und Rechenwege im vollen Wortlaut.'
 export const BANK_TEXT = 'Ihre IBAN und die IBAN Ihrer Mieter.'
 export const AI_TITLE = 'Die KI gibt die Daten weiter'
-export const AI_TEXT = 'Alles, was dieser Zugang liest, geht an das Modell, das Sie in dem KI-Programm gewählt haben. Läuft es bei einem Anbieter im Internet, verlassen die Daten Ihren Rechner, auch Mieten und Abrechnungen Ihrer Mieter. Geben Sie nur frei, was die KI wirklich braucht.'
+export const AI_TEXT = 'Alles, was dieser Zugang liest, geht an das Modell, das Sie in dem KI-Programm gewählt haben. Läuft es bei einem Anbieter im Internet, verlassen die Daten Ihren Rechner, auch Mieten und Abrechnungen Ihrer Mieter. Verantwortlich dafür sind Sie als Vermieter; mit einem Anbieter im Internet brauchen Sie in der Regel einen Vertrag zur Auftragsverarbeitung. Geben Sie nur frei, was die KI wirklich braucht.'
 export const ALL_PROPERTIES_TEXT = 'Auch Objekte, die Sie später anlegen.'
-export const ONCE_TEXT = 'Kopieren Sie den Schlüssel jetzt in das andere Programm. Mietfuchs zeigt ihn nur dieses eine Mal. Wer ihn hat, liest diese Daten: Geben Sie ihn weiter wie ein Passwort.'
-export const REVOKE_TEXT = 'Das Programm kann danach sofort nichts mehr lesen. Rückgängig machen lässt sich das nicht; bei Bedarf legen Sie einen neuen Zugang an.'
+export const ONCE_TEXT = 'Kopieren Sie den Schlüssel jetzt in das andere Programm. Mietfuchs zeigt ihn nur dieses eine Mal. Behandeln Sie ihn wie ein Passwort: Wer ihn hat, kann diese Daten lesen.'
+export const LOST_TEXT = 'Schlüssel verloren? Widerrufen Sie den Zugang und legen Sie einen neuen an.'
+export const REVOKE_TEXT = 'Das Programm kann danach sofort nichts mehr lesen. Was es schon gelesen hat, bleibt dort. Rückgängig machen lässt sich das nicht; bei Bedarf legen Sie einen neuen Zugang an.'
 
-export type KeyForm = { name: string; kind: AccessKeyKind; names: boolean; bank: boolean; scope: 'all' | 'some'; properties: string[]; expiresOn: string }
-export const EMPTY_KEY_FORM: KeyForm = { name: '', kind: 'program', names: false, bank: false, scope: 'all', properties: [], expiresOn: '' }
-export type KeyField = 'name' | 'properties' | 'expiresOn'
+// Statt „Ungespeicherte Änderungen verwerfen?“, solange der neue Schlüssel dasteht: Verloren geht nur er, nicht der Zugang
+export const LEAVE_KEY = {
+  title: 'Schlüssel schon kopiert?',
+  message: 'Mietfuchs zeigt ihn danach nicht mehr. Der Zugang bleibt bestehen.',
+  confirmLabel: 'Trotzdem weiter',
+  cancelLabel: 'Abbrechen',
+}
 
-export function keyProblems(f: KeyForm, today: string): Problem<KeyField>[] {
+// Von wo die Adresse der Schnittstelle gilt, wie `feedReachText` fürs Kalender-Abo
+export function apiReachText({ reachable, window, loopback, secure }: Reach): string {
+  const restart = window ? ' Nach einem Neustart von Mietfuchs kann sie sich ändern; dann steht hier die neue.' : ''
+  if (reachable === 'local') return `Die Adresse gilt nur für Programme auf diesem Rechner und nur, solange Mietfuchs läuft.${restart}`
+  const where = loopback
+    ? 'Diese Adresse nennt diesen Rechner selbst. Für ein Programm auf einem anderen Gerät im Heimnetz ersetzen Sie ihren Anfang durch die Adresse, unter der Sie Mietfuchs dort öffnen.'
+    : 'Die Adresse gilt für Programme in Ihrem Heimnetz.'
+  const line = secure ? 'Mit einem eigenen Zertifikat muss vermutlich auch das andere Programm diesem Zertifikat vertrauen.' : 'Im Heimnetz geht der Schlüssel ohne HTTPS lesbar durchs Netz.'
+  return `${where} Sie gilt nur, solange Mietfuchs läuft.${restart} ${line}`
+}
+
+// `kind` beginnt leer: Wer eine KI anbindet, soll den Hinweis auf die Weitergabe nicht übergehen
+export type KeyForm = { name: string; kind: AccessKeyKind | ''; names: boolean; bank: boolean; scope: 'all' | 'some'; properties: string[]; expiresOn: string }
+export const EMPTY_KEY_FORM: KeyForm = { name: '', kind: '', names: false, bank: false, scope: 'all', properties: [], expiresOn: '' }
+export type KeyField = 'name' | 'kind' | 'properties' | 'expiresOn'
+
+export function keyProblems(f: KeyForm, today: string, taken: readonly string[] = []): Problem<KeyField>[] {
   const out: Problem<KeyField>[] = []
   if (f.name.trim() === '') out.push({ field: 'name', text: 'Bitte geben Sie dem Zugang einen Namen.', short: 'Name fehlt' })
   else if ([...f.name.trim()].length > ACCESS_KEY_NAME_MAX) out.push({ field: 'name', text: `Der Name darf höchstens ${ACCESS_KEY_NAME_MAX} Zeichen haben.`, short: 'Name zu lang' })
+  else if (taken.some((n) => n.toLowerCase() === f.name.trim().toLowerCase())) out.push({ field: 'name', text: 'Einen Zugang mit diesem Namen gibt es schon. Bitte wählen Sie einen anderen.', short: 'Name schon vergeben' })
+  if (f.kind === '') out.push({ field: 'kind', text: 'Bitte wählen Sie, wer den Zugang benutzt.', short: 'Auswahl fehlt' })
   if (f.scope === 'some' && f.properties.length === 0) out.push({ field: 'properties', text: 'Bitte wählen Sie mindestens ein Objekt.', short: 'Objekt fehlt' })
   if (f.expiresOn !== '' && f.expiresOn < today) out.push({ field: 'expiresOn', text: 'Das Ablaufdatum liegt in der Vergangenheit.', short: 'Datum liegt in der Vergangenheit' })
   return out
 }
-export const keyInput = (f: KeyForm): AccessKeyInput => ({
+export const keyInput = (f: KeyForm & { kind: AccessKeyKind }): AccessKeyInput => ({
   name: f.name.trim(),
   kind: f.kind,
   permissions: ['read', ...(f.names ? ['names' as const] : []), ...(f.bank ? ['bank' as const] : [])],
@@ -51,6 +77,6 @@ export function scopeLine(k: Pick<AccessKeyInfo, 'kind' | 'permissions' | 'prope
   return `${k.kind === 'ai' ? 'KI' : 'Programm'}, ${rights.join(', ')} · ${where}`
 }
 export function usageLine(k: Pick<AccessKeyInfo, 'createdAt' | 'lastUsedAt' | 'expiresOn' | 'expired'>): string {
-  const until = k.expiresOn === null ? '' : k.expired ? ` · abgelaufen am ${germanDay(k.expiresOn)}` : ` · gilt bis ${germanDay(k.expiresOn)}`
+  const until = k.expiresOn === null ? '' : k.expired ? ` · galt bis ${germanDay(k.expiresOn)}` : ` · gilt bis ${germanDay(k.expiresOn)}`
   return `angelegt am ${localDay(k.createdAt)}, ${k.lastUsedAt ? `zuletzt benutzt am ${localDay(k.lastUsedAt)}` : 'noch nicht benutzt'}${until}`
 }
