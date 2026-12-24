@@ -1,0 +1,51 @@
+// Darlehen (#1148, Schritt 3): Längen, Beschriftungen und die Prüfung der Aufteilung, für Formular und Server dieselbe.
+// Ein Darlehen gehört keinem Objekt. Seine Aufteilung sagt je Stufe „gültig ab“, wie viel Euro des Darlehensbetrags auf
+// welches Objekt oder welche Wohnung entfallen; der Rest ist „privat oder nicht zugeordnet“ und wird gerechnet, nie
+// gespeichert. Gerechnet wird in loanShares.ts. **Steuerübersicht, Abrechnung und Mietkonto lesen kein Darlehen**
+// (Wächter in server/test/darlehen-waechter.test.ts).
+import { euroText } from './exportNames.ts'
+import type { Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind } from './types.ts'
+
+export const LOAN_LABEL_MAX = 120
+export const LOAN_LENDER_MAX = 120
+export const LOAN_NOTE_MAX = 2000
+// Betrag eines Darlehens: weit über jedem privaten, aber so, dass Summen in Cent ganze Zahlen bleiben.
+export const LOAN_CENTS_MAX = 100_000_000_000
+export const LOAN_YEAR_MIN = 1950
+
+export const LOAN_REST_LABEL = 'privat oder nicht zugeordnet'
+export const LOAN_REPAYMENT_LABELS: Record<LoanRepaymentKind, string> = { extra: 'Sondertilgung', grant: 'Tilgungszuschuss' }
+export const LOAN_TERM_KIND_LABELS: Record<LoanTermKind, string> = { annuity: 'gleichbleibende Rate', linear: 'feste Tilgung', bullet: 'endfällig' }
+
+const day = (iso: string): string => iso.split('-').reverse().join('.')
+
+export const partKey = (p: Pick<LoanPart, 'propertyId' | 'unitId'>): string => `${p.propertyId}/${p.unitId ?? ''}`
+// Das Darlehen ganz bei einem Objekt: eine Stufe, ein Teil, ohne Betrag.
+export const wholeSplit = (propertyId: string): LoanSplit[] => [{ validFrom: null, parts: [{ propertyId, unitId: null, amountCents: null }] }]
+export const isWhole = (s: Pick<LoanSplit, 'parts'>): boolean => s.parts.length === 1 && s.parts[0]?.amountCents === null
+export const splitCents = (s: Pick<LoanSplit, 'parts'>): number => s.parts.reduce((a, p) => a + (p.amountCents ?? 0), 0)
+
+// Objekte, die in irgendeiner Stufe beteiligt sind, in der Reihenfolge der Stufen.
+export const loanPropertyIds = (loan: Pick<Loan, 'splits'>): string[] => [...new Set(loan.splits.flatMap((s) => s.parts.map((p) => p.propertyId)))]
+
+// Was an einer Aufteilung nicht geht, als Satz, oder `null`. `splits` nach „gültig ab“ sortiert.
+export function splitProblem(amountCents: number | null, splits: readonly LoanSplit[]): string | null {
+  if (splits.length === 0 || splits.every((s) => s.parts.length === 0)) return 'Zu welchem Objekt gehört das Darlehen? Mindestens ein Objekt muss beteiligt sein.'
+  if (splits[0]?.validFrom !== null) return 'Die erste Aufteilung gilt von Anfang an und hat deshalb keinen Tag.'
+  const seen = new Set<string>()
+  for (const s of splits) {
+    const key = s.validFrom ?? ''
+    if (seen.has(key)) return s.validFrom === null ? 'Nur die erste Aufteilung gilt von Anfang an. Bitte tragen Sie bei jeder weiteren ein, ab wann sie gilt.' : `Zwei Aufteilungen gelten ab dem ${day(s.validFrom)}. Bitte ändern Sie einen der Tage.`
+    seen.add(key)
+    const from = s.validFrom === null ? '' : ` (ab ${day(s.validFrom)})`
+    if (new Set(s.parts.map(partKey)).size !== s.parts.length) return `Dasselbe Objekt oder dieselbe Wohnung steht zweimal in der Aufteilung${from}. Bitte fassen Sie beide Beträge zusammen.`
+    if (s.parts.some((p) => p.amountCents === null)) {
+      if (s.parts.length > 1) return `Bei jedem Teil der Aufteilung${from} muss ein Betrag stehen.`
+      continue
+    }
+    if (s.parts.length === 0) continue
+    if (amountCents === null) return 'Zum Aufteilen braucht Mietfuchs den Darlehensbetrag. Bitte tragen Sie ihn ein.'
+    if (splitCents(s) > amountCents) return `Die Teile ergeben zusammen ${euroText(splitCents(s))}, das Darlehen aber nur ${euroText(amountCents)}${from}. Bitte senken Sie einen Teil um ${euroText(splitCents(s) - amountCents)} oder prüfen Sie den Darlehensbetrag.`
+  }
+  return null
+}

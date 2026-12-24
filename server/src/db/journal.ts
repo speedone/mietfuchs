@@ -111,6 +111,8 @@ const UNCONSTRAINED_PARENTS: Record<string, { table: string, column: string, to:
     // #802 (Schritt 0124): der Ordner der Ablage.
     { table: 'document_folders', column: 'folder_id', to: 'id' }],
   uploads: [{ table: 'document_folders', column: 'folder_id', to: 'id' }],
+  // #1148: der Beleg am Darlehen, ohne Fremdschlüssel wie `cost_items.invoice_file`.
+  loan_files: [{ table: 'uploads', column: 'file', to: 'file' }],
   // Der Anker eines Ordners (#802): höchstens einer, ohne Fremdschlüssel, damit ein gelöschter Anker den Ordner nicht mitnimmt.
   document_folders: [{ table: 'units', column: 'unit_id', to: 'id' }, { table: 'tenancies', column: 'tenancy_id', to: 'id' },
     { table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'damages', column: 'damage_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }],
@@ -576,6 +578,7 @@ const LABEL: Record<string, (row: Image) => string | null> = {
   equipment: (r) => text(r.label),
   custom_reminders: (r) => text(r.title),
   report_views: (r) => text(r.name),
+  loans: (r) => text(r.label),
   // Ohne Beschreibung die Art und der Tag, deutsch wie überall in der Oberfläche
   works: (r) => text(r.description) ?? workDayLabel(r.kind, r.done_on),
   damages: (r) => text(r.title),
@@ -685,6 +688,8 @@ const PAGE_SCAN = 200
 // (Wächter in journal.test.ts), sonst fiele sie aus jedem Filter heraus.
 export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   properties: 'settings', period_changes: 'settings', settings: 'settings', ai_slots: 'settings', law_overrides: 'settings', report_views: 'settings',
+  // Darlehen (#1148) gehören keinem Objekt; ihre Karte steht beim Objekt in den Stammdaten.
+  loans: 'settings', loan_splits: 'settings', loan_parts: 'settings', loan_terms: 'settings', loan_years: 'settings', loan_repayments: 'settings', loan_files: 'settings',
   // Umsatzsteuer (#316, S1-4): Status in den Einstellungen und am Objekt, die Angaben am Mietverhältnis, das Archiv der
   // ausgestellten Rechnungen (entsteht mit dem Abschluss).
   vat_status: 'settings', property_vat_status: 'settings', property_lock_keys: 'settings',

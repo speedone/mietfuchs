@@ -31,9 +31,9 @@ test('Steuer-ZIP: Dauerunterlagen, die im Jahr gelten, übrige Dokumente nur aus
   ]
   const plan = planTaxDocuments(docs, ctx, 'p1', 2025)
   assert.deepEqual(plan.files, [
-    { zipPath: '00 Dauerunterlagen/2021-02-15 Mietvertrag - 1. OG Mustermann [0007].pdf', file: 'vertrag000000000-vertrag.pdf' },
-    { zipPath: '00 Dauerunterlagen/2025-01-10 Versicherung - Haus - Gebäudeversicherung.pdf', file: 'versicherung0000-versicherung.pdf' },
-    { zipPath: 'Bescheide/2025-02-01 Bescheid - Haus - Grundsteuer 2025 [0012].pdf', file: 'bescheid00000000-bescheid.pdf' },
+    { zipPath: '00 Dauerunterlagen/2021-02-15 Mietvertrag - 1. OG Mustermann [0007].pdf', file: 'vertrag000000000-vertrag.pdf', source: 'document' },
+    { zipPath: '00 Dauerunterlagen/2025-01-10 Versicherung - Haus - Gebäudeversicherung.pdf', file: 'versicherung0000-versicherung.pdf', source: 'document' },
+    { zipPath: 'Bescheide/2025-02-01 Bescheid - Haus - Grundsteuer 2025 [0012].pdf', file: 'bescheid00000000-bescheid.pdf', source: 'document' },
   ])
   assert.equal(plan.csv,
     '\uFEFFNummer;Art;Datum;Titel;Bezug;Dauerunterlage;Dateiname\r\n' +
@@ -120,4 +120,13 @@ test('Steuer-ZIP: Menge der Dateien je Jahr 2019 bis 2024 wie vor dem Umbau, nur
     const want = Number(year) > 2020 ? [...expected, 'vs'] : expected
     assert.deepEqual(filesOf(planTaxDocuments(PINNED_STOCK, ctx, 'p1', Number(year))), [...want].sort(), year)
   }
+})
+
+test('Steuer-ZIP: der Jahresauszug eines Darlehens (#1148) liegt bei „Weitere Dokumente“ und steht in der Liste, auch ohne ein Dokument', () => {
+  const one = { file: '1_a.pdf', title: 'Jahresauszug 2025 Kauf 2019', date: '2025-12-31', serial: 7, originalName: 'scan.pdf' }
+  const plan = planTaxDocuments([], ctx, 'p1', 2025, [one, { ...one, file: '2_b.pdf' }])
+  assert.deepEqual(plan.files.map((f) => [f.file, f.source]), [['1_a.pdf', 'upload'], ['2_b.pdf', 'upload']])
+  assert.ok(plan.files.every((f) => /^Weitere Dokumente\/.*Jahresauszug 2025 Kauf 2019.*\.pdf$/.test(f.zipPath)), JSON.stringify(plan.files))
+  assert.notEqual(plan.files[0]?.zipPath, plan.files[1]?.zipPath)
+  assert.match(plan.csv ?? '', /31\.12\.2025;Jahresauszug 2025 Kauf 2019;Darlehen;nein/)
 })

@@ -152,10 +152,10 @@ describe('Cockpit: Wohnungen mit 0 m² (#135)', () => {
 // #142: Die Löschfrage nannte nur die Mietverhältnisse; mit der Wohnung gehen auch Zähler,
 // Ablesungen, Zahlungen und ihre Anteile an Kostenpositionen.
 describe('Löschfrage einer Wohnung', () => {
-  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0 }
+  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0, loans: 0 }
 
   test('nennt alles, was mitgelöscht wird, mit Anzahl', () => {
-    expect(unitDeleteMessage({ tenancies: 2, meters: 1, readings: 5, payments: 24, costItemLinks: 3, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0 })).toBe(
+    expect(unitDeleteMessage({ tenancies: 2, meters: 1, readings: 5, payments: 24, costItemLinks: 3, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0, loans: 0 })).toBe(
       'Mit der Wohnung werden gelöscht: 2 Mietverhältnisse, 1 Zähler, 5 Ablesungen, 24 Zahlungen und 3 Angaben an Kostenpositionen ' +
         '(vereinbarte Anteile, Teilnahmen, Einzelbeträge). Im Verlauf (Einstellungen, Reiter „Verlauf“) lässt sich das Löschen zurücknehmen: gleich danach für sich allein, später nur zusammen mit allem, was Sie seither geändert haben, längstens zwölf Monate lang und nicht über den Abschluss einer Abrechnung, ein eingespieltes Backup oder ein Update von Mietfuchs hinweg.',
     )
@@ -189,6 +189,12 @@ describe('Löschfrage einer Wohnung', () => {
   test('Dokumente der Wohnung bleiben zusammen in einem Ordner „(gelöscht)“ unter Haus allgemein (#802, Entwurf 5.1a)', () => {
     expect(unitDeleteMessage({ ...none, documents: 3 })).toMatch(/^An der Wohnung hängt nichts weiter\. 3 Dokumente der Wohnung und ihrer Mietverhältnisse bleiben erhalten, danach zusammen in einem Ordner „\(gelöscht\)“ unter Haus allgemein\. /)
     expect(unitDeleteMessage({ ...none, documents: 1 })).toMatch(/ 1 Dokument der Wohnung oder ihrer Mietverhältnisse bleibt erhalten, danach in einem Ordner „\(gelöscht\)“ unter Haus allgemein\. /)
+  })
+
+  test('ein Darlehen bleibt, sein Anteil fällt ans ganze Objekt (#1148)', () => {
+    expect(unitDeleteMessage({ ...none, loans: 1 })).toMatch(/ 1 Darlehen bleibt erhalten; der Anteil der Wohnung zählt danach zum ganzen Objekt\. /)
+    expect(unitDeleteMessage({ ...none, loans: 2 })).toMatch(/ 2 Darlehen bleiben erhalten; /)
+    expect(unitDeleteMessage(none)).not.toMatch(/Darlehen/)
   })
 
   test('Rechnungen einer Etagenheizung sperren das Löschen, und die Oberfläche sagt es vorher (Integrationsdurchsicht S1)', () => {
@@ -331,7 +337,7 @@ describe('Zimmer einer Wohnung', () => {
     id: `t-${unitId}`, unitId, tenantName: 'M', persons: 1, personHistory: [], start: '2025-01-01', end: null,
     prepayments: [], prepaymentOverrides: {}, baseRents: [],
   })
-  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0 }
+  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0, loans: 0 }
 
   test('der Rumpf trägt die Wohnung, leer heißt keine (null löscht einen alten Verweis)', () => {
     expect(body(form({ parentUnitId: 'wg' })).parentUnitId).toBe('wg')
@@ -527,7 +533,7 @@ describe('Art der Einheit', () => {
 
 // #881: Formular und Meldungen einer Einheit nennen sie nach ihrer Art; ohne Art wörtlich wie bisher.
 describe('#881: Einheit nach ihrer Art', () => {
-  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0 }
+  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0, loans: 0 }
   test('Name fehlt: die Meldung nennt die gewählte Art', () => {
     const problems = (kind: UnitForm['kind']) => { const r = buildUnitBody({ ...EMPTY_UNIT_FORM, areaM2: '0', kind }); return 'problems' in r ? r.problems : [] }
     expect(problems('').find((p) => p.field === 'name')?.text).toBe('Wohnung: Geben Sie einen Namen ein, etwa „OG links“.')
@@ -561,7 +567,7 @@ describe('#881: Einheit nach ihrer Art', () => {
 
 // #881, Durchsicht S3, S4, K4
 describe('#881: Durchsicht der Einheit nach Art', () => {
-  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0 }
+  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0, loans: 0 }
   test('S3: Zimmer und Etagenheizung sperren mit demselben Wort', () => {
     expect(unitDeleteBlocked({ ...none, rooms: 2, fuelDeliveries: 1 }, unitWordOf('gewerbe'))).toBe(
       'In der Gewerbeeinheit liegen 2 Zimmer. Löschen oder lösen Sie zuerst die Zimmer, damit keines ohne Gewerbeeinheit zurückbleibt; dann lässt sich die Gewerbeeinheit löschen. ' +

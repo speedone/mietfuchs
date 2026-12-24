@@ -20,6 +20,8 @@ export type SearchSource = {
   costItems: Pick<CostItem, 'id' | 'propertyId' | 'period' | 'category' | 'description' | 'vendor' | 'amountCents' | 'paidOn' | 'invoiceFile'>[]
   payments: Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind' | 'note'>[]
   meters: Pick<Meter, 'id' | 'propertyId' | 'unitId' | 'type' | 'meterNumber' | 'name'>[]
+  // Belege an Darlehen (#1148) mit den beteiligten Objekten
+  loanFiles?: ReadonlyMap<string, ReadonlySet<string>>
   uploads: Pick<UploadInfo, 'file' | 'originalName' | 'propertyId' | 'year' | 'invoiceDate' | 'kind' | 'serial'>[]
   documents: Pick<StoredDocument, 'id' | 'propertyId' | 'unitId' | 'tenancyId' | 'subjectLabel' | 'kind' | 'date' | 'title' | 'text'>[]
   equipment: Pick<Equipment, 'id' | 'propertyId' | 'unitId' | 'kind' | 'label'>[]
@@ -89,8 +91,9 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   for (const r of src.uploads) {
     if (r.kind === 'meterPhoto') continue
     const item = itemOfFile.get(r.file)
-    add('receipt', r.file, item?.propertyId ?? r.propertyId, r.originalName || r.file, join(r.serial !== null ? `Nr. ${r.serial}` : null, item ? item.category : 'im Eingang'), '', {
-      ...(r.invoiceDate ? { date: r.invoiceDate } : {}), ...(item ? {} : { inInbox: true as const }),
+    const atLoan = src.loanFiles?.get(r.file)
+    add('receipt', r.file, item?.propertyId ?? r.propertyId ?? [...(atLoan ?? [])][0] ?? null, r.originalName || r.file, join(r.serial !== null ? `Nr. ${r.serial}` : null, item ? item.category : atLoan ? 'beim Darlehen' : 'im Eingang'), '', {
+      ...(r.invoiceDate ? { date: r.invoiceDate } : {}), ...(item ? {} : atLoan ? { atLoan: true as const } : { inInbox: true as const }),
     })
   }
   for (const d of src.documents) {

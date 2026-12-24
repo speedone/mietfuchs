@@ -360,7 +360,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
       {moving && (
         <MoveDrawer entry={moving} targets={moveTargets(tree, moving, moving.source === 'upload'
           // Das Objekt eines Belegs ist das seiner Kostenposition, auch unter „Archivierte Objekte“ (Durchsicht S5)
-          ? (moving.costItemId ? itemById.get(moving.costItemId)?.propertyId ?? null : null)
+          ? (moving.costItemId ? itemById.get(moving.costItemId)?.propertyId ?? null : node?.anchor.propertyId ?? null)
           : (docById.get(moving.id)?.propertyId ?? null))}
           onClose={() => setMoving(null)} onMoved={() => { setMoving(null); void reload() }} />
       )}
@@ -482,8 +482,10 @@ function FolderPanel({ node, path, jump, lockOf, wait, onSelect, onAdd, onPacks,
   const { reveal, pin, isShown } = view
   useEffect(() => {
     if (!jump || focused.current === jump.seq) return
-    const key = archiveRowKey({ source: 'document', id: jump.id })
-    if (!rows.some((r) => archiveRowKey(r.entry) === key)) return
+    // Ein Dokument oder ein Beleg am Darlehen (#1148)
+    const jumped = rows.find((r) => r.entry.id === jump.id)
+    if (!jumped) return
+    const key = archiveRowKey(jumped.entry)
     if (!isShown(key)) { reveal(); pin(key); return }
     const row = document.querySelector<HTMLElement>(`tr[data-entry="${CSS.escape(jump.id)}"]`)
     if (!row || row.hidden) return
@@ -520,7 +522,11 @@ function FolderPanel({ node, path, jump, lockOf, wait, onSelect, onAdd, onPacks,
           Dateien hierher ziehen: Sie werden in „{node.label}“ abgelegt.
         </div>
       )}
-      {!holds && node.kind !== 'archivedProperties' && node.entries.length === 0 && (
+      {/* Darlehen (#1148): Der Ordner zeigt nur, abgelegt wird am Darlehen */}
+      {(node.kind === 'loan' || node.kind === 'loans') && (
+        <p className="muted text-s mt-0">{node.refOf !== null ? 'Dieses Darlehen betrifft mehrere Objekte. ' : ''}Jahresauszüge und Verträge legen Sie unter „Stammdaten“, Reiter „Objekt“, beim Darlehen ab.</p>
+      )}
+      {!holds && node.kind !== 'archivedProperties' && node.kind !== 'loans' && node.entries.length === 0 && (
         <p className="muted m-0">Hier liegt nichts unmittelbar. Wählen Sie einen Ordner darunter, etwa „Haus allgemein“ oder eine Wohnung.</p>
       )}
       {node.kind === 'archivedProperties' && <p className="muted m-0">Hier stehen archivierte Objekte. Ihre Unterlagen bleiben vollständig erhalten.</p>}
@@ -855,10 +861,10 @@ function MoveDrawer({ entry, targets, onClose, onMoved }: {
       actions={<button className="btn" disabled={saving.busy || targets.length === 0} onClick={() => void saving.run(submit)}>Verschieben</button>}>
       <div className="field-group">
         {targets.length === 0
-          ? <p className="m-0">{entry.source === 'upload' ? 'Ein Beleg liegt beim Platz seiner Kostenposition. Verschieben lässt er sich nur in einen eigenen Ordner desselben Objekts; legen Sie dort zuerst einen an.' : 'Es gibt keinen anderen Ordner, in den dieses Dokument passt.'}</p>
+          ? <p className="m-0">{entry.source === 'upload' ? 'Ein Beleg liegt beim Platz seiner Kostenposition oder seines Darlehens. Verschieben lässt er sich nur in einen eigenen Ordner desselben Objekts; legen Sie dort zuerst einen an.' : 'Es gibt keinen anderen Ordner, in den dieses Dokument passt.'}</p>
           : (
             <Field label="Ziel" required error={error || undefined}
-              hint={entry.source === 'upload' ? 'Die Kostenposition ändert sich dadurch nicht.' : 'Ein Dokument an einem Gerät, einer Arbeit oder einem Schaden bleibt dort und lässt sich nur in dessen eigene Ordner schieben.'}>
+              hint={entry.source === 'upload' ? entry.costItemId ? 'Die Kostenposition ändert sich dadurch nicht.' : 'Am Darlehen ändert sich dadurch nichts.' : 'Ein Dokument an einem Gerät, einer Arbeit oder einem Schaden bleibt dort und lässt sich nur in dessen eigene Ordner schieben.'}>
               <select value={chosen} onChange={(e) => { const t = targets.find((x) => x.id === e.target.value); if (t) setChosen(t.id) }}>
                 {targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
               </select>

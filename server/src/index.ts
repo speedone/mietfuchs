@@ -177,6 +177,12 @@ import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { deleteUnitFeature, listUnitFeatures, renameUnitFeature, UnitFeatureError } from './db/unitFeatures.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
+import { allLoans, attachLoanFile, detachLoanFile, filesAtLoans, insertLoan, insertLoanRepayment, listLoans, LoanError, loanFileProperties, NO_LOAN, propertiesOfLoan, RECEIPT_AT_LOAN, removeLoan, removeLoanRepayment, removeLoanYear, saveLoanYear, updateLoan, updateLoanRepayment } from './db/loans.ts'
+import { loanFileTitle } from '../../shared/archiveTree.ts'
+import { loanPropertiesOfYear } from '../../shared/loanShares.ts'
+import { loanPropertyIds } from '../../shared/loans.ts'
+import type { Loan } from '../../shared/types.ts'
+import { andList } from '../../shared/wording.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
@@ -236,13 +242,13 @@ import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewState } fro
 import { exportFilename, frozenExportable, settlementExportCsv, settlementExportJson, type ExportableSettlement } from './settlementExport.ts'
 import { derivedTaxLines, incomeCsv, partsBySource, planTaxArchive, taxArchiveItems } from './taxReceipts.ts'
 import { carriesStock, createPriorVersion, mayCreatePriorVersion, PRIOR_CHECK_INTERVAL_MS, PRIOR_DIR, priorVersionsBlocked } from './db/priorVersions.ts'
-import { BANK_SET_ASIDE, bankTransactionLinks, bankTransactions as bankTransactionsTable, changeGroups, costItems as costItemsTable, payments as paymentsTable, properties as propertiesTable, tenancies as tenanciesTable, units as unitsTable } from './db/schema.ts'
+import { assessments as assessmentsTable, BANK_SET_ASIDE, bankTransactionLinks, bankTransactions as bankTransactionsTable, changeGroups, costItems as costItemsTable, payments as paymentsTable, properties as propertiesTable, tenancies as tenanciesTable, units as unitsTable, uploads as uploadsTable } from './db/schema.ts'
 import { addBarrier, isJournalKind, journalGroup, listJournal, pruneJournal, retitleCurrentGroup, unjournaled, type JournalBarrier, type JournalMeta } from './db/journal.ts'
 import { applyRevert, consentSnapshot, isRevertMode, previewRevert, restoreConsent, RevertRefused, type ConsentSnapshot, type RevertPreview } from './db/revert.ts'
 import { cleanSnapshots, interleaveSnapshots, listSnapshots, parseSnapshotName, snapshotFile, snapshotLastGroup, type SnapshotNotice, type SnapshotPoint } from './db/snapshots.ts'
 import { previewSnapshot, snapshotToken, type SnapshotPreview } from './db/snapshotPreview.ts'
 import { releaseStepsOf } from './db/releaseSteps.ts'
-import { count, sql } from 'drizzle-orm'
+import { count, eq, sql } from 'drizzle-orm'
 import { reconcileFiles, trashKeep } from './db/fileRefs.ts'
 import { cleanTrash, FILE_STORES, moveToTrash, trashDir } from './trash.ts'
 import { DRY_RUN_ROUTES, routeSentence } from './journalRoutes.ts'
@@ -1386,7 +1392,8 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
       return [{ tenancyId: t.id, tenantName: t.tenantName, balanceCents, ...(t.end !== null && t.end < asOf ? { endedOn: t.end } : {}) }]
     })
     const rows = [...(await uploadRows(db)).values()].filter((r) => r.propertyId === propertyId && r.kind === 'receipt')
-    const inUse = await invoiceFilesInUse(db, rows.map((r) => r.file))
+    const files = rows.map((r) => r.file)
+    const inUse = new Set([...await invoiceFilesInUse(db, files), ...await filesAtLoans(db, files)])
     const openClaims = claimsViewOf(stock, propertyId, day).claims.filter((c) => c.openCents !== 0).map((c) => ({ tenancyId: c.tenancyId, tenantName: c.tenantName, cents: c.openCents }))
     // Tritt ein anderer ein (verkauft, übertragen; gespeichert, sonst `?reason=` aus dem Fenster), endet das Mietkonto mit dem
     // Übergang (#1161, `rentTransferMonth`); die Rückfrage nennt dann Mietverhältnisse, die erst danach beginnen, und
@@ -2448,6 +2455,7 @@ app.post('/api/uploads/:file/as-document', async (req, res) => {
       if ((await invoiceFilesInUse(db, [name])).has(name)) {
         throw new RouteProblem(409, 'Dieser Beleg hängt an einer Kostenposition und bleibt deshalb eine Rechnung. Lösen Sie ihn erst von der Position, wenn er ein Dokument sein soll.')
       }
+      if ((await filesAtLoans(db, [name])).has(name)) throw new RouteProblem(409, RECEIPT_AT_LOAN)
       const row = (await uploadRows(db)).get(name) ?? (() => { const d = describeFile(UPLOAD_DIR, name); return d ? rowOf(d) : null })()
       if (!row) throw new RouteProblem(404, NO_EXISTING)
       const originalName = (row.originalName || name).normalize('NFC')
@@ -2554,6 +2562,7 @@ async function archiveInputOf(db: Database): Promise<ArchiveInput> {
     folders: await readFolders(db), documents: await allDocuments(db), uploads: describeFolder(UPLOAD_DIR, await uploadRows(db)),
     uploadLinks: Object.fromEntries([...links].map(([file, l]) => [file, l.bookedItemIds])),
     claims: archiveClaimsOf(whole),
+    loans: (await allLoans(db)).filter((l) => l.files.length > 0).map((l) => ({ id: l.id, label: l.label, propertyIds: loanPropertyIds(l), files: l.files.map((f) => ({ file: f.file, year: f.year })) })),
   }
 }
 // Die Forderungen gegen den Mieter aller Objekte für den Ordner des Mieters (#1083), aus derselben Stelle wie das Mietkonto
@@ -2784,6 +2793,96 @@ app.delete('/api/report-views/:id', async (req, res) => {
   const removed = await writeData((db) => removeReportView(db, req.params.id))
   if (!removed) return res.status(404).json({ error: NO_REPORT_VIEW })
   res.json({ ok: true })
+})
+
+// ---------- Darlehen (#1148) ----------
+// Regeln in db/loans.ts. Ein Darlehen gehört keinem Objekt: `?property=` listet die, an denen das Objekt beteiligt ist, und
+// beim Schreiben muss es beteiligt sein (`requireLoanInProperty`). Jede Antwort ist das ganze Darlehen.
+async function requireLoanInProperty(db: Database, req: Request, id: string): Promise<void> {
+  if (typeof req.query.property !== 'string' || req.query.property === '') return
+  const wanted = await propertyOf(db, req)
+  const owners = await propertiesOfLoan(db, id)
+  if (owners.length === 0 || owners.includes(wanted)) return
+  const properties = await listProperties(db)
+  const nameOf = (propertyId: string) => `„${properties.find((p) => p.id === propertyId)?.name || 'Ohne Namen'}“`
+  throw new RouteProblem(409, `Dieses Darlehen gehört zu ${andList(owners.map(nameOf))}, gewählt ist ${nameOf(wanted)}. Geändert wurde nichts. Wechseln Sie das Objekt oder laden Sie die Seite neu.`)
+}
+app.use('/api/loans/:id', async (req, _res, next) => {
+  const id = req.params.id
+  if (req.method !== 'GET' && req.method !== 'HEAD' && typeof id === 'string') await readData((db) => requireLoanInProperty(db, req, id))
+  next()
+})
+const writeLoan = (work: (tx: Executor) => Promise<Loan | null>): Promise<Loan | null> => writeData((db) => db.transaction((tx) => work(tx)))
+const sendLoan = (res: Response, loan: Loan | null, status = 200) => (loan ? res.status(status).json(loan) : res.status(404).json({ error: NO_LOAN }))
+app.get('/api/loans', async (req, res) => {
+  res.json(await readData(async (db) => listLoans(db, await propertyOf(db, req))))
+})
+app.post('/api/loans', async (req, res) => {
+  const body = bodyObject(req)
+  // Mit eigener Aufteilung braucht es kein gewähltes Objekt.
+  const wanted = Array.isArray(body.splits) && typeof req.query.property !== 'string' ? null : await readData((db) => propertyOf(db, req, true))
+  sendLoan(res, await writeLoan((tx) => insertLoan(tx, wanted, body, newId)), 201)
+})
+app.put('/api/loans/:id', async (req, res) => {
+  sendLoan(res, await writeLoan((tx) => updateLoan(tx, req.params.id, bodyObject(req), newId)))
+})
+app.put('/api/loans/:id/years/:year', async (req, res) => {
+  sendLoan(res, await writeLoan((tx) => saveLoanYear(tx, req.params.id, req.params.year, bodyObject(req), today())))
+})
+app.delete('/api/loans/:id/years/:year', async (req, res) => {
+  sendLoan(res, await writeLoan((tx) => removeLoanYear(tx, req.params.id, req.params.year)))
+})
+app.post('/api/loans/:id/repayments', async (req, res) => {
+  sendLoan(res, await writeLoan((tx) => insertLoanRepayment(tx, req.params.id, newId(), bodyObject(req), today())), 201)
+})
+app.put('/api/loans/:id/repayments/:repaymentId', async (req, res) => {
+  sendLoan(res, await writeLoan((tx) => updateLoanRepayment(tx, req.params.id, req.params.repaymentId, bodyObject(req), today())))
+})
+app.delete('/api/loans/:id/repayments/:repaymentId', async (req, res) => {
+  sendLoan(res, await writeLoan((tx) => removeLoanRepayment(tx, req.params.id, req.params.repaymentId)))
+})
+// Hängt einen Beleg an, der schon in Mietfuchs liegt (`POST /api/upload` oder an einer Kostenposition).
+app.post('/api/loans/:id/files', async (req, res) => {
+  const { file, year } = bodyObject(req)
+  if (typeof file !== 'string' || !listedUploads(UPLOAD_DIR).has(file)) return res.status(404).json({ error: NO_EXISTING })
+  const described = describeFile(UPLOAD_DIR, file)
+  const loan = await writeData(async (db) => {
+    if (described) await unjournaled(db, () => recordIfMissing(db, rowOf(described)))
+    if ((await uploadRows(db)).get(file)?.kind === 'meterPhoto') throw new RouteProblem(400, 'Das ist ein Zählerfoto und kein Beleg. Bitte wählen Sie den Auszug der Bank.')
+    return attachLoanFile(db, req.params.id, file, year, today())
+  })
+  sendLoan(res, loan, 201)
+})
+// Belege, die mit dem Darlehen oder dem Entfernen nirgends mehr hängen: Zeile vergessen, Datei in den Papierkorb. Was noch
+// an einer Kostenposition oder einem anderen Darlehen hängt, bleibt. Der Rücksprung holt beides zurück.
+async function dropLoanFiles(work: (tx: Executor) => Promise<{ orphaned: string[] } | null>): Promise<{ trashed: string[] } | null> {
+  const result = await writeData((db) => db.transaction(async (tx) => {
+    const removed = await work(tx)
+    for (const file of removed?.orphaned ?? []) {
+      await tx.delete(uploadsTable).where(eq(uploadsTable.file, file))
+      await tx.delete(assessmentsTable).where(eq(assessmentsTable.file, file))
+    }
+    return removed
+  }))
+  if (!result) return null
+  for (const name of result.orphaned) {
+    try {
+      await moveToTrash(DATA_DIR, 'uploads', name)
+    } catch (err) {
+      console.error(`Der Beleg ${name} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
+    }
+  }
+  return { trashed: result.orphaned }
+}
+app.delete('/api/loans/:id/files/:file', async (req, res) => {
+  const removed = await dropLoanFiles((tx) => detachLoanFile(tx, req.params.id, req.params.file))
+  if (!removed) return res.status(404).json({ error: NO_LOAN })
+  res.json(removed)
+})
+app.delete('/api/loans/:id', async (req, res) => {
+  const removed = await dropLoanFiles((tx) => removeLoan(tx, req.params.id))
+  if (!removed) return res.status(404).json({ error: NO_LOAN })
+  res.json({ ok: true, ...removed })
 })
 
 // ---------- Erledigte Arbeiten (#801, PR 5) ----------
@@ -6557,6 +6656,7 @@ app.get('/api/uploads', async (req, res) => {
   const rows = await readData((db) => onDataState(db, 'uploadRows', () => uploadRows(db))).catch(() => null)
   // Ohne Datenbank bleibt die Liste vollständig, nur ohne Posteingang und ohne Buchungen.
   const links = await readData((db) => onDataState(db, 'uploadLinks', () => uploadLinks(db))).catch(() => new Map<string, UploadLinks>())
+  const loanFiles = await readData((db) => onDataState(db, 'loanFiles', () => loanFileProperties(db))).catch(() => new Map<string, Set<string>>())
   const property = typeof req.query.property === 'string' && req.query.property !== '' ? req.query.property : null
   const scope: UploadScope | null = req.query.unlinked === '1' ? { kind: 'unlinked', ...(property !== null ? { propertyId: property } : {}) }
     : property !== null ? { kind: 'property', propertyId: property } : null
@@ -6564,11 +6664,11 @@ app.get('/api/uploads', async (req, res) => {
   let names: string[] | undefined
   if (scope !== null && rows !== null && costItems !== null) {
     const all = fs.readdirSync(UPLOAD_DIR)
-    const only = filesInScope(scope, { files: all, rows, links, costItems })
+    const only = filesInScope(scope, { files: all, rows, links, costItems, loanFiles })
     names = all.filter((name) => only.has(name))
   }
   const list: UploadEntry[] = describeFolder(UPLOAD_DIR, rows ?? new Map<string, UploadRow>(), names)
-    .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS) }))
+    .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS), ...(loanFiles.has(u.file) ? { atLoan: true } : {}) }))
   // Ohne den Kontext der Anfrage: Das Nachtragen ist Systemarbeit und kein Schritt im Verlauf.
   if (rows && list.some((u) => !u.sha256)) requestScope.exit(() => void backfillUploads())
   // `?fields=coverage` (#1079): nur Datei und gebuchte Positionen, für „Belege vollständig“ der Übersicht aller Objekte
@@ -6694,15 +6794,14 @@ app.delete('/api/uploads/:file', async (req, res) => {
   // Systemarbeit, damit das Löschen im Verlauf steht und ein Rücksprung den Beleg zurückholen kann (#318).
   const described = describeFile(UPLOAD_DIR, name)
   const inUse = await writeData(async (db) => {
-    if ((await invoiceFilesInUse(db, [name])).has(name)) return true
+    if ((await invoiceFilesInUse(db, [name])).has(name)) return 'Beleg ist noch mit Kostenpositionen verknüpft.'
+    if ((await filesAtLoans(db, [name])).has(name)) return RECEIPT_AT_LOAN
     if (described) await unjournaled(db, () => recordIfMissing(db, rowOf(described)))
     await forgetUpload(db, name)
     await forgetAssessment(db, name)
-    return false
+    return null
   })
-  if (inUse) {
-    return res.status(409).json({ error: 'Beleg ist noch mit Kostenpositionen verknüpft.' })
-  }
+  if (inUse !== null) return res.status(409).json({ error: inUse })
   // In den Papierkorb statt gelöscht (#318, Schritt 5, trash.ts). Scheitert das Verschieben, gleicht der nächste Start ab
   // (`reconcileFiles`): Die Zeile ist schon weg, die Datei kommt dann in den Papierkorb.
   try {
@@ -6733,7 +6832,7 @@ app.post('/api/uploads/delete', async (req, res) => {
   const present = names.filter((name) => !missing.includes(name))
   const described = new Map(present.map((name) => [name, describeFile(UPLOAD_DIR, name)]))
   const { deleted, inUse } = await writeData(async (db) => {
-    const used = await invoiceFilesInUse(db, present)
+    const used = new Set([...await invoiceFilesInUse(db, present), ...await filesAtLoans(db, present)])
     const deleted = present.filter((name) => !used.has(name))
     // Der Satz im Verlauf: einer mit seinem Namen wie bei DELETE, mehrere mit ihrer Zahl
     const only = deleted.length === 1 && deleted[0] !== undefined ? deleted[0] : null
@@ -6765,7 +6864,7 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
   if (!Number.isInteger(year)) return res.status(400).json({ error: 'Ungültiges Jahr' })
   // „Verträge und Dokumente mitnehmen“ (#802, Entwurf 11.5): an, außer mit `documents=0`.
   const withDocuments = req.query.documents !== '0'
-  const { items, property, rows, links, split, derived, sourceParts, income, documentPlan } = await readData(async (db) => {
+  const { propertyId, items, property, rows, links, split, derived, sourceParts, income, documents, documentContext, loanStatements } = await readData(async (db) => {
     const propertyId = await propertyOf(db, req)
     const whole = await readStock(db)
     const stock = narrowToProperty(whole, propertyId)
@@ -6784,21 +6883,33 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
     const sourceParts = partsBySource(stock.costItems)
     // #312 PR 3: das Zugeflossene je Mietverhältnis aus derselben Steuerübersicht, für `Einnahmen.csv`.
     const income = { year: report.year, income: report.income }
-    const documentPlan = withDocuments ? planTaxDocuments(await allDocuments(db), { tenancies: whole.tenancies, units: whole.units, community: property?.kind === 'etw', unassigned: takesUnassignedDocuments(property, whole.settings) }, propertyId, year) : { files: [], csv: null }
-    return { items, property, rows: await uploadRows(db), links: await uploadLinks(db), split, derived, sourceParts, income, documentPlan }
+    const documents = withDocuments ? await allDocuments(db) : null
+    const documentContext = { tenancies: whole.tenancies, units: whole.units, community: property?.kind === 'etw', unassigned: takesUnassignedDocuments(property, whole.settings) }
+    // Jahresauszüge der Darlehen, an denen das Objekt im Jahr beteiligt ist (#1148)
+    const loanStatements = (withDocuments ? await allLoans(db) : []).filter((l) => loanPropertiesOfYear(l, year).has(propertyId))
+      .flatMap((l) => l.files.filter((f) => f.year === year).map((f) => ({ file: f.file, title: loanFileTitle(l.label, f.year, f.originalName), date: `${year}-12-31`, originalName: f.originalName })))
+    return { propertyId, items, property, rows: await uploadRows(db), links: await uploadLinks(db), split, derived, sourceParts, income, documents, documentContext, loanStatements }
   })
   const booked = new Map<string, string[]>()
   for (const [file, l] of links) for (const id of l.bookedItemIds) booked.set(id, [...(booked.get(id) ?? []), file])
   const names = new Map<string, string>()
   for (const u of describeFolder(UPLOAD_DIR, rows)) names.set(u.file, u.originalName)
   const plan = planTaxArchive(items, names, booked, split, derived, sourceParts)
+  // Ein Auszug an einer Kostenposition des Jahres steht schon unter den Belegen, einer an zwei Darlehen nur einmal.
+  const placed = new Set(plan.files.map((f) => f.file))
+  const statements = loanStatements.flatMap((f) => {
+    if (placed.has(f.file) || !names.has(f.file)) return []
+    placed.add(f.file)
+    return [{ ...f, serial: rows.get(f.file)?.serial ?? null }]
+  })
+  const documentPlan = documents === null ? { files: [], csv: null } : planTaxDocuments(documents, documentContext, propertyId, year, statements)
   const out = createZip()
   for (const { zipPath, file } of plan.files) out.addBufferFile(path.join(UPLOAD_DIR, file), zipPath)
   out.zip.addBuffer(Buffer.from(plan.overviewCsv, 'utf8'), 'Übersicht.csv')
   out.zip.addBuffer(Buffer.from(incomeCsv(income), 'utf8'), 'Einnahmen.csv')
   // Dokumente (#802, taxDocuments.ts); eine fehlende Datei kommt nicht mit, die Liste nennt das Dokument trotzdem.
-  for (const { zipPath, file } of documentPlan.files) {
-    const full = documentPath(DATA_DIR, file)
+  for (const { zipPath, file, source } of documentPlan.files) {
+    const full = source === 'upload' ? path.join(UPLOAD_DIR, file) : documentPath(DATA_DIR, file)
     if (full && fs.existsSync(full)) out.addBufferFile(full, zipPath)
   }
   if (documentPlan.csv !== null) out.zip.addBuffer(Buffer.from(documentPlan.csv, 'utf8'), 'Dokumente.csv')
@@ -9039,7 +9150,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof RentRoundError) return res.status(err.status).json({ error: err.message })
   if (err instanceof UnitFeatureError) return res.status(err.status).json({ error: err.message, ...(err.question ? { question: err.question } : {}) })
   if (err instanceof CostBulkError) return res.status(err.status).json({ error: err.message })
-  if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof ReportViewError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
+  if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof ReportViewError || err instanceof WorkError || err instanceof DamageError || err instanceof LoanError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof RentElsewhereError || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof TenantClaimError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })

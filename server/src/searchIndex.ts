@@ -14,6 +14,7 @@ import { readStock, type Stock } from './db/read.ts'
 import { stockCountsOf, stockStateOf } from './db/stockCache.ts'
 import { allDocuments } from './db/documents.ts'
 import { listDamagesOfAll } from './db/damages.ts'
+import { loanFileProperties } from './db/loans.ts'
 import { uploadRows } from './db/uploads.ts'
 import { describeFolder } from './uploads.ts'
 import { onStock } from './stockMemo.ts'
@@ -67,6 +68,6 @@ export async function readSearchIndex(db: Database, uploadDir: string): Promise<
   }
 
   // Ein Beleg an einer Position gehört zu deren Objekt: dafür die Kosten aus dem Bestand, nur zum Nachschlagen.
-  const uploads = buildSearchIndex({ ...NONE, lookupOnly: true, properties, invoiceItems: stock.costItems, uploads: describeFolder(uploadDir, await uploadRows(db)) })
+  const uploads = buildSearchIndex({ ...NONE, lookupOnly: true, properties, invoiceItems: stock.costItems, uploads: describeFolder(uploadDir, await uploadRows(db)), loanFiles: await loanFileProperties(db) })
   return { stock: stockPart, records, uploads }
 }

@@ -384,6 +384,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0171_einwendungen': '178b7c69df02fb1fc59979705943567df2882601c823de3c088db9f968c66cf7',
   // #1148: Kaufpreis, Kaufnebenkosten und Kaufpreis des vermieteten Teils am Objekt
   '0172_kaufpreis': '03e063de59fa6ff77e0eabe22b635b1ce2c69cb0cca79432578ab5d8a2a66568',
+  // #1148: Darlehen mit Aufteilung, Konditionen, Jahreswerten, Sondertilgungen und Belegen; sieben neue Tabellen
+  '0173_darlehen': '6da8c5f07176d6bc0100ecf1040ea1afde44ff037adfcb7db71e4a1997ea8665',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

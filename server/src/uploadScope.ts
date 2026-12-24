@@ -15,6 +15,9 @@
 // die Zahl am Eingang) nur die, die im Eingang dieses Objekts stehen können: ihm zugedacht oder keinem (`fitsPlacement`
 // in client/src/receipts.ts); ein Beleg ohne Zeile ist keinem zugedacht.
 
+// Ein Beleg an einem Darlehen (#1148, `loanFiles`: Beleg zu den beteiligten Objekten) ist nicht ohne Zuordnung und gehört zu
+// jedem dieser Objekte.
+
 type ItemRef = { readonly id: string; readonly propertyId: string; readonly invoiceFile?: string | null | undefined }
 type LinkRef = { readonly bookedItemIds: readonly string[]; readonly assessment: { readonly propertyId: string | null } | null }
 type RowRef = { readonly propertyId: string | null }
@@ -27,13 +30,14 @@ export function filesInScope(scope: UploadScope, a: {
   rows: ReadonlyMap<string, RowRef>
   links: ReadonlyMap<string, LinkRef>
   costItems: readonly ItemRef[]
+  loanFiles?: ReadonlyMap<string, ReadonlySet<string>>
 }): Set<string> {
   const out = new Set<string>()
   if (scope.kind === 'unlinked') {
     const itemIds = new Set(a.costItems.map((c) => c.id))
     const referenced = new Set(a.costItems.flatMap((c) => (c.invoiceFile ? [c.invoiceFile] : [])))
     for (const file of a.files) {
-      if (referenced.has(file)) continue
+      if (referenced.has(file) || a.loanFiles?.has(file)) continue
       const placed = a.rows.get(file)?.propertyId ?? null
       if (scope.propertyId !== undefined && placed !== null && placed !== scope.propertyId) continue
       if ((a.links.get(file)?.bookedItemIds ?? []).some((id) => itemIds.has(id))) continue
@@ -48,6 +52,7 @@ export function filesInScope(scope: UploadScope, a: {
     if (link.assessment?.propertyId === scope.propertyId || link.bookedItemIds.some((id) => ownIds.has(id))) wanted.add(file)
   }
   for (const [file, row] of a.rows) if (row.propertyId === scope.propertyId) wanted.add(file)
+  for (const [file, owners] of a.loanFiles ?? []) if (owners.has(scope.propertyId)) wanted.add(file)
   for (const file of a.files) if (wanted.has(file)) out.add(file)
   return out
 }

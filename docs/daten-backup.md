@@ -515,6 +515,8 @@ Haken „In „Belege für die Steuer“ mitnehmen“, des gewählten Objekts un
 Unterordner `Ohne Objekt/`). Dokumente ohne Objekt gehören dem Vermieter aus den Einstellungen: Ein Objekt mit eigenem,
 abweichendem Vermieter (etwa einer Erbengemeinschaft) bekommt sie nicht. Die Ordner:
 
+- `Weitere Dokumente/`: außer Dokumenten auch der Jahresauszug der Bank, den du an einem Darlehen des Objekts für dieses Jahr abgelegt
+  hast. Hängt derselbe Auszug an einer Kostenposition des Jahres, liegt er schon bei deren Belegen.
 - `00 Dauerunterlagen/`: was „gilt dauerhaft“ trägt und im Jahr gilt: der Mietvertrag jedes Mietverhältnisses, das
   im Jahr besteht, gleich welches Datum er trägt; Nachtrag, Kündigung und Stellplatzvertrag ebenso, aber erst ab dem
   Jahr ihres Datums; Kaufvertrag,

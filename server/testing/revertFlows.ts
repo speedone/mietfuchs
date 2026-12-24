@@ -7,7 +7,7 @@
 // haben (sie stehen im Verlauf). Die Ausnahmeliste soll nur kürzer werden (`UNCOVERED_MAX`).
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Server } from './api.ts'
+import { type Server, uploadBelegFile } from './api.ts'
 import { allowsSpread, spreadRestQuestions } from '../../shared/spread.ts'
 import type { CostItem, Property } from '../../shared/types.ts'
 import { costItemMark, isBulkKey } from '../../shared/costBulk.ts'
@@ -299,6 +299,33 @@ export const STEPS: readonly Step[] = [
   },
   // Mit den Kopfangaben der Anlage V (#96 PR 2), gesetzt und geleert; abgeleitet aus der Hausnummer, ohne weiteren Zug
   // aus `rng` (siehe „Mietverhältnis ändern“). Ebenso das Jahr des vorzeitigen Endes nach § 82b Abs. 2 EStDV (#262).
+  {
+    // #1148: ein Darlehen mit allem, was daran hängt; ein zweites wird samt Beleg gelöscht. Ohne Zufall und `fixedOnly`.
+    name: 'Darlehen anlegen, ändern, löschen', fixedOnly: true,
+    routes: ['POST /api/loans', 'PUT /api/loans/:id', 'DELETE /api/loans/:id', 'PUT /api/loans/:id/years/:year', 'DELETE /api/loans/:id/years/:year', 'POST /api/loans/:id/repayments',
+      'PUT /api/loans/:id/repayments/:repaymentId', 'DELETE /api/loans/:id/repayments/:repaymentId', 'POST /api/loans/:id/files', 'DELETE /api/loans/:id/files/:file'],
+    run: async ({ s, units }) => {
+      for (const keep of [true, false]) {
+        const loan = await json<Row>(await send(s, 'POST', `/api/loans${Q}`, { label: keep ? 'Kauf' : 'Umbau', amountCents: 10_000_000 }))
+        if (!loan) throw new Error('Generator: kein Darlehen')
+        const at = (rest = '') => `/api/loans/${loan.id}${rest}${Q}`
+        await send(s, 'PUT', at(), { terms: [{ validFrom: null, fixedUntil: '2030-06-30' }], splits: [{ validFrom: null, parts: [{ propertyId: P, unitId: units[0]?.id ?? null, amountCents: 4_000_000 }] }] })
+        for (const year of [2023, 2024]) await send(s, 'PUT', at(`/years/${year}`), { interestCents: 200_000, balanceCents: 9_000_000 })
+        await send(s, 'PUT', at('/years/2024'), { principalCents: 300_000 })
+        await send(s, 'DELETE', at('/years/2023'))
+        for (const date of ['2024-05-02', '2024-06-03']) await send(s, 'POST', at('/repayments'), { kind: 'extra', date, amountCents: 50_000 })
+        const [first, second] = ((await json<Row[]>(await send(s, 'GET', `/api/loans${Q}`)))?.find((l) => l.id === loan.id)?.repayments ?? []) as Row[]
+        await send(s, 'PUT', at(`/repayments/${first?.id}`), { kind: 'grant' })
+        await send(s, 'DELETE', at(`/repayments/${second?.id}`))
+        for (const name of ['auszug', 'vertrag']) {
+          const file = await uploadBelegFile(s, `%PDF-1.4\n${name} ${loan.id}`, `${name}.pdf`)
+          await send(s, 'POST', at('/files'), { file, year: name === 'auszug' ? 2024 : null })
+          if (name === 'vertrag') await send(s, 'DELETE', at(`/files/${file}`))
+        }
+        if (!keep) await send(s, 'DELETE', at())
+      }
+    },
+  },
   { name: 'Objekt ändern', routes: ['PUT /api/properties/:id'], run: async ({ s, rng }) => {
     const n = int(rng, 1, 40)
     const header = n % 3 === 0

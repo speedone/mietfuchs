@@ -571,3 +571,13 @@ describe('Ordner gegliedert (Leistungsprüfung, Befund 4)', () => {
     expect(inboxPage([], INBOX_STEP)).toEqual({ shown: [], hidden: 0 })
   })
 })
+
+describe('Beleg an einem Darlehen (#1148)', () => {
+  const cards = receiptCards([{ ...upload('1_auszug.pdf'), atLoan: true }, upload('2_offen.pdf')], [])
+
+  it('steht nicht im Posteingang, bleibt aber für die Position der Zinsen wählbar', () => {
+    expect(inboxOf(cards, { propertyId: 'all', year: 'all' }).here.map((c) => c.upload.file)).toEqual(['2_offen.pdf'])
+    expect(buildFolder(cards.map((c) => c.upload), [], { propertyId: 'all', year: 'all' }, '').unlinked.map((c) => c.upload.file)).toEqual(['2_offen.pdf'])
+    expect(inboxFor(cards, item('x')).map((c) => c.upload.file)).toEqual(['1_auszug.pdf', '2_offen.pdf'])
+  })
+})

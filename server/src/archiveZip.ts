@@ -92,10 +92,12 @@ function planFiles(items: Item[], input: ArchiveInput): ArchiveZipPlan {
   const etw = new Set(input.properties.filter((p) => p.kind === 'etw').map((p) => p.id))
   const units = new Map(input.units.map((u) => [u.id, u]))
   const items2 = new Map(input.costItems.map((c) => [c.id, c]))
+  const atLoan = new Set((input.loans ?? []).flatMap((l) => l.files.map((f) => f.file)))
   const subjectOf = (entry: ArchiveEntry): string => {
     const doc: StoredDocument | undefined = entry.source === 'document' ? docs.get(entry.id) : undefined
     if (doc) return documentSubject(doc, { tenancies: input.tenancies, units: input.units, community: doc.propertyId !== null && etw.has(doc.propertyId) })
     const item = entry.costItemId === null ? undefined : items2.get(entry.costItemId)
+    if (!item && entry.source === 'upload' && atLoan.has(entry.id)) return 'Darlehen'
     const unit = item?.directUnitId ? units.get(item.directUnitId) : undefined
     return unit?.name ?? (item && etw.has(item.propertyId) ? 'Gemeinschaft' : 'Haus')
   }

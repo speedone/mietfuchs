@@ -363,11 +363,14 @@ export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositE
   const documents = docs > 0
     ? ` ${docs === 1 ? `1 Dokument ${genitive(w)} oder ${its(w)}er Mietverhältnisse bleibt erhalten, danach` : `${docs} Dokumente ${genitive(w)} und ${its(w)}er Mietverhältnisse bleiben erhalten, danach zusammen`} in einem Ordner „(gelöscht)“ unter Haus allgemein.`
     : ''
+  // #1148: Der Teil einer Wohnung fällt an ihr Objekt, damit die Teile weiter das ganze Darlehen ergeben.
+  const n = deps.loans ?? 0
+  const loans = n > 0 ? ` ${n === 1 ? '1 Darlehen bleibt' : `${n} Darlehen bleiben`} erhalten; der Anteil ${genitive(w)} zählt danach zum ganzen Objekt.` : ''
   const ledger = more !== undefined && deps.payments > 0 ? ' Mietkonto und Steuerübersicht zeigen diese Zahlungen danach nicht mehr, auch für frühere Jahre.' : ''
   const closed = more !== undefined && more.closed.length > 0
     ? ` Ein Mietverhältnis ${genitive(w)} steht in einer abgeschlossenen Abrechnung (zuletzt ${andList([...more.closed])}); sie bleibt, wie sie ist, führt ${w.noun} und Mieter aber nicht mehr, sobald Sie sie wieder öffnen.`
     : ''
-  return `${head}${direct}${documents}${ledger}${closed} ${DELETE_UNDO}`
+  return `${head}${direct}${documents}${loans}${ledger}${closed} ${DELETE_UNDO}`
 }
 
 // Rechnungen einer Etagenheizung sperren das Löschen der Wohnung (Integrationsdurchsicht S1, Regel in

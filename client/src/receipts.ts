@@ -77,6 +77,9 @@ export type Folder = {
 // Zählerfotos aus dem Eingang liegen in derselben Ablage, belegen aber keine Kosten.
 export const isReceipt = (c: ReceiptCard): boolean => c.upload.kind !== 'meterPhoto'
 
+// Wartet auf eine Zuordnung: an keiner Position und an keinem Darlehen (#1148).
+export const isUnassigned = (c: ReceiptCard): boolean => c.items.length === 0 && isReceipt(c) && c.upload.atLoan !== true
+
 export const receiptName = (u: Pick<UploadInfo, 'originalName' | 'file'>): string => u.originalName || u.file
 
 export function receiptCards(uploads: ReceiptUpload[], items: CostItem[]): ReceiptCard[] {
@@ -186,7 +189,7 @@ export function buildFolder(uploads: ReceiptUpload[], items: CostItem[], filter:
   const sorted = [...groups.values()]
     .filter((g) => !query.trim() || g.cards.length > 0 || g.missing.length > 0)
     .sort((a, b) => b.year - a.year || categoryRank(a.category) - categoryRank(b.category) || a.category.localeCompare(b.category, 'de'))
-  const unlinked = cards.filter((c) => c.items.length === 0 && isReceipt(c) && matchesQuery(c, query))
+  const unlinked = cards.filter((c) => isUnassigned(c) && matchesQuery(c, query))
   return { groups: sorted, unlinked }
 }
 
@@ -395,12 +398,13 @@ const fitsInbox = (u: ReceiptUpload, f: FolderFilter): boolean => {
 // Die Belege des Posteingangs für die Auswahl, und wie viele anderen Objekten oder Jahren
 // zugedacht sind. Ein Beleg ohne Zuordnung steht überall, denn er wartet auf genau die.
 export function inboxOf(cards: ReceiptCard[], filter: FolderFilter): { here: ReceiptCard[]; elsewhere: number } {
-  const unlinked = cards.filter((c) => c.items.length === 0 && isReceipt(c))
+  const unlinked = cards.filter(isUnassigned)
   const here = unlinked.filter((c) => fitsInbox(c.upload, filter))
   return { here, elsewhere: unlinked.length - here.length }
 }
 
-// Welche Belege des Posteingangs für eine Position in Frage kommen. `rules`: die Regeln des Objekts der Position; bei
+// Welche Belege des Posteingangs für eine Position in Frage kommen, dazu Belege an einem Darlehen (#1148): Der Jahresauszug
+// gehört auch zur Position der Zinsen, ohne zweites Hochladen. `rules`: die Regeln des Objekts der Position; bei
 // abweichendem Rhythmus zählt der Zeitraum (#1030, `attachPeriods`), sonst wie bisher das Jahr.
 export function inboxFor(cards: ReceiptCard[], c: CostItem, rules?: PeriodRules): ReceiptCard[] {
   const byPeriod = rules !== undefined && !isCalendarRules(rules)

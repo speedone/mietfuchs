@@ -119,6 +119,8 @@ export type SearchHit = {
   calendarYear?: number
   // Beleg: steht im Eingang (an keiner Position); sonst in den Unterlagen
   inInbox?: true
+  // Beleg an einem Darlehen (#1148), ohne Kostenposition: führt nach „Unterlagen“
+  atLoan?: true
 }
 export type SearchGroup = { kind: SearchDataKind; total: number; hits: SearchHit[] }
 export type SearchResponse = { query: string; groups: SearchGroup[] }
