@@ -347,7 +347,7 @@ export function documentArchive(deps: ArchiveDeps) {
     const after = await recover().catch(() => null)
     if (after) {
       result.stuck = after.stuck.length
-      result.taken += before - result.stuck
+      result.taken = Math.max(0, result.taken + before - result.stuck)
     }
     const stuck = after?.stuck ?? []
     if (stuck.length > 0) result.notes.push(`${named(stuck)} ${stuck.length === 1 ? 'ließ' : 'ließen'} sich noch nicht in den Eingang legen. Vielleicht hält ein anderes Programm die Datei fest, oder Mietfuchs darf im Belegordner nicht schreiben. Es versucht das beim nächsten Holen und beim nächsten Start noch einmal.`)
