@@ -504,6 +504,9 @@ export function createAccess(options: AccessOptions) {
   // Zugänge für andere Programme (#1244) verwaltet nur, wer sich angemeldet hat, oder, wo keine Anmeldung gilt, wer am
   // Rechner selbst sitzt: Ein Schlüssel überlebt das spätere Festlegen eines Passworts, und ein Gerät im Heimnetz schüfe
   // sich ohne Passwort sonst einen bleibenden Zugang. Mit NKA_AUTH=off schützt der Betreiber selbst (Proxy davor).
+  // Schreiben über die Schnittstelle (#1247): am Rechner selbst auch über HTTP, aus dem Netz nur verschlüsselt, hinter einem
+  // Proxy also nur, wenn `NKA_TRUST_PROXY` ihm glaubt
+  const writeProtected = (req: Request): boolean => channelFor(req).channel !== 'plain' || fromThisComputer(req.socket.remoteAddress, req.headers)
   const mayManageKeys = (req: Request): boolean =>
     signedIn(req) || state.setting === 'off' || (!gateActive(state, proxyHeadersPresent(req.headers)) && fromThisComputer(req.socket.remoteAddress, req.headers))
 
@@ -854,6 +857,7 @@ export function createAccess(options: AccessOptions) {
     middleware,
     install,
     mayManageKeys,
+    writeProtected,
     startLines: (): readonly string[] => startLines,
     applyEnvPassword,
     // Das Zertifikat entsteht oft erst nach dem Bau (index.ts); ab dann lässt sich koppeln

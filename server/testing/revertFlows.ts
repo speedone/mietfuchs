@@ -1177,6 +1177,8 @@ export const UNCOVERED_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/ai/cancel/:id': 'Braucht eine laufende KI-Auswertung (nachgebauter Dienst); die Verknüpfung der Gruppen prüft journal.test.ts.',
   'POST /api/extract': 'Braucht einen nachgebauten KI-Dienst; Zeilen wie Beleg hochladen und Auswertung.',
   'POST /api/intake': 'Wie /api/extract.',
+  'POST /api/v1/readings': 'Schreibt wie POST /api/readings, dazu das Gedächtnis der Schnittstelle, das kein Rücksprung kennt; zeilengleich zurück in api-schnittstelle-schreiben.test.ts.',
+  'POST /api/v1/receipts': 'Schreibt wie POST /api/upload, sonst wie die Zeile darüber.',
   'POST /api/heating-plants/:id/service-statement': 'Wie /api/extract.',
   'POST /api/heating-plants/:id/fuel-invoice': 'Wie /api/extract.',
   'PUT /api/assessments/:id': 'Braucht eine Auswertung der KI.',

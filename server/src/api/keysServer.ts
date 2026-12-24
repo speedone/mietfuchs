@@ -2,9 +2,10 @@
 // steht in keys.ts. Welche Pfade ohne Anmeldung bis zur Tür kommen, entscheidet `gate` (access.ts).
 import type { Express, NextFunction, Request, Response } from 'express'
 import type { AccessKeyCreated, AccessKeyList } from '../../../shared/accessKeys.ts'
-import { addressKey, createBrake } from '../access.ts'
+import { addressKey, API_WRITES, createBrake } from '../access.ts'
 import { bodyObject, setRequestActor } from '../requestContext.ts'
 import type { Caller } from './action.ts'
+import { PERMISSION_LABELS } from './define.ts'
 import { bearerOf, createKeyStore, KeyProblem } from './keys.ts'
 
 export type AccessKeyOptions = {
@@ -14,6 +15,8 @@ export type AccessKeyOptions = {
   mayManage: (req: Request) => boolean
   // Im Programmfenster legt nur an, wer am Rechner sitzt, wie bei KI-Schlüsseln und Zustimmungen
   atThisComputer: (req: Request) => boolean
+  // Verschlüsselt oder vom Rechner selbst (`writeProtected` in accessServer.ts)
+  writeProtected: (req: Request) => boolean
   movedAway: () => boolean
   propertyIds: () => Promise<string[]>
   now?: () => number
@@ -23,9 +26,10 @@ export type AccessKeyOptions = {
 const NO_KEY = 'Diese Schnittstelle braucht einen Schlüssel: Authorization: Bearer <Schlüssel>. Angelegt wird er in Mietfuchs in den Einstellungen unter „Zugang & Geräte“.'
 const NOT_SIGNED_IN = 'Zugänge verwalten Sie am Rechner, auf dem Mietfuchs läuft, oder nachdem Sie ein Passwort festgelegt und sich angemeldet haben.'
 const ONLY_HERE = 'Zugänge legen Sie nur am Rechner an, auf dem Mietfuchs läuft. Widerrufen können Sie sie auch hier.'
+const PLAIN_WRITE = 'Aus dem Netz nimmt Mietfuchs nur über HTTPS etwas an. Hinter einem Proxy muss Mietfuchs ihm vertrauen (NKA_TRUST_PROXY).'
 const LOG_EVERY_MS = 10 * 60_000
 
-export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, movedAway, propertyIds, now = Date.now, logError = console.error }: AccessKeyOptions) {
+export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, writeProtected, movedAway, propertyIds, now = Date.now, logError = console.error }: AccessKeyOptions) {
   const store = createKeyStore({ dataDir, today, now, logError })
   // Eine eigene Bremse: Ein Programm mit altem Schlüssel verlangsamt nie die Anmeldung
   const brake = createBrake({ now })
@@ -54,10 +58,13 @@ export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, mo
   // darf, kommt aus dem Schlüssel; Sitzung, Fenster und Adresse zählen nicht.
   function door(req: Request, res: Response, next: NextFunction): void {
     res.setHeader('Cache-Control', 'no-store')
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      req.resume()
+    const reads = req.method === 'GET' || req.method === 'HEAD'
+    const writes = req.method === 'POST' ? API_WRITES.get(`${req.baseUrl}${req.path}`) : undefined
+    // Was abgelehnt wird, wird nicht gelesen
+    if (!reads) res.once('finish', () => void req.resume())
+    if (!reads && writes === undefined) {
       res.setHeader('Allow', 'GET, HEAD')
-      return void res.status(405).json({ error: 'Diese Schnittstelle liest nur.' })
+      return void res.status(405).json({ error: 'Unter dieser Adresse lässt sich nur lesen.' })
     }
     const token = bearerOf(req.headers.authorization)
     if (token === null) {
@@ -73,9 +80,13 @@ export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, mo
     }
     if (movedAway()) return void res.status(423).json({ error: 'Die Daten sind an einen anderen Ort umgezogen; dieses Mietfuchs gibt keine mehr heraus.' })
     const { key } = match
-    callers.set(req, { granted: new Set(key.permissions), properties: key.properties, labels: (kind, ids) => store.labels(key.id, kind, ids) })
+    callers.set(req, { keyId: key.id, granted: new Set(key.permissions), properties: key.properties, labels: (kind, ids) => store.labels(key.id, kind, ids) })
     setRequestActor(req, { kind: key.kind === 'ai' ? 'ai' : 'key', name: key.name })
     store.noteUsed(key.id)
+    if (writes !== undefined) {
+      if (!key.permissions.includes(writes)) return void res.status(403).json({ error: `Diesem Zugang fehlt das Recht „${PERMISSION_LABELS[writes]}“.` })
+      if (!writeProtected(req)) return void res.status(403).json({ error: PLAIN_WRITE, reason: 'httpsRequired' })
+    }
     next()
   }
 

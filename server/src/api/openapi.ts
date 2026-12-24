@@ -1,6 +1,7 @@
 // OpenAPI 3.1 aus den Beschreibungen (#1244); 3.1 nimmt JSON Schema 2020-12 unmittelbar.
 import * as z from 'zod'
 import { PERMISSION_LABELS, type ActionSpec } from './define.ts'
+import { REFUSALS } from './writes.ts'
 
 type Json = Record<string, unknown>
 const ERRORS: Record<string, string> = {
@@ -13,6 +14,13 @@ const ERRORS: Record<string, string> = {
   429: 'Zu viele Versuche mit ungültigen Schlüsseln.',
   500: 'Unerwarteter Fehler.',
   503: 'Mietfuchs hat gerade keinen Zugriff auf seine Daten.',
+}
+
+// Was nur eine schreibende Aktion antwortet (#1247)
+const WRITE_ERRORS: Record<string, string> = {
+  403: 'Dem Zugang fehlt das Recht, oder die Sendung kam aus dem Netz ohne HTTPS.',
+  409: 'Nicht angenommen; warum, sagt reason.',
+  413: 'Die Sendung ist zu groß.',
 }
 
 export function openApi(specs: readonly ActionSpec[], version: string): Json {
@@ -28,8 +36,25 @@ export function openApi(specs: readonly ActionSpec[], version: string): Json {
     return moved(rest)
   }
   const failed = Object.fromEntries(Object.entries(ERRORS).map(([status, description]) => [status, { description, content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }]))
+  const refusal = { type: 'object', properties: { error: { type: 'string' }, reason: { type: 'string', enum: Object.keys(REFUSALS), description: Object.entries(REFUSALS).map(([k, v]) => `${k}: ${v}`).join(' ') } }, required: ['error'] }
+  const refused = Object.fromEntries(Object.entries(WRITE_ERRORS).map(([status, description]) => [status, { description, content: { 'application/json': { schema: { $ref: '#/components/schemas/Refusal' } } } }]))
   const paths: Json = {}
   for (const spec of specs) {
+    if (spec.writes) {
+      schemas.Refusal = refusal
+      const { description: _text, ...body } = convert(spec.input, 'input') as Json & { properties?: Json, required?: string[] }
+      const form = spec.writes === 'form'
+      const schema = form ? { ...body, properties: { ...body.properties, file: { type: 'string', format: 'binary', description: 'Die Datei, höchstens 25 MB' } }, required: [...(body.required ?? []), 'file'] } : body
+      paths[spec.path] = {
+        post: {
+          operationId: spec.name, summary: spec.title, 'x-mietfuchs-writes': true,
+          description: `SCHREIBT: ${spec.description} Nötiges Recht: „${PERMISSION_LABELS[spec.permission]}“.`,
+          requestBody: { required: true, content: { [form ? 'multipart/form-data' : 'application/json']: { schema } } },
+          responses: { 201: { description: 'Angenommen, oder schon früher angenommen (dieselbe Antwort)', content: { 'application/json': { schema: convert(spec.output, 'output') } } }, ...failed, ...refused },
+        },
+      }
+      continue
+    }
     const input = convert(spec.input, 'input') as { properties?: Record<string, Json>, required?: string[] }
     const parameters = Object.entries(input.properties ?? {}).map(([name, { description, ...schema }]) => ({
       name, in: spec.path.includes(`{${name}}`) ? 'path' : 'query', required: input.required?.includes(name) === true, ...(description ? { description } : {}), schema,

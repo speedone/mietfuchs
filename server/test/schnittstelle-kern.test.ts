@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import express from 'express'
 import type { AddressInfo } from 'node:net'
+import type { KeyPermission } from '../../shared/accessKeys.ts'
 import { keyBody, newDir } from '../testing/apiV1.ts'
 import { createAccessKeys } from '../src/api/keysServer.ts'
 import { bearerOf, carriesKey, createKeyStore, KEYS_FILE, keyHashOf, letterOf, newKey } from '../src/api/keys.ts'
@@ -105,8 +106,12 @@ test('Zugang: Angaben werden geprüft', () => {
   assert.throws(() => store.create(null, []), /Namen/)
   store.create(keyBody({ name: 'Doppelt' }), [])
   refused({ name: 'doppelt' }, /gibt es schon/)
-  // Lesen gehört immer dazu, alles andere nur auf Wunsch
-  assert.deepEqual(store.create(keyBody({ name: 'leer', permissions: [] }), []).entry.permissions, ['read'])
+  // Jedes Recht nur auf Wunsch; Namen und Bankdaten bringen das Lesen mit, Schreiben nicht
+  refused({ permissions: [] }, /mindestens ein Recht/)
+  const rights = (name: string, permissions: KeyPermission[]) => store.create(keyBody({ name, permissions }), []).entry.permissions
+  assert.deepEqual(rights('liest', ['read']), ['read'])
+  assert.deepEqual(rights('nennt', ['names']), ['read', 'names'])
+  assert.deepEqual(rights('schreibt', ['addReceipts', 'writeReadings']), ['writeReadings', 'addReceipts'])
 })
 
 test('Zugang: Zuletzt benutzt steht genau in der Liste und höchstens stündlich in der Datei', () => {
@@ -173,7 +178,7 @@ test('Zugang: Wer während des Anlegens die Berechtigung verliert, bekommt keine
   const dataDir = newDir()
   let allowed = true
   const keys = createAccessKeys({
-    dataDir, today: () => TODAY, mayManage: () => allowed, atThisComputer: () => true, movedAway: () => false,
+    dataDir, today: () => TODAY, mayManage: () => allowed, atThisComputer: () => true, writeProtected: () => true, movedAway: () => false,
     // Das Zurücksetzen des Passworts trifft genau zwischen die erste Prüfung und das Speichern
     propertyIds: async () => { allowed = false; keys.removeAll(); return [] },
   })

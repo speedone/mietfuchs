@@ -164,6 +164,7 @@ const ROWS: Record<string, Record<string, string | null>> = {
   settlement_objections: { heating_closed_id: null, history_id: null, heating_history_id: null },
   law_overrides: { value_json: "'{}'" },
   report_views: { settings: "'{}'" },
+  api_sendings: { answer: "'{}'" },
   unit_local_rents: { from: "'2025-01'" },
   fuel_deliveries: { invoice_from: null, invoice_to: null },
 }
@@ -174,6 +175,7 @@ const SPECIAL: Record<string, string> = {
   'issued_invoices.model': `UPDATE issued_invoices SET model = ${JSON_MARK('issued_invoices')}`,
   'equipment.answers': `UPDATE equipment SET answers = ${JSON_MARK('equipment')}`,
   'report_views.settings': `UPDATE report_views SET settings = ${JSON_MARK('report_views')}`,
+  'api_sendings.answer': `UPDATE api_sendings SET answer = ${JSON_MARK('api_sendings')}`,
   'documents.text': `UPDATE documents SET kind = 'notiz', file = NULL, text = ${mark('documents-text')} WHERE rowid = (SELECT max(rowid) FROM documents)`,
   'readings.estimate_reason': `UPDATE readings SET estimated = 1, estimate_reason = ${mark('readings-estimate_reason')} WHERE rowid = (SELECT max(rowid) FROM readings)`,
   'properties.ground_tax_file_number': `UPDATE properties SET ground_tax_file_number = '${MARK}-ground_tax'`,

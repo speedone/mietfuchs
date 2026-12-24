@@ -15,6 +15,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import type { KeyPermission } from '../../shared/accessKeys.ts'
 import { DEFAULT_IDLE_MINUTES, SESSION_MAX_HOURS, isIdleMinutes } from '../../shared/sessionIdle.ts'
 
 export type AccessMode = 'setup' | 'password' | 'off'
@@ -745,11 +746,15 @@ export const CALENDAR_FEED_PATH = /^\/api\/calendar\/[0-9a-f]{64}\.ics$/
 const isCalendarFeed = (method: string, rawPath: string): boolean => (method === 'GET' || method === 'HEAD') && CALENDAR_FEED_PATH.test(rawPath)
 
 // Die Schnittstelle für andere Programme (#1244). Durchgelassen ohne Sitzung, denn dahinter verlangt sie **immer** einen
-// Schlüssel (`door` in api/keysServer.ts), auch von einem angemeldeten Browser und ohne Passwort. Frei nur Lesen auf dem
+// Schlüssel (`door` in api/keysServer.ts), auch von einem angemeldeten Browser und ohne Passwort. Frei nur Lesen (und `API_WRITES`) auf dem
 // rohen Pfad in genau dieser Schreibweise (wie der Kalender); jede andere läuft durch die gewöhnlichen Regeln.
 const API_PATH = /^\/api\/v1(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*$/
-export const isApiRequest = (method: string, rawPath: string): boolean => (method === 'GET' || method === 'HEAD') && API_PATH.test(rawPath)
-const KEY_ELSEWHERE = 'Mit einem Schlüssel lässt sich nur unter /api/v1 lesen.'
+// Die feste Grenze des Schreibens (#1247): genau diese Pfade, je mit dem Recht, das der Zugang braucht. Alles andere bleibt
+// für jeden Schlüssel zu, gleich welche Rechte er hat: Passwort, Zugänge, Einstellungen, Einspielen eines Backups.
+export const API_WRITES: ReadonlyMap<string, KeyPermission> = new Map([['/api/v1/readings', 'writeReadings'], ['/api/v1/receipts', 'addReceipts']])
+export const isApiRequest = (method: string, rawPath: string): boolean =>
+  ((method === 'GET' || method === 'HEAD') && API_PATH.test(rawPath)) || (method === 'POST' && API_WRITES.has(rawPath))
+const KEY_ELSEWHERE = 'Ein Schlüssel gilt nur unter /api/v1.'
 const SETUP_FIRST: GateDecision = { pass: false, status: 401, body: { error: 'Bitte legen Sie zuerst ein Passwort für Mietfuchs fest.', setup: true } }
 
 // Die Entscheidung je Anfrage, ohne Server (eingesetzt in index.ts nach der Host-Prüfung und vor dem Lesen des Rumpfs)

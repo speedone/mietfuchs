@@ -109,8 +109,10 @@ import { storedClaimDesignation, takesPayment } from '../../shared/claims.ts'
 import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRentElsewhere } from './db/rentElsewhere.ts'
 import { readKeysFile } from './api/keys.ts'
 import { createAccessKeys } from './api/keysServer.ts'
-import type { Source } from './api/action.ts'
-import { apiRouter } from './api/routes.ts'
+import { ApiProblem, type Source } from './api/action.ts'
+import { submitReading, submitReceipt, sentFileName } from './sendings.ts'
+import { apiErrors, apiRouter, apiWrite } from './api/routes.ts'
+import { addReading, addReceipt } from './api/writes.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
@@ -153,7 +155,8 @@ import { looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/rea
 import { suggestForQuestion } from './bank/importSuggest.ts'
 import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
 import { planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
-import { closedHeatingPeriods, heatingClosedForReading, heatingClosedForTenancy } from './tableImport/heatingClosed.ts'
+import { closedForReadings, closedHeatingOf } from './tableImport/closedReadings.ts'
+import { heatingClosedForTenancy } from './tableImport/heatingClosed.ts'
 import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportTitle, tenancyImportToken, tenancyTableProblem, type TenancyImportPlan } from './tableImport/tenancyImport.ts'
 import { allNonResidential, UPCOMING_HORIZON_DAYS, unsentHeatingSettlements, upcomingDeadlines, type UpcomingInput } from './upcomingDeadlines.ts'
 import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calendar.ts'
@@ -354,6 +357,7 @@ const ACCESS_KEYS = createAccessKeys({
   today: () => today(),
   mayManage: ACCESS.mayManageKeys,
   atThisComputer: (req) => !IN_WINDOW || fromThisComputer(req),
+  writeProtected: ACCESS.writeProtected,
   movedAway: () => (MOVED_AWAY ?? readMovedMarker(DATA_DIR)) !== null,
   propertyIds: async () => (await readData(readProperties)).map((p) => p.id),
 })
@@ -407,12 +411,15 @@ const filesOf = (req: Request): Record<string, Express.Multer.File[]> =>
 // Belege landen im Belegordner auf der Platte. Seitenbilder, die der Browser aus einem
 // gescannten PDF rendert (Feld `pages`), braucht nur die KI-Auswertung: Sie bleiben im
 // Arbeitsspeicher und tauchen nie im Belegordner auf.
+let lastStamp = 0
 const diskStore = multer.diskStorage({
   destination: UPLOAD_DIR,
   filename: (req, file, cb) => {
     // NFC: macOS liefert „ü“ gern zerlegt als „u“ plus Trema, das der Filter sonst zerschnitte
     const safe = file.originalname.normalize('NFC').replace(/[^\w.\-äöüÄÖÜß]/g, '_')
-    cb(null, `${Date.now()}_${safe}`)
+    // Nie zweimal derselbe: Zwei Programme schicken gleichnamige Dateien auch in derselben Millisekunde (#1247)
+    lastStamp = Math.max(Date.now(), lastStamp + 1)
+    cb(null, `${lastStamp}_${safe}`)
   },
 })
 const memoryStore = multer.memoryStorage()
@@ -421,7 +428,7 @@ const IN_MEMORY_FIELDS = new Set(['pages', 'eInvoiceXml'])
 const storageFor = (file: Express.Multer.File): multer.StorageEngine => (IN_MEMORY_FIELDS.has(file.fieldname) ? memoryStore : diskStore)
 const UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 // Die Routen, auf denen ein Beleg eine E-Rechnung als XML-Datei sein darf (#189). Die Heizrouten nicht: Dort liest nur die KI.
-const E_INVOICE_XML_ROUTES = new Set(['/api/upload', '/api/intake', '/api/extract'])
+const E_INVOICE_XML_ROUTES = new Set(['/api/upload', '/api/intake', '/api/extract', '/api/v1/receipts'])
 const upload = multer({
   storage: {
     _handleFile: (req, file, cb) => storageFor(file)._handleFile(req, file, cb),
@@ -435,6 +442,7 @@ const upload = multer({
     // `eInvoiceXml` ist XML, wird aber nie gespeichert oder ausgeliefert, nur gelesen (eInvoice/, ohne Entitäten).
     // Eine E-Rechnung als XML-Datei lässt der Filter nur auf den Routen der Belege durch; den Inhalt prüft `checkXmlReceipt`.
     // `routePath`: Express nimmt die Route auch als /API/Upload oder /api/upload/ an (#585)
+    if (routePath(req.path) === '/api/v1/receipts') file.originalname = sentFileName(file.originalname)
     const eInvoiceXml = file.fieldname === 'file' && E_INVOICE_XML_ROUTES.has(routePath(req.path))
     if (!IN_MEMORY_FIELDS.has(file.fieldname) && carriesScript(file.originalname, file.mimetype, { eInvoiceXml })) cb(new RouteProblem(400, SCRIPT_REFUSAL))
     else cb(null, true)
@@ -464,6 +472,12 @@ function storedUpload(file: Express.Multer.File | undefined): StoredUpload | nul
   const name = path.basename(file.filename)
   if (name !== file.filename || name === '' || name === '.' || name === '..') return null
   return { path: path.join(UPLOAD_DIR, name), filename: name, originalname: file.originalname, mimetype: file.mimetype, size: file.size }
+}
+
+// Eine schon abgelegte Datei wieder entfernen, wenn die Anfrage abgelehnt wird
+function dropUpload(req: Request): void {
+  const file = storedUpload(req.file)
+  if (file) fs.rmSync(file.path, { force: true })
 }
 
 const checkPageSizes = (req: Request, res: Response, next: NextFunction): void => {
@@ -1645,12 +1659,6 @@ app.post('/api/bank/import', bankUpload.single('statement'), inRequest, async (r
 const tableUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_TABLE_BYTES, files: 1 }, defParamCharset: 'utf8' })
 const TABLE_TOO_BIG = `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.`
 type ReadingTablePlan = { plan: ReadingImportPlan, token: string }
-// Die Anlagen des Objekts und ihre abgeschlossenen getrennten Heizkostenabrechnungen (Weg d) für beide Einlesen.
-function closedHeatingOf(stock: Awaited<ReturnType<typeof readStock>>, propertyId: string, rules: PeriodRules) {
-  const plants = stock.heatingPlants.filter((p) => p.propertyId === propertyId)
-  const ids = new Set(plants.map((p) => p.id))
-  return { plants, periods: closedHeatingPeriods(plants, stock.closedHeatingSettlements.filter((c) => ids.has(c.plantId)), rules) }
-}
 async function readingTablePlanOf(db: Database, req: Request): Promise<ReadingTablePlan> {
   const file = req.file
   if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Zählerständen.')
@@ -1663,20 +1671,9 @@ async function readingTablePlanOf(db: Database, req: Request): Promise<ReadingTa
   const propertyId = await propertyOf(db, req)
   const stock = await readStock(db)
   const scoped = narrowToProperty(stock, propertyId)
-  const rules = rulesOf(stock.properties.find((p) => p.id === propertyId))
-  const closed = new Set(scoped.closedSettlements.map((c) => c.period))
-  const heating = closedHeatingOf(stock, propertyId, rules)
-  const meterById = new Map(scoped.meters.map((m) => [m.id, m]))
   const plan = await planReadingImport(read.table, scoped, decisions, {
     today: today(),
-    closedAt: (day) => {
-      const period = periodContaining(rules, day)
-      return closed.has(period.key) ? periodLabel(period) : null
-    },
-    heatingClosedAt: (meterId, day) => {
-      const meter = meterById.get(meterId)
-      return meter ? heatingClosedForReading(meter, day, heating.periods, heating.plants, scoped.units) : null
-    },
+    ...closedForReadings(stock, propertyId),
     refusal: (reading) => readingRefusal(db, reading),
   })
   return { plan, token: readingImportToken(plan, decisions) }
@@ -3412,6 +3409,18 @@ app.get('/api/settlement/:period', async (req, res) => {
 
 // Die Schnittstelle für andere Programme (#1244): Routen und Prüfungen in api/routes.ts, der Schlüssel in api/keysServer.ts
 ACCESS_KEYS.install(app)
+// Schreiben (#1247): mit dem ganzen Pfad an `app`, damit Verlauf und Wächter die Routen kennen; vor dem Router, denn der
+// antwortet auf alles Übrige mit 404. Der Beleg geht denselben Weg wie /api/upload, ohne Auswertung.
+app.post('/api/v1/readings', apiWrite(addReading, ACCESS_KEYS.callerOf, (input, caller) =>
+  writeData((db) => submitReading(db, input, caller, { today: today(), now: new Date(), newId }))))
+app.post('/api/v1/receipts', upload.single('file'), refuseBankFile, checkXmlReceipt, inRequest, apiWrite(addReceipt, ACCESS_KEYS.callerOf, async (input, caller, req) => {
+  const file = storedUpload(req.file)
+  if (!file) throw new ApiProblem(400, 'Es fehlt die Datei im Feld file (multipart/form-data).')
+  const row = await uploadRowOf(file, null)
+  const { kept, answer } = await writeData((db) => submitReceipt(db, input, caller, row, { now: new Date() }))
+  if (!kept) dropUpload(req)
+  return answer
+}, dropUpload))
 const API_SOURCE: Source = {
   stock: () => readData(readStock),
   settlement: settlementAnswer,
@@ -3440,6 +3449,7 @@ const API_SOURCE: Source = {
   reports: { deadlines: deadlinesForApi, cashFlow: async (propertyId) => (await propertyReturnAnswer(propertyId)).cash },
 }
 app.use('/api/v1', apiRouter({ source: API_SOURCE, callerOf: ACCESS_KEYS.callerOf, version: APP_VERSION }))
+app.use('/api/v1', apiErrors())
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
 // auch gedruckt werden; bei abgeschlossener Abrechnung der eingefrorene Stand. Aufbau in settlementExport.ts.
@@ -6153,15 +6163,9 @@ const PERIOD_INVALID = 'Diesen Abrechnungszeitraum gibt es für das Objekt nicht
 // still übergangen worden (Durchsicht S1).
 const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs, und in diesen Zeitraum kann sie nicht wechseln. Geändert wurde nichts. Bitte laden Sie die Seite neu.'
 
-// Die Zeile zu einem eben hochgeladenen Beleg. **Ein Fehler der Datenbank verhindert das
-// Hochladen nicht**: Eine fehlende Zeile ist erlaubt (der Beleg wird dann aus der Datei
-// beschrieben), ein verlorener Beleg nicht. Abgelehnt wird nur eine ungültige Angabe; dann
-// verschwindet auch die Datei wieder, damit kein Rest im Ordner liegt.
-async function recordNewUpload(req: Request, file: StoredUpload): Promise<void> {
-  const body = bodyObject(req)
-  const year = yearOf(body.year)
-  if (year === false) throw new RouteProblem(400, YEAR_INVALID)
-  const row: UploadRow = {
+// Was ein eben hochgeladener Beleg über sich selbst sagt, noch ohne Objekt
+async function uploadRowOf(file: StoredUpload, year: number | null): Promise<UploadRow> {
+  return {
     file: file.filename,
     originalName: file.originalname.normalize('NFC'),
     mimeType: storedTypeOf(file.filename, file.mimetype),
@@ -6176,6 +6180,17 @@ async function recordNewUpload(req: Request, file: StoredUpload): Promise<void> 
     folderId: null,
     serial: null,
   }
+}
+
+// Die Zeile zu einem eben hochgeladenen Beleg. **Ein Fehler der Datenbank verhindert das
+// Hochladen nicht**: Eine fehlende Zeile ist erlaubt (der Beleg wird dann aus der Datei
+// beschrieben), ein verlorener Beleg nicht. Abgelehnt wird nur eine ungültige Angabe; dann
+// verschwindet auch die Datei wieder, damit kein Rest im Ordner liegt.
+async function recordNewUpload(req: Request, file: StoredUpload): Promise<void> {
+  const body = bodyObject(req)
+  const year = yearOf(body.year)
+  if (year === false) throw new RouteProblem(400, YEAR_INVALID)
+  const row = await uploadRowOf(file, year)
   try {
     await writeData(async (db) => {
       const propertyId = await placementProperty(db, body.propertyId)

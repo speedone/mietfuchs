@@ -4281,3 +4281,30 @@ export const reportViews = sqliteTable(
     check('report_views_settings_valid', sql.raw(`json_valid("settings") AND json_type("settings") = 'object' AND length("settings") <= 100000`)),
   ],
 )
+
+// Was andere Programme über die Schnittstelle geschickt haben (#1247): je Zugang und Kennung der Sendung eine Zeile, damit
+// eine Wiederholung dieselbe Antwort bekommt und nichts ein zweites Mal anlegt (sendings.ts). Geschrieben in derselben
+// Transaktion wie die Ablesung oder der Beleg. **Nicht im Journal** (`NOT_JOURNALED`): Nimmt der Vermieter die Ablesung zurück,
+// bleibt die Zeile, und die nächste Wiederholung legt sie nicht still wieder an. `record_id` ohne Fremdschlüssel, denn der
+// Datensatz darf weg sein. Aufgeräumt mit dem Journal.
+export const API_SENDING_KINDS = ['reading', 'receipt'] as const
+export const apiSendings = sqliteTable(
+  'api_sendings',
+  {
+    keyId: text('key_id').notNull(),
+    sendingId: text('sending_id').notNull(),
+    kind: text('kind', { enum: API_SENDING_KINDS }).notNull(),
+    // Prüfwert des Inhalts: Dieselbe Kennung mit anderem Inhalt ist ein Fehler des Absenders
+    fingerprint: text('fingerprint').notNull(),
+    // Die Ablesung oder der Name der Belegdatei
+    recordId: text('record_id').notNull(),
+    answer: text('answer', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    at: text('at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.keyId, t.sendingId] }),
+    oneOf('api_sendings_kind_known', 'kind', API_SENDING_KINDS),
+    check('api_sendings_sending_id_valid', sql.raw(`length("sending_id") BETWEEN 1 AND 100`)),
+    check('api_sendings_answer_valid', sql.raw(`json_valid("answer") AND json_type("answer") = 'object'`)),
+  ],
+)

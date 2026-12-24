@@ -6,13 +6,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
 import * as z from 'zod'
-import type { AccessKeyList } from '../../shared/accessKeys.ts'
+import { KEY_PERMISSIONS, type AccessKeyList } from '../../shared/accessKeys.ts'
 import type { Settlement } from '../../shared/types.ts'
 import { archive, besideServer, errorFrom, jsonOf, rawRequest, restore, serverRoot, signIn, startServer, startServerIn, TEST_PASSWORD, setupCode, sessionOf, withProperties, type Server } from '../testing/api.ts'
 import { bearer, call, crawl, createKey, keyBody, newDir, startFixture } from '../testing/apiV1.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
+import { API_WRITES } from '../src/access.ts'
 import { ACTIONS } from '../src/api/actions.ts'
 import { KEYS_FILE, newKey } from '../src/api/keys.ts'
+import { WRITES } from '../src/api/writes.ts'
 
 const NETWORK = { NKA_HOST: '0.0.0.0' }
 const sources = (): Map<string, string> => new Map(fs.globSync('src/**/*.ts', { cwd: serverRoot }).map((f) => [f, fs.readFileSync(path.join(serverRoot, f), 'utf8')]))
@@ -24,7 +26,8 @@ function internalRoutes(): { method: string, path: string }[] {
     for (const [, method = '', , route = ''] of text.matchAll(/\bapp\.(get|post|put|patch|delete)\(\s*(['`])([^'`]+)\2/g)) {
       const filled = route.replaceAll('${coll}', 'units').replaceAll(/:\w+/g, 'x').replaceAll(/\/\*\w*/g, '/x')
       assert.ok(!filled.includes('$'), `${file}: ${route} kennt dieser Test nicht`)
-      if (/^\/(api|uploads|healthz)/.test(filled)) out.set(`${method} ${filled}`, { method: method.toUpperCase(), path: filled })
+      // Die schreibenden Adressen der Schnittstelle prüft api-schnittstelle-schreiben.test.ts
+      if (/^\/(api|uploads|healthz)/.test(filled) && !API_WRITES.has(filled)) out.set(`${method} ${filled}`, { method: method.toUpperCase(), path: filled })
     }
   }
   return [...out.values()]
@@ -36,7 +39,7 @@ test('Schnittstelle: Ein Schlüssel öffnet keine interne Route, auch ohne Passw
   assert.ok(routes.some((r) => r.path === '/api/backup') && routes.some((r) => r.path === '/api/auth/login') && routes.some((r) => r.path === '/api/access-keys'))
   const s = await startServer()
   try {
-    const { key } = await createKey(s, { permissions: ['read', 'names', 'bank'] })
+    const { key } = await createKey(s, { permissions: [...KEY_PERMISSIONS] })
     const sent = [...routes, { method: 'GET', path: '/uploads/x.pdf' }, { method: 'GET', path: '/healthz' }, { method: 'GET', path: '/api/unbekannt' }]
     for (const token of [key, newKey()]) {
       for (const { method, path: urlPath } of sent) {
@@ -283,7 +286,7 @@ for (const fixture of ['0.13.1', '0.19.0+heizung', '0.28.0', '0.28.0+heizung']) 
       const { key: full } = await createKey(s, { name: 'alles', permissions: ['read', 'names', 'bank'] })
       const { body: doc } = await call(s, key, '/openapi.json')
       assert.equal(doc.openapi, '3.1.0')
-      assert.deepEqual(Object.keys(doc.paths), ACTIONS.map((a) => a.spec.path))
+      assert.deepEqual(Object.keys(doc.paths), [...ACTIONS.map((a) => a.spec), ...WRITES].map((x) => x.path))
       const closed: boolean[] = []
       for (const a of [...await crawl(s, key, [2023, 2024, 2025]), ...await crawl(s, full, [2023, 2024, 2025])]) {
         const schema = doc.paths[a.template].get.responses['200'].content['application/json'].schema
@@ -342,7 +345,8 @@ test('Schnittstelle: Ein umgezogener Datenordner gibt nichts mehr heraus und nen
 })
 
 // ---------- Wächter ----------
-test('Wächter: /api/v1 schreibt nichts und kennt nur GET', () => {
+// Die beiden schreibenden Routen (#1247) stehen in index.ts, damit die Wächter des Verlaufs sie sehen (journal-routes.test.ts)
+test('Wächter: In server/src/api schreibt nichts, und der Router kennt nur GET', () => {
   const files = [...sources()].filter(([f]) => f.startsWith(`src${path.sep}api${path.sep}`))
   assert.ok(files.length >= 8, 'server/src/api fehlt')
   for (const [file, text] of files) {

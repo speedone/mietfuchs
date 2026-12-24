@@ -29,6 +29,8 @@ export type Source = {
   reports: ReportSource
 }
 export type Caller = {
+  // Die Kennung des Zugangs, für das Gedächtnis seiner Sendungen (sendings.ts)
+  keyId: string
   granted: ReadonlySet<KeyPermission>
   properties: 'all' | readonly string[]
   // Neutrale Bezeichnungen, stabil je Zugang (keys.ts)
@@ -38,9 +40,12 @@ export type Caller = {
 // Ein Satz, der so an das fremde Programm geht: ohne Namen und ohne das, was es geschickt hat
 export class ApiProblem extends Error {
   status: number
-  constructor(status: number, message: string) {
+  // Der Grund als festes Wort (`REFUSALS` in writes.ts), damit ein Programm nicht den Satz auswerten muss
+  reason?: string
+  constructor(status: number, message: string, reason?: string) {
     super(message)
     this.status = status
+    if (reason !== undefined) this.reason = reason
   }
 }
 // Ein Bestand von vor der Prüfung beim Speichern; ohne Mieter und Wohnung zu nennen
