@@ -2,6 +2,8 @@
 // unveränderte Steuer, Belege in beide Richtungen, Löschen auf beiden Seiten, Verlauf mit Rücksprung und Backup.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import { cashRows } from '../../shared/cashFlow.ts'
 import type { PropertyReturn } from '../../shared/propertyReturn.ts'
 import type { CostItem, ItemFinancing, Loan, Property, Tenancy, Unit } from '../../shared/types.ts'
@@ -41,7 +43,7 @@ test('Leitbeispiel über die Schnittstelle: 933,54 €, Zinsposition einmal, Ste
     const before = { tax: await tax(), stock: await storedDb(s) }
     assert.deepEqual(await decide(interest.id, { decision: 'interest', loanId: bank.id }), { costItemId: interest.id, decision: 'interest', loanId: bank.id })
     const r = await row()
-    assert.deepEqual([r.flowCents, r.after?.leftCents, r.after?.coverageHundredths], [2_280_000, 93_354, 10_427])
+    assert.deepEqual([r.flowCents, r.after?.leftCents, r.after?.coverageHundredths], [2_280_000, 93_354, 10_426])
     assert.deepEqual({ tax: await tax(), stock: await storedDb(s) }, before)
     // Bearbeiten der Position lässt die Zuordnung stehen, auch wenn der Text sie nicht mehr verrät
     await send(s, 'PUT', `/api/costItems/${interest.id}`, { description: 'Lastschrift' })
@@ -116,5 +118,97 @@ test('Löschen auf beiden Seiten, Rücksprung und Backup', async () => {
     assert.equal((await restore(s, zip)).status, 200)
     assert.deepEqual(await list(), full)
     assert.equal((await row()).after?.leftCents, 43_354)
+  })
+})
+
+test('Beleg der Position liegt schon als Auszug 2025 am Darlehen: die Übernahme für 2026 nimmt 2025 nichts weg', async () => {
+  await withEnv(NOW, async (s) => {
+    const { bank, cost, decide } = await setup(s)
+    const pdf = await upload(s, 'auszug-2025-und-2026')
+    await send(s, 'POST', `/api/loans/${bank.id}/files`, { file: pdf, year: 2025 })
+    const item = await cost('Schuldzinsen', 1_093_684, { invoiceFile: pdf })
+    await decide(item.id, { decision: 'interest', loanId: bank.id, receiptYear: 2026 })
+    assert.deepEqual((await s.api<Loan[]>('/api/loans')).find((l) => l.id === bank.id)?.files.map((f) => f.year), [2025])
+  })
+})
+test('Darlehen einem anderen Haus zugeteilt: Bericht nennt die Zinsposition und zählt sie als Finanzierungskosten', async () => {
+  await withEnv(NOW, async (s) => {
+    const { property, interest, bank, kfw, decide } = await setup(s)
+    const row = async () => cashRows([{ name: 'Haus', years: (await s.api<PropertyReturn>(`/api/property-return?property=${property.id}`)).cash }]).find((r) => r.year === 2026) ?? assert.fail('2026 fehlt')
+    await decide(interest.id, { decision: 'interest', loanId: bank.id })
+    await send(s, 'DELETE', `/api/loans/${kfw.id}`)
+    const b = await send<Property>(s, 'POST', '/api/properties', { name: 'Haus B' })
+    await send(s, 'PUT', `/api/loans/${bank.id}?property=${property.id}`, { splits: [{ validFrom: null, parts: [{ propertyId: b.id, unitId: null, amountCents: null }] }] })
+    const r = await row()
+    assert.equal(r.lines?.loanInterest, -1_093_684)
+    assert.match(r.notes.join(' '), /10\.936,84/, JSON.stringify([r.withLoans, r.notes]))
+    assert.equal(r.after?.otherCents, 1_093_684)
+  })
+})
+test('Aus dem Vorjahr übernehmen: Zuordnung geht mit, solange das Darlehen läuft und das Objekt beteiligt ist', async () => {
+  await withEnv(NOW, async (s) => {
+    const { interest, bank, kfw, cost, decide, list } = await setup(s)
+    const next = (from: string, year = 2027) => cost('Lastschrift', 1_000_000, { year, financingFrom: from })
+    const of = async (id: string) => (await list()).find((x) => x.costItemId === id) ?? null
+    await decide(interest.id, { decision: 'interest', loanId: bank.id })
+    const carried = await next(interest.id)
+    assert.deepEqual(await of(carried.id), { costItemId: carried.id, decision: 'interest', loanId: bank.id })
+    assert.equal('financingFrom' in carried, false)
+    const plain = await cost('Reparatur 2', 5_000)
+    assert.equal(await of((await next(plain.id)).id), null, 'ohne Zuordnung der Vorlage entsteht keine')
+    const fee = await cost('Gebühr', 5_000)
+    await decide(fee.id, { decision: 'other', loanId: null })
+    assert.equal((await of((await next(fee.id)).id))?.decision, 'other', 'ohne Darlehen gilt sie weiter')
+    const second = await cost('Zinsen Förderdarlehen', 213_432)
+    await decide(second.id, { decision: 'interest', loanId: kfw.id })
+    await send(s, 'PUT', `/api/loans/${kfw.id}`, { endsOn: '2026-12-31' })
+    assert.equal(await of((await next(second.id)).id), null, 'das Darlehen ist zu Ende')
+  })
+})
+test('Abrechnung und Mietkonto sind mit und ohne Darlehen wortgleich', async () => {
+  await withEnv(NOW, async (s) => {
+    const { interest, bank, kfw, decide } = await setup(s)
+    const answers = async () => Promise.all(['/api/settlement/2026', '/api/rentledger/2026', '/api/taxreport/2026'].map(async (u) => { const r = await fetch(`${s.base}${u}`); assert.equal(r.status, 200, u); return r.text() }))
+    await decide(interest.id, { decision: 'interest', loanId: bank.id })
+    const withLoans = await answers()
+    for (const l of [bank, kfw]) await send(s, 'DELETE', `/api/loans/${l.id}`)
+    assert.deepEqual(await answers(), withLoans)
+  })
+})
+test('Backup aus 0.27.0: Bericht je Objekt ohne eine Zeile zu Darlehen, keine Zuordnung', async () => {
+  await withEnv(NOW, async (s) => {
+    assert.equal((await restore(s, fs.readFileSync(path.join(import.meta.dirname, 'fixtures/releases/0.27.0/backup.zip')))).status, 200)
+    const properties = await s.api<Property[]>('/api/properties')
+    assert.ok(properties.length > 0)
+    for (const p of properties) {
+      const { cash } = await s.api<PropertyReturn>(`/api/property-return?property=${p.id}`)
+      for (const y of cash) assert.equal(y.ok && (y.loans !== undefined || y.decided !== undefined || y.financingCosts !== undefined), false, `${p.name} ${y.year}`)
+      assert.equal(cashRows([{ name: p.name, years: cash }]).some((r) => r.withLoans), false)
+      assert.deepEqual(await s.api(`/api/item-financing?property=${p.id}`), [])
+    }
+  })
+})
+test('zwei Fenster: Wer auf einem alten Stand zuordnet, überschreibt nichts', async () => {
+  await withEnv(NOW, async (s) => {
+    const { interest, bank, kfw, decide, list } = await setup(s)
+    const url = `/api/costItems/${interest.id}/financing`
+    await decide(interest.id, { decision: 'interest', loanId: bank.id, ifUnchanged: {} })
+    assert.equal(await status(s, 'PUT', url, { decision: 'interest', loanId: kfw.id, ifUnchanged: {} }), 409, 'beide sahen noch keine Zuordnung')
+    assert.deepEqual(await list(), [{ costItemId: interest.id, decision: 'interest', loanId: bank.id }])
+    await send(s, 'DELETE', url)
+    assert.equal(await status(s, 'PUT', url, { decision: 'other', loanId: null, ifUnchanged: { costItemId: interest.id, decision: 'interest', loanId: bank.id } }), 409, 'inzwischen entfernt')
+    assert.deepEqual(await list(), [])
+  })
+})
+test('Darlehen eines anderen Hauses löschen lässt dort keine verwaiste Zuordnung zurück', async () => {
+  await withEnv(NOW, async (s) => {
+    const { bank } = await setup(s)
+    const b = await send<Property>(s, 'POST', '/api/properties', { name: 'Haus B' })
+    await send(s, 'PUT', `/api/loans/${bank.id}`, { splits: [{ validFrom: null, parts: [{ propertyId: b.id, unitId: null, amountCents: null }] }] })
+    const c = await send<CostItem>(s, 'POST', `/api/costItems?property=${b.id}`, { propertyId: b.id, year: 2026, category: 'Nicht umlagefähig', description: 'Zinsen', amountCents: 100, key: 'area' })
+    const d = await fetch(`${s.base}/api/costItems/${c.id}/financing?property=${b.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'interest', loanId: bank.id }) })
+    assert.equal(d.status, 200)
+    await send(s, 'DELETE', `/api/loans/${bank.id}?property=${b.id}`)
+    assert.deepEqual(await s.api(`/api/item-financing?property=${b.id}`), [])
   })
 })

@@ -74,7 +74,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gedeckt sind. Stehen die Zinsen für die Steuer schon als Kostenposition da, ordnen Sie sie dem Darlehen zu, dann zählen
   sie nur einmal; Mietfuchs fragt danach, sobald Sie den Jahreswert eintragen, und
   legt den Auszug auf Wunsch an beiden Stellen ab. Andere Finanzierungskosten, etwa eine
-  Vorfälligkeitsentschädigung, ordnen Sie ebenso zu, und was der Beschreibung nach zur Finanzierung gehört, nennt der
+  Vorfälligkeitsentschädigung, ordnen Sie ebenso zu. „Aus dem Vorjahr übernehmen“ nimmt die Zuordnung mit, solange das
+  Darlehen läuft. Was der Beschreibung nach zur Finanzierung gehört, nennt der
   Bericht mit Betrag. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens. Die CSV-Datei hat dafür neue Spalten
   am Ende. Steuer, Abrechnung und Mietkonto lesen die Darlehen nicht
   ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).

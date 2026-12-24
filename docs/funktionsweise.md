@@ -735,7 +735,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Kaufnebenkosten sind nicht enthalten. Positionen, deren Beschreibung nach Zinsen oder Raten klingt, nimmt der Bericht als „Vermutlich Finanzierung“ heraus und
    nennt jede mit Betrag. Mit „Zuordnen“ entscheidest du selbst: „Zinsen eines Darlehens“ (dann zählt nur der Jahreswert der Bank, eine
    Abweichung steht dabei), „Andere Finanzierungskosten“ (etwa eine Vorfälligkeitsentschädigung, sie geht nach den Raten ab) oder „Keine
-   Finanzierung“. Dieselbe Zuordnung steht an der Kostenposition. Sobald ein Darlehen eingetragen ist, folgt der **Geldfluss nach
+   Finanzierung“. Entfällt in dem Jahr kein Teil des Darlehens auf das Objekt (es ist zu Ende oder gehört zu einem anderen Haus), zählt
+   die Zinsposition wie andere Finanzierungskosten, und der Bericht nennt sie. Dieselbe Zuordnung steht an der Kostenposition; „Aus dem Vorjahr übernehmen“
+   nimmt sie mit, solange das Darlehen läuft, sonst fragt Mietfuchs. Sobald ein Darlehen eingetragen ist, folgt der **Geldfluss nach
    Raten, vor Einkommensteuer**: 22.800,00 € vor Finanzierung, 13.071,16 € Zinsen und 8.795,30 € Tilgung lassen 933,54 € übrig, die Raten sind
    zu 104 % gedeckt. Sondertilgungen gehen ab, Tilgungszuschuss und Ablösung werden nur genannt, der private Teil eines Darlehens steht
    in einer eigenen Zeile. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens und nicht 0. Kosten ohne Zahlungsdatum zählen im Jahr ihrer Abrechnung und

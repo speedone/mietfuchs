@@ -7,7 +7,10 @@ import { readCostItems } from './read.ts'
 import { patchCostItemIn, requireUnchanged } from './repository.ts'
 import { costItemFinancing, costItems, FINANCING_DECISIONS } from './schema.ts'
 import { isReserveCategory } from '../../../shared/categories.ts'
-import { loanPropertyIds } from '../../../shared/loans.ts'
+import { loanPropertiesOfYear } from '../../../shared/loanShares.ts'
+import { loanExistedIn, loanPropertyIds } from '../../../shared/loans.ts'
+import { statedOutflowYear } from '../../../shared/paidOn.ts'
+import { startYearOf } from '../../../shared/period.ts'
 import type { FinancingDecision, ItemFinancing } from '../../../shared/types.ts'
 
 export async function listItemFinancing(db: Executor, propertyId: string): Promise<ItemFinancing[]> {
@@ -40,8 +43,24 @@ export async function saveItemFinancing(db: Executor, id: string, body: Record<s
   if (upwards && (!loan || !item.invoiceFile)) throw new LoanError(400, 'An der Position hängt kein Beleg, der sich beim Darlehen ablegen lässt.')
   await db.insert(costItemFinancing).values(next).onConflictDoUpdate({ target: costItemFinancing.costItemId, set: { decision, loanId: wanted } })
   if (file !== null && !item.invoiceFile) await patchCostItemIn(db, item, { invoiceFile: file })
-  if (upwards && loan && item.invoiceFile) await attachLoanFile(db, loan.id, item.invoiceFile, body.receiptYear, today)
+  // Liegt der Beleg dort schon mit einem Jahr, bleibt es: Ein Auszug kann zwei Jahre enthalten
+  if (upwards && loan && item.invoiceFile && !loan.files.some((f) => f.file === item.invoiceFile && f.year !== null)) await attachLoanFile(db, loan.id, item.invoiceFile, body.receiptYear, today)
   return next
+}
+
+// „Aus dem Vorjahr übernehmen“: Die Zuordnung der Vorlage geht auf die neuen Positionen über, solange das Darlehen in deren Jahr
+// läuft und das Objekt daran beteiligt ist. Sonst bleiben sie ohne, und das Formular fragt.
+export async function carryItemFinancing(db: Executor, fromId: string, ids: readonly string[]): Promise<void> {
+  const [from] = await db.select().from(costItemFinancing).where(eq(costItemFinancing.costItemId, fromId))
+  if (!from) return
+  const items = await readCostItems(db)
+  const source = items.find((c) => c.id === fromId)
+  const loan = from.loanId === null ? null : await readLoan(db, from.loanId)
+  for (const item of items.filter((c) => ids.includes(c.id) && c.propertyId === source?.propertyId && !isReserveCategory(c.category))) {
+    const year = statedOutflowYear(item) ?? startYearOf(item.period)
+    if (loan && !(loanExistedIn(loan, year) && loanPropertiesOfYear(loan, year).has(item.propertyId))) continue
+    await db.insert(costItemFinancing).values({ costItemId: item.id, decision: from.decision, loanId: from.loanId }).onConflictDoNothing()
+  }
 }
 
 // Entfernt: Die Beschreibung entscheidet wieder. `false`, wenn es keine Zuordnung gab.

@@ -5,10 +5,16 @@
 // - Nur eine Sondertilgung ist Geldfluss. Tilgungszuschuss und Ablösung stehen als `events` da und zählen nicht.
 // - Der Rest eines geteilten Darlehens gehört zum ganzen Darlehen, nicht zum Objekt: Wer mehrere Objekte zusammenzählt, nimmt
 //   ihn je Darlehen einmal (`once` in shared/cashFlow.ts).
-import type { LoanFlow } from '../../shared/cashFlow.ts'
+import { hasAmounts, type LoanFlow } from '../../shared/cashFlow.ts'
 import { loanExistedIn } from '../../shared/loans.ts'
 import { loanPropertiesOfYear, loanYearShares, propertyCents, sharesOnDay, type LoanDayShares } from '../../shared/loanShares.ts'
 import type { Loan } from '../../shared/types.ts'
+
+// Die Jahre bis `until`, in denen ein Darlehen das Objekt etwas gekostet hat
+export function loanYearsWithAmounts(loans: readonly Loan[], propertyId: string, until: number): number[] {
+  const years = new Set(loans.flatMap((l) => [...l.years.map((y) => y.year), ...l.repayments.map((r) => Number(r.date.slice(0, 4)))]))
+  return [...years].filter((y) => y <= until && loanFlowsOf(loans, propertyId, y).some(hasAmounts))
+}
 
 export function loanFlowsOf(loans: readonly Loan[], propertyId: string, year: number): LoanFlow[] {
   return loans.flatMap((loan): LoanFlow[] => {

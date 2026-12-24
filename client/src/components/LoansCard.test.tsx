@@ -2,10 +2,12 @@
 // Karte „Darlehen“ (#1148, Schritt 3): anlegen ohne und mit Aufteilung, Jahreswert mit Auszug, Entfernen mit Rückfrage.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { Loan, Property } from '../../../shared/types.ts'
+import { periodKey } from '../../../shared/period.ts'
+import type { CostItem, Loan, Property } from '../../../shared/types.ts'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
 import LoansCard from './LoansCard'
+import { InterestQuestion } from './LoanYearsDrawer'
 
 vi.setConfig({ testTimeout: 30000 })
 const house = (id: string, name: string): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null })
@@ -182,4 +184,31 @@ test('ein Dokument entfernen fragt vorher und nennt den Papierkorb', async () =>
   expect(calls).toEqual([])
   fireEvent.click(screen.getAllByRole('button', { name: 'Entfernen' }).at(-1) as HTMLElement)
   await waitFor(() => expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', '/api/loans/l1/files/v.pdf?property=a']]))
+})
+
+test('Sprung aus dem Bericht „Jahreswerte eintragen: Kauf 2023“ öffnet die Eingabe für 2023', async () => {
+  loans = [saved]
+  render(<PropertyProvider><UIProvider><LoansCard today="2026-12-05" focus={{ kind: 'loan', id: 'l1', year: 2023 }} onFocusDone={() => undefined} /></UIProvider></PropertyProvider>)
+  const drawer = await screen.findByRole('dialog')
+  expect(within(drawer).queryByLabelText('Zinsen €'), drawer.textContent ?? '').toBeTruthy()
+  expect((within(drawer).getByRole('textbox', { name: /^Jahr( |$)/ }) as HTMLInputElement).value).toBe('2023')
+  // Schon eingetragene Werte stehen da, und gespeichert wird mit ihrem Stand
+  cleanup()
+  const year = { year: 2023, interestCents: 480_000, principalCents: null, balanceCents: null }
+  loans = [{ ...saved, years: [year] }]
+  render(<PropertyProvider><UIProvider><LoansCard today="2026-12-05" focus={{ kind: 'loan', id: 'l1', year: 2023 }} onFocusDone={() => undefined} /></UIProvider></PropertyProvider>)
+  const filled = await screen.findByRole('dialog', { name: /Jahr 2023 bearbeiten/ })
+  expect((within(filled).getByLabelText('Zinsen €') as HTMLInputElement).value).toBe('4.800,00')
+  fireEvent.change(within(filled).getByLabelText(/^Tilgung €/), { target: { value: '100' } })
+  fireEvent.click(within(filled).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(calls[0]?.body).toMatchObject({ principalCents: 10_000, ifUnchanged: year }))
+})
+
+test('Frage nach erfassten Zinsen: Ein Beleg, der schon als Auszug eines anderen Jahres beim Darlehen liegt, wird nicht angeboten', () => {
+  const cost = (id: string, invoiceFile: string) => ({ id, propertyId: 'a', period: periodKey('2026-01'), category: 'Nicht umlagefähig', description: id, key: 'area', amountCents: 1, invoiceFile }) as CostItem
+  const question = (c: CostItem) => <InterestQuestion loanLabel="Kauf" year={2026} candidates={[c]} hasStatement={false} loanFiles={[{ file: 'a.pdf', year: 2025, originalName: 'Auszug.pdf', inUse: true }]} chosen={{ ids: [c.id], receipt: false }} setChosen={() => undefined} />
+  const { rerender } = render(question(cost('alt', 'a.pdf')))
+  expect(screen.queryByText(/beim Darlehen ablegen/)).toBeNull()
+  rerender(question(cost('neu', 'b.pdf')))
+  expect(screen.getByText(/beim Darlehen ablegen/)).toBeTruthy()
 })

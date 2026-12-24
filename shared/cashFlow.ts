@@ -5,7 +5,8 @@
 // Steuerübersicht; alles, was davon abweicht, steht mit Vorzeichen und Namen darunter. Die Summen sind genau die Summen der Zeilen.
 //
 // **Zinsen zählen einmal**: Nach dem Geldfluss vor Finanzierung gehen die Jahreswerte der Darlehen ab. Eine Kostenposition, die
-// dieselben Zinsen enthält, fällt vorher ganz heraus; andere Finanzierungskosten gehen erst danach ab. Fehlt ein Jahreswert, steht
+// dieselben Zinsen enthält, fällt vorher ganz heraus; andere Finanzierungskosten gehen erst danach ab, ohne ihren privaten Teil.
+// Tritt kein Jahreswert an die Stelle einer zugeordneten Position (`uncovered`), zählt sie wie andere Finanzierungskosten. Fehlt ein Jahreswert, steht
 // ein Strich mit dem Namen des Darlehens, nie 0.
 import type { FinancingDecision } from './types.ts'
 import { nameList, plural } from './wording.ts'
@@ -33,7 +34,7 @@ export const CASH_LABELS: Record<CashLine, string> = {
 }
 // Eine Position, die der Bericht nennt: `period` ist der Abrechnungszeitraum, in dem sie steht, für den Sprung
 export type CashItem = { costItemId: string; description: string; period: string; cents: number }
-export type DecidedItem = CashItem & { decision: Exclude<FinancingDecision, 'none'>; loanId: string | null; loanLabel: string | null }
+export type DecidedItem = CashItem & { decision: Exclude<FinancingDecision, 'none'>; loanId: string | null; loanLabel: string | null; uncovered?: true }
 // Was ein Darlehen in einem Jahr für ein Objekt kostet. `null` heißt nicht eingetragen. `source`: der Wert der Bank oder geschätzt,
 // je Jahr und Darlehen ganz das eine oder ganz das andere. `restCents`: was vom ganzen Darlehen privat oder nicht zugeordnet ist.
 export type LoanFlow = {
@@ -43,6 +44,7 @@ export type LoanFlow = {
   // Tilgungszuschuss und Ablösung: kein Geldfluss, nur genannt
   events?: { id: string; kind: 'grant' | 'payoff'; date: string; cents: number; newLabel: string | null }[]
 }
+export const hasAmounts = (l: LoanFlow): boolean => (l.interestCents ?? 0) !== 0 || (l.principalCents ?? 0) !== 0 || l.extraCents !== 0
 export type CashFlowYear =
   | {
     year: number; ok: true; lines: CashLines
@@ -51,6 +53,8 @@ export type CashFlowYear =
     gap?: 'noPayments'
     financing: CashItem[]
     decided?: DecidedItem[]
+    // Was nach den Raten abgeht, und der private Teil, der nicht zählt
+    financingCosts?: { cents: number; privateCents: number }
     loans?: LoanFlow[]
     undated: CashItem[]
     // Vor dem Übergang beim Kauf bezahlt: zählt nicht, je Position genannt
@@ -89,7 +93,7 @@ export type CashRow = {
 }
 export type AfterLoans = {
   interestCents: number | null; principalCents: number | null; extraCents: number; otherCents: number; leftCents: number | null
-  // Geldfluss vor Finanzierung durch Zinsen und Tilgung, in Hundertstel Prozent; `null` ohne Raten
+  // Geldfluss vor Finanzierung durch Zinsen und Tilgung, in Hundertstel Prozent, abgerundet: Fehlt ein Cent, sind es nicht 100 %; `null` ohne Raten
   coverageHundredths: number | null
   // Zählt nicht mit; über mehrere Objekte jedes Darlehen nur einmal
   restCents: number | null
@@ -130,7 +134,7 @@ function afterOf(loans: readonly LoanFlow[], otherCents: number, flowCents: numb
   return {
     interestCents, principalCents, extraCents, otherCents, restCents: total(once(loans).map((l) => l.restCents)),
     leftCents: flowCents === null || rates === null ? null : flowCents - rates - extraCents - otherCents,
-    coverageHundredths: flowCents === null || rates === null || rates <= 0 ? null : Math.round((flowCents * 10000) / rates),
+    coverageHundredths: flowCents === null || rates === null || rates <= 0 ? null : Math.floor((flowCents * 10000) / rates),
     estimated: loans.some((l) => l.source === 'estimate'),
   }
 }
@@ -149,19 +153,23 @@ function loanNotes(counted: readonly { name: string; y: Known }[], several: bool
       const mine = items.filter((d) => d.loanId === id)
       const loan = y.loans?.find((l) => l.loanId === id)
       const booked = mine.reduce((a, d) => a + d.cents, 0)
-      if (loan?.interestCents === null || loan?.interestCents === booked) return []
-      return [`${several ? `${name}: ` : ''}„${mine[0]?.loanLabel ?? ''}“: Zinsen als Kostenposition ${euroText(booked)}, ` +
-        `${loan ? `laut Bank ${euroText(loan.interestCents)}` : 'laut Bank entfällt in diesem Jahr nichts auf dieses Objekt'}. Gezählt ist der Wert der Bank.`]
+      const what = `${several ? `${name}: ` : ''}„${mine[0]?.loanLabel ?? ''}“: Zinsen als Kostenposition ${euroText(booked)}, `
+      if (!loan) return [`${what}auf dieses Objekt entfällt in diesem Jahr aber kein Teil des Darlehens. Die Position zählt deshalb als andere Finanzierungskosten. ` +
+        'Prüfen Sie ihr Jahr und ihre Zuordnung oder beim Darlehen Laufzeit und Aufteilung.']
+      if (loan.interestCents === null || loan.interestCents === booked) return []
+      return [`${what}laut Bank ${euroText(loan.interestCents)}. Gezählt ist der Wert der Bank.`]
     })
   })
+  const privateCents = counted.reduce((a, { y }) => a + (y.financingCosts?.privateCents ?? 0), 0)
   return [
     ...missing(loans.filter((l) => l.interestCents === null && l.principalCents === null), 'Zinsen und Tilgung fehlen'),
     ...missing(loans.filter((l) => l.interestCents === null && l.principalCents !== null), 'Zinsen fehlen (0 eintragen, wenn es keine gab)'),
     ...missing(loans.filter((l) => l.interestCents !== null && l.principalCents === null), 'Tilgung fehlt (0 eintragen, wenn es keine gab)'),
     ...(loans.some((l) => l.approximate) ? [`Näherung: Die Aufteilung hat sich in diesem Jahr geändert, Zinsen und Tilgung sind nach Tagen geteilt: ${names(loans.filter((l) => l.approximate))}.`] : []),
     ...differing,
+    ...(privateCents !== 0 ? [`Von den anderen Finanzierungskosten zählt der private Teil bei Eigennutzung nicht mit: ${euroText(privateCents)}.`] : []),
     ...(open > 0 ? [`Noch nicht zugeordnet und nicht abgezogen: vermutliche Finanzierung von ${euroText(open)}.`] : []),
-    ...[...events.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).map((e) => (e.kind === 'grant'
+    ...[...events.values()].filter((e) => e.cents !== 0).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).map((e) => (e.kind === 'grant'
       ? `Tilgungszuschuss am ${day(e.date)} („${e.label}“): ${euroText(e.cents)}. Er mindert die Schuld und ist kein Geldfluss.`
       : `Ablösung am ${day(e.date)} („${e.label}“${e.newLabel === null ? '' : ` durch „${e.newLabel}“`}): ${euroText(e.cents)}. Das neue Darlehen bezahlt sie, sie ist kein Geldfluss.`)),
   ]
@@ -192,11 +200,11 @@ export function cashRows(parts: readonly { name: string; ownedFrom?: string; yea
     if (absent.length > 0) missing.push(`Ohne ${nameList(absent, allNames)}: keine Zahlungen und Kosten der Vermietung erfasst.`)
     const own = notesOf(counted, several, allNames)
     const loans = counted.flatMap(({ y }) => y.loans ?? [])
-    const withLoans = loans.length > 0 || lines.loanOther !== 0
+    const withLoans = loans.length > 0 || counted.some(({ y }) => y.financingCosts !== undefined)
     const flowCents = whole.length > 0 ? flowOf(lines) : null
     return {
       year, lines: counted.length > 0 ? lines : null, incomeCents: whole.length > 0 ? incomeOf(lines) : null, costsCents: counted.length > 0 ? costsOf(lines) : null,
-      flowCents, withLoans, after: counted.length > 0 ? afterOf(loans, lines.loanOther === 0 ? 0 : -lines.loanOther, flowCents) : null,
+      flowCents, withLoans, after: counted.length > 0 ? afterOf(loans, counted.reduce((a, { y }) => a + (y.financingCosts?.cents ?? 0), 0), flowCents) : null,
       missingLoans: once(loans).filter((l) => l.interestCents === null || l.principalCents === null).map((l) => ({ id: l.loanId, label: l.label })),
       notes: [...missing, ...own, ...(withLoans ? loanNotes(counted, several, allNames, -lines.financing) : []), ...(known.some(({ y }) => y.running) ? [CASH_RUNNING_NOTE] : [])],
     }
@@ -213,7 +221,7 @@ export const EARLY_NOTE = 'Der Tag der Zahlung oder das Jahr liegt vor dem Über
   'Haben Sie eine davon selbst bezahlt, etwa eine Renovierung vor dem Einzug, geht sie zusätzlich von Ihrem Geldfluss ab.'
 export const FINANCING_NOTE = 'Erkannt nur an der Beschreibung: Diese Positionen nennen Zinsen, eine Rate oder andere Kosten eines Darlehens. Sie zählen hier nicht zu den Kosten. ' +
   'Ordnen Sie jede zu, dann zählt sie an der richtigen Stelle. In der Steuerübersicht bleiben sie, wie sie sind.'
-export const DECIDED_NOTE = 'Diese Positionen haben Sie der Finanzierung zugeordnet. Bei „Zinsen eines Darlehens“ zählt der Jahreswert der Bank und die Position nicht noch einmal; andere Finanzierungskosten gehen nach den Raten ab. ' +
+export const DECIDED_NOTE = 'Diese Positionen haben Sie der Finanzierung zugeordnet. Bei „Zinsen eines Darlehens“ zählt der Jahreswert der Bank und die Position nicht noch einmal. Entfällt in dem Jahr kein Teil des Darlehens auf das Objekt, zählt sie wie andere Finanzierungskosten; die gehen nach den Raten ab, ohne den privaten Teil bei Eigennutzung. ' +
   'In der Steuerübersicht bleiben sie, wie sie sind.'
 export const AFTER_TITLE = 'Geldfluss nach Raten, vor Einkommensteuer'
 export const AFTER_NOTE = 'Zinsen und Tilgung sind die Jahreswerte, die Sie beim Darlehen aus dem Auszug der Bank eingetragen haben, bei einem geteilten Darlehen der Anteil des Objekts. ' +

@@ -111,7 +111,10 @@ test('Geldfluss: Zeilen, Mietkonto, SteuerÃ¼bersicht und jede Position stimmen Ã
         assert.equal([here, there].reduce((a, f) => a + (f?.interestCents ?? 0) + (f?.principalCents ?? 0) + (f?.extraCents ?? 0), 0) + (here?.restCents ?? 0), (rate.interestCents ?? 0) + (rate.principalCents ?? 0) + paid, `${at}: Teile und Rest ergeben die Rate`)
         assert.equal(here?.restCents, there?.restCents, at)
       }
-      if (y.gap === undefined) assert.equal(row?.after?.leftCents, flowOf(l) - (here?.interestCents ?? 0) - (here?.principalCents ?? 0) - (here?.extraCents ?? 0) + l.loanOther, `${at}: nach Raten`)
+      if (y.gap === undefined) assert.equal(row?.after?.leftCents, flowOf(l) - (here?.interestCents ?? 0) - (here?.principalCents ?? 0) - (here?.extraCents ?? 0) - (y.financingCosts?.cents ?? 0), `${at}: nach Raten`)
+      // Was weder durch einen Jahreswert ersetzt noch privat ist, geht nach den Raten ab
+      const later = (y.decided ?? []).filter((d) => d.decision === 'other' || !here).reduce((a, d) => a + d.cents, 0)
+      assert.equal((y.financingCosts?.cents ?? 0) + (y.financingCosts?.privateCents ?? 0), later, `${at}: andere Finanzierungskosten`)
       counted += l.taxCosts + l.reserve - (r.operatingPowerBalanceCents ?? 0)
     }
     // Die Ausgleichszeile beim Betriebsstrom ist keine erfasste Position

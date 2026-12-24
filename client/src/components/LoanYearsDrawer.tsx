@@ -39,7 +39,7 @@ type Mode =
   // Nach dem ersten Eintrag der Zinsen: schon erfasste Kostenpositionen, die sie enthalten könnten
   | { kind: 'interest'; year: number; candidates: CostItem[]; statement: LoanFile | null }
 
-export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName, properties, today, onClose, onChanged, onStale }: {
+export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName, properties, today, startYear, onClose, onChanged, onStale }: {
   loan: Loan
   // Die Darlehen des Objekts, für den Verweis einer Ablösung
   loans: readonly Loan[]
@@ -47,12 +47,15 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
   propertyName: string
   properties: readonly Pick<Property, 'id' | 'name'>[]
   today: string
+  // Öffnet gleich die Eingabe dieses Jahres (Sprung aus dem Bericht)
+  startYear?: number
   onClose: () => void
   onChanged: (loan: Loan) => void
   onStale: () => void
 }) {
-  const [mode, setMode] = useState<Mode>({ kind: 'list' })
-  const [year, setYear] = useState<LoanYearForm>(() => newYearForm(loan, today))
+  const startSaved = startYear === undefined ? null : loan.years.find((y) => y.year === startYear) ?? null
+  const [mode, setMode] = useState<Mode>(startYear === undefined ? { kind: 'list' } : { kind: 'year', saved: startSaved })
+  const [year, setYear] = useState<LoanYearForm>(() => (startSaved ? yearToForm(startSaved) : { ...newYearForm(loan, today), ...(startYear === undefined ? {} : { year: String(startYear) }) }))
   const [repayment, setRepayment] = useState<LoanRepaymentForm>(newRepaymentForm)
   const [file, setFile] = useState<File | null>(null)
   const [receipts, setReceipts] = useState<{ uploads: UploadEntry[]; items: CostItem[] }>({ uploads: [], items: [] })
@@ -63,7 +66,7 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
   const confirm = useConfirm()
   const toast = useToast()
   // Der Stand, den das Formular zeigt: bei einem neuen Jahr der leere, sonst überschriebe es ein anderswo eingetragenes.
-  const seen = useRef<object | null>(null)
+  const seen = useRef<object | null>(startSaved)
   const base = `/api/loans/${loan.id}`
   const owners = [...new Set([propertyId, ...loanPropertyIds(loan).filter((id) => properties.some((p) => p.id === id))])].join(' ')
   const withFile = mode.kind === 'year' || mode.kind === 'file'
@@ -130,7 +133,7 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
       let handed = false
       for (const c of m.candidates.filter((x) => chosen.ids.includes(x.id))) {
         const down = chosen.receipt && m.statement !== null && !c.invoiceFile
-        const up: boolean = chosen.receipt && m.statement === null && c.invoiceFile !== undefined && !handed
+        const up: boolean = chosen.receipt && m.statement === null && canHandUp(c, loan) && !handed
         await api(withProperty(`/api/costItems/${c.id}/financing`, c.propertyId), { method: 'PUT', body: JSON.stringify({ decision: 'interest', loanId: loan.id, ...(down ? { statementFile: m.statement?.file } : {}), ...(up ? { receiptYear: m.year } : {}), ifUnchanged: {} }) })
         handed ||= up
         done.add(c.id)
@@ -277,7 +280,7 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
             </Field>
           </>
         )}
-        {mode.kind === 'interest' && <InterestQuestion loanLabel={loan.label} year={mode.year} candidates={mode.candidates} hasStatement={mode.statement !== null} chosen={chosen} setChosen={setChosen} />}
+        {mode.kind === 'interest' && <InterestQuestion loanLabel={loan.label} year={mode.year} candidates={mode.candidates} hasStatement={mode.statement !== null} loanFiles={loan.files} chosen={chosen} setChosen={setChosen} />}
         {mode.kind === 'repayment' && (
           <>
             <Field label="Art" required {...errors.field('kind')}>
@@ -309,12 +312,14 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
   )
 }
 
+// Ein Beleg, der schon beim Darlehen liegt, etwa als Auszug eines anderen Jahres, wird nicht noch einmal angeboten.
+const canHandUp = (c: Pick<CostItem, 'invoiceFile'>, loan: Pick<Loan, 'files'>): boolean => c.invoiceFile !== undefined && !loan.files.some((f) => f.file === c.invoiceFile)
 type Chosen = { ids: string[]; receipt: boolean }
 // Exportiert für die Musterseite (pages/Muster.tsx).
-export function InterestQuestion({ loanLabel, year, candidates, hasStatement, chosen, setChosen }: { loanLabel: string; year: number; candidates: readonly CostItem[]; hasStatement: boolean; chosen: Chosen; setChosen: (c: Chosen) => void }) {
+export function InterestQuestion({ loanLabel, year, candidates, hasStatement, loanFiles = [], chosen, setChosen }: { loanLabel: string; year: number; candidates: readonly CostItem[]; hasStatement: boolean; loanFiles?: Loan['files']; chosen: Chosen; setChosen: (c: Chosen) => void }) {
   const picked = candidates.filter((c) => chosen.ids.includes(c.id))
   // Der Auszug an die Position, wo noch keiner hängt; ohne Auszug umgekehrt der erste Beleg einer Position
-  const offer = hasStatement ? picked.some((c) => !c.invoiceFile) : picked.some((c) => c.invoiceFile)
+  const offer = hasStatement ? picked.some((c) => !c.invoiceFile) : picked.some((c) => canHandUp(c, { files: loanFiles }))
   return (
     <>
       <p className="m-0">{`Haken Sie an, welche Position die Zinsen von „${loanLabel}“ enthält. Im Bericht „Rendite und Geldfluss“ zählen sie dann nur einmal, mit dem Wert der Bank.`}</p>

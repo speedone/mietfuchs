@@ -183,7 +183,7 @@ import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { deleteUnitFeature, listUnitFeatures, renameUnitFeature, UnitFeatureError } from './db/unitFeatures.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
-import { listItemFinancing, removeItemFinancing, saveItemFinancing } from './db/itemFinancing.ts'
+import { carryItemFinancing, listItemFinancing, removeItemFinancing, saveItemFinancing } from './db/itemFinancing.ts'
 import { allLoans, attachLoanFile, detachLoanFile, filesAtLoans, insertLoan, insertLoanRepayment, listLoans, LoanError, loanLinksByFile, NO_LOAN, propertiesOfLoan, RECEIPT_AT_LOAN, removeLoan, removeLoanRepayment, removeLoanYear, saveLoanYear, updateLoan, updateLoanRepayment } from './db/loans.ts'
 import { loanFileTitle } from '../../shared/archiveTree.ts'
 import { loanPropertiesOfYear } from '../../shared/loanShares.ts'
@@ -955,7 +955,12 @@ app.post('/api/costItems/split/preview', async (req, res) => {
   res.json(await readData(async (db) => ({ parts: await previewCostItemSplit(db, await propertyOf(db, req, true), bodyObject(req), null) })))
 })
 app.post('/api/costItems/split', async (req, res) => {
-  res.status(201).json(await writeData(async (db) => saveCostItemSplit(db, await propertyOf(db, req, true), bodyObject(req), null, newId)))
+  const { financingFrom, ...body } = bodyObject(req)
+  res.status(201).json(await writeData(async (db) => {
+    const parts = await saveCostItemSplit(db, await propertyOf(db, req, true), body, null, newId)
+    if (typeof financingFrom === 'string') await carryItemFinancing(db, financingFrom, parts.map((p) => p.id))
+    return parts
+  }))
 })
 // Durchsicht von fix/vorwegabzug-teile, S1: die Teile derselben Rechnung in einer abgeschlossenen Abrechnung, der
 // bearbeitete eingeschlossen, mit ihrem Vorwegabzug; das Formular nennt sie, bevor eine Änderung mit 409 abgelehnt würde.
@@ -1178,12 +1183,16 @@ for (const coll of COLLECTIONS) {
     }))
   })
   app.post(`/api/${coll}`, async (req, res) => {
-    const body = bodyObject(req)
+    // `financingFrom` (#1148): die Vorjahresposition, deren Zuordnung zur Finanzierung mitgeht
+    const { financingFrom, ...body } = bodyObject(req)
     if (coll === 'costItems') requireInvoiceFile(body, undefined)
     res.status(201).json(await writeData(async (db) => {
       await requireReferencesInProperty(db, req, coll, body)
       const withProperty = ROOTS.includes(coll) ? { ...body, propertyId: await propertyOf(db, req, true) } : body
-      return coll === 'readings' ? createReading(db, newId(), withProperty) : createEntity(db, coll, newId(), withProperty)
+      if (coll === 'readings') return createReading(db, newId(), withProperty)
+      const created = await createEntity(db, coll, newId(), withProperty)
+      if (coll === 'costItems' && typeof financingFrom === 'string') await carryItemFinancing(db, financingFrom, [created.id])
+      return created
     }))
     // Eine Option kann den Status des Vermieters gesetzt haben (#316, E6).
     if (coll === 'tenancies') await refreshSettings()

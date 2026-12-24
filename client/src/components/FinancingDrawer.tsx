@@ -3,7 +3,7 @@
 // mit „Speichern“, vorgewählt ist nichts.
 import { useCallback, useRef, useState } from 'react'
 import { api, errorText, fmtEuro } from '../api'
-import { DECISION_TEXTS, financingBody, financingToForm, itemYear, receiptOffer, suggestionText, TAX_STAYS, type FinancingField, type FinancingForm } from '../financingForm'
+import { carriedText, DECISION_TEXTS, financingBody, financingToForm, itemYear, receiptOffer, suggestionText, TAX_STAYS, type FinancingField, type FinancingForm } from '../financingForm'
 import { withProperty } from '../property'
 import { isStale, staleText, type StaleFields } from '../staleRecord'
 import { useLoad } from '../useLoad'
@@ -64,7 +64,7 @@ export function FinancingFields({ form, setForm, item, loans, errors, offerRecei
   )
 }
 
-export default function FinancingDrawer({ propertyId, itemId, offerReceipt = true, onClose, onSaved }: { propertyId: string; itemId: string; offerReceipt?: boolean; onClose: () => void; onSaved: () => void }) {
+export default function FinancingDrawer({ propertyId, itemId, offerReceipt = true, carried = false, onClose, onSaved }: { propertyId: string; itemId: string; offerReceipt?: boolean; carried?: boolean; onClose: () => void; onSaved: () => void }) {
   const [data, setData] = useState<Loaded | null>(null)
   const [form, setForm] = useState<FinancingForm>(financingToForm(null))
   const seen = useRef<ItemFinancing | null>(null)
@@ -115,7 +115,7 @@ export default function FinancingDrawer({ propertyId, itemId, offerReceipt = tru
       <LoadGate state={state} retry={retry} what="die Position">
         <div className="stack">
           {data && (data.item
-            ? <FinancingFields form={form} setForm={setForm} item={data.item} loans={data.loans} errors={errors} offerReceipt={offerReceipt} />
+            ? <>{carried && <p className="m-0">{carriedText(data.item)}</p>}<FinancingFields form={form} setForm={setForm} item={data.item} loans={data.loans} errors={errors} offerReceipt={offerReceipt} /></>
             : <p className="m-0">Diese Kostenposition gibt es nicht mehr. Bitte laden Sie die Seite neu.</p>)}
         </div>
       </LoadGate>
