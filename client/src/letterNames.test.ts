@@ -1,6 +1,6 @@
 // Namen von Mietern im Brieftext (#1226), ohne DOM.
 import { expect, test } from 'vitest'
-import { tenantNamesIn } from './letterNames'
+import { nameInPlace, tenantNamesIn } from './letterNames'
 
 const ALL = ['Anna Becker', 'Bernd und Carla Dörr-Öztürk', 'Jan Koch', 'Sommer', 'Muster & Söhne GmbH']
 
@@ -20,4 +20,10 @@ test('#1226 der Name des Empfängers zählt nicht, bei mehreren nur, wenn alle i
   expect(tenantNamesIn('Liebe Frau Becker', ALL, ['Anna Becker'])).toEqual([])
   expect(tenantNamesIn('Liebe Frau Becker', ALL, ['Jan Koch'])).toEqual(['Becker'])
   expect(tenantNamesIn('Liebe Frau Becker', ALL, ['Anna Becker', 'Jan Koch'])).toEqual(['Becker'])
+})
+
+test('#1226 im Namen einer Wohnung zählt auch der Nachname allein, aber keine Straße', () => {
+  expect(nameInPlace('EG Becker', ALL, 'Jan Koch')).toBe(true)
+  expect(nameInPlace('EG Becker', ALL, 'Anna Becker')).toBe(false)
+  expect(nameInPlace('EG links, Robert-Koch-Straße 3', ALL, 'Anna Becker')).toBe(false)
 })

@@ -57,6 +57,9 @@ test('#1226 Vorlagen und Ablage', async () => {
     assert.deepEqual(await offered(), [second])
     assert.equal((await send(s, 'POST', '/api/letters', { letters: [letter], texts: { ...texts, body: '{Mieter}' } })).status, 400)
     assert.deepEqual(await s.api('/api/letters/tenant-names'), ['Becker'])
+    const long = await send(s, 'POST', '/api/letters', { letters: [letter], texts: { ...texts, body: 'a'.repeat(10001) } })
+    assert.equal(long.status, 400)
+    assert.match(await errorFrom(long), /^Text: Bitte fassen Sie den Text kürzer \(höchstens 10\.000 Zeichen\)/)
     // Alles oder nichts: ein unbekanntes Mietverhältnis verwirft den ganzen Lauf
     const mixed = await send(s, 'POST', '/api/letters', { letters: [{ ...letter, content: { ...content('neu'), subject: 'Neu' } }, { ...letter, tenancyId: 'gibt-es-nicht', content: content('neu') }] })
     assert.ok(mixed.status >= 400 && mixed.status < 500, String(mixed.status))

@@ -116,6 +116,33 @@ test('#1228 als Ausgangstext nur Briefe an genau diesen Empfänger, auch nach L�
     assert.deepEqual(await titles(firmQuery('Sanitär Nord')), ['Brief an X: Reklamation'])
     assert.deepEqual(await titles(firmQuery('Sanitär Muster')), [])
     assert.equal((await send(s, 'GET', '/api/letters')).status, 400)
+
+    // Auch der Abgleich am selben Tag gilt nur für diesen Empfänger: „Ersetzen“ trifft nie den Brief eines anderen
+    type Filed = { documents: string[] }
+    const letterOf = async (id: string | undefined) => (await s.api<{ body: string }>(`/api/documents/${id}/letter`)).body
+    const firmLetter = (body: string) => ({ workId: work.id, contractor: 'Sanitär Muster', date: '2025-05-03', content: { ...content('Reklamation'), body } })
+    const [first] = (await s.api<FiledLetterRef[]>(`/api/letters?${firmQuery('Sanitär Nord')}`)).map((l) => l.id)
+    const other = (await post<Filed>(s, '/api/letters', { texts: TEXTS, same: 'replace', letters: [firmLetter('an die neue Firma')] })).documents[0]
+    assert.notEqual(other, first)
+    assert.equal(await letterOf(first), 'Reklamation')
+    assert.deepEqual(await titles(firmQuery('Sanitär Muster')), ['Brief an X: Reklamation'])
+
+    // Ein umgehängter Brief: Annas Text landet weder bei Ben, noch gilt er bei ihr als abgelegt
+    const anna = await tenant('Anna Alt', '2018-01-01', '2019-12-31')
+    const annaLetter = (body: string) => ({ tenancyId: anna.id, date: '2025-05-03', content: { ...content('Klingel'), body } })
+    const [moved] = (await post<Filed>(s, '/api/letters', { texts: TEXTS, letters: [annaLetter('eins')] })).documents
+    const doc = (await s.api<StoredDocument[]>(`/api/documents?property=${p.id}`)).find((d) => d.id === moved)
+    assert.equal((await send(s, 'PUT', `/api/documents/${moved}?property=${p.id}`, { ...doc, tenancyId: ben.id, unitId: null })).status, 200)
+    const again = (await post<Filed>(s, '/api/letters', { texts: TEXTS, letters: [annaLetter('eins')] })).documents[0]
+    assert.notEqual(again, moved)
+    assert.deepEqual((await post<Filed>(s, '/api/letters', { texts: TEXTS, same: 'replace', letters: [annaLetter('zwei')] })).documents, [again])
+    assert.equal(await letterOf(moved), 'eins')
+
+    // Der Name eines gelöschten Mieters steht noch am abgelegten Brief; der einer Firma ist keiner
+    await post(s, '/api/letters', { texts: TEXTS, letters: [{ ...annaLetter('drei'), content: { ...content('Zähler'), head: { ...content('').head, recipient: ['Anna Alt', 'Weg 1'] } } }] })
+    assert.equal((await send(s, 'DELETE', `/api/tenancies/${anna.id}?confirm=1&property=${p.id}`)).status, 200)
+    const names = await s.api<string[]>('/api/letters/tenant-names')
+    assert.ok(names.includes('Anna Alt') && names.includes('Ben Neu') && !names.includes('Sanitär Muster'), names.join())
   } finally {
     s.stop()
     fs.rmSync(dataDir, { recursive: true, force: true })

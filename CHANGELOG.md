@@ -29,7 +29,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Schluss und Gruß lassen sich frei formulieren, mit Platzhaltern für Mieter, Wohnung, Objekt, Forderung, Betrag, Zahlungsziel und
   Datum und mit Vorschau. Die Vorlage für alle Objekte steht in den Einstellungen unter „Vorlagen für Schreiben“, eine für ein
   Objekt oder nur für einen Druck im Druckfenster unter „Texte des Schreibens ändern“. Tabelle, Beträge, Zahlungsziel und
-  Bankverbindung bleiben fest; Text und QR-Code nennen denselben Verwendungszweck. Ohne eigene Texte druckt jedes Schreiben wie bisher ([#1225](https://github.com/speedone/mietfuchs/issues/1225)).
+  Bankverbindung bleiben fest; Text und QR-Code nennen denselben Verwendungszweck. Ohne eigene Texte druckt jedes Schreiben wie bisher,
+  mit einer Ausnahme: Endet die Anrede auf „!“, „.“ oder „?“, beginnt der Text danach groß, auch bei einer eigenen Anrede am
+  Mietverhältnis wie „Hallo Erika!“ ([#1225](https://github.com/speedone/mietfuchs/issues/1225)).
 - Akten für Mieter, Wohnung und Objekt: Ein Klick auf den Namen öffnet rechts ein Fenster mit allem dazu. Oben steht, was offen
   ist, auch Einwendungen, überfällige Prüfungen und Termine; darunter Eckdaten, Notiz, Verlauf und Dokumente. Beim Mieter kommt die Kaution
   dazu, bei der Wohnung ihre Mieter, Zimmer, Schlüssel, Zähler mit letzter Ablesung und Ausstattung, beim Objekt alle
@@ -171,7 +173,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Forderung in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht
   ([#1220](https://github.com/speedone/mietfuchs/issues/1220)).
 - Ausstattung & Wartung, Reiter „Anstehend“: Erledigte eigene Termine stehen jetzt eingeklappt unter den offenen, etwa
-  „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappen Sie die erledigten auf,
+  „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappst du die erledigten auf,
   kommen sie mit. Suche und Filter finden sie weiterhin
   ([#1221](https://github.com/speedone/mietfuchs/issues/1221)).
 

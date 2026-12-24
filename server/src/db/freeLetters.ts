@@ -3,7 +3,7 @@
 import { and, eq, like, sql } from 'drizzle-orm'
 import { compareName } from '../../../shared/compareName.ts'
 import { contractorKey, contractorNamed } from '../../../shared/contractors.ts'
-import { FREE_LETTER_MAX, FREE_LETTER_TARGET, parseFreeLetterTemplate, parseLettersToFile, type FreeLetterTemplateInput } from '../../../shared/freeLetter.ts'
+import { FREE_LETTER_MAX, FREE_LETTER_TARGET, letterTextError, parseFreeLetterTemplate, parseLettersToFile, type FreeLetterTemplateInput } from '../../../shared/freeLetter.ts'
 import { hasInvisible, REPORT_VIEW_NAME_INVISIBLE, viewWithName } from '../../../shared/reportViews.ts'
 import type { FiledLetterContent, FiledLetterRef, FreeLetterContent, FreeLetterTemplate, FreeLetterTexts, LetterAddressee } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
@@ -49,16 +49,28 @@ export async function removeFreeLetterTemplate(db: Executor, id: string): Promis
 export class SameLetterQuestion extends Error {
   status = 409
 }
-const sameAddressee = (a: LetterAddressee | undefined, b: LetterAddressee): boolean =>
-  a?.audience === 'tenant' && b.audience === 'tenant' ? a.tenancyId === b.tenancyId
-    : a?.audience === 'contractor' && b.audience === 'contractor' && contractorKey(a.name) === contractorKey(b.name)
+
+// Ob ein abgelegter Brief an genau diesen Empfänger ging: an einen Mieter nur, solange er auch noch an dessen Mietverhältnis hängt
+// (umgehängte nicht). Ein Dienstleister gilt nach seiner Kennung, denn sein Name kann sich ändern und dann einer anderen Firma
+// gehören; nach dem Namen nur, wo es keine Kennung zu vergleichen gibt.
+type LetterTo = { tenancyId: string } | { contractor: string }
+function addresseeCheck(directory: readonly { id: string; name: string }[], to: LetterTo): (a: LetterAddressee | null, tenancyId: string | null) => boolean {
+  if ('tenancyId' in to) return (a, tenancyId) => a?.audience === 'tenant' && a.tenancyId === to.tenancyId && tenancyId === to.tenancyId
+  const current = contractorNamed(directory, to.contractor)
+  const key = contractorKey(to.contractor)
+  return (a) => {
+    if (a?.audience !== 'contractor') return false
+    if (a.id !== null && (current || directory.some((c) => c.id === a.id))) return a.id === current?.id
+    return key !== '' && contractorKey(a.name) === key
+  }
+}
 
 // Legt je Brief einen Eintrag an; der an einen Dienstleister nennt im Titel, an wen. Derselbe Brief desselben Tages (ein zweiter
 // Druck) bleibt ein Eintrag; mit gleichem Betreff und anderem Text ist er meist eine Korrektur, dann fragt das Fenster.
 export async function fileLetters(db: Executor, body: Record<string, unknown>, at: string): Promise<string[]> {
   if (Array.isArray(body.letters) && body.letters.length > FREE_LETTER_MAX) throw new DocumentError(400, `Mietfuchs legt höchstens ${FREE_LETTER_MAX} Briefe auf einmal ab. Bitte drucken Sie in mehreren Durchgängen, etwa je Objekt.`)
   const letters = parseLettersToFile(body)
-  if (!letters) throw new DocumentError(400, 'Der Brief ist unvollständig oder zu lang und wurde nicht abgelegt.')
+  if (!letters) throw new DocumentError(400, letterTextError(body) ?? 'Der Brief ist unvollständig oder zu lang und wurde nicht abgelegt.')
   const directory = await listContractors(db)
   const ids: string[] = []
   let asked = 0
@@ -70,9 +82,10 @@ export async function fileLetters(db: Executor, body: Record<string, unknown>, a
     const refId = tenant ? subject.tenancyId : 'workId' in subject ? subject.workId : subject.propertyId
     const title = `${tenant ? 'Brief' : `Brief an ${letter.head.recipient[0] ?? ''}`}: ${letter.subject.replace(/\s+/g, ' ').trim()}`
     const text = JSON.stringify(letter)
-    const filed = (await db.select({ id: documents.id, file: documents.file, content: filedLetters.content }).from(filedLetters)
+    const fits = addresseeCheck(directory, tenant ? { tenancyId: subject.tenancyId } : { contractor: contractor ?? '' })
+    const filed = (await db.select({ id: documents.id, tenancyId: documents.tenancyId, file: documents.file, content: filedLetters.content }).from(filedLetters)
       .innerJoin(documents, eq(filedLetters.documentId, documents.id)).where(and(like(documents.generatedRef, `schreiben:${refId}:%`), eq(documents.date, date))))
-      .filter((f) => sameAddressee(f.content.addressee, addressee))
+      .filter((f) => fits(f.content.addressee ?? null, f.tenancyId))
     const same = filed.find((f) => JSON.stringify(printed(f.content)) === text)
     if (same) { ids.push(same.id); continue }
     // Liegt schon eine PDF dabei, bleibt der Eintrag, wie er ist
@@ -93,16 +106,9 @@ export async function fileLetters(db: Executor, body: Record<string, unknown>, a
 const printed = ({ addressee: _, texts: __, ...letter }: FiledLetterContent): FreeLetterContent => letter
 
 // Abgelegte Briefe an genau diesen Empfänger, die jüngsten zuerst: nach dem festgehaltenen Empfänger, ohne ihn oder ohne den Text
-// mit Platzhaltern nie. Ein Brief an einen Mieter muss außerdem noch an seinem Mietverhältnis hängen (umgehängte nicht).
-// Ein Dienstleister gilt nach seiner Kennung, denn sein Name kann sich ändern und dann einer anderen Firma gehören; nur wo eine
-// Seite keine hat, nach dem Namen.
-export async function listFiledLetters(db: Executor, to: { tenancyId: string } | { contractor: string }): Promise<FiledLetterRef[]> {
-  const current = 'contractor' in to ? contractorNamed(await listContractors(db), to.contractor) : undefined
-  const fits = (a: LetterAddressee | null, tenancyId: string | null): boolean => {
-    if ('tenancyId' in to) return a?.audience === 'tenant' && a.tenancyId === to.tenancyId && tenancyId === to.tenancyId
-    if (a?.audience !== 'contractor') return false
-    return a.id !== null && current ? a.id === current.id : contractorKey(to.contractor) !== '' && contractorKey(a.name) === contractorKey(to.contractor)
-  }
+// mit Platzhaltern nie.
+export async function listFiledLetters(db: Executor, to: LetterTo): Promise<FiledLetterRef[]> {
+  const fits = addresseeCheck('contractor' in to ? await listContractors(db) : [], to)
   // Nur der Empfänger aus dem Inhalt: Die Texte aller Briefe wären schnell mehrere Megabyte
   const rows = await db.select({
     id: documents.id, title: documents.title, date: documents.date, tenancyId: documents.tenancyId,
@@ -117,6 +123,11 @@ export async function readFiledLetter(db: Executor, documentId: string): Promise
   return row ? { ...printed(row.content), texts: row.content.texts ?? null } : null
 }
 
-// Die Namen aller Mieter, auch früherer: Das Fenster warnt, wenn einer davon im Text steht und nicht der Empfänger ist.
-export const listTenantNames = async (db: Executor): Promise<string[]> =>
-  (await db.selectDistinct({ name: tenancies.tenantName }).from(tenancies)).map((t) => t.name).sort(compareName)
+// Die Namen aller Mieter, auch früherer: Das Fenster warnt, wenn einer davon im Text steht und nicht der Empfänger ist. Gelöschte
+// und umbenannte stehen noch an ihren abgelegten Briefen, und gerade die dienen als Ausgangstext.
+export async function listTenantNames(db: Executor): Promise<string[]> {
+  const current = await db.selectDistinct({ name: tenancies.tenantName }).from(tenancies)
+  const filed = await db.selectDistinct({ name: sql<string | null>`json_extract(${filedLetters.content}, '$.head.recipient[0]')` }).from(filedLetters)
+    .where(sql`json_extract(${filedLetters.content}, '$.addressee.audience') = 'tenant'`)
+  return [...new Set([...current, ...filed].map((t) => t.name?.trim() ?? ''))].filter((n) => n !== '').sort(compareName)
+}

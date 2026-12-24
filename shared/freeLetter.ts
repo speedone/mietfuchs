@@ -137,6 +137,19 @@ function textsToFile(input: unknown, set: LetterTextSet<FreeLetterBlock, string>
   }
   return out
 }
+// Woran die Texte eines abgelehnten Laufs scheitern, als Satz wie im Fenster; `null`, wenn es nicht an ihnen liegt
+export function letterTextError(input: unknown): string | null {
+  const body = record(input)
+  const texts = record(body?.texts)
+  const first = record(Array.isArray(body?.letters) ? body.letters[0] : null)
+  const set = freeLetterSet(typeof first?.contractor === 'string' ? 'contractor' : 'tenant')
+  for (const { id, label } of set.blocks) {
+    const value = texts?.[id]
+    const problems = typeof value === 'string' ? textProblems(set, id, normalizeText(value)) : []
+    if (problems.length > 0) return `${label}: ${problems.join(' ')}`
+  }
+  return null
+}
 export function parseLettersToFile(input: unknown): LetterToFile[] | null {
   const body = record(input)
   const letters = body?.letters

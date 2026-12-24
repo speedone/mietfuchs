@@ -52,9 +52,9 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.className = '' })
 
 const onClose = vi.fn()
-const open = async () => {
+const open = async (units = UNITS) => {
   onClose.mockClear()
-  render(<UIProvider><TenantLetterDrawer tenancy={TENANCY} units={UNITS} property={PROPERTY} settings={SETTINGS} onClose={onClose} /></UIProvider>)
+  render(<UIProvider><TenantLetterDrawer tenancy={TENANCY} units={units} property={PROPERTY} settings={SETTINGS} onClose={onClose} /></UIProvider>)
   const dialog = await screen.findByRole('dialog')
   await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(false))
   return dialog
@@ -199,4 +199,12 @@ test('#1226 Korrektur am selben Tag: ersetzen, dazulegen oder abbrechen; nach Dr
   fireEvent.click(within(d).getAllByRole('button', { name: 'Schließen' })[0] as HTMLElement)
   await waitFor(() => expect(onClose).toHaveBeenCalled())
   expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('#1226 trägt die Wohnung den Namen eines anderen Mieters, warnt das Fenster, sobald {Wohnung} im Text steht', async () => {
+  const d = await open([{ id: 'u', propertyId: 'h', name: 'EG Becker' }] as unknown as Unit[])
+  type(d, 'Text', 'die Klingel geht.')
+  expect(d.textContent).not.toContain('Name eines Mieters im Brief')
+  type(d, 'Text', 'die Klingel in {Wohnung} geht.')
+  await waitFor(() => expect(d.textContent).toContain('{Wohnung} setzt „EG Becker“ ein'))
 })

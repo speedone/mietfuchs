@@ -366,7 +366,8 @@ Entwurf: [docs/superpowers/specs/2026-11-09-zahlungs-qr-design.md](../superpower
   (`SameLetterQuestion`). Der Rumpf von `POST /api/letters` darf 20 MB groß sein, für 500 Briefe zu 10.000 Zeichen. Im Browser gibt es keine PDF, die sich ablegen ließe, deshalb der Inhalt und nicht die Datei.
 - **Als Ausgangstext dient nur der Text mit Platzhaltern** (`texts`), der mit abgelegt wird. Der fertige Brief nennt schon einen Mieter;
   eine Vorlage daraus trüge seinen Namen in jeden weiteren Brief. Zusätzlich warnt das Fenster, wenn der Name eines Mieters im Text
-  steht, der nicht Empfänger ist ([letterNames.ts](../../client/src/letterNames.ts)). Ein umgehängter Brief wird nicht mehr angeboten.
+  steht, der nicht Empfänger ist ([letterNames.ts](../../client/src/letterNames.ts)). Ein umgehängter Brief wird nicht mehr angeboten und auch
+  nicht ersetzt; ein Dienstleister gilt dabei nach seiner Kennung, nicht nach dem Namen.
 
 **An mehrere Mieter (#1227)**, [tenantLetters.ts](../../client/src/tenantLetters.ts): je Mietverhältnis ein Brief, nie einer für
 zwei. „Ganzes Objekt“ wählt die laufenden vor; eine Garage, ein Stellplatz oder Lager bleibt abgewählt, wenn ein laufender Mieter

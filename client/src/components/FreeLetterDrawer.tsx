@@ -7,7 +7,7 @@ import type { FreeLetterAudience, FreeLetterTemplate, FreeLetterTexts, FiledLett
 import { api, ApiError, errorText, fmtDate } from '../api'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositSenderMissing } from '../depositLetter'
 import { FREE_LETTER_PLACE_NOTE, FREE_LETTER_TERMINATION, FREE_LETTER_UNCHECKED, freeLetter, freeLetterProblems, letterGaps, sameTexts, textsOf, type LetterRecipient } from '../freeLetter'
-import { quotedNames, tenantNamesIn } from '../letterNames'
+import { nameInPlace, quotedNames, tenantNamesIn } from '../letterNames'
 import { browserLinesNote, pageEdges } from '../letterDesignView'
 import { letterPdfName, pdfBridge, type PdfProgressState } from '../pdfExport'
 import { localToday } from '../periodForm'
@@ -89,6 +89,9 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
   const written = Object.values(texts).join('\n')
   const strangers = audience === 'tenant' ? tenantNamesIn(written, tenantNames, recipients.map((r) => r.name))
     : preview ? tenantNamesIn([preview.subject, preview.salutation, preview.body, preview.greeting].join('\n'), tenantNames, recipients.map((r) => [r.name, r.values.Ansprechpartner ?? ''].join(' '))) : []
+  // {Wohnung} setzt den Namen der Wohnung ein, und der kann einen früheren Mieter nennen
+  const places = audience === 'tenant' && written.includes('{Wohnung}')
+    ? [...new Set(recipients.flatMap((r) => { const w = r.values.Wohnung ?? ''; return nameInPlace(w, tenantNames, r.name) ? [w] : [] }))] : []
   const inTemplate = tenantNamesIn(written, tenantNames)
   const saving = printing?.output === 'pdf'
   const busy = working.busy || saving
@@ -254,6 +257,9 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
         <NoticeBox level="warning" title={many ? `Bei ${gaps.length} von ${recipients.length} Empfängern fehlen Angaben` : 'Es fehlen Angaben'} {...(many ? {} : { action: gaps[0]?.text ?? '' })}>
           {many && <ul>{gaps.map((g) => <li key={g.key}><strong>{g.name}{g.unitName && ` (${g.unitName})`}</strong>: {g.text}</li>)}</ul>}
         </NoticeBox>
+      )}
+      {places.length > 0 && (
+        <NoticeBox level="warning" title="Name eines Mieters im Brief" action={`{Wohnung} setzt ${quotedNames(places)} ein. Darin steht der Name eines Mieters, der diesen Brief nicht bekommt.`} />
       )}
       {strangers.length > 0 && (
         <NoticeBox level="warning" title="Name eines Mieters im Brief" action={audience === 'tenant'

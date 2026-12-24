@@ -33,4 +33,15 @@ export function tenantNamesIn(text: string, tenantNames: readonly string[], reci
   return [...new Set(found)].filter((p) => !own(p))
 }
 
+// Ob der Name einer Wohnung einen Mieter nennt, der nicht der Empfänger ist („EG Becker“). Dort steht der Nachname meist allein;
+// Teile einer Straße („Robert-Koch-Straße“) zählen nicht.
+export function nameInPlace(place: string, tenantNames: readonly string[], recipient: string): boolean {
+  const [text, own] = [spaced(place), spaced(recipient)]
+  const has = (where: string, part: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}-])${escaped(part)}s?(?![\\p{L}\\p{N}-])`, 'u').test(where)
+  return tenantNames.some((n) => spaced(n).split(/\s*[,;&+/]\s*|\s+(?:und|u\.)\s+/).some((person) => {
+    const last = person.split(' ').at(-1) ?? ''
+    return /\p{L}{3}/u.test(last) && !/^(?:GmbH|mbH|GbR|OHG)$/.test(last) && has(text, last) && !has(own, last)
+  }))
+}
+
 export const quotedNames = (names: readonly string[]): string => names.map((n) => `„${n}“`).join(', ')
