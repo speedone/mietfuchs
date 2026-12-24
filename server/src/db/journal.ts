@@ -523,7 +523,9 @@ export function journalCutoff(now: Date): string {
 export async function pruneJournal(db: Database, now: Date): Promise<number> {
   const cutoff = journalCutoff(now)
   // Das Gedächtnis der Schnittstelle (#1247) nur so lange, wie sich eine Sendung noch zurücknehmen lässt
-  await db.delete(apiSendings).where(lt(apiSendings.at, cutoff))
+  // Erst zählen: Ein DELETE ohne Treffer nähme trotzdem die Schreibsperre, und das Öffnen scheiterte an einem anderen Schreiber
+  const sendings = await db.get<[number]>(sql`SELECT count(*) FROM api_sendings WHERE at < ${cutoff}`)
+  if (Number(sendings?.[0] ?? 0) > 0) await db.delete(apiSendings).where(lt(apiSendings.at, cutoff))
   const old = await db.get<[number]>(sql`SELECT count(*) FROM change_groups WHERE at < ${cutoff}`)
   const count = Number(old?.[0] ?? 0)
   if (count > 0) await db.delete(changeGroups).where(lt(changeGroups.at, cutoff))
