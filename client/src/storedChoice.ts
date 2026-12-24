@@ -13,9 +13,13 @@ export const COUNT_DAY_CHOICE: ReportChoice = { id: 'day', key: 'mietfuchs.beric
 export const COUNT_SELF_CHOICE: ReportChoice = { id: 'self', key: 'mietfuchs.berichte.selbst', kind: 'flag', words: (v) => (v ? 'mit selbst genutzten Wohnungen' : 'ohne selbst genutzte Wohnungen'), special: (v) => v === false }
 // #1251: nur gemerkt, wenn an (`useStoredFlag`); eine Ansicht von vorher zeigt weiter alle Monate
 export const WASTE_SHORT_CHOICE: ReportChoice = { id: 'short', key: 'mietfuchs.berichte.kurzfassung', kind: 'flag', words: (v) => (v ? 'nur Monate mit Änderung' : 'alle Monate'), special: (v) => v === true }
+// #1262: beide nur gemerkt, wenn an
+export const METERS_FILL_CHOICE: ReportChoice = { id: 'fill', key: 'mietfuchs.berichte.eintragen', kind: 'flag', words: (v) => (v ? 'mit Spalten zum Eintragen' : 'ohne Spalten zum Eintragen'), special: (v) => v === true }
+export const METERS_RETIRED_CHOICE: ReportChoice = { id: 'retired', key: 'mietfuchs.berichte.ausgebaut', kind: 'flag', words: (v) => (v ? 'mit ausgebauten Zählern' : 'ohne ausgebaute Zähler'), special: (v) => v === true }
 export const REPORT_CHOICES: Readonly<Record<string, readonly ReportChoice[]>> = {
   openItems: [ITEMS_CHOICE],
   rentIncome: [MONTHS_CHOICE],
+  meters: [METERS_FILL_CHOICE, METERS_RETIRED_CHOICE],
   wasteReport: [COUNT_DAY_CHOICE, COUNT_SELF_CHOICE, WASTE_SHORT_CHOICE],
 }
 export const choicesOf = (view: string): readonly ReportChoice[] => (Object.hasOwn(REPORT_CHOICES, view) ? REPORT_CHOICES[view] ?? [] : [])

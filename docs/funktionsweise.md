@@ -308,6 +308,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Stand neben dem Text der Datei, bei einem Foto neben der Zeile, wie die KI sie gelesen hat. Stehen
    viele Zähler auf der Liste, die es im Objekt nicht gibt (etwa die eines anderen Hauses), nimmt „Alle N offenen Zähler
    nicht einlesen“ sie auf einmal heraus; eine getroffene Wahl bleibt.
+   Am Stromzähler trägst du, wenn du magst, die **Marktlokation** ein, die elfstellige Nummer der Verbrauchsstelle von der
+   Stromrechnung. Stimmen Länge oder Prüfziffer nicht, steht ein Hinweis am Feld, speichern geht trotzdem. Sie bleibt beim
+   Zählerwechsel, fällt weg, wenn du die Sparte änderst, und hat keine Wirkung auf Verbrauch und Abrechnung.
    Die Liste der Zähler sortierst du über die Spaltenköpfe (der Verbrauch innerhalb der Sparte), ab zehn Zählern mit
    Suche und Filter nach Sparte.
 5. **Heizkosten** (sobald eine Heizanlage angelegt ist): Rechnungen des Versorgers als Lieferungen,
@@ -661,7 +664,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).
 11. **Berichte** (eigener Eintrag in der Seitenleiste, mit einer Linie unter „Haus & Verträge“ abgesetzt, [#1099](https://github.com/speedone/mietfuchs/issues/1099)): Die Seite
    ordnet die Berichte nach Fragen, etwa „Was kostet mein Haus?“, „Was ergibt die Abrechnung?“ oder „Wie ist belegt?“.
-   Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten zum Vorjahr, Kosten je Wohnung, Verbrauch je Wohnung, Ergebnis je Mieter,
+   Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten zum Vorjahr, Kosten je Wohnung, Verbrauch je Wohnung, Zähler, Ergebnis je Mieter,
    offene Posten, Mieteinnahmen, Nachzahlungen und Guthaben, Kautionen, Mieterhöhungen, Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
    Oben hat jeder Bericht dieselbe Leiste ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten
@@ -757,6 +760,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    zusammen 14 Tage fehlen. Addiert wird nur innerhalb eines Objekts, einer Zählerart und einer Einheit. Heizkostenverteiler zählen
    Einheiten je Heizkörper und haben deshalb keine Summe. Wärme steht auch je m², wenn die Wohnfläche erfasst ist. Haupt- und
    Allgemeinzähler stehen in einer eigenen Tabelle. Ohne einen Zähler nennt die Kachel, was fehlt.
+   **Zähler** ([#1262](https://github.com/speedone/mietfuchs/issues/1262)) listet alle Zähler eines oder mehrerer Objekte, je
+   Zählerart eine Tabelle: Zählernummer, Marktlokation, Zuordnung und letzter Stand mit Datum, ohne Summe. Unter „Filter“ wählst du
+   Zählerarten und welche Zähler; „Hauptzähler“ und „Zähler leerer Wohnungen“ zusammen sind die, die meist du selbst dem Versorger meldest.
+   Hast du den Allgemeinstrom als „Teil des Hauses“ eingetragen, wähle „Zähler für einen Teil des Hauses“ dazu; fehlt so einer, sagt es der Bericht.
+   Leer ist eine Einheit, die heute weder vermietet noch selbst genutzt ist. Fürs Ablesen druckst du auf Wunsch zwei leere
+   Spalten mit, Datum und neuer Stand. Ausgebaute Zähler fehlen, bis du sie einschaltest: Als ausgebaut gilt ein Heizkostenverteiler
+   mit abgelesenem Nachfolger und ein Zähler einer stillgelegten Heizanlage.
    **Objektvergleich** erscheint ab zwei Objekten und stellt sie für ein Jahr nebeneinander: Kaltmiete und Betriebskosten je m²,
    Leerstand, Instandhaltung und Überschuss. Jede Spalte sagt, ob sie einen Tag, ein Abrechnungsjahr oder ein Kalenderjahr zählt; gibt es
    keine Zahl, steht ein Strich mit dem Grund. Unter der Tabelle öffnest du den Bericht zu einer Spalte mit denselben Objekten und

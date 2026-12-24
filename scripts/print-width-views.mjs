@@ -1408,6 +1408,36 @@ export const PRINT_VIEWS = [
       await attached(page.locator('.list-print'), 'Blatt „Verbrauch je Wohnung“ im Dokument')
     },
   },
+  // #1262: alle Objekte in einer Tabelle je Zählerart, mit Marktlokation und den leeren Spalten zum Eintragen (die breiteste Fassung)
+  {
+    name: 'zaehler-bericht',
+    label: 'Zähler, alle Objekte mit Spalten zum Eintragen, A4 quer (Seite Berichte)',
+    landscape: true,
+    async setup(api, ids, stock) {
+      const house = await createHouse(api, {
+        name: `Stromweg ${LONG_WORD}`, address: 'Stromweg 5, 12345 Musterstadt', flats: [
+          { name: `EG ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: 'Jonas Petersen', start: '2019-01-01', prepay: 20000, rent: 61000 },
+        ],
+      })
+      for (const [name, unitId] of [[`Hausstrom ${LONG_WORD}`, null], [`Strom ${LONG_WORD}`, house.flats[0].unit.id]]) {
+        const m = await api.post(`/api/meters${house.q}`, { name, unitId, type: 'strom', unit: 'kWh', meterNumber: `1EMH00${LONG_WORD}`, marketLocation: '41373559241' })
+        await api.post(`/api/readings${house.q}`, { meterId: m.id, date: `${stock.YEAR}-12-31`, value: 1234567.891, estimated: true, estimateReason: 'kein Zugang' })
+      }
+      ids.stromhaus = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.stromhaus, 'Stromweg mit langem Namen')
+      await navigate(page, 'Berichte')
+      await clickButton(page, 'Ansehen (Zähler)', 'Knopf „Ansehen“ der Kachel „Zähler“')
+      const sheet = await report(page, 'Zähler')
+      await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
+      await sheet.getByRole('checkbox', { name: /leere Spalten zum Eintragen/ }).check()
+      await shown(sheet.getByRole('columnheader', { name: 'Objekt', exact: true }).first(), 'Spalte „Objekt“ im Bericht „Zähler“')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await untilPrinted(page, 'Zähler')
+      await attached(page.locator('.list-print td.fill').first(), 'leere Spalte auf dem Blatt „Zähler“')
+    },
+  },
   {
     name: 'rendite-und-geldfluss',
     label: 'Rendite und Geldfluss, alle Objekte nach Objekt gruppiert, A4 quer (Seite Berichte, #1148)',

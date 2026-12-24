@@ -420,7 +420,10 @@ const NOT_IN_DB_JSON = new Set(['period', 'propertyId', 'mea', 'externalMeasure'
   'paymentMethod',
   // Die Anschrift der Wohnung (#964) kennt die db.json nicht; jede Einheit bekommt NULL (Anschrift des Objekts), die
   // Rundreise prüfen db-repository.test.ts und api-muellmeldung.test.ts (Backup).
-  'address'])
+  'address',
+  // Die Marktlokation am Stromzähler (#1263) kennt die db.json nicht; jeder Zähler bekommt NULL, die Rundreise prüft
+  // db-repository.test.ts.
+  'marketLocation'])
 
 test('Rundreise: die Probe belegt jede Spalte des Schemas', () => {
   // Der Wächter über dem Wächter. Der Test darunter kann nur finden, was in der Probe steht;

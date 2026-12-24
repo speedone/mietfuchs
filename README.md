@@ -83,7 +83,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🛠️ **§35a-Lohnanteil nach Art der Arbeitskosten, Gutschriften, Erhaltungsrücklage** und Reparaturen, die sich für die Steuer einer Einheit zuordnen lassen
 - ➗ **Vorwegabzug für Gewerbe:** ein fester Betrag oder Prozentsatz einer Rechnung vorweg an Laden, Praxis oder Büro, den Rest verteilt der Schlüssel unter den übrigen Einheiten, nachvollziehbar im Rechenweg
 - 📆 **Leerstand und Zeiträume:** Leerstand trägt der Vermieter, eine Rechnung über zwei Zeiträume teilt Mietfuchs nach Tagen auf, auch beim Buchen aus dem Eingang
-- 📏 **Zähler** mit Jahres- und Zwischenablesung beim Mieterwechsel, Zählerwechsel, geschätzter Ablesung mit Begründung, Plausibilitäts- und Eichfrist-Warnung; die Stände aller Zähler zu einem Stichtag in einem Fenster, mit Rückgängig; Zählerstände und Mietverhältnisse aus einer Tabelle (CSV) einlesen, mit eingerichteter KI auch die Ableseliste des Messdienstes als PDF oder Foto, jeweils mit Vorschau und in einem Schritt rückgängig zu machen
+- 📏 **Zähler** mit Jahres- und Zwischenablesung beim Mieterwechsel, Zählerwechsel, geschätzter Ablesung mit Begründung, Plausibilitäts- und Eichfrist-Warnung; Marktlokation am Stromzähler; die Stände aller Zähler zu einem Stichtag in einem Fenster, mit Rückgängig; Zählerstände und Mietverhältnisse aus einer Tabelle (CSV) einlesen, mit eingerichteter KI auch die Ableseliste des Messdienstes als PDF oder Foto, jeweils mit Vorschau und in einem Schritt rückgängig zu machen
 - 💧 **Allgemeinverbrauch am Hauptzähler** (Treppenhaus, Garten, Messdifferenz) nach Zählern, Fläche, Personen oder Einheiten verteilen, auch über Zähler für einen Teil des Hauses wie den Allgemeinstrom
 
 **Heizung und Warmwasser**
@@ -107,7 +107,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📌 **Sonstige Forderungen im Mietkonto:** der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel oder ein Rückstand aus einem anderen Programm (dort eingezogene Mieten zeigt Mietfuchs auf Wunsch nicht als offen), mit Zahlungen, Kontoabgleich und Verrechnung mit der Kaution, Schreiben an den Mieter und der Verjährung nach § 548 BGB im Blick
 - 🏪 **Gewerbe mit Umsatzsteuer:** Laden, Praxis oder Büro mit Option abrechnen, netto mit Umsatzsteuer, als Rechnung mit Nummer und über 250 € als E-Rechnung; ein getrennt vermieteter Stellplatz auf Wunsch mit Umsatzsteuer; wer nur Wohnungen vermietet, merkt davon nichts
 - 🧾 **Steuer-Übersicht (Anlage V):** Einnahmen nach Zufluss (vereinnahmte Umsatzsteuer in eigener Zeile), Werbungskosten und Überschuss aufs Jahr; wohnst du selbst im Haus, ist jede Position in abziehbar und privat aufgeteilt
-- 📊 **Berichte auf einer Seite:** Kosten, offene Posten, Mieteinnahmen, Verbrauch, Leerstand und Verläufe über die Jahre, für ein oder alle Objekte, mit Filter, Druck und CSV; eine Auswahl als Ansicht speichern
+- 📊 **Berichte auf einer Seite:** Kosten, offene Posten, Mieteinnahmen, Verbrauch, Zähler, Leerstand und Verläufe über die Jahre, für ein oder alle Objekte, mit Filter, Druck und CSV; eine Auswahl als Ansicht speichern
 
 **Belege und Unterlagen**
 

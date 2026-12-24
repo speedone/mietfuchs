@@ -419,6 +419,7 @@ const FIELD_LABELS: Record<string, string> = {
   rule: 'Aufteilung',
   type: 'Zählertyp',
   meter_number: 'Zählernummer',
+  market_location: 'Marktlokation',
   unit: 'Einheit',
   unit_id: 'Wohnung',
   meter_id: 'Zähler',

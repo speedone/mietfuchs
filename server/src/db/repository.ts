@@ -52,6 +52,7 @@ import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, Equip
 import { cleanLockKeyKind, LOCK_KEY_COUNT_MAX, LOCK_KEY_KIND_MAX, LOCK_KEYS_MAX, lockKeyId } from '../../../shared/lockKeys.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
+import { normalizeMarketLocation } from '../../../shared/marketLocation.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodOfService, periodsBetween, servicePeriodQuestion, rulesOf, spansTwoYears, startYearOf } from '../../../shared/period.ts'
 import { heatingPeriodsEndingIn, isObjectPeriod, plantRules, plantSpan, servesUnit, spanOf } from '../../../shared/heatingPeriod.ts'
@@ -1047,6 +1048,19 @@ function acceptMeterUnit(type: MeterType, value: string, stored: string, isNew: 
   return unitLabel(type, value)
 }
 
+// #1263: nur am Stromzähler. Wechselt die Sparte, fällt sie weg wie das Eichjahr am Heizkostenverteiler; der Verlauf nimmt es zurück.
+function mergeMarketLocation(type: MeterType, current: Meter, body: unknown): string | null {
+  const sent = merged(body, 'marketLocation', type === 'strom' ? current.marketLocation ?? null : null, (v) => {
+    if (v === null || v === undefined) return null
+    if (typeof v !== 'string') throw new HeatingError(400, 'Die Marktlokation ist kein Text. Bitte senden Sie sie als Text aus elf Ziffern, oder lassen Sie das Feld leer.')
+    return asNullableFilled(normalizeMarketLocation(v))
+  })
+  if (type !== 'strom' && sent !== null) {
+    throw new HeatingError(400, 'Eine Marktlokation gibt es nur am Stromzähler. Lassen Sie das Feld leer, oder wählen Sie die Sparte Strom.')
+  }
+  return sent
+}
+
 function mergeMeter(current: Meter, body: unknown): Meter {
   const heatingPlantId = merged(body, 'heatingPlantId', current.heatingPlantId ?? null, asNullableFilled)
   const type = merged(body, 'type', current.type, (v) => oneOfOrUndefined(METER_TYPES, v) ?? current.type)
@@ -1086,6 +1100,7 @@ function mergeMeter(current: Meter, body: unknown): Meter {
       : merged(body, 'calibratedUntil', current.calibratedUntil ?? null, (v) => (v === null || v === undefined ? null : typeof v === 'number' && Number.isFinite(v) ? v : Number.NaN)),
     // Was ein Zähler ohne Wohnung misst (#98): gespeichert wird nur `common`; `property` und `null` sind das Bisherige.
     ...(scope === 'common' ? { scope } : {}),
+    marketLocation: mergeMarketLocation(type, current, body),
   }
 }
 
@@ -3869,7 +3884,7 @@ const meterRow = (m: Meter) => ({
   id: m.id, propertyId: m.propertyId, name: m.name, unitId: m.unitId, type: m.type, meterNumber: orNull(m.meterNumber), unit: m.unit,
   heatingPlantId: m.heatingPlantId ?? null, heatingRole: m.heatingRole ?? null, remoteReadable: m.remoteReadable ?? null, installedOn: m.installedOn ?? null,
   hcaScale: m.hcaScale ?? null, ratingFactor: m.ratingFactor ?? null, calibratedUntil: m.calibratedUntil ?? null,
-  scope: m.scope === 'common' ? ('common' as const) : null,
+  scope: m.scope === 'common' ? ('common' as const) : null, marketLocation: m.marketLocation ?? null,
 })
 const readingRow = (r: Reading) => ({
   id: r.id, meterId: r.meterId, date: r.date, value: r.value,

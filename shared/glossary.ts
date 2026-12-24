@@ -1799,6 +1799,20 @@ export const GLOSSARY = {
     example: 'Drei Wärmezähler zeigen kWh, einer MWh: 12.000 kWh, 15.000 kWh, 9.000 kWh und 16 MWh. Mietfuchs rechnet mit 16.000 kWh und verteilt nach 52.000 kWh. Ohne Umrechnung trüge der vierte Mieter fast nichts.',
     needed: 'Wenn Sie nach Verbrauch abrechnen. Wählen Sie auf der Seite Zähler die Einheit, die auf dem Zähler steht. Gaszähler zeigen m³, die Gasrechnung nennt kWh; das sind verschiedene Größen, die Mietfuchs nicht ineinander umrechnet. Den Gaszähler legen Sie deshalb in der Sparte „Sonstiges“ an.',
   },
+  // #1263: BDEW-Anwendungshilfe „Identifikatoren in der Marktkommunikation“ 1.2, Kapitel 3 und 8.1, gelesen am 24.12.2026;
+  // § 40 Abs. 2 Nr. 5 EnWG nennt die Nummer nur „für die Belieferung maßgebliche Identifikationsnummer“.
+  marketLocation: {
+    topic: 'meters',
+    title: 'Marktlokation (MaLo)',
+    short: 'Die elfstellige Nummer der Stelle, an der Strom bezogen oder eingespeist wird. Unter ihr führt der Versorger die Belieferung.',
+    more: [
+      'Sie gehört zur Verbrauchsstelle und nicht zum Gerät: Wird der Zähler gewechselt, bleibt sie dieselbe, nur die Zählernummer ändert sich.',
+      'Bezug und Einspeisung, etwa einer Solaranlage, haben je eine eigene Nummer. Zeigt ein Zähler Haupt- und Nebentarif, gilt für beide dieselbe.',
+    ],
+    example: '41373559241: Die ersten zehn Ziffern sind die Nummer, die letzte ist eine Prüfziffer. Mit ihr erkennt Mietfuchs viele Tippfehler und weist darauf hin; speichern können Sie trotzdem.',
+    norm: '§ 40 Abs. 2 Nr. 5 EnWG',
+    needed: 'Freiwillig. Sie brauchen sie, wenn Sie einen Stromzähler anmelden, ummelden oder seinen Stand melden, etwa für den Allgemeinstrom oder eine leere Wohnung. Sie steht auf der Stromrechnung. Verbrauch und Abrechnung nutzen sie nicht.',
+  },
   // Heizung PR 21 (#98): Eichfrist. Wortlaut § 34, Anlage 7 und 8 MessEV, §§ 33, 37 MessEG und der Leitsatz c
   // von BGH VIII ZR 112/10 gelesen am 12.10.2026.
   meterCalibration: {
@@ -2592,6 +2606,7 @@ export const GLOSSARY = {
       { heading: 'Mehrere Objekte und Filter', text: 'Oben in jedem Bericht wählen Sie bei mehreren Objekten eines, mehrere oder alle, dazu je nach Bericht Jahr, Filter und Gruppen. „Drucken“ und „Als CSV“ nehmen genau das mit. Die Wahl gilt für alle Berichte, bis Sie die App schließen oder sie abwählen; nur eine gespeicherte Ansicht hat ihre eigene. Objekt und Zeitraum der Seitenleiste ändert sie nicht. Ein Filter, den ein Bericht nicht kennt, steht grau da und wirkt dort nicht.' },
       { heading: 'Ansicht speichern', text: 'Eine Auswahl, die Sie öfter brauchen, merken Sie sich im Bericht mit „Ansicht speichern“ unter einem eigenen Namen. Sie steht dann oben auf der Seite „Berichte“ und im Backup. Gemerkt wird nur die Auswahl: Beim Öffnen rechnet der Bericht mit den Daten, die dann erfasst sind, wahlweise für das Jahr der Seitenleiste oder immer für dasselbe. Ihre eigene Auswahl in den Berichten bleibt davon unberührt: Verlassen Sie die Ansicht mit „← Alle Berichte“, gilt sie wieder wie vorher.' },
       { heading: 'Verbrauch je Wohnung', text: 'Zeigt Wasser, Wärme und Strom aus Ihren Ablesungen neben dem Zeitraum davor, mit denselben Zahlen wie die Seite „Zähler“ und die Abrechnung. Fehlen Ablesungen, steht dort, welche; hochgerechnet wird nichts, und ohne zwei ganz gemessene Zeiträume gibt es keine Veränderung.' },
+      { heading: 'Zähler', text: 'Listet alle Zähler eines oder mehrerer Objekte, je Zählerart eine Tabelle, mit Nummer, Zuordnung und letztem Stand. „Hauptzähler“ und „Zähler leerer Wohnungen“ unter „Filter“ zeigen zusammen, was meist Sie selbst dem Versorger melden; ist der Allgemeinstrom als „Teil des Hauses“ eingetragen, wählen Sie „Zähler für einen Teil des Hauses“ dazu. Zum Ablesen drucken Sie auf Wunsch leere Spalten für Datum und Stand mit.' },
       { heading: 'Offene Posten, Mieteinnahmen und Überschuss', text: '„Offene Posten“ zeigt, was Mieter heute schulden, gleich woraus. „Mieteinnahmen“ zeigt je Monat oder Jahr, was laut Mietkonto vereinbart und gezahlt ist. Für die Steuer gilt „Überschuss je Objekt über die Jahre“, denn dort zählen auch andere Einnahmen und in der Regel der Tag, an dem das Geld einging.' },
       { heading: 'Rendite und Geldfluss', text: 'Zeigt je Kalenderjahr die vereinbarte Kaltmiete und, wenn beim Objekt unter „Kauf“ ein Kaufpreis steht, die Mietrendite vor und nach Kosten. Ohne Kaufpreis steht dort ein Strich. Darunter stehen Einnahmen, Kosten und der Geldfluss vor Finanzierung, mehrere Jahre nebeneinander.' },
     ],

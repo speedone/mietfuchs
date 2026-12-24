@@ -595,6 +595,7 @@ export async function readMeters(db: Executor): Promise<Meter[]> {
     ...(m.calibratedUntil !== null ? { calibratedUntil: m.calibratedUntil } : {}),
     // Was ein Zähler ohne Wohnung misst (#98): nur `common` ist gespeichert.
     ...(m.scope !== null ? { scope: m.scope } : {}),
+    ...(m.marketLocation !== null ? { marketLocation: m.marketLocation } : {}),
   }))
 }
 

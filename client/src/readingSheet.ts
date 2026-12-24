@@ -46,9 +46,13 @@ export type SheetGroup = { key: string; title: string; rows: SheetRow[] }
 export type ReadingSheet = { groups: SheetGroup[]; count: number }
 
 /** Der jüngste Stand; bei gleichem Datum gilt der spätere in der Liste, wie die Berechnung ihn liest. */
-function lastReading(meterId: string, readings: readonly Reading[]): SheetRow['last'] {
+export function lastReadingOf(meterId: string, readings: readonly Reading[]): Reading | null {
   let last: Reading | null = null
   for (const r of readings) if (r.meterId === meterId && (last === null || r.date >= last.date)) last = r
+  return last
+}
+function lastReading(meterId: string, readings: readonly Reading[]): SheetRow['last'] {
+  const last = lastReadingOf(meterId, readings)
   return last === null ? null : { value: last.value, date: last.date }
 }
 
@@ -71,6 +75,11 @@ function isRemoved(m: Meter, all: readonly Meter[], readings: readonly Reading[]
   })
 }
 
+/** Nicht mehr in Betrieb: das Gerät ausgebaut oder seine Heizanlage stillgelegt (`endsOn` ist ihr letzter Betriebstag). */
+export function isRetired(m: Meter, all: readonly Meter[], readings: readonly Reading[], plants: readonly HeatingPlant[], today: string): boolean {
+  return plants.some((p) => p.id === m.heatingPlantId && !!p.endsOn && p.endsOn < today) || isRemoved(m, all, readings)
+}
+
 /** Die Wohnungen, an denen eigene Zähler hängen (ohne die der Heizanlage): nur für sie gibt es ein Blatt. */
 export function unitsWithMeters(units: readonly Unit[], meters: readonly Meter[]): Unit[] {
   return units.filter((u) => meters.some((m) => m.unitId === u.id && !m.heatingPlantId))
@@ -89,11 +98,8 @@ export function buildReadingSheet(input: {
   const year = Number(today.slice(0, 4))
   // Stände nach heute sind kein „letzter Stand“.
   const readings = input.readings.filter((r) => r.date <= today)
-  // Eine stillgelegte Anlage: Ihr letzter Betriebstag liegt vor heute (`endsOn`).
-  const ended = new Set(input.plants.filter((p) => !!p.endsOn && p.endsOn < today).map((p) => p.id))
   const wanted = input.meters.filter((m) => {
-    if (m.heatingPlantId && ended.has(m.heatingPlantId)) return false
-    if (isRemoved(m, input.meters, readings)) return false
+    if (isRetired(m, input.meters, readings, input.plants, today)) return false
     if (options.unitId !== null && (m.unitId !== options.unitId || m.heatingPlantId)) return false
     if (!options.remote && m.remoteReadable === true) return false
     if (!options.hca && m.type === 'hkv') return false

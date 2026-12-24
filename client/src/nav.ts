@@ -106,6 +106,8 @@ export const PAGE_VIEWS = {
     openItems: 'Offene Posten', rentIncome: 'Mieteinnahmen', comparison: 'Objektvergleich',
     // #1147
     consumption: 'Verbrauch je Wohnung',
+    // #1262
+    meters: 'Zähler',
     // #1148
     propertyReturn: 'Rendite und Geldfluss',
     // #1144: kein eigener Bericht mehr, öffnet „Ergebnis je Mieter“ mit allen Objekten (Knopf unter „Mehr“ der Abrechnung)

@@ -181,6 +181,11 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   und braucht vergleichbare Zeiträume (`periodMismatch`).
   Die Kachel braucht einen Zähler (`useMeterStock`); bis zur Antwort und nach einem Fehler gilt einer als vorhanden. Ein Hinweis zum
   Datenschutz steht nicht auf dem Blatt: Der Bericht ist für den Vermieter, wie die übrigen Berichte mit Namen von Mietern.
+- **Zähler** (#1262, `meters`, [MetersReport.tsx](../../client/src/components/MetersReport.tsx), Logik in
+  [metersReportView.ts](../../client/src/metersReportView.ts)): ohne eigene Route aus Zählern, Ablesungen, Einheiten, Mietverhältnissen und
+  Heizanlagen je Objekt. Hauptzähler und leere Wohnung sind **ein** Merkmal (`meterPlace`, je Zähler genau ein Wert), weil Werte eines
+  Merkmals mit Oder und Merkmale untereinander mit Und verknüpft sind. Leer heißt `occupancyRows(…).free` heute, ausgebaut `isRetired` wie im
+  Ableseformular; ein eigenes Merkmal dafür gibt es am Zähler nicht. Die Spalten zum Eintragen (`PrintColumn.fill`) stehen nur auf dem Blatt.
 - **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),
   Logik in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): lädt `GET /api/cost-per-area` je Objekt. Diagramm der
   Betriebskosten je m² (nur Zeiträume mit Fläche), Tabelle je Zeitraum mit der Veränderung als zweiter Zeile (als eigene Spalten
