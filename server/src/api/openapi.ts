@@ -21,6 +21,8 @@ const WRITE_ERRORS: Record<string, string> = {
   403: 'Dem Zugang fehlt das Recht, oder die Sendung kam aus dem Netz ohne HTTPS.',
   409: 'Nicht angenommen; warum, sagt reason.',
   413: 'Die Sendung ist zu groß.',
+  429: 'Zu viele falsche Schlüssel oder zu viele Belege in 24 Stunden (reason dailyLimit); später noch einmal.',
+  507: 'Auf dem Datenträger von Mietfuchs ist zu wenig Platz.',
 }
 
 export function openApi(specs: readonly ActionSpec[], version: string): Json {

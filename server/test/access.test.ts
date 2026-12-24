@@ -539,7 +539,8 @@ test('Vorschaltung: /api/v1 geht lesend und auf den festen Schreibadressen in ei
     for (const signedIn of [true, false]) {
       for (const p of others) for (const method of ['GET', 'POST']) {
         const d = gate(state, request({ method, path: p, carriesKey: true, signedIn, loopback: true }))
-        assert.equal(!d.pass && d.status, 403, `${name} ${method} ${p}`)
+        // Unter /api/v1 sagt die Antwort, dass es die Adresse nicht gibt; zu bleibt sie so oder so
+        assert.equal(!d.pass && d.status, p.startsWith('/api/v1/') ? 404 : 403, `${name} ${method} ${p}`)
       }
       assert.equal(passes(gate(state, request({ method: 'POST', path: '/api/v1/properties', carriesKey: true, signedIn }))), false, name)
       // #1247

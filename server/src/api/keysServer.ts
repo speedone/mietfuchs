@@ -4,7 +4,7 @@ import type { Express, NextFunction, Request, Response } from 'express'
 import type { AccessKeyCreated, AccessKeyList } from '../../../shared/accessKeys.ts'
 import { addressKey, API_WRITES, createBrake } from '../access.ts'
 import { bodyObject, setRequestActor } from '../requestContext.ts'
-import type { Caller } from './action.ts'
+import { ApiProblem, type Caller } from './action.ts'
 import { PERMISSION_LABELS } from './define.ts'
 import { bearerOf, createKeyStore, KeyProblem } from './keys.ts'
 
@@ -23,6 +23,7 @@ export type AccessKeyOptions = {
   logError?: (line: string) => void
 }
 
+const WRONG_KEY = 'Dieser Schlüssel gilt nicht. Vielleicht wurde der Zugang widerrufen.'
 const NO_KEY = 'Diese Schnittstelle braucht einen Schlüssel: Authorization: Bearer <Schlüssel>. Angelegt wird er in Mietfuchs in den Einstellungen unter „Zugang & Geräte“.'
 const NOT_SIGNED_IN = 'Zugänge verwalten Sie am Rechner, auf dem Mietfuchs läuft, oder nachdem Sie ein Passwort festgelegt und sich angemeldet haben.'
 const ONLY_HERE = 'Zugänge legen Sie nur am Rechner an, auf dem Mietfuchs läuft. Widerrufen können Sie sie auch hier.'
@@ -51,7 +52,7 @@ export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, wr
       logError(`Schnittstelle: Ein ungültiger Schlüssel von ${address} wurde abgelehnt.`)
     }
     res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"')
-    res.status(401).json({ error: 'Dieser Schlüssel gilt nicht. Vielleicht wurde der Zugang widerrufen.' })
+    res.status(401).json({ error: WRONG_KEY })
   }
 
   // Vor allem anderen unter /api/v1, auch vor dem Lesen eines Rumpfs. **Hier und nur hier** entsteht der Aufrufer: Was er
@@ -135,6 +136,8 @@ export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, wr
       const caller = callers.get(req)
       // Ohne Tür keine Daten, auch wenn jemand die Routen einmal anders einhängt
       if (!caller) throw new Error('Schnittstelle ohne geprüften Schlüssel aufgerufen')
+      // Ein Beleg braucht eine Weile durchs Netz: Was inzwischen widerrufen, zurückgesetzt oder abgelaufen ist, trägt nichts mehr ein
+      if (req.method === 'POST' && store.match(bearerOf(req.headers.authorization) ?? '').status !== 'ok') throw new ApiProblem(401, WRONG_KEY)
       return caller
     },
   }

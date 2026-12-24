@@ -4,6 +4,7 @@ import type { Meter } from '../../shared/types.ts'
 import { meterTypeLabel } from '../../shared/wording.ts'
 import { ACCESS_KEY_NAME_MAX, KEY_PERMISSIONS, type AccessKeyInfo, type AccessKeyInput, type AccessKeyKind, type KeyPermission } from '../../shared/accessKeys.ts'
 import type { Reach } from './calendarView'
+import { HOUSE_MAIN, HOUSE_PART } from './metersReportView'
 import type { Problem } from './formProblems'
 
 export const KIND_LABELS: Record<AccessKeyKind, string> = { program: 'Ein anderes Programm', ai: 'Eine KI' }
@@ -20,6 +21,7 @@ export const WRITE_NOTE = 'Was das Programm einträgt, steht mit dem Namen des Z
 export const METER_IDS_TITLE = 'Kennungen der Zähler'
 export const METER_IDS_TEXT = 'Mit der Kennung sagt das andere Programm, zu welchem Zähler ein Stand gehört. Tragen Sie sie dort ein.'
 export const NO_METERS_TEXT = 'Noch kein Zähler angelegt. Sobald es einen gibt, steht seine Kennung hier.'
+export const reloadFailedText = (reason: string): string => `Die Liste ließ sich nicht neu laden: ${reason}`
 export const AI_TITLE = 'Die KI gibt die Daten weiter'
 export const AI_TEXT = 'Alles, was dieser Zugang liest, geht an das Modell, das Sie in dem KI-Programm gewählt haben. Läuft es bei einem Anbieter im Internet, verlassen die Daten Ihren Rechner, auch Mieten, Rückstände und Abrechnungen Ihrer Mieter. Verantwortlich dafür sind Sie als Vermieter; mit einem Anbieter im Internet brauchen Sie in der Regel einen Vertrag zur Auftragsverarbeitung. Geben Sie nur frei, was die KI wirklich braucht.'
 export const ALL_PROPERTIES_TEXT = 'Auch Objekte, die Sie später anlegen.'
@@ -99,10 +101,23 @@ export const meterIdProperties = (keys: readonly Pick<AccessKeyInfo, 'permission
   const writing = keys.filter((k) => k.permissions.includes('writeReadings'))
   return properties.filter((p) => writing.some((k) => k.properties === 'all' || k.properties.includes(p.id)))
 }
-export const meterIdGroups = (properties: readonly MeterProperty[], meters: readonly Meter[]): { id: string; name: string; meters: { id: string; label: string }[] }[] =>
-  properties.map((p) => ({
-    id: p.id,
-    name: p.name || 'Ohne Namen',
-    meters: meters.filter((m) => m.propertyId === p.id)
-      .map((m) => ({ id: m.id, label: [m.name || 'Ohne Namen', `${meterTypeLabel(m.type)} in ${m.unit}`, ...(m.meterNumber ? [`Nr. ${m.meterNumber}`] : [])].join(', ') })),
-  })).filter((p) => p.meters.length > 0)
+export type MeterIdGroup = { id: string; name: string; meters: { id: string; label: string }[] }
+// Mit Wohnung oder „Haus“ und bei mehreren Objekten mit dem Objekt: Zwei Zähler „Wohnzimmer“ sähen sonst gleich aus, und der
+// Stand landete beim falschen Mieter
+export function meterIdGroups(properties: readonly MeterProperty[], units: readonly { id: string; name: string }[], meters: readonly Meter[], query = ''): MeterIdGroup[] {
+  const names = new Map(units.map((u) => [u.id, u.name || 'Ohne Namen']))
+  const place = (m: Meter): string =>
+    m.heatingPlantId ? 'Heizanlage' : m.unitId !== null ? names.get(m.unitId) ?? 'Unbekannte Wohnung' : m.scope === 'common' ? HOUSE_PART : HOUSE_MAIN
+  const wanted = query.trim().toLowerCase()
+  return properties.map((p) => {
+    const name = p.name || 'Ohne Namen'
+    return {
+      id: p.id,
+      name,
+      meters: meters.filter((m) => m.propertyId === p.id).map((m) => ({
+        id: m.id,
+        label: [m.name || 'Ohne Namen', place(m), ...(properties.length > 1 ? [p.name || 'Objekt ohne Namen'] : []), `${meterTypeLabel(m.type)} in ${m.unit}`, ...(m.meterNumber ? [`Nr. ${m.meterNumber}`] : [])].join(', '),
+      })).filter((m) => m.label.toLowerCase().includes(wanted)),
+    }
+  }).filter((p) => p.meters.length > 0)
+}

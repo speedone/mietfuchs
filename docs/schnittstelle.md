@@ -49,6 +49,8 @@ Der Schlüssel steht in jeder Anfrage in der Kopfzeile `Authorization`. Setz in 
 (im Programm für Windows und macOS meist `http://127.0.0.1:17517/api/v1`, mit Docker `http://<gerät>:3001/api/v1`) und den
 ganzen Schlüssel statt `mietfuchs_…`. In der Windows PowerShell schreibst du `curl.exe`: `curl` ist dort
 [ein anderer Befehl](https://learn.microsoft.com/de-de/powershell/module/microsoft.powershell.utility/invoke-webrequest?view=powershell-5.1).
+Beispiele über mehrere Zeilen sind für Bash geschrieben (macOS, Linux). Die PowerShell kennt den `\` am Zeilenende nicht und
+behandelt Anführungszeichen anders; schreib dort alles in eine Zeile oder nimm das Skript oder Programm, das du ohnehin benutzt.
 
 ```bash
 curl -H "Authorization: Bearer mietfuchs_…" http://127.0.0.1:17517/api/v1/properties
@@ -167,11 +169,13 @@ lässt sich dort rückgängig machen.
 
 **Von einem anderen Gerät nur über HTTPS.** Auf demselben Rechner geht auch `http://127.0.0.1`. Steht Mietfuchs hinter einem
 Proxy, muss es ihm vertrauen (`NKA_TRUST_PROXY`, siehe [Docker](docker.md)), sonst hält es die Anfrage für unverschlüsselt.
+Ein Proxy auf demselben Rechner, der keine Proxy-Kopfzeilen setzt, sieht dagegen aus wie der Rechner selbst: Dann musst du
+dort dafür sorgen, dass nur HTTPS ankommt.
 
 ### Zählerstand
 
 Die Kennung des Zählers (`meterId`) kopierst du in Mietfuchs unter *Kennungen der Zähler*, in der Karte *Zugänge für andere
-Programme*. Sie steht dort, sobald ein Zugang Ablesungen schreiben darf. Ein Zugang, der auch lesen darf, findet sie unter
+Programme*, je mit Wohnung oder „Haus“. Sie steht dort, sobald ein Zugang Ablesungen schreiben darf. Ein Zugang, der auch lesen darf, findet sie unter
 `/properties/{propertyId}/meters`.
 
 ```bash
@@ -184,7 +188,8 @@ curl -X POST http://127.0.0.1:17517/api/v1/readings \
   lehnt Mietfuchs einen Stand in einer anderen Einheit ab, statt Wh als kWh einzutragen.
 - **Höchstens ein Stand je Zähler und Tag.** Was schon eingetragen ist, von dir oder einem Programm, bleibt unverändert.
 - Ein Zählertausch geht nicht über die Schnittstelle. Trag ihn in Mietfuchs ein, danach nimmt sie die Stände des neuen Zählers.
-- Einen ungewöhnlich hohen Stand erkennt Mietfuchs nicht, auch bei der Eingabe von Hand nicht. Sieh dir die Stände vor der
+- Einen ungewöhnlich hohen Stand erkennt Mietfuchs nicht, auch bei der Eingabe von Hand nicht (abgelehnt wird erst mehr als
+  999.999.999). Danach scheitert jeder richtige Stand an `belowPrevious`, bis du den falschen in Mietfuchs berichtigst. Sieh dir die Stände vor der
   Abrechnung an.
 
 ### Beleg
@@ -194,7 +199,9 @@ curl -X POST http://127.0.0.1:17517/api/v1/receipts \
   -H "Authorization: Bearer mietfuchs_…" -F "sendingId=scan-0815" -F "file=@rechnung.pdf"
 ```
 
-PDF, Bild oder E-Rechnung (XML), höchstens 25 MB, eine Datei je Sendung. Der Beleg liegt danach im Eingang. Ausgelesen wird er
+PDF, Bild (JPG, PNG, WebP, GIF, TIFF, HEIC) oder E-Rechnung (XML), höchstens 25 MB, eine Datei je Sendung. Mietfuchs prüft den
+Inhalt, und er muss zur Endung des Dateinamens passen. Ein Zugang legt in 24 Stunden höchstens 200 Belege oder zusammen 1 GB ab;
+auf dem Datenträger müssen gut 500 MB frei bleiben. Der Beleg liegt danach im Eingang. Ausgelesen wird er
 nicht von selbst, auch nicht von der KI. Mit `propertyId` bestimmst du das Objekt; ohne die Angabe ist es das einzige Objekt des
 Zugangs, bei mehreren ordnest du ihn in Mietfuchs zu.
 
@@ -211,7 +218,7 @@ weg, Eintrag und Merker, und eine Wiederholung legt ihn wieder an.
 
 ### Warum abgelehnt
 
-Bei 409 nennt `reason` den Grund, `error` sagt ihn in einem Satz:
+Bei 409 (und bei `httpsRequired`, `dailyLimit` und `storageFull`) nennt `reason` den Grund, `error` sagt ihn in einem Satz:
 
 | `reason` | Bedeutung |
 | --- | --- |
@@ -222,9 +229,21 @@ Bei 409 nennt `reason` den Grund, `error` sagt ihn in einem Satz:
 | `periodClosed` | Der Tag liegt in einem abgeschlossenen Zeitraum |
 | `unitMismatch` | Der Zähler zählt in einer anderen Einheit |
 | `archived` | Das Objekt ist archiviert |
-| `duplicateFile` | Genau diese Datei liegt schon in Mietfuchs |
+| `duplicateFile` | Genau diese Datei liegt schon in Mietfuchs, als Beleg oder Dokument, auch bei einem anderen Objekt |
 | `sendingIdReused` | Die Kennung gehört schon zu einer anderen Sendung |
 | `removed` | Schon angenommen und danach gelöscht oder rückgängig gemacht |
+
+Die Sätze nennen nie einen vorhandenen Stand. Ganz verbergen lässt er sich vor einem Zugang ohne Leserecht nicht: Wer viele
+Stände schickt, kann ihn über `belowPrevious` eingrenzen. Jeder angenommene Versuch steht im Verlauf.
+
+### Wiederholen oder nicht
+
+| Antwort | Was zu tun ist |
+| --- | --- |
+| keine Antwort, 429, 500, 503, 507 | später dieselbe Sendung noch einmal schicken, mit derselben `sendingId` und demselben Inhalt; bei `dailyLimit` am nächsten Tag, bei 507 erst Platz schaffen |
+| 409 mit `dayTaken` oder `duplicateFile` | nichts, es ist schon da |
+| 409 mit `removed` | nichts; soll der Eintrag doch hinein, mit neuer `sendingId` schicken |
+| jede andere 4xx | nicht wiederholen, erst die Ursache beheben |
 
 ### Beispiel: Home Assistant schickt jeden Abend den Wasserstand
 
@@ -276,10 +295,16 @@ Leg in Mietfuchs einen Zugang nur mit *Ablesungen schreiben* an und kopiere Schl
          einheit: "{{ state_attr('sensor.wasserzaehler', 'unit_of_measurement') }}"
    ```
 
-   Der Sensor muss den Stand auf dem Zähler liefern, nicht den Tagesverbrauch.
+   In der Oberfläche legst du sie unter *Einstellungen → Automatisierungen & Szenen* an und fügst den Text im YAML-Editor ein.
+   Der Sensor muss den Stand auf dem Zähler liefern, nicht den Tagesverbrauch. Hat er keine Einheit, lass in Schritt 2 `unit`
+   weg, sonst lehnt Mietfuchs jeden Stand mit `unitMismatch` ab.
 
-Eine Ablehnung schreibt Home Assistant als Warnung in sein Protokoll. Die Antwort kannst du dort auch mit `response_variable`
-auswerten.
+**Zum Testen** führst du die Automation in ihrem Menü von Hand aus. Das trägt den Stand von jetzt als Stand des Tages ein. Um
+23:50 Uhr lehnt Mietfuchs den neuen dann ab (`sendingIdReused`), und für diesen Tag bleibt der Teststand, bis du ihn in
+Mietfuchs berichtigst oder löschst.
+
+Eine Ablehnung schreibt Home Assistant als Warnung in sein Protokoll, mit Adresse und Antwortcode, aber ohne den Grund. Den siehst
+du, wenn du der Aktion `response_variable: antwort` gibst: Er steht dann in `antwort.content` und in der Spur der Automation.
 
 **Zum Zertifikat.** Home Assistant prüft es von sich aus (`verify_ssl`, Voreinstellung `true`) gegen die allgemein anerkannten
 Stellen.
@@ -298,17 +323,18 @@ Stellen.
 | --- | --- |
 | 201 | Angenommen, oder dieselbe Sendung war schon angenommen |
 | 400 | Eine Angabe ist ungültig oder fehlt, der Satz nennt welche; bei einem Beleg auch die falsche Art von Datei |
-| 401 | Schlüssel fehlt, ist falsch, abgelaufen oder widerrufen, oder in Mietfuchs ist noch kein Passwort festgelegt |
+| 401 | Schlüssel fehlt, ist falsch, abgelaufen oder widerrufen (auch während der Sendung), oder in Mietfuchs ist noch kein Passwort festgelegt |
 | 403 | Dem Zugang fehlt das Recht, die Sendung kam ohne HTTPS von einem anderen Gerät (`httpsRequired`), oder die Adresse liegt nicht unter `/api/v1` |
-| 404 | Gibt es nicht, oder der Zugang darf dieses Objekt nicht sehen |
-| 405 | Unter dieser Adresse lässt sich nur lesen (`GET`) |
+| 404 | Die Adresse oder das Gesuchte gibt es nicht, oder der Zugang darf dieses Objekt nicht sehen |
+| 405 | Die Methode passt nicht zur Adresse: Gelesen wird mit `GET`, eingetragen mit `POST` |
 | 409 | Der festgeschriebene Stand dieser Abrechnung lässt sich nicht lesen, bei einem Mietverhältnis fehlt der Einzug, eine Ablesung ist unlesbar, oder eine Sendung wurde [nicht angenommen](#warum-abgelehnt) |
 | 413 | Die Sendung ist zu groß |
 | 422 | Die Datei ist ein Kontoauszug, kein Beleg |
 | 423 | Dieser Datenordner ist umgezogen |
-| 429 | Zu viele falsche Schlüssel, kurz warten |
+| 429 | Zu viele falsche Schlüssel, kurz warten; oder zu viele Belege in 24 Stunden (`dailyLimit`) |
 | 500 | Die Anfrage ist in Mietfuchs fehlgeschlagen, der Grund steht im Protokoll |
 | 503 | Mietfuchs hat gerade keinen Zugriff auf seine Daten |
+| 507 | Auf dem Datenträger von Mietfuchs ist zu wenig Platz (`storageFull`) |
 
 ## Sicherheit
 

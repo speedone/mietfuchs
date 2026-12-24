@@ -110,7 +110,7 @@ import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRe
 import { readKeysFile } from './api/keys.ts'
 import { createAccessKeys } from './api/keysServer.ts'
 import { ApiProblem, type Source } from './api/action.ts'
-import { submitReading, submitReceipt, sentFileName } from './sendings.ts'
+import { HEAD_BYTES, submitReading, submitReceipt, sentFileName, sentFileProblem } from './sendings.ts'
 import { apiErrors, apiRouter, apiWrite } from './api/routes.ts'
 import { addReading, addReceipt } from './api/writes.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
@@ -478,6 +478,32 @@ function storedUpload(file: Express.Multer.File | undefined): StoredUpload | nul
 function dropUpload(req: Request): void {
   const file = storedUpload(req.file)
   if (file) fs.rmSync(file.path, { force: true })
+}
+
+// Belege eines anderen Programms (#1247), die Datenbank liegt auf derselben Platte: Ist sie voll, speichert auch die Oberfläche
+// nichts mehr. Geprüft, bevor der Rumpf gelesen wird; kennt das System den freien Platz nicht, geht es weiter.
+const STORAGE_RESERVE_BYTES = 500 * 1024 * 1024
+function keepStorageFree(_req: Request, _res: Response, next: NextFunction): void {
+  const free = freeBytes(UPLOAD_DIR)
+  if (free === null || free >= STORAGE_RESERVE_BYTES + UPLOAD_MAX_BYTES) return next()
+  next(new ApiProblem(507, 'Auf dem Datenträger des Datenordners ist zu wenig Platz (unter 500 MB). Bitte schaffen Sie Platz, danach nimmt Mietfuchs wieder Belege an.', 'storageFull'))
+}
+async function checkSentFile(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  const file = storedUpload(req.file)
+  if (!file || !req.file) return next()
+  const handle = await fs.promises.open(file.path)
+  let head: Buffer
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(HEAD_BYTES), 0, HEAD_BYTES, 0)
+    head = buffer.subarray(0, bytesRead)
+  } finally {
+    await handle.close()
+  }
+  const problem = sentFileProblem(file.filename, head)
+  // Die Art kommt aus dem geprüften Inhalt; viele Programme schicken nur `application/octet-stream`
+  if (problem === null) req.file.mimetype = mimeTypeOf(file.filename)
+  else dropUpload(req)
+  next(problem === null ? undefined : new ApiProblem(400, problem))
 }
 
 const checkPageSizes = (req: Request, res: Response, next: NextFunction): void => {
@@ -3413,7 +3439,7 @@ ACCESS_KEYS.install(app)
 // antwortet auf alles Übrige mit 404. Der Beleg geht denselben Weg wie /api/upload, ohne Auswertung.
 app.post('/api/v1/readings', apiWrite(addReading, ACCESS_KEYS.callerOf, (input, caller) =>
   writeData((db) => submitReading(db, input, caller, { today: today(), now: new Date(), newId }))))
-app.post('/api/v1/receipts', upload.single('file'), refuseBankFile, checkXmlReceipt, inRequest, apiWrite(addReceipt, ACCESS_KEYS.callerOf, async (input, caller, req) => {
+app.post('/api/v1/receipts', keepStorageFree, upload.single('file'), refuseBankFile, checkXmlReceipt, checkSentFile, inRequest, apiWrite(addReceipt, ACCESS_KEYS.callerOf, async (input, caller, req) => {
   const file = storedUpload(req.file)
   if (!file) throw new ApiProblem(400, 'Es fehlt die Datei im Feld file (multipart/form-data).')
   const row = await uploadRowOf(file, null)

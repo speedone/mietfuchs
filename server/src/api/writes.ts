@@ -23,9 +23,15 @@ export const REFUSALS = {
   archived: 'Das Objekt ist archiviert.',
   unitMismatch: 'Die Einheit passt nicht zum Zähler.',
   duplicateFile: 'Dieselbe Datei liegt schon in Mietfuchs.',
+  dailyLimit: 'In den letzten 24 Stunden kamen über diesen Zugang schon zu viele Belege.',
+  storageFull: 'Auf dem Datenträger von Mietfuchs ist zu wenig Platz.',
   httpsRequired: 'Aus dem Netz wird nur über HTTPS geschrieben.',
 } as const
 export type Refusal = keyof typeof REFUSALS
+
+// Dieselben Jahre wie `requireDay` in db/repository.ts
+const DAY_YEAR_MIN = 1900
+const DAY_YEAR_MAX = 2100
 
 export const addReading = describeAction({
   name: 'add_reading',
@@ -36,9 +42,13 @@ export const addReading = describeAction({
   writes: 'json',
   input: bodyOf({
     meterId: text(ID, 'Die Kennung des Zählers (meterId) fehlt oder ist ungültig.').describe('Kennung des Zählers aus list_meters oder, ohne Leserecht, aus den Einstellungen von Mietfuchs'),
-    date: z.iso.date({ error: 'Der Tag der Ablesung (date) fehlt oder ist kein gültiges Datum; erwartet wird JJJJ-MM-TT.' }).describe('Tag der Ablesung als JJJJ-MM-TT'),
+    date: z.iso.date({ error: 'Der Tag der Ablesung (date) fehlt oder ist kein gültiges Datum; erwartet wird JJJJ-MM-TT.' })
+      .refine((d) => Number(d.slice(0, 4)) >= DAY_YEAR_MIN && Number(d.slice(0, 4)) <= DAY_YEAR_MAX, { error: `Der Tag der Ablesung (date) liegt außerhalb der Jahre ${DAY_YEAR_MIN} bis ${DAY_YEAR_MAX}.` })
+      .describe('Tag der Ablesung als JJJJ-MM-TT'),
     value: z.number({ error: 'Der Zählerstand (value) fehlt oder ist keine Zahl. Er steht ohne Anführungszeichen und mit Punkt vor den Nachkommastellen.' })
-      .min(0, { error: 'Der Zählerstand (value) darf nicht negativ sein.' }).describe('Zählerstand in der Einheit des Zählers, wie er am Zähler steht, kein Verbrauch'),
+      .min(0, { error: 'Der Zählerstand (value) darf nicht negativ sein.' })
+      // Kein Zählwerk hat mehr Stellen. Ein Ausreißer eines Sensors ließe sonst jeden folgenden Tag an `belowPrevious` scheitern
+      .max(999_999_999, { error: 'Der Zählerstand (value) ist zu groß, mehr als 999.999.999 zeigt kein Zähler.' }).describe('Zählerstand in der Einheit des Zählers, wie er am Zähler steht, kein Verbrauch'),
     sendingId,
     unit: z.string({ error: 'Die Einheit (unit) ist kein Text.' }).max(20, { error: 'Die Einheit (unit) ist zu lang.' }).optional()
       .describe('Einheit des Stands, etwa kWh oder m³. Passt sie nicht zum Zähler, wird die Ablesung abgelehnt statt falsch eingetragen.'),

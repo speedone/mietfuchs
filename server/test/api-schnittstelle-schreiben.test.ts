@@ -3,12 +3,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import type { AccessKeyInput } from '../../shared/accessKeys.ts'
 import type { Meter, Property, Reading, UploadInfo } from '../../shared/types.ts'
 import { API_WRITES } from '../src/access.ts'
 import { ACTIONS } from '../src/api/actions.ts'
 import { WRITES } from '../src/api/writes.ts'
+import { apiErrors } from '../src/api/routes.ts'
 import { sentFileName } from '../src/sendings.ts'
 import { httpsFetch, jsonOf, postJson, putJson, rawRequest, restore, serverCa, startServer, startServerIn, waitForExit, type Server } from '../testing/api.ts'
 import { bearer, call, createKey, newDir } from '../testing/apiV1.ts'
@@ -123,6 +126,9 @@ test('Schreiben: Was die Oberfläche nur nach Rückfrage tut, wird mit Grund abg
   await refused({ unit: 'l' }, 409, 'unitMismatch')
   await refused({ meterId: 'unbekannt' }, 404)
   await refused({ value: -1 }, 400)
+  // Kein Zählwerk zeigt so etwas; angenommen scheiterte jeder folgende Tag an „belowPrevious“
+  assert.match((await refused({ value: 1e300 }, 400)).text, /999\.999\.999/)
+  assert.match((await refused({ date: '1026-01-01' }, 400)).text, /1900 bis 2100/)
   await refused({ value: '160' }, 400)
   await refused({ date: '2026-02-30' }, 400)
   await refused({ sendingId: 'mit Leerzeichen' }, 400)
@@ -251,6 +257,132 @@ test('Belege: dieselben Prüfungen wie beim Hochladen, keine Auswertung, keine R
   assert.deepEqual(await uploadsOf(s), [])
 }))
 
+test('Belege: Angenommen wird nur, was die Anleitung zusagt, geprüft am Inhalt (#1247)', () => withMeter(async ({ s }) => {
+  const key = await writer(s)
+  const png = '\x89PNG\r\n\x1a\n'
+  const bytes = (text: string) => Buffer.from(text, 'latin1') as unknown as string
+  const cases: [string, string, number][] = [
+    ['a;b\n1;2', 'tabelle.csv', 400], ['MZ', 'programm.exe', 400], ['%PDF-1.4 x', 'ohne-endung', 400], ['', 'leer.pdf', 400],
+    ['kein pdf', 'getarnt.pdf', 400], [png, 'bild.pdf', 400], ['%PDF-1.4 x', 'bild.png', 400],
+    [png, 'scan.PNG', 201], ['\xff\xd8\xff\xe0', 'foto.jpeg', 201], ['RIFF\0\0\0\0WEBPVP8 ', 'foto.webp', 201], ['GIF89a', 'alt.gif', 201],
+    ['II*\0', 'fax.tif', 201], ['\0\0\0\x18ftypheic', 'handy.heic', 201], ['\n%PDF-1.7 vom Scanner', 'scan.pdf', 201],
+  ]
+  for (const [content, name, status] of cases) {
+    const a = await file(s, key, bytes(content), name, { sendingId: name }, 'application/octet-stream')
+    assert.equal(a.status, status, `${name}: ${a.text}`)
+  }
+  const kept = await uploadsOf(s)
+  assert.equal(kept.length, 7)
+  assert.equal(files(s).length, 7, 'keine Datei einer Ablehnung bleibt liegen')
+  // Die Art kommt aus dem geprüften Inhalt und nicht vom Absender
+  assert.equal(kept.find((u) => u.originalName === 'scan.pdf')?.mimeType, 'application/pdf')
+}))
+
+test('Belege: Als Dokument abgelegt, liegt die Datei noch in Mietfuchs; weder die Wiederholung noch eine neue Kennung legt sie doppelt ab', () => withMeter(async ({ s, property }) => {
+  const key = await writer(s)
+  const first = await file(s, key, '%PDF-1.4 Vertrag', 'vertrag.pdf', { sendingId: 'v-1', propertyId: property.id })
+  assert.equal(first.status, 201, first.text)
+  const [stored = assert.fail('nicht abgelegt')] = await uploadsOf(s)
+  const moved = await postJson(s, `/api/uploads/${encodeURIComponent(stored.file)}/as-document`, { propertyId: property.id, kind: 'sonstiges', date: '2026-06-15', title: 'Vertrag' })
+  assert.ok(moved.ok, await moved.clone().text())
+  assert.deepEqual(await uploadsOf(s), [])
+  const again = await file(s, key, '%PDF-1.4 Vertrag', 'vertrag.pdf', { sendingId: 'v-1', propertyId: property.id })
+  assert.deepEqual([again.status, again.text], [201, first.text])
+  const other = await file(s, key, '%PDF-1.4 Vertrag', 'vertrag.pdf', { sendingId: 'v-2', propertyId: property.id })
+  assert.deepEqual([other.status, other.body.reason], [409, 'duplicateFile'])
+  assert.deepEqual(files(s), [])
+}))
+
+test('Schreiben: Dieselbe Kennung mit anderer Einheit ist eine andere Sendung (#1247)', () => withMeter(async ({ s, meter }) => {
+  const key = await writer(s)
+  const body = { meterId: meter.id, date: '2026-06-15', value: 160, sendingId: 'e-1', unit: 'm³' }
+  assert.equal((await send(s, key, body)).status, 201)
+  const other = await send(s, key, { ...body, unit: 'kWh' })
+  assert.deepEqual([other.status, other.body.reason], [409, 'sendingIdReused'])
+}))
+
+test('Belege: Wird der Zugang während der Sendung widerrufen, bleibt nichts liegen (#1247)', () => withMeter(async ({ s }) => {
+  const created = await createKey(s, { name: 'Scanner', permissions: ['addReceipts'] })
+  const url = new URL(s.base)
+  const head = '--g\r\ncontent-disposition: form-data; name="sendingId"\r\n\r\nlang-1\r\n--g\r\ncontent-disposition: form-data; name="file"; filename="a.pdf"\r\ncontent-type: application/pdf\r\n\r\n%PDF-1.4 '
+  const status = await new Promise<number>((resolve, reject) => {
+    const req = http.request({ host: url.hostname, port: url.port, method: 'POST', path: '/api/v1/receipts', headers: { ...bearer(created.key), 'content-type': 'multipart/form-data; boundary=g' } }, (res) => {
+      res.resume()
+      resolve(res.statusCode ?? 0)
+    })
+    req.on('error', reject)
+    req.write(head)
+    const revoke = async (): Promise<void> => {
+      // Erst wenn die Datei entsteht, ist die Tür mit dem gültigen Schlüssel durchschritten
+      for (let i = 0; files(s).length === 0 && i < 200; i++) await new Promise((r) => setTimeout(r, 25))
+      assert.equal(files(s).length, 1)
+      assert.ok((await fetch(`${s.base}/api/access-keys/${created.entry.id}`, { method: 'DELETE' })).ok)
+      req.end('Rest\r\n--g--\r\n')
+    }
+    revoke().catch(reject)
+  })
+  assert.equal(status, 401)
+  assert.deepEqual(await uploadsOf(s), [])
+  assert.deepEqual(files(s), [])
+}))
+
+test('Belege: Ist der Datenträger fast voll, wird abgelehnt, bevor die Oberfläche nicht mehr speichern kann (#1247)', async () => {
+  const s = await startServerIn(newDir(), { ...TODAY, NKA_TEST_FREE_BYTES: String(400 * 1024 * 1024) })
+  try {
+    const a = await file(s, await writer(s), '%PDF-1.4 x', 'a.pdf', { sendingId: 'voll' })
+    assert.deepEqual([a.status, a.body.reason], [507, 'storageFull'])
+    assert.match(a.body.error, /zu wenig Platz/)
+    assert.deepEqual(files(s), [])
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Eine volle Platte mitten im Schreiben nennt den Grund (#1247)', () => {
+  const sent: [number, any][] = []
+  const res = { headersSent: false, status: (n: number) => ({ json: (b: unknown) => void sent.push([n, b]) }) }
+  apiErrors(() => assert.fail('kein Protokoll'))(Object.assign(new Error('ENOSPC: no space'), { code: 'ENOSPC' }), { method: 'POST' } as any, res as any, () => assert.fail('weitergereicht'))
+  assert.deepEqual([sent[0]?.[0], sent[0]?.[1].reason], [507, 'storageFull'])
+  assert.match(sent[0]?.[1].error, /nicht genug Platz/)
+})
+
+test('Belege: Nach 200 in 24 Stunden oder 1 GB ist für diesen Zugang Schluss, Wiederholungen gehen weiter (#1247)', () => withMeter(async ({ s }) => {
+  const { key, entry } = await createKey(s, { name: 'Scanner', permissions: ['addReceipts'] })
+  const first = await file(s, key, '%PDF-1.4 0', 'a.pdf', { sendingId: 'm-0' })
+  assert.equal(first.status, 201)
+  const db = new DatabaseSync(path.join(s.dataDir, 'mietfuchs.sqlite'))
+  try {
+    db.exec('PRAGMA busy_timeout = 5000')
+    const size = (n: number) => db.prepare('UPDATE uploads SET size_bytes = ?').run(n)
+    size(1024 ** 3)
+    const big = await file(s, key, '%PDF-1.4 1', 'b.pdf', { sendingId: 'm-1' })
+    assert.deepEqual([big.status, big.body.reason], [429, 'dailyLimit'])
+    size(10)
+    const add = db.prepare(`INSERT INTO api_sendings (key_id, sending_id, kind, fingerprint, record_id, answer, at) VALUES (?, ?, 'receipt', 'x', 'weg', '{}', ?)`)
+    const at = new Date().toISOString()
+    for (let i = 0; i < 199; i++) add.run(entry.id, `alt-${i}`, at)
+    const many = await file(s, key, '%PDF-1.4 1', 'b.pdf', { sendingId: 'm-1' })
+    assert.deepEqual([many.status, many.body.reason], [429, 'dailyLimit'])
+    assert.equal((await file(s, key, '%PDF-1.4 0', 'a.pdf', { sendingId: 'm-0' })).status, 201)
+    assert.equal(files(s).length, 1)
+    // Ein anderer Zugang ist davon nicht betroffen, und morgen geht es weiter
+    assert.equal((await file(s, await writer(s), '%PDF-1.4 2', 'c.pdf', { sendingId: 'm-2' })).status, 201)
+    db.prepare('UPDATE api_sendings SET at = ? WHERE key_id = ?').run(new Date(Date.now() - 25 * 3600_000).toISOString(), entry.id)
+    assert.equal((await file(s, key, '%PDF-1.4 1', 'b.pdf', { sendingId: 'm-1' })).status, 201)
+  } finally {
+    db.close()
+  }
+}))
+
+test('Falsche Methode oder Schreibweise unter /api/v1 sagt das, statt auf /api/v1 zu verweisen (#1247)', () => withMeter(async ({ s }) => {
+  const key = await writer(s)
+  for (const [method, route, status] of [['PUT', '/api/v1/readings', 405], ['POST', '/api/v1/properties', 405], ['DELETE', '/api/v1/receipts', 405], ['POST', '/api/v1/readings/', 404], ['POST', '/api/readings', 403]] as const) {
+    const res = await fetch(s.base + route, { method, headers: bearer(key) })
+    assert.equal(res.status, status, `${method} ${route}`)
+    assert.equal(/nur unter \/api\/v1/.test(await res.text()), status === 403, route)
+  }
+}))
+
 test('Dateiname eines Absenders: ohne Pfad und Steuerzeichen, begrenzt, die Endung bleibt', () => {
   assert.equal(sentFileName('C:\\Scans\\Rechnung  Mai.PDF'), 'Rechnung Mai.PDF')
   assert.equal(sentFileName('/etc/passwd'), 'passwd')
@@ -316,7 +448,8 @@ test('Feste Grenze: Schreibbar sind genau die beschriebenen Adressen, und jede i
     const settings = JSON.stringify(await s.api('/api/settings'))
     for (const [method, urlPath] of [['PUT', '/api/settings'], ['POST', '/api/restore'], ['POST', '/api/auth/password'], ['POST', '/api/access-keys'], ['POST', '/api/readings'], ['POST', '/api/upload'], ['PUT', '/api/v1/readings'], ['DELETE', '/api/v1/readings'],
       ['POST', '/api/v1/readings/'], ['POST', '/API/v1/readings'], ['POST', '/api/v1/settings'], ['POST', '/api/v1/access-keys']] as const) {
-      assert.equal((await rawRequest(s.base, { method, urlPath, headers: bearer(key), body: '{}' })).status, 403, `${method} ${urlPath}`)
+      const expected = !urlPath.startsWith('/api/v1/') ? 403 : urlPath.endsWith('/') ? 404 : 405
+      assert.equal((await rawRequest(s.base, { method, urlPath, headers: bearer(key), body: '{}' })).status, expected, `${method} ${urlPath}`)
     }
     assert.equal(JSON.stringify(await s.api('/api/settings')), settings)
 

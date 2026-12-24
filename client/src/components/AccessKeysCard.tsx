@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AccessKeyCreated, AccessKeyInfo, AccessKeyList, KeyPermission } from '../../../shared/accessKeys.ts'
 import { API_DOCS_URL, API_PRIVACY_URL } from '../../../shared/support.ts'
 import {
-  ADD_RECEIPTS_TEXT, AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, meterIdProperties, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, REVOKE_TEXT, scopeLine, usageLine, WRITE_NOTE, WRITE_READINGS_TEXT, type KeyField, type KeyForm,
+  ADD_RECEIPTS_TEXT, AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, meterIdProperties, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, reloadFailedText, REVOKE_TEXT, scopeLine, usageLine, WRITE_NOTE, WRITE_READINGS_TEXT, type KeyField, type KeyForm,
 } from '../accessKeysView'
 import { useAccess } from '../access'
 import { api, errorText } from '../api'
@@ -57,6 +57,7 @@ export default function AccessKeysCard() {
     if (field) errors.clearField(field)
     setForm((f) => (f ? { ...f, ...next } : f))
   }
+  const refresh = () => reload().catch((e: unknown) => toast(reloadFailedText(errorText(e)), 'error'))
   const submit = (f: KeyForm) => saving.run(async () => {
     const problems = keyProblems(f, localToday(), list?.keys.map((k) => k.name))
     if (problems.length > 0 || f.kind === '') return errors.report(problems)
@@ -64,10 +65,12 @@ export default function AccessKeysCard() {
       const answer = await api<AccessKeyCreated>('/api/access-keys', { method: 'POST', body: JSON.stringify(keyInput({ ...f, kind: f.kind })) })
       setForm(null)
       setCreated(answer)
+      // Sofort: Scheitert das Neuladen, stünde sonst „Kein Zugang angelegt“ unter dem neuen Schlüssel
+      setList((l) => (l ? { ...l, keys: [answer.entry, ...l.keys] } : l))
     } catch (e) {
       return errors.show(errorText(e))
     }
-    await reload()
+    await refresh()
   })
   async function copy(text: string, what: string) {
     if (await copyText(text)) toast(`${what} kopiert.`)
@@ -78,11 +81,12 @@ export default function AccessKeysCard() {
     try {
       await api(`/api/access-keys/${encodeURIComponent(k.id)}`, { method: 'DELETE' })
       if (created?.entry.id === k.id) setCreated(null)
+      setList((l) => (l ? { ...l, keys: l.keys.filter((x) => x.id !== k.id) } : l))
       toast('Der Zugang ist widerrufen.')
     } catch (e) {
       toast(errorText(e), 'error')
     }
-    await reload()
+    await refresh()
     refocus()
   }
   // Der Knopf „Fertig“ verschwindet mit dem Schlüssel; der Fokus geht an die Karte zurück

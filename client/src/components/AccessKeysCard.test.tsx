@@ -30,6 +30,7 @@ function setup({ keys = [], problem = null, createRefusal = null, fail = {} }: P
       stored = [...stored, created]
       return json({ key: KEY, entry: created }, 201)
     }
+    if (url.startsWith('/api/units?')) return json([])
     if (url.startsWith('/api/meters?')) return json(url !== '/api/meters?property=a' ? [] : [{ id: 'zaehler-1', propertyId: 'a', name: 'Wasser', unitId: null, type: 'kaltwasser', unit: 'm³' }])
     if (method === 'DELETE') { stored = stored.filter((k) => !url.endsWith(k.id)); return json({ ok: true }) }
     return json({ keys: stored, problem, createRefusal })
@@ -83,6 +84,25 @@ test('Ein Zugang nur für Ablesungen: angelegt ohne Lesen, danach stehen die Ken
   expect(calls.find((c) => c.method === 'POST')?.body.permissions).toEqual(['writeReadings'])
   expect(await screen.findByText('zaehler-1')).toBeTruthy()
   expect(screen.getByRole('button', { name: /^Kennung kopieren: Wasser/, hidden: true })).toBeTruthy()
+})
+
+test('Scheitert das Neuladen nach dem Anlegen oder Widerrufen, stimmt die Liste trotzdem, und die Meldung sagt es', async () => {
+  const fail: Record<string, { status: number; error: string }> = {}
+  setup({ keys: [entry()], fail })
+  await screen.findByRole('button', { name: 'Widerrufen …: Tabelle' })
+  fail['GET /api/access-keys'] = { status: 500, error: 'kaputt' }
+  const drawer = await openDrawer()
+  fireEvent.change(within(drawer).getByRole('textbox', { name: /Name/ }), { target: { value: 'Neu' } })
+  chooseKind(drawer, 'program')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  expect(await screen.findByRole('button', { name: 'Widerrufen …: Neu' })).toBeTruthy()
+  expect(await screen.findByText(/Die Liste ließ sich nicht neu laden/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Widerrufen …: Tabelle' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Widerrufen' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Widerrufen …: Tabelle' })).toBeNull())
+  expect(screen.getByRole('button', { name: 'Widerrufen …: Neu' })).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).not.toBe(document.body))
 })
 
 test('Nur lesende Zugänge holen keine Zähler', async () => {

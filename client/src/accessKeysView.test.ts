@@ -30,8 +30,15 @@ test('Kennungen stehen nur für Objekte da, in denen ein Zugang Ablesungen schre
   expect(ids([{ permissions: ['read'], properties: 'all' }])).toEqual([])
   expect(ids([{ permissions: ['read'], properties: 'all' }, { permissions: ['writeReadings'], properties: ['a'] }])).toEqual(['a'])
   expect(ids([{ permissions: ['writeReadings'], properties: 'all' }])).toEqual(['a', 'b', 'c'])
-  expect(meterIdGroups(properties, meters).map((p) => p.id)).toEqual(['a', 'b'])
-  expect(meterIdGroups(properties, meters)[0]).toEqual({ id: 'a', name: 'Lindenweg 12', meters: [{ id: 'z1', label: 'Wasser, Kaltwasser in m³, Nr. 4711' }] })
+  expect(meterIdGroups(properties, [], meters).map((p) => p.id)).toEqual(['a', 'b'])
+  expect(meterIdGroups(properties, [], meters)[0]).toEqual({ id: 'a', name: 'Lindenweg 12', meters: [{ id: 'z1', label: 'Wasser, Haus (Hauptzähler), Lindenweg 12, Kaltwasser in m³, Nr. 4711' }] })
+  // Zwei gleichnamige Zähler unterscheidet nur die Wohnung; mit nur einem Objekt steht dessen Name nicht dabei
+  const units = [{ id: 'eg', name: 'EG' }, { id: 'og', name: 'OG' }]
+  const twins = [{ ...meter('h1', 'a'), name: 'Wohnzimmer', unitId: 'eg' }, { ...meter('h2', 'a'), name: 'Wohnzimmer', unitId: 'og' }, { ...meter('h3', 'a'), scope: 'common' as const }]
+  expect(meterIdGroups(properties.slice(0, 1), units, twins)[0]?.meters.map((m) => m.label)).toEqual([
+    'Wohnzimmer, EG, Kaltwasser in m³', 'Wohnzimmer, OG, Kaltwasser in m³', 'Wasser, Haus (Teil des Hauses), Kaltwasser in m³',
+  ])
+  expect(meterIdGroups(properties, units, twins, ' og ')[0]?.meters.map((m) => m.id)).toEqual(['h2'])
 })
 
 test('Alle Probleme auf einmal, je mit Feld', () => {

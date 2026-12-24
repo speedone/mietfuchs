@@ -4,6 +4,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import * as z from 'zod'
 import { RouteProblem } from '../requestContext.ts'
+import { diskFullMessage } from '../restoreFiles.ts'
 import { TenancyStartMissing } from '../snapshot.ts'
 import { ApiProblem, BAD_READING, NO_START, tenanciesOf, type Action, type Caller, type Source } from './action.ts'
 import { ACTIONS } from './actions.ts'
@@ -88,6 +89,8 @@ export function apiErrors(logError: (line: string) => void = console.error) {
     if (err instanceof ApiProblem) return void res.status(err.status).json({ error: err.message, ...(err.reason ? { reason: err.reason } : {}) })
     // Feste Sätze der Prüfung beim Hochladen. Nur beim Schreiben: Beim Lesen kann ein Satz einer internen Route Namen nennen
     if (err instanceof RouteProblem && req.method === 'POST') return void res.status(err.status).json({ error: err.message })
+    const full = diskFullMessage(err)
+    if (full !== null) return void res.status(507).json({ error: full, reason: 'storageFull' })
     const code = err !== null && typeof err === 'object' && 'code' in err ? err.code : undefined
     const type = err !== null && typeof err === 'object' && 'type' in err ? err.type : undefined
     if (type === 'entity.parse.failed') return void res.status(400).json({ error: NO_JSON })

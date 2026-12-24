@@ -82,10 +82,10 @@ test('Schnittstelle: Ohne Schlüssel keine Daten, auch nicht mit Sitzung oder am
     // Jede andere Schreibweise des Pfads bleibt zu
     for (const urlPath of ['/API/v1/properties', '/api/V1/properties', '//api/v1/properties', '/api//v1/properties', '/api/v1//properties', '/api/v1/properties/', '/api/%761/properties', '/api/v1/../units', '/api/v1/./properties', '/api/v1/..%2Funits', '/api/v1/%2e%2e/units', '/api/v1x/properties', '/api/v11']) {
       const res = await rawRequest(s.base, { urlPath, headers: bearer(key) })
-      assert.equal(res.status, 403, urlPath)
+      assert.equal(res.status, urlPath.startsWith('/api/v1/') ? 404 : 403, urlPath)
       assert.equal((await rawRequest(s.base, { urlPath })).status, 401, urlPath)
     }
-    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.equal((await rawRequest(s.base, { method, urlPath: '/api/v1/properties', headers: bearer(key), body: '{}' })).status, 403, method)
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.equal((await rawRequest(s.base, { method, urlPath: '/api/v1/properties', headers: bearer(key), body: '{}' })).status, 405, method)
     // Fremder Host: vor allem anderen abgelehnt
     assert.equal((await rawRequest(s.base, { urlPath: '/api/v1/properties', headers: { ...bearer(key), host: 'boese.example' } })).status, 403)
     // Widerrufen wirkt sofort
