@@ -2682,6 +2682,8 @@ export const settings = sqliteTable(
     updateDismissed: text('update_dismissed'),
     // Der Hinweis auf das Programmfenster (#517) mit „Später“ weggeklickt: die installierte Version, bei der das geschah.
     desktopHintDismissed: text('desktop_hint_dismissed'),
+    // „Prüfe ich später“ an der Karte „Jahresauszüge der Bank“ (#1148): ab diesem Tag fragt sie wieder.
+    loanStatementsLater: text('loan_statements_later'),
     // Womit sich Mietfuchs beim Start öffnet (#735): die Kennung eines Browsers (BROWSER_IDS in shared/browsers.ts), ohne Wert der
     // Standardbrowser. Bewusst ohne Bedingung: Ein weiterer Browser bräuchte sonst einen Neubau der Tabelle; eine
     // unbekannte Kennung (etwa aus einem Backup einer neueren Fassung) liest read.ts als „ohne Wert“.

@@ -10,6 +10,7 @@ import { checklistSummary, cockpitChecklist, isFreshPeriod, yearItemsOf, type Ch
 import { SENT_CHECK } from './cockpitChecks'
 import { sentAtRefusal } from './sentAtStep'
 import { upcomingEntries, type UpcomingRow } from './upcomingView'
+import { andList } from '../../shared/wording.ts'
 import { compareText } from '../../shared/apportion.ts'
 import { compareName } from '../../shared/compareName.ts'
 
@@ -117,7 +118,8 @@ export function splitQuiet(rows: readonly OverviewRow[]): { busy: OverviewRow[];
 
 // „Demnächst fällig“ über alle Objekte: die Einträge jedes Objekts, nach Tag geordnet (wie der Server je Objekt: Tag,
 // Art, Kennung; bei Gleichstand in der Reihenfolge der Objekte), jede Zeile mit ihrem Objekt.
-export type OverviewUpcomingRow = UpcomingRow & { key: string; propertyId: string; propertyName: string }
+// `propertyIds`: ein Darlehen mehrerer Objekte (#1148); der Knopf bleibt im gewählten, wenn es beteiligt ist.
+export type OverviewUpcomingRow = UpcomingRow & { key: string; propertyId: string; propertyName: string; propertyIds?: readonly string[] }
 export type OverviewUpcoming = { today: string; until: string; rows: OverviewUpcomingRow[] }
 
 export function upcomingOfAll(loads: readonly PropertyLoad[]): OverviewUpcoming | null {
@@ -127,11 +129,17 @@ export function upcomingOfAll(loads: readonly PropertyLoad[]): OverviewUpcoming 
   // Ein eigener Termin für alle Objekte (#801, PR 4) steht in der Liste jedes Objekts; hier nur einmal, beim ersten.
   const shared = new Set<string>()
   const all = lists.flatMap(({ property, list }, order) => {
-    return upcomingEntries(list).flatMap(({ row, item }) => {
+    return upcomingEntries(list).flatMap(({ row, item }): { item: UpcomingDeadline; order: number; row: OverviewUpcomingRow }[] => {
       if (item.kind === 'custom' && item.allProperties) {
         if (shared.has(item.id)) return []
         shared.add(item.id)
         return [{ item, order, row: { ...row, key: `all:${row.id}`, propertyId: property.id, propertyName: 'Alle Objekte' } }]
+      }
+      if (item.kind === 'loanFixedRate') {
+        if (shared.has(item.id)) return []
+        shared.add(item.id)
+        const names = loads.filter((l) => item.propertyIds.includes(l.property.id)).map((l) => nameOf(l.property))
+        return [{ item, order, row: { ...row, key: `loan:${row.id}`, propertyId: property.id, propertyName: andList(names), propertyIds: item.propertyIds } }]
       }
       return [{ item, order, row: { ...row, key: `${property.id}:${row.id}`, propertyId: property.id, propertyName: nameOf(property) } }]
     })

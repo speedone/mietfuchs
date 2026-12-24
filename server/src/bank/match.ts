@@ -35,7 +35,8 @@
 // 8. Forderung laut Verwendungszweck (#1220, bank/purposeClaims.ts): Nennt der Zweck eines Eingangs eine Forderung in der Form
 //    des Schreibens, geht sie Betrag, Monat und Miete vor, immer gelb, auch wenn der Betrag dem Soll gleicht. Mehrere
 //    genannte werden aufgeteilt, wenn ihre Summe passt, ebenso genau die Miete und die genannten. Nie mehr, als offen ist:
-//    Sonst bleibt die Art „Forderung“ ohne Auswahl. Steht im Zweck auch die Miete und geht es nicht auf, gilt Regel 3.
+//    Sonst bleibt die Art „Forderung“ ohne Auswahl. Wer eine Forderung nennt, bekommt sie vor einem älteren offenen Umsatz,
+//    der nur im Betrag passt (db/bank.ts). Steht im Zweck auch die Miete und geht es nicht auf, gilt Regel 3.
 
 import { depositState } from '../../../shared/deposit.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -86,7 +87,8 @@ export type MatchContext = {
   bookedHistory?: readonly BookedTransaction[]
   // #1035, #900: sonstige Forderungen des Mietverhältnisses (server/src/tenantClaims.ts) mit dem offenen Rest, für den gelben
   // Vorschlag am Betrag; beglichene stehen mit 0 darin, damit ein Zweck sie noch nennt (#1220). Fehlt die Angabe, gibt es ihn nicht.
-  openTenantClaims?: (tenancyId: string) => readonly { designation: string; label: string; openCents: number; number?: string }[]
+  // `proposedCents`: Teil des Offenen, den ein anderer noch nicht gebuchter Umsatz schon vorschlägt (db/bank.ts); in `openCents` fehlt er.
+  openTenantClaims?: (tenancyId: string) => readonly { designation: string; label: string; openCents: number; number?: string; proposedCents?: number }[]
 }
 
 export type BookedTransaction = {
@@ -161,7 +163,7 @@ function ibanHitsOf(tx: Pick<BankTransaction, 'counterpartyIban'>, ctx: Pick<Mat
   const viaPayer = ctx.payers.filter((p) => normalizeIban(p.iban) === iban)
   return { hits: ctx.tenancies.filter((t) => viaPayer.some((p) => p.tenancyId === t.id)), tenantIban: false }
 }
-const ibanHits = (tx: Pick<BankTransaction, 'counterpartyIban'>, ctx: Pick<MatchContext, 'tenancies' | 'payers'>): MatchTenancy[] => ibanHitsOf(tx, ctx).hits
+export const ibanHits = (tx: Pick<BankTransaction, 'counterpartyIban'>, ctx: Pick<MatchContext, 'tenancies' | 'payers'>): MatchTenancy[] => ibanHitsOf(tx, ctx).hits
 
 // Regel 1: das Mietverhältnis über die IBAN. Mehrere Treffer: das am Buchungstag laufende, sonst keines.
 export function tenancyFor(tx: Pick<BankTransaction, 'counterpartyIban' | 'bookingDate'>, ctx: Pick<MatchContext, 'tenancies' | 'payers'>): MatchTenancy | null {
@@ -382,7 +384,8 @@ function namedClaimSuggestion(tx: BankTransaction, ctx: MatchContext, t: MatchTe
   }
   const choose = 'Bitte wählen Sie, wofür die Zahlung ist.'
   return only(yellow({ type: 'newPayment', kind: 'tenantClaim' },
-    first && tx.amountCents > openCents ? `Der Verwendungszweck nennt ${second ? 'Forderungen' : `die Forderung „${first.label}“`}, offen sind aber nur ${euro(openCents)}. ${choose}`
+    first && tx.amountCents > openCents ? `Der Verwendungszweck nennt ${second ? 'Forderungen' : `die Forderung „${first.label}“`}, offen sind aber nur ${found.claims.some((c) => (c.proposedCents ?? 0) > 0) ? `noch ${euro(openCents)}; einen Teil schlägt schon eine andere Zahlung vor` : euro(openCents)}. ${choose}`
+      : !first && found.claims.some((c) => (c.proposedCents ?? 0) > 0) ? `Der Verwendungszweck nennt eine Forderung, dafür ist schon eine andere Zahlung vorgeschlagen. ${choose}`
       : !first && named.size > 0 ? `Der Verwendungszweck nennt eine Forderung, auf die nichts mehr offen ist. ${choose}`
         : `Der Verwendungszweck nennt Forderungen. ${choose}`))
 }

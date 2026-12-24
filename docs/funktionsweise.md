@@ -25,7 +25,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Tag bis zum 31., in kürzeren Monaten zählt der letzte Tag), die Personen kommen aus der Personenstaffel der Mietverhältnisse, eine freie Wohnung steht mit 0 und „frei“
    da, Monate ohne Bewohner im Eingang sind vermerkt. Selbst genutzte Wohnungen zählen mit ihren Personen, abschaltbar.
    Überschneidende Mietverhältnisse, eine fehlende Personenzahl und ein fehlendes Einzugsdatum nennt der Bericht vor
-   dem Melden, die CSV-Datei im Vermerk.
+   dem Melden, die CSV-Datei im Vermerk. Mit „Nur Monate mit Änderung zeigen“ ([#1251](https://github.com/speedone/mietfuchs/issues/1251))
+   stehen je Eingang nur der erste und der letzte Monat da und jeder, in dem sich an einer Einheit etwas geändert hat; die
+   CSV-Datei enthält immer alle.
    Hat ein Objekt mehrere Hausnummern, trägst du an der Wohnung die **„Anschrift des Eingangs“** ein (etwa
    „Lindenweg 12a“; Postleitzahl und Ort kommen aus dem Objekt). Leer gilt die Anschrift des Objekts wie bisher, bei
    einem Zimmer die seiner Wohnung. Sie
@@ -202,7 +204,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zahlung zählt nicht als Miete und nicht als Vorauszahlung. Andere Forderungen (Schaden, verlorener Schlüssel,
    Sonstiges) legst du dort mit „+ Forderung anlegen“ an ([#900](https://github.com/speedone/mietfuchs/issues/900)); beim
    Verrechnen der Kaution wählst du sie bei „Für Forderung (optional)“. Aus einer Meldung, einem Schaden „durch den Mieter“
-   oder der Arbeit dazu öffnet „Forderung anlegen“ dasselbe Formular mit Mieter, Grund und dem Betrag der Rechnung als
+   oder der Arbeit dazu öffnet „+ Forderung anlegen“ dasselbe Formular mit Mieter, Grund und dem Betrag der Rechnung als
    Vorschlag ([#1125](https://github.com/speedone/mietfuchs/issues/1125)). Führst du die Miete woanders, trägst du einen
    Rückstand als „Mietrückstand aus einem anderen Programm“ ein; er zählt nur, solange das Objekt hier keine Mieten führt.
    **Mieten in einem anderen Programm** ([#1119](https://github.com/speedone/mietfuchs/issues/1119)): Am Objekt setzt du unter
@@ -705,8 +707,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Programm einziehst, heißen auch so und haben einen Strich statt 0,00 €. Ebenso Monate nach dem Übergang eines
    verkauften Objekts. Ab fünf Objekten oder über mehrere Jahre stehen zuerst nur die Summen da; „Monate zeigen“ holt die Monate dazu,
    auch auf Blatt und Datei. Bei den Monaten steht, was bis zum Jahresende einging; was für andere Jahre kam, hat darunter eine
-   eigene Zeile. **Kautionen** beginnt mit denen, die nach einem Auszug noch
-   abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
+   eigene Zeile. Ist der Stellplatz ein eigener Posten des Mietverhältnisses, steht er als „davon Stellplatz“ unter dem
+   Vereinbarten ([#1253](https://github.com/speedone/mietfuchs/issues/1253)). **Kautionen** beginnt mit denen, die nach einem Auszug noch
+   abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Im Bericht und im Reiter filterst du
+   nach Bestand („noch bestehend“), Status und Kautionsart ([#1252](https://github.com/speedone/mietfuchs/issues/1252)). Ein archiviertes Objekt bleibt in
    „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist oder
    Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.
    **Darlehen** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) trägst du freiwillig in den Stammdaten im Reiter „Objekt“ in der
@@ -717,6 +721,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Darlehen. Denselben Auszug wählst du an der Zinsposition jedes beteiligten Hauses als Beleg, ohne ihn noch einmal hochzuladen. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
    Restschuld. Ändert sich die Aufteilung mitten im Jahr, teilt Mietfuchs Zinsen und Tilgung nach Tagen und kennzeichnet das Jahr als
    Näherung. Steuer, Abrechnung und Mietkonto lesen das Darlehen nicht: Die Zinsen trägst du für die Steuer weiter als Kostenposition ein.
+   Von Januar bis März fragt im Cockpit die Karte „Jahresauszüge der Bank“ nach den fehlenden Werten des Vorjahrs, für alle Darlehen in einem
+   Fenster. Sie verschwindet, sobald alles eingetragen ist; „Prüfe ich später“ stellt sie bis zum nächsten Monatsersten zurück. Passt die
+   Restschuld nicht zum Vorjahr abzüglich Tilgung, Sondertilgungen, Zuschüssen und Ablösungen, fragt Mietfuchs nach und ändert nichts. Das
+   Ende der Zinsbindung steht zwölf Monate vorher unter „Demnächst fällig“, dazu im Kalender, auch bei mehreren Objekten nur einmal.
    **Rendite und Geldfluss** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) teilt die vereinbarte Kaltmiete eines
    Kalenderjahres durch den Kaufpreis (Mietrendite vor Kosten): 26.400 € Miete und 400.000 € ergeben 6,60 %. Den Kaufpreis trägst du
    freiwillig in der Karte „Objekt“ über „Bearbeiten“ unter „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten. Mit ihnen steht

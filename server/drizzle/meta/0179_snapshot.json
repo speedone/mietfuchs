@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "83e422cf-4fbc-4b74-9096-407fd819a8b6",
+  "id": "80309a6d-4f98-4c21-979d-60cc3d355bca",
   "prevId": "70859cc1-18c7-43e8-9fab-064b683b20d6",
   "tables": {
     "ai_slots": {
@@ -1439,68 +1439,6 @@
         "change_log_op_known": {
           "name": "change_log_op_known",
           "value": "\"op\" IN ('insert', 'update', 'delete')"
-        }
-      }
-    },
-    "claim_numbers": {
-      "name": "claim_numbers",
-      "columns": {
-        "tenancy_id": {
-          "name": "tenancy_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "designation": {
-          "name": "designation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "claim_numbers_tenancy_id_tenancies_id_fk": {
-          "name": "claim_numbers_tenancy_id_tenancies_id_fk",
-          "tableFrom": "claim_numbers",
-          "tableTo": "tenancies",
-          "columnsFrom": [
-            "tenancy_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "claim_numbers_tenancy_id_designation_pk": {
-          "columns": [
-            "tenancy_id",
-            "designation"
-          ],
-          "name": "claim_numbers_tenancy_id_designation_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "claim_numbers_designation_known": {
-          "name": "claim_numbers_designation_known",
-          "value": "\"designation\" LIKE 'forderung:_%' OR \"designation\" LIKE 'kleinreparatur:_%'"
-        },
-        "claim_numbers_number_valid": {
-          "name": "claim_numbers_number_valid",
-          "value": "length(trim(\"number\")) BETWEEN 1 AND 40"
         }
       }
     },
@@ -11817,6 +11755,13 @@
         },
         "desktop_hint_dismissed": {
           "name": "desktop_hint_dismissed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "loan_statements_later": {
+          "name": "loan_statements_later",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

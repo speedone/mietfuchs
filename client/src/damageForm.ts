@@ -343,14 +343,14 @@ export function openRequests<T extends Pick<Damage, 'id' | 'kind' | 'status' | '
 
 export type DamageAction = 'reminder' | 'work' | 'done' | 'document'
 
-// Menü an einem Schaden oder einer Meldung (#893): an einer Meldung „Erledigte Arbeit eintragen“ (eine Arbeit ist immer
-// erledigt, Durchsicht M1) und, solange sie offen ist, „Heute erledigt“ für Kleinigkeiten ohne Rechnung (E5).
+// Menü an einem Schaden oder einer Meldung (#893): „Arbeit anlegen“ heißt wie der Knopf im Fenster; an einer Meldung,
+// solange sie offen ist, dazu „Heute erledigt“ für Kleinigkeiten ohne Rechnung (E5).
 export function damageMenu(d: Pick<Damage, 'kind' | 'status'>): { id: DamageAction; label: string; reason: null }[] {
   const request = isRequest(d)
   return [
     // Ein künftiger Termin (#1224), solange noch etwas zu tun ist
     ...(!isDamageClosed(d.status) ? [{ id: 'reminder' as const, label: 'Termin anlegen', reason: null }] : []),
-    { id: 'work', label: request ? 'Erledigte Arbeit eintragen' : 'Arbeit anlegen', reason: null },
+    { id: 'work', label: 'Arbeit anlegen', reason: null },
     ...(request && !isDamageClosed(d.status) ? [{ id: 'done' as const, label: 'Heute erledigt', reason: null }] : []),
     { id: 'document', label: 'Dokument anlegen', reason: null },
   ]

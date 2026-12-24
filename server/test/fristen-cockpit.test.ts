@@ -19,7 +19,7 @@ const meter = (over: Partial<UpcomingMeter> = {}): UpcomingMeter => ({
   id: 'm1', name: 'Kaltwasser EG', type: 'kaltwasser', calibratedUntil: null, ...over,
 })
 const input = (over: Partial<UpcomingInput> = {}): UpcomingInput => ({
-  rules: CALENDAR_RULES, tenancies: [tenancy()], costPeriods: new Set<PeriodKey>(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], ...over,
+  rules: CALENDAR_RULES, tenancies: [tenancy()], costPeriods: new Set<PeriodKey>(), costItems: [], booksFuel: () => false, closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], ...over,
 })
 const kinds = (items: readonly UpcomingDeadline[], kind: UpcomingDeadline['kind']) => items.filter((i) => i.kind === kind)
 const key = (text: string): PeriodKey => parsePeriodKey(text) ?? assert.fail(`kein Zeitraum: ${text}`)

@@ -1,8 +1,9 @@
 // Darlehen (#1148, Schritt 3): die Entscheidungen von Karte und Fenstern ohne DOM.
 import { describe, expect, test } from 'vitest'
 import type { CostItem, Loan, UploadEntry } from '../../shared/types.ts'
+import { loanEnd } from '../../shared/loans.ts'
 import { fmtEuro } from './api'
-import { addPart, addSplit, amountChangeOf, amountHint, divide, fileYearBody, isCleared, otherProperties, receiptChoices, repaymentText, risingBalances, topUpForm, yearToForm, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows } from './loanForm'
+import { addPart, addSplit, amountChangeOf, amountHint, divide, fileYearBody, isCleared, otherProperties, receiptChoices, repaymentText, topUpForm, yearToForm, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows } from './loanForm'
 
 const TODAY = '2026-12-05'
 const loanOf = (over: Partial<Loan> = {}): Loan => ({
@@ -152,15 +153,15 @@ describe('Durchsicht Schritt 3', () => {
     const payoff = { id: 'r', kind: 'payoff' as const, date: '2026-06-30', amountCents: 1, newLoanId: null }
     expect(loanSummary(loanOf({ years: [year], repayments: [payoff] }), 'a', TODAY).paidOffOn).toBe('30.06.2026')
     expect(loanSummary(loanOf({ years: [year] }), 'a', TODAY).paidOffOn).toBeNull()
+    // Zwei Ablösungen im selben Jahr: Zu Ende war es mit der letzten, für Karte und Laufzeit dieselbe Regel
+    const both = loanOf({ years: [year], repayments: [payoff, { ...payoff, id: 's', date: '2026-09-30' }] })
+    expect([loanSummary(both, 'a', TODAY).paidOffOn, loanEnd(both)]).toEqual(['30.09.2026', '2026-09-30'])
     expect(loanSummary(loanOf({ years: [year], repayments: [{ ...payoff, date: '2025-06-30' }] }), 'a', TODAY).paidOffOn).toBeNull()
   })
   test('Hinweise nennen auffällige Werte und sperren nichts', () => {
     expect(amountHint({ amount: '300' })).toMatch(/Fehlen Nullen/)
     expect(amountHint({ amount: '300.000' })).toBeNull()
     expect('body' in loanBody({ ...newLoanForm('a'), label: 'K', amount: '300' }, null)).toBe(true)
-    const years = [{ ...year, year: 2024, balanceCents: 400 }, year, { ...year, year: 2023, balanceCents: null }]
-    expect(risingBalances({ years })).toEqual([expect.stringMatching(/2024.*2025/)])
-    expect(risingBalances({ years: [{ ...year, year: 2024, balanceCents: 600 }, year] })).toEqual([])
   })
   test('Ablösung nennt das neue Darlehen, die Karte die anderen Objekte', () => {
     const r = { id: 'r', kind: 'payoff' as const, date: '2025-01-01', amountCents: 1, newLoanId: 'n' }

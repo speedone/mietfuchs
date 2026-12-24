@@ -112,7 +112,8 @@ test('ein Objekt: kein Umschalter und kein Abruf mehr als bisher, auch mit gemer
   await screen.findByText('Noch kein Backup heruntergeladen', {}, SLOW)
   expect(viewTabs()).toBeNull()
   expect(screen.queryByText(/Alle Objekte/)).toBeNull()
-  expect([...new Set(calls.map((c) => c.path))].sort()).toEqual([
+  // Die Karte „Jahresauszüge der Bank“ (#1148) lädt nur von Januar bis März
+  expect([...new Set(calls.map((c) => c.path))].filter((p) => p !== '/api/loans').sort()).toEqual([
     '/api/backup/status', '/api/bank/open-count', '/api/consumption/' + viewOf(HAUS).param, '/api/costItems', '/api/heating-plants', '/api/heating-settlements',
     '/api/meters', '/api/properties', '/api/settlement-claims', '/api/settlement/' + viewOf(HAUS).param, '/api/upcoming', '/api/uploads',
   ])

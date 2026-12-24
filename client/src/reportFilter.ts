@@ -10,6 +10,8 @@ import { METER_TYPE_LABELS } from '../../shared/wording.ts'
 import type { Property, ReportTime, UnitKind } from '../../shared/types.ts'
 import type { FilterMark, FilterRange, FilterValue } from './filterView'
 import { boundsText, compareLabel, setBounds, type FilterGroup, type RangeText } from './tableView'
+import { DEPOSIT_STANDINGS } from './depositForm'
+import { DEPOSIT_FILTER_GROUPS, DEPOSIT_FORMS, DEPOSIT_HELD_LABELS } from './depositOverview'
 import { LEDGER_STANDING } from './ledgerTable'
 import { propertyName } from './propertyView'
 import type { ReportViewId } from './reports'
@@ -67,6 +69,10 @@ const DIMENSIONS: Record<ValueDim, { group: string; label: (value: string) => st
   item: { group: 'Art', label: oneOf(labelsOf(ITEM_KINDS)), mark: (l) => `Art: ${l}`, missing: 'ohne offene Posten' },
   age: { group: 'Alter', label: oneOf(labelsOf(ITEM_AGES)), missing: 'ohne offene Posten' },
   deposit: { group: 'Zu tun', label: oneOf({ todo: 'etwas zu tun', quiet: 'nichts zu tun' }), mark: (l) => `Kaution: ${l}`, missing: 'ohne Kautionen' },
+  // #1252, dieselben Wörter wie im Reiter „Kautionen“
+  depositHeld: { group: DEPOSIT_FILTER_GROUPS.held, label: oneOf(DEPOSIT_HELD_LABELS), mark: (l) => `Kaution: ${l}`, missing: 'ohne Kautionen' },
+  depositStatus: { group: DEPOSIT_FILTER_GROUPS.status, label: oneOf(labelsOf(DEPOSIT_STANDINGS)), mark: (l) => `Kaution: ${l}`, missing: 'ohne Kautionen' },
+  depositForm: { group: DEPOSIT_FILTER_GROUPS.form, label: oneOf(labelsOf(DEPOSIT_FORMS)), mark: (l) => `Kautionsart: ${l}`, missing: 'ohne Kautionen' },
   // #1147
   meter: { group: 'Zählerart', label: oneOf(METER_TYPE_LABELS), missing: 'ohne Zähler' },
 }
@@ -112,7 +118,7 @@ export function settlementTest(filter: Pick<ReportFilter, 'filters'>): ((s: Sett
   return (s) => (results.length === 0 || (s.result !== null && results.includes(s.result))) && (stages.length === 0 || stages.includes(s.stage))
 }
 // Ein Merkmal mit genau einem Wert je Zeile, hier der Stand eines Postens, einer Mieterhöhung, der Miete oder einer Kaution
-export function stateTest(filter: Pick<ReportFilter, 'filters'>, dim: 'claim' | 'increase' | 'rent' | 'deposit' | 'item' | 'age'): ((state: string) => boolean) | null {
+export function stateTest(filter: Pick<ReportFilter, 'filters'>, dim: 'claim' | 'increase' | 'rent' | 'deposit' | 'depositHeld' | 'depositStatus' | 'depositForm' | 'item' | 'age'): ((state: string) => boolean) | null {
   const states = valuesOf(filter, dim)
   return states.length === 0 ? null : (state) => states.includes(state)
 }
@@ -120,7 +126,7 @@ export const meterTest = (filter: Pick<ReportFilter, 'filters'>): ((type: string
 export const onlyFree = (filter: Pick<ReportFilter, 'filters'>): boolean => valuesOf(filter, 'free').includes('yes')
 
 // Nachzahlung vor Guthaben, der Stand wie der Weg der Abrechnung
-const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet', 'rent', 'settlement', 'claim', 'otherRent', 'd30', 'd90', 'older', 'notDue', ...Object.keys(METER_TYPE_LABELS)]
+const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet', ...DEPOSIT_STANDINGS.map((s) => s.id), ...DEPOSIT_FORMS.map((f) => f.id), 'rent', 'settlement', 'claim', 'otherRent', 'd30', 'd90', 'older', 'notDue', ...Object.keys(METER_TYPE_LABELS)]
 // Die Chips je Merkmal, das der Bericht kennt; `values`: je Zeile ein Wert, daraus die Anzahl. Wie bei den Listen entfällt eine
 // Gruppe mit nur einem Wert (sie ließe alles stehen oder nichts), Gewähltes bleibt stehen.
 // `also`: Werte, die zur Wahl stehen, ohne gezählt zu werden
@@ -131,15 +137,15 @@ export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim
     const counts = new Map<string, number>()
     for (const v of values[dim] ?? []) counts.set(v, (counts.get(v) ?? 0) + 1)
     for (const v of [...(also[dim] ?? []), ...chosen]) if (!counts.has(v)) counts.set(v, 0)
-    const order = (v: string): number => (dim === 'usage' ? UNIT_KINDS.indexOf(v as UnitKind) : dim === 'alloc' ? (v === 'yes' ? 0 : 1) : Math.max(0, FIXED_ORDER.indexOf(v)))
+    const order = (v: string): number => (dim === 'usage' ? UNIT_KINDS.indexOf(v as UnitKind) : dim === 'alloc' || dim === 'depositHeld' ? (v === 'yes' ? 0 : 1) : Math.max(0, FIXED_ORDER.indexOf(v)))
     const chips = [...counts].flatMap(([v, count]) => { const label = DIMENSIONS[dim].label(v); return label === null ? [] : [{ id: `${dim}:${v}`, label, count, pressed: chosen.includes(v), at: order(v) }] })
       .sort((a, b) => a.at - b.at || compareLabel(a.label, b.label)).map(({ at: _at, ...c }) => c)
     return chips.length > (dim === 'free' ? 0 : 1) || chosen.length > 0 ? [{ group: DIMENSIONS[dim].group, chips }] : []
   })
 }
-// Ob der Bericht „Filter“ schon wegen dieses Merkmals zeigt (`filterFrom`)
+// Ob der Bericht „Filter“ schon wegen eines dieser Merkmale zeigt (`filterFrom`)
 export const offersEarly = (scope: ReportScope, groups: readonly FilterGroup[]): boolean =>
-  scope.filterFrom !== undefined && groups.some((g) => g.chips.length > 1 && g.chips.every((c) => c.id.startsWith(`${scope.filterFrom}:`)))
+  (scope.filterFrom ?? []).some((dim) => groups.some((g) => g.chips.filter((c) => c.id.startsWith(`${dim}:`) && c.id !== `${dim}:none`).length > 1))
 export function areaRanges(scope: ReportScope, areas: readonly (number | null)[], filter: ReportFilter): FilterRange[] {
   if (!scope.dims.includes('area')) return []
   // Auch leer getippt bleibt das Feld stehen, sonst verschwände es unter dem Fokus

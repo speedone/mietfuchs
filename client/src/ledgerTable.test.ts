@@ -202,7 +202,7 @@ test('Nachzahlungen und Guthaben: was offen ist und was zu erstatten ist, getren
 
 describe('Kautionen', () => {
   const deposit = (id: string, patch: Partial<DepositOverviewRow> = {}): DepositOverviewRow => ({
-    tenancyId: id, tenantName: `Mieter ${id}`, unitName: 'EG', period: 'seit 01.01.2020', agreedCents: 150000, formLabel: 'Barkaution', derived: true, statusLabel: 'erhalten', receivedCents: 150000, interestCents: 0, outCents: 0, handedOverCents: 0,
+    tenancyId: id, tenantName: `Mieter ${id}`, unitName: 'EG', period: 'seit 01.01.2020', agreedCents: 150000, formLabel: 'Barkaution', form: 'other', derived: true, statusLabel: 'erhalten', standing: 'received', receivedCents: 150000, interestCents: 0, outCents: 0, handedOverCents: 0,
     balanceCents: 150000, missingCents: null, hold: null, payoutCents: null, unsettled: false, ended: false, attention: null, storedHeld: false, liable: false, notes: [], entries: [], ...patch,
   })
   const parts = [

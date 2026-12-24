@@ -10,7 +10,7 @@ import { zerosHint } from './propertyForm'
 import { startYearOf } from '../../shared/period.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { lastBalance, loanYearShares, propertyCents, splitAt } from '../../shared/loanShares.ts'
-import { isWhole, LOAN_REPAYMENT_LABELS, LOAN_REST_LABEL, loanPropertyIds, partKey, splitCents, splitProblem, wholeSplit } from '../../shared/loans.ts'
+import { isWhole, LOAN_REPAYMENT_LABELS, LOAN_REST_LABEL, loanPropertyIds, partKey, splitCents, splitProblem, wholeSplit, paidOffOn } from '../../shared/loans.ts'
 import type { CostItem, Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanTerm, LoanYear, Property, Unit, UploadEntry } from '../../shared/types.ts'
 
 export type LoanPartForm = { place: string; amount: string }
@@ -196,8 +196,7 @@ export function loanSummary(loan: Loan, propertyId: string, today: string): Loan
   const balance = last === null ? 'noch keine Restschuld eingetragen'
     : shared ? `${fmtEuro(propertyCents(last.shares, propertyId))} von ${fmtEuro(last.cents)} am 31.12.${last.year}` : `${fmtEuro(last.cents)} am 31.12.${last.year}`
   const fixed = loan.terms.at(-1)?.fixedUntil ?? null
-  // Eine Restschuld aus dem Jahr der Ablösung oder danach heißt: Es wurde nur ein Teil abgelöst.
-  const payoff = loan.repayments.filter((r) => r.kind === 'payoff' && !loan.years.some((y) => y.year >= Number(r.date.slice(0, 4)) && (y.balanceCents ?? 0) > 0)).map((r) => r.date).sort().at(-1) ?? null
+  const payoff = paidOffOn(loan)
   return {
     paidOffOn: payoff === null ? null : fmtDate(payoff),
     share, balance, fixedUntil: fixed === null ? null : fmtDate(fixed), ended: loan.endsOn !== null && loan.endsOn < today ? fmtDate(loan.endsOn) : null,
@@ -271,16 +270,6 @@ export function yearRows(loan: Loan, propertyId: string): LoanYearRow[] {
 }
 export const centsText = (cents: number | null): string => (cents === null ? 'nicht eingetragen' : fmtEuro(cents))
 export const APPROXIMATE_TEXT = 'Näherung: Die Aufteilung hat sich in diesem Jahr geändert. Zinsen und Tilgung sind nach Tagen geteilt, denn die Bank nennt nur die Summe des Jahres.'
-
-// Eine steigende Restschuld ohne eigenes Darlehen für die Aufstockung ist meist ein Zahlendreher; genannt, nie gesperrt.
-export function risingBalances(loan: Pick<Loan, 'years'>): string[] {
-  const known = [...loan.years].filter((y) => y.balanceCents !== null).sort((a, b) => a.year - b.year)
-  return known.flatMap((y, i) => {
-    const before = known[i - 1]
-    return before && (y.balanceCents as number) > (before.balanceCents as number)
-      ? [`Die Restschuld steigt von ${fmtEuro(before.balanceCents as number)} (${before.year}) auf ${fmtEuro(y.balanceCents as number)} (${y.year}).`] : []
-  })
-}
 
 // ---------- Belege, die schon in Mietfuchs liegen ----------
 

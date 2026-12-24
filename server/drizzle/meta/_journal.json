@@ -1258,8 +1258,15 @@
     {
       "idx": 179,
       "version": "6",
-      "when": 1798100388170,
-      "tag": "0179_forderung_nummer",
+      "when": 1798094043894,
+      "tag": "0179_darlehen_erinnerung",
+      "breakpoints": true
+    },
+    {
+      "idx": 180,
+      "version": "6",
+      "when": 1798105575044,
+      "tag": "0180_forderung_nummer",
       "breakpoints": true
     }
   ]

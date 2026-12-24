@@ -1141,3 +1141,67 @@ test('#1220: zwei Raten einer Forderung in einem Auszug gehen beide an sie; beza
   assert.deepEqual(claims.map((c) => c.openCents), [0])
   assert.deepEqual((await transactions(s)).find((x) => x.bookingDate === '2026-03-30')?.suggestion?.target, { type: 'newPayment', kind: 'tenantClaim' })
 }))
+
+// Nachzügler 0.29.0: Eine ältere offene Zahlung über denselben Betrag belegt die Forderung nur, wenn keine spätere sie nennt.
+test('#1220: Wer die Forderung nennt, bekommt sie vor einer älteren Zahlung gleichen Betrags; nennen beide sie, sagt die zweite, dass sie vergeben ist', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2026-04')
+  const r = await json(s, 'POST', '/api/tenant-claims', { tenancyId: t.id, kind: 'damage', reason: 'Brandfleck', date: '2026-03-02', amountCents: 20000, taxable: false, note: null, damageId: null })
+  assert.equal(r.status, 201, await r.clone().text())
+  const purpose = 'Schaden: Brandfleck vom 02.03.2026, EG'
+  const [open] = await s.api<{ designation: string }[]>('/api/bank/tenant-claims')
+  const claim = { type: 'newPayment', kind: 'tenantClaim', designatedClaim: open?.designation }
+  const seen = async () => (await transactions(s)).sort((a, b) => (a.bookingDate < b.bookingDate ? -1 : 1)).map((x) => x.suggestion)
+
+  await importEntries(s, [{ date: '2026-03-10', cents: 20000, purpose: 'Überweisung' }])
+  assert.deepEqual((await seen())[0]?.target, claim)
+  await importEntries(s, [{ date: '2026-03-20', cents: 20000, purpose }])
+  const [older, naming] = await seen()
+  assert.deepEqual(naming?.target, claim)
+  assert.match(naming?.reason ?? '', /nennt die Forderung .* und der Betrag passt/)
+  assert.notDeepEqual(older?.target, claim)
+
+  await importEntries(s, [{ date: '2026-03-25', cents: 20000, purpose }])
+  const third = (await seen())[2]
+  assert.deepEqual(third?.target, { type: 'newPayment', kind: 'tenantClaim' })
+  assert.match(third?.reason ?? '', /dafür ist schon eine andere Zahlung vorgeschlagen/)
+  await book(s, asSuggested((await transactions(s)).filter((x) => x.bookingDate === '2026-03-20')))
+  const left = (await transactions(s)).find((x) => x.bookingDate === '2026-03-25')
+  assert.match(left?.suggestion?.reason ?? '', /auf die nichts mehr offen ist/)
+}))
+
+// Durchsicht #1260: Der Vorlauf der genannten Forderungen hält kein Geld für einen Umsatz frei, der mit einer erfassten Zahlung verknüpft wird.
+test('Belegt eine Zahlung die Forderung am Ende nicht, bekommt sie die nächste, die sie nennt', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2026-04')
+  assert.equal((await json(s, 'POST', '/api/tenant-claims', { tenancyId: t.id, kind: 'damage', reason: 'Brandfleck', date: '2026-03-02', amountCents: 40000, taxable: false, note: null, damageId: null })).status, 201)
+  const [claim] = await s.api<{ designation: string }[]>('/api/bank/tenant-claims')
+  for (const date of ['2026-03-10', '2026-03-12']) {
+    const r = await json(s, 'POST', '/api/payments', { tenancyId: t.id, date, amountCents: 10000, kind: 'tenantClaim', designatedClaim: claim?.designation })
+    assert.ok(r.ok, await r.clone().text())
+  }
+  const purpose = 'Schaden: Brandfleck vom 02.03.2026, EG'
+  await importEntries(s, [{ date: '2026-03-10', cents: 10000, purpose }, { date: '2026-03-11', cents: 10000, purpose }, { date: '2026-03-20', cents: 20000, purpose }])
+  const seen = await transactions(s)
+  assert.deepEqual(seen.map((x) => x.suggestion?.target.type), ['existingPayment', 'existingPayment', 'newPayment'])
+  assert.deepEqual(seen[2]?.suggestion?.target, { type: 'newPayment', kind: 'tenantClaim', designatedClaim: claim?.designation })
+}))
+
+// #1250: Die Nummer aus „Nächste Nummer“ nennt die Forderung auch allein und geht im Vorlauf ebenso vor; eine fremde Nummer nie.
+test('#1250: Wer nur die Nummer der Forderung nennt, bekommt sie vor einer älteren Zahlung gleichen Betrags', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2026-04')
+  const r = await json(s, 'POST', '/api/tenant-claims', { tenancyId: t.id, kind: 'damage', reason: 'Brandfleck', date: '2026-03-02', amountCents: 20000, taxable: false, note: null, damageId: null, number: 'F-20260302-101500' })
+  assert.equal(r.status, 201, await r.clone().text())
+  const created = await r.json() as { id: string }
+  const [open] = await s.api<{ designation: string }[]>('/api/bank/tenant-claims')
+  const claim = { type: 'newPayment', kind: 'tenantClaim', designatedClaim: open?.designation }
+  await importEntries(s, [{ date: '2026-03-10', cents: 20000, purpose: 'Überweisung' }, { date: '2026-03-20', cents: 20000, purpose: 'F-20260302-101500' }])
+  const targets = async () => (await transactions(s)).sort((a, b) => (a.bookingDate < b.bookingDate ? -1 : 1)).map((x) => x.suggestion?.target)
+  const [older, naming] = await targets()
+  assert.deepEqual(naming, claim)
+  assert.notDeepEqual(older, claim)
+  // Dieselbe Zahlung ohne passende Nummer an der Forderung: Nun trifft die ältere am Betrag
+  assert.ok((await json(s, 'PUT', `/api/tenant-claims/${created.id}`, { number: '12', previousNumber: 'F-20260302-101500' })).ok)
+  assert.deepEqual((await targets())[0], claim)
+}))
