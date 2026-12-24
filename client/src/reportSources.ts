@@ -7,7 +7,7 @@ import { localToday } from './periodForm'
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
 // zusammen addiert werden. `each`: Ein Vergleich nennt sie je Spalte und addiert keine mit einer anderen.
 export type ReportCounts = 'calendar' | 'period' | 'day' | 'each'
-export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit' | 'depositHeld' | 'depositStatus' | 'depositForm' | 'item' | 'age' | 'meter'
+export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit' | 'depositHeld' | 'depositStatus' | 'depositForm' | 'item' | 'age' | 'meter' | 'meterPlace'
 export type GroupingId = 'none' | 'property' | 'category' | 'status' | 'unit' | 'tenant' | 'kind'
 export type ReportScope = {
   counts: ReportCounts
@@ -81,6 +81,8 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
   },
   // #1147: aus den Ablesungen, je Objekt sein Abrechnungszeitraum
   consumption: { counts: 'period', time: 'year', dims: ['meter', 'usage', 'area'], groupings: ['property'], filterFrom: 'meter' },
+  // #1262: zuerst je Zählerart eine Tabelle über alle Objekte, denn gemeldet wird je Sparte
+  meters: { counts: 'day', time: 'none', dims: ['meter', 'meterPlace', 'usage', 'area'], groupings: ['property'], ungrouped: true, filterFrom: 'meterPlace' },
   // Kein Merkmal: Gefiltert wird im Bericht hinter jeder Spalte
   comparison: {
     counts: 'each', time: 'year', dims: [], groupings: [], compares: true, start: 'lastYear', span: { back: 20, ahead: 0 },

@@ -2,7 +2,8 @@
 // darin steht, entscheidet die Seite (etwa maintenanceList.ts, #1125) oder die Beschreibung der Liste (`listPlan` in
 // listExport.ts, #1140). Ein Zeilenumbruch in einer Zelle beginnt eine neue Zeile.
 // `wraps`: eine Zahlenspalte, deren Zelle auch Worte trägt (Müllmeldung: „0 selbst, nicht gezählt“) und deshalb umbricht
-export type PrintColumn = { label: string; num?: true; wraps?: true }
+// `fill`: leere Spalte zum Eintragen von Hand, breit und hoch genug dafür (#1262)
+export type PrintColumn = { label: string; num?: true; wraps?: true; fill?: true }
 export type PrintRows = readonly (readonly string[])[]
 // Ein Teil mit eigener Überschrift, darin Gruppen mit Kopfzeile (`head`, null: ohne). Berichte (#1144): `columns` eigene
 // Spalten dieses Teils statt der des Blatts, `foot` eine Summenzeile unter der Gruppe, je Spalte eine Zelle, `strong` die Nummern
