@@ -17,6 +17,7 @@ import { contextDateOf } from '../documentBatch'
 import { damageSubjectOptions, documentKindFor, equipmentSubjectOptions, subjectOptions, workSubjectOptions } from '../documentForm'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
+import ContractorLetterDrawer from '../components/ContractorLetterDrawer'
 import EmptyState from '../components/EmptyState'
 import EquipmentDrawer from '../components/EquipmentDrawer'
 import { useConfirm, useToast } from '../components/feedback'
@@ -37,7 +38,7 @@ import OpenRequestsCard from '../components/OpenRequestsCard'
 import { ifUnchanged } from '../staleRecord'
 import type { DamageAction } from '../damageForm'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
-import { METER_TYPE_LABELS, type Tenancy, type Unit } from '../types'
+import { METER_TYPE_LABELS, type Settings, type Tenancy, type Unit } from '../types'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import { flushSync } from 'react-dom'
@@ -76,6 +77,7 @@ type Editing =
   | { kind: 'edit'; eq: Equipment; removeOn?: string }
   | { kind: 'renew'; eq: Equipment }
   | { kind: 'smoke' }
+  | { kind: 'letter'; name: string; work: WorkEntry | null }
   | { kind: 'work'; work: WorkEntry | null; preset?: WorkPreset }
   | { kind: 'document'; subject: string; duty?: boolean }
   | { kind: 'damage'; damage: Damage | null; as?: DamageKind }
@@ -85,9 +87,11 @@ const DEVICES_TITLE = 'Ausstattung in Haus und Wohnungen'
 
 type RowAction = 'work' | 'document' | 'renew' | 'remove'
 
-export default function Wartung({ units, tenancies, plants, focus, onFocusDone, onNavigate, onInvoice, onOpenClaim }: {
+export default function Wartung({ units, tenancies, settings = null, plants, focus, onFocusDone, onNavigate, onInvoice, onOpenClaim }: {
   units: Unit[] | null
   tenancies: Tenancy[] | null
+  // Für den Briefkopf (#1228); ohne fehlt „Brief schreiben“
+  settings?: Settings | null
   plants?: readonly HeatingPlant[]
   focus?: JumpTarget | null
   onFocusDone?: () => void
@@ -400,7 +404,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
         </LoadGate>
       </TabPanel>
       <TabPanel idPrefix="wartung" id="dienstleister" value={view} keepMounted>
-        <WartungDienstleister newContractor={newContractor} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()} />
+        <WartungDienstleister newContractor={newContractor} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()}
+          {...(settings ? { onLetter: (name: string) => setEditing({ kind: 'letter', name, work: null }) } : {})} />
       </TabPanel>
       <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>
       <LoadGate state={state} retry={retry} what="die Ausstattung">
@@ -497,9 +502,13 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       {editing?.kind === 'renew' && (
         <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
       )}
+      {editing?.kind === 'letter' && settings && (
+        <ContractorLetterDrawer name={editing.name} work={editing.work} units={ownUnits} property={property} settings={settings} onClose={() => setEditing(null)} />
+      )}
       {editing?.kind === 'work' && (
         <WorkDrawer key={editing.work?.id ?? 'new'} propertyId={propertyId} work={editing.work} preset={editing.preset} units={ownUnits} equipment={all}
           costItems={costItems} damages={damages} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
+          {...(settings ? { onLetter: (work: WorkEntry) => { void reload(); setEditing({ kind: 'letter', name: work.contractor ?? '', work }) } } : {})}
           onInvoice={onInvoice ? (work, refund) => {
             // Erst schließen (gespeichert ist schon), sonst fragte der Sprung „Ungespeicherte Änderungen verwerfen?“ (Browserprüfung)
             flushSync(() => setEditing(null))

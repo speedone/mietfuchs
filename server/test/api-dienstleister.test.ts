@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Contractor, ContractorList, CostItem, Damage, Property, WorkEntry } from '../../shared/types.ts'
+import type { Contractor, ContractorList, CostItem, Damage, Property, StoredDocument, WorkEntry } from '../../shared/types.ts'
 import type { SearchResponse } from '../../shared/search.ts'
 import { errorFrom, startServerIn, type Server } from '../testing/api.ts'
 
@@ -48,6 +48,29 @@ test('#901 Dienstleister: nur der Name ist Pflicht, Vorschläge aus dem Bestand,
     assert.equal((await send(s, 'DELETE', `/api/contractors/${c.id}`)).status, 200)
     assert.equal((await send(s, 'DELETE', `/api/contractors/${c.id}`)).status, 404)
     assert.equal((await s.api<WorkEntry[]>(`/api/works?property=${p.id}`))[0]?.contractor, 'Glaserei Klar GmbH')
+  } finally {
+    s.stop()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('#1228 der Brief an einen Dienstleister hängt an der Arbeit oder am Objekt und nennt im Titel, an wen', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, {})
+  try {
+    const p = await post<Property>(s, '/api/properties', { name: 'Haus', kind: 'mfh', address: '' })
+    const work = await post<WorkEntry>(s, `/api/works?property=${p.id}`, { kind: 'repair', doneOn: '2025-05-02', contractor: 'Glaserei Klar' })
+    const content = { head: { sender: 'Max', senderAddress: '', returnLine: '', recipient: ['Glaserei Klar'], info: [] }, subject: 'Reklamation', salutation: 'Guten Tag,', body: 'undicht.', greeting: 'Gruß', signature: 'Max' }
+    const letters = [{ workId: work.id, date: '2025-05-03', content }, { propertyId: p.id, date: '2025-05-03', content }]
+    const first = await post<{ documents: string[] }>(s, '/api/letters', { letters })
+    assert.deepEqual(await post<{ documents: string[] }>(s, '/api/letters', { letters }), first)
+    const docs = await s.api<StoredDocument[]>(`/api/documents?property=${p.id}`)
+    assert.deepEqual(first.documents.map((id) => docs.find((d) => d.id === id)).map((d) => [d?.workId, d?.propertyId, d?.tenancyId, d?.title, d?.inTaxZip]), [
+      [work.id, p.id, null, 'Brief an Glaserei Klar: Reklamation', false], [null, p.id, null, 'Brief an Glaserei Klar: Reklamation', false],
+    ])
+    // Genau ein Bezug
+    assert.equal((await send(s, 'POST', '/api/letters', { letters: [{ workId: work.id, propertyId: p.id, date: '2025-05-03', content }] })).status, 400)
+    assert.deepEqual(await s.api(`/api/works/${work.id}/invoice-numbers`), [])
   } finally {
     s.stop()
     fs.rmSync(dataDir, { recursive: true, force: true })

@@ -1,7 +1,7 @@
 // Dienstleister (#901) lesen und schreiben. Arbeiten, Schäden und Meldungen nennen den Namen als Text; ein neuer Name zieht
 // dort mit, im selben Schreibvorgang, damit die Angaben weiter gefunden werden. Der Rechnungssteller an der Kostenposition
 // bleibt, wie er auf der Rechnung steht: An ihm hängt die Prüfung auf doppelte Rechnungen.
-import { eq, isNotNull } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 import { compareName } from '../../../shared/compareName.ts'
 import { CONTRACTOR_FIELDS, contractorKey, contractorNamed, contractorNameText, contractorProblem, type ContractorInput } from '../../../shared/contractors.ts'
 import { hasInvisible, REPORT_VIEW_NAME_INVISIBLE } from '../../../shared/reportViews.ts'
@@ -9,7 +9,7 @@ import type { Contractor, ContractorList } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
 import { DamageError } from './damages.ts'
 import { requireUnchanged } from './repository.ts'
-import { contractors, costItems, damages, works } from './schema.ts'
+import { assessments, contractors, costItems, damages, workCostItems, works } from './schema.ts'
 
 export const NO_CONTRACTOR = 'Diesen Dienstleister gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
 
@@ -33,6 +33,14 @@ export async function readContractorList(db: Executor): Promise<ContractorList> 
     suggestions.push(contractorNameText(name ?? ''))
   }
   return { contractors: list, suggestions: suggestions.sort(compareName) }
+}
+
+// Die Nummern der E-Rechnungen, die über ihre Kosten an der Arbeit hängen (#1228, Platzhalter `{Rechnung}`).
+export async function invoiceNumbersOfWork(db: Executor, workId: string): Promise<string[]> {
+  const rows = await db.selectDistinct({ number: assessments.invoiceNumber }).from(workCostItems)
+    .innerJoin(costItems, eq(workCostItems.costItemId, costItems.id)).innerJoin(assessments, eq(assessments.file, costItems.invoiceFile))
+    .where(and(eq(workCostItems.workId, workId), isNotNull(assessments.invoiceNumber)))
+  return rows.flatMap((r) => (r.number ? [r.number] : [])).sort(compareName)
 }
 
 async function prepare(db: Executor, body: Body, current: Contractor | null): Promise<ContractorInput> {

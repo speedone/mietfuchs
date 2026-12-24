@@ -31,7 +31,30 @@ export const TENANT_LETTER_SET: LetterTextSet<FreeLetterBlock, TenantLetterField
   required: ['subject', 'salutation', 'body', 'greeting'],
   defaults: EMPTY_FREE_LETTER,
 }
-export const freeLetterSet = (_audience: FreeLetterAudience): LetterTextSet<FreeLetterBlock, string> => TENANT_LETTER_SET as LetterTextSet<FreeLetterBlock, string>
+// An einen Dienstleister (#1228). Die Angaben zur Arbeit gibt es nur aus einer Arbeit heraus; sonst nennt das Fenster sie als
+// fehlend. **Kein Platzhalter nennt den Mieter**: Der Dienstleister braucht Ort und Arbeit, nicht, wer dort wohnt.
+export type ContractorLetterField = 'Anrede' | 'Firma' | 'Ansprechpartner' | 'Kundennummer' | 'Datum' | 'Arbeit' | 'ArbeitAm' | 'Ort' | 'Beschreibung' | 'Rechnung'
+export const CONTRACTOR_LETTER_SET: LetterTextSet<FreeLetterBlock, ContractorLetterField> = {
+  blocks: BLOCKS,
+  fields: [
+    { id: 'Anrede', label: '„Guten Tag {Ansprechpartner},“, ohne ihn „Guten Tag,“', example: 'Guten Tag Frau Rohr,', only: ['salutation'] },
+    { id: 'Firma', label: 'Name des Dienstleisters', example: 'Sanitär Muster GmbH' },
+    { id: 'Ansprechpartner', label: 'Ansprechpartner beim Dienstleister', example: 'Frau Rohr' },
+    { id: 'Kundennummer', label: 'Ihre Kundennummer dort', example: 'K-1042' },
+    { id: 'Datum', label: 'Datum des Briefs', example: '30.12.2026' },
+    { id: 'Arbeit', label: 'Aus der Arbeit: Art', example: 'Reparatur' },
+    { id: 'ArbeitAm', label: 'Aus der Arbeit: Tag', example: '02.12.2026' },
+    { id: 'Ort', label: 'Aus der Arbeit: Wohnung und Anschrift', example: 'EG links, Lindenweg 12, 12345 Musterstadt' },
+    { id: 'Beschreibung', label: 'Aus der Arbeit: was gemacht wurde', example: 'Siphon im Bad getauscht' },
+    { id: 'Rechnung', label: 'Aus der Arbeit: Nummer der verknüpften E-Rechnung', example: 'R-2026-118' },
+  ],
+  required: ['subject', 'salutation', 'body', 'greeting'],
+  defaults: EMPTY_FREE_LETTER,
+}
+// Beginnt ein Brief aus einer Arbeit heraus: nur der Betreff, den Text schreibt der Vermieter selbst.
+export const WORK_LETTER: FreeLetterTexts = { ...EMPTY_FREE_LETTER, subject: '{Arbeit} vom {ArbeitAm}, {Ort}' }
+export const freeLetterSet = (audience: FreeLetterAudience): LetterTextSet<FreeLetterBlock, string> =>
+  (audience === 'contractor' ? CONTRACTOR_LETTER_SET : TENANT_LETTER_SET) as LetterTextSet<FreeLetterBlock, string>
 
 // ---------- Vorlage ----------
 
@@ -89,7 +112,15 @@ export function parseFreeLetterContent(input: unknown): FreeLetterContent | null
   }
 }
 
-export type LetterToFile = { tenancyId: string; date: string; content: FreeLetterContent }
+// Woran der Brief in den Unterlagen hängt: am Mietverhältnis, an der Arbeit oder, an einen Dienstleister ohne Arbeit, am Objekt
+export type LetterSubject = { tenancyId: string } | { workId: string } | { propertyId: string }
+function subjectOf(row: Record<string, unknown>): LetterSubject | null {
+  const id = (k: string): string | null => (typeof row[k] === 'string' && row[k] !== '' ? row[k] : null)
+  const [tenancyId, workId, propertyId] = [id('tenancyId'), id('workId'), id('propertyId')]
+  if ([tenancyId, workId, propertyId].filter((x) => x !== null).length !== 1) return null
+  return tenancyId !== null ? { tenancyId } : workId !== null ? { workId } : propertyId !== null ? { propertyId } : null
+}
+export type LetterToFile = { subject: LetterSubject; date: string; content: FreeLetterContent }
 export function parseLettersToFile(input: unknown): LetterToFile[] | null {
   const letters = record(input)?.letters
   if (!Array.isArray(letters) || letters.length === 0 || letters.length > FREE_LETTER_MAX) return null
@@ -97,8 +128,9 @@ export function parseLettersToFile(input: unknown): LetterToFile[] | null {
   for (const l of letters) {
     const row = record(l)
     const content = parseFreeLetterContent(row?.content)
-    if (!row || !content || typeof row.tenancyId !== 'string' || row.tenancyId === '' || !isDay(row.date)) return null
-    out.push({ tenancyId: row.tenancyId, date: row.date, content })
+    const subject = row ? subjectOf(row) : null
+    if (!row || !content || !subject || !isDay(row.date)) return null
+    out.push({ subject, date: row.date, content })
   }
   return out
 }

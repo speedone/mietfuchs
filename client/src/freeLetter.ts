@@ -1,12 +1,14 @@
 // Freie Briefe (#1226), ohne DOM: aus den Texten mit Platzhaltern und einem Empfänger wird der fertige Brief. Briefkopf,
 // Anschrift und Anrede wie bei den übrigen Schreiben (`frameOf`, rentLetter.ts). Was einem Empfänger fehlt, sagt das Fenster
 // vor dem Druck (`letterGaps`); ein leerer Platzhalter druckt nie stillschweigend nichts.
-import { EMPTY_FREE_LETTER, freeLetterSet } from '../../shared/freeLetter.ts'
-import { entranceOf, unitAddress, type EffectiveLandlord, type EntranceUnit } from '../../shared/landlord.ts'
+import { EMPTY_FREE_LETTER, freeLetterSet, type LetterSubject } from '../../shared/freeLetter.ts'
+import { entranceOf, recipientLines, returnLine, unitAddress, type EffectiveLandlord, type EntranceUnit } from '../../shared/landlord.ts'
 import { normalizeText, resolveText, textProblems } from '../../shared/letterTextSet.ts'
-import type { FreeLetterAudience, FreeLetterBlock, FreeLetterContent, FreeLetterTexts } from '../../shared/types.ts'
+import type { Contractor, FreeLetterAudience, FreeLetterBlock, FreeLetterContent, FreeLetterTexts, WorkEntry } from '../../shared/types.ts'
+import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { fmtDate } from './api'
 import type { Problem } from './formProblems'
+import { infoRows } from './letterView'
 import { frameOf } from './rentLetter'
 import { formerAddressText } from './settlementReminder'
 import type { Property, Tenancy } from './types'
@@ -17,7 +19,8 @@ export const FREE_LETTER_UNCHECKED = 'Mietfuchs prüft den Inhalt Ihres Briefs n
 export type LetterRecipient = {
   key: string
   propertyId: string | null
-  tenancyId: string
+  // Woran er in den Unterlagen hängt; ohne Objekt lässt er sich nicht ablegen
+  subject: LetterSubject | null
   name: string
   unitName: string
   // Was die Platzhalter einsetzen; ein leerer Wert fehlt und wird genannt
@@ -40,13 +43,51 @@ export function tenantRecipient({ tenancy, unit, units, property, landlord, toda
   const unitName = unit && unit.name.trim() !== '-' ? unit.name.trim() : ''
   const former = formerAddressText(tenancy, unitName, today)
   return {
-    key: tenancy.id, propertyId: property?.id ?? null, tenancyId: tenancy.id, name: tenancy.tenantName, unitName,
+    key: tenancy.id, propertyId: property?.id ?? null, subject: { tenancyId: tenancy.id }, name: tenancy.tenantName, unitName,
     values: {
       Anrede: frame.salutation, Name: tenancy.tenantName, Wohnung: unitName,
       Objekt: unitAddress(entranceOf(unit, units), property) || (property?.name ?? '').trim(), Datum: fmtDate(today),
     },
     head: frame.head, signature: frame.signature,
     gaps: frame.head.recipient.length < 2 ? ['Es ist keine Anschrift eingetragen; im Brief steht nur der Name.'] : former ? [former] : [],
+  }
+}
+
+// Ein Dienstleister (#1228), mit `work` aus einer Arbeit heraus. Der Brief bekommt nichts über den Mieter zu sehen: Von Wohnung
+// und Arbeit gehen nur Name, Anschrift, Tag, Art und Beschreibung hinein. Steht er nicht im Verzeichnis, fehlt die Anschrift.
+export function contractorRecipient({ contractor, work, unit, units, property, landlord, invoiceNumbers, today }: {
+  contractor: Pick<Contractor, 'name'> & Partial<Contractor>
+  work: Pick<WorkEntry, 'id' | 'kind' | 'doneOn' | 'description'> | null
+  unit: (EntranceUnit & { name: string }) | null
+  units: readonly EntranceUnit[]
+  property: Pick<Property, 'id' | 'name' | 'address'> | null
+  landlord: EffectiveLandlord
+  invoiceNumbers: readonly string[]
+  today: string
+}): LetterRecipient {
+  const person = (contractor.contactPerson ?? '').trim()
+  const number = (contractor.customerNumber ?? '').trim()
+  const name = landlord.landlordName.trim()
+  const back = returnLine(landlord, property)
+  const [firm = contractor.name, ...address] = recipientLines(contractor.name, contractor.address ? { correspondenceAddress: contractor.address } : null, null)
+  const rows = infoRows({ name, returnLine: back, address: landlord.landlordAddress, contact: landlord.landlordContact }, fmtDate(today))
+  const unitName = unit && unit.name.trim() !== '-' ? unit.name.trim() : ''
+  const place = unitAddress(entranceOf(unit, units), property) || (property?.name ?? '').trim()
+  return {
+    key: contractor.id ?? contractor.name, propertyId: property?.id ?? null, name: contractor.name, unitName: '',
+    subject: work ? { workId: work.id } : property ? { propertyId: property.id } : null,
+    values: {
+      Anrede: person ? `Guten Tag ${person},` : 'Guten Tag,', Firma: contractor.name, Ansprechpartner: person, Kundennummer: number, Datum: fmtDate(today),
+      Arbeit: work ? WORK_KIND_LABELS[work.kind] : '', ArbeitAm: work ? fmtDate(work.doneOn) : '', Ort: work ? [unitName, place].filter(Boolean).join(', ') : '',
+      Beschreibung: (work?.description ?? '').trim(), Rechnung: invoiceNumbers.join(', '),
+    },
+    head: {
+      sender: name, senderAddress: landlord.landlordAddress, returnLine: back, recipient: [firm, ...(person ? [person] : []), ...address],
+      // Vor dem Datum, das die Reihe schließt
+      info: number ? [...rows.slice(0, -1), { label: 'Kundennummer', value: number }, ...rows.slice(-1)] : rows,
+    },
+    signature: name,
+    gaps: address.length === 0 ? ['Es ist keine Anschrift eingetragen; im Brief steht nur der Name. Sie tragen sie im Reiter „Dienstleister“ ein.'] : [],
   }
 }
 

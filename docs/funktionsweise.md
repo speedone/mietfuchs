@@ -634,7 +634,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Name. „Schon erfasst“ nennt die Namen, die an Arbeiten, Schäden und Kosten schon stehen, zum Übernehmen. An „Ausgeführt von“
    und „Beauftragt“ schlägt Mietfuchs beide vor, du kannst dort aber weiter jeden Namen eintippen. Änderst du den Namen eines
    Dienstleisters, zieht er in Arbeiten, Schäden und Meldungen mit; der Rechnungssteller an den Kosten bleibt, wie er auf der
-   Rechnung steht.
+   Rechnung steht. **„Brief schreiben …“** ([#1228](https://github.com/speedone/mietfuchs/issues/1228)) steht am Dienstleister und an
+   der Arbeit, etwa für eine Reklamation: ein freier Brief mit deinem Briefkopf, seiner Anschrift und deiner Kundennummer. Aus einer
+   Arbeit heraus setzt du mit `{Arbeit}`, `{ArbeitAm}`, `{Ort}`, `{Beschreibung}` und `{Rechnung}` ein, worum es geht; über den Mieter
+   steht nichts darin, es sei denn, du schreibst es selbst. Fristen und Rechtsfolgen nennt Mietfuchs nicht.
    Der Bericht „Kosten je Wohnung“ (Seite „Berichte“, Knopf „Kosten je Wohnung“ im Reiter „Erledigt &
    Schäden“) zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen

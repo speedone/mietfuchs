@@ -32,13 +32,15 @@ const SPEC: TableSpec<Contractor> = {
   ],
 }
 
-export default function WartungDienstleister({ newContractor, jump, onJumped, onChanged }: {
+export default function WartungDienstleister({ newContractor, jump, onJumped, onChanged, onLetter }: {
   // Zählt „+ Dienstleister anlegen“ im Seitenkopf
   newContractor: number
   jump: string | null
   onJumped: () => void
   // Ein neuer Name steht auch an Arbeiten und Schäden
   onChanged: () => void
+  // „Brief schreiben“ (#1228)
+  onLetter?: (name: string) => void
 }) {
   const [list, setList] = useState<ContractorList | null>(null)
   const [editing, setEditing] = useState<{ contractor: Contractor | null; name?: string } | null>(null)
@@ -90,7 +92,10 @@ export default function WartungDienstleister({ newContractor, jump, onJumped, on
                         <td data-label="Gewerk">{c.trade ?? '-'}</td>
                         <td data-label="Ansprechpartner">{c.contactPerson ?? '-'}</td>
                         <td data-label="Erreichbar">{contactParts(c).length > 0 ? <ContractorContact contractor={c} /> : '-'}{c.address && <p className="muted m-0">{c.address}</p>}</td>
-                        <td><button type="button" className="btn small secondary" onClick={() => { view.pin(c.id); setEditing({ contractor: c }) }}>✎ Bearbeiten<span className="sr-only">{`: ${c.name}`}</span></button></td>
+                        <td>
+                          <button type="button" className="btn small secondary" onClick={() => { view.pin(c.id); setEditing({ contractor: c }) }}>✎ Bearbeiten<span className="sr-only">{`: ${c.name}`}</span></button>{' '}
+                          {onLetter && <button type="button" className="btn small secondary" onClick={() => { view.pin(c.id); onLetter(c.name) }}>Brief schreiben …<span className="sr-only">{` an ${c.name}`}</span></button>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

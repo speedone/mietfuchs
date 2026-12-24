@@ -162,7 +162,7 @@ import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { fileLetters, insertFreeLetterTemplate, listFreeLetterTemplates, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
-import { insertContractor, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor } from './db/contractors.ts'
+import { insertContractor, invoiceNumbersOfWork, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor } from './db/contractors.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -2780,6 +2780,9 @@ app.put('/api/contractors/:id', async (req, res) => {
   const updated = await writeData((db) => db.transaction((tx) => updateContractor(tx, req.params.id, bodyObject(req))))
   if (!updated) return res.status(404).json({ error: NO_CONTRACTOR })
   res.json(updated)
+})
+app.get('/api/works/:id/invoice-numbers', async (req, res) => {
+  res.json(await readData((db) => invoiceNumbersOfWork(db, req.params.id)))
 })
 app.delete('/api/contractors/:id', async (req, res) => {
   const removed = await writeData((db) => removeContractor(db, req.params.id))

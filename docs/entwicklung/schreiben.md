@@ -369,6 +369,11 @@ zwei. „Ganzes Objekt“ wählt die laufenden vor; eine Garage, ein Stellplatz 
 gleichen Namens im Objekt schon einen Brief bekommt. Zwei Wohnungen mit gleichem Namen bekommen beide Post: Ob es derselbe Mensch
 ist, weiß Mietfuchs nicht, und ein fehlender Brief wiegt schwerer als ein doppelter.
 
+**An einen Dienstleister (#1228)**, `contractorRecipient` in [freeLetter.ts](../../client/src/freeLetter.ts): dasselbe Fenster mit eigenen
+Platzhaltern und eigenen Vorlagen (`audience`). Kein Platzhalter nennt den Mieter, und unter „Womit beginnen?“ stehen nur Briefe ohne
+Mietverhältnis; die Beschreibung der Arbeit ist freier Text und geht nur hinein, wenn der Vermieter sie einsetzt. Abgelegt wird an der
+Arbeit, ohne sie am gewählten Objekt, denn ein Dokument gehört immer zu einem Objekt.
+
 ## IBAN (#279)
 
 Die Prüfung nach ISO 13616 steht einmal in [shared/iban.ts](../../shared/iban.ts). Geprüft wird nur

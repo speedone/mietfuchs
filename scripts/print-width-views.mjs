@@ -571,6 +571,25 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'brief-dienstleister',
+    label: 'Freier Brief an einen Dienstleister (Ausstattung & Wartung, #1228)',
+    async setup(api) {
+      await api.post('/api/contractors', { name: `Haustechnik ${LONG_WORD}`, address: 'Werkstraße 7, 12345 Musterstadt', customerNumber: 'K-1042' })
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Ausstattung & Wartung')
+      await openTab(page, 'Dienstleister')
+      await clickButton(page.locator('tr', { hasText: 'Haustechnik' }), 'Brief schreiben', 'Knopf „Brief schreiben …“')
+      const window = await drawer(page, 'Brief schreiben: Haustechnik')
+      await window.getByRole('textbox', { name: /^Betreff/ }).fill(`Reklamation ${LONG_WORD}`)
+      await window.getByRole('textbox', { name: /^Text/ }).fill(`{Firma}, {Kundennummer}: ${LONG_WORD}`)
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Brief')
+      await attached(page.locator('.rent-letter-print .letter'), 'freier Brief im Dokument')
+    },
+  },
+  {
     name: 'mieterhoehung',
     label: 'Mieterhöhung, Schreiben mit Vergleichswohnungen (Stammdaten)',
     // Familie Yilmaz am Lindenweg: Miete nach Vertrag, ein Entwurf mit drei Vergleichswohnungen; die Anschrift der ersten

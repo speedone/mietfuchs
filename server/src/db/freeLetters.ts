@@ -1,6 +1,6 @@
 // Freie Briefe (#1226): Vorlagen (`free_letter_templates`, für alle Objekte) und abgelegte Briefe (`filed_letters`, je einer zu
 // einem Eintrag „von Mietfuchs“ in den Unterlagen). Geprüft wird in shared/freeLetter.ts.
-import { and, eq } from 'drizzle-orm'
+import { and, eq, like } from 'drizzle-orm'
 import { compareName } from '../../../shared/compareName.ts'
 import { FREE_LETTER_TARGET, parseFreeLetterTemplate, parseLettersToFile, type FreeLetterTemplateInput } from '../../../shared/freeLetter.ts'
 import { hasInvisible, REPORT_VIEW_NAME_INVISIBLE, viewWithName } from '../../../shared/reportViews.ts'
@@ -43,18 +43,20 @@ export async function removeFreeLetterTemplate(db: Executor, id: string): Promis
   return (await db.delete(freeLetterTemplates).where(eq(freeLetterTemplates.id, id)).returning({ id: freeLetterTemplates.id })).length > 0
 }
 
-// Legt je Brief einen Eintrag an. Derselbe Brief desselben Tages (ein zweiter Druck) bleibt ein Eintrag.
+// Legt je Brief einen Eintrag an; der an einen Dienstleister nennt im Titel, an wen. Derselbe Brief desselben Tages (ein zweiter Druck) bleibt ein Eintrag.
 export async function fileLetters(db: Executor, body: Record<string, unknown>, at: string): Promise<string[]> {
   const letters = parseLettersToFile(body)
   if (!letters) throw new DocumentError(400, 'Der Brief ist unvollständig oder zu lang und wurde nicht abgelegt.')
   const ids: string[] = []
-  for (const { tenancyId, date, content } of letters) {
+  for (const { subject, date, content } of letters) {
+    const tenant = 'tenancyId' in subject
+    const refId = tenant ? subject.tenancyId : 'workId' in subject ? subject.workId : subject.propertyId
     const text = JSON.stringify(content)
     const filed = await db.select({ id: documents.id, content: filedLetters.content }).from(filedLetters)
-      .innerJoin(documents, eq(filedLetters.documentId, documents.id)).where(and(eq(documents.tenancyId, tenancyId), eq(documents.date, date)))
+      .innerJoin(documents, eq(filedLetters.documentId, documents.id)).where(and(like(documents.generatedRef, `schreiben:${refId}:%`), eq(documents.date, date)))
     const same = filed.find((f) => JSON.stringify(f.content) === text)
     if (same) { ids.push(same.id); continue }
-    const doc = await fileGenerated(db, { kind: 'schreiben', refId: tenancyId, at, tenancyId, date, title: `Brief: ${content.subject.replace(/\s+/g, ' ').trim()}`, target: FREE_LETTER_TARGET, inTaxZip: false })
+    const doc = await fileGenerated(db, { kind: 'schreiben', refId, at, ...subject, date, title: `${tenant ? 'Brief' : `Brief an ${content.head.recipient[0] ?? ''}`}: ${content.subject.replace(/\s+/g, ' ').trim()}`, target: FREE_LETTER_TARGET, inTaxZip: false })
     await db.insert(filedLetters).values({ documentId: doc.id, content })
     ids.push(doc.id)
   }

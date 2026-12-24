@@ -22,8 +22,10 @@ import { NoticeBox } from './Notice'
 import PrintButtons, { PdfProgress } from './PrintButtons'
 import { RentLetterBody } from './RentLetter'
 
-export default function FreeLetterDrawer({ audience = 'tenant', title, subtitle, recipients, propertyName, filed = [], fileLabel, picker = null, pickerValue = null, noRecipient = 'Wählen Sie mindestens einen Empfänger.', onClose }: {
+export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_FREE_LETTER, title, subtitle, recipients, propertyName, filed = [], fileLabel, picker = null, pickerValue = null, noRecipient = 'Wählen Sie mindestens einen Empfänger.', onClose }: {
   audience?: FreeLetterAudience
+  // Womit ein leerer Brief beginnt (aus einer Arbeit heraus der Betreff)
+  initial?: FreeLetterTexts
   title: string
   subtitle?: string
   recipients: readonly LetterRecipient[]
@@ -44,9 +46,9 @@ export default function FreeLetterDrawer({ audience = 'tenant', title, subtitle,
   const [templates, setTemplates] = useState<FreeLetterTemplate[] | null>(null)
   const [loadError, setLoadError] = useState('')
   const [source, setSource] = useState('')
-  const [texts, setTexts] = useState<FreeLetterTexts>(EMPTY_FREE_LETTER)
+  const [texts, setTexts] = useState<FreeLetterTexts>(initial)
   // Was schon irgendwo liegt (Vorlage, Unterlagen) oder unverändert daraus kommt: Schließen fragt dann nicht
-  const [kept, setKept] = useState<FreeLetterTexts>(EMPTY_FREE_LETTER)
+  const [kept, setKept] = useState<FreeLetterTexts>(initial)
   const [name, setName] = useState('')
   const [file, setFile] = useState(true)
   const [previewKey, setPreviewKey] = useState<string | null>(null)
@@ -75,6 +77,7 @@ export default function FreeLetterDrawer({ audience = 'tenant', title, subtitle,
   const busy = working.busy || saving
   const blocked = recipients.length === 0 ? noRecipient : !designs.ready ? 'Logo und Briefpapier werden geladen …' : null
   const changed = !sameTexts(texts, kept)
+  const canFile = recipients.every((r) => r.subject !== null)
   const linesNote = browserLinesNote(pageEdges())
 
   function choose(next: string) {
@@ -82,7 +85,7 @@ export default function FreeLetterDrawer({ audience = 'tenant', title, subtitle,
       if (changed && !(await confirm({ title: 'Text ersetzen?', message: 'Ihr bisheriger Text ist nicht gespeichert und geht verloren.', confirmLabel: 'Ersetzen', danger: true }))) return
       try {
         const template = templates?.find((t) => `t:${t.id}` === next)
-        const from: FreeLetterTexts = template ?? (next.startsWith('d:') ? await api<FreeLetterContent>(`/api/documents/${encodeURIComponent(next.slice(2))}/letter`) : EMPTY_FREE_LETTER)
+        const from: FreeLetterTexts = template ?? (next.startsWith('d:') ? await api<FreeLetterContent>(`/api/documents/${encodeURIComponent(next.slice(2))}/letter`) : initial)
         setTexts(textsOf(from))
         setKept(textsOf(from))
         setSource(next)
@@ -138,9 +141,9 @@ export default function FreeLetterDrawer({ audience = 'tenant', title, subtitle,
       const problems = freeLetterProblems(audience, texts)
       if (problems.length > 0) { errors.report(problems); return }
       const ready = recipients.map((r) => ({ r, content: freeLetter(texts, r) }))
-      if (file) {
+      if (file && canFile) {
         try {
-          await api('/api/letters', { method: 'POST', body: JSON.stringify({ letters: ready.map(({ r, content }) => ({ tenancyId: r.tenancyId, date: today, content })) }) })
+          await api('/api/letters', { method: 'POST', body: JSON.stringify({ letters: ready.map(({ r, content }) => ({ ...r.subject, date: today, content })) }) })
           setKept(texts)
         } catch (e) {
           errors.set(`Nicht abgelegt und nicht gedruckt: ${errorText(e)}`)
@@ -193,10 +196,10 @@ export default function FreeLetterDrawer({ audience = 'tenant', title, subtitle,
           {chosen && <button type="button" className="btn ghost" disabled={busy} onClick={() => removeTemplate(chosen)}>Vorlage löschen …</button>}
         </div>
       </details>
-      <label className="checkline">
+      {canFile && <label className="checkline">
         <input type="checkbox" checked={file} onChange={(e) => setFile(e.target.checked)} />
         <span>{fileLabel}<span className="muted"> Der Text liegt dann beim Drucken dort und lässt sich wieder öffnen und drucken. Ohne Haken wird der Brief nicht gespeichert.</span></span>
-      </label>
+      </label>}
       {gaps.length > 0 && (
         <NoticeBox level="warning" title={many ? `Bei ${gaps.length} von ${recipients.length} Empfängern fehlen Angaben` : 'Es fehlen Angaben'} {...(many ? {} : { action: gaps[0]?.text ?? '' })}>
           {many && <ul>{gaps.map((g) => <li key={g.key}><strong>{g.name}{g.unitName && ` (${g.unitName})`}</strong>: {g.text}</li>)}</ul>}

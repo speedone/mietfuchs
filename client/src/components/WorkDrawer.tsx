@@ -31,7 +31,7 @@ import Field, { FieldMessage } from './Field'
 
 export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf der Seite Kosten oder über den Beleg im Eingang; hier verknüpfen Sie ihn nur. So zählt er einmal, in Abrechnung, Steuer und „Kosten je Wohnung“.'
 
-export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice, onRenew, claim }: {
+export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice, onRenew, onLetter, claim }: {
   propertyId: string | null
   work: WorkEntry | null
   // Vorbelegung aus der Zeile, an der „Arbeit anlegen“ gewählt wurde
@@ -51,6 +51,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   onInvoice?: (work: WorkEntry, refund: boolean) => void
   // „Gerät erneuern“ (#893, E6): nach dem Speichern ins Fenster „Erneuern“ des Geräts; ohne fehlt der Knopf.
   onRenew?: (equipment: Equipment) => void
+  // „Brief schreiben“ an den Ausführenden (#1228), nach dem Speichern; ohne fehlt der Knopf.
+  onLetter?: (work: WorkEntry) => void
   // „Forderung anlegen“ im Mietkonto (#1125); ohne fehlt der Abschnitt
   claim?: ClaimWay
 }) {
@@ -132,6 +134,13 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
     if (!onRenew) return
     const saved = changed ? await store() : seen.current ?? work
     if (saved) onRenew(eq)
+  }
+
+  // Der Brief hängt an der Arbeit und nennt sie; Geändertes also erst speichern.
+  async function letter() {
+    if (!onLetter) return
+    const saved = changed ? await store() : seen.current ?? work
+    if (saved) onLetter(saved)
   }
 
   async function remove() {
@@ -231,6 +240,11 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
         )}
         <ContractorField label="Ausgeführt von" {...errors.field('contractor')} hint="Leer heißt: der Rechnungssteller der verknüpften Kosten."
           value={form.contractor} onChange={(contractor) => setForm({ ...form, contractor })} />
+        {onLetter && form.contractor.trim() !== '' && (
+          <div>
+            <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(letter)}>{changed ? 'Speichern und Brief schreiben …' : 'Brief schreiben …'}</button>
+          </div>
+        )}
         <label className="checkline">
           <input type="checkbox" checked={form.byCommunity} onChange={(e) => setForm({ ...form, byCommunity: e.target.checked })} />
           {' '}Durch die Gemeinschaft der Eigentümer veranlasst
