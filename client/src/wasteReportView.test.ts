@@ -1,6 +1,6 @@
 // Müllmeldung (#964): Adresse, Zähltag und Texte der Zellen.
 import { expect, test } from 'vitest'
-import { cellText, emptyMonthsText, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wasteOmitted, wasteOmittedElsewhere, wastePrint, wasteReportPath } from './wasteReportView'
+import { cellText, emptyMonthsText, shownMonths, WASTE_SHORT_NOTE, wasteBlocks, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wasteOmitted, wasteOmittedElsewhere, wastePrint, wasteReportPath } from './wasteReportView'
 import type { WasteReport } from '../../shared/wasteReport.ts'
 
 test('Zähltag: 1 bis 31, der Erste als Vorgabe benannt', () => {
@@ -107,4 +107,78 @@ test('Weggelassene Einheiten: ein Satz unter der Tabelle, auf dem Blatt am Objek
   expect(sheet.sections?.[0]?.notes).toEqual([one])
   expect(sheet.notes?.slice(0, 2)).toEqual(['Ohne Wohnung und deshalb nicht dabei: Hof.', `Hof: ${one}`])
   expect(wasteOmittedElsewhere(parts.slice(1), false)).toEqual([one])
+})
+
+// #1251: Kurzfassung. Je Eingang der erste und der letzte gezählte Monat und jeder, in dem sich an einer Einheit etwas ändert
+const cellsOf = (persons: readonly number[]) => persons.map((n) => ({ persons: n, status: n > 0 ? 'occupied' as const : 'vacant' as const }))
+const waste = (groups: Record<string, readonly (readonly number[])[]>, patch: Partial<WasteReport> = {}): WasteReport => {
+  const sumOf = (rows: readonly (readonly number[])[]) => Array.from({ length: 12 }, (_, i) => rows.reduce((a, r) => a + (r[i] ?? 0), 0))
+  const total = (sums: readonly number[]) => sums.reduce((a, n) => a + n, 0)
+  const all = sumOf(Object.values(groups).flat())
+  return {
+    propertyId: 'p', propertyName: 'x', year: 2025, countDay: 1, includeSelf: true, days: Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, '0')}-01`), sums: all, personMonths: total(all),
+    groups: Object.entries(groups).map(([address, rows]) => ({ address, sums: sumOf(rows), empty: sumOf(rows).map((n) => n === 0), personMonths: total(sumOf(rows)), rows: rows.map((r, k) => ({ unitId: `${address}${k}`, unitName: `W${k + 1}`, cells: cellsOf(r), personMonths: total(r) })) })),
+    ...patch,
+  }
+}
+const year = (...spans: [number, number][]): number[] => spans.flatMap(([n, persons]) => Array<number>(n).fill(persons))
+const monthsShown = (r: WasteReport, group = 0) => shownMonths(r, r.groups[group]?.rows ?? []).map((m) => [m.label, m.until])
+
+test('Kurzfassung: Monate mit Änderung je Eingang, dazu der erste und der letzte; dazwischen „unverändert bis …“', () => {
+  // W1 bleibt gleich, W2 wechselt im März und Oktober: Die Monate gelten für den ganzen Eingang
+  const r = waste({ 'Weg 1': [year([12, 2]), year([2, 1], [7, 0], [3, 4])], 'Weg 3': [year([12, 3])] })
+  expect(monthsShown(r)).toEqual([['Jan', 'Feb'], ['Mär', 'Sep'], ['Okt', 'Nov'], ['Dez', null]])
+  expect(monthsShown(r, 1)).toEqual([['Jan', 'Nov'], ['Dez', null]])
+  // Jeden Monat anders: alle zwölf, nirgends ein Vermerk
+  expect(monthsShown(waste({ a: [Array.from({ length: 12 }, (_, i) => i + 1)] })).map((m) => m[1])).toEqual(Array(12).fill(null))
+  // Zwei Einheiten tauschen: Die Summe bleibt gleich, die Meldung ist trotzdem eine andere
+  expect(monthsShown(waste({ a: [year([6, 1], [6, 2]), year([6, 2], [6, 1])] }))).toEqual([['Jan', 'Jun'], ['Jul', 'Nov'], ['Dez', null]])
+})
+
+test('Kurzfassung: Auch der Grund einer 0 und eine Überschneidung sind eine Änderung', () => {
+  const r = waste({ a: [year([12, 0])] })
+  const row = r.groups[0]?.rows[0]
+  if (!row) throw new Error('Zeile fehlt')
+  row.cells = row.cells.map((c, i) => (i === 4 ? { persons: 0, status: 'personsMissing' as const } : c))
+  expect(monthsShown(r)).toEqual([['Jan', 'Apr'], ['Mai', null], ['Jun', 'Nov'], ['Dez', null]])
+  row.cells = cellsOf(year([12, 2])).map((c, i) => (i === 11 ? { ...c, overlap: true as const } : c))
+  expect(monthsShown(r)).toEqual([['Jan', 'Nov'], ['Dez', null]])
+})
+
+test('Kurzfassung: Nicht gezählte Monate fehlen, der erste und der letzte sind die des gezählten Zeitraums', () => {
+  const r = waste({ a: [year([3, 0], [9, 2])] }, { counted: { from: '2025-04-01', to: '2025-10-31' } })
+  expect(monthsShown(r)).toEqual([['Apr', 'Sep'], ['Okt', null]])
+  expect(monthsShown({ ...r, counted: { from: '2025-04-01', to: '2025-04-30' } })).toEqual([['Apr', null]])
+})
+
+test('Tabellen: ganz eine mit zwölf Monaten; kurz je Eingang eine mit ihren Monaten, zuletzt die Summen aller Eingänge', () => {
+  const r = waste({ 'Weg 1': [year([5, 2], [7, 3])], 'Weg 3': [year([8, 1], [4, 0])] })
+  const full = wasteBlocks(r, false)
+  expect(full.map((b) => [b.groups.length, b.months.length, b.months.some((m) => m.until !== null), b.total])).toEqual([[2, 12, false, true]])
+  const short = wasteBlocks(r, true)
+  expect(short.map((b) => [b.groups.map((g) => g.address), b.entrances.map((g) => g.address), b.months.map((m) => m.label), b.total])).toEqual([
+    [['Weg 1'], [], ['Jan', 'Jun', 'Dez'], false], [['Weg 3'], [], ['Jan', 'Sep', 'Dez'], false], [[], ['Weg 1', 'Weg 3'], ['Jan', 'Jun', 'Sep', 'Dez'], true],
+  ])
+  // Ein Eingang: seine Summe und die gesamte in einer Tabelle, wie in der ganzen Fassung
+  expect(wasteBlocks(waste({ a: [year([12, 2])] }), true).map((b) => [b.groups.length, b.entrances.length, b.total])).toEqual([[1, 0, true]])
+})
+
+test('Blatt der Kurzfassung: je Eingang eigene Spalten, Personenmonate über alle Monate, Hinweise unverändert', () => {
+  const r = waste({ 'Weg 1': [year([5, 2], [7, 3])], 'Weg 3': [year([8, 1], [4, 0])] }, { omitted: ['Garage 1'] })
+  const parts = [{ id: 'a', name: 'Haus A', report: r }]
+  const full = wastePrint(parts, false, 2025, [])
+  const sheet = wastePrint(parts, false, 2025, [], 1, true)
+  const title = 'Haus A · Müllmeldung 2025 · Zähltag 1.'
+  expect(sheet.sections?.map((s) => [s.title, s.ownPage === true, s.headed === true])).toEqual([[title, true, false], [title, false, true], [title, false, true]])
+  expect(sheet.sections?.[0]?.columns?.map((c) => c.label)).toEqual(['Einheit', 'Jan, unverändert bis Mai', 'Jun, unverändert bis Nov', 'Dez', 'Personen\u00admonate'])
+  expect(sheet.sections?.[0]?.groups).toEqual([{ head: 'Eingang Weg 1', rows: [['W1', '2', '3', '3', '31']], foot: ['Summe Eingang', '2', '3', '3', '31'] }])
+  expect(sheet.sections?.[1]?.groups[0]?.head).toBe('Eingang Weg 3 · Keine Bewohner: Sep, Okt, Nov, Dez')
+  expect(sheet.sections?.[2]?.columns?.[0]?.label).toBe('Eingang')
+  expect(sheet.sections?.[2]?.groups).toEqual([{ head: 'Alle Eingänge', rows: [['Weg 1', '2', '3', '3', '3', '31'], ['Weg 3', '1', '1', '0', '0', '8']], foot: ['Summe gesamt', '3', '4', '3', '3', '39'] }])
+  // Die Hinweise stehen einmal je Objekt, dieselben wie in der ganzen Fassung
+  expect(sheet.sections?.map((s) => s.notes?.length ?? 0)).toEqual([0, 0, 1])
+  expect(sheet.sections?.[2]?.notes).toEqual(full.sections?.[0]?.notes)
+  expect(sheet.notes).toEqual([WASTE_SHORT_NOTE, ...(full.notes ?? [])])
+  expect(full.sections?.[0]?.columns).toBeUndefined()
+  expect(wasteFacts({ day: 1, includeSelf: true, short: true }).at(-1)).toEqual({ label: 'Umfang', value: 'nur Monate mit Änderung, dazu der erste und der letzte' })
 })

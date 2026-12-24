@@ -12,6 +12,8 @@
 .waste-report-table .waste-group-head th { text-align: left; padding-top: var(--space-3); }
 .waste-report-table .waste-sum th, .waste-report-table .waste-sum td { font-weight: var(--weight-strong); }
 .waste-report-table .waste-note td { color: var(--muted); }
+/* Kurzfassung (#1251): „unverändert bis Mai“ steht unter dem Monat, sonst würde jede Spalte so breit wie der Satz */
+.waste-report-table .waste-until { display: block; color: var(--muted); font-weight: var(--weight-normal); white-space: normal; }
 
 /* Betriebskosten je m² und Ergebnisse über die Jahre (#1101, #1144): Die Sätze je Zeitraum stehen gedämpft unter der Zeile. */
 tr.report-note td { color: var(--muted); }

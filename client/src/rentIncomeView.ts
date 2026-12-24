@@ -43,8 +43,14 @@ export type IncomePart = {
 
 // `null` heißt nicht bekannt oder nicht geführt. `open` ist nur, was Rückstand ist: Die Summe der Monate und der Teil aus früheren
 // Jahren ergeben den Rückstand der Zeile.
-export type MonthFacts = { agreed: number | null; paid: number | null; open: number | null; lines: string[] }
+// `parking`: der Teil von `agreed`, der auf den Stellplatz als eigenen Posten entfällt (#829, #1253); fehlt ohne einen
+export type MonthFacts = { agreed: number | null; parking?: number; paid: number | null; open: number | null; lines: string[] }
 export function monthFacts(row: Pick<RentLedgerRow, 'rentElsewhere' | 'rentTransfer'>, mo: RentMonth, year: number, asOf: string): MonthFacts {
+  const facts = factsOf(row, mo, year, asOf)
+  // Nur, wo der ganze Monat als vereinbart zählt: Von einem Teil, den hier zahlt, wer sonst woanders zahlt, ist die Aufteilung nicht bekannt
+  return facts.agreed === mo.sollCents && (mo.parkingRentCents ?? 0) > 0 ? { ...facts, parking: mo.parkingRentCents ?? 0 } : facts
+}
+function factsOf(row: Pick<RentLedgerRow, 'rentElsewhere' | 'rentTransfer'>, mo: RentMonth, year: number, asOf: string): MonthFacts {
   const paid = mo.paidCents !== 0 ? mo.paidCents : null
   // Vor allem anderen: Ohne Eingang hat der Monat kein Soll, und das ist keine fehlende Kaltmiete
   if (isAfterTransfer(row, year, mo.month)) return { agreed: mo.sollCents > 0 ? mo.sollCents : null, paid, open: null, lines: [paid !== null ? 'nach dem Übergang, trotzdem hier eingegangen' : 'nach dem Übergang'] }
@@ -93,10 +99,14 @@ export type IncomeView = {
   empty: boolean
 }
 
-type Sums = { agreed: number | null; paid: number | null; arrears: number | null }
+type Sums = { agreed: number | null; parking: number | null; paid: number | null; arrears: number | null }
 const add = (list: readonly (number | null)[]): number | null => { const known = list.filter((c): c is number => c !== null); return known.length > 0 ? known.reduce((a, c) => a + c, 0) : null }
+// Der Stellplatz im Vereinbarten einer Zeile; `null` ohne eigenen Posten oder ohne Vereinbartes
+const parkingOf = (c: IncomeCell): number | null => (c.sollCents === null ? null : add(c.months.map((m) => m.facts.parking ?? null)))
+export const PARKING_LABEL = 'davon Stellplatz'
+const agreedLines = (s: Pick<Sums, 'agreed' | 'parking'>): string[] => [amount(s.agreed), ...(s.parking !== null ? [`${PARKING_LABEL} ${fmtEuro(s.parking)}`] : [])]
 // `year`: das Jahr, dessen Rückstand gilt; wer darin nicht vorkommt, schuldet nichts mehr
-const sumsOf = (cells: readonly IncomeCell[], year: number): Sums => ({ agreed: add(cells.map((r) => r.sollCents)), paid: add(cells.map((r) => r.paidCents)), arrears: add(cells.filter((c) => c.year === year).map((r) => r.arrearsCents)) })
+const sumsOf = (cells: readonly IncomeCell[], year: number): Sums => ({ agreed: add(cells.map((r) => r.sollCents)), parking: add(cells.map(parkingOf)), paid: add(cells.map((r) => r.paidCents)), arrears: add(cells.filter((c) => c.year === year).map((r) => r.arrearsCents)) })
 const unique = <T,>(list: readonly T[]): T[] => [...new Set(list)]
 
 // Mehrere Mieter in einem Monat: in einer Wohnung mit Namen, sonst gezählt
@@ -104,8 +114,9 @@ function mergedFacts(list: readonly { tenantName: string; facts: MonthFacts }[],
   const [first] = list
   if (first && list.length === 1) return first.facts
   const count = (test: (f: MonthFacts) => boolean, what: string): string[] => { const n = list.filter((x) => test(x.facts)).length; return n > 0 ? [`${n} ${what}`] : [] }
+  const parking = add(list.map((x) => x.facts.parking ?? null))
   return {
-    agreed: add(list.map((x) => x.facts.agreed)), paid: add(list.map((x) => x.facts.paid)), open: add(list.map((x) => x.facts.open)),
+    agreed: add(list.map((x) => x.facts.agreed)), ...(parking !== null ? { parking } : {}), paid: add(list.map((x) => x.facts.paid)), open: add(list.map((x) => x.facts.open)),
     lines: named ? list.map((x) => `${x.tenantName}: ${x.facts.lines.join(', ')}`) : [
       ...count((f) => f.open !== null, 'offen'), ...count((f) => f.lines.includes('nicht erfasst'), 'nicht erfasst'), ...count((f) => f.lines.some((l) => l.startsWith('in einem anderen Programm')), 'in einem anderen Programm'),
     ],
@@ -203,7 +214,7 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
   }
   const columns = (withProperty: boolean): ReportColumn<IncomeRow>[] => [
     { label: byFlat ? 'Wohnung' : 'Mieter', lines: (r) => [byFlat ? r.unitName : r.tenantName, ...r.under, withProperty ? r.propertyName : ''] },
-    { label: 'Vereinbart', num: true, lines: (r) => [amount(r.agreed)] },
+    { label: 'Vereinbart', num: true, ...(rows.some((r) => r.parking !== null) ? { wraps: true as const } : {}), lines: agreedLines },
     { label: paidWord, num: true, lines: (r) => [amount(r.paid)] },
     { label: arrearsWord, num: true, lines: (r) => [amount(r.arrears)] },
     { label: 'Stand', lines: statusLines },
@@ -213,11 +224,11 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
     const total = sumsOf(cells, year)
     return reportTable(label, [
       { label: 'Jahr', lines: (y: number) => [String(y)] },
-      { label: 'Vereinbart', num: true, lines: (y) => [amount(sumsOf(cells.filter((c) => c.year === y), y).agreed)] },
+      { label: 'Vereinbart', num: true, lines: (y) => agreedLines(sumsOf(cells.filter((c) => c.year === y), y)) },
       { label: 'Gezahlt im Jahr', num: true, lines: (y) => [amount(sumsOf(cells.filter((c) => c.year === y), y).paid)] },
       { label: 'Rückstand am Jahresende', num: true, lines: (y) => [amount(sumsOf(cells.filter((c) => c.year === y), y).arrears), y >= currentYear ? 'Stand heute' : ''] },
       { label: 'Stand', lines: (y) => { const mine = cells.filter((c) => c.year === y); const n = mine.filter((c) => c.gaps).length; return mine.length === 1 ? [mine[0]?.status ?? ''] : [n > 0 ? `bei ${n} von ${mine.length} Mietern nicht alle Monate hier erfasst` : ''] } },
-    ], own, String, own.length > 1 ? [['Summe'], [amount(total.agreed)], [amount(total.paid)], ['nicht addiert'], ['']] : null)
+    ], own, String, own.length > 1 ? [['Summe'], agreedLines(total), [amount(total.paid)], ['nicht addiert'], ['']] : null)
   }
   const monthTable = (label: string, cells: readonly IncomeCell[], named: boolean): ReportTable => {
     const byMonth = new Map<string, { tenantName: string; facts: MonthFacts }[]>()
@@ -232,7 +243,7 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
       { label: heads.paid, num: true, lines: (m) => [amount(m.facts.paid)] },
       { label: heads.open, num: true, lines: (m) => [amount(m.facts.open)] },
       { label: 'Stand', lines: (m) => m.facts.lines },
-    ], own, (m) => m.key, [['Summe'], [sum((f) => f.agreed)], [sum((f) => f.paid)], [multi ? 'nicht addiert' : sum((f) => f.open)], ['']])
+    ], own, (m) => m.key, [['Summe'], agreedLines({ agreed: add(own.map((m) => m.facts.agreed)), parking: add(own.map((m) => m.facts.parking ?? null)) }), [sum((f) => f.paid)], [multi ? 'nicht addiert' : sum((f) => f.open)], ['']])
   }
   const detail = (r: IncomeRow, withProperty: boolean): IncomeDetail => {
     const name = [byFlat ? r.unitName : r.tenantName, byFlat ? '' : r.unitName, withProperty ? r.propertyName : ''].filter((t) => t !== '').join(', ')
@@ -293,6 +304,9 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
   }
 }
 
+// Zuletzt und nur, wo eine Zeile einen Stellplatz als eigenen Posten hat, wie „Dem Erwerber übergeben“ bei den Kautionen
+const parkingColumn = <R,>(rows: readonly R[], value: (r: R) => number | null): TableSpec<R>['columns'] => (rows.some((r) => value(r) !== null) ? [{ id: 'parking', label: PARKING_LABEL, value, format: 'cents' }] : [])
+
 // Je Mieter und Monat eine Zeile, Gruppen ändern sie nicht. Ein Rückstand aus der Zeit vor dem ersten Jahr hat eine eigene („vor 2026“),
 // sonst ergäbe die Spalte „Offen“ eines Jahres nicht den Rückstand, und ein früher Ausgezogener fehlte.
 type CsvRow = { key: string; propertyName: string; tenantName: string; unitName: string; month: string; facts: MonthFacts }
@@ -318,6 +332,7 @@ export function rentIncomeCsv(v: Pick<IncomeView, 'rows' | 'several' | 'multi' |
       { id: 'paid', label: monthHeads(v.closed).paid, value: (r) => r.facts.paid, format: 'cents' },
       { id: 'open', label: monthHeads(v.closed).open, value: (r) => r.facts.open, format: 'cents' },
       { id: 'status', label: 'Stand', value: (r) => r.facts.lines.join(', ') || null },
+      ...parkingColumn(rows, (r) => r.facts.parking ?? null),
     ],
   }
   return listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(rows, spec, EMPTY_TABLE_STATE) })
@@ -339,6 +354,7 @@ function yearsCsv(v: Pick<IncomeView, 'rows' | 'several' | 'multi'>): string {
       { id: 'arrears', label: v.multi ? 'Rückstand am Jahresende' : 'Rückstand', value: (r) => r.arrearsCents, format: 'cents' },
       { id: 'status', label: 'Stand', value: (r) => r.status },
       { id: 'hint', label: 'Hinweis', value: (r) => r.hints.join(' ') || null },
+      ...parkingColumn(rows, parkingOf),
     ],
   }
   return listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(rows, spec, EMPTY_TABLE_STATE) })
