@@ -3,6 +3,7 @@
 // wiedergeöffnet wurde, und was er je Mieter ergab. Der Inhalt stammt womöglich aus einer älteren
 // Version und wird deshalb vorsichtig gelesen.
 
+import { dayOfStamp, daysBetween, localDay } from '../../shared/today.ts'
 import { fmtDate, fmtEuro } from './api'
 import { sentAtRefusal } from './sentAtStep'
 import { COMMERCIAL_SETTLEMENT_RULE } from './upcomingView'
@@ -15,10 +16,6 @@ import type { SettlementDispatch, SettlementRow } from './types'
 // Eine Zeile des Vermieters aus einem älteren Stand, so weit die Kachel sie liest.
 const isLandlordRow = (r: unknown): r is SettlementRow =>
   r !== null && typeof r === 'object' && typeof Reflect.get(r, 'costItemId') === 'string' && typeof Reflect.get(r, 'shareCents') === 'number'
-
-// Der Kalendertag eines Zeitpunkts in der Zeitzone des Browsers, wie `localToday` (periodForm.ts).
-const dayOf = (d: Date): string =>
-  `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 export type HistoryEntry = { id: string, closedAt: string, sentAt: string | null, reopenedAt: string, settlement: unknown, dispatches?: SettlementDispatch[] }
 
@@ -119,8 +116,8 @@ function tenantsIn(settlement: unknown): DispatchTenant[] {
 function commonDeadlineView(label: string, deadline: string, sentAt: string | null, history: HistoryEntry[], today: Date, periodTo?: string, nonResidential = false): DeadlineView {
   const end = deadline
   const endText = fmtDate(deadline)
-  const daysLeft = Math.ceil((Date.parse(`${deadline}T00:00:00Z`) - today.getTime()) / 86400000)
-  const refusal = sentAt && periodTo ? sentAtRefusal(sentAt, periodTo, dayOf(today)) : null
+  const daysLeft = daysBetween(localDay(today), deadline)
+  const refusal = sentAt && periodTo ? sentAtRefusal(sentAt, periodTo, localDay(today)) : null
   if (sentAt && refusal) {
     return { level: 'notice', text: `Als Versanddatum der Abrechnung ${label} ist der ${fmtDate(sentAt)} eingetragen. ${refusal}` }
   }
@@ -139,14 +136,14 @@ function commonDeadlineView(label: string, deadline: string, sentAt: string | nu
   }
   const sentBefore = history.map((h) => h.sentAt).filter((d): d is string => typeof d === 'string' && d !== '').sort()
   // Auch das Datum eines früheren Abschlusses zählt nur, wenn es plausibel ist (#337); ein anderes nennt die Zeile zum Prüfen.
-  const plausible = (d: string) => !periodTo || sentAtRefusal(d, periodTo, dayOf(today)) === null
+  const plausible = (d: string) => !periodTo || sentAtRefusal(d, periodTo, localDay(today)) === null
   const earlier = sentBefore.find(plausible)
   const doubtful = earlier ? undefined : sentBefore[0]
   if (doubtful && periodTo) {
     const unsent = commonDeadlineView(label, deadline, null, [], today)
     return {
       level: unsent.level === 'error' ? 'error' : 'notice',
-      text: `Als Versanddatum einer früheren Fassung der Abrechnung ${label} ist der ${fmtDate(doubtful)} eingetragen. ${sentAtRefusal(doubtful, periodTo, dayOf(today)) ?? ''} ${unsent.text}`,
+      text: `Als Versanddatum einer früheren Fassung der Abrechnung ${label} ist der ${fmtDate(doubtful)} eingetragen. ${sentAtRefusal(doubtful, periodTo, localDay(today)) ?? ''} ${unsent.text}`,
     }
   }
   if (earlier && earlier > end) {
@@ -177,7 +174,7 @@ function sentText(e: HistoryEntry): string {
 export function historyView(entries: HistoryEntry[]): { id: string, head: string, lines: string[] }[] {
   return entries.map((e) => ({
     id: e.id,
-    head: `Abgeschlossen am ${fmtDate(e.closedAt.slice(0, 10))}, ${sentText(e)}, wiedergeöffnet am ${fmtDate(e.reopenedAt.slice(0, 10))}`,
+    head: `Abgeschlossen am ${fmtDate(dayOfStamp(e.closedAt))}, ${sentText(e)}, wiedergeöffnet am ${fmtDate(dayOfStamp(e.reopenedAt))}`,
     lines: linesOf(e.settlement),
   }))
 }

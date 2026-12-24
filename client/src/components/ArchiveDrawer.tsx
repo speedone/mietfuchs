@@ -5,12 +5,13 @@
 // Fenster sagt, ab welchem Monat. Die Sätze mit Rechtsbezug stehen in shared/archive.ts.
 import { useEffect, useState } from 'react'
 import type { CostItem, Property } from '../types'
-import { api, errorText } from '../api'
+import { api, errorText, loadErrorText } from '../api'
 import { withProperty } from '../property'
 import { archiveQuestion, privateSaleHint, type ArchiveOpenItem } from '../../../shared/archive.ts'
 import { ARCHIVE_REASON_OPTIONS, archiveBody, archiveCheckUrl, archiveFormProblems, emptyArchiveForm, spreadOpenAfter, type ArchiveField, type ArchiveForm } from '../archiveForm'
 import Drawer from './Drawer'
 import Field from './Field'
+import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 
@@ -26,6 +27,9 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
 }) {
   const [form, setForm] = useState<ArchiveForm>(() => initial ?? emptyArchiveForm())
   const [open, setOpen] = useState<ArchiveOpenItem[] | null>(null)
+  // Der Abruf ist gescheitert: Eine leere Liste hieße „Nichts Offenes gefunden.“
+  const [failed, setFailed] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [items, setItems] = useState<CostItem[]>([])
   const errors = useFormError<ArchiveField>()
   const saving = useSaving()
@@ -39,9 +43,12 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
   const checkUrl = archiveCheckUrl(property.id, form.archivedOn, form.reason)
   useEffect(() => {
     let alive = true
-    api<{ items: ArchiveOpenItem[] }>(checkUrl).then((r) => { if (alive) setOpen(r.items) }, () => { if (alive) setOpen([]) })
+    api<{ items: ArchiveOpenItem[] }>(checkUrl).then(
+      (r) => { if (alive) { setOpen(r.items); setFailed(null) } },
+      (e: unknown) => { if (alive) { setOpen(null); setFailed(loadErrorText(e)) } },
+    )
     return () => { alive = false }
-  }, [checkUrl])
+  }, [checkUrl, attempt])
 
   const question = form.archivedOn && form.reason
     ? archiveQuestion({ archivedOn: form.archivedOn, archiveReason: form.reason, spreadOpen: spreadOpenAfter(items, form.archivedOn), state: property.state ?? null })
@@ -108,7 +115,11 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
       )}
       <section aria-label="Was offen bleibt" className="grid gap-2">
         <h3 className="m-0">Was offen bleibt</h3>
-        {open === null && <p className="m-0 muted">Wird geprüft …</p>}
+        {open === null && failed === null && <p className="m-0 muted">Wird geprüft …</p>}
+        {failed !== null && (
+          <NoticeBox level="error" title="Was offen bleibt, konnte nicht geprüft werden." action={failed}
+            fix={{ label: 'Erneut prüfen', onClick: () => { setFailed(null); setAttempt((n) => n + 1) } }} />
+        )}
         {open !== null && open.length === 0 && <p className="m-0 muted">Nichts Offenes gefunden.</p>}
         {open !== null && open.length > 0 && (
           <ul className="m-0 grid gap-1 pl-5">

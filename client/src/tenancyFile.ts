@@ -17,19 +17,18 @@ import { notInStatementCents, rentSection, undelivered, type StandingData } from
 import { DAMAGE_STATUS_LABELS, damageNoun, isDamageClosed } from '../../shared/damages.ts'
 import { depositState } from '../../shared/deposit.ts'
 import { periodsBetween, rulesOf } from '../../shared/period.ts'
-import type { Damage, DepositEntry, PeriodKey, RentIncrease, UpcomingDeadline, WorkEntry } from '../../shared/types.ts'
+import type { Damage, DepositEntry, PeriodKey, RentIncrease, TenancyObjection, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, type Property, type Tenancy } from './types'
 
 // `year`: das Kalenderjahr, in dem das Mietkonto den Eintrag zeigt; ohne Angabe bleibt das gewählte. `period`: der
 // Abrechnungszeitraum des Objekts, in dem der Eintrag steht.
 export type FileJump = { label: string; target: NavTarget; focus: JumpTarget | null; year?: number; period?: PeriodKey }
-// Offene Einwendungen (#1016) aus der Liste des Cockpits: ohne Fenster, solange sie offen sind, auch nach dem Wiederöffnen
-export type OpenObjection = Extract<UpcomingDeadline, { kind: 'openObjection' }>
 export type FileOpenItem = { key: string; title: string; text: string; tone: 'red' | 'neutral'; jump: FileJump }
 export type FileEvent = { key: string; date: string; text: string; jump: FileJump | null }
 export type TenancyFileInput = StandingData & {
-  objections: readonly OpenObjection[]
+  // Einwendungen (#1016), offene und erledigte, auch gegen eine wieder geöffnete Abrechnung
+  objections: readonly TenancyObjection[]
   tenancy: Tenancy
   property: Pick<Property, 'name' | 'address' | 'rentElsewhereFrom' | 'periodRules' | 'archivedOn' | 'archiveReason'> | null
   increases: readonly RentIncrease[]
@@ -45,6 +44,8 @@ const claimJump = (year: number): FileJump => ({ label: 'Im Mietkonto öffnen', 
 const depositJump = (id: string): FileJump => ({ label: 'Kaution führen', target: 'stammdaten', focus: { kind: 'deposit', tenancyId: id } })
 export const damageJump = (d: Damage): FileJump => ({ label: `${damageNoun(d)} öffnen`, target: 'wartung', focus: { kind: 'damage', id: d.id } })
 export const workJump = (id: string): FileJump => ({ label: 'Arbeit öffnen', target: 'wartung', focus: { kind: 'work', id } })
+const objectionJump = (o: TenancyObjection): FileJump => ({ label: 'Einwendung öffnen', target: 'abrechnung', focus: o.heating ? { kind: 'heatingObjections', id: o.heating } : OBJECTIONS_TARGET, period: o.period })
+const objectedTo = (o: TenancyObjection): string => `${o.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${o.label}`
 const increaseJump = (x: RentIncrease): FileJump => ({ label: 'Mieterhöhung öffnen', target: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId: x.tenancyId, increaseId: x.id } })
 
 // Das Jahr, in dem das Mietkonto dieses Mietverhältnis zeigt: heute, nach dem Auszug das letzte. `null`: Es beginnt erst in
@@ -110,10 +111,11 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     out.push({ key: `settlement:${c.key}`, title: c.label, tone: waiting ? 'neutral' : v.badge.tone === 'red' ? 'red' : 'neutral', text: waiting ? `${v.result}${rest}, noch nicht als versendet markiert` : v.badge.text, jump: settlementJump(now) })
   }
   for (const o of own(i.objections, id)) {
+    if (o.status !== 'open') continue
     out.push({
       key: o.id, title: 'Einwendung', tone: 'neutral',
-      text: `gegen die ${o.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${o.label}, eingegangen am ${fmtDate(o.date)}, noch offen${o.late ? ', vermutlich verspätet' : ''}`,
-      jump: { label: 'Einwendung öffnen', target: 'abrechnung', focus: o.heating ? { kind: 'heatingObjections', id: o.heating } : OBJECTIONS_TARGET, period: o.period },
+      text: `gegen die ${objectedTo(o)}, eingegangen am ${fmtDate(o.date)}, noch offen${o.late ? ', vermutlich verspätet' : ''}`,
+      jump: objectionJump(o),
     })
   }
   // Nur, wenn es eine Abrechnung gibt, der man die Zahlung zuordnen kann, oder ihre wieder geöffnet sein kann: genannt, oder seit
@@ -258,6 +260,8 @@ export function fileHistory(i: TenancyFileInput): FileEvent[] {
     out.push({ key: `settlement:${c.key}`, date, text: `${c.label} ${sent ? 'versandt' : 'abgeschlossen'}: ${claimView(c).result}`, jump: settlementJump(yearOf(date)) })
     for (const p of c.payments) out.push({ key: `settlement:${c.key}:${p.paymentId}`, date: p.date, text: `${c.label}: ${fmtEuro(Math.abs(p.cents))} ${p.cents < 0 ? 'erstattet oder verrechnet' : 'gezahlt'}`, jump: settlementJump(yearOf(p.date)) })
   }
+  // Den Tag der Erledigung hält Mietfuchs nicht fest; die Einwendung steht am Tag ihres Eingangs
+  for (const o of own(i.objections, t.id)) out.push({ key: o.id, date: o.date, text: `Einwendung gegen die ${objectedTo(o)} eingegangen (${o.status === 'open' ? 'noch offen' : 'erledigt'})`, jump: objectionJump(o) })
   for (const c of own(i.claims.claims, t.id)) {
     out.push({ key: `claim:${c.designation}`, date: c.date, text: `${withKind('Forderung', c.label)}, ${fmtEuro(c.amountCents)}${c.superseded ? ' (abgelöst)' : ''}`, jump: claimJump(yearOf(c.date)) })
     // Eine Verrechnung mit der Kaution steht schon bei der Kaution

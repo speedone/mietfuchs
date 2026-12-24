@@ -2,6 +2,7 @@
 // gewählten Objekts und die Übersicht „Alle Objekte“ lesen dieselben Zeilen, eine zweite Regel daneben gibt es nicht.
 // Ohne DOM, ohne Uhr und ohne Abruf; „heute“ kommt herein. Die einzelnen Prüfungen stehen in cockpitChecks.ts,
 // meterCheck.ts, receipts.ts, landlord.ts und unitForm.ts.
+import { daysBetween } from '../../shared/today.ts'
 import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PeriodKey, PrepaymentStepPlan, Property, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines } from './types'
 import type { NavTarget } from './nav'
 import type { JumpTarget } from './focus'
@@ -108,16 +109,15 @@ export type ChecklistInput = {
   claims: SettlementClaims | null
   // „Demnächst fällig“ (`GET /api/upcoming`): daraus die offenen Einwendungen dieses Zeitraums (#1016), `null` bei einem Fehler
   upcoming: UpcomingDeadlines | null
-  // Der heutige Tag am Rechner des Nutzers (JJJJ-MM-TT) und derselbe Augenblick in Millisekunden
+  // Der heutige Tag am Rechner des Nutzers (JJJJ-MM-TT)
   today: string
-  nowMs: number
 }
 
 export const OBJECTIONS_CHECK = 'Einwendungen der Mieter'
 
 // § 556 Abs. 3 BGB: Tage bis zur Frist, negativ nach ihrem Ablauf; ohne Frist 0. Die Frist kommt vom Server (#208).
-export function daysUntil(deadline: string | null, nowMs: number): number {
-  return deadline === null ? 0 : Math.ceil((Date.parse(`${deadline}T00:00:00Z`) - nowMs) / 86400000)
+export function daysUntil(deadline: string | null, today: string): number {
+  return deadline === null ? 0 : daysBetween(today, deadline)
 }
 
 // Mit den Heizpositionen, deren Heizperiode in diesem Zeitraum endet, wie Kosten und Abrechnung.
@@ -126,7 +126,7 @@ export function yearItemsOf(input: Pick<ChecklistInput, 'costItems' | 'plants'> 
 }
 
 export function cockpitChecklist(input: ChecklistInput): Check[] {
-  const { settings, property, view, settlement, units, tenancies, costItems, meters, consumption, heatingList, plants, uploadFiles, bookedFiles, steps, claims, upcoming, today, nowMs } = input
+  const { settings, property, view, settlement, units, tenancies, costItems, meters, consumption, heatingList, plants, uploadFiles, bookedFiles, steps, claims, upcoming, today } = input
   const { label, calendar, period, rules, at } = view
   const propertyId = property?.id
   const yearItems = yearItemsOf(input)
@@ -136,7 +136,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   const invoiceFileCount = new Set(yearItems.filter((c) => c.invoiceFile).map((c) => c.invoiceFile)).size
   const participating = participatingUnits(units)
   const notable = notableChanges(yearItems, itemsOfSettlement(costItems, at.previous, rules, plants), at.mismatch === null, heatingMismatches(costItems, at.key, at.previous, rules, plants))
-  const daysLeft = daysUntil(settlement.deadline ?? null, nowMs)
+  const daysLeft = daysUntil(settlement.deadline ?? null, today)
   const list: Check[] = []
 
   // 0. Vermieter und Bankverbindung (#447, Logik in cockpitChecks.ts): eine Hilfe, die nie zum Fortschritt zählt. Nur

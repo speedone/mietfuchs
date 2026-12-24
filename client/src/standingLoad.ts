@@ -3,18 +3,17 @@
 import { api } from './api'
 import { withProperty } from './property'
 import { tenantClaimsOf } from './tenantClaimsView'
-import type { OpenObjection } from './tenancyFile'
 import type { StandingData } from './tenancyStanding'
-import type { UpcomingDeadlines } from '../../shared/types.ts'
+import type { TenancyObjection, UpcomingDeadlines } from '../../shared/types.ts'
 import type { DepositEntry, InstallmentPlanView, RentStatementView, SettlementClaims, TenantClaims } from './types'
 
 export const INCOMPLETE_ANSWER = 'Die Antwort des Servers ist unvollständig. Bitte laden Sie die Seite neu.'
 
-// Offene Einwendungen (#1016) aller Mieter des Objekts; die Akte nimmt die ihres Mieters
-export async function loadOpenObjections(propertyId: string | null | undefined, signal: AbortSignal): Promise<OpenObjection[]> {
+// Offene Einwendungen (#1016) aller Mieter des Objekts, für die Akten von Wohnung und Objekt
+export async function loadOpenObjections(propertyId: string | null | undefined, signal: AbortSignal): Promise<TenancyObjection[]> {
   const { items } = await api<UpcomingDeadlines>(withProperty('/api/upcoming', propertyId), { signal })
   if (!Array.isArray(items)) throw new Error(INCOMPLETE_ANSWER)
-  return items.flatMap((x) => (x.kind === 'openObjection' ? [x] : []))
+  return items.flatMap((x) => (x.kind === 'openObjection' ? [{ ...x, status: 'open' as const }] : []))
 }
 
 export async function loadStanding(tenancyId: string, propertyId: string | null | undefined, today: string, signal?: AbortSignal): Promise<StandingData> {

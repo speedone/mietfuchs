@@ -1,6 +1,7 @@
 // Bausteine der Seite „Belege“ (#490), die Eingang und Ordner teilen: das Vorschaubild, die Karte eines Belegs, die
 // Auswahl „Zuordnen“ mit Entwurf, Objekt und Jahr eines Belegs ohne Position, „Betrag prüfen“ nach dem Zuordnen und
 // das Hervorheben nach einem Sprung. Die Entscheidungslogik steht in receipts.ts und belegeView.ts.
+import { dayOfStamp } from '../../../shared/today.ts'
 import { propertyGroups } from '../archiveForm'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
@@ -26,7 +27,7 @@ import { receiptHref } from '../eInvoiceView'
 export const fmtSize = (b: number) =>
   b >= 1024 * 1024 ? `${(b / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1024))} kB`
 
-export const fmtDay = (iso: string) => fmtDate(iso.slice(0, 10))
+export const fmtDay = (iso: string) => fmtDate(dayOfStamp(iso))
 
 // Wie weit vor dem sichtbaren Bereich ein Vorschaubild schon angefragt wird: etwa eine halbe Bildschirmhöhe,
 // damit beim Scrollen kein leerer Kasten aufblitzt.

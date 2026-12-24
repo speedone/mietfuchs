@@ -120,7 +120,7 @@ test('Wiederöffnen und Abschließen ist Berichtigung: zweite Archivzeile K mit 
     const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.issuedInvoiceNumber === k && d.kind === 'e-rechnung') ?? assert.fail('E-Rechnung fehlt')
     const back = readModel(fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8'), 'cii')
     assert.equal(back.typeCode, '384')
-    assert.deepEqual(back.precedingInvoice, { number: first, date: firstRow.issuedAt.slice(0, 10) })
+    assert.deepEqual(back.precedingInvoice, { number: first, date: (JSON.parse(firstRow.model) as { issuedOn: string }).issuedOn })
   })
 })
 

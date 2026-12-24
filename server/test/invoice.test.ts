@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
-import { appendIssuedInvoice, type NewIssuedInvoice } from '../src/db/issuedInvoices.ts'
+import { appendIssuedInvoice, readIssuedInvoices, type NewIssuedInvoice } from '../src/db/issuedInvoices.ts'
 import { archivedInvoices, codesOfNumber, correctionPlan, invoiceBlockers, invoiceModelOf, issueInvoice, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
 import type { Statement, TenancyVatStep } from '../../shared/types.ts'
 import { sql } from 'drizzle-orm'
@@ -194,7 +194,7 @@ test('D6: geltend ist die Rechnung, die keine andere berichtigt, nicht die mit d
     const opened = await openFreshDatabase(dir)
     try {
       const row = (number: string, kind: 'B' | 'K', issuedAt: string, corrects: string | null): NewIssuedInvoice => ({
-        number, kind, propertyId: 'objekt-1', tenancyId: 't1', period: '2025-01', plantId: null, issuedAt, corrects,
+        number, kind, propertyId: 'objekt-1', tenancyId: 't1', period: '2025-01', plantId: null, issuedAt, issuedOn: issuedAt.slice(0, 10), corrects,
         reason: corrects === null ? null : 'reopen', fingerprint: 'a'.repeat(64), model: JSON.stringify({ issuedOn: issuedAt.slice(0, 10) }), eInvoice: false,
       })
       await opened.write(async (db) => {
@@ -223,7 +223,7 @@ async function withShopStock(work: (opened: Awaited<ReturnType<typeof openFreshD
       await db.insert(tenancies).values({ id: 't-laden', unitId: 'laden', tenantName: 't-laden', persons: 0, start: '2020-01-01' })
       await appendIssuedInvoice(db, {
         number: 'AAAA-B-2025-CCCC-20260310120000', kind: 'B', propertyId: 'objekt-weg', tenancyId: 't-weg', period: '2025-01', plantId: null,
-        issuedAt: '2026-03-10T12:00:00.000Z', corrects: null, reason: null, fingerprint: 'a'.repeat(64), model: JSON.stringify({ issuedOn: '2026-03-10' }), eInvoice: false,
+        issuedAt: '2026-03-10T12:00:00.000Z', issuedOn: '2026-03-10', corrects: null, reason: null, fingerprint: 'a'.repeat(64), model: JSON.stringify({ issuedOn: '2026-03-10' }), eInvoice: false,
       })
     })
     await work(opened, dir)
@@ -458,4 +458,23 @@ test('#1049: Zahlungstag im Anschreiben: BT-20 mit den Tagen ab dem Datum des An
   assert.equal('payDayDays' in modelOf(owing(shopOf()), ctxOf({ payDayDays: 21, debit: true })), false)
   assert.equal(toCii(modelOf(openPrepayments(shopOf()), ctxOf({ payDayDays: 21 }))).paymentTerms, SEE_LETTER_TERMS)
   assert.match(toCii(modelOf(shopOf(), ctxOf({ payDayDays: 21 }))).paymentTerms ?? '', /^Guthaben von/)
+})
+
+test('#1231: kurz nach Mitternacht tragen Nummer, Rechnungsdatum und Sperre den örtlichen Tag, der Zeitpunkt bleibt UTC', async () => {
+  const zone = process.env.TZ
+  process.env.TZ = 'Europe/Berlin'
+  try {
+    await withShopStock(async (opened, dir) => {
+      let n = 0
+      const result = await opened.write((db) => issueInvoice(db, { ...issueShop(dir, () => (n++ % 31) / 31), at: '2026-12-31T23:30:05.000Z', issuedOn: '2027-01-01' }))
+      if (!('number' in result)) return assert.fail(JSON.stringify(result.blockers))
+      assert.match(result.number, /-20270101003005$/)
+      assert.equal(result.model.issuedOn, '2027-01-01')
+      const row = (await opened.read((db) => readIssuedInvoices(db))).find((r) => r.number === result.number) ?? assert.fail('Zeile fehlt')
+      assert.equal(row.issuedAt, '2026-12-31T23:30:05.000Z')
+      assert.equal(row.lockedUntil, '2035-12-31')
+    })
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone
+  }
 })

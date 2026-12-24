@@ -55,13 +55,14 @@ test('archiveOpenItems: offene Abrechnungen mit Frist, Kaution je laufendem Miet
     openSettlements: [{ label: '2025', deadline: '2026-12-31' }],
     deposits: [{ tenancyId: 't1', tenantName: 'Schulz', balanceCents: 150000 }],
     inboxCount: 2,
-    openClaims: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 12000 }],
+    openClaims: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 12000, label: 'Abrechnung 2025' }],
   })
   assert.deepEqual(items.map((i) => i.kind), ['settlement', 'deposit', 'inbox', 'claim'])
   assert.match(items[0]?.text ?? '', /Abrechnung 2025.*31\.12\.2026/)
   assert.match(items[1]?.text ?? '', /Schulz.*1\.500,00\s€/)
   assert.match(items[1]?.norm ?? '', /§ 566a BGB/)
   assert.match(items[2]?.text ?? '', /2 Belege/)
+  assert.match(items[3]?.text ?? '', /^Offener Posten Schulz: 120,00\s€ Nachzahlung aus der Abrechnung 2025\.$/)
   assert.deepEqual(archiveOpenItems({ openSettlements: [], deposits: [], inboxCount: 0, openClaims: [] }), [])
 })
 
@@ -105,7 +106,7 @@ test('archiveOpenItems: kein Punkt nennt den Übergang als Wechsel; Sätze je Gr
     openSettlements: [{ label: '2025', deadline: '2026-12-31' }],
     deposits: [{ tenancyId: 't1', tenantName: 'Schulz', balanceCents: 150000 }],
     inboxCount: 1,
-    openClaims: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 12000 }],
+    openClaims: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 12000, label: 'Abrechnung 2025' }],
     transferOn: '2026-06-30',
     cut: '2026-06-30',
     reason,
