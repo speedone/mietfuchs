@@ -66,6 +66,48 @@ async function shown(locator, what, timeout = WAIT_MS) {
   return locator.first()
 }
 
+// Offene Anfragen je Seite; `waitForLoadState('networkidle')` gilt nach dem Seitenaufruf für immer als erreicht
+const openRequests = new WeakMap()
+/** @param {Page} page @returns {Set<unknown>} */
+function requestsOf(page) {
+  let open = openRequests.get(page)
+  if (!open) {
+    const fresh = open = new Set()
+    page.on('request', (r) => fresh.add(r))
+    page.on('requestfinished', (r) => fresh.delete(r))
+    page.on('requestfailed', (r) => fresh.delete(r))
+    openRequests.set(page, open)
+  }
+  return open
+}
+
+/**
+ * Wartet, bis nichts mehr lädt und alle Bedienelemente 200 ms am selben Ort stehen, und gibt den Locator zurück. Rückt die Seite
+ * zwischen Drücken und Loslassen, trifft das Loslassen etwas anderes, und der Klick geht ins Leere; Firefox und WebKit brauchen
+ * dazwischen 20 bis 80 ms. Nach 5 s geht es trotzdem weiter: Was fehlt, sagt der nächste Schritt.
+ * @template {import('playwright').Locator} L
+ * @param {L} locator
+ */
+async function settled(locator) {
+  const page = locator.page()
+  const open = requestsOf(page)
+  const end = Date.now() + 5000
+  /** @type {string | null} */
+  let last = null
+  let since = Date.now()
+  while (Date.now() < end) {
+    const now = await page.evaluate(() => {
+      const { document } = /** @type {any} */ (globalThis)
+      if (document.querySelector('[data-load-state="loading"], [data-load-state="refreshing"]')) return null
+      return [...document.querySelectorAll('button, input, select, summary')].map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)}` }).join(' ')
+    })
+    if (open.size > 0 || now === null || now !== last) { last = now; since = Date.now() }
+    else if (Date.now() - since >= 200) break
+    await page.waitForTimeout(50)
+  }
+  return locator
+}
+
 /**
  * Wartet, bis der Locator im Dokument steht (auch am Bildschirm ausgeblendet, etwa ein Blatt nur für den Druck).
  * @param {import('playwright').Locator} locator
@@ -124,6 +166,7 @@ async function untilPrinted(page, what) {
  */
 async function chooseProperty(page, id, name) {
   if (!id) throw new Error(`Objekt „${name}“ fehlt in ids; lief setup dieser Ansicht?`)
+  requestsOf(page)
   const select = await shown(page.locator('nav.sidebar select[aria-label="Objekt wählen"], select[aria-label="Objekt wählen"]'), 'Umschalter „Objekt“ in der Seitenleiste')
   if ((await select.inputValue()) === id) return
   await select.selectOption(id)
@@ -140,7 +183,7 @@ async function chooseProperty(page, id, name) {
  */
 async function navigate(page, label) {
   const button = await shown(page.locator('nav.sidebar button', { hasText: label }), `„${label}“ in der Seitenleiste`)
-  await button.click()
+  await (await settled(button)).click()
   await answerQuestion(page)
   await page.waitForLoadState('networkidle')
 }
@@ -148,7 +191,7 @@ async function navigate(page, label) {
 // Ein Reiter einer Seite (#991): Die Stammdaten merken den Reiter je Sitzung, deshalb wählt jeder Fall seinen.
 async function openTab(page, label) {
   const tab = await shown(page.getByRole('tab', { name: new RegExp(`^${label}`) }), `Reiter „${label}“`)
-  await tab.click()
+  await (await settled(tab)).click()
 }
 
 /**
@@ -159,14 +202,14 @@ async function openTab(page, label) {
  */
 async function clickButton(scope, name, what) {
   const button = await shown(scope.locator('button:not([disabled])', { hasText: name }), what)
-  await button.click()
+  await (await settled(button)).click()
 }
 
 // Eine seltene Aktion einer Zeile steht im Menü „Mehr“ (#765, Punkt 6); das Menü hängt als Popover an `body`.
 async function menuAction(page, row, name, what) {
   await clickButton(row, /^Mehr/, `Menü „Mehr“ für ${what}`)
   const item = await shown(page.locator('[role="menu"] [role="menuitem"]', { hasText: name }), what)
-  await item.click()
+  await (await settled(item)).click()
 }
 
 /**
@@ -319,7 +362,7 @@ export const PRINT_VIEWS = [
       await navigate(page, 'Stammdaten')
       await openTab(page, 'Mietverhältnisse')
       const former = await shown(page.locator('details', { has: page.locator('summary', { hasText: 'Frühere Mietverhältnisse' }) }), 'Abschnitt „Frühere Mietverhältnisse“')
-      if (!(await former.evaluate((d) => /** @type {any} */ (d).open))) await former.locator('summary').first().click()
+      if (!(await former.evaluate((d) => /** @type {any} */ (d).open))) await (await settled(former.locator('summary').first())).click()
       const row = await shown(former.locator('tr', { hasText: 'Jonas Hartmann' }), 'Zeile „Jonas Hartmann“')
       await menuAction(page, row, 'Kaution führen', 'Eintrag „Kaution führen“')
       const deposit = await shown(page.locator('dialog[open].drawer'), 'Fenster „Kaution“')
@@ -352,7 +395,7 @@ export const PRINT_VIEWS = [
       await navigate(page, 'Stammdaten')
       await openTab(page, 'Mietverhältnisse')
       const former = await shown(page.locator('details', { has: page.locator('summary', { hasText: 'Frühere Mietverhältnisse' }) }), 'Abschnitt „Frühere Mietverhältnisse“')
-      if (!(await former.evaluate((d) => /** @type {any} */ (d).open))) await former.locator('summary').first().click()
+      if (!(await former.evaluate((d) => /** @type {any} */ (d).open))) await (await settled(former.locator('summary').first())).click()
       const row = await shown(former.locator('tr', { hasText: 'Sabine Sparbuch' }), 'Zeile „Sabine Sparbuch“')
       await menuAction(page, row, 'Kaution führen', 'Eintrag „Kaution führen“')
       const deposit = await shown(page.locator('dialog[open].drawer'), 'Fenster „Kaution“')
@@ -420,7 +463,7 @@ export const PRINT_VIEWS = [
       const extra = [`Zusatz ${LONG_WORD}${LONG_WORD} aus dem Druckfenster.`, ...Array.from({ length: 30 }, (_, i) => `Absatz ${i + 1}: Bei Fragen zum Mietkonto melden Sie sich bitte.`)].join('\n\n')
       await window.getByLabel('Zusätzlicher Absatz').fill(extra)
       const qr = window.getByLabel(/QR-Code zum Bezahlen mitdrucken/)
-      if (await qr.isEnabled()) await qr.check()
+      if (await qr.isEnabled()) await (await settled(qr)).check()
       await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Zahlungserinnerung')
       await attached(page.locator('.rent-letter-print .letter'), 'Brief der Zahlungserinnerung im Dokument')
@@ -530,7 +573,7 @@ export const PRINT_VIEWS = [
       await clickButton(card.locator('tr', { hasText: 'Brandfleck' }), 'Schreiben drucken', 'Knopf „Schreiben drucken …“')
       const window = await drawer(page, 'Schreiben zur Forderung: Anna Becker')
       await window.getByLabel('Was drucken?').selectOption('reminder')
-      await window.getByLabel('Schlüssel: Haustürschlüssel verloren', { exact: false }).check()
+      await (await settled(window.getByLabel('Schlüssel: Haustürschlüssel verloren', { exact: false }))).check()
       await window.getByLabel('Zusätzlicher Absatz').fill(`Zusatz ${LONG_WORD} aus dem Druckfenster.`)
       await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Zahlungserinnerung')
@@ -760,7 +803,7 @@ export const PRINT_VIEWS = [
       await chooseProperty(page, ids.erlenstrasse, 'Erlenstraße 9')
       await navigate(page, 'Abrechnung')
       const choice = page.locator('[role="group"][aria-label="Welche Abrechnung?"] button', { hasText: 'Heizkosten' })
-      await (await shown(choice, 'Umschalter „Heizkosten …“ auf der Seite Abrechnung')).click()
+      await (await settled((await shown(choice, 'Umschalter „Heizkosten …“ auf der Seite Abrechnung')))).click()
       await answerQuestion(page)
       await page.waitForLoadState('networkidle')
       // Am Bildschirm ausgeblendet (statement-hidden), deshalb nur im Dokument verlangt
@@ -840,7 +883,7 @@ export const PRINT_VIEWS = [
       await clickButton(page, /^Ansehen \(Müllmeldung\)/, 'Knopf „Ansehen“ der Kachel „Müllmeldung“')
       const sheet = await report(page, 'Müllmeldung')
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Müllmeldung“')
-      if (short) await sheet.getByRole('checkbox', { name: /^Nur Monate mit Änderung/ }).check()
+      if (short) await (await settled(sheet.getByRole('checkbox', { name: /^Nur Monate mit Änderung/ }))).check()
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Müllmeldung')
       await attached(page.locator('.list-print'), 'Blatt „Müllmeldung“ im Dokument')
@@ -1094,9 +1137,9 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.meldungen, 'Meldeweg 5')
       await navigate(page, 'Ausstattung & Wartung')
-      await page.getByRole('tab', { name: 'Erledigt & Schäden' }).click()
+      await (await settled(page.getByRole('tab', { name: 'Erledigt & Schäden' }))).click()
       // Sichtbar heißt der Knopf „Drucken“, zugänglich „Liste drucken“
-      await page.getByRole('tabpanel', { name: 'Erledigt & Schäden' }).getByRole('button', { name: 'Liste drucken' }).click()
+      await (await settled(page.getByRole('tabpanel', { name: 'Erledigt & Schäden' }).getByRole('button', { name: 'Liste drucken' }))).click()
       await untilPrinted(page, 'Meldungen')
       await attached(page.locator('.list-print'), 'Blatt „Meldungen“ im Dokument')
     },
@@ -1122,7 +1165,7 @@ export const PRINT_VIEWS = [
       await clickButton(page, /^Ansehen \(Kosten je Wohnung/, 'Knopf „Ansehen“ der Kachel „Kosten je Wohnung“')
       const sheet = await report(page, 'Kosten je Wohnung')
       await sheet.getByLabel('Objekte').first().selectOption('some')
-      await sheet.getByRole('group', { name: 'Objekte' }).getByText(`Kostenweg ${LONG_WORD}`).click()
+      await (await settled(sheet.getByRole('group', { name: 'Objekte' }).getByText(`Kostenweg ${LONG_WORD}`))).click()
       await shown(sheet.getByText('Summe über 2 Objekte').first(), 'Summe über beide Objekte')
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Kosten je Wohnung')
@@ -1169,11 +1212,11 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.liste, 'Listenweg 9')
       await navigate(page, 'Stammdaten')
-      await page.getByRole('tab', { name: /^Wohnungen/ }).click()
+      await (await settled(page.getByRole('tab', { name: /^Wohnungen/ }))).click()
       const panel = page.getByRole('tabpanel', { name: /^Wohnungen/ })
       await panel.getByLabel('Gruppieren nach').selectOption('status')
       // Sichtbar heißt der Knopf in der Werkzeugzeile „Drucken“, zugänglich „Liste drucken“
-      await panel.getByRole('button', { name: 'Liste drucken' }).click()
+      await (await settled(panel.getByRole('button', { name: 'Liste drucken' }))).click()
       await untilPrinted(page, 'Wohnungen')
       await attached(page.locator('.list-print .group-head').first(), 'Blatt „Wohnungen“ mit Gruppen im Dokument')
     },
@@ -1208,7 +1251,7 @@ export const PRINT_VIEWS = [
       await chooseProperty(page, ids.mietkonto, 'Kontoweg 3')
       await navigate(page, 'Mietkonto')
       // Die erste Liste der Seite; darunter folgen Forderungen und Zahlungen
-      await page.getByRole('button', { name: 'Liste drucken' }).first().click()
+      await (await settled(page.getByRole('button', { name: 'Liste drucken' }).first())).click()
       await untilPrinted(page, 'Mietkonto je Mieter')
       await attached(page.locator('.list-print'), 'Blatt „Mietkonto je Mieter“ im Dokument')
     },
@@ -1319,7 +1362,7 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.rundenhaus, 'Rundenweg mit langem Namen')
       await navigate(page, 'Stammdaten')
-      await page.getByRole('tab', { name: 'Mietverhältnisse' }).click()
+      await (await settled(page.getByRole('tab', { name: 'Mietverhältnisse' }))).click()
       await clickButton(page, 'Mieterhöhungen im Überblick', 'Knopf „Mieterhöhungen im Überblick“')
       await clickButton(await drawer(page, 'Mieterhöhungen im Überblick'), 'Runden ansehen …', 'Knopf „Runden ansehen …“')
       const window = await drawer(page, 'Runden der Mieterhöhung')
@@ -1431,7 +1474,7 @@ export const PRINT_VIEWS = [
       await clickButton(page, 'Ansehen (Zähler)', 'Knopf „Ansehen“ der Kachel „Zähler“')
       const sheet = await report(page, 'Zähler')
       await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
-      await sheet.getByRole('checkbox', { name: /leere Spalten zum Eintragen/ }).check()
+      await (await settled(sheet.getByRole('checkbox', { name: /leere Spalten zum Eintragen/ }))).check()
       await shown(sheet.getByRole('columnheader', { name: 'Objekt', exact: true }).first(), 'Spalte „Objekt“ im Bericht „Zähler“')
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Zähler')
@@ -1480,7 +1523,7 @@ export const PRINT_VIEWS = [
       const sheet = await report(page, 'Rendite und Geldfluss')
       await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
       await shown(sheet.getByRole('table', { name: /Alle Objekte/ }), 'Tabelle im Bericht „Rendite und Geldfluss“')
-      await sheet.getByRole('checkbox', { name: 'Darlehen: Jahre ohne Bankwert schätzen' }).check()
+      await (await settled(sheet.getByRole('checkbox', { name: 'Darlehen: Jahre ohne Bankwert schätzen' }))).check()
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Rendite und Geldfluss')
       await attached(page.locator('.list-print'), 'Blatt „Rendite und Geldfluss“ im Dokument')
@@ -1497,7 +1540,7 @@ export const PRINT_VIEWS = [
       await clickButton(page, 'Ansehen (Rendite und Geldfluss)', 'Knopf „Ansehen“ der Kachel „Rendite und Geldfluss“')
       const sheet = await report(page, 'Rendite und Geldfluss')
       await shown(sheet.getByRole('table', { name: /Kaufweg/ }), 'Tabelle im Bericht „Rendite und Geldfluss“')
-      await sheet.getByRole('checkbox', { name: 'Darlehen: Jahre ohne Bankwert schätzen' }).check()
+      await (await settled(sheet.getByRole('checkbox', { name: 'Darlehen: Jahre ohne Bankwert schätzen' }))).check()
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Rendite und Geldfluss')
       await attached(page.locator('.list-print'), 'Blatt „Rendite und Geldfluss“ im Dokument')
@@ -1562,7 +1605,7 @@ export const PRINT_VIEWS = [
       if (loading) await sheet.getByText('wird geladen').first().waitFor({ state: 'detached', timeout: 120_000 })
       else await shown(sheet.getByRole('table', { name: 'Summe je Objekt' }), `Tabelle „Summe je Objekt“ im Bericht „${title}“`)
       if (span) { await sheet.getByRole('combobox', { name: 'Kalenderjahr' }).selectOption('last'); await shown(sheet.getByRole('table', { name: 'Je Jahr' }), 'Tabelle „Je Jahr“') }
-      if (details) await sheet.getByRole('checkbox', { name: details }).check()
+      if (details) await (await settled(sheet.getByRole('checkbox', { name: details }))).check()
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, title)
       await attached(page.locator('.list-print'), `Blatt „${title}“ im Dokument`)
