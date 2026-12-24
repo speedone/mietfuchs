@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react'
 import Drawer from './Drawer'
 import Field from './Field'
+import PrintButtons from './PrintButtons'
+import type { PrintOutput } from '../printJob'
 import type { HeatingPlant, Meter, Reading, Unit } from '../types'
 import { buildReadingSheet, DEFAULT_SHEET_OPTIONS, unitsWithMeters, type ReadingSheet, type SheetOptions } from '../readingSheet'
 
@@ -12,13 +14,13 @@ export default function ReadingSheetDrawer({ meters, readings, units, plants, to
   units: Unit[]
   plants: HeatingPlant[]
   today: string
-  onPrint: (sheet: ReadingSheet) => void
+  onPrint: (sheet: ReadingSheet, output: PrintOutput) => void
   onClose: () => void
 }) {
   const [options, setOptions] = useState<SheetOptions>(DEFAULT_SHEET_OPTIONS)
   const sheet = useMemo(() => buildReadingSheet({ meters, readings, units, plants, today, options }), [meters, readings, units, plants, today, options])
   const empty = sheet.count === 0
-  const print = () => { if (!empty) onPrint(sheet) }
+  const print = (output: PrintOutput) => { if (!empty) onPrint(sheet, output) }
   return (
     <Drawer
       open
@@ -27,10 +29,10 @@ export default function ReadingSheetDrawer({ meters, readings, units, plants, to
       subtitle="Ein Blatt mit den Zählern des Objekts, zum Eintragen von Hand."
       hint="Strg+S druckt · Esc schließt"
       onClose={onClose}
-      onSubmit={print}
+      onSubmit={() => print('print')}
       value={options}
       actions={<>
-        <button className="btn" disabled={empty} aria-describedby={empty ? 'reading-sheet-empty' : undefined} onClick={print}>Drucken</button>
+        <PrintButtons className="btn" disabled={empty} describedBy={empty ? 'reading-sheet-empty' : undefined} onPrint={print} />
         {empty && <span id="reading-sheet-empty" className="muted">Mit dieser Auswahl gibt es keinen Zähler zum Drucken.</span>}
       </>}
     >

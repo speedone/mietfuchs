@@ -25,7 +25,7 @@ function Demo({ rows, houses = 2, wait }: { rows: Row[]; houses?: number; wait?:
   const view = useTableView({ id: 'demo', rows, spec: SPECS.get(houses) as TableSpec<Row> })
   return (
     <UIProvider>
-      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" list={{ title: 'Wohnungen', place: 'Lindenweg 12', wait }} />
+      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" list={{ title: 'Wohnungen', place: 'Lindenweg 12', propertyOf: () => null, wait }} />
       <Table className="stacked">
         <thead><tr><SortHeader view={view} column="name">Wohnung</SortHeader><SortHeader view={view} column="area">Wohnfläche</SortHeader></tr></thead>
         <tbody>{groupedRows(view, 2, (r) => <tr key={r.id} data-row={r.id} {...view.rowProps(r.id)}><td data-label="Wohnung"><input aria-label={`Entwurf ${r.id}`} /></td><td data-label="Wohnfläche">{r.area}</td></tr>)}</tbody>

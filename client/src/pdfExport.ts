@@ -101,12 +101,14 @@ export function listPdfName({ when, title, place }: { when: string; title: strin
 // Das Fenster druckt mit `printToPDF` immer die Seite, wie sie gerade ist. Verschwindet das Blatt, während geschrieben wird
 // (Fenster geschlossen, Browser-Zurück), stünde sonst die Seite dahinter in der Datei, mit Namen und Beträgen der anderen
 // Mieter (Durchsicht #1017, M1). Solange `write` läuft, gilt deshalb diese Regel: Gedruckt wird nur das markierte Blatt, und
-// ohne eines gar nichts. Die Regel hängt am Dokument, nicht am Fenster der App, und bleibt bis zum Ende von `write`.
+// ohne eines gar nichts. Steht das Blatt mitten in der Seite (#1195: Steuerübersicht, Jahresplan, CO₂-Blatt), bleibt um es
+// herum nur stehen, was es enthält. Die Regel hängt am Dokument, nicht am Fenster der App, und bleibt bis zum Ende von `write`.
 const SHEET_MARK = 'data-pdf-sheet'
 const GUARD_CSS = `@media print {
   html:not(:has([${SHEET_MARK}])) body > * { display: none !important; }
   body:has(> [${SHEET_MARK}]) > :not([${SHEET_MARK}]) { display: none !important; }
-  [${SHEET_MARK}] { display: block !important; }
+  body:not(:has(> [${SHEET_MARK}])) :not(:has([${SHEET_MARK}])):not([${SHEET_MARK}]):not([${SHEET_MARK}] *) { display: none !important; }
+  body > [${SHEET_MARK}] { display: block !important; }
 }`
 
 async function writeGuarded(sheet: Element, write: () => Promise<unknown>): Promise<void> {
@@ -136,6 +138,8 @@ export const SETTLEMENT_PDF: PdfNoun = { one: 'Abrechnung', many: 'Abrechnungen'
 export const LETTER_PDF: PdfNoun = { one: 'Schreiben', many: 'Schreiben', none: 'kein Schreiben' }
 export const LIST_PDF: PdfNoun = { one: 'Liste', many: 'Listen', none: 'keine Liste' }
 export const REPORT_PDF: PdfNoun = { one: 'Bericht', many: 'Berichte', none: 'kein Bericht' }
+// Steuerübersicht, Jahresplan und Formulare (#1195)
+export const SHEET_PDF: PdfNoun = { one: 'Blatt', many: 'Blätter', none: 'kein Blatt' }
 
 export type PdfProgressState = { done: number; total: number }
 export const pdfProgressText = (done: number, total: number): string => `${done} von ${total}`

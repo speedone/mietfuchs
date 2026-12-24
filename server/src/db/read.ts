@@ -1212,6 +1212,7 @@ export async function readSettings(db: Executor): Promise<MigratedSettings> {
     ...(row.printFooter == null ? {} : { printFooter: row.printFooter }),
     ...(row.printPaymentQr == null ? {} : { printPaymentQr: row.printPaymentQr }),
     ...(row.printTenantNumber == null ? {} : { printTenantNumber: row.printTenantNumber }),
+    ...(row.printLandlord == null ? {} : { printLandlord: row.printLandlord }),
     ...(row.landlordAddress == null ? {} : { landlordAddress: row.landlordAddress }),
     ...(row.landlordContact == null ? {} : { landlordContact: row.landlordContact }),
     ...(row.updateCheck == null ? {} : { updateCheck: row.updateCheck }),
