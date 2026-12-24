@@ -74,16 +74,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gedeckt sind. Stehen die Zinsen für die Steuer schon als Kostenposition da, ordnen Sie sie dem Darlehen zu, dann zählen
   sie nur einmal; Mietfuchs fragt danach, sobald Sie den Jahreswert eintragen, und
   legt den Auszug auf Wunsch an beiden Stellen ab. Andere Finanzierungskosten, etwa eine
-  Vorfälligkeitsentschädigung, ordnen Sie ebenso zu, und was der Beschreibung nach zur Finanzierung gehört, nennt der
+  Vorfälligkeitsentschädigung, ordnen Sie ebenso zu. „Aus dem Vorjahr übernehmen“ nimmt die Zuordnung mit, solange das
+  Darlehen läuft. Was der Beschreibung nach zur Finanzierung gehört, nennt der
   Bericht mit Betrag. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens. Tragen Sie freiwillig
   Sollzins und Rate ein, schätzt Mietfuchs solche Jahre und die Restschuld am Ende der Zinsbindung: am Darlehen immer, im
   Bericht mit dem Häkchen „Jahre ohne Bankwert schätzen“. Ein Wert der Bank geht immer vor, und jede Zahl, die eine Schätzung
-  enthält, trägt das Wort „Schätzung“, auch auf dem Ausdruck. Die CSV-Datei hat dafür neue Spalten am Ende, die letzte nennt die
-  Herkunft. Steuer, Abrechnung und Mietkonto lesen die Darlehen nicht
-  Vorfälligkeitsentschädigung, ordnen Sie ebenso zu. „Aus dem Vorjahr übernehmen“ nimmt die Zuordnung mit, solange das
-  Darlehen läuft. Was der Beschreibung nach zur Finanzierung gehört, nennt der
-  Bericht mit Betrag. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens. Die CSV-Datei hat dafür neue Spalten
-  am Ende. Steuer, Abrechnung und Mietkonto lesen die Darlehen nicht
+  enthält, trägt das Wort „Schätzung“, auch auf dem Ausdruck. Die CSV-Datei hat dafür neue Spalten
+  am Ende, die letzte nennt die Herkunft. Steuer, Abrechnung und Mietkonto lesen die Darlehen nicht
   ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
 - Jahresauszüge der Bank: Haben Sie Darlehen eingetragen, fragt das Cockpit von Januar bis März nach Zinsen, Tilgung und
   Restschuld des Vorjahrs, für alle Darlehen in einem Fenster. Die Karte verschwindet, sobald alles eingetragen ist; „Prüfe ich
