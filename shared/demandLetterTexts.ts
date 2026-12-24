@@ -2,7 +2,7 @@
 // (rentLetterTexts.ts); Prüfung, Einsetzen und Ebenen in letterTextSet.ts. Frei sind Betreff, Anrede, ein Absatz vor der
 // Aufstellung, Schluss, Gruß und Verwendungszweck. Fest bleiben der Satz mit dem Stand, Tabelle, Beträge, Zahlungsziel und
 // Bankverbindung. Die Vorgaben ergeben Wort für Wort das Schreiben ohne eigene Texte.
-import { EPC_PURPOSE_MAX } from './epcQr.ts'
+import { EPC_PURPOSE_MAX, epcText } from './epcQr.ts'
 import { LETTER_LINE_MAX, LETTER_PARAGRAPH_MAX, mergeTexts, parseTexts, sampleValues, textProblems, type LetterTextBlock, type LetterTextField, type LetterTexts, type LetterTextSet, type LetterTextTemplates } from './letterTextSet.ts'
 import type { DemandLetterBlock, DemandLetterKind } from './types.ts'
 
@@ -69,6 +69,7 @@ export const DEMAND_LETTER_SETS = Object.fromEntries(DEMAND_LETTER_KINDS.map(({ 
   const set: DemandLetterSet = {
     blocks: kind === 'rentReminder' ? BLOCKS : BLOCKS.map((b) => (b.id === 'purpose' ? { ...b, note: PURPOSE_NOTE } : b)), fields: own, required: REQUIRED,
     defaults: { subject: '{Betreff}', salutation: '{Anrede}', intro: '', purpose: '{Zweck}', closing: CLOSING[kind], greeting: 'Mit freundlichen Grüßen' },
+    shown: (block, text) => (block === 'purpose' ? epcText(text) : text),
     check: (block, text) => (block === 'purpose' ? purposeRules(text) : []),
   }
   return [kind, set]

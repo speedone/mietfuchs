@@ -21,11 +21,15 @@ const CONTENT: FreeLetterContent = {
 let templates: FreeLetterTemplate[]
 let calls: { method: string; url: string; body: unknown }[]
 let refuse: boolean
+let filedTexts: unknown
+let filedBefore: boolean
 const print = vi.fn()
 beforeEach(() => {
   templates = [{ id: 'v1', audience: 'tenant', name: 'Schornsteinfeger', subject: 'Schornsteinfeger', salutation: '{Anrede}', body: 'er kommt in {Wohnung}.', greeting: 'Viele Grüße' }]
   calls = []
   refuse = false
+  filedTexts = { subject: 'Klingel', salutation: '{Anrede}', body: 'die Klingel in {Wohnung} geht wieder.', greeting: 'Viele Grüße' }
+  filedBefore = false
   print.mockClear()
   vi.stubGlobal('print', print)
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -35,10 +39,12 @@ beforeEach(() => {
       calls.push({ method: init.method, url, body })
       if (refuse) return reply({ error: 'Der Speicher ist voll.' }, 507)
       if (url === '/api/letter-templates') { const row = { id: 'v2', ...body }; templates = [...templates, row]; return reply(row, 201) }
+      if (filedBefore && !body.same) return reply({ error: 'Ein Brief mit diesem Betreff liegt schon da.', question: 'sameLetter' }, 409)
       return reply({ documents: ['d2'] }, 201)
     }
     if (url === '/api/letter-templates') return reply(templates)
-    if (url.endsWith('/letter')) return reply(CONTENT)
+    if (url.endsWith('/letter')) return reply({ ...CONTENT, texts: filedTexts })
+    if (url === '/api/letters/tenant-names') return reply(['Erika Mustermann', 'Anna Becker'])
     if (url === '/api/letters?tenancy=t') return reply([FILED])
     return reply(url.startsWith('/api/letter-design') ? { global: { logo: null, paper: null }, own: null } : {})
   })
@@ -116,7 +122,7 @@ test('#1226 ein abgelegter Brief ist Ausgangstext; geändert fragt das Schließe
   const from = within(d).getByRole('combobox', { name: /Womit beginnen/ })
   await within(d).findByRole('option', { name: '01.11.2026: Brief: Klingel' })
   fireEvent.change(from, { target: { value: 'd:d1' } })
-  await waitFor(() => expect(preview(d)).toContain('die Klingel geht wieder.'))
+  await waitFor(() => expect(preview(d)).toContain('die Klingel in EG links geht wieder.'))
   type(d, 'Text', 'die Klingel ist wieder kaputt.')
   fireEvent.click(within(d).getAllByRole('button', { name: 'Schließen' })[0] as HTMLElement)
   await screen.findByRole('alertdialog')
@@ -132,4 +138,65 @@ test('#1226 in den Dokumenten öffnet „Brief öffnen“ den Brief, wie er gedr
   await waitFor(() => expect(button.disabled).toBe(false))
   fireEvent.click(button)
   await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+})
+
+const chooseFiled = async (d: HTMLElement) => {
+  await within(d).findByRole('option', { name: /Klingel/ })
+  fireEvent.change(within(d).getByRole('combobox', { name: /Womit beginnen/ }), { target: { value: 'd:d1' } })
+}
+
+test('#1226 eine Vorlage aus einem abgelegten Brief behält die Platzhalter und nennt keinen Mieter', async () => {
+  const d = await open()
+  await chooseFiled(d)
+  await waitFor(() => expect((field(d, 'Betreff') as HTMLInputElement).value).toBe('Klingel'))
+  type(d, 'Name der Vorlage', 'Klingel')
+  fireEvent.click(within(d).getByRole('button', { name: 'Als neue Vorlage speichern', hidden: true }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]?.body).toMatchObject({ salutation: '{Anrede}', body: 'die Klingel in {Wohnung} geht wieder.' })
+  expect(JSON.stringify(calls[0]?.body)).not.toContain('Mustermann')
+})
+
+test('#1226 fehlt der Text mit Platzhaltern, beginnt aus dem abgelegten Brief nichts', async () => {
+  filedTexts = null
+  const d = await open()
+  await chooseFiled(d)
+  await within(d).findByText(/fehlt der Text mit Platzhaltern/)
+  expect((field(d, 'Text') as HTMLTextAreaElement).value).toBe('')
+})
+
+test('#1226 steht der Name eines anderen Mieters im Text, warnt das Fenster; als Vorlage auch bei dem des Empfängers', async () => {
+  const d = await open()
+  type(d, 'Text', 'liebe Frau Mustermann, die Klingel geht.')
+  await waitFor(() => expect(d.textContent).toContain('In der Vorlage stünde er in jedem Brief'))
+  expect(d.textContent).not.toContain('Name eines Mieters im Brief')
+  type(d, 'Text', 'liebe Frau Becker, die Klingel geht.')
+  expect(d.textContent).toContain('Im Text steht „Becker“. So heißt ein Mieter, aber nicht der Empfänger.')
+})
+
+test('#1226 Korrektur am selben Tag: ersetzen, dazulegen oder abbrechen; nach Druck und Ablage schließt das Fenster ohne Rückfrage', async () => {
+  filedBefore = true
+  const d = await open()
+  type(d, 'Betreff', 'Müll')
+  type(d, 'Text', 'bitte trennen.')
+  for (const [answer, same] of [['Abbrechen', undefined], ['Zusätzlich ablegen', 'add'], ['Ersetzen', 'replace']] as const) {
+    calls = []
+    print.mockClear()
+    fireEvent.click(within(d).getByRole('button', { name: 'Drucken' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: answer }))
+    if (same === undefined) {
+      await waitFor(() => expect((within(d).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(false))
+      expect(print).not.toHaveBeenCalled()
+      continue
+    }
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+    expect(calls.map((c) => (c.body as { same?: string }).same)).toEqual([undefined, same])
+    expect(calls[1]?.body).toMatchObject({ texts: { salutation: '{Anrede}' } })
+    // Aufgeräumt wird bei der nächsten Bedienung (printJob.ts)
+    window.dispatchEvent(new Event('afterprint'))
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect((within(d).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(false))
+  }
+  fireEvent.click(within(d).getAllByRole('button', { name: 'Schließen' })[0] as HTMLElement)
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(screen.queryByRole('alertdialog')).toBeNull()
 })

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { DEMAND_LETTER_SETS, mergeDemandLetterTexts, type DemandLetterField, type DemandLetterTemplates, type DemandLetterTexts } from '../../../shared/demandLetterTexts.ts'
 import { blockLabel } from '../../../shared/letterTextSet.ts'
 import { api, errorText } from '../api'
-import { DEMAND_FIXED_NOTE, DEMAND_LEGAL_NOTE, demandTextWarnings } from '../demandLetter'
+import { demandGaps, DEMAND_FIXED_NOTE, DEMAND_LEGAL_NOTE, demandTextWarnings } from '../demandLetter'
 import type { Problem } from '../formProblems'
 import { asTextTemplates, emptyTexts, ownTextProblems, ownTextsBody, textLevel, type OwnTexts } from '../letterTextsForm'
 import { withProperty } from '../property'
@@ -78,6 +78,7 @@ export default function DemandLetterTextsSection({ state, propertyId, own, value
   const base = mergeDemandLetterTexts(kind, templates?.installation, templates?.property)
   const layers = { installation: templates?.installation ?? {}, property: templates?.property ?? null }
   const mine = ownTextsBody(set, own)
+  const gaps = templates ? demandGaps(kind, mergeDemandLetterTexts(kind, base, mine), values) : null
   const omitted = set.blocks.filter((b) => mine[b.id] === '').map((b) => b.label)
   // An das Objekt; danach gelten sie dort, und das Schreiben führt keinen eigenen Text mehr.
   async function saveProperty(texts: Partial<Record<DemandLetterBlock, string | null>>, text: string, done?: () => void) {
@@ -103,6 +104,7 @@ export default function DemandLetterTextsSection({ state, propertyId, own, value
           <div><button type="button" className="btn small secondary" onClick={() => void state.reload()}>Erneut versuchen</button></div>
         </NoticeBox>
       )}
+      {gaps && <NoticeBox level="warning" title="Es fehlen Angaben" action={gaps} />}
       {templates && (
         <details className="extra-details">
           <summary>Texte des Schreibens ändern</summary>
@@ -111,7 +113,7 @@ export default function DemandLetterTextsSection({ state, propertyId, own, value
           <LetterTextFields set={set} own={own} base={base} levelOf={(b) => textLevel(set, own, layers, b)}
             baseLabel="es gilt die Vorlage" restoreLabel="Vorlage wiederherstellen"
             omittedNote="Der Absatz entfällt in diesem Schreiben. Soll die Vorlage gelten, wählen Sie „Vorlage wiederherstellen“."
-            warningsOf={(_, text) => demandTextWarnings(text)}
+            warningsOf={demandTextWarnings}
             extra={(b, level) => level === 'property' && propertyId !== undefined && (
               <button type="button" className="btn small ghost" disabled={busy} onClick={() => void saveProperty({ [b]: null }, 'Vorlage des Objekts entfernt.')}>
                 Vorlage des Objekts entfernen<span className="sr-only">{` (${blockLabel(set, b)})`}</span>

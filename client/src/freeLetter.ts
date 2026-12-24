@@ -5,9 +5,11 @@ import { EMPTY_FREE_LETTER, freeLetterSet, type LetterSubject } from '../../shar
 import { entranceOf, recipientLines, returnLine, unitAddress, type EffectiveLandlord, type EntranceUnit } from '../../shared/landlord.ts'
 import { normalizeText, resolveText, textProblems } from '../../shared/letterTextSet.ts'
 import type { Contractor, FreeLetterAudience, FreeLetterBlock, FreeLetterContent, FreeLetterTexts, WorkEntry } from '../../shared/types.ts'
+import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { fmtDate } from './api'
 import type { Problem } from './formProblems'
+import { emptyFieldsText } from './letterTextsForm'
 import { infoRows } from './letterView'
 import { frameOf } from './rentLetter'
 import { formerAddressText } from './settlementReminder'
@@ -27,6 +29,8 @@ export type LetterRecipient = {
   contractor?: string
   name: string
   unitName: string
+  // Vermieteter Wohnraum (ohne gewählte Art ja): Nur dort gilt § 568 BGB
+  residential: boolean
   // Was die Platzhalter einsetzen; ein leerer Wert fehlt und wird genannt
   values: Record<string, string>
   head: FreeLetterContent['head']
@@ -37,8 +41,8 @@ export type LetterRecipient = {
 
 export function tenantRecipient({ tenancy, unit, units, property, landlord, today }: {
   tenancy: Pick<Tenancy, 'id' | 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
-  unit: (EntranceUnit & { name: string }) | null
-  units: readonly EntranceUnit[]
+  unit: (EntranceUnit & KindUnit & { name: string }) | null
+  units: readonly (EntranceUnit & KindUnit)[]
   property: Pick<Property, 'id' | 'name' | 'address'> | null
   landlord: EffectiveLandlord
   today: string
@@ -48,6 +52,7 @@ export function tenantRecipient({ tenancy, unit, units, property, landlord, toda
   const former = formerAddressText(tenancy, unitName, today)
   return {
     key: tenancy.id, propertyId: property?.id ?? null, subject: { tenancyId: tenancy.id }, name: tenancy.tenantName, unitName,
+    residential: !unit || !isNonResidential(kindAt(unit, today, unit.parentUnitId ? units.find((u) => u.id === unit.parentUnitId) : undefined)),
     values: {
       Anrede: frame.salutation, Name: tenancy.tenantName, Wohnung: unitName,
       Objekt: unitAddress(entranceOf(unit, units), property) || (property?.name ?? '').trim(), Datum: fmtDate(today),
@@ -78,7 +83,7 @@ export function contractorRecipient({ contractor, work, unit, units, property, l
   const unitName = unit && unit.name.trim() !== '-' ? unit.name.trim() : ''
   const place = unitAddress(entranceOf(unit, units), property) || (property?.name ?? '').trim()
   return {
-    key: contractor.id ?? contractor.name, propertyId: property?.id ?? null, name: contractor.name, unitName: '', contractor: contractor.name,
+    key: contractor.id ?? contractor.name, propertyId: property?.id ?? null, name: contractor.name, unitName: '', residential: false, contractor: contractor.name,
     subject: work ? { workId: work.id } : property ? { propertyId: property.id } : null,
     values: {
       Anrede: person ? `Guten Tag ${person},` : 'Guten Tag,', Firma: contractor.name, Ansprechpartner: person, Kundennummer: number, Datum: fmtDate(today),
@@ -102,9 +107,8 @@ export const freeLetter = (texts: FreeLetterTexts, r: LetterRecipient): FreeLett
 
 // Was diesem Empfänger für diesen Text fehlt.
 export function letterGaps(texts: FreeLetterTexts, r: LetterRecipient): string[] {
-  const used = new Set(Object.values(texts).flatMap((t) => [...t.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? '')))
-  const empty = Object.entries(r.values).filter(([k, v]) => v.trim() === '' && used.has(k)).map(([k]) => `{${k}}`)
-  return [...r.gaps, ...(empty.length > 0 ? [`Für ${empty.join(' und ')} ist nichts eingetragen; an dieser Stelle steht im Brief nichts.`] : [])]
+  const empty = emptyFieldsText(Object.values(texts), r.values, 'im Brief')
+  return empty === null ? r.gaps : [...r.gaps, empty]
 }
 
 // Was vor dem Druck oder Speichern am Text nicht stimmt, am Feld `texts.<Baustein>`.

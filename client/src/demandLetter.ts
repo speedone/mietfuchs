@@ -3,8 +3,9 @@
 // ergibt jeder Baustein genau, was Mietfuchs schreibt.
 import { EPC_PURPOSE_MAX, epcText } from '../../shared/epcQr.ts'
 import { DEMAND_LETTER_SETS, mergeDemandLetterTexts, type DemandLetterField, type DemandLetterTexts } from '../../shared/demandLetterTexts.ts'
+import { emptyFieldsText } from './letterTextsForm'
 import { resolveText } from '../../shared/letterTextSet.ts'
-import type { DemandLetterKind } from './types'
+import type { DemandLetterBlock, DemandLetterKind } from './types'
 
 // Was Mietfuchs einsetzt; `Zweck` ist sein eigener Verwendungszweck.
 export type DemandValues = Record<DemandLetterField, string>
@@ -27,8 +28,8 @@ export function demandParts(kind: DemandLetterKind, texts: DemandLetterTexts | u
   return { subject: required('subject'), salutation: required('salutation'), intro: optional('intro'), closing: optional('closing'), greeting: required('greeting') }
 }
 
-// Nach einer eigenen Einleitung beginnt der feste Satz einen neuen Absatz, also groß.
-export const afterIntro = (intro: string | null, sentence: string): string => (intro === null ? sentence : sentence.charAt(0).toUpperCase() + sentence.slice(1))
+// Nach einer eigenen Einleitung beginnt der feste Satz einen neuen Absatz, also groß; ebenso nach „Hallo Erika!“.
+export const afterIntro = (own: Pick<DemandParts, 'intro' | 'salutation'>, sentence: string): string => (own.intro === null && !/[!.?]$/.test(own.salutation.trim()) ? sentence : sentence.charAt(0).toUpperCase() + sentence.slice(1))
 
 export const PURPOSE_TOO_LONG = `Der Verwendungszweck ist mit den eingesetzten Angaben länger als ${EPC_PURPOSE_MAX} Zeichen, mehr übermittelt eine Überweisung nicht. Bitte fassen Sie ihn kürzer.`
 
@@ -48,5 +49,12 @@ export function demandPurpose(kind: DemandLetterKind, texts: DemandLetterTexts |
 export const DEMAND_FIXED_NOTE = 'Frei formulieren lassen sich Betreff, Anrede, ein Absatz am Anfang, Verwendungszweck, Schluss und Gruß. Den Satz mit dem Stand, Tabelle, Beträge, Zahlungsziel und Bankverbindung schreibt Mietfuchs immer selbst.'
 export const DEMAND_LEGAL_NOTE = 'Ob Ihre eigenen Worte eine Mahnung sind oder eine andere Rechtsfolge auslösen, prüft Mietfuchs nicht.'
 // Worte, die nach einer Rechtsfolge klingen: derselbe Hinweis am Feld, keine Sperre.
-export const demandTextWarnings = (text: string): string[] =>
-  (/mahn|verzug|zins|gebühr|kündig|gericht|anwalt|inkasso|frist/i.test(text) ? [DEMAND_LEGAL_NOTE] : [])
+export const demandTextWarnings = (block: DemandLetterBlock, text: string): string[] => [
+  ...(/mahn|verzug|zins|gebühr|kündig|gericht|anwalt|inkasso|frist/i.test(text) ? [DEMAND_LEGAL_NOTE] : []),
+  ...(block === 'purpose' && !isBlank(text) && epcText(text.replace(/\{[^{}]*\}/g, 'x')) === '' ? [PURPOSE_NOTHING_LEFT] : []),
+]
+export const PURPOSE_NOTHING_LEFT = 'Keines dieser Zeichen lässt sich mit einer Überweisung übermitteln. Es gilt der Verwendungszweck von Mietfuchs.'
+
+// Platzhalter in den geltenden Texten, für die es bei diesem Schreiben nichts gibt; sie druckten sonst stillschweigend nichts.
+export const demandGaps = (kind: DemandLetterKind, texts: DemandLetterTexts | undefined, values: Partial<DemandValues>): string | null =>
+  emptyFieldsText(Object.values(mergeDemandLetterTexts(kind, texts)), values, 'im Schreiben')

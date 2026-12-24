@@ -3,10 +3,11 @@
 // entscheidet der Aufrufer (`recipients`, dazu `picker` für eine Auswahl).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { EMPTY_FREE_LETTER, FREE_LETTER_NAME_MAX } from '../../../shared/freeLetter.ts'
-import type { FreeLetterAudience, FreeLetterContent, FreeLetterTemplate, FreeLetterTexts, FiledLetterRef } from '../../../shared/types.ts'
-import { api, errorText, fmtDate } from '../api'
+import type { FreeLetterAudience, FreeLetterTemplate, FreeLetterTexts, FiledLetterRef } from '../../../shared/types.ts'
+import { api, ApiError, errorText, fmtDate } from '../api'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositSenderMissing } from '../depositLetter'
 import { FREE_LETTER_PLACE_NOTE, FREE_LETTER_TERMINATION, FREE_LETTER_UNCHECKED, freeLetter, freeLetterProblems, letterGaps, sameTexts, textsOf, type LetterRecipient } from '../freeLetter'
+import { quotedNames, tenantNamesIn } from '../letterNames'
 import { browserLinesNote, pageEdges } from '../letterDesignView'
 import { letterPdfName, pdfBridge, type PdfProgressState } from '../pdfExport'
 import { localToday } from '../periodForm'
@@ -51,6 +52,9 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
   const [texts, setTexts] = useState<FreeLetterTexts>(initial)
   // Was schon irgendwo liegt (Vorlage, Unterlagen) oder unverändert daraus kommt: Schließen fragt dann nicht
   const [kept, setKept] = useState<FreeLetterTexts>(initial)
+  // Die Auswahl, mit der zuletzt abgelegt und gedruckt wurde
+  const [keptPicker, setKeptPicker] = useState<string | null>(null)
+  const [tenantNames, setTenantNames] = useState<string[]>([])
   const [name, setName] = useState('')
   const [file, setFile] = useState(true)
   const [previewKey, setPreviewKey] = useState<string | null>(null)
@@ -68,16 +72,30 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
     }
   }, [audience])
   useEffect(() => { void load() }, [load])
+  // Scheitert das, fehlt nur der Hinweis auf fremde Namen
+  useEffect(() => {
+    let alive = true
+    api<unknown>('/api/letters/tenant-names').then((n) => { if (alive && Array.isArray(n)) setTenantNames(n as string[]) }).catch(() => {})
+    return () => { alive = false }
+  }, [])
 
+  const many = recipients.length > 1
   const chosen = templates?.find((t) => `t:${t.id}` === source) ?? null
   const designs = useLetterPrintDesigns(recipients.map((r) => r.propertyId), propertyName)
   const gaps = recipients.flatMap((r) => { const g = letterGaps(texts, r); return g.length > 0 ? [{ key: r.key, name: r.name, unitName: r.unitName, text: g.join(' ') }] : [] })
   const shown = recipients.find((r) => r.key === previewKey) ?? recipients[0] ?? null
   const preview = shown ? freeLetter(texts, shown) : null
+  // An einen Mieter zählt, was im Text steht; an einen Dienstleister auch, was die Platzhalter einsetzen (Ort, Beschreibung)
+  const written = Object.values(texts).join('\n')
+  const strangers = audience === 'tenant' ? tenantNamesIn(written, tenantNames, recipients.map((r) => r.name))
+    : preview ? tenantNamesIn([preview.subject, preview.salutation, preview.body, preview.greeting].join('\n'), tenantNames, recipients.map((r) => [r.name, r.values.Ansprechpartner ?? ''].join(' '))) : []
+  const inTemplate = tenantNamesIn(written, tenantNames)
   const saving = printing?.output === 'pdf'
   const busy = working.busy || saving
   const blocked = recipients.length === 0 ? noRecipient : !designs.ready ? 'Logo und Briefpapier werden geladen …' : null
   const changed = !sameTexts(texts, kept)
+  const pickerNow = JSON.stringify(pickerValue)
+  const openPicker = pickerNow === keptPicker ? null : pickerValue
   const canFile = recipients.every((r) => r.subject !== null)
   const linesNote = browserLinesNote(pageEdges())
 
@@ -86,7 +104,9 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
       if (changed && !(await confirm({ title: 'Text ersetzen?', message: 'Ihr bisheriger Text ist nicht gespeichert und geht verloren.', confirmLabel: 'Ersetzen', danger: true }))) return
       try {
         const template = templates?.find((t) => `t:${t.id}` === next)
-        const from: FreeLetterTexts = template ?? (next.startsWith('d:') ? await api<FreeLetterContent>(`/api/documents/${encodeURIComponent(next.slice(2))}/letter`) : initial)
+        // Nur der Text mit Platzhaltern: Der fertige nennt schon einen bestimmten Empfänger
+        const from = template ?? (next.startsWith('d:') ? (await api<{ texts: FreeLetterTexts | null }>(`/api/documents/${encodeURIComponent(next.slice(2))}/letter`)).texts : initial)
+        if (!from) { errors.set('Zu diesem Brief fehlt der Text mit Platzhaltern. Als Ausgangstext eignet er sich deshalb nicht.'); return }
         setTexts(textsOf(from))
         setKept(textsOf(from))
         setSource(next)
@@ -136,6 +156,25 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
     })
   }
 
+  // Legt ab; liegt heute schon einer mit diesem Betreff da, entscheidet der Vermieter. `false`: abgebrochen, dann druckt nichts.
+  async function fileThem(body: { texts: FreeLetterTexts; letters: unknown[] }): Promise<boolean> {
+    const send = (same?: 'replace' | 'add') => api('/api/letters', { method: 'POST', body: JSON.stringify({ ...body, ...(same ? { same } : {}) }) })
+    try {
+      await send()
+      return true
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.data.question !== 'sameLetter') throw e
+      let add = false
+      const replace = await confirm({
+        title: 'Abgelegten Brief ersetzen?', message: `${e.message} Haben Sie den ersten nicht verschickt, ersetzen Sie ihn.`,
+        confirmLabel: 'Ersetzen', alternativeLabel: 'Zusätzlich ablegen', onAlternative: () => { add = true }, defaultChoice: 'cancel',
+      })
+      if (!replace && !add) return false
+      await send(replace ? 'replace' : 'add')
+      return true
+    }
+  }
+
   function print(output: PrintOutput) {
     if (blocked !== null || busy) return
     void working.run(async () => {
@@ -150,8 +189,10 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
       }
       if (file && canFile) {
         try {
-          await api('/api/letters', { method: 'POST', body: JSON.stringify({ letters: ready.map(({ r, content }) => ({ ...r.subject, ...(r.contractor !== undefined ? { contractor: r.contractor } : {}), date: today, content })) }) })
+          const letters = ready.map(({ r, content }) => ({ ...r.subject, ...(r.contractor !== undefined ? { contractor: r.contractor } : {}), date: today, content }))
+          if (!(await fileThem({ texts: textsOf(texts), letters }))) return
           setKept(texts)
+          setKeptPicker(pickerNow)
         } catch (e) {
           errors.set(`Nicht abgelegt und nicht gedruckt: ${errorText(e)}`)
           return
@@ -166,10 +207,9 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
     })
   }
 
-  const many = recipients.length > 1
   return (
     <Drawer open title={title} {...(subtitle !== undefined ? { subtitle } : {})} width={720} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
-      onClose={onClose} onSubmit={() => print('print')} busy={busy} value={changed ? { texts, pickerValue } : { texts: null, pickerValue }} errors={errors}
+      onClose={onClose} onSubmit={() => print('print')} busy={busy} value={changed ? { texts, pickerValue: openPicker } : { texts: null, pickerValue: openPicker }} errors={errors}
       actions={<>
         <PrintButtons className="btn" label={many ? `${recipients.length} Briefe drucken` : 'Drucken'} pdfLabel={many ? `${recipients.length} als PDF speichern …` : undefined}
           disabled={blocked !== null || busy} describedBy={blocked !== null ? 'free-letter-blocked' : undefined} onPrint={print} />
@@ -192,10 +232,11 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
       <FreeLetterFields audience={audience} texts={texts} errors={errors} onChange={setTexts}
         // An einen Dienstleister nur, was es zu ihm gibt: ohne Arbeit wären fünf Chips leer
         {...(audience === 'contractor' ? { offered: (field: string) => recipients.some((r) => (r.values[field] ?? '') !== '') } : {})} />
-      <p className="muted m-0">{audience === 'tenant' ? `${FREE_LETTER_TERMINATION} ` : shown?.values.Ort ? `${FREE_LETTER_PLACE_NOTE} ` : ''}{FREE_LETTER_UNCHECKED}</p>
+      <p className="muted m-0">{audience === 'tenant' ? (recipients.length === 0 || recipients.some((r) => r.residential) ? `${FREE_LETTER_TERMINATION} ` : '') : shown?.values.Ort ? `${FREE_LETTER_PLACE_NOTE} ` : ''}{FREE_LETTER_UNCHECKED}</p>
       <details className="extra-details">
         <summary>Als Vorlage speichern</summary>
         <p className="muted">Die Vorlage behält die Platzhalter und steht bei jedem Brief dieser Art unter „Womit beginnen?“, für alle Objekte.</p>
+        {inTemplate.length > 0 && <NoticeBox level="warning" action={`Im Text steht ${quotedNames(inTemplate)}, der Name eines Mieters. In der Vorlage stünde er in jedem Brief.${audience === 'tenant' ? ' Nehmen Sie stattdessen {Name} oder {Anrede}.' : ''}`} />}
         <Field label="Name der Vorlage" {...errors.field('name')}>
           <input value={name} maxLength={FREE_LETTER_NAME_MAX} placeholder={audience === 'tenant' ? 'z. B. Hinweis Schornsteinfeger' : 'z. B. Reklamation'} onChange={(e) => { setName(e.target.value); errors.clearField('name') }} />
         </Field>
@@ -213,6 +254,11 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
         <NoticeBox level="warning" title={many ? `Bei ${gaps.length} von ${recipients.length} Empfängern fehlen Angaben` : 'Es fehlen Angaben'} {...(many ? {} : { action: gaps[0]?.text ?? '' })}>
           {many && <ul>{gaps.map((g) => <li key={g.key}><strong>{g.name}{g.unitName && ` (${g.unitName})`}</strong>: {g.text}</li>)}</ul>}
         </NoticeBox>
+      )}
+      {strangers.length > 0 && (
+        <NoticeBox level="warning" title="Name eines Mieters im Brief" action={audience === 'tenant'
+          ? `Im Text steht ${quotedNames(strangers)}. So heißt ein Mieter, aber nicht ${many ? 'jeder Empfänger' : 'der Empfänger'}. Den Namen des Empfängers setzt {Name} ein.`
+          : `Im Brief steht ${quotedNames(strangers)}. So heißt ein Mieter; der Dienstleister erfährt damit seinen Namen.`} />
       )}
       {designs.notices}
       {linesNote && <p className="muted m-0">{linesNote}</p>}

@@ -16,7 +16,7 @@ import type {
   Labor35aKind,
   PaymentMethod,
   CaretakerTask,
-  RentLetterBlock, DemandLetterBlock, DemandLetterKind, FreeLetterAudience, FreeLetterContent, LetterAddressee,
+  RentLetterBlock, DemandLetterBlock, DemandLetterKind, FreeLetterAudience, FiledLetterContent,
   InvoiceKind,
   LandlordVatStatus,
   VatByRate,
@@ -4044,7 +4044,7 @@ export const filedLetters = sqliteTable(
   'filed_letters',
   {
     documentId: text('document_id').primaryKey().notNull().references(() => documents.id, { onDelete: 'cascade' }),
-    content: text('content', { mode: 'json' }).$type<FreeLetterContent & { addressee?: LetterAddressee }>().notNull(),
+    content: text('content', { mode: 'json' }).$type<FiledLetterContent>().notNull(),
   },
   () => [check('filed_letters_content_valid', sql.raw(`json_valid("content") AND json_type("content") = 'object'`))],
 )

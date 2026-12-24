@@ -218,7 +218,7 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
     greeting: own.greeting,
     lead: own.intro,
     // „für“ ohne „die Wohnung“: Eine Einheit kann auch Garage, Stellplatz oder Gewerbe sein, eine Art gibt es nicht.
-    intro: afterIntro(own.intro, `im Mietkonto${where ? ` für ${where}` : ''} sind mit Stand vom ${fmtDate(r.asOf)} die folgenden Beträge aus fälligen Monaten noch offen:`),
+    intro: afterIntro(own, `im Mietkonto${where ? ` für ${where}` : ''} sind mit Stand vom ${fmtDate(r.asOf)} die folgenden Beträge aus fälligen Monaten noch offen:`),
     rows: r.open.map((o) => ({ month: monthLabel(o.month), due: o.dueOn ? fmtDate(o.dueOn) : '', open: fmtEuro(o.openCents) })),
     total: fmtEuro(r.totalCents),
     offset: ao ? {

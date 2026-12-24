@@ -12,10 +12,16 @@ paths:
   - "client/src/letter*.ts"
   - "client/src/prepaymentSteps.ts"
   - "client/src/paymentQr.ts"
-  - "client/src/components/Letter*.tsx"
   - "shared/demandLetterTexts.ts"
+  - "shared/freeLetter.ts"
+  - "server/src/db/freeLetters.ts"
+  - "client/src/freeLetter.ts"
+  - "client/src/tenantLetters.ts"
+  - "client/src/claimLetter.ts"
+  - "client/src/rentLetter.ts"
+  - "client/src/settlementReminder.ts"
+  - "client/src/components/*Letter*.tsx"
   - "client/src/demandLetter.ts"
-  - "client/src/components/DemandLetter*.tsx"
 ---
 # Anschreiben, Zahlungs-QR-Code, IBAN
 
@@ -35,7 +41,7 @@ Hintergrund: `docs/entwicklung/schreiben.md` (vor größeren Änderungen den pas
 - **Eingesetzte Werte maskieren** (`{`, `}`), sonst liest der Druck einen Namen als Platzhalter.
 - **`doc` nennt Objekt oder Anlage** (`letterDoc`). Wer Zeitraum, Heizperiode, Objekt oder Anlage wechselt, räumt die offenen Zeilen dazu, die abgeschlossener Abrechnungen bleiben.
 
-- **Freie Briefe** (`freeLetter.ts`): Ein Brief wird nur aus seinem `LetterRecipient` gefüllt, nie aus dem Zustand des Fensters; sonst nennt ein Brief einen anderen Mieter. Ein Platzhalter für den Dienstleister nennt nie den Mieter. Ausgangstexte nur nach dem festgehaltenen Empfänger (`listFiledLetters`).
+- **Freie Briefe** (`freeLetter.ts`): Ein Brief wird nur aus seinem `LetterRecipient` gefüllt, nie aus dem Zustand des Fensters; sonst nennt ein Brief einen anderen Mieter. Ein Platzhalter für den Dienstleister nennt nie den Mieter. Ausgangstexte nur nach dem festgehaltenen Empfänger (`listFiledLetters`) und nur aus dem Text mit Platzhaltern (`texts`), nie aus dem fertigen Brief.
 - **Eigene Texte je Schreiben** gehen über `LetterTextSet` (shared/letterTextSet.ts) und `LetterTextFields`, kein eigener Weg je Schreiben.
 - **Eigener Verwendungszweck** (`demandLetterTexts.ts`): Frei; der Kontoauszug erkennt nur die Form von Mietfuchs (`{Zweck}`, purposeClaims.ts). Die Suche dort nie für eigene Worte lockern. Zu lang ist eine Meldung, nie still gekürzt.
 

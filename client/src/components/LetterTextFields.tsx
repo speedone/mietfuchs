@@ -55,7 +55,8 @@ export default function LetterTextFields<B extends string, F extends string>({ s
         const level = levelOf(b.id)
         const levelText = level === 'own' && ownLabel ? ownLabel : TEXT_LEVEL_LABELS[level]
         const emptyMeans = texts.required.includes(b.id) ? `Leer heißt: ${baseLabel}.` : 'Leer heißt: weglassen.'
-        const preview = resolveText(text, values)
+        const resolved = resolveText(text, values)
+        const preview = texts.shown?.(b.id, resolved) ?? resolved
         const warnings = warningsOf?.(b.id, text) ?? []
         const omitted = own[b.id] === '' && !texts.required.includes(b.id)
         const set = (t: string) => { onChange((o) => setText(o, base, b.id, t)); errors.clearField(`texts.${b.id}`) }

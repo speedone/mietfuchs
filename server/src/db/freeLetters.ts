@@ -1,15 +1,15 @@
 // Freie Briefe (#1226): Vorlagen (`free_letter_templates`, für alle Objekte) und abgelegte Briefe (`filed_letters`, je einer zu
 // einem Eintrag „von Mietfuchs“ in den Unterlagen). Geprüft wird in shared/freeLetter.ts.
-import { and, eq, like } from 'drizzle-orm'
+import { and, eq, like, sql } from 'drizzle-orm'
 import { compareName } from '../../../shared/compareName.ts'
 import { contractorKey, contractorNamed } from '../../../shared/contractors.ts'
-import { FREE_LETTER_TARGET, parseFreeLetterTemplate, parseLettersToFile, type FreeLetterTemplateInput } from '../../../shared/freeLetter.ts'
+import { FREE_LETTER_MAX, FREE_LETTER_TARGET, parseFreeLetterTemplate, parseLettersToFile, type FreeLetterTemplateInput } from '../../../shared/freeLetter.ts'
 import { hasInvisible, REPORT_VIEW_NAME_INVISIBLE, viewWithName } from '../../../shared/reportViews.ts'
-import type { FiledLetterRef, FreeLetterContent, FreeLetterTemplate, LetterAddressee } from '../../../shared/types.ts'
+import type { FiledLetterContent, FiledLetterRef, FreeLetterContent, FreeLetterTemplate, FreeLetterTexts, LetterAddressee } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
 import { DocumentError, fileGenerated } from './documents.ts'
 import { listContractors } from './contractors.ts'
-import { documents, filedLetters, freeLetterTemplates } from './schema.ts'
+import { documents, filedLetters, freeLetterTemplates, tenancies } from './schema.ts'
 
 export const NO_FREE_LETTER_TEMPLATE = 'Diese Vorlage gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
 
@@ -45,47 +45,78 @@ export async function removeFreeLetterTemplate(db: Executor, id: string): Promis
   return (await db.delete(freeLetterTemplates).where(eq(freeLetterTemplates.id, id)).returning({ id: freeLetterTemplates.id })).length > 0
 }
 
-// Legt je Brief einen Eintrag an; der an einen Dienstleister nennt im Titel, an wen. Derselbe Brief desselben Tages (ein zweiter Druck) bleibt ein Eintrag.
+// Derselbe Brief liegt heute schon mit anderem Text da: ersetzen oder dazulegen entscheidet der Vermieter (`same` im Rumpf).
+export class SameLetterQuestion extends Error {
+  status = 409
+}
+const sameAddressee = (a: LetterAddressee | undefined, b: LetterAddressee): boolean =>
+  a?.audience === 'tenant' && b.audience === 'tenant' ? a.tenancyId === b.tenancyId
+    : a?.audience === 'contractor' && b.audience === 'contractor' && contractorKey(a.name) === contractorKey(b.name)
+
+// Legt je Brief einen Eintrag an; der an einen Dienstleister nennt im Titel, an wen. Derselbe Brief desselben Tages (ein zweiter
+// Druck) bleibt ein Eintrag; mit gleichem Betreff und anderem Text ist er meist eine Korrektur, dann fragt das Fenster.
 export async function fileLetters(db: Executor, body: Record<string, unknown>, at: string): Promise<string[]> {
+  if (Array.isArray(body.letters) && body.letters.length > FREE_LETTER_MAX) throw new DocumentError(400, `Mietfuchs legt höchstens ${FREE_LETTER_MAX} Briefe auf einmal ab. Bitte drucken Sie in mehreren Durchgängen, etwa je Objekt.`)
   const letters = parseLettersToFile(body)
   if (!letters) throw new DocumentError(400, 'Der Brief ist unvollständig oder zu lang und wurde nicht abgelegt.')
   const directory = await listContractors(db)
   const ids: string[] = []
-  for (const { subject, contractor, date, content: letter } of letters) {
+  let asked = 0
+  for (const { subject, contractor, date, content: letter, texts } of letters) {
     const tenant = 'tenancyId' in subject
     const addressee: LetterAddressee = tenant ? { audience: 'tenant', tenancyId: subject.tenancyId }
       : { audience: 'contractor', id: contractorNamed(directory, contractor ?? '')?.id ?? null, name: contractor ?? '' }
-    const content = { ...letter, addressee }
+    const content: FiledLetterContent = { ...letter, addressee, ...(texts ? { texts } : {}) }
     const refId = tenant ? subject.tenancyId : 'workId' in subject ? subject.workId : subject.propertyId
-    const text = JSON.stringify(content)
-    const filed = await db.select({ id: documents.id, content: filedLetters.content }).from(filedLetters)
-      .innerJoin(documents, eq(filedLetters.documentId, documents.id)).where(and(like(documents.generatedRef, `schreiben:${refId}:%`), eq(documents.date, date)))
-    const same = filed.find((f) => JSON.stringify(f.content) === text)
+    const title = `${tenant ? 'Brief' : `Brief an ${letter.head.recipient[0] ?? ''}`}: ${letter.subject.replace(/\s+/g, ' ').trim()}`
+    const text = JSON.stringify(letter)
+    const filed = (await db.select({ id: documents.id, file: documents.file, content: filedLetters.content }).from(filedLetters)
+      .innerJoin(documents, eq(filedLetters.documentId, documents.id)).where(and(like(documents.generatedRef, `schreiben:${refId}:%`), eq(documents.date, date))))
+      .filter((f) => sameAddressee(f.content.addressee, addressee))
+    const same = filed.find((f) => JSON.stringify(printed(f.content)) === text)
     if (same) { ids.push(same.id); continue }
-    const doc = await fileGenerated(db, { kind: 'schreiben', refId, at, ...subject, date, title: `${tenant ? 'Brief' : `Brief an ${content.head.recipient[0] ?? ''}`}: ${content.subject.replace(/\s+/g, ' ').trim()}`, target: FREE_LETTER_TARGET, inTaxZip: false })
+    // Liegt schon eine PDF dabei, bleibt der Eintrag, wie er ist
+    const earlier = filed.findLast((f) => f.content.subject === letter.subject && f.file === null)
+    if (earlier && body.same !== 'add') {
+      if (body.same !== 'replace') { asked++; continue }
+      await db.update(filedLetters).set({ content }).where(eq(filedLetters.documentId, earlier.id))
+      ids.push(earlier.id)
+      continue
+    }
+    const doc = await fileGenerated(db, { kind: 'schreiben', refId, at, ...subject, date, title, target: FREE_LETTER_TARGET, inTaxZip: false })
     await db.insert(filedLetters).values({ documentId: doc.id, content })
     ids.push(doc.id)
   }
+  if (asked > 0) throw new SameLetterQuestion(asked === 1 ? 'Ein Brief mit diesem Betreff liegt für heute schon in den Unterlagen, mit anderem Text.' : `${asked} Briefe mit diesem Betreff liegen für heute schon in den Unterlagen, mit anderem Text.`)
   return ids
 }
+const printed = ({ addressee: _, texts: __, ...letter }: FiledLetterContent): FreeLetterContent => letter
 
-// Abgelegte Briefe an genau diesen Empfänger, die jüngsten zuerst: allein nach dem festgehaltenen Empfänger, ohne ihn nie.
+// Abgelegte Briefe an genau diesen Empfänger, die jüngsten zuerst: nach dem festgehaltenen Empfänger, ohne ihn oder ohne den Text
+// mit Platzhaltern nie. Ein Brief an einen Mieter muss außerdem noch an seinem Mietverhältnis hängen (umgehängte nicht).
 // Ein Dienstleister gilt nach seiner Kennung, denn sein Name kann sich ändern und dann einer anderen Firma gehören; nur wo eine
 // Seite keine hat, nach dem Namen.
 export async function listFiledLetters(db: Executor, to: { tenancyId: string } | { contractor: string }): Promise<FiledLetterRef[]> {
   const current = 'contractor' in to ? contractorNamed(await listContractors(db), to.contractor) : undefined
-  const fits = (a: LetterAddressee | undefined): boolean => {
-    if ('tenancyId' in to) return a?.audience === 'tenant' && a.tenancyId === to.tenancyId
+  const fits = (a: LetterAddressee | null, tenancyId: string | null): boolean => {
+    if ('tenancyId' in to) return a?.audience === 'tenant' && a.tenancyId === to.tenancyId && tenancyId === to.tenancyId
     if (a?.audience !== 'contractor') return false
     return a.id !== null && current ? a.id === current.id : contractorKey(to.contractor) !== '' && contractorKey(a.name) === contractorKey(to.contractor)
   }
-  const rows = await db.select({ id: documents.id, title: documents.title, date: documents.date, content: filedLetters.content }).from(filedLetters).innerJoin(documents, eq(filedLetters.documentId, documents.id))
-  return rows.filter((r) => fits(r.content.addressee)).map(({ id, title, date }) => ({ id, title, date })).sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.id < b.id ? 1 : -1))
+  // Nur der Empfänger aus dem Inhalt: Die Texte aller Briefe wären schnell mehrere Megabyte
+  const rows = await db.select({
+    id: documents.id, title: documents.title, date: documents.date, tenancyId: documents.tenancyId,
+    addressee: sql<string | null>`json_extract(${filedLetters.content}, '$.addressee')`,
+  }).from(filedLetters).innerJoin(documents, eq(filedLetters.documentId, documents.id)).where(sql`json_type(${filedLetters.content}, '$.texts') = 'object'`)
+  return rows.filter((r) => fits(r.addressee === null ? null : JSON.parse(r.addressee) as LetterAddressee, r.tenancyId))
+    .map(({ id, title, date }) => ({ id, title, date })).sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.id < b.id ? 1 : -1))
 }
 
-export async function readFiledLetter(db: Executor, documentId: string): Promise<FreeLetterContent | null> {
+export async function readFiledLetter(db: Executor, documentId: string): Promise<(FreeLetterContent & { texts: FreeLetterTexts | null }) | null> {
   const [row] = await db.select({ content: filedLetters.content }).from(filedLetters).where(eq(filedLetters.documentId, documentId))
-  if (!row) return null
-  const { addressee: _, ...content } = row.content
-  return content
+  return row ? { ...printed(row.content), texts: row.content.texts ?? null } : null
 }
+
+// Die Namen aller Mieter, auch früherer: Das Fenster warnt, wenn einer davon im Text steht und nicht der Empfänger ist.
+export const listTenantNames = async (db: Executor): Promise<string[]> =>
+  (await db.selectDistinct({ name: tenancies.tenantName }).from(tenancies)).map((t) => t.name).sort(compareName)

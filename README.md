@@ -63,13 +63,16 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🗃️ **Erweiterte Stammdaten** (Kontakt, Kaution, Vertragsdatum, Zimmer/Etage, eigene Mieternummer) optional je Mieter und Wohnung; die Mieternummer auf Wunsch auf Brief, Aufstellung und in den Exporten
 - 📊 **Tabellen zum Sortieren und Filtern:** Wohnungen, Mietverhältnisse, Kosten, Zahlungen, Mietkonto, Kautionen, Zähler, Unterlagen und Meldungen über die Spaltenköpfe sortieren, ab zehn Einträgen durchsuchen, filtern und gruppieren, die gezeigte Liste drucken oder als CSV mitnehmen; ab zwei Objekten die Wohnungen aller Objekte in einer Tabelle, etwa nach Kaltmiete je m²
 - 🏷️ **Merkmale an der Wohnung:** freie Begriffe wie Balkon oder Einbauküche, nach denen du über alle Objekte suchst und filterst, etwa alle freien 2-Zimmer-Wohnungen mit Balkon und Dusche
+- 📂 **Akten:** ein Klick auf Mieter, Wohnung oder Objekt zeigt, was offen ist, dazu Eckdaten, Verlauf und Dokumente
+- 🗝️ **Schlüssel** je Objekt und Wohnung: welche es gibt und wie viele
 - 🗓️ **Belegung auf einen Blick:** welche Einheit heute frei oder vermietet ist, an wen und seit wann, je Einheit mit allen früheren Mietern
+- 🏚️ **Leerstandsmiete** je Wohnung: was sie leer im Monat bringen könnte, damit schätzt der Bericht „Leerstand und Mietausfall“
 - 🗑️ **Müllmeldung** je Objekt und Jahr für die Abfallgebühr: Personen je Wohnung und Monat aus den Mietverhältnissen, Summe je Eingang, zum Drucken und als CSV; bei Häusern mit mehreren Hausnummern trägst du an der Wohnung die „Anschrift des Eingangs“ ein
 - 🚗 **Stellplatz oder Garage am Mietverhältnis:** im selben Vertrag, in der Kaltmiete enthalten oder als eigener Posten mit eigener Staffel
 - 🔩 **Kleinreparaturklausel:** Grenzen wie im Vertrag am Mietverhältnis, eine Reparatur dem Mieter zuordnen; Mietfuchs zeigt seinen Anteil bis zur Jahresgrenze, was er erstattet hat, und warnt mit Fundstelle bei Grenzen über dem, was Gerichte gehalten haben
 - 🧹 **Mieter mit Hauswarttätigkeiten:** Kosten für das, was er selbst erledigt, trägt er nicht mit, eine Vergütung wird mit der Miete verrechnet
 - 📦 **Objekte archivieren:** ein verkauftes oder selbst bezogenes Objekt aus dem Alltag nehmen, mit Prüfung, was vor dem Übergang offen ist; nach einem Verkauf stehen spätere Mieten nicht mehr offen
-- 🔐 **Kaution führen:** Eingänge auch in Raten, Zinsen, Verrechnung und Rückzahlung je Mietverhältnis, alle Kautionen in einer Übersicht; nach dem Auszug eine druckbare Aufstellung mit dem, was auszuzahlen bleibt, bei verpfändetem Sparbuch oder Bürgschaft ein Schreiben zur Freigabe
+- 🔐 **Kaution führen:** Eingänge auch in Raten, Zinsen, Verrechnung und Rückzahlung je Mietverhältnis, alle Kautionen in einer Übersicht; nach dem Auszug eine druckbare Aufstellung mit dem, was auszuzahlen bleibt, bei verpfändetem Sparbuch oder Bürgschaft ein Schreiben zur Freigabe; nach einem Verkauf die Übergabe an den Erwerber
 
 **Kosten und Verteilung**
 
@@ -77,7 +80,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - ✂️ **Eine Rechnung, mehrere Positionen** mit eigenem Umlageschlüssel; die Verteilbasis lässt sich je Position eingrenzen (z. B. Aufzug nur für die oberen Etagen)
 - ☑️ **Mehrere Positionen auf einmal:** auswählen und gemeinsam den Umlageschlüssel setzen oder löschen, ganz oder gar nicht, als ein Schritt im Verlauf
 - 🔁 **Kosten aus dem Vorjahr übernehmen:** Positionen samt Umlageschlüssel und Notiz übernehmen, nur den neuen Betrag eintragen; den Schlüssel merkt sich Mietfuchs je Kostenart
-- 🛠️ **§35a-Lohnanteil, Gutschriften, Erhaltungsrücklage** und Reparaturen, die sich für die Steuer einer Einheit zuordnen lassen
+- 🛠️ **§35a-Lohnanteil nach Art der Arbeitskosten, Gutschriften, Erhaltungsrücklage** und Reparaturen, die sich für die Steuer einer Einheit zuordnen lassen
 - ➗ **Vorwegabzug für Gewerbe:** ein fester Betrag oder Prozentsatz einer Rechnung vorweg an Laden, Praxis oder Büro, den Rest verteilt der Schlüssel unter den übrigen Einheiten, nachvollziehbar im Rechenweg
 - 📆 **Leerstand und Zeiträume:** Leerstand trägt der Vermieter, eine Rechnung über zwei Zeiträume teilt Mietfuchs nach Tagen auf, auch beim Buchen aus dem Eingang
 - 📏 **Zähler** mit Jahres- und Zwischenablesung beim Mieterwechsel, Zählerwechsel, geschätzter Ablesung mit Begründung, Plausibilitäts- und Eichfrist-Warnung; die Stände aller Zähler zu einem Stichtag in einem Fenster, mit Rückgängig; Zählerstände und Mietverhältnisse aus einer Tabelle (CSV) einlesen, mit eingerichteter KI auch die Ableseliste des Messdienstes als PDF oder Foto, jeweils mit Vorschau und in einem Schritt rückgängig zu machen
@@ -93,8 +96,9 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 
 **Abrechnung, Mietkonto, Steuer**
 
-- 📄 **Fertige Abrechnung** je Mieter mit Saldo, Zahlungsaufforderung (bei Lastschrift die Ankündigung des Einzugs), §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB) nach deinen Schwellen und deiner Rundung, auf Wunsch mit QR-Code zum Bezahlen einer Nachzahlung und mit Rechnungen gleicher Kostenart in einer Zeile; Druck oder PDF, im Programmfenster alle Abrechnungen auf einmal als PDF-Dateien
-- 🔍 **Rechenweg** jeder Zeile aufklappbar; eine Abrechnung wird vor dem Versand abgeschlossen und eingefroren, der Versand danach mit Datum festgehalten, spätere Abweichungen zeigt Mietfuchs je Mieter
+- 📄 **Fertige Abrechnung** je Mieter mit Saldo, Zahlungsaufforderung (bei Lastschrift die Ankündigung des Einzugs), §35a-Bescheinigung mit Zwischensumme je Art und Vorschlag zur Vorauszahlungsanpassung (§560 BGB) nach deinen Schwellen und deiner Rundung, auf Wunsch mit QR-Code zum Bezahlen einer Nachzahlung und mit Rechnungen gleicher Kostenart in einer Zeile; Druck oder PDF, im Programmfenster alle Abrechnungen auf einmal als PDF-Dateien
+- 🔍 **Rechenweg** jeder Zeile aufklappbar; eine Abrechnung wird vor dem Versand abgeschlossen und eingefroren, der Versand danach mit Datum festgehalten, auch je Mieter, spätere Abweichungen zeigt Mietfuchs je Mieter
+- ✉️ **Einwendungen der Mieter** gegen die Abrechnung mit Eingang und Stand festhalten; offene stehen im Cockpit, vermutlich verspätete sind gekennzeichnet
 - ⏰ **Fristen im Blick:** „Demnächst fällig“ im Cockpit mit Abrechnungs- und Einwendungsfrist (§556 BGB), Kaution nach Auszug, Raten, Verjährung von Forderungen, Eichfristen und den Fristen der Mieterhöhung; ab dem zweiten Objekt im Reiter „Alle Objekte“ des Cockpits, das Dringendste zuerst, mit dem Stand jeder Abrechnung, Mietrückständen und Belegen im Eingang je Objekt
 - 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB), auf Wunsch mit Zu- und Abschlägen für Merkmale der Wohnung, oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken (Betreff, Anrede und eigene Absätze auf Wunsch selbst formuliert) und Vergleichswohnungen aus dem eigenen Bestand, auf Wunsch mit der Ausstattung der Wohnung; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel. „Mieterhöhungen im Überblick“ zeigt für alle Mietverhältnisse den frühesten Termin, die Kappungsgrenze und den möglichen Betrag; mehrere Wohnungen mit denselben Vergleichswohnungen erhöhst du als Gruppe, druckst alle Schreiben auf einmal und siehst später in der Runde, wer zugestimmt hat
 - 🏦 **Kontoauszug einlesen:** camt oder MT940 der Bank, Mieteingänge per IBAN vorgeschlagen (fragt das Einlesen nach einem Eingang von unbekannter IBAN, auch über die Mieternummer im Verwendungszweck) und mit einer Bestätigung gebucht; auf einem Mischkonto bleibt Privates nur Tagessumme, und Kontoauszüge gehen nie an eine KI

@@ -490,6 +490,9 @@ export type FreeLetterContent = FreeLetterTexts & {
 // An wen ein abgelegter Brief ging (#1228). Nur danach wird er als Ausgangstext angeboten, nie nach dem Bezug in den Unterlagen:
 // Der verliert das Mietverhältnis, wenn es gelöscht wird. Ohne sicheren Empfänger wird nichts angeboten.
 export type LetterAddressee = { audience: 'tenant'; tenancyId: string } | { audience: 'contractor'; id: string | null; name: string }
+// `texts`: der Text mit Platzhaltern, aus dem er entstand. Nur damit beginnt ein neuer Brief oder eine Vorlage; der fertige Text
+// nennt schon einen bestimmten Mieter. Beim Ablegen für den ganzen Lauf einmal, gespeichert an jedem Brief.
+export type FiledLetterContent = FreeLetterContent & { addressee?: LetterAddressee; texts?: FreeLetterTexts }
 export type FiledLetterRef = { id: string; title: string; date: string }
 
 export type DemandLetterKind = 'rentReminder' | 'settlementReminder' | 'claimStatement' | 'claimReminder'
@@ -4501,6 +4504,8 @@ export type SettlementObjection = {
 // welche gilt, sagt der Tag des Eingangs (`versionFor` in shared/objection.ts)
 export type ObjectionVersion = Pick<SettlementObjection, 'deadline' | 'lastDay' | 'earlier'> & { sentAt: string }
 export type ObjectionTenant = Pick<SettlementObjection, 'tenancyId' | 'tenantName'> & { versions: ObjectionVersion[] }
+// Eine Einwendung in der Akte ihres Mieters, offen oder erledigt; die übrigen Felder wie `openObjection` in „Demnächst fällig“
+export type TenancyObjection = Omit<Extract<UpcomingDeadline, { kind: 'openObjection' }>, 'kind'> & { status: ObjectionStatus }
 export type SettlementObjections = { objections: SettlementObjection[]; tenants: ObjectionTenant[] }
 
 export type HeatingPeriodRef = { plantId: string; period: SettlementPeriod }

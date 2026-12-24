@@ -95,9 +95,12 @@ test('#1228 als Ausgangstext nur Briefe an genau diesen Empfänger, auch nach L�
     const damage = await post<Damage>(s, `/api/damages?property=${p.id}`, { title: 'Siphon', noticedOn: '2025-05-01', unitId: u.id, tenancyId: ben.id })
     const work = await post<WorkEntry>(s, `/api/works?property=${p.id}`, { kind: 'repair', doneOn: '2025-05-02', damageId: damage.id, unitId: u.id })
     const firm = await post<Contractor>(s, '/api/contractors', { name: 'Sanitär Muster' })
+    const TEXTS = { subject: 'x', salutation: '{Anrede}', body: 'x', greeting: 'Gruß' }
     const content = (subject: string) => ({ head: { sender: 'Max', senderAddress: '', returnLine: '', recipient: ['X'], info: [] }, subject, salutation: 'Guten Tag,', body: subject, greeting: 'Gruß', signature: 'Max' })
     await post(s, '/api/letters', { letters: [
       { tenancyId: erika.id, date: '2025-05-03', content: content('Mietschulden') }, { tenancyId: ben.id, date: '2025-05-03', content: content('An Ben') },
+    ], texts: TEXTS })
+    await post(s, '/api/letters', { texts: TEXTS, letters: [
       { workId: work.id, contractor: 'sanitär  muster', date: '2025-05-03', content: content('Reklamation') }, { propertyId: p.id, contractor: 'Maler Bunt', date: '2025-05-04', content: content('Farbe') },
     ] })
     const titles = async (query: string) => (await s.api<FiledLetterRef[]>(`/api/letters?${query}`)).map((l) => l.title)

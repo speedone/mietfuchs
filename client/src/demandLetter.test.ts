@@ -2,10 +2,10 @@
 // rentLetter.test.ts, claimLetter.test.ts und settlementReminder.test.ts fest.
 import { expect, test } from 'vitest'
 import { claimsInPurpose } from '../../server/src/bank/purposeClaims.ts'
-import { mergeDemandLetterTexts } from '../../shared/demandLetterTexts.ts'
+import { DEMAND_LETTER_SETS, mergeDemandLetterTexts } from '../../shared/demandLetterTexts.ts'
 import { periodKey } from '../../shared/period.ts'
 import { claimLetter } from './claimLetter'
-import { PURPOSE_TOO_LONG } from './demandLetter'
+import { demandGaps, demandTextWarnings, PURPOSE_NOTHING_LEFT, PURPOSE_TOO_LONG } from './demandLetter'
 import { rentReminderLetter } from './rentLetter'
 import { reminderView } from './settlementReminder'
 import type { RentStatementView, SettlementClaim, TenantClaimView } from './types'
@@ -79,7 +79,7 @@ test('#1225 der eigene Zweck zur Forderung: Text und QR-Code gleich, höchstens 
       expect(v.purposeProblem).toBeNull()
       expect(text.length).toBeLessThanOrEqual(140)
       expect(v.qr?.purpose).toBe(text)
-      expect(claimsInPurpose(text, claims).map((x) => x.designation), text).toEqual([c.designation])
+      expect(claimsInPurpose(text, claims)?.claims.map((x) => x.designation), text).toEqual([c.designation])
     }
   }
 })
@@ -89,4 +89,23 @@ test('#1225 ein eingesetzt zu langer Zweck ist eine Meldung und wird nicht still
   const texts = { purpose: '{Zweck} {Mieter} {Mieter} {Objekt}' }
   expect(rentReminderLetter({ ...base, tenancy: long, view: VIEW, extra: '', qr: true, texts }).purposeProblem).toBe(PURPOSE_TOO_LONG)
   expect(claimLetter({ ...base, tenancy: long, mode: 'statement', claims: [claim()], extra: '', qr: true, texts }).purposeProblem).toBe(PURPOSE_TOO_LONG)
+})
+
+test('#1225 nach einer Anrede mit Ausrufezeichen beginnt der erste Satz groß', () => {
+  const rent = { ...base, view: VIEW, extra: '', qr: true }
+  expect(rentReminderLetter(rent).intro).toMatch(/^im Mietkonto/)
+  expect(rentReminderLetter({ ...rent, texts: { salutation: 'Hallo {Mieter}!' } }).intro).toMatch(/^Im Mietkonto/)
+})
+
+test('#1225 ein benutzter Platzhalter ohne Wert wird vor dem Druck genannt', () => {
+  const v = rentReminderLetter({ ...base, landlord: { ...LANDLORD, landlordName: '' }, view: VIEW, extra: '', qr: true })
+  expect(demandGaps('rentReminder', undefined, v.values)).toBeNull()
+  expect(demandGaps('rentReminder', { closing: 'Gruß von {Vermieter} aus {Wohnung}' }, v.values)).toBe('Für {Vermieter} ist nichts eingetragen; an dieser Stelle steht im Schreiben nichts.')
+})
+
+test('#1225 der Zweck in der Vorschau nur mit den Zeichen einer Überweisung; bleibt nichts, sagt es ein Hinweis', () => {
+  expect(DEMAND_LETTER_SETS.rentReminder.shown?.('purpose', 'Miete „Mai“ \u{1F642}')).toBe("Miete 'Mai'")
+  expect(DEMAND_LETTER_SETS.rentReminder.shown?.('intro', '„Mai“ \u{1F642}')).toBe('„Mai“ \u{1F642}')
+  expect(demandTextWarnings('purpose', '\u{1F642}')).toEqual([PURPOSE_NOTHING_LEFT])
+  expect(demandTextWarnings('purpose', '{Mieter} \u{1F642}')).toEqual([])
 })

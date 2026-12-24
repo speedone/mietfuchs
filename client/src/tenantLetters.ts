@@ -11,8 +11,10 @@ import type { Property, Settings, Tenancy, Unit } from './types'
 
 export type LetterRow = {
   recipient: LetterRecipient
-  // Zusatz zur Zeile (Einzug, gekündigt, zweite Einheit), sonst leer
+  // Zusatz zur Zeile (Einzug, gekündigt), sonst leer
   note: string
+  // Nebenraum: der Mieter bekommt den Brief schon für diese Einheit, solange sie gewählt ist
+  coveredBy: { key: string; unitName: string } | null
   // Gehört zu „Ganzes Objekt“
   whole: boolean
 }
@@ -37,20 +39,25 @@ export function letterGroup({ property, units, tenancies, settings, today }: {
   }
   const listed = tenancies.filter((t) => unitOf.has(t.unitId) && tenancyPhase(t, today) !== 'former')
     .sort((a, b) => Number(side(a)) - Number(side(b)) || compareName(unitOf.get(a.unitId)?.name ?? '', unitOf.get(b.unitId)?.name ?? '') || (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
-  const seen = new Map<string, string>()
+  const seen = new Map<string, { key: string; unitName: string }>()
   return {
     propertyId: property.id, name: property.name,
     rows: listed.map((t) => {
       const unit = unitOf.get(t.unitId) ?? null
       const running = tenancyPhase(t, today) === 'current'
       const first = side(t) ? seen.get(nameKey(t)) : undefined
-      if (running && !seen.has(nameKey(t))) seen.set(nameKey(t), unit?.name ?? '')
-      const note = !running ? `Einzug am ${fmtDate(t.start)}`
-        : first !== undefined ? `bekommt den Brief schon für ${first}`
-          : t.end !== null ? `endet am ${fmtDate(t.end)}` : ''
-      return { recipient: tenantRecipient({ tenancy: t, unit, units, property, landlord, today }), note, whole: running && first === undefined }
+      if (running && !seen.has(nameKey(t))) seen.set(nameKey(t), { key: t.id, unitName: unit?.name ?? '' })
+      const note = !running ? `Einzug am ${fmtDate(t.start)}` : t.end !== null ? `endet am ${fmtDate(t.end)}` : ''
+      return { recipient: tenantRecipient({ tenancy: t, unit, units, property, landlord, today }), note, coveredBy: running ? first ?? null : null, whole: running && first === undefined }
     }),
   }
+}
+
+// Was neben dem Namen steht. Ist die andere Einheit abgewählt, bekäme der Mieter keinen Brief; dann sagt es das.
+export function rowNote(r: LetterRow, picked: ReadonlySet<string>): string {
+  const covered = r.coveredBy === null || picked.has(r.recipient.key) ? ''
+    : picked.has(r.coveredBy.key) ? `bekommt den Brief schon für ${r.coveredBy.unitName}` : `bekommt keinen Brief, ${r.coveredBy.unitName} ist abgewählt`
+  return [covered, r.note].filter((x) => x !== '').join(', ')
 }
 
 export const wholeKeys = (g: LetterGroup): string[] => g.rows.filter((r) => r.whole).map((r) => r.recipient.key)

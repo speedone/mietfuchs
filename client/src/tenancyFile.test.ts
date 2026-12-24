@@ -313,7 +313,7 @@ test('S1, K1 Kaution wie im Reiter „Kautionen“: nach der Übergabe fehlt nic
 // ---------- Versand je Mieter und Einwendungen (#699, #1016) ----------
 
 test('Offene Einwendungen des Mieters sind offen und führen zur Karte im Zeitraum der Abrechnung; fremde nicht', () => {
-  const o = { kind: 'openObjection' as const, id: 'openObjection:1', date: '2026-03-01', period: periodKey('2025-01'), label: '2025', tenancyId: 't1', tenantName: 'A', late: false }
+  const o = { status: 'open' as const, id: 'openObjection:1', date: '2026-03-01', period: periodKey('2025-01'), label: '2025', tenancyId: 't1', tenantName: 'A', late: false }
   const list = fileOpenItems(input({ objections: [o, { ...o, id: 'openObjection:2', label: '2024/2025', late: true, heating: 'h|2024-07' }, { ...o, id: 'openObjection:3', tenancyId: 'fremd' }] }))
   expect(list.map((x) => `${x.title}: ${x.text}`)).toEqual([
     'Einwendung: gegen die Abrechnung 2025, eingegangen am 01.03.2026, noch offen',
@@ -323,6 +323,18 @@ test('Offene Einwendungen des Mieters sind offen und führen zur Karte im Zeitra
     { label: 'Einwendung öffnen', target: 'abrechnung', focus: { kind: 'section', section: 'objections' }, period: '2025-01' },
     { label: 'Einwendung öffnen', target: 'abrechnung', focus: { kind: 'heatingObjections', id: 'h|2024-07' }, period: '2025-01' },
   ])
+})
+
+test('Verlauf nennt jede Einwendung am Tag ihres Eingangs; eine erledigte ist nicht mehr offen, steht aber da (#1016)', () => {
+  const o = { status: 'done' as const, id: 'openObjection:1', date: '2026-03-01', period: periodKey('2025-01'), label: '2025', tenancyId: 't1', tenantName: 'A', late: false }
+  const i = input({ objections: [o, { ...o, id: 'openObjection:2', date: '2026-04-01', label: '2024/2025', heating: 'h|2024-07', status: 'open' }, { ...o, id: 'openObjection:3', tenancyId: 'fremd' }] })
+  expect(fileOpenItems(i).map((x) => x.key)).toEqual(['openObjection:2'])
+  const events = fileHistory(i).filter((e) => e.key.startsWith('openObjection:'))
+  expect(events.map((e) => `${e.date} ${e.text}`)).toEqual([
+    '2026-04-01 Einwendung gegen die Heizkostenabrechnung 2024/2025 eingegangen (noch offen)',
+    '2026-03-01 Einwendung gegen die Abrechnung 2025 eingegangen (erledigt)',
+  ])
+  expect(events[1]?.jump).toEqual({ label: 'Einwendung öffnen', target: 'abrechnung', focus: { kind: 'section', section: 'objections' }, period: '2025-01' })
 })
 
 test('Versand je Mieter (#699): Die Akte nimmt das Datum dieses Mieters; „noch nicht versendet“ ist offen, auch wenn andere sie haben', () => {

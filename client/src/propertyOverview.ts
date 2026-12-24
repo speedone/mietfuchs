@@ -24,7 +24,7 @@ export type PropertyData = Pick<ChecklistInput, 'units' | 'tenancies' | 'costIte
 // Der Bestand eines Objekts oder der Satz, warum er sich nicht lesen ließ
 export type PropertyLoad = { property: Property; view: PeriodView; data: PropertyData | null; error: string | null }
 // Was für alle Objekte gleich ist
-export type OverviewShared = Pick<ChecklistInput, 'uploadFiles' | 'bookedFiles' | 'today' | 'nowMs'> & { settings: Settings | null }
+export type OverviewShared = Pick<ChecklistInput, 'uploadFiles' | 'bookedFiles' | 'today'> & { settings: Settings | null }
 
 // `fresh`: im Zeitraum ist nichts erfasst (das Cockpit zeigt dann den ersten Schritt statt der Checkliste).
 export type OverviewState = 'fresh' | 'draft' | 'closed' | 'sent'

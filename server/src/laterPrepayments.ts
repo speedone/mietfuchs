@@ -25,6 +25,7 @@
 // eingegangen sein, und die Anrechnung („2 von 6 Monaten gezahlt“) sagt es dann richtig. Ihr Soll abzuziehen ergäbe ein
 // „nachgezahlt“, das niemand gezahlt hat. In einem Zeitraum mit solchen Monaten zählt deshalb höchstens, was nach dem Tag
 // des Abschlusses auf die erfassten Monate eingegangen ist.
+import { dayOfStamp } from '../../shared/today.ts'
 import { monthShare, monthSoll } from '../../shared/monthRate.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement, PrepaymentComponent } from './calc.ts'
@@ -69,7 +70,7 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
       let later = paidRecorded - Math.max(0, credited - sollBefore)
       const elsewhere = rentElsewhereOf(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
       if (later > 0 && elsewhere !== null && s.months.some((m) => (elsewhere.from === null || compareText(m, elsewhere.from) >= 0) && !isTrackedMonth(tracked, m) && monthShare(t, m).days > 0)) {
-        const closedOn = s.closedAt?.slice(0, 10) ?? asOf
+        const closedOn = s.closedAt ? dayOfStamp(s.closedAt) : asOf
         const since = slices.reduce((a, x) => {
           const c = x.component
           if (x.month === null || !recorded.includes(x.month) || (c !== 'prepayment' && c !== 'heatingPrepayment') || !s.covers(t.id, x.month, c)) return a
@@ -81,7 +82,7 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
       // zählt höchstens, was nach dem Abschluss einging, sonst ergäbe eine Anrechnung nach Gezahltem ein erfundenes Guthaben.
       if (t.rentTransferFrom !== undefined) {
         const covered = (m: string | null, c: string | null): boolean => m !== null && s.months.includes(m) && (c === 'prepayment' || c === 'heatingPrepayment') && s.covers(t.id, m, c)
-        const closedOn = s.closedAt?.slice(0, 10) ?? asOf
+        const closedOn = s.closedAt ? dayOfStamp(s.closedAt) : asOf
         let assumed = 0
         let owned = 0
         for (const c of monthCoverage(ledger, slices, s.months.filter((m) => isTrackedMonth(ledger, m)), asOf)) for (const comp of COMPONENTS) if (s.covers(t.id, c.month, comp)) owned += c.paid[comp]

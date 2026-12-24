@@ -33,7 +33,7 @@ import path from 'node:path'
 import { eq, gte } from 'drizzle-orm'
 import type { Executor } from './db/client.ts'
 import { damages, documents, equipment, issuedInvoices, properties, tenancies, units, works } from './db/schema.ts'
-import { testTodayOf } from './testToday.ts'
+import { serverDay } from './testToday.ts'
 import { createLawLog, law } from '../../shared/law/register.ts'
 import { ustgInvoiceRetentionYears } from '../../shared/law/ustg.ts'
 
@@ -48,7 +48,7 @@ export function retentionLock(issuedOn: string): { lockedUntil: string, lockRule
 }
 
 // Der Tag, an dem die Sperre gilt; mit dem Testgriff `NKA_TEST_TODAY` wie in index.ts.
-export const retentionToday = (): string => testTodayOf(process.env.NKA_TEST_TODAY).value ?? new Date().toISOString().slice(0, 10)
+export const retentionToday = (): string => serverDay()
 
 export type LockedRow = typeof documents.$inferSelect
 export type LockedInvoiceRow = typeof issuedInvoices.$inferSelect

@@ -6,7 +6,7 @@ import { isArchived } from '../../../shared/archive.ts'
 import { api } from '../api'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
-import { groupState, letterGroup, pickedRecipients, toggleGroup, wholeKeys, type LetterGroup } from '../tenantLetters'
+import { groupState, letterGroup, pickedRecipients, rowNote, toggleGroup, wholeKeys, type LetterGroup } from '../tenantLetters'
 import type { Settings, Tenancy, Unit } from '../types'
 import { useLoad } from '../useLoad'
 import FreeLetterDrawer from './FreeLetterDrawer'
@@ -59,7 +59,7 @@ export default function TenantsLetterDrawer({ settings, onClose }: { settings: S
               <summary>{g.name}<span className="muted">{` (${g.rows.filter((r) => picked.has(r.recipient.key)).length} von ${g.rows.length} gewählt)`}</span></summary>
               <div role="group" aria-label={`Empfänger in ${g.name}`}>
                 <GroupHead group={g} picked={picked} id={`${headId}-${i}`} onToggle={() => setPicked((old) => toggleGroup(g, old))} />
-                {g.rows.map(({ recipient: r, note }) => (
+                {g.rows.map((row) => ({ r: row.recipient, note: rowNote(row, picked) })).map(({ r, note }) => (
                   <label key={r.key} className="checkline ml-6">
                     <input type="checkbox" checked={picked.has(r.key)} onChange={() => toggle(r.key)} />
                     <span>{r.name}{r.unitName && `, ${r.unitName}`}{note && <span className="muted">{` · ${note}`}</span>}</span>

@@ -39,7 +39,7 @@ async function shop(s: Server, vat?: TenancyVatStep[]): Promise<{ unit: Unit, te
 
 const invoice = (number: string, over: Partial<NewIssuedInvoice> = {}): NewIssuedInvoice => ({
   number, kind: 'B', propertyId: 'objekt-1', tenancyId: 't-weg', period: '2026-01', plantId: null,
-  issuedAt: '2026-03-01T10:00:00.000Z', corrects: null, reason: null, fingerprint: 'a'.repeat(64),
+  issuedAt: '2026-03-01T10:00:00.000Z', issuedOn: '2026-03-01', corrects: null, reason: null, fingerprint: 'a'.repeat(64),
   model: '{"total":100}', eInvoice: false, ...over,
 })
 const addInvoice = (s: Server, number: string) => inDatabase(s, (db) => appendIssuedInvoice(db, invoice(number)))

@@ -348,7 +348,7 @@ Entwurf: [docs/superpowers/specs/2026-11-09-zahlungs-qr-design.md](../superpower
 - **Gemeinsamer Unterbau** mit der Mieterhöhung: [shared/letterTextSet.ts](../../shared/letterTextSet.ts) (Prüfung, Einsetzen, Ebenen),
   [letterTextsForm.ts](../../client/src/letterTextsForm.ts), `LetterTextFields` und `LetterTextTemplateCard`.
 - **Die Einleitung ist ein eigener Absatz**, sie ersetzt den Satz mit dem Stand nicht: Der trägt bei der Nachzahlung Ergebnis,
-  Gezahltes und Gestundetes. Mit Einleitung beginnt er groß (`afterIntro`).
+  Gezahltes und Gestundetes. Mit Einleitung oder nach einer Anrede mit Ausrufezeichen beginnt er groß (`afterIntro`).
 - **Verwendungszweck**: Ohne eigenen Text bleibt er unverändert. Mit eigenem steht im Satz nur, was der QR-Code fasst (`epcText`). Der
   Kontoauszug erkennt nur die Form, die Mietfuchs selbst schreibt (`{Zweck}`); alles andere behandelt er wie eine gewöhnliche Zahlung,
   und das steht am Feld (`note`). Gesperrt ist nur „Kaution“, weil daraus ein falscher Vorschlag würde. Gekürzt wird weiter nur der Grund der Forderung, jetzt so, dass auch
@@ -362,7 +362,11 @@ Entwurf: [docs/superpowers/specs/2026-11-09-zahlungs-qr-design.md](../superpower
 - **Vorlagen** (`free_letter_templates`) gelten für alle Objekte, getrennt nach Empfängerart; sie behalten die Platzhalter.
 - **Ablage**: ein Eintrag „von Mietfuchs“ in den Unterlagen (Zusatz `#brief` am Bezug, nicht im Steuer-ZIP) und dazu in `filed_letters` der
   fertige Brief. Er geht mit dem Eintrag. Abgelegt wird vor dem Druck; scheitert das, wird nicht gedruckt. Derselbe Brief desselben
-  Tages bleibt ein Eintrag. Im Browser gibt es keine PDF, die sich ablegen ließe, deshalb der Inhalt und nicht die Datei.
+  Tages bleibt ein Eintrag; mit gleichem Betreff und anderem Text fragt das Fenster, ob er ersetzt oder dazugelegt wird
+  (`SameLetterQuestion`). Der Rumpf von `POST /api/letters` darf 20 MB groß sein, für 500 Briefe zu 10.000 Zeichen. Im Browser gibt es keine PDF, die sich ablegen ließe, deshalb der Inhalt und nicht die Datei.
+- **Als Ausgangstext dient nur der Text mit Platzhaltern** (`texts`), der mit abgelegt wird. Der fertige Brief nennt schon einen Mieter;
+  eine Vorlage daraus trüge seinen Namen in jeden weiteren Brief. Zusätzlich warnt das Fenster, wenn der Name eines Mieters im Text
+  steht, der nicht Empfänger ist ([letterNames.ts](../../client/src/letterNames.ts)). Ein umgehängter Brief wird nicht mehr angeboten.
 
 **An mehrere Mieter (#1227)**, [tenantLetters.ts](../../client/src/tenantLetters.ts): je Mietverhältnis ein Brief, nie einer für
 zwei. „Ganzes Objekt“ wählt die laufenden vor; eine Garage, ein Stellplatz oder Lager bleibt abgewählt, wenn ein laufender Mieter

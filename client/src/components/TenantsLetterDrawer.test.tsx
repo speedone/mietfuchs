@@ -35,8 +35,10 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.className = ''; Reflect.deleteProperty(window, 'mietfuchsDesktop') })
 const wrap = (node: ReactNode) => render(<UIProvider>{node}</UIProvider>)
+const onClose = vi.fn()
 const open = async () => {
-  wrap(<TenantsLetterDrawer settings={SETTINGS} onClose={() => {}} />)
+  onClose.mockClear()
+  wrap(<TenantsLetterDrawer settings={SETTINGS} onClose={onClose} />)
   const d = await screen.findByRole('dialog')
   const button = await within(d).findByRole('button', { name: '2 Briefe drucken' }) as HTMLButtonElement
   await waitFor(() => expect(button.disabled).toBe(false))
@@ -90,4 +92,19 @@ test('#1227 im Programmfenster: je Mieter eine Datei, auf dem Blatt immer nur se
   expect(mode).toBe('folder')
   expect(names.map((n) => n.replace(/^\d{4}-\d\d-\d\d_/, ''))).toEqual(['Brief_EG_Anna.pdf', 'Brief_OG_Bernd.pdf'])
   expect(sheets.map((s) => [s.includes('Hallo Anna'), s.includes('Hallo Bernd')])).toEqual([[true, false], [false, true]])
+})
+
+test('#1227 andere Auswahl: nach Druck und Ablage schließt das Fenster ohne Rückfrage, vorher nicht', async () => {
+  const d = await open()
+  fireEvent.click(within(d).getByRole('checkbox', { name: /^Bernd/ }))
+  fireEvent.click(await within(d).findByRole('button', { name: 'Drucken' }))
+  await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+  window.dispatchEvent(new Event('afterprint'))
+  await waitFor(() => expect((within(d).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(within(d).getAllByRole('button', { name: 'Schließen' })[0] as HTMLElement)
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  fireEvent.click(within(d).getByRole('checkbox', { name: /^Garage|Anna, Garage/ }))
+  fireEvent.click(within(d).getAllByRole('button', { name: 'Schließen' })[0] as HTMLElement)
+  await screen.findByRole('alertdialog')
+  expect(onClose).toHaveBeenCalledTimes(1)
 })

@@ -39,11 +39,11 @@ export async function removeObjection(db: Executor, id: string): Promise<void> {
 // Der Abschluss einer Einwendung ohne den eingefrorenen Stand (`owner`: Objekt bzw. Heizanlage). Für „Demnächst fällig“: Der
 // Verlauf steht nicht im gemerkten Bestand, und seine Stände zu lesen kostete je Objekt.
 export type ObjectionClosing = { objection: StoredObjection; owner: string; period: PeriodKey; sentAt: string | null; dispatches?: SettlementDispatch[] }
-export async function openObjections(db: Executor): Promise<ObjectionClosing[]> {
-  const open = (await readObjections(db)).filter((o) => o.status === 'open')
+export const openObjections = async (db: Executor): Promise<ObjectionClosing[]> => objectionClosings(db, (await readObjections(db)).filter((o) => o.status === 'open'))
+export async function objectionClosings(db: Executor, objections: readonly StoredObjection[]): Promise<ObjectionClosing[]> {
   const out: ObjectionClosing[] = []
   for (const kind of KINDS) {
-    const of = open.filter((o) => o.closing.kind === kind)
+    const of = objections.filter((o) => o.closing.kind === kind)
     if (of.length === 0) continue
     const ids = [...new Set(of.map((o) => o.closing.id))]
     const rows = new Map((await closingRows(db, kind, ids)).map((r) => [r.id, r]))

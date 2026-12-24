@@ -931,8 +931,8 @@ test('#1220: Grund „Miete November 2026“, Betrag wie die Miete: die Forderun
     assert.deepEqual([s?.target, s?.light], [onClaim('forderung:m'), 'yellow'], purpose)
     assert.equal(s?.reason, 'Der Verwendungszweck nennt die Forderung „Sonstiges: Miete November 2026 vom 03.11.2026“, und der Betrag passt. Bitte prüfen Sie.')
   }
-  // Schon bezahlt oder gelöscht: keine Miete von selbst, der Vermieter wählt.
-  const gone = suggest(tx('2026-12-05', 80000, { purpose: 'Sonstiges: Miete November 2026 vom 03.11.2026, EG links' }), withClaims([]))
+  // Schon bezahlt: keine Miete von selbst, der Vermieter wählt.
+  const gone = suggest(tx('2026-12-05', 80000, { purpose: 'Sonstiges: Miete November 2026 vom 03.11.2026, EG links' }), withClaims([{ ...CLAIM_RENT, openCents: 0 }]))
   assert.deepEqual([gone?.target, gone?.light], [{ type: 'newPayment', kind: 'tenantClaim' }, 'yellow'])
   // Eine Miete, deren Zweck keine Forderung nennt, bleibt, wie sie war.
   assert.deepEqual(suggest(tx('2026-12-05', 80000, { purpose: 'Miete November 2026' }), withClaims([CLAIM_RENT]))?.target, { type: 'newPayment', kind: 'rent', designatedMonth: '2026-11' })
@@ -975,5 +975,5 @@ test('#1220: eine erfasste Miete gleichen Betrags in der Nähe wird nicht verkn�
     assert.match(s?.reason ?? '', /ist schon eine andere Zahlung über denselben Betrag erfasst\.$/)
   }
   const paid: Payment = { ...payment('f', '2026-12-03', 80000), kind: 'tenantClaim', designatedClaim: 'forderung:m' }
-  assert.deepEqual(suggest(tx('2026-12-05', 80000, { purpose }), withClaims([], { payments: [paid] }))?.target, { type: 'existingPayment', paymentId: 'f' })
+  assert.deepEqual(suggest(tx('2026-12-05', 80000, { purpose }), withClaims([{ ...CLAIM_RENT, openCents: 0 }], { payments: [paid] }))?.target, { type: 'existingPayment', paymentId: 'f' })
 })

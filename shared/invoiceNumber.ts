@@ -24,27 +24,30 @@ export function newCode(taken: ReadonlySet<string>, random: () => number): strin
   throw new Error('Es ließ sich kein freies Kurzzeichen finden.')
 }
 
-export type InvoiceNumberParts = { propertyCode: string; kind: InvoiceKind; period: string; tenancyCode: string; at: string }
+export type InvoiceNumberParts = { propertyCode: string; kind: InvoiceKind; period: string; tenancyCode: string; issuedOn: string; at: string }
 
 const pad = (n: number): string => String(n).padStart(2, '0')
+// Gezählt wird auf einer eigenen Uhr in UTC (Kalendertag und Uhrzeit als Ziffern), damit keine Zeitumstellung dazwischenkommt.
 const stamp = (ms: number): string => {
   const d = new Date(ms)
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`
 }
-const secondOf = (at: string): number => {
-  const ms = Date.parse(at)
-  if (!Number.isFinite(ms)) throw new Error(`Kein lesbarer Zeitpunkt: ${at}`)
-  return Math.floor(ms / 1000) * 1000
+const secondOf = (p: Pick<InvoiceNumberParts, 'issuedOn' | 'at'>): number => {
+  const at = new Date(p.at)
+  const ms = Date.parse(`${p.issuedOn}T${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}Z`)
+  if (!Number.isFinite(ms)) throw new Error(`Kein lesbarer Zeitpunkt: ${p.issuedOn}, ${p.at}`)
+  return ms
 }
 
-// Die Nummer zum Zeitpunkt `at` (ISO, UTC); Millisekunden zählen nicht.
+// Die Nummer: der Tag der Ausstellung (`issuedOn`, örtlich wie das Rechnungsdatum, #1231) und die örtliche Uhrzeit von `at`
+// (Zeitpunkt in ISO-Form); Millisekunden zählen nicht.
 export function invoiceNumber(p: InvoiceNumberParts): string {
-  return `${p.propertyCode}-${p.kind}-${p.period}-${p.tenancyCode}-${stamp(secondOf(p.at))}`
+  return `${p.propertyCode}-${p.kind}-${p.period}-${p.tenancyCode}-${stamp(secondOf(p))}`
 }
 
 // Die erste freie Nummer ab `at`, Sekunde für Sekunde.
 export function nextFreeNumber(p: InvoiceNumberParts, taken: ReadonlySet<string>): string {
-  let ms = secondOf(p.at)
+  let ms = secondOf(p)
   for (;;) {
     const n = `${p.propertyCode}-${p.kind}-${p.period}-${p.tenancyCode}-${stamp(ms)}`
     if (!taken.has(n)) return n

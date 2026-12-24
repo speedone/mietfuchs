@@ -519,6 +519,7 @@ Adresse und Anmeldung setzt das Fenster dort selbst.
 | Variable | Bedeutung | Voreinstellung |
 | --- | --- | --- |
 | `NKA_DATA_DIR` | Der Datenordner (siehe [Daten & Backup](daten-backup.md)). | je nach Art der Installation, im Docker-Image `/app/server/data` |
+| `TZ` | Zeitzone, nach der Mietfuchs den heutigen Tag bestimmt, etwa `Europe/Berlin`. Achte auf die Schreibweise: Bei einem Tippfehler gilt ohne Meldung UTC, und kurz nach Mitternacht ist dann noch der Vortag. | Zeitzone des Rechners, im Docker-Image `Europe/Berlin` |
 | `NKA_PORT` | Port, auf dem Mietfuchs lauscht (0 bis 65535; mit 0 vergibt das System einen freien). Mietfuchs liest bewusst nicht `PORT`. | `3001` |
 | `NKA_HOST` | IP-Adresse, auf der Mietfuchs lauscht, etwa `127.0.0.1` für nur diesen Rechner. Entscheidet mit über die Anmeldung. | alle Adressen |
 | `NKA_AUTH` | Anmeldung: `auto`, `on` oder `off` (siehe [Docker](docker.md#anmeldung-ein--und-ausschalten-nka_auth)). | `auto` |

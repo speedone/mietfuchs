@@ -25,8 +25,8 @@ test('#1225 Vorlage für alle Objekte und je Objekt, je Art getrennt; ein unbeka
     assert.equal(bad.status, 400)
     assert.match(await errorFrom(bad), /Einleitung: Den Platzhalter \{Name\} gibt es nicht/)
     assert.deepEqual(await read('claimStatement', a), empty, 'nichts halb gespeichert')
-    const purpose = await send(s, 'PUT', `/api/properties/${a.id}/demand-letter-texts/claimStatement`, { texts: { purpose: 'Zahlung' } })
-    assert.match(await errorFrom(purpose), /muss \{Zweck\} enthalten/)
+    const purpose = await send(s, 'PUT', `/api/properties/${a.id}/demand-letter-texts/claimStatement`, { texts: { purpose: 'Kaution {Mieter}' } })
+    assert.match(await errorFrom(purpose), /ohne das Wort „Kaution“/)
     assert.equal((await send(s, 'PUT', '/api/demand-letter-texts/mahnung', { texts: {} })).status, 404)
     assert.equal((await send(s, 'PUT', '/api/properties/gibt-es-nicht/demand-letter-texts/claimStatement', { texts: {} })).status, 404)
 

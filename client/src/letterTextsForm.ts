@@ -80,3 +80,10 @@ export function insertToken(text: string, start: number, end: number, token: str
   const z = Math.max(a, Math.min(end, text.length))
   return { text: text.slice(0, a) + token + text.slice(z), caret: a + token.length }
 }
+
+// Welche benutzten Platzhalter bei diesem Schreiben leer sind, als Satz vor dem Druck; `null`, wenn keiner.
+export function emptyFieldsText(texts: readonly string[], values: Readonly<Partial<Record<string, string>>>, where: string): string | null {
+  const used = new Set(texts.flatMap((t) => [...t.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? '')))
+  const empty = Object.entries(values).filter(([k, v]) => (v ?? '').trim() === '' && used.has(k)).map(([k]) => `{${k}}`)
+  return empty.length > 0 ? `Für ${empty.join(' und ')} ist nichts eingetragen; an dieser Stelle steht ${where} nichts.` : null
+}

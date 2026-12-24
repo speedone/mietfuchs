@@ -13,6 +13,8 @@ export type LetterTextSet<B extends string, F extends string> = {
   fields: readonly LetterTextField<F, B>[]
   required: readonly B[]
   defaults: Record<B, string>
+  // Wie der eingesetzte Text gedruckt wird, wenn nicht unverändert (Verwendungszweck: nur Zeichen einer Überweisung)
+  shown?: (block: B, text: string) => string
   // Weitere Regeln eines Bausteins, je Problem ein ganzer Satz
   check?: (block: B, text: string) => string[]
 }
@@ -41,7 +43,7 @@ export function textProblems<B extends string, F extends string>(set: LetterText
     if (!field) out.push(`Den Platzhalter {${name}} gibt es nicht. Wählen Sie einen aus der Liste unter dem Feld.`)
     else if (field.only && !field.only.includes(block)) out.push(`Der Platzhalter {${name}} gilt nur für ${field.only.map((b) => `„${blockLabel(set, b)}“`).join(' und ')}. Wählen Sie einen aus der Liste unter dem Feld.`)
   }
-  if (/[{}]/.test(text.replace(/\{[^{}]*\}/g, ''))) out.push(`Geschweifte Klammern stehen nur um einen Platzhalter, etwa {${set.fields.find((f) => f.only === undefined)?.id ?? 'Mieter'}}.`)
+  if (/[{}]/.test(text.replace(/\{[^{}]*\}/g, ''))) out.push(`Geschweifte Klammern stehen nur um einen Platzhalter, etwa {${fieldsFor(set, block)[0]?.id ?? 'Mieter'}}.`)
   if (set.check) out.push(...set.check(block, text))
   return [...new Set(out)]
 }

@@ -8,7 +8,7 @@ import LetterTextTemplateCard from './LetterTextTemplateCard'
 export default function DemandLetterTemplateCard({ kind }: { kind: DemandLetterKind }) {
   return (
     <LetterTextTemplateCard title={demandLetterLabel(kind)} set={DEMAND_LETTER_SETS[kind]} url={`/api/demand-letter-texts/${kind}`} values={demandSampleValues(kind)}
-      savedText={`Vorlage „${demandLetterLabel(kind)}“ gespeichert.`} warningsOf={(_, text) => demandTextWarnings(text)}>
+      savedText={`Vorlage „${demandLetterLabel(kind)}“ gespeichert.`} warningsOf={demandTextWarnings}>
       <p className="muted">
         {`${DEMAND_FIXED_NOTE} Die Vorlage gilt für alle Objekte, solange ein Objekt oder ein Schreiben nichts anderes festlegt (im Druckfenster des Schreibens unter „Texte des Schreibens ändern“). Die Vorschau setzt Beispielwerte ein.`}
       </p>

@@ -9,6 +9,8 @@ export const FREE_LETTER_BODY_MAX = 10000
 export const FREE_LETTER_NAME_MAX = 80
 // So viele Briefe höchstens in einem Lauf (Ablage)
 export const FREE_LETTER_MAX = 500
+// Der Rumpf dazu: 500 Briefe zu 10.000 Zeichen, auch wenn jedes drei Bytes braucht, samt Briefkopf (server/src/index.ts)
+export const FREE_LETTER_REQUEST_LIMIT = '20mb'
 
 const BLOCKS: readonly LetterTextBlock<FreeLetterBlock>[] = [
   { id: 'subject', label: 'Betreff', when: 'fett über der Anrede', multiline: false, max: LETTER_LINE_MAX },
@@ -121,9 +123,23 @@ function subjectOf(row: Record<string, unknown>): LetterSubject | null {
   return tenancyId !== null ? { tenancyId } : workId !== null ? { workId } : propertyId !== null ? { propertyId } : null
 }
 // `contractor`: der Dienstleister, an den er geht; fehlt genau dann, wenn er am Mietverhältnis hängt
-export type LetterToFile = { subject: LetterSubject; contractor: string | null; date: string; content: FreeLetterContent }
+export type LetterToFile = { subject: LetterSubject; contractor: string | null; date: string; content: FreeLetterContent; texts: FreeLetterTexts | null }
+// Der Text mit Platzhaltern eines Laufs; `undefined`, wenn er nicht stimmt
+function textsToFile(input: unknown, set: LetterTextSet<FreeLetterBlock, string>): FreeLetterTexts | null | undefined {
+  if (input === undefined || input === null) return null
+  const row = record(input)
+  const out: FreeLetterTexts = { ...EMPTY_FREE_LETTER }
+  for (const { id } of set.blocks) {
+    const value = row?.[id]
+    if (typeof value !== 'string') return undefined
+    out[id] = normalizeText(value)
+    if (textProblems(set, id, out[id]).length > 0) return undefined
+  }
+  return out
+}
 export function parseLettersToFile(input: unknown): LetterToFile[] | null {
-  const letters = record(input)?.letters
+  const body = record(input)
+  const letters = body?.letters
   if (!Array.isArray(letters) || letters.length === 0 || letters.length > FREE_LETTER_MAX) return null
   const out: LetterToFile[] = []
   for (const l of letters) {
@@ -133,7 +149,9 @@ export function parseLettersToFile(input: unknown): LetterToFile[] | null {
     if (!row || !content || !subject || !isDay(row.date)) return null
     const contractor = typeof row.contractor === 'string' && row.contractor.trim() !== '' && row.contractor.length <= LINE ? row.contractor.trim() : null
     if (('tenancyId' in subject) !== (contractor === null)) return null
-    out.push({ subject, contractor, date: row.date, content })
+    const texts = textsToFile(body?.texts, freeLetterSet(contractor === null ? 'tenant' : 'contractor'))
+    if (texts === undefined) return null
+    out.push({ subject, contractor, date: row.date, content, texts })
   }
   return out
 }

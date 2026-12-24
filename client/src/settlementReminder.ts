@@ -142,7 +142,7 @@ export function reminderView(i: {
     salutation: own.salutation,
     lead: own.intro,
     paragraphs: [
-      afterIntro(own.intro, `aus der ${c.label}${invoice}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie ${result}${vat}.${laterText} ${paid} ${repay ? 'Zurückzuzahlen sind damit' : 'Offen sind damit noch'} ${fmtEuro(c.openCents)}.${installmentText}`),
+      afterIntro(own, `aus der ${c.label}${invoice}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie ${result}${vat}.${laterText} ${paid} ${repay ? 'Zurückzuzahlen sind damit' : 'Offen sind damit noch'} ${fmtEuro(c.openCents)}.${installmentText}`),
       // Ohne IBAN keine Überweisung „auf das Konto“ (K3), nur die Bitte um Zahlung; der Verwendungszweck gilt dann für jeden Weg.
       iban !== ''
         ? `Bitte überweisen Sie ${ask} bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`

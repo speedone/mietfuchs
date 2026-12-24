@@ -72,19 +72,23 @@ function purposeOf(i: ClaimLetterInput, unitName: string, cents: number, wrap: (
   const unit = unitName.trim() !== '' && unitName !== '-' ? `, ${unitName.trim()}` : ''
   const fitsAlone = purposeFits(i.landlord, cents)
   const fits = (text: string): boolean => fitsAlone(wrap(text))
+  // Kurz „Mietrückstand“ statt „Mietrückstand aus einem anderen Programm“: Dem Mieter sagt der Zusatz nichts.
+  const kindOf = (c: TenantClaimView): string => (c.kind === 'arrears' ? 'Mietrückstand' : c.label.split(':')[0] ?? '')
   const [only, second] = i.claims
   let purpose = ''
   if (only && !second) {
     const day = ` vom ${fmtDate(only.date)}`
     const head = only.label.endsWith(day) ? only.label.slice(0, -day.length) : only.label
-    purpose = epcText(`${head}${day}${unit}`)
-    const kindLength = head.indexOf(':') + 2
-    const letters = [...head]
-    for (let n = letters.length - 1; n > kindLength && !fits(purpose); n--) {
-      purpose = epcText(`${letters.slice(0, n).join('').replace(/[\s.,;:-]+$/, '')}...${day}${unit}`)
+    // Ohne Zeichen, die der QR-Code kennt, bleibt vom Grund nichts; dann auch kein Doppelpunkt.
+    const reason = head.includes(':') ? epcText(head.slice(head.indexOf(':') + 1)) : ''
+    const kind = kindOf(only)
+    const letters = /[\p{L}\p{N}]/u.test(reason) ? [...reason] : []
+    purpose = epcText(`${kind}${letters.length > 0 ? `: ${reason}` : ''}${day}${unit}`)
+    for (let n = letters.length - 1; n > 0 && !fits(purpose); n--) {
+      purpose = epcText(`${kind}: ${letters.slice(0, n).join('').replace(/[\s.,;:-]+$/, '')}...${day}${unit}`)
     }
   } else {
-    purpose = epcText(`${i.claims.map((c) => `${c.label.split(':')[0]} vom ${fmtDate(c.date)}`).join(', ')}${unit}`)
+    purpose = epcText(`${i.claims.map((c) => `${kindOf(c)} vom ${fmtDate(c.date)}`).join(', ')}${unit}`)
     if (!fits(purpose)) purpose = epcText(`Forderungen laut Schreiben vom ${fmtDate(i.today)}${unit}`)
   }
   // Nur bei einem überlangen Namen der Wohnung
@@ -117,7 +121,7 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
     salutation: own.salutation,
     greeting: own.greeting,
     lead: own.intro,
-    intro: afterIntro(own.intro, i.mode === 'reminder'
+    intro: afterIntro(own, i.mode === 'reminder'
       ? `aus dem Mietverhältnis${forWhere} ${one ? `ist ${stand} die folgende Forderung noch offen:` : `sind ${stand} die folgenden Forderungen noch offen:`}`
       : `aus dem Mietverhältnis${forWhere} ${one ? `ist ${stand} die folgende Forderung offen:` : `sind ${stand} die folgenden Forderungen offen:`}`),
     rows: i.claims.map((c) => ({
