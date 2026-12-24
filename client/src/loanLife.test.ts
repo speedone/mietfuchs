@@ -217,6 +217,23 @@ test('Schätzung sagt abgelöst, danach noch Zahlungen und ein späteres Ende: k
   expect(report(l, 2024, false).notes.join(' ')).toMatch(/Prüfen Sie den Betrag der Ablösung/)
 })
 
+test('Ohne Konditionen messen die Bankwerte die Ablösung: Der Hinweis nennt weder Schätzung noch Konditionen', () => {
+  const year = (y: number, balanceCents: number | null, principalCents: number | null): LoanYear => ({ year: y, interestCents: principalCents === null ? null : 200_000, principalCents, balanceCents })
+  const over = { endsOn: '2026-06-30', years: [year(2022, 28_000_000, null), year(2023, null, 500_000), year(2024, null, 500_000)], repayments: [payoff('2023-03-15', 27_500_000)] }
+  const l = loanOf(over)
+  expect(openPayoff(l, 2023)?.kind).toBe('tooHigh')
+  expect(report(l, 2023, false).notes.join(' ')).toMatch(/nach den eingetragenen Werten.*Prüfen Sie den Betrag der Ablösung\./)
+  expect(report(l, 2023, false).notes.join(' ')).not.toMatch(/Schätzung|Konditionen/)
+})
+
+test('Teilablösung, Restschuld null laut Bank vor dem eingetragenen Ende: Der Hinweis sagt nicht, das Darlehen zähle bis zum Ende', () => {
+  const l = loanOf({ endsOn: '2026-06-30', terms: terms(true), years: [balance(2025, 0)], repayments: [payoff('2023-05-15', 10_000_000)] })
+  agree(l, 'Null vor dem Ende')
+  const said = report(l, 2024, true).notes.join(' ')
+  expect(said).toMatch(/liegt nach der Ablösung/)
+  expect(said).not.toMatch(/bis dahin/)
+})
+
 test('Zufall: Bericht, Jahrestabelle, Karte und Erinnerung sind sich in jedem Jahr einig', () => {
   const seen = { ended: 0, open: 0, late: 0, conflict: 0 }
   for (let seed = 1; seed <= 1500; seed++) {

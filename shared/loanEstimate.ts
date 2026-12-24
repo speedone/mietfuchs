@@ -487,9 +487,9 @@ const REASONS: Record<LoanEstimateReason, string> = {
 }
 const PAYOFF_ANSWER = 'War das Darlehen damit ganz abgelöst, tragen Sie diesen Tag als „Ende des Darlehens“ ein, sonst die Restschuld laut Bank.'
 export const payoffShortText = (date: string): string => `Die Ablösung vom ${germanDate(date)} deckt nur einen Teil der Restschuld. ${PAYOFF_ANSWER}`
-export const payoffBeforeEndText = (date: string, endsOn: string): string => `Das eingetragene „Ende des Darlehens“ (${germanDate(endsOn)}) liegt nach der Ablösung vom ${germanDate(date)}, deshalb zählt das Darlehen bis dahin weiter.`
+export const payoffBeforeEndText = (date: string, endsOn: string): string => `Das eingetragene „Ende des Darlehens“ (${germanDate(endsOn)}) liegt nach der Ablösung vom ${germanDate(date)}, deshalb zählt das Darlehen nach ihr weiter.`
 export const payoffLaterText = (date: string): string => `Nach der Ablösung vom ${germanDate(date)} ist noch eine Tilgung oder Zahlung eingetragen, das Darlehen gilt seitdem trotzdem als abgelöst. ${PAYOFF_ANSWER}`
-export const payoffTooHighText = (date: string): string => `Nach der Ablösung vom ${germanDate(date)} ist noch eine Tilgung oder Zahlung eingetragen, laut Schätzung war das Darlehen da schon abgelöst. Prüfen Sie den Betrag der Ablösung und die Konditionen.`
+export const payoffTooHighText = (date: string, withTerms: boolean): string => `Nach der Ablösung vom ${germanDate(date)} ist noch eine Tilgung oder Zahlung eingetragen, nach den eingetragenen Werten war das Darlehen da schon abgelöst. Prüfen Sie den Betrag der Ablösung${withTerms ? ' und die Konditionen' : ''}.`
 export const payoffDoubtText = (date: string): string => `Die Ablösung vom ${germanDate(date)} liegt weit unter der letzten bekannten Schuld, das Darlehen gilt seitdem trotzdem als abgelöst. ${PAYOFF_ANSWER}`
 export function estimateReasonText({ reason, termsUntil, termsFrom, paidOffOn }: LoanEstimateGap): string {
   if (termsUntil !== undefined) return `Die eingetragenen Konditionen reichen bis zum ${germanDate(termsUntil)}. Ab dem ${germanDate(dayAfter(termsUntil))} fehlen die neuen Konditionen.`

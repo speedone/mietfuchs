@@ -64,11 +64,11 @@ export function endConflict(loan: LoanSpan, year: number): LoanEstimateGap | nul
 
 // Was zu einer Ablösung in diesem Jahr noch offen ist, sonst `null`. `short`: Laut Schätzung deckt sie nur einen Teil, das Darlehen
 // läuft weiter. `doubt`: Es gilt als abgelöst, der Betrag liegt aber unter drei Vierteln der letzten bekannten Schuld.
-// `beforeEnd`: Es läuft bis zu einem Ende weiter, das erst nach der Ablösung liegt; genannt wird der Grund, geraten nichts mehr.
-// `tooHigh`: ebenso `later`, aber mit einem späteren Ende und laut Schätzung schon abgelöst: Dann passt der Betrag nicht.
+// `beforeEnd`: Es läuft weiter, weil das eingetragene Ende erst nach der Ablösung liegt; genannt wird der Grund, geraten nichts mehr.
+// `tooHigh`: ebenso `later`, aber mit einem späteren Ende, und Bankwerte oder Schätzung sagen schon abgelöst: Dann passt der Betrag nicht.
 // `later`: Es gilt als abgelöst, danach ist aber noch eine Tilgung oder Zahlung eingetragen, gleich wie hoch die Ablösung war. Ein
 // passendes Ende oder eine Restschuld laut Bank vom Jahr der Ablösung an beantwortet alles; eine Null gilt erst ab ihrem Jahr.
-export type OpenPayoff = { kind: 'short' | 'doubt' | 'later' | 'tooHigh'; date: string } | { kind: 'beforeEnd'; date: string; endsOn: string }
+export type OpenPayoff = { kind: 'short' | 'doubt' | 'later'; date: string } | { kind: 'tooHigh'; date: string; withTerms: boolean } | { kind: 'beforeEnd'; date: string; endsOn: string }
 export function openPayoff(loan: LoanSpan, year: number): OpenPayoff | null {
   const { settled, short } = payoffOf(loan)
   const date = short ?? settled?.date ?? null
@@ -84,11 +84,18 @@ export function openPayoff(loan: LoanSpan, year: number): OpenPayoff | null {
   // Mit einem späteren Ende sagt der Vermieter selbst, von wann an nichts mehr offen ist
   if (loan.endsOn !== null && loan.endsOn >= date && year > yearOf(loan.endsOn)) return null
   if (loan.endsOn !== null && matchesEnd(loan.endsOn, date)) return null
-  if (settled?.measured !== false) return paidAfter(loan, date) ? { kind: loan.endsOn !== null && loan.endsOn > date ? 'tooHigh' : 'later', date } : null
+  if (settled?.measured !== false) {
+    if (!paidAfter(loan, date)) return null
+    return loan.endsOn !== null && loan.endsOn > date ? { kind: 'tooHigh', date, withTerms: loan.terms.some((t) => t.rateMilli !== null) } : { kind: 'later', date }
+  }
   const kind = payoffDoubt(loan, date)
   return kind === null ? null : { kind, date }
 }
-export const openPayoffText = (p: OpenPayoff): string => p.kind === 'beforeEnd' ? payoffBeforeEndText(p.date, p.endsOn) : ({ short: payoffShortText, doubt: payoffDoubtText, later: payoffLaterText, tooHigh: payoffTooHighText })[p.kind](p.date)
+export function openPayoffText(p: OpenPayoff): string {
+  if (p.kind === 'beforeEnd') return payoffBeforeEndText(p.date, p.endsOn)
+  if (p.kind === 'tooHigh') return payoffTooHighText(p.date, p.withTerms)
+  return { short: payoffShortText, doubt: payoffDoubtText, later: payoffLaterText }[p.kind](p.date)
+}
 
 // Das Ende der Zinsbindung, nach dem noch etwas zu regeln ist: das der jüngsten Stufe mit einer Angabe. `null`, wenn das
 // Darlehen bis dahin endet oder schon eine Stufe danach eingetragen ist (die Anschlussfinanzierung steht dann fest).
