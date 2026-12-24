@@ -6,11 +6,17 @@ import type { Settings } from './types'
 import type { TableSpec } from './tableView'
 import { UIProvider } from './components/feedback'
 import TableTools, { type ListInfo } from './components/TableTools'
+import OccupancyReport from './components/OccupancyReport'
+import WasteReportView from './components/WasteReport'
 import YearPlan from './components/YearPlan'
+import Stammdaten from './pages/Stammdaten'
+import { PeriodProvider } from './period'
 import { PropertyProvider } from './property'
 import { propertiesOfSheet, SheetLandlordProvider, withLandlord } from './sheetLandlord'
+import { renderReport } from './testing/reportPage'
 import { useTableView } from './useTableView'
-import type { Property } from './types'
+import type { Property, Unit } from './types'
+import type { WasteReport } from '../../shared/wasteReport.ts'
 
 const property = (id: string, over: Partial<Property> = {}): Property => ({ id, name: `Haus ${id}`, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, ...over })
 const PROPERTIES = [property('a'), property('b', { landlordName: 'Max Beispiel', landlordAddress: 'Weg 2, 50667 Köln' }), property('alt', { landlordName: 'Früher', archivedOn: '2020-01-01' })]
@@ -38,6 +44,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   localStorage.clear()
+  sessionStorage.clear()
   document.body.className = ''
 })
 async function printed(list: ListInfo<Row>, { rows = ROWS, settings = SETTINGS, filter }: { rows?: Row[]; settings?: Settings; filter?: RegExp } = {}): Promise<Record<string, string>> {
@@ -85,4 +92,50 @@ test('Jahresplan: eine Druckzeile mit dem Vermieter des gewählten Objekts, ohne
   await waitFor(() => expect(lines()).toEqual(['Jahresplan 2026', 'Vermieter: Erika Muster · Hauptstr. 1, 10115 Berlin']))
   rerender(plan({ ...SETTINGS, printLandlord: false }))
   expect(lines()).toEqual(['Jahresplan 2026'])
+})
+
+// Die Aufrufer: Was sie als Objekte des Blatts nennen, entscheidet über den Vermieter. Fehlt es, zählten alle Objekte.
+const sheetFacts = () => Object.fromEntries([...document.querySelectorAll('.list-print dl > div')].map((d) => [d.querySelector('dt')?.textContent ?? '', (d.querySelector('dd')?.textContent ?? '').replaceAll('\u200b', '')]))
+const answer = (byPath: (path: string, property: string) => unknown, all = PROPERTIES) => vi.stubGlobal('fetch', async (url: string) => {
+  const [path = '', query = ''] = url.split('?')
+  return new Response(JSON.stringify(path === '/api/properties' ? all : byPath(path, new URLSearchParams(query).get('property') ?? '')), { status: 200, headers: { 'content-type': 'application/json' } })
+})
+const unit = (id: string, propertyId: string): Unit => ({ id, propertyId, name: id, areaM2: 50, participates: true, kind: 'wohnung' })
+const printReport = async () => {
+  const button = await screen.findByRole('button', { name: 'Drucken' }) as HTMLButtonElement
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+  await waitFor(() => expect(document.querySelector('.list-print')).not.toBeNull())
+  return sheetFacts()
+}
+test('Bericht: Der Vermieter richtet sich nach den gewählten Objekten', async () => {
+  answer((path, id) => (path === '/api/units' ? [unit(`w-${id}`, id)] : []))
+  renderReport(OccupancyReport, { settings: SETTINGS, filter: { properties: { kind: 'some', ids: ['b'] } } })
+  expect((await printReport()).Vermieter).toBe('Max Beispiel · Weg 2, 50667 Köln')
+  cleanup()
+  renderReport(OccupancyReport, { settings: SETTINGS, filter: { properties: { kind: 'all' } } })
+  expect((await printReport()).Vermieter).toBe('Erika Muster und Max Beispiel')
+})
+test('Müllmeldung: Ein gewähltes Objekt ohne Wohnung steht nicht auf dem Blatt, sein Vermieter auch nicht', async () => {
+  const twelve = <T,>(value: T): T[] => Array.from({ length: 12 }, () => value)
+  answer((path, id) => (path !== '/api/waste-report' ? [] : {
+    propertyId: id, propertyName: `Haus ${id}`, year: 2025, countDay: 1, includeSelf: true, days: twelve('2025-01-01'), sums: twelve(2), personMonths: 24,
+    groups: id !== 'b' ? [] : [{ address: 'Weg 2, 50667 Köln', rows: [{ unitId: 'w', unitName: 'EG', cells: twelve({ persons: 2, status: 'occupied' }), personMonths: 24 }], sums: twelve(2), empty: twelve(false), personMonths: 24 }],
+  } satisfies WasteReport))
+  renderReport(WasteReportView, { settings: SETTINGS, filter: { properties: { kind: 'all' } } })
+  expect((await printReport()).Vermieter).toBe('Max Beispiel · Weg 2, 50667 Köln')
+})
+test('Liste der Wohnungen über alle Objekte: nur die Vermieter der Häuser, von denen Zeilen dastehen', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
+  const units = [unit('A1', 'a')]
+  answer((path, id) => (path !== '/api/units' ? [] : id === 'b' ? [unit('B1', 'b')] : id === 'a' ? units : []), [...PROPERTIES, property('leer', { landlordName: 'Dritte Person' })])
+  render(<PeriodProvider><PropertyProvider><UIProvider><SheetLandlordProvider settings={SETTINGS}>
+    <Stammdaten units={units} tenancies={[]} settings={null} reload={async () => {}} onNavigate={() => {}} focus={null} onFocusDone={() => {}} />
+  </SheetLandlordProvider></UIProvider></PropertyProvider></PeriodProvider>)
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Objekte' }, { timeout: 5000 }), { target: { value: 'all' } })
+  await screen.findByText('B1', undefined, { timeout: 5000 })
+  const button = screen.getByRole('button', { name: 'Liste drucken' }) as HTMLButtonElement
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+  expect(sheetFacts().Vermieter).toBe('Erika Muster und Max Beispiel')
 })

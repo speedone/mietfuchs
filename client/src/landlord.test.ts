@@ -197,8 +197,16 @@ test('Vermieter auf dem Blatt: verschiedene stehen alle da, die Anschrift nur, w
   expect(blatt({ landlordName: 'Max Beispiel', landlordAddress: 'Weg 2, 50667 Köln' })).toBe('Max Beispiel · Weg 2, 50667 Köln')
   expect(blatt({}, { landlordName: 'Max Beispiel', landlordAddress: 'Weg 2, 50667 Köln' })).toBe('Erika Muster und Max Beispiel')
   expect(blatt({}, { landlordName: 'Max Beispiel', landlordAddress: '' })).toBe('Erika Muster und Max Beispiel')
-  // `null` heißt am Objekt wie im Brief: Es gilt die Anschrift aus den Einstellungen (#761)
-  expect(blatt({}, { landlordName: 'Max Beispiel', landlordAddress: null })).toBe('Erika Muster und Max Beispiel · Hauptstr. 1, 10115 Berlin')
+  expect(blatt({}, { landlordName: 'Max Beispiel', landlordAddress: 'Hauptstr. 1, 10115 Berlin' })).toBe('Erika Muster und Max Beispiel · Hauptstr. 1, 10115 Berlin')
+})
+
+// Anders als der Brief, der die Anschrift erbt und danach fragt (#761): Auf dem Blatt stünde sie unbemerkt neben dem falschen Namen
+test('Vermieter auf dem Blatt: Ein anderer Vermieter ohne eigene Anschrift bekommt nicht die aus den Einstellungen', () => {
+  const max = { landlordName: 'Max Beispiel', landlordAddress: null }
+  expect(blatt(max)).toBe('Max Beispiel')
+  expect(blatt({}, max)).toBe('Erika Muster und Max Beispiel')
+  expect(blatt({ landlordName: 'ERIKA Muster', landlordAddress: null })).toBe('ERIKA Muster · Hauptstr. 1, 10115 Berlin')
+  expect(effectiveLandlord(objekt(max), an).landlordAddress).toBe('Hauptstr. 1, 10115 Berlin')
 })
 
 test('Vermieter auf dem Blatt: Ein Objekt ohne Namen wird genannt, statt dem anderen zuzufallen', () => {

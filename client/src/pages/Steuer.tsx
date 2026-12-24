@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useState } from 'react'
-import PrintButtons, { usePrintInPage } from '../components/PrintButtons'
+import PrintButtons, { printLabel, usePrintInPage } from '../components/PrintButtons'
 import { listPdfName, pdfBridge } from '../pdfExport'
 import type { PrintOutput } from '../printJob'
 import { ClosedStandNotesOfYear } from '../components/ClosedStandNote'
@@ -22,7 +22,7 @@ import { useOptionalProperty, useProperty, useSwitchProperty, withProperty } fro
 import { taxReceiptsPath } from '../documentForm'
 import Card from '../components/Card'
 import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../taxOverview'
-import { effectiveLandlord, letterhead } from '../landlord'
+import { effectiveLandlord, letterhead, sheetAddress } from '../landlord'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import { rentElsewhereTaxText, costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, lateRentText, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
@@ -61,6 +61,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
   const propertyId = property?.id
   // Vermieter, IBAN und Frist: am Objekt abweichend, sonst aus den Einstellungen (#92).
   const landlord = settings ? effectiveLandlord(property, settings) : null
+  const landlordAddress = settings?.printLandlord === true ? sheetAddress(property, settings) : ''
   const [data, setData] = useState<TaxReport | null>(null)
   // Steuerlich maßgeblich ist das tatsächlich Zugeflossene; das vereinbarte Soll bleibt zum
   // Abgleich umschaltbar. Die Begründung steht in taxView.ts.
@@ -121,7 +122,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
         <PageHeader context="calendar" title="Steuer (Anlage V)" subtitle={`Jahresübersicht für die Einkünfte aus Vermietung - Einnahmen, Werbungskosten und Überschuss.${pdfBridge() ? '' : ' Als PDF speichern über „🖨 Drucken / PDF“.'}`}
           actions={!empty && (
             <>
-              <PrintButtons className="btn" label="🖨 Drucken / PDF" onPrint={print} disabled={!data || !isFresh(loadState) || data.year !== year} />
+              <PrintButtons className="btn" label={printLabel()} onPrint={print} disabled={!data || !isFresh(loadState) || data.year !== year} />
               {/* Dasselbe ZIP wie in den Unterlagen, Ansicht „Nach Kostenart“ (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
               <a className="btn secondary" href={withProperty(taxReceiptsPath(year, withDocuments), propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
             </>
@@ -206,7 +207,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
               <span>Stand {fmtDate(localToday())}</span>
             </div>
             {/* #1223: Der Name steht schon in der Kopfzeile */}
-            {settings?.printLandlord === true && landlord && landlord.landlordAddress !== '' && <div className="muted">{softBreak(`Anschrift des Vermieters: ${landlord.landlordAddress}`)}</div>}
+            {landlordAddress !== '' && <div className="muted">{softBreak(`Anschrift des Vermieters: ${landlordAddress}`)}</div>}
             <h2>Steuerübersicht {year} - Einkünfte aus Vermietung und Verpachtung</h2>
             <div className="muted">
               Einnahmen angesetzt als {basis === 'soll' ? 'vereinbartes Soll' : 'tatsächlich gezahlt (Zuflussprinzip)'}.

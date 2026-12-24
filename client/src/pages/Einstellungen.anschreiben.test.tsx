@@ -47,3 +47,23 @@ test('Anschrift und Kontakt des Vermieters werden mit den Vermieterdaten gespeic
     },
   })
 })
+
+test('Vermieter auf Berichten nennen: Der Haken sagt, wenn nirgends ein Name eingetragen ist', async () => {
+  const property = { id: 'p', name: 'Haus Birke', kind: 'mfh', address: '', landlordName: null as string | null, iban: null, paymentDeadlineDays: null }
+  let properties = [property]
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/properties' ? properties : []), { status: 200, headers: { 'content-type': 'application/json' } }))
+  const page = () => render(<PropertyProvider><UIProvider><Einstellungen settings={{ ...SETTINGS, landlordName: '' }} reload={async () => {}} update={{ status: null, checking: false, checkNow: async () => {} }} /></UIProvider></PropertyProvider>)
+  const hint = () => document.getElementById('print-landlord-hint')?.textContent
+  page()
+  const box = await screen.findByRole('checkbox', { name: 'Vermieter auf Berichten und Listen nennen' }, SLOW)
+  expect(hint()).toMatch(/^Name und Anschrift stehen dann im Kopf/)
+  fireEvent.click(box)
+  await waitFor(() => expect(hint()).toMatch(/^Noch ist kein Name eingetragen/))
+  fireEvent.change(screen.getByLabelText(/Name des Vermieters/), { target: { value: 'Erika Muster' } })
+  expect(hint()).toMatch(/^Name und Anschrift stehen dann im Kopf/)
+  cleanup()
+  properties = [{ ...property, landlordName: 'Max Beispiel' }]
+  page()
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Vermieter auf Berichten und Listen nennen' }, SLOW))
+  await waitFor(() => expect(hint()).toMatch(/^Name und Anschrift stehen dann im Kopf/))
+})

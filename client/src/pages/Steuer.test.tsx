@@ -1194,3 +1194,10 @@ test('Steuerübersicht: Anschrift des Vermieters nur auf Wunsch; „Als PDF spei
   expect(marked).not.toBeNull()
   expect(marked).toBe(document.querySelector('[data-tax-sheet]'))
 })
+test('Steuerübersicht: Hat das Objekt einen anderen Vermieter ohne Anschrift, steht nicht die aus den Einstellungen da', async () => {
+  const settings = { landlordName: 'Erika Muster', iban: '', paymentDeadlineDays: 30, landlordAddress: 'Hauptstr. 1, 10115 Berlin', printLandlord: true } as Settings
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/properties' ? [{ ...OBJEKT('p', 'Haus Birke'), landlordName: 'Max Beispiel' }] : url.startsWith('/api/taxreport/') ? REPORT() : []), { status: 200, headers: { 'content-type': 'application/json' } }))
+  render(<PeriodProvider><PropertyProvider><UIProvider><Steuer settings={settings} /></UIProvider></PropertyProvider></PeriodProvider>)
+  await screen.findByText(/Max Beispiel · Haus Birke/)
+  expect(document.querySelector('[data-tax-sheet]')?.textContent).not.toMatch(/Anschrift des Vermieters|Hauptstr/)
+})

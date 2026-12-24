@@ -68,7 +68,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Vermieter auf Berichten und Listen: Mit dem neuen Haken „Vermieter auf Berichten und Listen nennen“ in der Karte
   „Vermieter & Zahlung“ stehen Name und Anschrift im Kopf jedes Berichts und jeder Liste, die Sie drucken oder als PDF
   speichern, auch auf Steuerübersicht und Jahresplan. Handelt das Blatt von Objekten verschiedener Vermieter, nennt es alle Namen und die
-  Anschrift nur, wenn sie für alle gleich ist. Ohne den Haken bleibt alles wie bisher
+  Anschrift nur, wenn sie für alle gleich ist; hat ein Objekt einen eigenen Vermieter ohne Anschrift, steht nur dessen Name da. Ohne den
+  Haken bleibt alles wie bisher
   ([#1223](https://github.com/speedone/mietfuchs/issues/1223)).
 
 ### Geändert

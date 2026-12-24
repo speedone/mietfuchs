@@ -91,6 +91,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
   const toast = useToast()
   const confirm = useConfirm()
   const [form, setForm] = useState(() => landlordForm({ ...settings }))
+  const nobodyNamed = form.printLandlord === 'ein' && [form.landlordName, ...properties.map((p) => p.landlordName ?? '')].every((name) => name.trim() === '')
   // Der Stand, aus dem das Formular gefüllt wurde, als `ifUnchanged` beim Speichern (settingsSeen.ts): nur die Schlüssel
   // dieser Karte, wie der Server sie geliefert hat. Nach dem eigenen Speichern der Stand aus der Antwort.
   const seen = useRef(seenPart(settings, LANDLORD_KEYS))
@@ -294,7 +295,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
           <span>Vermieter auf Berichten und Listen nennen</span>
         </label>
         <p id="print-landlord-hint" className="muted m-0">
-          {conflictHint('printLandlord') ?? `Name und Anschrift stehen dann im Kopf, wenn Sie einen Bericht oder eine Liste drucken oder als PDF speichern, nicht in der CSV-Datei.${properties.length > 1 ? ' Haben Objekte verschiedene Vermieter, stehen alle Namen da, die Anschrift nur, wenn sie für alle gleich ist.' : ''}`}
+          {conflictHint('printLandlord') ?? (nobodyNamed ? 'Noch ist kein Name eingetragen; ohne ihn steht kein Vermieter im Kopf. Tragen Sie ihn oben unter „Name des Vermieters“ ein.' : `Name und Anschrift stehen dann im Kopf, wenn Sie einen Bericht oder eine Liste drucken oder als PDF speichern, nicht in der CSV-Datei.${properties.length > 1 ? ' Haben Objekte verschiedene Vermieter, stehen alle Namen da, die Anschrift nur, wenn sie für alle gleich ist.' : ''}`)}
         </p>
         {/* Nach einer Ablehnung: je Feld oder Gruppe, die hier und anderswo geändert wurde, eine Entscheidung */}
         {pending?.units.map((unit) => {
