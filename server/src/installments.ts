@@ -22,6 +22,7 @@ export type PlanStatus = {
   overdueCents: number
   lapsedOn?: string
   capped?: true
+  explainedCents?: number
 }
 
 // `paidCents`: was auf die Vereinbarung gezahlt ist. Es ergibt sich aus dem offenen Betrag, nicht aus einzelnen Zahlungen
@@ -57,7 +58,7 @@ export function planStatus(plan: Pick<InstallmentPlan, 'rates' | 'totalCents' | 
   return {
     rates, paidCents, openCents: plan.totalCents - untrackedCents - paidCents, overdueCents,
     ...(plan.acceleration && lapsedOn !== undefined ? { lapsedOn } : {}),
-    ...(explainedCents !== undefined && paidCents > explainedCents ? { capped: true as const } : {}),
+    ...(explainedCents !== undefined && paidCents > explainedCents ? { capped: true as const, explainedCents } : {}),
   }
 }
 

@@ -4,7 +4,7 @@ import type { Express, NextFunction, Request, Response } from 'express'
 import type { AccessKeyCreated, AccessKeyList } from '../../../shared/accessKeys.ts'
 import { addressKey, createBrake } from '../access.ts'
 import { bodyObject, setRequestActor } from '../requestContext.ts'
-import type { Caller } from './handlers.ts'
+import type { Caller } from './action.ts'
 import { bearerOf, createKeyStore, KeyProblem } from './keys.ts'
 
 export type AccessKeyOptions = {

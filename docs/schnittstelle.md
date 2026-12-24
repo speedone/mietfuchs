@@ -24,12 +24,12 @@ benutzt wurde.
 
 | Recht | Was das Programm damit liest |
 | --- | --- |
-| Lesen (immer) | Objekte, Wohnungen, Mietverhältnisse und Abrechnungen mit allen Beträgen. Statt der Namen stehen dort „Mieter A“, „Einheit 1“ und „Objekt 1“, je Zugang immer dieselben |
-| Namen und Kontaktdaten | dazu Namen, Etage, Anschriften, E-Mail, Telefon, Mieternummer, eigene Bezeichnungen und Beschreibungen der Kosten, Hinweise und Rechenwege im vollen Wortlaut |
+| Lesen (immer) | Objekte, Wohnungen, Mietverhältnisse, Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Rückständen, Kautionen, Fristen und Berichte, mit allen Beträgen. Statt der Namen stehen dort „Mieter A“, „Einheit 1“ und „Objekt 1“, je Zugang immer dieselben |
+| Namen und Kontaktdaten | dazu Namen, Etage, Anschriften, E-Mail, Telefon und Mieternummer; Zählernummer und Marktlokation; Rechnungssteller und Beschreibung der Kosten; deine eigenen Bezeichnungen, etwa von Zählern, Stellplätzen, Heizanlagen, Geräten, Darlehen, Terminen und Forderungen samt Grund; warum ein Zählerstand geschätzt ist; Hinweise und Rechenwege im vollen Wortlaut |
 | Bankdaten | dazu deine IBAN und die deiner Mieter |
 
-Ohne Namen sind die Daten nicht anonym: Mieten, Flächen und Einzugsdaten passen oft nur auf einen Mieter. Notizen und
-Dateien gibt die Schnittstelle nie heraus.
+Ohne Namen sind die Daten nicht anonym: Mieten, Flächen und Einzugsdaten passen oft nur auf einen Mieter. Nennt ein Eintrag
+mehrere Objekte, etwa ein Darlehen, steht seine Bezeichnung nur bei einem Zugang für alle Objekte. Notizen und Dateien gibt die Schnittstelle nie heraus.
 
 **Bei einer KI** geht alles, was der Zugang liest, an das Modell, das du in dem KI-Programm gewählt hast, bei einem Anbieter
 im Internet also aus deinem Rechner hinaus. Verantwortlich dafür bist du als Vermieter; siehe
@@ -61,30 +61,100 @@ Die Abrechnung dazu, `a1b2c3` ist die `id` und `2025-01` der `key` von `previous
 curl -H "Authorization: Bearer mietfuchs_…" http://127.0.0.1:17517/api/v1/properties/a1b2c3/settlements/2025-01
 ```
 
-Was es gibt, alles mit `GET`:
+Was es gibt, alles mit `GET`. `{period}` ist der Monat, in dem der Zeitraum beginnt (`2025-01`), `{year}` ein Kalenderjahr
+(`2025`):
 
 | Adresse unter `/api/v1` | Inhalt |
 | --- | --- |
+| `/openapi.json` | Beschreibung aller Adressen und Felder (OpenAPI 3.1), auch sie nur mit Schlüssel |
 | `/properties` | Objekte mit laufendem und letztem Abrechnungszeitraum |
 | `/properties/{propertyId}/units` | Wohnungen und übrige Einheiten |
-| `/properties/{propertyId}/tenancies` | Mietverhältnisse mit Miete und Vorauszahlungen |
+| `/properties/{propertyId}/tenancies` | Mietverhältnisse mit Miete, Stellplatz, Vorauszahlungen und Pauschalen |
+| **Abrechnung und Kosten** | |
 | `/properties/{propertyId}/settlements/{period}` | Abrechnung eines Zeitraums: Summe je Mieter, Anteil des Vermieters, Hinweise |
 | `/properties/{propertyId}/settlements/{period}/statements/{tenancyId}` | Abrechnung eines Mieters, jede Position mit Rechenweg |
-| `/openapi.json` | Beschreibung aller Adressen und Felder (OpenAPI 3.1), auch sie nur mit Schlüssel |
+| `/properties/{propertyId}/settlements/{period}/notices` | Hinweise zu einer Abrechnung, je mit der Stelle, auf die sie sich beziehen |
+| `/properties/{propertyId}/heating-settlements/{period}` | getrennte Heizkostenabrechnungen je Mieter; mit `?tenancyId=…` die eines Mieters mit Rechenweg |
+| `/properties/{propertyId}/costs/{period}` | Kostenpositionen: Kostenart, Betrag, Umlageschlüssel, Arbeitskosten nach § 35a EStG, Beleg vorhanden |
+| `/properties/{propertyId}/cost-comparison/{period}` | Summen je Kostenart, daneben der Zeitraum davor |
+| **Zähler** | |
+| `/properties/{propertyId}/meters` | Zähler mit Art, Einheit, Zuordnung, Eichfrist, Zählerwechseln und letztem Stand |
+| `/properties/{propertyId}/readings` | Ablesungen, auf Wunsch mit `from`, `to` (Tage) und `meterId`; ohne `from` ab dem Tag vor dem letzten Abrechnungszeitraum. Höchstens 500 je Antwort, weiter mit `offset` aus `nextOffset` |
+| `/properties/{propertyId}/consumption/{period}` | Verbrauch je Wohnung und Zählerart mit dem Zeitraum davor, und je Zähler, welche Ablesung fehlt |
+| **Mietkonto und Kautionen** | |
+| `/properties/{propertyId}/open-items` | wer heute im Rückstand ist, seit wann und mit wie viel, dazu Offenes, das noch nicht fällig ist, und Guthaben |
+| `/properties/{propertyId}/tenancies/{tenancyId}/rent-account/{year}` | Mietkonto eines Kalenderjahrs: Miete, Zahlungen und Stand je Monat, alle Forderungen |
+| `/properties/{propertyId}/installment-plans` | Ratenvereinbarungen mit jeder Rate |
+| `/properties/{propertyId}/deposits` | Kautionen: vereinbart, eingegangen, offen, verrechnet, zurückgezahlt |
+| **Fristen und Berichte** | |
+| `/properties/{propertyId}/deadlines` | was ansteht oder überfällig ist, wie „Demnächst fällig“: 90 Tage voraus, mit `?days=730` zwei Jahre |
+| `/properties/{propertyId}/vacancy/{year}` | Belegung heute, dazu vermietete und leer stehende Tage des Jahres und die geschätzte entgangene Miete |
+| `/properties/{propertyId}/cash-flow` | Einnahmen und Ausgaben je Kalenderjahr nach dem Tag der Zahlung, mit Zinsen und Tilgung laut Bank |
 
-`{period}` ist der Monat, in dem der Zeitraum beginnt (`2025-01`). Beträge sind ganze Zahlen in Cent, Tage `JJJJ-MM-TT`.
-`balanceCents` ist das Ergebnis eines Mieters: positiv ein Guthaben, negativ eine Nachzahlung.
+### Was überall gilt
 
-Bei Umsatzsteuer sind `costsCents`, `prepaymentCents` und `balanceCents` Endbeträge einschließlich Steuer. Ob eine Miete, eine
-monatliche Vorauszahlung oder Pauschale netto gemeint ist, sagt `basis` an der Stufe, beim Vorschlag `suggestedMonthlyBasis`:
-`net` (die Umsatzsteuer kommt hinzu), `gross` (Endbetrag) oder `null` (ohne Umsatzsteuer).
+- Beträge sind ganze Zahlen in Cent und enden auf `Cents`, Tage stehen als `JJJJ-MM-TT`, Monate als `JJJJ-MM`.
+- **Wer wem schuldet, steht im Namen.** `tenantOwesCents` ist das Ergebnis einer Abrechnung oder Forderung: positiv eine
+  Nachzahlung, negativ ein Guthaben des Mieters (umgekehrt zu `balanceCents` im
+  [Export der Abrechnung](daten-backup.md)). Davon noch offen ist `tenantStillOwesCents`. `arrearsCents` (Rückstand),
+  `dueCents` (heute fällig), `openCents` (noch offen) und `creditCents` (Guthaben des Mieters) sind nie negativ.
+- **`null` heißt nicht bekannt oder nicht erfasst, `0` heißt null Euro.**
+- **Beträge sind brutto**, wenn nichts anderes dabeisteht. Ob eine Miete, eine monatliche Vorauszahlung oder Pauschale netto
+  gemeint ist, sagt `basis` an der Stufe, beim Vorschlag `suggestedMonthlyBasis`, bei der nächsten Staffel `newRentBasis`:
+  `net` (die Umsatzsteuer kommt hinzu), `gross` (Endbetrag) oder `null` (ohne Umsatzsteuer).
+- `running: true` heißt, der Zeitraum ist noch nicht zu Ende. `asOf` ist der Tag, an dem gerechnet ist.
+- **Steht `draft` auf `true`, sind die Zahlen vorläufig**, auch ein Guthaben. `draftReasons` nennt die Gründe: `running` (der
+  Zeitraum ist noch nicht zu Ende), `noCosts` (keine Kosten erfasst, insgesamt oder für einen Mieter mit
+  Vorauszahlung), `undistributed` (Kosten lassen sich noch nicht verteilen) und `errors` (Angaben widersprechen sich).
+- **Fest ist eine Abrechnung erst mit `closed: true`.** Bis dahin rechnet Mietfuchs sie bei jedem Abruf neu, auch wenn
+  `draft` auf `false` steht.
 
-Steht `draft` auf `true`, sind die Zahlen vorläufig, auch ein Guthaben. `draftReasons` nennt die Gründe:
-`running` (der Zeitraum ist noch nicht zu Ende), `noCosts` (keine Kosten erfasst, insgesamt oder für einen Mieter mit
-Vorauszahlung), `undistributed` (Kosten lassen sich noch nicht verteilen) und `errors` (Angaben widersprechen sich).
-**Fest ist eine Abrechnung erst mit `closed: true`.** Bis dahin rechnet Mietfuchs sie bei jedem Abruf neu, auch wenn
-`draft` auf `false` steht. Bei `heatingSeparate: true` werden die Heizkosten getrennt abgerechnet und stehen nicht in den Zahlen. Fehlt im Rechenweg etwas, weil es einen Namen oder freien Text enthalten
-kann, steht `stepsComplete` auf `false`.
+### Abrechnung und Kosten
+
+Bei `heatingSeparate: true` werden die Heizkosten getrennt abgerechnet und fehlen in den Zahlen: Was ein Mieter insgesamt
+schuldet, ergibt sich erst mit der Heizkostenabrechnung unter `heating-settlements`. Fehlt im Rechenweg etwas, weil es einen
+Namen oder freien Text enthalten kann, steht `stepsComplete` auf `false`. `{period}` ist auch dort der Abrechnungszeitraum des
+Objekts, in dem die Heizperiode endet: Nimm `periodKey` aus einer Forderung oder Frist, nicht `heatingPeriodKey`.
+
+**Mit Umsatzsteuer** sind die Kosten eines Mieters nicht die Summe seiner Anteile: `costsCents` ist `totalShareCents` minus
+`inputVatDeductedCents` (deine Vorsteuer) plus `vatAddedCents` (die Umsatzsteuer darauf). Für die Probe gegen
+`totalCostsCents` rechnest du beides wieder heraus. Ohne Umsatzsteuer sind beide 0.
+
+Die Kosten sind der heutige Stand, auch wenn die Abrechnung schon abgeschlossen ist. `allocation` sagt nur, ob eine Kostenart
+umlagefähig ist: Bei `notAllocable` trägst du alles, bei `allocable` steht der Anteil der Mieter erst in der Abrechnung
+(Leerstand und selbst genutzte Wohnungen bleiben bei dir). Betrifft eine Position nur einzelne Einheiten, etwa eines von
+mehreren Gebäuden, nennt `unitIds` sie. Heizkosten mit eigener Heizperiode stehen in dem Zeitraum, in dem die Heizperiode
+endet. Wer keine Abrechnung bekommt, etwa wegen einer Pauschale, steht unter `withoutSettlement`. Steht `notComparable` nicht
+auf `null`, sind die Zeiträume verschieden lang oder beginnen in verschiedenen Monaten: Rechne dann keine Veränderung aus.
+
+### Zähler
+
+`quality` sagt, ob ein Verbrauch abgelesen (`read`), geschätzt (`estimated`) oder zwischen zwei Ablesungen gerechnet
+(`interpolated`) ist. Hochgerechnet wird nie: Bei `complete: false` fehlen Tage. Ein Hauptzähler (`place: house`) misst mit,
+was die Wohnungszähler messen; zähl beide nicht zusammen. Die Kennung eines Zählers bleibt beim Umbenennen und bei einem
+Zählerwechsel dieselbe. Bezeichnung, Zählernummer und Marktlokation stehen nur mit dem Recht „Namen und Kontaktdaten“ da: Über
+solche Nummern finden Netzbetreiber und Versorger den Anschluss und damit den Mieter.
+
+### Mietkonto und Kautionen
+
+Rückstand und Fälliges zählen wie das Mietkonto und der Bericht „Offene Posten“: Gestundetes, laufende Zahlungsfristen und
+noch nicht versandte Abrechnungen stehen getrennt daneben. Eine Abrechnung erscheint hier erst, wenn sie abgeschlossen ist.
+Zahlungen stehen als `receivedCents`, negativ, wenn du etwas ausgezahlt hast oder die Bank zurückgebucht hat. `heldCents` ist
+die Kaution, die heute bei dir liegt. Steht `rentPaymentsRecorded` auf `false`, hast du in diesem Objekt noch keine Mietzahlung
+erfasst, und ein Rückstand sagt nichts über die Mieter.
+
+Dieselbe Forderung kann in offenen Posten, Mietkonto, Ratenvereinbarungen und Fristen stehen: Zähl die Beträge verschiedener
+Adressen nicht zusammen. Bei einer Ratenvereinbarung heißt `settledCents` erledigt, gleich wie; wirklich gezahlt ist
+`paidCents`. Bei einer Kaution ohne Buchung (`fromEntries: false`) weiß Mietfuchs nicht, ob etwas eingegangen ist. Zieht ein
+Mietverhältnis in ein anderes Objekt um, bleibt das Ergebnis einer Abrechnung beim Objekt dieser Abrechnung
+(`movedAway: true`); der Rest steht beim neuen. Verwendungszweck und Notizen fehlen immer.
+
+### Fristen und Berichte
+
+Was `date` bei einer Frist bedeutet, sagt `dateMeaning`: `due` bis dahin zu tun, `ends` eine Frist endet, `from` ab dann
+möglich, `since` offen seit. Der Geldfluss ist kein steuerlicher Überschuss.
+
+### Antworten
 
 | Antwort | Bedeutung |
 | --- | --- |
@@ -93,7 +163,7 @@ kann, steht `stepsComplete` auf `false`.
 | 403 | Mit einem Schlüssel öffnet sich nur `/api/v1` |
 | 404 | Gibt es nicht, oder der Zugang darf dieses Objekt nicht sehen |
 | 405 | Nur Lesen (`GET`) ist möglich |
-| 409 | Der festgeschriebene Stand dieser Abrechnung lässt sich nicht lesen |
+| 409 | Der festgeschriebene Stand dieser Abrechnung lässt sich nicht lesen, bei einem Mietverhältnis fehlt der Einzug, oder eine Ablesung ist unlesbar |
 | 423 | Dieser Datenordner ist umgezogen |
 | 429 | Zu viele falsche Schlüssel, kurz warten |
 | 500 | Die Anfrage ist in Mietfuchs fehlgeschlagen, der Grund steht im Protokoll |
