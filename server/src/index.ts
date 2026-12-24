@@ -167,9 +167,12 @@ import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetterTemplates, listTenantNames, SameLetterQuestion, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
+import type { ContractorBatchResult } from '../../shared/contractors.ts'
+import type { ContractorImportPlan, ContractorImportPreview } from '../../shared/contractorImport.ts'
+import { CONTRACTOR_TEMPLATE, contractorDecisionsOf, contractorImportTitle, contractorImportToken, planContractorImport } from './tableImport/contractorImport.ts'
 import { extractVendorAddress } from './extractVendorAddress.ts'
 import { contractorInvoices, sellerAddressOf } from './contractorInvoices.ts'
-import { insertContractor, invoiceNumbersOfWork, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor, writeContractorBatch } from './db/contractors.ts'
+import { insertContractor, invoiceNumbersOfWork, listContractors, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor, writeContractorBatch } from './db/contractors.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -1845,6 +1848,39 @@ app.post('/api/import/tenancies', tableUpload.single('table'), inRequest, async 
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: tenancyTablePreview(result.stale) })
   res.json({ ok: true, sentence: `${tenancyImportTitle(result.done)}.`, written: result.done })
+})
+
+// Dienstleister aus einer CSV-Datei (#1277), derselbe Ablauf, für den ganzen Bestand. Regeln in tableImport/contractorImport.ts.
+async function contractorTablePlanOf(db: Database, req: Request): Promise<{ plan: ContractorImportPlan, token: string }> {
+  const file = req.file
+  if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Dienstleistern.')
+  const decisions = contractorDecisionsOf(bodyObject(req).decisions)
+  if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
+  const read = readCsv(file.buffer)
+  if ('problem' in read) throw new RouteProblem(400, read.problem)
+  const plan = planContractorImport(read.table, await listContractors(db), decisions)
+  return { plan, token: contractorImportToken(plan) }
+}
+const contractorTablePreview = ({ plan: { batch: _batch, ...plan }, token }: { plan: ContractorImportPlan, token: string }): ContractorImportPreview => ({ ...plan, token })
+app.get('/api/import/contractors/template', (_req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="dienstleister-vorlage.csv"')
+  res.type('text/csv; charset=utf-8').send(csvTemplate(CONTRACTOR_TEMPLATE))
+})
+app.post('/api/import/contractors/plan', tableUpload.single('table'), inRequest, async (req, res) => {
+  res.json(await readData(async (db) => contractorTablePreview(await contractorTablePlanOf(db, req))))
+})
+app.post('/api/import/contractors', tableUpload.single('table'), inRequest, async (req, res) => {
+  const token: unknown = bodyObject(req).token
+  if (typeof token !== 'string' || token === '') throw new RouteProblem(400, 'Eingelesen wird nur, was die Vorschau gezeigt hat. Bitte zeigen Sie zuerst die Vorschau an.')
+  const result = await writeData(async (db): Promise<{ stale: { plan: ContractorImportPlan, token: string } } | { done: ContractorBatchResult }> => {
+    const planned = await contractorTablePlanOf(db, req)
+    if (planned.token !== token) return { stale: planned }
+    const { batch, ready } = planned.plan
+    if (!ready) throw new RouteProblem(400, 'In dieser Tabelle ist nichts einzulesen, oder eine Rückfrage der Vorschau ist noch nicht beantwortet.')
+    return { done: await writeContractorBatch(db, batch, newId, contractorImportTitle(batch.create.length, batch.fill.length)) }
+  })
+  if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: contractorTablePreview(result.stale) })
+  res.json({ ok: true, ...result.done })
 })
 
 app.get('/api/bank/accounts', async (_req, res) => {

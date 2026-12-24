@@ -13,7 +13,8 @@ export const MAX_TABLE_ROWS = 5000
 
 // `line`: die Zeile, wie das Tabellenprogramm sie zählt (die Kopfzeile ist 1), damit eine Ablehnung sie nennen kann.
 export type CsvRow = { line: number; cells: string[] }
-export type CsvTable = { header: string[]; rows: CsvRow[] }
+// `headerLine`: wo die erste gefüllte Zeile steht, falls sie keine Kopfzeile ist (contractorImport.ts).
+export type CsvTable = { header: string[]; rows: CsvRow[]; headerLine?: number }
 export type CsvRead = { table: CsvTable } | { problem: string }
 
 const NOT_CSV = 'Die Datei ist keine CSV-Datei. Speichern Sie die Tabelle in Ihrem Tabellenprogramm über „Speichern unter“ als CSV und wählen Sie diese Datei.'
@@ -100,7 +101,7 @@ export function readCsv(data: Buffer): CsvRead {
   const [head, ...rows] = filled
   if (!head) return { problem: 'Die Datei ist leer.' }
   if (rows.length > MAX_TABLE_ROWS) return { problem: `Die Tabelle hat mehr als ${MAX_TABLE_ROWS.toLocaleString('de-DE')} Zeilen. Bitte teilen Sie sie auf, zum Beispiel je Jahr.` }
-  return { table: { header: head.cells, rows } }
+  return { table: { header: head.cells, rows, headerLine: head.line } }
 }
 
 // Eine Zelle für die Vorlage: in Anführungszeichen, wenn sie Trennzeichen, Anführungszeichen oder Umbruch trägt.

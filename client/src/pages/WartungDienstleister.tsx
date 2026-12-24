@@ -6,8 +6,10 @@ import { api } from '../api'
 import Card from '../components/Card'
 import ContractorContact from '../components/ContractorContact'
 import ContractorDrawer from '../components/ContractorDrawer'
+import ContractorImportDrawer from '../components/ContractorImportDrawer'
 import ContractorTakeDrawer from '../components/ContractorTakeDrawer'
 import EmptyState from '../components/EmptyState'
+import { useToast } from '../components/feedback'
 import LoadGate from '../components/LoadGate'
 import Table from '../components/Table'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
@@ -43,11 +45,14 @@ const Names = ({ names, onTake }: { names: readonly string[]; onTake: (name: str
   </ul>
 )
 
-export default function WartungDienstleister({ active, newContractor, jump, onJumped, onChanged, onLetter }: {
+export default function WartungDienstleister({ active, newContractor, importing, onImportClosed, jump, onJumped, onChanged, onLetter }: {
   // Der Reiter bleibt eingehängt: Beim Öffnen lädt er neu, denn an Arbeiten und Schäden kann inzwischen ein Name stehen
   active: boolean
   // Zählt „+ Dienstleister anlegen“ im Seitenkopf
   newContractor: number
+  // „Dienstleister einlesen“ im Seitenkopf (#1277)
+  importing: boolean
+  onImportClosed: () => void
   jump: string | null
   onJumped: () => void
   // Ein neuer Name steht auch an Arbeiten und Schäden
@@ -57,6 +62,7 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
 }) {
   const [list, setList] = useState<ContractorList | null>(null)
   const [editing, setEditing] = useState<{ contractor: Contractor | null; name?: string } | null>(null)
+  const toast = useToast()
   const [taking, setTaking] = useState<'names' | 'addresses' | null>(null)
   const [saved, setSaved] = useState<readonly string[]>([])
   const { state, retry, reload } = useLoad(useCallback(async (signal: AbortSignal) => {
@@ -87,7 +93,8 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
           ? (
             <EmptyState>
               Noch kein Dienstleister. Legen Sie Handwerker, Wartungsfirma oder Hausmeister oben rechts mit „+ Dienstleister anlegen“ an, dann
-              haben Sie Telefon, Notdienst und Kundennummer an jeder Arbeit und jedem Schaden zur Hand. Nötig ist das nicht.
+              haben Sie Telefon, Notdienst und Kundennummer an jeder Arbeit und jedem Schaden zur Hand. Haben Sie schon eine Liste,
+              nehmen Sie „Dienstleister einlesen“. Nötig ist das nicht.
             </EmptyState>
           )
           : (
@@ -136,6 +143,7 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
           </Card>
         )}
       </LoadGate>
+      {importing && <ContractorImportDrawer onClose={onImportClosed} onDone={(message) => { onImportClosed(); toast(message); void reload(); onChanged() }} />}
       {taking && list && (
         <ContractorTakeDrawer mode={taking} list={list} onSaved={() => { setTaking(null); void reload(); onChanged() }} onClose={() => setTaking(null)} onStale={() => void reload()} />
       )}

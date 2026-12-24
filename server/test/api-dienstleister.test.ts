@@ -10,6 +10,7 @@ import { chatRequests, errorFrom, LONG_TEXT, PDF, startServerIn, withOllama, typ
 import { journalOf, revert } from '../testing/revert.ts'
 import { invoice, xmlOf } from '../testing/eInvoiceXml.ts'
 import { suggestedAddress, type ContractorInvoices } from '../../shared/contractorAddress.ts'
+import type { ContractorImportPreview } from '../../shared/contractorImport.ts'
 
 const send = (s: Server, method: string, url: string, body?: unknown) =>
   fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
@@ -269,4 +270,43 @@ test('#1277 Anschrift per KI: nur zum gespeicherten Beleg, schreibt nichts, Empf
     assert.equal(failed.status, 502)
     assert.equal((await failed.json() as { reason: string }).reason, 'unreachable')
   })
+})
+
+test('#1277 Tabelle einlesen: Vorschau schreibt nichts, danach ein Schritt im Verlauf; veraltete Vorschau 409', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, {})
+  const table = (route: string, csv: string, fields: Record<string, string> = {}) => {
+    const fd = new FormData()
+    fd.append('table', new Blob([csv], { type: 'text/csv' }), 'liste.csv')
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v)
+    return fetch(`${s.base}${route}`, { method: 'POST', body: fd })
+  }
+  try {
+    const old = await post<Contractor>(s, '/api/contractors', { name: 'Dach Meier', phone: '1' })
+    const csv = 'Name;Telefon;PLZ;Ort\r\nDach Meier;2;01067;Dresden\r\nKlar AG;0351 1;;\r\n'
+    const decisions = JSON.stringify({ answers: { 2: 'fill' } })
+    const journal = (await journalOf(s)).length
+    const preview = await (await table('/api/import/contractors/plan', csv, { decisions })).json() as ContractorImportPreview
+    assert.deepEqual([preview.summary.create, preview.summary.fill], [1, 1])
+    assert.ok(!('batch' in preview))
+    assert.equal((await journalOf(s)).length, journal)
+    assert.equal((await table('/api/import/contractors', csv, { decisions })).status, 400, 'ohne Marke')
+    const stale = await table('/api/import/contractors', csv, { decisions, token: 'x' })
+    assert.equal(stale.status, 409)
+    assert.equal((await stale.json() as { preview: ContractorImportPreview }).preview.token, preview.token)
+    const done = await table('/api/import/contractors', csv, { decisions, token: preview.token })
+    assert.equal(done.status, 200, await done.clone().text())
+    const { contractors } = await s.api<ContractorList>('/api/contractors')
+    assert.deepEqual(contractors.map((c) => [c.name, c.phone, c.address]), [['Dach Meier', '1', '01067 Dresden'], ['Klar AG', '0351 1', null]])
+    const [entry] = await journalOf(s)
+    assert.equal((await journalOf(s)).length, journal + 1)
+    assert.match(entry!.description, /^Ein Dienstleister angelegt, bei einem Dienstleister Angaben ergänzt \(aus einer Tabelle\)/)
+    await revert(s, entry!.id)
+    assert.deepEqual((await s.api<ContractorList>('/api/contractors')).contractors, [old])
+    assert.match(await (await fetch(`${s.base}/api/import/contractors/template`)).text(), /Sanitär Muster/)
+    assert.equal((await table('/api/import/contractors/plan', '')).status, 400)
+  } finally {
+    await s.stop()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
 })

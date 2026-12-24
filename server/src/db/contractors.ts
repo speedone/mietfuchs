@@ -48,7 +48,8 @@ export async function invoiceNumbersOfWork(db: Executor, workId: string): Promis
   return rows.flatMap((r) => (r.number ? [r.number] : [])).sort(compareName)
 }
 
-function fieldsOf(body: Body, current: Contractor | null): ContractorInput {
+// Prüft und bereinigt die Felder ohne Blick in den Bestand; auch die Vorschau beim Einlesen fragt sie (contractorImport.ts)
+export function contractorFieldsOf(body: Body, current: Contractor | null): ContractorInput {
   const value = (id: keyof ContractorInput): string | null => {
     const raw = Object.hasOwn(body, id) ? body[id] : current?.[id]
     if (raw === null || raw === undefined) return null
@@ -68,7 +69,7 @@ function fieldsOf(body: Body, current: Contractor | null): ContractorInput {
 }
 
 async function prepare(db: Executor, body: Body, current: Contractor | null): Promise<ContractorInput> {
-  const fields = fieldsOf(body, current)
+  const fields = contractorFieldsOf(body, current)
   const taken = contractorNamed((await listContractors(db)).filter((c) => c.id !== current?.id), fields.name)
   if (taken) throw new DamageError(400, `Den Dienstleister „${taken.name}“ gibt es schon. Bitte ergänzen Sie dort, was fehlt.`)
   return fields
@@ -125,7 +126,7 @@ export async function writeContractorBatch(db: Database, body: Body, newId: () =
   for (const entry of create as Body[]) {
     let row: ContractorInput
     try {
-      row = fieldsOf(entry, null)
+      row = contractorFieldsOf(entry, null)
     } catch (e) {
       if (e instanceof DamageError) throw new DamageError(e.status, `${typeof entry.name === 'string' && entry.name.trim() !== '' ? `„${entry.name.trim().slice(0, 60)}“: ` : ''}${e.message} ${NOTHING_SAVED}`)
       throw e
@@ -147,7 +148,7 @@ export async function writeContractorBatch(db: Database, body: Body, newId: () =
     if (!current) throw new DamageError(404, `${NO_CONTRACTOR} ${NOTHING_SAVED}`)
     const values = isBody(entry.values) ? entry.values : {}
     if (Object.hasOwn(values, 'name')) throw new DamageError(400, `Der Name lässt sich so nicht ändern. ${NOTHING_SAVED}`)
-    const next = fieldsOf(values, current)
+    const next = contractorFieldsOf(values, current)
     const change = fills.get(current.id) ?? {}
     for (const { id, label } of CONTRACTOR_FIELDS) {
       if (id === 'name' || !Object.hasOwn(values, id) || next[id] === null) continue

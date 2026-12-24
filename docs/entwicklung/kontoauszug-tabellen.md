@@ -269,3 +269,14 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Schreiben über `insertTenancies` (eine Transaktion, Verlauf „N Mietverhältnisse aus einer Tabelle eingelesen“). Tests:
   tenancy-import.test.ts, api-tabelle-mietverhaeltnisse.test.ts. **Offen** (#695): Wohnungen mit Fläche und Zahlungen
   einlesen; Formate der Tabellenprogramme außer CSV (keine zusätzliche Abhängigkeit).
+
+**Dienstleister** (#1277, [tableImport/contractorImport.ts](../../server/src/tableImport/contractorImport.ts), Routen
+`/api/import/contractors` mit `/plan` und `/template`), derselbe Ablauf mit Marke und 409, aber für den ganzen Bestand ohne
+`?property=`. Anders als oben:
+
+- **Spalten ordnet der Vermieter zu** (`decisions.columns`, je Spalte ein Ziel), denn eine gewachsene Adressliste heißt, wie sie
+  heißt. Der Vorschlag kommt aus den Spaltennamen, ohne Kopfzeile (`decisions.header`) aus dem Inhalt.
+- **Nie überschreiben, nie still zusammenführen**: Geschrieben wird über `writeContractorBatch`; Ergänzen und mögliche
+  Doppeleinträge brauchen je Zeile eine Antwort (`decisions.answers`), ohne sie bleibt die Zeile aus.
+- **Verlorene Nullen werden genannt, nicht geraten** (Telefon ohne 0 oder +, vierstellige PLZ); eine Nummer in der Schreibweise
+  „4,9E+11“ wird nicht übernommen. Text aus der Datei bleibt Text, auch „=…“; entschärft wird bei der Ausfuhr (`textField`).

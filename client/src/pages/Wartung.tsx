@@ -111,6 +111,7 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
   const multipleProperties = (propertyCtx?.properties.length ?? 0) > 1
   const [newReminder, setNewReminder] = useState(0)
   const [newContractor, setNewContractor] = useState(0)
+  const [importingContractors, setImportingContractors] = useState(false)
   const [contractorJump, setContractorJump] = useState<string | null>(null)
   const contractorJumped = useCallback(() => setContractorJump(null), [])
   const [view, setView] = useStoredTab<View>('mietfuchs.wartung.reiter', MAINTENANCE_TABS, 'anstehend', { page: 'wartung', migrate: migrateTab })
@@ -388,7 +389,10 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
             {dwellings.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
           </>
         ) : view === 'dienstleister' ? (
-          <button className="btn" onClick={() => setNewContractor((n) => n + 1)}>+ Dienstleister anlegen</button>
+          <>
+            <button className="btn" onClick={() => setNewContractor((n) => n + 1)}>+ Dienstleister anlegen</button>
+            <button className="btn secondary" onClick={() => setImportingContractors(true)}>Dienstleister einlesen</button>
+          </>
         ) : view === 'erledigt' && (
           <>
             <button className="btn" onClick={addWork}>+ Arbeit anlegen</button>
@@ -416,7 +420,7 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
         </LoadGate>
       </TabPanel>
       <TabPanel idPrefix="wartung" id="dienstleister" value={view} keepMounted>
-        <WartungDienstleister active={view === 'dienstleister'} newContractor={newContractor} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()}
+        <WartungDienstleister active={view === 'dienstleister'} newContractor={newContractor} importing={importingContractors} onImportClosed={() => setImportingContractors(false)} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()}
           {...(settings ? { onLetter: (name: string) => setEditing({ kind: 'letter', name, work: null }) } : {})} />
       </TabPanel>
       <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>

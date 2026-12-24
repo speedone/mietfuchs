@@ -48,7 +48,11 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
   const receipts = new Map(invoices.flatMap((i) => (i.receipt ? [[i.key, i.receipt] as const] : [])))
   const unread = reading ? [] : rows.flatMap((r) => { const receipt = receipts.get(r.key); return receipt && address(r.key).trim() === '' ? [{ key: r.key, name: r.name, ...receipt }] : [] })
 
+  // Kein Dienstleister ohne Anschrift hat eine Rechnung: nichts anzukreuzen, nichts zu speichern
+  const nothing = rows.length === 0 && state.phase === 'ready'
+
   async function submit() {
+    if (nothing) return
     if (reading || aiBusy) return
     const result = takeBody(rows, chosen, address, targets)
     if ('problems' in result) { errors.show(result.problems.join(' ')); return }
@@ -64,15 +68,15 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
 
   return (
     <Drawer open title={mode === 'names' ? 'Mehrere übernehmen' : 'Anschriften ergänzen'} width={860} onClose={onClose} value={{ chosen: [...chosen].sort(), typed, targets }} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
-      actions={<button type="button" className="btn" disabled={blocked} aria-describedby={reading || aiBusy ? 'contractor-take-why' : undefined} onClick={() => void saving.run(submit)}>Speichern</button>}>
-      <p>
+      actions={nothing ? null : <button type="button" className="btn" disabled={blocked} aria-describedby={reading || aiBusy ? 'contractor-take-why' : undefined} onClick={() => void saving.run(submit)}>Speichern</button>}>
+      {!nothing && <p>
         {mode === 'names' ? 'Kreuzen Sie an, wen Sie ins Verzeichnis übernehmen möchten.' : 'Diese Dienstleister haben noch keine Anschrift. Kreuzen Sie an, bei wem Sie eine ergänzen möchten.'}{' '}
         Mietfuchs schlägt Anschriften aus E-Rechnungen vor; bitte prüfen Sie sie. Was im Verzeichnis schon eingetragen ist, bleibt, wie es ist.
-      </p>
+      </p>}
       {reading && <p id="contractor-take-why" className="muted" role="status">{`Mietfuchs sucht Anschriften in E-Rechnungen${pending > 0 ? `, noch ${pending.toLocaleString('de-DE')}` : ''} …`}</p>}
       {!reading && aiBusy && <p id="contractor-take-why" className="muted" role="status">Speichern können Sie, sobald die KI fertig ist oder Sie das Lesen abbrechen.</p>}
       {state.phase === 'failed' && <NoticeBox level="warning" title="Anschriften nicht geladen" action={state.message} fix={{ label: 'Erneut versuchen', onClick: retry }} />}
-      {rows.length === 0 && state.phase === 'ready' && <p>Zu keinem dieser Dienstleister gibt es eine Rechnung in Mietfuchs. Tragen Sie die Anschrift mit „Bearbeiten“ ein.</p>}
+      {nothing && <p>Zu keinem Dienstleister ohne Anschrift gibt es eine Rechnung in Mietfuchs. Tragen Sie die Anschrift mit „Bearbeiten“ ein.</p>}
       {rows.length > 0 && (
         <div className="stack">
           <SelectAllRow count={plain.length} state={takeState(plain, chosen)} onToggle={() => setPicked(toggleAll(plain, chosen))} note={doubtNote(rows)} selected={chosen.size} countText={chosenText} disabled={saving.busy} />
@@ -85,7 +89,7 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
                 return (
                   <tr key={r.key}>
                     <td data-label="Name">
-                      <label className="row center"><input type="checkbox" checked={chosen.has(r.key)} onChange={() => toggle(r.key)} /> {r.name}</label>
+                      <label className="flex gap-2 items-center"><input type="checkbox" checked={chosen.has(r.key)} onChange={() => toggle(r.key)} /> {r.name}</label>
                       {isDoubtful(r) && <p className="m-0"><span className="badge amber">möglicher Doppeleintrag</span> <span className="muted">{doubtText(r)}</span></p>}
                       {options.length > 0 && (
                         <select aria-label={`Was mit „${r.name}“ geschehen soll`} value={options.some((c) => c.id === targets[r.key]) ? targets[r.key] : ''} onChange={(e) => setTargets((now) => ({ ...now, [r.key]: e.target.value }))}>
@@ -96,7 +100,7 @@ export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onS
                     </td>
                     <td data-label="Steht an">{SOURCE_TEXT[r.source]}</td>
                     <td data-label="Anschrift">
-                      <input aria-label={`Anschrift von ${r.name}`} value={address(r.key)} placeholder="Straße 1, 12345 Ort" onChange={(e) => setTyped((now) => ({ ...now, [r.key]: e.target.value }))} />
+                      <input className="w-full" aria-label={`Anschrift von ${r.name}`} value={address(r.key)} placeholder="Straße 1, 12345 Ort" onChange={(e) => setTyped((now) => ({ ...now, [r.key]: e.target.value }))} />
                       {suggestion && address(r.key) === suggestion.address && (
                         <p className="muted m-0">
                           {sourceText(r.name, suggestion)}{' '}
