@@ -4,7 +4,8 @@
 import { fmtDate, fmtEuro } from './api'
 import { hasTerms } from './loanTermsForm'
 import { isShared, ownOfYear, yearRows, type LoanYearRow } from './loanForm'
-import { estimateLoanBalance, estimateLoanYears, type LoanEstimateReason } from '../../shared/loanEstimate.ts'
+import { estimateLoanBalance, estimateLoanYears, type LoanEstimateGap, type LoanEstimateReason } from '../../shared/loanEstimate.ts'
+import { dayAfter } from '../../shared/law/register.ts'
 import { propertyCents, sharesOnDay } from '../../shared/loanShares.ts'
 import type { Loan, LoanFile } from '../../shared/types.ts'
 
@@ -25,7 +26,9 @@ const REASONS: Record<LoanEstimateReason, string> = {
   bankMismatch: 'Die Tilgung laut Bank ist höher als die Restschuld davor. Prüfen Sie die Jahreswerte.',
   balanceAfterEnd: 'Laut Bank besteht nach dem „Ende des Darlehens“ noch eine Restschuld. Prüfen Sie beide Angaben.',
 }
-export const estimateReasonText = (reason: LoanEstimateReason): string => REASONS[reason]
+export const estimateReasonText = ({ reason, termsUntil }: LoanEstimateGap): string =>
+  termsUntil === undefined ? REASONS[reason]
+    : `Die eingetragenen Konditionen reichen bis zum ${fmtDate(termsUntil)}. Ab dem ${fmtDate(dayAfter(termsUntil))} fehlen die neuen Konditionen.`
 
 type YearCents = { year: number; interestCents: number; principalCents: number; balanceCents: number }
 export type LoanTableRow =
@@ -57,7 +60,7 @@ export function loanTable(loan: Loan, propertyId: string, today: string): LoanTa
     }
     if (y.source === 'none') {
       if (y.reason === 'beforePayout' && files.length === 0) continue
-      const reason = estimateReasonText(y.reason)
+      const reason = estimateReasonText(y)
       const above = rows.at(-1)
       if (above?.kind === 'none' && above.reason === reason && above.files.length === 0 && files.length === 0) rows[rows.length - 1] = { ...above, from: y.year, year: null }
       else rows.push({ kind: 'none', from: y.year, to: y.year, year: y.year, reason, files })
@@ -94,7 +97,7 @@ export function fixedEnd(loan: Loan, propertyId: string, today: string): FixedEn
   const date = loan.terms.flatMap((t) => (t.fixedUntil !== null && t.fixedUntil >= today ? [t.fixedUntil] : [])).sort()[0]
   if (date === undefined || (loan.endsOn !== null && loan.endsOn <= date)) return null
   const at = estimateLoanBalance(loan, date)
-  if ('reason' in at) return { date, reason: estimateReasonText(at.reason) }
+  if ('reason' in at) return { date, reason: estimateReasonText(at) }
   return at.balanceCents === 0 ? null : { date, cents: at.balanceCents, ownCents: isShared(loan, propertyId) ? propertyCents(sharesOnDay(loan, date, at.balanceCents), propertyId) : null }
 }
 export const fixedEndText = (f: FixedEnd): string =>

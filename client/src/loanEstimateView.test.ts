@@ -76,7 +76,13 @@ describe('Jahrestabelle', () => {
   test('ein Grund statt einer Zahl, gleiche Jahre in einer Zeile, ein Jahr mit Auszug für sich', () => {
     const t = loanTable(loanOf({ paidOutOn: '2021-01-01', terms: [term({ fixedUntil: '2022-12-31' })], files: [{ file: 'f', year: 2024, originalName: 'f', inUse: false }] }), 'a', TODAY)
     expect(t.rows.map((r) => line(r).slice(0, 3))).toEqual([['none', 2025, 2026], ['none', 2024, 2024], ['none', 2023, 2023], ['estimate', 2022, expect.any(Number)], ['estimate', 2021, expect.any(Number)]])
-    expect(t.rows[0]?.kind === 'none' && t.rows[0].reason).toMatch(/keine neuen Konditionen/)
+    expect(t.rows[0]?.kind === 'none' && t.rows[0].reason).toMatch(/Ab dem 01\.01\.2023 fehlen/)
+  })
+  test('Zinsbindung endet mitten im Jahr: Der Grund nennt den Tag, ab dem Konditionen fehlen, bei zwei Lücken den der ersten', () => {
+    const reasonOf = (terms: LoanTerm[]) => { const r = loanTable(loanOf({ terms }), 'a', TODAY).rows[0]; return r?.kind === 'none' ? [r.from, r.to, r.reason] : null }
+    const text = 'Die eingetragenen Konditionen reichen bis zum 30.06.2025. Ab dem 01.07.2025 fehlen die neuen Konditionen.'
+    expect(reasonOf([term({ fixedUntil: '2025-06-30' })])).toEqual([2025, 2026, text])
+    expect(reasonOf([term({ fixedUntil: '2025-06-30' }), term({ validFrom: '2026-01-01', fixedUntil: '2026-03-31' })])).toEqual([2025, 2026, text])
   })
   test('nach dem Ende keine Zeilen voller Nullen; Schlusszahlung und Ablösung werden genannt', () => {
     const ended = loanTable(loanOf({ endsOn: '2025-06-30' }), 'a', TODAY)

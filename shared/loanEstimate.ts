@@ -48,12 +48,15 @@ export type LoanEstimateReason =
   | 'bankMismatch'
   | 'balanceAfterEnd'
 
+// `termsUntil` steht nur bei `fixedRateEnded`: der letzte Tag, für den Konditionen eingetragen sind
+export type LoanEstimateGap = { reason: LoanEstimateReason; termsUntil?: string }
+
 // `settled`: abgelöst, höchstens 2 % neben der Schätzung. `partial`: mehr darunter, das Darlehen läuft weiter. `excess`: mehr
 // darüber, die Schuld ist null, aber Betrag oder Konditionen passen nicht zusammen
 export type LoanPayoffResult = 'settled' | 'partial' | 'excess'
 
 export type LoanEstimateYear =
-  | { year: number; source: 'none'; reason: LoanEstimateReason }
+  | ({ year: number; source: 'none' } & LoanEstimateGap)
   // Werte der Bank, wie eingetragen: `null` heißt weiter „fehlt“. Sondertilgung, Zuschuss und Ablösung nennt die Bank darin
   // nicht mit; sie kommen auch hier aus den eingetragenen Vorgängen, damit ein Bericht jedes Jahr gleich zusammenzählt.
   | (LoanYear & { source: 'bank'; extraCents: number; grantCents: number; payoffCents: number })
@@ -99,12 +102,12 @@ const payoffResult = (balance: number, paid: number): LoanPayoffResult =>
   Math.abs(paid - balance) * 50 <= balance ? 'settled' : paid < balance ? 'partial' : 'excess'
 
 type Debt = { balance: number; accrued: bigint; at: number; basisYear: number | null }
-type State = { debt: Debt } | { reason: LoanEstimateReason }
+type State = { debt: Debt } | LoanEstimateGap
 class Stop extends Error {
-  readonly reason: LoanEstimateReason
-  constructor(reason: LoanEstimateReason) {
+  readonly gap: LoanEstimateGap
+  constructor(reason: LoanEstimateReason, termsUntil: string | null = null) {
     super(reason)
-    this.reason = reason
+    this.gap = termsUntil === null ? { reason } : { reason, termsUntil }
   }
 }
 // Bricht die Rechnung mit einem Grund ab, bleibt er bis zum nächsten Bankwert stehen.
@@ -112,7 +115,7 @@ function guarded(run: () => State): State {
   try {
     return run()
   } catch (e) {
-    if (e instanceof Stop) return { reason: e.reason }
+    if (e instanceof Stop) return e.gap
     throw e
   }
 }
@@ -165,7 +168,7 @@ function estimator(loan: LoanEstimateInput) {
       const day = debt.at + 1
       const stage = terms.filter((s) => s.from <= day).at(-1)
       if (!stage || stage.t.rateMilli === null) throw new Stop('missingRate')
-      if (stage.until <= debt.at) throw new Stop('fixedRateEnded')
+      if (stage.until <= debt.at) throw new Stop('fixedRateEnded', stage.t.fixedUntil)
       const upTo = Math.min(limit, (terms.find((s) => s.from > day)?.from ?? Infinity) - 1, stage.until)
       debt.accrued += BigInt(debt.balance) * BigInt(stage.t.rateMilli) * BigInt(upTo - debt.at)
       debt.at = upTo
@@ -305,7 +308,7 @@ function estimator(loan: LoanEstimateInput) {
           done.push({ year, source: 'estimate', until: stop === yearEnd ? null : stop, basisYear: debt.basisYear, ...sum, balanceCents: debt.balance })
           return { debt }
         })
-        entry = done[0] ?? { year, source: 'none', reason: 'reason' in state ? state.reason : 'missingRate' }
+        entry = done[0] ?? { year, source: 'none', ...('reason' in state ? state : { reason: 'missingRate' }) }
         // Nach dem Ende des Darlehens fließt nichts mehr, auch wenn sich die Jahre davor nicht rechnen ließen
         if (close !== null && close.year === year && close.date <= stop && 'reason' in state) state = { debt: { balance: 0, accrued: 0n, at: close.index, basisYear: null } }
         if (given && given.balanceCents !== null) state = fromBank(year, given.balanceCents)
@@ -340,7 +343,7 @@ export function estimateLoanYears(loan: LoanEstimateInput, fromYear: number, unt
 
 // Restschuld am Abend eines Tages, etwa am Ende der Zinsbindung, auch in der Zukunft: aus derselben Fortschreibung wie die
 // Jahre. Bankwerte gelten am 31.12. und zählen deshalb für einen früheren Tag desselben Jahres nicht.
-export function estimateLoanBalance(loan: LoanEstimateInput, date: string): { balanceCents: number } | { reason: LoanEstimateReason } {
+export function estimateLoanBalance(loan: LoanEstimateInput, date: string): { balanceCents: number } | LoanEstimateGap {
   const year = yearOfIso(date)
   const yearEnd = date.endsWith('-12-31')
   const given = yearEnd ? loan.years.find((y) => y.year === year)?.balanceCents ?? null : null
