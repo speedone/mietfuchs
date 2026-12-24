@@ -320,6 +320,8 @@ test('Ablösung mehr als 31 Tage nach dem Ende: ein Grund vom Ende bis zur Ablö
   assert.deepEqual(three(est(next, 2028)), [0, 0, 0])
   // Eine Restschuld laut Bank am Jahresende gibt es dann zu Recht; die Zinsen danach bleiben unbekannt
   assert.deepEqual(yearOf({ ...next, years: [bank(2025, null, null, 29_700_000)] }, 2026), gap(2026, '2027-02-01'))
+  // Auch wenn schon der Sollzins fehlt, erklärt sie die Jahre nach dem Ende
+  assert.deepEqual(yearOf({ ...next, terms: [] }, 2026), gap(2026, '2027-02-01'))
   // Vorher schon getilgt: nichts offen, also kein Grund
   assert.equal(est(l('2025-08-01', { amountCents: 100_000 }), 2025).principalCents, 100_000)
 })

@@ -417,6 +417,31 @@ test('Aufteilung im Jahr geändert: Das laufende Jahr zählt nur Tage bis heute,
   assert.equal(p.principalCents + q.principalCents, all.principalCents)
 })
 
+test('Ein Darlehen besteht, bis es abgelöst oder die Restschuld null ist, auch nach dem eingetragenen Ende', () => {
+  const YEARS = [2023, 2024, 2025, 2026]
+  const c = (x: Partial<Loan>): Case => ({
+    payments: YEARS.map((y) => ({ date: `${y}-01-03`, cents: 2_640_000 })), tenancy: { start: '2023-01-01', baseRents: [{ from: '2023-01', monthlyCents: 220_000 }] },
+    loans: [loan({ id: 'Altdarlehen', endsOn: '2023-06-30', ...x })],
+  })
+  const late: Loan['repayments'] = [{ id: 'p', kind: 'payoff', date: '2026-02-15', amountCents: 28_000_000, newLoanId: null }]
+  for (const x of [{ repayments: late }, { repayments: late, terms: terms(3_800, 145_000) }]) for (const y of YEARS) for (const r of [rowAt(c(x), y), guessAt(c(x), y)]) {
+    assert.equal(r.after?.leftCents, null, `${y}`)
+    assert.match(r.notes.join(' '), /„Altdarlehen“: Die Restschuld ist erst am 15\.02\.2026 abgelöst/)
+  }
+  // Ohne Ablösung, aber mit Restschuld laut Bank nach dem Ende; mit der Null ist Schluss
+  const owed = c({ years: [year(1, 1, 2023, 9_000), year(1, 9_000, 2025, 0)] })
+  assert.deepEqual(YEARS.map((y) => rowAt(owed, y).after?.leftCents), [2_639_998, null, 2_630_999, 2_640_000])
+  assert.match(rowAt(owed, 2024).notes.join(' '), /„Altdarlehen“: Laut Bank besteht nach dem „Ende des Darlehens“ noch eine Restschuld/)
+  assert.deepEqual(YEARS.slice(1).map((y) => rowAt(c({}), y).after?.leftCents), [2_640_000, 2_640_000, 2_640_000], 'ohne beides gilt das Ende')
+})
+
+test('Schlusszahlung neben einem Strich: kein Satz, sie sei in der Tilgung enthalten', () => {
+  const ended = { ...BANK_TERMS, endsOn: '2025-06-30' }
+  assert.ok(guessAt({ loans: [ended] }, 2025).notes.some((n) => n.includes('Schlusszahlung')))
+  const r = guessAt({ loans: [ended, { ...KFW, years: [] }] }, 2025)
+  assert.deepEqual([r.after?.principalCents, r.notes.some((n) => n.includes('Schlusszahlung'))], [null, false])
+})
+
 test('am 31.12. ausgezahlt: Für dieses Jahr fehlt nichts', () => {
   const paidOut = { ...BANK_TERMS, paidOutOn: '2024-12-31' }
   assert.deepEqual([loanFlowsOf([paidOut], P, 2024), loanFlowsOf([paidOut], P, 2025).length], [[], 1])

@@ -24,7 +24,7 @@
 // Nicht abgebildet: vierteljährliche oder jährliche Raten, Auszahlung in Teilen, Bereitstellungszinsen, veränderlicher Zins, Gebühren, Disagio.
 import { compareText } from './apportion.ts'
 import { dayAfter, germanDate } from './law/register.ts'
-import { loanEnd } from './loans.ts'
+import { loanEnd, paidOffLate, PAYOFF_GRACE_DAYS } from './loans.ts'
 import { loanYearShares, sharesOnDay, type LoanDayShares, type LoanShareKey, type LoanYearShares } from './loanShares.ts'
 import type { Loan, LoanRepayment, LoanRepaymentKind, LoanTerm, LoanYear } from './types.ts'
 
@@ -103,9 +103,6 @@ const dayBefore = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z
 const pad = (n: number): string => String(n).padStart(2, '0')
 const yearOfIso = (iso: string): number => Number(iso.slice(0, 4))
 
-// So lange nach dem Ende gilt eine Ablösung noch als dessen Schlusszahlung
-const PAYOFF_GRACE_DAYS = 31
-
 const payoffResult = (balance: number, paid: number): LoanPayoffResult =>
   Math.abs(paid - balance) * 50 <= balance ? 'settled' : paid < balance ? 'partial' : 'excess'
 
@@ -166,7 +163,7 @@ function estimator(loan: LoanEstimateInput) {
   const end = loan.endsOn === null ? null : { index: dayIndex(loan.endsOn), date: loan.endsOn, year: yearOfIso(loan.endsOn) }
   // Die letzte Ablösung vom Tag des Endes an, die noch als Schlusszahlung zählt; mit ihr ist das Darlehen zu Ende (`close`).
   const afterEnd = end === null ? [] : repayments.filter((r) => r.kind === 'payoff' && r.date >= end.date)
-  const closing = end === null ? null : afterEnd.filter((r) => Date.parse(`${r.date}T00:00:00Z`) - Date.parse(`${end.date}T00:00:00Z`) <= PAYOFF_GRACE_DAYS * DAY_MS).at(-1) ?? null
+  const closing = end === null ? null : afterEnd.filter((r) => !paidOffLate(end.date, r.date)).at(-1) ?? null
   // Erst später abgelöst: Bis dahin bestand die Schuld weiter, mit Zinsen, die niemand eingetragen hat
   const late = closing === null ? afterEnd.at(-1) ?? null : null
   const close = closing ?? late ?? end
@@ -322,6 +319,8 @@ function estimator(loan: LoanEstimateInput) {
           done.push({ year, source: 'estimate', until: stop === yearEnd ? null : stop, basisYear: debt.basisYear, ...sum, balanceCents: debt.balance })
           return { debt }
         })
+        // Nach dem Ende erklärt die späte Ablösung den Strich besser als eine Angabe, die schon vorher fehlte
+        if (late !== null && end !== null && end.date <= stop && year <= late.year && 'reason' in state) state = { reason: 'paidOffLate', paidOffOn: late.date }
         entry = done[0] ?? { year, source: 'none', ...('reason' in state ? state : { reason: 'missingRate' }) }
         // Nach dem Ende des Darlehens fließt nichts mehr, auch wenn sich die Jahre davor nicht rechnen ließen
         if (close !== null && close.year === year && close.date <= stop && 'reason' in state) state = { debt: { balance: 0, accrued: 0n, at: close.index, basisYear: null } }

@@ -10,7 +10,7 @@ import { startYearOf } from '../../shared/period.ts'
 import type { CostItem, FinancingDecision, ItemFinancing, Loan, LoanFile } from '../../shared/types.ts'
 
 export const DECISION_TEXTS: Record<FinancingDecision, string> = {
-  interest: 'Im Bericht zählt der Jahreswert der Bank, die Position zählt dort nicht noch einmal. Steckt auch Tilgung darin, ist das in Ordnung: Auch sie steht im Jahreswert.',
+  interest: 'Im Bericht zählt der Jahreswert des Darlehens, die Position zählt dort nicht noch einmal. Steckt auch Tilgung darin, ist das in Ordnung: Auch sie steht im Jahreswert.',
   other: 'Etwa eine Vorfälligkeitsentschädigung, eine Bearbeitungsgebühr oder Zinsen eines Darlehens, das Sie nicht eintragen. Die Position geht im Bericht einmal ab, nach Zinsen und Tilgung.',
   none: 'Die Position zählt im Bericht zu den gewöhnlichen Kosten, auch wenn ihre Beschreibung nach einem Darlehen klingt.',
 }

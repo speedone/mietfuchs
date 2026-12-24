@@ -182,14 +182,17 @@ function loanNotes(counted: readonly { name: string; y: Known }[], several: bool
   })
   const guessed = loans.flatMap((l) => (l.source === 'estimate' && l.estimate && !('reason' in l.estimate) ? [{ l, e: l.estimate }] : []))
   const until = guessed.find(({ e }) => e.until !== null)?.e.until
-  const finals = guessed.filter(({ e }) => (e.finalCents ?? 0) > 0)
-  // Je Grund ein Satz mit den Darlehen, für die er gilt
+  // Fehlt ein anderes Darlehen, steht bei der Tilgung ein Strich, und es ist nichts darin enthalten
+  const finals = loans.some((l) => l.principalCents === null) ? [] : guessed.filter(({ e }) => (e.finalCents ?? 0) > 0)
+  // Je Grund ein Satz mit den Darlehen, für die er gilt. Passt das eingetragene Ende nicht, steht das auch ohne Schätzung da:
+  // Sonst wäre unklar, warum nach dem Ende noch Werte fehlen.
+  const wrongEnd = (g: LoanEstimateGap): boolean => g.reason === 'paidOffLate' || g.reason === 'balanceAfterEnd'
   const gaps = new Map<string, LoanFlow[]>()
-  if (estimates) for (const l of loans) if (l.estimate && 'reason' in l.estimate) { const text = estimateReasonText(l.estimate); gaps.set(text, [...(gaps.get(text) ?? []), l]) }
+  for (const l of loans) if (l.estimate && 'reason' in l.estimate && (estimates || wrongEnd(l.estimate))) { const text = estimateReasonText(l.estimate); gaps.set(text, [...(gaps.get(text) ?? []), l]) }
   const payoffOf = (kind: 'partial' | 'excess'): LoanFlow[] => guessed.filter(({ e }) => e.payoff === kind).map(({ l }) => l)
   return [
     ...(guessed.length > 0 ? [`Schätzung aus den Konditionen, kein Wert der Bank${until ? `, gerechnet bis ${day(until)}` : ''}: ${names(guessed.map(({ l }) => l))}.`] : []),
-    ...[...gaps].map(([text, list]) => `Keine Schätzung möglich für ${names(list)}: ${text}`),
+    ...[...gaps].map(([text, list]) => `${estimates ? 'Keine Schätzung möglich für ' : ''}${names(list)}: ${text}`),
     ...(finals.length > 0 ? [`In der Tilgung enthalten ist die geschätzte Schlusszahlung am Ende des Darlehens von ${euroText(finals.reduce((a, { e }) => a + (e.finalCents ?? 0), 0))}: ${names(finals.map(({ l }) => l))}. Hat ein neues Darlehen sie bezahlt, tragen Sie eine „Ablösung“ am selben Tag ein, dann zählt sie nicht.`] : []),
     ...(payoffOf('partial').length > 0 ? [`Die eingetragene Ablösung deckt nur einen Teil der geschätzten Restschuld: ${names(payoffOf('partial'))}. Prüfen Sie Betrag und Konditionen.`] : []),
     ...(payoffOf('excess').length > 0 ? [`Die eingetragene Ablösung liegt über der geschätzten Restschuld: ${names(payoffOf('excess'))}. Prüfen Sie Betrag, Konditionen und „Ende des Darlehens“.`] : []),
@@ -252,7 +255,7 @@ export const EARLY_NOTE = 'Der Tag der Zahlung oder das Jahr liegt vor dem Über
   'Haben Sie eine davon selbst bezahlt, etwa eine Renovierung vor dem Einzug, geht sie zusätzlich von Ihrem Geldfluss ab.'
 export const FINANCING_NOTE = 'Erkannt nur an der Beschreibung: Diese Positionen nennen Zinsen, eine Rate oder andere Kosten eines Darlehens. Sie zählen hier nicht zu den Kosten. ' +
   'Ordnen Sie jede zu, dann zählt sie an der richtigen Stelle. In der Steuerübersicht bleiben sie, wie sie sind.'
-export const DECIDED_NOTE = 'Diese Positionen haben Sie der Finanzierung zugeordnet. Bei „Zinsen eines Darlehens“ zählt der Jahreswert der Bank und die Position nicht noch einmal; andere Finanzierungskosten gehen nach den Raten ab. ' +
+export const DECIDED_NOTE = 'Diese Positionen haben Sie der Finanzierung zugeordnet. Bei „Zinsen eines Darlehens“ zählt der Jahreswert des Darlehens, laut Bank oder auf Wunsch geschätzt, und die Position nicht noch einmal; andere Finanzierungskosten gehen nach den Raten ab. ' +
   'In der Steuerübersicht bleiben sie, wie sie sind.'
 export const AFTER_TITLE = 'Geldfluss nach Raten, vor Einkommensteuer'
 export const AFTER_NOTE = 'Zinsen und Tilgung sind die Jahreswerte, die Sie beim Darlehen aus dem Auszug der Bank eingetragen haben, bei einem geteilten Darlehen der Anteil des Objekts. ' +
@@ -262,4 +265,4 @@ export const UNDATED_NOTE = 'Ohne Angabe zählt eine Position im Jahr ihrer Abre
 export const ESTIMATE_NOTE = 'Wo „Schätzung“ steht, enthält die Zahl mindestens ein Darlehen, dessen Zinsen und Tilgung Mietfuchs für dieses Jahr aus den Konditionen gerechnet hat. ' +
   `Ein Wert der Bank geht immer vor: Tragen Sie ihn ein, entfällt die Schätzung dieses Jahres. Nicht enthalten sind ${LOAN_ESTIMATE_LIMITS}. Für die Steuererklärung taugt die Schätzung nicht.`
 export const LOAN_ENDS_TITLE = 'Restschuld am Ende der Zinsbindung'
-export const LOAN_ENDS_NOTE = 'Aus den Konditionen gerechnet, von der letzten Restschuld laut Bank aus, unabhängig von den gewählten Jahren. Mit diesem Betrag fragen Sie nach dem Anschlusszins.'
+export const LOAN_ENDS_NOTE = 'Aus den Konditionen gerechnet, ab der letzten Restschuld laut Bank oder, wo keine eingetragen ist, ab dem Darlehensbetrag, unabhängig von den gewählten Jahren. Mit diesem Betrag fragen Sie nach dem Anschlusszins.'
