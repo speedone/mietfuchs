@@ -1048,6 +1048,20 @@ export const STEPS: readonly Step[] = [
       if (files.length > 0) await send(ctx.s, 'POST', '/api/uploads/delete', { files })
     },
   },
+  {
+    // #1294: Der Beleg fehlt im Ordner, sein Eintrag wird ausgetragen; der Rücksprung bringt die Zeile zurück.
+    name: 'Eintrag ohne Datei entfernen', routes: ['DELETE /api/missing-files/:store/:file'],
+    run: async (ctx) => {
+      const f = ctx.uploads.at(-1)
+      if (!f) return
+      // In den Papierkorb statt gelöscht: Der Vergleich danach nimmt die Dateien im Ordner mit.
+      const from = path.join(ctx.s.dataDir, 'uploads', f)
+      const trash = path.join(ctx.s.dataDir, 'papierkorb', 'uploads')
+      fs.mkdirSync(trash, { recursive: true })
+      if (fs.existsSync(from)) fs.renameSync(from, path.join(trash, f))
+      await send(ctx.s, 'DELETE', `/api/missing-files/uploads/${encodeURIComponent(f)}?lost=1`)
+    },
+  },
 ]
 
 // Die Abrechnungen sprechen den Zeitraum mit seinem Schlüssel an (`2025-01`), nicht mit der Jahreszahl: Hat der Schritt

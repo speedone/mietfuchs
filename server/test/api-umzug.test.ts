@@ -528,14 +528,33 @@ test('Durchsicht D3: ein Beleg als Verweis kommt als Datei mit', async () => {
   const elsewhere = path.join(old.home, 'woanders.pdf')
   fs.writeFileSync(elsewhere, PDF)
   fs.symlinkSync(elsewhere, path.join(old.data, 'uploads', 'verweis.pdf'))
+  // Ein Verweis ins Leere wird genannt statt still zu fehlen (#1294)
+  fs.symlinkSync(path.join(old.home, 'weg.pdf'), path.join(old.data, 'uploads', 'leer.pdf'))
   const s = await startServerIn(tempDir(), desktopEnv(old.home))
   try {
     const adopted = await adopt(s.base, old.data)
     assert.equal(adopted.status, 200, JSON.stringify(adopted.body))
     assert.equal((adopted.body.counts as { receipts: number }).receipts, 2)
+    assert.match(String(adopted.body.notes), /„leer.pdf“ kam nicht mit/)
     const copied = path.join(s.dataDir, 'uploads', 'verweis.pdf')
     assert.ok(fs.lstatSync(copied).isFile() && fs.readFileSync(copied).equals(PDF))
   } finally {
+    s.stop()
+    fs.rmSync(old.home, { recursive: true, force: true })
+  }
+})
+
+test('Übernahme (#1294): Lässt sich ein Ordner nicht lesen, nennt die Ablehnung ihn und die Zugriffsrechte', { skip: process.getuid === undefined || process.getuid() === 0 }, async () => {
+  const old = await oldFolder()
+  const uploads = path.join(old.data, 'uploads')
+  const s = await startServerIn(tempDir(), desktopEnv(old.home))
+  try {
+    fs.chmodSync(uploads, 0)
+    const adopted = await adopt(s.base, old.data)
+    assert.equal(adopted.status, 400, JSON.stringify(adopted.body))
+    assert.match(String(adopted.body.error), /Ordner „uploads“.*Prüfen Sie die Zugriffsrechte/)
+  } finally {
+    fs.chmodSync(uploads, 0o755)
     s.stop()
     fs.rmSync(old.home, { recursive: true, force: true })
   }

@@ -1030,7 +1030,13 @@ export type UpcomingDeadlines = { today: string; until: string; items: UpcomingD
 // Cockpit erinnert, wenn es Daten gibt und noch nie ein Backup heruntergeladen wurde (`never`), das letzte älter als die
 // feste Spanne ist (`old`) oder seither eine Abrechnung abgeschlossen wurde (`closed`). Das Alter in Tagen rechnet die Oberfläche selbst, in Kalendertagen.
 export type BackupReminder = 'never' | 'old' | 'closed'
-export type BackupStatus = { lastDownloadAt: string | null; reminder: BackupReminder | null }
+// `missing` (#1294): Dateien, die der Bestand nennt, die im Datenordner aber fehlen oder sich nicht lesen lassen, und deshalb
+// im Backup fehlen: Anzahl und die ersten davon, was sich austragen lässt zuerst. `folders`: Ordner, in denen alles oder ein
+// großer Teil fehlt, vermutlich ein Datenträger; ihre Dateien sind `doubtful`, austragen geht nur mit `lost=1`. `failure`: Das letzte Backup brach beim Lesen dieser
+// Datei ab. Fehlt ein Feld, gibt es nichts zu melden.
+// `uses`: woran die Datei hängt, in Worten. `note`: warum sich der Eintrag nicht austragen lässt und was stattdessen hilft.
+export type MissingFile = { store: 'uploads' | 'briefpapier' | 'dokumente'; file: string; label: string; uses: string[]; removable: boolean; doubtful?: boolean; note?: string; retainUntil?: string }
+export type BackupStatus = { lastDownloadAt: string | null; reminder: BackupReminder | null; missing?: { count: number; files: MissingFile[]; folders?: string[] }; failure?: { at: string; file: string } }
 
 // Die Art einer Zahlung (#280). `rent`: Miete (Kaltmiete, Vorauszahlungen, Pauschale), die das
 // Mietkonto von Januar an auf das Monats-Soll verteilt. `settlement`: Nachzahlung oder Guthaben aus

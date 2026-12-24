@@ -3,6 +3,7 @@
 // Eingang. Hier stehen Name, Ort und Typprüfung; Zeilen und Regeln in db/documents.ts.
 import fs from 'node:fs'
 import path from 'node:path'
+import { folderFiles, type FolderFiles } from './folderFiles.ts'
 import { carriesScript, servedTypeOf } from './uploads.ts'
 
 // Name des Ordners; trash.ts führt ihn als Text in FILE_STORES (trash.test.ts vergleicht beide).
@@ -46,8 +47,4 @@ export function contentDisposition(inline: boolean, originalName: string): strin
 }
 
 // Die Dateien im Ordner, die wie Dokumente heißen.
-export function documentFilesOnDisk(dataDir: string): string[] {
-  const dir = documentsDir(dataDir)
-  if (!fs.existsSync(dir)) return []
-  return fs.readdirSync(dir).filter(isDocumentFileName)
-}
+export const documentFilesOnDisk = (dataDir: string): FolderFiles => folderFiles(documentsDir(dataDir), isDocumentFileName)

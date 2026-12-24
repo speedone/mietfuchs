@@ -208,7 +208,7 @@ import { loanFileTitle } from '../../shared/archiveTree.ts'
 import { loanPropertiesOfYear } from '../../shared/loanShares.ts'
 import { isFullDay } from '../../shared/equipment.ts'
 import { loanPropertyIds } from '../../shared/loans.ts'
-import type { Loan, UploadLoanLink } from '../../shared/types.ts'
+import type { Loan, MissingFile, UploadLoanLink } from '../../shared/types.ts'
 import { andList } from '../../shared/wording.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
@@ -236,7 +236,7 @@ import { applySeparate, previewSeparate } from './db/separateSettlement.ts'
 import { applyPeriodChange, previewPeriodChange } from './db/periodChange.ts'
 import {
   ARCHIVE_DB_NAME, ARCHIVE_INFO_NAME, DB_BEFORE_RESTORE,
-  archiveDatabaseProblem, archiveInfoText, originText, stripJournal, writeDatabaseSnapshot,
+  archiveDatabaseProblem, archiveInfoText, missingFilesOf, originText, stripJournal, writeDatabaseSnapshot, type ArchiveMissing,
 } from './db/backup.ts'
 import { findingsText, validateDb } from './legacy/validate.ts'
 import { createUpdateChecker, forOtherDevice, mayAskGitHub, UPDATE_URL } from './update.ts'
@@ -278,7 +278,7 @@ import { previewSnapshot, snapshotToken, type SnapshotPreview } from './db/snaps
 import { releaseStepsOf } from './db/releaseSteps.ts'
 import { count, eq, sql } from 'drizzle-orm'
 import { reconcileFiles, trashKeep } from './db/fileRefs.ts'
-import { cleanTrash, FILE_STORES, moveToTrash, trashDir } from './trash.ts'
+import { cleanTrash, danglingLinkToTrash, FILE_STORES, moveToTrash, trashDir, type FileStore } from './trash.ts'
 import { dataAccess } from './dataAccess.ts'
 import { bodyObject, inRequest, isObject, requestScope, RouteProblem } from './requestContext.ts'
 import { COLLECTIONS, periodOf, propertyOf, propertyOfRecord, requireInProperty, requireReferenceInProperty, requireReferencesInProperty, type OwnedKind } from './requestProperty.ts'
@@ -286,6 +286,8 @@ import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
 import { spaFallback, SPA_PATHS } from './spaFallback.ts'
 import { diskAssets, gzipAssets, packedAssets } from './clientGzip.ts'
+import { describeMissing, driveDoubtful, removeMissing, type MissingRow } from './db/missingFiles.ts'
+import { FolderUnreadable, NAMED_FILES, folderFiles, isLost, namedFiles, type FolderFiles } from './folderFiles.ts'
 import { documentArchive, unlistedUploads, waitingDirOf } from './documentArchive.ts'
 import { archiveSource, fetchedByUpload, fetchedRows, keepFetched, type FetchedDocument } from './db/fetchedDocuments.ts'
 import { forgetUpload, placeUpload, recordIfMissing, recordUpload, rowOf, uploadRows, type Placement, type UploadRow } from './db/uploads.ts'
@@ -7340,12 +7342,14 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
 //   umfasst nur die Belege eines Objekts und Jahres, also selten mehr als einige zehn MB; so war es
 //   mit adm-zip auch.
 const ALREADY_PACKED = /\.(pdf|jpe?g|png|webp|heic|heif|zip)$/i
-type OutgoingZip = { zip: yazl.ZipFile, addFile: (realPath: string, name: string) => void, addBufferFile: (realPath: string, name: string) => void, failure: () => Error | null, startSending: () => void }
+type OutgoingZip = { zip: yazl.ZipFile, addFile: (realPath: string, name: string, options?: { elsewhere?: string, label?: string }) => void, addBufferFile: (realPath: string, name: string) => void, failure: () => Error | null, brokenAt: () => string | null, startSending: () => void }
 
 function createZip(): OutgoingZip {
   const zip = new yazl.ZipFile()
   let failure: Error | null = null
   let sending = false
+  // Bei welcher Datei das Lesen abbrach
+  let brokenAt: string | null = null
   zip.on('error', (err: Error) => {
     failure ??= err
     if (sending) zip.outputStream.emit('error', err)
@@ -7354,14 +7358,25 @@ function createZip(): OutgoingZip {
     zip,
     // Erst selbst abfragen: Was sich schon jetzt nicht lesen lässt, ergibt so verlässlich eine
     // Meldung vor dem Senden statt eines abgebrochenen Downloads.
-    addFile: (realPath, name) => {
+    // **Als Strom ohne angekündigte Größe**: Mit ihr bricht yazl ab, sobald die Datei beim Packen anders lang ist (sie wächst
+    // noch, oder ein Platzhalter von OneDrive lädt erst). `elsewhere`: liegt sie beim Lesen schon dort.
+    addFile: (realPath, name, { elsewhere, label = name } = {}) => {
+      let st: fs.Stats
       try {
-        fs.statSync(realPath)
+        st = fs.statSync(realPath)
       } catch (err) {
         failure ??= err instanceof Error ? err : new Error(String(err))
         return
       }
-      zip.addFile(realPath, name, ALREADY_PACKED.test(name) ? { compressionLevel: 1 } : {})
+      zip.addReadStreamLazy(name, { mtime: st.mtime, mode: st.mode, ...(ALREADY_PACKED.test(name) ? { compressionLevel: 1 } : {}) }, (send) => {
+        const stream = fs.createReadStream(elsewhere !== undefined && !fs.existsSync(realPath) ? elsewhere : realPath)
+        // Ohne diesen Horcher beendete ein Lesefehler den ganzen Server
+        stream.on('error', (err) => {
+          brokenAt ??= label
+          zip.emit('error', err)
+        })
+        send(null, stream)
+      })
     },
     addBufferFile: (realPath, name) => {
       let data: Buffer
@@ -7376,6 +7391,7 @@ function createZip(): OutgoingZip {
       zip.addBuffer(data, name, { mtime, compress: !ALREADY_PACKED.test(name) })
     },
     failure: () => failure,
+    brokenAt: () => brokenAt,
     startSending: () => { sending = true },
   }
 }
@@ -7433,7 +7449,54 @@ const snapshotProblemText = (err: unknown): string => {
 const latestClosedAt = (stock: Stock): string | null =>
   [...stock.closedSettlements, ...stock.closedHeatingSettlements].reduce<string | null>((latest, c) => (latest === null || c.closedAt > latest ? c.closedAt : latest), null)
 
-app.get('/api/backup/status', async (_req, res) => {
+// Was ein Backup an Dateien mitnimmt, und was darin fehlt (#1294): was der Bestand nennt und im Ordner nicht da oder nicht
+// zu lesen ist (gelöscht, Datenträger nicht angeschlossen), dazu Verweise ins Leere (folderFiles.ts). Jeder Beleg im Ordner
+// kommt mit, auch ohne Zeile; Logo und Briefpapier (#415, Teil 2b) nur, worauf eine Gestaltung des Bestands verweist
+// (Integrationsdurchsicht 0.13.0): Eine liegengebliebene Datei, etwa nach einem abgebrochenen Ersetzen, gehört zu keinem
+// Stand; Dokumente (#802, Entwurf 11.4) ebenso nur, was eine Zeile nennt. Ohne Datenbank (`null`) gilt eine db.json, und
+// die kennt beides nicht. **Gefragt wird beim Backup der Schnappschuss**, nicht der Bestand von jetzt.
+type BackupFile = { entry: string, file: string, label: string, elsewhere?: string }
+// `folders`: Ablagen, in denen so viel fehlt, dass eher der Datenträger fehlt (`driveDoubtful`).
+async function backupFiles(db: Database | null): Promise<{ files: BackupFile[], missing: MissingRow[], folders: FileStore[] }> {
+  const files: BackupFile[] = []
+  const missing: MissingRow[] = []
+  const folders: FileStore[] = []
+  // Geholte Belege, die noch auf ihren Platz warten (#1246), zuerst gelesen: Kommt einer dazwischen an, liegt er in `uploads`.
+  const waiting = new Set(folderFiles(waitingDirOf(UPLOAD_DIR)).names)
+  const collect = (store: FileStore, dir: string, found: FolderFiles, known: ReadonlyMap<string, string>, all: boolean): void => {
+    const here = new Set(found.names)
+    for (const name of found.names) if (all || known.has(name)) files.push({ entry: `${store}/${name}`, file: path.join(dir, name), label: known.get(name) ?? name })
+    // macOS nennt denselben Namen mitunter in anderer Unicode-Form
+    const same = new Set(found.names.map((n) => n.normalize('NFC')))
+    const stateOf = (name: string, lost: 'gone' | 'stray') => (isLost(path.join(dir, name)) ? lost : 'unreadable')
+    let gone = 0
+    for (const [name, label] of known) {
+      if (here.has(name) || same.has(name.normalize('NFC'))) continue
+      if (store === 'uploads' && waiting.has(name)) files.push({ entry: `${store}/${name}`, file: path.join(waitingDirOf(dir), name), label, elsewhere: path.join(dir, name) })
+      else {
+        const state = stateOf(name, 'gone')
+        if (state === 'gone') gone++
+        missing.push({ store, name, label, state })
+      }
+    }
+    // Punktdateien legt das Betriebssystem auch an einem leeren Einhängepunkt an
+    const empty = [...found.names, ...found.broken, ...found.unreadable].every((n) => n.startsWith('.'))
+    if (driveDoubtful(empty, gone, known.size)) folders.push(store)
+    if (all) for (const name of [...found.broken, ...found.unreadable]) if (!known.has(name)) missing.push({ store, name, label: name, state: stateOf(name, 'stray') })
+  }
+  const uploads = db ? new Map([...(await uploadRows(db)).values()].map((u) => [u.file, u.originalName || u.file])) : new Map<string, string>()
+  const designs = new Map(db ? [...(await referencedDesignFiles(db))].map((n) => [n, n.startsWith('logo-') ? 'Logo' : 'Briefpapier'] as const) : [])
+  const documents = new Map(db ? (await allDocuments(db)).flatMap((d) => (d.file ? [[d.file, d.title || d.originalName || d.file] as const] : [])) : [])
+  collect('uploads', UPLOAD_DIR, folderFiles(UPLOAD_DIR), uploads, true)
+  collect('briefpapier', designDir(DATA_DIR), designFilesOnDisk(DATA_DIR), designs, false)
+  collect('dokumente', documentsDir(DATA_DIR), documentFilesOnDisk(DATA_DIR), documents, false)
+  missing.sort((a, b) => a.label.localeCompare(b.label, 'de', { numeric: true }))
+  return { files, missing, folders }
+}
+
+// `?files=1`: samt fehlender Dateien, für die Karte in den Einstellungen. Das Cockpit fragt ohne: Jeder Blick in die Ordner
+// kostet bei zehntausenden Belegen spürbar Zeit, und es zeigt davon nichts.
+app.get('/api/backup/status', async (req, res) => {
   const lastAt = BACKUP_MARK.read()
   const now = new Date()
   // Ohne lesbaren Bestand und im umgezogenen Ordner wird nicht erinnert: Dort sagt der Hinweis oben, was los ist.
@@ -7441,7 +7504,51 @@ app.get('/api/backup/status', async (_req, res) => {
     res.json(backupStatus({ hasStock: false, lastAt, latestClosedAt: null, now }))
     return
   }
-  res.json(await readData(async (db) => backupStatus({ hasStock: await carriesStock(db), lastAt, latestClosedAt: latestClosedAt(await readStock(db)), now })))
+  res.json(await readData(async (db) => {
+    // Lässt sich ein ganzer Ordner nicht lesen, sagt es das Backup selbst; hier bleibt der übrige Stand
+    const none = { missing: [], folders: [] }
+    const { missing, folders } = req.query.files === '1' ? await backupFiles(db).catch(() => none) : none
+    // Was sich austragen lässt, zuerst: Hinter fünf anderen stünde es sonst nie da
+    const removable: MissingFile[] = []
+    const kept: MissingFile[] = []
+    for (const m of missing) {
+      if (removable.length === NAMED_FILES) break
+      const file = await describeMissing(db, m, folders, today())
+      ;(file.removable ? removable : kept).push(file)
+    }
+    const shown = [...removable, ...kept].slice(0, NAMED_FILES)
+    const failure = BACKUP_MARK.failure()
+    return {
+      ...backupStatus({ hasStock: await carriesStock(db), lastAt, latestClosedAt: latestClosedAt(await readStock(db)), now }),
+      ...(missing.length > 0 ? { missing: { count: missing.length, files: shown, ...(folders.length > 0 ? { folders } : {}) } } : {}), ...(failure ? { failure } : {}),
+    }
+  }))
+})
+
+// Den Eintrag einer fehlenden Datei entfernen (#1294, Karte „Daten & Sicherung“). Ob sie wirklich fehlt, wird im selben
+// Vorgang neu nachgesehen: Zwischen Karte und Klick kann der Datenträger wieder da sein. `lost=1`: Der Nutzer hat bestätigt,
+// dass die Datei endgültig verloren ist (nötig bei `doubtful`).
+app.delete('/api/missing-files/:store/:file', async (req, res) => {
+  const store = FILE_STORES.find((s) => s === req.params.store)
+  const name = req.params.file
+  await writeData(async (db) => {
+    const { missing, folders } = await backupFiles(db).catch((err: unknown) => {
+      throw err instanceof FolderUnreadable ? new RouteProblem(409, `${err.message} Entfernt wurde nichts.`) : err
+    })
+    const row = missing.find((m) => m.store === store && m.name === name)
+    if (!row) throw new RouteProblem(409, 'Diese Datei fehlt nicht (mehr). Entfernt wurde nichts.')
+    const { removable, doubtful, note } = await describeMissing(db, row, folders, today())
+    if (!removable) throw new RouteProblem(409, `${note ?? 'Dieser Eintrag lässt sich nicht entfernen.'} Entfernt wurde nichts.`)
+    if (doubtful && req.query.lost !== '1') throw new RouteProblem(409, `Im Ordner „${row.store}“ fehlt alles oder ein großer Teil, vermutlich ist ein Datenträger nicht angeschlossen. Entfernt wurde nichts. Ist die Datei endgültig verloren, bestätigen Sie das in der Karte „Daten & Sicherung“.`)
+    await removeMissing(db, row.store, name, today(), req.query.confirm === '1')
+    await retitleCurrentGroup(db, `Eintrag ohne Datei entfernt: ${row.label}`)
+  })
+  try {
+    if (store) await danglingLinkToTrash(DATA_DIR, store, name)
+  } catch (err) {
+    console.error(`Der Verweis ${name} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
+  }
+  res.json({ ok: true })
 })
 
 app.get('/api/backup', async (req, res) => {
@@ -7482,19 +7589,6 @@ app.get('/api/backup', async (req, res) => {
   }
 
   if (!traegtDenBestand) out.addFile(jsonFile, 'db.json')
-  // Nur Dateien: Einen Unterordner liest der Belegordner nicht (uploads.ts) und das
-  // Wiederherstellen lehnt ihn ab; adm-zip brach hier an ihm mit einem Serverfehler ab.
-  const listed = new Set(fs.readdirSync(UPLOAD_DIR, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name))
-  for (const name of listed) out.addFile(path.join(UPLOAD_DIR, name), `uploads/${name}`)
-  // Logo und Briefpapier (#415, Teil 2b): nur Namen der eigenen Gestalt, und nur, worauf eine Gestaltung des Bestands
-  // verweist (Integrationsdurchsicht 0.13.0). Eine liegengebliebene Datei, etwa nach einem abgebrochenen Ersetzen, gehört
-  // zu keinem Stand; eine db.json kennt gar keine Gestaltung.
-  const designNames = traegtDenBestand && database ? await database.read((db) => referencedDesignFiles(db)) : new Set<string>()
-  for (const name of designFilesOnDisk(DATA_DIR).filter((n) => designNames.has(n))) out.addFile(path.join(designDir(DATA_DIR), name), `briefpapier/${name}`)
-  // Dokumente (#802, Entwurf 11.4): ebenso nur, was eine Zeile nennt.
-  const documentNames = traegtDenBestand && database ? await database.read(async (db) => new Set((await allDocuments(db)).flatMap((d) => (d.file ? [d.file] : [])))) : new Set<string>()
-  for (const name of documentFilesOnDisk(DATA_DIR).filter((n) => documentNames.has(n))) out.addFile(path.join(documentsDir(DATA_DIR), name), `dokumente/${name}`)
-
   // Die Datenbank kommt als **Schnappschuss** mit und nicht als Kopie der laufenden Datei
   // (db/backup.ts).
   let snapshotFile: string | null = null
@@ -7531,14 +7625,6 @@ app.get('/api/backup', async (req, res) => {
       await writeDatabaseSnapshot(database, temp)
       // Der Verlauf nur auf ausdrücklichen Wunsch (db/backup.ts, `stripJournal`).
       if (req.query.journal !== '1') await stripJournal(temp)
-      // Geholte Belege, die noch auf ihren Platz warten (#1246). Gefragt wird der Schnappschuss, nicht der Bestand von jetzt.
-      // Gelesen wird erst beim Senden: Liegt die Datei dann schon an ihrem Platz, kommt sie von dort.
-      for (const { name, file } of await unlistedUploads(temp, UPLOAD_DIR, listed)) {
-        const mtime = fs.statSync(file, { throwIfNoEntry: false })?.mtime ?? new Date()
-        out.zip.addReadStreamLazy(`uploads/${name}`, { mtime, ...(ALREADY_PACKED.test(name) ? { compressionLevel: 1 } : {}) }, (send) => {
-          send(null, fs.createReadStream(fs.existsSync(file) ? file : path.join(UPLOAD_DIR, name)))
-        })
-      }
     } catch (err) {
       fs.rmSync(temp, { force: true })
       if (snapshotDir) fs.rmSync(snapshotDir, { recursive: true, force: true })
@@ -7551,17 +7637,33 @@ app.get('/api/backup', async (req, res) => {
     out.addFile(temp, ARCHIVE_DB_NAME)
     snapshotFile = temp
   }
-  out.zip.addBuffer(Buffer.from(archiveInfoText(new Date()), 'utf8'), ARCHIVE_INFO_NAME)
-
-  const stamp = localDay(new Date())
-  res.set('Content-Disposition', `attachment; filename="mietfuchs-backup-${stamp}.zip"`)
   try {
+    // Nur Dateien: Einen Unterordner liest der Belegordner nicht (uploads.ts) und das
+    // Wiederherstellen lehnt ihn ab; adm-zip brach hier an ihm mit einem Serverfehler ab.
+    const connection = snapshotFile === null ? null : await connect(snapshotFile)
+    let sources: Awaited<ReturnType<typeof backupFiles>>
+    try {
+      sources = await backupFiles(connection?.db ?? null)
+    } catch (err) {
+      if (!(err instanceof FolderUnreadable)) throw err
+      console.error(`Backup: ${err.message} ${messageOf(err.cause)}`)
+      return backupFailure(req, res, 500, `${err.message} Das Backup wäre unvollständig, deshalb entsteht keines. Prüfen Sie, ob Mietfuchs den Ordner lesen darf und der Datenträger angeschlossen ist, und versuchen Sie es dann noch einmal.`)
+    } finally {
+      connection?.close()
+    }
+    for (const { entry, file, label, elsewhere } of sources.files) out.addFile(file, entry, { label, ...(elsewhere !== undefined ? { elsewhere } : {}) })
+    out.zip.addBuffer(Buffer.from(archiveInfoText(new Date(), sources.missing.map((m) => m.label)), 'utf8'), ARCHIVE_INFO_NAME)
+
+    const stamp = localDay(new Date())
+    res.set('Content-Disposition', `attachment; filename="mietfuchs-backup-${stamp}.zip"`)
     // Gemerkt wird nur ein vollständig gesendetes Archiv, und nie im umgezogenen Ordner. `record` wirft nicht; der
     // Download ist an dieser Stelle ohnehin durch. **Nur bei GET**: Express beantwortet HEAD mit derselben Route und
     // 200, sendet aber keinen Rumpf (`curl -I` hätte sonst als heruntergeladenes Backup gezählt und die Erinnerung
     // 30 Tage verstummen lassen).
     const sent = await sendZip(res, out)
     if (sent && req.method === 'GET') BACKUP_MARK.record(new Date(), { persist: !movedNow() })
+    const brokenAt = out.brokenAt()
+    if (!sent && brokenAt !== null) BACKUP_MARK.failed(new Date(), brokenAt)
   } finally {
     if (snapshotFile) fs.rmSync(snapshotFile, { force: true })
     if (snapshotDir) fs.rmSync(snapshotDir, { recursive: true, force: true })
@@ -7645,6 +7747,8 @@ type ReadBackup = {
   database: string | null
   // Woher das Archiv stammt, in Worten für eine Meldung.
   origin: string
+  // Was schon beim Erstellen fehlte (#1294)
+  missing?: ArchiveMissing | null
 }
 
 // `archive` ist das hochgeladene Archiv auf der Platte, `staging` ein leerer Ordner im
@@ -7840,7 +7944,7 @@ async function readBackupEntries(zip: ZipReader, staging: string): Promise<ReadB
     const stray = [...eInvoiceEntries].find((f) => !named.has(f))
     if (stray !== undefined) throw new Error(`Das Archiv enthält einen ungültigen Eintrag („dokumente/${stray}“) und wird nicht übernommen.`)
   }
-  return { dbText, files: staged, designFiles: designStaged, documentFiles: documentStaged, database, origin: originText(info) }
+  return { dbText, files: staged, designFiles: designStaged, documentFiles: documentStaged, database, origin: originText(info), missing: missingFilesOf(info) }
 }
 
 
@@ -8182,7 +8286,10 @@ async function runRestore(backup: ReadBackup, res: Response): Promise<void> {
     res.status(prepared.status).json({ error: prepared.error })
     return
   }
-  res.json({ ok: true, notes: await applyBackup(backup, prepared.staged, 'now') })
+  const notes = await applyBackup(backup, prepared.staged, 'now')
+  const missing = backup.missing
+  if (missing) notes.push(`${namedFiles(missing.names, missing.count)} ${missing.count === 1 ? 'fehlte' : 'fehlten'} schon, als dieses Backup entstand: Im Datenordner ${missing.count === 1 ? 'war die Datei' : 'waren die Dateien'} nicht da oder nicht zu lesen.`)
+  res.json({ ok: true, notes })
 }
 
 // Erster Teil des Wiederherstellens: die Datenbank des Archivs ablegen und prüfen, bevor irgendetwas ersetzt ist. Der
@@ -8735,26 +8842,13 @@ async function newerInOldFolder(): Promise<{ from: string, modifiedAt: string | 
   return { from: decided.from, modifiedAt: (await describeCandidate(decided.from)).modifiedAt, mark }
 }
 
-// Die Belege (oder das Briefpapier) eines Ordners: nur Dateien direkt darin, wie im Backup.
-function filesIn(dir: string, accept: (name: string) => boolean = () => true): FileSize[] {
-  let entries: fs.Dirent[]
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true })
-  } catch {
-    return []
-  }
-  // Ein Verweis zählt mit seinem Ziel (unter Windows auch ein Platzhalter von OneDrive); kopiert wird der Inhalt
-  // (Durchsicht D3). Ordner und Verweise ins Leere nicht.
-  const out: FileSize[] = []
-  for (const e of entries) {
-    if (!(e.isFile() || e.isSymbolicLink()) || !accept(e.name)) continue
-    try {
-      const st = fs.statSync(path.join(dir, e.name))
-      if (st.isFile()) out.push({ name: e.name, size: st.size })
-    } catch { /* Verweis ins Leere */ }
-  }
-  return out
-}
+// Die Belege (oder das Briefpapier) eines Ordners: nur Dateien direkt darin, wie im Backup. Ein Verweis zählt mit der Größe
+// seines Ziels, denn kopiert wird der Inhalt (Durchsicht D3).
+const sized = (dir: string, names: readonly string[]): FileSize[] => names.flatMap((name) => {
+  const st = fs.statSync(path.join(dir, name), { throwIfNoEntry: false })
+  return st ? [{ name, size: st.size }] : []
+})
+const filesIn = (dir: string): FileSize[] => sized(dir, folderFiles(dir).names)
 
 // Kopie mit derselben Dateizeit (#142: ein alter Beleg soll im Belegordner nicht aussehen wie eben hochgeladen).
 // **Asynchron** (Praxistest vor 0.15.0, K): Mit copyFileSync gab die Schleife den Server bis zum Ende nicht frei,
@@ -8791,10 +8885,23 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
     // Praxistest J: Das alte Mietfuchs öffnet eine beschädigte Datei ebenso wenig; ein Backup von dort gibt es dann nicht
     throw new AdoptRefusal(damagedStockText(kind, (await describeCandidate(folder)).priorVersions))
   }
-  const receipts = filesIn(path.join(folder, 'uploads'))
-  const designs = filesIn(designDir(folder), isDesignFileName)
+  const readOld = (read: () => FolderFiles): FolderFiles => {
+    try {
+      return read()
+    } catch (err) {
+      if (!(err instanceof FolderUnreadable)) throw err
+      throw new AdoptRefusal(`${err.message.replace('im Datenordner', 'im alten Datenordner')} Prüfen Sie die Zugriffsrechte und versuchen Sie es dann noch einmal. ${ADOPT_UNCHANGED}`)
+    }
+  }
+  const [oldReceipts, oldDesigns, oldDocuments] = [readOld(() => folderFiles(path.join(folder, 'uploads'))), readOld(() => designFilesOnDisk(folder)), readOld(() => documentFilesOnDisk(folder))]
+  // Verweise ohne lesbares Ziel (#1294): kommen nicht mit und werden genannt
+  const broken = [...oldReceipts.broken, ...oldDesigns.broken, ...oldDocuments.broken]
+  const unreadable = [...oldReceipts.unreadable, ...oldDesigns.unreadable, ...oldDocuments.unreadable]
+  if (unreadable.length > 0) throw new AdoptRefusal(`${namedFiles(unreadable)} im alten Datenordner ${unreadable.length === 1 ? 'lässt' : 'lassen'} sich nicht lesen. Prüfen Sie die Zugriffsrechte und versuchen Sie es dann noch einmal. ${ADOPT_UNCHANGED}`)
+  const receipts = sized(path.join(folder, 'uploads'), oldReceipts.names)
+  const designs = sized(designDir(folder), oldDesigns.names)
   // Dokumente (#802, Entwurf 11.4) ziehen mit um, verglichen wie die Belege.
-  const documentsOnDisk = filesIn(documentsDir(folder), isDocumentFileName)
+  const documentsOnDisk = sized(documentsDir(folder), oldDocuments.names)
   const sourceDb = path.join(folder, kind === 'json' ? 'db.json' : 'mietfuchs.sqlite')
   // Platz für die Kopie samt der Sicherungen, die danach entstehen (wie beim Wiederherstellen)
   const needed = restoreSpaceNeeded({
@@ -8977,6 +9084,12 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   if (fs.existsSync(path.join(folder, PRIOR_DIR)) || fs.readdirSync(folder).some((n) => n.startsWith('mietfuchs.sqlite.vor-'))) {
     // Ohne Pfad und ohne Fachwort (Praxistest B-03): Der Ort steht schon im Vermerk im alten Ordner
     notes.push('Ältere Sicherungen bleiben im alten Ordner. Behalten Sie diesen Ordner deshalb noch eine Weile; löschen können Sie die alte Programmdatei und ihre Verknüpfung.')
+  }
+  // Was der übernommene Bestand nennt und hier nicht liegt, dazu Verweise ohne Zeile; ein unlesbares Logo nennt der Satz darunter
+  const absent = opened ? (await opened.read((db) => backupFiles(db)).catch(() => ({ missing: [] }))).missing.filter((m) => !skippedDesigns.includes(m.name)) : []
+  const left = [...absent.map((m) => m.label), ...broken.filter((n) => !absent.some((m) => m.name === n))]
+  if (left.length > 0) {
+    notes.push(`${namedFiles(left)} ${left.length === 1 ? 'kam' : 'kamen'} nicht mit: Im alten Ordner ${left.length === 1 ? 'ist die Datei' : 'sind die Dateien'} nicht da oder nicht zu lesen.`)
   }
   if (skippedDesigns.length > 0) {
     notes.push(`${skippedDesigns.map((n) => `„${n}“`).join(', ')} ließ sich nicht als Logo oder Briefpapier lesen und blieb im alten Ordner; wählen Sie es in den Einstellungen bitte neu.`)

@@ -74,6 +74,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Scheitert eine Umstellung der Datenbank oder ein Speichern, etwa weil die Platte voll ist, nennt die Meldung jetzt den
   eigentlichen Grund. Bisher konnte dort nur „cannot rollback - no transaction is active“ stehen
   ([#1301](https://github.com/speedone/mietfuchs/issues/1301)).
+- Backup: Belege und Dokumente, die im Datenordner nur als Verweis auf eine Datei an anderer Stelle liegen, kommen jetzt mit
+  ihrem Inhalt mit. Bisher fehlten solche Belege im Backup, ohne dass Mietfuchs es sagte. Fehlt im Datenordner eine Datei, die
+  in Mietfuchs eingetragen ist, etwa weil eine externe Festplatte nicht angeschlossen ist, nennen das die Karte „Daten &
+  Sicherung“, das Einspielen und die Übernahme aus einem anderen Ordner. Bricht das Backup beim Lesen einer Datei ab, steht in
+  der Karte, an welcher. Ist eine Datei endgültig verloren, lässt sich ihr Eintrag in der Karte entfernen, im Verlauf auch wieder
+  zurücknehmen; fehlt ein großer Teil eines Ordners, fragt Mietfuchs erst nach dem Datenträger ([#1294](https://github.com/speedone/mietfuchs/issues/1294)).
 - Eine beschädigte Datei beim Hochladen oder ein Kontoauszug mit unsinnigen Beträgen hält Mietfuchs nicht mehr minutenlang an.
   E-Rechnungen mit sehr vielen Positionen sind deutlich schneller ausgewertet
   ([#1247](https://github.com/speedone/mietfuchs/issues/1247)).

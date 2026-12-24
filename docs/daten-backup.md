@@ -33,7 +33,11 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
    zuletzt ein Backup heruntergeladen wurde, und das Cockpit erinnert, wenn es Daten gibt und noch
    keines heruntergeladen wurde, das letzte älter als 30 Tage ist oder seither eine Abrechnung
    abgeschlossen wurde. Mietfuchs sieht dabei nur, dass das Archiv gesendet wurde, nicht, ob und wo
-   du es gespeichert hast.
+   du es gespeichert hast. Hast du Belege ausgelagert und im Datenordner nur Verweise (Symlinks) darauf liegen, packt das
+   Backup ihren Inhalt ein. Fehlt eine eingetragene Datei, etwa weil die Festplatte nicht angeschlossen ist, nennt sie die
+   Karte. Ist die Datei endgültig verloren, trägst du sie dort mit **Eintrag entfernen** aus; im Verlauf lässt sich das
+   zurücknehmen. Ist der Ordner leer oder fehlt mindestens die Hälfte, ist meist nur ein Datenträger nicht
+   angeschlossen; der Knopf steht dann hinter „Alles angeschlossen und trotzdem weg?“.
 2. **Den ganzen Datenordner kopieren**: **Beende Mietfuchs vorher** (bei Docker `docker compose
    down`, siehe [docker.md](docker.md)). Eine Kopie der Datenbank, in die gerade geschrieben wird,
    kann unvollständig sein. Dieser Weg nimmt alles mit, auch was im ZIP fehlt.

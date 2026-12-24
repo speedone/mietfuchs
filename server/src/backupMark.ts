@@ -50,6 +50,9 @@ export function backupStatus(input: { hasStock: boolean, lastAt: string | null, 
 export function createBackupMark(dataDir: string) {
   const file = path.join(dataDir, BACKUP_MARK_FILE)
   let inMemory: string | null = null
+  // Woran das letzte Backup beim Lesen abbrach (#1294): Der Browser zeigt nur einen abgebrochenen Download. Bis zum nächsten,
+  // das gelingt, und nur für diesen Lauf.
+  let failure: BackupStatus['failure']
 
   const stored = (): string | null => {
     try {
@@ -63,6 +66,10 @@ export function createBackupMark(dataDir: string) {
   }
 
   return {
+    failure: () => failure,
+    failed(at: Date, name: string): void {
+      failure = { at: at.toISOString(), file: name }
+    },
     read(): string | null {
       const fromFile = stored()
       if (inMemory === null) return fromFile
@@ -71,6 +78,7 @@ export function createBackupMark(dataDir: string) {
     // `persist: false` im umgezogenen Ordner: Dort schreibt Mietfuchs nichts mehr. Wirft nie.
     record(at: Date, { persist }: { persist: boolean }): void {
       const iso = at.toISOString()
+      failure = undefined
       // Nur wo nicht geschrieben wird, gilt der Zeitpunkt dieses Laufs; sonst ist die Datei die eine Quelle.
       inMemory = iso
       if (!persist || !writable(dataDir)) return

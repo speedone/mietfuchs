@@ -1,10 +1,11 @@
 import { inWindow, keepArrivalNotes, reloadWithArrival, type Arrival } from '../relocation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dataFolder, type HealthReport } from '../database'
-import type { BackupStatus, Settings } from '../types'
-import { asBackupStatus, frameMessage, lastBackupLine, recheckUntilChanged } from '../backupView'
+import type { BackupStatus, MissingFile, Settings } from '../types'
+import { asBackupStatus, backupFailureText, missingFilesText, moreMissingText, removeEntryQuestion, frameMessage, lastBackupLine, recheckUntilChanged } from '../backupView'
 import { NoticeBox } from '../components/Notice'
 import { api, errorText } from '../api'
+import { todayIso } from '../readingSheet'
 import PageHeader from '../components/PageHeader'
 import { useToast, useConfirm } from '../components/feedback'
 import { UpdateSettings, type UpdateState } from '../components/Update'
@@ -155,10 +156,25 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
   // Die Ablehnung des Servers, wenn ein Backup scheitert (aus dem Rahmen gelesen)
   const [backupError, setBackupError] = useState('')
   const loadBackup = useCallback(() => {
-    api<unknown>('/api/backup/status')
+    api<unknown>('/api/backup/status?files=1')
       .then((s) => setBackup(asBackupStatus(s)))
       .catch(() => {})
   }, [])
+  // Den Eintrag einer fehlenden Datei austragen (#1294); ob sie wirklich fehlt, sieht der Server dabei neu nach
+  const [removing, setRemoving] = useState(false)
+  async function removeEntry(f: MissingFile) {
+    if (!(await confirm({ ...removeEntryQuestion(f, todayIso()), confirmLabel: 'Eintrag entfernen', danger: true }))) return
+    setRemoving(true)
+    try {
+      await api(`/api/missing-files/${f.store}/${encodeURIComponent(f.file)}?confirm=1${f.doubtful ? '&lost=1' : ''}`, { method: 'DELETE' })
+      toast('Eintrag entfernt.')
+    } catch (err) {
+      toast(errorText(err), 'error')
+    } finally {
+      setRemoving(false)
+      loadBackup()
+    }
+  }
   // Je Klick eine Folge von Nachfragen; ein neuer Klick und das Verlassen der Seite beenden die laufende.
   const recheck = useRef(0)
   useEffect(() => {
@@ -172,7 +188,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
   function awaitDownload() {
     setBackupError('')
     const run = ++recheck.current
-    void recheckUntilChanged(async () => asBackupStatus(await api<unknown>('/api/backup/status')), backup?.lastDownloadAt ?? null, { stopped: () => recheck.current !== run })
+    void recheckUntilChanged(async () => asBackupStatus(await api<unknown>('/api/backup/status?files=1')), backup?.lastDownloadAt ?? null, { stopped: () => recheck.current !== run, failedAt: backup?.failure?.at ?? null })
       .then((changed) => { if (changed && recheck.current === run) setBackup(changed) })
   }
   // Ob das Backup den Verlauf der Änderungen mitnimmt (#318). Nur eine Wahl für den Download, nichts wird gespeichert.
@@ -382,6 +398,26 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
           </label>
         </div>
         {backupError && <NoticeBox level="error" title="Das Backup wurde nicht erstellt" action={backupError} />}
+        {backup?.failure && <NoticeBox level="error" title="Das letzte Backup ist unvollständig" action={backupFailureText(backup.failure.file)} />}
+        {backup?.missing && (
+          <NoticeBox level="warning" title={backup.missing.count === 1 ? 'Eine Datei fehlt im Backup' : `${backup.missing.count} Dateien fehlen im Backup`} action={missingFilesText(backup.missing)}>
+            <ul role="list" className="list-none m-0 mt-2 p-0 grid gap-2">
+              {backup.missing.files.map((f) => (
+                <li key={`${f.store}/${f.file}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="min-w-0 wrap-anywhere">„{f.label}“{f.note && <>: {f.note}</>}</span>
+                  {f.removable && !f.doubtful && <button type="button" className="btn secondary notice-action" aria-label={`Eintrag entfernen: ${f.label}`} disabled={removing} onClick={() => void removeEntry(f)}>Eintrag entfernen</button>}
+                  {f.doubtful && (
+                    <details>
+                      <summary>Alles angeschlossen und trotzdem weg?</summary>
+                      <button type="button" className="btn secondary mt-2" aria-label={`Die Datei ist endgültig verloren: ${f.label}`} disabled={removing} onClick={() => void removeEntry(f)}>Die Datei ist endgültig verloren</button>
+                    </details>
+                  )}
+                </li>
+              ))}
+              {moreMissingText(backup.missing) && <li>{moreMissingText(backup.missing)}</li>}
+            </ul>
+          </NoticeBox>
+        )}
         {/* Wo die Daten liegen und was nach außen geht, unter den Knöpfen (#991, Schritt 7: die Einleitung ist eine Zeile) */}
         <p className="muted">
           {folder && <>Ihre Daten liegen im Datenordner von Mietfuchs: <code>{folder}</code>. </>}

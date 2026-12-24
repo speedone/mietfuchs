@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { ageText, backupReminderText, calendarDaysSince, lastBackupLine, recheckUntilChanged } from './backupView'
+import { ageText, backupReminderText, calendarDaysSince, lastBackupLine, recheckUntilChanged, removeEntryQuestion } from './backupView'
 
 // Ortszeit, wie die Oberfläche das Datum bildet
 const local = (y: number, m: number, d: number, h = 12, min = 0): Date => new Date(y, m - 1, d, h, min)
@@ -52,6 +52,10 @@ test('nach dem Klick fragt die Karte in wachsendem Abstand nach, bis sich der Ze
   expect(changed?.lastDownloadAt).toBe('neu')
   expect(asked).toBe(3)
   expect(waited.length).toBe(3)
+  // ein neuer Abbruch ist auch eine Antwort, ein schon bekannter nicht
+  const failure = { at: 'jetzt', file: 'a.pdf' }
+  expect(await recheckUntilChanged(async () => ({ lastDownloadAt: 'alt', reminder: null, failure }), 'alt', { wait: async () => {} })).not.toBeNull()
+  expect(await recheckUntilChanged(async () => ({ lastDownloadAt: 'alt', reminder: null, failure }), 'alt', { wait: async () => {}, failedAt: 'jetzt' })).toBeNull()
   // ändert sich nie: Schluss nach der letzten Wartezeit, Abstände wachsen
   waited.length = 0
   asked = 0
@@ -68,4 +72,10 @@ test('nach dem Klick fragt die Karte in wachsendem Abstand nach, bis sich der Ze
   asked = 0
   expect(await recheckUntilChanged(async () => { asked++; return null }, null, { wait, stopped: () => true })).toBeNull()
   expect(asked).toBe(0)
+})
+
+test('Rückfrage vor „Eintrag entfernen“: beim Dokument Bezug und selbst gesetzte Aufbewahrung, solange sie läuft (#1294)', () => {
+  const doc = { store: 'dokumente' as const, file: 'v.pdf', label: 'Mietvertrag', uses: ['Müller, EG links'], removable: true, retainUntil: '2030-12-31' }
+  expect(removeEntryQuestion(doc, '2026-12-24').message).toMatch(/^Das Dokument „Mietvertrag“.*Es fehlt dann bei: Müller, EG links\. Sie wollten es bis 31\.12\.2030 aufbewahren\..*Verlauf/)
+  expect(removeEntryQuestion(doc, '2031-01-01').message).not.toMatch(/aufbewahren/)
 })
