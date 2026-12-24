@@ -975,7 +975,7 @@ test('Umstieg auf das Programmfenster (#517): /api/update nennt ihn je Betriebsa
   // Umgezogen (Vermerk im Datenordner): nur noch zum Ansehen, also keine Karte. Unter Linux ist der Wert ohnehin null;
   // die Bedingung selbst prüft update.test.ts, hier geht es um die Verbindung zum Vermerk auf Windows und macOS.
   const github = await fakeGitHub()
-  const movedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-umgezogen-'))
+  const movedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-vermerk-'))
   fs.writeFileSync(path.join(movedDir, 'umgezogen.json'), JSON.stringify({ version: 1, movedTo: path.join(os.tmpdir(), 'neu'), at: '2026-11-02T08:00:00.000Z', appVersion: '0.15.0' }))
   const moved = await startServerBeside(github, movedDir, { NKA_UPDATE_URL: github.url, NKA_RUNTIME: 'binary' })
   try {

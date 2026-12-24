@@ -6,8 +6,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import RentIncreaseDrawer from './RentIncreaseDrawer'
 import { UIProvider } from './feedback'
+import { fixedToday } from '../testing/fixedToday'
 import type { Equipment } from '../../../shared/types.ts'
 import type { Property, RentComparableCandidate, RentComparableOffer, RentComparableUse, RentIncreaseBasis, RentIncreasePlan, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 const TENANCY: Tenancy = {
   id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', persons: 1, personHistory: [], start: '2020-01-01', end: null,

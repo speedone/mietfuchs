@@ -14,6 +14,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import type { CostItem, Equipment, Tenancy, Unit } from './types'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
+import { localDay } from '../../shared/today.ts'
 import { EMPTY_ITEM_FORM, buildCostItemBody, itemToForm, type ItemForm } from './costForm'
 import { withDeviceAgreement } from './deviceKeyForm'
 import { emptyEquipmentForm, emptySmokeAlarmsForm, equipmentFormBody, formFromEquipment, lastDoneDuties, smokeAlarmsBody } from './equipmentForm'
@@ -38,7 +39,7 @@ type Server = { base: string; stop: () => void; api: <T>(path: string, init?: Re
 const API = new URL('../../server/testing/api.ts', import.meta.url).href
 const { startServer } = (await import(/* @vite-ignore */ API)) as { startServer: () => Promise<Server> }
 
-const TODAY = new Date().toISOString().slice(0, 10)
+const TODAY = localDay(new Date())
 const PERIOD = calendarYearPeriod(2025)
 
 let s: Server

@@ -18,7 +18,7 @@ const refused = async (s: Server, method: string, route: string, body: unknown, 
   assert.equal(r.status, status, await r.clone().text())
   assert.match(await errorFrom(r), text)
 }
-const YEAR = new Date().getUTCFullYear() - 1
+const YEAR = new Date().getFullYear() - 1
 type Case = { s: Server; propertyId: string; unitId: string; tenancyId: string; claimId: string; designation: string; before: { ledger: RentLedger; tax: TaxReport } }
 // Miete bis März (März nur 400 € von 1.000 €), danach anderes Programm, Rückstand von dort 900 € zum 30.09., Kaution 3.000 €.
 async function withClaim(run: (c: Case) => Promise<void>, vat = false): Promise<void> {

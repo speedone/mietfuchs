@@ -159,7 +159,7 @@ test('Überschuss über die Jahre: je Jahr die Zahlen der Steuerseite und der Ge
     await post(`/api/payments?property=${garagen.id}`, { tenancyId: garage.id, date: '2021-06-03', amountCents: 10_000 })
 
     const data = await s.api<SurplusYears>('/api/tax/overview/years')
-    const thisYear = new Date().getUTCFullYear()
+    const thisYear = new Date().getFullYear()
     assert.equal(data.fromYear, 2020, 'ein Jahr vor der ersten Zahlung oder Kostenposition, nicht ab dem Mietverhältnis 2019')
     assert.equal(data.toYear, thisYear)
     assert.deepEqual(data.properties.map((p) => p.name), [haus.name, 'Garagenhof', 'Wohnung Lindenstraße'])

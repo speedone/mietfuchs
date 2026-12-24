@@ -7,6 +7,10 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import Zaehler from './Zaehler'
 import Kosten from './Kosten'
+import { fixedToday } from '../testing/fixedToday'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 const unit = (id: string, name: string, patch: Partial<Unit> = {}): Unit => ({ id, propertyId: 'objekt-1', name, areaM2: 20, participates: true, ...patch })
 const UNITS: Unit[] = [unit('wg', 'WG', { areaM2: 90 }), unit('z1', 'Zimmer 1', { parentUnitId: 'wg' }), unit('z2', 'Zimmer 2', { parentUnitId: 'wg' }), unit('eg', 'EG')]

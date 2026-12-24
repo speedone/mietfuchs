@@ -16,6 +16,7 @@ import { PeriodSelect } from '../components/PeriodSelect'
 import type { HistoryEntry } from '../settlementHistory'
 import { calendarPeriod, calendarYearPeriod, settlementPeriod } from '../../../shared/period.ts'
 import samplesRaw from '../testing/noticeSamples.json?raw'
+import { fixedToday } from '../testing/fixedToday'
 
 // Echte Texte der Berechnung je Code (noticeText.test.ts pflegt sie).
 const samples = JSON.parse(samplesRaw) as { code: string, text: string }[]
@@ -25,7 +26,9 @@ const sample = (code: string): string => samples.find((x) => x.code === code)?.t
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
 
-const YEAR = new Date().getFullYear() - 1
+// Fester Tag: Versand und Fälligkeiten der Testdaten sollen nicht in der Zukunft liegen (#1257).
+fixedToday('2026-12-05')
+const YEAR = 2025
 const TENANCIES: Tenancy[] = [{
   id: 't1', unitId: 'u1', tenantName: 'Meier', persons: 2,
   personHistory: [{ from: '2020-01-01', persons: 1 }, { from: `${YEAR}-10-01`, persons: 2 }],
