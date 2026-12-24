@@ -1424,6 +1424,15 @@ export const PRINT_VIEWS = [
         await cost('Nicht umlagefähig', `Darlehenszinsen ${LONG_WORD}`, 98765432)
         await cost('Zuführung Erhaltungsrücklage', 'Zuführung zur Rücklage', 45678901)
       }
+      // Schritt 4: zwei Darlehen mit privatem Rest, Sondertilgung, Zuschuss und fehlendem Jahreswert, je Jahr eine zugeordnete Position
+      const q = `?property=${priced.id}`
+      const items = (await api.get(`/api/costItems${q}`)).filter((c) => c.description.startsWith('Darlehenszinsen'))
+      for (const [i, label] of [`Kaufdarlehen ${LONG_WORD}`, 'Förderdarlehen'].entries()) {
+        const loan = await api.post(`/api/loans${q}`, { label, amountCents: 900000000, paidOutOn: `${stock.YEAR - 2}-05-16`, splits: [{ validFrom: null, parts: [{ propertyId: priced.id, unitId: null, amountCents: 800000000 }] }] })
+        for (let y = stock.YEAR - 2; y <= stock.YEAR - i; y++) await api.put(`/api/loans/${loan.id}/years/${y}${q}`, { interestCents: 98765432, principalCents: 45678901 })
+        await api.post(`/api/loans/${loan.id}/repayments${q}`, { kind: i === 0 ? 'extra' : 'grant', date: `${stock.YEAR - 1}-06-30`, amountCents: 12345678 })
+        if (i === 0) for (const [n, c] of items.slice(0, 2).entries()) await api.put(`/api/costItems/${c.id}/financing${q}`, { decision: n === 0 ? 'interest' : 'other', loanId: loan.id })
+      }
       // Vor dem Übergang bezahlt: eigenes Jahr und eigene Liste
       await api.post('/api/costitems', { propertyId: priced.id, period: `${stock.YEAR - 3}-01`, category: 'Nicht umlagefähig', description: `Renovierung ${LONG_WORD}`, amountCents: 87654321, key: 'area' })
       const plain = await createHouse(api, { name: `Erbweg ${LONG_WORD}`, address: 'Erbweg 1, 12345 Musterstadt', flats: [{ ...flat, tenant: 'Jonas Petersen', rent: 64000 }] })

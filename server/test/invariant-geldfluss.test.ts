@@ -7,11 +7,15 @@
 // G3 „Kosten laut Steuerübersicht“ = `expenses.totalCents`, die Zuführung = `reserveContributionCents`.
 // G4 Keine Position doppelt oder verloren: Über alle Jahre zählt jede erfasste Position mit ihrem Betrag genau einmal; die Kosten eines
 //    Jahres sind die Summe der einzeln eingeordneten Positionen, hier unabhängig nachgerechnet.
+// G5 Zuordnungen zur Finanzierung verschieben eine Position, verlieren sie aber nie; nach Raten bleibt der Geldfluss minus Raten,
+//    Sondertilgung und andere Finanzierungskosten. Teile aller Objekte und der private Teil ergeben auf den Cent das Darlehen.
 // Startwerte über INV_FROM/INV_TO, Vorgabe 1 bis 60.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cashFlowOf } from '../src/cashFlow.ts'
 import { caretakerOffsetsAsOf } from '../src/caretaker.ts'
+import type { ItemFinancing, Loan } from '../../shared/types.ts'
+import { loanFlowsOf } from '../src/loanFlow.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { taxReportFor } from '../src/calc.ts'
@@ -22,6 +26,24 @@ const FROM = Number(process.env.INV_FROM ?? 1)
 const TO = Number(process.env.INV_TO ?? 60)
 const TODAY = '2032-12-31'
 const FINANCE = ['Darlehenszinsen Bank', 'Kreditrate', 'Tilgung Darlehen']
+
+// Zuordnungen zu einem Teil der Positionen und ein Darlehen, geteilt auf das Objekt, ein zweites und den privaten Rest
+function financing(seed: number, source: TaxSource): { loans: Loan[]; decisions: ItemFinancing[] } {
+  const rnd = makeRng(seed * 3_571 + 11)
+  const cents = (max: number): number => Math.floor(rnd() * max)
+  const parts = (): Loan['splits'][number]['parts'] => [{ propertyId: TAX_STOCK_PROPERTY, unitId: null, amountCents: 1 + cents(5_000_000) }, { propertyId: 'anderes', unitId: null, amountCents: 1 + cents(5_000_000) }]
+  const loan: Loan = {
+    id: 'l', label: 'Kauf', lender: null, iban: null, amountCents: 10_000_000 + cents(2) * 77, paidOutOn: '2020-01-01', firstPaymentOn: null, endsOn: null, note: null, terms: [], files: [],
+    splits: [{ validFrom: null, parts: parts() }, ...(rnd() < 0.5 ? [{ validFrom: `2026-0${1 + cents(9)}-15`, parts: parts() }] : [])],
+    years: Array.from({ length: 14 }, (_, i) => ({ year: 2020 + i, interestCents: cents(999_999), principalCents: cents(999_999), balanceCents: null })),
+    repayments: [{ id: 'e', kind: 'extra', date: '2026-08-01', amountCents: 1 + cents(99_999), newLoanId: null }, { id: 'g', kind: 'grant', date: '2025-08-01', amountCents: 5, newLoanId: null }],
+  }
+  const decisions = source.costItems.filter((c) => c.category === 'Nicht umlagefähig' && rnd() < 0.5).map((c): ItemFinancing => {
+    const decision = (['interest', 'other', 'none'] as const)[cents(3)] ?? 'none'
+    return { costItemId: c.id, decision, loanId: decision === 'interest' ? 'l' : null }
+  })
+  return { loans: [loan], decisions }
+}
 
 function stock(seed: number): TaxSource {
   const rnd = makeRng(seed * 6_151 + 7)
@@ -42,11 +64,13 @@ function stock(seed: number): TaxSource {
 }
 
 test('Geldfluss: Zeilen, Mietkonto, Steuerübersicht und jede Position stimmen überein', () => {
-  const seen = { financing: 0, withdrawal: 0, private: 0, reserve: 0, beforePurchase: 0, costsBeforePurchase: 0, acquirer: 0, offsetBefore: 0, refunds: 0, yearBefore: 0 }
+  const seen = { financing: 0, withdrawal: 0, private: 0, reserve: 0, beforePurchase: 0, costsBeforePurchase: 0, acquirer: 0, loanInterest: 0, loanOther: 0, offsetBefore: 0, refunds: 0, yearBefore: 0 }
   for (let seed = FROM; seed <= TO; seed++) {
     const source = stock(seed)
     const bought = (source.properties?.[0] as { ownershipTransferOn?: string } | undefined)?.ownershipTransferOn
-    const { years } = cashFlowOf({ source, propertyId: TAX_STOCK_PROPERTY, today: TODAY, reportOf: (y) => taxReportFor(source, TAX_STOCK_PROPERTY, y, undefined, { asOf: TODAY }) })
+    const { loans, decisions } = seed % 3 === 0 ? { loans: [], decisions: [] } : financing(seed, source)
+    const decisionOf = new Map(decisions.map((d) => [d.costItemId, d.decision]))
+    const { years } = cashFlowOf({ source, propertyId: TAX_STOCK_PROPERTY, today: TODAY, loans, decisions, reportOf: (y) => taxReportFor(source, TAX_STOCK_PROPERTY, y, undefined, { asOf: TODAY }) })
     let counted = 0
     for (const y of years) {
       const at = `Startwert ${seed}, ${y.year}`
@@ -71,11 +95,23 @@ test('Geldfluss: Zeilen, Mietkonto, Steuerübersicht und jede Position stimmen �
       assert.equal((y.beforePurchase ?? []).reduce((a, i) => a + i.cents, 0) + derived + l.costsBeforePurchase, 0, `${at}: jede Position vor dem Übergang genannt`)
       const byItem = r.expenses.items.reduce((a, i) => {
         const c = source.costItems.find((x) => x.id === i.costItemId)
-        const out = i.category === 'Entnahme Erhaltungsrücklage' || beforeYear || (c?.paidOn != null && bought !== undefined && c.paidOn < bought) || FINANCE.some((f) => i.description.startsWith(f))
+        const decision = decisionOf.get(i.costItemId)
+        const out = i.category === 'Entnahme Erhaltungsrücklage' || decision === 'interest' || decision === 'other' || beforeYear || (c?.paidOn != null && bought !== undefined && c.paidOn < bought) || (decision === undefined && FINANCE.some((f) => i.description.startsWith(f)))
         return a + (out ? 0 : i.amountCents - i.privateCents)
       }, 0)
       const reservePrivate = beforeYear ? l.reserve : r.totalAreaM2 > 0 ? Math.round((l.reserve * r.selfUsedAreaM2) / r.totalAreaM2) : 0
       assert.equal(costsOf(l), byItem + l.reserve - reservePrivate, `${at}: Kosten je Position`)
+      assert.equal((y.decided ?? []).reduce((a, d) => a + d.cents, 0) + l.loanInterest + l.loanOther, 0, `${at}: jede zugeordnete Position genannt`)
+      const row = cashRows([{ name: 'A', years: [y] }])[0]
+      const rate = loans[0]?.years.find((x) => x.year === y.year)
+      const paid = loans[0]?.repayments.filter((x) => x.kind === 'extra' && x.date.startsWith(`${y.year}-`)).reduce((a, x) => a + x.amountCents, 0) ?? 0
+      const here = y.loans?.[0]
+      const there = loanFlowsOf(loans, 'anderes', y.year)[0]
+      if (rate) {
+        assert.equal([here, there].reduce((a, f) => a + (f?.interestCents ?? 0) + (f?.principalCents ?? 0) + (f?.extraCents ?? 0), 0) + (here?.restCents ?? 0), (rate.interestCents ?? 0) + (rate.principalCents ?? 0) + paid, `${at}: Teile und Rest ergeben die Rate`)
+        assert.equal(here?.restCents, there?.restCents, at)
+      }
+      if (y.gap === undefined) assert.equal(row?.after?.leftCents, flowOf(l) - (here?.interestCents ?? 0) - (here?.principalCents ?? 0) - (here?.extraCents ?? 0) + l.loanOther, `${at}: nach Raten`)
       counted += l.taxCosts + l.reserve - (r.operatingPowerBalanceCents ?? 0)
     }
     // Die Ausgleichszeile beim Betriebsstrom ist keine erfasste Position

@@ -74,7 +74,8 @@ export type JumpTarget =
   | { kind: 'payment'; id: string }
   | { kind: 'equipment'; id: string }
   // Ein Darlehen aus der globalen Suche (#1148): sein Fenster „Jahreswerte und Dokumente“ in den Stammdaten
-  | { kind: 'loan'; id: string }
+  // `year` (#1148): öffnet gleich die Eingabe dieses Jahres, etwa aus dem Bericht für fehlende Jahreswerte
+  | { kind: 'loan'; id: string; year?: number }
   // Ein Dienstleister (#901) mit seinem Fenster, Reiter „Dienstleister“
   | { kind: 'contractor'; id: string }
   // Ein Fenster zum Ansehen auf der Zielseite (#1099), wie es ihr eigener Knopf öffnet

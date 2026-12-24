@@ -16,7 +16,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { SavedReportView, LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatConfirmation, AiSettings, AiSlot, Co2Refund, Co2Statement, DegreeDayValue, FrozenFuelCarry, FuelDelivery, FuelDeliveryPart, Co2TenantRelief, CostItem, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingPlantUnit, HeatingPrepaymentOverride, InterimGap, MonthlyInfoRow, SelfSpanRange, SeparateSpan, PeriodKey, PeriodRules, Meter, MeterRest, MeterRestTarget, Payment, PersonEntry, PrepaymentEntry, Reading, RentEntry, RentIncrease, RentIndexValue, StoredDocument, DocumentFolder, Equipment, EquipmentDutySetting, CustomReminder, Work, Damage, Loan, LoanFile, LoanPart, LoanRepayment, LoanSplit, LoanTerm, LoanYear, Settings, Tenancy, Unit, UnitKindChange, UsageChange, ExternalBasis, UploadInfo, StoredAssessment, StoredAssessmentLine } from '../../shared/types.ts'
+import type { SavedReportView, LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatConfirmation, AiSettings, AiSlot, Co2Refund, Co2Statement, DegreeDayValue, FrozenFuelCarry, FuelDelivery, FuelDeliveryPart, Co2TenantRelief, CostItem, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingPlantUnit, HeatingPrepaymentOverride, InterimGap, MonthlyInfoRow, SelfSpanRange, SeparateSpan, PeriodKey, PeriodRules, Meter, MeterRest, MeterRestTarget, Payment, PersonEntry, PrepaymentEntry, Reading, RentEntry, RentIncrease, RentIndexValue, StoredDocument, DocumentFolder, Equipment, EquipmentDutySetting, CustomReminder, Work, Damage, Loan, LoanFile, LoanPart, ItemFinancing, LoanRepayment, LoanSplit, LoanTerm, LoanYear, Settings, Tenancy, Unit, UnitKindChange, UsageChange, ExternalBasis, UploadInfo, StoredAssessment, StoredAssessmentLine } from '../../shared/types.ts'
 import type { ClosedSettlement } from '../src/store.ts'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
 import * as schema from '../src/db/schema.ts'
@@ -121,6 +121,7 @@ type _LoanParts = Assert<Matches<Omit<typeof schema.loanParts.$inferSelect, 'id'
 type _LoanTerms = Assert<Matches<Omit<typeof schema.loanTerms.$inferSelect, 'id' | 'loanId'>, LoanTerm>>
 type _LoanYears = Assert<Matches<Omit<typeof schema.loanYears.$inferSelect, 'loanId'>, LoanYear>>
 type _LoanRepayments = Assert<Matches<Omit<typeof schema.loanRepayments.$inferSelect, 'loanId'>, LoanRepayment>>
+type _ItemFinancing = Assert<Matches<typeof schema.costItemFinancing.$inferSelect, ItemFinancing>>
 type _LoanFiles = Assert<Matches<Omit<typeof schema.loanFiles.$inferSelect, 'loanId'>, Omit<LoanFile, 'originalName' | 'inUse'>>>
 
 // `prepaymentOverrides` ist im Modell `Record<string, number>`, Zeitraum auf Betrag (#208). In der
@@ -357,6 +358,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'cost_item_commercial_share',
       'cost_item_contract',
       'cost_item_device',
+      'cost_item_financing',
       'cost_item_key_agreed',
       'cost_item_meter_rest',
       'cost_item_meter_rest_behind',

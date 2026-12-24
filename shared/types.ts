@@ -3727,6 +3727,12 @@ export type LoanYear = { year: number; interestCents: number | null; principalCe
 export type LoanRepaymentKind = 'extra' | 'grant' | 'payoff'
 // `newLoanId`: das neue Darlehen, nur bei einer Ablösung und auch dort freiwillig.
 export type LoanRepayment = { id: string; kind: LoanRepaymentKind; date: string; amountCents: number; newLoanId: string | null }
+// Was eine Kostenposition mit der Finanzierung zu tun hat (#1148, Schritt 4), nur für den Bericht „Rendite und Geldfluss“:
+// `interest` enthält die Zinsen dieses Darlehens (gezählt wird der Jahreswert der Bank), `other` sind andere Kosten der
+// Finanzierung, `none` sind gewöhnliche Kosten. Ohne Zuordnung entscheidet die Beschreibung (`looksLikeFinancing`).
+// Steht nicht an `CostItem`: Steuer, Abrechnung und Mietkonto lesen es nicht.
+export type FinancingDecision = 'interest' | 'other' | 'none'
+export type ItemFinancing = { costItemId: string; decision: FinancingDecision; loanId: string | null }
 // Ein Beleg aus `uploads/` am Darlehen: mit Jahr der Jahresauszug, ohne Jahr etwa der Vertrag. Derselbe Beleg darf an einer
 // Kostenposition oder einem weiteren Darlehen hängen (`inUse`, nur beim Lesen); dann bleibt er, wenn er hier entfernt wird.
 export type LoanFile = { file: string; year: number | null; originalName: string; inUse: boolean }

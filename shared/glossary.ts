@@ -2521,7 +2521,7 @@ export const GLOSSARY = {
     example: 'Kaltmiete 26.400 €, nicht umlegbare Kosten 3.600 €, Kaufpreis 400.000 € und Kaufnebenkosten 40.000 €: 22.800 ÷ 440.000 ergibt 5,18 %.',
     needed: 'Im Bericht „Rendite und Geldfluss“, sobald beim Objekt unter „Kauf“ Kaufpreis und Kaufnebenkosten stehen. Gab es keine Kaufnebenkosten, tragen Sie 0 ein.',
     more: [
-      { heading: 'Welche Kosten zählen', text: 'Ihre Positionen der Kostenart „Nicht umlagefähig“ und die Zuführung zur Erhaltungsrücklage, bei Eigennutzung nur für den vermieteten Teil. Die Zuführung teilt Mietfuchs dabei nach der Fläche auf, auch wenn sie allein die vermietete Wohnung betrifft. Eine Reparatur, die die Gemeinschaft aus der Rücklage bezahlt, zählt nicht noch einmal. Zinsen und Tilgung gehören nicht hinein; Mietfuchs erkennt sie nur an der Beschreibung der Position. Vermieten Sie mit Umsatzsteuer, ist die Vorsteuer, die Sie abziehen können, nicht mitgezählt. Steht eine Einheit das ganze Jahr leer, gilt dafür die letzte Vermietung weiter: Die Vorsteuer bleibt nur abziehbar, wenn Sie wieder mit Umsatzsteuer vermieten wollen und das belegen können.' },
+      { heading: 'Welche Kosten zählen', text: 'Ihre Positionen der Kostenart „Nicht umlagefähig“ und die Zuführung zur Erhaltungsrücklage, bei Eigennutzung nur für den vermieteten Teil. Die Zuführung teilt Mietfuchs dabei nach der Fläche auf, auch wenn sie allein die vermietete Wohnung betrifft. Eine Reparatur, die die Gemeinschaft aus der Rücklage bezahlt, zählt nicht noch einmal. Zinsen und Tilgung gehören nicht hinein; Mietfuchs lässt weg, was Sie der Finanzierung zuordnen oder was der Beschreibung nach dazugehört. Vermieten Sie mit Umsatzsteuer, ist die Vorsteuer, die Sie abziehen können, nicht mitgezählt. Steht eine Einheit das ganze Jahr leer, gilt dafür die letzte Vermietung weiter: Die Vorsteuer bleibt nur abziehbar, wenn Sie wieder mit Umsatzsteuer vermieten wollen und das belegen können.' },
       { heading: 'Wann ein Strich steht', text: 'Im laufenden Jahr, weil die Kosten noch nicht vollständig sind, in Jahren ohne eine einzige erfasste Zahlung oder Kostenposition und bei Mieten, die Betriebskosten enthalten: Diese wären sonst nirgends abgezogen. Decken Pauschalen die Betriebskosten nicht, ist der Fehlbetrag nicht abgezogen, der Bericht weist darauf hin.' },
       { heading: 'Vergleichen', text: 'Fragen Sie bei Angeboten und Rechnern, welche Kosten abgezogen und ob die Kaufnebenkosten mitgezählt sind, denn das ist nicht einheitlich.' },
     ],
@@ -2529,14 +2529,27 @@ export const GLOSSARY = {
   cashFlow: {
     topic: 'operation',
     title: 'Geldfluss',
-    short: 'Was in einem Kalenderjahr mit einem Objekt an Geld eingegangen ist, abzüglich dessen, was Sie dafür bezahlt haben. Mietfuchs zeigt ihn vor Finanzierung und vor Einkommensteuer; Zinsen, Tilgung und Steuer gehen also noch ab. Auch Cashflow genannt.',
+    short: 'Was in einem Kalenderjahr mit einem Objekt an Geld eingegangen ist, abzüglich dessen, was Sie dafür bezahlt haben. Mietfuchs zeigt ihn vor Finanzierung und, mit eingetragenem Darlehen, nach Raten, beide vor Einkommensteuer. Auch Cashflow genannt.',
     example: 'Im Jahr gehen 26.400 € Miete ein, für Reparaturen zahlen Sie 3.600 €: Der Geldfluss vor Finanzierung beträgt 22.800 €. Zahlen Sie der Bank 15.000 € Zinsen und Tilgung, bleiben davon 7.800 € vor Einkommensteuer.',
     needed: 'Im Bericht „Rendite und Geldfluss“. Er nimmt die Zahlungen aus dem Mietkonto und die Kosten der Steuerübersicht; jede Abweichung steht dort als eigene Zeile.',
     more: [
       { heading: 'Unterschied zum steuerlichen Überschuss', text: 'Die Steuer verteilt größeren Erhaltungsaufwand auf Wunsch auf mehrere Jahre, zählt Zahlungen um den Jahreswechsel zum Teil im anderen Jahr (Zehn-Tage-Regel), zieht Abschreibung und Schuldzinsen ab und die Zuführung zur Erhaltungsrücklage nicht. Der Geldfluss zählt alles im Jahr der Zahlung, ohne Abschreibung, und die Zuführung sofort. Beide Zahlen können deshalb weit auseinanderliegen.' },
-      { heading: 'Vermutlich Finanzierung', text: 'Haben Sie Zinsen oder Raten als Kostenposition erfasst, nimmt der Bericht sie heraus und nennt jede mit ihrem Betrag. Er erkennt sie nur an der Beschreibung.' },
+      { heading: 'Vermutlich Finanzierung', text: 'Haben Sie Zinsen oder Raten als Kostenposition erfasst, nimmt der Bericht sie heraus und nennt jede mit ihrem Betrag. Solange Sie nichts zuordnen, erkennt er sie nur an der Beschreibung. Mit „Zuordnen“ sagen Sie, ob die Position die Zinsen eines Darlehens enthält, andere Finanzierungskosten sind oder keine Finanzierung.' },
       { heading: 'Was nicht zählt', text: 'Kaufpreis und Kaufnebenkosten. Kautionen, denn sie gehören dem Mieter, und Miete, die wegen Leerstand gar nicht einging. Behalten Sie einen Teil der Kaution ein und verrechnen ihn mit einer Forderung, zählt er in diesem Jahr als Einnahme.' },
       { heading: 'Eigennutzung, Kauf und Verkauf', text: 'Bewohnen Sie einen Teil selbst, steht Ihr privater Anteil an den Kosten in einer eigenen Zeile und zählt nicht mit. Was vor dem Übergang beim Kauf floss oder nach dem Verkauf als Miete des Erwerbers bei Ihnen einging, ebenso. Positionen, die vor dem Übergang bezahlt sind, nennt der Bericht einzeln: Haben Sie selbst gezahlt, etwa eine Renovierung vor dem Einzug, geht der Betrag zusätzlich ab.' },
+    ],
+  },
+  cashFlowAfterRates: {
+    topic: 'operation',
+    title: 'Geldfluss nach Raten',
+    short: 'Was vom Geldfluss eines Jahres bleibt, nachdem die Bank Zinsen und Tilgung bekommen hat, vor Einkommensteuer.',
+    example: 'Geldfluss vor Finanzierung 22.800,00 €. Zwei Darlehen kosten zusammen 13.071,16 € Zinsen und 8.795,30 € Tilgung, also 21.866,46 €: Es bleiben 933,54 €, die Raten sind zu 104 % gedeckt.',
+    needed: 'Im Bericht „Rendite und Geldfluss“, sobald in den Stammdaten ein Darlehen mit seinen Jahreswerten steht. Fehlt ein Jahreswert, steht dort ein Strich und der Name des Darlehens.',
+    more: [
+      { heading: 'Zinsen zählen einmal', text: 'Für die Steuer stehen die Zinsen als Kostenposition da, beim Darlehen als Jahreswert der Bank. Ordnen Sie die Position dem Darlehen zu, zählt im Bericht nur der Wert der Bank. Weichen beide voneinander ab, nennt der Bericht beide Beträge.' },
+      { heading: 'Sondertilgung, Zuschuss, Ablösung', text: 'Eine Sondertilgung ist Ihr Geld und geht ab. Ein Tilgungszuschuss mindert nur die Schuld, und eine Ablösung bezahlt das neue Darlehen; beide nennt der Bericht, ohne sie abzuziehen. Eine Vorfälligkeitsentschädigung zählt zu den anderen Finanzierungskosten.' },
+      { heading: 'Deckung der Raten', text: 'Der Geldfluss vor Finanzierung geteilt durch Zinsen und Tilgung. Unter 100 % reicht er für die Raten nicht. Sondertilgungen und andere Finanzierungskosten zählen dabei nicht mit.' },
+      { heading: 'Mehrere Häuser oder ein privater Teil', text: 'Bezahlt ein Darlehen mehrere Häuser, zählt bei jedem sein Anteil. Was privat oder nicht zugeordnet ist, steht in einer eigenen Zeile und zählt nicht mit. Bewohnen Sie einen Teil des Hauses selbst, gehört er in die Aufteilung des Darlehens, denn Mietfuchs kürzt Zinsen und Tilgung nicht von sich aus.' },
     ],
   },
   purchaseCosts: {
@@ -2591,7 +2604,7 @@ export const GLOSSARY = {
       { heading: 'Ansicht speichern', text: 'Eine Auswahl, die Sie öfter brauchen, merken Sie sich im Bericht mit „Ansicht speichern“ unter einem eigenen Namen. Sie steht dann oben auf der Seite „Berichte“ und im Backup. Gemerkt wird nur die Auswahl: Beim Öffnen rechnet der Bericht mit den Daten, die dann erfasst sind, wahlweise für das Jahr der Seitenleiste oder immer für dasselbe. Ihre eigene Auswahl in den Berichten bleibt davon unberührt: Verlassen Sie die Ansicht mit „← Alle Berichte“, gilt sie wieder wie vorher.' },
       { heading: 'Verbrauch je Wohnung', text: 'Zeigt Wasser, Wärme und Strom aus Ihren Ablesungen neben dem Zeitraum davor, mit denselben Zahlen wie die Seite „Zähler“ und die Abrechnung. Fehlen Ablesungen, steht dort, welche; hochgerechnet wird nichts, und ohne zwei ganz gemessene Zeiträume gibt es keine Veränderung.' },
       { heading: 'Offene Posten, Mieteinnahmen und Überschuss', text: '„Offene Posten“ zeigt, was Mieter heute schulden, gleich woraus. „Mieteinnahmen“ zeigt je Monat oder Jahr, was laut Mietkonto vereinbart und gezahlt ist. Für die Steuer gilt „Überschuss je Objekt über die Jahre“, denn dort zählen auch andere Einnahmen und in der Regel der Tag, an dem das Geld einging.' },
-      { heading: 'Rendite und Geldfluss', text: 'Zeigt je Kalenderjahr die vereinbarte Kaltmiete und, wenn beim Objekt unter „Kauf“ ein Kaufpreis steht, die Mietrendite vor und nach Kosten. Ohne Kaufpreis steht dort ein Strich. Darunter stehen Einnahmen, Kosten und der Geldfluss vor Finanzierung, mehrere Jahre nebeneinander.' },
+      { heading: 'Rendite und Geldfluss', text: 'Zeigt je Kalenderjahr die vereinbarte Kaltmiete und, wenn beim Objekt unter „Kauf“ ein Kaufpreis steht, die Mietrendite vor und nach Kosten. Ohne Kaufpreis steht dort ein Strich. Darunter stehen Einnahmen, Kosten und der Geldfluss vor Finanzierung, mehrere Jahre nebeneinander, mit eingetragenem Darlehen auch der Geldfluss nach Raten.' },
     ],
   },
 } satisfies Record<string, Term>

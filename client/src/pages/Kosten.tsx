@@ -105,6 +105,9 @@ import { spreadPartsRefusal } from '../../../shared/spread.ts'
 import { sourceLabels } from '../costSource'
 import { alreadyCarried, carryKeyDetails, carryOverBody, carryOverForm, carryOverRows, withCarryAmount, type CarryRow } from '../carryOver'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
+import { financingText, showsFinancing } from '../financingForm'
+import FinancingDrawer from '../components/FinancingDrawer'
+import type { ItemFinancing, Loan } from '../../../shared/types.ts'
 import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { useEvaluationQueue } from '../evaluationQueue'
@@ -461,16 +464,27 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   useOpenForm(carry?.some((r) => r.amount.trim() !== '') ?? false)
   // Ob die Positionen dieses Objekts da sind: Erst dann schlägt das Formular aus dem Beleg den gemerkten Schlüssel vor.
   const [itemsLoaded, setItemsLoaded] = useState(false)
+  const [financing, setFinancing] = useState<{ saved: ItemFinancing[]; loans: Loan[] }>({ saved: [], loans: [] })
+  const [assigning, setAssigning] = useState<string | null>(null)
+  const loadFinancing = useCallback(async (signal?: AbortSignal) => {
+    if (!propertyId) return
+    try {
+      const [saved, loans] = await Promise.all([api<ItemFinancing[]>(withProperty('/api/item-financing', propertyId), { signal }), api<Loan[]>(withProperty('/api/loans', propertyId), { signal })])
+      if (!signal?.aborted) setFinancing({ saved, loans })
+    } catch { if (!signal?.aborted) setFinancing({ saved: [], loans: [] }) }
+  }, [propertyId])
   // Der Abruf der Seite (#758, useLoad): die Positionen; die Zähler laufen daneben und melden sich über `meterData`.
   const loadPage = useCallback((signal: AbortSignal) => {
     api<Meter[]>(withProperty('/api/meters', propertyId), { signal }).then((m) => { if (!signal.aborted) { setMeters(m); setMeterData('ok') } }, () => { if (!signal.aborted) setMeterData('failed') })
     api<Equipment[]>(withProperty('/api/equipment', propertyId), { signal }).then((e) => { if (!signal.aborted) setEquipment(e) }, () => { if (!signal.aborted) setEquipment([]) })
+    // Zuordnung zur Finanzierung (#1148); scheitert es, fehlt nur ihr Abschnitt im Fenster
+    void loadFinancing(signal)
     return api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }).then(
       (list) => { if (signal.aborted) return; setItems(list); setItemsFailed(false); if (propertyId) setItemsLoaded(true) },
       (e: unknown) => { if (!signal.aborted) setItemsFailed(true); throw e },
     )
     // Neu laden, wenn das Objekt wechselt (#92).
-  }, [propertyId])
+  }, [propertyId, loadFinancing])
   // `load` nach dem Speichern ist derselbe Abruf noch einmal (der letzte zählt, useLoad)
   const { state: loadState, retry: retryLoad, reload: load } = useLoad(loadPage)
   // Ist die Abrechnung des Jahres abgeschlossen (#142)? Das sagt `ClosedStandNote` über der Liste (#762).
@@ -2038,6 +2052,16 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                 </>
               )}
             </div>
+            {/* Zuordnung zur Finanzierung (#1148), nur an einer gespeicherten Position und nur, wo ein Darlehen im Spiel ist */}
+            {storedItem && showsFinancing(storedItem, financing.saved.find((f) => f.costItemId === storedItem.id) ?? null, financing.loans.length > 0) && (
+              <div className="field-group">
+                <div className="field-group-label">Finanzierung (für den Bericht „Rendite und Geldfluss“)</div>
+                <div className="row center">
+                  <span>{financingText(financing.saved.find((f) => f.costItemId === storedItem.id) ?? null, storedItem, financing.loans)}</span>
+                  <button type="button" className="btn small secondary" onClick={() => setAssigning(storedItem.id)}>{financing.saved.some((f) => f.costItemId === storedItem.id) ? 'Zuordnung ändern' : 'Zuordnen'}</button>
+                </div>
+              </div>
+            )}
             {/* Durchsicht #703, S2: kein `maxLength`, das eingefügten Text still kürzte; Zähler nahe der Grenze, darüber der Satz am Feld */}
             <Field label="Notiz" hint={<>{COST_NOTE_HINT}{noteCount !== null && <> <span>{noteCount}</span></>}</>} {...formErrors.field('note')}
               error={formErrors.field('note').error ?? costNoteProblems(form.note, storedItem?.note)[0]?.short}>
@@ -2046,6 +2070,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           </div>
         </Drawer>
       )}
+      {assigning !== null && propertyId && <FinancingDrawer key={assigning} propertyId={propertyId} itemId={assigning} offerReceipt={false} onClose={() => setAssigning(null)} onSaved={() => { setAssigning(null); void loadFinancing() }} />}
     </>
   )
 }
