@@ -161,6 +161,7 @@ function fromTaxSeed(seed: number): NeutralResult {
     rentIncreases: [],
     costPeriods: new Set(source.costItems.map((c) => c.period)),
     costItems: source.costItems,
+    booksFuel: () => false,
     closed: [],
     meters: [],
     readings: [],

@@ -21,12 +21,13 @@
 // nie gemerkt, wie bei `onStock`.
 
 import type { BillingPeriod, Property, RentLedger, Tenancy, TaxReport, Unit, UnitConsumptionReport } from '../../shared/types.ts'
-import { calendarYearPeriod } from '../../shared/period.ts'
-import { computeSettlement, consumptionOverview, rentLedger, taxReportFor, type ComputedSettlement } from './calc.ts'
+import { settledSeparately } from '../../shared/heatingPeriod.ts'
+import { calendarYearPeriod, periodContaining, rulesOf } from '../../shared/period.ts'
+import { booksFuel, computeSettlement, consumptionOverview, rentLedger, taxReportFor, type ComputedSettlement } from './calc.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
 import { laterPrepayments } from './laterPrepayments.ts'
 import { claimTargetOf } from '../../shared/claims.ts'
-import { narrowToProperty, snapshotFor } from './snapshot.ts'
+import { heatingSnapshotFor, narrowToProperty, snapshotFor, wayOf } from './snapshot.ts'
 import { onStock } from './stockMemo.ts'
 import { unitConsumption } from './unitConsumption.ts'
 import { UNOPENED } from './db/standText.ts'
@@ -157,6 +158,17 @@ export function settlementOfStock(stock: SliceSource, propertyId: string, period
 
 export function consumptionOfStock(stock: SliceSource, propertyId: string, period: BillingPeriod, day: string): ReturnType<typeof consumptionOverview> {
   return onProperty(stock, propertyId, `consumption:${period.from}:${period.to}:${day}`, (slice) => consumptionOverview(snapshotFor(slice, propertyId, period), { asOf: day }))
+}
+
+// #1255: Bucht die Abrechnung, in die die Heizperiode H der Anlage gehört, Brennstoff ohne eigene Position (`booksFuel`)?
+export function booksFuelOfStock(stock: SliceSource, propertyId: string, plantId: string, h: BillingPeriod): boolean {
+  return onProperty(stock, propertyId, `books-fuel:${plantId}:${h.from}:${h.to}`, (slice) => {
+    const plant = (slice.heatingPlants ?? []).find((p) => p.id === plantId && p.propertyId === propertyId)
+    if (!plant) return false
+    const rules = rulesOf(slice.properties?.find((p) => p.id === propertyId))
+    const snapshot = settledSeparately(wayOf(plant), rules, h) ? heatingSnapshotFor(slice, propertyId, plantId, h) : snapshotFor(slice, propertyId, periodContaining(rules, h.to))
+    return snapshot !== null && booksFuel(snapshot, plantId, h)
+  })
 }
 
 // #1147: Verbrauch je Wohnung im Zeitraum und im Zeitraum davor
