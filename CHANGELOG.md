@@ -11,6 +11,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Berichte rücken beim Laden nicht mehr. Bisher verschob sich der Inhalt, sobald „Drucken und CSV gehen, sobald alles geladen
   ist“ kam oder verschwand, und ein Klick auf ein Häkchen ging in diesem Moment ins Leere
   ([#1273](https://github.com/speedone/mietfuchs/issues/1273)).
+- Knöpfe in einer schmalen Tabellenzelle, etwa am Handy bei den Zählern, stehen umgebrochen mit Abstand übereinander statt sich
+  zu berühren ([#1274](https://github.com/speedone/mietfuchs/issues/1274)).
 
 ## [0.29.0] – 2026-12-24
 

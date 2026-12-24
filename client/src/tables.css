@@ -53,6 +53,13 @@ th.num .th-sort { flex-direction: row-reverse; }
 .table-range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .table-range-side { display: inline-flex; align-items: center; gap: var(--space-1); }
 .table-range-side input { width: 6rem; }
+/* Mehrere Knöpfe in einer Zelle (#1274): Brechen sie um, liegt --space-2 zwischen den Zeilen. Passen sie nebeneinander, bleibt die
+   Zeile so hoch wie vorher, denn der Abstand über der ersten geht vom Rand der Zelle ab (10px aus index.css). Ebenso, wenn je
+   Absatz ein Knopf steht. */
+@media screen {
+  td:has(> .btn ~ .btn) { padding-top: calc(10px - var(--space-2)); }
+  td:has(> .btn ~ .btn) > .btn, td > :has(> .btn) + :has(> .btn) { margin-top: var(--space-2); }
+}
 /* Die Kopfzeile einer Gruppe als Überschrift der Zeilen darunter (`groupedRows`), gestaltet wie die der Belege in Kosten */
 tbody tr.group-head > th { font-size: inherit; font-weight: var(--weight-strong); background: var(--hover); color: var(--text); border-bottom: 1px solid var(--control-border); padding: var(--space-3); }
 /* Eine Zahlenspalte, deren Zelle auch Worte trägt, bricht um; Beträge hält `.nowrap` zusammen (#1144: „Ergebnis“ lag am Schirm außerhalb des Bildes) */
@@ -73,6 +80,8 @@ tr:has(> td.num.wraps) > th[scope="row"], .report-rows th[scope="row"] { vertica
   table.stacked > thead .th-sort { visibility: hidden; }
   /* Neben Blöcken schrumpfte die Beschriftung auf ihr längstes Wort (#1144) */
   table.stacked > caption { display: block; }
+  /* Dort hat die Zelle keinen Rand, von dem der Abstand über den Knöpfen abgeht (#1274) */
+  table.stacked > * > tr > td:has(> .btn ~ .btn) { margin-top: calc(-1 * var(--space-2)); }
   /* Eine Zeile aus lauter Strichen (Objekt ohne Abrechnung): Name und ein Strich statt sechs beschrifteter Striche */
   table.stacked > tbody > tr.no-values > td:nth-child(n + 3) { display: none; }
   table.stacked > tbody > tr.no-values > td:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; }
