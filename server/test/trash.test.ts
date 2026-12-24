@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DESIGN_DIR_NAME } from '../src/letterDesign.ts'
 import { DOCUMENTS_DIR_NAME } from '../src/documents.ts'
-import { cleanTrash, FILE_STORES, moveFile, moveToTrash, restoreFromTrash, trashDir, type FileOps } from '../src/trash.ts'
+import { cleanTrash, danglingLinkToTrash, FILE_STORES, moveFile, moveToTrash, restoreFromTrash, trashDir, type FileOps } from '../src/trash.ts'
 import { FILE_COLUMNS } from '../src/db/fileRefs.ts'
 import { CONSENT_COLUMNS } from '../src/db/revert.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
@@ -169,6 +169,22 @@ test('Wächter: Spalten mit Dateinamen und Zustimmungen stehen an ihrer Stelle',
     for (const [t, { key }] of Object.entries(CONSENT_COLUMNS)) assert.ok(opened.journalSchema.get(t)?.key.includes(key), `${t}.${key} ist kein Schlüssel`)
   } finally {
     opened.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Papierkorb: Nach dem Austragen geht nur ein Verweis ins Leere hinein, keine zurückgekehrte Datei (#1294)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-verweis-'))
+  try {
+    const uploads = path.join(dir, 'uploads')
+    fs.mkdirSync(uploads)
+    fs.writeFileSync(path.join(uploads, 'da.pdf'), 'x')
+    fs.symlinkSync('da.pdf', path.join(uploads, 'wieder-da.pdf'))
+    fs.symlinkSync('fehlt.pdf', path.join(uploads, 'leer.pdf'))
+    for (const name of ['da.pdf', 'wieder-da.pdf', 'leer.pdf', 'nie.pdf']) await danglingLinkToTrash(dir, 'uploads', name)
+    assert.deepEqual(fs.readdirSync(uploads).sort(), ['da.pdf', 'wieder-da.pdf'])
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'papierkorb', 'uploads')), ['leer.pdf'])
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })

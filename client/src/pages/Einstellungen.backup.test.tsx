@@ -24,10 +24,17 @@ afterEach(() => {
 })
 
 let reloaded: string[] = []
+let deleted: string[] = []
 function open(status: BackupStatus | null, restoreAnswer: () => Response = () => json({ ok: true })) {
   sessionStorage.setItem('mietfuchs.einstellungen.reiter', 'daten')
   reloaded = []
+  deleted = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') {
+      deleted.push(url)
+      if (status) delete status.missing
+      return json({ ok: true })
+    }
     if (url.startsWith('/api/backup/status')) return status ? json(status) : json({ error: 'Nicht gefunden' }, 404)
     if (url.startsWith('/api/restore') && init?.method === 'POST') return restoreAnswer()
     return json(url.startsWith('/healthz') ? { ok: true } : [])
@@ -57,6 +64,52 @@ test('ohne Backup sagt die Karte das; ohne Antwort des Servers steht nichts da',
   open(null)
   await screen.findByText(/Sonst verlässt nichts den Rechner/, {}, SLOW)
   expect(screen.queryByText(/kein Backup heruntergeladen|zuletzt heruntergeladen/)).toBeNull()
+})
+
+test('fehlt eine Datei im Datenordner oder brach das Backup an einer ab, nennt die Karte sie (#1294)', async () => {
+  open({ lastDownloadAt: null, reminder: 'never', missing: { count: 1, files: [{ store: 'dokumente', file: 'a.pdf', label: 'Mietvertrag', uses: [], removable: true }] }, failure: { at: '2026-12-24T08:00:00.000Z', file: 'Wasser.pdf' } })
+  await screen.findByText('Eine Datei fehlt im Backup', {}, SLOW)
+  await screen.findByText(/^Im Datenordner ist diese Datei nicht da oder nicht zu lesen/, {}, SLOW)
+  await screen.findByText('„Mietvertrag“', {}, SLOW)
+  await screen.findByText(/^Beim Lesen von „Wasser.pdf“ ist das Herunterladen abgebrochen/, {}, SLOW)
+  cleanup()
+  open({ lastDownloadAt: null, reminder: 'never' })
+  await screen.findByText(/bisher kein Backup heruntergeladen/, {}, SLOW)
+  expect(screen.queryByText(/im Backup$/)).toBeNull()
+})
+
+test('der Eintrag einer fehlenden Datei lässt sich nach einer Rückfrage entfernen, die nennt, was danach fehlt (#1294)', async () => {
+  const receipt = { store: 'uploads' as const, file: '1 müll.pdf', label: 'Müll.pdf', uses: ['Kostenposition „Müll“ (2025)', 'Darlehen „Hausbank“'], removable: true }
+  open({ lastDownloadAt: null, reminder: null, missing: { count: 7, files: [receipt, { store: 'dokumente', file: 'r.pdf', label: 'Rechnung 7', uses: [], removable: false, note: 'Aufzubewahren mindestens bis 31.12.2034.' }] } })
+  await screen.findByText('„Rechnung 7“: Aufzubewahren mindestens bis 31.12.2034.', {}, SLOW)
+  screen.getByText('und 5 weitere')
+  const buttons = screen.getAllByRole('button', { name: /^Eintrag entfernen/ })
+  expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Eintrag entfernen: Müll.pdf'])
+  fireEvent.click(buttons[0])
+  const dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  expect(dialog.textContent).toMatch(/„Müll\.pdf“.*Ohne diesen Beleg: Kostenposition „Müll“ \(2025\) und Darlehen „Hausbank“\. Die Beträge bleiben\..*Verlauf/)
+  expect(deleted).toEqual([])
+  const confirm = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Eintrag entfernen')
+  if (!confirm) throw new Error('kein Knopf „Eintrag entfernen“')
+  fireEvent.click(confirm)
+  await waitFor(() => expect(deleted).toEqual(['/api/missing-files/uploads/1%20m%C3%BCll.pdf?confirm=1']), SLOW)
+  await waitFor(() => expect(screen.queryByText(/im Backup$/)).toBeNull(), SLOW)
+})
+
+test('fehlt der halbe Ordner oder mehr, steht statt des Knopfs der Hinweis auf den Datenträger, dahinter der zweite Schritt (#1294)', async () => {
+  open({ lastDownloadAt: null, reminder: null, missing: { count: 40, folders: ['uploads'], files: [{ store: 'uploads', file: 'a.pdf', label: 'A.pdf', uses: [], removable: true, doubtful: true }] } })
+  await screen.findByText(/Im Ordner „uploads“ fehlt alles oder ein großer Teil: Vermutlich ist ein Laufwerk oder Datenträger nicht angeschlossen, oder Mietfuchs fehlen die Rechte/, {}, SLOW)
+  expect(screen.queryByRole('button', { name: /^Eintrag entfernen/ })).toBeNull()
+  const lost = screen.getByText('Die Datei ist endgültig verloren')
+  expect(lost.closest('details')?.open).toBe(false)
+  fireEvent.click(lost)
+  const dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  expect(dialog.textContent).toMatch(/Ist die Datei endgültig verloren\?.*Prüfen Sie zuerst, ob das Laufwerk/)
+  const confirm = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Eintrag entfernen')
+  if (!confirm) throw new Error('kein Knopf „Eintrag entfernen“')
+  deleted.length = 0
+  fireEvent.click(confirm)
+  await waitFor(() => expect(deleted).toEqual(['/api/missing-files/uploads/a.pdf?confirm=1&lost=1']), SLOW)
 })
 
 test('scheitert das Backup, steht die Ablehnung des Servers in der Karte: der Link lädt in einen unsichtbaren Rahmen', async () => {

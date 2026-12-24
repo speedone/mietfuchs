@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { LetterDesign, LetterDesignFile, LetterPaperNext } from '../../shared/types.ts'
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, designFileName, designFileType, isDesignFileName, parseMargins, sniffDesignFile, type DesignSlot } from '../../shared/letterDesign.ts'
+import { folderFiles, type FolderFiles } from './folderFiles.ts'
 import { moveToTrash } from './trash.ts'
 
 export const DESIGN_DIR_NAME = 'briefpapier'
@@ -143,13 +144,5 @@ export function archivedDesignProblem(name: string, head: Uint8Array): string | 
   return type === designFileType(name) ? null : `Die Datei „${name}“ im Archiv ist kein gültiges Logo oder Briefpapier und wird nicht übernommen.`
 }
 
-// Die Dateien im Ordner, für das Backup: nur Namen der eigenen Gestalt, nur Dateien.
-export function designFilesOnDisk(dataDir: string): string[] {
-  let entries: fs.Dirent[]
-  try {
-    entries = fs.readdirSync(designDir(dataDir), { withFileTypes: true })
-  } catch {
-    return []
-  }
-  return entries.filter((e) => e.isFile() && isDesignFileName(e.name)).map((e) => e.name)
-}
+// Die Dateien im Ordner, für das Backup: nur Namen der eigenen Gestalt.
+export const designFilesOnDisk = (dataDir: string): FolderFiles => folderFiles(designDir(dataDir), isDesignFileName)

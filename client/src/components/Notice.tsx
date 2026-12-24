@@ -51,7 +51,7 @@ export function NoticeBox({ level, title, context, action, children, more, fix, 
         <span className="notice-level">{NOTICE_LEVEL_LABELS[level]}<span className="sr-only">:</span></span>
         {title && <strong id={titleId}>{title}</strong>}
       </div>
-      {action && <div>{context && <span className="text-muted">{context}: </span>}{action}</div>}
+      {action && <div className="wrap-anywhere">{context && <span className="text-muted">{context}: </span>}{action}</div>}
       {children}
       {more && (
         <div className="print:block" id={moreId} hidden={!open}>{more}</div>

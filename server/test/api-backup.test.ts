@@ -12,10 +12,11 @@ import os from 'node:os'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
 import { connect } from '../src/db/client.ts'
-import type { CostItem, Meter, Unit, UploadInfo } from '../../shared/types.ts'
+import type { BackupStatus, CostItem, Meter, Unit, UploadInfo } from '../../shared/types.ts'
 import {
   type ClientSettings, type HealthReport, type Server, type UploadBody, archive, besideServer, errorFrom, errorOf, fileOf, jsonOf, listening, portOf, readStartUrl, removeDataDir, restore, serverRoot, startServer, startServerIn, startServerRaw, storedSettings, unitRowsInDatabase, waitForExit,
 } from '../testing/api.ts'
+import { dumpStock, journalOf, revert } from '../testing/revert.ts'
 import { craftZip, storedEntry, zeroEntry } from '../testing/zipCraft.ts'
 import { TLS_DIR, ensureCertificate } from '../src/tls.ts'
 import { migrateUpTo } from '../testing/migrateUpTo.ts'
@@ -316,7 +317,7 @@ test('Backup: ein Beleg, der sich nicht lesen lässt, beendet den Server nicht',
         await res.arrayBuffer().catch(() => undefined)
       } else {
         assert.equal(res.status, 500)
-        assert.match(errorOf(await jsonOf<{ error?: string }>(res)), /Beleg/)
+        assert.match(errorOf(await jsonOf<{ error?: string }>(res)), /Ordner „uploads“/)
       }
     } finally {
       fs.chmodSync(uploads, 0o755)
@@ -1110,4 +1111,365 @@ test('Backup von vor 0.22: ohne bisher vergebene Nummern beginnen sie bei 1', as
   } finally {
     s.stop()
   }
+})
+
+// ---------- Belege, die nur als Verweis im Ordner liegen (#1294) ----------
+
+test('Backup: Ein Beleg oder Dokument als Verweis kommt mit seinem Inhalt mit, was ins Leere zeigt, wird genannt', async () => {
+  await withData(async (s, { file }) => {
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+    const uploads = path.join(s.dataDir, 'uploads')
+    const outsource = (dir: string, name: string): string => {
+      const target = path.join(elsewhere, name)
+      fs.renameSync(path.join(dir, name), target)
+      fs.symlinkSync(target, path.join(dir, name))
+      return target
+    }
+    const [property] = await s.api<{ id: string }[]>('/api/properties')
+    const documents: string[] = []
+    for (const title of ['Vertrag', 'Verschollen']) {
+      const fd = new FormData()
+      fd.append('file', new Blob([Buffer.from(`%PDF-${title}`)], { type: 'application/pdf' }), `${title}.pdf`)
+      const sent = fileOf(await jsonOf<UploadBody>(await fetch(`${s.base}/api/upload`, { method: 'POST', body: fd })))
+      const filed = await fetch(`${s.base}/api/uploads/${encodeURIComponent(sent)}/as-document`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ propertyId: property.id, kind: 'mietvertrag', title, date: '2026-01-02' }) })
+      assert.ok(filed.ok, await filed.text())
+      documents.push(fs.readdirSync(path.join(s.dataDir, 'dokumente')).find((n) => n.endsWith(`${title}.pdf`)) ?? assert.fail(title))
+    }
+    outsource(uploads, file)
+    outsource(path.join(s.dataDir, 'dokumente'), documents[0])
+    assert.equal((await s.api<BackupStatus>('/api/backup/status?files=1')).missing, undefined)
+    fs.rmSync(outsource(path.join(s.dataDir, 'dokumente'), documents[1]))
+    fs.symlinkSync(path.join(elsewhere, 'gibt-es-nicht.pdf'), path.join(uploads, 'leer.pdf'))
+    fs.symlinkSync('kreis.pdf', path.join(uploads, 'kreis.pdf'))
+    // Ein Ordner ist kein Beleg, auch nicht über einen Verweis; er wird übergangen wie jeder Unterordner
+    fs.symlinkSync(elsewhere, path.join(uploads, 'ordner'))
+
+    // Mit dem Titel, nicht dem Namen in der Ablage; ohne Zeile bleibt nur der Dateiname
+    const missing = ['Verschollen', 'kreis.pdf', 'leer.pdf']
+    const shown = (await s.api<BackupStatus>('/api/backup/status?files=1')).missing
+    assert.equal(shown?.count, 3)
+    assert.deepEqual(shown?.files.map((f) => [f.label, f.removable]), [['Verschollen', true], ['kreis.pdf', false], ['leer.pdf', false]])
+    assert.match(shown?.files[1].note ?? '', /Verweis im Ordner „uploads“.*löschen Sie ihn dort/)
+    const res = await fetch(`${s.base}/api/backup`)
+    assert.equal(res.status, 200)
+    const backup = Buffer.from(await res.arrayBuffer())
+    const names = new AdmZip(backup).getEntries().map((e) => e.entryName)
+    assert.deepEqual(names.filter((n) => /^(uploads|dokumente)/.test(n)).sort(), [`dokumente/${documents[0]}`, `uploads/${file}`])
+
+    const other = await startServer()
+    try {
+      const restored = await restore(other, backup)
+      assert.equal(restored.status, 200, JSON.stringify(restored.body))
+      const arrived = path.join(other.dataDir, 'uploads', file)
+      assert.ok(fs.lstatSync(arrived).isFile())
+      assert.equal(fs.readFileSync(arrived, 'utf8'), '%PDF-Beleg')
+      assert.equal(fs.readFileSync(path.join(other.dataDir, 'dokumente', documents[0]), 'utf8'), '%PDF-Vertrag')
+      const notes = (restored.body as { notes?: string[] }).notes?.join() ?? ''
+      for (const name of missing) assert.ok(notes.includes(`„${name}“`), notes)
+    } finally {
+      other.stop()
+      fs.rmSync(elsewhere, { recursive: true, force: true })
+    }
+  })
+})
+
+// Durchsicht von #1294
+const fileDocument = async (s: Server, title: string): Promise<void> => {
+  const [property] = await s.api<{ id: string }[]>('/api/properties')
+  const fd = new FormData()
+  fd.append('file', new Blob([Buffer.from(`%PDF-${title}`)], { type: 'application/pdf' }), `${title}.pdf`)
+  const sent = fileOf(await jsonOf<UploadBody>(await fetch(`${s.base}/api/upload`, { method: 'POST', body: fd })))
+  const filed = await fetch(`${s.base}/api/uploads/${encodeURIComponent(sent)}/as-document`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ propertyId: property.id, kind: 'mietvertrag', title, date: '2026-01-02' }) })
+  assert.ok(filed.ok, await filed.text())
+}
+
+test('Backup: Lässt sich ein Ordner nicht lesen, entsteht keines, und die Meldung nennt ihn', { skip: process.getuid === undefined || process.getuid() === 0 }, async () => {
+  await withData(async (s) => {
+    await fileDocument(s, 'Vertrag')
+    // 0444: Die Namen lassen sich lesen, die Dateien nicht
+    for (const [folder, mode] of [['dokumente', 0], ['uploads', 0], ['dokumente', 0o444]] as const) {
+      const dir = path.join(s.dataDir, folder)
+      fs.chmodSync(dir, mode)
+      try {
+        const res = await fetch(`${s.base}/api/backup`)
+        assert.equal(res.status, 500)
+        const message = await errorFrom(res)
+        assert.match(message, new RegExp(`Ordner „${folder}“.*lässt sich nicht lesen`))
+        assert.doesNotMatch(message, /Datenbank/)
+      } finally {
+        fs.chmodSync(dir, 0o755)
+      }
+      assert.equal((await s.api<BackupStatus>('/api/backup/status')).lastDownloadAt, null)
+      assert.deepEqual(fs.readdirSync(s.dataDir).filter((n) => n.endsWith('.backup')), [], 'kein Schnappschuss bleibt liegen')
+    }
+  })
+})
+
+test('Backup: Dateien, die der Bestand nennt und die im Ordner fehlen, stehen im Hinweis, bei vielen als Zahl', async () => {
+  await withData(async (s) => {
+    for (let i = 1; i <= 7; i++) await fileDocument(s, `Vertrag ${i}`)
+    // Der Datenträger ist nicht eingehängt
+    fs.renameSync(path.join(s.dataDir, 'dokumente'), path.join(s.dataDir, 'weg'))
+    fs.symlinkSync(path.join(s.dataDir, 'nicht-eingehaengt'), path.join(s.dataDir, 'dokumente'))
+    // Das Cockpit fragt ohne `files`, dafür wird kein Ordner gelesen
+    assert.equal((await s.api<BackupStatus>('/api/backup/status')).missing, undefined)
+    const { missing } = await s.api<BackupStatus>('/api/backup/status?files=1')
+    assert.equal(missing?.count, 7)
+    assert.deepEqual(missing?.files.map((f) => f.label), ['Vertrag 1', 'Vertrag 2', 'Vertrag 3', 'Vertrag 4', 'Vertrag 5'])
+    // Der ganze Ordner fehlt: ohne den bewussten zweiten Schritt lässt sich nichts austragen, auch nicht an der Karte vorbei
+    assert.deepEqual(missing?.folders, ['dokumente'])
+    assert.ok(missing?.files.every((f) => f.doubtful))
+    const refused = await fetch(`${s.base}/api/missing-files/dokumente/${encodeURIComponent(missing?.files[0].file ?? '')}?confirm=1`, { method: 'DELETE' })
+    assert.equal(refused.status, 409)
+    assert.match(await errorFrom(refused), /Datenträger/)
+    const res = await fetch(`${s.base}/api/backup`)
+    assert.equal(res.status, 200)
+    const archive = Buffer.from(await res.arrayBuffer())
+    // Nur die Zahl und die ersten Namen: Die Auskunft wird nur bis 1 MB gelesen
+    assert.deepEqual(JSON.parse(new AdmZip(archive).readAsText('mietfuchs-backup.json')).missing, { count: 7, names: ['Vertrag 1', 'Vertrag 2', 'Vertrag 3', 'Vertrag 4', 'Vertrag 5'] })
+    const other = await startServer()
+    try {
+      const restored = await restore(other, archive)
+      assert.match(String((restored.body as { notes?: string[] }).notes), /„Vertrag 5“ und 2 weitere fehlten schon/)
+    } finally {
+      other.stop()
+    }
+  })
+})
+
+// /proc liefert beides ohne Umweg: `mem` sieht aus wie eine lesbare Datei und scheitert erst beim Lesen, `version` hat
+// mehr Inhalt, als ihre Größe sagt (wie eine Datei, die während des Packens wächst).
+test('Backup: Bricht es beim Lesen einer Datei ab, sagt der Stand, an welcher, und es zählt nicht', { skip: !fs.existsSync('/proc/self/mem') }, async () => {
+  await withData(async (s) => {
+    const uploads = path.join(s.dataDir, 'uploads')
+    fs.symlinkSync('/proc/version', path.join(uploads, 'waechst.pdf'))
+    const backup = async () => Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    assert.equal(new AdmZip(await backup()).readAsText('uploads/waechst.pdf'), fs.readFileSync('/proc/version', 'utf8'))
+    const before = await s.api<BackupStatus>('/api/backup/status')
+    assert.ok(before.lastDownloadAt)
+    fs.symlinkSync('/proc/self/mem', path.join(uploads, 'kaputt.pdf'))
+    await assert.rejects(backup())
+    const after = await s.api<BackupStatus>('/api/backup/status')
+    assert.deepEqual([after.lastDownloadAt, after.failure?.file], [before.lastDownloadAt, 'kaputt.pdf'])
+    fs.rmSync(path.join(uploads, 'kaputt.pdf'))
+    await backup()
+    assert.equal((await s.api<BackupStatus>('/api/backup/status')).failure, undefined)
+  })
+})
+
+// Sonst packte das nächste Backup eine fremde Datei des Rechners ein
+test('Wiederherstellen: Ein Eintrag, der sich als Verweis ausgibt, wird eine gewöhnliche Datei', async () => {
+  await withData(async (s) => {
+    const zip = new AdmZip(Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer()))
+    zip.addFile('uploads/verweis.pdf', Buffer.from('/etc/hostname'))
+    const entry = zip.getEntry('uploads/verweis.pdf') ?? assert.fail('kein Eintrag')
+    entry.attr = (0o120777 << 16) >>> 0
+    entry.header.made = (3 << 8) | 20
+    const crafted = zip.toBuffer()
+    assert.equal((new AdmZip(crafted).getEntry('uploads/verweis.pdf')?.attr ?? 0) >>> 28, 0o12, 'der Eintrag gibt sich als Verweis aus')
+    const restored = await restore(s, crafted)
+    assert.equal(restored.status, 200, JSON.stringify(restored.body))
+    const arrived = path.join(s.dataDir, 'uploads', 'verweis.pdf')
+    assert.ok(fs.lstatSync(arrived).isFile())
+    assert.equal(fs.readFileSync(arrived, 'utf8'), '/etc/hostname')
+  })
+})
+
+const missingOf = async (s: Server) => (await s.api<BackupStatus>('/api/backup/status?files=1')).missing
+const removeEntry = (s: Server, store: string, file: string, query = '') =>
+  fetch(`${s.base}/api/missing-files/${store}/${encodeURIComponent(file)}${query}`, { method: 'DELETE' })
+
+test('Fehlende Datei: Ihr Eintrag lässt sich entfernen, samt Beleg an der Position, und im Verlauf zurückholen', async () => {
+  await withData(async (s, { file }) => {
+    const item = await s.api<CostItem>('/api/costItems', { method: 'POST', body: JSON.stringify({ year: 2025, category: 'Müllbeseitigung', description: 'Müll', amountCents: 12000, key: 'area', invoiceFile: file }) })
+    const [property] = await s.api<{ id: string }[]>('/api/properties')
+    const loan = await s.api<{ id: string }>('/api/loans', { method: 'POST', body: JSON.stringify({ label: 'Hausbank', amountCents: 10_000_000, paidOutOn: '2019-04-01', firstPaymentOn: '2019-05-31', splits: [{ validFrom: null, parts: [{ propertyId: property.id, unitId: null, amountCents: 10_000_000 }] }] }) })
+    await s.api(`/api/loans/${loan.id}/files`, { method: 'POST', body: JSON.stringify({ file, year: 2025 }) })
+    const here = path.join(s.dataDir, 'uploads', file)
+    const away = path.join(s.dataDir, 'weg.pdf')
+
+    // Da, und wieder da: nichts wird entfernt
+    assert.equal((await removeEntry(s, 'uploads', file)).status, 409)
+    fs.renameSync(here, away)
+    assert.deepEqual((await missingOf(s))?.files, [{ store: 'uploads', file, label: 'Gebührenbescheid Müll.pdf', uses: ['Kostenposition „Müll“ (2025)', 'Darlehen „Hausbank“'], removable: true, doubtful: true }])
+    fs.renameSync(away, here)
+    const back = await removeEntry(s, 'uploads', file)
+    assert.equal(back.status, 409)
+    assert.match(await errorFrom(back), /fehlt nicht/)
+    const before = await dumpStock(s.dataDir)
+
+    fs.renameSync(here, away)
+    assert.equal((await removeEntry(s, 'uploads', file, '?lost=1')).status, 200)
+    assert.equal(await missingOf(s), undefined)
+    const [left] = (await s.api<CostItem[]>('/api/costItems')).filter((c) => c.id === item.id)
+    assert.equal(left.amountCents, 12000)
+    assert.ok(!left.invoiceFile)
+    const [entry] = await journalOf(s)
+    assert.equal(entry.title, 'Eintrag ohne Datei entfernt: Gebührenbescheid Müll.pdf')
+
+    // Die Datei fehlte schon vorher, daran scheitert der Rücksprung nicht; auch nicht der Rücksprung des Rücksprungs
+    await revert(s, entry.id)
+    assert.deepEqual(await dumpStock(s.dataDir), before)
+    assert.equal((await missingOf(s))?.count, 1)
+    await revert(s, (await journalOf(s))[0].id)
+    assert.equal(await missingOf(s), undefined)
+    await revert(s, (await journalOf(s))[0].id)
+    assert.deepEqual(await dumpStock(s.dataDir), before)
+  })
+})
+
+test('Fehlende Datei: Ein Verweis ins Leere geht mit in den Papierkorb und kommt mit dem Rücksprung zurück', async () => {
+  await withData(async (s, { file }) => {
+    const here = path.join(s.dataDir, 'uploads', file)
+    fs.renameSync(here, path.join(s.dataDir, 'ausgelagert.pdf'))
+    fs.symlinkSync('../nicht-da.pdf', here)
+    assert.equal((await removeEntry(s, 'uploads', file)).status, 200)
+    assert.equal(fs.lstatSync(here, { throwIfNoEntry: false }), undefined)
+    assert.equal(await missingOf(s), undefined)
+    await revert(s, (await journalOf(s))[0].id)
+    assert.equal(fs.readlinkSync(here), '../nicht-da.pdf')
+    assert.equal((await missingOf(s))?.files[0].removable, true)
+  })
+})
+
+test('Fehlende Datei: Aufbewahrung und Sperre eines Dokuments gelten auch hier', async () => {
+  await withData(async (s) => {
+    await fileDocument(s, 'Vertrag')
+    const dir = path.join(s.dataDir, 'dokumente')
+    const [name] = fs.readdirSync(dir)
+    fs.renameSync(path.join(dir, name), path.join(s.dataDir, 'weg.pdf'))
+    const set = async (column: 'retain_until' | 'locked_until', rule: string) => {
+      const c = await besideServer(s.dataDir)
+      try { c.rows(`UPDATE documents SET ${column} = '2099-12-31', ${rule}`) } finally { c.close() }
+    }
+    await set('retain_until', "retain_rule = 'custom'")
+    assert.equal((await missingOf(s))?.files[0].retainUntil, '2099-12-31')
+    assert.match(await errorFrom(await removeEntry(s, 'dokumente', name, '?lost=1')), /aufbewahr/i)
+    await set('locked_until', "lock_rule = '14b-ustg'")
+    const file = (await missingOf(s))?.files[0]
+    assert.equal(file?.removable, false)
+    assert.match(file?.note ?? '', /31\.12\.2099 \(§ 14b/)
+    assert.equal((await removeEntry(s, 'dokumente', name, '?confirm=1&lost=1')).status, 409)
+  })
+})
+
+test('Fehlende Datei: Ein Verweis auf eine Datei ohne Leserecht fehlt nicht, ihr Eintrag bleibt', { skip: process.getuid === undefined || process.getuid() === 0 }, async () => {
+  await withData(async (s, { file }) => {
+    const here = path.join(s.dataDir, 'uploads', file)
+    const target = path.join(s.dataDir, 'ausgelagert.pdf')
+    fs.renameSync(here, target)
+    fs.symlinkSync(target, here)
+    fs.chmodSync(target, 0)
+    const shown = (await missingOf(s))?.files[0]
+    assert.equal(shown?.removable, false)
+    assert.match(shown?.note ?? '', /darf sie aber nicht lesen/)
+    assert.equal((await removeEntry(s, 'uploads', file)).status, 409)
+    assert.equal((await s.api<UploadInfo[]>('/api/uploads')).length, 1)
+  })
+})
+
+// Durchsicht: ein abgehängter Einhängepunkt ist ein leerer Ordner, und neue Belege kommen inzwischen dazu
+test('Fehlende Datei: Ist der Ordner leer oder fehlt die Hälfte, braucht das Entfernen den zweiten Schritt', async () => {
+  await withData(async (s, { file }) => {
+    const uploads = path.join(s.dataDir, 'uploads')
+    const add = async (n: string) => {
+      const fd = new FormData()
+      fd.append('file', new Blob([Buffer.from(`%PDF-${n}`)], { type: 'application/pdf' }), `${n}.pdf`)
+      return fileOf(await jsonOf<UploadBody>(await fetch(`${s.base}/api/upload`, { method: 'POST', body: fd })))
+    }
+    const old = [file, await add('a')]
+    for (const f of old) fs.rmSync(path.join(uploads, f))
+    // macOS und Windows legen solche Dateien selbst an
+    fs.writeFileSync(path.join(uploads, '.DS_Store'), '')
+    assert.deepEqual((await missingOf(s))?.files.map((f) => f.doubtful), [true, true])
+    assert.deepEqual((await missingOf(s))?.folders, ['uploads'])
+    const refused = await removeEntry(s, 'uploads', file)
+    assert.equal(refused.status, 409)
+    assert.match(await errorFrom(refused), /Datenträger/)
+
+    // Zwei fehlen, eine ist da: Das sind einzelne Dateien
+    const c = await add('c')
+    assert.deepEqual((await missingOf(s))?.files.map((f) => f.doubtful), [undefined, undefined])
+    assert.equal((await missingOf(s))?.folders, undefined)
+    // Drei von sechs
+    const d = await add('d')
+    await add('e')
+    fs.rmSync(path.join(uploads, c))
+    await add('f')
+    assert.deepEqual((await missingOf(s))?.folders, ['uploads'])
+    assert.equal((await removeEntry(s, 'uploads', file)).status, 409)
+    assert.equal((await removeEntry(s, 'uploads', file, '?lost=1')).status, 200)
+    assert.ok(fs.existsSync(path.join(uploads, d)))
+  })
+})
+
+// Die Liste der Belege trägt die Zeile einer zurückgekehrten Datei nach, neben der Anfrage
+const backfilled = async (s: Server, file: string): Promise<void> => {
+  const until = Date.now() + 10_000
+  while (!(await s.api<UploadInfo[]>('/api/uploads')).find((u) => u.file === file)?.sha256) {
+    assert.ok(Date.now() < until, 'nicht nachgetragen')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
+
+for (const target of ['Eintrag', 'Eintrag davor'] as const) {
+  test(`Fehlende Datei: Kommt sie nach dem Entfernen zurück, geht der Rücksprung trotzdem (${target})`, async () => {
+    await withData(async (s, { file }) => {
+      await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ year: 2025, category: 'Müllbeseitigung', description: 'Müll', amountCents: 12000, key: 'area', invoiceFile: file }) })
+      let before = await dumpStock(s.dataDir)
+      if (target === 'Eintrag davor') await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ year: 2025, category: 'Grundsteuer', description: 'Steuer', amountCents: 100, key: 'area' }) })
+      else before = await dumpStock(s.dataDir)
+      const from = (await journalOf(s))[0].id
+      const here = path.join(s.dataDir, 'uploads', file)
+      const away = path.join(s.dataDir, 'weg.pdf')
+      fs.renameSync(here, away)
+      assert.equal((await removeEntry(s, 'uploads', file, '?lost=1')).status, 200)
+      const removed = (await journalOf(s))[0].id
+      fs.renameSync(away, here)
+      await backfilled(s, file)
+      // Was seither am nachgetragenen Beleg geändert wurde, steht im Verlauf und wird mit zurückgenommen
+      await s.api(`/api/uploads/${encodeURIComponent(file)}`, { method: 'PUT', body: JSON.stringify({ year: 2024 }) })
+      const later = await dumpStock(s.dataDir)
+      await revert(s, target === 'Eintrag' ? removed : from)
+      assert.deepEqual(await dumpStock(s.dataDir), before)
+      assert.ok(fs.existsSync(here))
+      await revert(s, (await journalOf(s))[0].id)
+      assert.deepEqual(await dumpStock(s.dataDir), later)
+      assert.ok(fs.existsSync(here))
+    })
+  })
+}
+
+test('Fehlende Datei: Trägt die nachgetragene Zeile Angaben, die nicht im Verlauf stehen, lehnt der Rücksprung ab', async () => {
+  await withData(async (s, { file }) => {
+    const here = path.join(s.dataDir, 'uploads', file)
+    const away = path.join(s.dataDir, 'weg.pdf')
+    fs.renameSync(here, away)
+    assert.equal((await removeEntry(s, 'uploads', file, '?lost=1')).status, 200)
+    fs.renameSync(away, here)
+    await backfilled(s, file)
+    const c = await besideServer(s.dataDir)
+    try { c.rows('UPDATE uploads SET year = 2023') } finally { c.close() }
+    const before = await dumpStock(s.dataDir)
+    const [entry] = await journalOf(s)
+    const preview = await s.api<{ refusals: string[] }>(`/api/journal/${entry.id}/revert/preview`, { method: 'POST', body: JSON.stringify({ mode: 'including' }) })
+    assert.match(preview.refusals.join(), /Beleg „.*“.*wieder.*eingetragen/)
+    assert.deepEqual(await dumpStock(s.dataDir), before)
+  })
+})
+
+test('Fehlende Datei: Nach einem späteren gewöhnlichen Löschen lehnt der Rücksprung eine verschwundene Datei wieder ab', async () => {
+  await withData(async (s, { file }) => {
+    const here = path.join(s.dataDir, 'uploads', file)
+    const away = path.join(s.dataDir, 'weg.pdf')
+    fs.renameSync(here, away)
+    assert.equal((await removeEntry(s, 'uploads', file, '?lost=1')).status, 200)
+    fs.renameSync(away, here)
+    await backfilled(s, file)
+    await s.api(`/api/uploads/${encodeURIComponent(file)}`, { method: 'DELETE' })
+    fs.rmSync(path.join(s.dataDir, 'papierkorb', 'uploads', file))
+    const [entry] = await journalOf(s)
+    const preview = await s.api<{ refusals: string[] }>(`/api/journal/${entry.id}/revert/preview`, { method: 'POST', body: JSON.stringify({ mode: 'including' }) })
+    assert.match(preview.refusals.join(), /weder im Datenordner noch im Papierkorb/)
+  })
 })

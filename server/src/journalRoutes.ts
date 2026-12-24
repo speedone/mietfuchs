@@ -225,6 +225,8 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/assessments/:id/book': s('Beleg gebucht', 'cost_items'),
   'PUT /api/uploads/:file': s('Objekt oder Jahr eines Belegs geändert', 'uploads'),
   'DELETE /api/uploads/:file': s('Beleg gelöscht', 'uploads'),
+  // #1294: Der Satz nennt danach den Beleg oder das Dokument (`retitleCurrentGroup`).
+  'DELETE /api/missing-files/:store/:file': s('Eintrag ohne Datei entfernt'),
   // #974: mehrere Belege in einem Schritt. Der Satz nennt danach die Zahl („30 Belege gelöscht“) bzw. bei einem den Namen
   // (`retitleCurrentGroup`); ohne Tabelle, sonst hängte der Titel den Namen des ersten Belegs an.
   'POST /api/uploads/delete': s('Belege gelöscht'),
@@ -232,6 +234,10 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   // Stand vor …“, db/revert.ts).
   'POST /api/journal/:id/revert': s('Rücksprung im Verlauf'),
 }
+
+// Nach diesen beiden fragt der Rücksprung (`goneBefore` in db/revert.ts).
+export const REVERT_ROUTE = '/api/journal/:id/revert'
+export const MISSING_FILE_ROUTE = '/api/missing-files/:store/:file'
 
 // Vorschauen schreiben in der Schlange, rollen aber immer zurück (dryRun.ts); ihre Gruppe bliebe leer.
 // Sie haben bewusst keinen Satz, und `journalMeta` übergeht sie still. Dieselbe Liste nimmt der Wächter

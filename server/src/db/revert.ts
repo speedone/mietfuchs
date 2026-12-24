@@ -26,21 +26,23 @@
 // - Gruppen von vor der letzten Migration (`schema_steps`): nur lesbar.
 // - Schranken (`barrier`: Backup, Vorversion, Umstieg): Der Stand davor steht nicht in dieser Datei.
 // - Dateien: Ein Beleg oder ein Logo, das der Stand wieder nennt, kommt aus dem Papierkorb zurück; fehlt es dort,
-//   wird abgelehnt.
+//   wird abgelehnt, außer sie fehlte schon, als der Eintrag zuletzt ausgetragen wurde (`goneBefore`). Ist die Datei
+//   inzwischen wieder da und ihr Beleg nachgetragen, nimmt die alte Zeile dessen Platz ein (`replaceBackfilled`).
 //
 // Die Vorschau trägt `kind: 'journal'`. Geht ein Stand Schritt für Schritt nicht, aber liegt er als Sicherung vor, nimmt
 // die Route stattdessen die Vorschau mit `kind: 'snapshot'` (snapshotPreview.ts, `snapshotFallback` in index.ts).
 
 import { keepLockedRows, type KeptLocked, keptNotes, lockedRows } from '../retention.ts'
 import { createHash } from 'node:crypto'
-import { gte, inArray, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, ne, sql } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
-import { changeGroups, changeLog } from './schema.ts'
+import { changeGroups, changeLog, uploads } from './schema.ts'
 import { collapse, currentGroupId, groupTitle, INSERT_CURRENT_GROUP, latestBarrierId, Resolver, ROWID, type JournalSchema, type LogRow } from './journal.ts'
 import { crossPropertyViolations, orphanPeriodKeys } from './repository.ts'
 import { heatingPlantViolations } from './heating.ts'
-import { existsIn, moveToTrash, restoreFromTrash, storeDir, trashDir, type FileStore } from '../trash.ts'
+import { existsIn, linkIn, moveToTrash, restoreFromTrash, storeDir, trashDir, type FileStore } from '../trash.ts'
 import { referencedFiles } from './fileRefs.ts'
+import { MISSING_FILE_ROUTE, REVERT_ROUTE } from '../journalRoutes.ts'
 
 // Die Tabellen der Abschlüsse. Eine neue Abschlusstabelle gehört hierher (Checkliste in db/CLAUDE.md).
 export const FROZEN_TABLES = ['closed_settlements', 'closed_settlement_history', 'closed_heating_settlements', 'closed_heating_settlement_history'] as const
@@ -299,14 +301,25 @@ function filePlan(dataDir: string, before: Map<FileStore, Set<string>>, after: M
     const had = before.get(store) ?? new Set()
     for (const name of names) {
       if (had.has(name) || existsIn(storeDir(dataDir, store), name)) continue
-      if (existsIn(trashDir(dataDir, store), name)) plan.restore.push([store, name])
+      if (existsIn(trashDir(dataDir, store), name) || linkIn(trashDir(dataDir, store), name)) plan.restore.push([store, name])
       else plan.missing.push([store, name])
     }
     for (const name of had) {
-      if (!names.has(name) && existsIn(storeDir(dataDir, store), name)) plan.trash.push([store, name])
+      if (!names.has(name) && (existsIn(storeDir(dataDir, store), name) || linkIn(storeDir(dataDir, store), name))) plan.trash.push([store, name])
     }
   }
   return plan
+}
+
+// Dateien, die schon fehlten, als ihr Eintrag ausgetragen wurde (#1294, `MISSING_FILE_ROUTE`): Der Rücksprung bringt den
+// Eintrag zurück, wie er war, ohne Datei. Es zählt nur das jüngste Löschen eines Namens: Kam die Datei wieder und wurde
+// der Beleg danach gewöhnlich gelöscht, muss sie im Papierkorb liegen. Ein Rücksprung zählt dabei nicht, er wiederholt nur
+// ein früheres Löschen; so geht auch „Rückgängig“ zu einem Rücksprung.
+async function goneBefore(db: Executor): Promise<Set<string>> {
+  const rows = await db.select({ before: changeLog.before, route: changeGroups.route }).from(changeLog).innerJoin(changeGroups, eq(changeGroups.id, changeLog.groupId))
+    .where(and(ne(changeGroups.route, REVERT_ROUTE), inArray(changeLog.tableName, ['uploads', 'documents']), eq(changeLog.op, 'delete'))).orderBy(changeLog.id)
+  const last = new Map<unknown, string>(rows.map((r) => [parseImage(r.before)?.file, r.route]))
+  return new Set([...last].flatMap(([file, route]) => (typeof file === 'string' && route === MISSING_FILE_ROUTE ? [file] : [])))
 }
 
 // Verschiebt die Dateien **nach dem Festschreiben** (Durchsicht von PR #439, K1): Vorher hieße ein Fehler beim
@@ -349,6 +362,24 @@ const keyCondition = (table: string, key: Image) => {
   return sql.join(parts, sql` AND `)
 }
 
+// Kommt eine Datei ohne Zeile in den Belegordner zurück, trägt die Liste der Belege ihre Zeile nach, ohne Verlauf (#1294).
+// Beim Zurücknehmen des Löschens steht sie dann im Weg, und die alte Zeile nimmt ihren Platz ein. Was der Verlauf über die
+// nachgetragene kennt, ist hier schon zurückgenommen; trägt sie trotzdem Angaben, gingen sie still verloren. Größe und
+// Prüfsumme bleiben die der Datei, die jetzt daliegt.
+async function replaceBackfilled(db: Executor, before: Image): Promise<boolean> {
+  if (typeof before.file !== 'string') return false
+  const [standing] = await db.select().from(uploads).where(eq(uploads.file, before.file))
+  if (!standing) return false
+  const { propertyId, year, period, invoiceDate, folderId, serial, kind } = standing
+  if ([propertyId, year, period, invoiceDate, folderId, serial].some((v) => v !== null) || kind !== 'receipt') {
+    throw new RevertRefused(`Der Beleg „${standing.originalName}“ ist inzwischen wieder eingetragen und trägt eigene Angaben, die der Rücksprung überschriebe. Deshalb ist nichts geändert. Löschen Sie den Beleg zuerst im Eingang, wenn Sie zu diesem Stand zurückkehren möchten.`)
+  }
+  const sets = Object.keys(before).filter((c) => !['file', 'size_bytes', 'sha256'].includes(c))
+    .map((c) => sql`${c === ROWID ? sql.raw('rowid') : sql.identifier(c)} = ${sqlValue(before[c])}`)
+  await db.run(sql`UPDATE uploads SET ${sql.join(sets, sql`, `)} WHERE file = ${before.file}`)
+  return true
+}
+
 async function inverse(db: Executor, row: LogRow): Promise<void> {
   const table = sql.identifier(row.tableName)
   const key = parseImage(row.rowKey) ?? {}
@@ -372,6 +403,7 @@ async function inverse(db: Executor, row: LogRow): Promise<void> {
     if (typeof rowid === 'number') {
       await db.run(sql`UPDATE ${table} SET rowid = (SELECT max(rowid) + 1 FROM ${table}) WHERE rowid = ${rowid} AND NOT (${keyCondition(row.tableName, key)})`)
     }
+    if (row.tableName === 'uploads' && await replaceBackfilled(db, before)) return
     const names = [...(typeof rowid === 'number' ? [sql.raw('rowid')] : []), ...columns.map((c) => sql.identifier(c))]
     const values = [...(typeof rowid === 'number' ? [sql`${rowid}`] : []), ...columns.map((c) => sql`${sqlValue(before[c])}`)]
     await db.run(sql`INSERT INTO ${table} (${sql.join(names, sql`, `)}) VALUES (${sql.join(values, sql`, `)})`)
@@ -404,6 +436,10 @@ async function applyRange(db: Executor, range: Range, dataDir: string): Promise<
     throw new RevertRefused(`Nach dem Rücksprung stimmte der Bestand nicht; deshalb ist nichts geändert. ${problems.slice(0, 3).join(' ')}`)
   }
   const plan = filePlan(dataDir, before, await referencedFiles(db))
+  if (plan.missing.length > 0) {
+    const gone = await goneBefore(db)
+    plan.missing = plan.missing.filter(([, name]) => !gone.has(name))
+  }
   if (plan.missing.length > 0) {
     const names = plan.missing.slice(0, 3).map(([, name]) => `„${name}“`).join(', ')
     throw new RevertRefused(

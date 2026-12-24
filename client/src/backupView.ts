@@ -2,7 +2,10 @@
 // Ob erinnert wird, entscheidet der Server (`GET /api/backup/status`, server/src/backupMark.ts); hier steht nur der
 // Wortlaut, ohne Seite prüfbar. **„Heruntergeladen“, nie „gesichert“**: Der Server weiß nur, dass er das Archiv ganz
 // gesendet hat, nicht, ob und wo der Browser es gespeichert hat.
-import type { BackupStatus } from './types'
+import { fmtDate } from './api'
+import type { BackupStatus, MissingFile } from './types'
+import { isRetained } from '../../shared/documents.ts'
+import { andList } from '../../shared/wording.ts'
 
 // Die Antwort des Servers, nur wenn sie die erwartete Gestalt hat (eine ältere Fassung kennt die Route nicht).
 export function asBackupStatus(value: unknown): BackupStatus | null {
@@ -10,7 +13,10 @@ export function asBackupStatus(value: unknown): BackupStatus | null {
   const v = value as Partial<BackupStatus>
   const lastOk = v.lastDownloadAt === null || (typeof v.lastDownloadAt === 'string' && !Number.isNaN(Date.parse(v.lastDownloadAt)))
   const reminderOk = v.reminder === null || v.reminder === 'never' || v.reminder === 'old' || v.reminder === 'closed'
-  return lastOk && reminderOk ? { lastDownloadAt: v.lastDownloadAt ?? null, reminder: v.reminder ?? null } : null
+  if (!lastOk || !reminderOk) return null
+  const missing = v.missing && typeof v.missing.count === 'number' && Array.isArray(v.missing.files) ? v.missing : null
+  const failure = v.failure && typeof v.failure.file === 'string' ? v.failure : null
+  return { lastDownloadAt: v.lastDownloadAt ?? null, reminder: v.reminder ?? null, ...(missing ? { missing } : {}), ...(failure ? { failure } : {}) }
 }
 
 const dateOf = (iso: string): string => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -36,6 +42,30 @@ export function lastBackupLine(status: BackupStatus, now: Date = new Date()): st
   return `Backup zuletzt heruntergeladen am ${dateOf(status.lastDownloadAt)} (${ageText(calendarDaysSince(status.lastDownloadAt, now))}).`
 }
 
+// Dateien, die der Bestand nennt, die im Datenordner aber fehlen (#1294). Ihre Namen stehen in der Liste darunter.
+type Missing = NonNullable<BackupStatus['missing']>
+export const missingFilesText = ({ count, folders }: Missing): string => {
+  const one = count === 1
+  const mostly = folders?.length
+    ? ` ${folders.length === 1 ? 'Im Ordner' : 'In den Ordnern'} ${andList(folders.map((f) => `„${f}“`))} fehlt alles oder ein großer Teil: Vermutlich ist ein Laufwerk oder Datenträger nicht angeschlossen, oder Mietfuchs fehlen die Rechte. Dann ist nichts verloren.` : ''
+  return `Im Datenordner ${one ? 'ist diese Datei' : 'sind diese Dateien'} nicht da oder nicht zu lesen. ${one ? 'Liegt sie' : 'Liegen sie'} auf einem anderen Datenträger, schließen Sie ihn an und laden Sie das Backup danach herunter.${mostly}`
+}
+export const moreMissingText = ({ count, files }: Missing): string | null => (count > files.length ? `und ${count - files.length === 1 ? 'eine' : count - files.length} weitere` : null)
+
+// Die Rückfrage vor „Eintrag entfernen“: was danach fehlt, und dass die Datei selbst dadurch nicht wiederkommt
+export function removeEntryQuestion(f: MissingFile, today: string): { title: string, message: string } {
+  const receipt = f.store === 'uploads'
+  const parts = f.doubtful ? ['Prüfen Sie zuerst, ob das Laufwerk oder der Datenträger mit Ihren Dateien angeschlossen ist. Ist er es nicht, ist die Datei nicht verloren.'] : []
+  parts.push(`${receipt ? 'Der Beleg' : 'Das Dokument'} „${f.label}“ steht danach nicht mehr in Mietfuchs.`)
+  if (f.uses.length > 0) parts.push(receipt ? `Ohne diesen Beleg: ${andList(f.uses)}. Die Beträge bleiben.` : `Es fehlt dann bei: ${andList(f.uses)}.`)
+  if (f.retainUntil && isRetained({ retainUntil: f.retainUntil }, today)) parts.push(`Sie wollten es bis ${fmtDate(f.retainUntil)} aufbewahren.`)
+  parts.push('Haben Sie die Datei noch, etwa auf einem anderen Datenträger oder in einem früheren Backup, holen Sie sie lieber zurück.')
+  parts.push('Im Verlauf (Einstellungen, Reiter „Verlauf“) lässt sich das Entfernen zurücknehmen; die Datei selbst kommt dadurch nicht wieder.')
+  return { title: f.doubtful ? 'Ist die Datei endgültig verloren?' : 'Eintrag entfernen?', message: parts.join(' ') }
+}
+export const backupFailureText = (file: string): string =>
+  `Beim Lesen von „${file}“ ist das Herunterladen abgebrochen; was der Browser gespeichert hat, ist kein Backup. Vielleicht benutzt ein anderes Programm die Datei gerade, oder sie liegt nur in einem Online-Speicher. Öffnen Sie sie einmal und laden Sie das Backup dann noch einmal herunter.`
+
 export type BackupReminderText = { title: string, text: string }
 const KEEP_ELSEWHERE = 'Laden Sie ein Backup herunter und bewahren Sie es nicht auf diesem Rechner auf, etwa auf einem USB-Stick oder einer externen Festplatte.'
 
@@ -58,12 +88,12 @@ export function backupReminderText(status: BackupStatus, now: Date = new Date())
 // Nach dem Klick auf den Download: Wann das Archiv ganz gesendet ist, erfährt die Seite nicht, und ein großes braucht
 // Minuten. Deshalb fragt sie in wachsendem Abstand nach, bis der Server einen anderen Zeitpunkt nennt als vorher,
 // zusammen rund zwei Minuten; danach bleibt das Nachfragen beim Fokus des Fensters. Ein Lesefehler zählt wie „noch
-// nicht“. `stopped`: die Seite ist weg oder ein neuer Klick hat übernommen.
+// nicht“. `failedAt`: der schon bekannte Abbruch, ein neuer zählt ebenso als Antwort. `stopped`: die Seite ist weg oder ein neuer Klick hat übernommen.
 export const BACKUP_RECHECK_MS: readonly number[] = [2_000, 4_000, 8_000, 16_000, 30_000, 60_000]
 export async function recheckUntilChanged(
   ask: () => Promise<BackupStatus | null>,
   before: string | null,
-  { wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) }), stopped = () => false }: { wait?: (ms: number) => Promise<void>, stopped?: () => boolean } = {},
+  { wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) }), stopped = () => false, failedAt = null }: { wait?: (ms: number) => Promise<void>, stopped?: () => boolean, failedAt?: string | null } = {},
 ): Promise<BackupStatus | null> {
   for (const ms of BACKUP_RECHECK_MS) {
     if (stopped()) return null
@@ -75,7 +105,7 @@ export async function recheckUntilChanged(
     } catch {
       // noch nicht
     }
-    if (status && status.lastDownloadAt !== before) return status
+    if (status && (status.lastDownloadAt !== before || (status.failure && status.failure.at !== failedAt))) return status
   }
   return null
 }

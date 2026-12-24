@@ -20,6 +20,7 @@
 import fs from 'node:fs'
 import { sql } from 'drizzle-orm'
 import { APP_VERSION } from '../version.ts'
+import { NAMED_FILES } from '../folderFiles.ts'
 import { applyMigrations, connect, loadMigrations } from './client.ts'
 import { crossPropertyViolations, orphanPeriodKeys } from './repository.ts'
 import { roomViolations } from './rooms.ts'
@@ -76,8 +77,21 @@ export async function stripJournal(file: string): Promise<void> {
 // stammt oder Müll ist; mit ihr wird aus einem stillen Verlust eine klare Meldung. Sie ist eine
 // **Auskunft und keine Prüfung**: Ein Archiv ohne sie ist eines aus einer älteren Version, und
 // genau die liegen bei den heutigen Nutzern.
-export function archiveInfoText(at: Date): string {
-  return `${JSON.stringify({ app: 'mietfuchs', version: APP_VERSION, createdAt: at.toISOString() }, null, 2)}\n`
+// `missing` (#1294): Dateien, die im Archiv fehlen, weil sie im Datenordner fehlten oder nicht zu lesen waren, als Zahl und
+// die ersten Namen: Beim Einspielen wird diese Datei nur bis zu einer Größe gelesen, darüber fiele die Meldung ganz aus.
+export type ArchiveMissing = { count: number, names: string[] }
+export function archiveInfoText(at: Date, labels: readonly string[] = []): string {
+  const missing: ArchiveMissing = { count: labels.length, names: labels.slice(0, NAMED_FILES).map((n) => n.slice(0, 255)) }
+  return `${JSON.stringify({ app: 'mietfuchs', version: APP_VERSION, createdAt: at.toISOString(), ...(labels.length > 0 ? { missing } : {}) }, null, 2)}\n`
+}
+
+export function missingFilesOf(raw: unknown): ArchiveMissing | null {
+  const missing: unknown = raw !== null && typeof raw === 'object' ? Reflect.get(raw, 'missing') : null
+  if (missing === null || typeof missing !== 'object') return null
+  const list: unknown = Reflect.get(missing, 'names')
+  const names = Array.isArray(list) ? list.filter((n): n is string => typeof n === 'string' && n !== '').slice(0, NAMED_FILES).map((n) => n.slice(0, 255)) : []
+  const count: unknown = Reflect.get(missing, 'count')
+  return names.length === 0 ? null : { count: typeof count === 'number' && Number.isSafeInteger(count) ? Math.max(count, names.length) : names.length, names }
 }
 
 // Woher das Archiv stammt, in Worten für eine Meldung. Nimmt beliebige Werte entgegen, denn der

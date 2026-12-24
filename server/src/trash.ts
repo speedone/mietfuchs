@@ -10,6 +10,7 @@
 //   `papierkorb/briefpapier/`, nie Ordner und nie etwas anderes im Datenordner.
 import fs from 'node:fs'
 import path from 'node:path'
+import { isLost } from './folderFiles.ts'
 
 export const TRASH_DIR = 'papierkorb'
 
@@ -34,6 +35,10 @@ export function existsIn(dir: string, name: string): boolean {
     return false
   }
 }
+
+// Ein Verweis (Symlink) dieses Namens, auch einer ins Leere (#1294); `existsIn` folgt ihm und sieht ihn dann nicht.
+export const linkIn = (dir: string, name: string): boolean =>
+  plain(name) && (fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false })?.isSymbolicLink() ?? false)
 
 export function filesIn(dir: string): string[] {
   try {
@@ -128,8 +133,15 @@ export async function moveFile(
 export async function moveToTrash(dataDir: string, store: FileStore, name: string): Promise<void> {
   if (!plain(name)) return
   const from = path.join(storeDir(dataDir, store), name)
-  if (!fs.existsSync(from)) return
+  if (!fs.existsSync(from) && !linkIn(storeDir(dataDir, store), name)) return
   await moveFile(from, path.join(trashDir(dataDir, store), name))
+}
+
+// Nach dem Austragen einer fehlenden Datei (#1294): Lag an ihrer Stelle ein Verweis ins Leere, geht er in den Papierkorb,
+// sonst bliebe er als fehlende Datei stehen. Ist die Datei inzwischen wieder da, bleibt sie, wo sie ist.
+export async function danglingLinkToTrash(dataDir: string, store: FileStore, name: string): Promise<void> {
+  const dir = storeDir(dataDir, store)
+  if (linkIn(dir, name) && isLost(path.join(dir, name))) await moveToTrash(dataDir, store, name)
 }
 
 export async function restoreFromTrash(dataDir: string, store: FileStore, name: string): Promise<void> {
