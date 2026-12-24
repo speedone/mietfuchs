@@ -246,11 +246,12 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       if (compareText(end, today) < 0 || compareText(end, until) > 0) continue
       // Ging sie an alle am selben Tag hinaus, bleibt der Eintrag, wie er war; sonst nennt jeder seine Mieter.
       const apart = groups.length > 1 || partly
-      // Die Heizkostenabrechnung bekommt nicht jeder: Dort zählen immer die Mieter des eingefrorenen Stands.
-      const named = apart ? g.tenants : plant ? frozenTenantsOf(c) : []
-      const ids = new Set(named.map((t) => t.tenancyId))
-      const inPeriod = input.tenancies.filter((t) => (ids.size === 0 || ids.has(t.id)) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
-      const nonResidential = inPeriod.length > 0 && allNonResidential(input.units, inPeriod, p.to)
+      // Es zählen die Mieter des eingefrorenen Stands; ein seither gelöschtes Mietverhältnis gilt wie in `recipientsOf` als
+      // Wohnraum. Nennt der Stand keine, zählt, wer im Zeitraum wohnte.
+      const named = apart ? g.tenants : frozenTenantsOf(c)
+      const recipients = named.length > 0 ? named.map((m) => input.tenancies.find((t) => t.id === m.tenancyId))
+        : input.tenancies.filter((t) => compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
+      const nonResidential = recipients.length > 0 && recipients.every((t) => t !== undefined && allNonResidential(input.units, [t], p.to))
       items.push({
         kind: 'objection', id: g.sentAt === c.sentAt || !apart ? id : `${id}:${g.sentAt}`, date: end, sentAt: g.sentAt,
         ...(plant ? { period: periodContaining(input.rules, p.to).key, label: heatingLabel(plants, plant, p), heating: `${plant.id}|${c.period}` } : { period: c.period, label: periodLabel(p) }),

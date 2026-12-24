@@ -446,3 +446,16 @@ test('Heizkostenabrechnung nur an das Gewerbe versandt: kein Verweis auf § 556 
   await ok(await json(s, 'POST', `/api/heating-settlement/${plant.id}/2025-05/close`, { sentAt: '2026-06-10' }), 201)
   assert.deepEqual((await objectionsOf(s)).map((i) => [i.heating, i.nonResidential]), [[`${plant.id}|2025-05`, true]])
 }))
+
+for (const heating of [true, false]) {
+  test(`Mieter der Wohnung danach gelöscht, daneben Gewerbe: Die Einwendungsfrist gilt weiter (${heating ? 'Heizkostenabrechnung' : 'Abrechnung des Objekts'})`, () => withEnv({ NKA_TEST_TODAY: '2027-04-20' }, async (s) => {
+    const { b, eg } = await house(s)
+    const plant = await separatePlant(s)
+    await ok(await json(s, 'PUT', `/api/units/${eg.id}`, { ...eg, kind: 'gewerbe' }))
+    await ok(await json(s, 'POST', heating ? `/api/heating-settlement/${plant.id}/2025-05/close` : '/api/settlement/2025-01/close', { sentAt: '2026-06-10' }), 201)
+    const flags = async () => (await objectionsOf(s)).map((i) => i.nonResidential === true)
+    assert.deepEqual(await flags(), [false])
+    await ok(await json(s, 'DELETE', `/api/tenancies/${b.id}`))
+    assert.deepEqual(await flags(), [false])
+  }))
+}
