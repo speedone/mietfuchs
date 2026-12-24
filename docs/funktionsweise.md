@@ -754,6 +754,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Zähler** ([#1262](https://github.com/speedone/mietfuchs/issues/1262)) listet alle Zähler eines oder mehrerer Objekte, je
    Zählerart eine Tabelle: Zählernummer, Marktlokation, Zuordnung und letzter Stand mit Datum, ohne Summe. Unter „Filter“ wählst du
    Zählerarten und welche Zähler; „Hauptzähler“ und „Zähler leerer Wohnungen“ zusammen sind die, die meist du selbst dem Versorger meldest.
+   Hast du den Allgemeinstrom als „Teil des Hauses“ eingetragen, wähle „Zähler für einen Teil des Hauses“ dazu; fehlt so einer, sagt es der Bericht.
    Leer ist eine Einheit, die heute weder vermietet noch selbst genutzt ist. Fürs Ablesen druckst du auf Wunsch zwei leere
    Spalten mit, Datum und neuer Stand. Ausgebaute Zähler fehlen, bis du sie einschaltest: Als ausgebaut gilt ein Heizkostenverteiler
    mit abgelesenem Nachfolger und ein Zähler einer stillgelegten Heizanlage.

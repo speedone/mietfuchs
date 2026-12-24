@@ -1,6 +1,6 @@
 // Bericht „Zähler“ (#1262): Tabellen je Zählerart, Hauptzähler oder leere Wohnungen, letzter Stand, Spalten zum Eintragen, Datei.
 import { assert, expect, test } from 'vitest'
-import { metersCsv, METERS_CSV_HEADER, metersPrint, metersView, meterLines, type MetersPart } from './metersReportView'
+import { metersCsv, METERS_CSV_HEADER, METERS_VACANT_NOTE, metersPrint, metersView, meterLines, type MetersPart } from './metersReportView'
 import { EMPTY_REPORT_FILTER, type ReportFilter } from './reportFilter'
 import type { HeatingPlant, Meter, Reading, Tenancy, Unit } from './types'
 
@@ -98,4 +98,23 @@ test('Datei: feste Spalten, Zahlen mit Komma, Belegung und Schätzung als Wort',
   expect(lines[1]).toBe('Lindenweg;Strom (Allgemein);Hausstrom;ST-1;Haus (Hauptzähler);;1234,5;kWh;31.12.2025;;;')
   expect(lines[4]).toBe('Lindenweg;Strom (Allgemein);Strom OG;ST-3;OG;leer;77;kWh;30.11.2026;ja;;41373559241')
   expect(METERS_CSV_HEADER.split(';')).toHaveLength(12)
+})
+
+// Durchsicht #1267
+test('zwei Zimmer gleichen Namens in zwei Wohnungen: Die Zuordnung nennt die Wohnung, auch in der Datei', () => {
+  const rooms = ['a', 'b'].flatMap((id) => [unit(id, 'p1', `WG ${id}`), { ...unit(`${id}1`, 'p1', 'Zimmer 1'), parentUnitId: id }])
+  const v = view([part('p1', 'Haus', { units: rooms, meters: [meter('S1', { unitId: 'a1' }), meter('S2', { unitId: 'b1' })] })])
+  expect(v.blocks[0]?.tables[0]?.table.rows.map((r) => r.cells[2])).toEqual([['Zimmer 1', 'Zimmer von WG a', 'steht leer'], ['Zimmer 1', 'Zimmer von WG b', 'steht leer']])
+  expect(metersCsv(v).split('\r\n')[1]).toContain(';Zimmer 1, Zimmer von WG a;leer;')
+})
+
+test('„Hauptzähler“ und „Zähler leerer Wohnungen“: ein Allgemeinstromzähler als Teil des Hauses fehlt nicht ohne Hinweis', () => {
+  const said = 'Zähler für einen Teil des Hauses sind keine Hauptzähler und deshalb nicht dabei: Treppenlicht. Wählen Sie dazu „Zähler für einen Teil des Hauses“.'
+  expect(view([linden], filter('meter:strom', 'meterPlace:main', 'meterPlace:vacant')).notes).toContain(said)
+  expect(view([linden], filter('meter:kaltwasser', 'meterPlace:main')).notes).toEqual([])
+  expect(view([linden], filter('meterPlace:vacant')).notes).toEqual([])
+  const all = view([linden], filter('meter:strom', 'meterPlace:main', 'meterPlace:vacant', 'meterPlace:part'))
+  expect(names(all)).toEqual(['Hausstrom', 'Treppenlicht', 'Strom OG'])
+  expect(all.notes).toEqual([])
+  expect(METERS_VACANT_NOTE).toContain('Teil des Hauses')
 })

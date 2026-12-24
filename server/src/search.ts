@@ -5,6 +5,7 @@
 // Quelle (searchIndex.ts): Gebaut wird ein Teil beim ersten Suchen nach einem Schreiben an seinen Quellen. Rein, ohne
 // Datenbank, damit der Test der Leistung (500 Wohnungen in 50 Objekten) ohne Server läuft. Welche Felder je Art
 // durchsucht werden, steht im Entwurf, Abschnitt 1; Seiten, Einstellungen und Lexikon sucht der Client selbst.
+import { normalizeMarketLocation } from '../../shared/marketLocation.ts'
 import { compareText } from '../../shared/apportion.ts'
 import type { Contractor, CostItem, Damage, Equipment, Meter, Payment, Property, StoredDocument, Tenancy, UploadInfo, Unit } from '../../shared/types.ts'
 import { centsSearchText, dateSearchText, foldSearch, matchTier, SEARCH_DATA_KINDS, SEARCH_LIMIT, SEARCH_MIN_LENGTH, searchWords, type SearchDataKind, type SearchGroup, type SearchHit, type SearchResponse } from '../../shared/search.ts'
@@ -127,12 +128,14 @@ export function runSearch(index: SearchIndex | readonly SearchIndex[], query: st
   const propertyId = scope.only
   const words = searchWords(query)
   if (query.trim().length < SEARCH_MIN_LENGTH || words.length === 0) return { query, groups: [] }
+  // Auf der Rechnung steht die Marktlokation in Gruppen (#1263): bei Zählern zählt sie auch zusammengeschrieben
+  const market = /^\d{11}$/.test(normalizeMarketLocation(query)) ? [normalizeMarketLocation(query)] : null
   const found = new Map<SearchDataKind, SearchHit[]>()
   for (const e of (Array.isArray(index) ? index : [index]).flatMap((part) => part.entries)) {
     const chosen = scope.only ?? scope.prefer
     const place = chosen === undefined ? undefined : e.places?.find((p: Place) => p.propertyId === chosen)
     if (propertyId !== undefined && e.hit.propertyId !== propertyId && !place) continue
-    const tier = matchTier(words, e.title, e.text)
+    const tier = matchTier(words, e.title, e.text) ?? (market !== null && e.hit.kind === 'meter' ? matchTier(market, e.title, e.text) : null)
     if (tier === null) continue
     const list = found.get(e.hit.kind)
     const { archived: _archived, ...bare } = e.hit

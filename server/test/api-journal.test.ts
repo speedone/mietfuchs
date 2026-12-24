@@ -250,6 +250,13 @@ test('Marktlokation: bleibt beim Zählerwechsel, fällt mit der Sparte Strom weg
     assert.match(JSON.stringify(detail.changes), /market_location|marketLocation/)
     await revert(s, group?.id ?? assert.fail('keine Gruppe'))
     assert.equal((await now()).marketLocation, '41373559241')
+    // Durchsicht #1267: Ein falscher Typ leert nicht still
+    for (const wrong of [41373559241, true, {}]) {
+      const res = await send(s, 'PUT', `/api/meters/${meter.id}`, { marketLocation: wrong })
+      assert.equal(res.status, 400)
+      assert.match((await jsonOf<{ error: string }>(res)).error, /Marktlokation/)
+    }
+    assert.equal((await now()).marketLocation, '41373559241')
     // Eine unstimmige Nummer lässt sich speichern
     assert.equal((await send(s, 'PUT', `/api/meters/${meter.id}`, { marketLocation: '123' })).status, 200)
     assert.equal((await now()).marketLocation, '123')

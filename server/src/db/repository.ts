@@ -1050,11 +1050,15 @@ function acceptMeterUnit(type: MeterType, value: string, stored: string, isNew: 
 
 // #1263: nur am Stromzähler. Wechselt die Sparte, fällt sie weg wie das Eichjahr am Heizkostenverteiler; der Verlauf nimmt es zurück.
 function mergeMarketLocation(type: MeterType, current: Meter, body: unknown): string | null {
-  if (type === 'strom') return merged(body, 'marketLocation', current.marketLocation ?? null, (v) => asNullableFilled(normalizeMarketLocation(asText(v, ''))))
-  if (merged(body, 'marketLocation', null, (v) => asNullableFilled(asText(v, '').trim())) !== null) {
+  const sent = merged(body, 'marketLocation', type === 'strom' ? current.marketLocation ?? null : null, (v) => {
+    if (v === null || v === undefined) return null
+    if (typeof v !== 'string') throw new HeatingError(400, 'Die Marktlokation ist kein Text. Bitte senden Sie sie als Text aus elf Ziffern, oder lassen Sie das Feld leer.')
+    return asNullableFilled(normalizeMarketLocation(v))
+  })
+  if (type !== 'strom' && sent !== null) {
     throw new HeatingError(400, 'Eine Marktlokation gibt es nur am Stromzähler. Lassen Sie das Feld leer, oder wählen Sie die Sparte Strom.')
   }
-  return null
+  return sent
 }
 
 function mergeMeter(current: Meter, body: unknown): Meter {

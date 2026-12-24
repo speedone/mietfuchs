@@ -13,14 +13,14 @@ import type { HeatingPlant, Meter, MeterType, Reading, Tenancy, Unit } from './t
 import { unitFactsOf } from './unitFacts'
 
 export const METERS_TITLE = 'Zähler'
-export const METERS_VACANT_NOTE = 'Hauptzähler und Zähler leerer Wohnungen melden meist Sie selbst dem Versorger; beides wählen Sie unter „Filter“ zusammen. Leer ist, was heute weder vermietet noch selbst genutzt ist, auch ein Laden oder eine Garage.'
+export const METERS_VACANT_NOTE = 'Hauptzähler und Zähler leerer Wohnungen melden meist Sie selbst dem Versorger; beides wählen Sie unter „Filter“ zusammen. Ist der Allgemeinstrom als „Teil des Hauses“ eingetragen, wählen Sie „Zähler für einen Teil des Hauses“ dazu. Leer ist, was heute weder vermietet noch selbst genutzt ist, auch ein Laden oder eine Garage.'
 
 export type MetersPart = {
   id: string; name: string; units: readonly Unit[]; tenancies: readonly Tenancy[]; meters: readonly Meter[]; readings: readonly Reading[]; plants: readonly HeatingPlant[]
   archivedOn: string | null
 }
-// `place`: genau einer je Zähler
-export type MeterLine = { key: string; part: MetersPart; meter: Meter; place: MeterPlace; where: string; facts: UnitFacts | null; last: Reading | null; retired: boolean }
+// `place`: genau einer je Zähler; `room`: „Zimmer von …“, denn „Zimmer 1“ gibt es in mehreren Wohnungen (wie der Leerstandsbericht)
+export type MeterLine = { key: string; part: MetersPart; meter: Meter; place: MeterPlace; where: string; room: string | null; facts: UnitFacts | null; last: Reading | null; retired: boolean }
 export type MetersTable = { title: string; table: ReportTable; lines: readonly MeterLine[]; across: boolean }
 export type MetersBlock = { id: string; name: string; count: string; tables: MetersTable[] }
 export type MetersView = { grouped: boolean; lines: MeterLine[]; blocks: MetersBlock[]; notes: string[]; empty: boolean }
@@ -35,6 +35,7 @@ export function meterLines(parts: readonly MetersPart[], today: string): MeterLi
     const free = new Map(occupancyRows(part.units, part.tenancies, today).map((r) => [r.unitId, r.free]))
     const order = new Map(part.units.map((u, i) => [u.id, i]))
     const names = new Map(part.units.map((u) => [u.id, u.name]))
+    const flats = new Map(part.units.flatMap((u) => (u.parentUnitId ? [[u.id, `Zimmer von ${names.get(u.parentUnitId) ?? ''}`] as const] : [])))
     const plants = new Map(part.plants.map((p) => [p.id, p.name]))
     // Stände nach heute sind kein letzter Stand
     const readings = part.readings.filter((r) => r.date <= today)
@@ -46,7 +47,7 @@ export function meterLines(parts: readonly MetersPart[], today: string): MeterLi
     return part.meters.map((meter, i) => {
       const [place, where, rank] = placeOf(meter)
       const line: MeterLine = {
-        key: `${part.id}|${meter.id}`, part, meter, place, where, facts: meter.unitId === null ? null : facts.get(meter.unitId) ?? null,
+        key: `${part.id}|${meter.id}`, part, meter, place, where, room: flats.get(meter.unitId ?? '') ?? null, facts: meter.unitId === null ? null : facts.get(meter.unitId) ?? null,
         last: lastReadingOf(meter.id, readings), retired: isRetired(meter, part.meters, readings, part.plants, today),
       }
       return { line, rank, i }
@@ -65,7 +66,7 @@ const columnsFor = (lines: readonly MeterLine[], across: boolean): ReportColumn<
   { label: 'Zähler', lines: (l) => [l.meter.name, l.retired ? 'ausgebaut' : ''] },
   { label: 'Zählernummer', lines: (l) => [l.meter.meterNumber ?? ''] },
   ...(lines.some((l) => l.meter.marketLocation) ? [{ label: 'Marktlokation', lines: (l: MeterLine) => [l.meter.marketLocation ?? ''] }] : []),
-  { label: 'Zuordnung', lines: (l) => [l.where, l.place === 'vacant' ? 'steht leer' : ''] },
+  { label: 'Zuordnung', lines: (l) => [l.where, l.room ?? '', l.place === 'vacant' ? 'steht leer' : ''] },
   { label: 'Letzter Stand', num: true, wraps: true, lines: lastCell },
 ]
 // Zum Eintragen von Hand, nur auf dem Blatt
@@ -77,6 +78,9 @@ export function metersView(parts: readonly MetersPart[], all: readonly MeterLine
   const wanted = matching.filter((l) => unit === null || (l.facts !== null && unit(l.facts)))
   const lines = wanted.filter((l) => withRetired || !l.retired)
   const retired = withRetired ? [] : wanted.filter((l) => l.retired)
+  // Den Allgemeinstromzähler rät das Formular als „Teil des Hauses“ einzutragen; wer nur Hauptzähler wählt, vermisste ihn sonst still
+  const partLeft = place !== null && place('main') && !place('part') && unit === null ? all.filter((l) => l.place === 'part' && !l.retired && (type === null || type(l.meter.type))) : []
+  const nameOf = (l: MeterLine): string => (several ? `${l.meter.name} (${l.part.name})` : l.meter.name)
   const grouped = parts.length > 1 && (grouping === 'property' || !several)
   const tablesOf = (own: readonly MeterLine[], name: string, across: boolean): MetersTable[] => TYPES.flatMap((t) => {
     const list = own.filter((l) => l.meter.type === t)
@@ -90,7 +94,8 @@ export function metersView(parts: readonly MetersPart[], all: readonly MeterLine
   return {
     grouped, lines, blocks, empty: lines.length === 0,
     notes: [
-      ...(retired.length > 0 ? [`Ausgebaute Zähler sind nicht dabei: ${namesText(retired.map((l) => (several ? `${l.meter.name} (${l.part.name})` : l.meter.name)))}.`] : []),
+      ...(partLeft.length > 0 ? [`Zähler für einen Teil des Hauses sind keine Hauptzähler und deshalb nicht dabei: ${namesText(partLeft.map(nameOf))}. Wählen Sie dazu „Zähler für einen Teil des Hauses“.`] : []),
+      ...(retired.length > 0 ? [`Ausgebaute Zähler sind nicht dabei: ${namesText(retired.map(nameOf))}.`] : []),
       ...(without.length > 0 ? [`Ohne Zähler und deshalb nicht gezeigt: ${namesText(without)}.`] : []),
       ...(unit !== null && matching.some((l) => l.facts === null) ? ['Mit einem Filter nach Nutzungsart oder Wohnfläche ohne die Zähler des Hauses.'] : []),
       ...parts.filter((p) => p.archivedOn !== null && lines.some((l) => l.part === p)).map((p) => `${several ? `${p.name}: ` : ''}Archiviert seit ${fmtDate(p.archivedOn ?? '')}.`),
@@ -104,7 +109,7 @@ export function metersView(parts: readonly MetersPart[], all: readonly MeterLine
 export const METERS_CSV_HEADER = 'Objekt;Zählerart;Zähler;Zählernummer;Zuordnung;Belegung;Letzter Stand;Einheit;Abgelesen am;Geschätzt;Ausgebaut;Marktlokation'
 export function metersCsv(v: Pick<MetersView, 'lines'>): string {
   const rows = v.lines.map((l) => [
-    textField(l.part.name), csvField(METER_TYPE_LABELS[l.meter.type]), textField(l.meter.name), textField(l.meter.meterNumber ?? ''), textField(l.where),
+    textField(l.part.name), csvField(METER_TYPE_LABELS[l.meter.type]), textField(l.meter.name), textField(l.meter.meterNumber ?? ''), textField([l.where, l.room].filter(Boolean).join(', ')),
     l.place === 'vacant' ? 'leer' : l.place === 'occupied' ? 'belegt' : '', l.last === null ? '' : String(l.last.value).replace('.', ','), textField(l.meter.unit),
     l.last === null ? '' : fmtDate(l.last.date), l.last?.estimated ? 'ja' : '', l.retired ? 'ja' : '', textField(l.meter.marketLocation ?? ''),
   ].join(';'))

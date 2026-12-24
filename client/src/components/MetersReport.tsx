@@ -49,7 +49,7 @@ export default function MetersReport({ onClose, onNavigate }: ReportViewProps) {
   }
   const print = () => metersPrint(view, reportFacts(sel, failed, [{ label: 'Stand', value: `heute, ${fmtDate(today)}` }]), fill)
   const edit = async (id: string) => { if (await switchTo(id, undefined)) onNavigate('zaehler') }
-  const shown = useWhenFresh({ view, failed, none: chosen.length === 0, loaded: parts.length > 0, only: parts.length === 1 ? parts[0]?.id ?? null : null, any: listed.length > 0, narrowed: effectiveText(filter, scope) !== '', retired: all.some((l) => l.retired) }, fresh)
+  const shown = useWhenFresh({ view, failed, none: chosen.length === 0, loaded: parts.length > 0, only: parts.length === 1 ? parts[0]?.id ?? null : null, any: listed.length > 0, exist: all.length > 0, narrowed: effectiveText(filter, scope) !== '', retired: all.some((l) => l.retired) }, fresh)
   const v = shown.view
   return (
     <ReportFrame title={METERS_TITLE} subtitle="Je Zählerart alle Zähler mit Nummer, Zuordnung und letztem Stand." onClose={onClose}>
@@ -70,7 +70,7 @@ export default function MetersReport({ onClose, onNavigate }: ReportViewProps) {
           {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
           <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
           {shown.only !== null && <EditButton place="Zähler" name={null} onClick={() => void edit(shown.only ?? '')} />}
-          {shown.loaded && v.empty && <p className="empty m-0">{shown.any && shown.narrowed ? 'Zu dieser Auswahl gibt es keinen Zähler.' : 'Noch kein Zähler angelegt. Zähler und Ablesungen erfassen Sie auf der Seite „Zähler“.'}</p>}
+          {shown.loaded && v.empty && <p className="empty m-0">{shown.any && shown.narrowed ? 'Zu dieser Auswahl gibt es keinen Zähler.' : shown.exist ? 'Alle Zähler sind ausgebaut.' : 'Noch kein Zähler angelegt. Zähler und Ablesungen erfassen Sie auf der Seite „Zähler“.'}</p>}
           <ReportSections count={v.grouped ? v.blocks.length : 0}>{v.blocks.map((b) => {
             const tables = b.tables.map((t) => (
               <div key={t.title} className="stack">

@@ -14,8 +14,12 @@ const meter = (id: string, propertyId: string, unitId: string | null, type: Mete
 const METERS: Record<string, Meter[]> = { p1: [meter('Hausstrom', 'p1', null), meter('Strom EG', 'p1', 'u1'), meter('Wasser EG', 'p1', 'u1', 'kaltwasser')], p2: [meter('Strom DG', 'p2', 'u2')] }
 const TENANCIES = [{ id: 't1', unitId: 'u1', tenantName: 'Erika', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }]
 let saved: Blob[] = []
+let plants: unknown[] = []
+let metersNow = METERS
 beforeEach(() => {
   saved = []
+  plants = []
+  metersNow = METERS
   vi.stubGlobal('print', vi.fn())
   URL.createObjectURL = (b) => { saved.push(b as Blob); return 'blob:x' }
   URL.revokeObjectURL = () => {}
@@ -27,7 +31,8 @@ beforeEach(() => {
     if (u.pathname === '/api/properties') return json([house('p1', 'Lindenweg'), house('p2', 'Hafen')])
     if (u.pathname === '/api/units') return json(UNITS[id] ?? [])
     if (u.pathname === '/api/tenancies') return json(id === 'p1' ? TENANCIES : [])
-    if (u.pathname === '/api/meters') return json(METERS[id] ?? [])
+    if (u.pathname === '/api/meters') return json(metersNow[id] ?? [])
+    if (u.pathname === '/api/heating-plants') return json(plants)
     if (u.pathname === '/api/readings') return json(id === 'p1' ? [{ id: 'r', meterId: 'Hausstrom', date: '2025-12-31', value: 1234 }] : [])
     return json([])
   })
@@ -76,4 +81,18 @@ test('der Haken zum Eintragen gilt in der Sitzung weiter; nach ausgebauten fragt
   expect(region.queryByRole('checkbox', { name: /ausgebaute/ })).toBeNull()
   cleanup()
   expect((await open(true)).getByRole('checkbox', { name: /leere Spalten zum Eintragen/ })).toHaveProperty('checked', true)
+})
+
+test('Durchsicht #1267: Sind alle Zähler ausgebaut, steht das da und nicht „Noch kein Zähler angelegt“', async () => {
+  sessionStorage.clear()
+  plants = [{ id: 'h', name: 'Kessel', endsOn: '2020-12-31' }]
+  metersNow = { p1: [{ ...meter('Gaszähler', 'p1', null, 'sonstig'), heatingPlantId: 'h', heatingRole: 'supply' }] }
+  render(<UIProvider><PropertyProvider><PeriodProvider><Berichte units={UNITS.p1 ?? []} tenancies={[]} onNavigate={vi.fn()} /></PeriodProvider></PropertyProvider></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Zähler)' }))
+  const region = within(await screen.findByRole('region', { name: 'Zähler' }))
+  await region.findByText(/Ausgebaute Zähler sind nicht dabei: Gaszähler/)
+  expect(region.getByText('Alle Zähler sind ausgebaut.')).toBeTruthy()
+  expect(region.queryByText(/Noch kein Zähler angelegt/)).toBeNull()
+  fireEvent.click(region.getByRole('checkbox', { name: /ausgebaute Zähler zeigen/ }))
+  expect(await region.findByRole('table', { name: /^Sonstig/ })).toBeTruthy()
 })
