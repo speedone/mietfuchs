@@ -297,11 +297,14 @@ export function damageRecordLines(
   ]
 }
 
+// Die offenen Termine dazu, für die Zeile der Liste, ihren Druck und die Datei
+export const openReminderLines = (damageId: string, reminders: readonly Pick<CustomReminder, 'id' | 'title' | 'dueOn' | 'doneOn' | 'damageId'>[]): { id: string; text: string }[] =>
+  damageReminderLines(reminders.filter((r) => r.damageId === damageId && r.doneOn === null))
 // Die Termine zu einer Meldung oder einem Schaden (#1224): offene zuerst nach Tag, dann erledigte, der jüngste zuerst.
 export function damageReminderLines(reminders: readonly Pick<CustomReminder, 'id' | 'title' | 'dueOn' | 'doneOn'>[]): { id: string; text: string }[] {
   const open = reminders.filter((r) => r.doneOn === null).sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0))
   const done = reminders.filter((r) => r.doneOn !== null).sort((a, b) => ((a.doneOn ?? '') < (b.doneOn ?? '') ? 1 : (a.doneOn ?? '') > (b.doneOn ?? '') ? -1 : 0))
-  return [...open.map((r) => ({ id: r.id, text: `Termin: ${r.title} am ${fmtDate(r.dueOn)}` })), ...done.map((r) => ({ id: r.id, text: `Termin: ${r.title}, erledigt am ${fmtDate(r.doneOn ?? r.dueOn)}` }))]
+  return [...open.map((r) => ({ id: r.id, text: `${r.title} am ${fmtDate(r.dueOn)}` })), ...done.map((r) => ({ id: r.id, text: `${r.title}, erledigt am ${fmtDate(r.doneOn ?? r.dueOn)}` }))]
 }
 
 // ---------- Meldungen (#893) ----------

@@ -1,6 +1,6 @@
 // Formulare „Prüfung einstellen“ und „Eigener Termin“ (#801, PR 4): dieselben Grenzen wie der Server, Felder nur, wo
 // die Pflicht sie kennt, und die Auswahlfelder enthalten den gespeicherten Wert.
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
   dutySettingsBody, dutySettingsFormOf, intervalHint, intervalRule, reminderBody, reminderFormOf, reminderPresetOf, repeatOptions,
 } from './dutyForm'
@@ -84,7 +84,7 @@ test('Termin zur Meldung (#1224): Titel und Ort vorbelegt, ein Name des Mieters 
   const d = { id: 'm1', title: 'Abfluss im Bad verstopft', kind: 'request' as const, noticedOn: '2026-11-02', reportedBy: 'Frau Kaya', unitId: 'u1', equipmentId: 'e1' }
   const tenants = [{ tenantName: 'Erika Müller und Jörg Öztürk' }]
   const preset = reminderPresetOf(d, tenants)
-  expect(preset).toEqual({ title: 'Abfluss im Bad verstopft', place: 'equipment:e1', damageId: 'm1' })
+  expect(preset).toEqual({ title: 'Abfluss im Bad verstopft', place: 'equipment:e1', damageId: 'm1', nameHidden: false })
   const form = { ...reminderFormOf(null, preset), dueOn: '2026-11-05' }
   expect(reminderBody(form, true)).toMatchObject({ body: { title: 'Abfluss im Bad verstopft', equipmentId: 'e1', damageId: 'm1' } })
   expect(reminderBody({ ...form, allProperties: true }, true)).toMatchObject({ body: { damageId: null } })
@@ -92,4 +92,30 @@ test('Termin zur Meldung (#1224): Titel und Ort vorbelegt, ein Name des Mieters 
     expect(reminderPresetOf({ ...d, title }, tenants).title).toBe('Meldung vom 02.11.2026')
   }
   expect(reminderPresetOf({ ...d, kind: null, title: 'Tür bei Müller', equipmentId: null }, tenants)).toMatchObject({ title: 'Schaden vom 02.11.2026', place: 'unit:u1' })
+})
+
+describe('Name im Titel der Meldung (#1224)', () => {
+  const preset = (title: string, tenant: string, reportedBy: string | null = null, units: { name: string }[] = []) =>
+    reminderPresetOf({ id: 'm', title, kind: 'request', noticedOn: '2026-12-01', reportedBy, unitId: null, equipmentId: null }, [{ tenantName: tenant }], units)
+  test.each([
+    ['Bei Mueller tropft es', 'Erika Müller'], ['Bei Müller tropft es', 'Erika Mueller'], ['Bei Mu\u0308ller tropft es', 'Erika Müller'],
+    ['Bei Muller tropft es', 'Erika Müller'], ['Strauss: Fenster', 'Jens Strauß'], ['Jose: Licht', 'José Kahn'], ['Heizung bei Vu kalt', 'Van Vu'],
+    ['Müllersche Wohnung', 'Erika Müller'], ['Müllerwohnung: Licht', 'Erika Müller'], ['Fenster klemmt', 'Paul Fenster'], ['Lukasz ruft an', 'Łukasz Nowak'],
+  ])('%s (Mieter %s): ersetzt', (title, tenant) => {
+    expect(preset(title, tenant)).toMatchObject({ title: 'Meldung vom 01.12.2026', nameHidden: true })
+  })
+  test.each([
+    ['Wasser läuft aus', 'Mieter aus dem EG'], ['Wohnung 3: Heizung kalt', 'Mieterin Wohnung 3'], ['Licht im Treppenhaus defekt', 'Nachbarin im Treppenhaus'],
+    ['Wasser im Keller', 'Hausmeister, Keller'], ['Wasser läuft aus', 'Frau aus dem Keller'], ['Hinterhaus: Klingel defekt', 'Bewohner Hinterhaus'],
+  ])('%s (gemeldet von %s): bleibt', (title, by) => {
+    expect(preset(title, 'Kaya', by, [{ name: 'Hinterhaus links' }])).toMatchObject({ title, nameHidden: false })
+  })
+  test('Nach der Anrede ist auch ein Allgemeinwort ein Name', () => {
+    expect(preset('Keller: Schlüssel fehlt', 'Kaya', 'Herr Keller').nameHidden).toBe(true)
+    expect(preset('Keller: Schlüssel fehlt', 'Kaya', 'Frau von Keller').nameHidden).toBe(true)
+  })
+  test('Kurze Namen nur als ganzes Wort, Anrede und Titel nie', () => {
+    expect(preset('Vulkanofen raucht', 'Van Vu').nameHidden).toBe(false)
+    expect(preset('Herr der Lage: Tür', 'Herr Dr. Kaya und Frau Roth').nameHidden).toBe(false)
+  })
 })

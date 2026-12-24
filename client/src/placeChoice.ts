@@ -43,7 +43,12 @@ export function placeChoice(units: readonly Pick<Unit, 'id' | 'name'>[], equipme
 export const deviceHint = (kind: WorkKind | '', place: string): string | undefined =>
   kind !== '' && mayFulfilDuty(kind) && (place === '' || place.startsWith('unit:'))
     ? 'Wählen Sie das Gerät, erscheint „Erledigt die Prüfung“.' : undefined
-// Ohne Gerät an diesem Ort, aber mit Geräten anderswo, steht derselbe Weg an „Wo“.
-export const whereHint = (kind: WorkKind | '', choice: Pick<PlaceChoice, 'devices'>, equipment: readonly Pick<Equipment, 'removedOn'>[]): string | undefined =>
-  kind !== '' && mayFulfilDuty(kind) && choice.devices === null && equipment.some((e) => !e.removedOn)
-    ? 'Geräte stehen bei ihrer Wohnung: Wählen Sie die Wohnung, dann das Gerät, und „Erledigt die Prüfung“ erscheint.' : undefined
+// Am Haus stehen die Geräte der Wohnungen nicht zur Wahl; „Wo“ sagt den Weg, auch neben eigenen Geräten des Hauses und
+// „Alle Rauchwarnmelder“. Mit gewählter Wohnung oder gewähltem Gerät nicht.
+export function whereHint(kind: WorkKind | '', choice: Pick<PlaceChoice, 'where' | 'device' | 'devices'>, equipment: readonly Pick<Equipment, 'unitId' | 'removedOn'>[]): string | undefined {
+  if (kind === '' || !mayFulfilDuty(kind) || choice.where !== '' || choice.device !== '') return undefined
+  if (!equipment.some((e) => e.unitId !== null && !e.removedOn)) return undefined
+  return choice.devices === null
+    ? 'Geräte stehen bei ihrer Wohnung: Wählen Sie die Wohnung, dann das Gerät, und „Erledigt die Prüfung“ erscheint.'
+    : 'Für das Gerät einer Wohnung wählen Sie zuerst die Wohnung.'
+}

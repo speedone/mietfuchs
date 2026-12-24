@@ -312,7 +312,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   // An einer Meldung ist „damit erledigt“ vorbelegt (#893, E4), an einem Schaden nicht.
   const workForDamage = (d: Damage) => setEditing({ kind: 'work', work: null, preset: { place: placeOfDamage(d), kind: 'repair', damageId: d.id, ...(d.kind === 'request' ? { damageDone: true as const } : {}) } })
   // Ein künftiger Termin dazu (#1224), Titel und Ort vorbelegt.
-  const reminderForDamage = (d: Damage) => setEditing({ kind: 'reminder', reminder: null, preset: reminderPresetOf(d, ownTenancies) })
+  const reminderForDamage = (d: Damage) => setEditing({ kind: 'reminder', reminder: null, preset: reminderPresetOf(d, ownTenancies, ownUnits) })
+  const openReminder = (id: string) => { const reminder = reminders.find((r) => r.id === id); if (reminder) setEditing({ kind: 'reminder', reminder }) }
   // „Erledigt“ an der Meldung (#893, E5): Stand erledigt mit heute, auf dem gesehenen Stand.
   // Fehler als Fehler (Durchsicht Soll 1); die Erfolgsmeldung nur, wenn wirklich gespeichert wurde.
   async function markDone(d: Damage) {
@@ -389,7 +390,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       </TabPanel>
       <TabPanel idPrefix="wartung" id="erledigt" value={view} keepMounted>
         <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">
-          <WartungErledigt pins={saved} jump={historyJump} tenancies={ownTenancies} works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
+          <WartungErledigt reminders={reminders} onOpenReminder={openReminder} pins={saved} jump={historyJump} tenancies={ownTenancies} works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
             onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} onDamageReminder={reminderForDamage} onDamageDone={(d) => void markDone(d)}
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
@@ -509,7 +510,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
           onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} onDeposit={onNavigate ? toDeposit : undefined} claim={claimWay}
           onOpenWork={(id) => { const work = works.find((w) => w.id === id); if (work) setEditing({ kind: 'work', work }) }}
           reminders={editing.damage ? reminders.filter((r) => r.damageId === editing.damage?.id) : []}
-          onOpenReminder={(id) => { const reminder = reminders.find((r) => r.id === id); if (reminder) setEditing({ kind: 'reminder', reminder }) }}
+          onOpenReminder={openReminder}
           onNewReminder={reminderForDamage}
           onNewWork={editing.damage ? () => { if (editing.damage) workForDamage(editing.damage) } : undefined} />
       )}

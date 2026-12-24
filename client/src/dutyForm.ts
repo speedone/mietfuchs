@@ -11,7 +11,8 @@ import { REMINDER_NOTE_MAX, REMINDER_REPEAT_MAX, REMINDER_TITLE_MAX } from '../.
 import { damageNoun } from '../../shared/damages.ts'
 import { fmtDate } from './api'
 import { placeOfDamage } from './damageForm'
-import type { CustomReminder, Damage, Tenancy } from '../../shared/types.ts'
+import { mentionsName } from './reminderTitle'
+import type { CustomReminder, Damage, Tenancy, Unit } from '../../shared/types.ts'
 
 // ---------- Prüfung einstellen ----------
 
@@ -157,16 +158,13 @@ export const placeOfReminder = (r: Pick<CustomReminder, 'unitId' | 'equipmentId'
   r.equipmentId ? `equipment:${r.equipmentId}` : r.unitId ? `unit:${r.unitId}` : ''
 
 // „Termin anlegen“ an einer Meldung oder einem Schaden (#1224): Titel und Ort vorbelegt. Der Titel steht im Kalender, und
-// der nennt nie den Mieter: Kommt im Titel ein Name eines Mieters oder dessen vor, der gemeldet hat, steht statt seiner nur Art und Tag.
-export type ReminderPreset = { title: string; place: string; damageId: string }
-const words = (text: string): string[] => text.toLocaleLowerCase('de').split(/[^\p{L}]+/u).filter((w) => w.length >= 3)
-const NOT_NAMES = new Set(['herr', 'frau', 'familie', 'und', 'von', 'der', 'die', 'das', 'den', 'dem'])
-export function reminderPresetOf(d: Pick<Damage, 'id' | 'title' | 'kind' | 'noticedOn' | 'reportedBy' | 'unitId' | 'equipmentId'>, tenancies: readonly Pick<Tenancy, 'tenantName'>[]): ReminderPreset {
-  const names = new Set([...tenancies.map((t) => t.tenantName), d.reportedBy ?? ''].flatMap(words).filter((w) => !NOT_NAMES.has(w)))
-  // Auch „Müllers Dusche“ nennt den Namen
-  const named = words(d.title).some((w) => names.has(w) || (w.endsWith('s') && names.has(w.slice(0, -1))))
-  return { title: named ? `${damageNoun(d)} vom ${fmtDate(d.noticedOn)}` : d.title, place: placeOfDamage(d), damageId: d.id }
+// der nennt nie den Mieter: Nennt der Titel einen Namen (reminderTitle.ts), stehen statt seiner nur Art und Tag, und `nameHidden` sagt es.
+export type ReminderPreset = { title: string; place: string; damageId: string; nameHidden: boolean }
+export function reminderPresetOf(d: Pick<Damage, 'id' | 'title' | 'kind' | 'noticedOn' | 'reportedBy' | 'unitId' | 'equipmentId'>, tenancies: readonly Pick<Tenancy, 'tenantName'>[], units: readonly Pick<Unit, 'name'>[] = []): ReminderPreset {
+  const nameHidden = mentionsName(d.title, tenancies.map((t) => t.tenantName), d.reportedBy, units.map((u) => u.name))
+  return { title: nameHidden ? `${damageNoun(d)} vom ${fmtDate(d.noticedOn)}` : d.title, place: placeOfDamage(d), damageId: d.id, nameHidden }
 }
+export const NAME_HIDDEN_HINT = 'Der Titel der Meldung oder des Schadens enthält vermutlich einen Namen. Er ist hier ersetzt, denn der Titel des Termins steht im Kalender.'
 
 export function reminderFormOf(r: CustomReminder | null, preset: ReminderPreset | null = null): ReminderForm {
   if (!r) return { title: preset?.title ?? '', dueOn: '', repeatMonths: '', note: '', place: preset?.place ?? '', allProperties: false, damageId: preset?.damageId ?? '' }

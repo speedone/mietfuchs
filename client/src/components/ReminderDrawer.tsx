@@ -2,12 +2,12 @@
 // alle Objekte“ nur beim Anlegen (der Server lehnt einen Wechsel ab). Beim Bearbeiten steht „Erledigt“ neben
 // „Speichern“ im Fuß, „Löschen …“ links daneben (Drawer `remove`, #991); „Erledigt“ rückt einen wiederkehrenden Termin weiter, einen einmaligen schließt es. Logik in dutyForm.ts.
 // Gehört der Termin zu einer Meldung oder einem Schaden (#1224), führt ein Knopf dorthin. „Erledigt“ schließt sie nie von
-// selbst, es bietet nur an, die Arbeit einzutragen.
+// selbst, es bietet nur an, die Arbeit einzutragen. Wie die Knöpfe daneben speichert es zuerst, was im Fenster geändert ist.
 // Beim Öffnen holt es den Termin frisch und schickt den gezeigten Stand als `ifUnchanged` mit (Durchsicht S1).
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, errorText } from '../api'
 import {
-  REMINDER_ALL_HINT, reminderBody, reminderFormOf, repeatOptions, type ReminderField, type ReminderPreset,
+  NAME_HIDDEN_HINT, REMINDER_ALL_HINT, reminderBody, reminderFormOf, repeatOptions, type ReminderField, type ReminderPreset,
 } from '../dutyForm'
 import { placeChoice } from '../placeChoice'
 import { useOptionalProperty, withProperty } from '../property'
@@ -50,6 +50,9 @@ export default function ReminderDrawer({ propertyId, reminder, preset = null, un
     load: () => api<CustomReminder[]>(withProperty('/api/custom-reminders', propertyId)),
     adopt: (now) => setForm(reminderFormOf(now)),
   })
+  // Der eigene gespeicherte Stand, wenn das Fenster danach offen bleibt („Erledigt“ gescheitert)
+  const own = useRef<CustomReminder | null>(null)
+  const known = () => own.current ?? seen.current
   const errors = useFormError<ReminderField>()
   const saving = useSaving()
   const toast = useToast()
@@ -59,7 +62,7 @@ export default function ReminderDrawer({ propertyId, reminder, preset = null, un
   const repeats = repeatOptions(form.repeatMonths)
   const damageChoices = damages.length > 0 || form.damageId !== '' ? workDamageOptions(damages, form.damageId) : null
   const damage = damages.find((d) => d.id === form.damageId) ?? null
-  const changed = creating || !sameDraft(form, reminderFormOf(seen.current ?? reminder))
+  const changed = creating || !sameDraft(form, reminderFormOf(known() ?? reminder))
   const path = reminder ? `/api/custom-reminders/${encodeURIComponent(reminder.id)}` : '/api/custom-reminders'
 
   // Speichert und gibt den gespeicherten Termin zurück; `null` bei einer Meldung (sie steht dann im Fuß des Fensters).
@@ -70,11 +73,11 @@ export default function ReminderDrawer({ propertyId, reminder, preset = null, un
       return null
     }
     try {
-      const saved = await api<CustomReminder>(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
-      toast(creating ? `Termin „${result.body.title}“ angelegt.` : `Termin „${result.body.title}“ gespeichert.`)
+      const saved = await api<CustomReminder>(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(known()) }) })
+      own.current = saved
       return saved
     } catch (e) {
-      errors.show(staleText(e, seen.current, REMINDER_STALE_FIELDS) ?? errorText(e))
+      errors.show(staleText(e, known(), REMINDER_STALE_FIELDS) ?? errorText(e))
       if (isStale(e)) onStale?.()
       return null
     }
@@ -82,14 +85,18 @@ export default function ReminderDrawer({ propertyId, reminder, preset = null, un
 
   async function submit() {
     const saved = await store()
-    if (saved) onSaved(saved.id)
+    if (!saved) return
+    savedToast(saved)
+    onSaved(saved.id)
   }
+  const savedToast = (saved: CustomReminder) => toast(`Termin „${saved.title}“ ${creating ? 'angelegt' : 'gespeichert'}.`)
 
   // Weiter zur Meldung oder zur Arbeit: unverändert sofort, sonst erst speichern (Muster DamageDrawer).
   async function leave(go: () => void) {
     if (changed) {
       const saved = await store()
       if (!saved) return
+      savedToast(saved)
       onSaved(saved.id)
     }
     go()
@@ -97,10 +104,11 @@ export default function ReminderDrawer({ propertyId, reminder, preset = null, un
 
   async function done() {
     if (!reminder) return
+    if (changed && !(await store())) return
     try {
       // Mit dem gesehenen Stand, sonst rückte ein zweiter Tab den Termin ein zweites Mal weiter (Durchsicht K5).
-      const next = await api<CustomReminder>(withProperty(`${path}/done`, propertyId), { method: 'POST', body: JSON.stringify(ifUnchanged(seen.current)) })
-      toast(next.doneOn ? `„${reminder.title}“ erledigt.` : `„${reminder.title}“ erledigt, nächster Termin am ${next.dueOn.split('-').reverse().join('.')}.`)
+      const next = await api<CustomReminder>(withProperty(`${path}/done`, propertyId), { method: 'POST', body: JSON.stringify(ifUnchanged(known())) })
+      toast(next.doneOn ? `„${next.title}“ erledigt.` : `„${next.title}“ erledigt, nächster Termin am ${next.dueOn.split('-').reverse().join('.')}.`)
       const open = damages.find((d) => d.id === next.damageId && !isDamageClosed(d.status))
       const work = open && onDamageWork ? await confirm({
         title: 'Erledigte Arbeit eintragen?',
@@ -112,8 +120,8 @@ export default function ReminderDrawer({ propertyId, reminder, preset = null, un
       onSaved(next.id)
       if (work && open) onDamageWork?.(open)
     } catch (e) {
-      errors.show(staleText(e, seen.current, REMINDER_STALE_FIELDS) ?? errorText(e))
-      if (isStale(e)) onStale?.()
+      errors.show(staleText(e, known(), REMINDER_STALE_FIELDS) ?? errorText(e))
+      if (isStale(e) || own.current) onStale?.()
     }
   }
 
@@ -144,6 +152,7 @@ export default function ReminderDrawer({ propertyId, reminder, preset = null, un
         <Field label="Titel" required {...errors.field('title')} hint={`Etwa „Dachrinne reinigen“ oder „Heizöl bestellen“. ${CALENDAR_OWN_TEXT}`}>
           <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </Field>
+        {creating && preset?.nameHidden && form.title === preset.title && <p className="muted m-0">{NAME_HIDDEN_HINT}</p>}
         <div className="field-grid">
           <Field label="Am" required width="s" {...errors.field('dueOn')}>
             <input type="date" value={form.dueOn} onChange={(e) => setForm({ ...form, dueOn: e.target.value })} />

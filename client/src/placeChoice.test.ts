@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Equipment } from '../../shared/types.ts'
-import { deviceHint, placeChoice } from './placeChoice'
+import { deviceHint, placeChoice, whereHint } from './placeChoice'
 
 type Eq = Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>
 const eq = (patch: Partial<Eq> = {}): Eq => ({ id: 'e1', label: 'Gastherme', unitId: 'u1', removedOn: null, kind: 'heating', ...patch })
@@ -47,4 +47,19 @@ test('Der Weg zu „Erledigt die Prüfung“ steht am Gerät, bis eines gewählt
   expect(deviceHint('maintenance', 'unit:u1')).toMatch(/„Erledigt die Prüfung“/)
   expect(deviceHint('repair', '')).toBeUndefined()
   expect(deviceHint('inspection', 'equipment:e1')).toBeUndefined()
+})
+
+test('Am Haus sagt „Wo“, dass Geräte einer Wohnung bei ihrer Wohnung stehen; mit gewählter Wohnung oder gewähltem Gerät nicht', () => {
+  const alarms = [eq({ id: 'a1', kind: 'smokeAlarm' }), eq({ id: 'a2', unitId: 'u2', kind: 'smokeAlarm' })]
+  const lift = eq({ id: 'e2', label: 'Aufzug', unitId: null, kind: 'elevator' })
+  const hint = (equipment: Eq[], place: string, kind: 'maintenance' | 'repair' = 'maintenance') => whereHint(kind, placeChoice(units, equipment, place, null, true), equipment)
+  expect(hint([eq()], '')).toMatch(/Wählen Sie die Wohnung, dann das Gerät/)
+  // Das Haus hat eigene Geräte oder „Alle Rauchwarnmelder“
+  expect(hint(alarms, '')).toMatch(/Für das Gerät einer Wohnung wählen Sie zuerst die Wohnung/)
+  expect(hint([eq(), lift], '')).toMatch(/Für das Gerät einer Wohnung wählen Sie zuerst die Wohnung/)
+  expect(hint([lift], '')).toBeUndefined()
+  expect(hint([lift, eq({ removedOn: '2025-01-01' })], '')).toBeUndefined()
+  expect(hint([eq()], 'unit:u2')).toBeUndefined()
+  expect(hint([eq(), lift], 'equipment:e2')).toBeUndefined()
+  expect(hint([eq()], '', 'repair')).toBeUndefined()
 })
