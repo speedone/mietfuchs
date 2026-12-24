@@ -28,7 +28,8 @@ import { vatBody, vatFormOf } from './vatForm'
 import { buildCaretakerTasks, buildSchedule } from './tenancyModel'
 import { anchorOfKey, asDocumentBody, classifyIntake, placeKeyOf } from './intakeClassify'
 import { propertyBody, propertyToForm } from './propertyForm'
-import type { Loan } from '../../shared/types.ts'
+import type { ItemFinancing, Loan } from '../../shared/types.ts'
+import { financingBody, financingToForm } from './financingForm'
 import { divide, loanBody, loanToForm, newLoanForm, newRepaymentForm, newYearForm, repaymentBody, savedYear, setPart, yearBody } from './loanForm'
 import { tenantNumberBody } from './tenantNumber'
 import { asPaymentMethod, paymentMethodOf } from './paymentMethod'
@@ -363,6 +364,11 @@ test('Darlehen: angelegt, aufgeteilt, Jahreswert und Sondertilgung mit den Rümp
   expect(withYear.years).toEqual([{ year: 2024, interestCents: 0, principalCents: null, balanceCents: 9_000_000 }])
   const extra = await send<Loan>('POST', `/api/loans/${whole.id}/repayments${q}`, bodyOf(repaymentBody({ ...newRepaymentForm(), date: '2024-06-30', amount: '5.000' }, TODAY)))
   expect(extra.repayments.map((r) => [r.kind, r.date, r.amountCents])).toEqual([['extra', '2024-06-30', 500_000]])
+  // Zuordnung einer Zinsposition mit dem Rumpf des Fensters (Schritt 4)
+  const cost = await send<CostItem>('POST', `/api/costItems${q}`, { period: '2024-01', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 100, key: 'area' })
+  const assigned = await send<ItemFinancing>('PUT', `/api/costItems/${cost.id}/financing${q}`, { ...bodyOf(financingBody({ ...financingToForm(null), decision: 'interest', loanId: whole.id }, cost, [extra])), ifUnchanged: {} })
+  expect(assigned).toEqual({ costItemId: cost.id, decision: 'interest', loanId: whole.id })
+  expect(bodyOf(financingBody(financingToForm(assigned), cost, [extra]))).toEqual({ decision: 'interest', loanId: whole.id })
   // Ablösung mit dem neuen Darlehen, danach die Jahreswerte geleert
   const next = await send<Loan>('POST', `/api/loans${q}`, bodyOf(loanBody({ ...newLoanForm(house.id), label: 'Neu' }, null)))
   const paid = await send<Loan>('POST', `/api/loans/${whole.id}/repayments${q}`, bodyOf(repaymentBody({ kind: 'payoff', date: '2025-06-30', amount: '85.000', newLoanId: next.id }, TODAY)))

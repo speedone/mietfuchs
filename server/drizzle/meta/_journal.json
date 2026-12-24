@@ -1275,6 +1275,13 @@
       "when": 1798106447346,
       "tag": "0181_marktlokation",
       "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "6",
+      "when": 1798107469713,
+      "tag": "0182_zuordnung_finanzierung",
+      "breakpoints": true
     }
   ]
 }

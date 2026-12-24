@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, errorText } from '../api'
 import type { JumpTarget } from '../focus'
-import { askAgainOn, loanJump, loansToAsk, mayPayInterestOnly, missingYearValues, statementYear } from '../loanStatements'
+import { askAgainOn, askedAfterEnd, loanJump, loansToAsk, mayPayInterestOnly, missingYearValues, statementYear } from '../loanStatements'
 import type { NavTarget } from '../nav'
 import { useSwitchTo } from '../period'
 import { localToday } from '../periodForm'
@@ -70,7 +70,7 @@ export default function LoanStatementsCard({ settings, today = localToday(), onC
           <p className="m-0">{`Für ${year} fehlen noch Werte bei ${ask.length === 1 ? 'einem' : ask.length} Darlehen. Sie stehen im Jahresauszug der Bank.${mayPayInterestOnly(ask, year) ? ' Zahlen Sie für ein Darlehen nur Zinsen, tragen Sie bei der Tilgung 0 ein.' : ''}`}</p>
           <ul>
             {ask.map((l) => (
-              <li key={l.id}>{l.label}{properties.length > 1 && ` (${namesOf(l)})`}: <span className="muted">{`${andList(missingYearValues(l, year))} ${missingYearValues(l, year).length === 1 && !missingYearValues(l, year).includes('Zinsen') ? 'fehlt' : 'fehlen'}`}</span></li>
+              <li key={l.id}>{l.label}{properties.length > 1 && ` (${namesOf(l)})`}: <span className="muted">{`${andList(missingYearValues(l, year))} ${missingYearValues(l, year).length === 1 && !missingYearValues(l, year).includes('Zinsen') ? 'fehlt' : 'fehlen'}`}</span>{askedAfterEnd(l, year) !== null && <span className="block">{askedAfterEnd(l, year)}</span>}</li>
             ))}
           </ul>
           <div className="flex flex-wrap items-center gap-2">

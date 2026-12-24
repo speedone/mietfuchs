@@ -18,6 +18,7 @@ import { bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentI
 import { co2CutMissing, co2FirstPeriodStart } from './law/co2kostaufg.ts'
 import { ustgEInvoiceTransition, ustgInvoiceDueMonths, ustgSmallInvoiceLimit } from './law/ustg.ts'
 import { LOAN_INTEREST_NOTE, LOAN_INTEREST_SPLIT_NOTE } from './surplusYears.ts'
+import { LOAN_ESTIMATE_LIMITS } from './loans.ts'
 import { ENCLOSED_SELF_USED, enclosedCondition, enclosedWay } from './co2Probe.ts'
 import { COMBINED_LINE_NORM, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, INCLUDES_WATER_SUFFIX } from './includesWater.ts'
 
@@ -269,7 +270,7 @@ const GUIDE_DATA = {
       // #1156
       { page: 'stammdaten', view: 'wohnungen', text: 'Suchen Sie eine Wohnung mit etwas Bestimmtem, etwa Balkon oder Badewanne, tragen Sie es an den Wohnungen unter „Merkmale“ ein. In der Liste „Wohnungen“ wählen Sie dann „Alle Objekte“ und unter „Filter“ die Merkmale; mehrere müssen alle zutreffen.' },
       { page: 'berichte', view: 'comparison', text: 'Wollen Sie Ihre Objekte vergleichen, öffnen Sie auf der Seite „Berichte“ den „Objektvergleich“: Miete und Betriebskosten je m², Leerstand, Instandhaltung und Überschuss stehen dort nebeneinander.' },
-      { page: 'berichte', view: 'propertyReturn', text: 'Wie viel Miete ein Objekt im Verhältnis zu seinem Kaufpreis bringt, zeigt der Bericht „Rendite und Geldfluss“. Den Kaufpreis tragen Sie dafür in der Karte „Objekt“ über „✎ Bearbeiten“ unter „Kauf“ ein. Der Geldfluss darin, also was nach allen Kosten übrig bleibt, braucht keine weitere Angabe.' },
+      { page: 'berichte', view: 'propertyReturn', text: 'Wie viel Miete ein Objekt im Verhältnis zu seinem Kaufpreis bringt, zeigt der Bericht „Rendite und Geldfluss“. Den Kaufpreis tragen Sie dafür in der Karte „Objekt“ über „✎ Bearbeiten“ unter „Kauf“ ein. Der Geldfluss darin, also was nach allen Kosten übrig bleibt, braucht keine weitere Angabe; mit eingetragenem Darlehen gehen auch Zinsen und Tilgung ab.' },
       { page: 'berichte', view: 'openItems', text: 'Wer heute etwas schuldet, zeigt der Bericht „Offene Posten“. Wählen Sie oben „Alle Objekte“, stehen alle Mieter in einer Liste.' },
       { page: 'steuer', text: 'Unten auf der Seite Steuer stehen unter „Alle Objekte“ Einnahmen, Werbungskosten und Überschuss jedes Objekts mit der laufenden Nummer seiner Anlage V; „Öffnen“ wechselt in das Objekt.' },
       { page: 'stammdaten', view: 'objekt', text: 'Haben Sie ein Objekt verkauft, übertragen oder selbst bezogen, wählen Sie in der Karte „Objekt“ unter „Mehr“ den Eintrag „Archivieren …“, tragen den Tag unter „Übergang von Nutzen und Lasten am“ ein, wählen den „Grund“ und klicken auf „Archivieren“. Das Fenster nennt vorher, was offen bleibt und mit welchem Monat Ihr Mietkonto endet. Mit „Archivierte anzeigen“ unter der Objektauswahl wählen Sie es weiter; „Wiederherstellen“ in der Karte holt es zurück.' },
@@ -1094,30 +1095,36 @@ const GUIDE_DATA = {
       { page: 'stammdaten', view: 'objekt', text: 'Einmal im Jahr kommt der Jahresauszug der Bank. Klicken Sie beim Darlehen auf „Jahreswerte und Dokumente“, dann auf „+ Jahr anlegen“, und übernehmen Sie Zinsen, Tilgung und Restschuld. Den Auszug legen Sie dort unter „Jahresauszug der Bank“ gleich mit ab. Hängt er schon an einer Kostenposition, wählen Sie ihn darunter unter „Oder ein Beleg, der schon in Mietfuchs liegt“.' },
       { text: 'Nach dem Jahreswechsel fragt das Cockpit von Januar bis März in der Karte „Jahresauszüge der Bank“ nach den Werten des Vorjahrs. Mit „Jahreswerte eintragen“ erfassen Sie alle Darlehen in einem Fenster, auch die Ihrer anderen Objekte, und legen die Auszüge mit ab. Ist der Auszug noch nicht da, klicken Sie auf „Prüfe ich später“; die Karte nennt, wann sie wieder fragt. Passt eine Restschuld nicht zum Vorjahr, fragt Mietfuchs nach einer Sondertilgung, einem Zuschuss oder einer Ablösung; Ihre Werte bleiben, wie Sie sie eingetragen haben.' },
       { page: 'kosten', view: 'positionen', text: 'Für die Steuer tragen Sie die Zinsen auf der Seite „Kosten“ als Position mit der Kostenart „Nicht umlagefähig“ ein, bei mehreren Häusern je Haus seinen Anteil. Den Auszug brauchen Sie nicht noch einmal hochzuladen: Wählen Sie ihn bei „oder vorhandenen Beleg zuordnen“ unter „Vom Darlehen“. Er steht bei jedem beteiligten Haus zur Wahl.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Sind die Zinsen beim Eintragen des Jahres schon als Position erfasst, fragt Mietfuchs danach. Haken Sie die Position an, dann zählen die Zinsen im Bericht nur einmal, und der Jahresauszug lässt sich gleich als Beleg der Position ablegen. Mit „Überspringen“ holen Sie das später nach.' },
+      { page: 'berichte', view: 'propertyReturn', text: 'Öffnen Sie den Bericht „Rendite und Geldfluss“. Unter dem Geldfluss vor Finanzierung stehen Zinsen, Tilgung und was übrig bleibt. Ordnen Sie jede Position unter „Vermutlich Finanzierung“ mit „Zuordnen“ ein. Fehlt ein Jahreswert, führt ein Knopf zum Darlehen.' },
       { page: 'stammdaten', view: 'objekt', text: 'Haben Sie außer der Rate etwas zurückgezahlt, tragen Sie es unter „Jahreswerte und Dokumente“ mit „+ Zahlung anlegen“ als „Sondertilgung“ mit dem Datum ein, einen Zuschuss der Förderbank als „Tilgungszuschuss“. In der Tilgung des Jahres zählen Sie es nicht noch einmal mit.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Fehlt Ihnen der Auszug eines Jahres, kann Mietfuchs die Werte schätzen. Öffnen Sie das Darlehen mit „✎ Bearbeiten“, klappen Sie „Konditionen“ auf und tragen Sie „Sollzins % im Jahr“ und „Monatsrate €“ aus dem Vertrag ein, dazu weiter oben „Ausgezahlt am“ und, wenn Sie ihn kennen, den Tag der ersten Rate. Einen Anschlusszins oder eine neue Rate legen Sie mit „+ weitere Konditionen ab einem Tag“ an.' },
+      { page: 'berichte', view: 'propertyReturn', text: 'Im Bericht „Rendite und Geldfluss“ zählen zuerst nur Werte der Bank. Sollen Jahre ohne Bankwert mitzählen, haken Sie „Darlehen: Jahre ohne Bankwert schätzen“ an. „Ansicht speichern“ merkt sich das Häkchen.' },
       { page: 'stammdaten', view: 'objekt', text: 'Stockt die Bank das Darlehen auf, legen Sie den Mehrbetrag als zweites Darlehen an. Erhöhen Sie stattdessen den Darlehensbetrag und gibt es schon Jahreswerte, fragt Mietfuchs nach dem Grund; bei „Das Darlehen wurde aufgestockt“ öffnet es das zweite Darlehen vorbelegt. Nennt die Bank für beide nur eine Summe, tragen Sie bei jedem den Teil ein, der darauf entfällt.' },
       { page: 'stammdaten', view: 'objekt', text: 'Ersetzt ein neues Darlehen das alte, legen Sie das neue zuerst an. Beim alten wählen Sie unter „+ Zahlung anlegen“ die Art „Ablösung“, tragen den abgelösten Betrag und, wenn Sie mögen, das neue Darlehen ein, dazu unter „✎ Bearbeiten“ das „Ende des Darlehens“. Lösen Sie mit eigenem Geld ab, ist es eine „Sondertilgung“.' },
       { page: 'stammdaten', view: 'objekt', text: 'Verkaufen Sie ein Haus oder eine Wohnung und läuft das Darlehen weiter, öffnen Sie es mit „✎ Bearbeiten“ und klicken auf „+ weitere Aufteilung ab einem Tag“. Frühere Jahre behalten die bisherige Aufteilung.' },
     ],
     result: [
+      'Im Bericht „Rendite und Geldfluss“ der Geldfluss nach Raten, vor Einkommensteuer, und wie viel Prozent der Raten gedeckt sind.',
       'In der Karte „Darlehen“ jedes beteiligten Objekts der Anteil und die letzte Restschuld.',
       'Zwölf Monate vor dem Ende der Zinsbindung eine Zeile unter „Demnächst fällig“ und der Termin im Kalender.',
       'Bei „Jahreswerte und Dokumente“ je Jahr die Werte der Bank und darunter der Anteil dieses Objekts. Ändert sich die Aufteilung mitten im Jahr, teilt Mietfuchs Zinsen und Tilgung nach Tagen und kennzeichnet das Jahr als „Näherung“.',
+      'Mit Konditionen auch Jahre ohne Wert der Bank, an jeder Zahl mit dem Wort „Schätzung“, und die geschätzte Restschuld am Ende der Zinsbindung. Tragen Sie den Wert der Bank ein, verschwindet die Schätzung dieses Jahres, und die Jahre danach rechnen von ihm aus weiter.',
       'Die Auszüge und Verträge stehen auch auf der Seite „Unterlagen“ im Ordner „Darlehen“ des Objekts, der Jahresauszug außerdem in den Belegen für die Steuer.',
     ],
     example: 'Ein Darlehen über 300.000 € hat Haus A mit 160.000 € und in Haus B zwei Wohnungen mit 70.000 € und 50.000 € bezahlt; 20.000 € waren privat. Von 6.000 € Zinsen im Jahr entfallen 3.200 € auf Haus A, 1.400 € und 1.000 € auf die Wohnungen und 400 € auf den privaten Teil.',
     caveats: [
       { text: 'Es zählt, wofür Sie das Geld tatsächlich verwendet haben, nicht, auf welchem Haus die Grundschuld liegt. Haben Sie mit einem Darlehen auf Haus A die Wohnung in Haus B bezahlt, gehört dieser Teil zu Haus B.', norm: '§ 9 Abs. 1 Satz 3 Nr. 1 EStG' },
       { text: 'In der Steuer zählen nur die Zinsen, nicht die Tilgung. Die Steuerübersicht liest das Darlehen nicht: Tragen Sie die Zinsen weiter als Kostenposition ein.', norm: '§ 9 Abs. 1 Satz 3 Nr. 1 EStG' },
-      { text: 'Eine Vorfälligkeitsentschädigung gehört weder in die Zinsen noch in die Ablösung, sie ist eine eigene Kostenposition. Ob sie in der Steuer zählt, hängt davon ab, warum Sie ablösen; nach einem Verkauf meist nicht. Klären Sie das mit Ihrer Steuerberatung, bevor Sie sie eintragen, denn eine Kostenposition zählt in der Steuerübersicht mit.' },
+      { text: 'Eine Schätzung ersetzt den Jahresauszug nicht und taugt nicht für die Steuererklärung.' },
+      { text: 'Eine Vorfälligkeitsentschädigung gehört weder in die Zinsen noch in die Ablösung, sie ist eine eigene Kostenposition. Ob sie in der Steuer zählt, hängt davon ab, warum Sie ablösen; nach einem Verkauf meist nicht. Klären Sie das mit Ihrer Steuerberatung, bevor Sie sie eintragen, denn eine Kostenposition zählt in der Steuerübersicht mit. Im Bericht „Rendite und Geldfluss“ ordnen Sie sie als „Andere Finanzierungskosten“ ein.' },
       { text: 'Im Zweifel klären Sie die Aufteilung mit Ihrer Steuerberatung und bleiben danach bei ihr.' },
     ],
     gaps: [
-      { text: 'Der Bericht „Rendite und Geldfluss“ rechnet noch ohne Darlehen.', issue: 1148 },
-      { text: 'Einen Tilgungsplan aus Zinssatz und Rate rechnet Mietfuchs nicht; es gelten die Werte aus dem Jahresauszug.', issue: 1148 },
+      { text: `Die Schätzung bildet nicht ab: ${LOAN_ESTIMATE_LIMITS}.` },
       { text: 'Einen Bausparvertrag, mit dem Sie ein Darlehen später ablösen, führt Mietfuchs nicht: Die Sparraten tilgen das Darlehen nicht und stehen nirgends. Wird er ausgezahlt, tragen Sie das Guthaben als „Sondertilgung“ und das Bauspardarlehen als neues Darlehen mit „Ablösung“ ein.' },
     ],
-    terms: ['remainingDebt', 'loanRepayment', 'fixedInterest'],
+    terms: ['remainingDebt', 'loanRepayment', 'fixedInterest', 'borrowingRate', 'annuity', 'cashFlowAfterRates'],
   },
   // #802 (Entwurf 2026-12-05 Abschnitte 4 bis 6): die Seite „Unterlagen“ vom Ablegen bis zum ZIP für die Steuerberatung.
   archive: {

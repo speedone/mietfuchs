@@ -1,9 +1,11 @@
 // Das Fenster „Jahresauszüge der Bank“ (#1148, Schritt 6): die Werte eines Jahres für alle Darlehen, denen etwas fehlt, je
 // Darlehen mit seinem Auszug. Gespeichert wird je Darlehen auf demselben Weg wie im LoanYearsDrawer. Stimmt die Restschuld
-// danach nicht mit dem Vorjahr überein, bleibt das Fenster offen und fragt; geändert wird dadurch nichts.
+// danach nicht mit dem Vorjahr überein, bleibt das Fenster offen und fragt; geändert wird dadurch nichts. Zuletzt fragt der InterestDrawer nach Zinsen, die schon
+// als Kostenposition erfasst sind.
 import { useRef, useState } from 'react'
 import { storeReceipt } from '../aiUpload'
 import { api, errorText } from '../api'
+import { asksForInterest } from '../financingForm'
 import type { LoanYearForm } from '../loanForm'
 import { isCleared, savedYear } from '../loanForm'
 import { balanceFindings, nothingNew, statementForm, statementsBody, type StatementField } from '../loanStatements'
@@ -11,12 +13,13 @@ import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText } from '../staleRecord'
 import { loanPropertyIds } from '../../../shared/loans.ts'
 import { andList } from '../../../shared/wording.ts'
-import type { Loan } from '../../../shared/types.ts'
+import type { CostItem, Loan } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
 import Field from './Field'
+import InterestDrawer, { loadInterestCandidates } from './InterestDrawer'
 import LoanYearFields from './LoanYearFields'
 import { NoticeBox } from './Notice'
 
@@ -49,10 +52,24 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
 
   const filled = loans.flatMap((l) => { const e = entries[l.id]; return e ? [{ loan: seen[l.id] ?? l, form: e.form, hasFile: e.file !== null }] : [] })
   // Nach der Gegenprobe ist alles gespeichert: Ohne neue Eingabe schließt der Knopf nur noch das Fenster
+  const [question, setQuestion] = useState<{ loan: Loan; candidates: CostItem[] } | null>(null)
+  // Darlehen, deren Zinsen hier zum ersten Mal eingetragen wurden: Vor dem Schließen fragt das Fenster nach Kostenpositionen dazu
+  const interest = useRef(new Map<string, Loan>())
   const settled = round > 0 && nothingNew(filled, year)
 
+  // Wohin es nach den Fragen geht: schließen oder zum Darlehen
+  const leave = useRef(onClose)
+  async function finish(): Promise<void> {
+    setQuestion(null)
+    for (const [id, loan] of [...interest.current]) {
+      interest.current.delete(id)
+      const candidates = await loadInterestCandidates(loan, year, loanPropertyIds(loan))
+      if (candidates.length > 0) { setQuestion({ loan, candidates }); return }
+    }
+    leave.current()
+  }
   async function save() {
-    if (settled) { onClose(); return }
+    if (settled) { await finish(); return }
     const checked = unasked.current.size > 0 && nothingNew(filled, year) ? { body: [] } : statementsBody(filled, year, today)
     if ('problems' in checked) { errors.report(checked.problems); return }
     errors.clear()
@@ -65,6 +82,7 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
         if (values) {
           current = await api<Loan>(withProperty(`/api/loans/${loan.id}/years/${year}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...values, ...ifUnchanged(savedYear(loan, year)) }) })
           accept(current)
+          if (asksForInterest(savedYear(loan, year), values)) interest.current.set(loan.id, current)
           set(loan.id, { form: statementForm(current, year) })
         }
         const file = entries[loan.id]?.file
@@ -72,6 +90,7 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
           const name = await storeReceipt(file, { propertyId, year })
           current = await api<Loan>(withProperty(`/api/loans/${loan.id}/files`, propertyId), { method: 'POST', body: JSON.stringify({ file: name, year }) })
           accept(current)
+          if (interest.current.has(loan.id)) interest.current.set(loan.id, current)
           set(loan.id, { file: null })
         }
         done.push(loan.label)
@@ -86,11 +105,12 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
     unasked.current.clear()
     if (asks) { setRound((n) => n + 1); toast('Gespeichert. Bitte prüfen Sie die Restschuld.', 'info'); return }
     toast(`Jahreswerte ${year} gespeichert.`)
-    onClose()
+    await finish()
   }
 
+  if (question) return <InterestDrawer key={question.loan.id} loan={question.loan} year={year} candidates={question.candidates} onClose={() => void finish()} onAttached={onStale} />
   return (
-    <Drawer key={round} open title={`Jahresauszüge der Bank ${year}`} width={680} cancelLabel={round === 0 ? 'Abbrechen' : 'Schließen'} onClose={onClose} busy={saving.busy} errors={errors}
+    <Drawer key={round} open title={`Jahresauszüge der Bank ${year}`} width={680} cancelLabel={round === 0 ? 'Abbrechen' : 'Schließen'} onClose={() => void finish()} busy={saving.busy} errors={errors}
       value={Object.fromEntries(Object.entries(entries).map(([id, e]) => [id, { form: e.form, file: e.file?.name ?? null }]))}
       onSubmit={() => void saving.run(save)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{settled ? 'Stimmt so, schließen' : 'Speichern'}</button>}>
@@ -98,7 +118,7 @@ export default function LoanStatementsDrawer({ year, today, loans, namesOf, onCh
         {findings.map((f) => (
           <NoticeBox key={f.loan.id} level="info" title={`${f.loan.label}: ${f.title}`} action={f.text}>
             <p>{`${f.ask} Ihre Werte sind gespeichert, Mietfuchs ändert daran nichts.`}</p>
-            <button type="button" className="btn small secondary" onClick={() => onOpenLoan(f.loan)}>Jahreswerte und Dokumente öffnen<span className="sr-only">{`: ${f.loan.label}`}</span></button>
+            <button type="button" className="btn small secondary" onClick={() => { leave.current = () => onOpenLoan(f.loan); void finish() }}>Jahreswerte und Dokumente öffnen<span className="sr-only">{`: ${f.loan.label}`}</span></button>
           </NoticeBox>
         ))}
         <p className="muted mt-2 mb-0">Die Werte stehen im Jahresauszug der Bank. Was Sie nicht wissen, lassen Sie leer; 0 heißt null Euro, etwa bei der Tilgung, wenn Sie nur Zinsen zahlen.</p>

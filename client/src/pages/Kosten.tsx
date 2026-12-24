@@ -105,6 +105,9 @@ import { spreadPartsRefusal } from '../../../shared/spread.ts'
 import { sourceLabels } from '../costSource'
 import { alreadyCarried, carryKeyDetails, carryOverBody, carryOverForm, carryOverRows, withCarryAmount, type CarryRow } from '../carryOver'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
+import { financingText, lostFinancing, showsFinancing } from '../financingForm'
+import FinancingDrawer from '../components/FinancingDrawer'
+import type { ItemFinancing, Loan } from '../../../shared/types.ts'
 import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { useEvaluationQueue } from '../evaluationQueue'
@@ -461,16 +464,36 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   useOpenForm(carry?.some((r) => r.amount.trim() !== '') ?? false)
   // Ob die Positionen dieses Objekts da sind: Erst dann schlägt das Formular aus dem Beleg den gemerkten Schlüssel vor.
   const [itemsLoaded, setItemsLoaded] = useState(false)
+  const [financing, setFinancing] = useState<{ saved: ItemFinancing[]; loans: Loan[] }>({ saved: [], loans: [] })
+  // Offene Fenster „Zur Finanzierung zuordnen“, eines nach dem anderen; `carried`: nach der Übernahme aus dem Vorjahr
+  const [assigning, setAssigning] = useState<{ id: string; carried?: true }[]>([])
+  const loadFinancing = useCallback(async (signal?: AbortSignal) => {
+    if (!propertyId) return
+    try {
+      const [saved, loans] = await Promise.all([api<ItemFinancing[]>(withProperty('/api/item-financing', propertyId), { signal }), api<Loan[]>(withProperty('/api/loans', propertyId), { signal })])
+      if (!signal?.aborted) setFinancing({ saved, loans })
+    } catch { if (!signal?.aborted) setFinancing({ saved: [], loans: [] }) }
+  }, [propertyId])
+  // Aus dem Vorjahr übernommen: Der Server nimmt die Zuordnung mit (`financingFrom`), solange das Darlehen läuft; sonst fragt das Fenster.
+  const askFinancing = useCallback(async (created: readonly { from: string; id: string }[]) => {
+    if (!propertyId || created.length === 0) return
+    try {
+      const saved = await api<ItemFinancing[]>(withProperty('/api/item-financing', propertyId))
+      setAssigning(lostFinancing(created, saved).map((id) => ({ id, carried: true })))
+    } catch { /* dann nennt der Bericht die Position */ }
+  }, [propertyId])
   // Der Abruf der Seite (#758, useLoad): die Positionen; die Zähler laufen daneben und melden sich über `meterData`.
   const loadPage = useCallback((signal: AbortSignal) => {
     api<Meter[]>(withProperty('/api/meters', propertyId), { signal }).then((m) => { if (!signal.aborted) { setMeters(m); setMeterData('ok') } }, () => { if (!signal.aborted) setMeterData('failed') })
     api<Equipment[]>(withProperty('/api/equipment', propertyId), { signal }).then((e) => { if (!signal.aborted) setEquipment(e) }, () => { if (!signal.aborted) setEquipment([]) })
+    // Zuordnung zur Finanzierung (#1148); scheitert es, fehlt nur ihr Abschnitt im Fenster
+    void loadFinancing(signal)
     return api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }).then(
       (list) => { if (signal.aborted) return; setItems(list); setItemsFailed(false); if (propertyId) setItemsLoaded(true) },
       (e: unknown) => { if (!signal.aborted) setItemsFailed(true); throw e },
     )
     // Neu laden, wenn das Objekt wechselt (#92).
-  }, [propertyId])
+  }, [propertyId, loadFinancing])
   // `load` nach dem Speichern ist derselbe Abruf noch einmal (der letzte zählt, useLoad)
   const { state: loadState, retry: retryLoad, reload: load } = useLoad(loadPage)
   // Ist die Abrechnung des Jahres abgeschlossen (#142)? Das sagt `ClosedStandNote` über der Liste (#762).
@@ -777,13 +800,16 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     }
     setError('')
     const done = new Set<string>()
+    const created: { from: string; id: string }[] = []
     for (const row of chosen) {
       const built = carryOverBody(row, units, period, tenancies)
       if ('error' in built) continue
       try {
-        const saved = await api<unknown>(withProperty('/api/costItems', propertyId), { method: 'POST', body: JSON.stringify(built.body) })
+        const saved = await api<unknown>(withProperty('/api/costItems', propertyId), { method: 'POST', body: JSON.stringify({ ...built.body, financingFrom: row.source.id }) })
         done.add(row.source.id)
-        keepCreated(idOf(saved))
+        const id = idOf(saved)
+        if (id !== null) created.push({ from: row.source.id, id })
+        keepCreated(id)
       } catch (e) {
         setError(`„${row.description}“ wurde nicht übernommen: ${errorText(e)}`)
         break
@@ -792,6 +818,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     removeCarried(done)
     await load()
     if (done.size > 0) toast(`${done.size} ${done.size === 1 ? 'Position' : 'Positionen'} aus ${at.previousLabel} für ${label} angelegt.`)
+    await askFinancing(created)
   }
   // #1051, Integrationsdurchsicht S3: Neu Angelegtes bleibt zu sehen, auch wenn Suche oder Filter es ausblendeten; sonst
   // sähe es aus, als fehle es, und lüde zur zweiten Eingabe ein. Ohne Kennung in der Antwort gehen Suche und Filter zurück.
@@ -813,7 +840,9 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // Die Zeile, aus der das offene Formular stammt („Im Formular öffnen“): Nach dem Speichern
   // verschwindet sie aus der Liste, sonst legte der Knopf sie ein zweites Mal an (Durchsicht).
   const [formCarryId, setFormCarryId] = useState<string | null>(null)
-  useEffect(() => { if (!form) setFormCarryId(null) }, [form])
+  // Die Vorjahresposition, aus der das Formular stammt, auch über den Rechnungssteller: Ihre Zuordnung zur Finanzierung geht mit.
+  const [financingFrom, setFinancingFrom] = useState<string | null>(null)
+  useEffect(() => { if (!form) { setFormCarryId(null); setFinancingFrom(null) } }, [form])
   // #258: Wohnungen, bei denen „Steht nicht im Mietvertrag von:“ gewählt ist (mehrere Mietverhältnisse). Bloße Hilfe der
   // Anzeige, damit die Häkchen darunter stehen bleiben; die Antwort selbst steht im Formular. Je Fenster neu, und neu nach
   // einem Wechsel von Schlüssel oder Kostenart (beide setzen die Teilnehmer zurück oder blenden die Frage aus).
@@ -832,6 +861,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   function adoptRow(r: CarryRow) {
     if (!form) return
     setForm(adoptPrevious(form, r))
+    setFinancingFrom(r.source.id)
     if (r.heating) { setHeatingPlantId(r.heating.plantId); setHeatingPeriod(r.heating.period) }
   }
 
@@ -934,7 +964,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     }
     // Ein Dialog bestätigt alles, was er gezeigt hat (Kennzeichen des Servers: `paidOn`, `taxYear`, `spread`).
     const confirmed = { confirmPaidOn: true, confirmTaxYear: true, confirmSpread: true }
-    const bodyOf = (): string => JSON.stringify({ ...built.body, ...heating, ...(keepService ? { confirmServicePeriod: true } : {}), ...(confirmPaidOn ? confirmed : {}), ...(editing ? ifUnchanged(seenItem.current) : {}) })
+    const bodyOf = (): string => JSON.stringify({ ...built.body, ...heating, ...(keepService ? { confirmServicePeriod: true } : {}), ...(confirmPaidOn ? confirmed : {}), ...(editing ? ifUnchanged(seenItem.current) : financingFrom !== null ? { financingFrom } : {}) })
     // Die Ablehnung des Servers im Fuß des Fensters; die Eingabe bleibt stehen. Kennt das Formular einen älteren Stand
     // oder ist die Position gelöscht, lädt die Liste dahinter neu, damit sie nach dem Schließen den Stand von jetzt zeigt.
     const refused = (e: unknown): void => {
@@ -1022,9 +1052,11 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         if (partIds.length > 0) for (const id of partIds) costView.pin(id)
         else if (!editing) keepCreated(null)
         const noted = await afterSaved(form, editing, null, partIds)
+        const from = financingFrom
         setForm(null)
         await load()
         if (!noted) toast(`„${desc}“ auf ${parts.length} Abrechnungszeiträume aufgeteilt.`)
+        if (!editing && from !== null) await askFinancing(partIds.map((id) => ({ from, id })))
         return
       }
     }
@@ -1065,10 +1097,12 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     const createdId = idOf(created.item)
     if (!editing) keepCreated(createdId)
     const noted = await afterSaved(form, editing, createdId)
+    const from = financingFrom
     setForm(null)
     await load()
     // Aus dem Beleg angelegt, sagt es die Bestätigung oben (Durchsicht K6)
     if (!noted) toast(target.key !== period.key ? `„${desc}“ in ${periodLabel(target)} gespeichert.` : editing ? `„${desc}“ gespeichert.` : `„${desc}“ angelegt.`)
+    if (!editing && from !== null && createdId !== null) await askFinancing([{ from, id: createdId }])
     // #982, Gegenprüfung: eine mit der Kostenart weggefallene Kleinreparatur
     for (const note of savedNotes(created.item)) toast(note)
   }
@@ -1416,7 +1450,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     {r.heatingNote && <div className="muted">{r.heatingNote}</div>}
                   </td>
                   <td>
-                    <button className="btn small ghost" data-carry-category={r.inline ? undefined : r.source.category} onClick={() => { setError(''); setForm(carryOverForm(r)); setFormCarryId(r.source.id) }}>Im Formular öffnen</button>
+                    <button className="btn small ghost" data-carry-category={r.inline ? undefined : r.source.category} onClick={() => { setError(''); setForm(carryOverForm(r)); setFormCarryId(r.source.id); setFinancingFrom(r.source.id) }}>Im Formular öffnen</button>
                   </td>
                 </tr>
               ))}
@@ -2038,6 +2072,16 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                 </>
               )}
             </div>
+            {/* Zuordnung zur Finanzierung (#1148), nur an einer gespeicherten Position und nur, wo ein Darlehen im Spiel ist */}
+            {storedItem && showsFinancing(storedItem, financing.saved.find((f) => f.costItemId === storedItem.id) ?? null, financing.loans.length > 0) && (
+              <div className="field-group">
+                <div className="field-group-label">Finanzierung (für den Bericht „Rendite und Geldfluss“)</div>
+                <div className="row center">
+                  <span>{financingText(financing.saved.find((f) => f.costItemId === storedItem.id) ?? null, storedItem, financing.loans)}</span>
+                  <button type="button" className="btn small secondary" onClick={() => setAssigning([{ id: storedItem.id }])}>{financing.saved.some((f) => f.costItemId === storedItem.id) ? 'Zuordnung ändern' : 'Zuordnen'}</button>
+                </div>
+              </div>
+            )}
             {/* Durchsicht #703, S2: kein `maxLength`, das eingefügten Text still kürzte; Zähler nahe der Grenze, darüber der Satz am Feld */}
             <Field label="Notiz" hint={<>{COST_NOTE_HINT}{noteCount !== null && <> <span>{noteCount}</span></>}</>} {...formErrors.field('note')}
               error={formErrors.field('note').error ?? costNoteProblems(form.note, storedItem?.note)[0]?.short}>
@@ -2045,6 +2089,10 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             </Field>
           </div>
         </Drawer>
+      )}
+      {assigning[0] && propertyId && (
+        <FinancingDrawer key={assigning[0].id} propertyId={propertyId} itemId={assigning[0].id} carried={assigning[0].carried === true} offerReceipt={assigning[0].carried === true}
+          onClose={() => setAssigning((list) => list.slice(1))} onSaved={() => { setAssigning((list) => list.slice(1)); void loadFinancing() }} />
       )}
     </>
   )

@@ -4,7 +4,7 @@
 // gespeichert. Gerechnet wird in loanShares.ts. **Steuerübersicht, Abrechnung und Mietkonto lesen kein Darlehen**
 // (Wächter in server/test/darlehen-waechter.test.ts).
 import { euroText } from './exportNames.ts'
-import type { Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind } from './types.ts'
+import type { FinancingDecision, Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind, LoanYear } from './types.ts'
 
 export const LOAN_LABEL_MAX = 120
 export const LOAN_LENDER_MAX = 120
@@ -18,7 +18,13 @@ export const LOAN_REST_LABEL = 'privat oder nicht zugeordnet'
 // Tilgungszuschuss mindert nur die Schuld. Eine Ablösung zahlt das neue Darlehen, auch sie ist kein Abfluss; wer aus eigenem
 // Geld ablöst, trägt eine Sondertilgung ein. Eine Vorfälligkeitsentschädigung ist eine Kostenposition.
 export const LOAN_REPAYMENT_LABELS: Record<LoanRepaymentKind, string> = { extra: 'Sondertilgung', grant: 'Tilgungszuschuss', payoff: 'Ablösung' }
-export const LOAN_TERM_KIND_LABELS: Record<LoanTermKind, string> = { annuity: 'gleichbleibende Rate', linear: 'feste Tilgung', bullet: 'endfällig' }
+// Die Zuordnung einer Kostenposition (`cost_item_financing`), in Auswahl, Bericht und Verlauf
+export const FINANCING_LABELS: Record<FinancingDecision, string> = { interest: 'Zinsen eines Darlehens', other: 'Andere Finanzierungskosten', none: 'Keine Finanzierung' }
+export const LOAN_TERM_KIND_LABELS: Record<LoanTermKind, string> = { annuity: 'gleichbleibende Rate', linear: 'feste Tilgung', bullet: 'nur Zinsen (endfällig oder tilgungsfrei)' }
+
+// Wortgleich am Darlehen und in der Anleitung
+export const LOAN_ESTIMATE_LIMITS =
+  'taggenaue Zinsrechnung (sie rechnet jeden Monat mit 30 Tagen), Auszahlung in Teilen, Bereitstellungszinsen, veränderliche Zinsen, Gebühren und Disagio, dazu vierteljährliche oder jährliche Raten'
 
 const day = (iso: string): string => iso.split('-').reverse().join('.')
 
@@ -53,40 +59,28 @@ export function splitProblem(amountCents: number | null, splits: readonly LoanSp
   return null
 }
 
-// ---------- Laufzeit und Zinsbindung (Schritt 6) ----------
+// ---------- Was nach einem Ende noch geschuldet ist; die Laufzeit selbst steht in loanLife.ts ----------
 
-const owedFrom = (loan: Pick<Loan, 'years'>, year: number): boolean => loan.years.some((y) => y.year >= year && (y.balanceCents ?? 0) > 0)
-// Der Tag, an dem das Darlehen ganz abgelöst war, `null` ohne eine solche Ablösung. Bei mehreren zählt die letzte. Steht für
-// das Jahr der Ablösung oder danach noch eine Restschuld, wurde nur ein Teil abgelöst.
-export const paidOffOn = (loan: Pick<Loan, 'years' | 'repayments'>): string | null =>
-  loan.repayments.filter((r) => r.kind === 'payoff' && !owedFrom(loan, Number(r.date.slice(0, 4)))).map((r) => r.date).sort().at(-1) ?? null
-
-// Der Tag, an dem das Darlehen endet oder geendet hat, `null` ohne Anhalt: das eingetragene Ende, eine Ablösung oder eine
-// Restschuld von null am 31.12., was zuerst kommt. Steht danach noch eine Restschuld, war es damit nicht zu Ende. Eine Null
-// vor der Auszahlung (Bereitstellungszinsen) ist kein Ende.
-export function loanEnd(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments'>): string | null {
-  const payoff = paidOffOn(loan)
-  const ends = [
-    ...(loan.endsOn === null ? [] : [loan.endsOn]),
-    ...(payoff === null ? [] : [payoff]),
-    ...loan.years.filter((y) => y.balanceCents === 0 && !owedFrom(loan, y.year)).map((y) => `${y.year}-12-31`).filter((d) => loan.paidOutOn === null || loan.paidOutOn <= d),
-  ]
-  return ends.sort()[0] ?? null
+// Die letzte Rate vor dem eingetragenen Ende, aus den Konditionen, 0, wenn unbekannt. Ersatzweise ein Viertel der
+// Jahresleistung laut Bank: Ob monatlich oder vierteljährlich gezahlt wird, weiß dann niemand.
+function lastRate(loan: Pick<Loan, 'terms'>, endsOn: string, y: LoanYear): number {
+  const t = [...loan.terms].sort((a, b) => ((a.validFrom ?? '') < (b.validFrom ?? '') ? -1 : 1)).filter((x) => x.validFrom === null || x.validFrom <= endsOn).at(-1)
+  if (t?.repaymentKind === 'bullet') return 0
+  if (t?.paymentCents) return t.repaymentKind === 'linear' ? t.paymentCents + Math.round(((y.balanceCents ?? 0) * (t.rateMilli ?? 0)) / 1_200_000) : t.paymentCents
+  return y.interestCents === null || y.principalCents === null ? 0 : Math.round((y.interestCents + y.principalCents) / 4)
 }
-
-// Ob es das Darlehen in diesem Jahr gab, und sei es nur einen Tag.
-export function loanExistedIn(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments'>, year: number): boolean {
-  const end = loanEnd(loan)
-  return (loan.paidOutOn === null || loan.paidOutOn <= `${year}-12-31`) && (end === null || end >= `${year}-01-01`)
+// Was am 31.12. laut Bank wirklich offen blieb. Im Jahr des eingetragenen Endes gilt eine Restschuld bis zu einer Rate als mit
+// der letzten Rate beglichen: Sie wird oft erst am ersten Werktag des neuen Jahres gebucht. Unter 1 € ist es ein Rundungsrest.
+export function openBalance(loan: Pick<Loan, 'endsOn' | 'terms'>, y: LoanYear): number {
+  const cents = y.balanceCents ?? 0
+  if (cents < 100) return 0
+  return loan.endsOn !== null && loan.endsOn.startsWith(`${y.year}-`) && cents <= lastRate(loan, loan.endsOn, y) ? 0 : cents
 }
+export const owedFrom = (loan: Pick<Loan, 'endsOn' | 'terms' | 'years'>, year: number): boolean => loan.years.some((y) => y.year >= year && openBalance(loan, y) > 0)
 
-// Das Ende der Zinsbindung, nach dem noch etwas zu regeln ist: das der jüngsten Stufe mit einer Angabe. `null`, wenn das
-// Darlehen bis dahin endet oder schon eine Stufe danach eingetragen ist (die Anschlussfinanzierung steht dann fest).
-export function openFixedRateEnd(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments' | 'terms'>): string | null {
-  const at = loan.terms.reduce((last, t, i) => (t.fixedUntil === null ? last : i), -1)
-  const fixedUntil = loan.terms[at]?.fixedUntil ?? null
-  if (fixedUntil === null) return null
-  const end = loanEnd(loan)
-  if (end !== null && end <= fixedUntil) return null
-  return loan.terms.slice(at + 1).some((t) => t.validFrom !== null && t.validFrom >= fixedUntil) ? null : fixedUntil
-}
+// So lange nach dem eingetragenen Ende gilt eine Ablösung noch als dessen Schlusszahlung, danach bestand die Schuld weiter
+export const PAYOFF_GRACE_DAYS = 31
+export const paidOffLate = (endsOn: string, payoff: string): boolean =>
+  Date.parse(`${payoff}T00:00:00Z`) - Date.parse(`${endsOn}T00:00:00Z`) > PAYOFF_GRACE_DAYS * 86_400_000
+// Eine Ablösung bis 31 Tage vor oder nach dem eingetragenen Ende: Beide Einträge sagen dasselbe, das Darlehen war damit zu Ende
+export const matchesEnd = (endsOn: string, payoff: string): boolean => !paidOffLate(endsOn, payoff) && !paidOffLate(payoff, endsOn)

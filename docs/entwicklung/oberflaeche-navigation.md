@@ -169,8 +169,12 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Datei nennt jedes. Was der Summe fehlt, nennt sie (`invariant-rendite.test.ts`). Gelesen werden die Angaben nur hier. Weitere Kennzahlen bekommen Spalten am Ende.
   Der **Geldfluss** ([cashFlow.ts](../../server/src/cashFlow.ts)) zerlegt je Jahr den gemerkten Bericht der Steuer (`taxReportOf`) in Zeilen, statt
   neu zu rechnen: Ausgang sind `income.paidCents` und `expenses.totalCents`, jede Position steht in genau einer Zeile
-  (`invariant-geldfluss.test.ts`). Finanzierung erkennt nur der Text (`looksLikeFinancing`, mit eigenen Mustern, die den
-  Vorschlag der Kostenart nicht ändern), deshalb mit Betrag und Sprung zur Position. Geld vor dem Übergang beim Kauf hat seine Zeile und sein
+  (`invariant-geldfluss.test.ts`). Ohne Zuordnung erkennt Finanzierung nur der Text (`looksLikeFinancing`, mit eigenen Mustern, die den
+  Vorschlag der Kostenart nicht ändern), deshalb mit Betrag und Sprung zur Position. Eine Zuordnung (`cost_item_financing`,
+  [FinancingDrawer.tsx](../../client/src/components/FinancingDrawer.tsx)) geht vor dem Text und vor „vor dem Übergang bezahlt“: `interest` fällt
+  heraus, weil der Jahreswert der Bank zählt, `other` geht nach den Raten einmal ab, `none` bleibt bei den Kosten. **Nach Raten** rechnet
+  `afterOf` (shared/cashFlow.ts) mit den Anteilen aus [loanFlow.ts](../../server/src/loanFlow.ts); fehlt ein Jahreswert, ist das Ergebnis unbekannt und nicht 0.
+  Je Jahr trägt `source` die Herkunft (Bank oder Schätzung). Geld vor dem Übergang beim Kauf hat seine Zeile und sein
   Jahr, zählt aber nicht: Wer gezahlt hat, weiß Mietfuchs nicht. Hinweise kürzen lange Namenslisten (`nameList`), die Datei nennt alle.
   Zeilen, Summen und Sätze stehen in [shared/cashFlow.ts](../../shared/cashFlow.ts), die Tabellen in
   [cashFlowView.ts](../../client/src/cashFlowView.ts). Eine neue Zeile gehört in `INCOME_LINES` oder `COST_LINES`, dann zählt sie überall mit.

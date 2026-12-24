@@ -338,9 +338,9 @@ am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Rendite und Geldfluss als CSV (Seite „Berichte“, „Rendite und Geldfluss“, „Als CSV“)
 
-Je Kalenderjahr ab der ersten erfassten Kaltmiete, Zahlung oder Kostenposition eine Zeile, mit eingetragenem Übergang beim Kauf ab diesem Jahr (und früher, wenn davor schon Geld floss), ältestes Jahr zuerst. Die Spalten:
+Je Kalenderjahr ab der ersten erfassten Kaltmiete, Zahlung, Kostenposition oder Rate eine Zeile, mit eingetragenem Übergang beim Kauf ab diesem Jahr (und früher, wenn davor schon Geld floss), ältestes Jahr zuerst. Die Spalten:
 
-`Jahr;Objekt;Kaltmiete (EUR);Kaufpreis (EUR);Mietrendite vor Kosten (%);Hinweis;Kaltmiete nach Kosten (EUR);Kaufpreis mit Kaufnebenkosten (EUR);Mietrendite nach Kosten (%);Mieten und Vorauszahlungen (EUR);Nachzahlungen (EUR);Ausgezahlte Guthaben (EUR);Verrechnete Hauswartvergütung (EUR);Sonstige Forderungen (EUR);Eingegangen vor Kauf (EUR);Miete des Erwerbers (EUR);Einnahmen (EUR);Kosten laut Steuerübersicht (EUR);Aus der Rücklage bezahlt (EUR);Bezahlt vor Kauf (EUR);Vermutlich Finanzierung (EUR);Zuführung zur Rücklage (EUR);Privater Teil (EUR);Kosten (EUR);Geldfluss vor Finanzierung (EUR);Hinweis zum Geldfluss`
+`Jahr;Objekt;Kaltmiete (EUR);Kaufpreis (EUR);Mietrendite vor Kosten (%);Hinweis;Kaltmiete nach Kosten (EUR);Kaufpreis mit Kaufnebenkosten (EUR);Mietrendite nach Kosten (%);Mieten und Vorauszahlungen (EUR);Nachzahlungen (EUR);Ausgezahlte Guthaben (EUR);Verrechnete Hauswartvergütung (EUR);Sonstige Forderungen (EUR);Eingegangen vor Kauf (EUR);Miete des Erwerbers (EUR);Einnahmen (EUR);Kosten laut Steuerübersicht (EUR);Aus der Rücklage bezahlt (EUR);Bezahlt vor Kauf (EUR);Vermutlich Finanzierung (EUR);Zuführung zur Rücklage (EUR);Privater Teil (EUR);Kosten (EUR);Geldfluss vor Finanzierung (EUR);Hinweis zum Geldfluss;Zugeordnete Zinsen (EUR);Zugeordnete andere Finanzierungskosten (EUR);Zinsen (EUR);Tilgung (EUR);Sondertilgung (EUR);Andere Finanzierungskosten (EUR);Geldfluss nach Raten (EUR);Deckung der Raten (%);Privater Teil der Darlehen (EUR);Herkunft`
 
 `Kaltmiete` ist die vereinbarte des Kalenderjahres mit Stellplätzen, ohne Vorauszahlungen, Pauschalen und Umsatzsteuer. `Kaufpreis` ist
 der eingetragene ohne Kaufnebenkosten, bei Eigennutzung der des vermieteten Teils. Die Rendite hat zwei Nachkommastellen; ohne Kaufpreis
@@ -349,7 +349,16 @@ steht nur die Summe der Mieten da. `Kaltmiete nach Kosten` ist die Miete abzügl
 Erhaltungsrücklage; geteilt durch `Kaufpreis mit Kaufnebenkosten` ergibt sie `Mietrendite nach Kosten`, beide nur über die Objekte, die sie
 ergeben. Danach folgt der Geldfluss vor Finanzierung: `Einnahmen` und `Kosten` sind die Summe der Spalten davor, eine Kürzung steht mit
 Minus, `Geldfluss vor Finanzierung` ist `Einnahmen` minus `Kosten`. Ohne eine einzige erfasste Zahlung trotz vereinbarter Miete sind die
-Einnahmen und der Geldfluss leer. Nach Objekt gruppiert hat jedes Objekt seine Zeilen, ohne Summe über alle. Die Datei heißt
+Einnahmen und der Geldfluss leer. Die Spalten nach `Hinweis zum Geldfluss` sind nur gefüllt, wenn es im Jahr ein Darlehen oder andere Finanzierungskosten gibt:
+`Zugeordnete Zinsen` und `Zugeordnete andere Finanzierungskosten` sind die aus den Kosten herausgenommenen Positionen (mit Minus, in
+`Kosten` schon berücksichtigt), `Zinsen` und `Tilgung` die Jahreswerte der Bank, `Geldfluss nach Raten` ist `Geldfluss vor Finanzierung`
+minus `Zinsen`, `Tilgung`, `Sondertilgung` und `Andere Finanzierungskosten`. Diese enthalten den privaten Teil bei Eigennutzung nicht, dafür
+zugeordnete Zinsen, wenn in dem Jahr kein Teil des Darlehens auf das Objekt entfällt; `Hinweis zum Geldfluss` nennt beides. Fehlt ein Jahreswert, bleiben er, der Geldfluss nach Raten
+und die Deckung leer. `Deckung der Raten` hat zwei Nachkommastellen, abgerundet; der Bericht zeigt ganze Prozent. `Privater Teil der Darlehen`
+zählt nirgends mit. `Herkunft` sagt, woher Zinsen und Tilgung stammen: `Bank` oder `Schätzung`, sobald auch nur ein Darlehen der Zeile
+geschätzt ist; ohne Zinsen und Tilgung ist sie leer. Geschätzt wird nur, wenn im Bericht „Jahre ohne Bankwert schätzen“ eingeschaltet ist,
+und nie, wo ein Wert der Bank eingetragen ist.
+Nach Objekt gruppiert hat jedes Objekt seine Zeilen, ohne Summe über alle. Die Datei heißt
 `rendite-und-geldfluss-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit gewählten Jahren dahinter (`-2021-2025`) und dem Zusatz
 `-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` und `Hinweis zum Geldfluss` ist Anzeige und nicht Teil der Zusage.
 
