@@ -30,7 +30,7 @@ const GROUP_LABELS: Record<SearchDataKind, { many: string }> = {
 export const LOCAL_SECTION = 'Seiten und Lexikon'
 
 // Stichwörter, unter denen man eine Seite oder einen Reiter sucht, ohne ihren Namen zu kennen.
-const PAGE_WORDS: Partial<Record<Tab, string>> = {
+const PAGE_WORDS: Partial<Record<NavTarget, string>> = {
   cockpit: 'Übersicht Start Stand Fristen',
   eingang: 'Belege hochladen KI Auswertung Rechnung ablegen',
   zaehler: 'Ablesung Zählerstand Wasser Strom Wärme',
@@ -45,6 +45,7 @@ const PAGE_WORDS: Partial<Record<Tab, string>> = {
   hilfe: 'Anleitung Lexikon Begriffe Fragen',
   // Bis #1128 hieß die Seite „Auswertungen“
   berichte: 'Auswertungen Reports',
+  'berichte:occupancy': 'Stellplatzübersicht Stellplätze Garagen Leerstand',
 }
 const SETTING_WORDS: Record<keyof typeof PAGE_VIEWS.einstellungen, string> = {
   briefe: 'Vermieter Bankverbindung IBAN Briefpapier Logo Vorlagen Umsatzsteuer',
@@ -74,7 +75,7 @@ export function localSearch(query: string, { hasHeatingPlant, multiProperty = tr
       const target = `${item.id}:${view}` as NavTarget
       if (target === 'berichte:tenantResultsAll' && !multiProperty) continue
       if (item.id === 'einstellungen') add('setting', target, `Einstellungen › ${label}`, SETTING_WORDS[view as keyof typeof SETTING_WORDS] ?? '')
-      else add('page', target, `${item.label} › ${label}`, '')
+      else add('page', target, `${item.label} › ${label}`, PAGE_WORDS[target] ?? '')
     }
   }
   // Anleitungen und Begriffe wie die Hilfe; deren Stufen (3 Titelanfang, 2 im Titel, 1 im Text) in die der Suche
