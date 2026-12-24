@@ -42,7 +42,7 @@ function stock(seed: number): TaxSource {
 }
 
 test('Geldfluss: Zeilen, Mietkonto, Steuerübersicht und jede Position stimmen überein', () => {
-  const seen = { financing: 0, withdrawal: 0, private: 0, reserve: 0, beforePurchase: 0, costsBeforePurchase: 0, acquirer: 0, offsetBefore: 0, refunds: 0 }
+  const seen = { financing: 0, withdrawal: 0, private: 0, reserve: 0, beforePurchase: 0, costsBeforePurchase: 0, acquirer: 0, offsetBefore: 0, refunds: 0, yearBefore: 0 }
   for (let seed = FROM; seed <= TO; seed++) {
     const source = stock(seed)
     const bought = (source.properties?.[0] as { ownershipTransferOn?: string } | undefined)?.ownershipTransferOn
@@ -52,7 +52,7 @@ test('Geldfluss: Zeilen, Mietkonto, Steuerübersicht und jede Position stimmen �
       const at = `Startwert ${seed}, ${y.year}`
       if (!y.ok) assert.fail(`${at}: ${y.error}`)
       const l = y.lines
-      for (const k of Object.keys(seen) as (keyof typeof seen)[]) if (l[k] !== 0) seen[k]++
+      for (const k of Object.keys(seen) as (keyof typeof seen)[]) if (k !== 'yearBefore' && l[k] !== 0) seen[k]++
       assert.equal(incomeOf(l), INCOME_LINES.reduce((a, k) => a + l[k], 0), at)
       assert.equal(costsOf(l), COST_LINES.reduce((a, k) => a + l[k], 0), at)
       assert.equal(flowOf(l), incomeOf(l) - costsOf(l), at)
@@ -64,17 +64,22 @@ test('Geldfluss: Zeilen, Mietkonto, Steuerübersicht und jede Position stimmen �
       if (!caretaker) assert.equal(l.rent + l.backPayments + l.refunds, source.payments.filter((p) => p.date.startsWith(`${y.year}-`)).reduce((a, p) => a + p.amountCents, 0), `${at}: Zahlungen nach Datum`)
       assert.equal(l.taxCosts, r.expenses.totalCents, `${at}: Kosten der Steuer`)
       assert.equal(l.reserve, r.reserveContributionCents, `${at}: Zuführung`)
+      const beforeYear = bought !== undefined && y.year < Number(bought.slice(0, 4))
+      if (beforeYear) { seen.yearBefore++; assert.equal(flowOf(l), 0, `${at}: vor dem Kauf zählt nichts`) }
+      // Abgeleitete Zeilen (Ausgleich beim Betriebsstrom) sind keine Position und lassen sich nicht öffnen
+      const derived = beforeYear ? r.expenses.items.filter((i) => !source.costItems.some((c) => c.id === i.costItemId)).reduce((a, i) => a + i.amountCents, 0) : 0
+      assert.equal((y.beforePurchase ?? []).reduce((a, i) => a + i.cents, 0) + derived + l.costsBeforePurchase, 0, `${at}: jede Position vor dem Übergang genannt`)
       const byItem = r.expenses.items.reduce((a, i) => {
         const c = source.costItems.find((x) => x.id === i.costItemId)
-        const out = i.category === 'Entnahme Erhaltungsrücklage' || (c?.paidOn != null && bought !== undefined && c.paidOn < bought) || FINANCE.some((f) => i.description.startsWith(f))
+        const out = i.category === 'Entnahme Erhaltungsrücklage' || beforeYear || (c?.paidOn != null && bought !== undefined && c.paidOn < bought) || FINANCE.some((f) => i.description.startsWith(f))
         return a + (out ? 0 : i.amountCents - i.privateCents)
       }, 0)
-      const reservePrivate = r.totalAreaM2 > 0 ? Math.round((l.reserve * r.selfUsedAreaM2) / r.totalAreaM2) : 0
+      const reservePrivate = beforeYear ? l.reserve : r.totalAreaM2 > 0 ? Math.round((l.reserve * r.selfUsedAreaM2) / r.totalAreaM2) : 0
       assert.equal(costsOf(l), byItem + l.reserve - reservePrivate, `${at}: Kosten je Position`)
       counted += l.taxCosts + l.reserve - (r.operatingPowerBalanceCents ?? 0)
     }
-    // Die Ausgleichszeile beim Betriebsstrom ist keine erfasste Position; ohne Kauf stehen alle Jahre da
-    if (bought === undefined) assert.equal(counted, source.costItems.reduce((a, c) => a + c.amountCents, 0), `Startwert ${seed}: jede Position genau einmal`)
+    // Die Ausgleichszeile beim Betriebsstrom ist keine erfasste Position
+    assert.equal(counted, source.costItems.reduce((a, c) => a + c.amountCents, 0), `Startwert ${seed}: jede Position genau einmal`)
     for (const row of cashRows([{ name: 'A', years }, { name: 'B', years }])) {
       const one = years.find((y) => y.year === row.year)
       if (one?.ok && one.gap === undefined) assert.equal(row.flowCents, 2 * flowOf(one.lines), `Startwert ${seed}, ${row.year}: Summe zweier Objekte`)

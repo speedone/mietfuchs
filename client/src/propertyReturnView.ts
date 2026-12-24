@@ -1,10 +1,11 @@
 // Bericht „Rendite und Geldfluss“ (#1148): was er aus den Antworten von `GET /api/property-return` macht, ohne DOM
 // (propertyReturnView.test.ts). Gerechnet und addiert wird in shared/propertyReturn.ts, dieselben Zeilen wie in der Datei; hier nur
 // Auswahl der Jahre, Blöcke je Objekt und Texte. Erst zusammenlegen, dann auf die Jahre kürzen.
-import { NET_FORMULA, RETURN_FORMULA, RETURN_NOTE, returnRows, yieldText, type PropertyReturn, type ReturnRow } from '../../shared/propertyReturn.ts'
-import { cashPrint, cashView, type CashView } from './cashFlowView'
+import { mergeGaps, NET_FORMULA, RETURN_FORMULA, RETURN_NOTE, returnRows, yieldText, type PropertyReturn, type ReturnRow, type ReturnSpan } from '../../shared/propertyReturn.ts'
+import { cashPrint, cashView, shortTable, type CashView } from './cashFlowView'
 import type { PrintList } from './printList'
 import type { CashRow } from '../../shared/cashFlow.ts'
+import { nameList } from '../../shared/wording.ts'
 import { archiveGapText, inRange, spanText, type YearRange } from './reportFilter'
 import { amount, printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
 
@@ -20,6 +21,8 @@ export type ReturnBlock = {
   id: string
   name: string
   rows: ReturnRow[]
+  // Dieselben Zeilen für die Datei, mit allen Namen in den Hinweisen
+  fileRows: ReturnRow[]
   table: ReportTable
   cash: CashView
   // Die Rendite des letzten vollen Jahres, für die zugeklappte Zeile
@@ -27,10 +30,10 @@ export type ReturnBlock = {
   gap: string
   missing: MissingPurchase | null
 }
-export type ReturnView = { rows: ReturnRow[]; table: ReportTable; cash: CashView; blocks: ReturnBlock[]; years: string; gap: string; missing: MissingPurchase | null; open: { id: string; name: string; missing: MissingPurchase }[]; several: boolean; silent: string[] }
+export type ReturnView = { rows: ReturnRow[]; fileRows: ReturnRow[]; table: ReportTable; cash: CashView; blocks: ReturnBlock[]; years: string; gap: string; missing: MissingPurchase | null; open: { id: string; name: string; missing: MissingPurchase }[]; several: boolean; silent: string[] }
 
-const COLUMNS: readonly ReportColumn<ReturnRow>[] = [
-  { label: 'Jahr', lines: (r) => [String(r.year)] },
+const COLUMNS: readonly ReportColumn<ReturnSpan>[] = [
+  { label: 'Jahr', lines: (r) => [spanText({ from: r.year, to: r.yearTo })] },
   { label: 'Kaltmiete', num: true, lines: (r) => [amount(r.rentCents)] },
   { label: 'Kaufpreis', num: true, lines: (r) => [amount(r.priceCents)] },
   { label: 'Mietrendite vor Kosten', num: true, lines: (r) => [yieldText(r.yieldHundredths)] },
@@ -40,7 +43,7 @@ const COLUMNS: readonly ReportColumn<ReturnRow>[] = [
   },
   { label: 'Hinweis', lines: (r) => [r.notes.join(' ')] },
 ]
-const tableOf = (label: string, rows: readonly ReturnRow[]): ReportTable => reportTable(label, COLUMNS, rows, (r) => String(r.year))
+const tableOf = (label: string, rows: readonly ReturnRow[]): ReportTable => reportTable(label, COLUMNS, mergeGaps(rows), (r) => String(r.year))
 
 export const returnYears = (parts: readonly ReturnPart[]): number[] => [...new Set(parts.flatMap((p) => [...p.data.years, ...p.data.cash].map((y) => y.year)))].sort((a, b) => a - b)
 
@@ -50,7 +53,7 @@ const filled = (b: Pick<ReturnBlock, 'rows' | 'cash'>): boolean => b.rows.length
 export function returnView(parts: readonly ReturnPart[], range: YearRange | null, grouped: boolean, place: string): ReturnView {
   // Der Name wie in der Seitenleiste, auch bei einem Objekt ohne Namen
   const named = parts.map((p): PropertyReturn => ({ ...p.data, propertyName: p.name }))
-  const rowsOf = (list: readonly PropertyReturn[]): ReturnRow[] => returnRows(list).filter((r) => inRange(r.year, range))
+  const rowsOf = (list: readonly PropertyReturn[], allNames = false): ReturnRow[] => returnRows(list, allNames).filter((r) => inRange(r.year, range))
   const several = named.length > 1
   const each = parts.map((p, i): ReturnBlock => {
     const data = named[i]
@@ -63,7 +66,7 @@ export function returnView(parts: readonly ReturnPart[], range: YearRange | null
     const gap = p.data.years.filter((y) => inRange(y.year, range) && (y.gap === 'price' || y.gap === 'rentedPrice')).at(-1)?.gap
     const netGap = p.data.years.filter((y) => inRange(y.year, range) && (y.netGap === 'purchaseCosts' || y.netGap === 'wholePrice')).at(-1)?.netGap
     return {
-      id: p.id, name: p.name, rows, table: tableOf(`${RETURN_TITLE}: ${p.name}`, rows), cash: cashView([cashPart(p)], range, p.name),
+      id: p.id, name: p.name, rows, fileRows: rows, table: tableOf(`${RETURN_TITLE}: ${p.name}`, rows), cash: cashView([cashPart(p)], range, p.name),
       sum: last ? `Mietrendite vor Kosten ${last.year}${partial.get(last.year) ?? ''}: ${yieldText(last.yieldHundredths)}` : 'ohne Rendite',
       gap: archiveGapText(p.data.archivedOn, rows.map((r) => r.year), range, 'Kaltmiete'),
       missing: gap === 'price' ? 'purchase' : gap === 'rentedPrice' ? 'purchaseRented' : netGap === 'purchaseCosts' ? 'purchaseCosts' : netGap === 'wholePrice' ? 'purchase' : null,
@@ -74,7 +77,7 @@ export function returnView(parts: readonly ReturnPart[], range: YearRange | null
   const years = [...rows, ...cash.rows].map((r) => r.year)
   const only = several ? undefined : each[0]
   return {
-    rows, table: tableOf(`${RETURN_TITLE}: ${place}`, rows), cash, blocks: several && grouped ? each.filter(filled) : [],
+    rows, fileRows: rowsOf(named, true), table: tableOf(`${RETURN_TITLE}: ${place}`, rows), cash, blocks: several && grouped ? each.filter(filled) : [],
     years: years.length > 0 ? spanText({ from: Math.min(...years), to: Math.max(...years) }) : '', gap: only?.gap ?? '', missing: only?.missing ?? null, several,
     // Ohne Abschnitte je Objekt der einzige Weg zum Eintragen
     open: several && !grouped ? each.flatMap((b) => (b.missing ? [{ id: b.id, name: b.name, missing: b.missing }] : [])) : [],
@@ -82,20 +85,20 @@ export function returnView(parts: readonly ReturnPart[], range: YearRange | null
   }
 }
 
-export const silentReturnText = (v: Pick<ReturnView, 'silent'>): string | null => (v.silent.length > 0 ? `Ohne Kaltmiete, Zahlungen und Kosten in diesen Jahren: ${v.silent.join(', ')}.` : null)
+export const silentReturnText = (v: Pick<ReturnView, 'silent'>): string | null => (v.silent.length > 0 ? `Ohne Kaltmiete, Zahlungen und Kosten in diesen Jahren: ${nameList(v.silent)}.` : null)
 
 export function returnPrint(v: ReturnView, place: string, facts: PrintList['facts']): PrintList {
   const silent = silentReturnText(v)
   return {
     title: RETURN_TITLE, facts, columns: v.table.columns, rows: [], intro: [`${RETURN_FORMULA}.`, `${NET_FORMULA}.`],
     sections: [
-      ...(v.rows.length > 0 ? [printTable(v.table, `${place} · ${v.years}`, [...(silent ? [silent] : []), ...(v.gap ? [v.gap] : []), RETURN_NOTE])] : []),
+      ...(v.rows.length > 0 ? [printTable(v.table, `${place} · ${v.years}`, [...(silent ? [silent] : []), ...(v.gap ? [v.gap] : []), RETURN_NOTE], shortTable(v.table))] : []),
       ...cashPrint(v.cash, place, v.several, true),
-      ...v.blocks.flatMap((b) => [...(b.rows.length > 0 ? [printTable(b.table, b.name, b.gap ? [b.gap] : [])] : []), ...cashPrint(b.cash, b.name, false, false)]),
+      ...v.blocks.flatMap((b) => [...(b.rows.length > 0 ? [printTable(b.table, b.name, b.gap ? [b.gap] : [], shortTable(b.table))] : []), ...cashPrint(b.cash, b.name, false, false)]),
     ],
   }
 }
 
 // Nach Objekt gruppiert je Objekt seine Zeilen, ohne Summe über alle: Wer die Spalte summiert, zählte sonst doppelt
 export const returnFileBlocks = (v: ReturnView, place: string): { name: string; rows: readonly ReturnRow[]; cashRows: readonly CashRow[] }[] =>
-  (v.blocks.length > 0 ? v.blocks : [{ name: place, rows: v.rows, cash: v.cash }]).map((b) => ({ name: b.name, rows: b.rows, cashRows: b.cash.rows }))
+  (v.blocks.length > 0 ? v.blocks : [{ name: place, fileRows: v.fileRows, cash: v.cash }]).map((b) => ({ name: b.name, rows: b.fileRows, cashRows: b.cash.fileRows }))

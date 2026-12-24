@@ -62,7 +62,7 @@ tr.report-note td { color: var(--muted); }
   .list-print tr.list-title > th { border: none; padding: 0 0 1mm; font-size: 11pt; font-weight: var(--weight-strong); }
   .list-print tr.group-head { break-after: avoid; page-break-after: avoid; }
   /* Berichte (#1144): Summenzeile unter einer Gruppe, bleibt bei der letzten Zeile davor */
-  .list-print tr.list-foot > td { font-weight: var(--weight-strong); }
+  .list-print :is(tr.list-foot, tr.list-strong) > td { font-weight: var(--weight-strong); }
   .list-print tr.list-foot { break-before: avoid; page-break-before: avoid; }
   .list-print .list-note { margin: var(--space-1) 0 0; }
   /* Summe und Sätze nicht ohne ihre Tabelle auf einer neuen Seite */

@@ -27,7 +27,8 @@ export function reportTable<R>(label: string, columns: readonly ReportColumn<R>[
   }
 }
 const joined = (cell: ReportCell): string => cell.join('\n')
-export const printTable = (t: ReportTable, title: string | null, notes: readonly string[] = []): PrintSection => ({
-  title, columns: t.columns, notes, ...(title !== null ? { headed: true as const } : {}),
-  groups: [{ head: null, rows: t.rows.map((r) => r.cells.map(joined)), ...(t.foot ? { foot: t.foot.map(joined) } : {}) }],
+// `together`: Die Tabelle steht ganz auf einer Seite, nur für kurze
+export const printTable = (t: ReportTable, title: string | null, notes: readonly string[] = [], together = false): PrintSection => ({
+  title, columns: t.columns, notes, ...(together ? { keepGroups: true as const } : {}), ...(title !== null ? { headed: true as const } : {}),
+  groups: [{ head: null, rows: t.rows.map((r) => r.cells.map(joined)), ...(t.rows.some((r) => r.strong) ? { strong: t.rows.flatMap((r, i) => (r.strong ? [i] : [])) } : {}), ...(t.foot ? { foot: t.foot.map(joined) } : {}) }],
 })

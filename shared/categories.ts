@@ -156,13 +156,39 @@ export const looksLikeRepayment = (text: string | null | undefined): boolean => 
 // Finanzierung schlägt jede Kostenart, die die KI nennt; bei Sanierung, Anwalt und Makler bleibt deren Angabe stehen.
 export const isFinancingText = (text: string | null): boolean => text !== null && text !== OCCASION_TEXT
 
+// ---------- Vermutlich Finanzierung (#1148) ----------
+//
+// Eigene, weitere Muster nur für den Geldfluss: Die Muster oben speisen auch den Vorschlag der Kostenart und die Hinweise dazu, und
+// dort wäre „Bankrate“ oder „Hypothek“ eine Änderung an anderer Stelle. Raten, Tilgung und Zinsen eines Darlehens sind es immer; ist
+// nur das Darlehen genannt, zählt, ob davor eine Arbeit am Haus steht („Neue Heizung, Kredit Bank“ ist die Heizung).
+const FINANCING_INSTALMENT = /bank[-\s]*rate|kapitaldienst|schuldendienst|bauspar|umschuldung|annuit(ä|ae)ten\b|\b(monats)?rate\b.*(\w*bank\b|sparkasse|\bkfw\b)|\bkfw[-\s]*rate|restschuld|abl(ö|oe)sung.*(kredit|darlehe)/
+const FINANCING_INTEREST = /bank[-\s]*zins|zinszahlung|zinsbelastung|jahreszins|\bzins(en)?\b/
+const FINANCING_LOAN = /hypothek(?!en?[-\s]*bank)|\w*(darlehen|kredit)s?\b(?![-\s]*(karte|institut))|darlehenskonto|baufinanzierung|finanzierung\b|grundschuld|^kfw\b/
+// Zinsen auf Abgaben, verspätete Zahlungen und Kautionen gehören zu keinem Darlehen
+const OTHER_INTEREST = /grundsteuer|steuer(schuld|nachzahlung|bescheid)|finanzamt|gemeinde|\bstadt\b|beitrag|abgabe|stundung|verzug|s(ä|ae)umnis|mahn|nachzahlung|kaution|mietsicherheit|guthaben|handwerker/
+// Arbeiten am Haus und Leistungen drumherum
+const WORKS = new RegExp('heizung|therme|kessel|w(ä|ae)rmepumpe|solar|photovoltaik|wallbox|fenster|t(ü|ue)re?n?\\b|dach|fassade|d(ä|ae)mmung|\\bbad\\b|badezimmer|k(ü|ue)che|boden|treppe|aufzug|balkon|keller|garage|carport|leitung|elektr|sanit(ä|ae)r|maler|fliesen' +
+  '|umbau|ausbau|anbau|sanierung|modernisierung|renovierung|reparatur|instand|einbau|austausch|erneuer|montage|sonderumlage|berat(er|ung)|gutachten|planung|architekt|energieausweis|anwalt|l(ö|oe)schung')
+
+// Steht vor dem Wort, das das Darlehen nennt, eine Arbeit oder Leistung? „Modernisierungskredit“ ist ein Wort und bleibt ein Darlehen.
+function worksBeforeLoan(s: string): boolean {
+  const at = s.search(FINANCING_LOAN) >= 0 ? s.search(FINANCING_LOAN) : s.search(LOAN)
+  const before = s.slice(0, Math.max(0, s.slice(0, at).search(/\S*$/)))
+  return WORKS.test(before) || namesService(before)
+}
+
 // Sind die Kosten vermutlich die eines Darlehens (#1148)? Zinsen, Raten, Tilgung und Nebenkosten der Finanzierung, nicht aber
 // Guthabenzinsen, Zuschüsse, Kontoführung und der Erbbauzins: Der läuft wie eine Pacht weiter und gehört zu keinem Darlehen.
 export function looksLikeFinancing(text: string | null | undefined): boolean {
-  const unclear = unclearCostText(text)
-  if (unclear !== null) return isFinancingText(unclear) && unclear !== CREDIT_INTEREST_TEXT && unclear !== GRANT_TEXT && unclear !== RESERVE_INTEREST_TEXT
   const s = (text ?? '').trim().toLowerCase()
-  return !RESERVE.test(s) && !/erbbau|erbpacht/.test(s) && (onlyInterest(s) || LOAN_FEE.test(s))
+  if (s === '' || RESERVE.test(s) || GRANT.test(s) || /erbbau|erbpacht/.test(s)) return false
+  if (REPAYMENT.test(s) || INSTALMENT.test(s) || FINANCING_INSTALMENT.test(s)) return true
+  if (CREDIT_INTEREST.test(s)) return false
+  const loan = LOAN.test(s) || FINANCING_LOAN.test(s)
+  if (!loan && OTHER_INTEREST.test(s) && /zins/.test(s)) return LOAN_INTEREST.test(s)
+  if (onlyInterest(s) || LOAN_INTEREST.test(s) || (FINANCING_INTEREST.test(s) && operatingCategory(s) === null)) return true
+  if (DISCOUNT.test(s) || PREPAYMENT_PENALTY.test(s) || LOAN_INSURANCE.test(s) || LOAN_FEE.test(s) || LOAN_COSTS.test(s)) return true
+  return loan && !ACCOUNT_COSTS.test(s) && !worksBeforeLoan(s)
 }
 
 // Ein Wort, das neben einer Leistung nur den Empfänger, die Firma oder den Anlass nennt; für Dateinamen, die Wort für Wort

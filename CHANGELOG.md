@@ -32,7 +32,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietrendite vor Kosten, für ein oder mehrere Objekte, zum Drucken und als CSV-Datei. Mit den Kaufnebenkosten kommt die
   Mietrendite nach Kosten dazu. Der Geldfluss vor Finanzierung und vor Einkommensteuer stellt mehrere Jahre nebeneinander:
   die Zahlungen aus dem Mietkonto und die Kosten der Steuerübersicht, jede Abweichung davon in einer eigenen Zeile. Erfasste
-  Zinsen und Raten nimmt er als „Vermutlich Finanzierung“ heraus und nennt jede Position. Den Kaufpreis tragen Sie freiwillig
+  Zinsen und Raten nimmt er als „Vermutlich Finanzierung“ heraus und nennt jede Position. Jahre, für die nichts erfasst ist,
+  stehen mit einem Strich und dem Grund da, nicht mit 0 %. Den Kaufpreis tragen Sie freiwillig
   unter „Objekt bearbeiten“ im Abschnitt „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten und, wenn Sie einen Teil selbst
   nutzen, den Kaufpreis des vermieteten Teils. Ohne Kaufpreis steht ein Strich. Abrechnung, Mietkonto und Steuer ändern
   sich nicht ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).

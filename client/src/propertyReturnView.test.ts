@@ -114,3 +114,45 @@ test('mehrere Objekte: Geldfluss je Objekt im Block, Positionen mit Objekt', () 
   expect(v.blocks.map((b) => b.cash.tables.length)).toEqual([0, 1])
   expect(v.cash.financing.map((f) => f.name)).toEqual(['Haus C'])
 })
+
+// Durchsicht zu Schritt 2
+test('Hinweis zum Geldfluss: Jahre in Folge als Spanne', () => {
+  const v = returnView([part('G', [], { cash: [2014, 2015, 2016, 2017, 2020, 2021].map((y) => cash(y, { taxCosts: 100 }, { gap: 'noPayments' })) })], null, true, 'Haus G')
+  expect(v.cash.notes).toEqual(['2014 bis 2017, 2020, 2021: Miete vereinbart, aber keine Zahlung erfasst.'])
+})
+
+test('Jahre ohne Mietverhältnis stehen in einer Zeile, auch mit gekürzten Jahren; die Datei nennt jedes Jahr, ohne Zahlen', () => {
+  const gone = Array.from({ length: 17 }, (_, i) => ({ year: 2005 + i, rentCents: 0, priceCents: null, gap: 'noTenancy' as const }))
+  const p = part('A', [...gone, { year: 2022, rentCents: 2_640_000, priceCents: 40_000_000 }])
+  const v = returnView([p], null, true, 'Haus A')
+  expect(cells(v.table.rows)).toEqual([['2005 bis 2021', '-', '-', '-', '-', 'Keine Mietverhältnisse erfasst.'], ['2022', '26.400,00 €', '400.000,00 €', '6,60 %', '-', '-']])
+  expect(cells(returnView([p], { from: 2020, to: 2022 }, true, 'Haus A').table.rows)[0]?.[0]).toBe('2020 bis 2021')
+  const lines = propertyReturnCsv(returnFileBlocks(v, 'Haus A')).trimEnd().split('\r\n')
+  expect(lines).toHaveLength(19)
+  expect(lines[1]?.startsWith('2005;Haus A;;;;Keine Mietverhältnisse erfasst.;')).toBe(true)
+})
+
+test('viele Objekte ohne Kaufpreis: in der Summe gekürzt, in der Datei alle', () => {
+  const list = Array.from({ length: 14 }, (_, i) => part(String(i + 1), [{ year: 2025, rentCents: 1_000_000, priceCents: null, gap: 'price' }]))
+  const v = returnView(list, null, false, 'Alle')
+  expect(v.rows[0]?.notes).toEqual(['Haus 1, Haus 2 und 12 weitere: Kaufpreis fehlt.'])
+  expect(propertyReturnCsv(returnFileBlocks(v, 'Alle'))).toContain('Haus 12, Haus 13 und Haus 14: Kaufpreis fehlt.')
+})
+
+test('Blatt: Zwischensummen gekennzeichnet, kurze Tabellen bleiben zusammen, lange dürfen umbrechen', () => {
+  const sections = returnPrint(returnView([C], null, true, 'Haus C'), 'Haus C', []).sections ?? []
+  const flow = sections.find((s) => s.title?.startsWith('Geldfluss'))
+  expect(flow?.groups[0]?.strong?.map((i) => flow.groups[0]?.rows[i]?.[0])).toEqual(['Einnahmen', 'Kosten'])
+  expect(sections.every((s) => s.keepGroups)).toBe(true)
+  const long = part('L', Array.from({ length: 30 }, (_, i) => ({ year: 1996 + i, rentCents: 1000 + i, priceCents: 40_000_000 })))
+  expect(returnPrint(returnView([long], null, true, 'L'), 'L', []).sections?.[0]?.keepGroups).toBeUndefined()
+})
+
+test('Positionen vor dem Übergang: einzeln auf Bildschirm und Blatt, ohne Behauptung, wer gezahlt hat', () => {
+  const early = { costItemId: 'k3', description: 'Renovierung', period: '2026-01', cents: 800_000 }
+  const v = returnView([part('F', [], { cash: [cash(2025, { taxCosts: 800_000, costsBeforePurchase: -800_000 }, { beforePurchase: [early] })] })], null, true, 'Haus F')
+  expect(v.cash.early.map((p) => [p.year, p.item.costItemId])).toEqual([[2025, 'k3']])
+  const sheet = JSON.stringify(returnPrint(v, 'Haus F', []))
+  expect(sheet).toContain('Renovierung')
+  expect(sheet).not.toMatch(/Verkäufer/)
+})

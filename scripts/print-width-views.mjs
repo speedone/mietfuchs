@@ -1334,6 +1334,8 @@ export const PRINT_VIEWS = [
         await cost('Nicht umlagefähig', `Darlehenszinsen ${LONG_WORD}`, 98765432)
         await cost('Zuführung Erhaltungsrücklage', 'Zuführung zur Rücklage', 45678901)
       }
+      // Vor dem Übergang bezahlt: eigenes Jahr und eigene Liste
+      await api.post('/api/costitems', { propertyId: priced.id, period: `${stock.YEAR - 3}-01`, category: 'Nicht umlagefähig', description: `Renovierung ${LONG_WORD}`, amountCents: 87654321, key: 'area' })
       const plain = await createHouse(api, { name: `Erbweg ${LONG_WORD}`, address: 'Erbweg 1, 12345 Musterstadt', flats: [{ ...flat, tenant: 'Jonas Petersen', rent: 64000 }] })
       Object.assign(ids, { kaufhaus: priced.id, erbhaus: plain.id })
     },

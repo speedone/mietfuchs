@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { propertyReturnOf } from '../src/propertyReturn.ts'
-import { returnRows, yieldOf, yieldText, type PropertyReturn } from '../../shared/propertyReturn.ts'
+import { mergeGaps, returnRows, yieldOf, yieldText, type PropertyReturn } from '../../shared/propertyReturn.ts'
 import type { MonthVat, Property, Tenancy, Unit } from '../../shared/types.ts'
 import type { SnapshotTenancy } from '../src/snapshot.ts'
 
@@ -11,10 +11,10 @@ const unit = (id: string, extra: Partial<Unit> = {}): Unit => ({ id, propertyId:
 const tenancy = (id: string, unitId: string, start: string, end: string | null, rents: { from: string; monthlyCents: number }[], extra: Partial<Tenancy & SnapshotTenancy> = {}): SnapshotTenancy => ({
   id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [], start, end, prepayments: [], prepaymentOverrides: {}, baseRents: rents, ...extra,
 }) as SnapshotTenancy
-type Case = { prices?: Partial<Pick<Property, 'purchasePriceCents' | 'purchaseCostsCents' | 'rentedPurchasePriceCents' | 'archivedOn'>>; units?: Unit[]; tenancies: SnapshotTenancy[]; ownership?: { from?: string; transferMonth?: string }; today?: string }
+type Case = { prices?: Partial<Pick<Property, 'purchasePriceCents' | 'purchaseCostsCents' | 'rentedPurchasePriceCents' | 'archivedOn'>>; units?: Unit[]; tenancies: SnapshotTenancy[]; ownership?: { from?: string; transferMonth?: string }; today?: string; recorded?: number[] }
 const run = (c: Case): PropertyReturn => ({ cash: [], ...propertyReturnOf({
   property: { id: 'p', name: 'Haus', ...c.prices },
-  snapshot: { units: c.units ?? [unit('A')], tenancies: c.tenancies, ...(c.ownership ? { ownership: c.ownership } : {}) }, today: c.today ?? '2026-12-23', ownCosts: new Map(),
+  snapshot: { units: c.units ?? [unit('A')], tenancies: c.tenancies, ...(c.ownership ? { ownership: c.ownership } : {}) }, today: c.today ?? '2026-12-23', ownCosts: new Map((c.recorded ?? []).map((y) => [y, { costsCents: 0, financing: [] }])),
 }) })
 const yearOf = (r: PropertyReturn, year: number) => r.years.find((y) => y.year === year) ?? assert.fail(`${year} fehlt`)
 const FULL = [{ from: '2020-01', monthlyCents: 220000 }]
@@ -60,7 +60,7 @@ test('Verkauf: Monate ab dem Übergang an den Erwerber zählen nicht, spätere J
 
 test('ohne Tag des Übergangs nennt das erste Jahr, ab wann Miete erfasst ist', () => {
   const r = run({ prices: PRICE, tenancies: [tenancy('t', 'A', '2015-01-01', null, [{ from: '2023-04', monthlyCents: 100000 }])] })
-  assert.equal(r.years[0]?.year, 2023)
+  assert.deepEqual([r.years[0]?.year, yearOf(r, 2022).gap, yearOf(r, 2022).priceCents], [2015, 'noRent', null])
   assert.equal(yearOf(r, 2023).rentFrom, '2023-04-01')
   assert.equal(yearOf(r, 2024).rentFrom, undefined)
 })
@@ -145,19 +145,50 @@ test('Verkauf im laufenden Jahr: Hinweise widersprechen sich nicht', () => {
 })
 test('Summe: ein leerstehendes Haus mit Kaufpreis fehlt nicht wortlos', () => {
   const a = run({ prices: PRICE, tenancies: [tenancy('t', 'A', '2020-01-01', null, FULL)] })
-  const b = { ...run({ prices: PRICE, ownership: { from: '2022-01-01' }, tenancies: [tenancy('t', 'A', '2024-01-01', null, FULL)] }), propertyName: 'Haus B' }
+  const b = { ...run({ prices: PRICE, ownership: { from: '2022-01-01' }, tenancies: [tenancy('t', 'A', '2024-01-01', null, FULL)], recorded: [2023] }), propertyName: 'Haus B' }
   const row = returnRows([{ ...a, propertyName: 'Haus A' }, b]).find((x) => x.year === 2023)
   assert.match(row?.notes.join(' ') ?? '', /Haus B/)
 })
 
-test('Leerstand ab dem Kauf zählt mit 0 € und ist benannt; Mieter ohne Kaltmiete sind kein Leerstand', () => {
-  const empty = run({ prices: PRICE, ownership: { from: '2022-03-01' }, tenancies: [tenancy('t', 'A', '2024-07-01', null, R)] })
-  assert.deepEqual(empty.years.slice(0, 3).map((y) => [y.year, y.rentCents, y.noTenancy === true]), [[2022, 0, true], [2023, 0, true], [2024, 600_000, false]])
-  assert.match(notes(empty, 2023), /als Leerstand gezählt/)
-  const late = run({ prices: PRICE, ownership: { from: '2015-01-01' }, tenancies: [tenancy('t', 'A', '2015-01-01', null, [{ from: '2023-01', monthlyCents: 100000 }])] })
-  assert.equal(late.years[0]?.year, 2023, 'die Miete davor ist nicht erfasst, nicht 0')
-  assert.deepEqual(run({ prices: PRICE, ownership: { from: '2025-01-01' }, tenancies: [] }).years.map((y) => y.rentCents), [0, 0], 'gekauft und nie vermietet')
+test('vor dem ersten Mietverhältnis: Leerstand mit 0 € nur, wo etwas erfasst ist, sonst ein Strich mit Grund', () => {
+  const r = run({ prices: PRICE, ownership: { from: '2022-03-01' }, tenancies: [tenancy('t', 'A', '2024-07-01', null, R)], recorded: [2023] })
+  assert.deepEqual(r.years.slice(0, 3).map((y) => [y.year, y.priceCents, y.gap, y.noTenancy === true]), [[2022, null, 'noTenancy', false], [2023, 40_000_000, undefined, true], [2024, 40_000_000, undefined, false]])
+  assert.match(notes(r, 2023), /als Leerstand gezählt/)
+  assert.equal(returnRows([r])[0]?.rentCents, null)
+  const late = run({ prices: PRICE, ownership: { from: '2015-01-01' }, tenancies: [tenancy('t', 'A', '2015-01-01', null, [{ from: '2023-01', monthlyCents: 100000 }])], recorded: [2016] })
+  assert.deepEqual([yearOf(late, 2015).gap, yearOf(late, 2016).gap, yearOf(late, 2023).rentCents], ['noRent', 'noRent', 1_200_000], 'die Miete davor ist nicht erfasst, nicht 0')
+  assert.deepEqual(run({ prices: PRICE, ownership: { from: '2025-01-01' }, tenancies: [] }).years.map((y) => y.gap), ['noTenancy', 'noTenancy'], 'gekauft und nie vermietet')
+  assert.deepEqual(mergeGaps(returnRows([run({ prices: PRICE, ownership: { from: '2025-01-01' }, tenancies: [] })])).map((x) => [x.year, x.yearTo]), [[2025, 2026]], 'auch das laufende Jahr')
   assert.deepEqual(run({ prices: PRICE, ownership: { from: '2025-01-01' }, units: [unit('A', { participates: false, selfUsed: true })], tenancies: [] }).years, [], 'nur selbst bewohnt')
+  assert.equal(yearOf(run({ prices: PRICE, tenancies: [tenancy('t', 'A', '2020-01-01', null, [{ from: '2020-01', monthlyCents: 0 }, { from: '2025-01', monthlyCents: 100000 }])] }), 2022).gap, undefined, 'unentgeltlich ist eine Angabe')
+})
+
+test('Kauf 2005, erster Mieter 2022: 2005 bis 2021 in einer Zeile, ohne Rendite, danach die Miete ab ihrem Tag', () => {
+  const r = run({ prices: PRICE, ownership: { from: '2005-03-01' }, tenancies: [tenancy('t', 'A', '2022-04-01', null, R)], recorded: [2022] })
+  const spans = mergeGaps(returnRows([r]))
+  assert.deepEqual(spans.slice(0, 2).map((s) => [s.year, s.yearTo, s.rentCents, s.yieldHundredths, s.notes]), [
+    [2005, 2021, null, null, ['Keine Mietverhältnisse erfasst.']], [2022, 2022, 900_000, 225, ['Rendite nach Kosten: Kaufnebenkosten fehlen (0 eintragen, wenn es keine gab).', 'Miete erst ab 01.04.2022 erfasst, nicht hochgerechnet.']],
+  ])
+})
+
+test('Summe: Ein Haus ohne jede Angabe für ein Jahr zählt weder mit Miete noch mit Kaufpreis und ist genannt', () => {
+  const a = { ...run({ prices: PRICE, tenancies: [tenancy('t', 'A', '2015-01-01', null, [{ from: '2015-01', monthlyCents: 100000 }])] }), propertyName: 'Haus A' }
+  const b = { ...run({ prices: PRICE, ownership: { from: '2005-03-01' }, tenancies: [tenancy('t', 'A', '2022-04-01', null, R)] }), propertyName: 'Haus B' }
+  const row = returnRows([a, b]).find((r) => r.year === 2015) ?? assert.fail()
+  assert.deepEqual([row.rentCents, row.priceCents, row.yieldHundredths], [1_200_000, 40_000_000, 300])
+  assert.ok(row.notes.includes('Ohne Haus B: keine Mietverhältnisse erfasst.'), row.notes.join(' '))
+  const bare = returnRows([{ ...a, years: a.years.map((y) => ({ ...y, priceCents: null, gap: 'price' as const })) }, b]).find((r) => r.year === 2015) ?? assert.fail()
+  assert.equal(bare.rentCents, 1_200_000)
+  assert.match(bare.notes.join(' '), /Ohne Haus B: keine Mietverhältnisse/)
+})
+
+test('nur einige Wohnungen mit Mietverhältnis: die übrigen, die noch nie eines hatten, sind gezählt', () => {
+  const units = [unit('A'), unit('B'), unit('C'), unit('D', { participates: false, selfUsed: true }), unit('E')]
+  const r = run({ prices: { ...PRICE, rentedPurchasePriceCents: 20_000_000 }, units, tenancies: [tenancy('a', 'A', '2020-01-01', null, R), tenancy('b', 'B', '2023-01-01', null, R), tenancy('c', 'C', '2020-01-01', '2020-12-31', R)] })
+  assert.match(notes(r, 2022), /Für 2 Wohnungen ist in diesem Jahr kein Mietverhältnis erfasst\./)
+  assert.match(notes(r, 2023), /Für 1 Wohnung ist/)
+  const rooms = run({ prices: PRICE, units: [unit('W'), unit('Z', { parentUnitId: 'W' })], tenancies: [tenancy('z', 'Z', '2020-01-01', null, R)] })
+  assert.doesNotMatch(notes(rooms, 2022), /kein Mietverhältnis/)
 })
 
 test('ganz selbst genutzt: eigener Grund, und ein früher vermieteter Teil bleibt gültig', () => {
