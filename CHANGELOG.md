@@ -9,8 +9,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 ### Hinzugefügt
 
 - Zugänge für andere Programme (Vorschau): Unter „Einstellungen → Zugang & Geräte“ legen Sie einen Schlüssel an, mit dem ein
-  anderes Programm, ein eigenes Skript oder eine KI Objekte, Wohnungen, Mietverhältnisse und Abrechnungen samt Rechenweg liest.
-  Ändern kann es nichts. Namen und Kontaktdaten sowie Bankdaten geben Sie einzeln frei, sonst steht dort „Mieter A“; auf Wunsch
+  anderes Programm, ein eigenes Skript oder eine KI Ihre Daten liest: Objekte, Wohnungen und Mietverhältnisse, Abrechnungen samt
+  Rechenweg und getrennter Heizkostenabrechnung, Kosten, Zähler und Verbrauch, Mietkonten und offene Posten, Ratenvereinbarungen,
+  Kautionen, Fristen, Leerstand und Geldfluss. Ändern kann es nichts. Namen und Kontaktdaten sowie Bankdaten geben Sie einzeln frei, sonst steht dort „Mieter A“; auf Wunsch
   gilt ein Zugang nur für ausgewählte Objekte und bis zu einem Tag. Sie sehen, wann er zuletzt benutzt wurde, und können ihn
   jederzeit widerrufen; das Zurücksetzen des Passworts löscht alle. Als Vorschau kann sich die Schnittstelle noch ändern. Beschrieben ist sie in
   [docs/schnittstelle.md](docs/schnittstelle.md) ([#1244](https://github.com/speedone/mietfuchs/issues/1244)).

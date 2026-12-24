@@ -21,6 +21,7 @@ import { tenancyIncome, unassignedIncome, type TenancyIncome } from '../../share
 import { ANLAGE_V_GROUP, ANLAGE_V_GROUP_ORDER, validLabor35aCents, type TaxPart } from './calc.ts'
 import { outflowShares } from './outflow.ts'
 import { startYearOf } from '../../shared/period.ts'
+import { partsBySource } from '../../shared/receiptCover.ts'
 
 const RESERVE_GROUP = 'Erhaltungsrücklage (gesondert)'
 const FALLBACK_GROUP = 'Sonstige Werbungskosten'
@@ -36,7 +37,7 @@ export function taxGroupOf(category: string): string {
 const safeName = (name: string): string => name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').trim()
 
 // Die Zellen der CSV-Dateien stehen in shared/csv.ts, weil auch die Oberfläche Listen so schreibt (#1139).
-export { csvField, euro, textField }
+export { csvField, euro, partsBySource, textField }
 
 // Welche Positionen ins Archiv eines Steuerjahres gehören: **genau die der Steuerübersicht**, also die Positionen der
 // Teile aus `taxPartsFor` (das Jahr der Zahlung aus `outflowShares`, outflow.ts, #255), in der Reihenfolge des
@@ -45,13 +46,6 @@ export { csvField, euro, textField }
 export function taxArchiveItems<C extends Pick<CostItem, 'id'>>(costItems: readonly C[], parts: readonly Pick<TaxPart, 'items'>[]): C[] {
   const ids = new Set(parts.flatMap((p) => p.items.map((c) => c.id)))
   return costItems.filter((c) => ids.has(c.id))
-}
-
-// Die Teile je Quelle (#455); Positionen ohne Quelle fehlen. Wie `partsBySource` in client/src/receipts.ts.
-export function partsBySource<C extends Pick<CostItem, 'sourceId'>>(items: readonly C[]): Map<string, C[]> {
-  const out = new Map<string, C[]>()
-  for (const c of items) if (c.sourceId) out.set(c.sourceId, [...(out.get(c.sourceId) ?? []), c])
-  return out
 }
 
 export type TaxArchivePlan = {

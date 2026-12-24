@@ -11,7 +11,7 @@ import type { Settlement } from '../../shared/types.ts'
 import { archive, besideServer, errorFrom, jsonOf, rawRequest, restore, serverRoot, signIn, startServer, startServerIn, TEST_PASSWORD, setupCode, sessionOf, withProperties, type Server } from '../testing/api.ts'
 import { bearer, call, crawl, createKey, keyBody, newDir, startFixture } from '../testing/apiV1.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
-import { ACTIONS } from '../src/api/handlers.ts'
+import { ACTIONS } from '../src/api/actions.ts'
 import { KEYS_FILE, newKey } from '../src/api/keys.ts'
 
 const NETWORK = { NKA_HOST: '0.0.0.0' }
@@ -182,11 +182,14 @@ test('Schnittstelle: Die Objektgrenze gilt für jede Aktion und jeden Verweis, d
     const { key } = await createKey(s, { name: 'eins', properties: [first.id] })
     assert.deepEqual((await call(s, key, '/properties')).body.properties.map((p: { id: string }) => p.id), [first.id])
     const foreignTenancy = (await call(s, all.key, `/properties/${second.id}/tenancies`)).body.tenancies[0].id
-    for (const rest of ['/units', '/tenancies', '/settlements/2024', `/settlements/2024/statements/${foreignTenancy}`]) {
-      const foreign = await call(s, key, `/properties/${second.id}${rest}`)
-      const missing = await call(s, key, `/properties/gibt-es-nicht${rest}`)
-      assert.equal(foreign.status, 404, rest)
-      assert.equal(foreign.text, missing.text, rest)
+    // Jeder Abruf, der mit allen Objekten etwas liefert, auch der Aktionen, die noch dazukommen
+    const outside = (await crawl(s, all.key, [2024])).filter((a) => a.path.startsWith(`/properties/${second.id}/`))
+    assert.ok(outside.length >= 4)
+    for (const { path: own } of outside) {
+      const foreign = await call(s, key, own)
+      const missing = await call(s, key, own.replace(second.id, 'gibt-es-nicht'))
+      assert.equal(foreign.status, 404, own)
+      assert.equal(foreign.text, missing.text, own)
     }
     const across = await call(s, key, `/properties/${first.id}/settlements/2024/statements/${foreignTenancy}`)
     assert.equal(across.status, 404)
@@ -220,6 +223,11 @@ test('Schnittstelle: Eingabefehler sind deutsche Sätze und wiederholen nie, was
 })
 
 // ---------- Zahlen ----------
+// Was die Mieter tragen, der Vermieter trägt und noch offen ist, ergibt die Gesamtkosten, auch mit Umsatzsteuer
+const assertSumsUp = (b: any, at: string): void => {
+  const tenants = b.statements.reduce((a: number, t: any) => a + t.costsCents - t.vatAddedCents + t.inputVatDeductedCents, 0)
+  assert.equal(tenants + b.landlord.totalShareCents + b.undistributed.reduce((a: number, u: any) => a + u.amountCents, 0), b.totalCostsCents, at)
+}
 async function assertSameNumbers(s: Server, key: string, years: readonly number[]): Promise<number> {
   let compared = 0
   for (const a of await crawl(s, key, years)) {
@@ -230,16 +238,18 @@ async function assertSameNumbers(s: Server, key: string, years: readonly number[
     const b = a.body
     if (tenancyId === undefined) {
       assert.equal(b.totalCostsCents, internal.totalCostsCents, a.path)
-      assert.equal(b.landlord.totalCents, internal.landlord.totalCents, a.path)
+      assert.equal(b.landlord.totalShareCents, internal.landlord.totalCents, a.path)
       assert.deepEqual(b.landlord.rows.map((r: any) => [r.costItemId, r.totalCents, r.shareCents]), internal.landlord.rows.map((r) => [r.costItemId, r.totalCents, r.shareCents]), a.path)
-      assert.deepEqual(b.statements.map((t: any) => [t.tenancyId, t.prepaymentCents, t.balanceCents]), internal.statements.map((t) => [t.tenancyId, t.prepaymentCents, t.balanceCents]), a.path)
+      assert.deepEqual(b.statements.map((t: any) => [t.tenancyId, t.prepaymentCents, 0 - t.tenantOwesCents]), internal.statements.map((t) => [t.tenancyId, t.prepaymentCents, t.balanceCents]), a.path)
       assert.equal(b.closed, internal.closed !== null)
+      assertSumsUp(b, a.path)
       assert.equal(b.deadline, internal.deadline)
     } else {
       const st = internal.statements.find((x) => x.tenancyId === tenancyId) ?? assert.fail(a.path)
-      assert.deepEqual([b.totalShareCents, b.prepaymentCents, b.balanceCents, b.from, b.to], [st.totalShareCents, st.prepaymentCents, st.balanceCents, st.periodStart, st.periodEnd], a.path)
+      assert.deepEqual([b.totalShareCents, b.prepaymentCents, 0 - b.tenantOwesCents, b.from, b.to], [st.totalShareCents, st.prepaymentCents, st.balanceCents, st.periodStart, st.periodEnd], a.path)
       assert.deepEqual(b.rows.map((r: any) => [r.costItemId, r.totalCents, r.shareCents, r.key]), st.rows.map((r) => [r.costItemId, r.totalCents, r.shareCents, r.key ?? null]), a.path)
-      assert.equal(b.prepaymentCents - b.costsCents, b.balanceCents, a.path)
+      assert.equal(b.costsCents - b.prepaymentCents, b.tenantOwesCents, a.path)
+      assert.equal(b.totalShareCents - b.inputVatDeductedCents + b.vatAddedCents, b.costsCents, a.path)
       compared += st.rows.length
     }
   }
@@ -357,7 +367,7 @@ test('Schnittstelle: Was noch kein Ergebnis hat, ist ein Entwurf mit Grund, eine
         const one = await call(s, key, `/properties/${propertyId}/settlements/${period}/statements/${first.tenancyId}`)
         assert.deepEqual([one.body.draft, one.body.draftReasons], [res.body.draft, res.body.draftReasons], 'beide Aktionen sagen dasselbe')
       }
-      return { ...res.body, closed: res.body.closed } as { draft: boolean, draftReasons: string[], closed: boolean, statements: { balanceCents: number }[] }
+      return { ...res.body, closed: res.body.closed } as { draft: boolean, draftReasons: string[], closed: boolean, statements: { tenantOwesCents: number }[] }
     }
     const kinds = new Set<string>()
     for (const p of (await call(s, key, '/properties')).body.properties) {
@@ -411,6 +421,10 @@ test('Schnittstelle: Mit Umsatzsteuer sagt jeder Betrag, ob er netto oder brutto
     const internal = (await jsonOf<Settlement>(await fetch(`${s.base}/api/settlement/2025-01?property=${unit.propertyId}`))).statements.find((x) => x.tenancyId === shop.id) ?? assert.fail()
     const st = await at(shop.id)
     assert.deepEqual([st.costsCents, st.prepaymentCents], [476000, 428400], 'brutto')
+    // Anteil 4.760 € brutto, davon 760 € Vorsteuer ab, 760 € Umsatzsteuer dazu
+    assert.deepEqual([st.totalShareCents, st.inputVatDeductedCents, st.vatAddedCents, st.vatCents], [476000, 76000, 76000, 76000])
+    assert.deepEqual([(await at(home.id)).inputVatDeductedCents, (await at(home.id)).vatAddedCents, (await at(home.id)).vatCents], [0, 0, 0])
+    assertSumsUp((await call(s, key, `/properties/${unit.propertyId}/settlements/2025-01`)).body, 'mit Umsatzsteuer')
     assert.deepEqual([st.suggestedMonthlyCents, st.suggestedMonthlyBasis], [internal.suggestedMonthlyCents, 'net'])
     assert.equal(internal.prepaymentBasis, 'net')
     assert.equal((await at(home.id)).suggestedMonthlyBasis, null)
@@ -456,6 +470,28 @@ test('Schnittstelle: Ein festgeschriebener Stand mit unbekannten Werten gibt den
     const res = await call(s, key, `/properties/${String(propertyId)}/settlements/${String(period)}`)
     assert.equal(res.status, 409, res.text)
     assert.match(res.body.error, /anderen Version/)
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Schnittstelle: Ein Stellplatz als eigener Posten steht mit Miete da, seine Bezeichnung nur mit Namensrecht', async () => {
+  const s = await startFixture('0.28.0')
+  try {
+    const c = await besideServer(s.dataDir)
+    const [first, second] = c.rows('SELECT id FROM tenancies ORDER BY id LIMIT 2').map(([id]) => String(id))
+    c.exec(`INSERT INTO tenancy_parking (tenancy_id, mode, label) VALUES ('${first}', 'separate', 'Garage Weber'), ('${second}', 'included', 'Hof Weber')`)
+    c.exec(`INSERT INTO parking_rents (tenancy_id, "from", monthly_cents) VALUES ('${first}', '2025-01', 6000)`)
+    c.close()
+    const list = async (permissions: ('read' | 'names')[]) => {
+      const { key } = await createKey(s, { name: permissions.join(), permissions })
+      const all: any[] = []
+      for (const p of (await call(s, key, '/properties')).body.properties) all.push(...(await call(s, key, `/properties/${p.id}/tenancies`)).body.tenancies)
+      return [first, second].map((id) => all.find((t) => t.id === id)).map((t) => [t.parkingRents, t.parkingLabel])
+    }
+    const rents = [{ from: '2025-01', monthlyCents: 6000, basis: null }]
+    assert.deepEqual(await list(['read']), [[rents, undefined], [[], undefined]])
+    assert.deepEqual(await list(['read', 'names']), [[rents, 'Garage Weber'], [[], 'Hof Weber']])
   } finally {
     await s.stop()
   }

@@ -180,6 +180,14 @@ export async function followInvoiceDate(db: Database, id: string, invoiceDate: s
   await db.update(assessments).set({ invoiceDate }).where(eq(assessments.id, id))
 }
 
+// Je Position die Belege, die über gebuchte Zeilen an ihr hängen, für „hat einen Beleg“ (shared/receiptCover.ts)
+export async function bookedFiles(db: Executor): Promise<Map<string, string[]>> {
+  const rows = await db.select({ itemId: assessmentLines.costItemId, file: assessments.file }).from(assessmentLines).innerJoin(assessments, eq(assessments.id, assessmentLines.assessmentId))
+  const out = new Map<string, string[]>()
+  for (const { itemId, file } of rows) if (itemId !== null) out.set(itemId, [...(out.get(itemId) ?? []), file])
+  return out
+}
+
 // Je Beleg mit Auswertung: die Positionen, an denen gebuchte Zeilen hängen, und ob noch eine Zeile
 // offen ist. Belege ohne Auswertung fehlen in der Liste; für sie gilt weiter `invoice_file`.
 //

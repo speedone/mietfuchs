@@ -137,9 +137,10 @@ in den Einstellungen eine neue.
 
 ## Zugänge für andere Programme
 
-Legen Sie in den Einstellungen einen Zugang an, liest das andere Programm damit Objekte, Wohnungen, Mietverhältnisse und
-Abrechnungen; ändern kann es nichts. Namen und Kontaktdaten sowie Bankdaten bekommt es nur, wenn Sie das jeweils
-ankreuzen. Auch ohne Namen können Mieten, Flächen und Daten auf einen Mieter schließen lassen. Mietfuchs schickt dabei
+Legen Sie in den Einstellungen einen Zugang an, liest das andere Programm damit Objekte, Wohnungen, Mietverhältnisse,
+Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Zahlungen und Rückständen, Kautionen, Fristen und Berichte; ändern
+kann es nichts. Namen und Kontaktdaten, dazu Zählernummern, Rechnungssteller und Ihre eigenen Bezeichnungen, sowie Bankdaten
+bekommt es nur, wenn Sie das jeweils ankreuzen. Notizen, Verwendungszwecke und Dateien gibt Mietfuchs nie heraus. Auch ohne Namen können Mieten, Flächen und Daten auf einen Mieter schließen lassen. Mietfuchs schickt dabei
 selbst nichts ins Internet, das andere Programm kann es aber tun: Bei einer KI gehen die gelesenen Daten an das Modell, das
 Sie dort gewählt haben. Verantwortlich für diese Weitergabe sind Sie als Vermieter; bei einem Dienst im Internet brauchen
 Sie dafür in der Regel einen Vertrag zur Auftragsverarbeitung mit dem Anbieter.
