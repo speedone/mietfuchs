@@ -4,7 +4,7 @@ import { depositDelta, type DepositState } from '../../shared/deposit.ts'
 import { fmtEuro, parseEuro } from './api'
 import { demandCents } from './claimLetter'
 import type { Checked, Problem } from './formProblems'
-import { DEPOSIT_STATUS_LABELS, type DepositEntry, type DepositEntryKind, type DepositPurpose, type Tenancy, type TenantClaimView } from './types'
+import { DEPOSIT_STATUS_LABELS, type DepositEntry, type DepositEntryKind, type DepositPurpose, type DepositStatus, type Tenancy, type TenantClaimView } from './types'
 
 // `claim` (#900): bei Schaden und Sonstigem wahlweise die Forderung (`designatedClaim`), leer heißt keine.
 export type DepositFormState = { date: string; kind: DepositEntryKind; purpose: DepositPurpose | ''; amount: string; note: string; claim: string }
@@ -156,9 +156,16 @@ export const depositKindText = (entry: Pick<DepositEntry, 'kind' | 'purpose'>): 
 // Die Marke zum Stand. Einen gespeicherten Wert „abgerechnet“ gibt es nicht: Er ergibt sich aus `zurückgezahlt`, wenn
 // etwas verrechnet wurde. Ebenso „an den Erwerber übergeben“ (#1169), sobald etwas übergeben ist: Zurückgezahlt ist dann nichts.
 export const HANDED_OVER_STATUS = 'an den Erwerber übergeben'
-export const depositStatusLabel = (state: DepositState): string =>
-  !state.derived || state.status !== 'zurückgezahlt' ? DEPOSIT_STATUS_LABELS[state.status]
-    : state.handedOverCents > 0 ? HANDED_OVER_STATUS : state.appliedCents > 0 ? 'abgerechnet' : DEPOSIT_STATUS_LABELS[state.status]
+// Der Status, wie ihn Spalte und Filter (#1252) nennen; die Kennung steht in gespeicherten Filtern und Ansichten
+export type DepositStanding = 'unpaid' | 'partial' | 'received' | 'accounted' | 'returned' | 'handedOver'
+export const DEPOSIT_STANDINGS: readonly { id: DepositStanding; label: string }[] = [
+  { id: 'unpaid', label: DEPOSIT_STATUS_LABELS.offen }, { id: 'partial', label: DEPOSIT_STATUS_LABELS.teilweise }, { id: 'received', label: DEPOSIT_STATUS_LABELS.erhalten },
+  { id: 'accounted', label: 'abgerechnet' }, { id: 'returned', label: DEPOSIT_STATUS_LABELS['zurückgezahlt'] }, { id: 'handedOver', label: HANDED_OVER_STATUS },
+]
+const STANDING_OF: Record<DepositStatus, DepositStanding> = { offen: 'unpaid', teilweise: 'partial', erhalten: 'received', 'zurückgezahlt': 'returned' }
+export const depositStanding = (state: DepositState): DepositStanding =>
+  state.derived && state.status === 'zurückgezahlt' ? (state.handedOverCents > 0 ? 'handedOver' : state.appliedCents > 0 ? 'accounted' : 'returned') : STANDING_OF[state.status]
+export const depositStatusLabel = (state: DepositState): string => { const id = depositStanding(state); return DEPOSIT_STANDINGS.find((s) => s.id === id)?.label ?? '' }
 
 // Mehr eingegangen als vereinbart ist meist eine doppelt erfasste Zahlung (von Hand, umgebucht, aus dem Kontoauszug).
 // Auch in der Übersicht der Kautionen (#886). Was dem Erwerber übergeben ist, zählt nicht mit: Kam es zurück, ist es ein

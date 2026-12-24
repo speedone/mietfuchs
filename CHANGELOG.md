@@ -115,6 +115,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Monat da und jeder, in dem sich an einer Einheit etwas geändert hat, dazwischen „unverändert bis …“. Das gilt auch für den
   Druck und in einer gespeicherten Ansicht. Ohne den Haken bleibt alles wie bisher, und die CSV-Datei enthält immer alle Monate
   ([#1251](https://github.com/speedone/mietfuchs/issues/1251)).
+- Kautionen filtern: Im Bericht „Kautionen“ und im gleichnamigen Reiter des Mietkontos blenden Sie mit „noch bestehend“ alle
+  aus, von denen nichts mehr oder noch nichts bei Ihnen liegt. Dazu gibt es Filter nach Status und Kautionsart, auch mehrere
+  zugleich. Drucken, CSV-Datei und Summen zählen nur, was gezeigt ist ([#1252](https://github.com/speedone/mietfuchs/issues/1252)).
 
 ### Geändert
 

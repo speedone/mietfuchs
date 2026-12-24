@@ -703,7 +703,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    verkauften Objekts. Ab fünf Objekten oder über mehrere Jahre stehen zuerst nur die Summen da; „Monate zeigen“ holt die Monate dazu,
    auch auf Blatt und Datei. Bei den Monaten steht, was bis zum Jahresende einging; was für andere Jahre kam, hat darunter eine
    eigene Zeile. **Kautionen** beginnt mit denen, die nach einem Auszug noch
-   abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
+   abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Im Bericht und im Reiter filterst du
+   nach Bestand („noch bestehend“), Status und Kautionsart ([#1252](https://github.com/speedone/mietfuchs/issues/1252)). Ein archiviertes Objekt bleibt in
    „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist oder
    Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.
    **Darlehen** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) trägst du freiwillig in den Stammdaten im Reiter „Objekt“ in der

@@ -8,7 +8,7 @@ import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { TenantName } from '../tenancyFileContext'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositOverview, depositScopeShown, depositTotalsText, hasOpenDeposit, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositOverview, depositScopeShown, depositTotalsText, hasOpenDeposit, isDepositHeld, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
@@ -260,7 +260,8 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
   // Eine Werkzeugzeile über alle gezeigten Objekte (#1139); das Blatt hat je Objekt einen Teil.
   const rows = useMemo(() => depositTableRows(parts), [parts])
   const spec = useMemo(() => depositTableSpec(parts), [parts])
-  const view = useTableView({ id: 'kautionen', rows, spec })
+  // „noch bestehend“ (#1252) auch bei wenigen, sobald es beides gibt
+  const view = useTableView({ id: 'kautionen', rows, spec, toolsFrom: rows.some(isDepositHeld) && !rows.every(isDepositHeld) ? 2 : undefined })
   const hits = new Set(view.rows.filter((r) => view.isShown(depositKey(r))).map((r) => r.partId))
   const failed = parts.filter((p) => p.error !== null).map((p) => p.name)
   const missing = parts.reduce((n, p) => n + p.withoutDeposit.length, 0)

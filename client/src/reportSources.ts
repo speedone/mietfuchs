@@ -7,7 +7,7 @@ import { localToday } from './periodForm'
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
 // zusammen addiert werden. `each`: Ein Vergleich nennt sie je Spalte und addiert keine mit einer anderen.
 export type ReportCounts = 'calendar' | 'period' | 'day' | 'each'
-export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit' | 'item' | 'age' | 'meter'
+export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit' | 'depositHeld' | 'depositStatus' | 'depositForm' | 'item' | 'age' | 'meter'
 export type GroupingId = 'none' | 'property' | 'category' | 'status' | 'unit' | 'tenant' | 'kind'
 export type ReportScope = {
   counts: ReportCounts
@@ -87,7 +87,7 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
     countsText: () => 'Jede Spalte nennt, was sie zählt: ein Kalenderjahr, einen Abrechnungszeitraum oder einen Tag.',
     missing: { usage: 'vergleicht ganze Objekte', area: 'vergleicht ganze Objekte', cost: 'vergleicht ganze Objekte', alloc: 'vergleicht ganze Objekte' },
   },
-  deposits: { counts: 'day', time: 'none', dims: ['deposit', 'usage', 'area'], groupings: ['property', 'status'], archived: true },
+  deposits: { counts: 'day', time: 'none', dims: ['depositHeld', 'depositStatus', 'depositForm', 'deposit', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: 'depositHeld', archived: true },
   // #1148: Rendite aus der vereinbarten Miete, Geldfluss aus Zahlungen
   propertyReturn: {
     counts: 'calendar', time: 'years', dims: [], groupings: ['property'], countsText: () => 'Zählt nach Kalenderjahr: in der Mietrendite die vereinbarte Miete, im Geldfluss die Zahlungen nach ihrem Tag.',
