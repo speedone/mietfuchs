@@ -100,7 +100,7 @@ docker compose exec mietfuchs touch /app/server/data/passwort-zuruecksetzen
 ```
 
 Dann die Seite im Browser neu laden (oder den Container neu starten). Mietfuchs löscht das
-Passwort, meldet alle Geräte ab, entfernt die Datei und schreibt einen neuen Einrichtungscode ins
+Passwort und die [Zugänge für andere Programme](schnittstelle.md), meldet alle Geräte ab, entfernt die Datei und schreibt einen neuen Einrichtungscode ins
 Protokoll: `docker compose logs mietfuchs`. Mit ihm legst du ein neues Passwort fest. Deine Daten
 bleiben unberührt. Steht `NKA_PASSWORD_FILE` oder `NKA_PASSWORD` noch in der Einrichtung, gilt nach
 dem Zurücksetzen wieder dieses Passwort.
@@ -122,6 +122,10 @@ In der Compose-Datei unter dem Dienst `mietfuchs`:
 
 Ein anderer Wert verhindert den Start, damit ein Tippfehler die Anmeldung nicht still abschaltet.
 Mit `NKA_AUTH=on` oder `off` zeigt die Karte in den Einstellungen nur noch an, was gilt.
+
+Schaltest du von `off` auf `on` oder `auto` um, sieh die Liste unter *Einstellungen → Zugang & Geräte → Zugänge für
+andere Programme* durch: Solange keine Anmeldung galt, konnte jeder, der Mietfuchs erreichte, dort einen anlegen, und der
+gilt weiter ([mehr dazu](schnittstelle.md#sicherheit)).
 
 ### Container von vor Version 0.17
 

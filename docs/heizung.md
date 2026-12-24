@@ -849,7 +849,7 @@ Karten HeatingRulesCard, HeatingInfoCard, Druckblock HeatingInfoBlock.
   `tenancyIds`): **Nr. 4 ist nie ein Hausdurchschnitt** (BR-Drs. 643/21), sondern ein Vergleichswert in
   kWh/m² mit Pflichtquelle, umgerechnet auf Fläche und Tage des Mieters. Nr. 5 mit Klimafaktoren, die
   der Vermieter mit Quelle einträgt. **Was fehlt, steht je Mieter** (`users[].missing`,
-  `missingCommon`). Wo Mietfuchs nicht rechnen kann, bestätigt der Vermieter den Vergleich des
+  `missingCommon`), und nur für Mieter, denen Heizkosten abgerechnet werden (`billed`, #1286). Wo Mietfuchs nicht rechnen kann, bestätigt der Vermieter den Vergleich des
   Ablesedienstes (`info_comparison_source`). Bei geschätztem Verbrauch nur die Mindestangaben.
   Sicher fehlend: `heating.info-incomplete` mit 3 % (ein Kürzungsrecht, auch mit der monatlichen
   Information), ab Zeiträumen nach dem 01.12.2021; unsicher: `heating.info-open`. Kontaktadressen in

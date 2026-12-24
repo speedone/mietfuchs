@@ -33,6 +33,7 @@ function renderPage(settings: Settings, refusePut: Record<string, unknown> | nul
       const stale = { error: 'Die Einstellungen wurden inzwischen geändert. Gespeichert wurde nichts, damit diese Änderung nicht verloren geht.', stale: true, current: now }
       return new Response(JSON.stringify(stale), { status: 409, headers: { 'content-type': 'application/json' } })
     }
+    if (url === '/api/access-keys') return new Response(JSON.stringify({ keys: [], problem: null, createRefusal: null }), { status: 200, headers: { 'content-type': 'application/json' } })
     return new Response(url === '/api/settings' ? '{}' : '[]', { status: 200, headers: { 'content-type': 'application/json' } })
   })
   const reload = vi.fn(async () => {})

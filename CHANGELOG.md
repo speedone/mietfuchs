@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Zugänge für andere Programme (Vorschau): Unter „Einstellungen → Zugang & Geräte“ legen Sie einen Schlüssel an, mit dem ein
+  anderes Programm, ein eigenes Skript oder eine KI Ihre Daten liest: Objekte, Wohnungen und Mietverhältnisse, Abrechnungen samt
+  Rechenweg und getrennter Heizkostenabrechnung, Kosten, Zähler und Verbrauch, Mietkonten und offene Posten, Ratenvereinbarungen,
+  Kautionen, Fristen, Leerstand und Geldfluss. Ändern kann es nichts. Namen und Kontaktdaten sowie Bankdaten geben Sie einzeln frei, sonst steht dort „Mieter A“; auf Wunsch
+  gilt ein Zugang nur für ausgewählte Objekte und bis zu einem Tag. Sie sehen, wann er zuletzt benutzt wurde, und können ihn
+  jederzeit widerrufen; das Zurücksetzen des Passworts löscht alle. Als Vorschau kann sich die Schnittstelle noch ändern. Beschrieben ist sie in
+  [docs/schnittstelle.md](docs/schnittstelle.md) ([#1244](https://github.com/speedone/mietfuchs/issues/1244)).
 - Stellplatzübersicht im Bericht „Belegung“: Mit dem Filter „Stellplatz oder Garage“ stehen jetzt auch die Stellplätze da, die
   als Posten am Mietverhältnis einer Wohnung eingetragen sind, mit Mieter, Beginn und Miete oder „in der Miete enthalten“. Sie
   zählen nicht als Einheit und nie als frei. Heißt eine Einheit genauso wie ein solcher Stellplatz, weist der Bericht darauf hin,
@@ -32,6 +39,18 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1273](https://github.com/speedone/mietfuchs/issues/1273)).
 - Knöpfe in einer schmalen Tabellenzelle, etwa am Handy bei den Zählern, stehen umgebrochen mit Abstand übereinander statt sich
   zu berühren ([#1274](https://github.com/speedone/mietfuchs/issues/1274)).
+- Hinweise zur Heizkostenabrechnung nennen immer Name und Wohnung. Wohnte ein Mieter in einer Wohnung, die noch als
+  selbstgenutzt oder ausgenommen geführt wird, stand dort eine interne Kennung. Der Hinweis zu den Angaben nach § 6a
+  HeizkostenV und die Seite Heizkosten nennen nur noch Mieter, denen Heizkosten abgerechnet werden; zu Pauschale und Warmmiete
+  gibt es einen eigenen Hinweis
+  ([#1286](https://github.com/speedone/mietfuchs/issues/1286)).
+- Zieht jemand in eine Wohnung ein, die durchgehend als selbstgenutzt geführt wird, sagt die Abrechnung jetzt, dass für das
+  Mietverhältnis keine Abrechnung entsteht, welche Vorauszahlungen nirgends angerechnet werden und wie Sie die Nutzung ab dem
+  Einzug umstellen. Bisher fehlte der Mieter ohne ein Wort. Ohne Vorauszahlung, etwa bei Angehörigen oder Untermietern, ist
+  es nur eine Warnung mit dem Weg über Pauschale oder Inklusivmiete; nach einem vergessenen Auszug steht
+  der Auszug zuerst. Ist die Wohnung „nicht beteiligt“, steht dort eine Auskunft, denn das kann gewollt sein. Bei Pauschale
+  und Inklusivmiete bleibt es still, und kein Betrag ändert sich
+  ([#1287](https://github.com/speedone/mietfuchs/issues/1287)).
 
 ## [0.29.0] – 2026-12-24
 

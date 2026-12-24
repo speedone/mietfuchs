@@ -25,6 +25,12 @@ export function isLoopbackOrigin(origin: string): boolean {
   }
 }
 
+// Von wo eine Adresse gilt, die diese Seite nennt: für das Kalender-Abo (`feedReachText`) und die Schnittstelle
+// (`apiReachText`, accessKeysView.ts)
+export type Reach = { reachable: 'local' | 'network'; window: boolean; loopback: boolean; secure: boolean }
+export const reachOf = (info: { reachable?: 'local' | 'network'; window?: boolean } | null, origin: string): Reach =>
+  ({ reachable: info?.reachable ?? 'local', window: info?.window ?? false, loopback: isLoopbackOrigin(origin), secure: origin.startsWith('https:') })
+
 // Ehrlich über freie Texte (Durchsicht S3): Namen der Mieter und Beträge stehen ab Werk nicht darin, Titel und Bezeichnungen
 // aber so, wie der Nutzer sie eingetragen hat.
 export const FILE_SHARE_TEXT =
@@ -40,7 +46,7 @@ export const FEED_SECRET_TEXT =
 // Wer die Adresse erreicht, in Laienworten. `reachable` und `window` aus `GET /api/auth`, `secure`: Seite über https
 // geöffnet (eigenes Zertifikat, Durchsicht S5). Im Programmfenster kann sich die Adresse nach einem Neustart ändern
 // (Entwurf 9.4, Durchsicht S4); das Wort „Port“ steht bewusst nicht da.
-export function feedReachText({ reachable, window, loopback, secure }: { reachable: 'local' | 'network'; window: boolean; loopback: boolean; secure: boolean }): string {
+export function feedReachText({ reachable, window, loopback, secure }: Reach): string {
   const running = 'Ihr Kalenderprogramm holt die Termine nur, solange Mietfuchs auf diesem Rechner läuft; sonst zeigt es den letzten Stand.'
   const device = 'Tragen Sie das Abo im Kalender des Geräts selbst ein; ein Kalender, der im Internet abonniert, erreicht die Adresse nicht.'
   const restart = window ? ' Im Programmfenster kann sich die Adresse nach einem Neustart von Mietfuchs ändern; holt Ihr Kalenderprogramm dann keine Termine mehr, erzeugen Sie hier eine neue Adresse.' : ''

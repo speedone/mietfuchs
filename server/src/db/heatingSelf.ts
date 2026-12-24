@@ -316,7 +316,7 @@ export async function setUpSelf(db: Database, plantId: string, body: unknown, to
     // Die Warmwasserbereitung der Heizperiode der Position (Durchsicht von #241, Runde 2).
     const period = offen.find((c) => c.id === a.id)?.period
     const problem = targetProblem(period !== undefined ? hotWaterOf(after, String(period)) : after.hotWater, a.heatingPart, a.heatingTarget ?? null)
-    if (problem !== null) throw new HeatingError(400, `„${offen.find((c) => c.id === a.id)?.description ?? a.id}“: ${problem}.`)
+    if (problem !== null) throw new HeatingError(400, `„${offen.find((c) => c.id === a.id)?.description ?? 'gelöschte Position'}“: ${problem}.`)
   }
   const currentItems = await readCostItems(db)
 
@@ -411,7 +411,7 @@ async function staleEstimatesOf(db: Executor, plant: HeatingPlant, lineIds: Read
   })
   return stale.map((e) => ({
     key: `${e.plantId}:${e.period}:${e.unitId}:${e.part}`,
-    label: `„${names.get(e.unitId) ?? e.unitId}“ (${e.part === 'heat' ? 'Heizung' : 'Warmwasser'}, eingetragen ${CAPTURE_TEXT[e.capture]} in ${e.valueUnit})`,
+    label: `„${names.get(e.unitId) ?? 'gelöschte Wohnung'}“ (${e.part === 'heat' ? 'Heizung' : 'Warmwasser'}, eingetragen ${CAPTURE_TEXT[e.capture]} in ${e.valueUnit})`,
   }))
 }
 

@@ -262,6 +262,12 @@ Dienst im Internet, an den Mietfuchs erst schickt, wenn du das einmal bestätigt
 wird nur, was du geprüft hast; ohne KI funktioniert Mietfuchs vollständig. Einrichten, Anbieter,
 Datenschutz und Modellempfehlungen: [KI-Belegauswertung](docs/ki-belegauswertung.md).
 
+## Schnittstelle (Vorschau)
+
+Andere Programme, eigene Skripte oder eine KI können Mietverhältnisse, Abrechnungen, Kosten, Zählerstände, Mietkonten und
+Fristen lesen, wenn du ihnen in den Einstellungen einen Zugang anlegst; Namen und Bankdaten gibst du einzeln frei. Rechte, Adressen und ein Beispiel:
+[Schnittstelle](docs/schnittstelle.md).
+
 ## Daten & Datenschutz
 
 Mietfuchs läuft vollständig auf deinem Rechner: keine Cloud, kein Konto, kein Tracking; nach außen
