@@ -67,6 +67,10 @@ test('§ 6a: Wem keine Heizkosten abgerechnet werden, für den nennt der Hinweis
     const text = infoNotice(s)?.text ?? ''
     assert.doesNotMatch(text, /Erika Muster|noch nicht in der Wohnung/, name)
     assert.doesNotMatch(text, /und zwar für \./, name)
+    // Dieselbe Angabe liest die Seite Heizkosten (`heatingPageView`): Was hier fehlt oder offen ist, muss der Hinweis nennen.
+    const info = s.heating?.find((h) => h.info)?.info ?? assert.fail(`${name}: kein Ausweis nach § 6a`)
+    assert.deepEqual([info.missing, info.uncertain, info.users.map((u) => u.tenancyId)], [[], [], ['A', 'B']], name)
+    assert.equal(infoNotice(s), undefined, name)
   }
 })
 
@@ -127,4 +131,21 @@ test('Wächter: kein Hinweis enthält eine Kennung, über die Bestände der letz
       fs.rmSync(dir, { recursive: true, force: true })
     }
   }
+})
+
+// Quelltext: Ein fehlender Name wird durch Worte ersetzt (`DELETED_UNIT`, `NAMELESS` …), nie durch die Kennung. Der Wächter
+// oben sieht nur Lagen, die seine Bestände erreichen.
+test('Wächter: in Berechnung und Heizung ersetzt keine Kennung einen fehlenden Namen', () => {
+  const root = path.join(import.meta.dirname, '..', '..')
+  const filesIn = (dir: string, wanted: RegExp) => fs.readdirSync(path.join(root, dir)).filter((f) => wanted.test(f)).map((f) => path.join(dir, f))
+  const files = [
+    ...filesIn('server/src', /^(calc|unitConsumption|meterRest|monthlyInfo|operatingPower|hca|heat.*|co2.*|fuel.*)\.ts$/),
+    ...filesIn('server/src/db', /^(heat.*|co2.*|fuel.*|monthlyInfo)\.ts$/),
+    ...filesIn('shared', /^(heat.*|co2.*|fuel.*|meter.*|monthlyInfo)\.ts$/),
+  ]
+  assert.ok(files.length > 20, `${files.length} Dateien`)
+  const fallback = /(?:\b(?:name|label|description|tenantName|unitName)|[nN]ames?\.get\([^)]*\)) *(?:\?\?|\|\|) *(?:\w+\.)*(?:id|\w+Id|key)\b/
+  for (const bad of ["byId.get(id)?.name ?? id", '`${m.name || m.id}`', 't?.tenantName ?? r.key', 'names.get(e.unitId) ?? e.unitId']) assert.match(bad, fallback)
+  const found = files.flatMap((f) => fs.readFileSync(path.join(root, f), 'utf8').split('\n').flatMap((line, i) => (fallback.test(line) ? [`${f}:${i + 1}: ${line.trim().slice(0, 160)}`] : [])))
+  assert.deepEqual(found, [])
 })

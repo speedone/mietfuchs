@@ -1216,7 +1216,7 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
     const longUnread = periodGap !== null && last !== null && compareText(last, new Date(toUTC(dayBefore(from)) - slackDays * MS_DAY).toISOString().slice(0, 10)) < 0
     for (const r of futureReadingsUsed(readings, { from, to }, options.asOf)) {
       const n = makeNotice('meter.reading-future',
-        `Zähler „${m.name ?? m.id}“: Die Ablesung vom ${fmtDay(r.date)} liegt in der Zukunft. Mietfuchs verteilt den Unterschied zum Stand davor gleichmäßig auf alle Tage bis zu diesem Datum und rechnet dem Zeitraum nur seinen Teil davon zu. ` +
+        `Zähler „${m.name || NAMELESS}“: Die Ablesung vom ${fmtDay(r.date)} liegt in der Zukunft. Mietfuchs verteilt den Unterschied zum Stand davor gleichmäßig auf alle Tage bis zu diesem Datum und rechnet dem Zeitraum nur seinen Teil davon zu. ` +
           `Stimmt das Datum nicht, ist der Verbrauch des Zeitraums falsch. ${TODO}Prüfen Sie das Datum der Ablesung.`,
         { kind: 'meter', id: m.id })
       notices.push(n)
@@ -1228,7 +1228,7 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
     const overdue = calibrationOverdue(until, readings, { from, to })
     if (overdue && until !== null) {
       const n = makeNotice('meter.calibration-overdue',
-        `Zähler „${m.name ?? m.id}“: laut Ihrer Angabe nur bis Ende ${until} geeicht; die Ablesung vom ${fmtDay(overdue.lastDate)} stammt aus der Zeit danach. ` +
+        `Zähler „${m.name || NAMELESS}“: laut Ihrer Angabe nur bis Ende ${until} geeicht; die Ablesung vom ${fmtDay(overdue.lastDate)} stammt aus der Zeit danach. ` +
           'Nach Ablauf der Eichfrist darf der Zähler nicht ungeeicht verwendet werden, und seine Werte dürfen nicht in einer Abrechnung verwendet werden (§ 37 Abs. 1, § 33 Abs. 1 MessEG); das kann als Ordnungswidrigkeit geahndet werden. Mietfuchs rechnet mit den Werten trotzdem. ' +
           `Bestreitet ein Mieter sie, gilt: „Den von einem nicht (mehr) geeichten Messgerät abgelesenen Verbrauchswerten kommt die Vermutung ihrer Richtigkeit nicht zu. In diesem Fall muss der Vermieter im Prozess die Richtigkeit der abgelesenen Werte zur Überzeugung des Tatrichters nachweisen.“ ${REASON}(BGH VIII ZR 112/10, Leitsatz c). ` +
           `${TODO}Lassen Sie den Zähler eichen oder tauschen. Hat der Messdienst oder Versorger die Eichfrist im Stichprobenverfahren verlängern lassen (§ 35 MessEV), tragen Sie das Jahr ein, bis zu dem sie verlängert ist; auf dem Zähler ist das nicht zu sehen.`,
@@ -1240,7 +1240,7 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
     // VIII ZR 112/14 (Leitsatz, Rn. 18) und des § 9a HeizkostenV nachgelesen am 06.11.2026.
     for (const e of estimatedReadingsUsed(readings, [m.id], { from, to })) {
       const n = makeNotice('meter.reading-estimated',
-        `Zähler „${m.name ?? m.id}“: Der Stand vom ${fmtDay(e.date)} ist geschätzt${e.reason ? ` („${e.reason}“)` : ''}. Mietfuchs rechnet mit dem geschätzten Stand wie mit einem abgelesenen und nennt die Schätzung mit Begründung beim Verbrauch des Mieters. ` +
+        `Zähler „${m.name || NAMELESS}“: Der Stand vom ${fmtDay(e.date)} ist geschätzt${e.reason ? ` („${e.reason}“)` : ''}. Mietfuchs rechnet mit dem geschätzten Stand wie mit einem abgelesenen und nennt die Schätzung mit Begründung beim Verbrauch des Mieters. ` +
           `${REASON}Für die formelle Ordnungsmäßigkeit der Abrechnung ist es ohne Bedeutung, ob die Kosten auf abgelesenen Werten oder einer Schätzung beruhen (BGH VIII ZR 112/14); ob die Schätzung inhaltlich stimmt, ist davon getrennt zu prüfen. ` +
           (m.type === 'waerme' || m.type === 'warmwasser' || m.type === 'hkv'
             ? `${FINDING}Für Wärme und Warmwasser nach der Heizkostenverordnung darf nur geschätzt werden, wenn der Verbrauch wegen Geräteausfalls oder aus anderen zwingenden Gründen nicht ordnungsgemäß erfasst werden kann (§ 9a Abs. 1 HeizkostenV). ${TODO}Lässt sich der Stand noch ablesen, tragen Sie die Ablesung nach.`
@@ -4851,6 +4851,7 @@ export const settlementVatLedger = (result: ComputedSettlement): VatLedger | und
 // Ersatz im Text, wenn der genannte Datensatz fehlt: nie die Kennung (#1286, Wächter hinweise-kennung.test.ts).
 const DELETED_UNIT = 'eine gelöschte Wohnung'
 const DELETED_METER = 'gelöschter Zähler'
+const NAMELESS = 'ohne Namen'
 const UNKNOWN_TENANCY = 'ein Mietverhältnis'
 
 export function computeSettlement(snapshot: Snapshot, options: SettlementOptions = {}): ComputedSettlement {
@@ -5411,7 +5412,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Auf drei Stellen wie jede Menge; was darunter liegt, mit zwei geltenden Ziffern, damit nie „-0“ dasteht.
     const shown = (v: number): string => fmtMeter(Math.round(v * 1000) / 1000 || Number(v.toPrecision(2)))
     warn('meter.negative-in-key',
-      `${where}: Negativer Verbrauch am Zähler ${andList(found.map((f) => `„${f.m.name ?? f.m.id}“ vom ${fmtDay(f.from)} bis zum ${fmtDay(f.to)} (${shown(f.value)})`))}. ` +
+      `${where}: Negativer Verbrauch am Zähler ${andList(found.map((f) => `„${f.m.name || NAMELESS}“ vom ${fmtDay(f.from)} bis zum ${fmtDay(f.to)} (${shown(f.value)})`))}. ` +
         'So ginge er in den Verteilschlüssel ein: Er senkte den Anteil dessen, dem er zugerechnet wird, und höbe die Anteile der übrigen. Die Position wird nicht verteilt, der Betrag steht beim Vermieter. ' +
         `${TODO}Prüfen Sie die Ablesungen, oder kennzeichnen Sie einen Zählerwechsel.`,
       { kind: 'meter', id: first.m.id })
@@ -5425,7 +5426,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     for (const m of meters) {
       for (const r of futureReadingsUsed(readingsOf(m.id), { from: yFrom, to: yTo }, options.asOf)) {
         warn('meter.reading-future',
-          `${where}: Die Ablesung des Zählers „${m.name ?? m.id}“ vom ${fmtDay(r.date)} liegt in der Zukunft. Der Verbrauch des Abrechnungszeitraums ist deshalb nicht gemessen, sondern nach Tagen aus dem Unterschied zum Stand davor gerechnet. ` +
+          `${where}: Die Ablesung des Zählers „${m.name || NAMELESS}“ vom ${fmtDay(r.date)} liegt in der Zukunft. Der Verbrauch des Abrechnungszeitraums ist deshalb nicht gemessen, sondern nach Tagen aus dem Unterschied zum Stand davor gerechnet. ` +
             `Stimmt das Datum nicht, verschiebt das die Anteile aller Mieter dieser Position. ${TODO}Prüfen Sie das Datum der Ablesung.`,
           { kind: 'meter', id: m.id })
       }
@@ -6328,7 +6329,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       tenancies: selfTenancies,
       meters: [
         ...potMeters.map((m) => ({
-          id: m.id, name: m.name ?? m.id, unitId: m.unitId, type: m.type, factor: meterFactor(m),
+          id: m.id, name: m.name || NAMELESS, unitId: m.unitId, type: m.type, factor: meterFactor(m),
           // Die Zählernummer nennt eine Grenze ohne Ablesung (Befund M7 aus #341).
           ...(m.meterNumber?.trim() ? { number: m.meterNumber.trim() } : {}),
           // Die Einheit für das Ableseergebnis (UI-Durchsicht H5), in der bekannten Schreibweise (#342).
@@ -6598,7 +6599,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const pot: SelfPot = t === 'warmwasser' ? 'water' : 'heating'
       const affected = estimates.filter((e) => POT_OF_PART[e.part] === pot)
       if (affected.length === 0) continue
-      const metersOfType = potMeters.filter((m) => m.type === t && coversPeriod(m.id, snapshot.readings, period)).map((m) => ({ ...m, name: m.name ?? m.id }))
+      const metersOfType = potMeters.filter((m) => m.type === t && coversPeriod(m.id, snapshot.readings, period)).map((m) => ({ ...m, name: m.name || NAMELESS }))
       warn('heating.estimate-base-unit',
         `${where}: Die ${t === 'warmwasser' ? 'Warmwasserzähler' : 'Wärmezähler'} stehen in verschiedenen Einheiten (${metersByUnitText(metersOfType)}); Mietfuchs rechnet sie in ${sc.unit} um. ` +
           `${FINDING}Die Schätzung nach § 9a für ${andList(affected.map((e) => unitNameOf(e.unitId)))} gilt deshalb in ${sc.unit}: ${andList(affected.map((e) => `${fmtNum(e.value)} ${sc.unit}`))}. ${TODO}Haben Sie die Zahl in der Einheit eines Zählers eingetragen (etwa MWh), berichtigen Sie sie auf der Seite Heizkosten unter „Schätzung (§ 9a)“.`,
@@ -8664,7 +8665,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const start = [...rs].reverse().find((r) => r.date <= dayBefore(yFrom)) ?? rs[0]
           const end = rs.find((r) => r.date >= yTo) ?? rs[rs.length - 1]
           const stands = start && end ? ` (Stand ${fmtMeter(start.value)} am ${fmtDay(start.date)}, ${fmtMeter(end.value)} am ${fmtDay(end.date)})` : ''
-          steps.push({ label: 'Bezugszähler', value: `„${m.name ?? m.id}“${stands}: ${amount(yearUse(m))}${covered(m) < diy ? `, nur ${covered(m)} von ${diy} Tagen` : ''}`, term: 'referenceMeter' })
+          steps.push({ label: 'Bezugszähler', value: `„${m.name || NAMELESS}“${stands}: ${amount(yearUse(m))}${covered(m) < diy ? `, nur ${covered(m)} von ${diy} Tagen` : ''}`, term: 'referenceMeter' })
         }
         const behindSum = plan.measuredIn + plan.outside
         steps.push({ label: 'Zähler dahinter', value: `${plural(behindMeters.length, 'Zähler', 'Zähler')}, zusammen ${amount(behindSum)}${plan.outside !== 0 ? `, davon ${amount(plan.outside)} außerhalb der Verteilbasis (an den Vermieter)` : ''}`, term: 'meterRest' })
@@ -8731,7 +8732,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Wer selbst einen Zähler hat, hat einen Anschluss; ein Zimmer unter dem Zähler seiner Wohnung nicht unbedingt (#117).
         const rooms = [...byMeter].some(([m, us]) => us.some((u) => u.id !== m.unitId))
         warn('meter.unit-not-read',
-          `„${item.description}“: ${many ? 'Die Zähler' : 'Der Zähler'} ${andList([...byMeter].map(([m, us]) => `„${m.name ?? m.id}“ (${andList(us.map((u) => u.name))})`))} ${many ? 'haben' : 'hat'} keine Ablesungen, die den Abrechnungszeitraum decken; es fehlt der Stand zu Beginn oder zum Ende - ${consequence(rooms ? NO_CONNECTION_HINT : '')} ${TODO}Tragen Sie die fehlenden Stände nach.`,
+          `„${item.description}“: ${many ? 'Die Zähler' : 'Der Zähler'} ${andList([...byMeter].map(([m, us]) => `„${m.name || NAMELESS}“ (${andList(us.map((u) => u.name))})`))} ${many ? 'haben' : 'hat'} keine Ablesungen, die den Abrechnungszeitraum decken; es fehlt der Stand zu Beginn oder zum Ende - ${consequence(rooms ? NO_CONNECTION_HINT : '')} ${TODO}Tragen Sie die fehlenden Stände nach.`,
           { kind: 'meter', id: first.id })
       }
       if (data?.unitProblem?.kind === 'mixed') {
@@ -10958,7 +10959,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         for (const unitId of perUnitExceeding(perUnit)) {
           const u = perUnit.find((x) => x.unitId === unitId)
           warn('co2.exceeds-heating',
-            `${where}: Die CO₂-Kosten der Rechnungen für die Wohnung ${unitById.get(unitId)?.name ?? DELETED_UNIT} (${fmtCents(u?.co2Cents ?? 0)}) liegen über den Heizkosten, die ihr zugeordnet sind (${fmtCents(u?.fuelCents ?? 0)}), oder es gibt keine Heizposition für sie. ` +
+            `${where}: Die CO₂-Kosten der Rechnungen für ${unitById.has(unitId) ? `die Wohnung ${unitById.get(unitId)?.name}` : DELETED_UNIT} (${fmtCents(u?.co2Cents ?? 0)}) liegen über den Heizkosten, die ihr zugeordnet sind (${fmtCents(u?.fuelCents ?? 0)}), oder es gibt keine Heizposition für sie. ` +
               `Für diese Wohnung zieht Mietfuchs deshalb nichts ab; ohne Aufteilung darf ihr Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG). ${TODO}Prüfen Sie die Rechnungen und die Positionen der Wohnung.`,
             plantSubject)
         }
@@ -11804,6 +11805,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         pots: potsUnder,
         ...(costShares ? { costShares } : {}),
         attachedCoversPrev: sp?.capture === 'serviceValues',
+        billed: new Set(billed),
       })
       host.info = { ...info, tenancyIds: billed }
     }
@@ -11815,11 +11817,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       return u ? u.missing : (info.missingCommon ?? info.missing)
     }
     const infoCut = info ? billed.filter((id) => missingFor(id).length > 0) : []
-    // Der Hinweis spricht nur von Mietern, denen Heizkosten abgerechnet werden (#1286): Die Informationen gehören zur
-    // Abrechnung (§ 6a Abs. 3 Satz 1), und kürzen lässt sich nur ein abgerechneter Anteil (§ 12 Abs. 1 Satz 3). Nutzer der
-    // Anlage ist auch, wer in einer selbstgenutzten Wohnung geführt wird oder eine Pauschale zahlt.
-    const infoUsers = info ? info.users.filter((u) => billed.includes(u.tenancyId)) : []
-    const infoMissing = info ? info.missing.filter((x) => infoCut.some((id) => missingFor(id).includes(x))) : []
     // Mieter im ersten Jahr, für die der Hinweis zu den Angaben „bis zu“ nennt (Runde 2, R2-N-K4): Ihr Betrag steht dort
     // und nicht ein zweites Mal bei der monatlichen Information.
     const firstYear = info && info.uncertain.includes('5') ? info.users.filter((u) => u.firstPeriod && !u.estimated).map((u) => u.tenancyId) : []
@@ -11928,13 +11925,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (!info) continue
     const cut = cutNow()
     const parts: string[] = []
-    if (infoMissing.length > 0) {
+    if (info.missing.length > 0) {
       const a = amountsFor(infoCut, cut)
       const all = infoCut.length === billed.length
-      parts.push(`${FINDING}Es fehlen: ${andList(infoMissing.map((x) => ITEM_TEXT[x]))}${!all ? `, und zwar für ${andList(infoCut.map(nameOf))}` : ''}. ` +
+      parts.push(`${FINDING}Es fehlen: ${andList(info.missing.map((x) => ITEM_TEXT[x]))}${!all ? `, und zwar für ${andList(infoCut.map(nameOf))}` : ''}. ` +
         `Fehlt eine dieser Angaben, darf ${all ? 'jeder Mieter' : 'der Mieter, dem sie fehlt,'} seinen Anteil${waterWord} um ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${cutList('hier', a.list, heatingOnCombinedLine(infoCut))}.${unknownText(a.unknown)} ${ONE_RIGHT}`)
     }
-    if (infoMissing.includes('1a')) {
+    if (info.missing.includes('1a')) {
       if (info.mixedGeneration) parts.push(`${FINDING}Ihre Anlage erzeugt die Wärme mit einem weiteren Erzeuger; den Anteil der Energieträger (Nr. 1 a) kennt Mietfuchs dann nicht. ${TODO}Legen Sie ihn der Abrechnung bei.`)
       else if (info.carriers.length > 1) parts.push(`${FINDING}In dieser Heizperiode heizten nacheinander Anlagen mit verschiedenen Energieträgern; ihren Anteil rechnet Mietfuchs aus den Kilowattstunden der Rechnungen, und die fehlen. ${TODO}Tragen Sie die Kilowattstunden bei den Lieferungen ein oder legen Sie den Anteil der Abrechnung bei.`)
       else if (info.district) parts.push(`${FINDING}Bei Fernwärme tragen Sie den Faktor der Treibhausgasemissionen und den Primärenergiefaktor laut Versorger ein; die jährliche Menge rechnet Mietfuchs aus den Kilowattstunden der Lieferungen.`)
@@ -11945,7 +11942,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Nr. 4 und 5, wo Mietfuchs sie nicht rechnet (Durchsicht von #243, R-W1): offen, bis der Vermieter bestätigt, dass
     // der Vergleich des Ablesedienstes beiliegt.
     // „jeder übrige Mieter“ neben einem nach § 9a geschätzten (Runde 2, R2-N-K7).
-    const anyEstimated = infoUsers.some((u) => u.estimated)
+    const anyEstimated = info.users.some((u) => u.estimated)
     const attach = `${TODO}Legt Ihr Ablesedienst einen solchen Vergleich bei, bestätigen Sie das mit seiner Quelle in der Karte „Angaben zur Abrechnung (§ 6a)“; sonst darf ${anyEstimated ? 'jeder übrige Mieter' : 'jeder Mieter'} um bis zu ${cut} % kürzen.`
     if (!info.comparisons && info.scope === 'full' && info.uncertain.includes('4')) {
       parts.push(`${FINDING}Die Vergleiche nach Nr. 4 und 5 erstellt Mietfuchs nur bei eigener Heizkostenabrechnung. ${attach}`)
@@ -11953,7 +11950,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       parts.push(`${info.heatExempt
         ? `${FINDING}Den Vergleich mit einem Durchschnittsnutzer (Nr. 4) rechnet Mietfuchs mit dem Wärmeverbrauch in kWh; für das Warmwasser allein kann es ihn nicht erstellen.`
         : `${FINDING}Heizkostenverteiler zählen Einheiten, keine Kilowattstunden; den Vergleich mit einem Durchschnittsnutzer (Nr. 4) kann Mietfuchs deshalb nicht rechnen.`} ${attach}`)
-    } else if (infoMissing.includes('4')) {
+    } else if (info.missing.includes('4')) {
       // #690 Punkt 7: Ohne Werte eines Ablesedienstes hat der Vermieter dessen Vergleichsdaten nicht; der Weg steht in
       // der Hilfe am Feld. Mit Werten eines Ablesedienstes bleibt der Satz wortgleich.
       const byService = group.some((r) => selfPlans.get(r.plantId)?.capture === 'serviceValues')
@@ -11961,19 +11958,19 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         ? `${FINDING}Für den Vergleich mit einem Durchschnittsnutzer (Nr. 4) tragen Sie einen Vergleichswert in kWh je m² Wohnfläche mit seiner Quelle ein${byService ? ', etwa aus den Vergleichsdaten Ihres Ablesedienstes.' : '. Rechnen Sie ohne Ablesedienst ab, nennt die Hilfe am Feld in der Karte „Angaben zur Abrechnung (§ 6a)“ einen Weg.'} ${REASON}Ein Durchschnitt aus Ihrem eigenen Haus ist kein zulässiger Vergleich: Gemeint sind nach der Begründung der Verordnung anonymisierte Verbraucher aus den Beständen der Ablesedienste (BR-Drs. 643/21, S. 19 und 21).`
         : `${TODO}Für eine Wohnung ohne Wohnfläche lässt sich der Vergleichswert (Nr. 4) nicht umrechnen; tragen Sie die Wohnfläche in den Stammdaten ein.`)
     }
-    if (info.comparisons && infoMissing.includes('5')) {
-      const unknownPrev = infoUsers.filter((u) => u.prevUnknown && u.missing.includes('5'))
+    if (info.comparisons && info.missing.includes('5')) {
+      const unknownPrev = info.users.filter((u) => u.prevUnknown && u.missing.includes('5'))
       // Bei Werten des Ablesedienstes deckt die Bestätigung des beigelegten Vergleichs auch Nr. 5 (Runde 2, R2-N-W1).
       const sp5 = group.some((r) => selfPlans.get(r.plantId)?.capture === 'serviceValues')
       if (unknownPrev.length > 0) {
         parts.push(`${FINDING}Den Verbrauch von ${andList(unknownPrev.map((u) => nameOf(u.tenancyId)))} im vorhergehenden Abrechnungszeitraum kennt Mietfuchs nicht, weil er dort nicht vollständig oder anders erfasst ist. ${TODO}Legen Sie den Vergleich nach Nr. 5 der Abrechnung bei${sp5 ? ' und bestätigen Sie das mit seiner Quelle in der Karte „Angaben zur Abrechnung (§ 6a)“' : ''}.`)
       }
-      if (infoUsers.some((u) => !u.firstPeriod && !u.prevUnknown && u.missing.includes('5')) && (info.climate.factor === null || info.climate.factorPrev === null)) {
+      if (info.users.some((u) => !u.firstPeriod && !u.prevUnknown && u.missing.includes('5')) && (info.climate.factor === null || info.climate.factorPrev === null)) {
         parts.push(`${FINDING}Für den witterungsbereinigten Vergleich (Nr. 5) tragen Sie die Klimafaktoren dieser und der vorigen Heizperiode mit ihrer Quelle ein, etwa die Klimafaktoren des Deutschen Wetterdienstes zu Ihrer Postleitzahl.`)
       }
     }
     // § 9a (Durchsicht von #243, R-W5): Für einen Mieter mit geschätztem Verbrauch gehören die Vergleiche nicht dazu.
-    const estimated = infoUsers.filter((u) => u.estimated)
+    const estimated = info.users.filter((u) => u.estimated)
     if (estimated.length > 0) {
       parts.push(`${FINDING}Der Verbrauch von ${andList(estimated.map((u) => nameOf(u.tenancyId)))} ist nach § 9a HeizkostenV geschätzt. Abrechnungen in den Fällen des § 9a nimmt die Begründung der Verordnung von § 6a Abs. 3 aus: „Nicht darunter fallen also die Fälle des § 9a und Fälle, in denen eine Ausnahme gemäß § 11 greift“; für sie gelten mindestens die Angaben nach Abs. 5, also Nr. 2 und 3 (BR-Drs. 643/21, S. 19 und 22). ` +
         `Mietfuchs verlangt sie für ${estimated.length === 1 ? 'dieses Mietverhältnis' : 'diese Mietverhältnisse'} deshalb nur in diesem Umfang und nennt dafür keine Kürzung wegen der Nr. 1, 4 und 5; den Vergleich druckt es mit dem geschätzten Wert gekennzeichnet. Dass das je Mieter gilt und nicht für die ganze Abrechnung, ist eine Auslegung von Mietfuchs; der Wortlaut der Verordnung nennt § 9a nicht ausdrücklich.`)
@@ -11985,7 +11982,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       parts.push(`${info.scope === 'minimal' ? `${FINDING}Beruht die Abrechnung nicht auf dem Verbrauch, gehören zu ihr mindestens die Kontaktinformationen, die Mietfuchs druckt, und beim Verbrauchervertrag die Information zur Streitbeilegung (§ 6a Abs. 5 HeizkostenV). ` : ''}` +
         `${TODO}Ist Ihr Mietvertrag ein Verbrauchervertrag (§ 310 Abs. 3 BGB: Sie vermieten als Unternehmer im Sinne des § 14 BGB, und der Mieter ist Verbraucher im Sinne des § 13 BGB), gehört die Information zur Streitbeilegung dazu; geben Sie an, ob das zutrifft. ${FINDING}Fehlt sie, bis zu ${cut} %.`)
     }
-    const firsts = infoUsers.filter((u) => u.firstPeriod && !u.estimated)
+    const firsts = info.users.filter((u) => u.firstPeriod && !u.estimated)
     if (info.uncertain.includes('5') && firsts.length > 0) {
       // Wer schon oben einen Betrag hat, bekommt hier keinen zweiten: dasselbe Kürzungsrecht (Runde 2, R2-N-K4).
       const a = amountsFor(firsts.map((u) => u.tenancyId).filter((id) => !infoCut.includes(id)), cut)

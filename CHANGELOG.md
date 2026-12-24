@@ -27,8 +27,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Hinweise zur Heizkostenabrechnung nennen immer Name und Wohnung. Wohnte ein Mieter in einer Wohnung, die noch als
   selbstgenutzt oder ausgenommen geführt wird, stand dort eine interne Kennung. Der Hinweis zu den Angaben nach § 6a
-  HeizkostenV nennt außerdem nur noch Mieter, denen Heizkosten abgerechnet werden: Wer keine Abrechnung darüber bekommt,
-  etwa bei einer Pauschale, kann sie auch nicht kürzen
+  HeizkostenV und die Seite Heizkosten nennen nur noch Mieter, denen Heizkosten abgerechnet werden; zu Pauschale und Warmmiete
+  gibt es einen eigenen Hinweis
   ([#1286](https://github.com/speedone/mietfuchs/issues/1286)).
 - Zieht jemand in eine Wohnung ein, die durchgehend als selbstgenutzt geführt wird, sagt die Abrechnung jetzt, dass für das
   Mietverhältnis keine Abrechnung entsteht, welche Vorauszahlungen nirgends angerechnet werden und wie Sie die Nutzung ab dem
