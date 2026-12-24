@@ -1214,9 +1214,16 @@
       "breakpoints": true
     },
     {
+      "idx": 173,
+      "version": "6",
+      "when": 1798085452994,
+      "tag": "0173_termin_meldung",
+      "breakpoints": true
+    },
+    {
       "idx": 174,
       "version": "6",
-      "when": 1798083712092,
+      "when": 1798087909648,
       "tag": "0174_kaufpreis",
       "breakpoints": true
     }

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "43ef5741-601e-41ca-9e37-bc9e15786d47",
-  "prevId": "300a087e-e6d2-40fd-b645-f694733397fc",
+  "id": "8588336d-920b-437c-9222-cffe78bc2631",
+  "prevId": "7ce3bfc8-2340-47cd-8b9d-ce9a99b99b94",
   "tables": {
     "ai_slots": {
       "name": "ai_slots",
@@ -3856,6 +3856,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "damage_id": {
+          "name": "damage_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -3877,6 +3884,13 @@
           "name": "custom_reminders_equipment_idx",
           "columns": [
             "equipment_id"
+          ],
+          "isUnique": false
+        },
+        "custom_reminders_damage_idx": {
+          "name": "custom_reminders_damage_idx",
+          "columns": [
+            "damage_id"
           ],
           "isUnique": false
         }

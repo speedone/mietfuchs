@@ -176,7 +176,8 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   Validator und der Umstieg kennen sie nicht (die db.json kennt keine Ausstattung).
 - **Prüfungen und Termine** (#801, Schritt 0119): `equipment_duty_settings` (Schlüssel Gerät und Pflicht, CASCADE mit dem
   Gerät; nur Abweichungen, die Pflichten selbst rechnet `dutiesOf`) und `custom_reminders` (Objekt RESTRICT, leer heißt
-  „für alle Objekte“; Wohnung CASCADE, Gerät SET NULL). Wandern mit Backup und Vorversion, stehen in Journal und
+  „für alle Objekte“; Wohnung CASCADE, Gerät SET NULL; Meldung oder Schaden `damage_id` seit #1224 ohne Fremdschlüssel,
+  `detachDamages` leert ihn, `reminderViolations` prüft das Objekt). Wandern mit Backup und Vorversion, stehen in Journal und
   Rücksprung; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
 - **Gespeicherte Ansichten der Berichte** (#1147, Schritt 0164): `report_views`, installationsweit, die Auswahl als JSON (`settings`) und
   bewusst ohne Fremdschlüssel auf die Objekte: Ein gelöschtes nennt die Ansicht beim Öffnen. Doppelte Namen prüft

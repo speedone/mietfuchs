@@ -8,6 +8,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Termin zu einer Meldung oder einem Schaden: „Termin anlegen“ im Menü und im Fenster belegt Titel und Ort vor. Die Meldung nennt
+  ihre Termine, der Termin nennt die Meldung, und von beiden Seiten führt ein Klick zur anderen; auch ein vorhandener
+  Termin lässt sich zuordnen, und „Erledigt & Schäden“ zeigt den offenen Termin an der Zeile. Haken Sie den Termin ab,
+  bleibt die Meldung offen, und Mietfuchs bietet an, die Arbeit einzutragen. Wird die Meldung gelöscht, bleibt der Termin.
+  Was im Titel des Termins steht, steht auch im Kalender; erkennt Mietfuchs im Titel der Meldung einen Namen, schlägt es
+  einen neutralen Titel vor ([#1224](https://github.com/speedone/mietfuchs/issues/1224)).
 - Akten für Mieter, Wohnung und Objekt: Ein Klick auf den Namen öffnet rechts ein Fenster mit allem dazu. Oben steht, was offen
   ist, auch Einwendungen, überfällige Prüfungen und Termine; darunter Eckdaten, Notiz, Verlauf und Dokumente. Beim Mieter kommt die Kaution
   dazu, bei der Wohnung ihre Mieter, Zimmer, Schlüssel, Zähler mit letzter Ablesung und Ausstattung, beim Objekt alle
@@ -89,9 +95,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
 - Zur Abrechnungsfrist steht nach dem Versand statt „Frist gewahrt“ jetzt „rechtzeitig versendet“ mit dem Hinweis, dass der
   Zugang beim Mieter zählt; den kennt Mietfuchs nicht ([#699](https://github.com/speedone/mietfuchs/issues/699)).
+- Meldung, Schaden, Arbeit und Termin: „Wo“ nennt nur noch das Haus und die Wohnungen. Hat der gewählte Ort Ausstattung,
+  steht darunter „Gerät (optional)“ mit genau diesen Geräten, bei einer Arbeit am Haus auch „Alle Rauchwarnmelder (6)“.
+  Bisher standen sämtliche Geräte aller Wohnungen in einer langen Auswahl. Eingetragene Geräte bleiben erhalten
+  ([#1222](https://github.com/speedone/mietfuchs/issues/1222)).
 
 ### Behoben
 
+- Eigener Termin an einem Gerät: Kommt das Gerät in eine andere Wohnung, zieht der Termin mit. Bisher blieb er bei der alten
+  Wohnung stehen und verschwand, wenn sie gelöscht wurde ([#1238](https://github.com/speedone/mietfuchs/issues/1238)).
 - Kurz nach Mitternacht (im Winter bis 1 Uhr, im Sommer bis 2 Uhr) hielt Mietfuchs an vielen Stellen noch den Vortag für
   heute. Eine am neuen Tag erledigte Prüfung oder Arbeit wies es als „in der Zukunft“ ab, eine Rechnung mit Umsatzsteuer
   und „abgeschlossen am“ trugen das Datum des Vortags, und am 1. Januar galt die Abrechnungsfrist noch nicht als

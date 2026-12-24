@@ -428,7 +428,7 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 173
+const LAST_STEP_INDEX = 174
 // Der letzte Schritt (0174, Kaufpreis am Objekt, #1148) legt drei Spalten an `properties` an.
 const undoLastStep = (db: { exec: (sql: string) => void }): void => db.exec(['purchase_price_cents', 'purchase_costs_cents', 'rented_purchase_price_cents'].map((c) => `ALTER TABLE properties DROP COLUMN ${c}`).join(';'))
 

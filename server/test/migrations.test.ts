@@ -384,6 +384,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0171_einwendungen': '178b7c69df02fb1fc59979705943567df2882601c823de3c088db9f968c66cf7',
   // Vermieter auf Berichten und Listen (#1223): ein Schalter in den Einstellungen, NULL heißt nein.
   '0172_vermieter_auf_blaettern': 'ec6d6fa137f196408977be91119618b22a36828687ebe4b50d20cd863d306ac1',
+  // Termin zu Meldung oder Schaden (#1224): eine Spalte an `custom_reminders` samt Index, ohne Fremdschlüssel.
+  '0173_termin_meldung': '44d72542119df5b4d88cb93bf3a5fea51b9dce0dbfdea07ba3b347e2c6002974',
   // #1148: Kaufpreis, Kaufnebenkosten und Kaufpreis des vermieteten Teils am Objekt
   '0174_kaufpreis': '03e063de59fa6ff77e0eabe22b635b1ce2c69cb0cca79432578ab5d8a2a66568',
 }
