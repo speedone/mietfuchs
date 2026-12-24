@@ -2,6 +2,7 @@
 // bei nicht beschreibbarem Datenordner, die Fehlerseite hinter dem Download-Link und die Meldungen beim Wiederherstellen.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,7 +10,7 @@ import AdmZip from 'adm-zip'
 import type { BackupStatus, Unit } from '../../shared/types.ts'
 import { backupReminder, BACKUP_MARK_FILE, BACKUP_REMINDER_DAYS } from '../src/backupMark.ts'
 import { pathToFileURL } from 'node:url'
-import { cleanBackupTempDirs } from '../src/restoreFiles.ts'
+import { backupTempPrefix, cleanBackupTempDirs } from '../src/restoreFiles.ts'
 import { serverRoot } from '../testing/api.ts'
 import { errorOf, removeDataDir, restore, startServer, startServerIn, startServerRaw, until, waitForExit, type Server } from '../testing/api.ts'
 
@@ -284,6 +285,41 @@ test('Start: liegengebliebene Ausweichordner des Backups werden nach Muster und 
     cleanBackupTempDirs(tmp, now)
     assert.deepEqual(fs.readdirSync(tmp).sort(), ['anderes-Ab3dE9', 'mietfuchs-backup-2026-11-20.zip', 'mietfuchs-backup-Qq1qQ1', 'mietfuchs-backup-Zz9zZ9', 'mietfuchs-backup-meins'].sort())
     cleanBackupTempDirs(path.join(tmp, 'gibt-es-nicht'), now) // wirft nie
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('Start: der Ausweichordner eines laufenden Backups bleibt, auch wenn er alt wirkt; der eines beendeten nicht (#1303)', () => {
+  const tmp = tempDir()
+  try {
+    const now = Date.now()
+    const make = (pid: number, ageMs: number): string => {
+      const dir = fs.mkdtempSync(path.join(tmp, backupTempPrefix(pid)))
+      fs.writeFileSync(path.join(dir, 'mietfuchs.sqlite'), 'x')
+      fs.utimesSync(dir, new Date(now - ageMs), new Date(now - ageMs))
+      return path.basename(dir)
+    }
+    const HOUR = 3_600_000
+    // Ein beendeter Prozess, dessen Nummer eben noch vergeben war; der laufende ist der Elternprozess dieses Tests
+    const ended = spawnSync(process.execPath, ['-e', '']).pid
+    const running = make(process.ppid, 2 * HOUR)
+    const young = make(ended, 10 * 60_000)
+    make(ended, 2 * HOUR)
+    // Die eigene Nummer beim Start (im Container ist sie immer dieselbe): Der Ordner stammt von einem früheren Lauf
+    make(process.pid, 2 * HOUR)
+    // Ein Ordner des Nutzers mit einer Jahreszahl ist keine Prozessnummer
+    fs.mkdirSync(path.join(tmp, 'mietfuchs-backup-2026-Januar'))
+    fs.utimesSync(path.join(tmp, 'mietfuchs-backup-2026-Januar'), 0, 0)
+    cleanBackupTempDirs(tmp, now)
+    assert.deepEqual(fs.readdirSync(tmp).sort(), ['mietfuchs-backup-2026-Januar', running, young].sort())
+    // Was sich nicht prüfen lässt (unter Windows ohne Zugriff auf den Prozess), gilt als laufend
+    const refused = (code: string) => () => { throw Object.assign(new Error(code), { code }) }
+    cleanBackupTempDirs(tmp, now + 2 * HOUR, refused('EPERM'))
+    cleanBackupTempDirs(tmp, now + 2 * HOUR, refused('EUNKNOWN'))
+    assert.equal(fs.readdirSync(tmp).length, 3)
+    cleanBackupTempDirs(tmp, now + 2 * HOUR, refused('ESRCH'))
+    assert.deepEqual(fs.readdirSync(tmp), ['mietfuchs-backup-2026-Januar'])
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }

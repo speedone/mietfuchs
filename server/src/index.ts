@@ -15,7 +15,7 @@ import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import yazl from 'yazl'
 import { openZip, ZipRefusal, type ZipItem, type ZipLimits, type ZipReader } from './zipRead.ts'
-import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
+import { backupTempPrefix, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
 import type { DepositStatementInfo, AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
@@ -7661,7 +7661,7 @@ app.get('/api/backup', async (req, res) => {
     let temp = path.join(OPEN_DIR, `${ARCHIVE_DB_NAME}.${newId()}.backup`)
     try {
       if (!writable(OPEN_DIR)) {
-        snapshotDir = fs.mkdtempSync(path.join(os.tmpdir(), BACKUP_TEMP_PREFIX))
+        snapshotDir = fs.mkdtempSync(path.join(os.tmpdir(), backupTempPrefix()))
         temp = path.join(snapshotDir, ARCHIVE_DB_NAME)
       }
       await writeDatabaseSnapshot(database, temp)
