@@ -1,5 +1,13 @@
 // Die Aktionen der Schnittstelle (#1244), nur beschrieben; was sie tun, steht in handlers.ts. Geldbeträge sind Cent als ganze
 // Zahlen, Tage 'JJJJ-MM-TT', Monate 'JJJJ-MM'.
+//
+// **Gleiches heißt in jeder Aktion gleich**, auch in den Themendateien:
+// - Wer wem schuldet, steht im Namen: `tenantOwes…Cents` ist positiv, wenn der Mieter schuldet, und negativ bei einem Guthaben des
+//   Mieters. `arrears…`, `due…`, `open…` (schuldet der Mieter) und `credit…` (Guthaben des Mieters) sind nie negativ.
+// - Ein Betrag heißt nie nur `cents`. `totalCostsCents` sind Kosten, `shareCents` und `totalShareCents` ein Anteil daran.
+// - `running`: Der Zeitraum ist noch nicht zu Ende. `draft`: Eine Abrechnung hat noch kein Ergebnis, `draftReasons` sagt warum.
+// - `asOf` ist der Stichtag einer Antwort, `period` ein Zeitraum mit `from` und `to`, `…PeriodKey` nur dessen Beginn.
+// - `null` heißt nicht bekannt oder nicht erfasst, nie 0. Beträge sind brutto, wo ein Feld nichts anderes sagt.
 import * as z from 'zod'
 import type {
   CalcStep, CostKey, CostModel, HeatingModel, LandlordPart, LandlordReason, NoticeLevel, PrepaymentEntry, Property, PropertyKind, SettlementPeriod, SettlementRow, Statement, Tenancy, Unit, UnitKind, UnitUsage,
@@ -15,6 +23,10 @@ export const ID = /^[^\s/]{1,200}$/
 export const propertyId = text(ID, 'Die Kennung des Objekts ist ungültig.').describe('Kennung des Objekts aus list_properties')
 export const period = text(/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/, 'Der Zeitraum ist ungültig: Erwartet wird der Monat des Beginns als JJJJ-MM, etwa 2025-01.')
   .describe('Beginn des Abrechnungszeitraums als JJJJ-MM; rechnet das Objekt nach dem Kalenderjahr ab, auch JJJJ')
+
+export const calendarYear = text(/^(?:19[5-9]\d|2\d{3})$/, 'Das Jahr ist ungültig: Erwartet wird ein Kalenderjahr als JJJJ, etwa 2025.')
+export const SpanSchema = z.object({ from: day, to: day }).meta({ id: 'DaySpan' })
+export const asOf = day.describe('Stichtag: der Tag der Abfrage')
 
 // ---------- Objekte ----------
 export const PropertyKindSchema = z.enum(['mfh', 'etw', 'efh', 'zfh', 'sonstiges'])
@@ -120,7 +132,7 @@ export const LandlordReasonSchema = z.enum([
   'fuelCarry', 'fuelClosedPeriod', 'fuelEstimateDiff', 'stockRemaining', 'gmodgShare', 'co2Refund', 'notAgreed', 'rounding', 'noWaterConnection', 'noDevices', 'notCommercial',
 ])
 export const StepSchema = z.object({ label: z.string(), value: z.string() }).meta({ id: 'CalcStep' })
-export const LandlordPartSchema = z.object({ reason: LandlordReasonSchema, cents: cents('Betrag') }).meta({ id: 'LandlordPart' })
+export const LandlordPartSchema = z.object({ reason: LandlordReasonSchema, amountCents: cents('Betrag') }).meta({ id: 'LandlordPart' })
 const rowFields = {
   costItemId: id('der Kostenposition'),
   category: z.string().describe('Kostenart; ohne das Recht „Namen und Kontaktdaten“ heißt eine frei benannte „Andere Kostenart“'),
@@ -150,7 +162,7 @@ export const sumFields = {
   to: day.describe('letzter abgerechneter Tag'),
   costsCents: cents('Kosten des Mieters, bei Umsatzsteuer einschließlich Steuer,'),
   prepaymentCents: cents('angerechnete Vorauszahlungen, bei Umsatzsteuer einschließlich Steuer,'),
-  balanceCents: cents('Ergebnis: Vorauszahlungen minus Kosten, positiv Guthaben, negativ Nachzahlung,'),
+  tenantOwesCents: cents('Ergebnis: Kosten minus Vorauszahlungen; positiv schuldet der Mieter eine Nachzahlung, negativ ist es sein Guthaben,'),
 }
 export const StatementSumSchema = z.object(sumFields).meta({ id: 'StatementSummary' })
 export const NoticeSchema = z.object({
@@ -159,7 +171,7 @@ export const NoticeSchema = z.object({
   title: z.string().nullable(),
   text: only('names', z.string(), 'voller Text'),
 }).meta({ id: 'Notice' })
-export const undistributed = z.array(z.object({ costItemId: id('der Kostenposition'), cents: cents('Betrag'), tenancyIds: z.array(z.string()).describe('betroffene Mietverhältnisse') }))
+export const undistributed = z.array(z.object({ costItemId: id('der Kostenposition'), amountCents: cents('Betrag'), tenancyIds: z.array(z.string()).describe('betroffene Mietverhältnisse') }))
   .describe('Positionen, die sich noch nicht verteilen lassen; das Ergebnis der betroffenen Mieter ist so lange falsch')
 export const stand = {
   period: PeriodSchema,
@@ -181,9 +193,9 @@ export const getSettlement = describeAction({
     closedAt: z.string().nullable().describe('Zeitpunkt des Abschlusses'),
     deadline: day.describe('Ende der Frist, bis zu der die Abrechnung beim Mieter sein muss'),
     heatingSeparate: z.boolean().describe('true: Heizkosten werden hier getrennt abgerechnet und stehen nicht in diesen Zahlen, sondern in get_heating_settlements'),
-    totalCostsCents: cents('Gesamtkosten'),
+    totalCostsCents: cents('Gesamtkosten, brutto,'),
     statements: z.array(StatementSumSchema),
-    landlord: z.object({ totalCents: cents('Anteil des Vermieters'), rows: z.array(LandlordRowSchema) }),
+    landlord: z.object({ totalShareCents: cents('Anteil des Vermieters'), rows: z.array(LandlordRowSchema) }),
     undistributed,
     withoutSettlement: z.array(z.object({ tenancyId: id('des Mietverhältnisses'), tenantName: z.string(), costModel: CostModelSchema }))
       .describe('Mietverhältnisse mit Pauschale oder Inklusivmiete, die keine Abrechnung bekommen'),
@@ -226,10 +238,10 @@ export type Checks = [
   Assert<Same<Shape<typeof PeriodSchema>, Flat<SettlementPeriod>>>,
   Assert<Same<Fields<typeof MonthlySchema, 'from' | 'monthlyCents'>, Flat<PrepaymentEntry>>>,
   Assert<Same<Shape<typeof StepSchema>, Flat<Pick<CalcStep, 'label' | 'value'>>>>,
-  Assert<Same<Shape<typeof LandlordPartSchema>, Flat<LandlordPart>>>,
+  Assert<Same<Fields<typeof LandlordPartSchema, 'reason'>, Flat<Pick<LandlordPart, 'reason'>>>>,
   Assert<Same<Fields<typeof PropertySchema, 'id' | 'name' | 'kind'>, Flat<Pick<Property, 'id' | 'name' | 'kind'>>>>,
   Assert<Same<Fields<typeof UnitSchema, 'id' | 'propertyId' | 'name' | 'areaM2'>, Flat<Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2'>>>>,
   Assert<Same<Fields<typeof TenancySchema, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'persons'>, Flat<Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'persons'>>>>,
   Assert<Same<Fields<typeof TenantRowSchema, 'costItemId' | 'category' | 'totalCents' | 'shareCents' | 'keyLabel'>, Flat<Pick<SettlementRow, 'costItemId' | 'category' | 'totalCents' | 'shareCents' | 'keyLabel'>>>>,
-  Assert<Same<Fields<typeof StatementSumSchema, 'tenancyId' | 'tenantName' | 'prepaymentCents' | 'balanceCents'>, Flat<Pick<Statement, 'tenancyId' | 'tenantName' | 'prepaymentCents' | 'balanceCents'>>>>,
+  Assert<Same<Fields<typeof StatementSumSchema, 'tenancyId' | 'tenantName' | 'prepaymentCents'>, Flat<Pick<Statement, 'tenancyId' | 'tenantName' | 'prepaymentCents'>>>>,
 ]

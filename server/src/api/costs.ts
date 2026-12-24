@@ -47,9 +47,9 @@ function isClosed({ stock, property }: Scope, period: BillingPeriod): boolean {
 }
 function totalsOf(sums: PeriodCosts | undefined) {
   // Nichts erfasst ist nicht „0 €“
-  if (!sums) return { totalCents: null, allocableCents: null, notAllocableCents: null, heatingSeparateCents: null }
+  if (!sums) return { totalCostsCents: null, allocableCents: null, notAllocableCents: null, heatingSeparateCents: null }
   const notAllocableCents = [...sums.byCategory].reduce((a, [category, cents]) => a + (isNotAllocable(category) ? cents : 0), 0)
-  return { totalCents: sums.totalCents, allocableCents: sums.totalCents - notAllocableCents, notAllocableCents, heatingSeparateCents: sums.separateCents }
+  return { totalCostsCents: sums.totalCents, allocableCents: sums.totalCents - notAllocableCents, notAllocableCents, heatingSeparateCents: sums.separateCents }
 }
 
 // Die eigene Heizperiode einer Position, sonst `null`
@@ -112,14 +112,12 @@ const heating = action(getHeatingSettlements, async (input, caller, source) => {
   const named = caller.granted.has('names')
   const ending = (await source.costs.heatingSettlements(property.id)).filter((h) => periodContaining(rules, h.period.to).key === period.key)
   const settlements = await Promise.all(ending.map(async (h) => {
-    const stand = standFrom(await source.costs.heatingSettlement(h.plantId, h.period), { stock, propertyId: property.id, period: h.period, today: source.today() }, caller)
-    const { closed } = stand.head
-    const running = h.period.to >= source.today()
-    // Ein festgeschriebener Stand zählt nach seinen eigenen Kosten
-    const costsRecorded = closed ? stand.settlement.totalCostsCents !== 0 || stand.settlement.landlord.rows.length > 0 || stand.settlement.statements.some((st) => st.rows.length > 0)
-      : items.some((c) => c.heatingPlantId === h.plantId && c.period === h.period.key)
+    const stand = standFrom(await source.costs.heatingSettlement(h.plantId, h.period), {
+      stock, propertyId: property.id, period: h.period, today: source.today(), costsRecorded: items.some((c) => c.heatingPlantId === h.plantId && c.period === h.period.key),
+    }, caller)
+    const { period: heatingPeriod, ...head } = stand.head
     return {
-      plantId: h.plantId, plantName: h.plantName, heatingPeriod: stand.head.period, closed, running, costsRecorded, draft: stand.head.draft || (!closed && (running || !costsRecorded)), closedAt: stand.closedAt, deadline: stand.deadline, totalCostsCents: stand.settlement.totalCostsCents,
+      heatingPlantId: h.plantId, heatingPlantName: h.plantName, heatingPeriod, ...head, closedAt: stand.closedAt, deadline: stand.deadline, totalCostsCents: stand.settlement.totalCostsCents,
       statements: stand.settlement.statements.filter((st) => input.tenancyId === undefined || st.tenancyId === input.tenancyId)
         .map((st) => ({ ...sumOf(st, stand), rows: input.tenancyId === undefined ? null : st.rows.map((r) => tenantRow(r, named)) })),
       landlord: landlordOf(stand, named), undistributed: undistributedOf(stand),

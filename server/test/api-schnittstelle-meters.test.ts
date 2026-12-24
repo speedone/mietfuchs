@@ -99,9 +99,9 @@ test('Zähler: abgelesen, geschätzt, gerechnet, fehlend, Zählerwechsel, Haupt-
     // Nie abgelesen heißt null, nicht 0
     assert.deepEqual([check(never).consumption, check(never).missing, check(never).lastReadingOn, check(never).usedByCosts, row(never).current.basis], [null, { from: '2025-01-01', to: '2025-12-31' }, null, false, 'none'])
     assert.equal(check(water).usedByCosts, true)
-    assert.equal(body.ongoing, false)
+    assert.equal(body.running, false)
     const running = (await call(s, key, `${at}/consumption/2026`)).body
-    assert.equal(running.ongoing, true)
+    assert.equal(running.running, true)
     assert.deepEqual([running.rows.find((r: any) => r.meterIds.includes(main.id)).current.value, running.rows.find((r: any) => r.meterIds.includes(power.id)).current.complete], [null, false])
     assert.ok(check(main).notices.some((n: any) => n.code === 'meter.calibration-overdue' && n.text === undefined))
     assert.deepEqual(body.subMeters, [{ costItemId: item.id, mainMeterId: null, type: 'kaltwasser', unitMeterIds: null, commonMeterIds: [garden.id] }])

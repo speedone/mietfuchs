@@ -5,11 +5,8 @@ import type { DayState } from '../../../shared/occupancy.ts'
 import type { NoticeSubject, UpcomingDeadline, UpcomingDeadlineKind } from '../../../shared/types.ts'
 import type { VacancySpan } from '../../../shared/vacancy.ts'
 import { describeAction, inputOf, only, text, type Assert, type Flat, type Same } from './define.ts'
-import { getSettlement, NoticeLevelSchema, PeriodSchema } from './specs.ts'
+import { asOf, calendarYear, cents, day, NoticeLevelSchema, period, propertyId, SpanSchema, stand } from './specs.ts'
 
-const cents = (what: string) => z.int().describe(`${what} in Cent`)
-const day = z.iso.date()
-const { propertyId, period } = getSettlement.input.shape
 
 // ---------- Fristen ----------
 export const DeadlineKindSchema = z.enum([
@@ -28,7 +25,7 @@ export const DeadlineSchema = z.object({
     + 'dutiesMissingDate Prüfungen ohne Datum der letzten Prüfung, requestsOpen offene Meldungen von Mietern, custom eigener Termin, invoiceDue Rechnung mit Umsatzsteuer, '
     + 'claimLimitation Verjährung einer Forderung, installment Rate einer Ratenvereinbarung, depositRate Rate der Kaution'),
   title: z.string().describe('worum es geht, ein fester Text von Mietfuchs ohne Namen'),
-  date: day.nullable().describe('der Tag, dessen Bedeutung dateMeaning nennt; liegt er vor today, ist er vorbei. null: ohne Termin'),
+  date: day.nullable().describe('der Tag, dessen Bedeutung dateMeaning nennt; liegt er vor asOf, ist er vorbei. null: ohne Termin'),
   dateMeaning: z.enum(['due', 'ends', 'from', 'since']).nullable().describe('due: bis dahin zu tun; ends: an diesem Tag endet eine Frist oder Bindung; from: ab diesem Tag gilt es oder ist es möglich; since: offen seit'),
   latestDate: day.nullable().describe('spätester Tag, wo es neben date einen gibt: Ende des Spielraums einer empfohlenen Prüfung, letzter Tag einer pünktlichen Zahlung'),
   guidelineOnly: z.boolean().describe('true: Es geht nur um Gewerbe, Stellplatz oder Lager; das Datum ist ein Anhalt und keine gesetzliche Frist'),
@@ -40,15 +37,16 @@ export const DeadlineSchema = z.object({
   tenantName: z.string().nullable().describe('wie in list_tenancies'),
   unitId: z.string().nullable(),
   unitName: z.string().nullable().describe('wie in list_units'),
-  period: z.string().nullable().describe('Abrechnungszeitraum des Objekts, für get_settlement; null, wo es keinen gibt'),
-  heatingPeriod: z.string().nullable().describe('Beginn der Heizperiode als JJJJ-MM, wenn es um eine getrennte Heizkostenabrechnung geht'),
+  periodKey: z.string().nullable().describe('Beginn des Abrechnungszeitraums des Objekts als JJJJ-MM, die Angabe period für get_settlement; null, wo es keinen gibt'),
+  heatingPeriodKey: z.string().nullable().describe('Beginn der Heizperiode als JJJJ-MM, wenn es um eine getrennte Heizkostenabrechnung geht'),
   heatingPlantId: z.string().nullable().describe('deren Heizanlage'),
   meterId: z.string().nullable().describe('Zähler, bei calibration'),
   dutyRank: DutyRankSchema.nullable().describe('bei duty: due gesetzlich mit Abstand, dutyNoInterval gesetzlich ohne festen Abstand (der Termin folgt einer Empfehlung), recommended nur empfohlen'),
   norm: z.string().nullable().describe('bei duty die Fundstelle'),
   effectiveFrom: z.string().nullable().describe('bei rentIncrease der früheste Monat der neuen Miete (JJJJ-MM)'),
   newRentCents: z.int().nullable().describe('bei rentStep die neue Kaltmiete je Monat in Cent, wie vereinbart; kommt nach dem Vertrag Umsatzsteuer hinzu, ist sie nicht enthalten'),
-  openCents: z.int().nullable().describe('offener Betrag in Cent: bei deposit die Kaution, die noch beim Vermieter liegt, bei claimLimitation, installment und depositRate, was der Mieter noch schuldet'),
+  openCents: z.int().nullable().describe('was der Mieter noch schuldet, in Cent, bei claimLimitation, installment und depositRate'),
+  heldCents: z.int().nullable().describe('bei deposit die Kaution, die noch beim Vermieter liegt, in Cent; er schuldet dem Mieter die Abrechnung darüber'),
   count: z.int().nullable().describe('Anzahl bei dutiesMissingDate und requestsOpen'),
   subject: only('names', z.string(), 'Bezeichnung des Zählers, Geräts, Darlehens, eigenen Termins oder der Forderung; nennt der Eintrag weitere Objekte, nur bei einem Zugang für alle Objekte'),
   tenantNames: only('names', z.array(z.string()), 'betroffene Mieter, wenn eine Abrechnung nicht an alle oder an verschiedenen Tagen versandt wurde'),
@@ -66,7 +64,7 @@ export const listDeadlines = describeAction({
     days: text(/^(?:90|730)$/, 'Die Angabe days ist ungültig: Möglich sind 90 und 730.').optional().describe('wie weit voraus, in Tagen: 90 (Voreinstellung) oder 730'),
   }),
   output: z.object({
-    today: day.describe('der Tag, mit dem gerechnet ist'),
+    asOf,
     until: day.describe('letzter Tag des Fensters; Eichfristen und Zinsbindungen stehen immer mindestens zwölf Monate vorher da'),
     deadlines: z.array(DeadlineSchema),
   }),
@@ -95,10 +93,9 @@ export const listNotices = describeAction({
   permission: 'read',
   input: inputOf({ propertyId, period }),
   output: z.object({
-    period: PeriodSchema,
+    ...stand,
     closed: z.boolean().describe('true: abgeschlossen, die Hinweise sind die vom Tag des Abschlusses'),
-    draft: z.boolean().describe('wie in get_settlement: true, solange Angaben fehlen oder etwas falsch ist'),
-    costsRecorded: z.boolean().describe('false: Für den Zeitraum gibt es noch keine Kosten; eine kurze oder leere Liste heißt dann nicht, dass alles stimmt'),
+    draftReasons: stand.draftReasons.describe('wie in get_settlement. Bei noCosts heißt eine kurze oder leere Liste nicht, dass alles stimmt'),
     blocking: z.int().describe('Anzahl der Fehler, ohne deren Behebung Mietfuchs vor dem Abschließen nachfragt oder es sperrt; 0 bei einer abgeschlossenen Abrechnung'),
     notices: z.array(PeriodNoticeSchema),
   }),
@@ -106,7 +103,6 @@ export const listNotices = describeAction({
 
 // ---------- Leerstand ----------
 export const DayStateSchema = z.enum(['rented', 'self', 'free', 'rooms', 'withFlat'])
-export const SpanSchema = z.object({ from: day, to: day }).meta({ id: 'DaySpan' })
 export const VacancyUnitSchema = z.object({
   unitId: z.string(),
   unitName: z.string().describe('wie in list_units'),
@@ -130,10 +126,10 @@ export const getVacancy = describeAction({
     + 'Die entgangene Miete ist eine Schätzung mit der Leerstandsmiete der Einheit oder der zuletzt vereinbarten Kaltmiete.',
   path: '/properties/{propertyId}/vacancy/{year}',
   permission: 'read',
-  input: inputOf({ propertyId, year: text(/^(?:19[5-9]\d|2\d{3})$/, 'Das Jahr ist ungültig: Erwartet wird ein Kalenderjahr wie 2025.').describe('Kalenderjahr, höchstens das laufende') }),
+  input: inputOf({ propertyId, year: calendarYear.describe('Kalenderjahr als JJJJ, höchstens das laufende') }),
   output: z.object({
     year: z.int(),
-    today: day,
+    asOf,
     running: z.boolean().describe('true: laufendes Jahr, gezählt nur bis heute'),
     counted: SpanSchema.nullable().describe('der gezählte Zeitraum: das Kalenderjahr, im laufenden bis heute, ab dem Kauf und bis zum Verkauf; null, wenn kein Tag zählt'),
     units: z.array(VacancyUnitSchema),
@@ -143,23 +139,23 @@ export const getVacancy = describeAction({
 
 // ---------- Einnahmen und Ausgaben ----------
 export const IncomeLineSchema = z.enum(INCOME_LINES)
-export const CostLineSchema = z.enum(COST_LINES)
-const line = <T extends z.ZodType>(key: T, sign: string) => z.object({ key, label: z.string().describe('Bezeichnung der Zeile'), cents: cents(sign) })
+export const ExpenseLineSchema = z.enum(COST_LINES)
+const line = <T extends z.ZodType>(key: T, sign: string) => z.object({ key, label: z.string().describe('Bezeichnung der Zeile'), amountCents: cents(sign) })
 export const CashFlowYearSchema = z.object({
   year: z.int(),
   available: z.boolean().describe('false: Dieses Jahr lässt sich nicht rechnen; Mietfuchs nennt den Grund im Bericht „Rendite und Geldfluss“'),
   running: z.boolean().describe('true: laufendes Jahr, nur soweit bisher erfasst'),
   incomeCents: z.int().nullable().describe('gezahlte Einnahmen in Cent, auch Vorauszahlungen und Pauschalen für Betriebskosten; null, wenn sie unbekannt sind, etwa weil Miete vereinbart, aber keine Zahlung erfasst ist'),
-  costsCents: z.int().nullable().describe('Ausgaben ohne Finanzierung in Cent, positiv; 0 mit leerem costs heißt, dass keine erfasst sind'),
-  resultCents: z.int().nullable().describe('Einnahmen minus Ausgaben in Cent, vor Zinsen, Tilgung und Einkommensteuer; vorläufig, solange running true ist oder Kosten fehlen'),
+  expensesCents: z.int().nullable().describe('Ausgaben ohne Finanzierung in Cent, positiv; 0 mit leerem expenses heißt, dass keine erfasst sind'),
+  resultCents: z.int().nullable().describe('Einnahmen minus Ausgaben in Cent, negativ, wenn mehr ausgegeben als eingenommen wurde; vor Zinsen, Tilgung und Einkommensteuer; vorläufig, solange running true ist oder Kosten fehlen'),
   income: z.array(line(IncomeLineSchema, 'Betrag; negativ mindert die Einnahmen,').meta({ id: 'IncomeLine' })).describe('woraus sich incomeCents ergibt, ohne Zeilen mit 0; auch da, wenn incomeCents null ist'),
-  costs: z.array(line(CostLineSchema, 'Betrag; negativ mindert die Ausgaben,').meta({ id: 'CostLine' })).describe('woraus sich costsCents ergibt, ohne Zeilen mit 0'),
+  expenses: z.array(line(ExpenseLineSchema, 'Betrag; negativ mindert die Ausgaben,').meta({ id: 'ExpenseLine' })).describe('woraus sich expensesCents ergibt, ohne Zeilen mit 0'),
   financing: z.object({
     interestCents: z.int().nullable().describe('Zinsen in Cent; null, wenn der Wert der Bank bei einem Darlehen fehlt'),
     principalCents: z.int().nullable().describe('Tilgung in Cent; null, wenn der Wert der Bank bei einem Darlehen fehlt'),
     extraCents: cents('Sondertilgung'),
     otherCents: cents('andere Finanzierungskosten'),
-    leftCents: z.int().nullable().describe('was nach allen Raten bleibt, in Cent, vor Einkommensteuer; null, wenn ein Wert fehlt'),
+    leftCents: z.int().nullable().describe('was nach allen Raten bleibt, in Cent, negativ, wenn es nicht reicht; vor Einkommensteuer; null, wenn ein Wert fehlt'),
   }).meta({ id: 'Financing' }).nullable().describe('Darlehen, bei einem geteilten der Anteil dieses Objekts; null ohne Darlehen und Finanzierungskosten'),
   tenanciesWithoutPayment: z.int().describe('Mietverhältnisse ohne jede erfasste Zahlung im Jahr neben solchen mit; die Einnahmen sind dann vermutlich zu niedrig'),
   rentElsewhere: z.boolean().describe('true: Mieten führt ein anderes Programm, sie fehlen hier'),

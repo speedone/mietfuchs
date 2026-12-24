@@ -127,7 +127,7 @@ const consumption = action(getConsumption, async (input, caller, source) => {
   const readings = readingsOf(stock, [...byId.values()])
   const own = (id: string): boolean => byId.has(id)
   return {
-    period: settlementPeriod(report.period), previousPeriod: settlementPeriod(report.previous), ongoing: report.period.to >= source.today(),
+    period: settlementPeriod(report.period), previousPeriod: settlementPeriod(report.previous), running: report.period.to >= source.today(),
     rows: report.rows.map((r) => ({
       place: r.place, ...unit(r.unitId), type: r.type, meterIds: r.meters.map((m) => m.id), unit: unitOf(r.type, r.unit, named), rated: r.rated,
       replacedOn: r.replacedOn, replacesSince: r.replacesSince, current: valueOf(r.current, r.rated), previous: valueOf(r.previous, r.rated),

@@ -32,18 +32,18 @@ test('Kosten: jede Position genau einmal, Summen und Anteile wie Kostenliste und
         }
         const amounts = (keep: (c: any) => boolean) => sum(list.costs.filter(keep).map((c: any) => c.amountCents))
         const known = list.costs.length > 0
-        assert.equal(list.totalCents, known ? amounts(() => true) : null)
+        assert.equal(list.totalCostsCents, known ? amounts(() => true) : null)
         assert.equal(list.allocableCents, known ? amounts((c) => c.allocation !== 'notAllocable') : null)
         assert.equal(list.heatingSeparateCents, known ? amounts((c) => c.heatingSeparate) : null)
         assert.equal(list.running, year === 2026)
         separate += list.heatingSeparateCents
         // Was in der Betriebskostenabrechnung steht, ergibt ihre Gesamtkosten
         const internal = await jsonOf<Settlement>(await fetch(`${s.base}/api/settlement/${year}-01?property=${id}`))
-        assert.equal(list.totalCents - list.heatingSeparateCents, internal.totalCostsCents, `${id} ${year}`)
+        assert.equal(list.totalCostsCents - list.heatingSeparateCents, internal.totalCostsCents, `${id} ${year}`)
         assert.equal(list.closed, internal.closed !== null)
         const compared = await read(s, key, `/properties/${id}/cost-comparison/${year}-01`)
         const before = await read(s, key, `/properties/${id}/costs/${year - 1}-01`)
-        assert.deepEqual([compared.current.totalCents, compared.previous.totalCents], [list.totalCents, before.totalCents])
+        assert.deepEqual([compared.current.totalCostsCents, compared.previous.totalCostsCents], [list.totalCostsCents, before.totalCostsCents])
         for (const c of compared.categories) {
           const of = (l: any) => { const own = l.costs.filter((x: any) => x.category === c.category).map((x: any) => x.amountCents); return own.length > 0 ? sum(own) : null }
           assert.deepEqual([c.currentCents, c.previousCents], [of(list), of(before)], c.category)
@@ -73,15 +73,15 @@ test('Heizkostenabrechnung: gleicht der internen Route auf den Cent, offen und a
         for (const h of settlements) {
           seen.push(h.heatingPeriod.key)
           assert.equal(h.heatingPeriod.to.slice(0, 4), String(year))
-          const internal = await jsonOf<Settlement>(await fetch(`${s.base}/api/heating-settlement/${h.plantId}/${h.heatingPeriod.key}`))
-          assert.deepEqual([h.totalCostsCents, h.landlord.totalCents, h.closed, h.deadline], [internal.totalCostsCents, internal.landlord.totalCents, internal.closed !== null, internal.deadline])
-          assert.deepEqual(h.statements.map((t: any) => [t.tenancyId, t.prepaymentCents, t.balanceCents, t.prepaymentCents - t.costsCents, t.rows]), internal.statements.map((t) => [t.tenancyId, t.prepaymentCents, t.balanceCents, t.balanceCents, null]))
-          assert.equal(h.plantName, undefined)
-          assert.equal(h.running, h.heatingPeriod.to >= TODAY)
+          const internal = await jsonOf<Settlement>(await fetch(`${s.base}/api/heating-settlement/${h.heatingPlantId}/${h.heatingPeriod.key}`))
+          assert.deepEqual([h.totalCostsCents, h.landlord.totalShareCents, h.closed, h.deadline], [internal.totalCostsCents, internal.landlord.totalCents, internal.closed !== null, internal.deadline])
+          assert.deepEqual(h.statements.map((t: any) => [t.tenancyId, t.prepaymentCents, 0 - t.tenantOwesCents, t.prepaymentCents - t.costsCents, t.rows]), internal.statements.map((t) => [t.tenancyId, t.prepaymentCents, t.balanceCents, t.balanceCents, null]))
+          assert.equal(h.heatingPlantName, undefined)
           // Ohne Kosten oder vor dem Ende ist nichts davon ein Ergebnis
-          if (!h.closed && (h.running || h.totalCostsCents === 0)) assert.equal(h.draft, true)
-          if (h.closed) assert.deepEqual([h.draft, h.costsRecorded], [false, true])
-          else assert.equal(h.costsRecorded, h.totalCostsCents !== 0)
+          assert.equal(h.draft, h.draftReasons.length > 0)
+          assert.equal(h.draftReasons.includes('running'), !h.closed && h.heatingPeriod.to >= TODAY)
+          if (!h.closed && h.totalCostsCents === 0) assert.ok(h.draftReasons.includes('noCosts'))
+          if (h.closed) assert.equal(h.draft, false)
           closed.add(h.closed)
           for (const st of internal.statements) {
             const one = (await read(s, key, `${url}?tenancyId=${st.tenancyId}`)).settlements.find((x: any) => x.heatingPeriod.key === h.heatingPeriod.key)
@@ -137,14 +137,14 @@ test('Kosten: nicht Umlagefähiges trägt keinen Schlüssel, einzelne Gebäude, 
     assert.deepEqual([of(lift.id).allocation, of(lift.id).key, of(lift.id).unitIds, of(lift.id).labor35aCents, of(lift.id).labor35aKind], ['allocable', 'area', [front.id], 9000, 'handwerk'])
     assert.deepEqual([of(community.id).amountCents, of(community.id).communityTotalCents], [5000, 50000])
     assert.deepEqual([receipt, community, lost, lift].map((x) => of(x.id).hasReceipt), [true, true, false, false])
-    assert.deepEqual([list.notAllocableCents, list.totalCents], [25000, 92300])
+    assert.deepEqual([list.notAllocableCents, list.totalCostsCents], [25000, 92300])
     // Ohne das Recht auf Namen fallen frei benannte Kostenarten in einer Zeile zusammen
     const compared = await read(s, key, `/properties/${b.id}/cost-comparison/2025`)
     assert.deepEqual(compared.categories.filter((x: any) => x.category === 'Andere Kostenart').map((x: any) => x.currentCents), [20000])
-    assert.deepEqual([compared.categories[0].category, compared.categories[0].previousCents, compared.notComparable, compared.previous.totalCents], ['Aufzug', 38000, null, 38000])
+    assert.deepEqual([compared.categories[0].category, compared.categories[0].previousCents, compared.notComparable, compared.previous.totalCostsCents], ['Aufzug', 38000, null, 38000])
     assert.deepEqual(compared.categories.find((x: any) => x.category === 'Hauswart').previousCents, null)
     const nothing = await read(s, key, `/properties/${b.id}/cost-comparison/2021`)
-    assert.deepEqual([nothing.current.totalCents, nothing.previous.totalCents, nothing.categories], [null, null, []])
+    assert.deepEqual([nothing.current.totalCostsCents, nothing.previous.totalCostsCents, nothing.categories], [null, null, []])
     assert.ok(!JSON.stringify([list, compared]).includes('Weber'))
     const { key: named } = await createKey(s, { name: 'mit Namen', permissions: ['read', 'names'] })
     const full = (await read(s, named, `/properties/${b.id}/costs/2025`)).costs.find((x: any) => x.id === lift.id)

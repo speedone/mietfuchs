@@ -7,15 +7,12 @@
 import * as z from 'zod'
 import type { ConsumptionProblem, HcaScale, HeatingRole, Meter, MeterType, Reading, UnitConsumptionReport, UnitConsumptionRow } from '../../../shared/types.ts'
 import { describeAction, inputOf, only, text, type Assert, type Flat, type Same } from './define.ts'
-import { ID, NoticeSchema, period, PeriodSchema, propertyId } from './specs.ts'
+import { day, ID, id, NoticeSchema, period, PeriodSchema, propertyId, SpanSchema } from './specs.ts'
 
 // So viele Ablesungen stehen höchstens in einer Antwort
 export const READINGS_PER_ANSWER = 500
 
-const day = z.iso.date()
-const id = (what: string) => z.string().describe(`Kennung ${what}`)
 const unit = z.string().nullable().describe('Maßeinheit, etwa m³ oder kWh; „Einheiten“ beim Heizkostenverteiler; null, wenn keine oder keine übliche eingetragen ist')
-const span = z.object({ from: day, to: day })
 const queryDay = (what: string) => z.iso.date({ error: `Die Angabe ${what} ist kein gültiger Tag: Erwartet wird JJJJ-MM-TT, etwa 2025-12-31.` }).optional()
 
 export const MeterTypeSchema = z.enum(['kaltwasser', 'warmwasser', 'strom', 'waerme', 'hkv', 'sonstig'])
@@ -133,8 +130,8 @@ export const MeterCheckSchema = z.object({
   meterId: id('des Zählers aus list_meters'),
   consumption: z.number().nullable().describe('Verbrauch dieses Zählers in unit, abgelesene Werte ohne Bewertungsfaktor, auf zwei Stellen gerundet, unvollständig, wenn missing gesetzt ist; null: nicht gemessen (nicht 0)'),
   unit,
-  missing: span.nullable().describe('Es fehlt eine Ablesung: Tage des Zeitraums ohne gemessenen Verbrauch, vom ersten bis zum letzten; null: nichts fehlt. Reicht die Spanne bis zum Ende, fehlt der Endstand, beginnt sie am Anfang, der Anfangsstand'),
-  tolerated: z.array(span).describe('wenige Tage am Rand ohne Ablesung, die Mietfuchs hinnimmt'),
+  missing: SpanSchema.nullable().describe('Es fehlt eine Ablesung: Tage des Zeitraums ohne gemessenen Verbrauch, vom ersten bis zum letzten; null: nichts fehlt. Reicht die Spanne bis zum Ende, fehlt der Endstand, beginnt sie am Anfang, der Anfangsstand'),
+  tolerated: z.array(SpanSchema).describe('wenige Tage am Rand ohne Ablesung, die Mietfuchs hinnimmt'),
   lastReadingOn: day.nullable().describe('jüngste Ablesung überhaupt; null: noch nie abgelesen'),
   usedByCosts: z.boolean().describe('true: Eine Kostenposition des Zeitraums wird nach dieser Zählerart umgelegt, eine fehlende Ablesung wirkt also auf die Abrechnung. Die eigene Heizkostenabrechnung zählt hier nicht mit'),
   notices: z.array(NoticeSchema).describe('Hinweise zu diesem Zähler, etwa abgelaufene Eichfrist'),
@@ -150,7 +147,7 @@ export const getConsumption = describeAction({
   output: z.object({
     period: PeriodSchema,
     previousPeriod: PeriodSchema,
-    ongoing: z.boolean().describe('true: Der Zeitraum ist noch nicht zu Ende, alle Verbräuche in ihm sind vorläufig'),
+    running: z.boolean().describe('true: Der Zeitraum ist noch nicht zu Ende, alle Verbräuche in ihm sind vorläufig'),
     rows: z.array(ConsumptionRowSchema),
     meters: z.array(MeterCheckSchema),
     subMeters: z.array(z.object({

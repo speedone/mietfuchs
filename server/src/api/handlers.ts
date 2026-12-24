@@ -170,13 +170,13 @@ export function tenantRow(r: SettlementRow, named: boolean) {
 }
 export const sumOf = (st: Statement, stand: Stand) => ({
   tenancyId: st.tenancyId, tenantName: stand.tenant(st.tenancyId, st.tenantName), ...stand.unitOf(st), from: st.periodStart, to: st.periodEnd,
-  costsCents: chargeOf(st).costsCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents,
+  costsCents: chargeOf(st).costsCents, prepaymentCents: st.prepaymentCents, tenantOwesCents: 0 - st.balanceCents,
 })
 
 export const landlordOf = ({ settlement: { landlord } }: Stand, named: boolean) => ({
-  totalCents: landlord.totalCents, rows: landlord.rows.map((r) => ({ ...rowOf(r, named), parts: (r.landlordParts ?? []).map(({ reason, cents }) => ({ reason, cents })) })),
+  totalShareCents: landlord.totalCents, rows: landlord.rows.map((r) => ({ ...rowOf(r, named), parts: (r.landlordParts ?? []).map(({ reason, cents }) => ({ reason, amountCents: cents })) })),
 })
-export const undistributedOf = ({ settlement }: Stand) => (settlement.undistributed ?? []).map(({ costItemId, cents, tenancyIds }) => ({ costItemId, cents, tenancyIds }))
+export const undistributedOf = ({ settlement }: Stand) => (settlement.undistributed ?? []).map(({ costItemId, cents, tenancyIds }) => ({ costItemId, amountCents: cents, tenancyIds }))
 // Der Titel aus der Liste von Mietfuchs, nicht aus dem Stand; der Text nennt oft Namen und Beschreibungen
 export const noticesOf = ({ notices }: Stand) => notices.map((n) => ({ code: n.code, level: n.level, title: NOTICE_KINDS[n.code]?.title ?? null, text: n.text }))
 

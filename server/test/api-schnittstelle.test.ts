@@ -233,16 +233,16 @@ async function assertSameNumbers(s: Server, key: string, years: readonly number[
     const b = a.body
     if (tenancyId === undefined) {
       assert.equal(b.totalCostsCents, internal.totalCostsCents, a.path)
-      assert.equal(b.landlord.totalCents, internal.landlord.totalCents, a.path)
+      assert.equal(b.landlord.totalShareCents, internal.landlord.totalCents, a.path)
       assert.deepEqual(b.landlord.rows.map((r: any) => [r.costItemId, r.totalCents, r.shareCents]), internal.landlord.rows.map((r) => [r.costItemId, r.totalCents, r.shareCents]), a.path)
-      assert.deepEqual(b.statements.map((t: any) => [t.tenancyId, t.prepaymentCents, t.balanceCents]), internal.statements.map((t) => [t.tenancyId, t.prepaymentCents, t.balanceCents]), a.path)
+      assert.deepEqual(b.statements.map((t: any) => [t.tenancyId, t.prepaymentCents, 0 - t.tenantOwesCents]), internal.statements.map((t) => [t.tenancyId, t.prepaymentCents, t.balanceCents]), a.path)
       assert.equal(b.closed, internal.closed !== null)
       assert.equal(b.deadline, internal.deadline)
     } else {
       const st = internal.statements.find((x) => x.tenancyId === tenancyId) ?? assert.fail(a.path)
-      assert.deepEqual([b.totalShareCents, b.prepaymentCents, b.balanceCents, b.from, b.to], [st.totalShareCents, st.prepaymentCents, st.balanceCents, st.periodStart, st.periodEnd], a.path)
+      assert.deepEqual([b.totalShareCents, b.prepaymentCents, 0 - b.tenantOwesCents, b.from, b.to], [st.totalShareCents, st.prepaymentCents, st.balanceCents, st.periodStart, st.periodEnd], a.path)
       assert.deepEqual(b.rows.map((r: any) => [r.costItemId, r.totalCents, r.shareCents, r.key]), st.rows.map((r) => [r.costItemId, r.totalCents, r.shareCents, r.key ?? null]), a.path)
-      assert.equal(b.prepaymentCents - b.costsCents, b.balanceCents, a.path)
+      assert.equal(b.costsCents - b.prepaymentCents, b.tenantOwesCents, a.path)
       compared += st.rows.length
     }
   }
@@ -360,7 +360,7 @@ test('Schnittstelle: Was noch kein Ergebnis hat, ist ein Entwurf mit Grund, eine
         const one = await call(s, key, `/properties/${propertyId}/settlements/${period}/statements/${first.tenancyId}`)
         assert.deepEqual([one.body.draft, one.body.draftReasons], [res.body.draft, res.body.draftReasons], 'beide Aktionen sagen dasselbe')
       }
-      return { ...res.body, closed: res.body.closed } as { draft: boolean, draftReasons: string[], closed: boolean, statements: { balanceCents: number }[] }
+      return { ...res.body, closed: res.body.closed } as { draft: boolean, draftReasons: string[], closed: boolean, statements: { tenantOwesCents: number }[] }
     }
     const kinds = new Set<string>()
     for (const p of (await call(s, key, '/properties')).body.properties) {

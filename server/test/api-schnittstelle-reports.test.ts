@@ -42,11 +42,11 @@ test('Schnittstelle, Fristen: dieselben Einträge wie „Demnächst fällig“, 
     const internal = await s.api<UpcomingDeadlines>(`/api/upcoming?property=${h.a}`)
     const { body, text } = await call(s, key, `/properties/${h.a}/deadlines`)
     assert.ok(!text.includes('Geheim'), text)
-    assert.deepEqual([body.today, body.until], [internal.today, internal.until])
+    assert.deepEqual([body.asOf, body.until], [internal.today, internal.until])
     assert.deepEqual(body.deadlines.map((d: any) => d.id).sort(), internal.items.map((i) => i.id).sort())
     const of = (kind: string) => body.deadlines.find((d: any) => d.kind === kind) ?? assert.fail(`${kind} fehlt: ${text}`)
-    assert.deepEqual([of('settlement').date, of('settlement').dateMeaning, of('settlement').stage, of('settlement').period], ['2026-12-31', 'due', 'notClosed', '2025-01'])
-    assert.deepEqual([of('deposit').openCents, of('deposit').tenancyId, of('deposit').unitId, of('deposit').date, of('deposit').dateMeaning], [120000, h.out.id, h.og.id, '2026-06-30', 'since'])
+    assert.deepEqual([of('settlement').date, of('settlement').dateMeaning, of('settlement').stage, of('settlement').periodKey], ['2026-12-31', 'due', 'notClosed', '2025-01'])
+    assert.deepEqual([of('deposit').heldCents, of('deposit').tenancyId, of('deposit').unitId, of('deposit').date, of('deposit').dateMeaning], [120000, h.out.id, h.og.id, '2026-06-30', 'since'])
     assert.deepEqual([of('calibration').meterId, of('calibration').unitId], [h.meter.id, h.eg.id])
     assert.deepEqual([of('loanFixedRate').date, of('loanFixedRate').unitId], ['2027-06-30', null])
     const duty = internal.items.find((i) => i.kind === 'duty') ?? assert.fail('Prüfung fehlt')
@@ -93,7 +93,7 @@ test('Schnittstelle, Leerstand und Geldfluss: auf den Cent wie die Berichte', as
 
     const flow = (await call(s, key, `/properties/${h.a}/cash-flow`)).body.years
     const y2025 = flow.find((y: any) => y.year === 2025)
-    assert.deepEqual([y2025.incomeCents, y2025.costsCents, y2025.resultCents], [95000, 60000, 35000])
+    assert.deepEqual([y2025.incomeCents, y2025.expensesCents, y2025.resultCents], [95000, 60000, 35000])
     assert.deepEqual([y2025.financing.interestCents, y2025.financing.leftCents], [null, null], 'fehlender Wert der Bank ist nicht 0')
     assert.equal(y2025.tenanciesWithoutPayment, 1)
     const y2026 = flow.find((y: any) => y.year === 2026)
@@ -115,10 +115,10 @@ test('Schnittstelle, Berichte und Hinweise: gleich den internen Routen, Bestand 
       for (const [i, y] of cash.entries()) {
         if (!y.ok) { assert.equal(flow[i].available, false); continue }
         years++
-        assert.equal(flow[i].costsCents, costsOf(y.lines))
+        assert.equal(flow[i].expensesCents, costsOf(y.lines))
         assert.deepEqual([flow[i].incomeCents, flow[i].resultCents], y.gap ? [null, null] : [incomeOf(y.lines), flowOf(y.lines)])
-        const total = (list: { cents: number }[]) => list.reduce((a, l) => a + l.cents, 0)
-        assert.deepEqual([total(flow[i].income), total(flow[i].costs)], [incomeOf(y.lines), costsOf(y.lines)])
+        const total = (list: { amountCents: number }[]) => list.reduce((a, l) => a + l.amountCents, 0)
+        assert.deepEqual([total(flow[i].income), total(flow[i].expenses)], [incomeOf(y.lines), costsOf(y.lines)])
       }
       for (const year of [2024, 2025]) {
         const internal = await s.api<Settlement>(`/api/settlement/${year}-01?property=${p.id}`)

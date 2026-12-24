@@ -3,10 +3,10 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eq } from 'drizzle-orm'
-import type { DepositEntry, InstallmentPlanView, Payment, RentLedger, RentStatementView, SettlementClaims, TenantClaims } from '../../shared/types.ts'
-import { inDatabase, startServerIn, type Server } from '../testing/api.ts'
+import type { DepositEntry, InstallmentPlanView, Payment, Property, RentLedger, RentStatementView, SettlementClaims, Tenancy, TenantClaims, Unit } from '../../shared/types.ts'
+import { inDatabase, startServerIn, withEnv, type Server } from '../testing/api.ts'
 import { tenancies } from '../src/db/schema.ts'
-import { call, createKey, newDir } from '../testing/apiV1.ts'
+import { call, createKey, newDir, startFixture } from '../testing/apiV1.ts'
 import { LEDGER_TODAY, ledgerStock } from '../testing/ledgerStock.ts'
 
 let s: Server
@@ -27,7 +27,7 @@ const answer = async (path: string, k = key) => {
 const accountsOf = async (propertyId: string) => (await answer(`/properties/${propertyId}/open-items`))
 const accountOf = async (tenancyId: string) => (await accountsOf(b.first.id)).accounts.find((x: { tenancyId: string }) => x.tenancyId === tenancyId) ?? assert.fail('fehlt')
 const rentAccount = (tenancyId: string, year: number, propertyId = b.first.id) => answer(`/properties/${propertyId}/tenancies/${tenancyId}/rent-account/${year}`)
-const sum = (list: readonly { cents: number }[]): number => list.reduce((a, x) => a + x.cents, 0)
+const sum = (list: readonly { coveredCents: number }[]): number => list.reduce((a, x) => a + x.coveredCents, 0)
 
 test('Offene Posten: Fälliges, Gestundetes, Zahlungsfrist und Guthaben stehen getrennt', async () => {
   const open = await accountsOf(b.first.id)
@@ -35,19 +35,19 @@ test('Offene Posten: Fälliges, Gestundetes, Zahlungsfrist und Guthaben stehen g
   assert.equal(open.rentPaymentsRecorded, true)
   const late = await accountOf(b.late)
   // November: die überfällige Rate 400 € abzüglich 150 € Vorauszahlung, die nur noch über die Abrechnung läuft
-  assert.deepEqual(late.rent.arrearsMonths, [{ month: '2025-11', dueOn: '2025-11-05', openCents: 25000 }, { month: '2025-12', dueOn: '2025-12-03', openCents: 65000 }, { month: '2026-02', dueOn: '2026-02-04', openCents: 95000 }])
+  assert.deepEqual(late.rent.arrearsMonths, [{ month: '2025-11', dueOn: '2025-11-05', arrearsCents: 25000 }, { month: '2025-12', dueOn: '2025-12-03', arrearsCents: 65000 }, { month: '2026-02', dueOn: '2026-02-04', arrearsCents: 95000 }])
   assert.equal(late.rent.arrearsCents, 185000)
   assert.equal(late.rent.arrearsSince, '2025-11-05')
   assert.equal(late.rent.deferredCents, 55000)
   assert.equal(late.dueCents, 185000, 'die Nachzahlung in der Zahlungsfrist ist kein Rückstand')
-  assert.equal(late.notDueCents, 55000 + late.claims[0].openCents)
+  assert.equal(late.notDueCents, 55000 + late.claims[0].tenantStillOwesCents)
   assert.equal(late.claims[0].dueCents, 0)
   assert.equal(late.claims[0].dueOn, '2026-03-14')
 
   const even = await accountOf(b.even)
   assert.equal(even.rent.arrearsCents, 0)
   const credit = even.claims.find((c: { kind: string }) => c.kind === 'settlement')
-  assert.equal(credit.openCents, -15000, 'ein Guthaben des Mieters ist negativ')
+  assert.equal(credit.tenantStillOwesCents, -15000, 'ein Guthaben des Mieters ist negativ')
   assert.deepEqual([credit.dueCents, credit.dueOn], [0, null])
   assert.equal(even.creditCents, 15000)
   assert.equal(even.dueCents, 3000, 'vom Schlüssel nur die überfällige Rate, das Guthaben mindert nichts')
@@ -92,8 +92,11 @@ test('Mietkonto: jeder Betrag wie auf der Seite, in jedem Jahr und Objekt', asyn
         const row = ledger.rows.find((r) => r.tenancyId === id)
         const view = await s.api<RentStatementView>(`/api/rentledger/${year}/statement/${id}${q}`)
         assert.equal(api.arrearsCents ?? 0, now.rows.find((r) => r.tenancyId === id)?.arrearsCents ?? now.carriedOnly.find((c) => c.tenancyId === id)?.openCents ?? 0)
-        assert.equal(api.closingBalanceCents, view.statement.account?.closingBalanceCents ?? null)
-        assert.equal(api.openingBalanceCents, row?.openingBalanceCents ?? null)
+        // Das Jahresende steht erst fest, wenn das Jahr vorbei ist
+        assert.equal(api.running, year >= 2026)
+        const closing = view.statement.account?.closingBalanceCents
+        assert.equal(api.tenantOwesAtYearEndCents, year >= 2026 || closing === undefined ? null : 0 - closing)
+        assert.equal(api.tenantOwesAtYearStartCents, year > 2026 || row === undefined ? null : 0 - row.openingBalanceCents)
         assert.equal(api.rentReceivedCents, row?.paidYearCents ?? null)
         for (const mo of view.statement.months) {
           const got = api.months.find((m: { month: string }) => m.month === mo.month)
@@ -103,9 +106,9 @@ test('Mietkonto: jeder Betrag wie auf der Seite, in jedem Jahr und Objekt', asyn
           assert.equal(got.baseRentCents + got.prepaymentCents + got.heatingPrepaymentCents + got.flatRateCents + got.parkingRentCents, got.expectedCents)
           assert.equal(sum(got.payments), got.paidCents + got.paidLaterCents)
         }
-        assert.deepEqual(api.payments.map((p: Payment) => [p.id, p.amountCents]).sort(), payments.filter((p) => p.tenancyId === id && p.date.startsWith(String(year))).map((p) => [p.id, p.amountCents]).sort())
+        assert.deepEqual(api.payments.map((p: { id: string, receivedCents: number }) => [p.id, p.receivedCents]).sort(), payments.filter((p) => p.tenancyId === id && p.date.startsWith(String(year))).map((p) => [p.id, p.amountCents]).sort())
         const own = [...settlements.claims.filter((c) => c.tenancyId === id).map((c) => [c.dueCents, c.openCents]), ...claims.claims.filter((c) => c.tenancyId === id).map((c) => [c.amountCents, c.openCents])]
-        assert.deepEqual(api.claims.map((c: { amountCents: number, openCents: number }) => [c.amountCents, c.openCents]), own)
+        assert.deepEqual(api.claims.map((c: { tenantOwesCents: number, tenantStillOwesCents: number }) => [c.tenantOwesCents, c.tenantStillOwesCents]), own)
       }
     }
   }
@@ -122,7 +125,7 @@ test('Raten: Stand je Vereinbarung wie auf der Seite', async () => {
   assert.equal(plans.length, 2)
   for (const v of views) {
     const p = plans.find((x: { id: string }) => x.id === v.id)
-    assert.deepEqual([p.totalCents, p.paidCents, p.openCents, p.overdueCents, p.accelerationSince], [v.totalCents, v.paidCents, v.openCents, v.overdueCents, v.lapsedOn ?? null])
+    assert.deepEqual([p.totalCents, p.paidCents, p.openCents, p.dueCents, p.accelerationSince], [v.totalCents, v.paidCents, v.openCents, v.overdueCents, v.lapsedOn ?? null])
     assert.deepEqual(p.rates.map((r: { state: string }) => r.state), v.rates.map((r) => r.state))
     assert.equal(p.rates.reduce((a: number, r: { openCents: number }) => a + r.openCents, 0), v.openCents)
   }
@@ -132,14 +135,14 @@ test('Kautionen: vereinbart, eingegangen, offen, abgerechnet', async () => {
   const { deposits } = await answer(`/properties/${b.first.id}/deposits`)
   const of = (id: string) => deposits.find((d: { tenancyId: string }) => d.tenancyId === id)
   const gone = of(b.gone)
-  assert.deepEqual([gone.receivedCents, gone.interestCents, gone.appliedCents, gone.refundedCents, gone.balanceCents, gone.missingCents, gone.unsettledAfterMoveOut], [240000, 1500, 4000, 100000, 137500, 0, true])
+  assert.deepEqual([gone.receivedCents, gone.interestCents, gone.appliedCents, gone.refundedCents, gone.heldCents, gone.missingCents, gone.unsettledAfterMoveOut], [240000, 1500, 4000, 100000, 137500, 0, true])
   const stored = (await s.api<DepositEntry[]>(`/api/deposit-entries?property=${b.first.id}`)).filter((e) => e.tenancyId === b.gone)
   assert.deepEqual(gone.entries.map((e: DepositEntry) => [e.id, e.amountCents]).sort(), stored.map((e) => [e.id, e.amountCents]).sort())
   const even = of(b.even)
-  assert.deepEqual([even.status, even.missingCents, even.overdueCents, even.unsettledAfterMoveOut], ['teilweise', 60000, 60000, false])
+  assert.deepEqual([even.status, even.missingCents, even.dueCents, even.unsettledAfterMoveOut], ['teilweise', 60000, 60000, false])
   // Ohne Buchung ist kein Betrag bekannt, die Raten stehen trotzdem offen
   const late = of(b.late)
-  assert.deepEqual([late.agreedCents, late.fromEntries, late.balanceCents, late.missingCents, late.overdueCents], [240000, false, null, null, 240000])
+  assert.deepEqual([late.agreedCents, late.fromEntries, late.heldCents, late.missingCents, late.dueCents], [240000, false, null, null, 240000])
   assert.equal(of(b.flat), undefined)
 })
 
@@ -177,5 +180,83 @@ test('Fehlt ein Einzug, nennt die Antwort weder Mieter noch Wohnung', async () =
     assert.doesNotMatch(res.text, /Rosa|Wohnung/)
   } finally {
     await own.stop()
+  }
+})
+
+const post = <T>(x: Server, url: string, body: unknown) => x.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
+const read = async (x: Server, path: string) => {
+  const res = await call(x, (await createKey(x, { name: path.slice(-40) })).key, path)
+  assert.equal(res.status, 200, res.text)
+  return res.body
+}
+
+// Wie #790 in api-offene-posten.test.ts: Eine nachgezahlte Vorauszahlung wird zum Guthaben, die Miete vom März fehlt dafür
+test('Guthaben, das sich mit dem Rückstand ausgleicht: beide Beträge stehen ungekürzt da, der Ausgleich daneben', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (x) => {
+  const property = (await x.api<Property[]>('/api/properties'))[0]?.id ?? assert.fail('ohne Objekt')
+  const unit = await post<Unit>(x, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+  const t = await post<Tenancy>(x, '/api/tenancies', { unitId: unit.id, tenantName: 'Erika Muster', persons: 1, start: '2025-01-01', end: null, prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: { '2025-01': 165000 }, baseRents: [{ from: '2025-01', monthlyCents: 70000 }] })
+  const rent = (date: string, designatedMonth: string) => post(x, '/api/payments', { tenancyId: t.id, date, amountCents: 85000, designatedMonth })
+  for (let m = 1; m <= 11; m++) await rent(`2025-${String(m).padStart(2, '0')}-03`, `2025-${String(m).padStart(2, '0')}`)
+  await post(x, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 200000, key: 'area' })
+  await post(x, '/api/settlement/2025/close', { sentAt: '2026-02-20' })
+  for (const [date, month] of [['2026-01-03', '2026-01'], ['2026-02-03', '2026-02'], ['2026-03-03', '2025-12'], ['2026-04-03', '2026-04'], ['2026-05-04', '2026-05']] as const) await rent(date, month)
+  await post(x, '/api/payments', { tenancyId: t.id, date: '2026-02-25', amountCents: 35000, kind: 'settlement' })
+  const [a] = (await read(x, `/properties/${property}/open-items`)).accounts
+  const [c] = a.claims
+  assert.deepEqual([c.tenantOwesCents, c.laterPrepaymentCents, c.tenantStillOwesCents, c.arrearsOffsetCents], [35000, 15000, -15000, 15000])
+  assert.deepEqual([a.rent.arrearsCents, a.rent.arrearsOffsetCents, a.dueCents, a.creditCents], [85000, 15000, 85000, 15000])
+}))
+
+test('Umsatzsteuer: Miete, Forderung und Abrechnung stehen brutto da, die Steuer daneben', () => withEnv({ NKA_TEST_TODAY: '2026-02-20' }, async (x) => {
+  const property = (await x.api<Property[]>('/api/properties'))[0]?.id ?? assert.fail('ohne Objekt')
+  await x.api('/api/settings', { method: 'PUT', body: JSON.stringify({ vatStatus: [{ from: '2025-01-01', status: 'regular' }] }) })
+  const shop = await post<Unit>(x, '/api/units', { name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' })
+  const t = await post<Tenancy>(x, '/api/tenancies', {
+    unitId: shop.id, tenantName: 'Laden Muster', persons: 1, start: '2025-01-01', end: null, prepayments: [{ from: '2025-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 100000 }],
+    vat: [{ from: '2025-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }], vatEnteredNet: true,
+  })
+  for (let m = 1; m <= 12; m++) await post(x, '/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 142800, designatedMonth: `2025-${String(m).padStart(2, '0')}` })
+  const year = await read(x, `/properties/${property}/tenancies/${t.id}/rent-account/2025`)
+  const [first] = year.months
+  assert.deepEqual([first.expectedCents, first.baseRentCents, first.prepaymentCents, first.expectedVatCents, first.status], [142800, 119000, 23800, 22800, 'paid'])
+  assert.equal(year.tenantOwesAtYearEndCents, 0)
+  const now = await read(x, `/properties/${property}/open-items`)
+  assert.equal(now.dueCents, 285600, 'Januar und Februar brutto')
+  await post(x, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 300000, key: 'area', inputVatCents: 0 })
+  const st = (await read(x, `/properties/${property}/settlements/2025-01`)).statements[0]
+  assert.deepEqual([st.costsCents, st.prepaymentCents, st.tenantOwesCents], [357000, 285600, 71400])
+}))
+
+test('Getrennte Heizkosten: eigene Forderung mit ihrer Heizperiode, derselbe Betrag wie in der Heizkostenabrechnung', async () => {
+  const x = await startFixture('0.28.0+heizung', { NKA_TEST_TODAY: '2026-12-05' })
+  try {
+    const { key: k } = await createKey(x)
+    let heating = 0
+    let settlements = 0
+    for (const p of (await call(x, k, '/properties')).body.properties) {
+      const internal = await x.api<SettlementClaims>(`/api/settlement-claims?property=${p.id}`)
+      const owed = new Map<string, number>()
+      for (const year of [2023, 2024, 2025, 2026]) {
+        const operating = (await call(x, k, `/properties/${p.id}/settlements/${year}-01`)).body
+        if (operating.closed) for (const st of operating.statements) owed.set(`${st.tenancyId}|${operating.period.key}|null`, st.tenantOwesCents)
+        for (const h of (await call(x, k, `/properties/${p.id}/heating-settlements/${year}-01`)).body.settlements) {
+          if (h.closed) for (const st of h.statements) owed.set(`${st.tenancyId}|null|${h.heatingPeriod.key}`, st.tenantOwesCents)
+        }
+      }
+      for (const t of (await call(x, k, `/properties/${p.id}/tenancies`)).body.tenancies) {
+        const { claims } = (await call(x, k, `/properties/${p.id}/tenancies/${t.id}/rent-account/2025`)).body
+        const own = internal.claims.filter((c) => c.tenancyId === t.id)
+        assert.deepEqual(claims.map((c: any) => [c.tenantOwesCents, c.tenantStillOwesCents]), own.map((c) => [c.dueCents, c.openCents]))
+        for (const c of claims) {
+          assert.equal(c.kind === 'heatingSettlement', c.heatingPeriodKey !== null)
+          assert.equal(c.tenantOwesCents, owed.get(`${t.id}|${c.periodKey}|${c.heatingPeriodKey}`), `${c.kind} ${c.periodKey ?? c.heatingPeriodKey}`)
+          if (c.tenantOwesCents === 0) continue
+          if (c.kind === 'heatingSettlement') heating++; else settlements++
+        }
+      }
+    }
+    assert.ok(heating > 0 && settlements > 0, `${heating} und ${settlements}`)
+  } finally {
+    await x.stop()
   }
 })

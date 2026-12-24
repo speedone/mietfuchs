@@ -74,13 +74,13 @@ function titleOf(i: UpcomingDeadline): string {
 }
 
 const NONE = {
-  latestDate: null, guidelineOnly: false, stage: null, period: null, heatingPeriod: null, heatingPlantId: null, meterId: null, dutyRank: null, norm: null,
-  effectiveFrom: null, newRentCents: null, openCents: null, count: null,
+  latestDate: null, guidelineOnly: false, stage: null, periodKey: null, heatingPeriodKey: null, heatingPlantId: null, meterId: null, dutyRank: null, norm: null,
+  effectiveFrom: null, newRentCents: null, openCents: null, heldCents: null, count: null,
 }
 // Zeitraum des Objekts und, bei einer getrennten Heizkostenabrechnung, `Anlage|Heizperiode`
 function periodsOf(i: { period: string, heating?: string }) {
   const cut = i.heating?.lastIndexOf('|') ?? -1
-  return { period: i.period, heatingPlantId: i.heating?.slice(0, cut) ?? null, heatingPeriod: i.heating?.slice(cut + 1) ?? null }
+  return { periodKey: i.period, heatingPlantId: i.heating?.slice(0, cut) ?? null, heatingPeriodKey: i.heating?.slice(cut + 1) ?? null }
 }
 // `all`: Der Zugang umfasst alle Objekte
 function detailsOf(i: UpcomingDeadline, all: boolean) {
@@ -88,7 +88,7 @@ function detailsOf(i: UpcomingDeadline, all: boolean) {
     case 'settlement': return { ...NONE, ...periodsOf(i), guidelineOnly: i.nonResidential === true, stage: i.missing ? 'partlySent' as const : i.closed ? 'notSent' as const : 'notClosed' as const, tenantNames: i.missing }
     case 'objection': return { ...NONE, ...periodsOf(i), guidelineOnly: i.nonResidential === true, tenantNames: i.tenants }
     case 'openObjection': return { ...NONE, ...periodsOf(i), stage: i.late ? 'receivedLate' as const : 'received' as const }
-    case 'deposit': return { ...NONE, openCents: i.balanceCents, stage: i.acquirer ? 'settleOrHandOver' as const : 'settle' as const }
+    case 'deposit': return { ...NONE, heldCents: i.balanceCents, stage: i.acquirer ? 'settleOrHandOver' as const : 'settle' as const }
     case 'calibration': return { ...NONE, meterId: i.meterId, subject: i.meterName }
     case 'loanFixedRate': return { ...NONE, subject: all || i.propertyIds.length === 1 ? i.label : undefined }
     case 'rentStep': return { ...NONE, newRentCents: i.cents }
@@ -99,7 +99,7 @@ function detailsOf(i: UpcomingDeadline, all: boolean) {
     case 'requestsOpen': return { ...NONE, count: i.count }
     case 'custom': return { ...NONE, subject: all || !i.allProperties ? i.title : undefined }
     // Mit `plantId` ist `period` die Heizperiode
-    case 'invoiceDue': return i.plantId === undefined ? { ...NONE, period: i.period } : { ...NONE, heatingPeriod: i.period, heatingPlantId: i.plantId }
+    case 'invoiceDue': return i.plantId === undefined ? { ...NONE, periodKey: i.period } : { ...NONE, heatingPeriodKey: i.period, heatingPlantId: i.plantId }
     case 'claimLimitation': return { ...NONE, openCents: i.openCents, subject: i.label }
     case 'installment': return { ...NONE, openCents: i.openCents, latestDate: i.lastDay ?? null, stage: i.lapsedOn !== undefined ? 'planLapsed' as const : i.capped ? 'planToCheck' as const : null, subject: i.label }
     case 'depositRate': return { ...NONE, openCents: i.openCents, latestDate: i.expectedBy, stage: i.termination ? 'arrearsThreshold' as const : null }
@@ -124,16 +124,16 @@ const deadlines = action(listDeadlines, async ({ propertyId, days }, caller, sou
       unitId: home?.id ?? null, unitName: home ? unit(home.id, home.name) : null, ...detailsOf(i, caller.properties === 'all'),
     }
   })
-  return { today: found.today, until: found.until, deadlines: list.sort((a, b) => byText(a.date ?? found.today, b.date ?? found.today) || byText(a.id, b.id)) }
+  return { asOf: found.today, until: found.until, deadlines: list.sort((a, b) => byText(a.date ?? found.today, b.date ?? found.today) || byText(a.id, b.id)) }
 })
 
 // ---------- Hinweise ----------
 
 const notices = action(listNotices, async (input, caller, source) => {
   // Der Stand kommt geprüft aus `frozenExportable` (standOf)
-  const { head, settlement: s, notices: list } = await withStarts(() => standOf(input, caller, source))
+  const { head, notices: list } = await withStarts(() => standOf(input, caller, source))
   return {
-    period: head.period, closed: head.closed, draft: head.draft, costsRecorded: s.totalCostsCents !== 0,
+    ...head,
     blocking: head.closed ? 0 : new Set([...blockingErrors(list), ...closeBlocks(list)]).size,
     // Titel aus der Liste von Mietfuchs, nicht aus dem Stand (handlers.ts). Vor #1014 festgeschriebene Hinweise kennen nur `text`.
     notices: list.map((n) => ({
@@ -158,7 +158,7 @@ const vacancy = action(getVacancy, async (input, caller, source) => {
   const states = statesOn(units, own, today)
   const nameOf = naming(caller, 'unit', units.map((u) => u.id))
   return {
-    year, today, running: year === Number(today.slice(0, 4)), counted: report.window, lostRentCents: report.totals.lostRentCents,
+    year, asOf: today, running: year === Number(today.slice(0, 4)), counted: report.window, lostRentCents: report.totals.lostRentCents,
     units: report.units.map((u) => ({
       unitId: u.unitId, unitName: nameOf(u.unitId, u.name), parentUnitId: u.parentId, stateToday: states.get(u.unitId) ?? 'free',
       nextTenancyStart: own.find((t) => t.unitId === u.unitId && t.start > today)?.start ?? null,
@@ -178,10 +178,10 @@ const cashFlow = action(getCashFlow, async ({ propertyId }, caller, source) => {
     years: cashRows([{ name: property.name, years }]).map((r) => {
       const y = byYear.get(r.year)
       const known = y?.ok ? y : undefined
-      const linesOf = <K extends CashLine>(keys: readonly K[]) => keys.flatMap((key) => { const cents = r.lines?.[key] ?? 0; return cents === 0 ? [] : [{ key, label: CASH_LABELS[key], cents }] })
+      const linesOf = <K extends CashLine>(keys: readonly K[]) => keys.flatMap((key) => { const cents = r.lines?.[key] ?? 0; return cents === 0 ? [] : [{ key, label: CASH_LABELS[key], amountCents: cents }] })
       return {
-        year: r.year, available: known !== undefined, running: known?.running === true, incomeCents: r.incomeCents, costsCents: r.costsCents, resultCents: r.flowCents,
-        income: linesOf(INCOME_LINES), costs: linesOf(COST_LINES),
+        year: r.year, available: known !== undefined, running: known?.running === true, incomeCents: r.incomeCents, expensesCents: r.costsCents, resultCents: r.flowCents,
+        income: linesOf(INCOME_LINES), expenses: linesOf(COST_LINES),
         financing: r.withLoans && r.after ? { interestCents: r.after.interestCents, principalCents: r.after.principalCents, extraCents: r.after.extraCents, otherCents: r.after.otherCents, leftCents: r.after.leftCents } : null,
         tenanciesWithoutPayment: known?.withoutPayment ?? 0, rentElsewhere: known?.rentElsewhere === true, includesVat: known?.vat === true,
         hints: caller.properties === 'all' ? r.notes : undefined,

@@ -265,7 +265,6 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
     ['api/handlers.ts', 'await source.settlement(', 'die Antwort der Abrechnungsroute (#1244), dort schon mit openFrozen geöffnet; geprüft wird sie mit frozenExportable'],
     ['api/handlers.ts', 'const { settlement: s } = stand', 'wie oben, das Ergebnis von frozenExportable'],
     ['api/handlers.ts', 'stand.settlement.statements.find(', 'wie oben, das Ergebnis von frozenExportable'],
-    ['api/reports.ts', 'settlement: s, notices: list } = await withStarts(() => standOf(', 'wie oben, das Ergebnis von frozenExportable über standOf'],
   ]
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
   const used = new Set<number>()

@@ -12,7 +12,7 @@ const allocation = AllocationSchema.describe('ob die Kostenart auf Mieter umgele
 const category = z.string().describe('Kostenart; ohne das Recht „Namen und Kontaktdaten“ heißt eine frei benannte „Andere Kostenart“')
 const recordedPeriod = PeriodSchema.describe('Abrechnungszeitraum des Objekts')
 const centsOrNull = (what: string) => z.int().nullable().describe(`${what} in Cent`)
-const running = z.boolean().describe('true: Der Zeitraum läuft noch, es können Kosten fehlen; die Summen sind vorläufig')
+const running = z.boolean().describe('true: Der Zeitraum ist noch nicht zu Ende, es können Kosten fehlen; die Summen sind vorläufig')
 const closed = z.boolean().describe('true: Die Betriebskostenabrechnung ist abgeschlossen. Sie rechnet mit dem Stand beim Abschluss, hier stehen die heute erfassten Kosten')
 
 export const CostSchema = z.object({
@@ -37,7 +37,7 @@ export const CostSchema = z.object({
   issuer: only('names', z.string(), 'Rechnungssteller'),
 }).meta({ id: 'Cost' })
 const totals = {
-  totalCents: centsOrNull('Summe aller erfassten Kosten, auch der nicht umlagefähigen, brutto; null, wenn in diesem Zeitraum nichts erfasst ist,'),
+  totalCostsCents: centsOrNull('Summe aller erfassten Kosten, auch der nicht umlagefähigen, brutto; null, wenn in diesem Zeitraum nichts erfasst ist,'),
   allocableCents: centsOrNull('davon umlagefähige Kostenarten (allocable und commercialOnly), nicht der Anteil der Mieter,'),
   notAllocableCents: centsOrNull('davon nicht umlagefähig'),
   heatingSeparateCents: centsOrNull('davon in einer getrennten Heizkostenabrechnung, in allocableCents enthalten,'),
@@ -81,13 +81,10 @@ export const getCostComparison = describeAction({
 
 // ---------- Getrennte Heizkostenabrechnung ----------
 export const HeatingSettlementSchema = z.object({
-  plantId: id('der Heizanlage'),
-  plantName: only('names', z.string(), 'Bezeichnung der Heizanlage'),
+  heatingPlantId: id('der Heizanlage'),
+  heatingPlantName: only('names', z.string(), 'Bezeichnung der Heizanlage'),
   heatingPeriod: PeriodSchema.describe('die abgerechnete Heizperiode'),
-  closed: stand.closed,
-  running: z.boolean().describe('true: Die Heizperiode läuft noch'),
-  costsRecorded: z.boolean().describe('false: Zu dieser Heizperiode sind keine Kosten erfasst. Ein Guthaben entsteht dann nur aus den Vorauszahlungen und ist kein Ergebnis'),
-  draft: z.boolean().describe('true: Die Zahlen sind vorläufig und nicht zum Versenden: Die Heizperiode läuft noch, es sind keine Kosten erfasst, es fehlen Angaben oder etwas ist falsch'),
+  closed: stand.closed, draft: stand.draft, draftReasons: stand.draftReasons,
   closedAt: z.string().nullable().describe('Zeitpunkt des Abschlusses'),
   deadline: day.describe('Ende der Frist, bis zu der diese Heizkostenabrechnung beim Mieter sein muss'),
   totalCostsCents: cents('Gesamtkosten laut Rechnungen, brutto,'),
@@ -96,7 +93,7 @@ export const HeatingSettlementSchema = z.object({
     prepaymentCents: cents('angerechnete Vorauszahlungen auf die Heizkosten, wie costsCents bei Umsatzsteuer einschließlich Steuer; Pauschalen zählen nicht dazu,'),
     rows: z.array(TenantRowSchema).nullable().describe('Positionen mit Rechenweg; null, solange tenancyId nicht angegeben ist'),
   }).meta({ id: 'HeatingStatement' })),
-  landlord: z.object({ totalCents: cents('Anteil des Vermieters'), rows: z.array(LandlordRowSchema) }),
+  landlord: z.object({ totalShareCents: cents('Anteil des Vermieters'), rows: z.array(LandlordRowSchema) }),
   undistributed,
   withoutSettlement: z.array(z.object({ tenancyId: id('des Mietverhältnisses'), tenantName: z.string(), costModel: CostModelSchema, heatingModel: HeatingModelSchema.nullable().describe('wie die Heizkosten vereinbart sind; null, wenn der Stand es nicht kennt') }))
     .describe('Mietverhältnisse, die keine Heizkostenabrechnung bekommen, etwa weil sie die Heizkosten mit einer Pauschale oder der Miete zahlen; ihr Anteil bleibt beim Vermieter'),
