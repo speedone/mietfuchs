@@ -147,6 +147,43 @@ test('Einwendungsfrist: ein Versanddatum nach heute zählt nicht', () => {
   assert.equal(kinds(upcomingDeadlines(future, '2026-11-20').items, 'objection').length, 0)
 })
 
+// #1234: Liste und Kalender lesen dieselben Einträge; der Kalender blickt nur weiter voraus.
+test('Einwendungsfrist, Invariante: Kalender und Liste sagen dasselbe, je Versanddatum des Objekts und der Heizkostenabrechnung einmal', () => {
+  let seed = 1234
+  const r = (n: number) => { seed = (seed * 48271) % 2147483647; return Math.floor((seed / 2147483647) * n) }
+  const day = (from: string, n: number) => new Date(Date.parse(from) + n * 86400000).toISOString().slice(0, 10)
+  const plant = (id: string, name: string): NonNullable<UpcomingInput['heatingPlants']>[number] =>
+    ({ id, name, periodStartMonth: 5, periodChanges: [], separateSpans: [{ from: '2020-05', until: null }], units: null })
+  const people = [tenancy({ id: 'a', tenantName: 'Adler' }), tenancy({ id: 'b', tenantName: 'Berger' }), tenancy({ id: 'c', tenantName: 'Conrad' })]
+  const settlement = { statements: people.map((t) => ({ tenancyId: t.id, tenantName: t.tenantName })) }
+  let shown = 0
+  for (let n = 0; n < 400; n++) {
+    const today = day('2027-01-01', r(500))
+    const some = () => {
+      const dispatches = people.flatMap((t) => r(3) === 0 ? [{ tenancyId: t.id, ownDate: true, sentAt: r(4) === 0 ? null : day('2026-01-01', r(500)), delivery: null }] : [])
+      return { sentAt: r(4) === 0 ? null : day('2026-01-01', r(500)), settlement, ...(dispatches.length > 0 ? { dispatches } : {}) }
+    }
+    const closed = r(3) === 0 ? [] : [{ period: key('2025-01'), ...some() }]
+    // `fremd` gehört zu einem anderen Objekt
+    const closedHeating = ['h1', 'h2', 'fremd'].flatMap((plantId) => r(4) === 0 ? [] : [{ plantId, period: key('2024-05'), ...some() }])
+    const stock = input({ tenancies: people, closed, closedHeating, heatingPlants: [plant('h1', 'Nord'), plant('h2', 'Süd')] })
+    const wanted = [...closed.map((c) => ({ c, heating: '' })), ...closedHeating.filter((c) => c.plantId !== 'fremd').map((c) => ({ c, heating: `${c.plantId}|2024-05` }))]
+      .flatMap(({ c, heating }) => {
+        const days = people.map((t) => { const own = c.dispatches?.find((d) => d.tenancyId === t.id); return own ? own.sentAt : c.sentAt })
+        return [...new Set(days)].flatMap((d) => d === null || d > today || objectionDeadline(d) < today ? [] : [`${heating}/${d}/${objectionDeadline(d)}`])
+      }).sort()
+    const of = (horizon: number) => upcomingDeadlines(stock, today, horizon).items.flatMap((i) => i.kind === 'objection' ? [i] : [])
+    const text = (list: ReturnType<typeof of>) => list.map((i) => `${i.heating ?? ''}/${i.sentAt}/${i.date}`).sort()
+    const calendar = of(400)
+    assert.deepEqual(text(calendar), wanted, `Fall ${n}, Kalender`)
+    const until = upcomingDeadlines(stock, today).until
+    assert.deepEqual(of(UPCOMING_HORIZON_DAYS), calendar.filter((i) => i.date <= until), `Fall ${n}, Liste`)
+    assert.equal(new Set(calendar.map((i) => calendarUid(i, 'p1'))).size, calendar.length, `Fall ${n}: eigene Kennung je Eintrag`)
+    shown += calendar.filter((i) => i.heating !== undefined).length
+  }
+  assert.ok(shown > 100, String(shown))
+})
+
 // ---------- Kaution nach Auszug ----------
 
 test('Kaution nach Auszug: aus den Buchungen, ohne Frist, mit dem Mietende als Tag', () => {

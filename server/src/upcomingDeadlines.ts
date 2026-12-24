@@ -9,8 +9,9 @@
 //   erfasst ist (Kosten oder ein Abschluss) und er vor höchstens drei Jahren endete; ältere Zeiträume ohne Daten
 //   stammen meist aus der Zeit vor Mietfuchs und wären Lärm. Ohne Verschiebung nach § 193 BGB (früher ist sicher).
 //   Ebenso je getrennt abgerechneter Heizperiode (`unsentHeatingSettlements`, #1233).
-// - **Einwendungsfrist** des Mieters (§ 556 Abs. 3 Satz 5 BGB, `objectionDeadline`) je versendeter Abrechnung, nur
-//   solange sie läuft und wenn sie im Fenster endet; eine Information, keine Aufgabe.
+// - **Einwendungsfrist** des Mieters (§ 556 Abs. 3 Satz 5 BGB, `objectionDeadline`) je versendeter Abrechnung,
+//   auch der getrennten Heizkostenabrechnung (#1234), nur solange sie läuft und wenn sie im Fenster endet; eine
+//   Information, keine Aufgabe.
 // - **Kaution nach Auszug** (`depositsAfterMoveOut`, #228) ohne Fenster, solange laut den Buchungen Geld beim Vermieter
 //   liegt. Eine feste Frist gibt es nicht (§ 551 BGB); `date` ist das Mietende. Bei einem Ende am oder nach dem Übergang
 //   eines verkauften oder übertragenen Objekts mit Kennzeichen `acquirer` (`depositMayPassToAcquirer`, #802): abrechnen,
@@ -227,9 +228,16 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
     }
   }
 
-  // Einwendungsfrist, je Versanddatum (#699): Sie läuft für jeden Mieter ab seinem Zugang.
-  for (const c of input.closed) {
-    const p = periodOfKey(input.rules, c.period)
+  // Einwendungsfrist, je Versanddatum (#699): Sie läuft für jeden Mieter ab seinem Zugang. Ebenso für jede getrennte
+  // Heizkostenabrechnung (#1234); `closedHeating` enthält auch die anderer Objekte.
+  const plants = input.heatingPlants ?? []
+  const settled = [
+    ...input.closed.map((c) => ({ c, rules: input.rules, id: `objection:${c.period}`, plant: null })),
+    ...(input.closedHeating ?? []).flatMap((c) => plants.filter((x) => x.id === c.plantId)
+      .map((plant) => ({ c, rules: plantRules(plant, input.rules), id: `objection:heating:${plant.id}:${c.period}`, plant }))),
+  ]
+  for (const { c, rules, id, plant } of settled) {
+    const p = periodOfKey(rules, c.period)
     if (!p) continue
     const { groups, partly } = dispatchOf(c)
     for (const g of groups) {
@@ -238,11 +246,14 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       if (compareText(end, today) < 0 || compareText(end, until) > 0) continue
       // Ging sie an alle am selben Tag hinaus, bleibt der Eintrag, wie er war; sonst nennt jeder seine Mieter.
       const apart = groups.length > 1 || partly
-      const ids = new Set(g.tenants.map((t) => t.tenancyId))
-      const inPeriod = input.tenancies.filter((t) => (!apart || ids.has(t.id)) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
+      // Die Heizkostenabrechnung bekommt nicht jeder: Dort zählen immer die Mieter des eingefrorenen Stands.
+      const named = apart ? g.tenants : plant ? frozenTenantsOf(c) : []
+      const ids = new Set(named.map((t) => t.tenancyId))
+      const inPeriod = input.tenancies.filter((t) => (ids.size === 0 || ids.has(t.id)) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
       const nonResidential = inPeriod.length > 0 && allNonResidential(input.units, inPeriod, p.to)
       items.push({
-        kind: 'objection', id: g.sentAt === c.sentAt || !apart ? `objection:${c.period}` : `objection:${c.period}:${g.sentAt}`, date: end, period: c.period, label: periodLabel(p), sentAt: g.sentAt,
+        kind: 'objection', id: g.sentAt === c.sentAt || !apart ? id : `${id}:${g.sentAt}`, date: end, sentAt: g.sentAt,
+        ...(plant ? { period: periodContaining(input.rules, p.to).key, label: heatingLabel(plants, plant, p), heating: `${plant.id}|${c.period}` } : { period: c.period, label: periodLabel(p) }),
         ...(nonResidential ? { nonResidential: true } : {}), ...(apart ? { tenants: g.tenants.map((t) => t.tenantName) } : {}),
       })
     }
@@ -490,6 +501,10 @@ function recipientsOf(input: Pick<UpcomingInput, 'tenancies'>, closed: UpcomingI
   return frozen.length > 0 ? frozen.map((m) => input.tenancies.find((t) => t.id === m.tenancyId)) : live()
 }
 
+// Eine Heizperiode, bei mehreren Anlagen mit dem Namen der ihren
+const heatingLabel = (plants: readonly UpcomingPlant[], plant: UpcomingPlant, h: BillingPeriod): string =>
+  plants.length > 1 ? `${periodLabel(h)} (${plant.name.trim() || `Heizanlage ${plants.indexOf(plant) + 1}`})` : periodLabel(h)
+
 // Frist der getrennten Heizkostenabrechnungen, die noch nicht an alle Mieter versandt sind (#1233), je Anlage und Heizperiode
 // ein Eintrag, nach denselben Regeln wie die Abrechnung des Objekts oben. „Was offen bleibt“ beim Archivieren fragt ohne
 // Fenster (#1230); `to` ist das Ende der Heizperiode. `options.running`: auch die laufende (Kalender).
@@ -499,7 +514,7 @@ export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: 
   const first = input.tenancies.map((t) => t.start).sort(compareText)[0]
   if (first === undefined || compareText(first, today) >= 0) return []
   const lookback = shiftMonths(today, -SETTLEMENT_LOOKBACK_MONTHS)
-  return plants.flatMap((plant, index) => {
+  return plants.flatMap((plant) => {
     return periodsBetween(plantRules(plant, input.rules), first, today).flatMap((h) => {
       if ((compareText(h.to, today) >= 0 && !options.running) || !settledSeparately(plant, input.rules, h) || endsWithTransfer(h.from, input.archivedOn)) return []
       const closed = (input.closedHeating ?? []).find((c) => c.plantId === plant.id && c.period === h.key)
@@ -516,7 +531,7 @@ export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: 
         to: h.to,
         item: {
           kind: 'settlement' as const, id: `settlement:heating:${plant.id}:${h.key}`, date: deadline, period: periodContaining(input.rules, h.to).key,
-          label: plants.length > 1 ? `${periodLabel(h)} (${plant.name.trim() || `Heizanlage ${index + 1}`})` : periodLabel(h), closed: closed !== undefined, heating: `${plant.id}|${h.key}`,
+          label: heatingLabel(plants, plant, h), closed: closed !== undefined, heating: `${plant.id}|${h.key}`,
           ...(nonResidential ? { nonResidential: true as const } : {}), ...(sent?.partly ? { missing: sent.missing.map((t) => t.tenantName) } : {}),
         },
       }]
