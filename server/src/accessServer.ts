@@ -13,6 +13,7 @@ import {
   channelOf, expectedProofs, pairingConfirmation, type Channel, type AccessFile, type AccessMode, type AccessState, type AttemptKind, type AuthSetting, type Device, type EnvPassword, type Stage,
 } from './access.ts'
 import type { ProxyTrust } from './trustProxy.ts'
+import { carriesKey } from './api/keys.ts'
 import { routePath } from './routePath.ts'
 import { DEFAULT_IDLE_MINUTES, idleLabel, idleMinutesOf, isIdleMinutes, type IdleMinutes } from '../../shared/sessionIdle.ts'
 
@@ -386,6 +387,7 @@ export function createAccess(options: AccessOptions) {
       host: header(req, 'host'),
       forwardedHost: header(req, 'x-forwarded-host'),
       allowedHosts,
+      carriesKey: carriesKey(header(req, 'authorization')),
     })
     if (!decision.pass) {
       req.resume()
@@ -491,6 +493,12 @@ export function createAccess(options: AccessOptions) {
   // Darf diese Anfrage das Passwort ändern oder die Anmeldung ausschalten? Mit Sitzung, oder wo die Anmeldung für sie
   // gar nicht gilt (lokal ohne Proxy); das bisherige Passwort braucht sie trotzdem.
   const mayManage = (req: Request): boolean => signedIn(req) || !gateActive(state, proxyHeadersPresent(req.headers))
+
+  // Zugänge für andere Programme (#1244) verwaltet nur, wer sich angemeldet hat, oder, wo keine Anmeldung gilt, wer am
+  // Rechner selbst sitzt: Ein Schlüssel überlebt das spätere Festlegen eines Passworts, und ein Gerät im Heimnetz schüfe
+  // sich ohne Passwort sonst einen bleibenden Zugang. Mit NKA_AUTH=off schützt der Betreiber selbst (Proxy davor).
+  const mayManageKeys = (req: Request): boolean =>
+    signedIn(req) || state.setting === 'off' || (!gateActive(state, proxyHeadersPresent(req.headers)) && fromThisComputer(req.socket.remoteAddress, req.headers))
 
   const sessionPart = (req: Request): { session?: { endsInMs: number, idleMs: number } } => {
     const left = gateActive(state, proxyHeadersPresent(req.headers)) ? sessionEndsIn(req) : null
@@ -838,6 +846,7 @@ export function createAccess(options: AccessOptions) {
     browserUrl,
     middleware,
     install,
+    mayManageKeys,
     startLines: (): readonly string[] => startLines,
     applyEnvPassword,
     // Das Zertifikat entsteht oft erst nach dem Bau (index.ts); ab dann lässt sich koppeln

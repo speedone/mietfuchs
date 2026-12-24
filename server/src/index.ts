@@ -106,6 +106,8 @@ import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
 import { costPerAreaFilename } from '../../shared/costPerArea.ts'
 import { storedClaimDesignation, takesPayment } from '../../shared/claims.ts'
 import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRentElsewhere } from './db/rentElsewhere.ts'
+import { createAccessKeys } from './api/keysServer.ts'
+import { apiRouter } from './api/routes.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
@@ -340,6 +342,17 @@ const ACCESS = createAccess({
   tls: null,
 })
 app.use(ACCESS.middleware)
+// Schnittstelle für andere Programme (#1244): die Tür unmittelbar nach der Anmeldung, damit jeder Weg nach /api/v1 durch sie
+// führt und kein ungeprüfter Rumpf gelesen wird
+const ACCESS_KEYS = createAccessKeys({
+  dataDir: DATA_DIR,
+  today: () => today(),
+  mayManage: ACCESS.mayManageKeys,
+  atThisComputer: (req) => !IN_WINDOW || fromThisComputer(req),
+  movedAway: () => (MOVED_AWAY ?? readMovedMarker(DATA_DIR)) !== null,
+  propertyIds: async () => (await readData(readProperties)).map((p) => p.id),
+})
+app.use('/api/v1', ACCESS_KEYS.door)
 ACCESS.install(app)
 // Ein umgezogener Datenordner (#517, Vermerk `umgezogen.json`): ansehen ja, ändern nein. Jede Anfrage, die etwas
 // ändern könnte, bekommt den Satz mit dem neuen Ort; nur Beenden und die Frage nach Updates bleiben.
@@ -3317,15 +3330,14 @@ app.put('/api/properties/:id/period', async (req, res) => {
 // ---------- Abrechnung ----------
 
 // Liefert die abgeschlossene (eingefrorene) Abrechnung, falls vorhanden - sonst live berechnet.
-app.get('/api/settlement/:period', async (req, res) => {
-  const { closed, stock, property, period } = await readData(async (db) => {
-    const property = await propertyOf(db, req)
-    const period = await periodOf(db, req, property)
+// Eine Funktion für die Route der Oberfläche und die Schnittstelle (#1244): Beide zeigen dieselben Zahlen.
+async function settlementAnswer(property: string, period: BillingPeriod): Promise<Record<string, unknown>> {
+  const { closed, stock } = await readData(async (db) => {
     // Der Abschluss aus dem gemerkten Bestand (#651, #700): `findClosedSettlement` läse je Anfrage jede eingefrorene
     // Abrechnung der Installation samt JSON.
     const stock = await readStock(db)
     const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
-    return { property, period, closed: allClosed.find((c) => c.propertyId === property && c.period === period.key), stock }
+    return { closed: allClosed.find((c) => c.propertyId === property && c.period === period.key), stock }
   })
   // Zeitraum und Frist (#208) stehen in jeder Antwort, auch bei einer vorher abgeschlossenen
   // Abrechnung, die sie noch nicht kennt: Die Oberfläche rechnet die Frist nicht mehr selbst.
@@ -3350,7 +3362,7 @@ app.get('/api/settlement/:period', async (req, res) => {
     const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
     const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true, letters: frozenLettersOf(stand) }) : []
-    return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending })
+    return { selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending }
   }
   const day = today()
   const computed = settlementOf(stock, property, period, day)
@@ -3363,8 +3375,19 @@ app.get('/api/settlement/:period', async (req, res) => {
   // #1013, Durchsicht D-S3: wo die Aufrechnung heute möglich wäre (Guthaben, geführtes Mietkonto, offene Grundmiete)
   // #651: gemerkt am Ausschnitt des Objekts (propertyMemo.ts), mit demselben Tag wie die Abrechnung oben (Durchsicht).
   const offsetOpen = await readData(async (db) => offsetOpenOfStock(stock, property, period, day, new Set(await offsetPaymentsOf(db, letterDoc(period.key, { propertyId: property })))))
-  res.json({ ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending, offsetOpen })
+  return { ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending, offsetOpen }
+}
+app.get('/api/settlement/:period', async (req, res) => {
+  const { property, period } = await readData(async (db) => {
+    const property = await propertyOf(db, req)
+    return { property, period: await periodOf(db, req, property) }
+  })
+  res.json(await settlementAnswer(property, period))
 })
+
+// Die Schnittstelle für andere Programme (#1244): Routen und Prüfungen in api/routes.ts, der Schlüssel in api/keysServer.ts
+ACCESS_KEYS.install(app)
+app.use('/api/v1', apiRouter({ source: { stock: () => readData(readStock), settlement: settlementAnswer, today }, callerOf: ACCESS_KEYS.callerOf, version: APP_VERSION }))
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
 // auch gedruckt werden; bei abgeschlossener Abrechnung der eingefrorene Stand. Aufbau in settlementExport.ts.
