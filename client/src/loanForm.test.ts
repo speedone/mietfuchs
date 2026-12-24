@@ -127,6 +127,7 @@ describe('Durchsicht Schritt 3', () => {
     const loan = loanOf({ years: [year] })
     expect(amountChangeOf(raised, loanOf())).toBeNull()
     expect(amountChangeOf(raised, loan)).toBe('raised')
+    expect(amountChangeOf(raised, loanOf({ repayments: [{ id: 'r', kind: 'extra', date: '2024-05-01', amountCents: 1, newLoanId: null }] }))).toBe('raised')
     expect(amountChangeOf({ amount: '200.000' }, loan)).toBe('lowered')
     expect(amountChangeOf({ amount: '300.000' }, loan)).toBeNull()
     expect(amountChangeOf(raised, loanOf({ years: [year], amountCents: null }))).toBeNull()
@@ -138,6 +139,20 @@ describe('Durchsicht Schritt 3', () => {
     const form = { ...loanToForm(loan), amount: '350.000', note: 'neu', amountChange: 'raised' as const }
     expect(loanBody(form, loan)).toMatchObject({ body: { amountCents: 30_000_000, note: 'neu', splits: loan.splits } })
     expect(loanBody(topUpForm(form, loan, 'a'), null)).toMatchObject({ body: { label: 'Kauf (Aufstockung)', lender: 'Beispielbank', amountCents: 5_000_000, splits: loan.splits } })
+  })
+  test('Aufstockung: zu hohe Teile messen sich am bisherigen Betrag, und die Meldung nennt ihn', () => {
+    const loan = { ...shared, years: [year] }
+    const total = loan.amountCents ?? 0
+    const form = { ...loanToForm(loan), amount: String(total / 100 + 50_000), amountChange: 'raised' as const }
+    const r = loanBody(setPart(form, 0, 0, { amount: String(total / 100 + 10_000) }), loan)
+    expect(r).toMatchObject({ problems: [{ field: 'splits' }] })
+    expect('problems' in r && r.problems[0]?.text).toContain(`Hier gilt der bisherige Betrag von ${fmtEuro(total)}`)
+  })
+  test('Karte nach einer Ablösung: der Tag steht neben der alten Restschuld, bei einer späteren Restschuld nicht', () => {
+    const payoff = { id: 'r', kind: 'payoff' as const, date: '2026-06-30', amountCents: 1, newLoanId: null }
+    expect(loanSummary(loanOf({ years: [year], repayments: [payoff] }), 'a', TODAY).paidOffOn).toBe('30.06.2026')
+    expect(loanSummary(loanOf({ years: [year] }), 'a', TODAY).paidOffOn).toBeNull()
+    expect(loanSummary(loanOf({ years: [year], repayments: [{ ...payoff, date: '2025-06-30' }] }), 'a', TODAY).paidOffOn).toBeNull()
   })
   test('Hinweise nennen auffällige Werte und sperren nichts', () => {
     expect(amountHint({ amount: '300' })).toMatch(/Fehlen Nullen/)

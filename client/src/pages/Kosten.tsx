@@ -585,8 +585,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const sumText = form ? customSharesSumText(form, units) : ''
 
   // Bereits hochgeladene Belege (für die nachträgliche Zuordnung zu einer Position)
-  // Die Jahresauszüge der Darlehen, an denen das Objekt beteiligt ist (#1148), der des gewählten Jahres zuerst
-  const loanFiles = useMemo(() => (uploads ?? []).flatMap((u) => loanStatements(u, propertyId ?? '').map((l) => ({ file: u.file, year: l.year ?? 0, label: statementName(l) })))
+  // Jahresauszüge und Dokumente der Darlehen, an denen das Objekt beteiligt ist (#1148), der des gewählten Jahres zuerst
+  const loanFiles = useMemo(() => (uploads ?? []).flatMap((u) => loanStatements(u, propertyId ?? '').map((l) => ({ file: u.file, year: l.year ?? 0, label: statementName(u, l) })))
     .sort((a, b) => Number(b.year === year) - Number(a.year === year) || b.year - a.year), [uploads, propertyId, year])
   const knownFiles = useMemo(() => {
     const m = new Map<string, string>()
