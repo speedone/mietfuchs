@@ -29,7 +29,7 @@ export default function ContractorField({ label, value, onChange, hint, id, erro
         <input value={value} list={listId} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
       </Field>
       <datalist id={listId}>{contractorOptions(list).map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
-      {known && contactParts(known).length > 0 && <p className="muted m-0">{known.contactPerson && `${known.contactPerson} · `}<ContractorContact contractor={known} /></p>}
+      {known && (known.contactPerson || contactParts(known).length > 0) && <p className="muted m-0">{known.contactPerson}{known.contactPerson && contactParts(known).length > 0 && ' · '}<ContractorContact contractor={known} /></p>}
     </>
   )
 }

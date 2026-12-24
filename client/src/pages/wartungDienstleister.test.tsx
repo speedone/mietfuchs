@@ -5,13 +5,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
 import type { Contractor, Damage } from '../../../shared/types.ts'
-import type { Unit } from '../types'
+import type { Settings, Unit } from '../types'
 import Wartung from './Wartung'
 
 const units = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participates: true }] as Unit[]
 const C: Contractor = { id: 'c1', name: 'Sanitär Muster', trade: 'Sanitär', contactPerson: 'Frau Rohr', address: null, phone: '01234 5678', emergencyPhone: null, email: null, customerNumber: null, note: null }
 const damage: Damage = { id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: null, title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', contractor: 'Sanitär Muster' }
-let list: { contractors: Contractor[]; suggestions: string[] }
+let list: { contractors: Contractor[]; suggestions: string[]; vendors?: string[] }
 let sent: { url: string; method: string; body: unknown }[]
 beforeEach(() => {
   sent = []
@@ -22,6 +22,11 @@ beforeEach(() => {
     if (method !== 'GET') { const body = JSON.parse(String(init?.body ?? 'null')); sent.push({ url, method, body }); return json({ ...C, ...body, id: 'neu' }) }
     if (url.startsWith('/api/contractors')) return json(list)
     if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [] })
+    if (url.startsWith('/api/works?') || url === '/api/works') return json([{ id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-12-02', contractor: null, byCommunity: false, description: 'Siphon', note: null, damageId: null, costItemIds: ['k1'], dutyEquipmentIds: [] }])
+    if (url.startsWith('/api/costItems')) return json([{ id: 'k1', propertyId: 'p1', period: '2026-01', category: 'Nicht umlagefähig', description: 'Siphon', amountCents: 9000, key: 'area', vendor: 'Rohr GmbH' }])
+    if (url.startsWith('/api/documents?work=w1')) return json([{ id: 'd1', title: 'Brief an Rohr GmbH: Mangel', date: '2026-12-03', kind: 'schreiben', file: null, generatedRef: 'schreiben:w1:x#brief', propertyId: 'p1', tenancyId: null, workId: 'w1' }])
+    if (url === '/api/documents/d1/letter') return json({ head: { sender: 'Petra', senderAddress: '', returnLine: '', recipient: ['Rohr GmbH'], info: [] }, subject: 'Mangel', salutation: 'Guten Tag,', body: 'undicht.', greeting: 'Gruß', signature: 'Petra' })
+    if (url.startsWith('/api/letter-design')) return json({ global: { logo: null, paper: null }, own: null })
     if (url.startsWith('/api/damages')) return json([damage])
     return json([])
   })
@@ -75,4 +80,28 @@ test('#901 an der Meldung: freie Eingabe mit Kontakt; die Arbeit daraus übernim
   fireEvent.click(within(d).getByRole('button', { name: /Arbeit anlegen/ }))
   const w = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect((within(w).getByRole('combobox', { name: 'Ausgeführt von' }) as HTMLInputElement).value).toBe('Sanitär Muster')
+})
+
+test('#901 der Reiter lädt beim Öffnen neu; Namen nur aus Rechnungen stehen eingeklappt', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  await screen.findByRole('tab', { name: 'Dienstleister' })
+  await waitFor(() => expect(document.body.textContent).toContain('Stadtwerke'))
+  list = { contractors: [C], suggestions: ['Neue Firma'], vendors: ['Versicherung'] }
+  fireEvent.click(screen.getByRole('tab', { name: 'Dienstleister' }))
+  await screen.findByRole('button', { name: /Übernehmen: Neue Firma/ })
+  expect(screen.getByText('Nur aus Rechnungen (1)').closest('details')?.open).toBe(false)
+})
+
+test('#1228 an der Arbeit: Brief an den Rechnungssteller, wenn niemand eingetragen ist; der abgelegte Brief lässt sich dort öffnen', async () => {
+  const settings = { landlordName: 'Petra', landlordAddress: '', landlordContact: '', iban: '', paymentDeadlineDays: 30 } as unknown as Settings
+  render(<UIProvider><Wartung units={units} tenancies={[]} settings={settings} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
+  fireEvent.click((await screen.findAllByRole('button', { name: /Bearbeiten: Reparatur am 02.12.2026/ }))[0] as HTMLElement)
+  const d = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
+  fireEvent.click(await within(d).findByRole('button', { name: /Brief öffnen: Brief an Rohr GmbH: Mangel/ }))
+  const filed = await screen.findByRole('dialog', { name: 'Brief an Rohr GmbH: Mangel' })
+  await within(filed).findByText('undicht.')
+  fireEvent.click(within(filed).getAllByRole('button', { name: 'Schließen' })[0] as HTMLElement)
+  fireEvent.click(await within(d).findByRole('button', { name: 'Brief schreiben an Rohr GmbH …' }))
+  await screen.findByRole('dialog', { name: 'Brief schreiben: Rohr GmbH' })
 })

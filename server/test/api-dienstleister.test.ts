@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Contractor, ContractorList, CostItem, Damage, Property, StoredDocument, WorkEntry } from '../../shared/types.ts'
+import type { Contractor, ContractorList, CostItem, Damage, FiledLetterRef, Property, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import type { SearchResponse } from '../../shared/search.ts'
 import { errorFrom, startServerIn, type Server } from '../testing/api.ts'
 
@@ -21,11 +21,11 @@ test('#901 Dienstleister: nur der Name ist Pflicht, Vorschläge aus dem Bestand,
     const damage = await post<Damage>(s, `/api/damages?property=${p.id}`, { title: 'Scheibe', noticedOn: '2025-05-01', contractor: 'glaserei  klar' })
     assert.equal(damage.contractor, 'glaserei  klar')
     const cost = await post<CostItem>(s, `/api/costItems?property=${p.id}`, { period: '2025-01', category: 'Wasserversorgung', description: '', amountCents: 1000, key: 'area', vendor: 'Stadtwerke' })
-    assert.deepEqual(await s.api<ContractorList>('/api/contractors'), { contractors: [], suggestions: ['Glaserei Klar', 'Stadtwerke'] })
+    assert.deepEqual(await s.api<ContractorList>('/api/contractors'), { contractors: [], suggestions: ['Glaserei Klar'], vendors: ['Stadtwerke'] })
 
     const c = await post<Contractor>(s, '/api/contractors', { name: ' Glaserei  Klar ', phone: '01234 5678', customerNumber: 'K-77', note: '' })
     assert.deepEqual(c, { id: c.id, name: 'Glaserei Klar', trade: null, contactPerson: null, address: null, phone: '01234 5678', emergencyPhone: null, email: null, customerNumber: 'K-77', note: null })
-    assert.deepEqual((await s.api<ContractorList>('/api/contractors')).suggestions, ['Stadtwerke'])
+    assert.deepEqual((await s.api<ContractorList>('/api/contractors')).vendors, ['Stadtwerke'])
     const twice = await send(s, 'POST', '/api/contractors', { name: 'GLASEREI KLAR' })
     assert.equal(twice.status, 400)
     assert.match(await errorFrom(twice), /„Glaserei Klar“ gibt es schon/)
@@ -61,7 +61,7 @@ test('#1228 der Brief an einen Dienstleister hängt an der Arbeit oder am Objekt
     const p = await post<Property>(s, '/api/properties', { name: 'Haus', kind: 'mfh', address: '' })
     const work = await post<WorkEntry>(s, `/api/works?property=${p.id}`, { kind: 'repair', doneOn: '2025-05-02', contractor: 'Glaserei Klar' })
     const content = { head: { sender: 'Max', senderAddress: '', returnLine: '', recipient: ['Glaserei Klar'], info: [] }, subject: 'Reklamation', salutation: 'Guten Tag,', body: 'undicht.', greeting: 'Gruß', signature: 'Max' }
-    const letters = [{ workId: work.id, date: '2025-05-03', content }, { propertyId: p.id, date: '2025-05-03', content }]
+    const letters = [{ workId: work.id, contractor: 'Glaserei Klar', date: '2025-05-03', content }, { propertyId: p.id, contractor: 'Glaserei Klar', date: '2025-05-03', content }]
     const first = await post<{ documents: string[] }>(s, '/api/letters', { letters })
     assert.deepEqual(await post<{ documents: string[] }>(s, '/api/letters', { letters }), first)
     const docs = await s.api<StoredDocument[]>(`/api/documents?property=${p.id}`)
@@ -69,8 +69,50 @@ test('#1228 der Brief an einen Dienstleister hängt an der Arbeit oder am Objekt
       [work.id, p.id, null, 'Brief an Glaserei Klar: Reklamation', false], [null, p.id, null, 'Brief an Glaserei Klar: Reklamation', false],
     ])
     // Genau ein Bezug
-    assert.equal((await send(s, 'POST', '/api/letters', { letters: [{ workId: work.id, propertyId: p.id, date: '2025-05-03', content }] })).status, 400)
-    assert.deepEqual(await s.api(`/api/works/${work.id}/invoice-numbers`), [])
+    assert.equal((await send(s, 'POST', '/api/letters', { letters: [{ workId: work.id, propertyId: p.id, contractor: 'Glaserei Klar', date: '2025-05-03', content }] })).status, 400)
+    // Ohne den Namen der Firma wird nichts abgelegt, das später niemandem zuzuordnen wäre
+    assert.equal((await send(s, 'POST', '/api/letters', { letters: [{ workId: work.id, date: '2025-05-03', content }] })).status, 400)
+    assert.equal((await send(s, 'GET', `/api/works/gibt-es-nicht/invoice-numbers?property=${p.id}`)).status, 404)
+    const other = await post<Property>(s, '/api/properties', { name: 'Haus 2', kind: 'mfh', address: '' })
+    assert.equal((await send(s, 'GET', `/api/works/${work.id}/invoice-numbers?property=${other.id}`)).status, 409)
+    assert.deepEqual(await s.api(`/api/works/${work.id}/invoice-numbers?property=${p.id}`), [])
+  } finally {
+    s.stop()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('#1228 als Ausgangstext nur Briefe an genau diesen Empfänger, auch nach Löschen des Mietverhältnisses und neuem Firmennamen', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, {})
+  try {
+    const p = await post<Property>(s, '/api/properties', { name: 'Haus', kind: 'mfh', address: '' })
+    const u = await post<Unit>(s, `/api/units?property=${p.id}`, { name: 'EG', areaM2: 60, participates: true })
+    const tenant = (tenantName: string, start: string, end: string | null) => post<Tenancy>(s, `/api/tenancies?property=${p.id}`, { unitId: u.id, tenantName, persons: 1, personHistory: [], start, end, prepayments: [], prepaymentOverrides: {} })
+    const erika = await tenant('Erika Geheim', '2020-01-01', '2024-12-31')
+    const ben = await tenant('Ben Neu', '2025-01-01', null)
+    // Die Arbeit hängt an der Meldung von Ben: Der Brief an die Firma steht in seinen Unterlagen, aber nicht als Brief an ihn
+    const damage = await post<Damage>(s, `/api/damages?property=${p.id}`, { title: 'Siphon', noticedOn: '2025-05-01', unitId: u.id, tenancyId: ben.id })
+    const work = await post<WorkEntry>(s, `/api/works?property=${p.id}`, { kind: 'repair', doneOn: '2025-05-02', damageId: damage.id, unitId: u.id })
+    const firm = await post<Contractor>(s, '/api/contractors', { name: 'Sanitär Muster' })
+    const content = (subject: string) => ({ head: { sender: 'Max', senderAddress: '', returnLine: '', recipient: ['X'], info: [] }, subject, salutation: 'Guten Tag,', body: subject, greeting: 'Gruß', signature: 'Max' })
+    await post(s, '/api/letters', { letters: [
+      { tenancyId: erika.id, date: '2025-05-03', content: content('Mietschulden') }, { tenancyId: ben.id, date: '2025-05-03', content: content('An Ben') },
+      { workId: work.id, contractor: 'sanitär  muster', date: '2025-05-03', content: content('Reklamation') }, { propertyId: p.id, contractor: 'Maler Bunt', date: '2025-05-04', content: content('Farbe') },
+    ] })
+    const titles = async (query: string) => (await s.api<FiledLetterRef[]>(`/api/letters?${query}`)).map((l) => l.title)
+    const firmQuery = (name: string) => `contractor=${encodeURIComponent(name)}`
+    assert.equal((await send(s, 'DELETE', `/api/tenancies/${erika.id}?confirm=1&property=${p.id}`)).status, 200)
+    assert.ok((await s.api<StoredDocument[]>(`/api/documents?property=${p.id}`)).some((d) => d.title === 'Brief: Mietschulden' && d.tenancyId === null))
+    assert.deepEqual(await titles(firmQuery('Sanitär Muster')), ['Brief an X: Reklamation'])
+    assert.deepEqual(await titles(firmQuery('maler bunt')), ['Brief an X: Farbe'])
+    assert.deepEqual(await titles(`tenancy=${ben.id}`), ['Brief: An Ben'])
+    // Umbenannt: der Brief zieht mit; eine neue Firma unter dem alten Namen bekommt ihn nicht
+    await s.api(`/api/contractors/${firm.id}`, { method: 'PUT', body: JSON.stringify({ name: 'Sanitär Nord' }) })
+    await post(s, '/api/contractors', { name: 'Sanitär Muster' })
+    assert.deepEqual(await titles(firmQuery('Sanitär Nord')), ['Brief an X: Reklamation'])
+    assert.deepEqual(await titles(firmQuery('Sanitär Muster')), [])
+    assert.equal((await send(s, 'GET', '/api/letters')).status, 400)
   } finally {
     s.stop()
     fs.rmSync(dataDir, { recursive: true, force: true })

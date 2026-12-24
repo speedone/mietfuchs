@@ -2,11 +2,10 @@
 // an ihn als möglichen Ausgangstext; scheitert das, fehlt nur diese Auswahl.
 import { useEffect, useState } from 'react'
 import { effectiveLandlord } from '../../../shared/landlord.ts'
-import type { StoredDocument } from '../../../shared/types.ts'
+import type { FiledLetterRef } from '../../../shared/types.ts'
 import { api } from '../api'
 import { tenantRecipient } from '../freeLetter'
 import { localToday } from '../periodForm'
-import { withProperty } from '../property'
 import type { Property, Settings, Tenancy, Unit } from '../types'
 import FreeLetterDrawer from './FreeLetterDrawer'
 
@@ -17,15 +16,14 @@ export default function TenantLetterDrawer({ tenancy, units, property, settings,
   settings: Settings
   onClose: () => void
 }) {
-  const [filed, setFiled] = useState<StoredDocument[]>([])
-  const propertyId = property?.id
+  const [filed, setFiled] = useState<FiledLetterRef[]>([])
   useEffect(() => {
     let alive = true
-    api<unknown>(withProperty(`/api/documents?tenancy=${encodeURIComponent(tenancy.id)}`, propertyId))
-      .then((d) => { if (alive && Array.isArray(d)) setFiled(d as StoredDocument[]) })
+    api<unknown>(`/api/letters?tenancy=${encodeURIComponent(tenancy.id)}`)
+      .then((d) => { if (alive && Array.isArray(d)) setFiled(d as FiledLetterRef[]) })
       .catch(() => {})
     return () => { alive = false }
-  }, [tenancy.id, propertyId])
+  }, [tenancy.id])
   const unit = units.find((u) => u.id === tenancy.unitId) ?? null
   const recipient = tenantRecipient({ tenancy, unit, units, property, landlord: effectiveLandlord(property, settings), today: localToday() })
   return (

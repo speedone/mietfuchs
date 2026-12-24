@@ -8,11 +8,13 @@ import { insertToken } from '../letterTextsForm'
 import type { useFormError } from './ErrorSummary'
 import Field from './Field'
 
-export default function FreeLetterFields({ audience, texts, errors, onChange }: {
+export default function FreeLetterFields({ audience, texts, errors, onChange, offered = () => true }: {
   audience: FreeLetterAudience
   texts: FreeLetterTexts
   errors: ReturnType<typeof useFormError<string>>
   onChange: (next: FreeLetterTexts) => void
+  // Welche Platzhalter als Chip angeboten werden; eintippen lässt sich jeder
+  offered?: (field: string) => boolean
 }) {
   const refs = useRef<Partial<Record<FreeLetterBlock, HTMLTextAreaElement | HTMLInputElement | null>>>({})
   const set = freeLetterSet(audience)
@@ -39,7 +41,7 @@ export default function FreeLetterFields({ audience, texts, errors, onChange }: 
           </Field>
           {b.id !== 'greeting' && (
             <div className="letter-chips" role="group" aria-label={`Platzhalter für ${b.label}`}>
-              {fieldsFor(set, b.id).map((f) => (
+              {fieldsFor(set, b.id).filter((f) => offered(f.id)).map((f) => (
                 <button key={f.id} type="button" className="chip-button" title={f.label} onClick={() => insert(b.id, f.id)}>{`{${f.id}}`}</button>
               ))}
             </div>

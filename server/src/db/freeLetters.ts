@@ -2,11 +2,13 @@
 // einem Eintrag „von Mietfuchs“ in den Unterlagen). Geprüft wird in shared/freeLetter.ts.
 import { and, eq, like } from 'drizzle-orm'
 import { compareName } from '../../../shared/compareName.ts'
+import { contractorKey, contractorNamed } from '../../../shared/contractors.ts'
 import { FREE_LETTER_TARGET, parseFreeLetterTemplate, parseLettersToFile, type FreeLetterTemplateInput } from '../../../shared/freeLetter.ts'
 import { hasInvisible, REPORT_VIEW_NAME_INVISIBLE, viewWithName } from '../../../shared/reportViews.ts'
-import type { FreeLetterContent, FreeLetterTemplate } from '../../../shared/types.ts'
+import type { FiledLetterRef, FreeLetterContent, FreeLetterTemplate, LetterAddressee } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
 import { DocumentError, fileGenerated } from './documents.ts'
+import { listContractors } from './contractors.ts'
 import { documents, filedLetters, freeLetterTemplates } from './schema.ts'
 
 export const NO_FREE_LETTER_TEMPLATE = 'Diese Vorlage gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
@@ -47,9 +49,13 @@ export async function removeFreeLetterTemplate(db: Executor, id: string): Promis
 export async function fileLetters(db: Executor, body: Record<string, unknown>, at: string): Promise<string[]> {
   const letters = parseLettersToFile(body)
   if (!letters) throw new DocumentError(400, 'Der Brief ist unvollständig oder zu lang und wurde nicht abgelegt.')
+  const directory = await listContractors(db)
   const ids: string[] = []
-  for (const { subject, date, content } of letters) {
+  for (const { subject, contractor, date, content: letter } of letters) {
     const tenant = 'tenancyId' in subject
+    const addressee: LetterAddressee = tenant ? { audience: 'tenant', tenancyId: subject.tenancyId }
+      : { audience: 'contractor', id: contractorNamed(directory, contractor ?? '')?.id ?? null, name: contractor ?? '' }
+    const content = { ...letter, addressee }
     const refId = tenant ? subject.tenancyId : 'workId' in subject ? subject.workId : subject.propertyId
     const text = JSON.stringify(content)
     const filed = await db.select({ id: documents.id, content: filedLetters.content }).from(filedLetters)
@@ -63,7 +69,23 @@ export async function fileLetters(db: Executor, body: Record<string, unknown>, a
   return ids
 }
 
+// Abgelegte Briefe an genau diesen Empfänger, die jüngsten zuerst: allein nach dem festgehaltenen Empfänger, ohne ihn nie.
+// Ein Dienstleister gilt nach seiner Kennung, denn sein Name kann sich ändern und dann einer anderen Firma gehören; nur wo eine
+// Seite keine hat, nach dem Namen.
+export async function listFiledLetters(db: Executor, to: { tenancyId: string } | { contractor: string }): Promise<FiledLetterRef[]> {
+  const current = 'contractor' in to ? contractorNamed(await listContractors(db), to.contractor) : undefined
+  const fits = (a: LetterAddressee | undefined): boolean => {
+    if ('tenancyId' in to) return a?.audience === 'tenant' && a.tenancyId === to.tenancyId
+    if (a?.audience !== 'contractor') return false
+    return a.id !== null && current ? a.id === current.id : contractorKey(to.contractor) !== '' && contractorKey(a.name) === contractorKey(to.contractor)
+  }
+  const rows = await db.select({ id: documents.id, title: documents.title, date: documents.date, content: filedLetters.content }).from(filedLetters).innerJoin(documents, eq(filedLetters.documentId, documents.id))
+  return rows.filter((r) => fits(r.content.addressee)).map(({ id, title, date }) => ({ id, title, date })).sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.id < b.id ? 1 : -1))
+}
+
 export async function readFiledLetter(db: Executor, documentId: string): Promise<FreeLetterContent | null> {
   const [row] = await db.select({ content: filedLetters.content }).from(filedLetters).where(eq(filedLetters.documentId, documentId))
-  return row?.content ?? null
+  if (!row) return null
+  const { addressee: _, ...content } = row.content
+  return content
 }

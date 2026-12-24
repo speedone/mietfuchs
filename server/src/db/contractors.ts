@@ -22,17 +22,18 @@ export async function readContractorList(db: Executor): Promise<ContractorList> 
   const used = [
     ...await db.selectDistinct({ name: works.contractor }).from(works).where(isNotNull(works.contractor)),
     ...await db.selectDistinct({ name: damages.contractor }).from(damages).where(isNotNull(damages.contractor)),
-    ...await db.selectDistinct({ name: costItems.vendor }).from(costItems).where(isNotNull(costItems.vendor)),
   ]
+  const billed = await db.selectDistinct({ name: costItems.vendor }).from(costItems).where(isNotNull(costItems.vendor))
   const known = new Set(list.map((c) => contractorKey(c.name)))
-  const suggestions: string[] = []
-  for (const { name } of used) {
-    const key = contractorKey(name ?? '')
-    if (key === '' || known.has(key)) continue
+  // Was sich nicht anlegen ließe (zu lang, unsichtbare Zeichen), wird nicht vorgeschlagen
+  const fresh = (rows: readonly { name: string | null }[]): string[] => rows.flatMap(({ name }) => {
+    const text = contractorNameText(name ?? '')
+    const key = contractorKey(text)
+    if (key === '' || known.has(key) || contractorProblem('name', text) !== null || hasInvisible(text)) return []
     known.add(key)
-    suggestions.push(contractorNameText(name ?? ''))
-  }
-  return { contractors: list, suggestions: suggestions.sort(compareName) }
+    return [text]
+  }).sort(compareName)
+  return { contractors: list, suggestions: fresh(used), vendors: fresh(billed) }
 }
 
 // Die Nummern der E-Rechnungen, die über ihre Kosten an der Arbeit hängen (#1228, Platzhalter `{Rechnung}`).

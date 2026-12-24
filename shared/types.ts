@@ -487,6 +487,10 @@ export type FreeLetterContent = FreeLetterTexts & {
   head: { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: { label: string | null; value: string }[] }
   signature: string
 }
+// An wen ein abgelegter Brief ging (#1228). Nur danach wird er als Ausgangstext angeboten, nie nach dem Bezug in den Unterlagen:
+// Der verliert das Mietverhältnis, wenn es gelöscht wird. Ohne sicheren Empfänger wird nichts angeboten.
+export type LetterAddressee = { audience: 'tenant'; tenancyId: string } | { audience: 'contractor'; id: string | null; name: string }
+export type FiledLetterRef = { id: string; title: string; date: string }
 
 export type DemandLetterKind = 'rentReminder' | 'settlementReminder' | 'claimStatement' | 'claimReminder'
 export type DemandLetterBlock = 'subject' | 'salutation' | 'intro' | 'purpose' | 'closing' | 'greeting'
@@ -2615,8 +2619,9 @@ export type Contractor = {
   customerNumber: string | null
   note: string | null
 }
-// `suggestions`: Namen, die an Arbeiten, Schäden, Meldungen und Kosten schon stehen, ohne die angelegten
-export type ContractorList = { contractors: Contractor[]; suggestions: string[] }
+// `suggestions`: Namen, die an Arbeiten, Schäden und Meldungen schon stehen, ohne die angelegten;
+// `vendors` die, die nur als Rechnungssteller an Kosten stehen (Versorger, Versicherung), und nicht noch einmal in `suggestions`
+export type ContractorList = { contractors: Contractor[]; suggestions: string[]; vendors: string[] }
 
 // Die Summe für die 15-%-Grenze nach § 6 Abs. 1 Nr. 1a EStG (#261, #801 PR 7, Entwurf 8.3), gerechnet vom Server
 // (server/src/taxAcquisition.ts), nur mit Anschaffungskosten des Gebäudes und Eigentumsübergang bzw. Kaufvertrag am

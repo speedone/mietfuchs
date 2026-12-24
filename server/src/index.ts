@@ -160,7 +160,7 @@ import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError }
 import { conversionContext, planConversion, skippedReason, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
-import { fileLetters, insertFreeLetterTemplate, listFreeLetterTemplates, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
+import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetterTemplates, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
 import { insertContractor, invoiceNumbersOfWork, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor } from './db/contractors.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
@@ -181,7 +181,7 @@ import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, update
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
-import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
+import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, resolveSubject, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { mergeTenantClaim, NO_TENANT_CLAIM, readStoredTenantClaims, removeTenantClaim, TenantClaimError, writeTenantClaim } from './db/tenantClaims.ts'
 import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
@@ -2782,7 +2782,11 @@ app.put('/api/contractors/:id', async (req, res) => {
   res.json(updated)
 })
 app.get('/api/works/:id/invoice-numbers', async (req, res) => {
-  res.json(await readData((db) => invoiceNumbersOfWork(db, req.params.id)))
+  res.json(await readData(async (db) => {
+    // 404 ohne die Arbeit, 409 bei einem anderen Objekt
+    await resolveSubject(db, await propertyOf(db, req), null, null, null, req.params.id)
+    return invoiceNumbersOfWork(db, req.params.id)
+  }))
 })
 app.delete('/api/contractors/:id', async (req, res) => {
   const removed = await writeData((db) => removeContractor(db, req.params.id))
@@ -2807,6 +2811,13 @@ app.delete('/api/letter-templates/:id', async (req, res) => {
   const removed = await writeData((db) => removeFreeLetterTemplate(db, req.params.id))
   if (!removed) return res.status(404).json({ error: NO_FREE_LETTER_TEMPLATE })
   res.json({ ok: true })
+})
+app.get('/api/letters', async (req, res) => {
+  const tenancy: unknown = req.query.tenancy
+  const contractor: unknown = req.query.contractor
+  if (typeof tenancy === 'string' && tenancy !== '') return res.json(await readData((db) => listFiledLetters(db, { tenancyId: tenancy })))
+  if (typeof contractor === 'string' && contractor !== '') return res.json(await readData((db) => listFiledLetters(db, { contractor })))
+  res.status(400).json({ error: 'Für wen die Briefe sind, fehlt (Mieter oder Dienstleister).' })
 })
 app.post('/api/letters', async (req, res) => {
   const body = bodyObject(req)

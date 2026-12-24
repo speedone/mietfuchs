@@ -17,6 +17,6 @@ test('#901 Telefon, Notdienst und E-Mail lassen sich antippen, die Kundennummer 
   expect(contactParts({ ...C, phone: 'siehe Notiz', email: 'keine', emergencyPhone: null, customerNumber: null }).map((p) => p.href)).toEqual([null, null])
 })
 test('#901 Vorschläge: erst das Verzeichnis, dann schon Erfasstes; eine fremde Antwort ergibt keine', () => {
-  expect(contractorOptions({ contractors: [C], suggestions: ['Stadtwerke'] })).toEqual([{ value: 'Sanitär Muster', label: 'Sanitär' }, { value: 'Stadtwerke' }])
-  expect(asContractorList([])).toEqual({ contractors: [], suggestions: [] })
+  expect(contractorOptions({ contractors: [C], suggestions: ['Glaserei Klar'], vendors: ['Stadtwerke'] })).toEqual([{ value: 'Sanitär Muster', label: 'Sanitär' }, { value: 'Glaserei Klar' }, { value: 'Stadtwerke' }])
+  expect(asContractorList([])).toEqual({ contractors: [], suggestions: [], vendors: [] })
 })

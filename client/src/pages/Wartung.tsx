@@ -404,7 +404,7 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
         </LoadGate>
       </TabPanel>
       <TabPanel idPrefix="wartung" id="dienstleister" value={view} keepMounted>
-        <WartungDienstleister newContractor={newContractor} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()}
+        <WartungDienstleister active={view === 'dienstleister'} newContractor={newContractor} jump={contractorJump} onJumped={contractorJumped} onChanged={() => void reload()}
           {...(settings ? { onLetter: (name: string) => setEditing({ kind: 'letter', name, work: null }) } : {})} />
       </TabPanel>
       <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>
@@ -508,7 +508,7 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
       {editing?.kind === 'work' && (
         <WorkDrawer key={editing.work?.id ?? 'new'} propertyId={propertyId} work={editing.work} preset={editing.preset} units={ownUnits} equipment={all}
           costItems={costItems} damages={damages} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
-          {...(settings ? { onLetter: (work: WorkEntry) => { void reload(); setEditing({ kind: 'letter', name: work.contractor ?? '', work }) } } : {})}
+          {...(settings ? { onLetter: (work: WorkEntry, name: string) => { void reload(); setEditing({ kind: 'letter', name, work }) } } : {})}
           onInvoice={onInvoice ? (work, refund) => {
             // Erst schließen (gespeichert ist schon), sonst fragte der Sprung „Ungespeicherte Änderungen verwerfen?“ (Browserprüfung)
             flushSync(() => setEditing(null))

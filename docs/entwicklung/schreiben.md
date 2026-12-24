@@ -370,8 +370,10 @@ gleichen Namens im Objekt schon einen Brief bekommt. Zwei Wohnungen mit gleichem
 ist, weiß Mietfuchs nicht, und ein fehlender Brief wiegt schwerer als ein doppelter.
 
 **An einen Dienstleister (#1228)**, `contractorRecipient` in [freeLetter.ts](../../client/src/freeLetter.ts): dasselbe Fenster mit eigenen
-Platzhaltern und eigenen Vorlagen (`audience`). Kein Platzhalter nennt den Mieter, und unter „Womit beginnen?“ stehen nur Briefe ohne
-Mietverhältnis; die Beschreibung der Arbeit ist freier Text und geht nur hinein, wenn der Vermieter sie einsetzt. Abgelegt wird an der
+Platzhaltern und eigenen Vorlagen (`audience`). Kein Platzhalter nennt den Mieter, und unter „Womit beginnen?“ stehen nur Briefe an
+dieselbe Firma. Das entscheidet der Server (`listFiledLetters`) nach dem Empfänger, der am abgelegten Brief festgehalten ist
+(`addressee`), nie nach dem Bezug in den Unterlagen: Der verliert das Mietverhältnis, wenn es gelöscht wird. Ohne Empfänger wird nichts
+angeboten; die Beschreibung der Arbeit ist freier Text und geht nur hinein, wenn der Vermieter sie einsetzt. Abgelegt wird an der
 Arbeit, ohne sie am gewählten Objekt, denn ein Dokument gehört immer zu einem Objekt.
 
 ## IBAN (#279)

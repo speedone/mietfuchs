@@ -1,6 +1,6 @@
 // Reiter „Dienstleister“ (#901): Handwerker, Wartungsfirmen, Hausmeister für alle Objekte. Darunter, was an Arbeiten, Schäden und
 // Kosten schon als Name steht, zum Übernehmen. Angelegt wird oben rechts („+ Dienstleister anlegen“, Wartung.tsx).
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Contractor, ContractorList } from '../../../shared/types.ts'
 import { api } from '../api'
 import Card from '../components/Card'
@@ -32,7 +32,19 @@ const SPEC: TableSpec<Contractor> = {
   ],
 }
 
-export default function WartungDienstleister({ newContractor, jump, onJumped, onChanged, onLetter }: {
+const Names = ({ names, onTake }: { names: readonly string[]; onTake: (name: string) => void }) => (
+  <ul className="mt-3 mb-0 pl-0">
+    {names.map((name) => (
+      <li key={name} className="flex gap-2 items-center flex-wrap mb-2">
+        <button type="button" className="btn small secondary" onClick={() => onTake(name)}>Übernehmen<span className="sr-only">{`: ${name}`}</span></button> {name}
+      </li>
+    ))}
+  </ul>
+)
+
+export default function WartungDienstleister({ active, newContractor, jump, onJumped, onChanged, onLetter }: {
+  // Der Reiter bleibt eingehängt: Beim Öffnen lädt er neu, denn an Arbeiten und Schäden kann inzwischen ein Name stehen
+  active: boolean
   // Zählt „+ Dienstleister anlegen“ im Seitenkopf
   newContractor: number
   jump: string | null
@@ -49,8 +61,14 @@ export default function WartungDienstleister({ newContractor, jump, onJumped, on
     const next = asContractorList(await api<unknown>('/api/contractors', { signal }))
     if (!signal.aborted) setList(next)
   }, []))
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current) void reload()
+    wasActive.current = active
+  }, [active, reload])
   useEffect(() => { if (newContractor > 0) setEditing({ contractor: null }) }, [newContractor])
   const contractors = list?.contractors ?? []
+  const take = (name: string) => setEditing({ contractor: null, name })
   const view = useTableView({ id: 'dienstleister', rows: contractors, spec: SPEC })
   usePinned(view, saved)
   useEffect(() => {
@@ -103,16 +121,16 @@ export default function WartungDienstleister({ newContractor, jump, onJumped, on
               </div>
             </Card>
           )}
-        {list && list.suggestions.length > 0 && (
+        {list && list.suggestions.length + list.vendors.length > 0 && (
           <Card title="Schon erfasst">
             <p className="muted">Diese Namen stehen an Arbeiten, Schäden oder Kosten. Übernehmen Sie, wen Sie öfter brauchen; der Rest darf so bleiben.</p>
-            <ul className="mt-3 mb-0 pl-0">
-              {list.suggestions.map((name) => (
-                <li key={name} className="flex gap-2 items-center flex-wrap mb-2">
-                  <button type="button" className="btn small secondary" onClick={() => setEditing({ contractor: null, name })}>Übernehmen<span className="sr-only">{`: ${name}`}</span></button> {name}
-                </li>
-              ))}
-            </ul>
+            {list.suggestions.length > 0 && <Names names={list.suggestions} onTake={take} />}
+            {list.vendors.length > 0 && (
+              <details className="extra-details">
+                <summary>{`Nur aus Rechnungen (${list.vendors.length})`}</summary>
+                <Names names={list.vendors} onTake={take} />
+              </details>
+            )}
           </Card>
         )}
       </LoadGate>

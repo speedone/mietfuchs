@@ -15,7 +15,7 @@ import { COMMUNITY_INVOICE_NOTE } from '../workInvoice'
 import { useSaving } from '../useSaving'
 import {
   WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workDutyTargets, workFormOf, workKindLabel, renewalHint, withDuty,
-  withKind, withPlace, workPlaceOptions, renewableEquipment, type WorkField, type WorkPreset,
+  withKind, withPlace, workPlaceOptions, renewableEquipment, workContractors, type WorkField, type WorkPreset,
 } from '../workForm'
 import { isDamageClosed } from '../../../shared/damages.ts'
 import { isWorkKind } from '../../../shared/works.ts'
@@ -52,7 +52,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   // „Gerät erneuern“ (#893, E6): nach dem Speichern ins Fenster „Erneuern“ des Geräts; ohne fehlt der Knopf.
   onRenew?: (equipment: Equipment) => void
   // „Brief schreiben“ an den Ausführenden (#1228), nach dem Speichern; ohne fehlt der Knopf.
-  onLetter?: (work: WorkEntry) => void
+  onLetter?: (work: WorkEntry, name: string) => void
   // „Forderung anlegen“ im Mietkonto (#1125); ohne fehlt der Abschnitt
   claim?: ClaimWay
 }) {
@@ -77,6 +77,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const damage = damages.find((d) => d.id === form.damageId) ?? null
   const refundOpen = damage?.insurance === 'paid'
   const renewable = renewableEquipment(form, equipment, today)
+  const addressees = workContractors(form, costItems)
   const path = work ? `/api/works/${encodeURIComponent(work.id)}` : '/api/works'
 
   // Das Angebot folgt dem Formular (Ort, Tag, Meldung, Kosten), die Vorbelegung dem gespeicherten Stand.
@@ -137,10 +138,10 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   }
 
   // Der Brief hängt an der Arbeit und nennt sie; Geändertes also erst speichern.
-  async function letter() {
+  async function letter(name: string) {
     if (!onLetter) return
     const saved = changed ? await store() : seen.current ?? work
-    if (saved) onLetter(saved)
+    if (saved) onLetter(saved, name)
   }
 
   async function remove() {
@@ -240,9 +241,13 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
         )}
         <ContractorField label="Ausgeführt von" {...errors.field('contractor')} hint="Leer heißt: der Rechnungssteller der verknüpften Kosten."
           value={form.contractor} onChange={(contractor) => setForm({ ...form, contractor })} />
-        {onLetter && form.contractor.trim() !== '' && (
-          <div>
-            <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(letter)}>{changed ? 'Speichern und Brief schreiben …' : 'Brief schreiben …'}</button>
+        {onLetter && addressees.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {addressees.map((name) => (
+              <button key={name} type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => letter(name))}>
+                {`${changed ? 'Speichern und Brief schreiben' : 'Brief schreiben'}${form.contractor.trim() === '' ? ` an ${name}` : ''} …`}
+              </button>
+            ))}
           </div>
         )}
         <label className="checkline">

@@ -44,16 +44,17 @@ export function contactParts(c: Contractor): ContactPart[] {
   ]
 }
 
-export const EMPTY_CONTRACTOR_LIST: ContractorList = { contractors: [], suggestions: [] }
+export const EMPTY_CONTRACTOR_LIST: ContractorList = { contractors: [], suggestions: [], vendors: [] }
 // Die Antwort des Servers, tolerant: Ohne sie fehlen nur Vorschläge und Angaben, die Eingabe bleibt frei.
 export function asContractorList(x: unknown): ContractorList {
   if (x === null || typeof x !== 'object' || !('contractors' in x) || !Array.isArray(x.contractors)) return EMPTY_CONTRACTOR_LIST
-  return { contractors: x.contractors as Contractor[], suggestions: 'suggestions' in x && Array.isArray(x.suggestions) ? x.suggestions as string[] : [] }
+  const names = (v: unknown): string[] => (Array.isArray(v) ? v as string[] : [])
+  return { contractors: x.contractors as Contractor[], suggestions: names('suggestions' in x && x.suggestions), vendors: names('vendors' in x && x.vendors) }
 }
 // Vorschläge am Feld: erst die Dienstleister (mit Gewerk), dann was sonst schon erfasst ist
 export const contractorOptions = (list: ContractorList): { value: string; label?: string }[] => [
   ...list.contractors.map((c) => ({ value: c.name, ...(c.trade ? { label: c.trade } : {}) })),
-  ...list.suggestions.map((value) => ({ value })),
+  ...[...list.suggestions, ...list.vendors].map((value) => ({ value })),
 ]
 export const contractorSearch = (c: Contractor): string => Object.values(c).filter(Boolean).join(' ')
 export { contractorKey, contractorNamed }

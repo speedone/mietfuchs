@@ -104,6 +104,6 @@ test('Verjährung steht an der Forderung; „Schreiben drucken …“ öffnet da
   fireEvent.change(selectIn(dialog, 'Was drucken?'), { target: { value: 'reminder' } })
   expect(shownText(selectIn(dialog, 'Was drucken?'))).toBe('Zahlungserinnerung')
   // Die Vorlagen der anderen Art kommen erst vom Server (#1225)
-  expect(await within(dialog).findByText(/^Zahlungserinnerung: Schlüssel/)).toBeTruthy()
+  await waitFor(() => expect(within(within(dialog).getByRole('region', { name: 'Vorschau' })).getByText(/^Zahlungserinnerung: Schlüssel/)).toBeTruthy(), SLOW)
   expect(sent).toEqual([])
 })

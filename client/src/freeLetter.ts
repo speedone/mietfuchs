@@ -16,11 +16,15 @@ import type { Property, Tenancy } from './types'
 export const FREE_LETTER_TERMINATION = 'Eine Kündigung des Mietverhältnisses braucht die schriftliche Form (§ 568 Abs. 1 BGB), in der Regel also Papier mit Ihrer eigenhändigen Unterschrift; eine PDF per E-Mail genügt nicht.'
 export const FREE_LETTER_UNCHECKED = 'Mietfuchs prüft den Inhalt Ihres Briefs nicht.'
 
+export const FREE_LETTER_PLACE_NOTE = 'Der Platzhalter {Ort} nennt die Wohnung so, wie sie in den Stammdaten heißt. Steht dort der Name des Mieters, steht er auch im Brief.'
+
 export type LetterRecipient = {
   key: string
   propertyId: string | null
   // Woran er in den Unterlagen hängt; ohne Objekt lässt er sich nicht ablegen
   subject: LetterSubject | null
+  // Der Dienstleister, an den der Brief geht; der Server hält ihn am abgelegten Brief fest. Beim Mieter genügt `subject`.
+  contractor?: string
   name: string
   unitName: string
   // Was die Platzhalter einsetzen; ein leerer Wert fehlt und wird genannt
@@ -74,7 +78,7 @@ export function contractorRecipient({ contractor, work, unit, units, property, l
   const unitName = unit && unit.name.trim() !== '-' ? unit.name.trim() : ''
   const place = unitAddress(entranceOf(unit, units), property) || (property?.name ?? '').trim()
   return {
-    key: contractor.id ?? contractor.name, propertyId: property?.id ?? null, name: contractor.name, unitName: '',
+    key: contractor.id ?? contractor.name, propertyId: property?.id ?? null, name: contractor.name, unitName: '', contractor: contractor.name,
     subject: work ? { workId: work.id } : property ? { propertyId: property.id } : null,
     values: {
       Anrede: person ? `Guten Tag ${person},` : 'Guten Tag,', Firma: contractor.name, Ansprechpartner: person, Kundennummer: number, Datum: fmtDate(today),
@@ -87,7 +91,7 @@ export function contractorRecipient({ contractor, work, unit, units, property, l
       info: number ? [...rows.slice(0, -1), { label: 'Kundennummer', value: number }, ...rows.slice(-1)] : rows,
     },
     signature: name,
-    gaps: address.length === 0 ? ['Es ist keine Anschrift eingetragen; im Brief steht nur der Name. Sie tragen sie im Reiter „Dienstleister“ ein.'] : [],
+    gaps: address.length === 0 ? ['Es ist keine Anschrift eingetragen; im Brief steht nur der Name. Tragen Sie sie oben ein.'] : [],
   }
 }
 

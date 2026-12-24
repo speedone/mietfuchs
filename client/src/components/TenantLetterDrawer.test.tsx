@@ -39,7 +39,7 @@ beforeEach(() => {
     }
     if (url === '/api/letter-templates') return reply(templates)
     if (url.endsWith('/letter')) return reply(CONTENT)
-    if (url.startsWith('/api/documents')) return reply([FILED])
+    if (url === '/api/letters?tenancy=t') return reply([FILED])
     return reply(url.startsWith('/api/letter-design') ? { global: { logo: null, paper: null }, own: null } : {})
   })
 })

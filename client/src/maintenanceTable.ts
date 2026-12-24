@@ -10,6 +10,7 @@ import { damagePlaceText, openRequests } from './damageForm'
 import { DUTY_GROUP_TITLES, DUTY_LEVEL_TEXT, dutyBundles, type DutyGroup, type DutyGroupKey, type DutyRow, type ReminderRow } from './dutyView'
 import { conditionLabel, ownershipLabel, partialDateLabel, type EquipmentArea, type EquipmentRow } from './equipmentForm'
 import type { HistoryRow } from './maintenanceView'
+import { workContractors } from './workForm'
 import { centsSearchText, type TableGroup, type TableSpec } from './tableView'
 
 const lines = (...parts: (string | null | false | undefined)[]): string => parts.filter(Boolean).join('\n')
@@ -25,7 +26,7 @@ export const COST_AT_WORK_NOTE = 'Kosten stehen auch bei der Arbeit'
 
 export function historyTableSpec({ works, costs, tenancies }: {
   works: readonly Pick<WorkEntry, 'damageId' | 'costItemIds'>[]
-  costs: readonly Pick<CostItem, 'id' | 'amountCents'>[]
+  costs: readonly (Pick<CostItem, 'id' | 'amountCents'> & { vendor?: string | null })[]
   tenancies: Names
 }): TableSpec<HistoryRow> {
   const amount = new Map(costs.map((c) => [c.id, c.amountCents]))
@@ -34,7 +35,7 @@ export function historyTableSpec({ works, costs, tenancies }: {
   const title = (h: HistoryRow): string => (h.kind === 'work' ? h.row.what : h.row.damage.title)
   const tenant = (h: HistoryRow): string | null => (h.kind === 'work' ? null : tenantOf(h.row.damage, tenancies))
   const reporter = (h: HistoryRow): string | null => (h.kind === 'work' ? null : h.row.damage.reportedBy)
-  const contractor = (h: HistoryRow): string | null => (h.kind === 'work' ? h.row.work.contractor : h.row.damage.contractor)
+  const contractor = (h: HistoryRow): string | null => (h.kind === 'work' ? workContractors(h.row.work, costs).join(', ') || null : h.row.damage.contractor)
   const cause = (h: HistoryRow): string | null => (h.kind === 'work' || isRequest(h.row.damage) ? null : h.row.cause)
   const note = (h: HistoryRow): string | null => (h.kind === 'work' ? h.row.work.note : null)
   const status = (h: HistoryRow): string => (h.kind === 'work' ? 'erledigt' : h.row.status)

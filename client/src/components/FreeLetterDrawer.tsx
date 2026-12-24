@@ -2,11 +2,11 @@
 // Unterlagen. Text und Empfänger stehen in freeLetter.ts, der Druck in FreeLetterPrint.tsx. Wer die Empfänger sind,
 // entscheidet der Aufrufer (`recipients`, dazu `picker` für eine Auswahl).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { EMPTY_FREE_LETTER, FREE_LETTER_NAME_MAX, isFiledLetter } from '../../../shared/freeLetter.ts'
-import type { FreeLetterAudience, FreeLetterContent, FreeLetterTemplate, FreeLetterTexts, StoredDocument } from '../../../shared/types.ts'
+import { EMPTY_FREE_LETTER, FREE_LETTER_NAME_MAX } from '../../../shared/freeLetter.ts'
+import type { FreeLetterAudience, FreeLetterContent, FreeLetterTemplate, FreeLetterTexts, FiledLetterRef } from '../../../shared/types.ts'
 import { api, errorText, fmtDate } from '../api'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositSenderMissing } from '../depositLetter'
-import { FREE_LETTER_TERMINATION, FREE_LETTER_UNCHECKED, freeLetter, freeLetterProblems, letterGaps, sameTexts, textsOf, type LetterRecipient } from '../freeLetter'
+import { FREE_LETTER_PLACE_NOTE, FREE_LETTER_TERMINATION, FREE_LETTER_UNCHECKED, freeLetter, freeLetterProblems, letterGaps, sameTexts, textsOf, type LetterRecipient } from '../freeLetter'
 import { browserLinesNote, pageEdges } from '../letterDesignView'
 import { letterPdfName, pdfBridge, type PdfProgressState } from '../pdfExport'
 import { localToday } from '../periodForm'
@@ -22,7 +22,7 @@ import { NoticeBox } from './Notice'
 import PrintButtons, { PdfProgress } from './PrintButtons'
 import { RentLetterBody } from './RentLetter'
 
-export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_FREE_LETTER, title, subtitle, recipients, propertyName, filed = [], fileLabel, picker = null, pickerValue = null, noRecipient = 'Wählen Sie mindestens einen Empfänger.', onClose }: {
+export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_FREE_LETTER, title, subtitle, recipients, propertyName, filed = [], fileLabel, picker = null, pickerValue = null, noRecipient = 'Wählen Sie mindestens einen Empfänger.', beforePrint, onClose }: {
   audience?: FreeLetterAudience
   // Womit ein leerer Brief beginnt (aus einer Arbeit heraus der Betreff)
   initial?: FreeLetterTexts
@@ -31,11 +31,13 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
   recipients: readonly LetterRecipient[]
   propertyName: (id: string) => string
   // Schon abgelegte Briefe an denselben Empfänger, als Ausgangstext
-  filed?: readonly StoredDocument[]
+  filed?: readonly FiledLetterRef[]
   fileLabel: string
   picker?: ReactNode
   pickerValue?: unknown
   noRecipient?: string
+  // Läuft vor Ablage und Druck (Anschrift merken); ein Fehler hält beides an
+  beforePrint?: () => Promise<void>
   onClose: () => void
 }) {
   const today = localToday()
@@ -68,7 +70,6 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
   useEffect(() => { void load() }, [load])
 
   const chosen = templates?.find((t) => `t:${t.id}` === source) ?? null
-  const letters = filed.filter(isFiledLetter)
   const designs = useLetterPrintDesigns(recipients.map((r) => r.propertyId), propertyName)
   const gaps = recipients.flatMap((r) => { const g = letterGaps(texts, r); return g.length > 0 ? [{ key: r.key, name: r.name, unitName: r.unitName, text: g.join(' ') }] : [] })
   const shown = recipients.find((r) => r.key === previewKey) ?? recipients[0] ?? null
@@ -141,9 +142,15 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
       const problems = freeLetterProblems(audience, texts)
       if (problems.length > 0) { errors.report(problems); return }
       const ready = recipients.map((r) => ({ r, content: freeLetter(texts, r) }))
+      try {
+        await beforePrint?.()
+      } catch (e) {
+        errors.set(`Anschrift nicht gespeichert und nicht gedruckt: ${errorText(e)}`)
+        return
+      }
       if (file && canFile) {
         try {
-          await api('/api/letters', { method: 'POST', body: JSON.stringify({ letters: ready.map(({ r, content }) => ({ ...r.subject, date: today, content })) }) })
+          await api('/api/letters', { method: 'POST', body: JSON.stringify({ letters: ready.map(({ r, content }) => ({ ...r.subject, ...(r.contractor !== undefined ? { contractor: r.contractor } : {}), date: today, content })) }) })
           setKept(texts)
         } catch (e) {
           errors.set(`Nicht abgelegt und nicht gedruckt: ${errorText(e)}`)
@@ -178,17 +185,19 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
             <select value={source} disabled={templates === null || busy} onChange={(e) => choose(e.target.value)}>
               <option value="">Leerer Brief</option>
               {templates && templates.length > 0 && <optgroup label="Eigene Vorlagen">{templates.map((t) => <option key={t.id} value={`t:${t.id}`}>{t.name}</option>)}</optgroup>}
-              {letters.length > 0 && <optgroup label="Abgelegte Briefe">{letters.map((d) => <option key={d.id} value={`d:${d.id}`}>{`${fmtDate(d.date)}: ${d.title}`}</option>)}</optgroup>}
+              {filed.length > 0 && <optgroup label="Abgelegte Briefe">{filed.map((d) => <option key={d.id} value={`d:${d.id}`}>{`${fmtDate(d.date)}: ${d.title}`}</option>)}</optgroup>}
             </select>
           </Field>
         )}
-      <FreeLetterFields audience={audience} texts={texts} errors={errors} onChange={setTexts} />
-      <p className="muted m-0">{audience === 'tenant' ? `${FREE_LETTER_TERMINATION} ` : ''}{FREE_LETTER_UNCHECKED}</p>
+      <FreeLetterFields audience={audience} texts={texts} errors={errors} onChange={setTexts}
+        // An einen Dienstleister nur, was es zu ihm gibt: ohne Arbeit wären fünf Chips leer
+        {...(audience === 'contractor' ? { offered: (field: string) => recipients.some((r) => (r.values[field] ?? '') !== '') } : {})} />
+      <p className="muted m-0">{audience === 'tenant' ? `${FREE_LETTER_TERMINATION} ` : shown?.values.Ort ? `${FREE_LETTER_PLACE_NOTE} ` : ''}{FREE_LETTER_UNCHECKED}</p>
       <details className="extra-details">
         <summary>Als Vorlage speichern</summary>
         <p className="muted">Die Vorlage behält die Platzhalter und steht bei jedem Brief dieser Art unter „Womit beginnen?“, für alle Objekte.</p>
         <Field label="Name der Vorlage" {...errors.field('name')}>
-          <input value={name} maxLength={FREE_LETTER_NAME_MAX} placeholder="z. B. Hinweis Schornsteinfeger" onChange={(e) => { setName(e.target.value); errors.clearField('name') }} />
+          <input value={name} maxLength={FREE_LETTER_NAME_MAX} placeholder={audience === 'tenant' ? 'z. B. Hinweis Schornsteinfeger' : 'z. B. Reklamation'} onChange={(e) => { setName(e.target.value); errors.clearField('name') }} />
         </Field>
         <div className="flex gap-2 flex-wrap items-center">
           {chosen && <button type="button" className="btn secondary" disabled={busy || (!changed && name === chosen.name)} onClick={() => saveTemplate(chosen)}>Vorlage ändern</button>}

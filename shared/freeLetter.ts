@@ -120,7 +120,8 @@ function subjectOf(row: Record<string, unknown>): LetterSubject | null {
   if ([tenancyId, workId, propertyId].filter((x) => x !== null).length !== 1) return null
   return tenancyId !== null ? { tenancyId } : workId !== null ? { workId } : propertyId !== null ? { propertyId } : null
 }
-export type LetterToFile = { subject: LetterSubject; date: string; content: FreeLetterContent }
+// `contractor`: der Dienstleister, an den er geht; fehlt genau dann, wenn er am Mietverhältnis hängt
+export type LetterToFile = { subject: LetterSubject; contractor: string | null; date: string; content: FreeLetterContent }
 export function parseLettersToFile(input: unknown): LetterToFile[] | null {
   const letters = record(input)?.letters
   if (!Array.isArray(letters) || letters.length === 0 || letters.length > FREE_LETTER_MAX) return null
@@ -130,7 +131,9 @@ export function parseLettersToFile(input: unknown): LetterToFile[] | null {
     const content = parseFreeLetterContent(row?.content)
     const subject = row ? subjectOf(row) : null
     if (!row || !content || !subject || !isDay(row.date)) return null
-    out.push({ subject, date: row.date, content })
+    const contractor = typeof row.contractor === 'string' && row.contractor.trim() !== '' && row.contractor.length <= LINE ? row.contractor.trim() : null
+    if (('tenancyId' in subject) !== (contractor === null)) return null
+    out.push({ subject, contractor, date: row.date, content })
   }
   return out
 }
