@@ -10,7 +10,7 @@ import { coverageOf, type Coverage } from '../bank/coverage.ts'
 import type { BankAccount, BankImport, BankStock } from '../bank/model.ts'
 import type { ImportWrite } from '../bank/importPlan.ts'
 import type { LinkWrite, SetAsideReason } from '../bank/linkPlan.ts'
-import { linkedCents, lookupTenancy, openCents, suggestWithSettlement, type MatchContext, type Suggestion } from '../bank/match.ts'
+import { ibanHits, linkedCents, lookupTenancy, openCents, suggestWithSettlement, type MatchContext, type Suggestion } from '../bank/match.ts'
 import type { BankTransaction } from '../bank/model.ts'
 import { claimsInPurpose } from '../bank/purposeClaims.ts'
 import type { BankLinkView, BankNoSuggestion, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
@@ -225,11 +225,19 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
   const namedClaims: { txId: string; key: string; cents: number }[] = []
   const leftOf = (open: number, taken: number): number => (open < 0 ? Math.min(0, open - taken) : Math.max(0, open - taken))
   const allClaims = ctx.openTenantClaims
-  const claimNames = (purpose: string | null, claims: ReturnType<NonNullable<typeof allClaims>>): ReadonlySet<string> =>
-    new Set(claimsInPurpose(purpose ?? '', claims)?.claims.map((c) => c.designation) ?? [])
+  // Die Forderungen des Mietverhältnisses, die der Zweck nennt; je Umsatz und Mietverhältnis nur einmal gesucht
+  const nameMemo = new Map<string, ReadonlySet<string>>()
+  const claimNames = (tx: BankTransaction, tenancyId: string): ReadonlySet<string> => {
+    const key = `${tx.id}|${tenancyId}`
+    const known = nameMemo.get(key)
+    if (known) return known
+    const names = new Set(tx.amountCents > 0 ? claimsInPurpose(tx.purpose ?? '', allClaims?.(tenancyId) ?? [])?.claims.map((c) => c.designation) ?? [] : [])
+    nameMemo.set(key, names)
+    return names
+  }
   const claimsFor = (tx: BankTransaction) => allClaims ? (tenancyId: string) => {
     const claims = allClaims(tenancyId)
-    const named = tx.amountCents > 0 ? claimNames(tx.purpose, claims) : new Set<string>()
+    const named = claimNames(tx, tenancyId)
     const own = namedClaims.findIndex((n) => n.txId === tx.id)
     return claims.map((c) => {
       const key = `${tenancyId}|${c.designation}`
@@ -284,14 +292,27 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
         && changes(tenancyId, t, month, before.map((o) => ({ date: o.bookingDate, amountCents: o.amountCents })))
     }
   const ordered = [...stock.transactions].sort((a, b) => compareText(a.bookingDate, b.bookingDate))
-  const withClaims = allClaims ? ctx.tenancies.filter((t) => allClaims(t.id).length > 0) : []
-  if (allClaims && withClaims.length > 0) for (const tx of ordered) {
-    const open = openCents(tx, (linksOf.get(tx.id) ?? []).map((l) => l.cents))
-    if (open <= 0 || !withClaims.some((t) => claimNames(tx.purpose, allClaims(t.id)).size > 0)) continue
-    const openTenantClaims = claimsFor(tx)
-    const { suggestion } = suggestWithSettlement({ ...tx, amountCents: open }, { ...ctx, ...(openTenantClaims ? { openTenantClaims } : {}) })
-    for (const p of claimPartsOf(suggestion, open)) {
-      if (claimNames(tx.purpose, allClaims(p.tenancyId)).has(p.designation)) namedClaims.push({ txId: tx.id, key: `${p.tenancyId}|${p.designation}`, cents: p.cents })
+  // Der Vorlauf für `namedClaims`: nur Mietverhältnisse, deren Forderung ein offener Umsatz mit ihrer IBAN nennt, dort aber jeder
+  // offene Umsatz, denn auch einer ohne Nennung kann eine erfasste Zahlung nehmen (`reserved`), die ein nennender sonst bekäme.
+  if (allClaims) {
+    const tenanciesOf = new Map<string, readonly string[]>()
+    const hitsOf = (iban: string | null): readonly string[] => {
+      if (iban === null) return []
+      const hits = tenanciesOf.get(iban) ?? ibanHits({ counterpartyIban: iban }, ctx).map((t) => t.id)
+      tenanciesOf.set(iban, hits)
+      return hits
+    }
+    const open = ordered.map((tx) => ({ tx, cents: openCents(tx, (linksOf.get(tx.id) ?? []).map((l) => l.cents)), hits: hitsOf(tx.counterpartyIban) })).filter((o) => o.cents !== 0)
+    const concerned = new Set(open.flatMap((o) => o.hits.filter((id) => claimNames(o.tx, id).size > 0)))
+    const reservedHere = new Set(ctx.linkedPaymentIds)
+    for (const { tx, cents, hits } of open) {
+      if (!hits.some((id) => concerned.has(id))) continue
+      const openTenantClaims = claimsFor(tx)
+      const { suggestion } = suggestWithSettlement({ ...tx, amountCents: cents }, { ...ctx, linkedPaymentIds: reservedHere, ...(openTenantClaims ? { openTenantClaims } : {}) })
+      for (const target of [suggestion?.target, ...(suggestion?.parts ?? []).map((p) => p.target)]) if (target?.type === 'existingPayment') reservedHere.add(target.paymentId)
+      for (const p of claimPartsOf(suggestion, cents)) {
+        if (claimNames(tx, p.tenancyId).has(p.designation)) namedClaims.push({ txId: tx.id, key: `${p.tenancyId}|${p.designation}`, cents: p.cents })
+      }
     }
   }
   const views = ordered

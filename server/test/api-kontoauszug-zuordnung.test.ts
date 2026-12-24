@@ -1169,3 +1169,20 @@ test('#1220: Wer die Forderung nennt, bekommt sie vor einer älteren Zahlung gle
   const left = (await transactions(s)).find((x) => x.bookingDate === '2026-03-25')
   assert.match(left?.suggestion?.reason ?? '', /auf die nichts mehr offen ist/)
 }))
+
+// Durchsicht #1260: Der Vorlauf der genannten Forderungen hält kein Geld für einen Umsatz frei, der mit einer erfassten Zahlung verknüpft wird.
+test('Belegt eine Zahlung die Forderung am Ende nicht, bekommt sie die nächste, die sie nennt', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2026-04')
+  assert.equal((await json(s, 'POST', '/api/tenant-claims', { tenancyId: t.id, kind: 'damage', reason: 'Brandfleck', date: '2026-03-02', amountCents: 40000, taxable: false, note: null, damageId: null })).status, 201)
+  const [claim] = await s.api<{ designation: string }[]>('/api/bank/tenant-claims')
+  for (const date of ['2026-03-10', '2026-03-12']) {
+    const r = await json(s, 'POST', '/api/payments', { tenancyId: t.id, date, amountCents: 10000, kind: 'tenantClaim', designatedClaim: claim?.designation })
+    assert.ok(r.ok, await r.clone().text())
+  }
+  const purpose = 'Schaden: Brandfleck vom 02.03.2026, EG'
+  await importEntries(s, [{ date: '2026-03-10', cents: 10000, purpose }, { date: '2026-03-11', cents: 10000, purpose }, { date: '2026-03-20', cents: 20000, purpose }])
+  const seen = await transactions(s)
+  assert.deepEqual(seen.map((x) => x.suggestion?.target.type), ['existingPayment', 'existingPayment', 'newPayment'])
+  assert.deepEqual(seen[2]?.suggestion?.target, { type: 'newPayment', kind: 'tenantClaim', designatedClaim: claim?.designation })
+}))

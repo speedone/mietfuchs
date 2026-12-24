@@ -208,10 +208,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1234](https://github.com/speedone/mietfuchs/issues/1234)).
 - Schreiben zur Forderung und Zahlungserinnerung dazu: Der Verwendungszweck nennt jetzt die Forderung, etwa „Schlüssel:
   Haustürschlüssel verloren vom 03.11.2026, EG links“ statt „Forderung, EG links“, im Text und im QR-Code gleich. Bei mehreren
-  stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung
-  vor, auch bei Raten, und nicht als Miete, wenn der Grund „Miete November 2026“ heißt; nie mehr, als offen ist. Miete und
-  Forderung in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht. Nennt eine Zahlung die Forderung, geht sie einer
-  älteren vor, bei der nur der Betrag passt; ist die Forderung schon für eine andere Zahlung vorgeschlagen, steht das da
+  stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung vor,
+  auch bei Raten, und nicht als Miete, wenn der Grund „Miete November 2026“ heißt; nie mehr, als offen ist. Miete und Forderung
+  in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht. Nennt eine Zahlung die Forderung und ist sie nicht höher als
+  das Offene, geht sie einer älteren vor, bei der nur der Betrag passt; ist die Forderung schon für eine andere Zahlung
+  vorgeschlagen, steht das da
   ([#1220](https://github.com/speedone/mietfuchs/issues/1220)).
 - „Merkmale verwalten“: Nach dem Schließen einer Meldung bleibt der Tastaturfokus im Fenster
   ([#1156](https://github.com/speedone/mietfuchs/issues/1156)).

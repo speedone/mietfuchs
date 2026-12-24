@@ -163,7 +163,7 @@ function ibanHitsOf(tx: Pick<BankTransaction, 'counterpartyIban'>, ctx: Pick<Mat
   const viaPayer = ctx.payers.filter((p) => normalizeIban(p.iban) === iban)
   return { hits: ctx.tenancies.filter((t) => viaPayer.some((p) => p.tenancyId === t.id)), tenantIban: false }
 }
-const ibanHits = (tx: Pick<BankTransaction, 'counterpartyIban'>, ctx: Pick<MatchContext, 'tenancies' | 'payers'>): MatchTenancy[] => ibanHitsOf(tx, ctx).hits
+export const ibanHits = (tx: Pick<BankTransaction, 'counterpartyIban'>, ctx: Pick<MatchContext, 'tenancies' | 'payers'>): MatchTenancy[] => ibanHitsOf(tx, ctx).hits
 
 // Regel 1: das Mietverhältnis über die IBAN. Mehrere Treffer: das am Buchungstag laufende, sonst keines.
 export function tenancyFor(tx: Pick<BankTransaction, 'counterpartyIban' | 'bookingDate'>, ctx: Pick<MatchContext, 'tenancies' | 'payers'>): MatchTenancy | null {
@@ -384,7 +384,7 @@ function namedClaimSuggestion(tx: BankTransaction, ctx: MatchContext, t: MatchTe
   }
   const choose = 'Bitte wählen Sie, wofür die Zahlung ist.'
   return only(yellow({ type: 'newPayment', kind: 'tenantClaim' },
-    first && tx.amountCents > openCents ? `Der Verwendungszweck nennt ${second ? 'Forderungen' : `die Forderung „${first.label}“`}, offen sind aber nur ${euro(openCents)}${found.claims.some((c) => (c.proposedCents ?? 0) > 0) ? ', für den Rest ist schon eine andere Zahlung vorgeschlagen' : ''}. ${choose}`
+    first && tx.amountCents > openCents ? `Der Verwendungszweck nennt ${second ? 'Forderungen' : `die Forderung „${first.label}“`}, offen sind aber nur ${found.claims.some((c) => (c.proposedCents ?? 0) > 0) ? `noch ${euro(openCents)}; einen Teil schlägt schon eine andere Zahlung vor` : euro(openCents)}. ${choose}`
       : !first && found.claims.some((c) => (c.proposedCents ?? 0) > 0) ? `Der Verwendungszweck nennt eine Forderung, dafür ist schon eine andere Zahlung vorgeschlagen. ${choose}`
       : !first && named.size > 0 ? `Der Verwendungszweck nennt eine Forderung, auf die nichts mehr offen ist. ${choose}`
         : `Der Verwendungszweck nennt Forderungen. ${choose}`))
