@@ -178,3 +178,12 @@ test('Kurzfassung (#1251): nur Monate mit Änderung, auf Schirm und Blatt; die D
   fireEvent.click(kept)
   expect(sessionStorage.getItem('mietfuchs.berichte.kurzfassung')).toBeNull()
 })
+
+test('Kurzfassung mit zwei Eingängen: die Tabelle ihrer Summen trägt sichtbar die Überschrift „Alle Eingänge“', async () => {
+  change = (r) => ({ ...r, groups: r.groups.flatMap((g) => [g, { ...g, address: 'Lindenweg 12b, 12345 Musterstadt' }]) })
+  const report = await openReport()
+  await within(report).findByRole('table')
+  fireEvent.click(within(report).getByRole('checkbox', { name: /^Nur Monate mit Änderung zeigen/ }))
+  const tables = within(report).getAllByRole('table')
+  expect(tables.map((t) => t.querySelector('.waste-group-head')?.textContent)).toEqual(['Eingang Lindenweg 12a, 12345 Musterstadt', 'Eingang Lindenweg 12b, 12345 Musterstadt', 'Alle Eingänge'])
+})

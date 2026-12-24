@@ -62,6 +62,7 @@ function WasteReportTables({ report: r, place, short }: { report: WasteReport; p
         })}
         {b.entrances.length > 0 && (
           <tbody>
+            <tr className="waste-group-head"><th scope="colgroup" colSpan={span}>{ENTRANCES_TITLE}</th></tr>
             {b.entrances.map((g) => <tr key={g.address}><th scope="row">{g.address}</th>{sumCells(g.sums)}<td className="num">{g.personMonths}</td></tr>)}
           </tbody>
         )}
