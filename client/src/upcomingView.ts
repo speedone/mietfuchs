@@ -70,6 +70,10 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
     ({ id: item.id, level, levelText: LEVEL_TEXT[level], ...rest })
   switch (item.kind) {
     case 'settlement': {
+      // #1233: Die getrennte Heizkostenabrechnung steht auf derselben Seite unter ihrem eigenen Reiter.
+      const heating = item.heating
+      const noun = heating ? 'Heizkostenabrechnung' : 'Abrechnung'
+      const at = (section: 'sentAt' | 'dispatch'): JumpTarget => heating ? { kind: 'heatingDispatch', id: heating, section } : section === 'sentAt' ? SENT_AT_TARGET : DISPATCH_TARGET
       // #699: Einige haben sie schon; die Frist läuft für die übrigen weiter, und die Zeile nennt sie.
       const missing = item.missing && item.missing.length > 0 ? andList(item.missing) : null
       const state = missing
@@ -77,32 +81,29 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         : item.closed
         ? 'Abgeschlossen, aber nicht als versendet markiert. Ist sie verschickt, tragen Sie das Versanddatum ein.'
         : 'Noch nicht abgeschlossen.'
+      const action: UpcomingAction = missing
+        ? { label: 'Versand eintragen', tab: 'abrechnung', focus: at('dispatch'), period: item.period }
+        : item.closed
+        ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: at('sentAt'), period: item.period }
+        : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period, ...(heating ? { focus: { kind: 'heatingSettlement', id: heating } } : {}) }
       // E19 (#316): Nur Gewerbe, Stellplatz oder Lager: § 556 Abs. 3 BGB gilt nicht. Das Datum ist ein Anhalt, keine
       // Ausschlussfrist; deshalb nie „abgelaufen“ (BGH, Urteil vom 27.01.2010, XII ZR 22/07).
       if (item.nonResidential) {
         return row(overdue ? 'info' : 'open', {
-          title: missing ? `Abrechnung ${item.label} an ${missing} versenden` : `Abrechnung ${item.label} versenden`,
+          title: missing ? `${noun} ${item.label} an ${missing} versenden` : `${noun} ${item.label} versenden`,
           when: `Anhalt: ${date} (${dueText(item.date, today)})`,
           detail: `${state} ${COMMERCIAL_SETTLEMENT_RULE}`,
-          action: missing
-            ? { label: 'Versand eintragen', tab: 'abrechnung', focus: DISPATCH_TARGET, period: item.period }
-            : item.closed
-            ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
-            : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+          action,
         })
       }
       const rule = overdue
         ? 'Nach Ablauf der Frist können Sie eine Nachzahlung nur verlangen, wenn Sie die Verspätung nicht zu vertreten haben (§ 556 Abs. 3 Satz 3 BGB); ein Guthaben der Mieter bleibt fällig.'
         : `Die Abrechnung muss ${missing ? 'auch dort' : 'den Mietern'} bis zum ${date} zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.`
       return row(overdue ? 'overdue' : 'open', {
-        title: missing ? `Abrechnung ${item.label} an ${missing} versenden` : `Abrechnung ${item.label} versenden`,
+        title: missing ? `${noun} ${item.label} an ${missing} versenden` : `${noun} ${item.label} versenden`,
         when: overdue ? `Frist am ${date} abgelaufen` : `Frist bis ${date} (${dueText(item.date, today)})`,
         detail: `${state} ${rule}`,
-        action: missing
-          ? { label: 'Versand eintragen', tab: 'abrechnung', focus: DISPATCH_TARGET, period: item.period }
-          : item.closed
-          ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
-          : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+        action,
       })
     }
     case 'objection':
