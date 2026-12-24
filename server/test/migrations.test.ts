@@ -414,6 +414,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0177_dienstleister': 'a4309e49d91ad98e9eb29662e47067687e151f6bd30da28d80445eda21e37dd1',
   // #1148: Darlehen mit Aufteilung, Konditionen, Jahreswerten, Sondertilgungen und Belegen; sieben neue Tabellen
   '0178_darlehen': '58b931e83c1c34590c2807bd2e4d484d3a5d31b413335b03ec02989852d8c5bd',
+  // Marktlokation am Stromzähler (#1263): eine Spalte an `meters`, ohne Bedingung.
+  '0179_marktlokation': '6ae78ebf60cd56a743fbcb6698d16ae7dba47f9d335245e97038a9048350b055',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

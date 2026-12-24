@@ -304,6 +304,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Stand neben dem Text der Datei, bei einem Foto neben der Zeile, wie die KI sie gelesen hat. Stehen
    viele Zähler auf der Liste, die es im Objekt nicht gibt (etwa die eines anderen Hauses), nimmt „Alle N offenen Zähler
    nicht einlesen“ sie auf einmal heraus; eine getroffene Wahl bleibt.
+   Am Stromzähler trägst du, wenn du magst, die **Marktlokation** ein, die elfstellige Nummer der Verbrauchsstelle von der
+   Stromrechnung. Stimmen Länge oder Prüfziffer nicht, steht ein Hinweis am Feld, speichern geht trotzdem. Sie bleibt beim
+   Zählerwechsel, fällt weg, wenn du die Sparte änderst, und hat keine Wirkung auf Verbrauch und Abrechnung.
    Die Liste der Zähler sortierst du über die Spaltenköpfe (der Verbrauch innerhalb der Sparte), ab zehn Zählern mit
    Suche und Filter nach Sparte.
 5. **Heizkosten** (sobald eine Heizanlage angelegt ist): Rechnungen des Versorgers als Lieferungen,

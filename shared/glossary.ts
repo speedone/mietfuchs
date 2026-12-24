@@ -1798,6 +1798,20 @@ export const GLOSSARY = {
     example: 'Drei Wärmezähler zeigen kWh, einer MWh: 12.000 kWh, 15.000 kWh, 9.000 kWh und 16 MWh. Mietfuchs rechnet mit 16.000 kWh und verteilt nach 52.000 kWh. Ohne Umrechnung trüge der vierte Mieter fast nichts.',
     needed: 'Wenn Sie nach Verbrauch abrechnen. Wählen Sie auf der Seite Zähler die Einheit, die auf dem Zähler steht. Gaszähler zeigen m³, die Gasrechnung nennt kWh; das sind verschiedene Größen, die Mietfuchs nicht ineinander umrechnet. Den Gaszähler legen Sie deshalb in der Sparte „Sonstiges“ an.',
   },
+  // #1263: BDEW-Anwendungshilfe „Identifikatoren in der Marktkommunikation“ 1.2, Kapitel 3 und 8.1, gelesen am 24.12.2026;
+  // § 40 Abs. 2 Nr. 5 EnWG nennt die Nummer nur „für die Belieferung maßgebliche Identifikationsnummer“.
+  marketLocation: {
+    topic: 'meters',
+    title: 'Marktlokation (MaLo)',
+    short: 'Die elfstellige Nummer der Stelle, an der Strom bezogen oder eingespeist wird. Unter ihr führt der Versorger die Belieferung.',
+    more: [
+      'Sie gehört zur Verbrauchsstelle und nicht zum Gerät: Wird der Zähler gewechselt, bleibt sie dieselbe, nur die Zählernummer ändert sich.',
+      'Bezug und Einspeisung, etwa einer Solaranlage, haben je eine eigene Nummer. Zeigt ein Zähler Haupt- und Nebentarif, gilt für beide dieselbe.',
+    ],
+    example: '41373559241: Die ersten zehn Ziffern sind die Nummer, die letzte ist eine Prüfziffer. Mit ihr erkennt Mietfuchs viele Tippfehler und weist darauf hin; speichern können Sie trotzdem.',
+    norm: '§ 40 Abs. 2 Nr. 5 EnWG',
+    needed: 'Freiwillig. Sie brauchen sie, wenn Sie einen Stromzähler anmelden, ummelden oder seinen Stand melden, etwa für den Allgemeinstrom oder eine leere Wohnung. Sie steht auf der Stromrechnung. Verbrauch und Abrechnung nutzen sie nicht.',
+  },
   // Heizung PR 21 (#98): Eichfrist. Wortlaut § 34, Anlage 7 und 8 MessEV, §§ 33, 37 MessEG und der Leitsatz c
   // von BGH VIII ZR 112/10 gelesen am 12.10.2026.
   meterCalibration: {

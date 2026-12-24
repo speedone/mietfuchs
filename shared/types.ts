@@ -1488,6 +1488,8 @@ export type Meter = {
   unitId: string | null // null = Hauptzähler (ganzes Objekt)
   type: MeterType
   meterNumber?: string
+  // Marktlokation (#1263), nur beim Strom: gehört zur Verbrauchsstelle und bleibt beim Zählerwechsel (shared/marketLocation.ts)
+  marketLocation?: string | null
   unit: string // Maßeinheit, z. B. m³
   // Zähler der Heizanlage selbst (Heizung PR 4): ohne Wohnung, mit seiner Rolle (Versorgungszähler,
   // Wärmezähler am Warmwasserspeicher, Gesamtwärmezähler). Ohne Anlage keine Rolle.

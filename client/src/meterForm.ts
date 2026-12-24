@@ -8,6 +8,7 @@ import { calibrationEnd } from '../../shared/calibration.ts'
 import { CALIBRATION_AMENDED_ON } from '../../shared/law/messev.ts'
 import { hasKnownUnits, knownUnit, meterUnitOptions, unitKey, unitLabel, unitProblem } from '../../shared/meterUnits.ts'
 import { METER_TYPE_LABELS } from '../../shared/wording.ts'
+import { marketLocationProblem, normalizeMarketLocation } from '../../shared/marketLocation.ts'
 import type { Unit } from './types'
 import { APARTMENT_METER_TYPES, DELETE_UNDO, flatIdsWithRooms } from './unitForm'
 import type { Problem } from './formProblems'
@@ -28,6 +29,8 @@ export type MeterForm = {
   unitId: string
   type: MeterType
   meterNumber: string
+  // #1263: nur beim Strom; nach einem Spartenwechsel bleibt der Text im Formular, gesendet wird er nicht
+  marketLocation: string
   unit: string
   // Die gespeicherte Einheit (#342): Eine unbekannte, die unverändert bleibt, hindert das Speichern nicht.
   keptUnit: string
@@ -107,8 +110,19 @@ export function meterUnitHint(form: Pick<MeterForm, 'id' | 'type' | 'unit' | 'un
   return form.id ? 'Für diesen Zähler ist keine Einheit gespeichert. Bitte wählen Sie die Einheit, die er zeigt.' : 'Bitte wählen Sie die Einheit, die der Zähler zeigt.'
 }
 
+// #1263: Unstimmig ist nur ein Hinweis, gespeichert wird trotzdem.
+export function marketLocationHint(form: Pick<MeterForm, 'marketLocation'>): string | null {
+  const problem = marketLocationProblem(form.marketLocation)
+  return problem === null ? null : `${problem} Bitte vergleichen Sie die Nummer mit der Stromrechnung. Speichern können Sie trotzdem.`
+}
+// Der Satz unter der Sparte, wenn mit ihr die Marktlokation wegfällt.
+export function marketLocationDropped(form: Pick<MeterForm, 'marketLocation' | 'type'>): string | null {
+  const text = normalizeMarketLocation(form.marketLocation)
+  return form.type === 'strom' || text === '' ? null : `Die Marktlokation ${text} gibt es nur am Stromzähler; beim Speichern fällt sie weg.`
+}
+
 export const emptyMeterForm = (): MeterForm => ({
-  name: '', unitId: '', type: 'kaltwasser', meterNumber: '', unit: defaultMeterUnit('kaltwasser'), keptUnit: '', unitDropped: '', keptType: '', heatingRole: '', keptRole: '', remote: '', installedOn: '', heatingPlantId: '', hca: EMPTY_HCA_FIELDS, keptScale: '', calibratedUntil: '', scope: 'property',
+  name: '', unitId: '', type: 'kaltwasser', meterNumber: '', marketLocation: '', unit: defaultMeterUnit('kaltwasser'), keptUnit: '', unitDropped: '', keptType: '', heatingRole: '', keptRole: '', remote: '', installedOn: '', heatingPlantId: '', hca: EMPTY_HCA_FIELDS, keptScale: '', calibratedUntil: '', scope: 'property',
 })
 
 export const meterToForm = (m: Meter): MeterForm => ({
@@ -117,6 +131,7 @@ export const meterToForm = (m: Meter): MeterForm => ({
   unitId: m.unitId ?? '',
   type: m.type,
   meterNumber: m.meterNumber ?? '',
+  marketLocation: m.marketLocation ?? '',
   // In der bekannten Schreibweise (#342), damit der Wert in der Auswahl steht („m3“ wird „m³“). Leer gespeichert
   // bleibt leer (Durchsicht S2): Die Auswahl zeigt „Bitte wählen“, und still „kWh“ einzusetzen hieße raten.
   unit: unitLabel(m.type, m.unit),
@@ -201,6 +216,7 @@ export type MeterBody = {
   unitId: string | null
   type: MeterType
   meterNumber: string | null
+  marketLocation: string | null
   unit: string
   heatingPlantId: string | null
   heatingRole: HeatingRole | null
@@ -324,6 +340,7 @@ export function meterBody(form: MeterForm, plantId: string | null, hasPlant: boo
       type: form.type,
       // Leer als null, nicht weggelassen: Der Server übernimmt nur genannte Felder, eine geleerte Nummer bliebe sonst stehen (Durchsicht von #931).
       meterNumber: number || null,
+      marketLocation: form.type === 'strom' ? normalizeMarketLocation(form.marketLocation) || null : null,
       // Ohne Angabe die Vorgabe der Sparte (#142), nicht für jede Sparte „m³“.
       unit: unitText,
       heatingPlantId: role === null ? null : plantId,

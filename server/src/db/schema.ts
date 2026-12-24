@@ -2091,6 +2091,8 @@ export const meters = sqliteTable(
     // Was ein Zähler ohne Wohnung misst (#98): gespeichert wird nur `common` (ein Zähler, der einen Teil des Hauses
     // misst); null ist der Hauptzähler des Objekts, das bisherige Verhalten.
     scope: text('scope', { enum: METER_SCOPES }),
+    // Marktlokation (#1263), nur beim Strom (`mergeMeter`). Ohne Bedingung: Eine unstimmige Nummer ist nur ein Hinweis.
+    marketLocation: text('market_location'),
   },
   () => [
     oneOf('meters_scope_known', 'scope', METER_SCOPES),

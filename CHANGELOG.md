@@ -121,6 +121,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Bericht „Mieteinnahmen“: Haben Sie den Stellplatz am Mietverhältnis als eigenen Posten eingetragen, steht unter dem
   Vereinbarten „davon Stellplatz“ mit dem Betrag, auch im Druck und als letzte Spalte der CSV-Datei. Die Summen ändern sich nicht
   ([#1253](https://github.com/speedone/mietfuchs/issues/1253)).
+- Marktlokation am Stromzähler: Auf der Seite „Zähler“ tragen Sie, wenn Sie möchten, die elfstellige Nummer von der Stromrechnung
+  ein. Sie steht in der Liste, im Druck, als letzte Spalte der CSV-Datei und in der Suche. Stimmt die Prüfziffer nicht, weist
+  Mietfuchs darauf hin und speichert trotzdem. Beim Zählerwechsel bleibt die Nummer, denn sie gehört zur Verbrauchsstelle;
+  die Abrechnung nutzt sie nicht ([#1263](https://github.com/speedone/mietfuchs/issues/1263)).
 
 ### Geändert
 

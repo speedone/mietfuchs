@@ -19,7 +19,7 @@ export type SearchSource = {
   tenancies: Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'tenantNumber'>[]
   costItems: Pick<CostItem, 'id' | 'propertyId' | 'period' | 'category' | 'description' | 'vendor' | 'amountCents' | 'paidOn' | 'invoiceFile'>[]
   payments: Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind' | 'note'>[]
-  meters: Pick<Meter, 'id' | 'propertyId' | 'unitId' | 'type' | 'meterNumber' | 'name'>[]
+  meters: Pick<Meter, 'id' | 'propertyId' | 'unitId' | 'type' | 'meterNumber' | 'name' | 'marketLocation'>[]
   // Belege an Darlehen (#1148) mit den beteiligten Objekten
   loanFiles?: ReadonlyMap<string, ReadonlySet<string>>
   // Darlehen (#1148) mit ihren beteiligten Objekten; gesucht wird in Bezeichnung und Bank, nicht in der IBAN
@@ -90,7 +90,7 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   }
   for (const m of src.meters) {
     const type = meterTypeLabel(m.type)
-    add('meter', m.id, m.propertyId, m.meterNumber?.trim() || m.name || type, join(type, m.unitId ? unitName(m.unitId) : 'Haus'), m.name)
+    add('meter', m.id, m.propertyId, m.meterNumber?.trim() || m.name || type, join(type, m.unitId ? unitName(m.unitId) : 'Haus'), [m.name, m.marketLocation].filter(Boolean).join(' '))
   }
   // Ein Beleg an einer Position gehört zu deren Objekt; im Eingang zu dem, dem er zugedacht ist.
   const itemOfFile = new Map((src.invoiceItems ?? src.costItems).flatMap((c) => (c.invoiceFile ? [[c.invoiceFile, c] as const] : [])))

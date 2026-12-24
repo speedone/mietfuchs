@@ -1,8 +1,8 @@
 // Tabelle der Zähler (#1051, Entwurf Abschnitt 5): Sparte, dann Verbrauch; Suche über Name, Nummer, Zuordnung.
-import { expect, test } from 'vitest'
+import { assert, expect, test } from 'vitest'
 import type { Meter } from '../../shared/types.ts'
 import { applyTable, EMPTY_TABLE_STATE, visibleFilters } from './tableView'
-import { meterTableSpec, type MeterTableRow } from './meterTable'
+import { meterTableSpec, meterTableSpecOf, type MeterTableRow } from './meterTable'
 
 const meter = (id: string, patch: Partial<Meter> = {}): Meter => ({ id, propertyId: 'p', name: id, unitId: null, type: 'kaltwasser', unit: 'm³', ...patch })
 const row = (m: Meter, place: string, consumption: number | null): MeterTableRow => ({ meter: m, place, consumption })
@@ -41,4 +41,15 @@ test('Verbrauch gruppiert innerhalb der Sparte nach Einheit', () => {
     row(meter('Gas 2', { type: 'sonstig', unit: 'm³' }), 'Haus', 1200),
   ]
   expect(ids(applyTable(mixed, meterTableSpec, { ...EMPTY_TABLE_STATE, sort: { column: 'consumption', dir: 'asc' } }).rows)).toEqual(['PV', 'Gas', 'Gas 2'])
+})
+
+// #1263: Die Marktlokation steht in Suche, Druck und Datei, als letzte Spalte und nur, wenn eine eingetragen ist.
+test('Marktlokation: in der Suche, als letzte Spalte in Druck und Datei, ohne eine bleibt alles, wie es war', () => {
+  const withMarket = [row(meter('Hausstrom', { type: 'strom', unit: 'kWh', marketLocation: '41373559241' }), 'Haus (Hauptzähler)', 900), ...rows]
+  expect(applyTable(withMarket, meterTableSpec, { ...EMPTY_TABLE_STATE, query: '41373559241' }).matching).toBe(1)
+  expect(meterTableSpecOf(rows)).toBe(meterTableSpec)
+  const columns = meterTableSpecOf(withMarket).columns
+  expect(columns.slice(0, -1)).toEqual(meterTableSpec.columns)
+  const last = columns.at(-1) ?? assert.fail('keine Spalte')
+  expect([last.label, last.in, last.value(withMarket[0] ?? assert.fail()), last.value(rows[0] ?? assert.fail())]).toEqual(['Marktlokation', ['print', 'csv'], '41373559241', null])
 })

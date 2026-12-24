@@ -14,6 +14,7 @@ import { createPriorVersion } from '../src/db/priorVersions.ts'
 import { changeGroups, units } from '../src/db/schema.ts'
 import type { JournalGroupView, JournalRowView } from '../src/db/journal.ts'
 import { besideServer, jsonOf, startServerIn, uploadBelegFile, type Server } from '../testing/api.ts'
+import { revert } from '../testing/revert.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 
 type Detail = JournalGroupView & { changes: JournalRowView[] }
@@ -223,5 +224,41 @@ test('Vorversion: Sie enthält das Journal, und eingespielt bringt sie es mit', 
   } finally {
     opened.close()
     fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// #1263: Die Marktlokation gehört zur Verbrauchsstelle, nicht zum Gerät (BDEW, Identifikatoren in der Marktkommunikation 1.2, 3.1).
+test('Marktlokation: bleibt beim Zählerwechsel, fällt mit der Sparte Strom weg, Rückgängig und Backup bringen sie zurück', async () => {
+  const s = await startServerIn(tmp())
+  try {
+    const meter = await jsonOf<Meter>(await send(s, 'POST', '/api/meters', { name: 'Hausstrom', unitId: null, type: 'strom', unit: 'kWh', marketLocation: '41 373 559 241' }))
+    assert.equal(meter.marketLocation, '41373559241')
+    const now = async (): Promise<Meter> => (await s.api<Meter[]>('/api/meters')).find((m) => m.id === meter.id) ?? assert.fail('Zähler fehlt')
+    // Zählerwechsel: derselbe Zähler, neue Nummer
+    assert.equal((await send(s, 'POST', '/api/readings', { meterId: meter.id, date: '2025-06-30', value: 0, replacement: true, oldEndValue: 900 })).status, 201)
+    assert.equal((await send(s, 'PUT', `/api/meters/${meter.id}`, { meterNumber: 'ST-NEU' })).status, 200)
+    assert.equal((await now()).marketLocation, '41373559241')
+    const zip = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    // Eine andere Sparte hat keine
+    assert.equal((await send(s, 'PUT', `/api/meters/${meter.id}`, { type: 'sonstig' })).status, 200)
+    assert.equal((await now()).marketLocation, undefined)
+    const refused = await send(s, 'PUT', `/api/meters/${meter.id}`, { marketLocation: '41373559241' })
+    assert.equal(refused.status, 400)
+    assert.match((await jsonOf<{ error: string }>(refused)).error, /nur am Stromzähler/)
+    const [group] = await journal(s)
+    const detail = await s.api<Detail>(`/api/journal/${group?.id}`)
+    assert.match(JSON.stringify(detail.changes), /market_location|marketLocation/)
+    await revert(s, group?.id ?? assert.fail('keine Gruppe'))
+    assert.equal((await now()).marketLocation, '41373559241')
+    // Eine unstimmige Nummer lässt sich speichern
+    assert.equal((await send(s, 'PUT', `/api/meters/${meter.id}`, { marketLocation: '123' })).status, 200)
+    assert.equal((await now()).marketLocation, '123')
+    const form = new FormData()
+    form.append('file', new Blob([new Uint8Array(zip)]), 'backup.zip')
+    const restored = await fetch(`${s.base}/api/restore`, { method: 'POST', body: form })
+    assert.ok(restored.ok, await restored.clone().text())
+    assert.equal((await now()).marketLocation, '41373559241')
+  } finally {
+    s.stop()
   }
 })
