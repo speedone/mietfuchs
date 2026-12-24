@@ -30,7 +30,7 @@
 import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
 import type { Connection, Database, Executor } from './client.ts'
 import { changeGroups, changeLog, type JOURNAL_BARRIERS } from './schema.ts'
-import { isJournalActorKind, isJournalKind, JOURNAL_KINDS, type JournalActor, type JournalKind } from '../../../shared/journal.ts'
+import { isJournalActorKind, isJournalKind, JOURNAL_KINDS, type JournalActor, type JournalActorKind, type JournalKind } from '../../../shared/journal.ts'
 import { currentDescription, RENAMED_SENTENCES } from '../journalRoutes.ts'
 import { periodLabel, periodOfKey } from '../../../shared/period.ts'
 import { monthName } from '../../../shared/monthlyInfo.ts'
@@ -807,7 +807,7 @@ async function candidates(db: Executor, options: JournalQuery, before: number | 
     id: Number(r[0]), at: String(r[1]), method: String(r[2]), route: String(r[3]), description: String(r[4]),
     subjectTable: r[5] === null ? null : String(r[5]), schemaSteps: Number(r[6]), requestId: r[7] === null ? null : String(r[7]),
     revertedBy: r[8] === null ? null : Number(r[8]), barrier: barrierOf(r[9]),
-    actorKind: isJournalActorKind(r[10]) ? r[10] : null, actorName: r[11] === null ? null : String(r[11]),
+    actorKind: actorKindOf(r[10]), actorName: r[11] === null ? null : String(r[11]),
   }))
 }
 
@@ -876,8 +876,15 @@ export async function listJournal(db: Executor, schema: JournalSchema, options: 
   return out
 }
 
-const actorOf = (g: Pick<GroupRow, 'actorKind' | 'actorName'>): JournalActor | null =>
-  isJournalActorKind(g.actorKind) ? { kind: g.actorKind, name: g.actorName ?? '' } : null
+// Eine Art, die diese Fassung nicht kennt, gilt als anderes Programm: Dem Menschen zugeschrieben wird sie nie.
+function actorKindOf(value: unknown): JournalActorKind | null {
+  if (value === null || value === undefined) return null
+  return isJournalActorKind(value) ? value : 'key'
+}
+function actorOf(g: Pick<GroupRow, 'actorKind' | 'actorName'>): JournalActor | null {
+  const kind = actorKindOf(g.actorKind)
+  return kind ? { kind, name: g.actorName ?? '' } : null
+}
 
 async function entryView(
   g: GroupRow, firstId: number, rows: LogRow[], count: number, props: GroupProperties, resolver: Resolver, schemaSteps: number, barrierId: number, newestId: number,

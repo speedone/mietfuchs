@@ -94,6 +94,28 @@ test('Verlauf: Jede Route mit Satz schreibt höchstens einmal, außer sie steht 
   assert.equal(counts.get('PUT /api/settlement/:period/letters/:tenancyId'), 1)
 })
 
+// Hinter multer steht `inRequest` noch einmal (requestContext.ts), auch beim Einspielen eines Backups: Die Schranke im
+// Verlauf nimmt ihren Auslöser aus der laufenden Anfrage.
+test('Verlauf: Jede Route mit Upload setzt die laufende Anfrage hinter multer noch einmal', () => {
+  const source = fs.readFileSync(path.join(serverRoot, 'src', 'index.ts'), 'utf8')
+  const uploads = source.split('\n').filter((line) => /^app\.(post|put)\(.*pload\.(single|array|fields)\(/.test(line))
+  assert.ok(uploads.length > 8, `nur ${uploads.length} Routen mit Upload gefunden`)
+  assert.deepEqual(uploads.filter((line) => !/pload\.(single|array|fields)\(.*\binRequest\b/.test(line)), [])
+})
+
+const withoutComments = (source: string): string => source.replace(/\/\/.*$/gm, '')
+// Wo index.ts `writeData` nennt, ohne es aufzurufen (als Argument, unter anderem Namen); erlaubt ist nur die Zeile, aus der
+// es kommt. Hieße es anderswo anders, sähe es kein Wächter dieser Datei.
+const handedOn = (source: string): string[] => withoutComments(source).split('\n')
+  .filter((line) => /\bwriteData\b(?!\()/.test(line) && !/^const \{ [\w, ]+ \} = dataAccess\(/.test(line)).map((line) => line.trim())
+
+test('Verlauf: index.ts reicht writeData nicht weiter und schreibt keine Schranke am Kontext vorbei', () => {
+  const source = fs.readFileSync(path.join(serverRoot, 'src', 'index.ts'), 'utf8')
+  assert.deepEqual(handedOn(source), [])
+  assert.doesNotMatch(withoutComments(source), /\baddBarrier\b/, 'Schranken über writeBarrier (dataAccess.ts), sonst fehlt der Auslöser')
+  for (const line of ['registerApi(app, writeData)', 'const save = writeData', 'registerApi({ readData, writeData })']) assert.deepEqual(handedOn(`${source}\n${line}`), [line])
+})
+
 // #1243: Seit `writeData` nicht mehr in index.ts entsteht, ließe es sich in ein anderes Modul reichen, und die beiden
 // Zähler oben sähen das Schreiben dort nicht. Wer Routen in eigene Dateien legt, erweitert zuerst sie.
 test('Verlauf: Außer index.ts ruft kein Modul writeData auf', () => {
@@ -101,6 +123,10 @@ test('Verlauf: Außer index.ts ruft kein Modul writeData auf', () => {
   const callers = fs.readdirSync(src, { recursive: true, encoding: 'utf8' })
     .filter((f) => f.endsWith('.ts') && /\bwriteData\(/.test(fs.readFileSync(path.join(src, f), 'utf8').replace(/\/\/.*$/gm, '')))
   assert.deepEqual(callers, ['index.ts'])
+  // Ein zweites `dataAccess(...)` ergäbe dort ein eigenes writeData unter beliebigem Namen.
+  const makers = fs.readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.ts') && /(?<!function )\bdataAccess\(/.test(withoutComments(fs.readFileSync(path.join(src, f), 'utf8'))))
+  assert.deepEqual(makers, ['index.ts'])
 })
 
 // Die Mutationsprobe des Zählers: Ein zweites Schreiben in einer Route fällt auf.

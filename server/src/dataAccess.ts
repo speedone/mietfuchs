@@ -1,9 +1,10 @@
 // Lesen und Schreiben der Routen (#1243 aus index.ts herausgelöst). Die offene Datenbank und ihr Zustand gehören dem Server
 // und wechseln (Start, Einspielen eines Backups); sie kommen deshalb als Funktionen herein und werden je Zugriff gefragt.
 import type { Database } from './db/client.ts'
+import { addBarrier, type JournalBarrier } from './db/journal.ts'
 import type { OpenedDatabase } from './db/open.ts'
 import { databaseUnavailable, NO_DATABASE, type DatabaseState } from './health.ts'
-import { journalMeta } from './requestContext.ts'
+import { currentActor, journalMeta } from './requestContext.ts'
 
 // ---------- Der Zugang zu den Daten ----------
 //
@@ -28,6 +29,7 @@ export type DataAccess = {
   onDatabase: <T>(work: (opened: OpenedDatabase) => Promise<T>) => Promise<T>
   readData: <T>(work: (db: Database) => Promise<T>) => Promise<T>
   writeData: <T>(work: (db: Database) => Promise<T>) => Promise<T>
+  writeBarrier: (barrier: JournalBarrier, at: Date, description?: string) => Promise<void>
 }
 
 export function dataAccess(currentDatabase: () => OpenedDatabase | null, databaseState: () => DatabaseState): DataAccess {
@@ -42,5 +44,12 @@ export function dataAccess(currentDatabase: () => OpenedDatabase | null, databas
 
   const readData = <T>(work: (db: Database) => Promise<T>): Promise<T> => onDatabase((opened) => opened.read(work))
   const writeData = <T>(work: (db: Database) => Promise<T>): Promise<T> => onDatabase((opened) => opened.write(work, journalMeta()))
-  return { onDatabase, readData, writeData }
+  // Die Schranke im Verlauf (`addBarrier`) ist Systemarbeit ohne Gruppe, ihr Auslöser ist trotzdem der der laufenden Anfrage,
+  // etwa beim Einspielen eines Backups (#1243). Fragt den Zustand nicht: Sie entsteht mitten im Einspielen.
+  const writeBarrier = async (barrier: JournalBarrier, at: Date, description?: string): Promise<void> => {
+    const opened = currentDatabase()
+    const actor = currentActor()
+    if (opened) await opened.write((db) => addBarrier(db, barrier, opened.schemaSteps, at, description, actor))
+  }
+  return { onDatabase, readData, writeData, writeBarrier }
 }

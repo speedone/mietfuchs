@@ -59,7 +59,7 @@ function GroupDetails({ group, newest, onRevert }: {
   }
   return (
     <details className="border-b border-line py-2" onToggle={(e) => { if (e.currentTarget.open) load() }}>
-      <summary>
+      <summary className="wrap-anywhere">
         <span className="muted">{journalWhen(group.at)}</span>{' · '}
         <strong>{group.title}</strong>{' '}
         {group.barrier === null && <span className="muted">({changesText(group.rows)})</span>}

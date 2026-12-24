@@ -7,9 +7,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Request, Response } from 'express'
-import type { JournalGroupView } from '../src/db/journal.ts'
+import { dataAccess } from '../src/dataAccess.ts'
+import { listJournal, type JournalGroupView } from '../src/db/journal.ts'
 import { currentActor, inRequest, journalMeta, requestScope, setRequestActor } from '../src/requestContext.ts'
 import { serverRoot, startServerIn } from '../testing/api.ts'
+import { openFreshDatabase } from '../testing/freshDatabase.ts'
 
 test('Helfer der Routen: Der Import startet keinen Server und legt keine Datei an', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
@@ -62,6 +64,26 @@ test('Auslöser: Weder Kopfzeile noch Rumpf noch Adresse geben ihn vor', async (
     assert.ok(!('actor' in await s.api<JournalGroupView>(`/api/journal/${entry.id}`)))
   } finally {
     s.child.kill()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Auslöser: Die Schranke nach dem Einspielen eines Backups trägt den der laufenden Anfrage, beim Start keinen', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const opened = await openFreshDatabase(dir)
+  try {
+    const { writeBarrier } = dataAccess(() => opened, () => assert.fail('Die Schranke fragt den Zustand nicht'))
+    const req = request({ method: 'POST', path: '/api/restore', route: { path: '/api/restore' } })
+    setRequestActor(req, { kind: 'key', name: 'Sicherung' })
+    // Hinter einem anderen Schreibvorgang in der Schlange, wie im Betrieb
+    const busy = opened.write(() => new Promise<void>((resolve) => { setTimeout(resolve, 20) }))
+    await new Promise<void>((resolve, reject) => { inRequest(req, {} as Response, () => { writeBarrier('restore', new Date()).then(resolve, reject) }) })
+    await busy
+    await writeBarrier('changeover', new Date())
+    const entries = await opened.read((db) => listJournal(db, opened.journalSchema, { propertyId: null, before: null, limit: 10, schemaSteps: opened.schemaSteps }))
+    assert.deepEqual(entries.map((e) => [e.barrier, e.actor]), [['changeover', undefined], ['restore', { kind: 'key', name: 'Sicherung' }]])
+  } finally {
+    opened.close()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })

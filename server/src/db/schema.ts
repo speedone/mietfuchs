@@ -3366,9 +3366,9 @@ export const changeGroups = sqliteTable(
     // Eine Schranke ohne Zeilen: ein eingespieltes Backup, eine Vorversion, der Umstieg. Über sie hinweg
     // gibt es keinen Rücksprung, denn der Stand davor steht nicht in dieser Datei.
     barrier: text('barrier', { enum: JOURNAL_BARRIERS }),
-    // Der Auslöser (#1243), `null`: der Mensch in Mietfuchs, auch in jedem Eintrag von früher. Ohne CHECK, denn die gäbe
-    // es nur mit einem Neubau der Tabelle, an der das ganze Journal hängt; geschrieben wird nur `JournalActorKind`,
-    // gelesen über `actorOf` (db/journal.ts).
+    // Der Auslöser (#1243), `null`: der Mensch in Mietfuchs, auch in jedem Eintrag von früher. Ohne CHECK:
+    // SQLite nähme sie mit der Spalte an, drizzle-kit baut dafür aber die Tabelle neu, an der das ganze Journal hängt.
+    // Geschrieben wird nur `JournalActorKind`, gelesen über `actorOf` (db/journal.ts).
     actorKind: text('actor_kind').$type<JournalActorKind>(),
     actorName: text('actor_name'),
   },

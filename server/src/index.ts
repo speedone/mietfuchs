@@ -252,7 +252,7 @@ import { exportFilename, frozenExportable, settlementExportCsv, settlementExport
 import { derivedTaxLines, incomeCsv, partsBySource, planTaxArchive, taxArchiveItems } from './taxReceipts.ts'
 import { carriesStock, createPriorVersion, mayCreatePriorVersion, PRIOR_CHECK_INTERVAL_MS, PRIOR_DIR, priorVersionsBlocked } from './db/priorVersions.ts'
 import { assessments as assessmentsTable, BANK_SET_ASIDE, bankTransactionLinks, bankTransactions as bankTransactionsTable, changeGroups, costItems as costItemsTable, payments as paymentsTable, properties as propertiesTable, tenancies as tenanciesTable, units as unitsTable, uploads as uploadsTable } from './db/schema.ts'
-import { addBarrier, isJournalKind, journalGroup, listJournal, pruneJournal, retitleCurrentGroup, unjournaled, type JournalBarrier } from './db/journal.ts'
+import { isJournalKind, journalGroup, listJournal, pruneJournal, retitleCurrentGroup, unjournaled, type JournalBarrier } from './db/journal.ts'
 import { applyRevert, consentSnapshot, isRevertMode, previewRevert, restoreConsent, RevertRefused, type ConsentSnapshot, type RevertPreview } from './db/revert.ts'
 import { cleanSnapshots, interleaveSnapshots, listSnapshots, parseSnapshotName, snapshotFile, snapshotLastGroup, type SnapshotNotice, type SnapshotPoint } from './db/snapshots.ts'
 import { previewSnapshot, snapshotToken, type SnapshotPreview } from './db/snapshotPreview.ts'
@@ -261,7 +261,7 @@ import { count, eq, sql } from 'drizzle-orm'
 import { reconcileFiles, trashKeep } from './db/fileRefs.ts'
 import { cleanTrash, FILE_STORES, moveToTrash, trashDir } from './trash.ts'
 import { dataAccess } from './dataAccess.ts'
-import { bodyObject, currentActor, inRequest, isObject, requestScope, RouteProblem } from './requestContext.ts'
+import { bodyObject, inRequest, isObject, requestScope, RouteProblem } from './requestContext.ts'
 import { COLLECTIONS, periodOf, propertyOf, propertyOfRecord, requireInProperty, requireReferenceInProperty, requireReferencesInProperty, type OwnedKind } from './requestProperty.ts'
 import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
@@ -775,8 +775,8 @@ app.delete('/api/ai/consent/:slot', async (req, res) => {
 })
 
 // ---------- Der Zugang zu den Daten ----------
-// Jeder Zugriff geht durch diese drei (dataAccess.ts), nie über `database.db` unmittelbar.
-const { onDatabase, readData, writeData } = dataAccess(() => database, databaseState)
+// Jeder Zugriff geht durch diese (dataAccess.ts), nie über `database.db` unmittelbar.
+const { onDatabase, readData, writeData, writeBarrier } = dataAccess(() => database, databaseState)
 
 // ---------- Generische CRUD-Routen für Stammdaten & Kosten ----------
 // Die generischen Routen behandeln alle Collections gleich und brauchen von einem Datensatz nur
@@ -7689,8 +7689,7 @@ async function reconcileAfterRestore(): Promise<string[]> {
 // Systemarbeit ohne Gruppe; ein Fehler steht nur auf der Konsole und hält das Einspielen nicht auf.
 async function markBarrier(barrier: JournalBarrier, at = new Date(), description?: string): Promise<void> {
   try {
-    const opened = database
-    if (opened) await opened.write((db) => addBarrier(db, barrier, opened.schemaSteps, at, description, currentActor()))
+    await writeBarrier(barrier, at, description)
   } catch (err) {
     console.error(`Die Schranke im Verlauf ließ sich nicht setzen: ${messageOf(err)}`)
   }
@@ -7730,7 +7729,7 @@ function restoreGate(req: Request, res: Response, next: NextFunction): void {
   next()
 }
 
-app.post('/api/restore', restoreGate, restoreUpload.single('file'), async (req, res) => {
+app.post('/api/restore', restoreGate, restoreUpload.single('file'), inRequest, async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Keine Datei' })
   // Der Pfad entsteht aus dem Datenordner und dem Namen, den restoreUpload vergeben hat, nicht
   // aus `req.file.path`; die Datei wird unten in jedem Fall gelöscht.

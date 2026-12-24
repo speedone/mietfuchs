@@ -601,6 +601,15 @@ test('Auslöser: Ein Rücksprung ohne geänderte Zeile und eine Schranke tragen 
   assert.deepEqual((await list(opened, null)).map((e) => e.actor?.name), [undefined, 'Sicherung', 'Skript'])
 }))
 
+test('Auslöser: Eine unbekannte Art gilt nicht als Mensch, sondern als anderes Programm mit seinem Namen', () => withDb(async (opened) => {
+  await stock(opened)
+  await opened.write(rename('A'), { ...meta('fremd'), actor: { kind: 'key', name: 'Neues' } })
+  await opened.write((db) => db.run(sql`UPDATE change_groups SET actor_kind = 'plugin'`))
+  const [entry] = await list(opened, null)
+  assert.deepEqual(entry.actor, { kind: 'key', name: 'Neues' })
+  assert.deepEqual((await detail(opened, entry.id))?.actor, { kind: 'key', name: 'Neues' })
+}))
+
 test('Auslöser: Einträge aus einer älteren Datei gelten nach der Migration als in Mietfuchs entstanden', async () => {
   const dir = tmp()
   try {
