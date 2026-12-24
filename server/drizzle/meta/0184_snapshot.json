@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "783281da-9331-4927-82e9-42d2785bebab",
+  "id": "40a9a80c-79a7-47e2-90a7-99f9f6494689",
   "prevId": "016a2a52-9779-425a-8907-d3d523c7bcbf",
   "tables": {
     "ai_slots": {
@@ -5586,6 +5586,13 @@
     "fetched_documents": {
       "name": "fetched_documents",
       "columns": {
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "document_id": {
           "name": "document_id",
           "type": "integer",
@@ -5641,17 +5648,25 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "tagged": {
+          "name": "tagged",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
         }
       },
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {
-        "fetched_documents_document_id_added_pk": {
+        "fetched_documents_source_document_id_added_pk": {
           "columns": [
+            "source",
             "document_id",
             "added"
           ],
-          "name": "fetched_documents_document_id_added_pk"
+          "name": "fetched_documents_source_document_id_added_pk"
         }
       },
       "uniqueConstraints": {},

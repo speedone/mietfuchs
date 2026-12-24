@@ -61,12 +61,15 @@ docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md.
   steht die Route als Schritt ohne Zufall (revertFlows.ts), damit die festen Startwerte dieselben Schritte treffen.
 - **Belege aus Paperless-ngx (#1246)** ([documentArchive.ts](../../server/src/documentArchive.ts), Gegenstelle in
   [paperless.ts](../../server/src/paperless.ts), Nutzerdoku [paperless-ngx.md](../paperless-ngx.md)): Mietfuchs fragt ab. Was schon
-  bekannt ist, sagt `fetched_documents` (Kennung **und** `added`, denn eine neu aufgesetzte Gegenstelle vergibt Kennungen von
-  vorn), dazu die Prüfsumme gegen Belege, Dokumente und diese Liste. Die Tabelle steht **nicht im Journal**, und eine
+  bekannt ist, sagt `fetched_documents` (Kürzel der Adresse, Kennung **und** `added`: Jedes Paperless-ngx zählt seine
+  Kennungen für sich, ein neu aufgesetztes von vorn), dazu die Prüfsumme gegen Belege, Dokumente und diese Liste. Die Tabelle steht **nicht im Journal**, und eine
   eingespielte Vorversion behält sie (`keepFetched`): Sonst holte der nächste Lauf nach einem Rücksprung alles Gelöschte
   wieder. Ein Backup bringt seine eigene mit. Die ganze Verbindung samt Adresse liegt in secrets.json: Läge die Adresse in der
   Datenbank, schickte ein Rücksprung oder Backup den Schlüssel an eine andere. Weiterleitungen folgt der Abruf nie, geblättert
   wird nach eigener Zählung statt über `next`. Neue Fassungen eines geholten Dokuments kommen nicht nach.
+  Scheitert ein einzelnes Dokument, geht es mit dem nächsten weiter und beim nächsten Lauf kommt es zuletzt dran
+  (`failedBefore`); sonst sperrten wenige kaputte alle folgenden. `tagged` hält fest, was beim letzten Lauf das Schlagwort
+  trug; Abgelehntes ohne Schlagwort wird vergessen, das ist der Weg zu einem neuen Versuch.
 - **Backup und Umstieg**: Die Tabelle kommt mit dem Schnappschuss der Datenbank; ein Archiv ohne
   sie ergibt eine leere Tabelle (Praxislauf Fall 13).
 - **Vorschaubilder** ([client/src/previewQueue.ts](../../client/src/previewQueue.ts), pdfPreview.ts): ein gemeinsamer

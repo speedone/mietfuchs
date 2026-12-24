@@ -268,7 +268,7 @@ import { openClientPack } from './clientPack.ts'
 import { spaFallback, SPA_PATHS } from './spaFallback.ts'
 import { diskAssets, gzipAssets, packedAssets } from './clientGzip.ts'
 import { documentArchive } from './documentArchive.ts'
-import { fetchedByUpload, fetchedRows, keepFetched, type FetchedDocument } from './db/fetchedDocuments.ts'
+import { archiveSource, fetchedByUpload, fetchedRows, keepFetched, type FetchedDocument } from './db/fetchedDocuments.ts'
 import { forgetUpload, placeUpload, recordIfMissing, recordUpload, rowOf, uploadRows, type Placement, type UploadRow } from './db/uploads.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -6671,11 +6671,12 @@ app.get('/api/uploads', async (req, res) => {
   const links = await readData((db) => onDataState(db, 'uploadLinks', () => uploadLinks(db))).catch(() => new Map<string, UploadLinks>())
   const loanLinks = await readData((db) => onDataState(db, 'loanLinks', () => loanLinksByFile(db))).catch(() => new Map<string, UploadLoanLink[]>())
   const loanFiles = new Map([...loanLinks].map(([file, list]) => [file, new Set(list.flatMap((l) => l.propertyIds))]))
-  const origins = await readData((db) => onDataState(db, 'fetchedByUpload', () => fetchedByUpload(db))).catch(() => new Map<string, FetchedDocument>())
   const archiveUrl = archiveConnection()?.url ?? null
+  const source = archiveUrl === null ? null : archiveSource(archiveUrl)
+  const origins = await readData((db) => onDataState(db, `fetchedByUpload ${source}`, () => fetchedByUpload(db, source))).catch(() => new Map<string, FetchedDocument & { linked: boolean }>())
   const originOf = (file: string): Pick<UploadEntry, 'archive'> => {
     const d = origins.get(file)
-    return d ? { archive: { title: d.title, url: archiveUrl && `${archiveUrl}/documents/${d.documentId}`, matched: d.outcome === 'matched' } } : {}
+    return d ? { archive: { title: d.title, url: d.linked ? `${archiveUrl}/documents/${d.documentId}` : null, matched: d.outcome === 'matched' } } : {}
   }
   const property = typeof req.query.property === 'string' && req.query.property !== '' ? req.query.property : null
   const scope: UploadScope | null = req.query.unlinked === '1' ? { kind: 'unlinked', ...(property !== null ? { propertyId: property } : {}) }
@@ -9121,6 +9122,7 @@ function shutDown(): void {
     void startup.then(drainAndExit)
     return
   }
+  ARCHIVE.cancel()
   drainAndExit()
 }
 

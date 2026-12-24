@@ -22,7 +22,7 @@ export type ArchiveDocument = {
   mayChange: boolean
 }
 
-export type ArchiveProblemKind = 'unreachable' | 'unauthorized' | 'forbidden' | 'missing' | 'tooLarge' | 'other'
+export type ArchiveProblemKind = 'unreachable' | 'unauthorized' | 'forbidden' | 'missing' | 'tooLarge' | 'stopped' | 'other'
 // Für den Nutzer geschrieben; 502, nicht 401: Ein 401 hielte die Oberfläche für ihre eigene Abmeldung.
 export class ArchiveProblem extends RouteProblem {
   kind: ArchiveProblemKind
@@ -37,8 +37,9 @@ const CALL_TIMEOUT_MS = 30_000
 const DOWNLOAD_TIMEOUT_MS = 120_000
 const JSON_MAX_BYTES = 32 * 1024 * 1024
 const PAGE_SIZE = 100
-// Schutz vor einer Gegenstelle, die nie aufhört zu blättern
-const MAX_PAGES = 1000
+// Schutz vor einer Gegenstelle, die nie aufhört zu blättern oder alles auf einmal schickt
+const MAX_ENTRIES = 50_000
+const LIST_MAX_BYTES = 128 * 1024 * 1024
 
 // ---------- Die Adresse ----------
 
@@ -118,7 +119,7 @@ export type PaperlessClient = {
   addTag: (tagId: number, documentIds: readonly number[]) => Promise<void>
 }
 
-// `signal` bricht jede laufende Anfrage ab (Verbindung getrennt, Mietfuchs endet).
+// `signal` bricht jede laufende Anfrage ab (abgebrochen, Verbindung getrennt, Mietfuchs endet).
 export function paperlessClient(base: string, token: string, signal?: AbortSignal): PaperlessClient {
   let version: (typeof API_VERSIONS)[number] = API_VERSIONS[0]
   const problem = (message: string, kind?: ArchiveProblemKind) => new ArchiveProblem(maskSecret(token, message), kind)
@@ -139,7 +140,7 @@ export function paperlessClient(base: string, token: string, signal?: AbortSigna
       return { status: res.status, mimeType: String(res.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase(), content }
     } catch (err) {
       if (err instanceof ArchiveProblem) throw err
-      if (signal?.aborted) throw problem('Das Abholen wurde abgebrochen.')
+      if (signal?.aborted) throw problem('Das Abholen wurde abgebrochen.', 'stopped')
       throw timeout.aborted ? connectionProblem(Object.assign(new Error(), { name: 'TimeoutError' }), base) : connectionProblem(err, base)
     }
   }
@@ -155,26 +156,29 @@ export function paperlessClient(base: string, token: string, signal?: AbortSigna
     return `Die Adresse ${base} leitet${where} weiter. Mietfuchs folgt dem nicht, damit Ihr Schlüssel nicht bei einem anderen Rechner landet.${where ? ' Ist das Ihr Paperless-ngx, tragen Sie diese Adresse ein.' : ''}`
   }
 
-  function refusal(status: number): ArchiveProblem {
+  // `right`: was die Anfrage dort braucht, für den Satz bei 403
+  function refusal(status: number, right = 'dafür'): ArchiveProblem {
     if (status === 401) return problem('Paperless-ngx nimmt den Schlüssel nicht an. Kopieren Sie ihn dort noch einmal aus „Mein Profil“ und tragen Sie ihn neu ein.', 'unauthorized')
-    if (status === 403) return problem('Dem Benutzer, zu dem der Schlüssel gehört, fehlt in Paperless-ngx das Recht dafür.', 'forbidden')
+    if (status === 403) return problem(`Dem Benutzer, zu dem der Schlüssel gehört, fehlt in Paperless-ngx das Recht${right === 'dafür' ? ' dafür' : `, ${right}`}. Vergeben Sie es dort unter „Benutzer & Gruppen“.`, 'forbidden')
     if (status === 406) return problem('Mietfuchs und diese Fassung von Paperless-ngx passen nicht zusammen. Bitte bringen Sie beide auf den neuesten Stand.')
     if (status === 404) return problem(`Unter ${base} antwortet kein Paperless-ngx. Tragen Sie die Adresse so ein, wie sie im Browser auf der Startseite von Paperless-ngx steht.`, 'missing')
-    if (status >= 500) return problem(`Paperless-ngx meldet einen eigenen Fehler (${status}). Bitte versuchen Sie es später noch einmal.`, 'unreachable')
+    if (status >= 500) return problem(`Paperless-ngx meldet einen eigenen Fehler (${status}). Bitte versuchen Sie es später noch einmal.`)
     return problem(`Paperless-ngx hat die Anfrage abgelehnt (${status}).`)
   }
 
-  async function json(path: string, options: { method?: string, body?: unknown } = {}): Promise<Record<string, unknown>> {
+  const json = async (path: string, options?: { method?: string, body?: unknown }): Promise<Record<string, unknown>> => (await sized(path, options)).value
+
+  async function sized(path: string, options: { method?: string, body?: unknown } = {}): Promise<{ value: Record<string, unknown>, size: number }> {
     let res = await call(path, options)
     for (const older of API_VERSIONS) {
       if (res.status !== 406 || older >= version) continue
       version = older
       res = await call(path, options)
     }
-    if (res.status < 200 || res.status >= 300) throw refusal(res.status)
+    if (res.status < 200 || res.status >= 300) throw refusal(res.status, options.method === 'POST' ? 'Dokumente zu bearbeiten' : path.startsWith('/api/tags/') ? 'Tags anzusehen' : 'Dokumente anzusehen')
     try {
       const value: unknown = JSON.parse(res.content.toString('utf8'))
-      if (isObject(value)) return value
+      if (isObject(value)) return { value, size: res.content.length }
     } catch {
       // Eine Webseite statt der Schnittstelle: unten
     }
@@ -183,20 +187,23 @@ export function paperlessClient(base: string, token: string, signal?: AbortSigna
 
   async function pages(path: string): Promise<unknown[]> {
     const out: unknown[] = []
-    for (let page = 1; page <= MAX_PAGES; page++) {
+    let bytes = 0
+    for (let page = 1; ; page++) {
       let list: Record<string, unknown>
       try {
-        list = await json(`${path}${path.includes('?') ? '&' : '?'}page=${page}&page_size=${PAGE_SIZE}`)
+        const answer = await sized(`${path}${path.includes('?') ? '&' : '?'}page=${page}&page_size=${PAGE_SIZE}`)
+        list = answer.value
+        bytes += answer.size
       } catch (err) {
         // Während des Blätterns sind Dokumente verschwunden: Die Liste ist zu Ende.
         if (page > 1 && err instanceof ArchiveProblem && err.kind === 'missing') return out
         throw err
       }
       if (!Array.isArray(list.results)) throw refusal(404)
-      out.push(...list.results)
+      if (out.length + list.results.length > MAX_ENTRIES || bytes > LIST_MAX_BYTES) throw problem('Paperless-ngx nennt mehr als 50.000 Einträge oder eine zu große Liste. Geben Sie das Schlagwort dort weniger Dokumenten.', 'tooLarge')
+      for (const entry of list.results) out.push(entry)
       if (!list.next || list.results.length === 0) return out
     }
-    return out
   }
 
   return {

@@ -200,6 +200,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     if (text) toast(text)
     void stock.reload()
   })
+  const toArchiveCard = { label: 'Zur Verbindung → Einstellungen', onClick: () => onNavigate('einstellungen:daten', { kind: 'section', section: 'documentArchive' }) }
   const archiveReady = archive.view?.connected === true && archive.view.tagId !== null ? archive.view : null
 
   // Gespeicherte Auswertungen dieses Objekts (#170): die offenen vom Server, dazu die in dieser
@@ -1121,8 +1122,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       {archiveReady?.running && (
         <p className="no-print" role="status"><span className="spinner" />{runningText(archiveReady.running)}</p>
       )}
-      {archive.error && <NoticeBox level="error" title="Paperless-ngx" action={archive.error} className="no-print" />}
-      {archiveResult && <ArchiveResult result={archiveResult} />}
+      {archive.error && <NoticeBox level="error" title="Paperless-ngx" action={archive.error} fix={toArchiveCard} className="no-print" />}
+      {archiveResult && <ArchiveResult result={archiveResult} fix={toArchiveCard} />}
       <AmountCheckBox attach={attach} properties={properties} onOpenItem={onOpenItem} />
 
       <div className="card no-print">

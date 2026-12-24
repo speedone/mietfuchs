@@ -3,6 +3,10 @@
 // Anmeldung `Authorization: Token …` (sonst 401), Fassung über `Accept: application/json; version=N` (unbekannt: 406),
 // Listen mit `count/next/previous/results`, eine Seite hinter dem Ende ist 404, `tags__id__all` mit einem Wert, der keine
 // Zahl ist, wird still übergangen, `bulk_edit` mit `add_tag` fügt nur hinzu. Nur erfundene Dokumente.
+// Rechte wie an einer echten Instanz gemessen (3.6.3): `missing` nennt allgemeine Rechte, die dem Benutzer des Schlüssels
+// fehlen (403), `hidden` ein Tag oder Dokument, das jemand anderem gehört (fehlt in Listen, einzeln 404).
+// `user_can_change` bleibt `true`, auch wenn `change_document` fehlt. XML nimmt 3.6.3 beim Hochladen nicht an; XML-Dokumente
+// der Tests stehen für andere Fassungen.
 //
 //   node scripts/fake-paperless.mjs --port 8010 --documents 12
 import http from 'node:http'
@@ -30,7 +34,7 @@ export function fakePdf(text) {
 }
 
 /**
- * @typedef {{ id: number, title: string, tags: number[], added: string, mime_type: string, original_file_name: string | null, archived_file_name: string | null, user_can_change: boolean, content: Buffer, archive?: Buffer }} FakeDocument
+ * @typedef {{ id: number, title: string, tags: number[], added: string, mime_type: string, original_file_name: string | null, archived_file_name: string | null, user_can_change: boolean, hidden?: boolean, content: Buffer, archive?: Buffer }} FakeDocument
  * @typedef {{ method: string, url: string, headers: http.IncomingHttpHeaders, body: string }} FakeRequest
  */
 
@@ -51,6 +55,9 @@ export async function startFakePaperless({ port = 0, host = '127.0.0.1', version
     token: FAKE_TOKEN,
     versions,
     documents,
+    /** @type {string[]} */
+    missing: [],
+    /** @type {{ id: number, name: string, hidden?: boolean }[]} */
     tags: [{ id: 1, name: 'Mietfuchs' }, { id: 2, name: 'übernommen' }, { id: 3, name: 'Steuer' }],
     answer,
     /** @type {FakeRequest[]} */
@@ -81,21 +88,25 @@ export async function startFakePaperless({ port = 0, host = '127.0.0.1', version
     const version = /version=(\d+)/.exec(req.headers.accept ?? '')
     if (version && !state.versions.includes(Number(version[1]))) return json(res, 406, { detail: 'Invalid version in "Accept" header.' })
     if (req.headers.authorization !== `Token ${state.token}`) return json(res, 401, { detail: 'Invalid token.' })
-    if (url.pathname === '/api/tags/') return page(res, url, [...state.tags].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((t) => ({ ...t, children: [], document_count: state.documents.filter((d) => d.tags.includes(t.id)).length })))
+    const lacks = (right) => state.missing.includes(right) && (json(res, 403, { detail: 'You do not have permission to perform this action.' }), true)
+    if (url.pathname.startsWith('/api/tags/') && lacks('view_tag')) return
+    if (url.pathname.startsWith('/api/documents/') && lacks('view_document')) return
+    if (url.pathname === '/api/tags/') return page(res, url, state.tags.filter((t) => !t.hidden).sort((a, b) => a.name.localeCompare(b.name, 'de')).map((t) => ({ ...t, children: [], document_count: state.documents.filter((d) => d.tags.includes(t.id)).length })))
     const tag = /^\/api\/tags\/(\d+)\/$/.exec(url.pathname)
     if (tag) {
-      const found = state.tags.find((t) => t.id === Number(tag[1]))
+      const found = state.tags.find((t) => t.id === Number(tag[1]) && !t.hidden)
       return found ? json(res, 200, found) : json(res, 404, { detail: 'Not found.' })
     }
     if (url.pathname === '/api/documents/') {
       const wanted = url.searchParams.get('tags__id__all')
       const only = wanted !== null && /^\d+$/.test(wanted) ? Number(wanted) : null
-      return page(res, url, state.documents.filter((d) => only === null || d.tags.includes(only)).sort((a, b) => a.id - b.id).map(({ content: _c, archive: _a, ...d }) => d))
+      return page(res, url, state.documents.filter((d) => !d.hidden && (only === null || d.tags.includes(only))).sort((a, b) => a.id - b.id).map(({ content: _c, archive: _a, hidden: _h, ...d }) => d))
     }
     const download = /^\/api\/documents\/(\d+)\/download\/$/.exec(url.pathname)
     if (download) {
       const doc = state.documents.find((d) => d.id === Number(download[1]))
       if (!doc) return json(res, 404, { detail: 'Not found.' })
+      if (doc.hidden) return void res.writeHead(403, { 'Content-Type': 'text/html' }).end('Insufficient permissions')
       const archived = doc.archive && url.searchParams.get('original') !== 'true'
       res.writeHead(200, { 'Content-Type': archived ? 'application/pdf' : doc.mime_type, 'Content-Disposition': `attachment; filename*=utf-8''${encodeURIComponent(doc.original_file_name ?? 'x')}` })
       return void res.end(archived ? doc.archive : doc.content)
@@ -104,7 +115,8 @@ export async function startFakePaperless({ port = 0, host = '127.0.0.1', version
       const edit = JSON.parse(body)
       const docs = edit.documents.map((id) => state.documents.find((d) => d.id === id))
       if (edit.method !== 'add_tag' || docs.some((d) => !d)) return json(res, 400, { documents: ['Some documents in the request do not exist.'] })
-      if (docs.some((d) => !d.user_can_change)) return void res.writeHead(403, { 'Content-Type': 'text/html' }).end('Insufficient permissions')
+      if (!state.tags.some((t) => t.id === edit.parameters.tag)) return json(res, 400, { non_field_errors: ['Tag does not exist'] })
+      if (state.missing.includes('change_document') || docs.some((d) => !d.user_can_change)) return void res.writeHead(403, { 'Content-Type': 'text/html' }).end('Insufficient permissions')
       for (const d of docs) if (!d.tags.includes(edit.parameters.tag)) d.tags.push(edit.parameters.tag)
       return json(res, 200, { result: 'OK' })
     }

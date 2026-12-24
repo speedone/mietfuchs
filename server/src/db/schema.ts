@@ -3597,6 +3597,8 @@ export const FETCHED_OUTCOMES = ['taken', 'matched', 'refused'] as const
 export const fetchedDocuments = sqliteTable(
   'fetched_documents',
   {
+    // Aus welchem Paperless-ngx: ein Kürzel der Adresse (`archiveSource`), nicht sie selbst, denn die Datenbank geht ins Backup
+    source: text('source').notNull(),
     documentId: integer('document_id').notNull(),
     added: text('added').notNull(),
     title: text('title').notNull(),
@@ -3606,9 +3608,11 @@ export const fetchedDocuments = sqliteTable(
     // taken: als Beleg übernommen; matched: dieselbe Datei gab es schon; refused: abgelehnt, Grund in `note`
     outcome: text('outcome', { enum: FETCHED_OUTCOMES }).notNull(),
     note: text('note'),
+    // Trug beim letzten Lauf das Schlagwort, lässt sich also (wieder) holen
+    tagged: integer('tagged', { mode: 'boolean' }).notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.documentId, t.added] }),
+    primaryKey({ columns: [t.source, t.documentId, t.added] }),
     oneOf('fetched_documents_outcome_known', 'outcome', FETCHED_OUTCOMES),
   ],
 )

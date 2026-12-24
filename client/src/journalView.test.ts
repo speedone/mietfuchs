@@ -26,6 +26,7 @@ const EXCEPTIONS: Record<string, string> = {
   upload: 'Wie added.',
   fetched_at: 'Wie added.',
   outcome: 'Wie added.',
+  tagged: 'Wie added.',
 }
 
 // Noch ohne Beschriftung (Stand #281); der Verlauf zeigt dort den Spaltennamen. Nur streichen, nie ergänzen.

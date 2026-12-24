@@ -15,7 +15,7 @@ afterEach(() => {
 
 const connected: ConnectedArchive = {
   connected: true, url: 'http://192.168.1.20:8000', keyHint: '…abcd', unencrypted: false,
-  tagId: 1, tagName: 'Mietfuchs', doneTagId: null, doneTagName: '', autoFetch: false, removed: 0, running: null, last: null,
+  tagId: 1, tagName: 'Mietfuchs', doneTagId: null, doneTagName: '', autoFetch: false, removed: 0, refused: [], running: null, last: null,
 }
 const TAGS = [{ id: 1, name: 'Mietfuchs' }, { id: 2, name: 'übernommen' }]
 
@@ -35,6 +35,8 @@ function setup(start: DocumentArchiveView, answer: (key: string, body: unknown) 
 test('ohne Verbindung: Adresse und Schlüssel; der Grund der Ablehnung steht da, die Eingabe bleibt', async () => {
   let ok = false
   const calls = setup({ connected: false }, (key) => key.startsWith('PUT') ? (ok ? [200, { ...connected, tagId: null, tagName: '' }] : [502, { error: 'Paperless-ngx kennt diesen Schlüssel nicht.' }]) : undefined)
+  // Ohne Paperless-ngx soll niemand Felder sehen, die nach einer Eingabe verlangen (S6)
+  fireEvent.click(await screen.findByRole('button', { name: 'Verbinden …' }))
   const url = await screen.findByLabelText<HTMLInputElement>('Adresse von Paperless-ngx')
   fireEvent.change(url, { target: { value: 'http://192.168.1.20:8000' } })
   fireEvent.change(screen.getByLabelText('Schlüssel'), { target: { value: 'geheim' } })
@@ -62,6 +64,21 @@ test('Schlagwort und regelmäßiges Holen gelten erst mit „Speichern“', asyn
   expect(calls.find((c) => c.key.startsWith('PUT'))?.body).toEqual({ tagId: 1, doneTagId: 2, autoFetch: true })
 })
 
+test('Paperless-ngx aus: das regelmäßige Holen lässt sich abschalten; Abgelehntes steht da, auch ohne letzten Lauf', async () => {
+  const calls = setup({ ...connected, autoFetch: true, doneTagId: 2, doneTagName: 'übernommen', refused: [{ title: 'Auszug März', reason: 'Das ist ein Kontoauszug.' }] },
+    (key) => key.endsWith('/tags') ? [502, { error: 'aus' }] : key.startsWith('PUT') ? [200, connected] : undefined)
+  expect(await screen.findByText('Auszug März: Das ist ein Kontoauszug.')).toBeTruthy()
+  await screen.findByText(/Nicht geladen/)
+  fireEvent.click(screen.getByRole('checkbox', { name: /Regelmäßig holen/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Speichern/ }))
+  await waitFor(() => expect(calls.find((c) => c.key.startsWith('PUT'))?.body).toEqual({ tagId: 1, doneTagId: 2, autoFetch: false }))
+})
+
+test('kein Schlagwort zu sehen: beide möglichen Gründe', async () => {
+  setup({ ...connected, tagId: null, tagName: '' }, (key) => key.endsWith('/tags') ? [200, []] : undefined)
+  expect((await screen.findByText(/sieht in Paperless-ngx kein Schlagwort/)).textContent).toMatch(/Legen Sie .* an .*gehört es einem anderen Benutzer/)
+})
+
 test('viele Belege: erst nach Rückfrage', async () => {
   const calls = setup(connected, (key) => key.includes('/waiting') ? [200, { count: 240 }] : key.startsWith('POST') ? [200, { ...connected, running: { auto: false, done: 3, total: 240 } }] : undefined)
   fireEvent.click(await screen.findByRole('button', { name: 'Jetzt holen' }))
@@ -77,12 +94,13 @@ test('viele Belege: erst nach Rückfrage', async () => {
 })
 
 test('Paperless-ngx nicht erreichbar: die Karte sagt es, trennen geht trotzdem', async () => {
-  setup({ ...connected, last: { at: '2026-12-24T08:00:00.000Z', auto: true, taken: 0, matched: 0, refused: [], notes: [], error: 'Paperless-ngx ist nicht erreichbar.' } },
+  setup({ ...connected, last: { at: '2026-12-24T08:00:00.000Z', auto: true, taken: 0, matched: 0, deleted: 0, refused: [], notes: [], error: 'Paperless-ngx ist nicht erreichbar.' } },
     (key) => key.endsWith('/tags') ? [502, { error: 'Paperless-ngx ist nicht erreichbar.' }] : key.startsWith('DELETE') ? [200, { connected: false }] : undefined)
   expect((await screen.findAllByText(/ist nicht erreichbar/)).length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole('button', { name: 'Verbindung trennen …' }))
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Trennen' }))
-  expect(await screen.findByRole('button', { name: 'Verbinden' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Verbinden …' })).toBeTruthy()
+  expect(screen.queryByLabelText('Schlüssel')).toBeNull()
 })
 
 test('die Herkunft am Beleg: geholt nur der Link, von Hand hochgeladen mit dem Titel dort', () => {

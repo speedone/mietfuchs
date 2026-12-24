@@ -155,3 +155,20 @@ test('Paperless: Ein Schlagwort setzen behält die anderen, auch ein eben hinzug
   assert.equal(await client.tagName(2), 'übernommen')
   assert.equal(await client.tagName(99), null)
 }))
+
+// Durchsicht K6: eine Gegenstelle, die nie aufhört oder alles auf einmal schickt
+test('Paperless: Eine endlose Liste endet mit einem Satz statt im vollen Speicher', () => withFake({}, async (fake) => {
+  const client = paperlessClient(fake.url, FAKE_TOKEN)
+  let pages = 0
+  const list = (size: number) => (_req: unknown, res: { end: (body: string) => void }) => {
+    pages++
+    res.end(JSON.stringify({ count: 1, next: 'x', results: Array.from({ length: size }, (_, i) => ({ id: pages * size + i, tags: [1] })) }))
+    return true
+  }
+  fake.state.answer = list(200_000)
+  assert.match((await problemOf(client.documents(1))).message, /mehr als 50\.000/)
+  pages = 0
+  fake.state.answer = list(5_000)
+  assert.match((await problemOf(client.documents(1))).message, /mehr als 50\.000/)
+  assert.equal(pages, 11)
+}))

@@ -3873,13 +3873,16 @@ export type UploadEntry = UploadInfo & UploadLinks & { archive?: { title: string
 
 // Die Verbindung zu Paperless-ngx (#1246), wie die Oberfläche sie sieht: vom Schlüssel nur seine letzten Zeichen.
 export type DocumentArchiveTag = { id: number, name: string }
+export type DocumentArchiveRefusal = { title: string, reason: string }
 export type DocumentArchiveResult = {
   at: string
   auto: boolean
   taken: number
   // Dieselbe Datei gab es in Mietfuchs schon
   matched: number
-  refused: { title: string, reason: string }[]
+  // Schon einmal geholt und hier gelöscht
+  deleted: number
+  refused: DocumentArchiveRefusal[]
   notes: string[]
   error: string | null
 }
@@ -3896,8 +3899,10 @@ export type DocumentArchiveView = { connected: false } | {
   autoFetch: boolean
   running: { auto: boolean, done: number, total: number | null } | null
   last: DocumentArchiveResult | null
-  // Einmal geholt, hier inzwischen gelöscht
+  // Einmal geholt, hier inzwischen gelöscht und dort noch mit dem Schlagwort
   removed: number
+  // Abgelehnte Dokumente, solange sie dort das Schlagwort tragen
+  refused: DocumentArchiveRefusal[]
 }
 // `GET /api/uploads?fields=coverage` (#1079): je Beleg nur, was „Belege vollständig“ braucht (Übersicht aller Objekte).
 export type UploadCoverage = Pick<UploadEntry, 'file' | 'bookedItemIds'>

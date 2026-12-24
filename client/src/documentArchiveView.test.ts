@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { DocumentArchiveResult } from '../../shared/types.ts'
 import { resultText, runningText } from './documentArchiveView'
 
-const result = (r: Partial<DocumentArchiveResult>): DocumentArchiveResult => ({ at: '2026-12-24T08:00:00.000Z', auto: false, taken: 0, matched: 0, refused: [], notes: [], error: null, ...r })
+const result = (r: Partial<DocumentArchiveResult>): DocumentArchiveResult => ({ at: '2026-12-24T08:00:00.000Z', auto: false, taken: 0, matched: 0, deleted: 0, refused: [], notes: [], error: null, ...r })
 
 test('Ergebnis eines Laufs: Einzahl, Mehrzahl, nichts Neues; ein Fehler steht für sich', () => {
   expect(resultText(result({ taken: 1 }))).toBe('1 Beleg liegt neu im Eingang.')

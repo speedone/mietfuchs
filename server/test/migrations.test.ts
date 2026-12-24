@@ -426,7 +426,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // PR davor eingereiht, wird der Schritt neu erzeugt und die Marke ersetzt.
   '0183_journal_ausloeser': '1ab9a0f16cc3ca0ad2dea563bb0102e073e8fbd918e31cc853591bc3d0f900f4',
   // Welche Dokumente aus Paperless-ngx schon geholt sind (#1246).
-  '0184_paperless': 'c2f5e651089b62f9c6702b3b540a0183dfaa6420a8921c93417b6a7724188a2a',
+  '0184_paperless': '4c19fee6936972370b2077dede6250eb3f9f950500e8769c75cedb84c10fa7eb',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {
