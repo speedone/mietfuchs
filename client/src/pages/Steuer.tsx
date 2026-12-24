@@ -204,6 +204,8 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
               <span>{letterhead(landlord?.landlordName, property)}</span>
               <span>Stand {fmtDate(localToday())}</span>
             </div>
+            {/* #1223: Der Name steht schon in der Kopfzeile */}
+            {settings?.printLandlord === true && landlord && landlord.landlordAddress !== '' && <div className="muted">{softBreak(`Anschrift des Vermieters: ${landlord.landlordAddress}`)}</div>}
             <h2>Steuerübersicht {year} - Einkünfte aus Vermietung und Verpachtung</h2>
             <div className="muted">
               Einnahmen angesetzt als {basis === 'soll' ? 'vereinbartes Soll' : 'tatsächlich gezahlt (Zuflussprinzip)'}.

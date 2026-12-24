@@ -631,7 +631,7 @@ app.use((req, res, next) => {
 // fehlende Zahlungsfrist die Voreinstellung von 30 Tagen, ein fehlender Druckschalter „aus“.
 const SHOWN_DEFAULTS: Record<string, unknown> = {
   paymentDeadlineDays: DEFAULT_SETTINGS.paymentDeadlineDays,
-  printFoldMarks: false, printAttachments: false, printFooter: false, printPaymentQr: false, printTenantNumber: false,
+  printFoldMarks: false, printAttachments: false, printFooter: false, printPaymentQr: false, printTenantNumber: false, printLandlord: false,
 }
 // Im gesehenen Stand nur für mitgeschickte Schlüssel (verglichen wird nur, was die Karte nennt), im Stand von jetzt auch
 // für fehlende: Ein nie gespeicherter Schalter steht dort gar nicht.
@@ -674,7 +674,7 @@ app.put('/api/settings', async (req, res) => {
       for (const [key, label] of [['landlordAddress', 'Die Anschrift des Vermieters'], ['landlordContact', 'Der Kontakt des Vermieters']] as const) {
         if (Object.hasOwn(changes, key)) changes[key] = nullableLine(changes[key], label) ?? ''
       }
-      for (const [key, label] of [['printLetter', '„Anschreiben mitdrucken“'], ['printFooter', '„Fußzeile mit Kontakt und Bank“'], ['printPaymentQr', '„QR-Code zum Bezahlen bei Nachzahlung“'], ['printTenantNumber', '„Mieternummer“']] as const) {
+      for (const [key, label] of [['printLetter', '„Anschreiben mitdrucken“'], ['printFooter', '„Fußzeile mit Kontakt und Bank“'], ['printPaymentQr', '„QR-Code zum Bezahlen bei Nachzahlung“'], ['printTenantNumber', '„Mieternummer“'], ['printLandlord', '„Vermieter auf Berichten und Listen nennen“']] as const) {
         if (Object.hasOwn(changes, key) && changes[key] !== null && typeof changes[key] !== 'boolean') throw new LetterInputError(`${label} ist ja oder nein.`)
       }
       // Womit sich Mietfuchs öffnet (#735): nur eine Kennung eines hier gefundenen Browsers, nie ein Pfad oder Befehl, und

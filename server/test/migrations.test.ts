@@ -382,6 +382,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0170_versand_je_mieter': '3b00af27c283a216ca3382b441ffe7228c1b0dd12ce22f0ce0a40816ddee42f7',
   // Einwendungen (#1016): eigene Tabelle, keine Datenanweisung.
   '0171_einwendungen': '178b7c69df02fb1fc59979705943567df2882601c823de3c088db9f968c66cf7',
+  // Vermieter auf Berichten und Listen (#1223): ein Schalter in den Einstellungen, NULL heißt nein.
+  '0172_vermieter_auf_blaettern': 'ec6d6fa137f196408977be91119618b22a36828687ebe4b50d20cd863d306ac1',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

@@ -13,6 +13,8 @@ import type { WorkEntry } from '../../../shared/types.ts'
 import type { DutyGroup, DutyLevel } from '../dutyView'
 import { MONTH_NAMES, MONTH_SHORT } from '../monthText'
 import { startPrint } from '../printJob'
+import { useOptionalProperty } from '../property'
+import { useSheetLandlord } from '../sheetLandlord'
 import { softBreak } from '../softBreak'
 import { yearPlan, type YearPlanCell, type YearPlanRow } from '../yearPlan'
 import { useMediaQuery } from './MobileNav'
@@ -44,6 +46,10 @@ export default function YearPlan({ groups, works, today, propertyName = '', onDo
 }) {
   const [year, setYear] = useState(() => Number(today.slice(0, 4)))
   const narrow = useMediaQuery(NARROW)
+  const property = useOptionalProperty()?.property
+  // Wie im Kopf der Listen und Berichte (#1223)
+  const landlordOf = useSheetLandlord()
+  const landlord = property ? landlordOf([property.id]) : null
   const rows = yearPlan(groups, works, year, today)
 
   const cell = (row: YearPlanRow, month: number) => {
@@ -107,6 +113,7 @@ export default function YearPlan({ groups, works, today, propertyName = '', onDo
         </button>
       </div>
       <p className="print-only">{`${propertyName ? `${propertyName}: ` : ''}Jahresplan ${year}`}</p>
+      {landlord !== null && <p className="print-only">{softBreak(`Vermieter: ${landlord}`)}</p>}
       {rows.length === 0
         ? <p className="muted">Keine Prüfung mit Termin.</p>
         : narrow

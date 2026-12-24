@@ -2,7 +2,7 @@
 // `null` heißt „die Vorgabe aus den Einstellungen gilt“. Eine leere Angabe am Objekt ist dagegen
 // eine Angabe, etwa für ein Haus, dessen Miete bar gezahlt wird.
 import { expect, test } from 'vitest'
-import { inheritedForOther, otherLandlord } from '../../shared/landlord.ts'
+import { inheritedForOther, otherLandlord, sheetLandlord } from '../../shared/landlord.ts'
 import { effectiveLandlord, letterhead, addressCheck, addressCheckDetail, addressFieldWarning, addressFindings, ADDRESS_LINE_MAX, formerRecipientLines, recipientLines } from './landlord'
 import type { Property } from './types'
 
@@ -177,4 +177,31 @@ test('#699: Wer seine Abrechnung noch nicht hat, dessen Anschrift bleibt zu prü
   const moved = [{ id: 'b', end: '2025-12-31' }]
   expect(addressFindings({ statements, closed: { sentAt: '2026-02-01' } }, moved, { address: 'Weg 1' }, '2026-03-01')).toEqual([])
   expect(addressFindings({ statements, closed }, moved, { address: 'Weg 1' }, '2026-03-01').map((f) => f.check)).toEqual(['former'])
+})
+
+// #1223: Der Vermieter im Kopf gedruckter Berichte und Listen
+const an = { ...vorgabe, landlordAddress: 'Hauptstr. 1, 10115 Berlin', printLandlord: true }
+const blatt = (...objekte: Partial<Property>[]) => sheetLandlord(objekte.map((o) => objekt(o)), an)
+
+test('Vermieter auf dem Blatt: ohne den Schalter keiner, sonst Name und Anschrift einmal', () => {
+  expect(sheetLandlord([objekt({})], { ...an, printLandlord: false })).toBeNull()
+  expect(sheetLandlord([objekt({})], vorgabe)).toBeNull()
+  expect(sheetLandlord([objekt({})], null)).toBeNull()
+  expect(blatt()).toBeNull()
+  expect(blatt({}, {})).toBe('Erika Muster · Hauptstr. 1, 10115 Berlin')
+  // Andere Schreibweise ist kein zweiter Vermieter
+  expect(blatt({}, { landlordName: ' erika  Muster' })).toBe('Erika Muster · Hauptstr. 1, 10115 Berlin')
+})
+
+test('Vermieter auf dem Blatt: verschiedene stehen alle da, die Anschrift nur, wenn sie für alle gilt', () => {
+  expect(blatt({ landlordName: 'Max Beispiel', landlordAddress: 'Weg 2, 50667 Köln' })).toBe('Max Beispiel · Weg 2, 50667 Köln')
+  expect(blatt({}, { landlordName: 'Max Beispiel', landlordAddress: 'Weg 2, 50667 Köln' })).toBe('Erika Muster und Max Beispiel')
+  expect(blatt({}, { landlordName: 'Max Beispiel', landlordAddress: '' })).toBe('Erika Muster und Max Beispiel')
+  // `null` heißt am Objekt wie im Brief: Es gilt die Anschrift aus den Einstellungen (#761)
+  expect(blatt({}, { landlordName: 'Max Beispiel', landlordAddress: null })).toBe('Erika Muster und Max Beispiel · Hauptstr. 1, 10115 Berlin')
+})
+
+test('Vermieter auf dem Blatt: Ein Objekt ohne Namen wird genannt, statt dem anderen zuzufallen', () => {
+  expect(blatt({}, { name: 'Lindenweg', landlordName: '' })).toBe('Erika Muster (nicht eingetragen für Lindenweg)')
+  expect(blatt({ landlordName: '' })).toBeNull()
 })

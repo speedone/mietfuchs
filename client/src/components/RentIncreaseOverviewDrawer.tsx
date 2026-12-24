@@ -198,7 +198,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
           <>
             <TableTools view={view} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', of: 'Mietverhältnissen', none: 'Kein Mietverhältnis' }} searchIn="Mieter, Wohnung, Objekt"
               list={{
-                title: 'Mieterhöhungen im Überblick', ...(all ? { place: 'Alle Objekte' } : {}),
+                title: 'Mieterhöhungen im Überblick', ...(all ? { place: 'Alle Objekte', propertyOf: (r: OverviewViewRow) => r.propertyId } : { place: undefined, propertyOf: undefined }),
                 context: [
                   { label: 'Vergleichsmiete je m²', value: data?.comparisonCentsPerM2 != null ? fmtEuro(data.comparisonCentsPerM2) : 'nicht angegeben' },
                   ...(minimum !== null ? [{ label: 'Mehrbetrag ab', value: fmtEuro(minimum) }] : []),

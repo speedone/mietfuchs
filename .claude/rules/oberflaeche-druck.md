@@ -32,6 +32,7 @@ Hintergrund: `docs/entwicklung/oberflaeche-hinweise.md`, Schreiben zu Miete und 
 - **Abgeschlossen heißt eingefroren**: Absender, Anschrift, Texte und Beträge kommen aus `letters` der Abrechnung, nie aus dem heutigen Bestand. Fehlt ein später eingeführtes Feld (`sender.footer`, `paymentPurpose`, `Aufteilung`), entfällt das Neue still, es wird nie nachgetragen.
 - **Ohne `letters` druckt `LegacyStatement`** den damaligen Aufbau unverändert. Neue Angaben in versendeten Schreiben sind im Typ optional (rentIncreaseLetter.frozen.test.ts).
 - **Kein neuer Baustein in `LETTER_BLOCKS` nebenbei**: Die Liste steht in der Datenbank (server/src/db/schema.ts), er braucht eine Migration. Feste Absätze wie `provisional` sind kein Baustein.
+- **Vermieter auf Berichten und Listen** (#1223) kommt aus `ListPrint`, nie aus dem Bericht: `about` nennt die Objekte des Blatts, eine Liste mit eigenem `place` sagt mit `propertyOf` je Zeile, zu welchem Objekt sie gehört (`null`: unbekannt, dann zählen alle).
 - **Briefe rechnen nichts**, auch keine Summen; Beträge kommen vom Server (Zahlungserinnerung: `reminder.totalCents`).
 - **Erinnerungen und Forderungsschreiben nennen keine Rechtsfolge**: kein Verzug, keine Zinsen, keine Kündigung, keine Mahnstufe, kein „ich/wir“.
 - **QR-Code und Text nennen dasselbe** (`paymentQrOf` liest aus dem Anschreiben); bei Lastschrift kein Code, er lüde zu einer zweiten Zahlung ein. Gezeichnet im Byte-Modus ohne ECI, denn mit ECI passt ein Byte zu wenig hinein.

@@ -69,11 +69,13 @@ const landlordForm = (from: Record<string, unknown>) => ({
   // Teil 2 von #415: Rücksendeangabe und Fußzeile des Briefs
   landlordAddress: text(from.landlordAddress),
   landlordContact: text(from.landlordContact),
+  // Der Schalter als Wort, damit das Zusammenführen nach einer Ablehnung (`mergeStale`) wie bei den Feldern geht
+  printLandlord: from.printLandlord === true ? 'ein' : 'aus',
 })
 type LandlordForm = ReturnType<typeof landlordForm>
 const sameLandlordForm = (a: LandlordForm, b: LandlordForm): boolean => LANDLORD_KEYS.every((key) => sameLandlordInput(key, a[key], b[key]))
 // Der Wert von dort, wie er am Feld und in der Entscheidung steht.
-const shownValue = (key: LandlordKey, value: string): string => (value.trim() === '' ? 'leer' : key === 'iban' ? value : key === 'paymentDeadlineDays' ? `${deadlineDays(value)} Tage` : `„${value.trim()}“`)
+const shownValue = (key: LandlordKey, value: string): string => (value.trim() === '' ? 'leer' : key === 'iban' ? value : key === 'printLandlord' ? value : key === 'paymentDeadlineDays' ? `${deadlineDays(value)} Tage` : `„${value.trim()}“`)
 // Nach einer Ablehnung: was hier und anderswo geändert wurde und noch zu entscheiden ist (`mergeStale`), je Einheit die
 // Felder, dazu der Stand von dort (`now`), der gesehene davor (`before`) und was dort geändert wurde (`theirs`).
 type Pending = { units: LandlordKey[][]; now: LandlordForm; before: LandlordForm; theirs: LandlordKey[] }
@@ -131,7 +133,8 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       ibanChanged(form.iban, settings.iban) ||
       form.paymentDeadlineDays !== String(settings.paymentDeadlineDays ?? 30) ||
       form.landlordAddress !== (settings.landlordAddress ?? '') ||
-      form.landlordContact !== (settings.landlordContact ?? ''),
+      form.landlordContact !== (settings.landlordContact ?? '') ||
+      (form.printLandlord === 'ein') !== (settings.printLandlord === true),
   )
   // Wo die Daten liegen, aus dem Zustandsbericht des Servers; fehlt er, entfällt die Angabe.
   const [folder, setFolder] = useState<string | null>(null)
@@ -226,6 +229,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
           ...form,
           iban: iban.value,
           paymentDeadlineDays: deadlineDays(form.paymentDeadlineDays),
+          printLandlord: form.printLandlord === 'ein',
           ...ifUnchanged(seen.current),
         }),
       })
@@ -285,6 +289,13 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
             <input value={form.landlordContact} onChange={(e) => setForm({ ...form, landlordContact: e.target.value })} placeholder="z. B. Tel. 0123 456789" />
           </Field>
         </div>
+        <label className="checkline">
+          <input type="checkbox" checked={form.printLandlord === 'ein'} aria-describedby="print-landlord-hint" onChange={(e) => setForm({ ...form, printLandlord: e.target.checked ? 'ein' : 'aus' })} />
+          <span>Vermieter auf Berichten und Listen nennen</span>
+        </label>
+        <p id="print-landlord-hint" className="muted m-0">
+          {conflictHint('printLandlord') ?? `Name und Anschrift stehen dann im Kopf, wenn Sie einen Bericht oder eine Liste drucken oder als PDF speichern, nicht in der CSV-Datei.${properties.length > 1 ? ' Haben Objekte verschiedene Vermieter, stehen alle Namen da, die Anschrift nur, wenn sie für alle gleich ist.' : ''}`}
+        </p>
         {/* Nach einer Ablehnung: je Feld oder Gruppe, die hier und anderswo geändert wurde, eine Entscheidung */}
         {pending?.units.map((unit) => {
           // Je Knopf genau die Werte, die danach gelten (Durchsicht S1).
