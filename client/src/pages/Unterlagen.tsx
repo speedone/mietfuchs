@@ -913,7 +913,7 @@ function DiscardPanel({ documents, busy, onDelete }: { documents: readonly Store
                 <td data-label="Fristen abgelaufen seit">{fmtDate(d.from)}</td>
                 <td data-label="Dokumente" className="num">{d.documents}</td>
                 <td className="actions no-print">
-                  <a className="btn small secondary" href={zipHref({ node: `tenancy:${d.tenancyId}` })} download>Ordner als ZIP herunterladen{' '}<span className="sr-only">{d.tenantName}</span></a>
+                  <a className="btn small secondary" href={zipHref({ node: `tenancy:${d.tenancyId}` })} download>Ordner als ZIP herunterladen{' '}<span className="sr-only">{d.tenantName}</span></a>{' '}
                   {d.documents > 0 && <button type="button" className="btn small ghost danger-ghost" disabled={busy} onClick={() => onDelete(d)}>Löschen …{' '}<span className="sr-only">{d.tenantName}</span></button>}
                 </td>
               </tr>

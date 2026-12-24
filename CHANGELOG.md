@@ -32,6 +32,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- In den Berichten rücken Felder, Häkchen und Knöpfe beim Laden nicht mehr. Bisher verschob sich der Inhalt, sobald „Drucken und
+  CSV gehen, sobald alles geladen ist“ kam oder verschwand, und ein Klick auf ein Häkchen ging in diesem Moment ins Leere. Im
+  „Objektvergleich“ erscheinen die Knöpfe unter der Tabelle, sobald alle Zahlen da sind. Gibt es für die Auswahl nichts zu
+  drucken, fallen „Drucken“ und „Als CSV“ nach dem Laden weg
+  ([#1273](https://github.com/speedone/mietfuchs/issues/1273)).
+- Knöpfe in einer schmalen Tabellenzelle, etwa am Handy bei den Zählern, stehen umgebrochen mit Abstand übereinander statt sich
+  zu berühren ([#1274](https://github.com/speedone/mietfuchs/issues/1274)).
 - Hinweise zur Heizkostenabrechnung nennen immer Name und Wohnung. Wohnte ein Mieter in einer Wohnung, die noch als
   selbstgenutzt oder ausgenommen geführt wird, stand dort eine interne Kennung. Der Hinweis zu den Angaben nach § 6a
   HeizkostenV und die Seite Heizkosten nennen nur noch Mieter, denen Heizkosten abgerechnet werden; zu Pauschale und Warmmiete
