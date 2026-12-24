@@ -67,14 +67,15 @@ export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dat
   ]
   // Nichts rückt, weil geladen wird (#1273): Was zu diesen Objekten schon dastand, bleibt beim Wechsel des Jahrs stehen, auch mit
   // weniger Zeilen, und Drucken und CSV stehen vom Beginn eines Nachladens an gesperrt da, auch wenn die vorige Auswahl leer war.
-  // Beim ersten Laden zeigt der Rahmen nur die Wahl von Objekt und Jahr (tables.css, `report-card`), außer der Filterbereich ist
-  // offen; dann stehen die Knöpfe darüber schon da. Ist nichts auszugeben, fällt ihr Platz nach dem Laden weg.
+  // Beim ersten Laden zeigt der Rahmen nur die Wahl von Objekt und Jahr (tables.css, `report-card`), außer der Filterbereich war
+  // schon offen (`data-filter-opened`); dann stehen die Knöpfe darüber da, auch nach Esc, das den Fokus auf „Filter“ setzt. Ist nichts auszugeben, fällt ihr Platz nach dem Laden weg.
   const waiting = wait !== null
   const ids = sel.chosen.map((p) => p.id).join('\n')
-  const kept = useRef({ ids, loaded: false, filter: false, long: false, early: false })
+  const kept = useRef({ ids, loaded: false, opened: false, filter: false, long: false, early: false })
   if (kept.current.ids !== ids) kept.current = { ...kept.current, ids, filter: false, long: false, early: false }
   if (!waiting) kept.current = { ...kept.current, loaded: true, long: kept.current.long || rows >= TOOLS_FROM, early: kept.current.early || offersEarly(scope, groups) }
-  const output = print !== null || csv !== null || (waiting && (kept.current.loaded || panel.open))
+  if (panel.open) kept.current.opened = true
+  const output = print !== null || csv !== null || (waiting && (kept.current.loaded || kept.current.opened))
   // Ein offener Bereich bleibt offen, auch wenn das Feld beim Tippen gerade leer ist
   const areaText = filter.ranges?.area
   // Über mehrere Jahre fragt auch ein kleines Haus, was je Wohnung einkam
@@ -102,7 +103,7 @@ export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dat
   }, [isSet, tools])
   const slow = useAfterDelay(waiting)
   return (
-    <div role="group" aria-label="Auswahl für den Bericht" className="table-tools no-print" onKeyDown={panel.onKeyDown}>
+    <div role="group" aria-label="Auswahl für den Bericht" className="table-tools no-print" data-filter-opened={kept.current.opened ? '' : undefined} onKeyDown={panel.onKeyDown}>
       <OpenViewRow sel={sel} choices={choices} groups={groups} loaded={wait === null && rows > 0} />
       <div className="table-bar">
         {canChoose && (

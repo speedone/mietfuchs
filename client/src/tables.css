@@ -30,15 +30,16 @@ th.num .th-sort { flex-direction: row-reverse; }
 /* Berichte: Nichts rückt, weil geladen wird (#1273). Der Grund für gesperrte Knöpfe liegt über dem Satz, wie gezählt wird
    (ReportBar.tsx). Beim ersten Laden steht noch nicht fest, welche Filter, Knöpfe und Angaben es gibt; bis dahin stehen nur
    Objekt und Jahr da, und der Rest kommt auf einmal an seinen Platz (`!important` gegen Utilities wie `flex`). Ausgenommen, was
-   gerade bedient wird: der offene Filterbereich, und nach einem Fehler alles (dann fehlt `data-load-first`). „Lade …“ beim
-   Nachladen liegt über dem gedämpften Inhalt, rechts, damit der Anfang des ersten Satzes lesbar bleibt. */
+   schon bedient wurde: die Leiste, sobald der Filterbereich einmal offen war (`data-filter-opened`), und nach einem Fehler alles
+   (dann fehlt `data-load-first`). „Lade …“ beim Nachladen liegt über dem gedämpften Inhalt, rechts, damit der Anfang des ersten
+   Satzes lesbar bleibt. */
 .table-note { display: grid; }
 .table-note > p { grid-area: 1 / 1; }
 @media screen {
   .report-card { position: relative; }
   .card.report-card:has(> [data-load-first]) > :not(.table-tools, [data-load-state]),
-  .report-card:has(> [data-load-first]) > .table-tools:not(:has([data-filter-panel])) > .table-bar ~ *,
-  .report-card:has(> [data-load-first]) > .table-tools:not(:has([data-filter-panel])) > .table-bar > :is(:not(.field), .table-grouping) { display: none !important; }
+  .report-card:has(> [data-load-first]) > .table-tools:not([data-filter-opened]) > .table-bar ~ *,
+  .report-card:has(> [data-load-first]) > .table-tools:not([data-filter-opened]) > .table-bar > :is(:not(.field), .table-grouping) { display: none !important; }
   .report-card > [data-load-state='refreshing'] { position: absolute; right: var(--space-4); z-index: 2; margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--card); box-shadow: var(--shadow-pop); }
 }
 /* Was es nur gibt, wo die Köpfe versteckt sind („Sortieren nach“): dieselbe Grenze wie `table.stacked` in index.css. */

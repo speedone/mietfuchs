@@ -59,6 +59,21 @@ test('wer beim ersten Laden Objekte wählt, hat den Bereich offen vor sich; Druc
   expect(button('Drucken')?.disabled).toBe(true)
 })
 
+test('Esc schließt den Bereich beim ersten Laden: Die Leiste bleibt eingeblendet, der Fokus auf „Filter“', () => {
+  render(bar({ wait: true, filled: false, rows: 0, filter: { ...EMPTY_REPORT_FILTER, properties: { kind: 'some', ids: ['a'] } } }))
+  // Ohne dieses Merkmal blendet tables.css die Knöpfe bis zur ersten Antwort aus, und der Fokus ginge verloren
+  const kept = () => document.querySelector('.table-tools')?.hasAttribute('data-filter-opened')
+  expect(kept()).toBe(false)
+  const filter = screen.getByRole('button', { name: /^Filter/ })
+  fireEvent.click(filter)
+  expect(kept()).toBe(true)
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Haus b' }), { key: 'Escape' })
+  expect(document.querySelector('[data-filter-panel]')).toBeNull()
+  expect(document.activeElement).toBe(filter)
+  expect(kept()).toBe(true)
+  expect(button('Drucken')?.disabled).toBe(true)
+})
+
 test('hat dasselbe Objekt in einem anderen Jahr weniger Zeilen, bleibt „Gruppieren nach“ stehen; mit anderen Objekten zählt neu', () => {
   const grouping = () => screen.queryByRole('combobox', { name: 'Gruppieren nach' })
   const { rerender } = render(bar({ wait: false, rows: 12 }))

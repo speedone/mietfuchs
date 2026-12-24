@@ -102,7 +102,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   reportOutput.ts. Was gezeigt wird, geht durch `useWhenFresh`: Sonst stünde beim Wechsel der Objekte kurz die Summe der
   alten Auswahl unter der neuen Überschrift. Drucken und CSV sind gesperrt, bis alles da ist.
   Nichts rückt, weil geladen wird (#1273): Beim ersten Laden zeigt der Rahmen nur Objekt und Jahr (tables.css, `report-card`),
-  außer der Filterbereich ist offen; beim Nachladen hält die Leiste den Platz ihrer Knöpfe und des Grunds. Den Zustand hält die Seite
+  außer der Filterbereich war schon offen; beim Nachladen hält die Leiste den Platz ihrer Knöpfe und des Grunds. Den Zustand hält die Seite
   (`useStoredReportFilter`, `mietfuchs.berichte.filter`, je Sitzung); ein Sprung von außen setzt ihn zurück.
   **Gespeicherte Ansichten** (#1147, Regeln in [reportViewState.ts](../../client/src/reportViewState.ts), Bausteine in
   [SavedReportViews.tsx](../../client/src/components/SavedReportViews.tsx)): Tabelle `report_views`, `GET/POST/PUT/DELETE /api/report-views`
