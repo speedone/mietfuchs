@@ -95,5 +95,5 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
     counts: 'calendar', time: 'years', dims: [], groupings: ['property'], countsText: () => 'Zählt nach Kalenderjahr: in der Mietrendite die vereinbarte Miete, im Geldfluss die Zahlungen nach ihrem Tag.',
     missing: { usage: 'der Kaufpreis gilt dem ganzen Objekt', area: 'der Kaufpreis gilt dem ganzen Objekt' },
   },
-  occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
+  occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'], filterFrom: ['usage'] },
 }

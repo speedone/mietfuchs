@@ -138,7 +138,7 @@ const KEPT_NEBENKOSTEN: readonly { file: string; text: string; reason: string }[
   // Dateiformat
   { file: 'shared/tenantOverviewCsv.ts', text: "all: 'alle Nebenkosten'", reason: 'fester Wert der CSV „Ergebnis je Mieter“ (docs/daten-backup.md), Dateiformat' },
   // Inklusivmiete: „inkl. Nebenkosten“ ist die gelebte Angabe, Anlage V fragt in Zeile 24 nach „Neben- / Betriebskosten“
-  { file: 'client/src/unitTable.ts', text: "INCLUSIVE_NOTE = 'inkl. Nebenkosten'", reason: 'Kurzvermerk der Inklusivmiete' },
+  { file: 'client/src/occupancy.ts', text: "INCLUSIVE_NOTE = 'inkl. Nebenkosten'", reason: 'Kurzvermerk der Inklusivmiete' },
   { file: 'client/src/taxIncome.ts', text: 'davon Inklusivmieten (Nebenkosten eingeschlossen)', reason: 'Inklusivmiete, Anlage V Zeile 24' },
   { file: 'shared/vacancyCsv.ts', text: "'Schätzung mit Inklusivmiete (Nebenkosten eingeschlossen)'", reason: 'Inklusivmiete, Hinweis der CSV „Leerstand und Mietausfall“ (#1108)' },
   { file: 'client/src/taxView.ts', text: "'Anlage V: Nebenkosten nicht gesondert vereinbart.'", reason: 'Angabe der Anlage V (Zeile 24)' },

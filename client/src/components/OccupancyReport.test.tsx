@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Belegung der Einheiten (#886), seit #1128 der Bericht `occupancy` der Seite „Berichte“: Stand heute, Filter und die
 // Mieter je Einheit; „alle Objekte“ nur ab zwei Objekten, ohne archivierte.
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderReport } from '../testing/reportPage'
 import type { ReportFilter } from '../reportFilter'
@@ -107,12 +107,16 @@ test('Filter aus der gemeinsamen Leiste: nur freie, nach Nutzungsart; ohne Treff
   expect(await within(empty).findByRole('table', { name: 'Belegung, Haus Eins' })).toBeTruthy()
 })
 
-test('ein Haus mit wenigen Einheiten: nur Drucken und CSV, kein Filter; das Blatt nennt Fläche und Kaltmiete', async () => {
+test('ein Haus mit wenigen Einheiten, alles Wohnungen: nur Drucken und CSV, kein Filter, auch der Text nennt keinen; das Blatt nennt Fläche und Kaltmiete', async () => {
+  const mixed = UNITS.p1 ?? []
+  UNITS.p1 = mixed.map((u) => (u.id === 'G' ? unit('G', 'p1', { name: 'Whg G' }) : u))
+  onTestFinished(() => { UNITS.p1 = mixed })
   vi.stubGlobal('print', () => {})
   const drawer = await openReport()
   await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
   expect(within(drawer).queryByRole('button', { name: /^Filter/ })).toBeNull()
   expect(within(drawer).queryAllByRole('combobox')).toEqual([])
+  expect(text(drawer)).not.toContain('Filter')
   fireEvent.click(within(drawer).getByRole('button', { name: 'Drucken' }))
   await waitFor(() => expect(document.querySelector('.list-print')).not.toBeNull())
   const sheet = text(document.querySelector('.list-print') as HTMLElement).replace(/\u00a0/g, ' ')
@@ -164,4 +168,73 @@ test('kleines Haus: Beim Leeren der Wohnfläche bleibt der offene Filterbereich 
   field.focus()
   fireEvent.change(field, { target: { value: '' } })
   expect(document.activeElement).toBe(within(drawer).getByRole('textbox', { name: 'Wohnfläche von, in m²' }))
+})
+
+// #1276
+const spaces = (el: HTMLElement) => text(el).replace(/\u00a0/g, ' ')
+const withParking = () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const [path, query = ''] = String(url).split('?')
+    const id = new URLSearchParams(query).get('property') ?? ''
+    const body = path === '/api/properties' ? properties : path === '/api/settings' ? { vatStatus: [{ from: '2020-01-01', status: 'regular' }] }
+      : path === '/api/units' ? [...(UNITS[id] ?? []), unit('S', 'p1', { kind: 'stellplatz', name: 'Hof 2' })]
+        : path === '/api/tenancies' ? [
+          tenancy('jetzt', 'A', '2021-01-01', null, { baseRents: [{ from: '2021-01', monthlyCents: 65000 }], parking: 'separate', parkingLabel: 'Garage 1', parkingRents: [{ from: '2021-01', monthlyCents: 5000 }] }),
+          tenancy('fremd', 'S', '2024-01-01', null, { baseRents: [{ from: '2024-01', monthlyCents: 6000 }], vat: [{ from: '2024-01', treatment: 'parking', onTop: 'yes', optedAreaM2: null, endReason: null, consentOn: null, amountsBasis: 'net' }] }),
+        ] : []
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+}
+test('#1276: Die Miete steht ohne Aufklappen in der Liste, mit Stellplatz und Umsatzsteuer; frei bleibt leer', async () => {
+  withParking()
+  const drawer = await openReport()
+  const table = await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
+  const rents = within(table).getAllByRole('row').slice(1).map((r) => spaces(r.querySelector('td[data-label="Kaltmiete heute"]') as HTMLElement))
+  expect(rents).toEqual(['650,00 €Stellplatz: 50,00 €', '', '', '60,00 €zzgl. 11,40 € Umsatzsteuer'])
+  expect(within(table).queryByText(/Stellplatz „Garage 1“$/)).toBeNull()
+})
+test('#1276: Filter „Stellplatz oder Garage“ zeigt freie und vermietete, auch den Posten an der Wohnung; gleiche Namen fallen auf', async () => {
+  withParking()
+  const drawer = await openReport({ filters: ['usage:stellplatz'] })
+  const table = await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
+  const rows = within(table).getAllByRole('row').slice(1).map((r) => spaces(r))
+  expect(rows).toHaveLength(3)
+  expect(rows[0]).toContain('heißt wie der Stellplatz am Mietverhältnis von Mieter jetzt (Whg A): Ist es derselbe, ist er nicht frei')
+  expect(rows[1]).toContain('Hof 2')
+  expect(rows[2]).toBe('Stellplatz „Garage 1“am Mietverhältnis: Whg AStellplatz oder Garagevermietet an Mieter jetzt seit 01.01.202150,00 €')
+})
+
+// Durchsicht #1276
+test('S2: ein kleines Haus mit Wohnung und Garage bekommt den Filter, auf den der Text verweist', async () => {
+  const drawer = await openReport()
+  await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
+  expect(text(drawer)).toContain('mit dem Filter „Stellplatz oder Garage“')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Filter' }))
+  expect(within(within(drawer).getByRole('group', { name: 'Nutzungsart' })).getByRole('button', { name: 'Stellplatz oder Garage (1)' })).toBeTruthy()
+})
+test('S1: Einheiten ohne Art und Fläche stehen als Hinweis da, auch wenn der Filter nichts findet; der Filter ist wählbar', async () => {
+  const mixed = UNITS.p1 ?? []
+  UNITS.p1 = [unit('A', 'p1', { kind: 'wohnung' }), unit('H', 'p1', { name: 'Stellplatz Hof', areaM2: 0 })]
+  onTestFinished(() => { UNITS.p1 = mixed })
+  const drawer = await openReport()
+  await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
+  expect(text(drawer)).not.toContain('Ohne gewählte Art')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Filter' }))
+  fireEvent.click(within(drawer).getByRole('button', { name: /^Stellplatz oder Garage/ }))
+  expect(within(drawer).queryByRole('table')).toBeNull()
+  expect(text(drawer)).toContain('Ohne gewählte Art und ohne Fläche, deshalb nicht dabei: Stellplatz Hof. Ist es ein Stellplatz, wählen Sie das')
+  expect(text(drawer)).toContain('Zu dieser Auswahl gibt es keine Einheit.')
+})
+test('S3, K3: Der Chip zählt nur laufende Posten und keinen, der in der Zeile eines Stellplatzes steht', async () => {
+  const [units, tenancies] = [UNITS.p1 ?? [], TENANCIES.p1 ?? []]
+  UNITS.p1 = [unit('A', 'p1', { kind: 'wohnung' }), unit('G', 'p1', { kind: 'stellplatz', name: 'Garage 1' })]
+  TENANCIES.p1 = [
+    tenancy('a', 'A', '2021-01-01', '2026-12-31', { parking: 'included', parkingLabel: 'Hof 7' }), tenancy('b', 'A', '2027-01-01', null, { parking: 'included', parkingLabel: 'Hof 7' }),
+    tenancy('g', 'G', '2021-01-01', null, { parking: 'included', parkingLabel: 'Hof 8' }),
+  ]
+  onTestFinished(() => { UNITS.p1 = units; TENANCIES.p1 = tenancies })
+  const drawer = await openReport({ filters: ['usage:stellplatz'] })
+  await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Filter (1)' }))
+  expect(within(within(drawer).getByRole('group', { name: 'Nutzungsart' })).getByRole('button', { name: 'Stellplatz oder Garage (2)' })).toBeTruthy()
 })
