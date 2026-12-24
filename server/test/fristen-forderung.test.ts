@@ -10,7 +10,7 @@ import { calendarUid, upcomingDeadlines, type UpcomingInput } from '../src/upcom
 import type { PeriodKey, TenantClaimKind, TenantClaimView, UpcomingDeadline } from '../../shared/types.ts'
 
 const input = (claims: TenantClaimView[]): UpcomingInput => ({
-  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set<PeriodKey>(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], claims,
+  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set<PeriodKey>(), costItems: [], booksFuel: () => false, closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], claims,
 })
 const claim = (kind: TenantClaimKind, end: string | null, over: Partial<TenantClaimView> = {}): TenantClaimView => {
   const base: TenantClaimView = {
