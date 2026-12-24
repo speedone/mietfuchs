@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useConfirm } from './components/feedback'
 import { anchorOf, localToday, periodView, type PeriodChoice, type PeriodView } from './periodForm'
-import { useHasOpenForm, useOptionalProperty, useProperty } from './property'
+import { useHasOpenForm, useLeaveQuestion, useOptionalProperty, useProperty } from './property'
 import { calendarPeriod, isCalendarRules, rulesOf } from '../../shared/period.ts'
 
 // Der Abrechnungszeitraum ist der rote Faden der App (#208): die ganze Oberfläche ist immer „in“
@@ -65,13 +65,14 @@ export function useSwitchPeriod(): (value: string) => Promise<boolean> {
   const view = usePeriod()
   const { setAnchor } = useChoice()
   const hasOpenForm = useHasOpenForm()
+  const leaveQuestion = useLeaveQuestion()
   const confirm = useConfirm()
   return useCallback(async (value: string) => {
     const anchor = anchorOf(view.rules, value)
     if (anchor === null || value === view.param) return value === view.param
     if (hasOpenForm()) {
       const next = view.options.find((o) => o.value === value)?.label ?? value
-      const ok = await confirm({
+      const ok = await confirm(leaveQuestion() ?? {
         title: 'Ungespeicherte Änderungen verwerfen?',
         message: `Sie haben für ${view.label} ein Formular offen oder Eingaben noch nicht übernommen. Beim Wechsel zu ${next} wird das geschlossen, ohne zu speichern.`,
         confirmLabel: view.calendar ? 'Jahr wechseln' : 'Zeitraum wechseln',
@@ -82,7 +83,7 @@ export function useSwitchPeriod(): (value: string) => Promise<boolean> {
     }
     setAnchor(anchor)
     return true
-  }, [view, setAnchor, hasOpenForm, confirm])
+  }, [view, setAnchor, hasOpenForm, leaveQuestion, confirm])
 }
 
 // Das Kalenderjahr für Mietkonto und Steuer setzen, ohne nach dem gewählten Objekt zu fragen: für einen Sprung, der
@@ -110,7 +111,7 @@ export function useSwitchCalendarYear(): (year: number) => Promise<boolean> {
 export function useSwitchTo(): (propertyId: string | undefined, periodKey: string | undefined) => Promise<boolean> {
   const view = usePeriod()
   const { setAnchor } = useChoice()
-  const { properties, property, setPropertyId, hasOpenForm } = useProperty()
+  const { properties, property, setPropertyId, hasOpenForm, leaveQuestion } = useProperty()
   const confirm = useConfirm()
   return useCallback(async (propertyId: string | undefined, periodKey: string | undefined) => {
     // Ein Objekt, das es nicht mehr gibt, ist kein Ziel; ohne Angabe bleibt es beim gewählten.
@@ -121,7 +122,7 @@ export function useSwitchTo(): (propertyId: string | undefined, periodKey: strin
     const otherPeriod = anchor !== null && periodKey !== view.key
     if (!otherProperty && !otherPeriod) return true
     if (hasOpenForm()) {
-      const ok = await confirm({
+      const ok = await confirm(leaveQuestion() ?? {
         title: 'Ungespeicherte Änderungen verwerfen?',
         message: 'Sie haben ein Formular offen oder Eingaben noch nicht übernommen. Beim Wechsel wird das geschlossen, ohne zu speichern.',
         // Wie in der Seitenleiste nennt die Bestätigung das Ziel (elfte Durchsicht, #991)
@@ -134,7 +135,7 @@ export function useSwitchTo(): (propertyId: string | undefined, periodKey: strin
     if (otherProperty) setPropertyId(target.id)
     if (anchor !== null) setAnchor(anchor)
     return true
-  }, [view.key, setAnchor, properties, property, setPropertyId, hasOpenForm, confirm])
+  }, [view.key, setAnchor, properties, property, setPropertyId, hasOpenForm, leaveQuestion, confirm])
 }
 
 // In ein anderes Objekt und dort in das Kalenderjahr (#1144, „Steuer {Jahr} ansehen“): beim Kalenderobjekt ist das Jahr der

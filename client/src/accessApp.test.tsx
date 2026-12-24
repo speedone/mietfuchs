@@ -50,6 +50,7 @@ beforeEach(() => {
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'Haus', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
     if (path === '/api/settings' && method === 'PUT') return settingsAnswer()
     if (path === '/api/settings') return json({ landlordName: '', iban: '', paymentDeadlineDays: 30 })
+    if (path === '/api/access-keys') return json({ keys: [], problem: null, createRefusal: null })
     if (path.startsWith('/api/settlement/')) return new Promise<Response>(() => {})
     return json([])
   })

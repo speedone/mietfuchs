@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DISCUSSIONS_URL, NEW_ISSUE_URL, SECOND_DEVICE_URL, SECURITY_REPORT_URL } from '../../shared/support.ts'
+import { API_DOCS_URL, API_PRIVACY_URL, DISCUSSIONS_URL, NEW_ISSUE_URL, SECOND_DEVICE_URL, SECURITY_REPORT_URL } from '../../shared/support.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const DIR = path.join(ROOT, '.github/ISSUE_TEMPLATE')
@@ -76,4 +76,11 @@ test('Weitere Geräte: die verlinkte Überschrift steht in docs/installation.md'
   if (file === undefined || anchor === undefined) return assert.fail(`Adresse ohne Datei oder Sprungmarke: ${SECOND_DEVICE_URL}`)
   const slugs = read(file).split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => l.replace(/^#+ /, '').trim().toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').replace(/ /g, '-'))
   assert.ok(slugs.includes(anchor), `Überschrift zu #${anchor} fehlt in ${file}`)
+})
+
+// #1244: ebenso die Karte „Zugänge für andere Programme“
+test('Schnittstelle: Anleitung und Abschnitt der Datenschutzerklärung gibt es', () => {
+  assert.ok(read(API_DOCS_URL.replace(/^.*\/blob\/main\//, '')).startsWith('# Schnittstelle'))
+  const [file, anchor] = API_PRIVACY_URL.replace(/^.*\/blob\/main\//, '').split('#')
+  assert.ok(read(file ?? '').split('\n').some((l) => /^#{1,6} /.test(l) && l.replace(/^#+ /, '').trim().toLowerCase().replaceAll(' ', '-') === anchor), `Überschrift zu #${anchor} fehlt in ${file}`)
 })
