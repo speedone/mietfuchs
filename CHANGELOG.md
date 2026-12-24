@@ -68,12 +68,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   unter „Objekt bearbeiten“ im Abschnitt „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten und, wenn Sie einen Teil selbst
   nutzen, den Kaufpreis des vermieteten Teils. Ohne Kaufpreis steht ein Strich. Abrechnung, Mietkonto und Steuer ändern
   sich nicht ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
-- Darlehen: In den Stammdaten, Reiter „Objekt“, tragen Sie freiwillig ein, womit Sie Ihr Haus bezahlt haben: Betrag, Bank,
-  Auszahlung, Ende und Zinsbindung. Hat ein Darlehen mehrere Häuser oder Wohnungen bezahlt, teilen Sie es in Euro auf; was übrig
-  bleibt, gilt als privat oder nicht zugeordnet. Je Jahr übernehmen Sie Zinsen, Tilgung und Restschuld aus dem Jahresauszug der
-  Bank und legen ihn gleich mit ab, dazu Sondertilgungen, Tilgungszuschüsse und die Ablösung durch ein neues Darlehen. Den
-  Auszug wählen Sie an der Kostenposition der Zinsen als Beleg, ohne ihn noch einmal hochzuladen. Abrechnung, Mietkonto und
-  Steuer ändern sich nicht ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
 - Jahresauszüge der Bank: Haben Sie Darlehen eingetragen, fragt das Cockpit von Januar bis März nach Zinsen, Tilgung und
   Restschuld des Vorjahrs, für alle Darlehen in einem Fenster. Die Karte verschwindet, sobald alles eingetragen ist; „Prüfe ich
   später“ stellt sie zurück. Passt eine Restschuld nicht zum Vorjahr, fragt Mietfuchs nach einer Sondertilgung, einem Zuschuss

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 import type { CostItem, PeriodRules, UploadInfo } from './types'
-import { attachGroups, amountCheckBody, amountCheckFormReason, amountCheckMode, attachChoices, buildFolder, coverage, coverageCheck, duplicateHints, filesByItem, inboxFor, inboxOf, inboxPage, INBOX_STEP, isItemCovered, matchesQuery, partsBySource, receiptCards, registerCount, yearSections } from './receipts'
+import { attachGroups, amountCheckBody, amountCheckFormReason, amountCheckMode, attachChoices, buildFolder, coverage, coverageCheck, duplicateHints, filesByItem, inboxFor, inboxOf, inboxPage, INBOX_STEP, isItemCovered, matchesQuery, partsBySource, receiptCards, receiptName, registerCount, yearSections } from './receipts'
 
 const upload = (file: string, extra: Partial<UploadInfo> = {}): UploadInfo => ({
   file, size: 10, mtime: '2026-01-02T10:00:00.000Z', originalName: file.replace(/^\d+_/, ''),
@@ -590,8 +590,9 @@ describe('Beleg an einem Darlehen (#1148)', () => {
     expect(files(item('fremd', { propertyId: 'p3' }))).not.toContain('1_auszug.pdf')
     expect(files(item('alt', { propertyId: 'p2', period: calendarPeriod(2024) }))).not.toContain('1_auszug.pdf')
     expect(attachGroups(inboxFor(all, item('c')), item('c'))).toEqual({ inbox: [{ value: '2_offen.pdf', label: expect.any(String) }], loans: [{ value: '1_auszug.pdf', label: 'Jahresauszug 2025 Kauf 2019' }] })
-    // Der Vertrag am Darlehen ist kein Jahresauszug
+    // Ohne Jahr, etwa die Abrechnung der Vorfälligkeitsentschädigung: an jeder Position des Objekts, mit eigenem Namen
     const contract = receiptCards([{ ...statement, loanLinks: [{ label: 'Kauf 2019', year: null, propertyIds: ['p1'] }] }], [])
-    expect(inboxFor(contract, item('c'))).toEqual([])
+    expect(attachGroups(inboxFor(contract, item('c')), item('c')).loans).toEqual([{ value: '1_auszug.pdf', label: `${receiptName(statement)} (Kauf 2019)` }])
+    expect(inboxFor(contract, item('fremd', { propertyId: 'p3' }))).toEqual([])
   })
 })
