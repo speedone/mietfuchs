@@ -1,7 +1,7 @@
 // Die Karte „Monatliche Verbrauchsinformation“ einer Heizperiode (Heizung PR 22, § 6a Abs. 1 Nr. 2, Abs. 2
 // HeizkostenV). Je Monat der Stand, der Vergleichswert eines Durchschnittsnutzers mit Quelle und der Tag der
 // Mitteilung; das Blatt je Mieter zum Drucken. Die Logik steht in monthlyInfoForm.ts.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import InfoTip from './InfoTip'
 import { createPortal } from 'react-dom'
 import { api, errorText } from '../api'
@@ -12,6 +12,10 @@ import { useDraft } from '../useDraft'
 import DraftActions from './DraftActions'
 import Card from './Card'
 import MonthlyInfoSheet from './MonthlyInfoSheet'
+import PrintButtons, { useSheetPdf } from './PrintButtons'
+import { listPdfName, SHEET_PDF } from '../pdfExport'
+import { localToday } from '../periodForm'
+import { startPrint, type PrintOutput } from '../printJob'
 import { monthlyReferenceHelp, monthStatus, periodReferenceText, rowBody, rowToForm, tempBody, type MonthlyRowForm } from '../monthlyInfoForm'
 import { monthName } from '../../../shared/monthlyInfo.ts'
 import type { MonthlyInfoMonth, MonthlyInfoRow, MonthlyInfoView } from '../types'
@@ -25,7 +29,7 @@ const TONE_CHIP = { ok: 'gruen', open: 'gelb', warn: 'rot', none: '' } as const
 export default function MonthlyInfoCard({ plantId, period, propertyName = '', byService = true }: { plantId: string; period: string; propertyName?: string; byService?: boolean }) {
   const propertyId = useOptionalProperty()?.property?.id
   const [view, setView] = useState<MonthlyInfoView | null>(null)
-  const [printing, setPrinting] = useState<string | null>(null)
+  const [printing, setPrinting] = useState<{ month: string; output: PrintOutput } | null>(null)
   // Fehler beim Laden als Sammelmeldung oben in der Karte (#346, Schritt 3)
   const errors = useFormError()
   const setError = errors.set
@@ -48,23 +52,6 @@ export default function MonthlyInfoCard({ plantId, period, propertyName = '', by
     // `load` ändert sich mit jedem Rendern; geladen wird neu, wenn Anlage oder Heizperiode wechseln.
   }, [plantId, period])
 
-  // Gedruckt wird nur das Blatt (index.css): wie beim Ablesebeleg erst nach dem Rendern, und aufgeräumt nach dem Druck.
-  useEffect(() => {
-    if (printing === null) return
-    document.body.classList.add('print-monthly-info')
-    const done = () => {
-      document.body.classList.remove('print-monthly-info')
-      setPrinting(null)
-    }
-    window.addEventListener('afterprint', done)
-    const t = setTimeout(() => window.print(), 80)
-    return () => {
-      clearTimeout(t)
-      window.removeEventListener('afterprint', done)
-      document.body.classList.remove('print-monthly-info')
-    }
-  }, [printing])
-
   async function saveRow(month: string, form: MonthlyRowForm) {
     const r = rowBody(form, byService)
     if ('error' in r) throw new Error(r.error)
@@ -84,7 +71,7 @@ export default function MonthlyInfoCard({ plantId, period, propertyName = '', by
   }
 
   if (!view || !view.managed || view.elsewhere || view.months.length === 0) return errors.state.problems.length > 0 ? <ErrorSummary errors={errors} /> : null
-  const toPrint = view.months.find((m) => m.month === printing)
+  const toPrint = view.months.find((m) => m.month === printing?.month)
   const reference = periodReferenceText(view.periodReference)
   const gaps = new Set(view.months.flatMap((m) => m.users.flatMap((u) => u.gaps)))
 
@@ -108,13 +95,28 @@ export default function MonthlyInfoCard({ plantId, period, propertyName = '', by
         <thead><tr><th>Monat</th><th>Stand</th><th>Vergleichswert (kWh je m²)</th><th>Quelle</th><th>Mitgeteilt am</th><th /></tr></thead>
         <tbody>
           {view.months.map((m) => (
-            <MonthRow key={m.month} month={m} onSave={(form) => saveRow(m.month, form)} onPrint={() => setPrinting(m.month)} />
+            <MonthRow key={m.month} month={m} onSave={(form) => saveRow(m.month, form)} onPrint={(output) => setPrinting({ month: m.month, output })} />
           ))}
         </tbody>
       </Table>
-      {toPrint && createPortal(<MonthlyInfoSheet month={toPrint} propertyName={propertyName} />, document.body)}
+      {toPrint && printing && <MonthPrinter key={printing.month} month={toPrint} propertyName={propertyName} output={printing.output} onDone={() => setPrinting(null)} />}
     </Card>
   )
+}
+
+// Gedruckt oder gespeichert wird nur das Blatt (index.css), mit einer Seite je Mieter: erst nach dem Rendern, aufgeräumt danach (printJob.ts)
+function MonthPrinter({ month, propertyName, output, onDone }: { month: MonthlyInfoMonth; propertyName: string; output: PrintOutput; onDone: () => void }) {
+  const doneRef = useRef(onDone)
+  doneRef.current = onDone
+  const title = `Verbrauchsinformation ${monthName(month.month)}`
+  const pdf = useSheetPdf(output, listPdfName({ when: localToday(), title, place: propertyName }), 'body > .monthly-info-print', SHEET_PDF)
+  useEffect(() => {
+    const clear = () => document.body.classList.remove('print-monthly-info')
+    document.body.classList.add('print-monthly-info')
+    const job = startPrint({ title, pdf, onDone: () => { clear(); doneRef.current() } })
+    return () => { job.cancel(); clear() }
+  }, [])
+  return createPortal(<MonthlyInfoSheet month={month} propertyName={propertyName} />, document.body)
 }
 
 // Die mittlere Warmwassertemperatur: ein Entwurf am Feld (#309, #346 Schritt 7).
@@ -134,7 +136,7 @@ function TempField({ saved, scope, onSave }: { saved: string; scope: string; onS
 
 // Ein Monat: Vergleichswert, Quelle und Tag der Mitteilung als Entwurf an der Zeile, „Speichern“ erst bei einer
 // Änderung (#309, #346 Schritt 7); „Drucken“ für das Blatt der Mieter, sobald der Monat fällig ist.
-function MonthRow({ month: m, onSave, onPrint }: { month: MonthlyInfoMonth; onSave: (form: MonthlyRowForm) => Promise<void>; onPrint: () => void }) {
+function MonthRow({ month: m, onSave, onPrint }: { month: MonthlyInfoMonth; onSave: (form: MonthlyRowForm) => Promise<void>; onPrint: (output: PrintOutput) => void }) {
   const draft = useDraft(rowToForm(m.row), { scope: m.month })
   const f = draft.value
   const status = monthStatus(m)
@@ -149,7 +151,7 @@ function MonthRow({ month: m, onSave, onPrint }: { month: MonthlyInfoMonth; onSa
       <td><input aria-label={`Mitgeteilt am ${label}`} type="date" value={f.sentOn} disabled={draft.saving} onChange={(e) => set('sentOn', e.target.value)} /></td>
       <td className="row">
         <DraftActions draft={draft} onSave={onSave} what={label} />
-        {m.due && m.users.length > 0 && <button className="btn small secondary" type="button" onClick={onPrint}>Drucken</button>}
+        {m.due && m.users.length > 0 && <PrintButtons className="btn small secondary" pdfClassName="btn small secondary" about={label} onPrint={onPrint} />}
       </td>
     </tr>
   )

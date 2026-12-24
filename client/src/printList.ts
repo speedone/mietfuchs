@@ -14,6 +14,8 @@ export type PrintSection = { title: string | null; ownPage?: true; headed?: true
 export type PrintList = {
   title: string
   facts: readonly { label: string; value: string }[]
+  // Kennungen der Objekte, die wirklich auf dem Blatt stehen, wo das weniger sind als gewählt (Vermieter im Kopf, #1223)
+  about?: readonly (string | null)[]
   // Sätze über der Tabelle, wo sie sonst allein auf einer Seite stünden
   intro?: readonly string[]
   columns: readonly PrintColumn[]

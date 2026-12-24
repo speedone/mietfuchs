@@ -212,7 +212,11 @@ Hintergrund und Entscheidungen zu `scripts/`. Verbindliche Regeln stehen in `scr
   auch für die Abrechnung); ist es am Ende weg, ist die Seite leer und die Datei zählt als Fehler. **Ein weiteres
   Schreiben** braucht `PrintButtons` statt seines Druckknopfs und `useSheetPdf` im Blatt
   ([PrintButtons.tsx](../../client/src/components/PrintButtons.tsx)), dazu den Namen aus `letterPdfName`; Sperre und
-  Rückfrage stehen beim Aufrufer und gelten für beide Knöpfe. Die Titel der Dialoge sind allgemein („Als PDF
+  Rückfrage stehen beim Aufrufer und gelten für beide Knöpfe. **Blätter, die in der Seite selbst stehen** (#1195: Steuerübersicht,
+  Jahresplan, CO₂-Blatt, Ableseergebnis, E-Rechnung) nehmen `usePrintInPage` mit dem Selektor des Blatts. Die Schutzregel lässt dann
+  um das Blatt herum nur stehen, was es enthält. Kein Fenster sperrt hier die Seite, deshalb nimmt sie bis zum Ende des
+  Schreibens keine Bedienung an (`lockPage` in printJob.ts); sonst stünde nach einem Klick ein anderes Jahr unter dem gewählten
+  Namen. Ableseformular und Verbrauchsinformation stehen wie die Schreiben am Ende von `body`. Die Titel der Dialoge sind allgemein („Als PDF
   speichern“), weil das Fenster nicht erfährt, was es speichert.
 - **Bau** ([package-desktop.mjs](../../scripts/package-desktop.mjs), electron-builder): Vorher `npm run build` (client/dist, bringt
   mit Vite auch rolldown mit) und die Abhängigkeiten des Servers (`npm --prefix server ci --omit=dev` genügt). Das

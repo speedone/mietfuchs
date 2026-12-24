@@ -1207,6 +1207,13 @@
       "breakpoints": true
     },
     {
+      "idx": 172,
+      "version": "6",
+      "when": 1798069645740,
+      "tag": "0172_vermieter_auf_blaettern",
+      "breakpoints": true
+    },
+    {
       "idx": 174,
       "version": "6",
       "when": 1798083712092,

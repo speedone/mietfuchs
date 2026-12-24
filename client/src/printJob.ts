@@ -24,6 +24,16 @@ export const pdfWriting = {
   now: () => writing > 0,
 }
 
+// Steht das Blatt in der Seite selbst (#1195), sperrt es kein Fenster: Wer beim Speichern das Jahr wechselt, hätte ein anderes
+// Blatt unter dem gewählten Namen. Bis die Datei geschrieben ist, nimmt die Seite deshalb keine Bedienung an. Nicht `inert`:
+// Das nähme den Inhalt auch aus den Lesemarken der PDF. Gibt die Freigabe zurück.
+const LOCKED_EVENTS = ['pointerdown', 'mousedown', 'click', 'keydown', 'beforeinput', 'submit'] as const
+function lockPage(win: Window): () => void {
+  const block = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation() }
+  for (const type of LOCKED_EVENTS) win.addEventListener(type, block, true)
+  return () => { for (const type of LOCKED_EVENTS) win.removeEventListener(type, block, true) }
+}
+
 // Wohin ein Blatt geht: in den Druckdialog oder, nur im Programmfenster, in eine Datei (#1017)
 export type PrintOutput = 'print' | 'pdf'
 
@@ -130,16 +140,19 @@ export function startPrint(options: {
     finish()
   }
   if (!pdf) win.addEventListener('afterprint', afterPrint)
+  const inPage = pdf?.sheet() ?? null
+  const unlock = inPage !== null && inPage.parentElement !== doc.body ? lockPage(win) : () => {}
+  const release = () => { unlock(); setWriting(-1) }
   if (pdf) setWriting(1)
   let started = false
   // Erst mit dem letzten Byte wieder frei, auch wenn das Blatt inzwischen abgebaut ist
-  const timer = win.setTimeout(() => { started = true; if (pdf) void savePdf(pdf).finally(() => setWriting(-1)); else win.print() }, options.delayMs ?? 80)
+  const timer = win.setTimeout(() => { started = true; if (pdf) void savePdf(pdf).finally(release); else win.print() }, options.delayMs ?? 80)
 
   return {
     // Beim Verlassen der Seite oder einem neuen Druck: sofort aufräumen, ohne onDone
     cancel: () => {
       win.clearTimeout(timer)
-      if (pdf && !started) { started = true; setWriting(-1) }
+      if (pdf && !started) { started = true; release() }
       if (finished) return
       finished = true
       win.removeEventListener('afterprint', afterPrint)

@@ -7,7 +7,9 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
 import Berichte from '../pages/Berichte'
-import type { Property, Tenancy, Unit } from '../types'
+import { renderReport } from '../testing/reportPage'
+import type { Property, Settings, Tenancy, Unit } from '../types'
+import PropertyReturnReport from './PropertyReturnReport'
 import { noLines } from '../../../shared/cashFlow.ts'
 import type { PropertyReturn } from '../../../shared/propertyReturn.ts'
 
@@ -99,4 +101,20 @@ test('Geldfluss: vermutliche Finanzierung mit Betrag, „Ansehen“ öffnet die 
   fireEvent.click(within(list).getByRole('button', { name: 'Position öffnen: Darlehenszinsen Bank' }))
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'costItem', id: 'k1' }))
   expect(within(report).getByText(/^Kosten ohne Zahlungsdatum \(1\)$/)).toBeTruthy()
+})
+
+test('das Blatt nennt auf Wunsch den Vermieter (#1223), im Programmfenster geht es auch als PDF (#1195)', async () => {
+  properties = [{ ...property, landlordName: 'Erika Muster' }]
+  const ready = async () => {
+    renderReport(PropertyReturnReport, { settings: { landlordName: '', landlordAddress: '', printLandlord: true } as Settings })
+    const button = await screen.findByRole('button', { name: 'Drucken' }) as HTMLButtonElement
+    await waitFor(() => expect(button.disabled).toBe(false))
+    return button
+  }
+  fireEvent.click(await ready())
+  await waitFor(() => expect(plain(document.querySelector('.list-print')?.textContent).replaceAll('\u200b', '')).toContain('VermieterErika Muster'))
+  cleanup()
+  vi.stubGlobal('mietfuchsDesktop', { print: async () => {}, pdf: { begin: vi.fn(), write: vi.fn(), end: vi.fn(async () => {}) } })
+  await ready()
+  expect(screen.getByRole('button', { name: 'Als PDF speichern …' })).toBeTruthy()
 })

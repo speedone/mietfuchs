@@ -2655,6 +2655,8 @@ export const settings = sqliteTable(
     printPaymentQr: integer('print_payment_qr', { mode: 'boolean' }),
     // #1011: die Mieternummer auf Brief und Aufstellung; ohne Angabe aus.
     printTenantNumber: integer('print_tenant_number', { mode: 'boolean' }),
+    // Vermieter mit Anschrift auf Berichten und Listen (#1223); NULL heißt nein
+    printLandlord: integer('print_landlord', { mode: 'boolean' }),
     landlordAddress: text('landlord_address'),
     landlordContact: text('landlord_contact'),
     // Ohne Wert wurde noch nicht gefragt; 'on' erlaubt die Abfrage bei GitHub.
