@@ -22,6 +22,7 @@
 //   Position allein betrifft, sonst unter Haus allgemein. Ein Beleg in einem eigenen Ordner steht dort. Ohne Position
 //   (Eingang) und Zählerfotos stehen nicht im Baum.
 // - Archivierte Objekte unter „Archivierte Objekte“ (immer vorhanden, auch leer), eigene Ordner ganz oben darüber.
+import { dayOfStamp } from './today.ts'
 import type { CostItem, Damage, DocumentFolder, DocumentKind, Equipment, Property, StoredDocument, Tenancy, TenantClaimView, Unit, UploadInfo, WorkEntry } from './types.ts'
 import { compareName } from './compareName.ts'
 import { WORK_KIND_LABELS } from './works.ts'
@@ -164,7 +165,7 @@ function uploadEntry(u: UploadInfo, items: ArchiveInput['costItems']): ArchiveEn
   const first = items[0]
   const paid = items.map((c) => c.paidOn).filter((p): p is string => typeof p === 'string').sort()[0]
   return {
-    source: 'upload', id: u.file, serial: u.serial, date: u.invoiceDate ?? paid ?? u.uploadedAt.slice(0, 10), kind: 'rechnung',
+    source: 'upload', id: u.file, serial: u.serial, date: u.invoiceDate ?? paid ?? dayOfStamp(u.uploadedAt), kind: 'rechnung',
     title: first ? (first.vendor?.trim() ? `${first.vendor.trim()} ${first.description}`.trim() : first.description) : u.originalName,
     amountCents: items.length > 0 ? items.reduce((s, c) => s + c.amountCents, 0) : null, costItemId: first?.id ?? null,
     generated: false, locked: false, retainUntil: null, permanent: false,

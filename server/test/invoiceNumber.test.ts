@@ -6,19 +6,19 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CODE_ALPHABET, invoiceNumber, newCode, nextFreeNumber } from '../../shared/invoiceNumber.ts'
 
-const p = { propertyCode: 'HS4K', kind: 'B' as const, period: '2026', tenancyCode: 'M7K3', at: '2027-01-15T09:30:12Z' }
+const p = { propertyCode: 'HS4K', kind: 'B' as const, period: '2026', tenancyCode: 'M7K3', issuedOn: '2027-01-15', at: '2027-01-15T09:30:12' }
 
 test('Rechnungsnummer nach Muster 5.6', () => {
   assert.equal(invoiceNumber(p), 'HS4K-B-2026-M7K3-20270115093012')
-  // Millisekunden zählen nicht; die Uhrzeit ist UTC.
-  assert.equal(invoiceNumber({ ...p, kind: 'K', at: '2027-12-31T23:59:59.987Z' }), 'HS4K-K-2026-M7K3-20271231235959')
+  // Millisekunden zählen nicht; Tag und Uhrzeit sind örtlich (`at` ohne Zone liest JavaScript so).
+  assert.equal(invoiceNumber({ ...p, kind: 'K', issuedOn: '2027-12-31', at: '2027-12-31T23:59:59.987' }), 'HS4K-K-2026-M7K3-20271231235959')
 })
 
 test('vergebene Nummer: nächste Sekunde, auch über Tages- und Jahresgrenzen', () => {
   assert.equal(nextFreeNumber(p, new Set()), 'HS4K-B-2026-M7K3-20270115093012')
   const taken = new Set(['HS4K-B-2026-M7K3-20270115093012', 'HS4K-B-2026-M7K3-20270115093013'])
   assert.equal(nextFreeNumber(p, taken), 'HS4K-B-2026-M7K3-20270115093014')
-  const late = { ...p, at: '2027-12-31T23:59:59Z' }
+  const late = { ...p, issuedOn: '2027-12-31', at: '2027-12-31T23:59:59' }
   assert.equal(nextFreeNumber(late, new Set([invoiceNumber(late)])), 'HS4K-B-2026-M7K3-20280101000000')
 })
 

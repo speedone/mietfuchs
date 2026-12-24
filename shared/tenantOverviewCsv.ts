@@ -5,6 +5,7 @@
 // Abrechnung, flach, ohne Summenzeilen, damit sich filtern und summieren lässt. Wie die übrigen CSV-Dateien (csv.ts):
 // UTF-8 mit Byte-Order-Mark, Semikolon, CRLF, Beträge in Euro mit Komma ohne Tausenderpunkt, Datum `TT.MM.JJJJ`. **Die
 // Kopfzeile fällt unter die Kompatibilitätszusage** (export-zusage.test.ts): Spalten kommen nur ans Ende.
+import { dayOfStamp } from './today.ts'
 import {
   type OverviewAdjustment, type OverviewKind, type OverviewPart, type OverviewPrepaymentScope, type OverviewResultFilter, type OverviewRow,
   type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview, UNDISTRIBUTED_NOTE,
@@ -85,7 +86,7 @@ const day = (iso: string): string => iso.split('-').reverse().join('.')
 const money = (cents: number | null): string => (cents === null ? '' : csvField(euro(cents)))
 
 function stateCells(state: OverviewState): [string, string, string] {
-  return [CSV_STAND[state.kind], state.kind === 'draft' ? '' : day(state.closedAt.slice(0, 10)), state.kind === 'sent' ? day(state.sentAt) : '']
+  return [CSV_STAND[state.kind], state.kind === 'draft' ? '' : day(dayOfStamp(state.closedAt)), state.kind === 'sent' ? day(state.sentAt) : '']
 }
 
 // Der Hinweis ist freier Text ohne Zusage zum Wortlaut.

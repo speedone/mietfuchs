@@ -21,6 +21,9 @@ ENV NODE_ENV=production
 ENV NKA_PORT=3001
 # Betriebsart für den Update-Hinweis: Im Container wird per Image aktualisiert, nicht per Download
 ENV NKA_RUNTIME=docker
+# „Heute“ ist der Tag nach der Ortszeit (shared/today.ts, #1231); ein Container stünde sonst auf UTC und kurz nach Mitternacht
+# noch auf dem Vortag. Eine andere Zeitzone: `TZ` beim Start setzen.
+ENV TZ=Europe/Berlin
 
 # Server inkl. node_modules und das gebaute Frontend übernehmen.
 # Die Verzeichnisstruktur muss erhalten bleiben: server liefert ../../client/dist aus.

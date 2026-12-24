@@ -523,6 +523,9 @@ vollständige Liste mit Bedeutung und Voreinstellung steht unter
 Kompatibilitätszusage gilt. Das Image setzt `NKA_PORT=3001` und legt die Daten in das Volume unter
 `/app/server/data`.
 
+Welcher Tag heute ist, liest Mietfuchs aus der Ortszeit. Das Image rechnet mit deutscher Zeit
+(`TZ=Europe/Berlin`); stehst du in einer anderen Zeitzone, setz `TZ` ebenso, etwa `TZ: Atlantic/Canary`.
+
 ## Selbst bauen (aus dem Clone)
 
 Mit **Docker Compose** (Konfiguration in [`docker-compose.yml`](../docker-compose.yml)):

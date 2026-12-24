@@ -114,3 +114,19 @@ test('Archivieren: nach „Mietverhältnis öffnen“ stehen die Eingaben beim e
   expect((within(again).getByLabelText(/Grund/) as HTMLSelectElement).value).toBe('verkauft')
   expect(await within(again).findByText(/Mietverhältnis Schulz \(EG\) beginnt am/)).toBeTruthy()
 })
+
+test('Archivieren: Scheitert die Prüfung, steht ein Fehler da und nie „Nichts Offenes gefunden.“; „Erneut prüfen“ holt sie nach', async () => {
+  const answer = globalThis.fetch
+  let broken = true
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (broken && url.includes('/archive-check')
+    ? new Response(JSON.stringify({ error: 'Der Bestand ist gerade nicht lesbar.' }), { status: 500, headers: { 'content-type': 'application/json' } }) : answer(url, init)))
+  show()
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }), 'Archivieren …')
+  const drawer = await screen.findByRole('dialog', { name: /archivieren/ })
+  expect(await within(drawer).findByText('Was offen bleibt, konnte nicht geprüft werden.')).toBeTruthy()
+  expect(within(drawer).queryByText('Nichts Offenes gefunden.')).toBeNull()
+  broken = false
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Erneut prüfen' }))
+  expect(await within(drawer).findByText(/Kaution Schulz/)).toBeTruthy()
+  expect(within(drawer).queryByText('Was offen bleibt, konnte nicht geprüft werden.')).toBeNull()
+})

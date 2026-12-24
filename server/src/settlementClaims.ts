@@ -32,6 +32,7 @@
 //    tilgen die Nachzahlung, Auszahlungen Guthaben und Nachgezahltes; der Rest darf das Vorzeichen wechseln (zahlt der
 //    Mieter die ganze Nachzahlung, schuldet der Vermieter das Nachgezahlte).
 
+import { dayOfStamp } from '../../shared/today.ts'
 import { plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { periodLabel, periodOfKey, rulesOf } from '../../shared/period.ts'
 import { tenantSentAt } from '../../shared/sentAt.ts'
@@ -239,7 +240,7 @@ export function closedBalancesOf(input: {
       if (cents === 0 && later <= 0 && !input.designated?.has(key)) continue
       const label = heating ? `Abrechnung Heizkosten ${periodLabel(p)}` : `Abrechnung ${periodLabel(p)}`
       out.push({
-        key, tenancyId, label, periodTo: p.to, sentAt: tenantSentAt(c, tenancyId), closedOn: c.closedAt.slice(0, 10), dueCents: cents === 0 ? 0 : -cents, source,
+        key, tenancyId, label, periodTo: p.to, sentAt: tenantSentAt(c, tenancyId), closedOn: dayOfStamp(c.closedAt), dueCents: cents === 0 ? 0 : -cents, source,
         ...(later > 0 ? { laterPrepaymentCents: later } : {}),
         ...(input.designated?.has(key) ? { designatedPayment: true as const } : {}),
         ...(vat.has(tenancyId) ? { dueVatCents: -(vat.get(tenancyId) ?? 0) } : {}),

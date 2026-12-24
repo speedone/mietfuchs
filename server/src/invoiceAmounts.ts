@@ -16,6 +16,7 @@ import type { Extraction } from '../../shared/types.ts'
 import { largestRemainder } from './apportion.ts'
 import { valueAt } from '../../shared/law/register.ts'
 import { ustgStandardRate } from '../../shared/law/ustg.ts'
+import { localDay } from '../../shared/today.ts'
 
 // Eine Rechnungsposition, wie das Modell sie geliefert hat. Weitere Felder (Beschreibung,
 // Kategorie, …) fasst diese Funktion nicht an, deshalb bleiben sie über den Index-Zugriff nur
@@ -101,7 +102,7 @@ export const vatExplainsGap = (positionCents: number, totalCents: number, vatPer
   positionCents > 0 && totalCents <= positionCents * (1 + (vatPercent + VAT_ROUNDING_PERCENT) / 100)
 
 // `today` als JJJJ-MM-TT, hineingereicht, damit der Test nicht vom Kalender abhängt.
-export function normalizeAmounts(extraction: RawExtraction | null | undefined, today: string = new Date().toISOString().slice(0, 10)) {
+export function normalizeAmounts(extraction: RawExtraction | null | undefined, today: string = localDay(new Date())) {
   // Die drei Hilfsfelder des Modells verlassen die Auswertung nicht. Mit `vatRatePercent`
   // gerechnet wird nicht mehr (siehe unten), abgetrennt wird es trotzdem: In der Oberfläche hat
   // es nichts verloren.
