@@ -577,6 +577,8 @@ test('Zufall: Geldfluss nach Raten gegen den eigenen Nachrechner, je Objekt und 
         years: [2025, 2026, 2027, 2028].filter(() => rnd() < 0.9).map((y) => ({ year: y, interestCents: rnd() < 0.06 ? null : int(2_000_000), principalCents: rnd() < 0.06 ? null : int(2_000_000), balanceCents: null })),
         repayments: Array.from({ length: int(4) }, (_, j) => ({ id: `L${i}r${j}`, kind: (['extra', 'grant', 'payoff'] as const)[int(j === 0 ? 3 : 2)]!, date: date(2025 + int(4)), amountCents: 1 + int(900_000), newLoanId: null })) })
     })
+    // Liegt das Ende deutlich nach der Ablösung, hängt es am Betrag; das prüft loanLife.test.ts, hier bleibt es ohne Schwellen
+    for (const l of loans) if (l.endsOn !== null && l.repayments.some((r) => r.kind === 'payoff' && dn(l.endsOn ?? '') - dn(r.date) > 31)) l.endsOn = null
     const mk = (id: string): Case => {
       const items: Item[] = [], decisions: ItemFinancing[] = []
       for (let k = int(5); k > 0; k--) { const cid = `${id}${k}`; items.push({ id: cid, amountCents: 1 + int(900_000), period: `202${5 + int(4)}-01` as never, description: rnd() < 0.4 ? 'Darlehenszinsen' : 'Reparatur' })

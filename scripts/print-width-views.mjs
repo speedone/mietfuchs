@@ -1486,6 +1486,23 @@ export const PRINT_VIEWS = [
       await attached(page.locator('.list-print'), 'Blatt „Rendite und Geldfluss“ im Dokument')
     },
   },
+  {
+    // Dasselbe Haus allein: so druckt es, wer ein Objekt hat
+    name: 'rendite-und-geldfluss-objekt',
+    label: 'Rendite und Geldfluss, ein Objekt mit zwei Darlehen, A4 quer (Seite Berichte, #1148)',
+    landscape: true,
+    async open(page, ids) {
+      await chooseProperty(page, ids.kaufhaus, 'Kaufweg')
+      await navigate(page, 'Berichte')
+      await clickButton(page, 'Ansehen (Rendite und Geldfluss)', 'Knopf „Ansehen“ der Kachel „Rendite und Geldfluss“')
+      const sheet = await report(page, 'Rendite und Geldfluss')
+      await shown(sheet.getByRole('table', { name: /Kaufweg/ }), 'Tabelle im Bericht „Rendite und Geldfluss“')
+      await sheet.getByRole('checkbox', { name: 'Darlehen: Jahre ohne Bankwert schätzen' }).check()
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await untilPrinted(page, 'Rendite und Geldfluss')
+      await attached(page.locator('.list-print'), 'Blatt „Rendite und Geldfluss“ im Dokument')
+    },
+  },
   // Dasselbe zu Miete und Kaution: ein eigenes Haus mit Rückstand aus zwei Jahren, gestundeten Raten, einem Schaden und Kautionen im
   // Zehntausenderbereich, eine davon nach dem Auszug noch nicht abgerechnet.
   ...[
