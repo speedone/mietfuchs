@@ -14,7 +14,7 @@ updates:
     commit-message:
       prefix: ci
 
-  # npm-Pakete in allen vier Ordnern (#23). Kleine Updates kommen gebündelt, Hauptversionen
+  # npm-Pakete in allen fünf Ordnern (#23). Kleine Updates kommen gebündelt, Hauptversionen
   # einzeln, weil sie oft Anpassungen brauchen und sich so gezielt prüfen lassen.
   # Sicherheitsupdates kommen unabhängig davon sofort.
   - package-ecosystem: npm
@@ -24,6 +24,8 @@ updates:
       - /client
       # Programmfenster (#517): Electron bringt Chromium mit, dessen Sicherheitsupdates sollen schnell ankommen
       - /desktop
+      # Adapter für KI-Programme (#1245)
+      - /mcp
     schedule:
       interval: monthly
     groups:

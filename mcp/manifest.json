@@ -1,0 +1,43 @@
+{
+  "manifest_version": "0.3",
+  "name": "mietfuchs",
+  "display_name": "Mietfuchs",
+  "version": "0.0.0",
+  "description": "Fragen zu Ihren Nebenkostenabrechnungen in Mietfuchs stellen. Liest nur, ändert nichts.",
+  "long_description": "Verbindet dieses KI-Programm mit Mietfuchs auf Ihrem Rechner oder in Ihrem Heimnetz. Es liest nur, was Sie in Mietfuchs unter „Einstellungen → Zugang & Geräte“ für diesen Zugang freigegeben haben, und ändert nichts.\n\n**Was dabei gelesen wird, geht an das Modell, das Sie in diesem KI-Programm gewählt haben**, bei einem Anbieter im Internet also aus Ihrem Rechner hinaus.\n\nMietfuchs muss laufen. Anleitung: https://github.com/speedone/mietfuchs/blob/main/docs/ki-programm.md",
+  "author": { "name": "speedone", "url": "https://github.com/speedone" },
+  "repository": { "type": "git", "url": "https://github.com/speedone/mietfuchs.git" },
+  "homepage": "https://mietfuchs-app.de",
+  "documentation": "https://github.com/speedone/mietfuchs/blob/main/docs/ki-programm.md",
+  "support": "https://github.com/speedone/mietfuchs/discussions/categories/q-a",
+  "icon": "icon.png",
+  "license": "AGPL-3.0-only",
+  "privacy_policies": ["https://github.com/speedone/mietfuchs/blob/main/docs/datenschutz.md"],
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.mjs"],
+      "env": { "MIETFUCHS_URL": "${user_config.url}", "MIETFUCHS_KEY": "${user_config.key}" }
+    }
+  },
+  "tools_generated": true,
+  "compatibility": { "platforms": ["darwin", "win32", "linux"], "runtimes": { "node": ">=20" } },
+  "user_config": {
+    "url": {
+      "type": "string",
+      "title": "Adresse von Mietfuchs",
+      "description": "Die Adresse, die im Browser steht, wenn Mietfuchs offen ist. Läuft Mietfuchs auf diesem Rechner, passt die Vorgabe meistens.",
+      "default": "http://localhost:3001",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "title": "Schlüssel",
+      "description": "Aus Mietfuchs: „Einstellungen → Zugang & Geräte“, Karte „Zugänge für andere Programme“. Beginnt mit mietfuchs_",
+      "sensitive": true,
+      "required": true
+    }
+  }
+}

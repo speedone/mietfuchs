@@ -49,6 +49,8 @@ on:
       - packaging/**
       # Das Programmfenster (#517): Es steckt auch im Store-Paket, und das prüft nur dieser Workflow
       - desktop/**
+      # Das Installationspaket für KI-Programme (#1245)
+      - mcp/**
       - package.json
       - package-lock.json
       - .github/workflows/release.yml
@@ -1101,6 +1103,55 @@ jobs:
           path: browserlauf
       - run: node scripts/browser-check.mjs --merge browserlauf
 
+  # Das Installationspaket für KI-Programme (#1245, scripts/package-mcp.mjs): der Adapter aus mcp/ als mietfuchs-ki.mcpb. Der
+  # Name ist fest, damit ein Link auf das neueste Release gültig bleibt. Geprüft wird genau die Datei, die ans Release geht.
+  ki-paket:
+    name: KI-Paket bauen
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm --prefix mcp ci
+      - name: Version aus dem Tag übernehmen
+        if: github.ref_type == 'tag'
+        run: node scripts/set-version.mjs
+      - run: npm run package:mcp
+      - name: Paket gegen den echten Server prüfen
+        env:
+          MIETFUCHS_MCPB: ${{ github.workspace }}/dist-bin/mietfuchs-ki.mcpb
+        run: npm --prefix mcp test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ki-paket
+          path: dist-bin/mietfuchs-ki.mcpb
+          if-no-files-found: error
+
+  # Startet es überall? Mit der kleinsten Node-Fassung aus dem Manifest und mit unserer, denn welche ein KI-Programm mitbringt,
+  # wissen wir nicht. Ob ein bestimmtes KI-Programm das Paket annimmt, prüft das nicht.
+  ki-paket-pruefen:
+    name: KI-Paket starten (${{ matrix.runner }}, Node ${{ matrix.node }})
+    needs: ki-paket
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, macos-15, ubuntu-24.04]
+        node: ['20', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm --prefix server ci --omit=dev --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: ki-paket
+          path: dist-bin
+      - run: node scripts/mcp-check.mjs dist-bin/mietfuchs-ki.mcpb
+
   # Nur bei einem echten Tag-Push, und nur wenn alle Prüfungen bestanden sind. Beim Tag läuft
   # auch die lange KI-Antwort, sie gehört deshalb in die Liste, ebenso der Browserlauf und das
   # Programmfenster: Was hier nicht grün ist, wird nicht ans Release gehängt.
@@ -1111,7 +1162,7 @@ jobs:
   # entscheidet PR 4 mit Anleitung und Release-Notes.
   veroeffentlichen:
     name: Ans Release anhängen
-    needs: [pruefen, distributionen, pakete, slow-ai-answer, browserlauf, browserlauf-ausnahmen, fenster-pruefen, fenster-umzug, bundle-vergleich, updater-pruefen]
+    needs: [pruefen, distributionen, pakete, slow-ai-answer, browserlauf, browserlauf-ausnahmen, fenster-pruefen, fenster-umzug, bundle-vergleich, updater-pruefen, ki-paket-pruefen]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     permissions:
@@ -1129,6 +1180,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: mietfuchs-binaries
+          path: dist-bin
+      - uses: actions/download-artifact@v8
+        with:
+          name: ki-paket
           path: dist-bin
       # Installer und .dmg des Programmfensters (#517)
       - uses: actions/download-artifact@v8
@@ -1168,6 +1223,7 @@ jobs:
             dist-bin/*.deb
             dist-bin/*.rpm
             dist-bin/*.pkg.tar.zst
+            dist-bin/*.mcpb
             dist-desktop/Mietfuchs-Setup-*.exe
             dist-desktop/Mietfuchs-Setup-*.exe.blockmap
             dist-desktop/Mietfuchs-*-apple-silicon.dmg
@@ -1207,6 +1263,7 @@ jobs:
             dist-bin/*.deb
             dist-bin/*.rpm
             dist-bin/*.pkg.tar.zst
+            dist-bin/*.mcpb
             dist-desktop/Mietfuchs-Setup-*.exe
             dist-desktop/Mietfuchs-Setup-*.exe.blockmap
             dist-desktop/Mietfuchs-*-apple-silicon.dmg

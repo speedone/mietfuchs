@@ -14,3 +14,4 @@ export function checkServerArchive(archive: string): void
 export function extractAsarFolder(archive: string, folder: string, target: string): string[]
 /** Module, die im Bündel des Fensters nicht vorkommen dürfen (v0.15.1, Virenscanner) */
 export function loaderLikeImports(code: string): string[]
+export function licenseText(moduleIds: string[], where?: string): string

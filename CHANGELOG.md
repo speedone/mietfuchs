@@ -29,6 +29,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Der Bericht „Belegung“ nennt die Kaltmiete von heute in der Liste, ohne dass Sie „Mieter“ aufklappen. Darunter steht, was
   dazugehört: ein Stellplatz, enthaltene Nebenkosten, hinzukommende oder enthaltene Umsatzsteuer
   ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
+- KI-Programm verbinden (Vorschau): Mit dem Installationspaket `mietfuchs-ki.mcpb` befragen Sie ein KI-Programm auf Ihrem
+  Rechner, das MCP unterstützt, zu Ihren Abrechnungen, etwa „Warum zahlt Wohnung 2 so viel nach?“. Es liest nur, was Sie für
+  seinen Zugang freigegeben haben, und ändert nichts. Was es liest, geht an das Modell, das Sie dort gewählt haben. Einrichten
+  und Grenzen: [docs/ki-programm.md](docs/ki-programm.md) ([#1245](https://github.com/speedone/mietfuchs/issues/1245)).
 
 ## [0.29.0] – 2026-12-24
 
