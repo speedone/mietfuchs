@@ -13,6 +13,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Objekt und Datum und mit Vorschau. Eigene Briefe speicherst du als Vorlage. Der gedruckte Brief liegt auf Wunsch in den
   Unterlagen des Mieters und lässt sich dort wieder öffnen und drucken
   ([#1226](https://github.com/speedone/mietfuchs/issues/1226)).
+- „Brief an mehrere Mieter …“ unter „Stammdaten“, Reiter „Mietverhältnisse“: Empfänger ankreuzen oder das ganze Objekt wählen,
+  jeder Mieter bekommt einen eigenen Brief mit seiner Anschrift und Anrede, im Programmfenster je Mieter eine PDF. Wem eine
+  Angabe fehlt, steht vor dem Druck da ([#1227](https://github.com/speedone/mietfuchs/issues/1227)).
 - Eigene Texte für Zahlungserinnerungen und das Schreiben zur Forderung: Betreff, Anrede, ein Absatz am Anfang, Verwendungszweck,
   Schluss und Gruß lassen sich frei formulieren, mit Platzhaltern für Mieter, Wohnung, Objekt, Forderung, Betrag, Zahlungsziel und
   Datum und mit Vorschau. Die Vorlage für alle Objekte steht in den Einstellungen unter „Vorlagen für Schreiben“, eine für ein

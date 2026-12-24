@@ -555,6 +555,22 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'briefe-mieter',
+    label: 'Freie Briefe an ein ganzes Objekt, je Mieter ab einer neuen Seite (Stammdaten, #1227)',
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Stammdaten')
+      await openTab(page, 'Mietverhältnisse')
+      await clickButton(page, 'Brief an mehrere Mieter', 'Knopf „Brief an mehrere Mieter …“')
+      const window = await drawer(page, 'Brief an mehrere Mieter')
+      await window.getByRole('textbox', { name: /^Betreff/ }).fill(`Betreff ${LONG_WORD}`)
+      await window.getByRole('textbox', { name: /^Text/ }).fill(`{Name} in {Wohnung}: ${LONG_WORD}`)
+      await clickButton(window, /Briefe drucken$/, 'Knopf „… Briefe drucken“ im Fenster')
+      await untilPrinted(page, 'Briefe')
+      await attached(page.locator('.rent-letter-print .letter').nth(1), 'zweiter Brief im Dokument')
+    },
+  },
+  {
     name: 'mieterhoehung',
     label: 'Mieterhöhung, Schreiben mit Vergleichswohnungen (Stammdaten)',
     // Familie Yilmaz am Lindenweg: Miete nach Vertrag, ein Entwurf mit drei Vergleichswohnungen; die Anschrift der ersten

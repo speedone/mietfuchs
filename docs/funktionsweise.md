@@ -485,6 +485,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    du selbst, mit `{Name}`, `{Wohnung}`, `{Objekt}` und `{Datum}`. Fehlt etwas, etwa die neue Anschrift nach dem Auszug, steht es
    vor dem Druck da. Einen Text, den du öfter brauchst, speicherst du als Vorlage für alle Objekte. Mit dem Haken „In den
    Unterlagen des Mieters ablegen“ liegt der Brief beim Drucken dort; „Brief öffnen“ zeigt ihn wieder, so wie er gedruckt wurde.
+   Für eine Mitteilung an alle, etwa einen Termin im Haus, schreibst du über „Brief an mehrere Mieter …“ (Reiter „Mietverhältnisse“)
+   einen Text für viele ([#1227](https://github.com/speedone/mietfuchs/issues/1227)): „Ganzes Objekt“ wählt alle, die gerade
+   dort wohnen, wer neben der Wohnung eine Garage mietet, bekommt nur einen Brief. Gedruckt wird je Mieter ein eigener Brief ab
+   einer neuen Seite, im Programmfenster je Mieter eine PDF.
    Den Inhalt prüft Mietfuchs nicht. Eine Kündigung braucht die schriftliche Form (§ 568 Abs. 1 BGB), eine PDF per E-Mail genügt
    dafür nicht.
    Der Eintrag „Stand heute“ im selben Fenster druckt den **Stand des Mietverhältnisses**: eine Übersicht nur zu diesem Mietverhältnis

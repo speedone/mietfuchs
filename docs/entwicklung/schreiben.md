@@ -364,6 +364,11 @@ Entwurf: [docs/superpowers/specs/2026-11-09-zahlungs-qr-design.md](../superpower
   fertige Brief. Er geht mit dem Eintrag. Abgelegt wird vor dem Druck; scheitert das, wird nicht gedruckt. Derselbe Brief desselben
   Tages bleibt ein Eintrag. Im Browser gibt es keine PDF, die sich ablegen ließe, deshalb der Inhalt und nicht die Datei.
 
+**An mehrere Mieter (#1227)**, [tenantLetters.ts](../../client/src/tenantLetters.ts): je Mietverhältnis ein Brief, nie einer für
+zwei. „Ganzes Objekt“ wählt die laufenden vor; eine Garage, ein Stellplatz oder Lager bleibt abgewählt, wenn ein laufender Mieter
+gleichen Namens im Objekt schon einen Brief bekommt. Zwei Wohnungen mit gleichem Namen bekommen beide Post: Ob es derselbe Mensch
+ist, weiß Mietfuchs nicht, und ein fehlender Brief wiegt schwerer als ein doppelter.
+
 ## IBAN (#279)
 
 Die Prüfung nach ISO 13616 steht einmal in [shared/iban.ts](../../shared/iban.ts). Geprüft wird nur

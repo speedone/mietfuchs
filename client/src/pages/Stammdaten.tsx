@@ -63,6 +63,7 @@ import { emptyUnitsText } from '../propertyView'
 import Term from '../components/Term'
 import { EMPTY_SMALL_REPAIR_CLAUSE, SMALL_REPAIR_INCLUSIVE_HINT, smallRepairBasisOptions, smallRepairClauseBody, smallRepairClauseFormOf, smallRepairFormContext, smallRepairFormNotes, type SmallRepairClauseForm } from '../smallRepairForm'
 import TenantLetterDrawer from '../components/TenantLetterDrawer'
+import TenantsLetterDrawer from '../components/TenantsLetterDrawer'
 import SmallRepairYearView from '../components/SmallRepairYearView'
 import { useToast, useConfirm } from '../components/feedback'
 import MonthField from '../components/MonthField'
@@ -355,6 +356,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   const [rentIncreaseJump, setRentIncreaseJump] = useState<string | null>(null)
   // Ratenvereinbarung (#988): das Seitenfenster mit den Vereinbarungen je Mietverhältnis.
   const [letterFor, setLetterFor] = useState<string | null>(null)
+  const [lettersOpen, setLettersOpen] = useState(false)
   const [installmentsFor, setInstallmentsFor] = useState<string | null>(null)
   // Umsatzsteuer (#316, S1-4.4): Beträge brutto erfasster Staffeln auf netto umstellen.
   const [vatConvertFor, setVatConvertFor] = useState<string | null>(null)
@@ -1174,6 +1176,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
                 <button className="btn secondary" onClick={() => setImportingTenancies(true)}>Mietverhältnisse einlesen</button>
                 {/* #1067: gilt dem ganzen Reiter, sekundär wie „Belegung ansehen“; nur mit einem Mietverhältnis */}
                 {tenancies.length > 0 && <button ref={overviewButton} className="btn secondary" onClick={() => setOverviewOpen(true)}>Mieterhöhungen im Überblick</button>}
+                {tenancies.length > 0 && <button className="btn secondary" onClick={() => setLettersOpen(true)}>Brief an mehrere Mieter …</button>}
               </>
             )}
             <div ref={setHeadSlot} className="contents" />
@@ -1947,6 +1950,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           onChanged={() => { setDepositVersion((v) => v + 1); void reload() }} onClose={() => setDepositFor(null)} />
       )}
 
+      {lettersOpen && settings && <TenantsLetterDrawer settings={settings} onClose={() => setLettersOpen(false)} />}
       {letterTenancy && settings && (
         <TenantLetterDrawer key={letterTenancy.id} tenancy={letterTenancy} units={units} property={property ?? null} settings={settings} onClose={() => setLetterFor(null)} />
       )}
