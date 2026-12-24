@@ -772,6 +772,10 @@
   "text": "t-b (b): Das Mietverhältnis läuft an 306 Tagen in einer Zeit, in der die Einheit laut ihrer Nutzung nicht vermietet ist. Für diese Tage trägt der Mieter keine Betriebskosten; sie bleiben beim Vermieter. Für dieses Mietverhältnis entsteht deshalb keine Abrechnung, und seine Vorauszahlungen von 1.000,00 € werden in keiner Abrechnung angerechnet. Bitte prüfen Sie Ein- und Auszug oder den Nutzungswechsel der Einheit in den Stammdaten."
  },
  {
+  "code": "usage.tenancy-outside",
+  "text": "Erika Muster (EG links): Die Einheit ist als „nicht beteiligt“ eingetragen und bleibt außen vor; in dieser Abrechnung steht das Mietverhältnis deshalb nicht, auch nicht seine Vorauszahlungen von 300,00 €. Rechnen Sie die Einheit gesondert ab, ist nichts zu tun. Gehört sie in diese Abrechnung, tragen Sie in den Stammdaten an der Einheit unter „Nutzungswechsel“ ein, dass sie ab dem 01.10.2025 vermietet ist."
+ },
+ {
   "code": "meter.reading-estimated",
   "text": "Zähler „Kaltwasser A“: Der Stand vom 31.12.2025 ist geschätzt („Zähler defekt“). Mietfuchs rechnet mit dem geschätzten Stand wie mit einem abgelesenen und nennt die Schätzung mit Begründung beim Verbrauch des Mieters. Für die formelle Ordnungsmäßigkeit der Abrechnung ist es ohne Bedeutung, ob die Kosten auf abgelesenen Werten oder einer Schätzung beruhen (BGH VIII ZR 112/14); ob die Schätzung inhaltlich stimmt, ist davon getrennt zu prüfen. Lässt sich der Stand noch ablesen, tragen Sie die Ablesung nach."
  },

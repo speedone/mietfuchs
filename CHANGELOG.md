@@ -30,6 +30,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   HeizkostenV nennt außerdem nur noch Mieter, denen Heizkosten abgerechnet werden: Wer keine Abrechnung darüber bekommt,
   etwa bei einer Pauschale, kann sie auch nicht kürzen
   ([#1286](https://github.com/speedone/mietfuchs/issues/1286)).
+- Zieht jemand in eine Wohnung ein, die durchgehend als selbstgenutzt geführt wird, sagt die Abrechnung jetzt, dass für das
+  Mietverhältnis keine Abrechnung entsteht, welche Vorauszahlungen nirgends angerechnet werden und wie Sie die Nutzung ab dem
+  Einzug umstellen. Bisher fehlte der Mieter ohne ein Wort. Ist die Wohnung „nicht beteiligt“, steht dort eine Auskunft, denn
+  das kann gewollt sein. Bei Pauschale und Inklusivmiete bleibt es still, und kein Betrag ändert sich
+  ([#1287](https://github.com/speedone/mietfuchs/issues/1287)).
 
 ## [0.29.0] – 2026-12-24
 

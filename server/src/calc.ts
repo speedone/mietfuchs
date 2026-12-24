@@ -365,6 +365,9 @@ const noticeKinds = {
   // Ein Mietverhältnis in einer Zeit, in der die Einheit nicht vermietet ist: Die Angaben widersprechen sich, und
   // für diese Tage trägt der Mieter nichts. `error` wie #204, denn nur der Vermieter weiß, welche Angabe stimmt.
   'usage.tenancy-conflict': { level: 'error', title: 'Mietverhältnis in einer Zeit ohne Vermietung', terms: ['usageChange'] },
+  // #1287: Mietverhältnis in einer Wohnung, die im ganzen Zeitraum außerhalb der Abrechnungseinheit steht. Das kann gewollt
+  // sein (gesondert abgerechnet), deshalb eine Auskunft (INFORMATIONAL) und kein Widerspruch.
+  'usage.tenancy-outside': { level: 'hint', title: 'Mietverhältnis außerhalb der Abrechnungseinheit', terms: ['billingUnit', 'usageChange'] },
   'tv-signal.partial-year': { level: 'warning', title: `Kabelfernsehen nur bis ${fmtDay(onlyVersion(betrkvTvSignal).validTo ?? '')} umlagefähig`, rule: 'tv-signal', terms: ['cableTv', 'notAllocable'] },
   'tv-signal.ended': { level: 'warning', title: 'Kabelfernsehen nicht mehr umlagefähig', rule: 'tv-signal', terms: ['cableTv', 'notAllocable'] },
   'tv-signal.new-system': { level: 'warning', title: 'Kabelfernsehen bei neuer Anlage nie umlagefähig', rule: 'tv-signal', terms: ['cableTv', 'notAllocable'] },
@@ -5014,6 +5017,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     return [{ ...t, start: first.from > from ? first.from : t.start, end: first.to < to ? first.to : t.end, days }]
   })
   const costIds = new Set(costTenancies.map((t) => t.id))
+  // #1287: Mietverhältnisse in einer Einheit, die im ganzen Zeitraum nicht vermietet ist. Sie bekommen keine Abrechnung;
+  // gemeldet wird, wer nach seinem Modell eine bekäme. Pauschale und Inklusivmiete (etwa ein Untermieter) sind gewollt.
+  // Nicht in der Heizperiode nach Weg b: Die Abrechnung, die sie aufnimmt, meldet es selbst.
+  const unrented = (usage: UnitUsage): TenancyWithUnit[] => (scope === 'heatingPart' ? [] : tenancies.filter((t) =>
+    !costIds.has(t.id) && !usageIn(t.unit).phased && usageIn(t.unit).spans[0]?.usage === usage && getsSettlement(t) &&
+    (snapshot.scope === undefined || servesUnit(snapshot.scope.plant, t.unit))))
+  const inSelfUse = unrented('eigen')
   const partTenancies = tenancies.filter((t) => costIds.has(t.id))
   // Garage-artig (#135): keine Fläche, und im Jahr ausdrücklich mit 0 Personen genutzt, also
   // mindestens ein Mietverhältnis und keines mit Personen (bei Eigennutzung ausdrücklich 0 eigene
@@ -7143,6 +7153,24 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('usage.tenancy-conflict',
         `${c.t.tenantName} (${c.t.unit.name}): ${parts.join(' ')} Für diese Tage trägt der Mieter keine Betriebskosten; sie bleiben beim Vermieter.${noneText}${heatingUser(c.t) ? ' In der eigenen Heizkostenabrechnung bleibt er dagegen Nutzer, solange das Mietverhältnis läuft.' : ''} ${TODO}Bitte prüfen Sie Ein- und Auszug oder den Nutzungswechsel der Einheit in den Stammdaten.`,
         { kind: 'tenancy', id: c.t.id })
+    }
+    // #1287: dieselbe Lage ohne Wechsel im Zeitraum; sonst fehlte der Mieter still.
+    const lostPrepayments = (t: TenancyWithUnit): string => {
+      const cents = prepaymentOf(t).cents
+      return cents !== 0 ? `, und seine Vorauszahlungen von ${fmtCents(cents)} werden in keiner Abrechnung angerechnet` : ''
+    }
+    for (const t of inSelfUse) {
+      warn('usage.tenancy-conflict',
+        `${t.tenantName} (${t.unit.name}): Das Mietverhältnis läuft im Zeitraum ${label}, die Einheit ist aber als selbstgenutzt eingetragen. Für dieses Mietverhältnis entsteht deshalb keine Abrechnung${lostPrepayments(t)}. ` +
+          `${TODO}Ist die Einheit vermietet, tragen Sie in den Stammdaten an der Einheit unter „Nutzungswechsel“ ein, dass sie ab dem ${fmtDay(t.start)} vermietet ist; sonst berichtigen Sie Einzug, Auszug oder die Wohnung des Mietverhältnisses.`,
+        { kind: 'tenancy', id: t.id })
+    }
+    for (const t of scope === 'all' ? unrented('ausgenommen') : []) {
+      const cents = prepaymentOf(t).cents
+      warn('usage.tenancy-outside',
+        `${t.tenantName} (${t.unit.name}): Die Einheit ist als „nicht beteiligt“ eingetragen und bleibt außen vor; in dieser Abrechnung steht das Mietverhältnis deshalb nicht${cents !== 0 ? `, auch nicht seine Vorauszahlungen von ${fmtCents(cents)}` : ''}. ` +
+          `Rechnen Sie die Einheit gesondert ab, ist nichts zu tun. ${TODO}Gehört sie in diese Abrechnung, tragen Sie in den Stammdaten an der Einheit unter „Nutzungswechsel“ ein, dass sie ab dem ${fmtDay(t.start)} vermietet ist.`,
+        { kind: 'tenancy', id: t.id })
     }
   }
 
@@ -12627,12 +12655,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
   }
 
-  // Nutzungswechsel (Integrationsdurchsicht 0.13.0, S1): Ein Mietverhältnis ganz in einer Zeit ohne Vermietung hat keine
-  // Abrechnung und steht hier, mit den Vorauszahlungen, die keine Abrechnung anrechnet; sonst verschwände es still.
-  // Auch in der Heizkostenabrechnung nach Weg d, mit deren Anrechnung (Durchsicht von PR #426, K-2).
+  // Nutzungswechsel (Integrationsdurchsicht 0.13.0, S1; durchgehende Eigennutzung #1287): Ein Mietverhältnis ganz in einer
+  // Zeit ohne Vermietung hat keine Abrechnung und steht hier, mit den Vorauszahlungen, die keine Abrechnung anrechnet; sonst
+  // verschwände es still. Auch in der Heizkostenabrechnung nach Weg d, mit deren Anrechnung (Durchsicht von PR #426, K-2).
   if (scope !== 'heatingPart') {
     for (const t of tenancies) {
-      if (costIds.has(t.id) || !usageIn(t.unit).phased) continue
+      if (costIds.has(t.id) || !(usageIn(t.unit).phased || inSelfUse.includes(t))) continue
       notSettled.push({
         tenancyId: t.id, tenantName: t.tenantName, unitName: t.unit.name, costModel: t.costModel ?? 'settlement', heatingModel: allocationModel(t.heatingModel),
         usageConflict: { prepaymentCents: prepaymentOf(t).cents },

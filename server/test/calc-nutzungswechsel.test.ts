@@ -359,6 +359,55 @@ test('S1: ein Mietverhältnis ganz in einer Zeit ohne Vermietung steht ohne Abre
   }
 })
 
+// #1287: Dieselbe Lage ohne eingetragenen Wechsel. Die Wohnung ist im ganzen Zeitraum selbstgenutzt oder außerhalb, und
+// jemand hat ein Mietverhältnis darin.
+const steady = (u: Partial<SnapshotUnit>, t: Partial<SnapshotTenancy> = {}) => settle(source({
+  units: [unit('a'), unit('b', { name: 'EG links', ...u })],
+  tenancies: [tenancy('t-a', 'a'), { ...tenancy('t-b', 'b', '2025-10-01'), tenantName: 'Erika Muster', prepayments: [{ from: '2025-10', monthlyCents: 10000 }], ...t }],
+  costItems: [item({ key: 'area' })],
+}))
+const outside = { participates: false, selfUsed: false } as const
+const usageCodes = (s: ComputedSettlement): string[] => codes(s).filter((c) => c.startsWith('usage.'))
+
+test('#1287: ein Mietverhältnis in einer durchgehend selbstgenutzten Wohnung fehlt nicht still', () => {
+  const s = steady(eigen)
+  const n = s.notices.find((x) => x.code === 'usage.tenancy-conflict') ?? assert.fail('Hinweis fehlt')
+  assert.equal(n.level, 'error')
+  assert.deepEqual(n.subject, { kind: 'tenancy', id: 't-b' })
+  assert.match(n.finding ?? '', /^Erika Muster \(EG links\): .*selbstgenutzt.*keine Abrechnung.*300,00 €/)
+  assert.match(n.todo ?? '', /Nutzungswechsel.*ab dem 01\.10\.2025.*vermietet/)
+  assert.deepEqual(s.notSettled.map((x) => [x.tenancyId, x.usageConflict]), [['t-b', { prepaymentCents: 30000 }]])
+  // Kein Cent ändert sich gegenüber derselben Wohnung ohne Mietverhältnis
+  const without = settle(source({ units: [unit('a'), unit('b', eigen)], tenancies: [tenancy('t-a', 'a')], costItems: [item({ key: 'area' })] }))
+  assert.deepEqual([shareOf(s, 't-a'), s.selfUsedShareCents, parts(s)], [shareOf(without, 't-a'), without.selfUsedShareCents, parts(without)])
+})
+
+test('#1287: in einer Wohnung außerhalb der Abrechnungseinheit nur ein Hinweis, denn das kann gewollt sein', () => {
+  const s = steady(outside)
+  assert.deepEqual(usageCodes(s), ['usage.tenancy-outside'])
+  const n = s.notices.find((x) => x.code === 'usage.tenancy-outside') ?? assert.fail('Hinweis fehlt')
+  assert.equal(n.level, 'hint')
+  assert.match(n.text, /^Erika Muster \(EG links\): .*300,00 €.*Rechnen Sie die Einheit gesondert ab, ist nichts zu tun/)
+})
+
+test('#1287: kein Hinweis bei gewollten Fällen', () => {
+  for (const u of [eigen, outside]) {
+    // Ausdrücklich nicht abgerechnet, etwa ein Untermieter mit Inklusivmiete
+    assert.deepEqual(usageCodes(steady(u, { costModel: 'inclusive', heatingModel: 'inclusive', prepayments: [] })), [])
+    assert.deepEqual(usageCodes(steady(u, { costModel: 'flatRate', heatingModel: 'flatRate', prepayments: [] })), [])
+    // Nur außerhalb des Zeitraums
+    assert.deepEqual(usageCodes(steady(u, { start: '2026-01-01' })), [])
+    assert.deepEqual(usageCodes(steady(u, { start: '2023-01-01', end: '2024-12-31' })), [])
+    // Gelöschte Wohnung
+    assert.deepEqual(usageCodes(steady(u, { unitId: 'weg' })), [])
+  }
+  // Vermietet; und die Nutzung ab dem Einzug umgestellt, wie der Hinweis es rät
+  assert.deepEqual(usageCodes(steady({})), [])
+  const followed = steady({ ...eigen, usageChanges: [{ from: '2025-10-01', usage: 'vermietet' }] })
+  assert.deepEqual(usageCodes(followed), ['usage.changed'])
+  assert.ok(followed.statements.some((st) => st.tenancyId === 't-b'))
+})
+
 test('Eigene Heizkostenabrechnung: ein Mietverhältnis ganz in der Zeit der Eigennutzung ist Eigenanteil (S3)', () => {
   const units = [selfUnit('a', 60), selfUnit('b', 80), selfUnit('c', 60, { selfPersons: 1, usageChanges: [{ from: '2025-10-01', usage: 'eigen' }] })]
   const base = [selfTenancy('A', 'a', '2020-01-01', null), selfTenancy('B', 'b', '2020-01-01', null), selfTenancy('C1', 'c', '2020-01-01', '2025-09-30')]
