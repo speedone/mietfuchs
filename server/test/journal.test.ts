@@ -312,9 +312,8 @@ const rawRows = (opened: OpenedDatabase, query: string) => opened.read((db) => d
 test('Wächter: Jede Tabelle außer dem Journal hat ihre drei Trigger mit allen Spalten', () => withDb(async (opened) => {
   const rows = (query: string) => rawRows(opened, query)
   const names = (await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")).map((r) => String(r[0]))
-  // `serial_counter` (#802) läuft nie zurück, auch nicht mit einem Rücksprung (NOT_JOURNALED in journal.ts).
-  // `fetched_documents` (#1246) ebenso wenig.
-  const expected = names.filter((n) => !['change_groups', 'change_log', '__drizzle_migrations', 'serial_counter', 'fetched_documents'].includes(n))
+  // `serial_counter` (#802), `api_sendings` (#1247) und `fetched_documents` (#1246) laufen nie zurück, auch nicht mit einem Rücksprung (NOT_JOURNALED in journal.ts).
+  const expected = names.filter((n) => !['change_groups', 'change_log', '__drizzle_migrations', 'serial_counter', 'api_sendings', 'fetched_documents'].includes(n))
   assert.ok(expected.length >= 50, `nur ${expected.length} Tabellen`)
   const triggers = await rows(`SELECT name, tbl_name, sql FROM sqlite_temp_master WHERE type = 'trigger' AND name LIKE '${TRIGGER_PREFIX}%'`)
   for (const table of expected) {

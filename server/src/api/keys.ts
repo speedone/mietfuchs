@@ -129,7 +129,9 @@ export function keyInputOf(body: unknown, { today, propertyIds, takenNames }: { 
   const kind = ACCESS_KEY_KINDS.find((k) => k === b.kind)
   if (kind === undefined) throw new KeyProblem(400, 'Bitte wählen Sie, wer den Zugang benutzt: ein anderes Programm oder eine KI.')
   if (!Array.isArray(b.permissions) || !b.permissions.every(isKeyPermission)) throw new KeyProblem(400, 'Eines der gewählten Rechte gibt es nicht. Bitte laden Sie die Seite neu.')
-  const asked: KeyPermission[] = b.permissions
+  const asked = new Set<KeyPermission>(b.permissions)
+  if (asked.size === 0) throw new KeyProblem(400, 'Bitte wählen Sie mindestens ein Recht.')
+  if (asked.has('names') || asked.has('bank')) asked.add('read')
   let properties: 'all' | string[]
   if (b.properties === 'all') properties = 'all'
   else if (isStrings(b.properties) && b.properties.length > 0) {
@@ -139,7 +141,7 @@ export function keyInputOf(body: unknown, { today, propertyIds, takenNames }: { 
   const expiresOn = b.expiresOn ?? null
   if (expiresOn !== null && !isDay(expiresOn)) throw new KeyProblem(400, 'Das Ablaufdatum ist kein gültiges Datum.')
   if (expiresOn !== null && expiresOn < today) throw new KeyProblem(400, 'Das Ablaufdatum liegt in der Vergangenheit.')
-  return { name, kind, permissions: KEY_PERMISSIONS.filter((p) => p === 'read' || asked.includes(p)), properties, expiresOn }
+  return { name, kind, permissions: KEY_PERMISSIONS.filter((p) => asked.has(p)), properties, expiresOn }
 }
 
 // A bis Z, dann AA, AB … wie die Spalten einer Tabelle

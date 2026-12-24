@@ -129,6 +129,35 @@ test('Verlauf: Außer index.ts ruft kein Modul writeData auf', () => {
   assert.deepEqual(makers, ['index.ts'])
 })
 
+// #1247: Seit /api/v1 auch schreibt, gilt für seine Routen dasselbe. Sie stehen in index.ts mit ihrem ganzen Pfad, damit alle
+// Prüfungen dieser Datei sie sehen; an einem Router fehlte `req.route.path` der Anfang, und die Änderung bliebe ohne Eintrag.
+// Die Liste ist die feste Grenze: Kein Schlüssel ändert Passwort, Zugänge oder Einstellungen oder spielt ein Backup ein. Wer
+// sie erweitert, entscheidet das für jeden Zugang.
+const API_WRITES = ['POST /api/v1/readings', 'POST /api/v1/receipts']
+test('Verlauf: /api/v1 schreibt nur über die beiden Routen in index.ts, jede mit Satz und einem Schreibvorgang', () => {
+  const { all, writing } = writingRoutes()
+  const ours = (keys: Iterable<string>) => [...keys].filter((key) => key.includes('/api/v1')).sort()
+  assert.deepEqual(ours(all), API_WRITES)
+  assert.deepEqual(ours(writing), API_WRITES)
+  const counts = writesPerRoute(fs.readFileSync(path.join(serverRoot, 'src', 'index.ts'), 'utf8'))
+  assert.deepEqual(API_WRITES.map((key) => counts.get(key)), [1, 1])
+})
+
+test('Verlauf: Kein Router nimmt etwas anderes als Lesen an', () => {
+  const src = path.join(serverRoot, 'src')
+  const found = fs.readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).flatMap((f) =>
+    writingAtRouter(fs.readFileSync(path.join(src, f), 'utf8')).map((name) => `${f}: ${name}`))
+  assert.deepEqual(found, [])
+  // Die Prüfung sieht auch einen anderen Namen und die Kette über `route`
+  assert.deepEqual(writingAtRouter("const doors = Router()\ndoors.post('/x', f)"), ['doors.post'])
+  assert.deepEqual(writingAtRouter("const r = express.Router()\nr.route('/x').put(f)"), ['r.route'])
+})
+function writingAtRouter(source: string): string[] {
+  const code = withoutComments(source)
+  return [...code.matchAll(/\bconst (\w+)(?:: Router)? = (?:express\.)?Router\(/g)].flatMap(([, name]) =>
+    [...code.matchAll(new RegExp(`\\b${name}\\.(post|put|patch|delete|all|route)\\(`, 'g'))].map((m) => `${name}.${m[1]}`))
+}
+
 // Die Mutationsprobe des Zählers: Ein zweites Schreiben in einer Route fällt auf.
 test('Verlauf: Der Zähler der Schreibvorgänge schlägt bei einem zweiten Schreiben an', () => {
   const source = fs.readFileSync(path.join(serverRoot, 'src', 'index.ts'), 'utf8')

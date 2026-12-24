@@ -22,10 +22,27 @@ export type EInvoiceResult =
 
 // Eingebettete Anhänge (BG-24: UBL `EmbeddedDocumentBinaryObject`, CII `AttachmentBinaryObject`) sind
 // base64 und können Megabytes groß sein; gelesen wird nichts davon. Ausgeschnitten wird nur der Text
-// bis zum nächsten `<`, also nie Markup: Eine Dokumenttyp-Erklärung bleibt sichtbar und wird abgelehnt.
+// bis zum nächsten `<`, auch in CDATA, also nie Markup: Eine Dokumenttyp-Erklärung bleibt sichtbar und wird abgelehnt.
 // So dauert eine XRechnung mit 24 MB Anhang Millisekunden statt Sekunden, in denen der Server stünde.
+// `[^<>]` und nicht `[^>]`: Sonst liefe jeder Anfang eines Elements ohne `>` bis ans Ende der Datei, zusammen quadratisch
+// (0,9 MB kaputtes XML hielten den Server 40 s an, #1247). Ein `<` steht in gültigem XML nie in einem Element.
 function withoutAttachments(xml: string): string {
-  return xml.replace(/(<(?:[\w.-]+:)?(?:EmbeddedDocumentBinaryObject|AttachmentBinaryObject)\b[^>]*>)[^<]*/g, '$1')
+  return xml.replace(/(<(?:[\w.-]+:)?(?:EmbeddedDocumentBinaryObject|AttachmentBinaryObject)\b[^<>]*>)[^<]*(?:<!\[CDATA\[[^<\]]*\]\]>[^<]*)*/g, '$1')
+}
+
+// Was ohne Anhänge übrig bleibt, liest der Parser am Stück, und solange steht der ganze Server (24 MB Elemente: 10 s, #1247).
+// Die Zeit hängt an der Zahl der Elemente und Attribute, nicht an der Verschachtelung. Beide Grenzen liegen weit über jeder
+// Rechnung: Sie reichen für weit über tausend Positionen.
+const MAX_CONTENT = 5 * 1024 * 1024
+const MAX_MARKS = 200_000
+function tooMuch(xml: string): boolean {
+  if (xml.length > MAX_CONTENT) return true
+  let marks = 0
+  for (let i = 0; i < xml.length; i++) {
+    const c = xml.charCodeAt(i)
+    if ((c === 0x3c || c === 0x3d) && ++marks > MAX_MARKS) return true
+  }
+  return false
 }
 
 // Das XML, aufbereitet zum Erkennen: `null`, wenn es kein XML ist oder zu groß.
@@ -34,7 +51,8 @@ function xmlOf(data: Buffer): string | null {
   const decoded = decodeXml(data)
   if ('problem' in decoded) return null
   // Was nicht wie XML anfängt, ist keine E-Rechnung.
-  if (!/^\s*(?:\uFEFF)?\s*</.test(decoded.xml)) return null
+  // `\s` umfasst das Byte-Order-Mark. Zweimal `\s*` hintereinander liefe über lauter Leerraum quadratisch (#1247)
+  if (!/^\s*</.test(decoded.xml)) return null
   return withoutAttachments(decoded.xml)
 }
 
@@ -43,7 +61,7 @@ function xmlOf(data: Buffer): string | null {
 export function isEInvoiceDocument(data: Buffer): boolean {
   try {
     const xml = xmlOf(data)
-    return xml !== null && eInvoiceSyntaxOf(xml) !== null
+    return xml !== null && !tooMuch(xml) && eInvoiceSyntaxOf(xml) !== null
   } catch {
     return false
   }
@@ -55,7 +73,7 @@ export function isEInvoiceDocument(data: Buffer): boolean {
 export function viewEInvoice(data: Buffer): EInvoiceView | null {
   try {
     const xml = xmlOf(data)
-    const syntax = xml === null ? null : eInvoiceSyntaxOf(xml)
+    const syntax = xml === null || tooMuch(xml) ? null : eInvoiceSyntaxOf(xml)
     if (xml === null || syntax === null) return null
     const invoice = readModel(xml, syntax)
     const found = detectEInvoice(xml)
@@ -80,6 +98,7 @@ function readUnguarded(data: Buffer): EInvoiceResult {
   if (data.length > E_INVOICE_MAX_BYTES) return { kind: 'refused', reason: 'Die E-Rechnung ist größer als 25 MB; Mietfuchs liest sie nicht.' }
   const xml = xmlOf(data)
   if (xml === null) return { kind: 'none' }
+  if (tooMuch(xml)) return { kind: 'refused', reason: 'Die Datei enthält auch ohne Anhänge zu viele Daten für eine Rechnung; Mietfuchs liest sie nicht.' }
   const found = detectEInvoice(xml)
   if (found === null) return { kind: 'none' }
   if ('refused' in found) return { kind: 'refused', reason: found.refused }

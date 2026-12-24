@@ -29,7 +29,7 @@
 
 import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
 import type { Connection, Database, Executor } from './client.ts'
-import { changeGroups, changeLog, type JOURNAL_BARRIERS } from './schema.ts'
+import { apiSendings, changeGroups, changeLog, type JOURNAL_BARRIERS } from './schema.ts'
 import { isJournalActorKind, isJournalKind, JOURNAL_KINDS, type JournalActor, type JournalActorKind, type JournalKind } from '../../../shared/journal.ts'
 import { currentDescription, RENAMED_SENTENCES } from '../journalRoutes.ts'
 import { periodLabel, periodOfKey } from '../../../shared/period.ts'
@@ -48,9 +48,10 @@ export const JOURNAL_KEEP_MONTHS = 12
 // Nie erfasst: das Journal selbst, die Buchführung von drizzle und SQLite, und der Zähler der Belegnummern
 // (`serial_counter`, #802): Ein Rücksprung stellt ein gelöschtes Dokument mit seiner alten Nummer wieder her, der Zähler
 // läuft nie zurück, sonst vergäbe er eine Nummer ein zweites Mal (Entwurf 7.1: „Eine gelöschte Nummer wird nicht neu
-// vergeben“). Ebenso die Liste der Dokumente aus Paperless-ngx (`fetched_documents`, #1246): Liefe sie mit zurück, holte
-// der nächste Lauf den zurückgenommenen Beleg wieder.
-const NOT_JOURNALED = new Set(['change_groups', 'change_log', '__drizzle_migrations', 'serial_counter', 'fetched_documents'])
+// vergeben“). Ebenso das Gedächtnis der Schnittstelle (`api_sendings`, #1247): Eine zurückgenommene Ablesung käme sonst mit der
+// nächsten Wiederholung des anderen Programms still wieder. Und die Liste der Dokumente aus Paperless-ngx
+// (`fetched_documents`, #1246): Liefe sie mit zurück, holte der nächste Lauf den zurückgenommenen Beleg wieder.
+const NOT_JOURNALED = new Set(['change_groups', 'change_log', '__drizzle_migrations', 'serial_counter', 'api_sendings', 'fetched_documents'])
 
 // Der eingefrorene Stand einer Abrechnung ist das größte Feld des Bestands und ändert sich nie
 // (Abschließen legt ihn an, Wieder öffnen verschiebt ihn in den Verlauf, wo er erhalten bleibt).
@@ -521,6 +522,10 @@ export function journalCutoff(now: Date): string {
 // Entfernt Gruppen, die älter sind als die Aufbewahrungsfrist, samt ihren Zeilen (Kaskade).
 export async function pruneJournal(db: Database, now: Date): Promise<number> {
   const cutoff = journalCutoff(now)
+  // Das Gedächtnis der Schnittstelle (#1247) nur so lange, wie sich eine Sendung noch zurücknehmen lässt
+  // Erst zählen: Ein DELETE ohne Treffer nähme trotzdem die Schreibsperre, und das Öffnen scheiterte an einem anderen Schreiber
+  const sendings = await db.get<[number]>(sql`SELECT count(*) FROM api_sendings WHERE at < ${cutoff}`)
+  if (Number(sendings?.[0] ?? 0) > 0) await db.delete(apiSendings).where(lt(apiSendings.at, cutoff))
   const old = await db.get<[number]>(sql`SELECT count(*) FROM change_groups WHERE at < ${cutoff}`)
   const count = Number(old?.[0] ?? 0)
   if (count > 0) await db.delete(changeGroups).where(lt(changeGroups.at, cutoff))

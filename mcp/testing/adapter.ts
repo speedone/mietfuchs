@@ -12,6 +12,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import type * as z from 'zod'
 import type { ActionSpec } from '../../server/src/api/define.ts'
 import { ACTIONS } from '../../server/src/api/actions.ts'
+import { WRITES } from '../../server/src/api/writes.ts'
 import { openApi } from '../../server/src/api/openapi.ts'
 import { packageMcp } from '../../scripts/package-mcp.mjs'
 
@@ -71,7 +72,8 @@ export type Seen = { method: string, path: string, key: string | undefined, conn
 // `hang`: nimmt die Anfrage an und antwortet nie
 type Reply = { status?: number, headers?: Record<string, string>, body: unknown, hang?: true }
 export const HEALTH: Reply = { body: { app: 'mietfuchs', status: 'ok' } }
-export const describe = (extra: readonly ActionSpec<z.ZodObject, z.ZodObject>[] = []): Record<string, unknown> => openApi([...ACTIONS.map((a) => a.spec), ...extra], '9.9.9')
+// Wie der Server sie ausliefert, also samt den schreibenden Aktionen (#1247)
+export const describe = (extra: readonly ActionSpec<z.ZodObject, z.ZodObject>[] = []): Record<string, unknown> => openApi([...ACTIONS.map((a) => a.spec), ...WRITES, ...extra], '9.9.9')
 
 // Was der Server zum Lesen anbietet; daraus und nur daraus werden Werkzeuge
 export const readActions = (): { name: string, title: string, description: string }[] =>

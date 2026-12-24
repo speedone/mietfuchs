@@ -9,6 +9,7 @@ import AdmZip from 'adm-zip'
 import type { DocumentArchiveResult, DocumentArchiveView, UploadEntry } from '../../shared/types.ts'
 import { FAKE_TOKEN, fakeDocument, startFakePaperless, type FakeDocument, type FakePaperless } from '../../scripts/fake-paperless.mjs'
 import { errorFrom, jsonOf, postJson, putJson, restore, startServerIn, uploadBelegFile, waitForExit, type Server } from '../testing/api.ts'
+import { bearer, createKey } from '../testing/apiV1.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 
 type Connected = Extract<DocumentArchiveView, { connected: true }>
@@ -78,6 +79,26 @@ test('Paperless: Von Hand hochgeladen und dort markiert ergibt keinen zweiten Be
   const list = await inbox(s)
   assert.equal(list.length, 2)
   assert.deepEqual(list.find((u) => u.file === file)?.archive, { title: 'Müllabfuhr', url: `${fake.url}/documents/2`, matched: true })
+  assert.equal(fs.readdirSync(path.join(s.dataDir, 'uploads')).length, 2, 'keine Datei ohne Zeile')
+}))
+
+// #1247: Beide Wege teilen sich den Eingang. Was der Scanner schon geschickt hat, holt der Lauf nicht noch einmal, und umgekehrt
+test('Paperless: Derselbe Beleg über einen Zugang für andere Programme kommt nur einmal an, in beiden Reihenfolgen', () => withArchive(three(), async (s, fake) => {
+  const { key } = await createKey(s, { name: 'Scanner', permissions: ['addReceipts'] })
+  const send = async (index: number, sendingId: string): Promise<[number, string | undefined]> => {
+    const fd = new FormData()
+    fd.append('sendingId', sendingId)
+    fd.append('file', new Blob([new Uint8Array(fake.state.documents[index].content)]), 'scan.pdf')
+    const res = await fetch(`${s.base}/api/v1/receipts`, { method: 'POST', headers: bearer(key), body: fd })
+    return [res.status, (await res.json() as { reason?: string }).reason]
+  }
+  assert.deepEqual(await send(0, 'a'), [201, undefined])
+  await connect(s, fake)
+  const result = await fetchNow(s)
+  assert.deepEqual([result.taken, result.matched], [1, 1])
+  assert.deepEqual(await send(1, 'b'), [409, 'duplicateFile'])
+  assert.deepEqual(await send(0, 'a'), [201, undefined], 'die Wiederholung bleibt eine Wiederholung')
+  assert.deepEqual((await inbox(s)).map((u) => u.originalName).sort(), ['Müllabfuhr.pdf', 'scan.pdf'])
   assert.equal(fs.readdirSync(path.join(s.dataDir, 'uploads')).length, 2, 'keine Datei ohne Zeile')
 }))
 

@@ -1,8 +1,9 @@
 // Zugänge für andere Programme (#1244): was die Einstellungen anzeigen und schicken. Der Schlüssel selbst kommt nur in der
 // Antwort auf das Anlegen vor; gespeichert ist ein Prüfwert (server/src/api/keys.ts).
 
-// Rechte dieser Fassung. `read` hat jeder Zugang; die beiden anderen sind einzeln zu vergeben und anfangs aus.
-export const KEY_PERMISSIONS = ['read', 'names', 'bank'] as const
+// Rechte dieser Fassung, jedes einzeln zu vergeben. `names` und `bank` erweitern das Lesen und bringen es mit. Die beiden
+// letzten schreiben (#1247), sind anfangs aus und setzen kein Lesen voraus.
+export const KEY_PERMISSIONS = ['read', 'names', 'bank', 'writeReadings', 'addReceipts'] as const
 export type KeyPermission = (typeof KEY_PERMISSIONS)[number]
 export const isKeyPermission = (value: unknown): value is KeyPermission => typeof value === 'string' && (KEY_PERMISSIONS as readonly string[]).includes(value)
 
