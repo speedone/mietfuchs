@@ -2,7 +2,7 @@
 // Druck und CSV für Erledigtes und Schäden, offene Meldungen, Geräte, Prüfungen und eigene Termine. Ohne React
 // (maintenanceTable.test.ts). Was am Bildschirm als zweite Zeile in der Zelle steht (Notiz, „gemeldet von“, Ursache), steht
 // auf dem Blatt genauso; in der Datei hat jede Angabe ihre Spalte.
-import { DAMAGE_STATUS_LABELS, isDamageClosed, isRequest } from '../../shared/damages.ts'
+import { DAMAGE_STATUS_LABELS, damageNoun, isDamageClosed, isRequest } from '../../shared/damages.ts'
 import { RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import { EQUIPMENT_KINDS, kindSpec } from '../../shared/maintenance/catalog.ts'
 import type { CostItem, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
@@ -216,17 +216,20 @@ export function shownDutyGroups(groups: readonly DutyGroup[], rows: readonly Dut
 // ---------- Eigene Termine ----------
 
 const reminderStatus = (r: ReminderRow): string => (r.done ? 'erledigt' : DUTY_LEVEL_TEXT[r.level] || 'später')
+// „Meldung: Abfluss verstopft“ (#1224)
+export const reminderAbout = (r: Pick<ReminderRow, 'damage'>): string | null => (r.damage ? `${damageNoun(r.damage)}: ${r.damage.title}` : null)
 export const reminderTableSpec: TableSpec<ReminderRow> = {
   key: (r) => r.id,
-  text: (r) => [r.title, r.when, r.detail, r.reminder.note].filter(Boolean).join(' '),
+  text: (r) => [r.title, r.when, r.detail, reminderAbout(r), r.reminder.note].filter(Boolean).join(' '),
   columns: [
-    { id: 'title', label: 'Termin', value: (r) => r.title, show: (r) => lines(r.title, r.reminder.note), in: ['sort', 'print'] },
+    { id: 'title', label: 'Termin', value: (r) => r.title, show: (r) => lines(r.title, reminderAbout(r), r.reminder.note), in: ['sort', 'print'] },
     { id: 'name', label: 'Termin', value: (r) => r.title, in: ['csv'] },
     { id: 'when', label: 'Wann', value: (r) => r.reminder.dueOn, show: (r) => r.when },
     { id: 'due', label: 'Termin am', value: (r) => r.reminder.dueOn, format: 'date', in: ['csv'] },
     { id: 'detail', label: 'Wiederholung und Ort', value: (r) => r.detail },
     { id: 'status', label: 'Stand', value: reminderStatus, in: ['print', 'csv'] },
     { id: 'note', label: 'Notiz', value: (r) => r.reminder.note, in: ['csv'] },
+    { id: 'about', label: 'Meldung oder Schaden', value: reminderAbout, in: ['csv'] },
   ],
   groupings: [
     { id: 'status', label: 'Stand', of: (r) => ({ key: reminderStatus(r), label: reminderStatus(r) }) },

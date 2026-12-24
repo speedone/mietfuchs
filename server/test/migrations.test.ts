@@ -382,6 +382,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0170_versand_je_mieter': '3b00af27c283a216ca3382b441ffe7228c1b0dd12ce22f0ce0a40816ddee42f7',
   // Einwendungen (#1016): eigene Tabelle, keine Datenanweisung.
   '0171_einwendungen': '178b7c69df02fb1fc59979705943567df2882601c823de3c088db9f968c66cf7',
+  // Termin zu Meldung oder Schaden (#1224): eine Spalte an `custom_reminders` samt Index, ohne Fremdschlüssel.
+  '0173_termin_meldung': '44d72542119df5b4d88cb93bf3a5fea51b9dce0dbfdea07ba3b347e2c6002974',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

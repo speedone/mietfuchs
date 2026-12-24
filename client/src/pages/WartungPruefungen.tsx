@@ -23,11 +23,11 @@ import Term from '../components/Term'
 import { DUTY_LEVEL_TEXT, DUTY_SOON_DAYS, dutyGroups, reminderRows, type DutyGroupKey, type DutyLevel, type DutyRow, type ReminderRow } from '../dutyView'
 import { useOptionalProperty, withProperty } from '../property'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
-import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
+import type { CustomReminder, Damage, Equipment, Unit } from '../../../shared/types.ts'
 import { dutyDoneByWork } from '../../../shared/works.ts'
 import { useLoad } from '../useLoad'
 import { PlaceName } from '../tenancyFileContext'
-import { dutyTableRows, dutyTableSpec, mergeDuties, reminderTableSpec, shownDutyGroups, type DutyCard, type DutyTableRow } from '../maintenanceTable'
+import { dutyTableRows, dutyTableSpec, mergeDuties, reminderAbout, reminderTableSpec, shownDutyGroups, type DutyCard, type DutyTableRow } from '../maintenanceTable'
 import { splitDutyGroups } from '../maintenanceView'
 import { showsTools } from '../tableView'
 import { usePinned, useTableView, type TableView } from '../useTableView'
@@ -41,12 +41,13 @@ function storedPlanView(): YearPlanView {
 }
 
 const NO_PINS: readonly string[] = []
+const NO_DAMAGES: readonly Damage[] = []
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder' | 'row'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0, pins }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0, pins, damages = NO_DAMAGES, onOpenDamage, onDamageWork, onRemindersChanged }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -69,6 +70,12 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   newReminder?: number
   // Eben Gespeichertes aus den Fenstern der Seite bleibt zu sehen
   pins?: readonly string[]
+  // Meldungen und Schäden für die Termine dazu (#1224), mit dem Weg dorthin und zur Arbeit; die Seite öffnet das Fenster
+  damages?: readonly Damage[]
+  onOpenDamage?: (damage: Damage) => void
+  onDamageWork?: (damage: Damage) => void
+  // Ein Termin wurde gespeichert, erledigt oder gelöscht: Die Seite zeigt ihn auch an der Meldung.
+  onRemindersChanged?: () => void
 }) {
   const [planView, setPlanViewState] = useState<YearPlanView>(storedPlanView)
   // Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern (Durchsicht M3); erst die nächste Wahl gilt.
@@ -178,9 +185,11 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const reminderList = useMemo(() => (reminders && duties ? reminderRows(reminders, duties.today, {
     units: new Map(units.map((u) => [u.id, u.name])),
     equipment: new Map(equipment.map((e) => [e.id, e.label])),
-  }) : []), [reminders, duties, units, equipment])
+    damages,
+  }) : []), [reminders, duties, units, equipment, damages])
   const reminderView = useTableView({ id: 'termine', rows: reminderList, spec: reminderTableSpec })
   usePinned(reminderView, saved)
+  usePinned(reminderView, pins ?? NO_PINS)
   usePinned(found, pins ?? NO_PINS)
   // Erledigte für sich, solange nichts eingegrenzt oder gruppiert ist (#1221); sonst stehen Treffer aus beiden offen da.
   const splitReminders = !reminderView.result.narrowed && reminderView.groups() === null && reminderList.some((r) => r.done)
@@ -202,6 +211,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       <td data-label="Termin">
         {r.level !== 'neutral' && <><span className={BADGE[r.level]}>{DUTY_LEVEL_TEXT[r.level]}</span>{' '}</>}
         {r.title}
+        {r.damage && (onOpenDamage
+          ? <p className="m-0"><button type="button" className="btn small ghost" onClick={() => { reminderView.pin(r.id); if (r.damage) onOpenDamage(r.damage) }}>{reminderAbout(r)}</button></p>
+          : <p className="muted m-0">{reminderAbout(r)}</p>)}
         {r.reminder.note && <p className="muted m-0">{r.reminder.note}</p>}
       </td>
       <td data-label="Wann">{r.when}</td>
@@ -226,7 +238,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       <tbody>{groupedRows(reminderView, 4, renderReminder, rows)}</tbody>
     </Table>
   )
-  const done = (id?: string) => { setEditing(null); if (id !== undefined) { setSaved([id]); justSaved.current = id } void reload() }
+  const done = (id?: string) => { setEditing(null); if (id !== undefined) { setSaved([id]); justSaved.current = id } void reload(); if (editing?.kind === 'reminder') onRemindersChanged?.() }
   // Das Blatt zeigt, was dasteht: Zugeklapptes nennt es unter „Nicht auf dieser Liste“. Steht oben nichts, ist alles darauf.
   const closed = plain && top.length > 0 ? folded.filter((f) => !unfolded.has(f.group.key)) : []
   useEffect(() => {
@@ -310,7 +322,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       )}
       {editing?.kind === 'reminder' && (
         <ReminderDrawer key={editing.reminder?.id ?? 'new'} propertyId={propertyId} reminder={editing.reminder} units={units}
-          equipment={equipment} multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
+          equipment={equipment} damages={damages} multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
+          onOpenDamage={onOpenDamage && ((d) => { setEditing(null); onOpenDamage(d) })} onDamageWork={onDamageWork && ((d) => { setEditing(null); onDamageWork(d) })} />
       )}
     </>
   )

@@ -9,13 +9,13 @@ import { sameDraft } from '../draft'
 import { api, errorText } from '../api'
 import { useOptionalProperty, withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
-import type { Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
-import { isDamageCause, isDamageInsurance, isDamageStatus } from '../../../shared/damages.ts'
+import type { CustomReminder, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
+import { isDamageCause, isDamageClosed, isDamageInsurance, isDamageStatus } from '../../../shared/damages.ts'
 import type { DamageKind } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import {
   DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_KIND_HINT, DAMAGE_MONEY_HINT, REQUEST_MONEY_HINT, damageKindOptions, withDamageKind, damageStaleFields, damageStatusOptions, DEPOSIT_DAMAGE_TEXT,
-  clipLabel, damageBody, damageDeleteQuestion, damageFormOf, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, unitOfPlace, withDamagePlace,
+  clipLabel, damageBody, damageDeleteQuestion, damageFormOf, damageRecordLines, damageReminderLines, damageTenancyOptions, depositJumpOf, insuranceHint, unitOfPlace, withDamagePlace,
   withDamageStatus, type DamageField,
 } from '../damageForm'
 import { placeChoice } from '../placeChoice'
@@ -29,7 +29,7 @@ import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 import PlaceFields from './PlaceFields'
 
-export default function DamageDrawer({ propertyId, damage, kind = null, place, units, equipment, tenancies, works, today, onSaved, onClose, onStale, onDeposit, onOpenWork, onNewWork, claim }: {
+export default function DamageDrawer({ propertyId, damage, kind = null, place, units, equipment, tenancies, works, reminders = [], today, onSaved, onClose, onStale, onDeposit, onOpenWork, onNewWork, onOpenReminder, onNewReminder, claim }: {
   propertyId: string | null
   damage: Damage | null
   // Beim Anlegen: Meldung (#893) oder Schaden (`null`)
@@ -41,6 +41,8 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[]
   // Die Arbeiten zu diesem Schaden: Liste im Fenster (Entwurf 10.4) und Zahl für die Löschfrage
   works: readonly Pick<WorkEntry, 'id' | 'kind' | 'doneOn' | 'contractor'>[]
+  // Die eigenen Termine dazu (#1224)
+  reminders?: readonly CustomReminder[]
   today: string
   // Mit der Kennung des Gespeicherten; nach dem Löschen ohne
   onSaved: (id?: string) => void
@@ -51,6 +53,9 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
   // Eine Arbeit des Schadens öffnen bzw. eine neue zu ihm anlegen (dort „Kostenposition anlegen“); ohne nur die Liste
   onOpenWork?: (workId: string) => void
   onNewWork?: () => void
+  // Einen Termin dazu öffnen bzw. anlegen (#1224), vorbelegt aus dem gespeicherten Stand; ohne `onNewReminder` fehlt der Abschnitt
+  onOpenReminder?: (reminderId: string) => void
+  onNewReminder?: (saved: Damage) => void
   // „Forderung anlegen“ im Mietkonto (#1125); ohne fehlt der Abschnitt
   claim?: ClaimWay
 }) {
@@ -103,14 +108,12 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
     if (saved) onSaved(saved.id)
   }
 
-  // In eine Arbeit wechseln: unverändert sofort, sonst erst speichern; ein gescheitertes Speichern bleibt im Fenster.
-  async function toWork(go: () => void) {
-    if (changed) {
-      const saved = await store()
-      if (!saved) return
-      onSaved(saved.id)
-    }
-    go()
+  // In eine Arbeit oder einen Termin wechseln: unverändert sofort, sonst erst speichern; ein gescheitertes Speichern bleibt im Fenster.
+  async function toWork(go: (saved: Damage) => void) {
+    const saved = changed ? await store() : seen.current ?? damage
+    if (!saved) return
+    if (changed) onSaved(saved.id)
+    go(saved)
   }
 
   // Ins Mietkonto (#1125): wie in eine Arbeit, vorbelegt aus dem gespeicherten Stand.
@@ -125,7 +128,7 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
 
   async function remove() {
     if (!damage) return
-    const ok = await confirm({ title: `${noun} „${damage.title}“ löschen?`, message: damageDeleteQuestion(works.length, request), confirmLabel: 'Löschen', danger: true })
+    const ok = await confirm({ title: `${noun} „${damage.title}“ löschen?`, message: damageDeleteQuestion(works.length, request, reminders.length), confirmLabel: 'Löschen', danger: true })
     if (!ok) return
     try {
       await api(withProperty(path, propertyId), { method: 'DELETE' })
@@ -214,6 +217,33 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
           )}
         </div>
         <p className="muted m-0">{request ? REQUEST_MONEY_HINT : DAMAGE_MONEY_HINT}</p>
+        {damage && onNewReminder && (reminders.length > 0 || !isDamageClosed(form.status)) && (
+          <section aria-label="Termine" className="field-group">
+            <CardHeader level={3} title={`Termine (${reminders.length})`}
+              aside={!isDamageClosed(form.status) && (
+                <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => toWork(onNewReminder))}>
+                  {changed ? 'Speichern und Termin anlegen' : '+ Termin anlegen'}
+                </button>
+              )} />
+            {reminders.length === 0
+              ? <p className="muted m-0">Noch kein Termin, etwa für den Besuch des Handwerkers. Er steht dann auch in „Demnächst fällig“.</p>
+              : (
+                <ul aria-label={request ? 'Termine zu dieser Meldung' : 'Termine zu diesem Schaden'} className="m-0">
+                  {damageReminderLines(reminders).map((r) => (
+                    <li key={r.id}>
+                      {onOpenReminder
+                        ? (
+                          <button type="button" className="btn small ghost" disabled={saving.busy} onClick={() => void saving.run(() => toWork(() => onOpenReminder(r.id)))}>
+                            {changed ? `Speichern und Termin öffnen: ${r.text}` : r.text}
+                          </button>
+                        )
+                        : r.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </section>
+        )}
         {damage && (
           <section aria-label="Arbeiten" className="field-group">
             <CardHeader level={3} title={`Arbeiten (${works.length})`}

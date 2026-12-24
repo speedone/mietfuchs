@@ -4,7 +4,7 @@
 // fällig“ mit beiden Arten, Wohnung löschen, Rücksprung und Backup. Die Regeln im Einzelnen prüft pruefungen.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CustomReminder, Equipment, Meter, Property, Unit, UnitDependents, UpcomingDeadlines } from '../../shared/types.ts'
+import type { CustomReminder, Damage, Equipment, Meter, Property, Unit, UnitDependents, UpcomingDeadlines } from '../../shared/types.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { type Server, errorFrom, restore, withEnv } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
@@ -244,5 +244,66 @@ test('Prüfungen und Termine: Rücksprung und Backup bringen den Stand zurück',
     await restore(s, zip)
     assert.deepEqual((await reminders(s)).map((r) => r.id), [kept.id])
     assert.equal((await duties(s)).find((d) => d.equipmentId === elevator.id && d.dutyKey === 'elevator.main')?.setting?.lastDoneOn, '2026-05-01')
+  })
+})
+
+// #1224: Termin und Meldung hängen zusammen, ohne einander zu erledigen.
+test('Termin zur Meldung: verknüpfen, lösen, erledigen lässt sie offen, nur im selben Objekt', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const [own] = await s.api<Property[]>('/api/properties')
+    const other = await post<Property>(s, '/api/properties', { name: 'Gartenweg 3' })
+    const at = `?property=${own.id}`
+    const unit = await post<Unit>(s, `/api/units${at}`, { name: 'EG', areaM2: 80, participates: true })
+    const tenancy = await post<{ id: string }>(s, `/api/tenancies${at}`, { unitId: unit.id, tenantName: 'Erika Mustermann', persons: 1, start: '2024-01-01', end: null, prepayments: [] })
+    const request = await post<Damage>(s, `/api/damages${at}`, { kind: 'request', unitId: unit.id, tenancyId: tenancy.id, reportedBy: 'Erika Mustermann', title: 'Abfluss verstopft', noticedOn: '2026-12-01' })
+    const foreign = await post<Damage>(s, `/api/damages?property=${other.id}`, { title: 'Zaun', noticedOn: '2026-12-01' })
+    const body = { title: 'Abfluss verstopft', dueOn: '2026-12-10', unitId: unit.id }
+    const linked = await post<CustomReminder>(s, `/api/custom-reminders${at}`, { ...body, damageId: request.id })
+    assert.equal(linked.damageId, request.id)
+    assert.equal((await post<CustomReminder>(s, `/api/custom-reminders${at}`, { ...body, title: 'Ohne' })).damageId, null)
+
+    await refused(await send(s, 'POST', `/api/custom-reminders${at}`, { ...body, damageId: foreign.id }), 400, /in diesem Objekt nicht/)
+    await refused(await send(s, 'PUT', `/api/custom-reminders/${linked.id}${at}`, { damageId: foreign.id }), 400, /in diesem Objekt nicht/)
+    await refused(await send(s, 'POST', '/api/custom-reminders', { title: 'Alle', dueOn: '2026-12-10', allProperties: true, damageId: request.id }), 400, /alle Objekte/)
+    assert.ok((await send(s, 'PUT', `/api/custom-reminders/${linked.id}?property=${other.id}`, { damageId: null })).status >= 400, 'falsches Objekt in der Adresse')
+
+    // Ein Rumpf ohne Verweis lässt ihn stehen, `null` löst ihn
+    assert.equal((await put<CustomReminder>(s, `/api/custom-reminders/${linked.id}${at}`, { note: 'Klingeln' })).damageId, request.id)
+    assert.equal((await put<CustomReminder>(s, `/api/custom-reminders/${linked.id}${at}`, { damageId: null })).damageId, null)
+    await put(s, `/api/custom-reminders/${linked.id}${at}`, { damageId: request.id })
+
+    // Einmal in „Demnächst fällig“, und der Kalender nennt den Mieter der Meldung nicht
+    const { items } = await s.api<UpcomingDeadlines>(`/api/upcoming${at}`)
+    assert.equal(items.filter((i) => i.kind === 'custom' && i.reminderId === linked.id).length, 1)
+    const ics = await (await fetch(`${s.base}/api/calendar.ics${at}`)).text()
+    assert.equal(ics.split(/SUMMARY:[^\r\n]*: Abfluss verstopft/).length - 1, 1, ics)
+    assert.doesNotMatch(ics, /Mustermann/)
+
+    const done = await post<CustomReminder>(s, `/api/custom-reminders/${linked.id}/done${at}`, {})
+    assert.deepEqual([done.doneOn, done.damageId], [TODAY, request.id])
+    assert.equal((await s.api<Damage[]>(`/api/damages${at}`)).find((d) => d.id === request.id)?.status, 'open')
+  })
+})
+
+test('Termin zur Meldung: Löschen der Meldung oder ihrer Wohnung löst den Verweis, Rückgängig und Backup bringen ihn zurück', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const request = await post<Damage>(s, '/api/damages', { kind: 'request', unitId: unit.id, title: 'Abfluss', noticedOn: '2026-12-01' })
+    // Der Termin steht am Haus: Er überlebt die Wohnung, die ihre Meldung mitnimmt.
+    const linked = await post<CustomReminder>(s, '/api/custom-reminders', { title: 'Installateur', dueOn: '2026-12-10', damageId: request.id })
+    const refOf = async () => (await reminders(s)).find((r) => r.id === linked.id)?.damageId
+    const zip = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+
+    assert.ok((await send(s, 'DELETE', `/api/damages/${request.id}`)).ok)
+    assert.equal(await refOf(), null)
+    const [entry] = await journalOf(s, '?limit=1')
+    await revert(s, entry.id)
+    assert.equal(await refOf(), request.id)
+
+    assert.ok((await send(s, 'DELETE', `/api/units/${unit.id}`)).ok)
+    assert.equal(await refOf(), null)
+    await restore(s, zip)
+    assert.equal(await refOf(), request.id)
+    assert.equal((await s.api<Damage[]>('/api/damages')).length, 1)
   })
 })

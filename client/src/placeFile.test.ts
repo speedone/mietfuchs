@@ -162,7 +162,7 @@ const duty = (id: string, over: Partial<DutyListItem> = {}): DutyListItem =>
   ({ id, dutyKey: 'smoke', title: 'Prüfung der Rauchwarnmelder', equipmentId: id, equipmentLabel: id, kindLabel: 'Rauchwarnmelder', unitId: 'eg', unitName: 'EG', meterId: null, norm: null, setting: null,
     rank: 'due', applies: 'yes', responsible: 'landlord', nextDue: '2026-10-01', latestDue: null, lastDoneOn: '2025-10-01', lastDoneMissing: false, intervalMonths: 12, calendarYears: false, note: null, ...over } as unknown as DutyListItem)
 const reminder = (id: string, over: Partial<CustomReminder> = {}): CustomReminder =>
-  ({ id, propertyId: 'p', unitId: null, equipmentId: null, title: id, dueOn: '2026-11-01', anchorDay: 1, repeatMonths: null, note: null, doneOn: null, ...over })
+  ({ id, propertyId: 'p', unitId: null, equipmentId: null, title: id, dueOn: '2026-11-01', anchorDay: 1, repeatMonths: null, note: null, doneOn: null, damageId: null, ...over })
 
 test('O1: Überfällige Prüfungen des Vermieters sind offen; Ausgeschaltetes, Fremdes, Künftiges und Unklares nicht', () => {
   const d = data({

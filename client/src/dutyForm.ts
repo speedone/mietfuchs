@@ -8,7 +8,10 @@ import { isFullDay } from '../../shared/equipment.ts'
 import type { DutyKey } from '../../shared/maintenance/catalog.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { REMINDER_NOTE_MAX, REMINDER_REPEAT_MAX, REMINDER_TITLE_MAX } from '../../shared/reminders.ts'
-import type { CustomReminder } from '../../shared/types.ts'
+import { damageNoun } from '../../shared/damages.ts'
+import { fmtDate } from './api'
+import { placeOfDamage } from './damageForm'
+import type { CustomReminder, Damage, Tenancy } from '../../shared/types.ts'
 
 // ---------- Prüfung einstellen ----------
 
@@ -120,6 +123,8 @@ export type ReminderForm = {
   // '' = Objekt, `unit:<id>`, `equipment:<id>`
   place: string
   allProperties: boolean
+  // Meldung oder Schaden, für den der Termin steht (#1224), '' keiner
+  damageId: string
 }
 export type ReminderField = 'title' | 'dueOn' | 'repeatMonths' | 'note'
 export type ReminderBody = {
@@ -129,6 +134,7 @@ export type ReminderBody = {
   note: string | null
   unitId: string | null
   equipmentId: string | null
+  damageId: string | null
   allProperties?: boolean
 }
 
@@ -150,8 +156,20 @@ export function repeatOptions(current: string): { value: string; label: string }
 export const placeOfReminder = (r: Pick<CustomReminder, 'unitId' | 'equipmentId'>): string =>
   r.equipmentId ? `equipment:${r.equipmentId}` : r.unitId ? `unit:${r.unitId}` : ''
 
-export function reminderFormOf(r: CustomReminder | null): ReminderForm {
-  if (!r) return { title: '', dueOn: '', repeatMonths: '', note: '', place: '', allProperties: false }
+// „Termin anlegen“ an einer Meldung oder einem Schaden (#1224): Titel und Ort vorbelegt. Der Titel steht im Kalender, und
+// der nennt nie den Mieter: Kommt im Titel ein Name eines Mieters oder dessen vor, der gemeldet hat, steht statt seiner nur Art und Tag.
+export type ReminderPreset = { title: string; place: string; damageId: string }
+const words = (text: string): string[] => text.toLocaleLowerCase('de').split(/[^\p{L}]+/u).filter((w) => w.length >= 3)
+const NOT_NAMES = new Set(['herr', 'frau', 'familie', 'und', 'von', 'der', 'die', 'das', 'den', 'dem'])
+export function reminderPresetOf(d: Pick<Damage, 'id' | 'title' | 'kind' | 'noticedOn' | 'reportedBy' | 'unitId' | 'equipmentId'>, tenancies: readonly Pick<Tenancy, 'tenantName'>[]): ReminderPreset {
+  const names = new Set([...tenancies.map((t) => t.tenantName), d.reportedBy ?? ''].flatMap(words).filter((w) => !NOT_NAMES.has(w)))
+  // Auch „Müllers Dusche“ nennt den Namen
+  const named = words(d.title).some((w) => names.has(w) || (w.endsWith('s') && names.has(w.slice(0, -1))))
+  return { title: named ? `${damageNoun(d)} vom ${fmtDate(d.noticedOn)}` : d.title, place: placeOfDamage(d), damageId: d.id }
+}
+
+export function reminderFormOf(r: CustomReminder | null, preset: ReminderPreset | null = null): ReminderForm {
+  if (!r) return { title: preset?.title ?? '', dueOn: '', repeatMonths: '', note: '', place: preset?.place ?? '', allProperties: false, damageId: preset?.damageId ?? '' }
   return {
     title: r.title,
     dueOn: r.dueOn,
@@ -159,6 +177,7 @@ export function reminderFormOf(r: CustomReminder | null): ReminderForm {
     note: r.note ?? '',
     place: placeOfReminder(r),
     allProperties: r.propertyId === null,
+    damageId: r.damageId ?? '',
   }
 }
 
@@ -186,6 +205,7 @@ export function reminderBody(form: ReminderForm, creating: boolean): Checked<Rem
     note: note === '' ? null : note,
     unitId: !all && kind === 'unit' && id ? id : null,
     equipmentId: !all && kind === 'equipment' && id ? id : null,
+    damageId: !all && form.damageId !== '' ? form.damageId : null,
   }
   // Ein Gerät einer Wohnung nennt der Server mit seiner Wohnung; geschickt wird nur das Gerät.
   if (creating) body.allProperties = all

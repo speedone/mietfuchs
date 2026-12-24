@@ -2,7 +2,7 @@
 // die Pflicht sie kennt, und die Auswahlfelder enthalten den gespeicherten Wert.
 import { expect, test } from 'vitest'
 import {
-  dutySettingsBody, dutySettingsFormOf, intervalHint, intervalRule, reminderBody, reminderFormOf, repeatOptions,
+  dutySettingsBody, dutySettingsFormOf, intervalHint, intervalRule, reminderBody, reminderFormOf, reminderPresetOf, repeatOptions,
 } from './dutyForm'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import type { CustomReminder } from '../../shared/types.ts'
@@ -55,11 +55,11 @@ test('Termin: Wiederholung samt gespeichertem Abstand', () => {
 
 test('Termin: Rumpf mit Ort, für alle Objekte nur beim Anlegen und dann ohne Ort', () => {
   const form = { ...reminderFormOf(null), title: ' Dachrinne ', dueOn: '2027-03-31', repeatMonths: '12', place: 'equipment:e1' }
-  expect(reminderBody(form, true)).toEqual({ body: { title: 'Dachrinne', dueOn: '2027-03-31', repeatMonths: 12, note: null, unitId: null, equipmentId: 'e1', allProperties: false } })
+  expect(reminderBody(form, true)).toEqual({ body: { title: 'Dachrinne', dueOn: '2027-03-31', repeatMonths: 12, note: null, unitId: null, equipmentId: 'e1', damageId: null, allProperties: false } })
   expect(reminderBody({ ...form, allProperties: true }, true)).toMatchObject({ body: { equipmentId: null, unitId: null, allProperties: true } })
-  const stored: CustomReminder = { id: 'r', propertyId: 'p1', unitId: 'u1', equipmentId: null, title: 'X', dueOn: '2027-01-01', anchorDay: 1, repeatMonths: null, note: 'n', doneOn: null }
+  const stored: CustomReminder = { id: 'r', propertyId: 'p1', unitId: 'u1', equipmentId: null, title: 'X', dueOn: '2027-01-01', anchorDay: 1, repeatMonths: null, note: 'n', doneOn: null, damageId: null }
   const edit = reminderBody(reminderFormOf(stored), false)
-  expect(edit).toEqual({ body: { title: 'X', dueOn: '2027-01-01', repeatMonths: null, note: 'n', unitId: 'u1', equipmentId: null } })
+  expect(edit).toEqual({ body: { title: 'X', dueOn: '2027-01-01', repeatMonths: null, note: 'n', unitId: 'u1', equipmentId: null, damageId: null } })
   const bad = reminderBody({ ...reminderFormOf(null), repeatMonths: '200' }, true)
   expect('problems' in bad && bad.problems.map((p) => p.field)).toEqual(['title', 'dueOn', 'repeatMonths'])
 })
@@ -78,4 +78,18 @@ test('eigener Abstand: kein Feld beim Kehren, nur kürzer bei der Abgasmessung i
   expect(intervalRule(item({ ...calendarYears, dutyKey: 'heating.chimney' }))).toBeNull()
   expect(intervalRule(item({ ...calendarYears, dutyKey: 'stove.chimney' }))).toBeNull()
   expect(intervalRule(item({ ...calendarYears, dutyKey: 'heating.measurement' }))).toBe('shorter')
+})
+
+test('Termin zur Meldung (#1224): Titel und Ort vorbelegt, ein Name des Mieters kommt nie in den Titel', () => {
+  const d = { id: 'm1', title: 'Abfluss im Bad verstopft', kind: 'request' as const, noticedOn: '2026-11-02', reportedBy: 'Frau Kaya', unitId: 'u1', equipmentId: 'e1' }
+  const tenants = [{ tenantName: 'Erika Müller und Jörg Öztürk' }]
+  const preset = reminderPresetOf(d, tenants)
+  expect(preset).toEqual({ title: 'Abfluss im Bad verstopft', place: 'equipment:e1', damageId: 'm1' })
+  const form = { ...reminderFormOf(null, preset), dueOn: '2026-11-05' }
+  expect(reminderBody(form, true)).toMatchObject({ body: { title: 'Abfluss im Bad verstopft', equipmentId: 'e1', damageId: 'm1' } })
+  expect(reminderBody({ ...form, allProperties: true }, true)).toMatchObject({ body: { damageId: null } })
+  for (const title of ['Müller: Heizung kalt', 'Müllers Dusche tropft', 'Schlüssel für Öztürk', 'Kaya, Fenster klemmt']) {
+    expect(reminderPresetOf({ ...d, title }, tenants).title).toBe('Meldung vom 02.11.2026')
+  }
+  expect(reminderPresetOf({ ...d, kind: null, title: 'Tür bei Müller', equipmentId: null }, tenants)).toMatchObject({ title: 'Schaden vom 02.11.2026', place: 'unit:u1' })
 })

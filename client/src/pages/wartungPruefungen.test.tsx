@@ -26,7 +26,7 @@ let more: DutyListItem[] = []
 beforeEach(() => {
   sent = []
   more = []
-  reminders = [{ id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2027-01-31', anchorDay: 31, repeatMonths: 18, note: null, doneOn: null }]
+  reminders = [{ id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2027-01-31', anchorDay: 31, repeatMonths: 18, note: null, doneOn: null, damageId: null }]
   const items = [
     duty({}),
     duty({ id: 'sm:smokeAlarm.inspection', equipmentId: 'sm', dutyKey: 'smokeAlarm.inspection', title: 'Inspektion und Wartung der Rauchwarnmelder', rank: 'recommended', norm: 'DIN 14676-1', nextDue: '2027-06-01', latestDue: '2027-09-01', equipmentLabel: 'Rauchwarnmelder', unitName: 'EG', setting: null }),
@@ -126,7 +126,7 @@ test('eigener Termin: Wiederholung zeigt den gespeicherten Abstand, Erledigt rü
   fireEvent.click(within(create).getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(sent.some((s) => s.method === 'POST' && !s.url.includes('/done'))).toBe(true))
   const post = sent.find((s) => s.method === 'POST' && !s.url.includes('/done'))
-  expect(post?.body).toEqual({ title: 'Aufzug Notruf testen', dueOn: '2027-02-01', repeatMonths: null, note: null, unitId: null, equipmentId: 'lift', allProperties: false })
+  expect(post?.body).toEqual({ title: 'Aufzug Notruf testen', dueOn: '2027-02-01', repeatMonths: null, note: null, unitId: null, equipmentId: 'lift', damageId: null, allProperties: false })
 })
 
 test('Sprung aus „Demnächst fällig“ wechselt in „Anstehend“ und öffnet Prüfung bzw. Termin', async () => {
@@ -200,7 +200,7 @@ test('Sprung zu gebündelten Prüfungen landet bei ihrer Zeile', async () => {
 
 // #1168 (K4)
 test('Eigene Termine: Die Wohnung öffnet ihre Akte', async () => {
-  reminders = [{ id: 'r2', propertyId: 'p1', unitId: 'u1', equipmentId: null, title: 'Filter', dueOn: '2027-01-31', anchorDay: 31, repeatMonths: 12, note: null, doneOn: null }]
+  reminders = [{ id: 'r2', propertyId: 'p1', unitId: 'u1', equipmentId: null, title: 'Filter', dueOn: '2027-01-31', anchorDay: 31, repeatMonths: 12, note: null, doneOn: null, damageId: null }]
   const opened: (FileTarget | null)[] = []
   render(<UIProvider><TenancyFileHost target={null} onTarget={(t) => opened.push(t)} onJump={() => {}}><Wartung units={units} tenancies={[]} /></TenancyFileHost></UIProvider>)
   const table = within(await screen.findByRole('table', { name: 'Eigene Termine' }))

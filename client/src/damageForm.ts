@@ -12,7 +12,7 @@ import {
   DAMAGE_CAUSE_LABELS, DAMAGE_CAUSES, DAMAGE_DESCRIPTION_MAX, DAMAGE_INSURANCE_LABELS, DAMAGE_INSURANCES, DAMAGE_REPORTED_BY_MAX,
   DAMAGE_STATUS_LABELS, DAMAGE_STATUSES, DAMAGE_TITLE_MAX, damageNoun, isDamageCause, isDamageClosed, isDamageInsurance, isDamageStatus, isRequest,
 } from '../../shared/damages.ts'
-import type { CostItem, Damage, DamageCause, DamageInsurance, DamageKind, DamageStatus, Equipment, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import type { CostItem, CustomReminder, Damage, DamageCause, DamageInsurance, DamageKind, DamageStatus, Equipment, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 
 export type DamageField = 'title' | 'noticedOn' | 'reportedBy' | 'description' | 'doneOn'
@@ -221,7 +221,7 @@ export const insuranceHint = (d: Pick<DamageForm, 'insurance'>): string | null =
 
 export const DAMAGE_MONEY_HINT = 'Kosten tragen Sie als Arbeit zu diesem Schaden ein und verknüpfen dort die Kostenposition. Der Schaden selbst hat keinen Betrag.'
 // #893 (E4, E5): Erledigt wird über die Arbeit („damit erledigt“) oder bei Kleinigkeiten über den Stand.
-export const REQUEST_MONEY_HINT = 'Ist die Meldung erledigt, tragen Sie die Arbeit dazu ein; mit „Meldung damit erledigt“ steht sie dann auf erledigt. Kleinigkeiten ohne Rechnung setzen Sie hier unter „Stand“ auf erledigt. Die Meldung selbst hat keinen Betrag.'
+export const REQUEST_MONEY_HINT = 'Ist die Meldung erledigt, tragen Sie die Arbeit dazu ein; mit „Meldung damit erledigt“ steht sie dann auf erledigt. Für einen künftigen Besuch des Handwerkers legen Sie einen Termin an. Kleinigkeiten ohne Rechnung setzen Sie hier unter „Stand“ auf erledigt. Die Meldung selbst hat keinen Betrag.'
 
 // ---------- Liste ----------
 
@@ -274,10 +274,11 @@ export function workDamageOptions(damages: readonly Pick<Damage, 'id' | 'title' 
   return options
 }
 
-export const damageDeleteQuestion = (works: number, request = false): string =>
+export const damageDeleteQuestion = (works: number, request = false, reminders = 0): string =>
   [
     request ? 'Die Meldung verschwindet aus der Liste.' : 'Der Schaden verschwindet aus der Liste.',
     works > 0 ? `${works === 1 ? 'Die Arbeit dazu bleibt' : `Die ${works} Arbeiten dazu bleiben`} mit ihren Kosten stehen, nur ohne Verweis.` : null,
+    reminders > 0 ? `${reminders === 1 ? 'Der Termin dazu bleibt' : `Die ${reminders} Termine dazu bleiben`} unter „Eigene Termine“, nur ohne Verweis.` : null,
     `Dokumente dazu bleiben am Objekt bzw. an der Wohnung. Über den Verlauf lässt ${request ? 'sie' : 'er'} sich zurückholen.`,
   ].filter(Boolean).join(' ')
 
@@ -294,6 +295,13 @@ export function damageRecordLines(
     })),
     ...newest(documents, (d) => d.date).map((d) => ({ key: `d:${d.id}`, text: `Dokument: ${d.title}, ${fmtDate(d.date)}` })),
   ]
+}
+
+// Die Termine zu einer Meldung oder einem Schaden (#1224): offene zuerst nach Tag, dann erledigte, der jüngste zuerst.
+export function damageReminderLines(reminders: readonly Pick<CustomReminder, 'id' | 'title' | 'dueOn' | 'doneOn'>[]): { id: string; text: string }[] {
+  const open = reminders.filter((r) => r.doneOn === null).sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0))
+  const done = reminders.filter((r) => r.doneOn !== null).sort((a, b) => ((a.doneOn ?? '') < (b.doneOn ?? '') ? 1 : (a.doneOn ?? '') > (b.doneOn ?? '') ? -1 : 0))
+  return [...open.map((r) => ({ id: r.id, text: `Termin: ${r.title} am ${fmtDate(r.dueOn)}` })), ...done.map((r) => ({ id: r.id, text: `Termin: ${r.title}, erledigt am ${fmtDate(r.doneOn ?? r.dueOn)}` }))]
 }
 
 // ---------- Meldungen (#893) ----------
@@ -325,13 +333,15 @@ export function openRequests<T extends Pick<Damage, 'id' | 'kind' | 'status' | '
     .sort((a, b) => (a.noticedOn === b.noticedOn ? (a.id < b.id ? -1 : 1) : a.noticedOn < b.noticedOn ? -1 : 1))
 }
 
-export type DamageAction = 'work' | 'done' | 'document'
+export type DamageAction = 'reminder' | 'work' | 'done' | 'document'
 
 // Menü an einem Schaden oder einer Meldung (#893): an einer Meldung „Erledigte Arbeit eintragen“ (eine Arbeit ist immer
 // erledigt, Durchsicht M1) und, solange sie offen ist, „Heute erledigt“ für Kleinigkeiten ohne Rechnung (E5).
 export function damageMenu(d: Pick<Damage, 'kind' | 'status'>): { id: DamageAction; label: string; reason: null }[] {
   const request = isRequest(d)
   return [
+    // Ein künftiger Termin (#1224), solange noch etwas zu tun ist
+    ...(!isDamageClosed(d.status) ? [{ id: 'reminder' as const, label: 'Termin anlegen', reason: null }] : []),
     { id: 'work', label: request ? 'Erledigte Arbeit eintragen' : 'Arbeit anlegen', reason: null },
     ...(request && !isDamageClosed(d.status) ? [{ id: 'done' as const, label: 'Heute erledigt', reason: null }] : []),
     { id: 'document', label: 'Dokument anlegen', reason: null },

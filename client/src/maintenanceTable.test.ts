@@ -162,9 +162,9 @@ describe('Prüfungen', () => {
 
 test('Eigene Termine: Stand, Notiz und Datum stehen auch in der Datei', () => {
   const r = (patch: Partial<CustomReminder> & { id: string }) => ({ propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne', dueOn: '2026-04-01', repeatMonths: 12, note: 'Leiter mitnehmen', doneOn: null, ...patch }) as CustomReminder
-  const rows = reminderRows([r({ id: '1' }), r({ id: '2', doneOn: '2026-04-02', note: null, repeatMonths: null })], TODAY, { units: new Map(), equipment: new Map() })
+  const rows = reminderRows([r({ id: '1', damageId: 'm1' }), r({ id: '2', doneOn: '2026-04-02', note: null, repeatMonths: null })], TODAY, { units: new Map(), equipment: new Map(), damages: [{ id: 'm1', kind: 'request', title: 'Abfluss' } as Damage] })
   const lines = csv(view(rows, reminderTableSpec))
-  expect(lines[0]).toBe('Termin;Wann;Termin am;Wiederholung und Ort;Stand;Notiz')
-  expect(lines[1]).toBe('Dachrinne;seit 01.04.2026 fällig;01.04.2026;jährlich;abgelaufen;Leiter mitnehmen')
+  expect(lines[0]).toBe('Termin;Wann;Termin am;Wiederholung und Ort;Stand;Notiz;Meldung oder Schaden')
+  expect(lines[1]).toBe('Dachrinne;seit 01.04.2026 fällig;01.04.2026;jährlich;abgelaufen;Leiter mitnehmen;Meldung: Abfluss')
   expect(lines[2]).toContain('erledigt am 02.04.2026')
 })

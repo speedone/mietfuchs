@@ -21,7 +21,7 @@ import { workRows } from '../workForm'
 const NO_PINS: readonly string[] = []
 const NO_TENANCIES: readonly Pick<Tenancy, 'id' | 'tenantName'>[] = []
 
-export default function WartungErledigt({ works, damages, units, equipment, costItems, tenancies = NO_TENANCIES, pins = NO_PINS, jump = null, onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageDone, onDamageDocument, onCosts }: {
+export default function WartungErledigt({ works, damages, units, equipment, costItems, tenancies = NO_TENANCIES, pins = NO_PINS, jump = null, onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageReminder, onDamageDone, onDamageDocument, onCosts }: {
   works: readonly WorkEntry[]
   damages: readonly Damage[]
   units: readonly Pick<Unit, 'id' | 'name'>[]
@@ -39,6 +39,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   onWorkDocument: (work: WorkEntry) => void
   onEditDamage: (damage: Damage) => void
   onDamageWork: (damage: Damage) => void
+  onDamageReminder: (damage: Damage) => void
   onDamageDone: (damage: Damage) => void
   onDamageDocument: (damage: Damage) => void
   // „Kosten je Wohnung“ ist seit #1128 ein Bericht der Seite „Berichte“; ohne Navigation (Seitentests) fehlt der Knopf.
@@ -103,7 +104,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
           </button>
           {' '}
           <ActionMenu context={r.damage.title} items={damageMenu(r.damage)}
-            onSelect={(id: DamageAction) => held(() => (id === 'work' ? onDamageWork(r.damage) : id === 'done' ? onDamageDone(r.damage) : onDamageDocument(r.damage)))()} />
+            onSelect={(id: DamageAction) => held(() => (id === 'work' ? onDamageWork(r.damage) : id === 'reminder' ? onDamageReminder(r.damage) : id === 'done' ? onDamageDone(r.damage) : onDamageDocument(r.damage)))()} />
         </td>
       </tr>
     )

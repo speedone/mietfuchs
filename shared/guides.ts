@@ -1060,6 +1060,7 @@ const GUIDE_DATA = {
     steps: [
       { page: 'wartung', view: 'anstehend', text: 'Klicken Sie auf der Seite „Ausstattung & Wartung“ im Reiter „Anstehend“ auf „+ Meldung anlegen“. Tragen Sie unter „Was wurde gemeldet“ das Anliegen ein, den Tag unter „Gemeldet am“, den Ort unter „Wo“ und, wer gemeldet hat. Geht es um ein eingetragenes Gerät, wählen Sie es unter „Gerät (optional)“. Dann „Anlegen“.' },
       { page: 'wartung', view: 'anstehend', text: 'Die Meldung steht nun oben in der Karte „Offene Meldungen“, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Haben Sie einen Handwerker beauftragt, setzen Sie unter „Bearbeiten“ den Stand auf „beauftragt“ und notieren ihn in der Beschreibung.' },
+      { page: 'wartung', view: 'anstehend', text: 'Steht fest, wann der Handwerker kommt, wählen Sie im Menü „Mehr“ der Meldung „Termin anlegen“. Titel und Ort sind vorbelegt; tragen Sie den Tag ein und klicken Sie auf „Anlegen“. Der Termin steht unter „Eigene Termine“ und in „Demnächst fällig“ und führt zur Meldung zurück. Haken Sie ihn mit „Erledigt“ ab, bietet Mietfuchs an, die Arbeit einzutragen; die Meldung bleibt offen, bis Sie sie selbst erledigen.' },
       { page: 'wartung', view: 'anstehend', text: 'Ist die Arbeit getan, wählen Sie im Menü „Mehr“ der Meldung „Erledigte Arbeit eintragen“. Das Fenster „Arbeit“ ist vorbelegt, „Meldung damit erledigt“ ist angehakt. Tragen Sie Tag und Ausführenden ein und klicken Sie auf „Anlegen“. Liegt eine Rechnung vor, klicken Sie stattdessen auf „Speichern und Kostenposition anlegen“.' },
       { page: 'wartung', view: 'anstehend', text: 'Eine Kleinigkeit ohne Rechnung, etwa einen übergebenen Schlüssel, tragen Sie mit „Heute erledigt“ im Menü „Mehr“ ein: Die Meldung gilt ab heute als erledigt.' },
       { page: 'wartung', view: 'erledigt', text: 'Erledigte Meldungen stehen im Reiter „Erledigt & Schäden“ mit der Art „Meldung“, die Arbeit darüber (die neueste steht oben). Lehnen Sie ein Anliegen ab, setzen Sie den Stand dort unter „Bearbeiten“ auf „abgelehnt oder zurückgezogen“. Mit „Drucken“ drucken Sie die Liste, wie sie gerade gefiltert ist.' },
@@ -1077,7 +1078,6 @@ const GUIDE_DATA = {
       { text: 'Hat der Mieter etwas beschädigt oder zahlt eine Versicherung, führen Sie das Anliegen als Schaden: Unter „Art“ im Fenster der Meldung wählen Sie „Schaden“ und tragen dann die Ursache ein.' },
     ],
     gaps: [
-      { text: 'Einen künftigen Termin mit dem Handwerker kennt die Meldung nicht; einen eigenen Termin legen Sie mit „+ Termin anlegen“ an.' },
       { text: 'Ein Brief an den Mieter zur Meldung entsteht nicht; ein Schreiben legen Sie als Dokument an der Meldung ab.' },
     ],
     terms: ['tenantRequest', 'damage', 'work'],

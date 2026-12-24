@@ -729,6 +729,8 @@ export const STEPS: readonly Step[] = [
       if (!damage) return
       await send(ctx.s, 'POST', `/api/works?property=${property}`, { unitId: u.id, kind: 'repair', doneOn: '2024-02-12', damageId: damage.id })
       await send(ctx.s, 'POST', `/api/documents?property=${property}`, { kind: 'notiz', date: '2024-02-01', text: 'Foto', damageId: damage.id })
+      // Termin zum Schaden (#1224): Löschen des Schadens leert den Verweis, der Termin bleibt.
+      await send(ctx.s, 'POST', `/api/custom-reminders?property=${property}`, { title: `Handwerker ${damageTurn}`, dueOn: '2024-02-12', unitId: u.id, damageId: damage.id })
       await send(ctx.s, 'PUT', `/api/damages/${damage.id}`, { status: 'done', doneOn: '2024-02-12', insurance: 'claimed' })
       if (damageTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/damages/${damage.id}`)
     },
