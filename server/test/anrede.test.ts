@@ -92,6 +92,13 @@ function serverFindings(): Finding[] {
   return sourceFiles('server/src').flatMap((file) => check(fs.readFileSync(path.join(ROOT, file), 'utf8'), 'server', file))
 }
 
+// Der Adapter für KI-Programme (#1245) siezt den Nutzer; duzen darf er nur das Modell (`INSTRUCTIONS`, `DRAFT`)
+function adapterFindings(): Finding[] {
+  const sources = sourceFiles('mcp/src').flatMap((file) => check(fs.readFileSync(path.join(ROOT, file), 'utf8'), 'server', file))
+  const manifest = 'mcp/manifest.json'
+  return [...sources, ...findAll(fs.readFileSync(path.join(ROOT, manifest), 'utf8'), 1, manifest)]
+}
+
 function desktopFindings(): Finding[] {
   const file = 'packaging/mietfuchs.desktop'
   return fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n')
@@ -109,6 +116,11 @@ test('Anrede: die Oberfläche und das Lexikon siezen', () => {
 test('Anrede: Meldungen des Servers siezen, die Prompts an das Modell sind ausgenommen', () => {
   const findings = serverFindings()
   assert.equal(findings.length, 0, `Du-Anrede in Meldungen des Servers (#142, Mietfuchs siezt):\n${report(findings)}`)
+})
+
+test('Anrede: der Adapter für KI-Programme siezt', () => {
+  const findings = adapterFindings()
+  assert.equal(findings.length, 0, report(findings))
 })
 
 test('Anrede: der Startmenü-Eintrag siezt', () => {

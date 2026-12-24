@@ -44,6 +44,14 @@ Electron lädt seine Programmdatei beim ersten `npm run desktop`.
 Eigenständige Binaries selbst bauen (benötigt [Bun](https://bun.com)): `npm run package` →
 legt die Dateien für alle Plattformen in `dist-bin/` ab.
 
+Der Adapter für KI-Programme liegt in `mcp/`, ebenfalls ein eigenes Paket:
+
+```powershell
+npm --prefix mcp install   # einmalig
+npm --prefix mcp test      # baut das Installationspaket und prüft es gegen den Server
+npm run package:mcp        # legt dist-bin/mietfuchs-ki.mcpb ab
+```
+
 ## Produktivbetrieb ohne Dev-Server
 
 ```powershell

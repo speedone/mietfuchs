@@ -1,0 +1,22 @@
+{
+  "name": "mietfuchs-mcp",
+  "private": true,
+  "type": "module",
+  "description": "Verbindet ein KI-Programm auf demselben Rechner über MCP mit einem laufenden Mietfuchs, nur lesend",
+  "author": "speedone",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "node ../scripts/check-mcp.mjs types",
+    "test": "node ../scripts/check-mcp.mjs tests"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0"
+  }
+}

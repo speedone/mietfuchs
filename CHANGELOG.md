@@ -34,6 +34,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gilt ein Zugang nur für ausgewählte Objekte und bis zu einem Tag. Sie sehen, wann er zuletzt benutzt wurde, und können ihn
   jederzeit widerrufen; das Zurücksetzen des Passworts löscht alle. Als Vorschau kann sich die Schnittstelle noch ändern. Beschrieben ist sie in
   [docs/schnittstelle.md](docs/schnittstelle.md) ([#1244](https://github.com/speedone/mietfuchs/issues/1244)).
+- KI-Programm verbinden (Vorschau): Mit dem Installationspaket `mietfuchs-ki.mcpb` befragen Sie ein KI-Programm auf Ihrem
+  Rechner, das MCP unterstützt, zu Abrechnungen, Kosten, Rückständen, Zählern und Fristen, etwa „Welche Hinweise gibt es zur
+  Abrechnung 2025?“. Es liest nur, was Sie für seinen Zugang freigegeben haben, und ändert nichts. Was es liest, geht an das
+  Modell, das Sie dort gewählt haben. Einrichten und Grenzen: [docs/ki-programm.md](docs/ki-programm.md) ([#1245](https://github.com/speedone/mietfuchs/issues/1245)).
 - Stellplatzübersicht im Bericht „Belegung“: Mit dem Filter „Stellplatz oder Garage“ stehen jetzt auch die Stellplätze da, die
   als Posten am Mietverhältnis einer Wohnung eingetragen sind, mit Mieter, Beginn und Miete oder „in der Miete enthalten“. Sie
   zählen nicht als Einheit und nie als frei. Heißt eine Einheit genauso wie ein solcher Stellplatz, weist der Bericht darauf hin,

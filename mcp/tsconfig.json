@@ -1,0 +1,6 @@
+// Typprüfung des Adapters (#1245), aufgerufen über `npm run typecheck` mit dem Compiler und den Einstellungen des Servers
+{
+  "extends": "../server/tsconfig.json",
+  "compilerOptions": { "typeRoots": ["../server/node_modules/@types"] },
+  "include": ["src", "test", "testing", "../server/src/globals.d.ts", "../server/src/db/bun-sqlite.d.ts"]
+}
