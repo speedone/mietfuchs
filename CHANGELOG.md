@@ -14,6 +14,20 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Ausgewertet wird nichts von selbst. Auf Wunsch bekommen geholte Dokumente dort ein zweites Schlagwort, die übrigen bleiben.
   Der Schlüssel bleibt auf Ihrem Rechner und steht in keinem Backup. Einrichten Schritt für Schritt:
   [Belege aus Paperless-ngx](docs/paperless-ngx.md) ([#1246](https://github.com/speedone/mietfuchs/issues/1246)).
+- Stellplatzübersicht im Bericht „Belegung“: Mit dem Filter „Stellplatz oder Garage“ stehen jetzt auch die Stellplätze da, die
+  als Posten am Mietverhältnis einer Wohnung eingetragen sind, mit Mieter, Beginn und Miete oder „in der Miete enthalten“. Sie
+  zählen nicht als Einheit und nie als frei. Heißt eine Einheit genauso wie ein solcher Stellplatz, weist der Bericht darauf hin,
+  damit derselbe Platz nicht als vermietet und als frei durchgeht. Fehlt an einer Einheit ohne Fläche die Art, sagt der Bericht,
+  dass sie nicht dabei ist. Den Filter gibt es jetzt auch in kleinen Häusern, sobald Wohnungen und Stellplätze zusammenkommen.
+  Auf dem Ausdruck steht dasselbe, die CSV-Datei hat dafür zwei neue Spalten am Ende: `Stellplatz am Mietverhältnis` und
+  `Stellplatzmiete (EUR)`
+  ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
+
+### Geändert
+
+- Der Bericht „Belegung“ nennt die Kaltmiete von heute in der Liste, ohne dass Sie „Mieter“ aufklappen. Darunter steht, was
+  dazugehört: ein Stellplatz, enthaltene Nebenkosten, hinzukommende oder enthaltene Umsatzsteuer
+  ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
 
 ## [0.29.0] – 2026-12-24
 
