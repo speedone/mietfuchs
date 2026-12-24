@@ -382,6 +382,7 @@
 @media print {
   body.print-rent-letter > #root { display: none !important; }
   body.print-rent-letter .rent-letter-print { display: block; }
+  .rent-letter-print-item + .rent-letter-print-item { break-before: page; page-break-before: always; }
   .rent-letter-table, .rent-letter-note { margin: 0 0 4.2mm; }
   .rent-standing-section h3 { margin: 6mm 0 2mm; break-after: avoid; page-break-after: avoid; }
   .rent-standing { font-size: 10pt; line-height: 1.35; color: var(--text); }

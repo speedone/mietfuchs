@@ -51,7 +51,7 @@ beforeEach(() => {
       '/api/settings': settingsBody,
       '/api/letter-design': { installation: null, property: null },
     }
-    const body = path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []
+    const body = path.startsWith('/api/rentledger/') ? LEDGER : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : responses[path] ?? []
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
 })

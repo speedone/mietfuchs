@@ -20,12 +20,12 @@ const isData = (item: SearchItem): item is SearchHit => (SEARCH_DATA_KINDS as re
 // Kürzel im Abzeichen vor jeder Zeile (freigegebener Entwurf des Fensters); für Vorleser steht der Name der Gruppe.
 export const BADGES: Record<SearchItem['kind'], string> = {
   tenancy: 'MV', unit: 'WE', property: 'OB', costItem: 'KP', payment: 'ZA', meter: 'ZÄ', receipt: 'BE', damage: 'ME',
-  equipment: 'AU', document: 'DO', page: 'SE', setting: 'EI', guide: 'AN', term: 'LX',
+  equipment: 'AU', contractor: 'DL', document: 'DO', page: 'SE', setting: 'EI', guide: 'AN', term: 'LX',
 }
 const GROUP_LABELS: Record<SearchDataKind, { many: string }> = {
   tenancy: { many: 'Mietverhältnisse' }, unit: { many: 'Wohnungen' }, property: { many: 'Objekte' },
   costItem: { many: 'Kostenpositionen' }, payment: { many: 'Zahlungen' }, meter: { many: 'Zähler' }, receipt: { many: 'Belege' },
-  damage: { many: 'Meldungen' }, equipment: { many: 'Ausstattung' }, document: { many: 'Dokumente' },
+  damage: { many: 'Meldungen' }, equipment: { many: 'Ausstattung' }, contractor: { many: 'Dienstleister' }, document: { many: 'Dokumente' },
 }
 export const LOCAL_SECTION = 'Seiten und Lexikon'
 
@@ -41,7 +41,7 @@ const PAGE_WORDS: Partial<Record<Tab, string>> = {
   steuer: 'Anlage V Werbungskosten Einkommensteuer',
   stammdaten: 'Objekt Wohnungen Mieter Mietverhältnisse Mieteinzug anderes Programm',
   unterlagen: 'Dokumente Verträge Ordner Archiv',
-  wartung: 'Geräte Prüfungen Rauchwarnmelder Schäden Reparatur',
+  wartung: 'Geräte Prüfungen Rauchwarnmelder Schäden Reparatur Handwerker Firma',
   hilfe: 'Anleitung Lexikon Begriffe Fragen',
   // Bis #1128 hieß die Seite „Auswertungen“
   berichte: 'Auswertungen Reports',
@@ -151,6 +151,7 @@ export function targetText(item: SearchItem, periodLabelOf: (propertyId: string 
     case 'receipt': return where(item.inInbox ? 'Eingang' : 'Unterlagen › Nach Kostenart')
     case 'damage': return where('Ausstattung & Wartung › Erledigt & Schäden')
     case 'equipment': return where('Ausstattung & Wartung › Geräte')
+    case 'contractor': return 'Ausstattung & Wartung › Dienstleister'
     case 'document': return where('Unterlagen')
     case 'page': case 'setting': return item.title
     case 'guide': return `${tabLabel('hilfe')} › Anleitung`
@@ -188,6 +189,7 @@ export function jumpOf(item: SearchItem): SearchJump {
     case 'meter': return page('zaehler', { kind: 'meter', id: item.id })
     case 'equipment': return page('wartung', { kind: 'equipment', id: item.id })
     case 'damage': return page('wartung', { kind: 'damage', id: item.id })
+    case 'contractor': return page('wartung', { kind: 'contractor', id: item.id })
     case 'receipt': return { via: 'receipt', file: item.id }
     case 'document': return { via: 'document', id: item.id }
     case 'page': case 'setting': return { via: 'page', propertyId: null, target: item.target, focus: null }

@@ -538,6 +538,58 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'brief-mieter',
+    label: 'Freier Brief an einen Mieter über mehrere Seiten (Stammdaten, #1226)',
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Stammdaten')
+      await openTab(page, 'Mietverhältnisse')
+      const row = await shown(page.locator('table.tenancy-table tbody tr', { hasText: 'Anna Becker' }), 'Zeile „Anna Becker“')
+      await menuAction(page, row, 'Brief schreiben', 'Eintrag „Brief schreiben …“')
+      const window = await drawer(page, 'Brief schreiben: Anna Becker')
+      await window.getByRole('textbox', { name: /^Betreff/ }).fill(`Betreff ${LONG_WORD}`)
+      await window.getByRole('textbox', { name: /^Text/ }).fill(Array.from({ length: 30 }, (_, i) => `Absatz ${i + 1} an {Name} in {Wohnung}: ${LONG_WORD} und noch ein Satz, der über eine Zeile hinausgeht.`).join('\n\n'))
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Brief')
+      await attached(page.locator('.rent-letter-print .letter'), 'freier Brief im Dokument')
+    },
+  },
+  {
+    name: 'briefe-mieter',
+    label: 'Freie Briefe an ein ganzes Objekt, je Mieter ab einer neuen Seite (Stammdaten, #1227)',
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Stammdaten')
+      await openTab(page, 'Mietverhältnisse')
+      await clickButton(page, 'Brief an mehrere Mieter', 'Knopf „Brief an mehrere Mieter …“')
+      const window = await drawer(page, 'Brief an mehrere Mieter')
+      await window.getByRole('textbox', { name: /^Betreff/ }).fill(`Betreff ${LONG_WORD}`)
+      await window.getByRole('textbox', { name: /^Text/ }).fill(`{Name} in {Wohnung}: ${LONG_WORD}`)
+      await clickButton(window, /Briefe drucken$/, 'Knopf „… Briefe drucken“ im Fenster')
+      await untilPrinted(page, 'Briefe')
+      await attached(page.locator('.rent-letter-print .letter').nth(1), 'zweiter Brief im Dokument')
+    },
+  },
+  {
+    name: 'brief-dienstleister',
+    label: 'Freier Brief an einen Dienstleister (Ausstattung & Wartung, #1228)',
+    async setup(api) {
+      await api.post('/api/contractors', { name: `Haustechnik ${LONG_WORD}`, address: 'Werkstraße 7, 12345 Musterstadt', customerNumber: 'K-1042' })
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Ausstattung & Wartung')
+      await openTab(page, 'Dienstleister')
+      await clickButton(page.locator('tr', { hasText: 'Haustechnik' }), 'Brief schreiben', 'Knopf „Brief schreiben …“')
+      const window = await drawer(page, 'Brief schreiben: Haustechnik')
+      await window.getByRole('textbox', { name: /^Betreff/ }).fill(`Reklamation ${LONG_WORD}`)
+      await window.getByRole('textbox', { name: /^Text/ }).fill(`{Firma}, {Kundennummer}: ${LONG_WORD}`)
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Brief')
+      await attached(page.locator('.rent-letter-print .letter'), 'freier Brief im Dokument')
+    },
+  },
+  {
     name: 'mieterhoehung',
     label: 'Mieterhöhung, Schreiben mit Vergleichswohnungen (Stammdaten)',
     // Familie Yilmaz am Lindenweg: Miete nach Vertrag, ein Entwurf mit drei Vergleichswohnungen; die Anschrift der ersten

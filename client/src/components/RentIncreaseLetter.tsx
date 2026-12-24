@@ -129,11 +129,11 @@ export function useLetterDesign(propertyId: string | null | undefined): LetterDe
 
 // #1075: Logo und Briefpapier eines Objekts für den Druck aller Schreiben einer Gruppe, gemeldet bei jedem neuen Stand
 // (auch nicht bereit, Durchsicht S1). Ein Baustein je Objekt, weil `useLetterDesign` ein Hook ist; er zeigt nichts.
-export function LetterDesignLoader({ propertyId, onLoaded }: { propertyId: string; onLoaded: (propertyId: string, design: LetterDesignState) => void }) {
+export function LetterDesignLoader({ propertyId, onLoaded }: { propertyId: string | null; onLoaded: (propertyId: string, design: LetterDesignState) => void }) {
   const design = useLetterDesign(propertyId)
   const key = JSON.stringify(design)
   useEffect(() => {
-    onLoaded(propertyId, design)
+    onLoaded(propertyId ?? '', design)
     // `design` folgt `key`; gemeldet wird nur ein neuer Stand.
   }, [key, propertyId])
   return null

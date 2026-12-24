@@ -66,6 +66,8 @@ import { rentIncreaseOpen, tenancyActions } from '../tenancyActions'
 import { emptyUnitsText } from '../propertyView'
 import Term from '../components/Term'
 import { EMPTY_SMALL_REPAIR_CLAUSE, SMALL_REPAIR_INCLUSIVE_HINT, smallRepairBasisOptions, smallRepairClauseBody, smallRepairClauseFormOf, smallRepairFormContext, smallRepairFormNotes, type SmallRepairClauseForm } from '../smallRepairForm'
+import TenantLetterDrawer from '../components/TenantLetterDrawer'
+import TenantsLetterDrawer from '../components/TenantsLetterDrawer'
 import SmallRepairYearView from '../components/SmallRepairYearView'
 import { useToast, useConfirm } from '../components/feedback'
 import MonthField from '../components/MonthField'
@@ -351,6 +353,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // #1154: das Schreiben, zu dem das Fenster springt; nur für dieses eine Öffnen
   const [rentIncreaseJump, setRentIncreaseJump] = useState<string | null>(null)
   // Ratenvereinbarung (#988): das Seitenfenster mit den Vereinbarungen je Mietverhältnis.
+  const [letterFor, setLetterFor] = useState<string | null>(null)
+  const [lettersOpen, setLettersOpen] = useState(false)
   const [installmentsFor, setInstallmentsFor] = useState<string | null>(null)
   // Umsatzsteuer (#316, S1-4.4): Beträge brutto erfasster Staffeln auf netto umstellen.
   const [vatConvertFor, setVatConvertFor] = useState<string | null>(null)
@@ -571,6 +575,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   useEffect(() => {
     if (focus?.kind !== 'installments' || !tenancies.some((t) => t.id === focus.tenancyId)) return
     setInstallmentsFor(focus.tenancyId)
+    onFocusDone?.()
+  }, [focus, tenancies, onFocusDone])
+  // Ebenso das Fenster „Brief schreiben“ (#1226).
+  useEffect(() => {
+    if (focus?.kind !== 'letter' || !tenancies.some((t) => t.id === focus.tenancyId)) return
+    setLetterFor(focus.tenancyId)
     onFocusDone?.()
   }, [focus, tenancies, onFocusDone])
   // Ebenso das Fenster „Mieterhöhung“ (#191, PR 4).
@@ -1006,6 +1016,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // Das gesperrte Auswahlfeld zeigt den Stand aus den Buchungen, wie die Zeile der Liste (Durchsicht W1); gespeichert
   // wird er nicht.
   const formTenancy = tenForm?.id === undefined ? undefined : tenancies.find((t) => t.id === tenForm.id)
+  const letterTenancy = letterFor === null ? undefined : tenancies.find((t) => t.id === letterFor)
   const installmentTenancy = installmentsFor === null ? undefined : tenancies.find((t) => t.id === installmentsFor)
   const depositTenancy = depositFor === null ? undefined : tenancies.find((t) => t.id === depositFor)
   const noteTenancy = noteFor === null ? undefined : tenancies.find((t) => t.id === noteFor)
@@ -1111,6 +1122,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           else if (id === 'deposit') setDepositFor(t.id)
           else if (id === 'documents') openFile?.({ tenancyId: t.id, propertyId: propertyId ?? null, name: t.tenantName })
           else if (id === 'installments') setInstallmentsFor(t.id)
+          else if (id === 'letter') setLetterFor(t.id)
           else setRentIncreaseFor(t.id)
         }} />
         </span>
@@ -1162,6 +1174,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
                 <button className="btn secondary" onClick={() => setImportingTenancies(true)}>Mietverhältnisse einlesen</button>
                 {/* #1067: gilt dem ganzen Reiter, sekundär wie „Belegung ansehen“; nur mit einem Mietverhältnis */}
                 {tenancies.length > 0 && <button ref={overviewButton} className="btn secondary" onClick={() => setOverviewOpen(true)}>Mieterhöhungen im Überblick</button>}
+                {tenancies.length > 0 && <button className="btn secondary" onClick={() => setLettersOpen(true)}>Brief an mehrere Mieter …</button>}
               </>
             )}
             <div ref={setHeadSlot} className="contents" />
@@ -1933,6 +1946,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
         <DepositDrawer tenancy={depositTenancy} entries={entriesOf(depositTenancy.id)} info={depositInfo.find((i) => i.tenancyId === depositTenancy.id)}
           unit={units.find((u) => u.id === depositTenancy.unitId)} units={units} property={property} settings={settings}
           onChanged={() => { setDepositVersion((v) => v + 1); void reload() }} onClose={() => setDepositFor(null)} />
+      )}
+
+      {lettersOpen && settings && <TenantsLetterDrawer settings={settings} onClose={() => setLettersOpen(false)} />}
+      {letterTenancy && settings && (
+        <TenantLetterDrawer key={letterTenancy.id} tenancy={letterTenancy} units={units} property={property ?? null} settings={settings} onClose={() => setLetterFor(null)} />
       )}
 
       {installmentTenancy && (

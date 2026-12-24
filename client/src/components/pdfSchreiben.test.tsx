@@ -79,7 +79,7 @@ beforeEach(() => {
         : path === '/api/installment-plans' ? [PLAN]
           : path === '/api/settlement-claims' ? { claims: [], unassigned: [], staleDesignations: [] }
             : path === '/api/tenant-claims' ? { claims: [], stale: [] }
-              : path === '/api/deposit-entries' ? [] : path === '/api/letter-design' ? { global: { logo: null, paper: null }, own: null } : {}
+              : path === '/api/deposit-entries' ? [] : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : path === '/api/letter-design' ? { global: { logo: null, paper: null }, own: null } : {}
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
 })

@@ -18,6 +18,7 @@ import { reminderQrReason } from '../rentLetter'
 import { defaultPayBy, formerAddressText, payByProblem, REMINDER_IBAN_MISSING } from '../settlementReminder'
 import type { EffectiveLandlord, EntranceUnit } from '../../../shared/landlord.ts'
 import type { Property, Tenancy, TenantClaimView } from '../types'
+import DemandLetterTextsSection, { demandTextProblems, demandTextsOf, emptyDemandTexts, useDemandTemplates, type DemandOwnTexts } from './DemandLetterTexts'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import Field from './Field'
@@ -46,9 +47,9 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
 }) {
   const today = localToday()
   const choices = claimLetterChoices(claims, tenancy.id, first)
-  const [choice, setChoice] = useState<{ mode: ClaimLetterMode; picked: string[]; payBy: string; extra: string; qr: boolean }>(
-    () => ({ mode: 'statement', picked: [first], payBy: defaultPayBy(today), extra: '', qr: qrDefault }))
-  const errors = useFormError<'payBy'>()
+  const [choice, setChoice] = useState<{ mode: ClaimLetterMode; picked: string[]; payBy: string; extra: string; qr: boolean; texts: Record<ClaimLetterMode, DemandOwnTexts> }>(
+    () => ({ mode: 'statement', picked: [first], payBy: defaultPayBy(today), extra: '', qr: qrDefault, texts: { statement: emptyDemandTexts('claimStatement'), reminder: emptyDemandTexts('claimReminder') } }))
+  const errors = useFormError<string>()
   const [paper, setPaper] = useState<boolean | null>(null)
   const [paperSkipped, setPaperSkipped] = useState(false)
   const [printing, setPrinting] = useState<{ view: RentLetterView; mode: ClaimLetterMode; output: PrintOutput } | null>(null)
@@ -67,24 +68,28 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
     return () => { alive = false }
   }, [propertyId])
 
+  const kind = choice.mode === 'reminder' ? 'claimReminder' : 'claimStatement'
+  const templates = useDemandTemplates(kind, propertyId)
+  const own = choice.texts[choice.mode]
   const picked = choices.filter((c) => choice.picked.includes(c.designation))
   const qrReason = reminderQrReason(landlord)
   const problem = payByProblem(choice.payBy, today)
-  const letter: RentLetterView | null = picked.length === 0 ? null : {
+  const letter: Extract<RentLetterView, { kind: 'claims' }> | null = picked.length === 0 ? null : {
     kind: 'claims',
-    letter: claimLetter({ tenancy, property, unit, units, landlord, today, mode: choice.mode, claims: picked, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null }),
+    letter: claimLetter({ tenancy, property, unit, units, landlord, today, mode: choice.mode, claims: picked, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null, texts: demandTextsOf(templates, own) }),
   }
   const blocked = choices.length === 0 ? 'Keine offene Forderung; es gibt nichts zu fordern.'
-    : picked.length === 0 ? 'Wählen Sie mindestens eine Forderung.' : null
+    : picked.length === 0 ? 'Wählen Sie mindestens eine Forderung.' : templates?.blocked ?? null
   const limitation = claimLimitationNotice(picked)
   const former = formerAddressText(tenancy, picked[0]?.unitName ?? '', today)
   const linesNote = browserLinesNote(pageEdges())
   function print(output: PrintOutput) {
     if (blocked !== null || letter === null) return
-    if (problem !== null) {
-      errors.report([{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }])
-      return
-    }
+    const problems = [
+      ...(problem === null ? [] : [{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }]),
+      ...demandTextProblems(kind, own, letter.letter.purposeProblem),
+    ]
+    if (problems.length > 0) { errors.report(problems); return }
     errors.clear()
     setPrinting({ view: letter, mode: choice.mode, output })
   }
@@ -119,7 +124,7 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
       <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>
         <input type="date" value={choice.payBy} onChange={(e) => setChoice({ ...choice, payBy: e.target.value })} />
       </Field>
-      <p className="muted m-0">Der Brief nennt je Forderung Betrag, Gezahltes und Offenes und bittet um Zahlung bis zu diesem Tag. Kosten, Zinsen oder Folgen nennt er nicht; ob und wann ein Mieter in Verzug ist (§ 286 BGB), prüft Mietfuchs nicht.</p>
+      <p className="muted m-0">Der Brief nennt je Forderung Betrag, Gezahltes und Offenes und bittet um Zahlung bis zu diesem Tag. Kosten, Zinsen oder Folgen nennt er von sich aus nicht; ob und wann ein Mieter in Verzug ist (§ 286 BGB), prüft Mietfuchs nicht.</p>
       <Field label="Zusätzlicher Absatz" hint="Etwa eine Beschreibung des Schadens. Er gilt nur für diesen Druck und wird nicht gespeichert.">
         <textarea rows={4} value={choice.extra} onChange={(e) => setChoice({ ...choice, extra: e.target.value })} />
       </Field>
@@ -128,6 +133,8 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
           onChange={(e) => setChoice({ ...choice, qr: e.target.checked })} />
         <span>QR-Code zum Bezahlen mitdrucken{qrReason !== null && <span id="claim-letter-qr-reason" className="muted"> {qrReason}</span>}</span>
       </label>
+      {templates && letter && <DemandLetterTextsSection key={kind} state={templates} propertyId={propertyId} own={own} values={letter.letter.values} errors={errors}
+        onChange={(f) => setChoice((c) => ({ ...c, texts: { ...c.texts, [c.mode]: f(c.texts[c.mode]) } }))} />}
       {limitation && <NoticeBox level="info" title="Verjährung" action={limitation} />}
       {landlord.iban.trim() === '' && <NoticeBox level="warning" title={IBAN_MISSING_TITLE} action={REMINDER_IBAN_MISSING} />}
       <p className="muted m-0">Der Brief zeigt den Stand von heute und wird nicht gespeichert.</p>

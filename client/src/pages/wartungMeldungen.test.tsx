@@ -14,7 +14,7 @@ const units = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participate
 const tenancies = [{ id: 't1', unitId: 'u1', tenantName: 'Erika Muster', start: '2024-01-01', end: null }] as Tenancy[]
 const request: Damage = {
   id: 'm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', noticedOn: '2026-11-02', reportedBy: 'Erika Muster',
-  title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request',
+  title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', contractor: null,
 }
 
 let stored: Damage = request

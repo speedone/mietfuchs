@@ -7,7 +7,7 @@ import { backToOriginLabel, claimCaseOfDamage, claimCaseOfWork, claimOffer, clai
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
 const damage = (patch: Partial<Damage> = {}): Damage => ({
   id: 'd1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', noticedOn: '2026-03-01', reportedBy: null, title: 'Balkontür beschädigt',
-  description: null, cause: 'tenant', insurance: null, status: 'open', doneOn: null, kind: null, ...patch,
+  description: null, cause: 'tenant', insurance: null, status: 'open', doneOn: null, kind: null, contractor: null, ...patch,
 })
 const request = (patch: Partial<Damage> = {}) => damage({ kind: 'request', cause: 'unknown', title: 'Schlüssel verloren', ...patch })
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({

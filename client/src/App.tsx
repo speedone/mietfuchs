@@ -940,7 +940,7 @@ function Shell() {
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} focus={focus} onFocusDone={clearFocus} />}
         {tab === 'berichte' && <MobileContextSetter value={setViewContext}><Berichte units={units} tenancies={tenancies} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} /></MobileContextSetter>}
-        {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
+        {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} settings={settings} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} onOpenClaim={(propertyId, year) => void openLedger(propertyId, year, TENANT_CLAIMS_TARGET)} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}

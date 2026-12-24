@@ -81,5 +81,5 @@ export function depositSenderMissing(view: Pick<DepositLetterView, 'head' | 'sig
   return !paper && view.head.sender.trim() === '' && view.signature.trim() === ''
 }
 export const DEPOSIT_SENDER_MISSING_TEXT =
-  'Im Brief steht kein Name des Vermieters: Der Briefkopf bleibt leer und die Unterschrift fehlt; die Rücksendezeile über der Anschrift des Mieters nennt dann nur eine Anschrift. ' +
+  'Im Brief steht kein Name des Vermieters: Der Briefkopf bleibt leer und die Unterschrift fehlt; die Rücksendezeile über der Anschrift nennt dann nur eine Anschrift. ' +
   'Tragen Sie Ihren Namen in den Einstellungen unter „Name des Vermieters“ ein oder, nur für dieses Objekt, in den Stammdaten beim Objekt.'

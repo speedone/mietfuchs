@@ -34,7 +34,7 @@ const claim = (o: Partial<TenantClaimView> = {}): TenantClaimView => ({
 })
 const damage = (o: Partial<Damage> = {}): Damage => ({
   id: 's1', propertyId: 'h', unitId: 'u1', equipmentId: null, tenancyId: 't1', noticedOn: '2026-12-01', reportedBy: null, title: 'Fenster klemmt', description: null,
-  cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', ...o,
+  cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', contractor: null, ...o,
 })
 const increase = (o: Partial<RentIncrease> = {}): RentIncrease => ({
   id: 'm1', tenancyId: 't1', kind: 'comparison', createdOn: '2026-12-10', receivedOn: null, effectiveFrom: '2027-03', fromCents: 65000, toCents: 70000,

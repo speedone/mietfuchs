@@ -13,15 +13,16 @@ import {
   DAMAGE_STATUS_LABELS, DAMAGE_STATUSES, DAMAGE_TITLE_MAX, damageNoun, isDamageCause, isDamageClosed, isDamageInsurance, isDamageStatus, isRequest,
 } from '../../shared/damages.ts'
 import type { CostItem, CustomReminder, Damage, DamageCause, DamageInsurance, DamageKind, DamageStatus, Equipment, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
-import { WORK_KIND_LABELS } from '../../shared/works.ts'
+import { WORK_CONTRACTOR_MAX, WORK_KIND_LABELS } from '../../shared/works.ts'
 
-export type DamageField = 'title' | 'noticedOn' | 'reportedBy' | 'description' | 'doneOn'
+export type DamageField = 'title' | 'noticedOn' | 'reportedBy' | 'contractor' | 'description' | 'doneOn'
 export type DamageForm = {
   // Meldung (#893) oder Schaden (`null`)
   kind: DamageKind | null
   title: string
   noticedOn: string
   reportedBy: string
+  contractor: string
   // '' das ganze Haus, `unit:<Wohnung>`, `equipment:<Gerät>` (wie bei der Arbeit)
   place: string
   tenancyId: string
@@ -36,6 +37,7 @@ export type DamageBody = {
   title: string
   noticedOn: string
   reportedBy: string | null
+  contractor: string | null
   unitId: string | null
   equipmentId: string | null
   tenancyId: string | null
@@ -65,7 +67,7 @@ export const placeOfDamage = (d: Pick<Damage, 'unitId' | 'equipmentId'>): string
 
 export function damageFormOf(damage: Damage | null, today: string, place = '', equipment: readonly Pick<Equipment, 'id' | 'unitId'>[] = [], tenancies: readonly PlaceTenancy[] = [], kind: DamageKind | null = null): DamageForm {
   if (!damage) {
-    const blank: DamageForm = { kind, title: '', noticedOn: today, reportedBy: '', place: '', tenancyId: '', description: '', cause: 'unknown', insurance: '', status: 'open', doneOn: '' }
+    const blank: DamageForm = { kind, title: '', noticedOn: today, reportedBy: '', contractor: '', place: '', tenancyId: '', description: '', cause: 'unknown', insurance: '', status: 'open', doneOn: '' }
     return place === '' ? blank : withDamagePlace(blank, place, equipment, tenancies)
   }
   return {
@@ -73,6 +75,7 @@ export function damageFormOf(damage: Damage | null, today: string, place = '', e
     title: damage.title,
     noticedOn: damage.noticedOn,
     reportedBy: damage.reportedBy ?? '',
+    contractor: damage.contractor ?? '',
     place: placeOfDamage(damage),
     tenancyId: damage.tenancyId ?? '',
     description: damage.description ?? '',
@@ -172,6 +175,7 @@ export function damageBody(form: DamageForm, today: string): Checked<DamageBody,
   if (!isFullDay(form.noticedOn)) problems.push({ field: 'noticedOn', short: 'Tag fehlt', text: request ? 'Meldung: Wählen Sie im Kalender, wann gemeldet wurde.' : 'Schaden: Wählen Sie im Kalender, wann er bemerkt oder gemeldet wurde.' })
   else if (form.noticedOn > today) problems.push({ field: 'noticedOn', short: 'In der Zukunft', text: `${noun}: Der Tag liegt in der Zukunft.` })
   const reportedBy = textOf(form.reportedBy, DAMAGE_REPORTED_BY_MAX, 'reportedBy', '„Gemeldet von“', problems, noun)
+  const contractor = textOf(form.contractor, WORK_CONTRACTOR_MAX, 'contractor', '„Beauftragt“', problems, noun)
   const description = textOf(form.description, DAMAGE_DESCRIPTION_MAX, 'description', 'Die Beschreibung', problems, noun)
   let doneOn: string | null = null
   if (form.status === 'done' && form.doneOn !== '') {
@@ -190,6 +194,7 @@ export function damageBody(form: DamageForm, today: string): Checked<DamageBody,
       title,
       noticedOn: form.noticedOn,
       reportedBy,
+      contractor,
       unitId: where === 'unit' && id ? id : null,
       equipmentId: where === 'equipment' && id ? id : null,
       tenancyId: form.tenancyId === '' ? null : form.tenancyId,
@@ -204,7 +209,7 @@ export function damageBody(form: DamageForm, today: string): Checked<DamageBody,
 }
 
 export const DAMAGE_STALE_FIELDS = {
-  kind: 'Art', title: 'Titel', noticedOn: 'Bemerkt am', reportedBy: 'Gemeldet von', unitId: 'Wo', equipmentId: 'Wo', tenancyId: 'Mietverhältnis',
+  kind: 'Art', title: 'Titel', noticedOn: 'Bemerkt am', reportedBy: 'Gemeldet von', contractor: 'Beauftragt', unitId: 'Wo', equipmentId: 'Wo', tenancyId: 'Mietverhältnis',
   description: 'Beschreibung', cause: 'Ursache', insurance: 'Versicherung', status: 'Stand', doneOn: 'Erledigt am',
 } as const
 // Bei einer Meldung (#893) heißen Titel und Tag im Fenster anders.

@@ -1,12 +1,12 @@
 // Reiter der Seite „Ausstattung & Wartung“ (#801, Entwurf 2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 9)
-// ohne React: „Anstehend“, „Geräte“, „Erledigt & Schäden“. Die früheren fünf Reiter (Ausstattung, Prüfungen, Arbeiten,
+// ohne React: „Anstehend“, „Geräte“, „Erledigt & Schäden“, „Dienstleister“ (#901). Die früheren fünf Reiter (Ausstattung, Prüfungen, Arbeiten,
 // Schäden, Kosten je Wohnung) leiten weiter; „Kosten je Wohnung“ ist seit #1128 ein Bericht der Seite „Berichte“.
 import type { DamageRow } from './damageForm'
 import { PAGE_VIEWS, type NavTarget } from './nav'
 import type { DutyGroup, DutyGroupKey } from './dutyView'
 import type { WorkRow } from './workForm'
 
-export const MAINTENANCE_TABS = ['anstehend', 'geraete', 'erledigt'] as const
+export const MAINTENANCE_TABS = ['anstehend', 'geraete', 'erledigt', 'dienstleister'] as const
 export type MaintenanceTab = typeof MAINTENANCE_TABS[number]
 // Die Beschriftungen stehen in nav.ts (PAGE_VIEWS), weil ein Sprung `wartung:geraete` dort geprüft wird (#991).
 export const MAINTENANCE_TAB_LABELS: Readonly<Record<MaintenanceTab, string>> = PAGE_VIEWS.wartung
