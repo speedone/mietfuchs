@@ -7,7 +7,9 @@ import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignView'
 import { startPrint, type PrintOutput } from '../printJob'
+import type { FreeLetterContent } from '../../../shared/types.ts'
 import type { ClaimLetter } from '../claimLetter'
+import { letterParagraphs } from '../freeLetter'
 import type { RentReminderLetter, RentStatementLetter } from '../rentLetter'
 import type { StandingTable, TenancyStanding } from '../tenancyStanding'
 import { softBreak } from '../softBreak'
@@ -21,6 +23,8 @@ import Table from './Table'
 export type RentLetterView = { kind: 'statement'; letter: RentStatementLetter } | { kind: 'reminder'; letter: RentReminderLetter } | { kind: 'claims'; letter: ClaimLetter }
 // `standing` (#1140): der Stand des Mietverhältnisses (tenancyStanding.ts), ein Blatt ohne Anrede, Gruß und Unterschrift.
   | { kind: 'standing'; letter: TenancyStanding }
+// `free` (#1226): ein freier Brief (freeLetter.ts), nur Text.
+  | { kind: 'free'; letter: FreeLetterContent }
 
 function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
   return (
@@ -85,6 +89,7 @@ function StatementSummary({ letter: v }: { letter: RentStatementLetter }) {
 function ReminderBody({ letter: v }: { letter: RentReminderLetter }) {
   return (
     <>
+      {v.lead !== null && <p>{softBreak(v.lead)}</p>}
       <p>{v.intro}</p>
       <div className="rent-letter-table">
         <Table aria-label="Offene Monate">
@@ -110,6 +115,7 @@ function ReminderBody({ letter: v }: { letter: RentReminderLetter }) {
 function ClaimsBody({ letter: v }: { letter: ClaimLetter }) {
   return (
     <>
+      {v.lead !== null && <p>{softBreak(v.lead)}</p>}
       <p>{v.intro}</p>
       <div className="rent-letter-table">
         <Table aria-label="Offene Forderungen">
@@ -164,9 +170,24 @@ function StandingBody({ letter: v }: { letter: TenancyStanding }) {
   )
 }
 
+// Der letzte Absatz bleibt beim Gruß, solange er kurz ist; ein langer darf über die Seite laufen.
+function FreeBody({ letter: v }: { letter: FreeLetterContent }) {
+  const paragraphs = letterParagraphs(v.body)
+  const last = paragraphs.length > 1 && (paragraphs.at(-1) ?? '').length <= 600 ? paragraphs.pop() : undefined
+  return (
+    <>
+      {v.subject && <p className="letter-subject">{softBreak(v.subject)}</p>}
+      <p>{softBreak(v.salutation)}</p>
+      {paragraphs.map((p, k) => <p key={k}>{softBreak(p)}</p>)}
+      <LetterClose greeting={v.greeting} signature={v.signature}>{last !== undefined && <p>{softBreak(last)}</p>}</LetterClose>
+    </>
+  )
+}
+
 // Betreff bis Unterschrift; dieselbe Fassung zeigt das Druckfenster als Vorschau.
 export function RentLetterBody({ view }: { view: RentLetterView }) {
   if (view.kind === 'standing') return <StandingBody letter={view.letter} />
+  if (view.kind === 'free') return <FreeBody letter={view.letter} />
   const v = view.letter
   return (
     <>
@@ -176,7 +197,7 @@ export function RentLetterBody({ view }: { view: RentLetterView }) {
       {/* Der Schluss bleibt im Druck zusammen (letter.css): Passt er nicht mehr auf die Seite, wechselt er als Ganzes,
           beim Auszug also die Summen samt Gruß und Unterschrift; nie stehen Gruß oder Unterschrift allein. */}
       <LetterClose greeting={v.greeting} signature={v.signature}>
-        {view.kind === 'statement' ? <StatementSummary letter={view.letter} /> : <p>{view.letter.closing}</p>}
+        {view.kind === 'statement' ? <StatementSummary letter={view.letter} /> : view.letter.closing !== null && <p>{softBreak(view.letter.closing)}</p>}
       </LetterClose>
     </>
   )

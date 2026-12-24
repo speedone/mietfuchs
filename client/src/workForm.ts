@@ -61,13 +61,13 @@ export const workKindLabel = (kind: WorkKind): string => WORK_KIND_LABELS[kind] 
 
 // Vorbelegt aus der Zeile, an der „Arbeit anlegen“ bzw. „Erledigt eintragen“ gewählt wurde: Gerät (und Pflicht),
 // alle Geräte einer Art samt Auswahl, Wohnung oder Haus.
-export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; damageDone?: true; dutyEquipmentIds?: readonly string[]; done?: true }
+export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; contractor?: string; damageDone?: true; dutyEquipmentIds?: readonly string[]; done?: true }
 export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}, equipment: readonly Pick<Equipment, 'id' | 'kind'>[] = []): WorkForm {
   if (!work) {
     const kind: WorkKind | '' = preset.kind ?? (preset.dutyKey ? 'inspection' : '')
     return {
       kind, doneOn: today, place: preset.place ?? '', dutyKey: preset.dutyKey ?? '', dutyEquipmentIds: [...(preset.dutyEquipmentIds ?? [])],
-      contractor: '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', damageDone: preset.damageDone === true && preset.damageId !== undefined, costItemIds: [],
+      contractor: preset.contractor ?? '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', damageDone: preset.damageDone === true && preset.damageId !== undefined, costItemIds: [],
     }
   }
   const firstKind = work.dutyEquipmentIds.length > 0 ? equipment.find((e) => work.dutyEquipmentIds.includes(e.id))?.kind : undefined
@@ -261,6 +261,13 @@ export const WORK_STALE_FIELDS = {
 // ---------- Liste ----------
 
 export type WorkRow = { work: WorkEntry; date: string; kind: string; where: string; what: string; costCents: number; costCount: number }
+// Wer eine Arbeit ausgeführt hat: der eingetragene Name, sonst die Rechnungssteller der verknüpften Positionen (so sagt es das
+// Fenster), jeder einmal.
+export function workContractors(w: Pick<WorkEntry, 'contractor' | 'costItemIds'>, costs: readonly { id: string; vendor?: string | null }[]): string[] {
+  if (w.contractor?.trim()) return [w.contractor.trim()]
+  const linked = new Map(costs.map((c) => [c.id, c.vendor?.trim() ?? '']))
+  return [...new Set(w.costItemIds.map((id) => linked.get(id) ?? '').filter((v) => v !== ''))]
+}
 export function workRows(
   works: readonly WorkEntry[],
   units: readonly Pick<Unit, 'id' | 'name'>[],
@@ -270,13 +277,6 @@ export function workRows(
   const unitName = new Map(units.map((u) => [u.id, u.name]))
   const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
   const amount = new Map(costs.map((c) => [c.id, c.amountCents]))
-  const vendor = new Map(costs.map((c) => [c.id, c.vendor?.trim() ?? '']))
-  // Ohne eingetragenen Ausführenden gilt der Rechnungssteller der verknüpften Positionen (so sagt es das Fenster).
-  const byWhom = (w: WorkEntry): string | null => {
-    if (w.contractor) return w.contractor
-    const names = [...new Set(w.costItemIds.map((id) => vendor.get(id) ?? '').filter((v) => v !== ''))]
-    return names.length > 0 ? names.join(', ') : null
-  }
   // Die jüngste zuerst; am selben Tag nach Kennung, damit die Reihenfolge fest ist.
   return works
     .slice()
@@ -287,7 +287,7 @@ export function workRows(
       const where = w.equipmentId ? `${eqLabel.get(w.equipmentId) ?? 'Gerät'}${w.unitId ? `, ${unit}` : ''}`
         : first ? `${eqLabel.get(first) ?? 'Gerät'}, ${w.dutyEquipmentIds.length} Geräte` : unit
       const duty = w.dutyKey ? DUTY_SPECS[w.dutyKey as DutyKey]?.title : undefined
-      const who = byWhom(w)
+      const who = workContractors(w, costs).join(', ')
       const what = [w.description, duty ? `erledigt: ${duty}` : null, who ? `von ${who}` : null, w.byCommunity ? 'durch die Gemeinschaft' : null].filter(Boolean).join(' · ')
       return {
         work: w,

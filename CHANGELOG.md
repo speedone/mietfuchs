@@ -8,6 +8,30 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Dienstleister: Der neue Reiter „Dienstleister“ auf „Ausstattung & Wartung“ hält Handwerker, Wartungsfirmen und Hausmeister für
+  alle Objekte fest, mit Gewerk, Ansprechpartner, Telefon, Notdienst, E-Mail, Anschrift, Ihrer Kundennummer und Notiz; nur der Name
+  ist Pflicht. Schon erfasste Handwerker und Rechnungssteller übernehmen Sie mit einem Klick. An Arbeit, Schaden und Meldung
+  schlägt Mietfuchs die Namen vor und zeigt Telefon und Notdienst gleich darunter, die Eingabe bleibt frei. An Schaden und
+  Meldung ist das Feld „Beauftragt“ neu ([#901](https://github.com/speedone/mietfuchs/issues/901)).
+- Brief an einen Dienstleister, etwa eine Reklamation: „Brief schreiben …“ steht an jedem Dienstleister und an der Arbeit. Ihre
+  Kundennummer steht im Kopf; aus einer Arbeit heraus setzt Mietfuchs Art, Tag, Ort, Beschreibung und die Nummer der verknüpften
+  E-Rechnung ein, aber nichts über den Mieter. Der Brief liegt auf Wunsch an der Arbeit in den Unterlagen
+  ([#1228](https://github.com/speedone/mietfuchs/issues/1228)).
+- Freie Briefe an einen Mieter: „Brief schreiben …“ steht am Mietverhältnis unter „Mehr“ und in seiner Akte. Betreff und Text
+  sind frei, Briefkopf, Anschrift und Anrede setzt Mietfuchs ein, auch nach dem Auszug, mit Platzhaltern für Name, Wohnung,
+  Objekt und Datum und mit Vorschau. Eigene Briefe speichern Sie als Vorlage. Der gedruckte Brief liegt auf Wunsch in den
+  Unterlagen des Mieters und lässt sich dort wieder öffnen und drucken
+  ([#1226](https://github.com/speedone/mietfuchs/issues/1226)).
+- „Brief an mehrere Mieter …“ unter „Stammdaten“, Reiter „Mietverhältnisse“: Empfänger ankreuzen oder das ganze Objekt wählen,
+  jeder Mieter bekommt einen eigenen Brief mit seiner Anschrift und Anrede, im Programmfenster je Mieter eine PDF. Wem eine
+  Angabe fehlt, steht vor dem Druck da ([#1227](https://github.com/speedone/mietfuchs/issues/1227)).
+- Eigene Texte für Zahlungserinnerungen und das Schreiben zur Forderung: Betreff, Anrede, ein Absatz am Anfang, Verwendungszweck,
+  Schluss und Gruß lassen sich frei formulieren, mit Platzhaltern für Mieter, Wohnung, Objekt, Forderung, Betrag, Zahlungsziel und
+  Datum und mit Vorschau. Die Vorlage für alle Objekte steht in den Einstellungen unter „Vorlagen für Schreiben“, eine für ein
+  Objekt oder nur für einen Druck im Druckfenster unter „Texte des Schreibens ändern“. Tabelle, Beträge, Zahlungsziel und
+  Bankverbindung bleiben fest; Text und QR-Code nennen denselben Verwendungszweck. Ohne eigene Texte druckt jedes Schreiben wie bisher,
+  mit einer Ausnahme: Endet die Anrede auf „!“, „.“ oder „?“, beginnt der Text danach groß, auch bei einer eigenen Anrede am
+  Mietverhältnis wie „Hallo Erika!“ ([#1225](https://github.com/speedone/mietfuchs/issues/1225)).
 - Termin zu einer Meldung oder einem Schaden: „Termin anlegen“ im Menü und im Fenster belegt Titel und Ort vor. Die Meldung nennt
   ihre Termine, der Termin nennt die Meldung, und von beiden Seiten führt ein Klick zur anderen; auch ein vorhandener
   Termin lässt sich zuordnen, und „Erledigt & Schäden“ zeigt den offenen Termin an der Zeile. Haken Sie den Termin ab,

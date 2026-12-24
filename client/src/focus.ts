@@ -51,6 +51,8 @@ export type JumpTarget =
   | { kind: 'rentIncrease'; tenancyId: string; increaseId?: string; back?: { comparison: string; roundId?: string } }
   // Das Seitenfenster „Ratenvereinbarung“ eines Mietverhältnisses (#1036), aus einer Rate in „Demnächst fällig“.
   | { kind: 'installments'; tenancyId: string }
+  // Das Seitenfenster „Brief schreiben“ eines Mietverhältnisses (#1226), aus der Akte.
+  | { kind: 'letter'; tenancyId: string }
   // Eine Prüfung (Kennung `Gerät:Pflicht`) oder ein eigener Termin auf „Ausstattung & Wartung“ (#801, PR 4), aus
   // „Demnächst fällig“; die Seite wechselt in den Reiter „Anstehend“.
   | { kind: 'duty'; id: string }
@@ -73,6 +75,8 @@ export type JumpTarget =
   // hervorgehoben wie vom bezahlten Monat) und ein Gerät auf „Ausstattung & Wartung“ (Reiter „Geräte“, sein Fenster)
   | { kind: 'payment'; id: string }
   | { kind: 'equipment'; id: string }
+  // Ein Dienstleister (#901) mit seinem Fenster, Reiter „Dienstleister“
+  | { kind: 'contractor'; id: string }
   // Ein Fenster zum Ansehen auf der Zielseite (#1099), wie es ihr eigener Knopf öffnet
   | { kind: 'drawer'; drawer: DrawerId }
   // „Zahlung erfassen“ an einer fälligen Rate der Ratenvereinbarung (#1094): das Formular „Zahlung anlegen“ des Mietkontos,
@@ -84,7 +88,8 @@ export type JumpTarget =
   | { kind: 'newClaim'; start: ClaimStart }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
-export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t && t.kind !== 'payment' && t.kind !== 'equipment' && t.kind !== 'heatingObjections' && t.kind !== 'heatingDispatch'
+export const isSubject = (t: JumpTarget): t is NoticeSubject =>
+  'id' in t && t.kind !== 'payment' && t.kind !== 'equipment' && t.kind !== 'contractor' && t.kind !== 'heatingObjections' && t.kind !== 'heatingDispatch'
 
 export type FocusProps = { focus?: JumpTarget | null; onFocusDone?: () => void }
 

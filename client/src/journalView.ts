@@ -6,6 +6,7 @@ import { fmtDate, fmtEuro } from './api'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, KEY_LABELS, METER_TYPE_LABELS, PROPERTY_KIND_LABELS } from './types'
 import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, RENT_DUE_LABELS } from './tenancyModel'
 import { PAYMENT_KIND_LABELS } from './paymentForm'
+import { DEMAND_LETTER_KINDS, DEMAND_LETTER_SETS } from '../../shared/demandLetterTexts.ts'
 import { STORED_CLAIM_KIND_LABELS } from './tenantClaimForm'
 import { monthLabel } from './monthText'
 import { DEPOSIT_KIND_LABELS, DEPOSIT_PURPOSE_LABELS } from './depositForm'
@@ -61,6 +62,8 @@ export type JournalChange = {
 export type JournalDetail = JournalGroup & { changes: JournalChange[] }
 
 // Was eine Tabelle für den Vermieter ist.
+const DEMAND_KIND_LABELS = Object.fromEntries(DEMAND_LETTER_KINDS.map((k) => [k.id, k.label]))
+const DEMAND_BLOCK_LABELS = Object.fromEntries(DEMAND_LETTER_SETS.rentReminder.blocks.map((b) => [b.id, b.label]))
 const TABLE_LABELS: Record<string, string> = {
   properties: 'Objekt',
   units: 'Wohnung',
@@ -146,6 +149,8 @@ const TABLE_LABELS: Record<string, string> = {
   property_letter_dates: 'Termine des Anschreibens (Objekt)',
   rent_letter_texts: 'Text des Schreibens zur Mieterhöhung',
   property_rent_letter_texts: 'Text des Schreibens zur Mieterhöhung (Objekt)',
+  demand_letter_texts: 'Text der Zahlungserinnerung oder des Schreibens zur Forderung',
+  property_demand_letter_texts: 'Text der Zahlungserinnerung oder des Schreibens zur Forderung (Objekt)',
   tenancy_letter_texts: 'Text des Anschreibens (Mieter)',
   tenancy_letter_adjustments: 'Anpassung im Anschreiben',
   period_changes: 'Wechsel des Abrechnungszeitraums',
@@ -154,6 +159,9 @@ const TABLE_LABELS: Record<string, string> = {
   equipment_duty_settings: 'Einstellung einer Prüfung',
   custom_reminders: 'Eigener Termin',
   report_views: 'Gespeicherte Ansicht',
+  free_letter_templates: 'Briefvorlage',
+  contractors: 'Dienstleister',
+  filed_letters: 'Abgelegter Brief',
   works: 'Erledigte Arbeit',
   work_equipment: 'Gerät einer Arbeit',
   // Durchsicht S2: bisher ohne Namen (Wächter in journalView.test.ts).
@@ -197,6 +205,16 @@ const FIELD_LABELS: Record<string, string> = {
   feature: 'Merkmal',
   // #988: Ratenvereinbarung, wie im Fenster
   subject: 'Gegenstand',
+  audience: 'Für wen',
+  salutation: 'Anrede',
+  body: 'Text',
+  greeting: 'Gruß',
+  document_id: 'Dokument',
+  trade: 'Gewerk',
+  emergency_phone: 'Notdienst',
+  contact_person: 'Ansprechpartner',
+  customer_number: 'Kundennummer',
+  content: 'Inhalt',
   designation: 'Abrechnung oder Forderung',
   agreed_on: 'Vereinbart am',
   total_cents: 'Betrag',
@@ -562,6 +580,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   equipment_duty_settings: { duty_key: Object.fromEntries(Object.entries(DUTY_SPECS).map(([k, v]) => [k, v.title])) },
   works: { kind: asLabels(WORK_KIND_LABELS), duty_key: Object.fromEntries(Object.entries(DUTY_SPECS).map(([k, v]) => [k, v.title])) },
   // #801, PR 7: wie im Fenster „Schaden“.
+  free_letter_templates: { audience: { tenant: 'Mieter', contractor: 'Dienstleister' } },
   damages: { cause: asLabels(DAMAGE_CAUSE_LABELS), insurance: asLabels(DAMAGE_INSURANCE_LABELS), status: asLabels(DAMAGE_STATUS_LABELS), kind: { request: 'Meldung' } },
   payments: { kind: asLabels(PAYMENT_KIND_LABELS), designated_component: { baseRent: 'Grundmiete' } },
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
@@ -571,6 +590,8 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
     kind: { comparison: 'Vergleichsmiete', index: 'Indexmiete' },
     status: { draft: 'Entwurf', sent: 'versandt', agreed: 'zugestimmt', partial: 'teilweise zugestimmt', refused: 'abgelehnt', withdrawn: 'zurückgezogen' },
   },
+  demand_letter_texts: { kind: DEMAND_KIND_LABELS, block: DEMAND_BLOCK_LABELS },
+  property_demand_letter_texts: { kind: DEMAND_KIND_LABELS, block: DEMAND_BLOCK_LABELS },
   bank_accounts: { kind: { mixed: 'Mischkonto', rental: 'nur für die Vermietung' } },
   bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' }, answer_as: { rent: 'Miete', deposit: 'Kaution' } },
   properties: { kind: asLabels(PROPERTY_KIND_LABELS) },
@@ -622,8 +643,19 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
   cost_item_commercial_share: { mode: 'Vorwegabzug als' },
   custom_reminders: { damage_id: 'Zur Meldung oder zum Schaden' },
-  damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis', kind: 'Art' },
+  contractors: { name: 'Name' },
+  damages: { contractor: 'Beauftragt', title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis', kind: 'Art' },
+  free_letter_templates: { name: 'Name', subject: 'Betreff', body: 'Text' },
+  filed_letters: { content: 'Brief' },
   tenant_claims: { date: 'Tag der Forderung', reason: 'Grund', damage_id: 'Schaden', tenancy_id: 'Mietverhältnis' },
+}
+// Ein abgelegter Brief (#1226) in einer Zeile: sein Betreff, der Rest steht im Brief
+function filedLetterWords(value: unknown): string {
+  try {
+    const c: unknown = typeof value === 'string' ? JSON.parse(value) : value
+    if (c !== null && typeof c === 'object' && 'subject' in c && typeof c.subject === 'string') return `„${c.subject}“`
+  } catch { /* unlesbar */ }
+  return 'unlesbar'
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column
 
@@ -675,6 +707,7 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   if (typeof value === 'number' && column === 'year_percent_tenths') return `${(value / 10).toLocaleString('de-DE')} %`
   // Die Wiederholung eines eigenen Termins wie in seinem Fenster (Durchsicht K2).
   if (typeof value === 'number' && column === 'repeat_months') return repeatOptions(String(value)).find((o) => o.value === String(value))?.label ?? String(value)
+  if (column === 'content' && table === 'filed_letters') return filedLetterWords(value)
   if (column === 'report' && table === 'report_views') return reportTitle(String(value))
   if (column === 'settings' && table === 'report_views' && typeof value === 'string') return settingsWords(value)
   if (column === 'e_invoice_notes' && typeof value === 'string') return notesText(value)

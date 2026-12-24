@@ -29,6 +29,8 @@ import TableTools, { groupedRows, type ListInfo, SortHeader } from '../component
 import { useTableView, type TableView } from '../useTableView'
 import { useConfirm, useToast } from '../components/feedback'
 import { NoticeBox } from '../components/Notice'
+import { isFiledLetter } from '../../../shared/freeLetter.ts'
+import FiledLetterDrawer from '../components/FiledLetterDrawer'
 import { documentDeleteQuestion, documentFileUrl, generatedTarget, lockText, type GeneratedTarget } from '../documentForm'
 import { claimsFolderIntro, claimRowView, claimsFolderText, claimsLedgerYear, claimsTotalText } from '../tenantClaimsView'
 import { SUPERSEDED_TEXT } from '../tenantClaimForm'
@@ -114,6 +116,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   }))
 
   // Sprung zu einem Dokument (#1060): erst wenn der Baum da ist; Verweise (Schaden im Ordner des Mieters) zählen nicht.
+  const [letter, setLetter] = useState<StoredDocument | null>(null)
   const [jumpedEntry, setJumpedEntry] = useState<{ id: string; seq: number } | null>(null)
   useEffect(() => {
     if (documentJump === null || input === null) return
@@ -325,7 +328,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                               onEdit={(e) => { const d = docById.get(e.id); if (d) setEditing(d) }}
                               onRead={(e) => { const d = docById.get(e.id); if (d) setReading(d) }}
                               onMove={setMoving}
-                              onOpenGenerated={onOpenGenerated}
+                              onOpenGenerated={onOpenGenerated} onOpenLetter={setLetter}
                               onAttach={(e, f) => void saving.run(() => attachPdf(e, f))}
                               onOpenItem={onOpenItem ? (e) => { const c = e.costItemId ? itemById.get(e.costItemId) : undefined; if (c) onOpenItem(c) } : undefined} />
                           )} />
@@ -346,6 +349,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
         <NoteReader key={reading.id} title={reading.title} subtitle={`Notiz vom ${fmtDate(reading.date)} · ${reading.subjectLabel}`} text={reading.text ?? ''}
           onEdit={() => { setEditing(reading); setReading(null) }} onClose={() => setReading(null)} />
       )}
+      {letter && <FiledLetterDrawer key={letter.id} doc={letter} onClose={() => setLetter(null)} />}
       {editing && (
         <DocumentDrawer key={editing.id} propertyId={editing.propertyId} subjects={[]} subject="p" doc={editing} today={today}
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload() }} onStale={() => void reload()}
@@ -544,7 +548,7 @@ function FolderPanel({ node, path, jump, lockOf, wait, onSelect, onAdd, onPacks,
 
 const ENTRY_NOUN = { one: 'Unterlage', many: 'Unterlagen', none: 'Keine Unterlage' }
 
-function EntryRows({ view, today, busy, docs, highlighted = null, onEdit, onRead, onMove, onOpenItem, onOpenGenerated, onAttach }: {
+function EntryRows({ view, today, busy, docs, highlighted = null, onEdit, onRead, onMove, onOpenItem, onOpenGenerated, onOpenLetter, onAttach }: {
   view: TableView<Hit>
   // Die Zeile eines Sprungs aus der Suche, kurz hervorgehoben (#1060)
   highlighted?: string | null
@@ -554,6 +558,7 @@ function EntryRows({ view, today, busy, docs, highlighted = null, onEdit, onRead
   onRead: (e: ArchiveEntry) => void
   onMove: (e: ArchiveEntry) => void
   onOpenItem?: (e: ArchiveEntry) => void
+  onOpenLetter: (doc: StoredDocument) => void
   onOpenGenerated?: (target: GeneratedTarget) => void
   onAttach: (e: ArchiveEntry, file: File) => void
   docs: ReadonlyMap<string, StoredDocument>
@@ -589,8 +594,9 @@ function EntryRows({ view, today, busy, docs, highlighted = null, onEdit, onRead
               <td data-label="Betrag" className="num">{e.amountCents !== null ? fmtEuro(e.amountCents) : ''}</td>
               <td>
                 <span className="row flex-wrap gap-1">
+                  {doc && isFiledLetter(doc) && <button type="button" className="btn small secondary" onClick={() => onOpenLetter(doc)}>Brief öffnen<span className="sr-only">{`: ${e.title}`}</span></button>}
                   {generated && onOpenGenerated && <button type="button" className="btn small secondary" onClick={() => onOpenGenerated(generated)}>Druckansicht<span className="sr-only">{`: ${e.title}`}</span></button>}
-                  {generated && (
+                  {(generated || (doc && isFiledLetter(doc) && doc.file === null)) && (
                     <label className="btn small ghost">
                       PDF dazulegen …<span className="sr-only">{` an ${e.title}`}</span>
                       <input type="file" accept="application/pdf,.pdf" className="sr-only" disabled={busy}

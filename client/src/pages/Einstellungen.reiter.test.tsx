@@ -99,17 +99,17 @@ test('Der Satz „im Verlauf“ wechselt in den Reiter', async () => {
 
 // Spec #991, Abschnitt 3: eine Liste „Vorlagen für Schreiben“ statt vier Karten, je mit Stand und „Bearbeiten“; die
 // Erklärung steht im Fenster, nicht davor auf der Seite.
-test('Vorlagen für Schreiben: eine Karte mit vier Zeilen, die Erklärung im Fenster', async () => {
+test('Vorlagen für Schreiben: eine Karte mit einer Zeile je Schreiben, die Erklärung im Fenster', async () => {
   open()
   const heading = await screen.findByRole('heading', { name: 'Vorlagen für Schreiben' }, SLOW)
   const card = heading.closest('section')
   if (!(card instanceof HTMLElement)) throw new Error('Karte fehlt')
   const rows = await waitFor(() => {
     const items = [...card.querySelectorAll('li')]
-    expect(items).toHaveLength(4)
+    expect(items).toHaveLength(8)
     return items
   }, SLOW)
-  expect(rows.map((r) => r.querySelector('strong')?.textContent)).toEqual(['Anschreiben zur Abrechnung', 'Schreiben zur Mieterhöhung bis zur Vergleichsmiete', 'Schreiben zur Mieterhöhung bei Indexmiete', 'Logo und Briefpapier'])
+  expect(rows.map((r) => r.querySelector('strong')?.textContent)).toEqual(['Anschreiben zur Abrechnung', 'Schreiben zur Mieterhöhung bis zur Vergleichsmiete', 'Schreiben zur Mieterhöhung bei Indexmiete', 'Zahlungserinnerung zur Miete', 'Zahlungserinnerung zur Nachzahlung', 'Schreiben zur Forderung', 'Zahlungserinnerung zur Forderung', 'Logo und Briefpapier'])
   expect(screen.queryByRole('heading', { name: 'Anschreiben zur Abrechnung' })).toBeNull()
   expect(card.textContent).not.toMatch(/Jede Abrechnung beginnt mit einem Brief/)
   const edit = await screen.findByRole('button', { name: '✎ Bearbeiten: Anschreiben zur Abrechnung' }, SLOW)

@@ -23,6 +23,7 @@ import { claimCaseOfDamage, claimOffer, claimStart } from '../claimStart'
 import AttachedDocuments from './AttachedDocuments'
 import { CardHeader } from './Card'
 import ClaimOfferBlock, { type ClaimWay } from './ClaimOfferBlock'
+import ContractorField from './ContractorField'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
@@ -216,6 +217,8 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
             </Field>
           )}
         </div>
+        <ContractorField label="Beauftragt" {...errors.field('contractor')} hint="Wer sich darum kümmert. Steht bei „Arbeit anlegen“ gleich unter „Ausgeführt von“."
+          value={form.contractor} onChange={(contractor) => setForm({ ...form, contractor })} />
         <p className="muted m-0">{request ? REQUEST_MONEY_HINT : DAMAGE_MONEY_HINT}</p>
         {damage && onNewReminder && (reminders.length > 0 || !isDamageClosed(form.status)) && (
           <section aria-label="Termine" className="field-group">

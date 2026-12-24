@@ -30,12 +30,30 @@ test('der eingebettete Stand entspricht den Dateien auf der Platte', async () =>
   assert.deepEqual(embedded, fromDisk, 'eingebettet und auf der Platte müssen dasselbe sein')
 })
 
+// Nummer und Zeitpunkt müssen zur Reihenfolge passen, auch nach dem Umnummerieren. `applyMigrations` erkennt fehlende Schritte an
+// der Prüfsumme und nicht am Zeitpunkt; Drizzles eigener Migrator aber überspränge einen Schritt mit älterem Zeitpunkt still.
+type JournalEntry = { idx: number; tag: string; when: number }
+const orderProblems = (entries: readonly JournalEntry[]): string[] => entries.flatMap((e, i) => {
+  const before = entries[i - 1]
+  return [
+    ...(e.idx === i && e.tag.startsWith(`${String(i).padStart(4, '0')}_`) ? [] : [`${e.tag}: Nummer oder idx passt nicht zum Platz ${i}`]),
+    ...(before && e.when <= before.when ? [`${e.tag}: when liegt nicht nach dem von ${before.tag}`] : []),
+  ]
+})
+
+test('die Prüfung der Reihenfolge meldet ältere und gleiche Zeitpunkte, Lücken und doppelte Nummern', () => {
+  const at = (idx: number, tag: string, when: number): JournalEntry => ({ idx, tag, when })
+  assert.deepEqual(orderProblems([at(0, '0000_a', 5), at(1, '0001_b', 6)]), [])
+  for (const when of [4, 5]) assert.deepEqual(orderProblems([at(0, '0000_a', 5), at(1, '0001_b', when)]), ['0001_b: when liegt nicht nach dem von 0000_a'])
+  assert.equal(orderProblems([at(0, '0000_a', 5), at(2, '0002_b', 6)]).length, 1)
+  assert.equal(orderProblems([at(0, '0000_a', 5), at(1, '0000_b', 6)]).length, 1)
+})
+
 test('jede Migration im Journal hat ihre Datei, und die Reihenfolge stimmt', async () => {
   const journal = JSON.parse(fs.readFileSync(path.join(migrationsDir, 'meta', '_journal.json'), 'utf8'))
   const migrations = await loadMigrations()
   assert.equal(migrations.length, journal.entries.length)
-  const zeiten = migrations.map((m) => m.folderMillis)
-  assert.deepEqual(zeiten, [...zeiten].sort((a, b) => a - b), 'aufsteigend nach Zeitpunkt')
+  assert.deepEqual(orderProblems(journal.entries), [])
   for (const m of migrations) {
     assert.ok(fs.existsSync(path.join(migrationsDir, `${m.tag}.sql`)), `Datei zu ${m.tag}`)
     assert.ok(m.statements.length > 0, `${m.tag} enthält Anweisungen`)
@@ -388,6 +406,12 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0173_termin_meldung': '44d72542119df5b4d88cb93bf3a5fea51b9dce0dbfdea07ba3b347e2c6002974',
   // #1148: Kaufpreis, Kaufnebenkosten und Kaufpreis des vermieteten Teils am Objekt
   '0174_kaufpreis': '03e063de59fa6ff77e0eabe22b635b1ce2c69cb0cca79432578ab5d8a2a66568',
+  // Eigene Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225): zwei eigene Tabellen.
+  '0175_eigene_texte': '1a50c47ceb9e46a456c97748603ced6924bd11543dd87ef297ef64ee1bd993d4',
+  // Freie Briefe (#1226): Vorlagen und abgelegte Briefe, zwei eigene Tabellen.
+  '0176_freie_briefe': 'f872b2de43cdc69a7f1daa2fb8668c03a4c054b16b307b5b0ea2ec141b4360d3',
+  // Dienstleister (#901): eigene Tabelle und die Spalte „Beauftragt“ am Schaden.
+  '0177_dienstleister': 'a4309e49d91ad98e9eb29662e47067687e151f6bd30da28d80445eda21e37dd1',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

@@ -1226,6 +1226,27 @@
       "when": 1798087909648,
       "tag": "0174_kaufpreis",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "6",
+      "when": 1798089652167,
+      "tag": "0175_eigene_texte",
+      "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "6",
+      "when": 1798089652168,
+      "tag": "0176_freie_briefe",
+      "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "6",
+      "when": 1798089652169,
+      "tag": "0177_dienstleister",
+      "breakpoints": true
     }
   ]
 }

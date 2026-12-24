@@ -15,7 +15,7 @@ const tenancies = [{ id: 't1', unitId: 'u1', tenantName: 'Erika Muster', start: 
 const equipment: Equipment[] = [{ id: 'th', propertyId: 'p1', unitId: 'u1', kind: 'heating', label: 'Gastherme', quantity: 1 }]
 const damage: Damage = {
   id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', noticedOn: '2026-11-02', reportedBy: 'Erika Muster',
-  title: 'Balkontür beschädigt', description: null, cause: 'tenant', insurance: 'claimed', status: 'commissioned', doneOn: null, kind: null,
+  title: 'Balkontür beschädigt', description: null, cause: 'tenant', insurance: 'claimed', status: 'commissioned', doneOn: null, kind: null, contractor: null,
 }
 const work: WorkEntry = {
   id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-20',
@@ -67,7 +67,7 @@ test('Liste mit Kosten der Arbeiten; Bearbeiten zeigt den gespeicherten Stand un
   expect(table.querySelector('tr[data-work="w1"]')).toBeTruthy()
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
-  for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) expect(s.selectedOptions[0]?.value).toBe(s.value)
+  for (const s of drawer.querySelectorAll('select')) expect(s.selectedOptions[0]?.value).toBe(s.value)
   expect((within(drawer).getByLabelText(/^Mietverhältnis/) as HTMLSelectElement).value).toBe('t1')
   expect((within(drawer).getByLabelText(/^Ursache/) as HTMLSelectElement).value).toBe('tenant')
   fireEvent.change(within(drawer).getByLabelText(/^Beschreibung/), { target: { value: 'Scheibe gesprungen' } })
@@ -146,7 +146,7 @@ test('Schaden am Haus mit Mietverhältnis als Verursacher: Wo bleibt „Haus“,
   const table = await openTab()
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Haustür beschädigt/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
-  for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) expect(s.selectedOptions[0]?.value).toBe(s.value)
+  for (const s of drawer.querySelectorAll('select')) expect(s.selectedOptions[0]?.value).toBe(s.value)
   const where = within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement
   expect(where.value).toBe('')
   expect((within(drawer).getByLabelText(/^Mietverhältnis/) as HTMLSelectElement).value).toBe('t1')

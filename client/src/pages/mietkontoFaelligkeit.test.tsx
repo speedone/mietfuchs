@@ -42,7 +42,7 @@ beforeEach(() => {
       '/api/payments': [],
       '/api/units': UNITS,
     }
-    const body = path.startsWith('/api/rentledger/') ? ledger : responses[path] ?? []
+    const body = path.startsWith('/api/rentledger/') ? ledger : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : responses[path] ?? []
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
 })

@@ -428,9 +428,9 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 174
-// Der letzte Schritt (0174, Kaufpreis am Objekt, #1148) legt drei Spalten an `properties` an.
-const undoLastStep = (db: { exec: (sql: string) => void }): void => db.exec(['purchase_price_cents', 'purchase_costs_cents', 'rented_purchase_price_cents'].map((c) => `ALTER TABLE properties DROP COLUMN ${c}`).join(';'))
+const LAST_STEP_INDEX = 177
+// Der letzte Schritt (0177, Dienstleister, #901) legt eine Tabelle und eine Spalte am Schaden an.
+const undoLastStep = (db: { exec: (sql: string) => void }): void => db.exec('DROP TABLE contractors; ALTER TABLE damages DROP COLUMN contractor')
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
   for (const kind of ['json', 'database'] as const) {
@@ -439,7 +439,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0174_kaufpreis).
+      // `undoLastStep` zurück (heute 0177_dienstleister).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()

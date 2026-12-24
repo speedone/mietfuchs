@@ -6,6 +6,8 @@ import { api, fmtDate } from '../api'
 import { documentDeleteQuestion, documentFileUrl, documentKindLabel, lockText, sortedDocuments, type SubjectOption } from '../documentForm'
 import { withProperty } from '../property'
 import type { StoredDocument } from '../../../shared/types.ts'
+import { isFiledLetter } from '../../../shared/freeLetter.ts'
+import FiledLetterDrawer from './FiledLetterDrawer'
 import DocumentDrawer from './DocumentDrawer'
 import { useConfirm, useToast } from './feedback'
 import Table from './Table'
@@ -23,6 +25,7 @@ export default function DocumentList({ docs, today, propertyId, subjects, onChan
 }) {
   const confirm = useConfirm()
   const toast = useToast()
+  const [letter, setLetter] = useState<StoredDocument | null>(null)
   const [editing, setEditing] = useState<StoredDocument | null>(null)
 
   // Gelöscht wird im Fenster „Dokument bearbeiten“ (#991); eine Ablehnung zeigt das Fenster
@@ -56,6 +59,7 @@ export default function DocumentList({ docs, today, propertyId, subjects, onChan
               </td>
               <td data-label="Bezug">{d.subjectLabel}{extra && <span className="muted">{` · ${extra}`}</span>}</td>
               <td>
+                {isFiledLetter(d) && <button type="button" className="btn small secondary" onClick={() => setLetter(d)}>Brief öffnen<span className="sr-only">{`: ${d.title}`}</span></button>}{' '}
                 <button className="btn small secondary" onClick={() => setEditing(d)}>✎ Bearbeiten<span className="sr-only">{`: ${d.title}`}</span></button>{' '}
                 {lock && <span><span aria-hidden="true">🔒 </span>{lock}</span>}
               </td>
@@ -64,6 +68,7 @@ export default function DocumentList({ docs, today, propertyId, subjects, onChan
         })}
       </tbody>
     </Table>
+    {letter && <FiledLetterDrawer key={letter.id} doc={letter} onClose={() => setLetter(null)} />}
     {editing && (
       <DocumentDrawer key={editing.id} propertyId={propertyId} subjects={subjects} subject="p" doc={editing} today={today}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged() }} onStale={onChanged}

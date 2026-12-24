@@ -340,6 +340,47 @@ Entwurf: [docs/superpowers/specs/2026-11-09-zahlungs-qr-design.md](../superpower
   EWR), sagt das Druckfenster je gewähltem Mieter (`paymentQrReason`), immer aus dem Anschreiben, nie aus den
   Einstellungen von heute.
 
+## Eigene Texte in Zahlungserinnerung und Schreiben zur Forderung (#1225)
+
+- **Vier Arten** (`DemandLetterKind`): Erinnerung zur Miete, zur Nachzahlung, zur Forderung und das Schreiben zur Forderung, je mit
+  eigenen Vorlagen in `demand_letter_texts` und `property_demand_letter_texts` (`GET`/`PUT /api/demand-letter-texts/:kind`,
+  `PUT /api/properties/:id/demand-letter-texts/:kind`). Texte nur für einen Druck bleiben im Fenster, wie das Schreiben selbst.
+- **Gemeinsamer Unterbau** mit der Mieterhöhung: [shared/letterTextSet.ts](../../shared/letterTextSet.ts) (Prüfung, Einsetzen, Ebenen),
+  [letterTextsForm.ts](../../client/src/letterTextsForm.ts), `LetterTextFields` und `LetterTextTemplateCard`.
+- **Die Einleitung ist ein eigener Absatz**, sie ersetzt den Satz mit dem Stand nicht: Der trägt bei der Nachzahlung Ergebnis,
+  Gezahltes und Gestundetes. Mit Einleitung oder nach einer Anrede mit Ausrufezeichen beginnt er groß (`afterIntro`).
+- **Verwendungszweck**: Ohne eigenen Text bleibt er unverändert. Mit eigenem steht im Satz nur, was der QR-Code fasst (`epcText`). Der
+  Kontoauszug erkennt nur die Form, die Mietfuchs selbst schreibt (`{Zweck}`); alles andere behandelt er wie eine gewöhnliche Zahlung,
+  und das steht am Feld (`note`). Gesperrt ist nur „Kaution“, weil daraus ein falscher Vorschlag würde. Gekürzt wird weiter nur der Grund der Forderung, jetzt so, dass auch
+  die eigenen Worte passen; reicht das nicht, hält eine Meldung den Druck an.
+
+## Freie Briefe (#1226)
+
+- **Ein Fenster für alle Empfänger** ([FreeLetterDrawer.tsx](../../client/src/components/FreeLetterDrawer.tsx)): Der Aufrufer reicht
+  fertige Empfänger (`LetterRecipient`, [freeLetter.ts](../../client/src/freeLetter.ts)) mit Briefkopf, Werten der Platzhalter und
+  fehlenden Angaben herein. Jeder Brief entsteht nur aus seinem Empfänger; so steht nie etwas über einen anderen darin.
+- **Vorlagen** (`free_letter_templates`) gelten für alle Objekte, getrennt nach Empfängerart; sie behalten die Platzhalter.
+- **Ablage**: ein Eintrag „von Mietfuchs“ in den Unterlagen (Zusatz `#brief` am Bezug, nicht im Steuer-ZIP) und dazu in `filed_letters` der
+  fertige Brief. Er geht mit dem Eintrag. Abgelegt wird vor dem Druck; scheitert das, wird nicht gedruckt. Derselbe Brief desselben
+  Tages bleibt ein Eintrag; mit gleichem Betreff und anderem Text fragt das Fenster, ob er ersetzt oder dazugelegt wird
+  (`SameLetterQuestion`). Der Rumpf von `POST /api/letters` darf 20 MB groß sein, für 500 Briefe zu 10.000 Zeichen. Im Browser gibt es keine PDF, die sich ablegen ließe, deshalb der Inhalt und nicht die Datei.
+- **Als Ausgangstext dient nur der Text mit Platzhaltern** (`texts`), der mit abgelegt wird. Der fertige Brief nennt schon einen Mieter;
+  eine Vorlage daraus trüge seinen Namen in jeden weiteren Brief. Zusätzlich warnt das Fenster, wenn der Name eines Mieters im Text
+  steht, der nicht Empfänger ist ([letterNames.ts](../../client/src/letterNames.ts)). Ein umgehängter Brief wird nicht mehr angeboten und auch
+  nicht ersetzt; ein Dienstleister gilt dabei nach seiner Kennung, nicht nach dem Namen.
+
+**An mehrere Mieter (#1227)**, [tenantLetters.ts](../../client/src/tenantLetters.ts): je Mietverhältnis ein Brief, nie einer für
+zwei. „Ganzes Objekt“ wählt die laufenden vor; eine Garage, ein Stellplatz oder Lager bleibt abgewählt, wenn ein laufender Mieter
+gleichen Namens im Objekt schon einen Brief bekommt. Zwei Wohnungen mit gleichem Namen bekommen beide Post: Ob es derselbe Mensch
+ist, weiß Mietfuchs nicht, und ein fehlender Brief wiegt schwerer als ein doppelter.
+
+**An einen Dienstleister (#1228)**, `contractorRecipient` in [freeLetter.ts](../../client/src/freeLetter.ts): dasselbe Fenster mit eigenen
+Platzhaltern und eigenen Vorlagen (`audience`). Kein Platzhalter nennt den Mieter, und unter „Womit beginnen?“ stehen nur Briefe an
+dieselbe Firma. Das entscheidet der Server (`listFiledLetters`) nach dem Empfänger, der am abgelegten Brief festgehalten ist
+(`addressee`), nie nach dem Bezug in den Unterlagen: Der verliert das Mietverhältnis, wenn es gelöscht wird. Ohne Empfänger wird nichts
+angeboten; die Beschreibung der Arbeit ist freier Text und geht nur hinein, wenn der Vermieter sie einsetzt. Abgelegt wird an der
+Arbeit, ohne sie am gewählten Objekt, denn ein Dokument gehört immer zu einem Objekt.
+
 ## IBAN (#279)
 
 Die Prüfung nach ISO 13616 steht einmal in [shared/iban.ts](../../shared/iban.ts). Geprüft wird nur

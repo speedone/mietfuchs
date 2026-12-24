@@ -11,11 +11,12 @@
 // **Leer**: Bei Betreff, Anrede und Gruß heißt ein leerer Text „die Ebene darüber“ (ein Brief ohne Betreff oder Gruß
 // wäre keiner); `parseRentLetterTexts` macht daraus `null`. Bei Einleitung und Schluss heißt leer „weglassen“, auch über
 // einer Vorlage, die einen Text hat.
+import { LETTER_LINE_MAX, LETTER_PARAGRAPH_MAX, mergeTexts, normalizeText, parseTexts, resolveText, textProblems, type LetterTextBlock, type LetterTextField, type LetterTextSet } from './letterTextSet.ts'
 import type { RentLetterBlock, RentLetterTexts } from './types.ts'
 
-export type RentLetterBlockInfo = { id: RentLetterBlock; label: string; when: string; multiline: boolean; max: number }
-export const RENT_LETTER_TEXT_MAX = 300
-export const RENT_LETTER_PARAGRAPH_MAX = 1500
+export type RentLetterBlockInfo = LetterTextBlock<RentLetterBlock>
+export const RENT_LETTER_TEXT_MAX = LETTER_LINE_MAX
+export const RENT_LETTER_PARAGRAPH_MAX = LETTER_PARAGRAPH_MAX
 
 // In der Reihenfolge, in der sie im Schreiben stehen.
 export const RENT_LETTER_BLOCKS: readonly RentLetterBlockInfo[] = [
@@ -32,7 +33,7 @@ export const rentBlockLabel = (b: RentLetterBlock): string => RENT_LETTER_BLOCKS
 export const RENT_LETTER_REQUIRED: readonly RentLetterBlock[] = ['subject', 'salutation', 'greeting']
 
 export type RentLetterField = 'Art' | 'Anrede' | 'Mieter' | 'Wohnung' | 'Objekt' | 'BisherigeMiete' | 'NeueMiete' | 'AbMonat' | 'Vermieter' | 'Datum'
-export type RentLetterFieldInfo = { id: RentLetterField; label: string; example: string }
+export type RentLetterFieldInfo = LetterTextField<RentLetterField, RentLetterBlock>
 // Die feste Liste der Platzhalter; alle Werte stehen in der eingefrorenen Grundlage. `example` füllt die Vorschau der Vorlage.
 export const RENT_LETTER_FIELDS: readonly RentLetterFieldInfo[] = [
   { id: 'Art', label: 'Art des Schreibens mit Vorschrift (der Betreff von Mietfuchs)', example: 'Mieterhöhungsverlangen nach § 558 BGB, Bitte um Zustimmung' },
@@ -46,8 +47,6 @@ export const RENT_LETTER_FIELDS: readonly RentLetterFieldInfo[] = [
   { id: 'Vermieter', label: 'Name des Vermieters', example: 'Max Vermieter' },
   { id: 'Datum', label: 'Datum des Schreibens', example: '15.12.2026' },
 ]
-const FIELD_IDS: readonly string[] = RENT_LETTER_FIELDS.map((f) => f.id)
-const isField = (x: string): x is RentLetterField => FIELD_IDS.includes(x)
 export const SAMPLE_RENT_LETTER_VALUES = Object.fromEntries(RENT_LETTER_FIELDS.map((f) => [f.id, f.example])) as Record<RentLetterField, string>
 
 // Die Vorgaben von Mietfuchs: `{Art}` ist der bisherige Betreff je Art, `{Anrede}` die bisherige Anrede.
@@ -59,64 +58,14 @@ export const DEFAULT_RENT_LETTER_TEXTS: Record<RentLetterBlock, string> = {
   greeting: 'Mit freundlichen Grüßen',
 }
 
-// Was an einem Text nicht stimmt, als ganze Sätze: zu lang, unbekannte Platzhalter, einzelne geschweifte Klammern. Ein
-// unbekannter Platzhalter wird nie still leer gedruckt; er ist eine Meldung am Feld und beim Speichern eine 400.
-export function rentTemplateProblems(block: RentLetterBlock, text: string): string[] {
-  const out: string[] = []
-  const max = RENT_LETTER_BLOCKS.find((b) => b.id === block)?.max ?? RENT_LETTER_TEXT_MAX
-  if (text.length > max) out.push(`Bitte fassen Sie den Text kürzer (höchstens ${max.toLocaleString('de-DE')} Zeichen).`)
-  for (const m of text.matchAll(/\{([^{}]*)\}/g)) {
-    const name = m[1] ?? ''
-    if (!isField(name)) out.push(`Den Platzhalter {${name}} gibt es nicht. Wählen Sie einen aus der Liste unter dem Feld.`)
-  }
-  if (/[{}]/.test(text.replace(/\{[^{}]*\}/g, ''))) out.push('Geschweifte Klammern stehen nur um einen Platzhalter, etwa {Mieter}.')
-  return [...new Set(out)]
+// Prüfung, Einsetzen und Ebenen wie bei jedem Schreiben mit eigenen Texten (letterTextSet.ts).
+export const RENT_LETTER_SET: LetterTextSet<RentLetterBlock, RentLetterField> = {
+  blocks: RENT_LETTER_BLOCKS, fields: RENT_LETTER_FIELDS, required: RENT_LETTER_REQUIRED, defaults: DEFAULT_RENT_LETTER_TEXTS,
 }
-
-// Setzt die Werte ein, in einem Durchgang (ein Wert wird nie noch einmal gelesen). Ein Platzhalter ohne Wert bleibt
-// stehen; ein leerer Wert nimmt das Leerzeichen davor mit, wie im Anschreiben.
-export function resolveRentTemplate(text: string, values: Partial<Record<RentLetterField, string>>): string {
-  return text
-    .replace(/( ?)\{([^{}]*)\}/g, (whole, space: string, name: string) => {
-      if (!isField(name)) return whole
-      const value = values[name]
-      if (value === undefined) return whole
-      return value === '' ? '' : `${space}${value}`
-    })
-    .trim()
-}
-
-// Die Ebenen übereinander; je Baustein gilt die oberste, die ihn führt.
-export function mergeRentLetterTexts(...layers: (RentLetterTexts | null | undefined)[]): Record<RentLetterBlock, string> {
-  const out = { ...DEFAULT_RENT_LETTER_TEXTS }
-  for (const layer of layers) {
-    if (!layer) continue
-    for (const b of RENT_LETTER_BLOCK_IDS) {
-      const t = layer[b]
-      if (typeof t === 'string') out[b] = t
-    }
-  }
-  return out
-}
-
-const normalized = (x: string): string => x.replace(/\r\n?/g, '\n').trim()
-
-// Eine Vorlage aus einem Rumpf, geprüft. `null` heißt „die Ebene darüber gilt“ (die Zeile fällt weg); bei Betreff, Anrede
-// und Gruß auch ein leerer Text. Mit Meldung, wenn etwas nicht stimmt; der Server antwortet damit 400.
-export function parseRentLetterTexts(input: unknown): { texts: Partial<Record<RentLetterBlock, string | null>> } | { error: string } {
-  if (input === null || typeof input !== 'object' || Array.isArray(input)) return { error: 'Die Texte des Schreibens fehlen.' }
-  const texts: Partial<Record<RentLetterBlock, string | null>> = {}
-  for (const [key, value] of Object.entries(input)) {
-    if (!isRentLetterBlock(key)) return { error: `Einen Text „${key}“ gibt es im Schreiben nicht.` }
-    if (value === null) { texts[key] = null; continue }
-    if (typeof value !== 'string') return { error: `${rentBlockLabel(key)}: Das ist kein Text.` }
-    const text = normalized(value)
-    const problems = rentTemplateProblems(key, text)
-    if (problems.length > 0) return { error: `${rentBlockLabel(key)}: ${problems.join(' ')}` }
-    texts[key] = text === '' && RENT_LETTER_REQUIRED.includes(key) ? null : text
-  }
-  return { texts }
-}
+export const rentTemplateProblems = (block: RentLetterBlock, text: string): string[] => textProblems(RENT_LETTER_SET, block, text)
+export const resolveRentTemplate = (text: string, values: Partial<Record<RentLetterField, string>>): string => resolveText(text, values)
+export const mergeRentLetterTexts = (...layers: (RentLetterTexts | null | undefined)[]): Record<RentLetterBlock, string> => mergeTexts(RENT_LETTER_SET, ...layers)
+export const parseRentLetterTexts = (input: unknown): ReturnType<typeof parseTexts<RentLetterBlock>> => parseTexts(RENT_LETTER_SET, input)
 
 // Die eigenen Texte eines Schreibens (`letter.texts`), geprüft; je Problem ein Satz am Feld `texts.<Baustein>`. Was nicht
 // gilt (kein Text, unbekannter Baustein, leer bei Betreff, Anrede und Gruß), fällt weg.
@@ -126,7 +75,7 @@ export function rentLetterOwnTexts(raw: unknown, problems: { field: string; text
   for (const b of RENT_LETTER_BLOCK_IDS) {
     const value: unknown = Reflect.get(raw, b)
     if (typeof value !== 'string') continue
-    const text = normalized(value)
+    const text = normalizeText(value)
     if (text === '' && RENT_LETTER_REQUIRED.includes(b)) continue
     const found = rentTemplateProblems(b, text)
     if (found.length > 0) problems.push({ field: `texts.${b}`, text: `${rentBlockLabel(b)}: ${found.join(' ')}` })

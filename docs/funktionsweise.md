@@ -275,7 +275,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Jahr“ und „Nach Art“ gelten über alle Objekte; ihre Listen sortierst du über die Spaltenköpfe, ab zehn Einträgen
    filterst du nach Art, und die Suche oben links gilt allen Ordnern. Jeder Ordner und jede Ansicht geht „Als ZIP“ mit
    Inhaltsverzeichnis an den Steuerberater; „Belege für die Steuer“ nimmt auf Wunsch die Verträge mit. Abgeschlossene
-   Abrechnungen und versendete Mieterhöhungen stehen als Eintrag „von Mietfuchs“ beim Mietverhältnis. Die Sicht „Kann
+   Abrechnungen, versendete Mieterhöhungen und abgelegte Briefe stehen als Eintrag „von Mietfuchs“ beim Mietverhältnis. Die Sicht „Kann
    weg“ nennt Ordner früherer Mieter, deren Fristen abgelaufen sind; gelöscht wird nur auf deinen Wunsch, und Gelöschtes
    liegt zwölf Monate im Papierkorb. Ein Dokument ist nie ein Beleg der Kosten. Was zur Aufbewahrung gilt, erklärt das
    Lexikon unter „Dokumente und Aufbewahrung“.
@@ -476,6 +476,26 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „aus der Kaution“. Gespeichert wird nichts. Die Erinnerung bittet sachlich um Zahlung, mit einem freien Absatz von dir; sie nennt
    keine Folgen (Verzug, Zinsen, Kündigung), denn ob ein Mieter in Verzug ist, prüft Mietfuchs nicht. Mahnstufen und
    einen Versand gibt es nicht.
+   **Eigene Texte** ([#1225](https://github.com/speedone/mietfuchs/issues/1225)): In den Zahlungserinnerungen zu Miete, Nachzahlung und
+   Forderung und im Schreiben zur Forderung formulierst du Betreff, Anrede, einen Absatz am Anfang, Verwendungszweck, Schluss und
+   Gruß selbst, mit Platzhaltern wie `{Mieter}`, `{Betrag}` oder `{ZahlenBis}`. Die Vorlage für alle Objekte steht in den
+   Einstellungen unter „Vorlagen für Schreiben“; im Druckfenster unter „Texte des Schreibens ändern“ weichst du für einen Druck
+   ab oder speicherst die Texte für dieses Objekt. Tabelle, Beträge, Zahlungsziel und Bankverbindung bleiben, wie Mietfuchs sie
+   schreibt. Der eigene Verwendungszweck gilt für Text und QR-Code und hat höchstens 140 Zeichen. Nur an
+   einem unveränderten `{Zweck}` erkennt der Kontoauszug, zu welcher Nachzahlung oder Forderung gezahlt wurde; schreibst du ihn um,
+   ordnest du die Zahlung dort selbst zu. Ob deine Worte eine Mahnung sind, prüft Mietfuchs
+   nicht.
+   **Freie Briefe** ([#1226](https://github.com/speedone/mietfuchs/issues/1226)): „Brief schreiben …“ am Mietverhältnis unter „Mehr“
+   oder in der Akte des Mieters öffnet einen Brief mit deinem Absender, seiner Anschrift und Anrede; Betreff und Text schreibst
+   du selbst, mit `{Name}`, `{Wohnung}`, `{Objekt}` und `{Datum}`. Fehlt etwas, etwa die neue Anschrift nach dem Auszug, steht es
+   vor dem Druck da. Einen Text, den du öfter brauchst, speicherst du als Vorlage für alle Objekte. Mit dem Haken „In den
+   Unterlagen des Mieters ablegen“ liegt der Brief beim Drucken dort; „Brief öffnen“ zeigt ihn wieder, so wie er gedruckt wurde.
+   Für eine Mitteilung an alle, etwa einen Termin im Haus, schreibst du über „Brief an mehrere Mieter …“ (Reiter „Mietverhältnisse“)
+   einen Text für viele ([#1227](https://github.com/speedone/mietfuchs/issues/1227)): „Ganzes Objekt“ wählt alle, die gerade
+   dort wohnen, wer neben der Wohnung eine Garage mietet, bekommt nur einen Brief. Gedruckt wird je Mieter ein eigener Brief ab
+   einer neuen Seite, im Programmfenster je Mieter eine PDF.
+   Den Inhalt prüft Mietfuchs nicht. Eine Kündigung braucht die schriftliche Form (§ 568 Abs. 1 BGB), eine PDF per E-Mail genügt
+   dafür nicht.
    Der Eintrag „Stand heute“ im selben Fenster druckt den **Stand des Mietverhältnisses**: eine Übersicht nur zu diesem Mietverhältnis
    mit Mietkonto, Ergebnissen der Abrechnungen, offenen Forderungen samt Raten und Kaution, etwa für den Mieter, deine Akte
    oder eine Kanzlei. Er gilt immer für heute, denn Forderungen, Raten und Kaution kennt Mietfuchs nur mit dem heutigen Stand.
@@ -619,6 +639,15 @@ Kurzfassung steht im [README](../README.md#funktionen).
    erledigt“) oder direkt mit „Heute erledigt“ abschließt; ein abgelehnter Wunsch bekommt den Stand „abgelehnt oder
    zurückgezogen“. Kommt ein Handwerker, legst du an der Meldung oder am Schaden mit „Termin anlegen“ den Termin dazu an; er steht
    auch in „Demnächst fällig“, und erledigt ist die Meldung erst, wenn du sie selbst abschließt. „Drucken“ über den offenen Meldungen und über „Erledigt & Schäden“ druckt die gezeigte Liste.
+   Im Reiter **„Dienstleister“** ([#901](https://github.com/speedone/mietfuchs/issues/901)) stehen Handwerker, Wartungsfirmen und
+   Hausmeister für alle Objekte, mit Telefon, Notdienst, Ansprechpartner, Anschrift und deiner Kundennummer; Pflicht ist nur der
+   Name. „Schon erfasst“ nennt die Namen, die an Arbeiten, Schäden und Kosten schon stehen, zum Übernehmen. An „Ausgeführt von“
+   und „Beauftragt“ schlägt Mietfuchs beide vor, du kannst dort aber weiter jeden Namen eintippen. Änderst du den Namen eines
+   Dienstleisters, zieht er in Arbeiten, Schäden und Meldungen mit; der Rechnungssteller an den Kosten bleibt, wie er auf der
+   Rechnung steht. **„Brief schreiben …“** ([#1228](https://github.com/speedone/mietfuchs/issues/1228)) steht am Dienstleister und an
+   der Arbeit, etwa für eine Reklamation: ein freier Brief mit deinem Briefkopf, seiner Anschrift und deiner Kundennummer. Aus einer
+   Arbeit heraus setzt du mit `{Arbeit}`, `{ArbeitAm}`, `{Ort}`, `{Beschreibung}` und `{Rechnung}` ein, worum es geht; über den Mieter
+   steht nichts darin, es sei denn, du schreibst es selbst. Fristen und Rechtsfolgen nennt Mietfuchs nicht.
    Der Bericht „Kosten je Wohnung“ (Seite „Berichte“, Knopf „Kosten je Wohnung“ im Reiter „Erledigt &
    Schäden“) zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen

@@ -49,8 +49,9 @@ import { roundLetters, roundMembers, withIncreases } from './rentIncreaseOvervie
 import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
+import { FREE_LETTER_REQUEST_LIMIT } from '../../shared/freeLetter.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, DemandLetterKind, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -108,6 +109,8 @@ import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRe
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
+import { readInstallationDemandLetterTexts, readPropertyDemandLetterTexts, saveInstallationDemandLetterTexts, savePropertyDemandLetterTexts } from './db/demandLetterTexts.ts'
+import { DEMAND_LETTER_SETS, isDemandLetterKind, parseDemandLetterTexts, type DemandLetterTemplates } from '../../shared/demandLetterTexts.ts'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, parseRentLetterTexts } from '../../shared/rentLetterTexts.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter, readInstallationAdjustRules, readPropertyAdjustRules, saveInstallationAdjustRules, savePropertyAdjustRules, readInstallationLetterDates, readPropertyLetterDates, saveInstallationLetterDates, savePropertyLetterDates } from './db/letters.ts'
 import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, SETTLEMENT_WORD, isMonthKey, isVatInvoice, lettersOf, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
@@ -162,7 +165,9 @@ import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError }
 import { conversionContext, planConversion, skippedReason, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
+import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetterTemplates, listTenantNames, SameLetterQuestion, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
+import { insertContractor, invoiceNumbersOfWork, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor } from './db/contractors.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -181,7 +186,7 @@ import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, update
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
-import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
+import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, resolveSubject, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { mergeTenantClaim, NO_TENANT_CLAIM, readStoredTenantClaims, removeTenantClaim, TenantClaimError, writeTenantClaim } from './db/tenantClaims.ts'
 import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
@@ -343,6 +348,8 @@ app.use((req, res, next) => {
 app.use('/api/uploads/delete', express.json({ limit: '1mb' }))
 // Ebenso mehrere Kostenpositionen (#1012): bis zu 1000 Kennungen mit ihrem Stand als Prüfwert.
 app.use(['/api/cost-items/bulk', '/api/cost-items/delete'], express.json({ limit: '1mb' }))
+// Briefe an mehrere Mieter (#1227): bis zu 500 fertige Briefe in einem Lauf.
+app.use('/api/letters', express.json({ limit: FREE_LETTER_REQUEST_LIMIT }))
 app.use(express.json())
 
 // Die laufende Anfrage, für das Änderungsjournal (#318): `writeData` nimmt daraus Route und Satz
@@ -2781,6 +2788,70 @@ app.delete('/api/custom-reminders/:id', async (req, res) => {
   res.json({ ok: true })
 })
 
+// ---------- Dienstleister (#901) ----------
+// Für den ganzen Bestand. Ein neuer Name gilt auch dort, wo der alte steht (db/contractors.ts).
+app.get('/api/contractors', async (_req, res) => {
+  res.json(await readData(readContractorList))
+})
+app.post('/api/contractors', async (req, res) => {
+  res.status(201).json(await writeData((db) => insertContractor(db, newId(), bodyObject(req))))
+})
+app.put('/api/contractors/:id', async (req, res) => {
+  const updated = await writeData((db) => db.transaction((tx) => updateContractor(tx, req.params.id, bodyObject(req))))
+  if (!updated) return res.status(404).json({ error: NO_CONTRACTOR })
+  res.json(updated)
+})
+app.get('/api/works/:id/invoice-numbers', async (req, res) => {
+  res.json(await readData(async (db) => {
+    // 404 ohne die Arbeit, 409 bei einem anderen Objekt
+    await resolveSubject(db, await propertyOf(db, req), null, null, null, req.params.id)
+    return invoiceNumbersOfWork(db, req.params.id)
+  }))
+})
+app.delete('/api/contractors/:id', async (req, res) => {
+  const removed = await writeData((db) => removeContractor(db, req.params.id))
+  if (!removed) return res.status(404).json({ error: NO_CONTRACTOR })
+  res.json({ ok: true })
+})
+
+// ---------- Freie Briefe (#1226) ----------
+// Vorlagen gelten für alle Objekte. Abgelegt wird der fertige Brief, je Empfänger ein Eintrag in den Unterlagen.
+app.get('/api/letter-templates', async (_req, res) => {
+  res.json(await readData(listFreeLetterTemplates))
+})
+app.post('/api/letter-templates', async (req, res) => {
+  res.status(201).json(await writeData((db) => insertFreeLetterTemplate(db, newId(), bodyObject(req))))
+})
+app.put('/api/letter-templates/:id', async (req, res) => {
+  const updated = await writeData((db) => updateFreeLetterTemplate(db, req.params.id, bodyObject(req)))
+  if (!updated) return res.status(404).json({ error: NO_FREE_LETTER_TEMPLATE })
+  res.json(updated)
+})
+app.delete('/api/letter-templates/:id', async (req, res) => {
+  const removed = await writeData((db) => removeFreeLetterTemplate(db, req.params.id))
+  if (!removed) return res.status(404).json({ error: NO_FREE_LETTER_TEMPLATE })
+  res.json({ ok: true })
+})
+app.get('/api/letters', async (req, res) => {
+  const tenancy: unknown = req.query.tenancy
+  const contractor: unknown = req.query.contractor
+  if (typeof tenancy === 'string' && tenancy !== '') return res.json(await readData((db) => listFiledLetters(db, { tenancyId: tenancy })))
+  if (typeof contractor === 'string' && contractor !== '') return res.json(await readData((db) => listFiledLetters(db, { contractor })))
+  res.status(400).json({ error: 'Für wen die Briefe sind, fehlt (Mieter oder Dienstleister).' })
+})
+app.get('/api/letters/tenant-names', async (_req, res) => {
+  res.json(await readData(listTenantNames))
+})
+app.post('/api/letters', async (req, res) => {
+  const body = bodyObject(req)
+  res.status(201).json({ documents: await writeData((db) => db.transaction((tx) => fileLetters(tx, body, new Date().toISOString()))) })
+})
+app.get('/api/documents/:id/letter', async (req, res) => {
+  const content = await readData((db) => readFiledLetter(db, req.params.id))
+  if (!content) return res.status(404).json({ error: 'Diesen Brief gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  res.json(content)
+})
+
 // ---------- Gespeicherte Ansichten der Berichte (#1147) ----------
 // Regeln in db/reportViews.ts. Ohne `?property=`: Eine Ansicht gilt für alle Objekte und nennt ihre selbst.
 app.get('/api/report-views', async (_req, res) => {
@@ -3784,6 +3855,46 @@ app.put('/api/properties/:id/rent-letter-texts/:kind', async (req, res) => {
   await writeData((db) => db.transaction(async (tx) => {
     if (!(await listProperties(tx)).some((p) => p.id === req.params.id)) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
     await savePropertyRentLetterTexts(tx, req.params.id, kind, texts)
+  }))
+  res.json({ ok: true })
+})
+
+// ---------- Texte der Zahlungserinnerungen und des Schreibens zur Forderung (#1225) ----------
+const demandKind = (req: Request): DemandLetterKind => {
+  const kind = req.params.kind
+  if (isDemandLetterKind(kind)) return kind
+  throw new RouteProblem(404, 'Diese Art von Schreiben gibt es nicht.')
+}
+const demandTextsBody = (req: Request, kind: DemandLetterKind) => {
+  const texts = parseDemandLetterTexts(kind, bodyObject(req).texts ?? {})
+  if ('error' in texts) throw new RouteProblem(400, texts.error)
+  return texts.texts
+}
+app.get('/api/demand-letter-texts/:kind', async (req, res) => {
+  const kind = demandKind(req)
+  const result: DemandLetterTemplates = await readData(async (db) => {
+    const wanted: unknown = req.query.property
+    const property = typeof wanted === 'string' && wanted !== '' ? await propertyOf(db, req) : null
+    return {
+      defaults: DEMAND_LETTER_SETS[kind].defaults,
+      installation: await readInstallationDemandLetterTexts(db, kind),
+      property: property === null ? null : await readPropertyDemandLetterTexts(db, property, kind),
+    }
+  })
+  res.json(result)
+})
+app.put('/api/demand-letter-texts/:kind', async (req, res) => {
+  const kind = demandKind(req)
+  const texts = demandTextsBody(req, kind)
+  await writeData((db) => db.transaction(async (tx) => saveInstallationDemandLetterTexts(tx, kind, texts)))
+  res.json({ ok: true })
+})
+app.put('/api/properties/:id/demand-letter-texts/:kind', async (req, res) => {
+  const kind = demandKind(req)
+  const texts = demandTextsBody(req, kind)
+  await writeData((db) => db.transaction(async (tx) => {
+    if (!(await listProperties(tx)).some((p) => p.id === req.params.id)) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    await savePropertyDemandLetterTexts(tx, req.params.id, kind, texts)
   }))
   res.json({ ok: true })
 })
@@ -9032,6 +9143,9 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Volle Platte beim Hochladen oder Schreiben: ein Satz statt der Meldung von Node.
   const full = diskFullMessage(err)
   if (full) return res.status(507).json({ error: full })
+  if (isObject(err) && err.type === 'entity.too.large') {
+    return res.status(413).json({ error: routePath(req.path) === '/letters' ? 'Die Briefe sind zusammen zu groß zum Ablegen. Bitte drucken Sie in mehreren Durchgängen, etwa je Objekt.' : 'Das sind zu viele Angaben auf einmal. Bitte teilen Sie sie auf.' })
+  }
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/bank/')) return res.status(413).json({ error: BANK_TOO_BIG })
     if (err.code === 'LIMIT_FILE_SIZE' && routePath(req.path) === '/import/readings/read') return res.status(413).json({ error: LIST_TOO_BIG })
@@ -9055,6 +9169,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof TaxYearQuestion) return res.status(409).json({ error: err.message, question: 'taxYear' })
   // Die Verteilung nach § 82b EStDV (#262, E-9): dieselbe Gestalt, bestätigt mit `confirmSpread`.
   if (err instanceof RentElsewhereQuestion) return res.status(409).json({ error: err.message, question: 'rentElsewhere' })
+  if (err instanceof SameLetterQuestion) return res.status(409).json({ error: err.message, question: 'sameLetter' })
   if (err instanceof SpreadQuestion) return res.status(409).json({ error: err.message, question: 'spread' })
   if (err instanceof ServicePeriodQuestion) return res.status(409).json({ error: err.message, question: 'servicePeriod', servicePeriod: err.servicePeriod })
   // Das Formular kennt einen älteren Stand (repository.ts, `requireUnchanged`): mit dem Stand von jetzt, damit die

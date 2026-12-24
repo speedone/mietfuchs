@@ -33,7 +33,7 @@ beforeEach(() => {
       '/api/payments': [],
       '/api/units': UNITS,
     }
-    return new Response(JSON.stringify(path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []), { status: 200, headers: { 'content-type': 'application/json' } })
+    return new Response(JSON.stringify(path.startsWith('/api/rentledger/') ? LEDGER : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : responses[path] ?? []), { status: 200, headers: { 'content-type': 'application/json' } })
   })
 })
 afterEach(() => {

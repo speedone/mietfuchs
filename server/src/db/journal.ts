@@ -578,9 +578,11 @@ const LABEL: Record<string, (row: Image) => string | null> = {
   equipment: (r) => text(r.label),
   custom_reminders: (r) => text(r.title),
   report_views: (r) => text(r.name),
+  free_letter_templates: (r) => text(r.name),
   // Ohne Beschreibung die Art und der Tag, deutsch wie überall in der Oberfläche
   works: (r) => text(r.description) ?? workDayLabel(r.kind, r.done_on),
   damages: (r) => text(r.title),
+  contractors: (r) => text(r.name),
   rent_increase_rounds: (r) => text(r.name),
 }
 
@@ -686,7 +688,7 @@ const PAGE_SCAN = 200
 // Der Bereich einer Gruppe für den Filter des Verlaufs, abgeleitet aus ihren Tabellen. Jede erfasste Tabelle hat einen
 // (Wächter in journal.test.ts), sonst fiele sie aus jedem Filter heraus.
 export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
-  properties: 'settings', period_changes: 'settings', settings: 'settings', ai_slots: 'settings', law_overrides: 'settings', report_views: 'settings',
+  properties: 'settings', period_changes: 'settings', settings: 'settings', ai_slots: 'settings', law_overrides: 'settings', report_views: 'settings', free_letter_templates: 'settings',
   // Umsatzsteuer (#316, S1-4): Status in den Einstellungen und am Objekt, die Angaben am Mietverhältnis, das Archiv der
   // ausgestellten Rechnungen (entsteht mit dem Abschluss).
   vat_status: 'settings', property_vat_status: 'settings', property_lock_keys: 'settings',
@@ -709,8 +711,8 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   fuel_deliveries: 'heating', fuel_delivery_parts: 'heating', fuel_carry_frozen: 'heating', degree_day_values: 'heating',
   co2_statements: 'heating', co2_tenant_reliefs: 'heating', co2_refunds: 'heating', heating_monthly_info: 'heating',
   uploads: 'receipts', assessments: 'receipts', assessment_lines: 'receipts',
-  documents: 'documents', document_folders: 'documents',
-  equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment', work_equipment: 'equipment', damages: 'equipment',
+  documents: 'documents', document_folders: 'documents', filed_letters: 'documents',
+  equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment', work_equipment: 'equipment', damages: 'equipment', contractors: 'equipment',
   custom_reminders: 'reminders',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
   closed_heating_settlement_history: 'settlements', settlement_dispatches: 'settlements', settlement_objections: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
@@ -720,7 +722,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   letter_dates: 'settlements', property_letter_dates: 'settlements',
   // Die Texte des Schreibens zur Mieterhöhung (#793) stehen im Bereich der Verlangen selbst (`rent_increases`: units),
   // nicht bei den Abrechnungen: Sie gehören zum Mietverhältnis und seiner Miete, nicht zu einem Abrechnungszeitraum.
-  rent_letter_texts: 'units', property_rent_letter_texts: 'units',
+  rent_letter_texts: 'units', property_rent_letter_texts: 'units', demand_letter_texts: 'settings', property_demand_letter_texts: 'settings',
 }
 export const tablesOfKind = (kind: JournalKind): string[] => Object.keys(TABLE_KINDS).filter((t) => TABLE_KINDS[t] === kind)
 

@@ -1,4 +1,4 @@
-// Reiter der Seite „Ausstattung & Wartung“ (#801, Entwurf 2026-12-05 Abschnitt 9): drei Reiter, alte Kennungen leiten
+// Reiter der Seite „Ausstattung & Wartung“ (#801, Entwurf 2026-12-05 Abschnitt 9): vier Reiter, alte Kennungen leiten
 // weiter, „Anstehend“ zeigt oben nur, was jetzt zu tun ist, und „Erledigt & Schäden“ ist eine Liste nach Datum.
 import { expect, test } from 'vitest'
 import { MAINTENANCE_TABS, MAINTENANCE_TAB_LABELS, historyRows, maintenanceTabFor, splitDutyGroups } from './maintenanceView'
@@ -16,9 +16,9 @@ const duty = (patch: Partial<DutyListItem> & Pick<DutyListItem, 'id'>): DutyList
   unitName: 'EG', meterId: null, norm: 'BauO', setting: null, ...patch,
 })
 
-test('drei Reiter in fester Reihenfolge mit ihren Namen', () => {
-  expect(MAINTENANCE_TABS).toEqual(['anstehend', 'geraete', 'erledigt'])
-  expect(MAINTENANCE_TABS.map((t) => MAINTENANCE_TAB_LABELS[t])).toEqual(['Anstehend', 'Geräte', 'Erledigt & Schäden'])
+test('vier Reiter in fester Reihenfolge mit ihren Namen', () => {
+  expect(MAINTENANCE_TABS).toEqual(['anstehend', 'geraete', 'erledigt', 'dienstleister'])
+  expect(MAINTENANCE_TABS.map((t) => MAINTENANCE_TAB_LABELS[t])).toEqual(['Anstehend', 'Geräte', 'Erledigt & Schäden', 'Dienstleister'])
 })
 
 test('alte Reiter leiten weiter, „Kosten je Wohnung“ in den Bericht', () => {
@@ -56,7 +56,7 @@ const work = (patch: Partial<WorkEntry> & Pick<WorkEntry, 'id' | 'doneOn'>): Wor
 })
 const damage = (patch: Partial<Damage> & Pick<Damage, 'id' | 'noticedOn'>): Damage => ({
   propertyId: 'p1', unitId: null, equipmentId: null, tenancyId: null, reportedBy: null, title: 'Wasserschaden', description: null,
-  cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null, ...patch,
+  cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null, contractor: null, ...patch,
 })
 
 test('Erledigt & Schäden: eine Liste nach Datum', () => {

@@ -4,79 +4,25 @@
 // `own` die eigene Zeile dieser Ebene, `base` die Ebenen darunter.
 import type { RentIncreaseKind, RentLetterBlock, RentLetterTemplates, RentLetterTexts } from './types'
 import type { Problem } from './formProblems'
-import { RENT_LETTER_BLOCK_IDS, RENT_LETTER_REQUIRED, rentBlockLabel, rentTemplateProblems, type RentLetterField } from '../../shared/rentLetterTexts.ts'
+import { asTextTemplates, emptyTexts, ownTextProblems, ownTextsBody, ownTextsOf, setText, shownText, textChanges, textLevel, type OwnTexts, type TextLayers, type TextLevel } from './letterTextsForm'
+import { RENT_LETTER_SET, type RentLetterField } from '../../shared/rentLetterTexts.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { RENT_LETTER_KIND_SUBJECT } from './rentIncreaseLetter'
 import { fmtDate, fmtEuro } from './api'
 import { monthLabel } from './monthText'
 
-export type RentOwnTexts = Record<RentLetterBlock, string | null>
-export type RentTextLevel = 'own' | 'property' | 'installation' | 'default'
-export type RentTextLayers = { installation: RentLetterTexts; property: RentLetterTexts | null }
-
-export const emptyRentTexts = (): RentOwnTexts => ({ subject: null, salutation: null, intro: null, closing: null, greeting: null })
-
-// Aus einer gespeicherten Vorlage (fehlender Baustein: keiner) der Stand des Formulars.
-export const ownRentTextsOf = (saved: RentLetterTexts | null | undefined): RentOwnTexts => {
-  const out = emptyRentTexts()
-  for (const b of RENT_LETTER_BLOCK_IDS) out[b] = saved?.[b] ?? null
-  return out
-}
-
-// Ein eigener Text zählt, außer leer bei Betreff, Anrede und Gruß (dann gilt die Ebene darüber).
-const counts = (b: RentLetterBlock, t: string | null): t is string => t !== null && !(t.trim() === '' && RENT_LETTER_REQUIRED.includes(b))
-
-// Welche Ebene den Baustein liefert.
-export function rentTextLevel(own: RentOwnTexts, layers: RentTextLayers, b: RentLetterBlock): RentTextLevel {
-  if (counts(b, own[b])) return 'own'
-  if (typeof layers.property?.[b] === 'string') return 'property'
-  if (typeof layers.installation[b] === 'string') return 'installation'
-  return 'default'
-}
-
-export const RENT_TEXT_LEVEL_LABELS: Record<RentTextLevel, string> = {
-  own: 'Nur für dieses Schreiben',
-  property: 'Vorlage für dieses Objekt',
-  installation: 'Vorlage für alle Objekte',
-  default: 'Vorgabe von Mietfuchs',
-}
-
-// Angezeigt wird der eigene Text, sonst der geltende. Ein geleerter Betreff bleibt im Feld leer.
-export const shownRentText = (own: RentOwnTexts, base: Record<RentLetterBlock, string>, b: RentLetterBlock): string => own[b] ?? base[b]
-
-// Ein Text gleich dem geltenden ist keine eigene Angabe.
-export function setRentText(own: RentOwnTexts, base: Record<RentLetterBlock, string>, b: RentLetterBlock, text: string): RentOwnTexts {
-  return { ...own, [b]: text === base[b] ? null : text }
-}
-
-// Was mit dem Schreiben an den Server geht: nur, was eigen ist und zählt.
-export function ownRentTextsBody(own: RentOwnTexts): RentLetterTexts {
-  const out: RentLetterTexts = {}
-  for (const b of RENT_LETTER_BLOCK_IDS) {
-    const t = own[b]
-    if (counts(b, t)) out[b] = t
-  }
-  return out
-}
-
-// Je Baustein eine Meldung am Feld `texts.<Baustein>`, dieselbe Prüfung wie der Server.
-export function rentTextProblems(own: RentOwnTexts): Problem<string>[] {
-  const out: Problem<string>[] = []
-  for (const b of RENT_LETTER_BLOCK_IDS) {
-    const t = own[b]
-    if (t === null) continue
-    const found = rentTemplateProblems(b, t.replace(/\r\n?/g, '\n').trim())
-    if (found.length > 0) out.push({ field: `texts.${b}`, short: found[0], text: `${rentBlockLabel(b)}: ${found.join(' ')}` })
-  }
-  return out
-}
-
-// Für eine Vorlage: nur die geänderten Bausteine, `null` nimmt die eigene Zeile weg.
-export function rentTextChanges(saved: RentOwnTexts, draft: RentOwnTexts): Partial<Record<RentLetterBlock, string | null>> {
-  const out: Partial<Record<RentLetterBlock, string | null>> = {}
-  for (const b of RENT_LETTER_BLOCK_IDS) if (saved[b] !== draft[b]) out[b] = draft[b]
-  return out
-}
+// Die Formularlogik ist die jedes Schreibens mit eigenen Texten (letterTextsForm.ts), hier für die Mieterhöhung.
+export type RentOwnTexts = OwnTexts<RentLetterBlock>
+export type RentTextLevel = TextLevel
+export type RentTextLayers = TextLayers<RentLetterBlock>
+export const emptyRentTexts = (): RentOwnTexts => emptyTexts(RENT_LETTER_SET)
+export const ownRentTextsOf = (saved: RentLetterTexts | null | undefined): RentOwnTexts => ownTextsOf(RENT_LETTER_SET, saved)
+export const rentTextLevel = (own: RentOwnTexts, layers: RentTextLayers, b: RentLetterBlock): RentTextLevel => textLevel(RENT_LETTER_SET, own, layers, b)
+export const shownRentText = (own: RentOwnTexts, base: Record<RentLetterBlock, string>, b: RentLetterBlock): string => shownText(own, base, b)
+export const setRentText = (own: RentOwnTexts, base: Record<RentLetterBlock, string>, b: RentLetterBlock, text: string): RentOwnTexts => setText(own, base, b, text)
+export const ownRentTextsBody = (own: RentOwnTexts): RentLetterTexts => ownTextsBody(RENT_LETTER_SET, own)
+export const rentTextProblems = (own: RentOwnTexts): Problem<string>[] => ownTextProblems(RENT_LETTER_SET, own)
+export const rentTextChanges = (saved: RentOwnTexts, draft: RentOwnTexts): Partial<Record<RentLetterBlock, string | null>> => textChanges(RENT_LETTER_SET, saved, draft)
 
 // Warum der Rest des Schreibens fest steht, je Art (Wortlaut der Vorschriften gelesen am 07.12.2026,
 // gesetze-im-internet.de). § 558b Abs. 3 BGB: Ein mangelhaftes Verlangen kann im Rechtsstreit nachgeholt oder seine Mängel
@@ -137,6 +83,4 @@ export function rentTextPreviewValues(i: {
   }
 }
 
-// Nur eine Antwort in der erwarteten Gestalt gilt (ein älterer Server kennt die Route nicht).
-export const asRentTemplates = (x: unknown): RentLetterTemplates | null =>
-  x !== null && typeof x === 'object' && 'installation' in x && x.installation !== null && typeof x.installation === 'object' ? (x as RentLetterTemplates) : null
+export const asRentTemplates = (x: unknown): RentLetterTemplates | null => asTextTemplates<RentLetterBlock>(x)
