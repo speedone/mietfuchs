@@ -97,7 +97,7 @@ test('viele Belege: erst nach Rückfrage', async () => {
 })
 
 test('Paperless-ngx nicht erreichbar: die Karte sagt es, trennen geht trotzdem', async () => {
-  setup({ ...connected, last: { at: '2026-12-24T08:00:00.000Z', auto: true, taken: 0, matched: 0, deleted: 0, refused: [], notes: [], cancelled: false, error: 'Paperless-ngx ist nicht erreichbar.' } },
+  setup({ ...connected, last: { at: '2026-12-24T08:00:00.000Z', auto: true, taken: 0, stuck: 0, matched: 0, deleted: 0, refused: [], notes: [], cancelled: false, error: 'Paperless-ngx ist nicht erreichbar.' } },
     (key) => key.endsWith('/tags') ? [502, { error: 'Paperless-ngx ist nicht erreichbar.' }] : key.startsWith('DELETE') ? [200, { connected: false }] : undefined)
   expect((await screen.findAllByText(/ist nicht erreichbar/)).length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole('button', { name: 'Verbindung trennen …' }))

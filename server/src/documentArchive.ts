@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { isExternalUrl } from './ai/settings.ts'
 import { looksLikeBankFile } from './bank/read.ts'
-import type { Database } from './db/client.ts'
+import { connect as openConnection, type Database } from './db/client.ts'
 import { adoptMoved, archiveSource, fetchedFrom, fetchedKey, fetchedRows, knownElsewhere, noteTagged, rememberFetched, removedFetched, takeFetched } from './db/fetchedDocuments.ts'
 import type { JournalMeta } from './db/journal.ts'
 import { uploadRows } from './db/uploads.ts'
@@ -20,6 +20,27 @@ import { acceptArchiveToken, archiveConnection, archiveKeyHint, removeArchiveCon
 import { BANK_FILE_TEXT, SCRIPT_REFUSAL, UPLOAD_MAX_BYTES, carriesScript, sha256Of, storedNameOf, storedTypeOf } from './uploads.ts'
 import { andList } from '../../shared/wording.ts'
 import type { DocumentArchiveResult, DocumentArchiveView } from '../../shared/types.ts'
+
+export const waitingDirOf = (uploadDir: string): string => path.join(uploadDir, '.paperless-ablage')
+
+// Belege, deren Zeile in dieser Datenbank steht (Schnappschuss des Backups, Kopie beim Umzug), deren Datei aber nicht unter
+// den schon aufgelisteten ist: Sie wartet noch auf ihren Platz oder kam erst nach dem Auflisten dorthin. Ohne sie kämen
+// die Zeilen ohne Datei an, und kein späterer Lauf holte sie nach.
+export async function unlistedUploads(databaseFile: string, uploadDir: string, listed: ReadonlySet<string>): Promise<{ name: string, file: string }[]> {
+  const found = new Map<string, string>()
+  for (const dir of [waitingDirOf(uploadDir), uploadDir]) {
+    if (!fs.existsSync(dir)) continue
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isFile() && !listed.has(e.name)) found.set(e.name, path.join(dir, e.name))
+  }
+  if (found.size === 0) return []
+  const connection = await openConnection(databaseFile)
+  try {
+    const known = new Set(connection.rows('SELECT file FROM uploads').map((row) => String(row[0])))
+    return [...found].filter(([name]) => known.has(name)).map(([name, file]) => ({ name, file }))
+  } finally {
+    connection.close()
+  }
+}
 
 export const FETCH_ROUTE = '/api/document-archive/fetch'
 const TITLE_MAX = 100
@@ -77,8 +98,9 @@ const DISK_CODES = new Set(['ENOSPC', 'EDQUOT', 'EROFS', 'EACCES', 'EPERM', 'ENO
 
 export function documentArchive(deps: ArchiveDeps) {
   // **Im** Belegordner, damit das Verschieben immer auf demselben Datenträger bleibt, auch wenn er ein Verweis oder ein
-  // eigenes Volume ist. Unterordner übergehen Eingang, Backup und Abgleich, `/uploads` liefert nichts mit Punkt davor.
-  const waitingDir = path.join(deps.uploadDir, '.paperless-ablage')
+  // eigenes Volume ist. Unterordner übergehen Eingang und Abgleich, `/uploads` liefert nichts mit Punkt davor; Backup und
+  // Umzug nehmen daraus mit, was eine Zeile hat (`unlistedUploads`).
+  const waitingDir = waitingDirOf(deps.uploadDir)
   let run: Run | null = null
   let last: DocumentArchiveResult | null = null
   let logged = ''
@@ -222,7 +244,7 @@ export function documentArchive(deps: ArchiveDeps) {
     const reason = deps.blocked()
     if (reason) throw new RouteProblem(503, reason)
     if (run) return false
-    const own: Run = { auto, done: 0, total: null, abort: new AbortController(), result: { at: '', auto, taken: 0, matched: 0, deleted: 0, refused: [], notes: [], cancelled: false, error: null } }
+    const own: Run = { auto, done: 0, total: null, abort: new AbortController(), result: { at: '', auto, taken: 0, stuck: 0, matched: 0, deleted: 0, refused: [], notes: [], cancelled: false, error: null } }
     run = own
     // Nacheinander: Ein abgelöster Lauf schreibt vielleicht noch an seinem letzten Beleg (`recover` räumte ihn sonst weg).
     const mine = settled.then(() => fetchAll(c, own, again))
@@ -259,10 +281,14 @@ export function documentArchive(deps: ArchiveDeps) {
       if (reason) throw stopped(reason)
     }
     const failed: string[] = []
+    let before = 0
     // Dort steht das Dokument, aber seine Datei fehlt
     const absent: string[] = []
     try {
-      await recover()
+      // Was vom letzten Mal festhing, zählt, sobald es im Eingang liegt
+      const earlier = await recover()
+      before = earlier.stuck.length
+      result.taken += earlier.placed
       const client = paperlessClient(c.url, c.token, signal)
       const docs = await listed(client, c)
       await deps.completeHashes()
@@ -318,7 +344,12 @@ export function documentArchive(deps: ArchiveDeps) {
     }
     if (failed.length > 0) result.notes.push(`${named(failed)} ${failed.length === 1 ? 'ließ' : 'ließen'} sich nicht laden. Mietfuchs versucht es beim nächsten Holen noch einmal.`)
     if (absent.length > 0) result.notes.push(`Zu ${named(absent)} fehlt in Paperless-ngx die Datei. Holen lässt sich das erst, wenn sie dort wieder da ist.`)
-    const stuck = await recover().catch((): string[] => [])
+    const after = await recover().catch(() => null)
+    if (after) {
+      result.stuck = after.stuck.length
+      result.taken += before - result.stuck
+    }
+    const stuck = after?.stuck ?? []
     if (stuck.length > 0) result.notes.push(`${named(stuck)} ${stuck.length === 1 ? 'ließ' : 'ließen'} sich noch nicht in den Eingang legen. Vielleicht hält ein anderes Programm die Datei fest, oder Mietfuchs darf im Belegordner nicht schreiben. Es versucht das beim nächsten Holen und beim nächsten Start noch einmal.`)
     result.at = new Date().toISOString()
     return result
@@ -405,11 +436,12 @@ export function documentArchive(deps: ArchiveDeps) {
   }
 
   // Beim Start, vor und nach jedem Lauf: Was eine Zeile hat, kommt an seinen Platz, auch nach einem Absturz dazwischen.
-  // Ergibt die Namen der Belege, die noch festhängen.
-  async function recover(): Promise<string[]> {
-    if (!fs.existsSync(waitingDir)) return []
+  // Ergibt, wie viele dabei ankamen, und die Namen der Belege, die noch festhängen.
+  async function recover(): Promise<{ placed: number, stuck: string[] }> {
+    if (!fs.existsSync(waitingDir)) return { placed: 0, stuck: [] }
     const rows = await deps.read(uploadRows)
-    return (await placeWaiting(waitingDir, deps.uploadDir, new Set(rows.keys()))).map((file) => rows.get(file)?.originalName ?? file)
+    const { placed, stuck } = await placeWaiting(waitingDir, deps.uploadDir, new Set(rows.keys()))
+    return { placed, stuck: stuck.map((file) => rows.get(file)?.originalName ?? file) }
   }
 
   // Auf Wunsch „übernommen“ setzen: an allem, was hier bekannt ist und es noch nicht trägt, auch aus früheren Läufen.
@@ -450,15 +482,18 @@ const named = (titles: readonly string[]): string =>
 // Legt an ihren Platz, was eine Zeile hat, und räumt den Rest weg. **Wirft bei einer einzelnen Datei nie**, sonst hielte
 // eine gesperrte jeden Lauf auf; ihr Name steht im Ergebnis. Nur Umbenennen, nie Kopieren: Eine halbe Kopie trüge nach
 // einem Absturz schon den endgültigen Namen. Wiederholt wird wie bei `moveIntoPlace`, bis eine Datei dauerhaft hängt.
-export async function placeWaiting(waitingDir: string, uploadDir: string, known: ReadonlySet<string>, { rename = fs.renameSync, pauseMs = 100 }: { rename?: (from: string, to: string) => void, pauseMs?: number } = {}): Promise<string[]> {
+export async function placeWaiting(waitingDir: string, uploadDir: string, known: ReadonlySet<string>, { rename = fs.renameSync, pauseMs = 100 }: { rename?: (from: string, to: string) => void, pauseMs?: number } = {}): Promise<{ placed: number, stuck: string[] }> {
+  let placed = 0
   const stuck: string[] = []
   for (const name of fs.readdirSync(waitingDir)) {
     const [from, to] = [path.join(waitingDir, name), path.join(uploadDir, name)]
     const wanted = known.has(name) && !fs.existsSync(to)
     for (let attempt = 1; ; attempt++) {
       try {
-        if (wanted) rename(from, to)
-        else fs.rmSync(from, { force: true })
+        if (wanted) {
+          rename(from, to)
+          placed++
+        } else fs.rmSync(from, { force: true })
         break
       } catch (err) {
         if (stuck.length === 0 && attempt < 5) {
@@ -476,7 +511,7 @@ export async function placeWaiting(waitingDir: string, uploadDir: string, known:
   try {
     fs.rmdirSync(waitingDir)
   } catch { /* noch etwas darin, oder beim nächsten Mal */ }
-  return stuck
+  return { placed, stuck }
 }
 
 // Schreibt nie über eine vorhandene Datei: Bei gleichem Namen in derselben Millisekunde rückt der Zeitstempel weiter.

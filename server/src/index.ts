@@ -267,7 +267,7 @@ import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
 import { spaFallback, SPA_PATHS } from './spaFallback.ts'
 import { diskAssets, gzipAssets, packedAssets } from './clientGzip.ts'
-import { documentArchive } from './documentArchive.ts'
+import { documentArchive, unlistedUploads, waitingDirOf } from './documentArchive.ts'
 import { archiveSource, fetchedByUpload, fetchedRows, keepFetched, type FetchedDocument } from './db/fetchedDocuments.ts'
 import { forgetUpload, placeUpload, recordIfMissing, recordUpload, rowOf, uploadRows, type Placement, type UploadRow } from './db/uploads.ts'
 
@@ -7147,9 +7147,8 @@ app.get('/api/backup', async (req, res) => {
   if (!traegtDenBestand) out.addFile(jsonFile, 'db.json')
   // Nur Dateien: Einen Unterordner liest der Belegordner nicht (uploads.ts) und das
   // Wiederherstellen lehnt ihn ab; adm-zip brach hier an ihm mit einem Serverfehler ab.
-  for (const entry of fs.readdirSync(UPLOAD_DIR, { withFileTypes: true })) {
-    if (entry.isFile()) out.addFile(path.join(UPLOAD_DIR, entry.name), `uploads/${entry.name}`)
-  }
+  const listed = new Set(fs.readdirSync(UPLOAD_DIR, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name))
+  for (const name of listed) out.addFile(path.join(UPLOAD_DIR, name), `uploads/${name}`)
   // Logo und Briefpapier (#415, Teil 2b): nur Namen der eigenen Gestalt, und nur, worauf eine Gestaltung des Bestands
   // verweist (Integrationsdurchsicht 0.13.0). Eine liegengebliebene Datei, etwa nach einem abgebrochenen Ersetzen, gehört
   // zu keinem Stand; eine db.json kennt gar keine Gestaltung.
@@ -7195,6 +7194,14 @@ app.get('/api/backup', async (req, res) => {
       await writeDatabaseSnapshot(database, temp)
       // Der Verlauf nur auf ausdrücklichen Wunsch (db/backup.ts, `stripJournal`).
       if (req.query.journal !== '1') await stripJournal(temp)
+      // Geholte Belege, die noch auf ihren Platz warten (#1246). Gefragt wird der Schnappschuss, nicht der Bestand von jetzt.
+      // Gelesen wird erst beim Senden: Liegt die Datei dann schon an ihrem Platz, kommt sie von dort.
+      for (const { name, file } of await unlistedUploads(temp, UPLOAD_DIR, listed)) {
+        const mtime = fs.statSync(file, { throwIfNoEntry: false })?.mtime ?? new Date()
+        out.zip.addReadStreamLazy(`uploads/${name}`, { mtime, ...(ALREADY_PACKED.test(name) ? { compressionLevel: 1 } : {}) }, (send) => {
+          send(null, fs.createReadStream(fs.existsSync(file) ? file : path.join(UPLOAD_DIR, name)))
+        })
+      }
     } catch (err) {
       fs.rmSync(temp, { force: true })
       if (snapshotDir) fs.rmSync(snapshotDir, { recursive: true, force: true })
@@ -8454,7 +8461,7 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   const sourceDb = path.join(folder, kind === 'json' ? 'db.json' : 'mietfuchs.sqlite')
   // Platz für die Kopie samt der Sicherungen, die danach entstehen (wie beim Wiederherstellen)
   const needed = restoreSpaceNeeded({
-    files: [...receipts, ...designs, ...documentsOnDisk].reduce((sum, f) => sum + f.size, 0),
+    files: [...receipts, ...filesIn(waitingDirOf(path.join(folder, 'uploads'))), ...designs, ...documentsOnDisk].reduce((sum, f) => sum + f.size, 0),
     database: kind === 'database' ? fs.statSync(sourceDb).size : 0,
     currentDatabase: fs.statSync(databaseFile(DATA_DIR)).size,
     dbJson: kind === 'json' ? fs.statSync(sourceDb).size : 0,
@@ -8550,6 +8557,15 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
     const reason = result.message.split('\n\n').slice(1).join(' ').trim()
     if (result.state !== 'done') throw new AdoptRefusal(`Die Datei db.json im alten Ordner ließ sich nicht übernehmen.${reason ? ` ${reason}` : ''} ${ADOPT_UNCHANGED}`)
     fs.renameSync(databaseFile(jsonDir), stagedDatabase)
+  }
+  // Geholte Belege, die im alten Ordner noch auf ihren Platz warteten (#1246); welche dazugehören, sagt erst die Kopie
+  const oldUploads = path.join(folder, 'uploads')
+  for (const [i, { name, file }] of (await unlistedUploads(stagedDatabase, oldUploads, new Set(receipts.map((r) => r.name)))).entries()) {
+    const staged = path.join(staging, `wartend-${i}`)
+    const size = await copyWithTime(file, staged)
+    files.push({ fileName: name, staged })
+    receipts.push({ name, size })
+    copiedSizes.push({ name, size })
   }
   await copied(sourceSize)
   adoptProgress = { ...adoptProgress, phase: 'check' }

@@ -8,7 +8,7 @@ import path from 'node:path'
 import AdmZip from 'adm-zip'
 import type { DocumentArchiveResult, DocumentArchiveView, UploadEntry } from '../../shared/types.ts'
 import { FAKE_TOKEN, fakeDocument, startFakePaperless, type FakeDocument, type FakePaperless } from '../../scripts/fake-paperless.mjs'
-import { errorFrom, jsonOf, postJson, putJson, startServerIn, uploadBelegFile, waitForExit, type Server } from '../testing/api.ts'
+import { errorFrom, jsonOf, postJson, putJson, restore, startServerIn, uploadBelegFile, waitForExit, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 
 type Connected = Extract<DocumentArchiveView, { connected: true }>
@@ -532,21 +532,37 @@ test('Paperless: Eine festgehaltene Datei bricht keinen Lauf ab, heißt nicht �
   fs.mkdirSync(path.join(uploads, '.paperless-ablage'))
   fs.chmodSync(uploads, 0o555)
   try {
-    for (const taken of [3, 0]) {
+    for (let i = 0; i < 2; i++) {
       const result = await fetchNow(s)
-      assert.deepEqual([result.taken, result.error], [taken, null])
+      // Festhängendes liegt noch nicht im Eingang und zählt nicht als „neu im Eingang“
+      assert.deepEqual([result.taken, result.stuck, result.error], [0, 3, null])
       assert.match(result.notes.join(), /^„Beleg 1.pdf“, „Beleg 2.pdf“ und „Beleg 3.pdf“ ließen sich noch nicht in den Eingang legen/)
     }
-    // Backup und Eingang übergehen die Ablage, und abrufen lässt sie sich nicht
+    // Der Eingang übergeht die Ablage, und abrufen lässt sie sich nicht
     assert.deepEqual(await inbox(s), [])
     const [name] = fs.readdirSync(path.join(uploads, '.paperless-ablage'))
     assert.equal((await fetch(`${s.base}/uploads/.paperless-ablage/${encodeURIComponent(name)}`)).status, 404)
-    const zip = new AdmZip(Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer()))
-    assert.deepEqual(zip.getEntries().filter((e) => e.entryName.includes('ablage')), [])
+    // Eine Datei ohne Zeile gehört zu keinem Beleg und nicht ins Backup
+    fs.writeFileSync(path.join(uploads, '.paperless-ablage', '1700000000000_Fremd.pdf'), 'x')
+    const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    const names = new AdmZip(backup).getEntries().map((e) => e.entryName).filter((n) => n.startsWith('uploads/'))
+    assert.equal(names.length, 3, names.join())
+    const other = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')))
+    try {
+      const restored = await restore(other, backup)
+      assert.equal(restored.status, 200, JSON.stringify(restored.body))
+      const list = await inbox(other)
+      assert.deepEqual(list.map((u) => u.originalName).sort(), ['Beleg 1.pdf', 'Beleg 2.pdf', 'Beleg 3.pdf'])
+      const file = list.find((u) => u.originalName === 'Beleg 2.pdf')?.file ?? ''
+      assert.deepEqual(fs.readFileSync(path.join(other.dataDir, 'uploads', file)), fake.state.documents[1].content)
+    } finally {
+      other.stop()
+    }
   } finally {
     fs.chmodSync(uploads, 0o755)
   }
-  assert.deepEqual((await fetchNow(s)).notes, [])
+  const last = await fetchNow(s)
+  assert.deepEqual([last.taken, last.stuck, last.notes], [3, 0, []])
   assert.equal((await inbox(s)).length, 3)
 }))
 

@@ -3877,7 +3877,9 @@ export type DocumentArchiveRefusal = { title: string, reason: string }
 export type DocumentArchiveResult = {
   at: string
   auto: boolean
+  // Neu im Eingang; was sich noch nicht ablegen ließ, zählt erst mit, wenn es dort liegt
   taken: number
+  stuck: number
   // Dieselbe Datei gab es in Mietfuchs schon
   matched: number
   // Schon einmal geholt und hier gelöscht

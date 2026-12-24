@@ -45,10 +45,10 @@ test('Paperless: Eine gesperrte Datei hält die übrigen nicht auf, eine kurz ge
   }
   const known = new Set(['a', 'b', 'c'])
   // Nach der ersten dauerhaft gesperrten Datei wartet er bei den übrigen nicht mehr
-  assert.deepEqual(await placeWaiting(waitingDir, uploadDir, known, { rename, pauseMs: 0 }), ['a', 'b'])
+  assert.deepEqual(await placeWaiting(waitingDir, uploadDir, known, { rename, pauseMs: 0 }), { placed: 1, stuck: ['a', 'b'] })
   assert.deepEqual(fs.readdirSync(uploadDir).sort(), ['.paperless-ablage', 'c'])
   assert.deepEqual(fs.readdirSync(waitingDir).sort(), ['a', 'b'])
   fs.renameSync(path.join(waitingDir, 'a'), path.join(uploadDir, 'a'))
-  assert.deepEqual(await placeWaiting(waitingDir, uploadDir, known, { rename, pauseMs: 0 }), [])
+  assert.deepEqual(await placeWaiting(waitingDir, uploadDir, known, { rename, pauseMs: 0 }), { placed: 1, stuck: [] })
   assert.deepEqual(fs.readdirSync(uploadDir).sort(), ['a', 'b', 'c'])
 })
