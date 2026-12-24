@@ -55,7 +55,7 @@ export const addReading = describeAction({
   }),
   output: z.object({
     id: z.string().describe('Kennung der Ablesung'), meterId: z.string().describe('Kennung des Zählers'),
-    date: z.iso.date(), value: z.number(), sendingId: z.string().describe('Kennung der Sendung'),
+    date: z.iso.date().describe('Tag der Ablesung'), value: z.number().describe('Eingetragener Zählerstand in der Einheit des Zählers'), sendingId: z.string().describe('Kennung der Sendung'),
   }),
 })
 

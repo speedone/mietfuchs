@@ -8,6 +8,7 @@
 import * as z from 'zod'
 import { neededFor, only } from '../src/api/define.ts'
 import { ACTIONS } from '../src/api/actions.ts'
+import { WRITES } from '../src/api/writes.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { besideServer, rawRequest, type Server } from '../testing/api.ts'
@@ -124,11 +125,11 @@ function silent(schema: z.core.$ZodType, at: string, said = false): string[] {
   return !here && (schema instanceof z.ZodISODate || /Cents$/.test(at)) ? [at] : []
 }
 test('Schema: Jeder Tag und jeder Betrag hat eine eigene Beschreibung', () => {
-  assert.deepEqual(ACTIONS.flatMap((a) => silent(a.spec.output, a.spec.name)), [])
+  assert.deepEqual([...ACTIONS.map((a) => a.spec), ...WRITES].flatMap((a) => [...silent(a.output, a.name), ...silent(a.input, a.name)]), [])
   assert.deepEqual(silent(z.object({ list: z.array(z.object({ date: z.iso.date().nullable(), dueCents: z.int() })).describe('Liste') }), 'x'), ['x.list.date', 'x.list.dueCents'])
 })
 test('Schema: Jeder Auswahlwert ist beschrieben', () => {
-  assert.deepEqual(ACTIONS.flatMap((a) => unexplained(a.spec.output, a.spec.name)), [])
+  assert.deepEqual([...ACTIONS.map((a) => a.spec), ...WRITES].flatMap((a) => [...unexplained(a.output, a.name), ...unexplained(a.input, a.name)]), [])
   const kind = z.enum(['mfh', 'etw'])
   assert.deepEqual(unexplained(z.object({ list: z.array(z.object({ kind: kind.nullable().describe('mfh Mehrfamilienhaus, etw') })) }), 'x'), ['x.list.kind: etw'])
 })
