@@ -91,10 +91,13 @@ test('viele Belege: erst nach Rückfrage', async () => {
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '240 Belege holen' }))
   expect(await screen.findByText('Mietfuchs holt Belege: 3 von 240 …')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeTruthy()
+  // Während es läuft, ist nichts gesperrt, also auch kein Satz dazu
+  fireEvent.click(screen.getByRole('checkbox', { name: /Regelmäßig holen/ }))
+  expect(screen.queryByText('Erst speichern oder verwerfen.')).toBeNull()
 })
 
 test('Paperless-ngx nicht erreichbar: die Karte sagt es, trennen geht trotzdem', async () => {
-  setup({ ...connected, last: { at: '2026-12-24T08:00:00.000Z', auto: true, taken: 0, matched: 0, deleted: 0, refused: [], notes: [], error: 'Paperless-ngx ist nicht erreichbar.' } },
+  setup({ ...connected, last: { at: '2026-12-24T08:00:00.000Z', auto: true, taken: 0, matched: 0, deleted: 0, refused: [], notes: [], cancelled: false, error: 'Paperless-ngx ist nicht erreichbar.' } },
     (key) => key.endsWith('/tags') ? [502, { error: 'Paperless-ngx ist nicht erreichbar.' }] : key.startsWith('DELETE') ? [200, { connected: false }] : undefined)
   expect((await screen.findAllByText(/ist nicht erreichbar/)).length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole('button', { name: 'Verbindung trennen …' }))

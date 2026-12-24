@@ -53,7 +53,8 @@ beim nächsten Holen wieder.
 
 Brauchst du Gelöschtes doch wieder, klicke in der Karte auf „Gelöschte wieder holen …“.
 
-Verbindest du ein anderes Paperless-ngx, bleiben die alten Belege, nur ohne Link: Ihr Dokument liegt dort ja nicht.
+Verbindest du ein anderes Paperless-ngx, bleiben die alten Belege, nur ohne Link: Ihr Dokument liegt dort ja nicht. Bekommt
+dagegen nur dein bisheriges eine neue Adresse, erkennt Mietfuchs seine Dokumente wieder.
 
 Mietfuchs hat eine Kopie. Änderst du das Dokument später in Paperless-ngx oder lädst dort eine neue Fassung hoch, bleibt der
 Beleg in Mietfuchs, wie er ist. Umgekehrt löscht Mietfuchs dort nichts und ändert höchstens das Schlagwort im nächsten Absatz.
@@ -67,11 +68,22 @@ oder schon gehabt hat. Die übrigen Schlagworte bleiben. Welche Rechte es dafür
 Wer den Schlüssel hat, kommt an alles, was sein Benutzer in Paperless-ngx sieht. Lege dort deshalb am besten einen eigenen
 Benutzer für Mietfuchs an, der nur das Nötige sehen darf. Er braucht:
 
-- unter *Benutzer & Gruppen* die Rechte, **Tags** und **Dokumente** anzusehen,
+- unter *Benutzer & Gruppen* bei den Rechten „Document“ und „Tag“ jeweils das Häkchen „Anzeigen“,
 - Zugriff auf **das Schlagwort**: Es gehört dem, der es angelegt hat, und andere sehen es nicht. Gib es in seinen
   Berechtigungen für den neuen Benutzer zum Ansehen frei oder lass den Eigentümer leer, ebenso das zweite Schlagwort,
 - Zugriff auf **die Dokumente**, auf dieselbe Weise,
 - nur wenn Geholtes markiert werden soll: das Recht, Dokumente zu bearbeiten, allgemein und an diesen Dokumenten.
+
+Meldest du dich als dieser Benutzer an, um den Schlüssel zu erzeugen, zeigt Paperless-ngx womöglich „Error loading settings“.
+Das stört nicht, der Schlüssel lässt sich trotzdem erzeugen.
+
+**Neue Dokumente** gehören dem, der sie hochlädt, und sind für andere erst einmal unsichtbar. Damit du nicht jede Rechnung
+einzeln freigeben musst, lege in Paperless-ngx unter *Arbeitsabläufe* einen an: Auslöser „Dokument hinzugefügt“, Aktion
+„Zuordnung“, und trage dort bei „Anzeigeberechtigungen zuweisen“ den Benutzer für Mietfuchs ein. Zum Markieren trägst du ihn
+auch bei „Bearbeitungsberechtigungen zuweisen“ ein. Mehr dazu in der
+[Anleitung von Paperless-ngx](https://docs.paperless-ngx.com/usage/#workflows). Der Ablauf gilt für Dokumente, die danach
+dazukommen; vorhandene gibst du in der Dokumentenliste über „Berechtigungen“ gemeinsam frei. Sieht Mietfuchs gar kein
+Dokument mit dem Schlagwort, sagt es das; fehlen nur einzelne, kann es das nicht erkennen.
 
 ## Wenn es nicht klappt
 

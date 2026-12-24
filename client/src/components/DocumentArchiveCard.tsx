@@ -142,7 +142,7 @@ function Connected({ view, archive, onChange }: { view: ConnectedArchive; archiv
     })
     if (ok) await archive.fetchNow(true)
   }
-  const blocked = view.tagId === null ? 'Wählen Sie zuerst ein Schlagwort und speichern Sie es.' : draft.dirty ? 'Erst speichern oder verwerfen.' : ''
+  const blocked = view.running ? '' : view.tagId === null ? 'Wählen Sie zuerst ein Schlagwort und speichern Sie es.' : draft.dirty ? 'Erst speichern oder verwerfen.' : ''
   return (
     <>
       <div className="row center">

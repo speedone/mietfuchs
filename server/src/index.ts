@@ -9839,6 +9839,7 @@ function databaseState(): DatabaseState {
 // Belegordner, Briefpapier und Papierkorb gegen den Bestand abgleichen (M1, K1), vor dem Aufräumen des Papierkorbs.
 if (!MOVED_AWAY) {
   if (database && databaseUnavailable(databaseState()) === null) {
+    await ARCHIVE.recover().catch((err) => console.warn(`Belege aus Paperless-ngx nicht abgeglichen: ${messageOf(err)}`))
     for (const note of await reconcileAfterRestore()) console.log(note)
   }
   await checkPriorVersion()

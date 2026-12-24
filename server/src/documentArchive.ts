@@ -9,8 +9,9 @@ import path from 'node:path'
 import { isExternalUrl } from './ai/settings.ts'
 import { looksLikeBankFile } from './bank/read.ts'
 import type { Database } from './db/client.ts'
-import { archiveSource, fetchedFrom, fetchedKey, noteTagged, rememberFetched, removedFetched, takeFetched } from './db/fetchedDocuments.ts'
+import { adoptMoved, archiveSource, fetchedFrom, fetchedKey, fetchedRows, knownElsewhere, noteTagged, rememberFetched, removedFetched, takeFetched } from './db/fetchedDocuments.ts'
 import type { JournalMeta } from './db/journal.ts'
+import { uploadRows } from './db/uploads.ts'
 import { isEInvoiceDocument } from './eInvoice/index.ts'
 import { newId } from './ids.ts'
 import { ArchiveProblem, normalizeAddress, paperlessClient, type ArchiveDocument, type ArchiveTag, type PaperlessClient } from './paperless.ts'
@@ -35,7 +36,7 @@ export type ArchiveDeps = {
   blocked: () => string | null
 }
 
-// So viele Dokumente hintereinander dürfen scheitern, dann liegt es nicht mehr am einzelnen.
+// Nach so vielen Fehlern, ohne dass schon eines gelang, klärt eine Probe, ob es am einzelnen Dokument liegt.
 const FAILURES_MAX = 3
 const NAMED_FAILURES = 5
 
@@ -75,22 +76,29 @@ const stopped = (message: string): ArchiveProblem => new ArchiveProblem(message,
 const DISK_CODES = new Set(['ENOSPC', 'EDQUOT', 'EROFS', 'EACCES', 'EPERM', 'ENOENT'])
 
 export function documentArchive(deps: ArchiveDeps) {
+  // Neben dem Belegordner, damit das Verschieben auf demselben Datenträger bleibt
+  const waitingDir = path.join(path.dirname(deps.uploadDir), 'paperless-ablage')
   let run: Run | null = null
   let last: DocumentArchiveResult | null = null
   let logged = ''
+  let settled: Promise<void> = Promise.resolve()
 
   const connected = (): ArchiveConnection => {
     const connection = archiveConnection()
     if (!connection) throw new RouteProblem(409, NOT_CONNECTED)
     return connection
   }
-  // Zuletzt gescheiterte Dokumente kommen beim nächsten Mal zuletzt dran, sonst sperrten drei kaputte alle folgenden.
-  const failedBefore = new Set<string>()
+  // Vom Nutzer beendet: ein Hinweis, kein Fehler
+  const cancelled = (result: DocumentArchiveResult, reason: string): DocumentArchiveResult => {
+    if (!result.notes.includes(reason)) result.notes.unshift(reason)
+    return Object.assign(result, { cancelled: true })
+  }
   // Löst einen laufenden Lauf ab; warum, steht danach als sein Ergebnis in der Karte.
   const stop = (reason: string): void => {
     if (!run) return
     run.abort.abort(stopped(reason))
-    last = Object.assign(run.result, { at: new Date().toISOString(), error: reason })
+    last = cancelled(run.result, reason)
+    last.at = new Date().toISOString()
     run = null
   }
 
@@ -99,7 +107,7 @@ export function documentArchive(deps: ArchiveDeps) {
     if (!c) return { connected: false }
     const source = archiveSource(c.url)
     const removed = await deps.read((db) => removedFetched(db, source)).then((rows) => rows.length, () => 0)
-    const refused = await deps.read((db) => fetchedFrom(db, source)).then((rows) => rows.filter((r) => r.outcome === 'refused' && r.tagged).map((r) => ({ title: r.title, reason: r.note ?? '' })), () => [])
+    const refused = await deps.read((db) => fetchedFrom(db, source)).then((rows) => rows.filter((r) => c.tagId !== null && r.outcome === 'refused' && r.tagged).map((r) => ({ title: r.title, reason: r.note ?? '' })), () => [])
     return {
       connected: true, url: c.url, keyHint: archiveKeyHint(c), unencrypted: c.url.startsWith('http:') && isExternalUrl(c.url),
       tagId: c.tagId, tagName: c.tagName, doneTagId: c.doneTagId, doneTagName: c.doneTagName, autoFetch: c.autoFetch,
@@ -131,7 +139,10 @@ export function documentArchive(deps: ArchiveDeps) {
 
   const tags = async (): Promise<ArchiveTag[]> => {
     const c = connected()
-    return paperlessClient(c.url, c.token).tags()
+    const list = await paperlessClient(c.url, c.token).tags()
+    const nameOf = (id: number | null): string | undefined => list.find((t) => t.id === id)?.name
+    rename(c, { tagName: nameOf(c.tagId), doneTagName: nameOf(c.doneTagId) })
+    return list
   }
 
   // Die Namen kommen von dort, nicht aus der Anfrage: So steht fest, dass es die Schlagworte gibt.
@@ -156,7 +167,11 @@ export function documentArchive(deps: ArchiveDeps) {
     // Inzwischen getrennt oder neu verbunden: nicht darüberschreiben
     const now = connected()
     if (now.url !== c.url || now.token !== c.token) throw new RouteProblem(409, 'Die Verbindung wurde inzwischen geändert. Bitte laden Sie die Seite neu.')
-    if (now.tagId !== tagId) stop('Das Abholen wurde abgebrochen, weil Sie ein anderes Schlagwort gewählt haben. Schon geholte Belege liegen im Eingang.')
+    if (now.tagId !== tagId) {
+      stop('Das Abholen wurde abgebrochen, weil Sie ein anderes Schlagwort gewählt haben. Schon geholte Belege liegen im Eingang.')
+      // Was trägt das neue Schlagwort? Das weiß erst der nächste Lauf; bis dahin gilt vom alten nichts mehr.
+      await deps.write((db) => noteTagged(db, archiveSource(c.url), new Set()), metaOf(null, false))
+    }
     setArchiveConnection({ ...now, tagId, tagName, doneTagId, doneTagName, autoFetch: body.autoFetch === true })
   }
 
@@ -180,7 +195,8 @@ export function documentArchive(deps: ArchiveDeps) {
 
   // Was der nächste Lauf holte: Unbekanntes und auf Wunsch hier Gelöschtes
   async function freshOf(docs: readonly ArchiveDocument[], source: string, again: boolean): Promise<{ fresh: ArchiveDocument[], removed: Set<string> }> {
-    const known = new Set((await deps.read((db) => fetchedFrom(db, source))).map(fetchedKey))
+    const rows = await deps.read(fetchedRows)
+    const known = new Set([...rows.filter((r) => r.source === source).map(fetchedKey), ...knownElsewhere(rows, source).keys()])
     const removed = again ? new Set((await deps.read((db) => removedFetched(db, source))).map(fetchedKey)) : new Set<string>()
     return { fresh: docs.filter((d) => !known.has(keyOf(d)) || removed.has(keyOf(d))), removed }
   }
@@ -199,9 +215,12 @@ export function documentArchive(deps: ArchiveDeps) {
     const reason = deps.blocked()
     if (reason) throw new RouteProblem(503, reason)
     if (run) return false
-    const own: Run = { auto, done: 0, total: null, abort: new AbortController(), result: { at: '', auto, taken: 0, matched: 0, deleted: 0, refused: [], notes: [], error: null } }
+    const own: Run = { auto, done: 0, total: null, abort: new AbortController(), result: { at: '', auto, taken: 0, matched: 0, deleted: 0, refused: [], notes: [], cancelled: false, error: null } }
     run = own
-    void fetchAll(c, own, again).then((result) => {
+    // Nacheinander: Ein abgelöster Lauf schreibt vielleicht noch an seinem letzten Beleg (`recover` räumte ihn sonst weg).
+    const mine = settled.then(() => fetchAll(c, own, again))
+    settled = mine.then(() => {}, () => {})
+    void mine.then((result) => {
       // Abgelöst (Verbindung geändert oder getrennt): Das Ergebnis gehört zu nichts mehr, was in der Karte steht.
       if (run !== own) return
       run = null
@@ -217,14 +236,16 @@ export function documentArchive(deps: ArchiveDeps) {
     run?.abort.abort(stopped(RUN_CANCELLED))
   }
 
+  const metaOf = (scope: Run | null, auto: boolean): JournalMeta => ({
+    method: 'POST', route: FETCH_ROUTE, description: `Belege aus Paperless-ngx geholt${auto ? ' (automatisch)' : ''}`,
+    subjectTable: null, scope: scope ?? {}, requestId: newId(),
+  })
+
   async function fetchAll(c: ArchiveConnection, own: Run, again: boolean): Promise<DocumentArchiveResult> {
     const { result } = own
     const source = archiveSource(c.url)
     const { signal } = own.abort
-    const meta: JournalMeta = {
-      method: 'POST', route: FETCH_ROUTE, description: `Belege aus Paperless-ngx geholt${own.auto ? ' (automatisch)' : ''}`,
-      subjectTable: null, scope: own, requestId: newId(),
-    }
+    const meta = metaOf(own, own.auto)
     const mayGoOn = (): void => {
       if (signal.aborted) throw signal.reason
       const reason = deps.blocked()
@@ -232,28 +253,41 @@ export function documentArchive(deps: ArchiveDeps) {
     }
     const failed: string[] = []
     try {
+      await recover()
       const client = paperlessClient(c.url, c.token, signal)
       const docs = await listed(client, c)
       await deps.completeHashes()
       mayGoOn()
-      await deps.write((db) => noteTagged(db, source, new Set(docs.map(keyOf))), meta)
+      const listedKeys = new Set(docs.map(keyOf))
+      await deps.write(async (db) => {
+        await adoptMoved(db, source, listedKeys)
+        await noteTagged(db, source, listedKeys)
+      }, meta)
+      if (docs.length === 0) result.notes.push(`Mietfuchs sieht in Paperless-ngx kein Dokument mit dem Schlagwort „${archiveConnection()?.tagName ?? c.tagName}“. Trägt dort eines das Schlagwort, ist es für den Benutzer, zu dem der Schlüssel gehört, nicht freigegeben.`)
       const { fresh, removed } = await freshOf(docs, source, again)
-      const order = [...fresh.filter((d) => !failedBefore.has(keyOf(d))), ...fresh.filter((d) => failedBefore.has(keyOf(d)))]
       own.total = fresh.length
       let forbidden = 0
-      let inARow = 0
-      for (const doc of order) {
+      let loaded = false
+      let ownFailures = 0
+      for (const [i, doc] of fresh.entries()) {
         mayGoOn()
         let outcome: Outcome
         try {
           outcome = await take(client, source, doc, meta, removed.has(keyOf(doc)), mayGoOn)
-          failedBefore.delete(keyOf(doc))
-          inARow = 0
+          if (outcome !== 'gone' && outcome !== 'forbidden') loaded = true
+          ownFailures = 0
         } catch (err) {
           if (!await onlyThisOne(client, err)) throw err
           failed.push(doc.title)
-          failedBefore.add(keyOf(doc))
-          if (++inARow === FAILURES_MAX) throw new ArchiveProblem(`Drei Dokumente hintereinander ließen sich nicht laden, deshalb hat Mietfuchs aufgehört. ${failureText(err)}`)
+          // Scheitert das Übernehmen hier in Mietfuchs mehrmals nacheinander, liegt es nicht am Dokument
+          if (!(err instanceof ArchiveProblem) && ++ownFailures === FAILURES_MAX) throw err
+          if (!loaded && failed.length === FAILURES_MAX) {
+            const others = docs.filter((d) => !fresh.includes(d))
+            if (!await loadsAny(client, others.length > 0 ? others : fresh.slice(i + 1))) {
+              result.error = `Drei Dokumente hintereinander und eine Probe ließen sich nicht laden, deshalb hat Mietfuchs aufgehört. ${failureText(err)}`
+              break
+            }
+          }
           own.done++
           continue
         }
@@ -269,12 +303,14 @@ export function documentArchive(deps: ArchiveDeps) {
       if (note) result.notes.push(note)
     } catch (err) {
       // Ein eigener Abbruch nennt seinen Grund, gleich an welcher Stelle er ankam
-      result.error = failureText(signal.aborted ? signal.reason : err)
+      if (signal.aborted) cancelled(result, failureText(signal.reason))
+      else result.error = failureText(err)
     }
     if (failed.length > 0) {
       const named = andList(failed.slice(0, NAMED_FAILURES).map((t) => `„${t}“`).concat(failed.length > NAMED_FAILURES ? [`${failed.length - NAMED_FAILURES} weitere`] : []))
       result.notes.push(`${named} ${failed.length === 1 ? 'ließ' : 'ließen'} sich nicht laden. Mietfuchs versucht es beim nächsten Holen noch einmal.`)
     }
+    await recover().catch(() => { /* beim nächsten Mal */ })
     result.at = new Date().toISOString()
     return result
   }
@@ -300,12 +336,26 @@ export function documentArchive(deps: ArchiveDeps) {
     return err.kind !== 'unreachable' || client.check().then(() => true, () => false)
   }
 
+  // Lädt irgendein anderes Dokument? Zufällig gewählt, damit nicht jeder Lauf am selben kaputten scheitert. Ohne ein
+  // anderes gibt es nichts zu klären.
+  async function loadsAny(client: PaperlessClient, others: readonly ArchiveDocument[]): Promise<boolean> {
+    if (others.length === 0) return true
+    try {
+      await client.download(others[Math.floor(Math.random() * others.length)], UPLOAD_MAX_BYTES)
+      return true
+    } catch (err) {
+      if (!(err instanceof ArchiveProblem) || err.kind === 'stopped' || err.kind === 'unauthorized') throw err
+      return err.kind === 'tooLarge' || err.kind === 'forbidden'
+    }
+  }
+
   type Outcome = 'taken' | 'matched' | 'deleted' | 'gone' | 'forbidden' | { refused: string }
 
   async function take(client: PaperlessClient, source: string, doc: ArchiveDocument, meta: JournalMeta, again: boolean, mayGoOn: () => void): Promise<Outcome> {
     const key = { source, documentId: doc.id, added: doc.added, title: doc.title }
     // Abgelehntes steht in der Liste, sonst käme es bei jedem Lauf wieder
     const refuse = async (reason: string, sha256 = ''): Promise<Outcome> => {
+      mayGoOn()
       await deps.write((db) => rememberFetched(db, { ...key, upload: null, sha256, fetchedAt: new Date().toISOString(), outcome: 'refused', note: reason, tagged: true }), meta)
       return { refused: reason }
     }
@@ -315,7 +365,7 @@ export function documentArchive(deps: ArchiveDeps) {
     } catch (err) {
       if (!(err instanceof ArchiveProblem)) throw err
       if (err.kind === 'tooLarge') return refuse('Die Datei ist größer als 25 MB.')
-      if (err.kind === 'missing') return 'gone'
+      if (err.kind === 'missing' && !await client.exists(doc.id)) return 'gone'
       if (err.kind === 'forbidden') return 'forbidden'
       throw err
     }
@@ -325,17 +375,31 @@ export function documentArchive(deps: ArchiveDeps) {
     const refusal = receiptRefusal(name, file.mimeType, file.content)
     if (refusal) return refuse(refusal, sha256)
 
-    const stored = writeNew(deps.uploadDir, name, file.content)
+    // Erst die Zeile, dann die Datei an ihren Platz: Eine Datei ohne Zeile nähme der Abgleich als namenlosen Beleg auf.
+    const stored = writeNew(waitingDir, deps.uploadDir, name, file.content)
     let outcome: 'taken' | 'matched' | 'deleted' | null = null
     try {
       outcome = await deps.write((db) => takeFetched(db, key, {
         file: stored.name, originalName: name, mimeType: storedTypeOf(stored.name, file.mimeType), size: file.content.length, sha256, uploadedAt: new Date(stored.stamp).toISOString(),
       }, again), meta)
+      if (outcome === 'taken') fs.renameSync(path.join(waitingDir, stored.name), path.join(deps.uploadDir, stored.name))
       return outcome
     } finally {
-      // Schon vorhanden oder nicht gespeichert: keine Datei ohne Zeile zurücklassen
-      if (outcome !== 'taken') fs.rmSync(path.join(deps.uploadDir, stored.name), { force: true })
+      // Schon vorhanden oder nicht gespeichert. Scheiterte nur das Verschieben, holt `recover` es nach.
+      if (outcome !== 'taken') fs.rmSync(path.join(waitingDir, stored.name), { force: true })
     }
+  }
+
+  // Nach einem Absturz zwischen Zeile und Datei, beim Start und vor jedem Lauf: Was eine Zeile hat, kommt an seinen Platz.
+  async function recover(): Promise<void> {
+    if (!fs.existsSync(waitingDir)) return
+    const rows = await deps.read(uploadRows)
+    for (const name of fs.readdirSync(waitingDir)) {
+      const [from, to] = [path.join(waitingDir, name), path.join(deps.uploadDir, name)]
+      if (rows.has(name) && !fs.existsSync(to)) fs.renameSync(from, to)
+      else fs.rmSync(from, { force: true })
+    }
+    fs.rmdirSync(waitingDir)
   }
 
   // Auf Wunsch „übernommen“ setzen: an allem, was hier bekannt ist und es noch nicht trägt, auch aus früheren Läufen.
@@ -367,13 +431,15 @@ export function documentArchive(deps: ArchiveDeps) {
     if (c?.autoFetch && c.tagId !== null && !run && deps.blocked() === null) start({ auto: true })
   }
 
-  return { view, connect, disconnect, tags, choose, waiting, start, cancel, tick }
+  return { view, connect, disconnect, tags, choose, waiting, start, cancel, tick, recover }
 }
 
 // Schreibt nie über eine vorhandene Datei: Bei gleichem Namen in derselben Millisekunde rückt der Zeitstempel weiter.
-function writeNew(dir: string, originalName: string, content: Buffer): { name: string, stamp: number } {
+function writeNew(dir: string, target: string, originalName: string, content: Buffer): { name: string, stamp: number } {
+  fs.mkdirSync(dir, { recursive: true })
   for (let stamp = Date.now(); ; stamp++) {
     const name = storedNameOf(originalName, stamp)
+    if (fs.existsSync(path.join(target, name))) continue
     try {
       fs.writeFileSync(path.join(dir, name), content, { flag: 'wx' })
       return { name, stamp }

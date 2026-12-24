@@ -23,6 +23,19 @@ export async function rememberFetched(db: Executor, row: FetchedDocument): Promi
   await db.insert(fetchedDocuments).values(row).onConflictDoUpdate({ target: [fetchedDocuments.source, fetchedDocuments.documentId, fetchedDocuments.added], set: { ...row } })
 }
 
+// Dasselbe Archiv unter neuer Adresse: Kennung und Zeitpunkt der Aufnahme (auf die Millisekunde) stimmen überein, das
+// tun sie bei zwei verschiedenen nicht. Seine Dokumente sind bekannt, ohne sie noch einmal zu laden, auch wenn dort
+// inzwischen eine neue Fassung liegt.
+export const knownElsewhere = (rows: readonly FetchedDocument[], source: string): Map<string, FetchedDocument> => {
+  const own = new Set(rows.filter((r) => r.source === source).map(fetchedKey))
+  return new Map(rows.filter((r) => r.source !== source && r.outcome !== 'refused' && r.added !== '' && !own.has(fetchedKey(r)))
+    .sort((a, b) => (a.fetchedAt < b.fetchedAt ? -1 : 1)).map((r) => [fetchedKey(r), r]))
+}
+export async function adoptMoved(db: Database, source: string, listed: ReadonlySet<string>): Promise<void> {
+  const rows = [...knownElsewhere(await fetchedRows(db), source)].filter(([key]) => listed.has(key))
+  if (rows.length > 0) await db.transaction(async (tx) => { for (const [, r] of rows) await rememberFetched(tx, { ...r, source, tagged: true }) })
+}
+
 // Was heute das Schlagwort trägt (`tagged`), nach jeder gelesenen Liste. Ein abgelehntes Dokument ohne Schlagwort ist
 // vergessen: Bekommt es das Schlagwort wieder, etwa nach einer Korrektur, ist das ein neuer Versuch.
 export async function noteTagged(db: Database, source: string, tagged: ReadonlySet<string>): Promise<void> {
@@ -60,9 +73,7 @@ export function takeFetched(db: Database, key: FetchedKey & { source: string, ti
     const same = await sameFile(tx, receipt.sha256, again)
     const row = { ...key, sha256: receipt.sha256, fetchedAt: receipt.uploadedAt, note: null, tagged: true }
     if (same) {
-      // Dasselbe Archiv unter neuer Adresse: Der Beleg kam schon damals von dort, er gleicht ihm nicht nur
-      const moved = same.upload !== null && (await fetchedRows(tx)).some((r) => r.outcome === 'taken' && r.upload === same.upload && fetchedKey(r) === fetchedKey(key))
-      await rememberFetched(tx, { ...row, upload: same.upload, outcome: moved ? 'taken' : 'matched' })
+      await rememberFetched(tx, { ...row, upload: same.upload, outcome: 'matched' })
       return same.here ? 'matched' : 'deleted'
     }
     const properties = await listProperties(tx)
@@ -90,7 +101,7 @@ export async function keepFetched(db: Executor, rows: readonly FetchedDocument[]
 }
 
 // Je Beleg das Dokument, aus dem er kommt oder das ihm gleicht. `linked`: Es liegt in dem Paperless-ngx, das heute
-// verbunden ist (`source`), und seine Kennung gehört dort nicht inzwischen einem anderen (neu aufgesetzt).
+// verbunden ist (`source`, auch wenn der Beleg unter einer anderen Adresse kam), und seine Kennung gehört dort nicht inzwischen einem anderen (neu aufgesetzt).
 export async function fetchedByUpload(db: Executor, source: string | null): Promise<Map<string, FetchedDocument & { linked: boolean }>> {
   const rows = await fetchedRows(db)
   const newest = new Map<number, FetchedDocument>()
@@ -99,7 +110,7 @@ export async function fetchedByUpload(db: Executor, source: string | null): Prom
   const out = new Map<string, FetchedDocument & { linked: boolean }>()
   for (const row of rows) {
     if (row.upload === null) continue
-    const entry = { ...row, linked: row.source === source && newest.get(row.documentId)?.added === row.added }
+    const entry = { ...row, linked: row.added !== '' && newest.get(row.documentId)?.added === row.added }
     const before = out.get(row.upload)
     if (!before || rank(entry) > rank(before)) out.set(row.upload, entry)
   }

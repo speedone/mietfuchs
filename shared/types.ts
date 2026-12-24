@@ -3884,6 +3884,8 @@ export type DocumentArchiveResult = {
   deleted: number
   refused: DocumentArchiveRefusal[]
   notes: string[]
+  // Vom Nutzer beendet, auch durch eine neue Auswahl oder Verbindung; der Satz dazu steht in `notes`
+  cancelled: boolean
   error: string | null
 }
 export type DocumentArchiveView = { connected: false } | {

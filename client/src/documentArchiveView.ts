@@ -25,7 +25,7 @@ export function resultText(r: DocumentArchiveResult): string {
     ...(r.deleted > 0 ? [`${countOf(r.deleted, 'Dokument haben', 'Dokumente haben')} Sie hier schon einmal gelöscht. Gelöschtes kommt nur mit „Gelöschte wieder holen“ in den Einstellungen zurück.`] : []),
     ...(r.refused.length > 0 ? [`${countOf(r.refused.length, 'Dokument wurde', 'Dokumente wurden')} nicht übernommen.`] : []),
   ]
-  return parts.length > 0 ? parts.join(' ') : r.error ? '' : 'Es gab nichts Neues.'
+  return parts.length > 0 ? parts.join(' ') : r.error || r.cancelled ? '' : 'Es gab nichts Neues.'
 }
 
 export const lastRunText = (r: DocumentArchiveResult): string =>

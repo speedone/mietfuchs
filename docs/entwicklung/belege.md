@@ -67,8 +67,10 @@ docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md.
   wieder. Ein Backup bringt seine eigene mit. Die ganze Verbindung samt Adresse liegt in secrets.json: Läge die Adresse in der
   Datenbank, schickte ein Rücksprung oder Backup den Schlüssel an eine andere. Weiterleitungen folgt der Abruf nie, geblättert
   wird nach eigener Zählung statt über `next`. Neue Fassungen eines geholten Dokuments kommen nicht nach.
-  Scheitert ein einzelnes Dokument, geht es mit dem nächsten weiter und beim nächsten Lauf kommt es zuletzt dran
-  (`failedBefore`); sonst sperrten wenige kaputte alle folgenden. `tagged` hält fest, was beim letzten Lauf das Schlagwort
+  Dieselbe Kennung mit demselben Zeitpunkt unter anderer Adresse ist dasselbe Archiv (`adoptMoved`). Scheitert ein einzelnes
+  Dokument, geht es mit dem nächsten weiter; aufgehört wird nur ohne Verbindung oder wenn noch keines gelang und auch eine
+  Probe scheitert. Geschrieben wird nach `paperless-ablage/` neben dem Belegordner und erst mit der Zeile verschoben, sonst
+  nähme der Abgleich nach einem Absturz die Datei als namenlosen Beleg auf (`recover`). `tagged` hält fest, was beim letzten Lauf das Schlagwort
   trug; Abgelehntes ohne Schlagwort wird vergessen, das ist der Weg zu einem neuen Versuch.
 - **Backup und Umstieg**: Die Tabelle kommt mit dem Schnappschuss der Datenbank; ein Archiv ohne
   sie ergibt eine leere Tabelle (Praxislauf Fall 13).

@@ -111,6 +111,12 @@ export async function startFakePaperless({ port = 0, host = '127.0.0.1', version
       res.writeHead(200, { 'Content-Type': archived ? 'application/pdf' : doc.mime_type, 'Content-Disposition': `attachment; filename*=utf-8''${encodeURIComponent(doc.original_file_name ?? 'x')}` })
       return void res.end(archived ? doc.archive : doc.content)
     }
+    // Gibt es das Dokument noch? Fehlt nur seine Datei, antwortet hier 200 und `download` 404 (gemessen an 3.6.3).
+    const single = /^\/api\/documents\/(\d+)\/$/.exec(url.pathname)
+    if (single) {
+      const doc = state.documents.find((d) => d.id === Number(single[1]))
+      return !doc ? json(res, 404, { detail: 'Not found.' }) : doc.hidden ? json(res, 403, { detail: 'You do not have permission to perform this action.' }) : json(res, 200, { id: doc.id, title: doc.title, tags: doc.tags })
+    }
     if (url.pathname === '/api/documents/bulk_edit/' && req.method === 'POST') {
       const edit = JSON.parse(body)
       const docs = edit.documents.map((id) => state.documents.find((d) => d.id === id))

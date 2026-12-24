@@ -279,14 +279,63 @@ test('Paperless: Ein Dokument, das sich nicht laden lässt, hält die übrigen n
   assert.deepEqual([(await fetchNow(s)).taken, (await inbox(s)).length], [1, 5])
 }))
 
-test('Paperless: Nach drei Fehlern in Folge hört der Lauf auf, der nächste nimmt zuerst die übrigen', () => withArchive(many(7), async (s, fake) => {
+// Nachprüfung, Soll 1: Das löst sich in einem Lauf, ohne Gedächtnis über einen Neustart hinweg
+test('Paperless: Dauerhaft kaputte Dokumente am Anfang sperren weder die übrigen noch „übernommen“', () => withArchive(many(6), async (s, fake) => {
+  await connect(s, fake, { tagId: 1, doneTagId: 2, autoFetch: false })
+  for (const how of [undefined, (res: { destroy: () => void }) => { res.destroy() }]) {
+    fails(fake, [1, 2, 3], how)
+    const result = await fetchNow(s)
+    assert.equal(result.error, null)
+    assert.match(result.notes.join(), /„Beleg 1“, „Beleg 2“ und „Beleg 3“ ließen sich nicht laden/)
+    assert.equal((await inbox(s)).length, 3)
+    assert.deepEqual(fake.state.documents.map((d) => d.tags.includes(2)), [false, false, false, true, true, true])
+  }
+}))
+
+test('Paperless: Lässt sich gar nichts laden, hört der Lauf bald auf und markiert trotzdem, was schon da ist', () => withArchive([fakeDocument(20, 'Da')], async (s, fake) => {
   await connect(s, fake)
-  fails(fake, [2, 3, 4])
-  const first = await fetchNow(s)
-  assert.equal(first.taken, 1)
-  assert.match(first.error ?? '', /Drei Dokumente hintereinander/)
-  assert.equal((await fetchNow(s)).taken, 3)
-  assert.equal((await inbox(s)).length, 4)
+  await fetchNow(s)
+  await connect(s, fake, { tagId: 1, doneTagId: 2, autoFetch: false })
+  fake.state.documents.push(...many(12))
+  fails(fake, [...many(12).map((d) => d.id), 20])
+  fake.state.requests.length = 0
+  const result = await fetchNow(s)
+  assert.match(result.error ?? '', /Drei Dokumente hintereinander/)
+  assert.equal(fake.state.requests.filter((r) => r.url.includes('/download/')).length, 4, 'drei und eine Probe')
+  assert.ok(fake.state.documents.find((d) => d.id === 20)?.tags.includes(2))
+}))
+
+// Nachprüfung, Soll 2
+test('Paperless: Fehlt dort die Datei, steht das Dokument da; ist es inzwischen weg, nicht', () => withArchive(many(3), async (s, fake) => {
+  await connect(s, fake)
+  fails(fake, [2, 3], (res) => {
+    fake.state.documents = fake.state.documents.filter((d) => d.id !== 3)
+    res.writeHead(404, { 'Content-Type': 'application/json' }).end('{"detail":"Not found."}')
+  })
+  const result = await fetchNow(s)
+  assert.deepEqual([result.taken, result.error], [1, null])
+  assert.match(result.notes.join(), /^„Beleg 2“ ließ sich nicht laden/)
+}))
+
+// Nachprüfung, K1
+test('Paperless: Selbst abgebrochen ist ein Hinweis und kein Fehler', () => withArchive(many(2), async (s, fake) => {
+  await connect(s, fake)
+  const arrived = new Promise<void>((resolve) => { fails(fake, [2], () => { resolve() }) })
+  await postJson(s, '/api/document-archive/fetch', {})
+  await arrived
+  await fetch(`${s.base}/api/document-archive/fetch`, { method: 'DELETE' })
+  const result = await finished(s)
+  assert.deepEqual([result.error, result.cancelled, result.taken], [null, true, 1])
+  assert.deepEqual(result.notes, ['Das Abholen wurde abgebrochen. Schon geholte Belege liegen im Eingang.'])
+}))
+
+// Nachprüfung, K3
+test('Paperless: Nach dem Wechsel des Schlagworts steht nichts Abgelehntes des alten da', () => withArchive([fakeDocument(1, 'Leer', { content: Buffer.alloc(0) })], async (s, fake) => {
+  await connect(s, fake)
+  await fetchNow(s)
+  assert.equal((await viewOf(s)).refused.length, 1)
+  assert.equal((await putJson(s, '/api/document-archive', { tagId: 3, doneTagId: null, autoFetch: false })).status, 200)
+  assert.deepEqual((await viewOf(s)).refused, [])
 }))
 
 test('Paperless: Eine überlange Dateiendung hält den Lauf nicht auf', () => withArchive([
@@ -301,8 +350,8 @@ test('Paperless: Eine überlange Dateiendung hält den Lauf nicht auf', () => wi
 test('Paperless: Ein anderes Paperless-ngx verlinkt alte Belege nicht und zählt seine Kennungen für sich', () => withArchive([fakeDocument(1, 'Eins')], async (s, fake) => {
   await connect(s, fake)
   await fetchNow(s)
-  // gleiche Kennung und gleicher Zeitpunkt, anderes Dokument
-  const other = await startFakePaperless({ documents: [fakeDocument(1, 'Ganz anders')] })
+  // gleiche Kennung, anderes Dokument
+  const other = await startFakePaperless({ documents: [fakeDocument(1, 'Ganz anders', { added: '2026-02-03T04:05:06.5Z' })] })
   const moved = await startFakePaperless({ documents: [...fake.state.documents] })
   try {
     await connect(s, other)
@@ -358,7 +407,7 @@ test('Paperless: Speichern während eines Laufs lässt ihn weiterlaufen, ein and
   release()
   const view = await viewOf(s)
   assert.equal(view.running, null)
-  assert.match(view.last?.error ?? '', /anderes Schlagwort/)
+  assert.match(view.last?.notes.join() ?? '', /anderes Schlagwort/)
 }))
 
 // Durchsicht K1
@@ -424,4 +473,70 @@ test('Paperless: Ein dort umbenanntes Schlagwort heißt danach auch hier so', ()
   fake.state.tags[1].name = 'geholt'
   await fetchNow(s)
   assert.deepEqual([(await viewOf(s)).tagName, (await viewOf(s)).doneTagName], ['Vermietung', 'geholt'])
+}))
+
+// Echte Instanz, zweite Runde
+test('Paperless: Keine Dokumente zu sehen nennt beide Gründe', () => withArchive([fakeDocument(1, 'a', { hidden: true })], async (s, fake) => {
+  await connect(s, fake)
+  assert.match((await fetchNow(s)).notes.join(), /kein Dokument mit dem Schlagwort „Mietfuchs“.*freigegeben/)
+}))
+
+test('Paperless: Ein Absturz beim Übernehmen hinterlässt weder einen namenlosen noch einen fehlenden Beleg', () => withArchive(three(), async (s, fake) => {
+  await connect(s, fake)
+  await fetchNow(s)
+  const before = await inbox(s)
+  s.child.kill('SIGKILL')
+  await waitForExit(s.child)
+  // Zeile da, Datei noch nicht an ihrem Platz; und eine Datei ohne Zeile
+  const waitingDir = path.join(s.dataDir, 'paperless-ablage')
+  fs.mkdirSync(waitingDir, { recursive: true })
+  fs.renameSync(path.join(s.dataDir, 'uploads', before[0].file), path.join(waitingDir, before[0].file))
+  fs.writeFileSync(path.join(waitingDir, '1700000000000_Beleg_18.pdf'), 'x')
+  const again = await startServerIn(s.dataDir)
+  try {
+    const plain = (list: UploadEntry[]) => list.map((u) => [u.file, u.originalName, u.archive?.matched]).sort()
+    assert.deepEqual(plain(await inbox(again)), plain(before))
+    assert.ok(!fs.existsSync(waitingDir))
+  } finally {
+    again.stop()
+  }
+}))
+
+test('Paperless: Im Belegordner liegt nie eine Datei ohne ihre Zeile', () => withArchive(many(12), async (s, fake) => {
+  await connect(s, fake)
+  await postJson(s, '/api/document-archive/fetch', {})
+  let running = true
+  while (running) {
+    running = (await viewOf(s)).running !== null
+    assert.ok((await inbox(s)).every((u) => /^Beleg \d+\.pdf$/.test(u.originalName)))
+  }
+  assert.equal((await inbox(s)).length, 12)
+}))
+
+test('Paperless: Neue Adresse und neue Fassung zugleich ergeben keinen zweiten Beleg, der Link stimmt hin und zurück', () => withArchive([fakeDocument(1, 'a')], async (s, fake) => {
+  await connect(s, fake)
+  await fetchNow(s)
+  const moved = await startFakePaperless({ documents: [{ ...fake.state.documents[0], content: fakeDocument(1, 'neue Fassung').content }] })
+  try {
+    await connect(s, moved)
+    assert.equal(await waiting(s), 0)
+    assert.equal((await fetchNow(s)).taken, 0)
+    const url = async () => (await inbox(s)).map((u) => u.archive?.url)
+    assert.deepEqual(await url(), [`${moved.url}/documents/1`])
+    assert.ok(!moved.state.requests.some((r) => r.url.includes('/download/')))
+    // Unter der neuen Adresse gelöscht und wieder geholt, dann zurück zur alten
+    await fetch(`${s.base}/api/uploads/${encodeURIComponent((await inbox(s))[0].file)}`, { method: 'DELETE' })
+    assert.equal((await fetchNow(s, { again: true })).taken, 1)
+    await connect(s, fake)
+    assert.deepEqual(await url(), [`${fake.url}/documents/1`])
+  } finally {
+    moved.stop()
+  }
+}))
+
+test('Paperless: Der neue Name eines Schlagworts steht schon nach dem Öffnen der Karte da', () => withArchive([], async (s, fake) => {
+  await connect(s, fake, { tagId: 1, doneTagId: 2, autoFetch: false })
+  fake.state.tags[1].name = 'geholt'
+  await s.api('/api/document-archive/tags')
+  assert.equal((await viewOf(s)).doneTagName, 'geholt')
 }))

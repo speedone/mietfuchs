@@ -115,6 +115,8 @@ export type PaperlessClient = {
   // Der Name eines Schlagworts, `null`, wenn es dort keines (mehr) mit dieser Kennung gibt
   tagName: (id: number) => Promise<string | null>
   documents: (tagId: number) => Promise<ArchiveDocument[]>
+  // Gibt es das Dokument dort noch? Fehlt nur seine Datei, antwortet das Laden mit demselben 404 wie bei einem gelöschten.
+  exists: (id: number) => Promise<boolean>
   download: (doc: ArchiveDocument, maxBytes: number) => Promise<{ content: Buffer, mimeType: string }>
   addTag: (tagId: number, documentIds: readonly number[]) => Promise<void>
 }
@@ -229,6 +231,15 @@ export function paperlessClient(base: string, token: string, signal?: AbortSigna
         if (doc?.tags.includes(tagId)) byId.set(doc.id, doc)
       }
       return [...byId.values()]
+    },
+    exists: async (id) => {
+      try {
+        await json(`/api/documents/${id}/?fields=id`)
+        return true
+      } catch (err) {
+        if (err instanceof ArchiveProblem && err.kind === 'missing') return false
+        throw err
+      }
     },
     // Das Original, wie es auch jemand von Hand hochgeladen hätte (gleiche Prüfsumme, und eine E-Rechnung behält ihr
     // XML). Nur bei anderen Arten (Word, E-Mail) die PDF-Fassung, die Paperless-ngx davon hat.
