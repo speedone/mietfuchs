@@ -4,10 +4,10 @@
 // Der neue Schlüssel steht in der Karte und nicht in einem Fenster: Ein Fenster ist mit Esc oder einem Klick daneben zu,
 // und der Schlüssel wäre verloren. Bis „Fertig“ fragt auch ein Seitenwechsel nach.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AccessKeyCreated, AccessKeyInfo, AccessKeyList } from '../../../shared/accessKeys.ts'
+import type { AccessKeyCreated, AccessKeyInfo, AccessKeyList, KeyPermission } from '../../../shared/accessKeys.ts'
 import { API_DOCS_URL, API_PRIVACY_URL } from '../../../shared/support.ts'
 import {
-  AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, REVOKE_TEXT, scopeLine, usageLine, type KeyField, type KeyForm,
+  ADD_RECEIPTS_TEXT, AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, meterIdProperties, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, REVOKE_TEXT, scopeLine, usageLine, WRITE_NOTE, WRITE_READINGS_TEXT, type KeyField, type KeyForm,
 } from '../accessKeysView'
 import { useAccess } from '../access'
 import { api, errorText } from '../api'
@@ -24,6 +24,7 @@ import EmptyState from './EmptyState'
 import { useFormError } from './ErrorSummary'
 import Field, { FieldMessage } from './Field'
 import LoadGate from './LoadGate'
+import MeterIds from './MeterIds'
 import { NoticeBox } from './Notice'
 import { useConfirm, useToast } from './feedback'
 
@@ -90,9 +91,18 @@ export default function AccessKeysCard() {
     refocus()
   }
 
+  const right = (name: KeyPermission, label: string, text: string) => (
+    <label className="checkline items-start">
+      <input type="checkbox" checked={form?.[name] ?? false} onChange={(e) => change({ [name]: e.target.checked }, 'rights')} />
+      <span>{label}<br /><span className="muted">{text}</span></span>
+    </label>
+  )
+
   const refusal = list?.createRefusal ?? null
   // Der neueste oben
   const keys = [...(list?.keys ?? [])].reverse()
+  const meterProperties = meterIdProperties(keys, properties)
+  const writes = keys.some((k) => k.permissions.some((p) => p === 'writeReadings' || p === 'addReceipts'))
   const address = `${window.location.origin}/api/v1`
   return (
     <Card ref={card} title={<>Zugänge für andere Programme <span className="badge">Vorschau</span></>}
@@ -122,7 +132,7 @@ export default function AccessKeysCard() {
               <span className="min-w-0">Adresse der Schnittstelle: <code className="break-all">{address}</code></span>
               <button type="button" className="btn small ghost" onClick={() => void copy(address, 'Adresse')}>Adresse kopieren</button>
             </div>
-            <p className="muted">{apiReachText(reachOf(access?.info ?? null, window.location.origin))}</p>
+            <p className="muted">{apiReachText(reachOf(access?.info ?? null, window.location.origin), writes)}</p>
           </div>
         )}
         {keys.length > 0 ? (
@@ -140,6 +150,7 @@ export default function AccessKeysCard() {
           </ul>
         ) : refusal === null && !list?.problem && <EmptyState>{EMPTY_TEXT}</EmptyState>}
         {keys.length > 0 && created === null && <p className="muted">{LOST_TEXT}</p>}
+        {meterProperties.length > 0 && <MeterIds properties={meterProperties} onCopy={(id) => void copy(id, 'Kennung')} />}
       </LoadGate>
 
       <Drawer open={form !== null} title="Zugang anlegen" value={form} busy={saving.busy} errors={errors} onClose={() => setForm(null)}
@@ -157,17 +168,15 @@ export default function AccessKeysCard() {
               </select>
             </Field>
             {form.kind === 'ai' && <NoticeBox level="warning" title={AI_TITLE}><p>{AI_TEXT}</p><p><a href={API_PRIVACY_URL} target="_blank" rel="noreferrer">Mehr in der Datenschutzerklärung</a></p></NoticeBox>}
-            <fieldset className="field-group">
-              <legend className="field-legend">Was darf er lesen?</legend>
-              <p>{READ_TEXT}</p>
-              <label className="checkline items-start">
-                <input type="checkbox" checked={form.names} onChange={(e) => change({ names: e.target.checked })} />
-                <span>Auch Namen und Kontaktdaten<br /><span className="muted">{NAMES_TEXT}</span></span>
-              </label>
-              <label className="checkline items-start">
-                <input type="checkbox" checked={form.bank} onChange={(e) => change({ bank: e.target.checked })} />
-                <span>Auch Bankdaten<br /><span className="muted">{BANK_TEXT}</span></span>
-              </label>
+            <fieldset className="field-group" id={errors.field('rights').id} tabIndex={-1}>
+              <legend className="field-legend">Was darf er?</legend>
+              {errors.field('rights').error && <FieldMessage className="inline-message" error={errors.field('rights').error ?? ''} />}
+              {right('read', 'Daten lesen', READ_TEXT)}
+              {form.read && right('names', 'Auch Namen und Kontaktdaten', NAMES_TEXT)}
+              {form.read && right('bank', 'Auch Bankdaten', BANK_TEXT)}
+              {right('writeReadings', 'Ablesungen schreiben', WRITE_READINGS_TEXT)}
+              {right('addReceipts', 'Belege ablegen', ADD_RECEIPTS_TEXT)}
+              {(form.writeReadings || form.addReceipts) && <p>{WRITE_NOTE}</p>}
             </fieldset>
             <Field label="Welche Objekte?" hint={form.scope === 'all' ? ALL_PROPERTIES_TEXT : undefined}>
               <select value={form.scope} onChange={(e) => change({ scope: e.target.value === 'some' ? 'some' : 'all' }, 'properties')}>

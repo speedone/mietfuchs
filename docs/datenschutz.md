@@ -138,9 +138,8 @@ in den Einstellungen eine neue.
 ## Zugänge für andere Programme
 
 Legen Sie in den Einstellungen einen Zugang an, liest das andere Programm damit Objekte, Wohnungen, Mietverhältnisse,
-Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Zahlungen und Rückständen, Kautionen, Fristen und Berichte; ändern
-kann es nichts. Namen und Kontaktdaten, dazu Zählernummern, Rechnungssteller und Ihre eigenen Bezeichnungen, sowie Bankdaten
-bekommt es nur, wenn Sie das jeweils ankreuzen. Notizen, Verwendungszwecke und Dateien gibt Mietfuchs nie heraus. Auch ohne Namen können Mieten, Flächen und Daten auf einen Mieter schließen lassen. Mietfuchs schickt dabei
+Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Zahlungen und Rückständen, Kautionen, Fristen und Berichte. Namen und Kontaktdaten, dazu Zählernummern, Rechnungssteller und Ihre eigenen Bezeichnungen, sowie Bankdaten
+bekommt es nur, wenn Sie das jeweils ankreuzen, und neue Zählerstände oder Belege nimmt Mietfuchs von ihm nur mit einem eigenen Recht an. Notizen, Verwendungszwecke und Dateien gibt Mietfuchs nie heraus. Auch ohne Namen können Mieten, Flächen und Daten auf einen Mieter schließen lassen. Mietfuchs schickt dabei
 selbst nichts ins Internet, das andere Programm kann es aber tun: Bei einer KI gehen die gelesenen Daten an das Modell, das
 Sie dort gewählt haben. Verantwortlich für diese Weitergabe sind Sie als Vermieter; bei einem Dienst im Internet brauchen
 Sie dafür in der Regel einen Vertrag zur Auftragsverarbeitung mit dem Anbieter.
@@ -150,6 +149,10 @@ benutzt wurde, sein Ablaufdatum, welche neutrale Bezeichnung („Mieter A“) zu
 Schlüssels, nie der Schlüssel selbst. Die Datei geht nicht in Backups und Vorversionen ein. Mit „Widerrufen …“ gilt ein Zugang
 sofort nicht mehr; ein geändertes Passwort und „Auf allen Geräten abmelden“ lassen ihn gelten, das Zurücksetzen des
 Passworts löscht alle Zugänge.
+
+Schickt ein Programm Zählerstände oder Belege, merkt sich Mietfuchs zu jeder angenommenen Sendung die Kennung, die das Programm
+ihr gab, den Zugang, den Zeitpunkt und die Antwort, damit nichts doppelt eingetragen wird. Das steht in der Datenbank, also auch
+im Backup, und wird nach zwölf Monaten gelöscht.
 
 ## Verbindungen ins Internet
 

@@ -5,6 +5,7 @@
 // **Abdeckung**: Jede Route mit Satz (journalRoutes.ts) steht in `routes` eines Schritts oder mit Grund in
 // `UNCOVERED_ROUTES`. Der Test prüft beides am Ende eines Laufs gegen die Routen, die wirklich eine Gruppe ergeben
 // haben (sie stehen im Verlauf). Die Ausnahmeliste soll nur kürzer werden (`UNCOVERED_MAX`).
+import { bearer, createKey } from './apiV1.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { type Server, uploadBelegFile } from './api.ts'
@@ -55,6 +56,16 @@ const get = async <T>(s: Server, url: string, fallback: T): Promise<T> => (await
 // Einlesen aus einer Tabelle (#695): Vorschau, dann mit ihrer Marke einlesen. Scheitert die Vorschau oder ist sie nicht
 // bereit, scheitert der Lauf mit Ansage, statt dass die Routen still nichts mehr üben.
 let tableTurn = 0
+// Der schreibende Zugang je Server; er steht nicht im Bestand und übersteht deshalb jeden Rücksprung
+const writingKeys = new WeakMap<Server, string>()
+async function writingKey(s: Server): Promise<string> {
+  const key = writingKeys.get(s) ?? (await createKey(s, { name: 'Generator', permissions: ['writeReadings', 'addReceipts'] })).key
+  writingKeys.set(s, key)
+  return key
+}
+async function sent(res: Response): Promise<void> {
+  if (res.status !== 201) throw new Error(`Schnittstelle: ${res.status} ${await res.text()}`)
+}
 async function importTable(s: Server, kind: 'readings' | 'tenancies', csv: string): Promise<void> {
   const form = (fields: Record<string, string>): FormData => {
     const fd = new FormData()
@@ -977,7 +988,27 @@ export const STEPS: readonly Step[] = [
       if (unit) await importTable(s, 'tenancies', `Wohnung;Mieter;Einzug;Auszug;Personen;Kaltmiete;Vorauszahlung;Gilt ab\r\nTabelle ${n};Mieter Tabelle ${n};01.01.2026;;1;500;100;\r\n`)
     },
   },
+  // Von einem anderen Programm (#1247): ein eigener Zähler je Lauf, wie beim Stichtag
+  {
+    name: 'Zählerstand über die Schnittstelle', routes: ['POST /api/meters', 'POST /api/v1/readings'],
+    run: async ({ s }) => {
+      const n = ++tableTurn
+      const meter = await json<Row>(await send(s, 'POST', '/api/meters', { propertyId: P, name: `Programm ${n}`, meterNumber: `PRG-${n}`, unitId: null, type: 'kaltwasser', unit: 'm³' }))
+      if (!meter) return
+      await sent(await fetch(`${s.base}/api/v1/readings`, { method: 'POST', headers: { ...bearer(await writingKey(s)), 'content-type': 'application/json' }, body: JSON.stringify({ meterId: meter.id, date: '2026-01-31', value: n, sendingId: `lauf-${n}` }) }))
+    },
+  },
   // ---------- Belege ----------
+  {
+    name: 'Beleg über die Schnittstelle', routes: ['POST /api/v1/receipts'],
+    run: async ({ s }) => {
+      const n = ++tableTurn
+      const fd = new FormData()
+      fd.append('sendingId', `lauf-${n}`)
+      fd.append('file', new Blob([`%PDF-1.4 Programm ${n}`], { type: 'application/pdf' }), `programm-${n}.pdf`)
+      await sent(await fetch(`${s.base}/api/v1/receipts`, { method: 'POST', headers: bearer(await writingKey(s)), body: fd }))
+    },
+  },
   {
     name: 'Beleg hochladen', routes: ['POST /api/upload'],
     run: async ({ s, rng }) => {
@@ -1177,8 +1208,6 @@ export const UNCOVERED_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/ai/cancel/:id': 'Braucht eine laufende KI-Auswertung (nachgebauter Dienst); die Verknüpfung der Gruppen prüft journal.test.ts.',
   'POST /api/extract': 'Braucht einen nachgebauten KI-Dienst; Zeilen wie Beleg hochladen und Auswertung.',
   'POST /api/intake': 'Wie /api/extract.',
-  'POST /api/v1/readings': 'Schreibt wie POST /api/readings, dazu das Gedächtnis der Schnittstelle, das kein Rücksprung kennt; zeilengleich zurück in api-schnittstelle-schreiben.test.ts.',
-  'POST /api/v1/receipts': 'Schreibt wie POST /api/upload, sonst wie die Zeile darüber.',
   'POST /api/heating-plants/:id/service-statement': 'Wie /api/extract.',
   'POST /api/heating-plants/:id/fuel-invoice': 'Wie /api/extract.',
   'PUT /api/assessments/:id': 'Braucht eine Auswertung der KI.',

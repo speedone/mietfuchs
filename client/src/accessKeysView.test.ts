@@ -1,6 +1,7 @@
 // Zugänge für andere Programme (#1244): Prüfung, Rumpf und Sätze der Karte
 import { expect, test } from 'vitest'
-import { apiReachText, EMPTY_KEY_FORM, keyInput, keyProblems, scopeLine, usageLine } from './accessKeysView'
+import type { Meter } from '../../shared/types.ts'
+import { apiReachText, EMPTY_KEY_FORM, keyInput, keyProblems, meterIdGroups, meterIdProperties, scopeLine, usageLine } from './accessKeysView'
 
 const TODAY = '2026-12-24'
 
@@ -8,6 +9,29 @@ test('Anfangs liest ein Zugang nur, ohne Namen und ohne Bankdaten', () => {
   expect(keyInput({ ...EMPTY_KEY_FORM, name: ' Tabelle ', kind: 'program' })).toEqual({ name: 'Tabelle', kind: 'program', permissions: ['read'], properties: 'all', expiresOn: null })
   expect(keyInput({ ...EMPTY_KEY_FORM, name: 'x', kind: 'ai', names: true, bank: true, scope: 'some', properties: ['a'], expiresOn: '2027-01-31' }))
     .toEqual({ name: 'x', kind: 'ai', permissions: ['read', 'names', 'bank'], properties: ['a'], expiresOn: '2027-01-31' })
+})
+
+test('Eintragen darf ein Zugang nur auf Wunsch, auch ohne zu lesen; ganz ohne Recht geht es nicht (#1247)', () => {
+  const form = { ...EMPTY_KEY_FORM, name: 'x', kind: 'program' as const }
+  expect([form.read, form.writeReadings, form.addReceipts]).toEqual([true, false, false])
+  expect(keyInput({ ...form, writeReadings: true, addReceipts: true }).permissions).toEqual(['read', 'writeReadings', 'addReceipts'])
+  // Ohne „Daten lesen“ gelten auch die beiden Zusätze nicht, die dann nicht mehr dastehen
+  expect(keyInput({ ...form, read: false, names: true, bank: true, writeReadings: true }).permissions).toEqual(['writeReadings'])
+  expect(keyProblems({ ...form, read: false, names: true }, TODAY).map((p) => p.field)).toEqual(['rights'])
+  expect(keyProblems({ ...form, read: false, addReceipts: true }, TODAY)).toEqual([])
+  expect(scopeLine({ kind: 'program', permissions: ['writeReadings', 'addReceipts'], properties: 'all' }, [])).toBe('Programm, liest nichts, schreibt Ablesungen, legt Belege ab · alle Objekte')
+})
+
+test('Kennungen stehen nur für Objekte da, in denen ein Zugang Ablesungen schreibt (#1247)', () => {
+  const properties = [{ id: 'a', name: 'Lindenweg 12' }, { id: 'b', name: 'Birkenhof 3' }, { id: 'c', name: 'ohne Zähler' }]
+  const meter = (id: string, propertyId: string): Meter => ({ id, propertyId, name: 'Wasser', unitId: null, type: 'kaltwasser', unit: 'm³', meterNumber: id === 'z1' ? '4711' : undefined })
+  const meters = [meter('z1', 'a'), meter('z2', 'b')]
+  const ids = (keys: Parameters<typeof meterIdProperties>[0]) => meterIdProperties(keys, properties).map((p) => p.id)
+  expect(ids([{ permissions: ['read'], properties: 'all' }])).toEqual([])
+  expect(ids([{ permissions: ['read'], properties: 'all' }, { permissions: ['writeReadings'], properties: ['a'] }])).toEqual(['a'])
+  expect(ids([{ permissions: ['writeReadings'], properties: 'all' }])).toEqual(['a', 'b', 'c'])
+  expect(meterIdGroups(properties, meters).map((p) => p.id)).toEqual(['a', 'b'])
+  expect(meterIdGroups(properties, meters)[0]).toEqual({ id: 'a', name: 'Lindenweg 12', meters: [{ id: 'z1', label: 'Wasser, Kaltwasser in m³, Nr. 4711' }] })
 })
 
 test('Alle Probleme auf einmal, je mit Feld', () => {

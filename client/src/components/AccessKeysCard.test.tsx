@@ -30,6 +30,7 @@ function setup({ keys = [], problem = null, createRefusal = null, fail = {} }: P
       stored = [...stored, created]
       return json({ key: KEY, entry: created }, 201)
     }
+    if (url.startsWith('/api/meters?')) return json(url !== '/api/meters?property=a' ? [] : [{ id: 'zaehler-1', propertyId: 'a', name: 'Wasser', unitId: null, type: 'kaltwasser', unit: 'm³' }])
     if (method === 'DELETE') { stored = stored.filter((k) => !url.endsWith(k.id)); return json({ ok: true }) }
     return json({ keys: stored, problem, createRefusal })
   })
@@ -49,7 +50,7 @@ test('Leer: ein Satz und ein Knopf; anlegen zeigt den Schlüssel bis „Fertig�
   expect(await screen.findByText(EMPTY_TEXT)).toBeTruthy()
   const drawer = await openDrawer()
   const boxes = within(drawer).getAllByRole('checkbox') as HTMLInputElement[]
-  expect(boxes.map((b) => b.checked)).toEqual([false, false])
+  expect(boxes.map((b) => b.checked)).toEqual([true, false, false, false, false])
   fireEvent.change(within(drawer).getByRole('textbox', { name: /Name/ }), { target: { value: 'Tabelle' } })
   chooseKind(drawer, 'program')
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
@@ -61,6 +62,34 @@ test('Leer: ein Satz und ein Knopf; anlegen zeigt den Schlüssel bis „Fertig�
   // Der Fokus fällt nicht auf die Seite zurück
   await waitFor(() => expect(document.activeElement).not.toBe(document.body))
   expect(screen.getByRole('button', { name: 'Widerrufen …: Tabelle' })).toBeTruthy()
+})
+
+test('Ein Zugang nur für Ablesungen: angelegt ohne Lesen, danach stehen die Kennungen der Zähler zum Kopieren da (#1247)', async () => {
+  const { calls } = setup()
+  const drawer = await openDrawer()
+  fireEvent.change(within(drawer).getByRole('textbox', { name: /Name/ }), { target: { value: 'Hausautomation' } })
+  chooseKind(drawer, 'program')
+  fireEvent.click(within(drawer).getByRole('checkbox', { name: /^Daten lesen/ }))
+  expect(within(drawer).queryByRole('checkbox', { name: /Bankdaten/ })).toBeNull()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  expect(within(drawer).getAllByText('Bitte wählen Sie, was der Zugang darf.').length).toBeGreaterThan(0)
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  fireEvent.click(within(drawer).getByRole('checkbox', { name: /^Ablesungen schreiben/ }))
+  expect(drawer.textContent).toContain('nur über HTTPS')
+  // Der abgelehnte erste Versuch läuft noch einen Takt
+  await waitFor(() => expect((within(drawer).getByRole('button', { name: 'Anlegen' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  expect(await screen.findByText('Kennungen der Zähler')).toBeTruthy()
+  expect(calls.find((c) => c.method === 'POST')?.body.permissions).toEqual(['writeReadings'])
+  expect(await screen.findByText('zaehler-1')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^Kennung kopieren: Wasser/, hidden: true })).toBeTruthy()
+})
+
+test('Nur lesende Zugänge holen keine Zähler', async () => {
+  const { calls } = setup({ keys: [entry()] })
+  await screen.findByRole('button', { name: 'Widerrufen …: Tabelle' })
+  expect(calls.some((c) => c.url.startsWith('/api/meters'))).toBe(false)
+  expect(screen.queryByText('Kennungen der Zähler')).toBeNull()
 })
 
 test('Bei einer KI steht der Hinweis auf die Weitergabe, beim Programm nicht', async () => {

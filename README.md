@@ -265,7 +265,8 @@ Datenschutz und Modellempfehlungen: [KI-Belegauswertung](docs/ki-belegauswertung
 ## Schnittstelle (Vorschau)
 
 Andere Programme, eigene Skripte oder eine KI können Mietverhältnisse, Abrechnungen, Kosten, Zählerstände, Mietkonten und
-Fristen lesen, wenn du ihnen in den Einstellungen einen Zugang anlegst; Namen und Bankdaten gibst du einzeln frei. Rechte, Adressen und ein Beispiel:
+Fristen lesen, wenn du ihnen in den Einstellungen einen Zugang anlegst; Namen und Bankdaten gibst du einzeln frei. Mit einem eigenen
+Recht schicken sie auch Zählerstände, etwa aus der Hausautomation, oder Belege vom Scanner. Rechte, Adressen und ein Beispiel:
 [Schnittstelle](docs/schnittstelle.md).
 
 ## Daten & Datenschutz

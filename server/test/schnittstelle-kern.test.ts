@@ -8,6 +8,8 @@ import express from 'express'
 import type { AddressInfo } from 'node:net'
 import type { KeyPermission } from '../../shared/accessKeys.ts'
 import { keyBody, newDir } from '../testing/apiV1.ts'
+import { apiErrors } from '../src/api/routes.ts'
+import { RouteProblem } from '../src/requestContext.ts'
 import { createAccessKeys } from '../src/api/keysServer.ts'
 import { bearerOf, carriesKey, createKeyStore, KEYS_FILE, keyHashOf, letterOf, newKey } from '../src/api/keys.ts'
 import { safeBasis, safeCategory, safeKeyLabel, safeSteps } from '../src/api/safeText.ts'
@@ -195,4 +197,16 @@ test('Zugang: Wer während des Anlegens die Berechtigung verliert, bekommt keine
   } finally {
     await new Promise((resolve) => server.close(resolve))
   }
+})
+
+// #1247: Beim Hochladen sagt der feste Satz, was an der Datei nicht passt; beim Lesen könnte ein Satz einer internen Route Namen nennen
+test('Fehler: Der Satz einer internen Route geht nur beim Schreiben hinaus', () => {
+  const answer = (method: string): string => {
+    let sent = ''
+    const res = { headersSent: false, status: () => res, json: (body: unknown) => { sent = JSON.stringify(body) } }
+    apiErrors(() => {})(new RouteProblem(409, 'Anlage Weber fehlt'), { method } as never, res as never, () => {})
+    return sent
+  }
+  assert.doesNotMatch(answer('GET'), /Weber/)
+  assert.match(answer('POST'), /Weber/)
 })
