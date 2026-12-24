@@ -6,7 +6,10 @@ import { api } from '../api'
 import Card from '../components/Card'
 import ContractorContact from '../components/ContractorContact'
 import ContractorDrawer from '../components/ContractorDrawer'
+import ContractorImportDrawer from '../components/ContractorImportDrawer'
+import ContractorTakeDrawer from '../components/ContractorTakeDrawer'
 import EmptyState from '../components/EmptyState'
+import { useToast } from '../components/feedback'
 import LoadGate from '../components/LoadGate'
 import Table from '../components/Table'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
@@ -42,20 +45,26 @@ const Names = ({ names, onTake }: { names: readonly string[]; onTake: (name: str
   </ul>
 )
 
-export default function WartungDienstleister({ active, newContractor, jump, onJumped, onChanged, onLetter }: {
+export default function WartungDienstleister({ active, newContractor, importing, onImportClosed, jump, onJumped, onChanged, onLetter, onOpenAiSettings }: {
   // Der Reiter bleibt eingehängt: Beim Öffnen lädt er neu, denn an Arbeiten und Schäden kann inzwischen ein Name stehen
   active: boolean
   // Zählt „+ Dienstleister anlegen“ im Seitenkopf
   newContractor: number
+  // „Dienstleister einlesen“ im Seitenkopf (#1277)
+  importing: boolean
+  onImportClosed: () => void
   jump: string | null
   onJumped: () => void
   // Ein neuer Name steht auch an Arbeiten und Schäden
   onChanged: () => void
   // „Brief schreiben“ (#1228)
   onLetter?: (name: string) => void
+  onOpenAiSettings?: () => void
 }) {
   const [list, setList] = useState<ContractorList | null>(null)
   const [editing, setEditing] = useState<{ contractor: Contractor | null; name?: string } | null>(null)
+  const toast = useToast()
+  const [taking, setTaking] = useState<'names' | 'addresses' | null>(null)
   const [saved, setSaved] = useState<readonly string[]>([])
   const { state, retry, reload } = useLoad(useCallback(async (signal: AbortSignal) => {
     const next = asContractorList(await api<unknown>('/api/contractors', { signal }))
@@ -85,11 +94,12 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
           ? (
             <EmptyState>
               Noch kein Dienstleister. Legen Sie Handwerker, Wartungsfirma oder Hausmeister oben rechts mit „+ Dienstleister anlegen“ an, dann
-              haben Sie Telefon, Notdienst und Kundennummer an jeder Arbeit und jedem Schaden zur Hand. Nötig ist das nicht.
+              haben Sie Telefon, Notdienst und Kundennummer an jeder Arbeit und jedem Schaden zur Hand. Haben Sie schon eine Liste,
+              nehmen Sie „Dienstleister einlesen“. Nötig ist das nicht.
             </EmptyState>
           )
           : (
-            <Card title="Dienstleister">
+            <Card title="Dienstleister" aside={contractors.some((c) => c.address === null) && <button type="button" className="btn small secondary" onClick={() => setTaking('addresses')}>Anschriften ergänzen …</button>}>
               <p className="muted">Für alle Objekte.</p>
               <TableTools view={view} noun={{ one: 'Dienstleister', many: 'Dienstleister', of: 'Dienstleistern', none: 'Kein Dienstleister' }} searchIn="Name, Gewerk, Telefon" list={{ title: 'Dienstleister' }} />
               <div hidden={view.noMatch}>
@@ -122,7 +132,7 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
             </Card>
           )}
         {list && list.suggestions.length + list.vendors.length > 0 && (
-          <Card title="Schon erfasst">
+          <Card title="Schon erfasst" aside={list.suggestions.length + list.vendors.length > 1 && <button type="button" className="btn small secondary" onClick={() => setTaking('names')}>Mehrere übernehmen …</button>}>
             <p className="muted">Diese Namen stehen an Arbeiten, Schäden oder Kosten. Übernehmen Sie, wen Sie öfter brauchen; der Rest darf so bleiben.</p>
             {list.suggestions.length > 0 && <Names names={list.suggestions} onTake={take} />}
             {list.vendors.length > 0 && (
@@ -134,6 +144,10 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
           </Card>
         )}
       </LoadGate>
+      {importing && <ContractorImportDrawer onClose={onImportClosed} onDone={(message) => { onImportClosed(); toast(message); void reload(); onChanged() }} />}
+      {taking && list && (
+        <ContractorTakeDrawer onOpenAiSettings={onOpenAiSettings} mode={taking} list={list} onSaved={() => { setTaking(null); void reload(); onChanged() }} onClose={() => setTaking(null)} onStale={() => void reload()} />
+      )}
       {editing && (
         <ContractorDrawer key={editing.contractor?.id ?? `neu:${editing.name ?? ''}`} contractor={editing.contractor} {...(editing.name !== undefined ? { name: editing.name } : {})} all={contractors}
           onSaved={(id) => { setEditing(null); setSaved(id ? [id] : []); void reload(); onChanged() }} onClose={() => setEditing(null)} onStale={() => void reload()} />

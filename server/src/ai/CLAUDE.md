@@ -106,6 +106,9 @@ Vorschläge**, übernommen wird erst nach Prüfung durch den Menschen. Gilt auch
   „Einlesen aus einer Tabelle“). Keine Auswertung, kein Beleg. Seitenbilder mit 1800 Bildpunkten (`LIST_EDGE` in
   client/src/readingListIntake.ts, eine eingestellte Kante geht vor), denn Ableselisten sind dicht. Ein Fall im KI-Prüflauf
   fehlt bisher: Er bräuchte eine eigene Route im Lauf, eine Bewertung über die CSV und Antworten in fake-ollama.mjs.
+- **Anschrift des Rechnungsstellers** ([../extractVendorAddress.ts](../extractVendorAddress.ts), #1277): eigener Schritt
+  `vendorAddress` auf Knopfdruck, **kein Feld in der Rechnungsauswertung** (jedes weitere Feld kann die Beträge
+  verschlechtern). Empfänger, eigene Anschriften und was nicht im Text steht, fallen weg; geschrieben wird nichts.
 
 ## Bestätigung externer Dienste
 
