@@ -22,6 +22,8 @@ export type SearchSource = {
   meters: Pick<Meter, 'id' | 'propertyId' | 'unitId' | 'type' | 'meterNumber' | 'name'>[]
   // Belege an Darlehen (#1148) mit den beteiligten Objekten
   loanFiles?: ReadonlyMap<string, ReadonlySet<string>>
+  // Darlehen (#1148) mit ihren beteiligten Objekten; gesucht wird in Bezeichnung und Bank, nicht in der IBAN
+  loans?: { id: string; label: string; lender: string | null; propertyIds: readonly string[] }[]
   uploads: Pick<UploadInfo, 'file' | 'originalName' | 'propertyId' | 'year' | 'invoiceDate' | 'kind' | 'serial'>[]
   documents: Pick<StoredDocument, 'id' | 'propertyId' | 'unitId' | 'tenancyId' | 'subjectLabel' | 'kind' | 'date' | 'title' | 'text'>[]
   equipment: Pick<Equipment, 'id' | 'propertyId' | 'unitId' | 'kind' | 'label'>[]
@@ -33,7 +35,9 @@ export type SearchSource = {
   lookupOnly?: true
 }
 
-type Entry = { hit: Omit<SearchHit, 'tier'>; title: string; text: string }
+type Place = Pick<SearchHit, 'propertyId' | 'propertyName' | 'archived'>
+// `places`: ein Darlehen gehört zu mehreren Objekten; der Treffer nennt das gewählte, wenn es dabei ist, sonst das erste
+type Entry = { hit: Omit<SearchHit, 'tier'>; title: string; text: string; places?: Place[] }
 export type SearchIndex = { entries: Entry[] }
 
 const PAYMENT_KIND_LABELS: Record<Payment['kind'], string> = { rent: 'Miete', settlement: 'Abrechnung', tenantClaim: 'Forderung' }
@@ -101,6 +105,12 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   }
   for (const e of src.equipment) add('equipment', e.id, e.propertyId, e.label, join(kindSpec(e.kind).label, e.unitId ? unitName(e.unitId) : 'Haus'), '')
   for (const d of src.damages) add('damage', d.id, d.propertyId, d.title, join('Schaden', d.unitId ? unitName(d.unitId) : 'Haus'), d.description ?? '', { date: d.noticedOn })
+  for (const l of src.loans ?? []) {
+    const places = l.propertyIds.map((id): Place => ({ propertyId: id, propertyName: properties.get(id)?.name ?? null, ...(properties.get(id)?.archivedOn ? { archived: true as const } : {}) }))
+    add('loan', l.id, l.propertyIds[0] ?? null, l.label, join('Darlehen', l.lender), places.map((p: Place) => p.propertyName ?? '').join(' '))
+    const entry = entries.at(-1)
+    if (entry) entry.places = places
+  }
   return { entries }
 }
 
@@ -114,11 +124,14 @@ export function runSearch(index: SearchIndex | readonly SearchIndex[], query: st
   if (query.trim().length < SEARCH_MIN_LENGTH || words.length === 0) return { query, groups: [] }
   const found = new Map<SearchDataKind, SearchHit[]>()
   for (const e of (Array.isArray(index) ? index : [index]).flatMap((part) => part.entries)) {
-    if (propertyId !== undefined && e.hit.propertyId !== propertyId) continue
+    const chosen = scope.only ?? scope.prefer
+    const place = chosen === undefined ? undefined : e.places?.find((p: Place) => p.propertyId === chosen)
+    if (propertyId !== undefined && e.hit.propertyId !== propertyId && !place) continue
     const tier = matchTier(words, e.title, e.text)
     if (tier === null) continue
     const list = found.get(e.hit.kind)
-    const hit: SearchHit = { ...e.hit, tier }
+    const { archived: _archived, ...bare } = e.hit
+    const hit: SearchHit = place ? { ...bare, ...place, tier } : { ...e.hit, tier }
     if (list) list.push(hit)
     else found.set(e.hit.kind, [hit])
   }

@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
 import type { CostItem, Loan, Property, Unit, UnitDependents, UploadEntry } from '../../shared/types.ts'
+import type { SearchResponse } from '../../shared/search.ts'
 import { loanYearShares, propertyCents } from '../../shared/loanShares.ts'
 import { type Server, besideServer, errorFrom, restore, uploadBelegFile, withEnv } from '../testing/api.ts'
 import { dumpStock, journalOf, newest, revert } from '../testing/revert.ts'
@@ -33,7 +34,7 @@ async function houses(s: Server): Promise<House> {
 }
 // Fall 1 des Issues: ein Darlehen für Haus A ganz und zwei Wohnungen in Haus B, 20.000 € bleiben privat.
 const sharedBody = (h: House) => ({
-  label: 'Kauf 2019', amountCents: 30_000_000, paidOutOn: '2019-04-01',
+  label: 'Kauf 2019', amountCents: 30_000_000, paidOutOn: '2019-04-01', firstPaymentOn: '2019-05-31',
   splits: [{ validFrom: null, parts: [
     { propertyId: h.a, unitId: null, amountCents: 16_000_000 }, { propertyId: h.b, unitId: h.b1, amountCents: 7_000_000 }, { propertyId: h.b, unitId: h.b2, amountCents: 5_000_000 },
   ] }],
@@ -77,6 +78,8 @@ test('Darlehen: jede Angabe wird geprüft (400 mit Satz), gespeichert wird dann 
       [{ label: 'x', amountCents: 0 }, /größer als null/],
       [{ label: 'x', iban: 'DE00123' }, /IBAN des Darlehenskontos/],
       [{ label: 'x', paidOutOn: '2020-02-30' }, /Auszahlung/],
+      [{ label: 'x', firstPaymentOn: '31.05.2020' }, /ersten Rate/],
+      [{ label: 'x', paidOutOn: '2020-02-01', firstPaymentOn: '2020-01-31' }, /erste Rate liegt vor der Auszahlung/],
       [{ label: 'x', paidOutOn: '2020-02-01', endsOn: '2019-01-01' }, /vor der Auszahlung/],
       [{ label: 'x', amountCents: 100, splits: [{ validFrom: null, parts: [part(h.a, 60), part(h.b, 41)] }] }, /senken Sie einen Teil um 0,01/],
       [{ label: 'x', splits: [{ validFrom: null, parts: [part(h.a, 60)] }] }, /Darlehensbetrag/],
@@ -125,6 +128,11 @@ test('Darlehen: Teilaktualisierung lässt den Rest stehen, fehlend ist nicht nul
     assert.deepEqual(both.repayments.map((r) => r.kind), ['grant', 'extra'])
     const changed = await put<Loan>(s, url(`/repayments/${both.repayments[1]?.id}`), { amountCents: 600_000 })
     assert.deepEqual(changed.repayments[1], { ...both.repayments[1], amountCents: 600_000 })
+    // Erste Rate: bleibt bei jeder anderen Änderung stehen, wird gegen die gespeicherte Auszahlung geprüft, `null` leert
+    assert.equal(renamed.firstPaymentOn, '2019-05-31')
+    await refused(await send(s, 'PUT', url(), { firstPaymentOn: '2019-03-01' }), 400, /vor der Auszahlung/)
+    await refused(await send(s, 'PUT', url(), { paidOutOn: '2019-06-01' }), 400, /vor der Auszahlung/)
+    assert.equal((await put<Loan>(s, url(), { firstPaymentOn: null })).firstPaymentOn, null)
     // Ein gesenkter Darlehensbetrag darf die Teile nicht unterschreiten
     await refused(await send(s, 'PUT', url(), { amountCents: 20_000_000 }), 400, /Teile ergeben/)
   })
@@ -256,6 +264,57 @@ test('Darlehen: Verlauf nennt jeden Schritt, und Rückgängig stellt jeden Zwisc
       await revert(s, ids[i] ?? assert.fail('Schritt fehlt'))
       assert.deepEqual(await dumpStock(s.dataDir), states[i], `vor Schritt ${i + 1}`)
     }
+  })
+})
+
+test('Darlehen: Ablösung mit Verweis auf das neue, geleerte Jahreswerte, Suche ohne IBAN', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const h = await houses(s)
+    const loan = await post<Loan>(s, `/api/loans?property=${h.a}`, { ...sharedBody(h), lender: 'Beispielbank', iban: IBAN })
+    const next = await post<Loan>(s, `/api/loans?property=${h.a}`, { label: 'Umschuldung' })
+    const url = (rest = '') => `/api/loans/${loan.id}${rest}?property=${h.a}`
+    const body = { kind: 'payoff', date: '2025-06-30', amountCents: 24_000_000 }
+    await refused(await send(s, 'POST', url('/repayments'), { ...body, newLoanId: loan.id }), 400, /nicht selbst/)
+    await refused(await send(s, 'POST', url('/repayments'), { ...body, newLoanId: 'weg' }), 400, /gibt es nicht/)
+    const paid = await post<Loan>(s, url('/repayments'), { ...body, newLoanId: next.id })
+    assert.match((await newest(s)).title, /: Kauf 2019$/, 'der Verlauf nennt das abgelöste, nicht das neue Darlehen')
+    const first = paid.repayments[0] ?? assert.fail('keine Ablösung')
+    assert.equal(first.newLoanId, next.id)
+    const extra = await put<Loan>(s, url(`/repayments/${first.id}`), { kind: 'extra' })
+    assert.equal(extra.repayments[0]?.newLoanId, null, 'der Verweis gehört nur zur Ablösung')
+    await put(s, url(`/repayments/${first.id}`), { kind: 'payoff', newLoanId: next.id })
+    // Mit dem neuen Darlehen fällt nur der Verweis weg, Rückgängig bringt ihn zurück
+    const before = await dumpStock(s.dataDir)
+    await s.api(`/api/loans/${next.id}?property=${h.a}`, { method: 'DELETE' })
+    assert.deepEqual((await s.api<Loan[]>(`/api/loans?property=${h.a}`))[0]?.repayments.map((r) => [r.kind, r.newLoanId]), [['payoff', null]])
+    await revert(s, (await newest(s)).id)
+    assert.deepEqual(await dumpStock(s.dataDir), before)
+
+    // Alle drei Werte geleert: das Jahr ist weg, der Auszug bleibt; ein alter Stand wird abgelehnt
+    const statement = await uploadBelegFile(s, '%PDF-1.4\nauszug', 'auszug.pdf', { propertyId: h.a, year: '2025' })
+    await post(s, url('/files'), { file: statement, year: 2025 })
+    const year = (await put<Loan>(s, url('/years/2025'), { interestCents: 5 })).years[0] ?? assert.fail('kein Jahr')
+    const empty = { interestCents: null, principalCents: null, balanceCents: null }
+    await refused(await send(s, 'PUT', url('/years/2025'), { ...empty, ifUnchanged: { ...year, interestCents: 4 } }), 409, /geändert/)
+    const cleared = await put<Loan>(s, url('/years/2025'), { ...empty, ifUnchanged: year })
+    assert.deepEqual([cleared.years, cleared.files.map((f) => [f.file, f.year])], [[], [[statement, 2025]]])
+    await refused(await send(s, 'PUT', url('/years/2024'), empty), 400, /./)
+
+    // Der Auszug nennt sein Darlehen bei jedem beteiligten Haus und hängt an der Zinsposition beider
+    for (const p of [h.a, h.b]) {
+      const entry = (await s.api<UploadEntry[]>(`/api/uploads?property=${p}`)).find((u) => u.file === statement)
+      assert.deepEqual(entry?.loanLinks?.map((l) => [l.label, l.year, [...l.propertyIds].sort()]), [['Kauf 2019', 2025, [h.a, h.b].sort()]])
+      const item = await post<CostItem>(s, `/api/costItems?property=${p}`, { propertyId: p, year: 2025, category: 'Nicht umlagefähig', description: 'Schuldzinsen', amountCents: 100, key: 'area' })
+      assert.equal((await put<CostItem>(s, `/api/costItems/${item.id}?property=${p}`, { invoiceFile: statement })).invoiceFile, statement)
+    }
+    // Das Jahr eines abgelegten Dokuments ändern
+    assert.deepEqual((await post<Loan>(s, url('/files'), { file: statement, year: 2024 })).files.map((f) => f.year), [2024])
+
+    const loanHits = async (q: string) => (await s.api<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`)).groups.filter((g) => g.kind === 'loan').flatMap((g) => g.hits.map((x) => x.id))
+    assert.deepEqual(await loanHits('Beispielbank'), [loan.id])
+    assert.deepEqual(await loanHits(IBAN), [])
+    await put(s, url(), { label: 'Hauskauf Nord' })
+    assert.deepEqual(await loanHits('Nord'), [loan.id], 'der Index folgt der Änderung')
   })
 })
 

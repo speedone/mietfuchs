@@ -490,8 +490,8 @@ export default function Muster() {
 
       {/* Darlehen (#1148): Karte, Jahreswerte und Aufteilung ohne Server */}
       <Card title="Darlehen">
-        <LoanItem loan={SAMPLE_LOAN} propertyId="a" today="2026-12-05" onEdit={() => undefined} onYears={() => undefined} />
-        <LoanYearsList loan={SAMPLE_LOAN} propertyId="a" propertyName="Haus A" onYear={() => undefined} onRepayment={() => undefined} onFile={() => undefined} onRemoveFile={() => undefined} />
+        <LoanItem loan={SAMPLE_LOAN} others={['Haus B']} propertyId="a" today="2026-12-05" onEdit={() => undefined} onYears={() => undefined} />
+        <LoanYearsList loan={SAMPLE_LOAN} propertyId="a" propertyName="Haus A" onYear={() => undefined} onRepayment={() => undefined} onFile={() => undefined} onFileYear={() => undefined} onRemoveFile={() => undefined} />
         <LoanFields form={loan} setForm={setLoan} errors={loanErrors} storedIban={null} propertyId="a" propertyName="Haus A"
           places={placeGroups([{ id: 'a', name: 'Haus A' }, { id: 'b', name: 'Haus B' }], [{ id: 'b1', name: 'EG', propertyId: 'b' }], [])} />
       </Card>
@@ -510,14 +510,14 @@ export default function Muster() {
 
 // Mietrückstand in drei Raten, die erste bezahlt, die zweite überfällig, mit Verfallklausel (#988).
 const SAMPLE_LOAN: Loan = {
-  id: 'darlehen', label: 'Kauf 2019', lender: 'Beispielbank', iban: null, amountCents: 30_000_000, paidOutOn: '2019-04-01', endsOn: null, note: null,
+  id: 'darlehen', label: 'Kauf 2019', lender: 'Beispielbank', iban: null, amountCents: 30_000_000, paidOutOn: '2019-04-01', firstPaymentOn: '2019-05-31', endsOn: null, note: null,
   splits: [
     { validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: 16_000_000 }, { propertyId: 'b', unitId: 'b1', amountCents: 12_000_000 }] },
     { validFrom: '2025-07-01', parts: [{ propertyId: 'a', unitId: null, amountCents: 16_000_000 }] },
   ],
   terms: [{ validFrom: null, rateMilli: null, paymentCents: null, repaymentKind: null, fixedUntil: '2030-06-30' }],
   years: [{ year: 2025, interestCents: 480_000, principalCents: 900_000, balanceCents: 23_500_000 }, { year: 2024, interestCents: 500_000, principalCents: null, balanceCents: 24_600_000 }],
-  repayments: [{ id: 'r1', kind: 'extra', date: '2025-06-02', amountCents: 200_000 }], files: [],
+  repayments: [{ id: 'r1', kind: 'extra', date: '2025-06-02', amountCents: 200_000, newLoanId: null }], files: [],
 }
 const SAMPLE_INSTALLMENT: InstallmentPlanView = {
   id: 'ip', tenancyId: 't1', subject: 'arrears', months: [{ month: '2026-03', cents: 60000 }, { month: '2026-04', cents: 60000 }],

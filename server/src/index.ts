@@ -177,11 +177,11 @@ import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { deleteUnitFeature, listUnitFeatures, renameUnitFeature, UnitFeatureError } from './db/unitFeatures.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
-import { allLoans, attachLoanFile, detachLoanFile, filesAtLoans, insertLoan, insertLoanRepayment, listLoans, LoanError, loanFileProperties, NO_LOAN, propertiesOfLoan, RECEIPT_AT_LOAN, removeLoan, removeLoanRepayment, removeLoanYear, saveLoanYear, updateLoan, updateLoanRepayment } from './db/loans.ts'
+import { allLoans, attachLoanFile, detachLoanFile, filesAtLoans, insertLoan, insertLoanRepayment, listLoans, LoanError, loanLinksByFile, NO_LOAN, propertiesOfLoan, RECEIPT_AT_LOAN, removeLoan, removeLoanRepayment, removeLoanYear, saveLoanYear, updateLoan, updateLoanRepayment } from './db/loans.ts'
 import { loanFileTitle } from '../../shared/archiveTree.ts'
 import { loanPropertiesOfYear } from '../../shared/loanShares.ts'
 import { loanPropertyIds } from '../../shared/loans.ts'
-import type { Loan } from '../../shared/types.ts'
+import type { Loan, UploadLoanLink } from '../../shared/types.ts'
 import { andList } from '../../shared/wording.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
@@ -6656,7 +6656,8 @@ app.get('/api/uploads', async (req, res) => {
   const rows = await readData((db) => onDataState(db, 'uploadRows', () => uploadRows(db))).catch(() => null)
   // Ohne Datenbank bleibt die Liste vollständig, nur ohne Posteingang und ohne Buchungen.
   const links = await readData((db) => onDataState(db, 'uploadLinks', () => uploadLinks(db))).catch(() => new Map<string, UploadLinks>())
-  const loanFiles = await readData((db) => onDataState(db, 'loanFiles', () => loanFileProperties(db))).catch(() => new Map<string, Set<string>>())
+  const loanLinks = await readData((db) => onDataState(db, 'loanLinks', () => loanLinksByFile(db))).catch(() => new Map<string, UploadLoanLink[]>())
+  const loanFiles = new Map([...loanLinks].map(([file, list]) => [file, new Set(list.flatMap((l) => l.propertyIds))]))
   const property = typeof req.query.property === 'string' && req.query.property !== '' ? req.query.property : null
   const scope: UploadScope | null = req.query.unlinked === '1' ? { kind: 'unlinked', ...(property !== null ? { propertyId: property } : {}) }
     : property !== null ? { kind: 'property', propertyId: property } : null
@@ -6668,7 +6669,7 @@ app.get('/api/uploads', async (req, res) => {
     names = all.filter((name) => only.has(name))
   }
   const list: UploadEntry[] = describeFolder(UPLOAD_DIR, rows ?? new Map<string, UploadRow>(), names)
-    .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS), ...(loanFiles.has(u.file) ? { atLoan: true } : {}) }))
+    .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS), ...(loanLinks.has(u.file) ? { atLoan: true, loanLinks: loanLinks.get(u.file) ?? [] } : {}) }))
   // Ohne den Kontext der Anfrage: Das Nachtragen ist Systemarbeit und kein Schritt im Verlauf.
   if (rows && list.some((u) => !u.sha256)) requestScope.exit(() => void backfillUploads())
   // `?fields=coverage` (#1079): nur Datei und gebuchte Positionen, für „Belege vollständig“ der Übersicht aller Objekte

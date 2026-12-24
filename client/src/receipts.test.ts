@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 import type { CostItem, PeriodRules, UploadInfo } from './types'
-import { amountCheckBody, amountCheckFormReason, amountCheckMode, attachChoices, buildFolder, coverage, coverageCheck, duplicateHints, filesByItem, inboxFor, inboxOf, inboxPage, INBOX_STEP, isItemCovered, matchesQuery, partsBySource, receiptCards, registerCount, yearSections } from './receipts'
+import { attachGroups, amountCheckBody, amountCheckFormReason, amountCheckMode, attachChoices, buildFolder, coverage, coverageCheck, duplicateHints, filesByItem, inboxFor, inboxOf, inboxPage, INBOX_STEP, isItemCovered, matchesQuery, partsBySource, receiptCards, registerCount, yearSections } from './receipts'
 
 const upload = (file: string, extra: Partial<UploadInfo> = {}): UploadInfo => ({
   file, size: 10, mtime: '2026-01-02T10:00:00.000Z', originalName: file.replace(/^\d+_/, ''),
@@ -579,5 +579,19 @@ describe('Beleg an einem Darlehen (#1148)', () => {
     expect(inboxOf(cards, { propertyId: 'all', year: 'all' }).here.map((c) => c.upload.file)).toEqual(['2_offen.pdf'])
     expect(buildFolder(cards.map((c) => c.upload), [], { propertyId: 'all', year: 'all' }, '').unlinked.map((c) => c.upload.file)).toEqual(['2_offen.pdf'])
     expect(inboxFor(cards, item('x')).map((c) => c.upload.file)).toEqual(['1_auszug.pdf', '2_offen.pdf'])
+  })
+  it('steht an der Zinsposition jedes beteiligten Hauses zur Wahl, auch wenn er schon an einer hängt, unter eigenem Namen', () => {
+    const statement = { ...upload('1_auszug.pdf'), atLoan: true, loanLinks: [{ label: 'Kauf 2019', year: 2025, propertyIds: ['p1', 'p2'] }] }
+    const booked = item('a', { invoiceFile: '1_auszug.pdf' })
+    const all = receiptCards([statement, upload('2_offen.pdf')], [booked])
+    const files = (c: ReturnType<typeof item>) => inboxFor(all, c).map((x) => x.upload.file)
+    const atB = item('b', { propertyId: 'p2' })
+    expect(files(atB)).toContain('1_auszug.pdf')
+    expect(files(item('fremd', { propertyId: 'p3' }))).not.toContain('1_auszug.pdf')
+    expect(files(item('alt', { propertyId: 'p2', period: calendarPeriod(2024) }))).not.toContain('1_auszug.pdf')
+    expect(attachGroups(inboxFor(all, item('c')), item('c'))).toEqual({ inbox: [{ value: '2_offen.pdf', label: expect.any(String) }], loans: [{ value: '1_auszug.pdf', label: 'Jahresauszug 2025 Kauf 2019' }] })
+    // Der Vertrag am Darlehen ist kein Jahresauszug
+    const contract = receiptCards([{ ...statement, loanLinks: [{ label: 'Kauf 2019', year: null, propertyIds: ['p1'] }] }], [])
+    expect(inboxFor(contract, item('c'))).toEqual([])
   })
 })

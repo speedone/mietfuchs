@@ -309,13 +309,16 @@ export const STEPS: readonly Step[] = [
         const loan = await json<Row>(await send(s, 'POST', `/api/loans${Q}`, { label: keep ? 'Kauf' : 'Umbau', amountCents: 10_000_000 }))
         if (!loan) throw new Error('Generator: kein Darlehen')
         const at = (rest = '') => `/api/loans/${loan.id}${rest}${Q}`
-        await send(s, 'PUT', at(), { terms: [{ validFrom: null, fixedUntil: '2030-06-30' }], splits: [{ validFrom: null, parts: [{ propertyId: P, unitId: units[0]?.id ?? null, amountCents: 4_000_000 }] }] })
+        await send(s, 'PUT', at(), { paidOutOn: '2022-12-01', firstPaymentOn: '2023-01-31', terms: [{ validFrom: null, fixedUntil: '2030-06-30' }], splits: [{ validFrom: null, parts: [{ propertyId: P, unitId: units[0]?.id ?? null, amountCents: 4_000_000 }] }] })
         for (const year of [2023, 2024]) await send(s, 'PUT', at(`/years/${year}`), { interestCents: 200_000, balanceCents: 9_000_000 })
         await send(s, 'PUT', at('/years/2024'), { principalCents: 300_000 })
         await send(s, 'DELETE', at('/years/2023'))
         for (const date of ['2024-05-02', '2024-06-03']) await send(s, 'POST', at('/repayments'), { kind: 'extra', date, amountCents: 50_000 })
         const [first, second] = ((await json<Row[]>(await send(s, 'GET', `/api/loans${Q}`)))?.find((l) => l.id === loan.id)?.repayments ?? []) as Row[]
         await send(s, 'PUT', at(`/repayments/${first?.id}`), { kind: 'grant' })
+        const next = await json<Row>(await send(s, 'POST', `/api/loans${Q}`, { label: 'Umschuldung' }))
+        await send(s, 'POST', at('/repayments'), { kind: 'payoff', date: '2024-07-01', amountCents: 100_000, newLoanId: next?.id })
+        await send(s, 'DELETE', `/api/loans/${next?.id}${Q}`)
         await send(s, 'DELETE', at(`/repayments/${second?.id}`))
         for (const name of ['auszug', 'vertrag']) {
           const file = await uploadBelegFile(s, `%PDF-1.4\n${name} ${loan.id}`, `${name}.pdf`)

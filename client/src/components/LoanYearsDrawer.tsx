@@ -1,19 +1,20 @@
 // Das Seitenfenster „Jahreswerte und Dokumente“ eines Darlehens (#1148, Schritt 3): je Jahr Zinsen, Tilgung und Restschuld
-// laut Bank mit dem Jahresauszug, dazu Sondertilgungen und Tilgungszuschüsse und weitere Dokumente. Anlegen und Bearbeiten
+// laut Bank mit dem Jahresauszug, dazu Sondertilgungen, Zuschüsse, Ablösungen und Dokumente. Anlegen und Bearbeiten
 // zeigen im selben Fenster das Formular (Muster InstallmentDrawer). Dokumente sind Belege aus `uploads/`: Derselbe Auszug
 // darf an der Kostenposition der Zinsen hängen, deshalb lässt sich auch ein schon abgelegter Beleg wählen.
 import { useEffect, useRef, useState } from 'react'
 import { storeReceipt } from '../aiUpload'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
-import { APPROXIMATE_TEXT, centsText, isShared, newRepaymentForm, newYearForm, removeFileQuestion, repaymentBody, repaymentToForm, savedYear, yearBody, yearRows, yearToForm, type LoanRepaymentField, type LoanRepaymentForm, type LoanYearField, type LoanYearForm } from '../loanForm'
+import { APPROXIMATE_TEXT, centsText, clearYearQuestion, fileYearBody, isCleared, receiptChoices, repaymentText, risingBalances, isShared, newRepaymentForm, newYearForm, removeFileQuestion, repaymentBody, repaymentToForm, savedYear, yearBody, yearRows, yearToForm, type LoanRepaymentField, type LoanRepaymentForm, type LoanYearField, type LoanYearForm } from '../loanForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, type StaleFields } from '../staleRecord'
-import { LOAN_REPAYMENT_LABELS } from '../../../shared/loans.ts'
+import { LOAN_REPAYMENT_LABELS, loanPropertyIds } from '../../../shared/loans.ts'
 import { sharesOnDay, propertyCents } from '../../../shared/loanShares.ts'
-import type { Loan, LoanFile, LoanRepayment, LoanRepaymentKind, LoanYear, UploadEntry } from '../../../shared/types.ts'
+import type { CostItem, Loan, LoanFile, LoanRepayment, LoanRepaymentKind, LoanYear, Property, UploadEntry } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import { CardHeader } from './Card'
 import Drawer from './Drawer'
+import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
@@ -21,17 +22,26 @@ import Table from './Table'
 import Term from './Term'
 
 const YEAR_FIELDS: StaleFields = { interestCents: 'Zinsen', principalCents: 'Tilgung', balanceCents: 'Restschuld' }
-const REPAYMENT_FIELDS: StaleFields = { kind: 'Art', date: 'Datum', amountCents: 'Betrag' }
+const REPAYMENT_FIELDS: StaleFields = { kind: 'Art', date: 'Datum', amountCents: 'Betrag', newLoanId: 'Neues Darlehen' }
+const REPAYMENT_TEXTS: Record<LoanRepaymentKind, string> = {
+  extra: 'Was Sie aus eigenem Geld zusätzlich zur Rate zurückzahlen, auch wenn Sie das Darlehen damit ganz ablösen.',
+  grant: 'Ein Zuschuss, der die Schuld mindert, ohne dass Sie zahlen, etwa bei einem Förderdarlehen.',
+  payoff: 'Ein neues Darlehen ersetzt dieses, etwa bei einer Umschuldung. Lösen Sie es mit eigenem Geld ab, wählen Sie „Sondertilgung“.',
+}
 type Mode =
   | { kind: 'list' }
   | { kind: 'year'; saved: LoanYear | null }
   | { kind: 'repayment'; saved: LoanRepayment | null }
   | { kind: 'file' }
+  | { kind: 'fileYear'; file: LoanFile }
 
-export default function LoanYearsDrawer({ loan, propertyId, propertyName, today, onClose, onChanged, onStale }: {
+export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName, properties, today, onClose, onChanged, onStale }: {
   loan: Loan
+  // Die Darlehen des Objekts, für den Verweis einer Ablösung
+  loans: readonly Loan[]
   propertyId: string
   propertyName: string
+  properties: readonly Pick<Property, 'id' | 'name'>[]
   today: string
   onClose: () => void
   onChanged: (loan: Loan) => void
@@ -41,22 +51,28 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
   const [year, setYear] = useState<LoanYearForm>(() => newYearForm(loan, today))
   const [repayment, setRepayment] = useState<LoanRepaymentForm>(newRepaymentForm)
   const [file, setFile] = useState<File | null>(null)
-  const [receipts, setReceipts] = useState<UploadEntry[]>([])
-  const errors = useFormError<LoanYearField | LoanRepaymentField>()
+  const [receipts, setReceipts] = useState<{ uploads: UploadEntry[]; items: CostItem[] }>({ uploads: [], items: [] })
+  const [fileYear, setFileYear] = useState('')
+  const errors = useFormError<LoanYearField | LoanRepaymentField | 'fileYear'>()
   const saving = useSaving()
   const confirm = useConfirm()
   const toast = useToast()
   // Der Stand, den das Formular zeigt: bei einem neuen Jahr der leere, sonst überschriebe es ein anderswo eingetragenes.
   const seen = useRef<object | null>(null)
   const base = `/api/loans/${loan.id}`
+  const owners = [...new Set([propertyId, ...loanPropertyIds(loan).filter((id) => properties.some((p) => p.id === id))])].join(' ')
   const withFile = mode.kind === 'year' || mode.kind === 'file'
 
   useEffect(() => {
     if (!withFile) return
     let alive = true
-    api<UploadEntry[]>(withProperty('/api/uploads', propertyId)).then((list) => { if (alive) setReceipts(list.filter((u) => u.kind !== 'meterPhoto')) }, () => { /* dann bleibt das Hochladen */ })
+    // Von allen beteiligten Objekten: Der Auszug kann an der Zinsposition eines anderen Hauses hängen
+    Promise.all(owners.split(' ').map(async (id) => ({ uploads: await api<UploadEntry[]>(withProperty('/api/uploads', id)), items: await api<CostItem[]>(withProperty('/api/costItems', id)) }))).then(
+      (lists) => { if (alive) setReceipts({ uploads: lists.flatMap((l) => l.uploads), items: lists.flatMap((l) => l.items) }) },
+      () => { /* dann bleibt das Hochladen */ },
+    )
     return () => { alive = false }
-  }, [withFile, propertyId])
+  }, [withFile, owners])
 
   function show(next: Mode) {
     errors.clear()
@@ -87,10 +103,11 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
   }
 
   async function saveYear(saved: LoanYear | null) {
-    const checked = yearBody(year, today, { hasFile: file !== null || year.existing !== '', isNew: saved === null, loan })
+    const checked = yearBody(year, today, { hasFile: file !== null || year.existing !== '', isNew: saved === null, loan: { years: saved && !isCleared(saved) ? [saved] : saved ? [] : loan.years } })
     if ('problems' in checked) { errors.report(checked.problems); return }
     errors.clear()
     const { year: y, values } = checked.body
+    if (values && isCleared(values) && !(await confirm({ ...clearYearQuestion(y), confirmLabel: 'Entfernen', danger: true }))) return
     try {
       if (values) {
         const next = await api<Loan>(withProperty(`${base}/years/${y}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...values, ...ifUnchanged(saved ? seen.current : savedYear({ years: [] }, y)) }) })
@@ -100,7 +117,7 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
         setMode({ kind: 'year', saved: savedYear(next, y) })
       }
       await attach(y)
-      toast(`Jahr ${y} gespeichert.`)
+      toast(values && isCleared(values) ? `Jahreswerte ${y} entfernt.` : `Jahr ${y} gespeichert.`)
       backToList()
     } catch (e) { failed(e, YEAR_FIELDS) }
   }
@@ -123,6 +140,16 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
       backToList()
     } catch (e) { errors.show(errorText(e)) }
   }
+  async function saveFileYear(f: LoanFile) {
+    const checked = fileYearBody(fileYear, today)
+    if ('problems' in checked) { errors.report(checked.problems); return }
+    errors.clear()
+    try {
+      onChanged(await api<Loan>(withProperty(`${base}/files`, propertyId), { method: 'POST', body: JSON.stringify({ file: f.file, year: checked.body.year }) }))
+      toast('Jahr des Dokuments gespeichert.')
+      backToList()
+    } catch (e) { errors.show(errorText(e)) }
+  }
   async function remove(path: string, question: { title: string; message: string }, done: string) {
     if (!(await confirm({ ...question, confirmLabel: 'Löschen', danger: true }))) return
     try {
@@ -140,15 +167,16 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
     } catch (e) { errors.show(errorText(e)) }
   }
 
-  const submit = mode.kind === 'year' ? () => saveYear(mode.saved) : mode.kind === 'repayment' ? () => saveRepayment(mode.saved) : mode.kind === 'file' ? saveFile : null
+  const submit = mode.kind === 'year' ? () => saveYear(mode.saved) : mode.kind === 'repayment' ? () => saveRepayment(mode.saved) : mode.kind === 'file' ? saveFile : mode.kind === 'fileYear' ? () => saveFileYear(mode.file) : null
   const savedYearValue = mode.kind === 'year' ? mode.saved : null
   const savedRepayment = mode.kind === 'repayment' ? mode.saved : null
   const title = mode.kind === 'list' ? `Jahreswerte und Dokumente: ${loan.label}`
     : mode.kind === 'year' ? (mode.saved ? `Jahr ${mode.saved.year} bearbeiten` : 'Jahr anlegen')
       : mode.kind === 'file' ? 'Dokument anlegen'
-        : mode.saved ? `${LOAN_REPAYMENT_LABELS[mode.saved.kind]} bearbeiten` : 'Sondertilgung anlegen'
+        : mode.kind === 'fileYear' ? 'Jahr des Dokuments ändern'
+        : mode.saved ? `${LOAN_REPAYMENT_LABELS[mode.saved.kind]} bearbeiten` : 'Zahlung anlegen'
   // Belege des Objekts, die noch nicht an diesem Darlehen liegen
-  const choices = receipts.filter((u) => !loan.files.some((f) => f.file === u.file))
+  const choices = receiptChoices(receipts.uploads, receipts.items, new Set(loan.files.map((f) => f.file)))
   const fileFields = (
     <>
       <Field label={mode.kind === 'year' ? 'Jahresauszug der Bank' : 'Datei'} hint="PDF oder Bild. Die Datei steht danach auch unter „Unterlagen“." {...errors.field('file')}>
@@ -158,7 +186,7 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
         <Field label="Oder ein Beleg, der schon in Mietfuchs liegt" hint="Etwa der Auszug, der schon an der Kostenposition der Zinsen hängt." {...errors.field('existing')}>
           <select value={year.existing} onChange={(e) => setYear({ ...year, existing: e.target.value })}>
             <option value="">Keiner</option>
-            {choices.map((u) => <option key={u.file} value={u.file}>{`${u.originalName || u.file}${u.year === null ? '' : ` (${u.year})`}`}</option>)}
+            {choices.map((g) => <optgroup key={g.label} label={g.label}>{g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>)}
           </select>
         </Field>
       )}
@@ -167,15 +195,15 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
 
   return (
     <Drawer key={mode.kind} open title={title} width={mode.kind === 'list' ? 920 : 680} cancelLabel={mode.kind === 'list' ? 'Schließen' : 'Abbrechen'} onClose={mode.kind === 'list' ? onClose : backToList}
-      value={mode.kind === 'list' ? null : mode.kind === 'repayment' ? repayment : { year, file: file?.name ?? null }} busy={saving.busy} errors={errors}
+      value={mode.kind === 'list' ? null : mode.kind === 'repayment' ? repayment : mode.kind === 'fileYear' ? fileYear : { year, file: file?.name ?? null }} busy={saving.busy} errors={errors}
       onSubmit={submit ? () => void saving.run(submit) : undefined}
-      actions={submit ? <button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{savedYearValue || savedRepayment ? 'Speichern' : 'Anlegen'}</button> : undefined}
+      actions={submit ? <button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{savedYearValue || savedRepayment || mode.kind === 'fileYear' ? 'Speichern' : 'Anlegen'}</button> : undefined}
       remove={savedYearValue && loan.years.some((y) => y.year === savedYearValue.year)
         ? { onRemove: () => void remove(`years/${savedYearValue.year}`, { title: `Jahreswerte ${savedYearValue.year} löschen?`, message: 'Ein Jahresauszug zu diesem Jahr bleibt. Der Verlauf holt die Werte zurück.' }, `Jahreswerte ${savedYearValue.year} gelöscht.`) }
         : savedRepayment ? { onRemove: () => void remove(`repayments/${savedRepayment.id}`, { title: `${LOAN_REPAYMENT_LABELS[savedRepayment.kind]} vom ${fmtDate(savedRepayment.date)} löschen?`, message: `${fmtEuro(savedRepayment.amountCents)}. Der Verlauf holt sie zurück.` }, 'Zahlung gelöscht.') } : undefined}>
       <div className="stack">
         {mode.kind === 'list' && (
-          <LoanYearsList loan={loan} propertyId={propertyId} propertyName={propertyName} onYear={openYear} onRepayment={openRepayment} onFile={() => { setYear({ ...year, existing: '' }); show({ kind: 'file' }) }} onRemoveFile={(f) => void removeFile(f)} />
+          <LoanYearsList loan={loan} loans={loans} propertyId={propertyId} propertyName={propertyName} onYear={openYear} onRepayment={openRepayment} onFile={() => { setYear({ ...year, existing: '' }); show({ kind: 'file' }) }} onFileYear={(f) => { setFileYear(f.year === null ? '' : String(f.year)); show({ kind: 'fileYear', file: f }) }} onRemoveFile={(f) => void removeFile(f)} />
         )}
         {mode.kind === 'year' && (
           <>
@@ -192,14 +220,34 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
           </>
         )}
         {mode.kind === 'file' && <><p className="muted m-0">Etwa der Darlehensvertrag. Einen Jahresauszug legen Sie beim Jahr ab, dann steht er dort und in „Belege für die Steuer“.</p>{fileFields}</>}
+        {mode.kind === 'fileYear' && (
+          <>
+            <p className="m-0">{mode.file.originalName}</p>
+            <Field label="Jahresauszug für das Jahr" hint="Leer lassen, wenn es kein Jahresauszug ist, etwa der Vertrag." {...errors.field('fileYear')}>
+              <input value={fileYear} inputMode="numeric" maxLength={4} onChange={(e) => setFileYear(e.target.value)} />
+            </Field>
+          </>
+        )}
         {mode.kind === 'repayment' && (
           <>
             <Field label="Art" required {...errors.field('kind')}>
               <select value={repayment.kind} onChange={(e) => setRepayment({ ...repayment, kind: e.target.value as LoanRepaymentKind })}>
-                {(['extra', 'grant'] as const).map((k) => <option key={k} value={k}>{LOAN_REPAYMENT_LABELS[k]}</option>)}
+                {(['extra', 'grant', 'payoff'] as const).map((k) => <option key={k} value={k}>{LOAN_REPAYMENT_LABELS[k]}</option>)}
               </select>
             </Field>
-            <p className="muted m-0">Eine Sondertilgung zahlen Sie zusätzlich zur Rate. Ein Tilgungszuschuss mindert die Schuld, ohne dass Sie zahlen, etwa bei einem Förderdarlehen.</p>
+            <p className="muted m-0">{REPAYMENT_TEXTS[repayment.kind]}</p>
+            {repayment.kind === 'payoff' && (
+              <>
+                <Field label="Neues Darlehen" hint="Freiwillig. Legen Sie es vorher in der Karte „Darlehen“ an." {...errors.field('newLoanId')}>
+                  <select value={repayment.newLoanId} onChange={(e) => setRepayment({ ...repayment, newLoanId: e.target.value })}>
+                    <option value="">Keine Angabe</option>
+                    {loans.filter((l) => l.id !== loan.id).map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                    {repayment.newLoanId !== '' && !loans.some((l) => l.id === repayment.newLoanId) && <option value={repayment.newLoanId}>Darlehen eines anderen Objekts</option>}
+                  </select>
+                </Field>
+                <p className="muted m-0">Tragen Sie bei diesem Darlehen auch „Ende des Darlehens“ ein. Eine Vorfälligkeitsentschädigung gehört nicht in den Betrag, sie ist eine Kostenposition.</p>
+              </>
+            )}
             <div className="field-grid">
               <Field label="Datum" required {...errors.field('date')}><input type="date" value={repayment.date} onChange={(e) => setRepayment({ ...repayment, date: e.target.value })} /></Field>
               <Field label="Betrag €" required {...errors.field('amount')}><input value={repayment.amount} inputMode="decimal" onChange={(e) => setRepayment({ ...repayment, amount: e.target.value })} /></Field>
@@ -212,21 +260,24 @@ export default function LoanYearsDrawer({ loan, propertyId, propertyName, today,
 }
 
 // Exportiert für die Musterseite (pages/Muster.tsx).
-export function LoanYearsList({ loan, propertyId, propertyName, onYear, onRepayment, onFile, onRemoveFile }: {
-  loan: Loan; propertyId: string; propertyName: string
+export function LoanYearsList({ loan, loans = [], propertyId, propertyName, onYear, onRepayment, onFile, onFileYear, onRemoveFile }: {
+  loan: Loan; loans?: readonly Loan[]; propertyId: string; propertyName: string
   onYear: (saved: LoanYear | null) => void
   onRepayment: (saved: LoanRepayment | null) => void
   onFile: () => void
+  onFileYear: (f: LoanFile) => void
   onRemoveFile: (f: LoanFile) => void
 }) {
   const rows = yearRows(loan, propertyId)
   const shared = isShared(loan, propertyId)
+  const rising = risingBalances(loan)
   // Bei einem geteilten Darlehen steht unter dem Wert der Bank der Anteil des gewählten Objekts.
   const cell = (total: number | null, own: number | null | undefined) => <>{centsText(total)}{own !== null && own !== undefined && <span className="muted block">{`davon hier ${fmtEuro(own)}`}</span>}</>
   const fileLine = (f: LoanFile) => (
     <span className="flex flex-wrap items-baseline gap-2">
       <a href={`/uploads/${encodeURIComponent(f.file)}`} target="_blank" rel="noopener">{f.originalName}</a>
       {f.year !== null && <span className="muted">{`Jahresauszug ${f.year}`}</span>}
+      <button type="button" className="btn small ghost" onClick={() => onFileYear(f)}>✎ Jahr ändern<span className="sr-only">{`: ${f.originalName}`}</span></button>
       <button type="button" className="btn small ghost" onClick={() => onRemoveFile(f)}>Vom Darlehen entfernen …<span className="sr-only">{`: ${f.originalName}`}</span></button>
     </span>
   )
@@ -252,22 +303,23 @@ export function LoanYearsList({ loan, propertyId, propertyName, onYear, onRepaym
                 ))}
               </tbody>
             </Table>
+            {rising.length > 0 && <NoticeBox level="info" title="Restschuld steigt" action="Das kommt vor, etwa bei Auszahlung in Teilen oder gestundeten Zinsen. Eine Aufstockung legen Sie als eigenes Darlehen an. Prüfen Sie sonst die Werte.">{rising.map((t) => <p key={t}>{t}</p>)}</NoticeBox>}
             {rows.some((r) => r.approximate) && <p className="muted m-0">{APPROXIMATE_TEXT}</p>}
           </>
         )}
       </section>
-      <section className="field-group" aria-label="Sondertilgungen und Tilgungszuschüsse">
-        <CardHeader level={3} title="Sondertilgungen und Tilgungszuschüsse" aside={<button type="button" className="btn small secondary" onClick={() => onRepayment(null)}>+ Sondertilgung anlegen</button>} />
+      <section className="field-group" aria-label="Sondertilgung, Zuschuss, Ablösung">
+        <CardHeader level={3} title="Sondertilgung, Zuschuss, Ablösung" aside={<button type="button" className="btn small secondary" onClick={() => onRepayment(null)}>+ Zahlung anlegen</button>} />
         {loan.repayments.length === 0 ? <p className="muted m-0">Keine eingetragen.</p> : (
-          <Table className="stacked" aria-label="Sondertilgungen und Tilgungszuschüsse">
+          <Table className="stacked" aria-label="Sondertilgung, Zuschuss, Ablösung">
             <thead><tr><th>Datum</th><th>Art</th><th className="num">Betrag</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
             <tbody>
               {loan.repayments.map((r) => (
                 <tr key={r.id}>
                   <td data-label="Datum">{fmtDate(r.date)}</td>
-                  <td data-label="Art">{LOAN_REPAYMENT_LABELS[r.kind]}</td>
+                  <td data-label="Art">{repaymentText(r, loans)}</td>
                   <td className="num" data-label="Betrag">{cell(r.amountCents, shared ? propertyCents(sharesOnDay(loan, r.date, r.amountCents), propertyId) : null)}</td>
-                  <td className="actions"><button type="button" className="btn small secondary" onClick={() => onRepayment(r)}>✎ Bearbeiten<span className="sr-only">{`: ${LOAN_REPAYMENT_LABELS[r.kind]} vom ${fmtDate(r.date)}`}</span></button></td>
+                  <td className="actions"><button type="button" className="btn small secondary" onClick={() => onRepayment(r)}>✎ Bearbeiten<span className="sr-only">{`: ${repaymentText(r, loans)} vom ${fmtDate(r.date)}`}</span></button></td>
                 </tr>
               ))}
             </tbody>

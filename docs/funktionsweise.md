@@ -669,7 +669,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Karte „Darlehen“ ein: Bezeichnung, Betrag, Bank, IBAN, Auszahlung, Ende und Zinsbindung. Ein Darlehen gehört erst einmal ganz zum Objekt; hat es
    mehrere Häuser oder Wohnungen bezahlt, verteilst du es über „Auf mehrere aufteilen“ in Euro, und was übrig bleibt, gilt als privat oder
    nicht zugeordnet. Einmal im Jahr überträgst du Zinsen, Tilgung und Restschuld aus dem Jahresauszug der Bank und legst ihn gleich mit ab;
-   Sondertilgungen und Tilgungszuschüsse stehen einzeln mit Datum. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
+   Sondertilgungen, Tilgungszuschüsse und die Ablösung durch ein neues Darlehen stehen einzeln mit Datum; eine Aufstockung ist ein eigenes
+   Darlehen. Denselben Auszug wählst du an der Zinsposition jedes beteiligten Hauses als Beleg, ohne ihn noch einmal hochzuladen. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
    Restschuld. Ändert sich die Aufteilung mitten im Jahr, teilt Mietfuchs Zinsen und Tilgung nach Tagen und kennzeichnet das Jahr als
    Näherung. Steuer, Abrechnung und Mietkonto lesen das Darlehen nicht: Die Zinsen trägst du für die Steuer weiter als Kostenposition ein.
    **Rendite und Geldfluss** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) teilt die vereinbarte Kaltmiete eines

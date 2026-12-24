@@ -1,8 +1,8 @@
 // Das Seitenfenster „Darlehen anlegen/bearbeiten“ (#1148, Schritt 3): die Stammdaten und, erst über „Auf mehrere aufteilen“,
 // die Aufteilung auf Objekte und Wohnungen. Prüfung und Rumpf in loanForm.ts. Jahreswerte stehen im LoanYearsDrawer.
 import { useEffect, useRef, useState } from 'react'
-import { api, errorText, fmtDate } from '../api'
-import { addPart, addSplit, divide, loanBody, loanToForm, newLoanForm, placeGroups, removeLoanQuestion, removePart, removeSplit, restText, setPart, setSplitFrom, undivide, type LoanField, type LoanForm, type PlaceGroup } from '../loanForm'
+import { api, errorText, fmtDate, fmtEuro } from '../api'
+import { addPart, addSplit, amountChangeOf, amountHint, divide, effectiveForm, isTopUp, loanBody, loanToForm, newLoanForm, placeGroups, removeLoanQuestion, removePart, removeSplit, restText, setPart, setSplitFrom, topUpForm, undivide, type LoanField, type LoanForm, type PlaceGroup } from '../loanForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, refreshSeen, staleText, type StaleFields } from '../staleRecord'
 import type { Loan, Property, Unit } from '../../../shared/types.ts'
@@ -15,20 +15,28 @@ import IbanInput from './IbanInput'
 import Term from './Term'
 
 const STALE_FIELDS: StaleFields = {
-  label: 'Bezeichnung', lender: 'Bank', iban: 'IBAN', amountCents: 'Darlehensbetrag', paidOutOn: 'Auszahlung', endsOn: 'Ende', note: 'Notiz', splits: 'Aufteilung', terms: 'Zinsbindung',
-  years: 'Jahreswerte', repayments: 'Sondertilgungen', files: 'Dokumente',
+  label: 'Bezeichnung', lender: 'Bank', iban: 'IBAN', amountCents: 'Darlehensbetrag', paidOutOn: 'Auszahlung', firstPaymentOn: 'Erste Rate', endsOn: 'Ende', note: 'Notiz', splits: 'Aufteilung', terms: 'Zinsbindung',
 }
 type Name = Pick<Property, 'id' | 'name'>
 
-export default function LoanDrawer({ loan, propertyId, properties, onClose, onSaved, onStale }: {
+// Verglichen werden nur die Angaben dieses Fensters; der Server nennt bei einem alten Stand auch nur sie.
+const staleView = ({ years: _years, repayments: _repayments, files: _files, id: _id, ...core }: Loan) => core
+
+export default function LoanDrawer({ loan, start = null, propertyId, properties, onClose, onSaved, onTopUp, onStale }: {
   loan: Loan | null
+  // Vorbelegung eines neuen Darlehens: der Mehrbetrag einer Aufstockung
+  start?: LoanForm | null
   propertyId: string
   properties: readonly Name[]
   onClose: () => void
   onSaved: () => void
+  // Das Darlehen wurde aufgestockt: gespeichert ist der Rest, der Mehrbetrag wird ein zweites
+  onTopUp: (start: LoanForm) => void
   onStale: () => void
 }) {
-  const [form, setForm] = useState<LoanForm>(() => (loan ? loanToForm(loan) : newLoanForm(propertyId)))
+  const [form, setForm] = useState<LoanForm>(() => (loan ? loanToForm(loan) : start ?? newLoanForm(propertyId)))
+  // Der gespeicherte Stand, auf den sich die Frage nach dem geänderten Betrag bezieht; folgt `seen`
+  const [stored, setStored] = useState(loan)
   const [units, setUnits] = useState<Unit[]>([])
   const [unitsMissing, setUnitsMissing] = useState(false)
   const errors = useFormError<LoanField>()
@@ -38,7 +46,7 @@ export default function LoanDrawer({ loan, propertyId, properties, onClose, onSa
   const seen = useRef<Loan | undefined>(loan ?? undefined)
   useEffect(() => {
     let alive = true
-    if (seen.current) refreshSeen(seen, seen.current, { load: () => api<Loan[]>(withProperty('/api/loans', propertyId)), adopt: (now) => setForm(loanToForm(now)) }, () => alive)
+    if (seen.current) refreshSeen(seen, seen.current, { load: () => api<Loan[]>(withProperty('/api/loans', propertyId)), adopt: (now) => { setForm(loanToForm(now)); setStored(now) } }, () => alive)
     return () => { alive = false }
   }, [propertyId])
   // Die Wohnungen aller Objekte, sobald aufgeteilt wird: Ein Darlehen reicht über das gewählte Objekt hinaus.
@@ -63,10 +71,15 @@ export default function LoanDrawer({ loan, propertyId, properties, onClose, onSa
     try {
       if (loan) await api(withProperty(`/api/loans/${loan.id}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...checked.body, ...ifUnchanged(seen.current) }) })
       else await api(withProperty('/api/loans', propertyId), { method: 'POST', body: JSON.stringify(checked.body) })
+      if (loan && seen.current && isTopUp(form, seen.current)) {
+        toast('Das Darlehen behält seinen Betrag. Legen Sie jetzt den Mehrbetrag an.')
+        onTopUp(topUpForm(form, seen.current, propertyId))
+        return
+      }
       toast(loan ? 'Darlehen gespeichert.' : 'Darlehen angelegt.')
       onSaved()
     } catch (e) {
-      errors.show(staleText(e, seen.current, STALE_FIELDS) ?? errorText(e))
+      errors.show(staleText(e, seen.current && staleView(seen.current), STALE_FIELDS) ?? errorText(e))
       if (isStale(e)) onStale()
     }
   }
@@ -84,8 +97,8 @@ export default function LoanDrawer({ loan, propertyId, properties, onClose, onSa
   return (
     <Drawer open title={loan ? 'Darlehen bearbeiten' : 'Darlehen anlegen'} subtitle={loan?.label} width={640} onClose={onClose} value={form} busy={saving.busy} errors={errors}
       onSubmit={() => void saving.run(save)} remove={loan ? { onRemove: () => void remove(loan) } : undefined}
-      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{loan ? 'Speichern' : 'Anlegen'}</button>}>
-      <LoanFields form={form} setForm={setForm} errors={errors} storedIban={loan?.iban ?? null} propertyId={propertyId}
+      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{isTopUp(form, stored) ? 'Speichern und zweites anlegen' : loan ? 'Speichern' : 'Anlegen'}</button>}>
+      <LoanFields form={form} setForm={setForm} errors={errors} stored={stored} storedIban={loan?.iban ?? null} propertyId={propertyId}
         propertyName={properties.find((p) => p.id === propertyId)?.name || 'dieses Objekt'}
         places={placeGroups(properties, units, form.splits.flatMap((s) => s.parts.map((p) => p.place)))} unitsMissing={unitsMissing} />
     </Drawer>
@@ -93,10 +106,11 @@ export default function LoanDrawer({ loan, propertyId, properties, onClose, onSa
 }
 
 // Exportiert für die Musterseite (pages/Muster.tsx).
-export function LoanFields({ form, setForm, errors, storedIban, propertyId, propertyName, places, unitsMissing = false }: {
+export function LoanFields({ form, setForm, errors, stored = null, storedIban, propertyId, propertyName, places, unitsMissing = false }: {
   form: LoanForm
   setForm: (f: LoanForm) => void
   errors: FormErrors<LoanField>
+  stored?: Loan | null
   storedIban: string | null
   propertyId: string
   propertyName: string
@@ -107,22 +121,47 @@ export function LoanFields({ form, setForm, errors, storedIban, propertyId, prop
   const change = (next: LoanForm) => { errors.clear(); setForm(next) }
   // Die Meldung zur Summe gilt nicht mehr, sobald ein Betrag anders ist; daneben steht schon der neue Rest.
   const edit = (next: LoanForm) => { errors.clearField('splits'); setForm(next) }
+  const amountChange = amountChangeOf(form, stored)
+  const zeros = amountHint(form)
+  // Bei einer Aufstockung rechnet die Aufteilung dieses Darlehens weiter mit seinem bisherigen Betrag
+  const counted = effectiveForm(form, stored)
   return (
     <div className="stack">
       <Field label="Bezeichnung" required hint="Wie Sie das Darlehen nennen, etwa „Kauf 2019“." {...errors.field('label')}>
         <input value={form.label} maxLength={120} onChange={(e) => setForm({ ...form, label: e.target.value })} />
       </Field>
+      <Field label="Darlehensbetrag €" hint="Der ursprüngliche Betrag laut Vertrag, nicht die heutige Restschuld. Eine Aufstockung ist ein eigenes Darlehen." {...errors.field('amount')}>
+        <input value={form.amount} inputMode="decimal" onChange={(e) => edit({ ...form, amount: e.target.value })} />
+      </Field>
+      {zeros && <p role="status">{zeros}</p>}
+      {amountChange === 'raised' && (
+        <fieldset className="field-group" id={errors.idFor('amountChange')} tabIndex={-1}>
+          <legend className="field-legend">Warum ist der Darlehensbetrag höher als bisher?</legend>
+          {errors.field('amountChange').error && <FieldMessage error={errors.field('amountChange').error ?? ''} className="inline-message" />}
+          <label className="checkline">
+            <input type="radio" name="loan-amount-change" checked={form.amountChange === 'wrong'} onChange={() => change({ ...form, amountChange: 'wrong' })} />{' '}
+            Der Betrag war falsch eingetragen
+          </label>
+          <label className="checkline">
+            <input type="radio" name="loan-amount-change" checked={form.amountChange === 'raised'} onChange={() => change({ ...form, amountChange: 'raised' })} />{' '}
+            Das Darlehen wurde aufgestockt
+          </label>
+          {form.amountChange === 'wrong' && <p className="muted">Der neue Betrag gilt dann für alle Jahre. Die Anteile schon eingetragener Jahre ändern sich mit, wenn das Darlehen aufgeteilt ist.</p>}
+          {form.amountChange === 'raised' && <p className="muted">{`Dieses Darlehen behält seinen Betrag von ${fmtEuro(stored?.amountCents ?? 0)}, damit frühere Jahre gleich bleiben. Danach öffnet sich ein zweites Darlehen, vorbelegt mit dem Mehrbetrag.`}</p>}
+        </fieldset>
+      )}
+      {amountChange === 'lowered' && <p role="status">Der niedrigere Betrag gilt für alle Jahre, auch für schon eingetragene. Haben Sie etwas zurückgezahlt, lassen Sie den Betrag stehen und tragen Sie es unter „Jahreswerte und Dokumente“ als Sondertilgung ein.</p>}
       <div className="field-grid">
-        <Field label="Darlehensbetrag €" hint="Der ursprüngliche Betrag laut Vertrag, nicht die heutige Restschuld." {...errors.field('amount')}>
-          <input value={form.amount} inputMode="decimal" onChange={(e) => edit({ ...form, amount: e.target.value })} />
-        </Field>
         <Field label={<><Term id="fixedInterest">Zinsbindung</Term> bis</>} width="s" hint="Bis dahin ist Ihr Zinssatz fest." {...errors.field('fixedUntil')}>
           <input type="date" value={form.fixedUntil} onChange={(e) => setForm({ ...form, fixedUntil: e.target.value })} />
         </Field>
         <Field label="Ausgezahlt am" {...errors.field('paidOutOn')}>
           <input type="date" value={form.paidOutOn} onChange={(e) => setForm({ ...form, paidOutOn: e.target.value })} />
         </Field>
-        <Field label="Ende des Darlehens" hint="Wenn es getilgt oder abgelöst ist." {...errors.field('endsOn')}>
+        <Field label="Erste Rate am, falls bekannt" hint="Der Tag der ersten vollen Rate." {...errors.field('firstPaymentOn')}>
+          <input type="date" value={form.firstPaymentOn} onChange={(e) => setForm({ ...form, firstPaymentOn: e.target.value })} />
+        </Field>
+        <Field label="Ende des Darlehens" hint="Wenn es getilgt oder abgelöst ist, oder das vereinbarte Ende, wenn Sie alles auf einmal zurückzahlen (endfällig)." {...errors.field('endsOn')}>
           <input type="date" value={form.endsOn} onChange={(e) => setForm({ ...form, endsOn: e.target.value })} />
         </Field>
       </div>
@@ -139,7 +178,7 @@ export function LoanFields({ form, setForm, errors, storedIban, propertyId, prop
           <>
             <p className="muted">Tragen Sie je Haus oder Wohnung ein, wie viel Euro des Darlehens dafür verwendet wurden. Es zählt die Verwendung, nicht, auf welchem Haus die Grundschuld liegt. Was übrig bleibt, gilt als privat oder nicht zugeordnet.</p>
             {unitsMissing && <p>Die Wohnungen ließen sich nicht laden. Schließen Sie das Fenster und öffnen Sie es noch einmal, um eine Wohnung zu wählen.</p>}
-            {form.splits.map((s, i) => <SplitFields key={i} form={form} index={i} change={change} edit={edit} errors={errors} places={places} />)}
+            {form.splits.map((s, i) => <SplitFields key={i} form={form} counted={counted} index={i} change={change} edit={edit} errors={errors} places={places} />)}
             <div className="flex gap-2 flex-wrap">
               <button type="button" className="btn small secondary" onClick={() => change(addSplit(form))}>+ weitere Aufteilung ab einem Tag</button>
               <button type="button" className="btn small ghost" onClick={() => change(undivide(form, propertyId))}>{`Nicht aufteilen, ganz zu „${propertyName}“`}</button>
@@ -159,12 +198,12 @@ export function LoanFields({ form, setForm, errors, storedIban, propertyId, prop
   )
 }
 
-function SplitFields({ form, index: i, change, edit, errors, places }: {
-  form: LoanForm; index: number; change: (f: LoanForm) => void; edit: (f: LoanForm) => void; errors: FormErrors<LoanField>; places: readonly PlaceGroup[]
+function SplitFields({ form, counted, index: i, change, edit, errors, places }: {
+  form: LoanForm; counted: LoanForm; index: number; change: (f: LoanForm) => void; edit: (f: LoanForm) => void; errors: FormErrors<LoanField>; places: readonly PlaceGroup[]
 }) {
   const split = form.splits[i]
   if (!split) return null
-  const rest = restText(form, i)
+  const rest = restText(counted, i)
   const several = form.splits.length > 1
   const title = i === 0 ? 'Von Anfang an' : split.validFrom ? `Ab ${fmtDate(split.validFrom)}` : 'Neue Aufteilung'
   return (

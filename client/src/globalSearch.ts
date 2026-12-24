@@ -20,12 +20,12 @@ const isData = (item: SearchItem): item is SearchHit => (SEARCH_DATA_KINDS as re
 // Kürzel im Abzeichen vor jeder Zeile (freigegebener Entwurf des Fensters); für Vorleser steht der Name der Gruppe.
 export const BADGES: Record<SearchItem['kind'], string> = {
   tenancy: 'MV', unit: 'WE', property: 'OB', costItem: 'KP', payment: 'ZA', meter: 'ZÄ', receipt: 'BE', damage: 'ME',
-  equipment: 'AU', document: 'DO', page: 'SE', setting: 'EI', guide: 'AN', term: 'LX',
+  equipment: 'AU', loan: 'DA', document: 'DO', page: 'SE', setting: 'EI', guide: 'AN', term: 'LX',
 }
 const GROUP_LABELS: Record<SearchDataKind, { many: string }> = {
   tenancy: { many: 'Mietverhältnisse' }, unit: { many: 'Wohnungen' }, property: { many: 'Objekte' },
   costItem: { many: 'Kostenpositionen' }, payment: { many: 'Zahlungen' }, meter: { many: 'Zähler' }, receipt: { many: 'Belege' },
-  damage: { many: 'Meldungen' }, equipment: { many: 'Ausstattung' }, document: { many: 'Dokumente' },
+  damage: { many: 'Meldungen' }, equipment: { many: 'Ausstattung' }, loan: { many: 'Darlehen' }, document: { many: 'Dokumente' },
 }
 export const LOCAL_SECTION = 'Seiten und Lexikon'
 
@@ -151,6 +151,7 @@ export function targetText(item: SearchItem, periodLabelOf: (propertyId: string 
     case 'receipt': return where(item.inInbox ? 'Eingang' : item.atLoan ? 'Unterlagen › Darlehen' : 'Unterlagen › Nach Kostenart')
     case 'damage': return where('Ausstattung & Wartung › Erledigt & Schäden')
     case 'equipment': return where('Ausstattung & Wartung › Geräte')
+    case 'loan': return where('Stammdaten › Objekt › Darlehen')
     case 'document': return where('Unterlagen')
     case 'page': case 'setting': return item.title
     case 'guide': return `${tabLabel('hilfe')} › Anleitung`
@@ -187,6 +188,7 @@ export function jumpOf(item: SearchItem): SearchJump {
     })
     case 'meter': return page('zaehler', { kind: 'meter', id: item.id })
     case 'equipment': return page('wartung', { kind: 'equipment', id: item.id })
+    case 'loan': return page('stammdaten:objekt', { kind: 'loan', id: item.id })
     case 'damage': return page('wartung', { kind: 'damage', id: item.id })
     // Ein Beleg nur am Darlehen (#1148) steht im Ordner des Darlehens, nicht unter einer Kostenart
     case 'receipt': return item.atLoan ? { via: 'document', id: item.id } : { via: 'receipt', file: item.id }

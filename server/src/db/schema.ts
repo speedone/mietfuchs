@@ -3770,7 +3770,7 @@ export const damages = sqliteTable(
 // zugeordnet“ und wird gerechnet, nie gespeichert. Überall heißt NULL „keine Angabe“, nie null Euro.
 
 export const LOAN_TERM_KIND_VALUES = exactly<LoanTermKind>()(['annuity', 'linear', 'bullet'] as const)
-export const LOAN_REPAYMENT_KIND_VALUES = exactly<LoanRepaymentKind>()(['extra', 'grant'] as const)
+export const LOAN_REPAYMENT_KIND_VALUES = exactly<LoanRepaymentKind>()(['extra', 'grant', 'payoff'] as const)
 const loanRef = () => text('loan_id').notNull().references(() => loans.id, { onDelete: 'cascade' })
 const wholeCents = (name: string, column: string, condition: string) =>
   check(name, sql.raw(`"${column}" IS NULL OR (typeof("${column}") = 'integer' AND "${column}" ${condition} AND "${column}" <= 100000000000)`))
@@ -3785,6 +3785,8 @@ export const loans = sqliteTable(
     // Der ursprüngliche Darlehensbetrag; nötig, sobald aufgeteilt ist (db/loans.ts)
     amountCents: integer('amount_cents'),
     paidOutOn: text('paid_out_on'),
+    // Tag der ersten vollen Rate, nur für die Schätzung
+    firstPaymentOn: text('first_payment_on'),
     endsOn: text('ends_on'),
     note: text('note'),
   },
@@ -3793,6 +3795,8 @@ export const loans = sqliteTable(
     check('loans_lender_valid', sql.raw(`"lender" IS NULL OR length(trim("lender")) BETWEEN 1 AND 120`)),
     wholeCents('loans_amount_valid', 'amount_cents', '> 0'),
     isoDate('loans_paid_out_on_valid', 'paid_out_on'),
+    isoDate('loans_first_payment_on_valid', 'first_payment_on'),
+    check('loans_first_payment_after_payout', sql.raw(`"paid_out_on" IS NULL OR "first_payment_on" IS NULL OR "first_payment_on" >= "paid_out_on"`)),
     isoDate('loans_ends_on_valid', 'ends_on'),
     check('loans_term_valid', sql.raw(`"paid_out_on" IS NULL OR "ends_on" IS NULL OR "ends_on" >= "paid_out_on"`)),
     check('loans_note_valid', sql.raw(`"note" IS NULL OR length("note") <= 2000`)),
@@ -3842,6 +3846,7 @@ export const loanTerms = sqliteTable(
     loanId: loanRef(),
     validFrom: text('valid_from'),
     rateMilli: integer('rate_milli'),
+    // Bei `linear` die feste Tilgung ohne Zinsen, sonst Zins und Tilgung zusammen
     paymentCents: integer('payment_cents'),
     repaymentKind: text('repayment_kind', { enum: LOAN_TERM_KIND_VALUES }),
     fixedUntil: text('fixed_until'),
@@ -3876,7 +3881,8 @@ export const loanYears = sqliteTable(
   ],
 )
 
-// Sondertilgungen und Tilgungszuschüsse, einzeln mit Tag. Ein Zuschuss mindert die Schuld, ohne dass Geld fließt.
+// Sondertilgungen, Tilgungszuschüsse und Ablösungen, einzeln mit Tag. Geld fließt nur bei einer Sondertilgung
+// (shared/loans.ts). `new_loan_id` nennt bei einer Ablösung freiwillig das neue Darlehen; mit ihm fällt nur der Verweis weg.
 export const loanRepayments = sqliteTable(
   'loan_repayments',
   {
@@ -3885,9 +3891,12 @@ export const loanRepayments = sqliteTable(
     kind: text('kind', { enum: LOAN_REPAYMENT_KIND_VALUES }).notNull(),
     date: text('date').notNull(),
     amountCents: integer('amount_cents').notNull(),
+    newLoanId: text('new_loan_id').references(() => loans.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('loan_repayments_loan_idx').on(t.loanId),
+    index('loan_repayments_new_loan_idx').on(t.newLoanId),
+    check('loan_repayments_new_loan_valid', sql.raw(`"new_loan_id" IS NULL OR ("kind" = 'payoff' AND "new_loan_id" <> "loan_id")`)),
     oneOf('loan_repayments_kind_known', 'kind', LOAN_REPAYMENT_KIND_VALUES),
     dayCheck('loan_repayments_date_valid', 'date'),
     wholeCents('loan_repayments_amount_valid', 'amount_cents', '> 0'),

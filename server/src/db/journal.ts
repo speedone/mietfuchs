@@ -649,6 +649,9 @@ const TITLE_LABEL: Record<string, (image: Image, resolver: Resolver, own: Map<st
   settlement_objections: async (r, resolver, own) => joined([text(r.tenant_name), await closingLabel(r, resolver, own)]),
 }
 
+// Verweise auf dieselbe Tabelle wie der Gegenstand, die ihn nicht meinen: Eine Ablösung gehört zum alten Darlehen (#1148).
+const SIDE_LINKS = new Set(['loan_repayments.new_loan_id'])
+
 // Die Überschrift: Satz der Route und Bezeichnung der Zeile, um die es geht. Steht sie selbst nicht in
 // der Gruppe (ein Mietverhältnis, an dem sich nur eine Staffel geändert hat), kommt sie über den
 // Verweis einer Zeile darunter (K5).
@@ -664,7 +667,7 @@ export async function groupTitle(stored: string, subjectTable: string | null, ro
   if (!image) {
     for (const row of rows) {
       const child = parseRow(row.after) ?? parseRow(row.before)
-      const link = resolver.parentsOf(row.tableName).find((p) => p.table === subjectTable)
+      const link = resolver.parentsOf(row.tableName).find((p) => p.table === subjectTable && !SIDE_LINKS.has(`${row.tableName}.${p.column}`))
       if (!child || !link) continue
       image = await resolver.row(subjectTable, link.to, child[link.column], own)
       if (image) break

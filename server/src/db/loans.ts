@@ -13,7 +13,7 @@ import { isFullDay } from '../../../shared/equipment.ts'
 import { IBAN_LABELS } from '../../../shared/iban.ts'
 import { LOAN_CENTS_MAX, LOAN_LABEL_MAX, LOAN_LENDER_MAX, LOAN_NOTE_MAX, LOAN_REPAYMENT_LABELS, LOAN_YEAR_MIN, loanPropertyIds, splitProblem, wholeSplit } from '../../../shared/loans.ts'
 import { euroText } from '../../../shared/exportNames.ts'
-import type { Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanTerm, LoanTermKind, LoanYear } from '../../../shared/types.ts'
+import type { Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanTerm, LoanTermKind, LoanYear, UploadLoanLink } from '../../../shared/types.ts'
 import { acceptIban } from '../iban.ts'
 import { requireUnchanged } from './repository.ts'
 
@@ -92,7 +92,13 @@ export async function filesAtLoans(db: Executor, files: readonly string[] | null
   const rows = files === null ? await db.select({ file: loanFiles.file }).from(loanFiles) : files.length === 0 ? [] : await db.select({ file: loanFiles.file }).from(loanFiles).where(inArray(loanFiles.file, [...files]))
   return new Set(rows.map((r) => r.file))
 }
-// Je Objekt die Belege seiner Darlehen, für den Umfang von `GET /api/uploads?property=` (uploadScope.ts).
+// Je Beleg seine Darlehen mit Bezeichnung und Jahr des Auszugs, für `GET /api/uploads`.
+export async function loanLinksByFile(db: Executor): Promise<Map<string, UploadLoanLink[]>> {
+  const out = new Map<string, UploadLoanLink[]>()
+  for (const l of await allLoans(db)) for (const f of l.files) out.set(f.file, [...(out.get(f.file) ?? []), { label: l.label, year: f.year, propertyIds: loanPropertyIds(l) }])
+  return out
+}
+// Je Beleg die Objekte seiner Darlehen, für die Suche (searchIndex.ts).
 export async function loanFileProperties(db: Executor): Promise<Map<string, Set<string>>> {
   const rows = await db.selectDistinct({ file: loanFiles.file, p: loanParts.propertyId }).from(loanFiles)
     .innerJoin(loanSplits, eq(loanSplits.loanId, loanFiles.loanId)).innerJoin(loanParts, eq(loanParts.splitId, loanSplits.id))
@@ -174,8 +180,8 @@ function termsOf(value: unknown): LoanTerm[] {
   return terms
 }
 
-type Core = Pick<Loan, 'label' | 'lender' | 'iban' | 'amountCents' | 'paidOutOn' | 'endsOn' | 'note' | 'splits' | 'terms'>
-const coreOf = (l: Core): Core => ({ label: l.label, lender: l.lender, iban: l.iban, amountCents: l.amountCents, paidOutOn: l.paidOutOn, endsOn: l.endsOn, note: l.note, splits: l.splits, terms: l.terms })
+type Core = Pick<Loan, 'label' | 'lender' | 'iban' | 'amountCents' | 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'note' | 'splits' | 'terms'>
+const coreOf = (l: Core): Core => ({ label: l.label, lender: l.lender, iban: l.iban, amountCents: l.amountCents, paidOutOn: l.paidOutOn, firstPaymentOn: l.firstPaymentOn, endsOn: l.endsOn, note: l.note, splits: l.splits, terms: l.terms })
 
 // Verschmilzt nach Anwesenheit des Schlüssels: Ein fehlender lässt stehen, `null` leert.
 async function prepare(db: Executor, wantedProperty: string | null, body: Body, current: Loan | null): Promise<Core> {
@@ -183,6 +189,8 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
   if (label === null) throw new LoanError(400, 'Bitte geben Sie dem Darlehen eine Bezeichnung, etwa „Hausbank 2019“.')
   const pick = <K extends keyof Core>(key: K, read: () => Core[K]): Core[K] | null => (given(body, key) ? read() : current?.[key] ?? null)
   const paidOutOn = pick('paidOutOn', () => dayOf(body.paidOutOn, 'Der Tag der Auszahlung'))
+  const firstPaymentOn = pick('firstPaymentOn', () => dayOf(body.firstPaymentOn, 'Der Tag der ersten Rate'))
+  if (paidOutOn !== null && firstPaymentOn !== null && firstPaymentOn < paidOutOn) throw new LoanError(400, 'Die erste Rate liegt vor der Auszahlung. Bitte prüfen Sie beide Tage.')
   const endsOn = pick('endsOn', () => dayOf(body.endsOn, 'Das Ende des Darlehens'))
   if (paidOutOn !== null && endsOn !== null && endsOn < paidOutOn) throw new LoanError(400, 'Das Ende des Darlehens liegt vor der Auszahlung. Bitte prüfen Sie beide Tage.')
   const amountCents = pick('amountCents', () => centsOf(body.amountCents, 'Der Darlehensbetrag', false))
@@ -196,7 +204,7 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
   const problem = splitProblem(amountCents, splits)
   if (problem !== null) throw new LoanError(400, problem)
   return {
-    label, amountCents, paidOutOn, endsOn, splits,
+    label, amountCents, paidOutOn, firstPaymentOn, endsOn, splits,
     lender: pick('lender', () => textOf(body.lender, LOAN_LENDER_MAX, 'Der Name der Bank')),
     iban: pick('iban', () => acceptIban(body.iban, current?.iban, IBAN_LABELS.loan) || null),
     note: pick('note', () => textOf(body.note, LOAN_NOTE_MAX, 'Die Notiz')),
@@ -257,7 +265,10 @@ export async function saveLoanYear(db: Executor, id: string, yearValue: unknown,
     year, interestCents: pick('interestCents', 'Die Zinsen'), principalCents: pick('principalCents', 'Die Tilgung'), balanceCents: pick('balanceCents', 'Die Restschuld'),
   }
   requireUnchanged(`Der Jahreswert ${year} von „${loan.label}“`, current, next, body)
-  if (next.interestCents === null && next.principalCents === null && next.balanceCents === null) throw new LoanError(400, 'Bitte tragen Sie mindestens einen Wert ein: Zinsen, Tilgung oder Restschuld. Steht im Auszug null Euro, tragen Sie 0 ein.')
+  const empty = next.interestCents === null && next.principalCents === null && next.balanceCents === null
+  // Alle drei geleert: Das Jahr hat keine Werte mehr, der Auszug bleibt (die Rückfrage stellt das Fenster).
+  if (empty && loan.years.some((y) => y.year === year)) return removeLoanYear(db, id, year)
+  if (empty) throw new LoanError(400, 'Bitte tragen Sie mindestens einen Wert ein: Zinsen, Tilgung oder Restschuld. Steht im Auszug null Euro, tragen Sie 0 ein.')
   await db.insert(loanYears).values({ loanId: id, ...next }).onConflictDoUpdate({ target: [loanYears.loanId, loanYears.year], set: next })
   return readLoan(db, id)
 }
@@ -270,20 +281,25 @@ export async function removeLoanYear(db: Executor, id: string, yearValue: unknow
   return readLoan(db, id)
 }
 
-function repaymentOf(body: Body, current: LoanRepayment | null, today: string): Omit<LoanRepayment, 'id'> {
+async function repaymentOf(db: Executor, loanId: string, body: Body, current: LoanRepayment | null, today: string): Promise<Omit<LoanRepayment, 'id'>> {
   const kind = given(body, 'kind') || !current ? body.kind : current.kind
-  if (!(LOAN_REPAYMENT_KIND_VALUES as readonly unknown[]).includes(kind)) throw new LoanError(400, 'Bitte wählen Sie „Sondertilgung“ oder „Tilgungszuschuss“.')
+  if (!(LOAN_REPAYMENT_KIND_VALUES as readonly unknown[]).includes(kind)) throw new LoanError(400, 'Bitte wählen Sie „Sondertilgung“, „Tilgungszuschuss“ oder „Ablösung“.')
   const what = LOAN_REPAYMENT_LABELS[kind as LoanRepaymentKind]
   const date = given(body, 'date') || !current ? dayOf(body.date, `Der Tag (${what})`) : current.date
   if (date === null) throw new LoanError(400, `An welchem Tag war es (${what})? Bitte wählen Sie ihn im Kalender.`)
   if (date > today) throw new LoanError(400, `Der Tag (${what}) liegt in der Zukunft. Bitte tragen Sie die Zahlung ein, wenn die Bank sie gebucht hat.`)
   const amountCents = given(body, 'amountCents') || !current ? centsOf(body.amountCents, `Der Betrag (${what})`, false) : current.amountCents
   if (amountCents === null) throw new LoanError(400, `Bitte tragen Sie den Betrag ein (${what}).`)
-  return { kind: kind as LoanRepaymentKind, date, amountCents }
+  // Das neue Darlehen gibt es nur bei einer Ablösung; wechselt die Art, fällt der Verweis weg.
+  const wanted = given(body, 'newLoanId') ? body.newLoanId : current?.newLoanId ?? null
+  const newLoanId = kind === 'payoff' && typeof wanted === 'string' && wanted !== '' ? wanted : null
+  if (newLoanId === loanId) throw new LoanError(400, 'Ein Darlehen löst sich nicht selbst ab. Bitte wählen Sie das neue Darlehen oder lassen Sie die Angabe leer.')
+  if (newLoanId !== null && (await db.select({ id: loans.id }).from(loans).where(eq(loans.id, newLoanId))).length === 0) throw new LoanError(400, 'Das neue Darlehen gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+  return { kind: kind as LoanRepaymentKind, date, amountCents, newLoanId }
 }
 export async function insertLoanRepayment(db: Executor, id: string, repaymentId: string, body: Body, today: string): Promise<Loan | null> {
   if (!(await readLoan(db, id))) return null
-  await db.insert(loanRepayments).values({ id: repaymentId, loanId: id, ...repaymentOf(body, null, today) })
+  await db.insert(loanRepayments).values({ id: repaymentId, loanId: id, ...await repaymentOf(db, id, body, null, today) })
   return readLoan(db, id)
 }
 export async function updateLoanRepayment(db: Executor, id: string, repaymentId: string, body: Body, today: string): Promise<Loan | null> {
@@ -291,7 +307,7 @@ export async function updateLoanRepayment(db: Executor, id: string, repaymentId:
   if (!loan) return null
   const current = loan.repayments.find((r) => r.id === repaymentId)
   if (!current) throw new LoanError(404, NO_LOAN_REPAYMENT)
-  const next = repaymentOf(body, current, today)
+  const next = await repaymentOf(db, id, body, current, today)
   requireUnchanged(`Die Zahlung vom ${day(current.date)}`, current, { id: repaymentId, ...next }, body)
   await db.update(loanRepayments).set(next).where(eq(loanRepayments.id, repaymentId))
   return readLoan(db, id)

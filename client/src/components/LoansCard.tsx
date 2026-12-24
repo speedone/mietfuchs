@@ -4,7 +4,8 @@
 // anders; Steuerübersicht, Abrechnung und Mietkonto lesen kein Darlehen.
 import { useCallback, useState } from 'react'
 import { api } from '../api'
-import { loanSummary } from '../loanForm'
+import { useFocusTarget, type FocusProps } from '../focus'
+import { loanSummary, otherProperties, type LoanForm } from '../loanForm'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import type { Loan } from '../../../shared/types.ts'
@@ -15,9 +16,9 @@ import LoanDrawer from './LoanDrawer'
 import LoanYearsDrawer from './LoanYearsDrawer'
 import { NoticeBox } from './Notice'
 
-type Open = { kind: 'new' } | { kind: 'edit' | 'years'; id: string }
+type Open = { kind: 'new'; start?: LoanForm } | { kind: 'edit' | 'years'; id: string }
 
-export default function LoansCard({ today = localToday() }: { today?: string }) {
+export default function LoansCard({ today = localToday(), focus, onFocusDone }: { today?: string } & FocusProps) {
   const { property, properties } = useProperty()
   const propertyId = property?.id ?? null
   const [loans, setLoans] = useState<Loan[]>([])
@@ -28,6 +29,8 @@ export default function LoansCard({ today = localToday() }: { today?: string }) 
     if (!signal.aborted) setLoans(list)
   }, [propertyId])
   const { state, retry, reload } = useLoad(load)
+  // Aus der globalen Suche: das Fenster des Darlehens, sobald die Liste da ist
+  useFocusTarget(focus, 'loan', loans, (l) => l.id, (l) => setOpen({ kind: 'years', id: l.id }), onFocusDone)
   if (!property || propertyId === null) return null
   // Das Fenster arbeitet mit der Antwort jeder Änderung weiter; die Liste folgt ihr sofort.
   const changed = (loan: Loan) => setLoans((list) => (list.some((l) => l.id === loan.id) ? list.map((l) => (l.id === loan.id ? loan : l)) : [...list, loan]))
@@ -39,14 +42,15 @@ export default function LoansCard({ today = localToday() }: { today?: string }) 
       <LoadGate state={state} retry={retry} what="die Darlehen">
         {loans.length === 0
           ? <p className="muted m-0">Noch kein Darlehen eingetragen. Die Angabe ist freiwillig; Steuerübersicht, Abrechnung und Mietkonto ändern sich dadurch nicht.</p>
-          : <div className="stack">{loans.map((l) => <LoanItem key={l.id} loan={l} propertyId={propertyId} today={today} onEdit={() => setOpen({ kind: 'edit', id: l.id })} onYears={() => setOpen({ kind: 'years', id: l.id })} />)}</div>}
+          : <div className="stack">{loans.map((l) => <LoanItem key={l.id} loan={l} others={otherProperties(l, propertyId, properties)} propertyId={propertyId} today={today} onEdit={() => setOpen({ kind: 'edit', id: l.id })} onYears={() => setOpen({ kind: 'years', id: l.id })} />)}</div>}
       </LoadGate>
       {(open?.kind === 'new' || (open?.kind === 'edit' && current)) && (
-        <LoanDrawer key={current?.id ?? 'neu'} loan={current} propertyId={propertyId} properties={properties}
+        <LoanDrawer key={current?.id ?? 'neu'} loan={current} start={open.kind === 'new' ? open.start ?? null : null} propertyId={propertyId} properties={properties}
+          onTopUp={(start) => { setOpen({ kind: 'new', start }); refresh() }}
           onClose={() => setOpen(null)} onStale={refresh} onSaved={() => { setOpen(null); refresh() }} />
       )}
       {open?.kind === 'years' && current && (
-        <LoanYearsDrawer key={current.id} loan={current} propertyId={propertyId} propertyName={property.name} today={today}
+        <LoanYearsDrawer key={current.id} loan={current} loans={loans} propertyId={propertyId} propertyName={property.name} properties={properties} today={today}
           onClose={() => setOpen(null)} onStale={refresh} onChanged={changed} />
       )}
     </Card>
@@ -54,11 +58,12 @@ export default function LoansCard({ today = localToday() }: { today?: string }) 
 }
 
 // Exportiert für die Musterseite (pages/Muster.tsx).
-export function LoanItem({ loan, propertyId, today, onEdit, onYears }: { loan: Loan; propertyId: string; today: string; onEdit: () => void; onYears: () => void }) {
+export function LoanItem({ loan, others = [], propertyId, today, onEdit, onYears }: { loan: Loan; others?: readonly string[]; propertyId: string; today: string; onEdit: () => void; onYears: () => void }) {
   const s = loanSummary(loan, propertyId, today)
   const about = <span className="sr-only">{`: ${loan.label}`}</span>
   const rows = [
     ...(s.share ? [{ label: 'Anteil', value: s.share }] : []),
+    ...(others.length > 0 ? [{ label: 'Auch beteiligt', value: others.join(', ') }] : []),
     { label: 'Letzte Restschuld', value: s.balance },
     ...(loan.lender ? [{ label: 'Bank', value: loan.lender }] : []),
     ...(s.fixedUntil ? [{ label: 'Zinsbindung bis', value: s.fixedUntil }] : []),

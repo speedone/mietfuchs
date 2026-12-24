@@ -8,7 +8,7 @@ import type { Loan, LoanPart } from '../../shared/types.ts'
 import { makeRng } from '../testing/taxStock.ts'
 
 const loan = (over: Partial<Loan>): Loan => ({
-  id: 'l1', label: 'Darlehen', lender: null, iban: null, amountCents: null, paidOutOn: null, endsOn: null, note: null,
+  id: 'l1', label: 'Darlehen', lender: null, iban: null, amountCents: null, paidOutOn: null, firstPaymentOn: null, endsOn: null, note: null,
   splits: wholeSplit('A'), terms: [], years: [], repayments: [], files: [], ...over,
 })
 const part = (propertyId: string, unitId: string | null, amountCents: number | null): LoanPart => ({ propertyId, unitId, amountCents })

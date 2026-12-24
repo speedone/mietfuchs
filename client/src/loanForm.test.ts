@@ -1,12 +1,12 @@
 // Darlehen (#1148, Schritt 3): die Entscheidungen von Karte und Fenstern ohne DOM.
 import { describe, expect, test } from 'vitest'
-import type { Loan } from '../../shared/types.ts'
+import type { CostItem, Loan, UploadEntry } from '../../shared/types.ts'
 import { fmtEuro } from './api'
-import { addPart, addSplit, divide, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows } from './loanForm'
+import { addPart, addSplit, amountChangeOf, amountHint, divide, fileYearBody, isCleared, otherProperties, receiptChoices, repaymentText, risingBalances, topUpForm, yearToForm, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows } from './loanForm'
 
 const TODAY = '2026-12-05'
 const loanOf = (over: Partial<Loan> = {}): Loan => ({
-  id: 'l', label: 'Kauf', lender: null, iban: null, amountCents: 30_000_000, paidOutOn: null, endsOn: null, note: null,
+  id: 'l', label: 'Kauf', lender: null, iban: null, amountCents: 30_000_000, paidOutOn: null, firstPaymentOn: null, endsOn: null, note: null,
   splits: [{ validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: null }] }], terms: [], years: [], repayments: [], files: [], ...over,
 })
 const shared = loanOf({ splits: [{ validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: 16_000_000 }, { propertyId: 'b', unitId: 'b1', amountCents: 7_000_000 }, { propertyId: 'b', unitId: 'b2', amountCents: 5_000_000 }] }] })
@@ -15,7 +15,7 @@ describe('Darlehen anlegen und bearbeiten', () => {
   test('ohne „Auf mehrere aufteilen“ gehört das Darlehen ganz zum Objekt, nur die Bezeichnung ist Pflicht', () => {
     expect(loanBody(newLoanForm('a'), null)).toMatchObject({ problems: [{ field: 'label' }] })
     const r = loanBody({ ...newLoanForm('a'), label: ' Kauf ' }, null)
-    expect(r).toEqual({ body: { label: 'Kauf', lender: null, iban: null, amountCents: null, paidOutOn: null, endsOn: null, note: null, splits: loanOf().splits, terms: [] } })
+    expect(r).toEqual({ body: { label: 'Kauf', lender: null, iban: null, amountCents: null, paidOutOn: null, firstPaymentOn: null, endsOn: null, note: null, splits: loanOf().splits, terms: [] } })
   })
   test('Haus A ganz und zwei Wohnungen in Haus B, Rest wird genannt', () => {
     let f = divide({ ...newLoanForm('a'), label: 'Kauf', amount: '300.000' })
@@ -49,6 +49,12 @@ describe('Darlehen anlegen und bearbeiten', () => {
     f = removePart(removePart(f, 1, 0), 1, 0)
     expect(restText(f, 1)?.text).toBe('Ganz privat oder nicht zugeordnet.')
     expect('body' in loanBody(f, shared)).toBe(true)
+  })
+  test('erste Rate: freiwillig, hin und zurück, nicht vor der Auszahlung', () => {
+    const loan = loanOf({ paidOutOn: '2019-04-01', firstPaymentOn: '2019-05-31' })
+    expect(loanBody(loanToForm(loan), loan)).toMatchObject({ body: { firstPaymentOn: '2019-05-31' } })
+    expect(loanBody({ ...loanToForm(loan), firstPaymentOn: '2019-03-31' }, loan)).toMatchObject({ problems: [{ field: 'firstPaymentOn' }] })
+    expect(loanBody({ ...loanToForm(loan), firstPaymentOn: '' }, loan)).toMatchObject({ body: { firstPaymentOn: null } })
   })
   test('die Auswahl enthält immer den gespeicherten Wert', () => {
     const groups = placeGroups([{ id: 'a', name: 'Haus A' }, { id: 'b', name: 'Haus B' }], [], ['b/b1', ''])
@@ -89,9 +95,10 @@ describe('Jahreswerte und Sondertilgungen', () => {
     expect(yearRows(changed, 'a')[0]?.approximate).toBe(true)
   })
   test('Sondertilgung braucht Tag und Betrag, nicht in der Zukunft', () => {
-    expect(repaymentBody({ kind: 'extra', date: '', amount: '' }, TODAY)).toMatchObject({ problems: [{ field: 'date' }, { field: 'amount' }] })
-    expect(repaymentBody({ kind: 'extra', date: '2026-12-06', amount: '1' }, TODAY)).toMatchObject({ problems: [{ field: 'date' }] })
-    expect(repaymentBody({ kind: 'grant', date: '2026-12-05', amount: '1.000' }, TODAY)).toEqual({ body: { kind: 'grant', date: '2026-12-05', amountCents: 100_000 } })
+    expect(repaymentBody({ kind: 'extra', date: '', amount: '', newLoanId: '' }, TODAY)).toMatchObject({ problems: [{ field: 'date' }, { field: 'amount' }] })
+    expect(repaymentBody({ kind: 'extra', date: '2026-12-06', amount: '1', newLoanId: '' }, TODAY)).toMatchObject({ problems: [{ field: 'date' }] })
+    expect(repaymentBody({ kind: 'grant', date: '2026-12-05', amount: '1.000', newLoanId: 'n' }, TODAY)).toEqual({ body: { kind: 'grant', date: '2026-12-05', amountCents: 100_000, newLoanId: null } })
+    expect(repaymentBody({ kind: 'payoff', date: '2026-12-05', amount: '1.000', newLoanId: 'n' }, TODAY)).toEqual({ body: { kind: 'payoff', date: '2026-12-05', amountCents: 100_000, newLoanId: 'n' } })
   })
 })
 
@@ -101,4 +108,62 @@ test('Die Löschfrage nennt, was mitgeht und was bleibt', () => {
   expect(q.message).toContain('auch bei den anderen beteiligten Objekten')
   expect(q.message).toContain('1 Dokument kommt in den Papierkorb')
   expect(q.message).toContain('1 Dokument hängt noch an einer Kostenposition')
+})
+
+describe('Durchsicht Schritt 3', () => {
+  const year = { year: 2025, interestCents: 100, principalCents: null, balanceCents: 500 }
+  test('geleerte Jahreswerte werden entfernt und nicht still behalten, auch mit einem neuen Auszug', () => {
+    const cleared = { ...yearToForm(year), interest: '', balance: '' }
+    for (const hasFile of [true, false]) {
+      const r = yearBody(cleared, TODAY, { hasFile, isNew: false, loan: { years: [year] } })
+      expect(r).toEqual({ body: { year: 2025, values: { interestCents: null, principalCents: null, balanceCents: null } } })
+      expect('body' in r && r.body.values && isCleared(r.body.values)).toBe(true)
+    }
+    // Ein Jahr nur mit Auszug hat nichts zu entfernen
+    expect(yearBody(cleared, TODAY, { hasFile: true, isNew: false, loan: { years: [] } })).toEqual({ body: { year: 2025, values: null } })
+  })
+  test('geänderter Darlehensbetrag: gefragt nur, wenn sich frühere Jahre verschöben', () => {
+    const raised = { ...loanToForm(loanOf({ years: [year] })), amount: '350.000' }
+    const loan = loanOf({ years: [year] })
+    expect(amountChangeOf(raised, loanOf())).toBeNull()
+    expect(amountChangeOf(raised, loan)).toBe('raised')
+    expect(amountChangeOf({ amount: '200.000' }, loan)).toBe('lowered')
+    expect(amountChangeOf({ amount: '300.000' }, loan)).toBeNull()
+    expect(amountChangeOf(raised, loanOf({ years: [year], amountCents: null }))).toBeNull()
+    expect(loanBody(raised, loan)).toMatchObject({ problems: [{ field: 'amountChange' }] })
+    expect(loanBody({ ...raised, amountChange: 'wrong' }, loan)).toMatchObject({ body: { amountCents: 35_000_000 } })
+  })
+  test('Aufstockung: das Darlehen behält den Betrag, der Mehrbetrag belegt ein zweites vor', () => {
+    const loan = loanOf({ years: [year], lender: 'Beispielbank' })
+    const form = { ...loanToForm(loan), amount: '350.000', note: 'neu', amountChange: 'raised' as const }
+    expect(loanBody(form, loan)).toMatchObject({ body: { amountCents: 30_000_000, note: 'neu', splits: loan.splits } })
+    expect(loanBody(topUpForm(form, loan, 'a'), null)).toMatchObject({ body: { label: 'Kauf (Aufstockung)', lender: 'Beispielbank', amountCents: 5_000_000, splits: loan.splits } })
+  })
+  test('Hinweise nennen auffällige Werte und sperren nichts', () => {
+    expect(amountHint({ amount: '300' })).toMatch(/Fehlen Nullen/)
+    expect(amountHint({ amount: '300.000' })).toBeNull()
+    expect('body' in loanBody({ ...newLoanForm('a'), label: 'K', amount: '300' }, null)).toBe(true)
+    const years = [{ ...year, year: 2024, balanceCents: 400 }, year, { ...year, year: 2023, balanceCents: null }]
+    expect(risingBalances({ years })).toEqual([expect.stringMatching(/2024.*2025/)])
+    expect(risingBalances({ years: [{ ...year, year: 2024, balanceCents: 600 }, year] })).toEqual([])
+  })
+  test('Ablösung nennt das neue Darlehen, die Karte die anderen Objekte', () => {
+    const r = { id: 'r', kind: 'payoff' as const, date: '2025-01-01', amountCents: 1, newLoanId: 'n' }
+    expect(repaymentText(r, [{ id: 'n', label: 'Neu' }])).toBe('Ablösung durch „Neu“')
+    expect(repaymentText(r, [])).toBe('Ablösung')
+    expect(otherProperties(shared, 'a', [{ id: 'a', name: 'Haus A' }, { id: 'b', name: 'Haus B' }])).toEqual(['Haus B'])
+  })
+  test('Belege zur Wahl: an der Zinsposition zuerst, abgelegte und Zählerfotos fehlen, jeder einmal', () => {
+    const upload = (file: string, over: Partial<UploadEntry> = {}) => ({ file, originalName: file, year: 2025, kind: 'receipt', bookedItemIds: [], ...over }) as unknown as UploadEntry
+    const item = (id: string, category: string, invoiceFile: string) => ({ id, category, description: id, period: '2025-01-01', invoiceFile }) as unknown as CostItem
+    const groups = receiptChoices([upload('frei'), upload('wasser'), upload('zins'), upload('zins'), upload('foto', { kind: 'meterPhoto' }), upload('da')],
+      [item('Wasser', 'Wasser/Abwasser', 'wasser'), item('Schuldzinsen', 'Nicht umlagefähig', 'zins')], new Set(['da']))
+    expect(groups.map((g) => [g.label, g.options.map((o) => o.value)])).toEqual([['An einer Kostenposition', ['zins', 'wasser']], ['Weitere Belege', ['frei']]])
+    expect(groups[0]?.options[0]?.label).toBe('zins - Schuldzinsen 2025')
+  })
+  test('Jahr eines Dokuments: leer ist kein Jahresauszug', () => {
+    expect(fileYearBody(' ', TODAY)).toEqual({ body: { year: null } })
+    expect(fileYearBody('2025', TODAY)).toEqual({ body: { year: 2025 } })
+    for (const bad of ['25', '2027', '1900']) expect(fileYearBody(bad, TODAY)).toMatchObject({ problems: [{ field: 'fileYear' }] })
+  })
 })

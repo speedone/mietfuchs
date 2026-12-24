@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "07c6c18b-bf64-4813-a8ab-a45098a3d81d",
+  "id": "04b7fe6c-c045-44c2-8b2f-9af777e812aa",
   "prevId": "43ef5741-601e-41ca-9e37-bc9e15786d47",
   "tables": {
     "ai_slots": {
@@ -8577,6 +8577,13 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "new_loan_id": {
+          "name": "new_loan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -8584,6 +8591,13 @@
           "name": "loan_repayments_loan_idx",
           "columns": [
             "loan_id"
+          ],
+          "isUnique": false
+        },
+        "loan_repayments_new_loan_idx": {
+          "name": "loan_repayments_new_loan_idx",
+          "columns": [
+            "new_loan_id"
           ],
           "isUnique": false
         }
@@ -8601,14 +8615,31 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "loan_repayments_new_loan_id_loans_id_fk": {
+          "name": "loan_repayments_new_loan_id_loans_id_fk",
+          "tableFrom": "loan_repayments",
+          "tableTo": "loans",
+          "columnsFrom": [
+            "new_loan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
+        "loan_repayments_new_loan_valid": {
+          "name": "loan_repayments_new_loan_valid",
+          "value": "\"new_loan_id\" IS NULL OR (\"kind\" = 'payoff' AND \"new_loan_id\" <> \"loan_id\")"
+        },
         "loan_repayments_kind_known": {
           "name": "loan_repayments_kind_known",
-          "value": "\"kind\" IN ('extra', 'grant')"
+          "value": "\"kind\" IN ('extra', 'grant', 'payoff')"
         },
         "loan_repayments_date_valid": {
           "name": "loan_repayments_date_valid",
@@ -8915,6 +8946,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "first_payment_on": {
+          "name": "first_payment_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "ends_on": {
           "name": "ends_on",
           "type": "text",
@@ -8950,6 +8988,14 @@
         "loans_paid_out_on_valid": {
           "name": "loans_paid_out_on_valid",
           "value": "\"paid_out_on\" IS NULL OR \"paid_out_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+        },
+        "loans_first_payment_on_valid": {
+          "name": "loans_first_payment_on_valid",
+          "value": "\"first_payment_on\" IS NULL OR \"first_payment_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+        },
+        "loans_first_payment_after_payout": {
+          "name": "loans_first_payment_after_payout",
+          "value": "\"paid_out_on\" IS NULL OR \"first_payment_on\" IS NULL OR \"first_payment_on\" >= \"paid_out_on\""
         },
         "loans_ends_on_valid": {
           "name": "loans_ends_on_valid",

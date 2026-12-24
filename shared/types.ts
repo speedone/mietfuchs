@@ -3671,14 +3671,18 @@ export type LoanTerm = {
   validFrom: string | null
   // Sollzins im Jahr in Tausendstel Prozent (3,45 % = 3450)
   rateMilli: number | null
+  // Die Rate aus Zins und Tilgung; bei `linear` die feste Tilgung ohne Zinsen
   paymentCents: number | null
   repaymentKind: LoanTermKind | null
   fixedUntil: string | null
 }
 // Jahreswerte der Bank: Tilgung ohne Sondertilgung und Tilgungszuschuss, Restschuld am 31.12. Fehlend ist nicht null.
 export type LoanYear = { year: number; interestCents: number | null; principalCents: number | null; balanceCents: number | null }
-export type LoanRepaymentKind = 'extra' | 'grant'
-export type LoanRepayment = { id: string; kind: LoanRepaymentKind; date: string; amountCents: number }
+// Sondertilgung aus eigenem Geld, Tilgungszuschuss, Ablösung durch ein neues Darlehen. **Geld fließt nur bei `extra`**
+// (Bedeutung in shared/loans.ts).
+export type LoanRepaymentKind = 'extra' | 'grant' | 'payoff'
+// `newLoanId`: das neue Darlehen, nur bei einer Ablösung und auch dort freiwillig.
+export type LoanRepayment = { id: string; kind: LoanRepaymentKind; date: string; amountCents: number; newLoanId: string | null }
 // Ein Beleg aus `uploads/` am Darlehen: mit Jahr der Jahresauszug, ohne Jahr etwa der Vertrag. Derselbe Beleg darf an einer
 // Kostenposition oder einem weiteren Darlehen hängen (`inUse`, nur beim Lesen); dann bleibt er, wenn er hier entfernt wird.
 export type LoanFile = { file: string; year: number | null; originalName: string; inUse: boolean }
@@ -3689,6 +3693,9 @@ export type Loan = {
   iban: string | null
   amountCents: number | null
   paidOutOn: string | null
+  // Tag der ersten vollen Rate, für Ratentag und Beginn der Raten in der Schätzung; Anteile und Jahreswerte lesen ihn nicht
+  firstPaymentOn: string | null
+  // Getilgt, abgelöst oder das vereinbarte Ende eines endfälligen Darlehens
   endsOn: string | null
   note: string | null
   splits: LoanSplit[]
@@ -3794,7 +3801,11 @@ export type UploadLinks = {
   } | null
   // Liegt bei einem Darlehen (#1148): Dann steht der Beleg auch ohne Kostenposition nicht im Eingang.
   atLoan?: boolean
+  // Die Darlehen dazu, mit dem Jahr des Auszugs (`null`: ein anderes Dokument): Der Auszug steht damit unter seinem Namen an
+  // der Zinsposition jedes beteiligten Objekts zur Wahl.
+  loanLinks?: UploadLoanLink[]
 }
+export type UploadLoanLink = { label: string; year: number | null; propertyIds: string[] }
 export type UploadEntry = UploadInfo & UploadLinks
 // `GET /api/uploads?fields=coverage` (#1079): je Beleg nur, was „Belege vollständig“ braucht (Übersicht aller Objekte).
 export type UploadCoverage = Pick<UploadEntry, 'file' | 'bookedItemIds'>

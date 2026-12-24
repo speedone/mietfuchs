@@ -14,7 +14,10 @@ export const LOAN_CENTS_MAX = 100_000_000_000
 export const LOAN_YEAR_MIN = 1950
 
 export const LOAN_REST_LABEL = 'privat oder nicht zugeordnet'
-export const LOAN_REPAYMENT_LABELS: Record<LoanRepaymentKind, string> = { extra: 'Sondertilgung', grant: 'Tilgungszuschuss' }
+// Was die drei Arten für den Geldfluss heißen (Schritt 4): Eine Sondertilgung ist eigenes Geld und fließt ab. Ein
+// Tilgungszuschuss mindert nur die Schuld. Eine Ablösung zahlt das neue Darlehen, auch sie ist kein Abfluss; wer aus eigenem
+// Geld ablöst, trägt eine Sondertilgung ein. Eine Vorfälligkeitsentschädigung ist eine Kostenposition.
+export const LOAN_REPAYMENT_LABELS: Record<LoanRepaymentKind, string> = { extra: 'Sondertilgung', grant: 'Tilgungszuschuss', payoff: 'Ablösung' }
 export const LOAN_TERM_KIND_LABELS: Record<LoanTermKind, string> = { annuity: 'gleichbleibende Rate', linear: 'feste Tilgung', bullet: 'endfällig' }
 
 const day = (iso: string): string => iso.split('-').reverse().join('.')

@@ -251,14 +251,17 @@ export const showsRentedPart = (selfUse: boolean, form: { purchaseSaved: Purchas
 // Beträge, die nach einem Tippfehler aussehen („400“ statt 400.000): genannt, nie gesperrt, denn eine Garage kann wenig kosten
 const PRICE_LOW_CENTS = 100_000
 const PRICE_HIGH_CENTS = 10_000_000_000
+// Ein Betrag, dem Nullen fehlen oder der zu viele hat; auch der Darlehensbetrag (loanForm.ts) fragt so nach.
+export function zerosHint(name: string, cents: number | null): string | null {
+  if (cents === null || cents <= 0) return null
+  if (cents < PRICE_LOW_CENTS) return `${name}: Das sind nur ${fmtEuro(cents)}. Fehlen Nullen?`
+  return cents > PRICE_HIGH_CENTS ? `${name}: Das sind ${fmtEuro(cents)}. Sind es zu viele Nullen?` : null
+}
 export function purchaseHints(form: PurchaseForm): string[] {
   const [price, costs] = [parseEuro(form.purchasePrice), parseEuro(form.purchaseCosts)]
   const hints = (['purchasePrice', 'rentedPurchasePrice'] as const).flatMap((f) => {
-    const cents = parseEuro(form[f])
-    if (cents === null || cents <= 0) return []
-    const name = PURCHASE_LABELS[f].replace(' (€)', '')
-    if (cents < PRICE_LOW_CENTS) return [`${name}: Das sind nur ${fmtEuro(cents)}. Fehlen Nullen?`]
-    return cents > PRICE_HIGH_CENTS ? [`${name}: Das sind ${fmtEuro(cents)}. Sind es zu viele Nullen?`] : []
+    const hint = zerosHint(PURCHASE_LABELS[f].replace(' (€)', ''), parseEuro(form[f]))
+    return hint === null ? [] : [hint]
   })
   return price !== null && price > 0 && costs !== null && costs > price ? [...hints, 'Die Kaufnebenkosten sind höher als der Kaufpreis. Stimmt das?'] : hints
 }

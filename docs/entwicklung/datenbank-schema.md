@@ -484,15 +484,19 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
 - **Kauf am Objekt** (#1148, Schritt 0172): `purchase_price_cents`, `purchase_costs_cents`, `rented_purchase_price_cents` an `properties`,
   alle leer heißt nicht eingetragen, ohne Bedingung wie Schritt 0122 (die Grenzen und „vermieteter Teil höchstens der ganze Kaufpreis“
   prüft `mergeProperty`). Nicht zu verwechseln mit `building_acquisition_cost_cents`: Das ist nur das Gebäude, für die 15-%-Grenze.
+  Der eingefrorene Eingang kennt sie nicht; gelesen werden sie nur vom Bericht „Rendite und Geldfluss“.
 - **Darlehen** (#1148, Schritt 0173): `loans` trägt **keine** `property_id`, denn ein Darlehen reicht über Objekte. `loan_splits` sind die Stufen
   „gültig ab“ (NULL nur bei der ersten), `loan_parts` ihre Teile in Euro des ursprünglichen Betrags (NULL: das ganze Darlehen); der Rest
   „privat oder nicht zugeordnet“ wird gerechnet, nie gespeichert. `loan_terms` (Konditionen), `loan_years` (Jahreswerte der Bank, NULL
-  ist nicht 0), `loan_repayments` (Sondertilgung, Tilgungszuschuss) und `loan_files` (Belege aus `uploads/`, ohne Fremdschlüssel wie
+  ist nicht 0), `loan_repayments` (Sondertilgung, Tilgungszuschuss, Ablösung) und `loan_files` (Belege aus `uploads/`, ohne Fremdschlüssel wie
   `cost_items.invoice_file`) hängen mit CASCADE daran. Objekt und Wohnung eines Teils sind RESTRICT: Ein Objekt mit Darlehen lässt sich
   nicht löschen, eine Wohnung nicht verschieben; beim Löschen einer Wohnung fällt ihr Teil ans Objekt (`releaseLoanUnit`). „Teile höchstens
   der Darlehensbetrag“ und „Wohnung gehört zum Objekt des Teils“ prüfen `splitProblem` und `loanViolations`, auch beim Wiederherstellen.
-  Das Darlehen steht nicht in `readStock`; Steuerübersicht, Abrechnung und Mietkonto lesen es nicht (darlehen-waechter.test.ts).
-  Der eingefrorene Eingang kennt sie nicht; gelesen werden sie nur vom Bericht „Rendite und Geldfluss“.
+  Geld fließt nur bei einer Sondertilgung (`extra`); eine Ablösung (`payoff`) zahlt das neue Darlehen, das `new_loan_id` freiwillig nennt
+  (SET NULL). Der Darlehensbetrag gilt für alle Jahre: Eine Aufstockung ist deshalb ein zweites Darlehen, danach fragt nur das Fenster.
+  `first_payment_on` (erste volle Rate) liest nur die Schätzung; `payment_cents` ist bei `linear` die feste Tilgung ohne Zinsen.
+  Drei geleerte Jahreswerte entfernen die Zeile in `loan_years`, der Auszug in `loan_files` bleibt.
+  Das Darlehen steht nicht in `readStock`; Steuerübersicht, Abrechnung und Mietkonto lesen es nicht (darlehen-waechter.test.ts). Die Suche findet es über Bezeichnung und Bank, nicht über die IBAN.
 - **Runde einer Mieterhöhung** (#1154, Schritt 0165, [rentIncreaseRounds.ts](../../server/src/db/rentIncreaseRounds.ts)): zwei neue
   Tabellen, die Zugehörigkeit mit dem Schreiben als Schlüssel (beide Seiten CASCADE). Keine Spalte an `rent_increases`: Angehängt
   verlöre sie das `ON DELETE`. Siehe [mieterhoehung.md](mieterhoehung.md).

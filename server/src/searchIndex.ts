@@ -4,7 +4,7 @@
 // - `stock`: Objekte, Wohnungen, Mietverhältnisse, Kosten, Zahlungen, Zähler und Ausstattung stehen im Bestand. Gemerkt
 //   mit `onStock` am Bestand selbst: Der bleibt derselbe Gegenstand, bis sich eine seiner Tabellen ändert (db/read.ts).
 //   `buildSearchIndex` liest dabei nichts außerhalb des Bestands (Regel in stockMemo.ts) und hängt nicht am Tag.
-// - `records`: Dokumente und Schäden stehen nicht im Bestand. Ihr Teil hängt am Bestand (Name und Archiv des Objekts
+// - `records`: Dokumente, Schäden und Darlehen stehen nicht im Bestand. Ihr Teil hängt am Bestand (Name und Archiv des Objekts
 //   stehen in jedem Treffer) und an den Zählern ihrer Tabellen (db/stockCache.ts). Ohne Stand (während eines Schreibens)
 //   oder ohne Zählung wird er jedes Mal neu gebaut.
 // - `uploads`: Belege liegen auch auf der Platte; was dort liegt, kennt keine Zählung. Deshalb je Anfrage neu, das ist
@@ -14,7 +14,8 @@ import { readStock, type Stock } from './db/read.ts'
 import { stockCountsOf, stockStateOf } from './db/stockCache.ts'
 import { allDocuments } from './db/documents.ts'
 import { listDamagesOfAll } from './db/damages.ts'
-import { loanFileProperties } from './db/loans.ts'
+import { allLoans, loanFileProperties } from './db/loans.ts'
+import { loanPropertyIds } from '../../shared/loans.ts'
 import { uploadRows } from './db/uploads.ts'
 import { describeFolder } from './uploads.ts'
 import { onStock } from './stockMemo.ts'
@@ -22,8 +23,8 @@ import { buildSearchIndex, type SearchIndex, type SearchSource } from './search.
 
 export type SearchIndexParts = { stock: SearchIndex; records: SearchIndex; uploads: SearchIndex }
 
-// Die Tabellen, die `allDocuments` und `listDamagesOfAll` lesen. Wer dort eine weitere Tabelle dazunimmt, nennt sie hier.
-const RECORD_TABLES = ['documents', 'damages'] as const
+// Die Tabellen, die `allDocuments`, `listDamagesOfAll` und (für Bezeichnung, Bank und Objekte) `allLoans` lesen. Wer dort eine weitere Tabelle dazunimmt, nennt sie hier.
+const RECORD_TABLES = ['documents', 'damages', 'loans', 'loan_splits', 'loan_parts'] as const
 
 const keptRecords = new WeakMap<Stock, { key: string; index: SearchIndex }>()
 
@@ -62,7 +63,8 @@ export async function readSearchIndex(db: Database, uploadDir: string): Promise<
   else {
     // Die Wohnungen aus dem Bestand nennen beim Schaden die Wohnung; der Eintrag hängt ohnehin am Bestandsobjekt. Objekte und
     // Wohnungen selbst stehen nur im Teil `stock` (#1120).
-    records = buildSearchIndex({ ...NONE, lookupOnly: true, properties, units: stock.units, documents: await allDocuments(db), damages: await listDamagesOfAll(db) })
+    records = buildSearchIndex({ ...NONE, lookupOnly: true, properties, units: stock.units, documents: await allDocuments(db), damages: await listDamagesOfAll(db),
+      loans: (await allLoans(db)).map((l) => ({ id: l.id, label: l.label, lender: l.lender, propertyIds: loanPropertyIds(l) })) })
     // Erst nach dem Lesen nachsehen: Hat sich inzwischen etwas geändert (ein Schreiben im selben Vorgang), wird nicht gemerkt.
     if (key !== null && recordsKey(db) === key) keptRecords.set(stock, { key, index: records })
   }

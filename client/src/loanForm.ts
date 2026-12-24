@@ -6,19 +6,23 @@ import { fmtDate, fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import { ibanForSave, ibanToInput } from './ibanField'
 import { centsInput } from './installmentForm'
+import { zerosHint } from './propertyForm'
+import { startYearOf } from '../../shared/period.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { lastBalance, loanYearShares, propertyCents, splitAt } from '../../shared/loanShares.ts'
-import { isWhole, LOAN_REPAYMENT_LABELS, LOAN_REST_LABEL, partKey, splitCents, splitProblem, wholeSplit } from '../../shared/loans.ts'
-import type { Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanTerm, LoanYear, Property, Unit } from '../../shared/types.ts'
+import { isWhole, LOAN_REPAYMENT_LABELS, LOAN_REST_LABEL, loanPropertyIds, partKey, splitCents, splitProblem, wholeSplit } from '../../shared/loans.ts'
+import type { CostItem, Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanTerm, LoanYear, Property, Unit, UploadEntry } from '../../shared/types.ts'
 
 export type LoanPartForm = { place: string; amount: string }
 export type LoanSplitForm = { validFrom: string; parts: LoanPartForm[] }
 export type LoanForm = {
-  label: string; lender: string; iban: string; amount: string; paidOutOn: string; endsOn: string; fixedUntil: string; note: string
+  label: string; lender: string; iban: string; amount: string; paidOutOn: string; firstPaymentOn: string; endsOn: string; fixedUntil: string; note: string
+  // Warum sich der Darlehensbetrag ändert; gefragt nur, wenn `amountRaised` es verlangt
+  amountChange: '' | 'wrong' | 'raised'
   divided: boolean
   splits: LoanSplitForm[]
 }
-export type LoanField = 'label' | 'iban' | 'amount' | 'paidOutOn' | 'endsOn' | 'fixedUntil' | 'splits' | `from-${number}` | `place-${number}-${number}` | `part-${number}-${number}`
+export type LoanField = 'label' | 'iban' | 'amount' | 'amountChange' | 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'fixedUntil' | 'splits' | `from-${number}` | `place-${number}-${number}` | `part-${number}-${number}`
 
 const euroInput = (cents: number | null): string => (cents === null ? '' : centsInput(cents))
 const NO_PART: LoanPartForm = { place: '', amount: '' }
@@ -31,11 +35,11 @@ const splitsToForm = (splits: readonly LoanSplit[]): LoanSplitForm[] =>
   splits.map((s) => ({ validFrom: s.validFrom ?? '', parts: s.parts.map((p) => ({ place: partKey(p), amount: euroInput(p.amountCents) })) }))
 
 export const newLoanForm = (propertyId: string): LoanForm => ({
-  label: '', lender: '', iban: '', amount: '', paidOutOn: '', endsOn: '', fixedUntil: '', note: '', divided: false, splits: splitsToForm(wholeSplit(propertyId)),
+  label: '', lender: '', iban: '', amount: '', paidOutOn: '', firstPaymentOn: '', endsOn: '', fixedUntil: '', note: '', amountChange: '', divided: false, splits: splitsToForm(wholeSplit(propertyId)),
 })
 export const loanToForm = (loan: Loan): LoanForm => ({
-  label: loan.label, lender: loan.lender ?? '', iban: ibanToInput(loan.iban), amount: euroInput(loan.amountCents), paidOutOn: loan.paidOutOn ?? '', endsOn: loan.endsOn ?? '',
-  fixedUntil: loan.terms.at(-1)?.fixedUntil ?? '', note: loan.note ?? '',
+  label: loan.label, lender: loan.lender ?? '', iban: ibanToInput(loan.iban), amount: euroInput(loan.amountCents), paidOutOn: loan.paidOutOn ?? '', firstPaymentOn: loan.firstPaymentOn ?? '', endsOn: loan.endsOn ?? '',
+  fixedUntil: loan.terms.at(-1)?.fixedUntil ?? '', note: loan.note ?? '', amountChange: '',
   divided: !(loan.splits.length === 1 && loan.splits[0] !== undefined && isWhole(loan.splits[0]) && loan.splits[0].parts[0]?.unitId === null),
   splits: splitsToForm(loan.splits),
 })
@@ -64,7 +68,30 @@ export function restText(form: LoanForm, i: number): { text: string; over: boole
   return { text: sum === total ? 'Vollständig aufgeteilt, kein Rest.' : `Rest: ${fmtEuro(total - sum)}, ${LOAN_REST_LABEL}.`, over: false }
 }
 
-export type LoanBody = Pick<Loan, 'label' | 'lender' | 'iban' | 'amountCents' | 'paidOutOn' | 'endsOn' | 'note' | 'splits' | 'terms'>
+// ---------- Geänderter Darlehensbetrag ----------
+//
+// Die Aufteilung bezieht sich auf den ursprünglichen Betrag, und zwar für alle Jahre: Wer den Betrag nach einer Aufstockung
+// erhöht, verschöbe still die Anteile früherer Jahre. Deshalb fragt das Fenster, sobald es etwas zu verschieben gibt.
+
+export type AmountChange = 'raised' | 'lowered' | null
+export function amountChangeOf(form: Pick<LoanForm, 'amount'>, loan: Pick<Loan, 'amountCents' | 'years' | 'splits'> | null): AmountChange {
+  const next = parseEuro(form.amount)
+  if (!loan || loan.amountCents === null || next === null || next <= 0 || next === loan.amountCents) return null
+  if (loan.years.length === 0 && loan.splits.length < 2) return null
+  return next > loan.amountCents ? 'raised' : 'lowered'
+}
+// Aufgestockt: Dieses Darlehen behält seinen Betrag, der Mehrbetrag wird ein zweites.
+export const isTopUp = (form: LoanForm, loan: Loan | null): boolean => amountChangeOf(form, loan) === 'raised' && form.amountChange === 'raised'
+export const effectiveForm = (form: LoanForm, loan: Loan | null): LoanForm => (isTopUp(form, loan) ? { ...form, amount: euroInput(loan?.amountCents ?? null) } : form)
+export function topUpForm(form: LoanForm, loan: Loan, propertyId: string): LoanForm {
+  return {
+    ...newLoanForm(propertyId), label: `${form.label.trim().slice(0, 100)} (Aufstockung)`, lender: form.lender, iban: form.iban,
+    amount: euroInput((parseEuro(form.amount) ?? 0) - (loan.amountCents ?? 0)),
+  }
+}
+export const amountHint = (form: Pick<LoanForm, 'amount'>): string | null => zerosHint('Darlehensbetrag', parseEuro(form.amount))
+
+export type LoanBody = Pick<Loan, 'label' | 'lender' | 'iban' | 'amountCents' | 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'note' | 'splits' | 'terms'>
 
 // Das Formular fragt von den Konditionen nur das Ende der Zinsbindung und schreibt es in die jüngste Stufe; Sollzins, Rate
 // und frühere Stufen gehen unverändert mit.
@@ -74,8 +101,10 @@ function termsWith(terms: readonly LoanTerm[], fixedUntil: string | null): LoanT
   return fixedUntil === null ? [] : [{ validFrom: null, rateMilli: null, paymentCents: null, repaymentKind: null, fixedUntil }]
 }
 
-export function loanBody(form: LoanForm, loan: Loan | null): Checked<LoanBody, LoanField> {
+export function loanBody(input: LoanForm, loan: Loan | null): Checked<LoanBody, LoanField> {
   const problems: Problem<LoanField>[] = []
+  if (amountChangeOf(input, loan) === 'raised' && input.amountChange === '') problems.push({ field: 'amountChange', text: 'Der Darlehensbetrag ist höher als bisher. Wählen Sie, ob er falsch eingetragen war oder das Darlehen aufgestockt wurde.', short: 'Bitte wählen' })
+  const form = effectiveForm(input, loan)
   const label = form.label.trim()
   if (label === '') problems.push({ field: 'label', text: 'Geben Sie dem Darlehen eine Bezeichnung, etwa „Kauf 2019“.', short: 'Bezeichnung fehlt' })
   const iban = ibanForSave(form.iban, loan?.iban, IBAN_LABELS.loan)
@@ -83,6 +112,7 @@ export function loanBody(form: LoanForm, loan: Loan | null): Checked<LoanBody, L
   const amountCents = form.amount.trim() === '' ? null : parseEuro(form.amount)
   const badAmount = form.amount.trim() !== '' && (amountCents === null || amountCents <= 0)
   if (badAmount) problems.push({ field: 'amount', text: 'Darlehensbetrag: Geben Sie einen Betrag über null ein, etwa 200.000.', short: 'Betrag unlesbar oder null' })
+  if (form.paidOutOn && form.firstPaymentOn && form.firstPaymentOn < form.paidOutOn) problems.push({ field: 'firstPaymentOn', text: 'Die erste Rate liegt vor der Auszahlung. Prüfen Sie beide Tage.', short: 'liegt vor der Auszahlung' })
   if (form.paidOutOn && form.endsOn && form.endsOn < form.paidOutOn) problems.push({ field: 'endsOn', text: 'Das Ende des Darlehens liegt vor der Auszahlung. Prüfen Sie beide Tage.', short: 'liegt vor der Auszahlung' })
   let partsOk = true
   const splits = form.splits.map((s, i): LoanSplit => {
@@ -115,7 +145,7 @@ export function loanBody(form: LoanForm, loan: Loan | null): Checked<LoanBody, L
   if (problems.length > 0) return { problems }
   return {
     body: {
-      label, lender: form.lender.trim() || null, iban: 'value' in iban ? iban.value || null : null, amountCents, paidOutOn: form.paidOutOn || null, endsOn: form.endsOn || null,
+      label, lender: form.lender.trim() || null, iban: 'value' in iban ? iban.value || null : null, amountCents, paidOutOn: form.paidOutOn || null, firstPaymentOn: form.firstPaymentOn || null, endsOn: form.endsOn || null,
       note: form.note.trim() || null, splits, terms: termsWith(loan?.terms ?? [], form.fixedUntil || null),
     },
   }
@@ -146,6 +176,10 @@ export function placeGroups(properties: readonly Pick<Property, 'id' | 'name'>[]
 // Ob vom Darlehen je etwas anderes zugeordnet ist als das ganze an das Objekt; sonst nennt die Oberfläche keinen Anteil.
 export const isShared = (loan: Pick<Loan, 'splits'>, propertyId: string): boolean =>
   loan.splits.some((s) => !isWhole(s) || s.parts[0]?.propertyId !== propertyId)
+
+// Die anderen Objekte, an denen das Darlehen beteiligt ist oder war
+export const otherProperties = (loan: Pick<Loan, 'splits'>, propertyId: string, properties: readonly Pick<Property, 'id' | 'name'>[]): string[] =>
+  loanPropertyIds(loan).filter((id) => id !== propertyId).map((id) => nameOf(properties.find((p) => p.id === id)?.name))
 
 export type LoanSummary = { share: string | null; balance: string; fixedUntil: string | null; ended: string | null; overAmount: boolean }
 export function loanSummary(loan: Loan, propertyId: string, today: string): LoanSummary {
@@ -189,7 +223,13 @@ function centsField<F extends string>(text: string, field: F, what: string, prob
   if (cents === null || cents < 0) problems.push({ field, text: `${what}: Geben Sie einen Betrag ab 0 ein, etwa 1.234,56.`, short: 'Betrag unlesbar' })
   return cents
 }
-// `body: null` im Ergebnis: Es ist nur ein Auszug anzuhängen. Leer heißt „nicht bekannt“, 0 heißt null Euro.
+// `values: null` im Ergebnis: Es ist nur ein Auszug anzuhängen. Alle drei geleert, wo schon Werte standen, schickt drei Mal
+// `null` (`isCleared`): Der Server entfernt die Werte, der Auszug bleibt. Leer heißt „nicht bekannt“, 0 heißt null Euro.
+export const isCleared = (v: Omit<LoanYear, 'year'>): boolean => v.interestCents === null && v.principalCents === null && v.balanceCents === null
+export const clearYearQuestion = (year: number): { title: string; message: string } => ({
+  title: `Jahreswerte ${year} entfernen?`,
+  message: 'Zinsen, Tilgung und Restschuld sind leer. Mietfuchs entfernt die gespeicherten Werte dieses Jahres; ein Jahresauszug bleibt. Der Verlauf holt sie zurück.',
+})
 export function yearBody(form: LoanYearForm, today: string, opts: { hasFile: boolean; isNew: boolean; loan: Pick<Loan, 'years'> }): Checked<{ year: number; values: Omit<LoanYear, 'year'> | null }, LoanYearField> {
   const problems: Problem<LoanYearField>[] = []
   const year = /^\d{4}$/.test(form.year.trim()) ? Number(form.year.trim()) : null
@@ -203,9 +243,10 @@ export function yearBody(form: LoanYearForm, today: string, opts: { hasFile: boo
     balanceCents: centsField(form.balance, 'balance', 'Restschuld', problems),
   }
   const empty = form.interest.trim() === '' && form.principal.trim() === '' && form.balance.trim() === ''
-  if (empty && !opts.hasFile) problems.push({ field: 'interest', text: 'Tragen Sie mindestens einen Wert ein: Zinsen, Tilgung oder Restschuld. Steht im Auszug null Euro, tragen Sie 0 ein.', short: 'Wert fehlt' })
+  const clears = empty && !opts.isNew && opts.loan.years.some((y) => y.year === year)
+  if (empty && !clears && !opts.hasFile) problems.push({ field: 'interest', text: 'Tragen Sie mindestens einen Wert ein: Zinsen, Tilgung oder Restschuld. Steht im Auszug null Euro, tragen Sie 0 ein.', short: 'Wert fehlt' })
   if (problems.length > 0 || year === null) return { problems }
-  return { body: { year, values: empty ? null : values } }
+  return { body: { year, values: empty && !clears ? null : values } }
 }
 
 export type LoanYearRow = { year: number; values: LoanYear | null; files: LoanFile[]; own: Omit<LoanYear, 'year'> | null; approximate: boolean }
@@ -227,12 +268,65 @@ export function yearRows(loan: Loan, propertyId: string): LoanYearRow[] {
 export const centsText = (cents: number | null): string => (cents === null ? 'nicht eingetragen' : fmtEuro(cents))
 export const APPROXIMATE_TEXT = 'Näherung: Die Aufteilung hat sich in diesem Jahr geändert. Zinsen und Tilgung sind nach Tagen geteilt, denn die Bank nennt nur die Summe des Jahres.'
 
-// ---------- Sondertilgung und Tilgungszuschuss ----------
+// Eine steigende Restschuld ohne eigenes Darlehen für die Aufstockung ist meist ein Zahlendreher; genannt, nie gesperrt.
+export function risingBalances(loan: Pick<Loan, 'years'>): string[] {
+  const known = [...loan.years].filter((y) => y.balanceCents !== null).sort((a, b) => a.year - b.year)
+  return known.flatMap((y, i) => {
+    const before = known[i - 1]
+    return before && (y.balanceCents as number) > (before.balanceCents as number)
+      ? [`Die Restschuld steigt von ${fmtEuro(before.balanceCents as number)} (${before.year}) auf ${fmtEuro(y.balanceCents as number)} (${y.year}).`] : []
+  })
+}
 
-export type LoanRepaymentForm = { kind: LoanRepaymentKind; date: string; amount: string }
-export type LoanRepaymentField = 'kind' | 'date' | 'amount'
-export const newRepaymentForm = (): LoanRepaymentForm => ({ kind: 'extra', date: '', amount: '' })
-export const repaymentToForm = (r: LoanRepayment): LoanRepaymentForm => ({ kind: r.kind, date: r.date, amount: centsInput(r.amountCents) })
+// ---------- Belege, die schon in Mietfuchs liegen ----------
+
+export type ReceiptChoiceGroup = { label: string; options: { value: string; label: string }[] }
+// Zur Wahl als Jahresauszug oder Dokument: zuerst die Belege an Kostenpositionen (der Auszug hängt oft schon an der Position
+// der Zinsen, deshalb die nicht umlagefähigen zuerst), dann die übrigen. Was schon an diesem Darlehen liegt, fehlt.
+export function receiptChoices(uploads: readonly UploadEntry[], items: readonly CostItem[], attached: ReadonlySet<string>): ReceiptChoiceGroup[] {
+  const byFile = new Map<string, CostItem>()
+  const byId = new Map(items.map((c) => [c.id, c]))
+  const rank = (c: CostItem): number => (c.category === 'Nicht umlagefähig' ? 0 : 1)
+  for (const c of items) {
+    const there = c.invoiceFile ? byFile.get(c.invoiceFile) : undefined
+    if (c.invoiceFile && (!there || rank(c) < rank(there))) byFile.set(c.invoiceFile, c)
+  }
+  const seen = new Set<string>()
+  const booked: { rank: number; year: number; value: string; label: string }[] = []
+  const rest: { value: string; label: string }[] = []
+  for (const u of uploads) {
+    if (u.kind === 'meterPhoto' || attached.has(u.file) || seen.has(u.file)) continue
+    seen.add(u.file)
+    const name = u.originalName || u.file
+    const item = byFile.get(u.file) ?? u.bookedItemIds.map((id) => byId.get(id)).find((c) => c !== undefined)
+    if (item) booked.push({ rank: rank(item), year: startYearOf(item.period), value: u.file, label: `${name} - ${item.description || item.category} ${startYearOf(item.period)}` })
+    else rest.push({ value: u.file, label: `${name}${u.year === null ? '' : ` (${u.year})`}` })
+  }
+  booked.sort((a, b) => a.rank - b.rank || b.year - a.year)
+  return [{ label: 'An einer Kostenposition', options: booked.map(({ value, label }) => ({ value, label })) }, { label: 'Weitere Belege', options: rest }].filter((g) => g.options.length > 0)
+}
+
+// Das Jahr eines abgelegten Dokuments: leer ist kein Jahresauszug, etwa der Vertrag.
+export function fileYearBody(text: string, today: string): Checked<{ year: number | null }, 'fileYear'> {
+  const t = text.trim()
+  if (t === '') return { body: { year: null } }
+  const year = /^\d{4}$/.test(t) ? Number(t) : null
+  if (year === null || year < 1950) return { problems: [{ field: 'fileYear', text: 'Jahr: Geben Sie es vierstellig ein, etwa 2025, oder lassen Sie es leer.', short: 'Jahr unlesbar' }] }
+  if (year > Number(today.slice(0, 4))) return { problems: [{ field: 'fileYear', text: `Jahr: ${year} liegt in der Zukunft.`, short: 'liegt in der Zukunft' }] }
+  return { body: { year } }
+}
+
+// ---------- Sondertilgung, Tilgungszuschuss und Ablösung ----------
+
+export type LoanRepaymentForm = { kind: LoanRepaymentKind; date: string; amount: string; newLoanId: string }
+export type LoanRepaymentField = 'kind' | 'date' | 'amount' | 'newLoanId'
+export const newRepaymentForm = (): LoanRepaymentForm => ({ kind: 'extra', date: '', amount: '', newLoanId: '' })
+export const repaymentToForm = (r: LoanRepayment): LoanRepaymentForm => ({ kind: r.kind, date: r.date, amount: centsInput(r.amountCents), newLoanId: r.newLoanId ?? '' })
+// Wie eine Zahlung in der Liste heißt, die Ablösung mit dem neuen Darlehen, wenn es bekannt ist
+export const repaymentText = (r: LoanRepayment, loans: readonly Pick<Loan, 'id' | 'label'>[]): string => {
+  const next = r.newLoanId === null ? undefined : loans.find((l) => l.id === r.newLoanId)
+  return next ? `${LOAN_REPAYMENT_LABELS[r.kind]} durch „${next.label}“` : LOAN_REPAYMENT_LABELS[r.kind]
+}
 export function repaymentBody(form: LoanRepaymentForm, today: string): Checked<Omit<LoanRepayment, 'id'>, LoanRepaymentField> {
   const problems: Problem<LoanRepaymentField>[] = []
   const what = LOAN_REPAYMENT_LABELS[form.kind]
@@ -241,7 +335,7 @@ export function repaymentBody(form: LoanRepaymentForm, today: string): Checked<O
   const amountCents = parseEuro(form.amount)
   if (amountCents === null || amountCents <= 0) problems.push({ field: 'amount', text: `${what}: Geben Sie einen Betrag über null ein.`, short: 'Betrag fehlt oder ist unlesbar' })
   if (problems.length > 0 || amountCents === null) return { problems }
-  return { body: { kind: form.kind, date: form.date, amountCents } }
+  return { body: { kind: form.kind, date: form.date, amountCents, newLoanId: form.kind === 'payoff' ? form.newLoanId || null : null } }
 }
 
 // ---------- Löschen ----------
@@ -253,7 +347,7 @@ export function removeLoanQuestion(loan: Loan): { title: string; message: string
   return {
     title: `Darlehen „${loan.label}“ löschen?`,
     message: [
-      `Gelöscht werden auch Aufteilung, Jahreswerte und Sondertilgungen${others ? ', auch bei den anderen beteiligten Objekten' : ''}.`,
+      `Gelöscht werden auch Aufteilung, Jahreswerte, Sondertilgungen, Zuschüsse und Ablösungen${others ? ', auch bei den anderen beteiligten Objekten' : ''}.`,
       gone > 0 ? `${gone === 1 ? '1 Dokument kommt' : `${gone} Dokumente kommen`} in den Papierkorb.` : '',
       kept > 0 ? `${kept === 1 ? '1 Dokument hängt' : `${kept} Dokumente hängen`} noch an einer Kostenposition oder einem anderen Darlehen und ${kept === 1 ? 'bleibt' : 'bleiben'}.` : '',
       'Der Verlauf holt alles zurück.',

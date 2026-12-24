@@ -30,13 +30,17 @@ CREATE TABLE `loan_repayments` (
 	`kind` text NOT NULL,
 	`date` text NOT NULL,
 	`amount_cents` integer NOT NULL,
+	`new_loan_id` text,
 	FOREIGN KEY (`loan_id`) REFERENCES `loans`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "loan_repayments_kind_known" CHECK("kind" IN ('extra', 'grant')),
+	FOREIGN KEY (`new_loan_id`) REFERENCES `loans`(`id`) ON UPDATE no action ON DELETE set null,
+	CONSTRAINT "loan_repayments_new_loan_valid" CHECK("new_loan_id" IS NULL OR ("kind" = 'payoff' AND "new_loan_id" <> "loan_id")),
+	CONSTRAINT "loan_repayments_kind_known" CHECK("kind" IN ('extra', 'grant', 'payoff')),
 	CONSTRAINT "loan_repayments_date_valid" CHECK("date" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
 	CONSTRAINT "loan_repayments_amount_valid" CHECK("amount_cents" IS NULL OR (typeof("amount_cents") = 'integer' AND "amount_cents" > 0 AND "amount_cents" <= 100000000000))
 );
 --> statement-breakpoint
 CREATE INDEX `loan_repayments_loan_idx` ON `loan_repayments` (`loan_id`);--> statement-breakpoint
+CREATE INDEX `loan_repayments_new_loan_idx` ON `loan_repayments` (`new_loan_id`);--> statement-breakpoint
 CREATE TABLE `loan_splits` (
 	`id` text PRIMARY KEY NOT NULL,
 	`loan_id` text NOT NULL,
@@ -85,12 +89,15 @@ CREATE TABLE `loans` (
 	`iban` text,
 	`amount_cents` integer,
 	`paid_out_on` text,
+	`first_payment_on` text,
 	`ends_on` text,
 	`note` text,
 	CONSTRAINT "loans_label_valid" CHECK(length(trim("label")) BETWEEN 1 AND 120),
 	CONSTRAINT "loans_lender_valid" CHECK("lender" IS NULL OR length(trim("lender")) BETWEEN 1 AND 120),
 	CONSTRAINT "loans_amount_valid" CHECK("amount_cents" IS NULL OR (typeof("amount_cents") = 'integer' AND "amount_cents" > 0 AND "amount_cents" <= 100000000000)),
 	CONSTRAINT "loans_paid_out_on_valid" CHECK("paid_out_on" IS NULL OR "paid_out_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+	CONSTRAINT "loans_first_payment_on_valid" CHECK("first_payment_on" IS NULL OR "first_payment_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+	CONSTRAINT "loans_first_payment_after_payout" CHECK("paid_out_on" IS NULL OR "first_payment_on" IS NULL OR "first_payment_on" >= "paid_out_on"),
 	CONSTRAINT "loans_ends_on_valid" CHECK("ends_on" IS NULL OR "ends_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
 	CONSTRAINT "loans_term_valid" CHECK("paid_out_on" IS NULL OR "ends_on" IS NULL OR "ends_on" >= "paid_out_on"),
 	CONSTRAINT "loans_note_valid" CHECK("note" IS NULL OR length("note") <= 2000)

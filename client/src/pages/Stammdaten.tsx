@@ -1177,7 +1177,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
 
       <TabPanel idPrefix="stammdaten" id="objekt" value={tab}>
         <PropertyCard selfUse={hasSelfUse(units)} focus={focus} onFocusDone={onFocusDone} onEditTenancy={(id) => { const t = tenancies.find((x) => x.id === id); if (t) { tenancyView.reveal(); openTenancy(t) } }} />
-        <LoansCard />
+        <LoansCard focus={focus} onFocusDone={onFocusDone} />
         <OtherPropertiesCard />
         <PeriodCard onChanged={afterHeatingOrPeriodChange} />
       </TabPanel>

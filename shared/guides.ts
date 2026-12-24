@@ -1091,8 +1091,11 @@ const GUIDE_DATA = {
     steps: [
       { page: 'stammdaten', view: 'objekt', text: 'Klicken Sie in den Stammdaten im Reiter „Objekt“ in der Karte „Darlehen“ auf „+ Darlehen anlegen“. Tragen Sie eine Bezeichnung und den „Darlehensbetrag €“ laut Vertrag ein, dazu, wenn Sie mögen, „Zinsbindung bis“, Auszahlung, Bank und IBAN. Ein Haus mit zwei Darlehen: Legen Sie zwei an.' },
       { page: 'stammdaten', view: 'objekt', text: 'Betrifft das Darlehen nur dieses Objekt, sind Sie mit „Anlegen“ fertig. Sonst klicken Sie auf „Auf mehrere aufteilen“, wählen je Teil das Haus oder die Wohnung und tragen ein, wie viel Euro des Darlehens dafür verwendet wurden. Weitere Teile legen Sie mit „+ weiterer Teil“ an. Was übrig bleibt, nennt Mietfuchs „privat oder nicht zugeordnet“.' },
-      { page: 'stammdaten', view: 'objekt', text: 'Einmal im Jahr kommt der Jahresauszug der Bank. Klicken Sie beim Darlehen auf „Jahreswerte und Dokumente“, dann auf „+ Jahr anlegen“, und übernehmen Sie Zinsen, Tilgung und Restschuld. Den Auszug legen Sie dort unter „Jahresauszug der Bank“ gleich mit ab.' },
-      { page: 'stammdaten', view: 'objekt', text: 'Haben Sie außer der Rate etwas zurückgezahlt, tragen Sie es mit „+ Sondertilgung anlegen“ und dem Datum ein. In der Tilgung des Jahres zählen Sie es nicht noch einmal mit.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Einmal im Jahr kommt der Jahresauszug der Bank. Klicken Sie beim Darlehen auf „Jahreswerte und Dokumente“, dann auf „+ Jahr anlegen“, und übernehmen Sie Zinsen, Tilgung und Restschuld. Den Auszug legen Sie dort unter „Jahresauszug der Bank“ gleich mit ab. Hängt er schon an einer Kostenposition, wählen Sie ihn darunter unter „Oder ein Beleg, der schon in Mietfuchs liegt“.' },
+      { page: 'kosten', view: 'positionen', text: 'Für die Steuer tragen Sie die Zinsen auf der Seite „Kosten“ als Position mit der Kostenart „Nicht umlagefähig“ ein, bei mehreren Häusern je Haus seinen Anteil. Den Auszug brauchen Sie nicht noch einmal hochzuladen: Wählen Sie ihn bei „oder vorhandenen Beleg zuordnen“ unter „Vom Darlehen“. Er steht bei jedem beteiligten Haus zur Wahl.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Haben Sie außer der Rate etwas zurückgezahlt, tragen Sie es unter „Jahreswerte und Dokumente“ mit „+ Zahlung anlegen“ als „Sondertilgung“ mit dem Datum ein, einen Zuschuss der Förderbank als „Tilgungszuschuss“. In der Tilgung des Jahres zählen Sie es nicht noch einmal mit.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Stockt die Bank das Darlehen auf, legen Sie den Mehrbetrag als zweites Darlehen an. Erhöhen Sie stattdessen den Darlehensbetrag und gibt es schon Jahreswerte, fragt Mietfuchs nach dem Grund; bei „Das Darlehen wurde aufgestockt“ öffnet es das zweite Darlehen vorbelegt. Nennt die Bank für beide nur eine Summe, tragen Sie bei jedem den Teil ein, der darauf entfällt.' },
+      { page: 'stammdaten', view: 'objekt', text: 'Ersetzt ein neues Darlehen das alte, legen Sie das neue zuerst an. Beim alten wählen Sie unter „+ Zahlung anlegen“ die Art „Ablösung“, tragen den abgelösten Betrag und, wenn Sie mögen, das neue Darlehen ein, dazu unter „✎ Bearbeiten“ das „Ende des Darlehens“. Lösen Sie mit eigenem Geld ab, ist es eine „Sondertilgung“.' },
       { page: 'stammdaten', view: 'objekt', text: 'Verkaufen Sie ein Haus oder eine Wohnung und läuft das Darlehen weiter, öffnen Sie es mit „✎ Bearbeiten“ und klicken auf „+ weitere Aufteilung ab einem Tag“. Frühere Jahre behalten die bisherige Aufteilung.' },
     ],
     result: [
@@ -1104,11 +1107,13 @@ const GUIDE_DATA = {
     caveats: [
       { text: 'Es zählt, wofür Sie das Geld tatsächlich verwendet haben, nicht, auf welchem Haus die Grundschuld liegt. Haben Sie mit einem Darlehen auf Haus A die Wohnung in Haus B bezahlt, gehört dieser Teil zu Haus B.', norm: '§ 9 Abs. 1 Satz 3 Nr. 1 EStG' },
       { text: 'In der Steuer zählen nur die Zinsen, nicht die Tilgung. Die Steuerübersicht liest das Darlehen nicht: Tragen Sie die Zinsen weiter als Kostenposition ein.', norm: '§ 9 Abs. 1 Satz 3 Nr. 1 EStG' },
+      { text: 'Eine Vorfälligkeitsentschädigung gehört weder in die Zinsen noch in die Ablösung, sie ist eine eigene Kostenposition. Ob sie in der Steuer zählt, hängt davon ab, warum Sie ablösen; nach einem Verkauf meist nicht. Klären Sie das mit Ihrer Steuerberatung, bevor Sie sie eintragen, denn eine Kostenposition zählt in der Steuerübersicht mit.' },
       { text: 'Im Zweifel klären Sie die Aufteilung mit Ihrer Steuerberatung und bleiben danach bei ihr.' },
     ],
     gaps: [
       { text: 'Der Bericht „Rendite und Geldfluss“ rechnet noch ohne Darlehen.', issue: 1148 },
       { text: 'Einen Tilgungsplan aus Zinssatz und Rate rechnet Mietfuchs nicht; es gelten die Werte aus dem Jahresauszug.', issue: 1148 },
+      { text: 'Einen Bausparvertrag, mit dem Sie ein Darlehen später ablösen, führt Mietfuchs nicht: Die Sparraten tilgen das Darlehen nicht und stehen nirgends. Wird er ausgezahlt, tragen Sie das Guthaben als „Sondertilgung“ und das Bauspardarlehen als neues Darlehen mit „Ablösung“ ein.' },
     ],
     terms: ['remainingDebt', 'loanRepayment', 'fixedInterest'],
   },

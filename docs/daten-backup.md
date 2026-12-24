@@ -4,7 +4,8 @@ Alles liegt in einem Datenordner (`mietfuchs.sqlite`, hochgeladene Belege in `up
 und Briefpapier für den Druck in `briefpapier/`, abgelegte Dokumente (Seite „Unterlagen“, Akte eines
 Mietverhältnisses) in `dokumente/`; Angaben zu den Belegen und gespeicherte
 KI-Auswertungen stehen in der Datenbank und kommen mit ins Backup, ebenso die gespeicherten
-Ansichten der Berichte).
+Ansichten der Berichte und die Darlehen mit Aufteilung, Jahreswerten und Zahlungen; ihre Auszüge und Verträge liegen als
+Belege in `uploads/`). Ein Backup enthält damit auch die IBAN der Darlehenskonten.
 Der Verlauf der Änderungen (Einstellungen, Reiter „Verlauf“) kommt nur mit, wenn du beim Backup „Verlauf der
 Änderungen mitsichern“ anhakst: Er enthält bis zu zwölf Monate lang auch gelöschte Angaben
 früherer Mieter.
