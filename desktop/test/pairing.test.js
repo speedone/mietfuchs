@@ -22,6 +22,10 @@ const proxies = await import(new URL('../../server/testing/proxy.ts', import.met
 /** @type {any} */
 const access = await import(new URL('../../server/src/access.ts', import.meta.url).href)
 
+// Das Zertifikat des Servers, ohne den Server zu starten (#1219)
+/** @type {any} */
+const certificates = await import(new URL('../../server/src/tls.ts', import.meta.url).href)
+
 const freshDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-fenster-kopplung-'))
 const NETWORK = { NKA_HOST: '0.0.0.0' }
 
@@ -142,11 +146,8 @@ test('Koppeln: nichts lauscht, kein Mietfuchs, Mietfuchs nur über HTTP', async 
   assert.match(nobody.problem, /nicht erreichbar/)
   assert.equal(nobody.field, 'address')
 
-  // Ein fremder HTTPS-Server, mit dem Schlüsselpaar eines Mietfuchs nur, damit der Test keins erzeugen muss
-  const s = await api.startServerIn(freshDir(), NETWORK)
-  const key = fs.readFileSync(path.join(s.dataDir, 'tls', 'mietfuchs.key'), 'utf8')
-  const cert = api.serverCa(s.dataDir)
-  s.stop()
+  // Ein fremder HTTPS-Server, mit dem Schlüsselpaar eines Mietfuchs
+  const { key, cert } = await mietfuchsKeyPair()
   const foreign = https.createServer({ key, cert }, (req, res) => {
     res.setHeader('content-type', 'application/json')
     res.end(JSON.stringify({ app: 'etwas anderes', status: 'ok' }))
@@ -179,20 +180,27 @@ test('Koppeln: nichts lauscht, kein Mietfuchs, Mietfuchs nur über HTTP', async 
   }
 })
 
-// Ein Schlüsselpaar für nachgebaute Server, aus dem Datenordner eines Mietfuchs, damit der Test keins erzeugen muss
-async function borrowedKeyPair() {
-  const s = await api.startServerIn(freshDir(), NETWORK)
-  const key = fs.readFileSync(path.join(s.dataDir, 'tls', 'mietfuchs.key'), 'utf8')
-  const cert = api.serverCa(s.dataDir)
-  s.stop()
-  return { key, cert }
+// Ein Schlüsselpaar für nachgebaute Server, erzeugt wie beim ersten Start eines Mietfuchs, aber ohne ihn zu starten: Im Netz
+// fährt der Start die ganze Migrationskette, unter Windows in der CI rund zehn Sekunden, und das zählte in die Frist (#1219)
+async function mietfuchsKeyPair() {
+  const dir = freshDir()
+  try {
+    const pair = await certificates.ensureCertificate(dir)
+    assert.ok('key' in pair, JSON.stringify(pair))
+    return { key: /** @type {string} */ (pair.key), cert: /** @type {string} */ (pair.cert) }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 }
 
-// Mit Frist: Ohne die Prüfung des Fingerabdrucks hinge die Anfrage am stummen Server, statt zu scheitern
-test('Pinning: Bei anderem Zertifikat geht nach dem Handschlag kein Byte hinaus, also auch kein Geräteschlüssel', { timeout: 20_000 }, async () => {
-  const { key, cert } = await borrowedKeyPair()
+// Mit Frist: Ohne die Prüfung des Fingerabdrucks hinge die Anfrage am stummen Server, statt zu scheitern. Aufgeräumt wird in
+// `t.after`, das auch nach Ablauf der Frist läuft: Eine offene Verbindung hielte sonst den ganzen Testlauf an.
+test('Pinning: Bei anderem Zertifikat geht nach dem Handschlag kein Byte hinaus, also auch kein Geräteschlüssel', { timeout: 20_000 }, async (t) => {
+  const { key, cert } = await mietfuchsKeyPair()
   let received = 0
   let text = ''
+  /** @type {Set<import('node:net').Socket>} */
+  const sockets = new Set()
   const raw = tls.createServer({ key, cert }, (socket) => {
     socket.on('data', (chunk) => {
       received += chunk.length
@@ -200,20 +208,21 @@ test('Pinning: Bei anderem Zertifikat geht nach dem Handschlag kein Byte hinaus,
     })
     socket.on('error', () => {})
   })
-  await api.listening(raw, '127.0.0.1')
-  try {
-    const origin = `https://127.0.0.1:${api.portOf(raw)}`
-    const pinned = { origin, certSha256: 'a'.repeat(64), deviceId: '0123456789abcdef', deviceKey: 'K'.repeat(43), version: '0.17.0' }
-    assert.notEqual(certSha256FromPem(cert), pinned.certSha256)
-    await assert.rejects(remoteFetch(pinned, '/api/units', { timeoutMs: 2000 }), (err) => /** @type {any} */ (err).code === 'CERT_CHANGED')
-    await assert.rejects(remoteFetch(pinned, `/api/auth/devices/${pinned.deviceId}`, { method: 'DELETE', body: '{}', timeoutMs: 2000 }))
-    // Zeit für Bytes, die doch unterwegs wären
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    assert.equal(received, 0)
-    assert.equal(text.includes('K'.repeat(43)), false)
-  } finally {
+  raw.on('connection', (socket) => sockets.add(socket))
+  t.after(() => {
     raw.close()
-  }
+    for (const socket of sockets) socket.destroy()
+  })
+  await api.listening(raw, '127.0.0.1')
+  const origin = `https://127.0.0.1:${api.portOf(raw)}`
+  const pinned = { origin, certSha256: 'a'.repeat(64), deviceId: '0123456789abcdef', deviceKey: 'K'.repeat(43), version: '0.17.0' }
+  assert.notEqual(certSha256FromPem(cert), pinned.certSha256)
+  await assert.rejects(remoteFetch(pinned, '/api/units', { timeoutMs: 2000 }), (err) => /** @type {any} */ (err).code === 'CERT_CHANGED')
+  await assert.rejects(remoteFetch(pinned, `/api/auth/devices/${pinned.deviceId}`, { method: 'DELETE', body: '{}', timeoutMs: 2000 }))
+  // Zeit für Bytes, die doch unterwegs wären
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  assert.equal(received, 0)
+  assert.equal(text.includes('K'.repeat(43)), false)
 })
 
 /**
@@ -236,7 +245,7 @@ function confirmed(req, res, device) {
 // Bestätigung nicht rechnen; das Fenster merkt sich nichts und lädt seine Seite nie.
 test('Koppeln: ohne oder mit falscher Bestätigung des Servers wird nichts gekoppelt', async () => {
   const sentence = (/** @type {string} */ shown) => `Der Server unter ${shown} hat das Koppeln nicht bestätigt; er kennt den Code nicht. Koppeln Sie nicht mit diesem Server.`
-  const { key, cert } = await borrowedKeyPair()
+  const { key, cert } = await mietfuchsKeyPair()
   const invented = { id: 'abcdef0123456789', deviceKey: 'K'.repeat(43), version: '0.17.0' }
   const answers = [
     invented,
@@ -282,7 +291,7 @@ test('Koppeln: ohne oder mit falscher Bestätigung des Servers wird nichts gekop
 })
 
 test('Koppeln: eine Antwort mit unbrauchbarem Gerät wird nicht gemerkt, das Gerät beste Mühe wieder entfernt', async () => {
-  const { key, cert } = await borrowedKeyPair()
+  const { key, cert } = await mietfuchsKeyPair()
   // Die Vorabfrage eines Mietfuchs mit genau diesem Zertifikat, direkt über TLS
   const preflight = { app: 'mietfuchs', certSha256: certSha256FromPem(cert), secure: true, origin: null }
   /** @type {string[]} */
