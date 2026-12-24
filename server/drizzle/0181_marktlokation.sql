@@ -1,0 +1,1 @@
+ALTER TABLE `meters` ADD `market_location` text;

@@ -896,3 +896,17 @@ test('#881: nur Wohnungen: „Bitte Wohnung wählen“ wie bisher', async () => 
   fireEvent.change(screen.getByLabelText(/^Sparte/), { target: { value: 'hkv' } })
   expect(screen.getByLabelText<HTMLSelectElement>(/^Zuordnung/).selectedOptions[0]?.textContent).toBe('Bitte Wohnung wählen')
 })
+
+// #1263: Das Feld gibt es nur beim Strom; eine unstimmige Nummer steht als Hinweis da und wird trotzdem gespeichert.
+test('Marktlokation: Feld nur beim Strom, Hinweis zur Prüfziffer, gespeichert wird trotzdem', async () => {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /Zähler anlegen/ }, { timeout: 5000 }))
+  expect(screen.queryByLabelText(/Marktlokation/)).toBeNull()
+  fireEvent.change(screen.getByLabelText(/^Sparte/), { target: { value: 'strom' } })
+  fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Hausstrom' } })
+  fireEvent.change(screen.getByLabelText(/^Marktlokation/), { target: { value: '41373559242' } })
+  expect(screen.getByText(/Prüfziffer\) passt nicht zu den übrigen/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatchObject({ type: 'strom', marketLocation: '41373559242' })
+})

@@ -14,7 +14,7 @@ import Table from './Table'
 
 const PAGE_CSS = '@page { size: A4 landscape; }'
 const BODY_CLASS = 'print-list'
-const numClass = (c: PrintColumn | undefined): string | undefined => (c?.num ? (c.wraps ? 'num wraps' : 'num') : undefined)
+const numClass = (c: PrintColumn | undefined): string | undefined => (c?.fill ? 'fill' : c?.num ? (c.wraps ? 'num wraps' : 'num') : undefined)
 
 // Soll eine Gruppe zusammenbleiben, braucht sie ihren eigenen Rumpf
 const bodies = (part: PrintSection): (readonly PrintSection['groups'][number][])[] => (part.keepGroups ? part.groups.map((g) => [g]) : [[...part.groups]])
@@ -50,7 +50,7 @@ function Printer({ list, tag, output, noun, onDone }: { list: PrintList; tag: st
         <section key={p} className={part.ownPage && p > 0 ? 'own-page' : undefined}>
           {part.title !== null && !isHeaded(part) && <h3>{softBreak(part.title)}</h3>}
           <Table aria-label={part.title ?? list.title}>
-            <thead>{part.title !== null && isHeaded(part) && <tr className="list-title"><th scope="colgroup" colSpan={columns.length}>{softBreak(part.title)}</th></tr>}<tr>{columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
+            <thead>{part.title !== null && isHeaded(part) && <tr className="list-title"><th scope="colgroup" colSpan={columns.length}>{softBreak(part.title)}</th></tr>}<tr>{columns.map((c) => <th key={c.label} scope="col" className={c.fill ? 'fill' : c.num && 'num'}>{c.label}</th>)}</tr></thead>
             {bodies(part).map((groups, b) => <tbody key={b} className={part.keepGroups && 'keep-together'}>
               {groups.flatMap((g, k) => [
                 ...(g.head !== null ? [<tr key={`kopf ${k}`} className="group-head"><th scope="colgroup" colSpan={columns.length}>{softBreak(g.head)}</th></tr>] : []),

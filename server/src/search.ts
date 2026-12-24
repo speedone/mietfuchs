@@ -5,6 +5,7 @@
 // Quelle (searchIndex.ts): Gebaut wird ein Teil beim ersten Suchen nach einem Schreiben an seinen Quellen. Rein, ohne
 // Datenbank, damit der Test der Leistung (500 Wohnungen in 50 Objekten) ohne Server läuft. Welche Felder je Art
 // durchsucht werden, steht im Entwurf, Abschnitt 1; Seiten, Einstellungen und Lexikon sucht der Client selbst.
+import { normalizeMarketLocation } from '../../shared/marketLocation.ts'
 import { compareText } from '../../shared/apportion.ts'
 import type { Contractor, CostItem, Damage, Equipment, Meter, Payment, Property, StoredDocument, Tenancy, TenantClaimView, UploadInfo, Unit } from '../../shared/types.ts'
 import { centsSearchText, dateSearchText, foldSearch, matchTier, SEARCH_DATA_KINDS, SEARCH_LIMIT, SEARCH_MIN_LENGTH, searchWords, type SearchDataKind, type SearchGroup, type SearchHit, type SearchResponse } from '../../shared/search.ts'
@@ -21,7 +22,7 @@ export type SearchSource = {
   payments: Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind' | 'note'>[]
   // #1250: sonstige Forderungen, gerechnet in tenantClaims.ts
   claims?: (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'tenantName' | 'unitName' | 'label' | 'date' | 'amountCents' | 'number' | 'note'> & { propertyId: string })[]
-  meters: Pick<Meter, 'id' | 'propertyId' | 'unitId' | 'type' | 'meterNumber' | 'name'>[]
+  meters: Pick<Meter, 'id' | 'propertyId' | 'unitId' | 'type' | 'meterNumber' | 'name' | 'marketLocation'>[]
   // Belege an Darlehen (#1148) mit den beteiligten Objekten
   loanFiles?: ReadonlyMap<string, ReadonlySet<string>>
   // Darlehen (#1148) mit ihren beteiligten Objekten; gesucht wird in Bezeichnung und Bank, nicht in der IBAN
@@ -97,7 +98,7 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   }
   for (const m of src.meters) {
     const type = meterTypeLabel(m.type)
-    add('meter', m.id, m.propertyId, m.meterNumber?.trim() || m.name || type, join(type, m.unitId ? unitName(m.unitId) : 'Haus'), m.name)
+    add('meter', m.id, m.propertyId, m.meterNumber?.trim() || m.name || type, join(type, m.unitId ? unitName(m.unitId) : 'Haus'), [m.name, m.marketLocation].filter(Boolean).join(' '))
   }
   // Ein Beleg an einer Position gehört zu deren Objekt; im Eingang zu dem, dem er zugedacht ist.
   const itemOfFile = new Map((src.invoiceItems ?? src.costItems).flatMap((c) => (c.invoiceFile ? [[c.invoiceFile, c] as const] : [])))
@@ -134,12 +135,14 @@ export function runSearch(index: SearchIndex | readonly SearchIndex[], query: st
   const propertyId = scope.only
   const words = searchWords(query)
   if (query.trim().length < SEARCH_MIN_LENGTH || words.length === 0) return { query, groups: [] }
+  // Auf der Rechnung steht die Marktlokation in Gruppen (#1263): bei Zählern zählt sie auch zusammengeschrieben
+  const market = /^\d{11}$/.test(normalizeMarketLocation(query)) ? [normalizeMarketLocation(query)] : null
   const found = new Map<SearchDataKind, SearchHit[]>()
   for (const e of (Array.isArray(index) ? index : [index]).flatMap((part) => part.entries)) {
     const chosen = scope.only ?? scope.prefer
     const place = chosen === undefined ? undefined : e.places?.find((p: Place) => p.propertyId === chosen)
     if (propertyId !== undefined && e.hit.propertyId !== propertyId && !place) continue
-    const tier = matchTier(words, e.title, e.text)
+    const tier = matchTier(words, e.title, e.text) ?? (market !== null && e.hit.kind === 'meter' ? matchTier(market, e.title, e.text) : null)
     if (tier === null) continue
     const list = found.get(e.hit.kind)
     const { archived: _archived, ...bare } = e.hit

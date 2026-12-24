@@ -472,6 +472,16 @@ Wert nur, was gemessen ist, oder ein Stand ist zu prüfen; was es ist, steht in 
 und nur, wo beide Zeiträume gleich lang sind, im selben Monat beginnen und ganz gemessen sind.
 Die Datei heißt `verbrauch-je-wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 
+### Zähler als CSV (Seite „Berichte“, „Zähler“, „Als CSV“)
+
+Je Zähler eine Zeile, ohne Summe, in der Reihenfolge des Berichts. Die Spalten:
+`Objekt;Zählerart;Zähler;Zählernummer;Zuordnung;Belegung;Letzter Stand;Einheit;Abgelesen am;Geschätzt;Ausgebaut;Marktlokation`.
+
+`Belegung` ist `leer` oder `belegt` am Tag des Exports, bei Zählern des Hauses und der Heizanlage leer. `Letzter Stand` ist die jüngste
+Ablesung bis zu diesem Tag, ohne Ablesung leer. `Geschätzt` und `Ausgebaut` enthalten `ja` oder nichts; ausgebaute Zähler stehen nur mit
+dem Haken „Auch ausgebaute Zähler zeigen“ darin. Die leeren Spalten zum Eintragen gibt es nur im Druck.
+Die Datei heißt `zaehler-<Objekt, Alle-Objekte oder 3-Objekte>-<Datum>.csv`.
+
 ### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV“)
 
 Je Objekt eine Zeile, ohne Summe. Die Spalten:

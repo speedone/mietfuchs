@@ -23,6 +23,7 @@ import OpenItemsReport from './components/OpenItemsReport'
 import RentIncomeReport from './components/RentIncomeReport'
 import ComparisonReport from './components/ComparisonReport'
 import ConsumptionReport from './components/ConsumptionReport'
+import MetersReport from './components/MetersReport'
 import DepositsReport from './components/DepositsReport'
 import PropertyReturnReport from './components/PropertyReturnReport'
 
@@ -58,6 +59,7 @@ export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> 
   comparison: ComparisonReport,
   // #1147
   consumption: ConsumptionReport,
+  meters: MetersReport,
   // #1148
   propertyReturn: PropertyReturnReport,
 }

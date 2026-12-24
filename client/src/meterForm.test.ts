@@ -2,7 +2,7 @@
 // Einheit geändert hat, zeigte „m³“.
 import { describe, expect, it, test } from 'vitest'
 import { hcaFieldsBody } from './hcaForm'
-import { MARKED_YEAR_UNREADABLE, markedYearOf, SCALE_MISSING_WITH_FACTOR, FREE_UNIT_PLACEHOLDER, HEATING_ROLE_HELP, asksCalibration, asksRemote, asksScope, calibrationSuggestion, defaultMeterUnit, emptyMeterForm, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, scaleRequired, meterToForm, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, withHeatingPlant, withHeatingRole, withMeterType } from './meterForm'
+import { MARKED_YEAR_UNREADABLE, markedYearOf, SCALE_MISSING_WITH_FACTOR, FREE_UNIT_PLACEHOLDER, HEATING_ROLE_HELP, asksCalibration, asksRemote, asksScope, calibrationSuggestion, defaultMeterUnit, emptyMeterForm, heatingRoleLabel, heatingRoleOptions, houseLabel, marketLocationDropped, marketLocationHint, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, scaleRequired, meterToForm, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, withHeatingPlant, withHeatingRole, withMeterType } from './meterForm'
 
 test('Vorgabe der Einheit je Sparte: Wasser m³, Wärme und Strom kWh, Sonstiges leer', () => {
   expect(defaultMeterUnit('kaltwasser')).toBe('m³')
@@ -103,7 +103,7 @@ test('Warmwasser in m³, Heizkostenverteiler in Einheiten (Heizung PR 4)', () =>
 test('Zähler der Heizanlage: nur ohne Wohnung und mit Anlage; Fernablesbarkeit nur bei Geräten nach § 5 HeizkostenV', () => {
   const speicher = { ...emptyMeterForm(), name: 'Speicher', type: 'waerme' as const, unit: 'kWh', heatingRole: 'dhwHeat' as const, remote: 'no' as const, installedOn: '2022-03-01' }
   expect(meterBody(speicher, 'hp1')).toEqual({
-    body: { name: 'Speicher', unitId: null, type: 'waerme', meterNumber: null, unit: 'kWh', heatingPlantId: 'hp1', heatingRole: 'dhwHeat', remoteReadable: false, installedOn: '2022-03-01', hcaScale: null, ratingFactor: null, calibratedUntil: null, scope: null },
+    body: { name: 'Speicher', unitId: null, type: 'waerme', meterNumber: null, marketLocation: null, unit: 'kWh', heatingPlantId: 'hp1', heatingRole: 'dhwHeat', remoteReadable: false, installedOn: '2022-03-01', hcaScale: null, ratingFactor: null, calibratedUntil: null, scope: null },
   })
   // Ohne Anlage im Objekt bleibt es ein Hauptzähler, und dann fragt das Formular nicht nach § 5. Die
   // Felder fehlen dann im Rumpf, damit eine gespeicherte Angabe bleibt (Durchsicht von #230, M1).
@@ -138,7 +138,7 @@ test('Bearbeiten: was gespeichert ist, steht wieder im Formular', () => {
   expect(meterToForm({
     id: 'm1', propertyId: 'objekt-1', name: 'Speicher', unitId: null, type: 'waerme', unit: 'kWh',
     heatingPlantId: 'hp1', heatingRole: 'dhwHeat', remoteReadable: false, installedOn: '2022-03-01',
-  })).toEqual({ id: 'm1', name: 'Speicher', unitId: '', type: 'waerme', meterNumber: '', unit: 'kWh', keptUnit: 'kWh', unitDropped: '', keptType: 'waerme', heatingRole: 'dhwHeat', keptRole: 'dhwHeat', remote: 'no', installedOn: '2022-03-01', heatingPlantId: 'hp1', hca: { scale: '', factor: '' }, keptScale: '', calibratedUntil: '', scope: 'property' })
+  })).toEqual({ id: 'm1', name: 'Speicher', unitId: '', type: 'waerme', meterNumber: '', marketLocation: '', unit: 'kWh', keptUnit: 'kWh', unitDropped: '', keptType: 'waerme', heatingRole: 'dhwHeat', keptRole: 'dhwHeat', remote: 'no', installedOn: '2022-03-01', heatingPlantId: 'hp1', hca: { scale: '', factor: '' }, keptScale: '', calibratedUntil: '', scope: 'property' })
 })
 
 // Sichtprüfung E19: „Gehört zur Heizanlage?“ stand auch bei Kaltwasser. Ein Wasserzähler ist weder
@@ -510,4 +510,28 @@ describe('Gaszähler: Einheit m³ vorbelegt (#1022)', () => {
     expect(withHeatingPlant(prefilled, 'fw', plants).unit).toBe('')
     expect(withHeatingRole({ ...neu, heatingRole: 'supply', unit: 'm³' }, '', plants).unit).toBe('m³')
   })
+})
+
+// #1263: die Marktlokation nur am Stromzähler, unstimmig nur ein Hinweis
+test('#1263: Marktlokation am Stromzähler: gespeichert ohne Leerzeichen, geleert als null, unstimmig bleibt speicherbar', () => {
+  const strom = meterToForm({ id: 'm1', propertyId: 'p', name: 'Hausstrom', unitId: null, type: 'strom', unit: 'kWh', marketLocation: '41373559241' })
+  expect(strom.marketLocation).toBe('41373559241')
+  expect(marketLocationHint(strom)).toBeNull()
+  expect(meterBody({ ...strom, marketLocation: '41 373 559 241' }, null)).toMatchObject({ body: { marketLocation: '41373559241' } })
+  expect(meterBody({ ...strom, marketLocation: ' ' }, null)).toMatchObject({ body: { marketLocation: null } })
+  const wrong = { ...strom, marketLocation: '41373559242' }
+  expect(marketLocationHint(wrong)).toMatch(/Prüfziffer.*Speichern können Sie trotzdem\.$/)
+  expect(meterBody(wrong, null)).toMatchObject({ body: { marketLocation: '41373559242' } })
+  expect(emptyMeterForm().marketLocation).toBe('')
+})
+
+test('#1263: Wechselt die Sparte weg von Strom, sagt das Formular, dass die Marktlokation wegfällt; zurück ist sie wieder da', () => {
+  const strom = meterToForm({ id: 'm1', propertyId: 'p', name: 'Hausstrom', unitId: null, type: 'strom', unit: 'kWh', marketLocation: '41373559241' })
+  const sonstig = withMeterType(strom, 'sonstig')
+  expect(marketLocationDropped(sonstig)).toBe('Die Marktlokation 41373559241 gibt es nur am Stromzähler; beim Speichern fällt sie weg.')
+  expect(meterBody(sonstig, null)).toMatchObject({ body: { type: 'sonstig', marketLocation: null } })
+  const back = withMeterType(sonstig, 'strom')
+  expect(marketLocationDropped(back)).toBeNull()
+  expect(meterBody(back, null)).toMatchObject({ body: { type: 'strom', marketLocation: '41373559241' } })
+  expect(marketLocationDropped(withMeterType(emptyMeterForm(), 'waerme'))).toBeNull()
 })

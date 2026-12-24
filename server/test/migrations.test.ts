@@ -418,6 +418,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0179_darlehen_erinnerung': '9c4254de8cb1eeba057549fb6e23cb818342b38cdfa6fc3b578dc98b4624e7a9',
   // Nummer der Forderung (#1250): eine eigene Tabelle.
   '0180_forderung_nummer': '83c9f51e5e956e1982acda128e6a7fb390afe6d9e9e55e291a451bae71eefe76',
+  // Marktlokation am Stromzähler (#1263): eine Spalte an `meters`, ohne Bedingung.
+  '0181_marktlokation': '6ae78ebf60cd56a743fbcb6698d16ae7dba47f9d335245e97038a9048350b055',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

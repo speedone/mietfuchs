@@ -482,6 +482,11 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
     // Heizung PR 12: Skala und Faktor gibt es nur am Heizkostenverteiler einer Wohnung, nie an einem Zähler
     // der Anlage; eine zweite Probe belegt sie. Jede Spalte muss in einer Probe ihrer Sammlung stehen.
     {
+      // Die Marktlokation gibt es nur beim Strom (#1263), der Zähler oben misst Wärme
+      coll: 'meters', table: meters, id: 'probe-strom',
+      body: { propertyId: 'objekt-1', name: 'Hausstrom', unitId: null, type: 'strom', unit: 'kWh', marketLocation: '41373559241' },
+    },
+    {
       coll: 'meters', table: meters, id: 'probe-hkv',
       body: { propertyId: 'objekt-1', name: 'Wohnzimmer', unitId: 'u1', type: 'hkv', unit: 'Einheiten', hcaScale: 'unit', ratingFactor: 1.25 },
     },

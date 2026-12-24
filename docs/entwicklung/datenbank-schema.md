@@ -486,6 +486,9 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   alle leer heißt nicht eingetragen, ohne Bedingung wie Schritt 0122 (die Grenzen und „vermieteter Teil höchstens der ganze Kaufpreis“
   prüft `mergeProperty`). Nicht zu verwechseln mit `building_acquisition_cost_cents`: Das ist nur das Gebäude, für die 15-%-Grenze.
   Der eingefrorene Eingang kennt sie nicht; gelesen werden sie nur vom Bericht „Rendite und Geldfluss“.
+- **Marktlokation** (#1263, Schritt 0181): `meters.market_location`, nur bei Strom (`mergeMarketLocation`), ohne Bedingung und ohne
+  Eindeutigkeit: HT und NT teilen eine, und eine unstimmige Nummer ist nur ein Hinweis (shared/marketLocation.ts). Der Zählerwechsel ist
+  eine Ablesung am selben Zähler, deshalb bleibt sie von selbst.
 - **Darlehen** (#1148, Schritt 0178): `loans` trägt **keine** `property_id`, denn ein Darlehen reicht über Objekte. `loan_splits` sind die Stufen
   „gültig ab“ (NULL nur bei der ersten), `loan_parts` ihre Teile in Euro des ursprünglichen Betrags (NULL: das ganze Darlehen); der Rest
   „privat oder nicht zugeordnet“ wird gerechnet, nie gespeichert. `loan_terms` (Konditionen), `loan_years` (Jahreswerte der Bank, NULL
