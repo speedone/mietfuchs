@@ -66,7 +66,7 @@ test('#1250 Suche: eine Forderung nach Nummer, Grund und Betrag, mit dem Jahr f�
       const hit = (await s.api<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`)).groups.find((g) => g.kind === 'claim')?.hits[0] ?? assert.fail(q)
       assert.deepEqual([hit.id, hit.title, hit.detail, hit.amountCents, hit.date], [`${t.id}|forderung:${claim.id}`, 'Sonstiges: Teppichreinigung vom 10.05.2025', 'EG · Becker · Nummer F-20250510-101112', 4321, '2025-05-10'])
     }
-    await s.api(`/api/tenant-claims/${claim.id}`, { method: 'PUT', body: JSON.stringify({ number: '77-A' }) })
+    await s.api(`/api/tenant-claims/${claim.id}`, { method: 'PUT', body: JSON.stringify({ number: '77-A', previousNumber: 'F-20250510-101112' }) })
     assert.equal((await s.api<SearchResponse>('/api/search?q=77-A')).groups[0]?.kind, 'claim', 'eine geänderte Nummer ist sofort zu finden')
   } finally {
     s.stop()
