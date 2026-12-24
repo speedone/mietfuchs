@@ -15,6 +15,7 @@
 // - Ohne gewählte Art zeigt die Spalte nichts, der Filter nimmt die Einheit als Wohnung (`unitNounOf`, S4).
 // - Ein Stellplatz am Mietverhältnis (#829, `parking`) ist Freitext ohne Bezug auf eine Einheit. Er steht deshalb bei der
 //   Wohnung des Mietverhältnisses; ein Stellplatz mit eigenem Mietverhältnis ist eine eigene Einheit und steht für sich.
+//   Wer nach Stellplätzen filtert, bekommt ihn als eigene Zeile (#1276, occupancyParking.ts).
 // - Zimmer (#573) stehen unter ihrer Wohnung und haben deren Art; die Wohnung nennt, wie viele Zimmer belegt sind
 //   (selbst genutzt zählt als belegt). Ist keines belegt, bleibt der eigene Stand der Wohnung (frei, vermietet ab, selbst
 //   genutzt) mit der Zahl dazu; ist eines belegt, heißt sie „über die Zimmer vermietet“, der eigene Stand bleibt als Zusatz.
@@ -24,7 +25,8 @@ import { fmtDate, fmtEuro } from './api'
 import { kindAt, UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import { usageChangesOf } from '../../shared/unitUsage.ts'
 import { flatStateOn, ownUseOn, rentIn, roomStateOn, runningOn, unitTree, type DayUse } from '../../shared/occupancy.ts'
-import type { Tenancy, Unit, UnitKind } from '../../shared/types.ts'
+import { vatOfRate } from '../../shared/vat.ts'
+import type { MonthVat, Tenancy, Unit, UnitKind } from '../../shared/types.ts'
 
 // `withFlat`: ein Zimmer ohne eigenes Mietverhältnis, dessen Wohnung als Ganze vermietet ist (#1108, Durchsicht M1)
 export type OccupancyStatus = 'rented' | 'upcoming' | 'self' | 'free' | 'rooms' | 'withFlat'
@@ -37,7 +39,11 @@ export type OccupancyTenancy = {
   rentLabel: 'Kaltmiete heute' | 'Kaltmiete am Ende' | 'Kaltmiete zu Beginn'
   // `null`: keine Kaltmiete erfasst
   rentCents: number | null
+  // Was zur Kaltmiete zu sagen ist: samt Nebenkosten, Umsatzsteuer (nur mit `vatOf`)
+  rentNote?: string
   parking: string | null
+  // Der Stellplatz am Mietverhältnis zum selben Monat: Bezeichnung, enthalten oder mit eigener Miete (`null`: keine)
+  parkingItem?: { label: string; included: boolean; rentCents: number | null }
 }
 
 export type OccupancyRow = {
@@ -68,7 +74,19 @@ const byStartDesc = (a: Tenancy, b: Tenancy): number => (a.start < b.start ? 1 :
 // Die Kaltmiete eines Monats (shared/occupancy.ts); auch die Sortierung der Mietverhältnisse rechnet so (tenancyTable.ts).
 export { rentIn }
 
-const parkingName = (t: Tenancy): string => (t.parkingLabel?.trim() ? `Stellplatz „${t.parkingLabel.trim()}“` : 'Stellplatz')
+// Die Umsatzsteuer eines Mietverhältnisses im Monat (`conversionContext` in shared/vatConvert.ts); ohne Angabe steht nichts davon da
+export type VatOf = (t: Tenancy, month: string) => MonthVat | null
+// Die Steuer auf einen Betrag der Staffel, gerechnet wie im Mietkonto (`vatOfRate`)
+export function vatNote(t: Tenancy, month: string, cents: number, vatOf?: VatOf): string | null {
+  const v = vatOf?.(t, month) ?? null
+  const tax = v ? vatOfRate(cents, v).vatCents : 0
+  return v && tax !== 0 ? `${v.onTop === 'yes' ? 'zzgl.' : 'inkl.'} ${fmtEuro(tax)} Umsatzsteuer` : null
+}
+// Inklusiv- und Warmmieten enthalten Nebenkosten
+export const INCLUSIVE_NOTE = 'inkl. Nebenkosten'
+export const hasInclusiveRent = (t: Pick<Tenancy, 'costModel' | 'heatingModel'>): boolean => t.costModel === 'inclusive' || t.heatingModel === 'inclusive'
+
+export const parkingName = (t: Pick<Tenancy, 'parkingLabel'>): string => (t.parkingLabel?.trim() ? `Stellplatz „${t.parkingLabel.trim()}“` : 'Stellplatz')
 
 function parkingLine(t: Tenancy, month: string): string | null {
   if (t.parking === 'included') return `${parkingName(t)} in der Miete enthalten`
@@ -79,18 +97,22 @@ function parkingLine(t: Tenancy, month: string): string | null {
   return null
 }
 
-function tenancyLine(t: Tenancy, today: string): OccupancyTenancy {
+function tenancyLine(t: Tenancy, today: string, vatOf?: VatOf): OccupancyTenancy {
   const state: OccupancyTenancy['state'] = t.start > today ? 'future' : t.end !== null && t.end < today ? 'former' : 'current'
   const month = state === 'future' ? t.start.slice(0, 7) : state === 'former' ? (t.end ?? t.start).slice(0, 7) : today.slice(0, 7)
   const period = t.end !== null ? `${fmtDate(t.start)} bis ${fmtDate(t.end)}` : state === 'future' ? `ab ${fmtDate(t.start)}` : `seit ${fmtDate(t.start)}`
+  const rentCents = rentIn(t.baseRents, month, t.start.slice(0, 7))
+  const notes = rentCents === null ? [] : [hasInclusiveRent(t) ? INCLUSIVE_NOTE : null, vatNote(t, month, rentCents, vatOf)].filter((n) => n !== null)
   return {
     id: t.id,
     tenantName: t.tenantName,
     period,
     state,
     rentLabel: state === 'future' ? 'Kaltmiete zu Beginn' : state === 'former' ? 'Kaltmiete am Ende' : 'Kaltmiete heute',
-    rentCents: rentIn(t.baseRents, month, t.start.slice(0, 7)),
+    rentCents,
+    ...(notes.length > 0 ? { rentNote: notes.join(', ') } : {}),
     parking: parkingLine(t, month),
+    ...(t.parking ? { parkingItem: { label: t.parkingLabel?.trim() ?? '', included: t.parking === 'included', rentCents: t.parking === 'separate' ? rentIn(t.parkingRents, month, t.start.slice(0, 7)) : null } } : {}),
   }
 }
 
@@ -117,7 +139,7 @@ function stateOf(u: Unit, own: Tenancy[], today: string): Pick<OccupancyRow, 'st
 
 const roomsCount = (taken: number, total: number): string => `${taken} von ${total} ${total === 1 ? 'Zimmer' : 'Zimmern'} belegt`
 
-export function occupancyRows(units: readonly Unit[], tenancies: readonly Tenancy[], today: string): OccupancyRow[] {
+export function occupancyRows(units: readonly Unit[], tenancies: readonly Tenancy[], today: string, vatOf?: VatOf): OccupancyRow[] {
   // Wohnung, darunter ihre Zimmer (shared/occupancy.ts, dieselbe Ordnung wie der Leerstand, #1108)
   const { ordered, parentOf, hasRooms } = unitTree(units)
   const byId = new Map(units.map((u) => [u.id, u]))
@@ -137,7 +159,7 @@ export function occupancyRows(units: readonly Unit[], tenancies: readonly Tenanc
       kindLabel: kind ? UNIT_KIND_LABELS[kind] : null,
       areaM2: u.areaM2 > 0 ? u.areaM2 : null,
       ...stateOf(u, own, today),
-      tenancies: own.slice().sort(byStartDesc).map((t) => tenancyLine(t, today)),
+      tenancies: own.slice().sort(byStartDesc).map((t) => tenancyLine(t, today, vatOf)),
     }
   })
   // Eine Wohnung mit Zimmern ohne eigenes Mietverhältnis heute: belegt über die Zimmer (`flatStateOn`, dieselbe Regel wie

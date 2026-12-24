@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Tenancy, Unit } from '../../shared/types.ts'
 import { occupancyRows } from './occupancy'
+import { parkingLines } from './occupancyParking'
 import { FRAME_NOTE, OCCUPANCY_CSV_HEADER, occupancyCsv, occupancyPrint, occupancyView, type OccupancyPart } from './occupancyView'
 import { EMPTY_REPORT_FILTER, type ReportFilter } from './reportFilter'
 
@@ -53,10 +54,10 @@ describe('Filter', () => {
 })
 test('Datei: feste Köpfe, Objekt in jeder Zeile, Rahmen nicht dabei, Formelschutz', () => {
   const lines = occupancyCsv(occupancyView([A, B], EMPTY_REPORT_FILTER, 'property')).split('\r\n')
-  expect(lines[0]).toBe('\ufeffObjekt;Einheit;Zimmer;Art;Fläche (m²);Stand;Mieter;Kaltmiete (EUR);Hinweis')
-  expect(lines[1]).toBe('Haus A;Whg 1;;Wohnung;71,5;vermietet;Mieter eins;650,00;vermietet an Mieter eins seit 01.01.2021')
-  expect(lines[2]).toBe("Haus A;'=Garage;;Stellplatz oder Garage;;frei;;;vermietet ab 01.02.2027 an Mieter g")
-  expect(lines[4]).toBe('Haus A;WG;Zimmer 1;;14;vermietet;Mieter z;;vermietet an Mieter z seit 01.01.2024')
+  expect(lines[0]).toBe('\ufeffObjekt;Einheit;Zimmer;Art;Fläche (m²);Stand;Mieter;Kaltmiete (EUR);Hinweis;Stellplatz am Mietverhältnis;Stellplatzmiete (EUR)')
+  expect(lines[1]).toBe('Haus A;Whg 1;;Wohnung;71,5;vermietet;Mieter eins;650,00;vermietet an Mieter eins seit 01.01.2021;;')
+  expect(lines[2]).toBe("Haus A;'=Garage;;Stellplatz oder Garage;;frei;;;vermietet ab 01.02.2027 an Mieter g;;")
+  expect(lines[4]).toBe('Haus A;WG;Zimmer 1;;14;vermietet;Mieter z;;vermietet an Mieter z seit 01.01.2024;;')
   expect(lines).toHaveLength(9)
   expect(occupancyCsv(occupancyView([A], filter({ filters: ['free:yes'] }), 'none')).split('\r\n')).toHaveLength(4)
 })
@@ -71,7 +72,7 @@ test('docs/daten-backup.md nennt Kopfzeile und feste Werte der Datei wortgleich'
   const fsModule = 'node:fs'
   const fs = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, encoding: 'utf8') => string }
   const doc = fs.readFileSync(new URL('../../docs/daten-backup.md', import.meta.url), 'utf8')
-  for (const text of [OCCUPANCY_CSV_HEADER, 'vermietet', 'frei', 'selbst genutzt', 'über die Zimmer vermietet', 'mit der Wohnung vermietet']) expect(doc).toContain(`\`${text}\``)
+  for (const text of [OCCUPANCY_CSV_HEADER, 'vermietet', 'frei', 'selbst genutzt', 'über die Zimmer vermietet', 'mit der Wohnung vermietet', 'später vermietet']) expect(doc).toContain(`\`${text}\``)
 })
 
 test('Blatt: ein laufendes Mietverhältnis ohne Kaltmiete steht als „nicht erfasst“ da, auch neben einem zweiten', () => {
@@ -87,4 +88,77 @@ test('nur freie: „2 freie Einheiten von 5“, und ein Satz zur Wohnung, die nu
   expect(sheet.notes).toContain(FRAME_NOTE)
   expect(occupancyPrint(occupancyView([A], EMPTY_REPORT_FILTER, 'none'), []).notes).not.toContain(FRAME_NOTE)
   expect(occupancyView([A, B], filter({ filters: ['free:yes'] }), 'property').blocks.map((b) => b.sum)).toEqual(['2 freie Einheiten von 5', '1 freie Einheit von 2'])
+})
+
+// #1276: Posten am Mietverhältnis, die keine Einheit sind
+const UNITS = [unit('1', 'c'), unit('2', 'c'), unit('3', 'c'), unit('G', 'c', { name: 'Garage 1', kind: 'stellplatz', areaM2: 0 })]
+const TENANCIES = [
+  tenancy('p', '1', '2021-01-01', null, { baseRents: [{ from: '2021-01', monthlyCents: 65000 }], parking: 'separate', parkingLabel: '=P1', parkingRents: [{ from: '2021-01', monthlyCents: 5000 }] }),
+  tenancy('q', '2', '2022-01-01', null, { baseRents: [{ from: '2022-01', monthlyCents: 70000 }], parking: 'included' }),
+  tenancy('r', '3', '2027-02-01', null, { parking: 'included', parkingLabel: 'P3' }),
+]
+const C: OccupancyPart = { id: 'c', name: 'Haus C', rows: occupancyRows(UNITS, TENANCIES, TODAY), parking: parkingLines(UNITS, TENANCIES, TODAY) }
+const parkingOf = (v: ReturnType<typeof occupancyView>) => v.blocks.map((b) => [b.title, b.parking.map((l) => l.line.tenancyId)])
+const spaces = (s: string | undefined) => s?.replace(/\u00a0/g, ' ')
+
+describe('Stellplätze am Mietverhältnis', () => {
+  test('ohne Filter stehen sie nur bei ihrer Wohnung, mit „Stellplatz oder Garage“ für sich; als Einheit zählen sie nie', () => {
+    const plain = occupancyView([C], EMPTY_REPORT_FILTER, 'none')
+    expect([parkingOf(plain), plain.parking, plain.sum]).toEqual([[[null, []]], 0, '4 Einheiten, 2 frei'])
+    const v = occupancyView([C], filter({ filters: ['usage:stellplatz'] }), 'none')
+    expect(v.blocks[0]?.rows.map((r) => r.label)).toEqual(['Garage 1'])
+    expect(parkingOf(v)).toEqual([[null, ['p', 'q', 'r']]])
+    expect(v.counts).toEqual({ units: 1, free: 1 })
+    expect(v.sum).toBe('1 Einheit, 1 frei, dazu 3 Stellplätze am Mietverhältnis')
+  })
+  test('jeder Posten genau einmal: Steht seine Wohnung da, steht er bei ihr', () => {
+    const v = occupancyView([C], filter({ filters: ['usage:stellplatz', 'usage:wohnung'] }), 'none')
+    expect([v.blocks[0]?.rows.length, v.parking]).toEqual([4, 0])
+  })
+  test('nur freie und eine Grenze der Fläche lassen sie weg: Ein Posten ist nie frei und hat keine Fläche', () => {
+    expect(occupancyView([C], filter({ filters: ['usage:stellplatz', 'free:yes'] }), 'none')).toMatchObject({ parking: 0, sum: '1 freie Einheit von 4' })
+    expect(occupancyView([C], filter({ filters: ['usage:stellplatz'], ranges: { area: { from: '0', to: '20' } } }), 'none').parking).toBe(0)
+  })
+  test('nach Stand: vermietete zu „Vermietet“, spätere in eigener Gruppe, nie unter „Frei“', () => {
+    const v = occupancyView([C, A], filter({ filters: ['usage:stellplatz'] }), 'status')
+    expect(parkingOf(v)).toEqual([['Vermietet', ['p', 'q']], ['Frei', []], ['Später vermietet', ['r']]])
+    expect(v.blocks.map((b) => b.sum)).toEqual(['2 Stellplätze am Mietverhältnis', '2 Einheiten', '1 Stellplatz am Mietverhältnis'])
+    expect(v.blocks[0]?.parking[0]?.place).toBe('Haus C · Whg 1')
+  })
+  test('ein Objekt ohne Stellplatz-Einheit steht mit seinen Posten da', () => {
+    const only: OccupancyPart = { ...C, rows: C.rows.filter((r) => r.unitId !== 'G') }
+    const v = occupancyView([only], filter({ filters: ['usage:stellplatz'] }), 'property')
+    expect(v.blocks.map((b) => [b.title, b.sum])).toEqual([['Haus C', '3 Stellplätze am Mietverhältnis']])
+  })
+  test('Datei: eigene Zeile mit der Einheit des Mietverhältnisses, die Miete nur in der Spalte des Stellplatzes', () => {
+    const lines = occupancyCsv(occupancyView([C], filter({ filters: ['usage:stellplatz'] }), 'property')).trimEnd().split('\r\n').slice(1)
+    expect(lines).toEqual([
+      'Haus C;Garage 1;;Stellplatz oder Garage;;frei;;;frei;;',
+      "Haus C;Whg 1;;Stellplatz oder Garage;;vermietet;Mieter p;;vermietet an Mieter p seit 01.01.2021;'=P1;50,00",
+      'Haus C;Whg 2;;Stellplatz oder Garage;;vermietet;Mieter q;;vermietet an Mieter q seit 01.01.2022, in der Miete enthalten;Stellplatz;',
+      'Haus C;Whg 3;;Stellplatz oder Garage;;später vermietet;;;vermietet ab 01.02.2027 an Mieter r, in der Miete enthalten;P3;',
+    ])
+  })
+  test('Datei ohne Filter: Die Zeile der Wohnung nennt Stellplatz und seine Miete, die Kaltmiete bleibt', () => {
+    const lines = occupancyCsv(occupancyView([C], EMPTY_REPORT_FILTER, 'property')).split('\r\n')
+    expect(lines[1]).toBe("Haus C;Whg 1;;;50;vermietet;Mieter p;650,00;vermietet an Mieter p seit 01.01.2021, mit Stellplatz „=P1“ am Mietverhältnis;'=P1;50,00")
+    expect(lines[2]?.endsWith(';Stellplatz;')).toBe(true)
+  })
+  test('Datei: Ein Zimmer steht in seiner Spalte; ein Posten, der erst später dazukommt, steht noch nicht bei der Wohnung', () => {
+    const units = [unit('W', 'd', { name: 'WG' }), unit('Z', 'd', { name: 'Zimmer 1', parentUnitId: 'W' })]
+    const tenancies = [tenancy('z', 'Z', '2024-01-01', null, { parking: 'separate', parkingLabel: 'P7', parkingRents: [{ from: '2027-03', monthlyCents: 5000 }] })]
+    const part: OccupancyPart = { id: 'd', name: 'Haus D', rows: occupancyRows(units, tenancies, TODAY), parking: parkingLines(units, tenancies, TODAY) }
+    const file = (f: Partial<ReportFilter>) => occupancyCsv(occupancyView([part], filter(f), 'property')).trimEnd().split('\r\n')
+    expect(file({ filters: ['usage:stellplatz'] })[1]).toBe('Haus D;WG;Zimmer 1;Stellplatz oder Garage;;später vermietet;;;vermietet ab 01.03.2027 an Mieter z;P7;')
+    expect(file({})[2]?.endsWith(';;')).toBe(true)
+  })
+  test('Blatt: dieselben Zeilen und Beträge wie die Seite', () => {
+    const cells = (f: Partial<ReportFilter>) => occupancyPrint(occupancyView([C], filter(f), 'none'), []).sections?.[0]?.groups[0]?.rows.map((r) => r.map(spaces))
+    expect(cells({ filters: ['usage:stellplatz'] })?.slice(1)).toEqual([
+      ['Stellplatz „=P1“\nam Mietverhältnis: Whg 1', 'Stellplatz oder Garage', '', 'vermietet an Mieter p seit 01.01.2021', '50,00 €'],
+      ['Stellplatz\nam Mietverhältnis: Whg 2', 'Stellplatz oder Garage', '', 'vermietet an Mieter q seit 01.01.2022', 'in der Miete enthalten'],
+      ['Stellplatz „P3“\nam Mietverhältnis: Whg 3', 'Stellplatz oder Garage', '', 'vermietet ab 01.02.2027 an Mieter r', ''],
+    ])
+    expect(cells({})?.slice(0, 2).map((r) => r.at(-1))).toEqual(['650,00 €\nStellplatz: 50,00 €', '700,00 €\nStellplatz enthalten'])
+  })
 })

@@ -165,3 +165,37 @@ test('kleines Haus: Beim Leeren der Wohnfläche bleibt der offene Filterbereich 
   fireEvent.change(field, { target: { value: '' } })
   expect(document.activeElement).toBe(within(drawer).getByRole('textbox', { name: 'Wohnfläche von, in m²' }))
 })
+
+// #1276
+const spaces = (el: HTMLElement) => text(el).replace(/\u00a0/g, ' ')
+const withParking = () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const [path, query = ''] = String(url).split('?')
+    const id = new URLSearchParams(query).get('property') ?? ''
+    const body = path === '/api/properties' ? properties : path === '/api/settings' ? { vatStatus: [{ from: '2020-01-01', status: 'regular' }] }
+      : path === '/api/units' ? [...(UNITS[id] ?? []), unit('S', 'p1', { kind: 'stellplatz', name: 'Hof 2' })]
+        : path === '/api/tenancies' ? [
+          tenancy('jetzt', 'A', '2021-01-01', null, { baseRents: [{ from: '2021-01', monthlyCents: 65000 }], parking: 'separate', parkingLabel: 'Garage 1', parkingRents: [{ from: '2021-01', monthlyCents: 5000 }] }),
+          tenancy('fremd', 'S', '2024-01-01', null, { baseRents: [{ from: '2024-01', monthlyCents: 6000 }], vat: [{ from: '2024-01', treatment: 'parking', onTop: 'yes', optedAreaM2: null, endReason: null, consentOn: null, amountsBasis: 'net' }] }),
+        ] : []
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+}
+test('#1276: Die Miete steht ohne Aufklappen in der Liste, mit Stellplatz und Umsatzsteuer; frei bleibt leer', async () => {
+  withParking()
+  const drawer = await openReport()
+  const table = await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
+  const rents = within(table).getAllByRole('row').slice(1).map((r) => spaces(r.querySelector('td[data-label="Kaltmiete heute"]') as HTMLElement))
+  expect(rents).toEqual(['650,00 €Stellplatz: 50,00 €', '', '', '60,00 €zzgl. 11,40 € Umsatzsteuer'])
+  expect(within(table).queryByText(/Stellplatz „Garage 1“$/)).toBeNull()
+})
+test('#1276: Filter „Stellplatz oder Garage“ zeigt freie und vermietete, auch den Posten an der Wohnung; gleiche Namen fallen auf', async () => {
+  withParking()
+  const drawer = await openReport({ filters: ['usage:stellplatz'] })
+  const table = await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
+  const rows = within(table).getAllByRole('row').slice(1).map((r) => spaces(r))
+  expect(rows).toHaveLength(3)
+  expect(rows[0]).toContain('heißt wie der Stellplatz am Mietverhältnis von Mieter jetzt (Whg A): Ist es derselbe, ist er nicht frei')
+  expect(rows[1]).toContain('Hof 2')
+  expect(rows[2]).toBe('Stellplatz „Garage 1“am Mietverhältnis: Whg AStellplatz oder Garagevermietet an Mieter jetzt seit 01.01.202150,00 €')
+})

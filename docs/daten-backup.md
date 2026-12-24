@@ -252,12 +252,17 @@ und endet auf `-gefiltert`; ließ sich ein Objekt nicht laden, auf `-unvollstän
 
 Je Einheit eine Zeile mit dem Stand am Tag des Exports, wie der Bericht ihn zeigt. Die Spalten:
 
-`Objekt;Einheit;Zimmer;Art;Fläche (m²);Stand;Mieter;Kaltmiete (EUR);Hinweis`
+`Objekt;Einheit;Zimmer;Art;Fläche (m²);Stand;Mieter;Kaltmiete (EUR);Hinweis;Stellplatz am Mietverhältnis;Stellplatzmiete (EUR)`
 
 `Einheit` ist die Wohnung, `Zimmer` nur bei Zimmern gefüllt. `Stand` ist `vermietet`, `frei`, `selbst genutzt`,
 `über die Zimmer vermietet` (eine Wohnung, deren Zimmer einzeln vermietet sind) oder `mit der Wohnung vermietet`
 (ein Zimmer der als Ganzes vermieteten Wohnung). `Mieter` und `Kaltmiete (EUR)` nennen heute laufende
-Mietverhältnisse. Die Datei heißt `Belegung-<Objekt, Alle-Objekte oder 3-Objekte>-<JJJJ-MM-TT>.csv`, mit denselben
+Mietverhältnisse. Die beiden letzten Spalten nennen den Stellplatz, der als Posten an einem heute laufenden Mietverhältnis
+eingetragen ist, mit seiner Bezeichnung (ohne eine `Stellplatz`) und seiner Miete; sie bleibt leer, wenn er in der Kaltmiete
+enthalten ist. Filterst du nach „Stellplatz oder Garage“, bekommt er statt der Wohnung eine eigene Zeile: `Einheit` ist dann die
+Wohnung seines Mietverhältnisses, `Kaltmiete (EUR)` leer und `Stand` `vermietet` oder, wenn er erst nach heute beginnt,
+`später vermietet`. Eine solche Zeile ist keine Einheit. Alle Beträge stehen da, wie sie eingetragen sind; kommt Umsatzsteuer
+hinzu, sagt es der Bericht. Die Datei heißt `Belegung-<Objekt, Alle-Objekte oder 3-Objekte>-<JJJJ-MM-TT>.csv`, mit denselben
 Zusätzen `-gefiltert` und `-unvollständig`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige
 und nicht Teil der Zusage.
 
