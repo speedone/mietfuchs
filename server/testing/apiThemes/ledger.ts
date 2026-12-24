@@ -12,14 +12,13 @@ export const ledgerCheck: ThemeCheck = {
     }
     return out
   },
-  // Zu jeder Tabelle, aus der das Thema liest, Zeilen mit Freitext. `reason` hält die Suche für ein Auswahlfeld, das Merkwort steht
-  // deshalb schon hier.
+  // Forderung, Zahlung, Kaution und Ratenvereinbarung, die zueinander gehören; die Merkworte setzt die Namenssuche
   seed: (c) => {
     for (const [i, row] of c.rows('SELECT id FROM tenancies').entries()) {
       const t = String(row[0]).replaceAll("'", "''")
       c.exec(`
         UPDATE tenancies SET deposit_cents = 90000, deposit_form = 'account', deposit_hold_cents = 100, deposit_hold_note = 'x' WHERE id = '${t}';
-        INSERT INTO tenant_claims (id, tenancy_id, kind, date, amount_cents, reason, note) VALUES ('tc${i}', '${t}', 'damage', '2025-03-0${i + 1}', 20000, 'Merkwort-tenant_claims-reason-${i}', 'x');
+        INSERT INTO tenant_claims (id, tenancy_id, kind, date, amount_cents, reason, note) VALUES ('tc${i}', '${t}', 'damage', '2025-03-0${i + 1}', 20000, 'Grund', 'x');
         INSERT INTO claim_numbers (tenancy_id, designation, number) VALUES ('${t}', 'forderung:tc${i}', 'x');
         INSERT INTO payments (id, tenancy_id, date, amount_cents, note, kind, designated_claim) VALUES ('tp${i}', '${t}', '2025-04-01', 5000, 'x', 'tenantClaim', 'forderung:tc${i}');
         INSERT INTO deposit_entries (id, tenancy_id, date, kind, amount_cents, note) VALUES ('td${i}', '${t}', '2025-02-01', 'received', 30000, 'x');

@@ -13,7 +13,7 @@ import { NOTICE_KINDS } from '../calc.ts'
 import { TenancyStartMissing } from '../snapshot.ts'
 import { vacancyReport } from '../vacancy.ts'
 import { action, ApiProblem, byText, naming, propertyFor, tenanciesOf, unitsOf, type Action } from './action.ts'
-import { standOf } from './handlers.ts'
+import { basisOf, standOf } from './handlers.ts'
 import { getCashFlow, getVacancy, listDeadlines, listNotices } from './reportsSpecs.ts'
 
 // Was dieses Thema außer dem Bestand braucht, gefüllt in index.ts (`source.reports`)
@@ -75,7 +75,7 @@ function titleOf(i: UpcomingDeadline): string {
 
 const NONE = {
   latestDate: null, guidelineOnly: false, stage: null, periodKey: null, heatingPeriodKey: null, heatingPlantId: null, meterId: null, dutyRank: null, norm: null,
-  effectiveFrom: null, newRentCents: null, openCents: null, heldCents: null, count: null,
+  effectiveFrom: null, newRentCents: null, newRentBasis: null, openCents: null, heldCents: null, count: null,
 }
 // Zeitraum des Objekts und, bei einer getrennten Heizkostenabrechnung, `Anlage|Heizperiode`
 function periodsOf(i: { period: string, heating?: string }) {
@@ -122,6 +122,7 @@ const deadlines = action(listDeadlines, async ({ propertyId, days }, caller, sou
       id: i.id, kind: i.kind, title: titleOf(i), date: i.kind === 'dutiesMissingDate' ? null : i.kind === 'requestsOpen' ? i.oldest : i.date, dateMeaning: TITLES[i.kind][1],
       tenancyId: tenancy?.id ?? null, tenantName: tenancy ? tenant(tenancy.id, tenancy.tenantName) : null,
       unitId: home?.id ?? null, unitName: home ? unit(home.id, home.name) : null, ...detailsOf(i, caller.properties === 'all'),
+      ...(i.kind === 'rentStep' && tenancy ? { newRentBasis: basisOf(stock, property, tenancy)?.at(i.date.slice(0, 7)) ?? null } : {}),
     }
   })
   return { asOf: found.today, until: found.until, deadlines: list.sort((a, b) => byText(a.date ?? found.today, b.date ?? found.today) || byText(a.id, b.id)) }

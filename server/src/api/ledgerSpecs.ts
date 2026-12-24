@@ -78,7 +78,7 @@ export const OpenAccountSchema = z.object({
 export const listOpenItems = describeAction({
   name: 'list_open_items',
   title: 'Rückstände und offene Posten',
-  description: 'Wer heute im Rückstand ist, seit wann und mit wie viel: je Mietverhältnis eines Objekts der Mietrückstand nach Monaten, offene Nachzahlungen aus Abrechnungen und sonstige Forderungen, dazu Guthaben der Mieter. Auch ausgezogene Mieter. Wer nicht in der Liste steht, hat nichts Offenes, soweit Mietfuchs die Mieten kennt (siehe rentPaymentsRecorded und rentElsewhereFrom). Kautionen liefert list_deposits.',
+  description: 'Wer heute im Rückstand ist, seit wann und mit wie viel: je Mietverhältnis eines Objekts der Mietrückstand nach Monaten, offene Nachzahlungen aus Abrechnungen und sonstige Forderungen, dazu Guthaben der Mieter. Auch ausgezogene Mieter. Das Ergebnis einer Abrechnung zählt erst, wenn sie abgeschlossen ist. Wer nicht in der Liste steht, hat nichts Offenes, soweit Mietfuchs die Mieten kennt (siehe rentPaymentsRecorded und rentElsewhereFrom). Kautionen liefert list_deposits.',
   path: '/properties/{propertyId}/open-items',
   permission: 'read',
   input: inputOf({ propertyId }),
@@ -125,7 +125,7 @@ export const PaymentSchema = z.object({
 export const getRentAccount = describeAction({
   name: 'get_rent_account',
   title: 'Mietkonto eines Mietverhältnisses',
-  description: 'Das Mietkonto eines Mietverhältnisses für ein Kalenderjahr: Miete, Zahlungen und Stand je Monat, alle Zahlungen des Jahres, dazu der Rückstand von heute und alle Forderungen aus Abrechnungen und anderem, gleich aus welchem Jahr.',
+  description: 'Das Mietkonto eines Mietverhältnisses für ein Kalenderjahr: Miete, Zahlungen und Stand je Monat, alle Zahlungen des Jahres, dazu der Rückstand von heute und alle Forderungen aus abgeschlossenen Abrechnungen und anderem, gleich aus welchem Jahr.',
   path: '/properties/{propertyId}/tenancies/{tenancyId}/rent-account/{year}',
   permission: 'read',
   input: inputOf({

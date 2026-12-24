@@ -24,8 +24,8 @@ export const costsCheck: ThemeCheck = {
     }
     return out
   },
-  // Jede Tabelle, aus der das Thema liest, hat eine Zeile; die Merkwörter setzt danach die gemeinsame Suche. Nur die Stände der
-  // Heizkostenabrechnung füllt sie nicht, deshalb hier.
+  // Eine getrennt abgerechnete Heizung samt festgeschriebenem Stand; dessen Freitext bekommt sein Merkwort hier, weil die
+  // Namenssuche die Stände der Heizkostenabrechnung nicht füllt
   seed: (c) => {
     const text = (value: unknown) => `'${String(value).replaceAll("'", "''")}'`
     const one = (sql: string): string => String(c.rows(sql)[0]?.[0])
@@ -35,9 +35,6 @@ export const costsCheck: ThemeCheck = {
       for (const period of ['2023-05', '2024-05']) c.exec(`INSERT INTO cost_items (id, property_id, period, category, description, amount_cents, key, heating_plant_id) VALUES ('seed-${period}', 'objekt-1', '${period}', 'Heizung und Warmwasser', 'Messdienst', 120000, 'area', 'seed-plant')`)
       c.exec(`INSERT INTO closed_heating_settlements (id, plant_id, period, closed_at, settlement) VALUES ('seed-closed', 'seed-plant', '2024-05', '2025-08-01T10:00:00.000Z', ${text(one("SELECT settlement FROM closed_settlements WHERE property_id = 'objekt-1' LIMIT 1"))})`)
     }
-    if (c.rows('SELECT 1 FROM uploads').length === 0) c.exec(`INSERT INTO uploads (file, original_name, mime_type, size_bytes, sha256, uploaded_at) VALUES ('seed.pdf', 'Rechnung', 'application/pdf', 1, '', '2025-01-01T00:00:00.000Z')`)
-    if (c.rows('SELECT 1 FROM assessments').length === 0) c.exec(`INSERT INTO assessments (id, file, year, created_at) VALUES ('seed-assessment', 'seed.pdf', 2025, '2025-01-01T00:00:00.000Z')`)
-    c.exec(`INSERT INTO assessment_lines (assessment_id, idx, description, category, booking, cost_item_id) SELECT id, 90, 'Zeile', 'Hauswart', 'linked', ${text(one('SELECT id FROM cost_items LIMIT 1'))} FROM assessments LIMIT 1`)
     for (const [rowid, stand] of c.rows('SELECT rowid, settlement FROM closed_heating_settlements')) {
       c.exec(`UPDATE closed_heating_settlements SET settlement = ${text(JSON.stringify(marked(JSON.parse(String(stand)))))} WHERE rowid = ${String(rowid)}`)
     }

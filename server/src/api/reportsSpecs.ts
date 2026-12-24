@@ -5,7 +5,7 @@ import type { DayState } from '../../../shared/occupancy.ts'
 import type { NoticeSubject, UpcomingDeadline, UpcomingDeadlineKind } from '../../../shared/types.ts'
 import type { VacancySpan } from '../../../shared/vacancy.ts'
 import { describeAction, inputOf, only, text, type Assert, type Flat, type Same } from './define.ts'
-import { asOf, calendarYear, cents, day, NoticeLevelSchema, period, propertyId, SpanSchema, stand } from './specs.ts'
+import { AmountBasisSchema, asOf, calendarYear, cents, day, NoticeLevelSchema, period, propertyId, SpanSchema, stand } from './specs.ts'
 
 
 // ---------- Fristen ----------
@@ -44,7 +44,8 @@ export const DeadlineSchema = z.object({
   dutyRank: DutyRankSchema.nullable().describe('bei duty: due gesetzlich mit Abstand, dutyNoInterval gesetzlich ohne festen Abstand (der Termin folgt einer Empfehlung), recommended nur empfohlen'),
   norm: z.string().nullable().describe('bei duty die Fundstelle'),
   effectiveFrom: z.string().nullable().describe('bei rentIncrease der früheste Monat der neuen Miete (JJJJ-MM)'),
-  newRentCents: z.int().nullable().describe('bei rentStep die neue Kaltmiete je Monat in Cent, wie vereinbart; kommt nach dem Vertrag Umsatzsteuer hinzu, ist sie nicht enthalten'),
+  newRentCents: z.int().nullable().describe('bei rentStep die neue Kaltmiete je Monat in Cent'),
+  newRentBasis: AmountBasisSchema.describe('ob newRentCents net (zuzüglich Umsatzsteuer) oder gross (Endbetrag) ist; null: ohne Umsatzsteuer oder keine neue Miete'),
   openCents: z.int().nullable().describe('was der Mieter noch schuldet, in Cent, bei claimLimitation, installment und depositRate'),
   heldCents: z.int().nullable().describe('bei deposit die Kaution, die noch beim Vermieter liegt, in Cent; er schuldet dem Mieter die Abrechnung darüber'),
   count: z.int().nullable().describe('Anzahl bei dutiesMissingDate und requestsOpen'),
@@ -88,6 +89,7 @@ export const listNotices = describeAction({
   name: 'list_notices',
   title: 'Hinweise zu einer Abrechnung',
   description: 'Was Mietfuchs zur Betriebskostenabrechnung eines Zeitraums anmerkt: Fehler, Warnungen und Auskünfte, je mit der Stelle, auf die sie sich beziehen. '
+    + 'Hinweise zu getrennt abgerechneten Heizkosten (heatingSeparate) stehen in get_heating_settlements. '
     + 'Ohne das Recht „Namen und Kontaktdaten“ sagen Titel und Stelle, worum es geht.',
   path: '/properties/{propertyId}/settlements/{period}/notices',
   permission: 'read',

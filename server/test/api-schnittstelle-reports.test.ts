@@ -154,3 +154,18 @@ test('Schnittstelle, Fristen und Berichte: Fehlt ein Einzugstag, nennt der Satz 
     assert.equal((await call(s, key, `/properties/${h.a}/deadlines`)).status, 409)
   })
 })
+
+test('Schnittstelle, Fristen: Die nächste Stufe einer Staffelmiete sagt, ob sie netto oder brutto ist', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const [property] = await s.api<Property[]>('/api/properties')
+    await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ vatStatus: [{ from: '2025-01-01', status: 'regular' }] }) })
+    const base = { persons: 1, start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {}, rentKind: 'staggered', baseRents: [{ from: '2025-01', monthlyCents: 100000 }, { from: '2027-01', monthlyCents: 110000 }] }
+    const [shop, flat] = [await post<Unit>(s, '/api/units', { name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' }), await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true, kind: 'wohnung' })]
+    const net = await post<Tenancy>(s, '/api/tenancies', { ...base, unitId: shop.id, tenantName: 'Laden', vat: [{ from: '2025-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }], vatEnteredNet: true })
+    const none = await post<Tenancy>(s, '/api/tenancies', { ...base, unitId: flat.id, tenantName: 'Wohnung' })
+    const { key } = await createKey(s)
+    const steps = (await call(s, key, `/properties/${property?.id}/deadlines`)).body.deadlines.filter((d: any) => d.kind === 'rentStep')
+    const of = (id: string) => { const d = steps.find((x: any) => x.tenancyId === id); return [d?.date, d?.newRentCents, d?.newRentBasis] }
+    assert.deepEqual([of(net.id), of(none.id)], [['2027-01-01', 110000, 'net'], ['2027-01-01', 110000, null]])
+  })
+})

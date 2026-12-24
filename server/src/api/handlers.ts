@@ -60,7 +60,7 @@ const units = action(listUnits, async ({ propertyId }, caller, source) => {
 // Eine Staffel mit der Angabe netto oder brutto nach derselben Regel wie der Vorschlag der Abrechnung (`chargedBasis`). Wechselt
 // sie mitten in einer Stufe (Option endet, Bestätigung fehlt), gilt derselbe Betrag ab dann anders: eine eigene Stufe.
 type BasisAt = { at: (month: string) => 'net' | 'gross', until: string } | null
-function basisOf(stock: ApiStock, property: Property, t: Tenancy): BasisAt {
+export function basisOf(stock: ApiStock, property: Property, t: Tenancy): BasisAt {
   if ((t.vat ?? []).length === 0) return null
   const unit = stock.units.find((u) => u.id === t.unitId)
   const { treatmentAt, horizon } = conversionContext(t, unit, stock.units.find((u) => u.id === unit?.parentUnitId), property.ownVatEntity === true ? property.vatStatus : stock.settings.vatStatus)
@@ -90,6 +90,7 @@ const tenancies = action(listTenancies, async ({ propertyId }, caller, source) =
       id: t.id, unitId: t.unitId, tenantName: nameOf(t.id, t.tenantName), start: t.start, end: t.end, persons: t.persons,
       costModel: t.costModel ?? 'settlement', heatingModel: t.heatingModel ?? null,
       baseRents: amounts(t.baseRents, basis), prepayments: amounts(t.prepayments, basis), flatRates: amounts(t.flatRates, basis), heatingPrepayments: amounts(t.heatingPrepayments, basis),
+      parkingRents: amounts(t.parking === 'separate' ? t.parkingRents : [], basis), parkingLabel: t.parkingLabel,
       tenantNumber: t.tenantNumber, email: t.email, phone: t.phone, correspondenceAddress: t.correspondenceAddress, iban: t.iban,
     })),
   }
@@ -102,7 +103,7 @@ type Figures = Pick<Settlement, 'statements' | 'landlord' | 'totalCostsCents'> &
 export type Stand = {
   settlement: Figures
   notices: Notice[]
-  head: { period: ReturnType<typeof settlementPeriod>, closed: boolean, draft: boolean, draftReasons: DraftReason[] }
+  head: { period: ReturnType<typeof settlementPeriod>, closed: boolean, draft: boolean, draftReasons: DraftReason[], heatingSeparate: boolean }
   closedAt: string | null
   deadline: string
   tenant: Naming
@@ -147,7 +148,7 @@ export function standFrom(answer: Record<string, unknown>, context: StandContext
   const draftReasons = closed === null ? draftReasonsOf({ ...settlement, ...extra }, notices, context) : []
   return {
     settlement: { ...settlement, ...extra }, notices,
-    head: { period: settlementPeriod(period), closed: closed !== null, draft: draftReasons.length > 0, draftReasons },
+    head: { period: settlementPeriod(period), closed: closed !== null, draft: draftReasons.length > 0, draftReasons, heatingSeparate: extra.separateHeating.length > 0 },
     closedAt: closed?.closedAt ?? null, deadline: String(answer.deadline), tenant,
     unitOf: (st) => {
       const unitId = unitIdOf(st)
@@ -185,7 +186,7 @@ const settlement = action(getSettlement, async (input, caller, source) => {
   const { settlement: s } = stand
   const named = caller.granted.has('names')
   return {
-    ...stand.head, closedAt: stand.closedAt, deadline: stand.deadline, heatingSeparate: (s.separateHeating ?? []).length > 0, totalCostsCents: s.totalCostsCents,
+    ...stand.head, closedAt: stand.closedAt, deadline: stand.deadline, totalCostsCents: s.totalCostsCents,
     statements: s.statements.map((st) => sumOf(st, stand)),
     landlord: landlordOf(stand, named), undistributed: undistributedOf(stand),
     withoutSettlement: (s.notSettled ?? []).map((n) => ({ tenancyId: n.tenancyId, tenantName: stand.tenant(n.tenancyId, n.tenantName), costModel: n.costModel })),

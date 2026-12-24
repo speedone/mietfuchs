@@ -99,10 +99,10 @@ export const listReadings = describeAction({
 
 // ---------- Verbrauch ----------
 export const ConsumptionProblemSchema = z.enum(['negative', 'replacement', 'sameDay', 'future'])
-const BASIS = ['read', 'estimated', 'interpolated', 'none'] as const
+const QUALITY = ['read', 'estimated', 'interpolated', 'none'] as const
 export const ConsumptionValueSchema = z.object({
   value: z.number().nullable().describe('gemessener Verbrauch in unit, nie auf den Zeitraum hochgerechnet; null: an keinem Tag gemessen (nicht 0)'),
-  basis: z.enum(BASIS).describe('read: aus abgelesenen Ständen; estimated: mindestens ein benutzter Stand ist geschätzt; interpolated: Der Stand an Beginn oder Ende ist tagesanteilig zwischen zwei Ablesungen gerechnet; none: kein Verbrauch. Trifft beides zu, steht estimated'),
+  quality: z.enum(QUALITY).describe('read: aus abgelesenen Ständen; estimated: mindestens ein benutzter Stand ist geschätzt; interpolated: Der Stand an Beginn oder Ende ist tagesanteilig zwischen zwei Ablesungen gerechnet; none: kein Verbrauch. Trifft beides zu, steht estimated'),
   complete: z.boolean().describe('true: über den ganzen Zeitraum gemessen (am Rand dürfen wenige Tage fehlen) und ohne Widerspruch; nur dann mit anderen Zeiträumen vergleichbar'),
   coveredDays: z.int().describe('Tage mit gemessenem Verbrauch'),
   periodDays: z.int().describe('Tage des Zeitraums'),

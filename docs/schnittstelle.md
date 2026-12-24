@@ -61,89 +61,88 @@ Die Abrechnung dazu, `a1b2c3` ist die `id` und `2025-01` der `key` von `previous
 curl -H "Authorization: Bearer mietfuchs_…" http://127.0.0.1:17517/api/v1/properties/a1b2c3/settlements/2025-01
 ```
 
-Was es gibt, alles mit `GET`:
+Was es gibt, alles mit `GET`. `{period}` ist der Monat, in dem der Zeitraum beginnt (`2025-01`), `{year}` ein Kalenderjahr
+(`2025`):
 
 | Adresse unter `/api/v1` | Inhalt |
 | --- | --- |
+| `/openapi.json` | Beschreibung aller Adressen und Felder (OpenAPI 3.1), auch sie nur mit Schlüssel |
 | `/properties` | Objekte mit laufendem und letztem Abrechnungszeitraum |
 | `/properties/{propertyId}/units` | Wohnungen und übrige Einheiten |
-| `/properties/{propertyId}/tenancies` | Mietverhältnisse mit Miete und Vorauszahlungen |
+| `/properties/{propertyId}/tenancies` | Mietverhältnisse mit Miete, Stellplatz, Vorauszahlungen und Pauschalen |
+| **Abrechnung und Kosten** | |
 | `/properties/{propertyId}/settlements/{period}` | Abrechnung eines Zeitraums: Summe je Mieter, Anteil des Vermieters, Hinweise |
 | `/properties/{propertyId}/settlements/{period}/statements/{tenancyId}` | Abrechnung eines Mieters, jede Position mit Rechenweg |
-| `/openapi.json` | Beschreibung aller Adressen und Felder (OpenAPI 3.1), auch sie nur mit Schlüssel |
-
-Zähler und Ablesungen:
-
-| Adresse unter `/api/v1` | Inhalt |
-| --- | --- |
+| `/properties/{propertyId}/settlements/{period}/notices` | Hinweise zu einer Abrechnung, je mit der Stelle, auf die sie sich beziehen |
+| `/properties/{propertyId}/heating-settlements/{period}` | getrennte Heizkostenabrechnungen je Mieter; mit `?tenancyId=…` die eines Mieters mit Rechenweg |
+| `/properties/{propertyId}/costs/{period}` | Kostenpositionen: Kostenart, Betrag, Umlageschlüssel, Arbeitskosten nach § 35a EStG, Beleg vorhanden |
+| `/properties/{propertyId}/cost-comparison/{period}` | Summen je Kostenart, daneben der Zeitraum davor |
+| **Zähler** | |
 | `/properties/{propertyId}/meters` | Zähler mit Art, Einheit, Zuordnung, Eichfrist, Zählerwechseln und letztem Stand |
 | `/properties/{propertyId}/readings` | Ablesungen, auf Wunsch mit `from`, `to` (Tage) und `meterId`; ohne `from` ab dem Tag vor dem letzten Abrechnungszeitraum. Höchstens 500 je Antwort, weiter mit `offset` aus `nextOffset` |
 | `/properties/{propertyId}/consumption/{period}` | Verbrauch je Wohnung und Zählerart mit dem Zeitraum davor, und je Zähler, welche Ablesung fehlt |
-
-`basis` sagt, ob ein Verbrauch abgelesen (`read`), geschätzt (`estimated`) oder zwischen zwei Ablesungen gerechnet
-(`interpolated`) ist. Hochgerechnet wird nie: Bei `complete: false` fehlen Tage, bei `ongoing: true` läuft der Zeitraum noch, und
-`null` heißt nicht gemessen, nicht 0. Ein Hauptzähler (`place: house`) misst mit, was die Wohnungszähler messen; zähl beide nicht
-zusammen. Die Kennung eines Zählers bleibt beim Umbenennen und bei einem Zählerwechsel dieselbe. Bezeichnung, Zählernummer und
-Marktlokation stehen nur mit dem Recht „Namen und Kontaktdaten“ da: Über solche Nummern finden Netzbetreiber und Versorger den
-Anschluss und damit den Mieter.
-
-**Kosten und Heizkostenabrechnung**
-
-| Adresse unter `/api/v1` | Inhalt |
-| --- | --- |
-| `/properties/{propertyId}/costs/{period}` | Kostenpositionen eines Zeitraums: Kostenart, Betrag, Umlageschlüssel, Arbeitskosten nach § 35a EStG, Beleg vorhanden |
-| `/properties/{propertyId}/cost-comparison/{period}` | Summen je Kostenart, daneben der Zeitraum davor |
-| `/properties/{propertyId}/heating-settlements/{period}` | getrennte Heizkostenabrechnungen je Mieter; mit `?tenancyId=…` die eines Mieters mit Rechenweg |
-
-`allocation` sagt nur, ob eine Kostenart umlagefähig ist: Bei `notAllocable` trägst du alles, bei `allocable` steht der Anteil
-der Mieter erst in der Abrechnung (Leerstand und selbst genutzte Wohnungen bleiben bei dir). Betrifft eine Position nur
-einzelne Einheiten, etwa eines von mehreren Gebäuden, nennt `unitIds` sie. Die Kosten sind der heutige Stand, auch wenn die
-Abrechnung schon abgeschlossen ist. Heizkosten mit eigener Heizperiode stehen in dem Zeitraum, in dem die Heizperiode endet.
-Beträge sind brutto. `null` heißt nicht erfasst, `0` heißt null Euro; bei `running: true` läuft der Zeitraum noch, bei
-`draft: true` ist die Heizkostenabrechnung vorläufig. Wer die Heizkosten mit einer Pauschale zahlt, steht unter
-`withoutSettlement`. Steht `notComparable` nicht auf `null`, sind die Zeiträume verschieden lang oder beginnen in verschiedenen Monaten: Rechne dann
-keine Veränderung aus. Den Rechnungssteller (`issuer`) und die Beschreibung gibt es nur mit dem Recht „Namen und Kontaktdaten“,
-die Belegdatei nie.
-
-| Mietkonto und Kautionen | Inhalt |
-| --- | --- |
-| `/properties/{propertyId}/open-items` | Wer heute im Rückstand ist, seit wann und mit wie viel, dazu Offenes, das noch nicht fällig ist, und Guthaben |
+| **Mietkonto und Kautionen** | |
+| `/properties/{propertyId}/open-items` | wer heute im Rückstand ist, seit wann und mit wie viel, dazu Offenes, das noch nicht fällig ist, und Guthaben |
 | `/properties/{propertyId}/tenancies/{tenancyId}/rent-account/{year}` | Mietkonto eines Kalenderjahrs: Miete, Zahlungen und Stand je Monat, alle Forderungen |
 | `/properties/{propertyId}/installment-plans` | Ratenvereinbarungen mit jeder Rate |
 | `/properties/{propertyId}/deposits` | Kautionen: vereinbart, eingegangen, offen, verrechnet, zurückgezahlt |
-
-Rückstand (`arrearsCents`) und Fälliges (`dueCents`) sind positiv und zählen wie das Mietkonto und der Bericht „Offene Posten“:
-Gestundetes, laufende Zahlungsfristen und noch nicht versandte Abrechnungen stehen getrennt daneben. Was du dem Mieter
-schuldest, steht als `creditCents`, bei einzelnen Forderungen als negatives `openCents`. `null` heißt nicht bekannt. Steht
-`rentPaymentsRecorded` auf `false`, hast du in diesem Objekt noch keine Mietzahlung erfasst, und ein Rückstand sagt nichts
-über die Mieter. Verwendungszweck und Notizen fehlen immer.
-
-Fristen, Hinweise und Berichte:
-
-| Adresse unter `/api/v1` | Inhalt |
-| --- | --- |
-| `/properties/{propertyId}/deadlines` | Was ansteht oder überfällig ist, wie „Demnächst fällig“: 90 Tage voraus, mit `?days=730` zwei Jahre |
-| `/properties/{propertyId}/settlements/{period}/notices` | Hinweise zu einer Abrechnung, je mit der Stelle, auf die sie sich beziehen |
+| **Fristen und Berichte** | |
+| `/properties/{propertyId}/deadlines` | was ansteht oder überfällig ist, wie „Demnächst fällig“: 90 Tage voraus, mit `?days=730` zwei Jahre |
 | `/properties/{propertyId}/vacancy/{year}` | Belegung heute, dazu vermietete und leer stehende Tage des Jahres und die geschätzte entgangene Miete |
-| `/properties/{propertyId}/cash-flow` | Einnahmen und Ausgaben je Kalenderjahr nach dem Tag der Zahlung, brutto, mit Zinsen und Tilgung laut Bank |
+| `/properties/{propertyId}/cash-flow` | Einnahmen und Ausgaben je Kalenderjahr nach dem Tag der Zahlung, mit Zinsen und Tilgung laut Bank |
 
-Was `date` bei einer Frist bedeutet, sagt `dateMeaning`: `due` bis dahin zu tun, `ends` eine Frist endet, `from` ab dann möglich,
-`since` offen seit. Der Geldfluss ist kein steuerlicher Überschuss. Steht dort `null` statt einer Zahl, ist sie unbekannt und
-nicht 0.
+### Was überall gilt
 
-`{period}` ist der Monat, in dem der Zeitraum beginnt (`2025-01`). Beträge sind ganze Zahlen in Cent, Tage `JJJJ-MM-TT`.
-`balanceCents` ist das Ergebnis eines Mieters: positiv ein Guthaben, negativ eine Nachzahlung.
+- Beträge sind ganze Zahlen in Cent und enden auf `Cents`, Tage stehen als `JJJJ-MM-TT`, Monate als `JJJJ-MM`.
+- **Wer wem schuldet, steht im Namen.** `tenantOwesCents` ist das Ergebnis einer Abrechnung oder Forderung: positiv eine
+  Nachzahlung, negativ ein Guthaben des Mieters. Davon noch offen ist `tenantStillOwesCents`. `arrearsCents` (Rückstand),
+  `dueCents` (heute fällig), `openCents` (noch offen) und `creditCents` (Guthaben des Mieters) sind nie negativ.
+- **`null` heißt nicht bekannt oder nicht erfasst, `0` heißt null Euro.**
+- **Beträge sind brutto**, wenn nichts anderes dabeisteht. Ob eine Miete, eine monatliche Vorauszahlung oder Pauschale netto
+  gemeint ist, sagt `basis` an der Stufe, beim Vorschlag `suggestedMonthlyBasis`, bei der nächsten Staffel `newRentBasis`:
+  `net` (die Umsatzsteuer kommt hinzu), `gross` (Endbetrag) oder `null` (ohne Umsatzsteuer).
+- `running: true` heißt, der Zeitraum ist noch nicht zu Ende. `asOf` ist der Tag, an dem gerechnet ist.
+- **Steht `draft` auf `true`, sind die Zahlen vorläufig**, auch ein Guthaben. `draftReasons` nennt die Gründe: `running` (der
+  Zeitraum ist noch nicht zu Ende), `noCosts` (keine Kosten erfasst, insgesamt oder für einen Mieter mit
+  Vorauszahlung), `undistributed` (Kosten lassen sich noch nicht verteilen) und `errors` (Angaben widersprechen sich).
+- **Fest ist eine Abrechnung erst mit `closed: true`.** Bis dahin rechnet Mietfuchs sie bei jedem Abruf neu, auch wenn
+  `draft` auf `false` steht.
 
-Bei Umsatzsteuer sind `costsCents`, `prepaymentCents` und `balanceCents` Endbeträge einschließlich Steuer. Ob eine Miete, eine
-monatliche Vorauszahlung oder Pauschale netto gemeint ist, sagt `basis` an der Stufe, beim Vorschlag `suggestedMonthlyBasis`:
-`net` (die Umsatzsteuer kommt hinzu), `gross` (Endbetrag) oder `null` (ohne Umsatzsteuer).
+### Abrechnung und Kosten
 
-Steht `draft` auf `true`, sind die Zahlen vorläufig, auch ein Guthaben. `draftReasons` nennt die Gründe:
-`running` (der Zeitraum ist noch nicht zu Ende), `noCosts` (keine Kosten erfasst, insgesamt oder für einen Mieter mit
-Vorauszahlung), `undistributed` (Kosten lassen sich noch nicht verteilen) und `errors` (Angaben widersprechen sich).
-**Fest ist eine Abrechnung erst mit `closed: true`.** Bis dahin rechnet Mietfuchs sie bei jedem Abruf neu, auch wenn
-`draft` auf `false` steht. Bei `heatingSeparate: true` werden die Heizkosten getrennt abgerechnet und stehen nicht in den Zahlen. Fehlt im Rechenweg etwas, weil es einen Namen oder freien Text enthalten
-kann, steht `stepsComplete` auf `false`.
+Bei `heatingSeparate: true` werden die Heizkosten getrennt abgerechnet und fehlen in den Zahlen: Was ein Mieter insgesamt
+schuldet, ergibt sich erst mit der Heizkostenabrechnung unter `heating-settlements`. Fehlt im Rechenweg etwas, weil es einen
+Namen oder freien Text enthalten kann, steht `stepsComplete` auf `false`.
+
+Die Kosten sind der heutige Stand, auch wenn die Abrechnung schon abgeschlossen ist. `allocation` sagt nur, ob eine Kostenart
+umlagefähig ist: Bei `notAllocable` trägst du alles, bei `allocable` steht der Anteil der Mieter erst in der Abrechnung
+(Leerstand und selbst genutzte Wohnungen bleiben bei dir). Betrifft eine Position nur einzelne Einheiten, etwa eines von
+mehreren Gebäuden, nennt `unitIds` sie. Heizkosten mit eigener Heizperiode stehen in dem Zeitraum, in dem die Heizperiode
+endet. Wer keine Abrechnung bekommt, etwa wegen einer Pauschale, steht unter `withoutSettlement`. Steht `notComparable` nicht
+auf `null`, sind die Zeiträume verschieden lang oder beginnen in verschiedenen Monaten: Rechne dann keine Veränderung aus.
+
+### Zähler
+
+`quality` sagt, ob ein Verbrauch abgelesen (`read`), geschätzt (`estimated`) oder zwischen zwei Ablesungen gerechnet
+(`interpolated`) ist. Hochgerechnet wird nie: Bei `complete: false` fehlen Tage. Ein Hauptzähler (`place: house`) misst mit,
+was die Wohnungszähler messen; zähl beide nicht zusammen. Die Kennung eines Zählers bleibt beim Umbenennen und bei einem
+Zählerwechsel dieselbe. Bezeichnung, Zählernummer und Marktlokation stehen nur mit dem Recht „Namen und Kontaktdaten“ da: Über
+solche Nummern finden Netzbetreiber und Versorger den Anschluss und damit den Mieter.
+
+### Mietkonto und Kautionen
+
+Rückstand und Fälliges zählen wie das Mietkonto und der Bericht „Offene Posten“: Gestundetes, laufende Zahlungsfristen und
+noch nicht versandte Abrechnungen stehen getrennt daneben. Eine Abrechnung erscheint hier erst, wenn sie abgeschlossen ist.
+Zahlungen stehen als `receivedCents`, negativ, wenn du etwas ausgezahlt hast oder die Bank zurückgebucht hat. `heldCents` ist
+die Kaution, die heute bei dir liegt. Steht `rentPaymentsRecorded` auf `false`, hast du in diesem Objekt noch keine Mietzahlung
+erfasst, und ein Rückstand sagt nichts über die Mieter. Verwendungszweck und Notizen fehlen immer.
+
+### Fristen und Berichte
+
+Was `date` bei einer Frist bedeutet, sagt `dateMeaning`: `due` bis dahin zu tun, `ends` eine Frist endet, `from` ab dann
+möglich, `since` offen seit. Der Geldfluss ist kein steuerlicher Überschuss.
+
+### Antworten
 
 | Antwort | Bedeutung |
 | --- | --- |

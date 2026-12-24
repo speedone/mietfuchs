@@ -107,7 +107,7 @@ const readings = action(listReadings, async ({ propertyId, meterId, from, to, of
 const rounded = (n: number | null, rated: boolean): number | null => (n === null ? null : Math.round(n * (rated ? 1000 : 100)) / (rated ? 1000 : 100) + 0)
 const valueOf = (v: ConsumptionValue, rated: boolean) => ({
   value: rounded(v.value, rated),
-  basis: v.value === null ? 'none' as const : v.estimated.length > 0 ? 'estimated' as const : v.interpolated.length > 0 ? 'interpolated' as const : 'read' as const,
+  quality: v.value === null ? 'none' as const : v.estimated.length > 0 ? 'estimated' as const : v.interpolated.length > 0 ? 'interpolated' as const : 'read' as const,
   complete: v.full, coveredDays: v.coveredDays, periodDays: v.periodDays, estimatedOn: v.estimated,
   interpolated: v.interpolated.map(({ day, before, after }) => ({ day, before, after })), problems: [...new Set(v.problems.map((p) => p.kind))],
 })

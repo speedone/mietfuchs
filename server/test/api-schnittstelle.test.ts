@@ -463,3 +463,25 @@ test('Schnittstelle: Ein festgeschriebener Stand mit unbekannten Werten gibt den
     await s.stop()
   }
 })
+
+test('Schnittstelle: Ein Stellplatz als eigener Posten steht mit Miete da, seine Bezeichnung nur mit Namensrecht', async () => {
+  const s = await startFixture('0.28.0')
+  try {
+    const c = await besideServer(s.dataDir)
+    const [first, second] = c.rows('SELECT id FROM tenancies ORDER BY id LIMIT 2').map(([id]) => String(id))
+    c.exec(`INSERT INTO tenancy_parking (tenancy_id, mode, label) VALUES ('${first}', 'separate', 'Garage Weber'), ('${second}', 'included', 'Hof Weber')`)
+    c.exec(`INSERT INTO parking_rents (tenancy_id, "from", monthly_cents) VALUES ('${first}', '2025-01', 6000)`)
+    c.close()
+    const list = async (permissions: ('read' | 'names')[]) => {
+      const { key } = await createKey(s, { name: permissions.join(), permissions })
+      const all: any[] = []
+      for (const p of (await call(s, key, '/properties')).body.properties) all.push(...(await call(s, key, `/properties/${p.id}/tenancies`)).body.tenancies)
+      return [first, second].map((id) => all.find((t) => t.id === id)).map((t) => [t.parkingRents, t.parkingLabel])
+    }
+    const rents = [{ from: '2025-01', monthlyCents: 6000, basis: null }]
+    assert.deepEqual(await list(['read']), [[rents, undefined], [[], undefined]])
+    assert.deepEqual(await list(['read', 'names']), [[rents, 'Garage Weber'], [[], 'Hof Weber']])
+  } finally {
+    await s.stop()
+  }
+})

@@ -13,6 +13,16 @@ const NOT_FOUND = 'Diese Adresse gibt es in der Schnittstelle nicht. Welche es g
 const UNAVAILABLE = 'Mietfuchs hat gerade keinen Zugriff auf seine Daten. Der Grund steht in Mietfuchs selbst.'
 const FAILED = 'Die Anfrage ist in Mietfuchs fehlgeschlagen.'
 
+// Ob die Stelle in einer abgeschlossenen Abrechnung liegt, gleich ob sie die ganze Antwort ist oder eine von mehreren in einer Liste
+function insideClosed(answer: unknown, path: readonly PropertyKey[]): boolean {
+  let at = answer
+  for (const step of [...path, '']) {
+    if (at === null || typeof at !== 'object') return false
+    if ('closed' in at && at.closed === true && 'draftReasons' in at) return true
+    at = (at as Record<PropertyKey, unknown>)[step]
+  }
+  return false
+}
 // Eine Aktion für einen geprüften Aufrufer: Recht, Eingabe, Rumpf, dann nur die erlaubten und beschriebenen Felder
 export async function runAction({ spec, run }: Action, given: unknown, caller: Caller, source: Source): Promise<unknown> {
   if (!caller.granted.has(spec.permission)) throw new ApiProblem(403, `Diesem Zugang fehlt das Recht „${PERMISSION_LABELS[spec.permission]}“.`)
@@ -22,7 +32,7 @@ export async function runAction({ spec, run }: Action, given: unknown, caller: C
   const output = z.safeParse(spec.output, restrict(spec.output, answer, caller.granted))
   if (output.success) return output.data
   // Ein festgeschriebener Stand kann Werte tragen, die diese Fassung nicht kennt; bei heutiger Berechnung wäre es ein Fehler
-  if (answer !== null && typeof answer === 'object' && 'closed' in answer && answer.closed === true) throw new ApiProblem(409, OLD_STAND)
+  if (output.error.issues.every((i) => insideClosed(answer, i.path))) throw new ApiProblem(409, OLD_STAND)
   throw output.error
 }
 

@@ -13,9 +13,6 @@ export const metersCheck: ThemeCheck = {
     for (const year of years) out.push(await get(`${at}/consumption/${year}-01`, '/properties/{propertyId}/consumption/{period}'))
     return out
   },
-  // Die Namenssuche hält jede Spalte `…reason` für einen Auswahlwert; diese ist Freitext und bekommt ihr Merkwort deshalb hier.
-  // Eine Begründung gibt es nur an einer Schätzung.
-  seed: (c) => c.exec("UPDATE readings SET estimated = 1, estimate_reason = 'Merkwort-readings-estimate_reason-' || rowid"),
   marked: [...TEXTS, 'readings.note'],
   names: [...TEXTS, 'readings.estimate_reason'],
 }

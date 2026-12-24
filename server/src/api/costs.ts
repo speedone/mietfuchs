@@ -115,9 +115,9 @@ const heating = action(getHeatingSettlements, async (input, caller, source) => {
     const stand = standFrom(await source.costs.heatingSettlement(h.plantId, h.period), {
       stock, propertyId: property.id, period: h.period, today: source.today(), costsRecorded: items.some((c) => c.heatingPlantId === h.plantId && c.period === h.period.key),
     }, caller)
-    const { period: heatingPeriod, ...head } = stand.head
+    const { period: heatingPeriod, closed, draft, draftReasons } = stand.head
     return {
-      heatingPlantId: h.plantId, heatingPlantName: h.plantName, heatingPeriod, ...head, closedAt: stand.closedAt, deadline: stand.deadline, totalCostsCents: stand.settlement.totalCostsCents,
+      heatingPlantId: h.plantId, heatingPlantName: h.plantName, heatingPeriod, closed, draft, draftReasons, closedAt: stand.closedAt, deadline: stand.deadline, totalCostsCents: stand.settlement.totalCostsCents,
       statements: stand.settlement.statements.filter((st) => input.tenancyId === undefined || st.tenancyId === input.tenancyId)
         .map((st) => ({ ...sumOf(st, stand), rows: input.tenancyId === undefined ? null : st.rows.map((r) => tenantRow(r, named)) })),
       landlord: landlordOf(stand, named), undistributed: undistributedOf(stand),

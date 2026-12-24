@@ -103,7 +103,7 @@ export const HeatingSettlementSchema = z.object({
 export const getHeatingSettlements = describeAction({
   name: 'get_heating_settlements',
   title: 'Getrennte Heizkostenabrechnung',
-  description: 'Die getrennt von den Betriebskosten abgerechneten Heizkosten je Mietverhältnis: alle Heizperioden, die in diesem Abrechnungszeitraum enden. Die Liste ist leer, wenn die Heizkosten in get_settlement enthalten sind. Den Rechenweg eines Mieters gibt es mit tenancyId.',
+  description: 'Die getrennt von den Betriebskosten abgerechneten Heizkosten je Mietverhältnis: alle Heizperioden, die in diesem Abrechnungszeitraum enden. Alle übrigen Betriebskosten fehlen hier und stehen in get_settlement; was ein Mieter insgesamt schuldet, ergeben beide zusammen. Die Liste ist leer, wenn die Heizkosten schon in get_settlement enthalten sind. Den Rechenweg eines Mieters gibt es mit tenancyId.',
   path: '/properties/{propertyId}/heating-settlements/{period}',
   permission: 'read',
   input: inputOf({

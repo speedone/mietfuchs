@@ -104,6 +104,8 @@ export const TenancySchema = z.object({
   prepayments: z.array(MonthlySchema).describe('Vorauszahlung auf die Betriebskosten je Stufe'),
   flatRates: z.array(MonthlySchema).describe('Pauschale für Betriebs- oder Heizkosten je Stufe; leer ohne Pauschale'),
   heatingPrepayments: z.array(MonthlySchema).describe('eigene Vorauszahlung auf die Heizkosten je Stufe; leer, wenn es nur eine Vorauszahlung gibt'),
+  parkingRents: z.array(MonthlySchema).describe('Miete für einen Stellplatz als eigener Posten je Stufe, zusätzlich zu baseRents; leer, wenn es keinen gibt oder die Kaltmiete ihn einschließt'),
+  parkingLabel: only('names', z.string(), 'Bezeichnung des Stellplatzes'),
   tenantNumber: only('names', z.string(), 'Mieternummer'),
   email: only('names', z.string(), 'E-Mail-Adresse'),
   phone: only('names', z.string(), 'Telefonnummer'),
@@ -114,7 +116,7 @@ export const TenancySchema = z.object({
 export const listTenancies = describeAction({
   name: 'list_tenancies',
   title: 'Mietverhältnisse auflisten',
-  description: 'Listet laufende und beendete Mietverhältnisse eines Objekts mit Dauer, Miete und Vorauszahlungen.',
+  description: 'Listet laufende und beendete Mietverhältnisse eines Objekts mit Dauer, Miete, Stellplatz, Vorauszahlungen und Pauschalen.',
   path: '/properties/{propertyId}/tenancies',
   permission: 'read',
   input: inputOf({ propertyId }),
@@ -179,12 +181,13 @@ export const stand = {
   draft: z.boolean().describe('true: Die Zahlen sind vorläufig, ein Guthaben oder eine Nachzahlung steht noch nicht fest; warum, sagt draftReasons. Bei closed immer false'),
   draftReasons: z.array(DraftReasonSchema)
     .describe('running: Der Zeitraum ist noch nicht zu Ende oder beginnt erst. noCosts: Es sind keine Kosten erfasst, insgesamt oder für einen Mieter mit Vorauszahlung. undistributed: Kosten lassen sich noch nicht verteilen. errors: Angaben widersprechen sich. Leer, wenn draft false ist'),
+  heatingSeparate: z.boolean().describe('true: Für eine Heizperiode, die in diesem Zeitraum endet, werden die Heizkosten getrennt abgerechnet. Sie fehlen hier, das Ergebnis eines Mieters ist dann nicht vollständig; der Rest steht in get_heating_settlements'),
 }
 
 export const getSettlement = describeAction({
   name: 'get_settlement',
   title: 'Abrechnung eines Zeitraums',
-  description: 'Übersicht der Betriebskostenabrechnung eines Objekts: Summen je Mieter, Anteil des Vermieters und Hinweise. Die Positionen eines Mieters mit Rechenweg liefert get_statement.',
+  description: 'Übersicht der Betriebskostenabrechnung eines Objekts: Summen je Mieter, Anteil des Vermieters und Hinweise. Die Positionen eines Mieters mit Rechenweg liefert get_statement. Getrennt abgerechnete Heizkosten fehlen (heatingSeparate) und stehen in get_heating_settlements.',
   path: '/properties/{propertyId}/settlements/{period}',
   permission: 'read',
   input: inputOf({ propertyId, period }),
@@ -192,7 +195,6 @@ export const getSettlement = describeAction({
     ...stand,
     closedAt: z.string().nullable().describe('Zeitpunkt des Abschlusses'),
     deadline: day.describe('Ende der Frist, bis zu der die Abrechnung beim Mieter sein muss'),
-    heatingSeparate: z.boolean().describe('true: Heizkosten werden hier getrennt abgerechnet und stehen nicht in diesen Zahlen, sondern in get_heating_settlements'),
     totalCostsCents: cents('Gesamtkosten, brutto,'),
     statements: z.array(StatementSumSchema),
     landlord: z.object({ totalShareCents: cents('Anteil des Vermieters'), rows: z.array(LandlordRowSchema) }),
@@ -206,7 +208,7 @@ export const getSettlement = describeAction({
 export const getStatement = describeAction({
   name: 'get_statement',
   title: 'Abrechnung eines Mieters mit Rechenweg',
-  description: 'Die Betriebskostenabrechnung eines Mieters für einen Zeitraum: jede Position mit Umlageschlüssel, Anteil und Rechenweg.',
+  description: 'Die Betriebskostenabrechnung eines Mieters für einen Zeitraum: jede Position mit Umlageschlüssel, Anteil und Rechenweg. Getrennt abgerechnete Heizkosten fehlen (heatingSeparate) und stehen in get_heating_settlements.',
   path: '/properties/{propertyId}/settlements/{period}/statements/{tenancyId}',
   permission: 'read',
   input: inputOf({ propertyId, period, tenancyId: text(ID, 'Die Kennung des Mietverhältnisses ist ungültig.').describe('Kennung des Mietverhältnisses aus get_settlement') }),

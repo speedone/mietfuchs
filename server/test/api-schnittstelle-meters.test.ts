@@ -91,13 +91,13 @@ test('Zähler: abgelesen, geschätzt, gerechnet, fehlend, Zählerwechsel, Haupt-
     assert.ok(!text.includes('Weber') && !text.includes('41373559241'))
     const row = (m: Meter) => body.rows.find((r: any) => r.meterIds.includes(m.id))
     const check = (m: Meter) => body.meters.find((x: any) => x.meterId === m.id)
-    assert.deepEqual([row(main).current.value, row(main).current.basis, row(main).current.complete], [200, 'read', true])
-    assert.deepEqual([row(water).current.value, row(water).current.basis, row(water).current.estimatedOn], [55, 'estimated', ['2025-12-31']])
-    assert.deepEqual([row(power).current.basis, row(power).current.interpolated[0]], ['interpolated', { day: '2024-12-31', before: '2024-10-01', after: '2026-03-31' }])
+    assert.deepEqual([row(main).current.value, row(main).current.quality, row(main).current.complete], [200, 'read', true])
+    assert.deepEqual([row(water).current.value, row(water).current.quality, row(water).current.estimatedOn], [55, 'estimated', ['2025-12-31']])
+    assert.deepEqual([row(power).current.quality, row(power).current.interpolated[0]], ['interpolated', { day: '2024-12-31', before: '2024-10-01', after: '2026-03-31' }])
     assert.deepEqual([row(water).tenants[0].tenantName, row(water).tenants[0].value], ['Mieter A', 55])
     assert.deepEqual([check(garden).missing, row(garden).current.complete], [{ from: '2025-10-01', to: '2025-12-31' }, false])
     // Nie abgelesen heißt null, nicht 0
-    assert.deepEqual([check(never).consumption, check(never).missing, check(never).lastReadingOn, check(never).usedByCosts, row(never).current.basis], [null, { from: '2025-01-01', to: '2025-12-31' }, null, false, 'none'])
+    assert.deepEqual([check(never).consumption, check(never).missing, check(never).lastReadingOn, check(never).usedByCosts, row(never).current.quality], [null, { from: '2025-01-01', to: '2025-12-31' }, null, false, 'none'])
     assert.equal(check(water).usedByCosts, true)
     assert.equal(body.running, false)
     const running = (await call(s, key, `${at}/consumption/2026`)).body

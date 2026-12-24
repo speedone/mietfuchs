@@ -63,13 +63,19 @@ test('Heizkostenabrechnung: gleicht der internen Route auf den Cent, offen und a
     const { key } = await createKey(s)
     const closed = new Set<boolean>()
     let rows = 0
+    let ofOne = 0
     for (const { id } of (await read(s, key, '/properties')).properties) {
       const infos = await jsonOf<HeatingSettlementInfo[]>(await fetch(`${s.base}/api/heating-settlements?property=${id}`))
       const seen: string[] = []
       for (const year of [2023, 2024, 2025, 2026, 2027]) {
         const url = `/properties/${id}/heating-settlements/${year}-01`
         const { settlements } = await read(s, key, url)
-        assert.equal((await read(s, key, `/properties/${id}/settlements/${year}-01`)).heatingSeparate, settlements.length > 0, `${id} ${year}`)
+        // Jede Antwort zur Betriebskostenabrechnung sagt, dass die Heizkosten fehlen, auch die eines Mieters
+        const operating = await read(s, key, `/properties/${id}/settlements/${year}-01`)
+        const parts = [operating, await read(s, key, `/properties/${id}/settlements/${year}-01/notices`)]
+        for (const st of operating.statements) parts.push(await read(s, key, `/properties/${id}/settlements/${year}-01/statements/${st.tenancyId}`))
+        assert.deepEqual(parts.map((x) => x.heatingSeparate), parts.map(() => settlements.length > 0), `${id} ${year}`)
+        ofOne += settlements.length > 0 ? operating.statements.length : 0
         for (const h of settlements) {
           seen.push(h.heatingPeriod.key)
           assert.equal(h.heatingPeriod.to.slice(0, 4), String(year))
@@ -95,7 +101,7 @@ test('Heizkostenabrechnung: gleicht der internen Route auf den Cent, offen und a
       assert.equal((await call(s, key, `/properties/${id}/heating-settlements/2025-01?tenancyId=unbekannt`)).status, 404)
     }
     assert.deepEqual([...closed].sort(), [false, true])
-    assert.ok(rows > 0)
+    assert.ok(rows > 0 && ofOne > 0)
   } finally {
     await s.stop()
   }
@@ -166,6 +172,24 @@ test('Vergleich: Passen die Heizperioden nicht zusammen, ist nur die Kostenart H
     const compared = await read(s, key, `/properties/${property}/cost-comparison/2025-01`)
     assert.equal(compared.notComparable, null)
     assert.deepEqual(compared.categories.map((x: any) => [x.category, x.notComparable]).sort(), [['Grundsteuer', null], ['Heizung und Warmwasser', 'length']])
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Heizkostenabrechnung: Ein festgeschriebener Stand mit unbekannten Werten gibt den Satz dazu, keinen Fehler 500', async () => {
+  const s = await startFixture('0.28.0+heizung', { NKA_TEST_TODAY: TODAY })
+  try {
+    const c = await besideServer(s.dataDir)
+    const [rowid, stand, property] = c.rows('SELECT h.rowid, h.settlement, p.property_id FROM closed_heating_settlements h JOIN heating_plants p ON p.id = h.plant_id LIMIT 1')[0] ?? assert.fail('kein Stand')
+    const next = JSON.parse(String(stand))
+    next.landlord.rows.push({ ...next.statements[0].rows[0], landlordParts: [{ reason: 'spaeter', cents: 1 }] })
+    c.exec(`UPDATE closed_heating_settlements SET settlement = '${JSON.stringify(next).replaceAll("'", "''")}' WHERE rowid = ${String(rowid)}`)
+    c.close()
+    const { key } = await createKey(s)
+    const answers = await Promise.all([2023, 2024, 2025, 2026].map((year) => call(s, key, `/properties/${String(property)}/heating-settlements/${year}-01`)))
+    assert.deepEqual([...new Set(answers.map((a) => a.status))].sort(), [200, 409], answers.map((a) => a.status).join())
+    assert.match(answers.find((a) => a.status === 409)?.body.error, /anderen Version/)
   } finally {
     await s.stop()
   }
