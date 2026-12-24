@@ -157,6 +157,23 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   verschieden (Tag, Abrechnungsjahr, Kalenderjahr) und sagen es im Kopf (`counts: 'each'`). Erst ab zwei nicht archivierten Objekten
   (`ReportFit` `'hide'`), ohne Wahl gelten alle (`compares`). Jede Spalte lädt für sich; `cost-per-area` zuletzt, weil es am längsten
   rechnet. `onOpenReport` öffnet den Bericht hinter einer Spalte mit denselben Objekten und demselben Jahr und leert den übrigen Filter.
+- **Rendite und Geldfluss** (#1148, `propertyReturn`, [PropertyReturnReport.tsx](../../client/src/components/PropertyReturnReport.tsx), Logik in
+  [propertyReturnView.ts](../../client/src/propertyReturnView.ts)): lädt `GET /api/property-return` je Objekt
+  ([propertyReturn.ts](../../server/src/propertyReturn.ts)). Die Miete kommt aus `monthSollWithVat` wie im Mietkonto, ohne die
+  Umsatzsteuer, und nur aus der Besitzzeit (`ownedWindow`, `rentTransferFrom`). Geteilt und addiert wird einmal in
+  shared/propertyReturn.ts, für Ansicht, Blatt und Datei: Beträge, nie Prozente, und ohne Kaufpreis zählt ein Objekt auch mit seiner Miete
+  nicht. Der Kaufpreis des vermieteten Teils gilt für die letzte Aufteilung mit Eigennutzung; war sie anders oder wechselt sie im Jahr, steht
+  der Grund statt einer Rendite. Vor dem ersten Mietverhältnis zählt ein Jahr nur mit einer
+  Erfassung (Zahlung oder Kostenposition, `ownCosts`; was nur vor dem Übergang floss, zählt nicht) als Leerstand mit 0 €, sonst ist die Miete unbekannt (`noTenancy`, ebenso `noRent` bei
+  einem Mietverhältnis ohne Kaltmiete) und das Objekt zählt in der Summe nirgends; `mergeGaps` fasst solche Jahre für die Ansicht zusammen, die
+  Datei nennt jedes. Was der Summe fehlt, nennt sie (`invariant-rendite.test.ts`). Gelesen werden die Angaben nur hier. Weitere Kennzahlen bekommen Spalten am Ende.
+  Der **Geldfluss** ([cashFlow.ts](../../server/src/cashFlow.ts)) zerlegt je Jahr den gemerkten Bericht der Steuer (`taxReportOf`) in Zeilen, statt
+  neu zu rechnen: Ausgang sind `income.paidCents` und `expenses.totalCents`, jede Position steht in genau einer Zeile
+  (`invariant-geldfluss.test.ts`). Finanzierung erkennt nur der Text (`looksLikeFinancing`, mit eigenen Mustern, die den
+  Vorschlag der Kostenart nicht ändern), deshalb mit Betrag und Sprung zur Position. Geld vor dem Übergang beim Kauf hat seine Zeile und sein
+  Jahr, zählt aber nicht: Wer gezahlt hat, weiß Mietfuchs nicht. Hinweise kürzen lange Namenslisten (`nameList`), die Datei nennt alle.
+  Zeilen, Summen und Sätze stehen in [shared/cashFlow.ts](../../shared/cashFlow.ts), die Tabellen in
+  [cashFlowView.ts](../../client/src/cashFlowView.ts). Eine neue Zeile gehört in `INCOME_LINES` oder `COST_LINES`, dann zählt sie überall mit.
 - **Verbrauch je Wohnung** (#1147, `consumption`, [ConsumptionReport.tsx](../../client/src/components/ConsumptionReport.tsx), Logik in
   [consumptionView.ts](../../client/src/consumptionView.ts)): lädt `GET /api/unit-consumption/:period` je Objekt und Zeitraum wie
   `costsOverview`. Je Zählerart eine Tabelle, Hauszähler in einer eigenen und in keiner Summe. Eine Summe gibt es nur je Objekt, bei

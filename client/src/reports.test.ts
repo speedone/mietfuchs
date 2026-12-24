@@ -12,13 +12,14 @@ const ids = (stock: ReportStock) => reportSections(stock).map((s) => [s.id, s.ti
 
 test('Gruppen in der Reihenfolge der Fragen, „Neue Berichte“ zuletzt und ohne Eintrag nicht zu sehen', () => {
   expect(REPORT_GROUPS.map((g) => g.title)).toEqual([
-    'Wie stehen meine Objekte da?', 'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer', 'Neue Berichte',
+    'Wie stehen meine Objekte da?', 'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Was bringt mein Haus ein?', 'Wie ist belegt?', 'Steuer', 'Neue Berichte',
   ])
   expect(ids(STOCK)).toEqual([
     ['kosten', ['costsOverview', 'costsByUnit', 'consumption', 'maintenance', 'costPerM2']],
     ['abrechnung', ['tenantResults', 'resultHistory', 'settlementClaims']],
     ['zahlungen', ['openItems', 'rentIncome', 'deposits']],
     ['miete', ['rentIncreases', 'rentHistory']],
+    ['rendite', ['propertyReturn']],
     ['belegung', ['occupancy', 'wasteReport', 'vacancy']],
     ['steuer', ['anlageV', 'surplus']],
   ])
@@ -35,6 +36,7 @@ test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines K
   const reasons = Object.fromEntries(reportSections(EMPTY).flatMap((s) => s.tiles.map((t) => [t.entry.id, t.reason])))
   expect(reasons).toEqual({
     costsOverview: null,
+    propertyReturn: 'Erst mit einem Mietverhältnis.',
     costsByUnit: 'Erst mit einer Wohnung in den Stammdaten.',
     consumption: 'Erst mit einem Zähler auf der Seite „Zähler“.',
     maintenance: 'Erst mit einer Wohnung in den Stammdaten.',

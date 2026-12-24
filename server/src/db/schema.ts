@@ -292,6 +292,12 @@ export const properties = sqliteTable(
     // mit Neubau von `properties`; die Grenzen prüft das Repository (`mergeProperty`).
     buildingAcquisitionCostCents: integer('building_acquisition_cost_cents'),
     acquisitionWarnPercent: integer('acquisition_warn_percent'),
+    // Kauf (#1148): was das ganze Objekt mit Grund und Boden gekostet hat, die Nebenkosten des Kaufs und, bei Eigennutzung,
+    // der Kaufpreis des vermieteten Teils, in Cent. Etwas anderes als `building_acquisition_cost_cents` (nur Gebäude, für
+    // die 15-%-Grenze). NULL heißt nicht eingetragen. **Ohne Bedingung** wie Schritt 0122, geprüft in `mergeProperty`.
+    purchasePriceCents: integer('purchase_price_cents'),
+    purchaseCostsCents: integer('purchase_costs_cents'),
+    rentedPurchasePriceCents: integer('rented_purchase_price_cents'),
     // Objekte archivieren (#802, Entwurf 2026-12-05 Abschnitt 15, Schritt 0124): Übergang von Nutzen und Lasten, Grund
     // und, beim Verkauf freiwillig, der Tag des Kaufvertrags. NULL heißt nicht archiviert. Der Schalter wirkt nur auf
     // Auswahllisten und Erinnerungen nach dem Übergang, nie auf eine Rechnung. **Ohne Bedingung** wie die Angaben aus

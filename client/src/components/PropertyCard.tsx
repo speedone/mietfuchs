@@ -29,8 +29,9 @@ const PROPERTY_STALE_FIELDS: StaleFields = { name: 'Bezeichnung', address: 'Adre
 // steht im Menü „Mehr“, „Löschen …“ im Fenster „Objekt bearbeiten“ (#991).
 // `focus` (#554): „Hier eintragen“ der Steuer und „Hier beheben“ an Vermieter oder IBAN des Objekts öffnen das Fenster
 // mit dem betroffenen Teil aufgeklappt und dem Fokus in dessen erstem Feld.
+// `selfUse` (#1148): Ein Teil des Objekts wird selbst genutzt, dann fragt „Kauf“ nach dem vermieteten Teil.
 // `onEditTenancy` (Integrationsdurchsicht 0.22): öffnet ein Mietverhältnis der Stammdaten aus der Rückfrage beim Archivieren.
-export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: FocusProps & { onEditTenancy?: (tenancyId: string) => void } = {}) {
+export default function PropertyCard({ focus, onFocusDone, onEditTenancy, selfUse = false }: FocusProps & { onEditTenancy?: (tenancyId: string) => void; selfUse?: boolean } = {}) {
   const { properties, property, reload } = useProperty()
   const toast = useToast()
   const confirm = useConfirm()
@@ -251,7 +252,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
           remove={properties.length > 1 ? { onRemove: () => void remove() } : undefined}
           actions={<button className="btn" onClick={() => void save()}>Speichern</button>}
         >
-          <PropertyFields rentElsewhereFrom={property.rentElsewhereFrom} form={form} setForm={setForm} errors={errors} storedIban={property.iban} spreadItems={items} part={part} settings={landlordSettings} />
+          <PropertyFields rentElsewhereFrom={property.rentElsewhereFrom} form={form} setForm={setForm} errors={errors} storedIban={property.iban} spreadItems={items} part={part} settings={landlordSettings} selfUse={selfUse} />
         </Drawer>
       )}
     </Card>

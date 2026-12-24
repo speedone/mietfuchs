@@ -9,6 +9,11 @@ export function andList(parts: readonly string[]): string {
   return `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}`
 }
 
+// Aufzählung mit höchstens drei Einträgen, danach „A, B und 12 weitere“ (#1148); mit `all` alle, für eine Datei.
+export function nameList(names: readonly string[], all = false): string {
+  return all || names.length <= 3 ? andList(names) : `${names.slice(0, 2).join(', ')} und ${names.length - 2} weitere`
+}
+
 // Ein- oder Mehrzahl nach der Anzahl, ohne die Zahl: plural(1, 'Wohnung', 'Wohnungen').
 export function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many
