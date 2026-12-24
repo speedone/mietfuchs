@@ -23,6 +23,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   dazugehört: ein Stellplatz, enthaltene Nebenkosten, hinzukommende oder enthaltene Umsatzsteuer
   ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
 
+### Behoben
+
+- Hinweise zur Heizkostenabrechnung nennen immer Name und Wohnung. Wohnte ein Mieter in einer Wohnung, die noch als
+  selbstgenutzt oder ausgenommen geführt wird, stand dort eine interne Kennung. Der Hinweis zu den Angaben nach § 6a
+  HeizkostenV nennt außerdem nur noch Mieter, denen Heizkosten abgerechnet werden: Wer keine Abrechnung darüber bekommt,
+  etwa bei einer Pauschale, kann sie auch nicht kürzen
+  ([#1286](https://github.com/speedone/mietfuchs/issues/1286)).
+
 ## [0.29.0] – 2026-12-24
 
 ### Hinzugefügt

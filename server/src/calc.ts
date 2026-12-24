@@ -4845,6 +4845,11 @@ function stockCarryOf({ result, last }: { result: StockResult; last: StockPeriod
 const vatLedgers = new WeakMap<ComputedSettlement, VatLedger>()
 export const settlementVatLedger = (result: ComputedSettlement): VatLedger | undefined => vatLedgers.get(result)
 
+// Ersatz im Text, wenn der genannte Datensatz fehlt: nie die Kennung (#1286, Wächter hinweise-kennung.test.ts).
+const DELETED_UNIT = 'eine gelöschte Wohnung'
+const DELETED_METER = 'gelöschter Zähler'
+const UNKNOWN_TENANCY = 'ein Mietverhältnis'
+
 export function computeSettlement(snapshot: Snapshot, options: SettlementOptions = {}): ComputedSettlement {
   snapshot = asOfSource(snapshot, options.asOf)
   // Der Abrechnungszeitraum (#208). Grenzen, Tage und Monate kommen von hier; `year` ist das
@@ -5146,7 +5151,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const ids = [...allMeters.filter((m) => types.includes(m.type) && (m.unitId === t.unitId || (flat !== undefined && m.unitId === flat))).map((m) => m.id), ...extra]
     const pFrom = t.start > from ? t.start : from
     const pTo = t.end && t.end < to ? t.end : to
-    return estimatedSuffix(estimatedReadingsUsed(allReadings, ids, { from: pFrom, to: pTo }), (id) => allMeters.find((m) => m.id === id)?.name ?? id)
+    return estimatedSuffix(estimatedReadingsUsed(allReadings, ids, { from: pFrom, to: pTo }), (id) => allMeters.find((m) => m.id === id)?.name ?? DELETED_METER)
   }
   // Wie viele Tage des Jahres ein Zähler der Einheit abdecken muss: das ganze Jahr bei einer
   // selbstgenutzten, sonst die Tage ihrer Mietverhältnisse.
@@ -5545,6 +5550,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     return [...periodMonths(period), dayAfter(period.to).slice(0, 7)].every((m) => separateOwner(way, objectRules, m) === null)
   }
   const statements = new Map<string, Statement>()
+  // Ein Mietverhältnis im Hinweis: „Name (Wohnung)“. Nicht jedes hat eine Abrechnung (#1286), etwa in einer selbstgenutzten
+  // Wohnung; dann aus dem Bestand, nie die Kennung.
+  const nameOf = (tenancyId: string): string => {
+    const st = statements.get(tenancyId)
+    if (st) return `${st.tenantName} (${st.unitName})`
+    const t = snapshot.tenancies.find((x) => x.id === tenancyId)
+    return t ? `${t.tenantName} (${unitById.get(t.unitId)?.name ?? DELETED_UNIT})` : UNKNOWN_TENANCY
+  }
   // Angebrochene Monate je Mietverhältnis (#311): der Hinweis an den Vermieter entsteht erst, wenn
   // feststeht, welche Abrechnungen bleiben (unten, nach „Ohne Abrechnung“).
   const partialMonths = new Map<string, { t: TenancyWithUnit, partial: PartialMonth[] }>()
@@ -6459,7 +6472,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const verdict = heatPump.verdict
     const blocked: SelfBlock[] = []
     // Heizkostenverteiler und Ablesedienst (Heizung PR 12, Entwurf 8.1): gemischte Geräte (§ 5 Abs. 7).
-    const unitNameOf = (id: string) => snapshot.units.find((u) => u.id === id)?.name ?? id
+    const unitNameOf = (id: string) => snapshot.units.find((u) => u.id === id)?.name ?? DELETED_UNIT
     const hPeriod = { from: period.from, to: period.to }
     // Heizung PR 13: Wechselt das Gerät einer Wohnung mitten in der Heizperiode und ist ihr Verbrauch der Heizung
     // nach § 9a geschätzt (in der Einheit der eingestellten Erfassung), deckt die Schätzung die Zeit mit dem
@@ -6663,7 +6676,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Der Rechenweg einer Zeile nach Heizkostenverordnung (#114): Grund- und Verbrauchskosten je Topf,
   // Anteil nach Verbrauch, Warmwasseranteil und der Anteil des Nutzers, aus denselben Zahlen.
   // #690: die Wohnungen eines Topfs ohne Gerät, mit Namen, und das Gerät der Erfassung.
-  const unequippedNames = (sp: SelfPlantPlan, p: SelfPot): string[] => sp.plan.totals[p].unequipped.map((id) => sp.plan.units.find((u) => u.unit.id === id)?.unit.name ?? id)
+  const unequippedNames = (sp: SelfPlantPlan, p: SelfPot): string[] => sp.plan.totals[p].unequipped.map((id) => sp.plan.units.find((u) => u.unit.id === id)?.unit.name ?? DELETED_UNIT)
   const deviceWord = (sp: Pick<SelfPlantPlan, 'capture'>, p: SelfPot): string => (p === 'water' ? 'Warmwasserzähler' : sp.capture === 'hca' ? 'Heizkostenverteiler' : 'Wärmezähler')
   const selfSteps = (sp: SelfPlantPlan, key: string, target: HeatingTarget, amountCents: number): CalcStep[] => {
     const u = sp.userByKey.get(key)
@@ -6968,7 +6981,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const pot = POT_OF_PART[e.part]
         const stale = sp.staleEstimates.includes(e)
         return {
-          plantId: e.plantId, unitId: e.unitId, unitName: u?.unit.name ?? e.unitId, part: e.part, value: e.value, method: e.method, reason: e.reason, confirmed: e.confirmed,
+          plantId: e.plantId, unitId: e.unitId, unitName: u?.unit.name ?? DELETED_UNIT, part: e.part, value: e.value, method: e.method, reason: e.reason, confirmed: e.confirmed,
           cause: e.cause, capture: e.capture, valueUnit: e.valueUnit,
           users: stale ? 0 : u?.users.filter((x) => x.pots[pot].estimated === true).length ?? 0,
           kept: stale ? 0 : u?.users.filter((x) => x.pots[pot].estimated !== true && x.pots[pot].value !== null).length ?? 0,
@@ -7835,7 +7848,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     type FlatSplit = { tenancy: Map<string, number>; self: Map<string, number>; roomTotal: Map<string, number>; landlord: number; outside: { unit: SnapshotUnit; qty: number }[]; text: Map<string, string>; noBasis: string | null }
     const splitFlat = (flatId: string, qty: number, basis: typeof fullBasis, unitText: string): FlatSplit => {
       const rooms = roomsOfFlat.get(flatId) ?? []
-      const flatName = unitById.get(flatId)?.name ?? flatId
+      const flatName = unitById.get(flatId)?.name ?? DELETED_UNIT
       const inside = new Set(basis.basisUnits.map((u) => u.id))
       const out: FlatSplit = { tenancy: new Map(), self: new Map(), roomTotal: new Map(), landlord: 0, outside: [], text: new Map(), noBasis: null }
       const qtyText = `${fmtNum(Math.round(qty * 100) / 100)}${unitText}`
@@ -8236,7 +8249,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // sie ist es, nimmt aber an dieser Position nicht teil (Befund der Durchsicht).
         const selfOutsideParticipants = selfForfeited.filter(([id]) => selfUnits.some((u) => u.id === id))
         const selfNotSelfUsed = selfForfeited.filter(([id]) => !selfUnits.some((u) => u.id === id))
-        const nameOf = (id: string) => unitById.get(id)?.name ?? 'eine gelöschte Wohnung'
+        const nameOf = (id: string) => unitById.get(id)?.name ?? DELETED_UNIT
         if (selfNotSelfUsed.length > 0) {
           warn('amounts.self-forfeited', `„${item.description}“: ein Eigenbetrag ist für ${andList(selfNotSelfUsed.map(([id]) => nameOf(id)))} eingetragen, die in diesem Jahr nicht selbstgenutzt ist - er zählt nicht als Eigenanteil und bleibt beim Vermieter.`, itemSubject(item))
         }
@@ -8331,7 +8344,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const use = (m: SnapshotMeter, from: string, to: string): number => consumptionInPeriod(readingsOf(m.id), from, to) * scale.factorOf(m.id)
       const yearUse = (m: SnapshotMeter) => use(m, yFrom, yTo)
       const amount = (n: number) => `${fmtMeter(Math.round(n * 1000) / 1000)}${unitSuffix}`
-      const refName = mr.referenceMeterId === null ? 'der Hauptzähler' : `der Bezugszähler „${refMeters[0]?.name ?? mr.referenceMeterId}“`
+      const refName = mr.referenceMeterId === null ? 'der Hauptzähler' : `der Bezugszähler „${refMeters[0]?.name ?? DELETED_METER}“`
       const refShort = refMeters.find((m) => covered(m) < diy)
       const reference = refMeters.length > 0 && !refShort ? refMeters.reduce((a, m) => a + yearUse(m), 0) : null
       const inBasis = new Set(b.basisUnits.map((u) => u.id))
@@ -8379,8 +8392,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         unmeteredOutside: unmeteredOutside.map((u) => u.id),
         key: mr.key,
       })
-      const nameOfUnit = (id: string) => unitById.get(id)?.name ?? id
-      const nameOfMeter = (id: string) => byId.get(id)?.name ?? id
+      const nameOfUnit = (id: string) => unitById.get(id)?.name ?? DELETED_UNIT
+      const nameOfMeter = (id: string) => byId.get(id)?.name ?? DELETED_METER
       const notDistributed = 'Die Position wird nicht verteilt, der Betrag steht beim Vermieter.'
       const refGap = refMeters.length === 0
         ? `es gibt keinen ${mr.referenceMeterId === null ? `Hauptzähler „${meterTypeLabel(type)}“` : 'Bezugszähler mehr'}`
@@ -9147,7 +9160,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const v = ownList[k]
         if (v === undefined) return []
         const t = b.partTenancies.find((x) => x.id === r.key)
-        return [`${t?.tenantName ?? r.key} mit ${fmtCents(v)}`]
+        return [`${t?.tenantName ?? UNKNOWN_TENANCY} mit ${fmtCents(v)}`]
       }))
       warn('vat.amounts-vat-rest', `„${item.description}“: Von der Umsatzsteuer der Position (${fmtCents(inputVat)}) bleiben nach Ihren Angaben je Mieter (${named}) ${fmtCents(unplacedVat)}, die die übrigen Empfänger mit ihren Anteilen nicht tragen können. Vermutlich ist eine Angabe aus der Abrechnung des Messdienstes zu niedrig. ${TODO}Prüfen Sie die Beträge an der Position. ${FINDING}Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
     }
@@ -9162,7 +9175,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const rate = Math.max(0, ...(t?.vatMonths ?? []).filter((m) => m.month >= period.from.slice(0, 7) && m.month <= period.to.slice(0, 7)).map((m) => m.wouldBeRate))
         if (own === undefined || single === undefined || rate === 0) return
         const most = Math.round(single * rate / (100 + rate))
-        if (own > most) warn('vat.amounts-vat-high', `„${item.description}“: Für ${t?.tenantName ?? r.key} ist eine Umsatzsteuer von ${fmtCents(own)} eingetragen, mehr als ${rate} % im Einzelbetrag dieses Mietverhältnisses von ${fmtCents(single)} enthalten sein können (${fmtCents(most)}). ${TODO}Prüfen Sie die Angabe aus der Abrechnung des Messdienstes.`, itemSubject(item))
+        if (own > most) warn('vat.amounts-vat-high', `„${item.description}“: Für ${t?.tenantName ?? UNKNOWN_TENANCY} ist eine Umsatzsteuer von ${fmtCents(own)} eingetragen, mehr als ${rate} % im Einzelbetrag dieses Mietverhältnisses von ${fmtCents(single)} enthalten sein können (${fmtCents(most)}). ${TODO}Prüfen Sie die Angabe aus der Abrechnung des Messdienstes.`, itemSubject(item))
       })
     }
     const withInputVat = (k: number): boolean => inputVat !== 0 || ownVatOf(k) !== undefined
@@ -10660,10 +10673,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (booked && st.method === 'serviceShown') {
           const shares = sharesOf(pot)
           const reliefs = shownReliefs(L, S, shares, st.reliefs)
-          const nameOf = (id: string): string => {
-            const x = statements.get(id)
-            return x ? `${x.tenantName} (${x.unitName})` : (snapshot.tenancies.find((t) => t.id === id)?.tenantName ?? 'ein Mietverhältnis')
-          }
           bookReliefs(pot, reliefs.raws, shares, printed, {
             basis: (x) => (x.approximated ? 'nach Ihrem Anteil an den Heizkosten' : 'laut Abrechnung des Messdienstes'),
             steps: (x, c, share) => [
@@ -10921,7 +10930,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         for (const unitId of perUnitExceeding(perUnit)) {
           const u = perUnit.find((x) => x.unitId === unitId)
           warn('co2.exceeds-heating',
-            `${where}: Die CO₂-Kosten der Rechnungen für die Wohnung ${unitById.get(unitId)?.name ?? unitId} (${fmtCents(u?.co2Cents ?? 0)}) liegen über den Heizkosten, die ihr zugeordnet sind (${fmtCents(u?.fuelCents ?? 0)}), oder es gibt keine Heizposition für sie. ` +
+            `${where}: Die CO₂-Kosten der Rechnungen für die Wohnung ${unitById.get(unitId)?.name ?? DELETED_UNIT} (${fmtCents(u?.co2Cents ?? 0)}) liegen über den Heizkosten, die ihr zugeordnet sind (${fmtCents(u?.fuelCents ?? 0)}), oder es gibt keine Heizposition für sie. ` +
               `Für diese Wohnung zieht Mietfuchs deshalb nichts ab; ohne Aufteilung darf ihr Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG). ${TODO}Prüfen Sie die Rechnungen und die Positionen der Wohnung.`,
             plantSubject)
         }
@@ -11149,10 +11158,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const sum = st.rows.filter((r) => ids.has(r.costItemId)).reduce((a, r) => a + r.shareCents, 0)
     return sum > 0 ? Math.round((sum * pct) / 100) : null
   }
-  const nameOf = (tenancyId: string): string => {
-    const st = statements.get(tenancyId)
-    return st ? `${st.tenantName} (${st.unitName})` : tenancyId
-  }
   const permilleText = (p: number): string => `${fmtNum(Math.round(p * 10) / 10)} ‰`
   // ---------- Schätzung nach § 9a (Heizung PR 13, Entwurf 8.7, 10.1) ----------
   // Vor den übrigen Hinweisen der eigenen Abrechnung und auch bei einer Anlage, die nicht verteilt wird: Die
@@ -11188,7 +11193,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     for (const e of sp.staleEstimates) {
       if (!firstInLine(`${root}|stale|${e.plantId}|${e.unitId}|${e.part}`)) continue
       const pot = POT_OF_PART[e.part]
-      const name = snapshot.units.find((u) => u.id === e.unitId)?.name ?? e.unitId
+      const name = snapshot.units.find((u) => u.id === e.unitId)?.name ?? DELETED_UNIT
       const head = `${where}: Die Schätzung nach § 9a ${potWord(pot)} von ${name} wurde bei Erfassung ${CAPTURE_TEXT[e.capture]} in ${e.valueUnit} eingetragen; diese Heizperiode wird jetzt ${CAPTURE_TEXT[sp.capture]} in ${potUnitOf(sp, pot)} erfasst. `
       // Durchsicht Runde 2, N-I1: Ist die Wohnung ohne die Schätzung erfasst, gilt die Ablesung (Warnung); sonst ist
       // sie nicht erfasst (Fehler). Die Karte zeigt die veraltete Schätzung in beiden Fällen mit beiden Knöpfen.
@@ -11560,7 +11565,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Je Nutzer der Wohnungen die Beträge: erst die eingestellte Teilung, dann die andere.
     const splitList = (units: readonly SelfUnitPlan[], now: string, other: string): string[] => units.flatMap((unit) => unit.users).flatMap((u) => {
       if (!sp.weights || !sp.compare) return []
-      const name = u.role === 'tenancy' && u.tenancyId ? nameOf(u.tenancyId) : GAP_NAME[u.role] ? `${GAP_NAME[u.role]} in ${sp.plan.units.find((x) => x.unit.id === u.unitId)?.unit.name ?? u.unitId} (${fmtDay(u.from)} bis ${fmtDay(u.to)})` : null
+      const name = u.role === 'tenancy' && u.tenancyId ? nameOf(u.tenancyId) : GAP_NAME[u.role] ? `${GAP_NAME[u.role]} in ${sp.plan.units.find((x) => x.unit.id === u.unitId)?.unit.name ?? DELETED_UNIT} (${fmtDay(u.from)} bis ${fmtDay(u.to)})` : null
       return name === null ? [] : [`${name}: ${now} ${fmtCents(Math.round(sumFor(sp.weights, u.key)))}, ${other} ${fmtCents(Math.round(sumFor(sp.compare.weights, u.key)))}`]
     })
     const vacancyIn = (units: readonly SelfUnitPlan[]): boolean => units.some((x) => x.users.some((u) => u.role === 'vacancy'))
@@ -11782,6 +11787,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       return u ? u.missing : (info.missingCommon ?? info.missing)
     }
     const infoCut = info ? billed.filter((id) => missingFor(id).length > 0) : []
+    // Der Hinweis spricht nur von Mietern, denen Heizkosten abgerechnet werden (#1286): Die Informationen gehören zur
+    // Abrechnung (§ 6a Abs. 3 Satz 1), und kürzen lässt sich nur ein abgerechneter Anteil (§ 12 Abs. 1 Satz 3). Nutzer der
+    // Anlage ist auch, wer in einer selbstgenutzten Wohnung geführt wird oder eine Pauschale zahlt.
+    const infoUsers = info ? info.users.filter((u) => billed.includes(u.tenancyId)) : []
+    const infoMissing = info ? info.missing.filter((x) => infoCut.some((id) => missingFor(id).includes(x))) : []
     // Mieter im ersten Jahr, für die der Hinweis zu den Angaben „bis zu“ nennt (Runde 2, R2-N-K4): Ihr Betrag steht dort
     // und nicht ein zweites Mal bei der monatlichen Information.
     const firstYear = info && info.uncertain.includes('5') ? info.users.filter((u) => u.firstPeriod && !u.estimated).map((u) => u.tenancyId) : []
@@ -11890,13 +11900,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (!info) continue
     const cut = cutNow()
     const parts: string[] = []
-    if (info.missing.length > 0) {
+    if (infoMissing.length > 0) {
       const a = amountsFor(infoCut, cut)
       const all = infoCut.length === billed.length
-      parts.push(`${FINDING}Es fehlen: ${andList(info.missing.map((x) => ITEM_TEXT[x]))}${!all ? `, und zwar für ${andList(infoCut.map(nameOf))}` : ''}. ` +
+      parts.push(`${FINDING}Es fehlen: ${andList(infoMissing.map((x) => ITEM_TEXT[x]))}${!all ? `, und zwar für ${andList(infoCut.map(nameOf))}` : ''}. ` +
         `Fehlt eine dieser Angaben, darf ${all ? 'jeder Mieter' : 'der Mieter, dem sie fehlt,'} seinen Anteil${waterWord} um ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${cutList('hier', a.list, heatingOnCombinedLine(infoCut))}.${unknownText(a.unknown)} ${ONE_RIGHT}`)
     }
-    if (info.missing.includes('1a')) {
+    if (infoMissing.includes('1a')) {
       if (info.mixedGeneration) parts.push(`${FINDING}Ihre Anlage erzeugt die Wärme mit einem weiteren Erzeuger; den Anteil der Energieträger (Nr. 1 a) kennt Mietfuchs dann nicht. ${TODO}Legen Sie ihn der Abrechnung bei.`)
       else if (info.carriers.length > 1) parts.push(`${FINDING}In dieser Heizperiode heizten nacheinander Anlagen mit verschiedenen Energieträgern; ihren Anteil rechnet Mietfuchs aus den Kilowattstunden der Rechnungen, und die fehlen. ${TODO}Tragen Sie die Kilowattstunden bei den Lieferungen ein oder legen Sie den Anteil der Abrechnung bei.`)
       else if (info.district) parts.push(`${FINDING}Bei Fernwärme tragen Sie den Faktor der Treibhausgasemissionen und den Primärenergiefaktor laut Versorger ein; die jährliche Menge rechnet Mietfuchs aus den Kilowattstunden der Lieferungen.`)
@@ -11907,7 +11917,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Nr. 4 und 5, wo Mietfuchs sie nicht rechnet (Durchsicht von #243, R-W1): offen, bis der Vermieter bestätigt, dass
     // der Vergleich des Ablesedienstes beiliegt.
     // „jeder übrige Mieter“ neben einem nach § 9a geschätzten (Runde 2, R2-N-K7).
-    const anyEstimated = info.users.some((u) => u.estimated)
+    const anyEstimated = infoUsers.some((u) => u.estimated)
     const attach = `${TODO}Legt Ihr Ablesedienst einen solchen Vergleich bei, bestätigen Sie das mit seiner Quelle in der Karte „Angaben zur Abrechnung (§ 6a)“; sonst darf ${anyEstimated ? 'jeder übrige Mieter' : 'jeder Mieter'} um bis zu ${cut} % kürzen.`
     if (!info.comparisons && info.scope === 'full' && info.uncertain.includes('4')) {
       parts.push(`${FINDING}Die Vergleiche nach Nr. 4 und 5 erstellt Mietfuchs nur bei eigener Heizkostenabrechnung. ${attach}`)
@@ -11915,7 +11925,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       parts.push(`${info.heatExempt
         ? `${FINDING}Den Vergleich mit einem Durchschnittsnutzer (Nr. 4) rechnet Mietfuchs mit dem Wärmeverbrauch in kWh; für das Warmwasser allein kann es ihn nicht erstellen.`
         : `${FINDING}Heizkostenverteiler zählen Einheiten, keine Kilowattstunden; den Vergleich mit einem Durchschnittsnutzer (Nr. 4) kann Mietfuchs deshalb nicht rechnen.`} ${attach}`)
-    } else if (info.missing.includes('4')) {
+    } else if (infoMissing.includes('4')) {
       // #690 Punkt 7: Ohne Werte eines Ablesedienstes hat der Vermieter dessen Vergleichsdaten nicht; der Weg steht in
       // der Hilfe am Feld. Mit Werten eines Ablesedienstes bleibt der Satz wortgleich.
       const byService = group.some((r) => selfPlans.get(r.plantId)?.capture === 'serviceValues')
@@ -11923,19 +11933,19 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         ? `${FINDING}Für den Vergleich mit einem Durchschnittsnutzer (Nr. 4) tragen Sie einen Vergleichswert in kWh je m² Wohnfläche mit seiner Quelle ein${byService ? ', etwa aus den Vergleichsdaten Ihres Ablesedienstes.' : '. Rechnen Sie ohne Ablesedienst ab, nennt die Hilfe am Feld in der Karte „Angaben zur Abrechnung (§ 6a)“ einen Weg.'} ${REASON}Ein Durchschnitt aus Ihrem eigenen Haus ist kein zulässiger Vergleich: Gemeint sind nach der Begründung der Verordnung anonymisierte Verbraucher aus den Beständen der Ablesedienste (BR-Drs. 643/21, S. 19 und 21).`
         : `${TODO}Für eine Wohnung ohne Wohnfläche lässt sich der Vergleichswert (Nr. 4) nicht umrechnen; tragen Sie die Wohnfläche in den Stammdaten ein.`)
     }
-    if (info.comparisons && info.missing.includes('5')) {
-      const unknownPrev = info.users.filter((u) => u.prevUnknown && u.missing.includes('5'))
+    if (info.comparisons && infoMissing.includes('5')) {
+      const unknownPrev = infoUsers.filter((u) => u.prevUnknown && u.missing.includes('5'))
       // Bei Werten des Ablesedienstes deckt die Bestätigung des beigelegten Vergleichs auch Nr. 5 (Runde 2, R2-N-W1).
       const sp5 = group.some((r) => selfPlans.get(r.plantId)?.capture === 'serviceValues')
       if (unknownPrev.length > 0) {
         parts.push(`${FINDING}Den Verbrauch von ${andList(unknownPrev.map((u) => nameOf(u.tenancyId)))} im vorhergehenden Abrechnungszeitraum kennt Mietfuchs nicht, weil er dort nicht vollständig oder anders erfasst ist. ${TODO}Legen Sie den Vergleich nach Nr. 5 der Abrechnung bei${sp5 ? ' und bestätigen Sie das mit seiner Quelle in der Karte „Angaben zur Abrechnung (§ 6a)“' : ''}.`)
       }
-      if (info.users.some((u) => !u.firstPeriod && !u.prevUnknown && u.missing.includes('5')) && (info.climate.factor === null || info.climate.factorPrev === null)) {
+      if (infoUsers.some((u) => !u.firstPeriod && !u.prevUnknown && u.missing.includes('5')) && (info.climate.factor === null || info.climate.factorPrev === null)) {
         parts.push(`${FINDING}Für den witterungsbereinigten Vergleich (Nr. 5) tragen Sie die Klimafaktoren dieser und der vorigen Heizperiode mit ihrer Quelle ein, etwa die Klimafaktoren des Deutschen Wetterdienstes zu Ihrer Postleitzahl.`)
       }
     }
     // § 9a (Durchsicht von #243, R-W5): Für einen Mieter mit geschätztem Verbrauch gehören die Vergleiche nicht dazu.
-    const estimated = info.users.filter((u) => u.estimated)
+    const estimated = infoUsers.filter((u) => u.estimated)
     if (estimated.length > 0) {
       parts.push(`${FINDING}Der Verbrauch von ${andList(estimated.map((u) => nameOf(u.tenancyId)))} ist nach § 9a HeizkostenV geschätzt. Abrechnungen in den Fällen des § 9a nimmt die Begründung der Verordnung von § 6a Abs. 3 aus: „Nicht darunter fallen also die Fälle des § 9a und Fälle, in denen eine Ausnahme gemäß § 11 greift“; für sie gelten mindestens die Angaben nach Abs. 5, also Nr. 2 und 3 (BR-Drs. 643/21, S. 19 und 22). ` +
         `Mietfuchs verlangt sie für ${estimated.length === 1 ? 'dieses Mietverhältnis' : 'diese Mietverhältnisse'} deshalb nur in diesem Umfang und nennt dafür keine Kürzung wegen der Nr. 1, 4 und 5; den Vergleich druckt es mit dem geschätzten Wert gekennzeichnet. Dass das je Mieter gilt und nicht für die ganze Abrechnung, ist eine Auslegung von Mietfuchs; der Wortlaut der Verordnung nennt § 9a nicht ausdrücklich.`)
@@ -11947,7 +11957,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       parts.push(`${info.scope === 'minimal' ? `${FINDING}Beruht die Abrechnung nicht auf dem Verbrauch, gehören zu ihr mindestens die Kontaktinformationen, die Mietfuchs druckt, und beim Verbrauchervertrag die Information zur Streitbeilegung (§ 6a Abs. 5 HeizkostenV). ` : ''}` +
         `${TODO}Ist Ihr Mietvertrag ein Verbrauchervertrag (§ 310 Abs. 3 BGB: Sie vermieten als Unternehmer im Sinne des § 14 BGB, und der Mieter ist Verbraucher im Sinne des § 13 BGB), gehört die Information zur Streitbeilegung dazu; geben Sie an, ob das zutrifft. ${FINDING}Fehlt sie, bis zu ${cut} %.`)
     }
-    const firsts = info.users.filter((u) => u.firstPeriod && !u.estimated)
+    const firsts = infoUsers.filter((u) => u.firstPeriod && !u.estimated)
     if (info.uncertain.includes('5') && firsts.length > 0) {
       // Wer schon oben einen Betrag hat, bekommt hier keinen zweiten: dasselbe Kürzungsrecht (Runde 2, R2-N-K4).
       const a = amountsFor(firsts.map((u) => u.tenancyId).filter((id) => !infoCut.includes(id)), cut)
@@ -12006,7 +12016,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const item = items.find((c) => c.id === itemId)
     if (!item) continue
     const own = plants.find((p) => p.id === item.heatingPlantId)?.name ?? ''
-    const named = (unitIds: string[]) => unitIds.map((id) => unitById.get(id)?.name ?? id).join(', ')
+    const named = (unitIds: string[]) => unitIds.map((id) => unitById.get(id)?.name ?? DELETED_UNIT).join(', ')
     // Recht I2 und Geld M5 der Durchsicht von #238: keine Norm für „je Anlage“, die Folge in Euro und der
     // Handgriff im Formular.
     const cut = law(co2CutMissing, { period: lawPeriod }, lawLog)
@@ -12317,7 +12327,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const c = items.find((x) => x.id === id)
       return noCutFor(c?.heatingPlantId, c?.heatingTarget, String(c?.period ?? period.key))
     })) continue
-    const names = andList(g.itemIds.map((id) => `„${items.find((c) => c.id === id)?.description ?? id}“`))
+    const names = andList(g.itemIds.map((id) => `„${items.find((c) => c.id === id)?.description ?? 'gelöschte Position'}“`))
     const pct = Math.round((g.consumptionCents * 1000) / g.totalCents) / 10
     const share = consumptionShare()
     if (g.onlyMetered) {
