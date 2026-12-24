@@ -214,10 +214,12 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
   const takenSettlements = new Set<string>()
   const allOpen = ctx.openSettlements
   const openSettlements = allOpen ? (tenancyId: string) => allOpen(tenancyId).filter((o) => !takenSettlements.has(o.key)) : undefined
-  // #1035 (Durchsicht S1): ebenso eine sonstige Forderung, je Mietverhältnis und Bestimmung.
-  const takenClaims = new Set<string>()
+  // #1035 (Durchsicht S1): ebenso eine sonstige Forderung, je Mietverhältnis und Bestimmung. Vom Offenen geht nur ab, was der
+  // Umsatz zahlt (Durchsicht zu PR #1229): Eine zweite Rate im selben Auszug trifft die Forderung sonst nicht.
+  const takenClaims = new Map<string, number>()
+  const leftOf = (open: number, taken: number): number => (open < 0 ? Math.min(0, open - taken) : Math.max(0, open - taken))
   const allClaims = ctx.openTenantClaims
-  const openTenantClaims = allClaims ? (tenancyId: string) => allClaims(tenancyId).filter((c) => !takenClaims.has(`${tenancyId}|${c.designation}`)) : undefined
+  const openTenantClaims = allClaims ? (tenancyId: string) => allClaims(tenancyId).map((c) => ({ ...c, openCents: leftOf(c.openCents, takenClaims.get(`${tenancyId}|${c.designation}`) ?? 0) })) : undefined
   // #693 (Durchsicht): `monthChangesNothing` rechnet gegen die gebuchten Zahlungen. Andere offene Umsätze desselben
   // Mietverhältnisses am selben oder einem früheren Tag können im selben Lauf gebucht werden. Ist ihr eigener Vorschlag
   // eine Mietzahlung ohne Monat und ohne Aufteilung, gehen sie als solche mit in die Rechnung (ein Kontoauszug über ein
@@ -271,8 +273,11 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
       decided.set(tx.id, suggestion)
       if (noSuggestion !== null) whyNone.set(tx.id, noSuggestion)
       if (settlementKey !== null) takenSettlements.add(settlementKey)
-      for (const sg of [suggestion, ...(suggestion?.parts ?? [])]) {
-        if (sg?.target.type === 'newPayment' && sg.target.kind === 'tenantClaim' && sg.target.designatedClaim && suggestion) takenClaims.add(`${'tenancyId' in sg && sg.tenancyId ? sg.tenancyId : suggestion.tenancyId}|${sg.target.designatedClaim}`)
+      for (const part of suggestion ? suggestion.parts ?? [{ amountCents: open, target: suggestion.target }] : []) {
+        if (suggestion && part.target.type === 'newPayment' && part.target.kind === 'tenantClaim' && part.target.designatedClaim) {
+          const key = `${('tenancyId' in part && part.tenancyId) || suggestion.tenancyId}|${part.target.designatedClaim}`
+          takenClaims.set(key, (takenClaims.get(key) ?? 0) + part.amountCents)
+        }
       }
       return { ...tx, openCents: open, links, suggestion, ...(suggestion === null && noSuggestion !== null ? { noSuggestion } : {}) }
     })

@@ -136,6 +136,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Sind die kalten Betriebskosten pauschal und rechnen Sie nur die Heizung getrennt ab, erinnert Mietfuchs nicht mehr an
   eine Betriebskostenabrechnung, die niemand bekommt, auch nicht beim Archivieren und in der Aufstellung zur Kaution
   ([#1239](https://github.com/speedone/mietfuchs/issues/1239)).
+- Schreiben zur Forderung und Zahlungserinnerung dazu: Der Verwendungszweck nennt jetzt die Forderung, etwa „Schlüssel:
+  Haustürschlüssel verloren vom 03.11.2026, EG links“ statt „Forderung, EG links“, im Text und im QR-Code gleich. Bei mehreren
+  stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung
+  vor, auch bei Raten, und nicht als Miete, wenn der Grund „Miete November 2026“ heißt; nie mehr, als offen ist. Miete und
+  Forderung in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht
+  ([#1220](https://github.com/speedone/mietfuchs/issues/1220)).
+- Ausstattung & Wartung, Reiter „Anstehend“: Erledigte eigene Termine stehen jetzt eingeklappt unter den offenen, etwa
+  „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappen Sie die erledigten auf,
+  kommen sie mit. Suche und Filter finden sie weiterhin
+  ([#1221](https://github.com/speedone/mietfuchs/issues/1221)).
 
 ## [0.28.0] – 2026-12-23
 
