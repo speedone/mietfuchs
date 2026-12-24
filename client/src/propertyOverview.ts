@@ -84,7 +84,7 @@ export function overviewRow(load: PropertyLoad, shared: OverviewShared): Overvie
   // als offen führt; ohne Abrechnung (nur Pauschalen) und im leeren Zeitraum gibt es keine Frist zu nennen.
   const items: UpcomingDeadline[] = [...(upcoming?.items ?? [])]
   const sendOpen = checks.some((c) => c.title === SENT_CHECK && c.level !== 'gruen')
-  if (!fresh && !sentAt && sendOpen && settlement.deadline && !items.some((i) => i.kind === 'settlement' && i.period === view.key)) {
+  if (!fresh && !sentAt && sendOpen && settlement.deadline && !items.some((i) => i.kind === 'settlement' && i.heating === undefined && i.period === view.key)) {
     items.push({ kind: 'settlement', id: `settlement:${view.key}`, date: settlement.deadline, period: view.key, label: view.label, closed: !!settlement.closed, ...(dispatch?.partly ? { missing: dispatch.missing.map((t) => t.tenantName) } : {}) })
   }
   const first = upcomingEntries({ today, until: upcoming?.until ?? today, items })

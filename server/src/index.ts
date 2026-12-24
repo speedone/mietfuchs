@@ -1391,13 +1391,13 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     // Den laufenden Zeitraum regelt der Kaufvertrag; das sagt die Rückfrage (`archiveQuestion`), nicht diese Liste.
     const rules = await rulesForProperty(db, propertyId)
     const ended = (key: PeriodKey) => periodOfKey(rules, key)?.to ?? day
-    const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date, ...(i.missing ? { missing: i.missing } : {}) }] : []))
+    const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && i.heating === undefined && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date, ...(i.missing ? { missing: i.missing } : {}) }] : []))
     // Getrennte Heizkostenabrechnungen, gemessen wie die Abrechnung des Objekts
     const scoped = narrowToProperty(stock, propertyId)
     const openHeating = unsentHeatingSettlements({
       rules, tenancies: scoped.tenancies as readonly Tenancy[], units: scoped.units as readonly Unit[], costItems: scoped.costItems as readonly CostItem[],
-      plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId), closed: stock.closedHeatingSettlements,
-    }, day).filter((h) => h.to <= asOf).map((h) => ({ ...h, heating: true }))
+      heatingPlants: stock.heatingPlants.filter((p) => p.propertyId === propertyId), closedHeating: stock.closedHeatingSettlements,
+    }, day).filter((h) => h.to <= asOf).map(({ item: i }) => ({ label: i.label, deadline: i.date, heating: true, ...(i.missing ? { missing: i.missing } : {}) }))
     // Offene Einwendungen (#1016) ohne Grenze am Übergang: Sie richten sich gegen eine Abrechnung des Veräußerers. Nicht aus
     // `upcoming`: Mit dem Fenster des Kalenders fehlen dort Einträge ohne Termin.
     const objections = ((await openObjectionsOf(db, propertyId, stock.units as readonly Unit[], stock.tenancies as readonly Tenancy[], property.state ?? null)) ?? [])
@@ -3212,6 +3212,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // getrennten Heizkostenabrechnung und ihre Berichtigungen (R4), je Anlage und Heizperiode.
     issuedInvoices: (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.kind !== 'D').flatMap((r) => { const period = parsePeriodKey(r.period); return period ? [{ tenancyId: r.tenancyId, period, plantId: r.plantId }] : [] }),
     heatingPlants: stock.heatingPlants.filter((p) => p.propertyId === propertyId),
+    closedHeating: stock.closedHeatingSettlements,
     // #1071: Verjährung der Forderungen, aus derselben Stelle wie das Mietkonto (gemerkt am Bestand)
     claims: onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId)).claims,
     // #1036: Raten der Vereinbarungen mit ihrem Stand heute; gerechnet nur, wenn das Objekt eine hat (das Mietkonto dafür

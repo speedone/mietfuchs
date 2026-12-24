@@ -75,24 +75,24 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
     case 'settlement':
       // E19 (#316): nur Gewerbe, Stellplatz oder Lager, keine gesetzliche Frist (BGH XII ZR 22/07).
       if (item.nonResidential) return {
-        title: `Abrechnung ${item.label} versenden (Anhalt)`,
+        title: `${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label} versenden (Anhalt)`,
         details: ['Abrechnung in angemessener Frist, in der Regel bis zwölf Monate nach Ende des Zeitraums, sofern Ihr Vertrag nichts anderes sagt (BGH XII ZR 22/07).'],
         personal: [],
       }
       return {
-        title: `Abrechnung ${item.label} versenden (Frist)`,
+        title: `${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label} versenden (Frist)`,
         details: ['Bis zu diesem Tag muss die Abrechnung den Mietern zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.'],
         personal: item.missing ? [`Noch nicht versendet an: ${item.missing.join(', ')}`] : [],
       }
     case 'objection':
       // #316 (Durchsicht S2): nur Gewerbe, Stellplatz oder Lager.
       if (item.nonResidential) return {
-        title: `Einwendungen der Mieter, Abrechnung ${item.label} (Anhalt)`,
+        title: `Einwendungen der Mieter, ${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label} (Anhalt)`,
         details: ['Die Einwendungsfrist für Wohnraum gilt hier nicht (§ 578 BGB); was Ihr Vertrag sagt, geht vor.'],
         personal: [],
       }
       return {
-        title: `Einwendungsfrist der Mieter endet etwa, Abrechnung ${item.label}`,
+        title: `Einwendungsfrist der Mieter endet etwa, ${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label}`,
         details: ['Gerechnet ab dem Versanddatum bis zum Monatsende (§ 556 Abs. 3 Satz 5 BGB). Geht die Abrechnung später zu, endet die Frist später.'],
         personal: item.tenants ? [`Mieter: ${item.tenants.join(', ')}`] : [],
       }

@@ -9,8 +9,9 @@ export const post = <T>(s: Server, url: string, body: unknown) => s.api<T>(url, 
 export const ok = async (res: Response, status = 200) => assert.equal(res.status, status, await res.clone().text())
 
 // Gasheizung vom Messdienst, Heizperiode Mai bis April, getrennt abgerechnet (wie api-abschluss.test.ts).
-export async function separatePlant(s: Server): Promise<HeatingPlant> {
-  const { plant } = await post<{ plant: HeatingPlant }>(s, '/api/heating-plants', { energy: 'gas', method: 'service' })
+// `over`: weitere Angaben zur Anlage, etwa Name und versorgte Wohnungen.
+export async function separatePlant(s: Server, over: object = {}): Promise<HeatingPlant> {
+  const { plant } = await post<{ plant: HeatingPlant }>(s, '/api/heating-plants', { energy: 'gas', method: 'service', ...over })
   const url = `/api/heating-plants/${plant.id}`
   const rules = { startMonth: 5, changes: [] }
   const { token } = await post<{ token: string }>(s, `${url}/period/preview`, { rules })
@@ -19,7 +20,7 @@ export async function separatePlant(s: Server): Promise<HeatingPlant> {
   const preview = await post<{ token: string; steps: { tenancyId: string; rows: { from: string }[] }[] }>(s, `${url}/separate/preview`, wanted)
   const steps = Object.fromEntries(preview.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, 2000]))]))
   await ok(await json(s, 'PUT', `${url}/separate`, { ...wanted, answers: { understood: true, steps, token: preview.token } }))
-  await post(s, '/api/costItems', { period: '2025-05', category: 'Heizung und Warmwasser', description: 'Messdienst', amountCents: 150000, key: 'area', heatingPlantId: plant.id, taxYear: 2026 })
+  await post(s, '/api/costItems', { period: '2025-05', category: 'Heizung und Warmwasser', description: 'Messdienst', amountCents: 150000, key: 'area', heatingPlantId: plant.id, taxYear: 2026, ...(plant.units ? { participantUnitIds: plant.units.map((u) => u.unitId) } : {}) })
   return plant
 }
 // Zwei Wohnungen: Adler (EG) wohnt weiter, Berger (OG) ist ausgezogen.

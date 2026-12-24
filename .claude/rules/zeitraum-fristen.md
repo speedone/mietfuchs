@@ -16,6 +16,7 @@ paths:
   - "server/src/bookingPlan.ts"
   - "server/src/prepaymentSuggestion.ts"
   - "server/src/upcomingDeadlines.ts"
+  - "server/src/settlementRecipients.ts"
   - "server/src/calendar.ts"
   - "client/src/period.tsx"
   - "client/src/periodForm.ts"
@@ -49,7 +50,7 @@ Hintergrund: `docs/entwicklung/zeitraum-fristen.md` (vor größeren Änderungen 
 - **Gemeindeweise Feiertage** zählen in `holidays.ts` und `deadlines.ts` nie, ohne Land dort nur bundesweite. Für den Rückstand (`rentDue.ts`) zählen sie mit, und ohne Land gilt der späteste Tag aller Länder: Beides darf ihn nur nach hinten schieben.
 - **Rückstand nie zu früh**: Ist ein Tag nicht `holidaysCheckedOn`, gilt `safeArrearsFrom`, nie früher als mit Feiertagen.
 - **Abrechnungsfrist** ohne § 193 BGB (früher ist sicher). Die Einwendungsfrist heißt „bis etwa“, für die Kaution nennt Mietfuchs keine Zahl von Monaten.
-- **Ob ein Mietverhältnis eine Abrechnung bekommt**, fragen Fristen und Kaution über `mayGetSettlementIn`, nie enger als die Berechnung.
+- **Ob ein Mietverhältnis eine Abrechnung bekommt**, fragen Fristen und Kaution über `settlementRecipients.ts`, nie enger als die Berechnung; nach dem Abschluss zählt der eingefrorene Stand.
 - **Mieterhöhung**: Ohne `rentKind` keine Erinnerung.
 
 ## Kalender
