@@ -106,21 +106,25 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action,
       })
     }
-    case 'objection':
+    case 'objection': {
+      // #1234: Auch die getrennte Heizkostenabrechnung hat ihre Einwendungsfrist; der Klick führt in sie.
+      const noun = item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'
+      const action: UpcomingAction = { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period, ...(item.heating ? { focus: { kind: 'heatingSettlement', id: item.heating } } : {}) }
       // #316 (Durchsicht S2): Nur Gewerbe, Stellplatz oder Lager: § 556 Abs. 3 BGB gilt nicht.
       if (item.nonResidential) return row('info', {
-        title: `Einwendungen der Mieter, Abrechnung ${item.label}`,
+        title: `Einwendungen der Mieter, ${noun} ${item.label}`,
         when: `Anhalt: ${date} (${dueText(item.date, today)})`,
         detail: `Versendet am ${fmtDate(item.sentAt)}${item.tenants ? ` an ${andList(item.tenants)}` : ''}. Die Einwendungsfrist für Wohnraum gilt hier nicht; § 578 BGB verweist für Gewerbe nicht auf sie. Was Ihr Vertrag zu Einwendungen sagt, geht vor; halten Sie die Belege bereit.`,
-        action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+        action,
       })
       return row('info', {
-        title: `Einwendungsfrist ${item.tenants ? `von ${andList(item.tenants)}` : 'der Mieter'}, Abrechnung ${item.label}`,
+        title: `Einwendungsfrist ${item.tenants ? `von ${andList(item.tenants)}` : 'der Mieter'}, ${noun} ${item.label}`,
         when: `bis etwa ${date} (${dueText(item.date, today)})`,
         detail: `Versendet am ${fmtDate(item.sentAt)}${item.tenants ? ` an ${andList(item.tenants)}` : ''}. Einwendungen gegen die Abrechnung müssen die Mieter bis zum Ablauf des zwölften Monats nach Zugang mitteilen; danach sind sie ausgeschlossen, wenn die Mieter die Verspätung zu vertreten haben (§ 556 Abs. 3 Satz 5 und 6 BGB). ` +
           'Den Zugang kennt Mietfuchs nicht: Gerechnet ist ab dem Versanddatum bis zum Monatsende. Geht die Abrechnung später zu oder fällt das Ende auf einen Sonnabend, Sonntag oder Feiertag, endet die Frist später.',
-        action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+        action,
       })
+    }
     case 'deposit':
       // Mietende am oder nach dem Übergang an einen Erwerber (#802): ob der Mieter vor der Eintragung auszog, kennt
       // Mietfuchs nicht (§ 566a BGB; BGH VIII ZR 219/06, Leitsatz a)
