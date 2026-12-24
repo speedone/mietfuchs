@@ -761,7 +761,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    nimmt sie mit, solange das Darlehen läuft, sonst fragt Mietfuchs. Sobald ein Darlehen eingetragen ist, folgt der **Geldfluss nach
    Raten, vor Einkommensteuer**: 22.800,00 € vor Finanzierung, 13.071,16 € Zinsen und 8.795,30 € Tilgung lassen 933,54 € übrig, die Raten sind
    zu 104 % gedeckt. Sondertilgungen gehen ab, Tilgungszuschuss und Ablösung werden nur genannt, der private Teil eines Darlehens steht
-   in einer eigenen Zeile. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens und nicht 0. Mit dem Häkchen
+   in einer eigenen Zeile. Hast du das Haus ein ganzes Jahr selbst bewohnt, zählen seine Raten nicht; war es nur ein Teil des Jahres,
+   zählen sie ganz, mit einem Hinweis. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens und nicht 0. Mit dem Häkchen
    „Jahre ohne Bankwert schätzen“ rechnet der Bericht solche Jahre aus den Konditionen; „Schätzung“ steht dann an jeder Zahl und an jeder
    Summe, die auch nur ein geschätztes Darlehen enthält, auf dem Blatt und in der CSV-Spalte `Herkunft`, dazu die geschätzte Restschuld am
    Ende der Zinsbindung. Ohne das Häkchen zählen nur Werte der Bank, und wo einer steht, gilt immer er. Kosten ohne Zahlungsdatum zählen im Jahr ihrer Abrechnung und

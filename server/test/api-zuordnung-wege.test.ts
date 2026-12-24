@@ -15,10 +15,11 @@
 //                                                                                                       nennt sie nach der Beschreibung
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { costItemMark } from '../../shared/costBulk.ts'
 import { cashRows } from '../../shared/cashFlow.ts'
 import type { PropertyReturn } from '../../shared/propertyReturn.ts'
-import type { CostItem, ItemFinancing, Loan, Property } from '../../shared/types.ts'
-import { type Server, withEnv } from '../testing/api.ts'
+import type { BookingPreview, CostItem, HeatingPlant, ItemFinancing, LineDecision, Loan, Property } from '../../shared/types.ts'
+import { assessmentOf, evaluate, RECHNUNGEN, type Server, withEnv, withOllama } from '../testing/api.ts'
 import { newest, revert } from '../testing/revert.ts'
 
 const NOW = { NKA_TEST_TODAY: '2027-02-05' }
@@ -44,8 +45,8 @@ async function setup(s: Server) {
     assert.deepEqual(items.map((c) => saved.get(c.id) ?? 'verloren'), Array.from({ length: count }, () => loan.id), text)
     return items
   }
-  const period = async (startMonth: number) => {
-    const rules = { startMonth, changes: [] }
+  const period = async (startMonth: number, changes: string[] = []) => {
+    const rules = { startMonth, changes }
     const { token } = await send<{ token: string }>(s, 'POST', `/api/properties/${property.id}/period/preview`, { rules })
     return fetch(`${s.base}/api/properties/${property.id}/period`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rules, answers: { groups: {}, overrides: {}, taxYears: {}, token, understood: true } }) })
   }
@@ -108,4 +109,80 @@ test('Wechsel des Abrechnungszeitraums: zusammengelegte und neu geteilte Teile b
     assert.equal((await period(1)).status, 200)
     await assigned('Lastschrift', 2)
   })
+})
+
+// Ein stehen bleibender Teil je Jahr nimmt den wegfallenden seines Jahres auf: Beide bekommen die Zuordnung, nicht nur der erste
+test('Zusammenlegen auf mehrere stehende Teile: Jeder bekommt die Zuordnung der Rechnung', async () => {
+  await withEnv(NOW, async (s) => {
+    const { item, named, period, assigned } = await setup(s)
+    const short = await period(1, ['2024-05', '2025-01', '2025-05', '2026-01'])
+    assert.equal(short.status, 200, await short.text())
+    const c = await item('Lastschrift', { year: undefined, period: '2024-01' })
+    await send(s, 'PUT', `/api/costItems/${c.id}/split`, { ...SPAN, serviceFrom: '2024-01-01', serviceTo: '2025-12-31' })
+    const parts = await assigned('Lastschrift', 4)
+    const standing = parts.filter((x) => x.period.endsWith('-01'))
+    assert.equal(standing.length, 2)
+    for (const x of standing) await send(s, 'DELETE', `/api/costItems/${x.id}/financing`)
+    const long = await period(1)
+    assert.equal(long.status, 200, await long.text())
+    await assigned('Lastschrift', 2)
+    assert.deepEqual((await named('Lastschrift')).map((x) => x.id).sort(), standing.map((x) => x.id).sort(), 'die stehenden Teile bleiben')
+  })
+})
+
+test('Teile verschieden zugeordnet, Wechsel mit gleicher Zahl der Teile: abgelehnt, weil Beträge die Zuordnung wechseln würden', async () => {
+  await withEnv(NOW, async (s) => {
+    const { other, item, assign, assigned, named, period, decisions } = await setup(s)
+    const c = await item('Lastschrift')
+    await send(s, 'PUT', `/api/costItems/${c.id}/split`, { ...SPAN, serviceFrom: '2025-11-01', serviceTo: '2026-08-31' })
+    const [first] = await assigned('Lastschrift', 2)
+    if (!first) return
+    const state = async () => ({ parts: (await named('Lastschrift')).map((x) => [x.id, x.period, x.amountCents]), saved: [...await decisions()].sort() })
+    await assign(first.id, other.id)
+    const before = await state()
+    const refused = await period(7)
+    assert.equal(refused.status, 409)
+    assert.match(await refused.text(), /verschieden zugeordnet.*Gespeichert wurde nichts/)
+    assert.deepEqual(await state(), before)
+    // Ändert der Wechsel an den Teilen nichts, stört der Widerspruch nicht
+    const later = await period(1, ['2027-05'])
+    assert.equal(later.status, 200, await later.text())
+    assert.deepEqual(await state(), before)
+    // Ohne Widerspruch geht derselbe Wechsel
+    await assign(first.id)
+    const done = await period(7)
+    assert.equal(done.status, 200, await done.text())
+    await assigned('Lastschrift', 2)
+  })
+})
+
+test('Mehrfachbearbeitung und Wechsel der Heizperiode behalten die Zuordnung', async () => {
+  await withEnv(NOW, async (s) => {
+    const { property, item, assigned } = await setup(s)
+    const picked = [await item('Gemeinsam 1', { category: 'Grundsteuer' }), await item('Gemeinsam 2', { category: 'Grundsteuer' })]
+    const changed = await send<CostItem[]>(s, 'PUT', '/api/cost-items/bulk', { items: picked.map((c) => ({ id: c.id, mark: costItemMark(c) })), change: { key: 'units' } })
+    assert.deepEqual(changed.map((c) => c.key), ['units', 'units'])
+    await assigned('Gemeinsam', 2)
+
+    const { plant } = await send<{ plant: HeatingPlant }>(s, 'POST', '/api/heating-plants', { energy: 'gas', method: 'manual', propertyId: property.id })
+    const heating = await item('Wärme', { category: 'Heizung und Warmwasser', heatingPlantId: plant.id })
+    const rules = { startMonth: 5, changes: [] }
+    const { token } = await send<{ token: string }>(s, 'POST', `/api/heating-plants/${plant.id}/period/preview`, { rules })
+    await send(s, 'PUT', `/api/heating-plants/${plant.id}/period`, { rules, answers: { understood: true, token } })
+    const [moved] = await assigned('Wärme', 1)
+    assert.deepEqual([moved?.id, moved?.period], [heating.id, '2025-05'], 'die Position ist umgezogen')
+  })
+})
+
+test('Beleg an eine vorhandene Position gebucht: Die Zuordnung bleibt', async () => {
+  await withOllama(async (s) => {
+    const { item, assigned } = await setup(s)
+    const c = await item('Wasser 2026', { category: 'Wasser/Abwasser' })
+    const a = assessmentOf(await evaluate(s, 'WASSER'))
+    const decisions: LineDecision[] = [{ idx: 0, action: 'link', costItemId: c.id }, { idx: 1, action: 'link', costItemId: c.id }]
+    const { token } = await send<BookingPreview>(s, 'POST', `/api/assessments/${a.id}/plan`, { decisions })
+    await send(s, 'POST', `/api/assessments/${a.id}/book`, { decisions, token })
+    const [booked] = await assigned('Wasser 2026', 1)
+    assert.deepEqual([booked?.id, booked?.amountCents, booked?.invoiceFile], [c.id, 150_000, a.file], 'gebucht')
+  }, { invoices: RECHNUNGEN })
 })

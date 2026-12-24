@@ -14,7 +14,7 @@ import { isNotAllocable, looksLikeFinancing, RESERVE_CONTRIBUTION_CATEGORY, RESE
 import { allowsPaidOn } from '../../shared/paidOn.ts'
 import { vatMonthOf } from '../../shared/monthRate.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
-import { rentedWithin } from '../../shared/unitUsage.ts'
+import { rentedWithin, usageAt, usageChangesOf } from '../../shared/unitUsage.ts'
 import { compareText } from './apportion.ts'
 import { caretakerOffsetsAsOf, caretakerOffsetsForTax } from './caretaker.ts'
 import { loanEstimatesOf, loanFlowsOf, openPayoffsOf, loanYearsWithAmounts } from './loanFlow.ts'
@@ -54,7 +54,8 @@ function taxableShare(snapshot: Pick<Snapshot, 'units' | 'tenancies'>, year: num
 
 export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisions }: CashFlowInput): CashFlow {
   const thisYear = Number(today.slice(0, 4))
-  const units = new Set(source.units.filter((u) => u.propertyId === propertyId).map((u) => u.id))
+  const homeUnits = source.units.filter((u) => u.propertyId === propertyId)
+  const units = new Set(homeUnits.map((u) => u.id))
   const tenancies = new Set(source.tenancies.filter((t) => units.has(t.unitId)).map((t) => t.id))
   const costItems = source.costItems.filter((c) => c.propertyId === propertyId)
   const byId = new Map(costItems.map((c) => [c.id, c]))
@@ -91,6 +92,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     const openPayoffs = openPayoffsOf(loans, propertyId, year)
     // Im Jahr ganz selbst bewohnt: Die Raten sind privat, der Bericht nennt es (Rundung der Fläche auf zwei Stellen)
     const ownHome = report.totalAreaM2 > 0 && report.selfUsedAreaM2 >= report.totalAreaM2 - 0.005
+    const ownPart = !ownHome && flows.some((f) => hasAmounts(f) || (f.estimate !== undefined && !('reason' in f.estimate))) && ownHomeWithin(homeUnits, year)
 
     // Einnahmen: die Zahlungen des Mietkontos nach Datum, dieselben wie `paidCents`
     const snapshot = snapshotFor(source, propertyId, calendarYearPeriod(year))
@@ -176,7 +178,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     const depositCents = cents([...ledger, ...claims].filter((p) => 'id' in p && fromDeposit.has(p.id)))
     const caretakerCents = cents(ledger.filter((p) => p.caretakerOffset === true))
     years.push({
-      year, ok: true, lines, financing, undated, ...(decided.length > 0 ? { decided } : {}), ...(financingCosts !== null ? { financingCosts } : {}), ...(flows.length === 0 ? {} : ownHome ? { ownHome: true as const } : { loans: flows }), ...(openPayoffs.length > 0 && !ownHome ? { openPayoffs } : {}), ...(early.length > 0 ? { beforePurchase: early } : {}),
+      year, ok: true, lines, financing, undated, ...(decided.length > 0 ? { decided } : {}), ...(financingCosts !== null ? { financingCosts } : {}), ...(flows.length === 0 ? {} : ownHome ? { ownHome: true as const } : { loans: flows }), ...(ownPart ? { ownPart: true as const } : {}), ...(openPayoffs.length > 0 && !ownHome ? { openPayoffs } : {}), ...(early.length > 0 ? { beforePurchase: early } : {}),
       ...(year === thisYear ? { running: true as const } : {}),
       ...(before ? {} : nothing && report.income.sollCents > 0 ? { gap: 'noPayments' as const } : report.income.tenanciesWithoutPayment > 0 ? { withoutPayment: report.income.tenanciesWithoutPayment } : {}),
       ...(depositCents !== 0 ? { fromDepositCents: depositCents } : {}), ...(caretakerCents !== 0 ? { caretakerCents } : {}), ...(afterSaleCents !== 0 ? { afterSaleCents } : {}),
@@ -184,6 +186,14 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     })
   }
   return { years: shownYears(years, source.properties?.find((p) => p.id === propertyId)?.archivedOn ?? null, bought), ownCosts }
+}
+
+// Ob an einem Tag des Jahres jede Wohnung selbst bewohnt war; anders wird es nur am Jahresbeginn oder mit einem Wechsel. Wie bei
+// `ownHome` zählen nur Einheiten mit Fläche.
+function ownHomeWithin(units: CashFlowInput['source']['units'], year: number): boolean {
+  const homes = units.filter((u) => u.areaM2 > 0)
+  const days = [`${year}-01-01`, ...homes.flatMap((u) => usageChangesOf(u).map((c) => c.from)).filter((d) => d.startsWith(`${year}-`))]
+  return homes.length > 0 && days.some((day) => homes.every((u) => usageAt(u, day) === 'eigen'))
 }
 
 function lineOf(item: TaxExpenseItem, before: boolean, decision: ItemFinancing | undefined): 'withdrawal' | 'costsBeforePurchase' | 'financing' | 'loanInterest' | 'loanOther' | null {

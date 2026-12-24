@@ -697,3 +697,20 @@ test('Zufall: kein Geld verschwindet, keins zählt doppelt; Eigennutzung mit unt
   }
   assert.ok(n > 60 && un > 12 && priv > 3, JSON.stringify({ n, un, priv }))
 })
+
+test('Haus nur einen Teil des Jahres selbst bewohnt: Die Raten zählen ganz, ein Hinweis am Wechseljahr sagt es', () => {
+  const home = { id: 'A', propertyId: P, name: 'EG', areaM2: 100, participates: false, selfUsed: true, usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] }
+  const L = loan({ id: 'L', years: [2023, 2024, 2025, 2026].map((y) => year(1_000_000, 500_000, y)) })
+  const c = (units: unknown[], loans = [L]): Case => ({ items: [REPAIR], loans, extra: { units } as never, payments: [{ date: '2025-08-01', cents: 1_000_000 }, { date: '2026-02-01', cents: 1_000_000 }], today: '2027-02-01' })
+  const hinted = (x: Case) => rowsOf(x).filter((r) => /Einen Teil des Jahres ganz selbst bewohnt.*das ganze Jahr/.test(r.notes.join(' '))).map((r) => r.year)
+  assert.equal(rowAt(c([home])).after?.interestCents, 1_000_000)
+  assert.deepEqual(hinted(c([home])), [2025])
+  assert.deepEqual(hinted(c([{ ...home, selfUsed: false, participates: true, usageChanges: [{ from: '2026-04-01', usage: 'eigen' }] }])), [2026])
+  assert.deepEqual(hinted(c([home], [])), [], 'ohne Raten')
+  // Geschätzte Raten zählen nur mit dem Häkchen, der Hinweis ebenso
+  const guess = loan({ id: 'L', terms: [{ validFrom: null, rateMilli: 3_800, paymentCents: 145_000, repaymentKind: 'annuity', fixedUntil: null }] })
+  const said = (estimates: boolean) => cashRows([{ name: 'Haus', years: run(c([home], [guess])).data.cash }], false, estimates).filter((r) => r.notes.some((n) => n.startsWith('Einen Teil des Jahres'))).map((r) => r.year)
+  assert.deepEqual([said(true), said(false)], [[2025], []])
+  assert.deepEqual(hinted(c([home, { id: 'B', propertyId: P, name: 'OG', areaM2: 50, participates: true }])), [], 'eine Wohnung war immer vermietet')
+  assert.deepEqual(hinted(c([{ ...home, usageChanges: [{ from: '2025-01-01', usage: 'vermietet' }] }])), [], 'Wechsel zum Jahresbeginn')
+})

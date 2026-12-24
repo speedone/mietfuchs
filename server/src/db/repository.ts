@@ -4618,10 +4618,11 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
   const exact = parts.map((p) => take(unused.find((m) => m.period === p.period)))
   const chosen = exact.map((m) => m ?? take(unused[0]))
   // Die Zuordnung zur Finanzierung (#1148): Neue und zusammengelegte Teile bekommen die der Rechnung. Widersprechen sich die
-  // Teile, entscheidet das der Vermieter, statt dass eine still verloren geht.
+  // Teile, entscheidet das der Vermieter: Sonst ginge eine still verloren, oder, bei gleicher Zahl der Teile, ein Betrag wechselte
+  // still die Zuordnung, denn sie hängt an der Kennung. Bleibt jeder Teil, wie er ist, stört der Widerspruch nicht.
   const financing = await financingOf(tx, [...members, ...heirs].map((m) => m.id))
-  if (financing === 'conflict' && (unused.length > 0 || chosen.includes(undefined))) {
-    throw new PeriodConflict(`Die Teile von „${first.description}“ sind der Finanzierung verschieden zugeordnet und würden zusammengelegt oder neu geteilt. Ordnen Sie sie zuerst gleich zu, an der Kostenposition unter „Finanzierung“. Gespeichert wurde nichts.`)
+  if (financing === 'conflict' && (unused.length > 0 || parts.some((p, i) => p.period !== chosen[i]?.period || p.amountCents !== chosen[i]?.amountCents))) {
+    throw new PeriodConflict(`Die Teile von „${first.description}“ sind der Finanzierung verschieden zugeordnet, und der Wechsel würde sie neu aufteilen oder zusammenlegen. Ordnen Sie sie zuerst gleich zu, an der Kostenposition unter „Finanzierung“. Gespeichert wurde nichts.`)
   }
   const written: string[] = []
   for (const [i, part] of parts.entries()) {

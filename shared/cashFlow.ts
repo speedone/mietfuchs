@@ -78,6 +78,8 @@ export type CashFlowYear =
     openPayoffs?: (OpenPayoff & { loanId: string; label: string })[]
     // Das ganze Jahr selbst bewohnt: Darlehen gibt es, ihre Raten sind privat und zählen nicht
     ownHome?: true
+    // Nur einen Teil des Jahres ganz selbst bewohnt: Die Raten zählen trotzdem ganz, der Bericht sagt es
+    ownPart?: true
     undated: CashItem[]
     // Vor dem Übergang beim Kauf bezahlt: zählt nicht, je Position genannt
     beforePurchase?: CashItem[]
@@ -140,6 +142,8 @@ function notesOf(counted: readonly { name: string; y: Known }[], several: boolea
     ...note((y) => y.withoutPayment ?? 0, (n) => `Für ${n} ${plural(n, 'Mietverhältnis', 'Mietverhältnisse')} ist keine Zahlung erfasst, die Einnahmen sind vermutlich zu niedrig.`),
     ...note((y) => (y.rentElsewhere ? 1 : 0), () => 'Mieten aus einem anderen Programm fehlen.'),
     ...note((y) => (y.ownHome ? 1 : 0), () => 'Ganz selbst bewohnt: Die Raten der Darlehen sind privat und zählen nicht.'),
+    // Nur wenn Raten zählen, von der Bank oder geschätzt
+    ...note((y) => (y.ownPart && (y.loans ?? []).some(hasAmounts) ? 1 : 0), () => 'Einen Teil des Jahres ganz selbst bewohnt: Die Raten der Darlehen zählen trotzdem für das ganze Jahr.'),
     ...note((y) => y.fromDepositCents ?? 0, (c) => `Davon ${euroText(c)} aus einbehaltener Kaution.`),
     ...note((y) => y.caretakerCents ?? 0, (c) => `Davon ${euroText(c)} mit Hauswartvergütung verrechnet, ohne Zahlungseingang.`),
     ...note((y) => y.afterSaleCents ?? 0, (c) => `Nach dem Übergang beim Verkauf bezahlt und mitgezählt: ${euroText(c)}.`),
