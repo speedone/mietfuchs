@@ -258,6 +258,30 @@ test('Kopplung: Zurücksetzen über die Datei entfernt alle Geräte', async () =
   }
 })
 
+test('Zugänge für andere Programme: Zurücksetzen löscht sie, ein neues Passwort nicht', async () => {
+  const { s, cookie } = await serverWithPassword()
+  try {
+    const created = await fetch(`${s.base}/api/access-keys`, post({ name: 'Tabelle', kind: 'program', permissions: ['read'], properties: 'all', expiresOn: null }, { cookie }))
+    assert.equal(created.status, 201, await created.clone().text())
+    const { key } = await jsonOf<{ key: string }>(created)
+    const read = async () => (await fetch(`${s.base}/api/v1/properties`, { headers: { authorization: `Bearer ${key}` } })).status
+    assert.equal(await read(), 200)
+    const changed = await fetch(`${s.base}/api/auth/password`, { ...post({ current: TEST_PASSWORD, password: 'ein anderes langes Passwort' }, { cookie }), method: 'PUT' })
+    assert.equal(changed.status, 200, await changed.text())
+    assert.equal(await read(), 200)
+
+    fs.writeFileSync(path.join(s.dataDir, 'passwort-zuruecksetzen'), '')
+    assert.equal((await jsonOf<{ mode: string }>(await fetch(`${s.base}/api/auth`))).mode, 'setup')
+    assert.equal(fs.existsSync(path.join(s.dataDir, 'schnittstelle.json')), false)
+    const code = fs.readFileSync(path.join(s.dataDir, 'einrichtungscode.txt'), 'utf8').trim()
+    assert.equal((await fetch(`${s.base}/api/auth/setup`, post({ code, password: TEST_PASSWORD }))).status, 200)
+    assert.equal(await read(), 401)
+    assert.match(s.output(), /Zugänge für andere Programme sind gelöscht/)
+  } finally {
+    s.stop()
+  }
+})
+
 test('Kopplung: Ausschalten der Anmeldung entfernt alle Geräte', async () => {
   const { s, cookie } = await serverWithPassword()
   try {

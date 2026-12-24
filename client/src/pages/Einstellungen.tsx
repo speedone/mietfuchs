@@ -25,6 +25,7 @@ import { installationVatFields } from '../../../shared/letter.ts'
 import LetterDesignCard from '../components/LetterDesignCard'
 import NetworkCard from '../components/NetworkCard'
 import AccessCard from '../components/AccessCard'
+import AccessKeysCard from '../components/AccessKeysCard'
 import { CalendarFeedCard } from '../components/CalendarCards'
 import { networkBridge } from '../desktopNetwork'
 import { remoteBridge } from '../desktopRemote'
@@ -446,6 +447,9 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
 
       {/* Die Anmeldung (#528): nur, wenn Mietfuchs im Netz erreichbar ist, ein Passwort hat oder im Übergang steht */}
       <AccessCard jump={jumpAt('access')} alone={!network && !remote} />
+
+      {/* Zugänge für andere Programme (#1244), nach der Anmeldung: Beides sagt, wer an die Daten kommt */}
+      <AccessKeysCard />
       </TabPanel>
 
       <TabPanel idPrefix="einstellungen" id="ueber" value={tab}>
