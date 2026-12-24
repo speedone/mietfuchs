@@ -20,7 +20,7 @@ import { plantRules, servesUnit, settledSeparately } from '../../../shared/heati
 import { handOverProblem } from '../../../shared/archive.ts'
 import { depositDelta, depositProblem } from '../../../shared/deposit.ts'
 import { itemReaches, settlesHeating } from '../../../shared/heatingModel.ts'
-import { getsObjectSettlement, getsPlantSettlement } from '../settlementRecipients.ts'
+import { getsObjectSettlement, getsPlantSettlement, lastHeatingDay } from '../settlementRecipients.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -327,7 +327,8 @@ export async function depositStatements(db: Executor, propertyId: string, today:
     const unit = { id: t.unitId, parentUnitId: t.parentUnitId, ...(noHeat.has(t.unitId) ? { noConnection: ['waerme' as const] } : {}) }
     let last: DepositStatementInfo['last'] = null
     const pending: string[] = []
-    for (const p of periodsBetween(rules, t.start, to)) {
+    // Nach dem Auszug auch der Zeitraum, in dem die Heizperiode des Auszugs endet (#1241)
+    for (const p of periodsBetween(rules, t.start, t.end === null ? to : lastHeatingDay(t.end, { rules, plants }))) {
       const frozen = closed.find((c) => c.period === p.key)
       if (!frozen) {
         const whole = full.get(t.id)

@@ -287,7 +287,8 @@ von der Route (NKA_TEST_TODAY wirkt).
   Frage „kann das Mietverhältnis eine Abrechnung bekommen“, `allocationModel` macht aus „Mieter heizt selbst“ eine
   Abrechnung. Die Berechnung lässt eine leere Abrechnung entfallen (`notSettled`); deshalb verlangt `mayGetSettlementIn` im
   Restfall einen Anlass je Zeitraum (`hasHeatingCost`, Vorauszahlung über 0), nie enger als die Berechnung. Wird nur die
-  Heizung abgerechnet und das getrennt, gilt dasselbe (`getsObjectSettlement`, #1239). Die Aufstellung
+  Heizung abgerechnet und das getrennt, gilt dasselbe (`getsObjectSettlement`, #1239). Wer im Zeitraum nicht mehr
+  wohnt, zählt mit, wenn hier eine Heizperiode endet, in der er noch wohnte (`heatingOnly`, #1241). Die Aufstellung
   zur Kaution (`depositStatements`) und `upcomingDeadlines` benutzen es; die Matrix steht in calc-mietmodell.test.ts.
 - **Einwendungsfrist** (`objectionDeadline` in shared/period.ts): `bgb.objection-months` (§ 556 Abs. 3 Satz 5,
   `checked`) ab dem Versanddatum, Ende am Monatsletzten (`practice.objection-end-of-month`, so LG Frankfurt (Oder) 16 S 47/12, strittig,

@@ -149,6 +149,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Sind die kalten Betriebskosten pauschal und rechnen Sie nur die Heizung getrennt ab, erinnert Mietfuchs nicht mehr an
   eine Betriebskostenabrechnung, die niemand bekommt, auch nicht beim Archivieren und in der Aufstellung zur Kaution
   ([#1239](https://github.com/speedone/mietfuchs/issues/1239)).
+- Bekommt für ein Jahr nur noch ein ausgezogener Mieter seine Heizkosten abgerechnet, nennen „Demnächst fällig“, der
+  Kalender, das Archivieren und die Aufstellung zur Kaution jetzt auch diese Frist
+  ([#1241](https://github.com/speedone/mietfuchs/issues/1241)).
 - Schreiben zur Forderung und Zahlungserinnerung dazu: Der Verwendungszweck nennt jetzt die Forderung, etwa „Schlüssel:
   Haustürschlüssel verloren vom 03.11.2026, EG links“ statt „Forderung, EG links“, im Text und im QR-Code gleich. Bei mehreren
   stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung

@@ -6,7 +6,7 @@ import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { allocationModel, hasHeatingCost, itemReaches, mayGetSettlementIn } from '../../shared/heatingModel.ts'
 import { hasOwnRhythm, heatingPeriodsEndingIn, plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { shiftMonths } from '../../shared/law/register.ts'
-import { periodMonths, periodOfKey } from '../../shared/period.ts'
+import { periodContaining, periodMonths, periodOfKey } from '../../shared/period.ts'
 import type { BillingPeriod, CostItem, HeatingPlant, PeriodRules, Tenancy, Unit } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 
@@ -60,6 +60,11 @@ function reaches(c: RecipientItem, t: RecipientTenancy, units: readonly Recipien
   return units.some((u) => (u.id === t.unitId || u.id === flat || u.parentUnitId === t.unitId) && itemReaches(item, u.id, t.id))
 }
 
+// Der letzte Tag, bis zu dem ein Zeitraum des Objekts noch Heizkosten dieses Mietverhältnisses enthalten kann: das Ende der
+// Heizperiode, in der es endet (#1241). Für die Aufstellung zur Kaution; ob es so ist, sagt `getsObjectSettlement`.
+export const lastHeatingDay = (end: string, { rules, plants }: Pick<RecipientStock, 'rules' | 'plants'>): string =>
+  plants.map((x) => periodContaining(plantRules(x, rules), end).to).reduce((a, b) => (compareText(b, a) > 0 ? b : a), end)
+
 // Die getrennte Heizkostenabrechnung der Anlage über die Heizperiode H: die Mieter der versorgten Wohnungen und wen eine
 // Position der Anlage trotzdem trifft, auch über den Teil einer Rechnung aus der Nachbarperiode.
 export function getsPlantSettlement(t: RecipientTenancy, plant: RecipientPlant, h: BillingPeriod, { units, costItems }: Pick<RecipientStock, 'units' | 'costItems'>): boolean {
@@ -85,7 +90,8 @@ export function getsObjectSettlement(t: RecipientTenancy, p: BillingPeriod, stoc
     return span !== null && livesIn(t, span) && (!reach || reaches(c, t, units))
   })
 
-  if (!livesIn(t, p)) return false
+  // Schon ausgezogen, aber noch in der Heizperiode, die hier endet: eine Abrechnung nur mit Heizkosten (`heatingOnly`, #1241)
+  if (!livesIn(t, p)) return getsHeatingSettlement(t) && heatingHere(true)
   if (!mayGetSettlementIn(t, p, heatingHere(false))) return false
   const unit = units.find((u) => u.id === t.unitId)
   if ((t.costModel ?? 'settlement') === 'settlement' || unit === undefined) return true
