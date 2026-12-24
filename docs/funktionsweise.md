@@ -797,7 +797,7 @@ Verbrauch: Gemessenes ziehst du über einen Zwischenzähler am Bezugszähler ab.
 Oben in der Seitenleiste, unter dem Logo, öffnet **„Suchen …“** das Suchfenster, ebenso **Strg+K** (am Mac **⌘K**) von
 überall und **„/“**, wenn kein Feld den Fokus hat (auf der Seite „Hilfe & Begriffe“ springt „/“ weiter in deren eigenes
 Suchfeld). Am Handy steht dafür eine Lupe im Kopf. Gefunden werden Mietverhältnisse, Wohnungen, Objekte,
-Kostenpositionen, Zahlungen, Zähler, Belege, Schäden (Gruppe „Meldungen“), Geräte (Gruppe „Ausstattung“) und
+Kostenpositionen, Zahlungen, Forderungen (auch nach ihrer Nummer), Zähler, Belege, Schäden (Gruppe „Meldungen“), Geräte (Gruppe „Ausstattung“) und
 Dokumente aller Objekte, dazu Seiten, Einstellungen,
 Anleitungen und Begriffe des Lexikons. Umlaute dürfen fehlen („mueller“ findet „Müller“), Beträge und Daten zählen mit
 („412“, „800 €“, „03.2025“); jedes Wort der Anfrage muss vorkommen. Eine Zahl trifft nur den Anfang einer Zahl: „800“

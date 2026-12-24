@@ -47,6 +47,11 @@ describe('Forderung anlegen (#900)', () => {
     // #1250: die Nummer, in Form gebracht
     expect(claimFormOf({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amountCents: 100, number: 'RE 12' }).number).toBe('RE 12')
     expect(claimBody({ ...f, number: ' RE  12 ' })).toMatchObject({ body: { number: 'RE 12' } })
+    // Beim Bearbeiten geht die Nummer nur mit, wenn sie geändert ist, dann mit der, die das Fenster kannte
+    const same = claimBody({ ...f, number: ' RE 12' }, 'RE 12')
+    expect('body' in same && ['number', 'previousNumber'].some((k) => k in same.body)).toBe(false)
+    expect(claimBody({ ...f, number: '' }, 'RE 12')).toMatchObject({ body: { number: null, previousNumber: 'RE 12' } })
+    expect(claimBody({ ...f, number: 'F-1' }, '')).toMatchObject({ body: { number: 'F-1', previousNumber: null } })
     expect(claimBody({ ...f, number: 'x'.repeat(41) })).toMatchObject({ problems: [{ field: 'number' }] })
     expect(f).toEqual({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amount: '7.000,50', reason: 'Wertminderung', damageId: '', taxable: false, note: '', number: '' })
   })

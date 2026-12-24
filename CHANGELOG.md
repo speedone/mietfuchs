@@ -11,7 +11,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Nummer für eine Forderung, freiwillig, etwa um sie in einem anderen Programm einzubuchen: Im Druckfenster und im Fenster der
   Forderung tragen Sie sie ein oder nehmen „Nächste Nummer“. Schreiben und Zahlungserinnerung nennen dieselbe Nummer, bei mehreren
   Forderungen jede in ihrer Zeile; hat genau eine eine Nummer, steht sie auch im Verwendungszweck und im QR-Code, und der
-  Kontoauszug erkennt die Forderung daran. Ist die Nummer schon vergeben, nennt Mietfuchs die andere Forderung. Liste, CSV-Datei
+  Kontoauszug erkennt die Forderung an dem Zweck, an der Nummer allein nur in der Form von „Nächste Nummer“ (`F-…`). Ist die Nummer schon vergeben, nennt Mietfuchs die andere Forderung. Liste, CSV-Datei
   (letzte Spalte), Akte und Unterlagen zeigen sie, in eigenen Texten steht `{Nummer}` dafür. Eine Rechnung mit Umsatzsteuer wird aus
   dem Schreiben nicht ([#1250](https://github.com/speedone/mietfuchs/issues/1250)).
 - Die Suche (Strg+K) findet auch Forderungen, nach Nummer, Grund, Mieter und Betrag

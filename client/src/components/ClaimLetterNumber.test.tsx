@@ -92,3 +92,19 @@ test('mehrere Forderungen: ein Feld je Forderung, jede Nummer in ihrer Zeile; ei
   expect((await within(dialog).findAllByText(/höchstens 40 Zeichen/)).length).toBeGreaterThan(0)
   expect(puts).toEqual([])
 })
+
+test('„Nächste Nummer“ ersetzt eine gespeicherte erst nach Rückfrage, eine nur getippte sofort', async () => {
+  const dialog = await open([claim('a', { number: 'RE 7' })])
+  const field = () => within(dialog).getByRole('textbox', { name: 'Nummer' }) as HTMLInputElement
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Nächste Nummer' }))
+  expect(await screen.findByText(/„RE 7“ ist schon gespeichert/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByText(/ist schon gespeichert/)).toBeNull())
+  expect(field().value).toBe('RE 7')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Nächste Nummer' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Nummer ersetzen' }))
+  await waitFor(() => expect(field().value).toMatch(/^F-/))
+  fireEvent.change(field(), { target: { value: 'getippt' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Nächste Nummer' }))
+  expect(field().value).toMatch(/^F-/)
+})

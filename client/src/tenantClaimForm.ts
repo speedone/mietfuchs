@@ -20,7 +20,7 @@ export type TenantClaimForm = {
   number: string
 }
 export type TenantClaimField = 'tenancyId' | 'kind' | 'date' | 'amount' | 'reason' | 'note' | 'number'
-export type TenantClaimBody = { tenancyId: string; kind: StoredClaimKind; date: string; amountCents: number; reason: string; damageId: string | null; taxable: boolean; note: string | null; number: string | null }
+export type TenantClaimBody = { tenancyId: string; kind: StoredClaimKind; date: string; amountCents: number; reason: string; damageId: string | null; taxable: boolean; note: string | null; number?: string | null; previousNumber?: string | null }
 
 export const STORED_CLAIM_KIND_LABELS: Record<StoredClaimKind, string> = {
   damage: 'Schaden',
@@ -52,7 +52,9 @@ export function claimFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'kind' | 'dat
   }
 }
 
-export function claimBody(form: TenantClaimForm): Checked<TenantClaimBody, TenantClaimField> {
+// `knownNumber`: beim Bearbeiten die Nummer, mit der das Fenster aufging. Unverändert geht keine mit, sonst löschte ein altes
+// Fenster eine inzwischen gedruckte; geändert geht die bekannte mit, und der Server lehnt ab, wenn dort eine andere steht (#1250).
+export function claimBody(form: TenantClaimForm, knownNumber?: string): Checked<TenantClaimBody, TenantClaimField> {
   const problems: Problem<TenantClaimField>[] = []
   if (form.tenancyId === '') problems.push({ field: 'tenancyId', text: 'Forderung: Wählen Sie das Mietverhältnis.', short: 'Mietverhältnis fehlt' })
   if (form.kind === '') problems.push({ field: 'kind', text: 'Forderung: Wählen Sie die Art der Forderung.', short: 'Art fehlt' })
@@ -63,11 +65,12 @@ export function claimBody(form: TenantClaimForm): Checked<TenantClaimBody, Tenan
   const wrongNumber = claimNumberProblem(form.number)
   if (wrongNumber !== null) problems.push({ field: 'number', text: `Forderung: ${wrongNumber}`, short: 'Nummer prüfen' })
   if (problems.length > 0 || form.kind === '' || cents === null) return { problems }
+  const number = claimNumberOf(form.number) || null
   return {
     body: {
       tenancyId: form.tenancyId, kind: form.kind, date: form.date, amountCents: cents, reason: form.reason.trim(),
       damageId: form.damageId === '' || form.kind === 'arrears' ? null : form.damageId, taxable: form.kind === 'arrears' ? true : form.taxable, note: form.note.trim() === '' ? null : form.note.trim(),
-      number: claimNumberOf(form.number) || null,
+      ...(knownNumber === undefined ? { number } : number === (knownNumber || null) ? {} : { number, previousNumber: knownNumber || null }),
     },
   }
 }

@@ -374,7 +374,7 @@ test('#1250 Nummer: mit der Forderung gespeichert, frei änderbar, ein Teilrumpf
       assert.match(await errorText(res), text)
     }
     assert.equal((await viewOf(s, claim.id)).amountCents, 5000, 'mit falscher Nummer wird nichts gespeichert')
-    await put(s, `/api/tenant-claims/${claim.id}`, { number: null })
+    await put(s, `/api/tenant-claims/${claim.id}`, { number: null, previousNumber: 'RE 12' })
     assert.equal((await viewOf(s, claim.id)).number, undefined)
   } finally {
     await s.stop()
@@ -406,6 +406,26 @@ test('#1250 Nummer aus dem Druckfenster: auch an der Kleinreparatur, mit bisheri
     assert.equal((await numbers()).get(repair), undefined)
     const b = await post<Property>(s, '/api/properties', { name: 'Gartenweg 3', kind: 'mfh' })
     assert.notEqual((await raw(s, 'PUT', `/api/claim-numbers?property=${b.id}`, { tenancyId: tenancy.id, numbers: [{ designation: stored, number: 'F-3', previous: 'F-2' }] })).status, 200, 'nur im eigenen Objekt')
+  } finally {
+    await s.stop()
+  }
+})
+
+test('#1250 das Fenster der Forderung überschreibt keine inzwischen gedruckte Nummer', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s)
+    const form = { tenancyId: tenancy.id, kind: 'other', date: '2026-05-10', amountCents: 4000, reason: 'Reinigung', number: null }
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', form)
+    await put(s, '/api/claim-numbers', { tenancyId: tenancy.id, numbers: [{ designation: `forderung:${claim.id}`, number: 'F-1', previous: null }] })
+    for (const body of [{ ...form, amountCents: 5000 }, { ...form, amountCents: 5000, number: 'F-2', previousNumber: null }]) {
+      const res = await raw(s, 'PUT', `/api/tenant-claims/${claim.id}`, body)
+      assert.equal(res.status, 409)
+      assert.match(await errorText(res), /inzwischen/)
+    }
+    assert.deepEqual([(await viewOf(s, claim.id)).number, (await viewOf(s, claim.id)).amountCents], ['F-1', 4000], 'nichts gespeichert, auch der Betrag nicht')
+    await put(s, `/api/tenant-claims/${claim.id}`, { ...form, amountCents: 5000, number: 'F-2', previousNumber: 'F-1' })
+    assert.deepEqual([(await viewOf(s, claim.id)).number, (await viewOf(s, claim.id)).amountCents], ['F-2', 5000])
   } finally {
     await s.stop()
   }

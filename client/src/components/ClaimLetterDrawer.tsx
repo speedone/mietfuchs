@@ -157,7 +157,7 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
         </fieldset>
       )}
       {picked.map((c, k) => (
-        <ClaimNumberField key={c.designation} label={picked.length > 1 ? c.label : null} {...(k === 0 ? { hint: CLAIM_NUMBER_HINT } : {})} value={c.shown} self={{ tenancyId: tenancy.id, designation: c.designation }}
+        <ClaimNumberField key={c.designation} label={picked.length > 1 ? c.label : null} {...(k === 0 ? { hint: CLAIM_NUMBER_HINT } : {})} value={c.shown} stored={storedNumber(c)} self={{ tenancyId: tenancy.id, designation: c.designation }}
           taken={taken} siblings={picked.map((x) => ({ designation: x.designation, label: x.label, number: x.shown }))} error={errors.field(numberField(c.designation))}
           onChange={(number) => setTyped((old) => ({ ...old, [c.designation]: number }))} />
       ))}
@@ -174,7 +174,7 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
           onChange={(e) => setChoice({ ...choice, qr: e.target.checked })} />
         <span>QR-Code zum Bezahlen mitdrucken{qrReason !== null && <span id="claim-letter-qr-reason" className="muted"> {qrReason}</span>}</span>
       </label>
-      {templates && letter && <DemandLetterTextsSection key={kind} state={templates} propertyId={propertyId} own={own} values={letter.letter.values} errors={errors}
+      {templates && letter && <DemandLetterTextsSection key={kind} state={templates} propertyId={propertyId} own={own} values={letter.letter.values} purposeValues={letter.letter.purposeValues} errors={errors}
         onChange={(f) => setChoice((c) => ({ ...c, texts: { ...c.texts, [c.mode]: f(c.texts[c.mode]) } }))} />}
       {limitation && <NoticeBox level="info" title="Verjährung" action={limitation} />}
       {landlord.iban.trim() === '' && <NoticeBox level="warning" title={IBAN_MISSING_TITLE} action={REMINDER_IBAN_MISSING} />}

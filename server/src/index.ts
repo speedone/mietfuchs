@@ -194,7 +194,7 @@ import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_E
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
 import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, resolveSubject, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
-import { claimNumberIn, saveClaimNumbers, writeClaimNumber } from './db/claimNumbers.ts'
+import { saveClaimNumber, saveClaimNumbers } from './db/claimNumbers.ts'
 import { mergeTenantClaim, NO_TENANT_CLAIM, readStoredTenantClaims, removeTenantClaim, TenantClaimError, writeTenantClaim } from './db/tenantClaims.ts'
 import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
 import { planViews, rateProposalOf, withClaimInstallments, withInstallments } from './installments.ts'
@@ -5987,10 +5987,9 @@ app.post('/api/tenant-claims', async (req, res) => {
     const body = bodyObject(req)
     await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
     const claim = await mergeTenantClaim(db, null, newId(), body)
-    const number = claimNumberIn(body)
     await db.transaction(async (tx) => {
       await writeTenantClaim(tx, claim, true)
-      if (number) await writeClaimNumber(tx, claim.tenancyId, storedClaimDesignation(claim.id), number)
+      await saveClaimNumber(tx, claim.tenancyId, storedClaimDesignation(claim.id), body)
     })
     return claim
   }))
@@ -6002,10 +6001,9 @@ app.put('/api/tenant-claims/:id', async (req, res) => {
     await requireReferenceInProperty(db, req, 'tenancies', current.tenancyId)
     const body = bodyObject(req)
     const claim = await mergeTenantClaim(db, current, current.id, body)
-    const number = claimNumberIn(body)
     await db.transaction(async (tx) => {
       await writeTenantClaim(tx, claim, false)
-      if (number !== undefined) await writeClaimNumber(tx, claim.tenancyId, storedClaimDesignation(claim.id), number)
+      await saveClaimNumber(tx, claim.tenancyId, storedClaimDesignation(claim.id), body)
     })
     return claim
   }))

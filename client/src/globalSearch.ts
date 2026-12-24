@@ -6,7 +6,6 @@ import { foldSearch, matchTier, SEARCH_DATA_KINDS, SEARCH_LIMIT, SEARCH_MIN_LENG
 import type { GuideId } from '../../shared/guides.ts'
 import type { TermId } from '../../shared/glossary.ts'
 import type { JumpTarget } from './focus'
-import { TENANT_CLAIMS_TARGET } from './jumpTargets'
 import { NAV, PAGE_VIEWS, tabLabel, type NavTarget, type Tab } from './nav'
 import { searchHelp, TERM_TOPIC_LABELS, type Segment } from './helpView'
 
@@ -189,7 +188,7 @@ export function jumpOf(item: SearchItem): SearchJump {
       ...(item.period && item.calendarYear !== undefined && item.period === `${item.calendarYear}-01` ? { period: item.period } : {}),
       ...(item.calendarYear !== undefined ? { calendarYear: item.calendarYear } : {}),
     })
-    case 'claim': return page('mietkonto:zahlungen', TENANT_CLAIMS_TARGET, item.calendarYear !== undefined ? { calendarYear: item.calendarYear } : {})
+    case 'claim': return page('mietkonto:zahlungen', { kind: 'claim', id: item.id }, item.calendarYear !== undefined ? { calendarYear: item.calendarYear } : {})
     case 'meter': return page('zaehler', { kind: 'meter', id: item.id })
     case 'equipment': return page('wartung', { kind: 'equipment', id: item.id })
     case 'loan': return page('stammdaten:objekt', { kind: 'loan', id: item.id })

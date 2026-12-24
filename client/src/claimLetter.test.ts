@@ -215,3 +215,14 @@ test('#1250 Platzhalter {Nummer}: im Text eingesetzt; steht er selbst im Verwend
   expect(l.lead).toBe(`zur Forderung ${NR}:`)
   expect(l.qr?.purpose).toBe(`Schaden: Brandfleck vom 01.03.2026, EG links / ${NR}`)
 })
+
+test('#1250 {Nummer} im eigenen Verwendungszweck folgt derselben Regel: nur eine einzige, übertragbare, ohne Miete und Kaution', () => {
+  const purpose = (...numbers: string[]) => {
+    const l = claimLetter({ ...base, mode: 'statement', claims: numbers.map((number, i) => claim({ designation: `forderung:${i}`, number })), qr: true, texts: { intro: 'zu {Nummer}:', purpose: '{Nummer}, EG' } })
+    return { purpose: l.qr?.purpose ?? '', shown: l.purposeValues.Nummer, lead: l.lead }
+  }
+  expect(purpose(NR)).toEqual({ purpose: `${NR}, EG`, shown: NR, lead: `zu ${NR}:` })
+  expect(purpose('Kaution 7').purpose).not.toMatch(/kaution/i)
+  expect(purpose('A#7')).toEqual({ purpose: ', EG', shown: '', lead: 'zu A#7:' })
+  expect(purpose(NR, '12')).toMatchObject({ purpose: ', EG', shown: '', lead: `zu ${NR}, 12:` })
+})
