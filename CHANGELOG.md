@@ -111,6 +111,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Anschrift nur, wenn sie für alle gleich ist; hat ein Objekt einen eigenen Vermieter ohne Anschrift, steht nur dessen Name da. Ohne den
   Haken bleibt alles wie bisher
   ([#1223](https://github.com/speedone/mietfuchs/issues/1223)).
+- Müllmeldung als Kurzfassung: Mit dem Haken „Nur Monate mit Änderung zeigen“ stehen je Eingang nur der erste und der letzte
+  Monat da und jeder, in dem sich an einer Einheit etwas geändert hat, dazwischen „unverändert bis …“. Das gilt auch für den
+  Druck und in einer gespeicherten Ansicht. Ohne den Haken bleibt alles wie bisher, und die CSV-Datei enthält immer alle Monate
+  ([#1251](https://github.com/speedone/mietfuchs/issues/1251)).
 
 ### Geändert
 

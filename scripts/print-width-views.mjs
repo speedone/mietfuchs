@@ -814,13 +814,15 @@ export const PRINT_VIEWS = [
       await untilPrinted(page, 'Jahresplan')
     },
   },
-  {
-    name: 'muellmeldung',
-    label: 'Müllmeldung, A4 quer (Seite Berichte)',
+  // Dazu die Kurzfassung (#1251): je Eingang eigene Spalten, im Kopf „unverändert bis …“
+  ...[false, true].map((short) => ({
+    name: short ? 'muellmeldung-kurz' : 'muellmeldung',
+    label: `Müllmeldung${short ? ', Kurzfassung' : ''}, A4 quer (Seite Berichte)`,
     // #964: zwölf Monatsspalten, eine Wohnung mit dem langen Wort als Namen und als Anschrift des Eingangs (Kopf der
     // Gruppe), dazu eine freie Wohnung („0 frei“). Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
     landscape: true,
     async setup(api, ids) {
+      if (ids.muell) return
       const house = await createHouse(api, {
         name: 'Müllweg 3', address: 'Müllweg 3, 12345 Musterstadt', flats: [
           { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: 'Familie Becker', start: '2020-03-01', prepay: 5000, rent: 61000 },
@@ -837,12 +839,13 @@ export const PRINT_VIEWS = [
       await navigate(page, 'Berichte')
       await clickButton(page, /^Ansehen \(Müllmeldung\)/, 'Knopf „Ansehen“ der Kachel „Müllmeldung“')
       const sheet = await report(page, 'Müllmeldung')
-      await shown(sheet.locator('table'), 'Tabelle im Bericht „Müllmeldung“')
+      await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Müllmeldung“')
+      if (short) await sheet.getByRole('checkbox', { name: /^Nur Monate mit Änderung/ }).check()
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Müllmeldung')
       await attached(page.locator('.list-print'), 'Blatt „Müllmeldung“ im Dokument')
     },
-  },
+  })),
   {
     name: 'ueberschuss-je-jahr',
     label: 'Überschuss je Objekt über die Jahre, alle Objekte nach Objekt gruppiert, A4 quer (Seite Berichte, #1100, #1144)',
