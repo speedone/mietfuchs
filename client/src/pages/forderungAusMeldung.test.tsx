@@ -155,7 +155,7 @@ test('vorhandene Forderung: genannt, statt einer zweiten der Weg zu ihr im Jahr 
 test('Mietkonto: Formular vorbelegt mit Herkunft, angelegt erst mit „Anlegen“, danach der Weg zurück', async () => {
   const onNavigate = vi.fn()
   const start: ClaimStart = {
-    form: { tenancyId: 't1', kind: '', date: '2026-04-20', amount: '180,00', reason: 'Schlüssel verloren', damageId: '', taxable: true, note: '' },
+    form: { tenancyId: 't1', kind: '', date: '2026-04-20', amount: '180,00', reason: 'Schlüssel verloren', damageId: '', taxable: true, note: '', number: '' },
     notice: 'Vorschlag aus der Rechnung.', origin: { kind: 'damage', id: 'm1', label: 'Zurück zur Meldung' },
   }
   render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={{ kind: 'newClaim', start }} onFocusDone={() => {}} onNavigate={onNavigate} /></UIProvider></PropertyProvider></PeriodProvider>)

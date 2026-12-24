@@ -86,7 +86,7 @@ export type MatchContext = {
   bookedHistory?: readonly BookedTransaction[]
   // #1035, #900: sonstige Forderungen des Mietverhältnisses (server/src/tenantClaims.ts) mit dem offenen Rest, für den gelben
   // Vorschlag am Betrag; beglichene stehen mit 0 darin, damit ein Zweck sie noch nennt (#1220). Fehlt die Angabe, gibt es ihn nicht.
-  openTenantClaims?: (tenancyId: string) => readonly { designation: string; label: string; openCents: number }[]
+  openTenantClaims?: (tenancyId: string) => readonly { designation: string; label: string; openCents: number; number?: string }[]
 }
 
 export type BookedTransaction = {

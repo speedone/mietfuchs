@@ -425,6 +425,7 @@ function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLe
               <tr key={c.designation}>
                 <td data-label="Forderung">
                   {c.label}
+                  {c.number !== undefined && <><br /><span className="muted">Nummer {c.number}</span></>}
                   {v.paid && <><br /><span className="muted">{v.paid}</span></>}
                   {c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}
                   <ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={today} />

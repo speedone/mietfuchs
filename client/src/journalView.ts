@@ -122,6 +122,7 @@ const TABLE_LABELS: Record<string, string> = {
   cost_item_small_repair: 'Kleinreparatur des Mieters',
   // #900: Schaden, Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges.
   tenant_claims: 'Forderung',
+  claim_numbers: 'Nummer der Forderung',
   settings: 'Einstellungen',
   ai_slots: 'KI-Anbieter',
   closed_settlements: 'Abgeschlossene Abrechnung',
@@ -669,6 +670,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   damages: { contractor: 'Beauftragt', title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis', kind: 'Art' },
   free_letter_templates: { name: 'Name', subject: 'Betreff', body: 'Text' },
   filed_letters: { content: 'Brief' },
+  claim_numbers: { number: 'Nummer', tenancy_id: 'Mietverhältnis' },
   tenant_claims: { date: 'Tag der Forderung', reason: 'Grund', damage_id: 'Schaden', tenancy_id: 'Mietverhältnis' },
 }
 // Ein abgelegter Brief (#1226) in einer Zeile: sein Betreff, der Rest steht im Brief

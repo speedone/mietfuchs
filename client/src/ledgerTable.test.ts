@@ -174,6 +174,13 @@ test('Sonstige Forderungen: Zahlungen, Raten, Verjährung und „abgelöst“ st
   expect(first?.['Hinweis']).toContain('gezahlt 100,00 € am 01.03.2026')
   expect(first?.['Hinweis']).toContain('Verjährt je Monat')
   expect(second).toMatchObject({ Stand: 'abgelöst', 'noch offen (EUR)': '' })
+  // #1250: die Nummer als letzte Spalte der CSV, im Druck im Hinweis; ohne Nummern druckt die Liste wie bisher
+  const numbered = view([claim({ number: 'RE 12' }), claim({ designation: 'forderung:4' })], spec)
+  expect(Object.keys(records(numbered)[0] ?? {}).at(-1)).toBe('Nummer')
+  expect(records(numbered).map((r) => r['Nummer'])).toEqual(['RE 12', ''])
+  expect(listPlan(numbered).columns.map((c) => c.label)).not.toContain('Nummer')
+  expect(JSON.stringify(listPlan(numbered))).toContain('Nummer RE 12.')
+  expect(JSON.stringify(listPlan(view(rows, spec)))).not.toContain('Nummer')
   // Zu viel Gezahltes mindert nicht, was andere schulden (wie im Ordner des Mieters)
   expect(plain(sumsText(spec, rows))).toBe('Noch offen 200,00 € · Zu erstatten 5,00 €')
 })

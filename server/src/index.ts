@@ -1,4 +1,4 @@
-import { tenantClaimsView } from './tenantClaims.ts'
+import { takenClaimNumbers, tenantClaimsView } from './tenantClaims.ts'
 import { smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleCount, smallRepairOpted, smallRepairOutsideNotes, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -104,7 +104,7 @@ import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
 import { costPerAreaFilename } from '../../shared/costPerArea.ts'
-import { takesPayment } from '../../shared/claims.ts'
+import { storedClaimDesignation, takesPayment } from '../../shared/claims.ts'
 import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRentElsewhere } from './db/rentElsewhere.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
@@ -194,6 +194,7 @@ import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_E
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
 import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, resolveSubject, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
+import { claimNumberIn, saveClaimNumbers, writeClaimNumber } from './db/claimNumbers.ts'
 import { mergeTenantClaim, NO_TENANT_CLAIM, readStoredTenantClaims, removeTenantClaim, TenantClaimError, writeTenantClaim } from './db/tenantClaims.ts'
 import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
 import { planViews, rateProposalOf, withClaimInstallments, withInstallments } from './installments.ts'
@@ -2153,11 +2154,11 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   // #1035, #900: offene sonstige Forderungen je Mietverhältnis, aus derselben Stelle wie die Karte im Mietkonto. Auch zu
   // viel gezahlte (offen unter 0, #1086): deren Erstattung ist ein Ausgang (match.ts, Integrationsdurchsicht 0.27.0, S1). Beglichene
   // mit 0: Der Zweck einer Überweisung kann sie noch nennen (#1220).
-  const otherClaims = new Map<string, { designation: string; label: string; openCents: number }[]>()
+  const otherClaims = new Map<string, { designation: string; label: string; openCents: number; number?: string }[]>()
   for (const property of stock.properties) {
     for (const c of tenantClaimsView(stock, property.id).claims) {
       // Auf einen Mietrückstand aus einem anderen Programm nur mit der Angabe am Objekt (#900, #1119).
-      if (takesPayment(c)) otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents }])
+      if (takesPayment(c)) otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents, ...(c.number !== undefined ? { number: c.number } : {}) }])
     }
   }
   return {
@@ -5986,7 +5987,11 @@ app.post('/api/tenant-claims', async (req, res) => {
     const body = bodyObject(req)
     await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
     const claim = await mergeTenantClaim(db, null, newId(), body)
-    await writeTenantClaim(db, claim, true)
+    const number = claimNumberIn(body)
+    await db.transaction(async (tx) => {
+      await writeTenantClaim(tx, claim, true)
+      if (number) await writeClaimNumber(tx, claim.tenancyId, storedClaimDesignation(claim.id), number)
+    })
     return claim
   }))
 })
@@ -5995,10 +6000,34 @@ app.put('/api/tenant-claims/:id', async (req, res) => {
     const current = (await readStoredTenantClaims(db)).find((c) => c.id === req.params.id)
     if (!current) throw new TenantClaimError(404, NO_TENANT_CLAIM)
     await requireReferenceInProperty(db, req, 'tenancies', current.tenancyId)
-    const claim = await mergeTenantClaim(db, current, current.id, bodyObject(req))
-    await writeTenantClaim(db, claim, false)
+    const body = bodyObject(req)
+    const claim = await mergeTenantClaim(db, current, current.id, body)
+    const number = claimNumberIn(body)
+    await db.transaction(async (tx) => {
+      await writeTenantClaim(tx, claim, false)
+      if (number !== undefined) await writeClaimNumber(tx, claim.tenancyId, storedClaimDesignation(claim.id), number)
+    })
     return claim
   }))
+})
+// Nummern der Forderungen (#1250): alle vergebenen über alle Objekte, für den Vorschlag und den Hinweis auf eine doppelte;
+// gespeichert wird aus dem Druckfenster beim Drucken, auch zur Kleinreparatur.
+app.get('/api/claim-numbers', async (_req, res) => {
+  res.json(await readData(async (db) => {
+    const stock = await readStock(db)
+    return onStock(stock, 'claimNumbers', () => takenClaimNumbers(stock))
+  }))
+})
+app.put('/api/claim-numbers', async (req, res) => {
+  await writeData(async (db) => {
+    const body = bodyObject(req)
+    await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
+    const tenancyId = typeof body.tenancyId === 'string' ? body.tenancyId : ''
+    const claims = tenantClaimsView(await readStock(db), await propertyOf(db, req)).claims
+    const known = new Set(claims.filter((c) => c.tenancyId === tenancyId).map((c) => c.designation))
+    await db.transaction((tx) => saveClaimNumbers(tx, tenancyId, body.numbers, known))
+  })
+  res.json({ ok: true })
 })
 app.delete('/api/tenant-claims/:id', async (req, res) => {
   const removed = await writeData(async (db) => {

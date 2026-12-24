@@ -242,12 +242,12 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
 }
 
 // Die Werte der Platzhalter eigener Texte (#1225), für die Erinnerungen und das Schreiben zur Forderung.
-export function demandValues(i: Pick<Input, 'tenancy' | 'property' | 'unit' | 'units' | 'landlord' | 'today'>, v: { subject: string; salutation: string; unitName: string; claim: string; amount: string; payBy: string; purpose: string }): DemandValues {
+export function demandValues(i: Pick<Input, 'tenancy' | 'property' | 'unit' | 'units' | 'landlord' | 'today'>, v: { subject: string; salutation: string; unitName: string; claim: string; amount: string; payBy: string; purpose: string; number?: string }): DemandValues {
   const unit = v.unitName.trim()
   return {
     Betreff: v.subject, Anrede: v.salutation, Mieter: i.tenancy.tenantName.trim(), Wohnung: unit === '-' ? '' : unit,
     Objekt: unitAddress(entranceOf(i.unit, i.units ?? []), i.property) || (i.property?.name ?? '').trim(),
-    Forderung: v.claim, Betrag: v.amount, ZahlenBis: fmtDate(v.payBy), Datum: fmtDate(i.today), Vermieter: i.landlord.landlordName.trim(), Zweck: v.purpose,
+    Forderung: v.claim, Betrag: v.amount, ZahlenBis: fmtDate(v.payBy), Datum: fmtDate(i.today), Vermieter: i.landlord.landlordName.trim(), Zweck: v.purpose, Nummer: v.number ?? '',
   }
 }
 // Passt der Verwendungszweck in eine Überweisung (140 Zeichen) und ungekürzt in den QR-Code (mit vielen Umlauten weniger)?

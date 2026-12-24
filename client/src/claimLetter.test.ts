@@ -156,3 +156,62 @@ test('#1220: Mietrückstand kurz, kein Doppelpunkt ohne druckbaren Grund', () =>
     expect(l.qr?.purpose).toBe(purposeIn(l))
   }
 })
+
+// #1250: die Nummer der Forderung
+const NR = 'F-20261224-093012'
+const second = claim({ designation: 'forderung:c2', claimId: 'c2', kind: 'key', label: 'Schlüssel: Haustür vom 02.03.2026', date: '2026-03-02', amountCents: 9000, paidCents: 0, openCents: 9000, payments: [] })
+
+test('#1250 mit Nummer: im Betreff, in der Zeile, vorn im Verwendungszweck und im QR-Code, in beiden Schreiben gleich', () => {
+  for (const mode of ['statement', 'reminder'] as const) {
+    const l = claimLetter({ ...base, mode, claims: [claim({ number: NR })], qr: true })
+    expect(l.subject.split('\n').at(-1)).toBe(`Nummer: ${NR}`)
+    expect(l.rows[0]?.number).toBe(NR)
+    expect(l.payment).toContain(`„Nr. ${NR}, Schaden: Brandfleck vom 01.03.2026, EG links“`)
+    expect(l.qr?.purpose).toBe(`Nr. ${NR}, Schaden: Brandfleck vom 01.03.2026, EG links`)
+    expect(l.values.Nummer).toBe(NR)
+  }
+})
+
+test('#1250 ohne Nummer Wort für Wort wie bisher', () => {
+  const l = claimLetter({ ...base, mode: 'statement', claims: [claim()], qr: true })
+  expect(JSON.stringify(l)).not.toMatch(/Nr\. |Nummer: /)
+  expect(l.rows[0]?.number).toBeNull()
+  expect(l.values.Nummer).toBe('')
+})
+
+test('#1250 mehrere Forderungen: jede Nummer in ihrer Zeile; im Zweck nur, wenn genau eine eine Nummer hat', () => {
+  const both = claimLetter({ ...base, mode: 'statement', claims: [claim({ number: NR }), { ...second, number: '12' }], qr: true })
+  expect(both.rows.map((r) => r.number)).toEqual([NR, '12'])
+  expect(both.subject).not.toContain('Nummer')
+  expect(both.qr?.purpose).toBe('Schaden vom 01.03.2026, Schlüssel vom 02.03.2026, EG links')
+  expect(both.values.Nummer).toBe(`${NR}, 12`)
+  const one = claimLetter({ ...base, mode: 'statement', claims: [claim(), { ...second, number: '12' }], qr: true })
+  expect(one.rows.map((r) => r.number)).toEqual([null, '12'])
+  expect(one.qr?.purpose).toBe('Nr. 12, Schaden vom 01.03.2026, Schlüssel vom 02.03.2026, EG links')
+})
+
+test('#1250 der Zweck bleibt samt Nummer in der Länge einer Überweisung; gekürzt wird der Grund, nie die Nummer', () => {
+  const long = claim({ number: 'N'.repeat(40), label: `Schaden: ${'Kratzer im Boden '.repeat(12).trim()} vom 01.03.2026` })
+  for (const unitName of ['EG links', 'Wohnung im Dachgeschoss des Hinterhauses mit dem langen Namen und noch einem Zusatz dazu, links hinten']) {
+    const l = claimLetter({ ...base, mode: 'statement', claims: [{ ...long, unitName }], qr: true })
+    const purpose = l.qr?.purpose ?? ''
+    expect([...purpose].length).toBeLessThanOrEqual(140)
+    expect(purpose.startsWith(`Nr. ${'N'.repeat(40)}, Schaden`)).toBe(true)
+    expect(l.payment).toContain(`„${purpose}“`)
+    expect(purpose).toContain('vom 01.03.2026')
+  }
+})
+
+test('#1250 eine Nummer, die eine Überweisung verändert oder die nach Miete klingt, steht im Brief, aber nicht im Zweck', () => {
+  for (const number of ['A#7', 'Miete-7', 'Kaution 7']) {
+    const l = claimLetter({ ...base, mode: 'statement', claims: [claim({ number })], qr: true })
+    expect(l.rows[0]?.number).toBe(number)
+    expect(l.qr?.purpose).toBe('Schaden: Brandfleck vom 01.03.2026, EG links')
+  }
+})
+
+test('#1250 Platzhalter {Nummer}: im Text eingesetzt; steht er selbst im Verwendungszweck, setzt Mietfuchs sie nicht doppelt', () => {
+  const l = claimLetter({ ...base, mode: 'statement', claims: [claim({ number: NR })], qr: true, texts: { intro: 'zur Forderung {Nummer}:', purpose: '{Zweck} / {Nummer}' } })
+  expect(l.lead).toBe(`zur Forderung ${NR}:`)
+  expect(l.qr?.purpose).toBe(`Schaden: Brandfleck vom 01.03.2026, EG links / ${NR}`)
+})

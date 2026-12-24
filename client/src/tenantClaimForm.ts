@@ -2,6 +2,7 @@
 // Programm, Sonstiges. Entscheidungen ohne DOM (tenantClaimForm.test.ts); die Seite rendert nur. Die Prüfungen des Servers
 // stehen in server/src/db/tenantClaims.ts.
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
+import { claimNumberOf, claimNumberProblem } from '../../shared/claimNumber.ts'
 import { fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import type { StoredClaimKind, TenantClaimView } from './types'
@@ -15,9 +16,11 @@ export type TenantClaimForm = {
   damageId: string
   taxable: boolean
   note: string
+  // #1250, freiwillig
+  number: string
 }
-export type TenantClaimField = 'tenancyId' | 'kind' | 'date' | 'amount' | 'reason' | 'note'
-export type TenantClaimBody = { tenancyId: string; kind: StoredClaimKind; date: string; amountCents: number; reason: string; damageId: string | null; taxable: boolean; note: string | null }
+export type TenantClaimField = 'tenancyId' | 'kind' | 'date' | 'amount' | 'reason' | 'note' | 'number'
+export type TenantClaimBody = { tenancyId: string; kind: StoredClaimKind; date: string; amountCents: number; reason: string; damageId: string | null; taxable: boolean; note: string | null; number: string | null }
 
 export const STORED_CLAIM_KIND_LABELS: Record<StoredClaimKind, string> = {
   damage: 'Schaden',
@@ -39,13 +42,13 @@ export function claimKindOptions(keepsLedger: boolean, selected: TenantClaimForm
 }
 
 export function emptyClaimForm(tenancyId: string, today: string): TenantClaimForm {
-  return { tenancyId, kind: '', date: today, amount: '', reason: '', damageId: '', taxable: true, note: '' }
+  return { tenancyId, kind: '', date: today, amount: '', reason: '', damageId: '', taxable: true, note: '', number: '' }
 }
 
-export function claimFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'kind' | 'date' | 'amountCents' | 'reason' | 'damageId' | 'taxable' | 'note'>): TenantClaimForm {
+export function claimFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'kind' | 'date' | 'amountCents' | 'reason' | 'damageId' | 'taxable' | 'note' | 'number'>): TenantClaimForm {
   return {
     tenancyId: c.tenancyId, kind: c.kind === 'smallRepair' ? '' : c.kind, date: c.date,
-    amount: fmtEuro(c.amountCents).replace(/\s?€$/, ''), reason: c.reason ?? '', damageId: c.damageId ?? '', taxable: c.taxable ?? true, note: c.note ?? '',
+    amount: fmtEuro(c.amountCents).replace(/\s?€$/, ''), reason: c.reason ?? '', damageId: c.damageId ?? '', taxable: c.taxable ?? true, note: c.note ?? '', number: c.number ?? '',
   }
 }
 
@@ -57,11 +60,14 @@ export function claimBody(form: TenantClaimForm): Checked<TenantClaimBody, Tenan
   const cents = parseEuro(form.amount)
   if (cents === null || cents <= 0) problems.push({ field: 'amount', text: 'Forderung: Geben Sie einen Betrag größer als 0 ein, etwa 250,00.', short: 'Betrag fehlt' })
   if (form.reason.trim() === '') problems.push({ field: 'reason', text: 'Forderung: Nennen Sie den Grund, etwa „Brandfleck im Parkett, Wohnzimmer“.', short: 'Grund fehlt' })
+  const wrongNumber = claimNumberProblem(form.number)
+  if (wrongNumber !== null) problems.push({ field: 'number', text: `Forderung: ${wrongNumber}`, short: 'Nummer prüfen' })
   if (problems.length > 0 || form.kind === '' || cents === null) return { problems }
   return {
     body: {
       tenancyId: form.tenancyId, kind: form.kind, date: form.date, amountCents: cents, reason: form.reason.trim(),
       damageId: form.damageId === '' || form.kind === 'arrears' ? null : form.damageId, taxable: form.kind === 'arrears' ? true : form.taxable, note: form.note.trim() === '' ? null : form.note.trim(),
+      number: claimNumberOf(form.number) || null,
     },
   }
 }

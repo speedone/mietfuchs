@@ -6,7 +6,7 @@
 // Datenbank, damit der Test der Leistung (500 Wohnungen in 50 Objekten) ohne Server läuft. Welche Felder je Art
 // durchsucht werden, steht im Entwurf, Abschnitt 1; Seiten, Einstellungen und Lexikon sucht der Client selbst.
 import { compareText } from '../../shared/apportion.ts'
-import type { Contractor, CostItem, Damage, Equipment, Meter, Payment, Property, StoredDocument, Tenancy, UploadInfo, Unit } from '../../shared/types.ts'
+import type { Contractor, CostItem, Damage, Equipment, Meter, Payment, Property, StoredDocument, Tenancy, TenantClaimView, UploadInfo, Unit } from '../../shared/types.ts'
 import { centsSearchText, dateSearchText, foldSearch, matchTier, SEARCH_DATA_KINDS, SEARCH_LIMIT, SEARCH_MIN_LENGTH, searchWords, type SearchDataKind, type SearchGroup, type SearchHit, type SearchResponse } from '../../shared/search.ts'
 import { meterTypeLabel } from '../../shared/wording.ts'
 import { DOCUMENT_KIND_LABELS } from '../../shared/documents.ts'
@@ -19,6 +19,8 @@ export type SearchSource = {
   tenancies: Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'tenantNumber'>[]
   costItems: Pick<CostItem, 'id' | 'propertyId' | 'period' | 'category' | 'description' | 'vendor' | 'amountCents' | 'paidOn' | 'invoiceFile'>[]
   payments: Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind' | 'note'>[]
+  // #1250: sonstige Forderungen, gerechnet in tenantClaims.ts
+  claims?: (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'tenantName' | 'unitName' | 'label' | 'date' | 'amountCents' | 'number' | 'note'> & { propertyId: string })[]
   meters: Pick<Meter, 'id' | 'propertyId' | 'unitId' | 'type' | 'meterNumber' | 'name'>[]
   // Belege an Darlehen (#1148) mit den beteiligten Objekten
   loanFiles?: ReadonlyMap<string, ReadonlySet<string>>
@@ -86,6 +88,11 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
     try { period = periodContaining(rulesOf(p), pay.date).key } catch { period = undefined }
     add('payment', pay.id, u?.propertyId ?? null, t?.tenantName ?? '', join(PAYMENT_KIND_LABELS[pay.kind], u?.name, pay.note), '', {
       amountCents: pay.amountCents, date: pay.date, ...(period ? { period } : {}), calendarYear: Number(pay.date.slice(0, 4)),
+    })
+  }
+  for (const c of src.claims ?? []) {
+    add('claim', `${c.tenancyId}|${c.designation}`, c.propertyId, c.label, join(c.unitName, c.tenantName, c.number ? `Nummer ${c.number}` : null), c.note ?? '', {
+      amountCents: c.amountCents, date: c.date, calendarYear: Number(c.date.slice(0, 4)),
     })
   }
   for (const m of src.meters) {

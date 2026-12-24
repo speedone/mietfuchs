@@ -6,6 +6,7 @@ import { foldSearch, matchTier, SEARCH_DATA_KINDS, SEARCH_LIMIT, SEARCH_MIN_LENG
 import type { GuideId } from '../../shared/guides.ts'
 import type { TermId } from '../../shared/glossary.ts'
 import type { JumpTarget } from './focus'
+import { TENANT_CLAIMS_TARGET } from './jumpTargets'
 import { NAV, PAGE_VIEWS, tabLabel, type NavTarget, type Tab } from './nav'
 import { searchHelp, TERM_TOPIC_LABELS, type Segment } from './helpView'
 
@@ -19,12 +20,12 @@ const isData = (item: SearchItem): item is SearchHit => (SEARCH_DATA_KINDS as re
 
 // Kürzel im Abzeichen vor jeder Zeile (freigegebener Entwurf des Fensters); für Vorleser steht der Name der Gruppe.
 export const BADGES: Record<SearchItem['kind'], string> = {
-  tenancy: 'MV', unit: 'WE', property: 'OB', costItem: 'KP', payment: 'ZA', meter: 'ZÄ', receipt: 'BE', damage: 'ME',
+  tenancy: 'MV', unit: 'WE', property: 'OB', costItem: 'KP', payment: 'ZA', claim: 'FO', meter: 'ZÄ', receipt: 'BE', damage: 'ME',
   equipment: 'AU', contractor: 'DL', loan: 'DA', document: 'DO', page: 'SE', setting: 'EI', guide: 'AN', term: 'LX',
 }
 const GROUP_LABELS: Record<SearchDataKind, { many: string }> = {
   tenancy: { many: 'Mietverhältnisse' }, unit: { many: 'Wohnungen' }, property: { many: 'Objekte' },
-  costItem: { many: 'Kostenpositionen' }, payment: { many: 'Zahlungen' }, meter: { many: 'Zähler' }, receipt: { many: 'Belege' },
+  costItem: { many: 'Kostenpositionen' }, payment: { many: 'Zahlungen' }, claim: { many: 'Forderungen' }, meter: { many: 'Zähler' }, receipt: { many: 'Belege' },
   damage: { many: 'Meldungen' }, equipment: { many: 'Ausstattung' }, contractor: { many: 'Dienstleister' }, loan: { many: 'Darlehen' }, document: { many: 'Dokumente' },
 }
 export const LOCAL_SECTION = 'Seiten und Lexikon'
@@ -147,6 +148,7 @@ export function targetText(item: SearchItem, periodLabelOf: (propertyId: string 
     case 'property': return where('Akte des Objekts')
     case 'costItem': return where(`Kosten › Positionen${item.period ? ` ${periodLabelOf(item.propertyId, item.period)}` : ''}`)
     case 'payment': return where(`Mietkonto › Zahlungen${item.calendarYear ? ` ${item.calendarYear}` : ''}`)
+    case 'claim': return where('Mietkonto › Sonstige Forderungen')
     case 'meter': return where('Zähler')
     case 'receipt': return where(item.inInbox ? 'Eingang' : item.atLoan ? 'Unterlagen › Darlehen' : 'Unterlagen › Nach Kostenart')
     case 'damage': return where('Ausstattung & Wartung › Erledigt & Schäden')
@@ -187,6 +189,7 @@ export function jumpOf(item: SearchItem): SearchJump {
       ...(item.period && item.calendarYear !== undefined && item.period === `${item.calendarYear}-01` ? { period: item.period } : {}),
       ...(item.calendarYear !== undefined ? { calendarYear: item.calendarYear } : {}),
     })
+    case 'claim': return page('mietkonto:zahlungen', TENANT_CLAIMS_TARGET, item.calendarYear !== undefined ? { calendarYear: item.calendarYear } : {})
     case 'meter': return page('zaehler', { kind: 'meter', id: item.id })
     case 'equipment': return page('wartung', { kind: 'equipment', id: item.id })
     case 'loan': return page('stammdaten:objekt', { kind: 'loan', id: item.id })

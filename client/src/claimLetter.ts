@@ -8,11 +8,13 @@
 // **Keine Rechtsfolgen.** Wie die Erinnerung zur Miete nennt der Brief, was offen ist, und bittet um Zahlung bis zu einem
 // Tag, den der Vermieter wählt: keine Norm, kein Verzug (§ 286 BGB prüft Mietfuchs nicht), keine Zinsen, keine Kündigung,
 // keine Mahnstufe, kein Gericht; kein „ich“ oder „wir“. Ob die Forderung besteht und in welcher Höhe, entscheidet der
-// Vermieter; Mietfuchs schreibt nur auf, was eingetragen ist. Nichts wird gespeichert, der Zusatz gilt nur für den Druck.
+// Vermieter; Mietfuchs schreibt nur auf, was eingetragen ist. Der Zusatz gilt nur für den Druck; gespeichert wird allein
+// die freiwillige Nummer der Forderung (#1250, shared/claimNumber.ts), ohne sie steht im Brief nichts davon.
 // Raten (#1036): Ist eine Forderung in Raten vereinbart, ist nur die überfällige Rate einzufordern, der Rest gestundet
 // (`installmentOverdueCents` vom Server, wie bei der Nachzahlung in settlementReminder.ts); ohne überfällige Rate steht sie
 // nicht zur Wahl.
 import type { DemandLetterTexts } from '../../shared/demandLetterTexts.ts'
+import { purposeNumber } from '../../shared/claimNumber.ts'
 import { epcText } from '../../shared/epcQr.ts'
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { fmtDate, fmtEuro } from './api'
@@ -30,7 +32,7 @@ export type ClaimLetterMode = 'statement' | 'reminder'
 export type ClaimLetter = Frame & {
   subject: string
   intro: string
-  rows: { key: string; label: string; amount: string; paid: string | null; open: string }[]
+  rows: { key: string; label: string; number: string | null; amount: string; paid: string | null; open: string }[]
   total: string
   // Eine Forderung ist in Raten gestundet: Spalte, Summe und Bitte heißen „fällig“ statt „offen“, sonst geht Betrag minus
   // Gezahltes für den Mieter nicht auf (Bedienprüfung #1036, S6).
@@ -70,8 +72,13 @@ export function claimLetterChoices(claims: readonly TenantClaimView[], tenancyId
 // `wrap` setzt ihn in den eigenen Zweck ein (#1225); passen muss das Ganze.
 function purposeOf(i: ClaimLetterInput, unitName: string, cents: number, wrap: (purpose: string) => string): string {
   const unit = unitName.trim() !== '' && unitName !== '-' ? `, ${unitName.trim()}` : ''
-  const fitsAlone = purposeFits(i.landlord, cents)
-  const fits = (text: string): boolean => fitsAlone(wrap(text))
+  // #1250: Hat genau eine der Forderungen eine Nummer, steht sie davor, außer der eigene Zweck setzt sie selbst ein.
+  const numbers = i.claims.flatMap((c) => (c.number !== undefined ? [c.number] : []))
+  const number = numbers.length === 1 && !(i.texts?.purpose ?? '').includes('{Nummer}') ? purposeNumber(numbers[0]) : null
+  const numbered = (text: string): string => (number === null ? text : `Nr. ${number}, ${text}`)
+  const inTransfer = purposeFits(i.landlord, cents)
+  const fitsAlone = (text: string): boolean => inTransfer(numbered(text))
+  const fits = (text: string): boolean => inTransfer(wrap(numbered(text)))
   // Kurz „Mietrückstand“ statt „Mietrückstand aus einem anderen Programm“: Dem Mieter sagt der Zusatz nichts.
   const kindOf = (c: TenantClaimView): string => (c.kind === 'arrears' ? 'Mietrückstand' : c.label.split(':')[0] ?? '')
   const [only, second] = i.claims
@@ -93,7 +100,7 @@ function purposeOf(i: ClaimLetterInput, unitName: string, cents: number, wrap: (
   }
   // Nur bei einem überlangen Namen der Wohnung
   while (!fitsAlone(purpose)) purpose = [...purpose].slice(0, -1).join('').trimEnd()
-  return purpose
+  return numbered(purpose)
 }
 
 export function claimLetter(i: ClaimLetterInput): ClaimLetter {
@@ -111,8 +118,9 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
   const stand = `mit Stand vom ${fmtDate(i.today)}`
   const kind = i.mode === 'reminder' ? 'claimReminder' : 'claimStatement'
   const frame = frameOf(i)
-  const subject = `${i.mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung'}: ${what}${where ? `\n${where}` : ''}`
-  const values = demandValues(i, { subject, salutation: frame.salutation, unitName, claim: what, amount: total, payBy: i.payBy, purpose: '' })
+  const number = one ? i.claims[0]?.number : undefined
+  const subject = `${i.mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung'}: ${what}${where ? `\n${where}` : ''}${number !== undefined ? `\nNummer: ${number}` : ''}`
+  const values = demandValues(i, { subject, salutation: frame.salutation, unitName, claim: what, amount: total, payBy: i.payBy, purpose: '', number: i.claims.flatMap((c) => c.number ?? []).join(', ') })
   const own = demandParts(kind, i.texts, values)
   const { purpose, problem } = demandPurpose(kind, i.texts, values, (wrap) => purposeOf(i, unitName, totalCents, wrap), purposeFits(i.landlord, totalCents))
   return {
@@ -127,6 +135,7 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
     rows: i.claims.map((c) => ({
       key: c.designation,
       label: c.installmentPlanId !== undefined ? `${c.label} (in Raten vereinbart${demandCents(c) < c.openCents ? `; weitere ${fmtEuro(c.openCents - demandCents(c))} sind gestundet und noch nicht fällig` : ''})` : c.label,
+      number: c.number ?? null,
       amount: fmtEuro(c.amountCents),
       paid: c.payments.length === 0 ? null : c.payments.map((p) => `${fmtEuro(p.cents)} am ${fmtDate(p.date)}${p.fromDeposit ? ' (mit der Kaution verrechnet)' : ''}`).join(', '),
       open: fmtEuro(demandCents(c)),
