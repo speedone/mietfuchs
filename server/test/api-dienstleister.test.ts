@@ -7,6 +7,7 @@ import path from 'node:path'
 import type { Contractor, ContractorList, CostItem, Damage, FiledLetterRef, Property, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import type { SearchResponse } from '../../shared/search.ts'
 import { errorFrom, startServerIn, type Server } from '../testing/api.ts'
+import { journalOf, revert } from '../testing/revert.ts'
 
 const send = (s: Server, method: string, url: string, body?: unknown) =>
   fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
@@ -143,6 +144,51 @@ test('#1228 als Ausgangstext nur Briefe an genau diesen Empfänger, auch nach L�
     assert.equal((await send(s, 'DELETE', `/api/tenancies/${anna.id}?confirm=1&property=${p.id}`)).status, 200)
     const names = await s.api<string[]>('/api/letters/tenant-names')
     assert.ok(names.includes('Anna Alt') && names.includes('Ben Neu') && !names.includes('Sanitär Muster'), names.join())
+  } finally {
+    s.stop()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('#1277 mehrere auf einmal: ein Schritt im Verlauf, ganz oder gar nicht, nur Leeres wird gefüllt', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, {})
+  try {
+    const batch = (body: unknown) => send(s, 'POST', '/api/contractors/batch', body)
+    const names = async () => (await s.api<ContractorList>('/api/contractors')).contractors.map((c) => c.name)
+    const old = await post<Contractor>(s, '/api/contractors', { name: 'Dach Meier', phone: '0123' })
+    const res = await batch({ create: [{ name: 'Glaserei Klar', address: 'Weg 1, 01067 Dresden' }, { name: 'Stadtwerke' }], fill: [{ id: old.id, values: { address: 'Gasse 2, 12345 Ort' } }] })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { created: 2, filled: 1, sentence: '2 Dienstleister angelegt, bei einem Dienstleister Angaben ergänzt.' })
+    const list = (await s.api<ContractorList>('/api/contractors')).contractors
+    assert.deepEqual(list.map((c) => [c.name, c.address, c.phone]), [['Dach Meier', 'Gasse 2, 12345 Ort', '0123'], ['Glaserei Klar', 'Weg 1, 01067 Dresden', null], ['Stadtwerke', null, null]])
+
+    // Eine Ablehnung schreibt nichts, auch nicht die guten Zeilen davor
+    const refused = async (body: unknown, status: number, text: RegExp) => {
+      const r = await batch(body)
+      assert.equal(r.status, status)
+      assert.match(await errorFrom(r), text)
+      assert.deepEqual(await names(), ['Dach Meier', 'Glaserei Klar', 'Stadtwerke'])
+    }
+    await refused({ create: [{ name: 'Neu' }, { name: 'STADTWERKE' }] }, 409, /„Stadtwerke“ gibt es schon.*Gespeichert wurde nichts/s)
+    await refused({ create: [{ name: 'Neu' }, { name: 'neu ' }] }, 400, /zweimal/)
+    await refused({ create: [{ name: 'Neu' }, { name: 'Glaserei Klar GmbH' }] }, 409, /ähnlich wie „Glaserei Klar“/)
+    await refused({ create: [{ name: 'Neu GmbH' }, { name: 'Neu' }] }, 409, /ähnlich wie „Neu GmbH“/)
+    await refused({ create: [{ name: 'Neu' }, { name: '' }] }, 400, /Bitte geben Sie den Namen an/)
+    await refused({ create: [{ name: 'Neu' }], fill: [{ id: old.id, values: { phone: '999' } }] }, 409, /„Dach Meier“.*Telefon.*schon/)
+    await refused({ create: [{ name: 'Neu' }], fill: [{ id: old.id, values: { name: 'Anders' } }] }, 400, /Name/)
+    await refused({ create: [{ name: 'Neu' }], fill: [{ id: 'weg', values: { trade: 'Dach' } }] }, 404, /gibt es nicht/)
+    await refused({ create: [], fill: [] }, 400, /mindestens einen/)
+    await refused({ create: 'x' }, 400, /nicht lesbar/)
+
+    const ok = await batch({ create: [{ name: 'Glaserei Klar GmbH', despiteSimilar: true }] })
+    assert.equal(ok.status, 200)
+
+    // Rückgängig nimmt jeden Stapel als Ganzes zurück
+    const [last, first] = await journalOf(s)
+    assert.deepEqual([last?.description, first?.description], ['Ein Dienstleister angelegt', '2 Dienstleister angelegt, bei einem Dienstleister Angaben ergänzt'])
+    await revert(s, first?.id ?? 0)
+    assert.deepEqual((await s.api<ContractorList>('/api/contractors')).contractors, [{ ...old }])
   } finally {
     s.stop()
     fs.rmSync(dataDir, { recursive: true, force: true })

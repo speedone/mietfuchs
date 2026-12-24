@@ -107,6 +107,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/letter-templates/:id': s('Briefvorlage geändert', 'free_letter_templates'),
   'DELETE /api/letter-templates/:id': s('Briefvorlage gelöscht', 'free_letter_templates'),
   'POST /api/contractors': s('Dienstleister angelegt', 'contractors'),
+  'POST /api/contractors/batch': s('Dienstleister übernommen', 'contractors'),
   'PUT /api/contractors/:id': s('Dienstleister geändert', 'contractors'),
   'DELETE /api/contractors/:id': s('Dienstleister gelöscht', 'contractors'),
   'POST /api/letters': s('Brief in den Unterlagen abgelegt', 'documents'),

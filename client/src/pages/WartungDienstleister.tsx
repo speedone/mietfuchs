@@ -6,6 +6,7 @@ import { api } from '../api'
 import Card from '../components/Card'
 import ContractorContact from '../components/ContractorContact'
 import ContractorDrawer from '../components/ContractorDrawer'
+import ContractorTakeDrawer from '../components/ContractorTakeDrawer'
 import EmptyState from '../components/EmptyState'
 import LoadGate from '../components/LoadGate'
 import Table from '../components/Table'
@@ -56,6 +57,7 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
 }) {
   const [list, setList] = useState<ContractorList | null>(null)
   const [editing, setEditing] = useState<{ contractor: Contractor | null; name?: string } | null>(null)
+  const [taking, setTaking] = useState(false)
   const [saved, setSaved] = useState<readonly string[]>([])
   const { state, retry, reload } = useLoad(useCallback(async (signal: AbortSignal) => {
     const next = asContractorList(await api<unknown>('/api/contractors', { signal }))
@@ -122,7 +124,7 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
             </Card>
           )}
         {list && list.suggestions.length + list.vendors.length > 0 && (
-          <Card title="Schon erfasst">
+          <Card title="Schon erfasst" aside={list.suggestions.length + list.vendors.length > 1 && <button type="button" className="btn small secondary" onClick={() => setTaking(true)}>Mehrere übernehmen …</button>}>
             <p className="muted">Diese Namen stehen an Arbeiten, Schäden oder Kosten. Übernehmen Sie, wen Sie öfter brauchen; der Rest darf so bleiben.</p>
             {list.suggestions.length > 0 && <Names names={list.suggestions} onTake={take} />}
             {list.vendors.length > 0 && (
@@ -134,6 +136,9 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
           </Card>
         )}
       </LoadGate>
+      {taking && list && (
+        <ContractorTakeDrawer list={list} onSaved={() => { setTaking(false); void reload(); onChanged() }} onClose={() => setTaking(false)} onStale={() => void reload()} />
+      )}
       {editing && (
         <ContractorDrawer key={editing.contractor?.id ?? `neu:${editing.name ?? ''}`} contractor={editing.contractor} {...(editing.name !== undefined ? { name: editing.name } : {})} all={contractors}
           onSaved={(id) => { setEditing(null); setSaved(id ? [id] : []); void reload(); onChanged() }} onClose={() => setEditing(null)} onStale={() => void reload()} />

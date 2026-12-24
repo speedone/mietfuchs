@@ -651,7 +651,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    auch in „Demnächst fällig“, und erledigt ist die Meldung erst, wenn du sie selbst abschließt. „Drucken“ über den offenen Meldungen und über „Erledigt & Schäden“ druckt die gezeigte Liste.
    Im Reiter **„Dienstleister“** ([#901](https://github.com/speedone/mietfuchs/issues/901)) stehen Handwerker, Wartungsfirmen und
    Hausmeister für alle Objekte, mit Telefon, Notdienst, Ansprechpartner, Anschrift und deiner Kundennummer; Pflicht ist nur der
-   Name. „Schon erfasst“ nennt die Namen, die an Arbeiten, Schäden und Kosten schon stehen, zum Übernehmen. An „Ausgeführt von“
+   Name. „Schon erfasst“ nennt die Namen, die an Arbeiten, Schäden und Kosten schon stehen, zum Übernehmen, einzeln oder
+   mit „Mehrere übernehmen …“ ([#1277](https://github.com/speedone/mietfuchs/issues/1277)) auf einmal; was dieselbe Firma in anderer Schreibweise sein kann, steht als möglicher Doppeleintrag da. An „Ausgeführt von“
    und „Beauftragt“ schlägt Mietfuchs beide vor, du kannst dort aber weiter jeden Namen eintippen. Änderst du den Namen eines
    Dienstleisters, zieht er in Arbeiten, Schäden und Meldungen mit; der Rechnungssteller an den Kosten bleibt, wie er auf der
    Rechnung steht. **„Brief schreiben …“** ([#1228](https://github.com/speedone/mietfuchs/issues/1228)) steht am Dienstleister und an

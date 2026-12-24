@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Mehrere Dienstleister auf einmal: Im Reiter „Dienstleister“ übernimmt „Mehrere übernehmen …“ die Namen, die an Arbeiten,
+  Schäden und Rechnungen stehen, in einem Schritt, den der Verlauf auch als Ganzes zurücknimmt. Was dieselbe Firma in anderer
+  Schreibweise sein kann, etwa „Müller GmbH“ und „Fa. Mueller“, zeigt Mietfuchs als möglichen Doppeleintrag und überlässt
+  Ihnen die Entscheidung ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
+
 ## [0.29.0] – 2026-12-24
 
 ### Hinzugefügt
