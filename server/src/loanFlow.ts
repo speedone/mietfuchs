@@ -7,11 +7,17 @@
 //   ihn je Darlehen einmal (`once` in shared/cashFlow.ts).
 // - **Je Darlehen und Jahr ganz Bank oder ganz Schätzung** (Schritt 5): Nur ein Jahr ohne jeden Bankwert bekommt `estimate`, die
 //   Schätzung oder ihren Grund. Ob sie zählt, wählt der Bericht (`cashRows`). Sondertilgungen kommen immer aus den Vorgängen.
-import type { LoanFlow, LoanFixedEndShare } from '../../shared/cashFlow.ts'
+import { hasAmounts, type LoanFlow, type LoanFixedEndShare } from '../../shared/cashFlow.ts'
 import { estimatedYearShares, estimateLoanYears, finalPaymentShares, nextFixedEnd, type LoanEstimateYear } from '../../shared/loanEstimate.ts'
 import { loanExistedIn } from '../../shared/loans.ts'
 import { loanPropertiesOfYear, loanYearShares, propertyCents, sharesOnDay, splitAt, type LoanDayShares } from '../../shared/loanShares.ts'
 import type { Loan } from '../../shared/types.ts'
+
+// Die Jahre bis `until`, in denen ein Darlehen das Objekt etwas gekostet hat
+export function loanYearsWithAmounts(loans: readonly Loan[], propertyId: string, until: number): number[] {
+  const years = new Set(loans.flatMap((l) => [...l.years.map((y) => y.year), ...l.repayments.map((r) => Number(r.date.slice(0, 4)))]))
+  return [...years].filter((y) => y <= until && loanFlowsOf(loans, propertyId, y).some(hasAmounts))
+}
 
 // Die Schätzung je Darlehen einmal für alle Jahre des Berichts
 export type LoanEstimates = ReadonlyMap<string, readonly LoanEstimateYear[]>

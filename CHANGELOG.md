@@ -80,7 +80,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Bericht mit dem Häkchen „Jahre ohne Bankwert schätzen“. Ein Wert der Bank geht immer vor, und jede Zahl, die eine Schätzung
   enthält, trägt das Wort „Schätzung“, auch auf dem Ausdruck. Die CSV-Datei hat dafür neue Spalten am Ende, die letzte nennt die
   Herkunft. Steuer, Abrechnung und Mietkonto lesen die Darlehen nicht
+  Vorfälligkeitsentschädigung, ordnen Sie ebenso zu. „Aus dem Vorjahr übernehmen“ nimmt die Zuordnung mit, solange das
+  Darlehen läuft. Was der Beschreibung nach zur Finanzierung gehört, nennt der
+  Bericht mit Betrag. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens. Die CSV-Datei hat dafür neue Spalten
+  am Ende. Steuer, Abrechnung und Mietkonto lesen die Darlehen nicht
   ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
+- Jahresauszüge der Bank: Haben Sie Darlehen eingetragen, fragt das Cockpit von Januar bis März nach Zinsen, Tilgung und
+  Restschuld des Vorjahrs, für alle Darlehen in einem Fenster. Die Karte verschwindet, sobald alles eingetragen ist; „Prüfe ich
+  später“ stellt sie zurück. Passt eine Restschuld nicht zum Vorjahr, fragt Mietfuchs nach einer Sondertilgung, einem Zuschuss
+  oder einer Ablösung und ändert nichts. An das Ende der Zinsbindung erinnern „Demnächst fällig“, die Übersicht aller Objekte
+  und der Kalender, auch bei mehreren Objekten nur einmal ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
   tragen Sie frei ein. Sie stehen danach auf der Karte „Objekt“ und in der Liste der Wohnungen, auch in der Suche der Liste, im
@@ -124,6 +133,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Anschrift nur, wenn sie für alle gleich ist; hat ein Objekt einen eigenen Vermieter ohne Anschrift, steht nur dessen Name da. Ohne den
   Haken bleibt alles wie bisher
   ([#1223](https://github.com/speedone/mietfuchs/issues/1223)).
+- Müllmeldung als Kurzfassung: Mit dem Haken „Nur Monate mit Änderung zeigen“ stehen je Eingang nur der erste und der letzte
+  Monat da und jeder, in dem sich an einer Einheit etwas geändert hat, dazwischen „unverändert bis …“. Das gilt auch für den
+  Druck und in einer gespeicherten Ansicht. Ohne den Haken bleibt alles wie bisher, und die CSV-Datei enthält immer alle Monate
+  ([#1251](https://github.com/speedone/mietfuchs/issues/1251)).
+- Kautionen filtern: Im Bericht „Kautionen“ und im gleichnamigen Reiter des Mietkontos blenden Sie mit „noch bestehend“ alle
+  aus, von denen nichts mehr oder noch nichts bei Ihnen liegt. Dazu gibt es Filter nach Status und Kautionsart, auch mehrere
+  zugleich. Drucken, CSV-Datei und Summen zählen nur, was gezeigt ist ([#1252](https://github.com/speedone/mietfuchs/issues/1252)).
+- Bericht „Mieteinnahmen“: Haben Sie den Stellplatz am Mietverhältnis als eigenen Posten eingetragen, steht unter dem
+  Vereinbarten „davon Stellplatz“ mit dem Betrag, auch im Druck und als letzte Spalte der CSV-Datei. Die Summen ändern sich nicht
+  ([#1253](https://github.com/speedone/mietfuchs/issues/1253)).
 
 ### Geändert
 
@@ -136,6 +155,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   steht darunter „Gerät (optional)“ mit genau diesen Geräten, bei einer Arbeit am Haus auch „Alle Rauchwarnmelder (6)“.
   Bisher standen sämtliche Geräte aller Wohnungen in einer langen Auswahl. Eingetragene Geräte bleiben erhalten
   ([#1222](https://github.com/speedone/mietfuchs/issues/1222)).
+- Meldung und Schaden: „Arbeit anlegen“ heißt im Menü „Mehr“ jetzt wie im Fenster, bisher stand an der Meldung „Erledigte Arbeit
+  eintragen“ ([#1224](https://github.com/speedone/mietfuchs/issues/1224)).
 
 ### Behoben
 
@@ -205,20 +226,28 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Objekte, in der Kalenderdatei und im Kalender-Abo
   ([#1233](https://github.com/speedone/mietfuchs/issues/1233)).
 - Sind die kalten Betriebskosten pauschal und rechnen Sie nur die Heizung getrennt ab, erinnert Mietfuchs nicht mehr an
-  eine Betriebskostenabrechnung, die niemand bekommt, auch nicht beim Archivieren und in der Aufstellung zur Kaution
+  eine Betriebskostenabrechnung, die niemand bekommt, auch nicht beim Archivieren und in der Aufstellung zur Kaution.
+  Reicht eine Brennstoffrechnung in das Vorjahr hinein, etwa von Juli 2023 bis Juni 2024, steht dafür jetzt auch die Frist
+  des Vorjahres da, selbst wenn dort sonst nichts erfasst ist: Ein Teil der Rechnung gehört in die Abrechnung 2023
   ([#1239](https://github.com/speedone/mietfuchs/issues/1239)).
 - Bekommt für ein Jahr nur noch ein ausgezogener Mieter seine Heizkosten abgerechnet, nennen „Demnächst fällig“, der
   Kalender, das Archivieren und die Aufstellung zur Kaution jetzt auch diese Frist
   ([#1241](https://github.com/speedone/mietfuchs/issues/1241)).
 - Nach dem Versand einer getrennten Heizkostenabrechnung nennen „Demnächst fällig“ und der Kalender jetzt auch ihre
-  Einwendungsfrist, bei verschiedenen Versanddaten je Mieter; der Klick führt zu dieser Abrechnung
+  Einwendungsfrist, bei verschiedenen Versanddaten je Mieter; der Klick führt zu dieser Abrechnung. Bei Gewerbe, Stellplatz
+  und Lager steht im Kalender „Einwendungen der Mieter … (Anhalt)“ statt „Einwendungsfrist …“, denn die Frist für Wohnraum
+  gilt dort nicht
   ([#1234](https://github.com/speedone/mietfuchs/issues/1234)).
 - Schreiben zur Forderung und Zahlungserinnerung dazu: Der Verwendungszweck nennt jetzt die Forderung, etwa „Schlüssel:
   Haustürschlüssel verloren vom 03.11.2026, EG links“ statt „Forderung, EG links“, im Text und im QR-Code gleich. Bei mehreren
-  stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung
-  vor, auch bei Raten, und nicht als Miete, wenn der Grund „Miete November 2026“ heißt; nie mehr, als offen ist. Miete und
-  Forderung in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht
+  stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung vor,
+  auch bei Raten, und nicht als Miete, wenn der Grund „Miete November 2026“ heißt; nie mehr, als offen ist. Miete und Forderung
+  in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht. Nennt eine Zahlung die Forderung und ist sie nicht höher als
+  das Offene, geht sie einer älteren vor, bei der nur der Betrag passt; ist die Forderung schon für eine andere Zahlung
+  vorgeschlagen, steht das da
   ([#1220](https://github.com/speedone/mietfuchs/issues/1220)).
+- „Merkmale verwalten“: Nach dem Schließen einer Meldung bleibt der Tastaturfokus im Fenster
+  ([#1156](https://github.com/speedone/mietfuchs/issues/1156)).
 - Ausstattung & Wartung, Reiter „Anstehend“: Erledigte eigene Termine stehen jetzt eingeklappt unter den offenen, etwa
   „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappen Sie die erledigten auf,
   kommen sie mit. Suche und Filter finden sie weiterhin

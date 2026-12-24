@@ -27,6 +27,14 @@ export function financingText(saved: ItemFinancing | null, item: Pick<CostItem, 
   const loan = loans.find((l) => l.id === saved.loanId)
   return `${FINANCING_LABELS[saved.decision]}${loan ? ` („${loan.label}“)` : ''}.`
 }
+// Nach „Aus dem Vorjahr übernehmen“, wenn die Zuordnung nicht mitgehen konnte (Server, `carryItemFinancing`)
+export const carriedText = (item: Pick<CostItem, 'period' | 'paidOn' | 'taxYear'>): string =>
+  `Im Vorjahr war diese Position einem Darlehen zugeordnet. ${itemYear(item)} läuft es nicht mehr, oder es gehört nicht mehr zu diesem Objekt. Ordnen Sie die Position bitte neu zu.`
+// Neu angelegte Positionen, deren Vorlage zugeordnet war und die selbst keine Zuordnung haben
+export const lostFinancing = (created: readonly { from: string; id: string }[], saved: readonly Pick<ItemFinancing, 'costItemId'>[]): string[] => {
+  const known = new Set(saved.map((s) => s.costItemId))
+  return created.filter((c) => known.has(c.from) && !known.has(c.id)).map((c) => c.id)
+}
 export const suggestionText = (item: Pick<CostItem, 'description'>): string | null =>
   (looksLikeLoanFee(item.description) ? `Vorschlag nach der Beschreibung: „${FINANCING_LABELS.other}“.` : null)
 

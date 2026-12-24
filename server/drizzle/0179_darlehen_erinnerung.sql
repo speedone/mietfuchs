@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `loan_statements_later` text;

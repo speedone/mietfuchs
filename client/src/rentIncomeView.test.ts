@@ -297,3 +297,48 @@ test('Datei: die Spalte „Gezahlt“ ergibt je Mieter und Jahr das Gezahlte des
   }
   expect(plain(rentIncomeCsv(view([SPAN], [], 'tenant')))).toContain('Mieter a;W a;2026 für andere Jahre;;2000,00;;2026 eingegangen für Monate davor oder danach')
 })
+
+// #1253: der Stellplatz als eigener Posten, Teil von „Vereinbart“
+const PARKED = row('p', { parkingRentYearCents: 60000, months: months((m) => ({ baseRentCents: 85000, parkingRentCents: 5000, ...(m === 12 ? { paidCents: 0, status: 'open' as const, openRentCents: 90000, openPrepaymentCents: 10000 } : {}) })), paidYearCents: 1100000, arrearsCents: 100000, closingBalanceCents: -100000 })
+const csvLines = (v: Parameters<typeof rentIncomeCsv>[0]) => plain(rentIncomeCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
+
+test('Stellplatz als eigener Posten: „davon Stellplatz“ beim Mieter und in den Summen der Monate, die Beträge bleiben', () => {
+  const without = row('p', { months: PARKED.months.map(({ parkingRentCents: _p, ...m }) => ({ ...m, baseRentCents: 90000 })), paidYearCents: 1100000, arrearsCents: 100000, closingBalanceCents: -100000 })
+  const v = view([part('A', ledger([PARKED, row('b')]))])
+  const before = view([part('A', ledger([without, row('b')]))])
+  expect(v.blocks[0]?.table.rows.map((r) => r.cells[1])).toEqual([['12.000,00 €', 'davon Stellplatz 600,00 €'], ['12.000,00 €']])
+  expect(v.blocks[0]?.details[0]?.tables[0]?.foot?.[1]).toEqual(['12.000,00 €', 'davon Stellplatz 600,00 €'])
+  expect(v.periods[0]?.foot?.[1]).toEqual(['24.000,00 €', 'davon Stellplatz 600,00 €'])
+  expect(v.total).toBe(before.total)
+  // Auf dem Blatt dieselbe Zelle
+  expect(JSON.stringify(plain(rentIncomePrint(v, [])))).toContain('12.000,00 €\\ndavon Stellplatz 600,00 €')
+  // Ohne solchen Posten kein Wort davon, auch nicht in den Spalten
+  expect(JSON.stringify([before, rentIncomePrint(before, []), rentIncomeCsv(before)])).not.toContain('Stellplatz')
+  expect(before.blocks[0]?.table.columns[1]).toEqual({ label: 'Vereinbart', num: true })
+})
+
+test('Stellplatz über mehrere Jahre und nach Wohnung: je Jahr und zusammen', () => {
+  const p = part('A', ledger([PARKED]), { ledgers: [ledger([{ ...PARKED, arrearsCents: 0, months: months((m) => ({ parkingRentCents: m > 6 ? 5000 : 0 })) }], { year: 2025, asOf: '2025-12-31' }), ledger([PARKED])] })
+  const v = view([p], [], 'unit')
+  expect(v.blocks[0]?.table.rows[0]?.cells[1]?.[1]).toBe('davon Stellplatz 900,00 €')
+  expect(v.periods[0] ?? v.blocks[0]?.details[0]?.tables[0]).toMatchObject({ rows: [{ cells: [['2025'], ['12.000,00 €', 'davon Stellplatz 300,00 €'], expect.anything(), expect.anything(), expect.anything()] }, { cells: [['2026'], ['12.000,00 €', 'davon Stellplatz 600,00 €'], expect.anything(), expect.anything(), expect.anything()] }] })
+})
+
+test('Stellplatz zählt nur, wo „Vereinbart“ den Monat zählt', () => {
+  const away = row('p', { rentElsewhere: { from: '2026-07', sollCents: 600000 }, months: months((m) => ({ parkingRentCents: 5000, ...(m >= 7 ? { status: 'notRecorded' as const, paidCents: 0 } : {}) })), paidYearCents: 600000 })
+  expect(view([part('A', ledger([away]))]).blocks[0]?.table.rows[0]?.cells[1]).toEqual(['6.000,00 €', 'davon Stellplatz 300,00 €'])
+})
+
+test('Datei: „davon Stellplatz“ als letzte Spalte, nur wo es einen gibt; die Summe ist die des Berichts', () => {
+  const v = view([part('A', ledger([PARKED, row('b')]))])
+  const lines = csvLines(v)
+  expect(lines[0]).toBe('Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt bis heute (EUR);Offen heute (EUR);Stand;davon Stellplatz (EUR)')
+  expect(lines[1]).toBe('Mieter p;W p;2026-01;1000,00;1000,00;;bezahlt;50,00')
+  expect(lines[13]).toBe('Mieter b;W b;2026-01;1000,00;1000,00;;bezahlt;')
+  const short = plain(rentIncomeView([part('A', ledger([PARKED, row('b')]))], EMPTY_REPORT_FILTER, 'tenant', false, TODAY, false))
+  const years = csvLines(short)
+  expect(years[0]).toBe('Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis;davon Stellplatz (EUR)')
+  expect(years[1]).toMatch(/;600,00$/)
+  // Gefiltert auf Mieter ohne Stellplatz: die Spalten von bisher
+  expect(csvLines(view([part('A', ledger([row('b')]))]))[0]).toBe('Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt bis heute (EUR);Offen heute (EUR);Stand')
+})

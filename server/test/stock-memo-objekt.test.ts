@@ -15,7 +15,7 @@ import { sql } from 'drizzle-orm'
 import { computeSettlement, consumptionOverview, rentLedger, taxReportFor } from '../src/calc.ts'
 import { ledgerStatementsFor, type ClosedForLedger } from '../src/ledgerStatements.ts'
 import { narrowToProperty, snapshotFor } from '../src/snapshot.ts'
-import { consumptionOfStock, keptSliceIds, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock, unitConsumptionOfStock } from '../src/propertyMemo.ts'
+import { booksFuelOfStock, consumptionOfStock, keptSliceIds, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock, unitConsumptionOfStock } from '../src/propertyMemo.ts'
 import { unitConsumption } from '../src/unitConsumption.ts'
 import { openBaseRentOf } from '../src/letterOffset.ts'
 import { laterPrepayments } from '../src/laterPrepayments.ts'
@@ -244,6 +244,9 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
         assert.equal(outcome(settlement), outcome(() => computeSettlement(snapshotFor(stock, P, period), { asOf: DAY })), `Abrechnung: ${at}`)
         assert.equal(outcome(() => consumptionOfStock(stock, P, period, DAY)), outcome(() => consumptionOverview(snapshotFor(stock, P, period), { asOf: DAY })), `Verbrauch: ${at}`)
         assert.equal(outcome(() => unitConsumptionOfStock(stock, P, period, DAY)), outcome(() => unitConsumption(snapshotFor(stock, P, period), { asOf: DAY })), `Verbrauch je Wohnung: ${at}`)
+        for (const plant of (stock.heatingPlants ?? []).filter((x) => x.propertyId === P)) {
+          assert.equal(outcome(() => booksFuelOfStock(stock, P, plant.id, period)), outcome(() => booksFuelOfStock(structuredClone(stock), P, plant.id, period)), `Brennstoff: ${at}`)
+        }
         assert.equal(outcome(() => taxReportOfStock(stock, P, year, DAY)), outcome(() => taxReportFor(stock, P, year, undefined, { asOf: DAY })), `Steuer: ${at}`)
         try {
           const value = settlement()

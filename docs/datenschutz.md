@@ -123,7 +123,7 @@ die Abo-Adresse in einem Kalenderprogramm, kann dieses Programm die Termine an e
 etwa um sie auf Ihre Geräte zu verteilen; dann gelten dessen Bedingungen. Deshalb steht in keinem Termin ein Betrag.
 Namen der Mieter und Notizen eigener Termine stehen nur in der heruntergeladenen Datei, wenn Sie das beim Herunterladen
 ankreuzen, und nie in der Abo-Adresse. Was Sie selbst als Titel oder Bezeichnung eintragen, steht so im Kalender. Das sind
-Titel eigener Termine und die Namen von Objekt, Wohnung, Gerät und Zähler, im Abo wie in der Datei.
+Titel eigener Termine und die Namen von Objekt, Wohnung, Gerät, Zähler und Darlehen, im Abo wie in der Datei.
 
 Die Abo-Adresse enthält ein zufälliges Geheimnis und ist ohne Passwort abrufbar, auch wenn Mietfuchs sonst eine
 Anmeldung verlangt: Ein Kalenderprogramm kann sich nicht anmelden. Wer die Adresse kennt, sieht die Termine. Erreichbar

@@ -45,7 +45,7 @@ import { warmExtracts } from './db/standText.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, wayOf, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock, unitConsumptionOfStock } from './propertyMemo.ts'
+import { booksFuelOfStock, consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock, unitConsumptionOfStock } from './propertyMemo.ts'
 import { roundLetters, roundMembers, withIncreases } from './rentIncreaseOverview.ts'
 import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
@@ -184,10 +184,11 @@ import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { deleteUnitFeature, listUnitFeatures, renameUnitFeature, UnitFeatureError } from './db/unitFeatures.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
-import { listItemFinancing, removeItemFinancing, saveItemFinancing } from './db/itemFinancing.ts'
+import { carryItemFinancing, listItemFinancing, removeItemFinancing, saveItemFinancing } from './db/itemFinancing.ts'
 import { allLoans, attachLoanFile, detachLoanFile, filesAtLoans, insertLoan, insertLoanRepayment, listLoans, LoanError, loanLinksByFile, NO_LOAN, propertiesOfLoan, RECEIPT_AT_LOAN, removeLoan, removeLoanRepayment, removeLoanYear, saveLoanYear, updateLoan, updateLoanRepayment } from './db/loans.ts'
 import { loanFileTitle } from '../../shared/archiveTree.ts'
 import { loanPropertiesOfYear } from '../../shared/loanShares.ts'
+import { isFullDay } from '../../shared/equipment.ts'
 import { loanPropertyIds } from '../../shared/loans.ts'
 import type { Loan, UploadLoanLink } from '../../shared/types.ts'
 import { andList } from '../../shared/wording.ts'
@@ -714,6 +715,8 @@ app.put('/api/settings', async (req, res) => {
         changes.vatStatus = vatSteps
       }
       delete changes.confirmVatStatus
+      // „Prüfe ich später“ (#1148): ein Tag oder nichts
+      if (Object.hasOwn(changes, 'loanStatementsLater') && changes.loanStatementsLater != null && !(typeof changes.loanStatementsLater === 'string' && isFullDay(changes.loanStatementsLater))) throw new LetterInputError('Der Tag, ab dem Mietfuchs wieder nach den Jahresauszügen fragt, ist ungültig.')
       if (Object.hasOwn(changes, 'taxNumber')) changes.taxNumber = readTaxIdentifier(changes.taxNumber, 'Die Steuernummer')
       if (Object.hasOwn(changes, 'vatId')) changes.vatId = readTaxIdentifier(changes.vatId, 'Die USt-IdNr.')
       // `changes` trägt alles, was nicht KI ist. Unbekannte Schlüssel kommen hier zwar noch mit,
@@ -956,7 +959,12 @@ app.post('/api/costItems/split/preview', async (req, res) => {
   res.json(await readData(async (db) => ({ parts: await previewCostItemSplit(db, await propertyOf(db, req, true), bodyObject(req), null) })))
 })
 app.post('/api/costItems/split', async (req, res) => {
-  res.status(201).json(await writeData(async (db) => saveCostItemSplit(db, await propertyOf(db, req, true), bodyObject(req), null, newId)))
+  const { financingFrom, ...body } = bodyObject(req)
+  res.status(201).json(await writeData(async (db) => {
+    const parts = await saveCostItemSplit(db, await propertyOf(db, req, true), body, null, newId)
+    if (typeof financingFrom === 'string') await carryItemFinancing(db, financingFrom, parts.map((p) => p.id))
+    return parts
+  }))
 })
 // Durchsicht von fix/vorwegabzug-teile, S1: die Teile derselben Rechnung in einer abgeschlossenen Abrechnung, der
 // bearbeitete eingeschlossen, mit ihrem Vorwegabzug; das Formular nennt sie, bevor eine Änderung mit 409 abgelehnt würde.
@@ -1179,12 +1187,16 @@ for (const coll of COLLECTIONS) {
     }))
   })
   app.post(`/api/${coll}`, async (req, res) => {
-    const body = bodyObject(req)
+    // `financingFrom` (#1148): die Vorjahresposition, deren Zuordnung zur Finanzierung mitgeht
+    const { financingFrom, ...body } = bodyObject(req)
     if (coll === 'costItems') requireInvoiceFile(body, undefined)
     res.status(201).json(await writeData(async (db) => {
       await requireReferencesInProperty(db, req, coll, body)
       const withProperty = ROOTS.includes(coll) ? { ...body, propertyId: await propertyOf(db, req, true) } : body
-      return coll === 'readings' ? createReading(db, newId(), withProperty) : createEntity(db, coll, newId(), withProperty)
+      if (coll === 'readings') return createReading(db, newId(), withProperty)
+      const created = await createEntity(db, coll, newId(), withProperty)
+      if (coll === 'costItems' && typeof financingFrom === 'string') await carryItemFinancing(db, financingFrom, [created.id])
+      return created
     }))
     // Eine Option kann den Status des Vermieters gesetzt haben (#316, E6).
     if (coll === 'tenancies') await refreshSettings()
@@ -1421,6 +1433,7 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     const openHeating = unsentHeatingSettlements({
       rules, tenancies: scoped.tenancies as readonly Tenancy[], units: scoped.units as readonly Unit[], costItems: scoped.costItems as readonly CostItem[],
       heatingPlants: stock.heatingPlants.filter((p) => p.propertyId === propertyId), closedHeating: stock.closedHeatingSettlements,
+      booksFuel: (plantId, h) => booksFuelOfStock(stock, propertyId, plantId, h),
     }, day).filter((h) => h.to <= asOf).map(({ item: i }) => ({ label: i.label, deadline: i.date, heating: true, ...(i.missing ? { missing: i.missing } : {}) }))
     // Offene Einwendungen (#1016) ohne Grenze am Übergang: Sie richten sich gegen eine Abrechnung des Veräußerers. Nicht aus
     // `upcoming`: Mit dem Fenster des Kalenders fehlen dort Einträge ohne Termin.
@@ -2923,8 +2936,9 @@ app.use('/api/loans/:id', async (req, _res, next) => {
 })
 const writeLoan = (work: (tx: Executor) => Promise<Loan | null>): Promise<Loan | null> => writeData((db) => db.transaction((tx) => work(tx)))
 const sendLoan = (res: Response, loan: Loan | null, status = 200) => (loan ? res.status(status).json(loan) : res.status(404).json({ error: NO_LOAN }))
+// `?all=1`: alle Darlehen aller Objekte, für die Karte „Jahresauszüge der Bank“
 app.get('/api/loans', async (req, res) => {
-  res.json(await readData(async (db) => listLoans(db, await propertyOf(db, req))))
+  res.json(await readData(async (db) => (req.query.all === '1' ? allLoans(db) : listLoans(db, await propertyOf(db, req)))))
 })
 app.post('/api/loans', async (req, res) => {
   const body = bodyObject(req)
@@ -3218,6 +3232,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     rentIncreases: await readRentIncreasesOf(db, tenancies.map((t) => t.id)),
     costPeriods: new Set(costItems.map((c) => c.period)),
     costItems,
+    booksFuel: (plantId, h) => booksFuelOfStock(stock, propertyId, plantId, h),
     closed: closedOfProperty,
     meters,
     readings: scoped.readings,
@@ -3225,6 +3240,9 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
     reminders: await listReminders(db, propertyId),
+    // #1148: das Ende der Zinsbindung; frisch gelesen, Darlehen stehen bewusst nicht im Bestand
+    loans: await listLoans(db, propertyId),
+    propertyId,
     // Meldungen (#893, E9): frisch, sie stehen nicht im Bestand.
     damages: await listDamages(db, propertyId),
     openObjections: await openObjectionsOf(db, propertyId, units, tenancies, property?.state ?? null),

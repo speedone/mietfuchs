@@ -127,10 +127,13 @@ test('Geldfluss: Zeilen, Mietkonto, Steuerübersicht und jede Position stimmen �
         assert.equal(mine.restCents, other.restCents, at)
         assert.deepEqual([row?.after?.leftCents, row?.after?.origin], [null, null], `${at}: ohne Wunsch keine Schätzung`)
         assert.equal(counting?.after?.origin, 'estimate', at)
-        if (y.gap === undefined) assert.equal(counting?.after?.leftCents, flowOf(l) - mine.interestCents - mine.principalCents - (here?.extraCents ?? 0) + l.loanOther, `${at}: nach geschätzten Raten`)
+        if (y.gap === undefined) assert.equal(counting?.after?.leftCents, flowOf(l) - mine.interestCents - mine.principalCents - (here?.extraCents ?? 0) - (y.financingCosts?.cents ?? 0), `${at}: nach geschätzten Raten`)
         seen.estimates++
       }
-      if (y.gap === undefined && (rate || !loans[0])) assert.equal(row?.after?.leftCents, flowOf(l) - (here?.interestCents ?? 0) - (here?.principalCents ?? 0) - (here?.extraCents ?? 0) + l.loanOther, `${at}: nach Raten`)
+      if (y.gap === undefined && (rate || !here)) assert.equal(row?.after?.leftCents, flowOf(l) - (here?.interestCents ?? 0) - (here?.principalCents ?? 0) - (here?.extraCents ?? 0) - (y.financingCosts?.cents ?? 0), `${at}: nach Raten`)
+      // Was weder durch einen Jahreswert ersetzt noch privat ist, geht nach den Raten ab
+      const later = (y.decided ?? []).filter((d) => d.decision === 'other' || !here).reduce((a, d) => a + d.cents, 0)
+      assert.equal((y.financingCosts?.cents ?? 0) + (y.financingCosts?.privateCents ?? 0), later, `${at}: andere Finanzierungskosten`)
       counted += l.taxCosts + l.reserve - (r.operatingPowerBalanceCents ?? 0)
     }
     // Die Ausgleichszeile beim Betriebsstrom ist keine erfasste Position

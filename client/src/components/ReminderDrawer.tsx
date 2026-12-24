@@ -111,7 +111,7 @@ export default function ReminderDrawer({ propertyId, reminder, preset = null, un
       toast(next.doneOn ? `„${next.title}“ erledigt.` : `„${next.title}“ erledigt, nächster Termin am ${next.dueOn.split('-').reverse().join('.')}.`)
       const open = damages.find((d) => d.id === next.damageId && !isDamageClosed(d.status))
       const work = open && onDamageWork ? await confirm({
-        title: 'Erledigte Arbeit eintragen?',
+        title: 'Arbeit anlegen?',
         message: open.kind === 'request'
           ? `Die Meldung „${open.title}“ bleibt offen, bis Sie sie selbst auf erledigt setzen. Mit der Arbeit halten Sie fest, was gemacht wurde, und können sie dabei abschließen.`
           : `Der Schaden „${open.title}“ bleibt offen, bis Sie ihn selbst auf erledigt setzen. Mit der Arbeit halten Sie fest, was gemacht wurde, und können ihn dabei abschließen.`,

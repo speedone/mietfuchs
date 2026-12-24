@@ -127,7 +127,7 @@ export const DECIDED_TITLE = 'Der Finanzierung zugeordnet'
 export const EARLY_TITLE = 'Vor dem Übergang beim Kauf bezahlt'
 export const UNDATED_TITLE = 'Kosten ohne Zahlungsdatum'
 const isDecided = (item: CashItem): item is DecidedItem => 'decision' in item
-const DECISION_COLUMN: ReportColumn<CashPosition> = { label: 'Zugeordnet als', lines: (p) => (isDecided(p.item) ? [FINANCING_LABELS[p.item.decision], p.item.loanLabel ?? ''] : []) }
+const DECISION_COLUMN: ReportColumn<CashPosition> = { label: 'Zugeordnet als', lines: (p) => (isDecided(p.item) ? [FINANCING_LABELS[p.item.decision], p.item.loanLabel ?? '', p.item.uncovered ? 'zählt als andere Finanzierungskosten' : ''] : []) }
 export const positionTable = (title: string, list: readonly CashPosition[], several: boolean): ReportTable =>
   reportTable(title, [...POSITION_COLUMNS, ...(list.some((p) => isDecided(p.item)) ? [DECISION_COLUMN] : []), ...(several ? [OBJECT_COLUMN] : [])], list, (p) => p.key)
 

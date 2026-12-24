@@ -11,6 +11,7 @@ import { useSwitchTo } from '../period'
 import { withProperty } from '../property'
 import { purchaseButton, type MissingPurchase, RETURN_EMPTY, RETURN_TITLE, returnFileBlocks, returnPrint, returnView, returnYears, silentReturnText } from '../propertyReturnView'
 import { placeText, spanText } from '../reportFilter'
+import { loanJump } from '../loanStatements'
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
@@ -91,7 +92,7 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
   const print = () => returnPrint(view, place, reportFacts(sel, failed, [{ label: 'Kalenderjahre', value: view.years }, ...(view.cash.offersEstimate ? [{ label: 'Jahre ohne Bankwert', value: estimates ? 'geschätzt, wo es geht' : 'nicht geschätzt' }] : [])]))
   const edit = async (id: string, missing: MissingPurchase | null) => { if (await switchTo(id, undefined)) onNavigate('stammdaten:objekt', { kind: 'property', part: missing ?? 'purchase' }) }
   const openItem = async (p: CashPosition) => { if (await switchTo(p.propertyId, p.item.period)) onNavigate('kosten', { kind: 'costItem', id: p.item.costItemId }) }
-  const enterYear = async (m: MissingYear) => { if (await switchTo(m.propertyId, undefined)) onNavigate('stammdaten:objekt', { kind: 'loan', id: m.loanId, year: m.year }) }
+  const enterYear = async (m: MissingYear) => { if (await switchTo(m.propertyId, undefined)) { const { tab, focus } = loanJump(m.loanId, m.year); onNavigate(tab, focus) } }
   const filled = v.rows.length > 0 || v.cash.rows.length > 0
   return (
     <ReportFrame title={RETURN_TITLE} subtitle="Je Kalenderjahr die Miete im Verhältnis zu Ihrem Kaufpreis und was nach Kosten und Raten übrig bleibt, vor Einkommensteuer." onClose={onClose}>

@@ -12,11 +12,13 @@ export const MONTHS_CHOICE: ReportChoice = { id: 'months', key: 'mietfuchs.beric
 export const COUNT_DAY_CHOICE: ReportChoice = { id: 'day', key: 'mietfuchs.berichte.zaehltag', kind: 'day', words: (v) => `gezählt am ${v}. des Monats`, special: () => true }
 export const COUNT_SELF_CHOICE: ReportChoice = { id: 'self', key: 'mietfuchs.berichte.selbst', kind: 'flag', words: (v) => (v ? 'mit selbst genutzten Wohnungen' : 'ohne selbst genutzte Wohnungen'), special: (v) => v === false }
 export const ESTIMATE_CHOICE: ReportChoice = { id: 'estimates', key: 'mietfuchs.berichte.schaetzung', kind: 'flag', words: (v) => (v ? 'Jahre ohne Bankwert geschätzt' : 'ohne Schätzung'), special: (v) => v === true }
+// #1251: nur gemerkt, wenn an (`useStoredFlag`); eine Ansicht von vorher zeigt weiter alle Monate
+export const WASTE_SHORT_CHOICE: ReportChoice = { id: 'short', key: 'mietfuchs.berichte.kurzfassung', kind: 'flag', words: (v) => (v ? 'nur Monate mit Änderung' : 'alle Monate'), special: (v) => v === true }
 export const REPORT_CHOICES: Readonly<Record<string, readonly ReportChoice[]>> = {
   openItems: [ITEMS_CHOICE],
   propertyReturn: [ESTIMATE_CHOICE],
   rentIncome: [MONTHS_CHOICE],
-  wasteReport: [COUNT_DAY_CHOICE, COUNT_SELF_CHOICE],
+  wasteReport: [COUNT_DAY_CHOICE, COUNT_SELF_CHOICE, WASTE_SHORT_CHOICE],
 }
 export const choicesOf = (view: string): readonly ReportChoice[] => (Object.hasOwn(REPORT_CHOICES, view) ? REPORT_CHOICES[view] ?? [] : [])
 export const isChoiceValue = (c: ReportChoice, v: unknown): v is ChoiceValue =>
@@ -51,4 +53,9 @@ export function useStoredChoice(c: ReportChoice): [boolean | null, (on: boolean)
 export function useStoredDay(c: ReportChoice, normal: number): [number, (day: number) => void] {
   const [wanted, choose] = useChoice(c)
   return [typeof wanted === 'number' ? wanted : normal, (day) => choose(day === normal ? null : day)]
+}
+// Ein Haken, dessen Vorgabe aus ist: Ausgeschaltet wird er vergessen, wie der Tag der Vorgabe
+export function useStoredFlag(c: ReportChoice): [boolean, (on: boolean) => void] {
+  const [wanted, choose] = useChoice(c)
+  return [wanted === true, (on) => choose(on ? true : null)]
 }

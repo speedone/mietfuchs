@@ -355,6 +355,7 @@ const FIELD_LABELS: Record<string, string> = {
   floor: 'Lage',
   notes: 'Notizen',
   note: 'Notiz',
+  loan_statements_later: 'Jahresauszüge der Bank: Frage wieder ab',
   desktop_hint_dismissed: 'Hinweis aufs Programmfenster ausgeblendet (Version)',
   open_with: 'Mietfuchs öffnen mit',
   tenant_name: 'Mieter',

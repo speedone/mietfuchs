@@ -317,6 +317,7 @@ leer, auch in den Summen, mit Grund in `Vermerk`; ein Objekt ganz ohne gezählte
 `Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Über mehrere Objekte kommt als letzte die Spalte `Objekt` dazu, und jedes
 Objekt hat seine eigene Zeile `Summe gesamt`, denn jedes ist eine eigene Meldung. Die Datei heißt
 `muellmeldung-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit dem Zusatz `-unvollständig` wie oben.
+Sie enthält immer alle zwölf Monate, auch wenn der Bericht nur die mit einer Änderung zeigt.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
 
 ### Überschuss je Jahr als CSV (Seite „Berichte“, „Überschuss je Objekt über die Jahre“, „Als CSV“)
@@ -337,7 +338,7 @@ am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Rendite und Geldfluss als CSV (Seite „Berichte“, „Rendite und Geldfluss“, „Als CSV“)
 
-Je Kalenderjahr ab der ersten erfassten Kaltmiete, Zahlung oder Kostenposition eine Zeile, mit eingetragenem Übergang beim Kauf ab diesem Jahr (und früher, wenn davor schon Geld floss), ältestes Jahr zuerst. Die Spalten:
+Je Kalenderjahr ab der ersten erfassten Kaltmiete, Zahlung, Kostenposition oder Rate eine Zeile, mit eingetragenem Übergang beim Kauf ab diesem Jahr (und früher, wenn davor schon Geld floss), ältestes Jahr zuerst. Die Spalten:
 
 `Jahr;Objekt;Kaltmiete (EUR);Kaufpreis (EUR);Mietrendite vor Kosten (%);Hinweis;Kaltmiete nach Kosten (EUR);Kaufpreis mit Kaufnebenkosten (EUR);Mietrendite nach Kosten (%);Mieten und Vorauszahlungen (EUR);Nachzahlungen (EUR);Ausgezahlte Guthaben (EUR);Verrechnete Hauswartvergütung (EUR);Sonstige Forderungen (EUR);Eingegangen vor Kauf (EUR);Miete des Erwerbers (EUR);Einnahmen (EUR);Kosten laut Steuerübersicht (EUR);Aus der Rücklage bezahlt (EUR);Bezahlt vor Kauf (EUR);Vermutlich Finanzierung (EUR);Zuführung zur Rücklage (EUR);Privater Teil (EUR);Kosten (EUR);Geldfluss vor Finanzierung (EUR);Hinweis zum Geldfluss;Zugeordnete Zinsen (EUR);Zugeordnete andere Finanzierungskosten (EUR);Zinsen (EUR);Tilgung (EUR);Sondertilgung (EUR);Andere Finanzierungskosten (EUR);Geldfluss nach Raten (EUR);Deckung der Raten (%);Privater Teil der Darlehen (EUR);Herkunft`
 
@@ -351,7 +352,8 @@ Minus, `Geldfluss vor Finanzierung` ist `Einnahmen` minus `Kosten`. Ohne eine ei
 Einnahmen und der Geldfluss leer. Die Spalten nach `Hinweis zum Geldfluss` sind nur gefüllt, wenn es im Jahr ein Darlehen oder andere Finanzierungskosten gibt:
 `Zugeordnete Zinsen` und `Zugeordnete andere Finanzierungskosten` sind die aus den Kosten herausgenommenen Positionen (mit Minus, in
 `Kosten` schon berücksichtigt), `Zinsen` und `Tilgung` die Jahreswerte der Bank, `Geldfluss nach Raten` ist `Geldfluss vor Finanzierung`
-minus `Zinsen`, `Tilgung`, `Sondertilgung` und `Andere Finanzierungskosten`. Fehlt ein Jahreswert, bleiben er, der Geldfluss nach Raten
+minus `Zinsen`, `Tilgung`, `Sondertilgung` und `Andere Finanzierungskosten`. Diese enthalten den privaten Teil bei Eigennutzung nicht, dafür
+zugeordnete Zinsen, wenn in dem Jahr kein Teil des Darlehens auf das Objekt entfällt; `Hinweis zum Geldfluss` nennt beides. Fehlt ein Jahreswert, bleiben er, der Geldfluss nach Raten
 und die Deckung leer. `Privater Teil der Darlehen` zählt nirgends mit. `Herkunft` sagt, woher Zinsen und Tilgung stammen: `Bank` oder
 `Schätzung`, sobald auch nur ein Darlehen der Zeile geschätzt ist; ohne Zinsen und Tilgung ist sie leer. Geschätzt wird nur, wenn im
 Bericht „Jahre ohne Bankwert schätzen“ eingeschaltet ist, und nie, wo ein Wert der Bank eingetragen ist.
@@ -461,6 +463,9 @@ Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat
 `mieteinnahmen-je-jahr-…`. Die Spalten:
 `Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`, über mehrere Jahre
 `Rückstand am Jahresende (EUR)`. Den Rückstand mehrerer Jahre zähle nicht zusammen, er enthält die Jahre davor.
+
+Hat ein Mieter der Datei den Stellplatz als eigenen Posten, kommt in beiden Fassungen als letzte die Spalte `davon Stellplatz (EUR)` dazu. Der
+Betrag steckt schon in `Vereinbart (EUR)`; zähle ihn nicht dazu. Neue Spalten kommen nur am Ende dazu.
 
 ### Verbrauch je Wohnung als CSV (Seite „Berichte“, „Verbrauch je Wohnung“, „Als CSV“)
 

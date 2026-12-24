@@ -4,11 +4,12 @@
 //
 // **Jede Position steht in genau einer Zeile**, in dieser Reihenfolge: aus der Rücklage bezahlt (das Geld der Gemeinschaft, die
 // Zuführung war der Abfluss), vom Vermieter der Finanzierung zugeordnet (auch vor dem Übergang: Sein Darlehen zahlt er selbst), vor dem Übergang beim Kauf bezahlt, vermutlich Finanzierung (nach dem Text, solange nichts zugeordnet ist), sonst
-// Kosten; von denen geht der private Teil laut Steuer ab. **Wer vor dem Übergang gezahlt hat, weiß Mietfuchs nicht**: Verkäufer oder
+// Kosten; von denen geht der private Teil laut Steuer ab, ebenso von anderen Finanzierungskosten (`financingCosts`). **Zugeordnete Zinsen fallen nur weg,
+// wenn der Jahreswert des Darlehens an ihre Stelle tritt**: Entfällt in dem Jahr nichts davon auf das Objekt, zählen sie als andere Finanzierungskosten. **Wer vor dem Übergang gezahlt hat, weiß Mietfuchs nicht**: Verkäufer oder
 // Käufer, der vor dem Einzug renoviert. Deshalb zählt es nicht und steht mit jeder Position da, auch aus den Jahren davor.
 import type { ItemFinancing, Loan, TaxExpenseItem, TaxReport } from '../../shared/types.ts'
 import type { OwnCosts } from '../../shared/propertyReturn.ts'
-import { noLines, type CashFlowYear, type CashItem, type CashLine, type DecidedItem } from '../../shared/cashFlow.ts'
+import { hasAmounts, noLines, type CashFlowYear, type CashItem, type CashLine, type DecidedItem } from '../../shared/cashFlow.ts'
 import { isNotAllocable, looksLikeFinancing, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { allowsPaidOn } from '../../shared/paidOn.ts'
 import { vatMonthOf } from '../../shared/monthRate.ts'
@@ -16,7 +17,7 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { rentedWithin } from '../../shared/unitUsage.ts'
 import { compareText } from './apportion.ts'
 import { caretakerOffsetsAsOf, caretakerOffsetsForTax } from './caretaker.ts'
-import { loanEstimatesOf, loanFlowsOf } from './loanFlow.ts'
+import { loanEstimatesOf, loanFlowsOf, loanYearsWithAmounts } from './loanFlow.ts'
 import { snapshotFor, type Snapshot, type SnapshotTenancy } from './snapshot.ts'
 import { firstYearOf } from './surplusYears.ts'
 
@@ -60,7 +61,9 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
   const decisionOf = new Map(decisions.map((d) => [d.costItemId, d]))
   const loanLabels = new Map(loans.map((l) => [l.id, l.label]))
   const claimPayments = (source.claimPayments ?? []).filter((p) => tenancies.has(p.tenancyId))
-  const first = firstYearOf({ costItems, payments: source.payments.filter((p) => tenancies.has(p.tenancyId)), claimPayments })
+  const recordedFrom = firstYearOf({ costItems, payments: source.payments.filter((p) => tenancies.has(p.tenancyId)), claimPayments })
+  // Zinsen vor der ersten Miete: Das Jahr zeigt sonst niemand
+  const first = [...(recordedFrom === null ? [] : [recordedFrom]), ...loanYearsWithAmounts(loans, propertyId, thisYear)].sort((a, b) => a - b)[0]
   const { ownership } = snapshotFor(source, propertyId, calendarYearPeriod(thisYear))
   const sold = ownership?.transferMonth
   // Ein Kauf nach dem Verkauf ist ein Erfassungsfehler und schneidet nichts ab
@@ -70,6 +73,8 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
   const estimates = loanEstimatesOf(loans, first ?? thisYear, today)
   const years: CashFlowYear[] = []
   const ownCosts = new Map<number, OwnCosts | null>()
+  // Ob je etwas anderes als die eigene Wohnung da war: Ein ganz selbst bewohntes Haus hat auch mit Darlehen keinen Geldfluss
+  let letting = false
   for (let year = first ?? thisYear + 1; year <= thisYear; year++) {
     // Ganz vor dem Übergang beim Kauf: Nichts davon zählt, auch eine Position ohne Zahlungsdatum nicht
     const before = bought !== undefined && year < Number(bought.slice(0, 4))
@@ -84,6 +89,8 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     const inYear = (p: { date: string }): boolean => p.date.startsWith(`${year}-`)
     const beforePurchase = (day: string | null | undefined): boolean => before || (bought !== undefined && day != null && compareText(day, bought) < 0)
     const lines = noLines()
+    const flows = loanFlowsOf(loans, propertyId, year, estimates)
+    if (!(report.totalAreaM2 > 0 && report.selfUsedAreaM2 >= report.totalAreaM2)) letting = true
 
     // Einnahmen: die Zahlungen des Mietkontos nach Datum, dieselben wie `paidCents`
     const snapshot = snapshotFor(source, propertyId, calendarYearPeriod(year))
@@ -102,6 +109,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     // Kosten: jede Zeile der Aufstellung der Steuer in genau einem Topf
     const financing: CashItem[] = []
     const decided: DecidedItem[] = []
+    let financingCosts: { cents: number; privateCents: number } | null = null
     const undated: CashItem[] = []
     const early: CashItem[] = []
     const taxable = taxableShare(snapshot, year)
@@ -117,8 +125,14 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
       const stored = byId.get(item.costItemId)
       const decision = decisionOf.get(item.costItemId)
       const line = lineOf(item, beforePurchase(stored?.paidOn), decision)
+      const uncovered = line === 'loanInterest' && !flows.some((f) => f.loanId === decision?.loanId)
       if (line !== null) lines[line] -= item.amountCents
-      else {
+      if (line === 'loanOther' || uncovered) {
+        financingCosts ??= { cents: 0, privateCents: 0 }
+        financingCosts.cents += item.amountCents - item.privateCents
+        financingCosts.privateCents += item.privateCents
+      }
+      if (line === null) {
         lines.private -= item.privateCents
         if (isNotAllocable(item.category)) {
           own.costsCents += item.amountCents - item.privateCents
@@ -138,7 +152,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
       if (stored === undefined) continue
       const entry: CashItem = { costItemId: stored.id, description: stored.description || stored.category, period: stored.period, cents: item.amountCents }
       if (line === 'financing') financing.push(entry)
-      if (decision && decision.decision !== 'none' && (line === 'loanInterest' || line === 'loanOther')) decided.push({ ...entry, decision: decision.decision, loanId: decision.loanId, loanLabel: decision.loanId === null ? null : loanLabels.get(decision.loanId) ?? null })
+      if (decision && decision.decision !== 'none' && (line === 'loanInterest' || line === 'loanOther')) decided.push({ ...entry, decision: decision.decision, loanId: decision.loanId, loanLabel: decision.loanId === null ? null : loanLabels.get(decision.loanId) ?? null, ...(uncovered ? { uncovered: true as const } : {}) })
       if (line === 'financing' && isNotAllocable(item.category)) own.financing.push({ description: entry.description, cents: entry.cents })
       if (line === 'costsBeforePurchase') early.push(entry)
       if (!before && item.outflow?.source === 'period' && allowsPaidOn(stored)) undated.push(entry)
@@ -161,16 +175,15 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     if (recorded) ownCosts.set(year, own)
     const depositCents = cents([...ledger, ...claims].filter((p) => 'id' in p && fromDeposit.has(p.id)))
     const caretakerCents = cents(ledger.filter((p) => p.caretakerOffset === true))
-    const flows = loanFlowsOf(loans, propertyId, year, estimates)
     years.push({
-      year, ok: true, lines, financing, undated, ...(decided.length > 0 ? { decided } : {}), ...(flows.length > 0 ? { loans: flows } : {}), ...(early.length > 0 ? { beforePurchase: early } : {}),
+      year, ok: true, lines, financing, undated, ...(decided.length > 0 ? { decided } : {}), ...(financingCosts !== null ? { financingCosts } : {}), ...(flows.length > 0 ? { loans: flows } : {}), ...(early.length > 0 ? { beforePurchase: early } : {}),
       ...(year === thisYear ? { running: true as const } : {}),
       ...(before ? {} : nothing && report.income.sollCents > 0 ? { gap: 'noPayments' as const } : report.income.tenanciesWithoutPayment > 0 ? { withoutPayment: report.income.tenanciesWithoutPayment } : {}),
       ...(depositCents !== 0 ? { fromDepositCents: depositCents } : {}), ...(caretakerCents !== 0 ? { caretakerCents } : {}), ...(afterSaleCents !== 0 ? { afterSaleCents } : {}),
       ...(report.rentElsewhere ? { rentElsewhere: true as const } : {}), ...(report.vatNotYet ? { vat: true as const } : {}),
     })
   }
-  return { years: shownYears(years, source.properties?.find((p) => p.id === propertyId)?.archivedOn ?? null, bought), ownCosts }
+  return { years: shownYears(years, source.properties?.find((p) => p.id === propertyId)?.archivedOn ?? null, bought, letting), ownCosts }
 }
 
 function lineOf(item: TaxExpenseItem, before: boolean, decision: ItemFinancing | undefined): 'withdrawal' | 'costsBeforePurchase' | 'financing' | 'loanInterest' | 'loanOther' | null {
@@ -183,9 +196,10 @@ function lineOf(item: TaxExpenseItem, before: boolean, decision: ItemFinancing |
 
 // Ohne führende Jahre ohne Betrag, vor dem Kauf und nach dem Archivieren nur Jahre mit einem. Ein Objekt, in dem nie etwas eingeht oder für die
 // Vermietung abgeht (ganz selbst bewohnt), hat keinen Geldfluss.
-function shownYears(years: readonly CashFlowYear[], archivedOn: string | null, bought: string | undefined): CashFlowYear[] {
-  const amounts = (y: CashFlowYear): boolean => !y.ok || Object.values(y.lines).some((c) => c !== 0)
-  const rental = (y: CashFlowYear): boolean => !y.ok || Object.entries(y.lines).some(([k, c]) => c !== 0 && !['taxCosts', 'reserve', 'private'].includes(k)) || y.lines.taxCosts + y.lines.reserve + y.lines.private !== 0
+function shownYears(years: readonly CashFlowYear[], archivedOn: string | null, bought: string | undefined, letting: boolean): CashFlowYear[] {
+  const rates = (y: CashFlowYear): boolean => y.ok && (y.loans ?? []).some(hasAmounts)
+  const amounts = (y: CashFlowYear): boolean => !y.ok || rates(y) || Object.values(y.lines).some((c) => c !== 0)
+  const rental = (y: CashFlowYear): boolean => !y.ok || (letting && rates(y)) || Object.entries(y.lines).some(([k, c]) => c !== 0 && !['taxCosts', 'reserve', 'private'].includes(k)) || y.lines.taxCosts + y.lines.reserve + y.lines.private !== 0
   if (!years.some(rental)) return []
   const from = years.findIndex(amounts)
   const gone = archivedOn === null ? null : Number(archivedOn.slice(0, 4))

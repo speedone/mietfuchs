@@ -19,6 +19,7 @@
 import type { UpcomingDeadline } from '../../shared/types.ts'
 import { dayAfter, germanDate } from '../../shared/law/register.ts'
 import { dutyBundleCount, type DutyItem } from '../../shared/dutyBundle.ts'
+import { andList } from '../../shared/wording.ts'
 import { calendarUid } from './upcomingDeadlines.ts'
 import { INVOICE_DUE_SENTENCE } from '../../shared/invoiceNumber.ts'
 
@@ -110,6 +111,13 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
       return {
         title: `Eichfrist endet, ${item.meterName}`,
         details: ['Danach darf der Zähler nicht ungeeicht verwendet werden (§ 37 Abs. 1 MessEG). Lassen Sie ihn rechtzeitig tauschen oder eichen.'],
+        personal: [],
+      }
+    // #1148: ohne Betrag und Bank, und ohne Aussage, was danach gilt.
+    case 'loanFixedRate':
+      return {
+        title: `Zinsbindung endet, ${item.label}`,
+        details: ['An diesem Tag endet die Zinsbindung, die beim Darlehen eingetragen ist. Klären Sie rechtzeitig mit der Bank, wie es danach weitergeht.'],
         personal: [],
       }
     case 'rentStep':
@@ -228,6 +236,7 @@ export function calendarText(entries: readonly CalendarEntry[], { stamp, names }
   const seen = new Set<string>()
   const at = stampValue(stamp)
   const sequence = sequenceOf(stamp)
+  const nameOf = new Map(entries.map((e) => [e.propertyId, e.propertyName]))
   const groups = new Map<string, DutyItem[]>()
   for (const { item, propertyId } of entries) {
     if (item.kind !== 'duty') continue
@@ -241,7 +250,9 @@ export function calendarText(entries: readonly CalendarEntry[], { stamp, names }
     if (seen.has(uid)) continue
     seen.add(uid)
     const wording = item.kind === 'duty' ? bundledWording(plain, groups.get(uid) ?? [item]) : plain
-    const scope = allProperties(item) ? 'Alle Objekte' : propertyName
+    const scope = allProperties(item) ? 'Alle Objekte'
+      : item.kind === 'loanFixedRate' ? andList(item.propertyIds.flatMap((id) => nameOf.get(id) ?? []))
+        : propertyName
     const description = [...wording.details, ...(names ? wording.personal : [])].join('\n')
     lines.push(
       'BEGIN:VEVENT',
