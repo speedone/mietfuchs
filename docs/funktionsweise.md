@@ -204,7 +204,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zahlung zählt nicht als Miete und nicht als Vorauszahlung. Andere Forderungen (Schaden, verlorener Schlüssel,
    Sonstiges) legst du dort mit „+ Forderung anlegen“ an ([#900](https://github.com/speedone/mietfuchs/issues/900)); beim
    Verrechnen der Kaution wählst du sie bei „Für Forderung (optional)“. Aus einer Meldung, einem Schaden „durch den Mieter“
-   oder der Arbeit dazu öffnet „Forderung anlegen“ dasselbe Formular mit Mieter, Grund und dem Betrag der Rechnung als
+   oder der Arbeit dazu öffnet „+ Forderung anlegen“ dasselbe Formular mit Mieter, Grund und dem Betrag der Rechnung als
    Vorschlag ([#1125](https://github.com/speedone/mietfuchs/issues/1125)). Führst du die Miete woanders, trägst du einen
    Rückstand als „Mietrückstand aus einem anderen Programm“ ein; er zählt nur, solange das Objekt hier keine Mieten führt.
    **Mieten in einem anderen Programm** ([#1119](https://github.com/speedone/mietfuchs/issues/1119)): Am Objekt setzt du unter

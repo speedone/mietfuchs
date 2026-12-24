@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Meldungen auf der Seite „Ausstattung & Wartung“ (#893, Entwurf 2026-12-19-meldungen-design.md, E4, E5, E7): Karte
 // „Offene Meldungen“ im Reiter „Anstehend“, „+ Meldung anlegen“ ohne Ursache und Versicherung, „Erledigt“ direkt an der
-// Meldung, „Erledigte Arbeit eintragen“ mit „Meldung damit erledigt“ vorbelegt, und die Meldung in „Erledigt & Schäden“.
+// Meldung, „Arbeit anlegen“ mit „Meldung damit erledigt“ vorbelegt, und die Meldung in „Erledigt & Schäden“.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
@@ -82,10 +82,10 @@ test('„Erledigt“ an der Meldung: Stand erledigt mit heute, mit dem gesehenen
   }
 })
 
-test('„Erledigte Arbeit eintragen“ an der Meldung: Meldung, Ort und „Meldung damit erledigt“ vorbelegt', async () => {
+test('„Arbeit anlegen“ an der Meldung: Meldung, Ort und „Meldung damit erledigt“ vorbelegt', async () => {
   render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   await screen.findByRole('table', { name: 'Offene Meldungen' })
-  await chooseAction(screen.getByRole('button', { name: /Mehr.*Abfluss verstopft/ }), 'Erledigte Arbeit eintragen')
+  await chooseAction(screen.getByRole('button', { name: /Mehr.*Abfluss verstopft/ }), 'Arbeit anlegen')
   const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   const linked = within(drawer).getByLabelText(/^Zur Meldung oder zum Schaden/) as HTMLSelectElement
   expect(linked.value).toBe('m1')
