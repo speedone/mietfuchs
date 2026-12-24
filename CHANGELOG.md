@@ -8,6 +8,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Belege aus Paperless-ngx holen: Verbinden Sie Ihr Paperless-ngx unter *Einstellungen*, Reiter „Daten & Sicherung“, dann holt
+  Mietfuchs alle Dokumente mit einem Schlagwort Ihrer Wahl als Kopie in den Eingang, auf Knopfdruck oder auf Wunsch jede
+  Stunde. Jeder Beleg kommt nur einmal, auch wenn Sie ihn schon von Hand hochgeladen oder in Mietfuchs wieder gelöscht haben.
+  Ausgewertet wird nichts von selbst. Auf Wunsch bekommen geholte Dokumente dort ein zweites Schlagwort, die übrigen bleiben.
+  Der Schlüssel bleibt auf Ihrem Rechner und steht in keinem Backup. Einrichten Schritt für Schritt:
+  [Belege aus Paperless-ngx](docs/paperless-ngx.md) ([#1246](https://github.com/speedone/mietfuchs/issues/1246)).
 - Mehrere Dienstleister auf einmal: Im Reiter „Dienstleister“ übernimmt „Mehrere übernehmen …“ die Namen, die an Arbeiten,
   Schäden und Rechnungen stehen, in einem Schritt, den der Verlauf auch als Ganzes zurücknimmt. Was dieselbe Firma in anderer
   Schreibweise sein kann, etwa „Müller GmbH“ und „Fa. Mueller“, zeigt Mietfuchs als möglichen Doppeleintrag und überlässt

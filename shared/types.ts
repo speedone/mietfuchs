@@ -3869,7 +3869,47 @@ export type UploadLinks = {
   loanLinks?: UploadLoanLink[]
 }
 export type UploadLoanLink = { label: string; year: number | null; propertyIds: string[] }
-export type UploadEntry = UploadInfo & UploadLinks
+// `archive` (#1246): der Beleg kommt aus Paperless-ngx (`matched: false`) oder gleicht einem Dokument dort. `url` führt
+// dorthin und fehlt, wenn keine Verbindung mehr besteht.
+export type UploadEntry = UploadInfo & UploadLinks & { archive?: { title: string, url: string | null, matched: boolean } }
+
+// Die Verbindung zu Paperless-ngx (#1246), wie die Oberfläche sie sieht: vom Schlüssel nur seine letzten Zeichen.
+export type DocumentArchiveTag = { id: number, name: string }
+export type DocumentArchiveRefusal = { title: string, reason: string }
+export type DocumentArchiveResult = {
+  at: string
+  auto: boolean
+  // Neu im Eingang; was sich noch nicht ablegen ließ, zählt erst mit, wenn es dort liegt
+  taken: number
+  stuck: number
+  // Dieselbe Datei gab es in Mietfuchs schon
+  matched: number
+  // Schon einmal geholt und hier gelöscht
+  deleted: number
+  refused: DocumentArchiveRefusal[]
+  notes: string[]
+  // Vom Nutzer beendet, auch durch eine neue Auswahl oder Verbindung; der Satz dazu steht in `notes`
+  cancelled: boolean
+  error: string | null
+}
+export type DocumentArchiveView = { connected: false } | {
+  connected: true
+  url: string
+  keyHint: string
+  // http zu einem Rechner außerhalb des Heimnetzes: Schlüssel und Belege gehen unverschlüsselt
+  unencrypted: boolean
+  tagId: number | null
+  tagName: string
+  doneTagId: number | null
+  doneTagName: string
+  autoFetch: boolean
+  running: { auto: boolean, done: number, total: number | null } | null
+  last: DocumentArchiveResult | null
+  // Einmal geholt, hier inzwischen gelöscht und dort noch mit dem Schlagwort
+  removed: number
+  // Abgelehnte Dokumente, solange sie dort das Schlagwort tragen
+  refused: DocumentArchiveRefusal[]
+}
 // `GET /api/uploads?fields=coverage` (#1079): je Beleg nur, was „Belege vollständig“ braucht (Übersicht aller Objekte).
 export type UploadCoverage = Pick<UploadEntry, 'file' | 'bookedItemIds'>
 

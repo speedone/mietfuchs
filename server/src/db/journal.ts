@@ -48,8 +48,9 @@ export const JOURNAL_KEEP_MONTHS = 12
 // Nie erfasst: das Journal selbst, die Buchführung von drizzle und SQLite, und der Zähler der Belegnummern
 // (`serial_counter`, #802): Ein Rücksprung stellt ein gelöschtes Dokument mit seiner alten Nummer wieder her, der Zähler
 // läuft nie zurück, sonst vergäbe er eine Nummer ein zweites Mal (Entwurf 7.1: „Eine gelöschte Nummer wird nicht neu
-// vergeben“).
-const NOT_JOURNALED = new Set(['change_groups', 'change_log', '__drizzle_migrations', 'serial_counter'])
+// vergeben“). Ebenso die Liste der Dokumente aus Paperless-ngx (`fetched_documents`, #1246): Liefe sie mit zurück, holte
+// der nächste Lauf den zurückgenommenen Beleg wieder.
+const NOT_JOURNALED = new Set(['change_groups', 'change_log', '__drizzle_migrations', 'serial_counter', 'fetched_documents'])
 
 // Der eingefrorene Stand einer Abrechnung ist das größte Feld des Bestands und ändert sich nie
 // (Abschließen legt ihn an, Wieder öffnen verschiebt ihn in den Verlauf, wo er erhalten bleibt).

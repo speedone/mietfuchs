@@ -260,6 +260,33 @@ test('Umzug: Dokumente kommen mit, die Datei unverändert', async () => {
   }
 })
 
+// Aus Paperless-ngx geholt und beim Ablegen gesperrt (#1246): Die Zeile zieht um, also auch die Datei.
+test('Umzug: Ein Beleg, der noch in der Ablage wartet, kommt mit, eine Datei ohne Zeile nicht', async () => {
+  const old = await oldFolder()
+  const waiting = path.join(old.data, 'uploads', '.paperless-ablage')
+  fs.mkdirSync(waiting)
+  fs.writeFileSync(path.join(waiting, '1700000000000_Wasser.pdf'), PDF)
+  fs.writeFileSync(path.join(waiting, '1700000000001_Fremd.pdf'), PDF)
+  {
+    const { DatabaseSync } = await import('node:sqlite')
+    const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
+    db.prepare(`INSERT INTO uploads (file, original_name, mime_type, size_bytes, sha256, uploaded_at)
+      VALUES ('1700000000000_Wasser.pdf', 'Wasser.pdf', 'application/pdf', ?, 'x', '2024-01-01T00:00:00.000Z')`).run(PDF.length)
+    db.close()
+  }
+  const s = await startServerIn(tempDir(), desktopEnv(old.home))
+  try {
+    const adopted = await adopt(s.base, old.data)
+    assert.equal(adopted.status, 200, JSON.stringify(adopted.body))
+    assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'uploads')).sort(), ['1700000000000_Wasser.pdf', 'rechnung.pdf'])
+    assert.ok(fs.readFileSync(path.join(s.dataDir, 'uploads', '1700000000000_Wasser.pdf')).equals(PDF))
+    assert.ok(fs.existsSync(path.join(waiting, '1700000000000_Wasser.pdf')), 'das Original bleibt')
+  } finally {
+    s.stop()
+    fs.rmSync(old.home, { recursive: true, force: true })
+  }
+})
+
 test('Umzug: eine alte db.json wird in der Kopie umgestiegen, das Original bleibt db.json', async () => {
   const old = await oldFolder('json')
   const before = fingerprint(old.data)
@@ -444,9 +471,9 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 183
+const LAST_STEP_INDEX = 184
 // Der letzte Schritt (0183, Auslöser im Verlauf, #1243) fügt zwei Spalten an.
-const undoLastStep = (db: { exec: (sql: string) => void }): void => db.exec('ALTER TABLE change_groups DROP COLUMN actor_kind; ALTER TABLE change_groups DROP COLUMN actor_name')
+const undoLastStep = (db: { exec: (sql: string) => void }): void => db.exec('DROP TABLE fetched_documents')
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
   for (const kind of ['json', 'database'] as const) {
@@ -455,7 +482,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0183_journal_ausloeser).
+      // `undoLastStep` zurück (heute 0184_paperless).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()

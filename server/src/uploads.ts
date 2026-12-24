@@ -100,6 +100,14 @@ export function carriesScript(name: string, declaredType: string, { eInvoiceXml 
 
 export const SCRIPT_REFUSAL = 'Belege nimmt Mietfuchs als PDF oder Bild an (etwa JPG oder PNG), dazu E-Rechnungen als XML-Datei (XRechnung). SVG- und HTML-Dateien und anderes XML können Programmcode enthalten und werden deshalb nicht gespeichert.'
 
+// Kontoauszüge gehören in den Reiter „Kontoauszug“ des Mietkontos (#188), nie in den Belegordner.
+export const BANK_FILE_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug“ ein.'
+export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024
+
+// Der Name im Belegordner, hochgeladen oder geholt. NFC: macOS liefert „ü“ gern zerlegt als „u“ plus Trema, das der
+// Filter sonst zerschnitte. Ohne Schrägstrich, also nie außerhalb des Ordners.
+export const storedNameOf = (name: string, stamp: number): string => `${stamp}_${name.normalize('NFC').replace(/[^\w.\-äöüÄÖÜß]/g, '_')}`
+
 // Der Typ, unter dem ein Beleg ausgeliefert wird: einer aus der Liste oben oder `null`, dann nur als Download.
 export function servedTypeOf(file: string): string | null {
   return MIME_BY_EXTENSION[path.extname(file).toLowerCase()] ?? null
