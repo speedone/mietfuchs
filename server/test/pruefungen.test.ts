@@ -30,7 +30,7 @@ const reminder = (over: Partial<CustomReminder> = {}): CustomReminder => ({
   id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2026-12-20', anchorDay: 20, repeatMonths: null, note: null, doneOn: null, damageId: null, ...over,
 })
 const upcoming = (over: Partial<UpcomingInput> = {}): UpcomingInput => ({
-  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], ...over,
+  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set(), costItems: [], booksFuel: () => false, closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], ...over,
 })
 const only = (items: readonly UpcomingDeadline[], kind: UpcomingDeadline['kind']) => items.filter((i) => i.kind === kind)
 

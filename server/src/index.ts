@@ -44,7 +44,7 @@ import { warmExtracts } from './db/standText.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, wayOf, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock, unitConsumptionOfStock } from './propertyMemo.ts'
+import { booksFuelOfStock, consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock, unitConsumptionOfStock } from './propertyMemo.ts'
 import { roundLetters, roundMembers, withIncreases } from './rentIncreaseOverview.ts'
 import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
@@ -1400,6 +1400,7 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     const openHeating = unsentHeatingSettlements({
       rules, tenancies: scoped.tenancies as readonly Tenancy[], units: scoped.units as readonly Unit[], costItems: scoped.costItems as readonly CostItem[],
       heatingPlants: stock.heatingPlants.filter((p) => p.propertyId === propertyId), closedHeating: stock.closedHeatingSettlements,
+      booksFuel: (plantId, h) => booksFuelOfStock(stock, propertyId, plantId, h),
     }, day).filter((h) => h.to <= asOf).map(({ item: i }) => ({ label: i.label, deadline: i.date, heating: true, ...(i.missing ? { missing: i.missing } : {}) }))
     // Offene Einwendungen (#1016) ohne Grenze am Übergang: Sie richten sich gegen eine Abrechnung des Veräußerers. Nicht aus
     // `upcoming`: Mit dem Fenster des Kalenders fehlen dort Einträge ohne Termin.
@@ -3198,6 +3199,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     rentIncreases: await readRentIncreasesOf(db, tenancies.map((t) => t.id)),
     costPeriods: new Set(costItems.map((c) => c.period)),
     costItems,
+    booksFuel: (plantId, h) => booksFuelOfStock(stock, propertyId, plantId, h),
     closed: closedOfProperty,
     meters,
     readings: scoped.readings,
