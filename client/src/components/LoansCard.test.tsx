@@ -208,6 +208,15 @@ test('Schätzung (#1148, Schritt 5): steht an jeder Zahl, „Bankwert eintragen�
   await waitFor(() => expect(calls).toHaveLength(1))
   expect(calls[0]?.body).toMatchObject({ terms: [{ validFrom: null, rateMilli: 3800, paymentCents: 40_000, repaymentKind: 'linear', fixedUntil: null }] })
 })
+test('Bankwert eintragen steht auch an einer Sammelzeile, bei Auszahlung am 31.12. nicht für ihr Jahr', async () => {
+  loans = [{ ...saved, paidOutOn: '2021-12-31', terms: [{ validFrom: null, rateMilli: 3800, paymentCents: 50_000, repaymentKind: 'annuity', fixedUntil: '2022-12-31' }] }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Jahreswerte und Dokumente: Kauf/ }))
+  const list = await screen.findByRole('dialog')
+  expect(within(list).getByText('keiner nötig').closest('tr')?.querySelector('button')).toBeNull()
+  fireEvent.click(within(list).getByRole('button', { name: /^Bankwert \d{4} eintragen$/ }))
+  expect(await screen.findByRole('dialog', { name: /^Jahr \d{4} bearbeiten$/ })).toBeTruthy()
+})
 test('ein neues Darlehen hat die Konditionen zugeklappt', async () => {
   show()
   fireEvent.click(await screen.findByRole('button', { name: '+ Darlehen anlegen' }))

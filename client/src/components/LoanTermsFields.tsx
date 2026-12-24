@@ -70,7 +70,7 @@ export default function LoanTermsFields({ form, amount, setForm, errors, open, j
             </section>
           )
         })}
-        <div><button type="button" className="btn small secondary" onClick={() => change(addTerm(form))}>+ weitere Konditionen ab einem Tag</button></div>
+        <div><button type="button" className="btn small secondary" onClick={() => change(addTerm(form, amount))}>+ weitere Konditionen ab einem Tag</button></div>
         <p className="muted m-0">Nötig bei einem Anschlusszins oder einer geänderten Rate. Mietfuchs übernimmt die Werte von davor, Sie ändern nur, was neu ist. Frühere Jahre rechnen weiter mit den bisherigen.</p>
       </div>
     </details>

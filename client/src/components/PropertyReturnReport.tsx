@@ -100,7 +100,7 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
         <div>
           <label className="checkline">
             <input type="checkbox" checked={estimates} onChange={(e) => choose(e.target.checked)} />
-            {' Darlehen: Jahre ohne Bankwert schätzen'}
+            Darlehen: Jahre ohne Bankwert schätzen
           </label>
           <p className="muted text-s m-0">{estimates ? 'Eingeschaltet: Zinsen und Tilgung ohne Wert der Bank rechnet Mietfuchs aus den Konditionen des Darlehens. Jede solche Zahl trägt das Wort „Schätzung“.' : 'Ausgeschaltet: Es zählen nur Werte der Bank, ohne sie steht ein Strich.'}</p>
         </div>

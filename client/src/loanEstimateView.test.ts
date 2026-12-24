@@ -51,6 +51,24 @@ describe('Konditionen', () => {
     expect(termsOf({ ...g, fixedUntil: '2026-01-31' })).toEqual(['fixedUntil'])
     expect(termsOf(addTerm(loanToForm(loanOf())))).toEqual(['term-from-1'])
   })
+  test('weitere Konditionen übernehmen eine Rate aus der Anfangstilgung', () => {
+    const f = addTerm(setTerm(formOf({ paidOutOn: '2024-12-31', fixedUntil: '2026-06-30' }), 0, { rate: '3,8', initial: '2' }))
+    expect(f.terms.map((t) => [t.payment, t.initial])).toEqual([['', '2'], ['1.450,00', '']])
+    expect(termsOf(f)).toEqual([term({ fixedUntil: '2026-06-30' }), term({ validFrom: '2026-07-01' })])
+  })
+  test('nur spätere Konditionen gespeichert: Der erste Abschnitt ist leer und lässt sich nachtragen', () => {
+    const later = term({ validFrom: '2026-01-01', fixedUntil: '2030-06-30' })
+    const f = loanToForm(loanOf({ terms: [later] }))
+    expect([f.fixedUntil, f.terms.map((t) => [t.validFrom, t.rate])]).toEqual(['2030-06-30', [['', ''], ['2026-01-01', '3,8']]])
+    expect(termsOf(f)).toEqual([later])
+    expect(termsOf(setTerm(f, 0, { rate: '2', payment: '1.450' }))).toEqual([term({ rateMilli: 2000 }), later])
+  })
+  test('Wechsel zu oder von fester Tilgung leert den Betrag, die fehlende Art nachzutragen nicht', () => {
+    const f = setTerm(formOf(), 0, { rate: '3,8', payment: '1.450' })
+    const paymentAfter = (...kinds: LoanTerm['repaymentKind'][]) => kinds.reduce((g, kind) => setTerm(g, 0, { kind: kind ?? '' }), f).terms[0]?.payment
+    expect([paymentAfter('linear'), paymentAfter('bullet', 'linear'), paymentAfter('bullet', 'annuity'), paymentAfter('annuity')]).toEqual(['', '', '1.450', '1.450'])
+    expect(setTerm(loanToForm(loanOf({ terms: [term({ repaymentKind: null })] })), 0, { kind: 'linear' }).terms[0]?.payment).toBe('1.450,00')
+  })
   test('eine gespeicherte Stufe ohne Art zeigt die Lücke und bleibt, wie sie ist', () => {
     const loan = loanOf({ terms: [term({ repaymentKind: null })] })
     expect(loanToForm(loan).terms[0]?.kind).toBe('')
@@ -83,6 +101,19 @@ describe('Jahrestabelle', () => {
     const text = 'Die eingetragenen Konditionen reichen bis zum 30.06.2025. Ab dem 01.07.2025 fehlen die neuen Konditionen.'
     expect(reasonOf([term({ fixedUntil: '2025-06-30' })])).toEqual([2025, 2026, text])
     expect(reasonOf([term({ fixedUntil: '2025-06-30' }), term({ validFrom: '2026-01-01', fixedUntil: '2026-03-31' })])).toEqual([2025, 2026, text])
+  })
+  test('nur spätere Konditionen: Der Grund nennt, für welche Zeit sie fehlen', () => {
+    const r = loanTable(loanOf({ terms: [term({ validFrom: '2026-01-01' })] }), 'a', TODAY).rows[0]
+    expect(r?.kind === 'none' && r.reason).toBe('Die eingetragenen Konditionen gelten erst ab dem 01.01.2026. Für die Zeit davor fehlen Sollzins und Rate.')
+  })
+  test('laufendes Jahr: Der Anteil zählt nur die Tage bis heute, eine künftige Aufteilung gar nicht', () => {
+    const own = (validFrom: string) => {
+      const l = loanOf({ paidOutOn: '2024-12-31', splits: [{ validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: 30_000_000 }] }, { validFrom, parts: [{ propertyId: 'b', unitId: null, amountCents: 30_000_000 }] }] })
+      const r = loanTable(l, 'a', '2025-06-30').rows[0]
+      return r?.kind === 'estimate' ? (r.row.own?.interestCents ?? 0) / r.row.values.interestCents : null
+    }
+    expect(own('2025-06-01')).toBeCloseTo(151 / 181, 5)
+    expect(own('2025-10-01')).toBe(1)
   })
   test('nach dem Ende keine Zeilen voller Nullen; Schlusszahlung und Ablösung werden genannt', () => {
     const ended = loanTable(loanOf({ endsOn: '2025-06-30' }), 'a', TODAY)

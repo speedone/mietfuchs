@@ -74,8 +74,9 @@ export function loanEnd(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'rep
   return ends.sort()[0] ?? null
 }
 
-// Ob es das Darlehen in diesem Jahr gab, und sei es nur einen Tag.
+// Ob es das Darlehen in diesem Jahr gab, und sei es nur einen Tag. Am 31.12. ausgezahlt zählt erst ab dem nächsten Jahr: An
+// diesem einen Tag fällt weder Zins noch Rate an, und niemand braucht dafür einen Auszug.
 export function loanExistedIn(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments'>, year: number): boolean {
   const end = loanEnd(loan)
-  return (loan.paidOutOn === null || loan.paidOutOn <= `${year}-12-31`) && (end === null || end >= `${year}-01-01`)
+  return (loan.paidOutOn === null || loan.paidOutOn < `${year}-12-31`) && (end === null || end >= `${year}-01-01`)
 }

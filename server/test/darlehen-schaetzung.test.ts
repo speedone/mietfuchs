@@ -300,13 +300,32 @@ test('neue Stufe am 31.: Die Rate vom 30. ist noch die alte, eine Rate am Monats
 
 test('Ablösung bis 31 Tage nach dem Ende ersetzt die Schlusszahlung', () => {
   const debt = est(loan({}), 2025, '2025-06-30').balanceCents
-  for (const [date, replaces] of [['2025-07-01', true], ['2025-07-31', true], ['2025-08-01', false]] as const) {
+  for (const date of ['2025-07-01', '2025-07-31']) {
     const y = est(loan({ endsOn: '2025-06-30', repayments: [extra(date, debt, 'payoff')] }), 2025)
-    assert.deepEqual([y.finalCents, y.payoffResult, y.balanceCents], replaces ? [0, 'settled', 0] : [debt, 'excess', 0], date)
+    assert.deepEqual([y.finalCents, y.payoffResult, y.balanceCents], [0, 'settled', 0], date)
   }
   // Deckt sie die Schuld nicht, ist der Rest an ihrem Tag die Schlusszahlung
   const part = est(loan({ endsOn: '2025-06-30', repayments: [extra('2025-07-10', 20_000_000, 'payoff')] }), 2025)
   assert.deepEqual([part.finalCents, part.payoffResult, part.balanceCents], [debt - 20_000_000, 'partial', 0])
+})
+
+test('Ablösung mehr als 31 Tage nach dem Ende: ein Grund vom Ende bis zur Ablösung, keine Schlusszahlung', () => {
+  const l = (date: string, over: Partial<LoanEstimateInput> = {}) => loan({ endsOn: '2025-06-30', repayments: [extra(date, 29_700_000, 'payoff')], ...over })
+  const gap = (year: number, paidOffOn: string) => ({ year, source: 'none', reason: 'paidOffLate', paidOffOn })
+  assert.deepEqual(yearOf(l('2025-08-01'), 2025), gap(2025, '2025-08-01'))
+  assert.deepEqual(three(est(l('2025-08-01'), 2026)), [0, 0, 0])
+  assert.equal(est(l('2025-08-01'), 2025, '2025-05-31').finalCents, 0, 'bis zum Ende wird gerechnet')
+  const next = l('2027-02-01')
+  for (const y of [2025, 2026, 2027]) assert.deepEqual(yearOf(next, y), gap(y, '2027-02-01'))
+  assert.deepEqual(three(est(next, 2028)), [0, 0, 0])
+  // Eine Restschuld laut Bank am Jahresende gibt es dann zu Recht; die Zinsen danach bleiben unbekannt
+  assert.deepEqual(yearOf({ ...next, years: [bank(2025, null, null, 29_700_000)] }, 2026), gap(2026, '2027-02-01'))
+  // Vorher schon getilgt: nichts offen, also kein Grund
+  assert.equal(est(l('2025-08-01', { amountCents: 100_000 }), 2025).principalCents, 100_000)
+})
+
+test('nur spätere Konditionen: Der Grund nennt ihren ersten Tag', () => {
+  assert.deepEqual(yearOf(loan({ terms: [term({ validFrom: '2026-01-01' })] }), 2025), { year: 2025, source: 'none', reason: 'missingRate', termsFrom: '2026-01-01' })
 })
 
 test('Ablösung im Januar nach dem Ende zum 31.12.: Das alte Jahr behält die Restschuld, das neue zeigt die Ablösung', () => {
@@ -385,11 +404,13 @@ function randomLoan(seed: number): LoanEstimateInput {
     return { validFrom, rateMilli, repaymentKind, paymentCents, fixedUntil: null }
   })
   const repayments = Array.from({ length: int(0, 5) }, (_, i): Repayment => ({ id: `r${i}`, kind: (['extra', 'extra', 'grant', 'payoff'] as const)[int(0, 3)] ?? 'extra', date: date(2016, 2026), amountCents: int(1, Math.floor(amountCents / 6)) }))
+  const firstPaymentOn = rnd() < 0.6 ? [paidOutOn, date(2016, 2017)].sort().at(-1) ?? null : null
+  const endsOn = rnd() < 0.3 ? date(2020, 2030) : null
+  // Eine späte Ablösung ergibt einen Grund statt einer Zahl, sie hat eigene Prüfungen (`withClose`)
+  const late = (r: Repayment): boolean => r.kind === 'payoff' && endsOn !== null && Date.parse(r.date) - Date.parse(endsOn) > 31 * 86_400_000
   return {
-    amountCents, paidOutOn, terms, years: [],
-    repayments: repayments.filter((r) => r.date >= paidOutOn),
-    firstPaymentOn: rnd() < 0.6 ? [paidOutOn, date(2016, 2017)].sort().at(-1) ?? null : null,
-    endsOn: rnd() < 0.3 ? date(2020, 2030) : null,
+    amountCents, paidOutOn, terms, years: [], firstPaymentOn, endsOn,
+    repayments: repayments.filter((r) => r.date >= paidOutOn && !late(r)),
   }
 }
 // Dazu in jedem dritten Fall eine Ablösung nahe der geschätzten Restschuld
@@ -489,11 +510,17 @@ function withClose(seed: number): { l: LoanEstimateInput; days: number } {
 test('Invariante: Eine Ablösung dicht am Ende steht nie doppelt da, und die Schuld geht auf', () => {
   for (let seed = from; seed <= to; seed++) {
     const { l, days } = withClose(seed)
+    if (l.repayments.length > 0 && days > 31) {
+      const all = estimateLoanYears(l, FIRST, `${LAST}-12-31`).years
+      const [end, paid] = [l.endsOn, l.repayments[0]?.date].map((d) => Number(d?.slice(0, 4)))
+      for (const y of all) assert.equal(y.source === 'none' && y.reason === 'paidOffLate', y.year >= (end ?? 0) && y.year <= (paid ?? 0), `Startwert ${seed}, ${y.year}`)
+      continue
+    }
     const years = estimates(l)
     const total = (pick: (y: Estimate) => number) => years.reduce((a, y) => a + pick(y), 0)
     assert.equal(total((y) => y.principalCents + y.payoffCents - y.payoffDifferenceCents), l.amountCents, `Startwert ${seed}`)
     assert.equal(years.at(-1)?.balanceCents, 0, `Startwert ${seed}`)
-    if (l.repayments.length === 0 || days > 31) continue
+    if (l.repayments.length === 0) continue
     // Nach einer Teilablösung vor dem Ende können die Raten den Rest noch tilgen
     if (years.some((y) => y.payoffResult === 'settled' || y.payoffResult === 'excess')) assert.equal(total((y) => y.finalCents), 0, `Startwert ${seed}, ${days} Tage`)
     else if (days >= 0) assert.ok(total((y) => y.finalCents) > 0, `Startwert ${seed}, ${days} Tage`)

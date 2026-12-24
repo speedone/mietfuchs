@@ -16,23 +16,26 @@ export type LoanTermField = `term-from-${number}` | `term-rate-${number}` | `ter
 export const newTermForm = (): LoanTermForm => ({ validFrom: '', rate: '', kind: 'annuity', payment: '', initial: '', fixedUntil: '' })
 const rateInput = (milli: number | null): string => (milli === null ? '' : String(milli / 1000).replace('.', ','))
 export function termsToForm(terms: readonly LoanTerm[]): LoanTermForm[] {
-  if (terms.length === 0) return [newTermForm()]
-  return terms.map((t, i) => ({
+  const stages = terms.map((t, i): LoanTermForm => ({
     validFrom: t.validFrom ?? '', rate: rateInput(t.rateMilli), payment: t.paymentCents === null ? '' : centsInput(t.paymentCents), initial: '',
     // Ohne jede Angabe ist die gleichbleibende Rate nur die Vorbelegung (`termsBody`), sonst fehlt die Art sichtbar
     kind: t.repaymentKind ?? (t.rateMilli === null && t.paymentCents === null ? 'annuity' : ''),
     fixedUntil: i === terms.length - 1 ? '' : t.fixedUntil ?? '',
   }))
+  // Der erste Abschnitt gilt von Anfang an und zeigt kein „Gilt ab“. Sind nur spätere Konditionen gespeichert, bleibt er leer.
+  return terms[0]?.validFrom === null ? stages : [newTermForm(), ...stages]
 }
 export const hasTerms = (terms: readonly Pick<LoanTerm, 'rateMilli' | 'paymentCents' | 'repaymentKind'>[]): boolean =>
   terms.some((t) => t.rateMilli !== null || t.paymentCents !== null || t.repaymentKind !== null)
 
 const nextDay = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 type Stages = { terms: LoanTermForm[]; fixedUntil: string }
-// Eine neue Stufe schließt an die Zinsbindung der letzten an und übernimmt ihre Werte; ihre eigene Zinsbindung ist offen.
-export function addTerm<F extends Stages>(form: F): F {
+// Eine neue Stufe schließt an die Zinsbindung der letzten an und übernimmt ihre Werte, auch eine Rate, die erst aus der
+// Anfangstilgung gerechnet ist (`amount` wie beim Speichern); ihre eigene Zinsbindung ist offen.
+export function addTerm<F extends Stages & { amount: string }>(form: F, amount = form.amount): F {
   const last = form.terms.at(-1) ?? newTermForm()
-  return { ...form, fixedUntil: '', terms: [...form.terms.slice(0, -1), { ...last, fixedUntil: form.fixedUntil }, { ...last, initial: '', validFrom: form.fixedUntil === '' ? '' : nextDay(form.fixedUntil), fixedUntil: '' }] }
+  const computed = form.terms.length === 1 ? initialPayment(amount, last) : null
+  return { ...form, fixedUntil: '', terms: [...form.terms.slice(0, -1), { ...last, fixedUntil: form.fixedUntil }, { ...last, initial: '', payment: computed === null ? last.payment : centsInput(computed), validFrom: form.fixedUntil === '' ? '' : nextDay(form.fixedUntil), fixedUntil: '' }] }
 }
 export function removeTerm<F extends Stages>(form: F, i: number): F {
   const terms = form.terms.filter((_, k) => k !== i)
@@ -41,10 +44,12 @@ export function removeTerm<F extends Stages>(form: F, i: number): F {
   const last = terms.at(-1) ?? newTermForm()
   return { ...form, fixedUntil: last.fixedUntil, terms: [...terms.slice(0, -1), { ...last, fixedUntil: '' }] }
 }
-// Rate und Anfangstilgung sind zwei Wege zum selben Wert: Wer das eine tippt, leert das andere.
+// Rate und Anfangstilgung sind zwei Wege zum selben Wert: Wer das eine tippt, leert das andere. Bei fester Tilgung heißt der
+// Betrag etwas anderes als bei gleichbleibender Rate, deshalb leert ihn der Wechsel der Art (nicht das Nachtragen einer fehlenden).
+const otherMeaning = (from: LoanTermKind | '', to: LoanTermKind | '' | undefined): boolean => to !== undefined && from !== '' && from !== to && (from === 'linear' || to === 'linear')
 export function setTerm<F extends Stages>(form: F, i: number, patch: Partial<LoanTermForm>): F {
   const clear = patch.payment ? { initial: '' } : patch.initial ? { payment: '' } : {}
-  return { ...form, terms: form.terms.map((t, k) => (k === i ? { ...t, ...patch, ...clear } : t)) }
+  return { ...form, terms: form.terms.map((t, k) => (k === i ? { ...t, ...(otherMeaning(t.kind, patch.kind) ? { payment: '', initial: '' } : {}), ...patch, ...clear } : t)) }
 }
 
 // Prozent mit höchstens drei Nachkommastellen in Tausendsteln, `null` bei Unlesbarem

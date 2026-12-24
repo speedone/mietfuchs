@@ -212,7 +212,7 @@ const TABLE_LABELS: Record<string, string> = {
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
   // #1148: wie in den Fenstern des Darlehens; was dort anders heißt als sonst, steht unter seiner Tabelle
-  loan_id: 'Darlehen', decision: 'Diese Position ist', new_loan_id: 'Neues Darlehen', first_payment_on: 'Erste Rate am', lender: 'Bank', split_id: 'Aufteilung', rate_milli: 'Sollzins', payment_cents: 'Rate (bei gleichbleibender Tilgung: Tilgung ohne Zinsen)', repayment_kind: 'Art der Tilgung', fixed_until: 'Zinsbindung bis',
+  loan_id: 'Darlehen', decision: 'Diese Position ist', new_loan_id: 'Neues Darlehen', first_payment_on: 'Erste Rate am', lender: 'Bank', split_id: 'Aufteilung', rate_milli: 'Sollzins', payment_cents: 'Rate (bei fester Tilgung: Tilgung ohne Zinsen)', repayment_kind: 'Art der Tilgung', fixed_until: 'Zinsbindung bis',
   interest_cents: 'Zinsen', principal_cents: 'Tilgung', balance_cents: 'Restschuld',
   // #1156
   feature: 'Merkmal',

@@ -18,13 +18,14 @@
 // - Eine Ablösung bis 2 % neben der geschätzten Restschuld löst das Darlehen ganz ab: Die Schätzung liegt daneben, nicht die
 //   Eingabe. Der eingetragene Betrag bleibt stehen, die Differenz steht eigens dabei.
 //   Bis 31 Tage nach dem eingetragenen Ende ersetzt eine Ablösung die Schlusszahlung, denn das neue Darlehen wird oft erst
-//   kurz danach ausgezahlt; für diese Tage rechnet die Schätzung keine Zinsen.
+//   kurz danach ausgezahlt; für diese Tage rechnet die Schätzung keine Zinsen. Kommt sie später, sind die Zinsen dazwischen
+//   unbekannt: Vom Jahr des Endes bis zu dem der Ablösung steht dann ein Grund statt einer Schlusszahlung, die es nicht gab.
 // - Ausdrücklich 0 % wird gerechnet (Familiendarlehen), ein fehlender Zins nicht.
 // Nicht abgebildet: vierteljährliche oder jährliche Raten, Auszahlung in Teilen, Bereitstellungszinsen, veränderlicher Zins, Gebühren, Disagio.
 import { compareText } from './apportion.ts'
 import { dayAfter, germanDate } from './law/register.ts'
 import { loanEnd } from './loans.ts'
-import { loanYearShares, sharesOnDay, type LoanYearShares } from './loanShares.ts'
+import { loanYearShares, sharesOnDay, type LoanDayShares, type LoanShareKey, type LoanYearShares } from './loanShares.ts'
 import type { Loan, LoanRepayment, LoanRepaymentKind, LoanTerm, LoanYear } from './types.ts'
 
 // `payoff`: Ablösung durch ein neues Darlehen, mindert die Schuld ohne Geldabfluss
@@ -50,9 +51,13 @@ export type LoanEstimateReason =
   // Tilgung laut Bank höher als die Schuld; Restschuld laut Bank nach dem Ende des Darlehens
   | 'bankMismatch'
   | 'balanceAfterEnd'
+  // Abgelöst erst mehr als 31 Tage nach dem eingetragenen Ende
+  | 'paidOffLate'
 
-// `termsUntil` steht nur bei `fixedRateEnded`: der letzte Tag, für den Konditionen eingetragen sind
-export type LoanEstimateGap = { reason: LoanEstimateReason; termsUntil?: string }
+// Der Tag zum Grund: `termsUntil` bei `fixedRateEnded` der letzte Tag mit Konditionen, `termsFrom` bei `missingRate` der erste,
+// wenn nur spätere eingetragen sind, `paidOffOn` bei `paidOffLate` die Ablösung
+type GapDay = { termsUntil?: string; termsFrom?: string; paidOffOn?: string }
+export type LoanEstimateGap = { reason: LoanEstimateReason } & GapDay
 
 // `settled`: abgelöst, höchstens 2 % neben der Schätzung. `partial`: mehr darunter, das Darlehen läuft weiter. `excess`: mehr
 // darüber, die Schuld ist null, aber Betrag oder Konditionen passen nicht zusammen
@@ -108,9 +113,9 @@ type Debt = { balance: number; accrued: bigint; at: number; basisYear: number | 
 type State = { debt: Debt } | LoanEstimateGap
 class Stop extends Error {
   readonly gap: LoanEstimateGap
-  constructor(reason: LoanEstimateReason, termsUntil: string | null = null) {
+  constructor(reason: LoanEstimateReason, day: GapDay = {}) {
     super(reason)
-    this.gap = termsUntil === null ? { reason } : { reason, termsUntil }
+    this.gap = { reason, ...day }
   }
 }
 // Bricht die Rechnung mit einem Grund ab, bleibt er bis zum nächsten Bankwert stehen.
@@ -160,9 +165,12 @@ function estimator(loan: LoanEstimateInput) {
 
   const end = loan.endsOn === null ? null : { index: dayIndex(loan.endsOn), date: loan.endsOn, year: yearOfIso(loan.endsOn) }
   // Die letzte Ablösung vom Tag des Endes an, die noch als Schlusszahlung zählt; mit ihr ist das Darlehen zu Ende (`close`).
-  const closing = end === null ? null : repayments.filter((r) => r.kind === 'payoff' && r.date >= end.date
-    && Date.parse(`${r.date}T00:00:00Z`) - Date.parse(`${end.date}T00:00:00Z`) <= PAYOFF_GRACE_DAYS * DAY_MS).at(-1) ?? null
-  const close = closing ?? end
+  const afterEnd = end === null ? [] : repayments.filter((r) => r.kind === 'payoff' && r.date >= end.date)
+  const closing = end === null ? null : afterEnd.filter((r) => Date.parse(`${r.date}T00:00:00Z`) - Date.parse(`${end.date}T00:00:00Z`) <= PAYOFF_GRACE_DAYS * DAY_MS).at(-1) ?? null
+  // Erst später abgelöst: Bis dahin bestand die Schuld weiter, mit Zinsen, die niemand eingetragen hat
+  const late = closing === null ? afterEnd.at(-1) ?? null : null
+  const close = closing ?? late ?? end
+  const noStage = (): Stop => { const from = terms[0]?.t.validFrom; return new Stop('missingRate', from ? { termsFrom: from } : {}) }
 
   // Zinsen vom Tag nach `debt.at` bis einschließlich `to`, über Stufen hinweg, nach dem Ende keine mehr.
   const accrue = (debt: Debt, to: number): void => {
@@ -170,8 +178,9 @@ function estimator(loan: LoanEstimateInput) {
     while (debt.at < limit && debt.balance > 0) {
       const day = debt.at + 1
       const stage = terms.filter((s) => s.from <= day).at(-1)
-      if (!stage || stage.t.rateMilli === null) throw new Stop('missingRate')
-      if (stage.until <= debt.at) throw new Stop('fixedRateEnded', stage.t.fixedUntil)
+      if (!stage) throw noStage()
+      if (stage.t.rateMilli === null) throw new Stop('missingRate')
+      if (stage.until <= debt.at) throw new Stop('fixedRateEnded', stage.t.fixedUntil === null ? {} : { termsUntil: stage.t.fixedUntil })
       const upTo = Math.min(limit, (terms.find((s) => s.from > day)?.from ?? Infinity) - 1, stage.until)
       debt.accrued += BigInt(debt.balance) * BigInt(stage.t.rateMilli) * BigInt(upTo - debt.at)
       debt.at = upTo
@@ -186,7 +195,7 @@ function estimator(loan: LoanEstimateInput) {
   // Welche Rate gilt, sagt der Kalendertag, nicht der Zinstag: Am 30. gilt eine Stufe ab dem 31. noch nicht.
   const principalOf = (date: string, balance: number, interest: number): number => {
     const t: LoanTerm | undefined = terms.filter((s) => s.t.validFrom === null || s.t.validFrom <= date).at(-1)?.t
-    if (!t) throw new Stop('missingRate')
+    if (!t) throw noStage()
     if (t.repaymentKind === null) throw new Stop('missingKind')
     if (t.repaymentKind === 'bullet') return 0
     if (!t.paymentCents) throw new Stop('missingPayment')
@@ -251,6 +260,7 @@ function estimator(loan: LoanEstimateInput) {
     if (end !== null && end.year === year && end.date <= until) {
       events.push({ index: end.index, order: 2, run: () => {
         accrue(debt, end.index)
+        if (late !== null && debt.balance > 0) throw new Stop('paidOffLate', { paidOffOn: late.date })
         // Folgt noch eine Ablösung, bleibt die Schuld bis dahin stehen; die Zinsen sind trotzdem jetzt fällig
         if (closing === null) finish()
         else sum.interestCents += takeInterest(debt)
@@ -266,6 +276,7 @@ function estimator(loan: LoanEstimateInput) {
     const debt: Debt = { balance, accrued: 0n, at: Math.max(payIndex(year, 12), payout ?? -Infinity), basisYear: year }
     if (balance === 0) return { debt }
     if (close !== null && close.year <= year) return { reason: 'balanceAfterEnd' }
+    if (late !== null && end !== null && end.year <= year) return { reason: 'paidOffLate', paidOffOn: late.date }
     // Am Ende des Darlehens sind die Zinsen schon gezahlt, es wartet nur noch auf die Ablösung
     if (end !== null && end.year <= year) debt.at = Math.max(debt.at, end.index)
     return guarded(() => {
@@ -378,21 +389,35 @@ const REASONS: Record<LoanEstimateReason, string> = {
   fixedRateEnded: 'Die Zinsbindung ist zu Ende, und es sind keine neuen Konditionen eingetragen.',
   bankMismatch: 'Die Tilgung laut Bank ist höher als die Restschuld davor. Prüfen Sie die Jahreswerte.',
   balanceAfterEnd: 'Laut Bank besteht nach dem „Ende des Darlehens“ noch eine Restschuld. Prüfen Sie beide Angaben.',
+  paidOffLate: 'Die Restschuld ist erst nach dem „Ende des Darlehens“ abgelöst.',
 }
-export const estimateReasonText = ({ reason, termsUntil }: LoanEstimateGap): string =>
-  termsUntil === undefined ? REASONS[reason]
-    : `Die eingetragenen Konditionen reichen bis zum ${germanDate(termsUntil)}. Ab dem ${germanDate(dayAfter(termsUntil))} fehlen die neuen Konditionen.`
+export function estimateReasonText({ reason, termsUntil, termsFrom, paidOffOn }: LoanEstimateGap): string {
+  if (termsUntil !== undefined) return `Die eingetragenen Konditionen reichen bis zum ${germanDate(termsUntil)}. Ab dem ${germanDate(dayAfter(termsUntil))} fehlen die neuen Konditionen.`
+  if (termsFrom !== undefined) return `Die eingetragenen Konditionen gelten erst ab dem ${germanDate(termsFrom)}. Für die Zeit davor fehlen Sollzins und Rate.`
+  if (paidOffOn !== undefined) return `Die Restschuld ist erst am ${germanDate(paidOffOn)} abgelöst, mehr als ${PAYOFF_GRACE_DAYS} Tage nach dem „Ende des Darlehens“. Die Zinsen dazwischen sind nicht bekannt. Tragen Sie den Wert der Bank ein, oder korrigieren Sie das Ende.`
+  return REASONS[reason]
+}
 
 // Die geschätzten Werte eines Jahres je Teil, auf demselben Weg wie die der Bank. Im laufenden Jahr zählen nur die Tage bis
 // `until`: Eine Aufteilung, die erst später gilt, teilt keine Zahlung von vorher, und die Restschuld folgt dem Tag `until`.
-export function estimatedYearShares(loan: Loan, y: Pick<Extract<LoanEstimateYear, { source: 'estimate' }>, 'year' | 'until' | 'interestCents' | 'principalCents' | 'balanceCents'>): LoanYearShares {
+// Die Schlusszahlung fällt an einem Tag an und folgt der Aufteilung dieses Tages, nicht den Tagen des Jahres.
+type EstimatedValues = Pick<Extract<LoanEstimateYear, { source: 'estimate' }>, 'year' | 'until' | 'interestCents' | 'principalCents' | 'finalCents' | 'balanceCents'>
+export function finalPaymentShares(loan: Loan, y: Pick<EstimatedValues, 'year' | 'finalCents'>): LoanDayShares {
+  if (y.finalCents === 0) return []
+  const inYear = (date: string | null): date is string => date !== null && yearOfIso(date) === y.year
+  // Deckt die Ablösung im Januar nicht alles, ist der Rest erst an ihrem Tag fällig, im Jahr nach dem Ende
+  const date = inYear(loan.endsOn) ? loan.endsOn : loan.repayments.filter((r) => r.kind === 'payoff' && inYear(r.date)).map((r) => r.date).sort().at(-1)
+  return sharesOnDay(loan, date ?? `${y.year}-12-31`, y.finalCents)
+}
+export function estimatedYearShares(loan: Loan, y: EstimatedValues): LoanYearShares {
   const endsOn = y.until !== null && (loan.endsOn === null || y.until < loan.endsOn) ? y.until : loan.endsOn
-  const values = { year: y.year, interestCents: y.interestCents, principalCents: y.principalCents, balanceCents: y.balanceCents }
+  const values = { year: y.year, interestCents: y.interestCents, principalCents: y.principalCents - y.finalCents, balanceCents: y.balanceCents }
   const shares = loanYearShares({ ...loan, endsOn, years: [values] }, y.year)
   if (shares === null) throw new Error('Jahreswerte fehlen')
-  if (y.until === null) return shares
-  const day = sharesOnDay(loan, y.until, y.balanceCents)
-  return { ...shares, parts: shares.parts.map((p) => ({ ...p, balanceCents: day.find((d) => d.propertyId === p.propertyId && d.unitId === p.unitId)?.cents ?? 0 })) }
+  const of = (list: LoanDayShares, p: LoanShareKey): number => list.find((d) => d.propertyId === p.propertyId && d.unitId === p.unitId)?.cents ?? 0
+  const final = finalPaymentShares(loan, y)
+  const day = y.until === null ? null : sharesOnDay(loan, y.until, y.balanceCents)
+  return { ...shares, parts: shares.parts.map((p) => ({ ...p, principalCents: (p.principalCents ?? 0) + of(final, p), balanceCents: day === null ? p.balanceCents : of(day, p) })) }
 }
 
 // Das nächste Ende einer Zinsbindung mit der Restschuld an diesem Tag; `null`, wenn keines bevorsteht oder das Darlehen dann

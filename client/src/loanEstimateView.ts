@@ -15,8 +15,8 @@ export type LoanTableRow =
   | { kind: 'bank'; row: LoanYearRow }
   // `until`: im laufenden Jahr der letzte gerechnete Tag
   | { kind: 'estimate'; row: LoanYearRow & { values: YearCents }; until: string | null; finalCents: number }
-  // Aufeinanderfolgende Jahre mit demselben Grund stehen in einer Zeile; `year` nur, wenn es ein einzelnes ist
-  | { kind: 'none'; from: number; to: number; year: number | null; reason: string; files: LoanFile[] }
+  // Aufeinanderfolgende Jahre mit demselben Grund stehen in einer Zeile
+  | { kind: 'none'; from: number; to: number; reason: string; files: LoanFile[] }
 export type LoanTable = { rows: LoanTableRow[]; estimated: boolean; assumption: string | null; payoffNotes: string[] }
 
 const yearOf = (iso: string): number => Number(iso.slice(0, 4))
@@ -42,8 +42,8 @@ export function loanTable(loan: Loan, propertyId: string, today: string): LoanTa
       if (y.reason === 'beforePayout' && files.length === 0) continue
       const reason = estimateReasonText(y)
       const above = rows.at(-1)
-      if (above?.kind === 'none' && above.reason === reason && above.files.length === 0 && files.length === 0) rows[rows.length - 1] = { ...above, from: y.year, year: null }
-      else rows.push({ kind: 'none', from: y.year, to: y.year, year: y.year, reason, files })
+      if (above?.kind === 'none' && above.reason === reason && above.files.length === 0 && files.length === 0) rows[rows.length - 1] = { ...above, from: y.year }
+      else rows.push({ kind: 'none', from: y.year, to: y.year, reason, files })
       continue
     }
     // Nach dem Ende stehen keine Zeilen voller Nullen

@@ -360,30 +360,33 @@ export function LoanYearsList({ loan, loans = [], propertyId, propertyName, toda
     return <>{fmtEuro(total)}{more.map((t) => <span key={t} className="muted block">{t}</span>)}<span className="muted block">{more.length === 0 ? ESTIMATE_WORD : more.length === 1 ? `beides ${ESTIMATE_WORD}` : `alles ${ESTIMATE_WORD}`}</span></>
   }
   const filesOf = (files: readonly LoanFile[], none: string) => (files.length === 0 ? none : files.map((f) => <a key={f.file} className="block" href={`/uploads/${encodeURIComponent(f.file)}`} target="_blank" rel="noopener">Öffnen<span className="sr-only">{`: ${f.originalName}`}</span></a>))
-  const enter = (year: number) => <button type="button" className="btn small secondary" onClick={() => onYear(savedYear(loan, year))}>Bankwert eintragen<span className="sr-only">{`: ${year}`}</span></button>
+  // In einer Sammelzeile nennt der Knopf das jüngste abgelaufene Jahr
+  const enter = (year: number, named = false) => <button type="button" className="btn small secondary" onClick={() => onYear(savedYear(loan, year))}>{named ? `Bankwert ${year} eintragen` : <>Bankwert eintragen<span className="sr-only">{`: ${year}`}</span></>}</button>
   const tableRow = (r: LoanTableRow) => {
     if (r.kind === 'none') {
+      const year = Math.min(r.to, Number(today.slice(0, 4)) - 1)
       return (
         <tr key={r.from}>
           <td data-label="Jahr">{r.from === r.to ? r.from : `${r.from} bis ${r.to}`}</td>
           <td colSpan={3} data-label="Werte"><span className="block">Keine Schätzung möglich.</span><span className="muted">{r.reason}</span></td>
           <td data-label="Auszug">{filesOf(r.files, 'fehlt')}</td>
-          <td className="actions">{r.year !== null && r.year < Number(today.slice(0, 4)) && enter(r.year)}</td>
+          <td className="actions">{year >= r.from && enter(year, r.from !== r.to)}</td>
         </tr>
       )
     }
     const row = r.row
     const year = <td data-label="Jahr">{row.year}{row.approximate && <span className="block"><span className="badge gray">Näherung</span></span>}{r.kind === 'estimate' && r.until !== null && <span className="muted block">{`bis ${fmtDate(r.until)}`}</span>}</td>
     if (r.kind === 'estimate') {
+      // Der Auszug des laufenden Jahres kommt erst im Januar; bei Auszahlung am 31.12. gibt es für ihr Jahr nichts einzutragen
+      const none = r.until !== null ? 'noch keiner' : loan.paidOutOn === `${row.year}-12-31` ? 'keiner nötig' : 'fehlt'
       return (
         <tr key={row.year}>
           {year}
           <td className="num" data-label="Zinsen">{guess(r.row.values.interestCents, row.own?.interestCents)}</td>
           <td className="num" data-label="Tilgung">{guess(r.row.values.principalCents, row.own?.principalCents, r.finalCents)}</td>
           <td className="num" data-label="Restschuld">{guess(r.row.values.balanceCents, row.own?.balanceCents)}</td>
-          <td data-label="Auszug">{filesOf(row.files, r.until === null ? 'fehlt' : 'noch keiner')}</td>
-          {/* Der Auszug des laufenden Jahres kommt erst im Januar */}
-          <td className="actions">{r.until === null && enter(row.year)}</td>
+          <td data-label="Auszug">{filesOf(row.files, none)}</td>
+          <td className="actions">{none === 'fehlt' && enter(row.year)}</td>
         </tr>
       )
     }

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cashFlowOf } from '../src/cashFlow.ts'
-import { loanFixedEndsOf } from '../src/loanFlow.ts'
+import { loanEstimatesOf, loanFixedEndsOf, loanFlowsOf } from '../src/loanFlow.ts'
 import { propertyReturnOf } from '../src/propertyReturn.ts'
 import { taxReportFor } from '../src/calc.ts'
 import { snapshotFor } from '../src/snapshot.ts'
@@ -400,8 +400,27 @@ test('Ende und Ablösung: die Schlusszahlung zählt nur ohne Ablösung, nichts d
   const replaced = at({ endsOn: '2025-06-30', repayments: payoff('2025-07-15', 29_800_000) })
   assert.ok((replaced.after?.principalCents ?? 0) < 400_000 && !replaced.notes.some((n) => n.includes('Schlusszahlung')))
   const late = at({ endsOn: '2025-06-30', repayments: payoff('2025-09-30', 29_800_000) })
-  assert.equal(late.after?.principalCents, alone.after?.principalCents, 'die späte Ablösung zählt nicht zusätzlich')
-  assert.ok(late.notes.some((n) => n.includes('über der geschätzten Restschuld')))
+  assert.deepEqual([late.after?.principalCents, late.after?.leftCents], [null, null], 'spät abgelöst: Strich statt eines Abflusses, den es nicht gab')
+  assert.ok(late.notes.some((n) => n.includes('erst am 30.09.2025 abgelöst')) && !late.notes.some((n) => n.includes('Schlusszahlung')), late.notes.join(' '))
+})
+
+test('Aufteilung im Jahr geändert: Das laufende Jahr zählt nur Tage bis heute, die Schlusszahlung gehört dem Objekt ihres Tages', () => {
+  const to = (validFrom: string): Loan['splits'] => [{ validFrom: null, parts: [{ propertyId: P, unitId: null, amountCents: 30_000_000 }] }, { validFrom, parts: [{ propertyId: 'q', unitId: null, amountCents: 30_000_000 }] }]
+  const flow = (l: Loan, y: number, today: string, id = P) => { const e = loanFlowsOf([l], id, y, loanEstimatesOf([l], 2025, today))[0]?.estimate; return !e || 'reason' in e ? assert.fail('keine Schätzung') : e }
+  const whole = flow(BANK_TERMS, 2025, '2025-06-30')
+  assert.equal(flow({ ...BANK_TERMS, splits: to('2025-10-01') }, 2025, '2025-06-30').interestCents, whole.interestCents)
+  assert.equal(flow({ ...BANK_TERMS, splits: to('2025-06-01') }, 2025, '2025-06-30').interestCents, Math.round((whole.interestCents * 151) / 181))
+  const ended = { ...BANK_TERMS, endsOn: '2025-06-30' }
+  const [all, p, q] = [flow(ended, 2025, '2026-12-23'), flow({ ...ended, splits: to('2025-06-01') }, 2025, '2026-12-23'), flow({ ...ended, splits: to('2025-06-01') }, 2025, '2026-12-23', 'q')]
+  assert.deepEqual([p.finalCents ?? 0, q.finalCents], [0, all.finalCents])
+  assert.ok(p.principalCents < 400_000 && q.principalCents >= (q.finalCents ?? 0))
+  assert.equal(p.principalCents + q.principalCents, all.principalCents)
+})
+
+test('am 31.12. ausgezahlt: Für dieses Jahr fehlt nichts', () => {
+  const paidOut = { ...BANK_TERMS, paidOutOn: '2024-12-31' }
+  assert.deepEqual([loanFlowsOf([paidOut], P, 2024), loanFlowsOf([paidOut], P, 2025).length], [[], 1])
+  assert.equal(loanFlowsOf([{ ...paidOut, paidOutOn: '2024-12-30' }], P, 2024).length, 1)
 })
 
 test('Restschuld am Ende der Zinsbindung: ganz, als Anteil und mit Grund; nicht bei fremden Objekten', () => {

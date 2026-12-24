@@ -8,7 +8,7 @@
 // - **Je Darlehen und Jahr ganz Bank oder ganz Schätzung** (Schritt 5): Nur ein Jahr ohne jeden Bankwert bekommt `estimate`, die
 //   Schätzung oder ihren Grund. Ob sie zählt, wählt der Bericht (`cashRows`). Sondertilgungen kommen immer aus den Vorgängen.
 import type { LoanFlow, LoanFixedEndShare } from '../../shared/cashFlow.ts'
-import { estimatedYearShares, estimateLoanYears, nextFixedEnd, type LoanEstimateYear } from '../../shared/loanEstimate.ts'
+import { estimatedYearShares, estimateLoanYears, finalPaymentShares, nextFixedEnd, type LoanEstimateYear } from '../../shared/loanEstimate.ts'
 import { loanExistedIn } from '../../shared/loans.ts'
 import { loanPropertiesOfYear, loanYearShares, propertyCents, sharesOnDay, splitAt, type LoanDayShares } from '../../shared/loanShares.ts'
 import type { Loan } from '../../shared/types.ts'
@@ -19,13 +19,13 @@ export const loanEstimatesOf = (loans: readonly Loan[], fromYear: number, today:
 
 function estimateOf(loan: Loan, propertyId: string, y: LoanEstimateYear | undefined, restExtraCents: number): LoanFlow['estimate'] {
   if (y === undefined || y.source === 'bank') return undefined
-  if (y.source === 'none') return y.termsUntil === undefined ? { reason: y.reason } : { reason: y.reason, termsUntil: y.termsUntil }
+  if (y.source === 'none') { const { year: _year, source: _source, ...gap } = y; return gap }
   const { parts, approximate } = estimatedYearShares(loan, y)
   const of = (key: 'interestCents' | 'principalCents', id: string | null): number => parts.reduce((a, p) => a + (p.propertyId === id ? p[key] ?? 0 : 0), 0)
   return {
     until: y.until, interestCents: of('interestCents', propertyId), principalCents: of('principalCents', propertyId),
     restCents: of('interestCents', null) + of('principalCents', null) + restExtraCents,
-    ...(y.finalCents > 0 ? { finalCents: propertyCents(sharesOnDay(loan, loan.endsOn ?? `${y.year}-12-31`, y.finalCents), propertyId) } : {}),
+    ...(y.finalCents > 0 ? { finalCents: propertyCents(finalPaymentShares(loan, y), propertyId) } : {}),
     ...(approximate ? { approximate: true as const } : {}), ...(y.payoffResult === 'partial' || y.payoffResult === 'excess' ? { payoff: y.payoffResult } : {}),
   }
 }
