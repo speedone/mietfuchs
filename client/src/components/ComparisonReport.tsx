@@ -88,9 +88,9 @@ export default function ComparisonReport({ onClose, onOpenReport }: ReportViewPr
             <ul className="m-0">{missing.map((m) => <li key={m.label}>{m.label}: {m.text}</li>)}</ul>
           </NoticeBox>
         )}
-        {/* Steht immer da, sonst liest ein Bildschirmleser die Änderung nicht vor */}
-        <p className="muted m-0" role="status">{view.empty || ready ? '' : `Wird noch geladen: ${view.pending.join(', ')}${started.current && costs.progress ? ` (${costs.progress})` : ''}.`}</p>
         {!view.empty && <ReportTable table={view.table} />}
+        {/* Steht immer da, sonst liest ein Bildschirmleser die Änderung nicht vor; unter der Tabelle, damit sie nicht rückt, wenn er kürzer wird (#1273) */}
+        <p className="muted m-0" role="status">{view.empty || ready ? '' : `Wird noch geladen: ${view.pending.join(', ')}${started.current && costs.progress ? ` (${costs.progress})` : ''}.`}</p>
         {view.notes.length > 0 && <ul className="m-0">{view.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         {!view.empty && (
           <div className="no-print">

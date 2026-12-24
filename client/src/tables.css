@@ -27,6 +27,18 @@ th.num .th-sort { flex-direction: row-reverse; }
 /* Mit `.field`, sonst gewinnt die Breitenregel in fields.css und die Suche nimmt die ganze Zeile */
 .table-bar > .field.table-search { flex: 1 1 var(--field-hint); max-width: var(--field-l); --field-w: 100%; }
 .table-list-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: auto; }
+/* Berichte: Nichts rückt, weil geladen wird (#1273). Der Grund für gesperrte Knöpfe liegt über dem Satz, wie gezählt wird
+   (ReportBar.tsx). Beim ersten Laden steht noch nicht fest, welche Filter, Knöpfe und Angaben es gibt; bis dahin stehen nur
+   Objekt und Jahr da, und der Rest kommt auf einmal an seinen Platz (`!important` gegen Utilities wie `flex`). „Lade …“ beim Nachladen liegt über dem gedämpften Inhalt. */
+.table-note { display: grid; }
+.table-note > p { grid-area: 1 / 1; }
+@media screen {
+  .report-card { position: relative; }
+  .card.report-card:has(> [data-load-state='loading']) > :not(.table-tools, [data-load-state]),
+  .report-card:has(> [data-load-state='loading']) > .table-tools > .table-bar ~ *,
+  .report-card:has(> [data-load-state='loading']) .table-bar > :is(:not(.field), .table-grouping) { display: none !important; }
+  .report-card > [data-load-state='refreshing'] { position: absolute; z-index: 2; margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--card); box-shadow: var(--shadow-pop); }
+}
 /* Was es nur gibt, wo die Köpfe versteckt sind („Sortieren nach“): dieselbe Grenze wie `table.stacked` in index.css. */
 .table-sort-narrow { display: none; }
 .table-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }

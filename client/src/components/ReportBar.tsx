@@ -30,6 +30,8 @@ const COUNTS_TEXT = {
   day: () => `Stand heute, ${fmtDate(localToday())}.`,
   each: () => 'Jede Spalte nennt, wie sie zählt.',
 }
+// Steht für ein Blatt, das es noch nicht gibt; der Knopf dazu ist gesperrt
+const NOTHING = (): PrintList => ({ title: '', facts: [], columns: [], rows: [] })
 const YEAR_LABEL = { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr', each: 'Jahr' }
 
 export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dataYears = [], print, csv, wait }: {
@@ -63,13 +65,26 @@ export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dat
     ...(picking ? [{ group: 'Objekte', first: true as const, chips: [...listed].sort((a, b) => Number(isArchived(a)) - Number(isArchived(b)) || compareLabel(propertyName(a), propertyName(b))).map((p) => ({ id: propertyFilterId(p.id), label: `${propertyName(p)}${isArchived(p) ? ' (archiviert)' : ''}`, pressed: chosen.ids.includes(p.id) })) }] : []),
     ...groups,
   ]
+  // Nichts rückt, weil geladen wird (#1273): Was zu diesen Objekten schon dastand, bleibt beim Wechsel des Jahrs stehen, auch mit
+  // weniger Zeilen, und Drucken und CSV stehen vom Beginn eines Nachladens an gesperrt da, auch wenn die vorige Auswahl leer war.
+  // Beim ersten Laden zeigt der Rahmen nur die Wahl von Objekt und Jahr (tables.css, `report-card`).
+  const waiting = wait !== null
+  const ids = sel.chosen.map((p) => p.id).join('\n')
+  const kept = useRef({ ids, loaded: false, output: false, filter: false, long: false, early: false })
+  if (kept.current.ids !== ids) kept.current = { ...kept.current, ids, filter: false, long: false, early: false }
+  if (!waiting) kept.current = { ...kept.current, loaded: true, long: kept.current.long || rows >= TOOLS_FROM, early: kept.current.early || offersEarly(scope, groups) }
+  const output = print !== null || csv !== null || (waiting && kept.current.loaded)
+  if (output) kept.current.output = true
   // Ein offener Bereich bleibt offen, auch wenn das Feld beim Tippen gerade leer ist
   const areaText = filter.ranges?.area
   // Über mehrere Jahre fragt auch ein kleines Haus, was je Wohnung einkam
-  const large = rows >= TOOLS_FROM || several || (scope.oneYear === true && sel.range !== null && sel.range.from < sel.range.to) || picking || filter.groups?.[view] !== undefined
-  const early = offersEarly(scope, groups)
+  const large = rows >= TOOLS_FROM || kept.current.long || several || (scope.oneYear === true && sel.range !== null && sel.range.from < sel.range.to) || picking || filter.groups?.[view] !== undefined
+  const early = offersEarly(scope, groups) || kept.current.early
   const filtering = panel.open || effectiveCount(filter, scope) > 0 || !!(areaText && `${areaText.from}${areaText.to}`.trim())
   const tools = large || early || filtering
+  // Was sich filtern lässt, weiß erst die Antwort; bis dahin steht der Knopf schon da
+  const offersFilter = tools && (shown.length > 0 || ranges.length > 0 || (waiting && kept.current.loaded && scope.dims.length > 0))
+  kept.current.filter = tools && (offersFilter || kept.current.filter)
   const groupings = groupingsFor(scope, several)
   const value = toFilterValue(filter)
   const pickProperties = (kind: string) => {
@@ -85,7 +100,7 @@ export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dat
     if (had.current && !has && (document.activeElement === null || document.activeElement === document.body)) focusReportTitle()
     had.current = has
   }, [isSet, tools])
-  const slow = useAfterDelay(wait !== null)
+  const slow = useAfterDelay(waiting)
   return (
     <div role="group" aria-label="Auswahl für den Bericht" className="table-tools no-print" onKeyDown={panel.onKeyDown}>
       <OpenViewRow sel={sel} choices={choices} groups={groups} loaded={wait === null && rows > 0} />
@@ -108,28 +123,36 @@ export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dat
           </Field>
         )}
         {scope.time === 'years' && <YearsField sel={sel} dataYears={dataYears} />}
-        {tools && (shown.length > 0 || ranges.length > 0) && <FilterButton panel={panel} count={effectiveCount(filter, scope)} />}
+        {kept.current.filter && <span className="contents" style={offersFilter ? undefined : { visibility: 'hidden' }}><FilterButton panel={panel} count={effectiveCount(filter, scope)} /></span>}
         {(large || (filtering && !early)) && groupings.length > 0 && (
-          <Field label="Gruppieren nach">
+          <Field label="Gruppieren nach" className="table-grouping">
             <select value={grouping} onChange={(e) => setFilter({ ...filter, groups: { ...filter.groups, [view]: e.target.value as GroupingId } })}>
               <option value="none">{GROUPING_LABELS.none}</option>
               {groupings.map((g) => <option key={g} value={g}>{GROUPING_LABELS[g]}</option>)}
             </select>
           </Field>
         )}
-        {(print || csv || savable) && (
+        {(kept.current.output || savable) && (
           <span className="table-list-actions">
-            {print && <ListPrint list={print} about={sel.chosen.map((p) => p.id)} quiet name="Drucken" noun={REPORT_PDF} disabled={wait !== null} describedBy={wait !== null ? reasonId : undefined} />}
-            {csv && <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={wait !== null} aria-describedby={wait !== null ? reasonId : undefined} onClick={csv}>Als CSV</button>}
+            {/* Ohne etwas auszugeben unsichtbar statt weg: Am Handy rückte sonst alles darunter hoch */}
+            {kept.current.output && (
+              <span className="contents" style={output ? undefined : { visibility: 'hidden' }}>
+                <ListPrint list={print ?? NOTHING} about={sel.chosen.map((p) => p.id)} quiet name="Drucken" noun={REPORT_PDF} disabled={waiting || print === null} describedBy={waiting ? reasonId : undefined} />
+                <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={waiting || csv === null} aria-describedby={waiting ? reasonId : undefined} onClick={csv ?? undefined}>Als CSV</button>
+              </span>
+            )}
             <SaveViewButton sel={sel} choices={choices} />
           </span>
         )}
       </div>
       {tools && <FilterPanel panel={panel} groups={shown} ranges={ranges} value={value} onChange={(v) => setFilter(fromFilterValue(filter, v))} />}
-      {wait !== null && (print || csv) && <p id={reasonId} className={slow ? 'muted text-s m-0' : 'sr-only'}>{wait}</p>}
       <FilterMarks panel={panel} marks={marks} value={value} resettable={isSet} onReset={() => setFilter(resetReportFilter(filter))}
         onChange={(v) => setFilter(currentIfNone(fromFilterValue(filter, v)))} />
-      <p className="muted text-s m-0">{scope.countsText?.(sel.range) ?? COUNTS_TEXT[scope.counts]()}</p>
+      {/* Der Grund liegt über dem Satz, wie gezählt wird, und beide halten immer ihren Platz: So rückt nichts, wenn er kommt und geht */}
+      <div className="table-note">
+        <p className="muted text-s m-0" style={output && slow ? { opacity: 0 } : undefined}>{scope.countsText?.(sel.range) ?? COUNTS_TEXT[scope.counts]()}</p>
+        <p id={reasonId} className="muted text-s m-0" aria-hidden={output && waiting ? undefined : true} style={!(output && waiting) ? { visibility: 'hidden' } : slow ? undefined : { opacity: 0 }}>{wait ?? WAIT_TEXT}</p>
+      </div>
     </div>
   )
 }
