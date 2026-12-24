@@ -31,6 +31,18 @@ const NOT_WORK = /material|gutachten|planung|miete\b/i
 const keyOf = (v: VatKey) => `${v.category}|${v.rateBasisPoints}`
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const toEur = (cents: number) => cents / 100
+// Je Schlüssel, in der Reihenfolge der Rechnung. Einmal gruppiert statt je Steuergruppe gefiltert: Die Datei kommt von außen,
+// und Positionen mal Gruppen hielten den Server Minuten an (#1247).
+function byVat<T>(items: readonly T[], vatOf: (item: T) => VatKey): Map<string, T[]> {
+  const out = new Map<string, T[]>()
+  for (const item of items) {
+    const k = keyOf(vatOf(item))
+    const known = out.get(k)
+    if (known) known.push(item)
+    else out.set(k, [item])
+  }
+  return out
+}
 const indexKey = (i: number) => String(i).padStart(6, '0')
 
 function isWork(l: EInvoiceLine): boolean {
@@ -78,12 +90,14 @@ export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuess
 
   const amounts: number[] = inv.lines.map(() => 0)
   const extra: { description: string, cents: number }[] = []
+  const membersOf = byVat(inv.lines.map((line, index) => ({ index, line })), (m) => m.line.vat)
+  const chargesOf = byVat(inv.charges, (c) => c.vat)
   for (const [k, g] of groups) {
-    const members = inv.lines.map((line, index) => ({ index, line })).filter((m) => keyOf(m.line.vat) === k)
+    const members = membersOf.get(k) ?? []
     const gross = g.gross ?? Math.round(sum(members.map((m) => m.line.netCents)) * (10000 + g.vat.rateBasisPoints) / 10000)
     const chargeOnly = (cents: number) => {
       if (cents === 0) return
-      const reasons = inv.charges.filter((c) => keyOf(c.vat) === k).map((c) => c.reason).filter((r) => r !== null)
+      const reasons = (chargesOf.get(k) ?? []).map((c) => c.reason).filter((r) => r !== null)
       extra.push({ description: reasons.length > 0 ? reasons.join(', ') : cents > 0 ? 'Zuschlag' : 'Nachlass', cents })
     }
     if (members.length === 0) {
@@ -160,15 +174,9 @@ export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuess
 // geht deren Steuer und Basis nach dem Netto der Positionen (BT-131) auf die Positionen der Gruppe, den Rest-Cent
 // verteilt `largestRemainder`, sodass alle Positionen zusammen wieder die ganze Steuer ergeben. Eine Gutschrift trägt
 // das Vorzeichen.
-export function inputVatFromEInvoice(inv: EInvoice, lineIds?: readonly string[]): InputVatOfInvoice {
+export function inputVatFromEInvoice(inv: EInvoice, lineIds?: readonly string[]): { inputVatCents: number; inputVatByRate: VatByRate[] } {
   const chosen = lineIds === undefined ? null : new Set(lineIds)
-  return inputVatPicked(inv, chosen === null ? null : (l) => chosen.has(l.id))
-}
-
-type InputVatOfInvoice = { inputVatCents: number; inputVatByRate: VatByRate[] }
-
-// Die Auswahl nach der Stelle der Position: Kennungen (BT-126) müssen nicht eindeutig sein.
-function inputVatPicked(inv: EInvoice, pick: ((line: EInvoiceLine, index: number) => boolean) | null): InputVatOfInvoice {
+  const pick = chosen === null ? null : (l: EInvoiceLine) => chosen.has(l.id)
   const sign = inv.syntax === 'ubl-credit-note' || inv.typeCode === '381' ? -1 : 1
   const byRate = new Map<number, VatByRate>()
   for (const g of inv.vatGroups) {
@@ -182,7 +190,7 @@ function inputVatPicked(inv: EInvoice, pick: ((line: EInvoiceLine, index: number
       const share = (cents: number): number => {
         if (members.length === 0 || total === 0) return 0
         const parts = largestRemainder(Math.abs(cents), weights.map((w) => (Math.abs(cents) * w) / total), members.map((m) => indexKey(m.index)))
-        return Math.sign(cents) * sum(members.map((m, i) => (pick(m.line, m.index) ? parts[i] ?? 0 : 0)))
+        return Math.sign(cents) * sum(members.map((m, i) => (pick(m.line) ? parts[i] ?? 0 : 0)))
       }
       basis = share(basis)
       tax = share(tax)
@@ -203,14 +211,30 @@ function inputVatPicked(inv: EInvoice, pick: ((line: EInvoiceLine, index: number
 // 0 ohne Sätze.
 export type PositionInputVat = { inputVatCents: number; inputVatByRate: VatByRate[] | null } | null
 export function inputVatOfPositions(inv: EInvoice, positionCents: readonly number[]): PositionInputVat[] {
-  const grouped = new Set(inv.vatGroups.map((g) => keyOf(g.vat)))
+  const sign = inv.syntax === 'ubl-credit-note' || inv.typeCode === '381' ? -1 : 1
+  const membersOf = byVat(inv.lines.map((line, index) => ({ index, line })), (m) => m.line.vat)
+  const grouped = byVat(inv.vatGroups, (g) => g.vat)
+  const shares = new Map<number, { basis: number, tax: number }>()
+  for (const [k, groups] of grouped) {
+    const members = membersOf.get(k) ?? []
+    const weights = members.map((m) => Math.abs(m.line.netCents))
+    const total = sum(weights)
+    if (total === 0) continue
+    const split = (cents: number): number[] =>
+      largestRemainder(Math.abs(cents), weights.map((w) => (Math.abs(cents) * w) / total), members.map((m) => indexKey(m.index))).map((part) => Math.sign(cents) * part)
+    const basis = split(sum(groups.map((g) => g.basisCents)))
+    const tax = split(sum(groups.map((g) => g.taxCents)))
+    members.forEach((m, i) => shares.set(m.index, { basis: basis[i] ?? 0, tax: tax[i] ?? 0 }))
+  }
   return positionCents.map((cents, i) => {
     const l = inv.lines[i]
     if (l === undefined) return null
     if (l.vat.rateBasisPoints > 0 && !grouped.has(keyOf(l.vat))) return null
-    const vat = inputVatPicked(inv, (_, index) => index === i)
-    const inRange = cents >= 0 ? vat.inputVatCents >= 0 && vat.inputVatCents <= cents : vat.inputVatCents <= 0 && vat.inputVatCents >= cents
+    const share = l.vat.rateBasisPoints > 0 ? shares.get(i) : undefined
+    const vatCents = 0 + sign * (share?.tax ?? 0)
+    const netCents = 0 + sign * (share?.basis ?? 0)
+    const inRange = cents >= 0 ? vatCents >= 0 && vatCents <= cents : vatCents <= 0 && vatCents >= cents
     if (!inRange) return null
-    return { inputVatCents: vat.inputVatCents, inputVatByRate: vat.inputVatByRate.length > 0 ? vat.inputVatByRate : null }
+    return { inputVatCents: vatCents, inputVatByRate: vatCents !== 0 || netCents !== 0 ? [{ rate: l.vat.rateBasisPoints / 100, included: false, netCents, vatCents }] : null }
   })
 }

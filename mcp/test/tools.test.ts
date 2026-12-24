@@ -18,6 +18,12 @@ test('Werkzeuge: jede lesende Aktion des Servers, vollständig beschrieben und k
   }
 })
 
+test('Werkzeuge: Eine schreibende Aktion wird keines, auch wenn die Beschreibung sie nennt (#1247)', () => {
+  const written = Object.values(describe().paths as Record<string, { post?: { operationId: string } }>).flatMap(({ post }) => (post ? [post.operationId] : []))
+  assert.deepEqual(written, ['add_reading', 'add_receipt'])
+  assert.deepEqual(tools.filter((t) => written.includes(t.name)), [])
+})
+
 test('Beträge: Euro statt Cent, im Namen, im Wert und in der Erklärung', () => {
   assert.deepEqual(toEuro({ balanceCents: -12345, cents: 1, list: [{ totalCents: 0 }], suggestedMonthlyCents: null, byYearCents: { 2025: 250 }, areaM2: 100 }),
     { balanceEuro: -123.45, euro: 0.01, list: [{ totalEuro: 0 }], suggestedMonthlyEuro: null, byYearEuro: { 2025: 2.5 }, areaM2: 100 })

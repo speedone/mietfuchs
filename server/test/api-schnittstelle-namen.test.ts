@@ -8,6 +8,7 @@
 import * as z from 'zod'
 import { neededFor, only } from '../src/api/define.ts'
 import { ACTIONS } from '../src/api/actions.ts'
+import { WRITES } from '../src/api/writes.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { besideServer, rawRequest, type Server } from '../testing/api.ts'
@@ -124,11 +125,11 @@ function silent(schema: z.core.$ZodType, at: string, said = false): string[] {
   return !here && (schema instanceof z.ZodISODate || /Cents$/.test(at)) ? [at] : []
 }
 test('Schema: Jeder Tag und jeder Betrag hat eine eigene Beschreibung', () => {
-  assert.deepEqual(ACTIONS.flatMap((a) => silent(a.spec.output, a.spec.name)), [])
+  assert.deepEqual([...ACTIONS.map((a) => a.spec), ...WRITES].flatMap((a) => [...silent(a.output, a.name), ...silent(a.input, a.name)]), [])
   assert.deepEqual(silent(z.object({ list: z.array(z.object({ date: z.iso.date().nullable(), dueCents: z.int() })).describe('Liste') }), 'x'), ['x.list.date', 'x.list.dueCents'])
 })
 test('Schema: Jeder Auswahlwert ist beschrieben', () => {
-  assert.deepEqual(ACTIONS.flatMap((a) => unexplained(a.spec.output, a.spec.name)), [])
+  assert.deepEqual([...ACTIONS.map((a) => a.spec), ...WRITES].flatMap((a) => [...unexplained(a.output, a.name), ...unexplained(a.input, a.name)]), [])
   const kind = z.enum(['mfh', 'etw'])
   assert.deepEqual(unexplained(z.object({ list: z.array(z.object({ kind: kind.nullable().describe('mfh Mehrfamilienhaus, etw') })) }), 'x'), ['x.list.kind: etw'])
 })
@@ -164,6 +165,7 @@ const ROWS: Record<string, Record<string, string | null>> = {
   settlement_objections: { heating_closed_id: null, history_id: null, heating_history_id: null },
   law_overrides: { value_json: "'{}'" },
   report_views: { settings: "'{}'" },
+  api_sendings: { answer: "'{}'" },
   unit_local_rents: { from: "'2025-01'" },
   fuel_deliveries: { invoice_from: null, invoice_to: null },
 }
@@ -174,6 +176,7 @@ const SPECIAL: Record<string, string> = {
   'issued_invoices.model': `UPDATE issued_invoices SET model = ${JSON_MARK('issued_invoices')}`,
   'equipment.answers': `UPDATE equipment SET answers = ${JSON_MARK('equipment')}`,
   'report_views.settings': `UPDATE report_views SET settings = ${JSON_MARK('report_views')}`,
+  'api_sendings.answer': `UPDATE api_sendings SET answer = ${JSON_MARK('api_sendings')}`,
   'documents.text': `UPDATE documents SET kind = 'notiz', file = NULL, text = ${mark('documents-text')} WHERE rowid = (SELECT max(rowid) FROM documents)`,
   'readings.estimate_reason': `UPDATE readings SET estimated = 1, estimate_reason = ${mark('readings-estimate_reason')} WHERE rowid = (SELECT max(rowid) FROM readings)`,
   'properties.ground_tax_file_number': `UPDATE properties SET ground_tax_file_number = '${MARK}-ground_tax'`,

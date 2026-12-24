@@ -27,6 +27,9 @@ const EXCEPTIONS: Record<string, string> = {
   fetched_at: 'Wie added.',
   outcome: 'Wie added.',
   tagged: 'Wie added.',
+  key_id: 'Gedächtnis der Schnittstelle für wiederholte Sendungen (api_sendings, #1247), steht nicht im Verlauf (NOT_JOURNALED).',
+  sending_id: 'Wie key_id.',
+  record_id: 'Wie key_id.',
 }
 
 // Noch ohne Beschriftung (Stand #281); der Verlauf zeigt dort den Spaltennamen. Nur streichen, nie ergänzen.

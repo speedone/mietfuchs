@@ -9,11 +9,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { signedDecimalToCents } from '../src/xml.ts'
 import { detectEInvoice } from '../src/eInvoice/detect.ts'
 import { readModel } from '../src/eInvoice/read.ts'
 import { checkEInvoice } from '../src/eInvoice/check.ts'
 import { inputVatFromEInvoice, toRawExtraction } from '../src/eInvoice/toRaw.ts'
-import { readEInvoice, type EInvoiceResult } from '../src/eInvoice/index.ts'
+import { isEInvoiceDocument, readEInvoice, type EInvoiceResult } from '../src/eInvoice/index.ts'
 import { normalizeAmounts } from '../src/invoiceAmounts.ts'
 import { toExtraction } from '../src/extract.ts'
 import { informsOnly } from '../../shared/assessment.ts'
@@ -715,4 +716,60 @@ test('E-Rechnung je Zeile: Steuer der Positionen, Zuschlag ohne Angabe, steuerfr
   ])
   assert.equal(inputVat[3], null, 'der Zuschlag als eigene Zeile hat keine bekannte Steuer')
   inputVat.forEach((v, i) => { if (v !== null) assert.ok(v.inputVatCents >= 0 && v.inputVatCents <= (cents[i] ?? 0)) })
+})
+
+// Solange der Parser liest, antwortet der ganze Server nicht; ein Programm kann so etwas in einer Schleife schicken (#1247)
+test('Eine Datei aus sehr vielen Elementen oder offenen Anfängen wird schnell abgelehnt, eine lange Rechnung mit großem Anhang nicht', () => {
+  const root = '<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">'
+  const line = '<InvoiceLine><ID>1</ID><InvoicedQuantity unitCode="H87">1</InvoicedQuantity><LineExtensionAmount currencyID="EUR">10.00</LineExtensionAmount><Item><Name>Wartung</Name></Item></InvoiceLine>'
+  const attachment = `<EmbeddedDocumentBinaryObject mimeCode="application/pdf">${'QUJD'.repeat(3_000_000)}</EmbeddedDocumentBinaryObject>`
+  assert.equal(isEInvoiceDocument(Buffer.from(`${root}${attachment}${line.repeat(2000)}</Invoice>`)), true)
+  for (const [name, xml] of [
+    ['verschachtelt', `${root}${'<a>'.repeat(3_000_000)}${'</a>'.repeat(3_000_000)}</Invoice>`],
+    ['nebeneinander', `${root}${'<a></a>'.repeat(3_000_000)}</Invoice>`],
+    // Leerraum vor der Wurzel (`/^\s*…\s*</` lief quadratisch: 100 KB 11 s) und ein Betrag aus lauter Nullen
+    ['nur Leerzeichen', ' '.repeat(5_000_000)],
+    ['nie geschlossen', `${root}${'<AttachmentBinaryObject '.repeat(40_000)}`],
+  ] as const) {
+    const start = performance.now()
+    assert.equal(isEInvoiceDocument(Buffer.from(xml)), false, name)
+    // Vorher 3 bis 40 Sekunden, jetzt unter 0,1; großzügig wegen langsamer Rechner
+    assert.ok(performance.now() - start < 1500, `${name}: ${Math.round(performance.now() - start)} ms`)
+  }
+})
+
+test('Ein großer Anhang in CDATA zählt nicht mit, eine Dokumenttyp-Erklärung darin bleibt ein Ablehnungsgrund', () => {
+  const xml = xmlOf(consistent(invoice()))
+  const withAttachment = (content: string) => xml.replace(/<cac:LegalMonetaryTotal>/, `<cac:AdditionalDocumentReference><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="application/pdf">${content}</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>$&`)
+  const plain = readEInvoice(Buffer.from(xml))
+  assert.equal(plain.kind, 'read')
+  const big = withAttachment(` <![CDATA[${'QUJD'.repeat(1_000_000)}]]>\n<![CDATA[${'QUJD'.repeat(1_000_000)}]]> `)
+  assert.notEqual(big, xml)
+  assert.equal(isEInvoiceDocument(Buffer.from(big)), true)
+  assert.deepEqual(readEInvoice(Buffer.from(big)), plain)
+  assert.equal(readEInvoice(Buffer.from(withAttachment('<![CDATA[<!DOCTYPE x>]]>'))).kind, 'refused')
+})
+
+// Alles hier läuft, während der Server für niemanden sonst antwortet; die Datei kommt von außen (#1247)
+test('E-Rechnung mit Tausenden Positionen, lauter eigenen Steuersätzen oder unsinnigen Beträgen: zügig gelesen', () => {
+  const fast = (name: string, run: () => void) => {
+    const start = performance.now()
+    run()
+    // Vorher 6 s bis Minuten, jetzt unter 0,3 s; großzügig wegen langsamer Rechner
+    assert.ok(performance.now() - start < 2500, `${name}: ${Math.round(performance.now() - start)} ms`)
+  }
+  const lines = Array.from({ length: 5000 }, (_, i) => line(1000 + (i % 7) * 13, `Arbeitszeit ${i}`, { id: String(i + 1), unitCode: 'HUR' }))
+  const inv = consistent(invoice({ lines }))
+  fast('Positionen', () => {
+    const { raw, inputVat } = toRawExtraction(inv)
+    assert.equal(positionsOfRaw(raw).reduce((a, p) => a + Math.round(Number(p.amountEur) * 100), 0), inv.totals.taxInclusive)
+    assert.equal(inputVat.reduce((a, v) => a + (v?.inputVatCents ?? 0), 0), inv.totals.tax)
+  })
+  const odd = lines.slice(0, 2000).map((l, i) => ({ ...l, vat: { category: 'S', rateBasisPoints: 100 + i } }))
+  fast('Steuersätze', () => void toRawExtraction({ ...inv, lines: odd, charges: odd.map((l) => ({ charge: true, cents: 1, reason: null, vat: l.vat })), vatGroups: odd.map((l) => ({ vat: l.vat, basisCents: l.netCents, taxCents: 10, exemptionReason: null })) }))
+  // Netto hebt sich fast auf, die Gruppe nennt Billionen: Der Rest wurde Cent für Cent verteilt
+  const wild = consistent(invoice({ lines: [line(1e12, 'Arbeit'), line(-1e12 + 1, 'Abzug')] }))
+  fast('Beträge', () => void toRawExtraction({ ...wild, vatGroups: wild.vatGroups.map((g) => ({ ...g, basisCents: 1e14, taxCents: 0 })) }))
+  fast('Nullen', () => assert.equal(signedDecimalToCents(`1.${'0'.repeat(200_000)}1`), null))
+  assert.deepEqual(['1.50', '1.5000', '1.', '1', '1.505', '1.0050', '-2.10'].map(signedDecimalToCents), [150, 150, 100, 100, null, null, -210])
 })

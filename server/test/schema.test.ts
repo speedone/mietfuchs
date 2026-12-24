@@ -335,6 +335,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
     assert.deepEqual(tables, [
       '__drizzle_migrations',
       'ai_slots',
+      'api_sendings',
       'assessment_lines',
       'assessments',
       'bank_accounts',

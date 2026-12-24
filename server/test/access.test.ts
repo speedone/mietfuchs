@@ -525,7 +525,7 @@ test('Vorschaltung: die Abo-Adresse des Kalenders ist frei, nur genau sie und nu
 
 // Schnittstelle (#1244): durchgelassen wird nur Lesen auf genau dem rohen Pfad, denn dahinter verlangt sie einen Schlüssel;
 // umgekehrt öffnet ein Schlüssel sonst nichts, auch wo ohne ihn alles offen stünde.
-test('Vorschaltung: /api/v1 geht nur lesend und in einer Schreibweise durch, ein Schlüssel öffnet nichts anderes', () => {
+test('Vorschaltung: /api/v1 geht lesend und auf den festen Schreibadressen in einer Schreibweise durch, ein Schlüssel öffnet nichts anderes', () => {
   const states: [string, AccessState][] = [['Passwort', stateOf()], ['Übergang', stateOf({ mode: 'transition', required: false })], ['aus', stateOf({ mode: 'off', required: false })], ['lokal', stateOf({ mode: 'none', reachable: 'local', required: false })]]
   const paths = ['/api/v1', '/api/v1/properties', '/api/v1/properties/a-1.b_2~c/settlements/2025-01', '/api/v1/openapi.json']
   const others = ['/API/v1/properties', '/api/V1', '/api/v1/', '/api/v1//x', '//api/v1/x', '/api/v1/../units', '/api/v1/..', '/api/v1/./x', '/api/v1/%2e%2e/units', '/api/v1/a%2Fb', '/api/v11/x', '/api/v1x', '/api/units', '/uploads/x.pdf', '/healthz', '/api/auth/login', '/api/quit', '/%61pi/v1']
@@ -539,9 +539,16 @@ test('Vorschaltung: /api/v1 geht nur lesend und in einer Schreibweise durch, ein
     for (const signedIn of [true, false]) {
       for (const p of others) for (const method of ['GET', 'POST']) {
         const d = gate(state, request({ method, path: p, carriesKey: true, signedIn, loopback: true }))
-        assert.equal(!d.pass && d.status, 403, `${name} ${method} ${p}`)
+        // Unter /api/v1 sagt die Antwort, dass es die Adresse nicht gibt; zu bleibt sie so oder so
+        assert.equal(!d.pass && d.status, p.startsWith('/api/v1/') ? 404 : 403, `${name} ${method} ${p}`)
       }
       assert.equal(passes(gate(state, request({ method: 'POST', path: '/api/v1/properties', carriesKey: true, signedIn }))), false, name)
+      // #1247
+      for (const p of ['/api/v1/readings', '/api/v1/receipts']) {
+        assert.equal(passes(gate(state, request({ method: 'POST', path: p, carriesKey: true, signedIn }))), true, name)
+        for (const method of ['PUT', 'DELETE', 'PATCH']) assert.equal(passes(gate(state, request({ method, path: p, carriesKey: true, signedIn }))), false, `${name} ${method}`)
+        for (const other of [`${p}/`, `${p}/x`, p.toUpperCase(), p.replace('/v1/', '/v1//')]) assert.equal(passes(gate(state, request({ method: 'POST', path: other, carriesKey: true, signedIn }))), false, `${name} ${other}`)
+      }
     }
   }
   for (const p of others) if (!['/healthz', '/api/auth/login'].includes(p)) assert.equal(passes(gate(stateOf(), request({ path: p }))), false, p)

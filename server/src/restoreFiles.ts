@@ -193,7 +193,8 @@ export function freeBytes(dir: string): number | null {
   if (forTest > 0) return forTest
   try {
     const s = fs.statfsSync(dir)
-    return s.bavail * s.bsize
+    // Manche eingehängten Ordner (Netzlaufwerke, FUSE) melden 0 Blöcke insgesamt; das heißt unbekannt und nicht voll
+    return s.blocks === 0 ? null : s.bavail * s.bsize
   } catch {
     return null
   }

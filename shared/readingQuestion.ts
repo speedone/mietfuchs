@@ -27,24 +27,32 @@ export type ReadingNeighbor = Pick<Reading, 'meterId' | 'date' | 'value' | 'repl
 // Stichtagswerts, der Rat nennt deshalb den Weg über die Seite Zähler. `elsewhere` (#761): gefragt außerhalb der Seite
 // Zähler (Mieterwechsel); der Rat nennt dann die Seite, auf der Haken und Stichtagswert stehen, und dass das Feld hier
 // leer bleibt.
-export function readingQuestionLines(
+type QuestionOptions = { today: string; unit?: string; editingId?: string; meterType?: MeterType; tableImport?: boolean; elsewhere?: boolean }
+export const readingQuestionLines = (candidate: ReadingCandidate, readings: readonly ReadingNeighbor[], opts: QuestionOptions): string[] =>
+  readingQuestions(candidate, readings, opts).map((q) => q.text)
+
+// Dieselben Fragen mit ihrer Art, für die Schnittstelle (#1247): Sie lehnt ab, statt zu fragen, und ihr Satz nennt die
+// vorhandenen Stände nicht, denn ein Zugang darf schreiben, ohne lesen zu dürfen.
+export type ReadingQuestionKind = 'future' | 'belowPrevious' | 'aboveNext'
+export function readingQuestions(
   candidate: ReadingCandidate,
   readings: readonly ReadingNeighbor[],
-  opts: { today: string; unit?: string; editingId?: string; meterType?: MeterType; tableImport?: boolean; elsewhere?: boolean },
-): string[] {
+  opts: QuestionOptions,
+): { kind: ReadingQuestionKind; text: string }[] {
   const text = (n: number) => `${n.toLocaleString('de-DE', { maximumFractionDigits: 20 })}${opts.unit ? ` ${opts.unit}` : ''}`
   const hca = opts.meterType === 'hkv'
   const negative = '; der Verbrauch dazwischen wäre negativ.'
   const others = readings.filter((r) => r.meterId === candidate.meterId && (opts.editingId === undefined || r.id !== opts.editingId))
   const previous = latestReading(others.filter((r) => r.date < candidate.date))
   const next = others.filter((r) => r.date > candidate.date).reduce<ReadingNeighbor | null>((a, r) => (a === null || r.date < a.date ? r : a), null)
-  const lines: string[] = []
-  if (candidate.date > opts.today) lines.push(`Das Datum ${germanDate(candidate.date)} liegt in der Zukunft.`)
+  const questions: { kind: ReadingQuestionKind; text: string }[] = []
+  const ask = (kind: ReadingQuestionKind, text: string) => void questions.push({ kind, text })
+  if (candidate.date > opts.today) ask('future', `Das Datum ${germanDate(candidate.date)} liegt in der Zukunft.`)
   if (previous) {
     const before = `dem vorigen Stand ${text(previous.value)} vom ${germanDate(previous.date)}`
     if (candidate.replacement) {
       if (candidate.oldEndValue != null && candidate.oldEndValue < previous.value) {
-        lines.push(`Der Endstand des alten Zählers ${text(candidate.oldEndValue)} liegt unter ${before}${negative}`)
+        ask('belowPrevious', `Der Endstand des alten Zählers ${text(candidate.oldEndValue)} liegt unter ${before}${negative}`)
       }
     } else if (candidate.value < previous.value) {
       const advice = opts.tableImport
@@ -58,19 +66,19 @@ export function readingQuestionLines(
         : hca
           ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein und klicken Sie auf „Speichern“.'
           : 'Wurde der Zähler getauscht, haken Sie „Zählerwechsel“ an.'
-      lines.push(`Der Stand ${text(candidate.value)} liegt unter ${before}${negative} ${advice}`)
+      ask('belowPrevious', `Der Stand ${text(candidate.value)} liegt unter ${before}${negative} ${advice}`)
     }
   }
   if (next) {
     if (next.replacement === true) {
       if (next.oldEndValue != null && next.oldEndValue < candidate.value) {
-        lines.push(isCutoffReading(opts.meterType ?? 'sonstig', next)
+        ask('aboveNext', isCutoffReading(opts.meterType ?? 'sonstig', next)
           ? `Der Stand ${text(candidate.value)} liegt über dem Stichtagswert ${text(next.oldEndValue)} vom ${germanDate(next.date)}${negative}`
           : `Der Stand ${text(candidate.value)} liegt über dem Endstand des alten Zählers ${text(next.oldEndValue)} beim Zählerwechsel am ${germanDate(next.date)}${negative}`)
       }
     } else if (next.value < candidate.value) {
-      lines.push(`Der Stand ${text(candidate.value)} liegt über dem folgenden Stand ${text(next.value)} vom ${germanDate(next.date)}${negative}`)
+      ask('aboveNext', `Der Stand ${text(candidate.value)} liegt über dem folgenden Stand ${text(next.value)} vom ${germanDate(next.date)}${negative}`)
     }
   }
-  return lines
+  return questions
 }
