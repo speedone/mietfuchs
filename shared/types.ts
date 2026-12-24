@@ -2016,6 +2016,8 @@ export type Settings = {
   printFooter?: boolean // Fußzeile mit Kontakt und Bank (#415, Teil 2, Standard: nein)
   printPaymentQr?: boolean // QR-Code zum Bezahlen bei Nachzahlung (#624, Standard: nein); nur Druck, nicht eingefroren
   printTenantNumber?: boolean // Mieternummer auf Brief und Aufstellung (#1011, Standard: nein); nur Druck, nicht eingefroren
+  // Vermieter mit Anschrift im Kopf gedruckter Berichte und Listen (#1223, Standard: nein); `sheetLandlord` in shared/landlord.ts
+  printLandlord?: boolean
   // Anschrift („Straße, PLZ Ort“) und Kontakt (Telefon, E-Mail) des Vermieters (#415, Teil 2): Rücksendeangabe
   // und Fußzeile des Briefs. Ohne Anschrift steht dort wie bisher die Adresse des Objekts.
   landlordAddress?: string

@@ -64,6 +64,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnisses, Zahlungserinnerungen, Schreiben zur Forderung und Ratenvereinbarung. Neben jeder Liste und jedem
   Bericht steht dafür „Als PDF …“. Im Browser geht das weiter über den Druckdialog
   ([#1150](https://github.com/speedone/mietfuchs/issues/1150)).
+- Programmfenster: „Als PDF speichern …“ steht jetzt auch bei Steuerübersicht, Jahresplan, Ableseformular, monatlicher
+  Verbrauchsinformation, CO₂-Angaben für den Messdienst, Ableseergebnis und E-Rechnung. Der Druck
+  schlägt dabei überall einen passenden Dateinamen vor, auch im Browser
+  ([#1195](https://github.com/speedone/mietfuchs/issues/1195)).
 - Übergabe der Kaution an den Erwerber: Haben Sie das Objekt als verkauft oder übertragen archiviert, buchen Sie im
   Fenster „Kaution führen“ mit „Übergabe erfassen“, dass Sie die Kaution weitergegeben haben. Bis dahin trägt sie die
   Marke „noch dem Erwerber zu übergeben“ (bisher „dem Erwerber übergeben“). Danach steht sie nicht mehr unter „etwas zu
@@ -84,6 +88,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   `labor35aKind` je Zeile und `total35aByKind` je Mieter, im CSV-Export als letzte die Spalte „Art nach § 35a“, jeweils nur, wenn eine
   Art angegeben ist, und in der CSV-Datei der Kostenliste als letzte die Spalte „Art der Arbeitskosten“
   ([#698](https://github.com/speedone/mietfuchs/issues/698)).
+- Vermieter auf Berichten und Listen: Mit dem neuen Haken „Vermieter auf Berichten und Listen nennen“ in der Karte
+  „Vermieter & Zahlung“ stehen Name und Anschrift im Kopf jedes Berichts und jeder Liste, die Sie drucken oder als PDF
+  speichern, auch auf Steuerübersicht und Jahresplan. Handelt das Blatt von Objekten verschiedener Vermieter, nennt es alle Namen und die
+  Anschrift nur, wenn sie für alle gleich ist; hat ein Objekt einen eigenen Vermieter ohne Anschrift, steht nur dessen Name da. Ohne den
+  Haken bleibt alles wie bisher
+  ([#1223](https://github.com/speedone/mietfuchs/issues/1223)).
 
 ### Geändert
 
@@ -122,6 +132,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#698](https://github.com/speedone/mietfuchs/issues/698)).
 - Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
   ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
+- Programmfenster: Lädt die Seite neu, während „Als PDF speichern …“ schreibt, stand bisher die neu geladene Seite unter dem
+  gewählten Namen in der Datei. Jetzt schreibt Mietfuchs dann nichts und sagt es
+  ([#1235](https://github.com/speedone/mietfuchs/issues/1235)).
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).

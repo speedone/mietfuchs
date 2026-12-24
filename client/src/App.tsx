@@ -12,6 +12,7 @@ import LoginDialog, { SessionWarning, type LoginResult } from './components/Logi
 import { watchSession, type SessionWatch } from './sessionWatch'
 import Anmeldung from './pages/Anmeldung'
 import Einrichtung from './pages/Einrichtung'
+import { SheetLandlordProvider } from './sheetLandlord'
 import { PeriodProvider, usePeriod, useSetCalendarYear, useSwitchTo } from './period'
 import { PeriodSelect } from './components/PeriodSelect'
 import { PropertyProvider, PropertySwitcher, useProperty, useSwitchProperty, withProperty } from './property'
@@ -907,6 +908,7 @@ function Shell() {
           </nav>
         )}
         <Fragment key={`${propertyId ?? ''}:${periodKeyNow}:${remount}`}>
+        <SheetLandlordProvider settings={settings}>
         {/* Wirft die Seite beim Zeichnen (#1134), bleiben Seitenleiste und Kopf; Wechsel von Seite, Objekt und Zeitraum setzt zurück */}
         <PageErrorBoundary resetKey={tab} place={tabLabel(tab)} onRetry={() => setLostFocus((n) => n + 1)}>
         <ViewJumpProvider value={viewJump} onDone={viewJumpDone}>
@@ -961,6 +963,7 @@ function Shell() {
         </>}
         </ViewJumpProvider>
         </PageErrorBoundary>
+        </SheetLandlordProvider>
         </Fragment>
         {/* Außerhalb der je Objekt und Jahr neu aufgestellten Seite: Die Leiste bleibt zwischen zwei Schritten dieselbe
             und behält den Fokus auf „Nächster Schritt“. */}

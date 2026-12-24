@@ -325,6 +325,7 @@ const FIELD_LABELS: Record<string, string> = {
   labor_guessed: 'Lohnanteil nur vorgeschlagen',
   print_payment_qr: 'QR-Code zum Bezahlen bei Nachzahlung',
   print_tenant_number: 'Mieternummer auf Brief und Aufstellung',
+  print_landlord: 'Vermieter auf Berichten und Listen nennen',
   name: 'Bezeichnung',
   address: 'Adresse',
   kind: 'Art',

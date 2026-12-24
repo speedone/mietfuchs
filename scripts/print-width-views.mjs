@@ -863,6 +863,44 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'bericht-mit-vermieter',
+    label: 'Bericht über alle Objekte mit den Vermietern im Kopf, A4 quer (Seite Berichte, #1223)',
+    landscape: true,
+    // Ein zweiter Vermieter mit dem langen Wort im Namen. Der Schalter ist nur für diesen Druck an, sonst änderte er die
+    // Köpfe der übrigen Berichte; das Blatt behält den Stand beim Klick.
+    async setup(api) {
+      const house = await createHouse(api, {
+        name: 'Erbweg 4', address: 'Erbweg 4, 12345 Musterstadt', flats: [
+          { name: 'EG', areaM2: 70, floor: 'EG', tenant: 'Familie Sommer', start: '2020-03-01', prepay: 5000, rent: 61000 },
+        ],
+      })
+      const property = (await api.get('/api/properties')).find((p) => p.id === house.id)
+      await api.put(`/api/properties/${house.id}`, { ...property, landlordName: `Erbengemeinschaft ${LONG_WORD}`, landlordAddress: `Am ${LONG_WORD} 1, 12345 Musterstadt` })
+    },
+    async open(page, ids) {
+      const setSwitch = (on) => page.evaluate(async (printLandlord) => {
+        const answer = await fetch('/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ printLandlord }) })
+        if (!answer.ok) throw new Error(`Einstellung nicht gespeichert: ${await answer.text()}`)
+      }, on)
+      await setSwitch(true)
+      try {
+        await page.reload()
+        await page.evaluate(stubPrint)
+        await chooseProperty(page, ids.haus, 'Lindenweg 12')
+        await navigate(page, 'Berichte')
+        await clickButton(page, /^Ansehen \(Überschuss je Objekt/, 'Knopf „Ansehen“ der Kachel „Überschuss je Objekt über die Jahre“')
+        const sheet = await report(page, 'Überschuss je Objekt über die Jahre')
+        await shown(sheet.locator('table'), 'Tabelle im Bericht „Überschuss je Objekt über die Jahre“')
+        await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
+        await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
+        await untilPrinted(page, 'Bericht mit Vermietern')
+        await attached(page.locator('.list-print dt', { hasText: /^Vermieter$/ }), 'Angabe „Vermieter“ im Kopf des Blatts')
+      } finally {
+        await setSwitch(false)
+      }
+    },
+  },
+  {
     name: 'betriebskosten-je-m2',
     label: 'Betriebskosten je m² im Verlauf, A4 quer (Seite Berichte)',
     // #1101: zwölf Zeiträume mit Kosten (Durchsicht 6: die Tabelle je Kostenart zeigt im Druck die letzten sechs, je Zeitraum

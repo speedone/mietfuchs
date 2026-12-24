@@ -1209,22 +1209,29 @@
     {
       "idx": 172,
       "version": "6",
-      "when": 1798069228092,
-      "tag": "0172_eigene_texte",
+      "when": 1798069645740,
+      "tag": "0172_vermieter_auf_blaettern",
       "breakpoints": true
     },
     {
       "idx": 173,
       "version": "6",
-      "when": 1798069974943,
-      "tag": "0173_freie_briefe",
+      "when": 1798085024868,
+      "tag": "0173_eigene_texte",
       "breakpoints": true
     },
     {
       "idx": 174,
       "version": "6",
-      "when": 1798071010751,
-      "tag": "0174_dienstleister",
+      "when": 1798085024869,
+      "tag": "0174_freie_briefe",
+      "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "6",
+      "when": 1798085024870,
+      "tag": "0175_dienstleister",
       "breakpoints": true
     }
   ]

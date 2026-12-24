@@ -148,6 +148,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mietkonto bekommst du so alle Mieter mit Soll, gezahlt, Rückstand, Stand am Jahresende und offenen Nachzahlungen und
    Forderungen auf ein Blatt; mit dem Filter „Im Rückstand“ nur die, die etwas schulden. Was nicht erfasst ist, steht auch auf dem Blatt als
    „nicht erfasst“ ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
+   Soll auf Listen und Berichten auch der **Vermieter** stehen, setzt du unter „Einstellungen“ in der Karte „Vermieter & Zahlung“
+   den Haken „Vermieter auf Berichten und Listen nennen“. Name und Anschrift stehen dann im Kopf, auch auf Jahresplan und
+   Steuerübersicht, nicht in der CSV-Datei. Handelt ein Blatt von Objekten verschiedener Vermieter, nennt es alle Namen und
+   die Anschrift nur, wenn sie für alle gleich ist. Hat ein Objekt einen eigenen Vermieter ohne Anschrift, steht nur dessen
+   Name da ([#1223](https://github.com/speedone/mietfuchs/issues/1223)).
    Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, „Alle Objekte“ und das gewählte Objekt: je
    Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, das Dringendste zuerst (was
    nichts offen hat, eingeklappt), darunter „Demnächst fällig“, „Mietrückstände“ und „Belege im Eingang“

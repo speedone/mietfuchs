@@ -20,7 +20,7 @@
 import { afterEach, assert, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { holdingFetch, type Held } from '../testing/heldFetch'
-import type { Property, PropertyKind, TaxExpenseItem, TaxOverview, TaxOverviewSums, TaxReceived, TaxReceivedTenancy, TaxReport } from '../types'
+import type { Property, PropertyKind, Settings, TaxExpenseItem, TaxOverview, TaxOverviewSums, TaxReceived, TaxReceivedTenancy, TaxReport } from '../types'
 import { TAX_HINTS, type Basis, type TaxHint } from '../taxView'
 import { PeriodProvider, useSwitchCalendarYear } from '../period'
 import { PropertyProvider } from '../property'
@@ -1169,4 +1169,35 @@ test('Gesamtsicht: bei Netz weg kein eigener Fehler in der Karte', async () => {
   await act(async () => { await new Promise((r) => setTimeout(r, 300)) })
   expect(card.textContent).not.toMatch(/nicht erreichbar|Nicht geladen/)
   expect(screen.getByText(/Summe der Einnahmen/i)).toBeTruthy()
+})
+
+// #1223: Anschrift des Vermieters nur mit dem Schalter; #1195: als PDF genau die Übersicht, benannt nach Jahr und Objekt
+test('Steuerübersicht: Anschrift des Vermieters nur auf Wunsch; „Als PDF speichern …“ schreibt nur das Blatt', async () => {
+  const settings = { landlordName: 'Erika Muster', iban: '', paymentDeadlineDays: 30, landlordAddress: 'Hauptstr. 1, 10115 Berlin' }
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/properties' ? [OBJEKT('p', 'Haus Birke')] : url.startsWith('/api/taxreport/') ? REPORT() : []), { status: 200, headers: { 'content-type': 'application/json' } }))
+  const names: string[] = []
+  let marked: Element | null = null
+  vi.stubGlobal('mietfuchsDesktop', { print: async () => {}, pdf: {
+    begin: async (r: { names: string[] }) => { names.push(...r.names); return { run: 'r', files: r.names.map((name) => ({ name, skip: false })) } },
+    write: async () => { marked = document.querySelector('[data-pdf-sheet]') }, end: async () => ({}),
+  } })
+  const page = (printLandlord: boolean) => <PeriodProvider><PropertyProvider><UIProvider><Steuer settings={{ ...settings, printLandlord } as Settings} /></UIProvider></PropertyProvider></PeriodProvider>
+  const { rerender } = render(page(false))
+  const save = await screen.findByRole('button', { name: 'Als PDF speichern …' })
+  expect(screen.queryByText(/Anschrift des Vermieters/)).toBeNull()
+  rerender(page(true))
+  expect(screen.getByText(/Anschrift des Vermieters/).closest('.no-print')).toBeNull()
+  await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(save)
+  await screen.findByText('Blatt als PDF gespeichert.')
+  expect(names[0]).toMatch(new RegExp(`_Steuerübersicht Anlage V ${JAHR}_Haus Birke\\.pdf$`))
+  expect(marked).not.toBeNull()
+  expect(marked).toBe(document.querySelector('[data-tax-sheet]'))
+})
+test('Steuerübersicht: Hat das Objekt einen anderen Vermieter ohne Anschrift, steht nicht die aus den Einstellungen da', async () => {
+  const settings = { landlordName: 'Erika Muster', iban: '', paymentDeadlineDays: 30, landlordAddress: 'Hauptstr. 1, 10115 Berlin', printLandlord: true } as Settings
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/properties' ? [{ ...OBJEKT('p', 'Haus Birke'), landlordName: 'Max Beispiel' }] : url.startsWith('/api/taxreport/') ? REPORT() : []), { status: 200, headers: { 'content-type': 'application/json' } }))
+  render(<PeriodProvider><PropertyProvider><UIProvider><Steuer settings={settings} /></UIProvider></PropertyProvider></PeriodProvider>)
+  await screen.findByText(/Max Beispiel · Haus Birke/)
+  expect(document.querySelector('[data-tax-sheet]')?.textContent).not.toMatch(/Anschrift des Vermieters|Hauptstr/)
 })

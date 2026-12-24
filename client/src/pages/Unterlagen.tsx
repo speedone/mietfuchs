@@ -710,7 +710,7 @@ function ViewPanel({ wait, tree, input, state, set, onShow }: {
 // für alle Tabellen der Liste (die Sicht „Nach Jahr“ hat zwei: Dauerunterlagen und Unterlagen des Jahres), gemerkt unter
 // `id` (#1051 Schritt 3).
 type HitGroup = { hits: Hit[]; label: string; title?: string }
-function HitTable({ id, groups, list, onShow }: { id: string; groups: HitGroup[]; list: Omit<ListInfo<Hit>, 'place' | 'sections'>; onShow: (nodeId: string) => void }) {
+function HitTable({ id, groups, list, onShow }: { id: string; groups: HitGroup[]; list: Pick<ListInfo<Hit>, 'title' | 'context' | 'tag' | 'wait'>; onShow: (nodeId: string) => void }) {
   const rows = useMemo(() => groups.flatMap((g) => g.hits), [groups])
   const view = useTableView({ id, rows, spec: archiveTableSpec })
   const ownOf = (g: HitGroup): Hit[] => {
@@ -720,7 +720,7 @@ function HitTable({ id, groups, list, onShow }: { id: string; groups: HitGroup[]
   return (
     <>
       {/* Die Suche und die Sichten gehen über alle Objekte; das Blatt heißt auch so. */}
-      <TableTools view={view} noun={ENTRY_NOUN} search={false} sortFew list={{ ...list, place: 'Alle Objekte', sections: groups.map((g) => ({ title: g.title ?? null, rows: ownOf(g) })) }} />
+      <TableTools view={view} noun={ENTRY_NOUN} search={false} sortFew list={{ ...list, place: 'Alle Objekte', propertyOf: (h) => h.propertyId, sections: groups.map((g) => ({ title: g.title ?? null, rows: ownOf(g) })) }} />
       {groups.map((g) => {
         const own = ownOf(g)
         const anyShown = own.some((h) => view.isShown(archiveRowKey(h.entry)))
