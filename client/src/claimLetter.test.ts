@@ -145,3 +145,14 @@ test('#1220: ohne Namen der Wohnung ohne Wohnung; ein sehr langer Name bleibt in
   expect(purposeIn(l).length).toBeLessThanOrEqual(140)
   expect(l.qr?.purpose).toBe(purposeIn(l))
 })
+
+test('#1220: Mietrückstand kurz, kein Doppelpunkt ohne druckbaren Grund', () => {
+  const arrears = claim({ kind: 'arrears', label: 'Mietrückstand aus einem anderen Programm: Miete Januar vom 01.03.2026' })
+  expect(purposeIn(claimLetter({ ...withQr, claims: [arrears] }))).toBe('Mietrückstand: Miete Januar vom 01.03.2026, EG links')
+  expect(purposeIn(claimLetter({ ...withQr, claims: [arrears, claim({ designation: 'forderung:c2' })] }))).toBe('Mietrückstand vom 01.03.2026, Schaden vom 01.03.2026, EG links')
+  for (const reason of ['\u{1F511}\u{1F511}', '\u041F\u044F\u0442\u043D\u043E', ' ']) {
+    const l = claimLetter({ ...withQr, claims: [claim({ label: `Schaden: ${reason} vom 01.03.2026` })] })
+    expect(purposeIn(l)).toBe('Schaden vom 01.03.2026, EG links')
+    expect(l.qr?.purpose).toBe(purposeIn(l))
+  }
+})

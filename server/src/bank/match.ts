@@ -34,7 +34,8 @@
 //    eine Miete wie jede andere; die Tilgung (§ 366 BGB) bleibt dieselbe.
 // 8. Forderung laut Verwendungszweck (#1220, bank/purposeClaims.ts): Nennt der Zweck eines Eingangs eine Forderung in der Form
 //    des Schreibens, geht sie Betrag, Monat und Miete vor, immer gelb, auch wenn der Betrag dem Soll gleicht. Mehrere
-//    genannte werden aufgeteilt, wenn ihre Summe passt; sonst bleibt die Art „Forderung“, und der Vermieter wählt.
+//    genannte werden aufgeteilt, wenn ihre Summe passt, ebenso genau die Miete und die genannten. Nie mehr, als offen ist:
+//    Sonst bleibt die Art „Forderung“ ohne Auswahl. Steht im Zweck auch die Miete und geht es nicht auf, gilt Regel 3.
 
 import { depositState } from '../../../shared/deposit.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -42,7 +43,7 @@ import type { BankLinkTarget, BankNoSuggestion, BankSuggestion, DepositEntry, Pa
 import { addIsoDays } from './coverage.ts'
 import { normalizeIban } from './statement.ts'
 import { monthInPurpose, purposeMonthLabel } from './purposeMonth.ts'
-import { claimsInPurpose, purposeNamesClaim } from './purposeClaims.ts'
+import { claimsInPurpose } from './purposeClaims.ts'
 import { matchSettlement, type OpenSettlement, type RentAccount } from './settlementMatch.ts'
 import { designationOf, type ClosedBalance } from '../settlementClaims.ts'
 import type { BankTransaction, TenancyPayer } from './model.ts'
@@ -83,8 +84,8 @@ export type MatchContext = {
   // #769, Stufe 3: die gespeicherten Umsätze mit ihren Zuordnungen (`rent`: eine Zahlung der Art Miete), gelesen aus den
   // Verknüpfungen (db/bank.ts). Fehlt die Angabe, merkt sich der Vorschlag nichts.
   bookedHistory?: readonly BookedTransaction[]
-  // #1035, #900: offene sonstige Forderungen des Mietverhältnisses (server/src/tenantClaims.ts), für den gelben Vorschlag
-  // am Betrag. Fehlt die Angabe, gibt es ihn nicht.
+  // #1035, #900: sonstige Forderungen des Mietverhältnisses (server/src/tenantClaims.ts) mit dem offenen Rest, für den gelben
+  // Vorschlag am Betrag; beglichene stehen mit 0 darin, damit ein Zweck sie noch nennt (#1220). Fehlt die Angabe, gibt es ihn nicht.
   openTenantClaims?: (tenancyId: string) => readonly { designation: string; label: string; openCents: number }[]
 }
 
@@ -341,33 +342,49 @@ function tenancyOfNamedClaim(tx: BankTransaction, ctx: MatchContext): TenancyLoo
   if (tx.amountCents <= 0) return null
   const hits = ibanHits(tx, ctx)
   if (hits.length < 2) return null
-  const named = hits.filter((t) => namedClaims(tx, ctx, t.id).length > 0)
+  const named = hits.filter((t) => {
+    const found = claimsInPurpose(tx.purpose ?? '', ctx.openTenantClaims?.(t.id) ?? [])
+    return found?.pure === true && found.claims.some((c) => c.openCents > 0)
+  })
   const [only] = named
   return named.length === 1 && only ? { tenancy: only, byAmount: true, doubt: 'payer', others: [] } : null
 }
-const namedClaims = (tx: BankTransaction, ctx: MatchContext, tenancyId: string) =>
-  claimsInPurpose(tx.purpose ?? '', (ctx.openTenantClaims?.(tenancyId) ?? []).filter((c) => c.openCents > 0))
 
-// Regel 8: der Vorschlag aus den genannten Forderungen, `null`, wenn der Zweck keine nennt.
-function namedClaimSuggestion(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy): Suggestion | null {
-  if (tx.amountCents <= 0) return null
-  const named = namedClaims(tx, ctx, t.id)
-  if (named.length === 0 && !purposeNamesClaim(tx.purpose ?? '')) return null
+// Regel 8: `suggestion` geht der Miete vor (nur, wenn der Zweck nichts als Forderungen nennt); `withRent` ist genau die Miete
+// und die genannten Forderungen und kommt erst nach einer erfassten Zahlung. `named`: die Bestimmungen der genannten.
+type ByPurpose = { suggestion: Suggestion | null; withRent: Suggestion | null; named: ReadonlySet<string> }
+function namedClaimSuggestion(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy): ByPurpose {
+  const found = tx.amountCents > 0 ? claimsInPurpose(tx.purpose ?? '', ctx.openTenantClaims?.(t.id) ?? []) : null
+  if (found === null) return { suggestion: null, withRent: null, named: new Set() }
+  const named = new Set(found.claims.map((c) => c.designation))
   const yellow = (target: LinkTarget, reason: string): Suggestion => ({ tenancyId: t.id, target, light: 'yellow', reason })
   const on = (c: { designation: string }): LinkTarget => ({ type: 'newPayment', kind: 'tenantClaim', designatedClaim: c.designation })
-  const [first, second] = named
-  if (first && !second) {
-    return yellow(on(first), first.openCents === tx.amountCents
+  const open = found.claims.filter((c) => c.openCents > 0)
+  const openCents = open.reduce((sum, c) => sum + c.openCents, 0)
+  const [first, second] = open
+  const soll = ctx.monthlySollCents(t.id, tx.bookingDate.slice(0, 7))
+  const claimParts = open.map((c) => ({ amountCents: c.openCents, target: on(c) }))
+  if (first && soll !== null && soll > 0 && tx.amountCents === soll + openCents) {
+    return { suggestion: null, named, withRent: {
+      ...yellow(on(first), `Betrag wie Monatsmiete (${euro(soll)}) und ${second ? 'die Forderungen' : `die Forderung „${first.label}“`} (${euro(openCents)}) laut Verwendungszweck. Bitte prüfen Sie.`),
+      parts: [{ amountCents: soll, target: { type: 'newPayment', kind: 'rent' } }, ...claimParts],
+    } }
+  }
+  if (!found.pure) return { suggestion: null, withRent: null, named }
+  const only = (suggestion: Suggestion): ByPurpose => ({ suggestion, withRent: null, named })
+  if (first && !second && tx.amountCents <= first.openCents) {
+    return only(yellow(on(first), first.openCents === tx.amountCents
       ? `Der Verwendungszweck nennt die Forderung „${first.label}“, und der Betrag passt. Bitte prüfen Sie.`
-      : `Der Verwendungszweck nennt die Forderung „${first.label}“ (offen ${euro(first.openCents)}). Bitte prüfen Sie den Betrag.`)
+      : `Der Verwendungszweck nennt die Forderung „${first.label}“ (offen ${euro(first.openCents)}). Bitte prüfen Sie den Betrag.`))
   }
-  if (first && named.reduce((sum, c) => sum + c.openCents, 0) === tx.amountCents) {
-    return {
-      ...yellow(on(first), 'Der Verwendungszweck nennt diese Forderungen, und der Betrag ist ihre Summe. Bitte prüfen Sie.'),
-      parts: named.map((c) => ({ amountCents: c.openCents, target: on(c) })),
-    }
+  if (first && openCents === tx.amountCents) {
+    return only({ ...yellow(on(first), 'Der Verwendungszweck nennt diese Forderungen, und der Betrag ist ihre Summe. Bitte prüfen Sie.'), parts: claimParts })
   }
-  return yellow({ type: 'newPayment', kind: 'tenantClaim' }, 'Der Verwendungszweck nennt eine Forderung. Bitte wählen Sie, für welche die Zahlung ist.')
+  const choose = 'Bitte wählen Sie, wofür die Zahlung ist.'
+  return only(yellow({ type: 'newPayment', kind: 'tenantClaim' },
+    first && tx.amountCents > openCents ? `Der Verwendungszweck nennt ${second ? 'Forderungen' : `die Forderung „${first.label}“`}, offen sind aber nur ${euro(openCents)}. ${choose}`
+      : !first && named.size > 0 ? `Der Verwendungszweck nennt eine Forderung, auf die nichts mehr offen ist. ${choose}`
+        : `Der Verwendungszweck nennt Forderungen. ${choose}`))
 }
 
 // #1169: Eine Überweisung der Kaution an den Erwerber geht an eine IBAN, die bei keinem Mietverhältnis steht. Immer gelb und
@@ -562,10 +579,14 @@ function byAmountReason(inner: Suggestion): string {
 
 function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, takes: (settlementKey: string) => void): Suggestion {
   const day = dayNumber(tx.bookingDate)
-  const byPurpose = namedClaimSuggestion(tx, ctx, t)
-  // Regel 2: schon erfasst. Nennt der Zweck eine Forderung (Regel 8), nur als Zahlung darauf, nie als Miete.
+  const { suggestion: byPurpose, withRent, named: namedClaims } = namedClaimSuggestion(tx, ctx, t)
+  // Nennt der Zweck eine Forderung (Regel 8), ist nur eine erfasste Zahlung auf genau diese dieselbe, keine Miete und keine
+  // auf eine andere Forderung (Durchsicht zu PR #1229). Nennt er keine einzelne, jede Zahlung auf eine Forderung.
+  const mayBeSame = (p: Payment): boolean => byPurpose === null
+    || (p.kind === 'tenantClaim' && (namedClaims.size === 0 || (typeof p.designatedClaim === 'string' && namedClaims.has(p.designatedClaim))))
+  // Regel 2: schon erfasst.
   const candidates = ctx.payments
-    .filter((p) => (byPurpose === null || p.kind === 'tenantClaim') && p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id))
+    .filter((p) => mayBeSame(p) && p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id))
     .map((p) => ({ p, distance: Math.abs(dayNumber(p.date) - day) }))
     .filter((c) => c.distance <= SAME_PAYMENT_DAYS)
     .sort((a, b) => a.distance - b.distance)
@@ -575,7 +596,7 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     return { tenancyId: t.id, target: { type: 'existingPayment', paymentId: nearest.p.id }, light: 'green', reason: `Zahlung vom ${germanDate(nearest.p.date)} schon erfasst` }
   }
   const yellow = (target: LinkTarget, reason: string): Suggestion => ({ tenancyId: t.id, target, light: 'yellow', reason })
-  if (tie) return yellow({ type: 'newPayment', kind: 'rent' }, 'Zwei erfasste Zahlungen passen. Bitte wählen Sie.')
+  if (tie) return yellow(byPurpose?.target ?? { type: 'newPayment', kind: 'rent' }, 'Zwei erfasste Zahlungen passen. Bitte wählen Sie.')
   // Regel 2 für die Kaution (Durchsicht I2): eine von Hand erfasste Kautionsbuchung gleicher Richtung und gleichen Betrags.
   const depositKind = tx.amountCents > 0 ? 'received' : 'refunded'
   const deposits = ctx.depositEntries
@@ -584,7 +605,7 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     .filter((c) => c.distance <= SAME_PAYMENT_DAYS)
     .sort((a, b) => a.distance - b.distance)
   const [nearestDeposit, secondDeposit] = deposits
-  if (nearestDeposit && !(secondDeposit && secondDeposit.distance === nearestDeposit.distance)) {
+  if (byPurpose === null && nearestDeposit && !(secondDeposit && secondDeposit.distance === nearestDeposit.distance)) {
     return { tenancyId: t.id, target: { type: 'existingDeposit', depositEntryId: nearestDeposit.d.id }, light: 'green', reason: `Kautionsbuchung vom ${germanDate(nearestDeposit.d.date)} schon erfasst` }
   }
   // Regel 3: Art.
@@ -607,10 +628,12 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     .filter((p) => p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id))
     .map((p) => ({ p, distance: Math.abs(dayNumber(p.date) - day) }))
     .filter((c) => c.distance <= NEARBY_PAYMENT_DAYS)
-    .sort((a, b) => a.distance - b.distance)[0]
-  // Regel 8 geht einer erfassten Miete in der Nähe vor, einer erfassten Zahlung auf eine Forderung nicht.
-  if (byPurpose && nearby?.p.kind !== 'tenantClaim') {
-    return nearby ? { ...byPurpose, reason: `${byPurpose.reason} Am ${germanDate(nearby.p.date)} ist schon eine andere Zahlung über denselben Betrag erfasst.` } : byPurpose
+    .sort((a, b) => Number(mayBeSame(b.p)) - Number(mayBeSame(a.p)) || a.distance - b.distance)[0]
+  // Regel 8 geht jeder erfassten Zahlung in der Nähe vor, auch einer auf dieselbe Forderung: Auf sie kommt nie mehr, als offen ist.
+  if (byPurpose) {
+    if (!nearby) return byPurpose
+    const recorded = `Am ${germanDate(nearby.p.date)} ist schon eine ${mayBeSame(nearby.p) ? '' : 'andere '}Zahlung über denselben Betrag erfasst.`
+    return { ...byPurpose, reason: `${byPurpose.reason} ${recorded}${mayBeSame(nearby.p) ? ' Bitte prüfen Sie, ob es dieselbe ist.' : ''}` }
   }
   if (nearby) {
     // Durchsicht S-a: Eine erfasste Erstattung auf eine Forderung wird verknüpft (gelb); eine neue Zahlung derselben Art
@@ -624,6 +647,7 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
       : tx.amountCents < 0 && nearby.p.kind === 'settlement' ? { type: 'newPayment', kind: 'settlement' } : { type: 'newPayment', kind: 'rent' }
     return yellow(target, `Am ${germanDate(nearby.p.date)} ist schon eine Zahlung über denselben Betrag erfasst. Bitte prüfen Sie, ob es dieselbe ist.`)
   }
+  if (withRent) return withRent
   // #1035, #900: genau der offene Betrag genau einer sonstigen Forderung. Beim Ausgang (Integrationsdurchsicht 0.27.0, S1)
   // die Erstattung einer zu viel gezahlten (offen unter 0, #1086), vor dem Guthaben der Abrechnung.
   const claimHits = (ctx.openTenantClaims?.(t.id) ?? []).filter((c) => c.openCents === tx.amountCents)
