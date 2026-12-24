@@ -107,7 +107,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
   const rows = useMemo(() => {
     if (!loads) return []
     const shared = {
-      settings, today: localToday(), nowMs: Date.now(),
+      settings, today: localToday(),
       uploadFiles: uploads ? new Set(uploads.map((u) => u.file)) : null,
       bookedFiles: uploads ? filesByItem(uploads) : new Map<string, string[]>(),
     }

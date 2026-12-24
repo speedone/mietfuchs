@@ -376,7 +376,7 @@ export const MARKED_YEAR_UNREADABLE = 'Bitte nennen Sie die Jahreszahl wie auf d
 // Messgeräterichtlinie, ein „M“ mit den letzten beiden Ziffern des Jahres (#804: „M20“ ergab vorher keinen Vorschlag,
 // obwohl die Beschriftung „M22“ als Beispiel nennt). Eine bloße zweistellige Zahl bleibt unlesbar.
 // Ein „M“-Jahr nach dem laufenden steht auf keinem Zähler (Durchsicht K2: „M99“ ergab sonst einen Vorschlag für 2105).
-export function markedYearOf(text: string, thisYear: number = new Date().getUTCFullYear()): number | null {
+export function markedYearOf(text: string, thisYear: number = new Date().getFullYear()): number | null {
   const t = text.trim()
   if (/^[1-9]\d{3}$/.test(t)) return Number(t)
   const m = /^m\s*(\d{2})$/i.exec(t)

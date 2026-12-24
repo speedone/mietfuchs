@@ -9,6 +9,7 @@
 // - **Ein bekannter Tag wird nie ein zweites Mal geschrieben.** Der abgeschlossene Buchungstag je Konto ist die Einheit
 //   des Abgleichs; so ändert ein zweites Einlesen nichts, gleich in welcher Reihenfolge die Auszüge kommen.
 
+import { dayOfStamp } from '../../../shared/today.ts'
 import crypto from 'node:crypto'
 import { germanDate } from '../../../shared/law/register.ts'
 import { compareText } from '../apportion.ts'
@@ -222,7 +223,7 @@ export function planBankImport(
     const known = stock.imports.find((i) => i.accountId === accountId && i.fileSha256 === file.sha256 && i.fromDate === fromDate && i.toDate === toDate)
     if (known && closed.every((e) => storedDays.has(`${accountId}|${e.bookingDate}`))) {
       alreadyImported.push(known.importedAt)
-      findings.push({ where, message: `Dieser Auszug wurde am ${germanDate(known.importedAt.slice(0, 10))} schon eingelesen.` })
+      findings.push({ where, message: `Dieser Auszug wurde am ${germanDate(dayOfStamp(known.importedAt))} schon eingelesen.` })
       continue
     }
     const opening = s.format === 'camt.052' ? null : s.openingBalanceCents
@@ -358,7 +359,7 @@ export function planBankImport(
 
   const stored = writes.transactions.length + writes.replaced.reduce((a, r) => a + r.parts.length - 1, 0)
   const nothingElse = stored === 0 && knownDays === 0 && pending === 0 && writes.days.length === 0
-  const importedOn = nothingElse && alreadyImported.length > 0 ? (alreadyImported[0] ?? '').slice(0, 10) : null
+  const importedOn = nothingElse && alreadyImported.length > 0 ? dayOfStamp(alreadyImported[0] ?? '') : null
   const summary = { stored, knownDays, pending, ...(importedOn !== null ? { alreadyImportedOn: importedOn } : {}) }
   const sentence = importedOn !== null
     ? `Dieser Auszug wurde am ${germanDate(importedOn)} schon eingelesen.`

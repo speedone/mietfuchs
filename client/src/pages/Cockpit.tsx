@@ -180,7 +180,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
   // §556 Abs. 3 BGB: Zugang beim Mieter binnen 12 Monaten nach Ende des Abrechnungszeitraums. Die
   // Frist kommt vom Server (#208); vor dem Laden gibt es keine.
   const deadline = settlement?.deadline ?? null
-  const daysLeft = daysUntil(deadline, Date.now())
+  const daysLeft = daysUntil(deadline, localToday())
 
   // ---------- Bereitschafts-Checkliste ----------
   // Die Zeilen rechnet cockpitChecklist.ts, dieselbe Funktion wie für die Übersicht „Alle Objekte“ (#700).
@@ -188,7 +188,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
     if (!settlement) return []
     return cockpitChecklist({
       settings, property: property ?? null, view: { key, label, calendar, period, rules, at }, settlement, units, tenancies, costItems, meters, consumption,
-      heatingList, plants, uploadFiles, bookedFiles, steps, claims, upcoming, today: localToday(), nowMs: Date.now(),
+      heatingList, plants, uploadFiles, bookedFiles, steps, claims, upcoming, today: localToday(),
     })
     // `daysLeft` steht für den Augenblick: Mit ihm ändert sich, was die Zeile zur Frist sagt.
   }, [settings, property, key, label, calendar, period, rules, at, settlement, units, tenancies, costItems, meters, consumption, heatingList, plants, uploadFiles, bookedFiles, steps, claims, upcoming, daysLeft])

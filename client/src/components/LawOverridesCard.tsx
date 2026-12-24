@@ -7,6 +7,7 @@ import { api, errorText } from '../api'
 import { draftOf, earlyHint, fieldLabel, overrideBody, statusText, type OverrideDraft } from '../lawOverrideForm'
 import { useToast } from './feedback'
 import { useDraft } from '../useDraft'
+import { localToday } from '../periodForm'
 import DraftActions from './DraftActions'
 import Card from './Card'
 import type { LawOverrideSlot } from '../types'
@@ -67,7 +68,7 @@ export default function LawOverridesCard() {
 function SlotGroup({ slot: s, onSave, onRemove }: { slot: LawOverrideSlot; onSave: (d: OverrideDraft) => Promise<void>; onRemove: () => void }) {
   const draft = useDraft(draftOf(s), { scope: keyOf(s) })
   const d = draft.value
-  const early = earlyHint(s, new Date().toISOString().slice(0, 10))
+  const early = earlyHint(s, localToday())
   return (
     <div className="field-group" role="group" aria-label={`${s.title} ${s.year}`}>
       <p><strong>{s.title}</strong> ({s.norm})</p>

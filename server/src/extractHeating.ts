@@ -20,6 +20,7 @@ import type { ProviderImage } from './ai/index.ts'
 import { largestRemainder } from './apportion.ts'
 import { ask, documentMaterial, EXTRACT_CATEGORIES, numberFromModel, type AskOptions } from './extract.ts'
 import { rateDate, tolerance, vatExplainsGap } from './invoiceAmounts.ts'
+import { localDay } from '../../shared/today.ts'
 
 type AiCapableSettings = { ai: AiSettings }
 
@@ -282,7 +283,7 @@ function grossUp(x: FuelInvoiceExtraction, net: boolean, today: string): FuelInv
 
 // Ausgang Lieferant: hier entsteht die Zusage an den Browser, und nur hier. `today` als JJJJ-MM-TT für den
 // Regelsatz der Umsatzsteuer ohne Rechnungsdatum (wie normalizeAmounts).
-export function toFuelExtraction(answer: Record<string, unknown>, today: string = new Date().toISOString().slice(0, 10)): FuelInvoiceExtraction {
+export function toFuelExtraction(answer: Record<string, unknown>, today: string = localDay(new Date())): FuelInvoiceExtraction {
   const parts = Array.isArray(answer.parts) ? answer.parts.filter(isObject).map(partOf).filter((p): p is FuelInvoicePartExtraction => p !== null) : []
   const base: FuelInvoiceExtraction = {
     vendor: text(answer.vendor),

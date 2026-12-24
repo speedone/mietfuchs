@@ -9,12 +9,13 @@ import { issuedInvoices } from './schema.ts'
 import { retentionLock } from '../retention.ts'
 
 export type IssuedInvoiceRow = typeof issuedInvoices.$inferSelect
-export type NewIssuedInvoice = Omit<IssuedInvoiceRow, 'lockedUntil' | 'lockRule'>
+export type NewIssuedInvoice = Omit<IssuedInvoiceRow, 'lockedUntil' | 'lockRule'> & { issuedOn: string }
 
-// Fügt eine Rechnung an; die Sperre rechnet sich aus dem Tag der Ausstellung. Eine vergebene Nummer kommt nicht
+// Fügt eine Rechnung an; die Sperre rechnet sich aus dem Tag der Ausstellung (`issuedOn`, örtlich; `issuedAt` ist UTC). Eine vergebene Nummer kommt nicht
 // wieder (Primärschlüssel).
 export async function appendIssuedInvoice(db: Executor, row: NewIssuedInvoice): Promise<IssuedInvoiceRow> {
-  const full: IssuedInvoiceRow = { ...row, ...retentionLock(row.issuedAt.slice(0, 10)) }
+  const { issuedOn, ...values } = row
+  const full: IssuedInvoiceRow = { ...values, ...retentionLock(issuedOn) }
   await db.insert(issuedInvoices).values(full)
   return full
 }

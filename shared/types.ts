@@ -4466,6 +4466,8 @@ export type SettlementObjection = {
 // welche gilt, sagt der Tag des Eingangs (`versionFor` in shared/objection.ts)
 export type ObjectionVersion = Pick<SettlementObjection, 'deadline' | 'lastDay' | 'earlier'> & { sentAt: string }
 export type ObjectionTenant = Pick<SettlementObjection, 'tenancyId' | 'tenantName'> & { versions: ObjectionVersion[] }
+// Eine Einwendung in der Akte ihres Mieters, offen oder erledigt; die übrigen Felder wie `openObjection` in „Demnächst fällig“
+export type TenancyObjection = Omit<Extract<UpcomingDeadline, { kind: 'openObjection' }>, 'kind'> & { status: ObjectionStatus }
 export type SettlementObjections = { objections: SettlementObjection[]; tenants: ObjectionTenant[] }
 
 export type HeatingPeriodRef = { plantId: string; period: SettlementPeriod }

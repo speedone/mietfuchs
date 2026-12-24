@@ -8,8 +8,7 @@ import { overviewRow, overviewSubtitle, sortByUrgency, splitQuiet, upcomingOfAll
 import { rulesOf, settlementDeadline, settlementPeriod } from '../../shared/period.ts'
 
 const TODAY = '2026-11-21'
-const NOW = Date.parse(`${TODAY}T10:00:00Z`)
-const shared: OverviewShared = { settings: { landlordName: 'Erika Beispiel', landlordAddress: '', iban: '', paymentDeadlineDays: 30 } as Settings, uploadFiles: null, bookedFiles: new Map(), today: TODAY, nowMs: NOW }
+const shared: OverviewShared = { settings: { landlordName: 'Erika Beispiel', landlordAddress: '', iban: '', paymentDeadlineDays: 30 } as Settings, uploadFiles: null, bookedFiles: new Map(), today: TODAY }
 
 const property = (id: string, name: string, patch: Partial<Property> = {}): Property => ({ id, name, kind: 'mfh', address: `${name}, 12345 Musterstadt`, landlordName: null, iban: null, paymentDeadlineDays: null, ...patch })
 const unit = (id: string, propertyId: string): Unit => ({ id, propertyId, name: id.toUpperCase(), areaM2: 80, participates: true })

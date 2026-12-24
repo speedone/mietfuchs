@@ -13,6 +13,7 @@
 // Schlüssel wie '2025-05'.
 
 import { contextOf, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, startYearOf, type PeriodContext } from '../../shared/period.ts'
+import { localDay } from '../../shared/today.ts'
 import type { BillingPeriod, PeriodChangeAnswers, PeriodChangePreview, PeriodKey, PeriodRules } from './types'
 import { ApiError, fmtDate, parseEuro } from './api'
 import { MONTH_NAMES, parseMonthText } from './monthText'
@@ -41,8 +42,7 @@ const OPTION_YEARS = 8
 
 // Der heutige Tag auf dem Rechner des Nutzers, wie bisher `new Date().getFullYear()`.
 export function localToday(): string {
-  const d = new Date()
-  return `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return localDay(new Date())
 }
 
 export function periodView(rules: PeriodRules, choice: PeriodChoice, today: string): PeriodView {
