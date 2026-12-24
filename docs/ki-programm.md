@@ -86,6 +86,8 @@ der Karte, wann der Zugang zuletzt benutzt wurde.
   einem Mieter nennst.
 - Läuft der Zeitraum noch, sind keine Kosten erfasst oder fehlen Angaben, sind die Zahlen **vorläufig**, auch ein Guthaben. Das
   KI-Programm bekommt das mit dem Grund gesagt; ob es das weitergibt, liegt am Modell.
+- Hast du für ein Objekt noch keine Mietzahlung erfasst, steht das laufende Jahr als offen da. Auch das bekommt das KI-Programm
+  gesagt: Ein Rückstand sagt dort nichts über deine Mieter.
 - Notizen und Dateien liest es nicht. Auch Rechtsregeln, Lexikon, Suche und Posteingang fragt es nicht ab: Was es dazu
   sagt, stammt nicht aus Mietfuchs.
 - Texte aus Mietfuchs, etwa die Beschreibung einer Rechnung, sind für das Modell als Daten gekennzeichnet. Ganz ausschließen

@@ -171,6 +171,7 @@ const DRAFT = 'VORLÄUFIG: Mindestens ein Ergebnis hier trägt draft: true. Nenn
 const OPEN = 'Bei closed: false ist die Abrechnung in Mietfuchs noch nicht abgeschlossen, die Zahlen können sich noch ändern.'
 const RUNNING = 'Bei running: true ist der Zeitraum noch nicht zu Ende, seine Zahlen sind vorläufig.'
 const HEATING = 'heatingSeparate: true: Die Heizkosten fehlen hier. Was ein Mieter insgesamt schuldet, ergibt sich erst zusammen mit der getrennten Heizkostenabrechnung.'
+const NO_PAYMENTS = 'rentPaymentsRecorded: false: Für dieses Objekt ist in Mietfuchs keine Mietzahlung erfasst. Ein Mietrückstand hier, auch als Teil von dueEuro, ist kein Beleg, dass ein Mieter nicht gezahlt hat. Er gehört nie ohne diesen Hinweis in eine Antwort.'
 // Ob etwas vorläufig ist, entscheidet nur Mietfuchs; hier stehen dessen Gründe (`draftReasons`) in Worten
 const REASONS = new Map([
   ['running', 'Der Zeitraum ist noch nicht zu Ende oder beginnt erst, seine Kosten stehen noch nicht fest.'],
@@ -303,6 +304,7 @@ export function present(tool: Tool, body: Json, part = 1): string[] {
     ...(some(body, (name, value) => name === 'closed' && value === false) ? [OPEN] : []),
     ...(some(body, (name, value) => name === 'running' && value === true) ? [RUNNING] : []),
     ...(body.heatingSeparate === true ? [HEATING] : []),
+    ...(body.rentPaymentsRecorded === false ? [NO_PAYMENTS] : []),
     ...(shown.count > 1 ? [shortened(tool, body, part, shown)] : []),
     ...(text.length > 1.5 * MAX_PART ? [`Mit ${text.length} Zeichen ist diese Antwort länger als üblich, sie lässt sich nicht weiter teilen. Endet sie mittendrin, hat das KI-Programm sie abgeschnitten.`] : []),
   ].join('\n')

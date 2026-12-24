@@ -89,6 +89,30 @@ test('Getrennte Heizkosten: ein Satz vor den Zahlen, denn sie fehlen darin', () 
   assert.match(present(settlement, { running: true })[0] ?? '', /noch nicht zu Ende/)
 })
 
+test('Mietzahlungen nicht erfasst: Der angebliche Rückstand hat seine Warnung vor den Zahlen', () => {
+  const tool = toolNamed('list_open_items')
+  const account = { dueCents: 190000, rent: { arrearsCents: 190000 } }
+  assert.match(present(tool, { rentPaymentsRecorded: false, accounts: [account] })[0] ?? '', /keine Mietzahlung erfasst.*kein Beleg/)
+  assert.doesNotMatch(present(tool, { rentPaymentsRecorded: true, accounts: [account] })[0] ?? '', /keine Mietzahlung/)
+})
+
+test('Raten: erledigt ist nicht gezahlt, und ein unbekannter Betrag bleibt null', () => {
+  const plan = { totalCents: 95000, settledCents: 15000, paidCents: 0, openCents: 80000, rates: [{ amountCents: 40000, settledCents: 15000, openCents: 25000 }] }
+  const [, data = '', fields = ''] = present(toolNamed('list_installment_plans'), { plans: [plan] })
+  assert.deepEqual(JSON.parse(data).plans[0], { totalEuro: 950, settledEuro: 150, paidEuro: 0, openEuro: 800, rates: [{ amountEuro: 400, settledEuro: 150, openEuro: 250 }] })
+  assert.match(fields, /^settledEuro \(in rates\): davon erledigt, durch Zahlung oder anders.*paidEuro/m)
+  assert.match(fields, /^paidEuro: davon durch Zahlungen seit der Vereinbarung belegt/m)
+  const [, deposits = '', meaning = ''] = present(toolNamed('list_deposits'), { deposits: [{ fromEntries: false, heldCents: null }] })
+  assert.equal(deposits, '{"deposits":[{"fromEntries":false,"heldEuro":null}]}')
+  assert.match(meaning, /^heldEuro: .*null, wenn keine Buchung erfasst ist/m)
+})
+
+test('Umsatzsteuer: Aufschlag und Vorsteuer in Euro, die Erklärung nennt die Felder so, wie sie in der Antwort heißen', () => {
+  const [, data = '', fields = ''] = present(toolNamed('get_statement'), { costsCents: 476000, vatCents: 76000, vatAddedCents: 76000, inputVatDeductedCents: 76000, totalShareCents: 476000 })
+  assert.deepEqual(JSON.parse(data), { costsEuro: 4760, vatEuro: 760, vatAddedEuro: 760, inputVatDeductedEuro: 760, totalShareEuro: 4760 })
+  assert.match(fields, /^costsEuro: .*minus inputVatDeductedEuro plus vatAddedEuro/m)
+})
+
 test('Lange Antwort: in Teilen, jeder sagt was fehlt und wie es weitergeht, zusammen ist es alles', () => {
   const tool = toolNamed('get_consumption')
   const list = (n: number, over: object = {}) => Array.from({ length: n }, (_, i) => ({ meterId: `m${i}`, unit: 'x'.repeat(200), ...over }))
