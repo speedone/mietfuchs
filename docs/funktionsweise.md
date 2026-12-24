@@ -702,7 +702,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Programm einziehst, heißen auch so und haben einen Strich statt 0,00 €. Ebenso Monate nach dem Übergang eines
    verkauften Objekts. Ab fünf Objekten oder über mehrere Jahre stehen zuerst nur die Summen da; „Monate zeigen“ holt die Monate dazu,
    auch auf Blatt und Datei. Bei den Monaten steht, was bis zum Jahresende einging; was für andere Jahre kam, hat darunter eine
-   eigene Zeile. **Kautionen** beginnt mit denen, die nach einem Auszug noch
+   eigene Zeile. Ist der Stellplatz ein eigener Posten des Mietverhältnisses, steht er als „davon Stellplatz“ unter dem
+   Vereinbarten ([#1253](https://github.com/speedone/mietfuchs/issues/1253)). **Kautionen** beginnt mit denen, die nach einem Auszug noch
    abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Im Bericht und im Reiter filterst du
    nach Bestand („noch bestehend“), Status und Kautionsart ([#1252](https://github.com/speedone/mietfuchs/issues/1252)). Ein archiviertes Objekt bleibt in
    „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist oder

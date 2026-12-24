@@ -118,6 +118,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kautionen filtern: Im Bericht „Kautionen“ und im gleichnamigen Reiter des Mietkontos blenden Sie mit „noch bestehend“ alle
   aus, von denen nichts mehr oder noch nichts bei Ihnen liegt. Dazu gibt es Filter nach Status und Kautionsart, auch mehrere
   zugleich. Drucken, CSV-Datei und Summen zählen nur, was gezeigt ist ([#1252](https://github.com/speedone/mietfuchs/issues/1252)).
+- Bericht „Mieteinnahmen“: Haben Sie den Stellplatz am Mietverhältnis als eigenen Posten eingetragen, steht unter dem
+  Vereinbarten „davon Stellplatz“ mit dem Betrag, auch im Druck und als letzte Spalte der CSV-Datei. Die Summen ändern sich nicht
+  ([#1253](https://github.com/speedone/mietfuchs/issues/1253)).
 
 ### Geändert
 

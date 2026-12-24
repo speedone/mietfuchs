@@ -1475,7 +1475,8 @@ export const PRINT_VIEWS = [
       await pay(late, `${now}-01-03`, 700000)
       await pay(plan, `${now}-01-03`, 40000)
       await pay(gone, `${now - 1}-10-03`, 61000)
-      await api.put(`/api/tenancies/${late.id}${house.q}`, { depositCents: 3183000, depositForm: 'account' })
+      // Der Stellplatz als eigener Posten (#1253): „davon Stellplatz“ unter dem Vereinbarten
+      await api.put(`/api/tenancies/${late.id}${house.q}`, { depositCents: 3183000, depositForm: 'account', parking: 'separate', parkingRents: [{ from: '2019-01', monthlyCents: 1250000 }] })
       await api.put(`/api/tenancies/${plan.id}${house.q}`, { depositCents: 192000, depositForm: 'pledged', depositStatus: 'erhalten' })
       await api.put(`/api/tenancies/${gone.id}${house.q}`, { end: `${now - 1}-11-30`, depositCents: 156000, depositForm: 'account' })
       await api.post(`/api/deposit-entries${house.q}`, { tenancyId: late.id, date: '2019-01-05', kind: 'received', amountCents: 2122000 })

@@ -456,6 +456,9 @@ Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat
 `Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`, über mehrere Jahre
 `Rückstand am Jahresende (EUR)`. Den Rückstand mehrerer Jahre zähle nicht zusammen, er enthält die Jahre davor.
 
+Hat ein Mieter der Datei den Stellplatz als eigenen Posten, kommt in beiden Fassungen als letzte die Spalte `davon Stellplatz (EUR)` dazu. Der
+Betrag steckt schon in `Vereinbart (EUR)`; zähle ihn nicht dazu. Neue Spalten kommen nur am Ende dazu.
+
 ### Verbrauch je Wohnung als CSV (Seite „Berichte“, „Verbrauch je Wohnung“, „Als CSV“)
 
 Je Wohnung und Zählerart eine Zeile, danach je Mieter seine, wo im Zeitraum jemand ein- oder auszog, und eine für den Verbrauch, der
