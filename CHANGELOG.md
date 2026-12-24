@@ -78,6 +78,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Scheitert eine Umstellung der Datenbank oder ein Speichern, etwa weil die Platte voll ist, nennt die Meldung jetzt den
   eigentlichen Grund. Bisher konnte dort nur „cannot rollback - no transaction is active“ stehen
   ([#1301](https://github.com/speedone/mietfuchs/issues/1301)).
+- Ein laufendes Backup bricht nicht mehr ab, wenn Mietfuchs währenddessen ein zweites Mal startet: Der Start räumt nur
+  Zwischenordner weg, deren Mietfuchs nicht mehr läuft ([#1303](https://github.com/speedone/mietfuchs/issues/1303)).
 - Backup: Belege und Dokumente, die im Datenordner nur als Verweis auf eine Datei an anderer Stelle liegen, kommen jetzt mit
   ihrem Inhalt mit. Bisher fehlten solche Belege im Backup, ohne dass Mietfuchs es sagte. Fehlt im Datenordner eine Datei, die
   in Mietfuchs eingetragen ist, etwa weil eine externe Festplatte nicht angeschlossen ist, nennen das die Karte „Daten &

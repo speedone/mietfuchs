@@ -132,10 +132,26 @@ export function cleanRestoreLeftovers(dataDir: string): void {
 // selbst weg; stirbt der Prozess mittendrin, bliebe er liegen. Der Start räumt deshalb auf, **nur nach Muster und
 // Alter**: genau die Gestalt von `mkdtemp` (sechs Zeichen), ein Ordner, älter als eine Stunde (ein jüngerer kann das
 // laufende Backup eines zweiten Mietfuchs sein), und unter Unix nur der des eigenen Benutzerkontos. Wirft nie.
-export const BACKUP_TEMP_PREFIX = 'mietfuchs-backup-'
-const BACKUP_TEMP_NAME = /^mietfuchs-backup-[A-Za-z0-9]{6}$/
+//
+// Der Name trägt die Prozessnummer (`mietfuchs-backup-p<Nummer>-…`, #1303): Läuft der Prozess noch, bleibt der Ordner,
+// auch wenn er alt wirkt (langer Download, verstellte Uhr). Eine inzwischen neu vergebene Nummer lässt ihn höchstens bis
+// zu einem späteren Start liegen. Die eigene Nummer zählt nicht: Beim Start läuft hier noch kein Backup, und im Container
+// ist sie bei jedem Start dieselbe. Ordner älterer Fassungen tragen keine, für sie gilt nur das Alter.
+const BACKUP_TEMP_PREFIX = 'mietfuchs-backup-'
+export const backupTempPrefix = (pid: number = process.pid): string => `${BACKUP_TEMP_PREFIX}p${pid}-`
+const BACKUP_TEMP_NAME = /^mietfuchs-backup-(?:p([1-9]\d{0,9})-)?[A-Za-z0-9]{6}$/
 const BACKUP_TEMP_MAX_AGE_MS = 60 * 60 * 1000
-export function cleanBackupTempDirs(tmpDir: string, now: number = Date.now()): void {
+// Nur ESRCH heißt sicher „gibt es nicht“; ohne Zugriff (EPERM) oder bei unklarer Antwort gilt der Prozess als laufend.
+// Signal 0 prüft nur, auch unter Windows.
+function processRuns(pid: number, probe: (pid: number) => void): boolean {
+  try {
+    probe(pid)
+    return true
+  } catch (err) {
+    return !(err instanceof Error && 'code' in err && err.code === 'ESRCH')
+  }
+}
+export function cleanBackupTempDirs(tmpDir: string, now: number = Date.now(), probe: (pid: number) => void = (pid) => { process.kill(pid, 0) }): void {
   let entries: fs.Dirent[]
   try {
     entries = fs.readdirSync(tmpDir, { withFileTypes: true })
@@ -144,12 +160,15 @@ export function cleanBackupTempDirs(tmpDir: string, now: number = Date.now()): v
   }
   const uid = process.getuid?.()
   for (const e of entries) {
-    if (!e.isDirectory() || !BACKUP_TEMP_NAME.test(e.name)) continue
+    const match = e.isDirectory() ? BACKUP_TEMP_NAME.exec(e.name) : null
+    if (match === null) continue
+    const pid = match[1] === undefined ? null : Number(match[1])
     const dir = path.join(tmpDir, e.name)
     try {
       const stat = fs.statSync(dir)
       if (now - stat.mtimeMs < BACKUP_TEMP_MAX_AGE_MS) continue
       if (uid !== undefined && stat.uid !== uid) continue
+      if (pid !== null && pid !== process.pid && processRuns(pid, probe)) continue
       fs.rmSync(dir, { recursive: true, force: true })
     } catch { /* dann beim nächsten Start */ }
   }
