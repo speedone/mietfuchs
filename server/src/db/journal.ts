@@ -116,6 +116,8 @@ const UNCONSTRAINED_PARENTS: Record<string, { table: string, column: string, to:
     { table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'damages', column: 'damage_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }],
   // #801, PR 7 (Schritt 0122): der Schaden einer Arbeit.
   works: [{ table: 'damages', column: 'damage_id', to: 'id' }],
+  // #1224: die Meldung oder der Schaden eines eigenen Termins.
+  custom_reminders: [{ table: 'damages', column: 'damage_id', to: 'id' }],
   // #699, #1016: der Mieter eines Versands und einer Einwendung (schema.ts, `closingRef`).
   settlement_dispatches: [{ table: 'tenancies', column: 'tenancy_id', to: 'id' }],
   settlement_objections: [{ table: 'tenancies', column: 'tenancy_id', to: 'id' }],

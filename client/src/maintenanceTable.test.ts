@@ -39,14 +39,15 @@ const tenancies = [{ id: 't1', tenantName: 'Becker' }]
 describe('Erledigt & Schäden', () => {
   const damages = [damage({}), damage({ id: 'd2', kind: null, title: 'Tür', cause: 'tenant', reportedBy: null, status: 'done', doneOn: '2026-04-02', noticedOn: '2026-04-01' })]
   const rows = historyRows(workRows([work], units, [], costs), damageRows(damages, units, [], [work], costs))
-  const spec = historyTableSpec({ works: [work], costs, tenancies })
+  const reminders = [{ id: 'r1', damageId: 'd1', title: 'Schlosser', dueOn: '2026-03-12', doneOn: null }, { id: 'r2', damageId: 'd1', title: 'Vorbei', dueOn: '2026-03-05', doneOn: '2026-03-05' }]
+  const spec = historyTableSpec({ works: [work], costs, tenancies, reminders })
   test('Blatt: Zeilen wie am Bildschirm, mit Notiz, „gemeldet von“, Ursache und Mieter', () => {
     const s = sheet(view(rows, spec))
     expect(s.heads).toEqual(['Am', 'Art', 'Was', 'Wo', 'Mieter', 'Stand', 'Kosten'])
     expect(s.rows).toEqual([
       ['01.04.2026', 'Schaden', 'Tür\nUrsache: durch den Mieter', 'Wohnung EG', 'Becker', 'erledigt am 02.04.2026', ''],
       ['10.03.2026', 'Reparatur', 'Zylinder getauscht\nzwei Schlüssel', 'Wohnung EG', '', 'erledigt', '180,00 €'],
-      ['01.03.2026', 'Meldung', 'Schlüssel verloren\ngemeldet von Frau Becker\nKosten stehen auch bei der Arbeit', 'Wohnung EG', 'Becker', 'offen', '180,00 €'],
+      ['01.03.2026', 'Meldung', 'Schlüssel verloren\ngemeldet von Frau Becker\nTermin: Schlosser am 12.03.2026\nKosten stehen auch bei der Arbeit', 'Wohnung EG', 'Becker', 'offen', '180,00 €'],
     ])
   })
   test('Summe: die Kosten einer Arbeit zählen beim Schaden nicht noch einmal, und das steht dabei', () => {
@@ -63,8 +64,8 @@ describe('Erledigt & Schäden', () => {
   })
   test('CSV: Angaben in eigenen Spalten, Betrag als Zahl', () => {
     const lines = csv(view(rows, spec, { filters: ['damage', 'request', 'open'] }))
-    expect(lines[0]).toBe('Am;Art;Was;Wo;Mieter;Stand;Kosten (EUR);gemeldet von;Ursache;Notiz;Hinweis')
-    expect(lines.slice(1)).toEqual(['01.03.2026;Meldung;Schlüssel verloren;Wohnung EG;Becker;offen;180,00;Frau Becker;;;Kosten stehen auch bei der Arbeit'])
+    expect(lines[0]).toBe('Am;Art;Was;Wo;Mieter;Stand;Kosten (EUR);gemeldet von;Ursache;Notiz;Hinweis;Termine')
+    expect(lines.slice(1)).toEqual(['01.03.2026;Meldung;Schlüssel verloren;Wohnung EG;Becker;offen;180,00;Frau Becker;;;Kosten stehen auch bei der Arbeit;Schlosser am 12.03.2026'])
   })
   test('gruppiert nach Art', () => {
     const v = view(rows, spec, { group: 'kind' })
@@ -162,9 +163,9 @@ describe('Prüfungen', () => {
 
 test('Eigene Termine: Stand, Notiz und Datum stehen auch in der Datei', () => {
   const r = (patch: Partial<CustomReminder> & { id: string }) => ({ propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne', dueOn: '2026-04-01', repeatMonths: 12, note: 'Leiter mitnehmen', doneOn: null, ...patch }) as CustomReminder
-  const rows = reminderRows([r({ id: '1' }), r({ id: '2', doneOn: '2026-04-02', note: null, repeatMonths: null })], TODAY, { units: new Map(), equipment: new Map() })
+  const rows = reminderRows([r({ id: '1', damageId: 'm1' }), r({ id: '2', doneOn: '2026-04-02', note: null, repeatMonths: null })], TODAY, { units: new Map(), equipment: new Map(), damages: [{ id: 'm1', kind: 'request', title: 'Abfluss' } as Damage] })
   const lines = csv(view(rows, reminderTableSpec))
-  expect(lines[0]).toBe('Termin;Wann;Termin am;Wiederholung und Ort;Stand;Notiz')
-  expect(lines[1]).toBe('Dachrinne;seit 01.04.2026 fällig;01.04.2026;jährlich;abgelaufen;Leiter mitnehmen')
+  expect(lines[0]).toBe('Termin;Wann;Termin am;Wiederholung und Ort;Stand;Notiz;Meldung oder Schaden')
+  expect(lines[1]).toBe('Dachrinne;seit 01.04.2026 fällig;01.04.2026;jährlich;abgelaufen;Leiter mitnehmen;Meldung: Abfluss')
   expect(lines[2]).toContain('erledigt am 02.04.2026')
 })

@@ -11,7 +11,7 @@ import DutySettingsDrawer from './DutySettingsDrawer'
 import ReminderDrawer from './ReminderDrawer'
 
 const STALE = 'Der Termin wurde inzwischen geändert. Gespeichert wurde nichts.'
-const REMINDER: CustomReminder = { id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2027-01-31', anchorDay: 31, repeatMonths: 12, note: null, doneOn: null }
+const REMINDER: CustomReminder = { id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2027-01-31', anchorDay: 31, repeatMonths: 12, note: null, doneOn: null, damageId: null }
 const DUTY: DutyListItem = {
   id: 'lift:elevator.main', equipmentId: 'lift', dutyKey: 'elevator.main', title: 'Hauptprüfung des Aufzugs', rank: 'due', lawParam: 'x',
   applies: 'yes', intervalMonths: 24, calendarYears: false, lastDoneOn: null, nextDue: null, latestDue: null, responsible: 'landlord',
