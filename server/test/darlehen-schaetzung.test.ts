@@ -263,7 +263,9 @@ test('die Restschuld der Bank genügt ohne Betrag und Auszahlung und hebt einen 
 
 test('Angaben der Bank, die sich widersprechen, nennen einen Grund', () => {
   assert.equal(reasonOf(loan({ years: [bank(2025, null, 40_000_000, null)] }), 2026), 'bankMismatch')
-  assert.equal(reasonOf(loan({ endsOn: '2025-06-30', years: [bank(2025, null, null, 100)] }), 2026), 'balanceAfterEnd')
+  assert.equal(reasonOf(loan({ endsOn: '2025-06-30', years: [bank(2025, null, null, 1_000_000)] }), 2026), 'balanceAfterEnd')
+  // Bis zu einer Rate gilt als mit der letzten Rate beglichen, sie wird oft erst im Januar gebucht
+  assert.deepEqual(three(est(loan({ endsOn: '2025-12-31', years: [bank(2025, null, null, 145_000)] }), 2026)), [0, 0, 0])
 })
 
 test('Restschuld an einem Tag: der Bankwert desselben Jahres gilt erst am 31.12.', () => {
@@ -515,7 +517,9 @@ test('Invariante: Eine Ablösung dicht am Ende steht nie doppelt da, und die Sch
     if (l.repayments.length > 0 && days > 31) {
       const all = estimateLoanYears(l, FIRST, `${LAST}-12-31`).years
       const [end, paid] = [l.endsOn, l.repayments[0]?.date].map((d) => Number(d?.slice(0, 4)))
-      for (const y of all) assert.equal(y.source === 'none' && y.reason === 'paidOffLate', y.year >= (end ?? 0) && y.year <= (paid ?? 0), `Startwert ${seed}, ${y.year}`)
+      // Deckt sie nur 90 %, ist das Darlehen damit nicht zu Ende
+      const short = seed % 5 === 0
+      for (const y of all) assert.equal(y.source === 'none' && y.reason === (short ? 'latePayoffShort' : 'paidOffLate'), y.year >= (end ?? 0) && (short || y.year <= (paid ?? 0)), `Startwert ${seed}, ${y.year}`)
       continue
     }
     const years = estimates(l)

@@ -713,7 +713,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    mehrere Häuser oder Wohnungen bezahlt, verteilst du es über „Auf mehrere aufteilen“ in Euro, und was übrig bleibt, gilt als privat oder
    nicht zugeordnet. Einmal im Jahr überträgst du Zinsen, Tilgung und Restschuld aus dem Jahresauszug der Bank und legst ihn gleich mit ab;
    Sondertilgungen, Tilgungszuschüsse und die Ablösung durch ein neues Darlehen stehen einzeln mit Datum; eine Aufstockung ist ein eigenes
-   Darlehen. Denselben Auszug wählst du an der Zinsposition jedes beteiligten Hauses als Beleg, ohne ihn noch einmal hochzuladen. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
+   Darlehen. Deckt eine Ablösung nur einen Teil der Restschuld, läuft das Darlehen weiter. Denselben Auszug wählst du an der Zinsposition jedes beteiligten Hauses als Beleg, ohne ihn noch einmal hochzuladen. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
    Restschuld. Ändert sich die Aufteilung mitten im Jahr, teilt Mietfuchs Zinsen und Tilgung nach Tagen und kennzeichnet das Jahr als
    Näherung. Trägst du unter „Konditionen“ Sollzins und Rate ein, schätzt Mietfuchs die Jahre ohne Wert der Bank und die Restschuld am Ende
    der Zinsbindung; jede dieser Zahlen trägt das Wort „Schätzung“, und ein eingetragener Wert der Bank ersetzt sie ganz. Sie rechnet jeden

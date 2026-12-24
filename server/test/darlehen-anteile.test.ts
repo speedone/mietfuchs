@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { lastBalance, loanYearShares, propertyCents, sharesOnDay } from '../../shared/loanShares.ts'
-import { loanEnd, loanExistedIn, openFixedRateEnd, partKey, splitProblem, wholeSplit } from '../../shared/loans.ts'
+import { loanEnd, loanExistedIn, openFixedRateEnd } from '../../shared/loanLife.ts'
+import { partKey, splitProblem, wholeSplit } from '../../shared/loans.ts'
 import type { Loan, LoanPart } from '../../shared/types.ts'
 import { makeRng } from '../testing/taxStock.ts'
 
@@ -141,7 +142,7 @@ test('Invariante: Die Teile ergeben samt Rest auf den Cent das Ganze, unabhängi
 // ---------- Laufzeit und Zinsbindung (Schritt 6) ----------
 
 type Span = Parameters<typeof openFixedRateEnd>[0]
-const span = (over: Partial<Span> = {}): Span => ({ paidOutOn: null, endsOn: null, years: [], repayments: [], terms: [], ...over })
+const span = (over: Partial<Span> = {}): Span => ({ amountCents: null, paidOutOn: null, firstPaymentOn: null, endsOn: null, years: [], repayments: [], terms: [], ...over })
 const balance = (year: number, balanceCents: number | null) => ({ year, interestCents: null, principalCents: null, balanceCents })
 const payoff = (date: string) => ({ id: date, kind: 'payoff' as const, date, amountCents: 1, newLoanId: null })
 const stage = (validFrom: string | null, fixedUntil: string | null) => ({ validFrom, rateMilli: null, paymentCents: null, repaymentKind: null, fixedUntil })

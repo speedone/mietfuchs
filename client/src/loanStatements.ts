@@ -5,7 +5,8 @@ import type { Problem } from './formProblems'
 import { yearBody, yearToForm, isCleared, savedYear, type LoanYearForm } from './loanForm'
 import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
-import { loanExistedIn } from '../../shared/loans.ts'
+import { estimateReasonText } from '../../shared/loanEstimate.ts'
+import { endConflict, loanExistedIn } from '../../shared/loanLife.ts'
 import { andList } from '../../shared/wording.ts'
 import type { Loan, LoanYear } from '../../shared/types.ts'
 
@@ -17,6 +18,11 @@ export function missingYearValues(loan: Loan, year: number): string[] {
   if (!loanExistedIn(loan, year)) return []
   const y = savedYear(loan, year)
   return VALUES.flatMap(([key, label]) => (y[key] === null ? [label] : []))
+}
+// Warum nach dem eingetragenen Ende noch gefragt wird; ohne diesen Satz käme die Frage jedes Jahr ohne Ausweg wieder
+export function askedAfterEnd(loan: Loan, year: number): string | null {
+  const gap = endConflict(loan, year)
+  return gap === null ? null : estimateReasonText(gap)
 }
 // Die Sprungadresse zur Eingabe: das Fenster des Darlehens, mit `year` gleich im Formular dieses Jahres
 export const loanJump = (loanId: string, year?: number): { tab: NavTarget; focus: JumpTarget } =>

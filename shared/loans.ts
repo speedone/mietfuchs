@@ -4,7 +4,7 @@
 // gespeichert. Gerechnet wird in loanShares.ts. **Steuerübersicht, Abrechnung und Mietkonto lesen kein Darlehen**
 // (Wächter in server/test/darlehen-waechter.test.ts).
 import { euroText } from './exportNames.ts'
-import type { FinancingDecision, Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind } from './types.ts'
+import type { FinancingDecision, Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind, LoanYear } from './types.ts'
 
 export const LOAN_LABEL_MAX = 120
 export const LOAN_LENDER_MAX = 120
@@ -59,48 +59,24 @@ export function splitProblem(amountCents: number | null, splits: readonly LoanSp
   return null
 }
 
-// ---------- Laufzeit und Zinsbindung (Schritt 6) ----------
+// ---------- Was nach einem Ende noch geschuldet ist; die Laufzeit selbst steht in loanLife.ts ----------
 
-const owedFrom = (loan: Pick<Loan, 'years'>, year: number): boolean => loan.years.some((y) => y.year >= year && (y.balanceCents ?? 0) > 0)
-// Der Tag, an dem das Darlehen ganz abgelöst war, `null` ohne eine solche Ablösung. Bei mehreren zählt die letzte. Steht für
-// das Jahr der Ablösung oder danach noch eine Restschuld, wurde nur ein Teil abgelöst.
-export const paidOffOn = (loan: Pick<Loan, 'years' | 'repayments'>): string | null =>
-  loan.repayments.filter((r) => r.kind === 'payoff' && !owedFrom(loan, Number(r.date.slice(0, 4)))).map((r) => r.date).sort().at(-1) ?? null
+// Die letzte Rate vor dem eingetragenen Ende, aus den Konditionen, ersatzweise aus den Jahreswerten der Bank; 0, wenn unbekannt
+function lastRate(loan: Pick<Loan, 'terms'>, endsOn: string, y: LoanYear): number {
+  const t = [...loan.terms].sort((a, b) => ((a.validFrom ?? '') < (b.validFrom ?? '') ? -1 : 1)).filter((x) => x.validFrom === null || x.validFrom <= endsOn).at(-1)
+  if (t?.repaymentKind === 'bullet') return 0
+  if (t?.paymentCents) return t.repaymentKind === 'linear' ? t.paymentCents + Math.round(((y.balanceCents ?? 0) * (t.rateMilli ?? 0)) / 1_200_000) : t.paymentCents
+  return y.interestCents === null || y.principalCents === null ? 0 : Math.round((y.interestCents + y.principalCents) / 12)
+}
+// Was am 31.12. laut Bank wirklich offen blieb. Im Jahr des eingetragenen Endes gilt eine Restschuld bis zu einer Rate als mit
+// der letzten Rate beglichen: Sie wird oft erst am ersten Werktag des neuen Jahres gebucht.
+export function openBalance(loan: Pick<Loan, 'endsOn' | 'terms'>, y: LoanYear): number {
+  const cents = y.balanceCents ?? 0
+  return loan.endsOn !== null && loan.endsOn.startsWith(`${y.year}-`) && cents <= lastRate(loan, loan.endsOn, y) ? 0 : cents
+}
+export const owedFrom = (loan: Pick<Loan, 'endsOn' | 'terms' | 'years'>, year: number): boolean => loan.years.some((y) => y.year >= year && openBalance(loan, y) > 0)
 
 // So lange nach dem eingetragenen Ende gilt eine Ablösung noch als dessen Schlusszahlung, danach bestand die Schuld weiter
 export const PAYOFF_GRACE_DAYS = 31
 export const paidOffLate = (endsOn: string, payoff: string): boolean =>
   Date.parse(`${payoff}T00:00:00Z`) - Date.parse(`${endsOn}T00:00:00Z`) > PAYOFF_GRACE_DAYS * 86_400_000
-
-// Der Tag, an dem das Darlehen endet oder geendet hat, `null` ohne Anhalt: das eingetragene Ende, eine Ablösung oder eine
-// Restschuld von null am 31.12., was zuerst kommt. **Es besteht, solange noch etwas geschuldet ist**: Das eingetragene Ende
-// zählt nicht, wenn die Bank danach noch eine Restschuld nennt oder die Ablösung erst später kam (`paidOffLate`). Eine Null vor
-// der Auszahlung (Bereitstellungszinsen) ist kein Ende.
-export function loanEnd(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments'>): string | null {
-  const payoff = paidOffOn(loan)
-  const { endsOn } = loan
-  const ends = [
-    ...(endsOn === null || owedFrom(loan, Number(endsOn.slice(0, 4))) || (payoff !== null && paidOffLate(endsOn, payoff)) ? [] : [endsOn]),
-    ...(payoff === null ? [] : [payoff]),
-    ...loan.years.filter((y) => y.balanceCents === 0 && !owedFrom(loan, y.year)).map((y) => `${y.year}-12-31`).filter((d) => loan.paidOutOn === null || loan.paidOutOn <= d),
-  ]
-  return ends.sort()[0] ?? null
-}
-
-// Ob es das Darlehen in diesem Jahr gab, und sei es nur einen Tag. Am 31.12. ausgezahlt zählt erst ab dem nächsten Jahr: An
-// diesem einen Tag fällt weder Zins noch Rate an, und niemand braucht dafür einen Auszug.
-export function loanExistedIn(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments'>, year: number): boolean {
-  const end = loanEnd(loan)
-  return (loan.paidOutOn === null || loan.paidOutOn < `${year}-12-31`) && (end === null || end >= `${year}-01-01`)
-}
-
-// Das Ende der Zinsbindung, nach dem noch etwas zu regeln ist: das der jüngsten Stufe mit einer Angabe. `null`, wenn das
-// Darlehen bis dahin endet oder schon eine Stufe danach eingetragen ist (die Anschlussfinanzierung steht dann fest).
-export function openFixedRateEnd(loan: Pick<Loan, 'paidOutOn' | 'endsOn' | 'years' | 'repayments' | 'terms'>): string | null {
-  const at = loan.terms.reduce((last, t, i) => (t.fixedUntil === null ? last : i), -1)
-  const fixedUntil = loan.terms[at]?.fixedUntil ?? null
-  if (fixedUntil === null) return null
-  const end = loanEnd(loan)
-  if (end !== null && end <= fixedUntil) return null
-  return loan.terms.slice(at + 1).some((t) => t.validFrom !== null && t.validFrom >= fixedUntil) ? null : fixedUntil
-}

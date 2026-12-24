@@ -9,7 +9,8 @@
 // Tritt kein Jahreswert an die Stelle einer zugeordneten Position (`uncovered`), zählt sie wie andere Finanzierungskosten. Fehlt ein Jahreswert, steht
 // ein Strich mit dem Namen des Darlehens, nie 0, außer der Bericht zählt auf Wunsch die Schätzung (`estimates`, Schritt 5). Eine Summe, die
 // auch nur ein geschätztes Darlehen enthält, ist geschätzt (`origin`).
-import { estimateReasonText, type LoanEstimateGap, type LoanFixedEnd } from './loanEstimate.ts'
+import { estimateReasonText, type LoanEstimateGap } from './loanEstimate.ts'
+import type { LoanFixedEnd } from './loanLife.ts'
 import { LOAN_ESTIMATE_LIMITS } from './loans.ts'
 import type { FinancingDecision } from './types.ts'
 import { nameList, plural } from './wording.ts'
@@ -46,6 +47,8 @@ export type LoanFlow = {
   approximate?: true
   // Tilgungszuschuss und Ablösung: kein Geldfluss, nur genannt
   events?: { id: string; kind: 'grant' | 'payoff'; date: string; cents: number; newLabel: string | null }[]
+  // Gilt als vollständige Ablösung, obwohl sie weit unter dem Darlehensbetrag liegt (`doubtfulPayoff`)
+  doubtful?: true
   // Nur ohne jeden Bankwert im Jahr: die Schätzung aus den Konditionen oder warum es keine gibt
   estimate?: LoanFlowEstimate | LoanEstimateGap
 }
@@ -192,7 +195,7 @@ function loanNotes(counted: readonly { name: string; y: Known }[], several: bool
   const finals = loans.some((l) => l.principalCents === null) ? [] : guessed.filter(({ e }) => (e.finalCents ?? 0) > 0)
   // Je Grund ein Satz mit den Darlehen, für die er gilt. Passt das eingetragene Ende nicht, steht das auch ohne Schätzung da:
   // Sonst wäre unklar, warum nach dem Ende noch Werte fehlen.
-  const wrongEnd = (g: LoanEstimateGap): boolean => g.reason === 'paidOffLate' || g.reason === 'balanceAfterEnd'
+  const wrongEnd = (g: LoanEstimateGap): boolean => ['paidOffLate', 'latePayoffShort', 'balanceAfterEnd', 'balanceAfterZero'].includes(g.reason)
   const gaps = new Map<string, LoanFlow[]>()
   for (const l of loans) if (l.estimate && 'reason' in l.estimate && (estimates || wrongEnd(l.estimate))) { const text = estimateReasonText(l.estimate); gaps.set(text, [...(gaps.get(text) ?? []), l]) }
   const payoffOf = (kind: 'partial' | 'excess'): LoanFlow[] => guessed.filter(({ e }) => e.payoff === kind).map(({ l }) => l)
@@ -203,6 +206,7 @@ function loanNotes(counted: readonly { name: string; y: Known }[], several: bool
     ...(finals.length > 0 ? [`In der Tilgung enthalten ist die geschätzte Schlusszahlung am Ende des Darlehens von ${euroText(finals.reduce((a, { e }) => a + (e.finalCents ?? 0), 0))}: ${names(finals.map(({ l }) => l))}. Hat ein neues Darlehen sie bezahlt, tragen Sie eine „Ablösung“ am selben Tag ein, dann zählt sie nicht.`] : []),
     ...(payoffOf('partial').length > 0 ? [`Die eingetragene Ablösung deckt nur einen Teil der geschätzten Restschuld: ${names(payoffOf('partial'))}. Prüfen Sie Betrag und Konditionen.`] : []),
     ...(payoffOf('excess').length > 0 ? [`Die eingetragene Ablösung liegt über der geschätzten Restschuld: ${names(payoffOf('excess'))}. Prüfen Sie Betrag, Konditionen und „Ende des Darlehens“.`] : []),
+    ...missing(loans.filter((l) => l.doubtful), 'Die eingetragene Ablösung ist viel kleiner als der Darlehensbetrag. War das Darlehen damit ganz abgelöst? Wenn nicht, tragen Sie die Restschuld laut Bank ein'),
     ...missing(loans.filter((l) => l.interestCents === null && l.principalCents === null), 'Zinsen und Tilgung fehlen'),
     ...missing(loans.filter((l) => l.interestCents === null && l.principalCents !== null), 'Zinsen fehlen (0 eintragen, wenn es keine gab)'),
     ...missing(loans.filter((l) => l.interestCents !== null && l.principalCents === null), 'Tilgung fehlt (0 eintragen, wenn es keine gab)'),

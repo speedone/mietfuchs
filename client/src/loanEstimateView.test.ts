@@ -122,7 +122,8 @@ describe('Jahrestabelle', () => {
     expect(loanTable(payoff(29_500_000), 'a', TODAY).payoffNotes[0]).toMatch(/gilt als abgelöst/)
     expect(loanTable(payoff(10_000_000), 'a', TODAY).payoffNotes[0]).toMatch(/nur einen Teil/)
     expect(loanTable(payoff(40_000_000), 'a', TODAY).payoffNotes[0]).toMatch(/über der geschätzten Restschuld/)
-    expect([missingEnd(payoff(1)), missingEnd({ ...payoff(1), endsOn: '2025-06-30' }), missingEnd(loanOf())]).toEqual([true, false, false])
+    // Eine Teilablösung beendet nichts, also fragt auch niemand nach dem Ende
+    expect([missingEnd(payoff(29_500_000)), missingEnd({ ...payoff(29_500_000), endsOn: '2025-06-30' }), missingEnd(loanOf()), missingEnd(payoff(10_000_000))]).toEqual([true, false, false, false])
   })
   test('geteiltes Darlehen: der Anteil des Objekts an der Schätzung', () => {
     const l = loanOf({ splits: [{ validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: 15_000_000 }] }] })

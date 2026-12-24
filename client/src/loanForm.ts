@@ -10,7 +10,8 @@ import { zerosHint } from './propertyForm'
 import { startYearOf } from '../../shared/period.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { lastBalance, loanYearShares, propertyCents, splitAt, type LoanYearShares } from '../../shared/loanShares.ts'
-import { isWhole, LOAN_REPAYMENT_LABELS, LOAN_REST_LABEL, loanPropertyIds, partKey, splitCents, splitProblem, wholeSplit, paidOffOn } from '../../shared/loans.ts'
+import { isWhole, LOAN_REPAYMENT_LABELS, LOAN_REST_LABEL, loanPropertyIds, partKey, splitCents, splitProblem, wholeSplit } from '../../shared/loans.ts'
+import { settledBy } from '../../shared/loanLife.ts'
 import { newTermForm, termsBody, termsToForm, type LoanTermField, type LoanTermForm } from './loanTermsForm'
 import type { CostItem, Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanYear, Property, Unit, UploadEntry } from '../../shared/types.ts'
 
@@ -192,7 +193,7 @@ export function loanSummary(loan: Loan, propertyId: string, today: string): Loan
   const balance = last === null ? 'noch keine Restschuld eingetragen'
     : shared ? `${fmtEuro(propertyCents(last.shares, propertyId))} von ${fmtEuro(last.cents)} am 31.12.${last.year}` : `${fmtEuro(last.cents)} am 31.12.${last.year}`
   const fixed = loan.terms.at(-1)?.fixedUntil ?? null
-  const payoff = paidOffOn(loan)
+  const payoff = settledBy(loan)?.date ?? null
   return {
     paidOffOn: payoff === null ? null : fmtDate(payoff),
     share, balance, fixedUntil: fixed === null ? null : fmtDate(fixed), ended: loan.endsOn !== null && loan.endsOn < today ? fmtDate(loan.endsOn) : null,

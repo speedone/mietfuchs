@@ -4,7 +4,8 @@
 import { fmtDate, fmtEuro } from './api'
 import { hasTerms } from './loanTermsForm'
 import { isShared, ownOfYear, yearRows, type LoanYearRow } from './loanForm'
-import { ESTIMATE_WORD, estimatedYearShares, estimateLoanYears, estimateReasonText, nextFixedEnd } from '../../shared/loanEstimate.ts'
+import { ESTIMATE_WORD, estimatedYearShares, estimateLoanYears, estimateReasonText } from '../../shared/loanEstimate.ts'
+import { nextFixedEnd, settledBy } from '../../shared/loanLife.ts'
 import { propertyCents, sharesOnDay } from '../../shared/loanShares.ts'
 import type { Loan, LoanFile } from '../../shared/types.ts'
 
@@ -82,4 +83,4 @@ export const fixedEndText = (f: FixedEnd): string =>
     : `Restschuld am Ende der Zinsbindung (${fmtDate(f.date)}): ${fmtEuro(f.cents)}${f.ownCents === null ? '' : `, davon hier ${fmtEuro(f.ownCents)}`} (${ESTIMATE_WORD})`
 
 // Ohne „Ende des Darlehens“ weiß niemand, dass eine Ablösung das Darlehen beendet hat, weder Bericht noch Erinnerung.
-export const missingEnd = (loan: Pick<Loan, 'endsOn' | 'repayments'>): boolean => loan.endsOn === null && loan.repayments.some((r) => r.kind === 'payoff')
+export const missingEnd = (loan: Loan): boolean => loan.endsOn === null && settledBy(loan) !== null

@@ -46,7 +46,7 @@ test('Die Rechenmodule von Steuer, Abrechnung und Mietkonto beziehen kein Darleh
     // Das Repository schreibt den ganzen Bestand und kennt Darlehen; was die Rechnung daraus liest (`readStock`), prüft oben `stock`.
     if (seen.has(file) || !file.endsWith('.ts') || file.endsWith('/db/repository.ts')) return
     seen.add(file)
-    assert.ok(!/\/(loans|loanShares|loanEstimate|loanFlow)\.ts$/.test(file), `${[...via, file].map((f) => path.relative(serverRoot, f)).join(' → ')}`)
+    assert.ok(!/\/(loans|loanShares|loanEstimate|loanLife|loanFlow)\.ts$/.test(file), `${[...via, file].map((f) => path.relative(serverRoot, f)).join(' → ')}`)
     for (const m of fs.readFileSync(file, 'utf8').matchAll(/^(?:import|export)(?! type)[^'"\n]*?from '(\.[^']+)'/gm)) walk(path.resolve(path.dirname(file), m[1] as string), [...via, file])
   }
   for (const root of roots) walk(root, [])

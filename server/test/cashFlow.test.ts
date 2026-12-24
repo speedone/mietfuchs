@@ -584,11 +584,43 @@ test('Zufall: Geldfluss nach Raten gegen den eigenen Nachrechner, je Objekt und 
       return { id, items, decisions, loans, payments: [2025, 2026, 2027, 2028].map((y) => ({ date: `${y}-02-03`, cents: 1 + int(4_000_000) })), today: '2028-12-31' }
     }
     const cs = [mk(P), mk('q')]
-    // Es besteht bis zur Ablösung; bis 31 Tage nach dem eingetragenen Ende gilt sie als dessen Schlusszahlung
+    // Es besteht bis zu einer Ablösung, die deckt, was offen war, soweit die Tilgungen der Bank es sagen; bis 31 Tage nach dem
+    // eingetragenen Ende gilt sie als dessen Schlusszahlung. Der Bestand hat höchstens eine Ablösung je Darlehen.
     const ends = (l: Loan): string | null => {
-      const payoff = l.repayments.filter((r) => r.kind === 'payoff').map((r) => r.date).sort().at(-1)
-      if (payoff === undefined || l.endsOn === null) return payoff ?? l.endsOn
-      return payoff < l.endsOn || dn(payoff) - dn(l.endsOn) > 31 ? payoff : l.endsOn
+      const paidOut = l.paidOutOn ?? ''
+      const p = l.repayments.find((r) => r.kind === 'payoff' && r.date >= paidOut)
+      if (!p) return l.endsOn
+      const late = l.endsOn !== null && dn(p.date) - dn(l.endsOn) > 31
+      if (l.endsOn !== null && p.date >= l.endsOn && !late) return l.endsOn
+      const others = (from: string, to: string) => l.repayments.reduce((a, r) => (r !== p && r.date >= from && r.date <= to ? a + r.amountCents : a), 0)
+      const principalOf = (y: number) => l.years.find((v) => v.year === y)?.principalCents ?? null
+      // Schuld am 31.12., `null` ohne lückenlose Tilgungen seit der Auszahlung oder wenn sie sich widersprechen
+      const debtAfter = (y: number): number | null => {
+        if (l.repayments.some((r) => r.date < paidOut)) return null
+        let debt = l.amountCents ?? 0
+        for (let at = Number(paidOut.slice(0, 4)); at <= y; at++) {
+          const principal = principalOf(at)
+          if (principal === null) return null
+          debt -= principal + others(`${at}-01-01`, `${at}-12-31`)
+          if (debt < 0) return null
+        }
+        return debt
+      }
+      // Spätere Tilgungen zeigen, dass es weiterlief
+      const goesOn = others(`${p.date}~`, '9999') > 0 || l.years.some((v) => v.year > Number(p.date.slice(0, 4)) && (v.principalCents ?? 0) > 0)
+      const [py, ey] = [Number(p.date.slice(0, 4)), Number(l.endsOn?.slice(0, 4) ?? 9999)]
+      if (late) {
+        const open = ey < py ? debtAfter(ey) : null
+        if (open === null) return goesOn ? null : p.date
+        return (p.amountCents + others(`${ey + 1}-01-01`, p.date)) * 50 < open * 49 ? null : p.date
+      }
+      const before = debtAfter(py - 1)
+      if (before === null) return goesOn ? l.endsOn : p.date
+      const known = ey > py ? principalOf(py) : null
+      const owed = known !== null ? before - known - others(`${py}-01-01`, `${py}-12-31`)
+        : before - others(`${py}-01-01`, p.date) - ([1, 2, 3].map((k) => principalOf(py - k)).find((v) => v !== null) ?? before / 10)
+      // Mehr getilgt als geschuldet: ein Widerspruch, kein Ende
+      return (known !== null && owed < 0) || p.amountCents * 50 < owed * 49 ? l.endsOn : p.date
     }
     const expect = (list: Case[], y: number) => {
       let inc = 0, cost = 0, other = 0, int_: number | null = 0, pri: number | null = 0, extra = 0, rest: number | null = 0
@@ -611,7 +643,7 @@ test('Zufall: Geldfluss nach Raten gegen den eigenen Nachrechner, je Objekt und 
           if (!has && !pays.length && !exists) continue
           if (!yp.some((p) => p.who.startsWith(c.id + '/')) && !pays.some((p) => of(p.m, c.id!) !== 0)) continue
           if (l.id === 'L0') covered = true
-          const share = (v: number | null | undefined, id: string) => (v == null ? null : of(hare(v, yp), id))
+          const share = (v: number | null | undefined, id: string) => (v == null ? (has || exists ? null : 0) : of(hare(v, yp), id))
           const add = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b)
           int_ = add(int_, share(yr?.interestCents, c.id!)); pri = add(pri, share(yr?.principalCents, c.id!))
           for (const p of pays) if (p.r.kind === 'extra') extra += of(p.m, c.id!)

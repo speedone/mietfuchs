@@ -1,7 +1,7 @@
 // Darlehen (#1148, Schritt 3): die Entscheidungen von Karte und Fenstern ohne DOM.
 import { describe, expect, test } from 'vitest'
 import type { CostItem, Loan, UploadEntry } from '../../shared/types.ts'
-import { loanEnd } from '../../shared/loans.ts'
+import { loanEnd } from '../../shared/loanLife.ts'
 import { fmtEuro } from './api'
 import { addPart, addSplit, amountChangeOf, amountHint, divide, fileYearBody, isCleared, otherProperties, receiptChoices, repaymentText, topUpForm, yearToForm, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows } from './loanForm'
 
@@ -150,11 +150,11 @@ describe('Durchsicht Schritt 3', () => {
     expect('problems' in r && r.problems[0]?.text).toContain(`Hier gilt der bisherige Betrag von ${fmtEuro(total)}`)
   })
   test('Karte nach einer Ablösung: der Tag steht neben der alten Restschuld, bei einer späteren Restschuld nicht', () => {
-    const payoff = { id: 'r', kind: 'payoff' as const, date: '2026-06-30', amountCents: 1, newLoanId: null }
+    const payoff = { id: 'r', kind: 'payoff' as const, date: '2026-06-30', amountCents: 500, newLoanId: null }
     expect(loanSummary(loanOf({ years: [year], repayments: [payoff] }), 'a', TODAY).paidOffOn).toBe('30.06.2026')
     expect(loanSummary(loanOf({ years: [year] }), 'a', TODAY).paidOffOn).toBeNull()
     // Zwei Ablösungen im selben Jahr: Zu Ende war es mit der letzten, für Karte und Laufzeit dieselbe Regel
-    const both = loanOf({ years: [year], repayments: [payoff, { ...payoff, id: 's', date: '2026-09-30' }] })
+    const both = loanOf({ years: [year], repayments: [{ ...payoff, amountCents: 200 }, { ...payoff, id: 's', date: '2026-09-30' }] })
     expect([loanSummary(both, 'a', TODAY).paidOffOn, loanEnd(both)]).toEqual(['30.09.2026', '2026-09-30'])
     expect(loanSummary(loanOf({ years: [year], repayments: [{ ...payoff, date: '2025-06-30' }] }), 'a', TODAY).paidOffOn).toBeNull()
   })
