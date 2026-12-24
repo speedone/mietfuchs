@@ -2,13 +2,14 @@
 // wählen, Spalten prüfen, Vorschau des Servers je Zeile, „Einlesen“ schickt Datei, Antworten und Marke. Jede Antwort plant neu;
 // antwortet der Server 409, steht die neue Vorschau da. Gespeichert wird nichts vor „Einlesen“. Logik in contractorImportView.ts.
 import { useEffect, useRef, useState } from 'react'
-import { CONTRACTOR_IMPORT_COLUMNS, type ContractorImportAnswer, type ContractorImportColumn, type ContractorImportPreview } from '../../../shared/contractorImport.ts'
+import { CONTRACTOR_IMPORT_COLUMNS, type ContractorImportAnswer, type ContractorImportPreview } from '../../../shared/contractorImport.ts'
 import type { ContractorBatchResult } from '../../../shared/contractors.ts'
 import { api, ApiError, errorText } from '../api'
 import { answerAll, answerOptions, answerValue, importForm, importSummaryText, NO_CHOICES, rowBadge, shownImportRows, withAnswer, withColumn, withHeader, type ImportChoices } from '../contractorImportView'
 import { UNDO_TEXT } from '../contractorTake'
 import Drawer from './Drawer'
 import Field from './Field'
+import ImportColumns from './ImportColumns'
 import { NoticeBox } from './Notice'
 import Table from './Table'
 
@@ -66,18 +67,6 @@ export default function ContractorImportDrawer({ onClose, onDone }: { onClose: (
   const rowsOf = (kind: 'new' | 'fill') => preview?.rows.filter((r) => r.kind === kind && !r.differs && !r.asks) ?? []
   const [fresh, fillable] = [rowsOf('new'), rowsOf('fill')]
   const allSkipped = fresh.length > 0 && fresh.every((r) => r.action === null)
-  // Leere Spalten sagen nichts; was ohne Ziel bleibt, steht eingeklappt, denn ein Adressbuch hat Dutzende
-  const columns = preview?.columns.flatMap((c, index) => (c.sample === null && c.target === null ? [] : [{ ...c, index }])) ?? []
-  const columnField = (c: (typeof columns)[number]) => preview && (
-    <Field key={c.index} label={c.name} hint={c.sample ? `z. B. ${c.sample}` : undefined}>
-      <select value={c.target ?? ''} onChange={(e) => change(withColumn(choices, preview, c.index, (e.target.value || null) as ContractorImportColumn | null))}>
-        <option value="">Nicht einlesen</option>
-        {CONTRACTOR_IMPORT_COLUMNS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-      </select>
-    </Field>
-  )
-  const used = columns.filter((c) => c.target !== null)
-  const unused = columns.filter((c) => c.target === null)
 
   return (
     <Drawer open title="Dienstleister einlesen" width={860} onClose={onClose} value={{ file: file?.name ?? '', choices }} busy={busy} onSubmit={() => void submit()}
@@ -99,19 +88,8 @@ export default function ContractorImportDrawer({ onClose, onDone }: { onClose: (
       {planning && !preview && <p id="contractor-import-why" className="muted" role="status">Die Datei wird gelesen …</p>}
       {preview && shown && (
         <>
-          <section aria-labelledby="contractor-import-columns" className="stack">
-            <h3 id="contractor-import-columns" className="m-0">Spalten</h3>
-            <p className="muted m-0">Mietfuchs schlägt vor, was in welcher Spalte steht. Bitte prüfen Sie es.</p>
-            <label className="flex gap-2 items-center"><input type="checkbox" className="shrink-0" checked={preview.header} onChange={(e) => change(withHeader(e.target.checked))} /> {preview.headerLine === null ? 'Die erste Zeile' : `Zeile ${preview.headerLine.toLocaleString('de-DE')}`} enthält die Spaltennamen und wird nicht eingelesen</label>
-            {preview.notices.map((n) => <NoticeBox key={n.text} level={n.level} action={n.text} />)}
-            <div className="field-grid">{used.map(columnField)}</div>
-            {unused.length > 0 && (
-              <details className="extra-details" open={used.length === 0 || undefined}>
-                <summary>{`Nicht zugeordnet (${unused.length.toLocaleString('de-DE')})`}</summary>
-                <div className="field-grid">{unused.map(columnField)}</div>
-              </details>
-            )}
-          </section>
+          <ImportColumns id="contractor-import-columns" preview={preview} targets={CONTRACTOR_IMPORT_COLUMNS}
+            onHeader={(header) => change(withHeader(header))} onColumn={(index, target) => change(withColumn(choices, preview, index, target))} />
           {preview.problem ? <div id="contractor-import-why"><NoticeBox level="warning" action={preview.problem} /></div> : (
             <>
               <p id="contractor-import-why" role="status">{importSummaryText(preview.summary)}</p>

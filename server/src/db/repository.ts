@@ -1865,6 +1865,17 @@ export async function insertPayments(db: Database, bodies: readonly unknown[], n
   return { ids, groupId }
 }
 
+// Was der Wächter beim Anlegen dieser Zahlung ablehnte, als Satz, ohne zu schreiben; für die Vorschau des Einlesens (#1024).
+export async function paymentRefusal(db: Executor, body: unknown): Promise<string | null> {
+  try {
+    await guardPayment(db, null, mergePayment(emptyPayment(''), body))
+    return null
+  } catch (e) {
+    if (e instanceof PaymentError || e instanceof HeatingError) return e.message
+    throw e
+  }
+}
+
 // Zählerstände aus einer Tabelle (#695): alle in einer Transaktion, ganz oder gar nicht, je Rumpf dieselbe
 // Verschmelzung und derselbe Wächter wie POST /api/readings. Ein Eintrag im Verlauf mit der Zahl im Satz; „Rückgängig“
 // nimmt genau diese Ablesungen wieder heraus.
@@ -4555,6 +4566,94 @@ export async function insertCostItemIn(tx: Executor, id: string, body: unknown, 
   const entity = hints.invoiceDate !== undefined && sourced.heatingPlantId === undefined ? { ...sourced, ...(await defaultHeatingPlant(tx, sourced, hints.invoiceDate)) } : sourced
   await guardCostItem(tx, null, entity, body, hints.sourceId === undefined ? {} : { splitPart: true })
   await costItemCollection.insert(tx, entity)
+}
+
+// ---------- Kosten aus einer Tabelle (#1024) ----------
+
+export type CostImportWrite = { body: { invoiceDate?: string | null }; split: boolean }
+const invoiceDateOf = (body: unknown): string | null => asNullableFilled(raw(body, 'invoiceDate'))
+// Die Teile einer Rechnung über mehrere Zeiträume, wie `saveCostItemSplit` sie schreibt. Das Jahr der Zahlung kommt wie bei der
+// Belegbuchung je Teil aus dem Rechnungsdatum; ohne Datum fragt der Wächter danach.
+async function importParts(db: Database, body: unknown): Promise<{ base: CostItem; parts: PartWrite[]; preview: SplitPreviewPart[] }> {
+  const { base } = await splitBase(db, asText(raw(body, 'propertyId'), ''), body, null)
+  const preview = await previewCostItemSplit(db, base.propertyId, body, null)
+  const rules = await rulesForProperty(db, base.propertyId)
+  const invoiceDate = invoiceDateOf(body)
+  const yearOf = (p: SplitPreviewPart): number | null => {
+    const period = p.needsTaxYear && base.paidOn === undefined && invoiceDate !== null ? periodOfKey(rules, p.period) : null
+    return period === null ? null : paymentYear(period, invoiceDate).year
+  }
+  const parts = withInputVat(base, preview.map((p) => ({ period: p.period, amountCents: p.amountCents, labor35aCents: p.labor35aCents, description: p.description, taxYear: yearOf(p) })))
+  return { base, parts, preview }
+}
+// Was das Anlegen dieser Position ergäbe, ohne zu schreiben: die Positionen, ein abgeschlossener Zeitraum mit seinem Namen und
+// jede Rückfrage, die auch das Formular stellt; sonst die Ablehnung als Satz.
+export async function previewCostItem(db: Database, { body, split }: CostImportWrite): Promise<{ items: CostItem[]; closed: string | null; questions: string[] } | { refusal: string }> {
+  try {
+    if (split) {
+      const { base, parts, preview } = await importParts(db, body)
+      const items: CostItem[] = []
+      for (const part of parts) {
+        const item = mergeCostItem(base, partFields(part))
+        await guardCostItem(db, null, item, {}, { splitPart: true })
+        items.push(item)
+      }
+      return { items, closed: preview.find((p) => p.closed)?.label ?? null, questions: splitPaidOnQuestions(null, base, preview) }
+    }
+    const merged = mergeCostItem(emptyCostItem(''), body)
+    const labelOf = async (item: CostItem) => {
+      const period = periodOfKey(await itemRules(db, item), item.period)
+      return period === null ? item.period : periodLabel(period)
+    }
+    if (await isPeriodClosed(db, merged.propertyId, merged.period)) return { items: [merged], closed: await labelOf(merged), questions: [] }
+    const item = { ...merged, ...(await defaultHeatingPlant(db, merged, invoiceDateOf(body))) }
+    // Ist die Heizperiode abgeschlossen, legte das Formular die Position ohne Heizanlage an; aus einer Tabelle sähe das niemand
+    if (merged.category === HEATING_CATEGORY && item.heatingPlantId === null) {
+      const plantId = await plantForNewItem(db, merged)
+      const heating = plantId === null ? null : await heatingRulesOf(db, plantId)
+      const period = periodOfKey(await rulesForProperty(db, merged.propertyId), merged.period)
+      for (const h of plantId !== null && heating?.own && period ? heatingPeriodsEndingIn(heating.rules, period) : []) {
+        if (await itemPeriodClosed(db, { heatingPlantId: plantId, propertyId: merged.propertyId, period: h.key })) return { items: [merged], closed: periodLabel(h), questions: [] }
+      }
+    }
+    const questions: string[] = []
+    // Der Wächter stellt eine Rückfrage nach der anderen; die Vorschau zeigt alle
+    let confirmed: Record<string, unknown> = {}
+    for (;;) {
+      try {
+        await guardCostItem(db, null, item, { ...body, ...confirmed })
+        return { items: [item], closed: null, questions }
+      } catch (err) {
+        const service = err instanceof ServicePeriodQuestion
+        if (!service && !(err instanceof PaidOnQuestion) && !(err instanceof TaxYearQuestion)) throw err
+        if (confirmed[service ? 'confirmServicePeriod' : 'confirmPaidOn'] === true) throw err
+        questions.push(err.message)
+        confirmed = { ...confirmed, ...(service ? { confirmServicePeriod: true } : { confirmPaidOn: true, confirmTaxYear: true }) }
+      }
+    }
+  } catch (err) {
+    // Jede Ablehnung mit Satz trägt einen Status (die Klassen oben); alles andere ist ein Fehler und kracht
+    if (err instanceof Error && 'status' in err && (err.status === 400 || err.status === 409)) return { refusal: err.message }
+    throw err
+  }
+}
+// Alle in einer Transaktion und einem Eintrag im Verlauf, ganz oder gar nicht; je Position dieselbe Verschmelzung und derselbe
+// Wächter wie beim Anlegen und beim Aufteilen.
+export async function insertCostItems(db: Database, writes: readonly CostImportWrite[], newId: () => string, title: string): Promise<void> {
+  // Gelesen wird vor der Transaktion, wie in `saveCostItemSplit`
+  const ready: { body: CostImportWrite['body']; split: Awaited<ReturnType<typeof importParts>> | null }[] = []
+  for (const w of writes) ready.push({ body: w.body, split: w.split ? await importParts(db, w.body) : null })
+  await db.transaction(async (tx) => {
+    for (const { body, split } of ready) {
+      if (split === null) await insertCostItemIn(tx, newId(), body, { invoiceDate: invoiceDateOf(body) })
+      else {
+        const sourceId = newId()
+        await insertCostSource(tx, split.base.propertyId, sourceId)
+        await writeCostItemParts(tx, split.base, split.parts, newId, null, { splitPart: true }, sourceId)
+      }
+    }
+    if (writes.length > 0) await retitleCurrentGroup(tx, title)
+  })
 }
 
 // #317: die angekündigte Anpassung als Stufe der Staffel, innerhalb der Transaktion der Route, mit derselben

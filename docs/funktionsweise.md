@@ -180,6 +180,17 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Eigentümergemeinschaft hat eine eigene Kostenart, weil sie steuerlich erst bei Verwendung zählt.
    „Aus 2024 übernehmen …“ (oben rechts, das Vorjahr im Namen) legt die Positionen des Vorjahres mit Kostenart, Beschreibung,
    Rechnungssteller, Umlageschlüssel und Notiz neu an; du trägst je Zeile nur den neuen Betrag ein.
+   **Aus einer Tabelle** ([#1024](https://github.com/speedone/mietfuchs/issues/1024)): Stehen deine Rechnungen schon in einer
+   Tabelle, liest „Kosten einlesen“ sie aus einer CSV-Datei in das gewählte Objekt ein. Nötig sind der Betrag (brutto) und die
+   Kostenart oder eine Beschreibung; Rechnungsdatum, Zeitraum, Rechnungssteller, Lohnanteil nach § 35a, Zahlungstag und Notiz gehen
+   mit, die enthaltene Umsatzsteuer, wenn ein Mieter sie zahlt. Welche Spalte was enthält, schlägt Mietfuchs vor, und du änderst es.
+   Was nicht eindeutig ist, fragt es einmal für alle Zeilen: eine Kostenart, die nicht genau so heißt, ein fehlender Zeitraum (das
+   Rechnungsdatum gilt nur, wenn du es wählst), ein Datum wie „03/04/2025“ oder Beträge mit Minus, die keine
+   Gutschrift nennen. Steht ein Objektname als Überschrift über seinen Zeilen, gelten sie für dieses Objekt. Den Umlageschlüssel nimmt es
+   wie sonst aus der letzten Position dieser Kostenart, sonst den üblichen; er steht in der Vorschau. Eine Rechnung über mehrere
+   Abrechnungszeiträume teilt es nach Tagen, bei Heizkosten wählst du den Zeitraum. Genau so schon Erfasstes bleibt aus,
+   Ähnliches bestätigst du, und was deine Tabelle anders nennt als die erfasste Position, steht dabei. Zeilen für eine abgeschlossene Abrechnung oder mit Fehlern werden mit Grund abgelehnt, die
+   übrigen lassen sich trotzdem einlesen; die berichtigte Datei liest du danach einfach noch einmal ein. Belege hängst du später an.
    **Mehrere Positionen gemeinsam** ([#1012](https://github.com/speedone/mietfuchs/issues/1012)): Ab zwei Positionen steht
    vor jeder Zeile ein Kästchen. Für die Auswahl setzt die Leiste den Umlageschlüssel (nur Wohnfläche, Personen oder
    Einheiten, also Schlüssel ohne weitere Angaben), bei einem Zeitraum über zwei Kalenderjahre das Jahr der Zahlung, oder
@@ -481,6 +492,17 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Überweisungen getilgt haben, lässt es aus; wurde die Miete damals bar oder über ein anderes Konto bezahlt und nur
    nicht erfasst, nimmt das Häkchen „Auch Monate vor der ersten erfassten Zahlung anlegen“ sie mit. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
    ebenso vor; ein Klick auf einen bezahlten Monat hebt seine Zahlungen in „Zahlungseingänge“ hervor. Die Zahlungseingänge sortierst du über die Spaltenköpfe, ab zehn Zahlungen mit Suche und Filter nach Art; eine Zahlung mit ungespeicherter Änderung bleibt bei jeder Suche zu sehen.
+   **Aus einer Tabelle** ([#1024](https://github.com/speedone/mietfuchs/issues/1024)): „Zahlungen einlesen“ übernimmt frühere
+   Zahlungen aus einer CSV-Datei in das gewählte Objekt, je Zeile eine. Nötig sind Datum und Betrag, dazu Mieter oder Wohnung;
+   Zahlungsart (Miete, Kaution, Abrechnung), „Für Monat“ und Verwendungszweck gehen mit. Zugeordnet wird nur ein voller Name, der zu
+   genau einem Mietverhältnis passt. Bei gleichem Namen, früheren Mietern derselben Wohnung, einem Teil des Namens oder einem von
+   mehreren Mietern im Vertrag wählst du einmal je Angabe, auf Wunsch „nach dem Datum“. Ein Monat aus der Spalte „Für Monat“ gilt, einer
+   im Verwendungszweck nur, wenn du es wählst. Eine Kaution wird Kautionsbuchung, mit Minus eine Rückzahlung, und nie mehr als
+   eingegangen ist. Eine Zahlung mit Minus, nach dem Auszug, vor dem Einzug, in der Zukunft oder für Monate, die ein anderes Programm
+   führt, bestätigst du einzeln; ebenso, was in den Tagen darum mit gleichem Betrag schon erfasst oder aus dem Kontoauszug gebucht ist, auch auf
+   Miete und Kaution aufgeteilt. Zahlungen
+   auf sonstige Forderungen erfasst du weiter mit „+ Zahlung anlegen“. Das Mietkonto beginnt mit der ersten erfassten Miete des
+   Objekts: Liest du ältere Zahlungen ein, lies die aller Mieter ein, sonst stehen die Monate der übrigen als offen da. Die Vorschau sagt es.
    „Auszug, Stand oder Erinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
    mit Absender, Logo und Briefpapier wie die Abrechnung: den **Auszug** des Jahres (je Monat Soll, angerechnete
    Zahlungen mit Datum und offener Betrag, darunter Nachzahlungen und Guthaben aus Abrechnungen) oder eine

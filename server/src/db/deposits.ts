@@ -236,6 +236,16 @@ export async function insertDepositEntries(db: Database, bodies: readonly unknow
   return ids
 }
 
+// Zahlungen und Kautionsbuchungen aus einer Tabelle (#1024), zusammen ganz oder gar nicht, mit denselben Prüfungen wie einzeln und
+// einem Eintrag im Verlauf.
+export async function insertTablePayments(db: Database, writes: { payments: readonly unknown[]; deposits: readonly unknown[] }, newId: () => string, title: string): Promise<void> {
+  await db.transaction((tx) => keepingArrears(tx, async () => {
+    for (const body of writes.payments) await insertEntityIn(tx, 'payments', newId(), body)
+    await insertDepositEntriesIn(tx, writes.deposits.map((body) => ({ id: newId(), body })), newId)
+    if (writes.payments.length + writes.deposits.length > 0) await retitleCurrentGroup(tx, title)
+  }))
+}
+
 // Eine gebundene Zahlung folgt ihrer Verrechnung: Betrag, Datum und Art ziehen mit; wird aus der Verrechnung mit Miete
 // oder Abrechnung eine mit Schaden oder Sonstigem (oder eine andere Art), fällt die Zahlung weg; umgekehrt entsteht sie.
 export async function updateDepositEntry(db: Database, id: string, body: unknown, newId: () => string): Promise<DepositEntry | null> {

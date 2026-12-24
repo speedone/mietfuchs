@@ -11,6 +11,7 @@ paths:
   - "client/src/readingList*.ts"
   - "client/src/readingsOnDate.ts"
   - "client/src/tenancyImportView.ts"
+  - "client/src/{costImportView,paymentImportView,tableImportView}.ts"
   - "client/src/components/Bank*.tsx"
   - "client/src/components/*ImportDrawer.tsx"
 ---

@@ -21,6 +21,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Dienstleister aus einer CSV-Datei einlesen: „Dienstleister einlesen“ nimmt eine vorhandene Liste, auch ohne Spaltennamen oder
   aus einem Adressbuch, schlägt vor, was in welcher Spalte steht, und zeigt vor dem Speichern, was mit jeder Zeile
   geschieht. Schon Eingetragenes bleibt, Leeres wird nur ergänzt, wenn Sie es wählen ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).
+- Kosten aus einer CSV-Datei einlesen: „Kosten einlesen“ auf der Seite *Kosten* nimmt Ihre eigene Tabelle oder die Vorlage,
+  schlägt vor, was in welcher Spalte steht, und zeigt je Zeile, was geschieht. Eine unbekannte Kostenart, ein fehlender Zeitraum
+  oder ein Datum wie „03/04/2025“ wird gefragt und nie geraten; schon Erfasstes bleibt aus, Ähnliches bestätigen Sie. Eine Rechnung
+  über zwei Abrechnungszeiträume wird nach Tagen geteilt, abgeschlossene Abrechnungen bleiben unverändert, und der Verlauf nimmt
+  alles in einem Schritt zurück ([#1024](https://github.com/speedone/mietfuchs/issues/1024)).
+- Zahlungen aus einer CSV-Datei einlesen: „Zahlungen einlesen“ im *Mietkonto* übernimmt Mieten, Kautionen und Zahlungen aus
+  Abrechnungen aus Ihrer eigenen Tabelle oder der Vorlage. Passt ein Name nicht eindeutig zu einem Mietverhältnis, fragt Mietfuchs
+  nach, ebenso bei der Zahlungsart und bei einem Monat im Verwendungszweck. Was schon erfasst oder aus dem Kontoauszug gebucht ist, wird
+  erkannt, Kautionen landen bei der Kaution, und der Verlauf nimmt alles in einem Schritt zurück
+  ([#1024](https://github.com/speedone/mietfuchs/issues/1024)).
 - Fehlende Anschriften mit KI lesen: Auf Knopfdruck liest eine eingerichtete KI für die angekreuzten Dienstleister die
   Anschrift aus der jüngsten Rechnung. Was nicht auf der Rechnung steht oder dem Empfänger gehört, verwirft Mietfuchs; bei
   Foto und Scan sagt es, dass Sie selbst vergleichen müssen ([#1277](https://github.com/speedone/mietfuchs/issues/1277)).

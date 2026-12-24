@@ -267,7 +267,7 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   `note` (sperrt nichts; bei Weg d nur, wenn das Mietverhältnis die offene Spanne berührt): Die Vorauszahlung wird als NK-Vorauszahlung angelegt, die Heizvorauszahlung ist von Hand in
   der Staffel nachzutragen (Integrationsdurchsicht 0.21 K4).
   Schreiben über `insertTenancies` (eine Transaktion, Verlauf „N Mietverhältnisse aus einer Tabelle eingelesen“). Tests:
-  tenancy-import.test.ts, api-tabelle-mietverhaeltnisse.test.ts. **Offen** (#695): Wohnungen mit Fläche und Zahlungen
+  tenancy-import.test.ts, api-tabelle-mietverhaeltnisse.test.ts. **Offen** (#695): Wohnungen mit Fläche
   einlesen; Formate der Tabellenprogramme außer CSV (keine zusätzliche Abhängigkeit).
 
 **Dienstleister** (#1277, [tableImport/contractorImport.ts](../../server/src/tableImport/contractorImport.ts), Routen
@@ -291,3 +291,37 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Doppeleinträge brauchen je Zeile eine Antwort (`decisions.answers`), ohne sie bleibt die Zeile aus.
 - **Verlorene Nullen werden genannt, nicht geraten** (Telefon ohne 0 oder +, vierstellige PLZ); eine Nummer in der Schreibweise
   „4,9E+11“ wird nicht übernommen. Text aus der Datei bleibt Text, auch „=…“; entschärft wird bei der Ausfuhr (`textField`).
+
+**Kosten** (#1024, [tableImport/costImport.ts](../../server/src/tableImport/costImport.ts), Routen `/api/import/costs`), derselbe
+Ablauf je Objekt; Spalten wie bei den Dienstleistern (gemeinsam: `columns.ts`, `ImportColumns.tsx`), Beträge, Tage und Zeiträume in
+`cellValues.ts`:
+
+- **Rückfragen gelten für die Angabe, nicht für die Zeile** (`decisions.values`): Kostenart, Zeitraum, fremdes Objekt, Tag oder
+  Monat zuerst, Beträge mit Minus ohne Gutschriftwort (schon ab
+  einer Zeile, sonst würden Ausgaben einer gemischten Liste still zu Gutschriften). `matchCategory` liefert nur den genannten Vorschlag. Eine neue Antwort nimmt die
+  Bestätigungen einzelner Zeilen zurück (`withValue`), denn die Zeile ist danach eine andere.
+- **Eine Spalte „Objekt“ wählt nie das Objekt**, sie hält nur Zeilen anderer Objekte heraus. Ebenso ein Objektname als
+  Überschrift über seinen Zeilen (`propertySections`); steht einmal einer da, fragt jede unbekannte Überschrift nach.
+- **Dieselben Wächter wie das Formular**: `previewCostItem` läuft durch `guardCostItem` und sammelt dessen Rückfragen; „Trotzdem
+  einlesen“ setzt die `confirm…`-Felder. Geteilt wird über die Bausteine von `saveCostItemSplit`.
+- **Abgelehnte Zeilen sperren das Einlesen nicht**, sie stehen in Vorschau und Meldung. Das ist gefahrlos, weil dieselbe Tabelle
+  ein zweites Mal nichts doppelt anlegt (`identical`, je Position einmal gezählt). Nennt die Tabelle Lohnanteil, Umsatzsteuer,
+  Zahlungstag, Leistungszeitraum oder Notiz anders, ist die Zeile nicht „schon erfasst“, sondern eine Rückfrage (`differences`).
+- **Nicht dabei**: Schlüssel, die weitere Angaben brauchen (eigene Heizkostenabrechnung, laut Gemeinschaftsabrechnung), werden mit
+  dem Satz des Formulars abgelehnt.
+
+**Zahlungen** (#1024, [tableImport/paymentImport.ts](../../server/src/tableImport/paymentImport.ts), Routen `/api/import/payments`),
+mit denselben Bausteinen (`importPlan.ts`, `shared/tableImport.ts`, `TableImportDrawer.tsx`):
+
+- **Der Mieter wird nie geraten**: Sicher ist nur ein voller Name mit genau einem passenden Mietverhältnis, dem die Wohnung nicht
+  widerspricht und der in keinem anderen Objekt steht. „Nach dem Datum“ ist eine Wahl des Vermieters, denn rund um einen Wechsel
+  zahlt auch der Vorgänger noch.
+- **Kaution geht in `deposit_entries`**, mit Minus als `refunded`. Geprüft wird der Stand über alle Zeilen, geschrieben werden die
+  Eingänge vor den Rückzahlungen (`insertTablePayments`, eine Transaktion in `keepingArrears`).
+- **`designatedMonth`** kommt aus der Spalte „Für Monat“; aus dem Verwendungszweck (`monthInPurpose`) nur nach der Rückfrage.
+- **Dubletten** mit dem Abstand des Kontoauszugs (`NEARBY_PAYMENT_DAYS`), gegen Zahlungen und Kautionsbuchungen, ohne Buchungen ohne
+  Geldfluss (Verrechnung, Aufrechnung).
+- **Geteilt Gebuchtes**: Verglichen werden auch Summen je Mieter und Tag über alle Arten, in beide Richtungen (`subsets`), denn ein
+  Umsatz über 850 € steht oft als 700 € Miete und 150 € Kaution im Bestand. Was einzeln übereinstimmt, zählt dabei nicht mit.
+- **Der Beginn des Mietkontos** gilt dem ganzen Objekt; verschiebt ihn die Tabelle nach vorn, steht das über der Vorschau (`remark`).
+- **Nicht dabei**: Zahlungen auf Forderungen, denn die Tabelle nennt nicht, auf welche.

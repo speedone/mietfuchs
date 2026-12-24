@@ -153,6 +153,8 @@ import InputVatField from '../components/InputVatField'
 import { CREDIT_HINT, EMPTY_INPUT_VAT_FORM, GROSS_AMOUNT_HINT, hasVatTenancyIn, inputVatOf, NACHTRAGEN_NOTE, nachtragenRows, showsInputVat, type NachtragenRow } from '../inputVatForm'
 import UstNachtragen from '../components/UstNachtragen'
 import { CostBulkBar, CostBulkDrawer, type BulkMode } from '../components/CostBulk'
+import CostImportDrawer from '../components/CostImportDrawer'
+import NotReadNotice from '../components/NotReadNotice'
 import { SelectAllRow } from '../components/InboxBulk'
 import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
 import { bulkDoneText, bulkRows, costDeleteQuestion, selectedPositionsText } from '../costSelection'
@@ -510,6 +512,9 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     setError('')
     setForm(itemToForm(i))
   }, onFocusDone)
+  const [importing, setImporting] = useState(false)
+  // Was sich beim Einlesen nicht lesen ließ, bleibt stehen, bis es jemand ausblendet
+  const [notRead, setNotRead] = useState<string | null>(null)
   const newItemButton = useRef<HTMLButtonElement>(null)
   const descriptionInput = useRef<HTMLInputElement>(null)
   // „Kostenposition anlegen“ aus dem Cockpit (#554): das Formular „Kostenposition anlegen“ wie „+ Kostenposition anlegen“, sobald
@@ -1307,6 +1312,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             Aus {at.previousLabel} übernehmen …
           </button>
         )}
+        <button type="button" className="btn secondary" onClick={() => { setError(''); setImporting(true) }}>Kosten einlesen</button>
         {onDropToInbox && (
           <>
             <button type="button" className="btn secondary" onClick={() => chooser.current?.click()}>Dateien ablegen …</button>
@@ -1315,6 +1321,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           </>
         )}
       </>} />
+      {importing && <CostImportDrawer propertyId={propertyId} onClose={() => setImporting(false)} onDone={(message, rejected) => { setImporting(false); setNotRead(rejected); void load(); toast(message) }} />}
+      {notRead && <NotReadNotice text={notRead} onHide={() => setNotRead(null)} />}
       {error && <NoticeBox level="error" action={error} />}
       {/* Nach dem Anlegen aus dem Beleg (#490 PR 3): Erfolg, kein Hinweis; weiter im Eingang, wenn man von dort kam */}
       {bookedNote && (
@@ -1471,7 +1479,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         return rows.length > 0 ? <button className="btn small secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
       })()}>
         {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
-        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Dateien ablegen …“ Ihre Rechnungen in den Eingang.</div>}
+        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Dateien ablegen …“ Ihre Rechnungen in den Eingang. Stehen sie schon in einer Tabelle, nehmen Sie „Kosten einlesen“.</div>}
         {yearItems.length > 0 && (
           <>
           <TableTools view={costView} noun={{ one: 'Position', many: 'Positionen', none: 'Keine Position' }} searchIn="Kostenart, Beschreibung, Rechnungssteller, Betrag"

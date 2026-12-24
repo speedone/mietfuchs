@@ -49,7 +49,7 @@ test('zwei Reiter, Positionen zuerst, „+ Kostenposition anlegen“ im Seitenko
   const tabs = await screen.findAllByRole('tab', {}, SLOW)
   expect(tabs.map((t) => t.textContent)).toEqual(['Positionen', 'Überblick & Vorjahr'])
   expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Kosten'])
-  await waitFor(() => expect(headActions().textContent).toBe('+ Kostenposition anlegen'), SLOW)
+  await waitFor(() => expect(headActions().textContent).toBe('+ Kostenposition anlegenKosten einlesen'), SLOW)
   // Der Vergleich hängt erst ein, wenn jemand ihn öffnet
   expect(screen.queryByText(/Kosten und Abrechnungsstand/)).toBeNull()
   fireEvent.click(screen.getByRole('tab', { name: 'Überblick & Vorjahr' }))
@@ -58,7 +58,7 @@ test('zwei Reiter, Positionen zuerst, „+ Kostenposition anlegen“ im Seitenko
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   // Zurück: der Knopf steht wieder da
   fireEvent.click(screen.getByRole('tab', { name: 'Positionen' }))
-  await waitFor(() => expect(headActions().textContent).toBe('+ Kostenposition anlegen'), SLOW)
+  await waitFor(() => expect(headActions().textContent).toBe('+ Kostenposition anlegenKosten einlesen'), SLOW)
 })
 
 test('„+ Kostenposition anlegen“ aus dem Kopf öffnet das Formular der Positionen', async () => {
