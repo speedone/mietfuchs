@@ -265,7 +265,7 @@ function Shell() {
   const { key: periodKeyNow, label: periodLabelNow, year: periodYear, period: periodNow, calendar: periodCalendar } = usePeriod()
   // Unter 900 px Kopf, Menüblatt und untere Leiste statt der Seitenleiste (#346, Schritt 9)
   const mobile = useMediaQuery(MOBILE_QUERY)
-  const { properties, property, previousId, focusNoticeFor, setFocusNoticeFor, reload: reloadProperties, hasOpenForm } = useProperty()
+  const { properties, property, previousId, focusNoticeFor, setFocusNoticeFor, reload: reloadProperties, hasOpenForm, leaveQuestion } = useProperty()
   // Wechselt die Breite über die Grenze, wird die eine Navigation ausgehängt und die andere gezeichnet;
   // lag der Fokus in der ausgehängten (etwa im offenen Menüblatt), stünde er danach auf <body>. Er geht
   // dann an die aktuelle Seite in der Seitenleiste bzw. an ☰.
@@ -310,7 +310,7 @@ function Shell() {
   const navigateWith = useCallback(async (fromNav: boolean, target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null): Promise<boolean> => {
     const { tab: t, view } = splitTarget(target)
     if (t !== tab && hasOpenForm()) {
-      const ok = await confirmLeave({
+      const ok = await confirmLeave(leaveQuestion() ?? {
         title: 'Ungespeicherte Änderungen verwerfen?',
         message: `Auf dieser Seite ist ein Formular offen oder eine Änderung noch nicht gespeichert. Beim Wechsel zu „${tabLabel(t)}“ geht sie verloren.`,
         confirmLabel: 'Verwerfen',
@@ -333,7 +333,7 @@ function Shell() {
     // Die Navigation behält ihren Fokus (der Knopf in der Seitenleiste bleibt stehen)
     if (!fromNav && t !== tab) setLostFocus((n) => n + 1)
     return true
-  }, [tab, hasOpenForm, confirmLeave, setTab])
+  }, [tab, hasOpenForm, leaveQuestion, confirmLeave, setTab])
   const navigate = useCallback((target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null) => navigateWith(false, target, f, th), [navigateWith])
   // Die Navigation selbst (Seitenleiste, Menüblatt, untere Leiste) beendet den Faden.
   const navigateFromNav = useCallback((t: NavTarget) => navigateWith(true, t, null, null), [navigateWith])
@@ -589,7 +589,7 @@ function Shell() {
   const access = useAccess()
   const signOut = async () => {
     if (hasOpenForm()) {
-      const ok = await confirmLeave({
+      const ok = await confirmLeave(leaveQuestion() ?? {
         title: 'Ungespeicherte Änderungen verwerfen?',
         message: 'Auf dieser Seite ist ein Formular offen oder eine Änderung noch nicht gespeichert. Beim Abmelden geht sie verloren.',
         confirmLabel: 'Verwerfen',
@@ -941,7 +941,7 @@ function Shell() {
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} focus={focus} onFocusDone={clearFocus} />}
         {tab === 'berichte' && <MobileContextSetter value={setViewContext}><Berichte units={units} tenancies={tenancies} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} /></MobileContextSetter>}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} settings={settings} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
-          onInvoice={(start) => void openWorkInvoice(start)} onOpenClaim={(propertyId, year) => void openLedger(propertyId, year, TENANT_CLAIMS_TARGET)} />}
+          onInvoice={(start) => void openWorkInvoice(start)} onOpenClaim={(propertyId, year) => void openLedger(propertyId, year, TENANT_CLAIMS_TARGET)} onOpenAiSettings={openAiSettings} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
           onOpenGenerated={(g) => void openGenerated(g)}

@@ -37,6 +37,11 @@ nicht an, weil sie Programmcode enthalten können.
 ab, weist Mietfuchs ihn ab, ohne ihn zu speichern oder auszuwerten, und führt dich in den Reiter „Kontoauszug“ des Mietkontos. Dort liest
 er ihn ohne KI ein (siehe [Funktionsweise](funktionsweise.md)).
 
+**Anschriften von Dienstleistern.** Unter „Ausstattung & Wartung“, Reiter „Dienstleister“, liest dieselbe KI auf Knopfdruck
+die Anschrift des Ausstellers aus der jüngsten Rechnung, nur für die Namen, die du ankreuzt. Was nicht im Text der Rechnung
+steht, dem Empfänger gehört oder deine eigene Anschrift ist, verwirft Mietfuchs. Bei Foto und Scan gibt es keinen Text zum
+Vergleichen; prüfe die Angabe dort an der Rechnung. Eingetragen wird sie erst, wenn du speicherst.
+
 **Ableselisten.** Dieselbe KI liest auf der Seite Zähler unter „Zählerstände einlesen“, „Aus PDF oder Bild lesen
 (KI)“ auch die Ableseliste des Messdienstes oder deine eigene, als PDF oder Foto, auch mehrseitig mit vielen Zählern. Sie
 schreibt nur ab (Zählernummer, Datum, Stand und die Zeile als Text); steht der gelesene Stand nicht als ganze Zahl oder die

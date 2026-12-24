@@ -915,6 +915,8 @@ export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   // Der Gegenstand ist weniger offen, als die Raten noch verlangen (Durchsicht S1): offen und überfällig sind darauf
   // gedeckelt, die Oberfläche bittet, die Vereinbarung zu prüfen. Fehlt sonst.
   capped?: true
+  // Nur mit `capped`: was Zahlungen seit der Vereinbarung davon belegen, weniger als `paidCents`
+  explainedCents?: number
   // #1185, nur bei `arrears`: vereinbart = `paidCents` + `openCents` + Summe hier. Fehlt sonst.
   untracked?: InstallmentUntracked[]
   // Nur bei `arrears` (#1094, Durchsicht M1): je Monat der Vereinbarung, älteste zuerst, was heute noch offen ist (höchstens

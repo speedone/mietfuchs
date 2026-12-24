@@ -20,6 +20,7 @@
 //   - die Seite ist nicht breiter als das Fenster (`scrollWidth` ≤ `clientWidth`, MOB1),
 //   - kein Feld schneidet Wert, Platzhalter oder gewählten Eintrag ab, auch in den Seitenfenstern der Seite
 //     (#346 Schritt 7b; ein voll breites Feld als eigene Art, Ausnahmen in browser-check-fields.json),
+//   - keine umgebrochenen Knöpfe einer Tabellenzelle, die sich berühren (#1274),
 //   - axe-core ohne Verstöße der Stufen „serious“ und „critical“, außer den Ausnahmen in
 //     browser-check-axe.json, deren Anzahl nur sinken darf.
 // Dazu je Engine und Ansicht die Bedienproben: Seitenfenster (Esc fragt, Enter auf „Abbrechen“ lässt es
@@ -383,6 +384,25 @@ async function visibleErrors(page) {
   })
 }
 
+// Knöpfe einer Tabellenzelle, die umgebrochen weniger als 4 px übereinander stehen (#1274); den Abstand setzt tables.css.
+/** @returns {Promise<string[]>} */
+async function touchingButtons(page) {
+  return page.evaluate(() => {
+    const out = new Set()
+    for (const cell of (/** @type {any} */ (globalThis)).document.querySelectorAll('main td, main th')) {
+      const buttons = [...cell.querySelectorAll('.btn')].filter((b) => b.closest('td, th') === cell && b.offsetWidth > 0 && !b.closest('[popover]'))
+        .map((b) => ({ name: (b.textContent ?? '').trim().slice(0, 40), r: b.getBoundingClientRect() }))
+      buttons.forEach((a, i) => buttons.slice(i + 1).forEach((b) => {
+        const beside = Math.min(a.r.right, b.r.right) <= Math.max(a.r.left, b.r.left)
+        const gap = Math.max(a.r.top, b.r.top) - Math.min(a.r.bottom, b.r.bottom)
+        // Weit im Minus liegen sie in einer Zeile
+        if (!beside && gap > -8 && gap < 4) out.add(`„${a.name}“ und „${b.name}“ stehen ${Math.round(gap * 10) / 10} px übereinander`)
+      }))
+    }
+    return [...out].slice(0, 3)
+  })
+}
+
 // Gezielte Prüfungen eines Objekts (#584, `expect` in browser-check-stock.mjs): Je Erwartung muss ein sichtbares Element
 // zu `selector` mit passendem Text dastehen, mit `absent` darf keines dastehen. Ergibt die Sätze der nicht erfüllten.
 /** @param {import('./browser-check-stock.mjs').Expectation[]} list @returns {Promise<string[]>} */
@@ -583,6 +603,7 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
     }
     for (const text of await visibleErrors(page)) add(id, 'Fehlermeldung', text)
     for (const text of await arrowsBesideText(page, 'main')) add(id, 'Aufklappen', text)
+    for (const text of await touchingButtons(page)) add(id, 'Knöpfe', text)
     const clippedClosed = await clippedFields(page, 'main')
     reportClipped(id, clippedClosed)
     reportClipped(id, clippedOpen.filter((f) => !clippedClosed.some((c) => c.name === f.name && c.text === f.text)), 'aufgeklappt: ')

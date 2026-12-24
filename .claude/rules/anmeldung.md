@@ -6,6 +6,7 @@ paths:
   - "server/src/requestGuard.ts"
   - "server/src/tls.ts"
   - "server/src/dualPort.ts"
+  - "server/src/api/**"
   - "shared/sessionIdle.ts"
   - "client/src/sessionWatch.ts"
 ---
@@ -27,9 +28,15 @@ Hintergrund: `docs/entwicklung/anmeldung.md` (vor größeren Änderungen den pas
 - **Schreibzugriffe prüfen die Herkunft** auch bei abgeschalteter Host-Prüfung und für login, setup und logout, denn `SameSite=Strict` trennt keine Ports.
 - **Sitzungen verlängert nur**, was etwas ändert und die Vorschaltung besteht (`touches`). Lesen und abgewiesene Anfragen nie, sonst hielte jeder offene Tab sich angemeldet.
 
+## Schnittstelle /api/v1
+
+- **Ein Schlüssel öffnet nur `/api/v1`**, eine Sitzung öffnet sie nie. Jede andere geschützte Route lehnt eine Anfrage mit Schlüssel ab, auch lokal ohne Passwort.
+- **Neue Felder stehen im Schema** (`specs.ts`, je Thema `<thema>Specs.ts`); was Namen, Freitext oder eine IBAN enthalten kann, trägt `only('names' | 'bank', …)`. Texte der Berechnung gehen nur über `safeText.ts` hinaus. Fehler nennen nie Eingabe oder innere Meldung.
+- **Gesperrtes Objekt und unbekanntes Objekt** antworten gleich (404).
+
 ## Geheimnisse
 
-- **Nie in Datenbank, Backup, Vorversion oder Umzug**: `zugang.json`, `tls/`, Einrichtungscode. Sonst änderte ein Rücksprung das Passwort. Unbekannte Felder in `zugang.json` gehen beim Zurückschreiben verloren, ein neues Feld muss `fileOf` mittragen.
+- **Nie in Datenbank, Backup, Vorversion oder Umzug**: `zugang.json`, `schnittstelle.json`, `tls/`, Einrichtungscode. Sonst änderte ein Rücksprung das Passwort. Unbekannte Felder in `zugang.json` gehen beim Zurückschreiben verloren, ein neues Feld muss `fileOf` mittragen.
 - **Umgebung**: `NKA_WINDOW_KEY`, `NKA_PASSWORD` und `NKA_PASSWORD_FILE` werden gelesen und aus `process.env` gelöscht. Keine Meldung nennt Wert oder Pfad; Code, Schlüssel und Beweis stehen nie im Protokoll.
 - **Vergleiche zeitkonstant** (`timingSafeEqual`), Sitzungen und Geräteschlüssel nur als SHA-256 gehalten.
 - **Bremse verlangsamt, sie sperrt nie** (`createBrake`): Sonst sperrte ein Gerät im Netz den Vermieter aus. Erst buchen, dann rechnen. Jede Route, die das bisherige Passwort prüft, nutzt dieselbe Bremse; höchstens eine scrypt-Berechnung zugleich (`createHashQueue`).

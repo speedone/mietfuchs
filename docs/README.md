@@ -10,6 +10,7 @@ Die Kurzfassung mit Funktionen und Downloads steht im [README](../README.md). Hi
 | [KI-Belegauswertung](ki-belegauswertung.md) | Einrichten mit Ollama, Dienste im Internet, Datenschutz, Modellwahl, Umgebungsvariablen |
 | [Belege aus Paperless-ngx](paperless-ngx.md) | Verbinden, Schlagwort wählen, was geholt wird, Fehlermeldungen, wo der Schlüssel liegt |
 | [Daten & Backup](daten-backup.md) | Wo der Datenordner liegt, Backup und Einspielen, Umzug aus `db.json`, Exporte (JSON, CSV) und ihre Form |
+| [Schnittstelle (Vorschau)](schnittstelle.md) | Zugänge für andere Programme und KI anlegen, Rechte, Abfragen mit Beispiel |
 | [Datenschutzerklärung](datenschutz.md) | Was Mietfuchs speichert und wohin es Verbindungen aufbaut |
 | [Entwickeln](entwickeln.md) | Aus dem Quellcode starten, Programmfenster, Binaries bauen, Produktivbetrieb |
 | [Heizung (Entwicklerdoku)](heizung.md) | Heizanlage, Heizperiode, CO₂, Lieferungen, eigene Heizkostenabrechnung im Code |

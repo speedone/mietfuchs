@@ -163,7 +163,7 @@ export function metersByUnitText(meters: readonly UnitScaleMeter[]): string {
   const groups = new Map<string, string[]>()
   for (const m of meters) {
     const label = stated(m) ? `in ${unitLabel(m.type, m.unit)}` : 'ohne Einheit'
-    groups.set(label, [...(groups.get(label) ?? []), `„${m.name || m.id}“`])
+    groups.set(label, [...(groups.get(label) ?? []), `„${m.name || 'ohne Namen'}“`])
   }
   const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} und ${xs[xs.length - 1]}`)
   return [...groups].map(([label, names]) => `${list(names)} ${label}`).join(', ')

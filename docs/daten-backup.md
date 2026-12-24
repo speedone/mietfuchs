@@ -47,6 +47,8 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
   Ein Backup oder ein Rücksprung holt eine abgeschaltete oder erneuerte Adresse nicht zurück,
 - die Verbindung zu [Paperless-ngx](paperless-ngx.md) (Adresse, Schlüssel und Schlagworte, ebenfalls in `secrets.json`); auf
   einem anderen Rechner verbindest du dort neu. Welche Dokumente schon geholt sind, steht dagegen im Backup,
+- die Zugänge für andere Programme (`schnittstelle.json`, vom Schlüssel nur ein Hash); auf einem anderen Rechner legst du sie neu
+  an, und ein Backup macht einen widerrufenen Zugang nicht wieder gültig (siehe [Schnittstelle](schnittstelle.md)),
 - Passwort und gekoppelte Fenster (`zugang.json`, `einrichtungscode.txt`) und das Zertifikat (`tls/`),
   siehe unten,
 - die automatischen Sicherungen: `vorversionen/` (wöchentlich, die vier jüngsten) und die Sicherungen

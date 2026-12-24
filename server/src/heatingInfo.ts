@@ -123,6 +123,11 @@ export type InfoInput = {
   // Die Bestätigung des beigelegten Vergleichs deckt auch Nr. 5: bei Werten des Ablesedienstes, deren Vorjahr
   // Mietfuchs nicht rechnet (Durchsicht von #243, Runde 2, R2-N-W1).
   attachedCoversPrev?: boolean
+  // Die Mietverhältnisse, denen Heizkosten abgerechnet werden (#1286): Nur von ihnen sprechen `users`, `missing` und
+  // `uncertain`. Die Informationen gehören zur Abrechnung (§ 6a Abs. 3 Satz 1 HeizkostenV), und nach § 12 Abs. 1 Satz 3 kürzt
+  // sich nur ein abgerechneter Anteil. Nutzer im Plan ist auch, wer eine Pauschale zahlt oder in einer selbstgenutzten Wohnung
+  // geführt wird. Ohne Angabe alle Nutzer.
+  billed?: ReadonlySet<string>
 }
 
 const filled = (t: string | null | undefined): t is string => typeof t === 'string' && t.trim() !== ''
@@ -242,10 +247,10 @@ export function heatingInfoOf(i: InfoInput): HeatingInfoStatement {
   // aus dem Plan; die Bestätigung des beigelegten Vergleichs gilt hier nur für Nr. 4.
   const noFactors = inPots('heating') && (factor === null || factorPrev === null)
   const coversPrev = comparisonSource !== null && i.attachedCoversPrev === true
-  const tenancyIds = [...new Set(plan.units.flatMap((u) => u.users.flatMap((x) => (x.role === 'tenancy' && x.tenancyId ? [x.tenancyId] : []))))]
+  const tenancyIds = [...new Set(plan.units.flatMap((u) => u.users.flatMap((x) => (x.role === 'tenancy' && x.tenancyId && (i.billed?.has(x.tenancyId) ?? true) ? [x.tenancyId] : []))))]
   const users: InfoComparison[] = tenancyIds.map((id) => {
     const unit = unitOf(plan, id)
-    const label = unit?.users.find((x) => x.tenancyId === id)?.label ?? id
+    const label = unit?.users.find((x) => x.tenancyId === id)?.label ?? 'ein Mietverhältnis'
     // Die Wärme in kWh (#345). Die Vorperiode rechnet mit denselben Zählern und den Faktoren dieses Zeitraums, steht also
     // in derselben Einheit; ein Zähler, der nur die Vorperiode misst, sperrt die eigene Abrechnung (`heating.self-incomplete`).
     const inKwh = (x: ReturnType<typeof sumFor>) => ({ ...x, value: kwh(x.value) })
@@ -301,5 +306,13 @@ export function heatingInfoOf(i: InfoInput): HeatingInfoStatement {
   if (ref4 === 'open' && asked.length > 0) uncertain.push('4')
   // Für einen Mieter im ersten Jahr nennt der Hinweis „bis zu“ (Auslegung, Entwurf 15.1 Nr. 14).
   if (asked.some((u) => u.firstPeriod)) uncertain.push('5')
+  // Fehlt eine Angabe keinem Abgerechneten (etwa, weil alle nach § 9a geschätzt sind), fehlt sie nicht. Ein Abgerechneter
+  // außerhalb des Plans (freie Schlüssel daneben) bekommt die Angaben zur Anlage.
+  const billed = i.billed
+  if (billed) {
+    const outsidePlan = [...billed].some((id) => !tenancyIds.includes(id))
+    const kept = missing.filter((x) => (outsidePlan && common.includes(x)) || users.some((u) => u.missing.includes(x)))
+    missing.splice(0, missing.length, ...kept)
+  }
   return { ...out, referenceComparable, users, missing, missingCommon: common, uncertain, comparisons: true }
 }

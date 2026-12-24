@@ -1,11 +1,11 @@
 // Bericht „Zähler“ (#1262), als reine Regel: alle Zähler eines oder mehrerer Objekte, je Zählerart eine Tabelle, mit letztem Stand.
 // Keine Summe: Ein Hauptzähler misst, was die Wohnungszähler auch messen. HT und NT sind in Mietfuchs zwei Zähler, also zwei Zeilen.
 import { csvField, textField } from '../../shared/csv.ts'
+import { isRetired, lastReadingOf } from '../../shared/meterState.ts'
 import { METER_TYPE_LABELS } from '../../shared/wording.ts'
 import { fmtDate } from './api'
 import { occupancyRows } from './occupancy'
 import type { PrintList } from './printList'
-import { isRetired, lastReadingOf } from './readingSheet'
 import { meterTest, stateTest, unitTest, type GroupingId, type MeterPlace, type ReportFilter, type UnitFacts } from './reportFilter'
 import { printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
 import { namesText } from './tenantResultsView'

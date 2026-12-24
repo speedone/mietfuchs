@@ -28,7 +28,7 @@ export default function ReportFrame({ title, subtitle, onClose, children }: Prop
         <h2 id={titleId} ref={heading} tabIndex={-1} className="m-0" data-report-title>{title}</h2>
         {subtitle && <p className="muted m-0">{subtitle}</p>}
       </div>
-      <div className="card">{children}</div>
+      <div className="card report-card">{children}</div>
     </section>
   )
 }

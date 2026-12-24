@@ -1205,7 +1205,7 @@ export async function heatingPlantViolations(db: Executor): Promise<string[]> {
     for (const p of imObjekt) {
       for (const unitId of (p.units ?? []).map((u) => u.unitId)) {
         const vorher = gesehen.get(unitId)
-        if (vorher && !sameLine(vorher, p, imObjekt)) befunde.push(`Die Wohnung „${unitNames.get(unitId) ?? unitId}“ hängt an mehreren Heizanlagen.`)
+        if (vorher && !sameLine(vorher, p, imObjekt)) befunde.push(`Die Wohnung „${unitNames.get(unitId) ?? 'gelöscht'}“ hängt an mehreren Heizanlagen.`)
         gesehen.set(unitId, p)
       }
     }

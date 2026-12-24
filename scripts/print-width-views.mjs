@@ -1703,7 +1703,9 @@ async function main() {
   const views = only ? PRINT_VIEWS.filter((v) => only.includes(v.name)) : PRINT_VIEWS
   if (only && views.length !== only.length) throw new Error(`Unbekannte Ansicht in --only; bekannt: ${PRINT_VIEWS.map((v) => v.name).join(', ')}`)
   fs.mkdirSync(out, { recursive: true })
-  const limit = (186 * 96) / 25.4
+  // A4 ohne die Ränder von 2 × 12 mm, hoch oder quer (wie printAreaOf in print-width-check.mjs)
+  /** @param {PrintView} v */
+  const limitOf = (v) => ((v.landscape ? 273 : 186) * 96) / 25.4
   const stock = await import('./demo-stock.mjs')
   const { chromium } = await stock.loadPlaywright()
   const browser = await chromium.launch({ args: ['--lang=de-DE'] })
@@ -1722,6 +1724,7 @@ async function main() {
     }
     const rows = []
     for (const v of views) {
+      const limit = limitOf(v)
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', colorScheme: 'light' })
       const page = await context.newPage()
       /** @type {string[]} */
@@ -1763,7 +1766,7 @@ async function main() {
     }
     const table = ['| Ansicht | geöffnet | Breite im Druck (px) | zu breit | Seiten | Anmerkung |', '|---|---|---|---|---|---|',
       ...rows.map((r) => `| ${r.name} | ${r.opened ? 'ja' : 'nein'} | ${r.width ?? '–'} | ${r.overflow === null ? '–' : r.overflow ? 'ja' : 'nein'} | ${r.pages ?? '–'} | ${r.note.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')} |`)]
-    fs.writeFileSync(path.join(out, 'ansichten.md'), `# Druckansichten\n\nSatzspiegel ${Math.floor(limit)} px.\n\n${table.join('\n')}\n`)
+    fs.writeFileSync(path.join(out, 'ansichten.md'), `# Druckansichten\n\nSatzspiegel 702 px, bei A4 quer 1031 px.\n\n${table.join('\n')}\n`)
     console.log(`\n${table.join('\n')}\n\nPDFs und Bericht: ${out}`)
   } finally {
     await browser.close()

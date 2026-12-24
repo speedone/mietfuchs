@@ -51,6 +51,16 @@ export function depositState(tenancy: Pick<Tenancy, 'depositCents' | 'depositSta
   return { derived: true, status, ...amounts }
 }
 
+// Bei verpfändetem Sparbuch und Bürgschaft fließt kein Geld an den Vermieter.
+export const formWithoutMoney = (tenancy: Pick<Tenancy, 'depositForm'>): boolean => tenancy.depositForm === 'pledged' || tenancy.depositForm === 'guarantee'
+
+// Was von der vereinbarten Kaution noch fehlt; `null`, wenn nichts, ohne Buchung, oder wenn sie zurückgezahlt oder dem Erwerber
+// übergeben ist
+export const depositMissing = (t: Pick<Tenancy, 'depositCents' | 'depositForm'>, state: DepositState): number | null => {
+  const agreed = t.depositCents ?? null
+  return state.derived && agreed !== null && !formWithoutMoney(t) && state.status !== 'zurückgezahlt' && state.receivedCents < agreed ? agreed - state.receivedCents : null
+}
+
 // Der erste Tag, an dem der Stand unter 0 fiele: Es kann nicht mehr verrechnet oder ausgezahlt werden, als bis dahin
 // eingegangen ist. Geordnet nach dem Datum, am selben Tag in der Reihenfolge der Liste (die Sortierung ist stabil).
 // ISO-Daten vergleichen sich Zeichen für Zeichen richtig, unabhängig von der Locale.

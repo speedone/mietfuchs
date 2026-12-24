@@ -13,7 +13,7 @@ import type { Settings, Tenancy } from '../../shared/types.ts'
 import type { Db } from '../src/store.ts'
 import { straightenForDatabase } from '../src/legacy/migrate.ts'
 import { openDatabaseWithStock } from '../testing/database.ts'
-import { besideServer, listening, portOf, startServerIn } from '../testing/api.ts'
+import { jsonOf, besideServer, listening, portOf, startServerIn } from '../testing/api.ts'
 import { PRE_DOCUMENTS_RECEIPT, preDocumentsStock } from '../testing/preDocumentsStock.ts'
 import { ensureCertificate, readCertificate } from '../src/tls.ts'
 
@@ -206,6 +206,22 @@ test('Umzug: mitgenommene secrets.json gilt sofort, auch nach einem Lesen davor'
     assert.equal(adopted.status, 200, JSON.stringify(adopted.body))
     assert.deepEqual(await (await fetch(`${s.base}/api/calendar-feed`)).json(), { enabled: true })
     assert.equal((await fetch(`${s.base}/api/calendar/${'a'.repeat(64)}.ics`)).status, 200)
+  } finally {
+    s.stop()
+    fs.rmSync(old.home, { recursive: true, force: true })
+  }
+})
+
+test('Umzug: Zugänge für andere Programme bleiben zurück, und die Meldung sagt es', async () => {
+  const old = await oldFolder()
+  const entry = { id: 'a'.repeat(16), name: 'Tabelle', kind: 'program', keyHash: 'b'.repeat(64), permissions: ['read'], properties: 'all', expiresOn: null, createdAt: '2026-12-01T00:00:00.000Z', lastUsedAt: null, labels: { property: [], unit: [], tenancy: [] } }
+  fs.writeFileSync(path.join(old.data, 'schnittstelle.json'), JSON.stringify({ version: 1, keys: [entry] }))
+  const s = await startServerIn(tempDir(), desktopEnv(old.home))
+  try {
+    const adopted = await adopt(s.base, old.data)
+    assert.equal(adopted.status, 200, JSON.stringify(adopted.body))
+    assert.match((adopted.body.notes as string[]).join(' '), /Zugänge für andere Programme/)
+    assert.deepEqual((await jsonOf<{ keys: unknown[] }>(await fetch(`${s.base}/api/access-keys`))).keys, [])
   } finally {
     s.stop()
     fs.rmSync(old.home, { recursive: true, force: true })

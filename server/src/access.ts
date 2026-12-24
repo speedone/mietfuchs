@@ -435,7 +435,8 @@ export type Sessions = ReturnType<typeof createSessions>
 
 // ---------- Bremse nach Fehlversuchen ----------
 
-export type AttemptKind = 'password' | 'code' | 'pair'
+// `key`: ein ungültiger Schlüssel an der Schnittstelle (#1244), in einer eigenen Bremse (api/keysServer.ts)
+export type AttemptKind = 'password' | 'code' | 'pair' | 'key'
 export type Ticket = { ok: true, key: string, kind: AttemptKind, delayMs: number }
 export type Refusal = { ok: false, retryAfter: number }
 
@@ -475,7 +476,7 @@ export function addressKey(address: string | undefined): string {
 export function createBrake({ now = Date.now, maxAddresses = 10_000 }: { now?: () => number, maxAddresses?: number } = {}) {
   type Entry = { failures: number, lastAt: number, running: boolean }
   let entries = new Map<string, Entry>()
-  let recent: Record<AttemptKind, number[]> = { password: [], code: [], pair: [] }
+  let recent: Record<AttemptKind, number[]> = { password: [], code: [], pair: [], key: [] }
   let running = 0
 
   const entryOf = (key: string): Entry => {
@@ -538,7 +539,7 @@ export function createBrake({ now = Date.now, maxAddresses = 10_000 }: { now?: (
     // Datei `passwort-zuruecksetzen` und Neustart: Das Zurücksetzen bleibt auch während eines Angriffs nutzbar
     reset(): void {
       entries = new Map()
-      recent = { password: [], code: [], pair: [] }
+      recent = { password: [], code: [], pair: [], key: [] }
       running = 0
     },
   }
@@ -657,6 +658,8 @@ export type GateRequest = {
   forwardedHost?: string
   // aus NKA_ALLOWED_HOSTS, klein geschrieben
   allowedHosts: string[]
+  // `Authorization` trägt einen Schlüssel für die Schnittstelle, gleich ob er gilt (`carriesKey`, api/keys.ts)
+  carriesKey?: boolean
 }
 
 export type GateBody = { error: string, login?: true, setup?: true }
@@ -741,12 +744,25 @@ function originRefusal(req: GateRequest): string | null {
 export const CALENDAR_FEED_PATH = /^\/api\/calendar\/[0-9a-f]{64}\.ics$/
 const isCalendarFeed = (method: string, rawPath: string): boolean => (method === 'GET' || method === 'HEAD') && CALENDAR_FEED_PATH.test(rawPath)
 
+// Die Schnittstelle für andere Programme (#1244). Durchgelassen ohne Sitzung, denn dahinter verlangt sie **immer** einen
+// Schlüssel (`door` in api/keysServer.ts), auch von einem angemeldeten Browser und ohne Passwort. Frei nur Lesen auf dem
+// rohen Pfad in genau dieser Schreibweise (wie der Kalender); jede andere läuft durch die gewöhnlichen Regeln.
+const API_PATH = /^\/api\/v1(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*$/
+export const isApiRequest = (method: string, rawPath: string): boolean => (method === 'GET' || method === 'HEAD') && API_PATH.test(rawPath)
+const KEY_ELSEWHERE = 'Mit einem Schlüssel lässt sich nur unter /api/v1 lesen.'
+const SETUP_FIRST: GateDecision = { pass: false, status: 401, body: { error: 'Bitte legen Sie zuerst ein Passwort für Mietfuchs fest.', setup: true } }
+
 // Die Entscheidung je Anfrage, ohne Server (eingesetzt in index.ts nach der Host-Prüfung und vor dem Lesen des Rumpfs)
 export function gate(state: AccessState, req: GateRequest): GateDecision {
   const method = req.method.toUpperCase()
   const writes = !READ_ONLY.has(method)
   const { key, guarded } = pathOf(req.path)
   const here = req.loopback && !req.viaProxy
+  if (isApiRequest(method, req.path)) {
+    return gateActive(state, req.viaProxy) && state.mode === 'setup' ? SETUP_FIRST : { pass: true, noStore: true, shortHealth: false }
+  }
+  // Ein Schlüssel öffnet keine andere Tür, auch dort nicht, wo sie ohne ihn offen stünde (kein Passwort, freie Routen)
+  if (guarded && req.carriesKey) return { pass: false, status: 403, body: { error: KEY_ELSEWHERE } }
   if (!gateActive(state, req.viaProxy)) {
     if (writes && exposedOpen(state, req.viaProxy) && (req.secFetchSite === 'cross-site' || req.secFetchSite === 'same-site')) {
       return { pass: false, status: 403, body: { error: FOREIGN } }
@@ -769,6 +785,6 @@ export function gate(state: AccessState, req: GateRequest): GateDecision {
   if (key === '/api/quit' && method === 'POST' && here) return { pass: true, noStore: true, shortHealth: false }
   if (req.signedIn) return { pass: true, noStore: guarded, shortHealth: false }
   return state.mode === 'setup'
-    ? { pass: false, status: 401, body: { error: 'Bitte legen Sie zuerst ein Passwort für Mietfuchs fest.', setup: true } }
+    ? SETUP_FIRST
     : { pass: false, status: 401, body: { error: 'Bitte melden Sie sich an.', login: true } }
 }

@@ -19,7 +19,7 @@ import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFul
 import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
-import { followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
+import { bookedFiles, followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
@@ -51,7 +51,8 @@ import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRe
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { FREE_LETTER_REQUEST_LIMIT } from '../../shared/freeLetter.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, DemandLetterKind, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { LedgerAccounts } from './api/ledger.ts'
+import type { TenantClaims, TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, DemandLetterKind, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -106,6 +107,10 @@ import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
 import { costPerAreaFilename } from '../../shared/costPerArea.ts'
 import { storedClaimDesignation, takesPayment } from '../../shared/claims.ts'
 import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRentElsewhere } from './db/rentElsewhere.ts'
+import { readKeysFile } from './api/keys.ts'
+import { createAccessKeys } from './api/keysServer.ts'
+import type { Source } from './api/action.ts'
+import { apiRouter } from './api/routes.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
@@ -167,7 +172,12 @@ import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetterTemplates, listTenantNames, SameLetterQuestion, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
-import { insertContractor, invoiceNumbersOfWork, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor } from './db/contractors.ts'
+import type { ContractorBatchResult } from '../../shared/contractors.ts'
+import type { ContractorImportPlan, ContractorImportPreview } from '../../shared/contractorImport.ts'
+import { CONTRACTOR_SPLIT, CONTRACTOR_TABLE, CONTRACTOR_TEMPLATE, contractorDecisionsOf, contractorImportTitle, contractorImportToken, planContractorImport } from './tableImport/contractorImport.ts'
+import { extractVendorAddress } from './extractVendorAddress.ts'
+import { contractorInvoices, sellerAddressOf } from './contractorInvoices.ts'
+import { insertContractor, invoiceNumbersOfWork, listContractors, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor, writeContractorBatch } from './db/contractors.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -334,6 +344,8 @@ const ACCESS = createAccess({
   version: APP_VERSION,
   trustProxy: PROXY_TRUST,
   originRefusal: (hostname) => originHostRefusal(hostname, GUARD),
+  // Erst beim Zurücksetzen gerufen, also nach dem Anlegen von ACCESS_KEYS
+  removeAccessKeys: () => ACCESS_KEYS.removeAll(),
   // Testgriff: verkürzt die Gültigkeit eines Kopplungscodes (sonst 10 Minuten); das Fenster löscht NKA_TEST_*
   ...(Number(process.env.NKA_TEST_PAIRING_SECONDS) > 0 ? { pairingSeconds: Number(process.env.NKA_TEST_PAIRING_SECONDS) } : {}),
   // Testgriff (#774): wie lang eine Minute der Abmeldezeit dauert, damit eine Prüfung im Browser nicht 15 Minuten wartet
@@ -342,6 +354,17 @@ const ACCESS = createAccess({
   tls: null,
 })
 app.use(ACCESS.middleware)
+// Schnittstelle für andere Programme (#1244): die Tür unmittelbar nach der Anmeldung, damit jeder Weg nach /api/v1 durch sie
+// führt und kein ungeprüfter Rumpf gelesen wird
+const ACCESS_KEYS = createAccessKeys({
+  dataDir: DATA_DIR,
+  today: () => today(),
+  mayManage: ACCESS.mayManageKeys,
+  atThisComputer: (req) => !IN_WINDOW || fromThisComputer(req),
+  movedAway: () => (MOVED_AWAY ?? readMovedMarker(DATA_DIR)) !== null,
+  propertyIds: async () => (await readData(readProperties)).map((p) => p.id),
+})
+app.use('/api/v1', ACCESS_KEYS.door)
 ACCESS.install(app)
 // Ein umgezogener Datenordner (#517, Vermerk `umgezogen.json`): ansehen ja, ändern nein. Jede Anfrage, die etwas
 // ändern könnte, bekommt den Satz mit dem neuen Ort; nur Beenden und die Frage nach Updates bleiben.
@@ -361,6 +384,8 @@ app.use((req, res, next) => {
 app.use('/api/uploads/delete', express.json({ limit: '1mb' }))
 // Ebenso mehrere Kostenpositionen (#1012): bis zu 1000 Kennungen mit ihrem Stand als Prüfwert.
 app.use(['/api/cost-items/bulk', '/api/cost-items/delete'], express.json({ limit: '1mb' }))
+// Mehrere Dienstleister auf einmal (#1277): bis zu 5.000 mit Anschrift
+app.use('/api/contractors/batch', express.json({ limit: '4mb' }))
 // Briefe an mehrere Mieter (#1227): bis zu 500 fertige Briefe in einem Lauf.
 app.use('/api/letters', express.json({ limit: FREE_LETTER_REQUEST_LIMIT }))
 app.use(express.json())
@@ -1623,8 +1648,9 @@ app.post('/api/bank/import', bankUpload.single('statement'), inRequest, async (r
 // Zählerstände aus einer CSV-Datei, in zwei Schritten wie der Kontoauszug: Die Vorschau plant und schreibt nichts, das
 // Einlesen plant in der Schreibschlange neu und schreibt nur, wenn die Marke noch stimmt. Das Objekt kommt aus
 // `?property=`, nie aus einer Spalte. Die Datei bleibt im Arbeitsspeicher. Regeln in tableImport/readingImport.ts.
+const eInvoiceXmlUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: UPLOAD_MAX_BYTES, files: 1 } })
 const tableUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_TABLE_BYTES, files: 1 }, defParamCharset: 'utf8' })
-const TABLE_TOO_BIG = `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.`
+const tableTooBig = (split = 'zum Beispiel je Jahr') => `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, ${split}.`
 type ReadingTablePlan = { plan: ReadingImportPlan, token: string }
 // Die Anlagen des Objekts und ihre abgeschlossenen getrennten Heizkostenabrechnungen (Weg d) für beide Einlesen.
 function closedHeatingOf(stock: Awaited<ReturnType<typeof readStock>>, propertyId: string, rules: PeriodRules) {
@@ -1839,6 +1865,39 @@ app.post('/api/import/tenancies', tableUpload.single('table'), inRequest, async 
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: tenancyTablePreview(result.stale) })
   res.json({ ok: true, sentence: `${tenancyImportTitle(result.done)}.`, written: result.done })
+})
+
+// Dienstleister aus einer CSV-Datei (#1277), derselbe Ablauf, für den ganzen Bestand. Regeln in tableImport/contractorImport.ts.
+async function contractorTablePlanOf(db: Database, req: Request): Promise<{ plan: ContractorImportPlan, token: string }> {
+  const file = req.file
+  if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Dienstleistern.')
+  const decisions = contractorDecisionsOf(bodyObject(req).decisions)
+  if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
+  const read = readCsv(file.buffer, CONTRACTOR_TABLE)
+  if ('problem' in read) throw new RouteProblem(400, read.problem)
+  const plan = planContractorImport(read.table, await listContractors(db), decisions)
+  return { plan, token: contractorImportToken(plan) }
+}
+const contractorTablePreview = ({ plan: { batch: _batch, ...plan }, token }: { plan: ContractorImportPlan, token: string }): ContractorImportPreview => ({ ...plan, token })
+app.get('/api/import/contractors/template', (_req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="dienstleister-vorlage.csv"')
+  res.type('text/csv; charset=utf-8').send(csvTemplate(CONTRACTOR_TEMPLATE))
+})
+app.post('/api/import/contractors/plan', tableUpload.single('table'), inRequest, async (req, res) => {
+  res.json(await readData(async (db) => contractorTablePreview(await contractorTablePlanOf(db, req))))
+})
+app.post('/api/import/contractors', tableUpload.single('table'), inRequest, async (req, res) => {
+  const token: unknown = bodyObject(req).token
+  if (typeof token !== 'string' || token === '') throw new RouteProblem(400, 'Eingelesen wird nur, was die Vorschau gezeigt hat. Bitte zeigen Sie zuerst die Vorschau an.')
+  const result = await writeData(async (db): Promise<{ stale: { plan: ContractorImportPlan, token: string } } | { done: ContractorBatchResult }> => {
+    const planned = await contractorTablePlanOf(db, req)
+    if (planned.token !== token) return { stale: planned }
+    const { batch, ready } = planned.plan
+    if (!ready) throw new RouteProblem(400, 'In dieser Tabelle ist nichts einzulesen, oder eine Rückfrage der Vorschau ist noch nicht beantwortet.')
+    return { done: await writeContractorBatch(db, batch, newId, contractorImportTitle(batch.create.length, batch.fill.length)) }
+  })
+  if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: contractorTablePreview(result.stale) })
+  res.json({ ok: true, ...result.done })
 })
 
 app.get('/api/bank/accounts', async (_req, res) => {
@@ -2644,6 +2703,35 @@ app.get('/api/contractors', async (_req, res) => {
 app.post('/api/contractors', async (req, res) => {
   res.status(201).json(await writeData((db) => insertContractor(db, newId(), bodyObject(req))))
 })
+// Mehrere auf einmal (#1277): ein Schritt im Verlauf, Vorhandenes wird nur ergänzt, nie überschrieben.
+app.post('/api/contractors/batch', async (req, res) => {
+  res.json(await writeData((db) => writeContractorBatch(db, bodyObject(req), newId)))
+})
+// Anschriften aus vorhandenen Rechnungen (#1277): nur ein Vorschlag, gespeichert wird hier nichts.
+app.get('/api/contractors/invoices', async (_req, res) => {
+  res.json(await readData((db) => contractorInvoices(db, UPLOAD_DIR)))
+})
+// Das XML einer E-Rechnung aus einem PDF, das der Browser gelesen hat: nur die Anschrift des Verkäufers daraus.
+app.post('/api/contractors/e-invoice-address', eInvoiceXmlUpload.single('eInvoiceXml'), inRequest, (req, res) => {
+  res.json({ found: req.file ? sellerAddressOf(req.file.buffer) : null })
+})
+// Die Anschrift eines Rechnungsstellers per KI (#1277), nur auf Knopfdruck. Der Beleg liegt schon da (`existingFile`), Text und
+// Seitenbilder liest der Browser; geschrieben wird nichts. Regeln in extractVendorAddress.ts.
+app.post('/api/contractors/read-address', upload.fields([{ name: 'pages', maxCount: MAX_PAGES }]), checkPageSizes, inRequest, async (req: Request, res: Response) => {
+  const file = await documentOf(req, res)
+  if (!file) return
+  const own = await readData(async (db) => {
+    const { properties } = await readStock(db)
+    return [effectiveSettings().landlordAddress, ...properties.flatMap((p) => [p.address, p.landlordAddress])].filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+  })
+  const answer = aiResponse(req, res)
+  const { signal, stats, onProgress } = answer
+  try {
+    answer.done({ ...await extractVendorAddress(file.path, file.mimetype, effectiveSettings(), { ...aiInput(req), own, signal, stats, onProgress }), stats })
+  } catch (err) {
+    answer.fail(failureOf(file, err, stats))
+  }
+})
 app.put('/api/contractors/:id', async (req, res) => {
   const updated = await writeData((db) => db.transaction((tx) => updateContractor(tx, req.params.id, bodyObject(req))))
   if (!updated) return res.status(404).json({ error: NO_CONTRACTOR })
@@ -3067,6 +3155,24 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
   }, day, horizonDays)
 }
 
+// Für die Schnittstelle (#1244): mit längerem Fenster die Einträge des Kalenders und dazu die ohne Termin, die nur das Cockpit
+// nennt. Gerechnet wird nichts anderes; Gerät und eigener Termin kennen im Eintrag nur den Namen ihrer Einheit.
+async function deadlinesForApi(propertyId: string, days: number) {
+  return readData(async (db) => {
+    const stock = await readStock(db)
+    const near = await upcomingOf(db, stock, propertyId, UPCOMING_HORIZON_DAYS)
+    const found = days > UPCOMING_HORIZON_DAYS ? await upcomingOf(db, stock, propertyId, days) : near
+    const known = new Set(found.items.map((i) => i.id))
+    const equipmentUnits = new Map((await listEquipment(db, propertyId)).map((e) => [e.id, e.unitId]))
+    const items = [...found.items, ...near.items.filter((i) => !known.has(i.id))]
+    const unitOf = new Map<string, string | null>([
+      ...items.flatMap((i) => (i.kind === 'duty' ? [[i.id, equipmentUnits.get(i.equipmentId) ?? null] as const] : [])),
+      ...(await listReminders(db, propertyId)).map((r) => [`custom:${r.id}`, r.unitId] as const),
+    ])
+    return { ...found, items, unitOf }
+  })
+}
+
 // Kalenderdatei (#801, PR 8, Entwurf 9.3, calendar.ts): „Demnächst fällig“ aller Objekte oder eines (`?property=`) mit
 // einem Fenster von zwei Jahren. Ab Werk ohne Namen; `names=1` nimmt Mieter und Notizen in die Beschreibung auf.
 // Ein Objekt, das sich nicht rechnen lässt (Durchsicht M1, etwa ein Mietverhältnis ohne Einzug), fällt heraus und steht
@@ -3152,11 +3258,10 @@ app.get('/api/heating-settlements', async (req, res) => {
   res.json(await readData(async (db) => separateHeatingSettlements(db, await propertyOf(db, req), today())))
 })
 
-app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
-  const { target, closed, stock } = await readData(async (db) => {
-    const target = await heatingTargetOf(db, req)
-    return { target, closed: await findClosedHeatingSettlement(db, target.plant.id, target.period.key), stock: await readStock(db) }
-  })
+// Eine Funktion für die Route der Oberfläche und die Schnittstelle (#1244), wie `settlementAnswer`: der eingefrorene Stand,
+// sonst live berechnet.
+async function heatingSettlementAnswer(target: { plant: HeatingPlant, period: BillingPeriod }): Promise<Record<string, unknown>> {
+  const { closed, stock } = await readData(async (db) => ({ closed: await findClosedHeatingSettlement(db, target.plant.id, target.period.key), stock: await readStock(db) }))
   const frame = {
     period: settlementPeriod(target.period),
     deadline: settlementDeadline(target.period),
@@ -3173,14 +3278,17 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
     const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
     const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true, letters: frozenLettersOf(stand) }) : []
-    return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending })
+    return { selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending }
   }
   const computed = computeHeating(stock, target.plant, target.period)
   const takenConflicts: TakenConflict[] = []
   const letters = await readData((db) => openLetters(db, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }, undefined, takenConflicts))
   const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
   const invoicePending = pendingInvoices(stock, target.plant.propertyId, target.period, computed.statements, archive, today(), { closed: false, heating: true })
-  res.json({ ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending })
+  return { ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending }
+}
+app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
+  res.json(await heatingSettlementAnswer(await readData((db) => heatingTargetOf(db, req))))
 })
 
 // Einträge „von Mietfuchs“ zu einem Abschluss (#802, Entwurf 14.2): je Mieter der Abrechnung einer, datiert auf den Versand,
@@ -3316,15 +3424,14 @@ app.put('/api/properties/:id/period', async (req, res) => {
 // ---------- Abrechnung ----------
 
 // Liefert die abgeschlossene (eingefrorene) Abrechnung, falls vorhanden - sonst live berechnet.
-app.get('/api/settlement/:period', async (req, res) => {
-  const { closed, stock, property, period } = await readData(async (db) => {
-    const property = await propertyOf(db, req)
-    const period = await periodOf(db, req, property)
+// Eine Funktion für die Route der Oberfläche und die Schnittstelle (#1244): Beide zeigen dieselben Zahlen.
+async function settlementAnswer(property: string, period: BillingPeriod): Promise<Record<string, unknown>> {
+  const { closed, stock } = await readData(async (db) => {
     // Der Abschluss aus dem gemerkten Bestand (#651, #700): `findClosedSettlement` läse je Anfrage jede eingefrorene
     // Abrechnung der Installation samt JSON.
     const stock = await readStock(db)
     const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
-    return { property, period, closed: allClosed.find((c) => c.propertyId === property && c.period === period.key), stock }
+    return { closed: allClosed.find((c) => c.propertyId === property && c.period === period.key), stock }
   })
   // Zeitraum und Frist (#208) stehen in jeder Antwort, auch bei einer vorher abgeschlossenen
   // Abrechnung, die sie noch nicht kennt: Die Oberfläche rechnet die Frist nicht mehr selbst.
@@ -3349,7 +3456,7 @@ app.get('/api/settlement/:period', async (req, res) => {
     const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
     const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true, letters: frozenLettersOf(stand) }) : []
-    return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending })
+    return { selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending }
   }
   const day = today()
   const computed = settlementOf(stock, property, period, day)
@@ -3362,8 +3469,46 @@ app.get('/api/settlement/:period', async (req, res) => {
   // #1013, Durchsicht D-S3: wo die Aufrechnung heute möglich wäre (Guthaben, geführtes Mietkonto, offene Grundmiete)
   // #651: gemerkt am Ausschnitt des Objekts (propertyMemo.ts), mit demselben Tag wie die Abrechnung oben (Durchsicht).
   const offsetOpen = await readData(async (db) => offsetOpenOfStock(stock, property, period, day, new Set(await offsetPaymentsOf(db, letterDoc(period.key, { propertyId: property })))))
-  res.json({ ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending, offsetOpen })
+  return { ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending, offsetOpen }
+}
+app.get('/api/settlement/:period', async (req, res) => {
+  const { property, period } = await readData(async (db) => {
+    const property = await propertyOf(db, req)
+    return { property, period: await periodOf(db, req, property) }
+  })
+  res.json(await settlementAnswer(property, period))
 })
+
+// Die Schnittstelle für andere Programme (#1244): Routen und Prüfungen in api/routes.ts, der Schlüssel in api/keysServer.ts
+ACCESS_KEYS.install(app)
+const API_SOURCE: Source = {
+  stock: () => readData(readStock),
+  settlement: settlementAnswer,
+  today,
+  // Zähler und Ablesungen
+  meters: {
+    consumption: (propertyId, period) => readData(async (db) => {
+      const stock = await readStock(db)
+      const day = today()
+      return { meters: consumptionOfStock(stock, propertyId, period, day), report: unitConsumptionOfStock(stock, propertyId, period, day) }
+    }),
+  },
+  // Kosten und Heizkostenabrechnung
+  costs: {
+    receipts: async () => ({ present: listedUploads(UPLOAD_DIR), booked: await readData((db) => onDataState(db, 'bookedFiles', () => bookedFiles(db))) }),
+    heatingSettlements: (propertyId) => readData((db) => separateHeatingSettlements(db, propertyId, today())),
+    heatingSettlement: async (plantId, period) => {
+      const plant = (await readData(readHeatingPlants)).find((p) => p.id === plantId)
+      if (!plant) throw new RouteProblem(404, PLANT_GONE_TEXT)
+      return heatingSettlementAnswer({ plant, period })
+    },
+  },
+  // Mietkonto und Kautionen
+  ledger: { accounts: ledgerAccounts, deposits: (property) => readData((db) => listDepositEntries(db, property)) },
+  // Fristen, Hinweise und Berichte
+  reports: { deadlines: deadlinesForApi, cashFlow: async (propertyId) => (await propertyReturnAnswer(propertyId)).cash },
+}
+app.use('/api/v1', apiRouter({ source: API_SOURCE, callerOf: ACCESS_KEYS.callerOf, version: APP_VERSION }))
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
 // auch gedruckt werden; bei abgeschlossener Abrechnung der eingefrorene Stand. Aufbau in settlementExport.ts.
@@ -5394,10 +5539,13 @@ app.get('/api/vacancy/:year', async (req, res) => {
 // denselben Optionen wie die Ansicht. Die Erinnerung nimmt die offenen Monate immer aus der Ansicht des laufenden Jahres:
 // Nur sie zählt jede Zahlung bis heute (ein vergangenes Jahr steht zum 31.12.). Gespeichert wird nichts.
 // `now`: dieselbe Ansicht im laufenden Jahr, bei diesem selbst dieselbe.
-async function statementSourcesOf(db: Database, req: Request, year: number) {
-  const view = await ledgerInputOf(db, req, year)
+const statementSourcesOf = async (db: Database, req: Request, year: number) => statementSourcesFor(db, await propertyOf(db, req), year)
+// Dasselbe ohne Anfrage, für die Schnittstelle (#1244)
+async function statementSourcesFor(db: Database, property: string, year: number) {
+  const stock = await readStock(db)
+  const view = ledgerInputFor(stock, property, year, today())
   const currentYear = Number(view.options.asOf.slice(0, 4))
-  const now = currentYear === year ? view : await ledgerInputOf(db, req, currentYear)
+  const now = currentYear === year ? view : ledgerInputFor(stock, property, currentYear, view.options.asOf)
   // Zahlungen aus einer Verrechnung der Kaution tragen `fromDeposit` wie in der Liste der Zahlungen (gelesen aus dem
   // Verweis der Buchung; Berechnung und Schnappschuss sehen es nicht), damit der Auszug „aus der Kaution“ sagt.
   const bound = new Set((await readDepositEntries(db)).flatMap((e) => (e.paymentId ? [e.paymentId] : [])))
@@ -5455,6 +5603,30 @@ app.get('/api/rentledger/:year/statements', async (req, res) => {
   const wanted = typeof unit === 'string' && unit !== '' ? new Set(units.filter((u) => u.id === unit || u.parentUnitId === unit).map((u) => u.id)) : null
   res.json(tenancies.filter((t) => wanted === null || wanted.has(t.unitId)).flatMap((t) => viewOf(t.id) ?? []))
 })
+
+// Für die Schnittstelle (#1244): was Mietkonto, offene Posten, Forderungen und Raten eines Objekts zeigen, aus einem Bestand
+// und mit einem Stichtag. In der Schlange nur lesen, gerechnet wird danach.
+async function ledgerAccounts(property: string, year: number): Promise<LedgerAccounts> {
+  const sources = await readData((db) => statementSourcesFor(db, property, year))
+  const { stock, options: { asOf } } = sources.now
+  return {
+    asOf,
+    ledger: rentLedgerOfStock(stock, property, Number(asOf.slice(0, 4)), asOf),
+    statementOf: statementViews(sources),
+    settlements: claimsViewOf(stock, property, asOf),
+    claims: tenantClaimsOf(stock, property, asOf),
+    plans: installmentViewsFor({ ...installmentContextFor(stock, property, asOf), plans: plansAt(stock, property) }),
+  }
+}
+// Zog ein Mietverhältnis in ein anderes Objekt um, bleibt die Vereinbarung über eine Nachzahlung bei der Abrechnung, wie die
+// Nachzahlung selbst (`settlementClaimsView`); alles andere geht mit dem Mietverhältnis.
+function plansAt(stock: Stock, property: string): InstallmentPlan[] {
+  const homeOf = new Map((stock.units as readonly Unit[]).map((u) => [u.id, u.propertyId]))
+  const own = new Set(stock.tenancies.filter((t) => homeOf.get(t.unitId) === property).map((t) => t.id))
+  return (stock.installmentPlans ?? []).filter((p) => (settledAt(p, stock) ?? (own.has(p.tenancyId) ? property : null)) === property)
+}
+const settledAt = (p: InstallmentPlan, stock: Stock): string | null => (p.subject !== 'settlement' || p.designation === undefined ? null
+  : stock.properties.find((x) => p.designation?.startsWith(`objekt:${x.id}|`))?.id ?? stock.heatingPlants.find((x) => p.designation?.startsWith(`anlage:${x.id}|`))?.propertyId ?? null)
 
 // Die offenen Posten eines Objekts am Tag `asOf`, eine Stelle für die Route und die Zahlungserinnerung zur Miete.
 // Der Tag gehört in den Schlüssel: Die nicht angerechneten gezahlten Vorauszahlungen zählen bis heute (#790).
@@ -5817,12 +5989,14 @@ app.get('/api/maintenance-history', async (req, res) => {
 app.get('/api/tenant-claims', async (req, res) => {
   res.json(await readData(async (db) => {
     const propertyId = await propertyOf(db, req)
-    const stock = await readStock(db)
-    const view = onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId))
-    // #1036: Forderungen in Raten tragen ihre Vereinbarung und den überfälligen Teil (Stand heute, nicht gemerkt).
-    return { ...view, claims: withClaimInstallments(view.claims, stock.installmentPlans ?? [], today()) }
+    return tenantClaimsOf(await readStock(db), propertyId, today())
   }))
 })
+function tenantClaimsOf(stock: Stock, propertyId: string, asOf: string): TenantClaims {
+  const view = onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId))
+  // #1036: Forderungen in Raten tragen ihre Vereinbarung und den überfälligen Teil (Stand heute, nicht gemerkt).
+  return { ...view, claims: withClaimInstallments(view.claims, stock.installmentPlans ?? [], asOf) }
+}
 // Gespeicherte Forderungen (#900): Schaden, Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges. Prüfungen in
 // db/tenantClaims.ts; das Mietverhältnis liegt im Objekt der Anfrage.
 app.post('/api/tenant-claims', async (req, res) => {
@@ -5972,9 +6146,9 @@ app.get('/api/rent-history', async (req, res) => {
 
 // Rendite und Geldfluss (#1148, Berichte): je Kalenderjahr die vereinbarte Kaltmiete und der Kaufpreis, auf den sie sich bezieht
 // (propertyReturn.ts), dazu der Geldfluss aus dem Bericht der Steuer (cashFlow.ts) mit den Raten der Darlehen (loanFlow.ts). Nur lesend; geteilt und über Objekte addiert wird in shared/propertyReturn.ts, die Datei schreibt die Seite.
-app.get('/api/property-return', async (req, res) => {
+// Eine Funktion für die Route und die Schnittstelle (#1244).
+async function propertyReturnAnswer(propertyId: string): Promise<PropertyReturn> {
   const { property, stock, loans, decisions } = await readData(async (db) => {
-    const propertyId = await propertyOf(db, req)
     const property = (await readProperties(db)).find((p) => p.id === propertyId)
     if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
     // Alle Darlehen: Eine Ablösung nennt das neue auch, wenn es zu einem anderen Objekt gehört
@@ -5984,7 +6158,10 @@ app.get('/api/property-return', async (req, res) => {
   const flow = cashFlowOf({ source: stock, propertyId: property.id, today: day, loans, decisions, reportOf: (year) => taxReportOf(stock, property.id, year) })
   const data = propertyReturnOf({ property, snapshot: snapshotFor(stock, property.id, calendarYearPeriod(Number(day.slice(0, 4)))), today: day, ownCosts: flow.ownCosts })
   const loanEnds = loanFixedEndsOf(loans, property.id, day)
-  res.json({ ...data, cash: flow.years, ...(loanEnds.length > 0 ? { loanEnds } : {}) } satisfies PropertyReturn)
+  return { ...data, cash: flow.years, ...(loanEnds.length > 0 ? { loanEnds } : {}) }
+}
+app.get('/api/property-return', async (req, res) => {
+  res.json(await propertyReturnAnswer(await readData((db) => propertyOf(db, req))))
 })
 
 // ---------- Belege & KI-Auswertung ----------
@@ -8654,6 +8831,11 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
       notes.push(`Die gespeicherten Schlüssel für KI-Dienste ließen sich nicht mitnehmen (${messageOf(err)}); tragen Sie sie bitte in den Einstellungen neu ein.`)
     }
   }
+  // Zugänge für andere Programme (#1244) ziehen nicht mit: Der alte Ordner antwortet ihnen mit 423, die Adresse ist ohnehin neu
+  const accessKeys = readKeysFile(folder)
+  if (accessKeys.keys.length > 0 || accessKeys.state !== 'ok') {
+    notes.push('Zugänge für andere Programme ziehen nicht mit um. Legen Sie sie in den Einstellungen unter „Zugang & Geräte“ neu an und tragen Sie Schlüssel und Adresse im anderen Programm ein.')
+  }
   try {
     writeMovedMarker(folder, { version: 1, movedTo: DATA_DIR, at, appVersion: APP_VERSION })
   } catch (err) {
@@ -9211,7 +9393,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/bank/')) return res.status(413).json({ error: BANK_TOO_BIG })
     if (err.code === 'LIMIT_FILE_SIZE' && routePath(req.path) === '/import/readings/read') return res.status(413).json({ error: LIST_TOO_BIG })
-    if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: TABLE_TOO_BIG })
+    if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: routePath(req.path).startsWith('/import/contractors') ? tableTooBig(CONTRACTOR_SPLIT) : tableTooBig() })
     if ((err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') && routePath(req.path) === '/import/readings/read') return res.status(400).json({ error: `Höchstens ${READING_LIST_MAX_PAGES} Seiten liest Mietfuchs auf einmal. Bitte teilen Sie die Datei auf.` })
     const limit = req.path === '/restore' ? RESTORE_MAX_BYTES : req.path.includes('letter-design') ? LETTER_DESIGN_LIMITS.paper : UPLOAD_MAX_BYTES
     const message =

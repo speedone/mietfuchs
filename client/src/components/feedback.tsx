@@ -11,7 +11,7 @@ type ToastItem = { id: number; msg: string; kind: ToastKind }
 const ToastCtx = createContext<(msg: string, kind?: ToastKind) => void>(() => {})
 export const useToast = () => useContext(ToastCtx)
 
-type ConfirmOpts = {
+export type ConfirmOpts = {
   title: string
   // Als Funktion bekommt die Nachricht `dismiss`, das die Rückfrage wie Abbrechen schließt; so kann ein
   // Knopf darin (etwa „Hier beheben →“, #319) wegführen, ohne dass die Rückfrage darüber stehen bleibt.
