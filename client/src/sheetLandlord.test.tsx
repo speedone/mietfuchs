@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // Vermieter im Kopf gedruckter Blätter (#1223): Er richtet sich nach den Zeilen, die wirklich gedruckt werden.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Settings } from './types'
 import type { TableSpec } from './tableView'
 import { UIProvider } from './components/feedback'
 import TableTools, { type ListInfo } from './components/TableTools'
+import YearPlan from './components/YearPlan'
 import { PropertyProvider } from './property'
 import { propertiesOfSheet, SheetLandlordProvider, withLandlord } from './sheetLandlord'
 import { useTableView } from './useTableView'
@@ -75,4 +76,13 @@ test('Ein Bericht, der den Vermieter schon nennt, nennt ihn nur einmal', () => {
   const facts = [{ label: 'Objekte', value: 'A' }, { label: 'Jahr', value: '2025' }, { label: 'Vermieter', value: 'Erika Muster' }]
   expect(withLandlord(facts, null)).toBe(facts)
   expect(withLandlord(facts, 'Erika Muster · Weg 1').map((f) => f.label)).toEqual(['Objekte', 'Vermieter', 'Jahr'])
+})
+test('Jahresplan: eine Druckzeile mit dem Vermieter des gewählten Objekts, ohne den Schalter keine', async () => {
+  const plan = (settings: Settings) => <PropertyProvider><UIProvider><SheetLandlordProvider settings={settings}><YearPlan groups={[]} works={[]} today="2026-05-01" /></SheetLandlordProvider></UIProvider></PropertyProvider>
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+  const lines = () => [...document.querySelectorAll('.print-only')].map((p) => p.textContent?.replaceAll('\u200b', ''))
+  const { rerender } = render(plan(SETTINGS))
+  await waitFor(() => expect(lines()).toEqual(['Jahresplan 2026', 'Vermieter: Erika Muster · Hauptstr. 1, 10115 Berlin']))
+  rerender(plan({ ...SETTINGS, printLandlord: false }))
+  expect(lines()).toEqual(['Jahresplan 2026'])
 })
