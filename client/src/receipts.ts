@@ -23,6 +23,7 @@ import { CALENDAR_RULES, isCalendarRules, periodLabel, periodOfKey, periodsBetwe
 import { loanFileTitle } from '../../shared/archiveTree.ts'
 import { attachPeriods, inboxPeriodKey } from './inboxPeriod'
 import { baseDescription, isInvoicePart } from '../../shared/splitPart.ts'
+import { isItemCovered, partsBySource } from '../../shared/receiptCover.ts'
 import { foldSearch, matchesWords, searchWords } from '../../shared/search.ts'
 
 // Ein Beleg, wie GET /api/uploads ihn liefert. Die Angaben der Belegbuchung (#170) fehlen bei
@@ -289,23 +290,8 @@ export type Coverage = {
 }
 
 // Je Position die Belege, die über gebuchte Zeilen an ihr hängen (#170).
-// Ob eine Position einen Beleg hat: ihren eigenen oder einen, der nur über eine verknüpfte Zeile an ihr hängt
-// (Belegbuchung); gezählt wird nur eine vorhandene Datei, ohne Dateiliste (`null`) jeder Verweis. Dieselbe Regel
-// für Belegabdeckung, Cockpit und das Abzeichen am Register (Durchsicht von PR #449, K2).
-//
-// Eine aufgeteilte Rechnung (#455) ist mit einem Beleg belegt: Mit `parts` (aus `partsBySource`) deckt der Beleg
-// eines Teils auch die übrigen Teile derselben Quelle, gleich in welchem Zeitraum sie stehen.
-export function isItemCovered(c: CostItem, present: ReadonlySet<string> | null, booked: ReadonlyMap<string, readonly string[]>, parts: ReadonlyMap<string, readonly CostItem[]> = new Map()): boolean {
-  const own = (x: CostItem) => [x.invoiceFile, ...(booked.get(x.id) ?? [])].some((f) => !!f && (present === null || present.has(f)))
-  return own(c) || (!!c.sourceId && (parts.get(c.sourceId) ?? []).some((x) => x.id !== c.id && own(x)))
-}
-
-// Die Teile je Quelle (#455), über alle Zeiträume; Positionen ohne Quelle fehlen.
-export function partsBySource(items: readonly CostItem[]): Map<string, CostItem[]> {
-  const out = new Map<string, CostItem[]>()
-  for (const c of items) if (c.sourceId) out.set(c.sourceId, [...(out.get(c.sourceId) ?? []), c])
-  return out
-}
+// Ob eine Position einen Beleg hat, steht in shared/receiptCover.ts, weil die Schnittstelle (#1244) dasselbe sagen muss.
+export { isItemCovered, partsBySource }
 
 // Das Abzeichen am Register (Belege.tsx): Rechnungen und Rechnungen ohne Beleg, gezählt wie in der Belegabdeckung
 // (#455, die Teile einer Quelle sind eine Rechnung).

@@ -6,9 +6,9 @@ import type {
 } from '../../../shared/types.ts'
 import { describeAction, inputOf, only, text, type Assert, type Flat, type Same } from './define.ts'
 
-const cents = (what: string) => z.int().describe(`${what} in Cent`)
-const day = z.iso.date()
-const id = (what: string) => z.string().describe(`Kennung ${what}`)
+export const cents = (what: string) => z.int().describe(`${what} in Cent`)
+export const day = z.iso.date()
+export const id = (what: string) => z.string().describe(`Kennung ${what}`)
 export const ID = /^[^\s/]{1,200}$/
 
 // ---------- Eingabe ----------
@@ -141,7 +141,7 @@ export const LandlordRowSchema = z.object({
   ...rowFields,
   parts: z.array(LandlordPartSchema).describe('warum der Anteil beim Vermieter bleibt'),
 }).meta({ id: 'LandlordRow' })
-const sumFields = {
+export const sumFields = {
   tenancyId: id('des Mietverhältnisses'),
   tenantName: z.string().describe('wie in list_tenancies'),
   unitId: z.string().nullable().describe('Kennung der Einheit; null, wenn sie nicht mehr zu ermitteln ist'),
@@ -159,7 +159,9 @@ export const NoticeSchema = z.object({
   title: z.string().nullable(),
   text: only('names', z.string(), 'voller Text'),
 }).meta({ id: 'Notice' })
-const stand = {
+export const undistributed = z.array(z.object({ costItemId: id('der Kostenposition'), cents: cents('Betrag'), tenancyIds: z.array(z.string()).describe('betroffene Mietverhältnisse') }))
+  .describe('Positionen, die sich noch nicht verteilen lassen; das Ergebnis der betroffenen Mieter ist so lange falsch')
+export const stand = {
   period: PeriodSchema,
   closed: z.boolean().describe('true: abgeschlossen, die Zahlen sind der festgeschriebene Stand; false: heutige Berechnung, die sich noch ändern kann, auch wenn draft false ist'),
   draft: z.boolean().describe('true: Die Zahlen sind vorläufig, ein Guthaben oder eine Nachzahlung steht noch nicht fest; warum, sagt draftReasons. Bei closed immer false'),
@@ -178,12 +180,11 @@ export const getSettlement = describeAction({
     ...stand,
     closedAt: z.string().nullable().describe('Zeitpunkt des Abschlusses'),
     deadline: day.describe('Ende der Frist, bis zu der die Abrechnung beim Mieter sein muss'),
-    heatingSeparate: z.boolean().describe('true: Heizkosten werden hier getrennt abgerechnet und stehen nicht in diesen Zahlen'),
+    heatingSeparate: z.boolean().describe('true: Heizkosten werden hier getrennt abgerechnet und stehen nicht in diesen Zahlen, sondern in get_heating_settlements'),
     totalCostsCents: cents('Gesamtkosten'),
     statements: z.array(StatementSumSchema),
     landlord: z.object({ totalCents: cents('Anteil des Vermieters'), rows: z.array(LandlordRowSchema) }),
-    undistributed: z.array(z.object({ costItemId: id('der Kostenposition'), cents: cents('Betrag'), tenancyIds: z.array(z.string()).describe('betroffene Mietverhältnisse') }))
-      .describe('Positionen, die sich noch nicht verteilen lassen; das Ergebnis der betroffenen Mieter ist so lange falsch'),
+    undistributed,
     withoutSettlement: z.array(z.object({ tenancyId: id('des Mietverhältnisses'), tenantName: z.string(), costModel: CostModelSchema }))
       .describe('Mietverhältnisse mit Pauschale oder Inklusivmiete, die keine Abrechnung bekommen'),
     notices: z.array(NoticeSchema),

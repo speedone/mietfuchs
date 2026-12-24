@@ -19,7 +19,7 @@ import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFul
 import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
-import { followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
+import { bookedFiles, followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
@@ -3170,11 +3170,10 @@ app.get('/api/heating-settlements', async (req, res) => {
   res.json(await readData(async (db) => separateHeatingSettlements(db, await propertyOf(db, req), today())))
 })
 
-app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
-  const { target, closed, stock } = await readData(async (db) => {
-    const target = await heatingTargetOf(db, req)
-    return { target, closed: await findClosedHeatingSettlement(db, target.plant.id, target.period.key), stock: await readStock(db) }
-  })
+// Eine Funktion für die Route der Oberfläche und die Schnittstelle (#1244), wie `settlementAnswer`: der eingefrorene Stand,
+// sonst live berechnet.
+async function heatingSettlementAnswer(target: { plant: HeatingPlant, period: BillingPeriod }): Promise<Record<string, unknown>> {
+  const { closed, stock } = await readData(async (db) => ({ closed: await findClosedHeatingSettlement(db, target.plant.id, target.period.key), stock: await readStock(db) }))
   const frame = {
     period: settlementPeriod(target.period),
     deadline: settlementDeadline(target.period),
@@ -3191,14 +3190,17 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
     const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
     const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true, letters: frozenLettersOf(stand) }) : []
-    return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending })
+    return { selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending }
   }
   const computed = computeHeating(stock, target.plant, target.period)
   const takenConflicts: TakenConflict[] = []
   const letters = await readData((db) => openLetters(db, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }, undefined, takenConflicts))
   const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
   const invoicePending = pendingInvoices(stock, target.plant.propertyId, target.period, computed.statements, archive, today(), { closed: false, heating: true })
-  res.json({ ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending })
+  return { ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending }
+}
+app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
+  res.json(await heatingSettlementAnswer(await readData((db) => heatingTargetOf(db, req))))
 })
 
 // Einträge „von Mietfuchs“ zu einem Abschluss (#802, Entwurf 14.2): je Mieter der Abrechnung einer, datiert auf den Versand,
@@ -3404,7 +3406,15 @@ const API_SOURCE: Source = {
     }),
   },
   // Kosten und Heizkostenabrechnung
-  costs: {},
+  costs: {
+    receipts: async () => ({ present: listedUploads(UPLOAD_DIR), booked: await readData((db) => onDataState(db, 'bookedFiles', () => bookedFiles(db))) }),
+    heatingSettlements: (propertyId) => readData((db) => separateHeatingSettlements(db, propertyId, today())),
+    heatingSettlement: async (plantId, period) => {
+      const plant = (await readData(readHeatingPlants)).find((p) => p.id === plantId)
+      if (!plant) throw new RouteProblem(404, PLANT_GONE_TEXT)
+      return heatingSettlementAnswer({ plant, period })
+    },
+  },
   // Mietkonto und Kautionen
   ledger: {},
   // Fristen, Hinweise und Berichte

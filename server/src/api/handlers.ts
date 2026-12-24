@@ -159,7 +159,7 @@ export function standFrom(answer: Record<string, unknown>, context: StandContext
 const rowOf = (r: SettlementRow, named: boolean) => ({
   costItemId: r.costItemId, category: named ? r.category : safeCategory(r.category), kind: r.kind ?? null, totalCents: r.totalCents, shareCents: r.shareCents, description: r.description,
 })
-function tenantRow(r: SettlementRow, named: boolean) {
+export function tenantRow(r: SettlementRow, named: boolean) {
   const all = r.steps ?? []
   const { steps, complete } = named ? { steps: all.map(({ label, value }) => ({ label, value })), complete: true } : safeSteps(all)
   const basisText = r.basisText === undefined ? null : named ? r.basisText : safeBasis(r.basisText)
@@ -168,10 +168,17 @@ function tenantRow(r: SettlementRow, named: boolean) {
     stepsComplete: complete && all.length > 0 && (basisText !== null || r.basisText === undefined),
   }
 }
-const sumOf = (st: Statement, stand: Stand) => ({
+export const sumOf = (st: Statement, stand: Stand) => ({
   tenancyId: st.tenancyId, tenantName: stand.tenant(st.tenancyId, st.tenantName), ...stand.unitOf(st), from: st.periodStart, to: st.periodEnd,
   costsCents: chargeOf(st).costsCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents,
 })
+
+export const landlordOf = ({ settlement: { landlord } }: Stand, named: boolean) => ({
+  totalCents: landlord.totalCents, rows: landlord.rows.map((r) => ({ ...rowOf(r, named), parts: (r.landlordParts ?? []).map(({ reason, cents }) => ({ reason, cents })) })),
+})
+export const undistributedOf = ({ settlement }: Stand) => (settlement.undistributed ?? []).map(({ costItemId, cents, tenancyIds }) => ({ costItemId, cents, tenancyIds }))
+// Der Titel aus der Liste von Mietfuchs, nicht aus dem Stand; der Text nennt oft Namen und Beschreibungen
+export const noticesOf = ({ notices }: Stand) => notices.map((n) => ({ code: n.code, level: n.level, title: NOTICE_KINDS[n.code]?.title ?? null, text: n.text }))
 
 const settlement = action(getSettlement, async (input, caller, source) => {
   const stand = await standOf(input, caller, source)
@@ -180,11 +187,9 @@ const settlement = action(getSettlement, async (input, caller, source) => {
   return {
     ...stand.head, closedAt: stand.closedAt, deadline: stand.deadline, heatingSeparate: (s.separateHeating ?? []).length > 0, totalCostsCents: s.totalCostsCents,
     statements: s.statements.map((st) => sumOf(st, stand)),
-    landlord: { totalCents: s.landlord.totalCents, rows: s.landlord.rows.map((r) => ({ ...rowOf(r, named), parts: (r.landlordParts ?? []).map(({ reason, cents }) => ({ reason, cents })) })) },
-    undistributed: (s.undistributed ?? []).map(({ costItemId, cents, tenancyIds }) => ({ costItemId, cents, tenancyIds })),
+    landlord: landlordOf(stand, named), undistributed: undistributedOf(stand),
     withoutSettlement: (s.notSettled ?? []).map((n) => ({ tenancyId: n.tenancyId, tenantName: stand.tenant(n.tenancyId, n.tenantName), costModel: n.costModel })),
-    // Der Titel aus der Liste von Mietfuchs, nicht aus dem Stand; der Text nennt oft Namen und Beschreibungen
-    notices: stand.notices.map((n) => ({ code: n.code, level: n.level, title: NOTICE_KINDS[n.code]?.title ?? null, text: n.text })),
+    notices: noticesOf(stand),
   }
 })
 

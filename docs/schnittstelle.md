@@ -87,7 +87,23 @@ zusammen. Die Kennung eines Zählers bleibt beim Umbenennen und bei einem Zähle
 Marktlokation stehen nur mit dem Recht „Namen und Kontaktdaten“ da: Über solche Nummern finden Netzbetreiber und Versorger den
 Anschluss und damit den Mieter.
 
-<!-- Kosten und Heizkostenabrechnung: Tabelle hier -->
+**Kosten und Heizkostenabrechnung**
+
+| Adresse unter `/api/v1` | Inhalt |
+| --- | --- |
+| `/properties/{propertyId}/costs/{period}` | Kostenpositionen eines Zeitraums: Kostenart, Betrag, Umlageschlüssel, Arbeitskosten nach § 35a EStG, Beleg vorhanden |
+| `/properties/{propertyId}/cost-comparison/{period}` | Summen je Kostenart, daneben der Zeitraum davor |
+| `/properties/{propertyId}/heating-settlements/{period}` | getrennte Heizkostenabrechnungen je Mieter; mit `?tenancyId=…` die eines Mieters mit Rechenweg |
+
+`allocation` sagt nur, ob eine Kostenart umlagefähig ist: Bei `notAllocable` trägst du alles, bei `allocable` steht der Anteil
+der Mieter erst in der Abrechnung (Leerstand und selbst genutzte Wohnungen bleiben bei dir). Betrifft eine Position nur
+einzelne Einheiten, etwa eines von mehreren Gebäuden, nennt `unitIds` sie. Die Kosten sind der heutige Stand, auch wenn die
+Abrechnung schon abgeschlossen ist. Heizkosten mit eigener Heizperiode stehen in dem Zeitraum, in dem die Heizperiode endet.
+Beträge sind brutto. `null` heißt nicht erfasst, `0` heißt null Euro; bei `running: true` läuft der Zeitraum noch, bei
+`draft: true` ist die Heizkostenabrechnung vorläufig. Wer die Heizkosten mit einer Pauschale zahlt, steht unter
+`withoutSettlement`. Steht `notComparable` nicht auf `null`, sind die Zeiträume verschieden lang oder beginnen in verschiedenen Monaten: Rechne dann
+keine Veränderung aus. Den Rechnungssteller (`issuer`) und die Beschreibung gibt es nur mit dem Recht „Namen und Kontaktdaten“,
+die Belegdatei nie.
 
 <!-- Mietkonto und Kautionen: Tabelle hier -->
 
