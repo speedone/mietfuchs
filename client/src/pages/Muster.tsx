@@ -60,6 +60,11 @@ import CockpitTabs from '../components/CockpitTabs'
 import { upcomingRows } from '../upcomingView'
 import { RentIncreasePlanView } from '../components/RentIncreaseDrawer'
 import { PlanForm as InstallmentPlanForm, PlanList as InstallmentPlanList } from '../components/InstallmentDrawer'
+import { LoanItem } from '../components/LoansCard'
+import { LoanFields } from '../components/LoanDrawer'
+import { LoanYearsList } from '../components/LoanYearsDrawer'
+import { loanToForm, placeGroups, type LoanField, type LoanForm } from '../loanForm'
+import type { Loan } from '../../../shared/types.ts'
 import { installmentFormOf, suggestRates, targetCents, type InstallmentField, type InstallmentFormState } from '../installmentForm'
 import { dutyGroups } from '../dutyView'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
@@ -184,6 +189,8 @@ export default function Muster() {
   const [inputVat, setInputVat] = useState<InputVatForm>(() => inputVatFormOf({ inputVatCents: 9200, inputVatByRate: [{ rate: 7, included: false, netCents: 50000, vatCents: 3500 }, { rate: 19, included: false, netCents: 30000, vatCents: 5700 }], invoiceDate: '2026-03-01' }))
   // Ratenvereinbarung (#988): Formular einer bestehenden Vereinbarung über einen Mietrückstand, ohne Server.
   const installmentErrors = useFormError<InstallmentField>()
+  const loanErrors = useFormError<LoanField>()
+  const [loan, setLoan] = useState<LoanForm>(() => loanToForm(SAMPLE_LOAN))
   const [installment, setInstallment] = useState<InstallmentFormState>(() => installmentFormOf(SAMPLE_INSTALLMENT))
   const [restOff, setRestOff] = useState<ItemForm>({ ...EMPTY_ITEM_FORM, category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser' })
   const [restOn, setRestOn] = useState<ItemForm>({
@@ -481,6 +488,14 @@ export default function Muster() {
           }} />
       </Card>
 
+      {/* Darlehen (#1148): Karte, Jahreswerte und Aufteilung ohne Server */}
+      <Card title="Darlehen">
+        <LoanItem loan={SAMPLE_LOAN} others={['Haus B']} propertyId="a" today="2026-12-05" onEdit={() => undefined} onYears={() => undefined} />
+        <LoanYearsList loan={SAMPLE_LOAN} propertyId="a" propertyName="Haus A" onYear={() => undefined} onRepayment={() => undefined} onFile={() => undefined} onFileYear={() => undefined} onRemoveFile={() => undefined} />
+        <LoanFields form={loan} setForm={setLoan} errors={loanErrors} storedIban={null} propertyId="a" propertyName="Haus A"
+          places={placeGroups([{ id: 'a', name: 'Haus A' }, { id: 'b', name: 'Haus B' }], [{ id: 'b1', name: 'EG', propertyId: 'b' }], [])} />
+      </Card>
+
       <Card title="Umschalter und Leerzustand">
         <Switcher label="Wohnung" className="switcher-field width-s" value={unit} options={UNITS} onChange={setUnit} />
         {/* Der Umschalter des Objekts mit „+“, so breit wie in der Seitenleiste */}
@@ -494,6 +509,16 @@ export default function Muster() {
 }
 
 // Mietrückstand in drei Raten, die erste bezahlt, die zweite überfällig, mit Verfallklausel (#988).
+const SAMPLE_LOAN: Loan = {
+  id: 'darlehen', label: 'Kauf 2019', lender: 'Beispielbank', iban: null, amountCents: 30_000_000, paidOutOn: '2019-04-01', firstPaymentOn: '2019-05-31', endsOn: null, note: null,
+  splits: [
+    { validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: 16_000_000 }, { propertyId: 'b', unitId: 'b1', amountCents: 12_000_000 }] },
+    { validFrom: '2025-07-01', parts: [{ propertyId: 'a', unitId: null, amountCents: 16_000_000 }] },
+  ],
+  terms: [{ validFrom: null, rateMilli: null, paymentCents: null, repaymentKind: null, fixedUntil: '2030-06-30' }],
+  years: [{ year: 2025, interestCents: 480_000, principalCents: 900_000, balanceCents: 23_500_000 }, { year: 2024, interestCents: 500_000, principalCents: null, balanceCents: 24_600_000 }],
+  repayments: [{ id: 'r1', kind: 'extra', date: '2025-06-02', amountCents: 200_000, newLoanId: null }], files: [],
+}
 const SAMPLE_INSTALLMENT: InstallmentPlanView = {
   id: 'ip', tenancyId: 't1', subject: 'arrears', months: [{ month: '2026-03', cents: 60000 }, { month: '2026-04', cents: 60000 }],
   agreedOn: '2026-05-04', createdOn: '2026-05-04', totalCents: 120000, acceleration: true, note: 'Telefonisch besprochen, Ausdruck unterschrieben zurück am 12.05.',

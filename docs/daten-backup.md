@@ -4,7 +4,8 @@ Alles liegt in einem Datenordner (`mietfuchs.sqlite`, hochgeladene Belege in `up
 und Briefpapier für den Druck in `briefpapier/`, abgelegte Dokumente (Seite „Unterlagen“, Akte eines
 Mietverhältnisses) in `dokumente/`; Angaben zu den Belegen und gespeicherte
 KI-Auswertungen stehen in der Datenbank und kommen mit ins Backup, ebenso die gespeicherten
-Ansichten der Berichte).
+Ansichten der Berichte und die Darlehen mit Aufteilung, Jahreswerten und Zahlungen; ihre Auszüge und Verträge liegen als
+Belege in `uploads/`). Ein Backup enthält damit auch die IBAN der Darlehenskonten.
 Der Verlauf der Änderungen (Einstellungen, Reiter „Verlauf“) kommt nur mit, wenn du beim Backup „Verlauf der
 Änderungen mitsichern“ anhakst: Er enthält bis zu zwölf Monate lang auch gelöschte Angaben
 früherer Mieter.
@@ -521,7 +522,9 @@ abweichendem Vermieter (etwa einer Erbengemeinschaft) bekommt sie nicht. Die Ord
   Darlehen, Versicherung, Energieausweis und Ähnliches ab ihrem Datum bis „gültig bis“. Ein Vertrag ohne
   Mietverhältnis zählt nach seinem Datum.
 - `Bescheide/`, `Rechnungen/`, `Abrechnungen/`, `Verträge/`, `Fotos und Nachweise/`, `Weitere Dokumente/`: die
-  übrigen Dokumente mit Datum im Jahr nach ihrer Art.
+  übrigen Dokumente mit Datum im Jahr nach ihrer Art. Unter `Weitere Dokumente/` liegt auch der Jahresauszug der Bank,
+  den du an einem Darlehen des Objekts für dieses Jahr abgelegt hast; hängt er an einer Kostenposition des Jahres, liegt
+  er schon bei deren Belegen.
 - `Dokumente.csv`, eine Zeile je Dokument, auch für eine Notiz (sie hat keine Datei, die letzte Spalte bleibt leer):
 
 `Nummer;Art;Datum;Titel;Bezug;Dauerunterlage;Dateiname`

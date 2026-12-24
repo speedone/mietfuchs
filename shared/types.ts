@@ -3703,6 +3703,55 @@ export type UploadInfo = {
   folderId: string | null
   serial: number | null
 }
+// Ein Darlehen (#1148, Schritt 3), Regeln in shared/loans.ts, Anteile in shared/loanShares.ts. Es gehört keinem Objekt;
+// wohin es zählt, sagt die Aufteilung. Beträge in Cent, alles außer der Bezeichnung freiwillig, `null` heißt „keine Angabe“.
+export type LoanPart = {
+  propertyId: string
+  unitId: string | null
+  // Teil des ursprünglichen Darlehensbetrags; `null`: das ganze Darlehen (dann der einzige Teil)
+  amountCents: number | null
+}
+// `validFrom: null` nur bei der ersten Stufe: von Anfang an. Ohne Teile ist alles „privat oder nicht zugeordnet“.
+export type LoanSplit = { validFrom: string | null; parts: LoanPart[] }
+export type LoanTermKind = 'annuity' | 'linear' | 'bullet'
+export type LoanTerm = {
+  validFrom: string | null
+  // Sollzins im Jahr in Tausendstel Prozent (3,45 % = 3450)
+  rateMilli: number | null
+  // Die Rate aus Zins und Tilgung; bei `linear` die feste Tilgung ohne Zinsen
+  paymentCents: number | null
+  repaymentKind: LoanTermKind | null
+  fixedUntil: string | null
+}
+// Jahreswerte der Bank: Tilgung ohne Sondertilgung und Tilgungszuschuss, Restschuld am 31.12. Fehlend ist nicht null.
+export type LoanYear = { year: number; interestCents: number | null; principalCents: number | null; balanceCents: number | null }
+// Sondertilgung aus eigenem Geld, Tilgungszuschuss, Ablösung durch ein neues Darlehen. **Geld fließt nur bei `extra`**
+// (Bedeutung in shared/loans.ts).
+export type LoanRepaymentKind = 'extra' | 'grant' | 'payoff'
+// `newLoanId`: das neue Darlehen, nur bei einer Ablösung und auch dort freiwillig.
+export type LoanRepayment = { id: string; kind: LoanRepaymentKind; date: string; amountCents: number; newLoanId: string | null }
+// Ein Beleg aus `uploads/` am Darlehen: mit Jahr der Jahresauszug, ohne Jahr etwa der Vertrag. Derselbe Beleg darf an einer
+// Kostenposition oder einem weiteren Darlehen hängen (`inUse`, nur beim Lesen); dann bleibt er, wenn er hier entfernt wird.
+export type LoanFile = { file: string; year: number | null; originalName: string; inUse: boolean }
+export type Loan = {
+  id: string
+  label: string
+  lender: string | null
+  iban: string | null
+  amountCents: number | null
+  paidOutOn: string | null
+  // Tag der ersten vollen Rate, für Ratentag und Beginn der Raten in der Schätzung; Anteile und Jahreswerte lesen ihn nicht
+  firstPaymentOn: string | null
+  // Getilgt, abgelöst oder das vereinbarte Ende eines endfälligen Darlehens
+  endsOn: string | null
+  note: string | null
+  splits: LoanSplit[]
+  terms: LoanTerm[]
+  years: LoanYear[]
+  repayments: LoanRepayment[]
+  files: LoanFile[]
+}
+
 export type UploadKind = 'receipt' | 'meterPhoto'
 
 // Ein Dokument der Ablage (#802, #192, Entwurf docs/superpowers/specs/2026-12-04-wartung-design.md, Abschnitt 11),
@@ -3797,7 +3846,13 @@ export type UploadLinks = {
     id: string; propertyId: string | null; open: boolean; period?: PeriodKey | null; periods?: PeriodKey[]
     placement?: Pick<StoredAssessment, 'propertyId' | 'year' | 'requestedYear' | 'requestedPeriod' | 'invoiceDate' | 'serviceFrom' | 'serviceTo'> & Partial<Pick<StoredAssessment, 'serviceStart'>>
   } | null
+  // Liegt bei einem Darlehen (#1148): Dann steht der Beleg auch ohne Kostenposition nicht im Eingang.
+  atLoan?: boolean
+  // Die Darlehen dazu, mit dem Jahr des Auszugs (`null`: ein anderes Dokument): Der Auszug steht damit unter seinem Namen an
+  // der Zinsposition jedes beteiligten Objekts zur Wahl.
+  loanLinks?: UploadLoanLink[]
 }
+export type UploadLoanLink = { label: string; year: number | null; propertyIds: string[] }
 export type UploadEntry = UploadInfo & UploadLinks
 // `GET /api/uploads?fields=coverage` (#1079): je Beleg nur, was „Belege vollständig“ braucht (Übersicht aller Objekte).
 export type UploadCoverage = Pick<UploadEntry, 'file' | 'bookedItemIds'>
@@ -3830,6 +3885,8 @@ export type UnitDependents = {
   works: number
   // Schäden an der Wohnung (#801, PR 7); sie fallen mit der Wohnung weg, ihre Arbeiten bleiben ohne Verweis.
   damages: number
+  // Darlehen mit einem Anteil dieser Wohnung (#1148); der Anteil bleibt am Objekt.
+  loans: number
 }
 
 // Was die Oberfläche aus einer KI-Belegauswertung bekommt: das Ergebnis, nicht die rohe Antwort

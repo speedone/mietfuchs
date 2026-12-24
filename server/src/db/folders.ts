@@ -227,16 +227,17 @@ export async function placeDocument(db: Executor, id: string, body: Record<strin
   return after ?? null
 }
 
-// Die Objekte der Positionen eines Belegs (Kosten und gebuchte Zeilen).
+// Die Objekte eines Belegs: die seiner Positionen (Kosten und gebuchte Zeilen) und seiner Darlehen (#1148).
 async function propertiesOfUpload(db: Executor, file: string): Promise<Set<string>> {
   const rows = await db.all<[string]>(sql`SELECT c.property_id FROM cost_items c WHERE c.invoice_file = ${file}
-    UNION SELECT c.property_id FROM assessments a JOIN assessment_lines l ON l.assessment_id = a.id JOIN cost_items c ON c.id = l.cost_item_id WHERE a.file = ${file}`)
+    UNION SELECT c.property_id FROM assessments a JOIN assessment_lines l ON l.assessment_id = a.id JOIN cost_items c ON c.id = l.cost_item_id WHERE a.file = ${file}
+    UNION SELECT p.property_id FROM loan_files f JOIN loan_splits s ON s.loan_id = f.loan_id JOIN loan_parts p ON p.split_id = s.id WHERE f.file = ${file}`)
   return new Set(rows.map((r) => String(r[0])))
 }
 async function requireUploadProperty(db: Executor, file: string, propertyId: string | null): Promise<void> {
   const owners = await propertiesOfUpload(db, file)
   if (owners.size === 0) throw new FolderError(400, 'Ein Beleg ohne Position liegt im Eingang. Ordnen Sie ihn zuerst einer Position zu.')
-  if (propertyId === null || !owners.has(propertyId)) throw new FolderError(400, 'Ein Beleg liegt nur in einem Ordner des Objekts, zu dem seine Position gehört. Geändert wurde nichts.')
+  if (propertyId === null || !owners.has(propertyId)) throw new FolderError(400, 'Ein Beleg liegt nur in einem Ordner des Objekts, zu dem seine Position oder sein Darlehen gehört. Geändert wurde nichts.')
 }
 // Prüft den Ordner eines Belegs; `null` heißt zurück an den Platz seiner Position.
 export async function uploadFolderOf(db: Executor, file: string, raw: unknown): Promise<string | null> {

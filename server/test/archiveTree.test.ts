@@ -368,3 +368,20 @@ test('#651: Baum mit 13.000 Belegen und 2.300 Mietverhältnissen in deutlich unt
   for (const p of properties) must(tree, `property:${p.id}`)
   assert.ok(ms < 1500, `${Math.round(ms)} ms`)
 })
+
+test('Baum: Darlehen (#1148) mit Jahresauszug am ersten Objekt, Verweis am zweiten, einmal im ZIP', () => {
+  const base = {
+    properties: [property('p1', 'Haus A'), property('p2', 'Haus B'), property('p3', 'Haus C')],
+    uploads: [upload('auszug.pdf', { propertyId: 'p2', year: 2026, originalName: 'scan1.pdf' }), upload('vertrag.pdf'), upload('frei.pdf')],
+    costItems: [],
+  }
+  const loan = { id: 'l1', label: 'Kauf 2019', propertyIds: ['p1', 'p2'], files: [{ file: 'auszug.pdf', year: 2025 }, { file: 'vertrag.pdf', year: null }] }
+  const tree = buildArchiveTree(input({ ...base, loans: [loan] }), { today: TODAY })
+  const own = must(tree, 'loan:l1')
+  assert.deepEqual(own.entries.map((e) => [e.title, e.kind, e.costItemId]).sort(), [['Jahresauszug 2025 Kauf 2019', 'sonstiges', null], ['vertrag.pdf', 'sonstiges', null]])
+  assert.equal(own.entries.find((e) => e.id === 'auszug.pdf')?.date, '2025-12-31', 'zählt zum Jahr des Auszugs')
+  assert.ok(must(tree, 'loans:p1').children.includes(own))
+  assert.equal(must(tree, 'ref:p2:loan:l1').refOf, 'loan:l1')
+  assert.equal(findNode(tree, 'loans:p3'), null)
+  assert.equal(findNode(buildArchiveTree(input({ ...base, loans: [{ ...loan, files: [] }] }), { today: TODAY }), 'loans:p1'), null, 'ohne Beleg kein Ordner')
+})

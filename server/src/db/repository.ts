@@ -40,6 +40,7 @@ import { folderViolations, foldersOfProperty, moveFoldersWithUnit, unitDocuments
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
+import { countLoansOf, countLoansOfUnit, loanViolations, releaseLoanUnit } from './loans.ts'
 import { countDamagesByKind, countDamagesOfTenanciesElsewhere, countDamagesOfUnit, damageViolations, detachDamagesOfUnit } from './damages.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
@@ -3057,6 +3058,7 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   // #801, PR 7: Schäden der Wohnung können auf Geräte und Arbeiten des bisherigen Objekts zeigen; ebenso ein Schaden
   // anderswo, der ein Mietverhältnis der Wohnung als Verursacher nennt.
   if ((await countDamagesOfUnit(db, after.id)) > 0 || (await countDamagesOfTenanciesElsewhere(db, after.id)) > 0) haengt.push('Schäden oder Meldungen')
+  if ((await countLoansOfUnit(db, after.id)) > 0) haengt.push('Anteile an einem Darlehen')
   const ihreMietverhaeltnisse = await db.select({ id: tenancies.id, tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end })
     .from(tenancies).where(eq(tenancies.unitId, after.id))
   const tenancyIds = ihreMietverhaeltnisse.map((t) => t.id)
@@ -3390,6 +3392,7 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
   befunde.push(...(await workViolations(db)))
   // #801, PR 7: ein Schaden mit Wohnung, Gerät oder Mietverhältnis eines anderen Objekts, eine Arbeit an einem fremden.
   befunde.push(...(await damageViolations(db)))
+  befunde.push(...(await loanViolations(db)))
   // Heizung PR 5: eine Heizkorrektur auf die Anlage eines anderen Objekts.
   const anlagen = new Map((await db.select({ id: heatingPlants.id, propertyId: heatingPlants.propertyId }).from(heatingPlants)).map((p) => [p.id, p.propertyId]))
   const heiz = await db
@@ -3740,6 +3743,7 @@ export async function unitDependents(db: Executor, unitId: string, today: string
     reminders: await countRemindersOfUnit(db, unitId),
     works: await countWorksOfUnit(db, unitId),
     damages: await countDamagesOfUnit(db, unitId),
+    loans: await countLoansOfUnit(db, unitId),
   }
 }
 
@@ -3772,6 +3776,7 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     [await countWorksOf(db, id), 'erledigte Arbeit', 'erledigte Arbeiten'],
     [byKind.damages, 'Schaden', 'Schäden'],
     [byKind.requests, 'Meldung', 'Meldungen'],
+    [await countLoansOf(db, id), 'Darlehen', 'Darlehen'],
     // Integrationsdurchsicht 0.22: eigene Ordner mit Inhalt; leere gehen mit dem Objekt (`removeProperty`).
     [(await foldersOfProperty(db, id)).filled, 'Ordner mit Inhalt', 'Ordner mit Inhalt'],
   ] as const
@@ -4095,6 +4100,7 @@ const unitCollection: Collection<Unit> = {
     await detachDocumentsOfUnit(db, id)
     // #801, PR 7: Schäden fallen mit der Wohnung; Arbeiten anderswo und Dokumente verlieren nur den Verweis.
     await detachDamagesOfUnit(db, id)
+    await releaseLoanUnit(db, id)
     await db.delete(units).where(eq(units.id, id))
   },
 }

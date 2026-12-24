@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+// Karte „Darlehen“ (#1148, Schritt 3): anlegen ohne und mit Aufteilung, Jahreswert mit Auszug, Entfernen mit Rückfrage.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { Loan, Property } from '../../../shared/types.ts'
+import { PropertyProvider } from '../property'
+import { UIProvider } from './feedback'
+import LoansCard from './LoansCard'
+
+vi.setConfig({ testTimeout: 30000 })
+const house = (id: string, name: string): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null })
+const saved: Loan = {
+  id: 'l1', label: 'Kauf', lender: null, iban: null, amountCents: 10_000_000, paidOutOn: null, firstPaymentOn: null, endsOn: null, note: null,
+  splits: [{ validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: null }] }], terms: [], years: [], repayments: [],
+  files: [{ file: 'v.pdf', year: null, originalName: 'Vertrag.pdf', inUse: false }],
+}
+type Call = { method: string; url: string; body: unknown }
+let calls: Call[]
+let loans: Loan[]
+let conflict: unknown
+beforeEach(() => {
+  calls = []
+  loans = []
+  conflict = null
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const path = url.split('?')[0] ?? ''
+    if (method !== 'GET') calls.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
+    if (conflict && method === 'PUT') return new Response(JSON.stringify(conflict), { status: 409, headers: { 'content-type': 'application/json' } })
+    const year = /^\/api\/loans\/l1\/years\/(\d+)$/.exec(path)
+    const answer: unknown = path === '/api/properties' ? [house('a', 'Haus A'), house('b', 'Haus B')]
+      : path === '/api/units' ? (url.includes('property=b') ? [{ id: 'b1', propertyId: 'b', name: 'EG', areaM2: 50, participates: true }] : [])
+        : path === '/api/upload' ? { file: 'neu.pdf' }
+          : path === '/api/loans' && method === 'GET' ? loans
+            : year ? { ...saved, years: [{ year: Number(year[1]), interestCents: 0, principalCents: null, balanceCents: null }] }
+              : path.startsWith('/api/loans') ? saved : []
+    return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
+const show = () => render(<PropertyProvider><UIProvider><LoansCard today="2026-12-05" /></UIProvider></PropertyProvider>)
+
+test('ohne Darlehen steht nur ein Satz; anlegen braucht nur die Bezeichnung und gehört ganz zum Objekt', async () => {
+  show()
+  await screen.findByText(/Noch kein Darlehen eingetragen/)
+  fireEvent.click(screen.getByRole('button', { name: '+ Darlehen anlegen' }))
+  const drawer = await screen.findByRole('dialog')
+  expect(within(drawer).getByText('Das Darlehen gehört ganz zu „Haus A“.')).toBeTruthy()
+  expect(within(drawer).queryByText(/Grundschuld/)).toBeNull()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await within(drawer).findAllByText(/Geben Sie dem Darlehen eine Bezeichnung/)
+  expect(calls).toEqual([])
+  fireEvent.change(within(drawer).getByLabelText(/^Bezeichnung/), { target: { value: 'Kauf' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/loans?property=a', body: { label: 'Kauf', splits: saved.splits, terms: [] } })
+})
+
+test('„Auf mehrere aufteilen“: eine Wohnung im anderen Haus, der Rest steht da', async () => {
+  loans = [saved]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Auf mehrere aufteilen' }))
+  await within(drawer).findAllByRole('option', { name: 'Haus B: EG' })
+  fireEvent.change(within(drawer).getByLabelText('1. Teil €'), { target: { value: '60.000' } })
+  fireEvent.change(within(drawer).getByLabelText('2. Teil: Haus oder Wohnung'), { target: { value: 'b/b1' } })
+  fireEvent.change(within(drawer).getByLabelText('2. Teil €'), { target: { value: '50.000' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  expect((await within(drawer).findAllByText(/Die Teile ergeben zusammen 110\.000/)).length).toBeGreaterThan(0)
+  expect(calls).toEqual([])
+  fireEvent.change(within(drawer).getByLabelText('2. Teil €'), { target: { value: '30.000' } })
+  expect(within(drawer).queryByText(/Die Teile ergeben zusammen/)).toBeNull()
+  expect(within(drawer).getByText('Rest: 10.000,00 €, privat oder nicht zugeordnet.')).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toMatchObject({ method: 'PUT', url: '/api/loans/l1?property=a', body: { ifUnchanged: { id: 'l1' }, splits: [{ validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: 6_000_000 }, { propertyId: 'b', unitId: 'b1', amountCents: 3_000_000 }] }] } })
+})
+
+test('ein neues Jahr mit Auszug: erst die Werte, dann die Datei; leer bleibt leer', async () => {
+  loans = [saved]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Jahreswerte und Dokumente: Kauf/ }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '+ Jahr anlegen' }))
+  const drawer = await screen.findByRole('dialog')
+  expect((within(drawer).getByLabelText(/^Jahr$/) as HTMLInputElement).value).toBe('2025')
+  fireEvent.change(within(drawer).getByLabelText('Zinsen €'), { target: { value: '0' } })
+  fireEvent.change(within(drawer).getByLabelText('Jahresauszug der Bank'), { target: { files: [new File(['%PDF'], 'auszug.pdf', { type: 'application/pdf' })] } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(calls).toHaveLength(3))
+  expect(calls.map((c) => [c.method, c.url])).toEqual([['PUT', '/api/loans/l1/years/2025?property=a'], ['POST', '/api/upload'], ['POST', '/api/loans/l1/files?property=a']])
+  expect(calls[0]?.body).toEqual({ interestCents: 0, principalCents: null, balanceCents: null, ifUnchanged: { year: 2025, interestCents: null, principalCents: null, balanceCents: null } })
+  expect(calls[2]?.body).toEqual({ file: 'neu.pdf', year: 2025 })
+})
+
+test('alle Jahreswerte geleert: erst die Rückfrage, dann drei leere Werte; der Auszug bleibt', async () => {
+  const year = { year: 2025, interestCents: 600_000, principalCents: null, balanceCents: 100 }
+  loans = [{ ...saved, years: [year], files: [{ file: 'a.pdf', year: 2025, originalName: 'Auszug.pdf', inUse: false }] }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Jahreswerte und Dokumente: Kauf/ }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Bearbeiten.*2025/ }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText('Zinsen €'), { target: { value: '' } })
+  fireEvent.change(within(drawer).getByLabelText(/^Restschuld/), { target: { value: '' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await screen.findByText('Jahreswerte 2025 entfernen?')
+  expect(calls).toEqual([])
+  fireEvent.click(screen.getAllByRole('button', { name: 'Entfernen' }).at(-1) as HTMLElement)
+  await waitFor(() => expect(calls).toEqual([{ method: 'PUT', url: '/api/loans/l1/years/2025?property=a', body: { interestCents: null, principalCents: null, balanceCents: null, ifUnchanged: year } }]))
+})
+
+test('Aufstockung: das Fenster fragt nach dem Grund und öffnet danach ein vorbelegtes zweites Darlehen', async () => {
+  loans = [{ ...saved, years: [{ year: 2025, interestCents: 1, principalCents: null, balanceCents: null }] }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText(/^Darlehensbetrag/), { target: { value: '120.000' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await within(drawer).findAllByText(/Wählen Sie, ob er falsch eingetragen war/)
+  expect(calls).toEqual([])
+  fireEvent.click(within(drawer).getByLabelText('Das Darlehen wurde aufgestockt'))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern und zweites anlegen' }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toMatchObject({ method: 'PUT', body: { amountCents: 10_000_000 } })
+  await waitFor(() => expect((screen.getByLabelText(/^Bezeichnung/) as HTMLInputElement).value).toBe('Kauf (Aufstockung)'))
+  expect((screen.getByLabelText(/^Darlehensbetrag/) as HTMLInputElement).value).toMatch(/^20\.?000/)
+  // Der Mehrbetrag steht noch nirgends: Abbrechen fragt, auch ohne Eingabe
+  expect(screen.getByText(/Mehrbetrag der Aufstockung ist noch nicht gespeichert/)).toBeTruthy()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Abbrechen' }))
+  await screen.findByText('Änderungen verwerfen?')
+})
+
+test('in zwei Fenstern bearbeitet: genannt wird nur, was sich geändert hat, die Eingabe bleibt', async () => {
+  const { id: _id, years: _y, repayments: _r, files: _f, ...core } = saved
+  loans = [{ ...saved, repayments: [{ id: 'r', kind: 'extra', date: '2025-01-01', amountCents: 1, newLoanId: null }] }]
+  conflict = { error: 'Das Darlehen „Kauf“ wurde inzwischen geändert.', code: 'STALE_RECORD', stale: true, current: { ...core, lender: 'Erste Bank' } }
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText(/^Bank/), { target: { value: 'Zweite Bank' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await within(drawer).findByText(/Inzwischen geändert: Bank\. Ihre Eingabe/)
+  expect((within(drawer).getByLabelText(/^Bank/) as HTMLInputElement).value).toBe('Zweite Bank')
+})
+
+test('aus der Suche öffnet sich das Fenster des Darlehens', async () => {
+  loans = [saved]
+  render(<PropertyProvider><UIProvider><LoansCard today="2026-12-05" focus={{ kind: 'loan', id: 'l1' }} onFocusDone={() => undefined} /></UIProvider></PropertyProvider>)
+  await within(await screen.findByRole('dialog')).findByRole('button', { name: '+ Jahr anlegen' })
+})
+
+test('ein Dokument entfernen fragt vorher und nennt den Papierkorb', async () => {
+  loans = [saved]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Jahreswerte und Dokumente: Kauf/ }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Vom Darlehen entfernen …: Vertrag.pdf/ }))
+  await screen.findByText(/kommt in den Papierkorb/)
+  expect(calls).toEqual([])
+  fireEvent.click(screen.getAllByRole('button', { name: 'Entfernen' }).at(-1) as HTMLElement)
+  await waitFor(() => expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', '/api/loans/l1/files/v.pdf?property=a']]))
+})

@@ -27,12 +27,19 @@ export function allHits(tree: readonly ArchiveNode[]): Hit[] {
 // Wie `allHits`, dazu die Mieternummern auf dem Weg (#902): Sie stehen nicht im Pfad, die Suche findet sie trotzdem.
 function hitsWithNumbers(tree: readonly ArchiveNode[]): { hit: Hit; numbers: string[] }[] {
   const out: { hit: Hit; numbers: string[] }[] = []
+  // Ein Beleg an zwei Darlehen (#1148) steht in beiden Ordnern und zählt hier einmal.
+  const seen = new Set<string>()
   const walk = (n: ArchiveNode, path: string[], numbers: string[], above: string | null): void => {
     if (n.refOf !== null) return
     const propertyId = n.kind === 'property' ? n.anchor.propertyId : above
     const here = [...path, n.label]
     const nums = n.tenantNumber ? [...numbers, n.tenantNumber] : numbers
-    for (const entry of n.entries) out.push({ hit: { entry, path: here, nodeId: n.id, propertyId }, numbers: nums })
+    for (const entry of n.entries) {
+      const key = archiveRowKey(entry)
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ hit: { entry, path: here, nodeId: n.id, propertyId }, numbers: nums })
+    }
     n.children.forEach((c) => walk(c, here, nums, propertyId))
   }
   tree.forEach((n) => walk(n, [], [], null))
@@ -318,7 +325,7 @@ export function moveTargets(tree: readonly ArchiveNode[], entry: ArchiveEntry, p
     n.children.forEach((c) => walk(c, [...path, n.label]))
   }
   tree.forEach((n) => walk(n, []))
-  if (entry.source === 'upload' && current?.custom) out.unshift({ id: '', label: 'Zurück an den Platz der Kostenposition', node: null })
+  if (entry.source === 'upload' && current?.custom) out.unshift({ id: '', label: entry.costItemId === null ? 'Zurück zum Darlehen' : 'Zurück an den Platz der Kostenposition', node: null })
   return out
 }
 
@@ -378,7 +385,7 @@ export function readUnterlagenState(): UnterlagenState {
 export function documentNodeOf(nodes: readonly ArchiveNode[], documentId: string): string | null {
   for (const n of nodes) {
     if (n.refOf !== null) continue
-    if (n.entries.some((e) => e.source === 'document' && e.id === documentId)) return n.id
+    if (n.entries.some((e) => e.id === documentId)) return n.id
     const below = documentNodeOf(n.children, documentId)
     if (below !== null) return below
   }
@@ -402,8 +409,8 @@ export function writeUnterlagenState(state: UnterlagenState): void {
 
 // Belege, die im Eingang auf eine Position warten (#802, Entwurf 8): ohne Position, nicht gebucht, kein Zählerfoto. Dieselbe
 // Regel wie `inboxOf` in receipts.ts, nur über alle Objekte und Jahre; die Seite Unterlagen zeigt sie nicht, sie nennt die Zahl.
-export function inboxWaiting(input: Pick<ArchiveInput, 'uploads' | 'costItems' | 'uploadLinks'>): number {
-  const linked = new Set(input.costItems.flatMap((c) => (c.invoiceFile ? [c.invoiceFile] : [])))
+export function inboxWaiting(input: Pick<ArchiveInput, 'uploads' | 'costItems' | 'uploadLinks' | 'loans'>): number {
+  const linked = new Set([...input.costItems.flatMap((c) => (c.invoiceFile ? [c.invoiceFile] : [])), ...(input.loans ?? []).flatMap((l) => l.files.map((f) => f.file))])
   // Gebucht zählt nur eine Position, die es gibt (wie `receiptCards`).
   const items = new Set(input.costItems.map((c) => c.id))
   const booked = (file: string): boolean => (input.uploadLinks[file] ?? []).some((id) => items.has(id))

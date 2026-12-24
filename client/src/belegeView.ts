@@ -2,7 +2,7 @@
 // Kostenart“ der Unterlagen), getrennt von der Darstellung (pages/Belege.tsx, pages/BelegeEingang.tsx,
 // pages/BelegeOrdner.tsx). Geprüft in belegeView.test.ts. Eine gemerkte Ansicht gibt es seither nicht mehr.
 import type { QueueEntry } from './evaluationQueue'
-import { isReceipt, type FolderFilter, type ReceiptCard } from './receipts'
+import { isUnassigned, type FolderFilter, type ReceiptCard } from './receipts'
 import type { AiStatus, AssessmentSource, BillingPeriod, PeriodKey, PeriodRules, UploadInfo } from './types'
 import { isCalendarRules, periodContaining, periodStartingIn, startYearOf } from '../../shared/period.ts'
 import { inboxPeriodKey, knownPeriodKey, type PeriodUpload } from './inboxPeriod'
@@ -81,7 +81,7 @@ export function elsewhereGroups(cards: readonly ReceiptCard[], filter: FolderFil
   rulesOf?: (propertyId: string) => PeriodRules | null): ElsewhereGroup[] {
   const groups: ElsewhereGroup[] = []
   for (const c of cards) {
-    if (c.items.length > 0 || !isReceipt(c)) continue
+    if (!isUnassigned(c)) continue
     if (c.upload.assessment?.open && shown.has(c.upload.assessment.id)) continue
     const { propertyId, year } = c.upload
     const otherProperty = filter.propertyId !== 'all' && propertyId !== null && propertyId !== filter.propertyId

@@ -108,7 +108,7 @@ import type {
   StoredAssessment,
   UploadKind,
   StockUnit,
-  SmallRepairYearBasis,
+  SmallRepairYearBasis, LoanRepaymentKind, LoanTermKind,
 } from '../../../shared/types.ts'
 
 // Die Werte der Aufzählungstypen stehen hier noch einmal, weil `shared/types.ts` bewusst keinen
@@ -3803,6 +3803,164 @@ export const damages = sqliteTable(
     check('damages_title_valid', sql.raw(`length(trim("title")) BETWEEN 1 AND 120`)),
     check('damages_reported_by_valid', sql.raw(`"reported_by" IS NULL OR length(trim("reported_by")) BETWEEN 1 AND 120`)),
     check('damages_description_valid', sql.raw(`"description" IS NULL OR length("description") <= 2000`)),
+  ],
+)
+
+// ---------- Darlehen (#1148, Schritt 3, Schritt 0178) ----------
+//
+// Regeln in db/loans.ts und shared/loans.ts. **Ein Darlehen gehört keinem Objekt**, deshalb steht an `loans` keines; wohin
+// es zählt, sagen `loan_splits` (Stufe „gültig ab“) und `loan_parts`. Der Rest zum Darlehensbetrag ist „privat oder nicht
+// zugeordnet“ und wird gerechnet, nie gespeichert. Überall heißt NULL „keine Angabe“, nie null Euro.
+
+export const LOAN_TERM_KIND_VALUES = exactly<LoanTermKind>()(['annuity', 'linear', 'bullet'] as const)
+export const LOAN_REPAYMENT_KIND_VALUES = exactly<LoanRepaymentKind>()(['extra', 'grant', 'payoff'] as const)
+const loanRef = () => text('loan_id').notNull().references(() => loans.id, { onDelete: 'cascade' })
+const wholeCents = (name: string, column: string, condition: string) =>
+  check(name, sql.raw(`"${column}" IS NULL OR (typeof("${column}") = 'integer' AND "${column}" ${condition} AND "${column}" <= 100000000000)`))
+
+export const loans = sqliteTable(
+  'loans',
+  {
+    id: text('id').primaryKey().notNull(),
+    label: text('label').notNull(),
+    lender: text('lender'),
+    iban: text('iban'),
+    // Der ursprüngliche Darlehensbetrag; nötig, sobald aufgeteilt ist (db/loans.ts)
+    amountCents: integer('amount_cents'),
+    paidOutOn: text('paid_out_on'),
+    // Tag der ersten vollen Rate, nur für die Schätzung
+    firstPaymentOn: text('first_payment_on'),
+    endsOn: text('ends_on'),
+    note: text('note'),
+  },
+  () => [
+    check('loans_label_valid', sql.raw(`length(trim("label")) BETWEEN 1 AND 120`)),
+    check('loans_lender_valid', sql.raw(`"lender" IS NULL OR length(trim("lender")) BETWEEN 1 AND 120`)),
+    wholeCents('loans_amount_valid', 'amount_cents', '> 0'),
+    isoDate('loans_paid_out_on_valid', 'paid_out_on'),
+    isoDate('loans_first_payment_on_valid', 'first_payment_on'),
+    check('loans_first_payment_order_valid', sql.raw(`"paid_out_on" IS NULL OR "first_payment_on" IS NULL OR "first_payment_on" >= "paid_out_on"`)),
+    isoDate('loans_ends_on_valid', 'ends_on'),
+    check('loans_term_valid', sql.raw(`"paid_out_on" IS NULL OR "ends_on" IS NULL OR "ends_on" >= "paid_out_on"`)),
+    check('loans_note_valid', sql.raw(`"note" IS NULL OR length("note") <= 2000`)),
+  ],
+)
+
+// Eine Stufe der Aufteilung; `valid_from` NULL ist die erste, von Anfang an. Ohne Teile ist alles privat (nach Verkauf).
+export const loanSplits = sqliteTable(
+  'loan_splits',
+  {
+    id: text('id').primaryKey().notNull(),
+    loanId: loanRef(),
+    validFrom: text('valid_from'),
+  },
+  (t) => [
+    uniqueIndex('loan_splits_loan_from_idx').on(t.loanId, t.validFrom),
+    isoDate('loan_splits_valid_from_valid', 'valid_from'),
+  ],
+)
+
+// Ein Teil einer Stufe, in Euro des ursprünglichen Betrags; `amount_cents` NULL heißt das ganze Darlehen (dann der einzige
+// Teil). Das Objekt sperrt (gezählt in `propertyContents`). Die Wohnung sperrt ebenso: Beim Löschen legt `releaseLoanUnit`
+// ihren Teil vorher auf das Objekt; mit SET NULL stünden dort zwei Teile desselben Objekts.
+export const loanParts = sqliteTable(
+  'loan_parts',
+  {
+    id: text('id').primaryKey().notNull(),
+    splitId: text('split_id').notNull().references(() => loanSplits.id, { onDelete: 'cascade' }),
+    propertyId: propertyRef(),
+    unitId: text('unit_id').references(() => units.id, { onDelete: 'restrict' }),
+    amountCents: integer('amount_cents'),
+  },
+  (t) => [
+    index('loan_parts_split_idx').on(t.splitId),
+    index('loan_parts_property_idx').on(t.propertyId),
+    index('loan_parts_unit_idx').on(t.unitId),
+    wholeCents('loan_parts_amount_valid', 'amount_cents', '> 0'),
+  ],
+)
+
+// Konditionen als Stufen „gültig ab“ (NULL: von Anfang an), alles freiwillig. Schritt 3 fragt nur `fixed_until`; Sollzins
+// (Tausendstel Prozent), Monatsrate und Art der Tilgung liest erst die Schätzung.
+export const loanTerms = sqliteTable(
+  'loan_terms',
+  {
+    id: text('id').primaryKey().notNull(),
+    loanId: loanRef(),
+    validFrom: text('valid_from'),
+    rateMilli: integer('rate_milli'),
+    // Bei `linear` die feste Tilgung ohne Zinsen, sonst Zins und Tilgung zusammen
+    paymentCents: integer('payment_cents'),
+    repaymentKind: text('repayment_kind', { enum: LOAN_TERM_KIND_VALUES }),
+    fixedUntil: text('fixed_until'),
+  },
+  (t) => [
+    uniqueIndex('loan_terms_loan_from_idx').on(t.loanId, t.validFrom),
+    isoDate('loan_terms_valid_from_valid', 'valid_from'),
+    check('loan_terms_rate_valid', sql.raw(`"rate_milli" IS NULL OR (typeof("rate_milli") = 'integer' AND "rate_milli" BETWEEN 0 AND 100000)`)),
+    wholeCents('loan_terms_payment_valid', 'payment_cents', '>= 0'),
+    oneOf('loan_terms_repayment_kind_known', 'repayment_kind', LOAN_TERM_KIND_VALUES),
+    isoDate('loan_terms_fixed_until_valid', 'fixed_until'),
+  ],
+)
+
+// Die Werte aus dem Jahresauszug der Bank: `principal_cents` ohne Sondertilgung und Zuschuss, `balance_cents` am 31.12.
+export const loanYears = sqliteTable(
+  'loan_years',
+  {
+    loanId: loanRef(),
+    year: integer('year').notNull(),
+    interestCents: integer('interest_cents'),
+    principalCents: integer('principal_cents'),
+    balanceCents: integer('balance_cents'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.loanId, t.year] }),
+    check('loan_years_year_valid', sql.raw(`typeof("year") = 'integer' AND "year" BETWEEN 1950 AND 2200`)),
+    wholeCents('loan_years_interest_valid', 'interest_cents', '>= 0'),
+    wholeCents('loan_years_principal_valid', 'principal_cents', '>= 0'),
+    wholeCents('loan_years_balance_valid', 'balance_cents', '>= 0'),
+    check('loan_years_values_complete', sql.raw(`"interest_cents" IS NOT NULL OR "principal_cents" IS NOT NULL OR "balance_cents" IS NOT NULL`)),
+  ],
+)
+
+// Sondertilgungen, Tilgungszuschüsse und Ablösungen, einzeln mit Tag. Geld fließt nur bei einer Sondertilgung
+// (shared/loans.ts). `new_loan_id` nennt bei einer Ablösung freiwillig das neue Darlehen; mit ihm fällt nur der Verweis weg.
+export const loanRepayments = sqliteTable(
+  'loan_repayments',
+  {
+    id: text('id').primaryKey().notNull(),
+    loanId: loanRef(),
+    kind: text('kind', { enum: LOAN_REPAYMENT_KIND_VALUES }).notNull(),
+    date: text('date').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    newLoanId: text('new_loan_id').references(() => loans.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    index('loan_repayments_loan_idx').on(t.loanId),
+    index('loan_repayments_new_loan_idx').on(t.newLoanId),
+    check('loan_repayments_new_loan_valid', sql.raw(`"new_loan_id" IS NULL OR ("kind" = 'payoff' AND "new_loan_id" <> "loan_id")`)),
+    oneOf('loan_repayments_kind_known', 'kind', LOAN_REPAYMENT_KIND_VALUES),
+    dayCheck('loan_repayments_date_valid', 'date'),
+    wholeCents('loan_repayments_amount_valid', 'amount_cents', '> 0'),
+  ],
+)
+
+// Belege aus `uploads/` am Darlehen: mit Jahr der Jahresauszug, ohne Jahr etwa der Vertrag. Ein Beleg und kein Dokument,
+// damit dieselbe Datei ohne zweites Hochladen auch an der Zinsposition hängen kann. Ohne Fremdschlüssel auf `uploads` wie
+// `cost_items.invoice_file`: Einem alten Beleg darf die Zeile fehlen.
+export const loanFiles = sqliteTable(
+  'loan_files',
+  {
+    loanId: loanRef(),
+    file: text('file').notNull(),
+    year: integer('year'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.loanId, t.file] }),
+    index('loan_files_file_idx').on(t.file),
+    check('loan_files_file_valid', sql.raw(`length("file") > 0`)),
+    check('loan_files_year_valid', sql.raw(`"year" IS NULL OR (typeof("year") = 'integer' AND "year" BETWEEN 1950 AND 2200)`)),
   ],
 )
 

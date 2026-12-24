@@ -89,7 +89,7 @@ export function deleteResultText(r: DeleteResult, nameOf: (file: string) => stri
     ? 'Beleg gelöscht. Der Verlauf holt ihn aus dem Papierkorb zurück.'
     : `${n} Belege gelöscht. Der Verlauf holt sie aus dem Papierkorb zurück.`)
   if (r.inUse.length > 0) {
-    parts.push(`Nicht gelöscht, weil ${plural(r.inUse.length, 'er an einer Kostenposition hängt', 'sie an einer Kostenposition hängen')}: ${r.inUse.map(nameOf).join(', ')}.`)
+    parts.push(`Nicht gelöscht, weil ${plural(r.inUse.length, 'er an einer Kostenposition oder einem Darlehen hängt', 'sie an einer Kostenposition oder einem Darlehen hängen')}: ${r.inUse.map(nameOf).join(', ')}.`)
   }
   if (r.missing.length > 0) parts.push(`Nicht mehr vorhanden: ${r.missing.map(nameOf).join(', ')}.`)
   return parts.join(' ')
