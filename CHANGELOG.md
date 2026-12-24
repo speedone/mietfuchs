@@ -133,6 +133,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und den Mietern, denen sie noch fehlt; der Klick führt zu dieser Abrechnung. Sie steht auch in der Übersicht aller
   Objekte, in der Kalenderdatei und im Kalender-Abo
   ([#1233](https://github.com/speedone/mietfuchs/issues/1233)).
+- Sind die kalten Betriebskosten pauschal und rechnen Sie nur die Heizung getrennt ab, erinnert Mietfuchs nicht mehr an
+  eine Betriebskostenabrechnung, die niemand bekommt, auch nicht beim Archivieren und in der Aufstellung zur Kaution
+  ([#1239](https://github.com/speedone/mietfuchs/issues/1239)).
 
 ## [0.28.0] – 2026-12-23
 

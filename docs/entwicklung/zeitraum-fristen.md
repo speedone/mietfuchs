@@ -276,16 +276,19 @@ von der Route (NKA_TEST_TODAY wirkt).
 
 - **Je Objekt** (Objektauswahl der Seitenleiste), nicht über alle; Fenster `UPCOMING_HORIZON_DAYS` (90) ab heute.
 - **Abrechnungsfrist**: `settlementDeadline` wie in der Abrechnung, ohne § 193 (früher ist sicher), je beendetem Zeitraum
-  mit einem Mietverhältnis, das eine Abrechnung bekommen kann (`mayGetSettlementIn` in shared/heatingModel.ts, dieselbe Regel
+  mit einem Mietverhältnis, das eine Abrechnung bekommen kann (`getsObjectSettlement` in server/src/settlementRecipients.ts, dieselbe Regel
   wie in `depositStatements`: `getsSettlement` nach den Modellen, im Restfall Pauschale/Inklusivmiete plus „Mieter heizt
   selbst“ nur mit Heizposition oder Vorauszahlung im Zeitraum, #756), solange nicht abgeschlossen **und** mit
   Versanddatum; `closed` kennzeichnet „abgeschlossen ohne Versanddatum“. Abgelaufen nur mit Kosten oder Abschluss im
-  Zeitraum und Ende höchstens 36 Monate zurück. Fehlt der Versand nur einzelnen Mietern (#699), nennt `missing` sie. Getrennte Heizkostenabrechnungen (Weg d) nicht; die nennt die Checkliste.
+  Zeitraum und Ende höchstens 36 Monate zurück. Fehlt der Versand nur einzelnen Mietern (#699), nennt `missing` sie. Getrennte
+  Heizkostenabrechnungen (Weg d) ebenso, je Anlage und Heizperiode (`unsentHeatingSettlements`, #1233). Nach dem Abschluss zählen
+  die Mieter des eingefrorenen Stands (#1239).
 - **Kaution und Fristen fragen dieselbe Regel wie die Berechnung** (#756): `getsSettlement` (shared/heatingModel.ts) ist die
   Frage „kann das Mietverhältnis eine Abrechnung bekommen“, `allocationModel` macht aus „Mieter heizt selbst“ eine
   Abrechnung. Die Berechnung lässt eine leere Abrechnung entfallen (`notSettled`); deshalb verlangt `mayGetSettlementIn` im
-  Restfall einen Anlass je Zeitraum (`hasHeatingCost`, Vorauszahlung über 0), nie enger als die Berechnung. Die Aufstellung
-  zur Kaution (`depositStatements`) und `upcomingDeadlines` benutzen sie; die Matrix steht in calc-mietmodell.test.ts.
+  Restfall einen Anlass je Zeitraum (`hasHeatingCost`, Vorauszahlung über 0), nie enger als die Berechnung. Wird nur die
+  Heizung abgerechnet und das getrennt, gilt dasselbe (`getsObjectSettlement`, #1239). Die Aufstellung
+  zur Kaution (`depositStatements`) und `upcomingDeadlines` benutzen es; die Matrix steht in calc-mietmodell.test.ts.
 - **Einwendungsfrist** (`objectionDeadline` in shared/period.ts): `bgb.objection-months` (§ 556 Abs. 3 Satz 5,
   `checked`) ab dem Versanddatum, Ende am Monatsletzten (`practice.objection-end-of-month`, so LG Frankfurt (Oder) 16 S 47/12, strittig,
   das spätere der beiden Lesarten), ohne § 193; nur solange sie läuft und im Fenster endet. Die Oberfläche sagt „bis etwa“ und dass sich

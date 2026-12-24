@@ -19,7 +19,8 @@ import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEnt
 import { plantRules, servesUnit, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { handOverProblem } from '../../../shared/archive.ts'
 import { depositDelta, depositProblem } from '../../../shared/deposit.ts'
-import { hasHeatingCost, itemReaches, mayGetSettlementIn, settlesHeating } from '../../../shared/heatingModel.ts'
+import { itemReaches, settlesHeating } from '../../../shared/heatingModel.ts'
+import { getsObjectSettlement } from '../settlementRecipients.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -307,25 +308,28 @@ export async function depositStatements(db: Executor, propertyId: string, today:
   const noHeat = new Set((await db.select({ unitId: unitNoConnection.unitId }).from(unitNoConnection).where(eq(unitNoConnection.meterType, 'waerme'))).map((r) => r.unitId))
   const rows = await db.select({ id: tenancies.id, start: tenancies.start, end: tenancies.end, costModel: tenancies.costModel, heatingModel: tenancies.heatingModel, unitId: units.id, parentUnitId: units.parentUnitId }).from(tenancies)
     .innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(units.propertyId, propertyId))
-  // Die Vorauszahlungen und die Heizpositionen des Objekts, für den Restfall „Mieter heizt selbst“ (`mayGetSettlementIn`, #756)
+  // Die Vorauszahlungen und die Heizpositionen des Objekts, für den Restfall „Mieter heizt selbst“ und die getrennt
+  // abgerechnete Heizung (`getsObjectSettlement`, #756, #1239)
   const full = new Map((await readTenancies(db)).map((t) => [t.id, t]))
   const items = (await readCostItems(db)).filter((c) => c.propertyId === propertyId)
   return rows.map((t) => {
     // Bekommt der Mieter gar keine Abrechnung (Pauschale oder Inklusivmiete für Kaltes und Heizung), steht nichts aus
     // (Abschlussdurchsicht W1). Die Regel ist die der Berechnung (`getsSettlement`, #756): „Mieter heizt selbst“ zählt
-    // als Abrechnung, im Restfall (Kaltes nicht abgerechnet) nur mit Anlass im Zeitraum (`mayGetSettlementIn`). Die getrennte
+    // als Abrechnung, im Restfall (Kaltes nicht abgerechnet) nur mit Anlass im Zeitraum (`getsObjectSettlement`). Die getrennte
     // Heizkostenabrechnung je Anlage (unten) folgt `settlesHeating`. #761: Trägt ein Selbstversorger fälschlich eine Position
     // der Anlage (`co2.self-supply-mixed`, Fehler der Berechnung), rechnet die Berechnung ihn dort mit; dann steht diese
     // Heizkostenabrechnung auch für ihn aus (`itemReaches`, bewusst weit wie `hasHeatingCost`).
     const heatingSettles = settlesHeating(t.heatingModel)
     const selfSupplied = t.heatingModel === 'selfSupply'
     const to = t.end ?? today
+    const unit = { id: t.unitId, parentUnitId: t.parentUnitId, ...(noHeat.has(t.unitId) ? { noConnection: ['waerme' as const] } : {}) }
     let last: DepositStatementInfo['last'] = null
     const pending: string[] = []
     for (const p of periodsBetween(rules, t.start, to)) {
       const frozen = closed.find((c) => c.period === p.key)
       if (!frozen) {
-        if (mayGetSettlementIn(full.get(t.id) ?? t, p, hasHeatingCost(items, p)) && settlementDeadline(p) >= today) pending.push(periodLabel(p))
+        const whole = full.get(t.id)
+        if (whole && getsObjectSettlement(whole, unit, p, { rules, plants, costItems: items }) && settlementDeadline(p) >= today) pending.push(periodLabel(p))
         continue
       }
       const balance = balanceOf(frozen.settlement, t.id)
@@ -333,7 +337,6 @@ export async function depositStatements(db: Executor, propertyId: string, today:
     }
     let lastHeating: DepositStatementInfo['lastHeating'] = null
     let lastHeatingTo = ''
-    const unit = { id: t.unitId, parentUnitId: t.parentUnitId, ...(noHeat.has(t.unitId) ? { noConnection: ['waerme' as const] } : {}) }
     for (const plant of plants) {
       if (!servesUnit(plant, unit)) continue
       for (const h of periodsBetween(plantRules(plant, rules), t.start, to)) {
