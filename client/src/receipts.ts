@@ -13,13 +13,14 @@
 // Der Ordner gliedert nach Kalenderjahren, denn Belege tragen Kalenderjahre (#208, Entwurf 5.2:
 // `uploads.year` bleibt); das Jahr einer Position ist das Jahr, in dem ihr Zeitraum beginnt. Für das Objekt der
 // Seitenleiste gilt bei einem anderen Rhythmus der gewählte Zeitraum (`FolderFilter.period`, #346 Schritt 12).
-import type { CostItem, PeriodKey, PeriodRules, UploadInfo, UploadLinks } from './types'
+import type { CostItem, PeriodKey, PeriodRules, UploadInfo, UploadLinks, UploadLoanLink } from './types'
 import { CATEGORIES, matchCategory } from './types'
 import { fmtEuro, parseEuro } from './api'
 import { amountProblem } from './costForm'
 import { invoiceOf, sameCostCandidates } from '../../shared/duplicates.ts'
 import { andList, countOf } from '../../shared/wording.ts'
-import { isCalendarRules, periodLabel, periodsBetween, startYearOf } from '../../shared/period.ts'
+import { CALENDAR_RULES, isCalendarRules, periodLabel, periodOfKey, periodsBetween, startYearOf } from '../../shared/period.ts'
+import { loanFileTitle } from '../../shared/archiveTree.ts'
 import { attachPeriods, inboxPeriodKey } from './inboxPeriod'
 import { baseDescription, isInvoicePart } from '../../shared/splitPart.ts'
 import { foldSearch, matchesWords, searchWords } from '../../shared/search.ts'
@@ -76,6 +77,9 @@ export type Folder = {
 // Der Anzeigename eines Belegs: der Originalname, wie er beim Hochladen hieß.
 // Zählerfotos aus dem Eingang liegen in derselben Ablage, belegen aber keine Kosten.
 export const isReceipt = (c: ReceiptCard): boolean => c.upload.kind !== 'meterPhoto'
+
+// Wartet auf eine Zuordnung: an keiner Position und an keinem Darlehen (#1148).
+export const isUnassigned = (c: ReceiptCard): boolean => c.items.length === 0 && isReceipt(c) && c.upload.atLoan !== true
 
 export const receiptName = (u: Pick<UploadInfo, 'originalName' | 'file'>): string => u.originalName || u.file
 
@@ -186,7 +190,7 @@ export function buildFolder(uploads: ReceiptUpload[], items: CostItem[], filter:
   const sorted = [...groups.values()]
     .filter((g) => !query.trim() || g.cards.length > 0 || g.missing.length > 0)
     .sort((a, b) => b.year - a.year || categoryRank(a.category) - categoryRank(b.category) || a.category.localeCompare(b.category, 'de'))
-  const unlinked = cards.filter((c) => c.items.length === 0 && isReceipt(c) && matchesQuery(c, query))
+  const unlinked = cards.filter((c) => isUnassigned(c) && matchesQuery(c, query))
   return { groups: sorted, unlinked }
 }
 
@@ -395,19 +399,45 @@ const fitsInbox = (u: ReceiptUpload, f: FolderFilter): boolean => {
 // Die Belege des Posteingangs für die Auswahl, und wie viele anderen Objekten oder Jahren
 // zugedacht sind. Ein Beleg ohne Zuordnung steht überall, denn er wartet auf genau die.
 export function inboxOf(cards: ReceiptCard[], filter: FolderFilter): { here: ReceiptCard[]; elsewhere: number } {
-  const unlinked = cards.filter((c) => c.items.length === 0 && isReceipt(c))
+  const unlinked = cards.filter(isUnassigned)
   const here = unlinked.filter((c) => fitsInbox(c.upload, filter))
   return { here, elsewhere: unlinked.length - here.length }
 }
 
-// Welche Belege des Posteingangs für eine Position in Frage kommen. `rules`: die Regeln des Objekts der Position; bei
+// Was ein Beleg an den Darlehen eines Objekts ist (#1148): ein Jahresauszug oder, ohne Jahr, ein anderes Dokument.
+export const loanStatements = (u: ReceiptUpload, propertyId: string): UploadLoanLink[] => (u.loanLinks ?? []).filter((l) => l.propertyIds.includes(propertyId))
+// „Jahresauszug 2025 Kauf 2019“, wie in den Unterlagen; ein anderes Dokument mit seinem Dateinamen und dem Darlehen
+export const statementName = (u: ReceiptUpload, l: UploadLoanLink): string => (l.year === null ? `${receiptName(u)} (${l.label})` : loanFileTitle(l.label, l.year, ''))
+
+// Ein Jahresauszug passt zur Position, wenn sein Jahr in ihren Zeitraum reicht, gleich welchem Objekt der Beleg zugedacht ist
+// und ob er schon an einer anderen Position hängt. Ein Dokument ohne Jahr (die Abrechnung der Vorfälligkeitsentschädigung)
+// steht an jeder Position zur Wahl. Ohne `loanLinks` (älterer Server) zählt das Jahr des Belegs.
+function statementFits(card: ReceiptCard, c: CostItem, rules: PeriodRules | undefined): boolean {
+  if (card.upload.atLoan !== true) return false
+  const years = card.upload.loanLinks === undefined ? [card.upload.year] : loanStatements(card.upload, c.propertyId).map((l) => l.year)
+  const p = periodOfKey(rules ?? CALENDAR_RULES, c.period)
+  const [first, last] = p ? [Number(p.from.slice(0, 4)), Number(p.to.slice(0, 4))] : [startYearOf(c.period), startYearOf(c.period)]
+  return years.some((y) => (y === null || (y >= first && y <= last)))
+}
+
+// Die Auswahl an einer Position ohne Beleg, getrennt nach Herkunft: Ein Jahresauszug liegt am Darlehen und nicht im Eingang.
+export function attachGroups(cards: readonly ReceiptCard[], c: CostItem): { inbox: { value: string; label: string }[]; loans: { value: string; label: string }[] } {
+  const option = (card: ReceiptCard, label: string) => ({ value: card.upload.file, label })
+  return {
+    inbox: cards.filter((x) => x.upload.atLoan !== true).map((x) => option(x, receiptName(x.upload))),
+    loans: cards.filter((x) => x.upload.atLoan === true).map((x) => option(x, loanStatements(x.upload, c.propertyId).map((l) => statementName(x.upload, l)).join(', ') || receiptName(x.upload))),
+  }
+}
+
+// Welche Belege des Posteingangs für eine Position in Frage kommen, dazu die Jahresauszüge der Darlehen (#1148): Der Auszug
+// gehört auch zur Position der Zinsen, ohne zweites Hochladen. `rules`: die Regeln des Objekts der Position; bei
 // abweichendem Rhythmus zählt der Zeitraum (#1030, `attachPeriods`), sonst wie bisher das Jahr.
 export function inboxFor(cards: ReceiptCard[], c: CostItem, rules?: PeriodRules): ReceiptCard[] {
   const byPeriod = rules !== undefined && !isCalendarRules(rules)
-  return cards.filter((card) => card.items.length === 0 && isReceipt(card) && (byPeriod
+  return cards.filter((card) => (card.upload.atLoan === true ? statementFits(card, c, rules) && !card.items.some((i) => i.id === c.id) : card.items.length === 0 && isReceipt(card) && (byPeriod
     ? (card.upload.propertyId === null || card.upload.propertyId === c.propertyId)
       && (card.upload.year === null || attachPeriods(rules, card.upload).includes(c.period))
-    : fitsPlacement(card.upload, c.propertyId, startYearOf(c.period))))
+    : fitsPlacement(card.upload, c.propertyId, startYearOf(c.period)))))
 }
 
 // ---------- Einer Position zuordnen (Befund C) ----------

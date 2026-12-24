@@ -28,6 +28,14 @@ describe('Seiten und Lexikon', () => {
   })
 })
 
+describe('Darlehen (#1148)', () => {
+  it('springt zum Fenster des Darlehens in den Stammdaten', () => {
+    const [entry] = searchSections(response([{ kind: 'loan', total: 1, hits: [hit({ kind: 'loan', id: 'l1' })] }]), [])
+    expect(entry?.label).toBe('Darlehen')
+    expect(jumpOf(entry?.items[0] as SearchItem)).toMatchObject({ target: 'stammdaten:objekt', focus: { kind: 'loan', id: 'l1' } })
+  })
+})
+
 describe('Gruppen', () => {
   const local = localSearch('kosten', { hasHeatingPlant: false })
   const sections = searchSections(response([

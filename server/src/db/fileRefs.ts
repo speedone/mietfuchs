@@ -12,6 +12,7 @@ export const FILE_COLUMNS: Readonly<Record<FileStore, Readonly<Record<string, re
     uploads: ['file'],
     cost_items: ['invoice_file'],
     assessments: ['file'],
+    loan_files: ['file'],
   },
   briefpapier: {
     letter_design: ['logo_file', 'paper_file', 'paper_next_file'],

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { JumpTarget } from '../focus'
 import type { CostItem, Settings, Unit } from '../types'
 import type { BelegeView, NavTarget } from '../nav'
-import { receiptCards, receiptName } from '../receipts'
+import { isUnassigned, receiptCards, receiptName } from '../receipts'
 import { periodKeyOfYear, placeOf } from '../belegeView'
 import { useProperty } from '../property'
 import { useOptionalPeriod, usePeriod, useSwitchTo } from '../period'
@@ -96,7 +96,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
       focusDone()
       return
     }
-    const free = card.items.length === 0 && card.upload.kind !== 'meterPhoto'
+    const free = isUnassigned(card)
     if (free && switched.current !== target) {
       // Bei abweichendem Rhythmus zählt der Zeitraum des Belegs (#1029)
       const there = placeOf(card.upload, { propertyId: properties.length > 1 ? property?.id ?? null : null, year, period: { key: periodKeyNow, rules: periodRulesNow } })

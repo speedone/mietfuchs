@@ -95,7 +95,7 @@ export const SEARCH_LIMIT = 50
 
 // Arten in der festen Reihenfolge der Gruppen (Entwurf, Abschnitt 1, wie im freigegebenen Entwurf des Fensters); Seiten,
 // Einstellungen, Anleitungen und Begriffe sucht der Client selbst, sie stehen zuletzt.
-export const SEARCH_DATA_KINDS = ['tenancy', 'unit', 'property', 'costItem', 'payment', 'meter', 'receipt', 'damage', 'equipment', 'contractor', 'document'] as const
+export const SEARCH_DATA_KINDS = ['tenancy', 'unit', 'property', 'costItem', 'payment', 'meter', 'receipt', 'damage', 'equipment', 'contractor', 'loan', 'document'] as const
 export type SearchDataKind = (typeof SEARCH_DATA_KINDS)[number]
 
 export type SearchHit = {
@@ -119,6 +119,8 @@ export type SearchHit = {
   calendarYear?: number
   // Beleg: steht im Eingang (an keiner Position); sonst in den Unterlagen
   inInbox?: true
+  // Beleg an einem Darlehen (#1148), ohne Kostenposition: führt nach „Unterlagen“
+  atLoan?: true
 }
 export type SearchGroup = { kind: SearchDataKind; total: number; hits: SearchHit[] }
 export type SearchResponse = { query: string; groups: SearchGroup[] }

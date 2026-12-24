@@ -33,6 +33,7 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
   'IntakeDocuments.tsx': [1, FORM],
   'Kosten.tsx': [1, FORM],
   'ListPrint.tsx': [1, PAPER],
+  'LoanYearsDrawer.tsx': [2, FEW],
   'Mietkonto.tsx': [3, 'Vorschau „als bezahlt erfassen“, Jahresaufstellung eines Mieters und seine Abrechnungen von früher (stehen in der Übersicht je Mieter)'],
   'MonthlyInfoCard.tsx': [1, CALC],
   'Muster.tsx': [1, 'Musterseite für das Tabellenkleid'],

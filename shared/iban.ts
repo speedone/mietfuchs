@@ -84,6 +84,7 @@ export const IBAN_LABELS = {
   settings: 'Die IBAN des Vermieters',
   property: 'Die abweichende IBAN des Objekts',
   tenancy: 'Die IBAN des Mieters',
+  loan: 'Die IBAN des Darlehenskontos',
 } as const
 export const ibanRefusalText = (label: string, problem: string): string =>
   `${label} ist nicht gültig. ${problem} Bitte prüfen Sie die Angabe.`

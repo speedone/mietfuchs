@@ -88,9 +88,9 @@ describe('Wofür die Auswahl taugt', () => {
     expect(deleteResultText({ deleted: ['a', 'b'], inUse: [], missing: [] }, (f) => f)).toBe('2 Belege gelöscht. Der Verlauf holt sie aus dem Papierkorb zurück.')
     expect(deleteResultText({ deleted: ['a'], inUse: [], missing: [] }, (f) => f)).toBe('Beleg gelöscht. Der Verlauf holt ihn aus dem Papierkorb zurück.')
     expect(deleteResultText({ deleted: ['a'], inUse: ['x'], missing: ['y'] }, (f) => `${f}.pdf`))
-      .toBe('Beleg gelöscht. Der Verlauf holt ihn aus dem Papierkorb zurück. Nicht gelöscht, weil er an einer Kostenposition hängt: x.pdf. Nicht mehr vorhanden: y.pdf.')
+      .toBe('Beleg gelöscht. Der Verlauf holt ihn aus dem Papierkorb zurück. Nicht gelöscht, weil er an einer Kostenposition oder einem Darlehen hängt: x.pdf. Nicht mehr vorhanden: y.pdf.')
     expect(deleteResultText({ deleted: [], inUse: ['x', 'z'], missing: [] }, (f) => f))
-      .toBe('Nichts gelöscht. Nicht gelöscht, weil sie an einer Kostenposition hängen: x, z.')
+      .toBe('Nichts gelöscht. Nicht gelöscht, weil sie an einer Kostenposition oder einem Darlehen hängen: x, z.')
   })
 })
 

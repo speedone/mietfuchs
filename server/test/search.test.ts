@@ -103,6 +103,18 @@ test('Index: Zähler, Beleg, Dokument, Gerät und Schaden mit ihren Angaben', ()
   assert.deepEqual({ kind: damage.kind, title: damage.title, detail: damage.detail }, { kind: 'damage', title: 'Wasserschaden Bad', detail: 'Schaden · EG' })
 })
 
+test('Index: ein Darlehen über Bezeichnung und Bank, einmal, bei jedem beteiligten Objekt', () => {
+  const src = empty()
+  src.properties.push(property('p1', 'Lindenweg 12'), property('p2', 'Am Bach 3'), property('p3', 'Hof 1'))
+  src.loans = [{ id: 'l1', label: 'Kauf 2019', lender: 'Beispielbank', propertyIds: ['p1', 'p2'] }]
+  const index = buildSearchIndex(src)
+  const hits = (q: string, scope = {}) => (runSearch(index, q, scope).groups.find((g) => g.kind === 'loan')?.hits ?? []).map((h) => [h.id, h.title, h.detail, h.propertyId, h.propertyName])
+  assert.deepEqual(hits('kauf'), [['l1', 'Kauf 2019', 'Darlehen · Beispielbank', 'p1', 'Lindenweg 12']])
+  assert.deepEqual(hits('beispielbank', { prefer: 'p2' }).map((h) => h[3]), ['p2'])
+  assert.deepEqual(hits('beispielbank', { only: 'p2' }).map((h) => h[4]), ['Am Bach 3'])
+  assert.deepEqual(hits('beispielbank', { only: 'p3' }), [])
+})
+
 test('Rangfolge: bessere Stufe vor neuerem Datum; je Art höchstens SEARCH_LIMIT, Gesamtzahl daneben', () => {
   const src = empty()
   src.properties.push(property('p1', 'Haus'))

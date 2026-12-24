@@ -16,7 +16,7 @@ import { isCalendarRules, periodLabel, periodStartingIn, rulesOf, startYearOf } 
 import { renderInvoicePages, renderThumbnail } from '../pdfPreview'
 import { eInvoicePdfOf } from '../eInvoicePdf'
 import { buildTenantFolderPdf, isIndividualAmounts, planTenantFolder, type TenantFolderPlan } from '../tenantFolder'
-import { buildFolder, canReleaseReceipt, coverage, filesByItem, duplicateHints, inboxFor, partsBySource, receiptCards, registerCount, receiptName, releaseQuestion, releaseSplit, yearSections, type CategoryGroup, type FolderFilter, type ReceiptCard } from '../receipts'
+import { attachGroups, buildFolder, canReleaseReceipt, coverage, filesByItem, duplicateHints, inboxFor, partsBySource, receiptCards, registerCount, receiptName, releaseQuestion, releaseSplit, yearSections, type CategoryGroup, type FolderFilter, type ReceiptCard } from '../receipts'
 import { discardQuestion, hitPlace, RECEIPT_ACCEPT } from '../belegeView'
 import { dismissOpenLines, loadOpenAssessments } from '../assessment'
 import { keepDraft } from '../useDraft'
@@ -410,13 +410,7 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
                     #341). Die Gruppe ist auch nach einem Umbruch rechtsbündig; am breiten Bildschirm steht der Knopf zuletzt,
                     sodass sie nach links wächst, am Handy zuerst, sodass die Knöpfe darunter umbrechen (Durchsicht von N7) */}
                 <span className="receipt-attach ml-auto justify-end">
-                  {inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).length > 0 && (
-                    <AttachPicker label={`Vorhandenen Beleg für ${c.description} zuordnen`} what={`Beleg für ${c.description}`}
-                      placeholder="Aus dem Eingang …" scope={c.id} values={inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).map((u) => u.upload.file)}
-                      onSave={(file) => attachFromInbox(c, file)}>
-                      {inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).map((u) => <option key={u.upload.file} value={u.upload.file}>{receiptName(u.upload)}</option>)}
-                    </AttachPicker>
-                  )}
+                  <MissingPicker cards={inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null))} item={c} onSave={(file) => attachFromInbox(c, file)} />
                   <label className="btn secondary max-sm:order-first">
                     Beleg nachreichen
                     <input
@@ -556,5 +550,21 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
       )}
       </LoadGate>
     </>
+  )
+}
+
+// Die Auswahl an einer Position ohne Beleg; die Jahresauszüge der Darlehen (#1148) stehen in einer eigenen Gruppe.
+function MissingPicker({ cards, item, onSave }: { cards: readonly ReceiptCard[]; item: CostItem; onSave: (file: string) => Promise<unknown> }) {
+  if (cards.length === 0) return null
+  const { inbox, loans } = attachGroups(cards, item)
+  const options = (list: { value: string; label: string }[]) => list.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)
+  return (
+    <AttachPicker label={`Vorhandenen Beleg für ${item.description} zuordnen`} what={`Beleg für ${item.description}`}
+      placeholder={loans.length === 0 ? 'Aus dem Eingang …' : 'Vorhandener Beleg …'} scope={item.id} values={cards.map((u) => u.upload.file)} onSave={onSave}>
+      {loans.length === 0 ? options(inbox) : <>
+        {inbox.length > 0 && <optgroup label="Aus dem Eingang">{options(inbox)}</optgroup>}
+        <optgroup label="Vom Darlehen">{options(loans)}</optgroup>
+      </>}
+    </AttachPicker>
   )
 }

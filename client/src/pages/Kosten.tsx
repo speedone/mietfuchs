@@ -143,7 +143,7 @@ import { invoiceDateFromText } from '../invoiceDateText'
 import { adoptPrevious, receiptItemForm, vendorPrevious, type ReceiptStart } from '../receiptForm'
 import { backToWorkLabel, invoiceLinkBody, smallRepairStartNote, workInvoiceForm, workInvoiceIntro, type WorkInvoiceStart } from '../workInvoice'
 import type { WorkEntry } from '../../../shared/types.ts'
-import { receiptName } from '../receipts'
+import { loanStatements, receiptName, statementName } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
 import { receiptHref } from '../eInvoiceView'
 import InputVatField from '../components/InputVatField'
@@ -585,11 +585,15 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const sumText = form ? customSharesSumText(form, units) : ''
 
   // Bereits hochgeladene Belege (für die nachträgliche Zuordnung zu einer Position)
+  // Jahresauszüge und Dokumente der Darlehen, an denen das Objekt beteiligt ist (#1148), der des gewählten Jahres zuerst
+  const loanFiles = useMemo(() => (uploads ?? []).flatMap((u) => loanStatements(u, propertyId ?? '').map((l) => ({ file: u.file, year: l.year ?? 0, label: statementName(u, l) })))
+    .sort((a, b) => Number(b.year === year) - Number(a.year === year) || b.year - a.year), [uploads, propertyId, year])
   const knownFiles = useMemo(() => {
     const m = new Map<string, string>()
-    for (const it of items) if (it.invoiceFile && !m.has(it.invoiceFile)) m.set(it.invoiceFile, it.vendor || it.category)
+    const statements = new Set(loanFiles.map((f) => f.file))
+    for (const it of items) if (it.invoiceFile && !statements.has(it.invoiceFile) && !m.has(it.invoiceFile)) m.set(it.invoiceFile, it.vendor || it.category)
     return [...m.entries()]
-  }, [items])
+  }, [items, loanFiles])
 
   async function uploadInvoice(f: File) {
     const fd = new FormData()
@@ -2015,14 +2019,19 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     </label>
                     <span className="muted">PDF oder Foto</span>
                   </div>
-                  {knownFiles.length > 0 && (
+                  {knownFiles.length + loanFiles.length > 0 && (
                     <label className="field">
                       oder vorhandenen Beleg zuordnen
                       <select value="" onChange={(e) => { if (e.target.value) setForm({ ...form, invoiceFile: e.target.value }) }}>
                         <option value="">Bitte wählen</option>
-                        {knownFiles.map(([f, label]) => (
-                          <option key={f} value={f}>{label} - {f.replace(/^\d+_/, '')}</option>
-                        ))}
+                        {loanFiles.length > 0 && <optgroup label="Vom Darlehen">{loanFiles.map((f) => <option key={`${f.file} ${f.label}`} value={f.file}>{f.label}</option>)}</optgroup>}
+                        {knownFiles.length > 0 && (
+                          <optgroup label="An anderen Kostenpositionen">
+                            {knownFiles.map(([f, label]) => (
+                              <option key={f} value={f}>{label} - {f.replace(/^\d+_/, '')}</option>
+                            ))}
+                          </optgroup>
+                        )}
                       </select>
                     </label>
                   )}

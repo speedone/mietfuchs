@@ -9,6 +9,7 @@ import { PAYMENT_KIND_LABELS } from './paymentForm'
 import { DEMAND_LETTER_KINDS, DEMAND_LETTER_SETS } from '../../shared/demandLetterTexts.ts'
 import { STORED_CLAIM_KIND_LABELS } from './tenantClaimForm'
 import { monthLabel } from './monthText'
+import { LOAN_REPAYMENT_LABELS, LOAN_TERM_KIND_LABELS } from '../../shared/loans.ts'
 import { DEPOSIT_KIND_LABELS, DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { indexValueText, RENT_KIND_LABELS, RENT_REASON_LABELS } from './rentKindForm'
 import { STATES } from '../../shared/states.ts'
@@ -193,6 +194,14 @@ const TABLE_LABELS: Record<string, string> = {
   tenancy_vat_confirmations: 'Bestätigung der Nutzung',
   tenancy_prepayment_invoiced: 'Rechnung über die Vorauszahlungen',
   issued_invoices: 'Ausgestellte Rechnung',
+  // #1148: wie in der Karte „Darlehen“
+  loans: 'Darlehen',
+  loan_splits: 'Aufteilung eines Darlehens',
+  loan_parts: 'Teil eines Darlehens',
+  loan_terms: 'Konditionen eines Darlehens',
+  loan_years: 'Jahreswerte eines Darlehens',
+  loan_repayments: 'Sondertilgung, Tilgungszuschuss oder Ablösung',
+  loan_files: 'Dokument eines Darlehens',
   // #988: wie im Fenster „Ratenvereinbarung“
   installment_plans: 'Ratenvereinbarung',
   installment_plan_rates: 'Rate einer Ratenvereinbarung',
@@ -201,6 +210,9 @@ const TABLE_LABELS: Record<string, string> = {
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // #1148: wie in den Fenstern des Darlehens; was dort anders heißt als sonst, steht unter seiner Tabelle
+  loan_id: 'Darlehen', new_loan_id: 'Neues Darlehen', first_payment_on: 'Erste Rate am', lender: 'Bank', split_id: 'Aufteilung', rate_milli: 'Sollzins', payment_cents: 'Rate (bei gleichbleibender Tilgung: Tilgung ohne Zinsen)', repayment_kind: 'Art der Tilgung', fixed_until: 'Zinsbindung bis',
+  interest_cents: 'Zinsen', principal_cents: 'Tilgung', balance_cents: 'Restschuld',
   // #1156
   feature: 'Merkmal',
   // #988: Ratenvereinbarung, wie im Fenster
@@ -584,6 +596,8 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   damages: { cause: asLabels(DAMAGE_CAUSE_LABELS), insurance: asLabels(DAMAGE_INSURANCE_LABELS), status: asLabels(DAMAGE_STATUS_LABELS), kind: { request: 'Meldung' } },
   payments: { kind: asLabels(PAYMENT_KIND_LABELS), designated_component: { baseRent: 'Grundmiete' } },
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
+  loan_terms: { repayment_kind: asLabels(LOAN_TERM_KIND_LABELS) },
+  loan_repayments: { kind: asLabels(LOAN_REPAYMENT_LABELS) },
   installment_plans: { subject: { settlement: 'Nachzahlung aus einer Abrechnung', arrears: 'Mietrückstand', claim: 'Sonstige Forderung' } },
   base_rents: { reason: asLabels(RENT_REASON_LABELS) },
   rent_increases: {
@@ -639,6 +653,14 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   // #988: `month` und `cents` nur hier beschriftet; an anderen Tabellen bedeuten sie anderes.
   installment_plan_rates: { due_on: 'Fällig am', cents: 'Betrag' },
   installment_plan_months: { month: 'Monat', cents: 'Offene Miete' },
+  // #1148: wie in den Fenstern des Darlehens
+  loans: { label: 'Bezeichnung', iban: 'IBAN des Darlehenskontos', amount_cents: 'Darlehensbetrag', paid_out_on: 'Ausgezahlt am', ends_on: 'Ende des Darlehens' },
+  loan_splits: { valid_from: 'Gilt ab' },
+  loan_parts: { amount_cents: 'Betrag des Teils', unit_id: 'Wohnung' },
+  loan_terms: { valid_from: 'Gilt ab' },
+  loan_years: { year: 'Jahr' },
+  loan_repayments: { kind: 'Art', date: 'Datum', amount_cents: 'Betrag' },
+  loan_files: { file: 'Datei', year: 'Jahresauszug für' },
   // #982: an der Kleinreparatur ist der Tag der Zahlung der des Mieters.
   cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
   cost_item_commercial_share: { mode: 'Vorwegabzug als' },
@@ -703,6 +725,10 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   if (typeof value === 'number' && BOOLEAN_COLUMNS.has(column)) return value ? 'ja' : 'nein'
   // Der Indexwert einer Stufe (#191) steht in Zehnteln.
   if (typeof value === 'number' && column === 'index_tenths') return indexValueText(value / 10)
+  // Der Sollzins eines Darlehens (#1148) steht in Tausendstel Prozent.
+  if (typeof value === 'number' && column === 'rate_milli') return `${(value / 1000).toLocaleString('de-DE', { maximumFractionDigits: 3 })} %`
+  // Eine Jahreszahl ohne Tausenderpunkt
+  if (typeof value === 'number' && column === 'year' && table?.startsWith('loan_')) return String(value)
   // Die Jahresgrenze der Kleinreparaturklausel (#982) steht in Zehntelprozent.
   if (typeof value === 'number' && column === 'year_percent_tenths') return `${(value / 10).toLocaleString('de-DE')} %`
   // Die Wiederholung eines eigenen Termins wie in seinem Fenster (Durchsicht K2).

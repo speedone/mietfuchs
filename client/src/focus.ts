@@ -75,6 +75,8 @@ export type JumpTarget =
   // hervorgehoben wie vom bezahlten Monat) und ein Gerät auf „Ausstattung & Wartung“ (Reiter „Geräte“, sein Fenster)
   | { kind: 'payment'; id: string }
   | { kind: 'equipment'; id: string }
+  // Ein Darlehen aus der globalen Suche (#1148): sein Fenster „Jahreswerte und Dokumente“ in den Stammdaten
+  | { kind: 'loan'; id: string }
   // Ein Dienstleister (#901) mit seinem Fenster, Reiter „Dienstleister“
   | { kind: 'contractor'; id: string }
   // Ein Fenster zum Ansehen auf der Zielseite (#1099), wie es ihr eigener Knopf öffnet
@@ -89,7 +91,7 @@ export type JumpTarget =
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
 export const isSubject = (t: JumpTarget): t is NoticeSubject =>
-  'id' in t && t.kind !== 'payment' && t.kind !== 'equipment' && t.kind !== 'contractor' && t.kind !== 'heatingObjections' && t.kind !== 'heatingDispatch'
+  'id' in t && t.kind !== 'payment' && t.kind !== 'equipment' && t.kind !== 'contractor' && t.kind !== 'heatingObjections' && t.kind !== 'heatingDispatch' && t.kind !== 'loan'
 
 export type FocusProps = { focus?: JumpTarget | null; onFocusDone?: () => void }
 

@@ -2547,6 +2547,37 @@ export const GLOSSARY = {
     norm: '§ 255 Abs. 1 HGB',
     needed: 'Freiwillig in den Stammdaten beim Objekt unter „Kauf“. Sie zählen in der Mietrendite nach Kosten mit, in der vor Kosten nicht. Kosten für das Darlehen, etwa die Eintragung einer Grundschuld, gehören nicht dazu.',
   },
+  // #1148, Schritt 3: Begriffe am Darlehen (Karte „Darlehen“ in den Stammdaten).
+  remainingDebt: {
+    topic: 'operation',
+    title: 'Restschuld',
+    short: 'Was von einem Darlehen noch nicht zurückgezahlt ist. Im Jahresauszug der Bank steht sie zum 31. Dezember.',
+    example: 'Darlehen 200.000 €, im ersten Jahr 5.000 € getilgt: Die Restschuld am 31. Dezember beträgt 195.000 €.',
+    needed: 'Freiwillig in den Stammdaten im Reiter „Objekt“, Karte „Darlehen“. Mietfuchs übernimmt sie aus Ihrer Eingabe und rechnet sie nicht selbst fort.',
+    more: [
+      { heading: 'Mehrere Häuser oder Wohnungen', text: 'Bezahlt ein Darlehen mehrere Häuser oder Wohnungen, steht bei jedem Objekt sein Anteil an der Restschuld. Jede Tilgung mindert dabei alle Teile im selben Verhältnis.' },
+      { heading: 'Höher als der Darlehensbetrag', text: 'Das kommt vor, etwa wenn die Bank Zinsen gestundet hat. Mietfuchs weist darauf hin, speichert den Wert aber.' },
+    ],
+  },
+  loanRepayment: {
+    topic: 'operation',
+    title: 'Tilgung',
+    short: 'Der Teil Ihrer Zahlungen an die Bank, der das Darlehen zurückführt. Der andere Teil sind die Zinsen.',
+    example: 'Sie zahlen im Jahr 9.000 € an die Bank, davon 4.000 € Zinsen: Die Tilgung beträgt 5.000 €, und um diesen Betrag sinkt die Restschuld.',
+    norm: '§ 9 Abs. 1 Satz 3 Nr. 1 EStG',
+    needed: 'Bei den Jahreswerten eines Darlehens. In der Steuer zählen nur die Zinsen, die Tilgung nicht. Die Zinsen übernimmt die Steuerübersicht aus Ihren Kostenpositionen, nicht aus dem Darlehen.',
+    more: [
+      { heading: 'Sondertilgung', text: 'Eine Zahlung zusätzlich zur vereinbarten Rate. Tragen Sie sie einzeln mit Datum ein und nicht noch einmal bei der Tilgung des Jahres.' },
+      { heading: 'Tilgungszuschuss', text: 'Ein Betrag, um den ein Förderdarlehen sinkt, ohne dass Sie zahlen. Er steht deshalb getrennt von der Sondertilgung. Wie er in der Steuer zählt, klären Sie mit Ihrer Steuerberatung.' },
+    ],
+  },
+  fixedInterest: {
+    topic: 'operation',
+    title: 'Zinsbindung',
+    short: 'Der Zeitraum, für den der Zinssatz Ihres Darlehens fest vereinbart ist. Danach brauchen Sie für die Restschuld eine neue Vereinbarung oder zahlen sie zurück.',
+    example: 'Zinsbindung bis 30.06.2030: Bis dahin bleibt Ihr Zinssatz gleich. Ist das Darlehen dann noch nicht getilgt, gilt für die Restschuld ein neuer Zinssatz.',
+    needed: 'Freiwillig beim Darlehen unter „Zinsbindung bis“. Das Ende der Zinsbindung ist meist nicht das Ende des Darlehens.',
+  },
   // #1099 (Entwurf 2026-12-21-auswertungen-design.md): die Seite „Berichte“ (bis #1128 „Auswertungen“). Bewusst ohne
   // Namen einzelner Berichte, damit eine neue Kachel den Begriff nicht ändern muss.
   reports: {

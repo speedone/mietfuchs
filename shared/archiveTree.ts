@@ -21,6 +21,9 @@
 // - Ein Beleg steht, wo seine Position hingehört (5.2): mit Arbeit bei der Arbeit, sonst bei der einen Wohnung, die die
 //   Position allein betrifft, sonst unter Haus allgemein. Ein Beleg in einem eigenen Ordner steht dort. Ohne Position
 //   (Eingang) und Zählerfotos stehen nicht im Baum.
+// - Ein Beleg an einem Darlehen (#1148) steht unter „Darlehen“ am ersten beteiligten Objekt, auch wenn er zugleich an einer
+//   Kostenposition hängt; an jedem weiteren Objekt steht ein Verweis auf den Ordner des Darlehens. Ein Jahresauszug zählt
+//   zum 31.12. seines Jahres, damit ihn die Sicht „nach Jahr“ dort zeigt. Abgelegt wird am Darlehen, nicht hier.
 // - Archivierte Objekte unter „Archivierte Objekte“ (immer vorhanden, auch leer), eigene Ordner ganz oben darüber.
 import { dayOfStamp } from './today.ts'
 import type { CostItem, Damage, DocumentFolder, DocumentKind, Equipment, Property, StoredDocument, Tenancy, TenantClaimView, Unit, UploadInfo, WorkEntry } from './types.ts'
@@ -30,7 +33,7 @@ import { isNotAllocable } from './categories.ts'
 
 export type FolderAnchor = Pick<DocumentFolder, 'propertyId' | 'unitId' | 'tenancyId' | 'equipmentId' | 'damageId' | 'workId'>
 
-export type ArchiveNodeKind = 'property' | 'common' | 'unit' | 'tenancy' | 'formerTenants' | 'devices' | 'device' | 'damages' | 'damage' | 'works' | 'work' | 'folder' | 'archivedProperties' | 'claims'
+export type ArchiveNodeKind = 'property' | 'common' | 'unit' | 'tenancy' | 'formerTenants' | 'devices' | 'device' | 'damages' | 'damage' | 'works' | 'work' | 'folder' | 'archivedProperties' | 'claims' | 'loans' | 'loan'
 
 export type ArchiveNode = {
   id: string
@@ -90,7 +93,10 @@ export type ArchiveInput = {
   uploadLinks: Record<string, string[]>
   // Forderungen gegen den Mieter (#1083) mit ihrem Stand, gerechnet in server/src/tenantClaims.ts; fehlt es, keine.
   claims?: TenantClaimView[]
+  // Darlehen mit Belegen (#1148): die beteiligten Objekte in ihrer Reihenfolge und je Beleg das Jahr des Auszugs.
+  loans?: ArchiveLoan[]
 }
+export type ArchiveLoan = { id: string, label: string, propertyIds: string[], files: { file: string, year: number | null }[] }
 
 export type ArchiveOptions = { today: string }
 
@@ -158,6 +164,16 @@ export function documentEntry(d: StoredDocument, today: string): ArchiveEntry {
     source: 'document', id: d.id, serial: d.serial, date: d.date, kind: d.kind, title: d.title, amountCents: null, costItemId: null,
     generated: d.generatedRef !== null, locked: isLocked(d, today), retainUntil: d.retainUntil, permanent: d.permanent,
     file: d.file, originalName: d.originalName, category: null, allocable: null,
+  }
+}
+
+// Der Titel eines Belegs am Darlehen, auch für das Steuer-ZIP.
+export const loanFileTitle = (label: string, year: number | null, originalName: string): string => (year === null ? originalName : `Jahresauszug ${year} ${label}`)
+function loanFileEntry(u: UploadInfo, items: ArchiveInput['costItems'], label: string, year: number | null): ArchiveEntry {
+  const entry = uploadEntry(u, items)
+  return {
+    ...entry, kind: items.length > 0 ? 'rechnung' : 'sonstiges',
+    title: loanFileTitle(label, year, u.originalName), date: year === null ? entry.date : `${year}-12-31`,
   }
 }
 
@@ -341,14 +357,40 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
     itemsByFile.set(file, list)
   }
   const lookup = anchorLookupOf(input)
+  const loansByFile = new Map<string, { loan: ArchiveLoan, year: number | null }[]>()
+  for (const loan of input.loans ?? []) for (const f of loan.files) loansByFile.set(f.file, [...(loansByFile.get(f.file) ?? []), { loan, year: f.year }])
+  const loanNodes = new Map<string, ArchiveNode>()
   for (const u of input.uploads) {
     if (u.kind !== 'receipt') continue
     const items = itemsByFile.get(u.file) ?? []
+    const atLoans = loansByFile.get(u.file)
+    if (atLoans && (u.folderId === null || !folderNodes.has(u.folderId))) {
+      for (const { loan, year: statement } of atLoans) {
+        const n = loanNodes.get(loan.id) ?? node(`loan:${loan.id}`, 'loan', loan.label, at(loan.propertyIds[0] ?? null), false)
+        loanNodes.set(loan.id, n)
+        n.entries.push(loanFileEntry(u, items, loan.label, statement))
+      }
+      continue
+    }
     const anchor = uploadAnchor(items, lookup)
     if (anchor === null) continue
     const folder = u.folderId !== null ? folderNodes.get(u.folderId) : undefined
     const target = folder ?? slots.get(slotKey(anchor)) ?? slots.get(slotKey(at(anchor.propertyId)))
     target?.entries.push(uploadEntry(u, items))
+  }
+
+  // Darlehen (#1148): der Ordner am ersten beteiligten Objekt, das es gibt, an jedem weiteren ein Verweis darauf.
+  const propertyNodes = new Map([...roots, ...archivedRoot.children].map((n) => [n.id, n]))
+  for (const loan of [...(input.loans ?? [])].sort((a, b) => compareName(a.label, b.label) || (a.id < b.id ? -1 : 1))) {
+    const original = loanNodes.get(loan.id)
+    if (!original) continue
+    const hosts = loan.propertyIds.flatMap((id) => { const h = propertyNodes.get(`property:${id}`); return h ? [{ id, host: h }] : [] })
+    hosts.forEach(({ id, host }, i) => {
+      let group = host.children.find((c) => c.kind === 'loans')
+      if (!group) { group = node(`loans:${id}`, 'loans', 'Darlehen', at(id), host.archived); host.children.push(group) }
+      if (i === 0) { original.anchor = at(id); original.archived = host.archived; group.children.push(original) }
+      else group.children.push({ ...original, id: `ref:${id}:${original.id}`, refOf: original.id, anchor: at(id), archived: host.archived, entries: [...original.entries] })
+    })
   }
 
   // Verweise auf Schäden im Ordner des Mieters (#892): der Zweig des Schadens, wie er jetzt steht, mit eigenen Kennungen.

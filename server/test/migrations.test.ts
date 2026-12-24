@@ -412,6 +412,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0176_freie_briefe': 'f872b2de43cdc69a7f1daa2fb8668c03a4c054b16b307b5b0ea2ec141b4360d3',
   // Dienstleister (#901): eigene Tabelle und die Spalte „Beauftragt“ am Schaden.
   '0177_dienstleister': 'a4309e49d91ad98e9eb29662e47067687e151f6bd30da28d80445eda21e37dd1',
+  // #1148: Darlehen mit Aufteilung, Konditionen, Jahreswerten, Sondertilgungen und Belegen; sieben neue Tabellen
+  '0178_darlehen': '58b931e83c1c34590c2807bd2e4d484d3a5d31b413335b03ec02989852d8c5bd',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

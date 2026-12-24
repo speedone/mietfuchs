@@ -970,6 +970,7 @@ const REQUIRED_HELPERS_IN_DRAWER = new Map<string, string>([
   ['./components/DeviceKeyFields.tsx', 'Art der Geräte beim Schlüssel nach Geräten, nur im Seitenfenster der Kostenposition (#801)'],
   ['./components/FreeLetterFields.tsx', 'die Felder eines freien Briefs, nur im Seitenfenster „Brief schreiben“ (#1226)'],
   ['./components/FuelCard.tsx', 'text() zeichnet die Felder der Lieferung, aufgerufen nur im Seitenfenster (#346 Schritt 7)'],
+  ['./components/LoanDrawer.tsx', 'LoanFields zeichnet die Felder eines Darlehens, aufgerufen nur im Seitenfenster (#1148)'],
   ['./components/InstallmentDrawer.tsx', 'PlanForm zeichnet die Felder einer Ratenvereinbarung, aufgerufen nur im Seitenfenster (#988)'],
   ['./components/HcaFields.tsx', 'Skala und Bewertungsfaktor eines Heizkostenverteilers, nur im Seitenfenster des Zählers (#723)'],
   ['./components/PropertyFields.tsx', 'die Felder eines Objekts, nur in den Seitenfenstern „Objekt anlegen“ und „Objekt bearbeiten“'],

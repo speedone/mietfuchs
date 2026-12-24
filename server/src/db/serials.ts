@@ -5,7 +5,7 @@
 //   Dokument samt Nummer zurück, der Zähler läuft nicht mit zurück (NOT_JOURNALED in journal.ts).
 // - Vergeben wird nie unter der höchsten vorhandenen Nummer + 1, auch wenn der Zähler fehlt oder hinterherhinkt (ein
 //   Bestand, der von Hand oder aus einer Vorversion kommt).
-// - Ein Beleg bekommt seine Nummer, sobald er an einer Position hängt oder eine Zeile aus ihm gebucht ist
+// - Ein Beleg bekommt seine Nummer, sobald er an einer Position oder einem Darlehen hängt oder eine Zeile aus ihm gebucht ist
 //   (`numberLinkedUploads`, nach jedem Schreibvorgang in open.ts): So gilt es für jeden Weg, der verknüpft (Kosten,
 //   Belegbuchung, Eingang, Aufteilen, Wechsel des Zeitraums), ohne dass jeder ihn kennen muss. Ein Beleg im Posteingang
 //   und ein Zählerfoto bleiben ohne Nummer; eine einmal vergebene Nummer bleibt, auch wenn die Position wieder geht.
@@ -67,7 +67,8 @@ export async function serialTaken(db: Executor, serial: number, exceptDocument: 
 export const LINKED_UPLOADS_WITHOUT_SERIAL = sql`SELECT u.file FROM uploads u
     WHERE u.serial IS NULL AND u.kind = 'receipt' AND (
       u.file IN (SELECT c.invoice_file FROM cost_items c WHERE c.invoice_file IS NOT NULL)
-      OR u.file IN (SELECT a.file FROM assessments a JOIN assessment_lines l ON l.assessment_id = a.id WHERE l.cost_item_id IS NOT NULL))
+      OR u.file IN (SELECT a.file FROM assessments a JOIN assessment_lines l ON l.assessment_id = a.id WHERE l.cost_item_id IS NOT NULL)
+      OR u.file IN (SELECT f.file FROM loan_files f))
     ORDER BY u.uploaded_at, u.file`
 export async function numberLinkedUploads(db: Executor): Promise<void> {
   const files = await db.all<[string]>(LINKED_UPLOADS_WITHOUT_SERIAL)
