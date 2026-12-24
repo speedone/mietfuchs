@@ -78,8 +78,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   verschiedene Tage, und eine Rechnung mit Umsatzsteuer trug das Datum des Vortags. Jetzt zählt überall die Ortszeit des
   Rechners. Das Docker-Image rechnet dafür mit deutscher Zeit; eine andere stellen Sie mit der Umgebungsvariablen `TZ` ein
   ([#1231](https://github.com/speedone/mietfuchs/issues/1231)).
-- Objekt archivieren: „Was offen bleibt“ nennt jetzt auch offene Einwendungen und die Mieter, an die eine Abrechnung noch nicht
-  versandt ist ([#1230](https://github.com/speedone/mietfuchs/issues/1230)).
+- Objekt archivieren: „Was offen bleibt“ nennt jetzt auch offene Einwendungen, noch nicht versandte getrennte
+  Heizkostenabrechnungen und die Mieter, an die eine Abrechnung noch nicht versandt ist. Ein offener Posten sagt, aus welcher
+  Abrechnung er stammt. Lässt sich die Liste nicht laden, steht dort eine Fehlermeldung statt „Nichts Offenes gefunden.“
+  ([#1230](https://github.com/speedone/mietfuchs/issues/1230)).
 - „Stand des Mietverhältnisses“ und die Warnung beim Verrechnen der Kaution: Eine nicht gezahlte Vorauszahlung, die ganz
   oder zum Teil schon im Ergebnis einer Abrechnung steckt, zählt nicht mehr zusätzlich als offene Miete
   ([#1213](https://github.com/speedone/mietfuchs/issues/1213)).

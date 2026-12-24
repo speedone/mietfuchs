@@ -144,7 +144,7 @@ import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
 import { planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
 import { closedHeatingPeriods, heatingClosedForReading, heatingClosedForTenancy } from './tableImport/heatingClosed.ts'
 import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportTitle, tenancyImportToken, tenancyTableProblem, type TenancyImportPlan } from './tableImport/tenancyImport.ts'
-import { allNonResidential, UPCOMING_HORIZON_DAYS, upcomingDeadlines, type UpcomingInput } from './upcomingDeadlines.ts'
+import { allNonResidential, UPCOMING_HORIZON_DAYS, unsentHeatingSettlements, upcomingDeadlines, type UpcomingInput } from './upcomingDeadlines.ts'
 import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calendar.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
@@ -1376,6 +1376,12 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date, ...(i.missing ? { missing: i.missing } : {}) }] : []))
     // Offene Einwendungen (#1016) ohne Grenze am Übergang: Sie richten sich gegen eine Abrechnung des Veräußerers. Nicht aus
     // `upcoming`: Mit dem Fenster des Kalenders fehlen dort Einträge ohne Termin.
+    // Getrennte Heizkostenabrechnungen, gemessen wie die Abrechnung des Objekts
+    const scoped = narrowToProperty(stock, propertyId)
+    const openHeating = unsentHeatingSettlements({
+      rules, tenancies: scoped.tenancies as readonly Tenancy[], units: scoped.units as readonly Unit[], costItems: scoped.costItems as readonly CostItem[],
+      plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId), closed: stock.closedHeatingSettlements,
+    }, day).filter((h) => h.to <= asOf).map((h) => ({ ...h, heating: true }))
     const objections = ((await openObjectionsOf(db, propertyId, stock.units as readonly Unit[], stock.tenancies as readonly Tenancy[], property.state ?? null)) ?? [])
       .map((o) => ({ tenancyId: o.tenancyId, tenantName: o.tenantName, label: o.label, receivedOn: o.date, heating: o.heating !== undefined }))
     const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
@@ -1389,7 +1395,7 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     })
     const rows = [...(await uploadRows(db)).values()].filter((r) => r.propertyId === propertyId && r.kind === 'receipt')
     const inUse = await invoiceFilesInUse(db, rows.map((r) => r.file))
-    const openClaims = claimsViewOf(stock, propertyId, day).claims.filter((c) => c.openCents !== 0).map((c) => ({ tenancyId: c.tenancyId, tenantName: c.tenantName, cents: c.openCents }))
+    const openClaims = claimsViewOf(stock, propertyId, day).claims.filter((c) => c.openCents !== 0).map((c) => ({ tenancyId: c.tenancyId, tenantName: c.tenantName, cents: c.openCents, label: c.label }))
     // Tritt ein anderer ein (verkauft, übertragen; gespeichert, sonst `?reason=` aus dem Fenster), endet das Mietkonto mit dem
     // Übergang (#1161, `rentTransferMonth`); die Rückfrage nennt dann Mietverhältnisse, die erst danach beginnen, und
     // Ratenvereinbarungen über Mieten, die dem Erwerber gebühren.
@@ -1408,7 +1414,7 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     })
     const cut = asOf < day ? asOf : day
     const rentArrears = rentArrearsUntil(stock, propertyId, cut, day)
-    return { items: archiveOpenItems({ openSettlements, objections, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims, transferOn: asOf, cut, reason: property.archiveReason ?? askedReason, following, installments, rentArrears }) }
+    return { items: archiveOpenItems({ openSettlements: [...openSettlements, ...openHeating], objections, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims, transferOn: asOf, cut, reason: property.archiveReason ?? askedReason, following, installments, rentArrears }) }
   })
   if (!result) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
   res.json(result)

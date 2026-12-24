@@ -477,3 +477,34 @@ function reminderItems(input: UpcomingInput, until: string, items: UpcomingDeadl
     items.push({ kind: 'custom', id: `custom:${r.id}`, date: r.dueOn, reminderId: r.id, title: r.title, unitName, repeatMonths: r.repeatMonths, allProperties: r.propertyId === null, note: r.note })
   }
 }
+
+// Getrennte Heizkostenabrechnungen, die noch nicht an alle Mieter versandt sind (#1230, „Was offen bleibt“ beim Archivieren).
+// Dieselbe Regel wie bei der Abrechnung des Objekts oben: abgelaufene Heizperioden mit offener Frist, dazu versäumte mit
+// Kosten oder Abschluss bis drei Jahre zurück.
+export function unsentHeatingSettlements(input: {
+  rules: PeriodRules
+  tenancies: readonly UpcomingTenancy[]
+  units: readonly UpcomingUnit[]
+  costItems: readonly Pick<CostItem, 'period' | 'heatingPlantId'>[]
+  plants: readonly UpcomingPlant[]
+  closed: readonly (UpcomingInput['closed'][number] & { plantId: string })[]
+}, today: string): { label: string; deadline: string; to: string; missing?: string[] }[] {
+  const first = input.tenancies.map((t) => t.start).sort(compareText)[0]
+  if (first === undefined || compareText(first, today) >= 0) return []
+  const lookback = shiftMonths(today, -SETTLEMENT_LOOKBACK_MONTHS)
+  return input.plants.flatMap((plant) => {
+    const served = new Set(input.units.filter((u) => servesUnit(plant, { id: u.id, noConnection: u.noConnection ?? [], parentUnitId: u.parentUnitId ?? null })).map((u) => u.id))
+    return periodsBetween(plantRules(plant, input.rules), first, today).flatMap((h) => {
+      if (compareText(h.to, today) >= 0 || !settledSeparately(plant, input.rules, h)) return []
+      if (!input.tenancies.some((t) => served.has(t.unitId) && mayGetSettlementIn(t, h, true) && compareText(t.start, h.to) <= 0 && (t.end === null || compareText(t.end, h.from) >= 0))) return []
+      const closed = input.closed.find((c) => c.plantId === plant.id && c.period === h.key)
+      const sent = closed === undefined ? null : dispatchOf(closed)
+      if (sent?.complete) return []
+      const deadline = settlementDeadline(h)
+      const recorded = closed !== undefined || input.costItems.some((c) => c.heatingPlantId === plant.id && c.period === h.key)
+      if (compareText(deadline, today) < 0 && !(recorded && compareText(h.to, lookback) >= 0)) return []
+      const label = input.plants.length > 1 && plant.name ? `${periodLabel(h)} (${plant.name})` : periodLabel(h)
+      return [{ label, deadline, to: h.to, ...(sent?.partly ? { missing: sent.missing.map((t) => t.tenantName) } : {}) }]
+    })
+  })
+}
