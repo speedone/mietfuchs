@@ -772,6 +772,14 @@
   "text": "t-b (b): Das Mietverhältnis läuft an 306 Tagen in einer Zeit, in der die Einheit laut ihrer Nutzung nicht vermietet ist. Für diese Tage trägt der Mieter keine Betriebskosten; sie bleiben beim Vermieter. Für dieses Mietverhältnis entsteht deshalb keine Abrechnung, und seine Vorauszahlungen von 1.000,00 € werden in keiner Abrechnung angerechnet. Bitte prüfen Sie Ein- und Auszug oder den Nutzungswechsel der Einheit in den Stammdaten."
  },
  {
+  "code": "usage.tenancy-conflict",
+  "text": "Erika Muster (EG links): Das Mietverhältnis läuft im Zeitraum 2025, die Einheit ist aber seit dem 01.05.2024 als selbstgenutzt eingetragen. Für dieses Mietverhältnis entsteht deshalb keine Abrechnung, und seine Vorauszahlungen von 1.200,00 € werden in keiner Abrechnung angerechnet. Ist der Mieter ausgezogen, tragen Sie am Mietverhältnis den Auszug ein oder berichtigen Sie ihn. Wohnt der Mieter weiter dort und ist die Einheit vermietet, berichtigen Sie in den Stammdaten an der Einheit den Nutzungswechsel vom 01.05.2024. Rechnen Sie mit dem Mieter keine Nebenkosten ab, etwa bei Angehörigen oder Untermiete, wählen Sie am Mietverhältnis bei „Betriebskosten“ und bei „Heizung und Warmwasser“ „Pauschale (keine Abrechnung)“ oder „in der Miete enthalten (Inklusiv-/Warmmiete)“."
+ },
+ {
+  "code": "usage.tenancy-self-use",
+  "text": "Erika Muster (EG links): Das Mietverhältnis läuft im Zeitraum 2025, die Einheit ist aber als selbstgenutzt eingetragen. Für dieses Mietverhältnis entsteht deshalb keine Abrechnung. Rechnen Sie mit dem Mieter keine Nebenkosten ab, etwa bei Angehörigen oder Untermiete, wählen Sie am Mietverhältnis bei „Betriebskosten“ und bei „Heizung und Warmwasser“ „Pauschale (keine Abrechnung)“ oder „in der Miete enthalten (Inklusiv-/Warmmiete)“. Ist die Einheit vermietet und rechnen Sie ab, tragen Sie in den Stammdaten an der Einheit unter „Nutzungswechsel“ ein, dass sie ab dem 01.10.2025 vermietet ist."
+ },
+ {
   "code": "usage.tenancy-outside",
   "text": "Erika Muster (EG links): Die Einheit ist als „nicht beteiligt“ eingetragen und bleibt außen vor; in dieser Abrechnung steht das Mietverhältnis deshalb nicht, auch nicht seine Vorauszahlungen von 300,00 €. Rechnen Sie die Einheit gesondert ab, ist nichts zu tun. Gehört sie in diese Abrechnung, tragen Sie in den Stammdaten an der Einheit unter „Nutzungswechsel“ ein, dass sie ab dem 01.10.2025 vermietet ist."
  },

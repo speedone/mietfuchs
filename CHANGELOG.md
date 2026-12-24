@@ -32,8 +32,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1286](https://github.com/speedone/mietfuchs/issues/1286)).
 - Zieht jemand in eine Wohnung ein, die durchgehend als selbstgenutzt geführt wird, sagt die Abrechnung jetzt, dass für das
   Mietverhältnis keine Abrechnung entsteht, welche Vorauszahlungen nirgends angerechnet werden und wie Sie die Nutzung ab dem
-  Einzug umstellen. Bisher fehlte der Mieter ohne ein Wort. Ist die Wohnung „nicht beteiligt“, steht dort eine Auskunft, denn
-  das kann gewollt sein. Bei Pauschale und Inklusivmiete bleibt es still, und kein Betrag ändert sich
+  Einzug umstellen. Bisher fehlte der Mieter ohne ein Wort. Ohne Vorauszahlung, etwa bei Angehörigen oder Untermietern, ist
+  es nur eine Warnung mit dem Weg über Pauschale oder Inklusivmiete; nach einem vergessenen Auszug steht
+  der Auszug zuerst. Ist die Wohnung „nicht beteiligt“, steht dort eine Auskunft, denn das kann gewollt sein. Bei Pauschale
+  und Inklusivmiete bleibt es still, und kein Betrag ändert sich
   ([#1287](https://github.com/speedone/mietfuchs/issues/1287)).
 
 ## [0.29.0] – 2026-12-24

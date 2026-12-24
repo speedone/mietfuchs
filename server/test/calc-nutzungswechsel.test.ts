@@ -373,13 +373,81 @@ test('#1287: ein Mietverhältnis in einer durchgehend selbstgenutzten Wohnung fe
   const s = steady(eigen)
   const n = s.notices.find((x) => x.code === 'usage.tenancy-conflict') ?? assert.fail('Hinweis fehlt')
   assert.equal(n.level, 'error')
-  assert.deepEqual(n.subject, { kind: 'tenancy', id: 't-b' })
+  // „Hier beheben“ führt zu dem, was der erste Rat nennt: die Einheit
+  assert.deepEqual(n.subject, { kind: 'unit', id: 'b' })
   assert.match(n.finding ?? '', /^Erika Muster \(EG links\): .*selbstgenutzt.*keine Abrechnung.*300,00 €/)
   assert.match(n.todo ?? '', /Nutzungswechsel.*ab dem 01\.10\.2025.*vermietet/)
   assert.deepEqual(s.notSettled.map((x) => [x.tenancyId, x.usageConflict]), [['t-b', { prepaymentCents: 30000 }]])
   // Kein Cent ändert sich gegenüber derselben Wohnung ohne Mietverhältnis
   const without = settle(source({ units: [unit('a'), unit('b', eigen)], tenancies: [tenancy('t-a', 'a')], costItems: [item({ key: 'area' })] }))
   assert.deepEqual([shareOf(s, 't-a'), s.selfUsedShareCents, parts(s)], [shareOf(without, 't-a'), without.selfUsedShareCents, parts(without)])
+})
+
+test('#1287: ohne Vorauszahlung nur eine Warnung, und der Rat für Angehörige und Untermieter hilft', () => {
+  const s = steady(eigen, { prepayments: [] })
+  assert.deepEqual(usageCodes(s), ['usage.tenancy-self-use'])
+  const n = s.notices.find((x) => x.code === 'usage.tenancy-self-use') ?? assert.fail('Hinweis fehlt')
+  assert.equal(n.level, 'warning')
+  assert.deepEqual(n.subject, { kind: 'tenancy', id: 't-b' })
+  assert.match(n.todo ?? '', /^[^.]*„Betriebskosten“ und bei „Heizung und Warmwasser“ „Pauschale \(keine Abrechnung\)“ oder „in der Miete enthalten \(Inklusiv-\/Warmmiete\)“/)
+  assert.match(n.todo ?? '', /ab dem 01\.10\.2025 vermietet/)
+  // Der Rat steht auch beim Fehler mit Vorauszahlungen
+  assert.match(steady(eigen).notices.find((x) => x.code === 'usage.tenancy-conflict')?.todo ?? '', /„Pauschale \(keine Abrechnung\)“/)
+  // Befolgt: kein Hinweis mehr, auch kein anderer
+  const before = codes(steady(eigen, { unitId: 'weg' }))
+  for (const m of ['flatRate', 'inclusive'] as const) assert.deepEqual(codes(steady(eigen, { prepayments: [], costModel: m, heatingModel: m })), before)
+})
+
+test('#1287: ein Stellplatz ohne Fläche hat kein Feld für die Heizung, der Rat nennt es nicht und hilft', () => {
+  const lot = { ...eigen, areaM2: 0, kind: 'stellplatz' } as const
+  const n = steady(lot, { prepayments: [] }).notices.find((x) => x.code === 'usage.tenancy-self-use') ?? assert.fail('Hinweis fehlt')
+  assert.doesNotMatch(n.text, /Heizung/)
+  assert.deepEqual(usageCodes(steady(lot, { prepayments: [], costModel: 'inclusive' })), [])
+})
+
+test('#1287: vergessener Auszug, der Rat nennt zuerst den Auszug und kein Datum, das nicht hilft', () => {
+  const since = { usageChanges: [{ from: '2024-05-01', usage: 'eigen' }, { from: '2024-08-01', usage: 'eigen' }] } satisfies Partial<SnapshotUnit>
+  for (const prepayments of [[], [{ from: '2020-01', monthlyCents: 10000 }]]) {
+    const s = steady(since, { start: '2020-01-01', prepayments })
+    const n = s.notices.find((x) => x.code.startsWith('usage.tenancy-')) ?? assert.fail('Hinweis fehlt')
+    assert.equal(n.level, prepayments.length > 0 ? 'error' : 'warning')
+    assert.deepEqual(n.subject, { kind: 'tenancy', id: 't-b' })
+    assert.match(n.finding ?? '', /seit dem 01\.05\.2024/)
+    assert.match(n.todo ?? '', /^[^.]*ausgezogen[^.]*Auszug/)
+    assert.match(n.todo ?? '', /Nutzungswechsel vom 01\.05\.2024/)
+    assert.doesNotMatch(n.text, /01\.01\.2020/)
+  }
+  // Befolgt: Auszug eingetragen
+  assert.deepEqual(usageCodes(steady(since, { start: '2020-01-01', end: '2024-04-30' })), [])
+  // Einzug am Tag des Wechsels: ein zweiter Wechsel am selben Tag wäre falsch, der vorhandene ist zu berichtigen
+  const same = steady({ usageChanges: [{ from: '2024-05-01', usage: 'eigen' }] }, { start: '2024-05-01' })
+  const todo = same.notices.find((x) => x.code === 'usage.tenancy-conflict')?.todo ?? ''
+  assert.match(todo, /Nutzungswechsel vom 01\.05\.2024/)
+  assert.doesNotMatch(todo, /ausgezogen|ab dem 01\.05\.2024 vermietet/)
+  // Einzug nach dem Wechsel: Der Wechsel ab Einzug hilft
+  const later = [{ from: '2024-05-01', usage: 'eigen' as const }]
+  assert.match(steady({ usageChanges: later }).notices.find((x) => x.code === 'usage.tenancy-conflict')?.todo ?? '', /ab dem 01\.10\.2025 vermietet/)
+  assert.ok(steady({ usageChanges: [...later, { from: '2025-10-01', usage: 'vermietet' }] }).statements.some((st) => st.tenancyId === 't-b'))
+  // Dasselbe außerhalb der Abrechnungseinheit
+  const out = steady({ usageChanges: [{ from: '2024-05-01', usage: 'ausgenommen' }] }, { start: '2020-01-01' }).notices.find((x) => x.code === 'usage.tenancy-outside')
+  assert.match(out?.todo ?? '', /Nutzungswechsel vom 01\.05\.2024/)
+  assert.doesNotMatch(out?.text ?? '', /01\.01\.2020/)
+})
+
+test('#1287: Betriebskosten pauschal und „Mieter heizt selbst“ ohne Anlass löst nichts aus', () => {
+  const over: Partial<SnapshotTenancy> = { costModel: 'flatRate', heatingModel: 'selfSupply', prepayments: [] }
+  for (const u of [eigen, outside]) {
+    assert.deepEqual(usageCodes(steady(u, over)), [])
+    assert.equal(steady(u, over).notSettled.length, 0)
+    assert.equal(usageCodes(steady(u, { ...over, prepayments: [{ from: '2025-10', monthlyCents: 10000 }] })).length, 1)
+  }
+  // Eine Heizposition zählt nur als Anlass, wenn sie die Wohnung treffen kann
+  const heating = (participantUnitIds: string[]) => settle(source({
+    units: [unit('a'), unit('b', eigen)], tenancies: [tenancy('t-a', 'a'), { ...tenancy('t-b', 'b'), ...over }],
+    costItems: [item({ key: 'area', category: HEATING_CATEGORY, participantUnitIds })],
+  }))
+  assert.deepEqual(usageCodes(heating(['a'])), [])
+  assert.deepEqual(usageCodes(heating(['a', 'b'])), ['usage.tenancy-self-use'])
 })
 
 test('#1287: in einer Wohnung außerhalb der Abrechnungseinheit nur ein Hinweis, denn das kann gewollt sein', () => {

@@ -55,7 +55,7 @@ export const isHeatingRecordedInObject = (p: BillingPeriod, { rules, plants, cos
 
 // Trifft die Position die Wohnung? Auch über ihre Anlage hinaus (#1239), etwa direkt einer fremden Wohnung zugeordnet. Zimmer
 // und ihre Wohnung gelten hier als eins.
-function reaches(c: RecipientItem, t: RecipientTenancy, units: readonly RecipientUnit[]): boolean {
+export function reaches(c: RecipientItem, t: Pick<RecipientTenancy, 'id' | 'unitId'>, units: readonly RecipientUnit[]): boolean {
   if (c.key === undefined) return true
   const item = { key: c.key, directUnitId: c.directUnitId ?? null, tenancyAmounts: c.tenancyAmounts, customShares: c.customShares, participantUnitIds: c.participantUnitIds }
   const flat = units.find((u) => u.id === t.unitId)?.parentUnitId ?? null

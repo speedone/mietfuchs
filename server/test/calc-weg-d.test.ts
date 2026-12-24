@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, heatingPrepaymentCents, type ComputedSettlement } from '../src/calc.ts'
-import { heatingSnapshotFor, snapshotFor } from '../src/snapshot.ts'
+import { heatingSnapshotFor, snapshotFor, type SnapshotTenancy } from '../src/snapshot.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { BillingPeriod, HeatingPrepaymentOverride, PeriodRules, SeparateSpan } from '../../shared/types.ts'
@@ -183,4 +183,15 @@ test('K-2: ein Mietverhältnis ganz in einer Zeit ohne Vermietung steht auch bei
   // Juni 2025 bis April 2026: 11 × 123,00 €.
   assert.deepEqual(ns.usageConflict, { prepaymentCents: 11 * 12300 })
   assert.match(h.notices.find((n) => n.code === 'usage.tenancy-conflict')?.text ?? '', /1\.353,00 €/)
+})
+
+test('#1287: Weg d meldet ein Mietverhältnis in einer selbstgenutzten Wohnung nur, wenn dort Heizkosten abgerechnet würden', () => {
+  const codesOf = (over: Partial<SnapshotTenancy>): string[] => heizkosten(haus({
+    units: [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: false, selfUsed: true }],
+    tenancies: [{ ...mieter('A', 'u1', []), ...over }],
+    costItems: [heizung('Messdienst', '2025-05', 150000, { taxYear: 2026 })],
+  }), '2025-05').notices.map((n) => n.code).filter((c) => c.startsWith('usage.'))
+  assert.deepEqual(codesOf({}), ['usage.tenancy-self-use'])
+  assert.deepEqual(codesOf({ heatingPrepayments: [{ from: '2025-05', monthlyCents: 5000 }] }), ['usage.tenancy-conflict'])
+  assert.deepEqual(codesOf({ heatingModel: 'flatRate' }), [])
 })
