@@ -1,3 +1,5 @@
+import { localDay } from '../../shared/today.ts'
+
 // Testgriff `NKA_TEST_TODAY` (Review der Laienprobe, Runden 2 und 3): ein fester Tag als JJJJ-MM-TT für
 // die Uhr des Servers, nur für Tests. Prüfbestände mit festen Jahren sollen nicht an einem bestimmten
 // Datum kippen (Fristen, Bestätigung abgelaufener Fristen). Ein Nutzer setzt ihn nie; er wirkt nur auf
@@ -14,3 +16,7 @@ export function testTodayOf(raw: string | undefined): { value: string | null; er
     ? { value: raw, error: null }
     : { value: null, error: `NKA_TEST_TODAY „${raw}“ ist kein Kalenderdatum (JJJJ-MM-TT, etwa 2027-01-02). Dieser Testgriff ist nur für Tests gedacht; lassen Sie ihn sonst weg.` }
 }
+
+// „Heute“ für den ganzen Server (#1231): der Testgriff, sonst der Kalendertag nach der Ortszeit des Rechners.
+export const serverDay = (now: Date = new Date(), testDay: string | undefined = process.env.NKA_TEST_TODAY): string =>
+  testTodayOf(testDay).value ?? localDay(now)

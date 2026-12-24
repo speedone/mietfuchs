@@ -64,7 +64,7 @@ import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText, tenantSentAt } from '../../shared/sentAt.ts'
 import { closedInfoOf, dispatchOf, settledTenantsIn } from './settlementDispatch.ts'
 import { objectionsView, objectionValues, objectionView, recipientsOf, type ObjectionLaw, type Version } from './objections.ts'
-import { insertObjection, openObjections, readObjections, removeObjection, updateObjection, type ObjectionValues, type StoredObjection } from './db/settlementObjections.ts'
+import { insertObjection, objectionClosings, openObjections, readObjections, removeObjection, updateObjection, type ObjectionClosing, type ObjectionValues, type StoredObjection } from './db/settlementObjections.ts'
 import { objectionLate, versionFor } from '../../shared/objection.ts'
 import { setDispatch } from './db/settlementDispatches.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately, monthSpanText } from '../../shared/heatingPeriod.ts'
@@ -93,8 +93,9 @@ import { connect, loadMigrations, type Database, type Executor } from './db/clie
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
 import { archiveOpenItems, handOverProblem, handOverQuestion, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
+import { localDay, localStamp } from '../../shared/today.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
-import type { ArchiveReason, FederalState, StoredTenantClaim, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
+import type { ArchiveReason, FederalState, StoredTenantClaim, TenancyObjection, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
@@ -194,7 +195,7 @@ import { createDelivery, createEstimates, freezeFuelCarries, fuelGapQuestions, l
 import { assignableHeatingItems, createHeatingPlant, heatingPlantOpenItems, heatingPlantRemovalBlock, heatingSystemRefusal, listHeatingPlants, splitRefusal, removeHeatingPlant, replaceHeatingPlant, updateHeatingPlant, type PlantRemoval } from './db/heating.ts'
 import { bookOperatingPower, OperatingPowerQuestion } from './db/operatingPower.ts'
 import { applyHeatingPeriodChange, previewHeatingPeriodChange } from './db/heatingPeriodChange.ts'
-import { testTodayOf } from './testToday.ts'
+import { serverDay, testTodayOf } from './testToday.ts'
 import { applySeparate, previewSeparate } from './db/separateSettlement.ts'
 import { applyPeriodChange, previewPeriodChange } from './db/periodChange.ts'
 import {
@@ -754,7 +755,7 @@ app.post('/api/ai/consent', async (req, res) => {
   await writeData(async (db) => {
     const next = await readSettings(db)
     const ai = aiOf(next)
-    ai.consent = { ...ai.consent, [slot]: { url, model, date: new Date().toISOString().slice(0, 10) } }
+    ai.consent = { ...ai.consent, [slot]: { url, model, date: localDay(new Date()) } }
     await writeSettings(db, next)
   })
   await refreshSettings()
@@ -1319,15 +1320,15 @@ app.put('/api/properties/:id', async (req, res) => {
   if (!property) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
   res.json(property)
 })
-// Der Stichtag der Abrechnung (#133): heute, als JJJJ-MM-TT in UTC wie überall in calc.ts. Er
+// Der Stichtag der Abrechnung (#133): heute, als JJJJ-MM-TT nach der Ortszeit des Rechners (#1231, shared/today.ts). Er
 // begrenzt nur den Hinweis auf einen Rückstand auf die schon fälligen Monate. Der Wechsel des
 // Zeitraums (#208) braucht ihn für die Liste der Zeiträume in der Vorschau.
 // Testgriff `NKA_TEST_TODAY` (testToday.ts): ein fester Tag nur für Tests. Ohne ihn der wirkliche Tag.
 const TEST_TODAY = testTodayOf(process.env.NKA_TEST_TODAY)
-const today = (): string => TEST_TODAY.value ?? new Date().toISOString().slice(0, 10)
-// Zeitpunkt einer Rechnung (#316): der Tag wie `today()` (auch mit NKA_TEST_TODAY), die Uhrzeit von jetzt. So passen
+const today = (): string => serverDay()
+// Zeitpunkt einer Rechnung (#316): der Tag wie `today()` (auch mit NKA_TEST_TODAY), die Uhrzeit von jetzt, beides Ortszeit. So passen
 // Nummer, Ausstellungsdatum und Sperre zueinander.
-const issueStamp = (): string => `${today()}${new Date().toISOString().slice(10)}`
+const issueStamp = (): string => `${today()}${localStamp(new Date()).slice(10)}`
 
 // Rechtswerte, die eine Behörde später veröffentlicht (Heizung PR 17, Entwurf 4.5): je Parameter und
 // Jahr ein Eintrag des Vermieters mit Quelle. Installationsweit, deshalb ohne `?property=`.
@@ -1372,7 +1373,11 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     // Den laufenden Zeitraum regelt der Kaufvertrag; das sagt die Rückfrage (`archiveQuestion`), nicht diese Liste.
     const rules = await rulesForProperty(db, propertyId)
     const ended = (key: PeriodKey) => periodOfKey(rules, key)?.to ?? day
-    const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date }] : []))
+    const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date, ...(i.missing ? { missing: i.missing } : {}) }] : []))
+    // Offene Einwendungen (#1016) ohne Grenze am Übergang: Sie richten sich gegen eine Abrechnung des Veräußerers. Nicht aus
+    // `upcoming`: Mit dem Fenster des Kalenders fehlen dort Einträge ohne Termin.
+    const objections = ((await openObjectionsOf(db, propertyId, stock.units as readonly Unit[], stock.tenancies as readonly Tenancy[], property.state ?? null)) ?? [])
+      .map((o) => ({ tenancyId: o.tenancyId, tenantName: o.tenantName, label: o.label, receivedOn: o.date, heating: o.heating !== undefined }))
     const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
     // Kaution je Mietverhältnis mit Bestand, auch eines vor dem Übergang beendeten (Praxistest vor 0.22): Dessen Kaution
     // rechnet der Veräußerer nach dem Auszug selbst ab (BGH VIII ZR 219/06, Leitsatz a), sie bleibt also offen; `endedOn` wählt den Satz.
@@ -1403,7 +1408,7 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     })
     const cut = asOf < day ? asOf : day
     const rentArrears = rentArrearsUntil(stock, propertyId, cut, day)
-    return { items: archiveOpenItems({ openSettlements, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims, transferOn: asOf, cut, reason: property.archiveReason ?? askedReason, following, installments, rentArrears }) }
+    return { items: archiveOpenItems({ openSettlements, objections, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims, transferOn: asOf, cut, reason: property.archiveReason ?? askedReason, following, installments, rentArrears }) }
   })
   if (!result) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
   res.json(result)
@@ -5005,12 +5010,13 @@ async function heatingObjectionScope(db: Database, req: Request): Promise<Object
   }
 }
 // Offene Einwendungen eines Objekts für „Demnächst fällig“, samt denen gegen getrennte Heizkostenabrechnungen
-async function openObjectionsOf(db: Database, propertyId: string, units: readonly Unit[], tenancies: readonly Tenancy[], state: FederalState | null): Promise<UpcomingInput['openObjections']> {
-  const open = await openObjections(db)
-  if (open.length === 0) return []
+const openObjectionsOf = async (db: Database, propertyId: string, units: readonly Unit[], tenancies: readonly Tenancy[], state: FederalState | null): Promise<UpcomingInput['openObjections']> =>
+  (await objectionRowsOf(db, await openObjections(db), propertyId, units, tenancies, state)).map(({ status: _status, ...o }) => o)
+async function objectionRowsOf(db: Database, found: readonly ObjectionClosing[], propertyId: string, units: readonly Unit[], tenancies: readonly Tenancy[], state: FederalState | null): Promise<TenancyObjection[]> {
+  if (found.length === 0) return []
   const rules = await rulesForProperty(db, propertyId)
   const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
-  return open.flatMap((o) => {
+  return found.flatMap((o) => {
     const heating = o.objection.closing.kind === 'heatingClosed' || o.objection.closing.kind === 'heatingHistory'
     const plant = heating ? plants.find((p) => p.id === o.owner) : undefined
     if (heating ? plant === undefined : o.owner !== propertyId) return []
@@ -5019,7 +5025,7 @@ async function openObjectionsOf(db: Database, propertyId: string, units: readonl
     if (own === null) return []
     const v = objectionView(o.objection, { ...o, closing: o.objection.closing, settlement: null }, objectionLaw(units, tenancies, own.to, state))
     return [{
-      id: `openObjection:${v.id}`, date: v.receivedOn, period: plant ? periodContaining(rules, own.to).key : own.key, label: periodLabel(own), tenancyId: v.tenancyId, tenantName: v.tenantName,
+      id: `openObjection:${v.id}`, date: v.receivedOn, period: plant ? periodContaining(rules, own.to).key : own.key, label: periodLabel(own), tenancyId: v.tenancyId, tenantName: v.tenantName, status: v.status,
       late: objectionLate(v.receivedOn, v.lastDay), ...(plant ? { heating: `${plant.id}|${own.key}` } : {}),
     }]
   })
@@ -5075,6 +5081,20 @@ const deleteObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res:
     return objectionList(db, req, scopeOf)
   }))
 }
+// Alle Einwendungen eines Mieters, offene und erledigte, für den Verlauf seiner Akte (#1168)
+app.get('/api/tenancies/:id/objections', async (req, res) => {
+  const out = await readData(async (db) => {
+    const stock = await readStock(db)
+    const units = stock.units as readonly Unit[], tenancies = stock.tenancies as readonly Tenancy[]
+    const tenancy = tenancies.find((t) => t.id === req.params.id)
+    const propertyId = tenancy && units.find((u) => u.id === tenancy.unitId)?.propertyId
+    if (!tenancy || !propertyId) return null
+    const own = await objectionClosings(db, (await readObjections(db)).filter((o) => o.tenancyId === tenancy.id))
+    return objectionRowsOf(db, own, propertyId, units, tenancies, (await readProperties(db)).find((p) => p.id === propertyId)?.state ?? null)
+  })
+  if (!out) return res.status(404).json({ error: NO_TENANCY })
+  res.json(out)
+})
 app.get('/api/settlement/:period/objections', listObjections(objectionScope))
 app.post('/api/settlement/:period/objections', addObjection(objectionScope))
 app.put('/api/settlement/:period/objections/:id', changeObjection(objectionScope))
@@ -5438,7 +5458,7 @@ app.get('/api/installment-plans', async (req, res) => {
 })
 // #1094 (Durchsicht Leistung, Datum): Vorschlag für „Zahlung erfassen“ einer fälligen Rate, auf Anfrage. Der Tag kommt
 // vom Browser (`localToday`), denn dort entscheidet die Oberfläche „fällig“ und belegt das Datum der Zahlung vor; der
-// Server nimmt ihn nur bis einen Tag neben seinem eigenen (UTC), sonst rechnete er mit einem beliebigen Stichtag.
+// Server nimmt ihn nur bis einen Tag neben seinem eigenen (der Browser kann in einer anderen Zeitzone stehen), sonst rechnete er mit einem beliebigen Stichtag.
 const DAY_MS = 86_400_000
 function proposalDayOf(value: unknown): string {
   const day = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ''
@@ -6240,7 +6260,7 @@ async function rememberAssessment(req: Request, file: DocumentSource, extraction
       const record = await saveAssessment(db, {
         file: file.filename,
         propertyId,
-        year: detected ?? chosen ?? new Date().getUTCFullYear(),
+        year: detected ?? chosen ?? new Date().getFullYear(),
         detectedYear: detected,
         // Das gewählte Jahr bleibt gespeichert, auch ohne Objekt (#208): Weicht das Jahr aus dem
         // Beleg davon ab, ist die Ampel gelb, und „Alle grünen übernehmen“ bucht die Zeile nicht
@@ -7024,7 +7044,7 @@ app.get('/api/backup', async (req, res) => {
   }
   out.zip.addBuffer(Buffer.from(archiveInfoText(new Date()), 'utf8'), ARCHIVE_INFO_NAME)
 
-  const stamp = new Date().toISOString().slice(0, 10)
+  const stamp = localDay(new Date())
   res.set('Content-Disposition', `attachment; filename="mietfuchs-backup-${stamp}.zip"`)
   try {
     // Gemerkt wird nur ein vollständig gesendetes Archiv, und nie im umgezogenen Ordner. `record` wirft nicht; der

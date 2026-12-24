@@ -23,6 +23,7 @@ import { prepaymentSplitHint, separateHeatingFor, separateHeatingPlant } from '.
 import { settlesHeating } from '../../../shared/heatingModel.ts'
 import Drawer from '../components/Drawer'
 import { SheetPrinter } from '../components/ReadingSheet'
+import { localToday } from '../periodForm'
 import { buildReadingSheet, DEFAULT_SHEET_OPTIONS, todayIso, type ReadingSheet } from '../readingSheet'
 import { useSaving } from '../useSaving'
 import PropertyCard from '../components/PropertyCard'
@@ -190,12 +191,6 @@ const EMPTY_TENANCY_EXTRA = {
   rentIncreaseExcluded: '' as ExclusionChoice,
 }
 
-
-// Heute als JJJJ-MM-TT, örtlich: „läuft noch“ ist eine Frage an den Kalender des Nutzers.
-const localToday = (): string => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 // Formular aus einem gespeicherten Mietverhältnis füllen; auch „Hier beheben →“ öffnet es so (#142).
 function tenancyToForm(t: Tenancy): TenancyForm {

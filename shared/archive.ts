@@ -18,6 +18,7 @@ import { practicePrivateSaleMarginMonths } from './law/practice.ts'
 import { germanDate, shiftMonths, valueAt } from './law/register.ts'
 import { euro } from './costItem.ts'
 import { monthSpanText } from './heatingPeriod.ts'
+import { andList } from './wording.ts'
 
 export const ARCHIVE_REASON_LABELS: Readonly<Record<ArchiveReason, string>> = {
   verkauft: 'verkauft',
@@ -94,7 +95,10 @@ export function privateSaleHint(p: {
 // (`GET /api/properties/:id/archive-check`).
 export type ArchiveFacts = {
   // abgelaufene Zeiträume ohne versandte Abrechnung, mit Frist
-  openSettlements: readonly { label: string; deadline: string }[]
+  // `missing` (#699): die Mieter, denen sie noch fehlt, während andere sie haben
+  openSettlements: readonly { label: string; deadline: string; missing?: readonly string[] }[]
+  // offene Einwendungen gegen eine Abrechnung (#1016)
+  objections?: readonly { tenancyId: string; tenantName: string; label: string; receivedOn: string; heating: boolean }[]
   // Kaution mit Bestand je Mietverhältnis; `endedOn`, wenn es vor dem Übergang endete (dann rechnet der Veräußerer ab)
   deposits: readonly { tenancyId: string; tenantName: string; balanceCents: number; endedOn?: string }[]
   // Belege im Eingang ohne Position, die zum Objekt gehören
@@ -116,7 +120,7 @@ export type ArchiveFacts = {
   rentArrears?: readonly { tenancyId: string; tenantName: string; cents: number; months: readonly string[] }[]
 }
 export type ArchiveOpenItem = {
-  kind: 'settlement' | 'deposit' | 'inbox' | 'claim' | 'tenancy' | 'installment' | 'rent'
+  kind: 'settlement' | 'objection' | 'deposit' | 'inbox' | 'claim' | 'tenancy' | 'installment' | 'rent'
   text: string
   norm: string | null
   // Der Rechtssatz zum Rückstand, bei jedem Mieter derselbe; das Fenster zeigt ihn einmal über der Liste (#1161)
@@ -215,8 +219,14 @@ export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
   return [
     ...f.openSettlements.map((s): ArchiveOpenItem => ({
       kind: 'settlement',
-      text: `Abrechnung ${s.label} ist noch nicht versandt (Frist bis ${germanDate(s.deadline)}).`,
+      text: `Abrechnung ${s.label} ist ${s.missing?.length ? `an ${andList(s.missing)} ` : ''}noch nicht versandt (Frist bis ${germanDate(s.deadline)}).`,
       norm: '§ 556 Abs. 3 BGB',
+    })),
+    ...(f.objections ?? []).map((o): ArchiveOpenItem => ({
+      kind: 'objection',
+      tenancyId: o.tenancyId,
+      text: `Offene Einwendung von ${o.tenantName} gegen die ${o.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${o.label}, eingegangen am ${germanDate(o.receivedOn)}.`,
+      norm: null,
     })),
     ...f.deposits.map((d): ArchiveOpenItem => (d.endedOn !== undefined ? depositOfEnded(f, { ...d, endedOn: d.endedOn }) : {
       kind: 'deposit',

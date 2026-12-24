@@ -40,6 +40,7 @@ Hintergrund: `docs/entwicklung/zeitraum-fristen.md` (vor größeren Änderungen 
 
 ## Fristen und Feiertage
 
+- **„Heute“** kommt nur aus `today()` bzw. `serverDay` (Server) und `localToday` (Client), beide nach der Ortszeit (`shared/today.ts`), nie aus `toISOString()`: Das wäre nach Mitternacht der Vortag.
 - **Feiertage und Fristregeln** stehen im Rechtsregister, gerechnet wird rein in UTC, ohne Uhr. date-holidays dürfen nur Tests importieren (Lizenz).
 - **Gemeindeweise Feiertage** zählen in `holidays.ts` und `deadlines.ts` nie, ohne Land dort nur bundesweite. Für den Rückstand (`rentDue.ts`) zählen sie mit, und ohne Land gilt der späteste Tag aller Länder: Beides darf ihn nur nach hinten schieben.
 - **Rückstand nie zu früh**: Ist ein Tag nicht `holidaysCheckedOn`, gilt `safeArrearsFrom`, nie früher als mit Feiertagen.
