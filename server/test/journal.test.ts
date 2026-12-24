@@ -5,10 +5,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { eq, sql } from 'drizzle-orm'
-import { connect } from '../src/db/client.ts'
+import { applyMigrations, connect, loadMigrations, type Database } from '../src/db/client.ts'
 import { databaseFile, openDatabase, type OpenedDatabase } from '../src/db/open.ts'
 import { changeGroups, changeLog, closedSettlements, meters, payments, properties, readings, tenancies, units, uploads } from '../src/db/schema.ts'
-import { JOURNAL_KEEP_MONTHS, OMITTED_COLUMNS, TABLE_KINDS, TRIGGER_PREFIX, collapse, journalGroup, listJournal, pruneJournal, type JournalMeta, type JournalQuery } from '../src/db/journal.ts'
+import { JOURNAL_KEEP_MONTHS, OMITTED_COLUMNS, REVERT_ROUTE, INSERT_CURRENT_GROUP, TABLE_KINDS, TRIGGER_PREFIX, addBarrier, collapse, journalGroup, listJournal, pruneJournal, type JournalMeta, type JournalQuery } from '../src/db/journal.ts'
+import { applyRevert, previewRevert } from '../src/db/revert.ts'
+import type { JournalActor } from '../../shared/journal.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 
@@ -534,3 +536,89 @@ test('Journal, Suche: findet auch, was der Titel zeigt, den Namen des Mieters an
   await opened.write(async (db) => { await db.delete(payments).where(eq(payments.id, 'p1')); await db.delete(tenancies).where(eq(tenancies.id, 't1')) }, titled('Mietverhältnis gelöscht', 'tenancies'))
   assert.ok((await found('Müller')).includes('Zahlung geändert'))
 }))
+
+// ---------- Der Auslöser (#1243) ----------
+
+const rename = (name: string) => (db: Database) => db.update(units).set({ name }).where(eq(units.id, 'u1'))
+
+test('Auslöser: Schlüssel und KI stehen mit Namen an der Gruppe, beim Menschen fehlt die Angabe', () => withDb(async (opened) => {
+  await stock(opened)
+  await opened.write(rename('A'), meta('Mensch'))
+  await opened.write(rename('B'), { ...meta('Schlüssel'), actor: { kind: 'key', name: 'Ablage im Büro' } })
+  await opened.write(rename('C'), { ...meta('KI'), actor: { kind: 'ai', name: 'Assistent' } })
+  // Danach wieder der Mensch: Der Auslöser der vorigen Gruppe bleibt nicht stehen.
+  await opened.write(rename('D'), meta('wieder Mensch'))
+  assert.deepEqual((await allGroups(opened)).map((g) => [g.description, g.actorKind, g.actorName]),
+    [['Mensch', null, null], ['Schlüssel', 'key', 'Ablage im Büro'], ['KI', 'ai', 'Assistent'], ['wieder Mensch', null, null]])
+  const entries = await list(opened, null)
+  assert.deepEqual(entries.map((e) => e.actor), [undefined, { kind: 'ai', name: 'Assistent' }, { kind: 'key', name: 'Ablage im Büro' }, undefined])
+  assert.ok(!('actor' in entries[0]), 'beim Menschen fehlt das Feld ganz')
+  assert.deepEqual((await detail(opened, entries[1].id))?.actor, { kind: 'ai', name: 'Assistent' })
+  assert.ok(!('actor' in (await detail(opened, entries[0].id) ?? assert.fail('Eintrag fehlt'))))
+}))
+
+test('Auslöser: Mehrere Gruppen einer Anfrage sind ein Eintrag mit ihrem Auslöser', () => withDb(async (opened) => {
+  await stock(opened)
+  const ai: JournalMeta = { ...meta('KI'), actor: { kind: 'ai', name: 'Assistent' } }
+  await opened.write(rename('A'), ai)
+  await opened.write(rename('B'), meta('Mensch dazwischen'))
+  await opened.write(rename('C'), ai)
+  assert.equal((await allGroups(opened)).length, 3)
+  assert.deepEqual((await list(opened, null)).map((e) => [e.description, e.actor?.name]), [['KI', 'Assistent'], ['Mensch dazwischen', undefined]])
+}))
+
+test('Auslöser: Ein Rücksprung trägt seinen eigenen, der zurückgenommene Eintrag behält seinen', async () => {
+  const dir = tmp()
+  const opened = await openFreshDatabase(dir)
+  try {
+    await stock(opened)
+    const revertMeta = (actor?: JournalActor): JournalMeta => ({ ...meta('Rücksprung'), route: REVERT_ROUTE, ...(actor ? { actor } : {}) })
+    const undo = async (id: number, actor?: JournalActor): Promise<void> => {
+      const preview = await opened.write((db) => previewRevert(db, opened.journalSchema, id, 'including', opened.schemaSteps, dir))
+      assert.deepEqual(preview?.refusals, [])
+      await opened.write((db) => applyRevert(db, opened.journalSchema, id, 'including', preview?.token, opened.schemaSteps, dir), revertMeta(actor))
+    }
+    await opened.write(rename('A'), { ...meta('KI'), actor: { kind: 'ai', name: 'Assistent' } })
+    const [first] = await list(opened, null)
+    await undo(first.id)
+    const [second] = await list(opened, null)
+    await undo(second.id, { kind: 'key', name: 'Skript' })
+    assert.deepEqual((await list(opened, null)).map((e) => [e.description, e.actor]), [
+      ['Rückgängig: Rückgängig: KI', { kind: 'key', name: 'Skript' }],
+      ['Rückgängig: KI', undefined],
+      ['KI', { kind: 'ai', name: 'Assistent' }],
+    ])
+  } finally {
+    opened.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Auslöser: Ein Rücksprung ohne geänderte Zeile und eine Schranke tragen ihn auch', () => withDb(async (opened) => {
+  await opened.write((db) => db.run(sql.raw(INSERT_CURRENT_GROUP)), { ...meta('leer'), route: REVERT_ROUTE, actor: { kind: 'key', name: 'Skript' } })
+  await opened.write((db) => addBarrier(db, 'restore', opened.schemaSteps, new Date(), undefined, { kind: 'key', name: 'Sicherung' }))
+  await opened.write((db) => addBarrier(db, 'restore', opened.schemaSteps, new Date()))
+  assert.deepEqual((await list(opened, null)).map((e) => e.actor?.name), [undefined, 'Sicherung', 'Skript'])
+}))
+
+test('Auslöser: Einträge aus einer älteren Datei gelten nach der Migration als in Mietfuchs entstanden', async () => {
+  const dir = tmp()
+  try {
+    const connection = await connect(databaseFile(dir))
+    const migrations = await loadMigrations()
+    const step = migrations.findIndex((m) => m.tag === '0183_journal_ausloeser')
+    assert.ok(step > 0, 'Schritt fehlt')
+    applyMigrations(connection, migrations.slice(0, step))
+    connection.exec(`INSERT INTO change_groups (id, at, method, route, description, schema_steps, barrier) VALUES (1, '${new Date().toISOString()}', 'POST', '', 'Backup eingespielt', ${step}, 'restore')`)
+    connection.close()
+    const opened = await openDatabase({ dataDir: dir })
+    try {
+      const entries = await list(opened, null)
+      assert.deepEqual(entries.map((e) => [e.description, 'actor' in e]), [['Backup eingespielt', false]])
+    } finally {
+      opened.close()
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

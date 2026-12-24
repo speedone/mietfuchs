@@ -180,6 +180,10 @@ Route, Zahl der Migrationsschritte) und `change_log` (je Zeile Tabelle, Schlüss
   mehr als einem `writeData` stehen mit Grund in `MULTI_WRITE_ROUTES` (journalRoutes.ts); journal-routes.test.ts zählt
   die Schreibvorgänge je Route über die Funktionen von index.ts hinweg. Der Abbruch einer KI-Auswertung schreibt im
   Kontext der ausgewerteten Anfrage (`requestScope.run`).
+- **Auslöser** (#1243): `change_groups.actor_kind` (`key`: anderes Programm mit Schlüssel, `ai`: KI) und `actor_name`; beide
+  leer heißt: der Mensch in Mietfuchs, so auch jeder ältere Eintrag. Er kommt aus dem Kontext der Anfrage (`setRequestActor` in
+  requestContext.ts), **nie aus Kopfzeile oder Rumpf**. `actor` steht in `GET /api/journal` und `/api/journal/:id` nur, wenn es
+  nicht der Mensch war. Ein Rücksprung ist eine eigene Gruppe mit eigenem Auslöser; ohne CHECK (Grund in schema.ts).
 - **Filter** in `GET /api/journal`: `from`/`to` (ISO-Zeitpunkte, `to` ausschließlich; die Oberfläche rechnet Tage in
   ihrer Zeitzone um), `kind` (Bereich aus `TABLE_KINDS`, Liste in shared/journal.ts; ein Wächter verlangt einen Bereich
   je erfasster Tabelle), `q` (LIKE in Satz und Zeilen, `%` und `_` sind Text; Groß und Klein nur bei ASCII gleich). Was

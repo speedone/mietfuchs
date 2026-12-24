@@ -30,7 +30,7 @@
 import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
 import type { Connection, Database, Executor } from './client.ts'
 import { changeGroups, changeLog, type JOURNAL_BARRIERS } from './schema.ts'
-import { isJournalKind, JOURNAL_KINDS, type JournalKind } from '../../../shared/journal.ts'
+import { isJournalActorKind, isJournalKind, JOURNAL_KINDS, type JournalActor, type JournalKind } from '../../../shared/journal.ts'
 import { currentDescription, RENAMED_SENTENCES } from '../journalRoutes.ts'
 import { periodLabel, periodOfKey } from '../../../shared/period.ts'
 import { monthName } from '../../../shared/monthlyInfo.ts'
@@ -154,7 +154,11 @@ function keyJson(table: TableInfo, side: 'OLD' | 'NEW'): string {
 
 export const triggerName = (table: string, op: (typeof OPS)[number]): string => `${TRIGGER_PREFIX}${table}_${op}`
 
-const GROUP_COLUMNS = 'id, at, method, route, description, subject_table, schema_steps, request_id'
+// Legt die laufende Gruppe an, wenn es sie noch nicht gibt; für die Trigger und den Rücksprung (revert.ts).
+export const INSERT_CURRENT_GROUP =
+  'INSERT INTO change_groups (id, at, method, route, description, subject_table, schema_steps, request_id, actor_kind, actor_name) ' +
+  'SELECT group_id, at, method, route, description, subject_table, schema_steps, request_id, actor_kind, actor_name FROM journal_current ' +
+  'WHERE NOT EXISTS (SELECT 1 FROM change_groups WHERE id = (SELECT group_id FROM journal_current))'
 
 // Die drei Trigger einer Tabelle. Unqualifizierte Namen im Rumpf: Ein TEMP-Trigger findet
 // `journal_current` im temp-Schema und `change_groups`/`change_log` in main; Namen mit Schema lässt
@@ -168,12 +172,8 @@ export function triggerSql(table: TableInfo): string[] {
   // zweite Speichern eines Belegs scheiterte an „UNIQUE constraint failed: change_groups.id“; bei
   // `INSERT OR REPLACE` würde die Gruppe ersetzt und nähme ihre Zeilen mit. Deshalb ohne Konflikt:
   // nur einfügen, wenn es sie noch nicht gibt.
-  const group =
-    `INSERT INTO change_groups (${GROUP_COLUMNS}) ` +
-    `SELECT group_id, at, method, route, description, subject_table, schema_steps, request_id FROM journal_current ` +
-    `WHERE NOT EXISTS (SELECT 1 FROM change_groups WHERE id = (SELECT group_id FROM journal_current));`
   const insert = (op: string, key: string, before: string, after: string) =>
-    `${group} INSERT INTO change_log (group_id, table_name, row_key, op, before, after) VALUES ` +
+    `${INSERT_CURRENT_GROUP}; INSERT INTO change_log (group_id, table_name, row_key, op, before, after) VALUES ` +
     `((SELECT group_id FROM journal_current), ${quoteText(table.name)}, ${key}, '${op}', ${before}, ${after});`
   // Ein Update, das nichts ändert (die Repository-Schicht schreibt die Hauptzeile immer), ergibt
   // keine Zeile.
@@ -196,7 +196,7 @@ export function ensureJournal(connection: Pick<Connection, 'rows' | 'exec'>): Jo
   connection.exec('PRAGMA recursive_triggers = ON')
   connection.exec('DROP TABLE IF EXISTS temp.journal_current')
   connection.exec(
-    'CREATE TEMP TABLE journal_current (group_id INTEGER, at TEXT, method TEXT, route TEXT, description TEXT, subject_table TEXT, schema_steps INTEGER, request_id TEXT)',
+    'CREATE TEMP TABLE journal_current (group_id INTEGER, at TEXT, method TEXT, route TEXT, description TEXT, subject_table TEXT, schema_steps INTEGER, request_id TEXT, actor_kind TEXT, actor_name TEXT)',
   )
   connection.exec('INSERT INTO temp.journal_current (group_id) VALUES (NULL)')
   const existing = connection
@@ -222,6 +222,8 @@ export type JournalMeta = {
   // dazwischen (etwa während eine KI-Auswertung läuft), entstehen mehrere Gruppen mit derselben Kennung; der Verlauf
   // zeigt sie als einen Eintrag.
   requestId: string
+  // Wer die Änderung ausgelöst hat (#1243); fehlt er, war es der Mensch in Mietfuchs.
+  actor?: JournalActor
 }
 
 // Die Gruppe des zuletzt erfassten Schreibvorgangs. Weil die Schlange alles nacheinander ausführt,
@@ -247,7 +249,7 @@ export async function beginGroup(db: Database, meta: JournalMeta, schemaSteps: n
   }
   await db.run(sql`UPDATE temp.journal_current SET group_id = ${id}, at = ${now.toISOString()}, method = ${meta.method},
     route = ${meta.route}, description = ${meta.description}, subject_table = ${meta.subjectTable}, schema_steps = ${schemaSteps},
-    request_id = ${meta.requestId}`)
+    request_id = ${meta.requestId}, actor_kind = ${meta.actor?.kind ?? null}, actor_name = ${meta.actor?.name ?? null}`)
   return id
 }
 
@@ -366,9 +368,9 @@ export const BARRIER_SENTENCES: Readonly<Record<JournalBarrier, string>> = {
 }
 
 // `description`: ein eigener Satz für dieselbe Art, etwa den Umzug ins Programmfenster (#517), der wie ein Backup eingespielt wird
-export async function addBarrier(db: Executor, barrier: JournalBarrier, schemaSteps: number, now: Date, description: string = BARRIER_SENTENCES[barrier]): Promise<void> {
+export async function addBarrier(db: Executor, barrier: JournalBarrier, schemaSteps: number, now: Date, description: string = BARRIER_SENTENCES[barrier], actor?: JournalActor): Promise<void> {
   await db.insert(changeGroups).values({
-    at: now.toISOString(), method: 'POST', route: '', description, subjectTable: null, schemaSteps, barrier,
+    at: now.toISOString(), method: 'POST', route: '', description, subjectTable: null, schemaSteps, barrier, actorKind: actor?.kind ?? null, actorName: actor?.name ?? null,
   })
 }
 
@@ -549,6 +551,8 @@ export type JournalGroupView = {
   // Die neueste Gruppe überhaupt (Durchsicht K4): Nur dann heißt der Rücksprung „Rückgängig“. Der oberste Eintrag einer
   // gefilterten Liste ist es nicht immer.
   newest: boolean
+  // Der Auslöser (#1243), nur wenn es nicht der Mensch in Mietfuchs war.
+  actor?: JournalActor
 }
 
 export type JournalRowView = {
@@ -795,14 +799,15 @@ async function candidates(db: Executor, options: JournalQuery, before: number | 
       OR (l.table_name = 'readings' AND (json_extract(l.after, '$.meter_id') IN ${ids('meters', 'name')} OR json_extract(l.before, '$.meter_id') IN ${ids('meters', 'name')}))))`
     where.push(sql`(g.description LIKE ${like} ESCAPE '\\'${oldSentence} OR EXISTS (SELECT 1 FROM change_log l JOIN change_groups m ON m.id = l.group_id WHERE ${sameEntry} AND (l.before LIKE ${like} ESCAPE '\\' OR l.after LIKE ${like} ESCAPE '\\'))${viaName})`)
   }
-  const rows = await db.all<[number, string, string, string, string, string | null, number, string | null, number | null, string | null]>(
-    sql`SELECT g.id, g.at, g.method, g.route, g.description, g.subject_table, g.schema_steps, g.request_id, g.reverted_by, g.barrier
+  const rows = await db.all<[number, string, string, string, string, string | null, number, string | null, number | null, string | null, string | null, string | null]>(
+    sql`SELECT g.id, g.at, g.method, g.route, g.description, g.subject_table, g.schema_steps, g.request_id, g.reverted_by, g.barrier, g.actor_kind, g.actor_name
       FROM change_groups g WHERE ${sql.join(where, sql` AND `)} ORDER BY g.id DESC LIMIT ${PAGE_SCAN}`,
   )
   return rows.map((r) => ({
     id: Number(r[0]), at: String(r[1]), method: String(r[2]), route: String(r[3]), description: String(r[4]),
     subjectTable: r[5] === null ? null : String(r[5]), schemaSteps: Number(r[6]), requestId: r[7] === null ? null : String(r[7]),
     revertedBy: r[8] === null ? null : Number(r[8]), barrier: barrierOf(r[9]),
+    actorKind: isJournalActorKind(r[10]) ? r[10] : null, actorName: r[11] === null ? null : String(r[11]),
   }))
 }
 
@@ -871,9 +876,13 @@ export async function listJournal(db: Executor, schema: JournalSchema, options: 
   return out
 }
 
+const actorOf = (g: Pick<GroupRow, 'actorKind' | 'actorName'>): JournalActor | null =>
+  isJournalActorKind(g.actorKind) ? { kind: g.actorKind, name: g.actorName ?? '' } : null
+
 async function entryView(
   g: GroupRow, firstId: number, rows: LogRow[], count: number, props: GroupProperties, resolver: Resolver, schemaSteps: number, barrierId: number, newestId: number,
 ): Promise<JournalGroupView> {
+  const actor = actorOf(g)
   return {
     id: g.id,
     firstId,
@@ -889,6 +898,7 @@ async function entryView(
     barrier: barrierOf(g.barrier),
     readOnly: isReadOnly(g, schemaSteps, barrierId),
     newest: g.id === newestId,
+    ...(actor ? { actor } : {}),
   }
 }
 

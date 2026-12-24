@@ -422,6 +422,9 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0181_marktlokation': '6ae78ebf60cd56a743fbcb6698d16ae7dba47f9d335245e97038a9048350b055',
   // #1148: Zuordnung einer Kostenposition zur Finanzierung, eine neue Tabelle
   '0182_zuordnung_finanzierung': '68520c2042ba54937f393c2831e8c8154e06db683da7a3d6c94d9eb0909f68e6',
+  // #1243: Wer eine Änderung ausgelöst hat, zwei Spalten an `change_groups`, ohne Bedingung. Wird vor dem Merge ein anderer
+  // PR davor eingereiht, wird der Schritt neu erzeugt und die Marke ersetzt.
+  '0183_journal_ausloeser': '1ab9a0f16cc3ca0ad2dea563bb0102e073e8fbd918e31cc853591bc3d0f900f4',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

@@ -261,7 +261,7 @@ import { count, eq, sql } from 'drizzle-orm'
 import { reconcileFiles, trashKeep } from './db/fileRefs.ts'
 import { cleanTrash, FILE_STORES, moveToTrash, trashDir } from './trash.ts'
 import { dataAccess } from './dataAccess.ts'
-import { bodyObject, inRequest, isObject, requestScope, RouteProblem } from './requestContext.ts'
+import { bodyObject, currentActor, inRequest, isObject, requestScope, RouteProblem } from './requestContext.ts'
 import { COLLECTIONS, periodOf, propertyOf, propertyOfRecord, requireInProperty, requireReferenceInProperty, requireReferencesInProperty, type OwnedKind } from './requestProperty.ts'
 import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
@@ -7690,7 +7690,7 @@ async function reconcileAfterRestore(): Promise<string[]> {
 async function markBarrier(barrier: JournalBarrier, at = new Date(), description?: string): Promise<void> {
   try {
     const opened = database
-    if (opened) await opened.write((db) => addBarrier(db, barrier, opened.schemaSteps, at, description))
+    if (opened) await opened.write((db) => addBarrier(db, barrier, opened.schemaSteps, at, description, currentActor()))
   } catch (err) {
     console.error(`Die Schranke im Verlauf ließ sich nicht setzen: ${messageOf(err)}`)
   }

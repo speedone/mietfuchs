@@ -3,6 +3,7 @@
 // Helfer nutzt; der Import startet nichts und öffnet nichts.
 import type { NextFunction, Request, Response } from 'express'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import type { JournalActor } from '../../shared/journal.ts'
 import type { JournalMeta } from './db/journal.ts'
 import { newId } from './ids.ts'
 import { DRY_RUN_ROUTES, routeSentence } from './journalRoutes.ts'
@@ -44,6 +45,16 @@ export const requestIdOf = (req: Request): string => {
   return id
 }
 
+// Wer die Anfrage ausgelöst hat (#1243): ohne Angabe der Mensch in Mietfuchs. **Setzt nur der Server**, nachdem er
+// geprüft hat, wer fragt (Schlüssel, eigene KI); deshalb steht er neben der Anfrage und nicht an ihr, und keine Kopfzeile
+// und kein Feld im Rumpf wird dafür gelesen. Wer setzt, tut es vor dem ersten `writeData` der Anfrage.
+const actors = new WeakMap<Request, JournalActor>()
+export const setRequestActor = (req: Request, actor: JournalActor): void => void actors.set(req, actor)
+export const currentActor = (): JournalActor | undefined => {
+  const req = requestScope.getStore()
+  return req && actors.get(req)
+}
+
 // Ein Schreibvorgang aus einer Anfrage bildet eine Gruppe im Änderungsjournal, mit dem Satz ihrer
 // Route (journalRoutes.ts); Schreibvorgänge ohne Anfrage (Systemarbeit) werden nicht erfasst.
 // **Erfasst wird nur, was eine Route mit Satz schreibt** (Durchsicht von PR #430, S1). Eine Lese-Route,
@@ -61,5 +72,5 @@ export const journalMeta = (): JournalMeta | undefined => {
     console.error(`Änderungsjournal: Die Route ${req.method} ${route} hat keinen Satz und wird nicht erfasst (journalRoutes.ts).`)
     return undefined
   }
-  return { method: req.method, route, description: sentence.text, subjectTable: sentence.table, scope: req, requestId: requestIdOf(req) }
+  return { method: req.method, route, description: sentence.text, subjectTable: sentence.table, scope: req, requestId: requestIdOf(req), actor: currentActor() }
 }

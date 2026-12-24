@@ -6,7 +6,10 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { serverRoot } from '../testing/api.ts'
+import type { Request, Response } from 'express'
+import type { JournalGroupView } from '../src/db/journal.ts'
+import { currentActor, inRequest, journalMeta, requestScope, setRequestActor } from '../src/requestContext.ts'
+import { serverRoot, startServerIn } from '../testing/api.ts'
 
 test('Helfer der Routen: Der Import startet keinen Server und legt keine Datei an', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
@@ -23,6 +26,42 @@ test('Helfer der Routen: Der Import startet keinen Server und legt keine Datei a
     assert.equal(run.stdout.trim(), '[]')
     assert.equal(fs.existsSync(dataDir), false, 'der Datenordner ist entstanden')
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+const request = (over: Record<string, unknown> = {}): Request =>
+  ({ method: 'PUT', path: '/api/units/u1', route: { path: '/api/units/:id' }, headers: {}, query: {}, body: {}, ...over }) as unknown as Request
+const metaIn = (req: Request) => requestScope.run(req, journalMeta)
+
+test('Auslöser: ohne Angabe der Mensch; gesetzt gilt er für jede Gruppe dieser Anfrage und nur für sie', () => {
+  const req = request()
+  assert.equal(metaIn(req)?.actor, undefined)
+  setRequestActor(req, { kind: 'key', name: 'Ablage im Büro' })
+  assert.deepEqual(metaIn(req)?.actor, { kind: 'key', name: 'Ablage im Büro' })
+  // Hinter multer läuft `inRequest` ein zweites Mal
+  inRequest(req, {} as Response, () => assert.deepEqual(journalMeta()?.actor, { kind: 'key', name: 'Ablage im Büro' }))
+  assert.equal(metaIn(request())?.actor, undefined)
+  assert.equal(currentActor(), undefined, 'ohne Anfrage kein Auslöser')
+})
+
+test('Auslöser: Weder Kopfzeile noch Rumpf noch Adresse geben ihn vor', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dir)
+  try {
+    const forged = { actor: { kind: 'ai', name: 'Fälschung' }, actorKind: 'ai', actorName: 'Fälschung', actor_kind: 'ai', actor_name: 'Fälschung' }
+    const res = await fetch(`${s.base}/api/units?actor=ai&actorKind=ai&actorName=F&actor_kind=ai`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', actor: 'ai', 'x-actor': 'ai', 'x-actor-kind': 'ai', 'x-actor-name': 'F' },
+      body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true, selfUsed: false, ...forged }),
+    })
+    assert.equal(res.status, 201, await res.clone().text())
+    const [entry] = await s.api<JournalGroupView[]>('/api/journal')
+    assert.equal(entry.title, 'Wohnung angelegt: EG')
+    assert.ok(!('actor' in entry))
+    assert.ok(!('actor' in await s.api<JournalGroupView>(`/api/journal/${entry.id}`)))
+  } finally {
+    s.child.kill()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
