@@ -109,4 +109,4 @@ export const LOAN_INTEREST_SPLIT_NOTE = 'Bewohnen Sie einen Teil selbst, teilt d
 
 // Der Satz der Ansicht und des Blatts: was die Zahlen sind und was nicht.
 export const SURPLUS_NOTE = 'Der Überschuss nach Anlage V, wie ihn die Seite Steuer je Kalenderjahr zeigt: Einnahmen nach Zeile 32 abzüglich der abziehbaren Werbungskosten. ' +
-  `Das ist keine Rendite: Kaufpreis und Abschreibung fließen nicht ein, und Tilgung gehört nicht hinein. ${LOAN_INTEREST_NOTE}`
+  `Das ist keine Rendite: Kaufpreis und Abschreibung fließen nicht ein, und Tilgung gehört nicht hinein. Die Miete im Verhältnis zum Kaufpreis und den Geldfluss zeigt der Bericht „Rendite und Geldfluss“. ${LOAN_INTEREST_NOTE}`

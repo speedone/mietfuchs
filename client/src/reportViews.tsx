@@ -24,6 +24,7 @@ import RentIncomeReport from './components/RentIncomeReport'
 import ComparisonReport from './components/ComparisonReport'
 import ConsumptionReport from './components/ConsumptionReport'
 import DepositsReport from './components/DepositsReport'
+import PropertyReturnReport from './components/PropertyReturnReport'
 
 export type ReportViewProps = {
   onClose: () => void
@@ -57,6 +58,8 @@ export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> 
   comparison: ComparisonReport,
   // #1147
   consumption: ConsumptionReport,
+  // #1148
+  propertyReturn: PropertyReturnReport,
 }
 
 // Der Baustein eines Berichts

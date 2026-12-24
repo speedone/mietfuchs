@@ -248,6 +248,10 @@ const FIELD_LABELS: Record<string, string> = {
   // 15-%-Grenze am Objekt (#801, PR 7), wie im Formular „Objekt“
   building_acquisition_cost_cents: 'Anschaffungskosten des Gebäudes',
   acquisition_warn_percent: 'Warnen ab (% der Grenze)',
+  // Kauf (#1148), wie im Formular „Objekt“
+  purchase_price_cents: 'Kaufpreis gesamt',
+  purchase_costs_cents: 'Kaufnebenkosten',
+  rented_purchase_price_cents: 'Kaufpreis des vermieteten Teils',
   // Erledigte Arbeiten (#801, PR 5), wie im Fenster „Arbeit“
   contractor: 'Ausgeführt von',
   by_community: 'Durch die Gemeinschaft',

@@ -88,5 +88,10 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
     missing: { usage: 'vergleicht ganze Objekte', area: 'vergleicht ganze Objekte', cost: 'vergleicht ganze Objekte', alloc: 'vergleicht ganze Objekte' },
   },
   deposits: { counts: 'day', time: 'none', dims: ['deposit', 'usage', 'area'], groupings: ['property', 'status'], archived: true },
+  // #1148: Rendite aus der vereinbarten Miete, Geldfluss aus Zahlungen
+  propertyReturn: {
+    counts: 'calendar', time: 'years', dims: [], groupings: ['property'], countsText: () => 'Zählt nach Kalenderjahr: in der Mietrendite die vereinbarte Miete, im Geldfluss die Zahlungen nach ihrem Tag.',
+    missing: { usage: 'der Kaufpreis gilt dem ganzen Objekt', area: 'der Kaufpreis gilt dem ganzen Objekt' },
+  },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
 }

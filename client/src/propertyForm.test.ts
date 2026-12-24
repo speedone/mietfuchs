@@ -2,11 +2,11 @@
 import { describe, expect, test } from 'vitest'
 import type { Property } from './types'
 import { periodKey } from '../../shared/period.ts'
-import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
+import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, hasSelfUse, showsRentedPart, purchaseHints, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
   name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false, rentElsewhere: false, rentElsewhereSaved: false, lockKeys: [], lockKeysSaved: [],
-  groundTaxFileNumber: '', purchaseContractOn: '', ownershipTransferOn: '', buildingApplicationOn: '', completedOn: '', taxSaved: EMPTY_PROPERTY_FORM.taxSaved, spreadRestYear: '', spreadRestSaved: '', acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '', vat: EMPTY_PROPERTY_FORM.vat, vatSaved: {}, ...over,
+  groundTaxFileNumber: '', purchaseContractOn: '', ownershipTransferOn: '', buildingApplicationOn: '', completedOn: '', taxSaved: EMPTY_PROPERTY_FORM.taxSaved, spreadRestYear: '', spreadRestSaved: '', acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '', purchasePrice: '', purchaseCosts: '', rentedPurchasePrice: '', purchaseSaved: EMPTY_PROPERTY_FORM.purchaseSaved, vat: EMPTY_PROPERTY_FORM.vat, vatSaved: {}, ...over,
 })
 
 test('ohne Haken gilt für alle drei die Vorgabe', () => {
@@ -322,6 +322,46 @@ describe('Anschaffungskosten des Gebäudes (#801, PR 7)', () => {
     expect(propertyBody(form({ acquisitionCost: f.acquisitionCost, acquisitionCostSaved: f.acquisitionCostSaved }))).not.toHaveProperty('buildingAcquisitionCostCents')
     expect(propertyBody(form({ acquisitionCost: f.acquisitionCost }))).toMatchObject({ buildingAcquisitionCostCents: 32_000_000 })
     expect(f.acquisitionWarn).toBe('75')
+  })
+})
+
+describe('Kauf (#1148)', () => {
+  const KEYS = ['purchasePriceCents', 'purchaseCostsCents', 'rentedPurchasePriceCents']
+  const fieldsOf = (r: ReturnType<typeof propertyBody>) => ('problems' in r ? r.problems.map((p) => p.field) : [])
+  test('gesendet wird nur, was sich geändert hat; leer entfernt, Nebenkosten dürfen 0 sein', () => {
+    expect(KEYS.filter((k) => k in propertyBody(form({})))).toEqual([])
+    const saved = propertyToForm({ name: 'H', address: '', kind: 'mfh', landlordName: null, iban: null, paymentDeadlineDays: null, purchasePriceCents: 40_000_000, purchaseCostsCents: 0 } as Property)
+    expect([saved.purchasePrice, saved.purchaseCosts, saved.rentedPurchasePrice]).toEqual(['400.000,00', '0,00', ''])
+    expect(KEYS.filter((k) => k in propertyBody(saved))).toEqual([])
+    expect(propertyBody({ ...saved, purchasePrice: '', purchaseCosts: '42.000' })).toMatchObject({ purchasePriceCents: null, purchaseCostsCents: 4_200_000 })
+    expect(propertyBody(form({ purchaseCosts: '0' }))).toMatchObject({ purchaseCostsCents: 0 })
+  })
+  test('kein Betrag oder ein vermieteter Teil über dem ganzen Preis: Meldung am Feld', () => {
+    expect(fieldsOf(propertyBody(form({ purchasePrice: '0', purchaseCosts: 'viel' })))).toEqual(['purchasePrice', 'purchaseCosts'])
+    expect(fieldsOf(propertyBody(form({ purchasePrice: '100', rentedPurchasePrice: '101' })))).toEqual(['rentedPurchasePrice'])
+    expect(fieldsOf(propertyBody(form({ purchasePrice: '100', rentedPurchasePrice: '100' })))).toEqual([])
+  })
+  test('auffällige Beträge: ein Hinweis, keine Sperre', () => {
+    const hints = (o: Partial<PropertyForm>) => purchaseHints(form(o)).map((t) => t.replace(/\u00a0/g, ' '))
+    expect(hints({ purchasePrice: '400' })).toEqual(['Kaufpreis gesamt: Das sind nur 400,00 €. Fehlen Nullen?'])
+    expect(hints({ rentedPurchasePrice: '200' })).toEqual(['Kaufpreis des vermieteten Teils: Das sind nur 200,00 €. Fehlen Nullen?'])
+    expect(hints({ purchasePrice: '4.000.000.000' })).toEqual(['Kaufpreis gesamt: Das sind 4.000.000.000,00 €. Sind es zu viele Nullen?'])
+    expect(hints({ purchasePrice: '40.000', purchaseCosts: '42.000' })).toEqual(['Die Kaufnebenkosten sind höher als der Kaufpreis. Stimmt das?'])
+    expect(hints({ purchasePrice: '400.000', purchaseCosts: '0', rentedPurchasePrice: '200.000' })).toEqual([])
+    expect(hints({ purchasePrice: 'x' })).toEqual([])
+  })
+  test('die Karte nennt den Kauf nur mit einer Angabe', () => {
+    const p: Property = { id: 'o', name: 'Haus', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }
+    const row = (extra: Partial<Property>) => propertySummary({ ...p, ...extra }).find((r) => r.label === 'Kauf')?.value.replace(/\u00a0/g, ' ')
+    expect(row({})).toBeUndefined()
+    expect(row({ purchasePriceCents: 40_000_000, purchaseCostsCents: 0 })).toBe('Kaufpreis gesamt 400.000,00 €, Kaufnebenkosten 0,00 €')
+  })
+  test('nach dem vermieteten Teil fragt das Formular nur bei Eigennutzung oder mit gespeichertem Betrag', () => {
+    expect(hasSelfUse([{ participates: true }])).toBe(false)
+    expect(hasSelfUse([{ participates: false, selfUsed: true }])).toBe(true)
+    expect(hasSelfUse([{ participates: true, usageChanges: [{ from: '2024-01-01', usage: 'eigen' }] }])).toBe(true)
+    expect([showsRentedPart(false, form({})), showsRentedPart(true, form({}))]).toEqual([false, true])
+    expect(showsRentedPart(false, form({ purchaseSaved: { purchasePrice: '', purchaseCosts: '', rentedPurchasePrice: '1,00' } }))).toBe(true)
   })
 })
 

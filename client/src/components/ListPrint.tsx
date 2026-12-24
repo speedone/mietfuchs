@@ -55,7 +55,7 @@ function Printer({ list, tag, output, noun, onDone }: { list: PrintList; tag: st
               {groups.flatMap((g, k) => [
                 ...(g.head !== null ? [<tr key={`kopf ${k}`} className="group-head"><th scope="colgroup" colSpan={columns.length}>{softBreak(g.head)}</th></tr>] : []),
                 ...g.rows.map((row, i) => (
-                  <tr key={`${k} ${i}`}>
+                  <tr key={`${k} ${i}`} className={g.strong?.includes(i) ? 'list-strong' : undefined}>
                     {row.map((cell, j) => <td key={j} className={numClass(columns[j])}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}
                   </tr>
                 )),
