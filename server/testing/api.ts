@@ -572,6 +572,12 @@ export const OFF_SCHEMA = {
   ],
 }
 
+// Anschrift des Rechnungsstellers (#1277), erkannt am Schema (`issuer`)
+export const FAKE_VENDOR_ADDRESS = {
+  issuer: { name: 'Glas Klar GmbH', street: 'Neuweg 2', postcode: '01067', city: 'Dresden' },
+  recipient: { name: 'Erika Mustermann', street: 'Am Hang 3', postcode: '54321', city: 'Beispieldorf' },
+}
+
 // Antwortet wie Ollama 0.34: /api/tags listet die Modelle, /api/show nennt ihre Fähigkeiten,
 // und ein unbekanntes Modell ergibt 404. Ohne `capabilities` verhält es sich wie eine ältere
 // Ollama-Version, die das Feld noch nicht kennt. /api/chat streamt standardmäßig zeilenweise
@@ -710,7 +716,9 @@ export async function fakeOllama({ models = [{ name: 'test:latest', capabilities
       const chosen = invoices ? Object.entries(invoices).find(([marker]) => JSON.stringify(json.messages ?? []).includes(marker))?.[1] : undefined
       if (chosen) state.lastInvoice = chosen
       const content = JSON.stringify(
-        json.format?.properties?.readings
+        json.format?.properties?.issuer
+          ? FAKE_VENDOR_ADDRESS
+        : json.format?.properties?.readings
           ? (JSON.stringify(json.messages ?? []).includes('Seite 2 von') ? FAKE_READING_LIST_PAGE_2 : FAKE_READING_LIST)
         : json.format?.properties?.blocks
           ? FAKE_SERVICE

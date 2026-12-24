@@ -320,6 +320,14 @@ components/TenancyFileDrawer.tsx (Akte).
   Meldung steht wie bisher freier Text. Wer nichts anlegt, merkt nichts, und ein gelöschter Dienstleister lässt nirgends eine Lücke.
   Dafür zieht ein neuer Name in `works.contractor` und `damages.contractor` mit, im selben Schreibvorgang.
 - Gleich ist nur derselbe Name: „Müller GmbH“ und „Fa. Müller“ bleiben zwei Firmen. Raten würde Telefon und Briefe zweier Betriebe mischen.
+- **Mögliche Doppeleinträge** (#1277, `contractorSimilarKey`: ohne Rechtsform, Umlaut, Leer- und Satzzeichen) werden nur gezeigt:
+  `writeContractorBatch` lehnt sie ohne `despiteSimilar` ab und führt nie zusammen. Der übrige Name muss ganz gleich sein, sonst
+  gälten Personen mit gleichem Nachnamen als eine. Bewusst nicht erkannt: „Müller, Hans“ und „Hans Müller“ (die Reihenfolge
+  unterscheidet auch Firmen) und Zusätze wie „Niederlassung Dresden“ (das kann ein eigener Betrieb sein).
+- **Ergänzt wird nur ein leeres Feld** (`fill` im Stapel, sonst 409), ein Stapel ist eine Transaktion und ein Schritt im Verlauf.
+- **Die Anschrift aus Rechnungen wird nicht gespeichert, nur vorgeschlagen** (#1277, `contractorInvoices.ts`): Der Beleg ist die
+  Quelle und liegt noch da, so gilt für alte und neue Rechnungen dasselbe, ohne neues Feld. XML liest der Server, das XML in
+  einem PDF der Browser (`useInvoiceAddresses`), höchstens die fünf jüngsten je Name.
 - **Der Rechnungssteller der Kosten zieht nicht mit** und wird nicht verknüpft: An ihm hängt die Prüfung auf doppelte Rechnungen.
 - **Für den ganzen Bestand**, nicht je Objekt: Derselbe Installateur kommt in jedes Haus.
 - `damages.contractor` hat keine Bedingung in der Datenbank, sonst müsste die Tabelle neu gebaut werden; die Länge prüft damages.ts.

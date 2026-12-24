@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { AiKeyInfo, AiSlotName } from '../../shared/types.ts'
 import { SLOTS } from './ai/settings.ts'
+import { RouteProblem } from './requestContext.ts'
 import { DATA_DIR } from './store.ts'
 
 // Die Rohdaten aus secrets.json: je Platz ein Schlüssel, aber ungeprüft, wie sie auf der
@@ -63,7 +64,7 @@ export function forgetSecretsCache(): void {
 
 function write(data: StoredSecrets): void {
   if (unreadable) {
-    throw Object.assign(new Error('Die Datei mit den Schlüsseln lässt sich gerade nicht lesen. Bitte später erneut versuchen.'), { status: 503 })
+    throw fail(503, 'Die Datei mit den Schlüsseln lässt sich gerade nicht lesen. Bitte später erneut versuchen.')
   }
   const tmp = `${FILE}.tmp`
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 })
@@ -131,7 +132,7 @@ const HINT_MIN_LENGTH = 12
 const hintFor = (key: string): string => (key.length >= HINT_MIN_LENGTH ? `…${key.slice(-4)}` : '')
 
 // Fehler mit Meldung für die Oberfläche und `status` für die Route
-const fail = (status: number, message: string) => Object.assign(new Error(message), { status })
+const fail = (status: number, message: string) => new RouteProblem(status, message)
 
 // Der Platz, wie die Route ihn mitbringt: eine Angabe von außen, also `unknown`. Welche es gibt,
 // sagt `AiSlotName` in shared/types.ts; die Liste dazu steht einmal im Server (SLOTS in
@@ -214,4 +215,49 @@ export function calendarFeedMatches(secret: string): boolean {
   const given = sha256(secret)
   const same = timingSafeEqual(given, stored ?? Buffer.alloc(32))
   return stored !== null && same && CALENDAR_SECRET.test(secret)
+}
+
+// ---------- Verbindung zu Paperless-ngx (#1246) ----------
+//
+// Adresse, Schlüssel und Auswahl stehen zusammen hier, nicht in der Datenbank. So passt der Schlüssel immer zu der
+// Adresse, für die er eingegeben wurde: Kein Rücksprung, kein Backup und keine Vorversion kann ihn an eine andere
+// schicken oder das regelmäßige Abholen wieder einschalten. An den Browser geht nur, ob es ihn gibt (`archiveKeyHint`).
+const ARCHIVE_KEY = 'documentArchive'
+export type ArchiveConnection = {
+  url: string
+  token: string
+  tagId: number | null
+  tagName: string
+  doneTagId: number | null
+  doneTagName: string
+  autoFetch: boolean
+}
+
+export function archiveConnection(): ArchiveConnection | null {
+  const entry = read()[ARCHIVE_KEY]
+  if (typeof entry !== 'object' || entry === null) return null
+  const e = entry as Record<string, unknown>
+  const id = (value: unknown): number | null => (Number.isSafeInteger(value) && Number(value) > 0 ? Number(value) : null)
+  const name = (value: unknown): string => (typeof value === 'string' ? value : '')
+  if (typeof e.url !== 'string' || typeof e.token !== 'string' || !/^https?:\/\//.test(e.url) || !validFormat(e.token)) return null
+  return { url: e.url, token: e.token, tagId: id(e.tagId), tagName: name(e.tagName), doneTagId: id(e.doneTagId), doneTagName: name(e.doneTagName), autoFetch: e.autoFetch === true }
+}
+
+export function setArchiveConnection(connection: ArchiveConnection): void {
+  write({ ...read(), [ARCHIVE_KEY]: connection })
+}
+
+export function removeArchiveConnection(): void {
+  const { [ARCHIVE_KEY]: _removed, ...rest } = read()
+  write(rest)
+}
+
+export const archiveKeyHint = (connection: ArchiveConnection): string => hintFor(connection.token)
+
+// Ein eingegebener Schlüssel, geprüft; `Token …` davor kommt beim Kopieren aus einer Anleitung mit.
+export function acceptArchiveToken(value: unknown): string {
+  const token = typeof value === 'string' ? value.trim().replace(/^Token\s+/i, '') : ''
+  if (!token) throw fail(400, 'Bitte tragen Sie den Schlüssel aus Paperless-ngx ein.')
+  if (!validFormat(token)) throw fail(400, 'Der Schlüssel hat ein ungültiges Format. Kopieren Sie ihn in Paperless-ngx noch einmal.')
+  return token
 }

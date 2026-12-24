@@ -8,6 +8,7 @@ Die Kurzfassung mit Funktionen und Downloads steht im [README](../README.md). Hi
 | [Docker](docker.md) | Passwort und Anmeldung, fertiges Image, Compose-Dateien, HTTPS mit Caddy, Programmfenster koppeln (direkt oder über Caddy), VPN, Aktualisieren, selbst bauen |
 | [Funktionsweise](funktionsweise.md) | Die Bereiche von den Stammdaten bis zur Steuer, Umlageschlüssel, Ansichten |
 | [KI-Belegauswertung](ki-belegauswertung.md) | Einrichten mit Ollama, Dienste im Internet, Datenschutz, Modellwahl, Umgebungsvariablen |
+| [Belege aus Paperless-ngx](paperless-ngx.md) | Verbinden, Schlagwort wählen, was geholt wird, Fehlermeldungen, wo der Schlüssel liegt |
 | [Daten & Backup](daten-backup.md) | Wo der Datenordner liegt, Backup und Einspielen, Umzug aus `db.json`, Exporte (JSON, CSV) und ihre Form |
 | [Schnittstelle (Vorschau)](schnittstelle.md) | Zugänge für andere Programme und KI anlegen, Rechte, Abfragen mit Beispiel |
 | [KI-Programm verbinden (Vorschau)](ki-programm.md) | Ein KI-Programm zu Abrechnungen, Kosten und Rückständen befragen: was mit den Mieterdaten geschieht, Einrichten, Fehler beheben |

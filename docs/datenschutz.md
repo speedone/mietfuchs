@@ -153,7 +153,7 @@ Passworts löscht alle Zugänge.
 
 ## Verbindungen ins Internet
 
-Mietfuchs stellt nur in drei Fällen eine Verbindung ins Internet her, und jeweils erst, nachdem Sie
+Mietfuchs stellt nur in vier Fällen eine Verbindung ins Internet her, und jeweils erst, nachdem Sie
 zugestimmt haben:
 
 1. **Nach neuen Versionen sehen** (nicht in der App aus dem Microsoft Store; dort aktualisiert der
@@ -170,7 +170,8 @@ zugestimmt haben:
    wie OpenAI, IONOS, Mistral oder Ollama Cloud eintragen und die Übermittlung ausdrücklich
    bestätigen, schickt Mietfuchs die Belege, die Sie auswerten lassen, an diesen Dienst, bei einer Mehrfachauswahl im Eingang
    alle ausgewählten. Dasselbe gilt für Ableselisten, die Sie auf der Seite Zähler unter „Aus PDF oder Bild lesen (KI)“
-   einlesen: Ihr Text und die Seitenbilder gehen dorthin. Belege
+   einlesen: Ihr Text und die Seitenbilder gehen dorthin. Ebenso für Rechnungen, aus denen Sie im Reiter „Dienstleister“
+   mit „Fehlende Anschriften mit KI lesen“ die Anschrift lesen lassen. Belege
    enthalten oft personenbezogene Daten, etwa Namen und Anschriften von Mietern, Ableselisten Zählernummern und mitunter Wohnungen oder Namen. Verantwortlich für
    diese Übermittlung sind Sie als Vermieter; dafür brauchen Sie in der Regel einen Vertrag zur
    Auftragsverarbeitung mit dem Anbieter. Es gelten die Bedingungen des gewählten Anbieters. Ohne
@@ -180,10 +181,15 @@ zugestimmt haben:
    ohne solchen Hinweis im Namen wertet der Eingang wie bisher aus (ein Bild kann ein Zählerfoto sein). „Ist keine
    Rechnung“ an einem Beleg verhindert nur, dass er danach noch einmal ausgewertet wird. Eine Datei, die nicht
    hinausgehen soll, legen Sie mit „Nur ablegen, ohne Auswertung“ ab.
-3. **Links, die Sie anklicken**, etwa zu dieser Erklärung oder zur Anleitung, öffnen Ihren Browser.
+3. **Belege aus Paperless-ngx.** Nur wenn Sie Ihr Paperless-ngx in den Einstellungen verbinden, fragt Mietfuchs dort nach
+   Dokumenten mit dem gewählten Schlagwort und lädt sie als Kopie, auf Knopfdruck oder, wenn Sie es einschalten, jede
+   Stunde. Die Verbindung geht nur an die Adresse, die Sie eintragen; meist liegt sie in Ihrem Heimnetz und nicht im
+   Internet. Dorthin gehen der Schlüssel und auf Wunsch ein Schlagwort für geholte Dokumente, aber keine Daten aus
+   Mietfuchs.
+4. **Links, die Sie anklicken**, etwa zu dieser Erklärung oder zur Anleitung, öffnen Ihren Browser.
    Dann gelten die Bedingungen der jeweiligen Seite.
 
-Die Schlüssel für KI-Dienste speichert Mietfuchs in `secrets.json` im Datenordner. Sie gehen nicht
+Die Schlüssel für KI-Dienste und die Verbindung zu Paperless-ngx speichert Mietfuchs in `secrets.json` im Datenordner. Sie gehen nicht
 in Backups ein. Übernehmen Sie Ihre Daten zum ersten Mal in einen neuen Datenordner, nimmt Mietfuchs
 die Schlüssel mit, wenn dort noch keine liegen. Wenn Sie die Daten dort später ersetzen oder einen
 neueren Stand erneut übernehmen, bleiben die Schlüssel im neuen Ordner, wie sie sind.

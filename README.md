@@ -116,6 +116,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📥 **Eingang für jede Datei:** den ganzen Stapel ablegen, Rechnungen, Zählerfotos und Dokumente gemischt; Verträge, Protokolle und Nachweise schlägt Mietfuchs für die Unterlagen vor, ganze Ordner samt Unterordnern lassen sich einlesen; mehrere Belege wählst du auf einmal aus und lässt sie nacheinander per KI auswerten, als „keine Rechnung“ markieren oder löschen
 - 🧾 **E-Rechnungen ohne KI:** XRechnung, ZUGFeRD und Factur-X liest Mietfuchs direkt aus der Rechnung, eine XML-Datei zeigt er lesbar an
 - 🗂️ **Ordner** je Objekt, Jahr (bei abweichendem Abrechnungszeitraum je Zeitraum) und Kostenart, mit Suche über alle Jahre und Belegabdeckung („85 % der Kosten belegt“); denselben Beleg erkennt Mietfuchs am Inhalt
+- 📥 **Belege aus [Paperless-ngx](docs/paperless-ngx.md) holen:** Dokumente mit einem Schlagwort als Kopie in den Eingang, auf Knopfdruck oder regelmäßig, jeder Beleg nur einmal
 - 📦 **Belegmappe für Mieter** als PDF (Belegeinsicht nach § 556 Abs. 4 BGB) und alle Belege für die Steuer als ZIP
 - 🧷 **Eine Rechnung landet genau einmal in den Kosten:** jede Zeile neu anlegen, verknüpfen oder verwerfen, mit Vorschau vor dem Buchen
 - 🗄️ **Unterlagen:** ein Baum je Objekt mit Haus, Wohnungen, Mietverhältnissen und Ausstattung, eigene Ordner, Dauerunterlagen wie Mietvertrag oder Kaufvertrag, Ansichten nach Jahr und Art; jedes Dokument und jeder Beleg bekommt eine fortlaufende Belegnummer, jeder Ordner und jede Ansicht geht als ZIP mit Inhaltsverzeichnis an den Steuerberater
@@ -127,7 +128,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - ✅ **Prüfpflichten mit Fundstelle:** was wann fällig ist, als Liste oder Jahresplan zum Drucken; Empfehlungen sind als solche gekennzeichnet
 - 📣 **Meldungen der Mieter:** Anliegen wie ein verstopfter Abfluss festhalten, offene im Blick, erledigt mit einer Arbeit oder „Heute erledigt“
 - 🪛 **Arbeiten und Schäden:** erledigte Prüfungen und Reparaturen mit Dokumenten und verknüpften Kosten, Schäden mit Ursache und Versicherung, Kosten je Wohnung
-- 📇 **Dienstleister:** Handwerker, Wartungsfirmen und Hausmeister für alle Objekte, mit Telefon, Notdienst und deiner Kundennummer; an Arbeit, Schaden und Meldung schlägt Mietfuchs sie vor
+- 📇 **Dienstleister:** Handwerker, Wartungsfirmen und Hausmeister für alle Objekte, mit Telefon, Notdienst und deiner Kundennummer; an Arbeit, Schaden und Meldung schlägt Mietfuchs sie vor; eine vorhandene Liste liest du als CSV-Datei ein
 - 📅 **Termine im Kalender:** als Datei oder als Abo für dein Kalenderprogramm
 - 🔢 **Umlage nach Anzahl der Geräte,** etwa für die Wartung der Rauchwarnmelder, zeitanteilig nach Ein- und Ausbau
 

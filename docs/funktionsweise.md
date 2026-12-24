@@ -247,7 +247,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Auswertung läuft weiter, wenn du die Seite wechselst), ohne KI oder mit „Nur ablegen“ speichert er
    sie nur. **E-Rechnungen** (XRechnung als XML-Datei, ZUGFeRD oder Factur-X im PDF) liest Mietfuchs
    auch ohne KI, Betrag, Datum und Positionen kommen direkt aus der Rechnung; eine XML-Datei zeigt er
-   geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Einen Kontoauszug der Bank weist der
+   geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Liegen deine Rechnungen in Paperless-ngx,
+   holt Mietfuchs sie von dort ([Einrichten](paperless-ngx.md)). Einen Kontoauszug der Bank weist der
    Eingang ab und führt in den Reiter „Kontoauszug“ des Mietkontos. Rechnest du nicht im Kalenderjahr ab, stehen Belege
    ohne Position im Abrechnungszeitraum, ein ausgewerteter in dem, in den er bucht, und das Feld am Beleg heißt
    „Zeitraum“. Gebucht wird nach dem Leistungszeitraum der Rechnung, ohne ihn nach dem Rechnungsdatum. Reicht der
@@ -654,7 +655,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    auch in „Demnächst fällig“, und erledigt ist die Meldung erst, wenn du sie selbst abschließt. „Drucken“ über den offenen Meldungen und über „Erledigt & Schäden“ druckt die gezeigte Liste.
    Im Reiter **„Dienstleister“** ([#901](https://github.com/speedone/mietfuchs/issues/901)) stehen Handwerker, Wartungsfirmen und
    Hausmeister für alle Objekte, mit Telefon, Notdienst, Ansprechpartner, Anschrift und deiner Kundennummer; Pflicht ist nur der
-   Name. „Schon erfasst“ nennt die Namen, die an Arbeiten, Schäden und Kosten schon stehen, zum Übernehmen. An „Ausgeführt von“
+   Name. „Schon erfasst“ nennt die Namen, die an Arbeiten, Schäden und Kosten schon stehen, zum Übernehmen, einzeln oder
+   mit „Mehrere übernehmen …“ ([#1277](https://github.com/speedone/mietfuchs/issues/1277)) auf einmal; was dieselbe Firma in anderer Schreibweise sein kann, steht als möglicher Doppeleintrag da. Die Anschrift
+   schlägt Mietfuchs aus vorhandenen E-Rechnungen vor, bei verschiedenen die der jüngsten; aus anderen Rechnungen liest sie auf
+   Knopfdruck eine [eingerichtete KI](ki-belegauswertung.md). „Anschriften ergänzen …“ macht dasselbe für Dienstleister, die
+   schon im Verzeichnis stehen. Eine vorhandene Liste liest du mit „Dienstleister einlesen“ als CSV-Datei ein: Du prüfst die
+   Zuordnung der Spalten und siehst je Zeile, was geschieht; tragen zwei denselben Namen und verschiedene Anschriften, kannst du
+   beide anlegen, den zweiten mit dem Ort hinter dem Namen; was im Verzeichnis steht, wird nie überschrieben. An „Ausgeführt von“
    und „Beauftragt“ schlägt Mietfuchs beide vor, du kannst dort aber weiter jeden Namen eintippen. Änderst du den Namen eines
    Dienstleisters, zieht er in Arbeiten, Schäden und Meldungen mit; der Rechnungssteller an den Kosten bleibt, wie er auf der
    Rechnung steht. **„Brief schreiben …“** ([#1228](https://github.com/speedone/mietfuchs/issues/1228)) steht am Dienstleister und an

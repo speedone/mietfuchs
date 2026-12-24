@@ -120,7 +120,10 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Vorauszahlungen am ganzen, `partTenancies`), sonst `usage.tenancy-conflict` (`error`). Liegt ein Mietverhältnis ganz in
   einer Zeit ohne Vermietung, hat es keine Abrechnung; es steht dann in `notSettled` mit `usageConflict` (seine
   Vorauszahlungen, die keine Abrechnung anrechnet), und der Hinweis nennt den Betrag, auch in der
-  Heizkostenabrechnung nach Weg d (dort mit deren Anrechnung, `prepaymentOf`). Eine CO₂-Erstattung lässt sich dort nicht
+  Heizkostenabrechnung nach Weg d (dort mit deren Anrechnung, `prepaymentOf`). Dasselbe gilt ohne Wechsel in einer
+  durchgehend selbstgenutzten Einheit (#1287), ohne vereinbarte Vorauszahlung im Zeitraum nur als Warnung `usage.tenancy-self-use`; der
+  Bezug des Hinweises ist das, was sein erster Rat nennt (Einheit oder Mietverhältnis). Durchgehend außerhalb der Abrechnungseinheit kann gewollt sein und gibt nur die
+  Auskunft `usage.tenancy-outside`; bei Pauschale und Inklusivmiete schweigen beide. Eine CO₂-Erstattung lässt sich dort nicht
   verrechnen (eigener Satz in db/co2Refunds.ts). Der Vorschlag nach § 560 rechnet
   bei einem Widerspruch je Zeile hoch: die Zeilen der eigenen Heizkostenabrechnung (Schlüssel `heatingSystem` samt
   Abzugszeilen ihres Topfs, `wholeTime`) auf die Tage des Mietverhältnisses, denn dort bleibt es Nutzer für seine ganze

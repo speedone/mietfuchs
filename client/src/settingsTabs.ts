@@ -12,6 +12,7 @@ const SECTION_TABS: Partial<Record<SectionId, SettingsTab>> = {
   vat: 'briefe',
   ai: 'ki',
   backup: 'daten',
+  documentArchive: 'daten',
   access: 'zugang',
   about: 'ueber',
 }

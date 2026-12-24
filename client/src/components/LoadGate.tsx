@@ -4,7 +4,7 @@
 // Gehören Auswahl (Jahr, Reiter) und gezeigte Daten nicht zusammen (`inert`), bleibt der Inhalt stehen, aber nicht bedienbar
 // (`inert` sofort, `aria-busy`); „Lade …“ und die gedämpfte Darstellung folgen erst nach 200 ms, damit ein schnelles Laden
 // nicht blinkt. Scheitert das Auffrischen, steht der Fehler mit „Erneut versuchen“ über dem alten Inhalt.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { LoadState } from '../useLoad'
 import { NoticeBox } from './Notice'
 
@@ -30,9 +30,12 @@ export default function LoadGate({ state, retry, what, children }: {
   const first = state.phase === 'loading'
   const refreshing = state.phase === 'ready' && state.loading
   const late = useAfterDelay(first || refreshing)
+  // Ob es schon eine Antwort gab, und sei es ein Fehler: Nur davor blendet ein Bericht seine Leiste aus (tables.css, #1273)
+  const answered = useRef(false)
+  if (!first) answered.current = true
   if (state.phase === 'loading') {
     // Im Baum von Anfang an (Tests, Vorleser), sichtbar erst nach der Verzögerung
-    return <p className="muted" role="status" data-load-state="loading" style={late ? undefined : { visibility: 'hidden' }}><span className="spinner" />Lade {what} …</p>
+    return <p className="muted" role="status" data-load-state="loading" data-load-first={answered.current ? undefined : ''} style={late ? undefined : { visibility: 'hidden' }}><span className="spinner" />Lade {what} …</p>
   }
   if (state.phase === 'failed') {
     return (
