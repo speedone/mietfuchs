@@ -4760,6 +4760,86 @@ export function plantStockOf(
   return { result, chain, last }
 }
 
+// Heizt die Anlage im Zeitraum? Vor dem Tausch die alte, danach die neue (Heizung PR 9).
+function plantActiveIn(plant: SnapshotHeatingPlant, plants: readonly SnapshotHeatingPlant[], period: BillingPeriod): boolean {
+  const span = plantSpan(plant, plants)
+  return (span.to === null || span.to >= period.from) && (span.from === null || span.from <= period.to)
+}
+
+// Die Lieferungen einer Anlage in einer Heizperiode (`plantFuel`) mit allem, was der Schnappschuss dazu weiß. Die Abrechnung
+// und die Frage der Fristen (`booksFuel`) rechnen damit dasselbe. `items`: die Positionen dieser Heizperiode.
+function plantFuelIn(
+  snapshot: Pick<Snapshot, 'meters' | 'readings' | 'objectRules'>,
+  fuel: NonNullable<Snapshot['fuel']>,
+  plant: SnapshotHeatingPlant,
+  period: BillingPeriod,
+  { plants, items, table }: { plants: readonly SnapshotHeatingPlant[]; items: readonly SnapshotCostItem[]; table: ShareContext['table'] },
+): { result: FuelResult | null; ctx: ShareContext } {
+  const deliveries = fuel.deliveries.filter((d) => d.plantId === plant.id)
+  const deliveryIds = new Set(deliveries.map((d) => d.id))
+  const supply = snapshot.meters.filter((m) => m.heatingPlantId === plant.id && m.heatingRole === 'supply')
+  const supplyMeter = supply.length === 1 ? supply[0] : undefined
+  const ctx: ShareContext = {
+    table,
+    local: new Map(fuel.degreeDays.map((v) => [v.month, v.value])),
+    readings: supplyMeter ? snapshot.readings.filter((r) => r.meterId === supplyMeter.id) : null,
+  }
+  const span = plantSpan(plant, plants)
+  const from = span.from !== null && span.from > period.from ? span.from : period.from
+  const to = span.to !== null && span.to < period.to ? span.to : period.to
+  const closed = fuel.closed.filter((c) => c.plantId === plant.id)
+  const result = plantFuel({
+    method: plant.method,
+    h: from === period.from && to === period.to ? period : { ...period, from, to },
+    rules: plantRules(wayOf(plant), snapshot.objectRules ?? CALENDAR_RULES),
+    deliveries,
+    items: fuel.items.filter((c) => c.fuelDeliveryId != null && deliveryIds.has(c.fuelDeliveryId)),
+    frozen: fuel.frozen.filter((f) => f.plantId === plant.id),
+    closed: new Set(closed.map((c) => c.period)),
+    closedCarries: closed.flatMap((c) => (c.carries ?? []).map((x) => ({ period: c.period, ...x }))),
+    closedCancelled: closed.flatMap((c) => (c.cancelled ?? []).map((deliveryId) => ({ period: c.period, deliveryId }))),
+    ctx,
+    // Heizpositionen der Anlage ohne Lieferung decken mit ihrem Leistungszeitraum ab (Durchsicht I4).
+    loose: items
+      .filter((c) => c.category === HEATING_CATEGORY && !c.fuelDeliveryId && c.amountCents !== 0 && (c.heatingPlantId === plant.id || !c.heatingPlantId))
+      // Ohne Anlage gehört sie zur einzigen des Objekts; bei mehreren ist unklar, zu welcher, und
+      // Mietfuchs schlägt keine Schätzung vor (Nachprüfung, M-a).
+      .map((c) => (c.heatingPlantId || plants.length === 1 ? { from: c.serviceFrom ?? null, to: c.serviceTo ?? null } : { from: null, to: null })),
+  })
+  return { result, ctx }
+}
+
+// Bucht die Berechnung für diese Heizperiode Brennstoff, der nicht als eigene Position in ihr steht (#1255): den Teil einer
+// Rechnung aus einer anderen Heizperiode, eine Schätzung oder den Vorrat? Für die Fristen (upcomingDeadlines.ts), aus
+// denselben Funktionen wie die Abrechnung. `snapshot`: der des Objektzeitraums, in dem H endet, oder bei getrennter
+// Abrechnung der von H (`heatingSnapshotFor`).
+export function booksFuel(snapshot: Snapshot, plantId: string, h: BillingPeriod): boolean {
+  const plants = (snapshot.heatingPlants ?? []).map((p) => selfAt(p, String(h.key)))
+  const plant = plants.find((p) => p.id === plantId)
+  if (!plant || plant.method === 'service' || !plantActiveIn(plant, plants, h)) return false
+  const part = (snapshot.heatingParts ?? []).find((x) => x.plantId === plantId && x.period.key === h.key)
+  const items = part?.items ?? snapshot.costItems.filter((c) => c.period === h.key)
+  const lawLog = createLawLog(snapshot.lawOverrides ?? [])
+  if (!isStockEnergy(plant.energy)) {
+    if (!snapshot.fuel?.deliveries.some((d) => d.plantId === plantId)) return false
+    const table = law(hkvDegreeDays, { period: { from: h.from, to: h.to } }, lawLog)
+    return plantFuelIn(snapshot, snapshot.fuel, plant, h, { plants, items, table }).result?.carries.some((c) => c.cents !== 0) ?? false
+  }
+  const template = stockTemplateOfLine(items, part?.previousItems ?? snapshot.previousCostItems ?? [], sameFuelLine(plant, plants), HEATING_CATEGORY, stockKeysOf(plant.method))
+  if (template === null) return false
+  const stock = plantStockOf(snapshot, plant, String(h.key), (date) => !law(co2CostsBefore, { date }, lawLog))
+  if (stock === null) return false
+  const { openingCents, closingCents } = stockCarryOf(stock)
+  return openingCents !== 0 || closingCents !== 0
+}
+
+// Was der Vorrat in die Heizperiode hinein- und aus ihr hinausbucht. Geht die Bestandsrechnung nicht auf, nur den
+// Endbestand, den die abgeschlossene Folgeperiode übernommen hat (C2).
+function stockCarryOf({ result, last }: { result: StockResult; last: StockPeriodInput }): { openingCents: number; closingCents: number } {
+  if (result.ok) return { openingCents: result.statement.opening.costCents ?? 0, closingCents: result.statement.closing.costCents ?? 0 }
+  return { openingCents: 0, closingCents: last.nextFrozenOpening ? (stockValueOf(last.nextFrozenOpening.layers).costCents ?? 0) : 0 }
+}
+
 // Das Ledger der Umsatzsteuer je Abrechnung (server/src/rowVat.ts), für Weg b: Die Abrechnung übernimmt die Zeilen einer
 // Teilabrechnung samt ihren Lücken und Spuren. Nach Objektidentität: Eine Kopie einer Zeile (`{ ...r }`) verlöre ihre Lücke.
 const vatLedgers = new WeakMap<ComputedSettlement, VatLedger>()
@@ -5597,11 +5677,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Kesseltausch (Heizung PR 9): Eine Anlage zählt nur in Heizperioden, die ihre Betriebszeit berühren;
   // gerechnet wird sie über die Tage, an denen sie heizt, sonst fehlte der neuen Anlage die Zeit vor dem
   // Tausch als Lücke.
-  const spanOfPlant = (p: SnapshotHeatingPlant) => plantSpan(p, plants)
-  const activeIn = (p: SnapshotHeatingPlant): boolean => {
-    const span = spanOfPlant(p)
-    return (span.to === null || span.to >= period.from) && (span.from === null || span.from <= period.to)
-  }
+  const activeIn = (p: SnapshotHeatingPlant): boolean => plantActiveIn(p, plants, period)
   // Eine Anlage, die in diesem Zeitraum nicht mehr heizt, zählt trotzdem, wenn eine Position dieses Zeitraums
   // mit einer ihrer Lieferungen verknüpft ist (Nachprüfung von #238): die Gasrechnung bis zum Tausch, die erst
   // im Folgejahr gebucht wird. Ihr Betrag gehört in den Zeitraum der Lieferung; ohne Abgrenzung trügen die
@@ -5644,37 +5720,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (isStockEnergy(plant.energy)) continue
       const deliveries = fuel.deliveries.filter((d) => d.plantId === plant.id)
       if (deliveries.length === 0) continue
-      const deliveryIds = new Set(deliveries.map((d) => d.id))
-      const supply = snapshot.meters.filter((m) => m.heatingPlantId === plant.id && m.heatingRole === 'supply')
-      const supplyMeter = supply.length === 1 ? supply[0] : undefined
-      const ctx: ShareContext = {
-        table: law(hkvDegreeDays, { period: lawPeriod }, lawLog),
-        local: new Map(fuel.degreeDays.map((v) => [v.month, v.value])),
-        readings: supplyMeter ? snapshot.readings.filter((r) => r.meterId === supplyMeter.id) : null,
-      }
-      const result = plantFuel({
-        method: plant.method,
-        h: (() => {
-          const span = spanOfPlant(plant)
-          const from = span.from !== null && span.from > period.from ? span.from : period.from
-          const to = span.to !== null && span.to < period.to ? span.to : period.to
-          return from === period.from && to === period.to ? period : { ...period, from, to }
-        })(),
-        rules: plantRules(wayOf(plant), objectRules),
-        deliveries,
-        items: fuel.items.filter((c) => c.fuelDeliveryId != null && deliveryIds.has(c.fuelDeliveryId)),
-        frozen: fuel.frozen.filter((f) => f.plantId === plant.id),
-        closed: new Set(fuel.closed.filter((c) => c.plantId === plant.id).map((c) => c.period)),
-        closedCarries: fuel.closed.filter((c) => c.plantId === plant.id).flatMap((c) => (c.carries ?? []).map((x) => ({ period: c.period, ...x }))),
-        closedCancelled: fuel.closed.filter((c) => c.plantId === plant.id).flatMap((c) => (c.cancelled ?? []).map((deliveryId) => ({ period: c.period, deliveryId }))),
-        ctx,
-        // Heizpositionen der Anlage ohne Lieferung decken mit ihrem Leistungszeitraum ab (Durchsicht I4).
-        loose: items
-          .filter((c) => c.category === HEATING_CATEGORY && !c.fuelDeliveryId && c.amountCents !== 0 && (c.heatingPlantId === plant.id || !c.heatingPlantId))
-          // Ohne Anlage gehört sie zur einzigen des Objekts; bei mehreren ist unklar, zu welcher, und
-          // Mietfuchs schlägt keine Schätzung vor (Nachprüfung, M-a).
-          .map((c) => (c.heatingPlantId || plants.length === 1 ? { from: c.serviceFrom ?? null, to: c.serviceTo ?? null } : { from: null, to: null })),
-      })
+      const { result, ctx } = plantFuelIn(snapshot, fuel, plant, period, { plants, items, table: law(hkvDegreeDays, { period: lawPeriod }, lawLog) })
       if (!result) continue
       fuelResults.set(plant.id, { plant, result, ctx })
       for (const carry of result.carries) {
@@ -5836,7 +5882,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // Vorrat“ gutgeschrieben, auch wenn die Bestandsrechnung nicht aufgeht (C2): Sonst trügen ihn die
       // Mieter zweimal, hier in den Rechnungen und dort als „aus dem Vorrat“.
       const frozenNext = entry.last.nextFrozenOpening
-      const cents = frozenNext ? (stockValueOf(frozenNext.layers).costCents ?? 0) : 0
+      const cents = stockCarryOf(entry).closingCents
       if (template && cents !== 0) {
         const id = `stock:${plantId}:${period.key}:out`
         const description = `${name} im Vorrat`
@@ -5898,8 +5944,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       continue
     }
     const st = entry.result.statement
-    const opening = st.opening.costCents ?? 0
-    const closing = st.closing.costCents ?? 0
+    const { openingCents: opening, closingCents: closing } = stockCarryOf(entry)
     const q = (n: number): string => `${fmtQuantity(n)} ${STOCK_UNIT_TEXT[st.unit]}`
     // Steuer im Anfangs- und Endbestand: Summe der Schichten (`layerVat`), `null` ohne Angabe an einer Schicht.
     const openingVat = stockVatOf(st.opening.layers)

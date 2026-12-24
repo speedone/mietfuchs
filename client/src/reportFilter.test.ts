@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   appliedFilter, defaultYearOf, inRange, isReportFilterSet, movedRange, rangeOf, reportReach, settlementTest, yearsOf,
-  chosenProperties, effectiveText, EMPTY_REPORT_FILTER, filterGroups, fromFilterValue, groupingOf, listedProperties, placeText, readReportFilter,
+  chosenProperties, effectiveText, EMPTY_REPORT_FILTER, filterGroups, fromFilterValue, groupingOf, listedProperties, offersEarly, placeText, readReportFilter,
   reportMarks, toFilterValue, costTest, unitTest, yearOf, type ReportFilter,
 } from './reportFilter'
 import { withoutMark } from './filterView'
@@ -209,4 +209,13 @@ test('Ergebnis und Stand der Abrechnung; ohne Ergebnis passt eine Zeile zu keine
 
 test('in der Müllmeldung wirkt kein Filter auf Einheiten, mit einem Grund, der stimmt', () => {
   expect(marks(filter({ filters: ['usage:lager'] }), REPORT_SOURCES.wasteReport ?? null)).toEqual(['Lager oder Keller (gilt hier nicht: gemeldet werden alle Wohnungen)'])
+})
+
+test('„Filter“ auch bei wenigen Kautionen: zwei Bestände oder zwei Kautionsarten, „ohne Angabe“ zählt nicht (#1252)', () => {
+  const scope = REPORT_SOURCES.deposits ?? expect.fail('deposits fehlt')
+  const early = (depositHeld: string[], depositForm: string[]) => offersEarly(scope, filterGroups(scope, { depositHeld, depositForm, usage: ['wohnung', 'gewerbe'] }, EMPTY_REPORT_FILTER))
+  expect(early(['yes', 'no'], ['account', 'account'])).toBe(true)
+  expect(early(['yes', 'yes'], ['account', 'guarantee'])).toBe(true)
+  expect(early(['yes', 'yes'], ['account', 'none'])).toBe(false)
+  expect(early(['yes', 'yes'], ['account', 'account'])).toBe(false)
 })

@@ -6,8 +6,9 @@
 // - **Abrechnungsfrist** (§ 556 Abs. 3 Satz 2 BGB, `settlementDeadline` wie in der Abrechnung) je Zeitraum, der zu Ende
 //   ist, in dem jemand abgerechnet wird und dessen Abrechnung nicht (abgeschlossen **und** an jeden Mieter versendet) ist.
 //   Kommend: Fristende in den nächsten `UPCOMING_HORIZON_DAYS` Tagen. Abgelaufen: nur, wenn für den Zeitraum etwas
-//   erfasst ist (Kosten oder ein Abschluss) und er vor höchstens drei Jahren endete; ältere Zeiträume ohne Daten
-//   stammen meist aus der Zeit vor Mietfuchs und wären Lärm. Ohne Verschiebung nach § 193 BGB (früher ist sicher).
+//   erfasst ist (Kosten, ein Abschluss oder Brennstoff, den die Berechnung hineinbucht, #1255) und er vor höchstens
+//   drei Jahren endete; ältere Zeiträume ohne Daten stammen meist aus der Zeit vor Mietfuchs und wären Lärm. Ohne
+//   Verschiebung nach § 193 BGB (früher ist sicher).
 //   Ebenso je getrennt abgerechneter Heizperiode (`unsentHeatingSettlements`, #1233).
 // - **Einwendungsfrist** des Mieters (§ 556 Abs. 3 Satz 5 BGB, `objectionDeadline`) je versendeter Abrechnung,
 //   auch der getrennten Heizkostenabrechnung (#1234), nur solange sie läuft und wenn sie im Fenster endet; eine
@@ -66,7 +67,7 @@ import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { dispatchOf, frozenTenantsOf } from './settlementDispatch.ts'
-import { getsObjectSettlement, getsPlantSettlement, hasHeatingInObject, hasHeatingInPlant, plantServes, type RecipientItem, type RecipientStock } from './settlementRecipients.ts'
+import { getsObjectSettlement, getsPlantSettlement, isHeatingRecorded, isHeatingRecordedInObject, plantServes, type BooksFuel, type RecipientItem, type RecipientStock } from './settlementRecipients.ts'
 import { isOpen } from './rentIncreaseSave.ts'
 
 export const UPCOMING_HORIZON_DAYS = 90
@@ -90,6 +91,8 @@ export type UpcomingInput = {
   costPeriods: ReadonlySet<PeriodKey>
   // Die Kostenpositionen des Objekts; gebraucht wird nur, wen im Zeitraum eine Heizposition trifft (`getsObjectSettlement`, #756, #1239)
   costItems: readonly RecipientItem[]
+  // Brennstoff, den die Berechnung ohne eigene Position bucht (#1255); nur bei abgelaufenen Fristen gefragt
+  booksFuel: BooksFuel
   // Mit dem eingefrorenen Stand (`settlement`), wenn es Angaben je Mieter gibt (#699): Aus ihm kommen die Mieter.
   closed: readonly { period: PeriodKey; sentAt: string | null; dispatches?: SettlementDispatch[]; settlement?: unknown }[]
   meters: readonly UpcomingMeter[]
@@ -186,9 +189,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       const missing = recipientsOf(input, closed, sent, () => input.tenancies.filter((t) => getsObjectSettlement(t, p, stock)))
       if (missing.length === 0) continue
       const nonResidential = missing.every((t) => t !== undefined && allNonResidential(input.units, [t], p.to))
-      const upcoming = compareText(deadline, today) >= 0
-      const recorded = closed !== undefined || input.costPeriods.has(p.key) || hasHeatingInObject(p, stock)
-      if (!upcoming && !(recorded && compareText(p.to, lookback) >= 0)) continue
+      const recorded = () => closed !== undefined || input.costPeriods.has(p.key) || isHeatingRecordedInObject(p, stock, input.booksFuel)
+      if (compareText(deadline, today) < 0 && !(compareText(p.to, lookback) >= 0 && recorded())) continue
       items.push({ kind: 'settlement', id: `settlement:${p.key}`, date: deadline, period: p.key, label: periodLabel(p), closed: closed !== undefined, ...(nonResidential ? { nonResidential: true } : {}), ...(sent?.partly ? { missing: sent.missing.map((t) => t.tenantName) } : {}) })
     }
   }
@@ -509,7 +511,7 @@ const heatingLabel = (plants: readonly UpcomingPlant[], plant: UpcomingPlant, h:
 // Frist der getrennten Heizkostenabrechnungen, die noch nicht an alle Mieter versandt sind (#1233), je Anlage und Heizperiode
 // ein Eintrag, nach denselben Regeln wie die Abrechnung des Objekts oben. „Was offen bleibt“ beim Archivieren fragt ohne
 // Fenster (#1230); `to` ist das Ende der Heizperiode. `options.running`: auch die laufende (Kalender).
-export type HeatingSettlementsInput = Pick<UpcomingInput, 'rules' | 'tenancies' | 'units' | 'costItems' | 'heatingPlants' | 'closedHeating' | 'archivedOn'>
+export type HeatingSettlementsInput = Pick<UpcomingInput, 'rules' | 'tenancies' | 'units' | 'costItems' | 'booksFuel' | 'heatingPlants' | 'closedHeating' | 'archivedOn'>
 export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: string, options: { until?: string; running?: boolean } = {}): { item: Extract<UpcomingDeadline, { kind: 'settlement' }>; to: string }[] {
   const plants = input.heatingPlants ?? []
   const first = input.tenancies.map((t) => t.start).sort(compareText)[0]
@@ -523,8 +525,8 @@ export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: 
       if (sent?.complete) return []
       const deadline = settlementDeadline(h)
       if (options.until !== undefined && compareText(deadline, options.until) > 0) return []
-      const recorded = closed !== undefined || hasHeatingInPlant(plant, h, { rules: input.rules, plants, costItems: input.costItems })
-      if (compareText(deadline, today) < 0 && !(recorded && compareText(h.to, lookback) >= 0)) return []
+      const recorded = () => closed !== undefined || isHeatingRecorded(plant, h, input.costItems, input.booksFuel)
+      if (compareText(deadline, today) < 0 && !(compareText(h.to, lookback) >= 0 && recorded())) return []
       const missing = recipientsOf(input, closed, sent, () => input.tenancies.filter((t) => getsPlantSettlement(t, plant, h, input)))
       if (missing.length === 0) return []
       const nonResidential = missing.every((t) => t !== undefined && allNonResidential(input.units, [t], h.to))
