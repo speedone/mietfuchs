@@ -354,9 +354,10 @@ Einnahmen und der Geldfluss leer. Die Spalten nach `Hinweis zum Geldfluss` sind 
 `Kosten` schon berücksichtigt), `Zinsen` und `Tilgung` die Jahreswerte der Bank, `Geldfluss nach Raten` ist `Geldfluss vor Finanzierung`
 minus `Zinsen`, `Tilgung`, `Sondertilgung` und `Andere Finanzierungskosten`. Diese enthalten den privaten Teil bei Eigennutzung nicht, dafür
 zugeordnete Zinsen, wenn in dem Jahr kein Teil des Darlehens auf das Objekt entfällt; `Hinweis zum Geldfluss` nennt beides. Fehlt ein Jahreswert, bleiben er, der Geldfluss nach Raten
-und die Deckung leer. `Privater Teil der Darlehen` zählt nirgends mit. `Herkunft` sagt, woher Zinsen und Tilgung stammen: `Bank` oder
-`Schätzung`, sobald auch nur ein Darlehen der Zeile geschätzt ist; ohne Zinsen und Tilgung ist sie leer. Geschätzt wird nur, wenn im
-Bericht „Jahre ohne Bankwert schätzen“ eingeschaltet ist, und nie, wo ein Wert der Bank eingetragen ist.
+und die Deckung leer. `Deckung der Raten` hat zwei Nachkommastellen, abgerundet; der Bericht zeigt ganze Prozent. `Privater Teil der Darlehen`
+zählt nirgends mit. `Herkunft` sagt, woher Zinsen und Tilgung stammen: `Bank` oder `Schätzung`, sobald auch nur ein Darlehen der Zeile
+geschätzt ist; ohne Zinsen und Tilgung ist sie leer. Geschätzt wird nur, wenn im Bericht „Jahre ohne Bankwert schätzen“ eingeschaltet ist,
+und nie, wo ein Wert der Bank eingetragen ist.
 Nach Objekt gruppiert hat jedes Objekt seine Zeilen, ohne Summe über alle. Die Datei heißt
 `rendite-und-geldfluss-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit gewählten Jahren dahinter (`-2021-2025`) und dem Zusatz
 `-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` und `Hinweis zum Geldfluss` ist Anzeige und nicht Teil der Zusage.
@@ -479,6 +480,16 @@ in keine Mietzeit fällt. Die Spalten:
 Wert nur, was gemessen ist, oder ein Stand ist zu prüfen; was es ist, steht in `Hinweise`. `Veränderung` steht in der Einheit der Zeile
 und nur, wo beide Zeiträume gleich lang sind, im selben Monat beginnen und ganz gemessen sind.
 Die Datei heißt `verbrauch-je-wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
+
+### Zähler als CSV (Seite „Berichte“, „Zähler“, „Als CSV“)
+
+Je Zähler eine Zeile, ohne Summe, in der Reihenfolge des Berichts. Die Spalten:
+`Objekt;Zählerart;Zähler;Zählernummer;Zuordnung;Belegung;Letzter Stand;Einheit;Abgelesen am;Geschätzt;Ausgebaut;Marktlokation`.
+
+`Belegung` ist `leer` oder `belegt` am Tag des Exports, bei Zählern des Hauses und der Heizanlage leer. `Letzter Stand` ist die jüngste
+Ablesung bis zu diesem Tag, ohne Ablesung leer. `Geschätzt` und `Ausgebaut` enthalten `ja` oder nichts; ausgebaute Zähler stehen nur mit
+dem Haken „Auch ausgebaute Zähler zeigen“ darin. Die leeren Spalten zum Eintragen gibt es nur im Druck.
+Die Datei heißt `zaehler-<Objekt, Alle-Objekte oder 3-Objekte>-<Datum>.csv`.
 
 ### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV“)
 

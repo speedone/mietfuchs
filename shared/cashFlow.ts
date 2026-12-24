@@ -76,6 +76,8 @@ export type CashFlowYear =
     loans?: LoanFlow[]
     // Ablösungen, zu denen noch etwas offen ist, auch in Jahren, die deshalb als schuldenfrei gelten
     openPayoffs?: (OpenPayoff & { loanId: string; label: string })[]
+    // Das ganze Jahr selbst bewohnt: Darlehen gibt es, ihre Raten sind privat und zählen nicht
+    ownHome?: true
     undated: CashItem[]
     // Vor dem Übergang beim Kauf bezahlt: zählt nicht, je Position genannt
     beforePurchase?: CashItem[]
@@ -137,6 +139,7 @@ function notesOf(counted: readonly { name: string; y: Known }[], several: boolea
   return [
     ...note((y) => y.withoutPayment ?? 0, (n) => `Für ${n} ${plural(n, 'Mietverhältnis', 'Mietverhältnisse')} ist keine Zahlung erfasst, die Einnahmen sind vermutlich zu niedrig.`),
     ...note((y) => (y.rentElsewhere ? 1 : 0), () => 'Mieten aus einem anderen Programm fehlen.'),
+    ...note((y) => (y.ownHome ? 1 : 0), () => 'Ganz selbst bewohnt: Die Raten der Darlehen sind privat und zählen nicht.'),
     ...note((y) => y.fromDepositCents ?? 0, (c) => `Davon ${euroText(c)} aus einbehaltener Kaution.`),
     ...note((y) => y.caretakerCents ?? 0, (c) => `Davon ${euroText(c)} mit Hauswartvergütung verrechnet, ohne Zahlungseingang.`),
     ...note((y) => y.afterSaleCents ?? 0, (c) => `Nach dem Übergang beim Verkauf bezahlt und mitgezählt: ${euroText(c)}.`),
@@ -183,9 +186,9 @@ function loanNotes(counted: readonly { name: string; y: Known }[], several: bool
       const loan = y.loans?.find((l) => l.loanId === id)
       const booked = mine.reduce((a, d) => a + d.cents, 0)
       const what = `${several ? `${name}: ` : ''}„${mine[0]?.loanLabel ?? ''}“: Zinsen als Kostenposition ${euroText(booked)}, `
-      if (!loan) return [`${what}auf dieses Objekt entfällt in diesem Jahr aber kein Teil des Darlehens. Die Position zählt deshalb als andere Finanzierungskosten. ` +
+      if (mine.some((d) => d.uncovered)) return [`${what}auf dieses Objekt entfällt in diesem Jahr aber kein Teil des Darlehens. Die Position zählt deshalb als andere Finanzierungskosten. ` +
         'Prüfen Sie ihr Jahr und ihre Zuordnung oder beim Darlehen Laufzeit und Aufteilung.']
-      if (loan.interestCents === null || loan.interestCents === booked) return []
+      if (!loan || loan.interestCents === null || loan.interestCents === booked) return []
       return [`${what}${loan.source === 'estimate' ? 'laut Schätzung' : 'laut Bank'} ${euroText(loan.interestCents)}. Gezählt ist ${loan.source === 'estimate' ? 'die Schätzung' : 'der Wert der Bank'}.`]
     })
   })

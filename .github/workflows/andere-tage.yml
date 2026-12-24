@@ -1,0 +1,65 @@
+# Die Tests an einem anderen Tag (#1257). Ein Test, dessen Daten feste Jahre nennen, kippt an einem 1. Januar von selbst und
+# macht dann die CI jedes Pull Requests rot. Dieser Lauf stellt einmal die Woche die Uhr der Tests vor und findet das Monate
+# vorher: auf den nächsten 1. Januar und auf heute in einem halben Jahr (so kommt übers Jahr jeder Tag dran, auch der
+# 29. Februar). Gestellt wird nur `Date` in den Node-Prozessen (server/testing/clock.ts), nie die Uhr des Rechners.
+#
+# Ein eigener Workflow und kein Schritt in ci.yml: Kein Pull Request wartet darauf. Rot heißt fast immer: Der Test braucht
+# einen festen Tag (`fixedToday` in client/src/testing, `NKA_TEST_TODAY` am Server). Hält der Nutzer an dem Tag aber
+# wirklich etwas Falsches in der Hand, gehört die Korrektur ins Programm.
+name: Tests an anderen Tagen
+
+on:
+  schedule:
+    - cron: '37 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Zeitpunkt nach deutscher Zeit, etwa 2027-12-31T23:30 (leer: die beiden Tage des Wochenlaufs)'
+        default: ''
+  pull_request:
+    paths:
+      - .github/workflows/andere-tage.yml
+      - server/testing/clock.ts
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.teil }} (${{ matrix.tag }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(inputs.tag && format('["{0}"]', inputs.tag) || '["1. Januar","in einem halben Jahr"]') }}
+        teil: [Oberfläche, Server 1/4, Server 2/4, Server 3/4, Server 4/4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm install
+      # Servertests lesen auch Quellen des Programmfensters
+      - run: npm --prefix desktop ci
+      - name: Tests mit gestellter Uhr
+        env:
+          TAG: ${{ matrix.tag }}
+          TEIL: ${{ matrix.teil }}
+          TZ: Europe/Berlin
+        run: |
+          case "$TAG" in
+            '1. Januar') day="$(( $(date +%Y) + 1 ))-01-01T09:00" ;;
+            'in einem halben Jahr') day="$(date -d '+182 days' +%Y-%m-%dT%H:%M)" ;;
+            *) day="$TAG" ;;
+          esac
+          seconds=$(( $(date -d "$day" +%s) - $(date +%s) ))
+          [ "$seconds" -ge 0 ] || { echo "„$day“ liegt in der Vergangenheit."; exit 1; }
+          export NKA_TEST_CLOCK="+$(( seconds * 1000 ))" NODE_OPTIONS="--import=file://$PWD/server/testing/clock.ts"
+          node -e 'console.log("Uhr der Tests:", new Date().toString())'
+          case "$TEIL" in
+            Server*) cd server && node --test --test-shard="${TEIL#Server }" ;;
+            *) npm run test:client && npm --prefix desktop test ;;
+          esac

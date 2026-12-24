@@ -8,11 +8,13 @@
 // **Keine Rechtsfolgen.** Wie die Erinnerung zur Miete nennt der Brief, was offen ist, und bittet um Zahlung bis zu einem
 // Tag, den der Vermieter wählt: keine Norm, kein Verzug (§ 286 BGB prüft Mietfuchs nicht), keine Zinsen, keine Kündigung,
 // keine Mahnstufe, kein Gericht; kein „ich“ oder „wir“. Ob die Forderung besteht und in welcher Höhe, entscheidet der
-// Vermieter; Mietfuchs schreibt nur auf, was eingetragen ist. Nichts wird gespeichert, der Zusatz gilt nur für den Druck.
+// Vermieter; Mietfuchs schreibt nur auf, was eingetragen ist. Der Zusatz gilt nur für den Druck; gespeichert wird allein
+// die freiwillige Nummer der Forderung (#1250, shared/claimNumber.ts), ohne sie steht im Brief nichts davon.
 // Raten (#1036): Ist eine Forderung in Raten vereinbart, ist nur die überfällige Rate einzufordern, der Rest gestundet
 // (`installmentOverdueCents` vom Server, wie bei der Nachzahlung in settlementReminder.ts); ohne überfällige Rate steht sie
 // nicht zur Wahl.
 import type { DemandLetterTexts } from '../../shared/demandLetterTexts.ts'
+import { purposeNumber } from '../../shared/claimNumber.ts'
 import { epcText } from '../../shared/epcQr.ts'
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { fmtDate, fmtEuro } from './api'
@@ -30,7 +32,7 @@ export type ClaimLetterMode = 'statement' | 'reminder'
 export type ClaimLetter = Frame & {
   subject: string
   intro: string
-  rows: { key: string; label: string; amount: string; paid: string | null; open: string }[]
+  rows: { key: string; label: string; number: string | null; amount: string; paid: string | null; open: string }[]
   total: string
   // Eine Forderung ist in Raten gestundet: Spalte, Summe und Bitte heißen „fällig“ statt „offen“, sonst geht Betrag minus
   // Gezahltes für den Mieter nicht auf (Bedienprüfung #1036, S6).
@@ -44,6 +46,8 @@ export type ClaimLetter = Frame & {
   purposeProblem: string | null
   // #1225: was für die Platzhalter eingesetzt wird, für die Vorschau an den Feldern
   values: DemandValues
+  // Ebenso am Feld „Verwendungszweck“, wo `{Nummer}` leer sein kann (#1250)
+  purposeValues: DemandValues
 }
 type ClaimLetterInput = Pick<LetterInput, 'tenancy' | 'property' | 'unit' | 'units' | 'landlord' | 'today'> & {
   mode: ClaimLetterMode
@@ -64,14 +68,25 @@ export function claimLetterChoices(claims: readonly TenantClaimView[], tenancyId
   return [...open.filter((c) => c.designation === first), ...open.filter((c) => c.designation !== first)]
 }
 
+// Die Nummer für den Verwendungszweck (#1250), auch für `{Nummer}` im eigenen: nur wenn genau eine der Forderungen eine hat und
+// sie dorthin darf (`purposeNumber`). Den Grund nennt claimNumberForm.ts.
+function numberForPurpose(claims: readonly TenantClaimView[]): string | null {
+  const numbers = claims.flatMap((c) => (c.number !== undefined ? [c.number] : []))
+  return numbers.length === 1 ? purposeNumber(numbers[0]) : null
+}
+
 // Der Verwendungszweck (#1220): die Forderung mit Tag und die Wohnung, bei mehreren die Arten mit Tag. Satz und QR-Code nennen
 // denselben, deshalb nur Zeichen des QR-Codes und höchstens, was er fasst (140 Zeichen, mit vielen Umlauten weniger). Gekürzt
 // wird der Grund, nie Art, Tag oder Wohnung. An dieser Form erkennt der Kontoauszug die Forderung (server/src/bank/purposeClaims.ts).
 // `wrap` setzt ihn in den eigenen Zweck ein (#1225); passen muss das Ganze.
 function purposeOf(i: ClaimLetterInput, unitName: string, cents: number, wrap: (purpose: string) => string): string {
   const unit = unitName.trim() !== '' && unitName !== '-' ? `, ${unitName.trim()}` : ''
-  const fitsAlone = purposeFits(i.landlord, cents)
-  const fits = (text: string): boolean => fitsAlone(wrap(text))
+  // Vor den Zweck, außer der eigene setzt sie selbst ein.
+  const number = (i.texts?.purpose ?? '').includes('{Nummer}') ? null : numberForPurpose(i.claims)
+  const numbered = (text: string): string => (number === null ? text : `Nr. ${number}, ${text}`)
+  const inTransfer = purposeFits(i.landlord, cents)
+  const fitsAlone = (text: string): boolean => inTransfer(numbered(text))
+  const fits = (text: string): boolean => inTransfer(wrap(numbered(text)))
   // Kurz „Mietrückstand“ statt „Mietrückstand aus einem anderen Programm“: Dem Mieter sagt der Zusatz nichts.
   const kindOf = (c: TenantClaimView): string => (c.kind === 'arrears' ? 'Mietrückstand' : c.label.split(':')[0] ?? '')
   const [only, second] = i.claims
@@ -93,7 +108,7 @@ function purposeOf(i: ClaimLetterInput, unitName: string, cents: number, wrap: (
   }
   // Nur bei einem überlangen Namen der Wohnung
   while (!fitsAlone(purpose)) purpose = [...purpose].slice(0, -1).join('').trimEnd()
-  return purpose
+  return numbered(purpose)
 }
 
 export function claimLetter(i: ClaimLetterInput): ClaimLetter {
@@ -111,10 +126,13 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
   const stand = `mit Stand vom ${fmtDate(i.today)}`
   const kind = i.mode === 'reminder' ? 'claimReminder' : 'claimStatement'
   const frame = frameOf(i)
-  const subject = `${i.mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung'}: ${what}${where ? `\n${where}` : ''}`
-  const values = demandValues(i, { subject, salutation: frame.salutation, unitName, claim: what, amount: total, payBy: i.payBy, purpose: '' })
+  const number = one ? i.claims[0]?.number : undefined
+  const subject = `${i.mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung'}: ${what}${where ? `\n${where}` : ''}${number !== undefined ? `\nNummer: ${number}` : ''}`
+  const values = demandValues(i, { subject, salutation: frame.salutation, unitName, claim: what, amount: total, payBy: i.payBy, purpose: '', number: i.claims.flatMap((c) => c.number ?? []).join(', ') })
   const own = demandParts(kind, i.texts, values)
-  const { purpose, problem } = demandPurpose(kind, i.texts, values, (wrap) => purposeOf(i, unitName, totalCents, wrap), purposeFits(i.landlord, totalCents))
+  const inPurpose = { ...values, Nummer: numberForPurpose(i.claims) ?? '' }
+  const { purpose, problem } = demandPurpose(kind, i.texts, inPurpose, (wrap) => purposeOf(i, unitName, totalCents, wrap), purposeFits(i.landlord, totalCents))
+  const mietfuchsPurpose = purposeOf(i, unitName, totalCents, (x) => x)
   return {
     ...frame,
     subject: own.subject,
@@ -127,6 +145,7 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
     rows: i.claims.map((c) => ({
       key: c.designation,
       label: c.installmentPlanId !== undefined ? `${c.label} (in Raten vereinbart${demandCents(c) < c.openCents ? `; weitere ${fmtEuro(c.openCents - demandCents(c))} sind gestundet und noch nicht fällig` : ''})` : c.label,
+      number: c.number ?? null,
       amount: fmtEuro(c.amountCents),
       paid: c.payments.length === 0 ? null : c.payments.map((p) => `${fmtEuro(p.cents)} am ${fmtDate(p.date)}${p.fromDeposit ? ' (mit der Kaution verrechnet)' : ''}`).join(', '),
       open: fmtEuro(demandCents(c)),
@@ -140,7 +159,8 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
     extra: i.extra.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p !== ''),
     closing: own.closing,
     purposeProblem: problem,
-    values: { ...values, Zweck: purposeOf(i, unitName, totalCents, (x) => x) },
+    values: { ...values, Zweck: mietfuchsPurpose },
+    purposeValues: { ...inPurpose, Zweck: mietfuchsPurpose },
   }
 }
 

@@ -6,7 +6,7 @@ import YearField from '../components/YearField'
 import type { CostItem, HeatingPlant, HeatingRole, Meter, MeterType, Reading, Unit } from '../types'
 import { METER_TYPE_LABELS } from '../types'
 import { asksReplacementCalibration, buildReadingBody, buildReadingUpdate, EMPTY_READING, ESTIMATE_HELP, latestReading, newReadingForm, PREFILLED_DATE_HINT, READING_STALE_FIELDS, readingQuestion, readingToForm, replacementCalibrationHint, type ReadingField, type ReadingForm } from '../readingForm'
-import { asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, MARKED_YEAR_HINT, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withHeatingPlant, withHeatingRole, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
+import { asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, MARKED_YEAR_HINT, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, marketLocationDropped, marketLocationHint, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withHeatingPlant, withHeatingRole, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
 import { plantOptions } from '../heatingForm'
 import { api, errorText, fmtDate } from '../api'
 import { useLoad } from '../useLoad'
@@ -31,7 +31,7 @@ import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { useTableView } from '../useTableView'
-import { meterTableSpec, type MeterTableRow } from '../meterTable'
+import { meterTableSpecOf, type MeterTableRow } from '../meterTable'
 import HcaFields from '../components/HcaFields'
 import CutoffReadingForm from '../components/CutoffReadingForm'
 import { hcaSummary, isCutoffReading, ratedText } from '../hcaForm'
@@ -41,7 +41,7 @@ import { itemsOfSettlement } from '../costPeriods'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import { tenancyUnitWord } from '../tenancyModel'
 
-const METER_STALE_FIELDS: StaleFields = { name: 'Name', unitId: 'Wohnung', type: 'Zählertyp', meterNumber: 'Zählernummer', unit: 'Einheit', installedOn: 'Eingebaut am' }
+const METER_STALE_FIELDS: StaleFields = { name: 'Name', unitId: 'Wohnung', type: 'Zählertyp', meterNumber: 'Zählernummer', marketLocation: 'Marktlokation', unit: 'Einheit', installedOn: 'Eingebaut am' }
 
 // `onOpenSettlement` (#762): der Sprung zur Seite Abrechnung im Hinweis zum abgeschlossenen Stand
 // `onOpenAiSettings`: aus dem Fenster „Zählerstände einlesen“ in die KI-Einstellungen (#896)
@@ -320,7 +320,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
     return { meter: m, place: unitName(m.unitId, m.scope), consumption: c && c.readingCount >= 2 ? c.consumption : null }
   // `unitName` liest nur `units`
   }), [meters, consumptionOf, units])
-  const meterView = useTableView({ id: 'zaehler', rows: meterRows, spec: meterTableSpec })
+  const meterView = useTableView({ id: 'zaehler', rows: meterRows, spec: meterTableSpecOf(meterRows) })
 
   return (
     <>
@@ -545,6 +545,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
                 ))}
               </select>
               {meterTypeHint(meterForm.type) && <small className="muted">{meterTypeHint(meterForm.type)}</small>}
+              {marketLocationDropped(meterForm) && <small className="muted"><strong>{marketLocationDropped(meterForm)}</strong></small>}
               {meterForm.unitId && meterTypeChoices(meterForm.unitId, units, meterForm.type).length < 6 && (
                 <small className="muted">An einer Wohnung mit Zimmern hängen nur Zähler für Kaltwasser, Strom und Sonstiges; Wärme, Warmwasser und Heizkostenverteiler gehören an das Zimmer.</small>
               )}
@@ -552,6 +553,18 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
             <Field label="Zählernummer" width="m">
               <input value={meterForm.meterNumber} onChange={(e) => setMeterForm({ ...meterForm, meterNumber: e.target.value })} />
             </Field>
+            {/* #1263: nur beim Strom; beim Zählerwechsel bleibt sie, denn der Wechsel ist eine Ablesung am selben Zähler */}
+            {meterForm.type === 'strom' && (
+              <Field
+                label={<Term id="marketLocation">Marktlokation</Term>}
+                width="m"
+                hint={marketLocationHint(meterForm)
+                  ? <strong>{marketLocationHint(meterForm)}</strong>
+                  : 'Freiwillig. Elf Ziffern, sie steht auf der Stromrechnung und bleibt beim Zählerwechsel. Die Abrechnung nutzt sie nicht.'}
+              >
+                <input value={meterForm.marketLocation} inputMode="numeric" onChange={(e) => setMeterForm({ ...meterForm, marketLocation: e.target.value })} />
+              </Field>
+            )}
             {/* #342: bei Wasser, Wärme und Strom eine Auswahl, denn Mietfuchs rechnet diese Einheiten ineinander um. */}
             <Field label={<Term id="meterUnit">Einheit</Term>} required={hasKnownUnits(meterForm.type)} hint={meterUnitHint(meterForm) || undefined} {...meterErrors.field('unit')}>
               {hasKnownUnits(meterForm.type)
@@ -687,6 +700,7 @@ function FragmentRow(props: {
         <td data-label="Zähler">
           {m.name}
           {m.meterNumber && <div className="muted">Nr. {m.meterNumber}</div>}
+          {m.marketLocation && <div className="muted">Marktlokation {m.marketLocation}</div>}
           {hcaSummary(m) && <div className="muted">{hcaSummary(m)}</div>}
           {m.calibratedUntil != null && <div className="muted">geeicht bis Ende {m.calibratedUntil}</div>}
         </td>

@@ -45,6 +45,7 @@ const planFor = (ids: string[], through: string, over: Partial<MarkPaidPlan> = {
 }
 
 let PAYMENTS: Payment[] = []
+let CLAIMS: unknown
 let sent: { url: string; method: string; body: unknown }[]
 let ledger: RentLedger
 let planReply: (body: { tenancyIds: string[], through: string, includePaidLater?: true }) => MarkPaidPlan | Promise<MarkPaidPlan>
@@ -53,6 +54,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 beforeEach(() => {
   sent = []
+  CLAIMS = []
   ledger = LEDGER
   planReply = (b) => planFor(b.tenancyIds, b.through)
   createReply = () => json({ ok: true, count: 2, payments: [] })
@@ -71,6 +73,7 @@ beforeEach(() => {
       '/api/tenancies': TENANCIES,
       '/api/payments': PAYMENTS,
       '/api/units': UNITS,
+      '/api/tenant-claims': CLAIMS,
     }
     return json(path.startsWith('/api/rentledger/') ? ledger : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : responses[path] ?? [])
   })
@@ -199,4 +202,21 @@ test('Werkzeugzeile steht gleich unter dem Kopf der Karte', async () => {
   const tools = await within(section).findByRole('search')
   const hint = within(section).getByText(/^Für Monat:/)
   expect(tools.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+// #1250: ebenso auf eine Forderung
+test('Sprung aus der Suche auf eine Forderung nimmt den Filter zurück, hebt hervor und fokussiert ihre Zeile; eine fehlende lässt nichts hängen', async () => {
+  PAYMENTS = []
+  const other = (id: string, tenancyId: string, openCents: number) => ({ designation: `forderung:${id}`, claimId: id, tenancyId, tenantName: 'Brandt', unitName: 'OG', kind: 'other', reason: 'Reinigung', label: `Sonstiges: Reinigung ${id} vom 10.05.${YEAR}`, date: `${YEAR}-05-10`, amountCents: 5000, paidCents: 5000 - openCents, openCents, payments: [] })
+  CLAIMS = { claims: [...Array.from({ length: 11 }, (_, i) => other(`c${i}`, 't1', 5000)), other('ziel', 't2', 0)], stale: [] }
+  localStorage.setItem('mietfuchs.tabelle.forderungen', JSON.stringify({ v: 1, sort: null, filters: ['open'] }))
+  const done = vi.fn()
+  const page = (id: string) => <PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={{ kind: 'claim', id }} onFocusDone={done} /></UIProvider></PropertyProvider></PeriodProvider>
+  const { rerender } = render(page('t2|forderung:ziel'))
+  await waitFor(() => expect(document.activeElement?.getAttribute('data-claim')).toBe('t2|forderung:ziel'), { timeout: 5000 })
+  expect(document.activeElement?.classList.contains('focus-target')).toBe(true)
+  expect((document.activeElement as HTMLTableRowElement).hidden).toBe(false)
+  expect(done).toHaveBeenCalledTimes(1)
+  rerender(page('t2|forderung:weg'))
+  await waitFor(() => expect(done).toHaveBeenCalledTimes(2))
 })

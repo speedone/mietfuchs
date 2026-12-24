@@ -23,7 +23,7 @@ export function reportTable<R>(label: string, columns: readonly ReportColumn<R>[
   return {
     label, foot,
     columns: columns.map(({ lines: _lines, ...c }) => c),
-    rows: rows.map((r) => ({ key: keyOf(r), cells: columns.map((c) => { const lines = c.lines(r).filter((l) => l !== ''); return lines.length > 0 ? lines : [NO_AMOUNT] }) })),
+    rows: rows.map((r) => ({ key: keyOf(r), cells: columns.map((c) => { const lines = c.lines(r).filter((l) => l !== ''); return lines.length > 0 ? lines : [c.fill ? '' : NO_AMOUNT] }) })),
   }
 }
 const joined = (cell: ReportCell): string => cell.join('\n')

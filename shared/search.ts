@@ -95,12 +95,12 @@ export const SEARCH_LIMIT = 50
 
 // Arten in der festen Reihenfolge der Gruppen (Entwurf, Abschnitt 1, wie im freigegebenen Entwurf des Fensters); Seiten,
 // Einstellungen, Anleitungen und Begriffe sucht der Client selbst, sie stehen zuletzt.
-export const SEARCH_DATA_KINDS = ['tenancy', 'unit', 'property', 'costItem', 'payment', 'meter', 'receipt', 'damage', 'equipment', 'contractor', 'loan', 'document'] as const
+export const SEARCH_DATA_KINDS = ['tenancy', 'unit', 'property', 'costItem', 'payment', 'claim', 'meter', 'receipt', 'damage', 'equipment', 'contractor', 'loan', 'document'] as const
 export type SearchDataKind = (typeof SEARCH_DATA_KINDS)[number]
 
 export type SearchHit = {
   kind: SearchDataKind
-  // Kennung; bei einem Beleg der Dateiname
+  // Kennung; bei einem Beleg der Dateiname, bei einer Forderung `Mietverhältnis|Bestimmung`
   id: string
   propertyId: string | null
   propertyName: string | null
@@ -115,7 +115,7 @@ export type SearchHit = {
   tier: SearchTier
   // Position und Zahlung: Schlüssel des Abrechnungszeitraums, in dem sie steht
   period?: string
-  // Zahlung: das Kalenderjahr des Mietkontos (bei abweichendem Abrechnungszeitraum wählt es die Seite eigens)
+  // Zahlung und Forderung: das Kalenderjahr des Mietkontos (bei abweichendem Abrechnungszeitraum wählt es die Seite eigens)
   calendarYear?: number
   // Beleg: steht im Eingang (an keiner Position); sonst in den Unterlagen
   inInbox?: true

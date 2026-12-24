@@ -12,7 +12,7 @@ const make = async <T,>(s: Server, route: string, body: unknown): Promise<T> => 
   assert.equal(r.status, 201, `${route}: ${await r.clone().text()}`)
   return await r.json() as T
 }
-const YEAR = new Date().getUTCFullYear() - 1
+const YEAR = new Date().getFullYear() - 1
 async function setUp(s: Server, months: number[]): Promise<{ id: string; tenancyId: string }> {
   const [property] = await s.api<Property[]>('/api/properties')
   const unit = await make<Unit>(s, '/api/units', { name: 'EG', areaM2: 60, participates: true })

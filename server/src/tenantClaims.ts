@@ -12,6 +12,7 @@ import { compareName } from '../../shared/compareName.ts'
 import { claimTargetOf, smallRepairDesignation, storedClaimDesignation } from '../../shared/claims.ts'
 import { claimLimitation } from '../../shared/claimLimitation.ts'
 import { smallRepairCommercialOn, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairPaid, type SmallRepairYear } from '../../shared/smallRepair.ts'
+import type { ClaimNumber, TakenClaimNumber } from '../../shared/claimNumber.ts'
 import { ledgerStart } from './rentAllocation.ts'
 import type { CostItem, Payment, Property, StoredClaimKind, StoredTenantClaim, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
 
@@ -22,6 +23,7 @@ export type ClaimStock = {
   claimPayments: readonly Payment[]
   // #900: gespeicherte Forderungen, und die übrigen Zahlungen, um zu wissen, ob das Objekt ein Mietkonto führt.
   tenantClaims?: readonly StoredTenantClaim[]
+  claimNumbers?: readonly ClaimNumber[]
   payments?: readonly Pick<Payment, 'id' | 'tenancyId' | 'kind' | 'amountCents' | 'date' | 'designatedMonth'>[]
   // #1119: ab wann ein anderes Programm die Mieten führt.
   properties?: readonly Pick<Property, 'id' | 'rentElsewhereFrom'>[]
@@ -134,6 +136,11 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
       ...(c.kind === 'arrears' && elsewhereFrom !== undefined && !superseded ? { payable: true as const } : {}),
     })
   }
+  const numbers = new Map((stock.claimNumbers ?? []).map((n) => [`${n.tenancyId}|${n.designation}`, n.number]))
+  for (const c of claims) {
+    const number = numbers.get(`${c.tenancyId}|${c.designation}`)
+    if (number !== undefined) c.number = number
+  }
   // #1071: Verjährung je Forderung, die noch etwas fordert (offen über 0, nicht abgelöst).
   for (const c of claims) {
     const t = tenancyOf.get(c.tenancyId)
@@ -145,4 +152,17 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
     .map((p) => ({ paymentId: p.id, tenancyId: p.tenancyId, date: p.date, cents: p.amountCents, designatedClaim: p.designatedClaim ?? '' }))
   claims.sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName) || compareText(a.date, b.date) || compareText(a.designation, b.designation))
   return { claims, stale }
+}
+
+// Alle vergebenen Nummern (#1250), über alle Objekte: Ein zweites Mal vergeben fällt nur auf, wenn man sie alle kennt.
+export function takenClaimNumbers(stock: Omit<ClaimStock, 'properties'> & { properties: readonly Pick<Property, 'id' | 'name' | 'rentElsewhereFrom'>[] }): TakenClaimNumber[] {
+  const labels = new Map(stock.properties.flatMap((p) => tenantClaimsView(stock, p.id).claims.map((c) => [`${c.tenancyId}|${c.designation}`, c.label] as const)))
+  return (stock.claimNumbers ?? []).map((n) => {
+    const tenancy = stock.tenancies.find((t) => t.id === n.tenancyId)
+    const unit = stock.units.find((u) => u.id === tenancy?.unitId)
+    return {
+      ...n, tenantName: tenancy?.tenantName ?? '', unitName: unit?.name ?? '',
+      propertyName: stock.properties.find((p) => p.id === unit?.propertyId)?.name ?? '', label: labels.get(`${n.tenancyId}|${n.designation}`) ?? null,
+    }
+  })
 }

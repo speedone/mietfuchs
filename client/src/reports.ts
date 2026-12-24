@@ -76,6 +76,12 @@ export const REPORTS: readonly ReportEntry[] = [
     view: 'consumption', fits: needsMeter,
   },
   {
+    // #1262
+    kind: 'report', id: 'meters', group: 'kosten', title: 'Zähler',
+    text: 'Alle Zähler nach Zählerart mit Nummer und letztem Stand, auf Wunsch mit leerer Spalte zum Ablesen; auch nur Hauptzähler und leere Wohnungen.',
+    view: 'meters', fits: needsMeter,
+  },
+  {
     kind: 'report', id: 'maintenance', group: 'kosten', title: 'Instandhaltung je Objekt',
     text: 'Nicht umlagefähige Kosten (auch Verwaltung) je Jahr und Wohnung, Mittel je m² als Obergrenze; Wartung in Betriebskosten ohne Betrag.',
     view: 'maintenance', fits: needsUnit,

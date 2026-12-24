@@ -94,6 +94,7 @@ describe('Zeile und Ziel', () => {
     expect(jumpOf(hit({ kind: 'costItem', id: 'c1', period: '2026-01' }))).toEqual({ via: 'page', propertyId: 'p1', period: '2026-01', target: 'kosten', focus: { kind: 'costItem', id: 'c1' } })
     expect(jumpOf(hit({ kind: 'payment', id: 'z1', period: '2025-01', calendarYear: 2025 }))).toEqual({ via: 'page', propertyId: 'p1', period: '2025-01', calendarYear: 2025, target: 'mietkonto:zahlungen', focus: { kind: 'payment', id: 'z1' } })
     // Abrechnungszeitraum nur mitwechseln, wenn er das Kalenderjahr ist (Durchsicht des Entwurfs, M4)
+    expect(jumpOf(hit({ kind: 'claim', id: 't1|forderung:c1', calendarYear: 2025 }))).toEqual({ via: 'page', propertyId: 'p1', calendarYear: 2025, target: 'mietkonto:zahlungen', focus: { kind: 'claim', id: 't1|forderung:c1' } })
     expect(jumpOf(hit({ kind: 'payment', id: 'z1', period: '2025-07', calendarYear: 2025 }))).toEqual({ via: 'page', propertyId: 'p1', calendarYear: 2025, target: 'mietkonto:zahlungen', focus: { kind: 'payment', id: 'z1' } })
     expect(jumpOf(hit({ kind: 'meter', id: 'm1' }))).toEqual({ via: 'page', propertyId: 'p1', target: 'zaehler', focus: { kind: 'meter', id: 'm1' } })
     expect(jumpOf(hit({ kind: 'equipment', id: 'e1' }))).toEqual({ via: 'page', propertyId: 'p1', target: 'wartung', focus: { kind: 'equipment', id: 'e1' } })

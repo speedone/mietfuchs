@@ -43,6 +43,7 @@ Hintergrund: `docs/entwicklung/schreiben.md` (vor größeren Änderungen den pas
 
 - **Freie Briefe** (`freeLetter.ts`): Ein Brief wird nur aus seinem `LetterRecipient` gefüllt, nie aus dem Zustand des Fensters; sonst nennt ein Brief einen anderen Mieter. Ein Platzhalter für den Dienstleister nennt nie den Mieter. Ausgangstexte nur nach dem festgehaltenen Empfänger (`listFiledLetters`) und nur aus dem Text mit Platzhaltern (`texts`), nie aus dem fertigen Brief.
 - **Eigene Texte je Schreiben** gehen über `LetterTextSet` (shared/letterTextSet.ts) und `LetterTextFields`, kein eigener Weg je Schreiben.
+- **Nummer der Forderung** (#1250): Ohne Nummer bleibt jeder Brief Wort für Wort gleich. Im Kontoauszug nennt nur die eigene Form (`isOwnClaimNumber`) allein eine Forderung, nie eine fremde Nummer.
 - **Eigener Verwendungszweck** (`demandLetterTexts.ts`): Frei; der Kontoauszug erkennt nur die Form von Mietfuchs (`{Zweck}`, purposeClaims.ts). Die Suche dort nie für eigene Worte lockern. Zu lang ist eine Meldung, nie still gekürzt.
 
 ## Neue Vorauszahlung

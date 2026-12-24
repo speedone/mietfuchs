@@ -54,6 +54,8 @@ import { fetchRatePayment, payableRate, type RateOrigin } from '../installmentPa
 import SettlementReminderDrawer from '../components/SettlementReminder'
 import { ActionMenu, type MenuItem } from '../components/ActionMenu'
 import RentLetterDrawer from '../components/RentLetterDrawer'
+import ClaimNumberField, { useTakenClaimNumbers } from '../components/ClaimNumberField'
+import { CLAIM_NUMBER_HINT } from '../claimNumberForm'
 import ClaimLetterDrawer from '../components/ClaimLetterDrawer'
 import { demandCents } from '../claimLetter'
 import { storedClaimDesignation } from '../../../shared/claims.ts'
@@ -94,7 +96,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Sonstige Forderungen gegen den Mieter (#1035, #900), aus der einen Stelle des Servers (tenantClaims.ts).
   const [otherClaims, setOtherClaims] = useState<TenantClaims | null>(null)
   // #900: „Forderung anlegen“/„Bearbeiten“ im Seitenfenster; `id` null heißt neu. Schäden des Objekts für die Auswahl.
-  const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm; from?: ClaimStart } | null>(null)
+  const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm; from?: ClaimStart; knownNumber?: string } | null>(null)
   // #1125: angelegt aus Meldung, Schaden oder Arbeit, mit dem Weg zurück dorthin
   const [claimDone, setClaimDone] = useState<{ text: string; origin: ClaimOrigin; designation: string } | null>(null)
   const doneClaim = claimDone ? otherClaims?.claims.find((c) => c.designation === claimDone.designation) : undefined
@@ -102,6 +104,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   useEffect(() => { if (claimDone) claimDoneRef.current?.querySelector('button')?.focus() }, [claimDone])
   useEffect(() => { if (claimEdit) setClaimDone(null) }, [claimEdit])
   const claimErrors = useFormError<TenantClaimField>()
+  const takenNumbers = useTakenClaimNumbers(claimEdit !== null)
   const [damages, setDamages] = useState<Damage[]>([])
   const [arrearsPlans, setArrearsPlans] = useState<InstallmentPlanView[] | null>([])
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -142,6 +145,16 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     const t = setTimeout(() => setShownPayments((s) => (s.seq === shownPayments.seq ? { ids: [], seq: s.seq } : s)), JUMP_HIGHLIGHT_MS)
     return () => clearTimeout(t)
   }, [shownPayments])
+  // Aus der globalen Suche zu einer Forderung (#1250), ebenso
+  const [shownClaim, setShownClaim] = useState<{ key: string | null, seq: number }>({ key: null, seq: 0 })
+  useEffect(() => {
+    if (shownClaim.key === null) return
+    const row = document.querySelector<HTMLElement>(`tr[data-claim="${CSS.escape(shownClaim.key)}"]`)
+    row?.scrollIntoView?.({ block: 'center' })
+    row?.focus()
+    const t = setTimeout(() => setShownClaim((s) => (s.seq === shownClaim.seq ? { key: null, seq: s.seq } : s)), JUMP_HIGHLIGHT_MS)
+    return () => clearTimeout(t)
+  }, [shownClaim])
   // Die Zahl der Monate vor der ersten erfassten Zahlung aus der letzten Vorschau (#888): Das Häkchen bleibt stehen,
   // solange die nächste lädt.
   const [paidLaterSeen, setPaidLaterSeen] = useState(0)
@@ -221,7 +234,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // #900: gespeicherte Forderung anlegen oder ändern; lehnt der Server ab, bleibt das Fenster offen und zeigt seinen Satz.
   async function saveClaim() {
     if (!claimEdit) return
-    const built = claimBody(claimEdit.form)
+    const built = claimBody(claimEdit.form, claimEdit.knownNumber)
     if ('problems' in built) {
       claimErrors.report(built.problems)
       return
@@ -515,6 +528,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     paymentView.show(p.id)
     setShownPayments((s) => ({ ids: [p.id], seq: s.seq + 1 }))
   }, onFocusDone)
+  useFocusTarget(focus, 'claim', yearOtherClaims, claimKey, (c) => {
+    otherClaimsView.show(claimKey(c))
+    setShownClaim((s) => ({ key: claimKey(c), seq: s.seq + 1 }))
+  }, onFocusDone)
+  const claimMissed = focus?.kind === 'claim' && fits && !yearOtherClaims.some((c) => claimKey(c) === focus.id)
+  useEffect(() => { if (claimMissed) onFocusDone?.() }, [claimMissed, onFocusDone])
   // Gibt es das Mietverhältnis in diesem Jahr nicht, ist das Ziel verbraucht: Sonst rollte die Seite erst nach einem späteren
   // Wechsel des Jahrs dorthin (Durchsicht #1168, M2).
   const ledgerMissed = focus?.kind === 'rentLedger' && fits && !ledger.rows.some((r) => r.tenancyId === focus.id)
@@ -809,6 +828,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 <input value={f.note} onChange={(e) => set({ note: e.target.value })} />
               </Field>
             </div>
+            <ClaimNumberField value={f.number} stored={claimEdit.knownNumber ?? ''} hint={CLAIM_NUMBER_HINT} self={{ tenancyId: f.tenancyId, designation: claimEdit.id === null ? null : storedClaimDesignation(claimEdit.id) }}
+              taken={takenNumbers} error={claimErrors.field('number')} onChange={(number) => set({ number })} />
             {f.kind !== 'arrears' && f.kind !== '' && (
               <label className="checkline">
                 <input type="checkbox" checked={f.taxable} onChange={(e) => set({ taxable: e.target.checked })} />
@@ -1371,7 +1392,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           <ClaimLetterDrawer key={`${claimLetterFor.tenancyId}-${claimLetterFor.designation}`} tenancy={t} first={claimLetterFor.designation} claims={otherClaims.claims}
             property={property ?? null} unit={units.find((u) => u.id === t.unitId) ?? null} units={units} qrDefault={settings?.printPaymentQr === true}
             landlord={effectiveLandlord(property ?? null, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })}
-            onClose={() => setClaimLetterFor(null)} />
+            onSaved={() => void load().catch(() => { /* gespeichert ist gespeichert; die Liste zieht beim nächsten Laden nach */ })} onClose={() => setClaimLetterFor(null)} />
         ) : null
       })()}
 
@@ -1418,15 +1439,15 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                           ...(claimId !== undefined ? [{ id: 'delete' as const, label: 'Löschen …', reason: fits ? null : 'Das Mietkonto wird noch geladen.', danger: true }] : []),
                         ]
                         return (
-                          <tr key={claimKey(c)} {...otherClaimsView.rowProps(claimKey(c))}>
+                          <tr key={claimKey(c)} {...otherClaimsView.rowProps(claimKey(c), shownClaim.key === claimKey(c) ? 'focus-target' : undefined)} data-claim={claimKey(c)} tabIndex={-1}>
                             <td data-label="Mieter"><TenantName tenancyId={c.tenancyId} name={c.tenantName} /> <span className="muted">· {c.unitName}</span></td>
-                            <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
+                            <td data-label="Forderung">{c.label}{c.number !== undefined && <><br /><span className="muted">Nummer {c.number}</span></>}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
                             <td className="num" data-label="Betrag">{v.amount}</td>
                             <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
                             <td data-label={pay || c.claimId || c.openCents > 0 || rare.length > 0 ? 'Aktionen' : undefined}>
                               {demandCents(c) > 0 && !c.superseded && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
                               {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); otherClaimsView.pin(claimKey(c)); setForm(pay) }}>{c.openCents < 0 ? 'Erstattung anlegen' : 'Zahlung anlegen'}<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
-                              {claimId !== undefined && <>{' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); otherClaimsView.pin(claimKey(c)); setClaimEdit({ id: claimId, form: claimFormOf(c) }) }}>✎ Bearbeiten</button></>}
+                              {claimId !== undefined && <>{' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); otherClaimsView.pin(claimKey(c)); setClaimEdit({ id: claimId, form: claimFormOf(c), knownNumber: c.number ?? '' }) }}>✎ Bearbeiten</button></>}
                               {rare.length > 0 && <>{' '}<ActionMenu context={`${c.tenantName}, ${c.label}`} items={rare} onSelect={(id) => { if (id === 'standing') setLetterFor({ tenancyId: c.tenancyId, start: 'standing' }); else if (claimId !== undefined) void deleteClaim(claimId, c.label) }} /></>}
                             </td>
                           </tr>

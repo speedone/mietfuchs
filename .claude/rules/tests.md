@@ -55,3 +55,10 @@ er mit `assert.fail` und Ansage geprüft und nicht mit `as` oder `!` behauptet. 
 liegen in `server/testing/`, weil `node --test` jede Datei unter `test/` ausführt.
 [client/src/vitestSetup.ts](../../client/src/vitestSetup.ts) setzt die Wartezeit von `findBy…`/`waitFor`
 auf fünf Sekunden.
+
+**Kein Test hängt am heutigen Datum** (#1257). Nennen die Testdaten feste Jahre oder liegt ein Datum aus dem laufenden Jahr
+womöglich noch in der Zukunft, bekommt die Datei einen festen Tag: im Client `fixedToday('2026-12-05')`
+([fixedToday.ts](../../client/src/testing/fixedToday.ts), dazu das Jahr als feste Zahl), am Server `NKA_TEST_TODAY`. Sonst
+wird sie an einem 1. Januar von selbst rot. Einmal die Woche laufen alle Tests mit vorgestellter Uhr
+(`.github/workflows/andere-tage.yml`); lokal nachstellen: `NKA_TEST_CLOCK=+<Millisekunden>` und
+`NODE_OPTIONS=--import=file://<Repo>/server/testing/clock.ts`.

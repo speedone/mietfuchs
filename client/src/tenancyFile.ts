@@ -40,6 +40,8 @@ const yearOf = (date: string): number => Number(date.slice(0, 4))
 const own = <X extends { tenancyId: string | null }>(list: readonly X[], id: string): X[] => list.filter((x) => x.tenancyId === id)
 
 const settlementJump = (year: number): FileJump => ({ label: 'Im Mietkonto öffnen', target: 'mietkonto:zahlungen', focus: SETTLEMENT_CLAIMS_TARGET, year })
+// #1250: hinter der Beschriftung, nur wenn die Forderung eine Nummer hat
+const numberOf = (c: { number?: string }): string => (c.number !== undefined ? ` (Nummer ${c.number})` : '')
 const claimJump = (year: number): FileJump => ({ label: 'Im Mietkonto öffnen', target: 'mietkonto:zahlungen', focus: TENANT_CLAIMS_TARGET, year })
 const depositJump = (id: string): FileJump => ({ label: 'Kaution führen', target: 'stammdaten', focus: { kind: 'deposit', tenancyId: id } })
 export const damageJump = (d: Damage): FileJump => ({ label: `${damageNoun(d)} öffnen`, target: 'wartung', focus: { kind: 'damage', id: d.id } })
@@ -134,7 +136,7 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     const v = claimRowView(c)
     const overdue = c.installmentOverdueCents ?? 0
     const inRates = c.installmentPlanId !== undefined && c.openCents > 0
-    out.push({ key: `claim:${c.designation}`, title: c.label, tone: (inRates ? overdue > 0 : v.badge.tone === 'red') ? 'red' : 'neutral', text: inRates ? ratesText(c.openCents, overdue) : v.badge.text, jump: claimJump(now) })
+    out.push({ key: `claim:${c.designation}`, title: `${c.label}${numberOf(c)}`, tone: (inRates ? overdue > 0 : v.badge.tone === 'red') ? 'red' : 'neutral', text: inRates ? ratesText(c.openCents, overdue) : v.badge.text, jump: claimJump(now) })
   }
   for (const p of own(i.claims.stale, id)) {
     out.push({ key: `stale:${p.paymentId}`, title: 'Zahlung ohne Forderung', tone: 'neutral', text: `${fmtEuro(p.cents)} am ${fmtDate(p.date)}, zu einer Forderung, die es nicht mehr gibt`, jump: claimJump(yearOf(p.date)) })
@@ -263,7 +265,7 @@ export function fileHistory(i: TenancyFileInput): FileEvent[] {
   // Den Tag der Erledigung hält Mietfuchs nicht fest; die Einwendung steht am Tag ihres Eingangs
   for (const o of own(i.objections, t.id)) out.push({ key: o.id, date: o.date, text: `Einwendung gegen die ${objectedTo(o)} eingegangen (${o.status === 'open' ? 'noch offen' : 'erledigt'})`, jump: objectionJump(o) })
   for (const c of own(i.claims.claims, t.id)) {
-    out.push({ key: `claim:${c.designation}`, date: c.date, text: `${withKind('Forderung', c.label)}, ${fmtEuro(c.amountCents)}${c.superseded ? ' (abgelöst)' : ''}`, jump: claimJump(yearOf(c.date)) })
+    out.push({ key: `claim:${c.designation}`, date: c.date, text: `${withKind('Forderung', c.label)}${numberOf(c)}, ${fmtEuro(c.amountCents)}${c.superseded ? ' (abgelöst)' : ''}`, jump: claimJump(yearOf(c.date)) })
     // Eine Verrechnung mit der Kaution steht schon bei der Kaution
     for (const p of c.payments) {
       if (!p.fromDeposit) out.push({ key: `claim:${c.designation}:${p.paymentId}`, date: p.date, text: `${c.label}: ${fmtEuro(Math.abs(p.cents))} ${p.cents < 0 ? 'erstattet' : 'gezahlt'}`, jump: claimJump(yearOf(p.date)) })

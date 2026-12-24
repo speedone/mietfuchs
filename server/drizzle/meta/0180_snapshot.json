@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "22f0da62-630b-4712-a96d-32c8dcdd6b0b",
+  "id": "e9421862-c377-481f-b4e0-89d76c251006",
   "prevId": "80309a6d-4f98-4c21-979d-60cc3d355bca",
   "tables": {
     "ai_slots": {
@@ -1442,6 +1442,68 @@
         }
       }
     },
+    "claim_numbers": {
+      "name": "claim_numbers",
+      "columns": {
+        "tenancy_id": {
+          "name": "tenancy_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "designation": {
+          "name": "designation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "number": {
+          "name": "number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "claim_numbers_tenancy_id_tenancies_id_fk": {
+          "name": "claim_numbers_tenancy_id_tenancies_id_fk",
+          "tableFrom": "claim_numbers",
+          "tableTo": "tenancies",
+          "columnsFrom": [
+            "tenancy_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "claim_numbers_tenancy_id_designation_pk": {
+          "columns": [
+            "tenancy_id",
+            "designation"
+          ],
+          "name": "claim_numbers_tenancy_id_designation_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "claim_numbers_designation_known": {
+          "name": "claim_numbers_designation_known",
+          "value": "\"designation\" LIKE 'forderung:_%' OR \"designation\" LIKE 'kleinreparatur:_%'"
+        },
+        "claim_numbers_number_valid": {
+          "name": "claim_numbers_number_valid",
+          "value": "length(trim(\"number\")) BETWEEN 1 AND 40"
+        }
+      }
+    },
     "closed_heating_settlement_history": {
       "name": "closed_heating_settlement_history",
       "columns": {
@@ -2682,81 +2744,6 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
-    },
-    "cost_item_financing": {
-      "name": "cost_item_financing",
-      "columns": {
-        "cost_item_id": {
-          "name": "cost_item_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "decision": {
-          "name": "decision",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "loan_id": {
-          "name": "loan_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "cost_item_financing_loan_idx": {
-          "name": "cost_item_financing_loan_idx",
-          "columns": [
-            "loan_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "cost_item_financing_cost_item_id_cost_items_id_fk": {
-          "name": "cost_item_financing_cost_item_id_cost_items_id_fk",
-          "tableFrom": "cost_item_financing",
-          "tableTo": "cost_items",
-          "columnsFrom": [
-            "cost_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "cost_item_financing_loan_id_loans_id_fk": {
-          "name": "cost_item_financing_loan_id_loans_id_fk",
-          "tableFrom": "cost_item_financing",
-          "tableTo": "loans",
-          "columnsFrom": [
-            "loan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "cost_item_financing_decision_known": {
-          "name": "cost_item_financing_decision_known",
-          "value": "\"decision\" IN ('interest', 'other', 'none')"
-        },
-        "cost_item_financing_loan_valid": {
-          "name": "cost_item_financing_loan_valid",
-          "value": "(\"decision\" = 'interest' AND \"loan_id\" IS NOT NULL) OR \"decision\" = 'other' OR (\"decision\" = 'none' AND \"loan_id\" IS NULL)"
-        }
-      }
     },
     "cost_item_key_agreed": {
       "name": "cost_item_key_agreed",

@@ -52,6 +52,7 @@ import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, Equip
 import { cleanLockKeyKind, LOCK_KEY_COUNT_MAX, LOCK_KEY_KIND_MAX, LOCK_KEYS_MAX, lockKeyId } from '../../../shared/lockKeys.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
+import { normalizeMarketLocation } from '../../../shared/marketLocation.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodOfService, periodsBetween, servicePeriodQuestion, rulesOf, spansTwoYears, startYearOf } from '../../../shared/period.ts'
 import { heatingPeriodsEndingIn, isObjectPeriod, plantRules, plantSpan, servesUnit, spanOf } from '../../../shared/heatingPeriod.ts'
@@ -89,6 +90,7 @@ import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, sprea
 import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOnQuestions, taxYearQuestions, type YearSpan } from '../../../shared/paidOn.ts'
 import { statedOutflowYear } from '../outflow.ts'
 import type { Database, Executor } from './client.ts'
+import { financingOf, giveFinancing } from './financingParts.ts'
 import { currentGroupId, retitleCurrentGroup } from './journal.ts'
 import { readFeatures, writeUnitFeatures } from './unitFeatures.ts'
 import {
@@ -1047,6 +1049,19 @@ function acceptMeterUnit(type: MeterType, value: string, stored: string, isNew: 
   return unitLabel(type, value)
 }
 
+// #1263: nur am Stromzähler. Wechselt die Sparte, fällt sie weg wie das Eichjahr am Heizkostenverteiler; der Verlauf nimmt es zurück.
+function mergeMarketLocation(type: MeterType, current: Meter, body: unknown): string | null {
+  const sent = merged(body, 'marketLocation', type === 'strom' ? current.marketLocation ?? null : null, (v) => {
+    if (v === null || v === undefined) return null
+    if (typeof v !== 'string') throw new HeatingError(400, 'Die Marktlokation ist kein Text. Bitte senden Sie sie als Text aus elf Ziffern, oder lassen Sie das Feld leer.')
+    return asNullableFilled(normalizeMarketLocation(v))
+  })
+  if (type !== 'strom' && sent !== null) {
+    throw new HeatingError(400, 'Eine Marktlokation gibt es nur am Stromzähler. Lassen Sie das Feld leer, oder wählen Sie die Sparte Strom.')
+  }
+  return sent
+}
+
 function mergeMeter(current: Meter, body: unknown): Meter {
   const heatingPlantId = merged(body, 'heatingPlantId', current.heatingPlantId ?? null, asNullableFilled)
   const type = merged(body, 'type', current.type, (v) => oneOfOrUndefined(METER_TYPES, v) ?? current.type)
@@ -1086,6 +1101,7 @@ function mergeMeter(current: Meter, body: unknown): Meter {
       : merged(body, 'calibratedUntil', current.calibratedUntil ?? null, (v) => (v === null || v === undefined ? null : typeof v === 'number' && Number.isFinite(v) ? v : Number.NaN)),
     // Was ein Zähler ohne Wohnung misst (#98): gespeichert wird nur `common`; `property` und `null` sind das Bisherige.
     ...(scope === 'common' ? { scope } : {}),
+    marketLocation: mergeMarketLocation(type, current, body),
   }
 }
 
@@ -3869,7 +3885,7 @@ const meterRow = (m: Meter) => ({
   id: m.id, propertyId: m.propertyId, name: m.name, unitId: m.unitId, type: m.type, meterNumber: orNull(m.meterNumber), unit: m.unit,
   heatingPlantId: m.heatingPlantId ?? null, heatingRole: m.heatingRole ?? null, remoteReadable: m.remoteReadable ?? null, installedOn: m.installedOn ?? null,
   hcaScale: m.hcaScale ?? null, ratingFactor: m.ratingFactor ?? null, calibratedUntil: m.calibratedUntil ?? null,
-  scope: m.scope === 'common' ? ('common' as const) : null,
+  scope: m.scope === 'common' ? ('common' as const) : null, marketLocation: m.marketLocation ?? null,
 })
 const readingRow = (r: Reading) => ({
   id: r.id, meterId: r.meterId, date: r.date, value: r.value,
@@ -4579,6 +4595,7 @@ export async function writeCostItemParts(tx: Executor, base: CostItem, parts: re
     else await costItemCollection.insert(tx, entity)
     written.push(id)
   }
+  await giveFinancing(tx, written, await financingOf(tx, [base.id]))
   return written
 }
 
@@ -4587,9 +4604,10 @@ export async function writeCostItemParts(tx: Executor, base: CostItem, parts: re
 // sonst die eines übrigen; was übrig bleibt, wird gelöscht. Vorher wandern die gebuchten Zeilen
 // einer Belegauswertung und der Beleg auf einen verbleibenden Teil derselben Rechnung: Mit
 // `SET NULL` stünde die schon gebuchte Rechnung sonst wieder offen im Posteingang und ließe sich ein
-// zweites Mal buchen (#184). Ohne Transaktion, der Aufrufer läuft in einer. `heir` (#455): ein stehender Teil derselben
-// Quelle, zu dem ein Teil zusammengefasst wird; er übernimmt Belegzeilen und Beleg, wenn kein neuer Teil bleibt.
-export async function rewriteCostItemFamily(tx: Executor, members: readonly CostItem[], parts: readonly PartWrite[], newId: () => string, guardOptions: CostItemGuardOptions = { splitPart: true }, heir?: CostItem): Promise<string[]> {
+// zweites Mal buchen (#184). Ohne Transaktion, der Aufrufer läuft in einer. `heirs` (#455): stehende Teile derselben
+// Quelle, zu denen Teile zusammengefasst werden; der erste übernimmt Belegzeilen und Beleg, wenn kein neuer Teil bleibt.
+export async function rewriteCostItemFamily(tx: Executor, members: readonly CostItem[], parts: readonly PartWrite[], newId: () => string, guardOptions: CostItemGuardOptions = { splitPart: true }, heirs: readonly CostItem[] = []): Promise<string[]> {
+  const heir = heirs[0]
   const first = members[0]
   if (first === undefined) return []
   const unused = [...members]
@@ -4599,6 +4617,12 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
   }
   const exact = parts.map((p) => take(unused.find((m) => m.period === p.period)))
   const chosen = exact.map((m) => m ?? take(unused[0]))
+  // Die Zuordnung zur Finanzierung (#1148): Neue und zusammengelegte Teile bekommen die der Rechnung. Widersprechen sich die
+  // Teile, entscheidet das der Vermieter, statt dass eine still verloren geht.
+  const financing = await financingOf(tx, [...members, ...heirs].map((m) => m.id))
+  if (financing === 'conflict' && (unused.length > 0 || chosen.includes(undefined))) {
+    throw new PeriodConflict(`Die Teile von „${first.description}“ sind der Finanzierung verschieden zugeordnet und würden zusammengelegt oder neu geteilt. Ordnen Sie sie zuerst gleich zu, an der Kostenposition unter „Finanzierung“. Gespeichert wurde nichts.`)
+  }
   const written: string[] = []
   for (const [i, part] of parts.entries()) {
     const fields = partFields(part)
@@ -4648,6 +4672,7 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
     }
     await costItemCollection.remove(tx, m.id)
   }
+  await giveFinancing(tx, [...written, ...heirs.map((h) => h.id)], financing)
   // Die Art der Arbeitskosten (#698) gilt für die ganze Rechnung: Fehlt sie am bleibenden Teil, kommt die der
   // wegfallenden; widersprechen sie sich, gilt sie als nicht angegeben, statt still einer der beiden zu folgen.
   const kinds = [...new Set([keep, ...unused].flatMap((m) => m?.labor35aKind ?? []))]

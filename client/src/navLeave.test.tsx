@@ -14,6 +14,10 @@ import HeatingInfoCard from './components/HeatingInfoCard'
 import { noInfoView } from './testing/heatingView'
 import { calendarYearPeriod, periodKey, settlementPeriod } from '../../shared/period.ts'
 import type { HeatingPeriodView, HeatingPlant } from './types'
+import { fixedToday } from './testing/fixedToday'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 const PROPERTIES: Property[] = [{ id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }]
 const UNITS: Unit[] = [{ id: 'u-a', propertyId: 'objekt-1', name: 'DG', areaM2: 60, participates: true }]
@@ -185,7 +189,7 @@ test('Karte „Angaben zur Abrechnung (§ 6a)“: eine ungespeicherte Eingabe z�
 // Druck-Häkchen auf der Abrechnung. Die Häkchen stehen im Fenster „Drucken“; nach dem Druck bleibt der Entwurf mit
 // „Speichern“ in der Kopfzeile stehen.
 test('„Hier beheben →“ mit ungespeicherter Änderung fragt; Abbrechen bleibt auf der Seite', async () => {
-  const year = new Date().getFullYear() - 1
+  const year = 2025
   const settlement = {
     year, daysInYear: 365, period: settlementPeriod(calendarYearPeriod(year)), deadline: `${year + 1}-12-31`, statements: [{
       tenancyId: 't-a', unitId: 'u-a', tenantName: 'Anna', unitName: 'EG', persons: 1, days: 365, personDays: 365, periodStart: `${year}-01-01`, periodEnd: `${year}-12-31`,
