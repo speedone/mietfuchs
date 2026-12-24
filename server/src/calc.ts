@@ -9974,7 +9974,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Wird jemand über diese Heizkosten abgerechnet, hat also eine Zeile aus ihnen? Bei Pauschale und
   // Warmmiete gibt es keine Heizkostenabrechnung, die der Mieter kürzen könnte (Entwurf 15.1 Nr. 15).
   // Gefragt wird je Topf und nicht je Abrechnung (Durchsicht M-1): Eine Anlage, die nur
-  // Pauschalmieter versorgt, bekommt keinen Hinweis, nur weil eine andere abgerechnet wird.
+  // Pauschalmieter versorgt, bekommt keinen Hinweis, nur weil eine andere abgerechnet wird. Die monatliche
+  // Verbrauchsinformation hängt nicht daran (#1291, unten bei den Pflichtangaben).
   const settledOn = (ids: ReadonlySet<string>): boolean => [...statements.values()].some((x) => x.rows.some((r) => ids.has(r.costItemId)))
   // Die Kürzung je Mieter auf seine gedruckten Zeilen eines Topfs, nach der Abzugszeile, kaufmännisch
   // gerundet (Entwurf 6.5). Mietfuchs zieht nichts ab; erklären muss die Kürzung der Mieter.
@@ -11728,7 +11729,16 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const pots = group.flatMap((r) => co2Pots.filter((x) => x.plantId === r.plantId))
     const potItems = pots.flatMap((x) => x.items)
     const ids = new Set<string>([...potItems.map((c) => c.id), ...pots.flatMap((x) => reliefKeysOf(x))])
-    if (!settledOn(ids)) continue
+    // Bekommt niemand diese Heizkosten abgerechnet, bleibt nur die monatliche Verbrauchsinformation (#1291): § 6a Abs. 1
+    // HeizkostenV knüpft an die fernablesbaren Geräte an und nicht an eine Abrechnung. Gefragt wird nach den Mietern mit
+    // Pauschale oder Warmmiete; im Haus nach § 2 geht deren Vereinbarung vor, und wer nur selbst dort wohnt, informiert
+    // niemanden. Fundstellen und Gegenstimme: docs/heizung.md.
+    const settled = settledOn(ids)
+    const servedHere = servedUnitIds(group.flatMap((r) => plants.filter((p) => p.id === r.plantId)), snapshot.units)
+    const flatHere = settled || heatingAgreeable
+      ? []
+      : partTenancies.filter((t) => allocationModel(t.heatingModel) !== 'settlement' && !outsideHeating(t.unit) && servedHere.has(t.unitId))
+    if (!settled && flatHere.length === 0) continue
     const where = `${plant.name ? `Heizanlage „${plant.name}“` : 'Heizanlage'}, Heizperiode ${pots[0] ? periodLabel(pots[0].period) : label}`
     const subject: NoticeSubject = { kind: 'heatingCosts', id: plant.id }
     const rules = periodRulesFor(plant.id, key)
@@ -11737,7 +11747,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const since = (from: string | null) => (from !== null && from !== key ? ` (angegeben ab der Heizperiode ${from.slice(0, 4)}${from.slice(5, 7) === '01' ? '' : `/${from.slice(5, 7)}`})` : '')
     // § 11 (Entwurf 8.9): Hinweis mit § 556a BGB und § 2 Abs. 7 CO2KostAufG, je Topf. Die CO₂-Sätze folgen dem, was
     // Mietfuchs rechnet (`co2OffByExemption`, Durchsicht von #243, R-W8).
-    if (scope !== null) {
+    if (settled && scope !== null) {
       warn('heating.exemption',
         `${where}: Sie haben angegeben, dass die Heizkostenverordnung für diese Anlage nach § 11 HeizkostenV nicht gilt${since(rules.fromPeriod.exemption)}: ${exemptionText(rules.exemption, hPeriod)}. ` +
           'Soweit die Ausnahme reicht, gelten ihre Vorschriften zur Erfassung, zur Verteilung und zu den Informationen nach § 6a nicht, und Mietfuchs nennt dafür keine Kürzung nach § 12 HeizkostenV. ' +
@@ -11797,7 +11807,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const monthly = !rules.monthlyInfoElsewhere && known ? law(hkvMonthlyInfo, { period: hPeriod }, lawLog) : null
     // Informationen nach § 6a Abs. 3 und 5: nicht beim Messdienst (er liefert sie mit seiner Abrechnung), erst für
     // Zeiträume, die ab dem 01.12.2021 beginnen (`hkv.settlement-info`).
-    const withInfo = plant.method !== 'service' && law(hkvSettlementInfo, { period: hPeriod }, lawLog)
+    const withInfo = settled && plant.method !== 'service' && law(hkvSettlementInfo, { period: hPeriod }, lawLog)
     let info: HeatingInfoStatement | null = null
     if (withInfo) {
       const sp = group.map((r) => selfPlans.get(r.plantId)).find((x) => x !== undefined && x.plant.id === host.plantId) ?? group.map((r) => selfPlans.get(r.plantId)).find((x) => x !== undefined)
@@ -11893,6 +11903,30 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }, lawLog)
       : null
     const open = months ? openMonths(months) : []
+    if (!settled) {
+      // Nur Mieter, deren Wohnung ein fernablesbares Gerät hat oder für die es die Angabe an der Anlage sagt; bei der
+      // Information aus Mietfuchs nur, wem noch ein Monat fehlt.
+      const remoteUnits = new Set(devices.filter((m) => m.remoteReadable === true).map((m) => m.unitId))
+      const byPlant = groupPlants.some((p) => p.devicesRemote === 'all' || (scope !== 'heat' && p.devicesRemote === 'partial'))
+      const uninformed = flatHere.filter((t) => (byPlant || remoteUnits.has(t.unitId)) && (!months || open.some((o) => o.tenancyIds.includes(t.id))))
+      if (!monthly || monthly.coverage === 'none' || uninformed.length === 0) continue
+      const ofThem = open.filter((o) => uninformed.some((t) => o.tenancyIds.includes(t.id)))
+      const notSent = ofThem.filter((o) => o.notSent).map((o) => o.month)
+      const incomplete = ofThem.filter((o) => o.gaps.length > 0).map((o) => o.month)
+      warn('heating.monthly-info',
+        `${where}: Nach Ihren Angaben sind Zähler oder Heizkostenverteiler fernablesbar, und mit ${andList(uninformed.map((t) => `${t.tenantName} (${t.unit.name})`))} ist für Heizung und Warmwasser eine Pauschale oder Warmmiete vereinbart. ` +
+          `Auch dann steht den Mietern seit dem ${fmtDay(monthly.validFrom ?? '')} jeden Monat eine Verbrauchsinformation zu (§ 6a Abs. 1 und 2 HeizkostenV): der Verbrauch des Monats in Kilowattstunden, der Vergleich mit dem Vormonat und dem entsprechenden Monat des Vorjahres, soweit diese Daten erhoben worden sind, und der Vergleich mit einem Durchschnittsnutzer derselben Nutzerkategorie. ` +
+          `${REASON}Die Vorschrift knüpft an die fernablesbaren Geräte an und nicht an eine Abrechnung, und die Verordnung geht einer Pauschale oder Warmmiete vor (§ 2 HeizkostenV, BGH VIII ZR 212/05). ${FINDING}Dass die Information auch bei Pauschale oder Warmmiete geschuldet ist, ist eine Auslegung von Mietfuchs; eine Entscheidung dazu ist nicht bekannt, und die Europäische Kommission hält es bei einer Warmmiete für möglich, dass die Anforderungen nicht gelten (Empfehlung (EU) 2019/1660, Nr. 9.3). ` +
+          (notSent.length > 0 ? `${FINDING}Nicht als mitgeteilt vermerkt: ${monthRanges(notSent)}. ` : '') +
+          (incomplete.length > 0 ? `${FINDING}Unvollständig: ${monthRanges(incomplete)}. ` : '') +
+          `${FINDING}Einen Kürzungsbetrag nennt Mietfuchs hier nicht: Kürzen darf der Mieter seinen Anteil „bei der Abrechnung der Kosten“ (§ 12 Abs. 1 HeizkostenV), und abgerechnet werden diese Heizkosten nicht. ` +
+          (months
+            ? 'Mietfuchs erstellt die Information aus den Zählerständen am Monatsende auf der Seite Heizkosten in der Karte „Monatliche Verbrauchsinformation“; zukommen lassen müssen Sie sie den Mietern selbst, als Brief oder E-Mail, und dort vermerken, wann. '
+            : plant.method !== 'self' ? 'Mietfuchs erstellt diese Informationen nicht. ' : captureOf(plant, key) === 'serviceValues' ? 'Bei Werten des Ablesedienstes erstellt Mietfuchs diese Informationen nicht; meist liefert sie der Ablesedienst. ' : `${TODO}Tragen Sie bei den Zählern ein, welche fernablesbar sind; dann erstellt Mietfuchs die Information. `) +
+          `${TODO}Bekommen Ihre Mieter sie anders, etwa vom Messdienst als Brief oder E-Mail oder in einem Portal mit einer Nachricht jeden Monat, dass sie dort steht, bestätigen Sie das auf der Seite Heizkosten in der Karte „Ausnahmen und Vereinbarungen“.`,
+        subject)
+      continue
+    }
     if (monthly && monthly.coverage !== 'none' && months && open.length > 0) {
       const cut = cutNow()
       const openSet = new Set(open.map((o) => o.month))

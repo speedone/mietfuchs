@@ -871,6 +871,19 @@ an `body`, gedruckt mit `body.print-monthly-info`).
 - „Mitgeteilt“ je Anlage und Monat, fällig ab dem Folgemonat (Festlegung). `heating.monthly-info`
   nennt offene Monate und je Mieter **einmal** 3 % (nicht doppelt neben `heating.info-incomplete`);
   abgezogen wird nichts.
+- **Pauschale und Warmmiete** (#1291): Bekommt niemand die Heizkosten abgerechnet, kommt der Hinweis trotzdem, für die
+  Mieter mit Pauschale oder Warmmiete, deren Wohnung fernablesbar ausgestattet ist, ohne Kürzungsbetrag.
+  - Dafür: § 6a Abs. 1 HeizkostenV knüpft nur an „fernablesbare Ausstattungen“ und „Nutzer“ an, während Abs. 3 die
+    Abrechnung voraussetzt; Art. 10a der Richtlinie (EU) 2018/2002 meint alle Endnutzer; Pauschale und Warmmiete
+    sind außerhalb des Hauses nach § 2 nicht anzuwenden (BGH VIII ZR 212/05, Rn. 13 bis 17).
+  - Dagegen: Die Empfehlung (EU) 2019/1660, Nr. 9.3, hält bei einer Warmmiete für möglich, dass Art. 10a nicht gilt
+    (unverbindlich, im Abschnitt über Rechnungen). Eine Entscheidung zu § 6a ist nicht bekannt, die Begründung
+    (BR-Drs. 643/21) erwähnt den Fall nicht. Deshalb steht im Hinweis „Auslegung“.
+  - Kein Betrag: § 12 Abs. 1 kürzt den Anteil „bei der Abrechnung der Kosten“.
+  - Kein Hinweis nach § 11 (nimmt die §§ 3 bis 7 aus), im Haus nach § 2 mit Pauschale (die Vereinbarung geht vor; dass
+    sie auch § 6a verdrängt, ist nirgends ausdrücklich gesagt) und bei reiner Eigennutzung (der Eigentümer müsste sich
+    selbst informieren; „Nutzer“ definiert die Verordnung nicht). „Mieter heizt selbst“ zählt nicht als Pauschale.
+  - Ohne erfasste Heizkosten oder Lieferung der Heizperiode bleibt der Hinweis aus, wie alle Hinweise zur Heizanlage.
 
 ## Brennstoffvorrat
 

@@ -74,6 +74,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   der Auszug zuerst. Ist die Wohnung „nicht beteiligt“, steht dort eine Auskunft, denn das kann gewollt sein. Bei Pauschale
   und Inklusivmiete bleibt es still, und kein Betrag ändert sich
   ([#1287](https://github.com/speedone/mietfuchs/issues/1287)).
+- Monatliche Verbrauchsinformation bei Pauschale und Warmmiete: Sind Zähler oder Heizkostenverteiler fernablesbar und bekommt
+  niemand im Haus die Heizkosten abgerechnet, fehlte der Hinweis auf die monatliche Information. Jetzt nennt er die Mieter
+  und, was offen ist, und sagt, dass das eine Auslegung ist ([#1291](https://github.com/speedone/mietfuchs/issues/1291)).
 
 ## [0.29.0] – 2026-12-24
 
