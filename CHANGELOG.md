@@ -71,12 +71,23 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Bericht „Rendite und Geldfluss“: Er zeigt je Kalenderjahr die vereinbarte Kaltmiete im Verhältnis zum Kaufpreis, die
   Mietrendite vor Kosten, für ein oder mehrere Objekte, zum Drucken und als CSV-Datei. Mit den Kaufnebenkosten kommt die
   Mietrendite nach Kosten dazu. Der Geldfluss vor Finanzierung und vor Einkommensteuer stellt mehrere Jahre nebeneinander:
-  die Zahlungen aus dem Mietkonto und die Kosten der Steuerübersicht, jede Abweichung davon in einer eigenen Zeile. Erfasste
-  Zinsen und Raten nimmt er als „Vermutlich Finanzierung“ heraus und nennt jede Position. Jahre, für die nichts erfasst ist,
+  die Zahlungen aus dem Mietkonto und die Kosten der Steuerübersicht, jede Abweichung davon in einer eigenen Zeile. Jahre, für die nichts erfasst ist,
   stehen mit einem Strich und dem Grund da, nicht mit 0 %. Den Kaufpreis tragen Sie freiwillig
   unter „Objekt bearbeiten“ im Abschnitt „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten und, wenn Sie einen Teil selbst
   nutzen, den Kaufpreis des vermieteten Teils. Ohne Kaufpreis steht ein Strich. Abrechnung, Mietkonto und Steuer ändern
   sich nicht ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
+- Darlehen und Geldfluss nach Raten: In den Stammdaten tragen Sie im Reiter „Objekt“ freiwillig Ihre Darlehen ein, auch
+  mehrere je Haus oder eines für mehrere Häuser und Wohnungen, mit Zinsen, Tilgung und Restschuld aus dem Jahresauszug der
+  Bank, dem Auszug selbst, Sondertilgungen, Tilgungszuschüssen und Ablösungen. Der Bericht „Rendite und Geldfluss“ zieht
+  Zinsen und Tilgung vom Geldfluss ab und zeigt, was vor Einkommensteuer übrig bleibt und zu wie viel Prozent die Raten
+  gedeckt sind. Stehen die Zinsen für die Steuer schon als Kostenposition da, ordnen Sie sie dem Darlehen zu, dann zählen
+  sie nur einmal; Mietfuchs fragt danach, sobald Sie den Jahreswert eintragen, und
+  legt den Auszug auf Wunsch an beiden Stellen ab. Andere Finanzierungskosten, etwa eine
+  Vorfälligkeitsentschädigung, ordnen Sie ebenso zu. „Aus dem Vorjahr übernehmen“ nimmt die Zuordnung mit, solange das
+  Darlehen läuft. Was der Beschreibung nach zur Finanzierung gehört, nennt der
+  Bericht mit Betrag. Fehlt ein Jahreswert, steht ein Strich mit dem Namen des Darlehens. Die CSV-Datei hat dafür neue Spalten
+  am Ende. Steuer, Abrechnung und Mietkonto lesen die Darlehen nicht
+  ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
 - Jahresauszüge der Bank: Haben Sie Darlehen eingetragen, fragt das Cockpit von Januar bis März nach Zinsen, Tilgung und
   Restschuld des Vorjahrs, für alle Darlehen in einem Fenster. Die Karte verschwindet, sobald alles eingetragen ist; „Prüfe ich
   später“ stellt sie zurück. Passt eine Restschuld nicht zum Vorjahr, fragt Mietfuchs nach einer Sondertilgung, einem Zuschuss

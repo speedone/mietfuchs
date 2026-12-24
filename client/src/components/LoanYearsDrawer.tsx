@@ -7,11 +7,13 @@ import { storeReceipt } from '../aiUpload'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import { APPROXIMATE_TEXT, centsText, clearYearQuestion, fileYearBody, isCleared, receiptChoices, repaymentText, isShared, newRepaymentForm, newYearForm, removeFileQuestion, repaymentBody, repaymentToForm, savedYear, yearBody, yearRows, yearToForm, type LoanRepaymentField, type LoanRepaymentForm, type LoanYearField, type LoanYearForm } from '../loanForm'
 import { balanceFindings } from '../loanStatements'
+import { asksForInterest } from '../financingForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, type StaleFields } from '../staleRecord'
 import { LOAN_REPAYMENT_LABELS, loanPropertyIds } from '../../../shared/loans.ts'
-import { sharesOnDay, propertyCents } from '../../../shared/loanShares.ts'
-import type { CostItem, Loan, LoanFile, LoanRepayment, LoanRepaymentKind, LoanYear, Property, UploadEntry } from '../../../shared/types.ts'
+import { loanYearShares, propertyCents, sharesOnDay } from '../../../shared/loanShares.ts'
+import type { CostItem, ItemFinancing, Loan, LoanFile, LoanRepayment, LoanRepaymentKind, LoanYear, Property, UploadEntry } from '../../../shared/types.ts'
+import { plural } from '../../../shared/wording.ts'
 import { useSaving } from '../useSaving'
 import { CardHeader } from './Card'
 import Drawer from './Drawer'
@@ -19,6 +21,7 @@ import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
+import InterestDrawer, { loadInterestCandidates } from './InterestDrawer'
 import Table from './Table'
 import LoanYearFields from './LoanYearFields'
 
@@ -35,6 +38,8 @@ type Mode =
   | { kind: 'repayment'; saved: LoanRepayment | null }
   | { kind: 'file' }
   | { kind: 'fileYear'; file: LoanFile }
+  // Nach dem ersten Eintrag der Zinsen: schon erfasste Kostenpositionen, die sie enthalten könnten
+  | { kind: 'interest'; year: number; candidates: CostItem[] }
 
 export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName, properties, today, startYear, onClose, onChanged, onStale }: {
   loan: Loan
@@ -100,10 +105,19 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
     if (isStale(e)) onStale()
   }
   // Hochladen oder den gewählten Beleg nehmen, dann anhängen.
-  async function attach(forYear: number | null): Promise<void> {
+  async function attach(forYear: number | null): Promise<Loan | null> {
     const name = file ? await storeReceipt(file, { propertyId, year: forYear ?? Number(today.slice(0, 4)) }) : year.existing
-    if (!name) return
-    onChanged(await api<Loan>(withProperty(`${base}/files`, propertyId), { method: 'POST', body: JSON.stringify({ file: name, year: forYear }) }))
+    if (!name) return null
+    const next = await api<Loan>(withProperty(`${base}/files`, propertyId), { method: 'POST', body: JSON.stringify({ file: name, year: forYear }) })
+    onChanged(next)
+    return next
+  }
+
+  // Die Frage nach schon erfassten Zinsen; ohne passende Position oder ohne Antwort des Servers geht es zurück zur Liste.
+  async function askForInterest(y: number, next: Loan): Promise<void> {
+    const candidates = await loadInterestCandidates(next, y, owners.split(' '))
+    if (candidates.length === 0) backToList()
+    else show({ kind: 'interest', year: y, candidates })
   }
 
   async function saveYear(saved: LoanYear | null) {
@@ -111,18 +125,22 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
     if ('problems' in checked) { errors.report(checked.problems); return }
     errors.clear()
     const { year: y, values } = checked.body
+    const askedBefore = loan.years.find((x) => x.year === y) ?? null
     if (values && isCleared(values) && !(await confirm({ ...clearYearQuestion(y), confirmLabel: 'Entfernen', danger: true }))) return
     try {
+      let current: Loan = loan
       if (values) {
         const next = await api<Loan>(withProperty(`${base}/years/${y}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...values, ...ifUnchanged(saved ? seen.current : savedYear({ years: [] }, y)) }) })
         onChanged(next)
+        current = next
         // Scheitert danach das Anhängen, bleibt das Formular offen und kennt den gespeicherten Stand.
         seen.current = savedYear(next, y)
         setMode({ kind: 'year', saved: savedYear(next, y) })
       }
-      await attach(y)
+      current = await attach(y) ?? current
       toast(values && isCleared(values) ? `Jahreswerte ${y} entfernt.` : `Jahr ${y} gespeichert.`)
-      backToList()
+      if (asksForInterest(askedBefore, values)) await askForInterest(y, current)
+      else backToList()
     } catch (e) { failed(e, YEAR_FIELDS) }
   }
   async function saveRepayment(saved: LoanRepayment | null) {
@@ -171,6 +189,7 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
     } catch (e) { errors.show(errorText(e)) }
   }
 
+  if (mode.kind === 'interest') return <InterestDrawer loan={loan} year={mode.year} candidates={mode.candidates} onClose={backToList} onAttached={onStale} />
   const submit = mode.kind === 'year' ? () => saveYear(mode.saved) : mode.kind === 'repayment' ? () => saveRepayment(mode.saved) : mode.kind === 'file' ? saveFile : mode.kind === 'fileYear' ? () => saveFileYear(mode.file) : null
   const savedYearValue = mode.kind === 'year' ? mode.saved : null
   const savedRepayment = mode.kind === 'repayment' ? mode.saved : null

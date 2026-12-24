@@ -10,23 +10,24 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { cashRows, costsOf, flowOf, incomeOf, type CashFlowYear } from '../../shared/cashFlow.ts'
 import { returnRows, yieldText } from '../../shared/propertyReturn.ts'
 import { LOAN_REPAYMENT_TEXT, looksLikeFinancing, unclearCostText } from '../../shared/categories.ts'
+import type { ItemFinancing, Loan } from '../../shared/types.ts'
 import type { TaxSource } from '../testing/taxStock.ts'
 
 const P = 'p'
 type Item = Partial<TaxSource['costItems'][number]> & { id: string; amountCents: number }
 const item = ({ id, ...x }: Item): TaxSource['costItems'][number] => ({ id, propertyId: P, period: '2025-01', category: 'Nicht umlagefähig', description: id, key: 'area', ...x }) as TaxSource['costItems'][number]
-type Case = { items?: Item[]; payments?: { date: string; cents: number; kind?: 'rent' | 'settlement' }[]; property?: Record<string, unknown>; selfUse?: boolean; tenancy?: Record<string, unknown>; extra?: Partial<TaxSource>; today?: string }
-function run({ items = [], payments = [{ date: '2025-01-03', cents: 2_640_000 }], property = {}, selfUse = false, tenancy = {}, extra = {}, today = '2026-12-23' }: Case) {
+type Case = { items?: Item[]; payments?: { date: string; cents: number; kind?: 'rent' | 'settlement' }[]; property?: Record<string, unknown>; selfUse?: boolean; tenancy?: Record<string, unknown>; extra?: Partial<TaxSource>; loans?: Loan[]; decisions?: ItemFinancing[]; id?: string; today?: string }
+function run({ items = [], payments = [{ date: '2025-01-03', cents: 2_640_000 }], property = {}, selfUse = false, tenancy = {}, extra = {}, loans = [], decisions = [], id = P, today = '2026-12-23' }: Case) {
   const source = {
-    properties: [{ id: P, name: 'Haus', kind: 'mfh', cableBuiltBeforeDec2021: null, purchasePriceCents: 40_000_000, purchaseCostsCents: 4_000_000, ...property }],
-    units: [{ id: 'A', propertyId: P, name: 'EG', areaM2: 50, participates: true }, ...(selfUse ? [{ id: 'B', propertyId: P, name: 'OG', areaM2: 50, participates: false, selfUsed: true }] : [])],
+    properties: [{ id, name: 'Haus', kind: 'mfh', cableBuiltBeforeDec2021: null, purchasePriceCents: 40_000_000, purchaseCostsCents: 4_000_000, ...property }],
+    units: [{ id: 'A', propertyId: id, name: 'EG', areaM2: 50, participates: true }, ...(selfUse ? [{ id: 'B', propertyId: id, name: 'OG', areaM2: 50, participates: false, selfUsed: true }] : [])],
     tenancies: [{ id: 't', unitId: 'A', tenantName: 'Erika', persons: 1, personHistory: [{ from: '2025-01-01', persons: 1 }], start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 220_000 }], ...tenancy }],
-    costItems: items.map(item), meters: [], readings: [], closedSettlements: [],
+    costItems: items.map((i) => ({ ...item(i), propertyId: id })), meters: [], readings: [], closedSettlements: [],
     payments: payments.map((p, i) => ({ id: `z${i}`, tenancyId: 't', date: p.date, amountCents: p.cents, kind: p.kind ?? 'rent' })), ...extra,
   } as unknown as TaxSource
-  const flow = cashFlowOf({ source, propertyId: P, today, reportOf: (year) => taxReportFor(source, P, year, undefined, { asOf: today }) })
+  const flow = cashFlowOf({ source, propertyId: id, today, loans, decisions, reportOf: (year) => taxReportFor(source, id, year, undefined, { asOf: today }) })
   const stored = source.properties?.[0] as unknown as Parameters<typeof propertyReturnOf>[0]['property']
-  const data = { ...propertyReturnOf({ property: stored, snapshot: snapshotFor(source, P, calendarYearPeriod(Number(today.slice(0, 4)))), today, ownCosts: flow.ownCosts }), cash: flow.years }
+  const data = { ...propertyReturnOf({ property: stored, snapshot: snapshotFor(source, id, calendarYearPeriod(Number(today.slice(0, 4)))), today, ownCosts: flow.ownCosts }), cash: flow.years }
   const at = (year: number): Extract<CashFlowYear, { ok: true }> => { const y = data.cash.find((c) => c.year === year); return y?.ok ? y : assert.fail(`${year} fehlt`) }
   const yieldAt = (year: number) => returnRows([data]).find((r) => r.year === year) ?? assert.fail(`${year} fehlt`)
   return { data, at, yieldAt }
@@ -242,4 +243,351 @@ test('Kaufjahr: Was nur vor dem Übergang bezahlt ist, macht das Jahr nicht zu L
   const at = (paidOn: string) => run({ property: { ownershipTransferOn: '2025-07-01' }, tenancy: { start: '2026-03-01' }, payments: [], items: [{ id: 'Renovierung', amountCents: 500_000, paidOn }] }).yieldAt(2025)
   assert.deepEqual([at('2025-05-01').yieldHundredths, at('2025-05-01').rentCents], [null, null])
   assert.deepEqual([at('2025-08-01').yieldHundredths, at('2025-08-01').rentCents], [0, 0])
+})
+
+// ---------- Schritt 4: Geldfluss nach Raten ----------
+
+const loan = (x: Partial<Loan> & { id: string }): Loan => ({
+  label: x.id, lender: null, iban: null, amountCents: 30_000_000, paidOutOn: '2020-01-01', firstPaymentOn: null, endsOn: null, note: null,
+  splits: [{ validFrom: null, parts: [{ propertyId: P, unitId: null, amountCents: null }] }], terms: [], years: [], repayments: [], files: [], ...x,
+})
+const year = (interestCents: number | null, principalCents: number | null, y = 2025, balanceCents: number | null = null) => ({ year: y, interestCents, principalCents, balanceCents })
+const BANK = loan({ id: 'Bankdarlehen', years: [year(1_093_684, 646_316)] })
+const KFW = loan({ id: 'Förderdarlehen', years: [year(213_432, 233_214)], repayments: [{ id: 'g', kind: 'grant', date: '2025-06-30', amountCents: 500_000, newLoanId: null }] })
+const rowsOf = (...cases: Case[]) => cashRows(cases.map((c, i) => ({ name: `Haus ${i + 1}`, years: run(c).data.cash })))
+const rowAt = (c: Case, y = 2025) => rowsOf(c).find((r) => r.year === y) ?? assert.fail(`${y} fehlt`)
+const REPAIR: Item = { id: 'Reparatur', amountCents: 360_000 }
+
+test('Leitbeispiel: 22.800,00 € vor Finanzierung, 21.866,46 € Raten, 933,54 € bleiben, Deckung 104 %', () => {
+  const r = rowAt({ items: [REPAIR], loans: [BANK, KFW] })
+  assert.deepEqual([r.flowCents, r.after?.interestCents, r.after?.principalCents, r.after?.extraCents, r.after?.leftCents], [2_280_000, 1_307_116, 879_530, 0, 93_354])
+  assert.deepEqual([r.after?.coverageHundredths, r.after?.restCents, r.after?.estimated, r.withLoans], [10_426, 0, false, true])
+  assert.match(r.notes.join(' '), /Tilgungszuschuss am 30\.06\.2025 \(„Förderdarlehen“\): 5\.000,00 €/)
+})
+
+test('Zinsen zählen einmal: Die zugeordnete Position fällt heraus, der Wert der Bank zählt, die Abweichung wird genannt', () => {
+  const items = [REPAIR, { id: 'Schuldzinsen Haus', amountCents: 1_090_000 }]
+  const decided = { items, loans: [BANK, KFW], decisions: [{ costItemId: 'Schuldzinsen Haus', decision: 'interest' as const, loanId: 'Bankdarlehen' }] }
+  const r = rowAt(decided)
+  assert.deepEqual([r.flowCents, r.after?.leftCents, r.lines?.loanInterest, r.lines?.financing], [2_280_000, 93_354, -1_090_000, 0])
+  assert.match(r.notes.join(' '), /„Bankdarlehen“: Zinsen als Kostenposition 10\.900,00 €, laut Bank 10\.936,84 €\. Gezählt ist der Wert der Bank\./)
+  assert.deepEqual(run(decided).at(2025).decided?.map((x) => [x.costItemId, x.decision, x.loanLabel, x.cents]), [['Schuldzinsen Haus', 'interest', 'Bankdarlehen', 1_090_000]])
+  assert.equal(yieldText(run(decided).yieldAt(2025).netHundredths), '5,18 %')
+  // Noch nicht zugeordnet: herausgenommen wie bisher und mit Betrag genannt
+  const open = rowAt({ items, loans: [BANK, KFW] })
+  assert.deepEqual([open.after?.leftCents, open.lines?.financing], [93_354, -1_090_000])
+  assert.match(open.notes.join(' '), /Noch nicht zugeordnet und nicht abgezogen: vermutliche Finanzierung von 10\.900,00 €/)
+  // Auch eine Position, die der Text nicht verrät, und eine, die er zu Unrecht verrät
+  const hidden = rowAt({ items: [REPAIR, { id: 'Lastschrift 4711', amountCents: 1_093_684 }], loans: [BANK, KFW], decisions: [{ costItemId: 'Lastschrift 4711', decision: 'interest', loanId: 'Bankdarlehen' }] })
+  assert.deepEqual([hidden.flowCents, hidden.after?.leftCents], [2_280_000, 93_354])
+  assert.doesNotMatch(hidden.notes.join(' '), /laut Bank/)
+  const none = rowAt({ items: [{ id: 'Kreditrate Mai', amountCents: 100_000 }], decisions: [{ costItemId: 'Kreditrate Mai', decision: 'none', loanId: null }] })
+  assert.deepEqual([none.costsCents, none.lines?.financing, none.withLoans], [100_000, 0, false])
+})
+
+test('Andere Finanzierungskosten gehen einmal nach den Raten ab und zählen nicht zur Deckung', () => {
+  const c: Case = { items: [REPAIR, { id: 'Vorfälligkeitsentschädigung', amountCents: 50_000 }], loans: [BANK, KFW], decisions: [{ costItemId: 'Vorfälligkeitsentschädigung', decision: 'other', loanId: null }] }
+  const r = rowAt(c)
+  assert.deepEqual([r.flowCents, r.after?.otherCents, r.after?.leftCents, r.after?.coverageHundredths], [2_280_000, 50_000, 43_354, 10_426])
+  assert.equal(yieldText(run(c).yieldAt(2025).netHundredths), '5,18 %')
+  const without = rowAt({ ...c, loans: [] })
+  assert.deepEqual([without.withLoans, without.after?.leftCents, without.after?.coverageHundredths], [true, 2_230_000, null])
+})
+
+test('Sondertilgung ist Geldfluss, Zuschuss und Ablösung sind es nicht, mit und ohne neues Darlehen', () => {
+  const pay = (kind: 'extra' | 'grant' | 'payoff', newLoanId: string | null = null) => rowAt({ items: [REPAIR], loans: [{ ...BANK, repayments: [{ id: 'r', kind, date: '2025-07-01', amountCents: 1_000_000, newLoanId }] }, KFW] })
+  assert.deepEqual([pay('extra').after?.extraCents, pay('extra').after?.leftCents, pay('extra').after?.coverageHundredths], [1_000_000, -906_646, 10_426])
+  for (const r of [pay('grant'), pay('payoff'), pay('payoff', 'Förderdarlehen')]) assert.deepEqual([r.after?.extraCents, r.after?.leftCents], [0, 93_354])
+  assert.match(pay('payoff', 'Förderdarlehen').notes.join(' '), /Ablösung am 01\.07\.2025 \(„Bankdarlehen“ durch „Förderdarlehen“\): 10\.000,00 €/)
+})
+
+test('fehlender Jahreswert: Strich mit dem Namen des Darlehens, der Geldfluss vor Finanzierung bleibt', () => {
+  const r = rowAt({ items: [REPAIR], loans: [BANK, { ...KFW, years: [] }] })
+  assert.deepEqual([r.flowCents, r.after?.interestCents, r.after?.principalCents, r.after?.leftCents, r.after?.coverageHundredths, r.after?.restCents], [2_280_000, null, null, null, null, null])
+  assert.match(r.notes.join(' '), /Zinsen und Tilgung fehlen: „Förderdarlehen“/)
+  const half = rowAt({ items: [REPAIR], loans: [{ ...BANK, years: [year(1_093_684, null)] }] })
+  assert.deepEqual([half.after?.interestCents, half.after?.principalCents, half.after?.leftCents], [1_093_684, null, null])
+  assert.match(half.notes.join(' '), /Tilgung fehlt \(0 eintragen.*„Bankdarlehen“/)
+  assert.equal(rowAt({ items: [REPAIR], loans: [BANK] }, 2026).after?.leftCents, null, 'im laufenden Jahr ebenso')
+})
+
+test('vor der Auszahlung, nach dem Ende, nach der Ablösung und nach Restschuld 0 fehlt kein Jahreswert', () => {
+  const at = (x: Partial<Loan>) => rowAt({ items: [REPAIR], loans: [{ ...BANK, years: [], ...x }] })
+  for (const [name, x] of Object.entries<Partial<Loan>>({
+    später: { paidOutOn: '2026-02-01' }, beendet: { endsOn: '2024-11-30' }, abgelöst: { repayments: [{ id: 'a', kind: 'payoff', date: '2024-05-01', amountCents: 1, newLoanId: null }] },
+    getilgt: { years: [year(100, 200, 2024, 0)] },
+  })) assert.deepEqual([at(x).after?.leftCents, at(x).withLoans], [2_280_000, false], name)
+  assert.equal(at({ endsOn: '2025-01-31' }).after?.leftCents, null, 'im Jahr des Endes fehlt er')
+  assert.equal(at({ paidOutOn: '2026-02-01', years: [year(5_000, 0)] }).after?.leftCents, 2_275_000, 'Zinsen vor der Auszahlung zählen')
+})
+
+test('geteiltes Darlehen: Summe der Objekte plus privater Teil ist die Rate, der private Teil steht nur einmal da', () => {
+  const shared = loan({ id: 'Kauf', amountCents: 30_000_000, years: [year(1_000_001, 500_000)], repayments: [{ id: 's', kind: 'extra', date: '2025-03-01', amountCents: 100_001, newLoanId: null }],
+    splits: [{ validFrom: null, parts: [{ propertyId: P, unitId: null, amountCents: 10_000_000 }, { propertyId: 'q', unitId: null, amountCents: 15_000_000 }] }] })
+  const a = run({ loans: [shared] })
+  const b = run({ loans: [shared], id: 'q' })
+  const one = cashRows([{ name: 'A', years: a.data.cash }]).find((r) => r.year === 2025)?.after
+  const sum = cashRows([{ name: 'A', years: a.data.cash }, { name: 'B', years: b.data.cash }]).find((r) => r.year === 2025)?.after
+  assert.equal((sum?.interestCents ?? 0) + (sum?.principalCents ?? 0) + (sum?.extraCents ?? 0) + (sum?.restCents ?? 0), 1_600_002)
+  assert.equal(sum?.restCents, one?.restCents)
+  assert.ok((one?.restCents ?? 0) > 0)
+})
+
+test('Aufteilung im Jahr geändert: als Näherung gekennzeichnet', () => {
+  const r = rowAt({ loans: [{ ...BANK, splits: [...BANK.splits, { validFrom: '2025-07-01', parts: [{ propertyId: P, unitId: null, amountCents: 15_000_000 }] }] }] })
+  assert.match(r.notes.join(' '), /Näherung.*„Bankdarlehen“/)
+  assert.ok((r.after?.restCents ?? 0) > 0)
+})
+
+test('Zuordnung geht vor „vor dem Übergang beim Kauf bezahlt“: Zinsen vor dem Übergang hat der Käufer gezahlt', () => {
+  const r = run({ property: { ownershipTransferOn: '2025-04-01' }, items: [{ id: 'Bereitstellungszinsen', amountCents: 20_000, paidOn: '2025-02-10' }], loans: [], decisions: [{ costItemId: 'Bereitstellungszinsen', decision: 'other', loanId: null }] }).at(2025)
+  assert.deepEqual([r.lines.costsBeforePurchase, r.lines.loanOther], [0, -20_000])
+})
+
+const dec = (costItemId: string, decision: 'interest' | 'other' | 'none', loanId: string | null = null): ItemFinancing => ({ costItemId, decision, loanId })
+
+test('Zinsposition mit falschem Jahr (Darlehen erst ab 2026): zählt als Finanzierungskosten, der Bericht nennt sie', () => {
+  const r = rowAt({ items: [REPAIR, { id: 'Darlehenszinsen', amountCents: 500_000 }], loans: [{ ...BANK, paidOutOn: '2026-01-10', years: [] }], decisions: [dec('Darlehenszinsen', 'interest', 'Bankdarlehen')] })
+  assert.equal(r.lines?.loanInterest, -500_000)
+  assert.match(r.notes.join(' '), /5\.000,00 €, auf dieses Objekt entfällt.*Prüfen Sie ihr Jahr/, JSON.stringify(r.notes))
+  assert.deepEqual([r.flowCents, r.after?.otherCents, r.after?.leftCents, r.after?.coverageHundredths], [2_280_000, 500_000, 1_780_000, null])
+})
+test('Zinsposition nach dem Ende des Darlehens', () => {
+  const r = rowAt({ items: [REPAIR, { id: 'Darlehenszinsen', amountCents: 500_000 }], loans: [{ ...BANK, endsOn: '2024-12-31', years: [] }], decisions: [dec('Darlehenszinsen', 'interest', 'Bankdarlehen')] })
+  assert.match(r.notes.join(' '), /5\.000,00 €/, JSON.stringify(r.notes))
+})
+test('Objekt später aus der Aufteilung genommen', () => {
+  const r = rowAt({ items: [REPAIR, { id: 'Darlehenszinsen', amountCents: 500_000 }], loans: [{ ...BANK, splits: [{ validFrom: null, parts: [{ propertyId: 'q', unitId: null, amountCents: null }] }] }], decisions: [dec('Darlehenszinsen', 'interest', 'Bankdarlehen')] })
+  assert.match(r.notes.join(' '), /5\.000,00 €/, JSON.stringify(r.notes))
+})
+test('Deckung: ein Cent zu wenig ist nicht 100 %', () => {
+  const r = rowAt({ payments: [{ date: '2025-01-03', cents: 2_186_645 }], loans: [BANK, KFW] })
+  assert.equal(r.after?.leftCents, -1)
+  assert.ok((r.after?.coverageHundredths ?? 0) < 10_000, `Deckung ${r.after?.coverageHundredths}`)
+})
+test('andere Finanzierungskosten bei Eigennutzung: nur der vermietete Teil geht ab', () => {
+  const c: Case = { selfUse: true, items: [{ id: 'Vorfälligkeitsentschädigung', amountCents: 500_000 }] }
+  const plain = rowAt({ ...c, decisions: [dec('Vorfälligkeitsentschädigung', 'none')] })
+  const other = rowAt({ ...c, decisions: [dec('Vorfälligkeitsentschädigung', 'other')] })
+  assert.equal(plain.flowCents, 2_640_000 - 250_000)
+  assert.equal(other.after?.leftCents, 2_640_000 - 250_000)
+  assert.match(other.notes.join(' '), /privater? Teil.* 2\.500,00 €/)
+  // Derselbe Anteil, wenn eine zugeordnete Zinsposition zurückfällt
+  const back = rowAt({ ...c, loans: [{ ...BANK, paidOutOn: '2026-01-10', years: [] }], decisions: [dec('Vorfälligkeitsentschädigung', 'interest', 'Bankdarlehen')] })
+  assert.equal(back.after?.leftCents, 2_640_000 - 250_000)
+})
+test('Zinsen im Jahr vor der ersten Zahlung', () => {
+  const rows = rowsOf({ items: [REPAIR], loans: [{ ...BANK, paidOutOn: '2024-05-01', years: [year(400_000, 0, 2024), year(1_093_684, 646_316)] }], property: { ownershipTransferOn: '2024-06-01' } })
+  assert.equal(rows.find((r) => r.year === 2024)?.after?.interestCents, 400_000, JSON.stringify(rows.map((r) => r.year)))
+})
+test('Zuschuss mit 0,00 € wird nicht genannt', () => {
+  const l = loan({ id: 'L', years: [year(100, 100)], splits: [{ validFrom: null, parts: [{ propertyId: P, unitId: null, amountCents: 30_000_000 }] }, { validFrom: '2025-07-01', parts: [{ propertyId: 'q', unitId: null, amountCents: 30_000_000 }] }], repayments: [{ id: 'g', kind: 'grant', date: '2025-09-01', amountCents: 500_000, newLoanId: null }] })
+  assert.doesNotMatch(rowAt({ loans: [l] }).notes.join(' '), / 0,00 €/)
+})
+test('Sondertilgung nach Verkauf/Archiv', () => {
+  const rows = rowsOf({ items: [REPAIR], today: '2028-06-01', property: { archivedOn: '2026-03-01' }, tenancy: { end: '2026-02-28' }, loans: [{ ...BANK, years: [year(1, 1), year(1, 1, 2026), year(100_000, 100_000, 2027)] }] })
+  assert.ok(rows.some((r) => r.year === 2027), JSON.stringify(rows.map((r) => r.year)))
+})
+
+test('ganz selbst bewohntes Haus mit Darlehen: weiterhin kein Geldfluss', () => {
+  const own = { units: [{ id: 'A', propertyId: P, name: 'EG', areaM2: 50, participates: false, selfUsed: true }], tenancies: [] } as unknown as Partial<TaxSource>
+  assert.deepEqual(run({ payments: [], loans: [BANK], extra: own }).data.cash, [])
+})
+
+test('abweichendes Wirtschaftsjahr: Zinsen und Position zählen im Kalenderjahr der Zahlung', () => {
+  const c: Case = { property: { periodRules: { startMonth: 7, changes: [] } }, items: [{ id: 'Darlehenszinsen', amountCents: 1_093_684, period: '2025-07' as never, taxYear: 2026 }], loans: [{ ...BANK, years: [year(900_000, 100_000), year(1_093_684, 646_316, 2026)] }], decisions: [dec('Darlehenszinsen', 'interest', 'Bankdarlehen')] }
+  assert.deepEqual([rowAt(c).lines?.loanInterest, rowAt(c).after?.interestCents, rowAt(c, 2026).lines?.loanInterest, rowAt(c, 2026).after?.interestCents], [0, 900_000, -1_093_684, 1_093_684])
+  assert.doesNotMatch(rowAt(c, 2026).notes.join(' '), /Kostenposition/)
+})
+
+test('auf Jahre verteilte Position: Zugeordnet zählt sie einmal, im Jahr der Zahlung', () => {
+  const c: Case = { items: [{ id: 'Umbau', amountCents: 300_000, paidOn: '2025-03-01', spreadYears: 3 }], loans: [BANK], decisions: [dec('Umbau', 'other', 'Bankdarlehen')], today: '2028-06-01' }
+  assert.deepEqual(rowsOf(c).map((r) => r.after?.otherCents), [300_000, 0, 0, 0])
+})
+
+test('Verkauf im Jahr: Zinsen bis zur Ablösung zählen, danach fehlt kein Jahreswert', () => {
+  const c: Case = { items: [REPAIR], property: { archivedOn: '2026-06-01', archiveReason: 'verkauft' }, tenancy: { end: null }, today: '2028-01-10',
+    loans: [{ ...BANK, years: [year(1_000_000, 600_000), year(400_000, 200_000, 2026)], repayments: [{ id: 'x', kind: 'extra', date: '2026-06-02', amountCents: 5_000_000, newLoanId: null }], endsOn: '2026-06-02' }] }
+  const rows = rowsOf(c)
+  assert.deepEqual(rows.map((r) => r.year), [2025, 2026])
+  assert.deepEqual([rows[1]?.after?.interestCents, rows[1]?.after?.principalCents, rows[1]?.after?.extraCents], [400_000, 200_000, 5_000_000])
+  assert.deepEqual(rows.flatMap((r) => r.missingLoans), [])
+})
+
+// ---------- Eigener Nachrechner: exakte Brüche mit BigInt, keine Funktion des Programms ----------
+
+const DAY = 86_400_000
+const dn = (s: string): number => Date.parse(`${s}T00:00:00Z`) / DAY
+type Piece = { who: string; w: bigint }
+function hare(total: number, ps: Piece[]): Map<string, number> {
+  const sum = ps.reduce((a, p) => a + p.w, 0n)
+  const rows = ps.map((p) => ({ ...p, q: (BigInt(total) * p.w) / sum, r: (BigInt(total) * p.w) % sum }))
+  let left = total - Number(rows.reduce((a, x) => a + x.q, 0n))
+  rows.sort((a, b) => (a.r > b.r ? -1 : a.r < b.r ? 1 : a.who < b.who ? -1 : 1))
+  const out = new Map<string, number>()
+  for (const x of rows) out.set(x.who, Number(x.q) + (left-- > 0 ? 1 : 0))
+  return out
+}
+const pieces = (l: Loan, day: string): Piece[] => {
+  const s = [...l.splits].filter((x) => x.validFrom === null || x.validFrom <= day).sort((a, b) => ((a.validFrom ?? '') < (b.validFrom ?? '') ? -1 : 1)).at(-1)!
+  const whole = BigInt(l.amountCents ?? 1)
+  const ps = s.parts.map((p) => ({ who: `${p.propertyId}/${p.unitId ?? ''}`, w: p.amountCents === null ? whole : BigInt(p.amountCents) }))
+  const rest = whole - ps.reduce((a, p) => a + p.w, 0n)
+  return rest > 0n ? [...ps, { who: '', w: rest }] : ps
+}
+function yearPieces(l: Loan, y: number): Piece[] {
+  let a = dn(`${y}-01-01`), b = dn(`${y}-12-31`)
+  if (l.paidOutOn && dn(l.paidOutOn) > a) a = dn(l.paidOutOn)
+  if (l.endsOn && dn(l.endsOn) < b) b = dn(l.endsOn)
+  if (a > b) { a = dn(`${y}-01-01`); b = dn(`${y}-12-31`) }
+  const acc = new Map<string, bigint>()
+  for (let d = a; d <= b; d++) for (const p of pieces(l, new Date(d * DAY).toISOString().slice(0, 10))) acc.set(p.who, (acc.get(p.who) ?? 0n) + p.w)
+  return [...acc].map(([who, w]) => ({ who, w }))
+}
+const of = (m: Map<string, number>, id: string) => [...m].reduce((a, [k, v]) => a + (id === '' ? (k === '' ? v : 0) : k.startsWith(id + '/') ? v : 0), 0)
+
+test('Zufall: Geldfluss nach Raten gegen den eigenen Nachrechner, je Objekt und zusammen', () => {
+  const seen = { rows: 0, nulls: 0, negative: 0, uncovered: 0 }
+  for (let seed = 1; seed <= 200; seed++) {
+    let st = seed * 48271 % 2147483647
+    const rnd = () => (st = st * 48271 % 2147483647) / 2147483647
+    const int = (m: number) => Math.floor(rnd() * m)
+    const date = (y: number) => `${y}-${String(1 + int(12)).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`
+    const loans: Loan[] = Array.from({ length: int(4) }, (_, i) => {
+      const amount = 1_000_000 + int(40_000_000)
+      const parts = () => { const k = int(4); if (k === 0) return [{ propertyId: rnd() < 0.5 ? P : 'q', unitId: null, amountCents: null }]
+        const a = 1 + int(amount / 3), b = 1 + int(amount / 3), c = 1 + int(amount / 3)
+        const full = rnd() < 0.3 ? amount - a - b : c
+        return [{ propertyId: P, unitId: null, amountCents: a }, { propertyId: 'q', unitId: null, amountCents: b }, ...(k > 1 ? [{ propertyId: 'q', unitId: 'A', amountCents: full }] : [])] }
+      return loan({ id: `L${i}`, amountCents: amount, paidOutOn: rnd() < 0.3 ? date(2025) : '2020-01-01', endsOn: rnd() < 0.3 ? date(2027) : null,
+        splits: [{ validFrom: null, parts: parts() }, ...(rnd() < 0.4 ? [{ validFrom: date(2026), parts: parts() }] : [])],
+        years: [2025, 2026, 2027, 2028].filter(() => rnd() < 0.9).map((y) => ({ year: y, interestCents: rnd() < 0.06 ? null : int(2_000_000), principalCents: rnd() < 0.06 ? null : int(2_000_000), balanceCents: null })),
+        repayments: Array.from({ length: int(4) }, (_, j) => ({ id: `L${i}r${j}`, kind: (['extra', 'grant', 'payoff'] as const)[int(j === 0 ? 3 : 2)]!, date: date(2025 + int(4)), amountCents: 1 + int(900_000), newLoanId: null })) })
+    })
+    const mk = (id: string): Case => {
+      const items: Item[] = [], decisions: ItemFinancing[] = []
+      for (let k = int(5); k > 0; k--) { const cid = `${id}${k}`; items.push({ id: cid, amountCents: 1 + int(900_000), period: `202${5 + int(4)}-01` as never, description: rnd() < 0.4 ? 'Darlehenszinsen' : 'Reparatur' })
+        if (loans[0] && rnd() < 0.6) { const d = (['interest', 'other', 'none'] as const)[int(3)]!; decisions.push({ costItemId: cid, decision: d, loanId: d === 'interest' ? loans[0].id : null }) } }
+      return { id, items, decisions, loans, payments: [2025, 2026, 2027, 2028].map((y) => ({ date: `${y}-02-03`, cents: 1 + int(4_000_000) })), today: '2028-12-31' }
+    }
+    const cs = [mk(P), mk('q')]
+    const ends = (l: Loan) => [l.endsOn, ...l.repayments.filter((r) => r.kind === 'payoff').map((r) => r.date)].filter((x): x is string => x !== null).sort()[0] ?? null
+    const expect = (list: Case[], y: number) => {
+      let inc = 0, cost = 0, other = 0, int_: number | null = 0, pri: number | null = 0, extra = 0, rest: number | null = 0
+      const touched = new Set<string>()
+      for (const c of list) {
+        // Zugeordnete Zinsen fallen weg, wenn das Darlehen in dem Jahr etwas kostet, sonst gehen sie nach den Raten ab
+        let booked = 0, covered = false
+        for (const p of c.payments!) if (p.date.startsWith(String(y))) inc += p.cents
+        for (const i of c.items!) if (String(i.period).startsWith(String(y))) {
+          const d = c.decisions!.find((x) => x.costItemId === i.id)?.decision
+          if (d === 'other') other += i.amountCents
+          else if (d === 'interest') booked += i.amountCents
+          else if (d === 'none' || (d === undefined && i.description === 'Reparatur')) cost += i.amountCents
+        }
+        for (const l of loans) {
+          const yr = l.years.find((v) => v.year === y), yp = yearPieces(l, y)
+          const pays = l.repayments.filter((r) => r.date.startsWith(String(y))).map((r) => ({ r, m: hare(r.amountCents, pieces(l, r.date)) }))
+          const e = ends(l), exists = (l.paidOutOn! <= `${y}-12-31`) && (e === null || e >= `${y}-01-01`)
+          const has = yr && (yr.interestCents !== null || yr.principalCents !== null)
+          if (!has && !pays.length && !exists) continue
+          if (!yp.some((p) => p.who.startsWith(c.id + '/')) && !pays.some((p) => of(p.m, c.id!) !== 0)) continue
+          if (l.id === 'L0') covered = true
+          const share = (v: number | null | undefined, id: string) => (v == null ? null : of(hare(v, yp), id))
+          const add = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b)
+          int_ = add(int_, share(yr?.interestCents, c.id!)); pri = add(pri, share(yr?.principalCents, c.id!))
+          for (const p of pays) if (p.r.kind === 'extra') extra += of(p.m, c.id!)
+          if (!touched.has(l.id)) { touched.add(l.id)
+            rest = add(add(rest, share(yr?.interestCents, '')), share(yr?.principalCents, ''))
+            if (rest !== null) for (const p of pays) if (p.r.kind === 'extra') rest += of(p.m, '') }
+        }
+        if (!covered) other += booked
+      }
+      const left = int_ === null || pri === null ? null : inc - cost - int_ - pri - extra - other
+      return { flow: inc - cost, int: int_, pri, extra, other, rest, left }
+    }
+    for (const list of [[cs[0]!], [cs[1]!], cs]) for (const r of rowsOf(...list)) {
+      if (!r.after) continue
+      const e = expect(list, r.year)
+      assert.deepEqual({ flow: r.flowCents, int: r.after.interestCents, pri: r.after.principalCents, extra: r.after.extraCents, other: r.after.otherCents, rest: r.after.restCents, left: r.after.leftCents }, e, `Start ${seed}, ${r.year}, ${list.map((c) => c.id)}\n${JSON.stringify(loans)}`)
+      seen.rows++
+      if (e.left === null) seen.nulls++
+      else if (e.left < 0) seen.negative++
+      if (r.notes.some((x) => x.includes('entfällt in diesem Jahr aber kein Teil'))) seen.uncovered++
+    }
+  }
+  for (const [k, n] of Object.entries(seen)) assert.ok(n >= 20, `zu selten geprüft: ${k} (${n})`)
+})
+
+test('Haus bis 2024 selbst bewohnt, ab 2025 vermietet: Raten der eigenen Wohnzeit sind kein Geldfluss der Vermietung', () => {
+  const units = [{ id: 'A', propertyId: P, name: 'EG', areaM2: 100, participates: false, selfUsed: true, usageChanges: [{ from: '2025-01-01', usage: 'vermietet' }] }]
+  const L = loan({ id: 'L', years: [2022, 2023, 2024, 2025].map((y) => year(1_000_000, 500_000, y)) })
+  const rows = rowsOf({ items: [REPAIR], loans: [L], extra: { units } as never })
+  assert.deepEqual([rows.find((r) => r.year === 2025)?.after?.interestCents, rows.filter((r) => r.year < 2026).flatMap((r) => r.missingLoans)], [1_000_000, []])
+  assert.ok(!rows.some((r) => r.year < 2025 && (r.after?.leftCents ?? 0) < 0 && !/selbst|Eigennutz/.test(r.notes.join(' '))))
+})
+
+test('Jahre nur mit Raten ändern Rendite und die übrigen Jahre nicht, auch über zwei Objekte', () => {
+  const L = loan({ id: 'L', paidOutOn: '2022-01-01', years: [year(100_000, 50_000, 2022), year(1, 1)] })
+  const c: Case = { items: [REPAIR] }
+  const a = run(c), b = run({ ...c, loans: [L] })
+  assert.deepEqual(returnRows([a.data]).filter((r) => r.year >= 2025), returnRows([b.data]).filter((r) => r.year >= 2025))
+  const rows = rowsOf({ ...c, loans: [L] })
+  assert.equal(rows[0]?.after?.leftCents, -150_000)
+  const two = rowsOf({ ...c, loans: [L] }, { ...c, id: 'q' })
+  assert.equal(two.find((r) => r.year === 2025)?.after?.leftCents, 2 * 2_280_000 - 2)
+})
+
+test('Zufall: kein Geld verschwindet, keins zählt doppelt; Eigennutzung mit unterjährigem Wechsel', () => {
+  let n = 0, un = 0, priv = 0
+  for (let seed = 1; seed <= 120; seed++) {
+    let st = seed * 48271 % 2147483647
+    const rnd = () => (st = st * 48271 % 2147483647) / 2147483647
+    const int = (m: number) => Math.floor(rnd() * m)
+    const d = (y: number) => `${y}-${String(1 + int(12)).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`
+    const months = (y: number) => `${y}-${String(1 + int(12)).padStart(2, '0')}-01`
+    const self = rnd() < 0.5
+    const units = [{ id: 'A', propertyId: P, name: 'EG', areaM2: 40 + int(60), participates: true },
+      { id: 'B', propertyId: P, name: 'OG', areaM2: 40 + int(60), participates: !self, selfUsed: self, usageChanges: rnd() < 0.7 ? [{ from: months(2026), usage: self ? 'vermietet' : 'eigen' }] : [] }]
+    const kind = int(5)
+    const only = (p: string) => [{ validFrom: null, parts: [{ propertyId: p, unitId: null, amountCents: null }] }]
+    // 0 läuft, 1 beginnt später, 2 beendet, 3 anderes Haus, 4 ab Mitte 2026 anderes Haus
+    const l = loan({ id: 'L', paidOutOn: kind === 1 ? d(2027) : '2020-01-01', endsOn: kind === 2 ? d(2025) : null,
+      splits: kind === 3 ? only('q') : kind === 4 ? [...only(P), { validFrom: d(2026), parts: [{ propertyId: 'q', unitId: null, amountCents: null }] }] : only(P),
+      years: [2025, 2026, 2027].filter((y) => (kind === 1 ? y === 2027 : kind === 2 ? y === 2025 : true)).map((y) => year(int(900_000), int(900_000), y)) })
+    const items: Item[] = Array.from({ length: 1 + int(4) }, (_, i) => ({ id: `k${i}`, description: `Lastschrift ${i}`, amountCents: 1 + int(700_000), period: `202${5 + int(3)}-01` as never, ...(rnd() < 0.4 ? { paidOn: d(2025 + int(3)) } : {}), ...(rnd() < 0.3 ? { taxUnits: undefined } : {}) }))
+    const target = items[0]!
+    const rows = (decision: ItemFinancing[], list = items) => { const c: Case = { items: list, loans: [l], decisions: decision, extra: { units } as never, today: '2028-06-01', payments: [2025, 2026, 2027].map((y) => ({ date: `${y}-02-01`, cents: 900_000 })) }; return { rows: rowsOf(c), cash: run(c).data.cash } }
+    const pick = (x: ItemFinancing['decision']) => rows([{ costItemId: target.id, decision: x, loanId: x === 'interest' ? 'L' : null }])
+    const [none, other, interest, without] = [pick('none'), pick('other'), pick('interest'), rows([], items.slice(1))]
+    for (const r of none.rows) {
+      const at = `Start ${seed} (${kind}), ${r.year}`
+      const o = other.rows.find((x) => x.year === r.year), i = interest.rows.find((x) => x.year === r.year), w = without.rows.find((x) => x.year === r.year)
+      assert.equal(o?.after?.leftCents, r.after?.leftCents, `${at}: andere wie gewöhnliche`)
+      const y = interest.cash.find((x) => x.year === r.year)
+      const dec = y?.ok ? y.decided?.[0] : undefined
+      if (!dec) { assert.equal(i?.after?.leftCents, r.after?.leftCents, `${at}: anderes Jahr`); continue }
+      n++
+      if (dec.uncovered) {
+        un++
+        assert.equal(i?.after?.leftCents, r.after?.leftCents, `${at}: ungedeckt zählt`)
+        assert.match(i?.notes.join(' ') ?? '', /kein Teil des Darlehens/, at)
+      } else if (w) assert.equal(i?.after?.leftCents, w.after?.leftCents, `${at}: gedeckt zählt nur die Bank`)
+      if (/private Teil/.test(i?.notes.join(' ') ?? '')) priv++
+    }
+  }
+  assert.ok(n > 60 && un > 12 && priv > 3, JSON.stringify({ n, un, priv }))
+})
+
+test('Haus nur einen Teil des Jahres selbst bewohnt: Die Raten zählen ganz, ein Hinweis am Wechseljahr sagt es', () => {
+  const home = { id: 'A', propertyId: P, name: 'EG', areaM2: 100, participates: false, selfUsed: true, usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] }
+  const L = loan({ id: 'L', years: [2023, 2024, 2025, 2026].map((y) => year(1_000_000, 500_000, y)) })
+  const c = (units: unknown[], loans = [L]): Case => ({ items: [REPAIR], loans, extra: { units } as never, payments: [{ date: '2025-08-01', cents: 1_000_000 }, { date: '2026-02-01', cents: 1_000_000 }], today: '2027-02-01' })
+  const hinted = (x: Case) => rowsOf(x).filter((r) => /Einen Teil des Jahres ganz selbst bewohnt.*das ganze Jahr/.test(r.notes.join(' '))).map((r) => r.year)
+  assert.equal(rowAt(c([home])).after?.interestCents, 1_000_000)
+  assert.deepEqual(hinted(c([home])), [2025])
+  assert.deepEqual(hinted(c([{ ...home, selfUsed: false, participates: true, usageChanges: [{ from: '2026-04-01', usage: 'eigen' }] }])), [2026])
+  assert.deepEqual(hinted(c([home], [])), [], 'ohne Raten')
+  assert.deepEqual(hinted(c([home, { id: 'B', propertyId: P, name: 'OG', areaM2: 50, participates: true }])), [], 'eine Wohnung war immer vermietet')
+  assert.deepEqual(hinted(c([{ ...home, usageChanges: [{ from: '2025-01-01', usage: 'vermietet' }] }])), [], 'Wechsel zum Jahresbeginn')
 })

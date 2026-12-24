@@ -103,6 +103,41 @@ test('Geldfluss: vermutliche Finanzierung mit Betrag, „Ansehen“ öffnet die 
   expect(within(report).getByText(/^Kosten ohne Zahlungsdatum \(1\)$/)).toBeTruthy()
 })
 
+test('Geldfluss nach Raten: „Zuordnen“ speichert und lädt neu, ein fehlender Jahreswert führt zum Darlehen', async () => {
+  const entry = { costItemId: 'k1', description: 'Darlehenszinsen Bank', period: '2025-01', cents: 900_000 }
+  const flow = { loanId: 'l1', label: 'Bank', source: 'bank' as const, interestCents: null, principalCents: null, extraCents: 0, restCents: 0 }
+  cashOf.p1 = [{ year: 2025, ok: true, lines: { ...noLines(), rent: 2_640_000, taxCosts: 1_260_000, financing: -900_000 }, financing: [entry], undated: [], loans: [flow] }]
+  const item = { id: 'k1', propertyId: 'p1', period: '2025-01', category: 'Nicht umlagefähig', description: 'Darlehenszinsen Bank', key: 'area', amountCents: 900_000 }
+  const loan = { id: 'l1', label: 'Bank', files: [], years: [], terms: [], splits: [], repayments: [] }
+  const before = globalThis.fetch
+  const sent: { url: string; body: unknown }[] = []
+  let reports = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/property-return')) reports += 1
+    if (init?.method === 'PUT') sent.push({ url, body: JSON.parse(String(init.body)) })
+    const answer = url.startsWith('/api/costItems') ? [item] : url.startsWith('/api/loans') ? [loan] : null
+    return answer ? new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } }) : before(url, init)
+  })
+  const navigate = vi.fn()
+  const report = await open(navigate)
+  expect(await within(report).findByRole('table', { name: 'Geldfluss nach Raten, vor Einkommensteuer: Haus Eins, 2025' })).toBeTruthy()
+  const seen = reports
+  fireEvent.click(within(report).getByRole('button', { name: 'Zuordnen: Darlehenszinsen Bank' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Zur Finanzierung zuordnen' })
+  const kind = await within(drawer).findByLabelText(/^Diese Position ist/) as HTMLSelectElement
+  expect(kind.value).toBe('')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await within(drawer).findAllByText('Wählen Sie, was diese Position ist.')
+  expect(sent).toEqual([])
+  fireEvent.change(kind, { target: { value: 'interest' } })
+  fireEvent.change(within(drawer).getByLabelText(/^Darlehen/), { target: { value: 'l1' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent).toEqual([{ url: '/api/costItems/k1/financing?property=p1', body: { decision: 'interest', loanId: 'l1', ifUnchanged: {} } }]))
+  await waitFor(() => expect(reports).toBeGreaterThan(seen))
+  fireEvent.click(await within(report).findByRole('button', { name: 'Jahreswerte eintragen: Bank 2025' }))
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten:objekt', { kind: 'loan', id: 'l1', year: 2025 }))
+})
+
 test('das Blatt nennt auf Wunsch den Vermieter (#1223), im Programmfenster geht es auch als PDF (#1195)', async () => {
   properties = [{ ...property, landlordName: 'Erika Muster' }]
   const ready = async () => {

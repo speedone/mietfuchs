@@ -18,10 +18,12 @@ const loan = (id: string, label: string, propertyId: string, over: Partial<Loan>
 })
 let loans: Loan[]
 let urls: string[]
+let costs: unknown[]
 let writes: { method: string; url: string; body: Record<string, unknown> }[]
 beforeEach(() => {
   loans = []
   urls = []
+  costs = []
   writes = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     urls.push(url)
@@ -29,7 +31,8 @@ beforeEach(() => {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : {}
     if (method !== 'GET') writes.push({ method, url, body })
     const put = /^\/api\/loans\/(\w+)\/years\/(\d+)/.exec(url)
-    let answer: unknown = url.startsWith('/api/properties') ? [house('a', 'Haus A'), house('b', 'Haus B')] : url === '/api/loans?all=1' ? loans : {}
+    let answer: unknown = url.startsWith('/api/properties') ? [house('a', 'Haus A'), house('b', 'Haus B')] : url === '/api/loans?all=1' ? loans
+      : url === '/api/costItems?property=a' ? costs : url.startsWith('/api/costItems?') || url.startsWith('/api/item-financing?') ? [] : {}
     if (put) {
       const { ifUnchanged: _seen, ...values } = body
       loans = loans.map((l) => (l.id === put[1] ? { ...l, years: [...l.years.filter((y) => y.year !== Number(put[2])), { year: Number(put[2]), ...values } as Loan['years'][number]] } : l))
@@ -177,4 +180,55 @@ test('„Prüfe ich später“ speichert den Tag, ab dem wieder gefragt wird', a
   fireEvent.click(await screen.findByRole('button', { name: 'Prüfe ich später' }))
   await waitFor(() => expect(changed).toHaveBeenCalled())
   expect(writes).toEqual([{ method: 'PUT', url: '/api/settings', body: { loanStatementsLater: '2027-02-01' } }])
+})
+
+test('Zinsen schon als Kostenposition erfasst: Nach dem Speichern fragt auch das Sammelfenster, je Darlehen einmal', async () => {
+  costs = [{ id: 'k1', propertyId: 'a', period: '2026-01', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 480_000, key: 'area' }]
+  loans = [loan('l1', 'Kauf', 'a'), loan('l2', 'Dach', 'b')]
+  show()
+  await screen.findByText(/Für 2026 fehlen noch Werte bei 2 Darlehen/)
+  fireEvent.click(screen.getByRole('button', { name: 'Jahreswerte eintragen' }))
+  const box = await screen.findByRole('dialog')
+  for (const name of ['Kauf', 'Dach']) {
+    const part = within(box).getByRole('region', { name })
+    type(part, /^Zinsen €/, '4.800')
+    type(part, /^Tilgung €/, '100')
+    type(part, /^Restschuld €/, '90.000')
+  }
+  fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
+  const question = await screen.findByRole('dialog', { name: 'Zinsen 2026 schon als Kostenposition erfasst?' })
+  const tick = within(question).getByLabelText(/Darlehenszinsen/) as HTMLInputElement
+  expect([tick.checked, writes.length]).toEqual([false, 2])
+  fireEvent.click(tick)
+  fireEvent.click(within(question).getByRole('button', { name: 'Speichern' }))
+  // „Dach“ gehört zu Haus B, dort ist nichts erfasst: keine zweite Frage
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(writes[2]).toMatchObject({ method: 'PUT', url: '/api/costItems/k1/financing?property=a', body: { decision: 'interest', loanId: 'l1' } })
+})
+
+test('Gegenprobe, dann „Jahreswerte und Dokumente öffnen“: Die Frage nach erfassten Zinsen geht nicht verloren', async () => {
+  costs = [{ id: 'k1', propertyId: 'a', period: '2026-01', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 100_000, key: 'area' }]
+  loans = [loan('l1', 'Kauf', 'a', { years: [{ year: 2025, interestCents: 0, principalCents: 0, balanceCents: 10_000_000 }] })]
+  const { navigate } = show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Jahreswerte eintragen' }))
+  const box = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Kauf' })
+  type(box, /^Zinsen/, '1.000'); type(box, /^Tilgung/, '5.000'); type(box, /^Restschuld/, '90.000')
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Jahreswerte und Dokumente öffnen/ }))
+  await waitFor(() => expect(navigate.mock.calls.length + screen.queryAllByText(/schon als Kostenposition erfasst/).length).toBeGreaterThan(0))
+  expect(urls.some((u) => u.startsWith('/api/costItems?')), 'nach Kostenpositionen gesehen').toBe(true)
+  fireEvent.click(within(await screen.findByRole('dialog', { name: /schon als Kostenposition erfasst/ })).getByRole('button', { name: 'Überspringen' }))
+  await waitFor(() => expect(navigate).toHaveBeenCalled())
+})
+test('Gegenprobe, dann ✕: Die Frage kommt', async () => {
+  costs = [{ id: 'k1', propertyId: 'a', period: '2026-01', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 100_000, key: 'area' }]
+  loans = [loan('l1', 'Kauf', 'a', { years: [{ year: 2025, interestCents: 0, principalCents: 0, balanceCents: 10_000_000 }] })]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Jahreswerte eintragen' }))
+  const box = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Kauf' })
+  type(box, /^Zinsen/, '1.000'); type(box, /^Tilgung/, '5.000'); type(box, /^Restschuld/, '90.000')
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await screen.findByRole('button', { name: /^Jahreswerte und Dokumente öffnen/ })
+  fireEvent.click(screen.getAllByRole('button', { name: 'Schließen' }).at(-1) as HTMLElement)
+  await screen.findByRole('dialog', { name: /schon als Kostenposition erfasst/ })
 })

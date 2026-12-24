@@ -2,10 +2,12 @@
 // Karte „Darlehen“ (#1148, Schritt 3): anlegen ohne und mit Aufteilung, Jahreswert mit Auszug, Entfernen mit Rückfrage.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { Loan, Property } from '../../../shared/types.ts'
+import { periodKey } from '../../../shared/period.ts'
+import type { CostItem, Loan, Property } from '../../../shared/types.ts'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
 import LoansCard from './LoansCard'
+import { InterestQuestion } from './InterestDrawer'
 
 vi.setConfig({ testTimeout: 30000 })
 const house = (id: string, name: string): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null })
@@ -18,10 +20,12 @@ type Call = { method: string; url: string; body: unknown }
 let calls: Call[]
 let loans: Loan[]
 let conflict: unknown
+let costs: unknown[]
 beforeEach(() => {
   calls = []
   loans = []
   conflict = null
+  costs = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const path = url.split('?')[0] ?? ''
@@ -30,9 +34,9 @@ beforeEach(() => {
     const year = /^\/api\/loans\/l1\/years\/(\d+)$/.exec(path)
     const answer: unknown = path === '/api/properties' ? [house('a', 'Haus A'), house('b', 'Haus B')]
       : path === '/api/units' ? (url.includes('property=b') ? [{ id: 'b1', propertyId: 'b', name: 'EG', areaM2: 50, participates: true }] : [])
-        : path === '/api/upload' ? { file: 'neu.pdf' }
+        : path === '/api/costItems' ? costs : path === '/api/upload' ? { file: 'neu.pdf' }
           : path === '/api/loans' && method === 'GET' ? loans
-            : year ? { ...saved, years: [{ year: Number(year[1]), interestCents: 0, principalCents: null, balanceCents: null }] }
+            : year ? { ...saved, years: [{ year: Number(year[1]), interestCents: 0, principalCents: null, balanceCents: null }], files: [{ file: 'a.pdf', year: Number(year[1]), originalName: 'Auszug.pdf', inUse: false }] }
               : path.startsWith('/api/loans') ? saved : []
     return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
   })
@@ -91,6 +95,28 @@ test('ein neues Jahr mit Auszug: erst die Werte, dann die Datei; leer bleibt lee
   expect(calls.map((c) => [c.method, c.url])).toEqual([['PUT', '/api/loans/l1/years/2025?property=a'], ['POST', '/api/upload'], ['POST', '/api/loans/l1/files?property=a']])
   expect(calls[0]?.body).toEqual({ interestCents: 0, principalCents: null, balanceCents: null, ifUnchanged: { year: 2025, interestCents: null, principalCents: null, balanceCents: null } })
   expect(calls[2]?.body).toEqual({ file: 'neu.pdf', year: 2025 })
+})
+
+test('Zinsen schon als Kostenposition erfasst: Mietfuchs fragt, nichts ist angehakt, der Auszug geht auf Wunsch mit', async () => {
+  loans = [saved]
+  const cost = { id: 'k1', propertyId: 'a', period: '2025', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', key: 'area', amountCents: 480_000 }
+  costs = [cost, { ...cost, id: 'k2', description: 'Dach', amountCents: 1 }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Jahreswerte und Dokumente: Kauf/ }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '+ Jahr anlegen' }))
+  fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Zinsen €'), { target: { value: '4.800' } })
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: /Zinsen 2025 schon als Kostenposition erfasst/ })
+  expect(within(drawer).getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([false])
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await within(drawer).findAllByText(/Haken Sie mindestens eine Position an/)
+  fireEvent.click(within(drawer).getByLabelText(/Darlehenszinsen/))
+  fireEvent.click(within(drawer).getByLabelText(/Jahresauszug 2025 auch als Beleg/))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(calls).toHaveLength(2))
+  expect(calls[1]).toEqual({ method: 'PUT', url: '/api/costItems/k1/financing?property=a', body: { decision: 'interest', loanId: 'l1', statementFile: 'a.pdf', ifUnchanged: {} } })
+  // Danach steht wieder die Liste da
+  expect(await screen.findByRole('button', { name: '+ Jahr anlegen' })).toBeTruthy()
 })
 
 test('alle Jahreswerte geleert: erst die Rückfrage, dann drei leere Werte; der Auszug bleibt', async () => {
@@ -168,4 +194,31 @@ test('ein Dokument entfernen fragt vorher und nennt den Papierkorb', async () =>
   expect(calls).toEqual([])
   fireEvent.click(screen.getAllByRole('button', { name: 'Entfernen' }).at(-1) as HTMLElement)
   await waitFor(() => expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', '/api/loans/l1/files/v.pdf?property=a']]))
+})
+
+test('Sprung aus dem Bericht „Jahreswerte eintragen: Kauf 2023“ öffnet die Eingabe für 2023', async () => {
+  loans = [saved]
+  render(<PropertyProvider><UIProvider><LoansCard today="2026-12-05" focus={{ kind: 'loan', id: 'l1', year: 2023 }} onFocusDone={() => undefined} /></UIProvider></PropertyProvider>)
+  const drawer = await screen.findByRole('dialog')
+  expect(within(drawer).queryByLabelText('Zinsen €'), drawer.textContent ?? '').toBeTruthy()
+  expect((within(drawer).getByRole('textbox', { name: /^Jahr( |$)/ }) as HTMLInputElement).value).toBe('2023')
+  // Schon eingetragene Werte stehen da, und gespeichert wird mit ihrem Stand
+  cleanup()
+  const year = { year: 2023, interestCents: 480_000, principalCents: null, balanceCents: null }
+  loans = [{ ...saved, years: [year] }]
+  render(<PropertyProvider><UIProvider><LoansCard today="2026-12-05" focus={{ kind: 'loan', id: 'l1', year: 2023 }} onFocusDone={() => undefined} /></UIProvider></PropertyProvider>)
+  const filled = await screen.findByRole('dialog', { name: /Jahr 2023 bearbeiten/ })
+  expect((within(filled).getByLabelText('Zinsen €') as HTMLInputElement).value).toBe('4.800,00')
+  fireEvent.change(within(filled).getByLabelText(/^Tilgung €/), { target: { value: '100' } })
+  fireEvent.click(within(filled).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(calls[0]?.body).toMatchObject({ principalCents: 10_000, ifUnchanged: year }))
+})
+
+test('Frage nach erfassten Zinsen: Ein Beleg, der schon als Auszug eines anderen Jahres beim Darlehen liegt, wird nicht angeboten', () => {
+  const cost = (id: string, invoiceFile: string) => ({ id, propertyId: 'a', period: periodKey('2026-01'), category: 'Nicht umlagefähig', description: id, key: 'area', amountCents: 1, invoiceFile }) as CostItem
+  const question = (c: CostItem) => <InterestQuestion loanLabel="Kauf" year={2026} candidates={[c]} hasStatement={false} loanFiles={[{ file: 'a.pdf', year: 2025, originalName: 'Auszug.pdf', inUse: true }]} chosen={{ ids: [c.id], receipt: false }} setChosen={() => undefined} />
+  const { rerender } = render(question(cost('alt', 'a.pdf')))
+  expect(screen.queryByText(/beim Darlehen ablegen/)).toBeNull()
+  rerender(question(cost('neu', 'b.pdf')))
+  expect(screen.getByText(/beim Darlehen ablegen/)).toBeTruthy()
 })

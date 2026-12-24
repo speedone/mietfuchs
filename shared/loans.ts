@@ -4,7 +4,7 @@
 // gespeichert. Gerechnet wird in loanShares.ts. **Steuerübersicht, Abrechnung und Mietkonto lesen kein Darlehen**
 // (Wächter in server/test/darlehen-waechter.test.ts).
 import { euroText } from './exportNames.ts'
-import type { Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind } from './types.ts'
+import type { FinancingDecision, Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind } from './types.ts'
 
 export const LOAN_LABEL_MAX = 120
 export const LOAN_LENDER_MAX = 120
@@ -18,6 +18,8 @@ export const LOAN_REST_LABEL = 'privat oder nicht zugeordnet'
 // Tilgungszuschuss mindert nur die Schuld. Eine Ablösung zahlt das neue Darlehen, auch sie ist kein Abfluss; wer aus eigenem
 // Geld ablöst, trägt eine Sondertilgung ein. Eine Vorfälligkeitsentschädigung ist eine Kostenposition.
 export const LOAN_REPAYMENT_LABELS: Record<LoanRepaymentKind, string> = { extra: 'Sondertilgung', grant: 'Tilgungszuschuss', payoff: 'Ablösung' }
+// Die Zuordnung einer Kostenposition (`cost_item_financing`), in Auswahl, Bericht und Verlauf
+export const FINANCING_LABELS: Record<FinancingDecision, string> = { interest: 'Zinsen eines Darlehens', other: 'Andere Finanzierungskosten', none: 'Keine Finanzierung' }
 export const LOAN_TERM_KIND_LABELS: Record<LoanTermKind, string> = { annuity: 'gleichbleibende Rate', linear: 'feste Tilgung', bullet: 'endfällig' }
 
 const day = (iso: string): string => iso.split('-').reverse().join('.')

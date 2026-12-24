@@ -9,7 +9,7 @@ import { PAYMENT_KIND_LABELS } from './paymentForm'
 import { DEMAND_LETTER_KINDS, DEMAND_LETTER_SETS } from '../../shared/demandLetterTexts.ts'
 import { STORED_CLAIM_KIND_LABELS } from './tenantClaimForm'
 import { monthLabel } from './monthText'
-import { LOAN_REPAYMENT_LABELS, LOAN_TERM_KIND_LABELS } from '../../shared/loans.ts'
+import { FINANCING_LABELS, LOAN_REPAYMENT_LABELS, LOAN_TERM_KIND_LABELS } from '../../shared/loans.ts'
 import { DEPOSIT_KIND_LABELS, DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { indexValueText, RENT_KIND_LABELS, RENT_REASON_LABELS } from './rentKindForm'
 import { STATES } from '../../shared/states.ts'
@@ -96,6 +96,7 @@ const TABLE_LABELS: Record<string, string> = {
   cost_item_self_amounts: 'Eigenbetrag',
   cost_item_contract: 'Umlagevereinbarung',
   cost_item_caretaker: 'Vom Mieter als Hauswart erledigt',
+  cost_item_financing: 'Zuordnung zur Finanzierung',
   cost_item_device: 'Art der Geräte (Schlüssel nach Geräten)',
   cost_item_key_agreed: 'Schlüssel nach Geräten vereinbart',
   cost_item_commercial_share: 'Vorwegabzug für Gewerbe',
@@ -212,7 +213,7 @@ const TABLE_LABELS: Record<string, string> = {
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
   // #1148: wie in den Fenstern des Darlehens; was dort anders heißt als sonst, steht unter seiner Tabelle
-  loan_id: 'Darlehen', new_loan_id: 'Neues Darlehen', first_payment_on: 'Erste Rate am', lender: 'Bank', split_id: 'Aufteilung', rate_milli: 'Sollzins', payment_cents: 'Rate (bei gleichbleibender Tilgung: Tilgung ohne Zinsen)', repayment_kind: 'Art der Tilgung', fixed_until: 'Zinsbindung bis',
+  loan_id: 'Darlehen', decision: 'Diese Position ist', new_loan_id: 'Neues Darlehen', first_payment_on: 'Erste Rate am', lender: 'Bank', split_id: 'Aufteilung', rate_milli: 'Sollzins', payment_cents: 'Rate (bei gleichbleibender Tilgung: Tilgung ohne Zinsen)', repayment_kind: 'Art der Tilgung', fixed_until: 'Zinsbindung bis',
   interest_cents: 'Zinsen', principal_cents: 'Tilgung', balance_cents: 'Restschuld',
   // #1156
   feature: 'Merkmal',
@@ -601,6 +602,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
   loan_terms: { repayment_kind: asLabels(LOAN_TERM_KIND_LABELS) },
   loan_repayments: { kind: asLabels(LOAN_REPAYMENT_LABELS) },
+  cost_item_financing: { decision: asLabels(FINANCING_LABELS) },
   installment_plans: { subject: { settlement: 'Nachzahlung aus einer Abrechnung', arrears: 'Mietrückstand', claim: 'Sonstige Forderung' } },
   base_rents: { reason: asLabels(RENT_REASON_LABELS) },
   rent_increases: {

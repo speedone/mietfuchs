@@ -305,7 +305,7 @@ export const STEPS: readonly Step[] = [
     // #1148: ein Darlehen mit allem, was daran hängt; ein zweites wird samt Beleg gelöscht. Ohne Zufall und `fixedOnly`.
     name: 'Darlehen anlegen, ändern, löschen', fixedOnly: true,
     routes: ['POST /api/loans', 'PUT /api/loans/:id', 'DELETE /api/loans/:id', 'PUT /api/loans/:id/years/:year', 'DELETE /api/loans/:id/years/:year', 'POST /api/loans/:id/repayments',
-      'PUT /api/loans/:id/repayments/:repaymentId', 'DELETE /api/loans/:id/repayments/:repaymentId', 'POST /api/loans/:id/files', 'DELETE /api/loans/:id/files/:file'],
+      'PUT /api/loans/:id/repayments/:repaymentId', 'DELETE /api/loans/:id/repayments/:repaymentId', 'POST /api/loans/:id/files', 'DELETE /api/loans/:id/files/:file', 'PUT /api/costItems/:id/financing', 'DELETE /api/costItems/:id/financing'],
     run: async ({ s, units }) => {
       for (const keep of [true, false]) {
         const loan = await json<Row>(await send(s, 'POST', `/api/loans${Q}`, { label: keep ? 'Kauf' : 'Umbau', amountCents: 10_000_000 }))
@@ -326,6 +326,17 @@ export const STEPS: readonly Step[] = [
           const file = await uploadBelegFile(s, `%PDF-1.4\n${name} ${loan.id}`, `${name}.pdf`)
           await send(s, 'POST', at('/files'), { file, year: name === 'auszug' ? 2024 : null })
           if (name === 'vertrag') await send(s, 'DELETE', at(`/files/${file}`))
+        }
+        // Zuordnung zur Finanzierung, mit dem Auszug als Beleg; die zweite Position fällt mit dem gelöschten Darlehen zurück
+        const statement = ((await json<Row[]>(await send(s, 'GET', `/api/loans${Q}`)))?.find((l) => l.id === loan.id)?.files as Row[] | undefined)?.[0]?.file
+        const item = await json<Row>(await send(s, 'POST', `/api/costItems${Q}`, { period: '2024-01', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 200_000, key: 'area' }))
+        if (!item) throw new Error('Generator: keine Zinsposition')
+        const financing = `/api/costItems/${item.id}/financing${Q}`
+        await send(s, 'PUT', financing, { decision: 'interest', loanId: loan.id, statementFile: statement })
+        if (keep) {
+          await send(s, 'PUT', financing, { decision: 'other', loanId: loan.id })
+          await send(s, 'DELETE', financing)
+          await send(s, 'PUT', financing, { decision: 'none', loanId: null })
         }
         if (!keep) await send(s, 'DELETE', at())
       }

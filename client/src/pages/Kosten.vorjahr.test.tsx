@@ -327,3 +327,34 @@ test('Sprung „carryOver“ ohne Zeile der Kostenart: Fokus auf der Überschrif
   const head = await screen.findByText(`Positionen aus ${PREV} für ${YEAR} übernehmen`, undefined, { timeout: 5000 })
   await waitFor(() => expect(document.activeElement).toBe(head))
 })
+
+test('Zuordnung zur Finanzierung (#1148): die Vorlage geht mit, und wo sie nicht mitgehen konnte, fragt das Fenster', async () => {
+  const label = (id: string) => ({ costItemId: id, decision: 'interest', loanId: 'l1' })
+  const inner = fetch
+  let created = 0
+  const added: CostItem[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0]
+    const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (path === '/api/costItems' && init?.method === 'POST') {
+      await inner(url, init)
+      const item = { ...(JSON.parse(String(init.body)) as CostItem), id: `neu${++created}`, propertyId: 'objekt-1' }
+      added.push(item)
+      return json(item)
+    }
+    if (path === '/api/costItems') return json([...ITEMS, ...added])
+    // Der Server hat nur die erste mitgenommen
+    if (path === '/api/item-financing') return json([label('a'), label('f'), ...(created > 0 ? [label('neu1')] : [])])
+    return inner(url, init)
+  })
+  await openCarry()
+  fireEvent.change(screen.getByLabelText(`Betrag ${YEAR} für Müllabfuhr ${YEAR}`), { target: { value: '380,00' } })
+  fireEvent.change(screen.getByLabelText(`Betrag ${YEAR} für Therme OG`), { target: { value: '250,00' } })
+  fireEvent.click(anlegenButton())
+  const drawer = await screen.findByRole('dialog', { name: 'Zur Finanzierung zuordnen' }, { timeout: 5000 })
+  expect(sent.map((x) => x.body.financingFrom)).toEqual(['a', 'f'])
+  await waitFor(() => expect(drawer.textContent).toContain('Im Vorjahr war diese Position einem Darlehen zugeordnet.'))
+  expect(drawer.textContent).toContain('Therme OG')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Zur Finanzierung zuordnen' })).toBeNull())
+})
