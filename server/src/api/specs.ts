@@ -161,7 +161,7 @@ export const NoticeSchema = z.object({
 }).meta({ id: 'Notice' })
 const stand = {
   period: PeriodSchema,
-  closed: z.boolean().describe('true: abgeschlossen, die Zahlen sind der festgeschriebene Stand; false: heutige Berechnung'),
+  closed: z.boolean().describe('true: abgeschlossen, die Zahlen sind der festgeschriebene Stand; false: heutige Berechnung, die sich noch ändern kann, auch wenn draft false ist'),
   draft: z.boolean().describe('true: Die Zahlen sind vorläufig, ein Guthaben oder eine Nachzahlung steht noch nicht fest; warum, sagt draftReasons. Bei closed immer false'),
   draftReasons: z.array(DraftReasonSchema)
     .describe('running: Der Zeitraum ist noch nicht zu Ende oder beginnt erst. noCosts: Es sind keine Kosten erfasst, insgesamt oder für einen Mieter mit Vorauszahlung. undistributed: Kosten lassen sich noch nicht verteilen. errors: Angaben widersprechen sich. Leer, wenn draft false ist'),

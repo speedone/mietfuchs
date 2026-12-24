@@ -4,7 +4,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import express from 'express'
+import type { AddressInfo } from 'node:net'
 import { keyBody, newDir } from '../testing/apiV1.ts'
+import { createAccessKeys } from '../src/api/keysServer.ts'
 import { bearerOf, carriesKey, createKeyStore, KEYS_FILE, keyHashOf, letterOf, newKey } from '../src/api/keys.ts'
 import { safeBasis, safeCategory, safeKeyLabel, safeSteps } from '../src/api/safeText.ts'
 
@@ -164,4 +167,27 @@ test('Texte ohne Namensrecht: nur bekannte Formen, Freitext in keiner Verkleidun
   assert.equal(safeCategory('Hausmeister Weber'), 'Andere Kostenart')
   assert.equal(safeKeyLabel({ key: 'area', keyLabel: 'Fläche Weber' }), 'Wohnfläche')
   assert.equal(safeKeyLabel({ keyLabel: 'Weber' }), 'Anderer Schlüssel')
+})
+
+test('Zugang: Wer während des Anlegens die Berechtigung verliert, bekommt keinen', async () => {
+  const dataDir = newDir()
+  let allowed = true
+  const keys = createAccessKeys({
+    dataDir, today: () => TODAY, mayManage: () => allowed, atThisComputer: () => true, movedAway: () => false,
+    // Das Zurücksetzen des Passworts trifft genau zwischen die erste Prüfung und das Speichern
+    propertyIds: async () => { allowed = false; keys.removeAll(); return [] },
+  })
+  const app = express().use(express.json())
+  keys.install(app)
+  const server = app.listen(0, '127.0.0.1')
+  try {
+    await new Promise((resolve) => server.once('listening', resolve))
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/access-keys`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(keyBody()),
+    })
+    assert.equal(res.status, 403)
+    assert.ok(!fs.existsSync(path.join(dataDir, KEYS_FILE)) || JSON.parse(fs.readFileSync(path.join(dataDir, KEYS_FILE), 'utf8')).keys.length === 0)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
 })

@@ -123,6 +123,10 @@ In der Compose-Datei unter dem Dienst `mietfuchs`:
 Ein anderer Wert verhindert den Start, damit ein Tippfehler die Anmeldung nicht still abschaltet.
 Mit `NKA_AUTH=on` oder `off` zeigt die Karte in den Einstellungen nur noch an, was gilt.
 
+Schaltest du von `off` auf `on` oder `auto` um, sieh unter *Einstellungen → Zugang & Geräte* die
+[Zugänge für andere Programme](schnittstelle.md#sicherheit) durch: Solange keine Anmeldung galt, konnte jeder, der
+Mietfuchs erreichte, dort einen anlegen, und der gilt weiter.
+
 ### Container von vor Version 0.17
 
 Ein Volume, das schon Daten hatte, bleibt nach dem Update **offen wie bisher**: Unten in der

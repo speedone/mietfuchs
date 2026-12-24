@@ -251,7 +251,7 @@ const statement = action(getStatement, async (input, caller, source) => {
   const suggested = old.suggestedMonthlyCents || null
   return {
     ...stand.head, ...sumOf(st, stand), days: old.days ?? null, persons: old.persons ?? null,
-    rows: st.rows.map((r) => tenantRow(r, caller.granted.has('names'))), totalShareCents: st.totalShareCents, 
+    rows: st.rows.map((r) => tenantRow(r, caller.granted.has('names'))), totalShareCents: st.totalShareCents,
     suggestedMonthlyCents: suggested, suggestedMonthlyBasis: suggested === null ? null : old.prepaymentBasis ?? null,
   }
 })

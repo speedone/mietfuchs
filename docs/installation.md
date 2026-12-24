@@ -290,7 +290,7 @@ Rechners und dem letzten Kontakt, höchstens 20. „Löschen …“ meldet eines
 „Auf allen Geräten abmelden“ lassen gekoppelte Fenster angemeldet; ein verlorenes Notebook löschst
 du deshalb in dieser Liste. Das Zurücksetzen des Passworts (`passwort-zuruecksetzen`) und das
 Ausschalten der Anmeldung löschen alle. Das Zurücksetzen löscht auch die [Zugänge für andere
-Programme](schnittstelle.md).
+Programme](schnittstelle.md), das Ausschalten nicht.
 
 **Wenn es hakt:** Ist das Gerät nicht erreichbar, kennt es das Fenster nicht mehr oder zeigt es ein
 anderes Zertifikat als beim Koppeln, fragt das Fenster nach „Erneut versuchen“, „Verbindung trennen“

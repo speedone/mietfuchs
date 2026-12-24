@@ -80,9 +80,10 @@ monatliche Vorauszahlung oder Pauschale netto gemeint ist, sagt `basis` an der S
 `net` (die Umsatzsteuer kommt hinzu), `gross` (Endbetrag) oder `null` (ohne Umsatzsteuer).
 
 Steht `draft` auf `true`, sind die Zahlen vorläufig, auch ein Guthaben. `draftReasons` nennt die Gründe:
-`running` (der Zeitraum ist noch nicht zu Ende), `noCosts` (keine Kosten erfasst), `undistributed` (Kosten lassen sich
-noch nicht verteilen) und `errors` (Angaben widersprechen sich). Bei einer abgeschlossenen Abrechnung ist die Liste leer. Bei `heatingSeparate: true` werden die Heizkosten
-getrennt abgerechnet und stehen nicht in den Zahlen. Fehlt im Rechenweg etwas, weil es einen Namen oder freien Text enthalten
+`running` (der Zeitraum ist noch nicht zu Ende), `noCosts` (keine Kosten erfasst, insgesamt oder für einen Mieter mit
+Vorauszahlung), `undistributed` (Kosten lassen sich noch nicht verteilen) und `errors` (Angaben widersprechen sich).
+**Fest ist eine Abrechnung erst mit `closed: true`.** Bis dahin rechnet Mietfuchs sie bei jedem Abruf neu, auch wenn
+`draft` auf `false` steht. Bei `heatingSeparate: true` werden die Heizkosten getrennt abgerechnet und stehen nicht in den Zahlen. Fehlt im Rechenweg etwas, weil es einen Namen oder freien Text enthalten
 kann, steht `stepsComplete` auf `false`.
 
 | Antwort | Bedeutung |
@@ -103,8 +104,10 @@ kann, steht `stepsComplete` auf `false`.
 - Ein Schlüssel ist wie ein Passwort. Schreib ihn nicht in ein Skript, das du weitergibst, und nicht in eine Adresse.
 - Im Heimnetz geht der Schlüssel ohne HTTPS lesbar durchs Netz. Nimm dort [HTTPS](docker.md) oder lass das andere Programm
   auf demselben Rechner laufen.
-- Ein neues Passwort und „Auf allen Geräten abmelden“ lassen Zugänge gelten. Widerrufe sie einzeln. Das
+- Ein neues Passwort, „Auf allen Geräten abmelden“ und das Ausschalten der Anmeldung lassen Zugänge gelten. Widerrufe sie einzeln. Das
   [Zurücksetzen des Passworts](docker.md#passwort-vergessen) (`passwort-zuruecksetzen`) löscht alle.
+- Mit [`NKA_AUTH=off`](docker.md#anmeldung-ein--und-ausschalten-nka_auth) kann jeder, der Mietfuchs erreicht, Zugänge anlegen,
+  und sie gelten weiter, wenn du die Anmeldung später einschaltest. Sieh dann die Liste durch und widerrufe, was du nicht kennst.
 - Beim Umzug ins Programmfenster ziehen Zugänge nicht mit; leg sie dort neu an.
 - Die Zugänge stehen in `schnittstelle.json` im Datenordner, [nicht im Backup](daten-backup.md). Ein eingespieltes Backup macht
   einen widerrufenen Zugang nicht wieder gültig.
