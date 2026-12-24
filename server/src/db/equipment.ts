@@ -12,6 +12,7 @@ import { requireUnchanged } from './repository.ts'
 import { equipment, heatingPlants, properties, tenancies, units } from './schema.ts'
 import { detachDocuments, followEquipment } from './works.ts'
 import { followEquipmentDamages } from './damages.ts'
+import { followEquipmentReminders } from './customReminders.ts'
 import {
   answersOf, dayBefore, endOf, startOf, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_TEXT_MAX,
   CONDITION_LABELS, isEquipmentKind, isFullDay, isPartialDate, OWNERSHIP_LABELS, RESPONSIBLE_LABELS,
@@ -239,6 +240,7 @@ export async function updateEquipment(db: Executor, id: string, body: Body): Pro
   if (row.unitId !== current.unitId) {
     await followEquipment(db, id, row.unitId ?? null)
     await followEquipmentDamages(db, id, row.unitId ?? null)
+    await followEquipmentReminders(db, id, row.unitId ?? null)
   }
   return readEquipment(db, id)
 }

@@ -617,7 +617,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Versicherung und Stand. Anliegen der Mieter, etwa ein verstopfter Abfluss, legst du mit „+ Meldung anlegen“ an: Offene
    Meldungen stehen im Reiter „Anstehend“ und im Cockpit, die älteste zuerst, bis du sie mit einer Arbeit („Meldung damit
    erledigt“) oder direkt mit „Heute erledigt“ abschließt; ein abgelehnter Wunsch bekommt den Stand „abgelehnt oder
-   zurückgezogen“. „Drucken“ über den offenen Meldungen und über „Erledigt & Schäden“ druckt die gezeigte Liste.
+   zurückgezogen“. Kommt ein Handwerker, legst du an der Meldung oder am Schaden mit „Termin anlegen“ den Termin dazu an; er steht
+   auch in „Demnächst fällig“, und erledigt ist die Meldung erst, wenn du sie selbst abschließt. „Drucken“ über den offenen Meldungen und über „Erledigt & Schäden“ druckt die gezeigte Liste.
    Der Bericht „Kosten je Wohnung“ (Seite „Berichte“, Knopf „Kosten je Wohnung“ im Reiter „Erledigt &
    Schäden“) zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen

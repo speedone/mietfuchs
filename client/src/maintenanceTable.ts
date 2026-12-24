@@ -2,11 +2,11 @@
 // Druck und CSV für Erledigtes und Schäden, offene Meldungen, Geräte, Prüfungen und eigene Termine. Ohne React
 // (maintenanceTable.test.ts). Was am Bildschirm als zweite Zeile in der Zelle steht (Notiz, „gemeldet von“, Ursache), steht
 // auf dem Blatt genauso; in der Datei hat jede Angabe ihre Spalte.
-import { DAMAGE_STATUS_LABELS, isDamageClosed, isRequest } from '../../shared/damages.ts'
+import { DAMAGE_STATUS_LABELS, damageNoun, isDamageClosed, isRequest } from '../../shared/damages.ts'
 import { RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import { EQUIPMENT_KINDS, kindSpec } from '../../shared/maintenance/catalog.ts'
-import type { CostItem, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
-import { damagePlaceText, openRequests } from './damageForm'
+import type { CostItem, CustomReminder, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import { damagePlaceText, openReminderLines, openRequests } from './damageForm'
 import { DUTY_GROUP_TITLES, DUTY_LEVEL_TEXT, dutyBundles, type DutyGroup, type DutyGroupKey, type DutyRow, type ReminderRow } from './dutyView'
 import { conditionLabel, ownershipLabel, partialDateLabel, type EquipmentArea, type EquipmentRow } from './equipmentForm'
 import type { HistoryRow } from './maintenanceView'
@@ -23,10 +23,12 @@ export const historyKey = (h: HistoryRow): string => historyKeyOf(h.kind, h.kind
 // Die Kosten stehen an der Arbeit und noch einmal an dem Schaden, zu dem sie gehört.
 export const COST_AT_WORK_NOTE = 'Kosten stehen auch bei der Arbeit'
 
-export function historyTableSpec({ works, costs, tenancies }: {
+export function historyTableSpec({ works, costs, tenancies, reminders = [] }: {
   works: readonly Pick<WorkEntry, 'damageId' | 'costItemIds'>[]
   costs: readonly Pick<CostItem, 'id' | 'amountCents'>[]
   tenancies: Names
+  // Eigene Termine zu Meldungen und Schäden (#1224)
+  reminders?: readonly Pick<CustomReminder, 'id' | 'title' | 'dueOn' | 'doneOn' | 'damageId'>[]
 }): TableSpec<HistoryRow> {
   const amount = new Map(costs.map((c) => [c.id, c.amountCents]))
   const costIds = (h: HistoryRow): readonly string[] => (h.kind === 'work' ? h.row.work.costItemIds : works.filter((w) => w.damageId === h.row.damage.id).flatMap((w) => w.costItemIds))
@@ -36,17 +38,18 @@ export function historyTableSpec({ works, costs, tenancies }: {
   const reporter = (h: HistoryRow): string | null => (h.kind === 'work' ? null : h.row.damage.reportedBy)
   const cause = (h: HistoryRow): string | null => (h.kind === 'work' || isRequest(h.row.damage) ? null : h.row.cause)
   const note = (h: HistoryRow): string | null => (h.kind === 'work' ? h.row.work.note : null)
+  const dates = (h: HistoryRow): string[] => (h.kind === 'work' ? [] : openReminderLines(h.row.damage.id, reminders).map((r) => r.text))
   const status = (h: HistoryRow): string => (h.kind === 'work' ? 'erledigt' : h.row.status)
   const cents = (h: HistoryRow): number | null => (h.row.costCount === 0 ? null : h.row.costCents)
   const hint = (h: HistoryRow): string | null => (h.kind === 'damage' && h.row.costCount > 0 ? COST_AT_WORK_NOTE : null)
   const isOpen = (h: HistoryRow): boolean => h.kind === 'damage' && !isDamageClosed(h.row.damage.status)
   return {
     key: historyKey,
-    text: (h) => [kind(h), title(h), h.row.where, tenant(h), reporter(h), cause(h), note(h), status(h), h.row.costCount > 0 && centsSearchText(h.row.costCents)].filter(Boolean).join(' '),
+    text: (h) => [kind(h), title(h), h.row.where, tenant(h), reporter(h), cause(h), note(h), ...dates(h), status(h), h.row.costCount > 0 && centsSearchText(h.row.costCents)].filter(Boolean).join(' '),
     columns: [
       { id: 'on', label: 'Am', value: (h) => h.on, format: 'date' },
       { id: 'kind', label: 'Art', value: kind, then: (h) => h.on },
-      { id: 'what', label: 'Was', value: title, show: (h) => lines(title(h) || '-', reporter(h) && `gemeldet von ${reporter(h)}`, cause(h) && `Ursache: ${cause(h)}`, note(h), hint(h)), in: ['sort', 'print'] },
+      { id: 'what', label: 'Was', value: title, show: (h) => lines(title(h) || '-', reporter(h) && `gemeldet von ${reporter(h)}`, cause(h) && `Ursache: ${cause(h)}`, note(h), ...dates(h).map((t) => `Termin: ${t}`), hint(h)), in: ['sort', 'print'] },
       { id: 'title', label: 'Was', value: title, in: ['csv'] },
       { id: 'where', label: 'Wo', value: (h) => h.row.where, then: (h) => h.on },
       { id: 'tenant', label: 'Mieter', value: tenant, in: ['print', 'csv'] },
@@ -56,6 +59,7 @@ export function historyTableSpec({ works, costs, tenancies }: {
       { id: 'cause', label: 'Ursache', value: cause, in: ['csv'] },
       { id: 'note', label: 'Notiz', value: note, in: ['csv'] },
       { id: 'hint', label: 'Hinweis', value: hint, in: ['csv'] },
+      { id: 'reminders', label: 'Termine', value: (h) => dates(h).join(', ') || null, in: ['csv'] },
     ],
     groupings: [
       { id: 'kind', label: 'Art', of: (h) => ({ key: kind(h), label: kind(h) }) },
@@ -216,17 +220,20 @@ export function shownDutyGroups(groups: readonly DutyGroup[], rows: readonly Dut
 // ---------- Eigene Termine ----------
 
 const reminderStatus = (r: ReminderRow): string => (r.done ? 'erledigt' : DUTY_LEVEL_TEXT[r.level] || 'später')
+// „Meldung: Abfluss verstopft“ (#1224)
+export const reminderAbout = (r: Pick<ReminderRow, 'damage'>): string | null => (r.damage ? `${damageNoun(r.damage)}: ${r.damage.title}` : null)
 export const reminderTableSpec: TableSpec<ReminderRow> = {
   key: (r) => r.id,
-  text: (r) => [r.title, r.when, r.detail, r.reminder.note].filter(Boolean).join(' '),
+  text: (r) => [r.title, r.when, r.detail, reminderAbout(r), r.reminder.note].filter(Boolean).join(' '),
   columns: [
-    { id: 'title', label: 'Termin', value: (r) => r.title, show: (r) => lines(r.title, r.reminder.note), in: ['sort', 'print'] },
+    { id: 'title', label: 'Termin', value: (r) => r.title, show: (r) => lines(r.title, reminderAbout(r), r.reminder.note), in: ['sort', 'print'] },
     { id: 'name', label: 'Termin', value: (r) => r.title, in: ['csv'] },
     { id: 'when', label: 'Wann', value: (r) => r.reminder.dueOn, show: (r) => r.when },
     { id: 'due', label: 'Termin am', value: (r) => r.reminder.dueOn, format: 'date', in: ['csv'] },
     { id: 'detail', label: 'Wiederholung und Ort', value: (r) => r.detail },
     { id: 'status', label: 'Stand', value: reminderStatus, in: ['print', 'csv'] },
     { id: 'note', label: 'Notiz', value: (r) => r.reminder.note, in: ['csv'] },
+    { id: 'about', label: 'Meldung oder Schaden', value: reminderAbout, in: ['csv'] },
   ],
   groupings: [
     { id: 'status', label: 'Stand', of: (r) => ({ key: reminderStatus(r), label: reminderStatus(r) }) },

@@ -2500,6 +2500,7 @@ export type EquipmentDutySetting = {
 // Ein eigener Termin (#801, PR 4, Entwurf 9.2, `custom_reminders`): am Objekt, an einer Wohnung oder einem Gerät, oder
 // für alle Objekte (`propertyId` null, dann ohne Wohnung und Gerät). `repeatMonths` (1 bis 120) lässt „Erledigt“ den
 // Termin weiterrücken, auf den Tag `anchorDay` bzw. den Monatsletzten; ohne Wiederholung setzt „Erledigt“ `doneOn`.
+// `damageId` (#1224): die Meldung oder der Schaden desselben Objekts, für den der Termin steht; er schließt sie nie von selbst.
 export type CustomReminder = {
   id: string
   propertyId: string | null
@@ -2511,6 +2512,7 @@ export type CustomReminder = {
   repeatMonths: number | null
   note: string | null
   doneOn: string | null
+  damageId: string | null
 }
 
 // Eine gespeicherte Ansicht der Seite „Berichte“ (#1147, `report_views`): ein Bericht samt Auswahl unter einem Namen des Nutzers,

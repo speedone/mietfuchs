@@ -64,7 +64,7 @@ test('Eichfrist eines Zählers: steht da, lässt sich aber nur am Zähler pflege
 })
 
 const reminder = (over: Partial<CustomReminder>): CustomReminder => ({
-  id: 'r', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne', dueOn: '2026-12-20', anchorDay: 20, repeatMonths: 12, note: null, doneOn: null, ...over,
+  id: 'r', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne', dueOn: '2026-12-20', anchorDay: 20, repeatMonths: 12, note: null, doneOn: null, damageId: null, ...over,
 })
 
 test('eigene Termine: offene nach Termin, erledigte danach, Ort und Wiederholung in Worten', () => {

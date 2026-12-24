@@ -1,6 +1,7 @@
 // Eigene Termine lesen und schreiben (#801, PR 4, Entwurf 9.2). Ein Termin gehört zu einem Objekt (wahlweise zu einer
 // Wohnung oder einem Gerät darin) oder zu allen Objekten (`property_id` NULL, dann ohne Wohnung und Gerät). Ob er für
-// alle Objekte gilt, steht beim Anlegen fest; ändern lassen sich Titel, Termin, Wiederholung, Notiz, Wohnung und Gerät.
+// alle Objekte gilt, steht beim Anlegen fest; ändern lassen sich Titel, Termin, Wiederholung, Notiz, Wohnung, Gerät und die
+// Meldung bzw. der Schaden, für den er steht (`damageId`, #1224; gleiches Objekt). Erledigen ändert daran nichts.
 //
 // „Erledigt“ (`completeReminder`): Mit Wiederholung rückt der Termin um sie weiter, bis er nach dem Tag des Erledigens
 // liegt (ein überfälliger Jahrestermin springt nicht in die Vergangenheit), auf den Tag des ersten Termins bzw. den
@@ -8,7 +9,7 @@
 // Ein anderer Termin von Hand setzt den Tag des Ankers neu; derselbe Tag im Rumpf ändert nichts.
 import { eq, isNull, or, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
-import { customReminders, equipment, properties, units } from './schema.ts'
+import { customReminders, damages, equipment, properties, units } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
 import { anchorDayOf, nextReminderDue, REMINDER_NOTE_MAX, REMINDER_REPEAT_MAX, REMINDER_TITLE_MAX } from '../../../shared/reminders.ts'
 import type { CustomReminder } from '../../../shared/types.ts'
@@ -103,6 +104,13 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
   }
   if (!given(body, 'equipmentId') && current?.equipmentId && unitId !== current.unitId) equipmentId = null
 
+  const damageId = given(body, 'damageId') ? optionalId(body.damageId) : current?.damageId ?? null
+  if (damageId !== null) {
+    if (propertyId === null) throw new ReminderError(400, 'Ein Termin für alle Objekte gehört zu keiner Meldung und keinem Schaden.')
+    const [d] = await db.select({ propertyId: damages.propertyId }).from(damages).where(eq(damages.id, damageId))
+    if (!d || d.propertyId !== propertyId) throw new ReminderError(400, 'Diese Meldung oder diesen Schaden gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
+  }
+
   const dueOn = given(body, 'dueOn') ? dueOf(body.dueOn) : current ? current.dueOn : dueOf(undefined)
   const repeatMonths = given(body, 'repeatMonths') ? repeatOf(body.repeatMonths) : current?.repeatMonths ?? null
   return {
@@ -118,6 +126,7 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
     // Wer einem erledigten Termin eine Wiederholung oder einen anderen Tag gibt, öffnet ihn wieder; Titel oder Notiz
     // allein nicht (Durchsicht M2).
     doneOn: current && current.doneOn !== null && dueOn === current.dueOn && repeatMonths === null ? current.doneOn : null,
+    damageId,
   }
 }
 
@@ -162,6 +171,12 @@ export async function completeReminder(db: Executor, id: string, body: Body, tod
   return readReminder(db, id)
 }
 
+// Ein Gerät hängt in eine andere Wohnung oder ans Haus um (#1238): Seine Termine ziehen mit. Sonst stünden sie weiter in
+// der Akte der alten Wohnung, und deren Löschen nähme sie mit (CASCADE).
+export async function followEquipmentReminders(db: Executor, equipmentId: string, unitId: string | null): Promise<void> {
+  await db.update(customReminders).set({ unitId }).where(eq(customReminders.equipmentId, equipmentId))
+}
+
 // ---------- Zählen und Sicherheitsnetz ----------
 
 export async function countRemindersOf(db: Executor, propertyId: string): Promise<number> {
@@ -176,15 +191,17 @@ export async function countRemindersOfUnit(db: Executor, unitId: string): Promis
 export async function reminderViolations(db: Executor): Promise<string[]> {
   const rows = await db.select({
     title: customReminders.title, propertyId: customReminders.propertyId,
-    unitProperty: units.propertyId, equipmentProperty: equipment.propertyId,
+    unitProperty: units.propertyId, equipmentProperty: equipment.propertyId, damageProperty: damages.propertyId,
   }).from(customReminders)
     .leftJoin(units, eq(customReminders.unitId, units.id))
     .leftJoin(equipment, eq(customReminders.equipmentId, equipment.id))
+    .leftJoin(damages, eq(customReminders.damageId, damages.id))
   const out: string[] = []
   for (const r of rows) {
     if ((r.unitProperty !== null && r.unitProperty !== r.propertyId) || (r.equipmentProperty !== null && r.equipmentProperty !== r.propertyId)) {
       out.push(`Der Termin „${r.title}“ verweist auf eine Wohnung oder Ausstattung eines anderen Objekts.`)
     }
+    if (r.damageProperty !== null && r.damageProperty !== r.propertyId) out.push(`Der Termin „${r.title}“ verweist auf eine Meldung oder einen Schaden eines anderen Objekts.`)
   }
   return out
 }
