@@ -246,3 +246,18 @@ Vertrauenszone (andere Dienste auf anderem Port bekommen das Cookie).
   smoke-test.mjs fragt `/healthz` auch über HTTPS, sobald es den Datenordner kennt (`--data-dir`, `--cert-file` oder
   den Ort des Einrichtungscodes), mit dem Zertifikat dort als einzigem Vertrauensanker; desktop-check, updater-check
   und der Store-Job in release.yml reichen `--data-dir` mit.
+
+## Schlüssel für andere Programme (#1244)
+
+- **Eigene Datei** `schnittstelle.json` statt `zugang.json`: Ein Fehler darin darf die Anmeldung nicht zur Einrichtung machen, und
+  umgekehrt. Ein einziger ungültiger Eintrag macht alle Schlüssel ungültig; eine nur gerade nicht lesbare Datei (Virenscanner)
+  wird nie überschrieben.
+- **Schlüssel an internen Routen**: 403 statt stillem Durchlassen, auch wo ohne Passwort alles offen ist. Sonst liefe ein Skript
+  mit falscher Adresse an allen Rechten vorbei, und niemand merkte es.
+- **Verwalten** darf, wer angemeldet ist; ohne Anmeldung nur der Rechner selbst (`mayManageKeys`). Im Programmfenster wird nur am
+  Rechner angelegt, wie bei den Zustimmungen (`AT_THIS_COMPUTER`): Es ist eine Freigabe. Widerrufen geht von jedem angemeldeten
+  Gerät, denn das macht nur enger.
+- **„Mieter A“ je Schlüssel** in der Reihenfolge, in der er sie zuerst sieht, gespeichert und nie neu vergeben. Eine gemeinsame
+  Zählung verriete einem auf ein Objekt begrenzten Zugang über Lücken, wie viele Mietverhältnisse es sonst gibt.
+- **Ein neues Passwort lässt Schlüssel gelten**, wie die Abo-Adresse des Kalenders: Sonst stünden Skripte still, ohne dass es
+  jemand mit dem Passwort in Verbindung bringt. Die Liste zeigt sie mit der letzten Nutzung.

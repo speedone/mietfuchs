@@ -45,6 +45,8 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
 - die Abo-Adresse des Kalenders (nur ihr Hash, ebenfalls in `secrets.json`); auf einem anderen Rechner
   schaltest du das Abo in den Einstellungen neu ein und trägst die neue Adresse im Kalenderprogramm ein.
   Ein Backup oder ein Rücksprung holt eine abgeschaltete oder erneuerte Adresse nicht zurück,
+- die Zugänge für andere Programme (nur ihr Hash, `schnittstelle.json`); auf einem anderen Rechner legst du sie neu
+  an, und ein Backup macht einen widerrufenen Zugang nicht wieder gültig (siehe [Schnittstelle](schnittstelle.md)),
 - Passwort und gekoppelte Fenster (`zugang.json`, `einrichtungscode.txt`) und das Zertifikat (`tls/`),
   siehe unten,
 - die automatischen Sicherungen: `vorversionen/` (wöchentlich, die vier jüngsten) und die Sicherungen
