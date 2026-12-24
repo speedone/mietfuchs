@@ -71,6 +71,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Scheitert eine Umstellung der Datenbank oder ein Speichern, etwa weil die Platte voll ist, nennt die Meldung jetzt den
+  eigentlichen Grund. Bisher konnte dort nur „cannot rollback - no transaction is active“ stehen
+  ([#1301](https://github.com/speedone/mietfuchs/issues/1301)).
 - Eine beschädigte Datei beim Hochladen oder ein Kontoauszug mit unsinnigen Beträgen hält Mietfuchs nicht mehr minutenlang an.
   E-Rechnungen mit sehr vielen Positionen sind deutlich schneller ausgewertet
   ([#1247](https://github.com/speedone/mietfuchs/issues/1247)).
