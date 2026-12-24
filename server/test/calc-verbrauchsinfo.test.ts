@@ -195,10 +195,11 @@ test('Nur Pauschalen (#1291): Der Hinweis kommt, nennt die Mieter, die offenen M
     const n = s.notices.find((x) => x.code === 'heating.monthly-info') ?? assert.fail('kein Hinweis')
     assert.match(n.text, /fernablesbar, und mit Mieter A \(A\), Mieter B \(B\), Mieter C1 \(C\) und Mieter C2 \(C\) ist für Heizung und Warmwasser eine Pauschale oder Warmmiete vereinbart/)
     assert.match(n.text, /seit dem 01\.01\.2022 jeden Monat eine Verbrauchsinformation zu \(§ 6a Abs\. 1 und 2 HeizkostenV\)/)
-    assert.match(n.text, /BGH VIII ZR 212\/05.*Auslegung von Mietfuchs.*2019\/1660/s)
-    assert.match(n.text, /Nicht als mitgeteilt vermerkt: Januar bis Dezember 2025\./)
-    assert.match(n.text, /Einen Kürzungsbetrag nennt Mietfuchs hier nicht/)
-    assert.doesNotMatch(n.text, /[0-9] ?€|3 %/)
+    assert.match(n.text, /Nach Auslegung von Mietfuchs steht den Mietern auch dann.*2019\/1660.*BGH VIII ZR 212\/05/s)
+    assert.match(n.text, /Nicht als mitgeteilt vermerkt und unvollständig: Januar bis Dezember 2025\./)
+    // Kein Widerspruch zu heating.flat-rate, das eine Kürzung für den Fall ohne Abrechnung nennt.
+    assert.match(n.text, /Einen Betrag nennt Mietfuchs hier nicht, weil diese Heizkosten nicht abgerechnet werden\. Rechnen Sie sie ab.*um 3 % kürzen, wenn die Information fehlt/)
+    assert.doesNotMatch(n.text, /[0-9] ?€|Einzelfall/)
     // Was an einer Abrechnung hängt, bleibt aus.
     assert.ok(!codes(s).some((c) => c.startsWith('heating.info-')))
     assert.ok(!s.heating?.some((h) => h.info))
@@ -236,4 +237,61 @@ test('Nur Pauschalen: Eigennutzung und das Haus nach § 2 lösen nichts aus', ()
     meters: base.meters.filter((m) => m.unitId !== 'c'),
   }
   assert.equal(monthlyOf(zwei), undefined)
+})
+
+// ---------- #1291: gemischte Häuser, einige abgerechnet, andere pauschal ----------
+
+const pauschalNur = (s: Snapshot, ids: readonly string[]): Snapshot =>
+  ({ ...s, tenancies: s.tenancies.map((t) => (ids.includes(t.id) ? { ...t, heatingModel: 'flatRate' as const } : t)) })
+const einziger = (s: Snapshot) => {
+  const all = computeSettlement(s, { asOf: '2026-02-15' }).notices.filter((n) => n.code === 'heating.monthly-info')
+  assert.equal(all.length, 1, 'höchstens ein Hinweis je Anlage')
+  return all[0]?.text ?? ''
+}
+
+test('Gemischtes Haus (#1291): Abgerechnete mit Betrag, Mieter mit Pauschale getrennt und ohne Betrag', () => {
+  const text = einziger(pauschalNur(fern(beispiel({ row: ANGABEN })), ['B']))
+  assert.match(text, /um 3 % kürzen \(§ 12 Abs\. 1 Satz 3 HeizkostenV\), hier: Mieter A \(A\) [0-9.,]+ €/)
+  assert.doesNotMatch(text, /Mieter B \(B\) [0-9.,]+ €/)
+  assert.match(text, /Mit Mieter B \(B\) ist eine Pauschale oder Warmmiete vereinbart.*Auslegung von Mietfuchs.*2019\/1660.*Einen Betrag nennt Mietfuchs dafür nicht/s)
+  // Beim Messdienst (nur die Angabe an der Anlage) ebenso.
+  const dienst = einziger(pauschalNur(beispiel({ row: ANGABEN, plant: { devicesRemote: 'all' } }), ['B']))
+  assert.match(dienst, /um bis zu 3 % kürzen.*Mieter A \(A\) [0-9.,]+ €/s)
+  assert.match(dienst, /Mit Mieter B \(B\) ist eine Pauschale oder Warmmiete vereinbart/)
+  assert.doesNotMatch(dienst, /Mieter B \(B\) [0-9.,]+ €/)
+  // Ohne Pauschale steht der Satz nicht da.
+  assert.doesNotMatch(einziger(fern(beispiel({ row: ANGABEN }))), /Pauschale/)
+})
+
+test('Gemischtes Haus: Hat nur der Mieter mit Pauschale offene Monate, steht dort keine Kürzung', () => {
+  const s = voll(zeilen(), ANGABEN)
+  // Der Ablesewert von B am Ende des März fehlt; alles andere ist vollständig und mitgeteilt.
+  const luecke: Snapshot = { ...s, readings: s.readings.filter((r) => !(r.meterId === 'wz-b' && r.date === '2025-03-31')) }
+  assert.match(einziger(luecke), /um 3 % kürzen/)
+  const text = einziger(pauschalNur(luecke, ['B']))
+  assert.match(text, /mit Mieter B \(B\) ist für Heizung und Warmwasser eine Pauschale oder Warmmiete vereinbart/)
+  assert.match(text, /Unvollständig: März/)
+  assert.doesNotMatch(text, /3 %|[0-9] ?€|Mieter A/)
+  // Im Haus nach § 2 geht die Vereinbarung vor: gar kein Hinweis.
+  const zwei = selbstgenutzt(pauschalNur(luecke, ['B']), ['a'])
+  const nurB: Snapshot = { ...zwei, units: zwei.units.filter((u) => u.id !== 'c'), tenancies: zwei.tenancies.filter((t) => t.unitId !== 'c'), meters: zwei.meters.filter((m) => m.unitId !== 'c') }
+  assert.equal(monthlyOf(nurB), undefined)
+})
+
+test('Nur Pauschalen: Ein ausdrückliches Nein am Zähler geht „alle fernablesbar“ vor; bei „teilweise“ keine Namen, aber die Einzelfallprüfung', () => {
+  const nein = (s: Snapshot, unitId: string): Snapshot => ({ ...s, meters: s.meters.map((m) => (m.unitId === unitId ? { ...m, remoteReadable: false } : m)) })
+  const alle = pauschal(beispiel({ plant: { devicesRemote: 'all' } }))
+  const ohneB = einziger(nein(alle, 'b'))
+  assert.match(ohneB, /mit Mieter A \(A\), Mieter C1 \(C\) und Mieter C2 \(C\) ist/)
+  assert.doesNotMatch(ohneB, /Mieter B/)
+  assert.match(ohneB, /im Einzelfall zu prüfen.*\(BR-Drs\. 643\/21, S\. 18\)/)
+  assert.equal(monthlyOf(nein(nein(nein(alle, 'a'), 'b'), 'c')), undefined, 'überall Nein')
+  assert.doesNotMatch(einziger(alle), /Einzelfall/)
+  const teils = einziger(pauschal(beispiel({ plant: { devicesRemote: 'partial' } })))
+  assert.match(teils, /teilweise fernablesbar, und mit einem Teil der Mieter ist.*den Mietern, deren Wohnung fernablesbar ausgestattet ist,.*im Einzelfall zu prüfen/s)
+  assert.doesNotMatch(teils, /Mieter [ABC]/)
+  // Nur Wohnung A ist eingetragen: nur sie, mit der Einzelfallprüfung.
+  const nurA = einziger(pauschal(fern(beispiel(), ['wz-a', 'xw-a'])))
+  assert.match(nurA, /mit Mieter A \(A\) ist.*im Einzelfall zu prüfen/s)
+  assert.doesNotMatch(nurA, /Mieter B/)
 })

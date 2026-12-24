@@ -875,11 +875,16 @@ an `body`, gedruckt mit `body.print-monthly-info`).
   Mieter mit Pauschale oder Warmmiete, deren Wohnung fernablesbar ausgestattet ist, ohne Kürzungsbetrag.
   - Dafür: § 6a Abs. 1 HeizkostenV knüpft nur an „fernablesbare Ausstattungen“ und „Nutzer“ an, während Abs. 3 die
     Abrechnung voraussetzt; Art. 10a der Richtlinie (EU) 2018/2002 meint alle Endnutzer; Pauschale und Warmmiete
-    sind außerhalb des Hauses nach § 2 nicht anzuwenden (BGH VIII ZR 212/05, Rn. 13 bis 17).
-  - Dagegen: Die Empfehlung (EU) 2019/1660, Nr. 9.3, hält bei einer Warmmiete für möglich, dass Art. 10a nicht gilt
+    sind außerhalb des Hauses nach § 2 nicht anzuwenden (BGH VIII ZR 212/05, Rn. 9, 10, 13 und 14 der
+    amtlichen Fassung; zur Pflicht abzurechnen Rn. 19).
+  - Dagegen: § 1 Abs. 1 beschränkt die Verordnung auf die „Verteilung der Kosten“ auf die Nutzer, und die wird hier
+    gerade nicht vorgenommen. Die Empfehlung (EU) 2019/1660, Nr. 9.3, hält bei einer Warmmiete für möglich, dass Art. 10a nicht gilt
     (unverbindlich, im Abschnitt über Rechnungen). Eine Entscheidung zu § 6a ist nicht bekannt, die Begründung
     (BR-Drs. 643/21) erwähnt den Fall nicht. Deshalb steht im Hinweis „Auslegung“.
-  - Kein Betrag: § 12 Abs. 1 kürzt den Anteil „bei der Abrechnung der Kosten“.
+  - Kein Betrag: § 12 Abs. 1 kürzt den Anteil „bei der Abrechnung der Kosten“. In gemischten Häusern stehen sie deshalb
+    getrennt neben den Abgerechneten; fehlt die Information nur ihnen, nennt der Hinweis gar keine Kürzung.
+  - Ein ausdrückliches „nicht fernablesbar“ am Gerät geht der Angabe an der Anlage vor; bei „teilweise“ nennt der Hinweis
+    nur Mieter mit fernablesbarem Gerät beim Namen und dazu die Prüfung im Einzelfall (BR-Drs. 643/21, S. 18).
   - Kein Hinweis nach § 11 (nimmt die §§ 3 bis 7 aus), im Haus nach § 2 mit Pauschale (die Vereinbarung geht vor; dass
     sie auch § 6a verdrängt, ist nirgends ausdrücklich gesagt) und bei reiner Eigennutzung (der Eigentümer müsste sich
     selbst informieren; „Nutzer“ definiert die Verordnung nicht). „Mieter heizt selbst“ zählt nicht als Pauschale.

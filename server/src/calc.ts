@@ -11735,7 +11735,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // niemanden. Fundstellen und Gegenstimme: docs/heizung.md.
     const settled = settledOn(ids)
     const servedHere = servedUnitIds(group.flatMap((r) => plants.filter((p) => p.id === r.plantId)), snapshot.units)
-    const flatHere = settled || heatingAgreeable
+    const flatHere = heatingAgreeable
       ? []
       : partTenancies.filter((t) => allocationModel(t.heatingModel) !== 'settlement' && !outsideHeating(t.unit) && servedHere.has(t.unitId))
     if (!settled && flatHere.length === 0) continue
@@ -11902,38 +11902,65 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           ...(options.asOf !== undefined ? { asOf: options.asOf } : {}),
         }, lawLog)
       : null
-    const open = months ? openMonths(months) : []
-    if (!settled) {
-      // Nur Mieter, deren Wohnung ein fernablesbares Gerät hat oder für die es die Angabe an der Anlage sagt; bei der
-      // Information aus Mietfuchs nur, wem noch ein Monat fehlt.
-      const remoteUnits = new Set(devices.filter((m) => m.remoteReadable === true).map((m) => m.unitId))
-      const byPlant = groupPlants.some((p) => p.devicesRemote === 'all' || (scope !== 'heat' && p.devicesRemote === 'partial'))
-      const uninformed = flatHere.filter((t) => (byPlant || remoteUnits.has(t.unitId)) && (!months || open.some((o) => o.tenancyIds.includes(t.id))))
-      if (!monthly || monthly.coverage === 'none' || uninformed.length === 0) continue
+    // Mit Pauschale oder Warmmiete (#1291) zählt nur, wessen Wohnung ein fernablesbares Gerät hat, und nicht im Haus nach
+    // § 2. Ein Gerät ohne eigene Angabe gilt wie seine Anlage („Ja, alle“), ein ausdrückliches Nein geht vor (wie in
+    // monthlyInfo.ts). Bei „teilweise“ ist offen, welche Wohnung es betrifft; dann nennt der Hinweis keine Namen.
+    // Monate, die nur den übrigen fehlen, sind nicht offen.
+    const allRemote = groupPlants.some((p) => p.devicesRemote === 'all')
+    const partlyRemote = scope !== 'heat' && !allRemote && groupPlants.some((p) => p.devicesRemote === 'partial')
+    const unitDevices = devices.filter((m) => m.unitId != null)
+    const remoteOf = (unitId: string): 'yes' | 'maybe' | 'no' => {
+      const own = unitDevices.filter((m) => m.unitId === unitId)
+      if (own.some((m) => m.remoteReadable === true)) return 'yes'
+      if (own.length > 0 && own.every((m) => m.remoteReadable === false)) return 'no'
+      return allRemote ? 'yes' : partlyRemote ? 'maybe' : 'no'
+    }
+    const flatOwed = flatHere.filter((t) => remoteOf(t.unitId) !== 'no')
+    const flatExcluded = new Set(snapshot.tenancies.filter((t) => allocationModel(t.heatingModel) !== 'settlement' && !flatOwed.some((x) => x.id === t.id)).map((t) => t.id))
+    const open = months ? openMonths(months).filter((o) => o.tenancyIds.some((id) => !flatExcluded.has(id))) : []
+    const uninformed = flatOwed.filter((t) => !months || open.some((o) => o.tenancyIds.includes(t.id)))
+    // Ein Kürzungsrecht je Mieter, nicht je Monat (Prüfung M3); nur für die Mieter, die über die Anlage abgerechnet werden.
+    const affected = billed.filter((id) => !months || open.some((o) => o.tenancyIds.includes(id)))
+    const flatKnown = uninformed.filter((t) => remoteOf(t.unitId) === 'yes')
+    const flatNames = flatKnown.length > 0 ? andList(flatKnown.map((t) => `${t.tenantName} (${t.unit.name})`)) : 'einem Teil der Mieter'
+    const caseByCase = partlyRemote || unitDevices.some((m) => m.remoteReadable !== true && !(allRemote && m.remoteReadable !== false))
+      ? `${REASON}Sind im Haus nur einige Geräte fernablesbar, ist nach der Verordnungsbegründung im Einzelfall zu prüfen, ob die monatliche Information möglich und zumutbar ist (BR-Drs. 643/21, S. 18). `
+      : ''
+    // Fehlt die Information nur Mietern mit Pauschale oder Warmmiete, nennt der Hinweis keine Kürzung.
+    const flatOnly = affected.length === 0 && uninformed.length > 0
+    if (flatOnly && monthly && monthly.coverage !== 'none') {
       const ofThem = open.filter((o) => uninformed.some((t) => o.tenancyIds.includes(t.id)))
       const notSent = ofThem.filter((o) => o.notSent).map((o) => o.month)
       const incomplete = ofThem.filter((o) => o.gaps.length > 0).map((o) => o.month)
+      const sameMonths = notSent.length > 0 && notSent.join() === incomplete.join()
       warn('heating.monthly-info',
-        `${where}: Nach Ihren Angaben sind Zähler oder Heizkostenverteiler fernablesbar, und mit ${andList(uninformed.map((t) => `${t.tenantName} (${t.unit.name})`))} ist für Heizung und Warmwasser eine Pauschale oder Warmmiete vereinbart. ` +
-          `Auch dann steht den Mietern seit dem ${fmtDay(monthly.validFrom ?? '')} jeden Monat eine Verbrauchsinformation zu (§ 6a Abs. 1 und 2 HeizkostenV): der Verbrauch des Monats in Kilowattstunden, der Vergleich mit dem Vormonat und dem entsprechenden Monat des Vorjahres, soweit diese Daten erhoben worden sind, und der Vergleich mit einem Durchschnittsnutzer derselben Nutzerkategorie. ` +
-          `${REASON}Die Vorschrift knüpft an die fernablesbaren Geräte an und nicht an eine Abrechnung, und die Verordnung geht einer Pauschale oder Warmmiete vor (§ 2 HeizkostenV, BGH VIII ZR 212/05). ${FINDING}Dass die Information auch bei Pauschale oder Warmmiete geschuldet ist, ist eine Auslegung von Mietfuchs; eine Entscheidung dazu ist nicht bekannt, und die Europäische Kommission hält es bei einer Warmmiete für möglich, dass die Anforderungen nicht gelten (Empfehlung (EU) 2019/1660, Nr. 9.3). ` +
-          (notSent.length > 0 ? `${FINDING}Nicht als mitgeteilt vermerkt: ${monthRanges(notSent)}. ` : '') +
-          (incomplete.length > 0 ? `${FINDING}Unvollständig: ${monthRanges(incomplete)}. ` : '') +
-          `${FINDING}Einen Kürzungsbetrag nennt Mietfuchs hier nicht: Kürzen darf der Mieter seinen Anteil „bei der Abrechnung der Kosten“ (§ 12 Abs. 1 HeizkostenV), und abgerechnet werden diese Heizkosten nicht. ` +
+        `${where}: Nach Ihren Angaben sind Zähler oder Heizkostenverteiler ${partlyRemote ? 'teilweise ' : ''}fernablesbar, und mit ${flatNames} ist für Heizung und Warmwasser eine Pauschale oder Warmmiete vereinbart. ` +
+          `Nach Auslegung von Mietfuchs steht den Mietern${caseByCase ? ', deren Wohnung fernablesbar ausgestattet ist,' : ''} auch dann seit dem ${fmtDay(monthly.validFrom ?? '')} jeden Monat eine Verbrauchsinformation zu (§ 6a Abs. 1 und 2 HeizkostenV). ` +
+          'Eine Entscheidung dazu ist nicht bekannt, und die Europäische Kommission hält es bei einer Warmmiete für möglich, dass die Anforderungen nicht gelten (Empfehlung (EU) 2019/1660, Nr. 9.3). ' +
+          `${REASON}Die Vorschrift knüpft an die fernablesbaren Geräte an und nicht an eine Abrechnung, und die Verordnung geht einer Pauschale oder Warmmiete vor (§ 2 HeizkostenV, BGH VIII ZR 212/05). ` +
+          caseByCase +
+          (sameMonths
+            ? `${FINDING}Nicht als mitgeteilt vermerkt und unvollständig: ${monthRanges(notSent)}. `
+            : (notSent.length > 0 ? `${FINDING}Nicht als mitgeteilt vermerkt: ${monthRanges(notSent)}. ` : '') +
+              (incomplete.length > 0 ? `${FINDING}Unvollständig: ${monthRanges(incomplete)}. ` : '')) +
+          `${FINDING}Einen Betrag nennt Mietfuchs hier nicht, weil diese Heizkosten nicht abgerechnet werden. ` +
+          (settled ? '' : `Rechnen Sie sie ab, wie es die Verordnung verlangt, kann der Mieter seinen Anteil um ${cutNow()} % kürzen, wenn die Information fehlt (§ 12 Abs. 1 Satz 3 HeizkostenV). `) +
           (months
             ? 'Mietfuchs erstellt die Information aus den Zählerständen am Monatsende auf der Seite Heizkosten in der Karte „Monatliche Verbrauchsinformation“; zukommen lassen müssen Sie sie den Mietern selbst, als Brief oder E-Mail, und dort vermerken, wann. '
             : plant.method !== 'self' ? 'Mietfuchs erstellt diese Informationen nicht. ' : captureOf(plant, key) === 'serviceValues' ? 'Bei Werten des Ablesedienstes erstellt Mietfuchs diese Informationen nicht; meist liefert sie der Ablesedienst. ' : `${TODO}Tragen Sie bei den Zählern ein, welche fernablesbar sind; dann erstellt Mietfuchs die Information. `) +
           `${TODO}Bekommen Ihre Mieter sie anders, etwa vom Messdienst als Brief oder E-Mail oder in einem Portal mit einer Nachricht jeden Monat, dass sie dort steht, bestätigen Sie das auf der Seite Heizkosten in der Karte „Ausnahmen und Vereinbarungen“.`,
         subject)
-      continue
     }
-    if (monthly && monthly.coverage !== 'none' && months && open.length > 0) {
+    if (!settled) continue
+    // Neben den Abgerechneten stehen die Mieter mit Pauschale oder Warmmiete getrennt und ohne Betrag.
+    const flatBeside = uninformed.length > 0
+      ? `${FINDING}Mit ${flatNames} ist eine Pauschale oder Warmmiete vereinbart; dass die Information auch dort geschuldet ist, ist eine Auslegung von Mietfuchs, und die Europäische Kommission hält bei einer Warmmiete das Gegenteil für möglich (Empfehlung (EU) 2019/1660, Nr. 9.3). Einen Betrag nennt Mietfuchs dafür nicht, weil Sie dort nicht über die Heizkosten abrechnen. ${months ? '' : caseByCase}`
+      : ''
+    const whoIsBilled = uninformed.length > 0 ? ', dem Sie die Heizkosten abrechnen,' : ''
+    if (monthly && monthly.coverage !== 'none' && months && open.length > 0 && !flatOnly) {
       const cut = cutNow()
       const openSet = new Set(open.map((o) => o.month))
       const openUsers = months.filter((m) => openSet.has(m.month)).flatMap((m) => m.users)
-      // Ein Kürzungsrecht je Mieter, nicht je Monat (Prüfung M3); nur für die Mieter, die über die Anlage
-      // abgerechnet werden.
-      const affected = billed.filter((id) => open.some((o) => o.tenancyIds.includes(id)))
       // „um 3 %“ für den, dessen Wohnung ganz fernablesbar ausgestattet ist; die übrigen bei gemischter
       // Ausstattung mit Einzelfallprüfung (BR-Drs. 643/21, S. 18; Prüfung M8, S7).
       const remoteIds = affected.filter((id) => openUsers.filter((u) => u.tenancyId === id).every((u) => u.remote))
@@ -11956,7 +11983,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }
       const incomplete = [...byGaps.values()].map((g) => `${monthRanges(g.months)} (${g.gaps.join('; ')})`)
       const cutText = (remoteIds.length > 0 || otherIds.length === 0
-        ? `${FINDING}Fehlt die Information oder ist sie unvollständig, darf ${mixed ? 'ein Mieter, dessen Wohnung fernablesbar ausgestattet ist,' : 'jeder betroffene Mieter'} seinen Anteil${waterWord} um ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${amountsOf(remoteIds)}. `
+        ? `${FINDING}Fehlt die Information oder ist sie unvollständig, darf ${mixed ? 'ein Mieter, dessen Wohnung fernablesbar ausgestattet ist,' : `jeder betroffene Mieter${whoIsBilled}`} seinen Anteil${waterWord} um ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${amountsOf(remoteIds)}. `
         : '') +
         (otherIds.length > 0
           ? `${FINDING}Bei ${andList(otherIds.map(nameOf))} ist die Wohnung nicht oder nur zum Teil fernablesbar ausgestattet; auch dort ist eine Kürzung um ${cut} % möglich${amountsOf(otherIds)}. `
@@ -11979,6 +12006,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           (incomplete.length > 0 ? `${FINDING}Unvollständig: ${incomplete.join('; ')}. ` : '') +
           cutText + namedText + (unknownPart ? `${unknownPart.trim()} ` : '') +
           'Das ist dasselbe Kürzungsrecht wie bei fehlenden Angaben zur Heizkostenabrechnung und kommt nicht hinzu: Satz 3 erfasst alle Informationen nach § 6a, und es summieren sich nur Kürzungsrechte aus verschiedenen Sätzen des § 12 Abs. 1 (BR-Drs. 643/21, S. 24 f.). ' +
+          flatBeside +
           'Mietfuchs erstellt die Information aus den Zählerständen am Monatsende auf der Seite Heizkosten in der Karte „Monatliche Verbrauchsinformation“; zukommen lassen müssen Sie sie den Mietern selbst, als Brief oder E-Mail, und dort vermerken, wann. ' +
           `${TODO}Bekommen Ihre Mieter sie anders, etwa vom Messdienst als Brief oder E-Mail oder in einem Portal mit einer Nachricht jeden Monat, dass sie dort steht, bestätigen Sie das auf der Seite Heizkosten in der Karte „Ausnahmen und Vereinbarungen“. ` +
           `${FINDING}Ein Portal ohne diese Nachricht genügt nach der Begründung der Verordnung nicht: Mitgeteilt ist die Information erst, wenn sie den Mieter erreicht (BR-Drs. 643/21, S. 18 f.).`,
@@ -11995,8 +12023,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         : `${cutList('hier bis zu', a.list, heatingOnCombinedLine(rest))}.${named.length > 0 ? ` Für ${andList(named.map(nameOf))} stehen die Beträge beim Hinweis zu den Angaben zur Heizkostenabrechnung.` : ''}${unknownText(a.unknown)}`
       warn('heating.monthly-info',
         `${where}: Nach Ihren Angaben sind Zähler oder Heizkostenverteiler fernablesbar. Dann stehen den Mietern seit dem ${fmtDay(monthly.validFrom ?? '')} monatliche Verbrauchsinformationen zu: der Verbrauch des letzten Monats in Kilowattstunden, der Vergleich mit dem Vormonat und dem entsprechenden Monat des Vorjahres, soweit diese Daten erhoben worden sind, und der Vergleich mit einem Durchschnittsnutzer (§ 6a Abs. 1 und 2 HeizkostenV). ` +
-          `Fehlen sie, darf jeder Mieter seinen Anteil${waterWord} um bis zu ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${rest.length === 0 ? '.' : ''}${amounts} ` +
+          `Fehlen sie, darf jeder Mieter${whoIsBilled} seinen Anteil${waterWord} um bis zu ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${rest.length === 0 ? '.' : ''}${amounts} ` +
           'Das ist dasselbe Kürzungsrecht wie bei fehlenden Angaben zur Heizkostenabrechnung und kommt nicht hinzu: Satz 3 erfasst alle Informationen nach § 6a, und es summieren sich nur Kürzungsrechte aus verschiedenen Sätzen des § 12 Abs. 1 (BR-Drs. 643/21, S. 24 f.). ' +
+          flatBeside +
           (plant.method !== 'self' ? 'Mietfuchs erstellt diese Informationen nicht. ' : captureOf(plant, key) === 'serviceValues' ? 'Bei Werten des Ablesedienstes erstellt Mietfuchs diese Informationen nicht; meist liefert sie der Ablesedienst. ' : `${TODO}Tragen Sie bei den Zählern ein, welche fernablesbar sind; dann erstellt Mietfuchs die Information. `) +
           `${TODO}Bekommen Ihre Mieter sie anders, etwa vom Messdienst als Brief oder E-Mail oder in einem Portal mit einer Nachricht jeden Monat, dass sie dort steht, bestätigen Sie das auf der Seite Heizkosten in der Karte „Ausnahmen und Vereinbarungen“. ` +
           `${FINDING}Ein Portal ohne diese Nachricht genügt nach der Begründung der Verordnung nicht: Mitgeteilt ist die Information erst, wenn sie den Mieter erreicht (BR-Drs. 643/21, S. 18 f.).`,
