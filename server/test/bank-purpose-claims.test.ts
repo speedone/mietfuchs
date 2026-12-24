@@ -159,3 +159,11 @@ test('#1250 die Nummer trifft nie eine Miete', () => {
     }
   }
 })
+
+test('#1250 zwei Forderungen mit derselben Nummer: der Verwendungszweck nennt eine genau, die Nummer zieht die andere nicht dazu', () => {
+  const claims = [NUMBERED, { ...KEY, number: NR.toLowerCase() }]
+  const s = suggest(tx(20000, `Nr. ${NR}, Schaden: Wasserschaden Bad vom 20.11.2026, EG links`), ctx(claims))
+  assert.deepEqual(s?.target, on('d'))
+  // Steht nur die Nummer da, sind beide gemeint
+  assert.deepEqual(suggest(tx(20000, NR), ctx(claims))?.target, CHOOSE)
+})

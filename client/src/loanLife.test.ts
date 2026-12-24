@@ -5,7 +5,7 @@ import { expect, test } from 'vitest'
 import { loanEstimatesOf, loanFlowsOf, openPayoffsOf } from '../../server/src/loanFlow.ts'
 import { cashRows, noLines, type CashRow } from '../../shared/cashFlow.ts'
 import { estimateLoanBalance } from '../../shared/loanEstimate.ts'
-import { loanEnd, openFixedRateEnd, openPayoff } from '../../shared/loanLife.ts'
+import { loanEnd, openFixedRateEnd, openPayoff, openPayoffText } from '../../shared/loanLife.ts'
 import type { Loan, LoanRepayment, LoanYear } from '../../shared/types.ts'
 import { loanTable } from './loanEstimateView'
 import { askedAfterEnd, missingYearValues } from './loanStatements'
@@ -31,14 +31,14 @@ function report(l: Loan, year: number, estimates: boolean): CashRow {
   if (!row) throw new Error(`${year} fehlt`)
   return row
 }
-const CONFLICT = /nach dem „Ende des Darlehens“|deckt nur einen Teil|Laut Bank besteht später/
-// - zu Ende, F gilt als zu Ende, und der Bericht fragt nach, s geschätzt, T ebenso, und Bericht und Karte nennen die Teilablösung,
+const CONFLICT = /liegt nach der Ablösung|nach dem „Ende des Darlehens“|deckt nur einen Teil|Laut Bank besteht später/
+// - zu Ende, F gilt als zu Ende, und der Bericht fragt nach, s geschätzt, T ebenso, und Bericht und Karte nennen die Teilablösung oder das spätere Ende,
 // ? Jahreswerte fehlen, ! sie fehlen, und der Bericht nennt die Ursache
 function stateOf(l: Loan, year: number): string {
   const r = report(l, year, true)
   const said = r.notes.join(' ')
   if (missingYearValues(l, year).length === 0) return said.includes('gilt seitdem trotzdem als abgelöst') ? 'F' : '-'
-  if (r.after?.origin === 'estimate') return said.includes('deckt nur einen Teil') ? 'T' : 's'
+  if (r.after?.origin === 'estimate') return /deckt nur einen Teil|liegt nach der Ablösung/.test(said) ? 'T' : 's'
   return CONFLICT.test(said) ? '!' : '?'
 }
 // Kein Darlehen kostet etwas; eine Sondertilgung ist eingetragen und zählt in jedem Fall
@@ -73,8 +73,8 @@ function agree(l: Loan, what: string): void {
     if (asked && l.endsOn !== null && year > Number(l.endsOn.slice(0, 4))) expect(askedAfterEnd(l, year), at).not.toBeNull()
     // Eine offene Frage zur Ablösung steht in jedem Jahr im Bericht, mit und ohne Schätzung; wonach die Karte fragt, auch dort
     const open = openPayoff(l, year)
-    for (const r of [plain, guessed]) expect(r.notes.some((n) => n.includes('ganz abgelöst')), at).toBe(open !== null)
-    if (asked && open !== null) expect(askedAfterEnd(l, year), at).toMatch(/ganz abgelöst/)
+    for (const r of [plain, guessed]) expect(r.notes.filter((n) => /ganz abgelöst|liegt nach der Ablösung|noch eine Tilgung/.test(n)), at).toEqual(open === null ? [] : [`„Kauf“: ${openPayoffText(open)}`])
+    if (asked && open !== null) expect(askedAfterEnd(l, year), at).toBe(openPayoffText(open))
     // Offene Restschuld laut Bank in diesem Jahr oder danach (über eine Rate hinaus): nie voller Geldfluss
     if (l.years.some((y) => y.year >= year && (y.balanceCents ?? 0) > 1_000_000)) expect([asked, full(guessed)], at).toEqual([true, false])
   }
@@ -111,13 +111,13 @@ voll | eine Rate im | s?--- | ??!!! | s?sss | ?????
 voll | offen im | s?!!! | ??!!! | s?sss | ?????
 voll | null nach | ss--- | ??--- | ss--- | ??---
 voll | offen nach | s!?!! | ?!?!! | s!?ss | ?????
-teilweise | keine | sT--- | ??--- | sTTTT | ??FFF
+teilweise | keine | ss--- | ??--- | sTTTT | ??FFF
 teilweise | null vor | ?---- | ?---- | ?---- | ?----
-teilweise | offen vor | ?T--- | ??--- | ?TTTT | ??FFF
+teilweise | offen vor | ?s--- | ??--- | ?TTTT | ??FFF
 teilweise | null im | s?--- | ??--- | s?--- | ??---
 teilweise | eine Rate im | s?--- | ??!!! | s?sss | ?????
 teilweise | offen im | s?!!! | ??!!! | s?sss | ?????
-teilweise | null nach | sT--- | ??--- | sT?-- | ??---
+teilweise | null nach | ss--- | ??--- | sT?-- | ??---
 teilweise | offen nach | s!?!! | ?!?!! | ss?ss | ?????
 spät | keine | s!!!- | ?!!!- | ssss- | ????-
 spät | null vor | ?---- | ?---- | ?---- | ?----
@@ -193,6 +193,45 @@ test('Zahlung nach der Ablösung: gefragt wird auch bei einem passenden Betrag, 
     expect(YEARS.map((y) => openPayoff(l, y)?.kind ?? null)).toEqual([null, 'later', 'later', 'later', 'later'])
     expect(openPayoff({ ...l, endsOn: '2023-07-10' }, 2026)).toBeNull()
   }
+})
+
+test('Ende erst nach der Teilablösung eingetragen: kein Rat mehr, den Tag der Ablösung einzutragen; was fehlt, ist genannt', () => {
+  const partly = payoff('2023-09-01', 10_000_000)
+  for (const known of [true, false]) {
+    // Ohne Ende rät der Bericht dazu, ein späteres Ende ist die Antwort
+    expect(report(loanOf({ terms: terms(known), repayments: [partly] }), 2023, true).notes.join(' ')).toMatch(/tragen Sie diesen Tag/)
+    for (const endsOn of ['2023-12-15', '2025-12-15']) {
+      const l = loanOf({ endsOn, terms: terms(known), repayments: [partly] })
+      for (const y of YEARS) expect(report(l, y, true).notes.join(' '), `${endsOn}, ${y}`).not.toMatch(/tragen Sie diesen Tag/)
+      agree(l, `Ende ${endsOn}, Konditionen ${known}`)
+      expect(states(l)).toBe(endsOn === '2023-12-15' ? (known ? 'ss---' : '??---') : (known ? 'sTTT-' : '?!!!-'))
+    }
+    expect(report(loanOf({ endsOn: '2023-12-15', terms: terms(known), repayments: [partly] }), 2023, true).notes.join(' ')).toMatch(known ? /geschätzte Schlusszahlung/ : /Zinsen und Tilgung fehlen/)
+  }
+})
+
+test('Schätzung sagt abgelöst, danach noch Zahlungen und ein späteres Ende: kein Rat zum Tag, sondern die Angaben prüfen', () => {
+  const l = loanOf({ endsOn: '2026-06-30', terms: terms(true), repayments: [payoff('2023-05-15', 28_000_000), { ...payoff('2025-03-01', 500_000), kind: 'extra' }] })
+  agree(l, 'zu hoch')
+  expect(YEARS.map((y) => openPayoff(l, y)?.kind ?? null)).toEqual([null, 'tooHigh', 'tooHigh', 'tooHigh', 'tooHigh'])
+  expect(report(l, 2024, false).notes.join(' ')).toMatch(/Prüfen Sie den Betrag der Ablösung/)
+})
+
+test('Ohne Konditionen messen die Bankwerte die Ablösung: Der Hinweis nennt weder Schätzung noch Konditionen', () => {
+  const year = (y: number, balanceCents: number | null, principalCents: number | null): LoanYear => ({ year: y, interestCents: principalCents === null ? null : 200_000, principalCents, balanceCents })
+  const over = { endsOn: '2026-06-30', years: [year(2022, 28_000_000, null), year(2023, null, 500_000), year(2024, null, 500_000)], repayments: [payoff('2023-03-15', 27_500_000)] }
+  const l = loanOf(over)
+  expect(openPayoff(l, 2023)?.kind).toBe('tooHigh')
+  expect(report(l, 2023, false).notes.join(' ')).toMatch(/nach den eingetragenen Werten.*Prüfen Sie den Betrag der Ablösung\./)
+  expect(report(l, 2023, false).notes.join(' ')).not.toMatch(/Schätzung|Konditionen/)
+})
+
+test('Teilablösung, Restschuld null laut Bank vor dem eingetragenen Ende: Der Hinweis sagt nicht, das Darlehen zähle bis zum Ende', () => {
+  const l = loanOf({ endsOn: '2026-06-30', terms: terms(true), years: [balance(2025, 0)], repayments: [payoff('2023-05-15', 10_000_000)] })
+  agree(l, 'Null vor dem Ende')
+  const said = report(l, 2024, true).notes.join(' ')
+  expect(said).toMatch(/liegt nach der Ablösung/)
+  expect(said).not.toMatch(/bis dahin/)
 })
 
 test('Zufall: Bericht, Jahrestabelle, Karte und Erinnerung sind sich in jedem Jahr einig', () => {

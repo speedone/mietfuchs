@@ -8,7 +8,7 @@ import { depositKey, depositTableRows, depositTableSpec, HANDED_OVER_LABEL, hasH
 import { listCsv } from './listExport'
 import type { PrintList } from './printList'
 import { stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
-import { amount, NO_AMOUNT, printTable, reportTable, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
+import { amount, NO_AMOUNT, printTable, reportTable, tenantIn, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
 import { archivedLeftNote, archivedNotes } from './reportNotes'
 import { applyTable, compareLabel, EMPTY_TABLE_STATE } from './tableView'
 import { namesText } from './tenantResultsView'
@@ -48,7 +48,7 @@ export const DEPOSIT_DIMS = {
 const booked = (rows: readonly DepositTableRow[]): number | null => (rows.some((r) => r.derived) ? depositTotals(rows).balanceCents : null)
 const sumLine = (rows: readonly DepositTableRow[]): string => (booked(rows) === null ? 'Ohne Kautionsbuchung' : `Stand laut Buchungen ${amount(booked(rows))}`)
 const columnsFor = (withProperty: boolean, handedOver: boolean): ReportColumn<DepositTableRow>[] => [
-  { label: 'Mieter', lines: (r) => [r.tenantName, [r.unitName, r.period].filter((t) => t !== '').join(', '), withProperty ? r.partName : ''] },
+  { label: 'Mieter', lines: (r) => [r.tenantName, [r.unitName, r.period].filter((t) => t !== '').join(', '), withProperty ? r.partName : ''], tenants: (r, line) => tenantIn(0)({ ...r, propertyId: r.partId }, line) },
   { label: 'Vereinbart', num: true, wraps: true, lines: (r) => [amount(r.agreedCents), r.formLabel ?? ''] },
   { label: 'Eingegangen', num: true, lines: (r) => [amount(r.receivedCents)] },
   { label: 'Erträge', num: true, lines: (r) => [amount(r.interestCents)] },

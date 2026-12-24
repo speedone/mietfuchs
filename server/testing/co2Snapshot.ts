@@ -46,5 +46,5 @@ export function settleWithDelivery(year: number, delivery: Partial<FuelDelivery>
   return computeSettlement(snapshotFor(co2Source(year, delivery, overrides, plant), 'objekt-1', P))
 }
 
-// 10 t × 64,20 € × 1,19 = 763,98 €: plausibel gegen den eingetragenen Preis 2027.
-export const settleWithDelivery2027 = (overrides: LawOverride[]): ComputedSettlement => settleWithDelivery(2027, { co2CostCents: 76398 }, overrides)
+// 10 t × 64,20 € × 1,19 = 763,98 €: plausibel gegen den eingetragenen Preis 2028 (amtlich noch offen).
+export const settleWithDelivery2028 = (overrides: LawOverride[]): ComputedSettlement => settleWithDelivery(2028, { co2CostCents: 76398 }, overrides)

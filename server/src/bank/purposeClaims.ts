@@ -88,6 +88,8 @@ export function claimsInPurpose<C extends Labelled>(purpose: string, claims: rea
   const byNumber = letters.length > 0 ? [] : claims.filter((c) => {
     if (c.number === undefined || !isOwnClaimNumber(c.number)) return false
     const wanted = keyOf(c.number)
+    // Tragen zwei Forderungen dieselbe Nummer, gilt die, die der Zweck mit Art, Grund und Tag nennt.
+    if (!byLabel.includes(c) && byLabel.some((l) => l.number !== undefined && keyOf(l.number) === wanted)) return false
     let hit = false
     for (let from = key.indexOf(wanted); from >= 0; from = key.indexOf(wanted, from + 1)) {
       const to = from + wanted.length

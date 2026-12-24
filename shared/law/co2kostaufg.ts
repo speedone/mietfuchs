@@ -166,12 +166,21 @@ const yearVersion = <T extends number | null>(year: number, value: T, source: So
 const BEHG = 'Brennstoffemissionshandelsgesetz vom 12. Dezember 2019 (BGBl. I S. 2728; 2022 I S. 2098), das zuletzt durch Artikel 2 des Gesetzes vom 27. Februar 2025 (BGBl. 2025 I Nr. 70) geändert worden ist; § 10 Abs. 2'
 const behg = (cite: string): Source => ({ rank: 'law', cite, url: 'https://www.gesetze-im-internet.de/behg/__10.html', retrieved: '2026-10-05', checked: 'checked' })
 
+// Beide Preise für 2027, gelesen in der Meldung und auf der Themenseite der DEHSt
+const dehst2027 = (norm: string): Source => ({
+  rank: 'law',
+  cite: `${norm}; Veröffentlichung der DEHSt vom 11.12.2026`,
+  url: 'https://www.dehst.de/SharedDocs/news/DE/kostenaufteilungsgesetz.html',
+  retrieved: '2026-12-24',
+  checked: 'checked',
+})
+
 // Preis je Tonne CO₂ zum Zeitpunkt der Lieferung (§ 3 Abs. 3, § 4 Abs. 1): bis 2025 der Festpreis nach
 // § 10 Abs. 2 Satz 2 BEHG (2021: 25 €, 2022: 30 €, 2023: 30 €, 2024: 45 €, 2025: 55 €), 2026 der Mittelwert
 // des Preiskorridors nach § 10 Abs. 2 Satz 4 BEHG (55 bis 65 €, also 60 €; kein Festpreis, D-H4; die
 // DEHSt nennt 60 €), ab 2027 der Durchschnittspreis der Versteigerungen vom 01.07. bis 30.11. des
 // Vorjahres, den das UBA spätestens zehn Werktage vor Jahresbeginn veröffentlicht (§ 4 Abs. 1 Nr. 3,
-// Abs. 2). Bis dahin `null` und überschreibbar (4.5). 2022 steht dabei, obwohl CO₂-Kosten aus Rechnungen
+// Abs. 2; für 2027 am 11.12.2026: 65 €). Bis dahin `null` und überschreibbar (4.5). 2022 steht dabei, obwohl CO₂-Kosten aus Rechnungen
 // vor dem 01.01.2023 unberücksichtigt bleiben (§ 11 Abs. 2 Satz 2): Die Vorschrift knüpft an die Rechnung
 // an, und eine Lieferung von 2022 mit Rechnung von 2023 zählt mit dem Preis zum Zeitpunkt der Lieferung
 // (§ 3 Abs. 3). 2021 aus demselben Grund für eine sehr späte Rechnung und damit die Fassungen mit dem
@@ -189,7 +198,8 @@ export const co2Price: LawParam<number | null, 'deliveryYear'> = {
     yearVersion(2024, 45, behg('§ 4 Abs. 1 Nr. 1 CO2KostAufG; § 10 Abs. 2 Satz 2 Nr. 4 BEHG'), BEHG),
     yearVersion(2025, 55, behg('§ 4 Abs. 1 Nr. 1 CO2KostAufG; § 10 Abs. 2 Satz 2 Nr. 5 BEHG'), BEHG),
     yearVersion(2026, 60, checked('§ 4 Abs. 1 Nr. 2 CO2KostAufG; § 10 Abs. 2 Satz 4 BEHG (Mittelwert des Korridors 55 bis 65 €)', '__4.html'), ENACTED),
-    { validFrom: '2027-01-01', value: null, source: checked('§ 4 Abs. 1 Nr. 3, Abs. 2 CO2KostAufG (Veröffentlichung des UBA steht aus)', '__4.html'), enacted: ENACTED },
+    yearVersion(2027, 65, dehst2027('§ 4 Abs. 1 Nr. 3, Abs. 2 CO2KostAufG'), ENACTED),
+    { validFrom: '2028-01-01', value: null, source: checked('§ 4 Abs. 1 Nr. 3, Abs. 2 CO2KostAufG (Veröffentlichung des UBA steht aus)', '__4.html'), enacted: ENACTED },
   ],
   describe: (v) => (v === null ? 'noch nicht veröffentlicht' : `${euro2(v)} €/t`),
   overridable: { reason: 'Das Umweltbundesamt veröffentlicht den Preis spätestens zehn Werktage vor Beginn des Jahres (§ 4 Abs. 2 CO2KostAufG).', max: 1000, unit: '€/t' },
@@ -217,7 +227,8 @@ export const co2PriceEts: LawParam<number | null, 'eventDate'> = {
     yearVersion(2024, 83.68, DEHST, ENACTED),
     yearVersion(2025, 65.01, DEHST, ENACTED),
     yearVersion(2026, 73.86, DEHST, ENACTED),
-    { validFrom: '2027-01-01', value: null, source: DEHST, enacted: ENACTED },
+    yearVersion(2027, 80.63, dehst2027('§ 3 Abs. 4 Nr. 4 b, § 4 Abs. 3 CO2KostAufG'), ENACTED),
+    { validFrom: '2028-01-01', value: null, source: DEHST, enacted: ENACTED },
   ],
   describe: (v) => (v === null ? 'noch nicht veröffentlicht' : `${euro2(v)} €/t (Durchschnitt des Vorjahres der Rechnung)`),
   overridable: {

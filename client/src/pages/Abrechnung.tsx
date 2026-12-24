@@ -80,6 +80,7 @@ import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, le
 import Card from '../components/Card'
 import type { NavTarget } from '../nav'
 import MoreRow from '../components/MoreRow'
+import { TenantName } from '../tenancyFileContext'
 import { isArchived } from '../../../shared/archive.ts'
 import ControlView from '../components/ControlView'
 import Letter, { PrintPages, StatementHead } from '../components/Letter'
@@ -1379,7 +1380,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                   {rows.map((r) => (
                     <tr key={r.tenancyId}>
                       <td data-label="Mieter">
-                        {r.tenantName}
+                        <TenantName tenancyId={r.tenancyId} name={r.tenantName} />
                         {tenantDispatchLine(data.closed, r.tenancyId) && <div className="muted">{tenantDispatchLine(data.closed, r.tenancyId)}</div>}
                         {(checksByTenancy.get(r.tenancyId) ?? []).map((t) => <div key={t} className="muted">{`⚠︎ ${t}`}</div>)}
                       </td>

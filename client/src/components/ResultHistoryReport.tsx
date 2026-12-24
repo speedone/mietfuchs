@@ -15,6 +15,7 @@ import {
   EMPTY_SEVERAL_TEXT, EMPTY_TEXT, entryFacts, RESULT_COLUMNS, RESULT_HISTORY_NOTE, resultCells, resultHistoryPath, resultHistoryPrint, resultHistoryView, resultYears,
   type HistoryPart, type NoticeLine, type PeriodLine, type PropertySum, type ResultHistoryView, type TenantTable,
 } from '../resultHistoryView'
+import { TenantName, TenantText } from '../tenancyFileContext'
 import type { Tenancy, Unit } from '../types'
 import { unitFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
@@ -88,7 +89,7 @@ function TenantsTable({ name, table }: { name: string; table: TenantTable }) {
       <tbody>
         {table.lines.map((t) => (
           <tr key={t.key}>
-            <th scope="row">{t.name}<span className="cell-sub block">{t.unit}</span></th>
+            <th scope="row"><TenantName tenancyId={t.tenancyId} name={t.name} propertyId={t.propertyId} /><span className="cell-sub block">{t.unit}</span></th>
             {t.cells.map((cell, i) => (
               <td key={table.columns[i]?.key ?? i} className={`num wraps${cell.some((c) => c.above) ? ' result-history-above' : ''}`} data-label={table.columns[i]?.label ?? ''}>
                 {cell.map((c, k) => (
@@ -108,7 +109,7 @@ function TenantsTable({ name, table }: { name: string; table: TenantTable }) {
   )
 }
 
-const Notices = ({ list }: { list: readonly NoticeLine[] }) => <>{list.map((n) => <TextNotice key={n.key} level="hint" title={n.title} text={n.text} />)}</>
+const Notices = ({ list }: { list: readonly NoticeLine[] }) => <>{list.map((n) => <TextNotice key={n.key} level="hint" title={<TenantText text={n.title} tenants={[n.tenant]} />} text={n.text} />)}</>
 
 function Body({ view }: { view: ResultHistoryView }) {
   const { chart } = view

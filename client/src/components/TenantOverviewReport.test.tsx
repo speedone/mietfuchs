@@ -6,6 +6,7 @@ import { renderReport } from '../testing/reportPage'
 import type { ReportFilter } from '../reportFilter'
 import TenantResultsReport from './TenantOverviewReport'
 import { otherPeriods } from '../periodForm'
+import { TenancyFileHost, type FileTarget } from '../tenancyFileContext'
 import { announced, overview, part, settledRow } from '../testing/tenantOverview'
 import type { OverviewPart } from '../../../shared/tenantOverview.ts'
 import type { Property, Settings, Tenancy, Unit } from '../types'
@@ -194,4 +195,14 @@ test('S2: die Meldung zur Datei nennt Objekte ohne Abrechnung', async () => {
   await within(report).findByRole('table', { name: 'Summe je Objekt' })
   fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
   expect(await screen.findByText(/Ohne Abrechnung und deshalb nicht in der Datei: Ohne Namen\./)).toBeTruthy()
+})
+
+// Wie in den übrigen Berichten mit Akte (#1168): auch in der Zeile ohne Abrechnung, mit dem Objekt der Zeile
+test('der Name des Mieters öffnet seine Akte', async () => {
+  const opened: (FileTarget | null)[] = []
+  const WithFiles = (props: Parameters<typeof TenantResultsReport>[0]) => <TenancyFileHost target={null} onTarget={(t) => opened.push(t)} onJump={() => {}}><TenantResultsReport {...props} /></TenancyFileHost>
+  renderReport(WithFiles, { settings: SETTINGS, onClose: close })
+  fireEvent.click(await screen.findByRole('button', { name: 'Hans Beispiel, Akte öffnen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Pauschal Paula, Akte öffnen' }))
+  expect(opened).toEqual([{ tenancyId: 't2', propertyId: 'p1', name: 'Hans Beispiel' }, { tenancyId: 'p', propertyId: 'p1', name: 'Pauschal Paula' }])
 })

@@ -8,7 +8,6 @@ import { useSwitchPropertyYear } from '../period'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import { CREDITS_NOTE, CREDITS_TITLE, OPEN_ITEMS_NOTE, OPEN_ITEMS_TITLE, openItemsCsv, openItemsPrint, openItemsView, type OpenItemsPart } from '../openItemsView'
-import { TenantName } from '../tenancyFileContext'
 import { areaRanges, effectiveText, EMPTY_REPORT_FILTER, filterGroups } from '../reportFilter'
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
@@ -64,9 +63,6 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
   const edit = async (id: string) => { if (await switchPropertyYear(id, thisYear)) onNavigate('mietkonto:zahlungen') }
   const shown = useWhenFresh({ view, failed, several, none: chosen.length === 0, loaded: parts.length > 0, narrowed: !all.empty && effectiveText(filter, scope) !== '', id: parts[0]?.id ?? '' }, fresh)
   const v = shown.view
-  // Der Name in jeder Zeile öffnet die Akte (#1168)
-  const persons = new Map([...v.people, ...v.items, ...v.credits].map((r) => [r.key, r]))
-  const tenant = (key: string, text: string) => { const r = persons.get(key); return r ? <TenantName tenancyId={r.tenancyId} name={text} propertyId={r.propertyId} /> : text }
   return (
     <ReportFrame title={OPEN_ITEMS_TITLE} subtitle="Was Mieter heute schulden, mit Fälligkeit und Alter." onClose={onClose}>
       <ReportBar sel={sel} choices={{ [ITEMS_CHOICE.id]: withItems }} groups={groups} ranges={areaRanges(scope, facts.map((f) => f.areaM2), filter)} rows={all.items.length + all.credits.length} print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
@@ -92,10 +88,10 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
           <ReportSections count={v.blocks.length}>{v.blocks.map((b) => {
             const tables = (
               <>
-                {b.tenants && <ReportTable table={b.tenants} name={tenant} />}
-                {b.items && <ReportTable table={b.items} name={tenant} />}
+                {b.tenants && <ReportTable table={b.tenants} />}
+                {b.items && <ReportTable table={b.items} />}
                 {b.notes.map((n) => <p key={n} className="muted fine m-0">{n}</p>)}
-                {b.credits && <><p className="m-0"><strong>{CREDITS_TITLE}</strong></p><p className="muted fine m-0">{CREDITS_NOTE}</p><ReportTable table={b.credits} name={tenant} /></>}
+                {b.credits && <><p className="m-0"><strong>{CREDITS_TITLE}</strong></p><p className="muted fine m-0">{CREDITS_NOTE}</p><ReportTable table={b.credits} /></>}
               </>
             )
             return b.title === null ? <div key={b.key} className="stack">{tables}</div> : (

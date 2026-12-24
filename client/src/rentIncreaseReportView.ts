@@ -6,7 +6,7 @@ import { overallLabel } from './costsByUnitView'
 import { listCsv } from './listExport'
 import type { PrintList } from './printList'
 import { stateTest, unitTest, type GroupingId, type ReportFilter } from './reportFilter'
-import { amount, printTable, reportTable, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
+import { amount, printTable, reportTable, tenantIn, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
 import { capLines, earliestLines, hasResult, increaseLines, increaseState, INCREASE_LABELS, notResidentialText, overviewSpec, overviewViewRows, shownIncrease, whyText, type IncreaseState, type OverviewViewRow } from './rentIncreaseOverview'
 import { applyTable, EMPTY_TABLE_STATE } from './tableView'
 import { INCLUSIVE_NOTE, perM2Text } from './unitTable'
@@ -36,7 +36,7 @@ export const increaseRows = (p: Pick<IncreasePart, 'data' | 'name'>): OverviewVi
 
 const columnsFor = (withProperty: boolean): ReportColumn<OverviewViewRow>[] => [
   // Wer und wo in einer Spalte, je m² unter der Miete: Mit eigenen Spalten rollte die Tabelle bei 1280 px seitlich
-  { label: 'Wohnung und Mieter', lines: (r) => [[r.unitName, r.areaM2 > 0 ? fmtArea(r.areaM2).replace(/ /g, '\u00a0') : ''].filter((t) => t !== '').join(', '), r.tenantName, withProperty ? r.propertyName : ''] },
+  { label: 'Wohnung und Mieter', lines: (r) => [[r.unitName, r.areaM2 > 0 ? fmtArea(r.areaM2).replace(/ /g, '\u00a0') : ''].filter((t) => t !== '').join(', '), r.tenantName, withProperty ? r.propertyName : ''], tenants: tenantIn(1) },
   { label: 'Stand', lines: (r) => [r.statusLabel, ...(hasResult(r) ? r.statusNotes : whyText(r))] },
   { label: 'Kaltmiete', num: true, wraps: true, lines: (r) => [r.rentTodayCents !== null ? fmtEuro(r.rentTodayCents) : 'nicht erfasst', r.perM2Cents !== null ? `${perM2Text(r.perM2Cents)}\u00a0je\u00a0m²` : '', r.inclusive ? INCLUSIVE_NOTE : ''] },
   { label: 'Unverändert seit', lines: (r) => [r.currentSince ? fmtDate(r.currentSince) : ''] },

@@ -13,6 +13,7 @@ import { areaRanges, effectiveText, placeText, spanText } from '../reportFilter'
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
+import { TenantText } from '../tenancyFileContext'
 import { useReportParts, useWhenFresh } from '../useReportParts'
 import type { RentHistoryReport as Report } from '../../../shared/rentHistory.ts'
 import { rentHistoriesCsv } from '../../../shared/rentHistoryCsv.ts'
@@ -48,7 +49,7 @@ function UnitsTable({ name, table: t }: { name: string; table: RentTable }) {
               <td key={t.columns[i]?.key ?? i} className="num wraps" data-label={t.columns[i]?.label ?? ''}>
                 <span className="nowrap">{c.rent}</span>
                 {c.perM2 !== '' && <span className="cell-sub block nowrap">{c.perM2}</span>}
-                {c.tenant !== '' && <span className="cell-sub block">{c.tenant}</span>}
+                {c.tenant !== '' && <span className="cell-sub block"><TenantText text={c.tenant} tenants={c.ref ? [c.ref] : []} /></span>}
                 {c.note !== '' && <span className="cell-sub block">{c.note}</span>}
               </td>
             ))}

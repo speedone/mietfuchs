@@ -47,7 +47,7 @@ function CashTables({ cash, children }: { cash: CashView; children?: ReactNode }
       {cash.tables.map((t) => <ReportTable key={t.label} table={t} />)}
       {children}
       {cash.after.map((t) => <ReportTable key={t.label} table={t} />)}
-      {cash.notes.length > 0 && <ul className="m-0">{cash.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      {cash.notes.length > 0 && <ul className="wrap-anywhere">{cash.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
     </>
   )
 }
@@ -63,7 +63,7 @@ function Positions({ title, note, list, several, onOpen, onAssign, assignLabel =
       </div>
     )
   }
-  return <><p className="muted m-0">{note}</p><ReportTable table={positionTable(title, list, several)} action={open} /></>
+  return <><p className="muted">{note}</p><ReportTable table={positionTable(title, list, several)} action={open} /></>
 }
 
 export default function PropertyReturnReport({ onClose, onNavigate }: ReportViewProps) {
@@ -106,40 +106,40 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
           <p className="muted text-s m-0">{estimates ? 'Eingeschaltet: Zinsen und Tilgung ohne Wert der Bank rechnet Mietfuchs aus den Konditionen des Darlehens. Jede solche Zahl trägt das Wort „Schätzung“.' : 'Ausgeschaltet: Es zählen nur Werte der Bank, ohne sie steht ein Strich.'}</p>
         </div>
       )}
-      <p className="m-0"><Term id="grossRentalYield">Mietrendite vor Kosten</Term>{RETURN_FORMULA.replace('Mietrendite vor Kosten', '')}</p>
-      <p className="m-0"><Term id="netRentalYield">Mietrendite nach Kosten</Term>{NET_FORMULA.replace('Mietrendite nach Kosten', '')}</p>
+      <p><Term id="grossRentalYield">Mietrendite vor Kosten</Term>{RETURN_FORMULA.replace('Mietrendite vor Kosten', '')}</p>
+      <p><Term id="netRentalYield">Mietrendite nach Kosten</Term>{NET_FORMULA.replace('Mietrendite nach Kosten', '')}</p>
       <p className="muted fine">{RETURN_NOTE}</p>
       <LoadGate state={state} retry={retryFrom(retry)} what={`den Bericht „${RETURN_TITLE}“${progress ? ` (${progress})` : ''}`}>
         <div className="stack">
-          {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
+          {shown.none && <p className="empty">{NO_PROPERTY_TEXT}</p>}
           <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
-          {shown.loaded && !filled && <p className="empty m-0">{shown.range ? `Für ${spanText(shown.range)} gibt es zu dieser Auswahl keine Zahlen.` : RETURN_EMPTY}</p>}
+          {shown.loaded && !filled && <p className="empty">{shown.range ? `Für ${spanText(shown.range)} gibt es zu dieser Auswahl keine Zahlen.` : RETURN_EMPTY}</p>}
           {shown.loaded && !shown.several && <PurchaseButton missing={v.missing} name={null} onClick={() => void edit(shown.id, v.missing)} />}
           {filled && (
             <>
-              {shown.failed.length > 0 && <p className="m-0">{`Die Summe ist ${missingText(shown.failed)}.`}</p>}
-              {v.blocks.length > 0 && <h3 className="m-0">Summe der Objekte</h3>}
+              {shown.failed.length > 0 && <p>{`Die Summe ist ${missingText(shown.failed)}.`}</p>}
+              {v.blocks.length > 0 && <h3>Summe der Objekte</h3>}
               {v.rows.length > 0 && <ReportTable table={v.table} />}
               {v.open.length > 0 && <div className="row">{v.open.map((o) => <PurchaseButton key={o.id} missing={o.missing} name={o.name} shown onClick={() => void edit(o.id, o.missing)} />)}</div>}
-              {silent && <p className="muted m-0">{silent}</p>}
-              {v.gap && <p className="m-0">{v.gap}</p>}
+              {silent && <p className="muted">{silent}</p>}
+              {v.gap && <p>{v.gap}</p>}
               {v.cash.rows.length > 0 && (
                 <>
-                  <h3 className="m-0"><Term id="cashFlow">Geldfluss</Term>{CASH_TITLE.replace('Geldfluss', '')}</h3>
+                  <h3><Term id="cashFlow">Geldfluss</Term>{CASH_TITLE.replace('Geldfluss', '')}</h3>
                   <p className="muted fine">{CASH_NOTE}</p>
                   <CashTables cash={v.cash}>
-                    {v.cash.after.length > 0 && <><h3 className="m-0"><Term id="cashFlowAfterRates">Geldfluss nach Raten</Term>{AFTER_TITLE.replace('Geldfluss nach Raten', '')}</h3><p className="muted fine">{AFTER_NOTE}</p></>}
+                    {v.cash.after.length > 0 && <><h3><Term id="cashFlowAfterRates">Geldfluss nach Raten</Term>{AFTER_TITLE.replace('Geldfluss nach Raten', '')}</h3><p className="muted fine">{AFTER_NOTE}</p></>}
                   </CashTables>
-                  {v.cash.estimated && <p className="m-0">{ESTIMATE_NOTE}</p>}
-                  {v.cash.ends && <><h4 className="m-0">{LOAN_ENDS_TITLE}</h4><p className="muted m-0">{LOAN_ENDS_NOTE}</p><ReportTable table={v.cash.ends} /></>}
+                  {v.cash.estimated && <p>{ESTIMATE_NOTE}</p>}
+                  {v.cash.ends && <><h4>{LOAN_ENDS_TITLE}</h4><p className="muted">{LOAN_ENDS_NOTE}</p><ReportTable table={v.cash.ends} /></>}
                   {v.cash.missing.length > 0 && (
                     <div className="row no-print">
                       {v.cash.missing.map((m) => <button key={m.key} type="button" className="btn small secondary" onClick={() => void enterYear(m)}>{`Jahreswerte eintragen: ${m.label} ${m.year}`}</button>)}
                     </div>
                   )}
-                  {v.cash.decided.length > 0 && <><h4 className="m-0">{DECIDED_TITLE}</h4><Positions title={DECIDED_TITLE} note={DECIDED_NOTE} list={v.cash.decided} several={v.several} onOpen={(p) => void openItem(p)} onAssign={setAssigning} assignLabel="Zuordnung ändern" /></>}
-                  {v.cash.financing.length > 0 && <><h4 className="m-0">{FINANCING_TITLE}</h4><Positions title={FINANCING_TITLE} note={FINANCING_NOTE} list={v.cash.financing} several={v.several} onOpen={(p) => void openItem(p)} onAssign={setAssigning} assignLabel="Zuordnen" /></>}
-                  {v.cash.early.length > 0 && <><h4 className="m-0">{EARLY_TITLE}</h4><Positions title={EARLY_TITLE} note={EARLY_NOTE} list={v.cash.early} several={v.several} onOpen={(p) => void openItem(p)} /></>}
+                  {v.cash.decided.length > 0 && <><h4>{DECIDED_TITLE}</h4><Positions title={DECIDED_TITLE} note={DECIDED_NOTE} list={v.cash.decided} several={v.several} onOpen={(p) => void openItem(p)} onAssign={setAssigning} assignLabel="Zuordnung ändern" /></>}
+                  {v.cash.financing.length > 0 && <><h4>{FINANCING_TITLE}</h4><Positions title={FINANCING_TITLE} note={FINANCING_NOTE} list={v.cash.financing} several={v.several} onOpen={(p) => void openItem(p)} onAssign={setAssigning} assignLabel="Zuordnen" /></>}
+                  {v.cash.early.length > 0 && <><h4>{EARLY_TITLE}</h4><Positions title={EARLY_TITLE} note={EARLY_NOTE} list={v.cash.early} several={v.several} onOpen={(p) => void openItem(p)} /></>}
                   {v.cash.undated.length > 0 && (
                     <details className="no-print" open={undatedOpen} onToggle={(e) => setUndatedOpen(e.currentTarget.open)}>
                       <summary>{`${UNDATED_TITLE} (${v.cash.undated.length})`}</summary>
@@ -152,7 +152,7 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
                 <ReportSection key={b.id} name={b.name} sum={b.sum} count={v.blocks.length} className="stack">
                   <PurchaseButton missing={b.missing} name={b.name} onClick={() => void edit(b.id, b.missing)} />
                   {b.rows.length > 0 && <ReportTable table={b.table} />}
-                  {b.gap && <p className="m-0">{b.gap}</p>}
+                  {b.gap && <p>{b.gap}</p>}
                   {b.cash.rows.length > 0 && <CashTables cash={b.cash} />}
                 </ReportSection>
               ))}</ReportSections>

@@ -38,7 +38,7 @@ tr.report-note td { color: var(--muted); }
 .list-print { display: none; }
 @media print {
   body.print-list > #root, body.print-list dialog { display: none !important; }
-  body.print-list .list-print { display: block; font-size: 9.5pt; color: var(--text); }
+  body.print-list .list-print { display: block; font-size: 9.5pt; line-height: 1.35; color: var(--text); }
   .list-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
   .list-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
   .list-print .overview-head > div { display: flex; gap: var(--space-1); }
@@ -46,7 +46,7 @@ tr.report-note td { color: var(--muted); }
   .list-print .overview-head dt::after { content: ':'; }
   .list-print .overview-head dd { margin: 0; }
   .list-print table { width: 100%; border-collapse: collapse; font-size: inherit; }
-  .list-print th, .list-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; font-size: inherit; text-align: left; vertical-align: top; }
+  .list-print th, .list-print td { border: 1px solid var(--text); padding: 0.6mm 1.5mm; font-size: inherit; text-align: left; vertical-align: top; }
   .list-print th.num, .list-print td.num { text-align: right; }
   .list-print td.num { white-space: nowrap; }
   .list-print td.num.wraps { white-space: normal; }
@@ -55,14 +55,17 @@ tr.report-note td { color: var(--muted); }
   .list-print td.fill { height: 11mm; }
   .list-print th { background: none; color: var(--text); }
   .list-print tr { break-inside: avoid; page-break-inside: avoid; }
+  /* Über zwei Seiten stehen auf jeder mindestens zwei Zeilen, nie nur der Kopf mit einer */
+  .list-print tbody tr:first-child:not(:last-child) { break-after: avoid; page-break-after: avoid; }
+  .list-print tbody tr:last-child:not(:first-child) { break-before: avoid; page-break-before: avoid; }
   .list-print tbody.keep-together { break-inside: avoid; page-break-inside: avoid; }
   .list-print thead { display: table-header-group; }
   /* Teile, Gruppen und Summe (#1140); ab neun Spalten (`isDense`) kleiner */
   body.print-list .list-print.dense { font-size: 8pt; }
-  .list-print.dense :is(th, td) { padding: 0.8mm 1mm; }
+  .list-print.dense :is(th, td) { padding: 0.6mm 1mm; }
   .list-print h3 { font-size: 11pt; margin: var(--space-3) 0 var(--space-1); color: var(--text); break-after: avoid; }
   .list-print tbody tr.group-head > th { padding: 1mm 1.5mm; font-size: inherit; background: var(--hover); border: 1px solid var(--text); }
-  .list-print section + section { margin-top: var(--space-3); }
+  .list-print :is(section, .list-note) + section { margin-top: var(--space-3); }
   .list-print .own-page { break-before: page; page-break-before: always; }
   .list-print tr.list-title > th { border: none; padding: 0 0 1mm; font-size: 11pt; font-weight: var(--weight-strong); }
   .list-print tr.group-head { break-after: avoid; page-break-after: avoid; }

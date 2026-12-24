@@ -12,6 +12,7 @@ import { ROUTE_SENTENCES } from '../src/journalRoutes.ts'
 import type { JournalGroupView } from '../src/db/journal.ts'
 import type { RevertMode } from '../src/db/revert.ts'
 import { startServerIn, type Server } from '../testing/api.ts'
+import { openPriceClock } from '../testing/openPrice.ts'
 import { dumpStock, journalOf, newest, previewOf, revert, revertRaw } from '../testing/revert.ts'
 import { CLOSING_STEPS, refresh, rngOf, STEPS, UNCOVERED_MAX, UNCOVERED_ROUTES, type Ctx, type Step } from '../testing/revertFlows.ts'
 
@@ -147,7 +148,7 @@ const hitRoutes = new Set<string>()
 
 for (const [seed, withClosing] of SEEDS) {
   test(`Invariante Rücksprung, Startwert ${seed}${withClosing ? ', mit Abschluss' : ''}`, { timeout: 600_000 }, async () => {
-    const s = await startServerIn(tmp())
+    const s = await startServerIn(tmp(), openPriceClock())
     try {
       const marks = await run(s, seed, 40, withClosing)
       assert.ok(marks.length > 40, `nur ${marks.length} Einträge`)

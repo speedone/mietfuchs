@@ -105,10 +105,11 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🤝 **Aufrechnen und Raten:** ein Guthaben im Anschreiben gegen offene Grundmiete aufrechnen, gebucht mit dem Versand; eine Nachzahlung, einen Mietrückstand oder eine sonstige Forderung in Raten vereinbaren, mit Stand je Rate und Schreiben zum Ausdrucken, gestundete Raten zählen nicht als Rückstand
 - 💶 **Mietkonto:** Soll/Ist je Monat, Rückstand erst ab dem Fälligkeitstag je Mietverhältnis (nach Gesetz oder Vertrag, mit den Feiertagen des Bundeslands am Objekt), pünktliche Mieten mit „Monate als bezahlt erfassen“ in einem Schritt, auch rückwirkend, und mit „Rückgängig …“ ebenso zurück; Ein- und Auszug im Lauf eines Monats nach Kalendertagen; Auszug und Zahlungserinnerung je Mieter als Brief; bei Rückstand fragt das Abschließen, ob gezahlte oder vereinbarte Vorauszahlungen gelten
 - 📌 **Sonstige Forderungen im Mietkonto:** der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel oder ein Rückstand aus einem anderen Programm (dort eingezogene Mieten zeigt Mietfuchs auf Wunsch nicht als offen), mit Zahlungen, Kontoabgleich und Verrechnung mit der Kaution, Schreiben an den Mieter und der Verjährung nach § 548 BGB im Blick
+- 🖋️ **Briefe und eigene Texte:** freie Briefe an einen oder mehrere Mieter und an Dienstleister, mit deinem Briefkopf, Platzhaltern und eigenen Vorlagen, auf Wunsch in den Unterlagen abgelegt; auch Zahlungserinnerungen und das Schreiben zur Forderung formulierst du auf Wunsch selbst
 - 🏪 **Gewerbe mit Umsatzsteuer:** Laden, Praxis oder Büro mit Option abrechnen, netto mit Umsatzsteuer, als Rechnung mit Nummer und über 250 € als E-Rechnung; ein getrennt vermieteter Stellplatz auf Wunsch mit Umsatzsteuer; wer nur Wohnungen vermietet, merkt davon nichts
 - 🧾 **Steuer-Übersicht (Anlage V):** Einnahmen nach Zufluss (vereinnahmte Umsatzsteuer in eigener Zeile), Werbungskosten und Überschuss aufs Jahr; wohnst du selbst im Haus, ist jede Position in abziehbar und privat aufgeteilt
 - 🏦 **Darlehen und Geldfluss** (freiwillig): Zinsen, Tilgung und Restschuld aus dem Jahresauszug, auch über mehrere Häuser; der Bericht „Rendite und Geldfluss“ zeigt, was nach Kosten und Raten vor Einkommensteuer übrig bleibt
-- 📊 **Berichte auf einer Seite:** Kosten, offene Posten, Mieteinnahmen, Verbrauch, Zähler, Leerstand, Rendite und Verläufe über die Jahre, für ein oder alle Objekte, mit Filter, Druck und CSV; eine Auswahl als Ansicht speichern
+- 📊 **Berichte auf einer Seite:** Kosten, offene Posten, Mieteinnahmen, Verbrauch, Zähler, Leerstand, Rendite und Geldfluss sowie Verläufe über die Jahre, für ein oder alle Objekte, mit Filter, Druck und CSV; eine Auswahl als Ansicht speichern
 
 **Belege und Unterlagen**
 
@@ -126,6 +127,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - ✅ **Prüfpflichten mit Fundstelle:** was wann fällig ist, als Liste oder Jahresplan zum Drucken; Empfehlungen sind als solche gekennzeichnet
 - 📣 **Meldungen der Mieter:** Anliegen wie ein verstopfter Abfluss festhalten, offene im Blick, erledigt mit einer Arbeit oder „Heute erledigt“
 - 🪛 **Arbeiten und Schäden:** erledigte Prüfungen und Reparaturen mit Dokumenten und verknüpften Kosten, Schäden mit Ursache und Versicherung, Kosten je Wohnung
+- 📇 **Dienstleister:** Handwerker, Wartungsfirmen und Hausmeister für alle Objekte, mit Telefon, Notdienst und deiner Kundennummer; an Arbeit, Schaden und Meldung schlägt Mietfuchs sie vor
 - 📅 **Termine im Kalender:** als Datei oder als Abo für dein Kalenderprogramm
 - 🔢 **Umlage nach Anzahl der Geräte,** etwa für die Wartung der Rauchwarnmelder, zeitanteilig nach Ein- und Ausbau
 
@@ -133,7 +135,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 
 - 🔎 **Suche über alle Objekte** mit Strg+K (am Mac ⌘K): Mieter, Wohnungen, Kosten, Zahlungen, Belege und Dokumente, auch ohne Umlaute und nach Beträgen; Enter öffnet den Treffer an seiner Stelle
 - 💡 **Hinweise statt Rätselraten:** Mietfuchs sagt, was auffällt und was zu tun ist, mit aufklappbarer Begründung samt Rechtsgrundlage, wo es eine gibt; dazu ein Lexikon der Fachbegriffe
-- 🧭 **Anleitungen je Vermietungsart:** vom Haus mit Einliegerwohnung über die vermietete Eigentumswohnung und den Laden mit Umsatzsteuer bis zum Mieterwechsel mit Leerstand, zur Kaution, zur Ratenzahlung, zum Kontoauszug, zu den Meldungen der Mieter und zu den Rauchwarnmeldern
+- 🧭 **Anleitungen je Vermietungsart:** vom Haus mit Einliegerwohnung über die vermietete Eigentumswohnung und den Laden mit Umsatzsteuer bis zum Mieterwechsel mit Leerstand, zur Kaution, zur Ratenzahlung, zum Kontoauszug, zu den Meldungen der Mieter, zum Darlehen und zu den Rauchwarnmeldern
 - 🔒 **100 % lokal:** keine Cloud, kein Tracking, kein externer Dienst (außer der Update-Prüfung, wenn du sie erlaubst)
 - 🔑 **Passwort im Heimnetz:** Sobald andere Geräte Mietfuchs erreichen, fragt es nach einem Passwort; auf dem eigenen Rechner allein nicht
 - 🪟 **Eigenes Programm für Windows und macOS** mit eigenem Fenster, auf Wunsch verschlüsselt verbunden mit einem Mietfuchs auf NAS oder Raspberry Pi (direkt oder über Caddy); unter Linux, auf dem Raspberry Pi und in Docker im Browser

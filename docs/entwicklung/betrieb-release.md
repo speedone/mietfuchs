@@ -448,5 +448,5 @@ Hintergrund und Entscheidungen zu `scripts/`. Verbindliche Regeln stehen in `scr
   wenn er Server, Oberfläche, Programmfenster, Skripte, Paketierung oder die Datei selbst anfasst. **Eine leere
   Matrix erzeugt keinen Job und keinen Fehler**, deshalb bricht „Prüfumfang festlegen“ bei einer
   leeren Liste ab. „Ans Release anhängen“ wartet auf alles, auch auf den Browserlauf. Von Hand und nicht in der CI: der
-  [Praxislauf der Kopplung mit Caddy](#programmfenster-517) einmal vor dem Merge einer Änderung an Kopplung, Proxy oder
+  [Praxislauf der Kopplung mit Caddy](programmfenster.md#programmfenster-517) einmal vor dem Merge einer Änderung an Kopplung, Proxy oder
   compose.caddy.yml (braucht Docker).

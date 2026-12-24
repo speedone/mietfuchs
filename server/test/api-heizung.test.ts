@@ -16,6 +16,7 @@ import type {
 import { withoutCo2 } from '../testing/co2.ts'
 import { setHeatingSentAt } from '../src/db/heatingSettlements.ts'
 import { periodKey } from '../../shared/period.ts'
+import { openPriceClock, openPriceYear } from '../testing/openPrice.ts'
 import {
   type Server, errorFrom, inDatabase, jsonOf, removeDataDir, startServer, startServerIn, startServerRaw, until, waitForExit, wechsel, withProperties,
 } from '../testing/api.ts'
@@ -1138,19 +1139,19 @@ test('Pflichtangaben nach § 6a und Ausnahmen über die Routen (Heizung PR 14): 
 // ---------- Rechtswerte des Vermieters (Heizung PR 17) ----------
 
 test('Rechtswerte über die Routen: Liste, eintragen, ablehnen, entfernen (Heizung PR 17)', async () => {
-  const s = await startServer()
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), openPriceClock())
   try {
     const send = (url: string, init: RequestInit) => fetch(`${s.base}${url}`, { ...init, headers: { 'content-type': 'application/json' } })
     const liste = await s.api<LawOverrideSlot[]>('/api/law-overrides')
     assert.ok(liste.some((x) => x.paramId === 'co2.price' && x.status === 'open'))
-    const gesetzt = await send('/api/law-overrides/co2.price/2027', { method: 'PUT', body: JSON.stringify({ value: 64.2, source: 'UBA' }) })
+    const gesetzt = await send(`/api/law-overrides/co2.price/${openPriceYear}`, { method: 'PUT', body: JSON.stringify({ value: 64.2, source: 'UBA' }) })
     assert.equal(gesetzt.status, 200, await gesetzt.clone().text())
     assert.equal((await jsonOf<LawOverrideSlot>(gesetzt)).status, 'entered')
-    const falsch = await send('/api/law-overrides/co2.price/2026', { method: 'PUT', body: JSON.stringify({ value: 61, source: 'x' }) })
+    const falsch = await send(`/api/law-overrides/co2.price/${openPriceYear - 1}`, { method: 'PUT', body: JSON.stringify({ value: 61, source: 'x' }) })
     assert.equal(falsch.status, 400)
     assert.match(await errorFrom(falsch), /amtliche Wert/)
-    assert.ok((await s.api<LawOverrideSlot[]>('/api/law-overrides')).some((x) => x.paramId === 'co2.price' && x.year === 2027 && x.status === 'entered'))
-    const weg = await send('/api/law-overrides/co2.price/2027', { method: 'DELETE' })
+    assert.ok((await s.api<LawOverrideSlot[]>('/api/law-overrides')).some((x) => x.paramId === 'co2.price' && x.year === openPriceYear && x.status === 'entered'))
+    const weg = await send(`/api/law-overrides/co2.price/${openPriceYear}`, { method: 'DELETE' })
     assert.equal(weg.status, 200)
     assert.deepEqual(await jsonOf<unknown>(weg), { ok: true, removed: true })
   } finally {
