@@ -1216,8 +1216,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           <div className="segmented no-print" role="group" aria-label="Welche Abrechnung?">
             <button type="button" aria-pressed={target === null} onClick={() => void switchTarget(null)}>{`Betriebskosten ${label}`}</button>
             {choices.map((h) => (
-              <button type="button" key={`${h.plantId}|${h.period.key}`} aria-pressed={target?.period === h.period.key} onClick={() => void switchTarget({ plantId: h.plantId, period: h.period.key })}>
-                {`Heizkosten ${h.period.label} (eigene Abrechnung, Frist ${fmtDate(h.deadline)})`}
+              <button type="button" key={`${h.plantId}|${h.period.key}`} aria-pressed={target?.plantId === h.plantId && target.period === h.period.key} onClick={() => void switchTarget({ plantId: h.plantId, period: h.period.key })}>
+                {`Heizkosten ${h.period.label}${h.plantName && choices.some((c) => c.plantId !== h.plantId) ? `, ${h.plantName}` : ''} (eigene Abrechnung, Frist ${fmtDate(h.deadline)})`}
               </button>
             ))}
           </div>

@@ -54,7 +54,7 @@ import { consentMissing, consentStage } from '../../shared/rentConsent.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
 import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
-import { plantRules, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { dayAfter, dayBefore, shiftMonths, valueAt } from '../../shared/law/register.ts'
 import { ustgInvoiceDueMonths } from '../../shared/law/ustg.ts'
 import { objectionDeadline, periodContaining, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
@@ -66,6 +66,7 @@ import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { dispatchOf } from './settlementDispatch.ts'
+import { getsHeatingSettlement, livesIn, plantServes } from './settlementRecipients.ts'
 import { isOpen } from './rentIncreaseSave.ts'
 
 export const UPCOMING_HORIZON_DAYS = 90
@@ -174,7 +175,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       if (endsWithTransfer(p.from, input.archivedOn)) continue
       const heatingCost = hasHeatingCost(input.costItems, p)
       // Die Regel der Berechnung (`getsSettlement`) mit dem Anlass im Restfall „Mieter heizt selbst“ (#756)
-      const due = input.tenancies.filter((t) => mayGetSettlementIn(t, p, heatingCost) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
+      const due = input.tenancies.filter((t) => mayGetSettlementIn(t, p, heatingCost) && livesIn(t, p))
       if (due.length === 0) continue
       // E19 (#316): Rechnet der Zeitraum nur Einheiten ab, die als Gewerbe, Stellplatz oder Lager gewählt sind, gilt § 556
       // Abs. 3 BGB nicht; der Eintrag nennt dann die angemessene Frist der Rechtsprechung (upcomingView.ts).
@@ -219,7 +220,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
           if (issued.has(`${plant?.id ?? ''}|${p.key}|${t.id}`) || !vatInPeriod(t, p.from, p.to)) continue
           if (plant !== null) {
             const unit = input.units.find((u) => u.id === t.unitId)
-            if (unit === undefined || !servesUnit(plant, { id: unit.id, noConnection: unit.noConnection ?? [], parentUnitId: unit.parentUnitId ?? null })) continue
+            if (unit === undefined || !plantServes(plant, unit)) continue
           }
           const warning = compareText(addDays(today, INVOICE_WARNING_DAYS), due) >= 0
           const id = plant === null ? `vat.invoice-due:${p.key}:${t.id}` : `vat.invoice-due:heating:${plant.id}:${p.key}:${t.id}`
@@ -493,11 +494,11 @@ export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: 
   const first = input.tenancies.map((t) => t.start).sort(compareText)[0]
   if (first === undefined || compareText(first, today) >= 0) return []
   const lookback = shiftMonths(today, -SETTLEMENT_LOOKBACK_MONTHS)
-  return plants.flatMap((plant) => {
-    const served = new Set(input.units.filter((u) => servesUnit(plant, { id: u.id, noConnection: u.noConnection ?? [], parentUnitId: u.parentUnitId ?? null })).map((u) => u.id))
+  return plants.flatMap((plant, index) => {
+    const served = new Set(input.units.filter((u) => plantServes(plant, u)).map((u) => u.id))
     return periodsBetween(plantRules(plant, input.rules), first, today).flatMap((h) => {
       if ((compareText(h.to, today) >= 0 && !options.running) || !settledSeparately(plant, input.rules, h) || endsWithTransfer(h.from, input.archivedOn)) return []
-      const due = input.tenancies.filter((t) => served.has(t.unitId) && mayGetSettlementIn(t, h, true) && compareText(t.start, h.to) <= 0 && (t.end === null || compareText(t.end, h.from) >= 0))
+      const due = input.tenancies.filter((t) => served.has(t.unitId) && getsHeatingSettlement(t) && livesIn(t, h))
       if (due.length === 0) return []
       const closed = (input.closedHeating ?? []).find((c) => c.plantId === plant.id && c.period === h.key)
       const sent = closed === undefined ? null : dispatchOf(closed)
@@ -512,7 +513,7 @@ export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: 
         to: h.to,
         item: {
           kind: 'settlement' as const, id: `settlement:heating:${plant.id}:${h.key}`, date: deadline, period: periodContaining(input.rules, h.to).key,
-          label: plants.length > 1 && plant.name ? `${periodLabel(h)} (${plant.name})` : periodLabel(h), closed: closed !== undefined, heating: `${plant.id}|${h.key}`,
+          label: plants.length > 1 ? `${periodLabel(h)} (${plant.name.trim() || `Heizanlage ${index + 1}`})` : periodLabel(h), closed: closed !== undefined, heating: `${plant.id}|${h.key}`,
           ...(nonResidential ? { nonResidential: true as const } : {}), ...(sent?.partly ? { missing: sent.missing.map((t) => t.tenantName) } : {}),
         },
       }]

@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { withEnv, type Server } from '../testing/api.ts'
-import { house, json, ok, separatePlant } from '../testing/dispatchHouse.ts'
-import type { UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import { house, json, ok, post, separatePlant } from '../testing/dispatchHouse.ts'
+import type { Property, Tenancy, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 
 type SettlementItem = Extract<UpcomingDeadline, { kind: 'settlement' }>
 const itemsOf = async (s: Server) => (await s.api<UpcomingDeadlines>('/api/upcoming')).items.filter((i): i is SettlementItem => i.kind === 'settlement')
@@ -56,4 +56,66 @@ test('Kalenderdatei und Abo: ein Termin je Heizperiode, auch der laufenden; Miet
   const subscribed = await text(address.replace(/^(webcal|https?):\/\/[^/]+/, ''))
   assert.deepEqual(titles(subscribed), titles(plain))
   assert.doesNotMatch(subscribed, /Berger/)
+}))
+
+// ---------- Wer eine Abrechnung bekommt (Durchsicht #1233) ----------
+
+const DAY = { NKA_TEST_TODAY: '2027-03-15' }
+type Model = Partial<Pick<Tenancy, 'costModel' | 'heatingModel' | 'heatingPrepayments' | 'prepayments' | 'end'>> & { flatRates?: { from: string; monthlyCents: number }[] }
+const FLAT = [{ from: '2025-01', monthlyCents: 9000 }]
+const change = async (s: Server, id: string, over: Model) => {
+  const t = (await s.api<Tenancy[]>('/api/tenancies')).find((x) => x.id === id) ?? assert.fail('kein Mietverhältnis')
+  await ok(await json(s, 'PUT', `/api/tenancies/${id}`, { ...t, ...over }))
+}
+const namesIn = async (s: Server, path: string) => (await s.api<{ statements: { tenantName: string }[] }>(path)).statements.map((x) => x.tenantName).sort()
+const archiveTexts = async (s: Server, propertyId: string, day = '2027-03-15') =>
+  (await s.api<{ items: { kind: string; text: string }[] }>(`/api/properties/${propertyId}/archive-check?archivedOn=${day}&reason=verkauft`)).items.filter((i) => i.kind === 'settlement').map((i) => i.text)
+
+for (const heatingModel of ['inclusive', 'flatRate', 'selfSupply'] as const) {
+  test(`Heizmodell ${heatingModel}: Frist der Heizkostenabrechnung nur, wenn jemand sie bekommt`, () => withEnv(DAY, async (s) => {
+    const { a, b, propertyId } = await house(s)
+    const plant = await separatePlant(s)
+    for (const t of [a, b]) await change(s, t.id, { heatingModel, heatingPrepayments: [], flatRates: heatingModel === 'flatRate' ? FLAT : [] })
+    const names = await namesIn(s, `/api/heating-settlement/${plant.id}/2025-05`)
+    assert.deepEqual(names, heatingModel === 'selfSupply' ? ['Adler', 'Berger'] : [])
+    assert.equal((await heatingOf(s)).length, names.length > 0 ? 1 : 0)
+    assert.equal((await archiveTexts(s, propertyId)).filter((t) => t.startsWith('Heizkostenabrechnung')).length, names.length > 0 ? 1 : 0)
+  }))
+}
+
+test('Heizkostenabrechnung nur für das Gewerbe: Anhalt statt § 556 Abs. 3 BGB', () => withEnv(DAY, async (s) => {
+  const { a, og } = await house(s)
+  const plant = await separatePlant(s)
+  await change(s, a.id, { heatingModel: 'inclusive', heatingPrepayments: [] })
+  await ok(await json(s, 'PUT', `/api/units/${og.id}`, { ...og, kind: 'gewerbe' }))
+  assert.deepEqual(await namesIn(s, `/api/heating-settlement/${plant.id}/2025-05`), ['Berger'])
+  assert.deepEqual((await heatingOf(s)).map((i) => i.nonResidential), [true])
+}))
+
+test('Zwei Anlagen: je Anlage eine Frist mit ihrem Namen; ein zweites Objekt nennt keine davon', () => withEnv(DAY, async (s) => {
+  const { eg, og } = await house(s)
+  const north = await separatePlant(s, { name: 'Kessel Nord', buildingWith: 'own', units: [{ unitId: eg.id, heatedAreaM2: 50 }] })
+  const south = await separatePlant(s, { name: 'Kessel Süd', buildingWith: 'own', units: [{ unitId: og.id, heatedAreaM2: 50 }] })
+  assert.deepEqual((await heatingOf(s)).map((i) => [i.heating, i.label]).sort(), [[`${north.id}|2025-05`, '2025/2026 (Kessel Nord)'], [`${south.id}|2025-05`, '2025/2026 (Kessel Süd)']].sort())
+  const other = await post<Property>(s, '/api/properties', { name: 'Zweites Haus', kind: 'mehrfamilienhaus', address: '' })
+  assert.deepEqual((await s.api<UpcomingDeadlines>(`/api/upcoming?property=${other.id}`)).items.filter((i) => i.kind === 'settlement'), [])
+}))
+
+test('Getrennte Abrechnung beendet: die letzte getrennte Heizperiode behält ihre Frist, die nächste hat keine eigene', () => withEnv({ NKA_TEST_TODAY: '2027-06-15' }, async (s) => {
+  const { propertyId } = await house(s)
+  const plant = await separatePlant(s)
+  const url = `/api/heating-plants/${plant.id}/separate`
+  const preview = await post<{ token: string; month: string }>(s, `${url}/preview`, { separate: false, until: '2026-05' })
+  await ok(await json(s, 'PUT', url, { separate: false, until: '2026-05', answers: { merge: true, understood: true, token: preview.token } }))
+  assert.deepEqual((await heatingOf(s)).map((i) => i.label), ['2025/2026'])
+  assert.deepEqual((await archiveTexts(s, propertyId, '2027-06-15')).filter((t) => t.startsWith('Heizkostenabrechnung')), ['Heizkostenabrechnung 2025/2026 ist noch nicht versandt (Frist bis 30.04.2027).'])
+}))
+
+test('Archivieren mitten in der Heizperiode: nur die davor beendete Heizkostenabrechnung bleibt offen', () => withEnv({ NKA_TEST_TODAY: '2027-06-15' }, async (s) => {
+  const { propertyId } = await house(s)
+  await separatePlant(s)
+  const heating = async (day: string) => (await archiveTexts(s, propertyId, day)).filter((t) => t.startsWith('Heizkostenabrechnung')).map((t) => t.slice(21, 30))
+  assert.deepEqual(await heating('2026-04-29'), [])
+  assert.deepEqual(await heating('2026-10-15'), ['2025/2026'])
+  assert.deepEqual(await heating('2027-04-30'), ['2025/2026', '2026/2027'])
 }))

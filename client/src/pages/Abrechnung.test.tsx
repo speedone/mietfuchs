@@ -266,30 +266,33 @@ test('ein Ziel „Einwendung gegen die Heizkostenabrechnung“ wählt ihren Reit
 })
 
 // #1233: „Versand eintragen“ aus „Demnächst fällig“ bei einer getrennten Heizkostenabrechnung.
-test('ein Ziel „Versand der Heizkostenabrechnung“ wählt ihren Reiter und springt zu „Abrechnungen je Mieter“', async () => {
+test.each([['dispatch', 'Abrechnungen je Mieter'], ['sentAt', 'Als versendet markieren']] as const)('ein Ziel „Versand der Heizkostenabrechnung“ (%s) wählt ihren Reiter und springt zu „%s“', async (section, goal) => {
   const id = `${YEAR - 1}-05`
-  const h = { plantId: 'hp1', plantName: '', deadline: `${YEAR + 1}-04-30`, closed: null, period: { key: id, from: `${id}-01`, to: `${YEAR}-04-30`, short: false, label: `${YEAR - 1}/${YEAR}` } }
+  const h = { plantId: 'hp1', plantName: 'Kessel Nord', deadline: `${YEAR + 1}-04-30`, closed: null, period: { key: id, from: `${id}-01`, to: `${YEAR}-04-30`, short: false, label: `${YEAR - 1}/${YEAR}` } }
   const base = globalThis.fetch
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   const calls: string[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url
     calls.push(path)
-    if (path === '/api/heating-settlements') return json([h])
-    if (path === `/api/heating-settlement/hp1/${id}`) return json({ ...settlement, period: h.period, scope: { kind: 'heating', plantId: 'hp1', plantName: '' } })
+    // Zwei Anlagen mit derselben Heizperiode: Hervorgehoben ist nur die angesprungene.
+    if (path === '/api/heating-settlements') return json([{ ...h, plantId: 'hp2', plantName: 'Kessel Süd' }, h])
+    if (path === `/api/heating-settlement/hp1/${id}`) return json({ ...settlement, period: h.period, scope: { kind: 'heating', plantId: 'hp1', plantName: 'Kessel Nord' }, ...(section === 'sentAt' ? { closed: { closedAt: `${YEAR}-06-01`, sentAt: null } } : {}) })
     return base(url, init)
   })
   const done = vi.fn()
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <UIProvider><Abrechnung settings={null} units={[]} tenancies={TENANCIES} reload={async () => {}} focus={{ kind: 'heatingDispatch', id: `hp1|${id}`, section: 'dispatch' }} onFocusDone={done} /></UIProvider>
+        <UIProvider><Abrechnung settings={null} units={[]} tenancies={TENANCIES} reload={async () => {}} focus={{ kind: 'heatingDispatch', id: `hp1|${id}`, section }} onFocusDone={done} /></UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
   )
   await waitFor(() => expect(done).toHaveBeenCalled(), SLOW)
   expect(calls).toContain(`/api/heating-settlement/hp1/${id}`)
-  await waitFor(() => expect(document.activeElement?.textContent).toBe('Abrechnungen je Mieter'), SLOW)
+  await waitFor(() => expect(document.activeElement?.textContent).toBe(goal), SLOW)
+  const tabs = within(screen.getByRole('group', { name: 'Welche Abrechnung?' })).getAllByRole('button', { pressed: true })
+  expect(tabs.map((b) => b.textContent)).toEqual([expect.stringContaining('Kessel Nord')])
 })
 
 test('IBAN (#279): auf der Abrechnung in Vierergruppen, eine ungültige, wie sie gespeichert ist', async () => {
