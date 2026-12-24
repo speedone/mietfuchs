@@ -123,3 +123,35 @@ test('dem Erwerber übergeben: eigene Spalte in Tabelle, Fuß, Blatt und Datei, 
   // Mit weiteren Objekten steht das verkaufte nicht mehr in der Liste, der Satz nennt den Grund
   expect(view([HOUSE, sold]).notes.join(' ')).toContain('Archiviert, die Kaution ist dem Erwerber übergeben: Haus S (30.06.2026).')
 })
+
+// #1252: nach Bestand, Status und Kautionsart
+const MIXED = [
+  tenancy('a', '2020-01-01', null, { depositCents: 150000, depositForm: 'account' }), tenancy('b', '2018-01-01', '2024-06-30', { depositCents: 90000, depositForm: 'account' }),
+  tenancy('c', '2021-01-01', null, { depositCents: 60000, depositStatus: 'erhalten', depositForm: 'guarantee' }), tenancy('d', '2022-01-01', null, { depositCents: 50000 }),
+  tenancy('e', '2016-01-01', '2020-06-30', { depositCents: 40000, depositStatus: 'zurückgezahlt' }), tenancy('f', '2023-01-01', null),
+]
+const MIXED_ENTRIES = [entry('a', '2020-01-05', 'received', 150000), entry('b', '2018-01-05', 'received', 90000), entry('b', '2024-07-05', 'applied', 20000), entry('b', '2024-07-10', 'refunded', 70000)]
+const MIX = part('M', MIXED, MIXED_ENTRIES)
+const ids = (filters: string[]) => view([MIX], filters).rows.map((r) => r.tenancyId).sort()
+
+test('Filter „noch bestehend“: was bei Ihnen liegt, auch laut Stammdaten; der Rest ist genannt, Summen und Datei zählen nur das Gezeigte', () => {
+  const v = view([MIX], ['depositHeld:yes'])
+  expect(v.rows.map((r) => r.tenancyId).sort()).toEqual(['a', 'c'])
+  expect(ids(['depositHeld:no'])).toEqual(['b', 'd', 'e'])
+  expect(v.total).toContain('1.500,00 €')
+  expect(v.hidden).toBe('Nicht enthalten: 3 Kautionen (Stand laut Buchungen 0,00 €).')
+  expect(v.notes.join(' ')).toContain('Ohne eingetragene Kaution, laufend oder künftig: Mieter f (W f).')
+  expect(depositsCsv(v).trim().split('\r\n')).toHaveLength(3)
+  expect(depositsPrint(v, []).notes?.[0]).toBe(v.hidden)
+})
+
+test('Filter nach Status und Kautionsart: dieselben Wörter wie die Spalte, mehrere einer Gruppe zusammen, Gruppen miteinander', () => {
+  expect(ids(['depositStatus:received'])).toEqual(['a', 'c'])
+  expect(ids(['depositStatus:unpaid'])).toEqual(['d'])
+  // „abgerechnet“ und „zurückgezahlt“ sind zweierlei, wie in der Spalte
+  expect(ids(['depositStatus:accounted'])).toEqual(['b'])
+  expect(ids(['depositStatus:returned', 'depositStatus:accounted'])).toEqual(['b', 'e'])
+  expect(ids(['depositForm:account'])).toEqual(['a', 'b'])
+  expect(ids(['depositForm:none'])).toEqual(['d', 'e'])
+  expect(ids(['depositForm:account', 'depositHeld:yes'])).toEqual(['a'])
+})

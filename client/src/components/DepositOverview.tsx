@@ -8,7 +8,7 @@ import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { TenantName } from '../tenancyFileContext'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositOverview, depositScopeShown, depositTotalsText, hasOpenDeposit, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositOverview, depositScopeShown, depositTotals, depositTotalsText, hasOpenDeposit, isDepositHeld, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
@@ -23,7 +23,7 @@ import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
 import TableTools, { groupedRows, SortHeader } from './TableTools'
-import { depositKey, depositSum, depositTableRows, depositTableSpec, HANDED_OVER_LABEL, hasHandedOver, type DepositTableRow } from '../depositTable'
+import { depositKey, depositTableRows, depositTableSpec, HANDED_OVER_LABEL, hasHandedOver, type DepositTableRow } from '../depositTable'
 import { useTableView, type TableView } from '../useTableView'
 import { useSwitchTo } from '../period'
 import type { JumpTarget } from '../focus'
@@ -82,14 +82,11 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
   // Nur mit einer gebuchten Übergabe an den Erwerber (#1169)
   const handedOver = hasHandedOver(part.rows)
   const columns = handedOver ? 9 : 8
-  // Eingegrenzt nennt der Fuß die Summe dessen, was dasteht; der Satz darunter gilt weiter dem ganzen Objekt.
+  // Eingegrenzt gelten Fuß und Satz darunter nur für das, was dasteht (#1252).
   const own = view.rows.filter((r) => r.partId === part.id)
   const narrowed = view.result.narrowed
   const visible = own.filter((r) => view.isShown(depositKey(r)))
-  const foot = narrowed ? {
-    receivedCents: depositSum(visible, (r) => r.receivedCents), interestCents: depositSum(visible, (r) => r.interestCents),
-    outCents: depositSum(visible, (r) => r.outCents), handedOverCents: depositSum(visible, (r) => r.handedOverCents), balanceCents: depositSum(visible, (r) => r.balanceCents), agreedOpenCents: 0,
-  } : totals
+  const foot = narrowed ? { ...depositTotals(visible), agreedOpenCents: 0 } : totals
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   return (
     <>
@@ -182,8 +179,8 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
           </tr>
         </tfoot>
       </Table>
-      <p className="m-0">{depositTotalsText(totals)}</p>
-      {totals.unsettledCount > 0 && <p className="muted m-0">{DEPOSIT_DEADLINE_TEXT}</p>}
+      <p className="m-0">{narrowed && 'Nur die gezeigten: '}{depositTotalsText(foot, !narrowed || visible.some((r) => r.derived))}</p>
+      {foot.unsettledCount > 0 && <p className="muted m-0">{DEPOSIT_DEADLINE_TEXT}</p>}
       {depositFootnotes(visible).map((n) => <p key={n} className="muted m-0">{n}</p>)}
       <MissingDeposits part={part} onOpen={onOpen} />
     </>
@@ -260,7 +257,9 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
   // Eine Werkzeugzeile über alle gezeigten Objekte (#1139); das Blatt hat je Objekt einen Teil.
   const rows = useMemo(() => depositTableRows(parts), [parts])
   const spec = useMemo(() => depositTableSpec(parts), [parts])
-  const view = useTableView({ id: 'kautionen', rows, spec })
+  // „noch bestehend“ und die Kautionsart (#1252) auch bei wenigen, sobald es zweierlei gibt
+  const mixed = (rows.some(isDepositHeld) && !rows.every(isDepositHeld)) || new Set(rows.flatMap((r) => r.form ?? [])).size > 1
+  const view = useTableView({ id: 'kautionen', rows, spec, toolsFrom: mixed ? 2 : undefined })
   const hits = new Set(view.rows.filter((r) => view.isShown(depositKey(r))).map((r) => r.partId))
   const failed = parts.filter((p) => p.error !== null).map((p) => p.name)
   const missing = parts.reduce((n, p) => n + p.withoutDeposit.length, 0)

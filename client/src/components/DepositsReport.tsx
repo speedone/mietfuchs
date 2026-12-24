@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { api, fmtDate } from '../api'
 import { depositOverview } from '../depositOverview'
-import { DEPOSITS_NOTE, DEPOSITS_TITLE, depositsCsv, depositsPrint, depositState, depositsView, type DepositsPart } from '../depositsReportView'
+import { DEPOSIT_DIMS, DEPOSITS_NOTE, DEPOSITS_TITLE, depositsCsv, depositsPrint, depositsView, type DepositsPart } from '../depositsReportView'
 import { saveBlob } from '../download'
 import { useSwitchTo } from '../period'
 import { localToday } from '../periodForm'
@@ -46,7 +46,7 @@ export default function DepositsReport({ onClose, onNavigate }: ReportViewProps)
   const view = useMemo(() => depositsView(parts, applied, grouping, several), [parts, applied, grouping, several])
   const all = useMemo(() => depositsView(parts, EMPTY_REPORT_FILTER, 'none', several).rows, [parts, several])
   const facts = all.flatMap((r) => parts.find((p) => p.id === r.partId)?.units.get(r.tenancyId) ?? [])
-  const groups = filterGroups(scope, { deposit: all.map(depositState), usage: facts.map((f) => f.kind) }, filter)
+  const groups = filterGroups(scope, { depositHeld: all.map(DEPOSIT_DIMS.depositHeld), depositStatus: all.map(DEPOSIT_DIMS.depositStatus), depositForm: all.map(DEPOSIT_DIMS.depositForm), deposit: all.map(DEPOSIT_DIMS.deposit), usage: facts.map((f) => f.kind) }, filter)
   const csv = () => {
     saveBlob(new Blob([depositsCsv(view)], { type: 'text/csv;charset=utf-8' }), reportFilename('kautionen', today, sel, failed))
     toast(exportedText(DEPOSITS_TITLE, sel, failed))

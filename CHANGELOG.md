@@ -111,6 +111,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Anschrift nur, wenn sie für alle gleich ist; hat ein Objekt einen eigenen Vermieter ohne Anschrift, steht nur dessen Name da. Ohne den
   Haken bleibt alles wie bisher
   ([#1223](https://github.com/speedone/mietfuchs/issues/1223)).
+- Müllmeldung als Kurzfassung: Mit dem Haken „Nur Monate mit Änderung zeigen“ stehen je Eingang nur der erste und der letzte
+  Monat da und jeder, in dem sich an einer Einheit etwas geändert hat, dazwischen „unverändert bis …“. Das gilt auch für den
+  Druck und in einer gespeicherten Ansicht. Ohne den Haken bleibt alles wie bisher, und die CSV-Datei enthält immer alle Monate
+  ([#1251](https://github.com/speedone/mietfuchs/issues/1251)).
+- Kautionen filtern: Im Bericht „Kautionen“ und im gleichnamigen Reiter des Mietkontos blenden Sie mit „noch bestehend“ alle
+  aus, von denen nichts mehr oder noch nichts bei Ihnen liegt. Dazu gibt es Filter nach Status und Kautionsart, auch mehrere
+  zugleich. Drucken, CSV-Datei und Summen zählen nur, was gezeigt ist ([#1252](https://github.com/speedone/mietfuchs/issues/1252)).
+- Bericht „Mieteinnahmen“: Haben Sie den Stellplatz am Mietverhältnis als eigenen Posten eingetragen, steht unter dem
+  Vereinbarten „davon Stellplatz“ mit dem Betrag, auch im Druck und als letzte Spalte der CSV-Datei. Die Summen ändern sich nicht
+  ([#1253](https://github.com/speedone/mietfuchs/issues/1253)).
 
 ### Geändert
 

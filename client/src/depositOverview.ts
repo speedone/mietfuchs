@@ -6,12 +6,12 @@
 import { compareName } from '../../shared/compareName.ts'
 import { depositState, depositsAfterMoveOut, type DepositState } from '../../shared/deposit.ts'
 import { fmtDate, fmtEuro } from './api'
-import { DEPOSIT_HAND_OVER_CHECK_TEXT, DEPOSIT_HANDED_OVER_TEXT, DEPOSIT_OVER_TEXT, depositKindText, depositStatusLabel, HANDED_OVER_STATUS, formWithoutMoney, receivedOverAgreed, signedCents } from './depositForm'
+import { DEPOSIT_HAND_OVER_CHECK_TEXT, DEPOSIT_HANDED_OVER_TEXT, DEPOSIT_OVER_TEXT, depositKindText, depositStanding, depositStatusLabel, type DepositStanding, HANDED_OVER_STATUS, formWithoutMoney, receivedOverAgreed, signedCents } from './depositForm'
 import { DEPOSIT_ACQUIRER_ACTION, DEPOSIT_ACQUIRER_TEXT } from './upcomingView'
 import { depositMayPassToAcquirer, handOverProblem, isArchived, passesToAcquirer } from '../../shared/archive.ts'
 import { depositSettlement } from './depositSettlement'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS } from './types'
-import type { DepositEntry, Property, Tenancy, Unit } from './types'
+import type { DepositEntry, DepositForm, Property, Tenancy, Unit } from './types'
 
 // Was an einer Kaution zu tun ist: `settle` abrechnen (ausgezogen, laut den Buchungen liegt noch Geld), `settleOrHandOver`
 // dasselbe bei einem Mietende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (Satz und Regel wie im
@@ -75,9 +75,18 @@ export function depositAttention(t: Tenancy, own: readonly DepositEntry[], archi
 }
 export const ACQUIRER_TEXTS = { settleOrHandOver: DEPOSIT_ACQUIRER_TEXT, handOver: HAND_OVER_TEXT } as const
 
+// Ob eine Kaution noch besteht (#1252): Laut den Buchungen oder laut Stammdaten liegt etwas beim Vermieter, oder es ist noch etwas zu klären.
+// Eine vereinbarte, von der noch nichts einging, gehört nicht dazu.
+export const isDepositHeld = (r: Pick<DepositOverviewRow, 'balanceCents' | 'attention' | 'storedHeld'>): boolean => (r.balanceCents ?? 0) > 0 || r.attention !== null || r.storedHeld
+// Dieselben Gruppen im Filter des Reiters und des Berichts
+export const DEPOSIT_FILTER_GROUPS = { held: 'Bestand', status: 'Status', form: 'Kautionsart' } as const
+export const DEPOSIT_HELD_LABELS = { yes: 'noch bestehend', no: 'nichts hinterlegt' } as const
+export const DEPOSIT_FORMS: readonly { id: DepositForm | 'none'; label: string }[] = [
+  ...(['account', 'pledged', 'guarantee', 'other'] as const).map((id) => ({ id, label: DEPOSIT_FORM_LABELS[id] })), { id: 'none', label: 'ohne Angabe' },
+]
 // Ein archiviertes Objekt steht im Reiter und im Bericht nur, solange dort eine Kaution liegt oder etwas zu tun ist
 export const hasOpenDeposit = (rows: readonly Pick<DepositOverviewRow, 'balanceCents' | 'attention' | 'storedHeld'>[]): boolean =>
-  rows.some((r) => (r.balanceCents ?? 0) > 0 || r.attention !== null || r.storedHeld)
+  rows.some(isDepositHeld)
 
 export type DepositOverviewEntry = { id: string; date: string; label: string; cents: number; note: string }
 
@@ -89,9 +98,11 @@ export type DepositOverviewRow = {
   period: string
   agreedCents: number | null
   formLabel: string | null
+  form: DepositForm | null
   // false: keine Kautionsbuchung, es gilt der Stand aus den Stammdaten; die Beträge sind dann `null`.
   derived: boolean
   statusLabel: string
+  standing: DepositStanding
   receivedCents: number | null
   interestCents: number | null
   // Verrechnet und an den Mieter ausgezahlt zusammen
@@ -182,8 +193,10 @@ export function depositOverview(
       period: periodText(t, today),
       agreedCents,
       formLabel: t.depositForm ? DEPOSIT_FORM_LABELS[t.depositForm] : null,
+      form: t.depositForm ?? null,
       derived: state.derived,
       statusLabel: depositStatusLabel(state),
+      standing: depositStanding(state),
       receivedCents: state.derived ? state.receivedCents : null,
       interestCents: state.derived ? state.interestCents : null,
       outCents: state.derived ? state.appliedCents + state.refundedCents : null,
