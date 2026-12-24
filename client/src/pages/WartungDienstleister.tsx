@@ -57,7 +57,7 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
 }) {
   const [list, setList] = useState<ContractorList | null>(null)
   const [editing, setEditing] = useState<{ contractor: Contractor | null; name?: string } | null>(null)
-  const [taking, setTaking] = useState(false)
+  const [taking, setTaking] = useState<'names' | 'addresses' | null>(null)
   const [saved, setSaved] = useState<readonly string[]>([])
   const { state, retry, reload } = useLoad(useCallback(async (signal: AbortSignal) => {
     const next = asContractorList(await api<unknown>('/api/contractors', { signal }))
@@ -91,7 +91,7 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
             </EmptyState>
           )
           : (
-            <Card title="Dienstleister">
+            <Card title="Dienstleister" aside={contractors.some((c) => c.address === null) && <button type="button" className="btn small secondary" onClick={() => setTaking('addresses')}>Anschriften ergänzen …</button>}>
               <p className="muted">Für alle Objekte.</p>
               <TableTools view={view} noun={{ one: 'Dienstleister', many: 'Dienstleister', of: 'Dienstleistern', none: 'Kein Dienstleister' }} searchIn="Name, Gewerk, Telefon" list={{ title: 'Dienstleister' }} />
               <div hidden={view.noMatch}>
@@ -124,7 +124,7 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
             </Card>
           )}
         {list && list.suggestions.length + list.vendors.length > 0 && (
-          <Card title="Schon erfasst" aside={list.suggestions.length + list.vendors.length > 1 && <button type="button" className="btn small secondary" onClick={() => setTaking(true)}>Mehrere übernehmen …</button>}>
+          <Card title="Schon erfasst" aside={list.suggestions.length + list.vendors.length > 1 && <button type="button" className="btn small secondary" onClick={() => setTaking('names')}>Mehrere übernehmen …</button>}>
             <p className="muted">Diese Namen stehen an Arbeiten, Schäden oder Kosten. Übernehmen Sie, wen Sie öfter brauchen; der Rest darf so bleiben.</p>
             {list.suggestions.length > 0 && <Names names={list.suggestions} onTake={take} />}
             {list.vendors.length > 0 && (
@@ -137,7 +137,7 @@ export default function WartungDienstleister({ active, newContractor, jump, onJu
         )}
       </LoadGate>
       {taking && list && (
-        <ContractorTakeDrawer list={list} onSaved={() => { setTaking(false); void reload(); onChanged() }} onClose={() => setTaking(false)} onStale={() => void reload()} />
+        <ContractorTakeDrawer mode={taking} list={list} onSaved={() => { setTaking(null); void reload(); onChanged() }} onClose={() => setTaking(null)} onStale={() => void reload()} />
       )}
       {editing && (
         <ContractorDrawer key={editing.contractor?.id ?? `neu:${editing.name ?? ''}`} contractor={editing.contractor} {...(editing.name !== undefined ? { name: editing.name } : {})} all={contractors}

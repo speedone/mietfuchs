@@ -324,6 +324,9 @@ components/TenancyFileDrawer.tsx (Akte).
   `writeContractorBatch` lehnt sie ohne `despiteSimilar` ab und führt nie zusammen. Der übrige Name muss ganz gleich sein, sonst
   gälten Personen mit gleichem Nachnamen als eine.
 - **Ergänzt wird nur ein leeres Feld** (`fill` im Stapel, sonst 409), ein Stapel ist eine Transaktion und ein Schritt im Verlauf.
+- **Die Anschrift aus Rechnungen wird nicht gespeichert, nur vorgeschlagen** (#1277, `contractorInvoices.ts`): Der Beleg ist die
+  Quelle und liegt noch da, so gilt für alte und neue Rechnungen dasselbe, ohne neues Feld. XML liest der Server, das XML in
+  einem PDF der Browser (`useInvoiceAddresses`), höchstens die fünf jüngsten je Name.
 - **Der Rechnungssteller der Kosten zieht nicht mit** und wird nicht verknüpft: An ihm hängt die Prüfung auf doppelte Rechnungen.
 - **Für den ganzen Bestand**, nicht je Objekt: Derselbe Installateur kommt in jedes Haus.
 - `damages.contractor` hat keine Bedingung in der Datenbank, sonst müsste die Tabelle neu gebaut werden; die Länge prüft damages.ts.

@@ -1,0 +1,39 @@
+// Die Anschrift eines Dienstleisters aus seinen Rechnungen vorschlagen (#1277). **Ein Vorschlag, nie mehr**: Gespeichert wird
+// sie erst, wenn der Vermieter sie gesehen hat. Nennen mehrere Rechnungen verschiedene Anschriften, gilt die der jüngsten, und
+// die Oberfläche sagt es: Eine Firma zieht um, eine ältere Rechnung weiß davon nichts.
+import { germanDate } from './law/register.ts'
+
+// `date`: das Rechnungsdatum, 'JJJJ-MM-TT', `null` ohne Angabe
+export type FoundAddress = { address: string; date: string | null; file: string }
+// Zu jedem Namen aus „Schon erfasst“ und zu jedem Dienstleister ohne Anschrift: was die E-Rechnungen (XML) nennen, welche PDFs
+// mit E-Rechnung der Browser noch lesen kann (der Server öffnet keine PDFs) und die jüngste Rechnung, die eine KI lesen könnte.
+export type ContractorInvoices = {
+  key: string
+  name: string
+  contractorId: string | null
+  addresses: FoundAddress[]
+  pdfs: { file: string; date: string | null }[]
+  receipt: { file: string; date: string | null; mimeType: string } | null
+}
+// So viele der jüngsten E-Rechnungen je Name werden gelesen; ein Versorger schickt jeden Monat eine
+export const INVOICES_PER_NAME = 5
+
+const compareDate = (a: string | null, b: string | null): number => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? 1 : -1)
+export const newestFirst = <T extends { date: string | null }>(list: readonly T[]): T[] => [...list].sort((a, b) => compareDate(a.date, b.date))
+
+// Dieselbe Anschrift, anders geschrieben: „Hauptstr. 7“ und „Hauptstraße 7“, mit und ohne Komma
+export const addressKey = (address: string): string => address.normalize('NFC').toLowerCase()
+  .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+  .replace(/str(?:asse|\.|(?=\s*\d))/g, 'str').replace(/[^\p{L}\p{N}]/gu, '')
+
+export type AddressSuggestion = { address: string; date: string | null; file: string; other: { address: string; date: string | null } | null }
+export function suggestedAddress(found: readonly FoundAddress[]): AddressSuggestion | null {
+  const [first, ...older] = newestFirst(found)
+  if (!first) return null
+  const other = older.find((f) => addressKey(f.address) !== addressKey(first.address))
+  return { ...first, other: other ? { address: other.address, date: other.date } : null }
+}
+export function suggestionText(s: Pick<AddressSuggestion, 'date' | 'other'>): string {
+  const from = (date: string | null) => (date === null ? 'einer Rechnung ohne Datum' : `der Rechnung vom ${germanDate(date)}`)
+  return `Aus ${from(s.date)}.${s.other ? ` Die Rechnungen nennen verschiedene Anschriften, vorgeschlagen ist die jüngste; in ${from(s.other.date)} steht „${s.other.address}“.` : ''}`
+}

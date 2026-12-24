@@ -1,65 +1,106 @@
-// „Mehrere übernehmen …“ (#1277): die Namen aus Arbeiten, Schäden und Rechnungen auf einmal ins Verzeichnis. Gespeichert wird
-// erst mit „Speichern“, in einem Schritt. Logik in contractorTake.ts.
+// „Mehrere übernehmen …“ (#1277): die Namen aus Arbeiten, Schäden und Rechnungen auf einmal ins Verzeichnis, mit der Anschrift
+// aus ihren E-Rechnungen. Dasselbe Fenster ergänzt fehlende Anschriften im Verzeichnis. Gespeichert wird erst mit „Speichern“, in einem Schritt,
+// und nur, was angekreuzt ist. Logik in contractorTake.ts.
 import { useMemo, useState } from 'react'
 import type { ContractorBatchResult } from '../../../shared/contractors.ts'
+import { suggestionText } from '../../../shared/contractorAddress.ts'
 import type { ContractorList } from '../../../shared/types.ts'
 import { api, ApiError, errorText } from '../api'
-import { chosenText, doubtNote, doubtText, isDoubtful, SOURCE_TEXT, takeBody, takeRows, takeState, toggleAll, UNDO_TEXT } from '../contractorTake'
+import { addressesOf, addressIn, addressRows, chosenText, doubtNote, doubtText, fillTargets, isDoubtful, plainKeys, SOURCE_TEXT, takeBody, takeRows, takeState, toggleAll, UNDO_TEXT } from '../contractorTake'
+import { useInvoiceAddresses } from '../useInvoiceAddresses'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
 import { SelectAllRow } from './InboxBulk'
+import { NoticeBox } from './Notice'
 import Table from './Table'
 
-export default function ContractorTakeDrawer({ list, onSaved, onClose, onStale }: {
+export default function ContractorTakeDrawer({ mode, list, onSaved, onClose, onStale }: {
+  // `names`: „Mehrere übernehmen …“; `addresses`: „Anschriften ergänzen …“ bei denen, die schon im Verzeichnis stehen
+  mode: 'names' | 'addresses'
   list: ContractorList
   onSaved: () => void
   onClose: () => void
   // Der Bestand ist inzwischen ein anderer: neu laden, das Fenster bleibt offen
   onStale: () => void
 }) {
-  const rows = useMemo(() => takeRows(list), [list])
+  const { state, retry, reload, invoices, fromPdf, pending } = useInvoiceAddresses()
+  const rows = useMemo(() => (mode === 'names' ? takeRows(list) : addressRows(list, invoices)), [mode, list, invoices])
+  const found = useMemo(() => addressesOf(invoices, fromPdf), [invoices, fromPdf])
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const [targets, setTargets] = useState<Record<string, string>>({})
   // Nach dem Nachladen zählt nur, was es noch gibt
   const chosen = useMemo(() => new Set(rows.filter((r) => picked.has(r.key)).map((r) => r.key)), [rows, picked])
+  const address = (key: string) => addressIn(key, typed, found)
+  const plain = plainKeys(rows, address)
   const errors = useFormError<string>()
   const saving = useSaving()
   const toast = useToast()
   const toggle = (key: string) => setPicked((now) => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next })
+  // Solange gelesen wird, kann sich ein Vorschlag noch ändern; gespeichert wird nur, was zu sehen war
+  const reading = state.phase === 'loading' || pending > 0
+  const blocked = saving.busy || reading
 
   async function submit() {
-    if (chosen.size === 0) { errors.show('Bitte kreuzen Sie mindestens einen Namen an.'); return }
+    if (reading) return
+    const result = takeBody(rows, chosen, address, targets)
+    if ('problems' in result) { errors.show(result.problems.join(' ')); return }
     try {
-      const done = await api<ContractorBatchResult>('/api/contractors/batch', { method: 'POST', body: JSON.stringify(takeBody(rows, chosen)) })
+      const done = await api<ContractorBatchResult>('/api/contractors/batch', { method: 'POST', body: JSON.stringify(result.body) })
       toast(`${done.sentence} ${UNDO_TEXT}`)
       onSaved()
     } catch (e) {
       errors.show(errorText(e))
-      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) onStale()
+      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) { onStale(); void reload().catch(() => undefined) }
     }
   }
 
   return (
-    <Drawer open title="Mehrere übernehmen" width={720} onClose={onClose} value={[...chosen].sort()} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
-      actions={<button type="button" className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>Speichern</button>}>
-      <p>Kreuzen Sie an, wen Sie ins Verzeichnis übernehmen möchten. Telefon und weitere Angaben ergänzen Sie danach am Dienstleister.</p>
-      <SelectAllRow count={rows.filter((r) => !isDoubtful(r)).length} state={takeState(rows, chosen)} onToggle={() => setPicked(toggleAll(rows, chosen))} note={doubtNote(rows)} selected={chosen.size} countText={chosenText} disabled={saving.busy} />
-      <Table className="stacked" aria-label="Namen zum Übernehmen">
-        <thead><tr><th>Name</th><th>Steht an</th></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <td data-label="Name">
-                <label className="row center"><input type="checkbox" checked={chosen.has(r.key)} onChange={() => toggle(r.key)} /> {r.name}</label>
-                {isDoubtful(r) && <p className="m-0"><span className="badge amber">möglicher Doppeleintrag</span> <span className="muted">{doubtText(r)}</span></p>}
-              </td>
-              <td data-label="Steht an">{SOURCE_TEXT[r.source]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
-      <p className="muted" role="status">{chosenText(chosen.size)}.</p>
+    <Drawer open title={mode === 'names' ? 'Mehrere übernehmen' : 'Anschriften ergänzen'} width={860} onClose={onClose} value={{ chosen: [...chosen].sort(), typed, targets }} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
+      actions={<button type="button" className="btn" disabled={blocked} aria-describedby={reading ? 'contractor-take-why' : undefined} onClick={() => void saving.run(submit)}>Speichern</button>}>
+      <p>
+        {mode === 'names' ? 'Kreuzen Sie an, wen Sie ins Verzeichnis übernehmen möchten.' : 'Diese Dienstleister haben noch keine Anschrift. Kreuzen Sie an, bei wem Sie eine ergänzen möchten.'}{' '}
+        Mietfuchs schlägt Anschriften aus E-Rechnungen vor; bitte prüfen Sie sie. Was im Verzeichnis schon eingetragen ist, bleibt, wie es ist.
+      </p>
+      {reading && <p id="contractor-take-why" className="muted" role="status">{`Mietfuchs sucht Anschriften in E-Rechnungen${pending > 0 ? `, noch ${pending.toLocaleString('de-DE')}` : ''} …`}</p>}
+      {state.phase === 'failed' && <NoticeBox level="warning" title="Anschriften nicht geladen" action={state.message} fix={{ label: 'Erneut versuchen', onClick: retry }} />}
+      {rows.length === 0 && state.phase === 'ready' && <p>Zu keinem dieser Dienstleister gibt es eine Rechnung in Mietfuchs. Tragen Sie die Anschrift mit „Bearbeiten“ ein.</p>}
+      {rows.length > 0 && (
+        <div className="stack">
+          <SelectAllRow count={plain.length} state={takeState(plain, chosen)} onToggle={() => setPicked(toggleAll(plain, chosen))} note={doubtNote(rows)} selected={chosen.size} countText={chosenText} disabled={saving.busy} />
+          <Table className="stacked" aria-label={mode === 'names' ? 'Namen zum Übernehmen' : 'Dienstleister ohne Anschrift'}>
+            <thead><tr><th>Name</th><th>Steht an</th><th>Anschrift</th></tr></thead>
+            <tbody>
+              {rows.map((r) => {
+                const suggestion = found.get(r.key)
+                const options = address(r.key).trim() === '' ? [] : fillTargets(r)
+                return (
+                  <tr key={r.key}>
+                    <td data-label="Name">
+                      <label className="row center"><input type="checkbox" checked={chosen.has(r.key)} onChange={() => toggle(r.key)} /> {r.name}</label>
+                      {isDoubtful(r) && <p className="m-0"><span className="badge amber">möglicher Doppeleintrag</span> <span className="muted">{doubtText(r)}</span></p>}
+                      {options.length > 0 && (
+                        <select aria-label={`Was mit „${r.name}“ geschehen soll`} value={options.some((c) => c.id === targets[r.key]) ? targets[r.key] : ''} onChange={(e) => setTargets((now) => ({ ...now, [r.key]: e.target.value }))}>
+                          <option value="">Zusätzlich anlegen</option>
+                          {options.map((c) => <option key={c.id} value={c.id}>{`Nur die Anschrift bei „${c.name}“ ergänzen`}</option>)}
+                        </select>
+                      )}
+                    </td>
+                    <td data-label="Steht an">{SOURCE_TEXT[r.source]}</td>
+                    <td data-label="Anschrift">
+                      <input aria-label={`Anschrift von ${r.name}`} value={address(r.key)} placeholder="Straße 1, 12345 Ort" onChange={(e) => setTyped((now) => ({ ...now, [r.key]: e.target.value }))} />
+                      {suggestion && typed[r.key] === undefined && <p className="muted m-0">{suggestionText(suggestion)}</p>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </Table>
+          <p className="muted" role="status">{chosenText(chosen.size)}.</p>
+        </div>
+      )}
     </Drawer>
   )
 }

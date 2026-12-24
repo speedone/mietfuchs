@@ -11,6 +11,7 @@ import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
+import InvoiceAddressHint from './InvoiceAddressHint'
 
 export default function ContractorDrawer({ contractor, name, all, onSaved, onClose, onStale }: {
   contractor: Contractor | null
@@ -32,6 +33,8 @@ export default function ContractorDrawer({ contractor, name, all, onSaved, onClo
   const confirm = useConfirm()
   const path = contractor ? `/api/contractors/${encodeURIComponent(contractor.id)}` : '/api/contractors'
   const renamed = contractor !== null && contractorKey(form.name) !== contractorKey(contractor.name)
+  // Nur wer schon irgendwo steht, kann eine Rechnung haben
+  const knownName = contractor?.name ?? name
   const set = (id: ContractorField) => (e: { target: { value: string } }) => setForm({ ...form, [id]: e.target.value })
 
   async function submit() {
@@ -78,6 +81,7 @@ export default function ContractorDrawer({ contractor, name, all, onSaved, onClo
         </div>
         <Field label="E-Mail" {...errors.field('email')}><input type="text" inputMode="email" value={form.email} onChange={set('email')} /></Field>
         <Field label="Anschrift" {...errors.field('address')}><input value={form.address} placeholder="Straße 1, 12345 Ort" onChange={set('address')} /></Field>
+        {form.address.trim() === '' && knownName !== undefined && <InvoiceAddressHint nameKey={contractorKey(knownName)} onTake={(address) => setForm((now) => ({ ...now, address }))} />}
         <Field label="Ihre Kundennummer" {...errors.field('customerNumber')} hint="Unter der die Firma Sie führt."><input value={form.customerNumber} onChange={set('customerNumber')} /></Field>
         <Field label="Notiz" {...errors.field('note')}><textarea rows={3} value={form.note} onChange={set('note')} /></Field>
       </div>

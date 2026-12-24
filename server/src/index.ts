@@ -167,6 +167,7 @@ import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { fileLetters, insertFreeLetterTemplate, listFiledLetters, listFreeLetterTemplates, listTenantNames, SameLetterQuestion, NO_FREE_LETTER_TEMPLATE, readFiledLetter, removeFreeLetterTemplate, updateFreeLetterTemplate } from './db/freeLetters.ts'
 import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
+import { contractorInvoices, sellerAddressOf } from './contractorInvoices.ts'
 import { insertContractor, invoiceNumbersOfWork, NO_CONTRACTOR, readContractorList, removeContractor, updateContractor, writeContractorBatch } from './db/contractors.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
@@ -1626,6 +1627,7 @@ app.post('/api/bank/import', bankUpload.single('statement'), inRequest, async (r
 // Zählerstände aus einer CSV-Datei, in zwei Schritten wie der Kontoauszug: Die Vorschau plant und schreibt nichts, das
 // Einlesen plant in der Schreibschlange neu und schreibt nur, wenn die Marke noch stimmt. Das Objekt kommt aus
 // `?property=`, nie aus einer Spalte. Die Datei bleibt im Arbeitsspeicher. Regeln in tableImport/readingImport.ts.
+const eInvoiceXmlUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: UPLOAD_MAX_BYTES, files: 1 } })
 const tableUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_TABLE_BYTES, files: 1 }, defParamCharset: 'utf8' })
 const TABLE_TOO_BIG = `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.`
 type ReadingTablePlan = { plan: ReadingImportPlan, token: string }
@@ -2650,6 +2652,14 @@ app.post('/api/contractors', async (req, res) => {
 // Mehrere auf einmal (#1277): ein Schritt im Verlauf, Vorhandenes wird nur ergänzt, nie überschrieben.
 app.post('/api/contractors/batch', async (req, res) => {
   res.json(await writeData((db) => writeContractorBatch(db, bodyObject(req), newId)))
+})
+// Anschriften aus vorhandenen Rechnungen (#1277): nur ein Vorschlag, gespeichert wird hier nichts.
+app.get('/api/contractors/invoices', async (_req, res) => {
+  res.json(await readData((db) => contractorInvoices(db, UPLOAD_DIR)))
+})
+// Das XML einer E-Rechnung aus einem PDF, das der Browser gelesen hat: nur die Anschrift des Verkäufers daraus.
+app.post('/api/contractors/e-invoice-address', eInvoiceXmlUpload.single('eInvoiceXml'), inRequest, (req, res) => {
+  res.json({ found: req.file ? sellerAddressOf(req.file.buffer) : null })
 })
 app.put('/api/contractors/:id', async (req, res) => {
   const updated = await writeData((db) => db.transaction((tx) => updateContractor(tx, req.params.id, bodyObject(req))))

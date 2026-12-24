@@ -12,16 +12,19 @@ const units = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participate
 const C: Contractor = { id: 'c1', name: 'Sanitär Muster', trade: 'Sanitär', contactPerson: 'Frau Rohr', address: null, phone: '01234 5678', emergencyPhone: null, email: null, customerNumber: null, note: null }
 const damage: Damage = { id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: null, title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', contractor: 'Sanitär Muster' }
 let list: { contractors: Contractor[]; suggestions: string[]; vendors?: string[] }
+let invoices: unknown[]
 let batchReply: (() => Response) | null
 let sent: { url: string; method: string; body: unknown }[]
 beforeEach(() => {
   sent = []
   batchReply = null
+  invoices = []
   list = { contractors: [C], suggestions: ['Stadtwerke'] }
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
     if (method !== 'GET') { const body = JSON.parse(String(init?.body ?? 'null')); sent.push({ url, method, body }); if (url.endsWith('/batch')) return batchReply?.() ?? json({ created: body.create.length, filled: body.fill.length, sentence: '2 Dienstleister angelegt.' }); return json({ ...C, ...body, id: 'neu' }) }
+    if (url === '/api/contractors/invoices') return json(invoices)
     if (url.startsWith('/api/contractors')) return json(list)
     if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [] })
     if (url.startsWith('/api/works?') || url === '/api/works') return json([{ id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-12-02', contractor: null, byCommunity: false, description: 'Siphon', note: null, damageId: null, costItemIds: ['k1'], dutyEquipmentIds: [] }])
@@ -137,4 +140,41 @@ test('#1277 hat inzwischen ein anderes Fenster gespeichert, bleibt die Auswahl o
   await within(d).findByText(/„Stadtwerke“ gibt es schon/)
   await waitFor(() => expect(within(d).queryByRole('checkbox', { name: 'Stadtwerke' })).toBeNull())
   expect((within(d).getByRole('checkbox', { name: 'Dach Meier' }) as HTMLInputElement).checked).toBe(true)
+})
+
+const klar = { key: 'glas klar', name: 'Glas Klar', contractorId: null, pdfs: [], receipt: null, addresses: [
+  { address: 'Neuweg 2, 01067 Dresden', date: '2025-01-02', file: 'n.xml' }, { address: 'Altweg 1, 01067 Dresden', date: '2023-01-02', file: 'a.xml' },
+] }
+
+test('#1277 Anschrift aus der E-Rechnung steht im Fenster mit Quelle und geht erst mit „Speichern“ mit', async () => {
+  list = { contractors: [], suggestions: ['Glas Klar', 'Stadtwerke'], vendors: [] }
+  invoices = [klar]
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehrere übernehmen …' }))
+  const d = await screen.findByRole('dialog', { name: 'Mehrere übernehmen' })
+  await within(d).findByText(/Rechnung vom 02.01.2025.*verschiedene Anschriften/)
+  expect((within(d).getByRole('textbox', { name: 'Anschrift von Glas Klar' }) as HTMLInputElement).value).toBe('Neuweg 2, 01067 Dresden')
+  fireEvent.click(within(d).getByRole('checkbox', { name: 'Glas Klar' }))
+  await waitFor(() => expect((within(d).getByRole('button', { name: 'Speichern' }) as HTMLButtonElement).disabled).toBe(false))
+  expect(sent).toHaveLength(0)
+  fireEvent.click(within(d).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent[0]?.body).toEqual({ create: [{ name: 'Glas Klar', address: 'Neuweg 2, 01067 Dresden' }], fill: [] }))
+})
+
+test('#1277 „Anschriften ergänzen …“ nur bei Dienstleistern ohne Anschrift; am Dienstleister trägt „Eintragen“ sie ein', async () => {
+  list = { contractors: [C], suggestions: [], vendors: [] }
+  invoices = [{ ...klar, key: 'sanitär muster', name: 'Sanitär Muster', contractorId: 'c1' }]
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Anschriften ergänzen …' }))
+  const d = await screen.findByRole('dialog', { name: 'Anschriften ergänzen' })
+  fireEvent.click(await within(d).findByRole('checkbox', { name: 'Sanitär Muster' }))
+  await waitFor(() => expect((within(d).getByRole('button', { name: 'Speichern' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(within(d).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent[0]?.body).toEqual({ create: [], fill: [{ id: 'c1', values: { address: 'Neuweg 2, 01067 Dresden' } }] }))
+
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten.*Sanitär Muster/ }))
+  const e = await screen.findByRole('dialog', { name: 'Sanitär Muster bearbeiten' })
+  fireEvent.click(await within(e).findByRole('button', { name: /^Eintragen/ }))
+  expect((within(e).getByRole('textbox', { name: 'Anschrift' }) as HTMLInputElement).value).toBe('Neuweg 2, 01067 Dresden')
+  expect(within(e).queryByRole('button', { name: /^Eintragen/ })).toBeNull()
 })

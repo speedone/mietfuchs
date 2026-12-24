@@ -8,6 +8,8 @@ import type { Contractor, ContractorList, CostItem, Damage, FiledLetterRef, Prop
 import type { SearchResponse } from '../../shared/search.ts'
 import { errorFrom, startServerIn, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
+import { invoice, xmlOf } from '../testing/eInvoiceXml.ts'
+import { suggestedAddress, type ContractorInvoices } from '../../shared/contractorAddress.ts'
 
 const send = (s: Server, method: string, url: string, body?: unknown) =>
   fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
@@ -191,6 +193,54 @@ test('#1277 mehrere auf einmal: ein Schritt im Verlauf, ganz oder gar nicht, nur
     assert.deepEqual((await s.api<ContractorList>('/api/contractors')).contractors, [{ ...old }])
   } finally {
     s.stop()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+test('#1277 Anschrift aus vorhandenen E-Rechnungen: je Name, ohne etwas zu speichern; ein PDF liest der Browser', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, { OLLAMA_URL: 'http://127.0.0.1:9' })
+  const sendInvoice = async (route: string, name: string, xml: string, pdf = false) => {
+    const fd = new FormData()
+    fd.append('file', new Blob([pdf ? '%PDF-1.4' : xml], { type: pdf ? 'application/pdf' : 'application/xml' }), name)
+    if (pdf) fd.append('eInvoiceXml', new Blob([xml], { type: 'application/xml' }), 'factur-x.xml')
+    const res = await fetch(`${s.base}${route}`, { method: 'POST', body: fd })
+    assert.equal(res.status, 200)
+    return (await res.json() as { file: string }).file
+  }
+  const at = (line: string) => ({ lines: [line], postcode: '01067', city: 'Dresden', country: 'DE' })
+  try {
+    const p = await post<Property>(s, '/api/properties', { name: 'Haus', kind: 'mfh', address: '' })
+    const cost = (vendor: string, invoiceFile?: string) => post(s, `/api/costItems?property=${p.id}`, { period: '2025-01', category: 'Wasserversorgung', description: '', amountCents: 1000, key: 'area', vendor, ...(invoiceFile ? { invoiceFile } : {}) })
+    const old = await sendInvoice('/api/intake', 'alt.xml', xmlOf(invoice({ number: 'A1', issueDate: '2023-01-02', sellerAddress: at('Altweg 1') })))
+    const young = await sendInvoice('/api/upload', 'neu.xml', xmlOf(invoice({ number: 'A2', issueDate: '2025-01-02', sellerAddress: at('Neuweg 2') })))
+    const pdf = await sendInvoice('/api/intake', 'zugferd.pdf', xmlOf(invoice({ number: 'A3', seller: 'Klar AG', issueDate: '2025-02-02' })), true)
+    await cost('Haustechnik Beispiel GmbH', old)
+    await cost('Haustechnik Beispiel GmbH', young)
+    await cost('Klar AG', pdf)
+    await cost('Ohne Rechnung')
+    const c = await post<Contractor>(s, '/api/contractors', { name: 'Klar AG' })
+    const journal = (await journalOf(s)).length
+    const found = await s.api<ContractorInvoices[]>('/api/contractors/invoices')
+    assert.deepEqual(found.map((i) => i.name).sort(), ['Haustechnik Beispiel GmbH', 'Klar AG'])
+    const house = found.find((i) => i.contractorId === null)!
+    assert.deepEqual(suggestedAddress(house.addresses), { address: 'Neuweg 2, 01067 Dresden', date: '2025-01-02', file: young, other: { address: 'Altweg 1, 01067 Dresden', date: '2023-01-02' } })
+    assert.equal(house.receipt, null)
+    const clear = found.find((i) => i.contractorId === c.id)!
+    assert.deepEqual([clear.addresses, clear.pdfs, clear.receipt?.file], [[], [{ file: pdf, date: '2025-02-02' }], pdf])
+
+    const fd = new FormData()
+    fd.append('eInvoiceXml', new Blob([xmlOf(invoice())], { type: 'application/xml' }), 'x.xml')
+    assert.deepEqual(await (await fetch(`${s.base}/api/contractors/e-invoice-address`, { method: 'POST', body: fd })).json(), { found: { address: 'Werkstraße 7, 12345 Musterstadt', date: '2025-03-14' } })
+    assert.equal((await journalOf(s)).length, journal, 'Lesen schreibt nichts')
+    // Wer eine Anschrift hat, wird nicht mehr gefragt
+    assert.equal((await send(s, 'PUT', `/api/contractors/${c.id}`, { name: 'Klar AG', address: 'Eigene 1' })).status, 200)
+    assert.deepEqual((await s.api<ContractorInvoices[]>('/api/contractors/invoices')).map((i) => i.name), ['Haustechnik Beispiel GmbH'])
+    // Eine fehlende Datei ist kein Fehler, nur kein Vorschlag
+    fs.rmSync(path.join(dataDir, 'uploads', young))
+    assert.equal(suggestedAddress((await s.api<ContractorInvoices[]>('/api/contractors/invoices'))[0]!.addresses)?.address, 'Altweg 1, 01067 Dresden')
+  } finally {
+    await s.stop()
     fs.rmSync(dataDir, { recursive: true, force: true })
   }
 })
