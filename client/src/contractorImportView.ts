@@ -27,7 +27,7 @@ export function withAnswer(answers: ImportChoices['answers'], r: ContractorImpor
 export type AnswerOption = { value: ContractorImportAnswer | ''; label: string }
 // Was der Vermieter zu einer Zeile wählen kann; leer: nichts zu wählen
 export function answerOptions(r: ContractorImportRow): AnswerOption[] {
-  if (r.kind === 'new') return [{ value: 'create', label: 'Anlegen' }, { value: 'skip', label: 'Auslassen' }]
+  if (r.kind === 'new') return [...(r.asks ? [{ value: '' as const, label: 'Bitte wählen' }] : []), { value: 'create', label: 'Anlegen' }, { value: 'skip', label: 'Auslassen' }]
   const own = (more = ''): AnswerOption[] => (r.createAs === undefined ? [] : [{ value: 'create', label: r.createAs === r.name ? 'Anlegen' : `Als „${r.createAs}“ ${more}anlegen` }])
   if (r.kind === 'repeated' && r.createAs !== undefined) return [{ value: '', label: 'Bitte wählen' }, ...own(), { value: 'skip', label: 'Auslassen' }]
   if (r.kind === 'known' && r.createAs !== undefined) return [{ value: '', label: 'Bitte wählen' }, ...own('zusätzlich '), { value: 'skip', label: 'Nichts ändern' }]
@@ -51,13 +51,14 @@ export function rowBadge(r: ContractorImportRow, answer: ContractorImportAnswer 
   if (r.kind === 'heading') return { className: 'badge gray', text: 'Spaltennamen' }
   if (r.kind === 'repeated' && r.createAs === undefined) return { className: 'badge gray', text: 'doppelt in der Datei' }
   if (answer !== '') return { className: 'badge gray', text: answer === 'skip' && r.kind === 'fill' ? 'bleibt unverändert' : 'wird ausgelassen' }
+  if (r.asks) return { className: 'badge amber', text: 'Überschrift?' }
   if (r.kind === 'repeated') return { className: 'badge amber', text: 'gleicher Name' }
   return r.kind === 'similar' ? { className: 'badge amber', text: 'möglicher Doppeleintrag' } : r.differs ? { className: 'badge amber', text: 'weicht vom Verzeichnis ab' } : { className: 'badge amber', text: 'Angaben fehlen im Verzeichnis' }
 }
 
 // Für viele Zeilen auf einmal. Ein möglicher Doppeleintrag und eine abweichende Angabe bleiben immer eine einzelne Entscheidung.
 export function answerAll(rows: readonly ContractorImportRow[], kind: 'new' | 'fill', answer: ContractorImportAnswer, answers: ImportChoices['answers']): ImportChoices['answers'] {
-  const lines = rows.filter((r) => r.kind === kind && !r.differs).map((r) => String(r.line))
+  const lines = rows.filter((r) => r.kind === kind && !r.differs && !r.asks).map((r) => String(r.line))
   // Neue Zeilen werden ohnehin angelegt: Dafür genügt es, das Auslassen zurückzunehmen
   if (kind === 'new' && answer === 'create') return Object.fromEntries(Object.entries(answers).filter(([line]) => !lines.includes(line)))
   return { ...answers, ...Object.fromEntries(lines.map((line) => [line, answer])) }

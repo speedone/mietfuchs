@@ -63,7 +63,7 @@ export default function ContractorImportDrawer({ onClose, onDone }: { onClose: (
   }
 
   const shown = preview ? shownImportRows(preview.rows, showAll ? Infinity : undefined) : null
-  const rowsOf = (kind: 'new' | 'fill') => preview?.rows.filter((r) => r.kind === kind && !r.differs) ?? []
+  const rowsOf = (kind: 'new' | 'fill') => preview?.rows.filter((r) => r.kind === kind && !r.differs && !r.asks) ?? []
   const [fresh, fillable] = [rowsOf('new'), rowsOf('fill')]
   const allSkipped = fresh.length > 0 && fresh.every((r) => r.action === null)
   // Leere Spalten sagen nichts; was ohne Ziel bleibt, steht eingeklappt, denn ein Adressbuch hat Dutzende

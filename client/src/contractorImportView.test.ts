@@ -58,3 +58,12 @@ test('#1277 die Sammelwahl ergänzt nichts, wo eine vorhandene Angabe abweicht',
   expect(answerOptions(other).map((o) => o.value)).toEqual(['', 'fill:c2', 'skip'])
   expect(rowBadge(other, '').text).toBe('weicht vom Verzeichnis ab')
 })
+
+test('#1277 heißt die erste Zeile wie eine Spalte, ist nichts vorausgewählt und die Sammelwahl lässt sie aus', () => {
+  const first = row(1, { name: 'Firma', action: null, asks: true })
+  expect(answerOptions(first).map((o) => o.value)).toEqual(['', 'create', 'skip'])
+  expect(answerValue(first, {})).toBe('')
+  expect(withAnswer({}, first, 'create')).toEqual({ 1: 'create' })
+  expect(answerAll([first, row(2)], 'new', 'skip', {})).toEqual({ 2: 'skip' })
+  expect(rowBadge(first, '').text).toBe('Überschrift?')
+})

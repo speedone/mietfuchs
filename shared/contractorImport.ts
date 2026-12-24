@@ -38,6 +38,8 @@ export type ContractorImportRow = {
   createAs?: string
   // Eine vorhandene Angabe weicht ab, es kann jemand anderes sein: Ergänzt wird nur mit `fill:<id>`, nie über die Sammelwahl
   differs?: true
+  // Bei `new`: heißt wie eine Spalte und steht, wo die Überschrift stünde; angelegt wird nur nach Antwort
+  asks?: true
   notes: string[]
 }
 export type ContractorImportPreview = {

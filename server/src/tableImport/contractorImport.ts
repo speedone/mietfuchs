@@ -36,7 +36,7 @@ const COLUMN_NAMES: Record<ContractorImportColumn, readonly string[]> = {
   lastName: ['nachname', 'familienname', 'lastname', 'surname', 'familyname'],
   trade: ['gewerk', 'branche', 'kategorie', 'taetigkeit', 'leistung', 'fachgebiet', 'kategorien', 'categories'],
   contactPerson: ['ansprechpartner', 'ansprechpartnerin', 'ansprechperson', 'kontaktperson', 'kontakt'],
-  phone: ['telefon', 'telefonnummer', 'telefonnr', 'tel', 'telnr', 'festnetz', 'rufnummer', 'telefongeschaeftlich', 'telefonfirma', 'telefon1', 'telbuero', 'telefonbuero', 'phone', 'phonenumber', 'businessphone', 'phone1value'],
+  phone: ['telefon', 'telefonnummer', 'telefonnr', 'tel', 'telnr', 'festnetz', 'rufnummer', 'telefongeschaeftlich', 'telefonfirma', 'telefon1', 'tel1', 'telefon2', 'tel2', 'telbuero', 'telefonbuero', 'phone', 'phonenumber', 'businessphone', 'phone1value'],
   mobile: ['mobil', 'handy', 'mobiltelefon', 'mobilnummer', 'handynummer', 'mobilnr', 'handynr', 'mobile', 'mobilephone'],
   emergencyPhone: ['notdienst', 'notdienstnummer', 'notdiensttelefon', 'notruf', 'notfallnummer', 'telefonnotdienst'],
   email: ['email', 'emailadresse', 'mail', 'mailadresse', 'mailkontakt', 'email1', 'emailaddress', 'email1value'],
@@ -54,6 +54,8 @@ const PRIVATE_NAMES: Partial<Record<ContractorImportColumn, readonly string[]>> 
   phone: ['telefonprivat', 'homephone'], street: ['strasseprivat', 'homestreet'], postcode: ['postleitzahlprivat', 'homepostalcode'], city: ['ortprivat', 'homecity'],
 }
 // Kommt in die Notiz, mit dem Spaltennamen davor
+// Spaltennamen ohne eigenes Ziel: Sie sprechen für eine Kopfzeile, ihr Inhalt wird genannt
+const NO_TARGET = ['fax', 'fax1', 'fax2', 'faxnummer', 'telefax']
 const NOTE_WITH_NAME = ['name2', 'firma2', 'zusatz', 'namenszusatz', 'firmenzusatz']
 // Füllt ein Adressbuch bei jedem Eintrag von selbst; dafür warnt niemand
 const NEVER_MISSED = /label$|type$|formatted$|^(?:labels|groupmembership|photo|fileas|anrede|prioritaet|priority|geschlecht|gender|privat|private|vertraulichkeit|sensitivity|nr|lfdnr|id)$/
@@ -73,21 +75,23 @@ function columnOf(cell: string): ContractorImportColumn | undefined {
 }
 const isKnownName = (cell: string): boolean => {
   const key = headerKey(cell)
-  return columnOf(cell) !== undefined || byPrivate.has(key) || GENERIC_NAME.includes(key) || NOTE_WITH_NAME.includes(key)
+  return columnOf(cell) !== undefined || byPrivate.has(key) || GENERIC_NAME.includes(key) || NOTE_WITH_NAME.includes(key) || NO_TARGET.includes(key)
 }
 const filledCells = (cells: readonly string[]): string[] => cells.filter((c) => c !== '')
 const knownCount = (cells: readonly string[]): number => cells.filter(isKnownName).length
 export const CONTRACTOR_SPLIT = 'zum Beispiel nach Anfangsbuchstaben'
-// Sicher ist eine Kopfzeile erst mit zwei erkannten Spalten und ohne Nummern oder „@“. Alles andere fragt Mietfuchs, statt eine
+// Sicher ist eine Kopfzeile mit drei erkannten Spalten, auch neben „Umsatz 2025“, oder mit zweien ohne Nummer und „@“. Alles andere fragt Mietfuchs, statt eine
 // Firma zu verschlucken
-const isHeader = (cells: readonly string[]): boolean => knownCount(cells) >= 2 && !cells.some((c) => /\d{3}|@/.test(c))
-export const CONTRACTOR_TABLE: CsvOptions = { isHeader, split: CONTRACTOR_SPLIT }
+const hasValue = (cells: readonly string[]): boolean => cells.some((c) => /\d{3}|@/.test(c) && !isKnownName(c))
+const couldBeHeader = (cells: readonly string[]): boolean => knownCount(cells) >= 2
+const isHeader = (cells: readonly string[]): boolean => knownCount(cells) >= 3 || (couldBeHeader(cells) && !hasValue(cells))
+export const CONTRACTOR_TABLE: CsvOptions = { isHeader: couldBeHeader, split: CONTRACTOR_SPLIT }
 
 type Line = { line: number; cells: string[] }
 const HEADER_WITHIN = 10
 // Wo die Spaltennamen stehen, -1 ohne. Darüber darf nur ein Titel stehen, kein voller Eintrag.
-const headerIndex = (all: readonly Line[]): number => all.slice(0, HEADER_WITHIN).findIndex(({ cells }, i) =>
-  isHeader(cells) && all.slice(0, i).every((r) => filledCells(r.cells).length < Math.min(filledCells(cells).length, 3)))
+const headerIndex = (all: readonly Line[], test: (cells: readonly string[]) => boolean): number => all.slice(0, HEADER_WITHIN).findIndex(({ cells }, i) =>
+  test(cells) && all.slice(0, i).every((r) => filledCells(r.cells).length < Math.min(filledCells(cells).length, 3)))
 
 // Steht „Firma“ und „Name“ da, ist „Name“ die Person dort. Eine zweite Spalte für dieselbe Angabe bleibt ohne Vorschlag.
 // Spalten mit Inhalt wählen zuerst: Ein Adressbuch hat jede Angabe mehrfach, die meisten leer.
@@ -159,8 +163,8 @@ function suggestByContent(columns: readonly string[][]): (ContractorImportColumn
 function maybeHeader(all: readonly Line[]): boolean {
   const [first, ...rest] = all
   const cells = first?.cells ?? []
-  // Mit einer Nummer oder „@“ ist die Zeile sicher ein Eintrag
-  if (rest.length === 0 || cells.some((c) => /\d{3}|@/.test(c))) return false
+  // Mit einer Nummer oder „@“ und höchstens einem Spaltennamen ist die Zeile ein Eintrag
+  if (rest.length === 0 || hasValue(cells)) return false
   if (knownCount(cells) > 0) return true
   if (filledCells(cells).length < 2) return false
   return suggestByContent(cells.map((_, i) => rest.slice(0, 50).map((r) => cellText(r.cells[i] ?? ''))))
@@ -271,17 +275,18 @@ const quotedList = (list: readonly string[]): string =>
 
 export function planContractorImport(table: CsvTable, list: readonly Contractor[], decisions: ContractorImportDecisions): ContractorImportPlan {
   const all: Line[] = [{ line: table.headerLine ?? 1, cells: table.header }, ...table.rows]
-  const found = headerIndex(all)
+  const found = headerIndex(all, isHeader)
+  const possible = found === -1 ? headerIndex(all, couldBeHeader) : -1
   const header = decisions.header ?? found !== -1
-  const asked = decisions.header === undefined && !header && maybeHeader(all)
-  const at = Math.max(found, 0)
+  const asked = decisions.header === undefined && !header && (possible !== -1 || maybeHeader(all))
+  const at = Math.max(found, possible, 0)
   const headCells = all[at]?.cells ?? []
   const rows = header ? all.slice(at + 1) : all
   const width = header ? headCells.length : Math.max(...rows.map((r) => r.cells.length))
   const cellsOf = (i: number) => rows.map((r) => cellText(r.cells[i] ?? ''))
   const indexes = Array.from({ length: width }, (_, i) => i)
   const contents = indexes.map(cellsOf)
-  const suggested = header && knownCount(headCells) > 0 ? suggestByHeader(headCells, contents) : suggestByContent(contents.map((c) => c.slice(asked ? 1 : 0, 50)))
+  const suggested = header && knownCount(headCells) > 0 ? suggestByHeader(headCells, contents) : suggestByContent(contents.map((c) => c.slice(asked ? at + 1 : 0, 50 + at)))
   const targets = indexes.map((i) => (decisions.columns?.[i] !== undefined ? decisions.columns[i] ?? null : suggested[i] ?? null))
   const columns = indexes.map((i) => ({
     name: (header ? headCells[i] : '') || `Spalte ${i + 1}`, sample: contents[i]?.find((c) => c !== '')?.slice(0, 80) ?? null, target: targets[i] ?? null,
@@ -291,7 +296,7 @@ export function planContractorImport(table: CsvTable, list: readonly Contractor[
   const warn = (text: string) => notices.push({ level: 'warning', text })
   const above = header ? all.slice(0, at).flatMap((r) => filledCells(r.cells)) : []
   if (above.length > 0) notices.push({ level: 'hint', text: `Über den Spaltennamen steht ${andList(above.map((t) => `„${t}“`))}. Das wird nicht eingelesen.` })
-  if (asked) warn(`Ist die erste Zeile die Überschrift? Dort steht ${quotedList(filledCells(headCells))}. Dann setzen Sie das Häkchen, sonst zählt sie als Dienstleister.`)
+  if (asked) warn(`Ist ${at === 0 ? 'die erste Zeile' : `Zeile ${all[at]?.line.toLocaleString('de-DE')}`} die Überschrift? Dort steht ${quotedList(filledCells(headCells))}. Dann setzen Sie das Häkchen, sonst zählt sie als Dienstleister.`)
   // Was ohne Ziel bleibt, steht immer da, ab einer Spalte; eine Warnung ist es, solange der Vermieter nichts gewählt hat
   // Der volle Name neben Vor- und Nachname steht schon im Ergebnis
   const [first, last] = [contents[targets.indexOf('firstName')], contents[targets.indexOf('lastName')]]
@@ -395,7 +400,9 @@ export function planContractorImport(table: CsvTable, list: readonly Contractor[
       if (answer === 'create') createAs(name)
       return row('repeated', { createAs: name, action: answer === 'create' ? 'create' : null })
     }
-    remember(answer === 'skip')
+    // Heißt die erste Zeile genau wie eine Spalte, ist sie wohl die Überschrift: nichts vorausgewählt
+    const asks = !header && index === at && isKnownName(name)
+    remember(answer === 'skip' || (asks && answer !== 'create'))
 
     const missingAt = (c: Contractor) => FILLABLE.filter((id) => c[id] === null && fields[id] !== null)
     const fill = (c: Contractor, kind: 'fill' | 'similar', more: Partial<ContractorImportRow>): ContractorImportRow => {
@@ -441,11 +448,17 @@ export function planContractorImport(table: CsvTable, list: readonly Contractor[
       batch.create.push({ ...fields, despiteSimilar: true })
       return row('similar', { action: 'create', targets: possible })
     }
+    if (asks) {
+      notes.unshift(`„${name}“ ist auch ein Spaltenname. Bitte wählen Sie, ob das ein Dienstleister ist.`)
+      if (answer !== 'create') return row('new', { asks })
+      batch.create.push(fields)
+      return row('new', { asks, action: 'create' })
+    }
     if (answer === 'skip') return row('new')
     batch.create.push(fields)
     return row('new', { action: 'create' })
   })
-  const asks = (r: ContractorImportRow) => r.kind === 'similar' || r.kind === 'fill' || (r.kind === 'repeated' && r.createAs !== undefined)
+  const asks = (r: ContractorImportRow) => r.asks === true || r.kind === 'similar' || r.kind === 'fill' || (r.kind === 'repeated' && r.createAs !== undefined)
   const undecided = out.filter((r) => asks(r) && r.action === null && (answerOf(decisions, r.line) === undefined || (r.differs && answerOf(decisions, r.line) === 'fill'))).length
   return {
     header, headerLine: at > 0 ? all[at]?.line ?? null : null, notices, columns, problem: null, rows: out, batch,

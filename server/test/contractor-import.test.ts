@@ -400,3 +400,36 @@ test('#1277 still verloren geht nichts: Jeder Wert steht im Ergebnis oder in ein
     }
   }
 })
+
+test('#1277 Zahl in der Kopfzeile: ab drei erkannten Spalten sicher, bei zweien eine Frage; Spaltennamen sind nie vorausgewählt', () => {
+  const sure = plan('Dienstleister;Gewerk;Telefon;E-Mail;Straße;PLZ;Ort;Rechnungen 2025\nKlar GmbH;Glas;0351 1;a@a.example;Weg 1;01067;Dresden;3\n')
+  assert.equal(sure.header, true)
+  assert.deepEqual(sure.batch.create.map((c) => [c.name, c.phone]), [['Klar GmbH', '0351 1']])
+  assert.match(textsOf(sure), /„Rechnungen 2025“/)
+
+  const csv = 'Firma;Telefon;Umsatz 2025\nKlar GmbH;0351 1234567;100\nGlas AG;0351 2234567;200\n'
+  const p = plan(csv)
+  assert.match(textsOf(p), /Ist die erste Zeile die Überschrift\?/)
+  assert.deepEqual([p.header, p.rows[0]?.asks, p.rows[0]?.action, p.summary.undecided], [false, true, null, 1])
+  assert.deepEqual(p.batch.create.map((c) => c.name), ['Klar GmbH', 'Glas AG'])
+  assert.deepEqual(plan(csv, [], { answers: { 2: 'skip', 1: 'create' } }).batch.create.map((c) => c.name), ['Firma', 'Glas AG'])
+  assert.deepEqual(plan(csv, [], { header: true }).batch.create.map((c) => [c.name, c.phone]), [['Klar GmbH', '0351 1234567'], ['Glas AG', '0351 2234567']])
+
+  // Unter einem Titel fragt Mietfuchs nach der richtigen Zeile
+  const titled = `Meine Handwerker;;\n${csv}`
+  assert.match(textsOf(plan(titled)), /Ist Zeile 2 die Überschrift\?/)
+  assert.deepEqual([plan(titled).headerLine, plan(titled).rows[1]?.asks], [2, true])
+  assert.deepEqual(plan(titled, [], { header: true }).batch.create.map((c) => c.name), ['Klar GmbH', 'Glas AG'])
+
+  // Eine einzelne erkannte Zelle neben einer Nummer bleibt ein Eintrag; heißt er wie eine Spalte, entscheidet der Vermieter
+  const entry = plan('Müller GmbH;Handwerker;0351 1234567\nMaurer;Handwerker;0351 2234567\n')
+  assert.deepEqual([entry.rows[0]?.action, /Überschrift/.test(textsOf(entry))], ['create', false])
+  assert.equal(plan('Name;0351 1234567\nKlar;0351 2234567\n').rows[0]?.asks, true)
+})
+
+test('#1277 Tel1, Tel 1, Tel 2 und Fax1 sind Spaltennamen', () => {
+  for (const [head, want] of [['Firma;Tel1;Fax1', ['name', 'phone', null]], ['Firma;Tel 1;Tel 2', ['name', 'phone', null]], ['Wer;Tel 2;Fax1', [null, 'phone', null]]] as const) {
+    const p = plan(`${head}\nKlar;0351 1;0351 2\n`)
+    assert.deepEqual([p.header, targets(p)], [true, want], head)
+  }
+})
