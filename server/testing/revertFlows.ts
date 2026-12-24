@@ -555,7 +555,7 @@ export const STEPS: readonly Step[] = [
   // Sonstige Forderung (#900): ein Schaden über einen festen Betrag am ersten Mietverhältnis, eine Zahlung darauf, Grund
   // und Steuer ändern; jedes zweite Mal Zahlung und Forderung wieder löschen. Ohne Zug aus `ctx.rng`, nur im festen Teil.
   {
-    name: 'Forderung anlegen, bezahlen, ändern, löschen', routes: ['POST /api/tenant-claims', 'PUT /api/tenant-claims/:id', 'DELETE /api/tenant-claims/:id', 'POST /api/payments', 'DELETE /api/payments/:id'], fixedOnly: true,
+    name: 'Forderung anlegen, bezahlen, ändern, löschen', routes: ['PUT /api/claim-numbers', 'POST /api/tenant-claims', 'PUT /api/tenant-claims/:id', 'DELETE /api/tenant-claims/:id', 'POST /api/payments', 'DELETE /api/payments/:id'], fixedOnly: true,
     run: async (ctx) => {
       claimTurn += 1
       const t = ctx.tenancies[0]
@@ -564,7 +564,8 @@ export const STEPS: readonly Step[] = [
       const created = await json<Row>(await send(ctx.s, 'POST', `/api/tenant-claims${q}`, { tenancyId: t.id, kind: 'damage', date: '2025-03-10', amountCents: 12000 + claimTurn, reason: `Brandfleck ${claimTurn}` }))
       if (!created) return
       const paid = await json<Row>(await send(ctx.s, 'POST', '/api/payments', { tenancyId: t.id, date: '2025-04-01', amountCents: 5000, kind: 'tenantClaim', designatedClaim: `forderung:${String(created.id)}` }))
-      await send(ctx.s, 'PUT', `/api/tenant-claims/${String(created.id)}${q}`, { reason: `Brandfleck ${claimTurn}, Wohnzimmer`, taxable: false })
+      await send(ctx.s, 'PUT', `/api/tenant-claims/${String(created.id)}${q}`, { reason: `Brandfleck ${claimTurn}, Wohnzimmer`, taxable: false, number: `F-${claimTurn}` })
+      await send(ctx.s, 'PUT', `/api/claim-numbers${q}`, { tenancyId: t.id, numbers: [{ designation: `forderung:${String(created.id)}`, number: claimTurn % 3 === 0 ? null : `N-${claimTurn}`, previous: `F-${claimTurn}` }] })
       if (claimTurn % 2 === 0) {
         if (paid) await send(ctx.s, 'DELETE', `/api/payments/${String(paid.id)}`)
         await send(ctx.s, 'DELETE', `/api/tenant-claims/${String(created.id)}${q}`)

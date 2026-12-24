@@ -15,7 +15,7 @@ export const DEMAND_LETTER_KINDS: readonly { id: DemandLetterKind; label: string
 export const isDemandLetterKind = (x: unknown): x is DemandLetterKind => DEMAND_LETTER_KINDS.some((k) => k.id === x)
 export const demandLetterLabel = (kind: DemandLetterKind): string => DEMAND_LETTER_KINDS.find((k) => k.id === kind)?.label ?? kind
 
-export type DemandLetterField = 'Betreff' | 'Anrede' | 'Mieter' | 'Wohnung' | 'Objekt' | 'Forderung' | 'Betrag' | 'ZahlenBis' | 'Datum' | 'Vermieter' | 'Zweck'
+export type DemandLetterField = 'Betreff' | 'Anrede' | 'Mieter' | 'Wohnung' | 'Objekt' | 'Forderung' | 'Betrag' | 'ZahlenBis' | 'Datum' | 'Vermieter' | 'Zweck' | 'Nummer'
 export type DemandLetterTexts = LetterTexts<DemandLetterBlock>
 export type DemandLetterTemplates = LetterTextTemplates<DemandLetterBlock>
 export type DemandLetterSet = LetterTextSet<DemandLetterBlock, DemandLetterField>
@@ -58,6 +58,9 @@ const fields = (s: Sample): readonly LetterTextField<DemandLetterField, DemandLe
   { id: 'Vermieter', label: 'Name des Vermieters', example: 'Max Vermieter' },
 ]
 
+// #1250, nur bei Forderungen; mehrere mit Komma
+const NUMBER_FIELD: LetterTextField<DemandLetterField, DemandLetterBlock> = { id: 'Nummer', label: 'Nummer der Forderung, wenn sie eine hat', example: 'F-20261230-101500' }
+
 // Woran der Kontoauszug eine Zahlung zuordnet: Forderung und Abrechnung am Zweck von Mietfuchs, die Miete an IBAN und Betrag.
 // Eigene Worte sind erlaubt, dann gilt die Zahlung als gewöhnliche; der Satz am Feld sagt es vorher. Nur „Kaution“ geht nicht:
 // Daraus macht der Kontoauszug den Vorschlag einer Kaution (server/src/bank/match.ts), also einen falschen.
@@ -65,7 +68,7 @@ export const PURPOSE_NOTE = 'Nur am unveränderten {Zweck} erkennt der Kontoausz
 const purposeRules = (text: string): string[] => (/kaution/i.test(text) ? ['Bitte ohne das Wort „Kaution“: Der Kontoauszug würde die Zahlung sonst als Kaution vorschlagen.'] : [])
 
 export const DEMAND_LETTER_SETS = Object.fromEntries(DEMAND_LETTER_KINDS.map(({ id: kind }) => {
-  const own = fields(SAMPLES[kind])
+  const own = [...fields(SAMPLES[kind]), ...(kind === 'claimStatement' || kind === 'claimReminder' ? [NUMBER_FIELD] : [])]
   const set: DemandLetterSet = {
     blocks: kind === 'rentReminder' ? BLOCKS : BLOCKS.map((b) => (b.id === 'purpose' ? { ...b, note: PURPOSE_NOTE } : b)), fields: own, required: REQUIRED,
     defaults: { subject: '{Betreff}', salutation: '{Anrede}', intro: '', purpose: '{Zweck}', closing: CLOSING[kind], greeting: 'Mit freundlichen Grüßen' },

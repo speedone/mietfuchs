@@ -204,7 +204,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zahlung zählt nicht als Miete und nicht als Vorauszahlung. Andere Forderungen (Schaden, verlorener Schlüssel,
    Sonstiges) legst du dort mit „+ Forderung anlegen“ an ([#900](https://github.com/speedone/mietfuchs/issues/900)); beim
    Verrechnen der Kaution wählst du sie bei „Für Forderung (optional)“. Aus einer Meldung, einem Schaden „durch den Mieter“
-   oder der Arbeit dazu öffnet „Forderung anlegen“ dasselbe Formular mit Mieter, Grund und dem Betrag der Rechnung als
+   oder der Arbeit dazu öffnet „+ Forderung anlegen“ dasselbe Formular mit Mieter, Grund und dem Betrag der Rechnung als
    Vorschlag ([#1125](https://github.com/speedone/mietfuchs/issues/1125)). Führst du die Miete woanders, trägst du einen
    Rückstand als „Mietrückstand aus einem anderen Programm“ ein; er zählt nur, solange das Objekt hier keine Mieten führt.
    **Mieten in einem anderen Programm** ([#1119](https://github.com/speedone/mietfuchs/issues/1119)): Am Objekt setzt du unter
@@ -221,7 +221,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Schreiben und Verjährung** ([#1071](https://github.com/speedone/mietfuchs/issues/1071)): „Schreiben drucken …“ an einer
    offenen Forderung druckt ein Schreiben zur Forderung (Betrag, Gezahltes, Offenes) oder eine Zahlungserinnerung, für eine
    oder mehrere Forderungen desselben Mieters, mit Zahlungsziel, Bankverbindung und auf Wunsch QR-Code; Folgen wie Verzug
-   oder Zinsen nennt der Brief nicht, gespeichert wird nichts. Forderungen wegen Schäden oder eines Schlüssels verjähren
+   oder Zinsen nennt der Brief nicht, der Brief selbst wird nicht gespeichert. Buchst du die Forderung in einem anderen Programm
+   ein, gib ihr eine Nummer ([#1250](https://github.com/speedone/mietfuchs/issues/1250)): im Druckfenster oder im Fenster der
+   Forderung, frei oder mit „Nächste Nummer“ (`F-` mit Datum und Uhrzeit). Sie bleibt an der Forderung, steht im Schreiben und in der
+   Zahlungserinnerung und, wenn genau eine der Forderungen eine Nummer hat, vorn im Verwendungszweck. Ist sie schon vergeben, nennt
+   Mietfuchs die andere Forderung, sperrt aber nicht. Eine Rechnung mit Umsatzsteuer wird aus dem Schreiben nicht. Forderungen wegen Schäden oder eines Schlüssels verjähren
    sechs Monate nach der Rückgabe der Wohnung (§ 548 Abs. 1 BGB); den Tag trägst du am Mietverhältnis bei „Wohnung
    zurückerhalten am“ ein, ohne ihn rechnet Mietfuchs ab dem Auszug. Bei Kleinreparatur und Sonstigem nennt es beide
    möglichen Fristen (sechs Monate oder drei Jahre zum Jahresende, §§ 195, 199 BGB). Das Ende steht an der Forderung und
@@ -619,7 +623,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    für den Januar kann im folgenden Jahr zählen. Ist sonst nichts offen, ändert der Monat nichts, und die Zeile bleibt
    grün. Nennt der Verwendungszweck eine Forderung so, wie dein Schreiben zur Forderung darum bittet („Schlüssel:
    Haustürschlüssel verloren vom 03.11.2026, EG links“), schlägt Mietfuchs gelb genau diese vor, auch bei einem Teilbetrag
-   und auch, wenn der Betrag der Miete gleicht, aber nie mehr, als noch offen ist. Mehrere genannte teilt es auf, wenn der
+   und auch, wenn der Betrag der Miete gleicht, aber nie mehr, als noch offen ist. Eine Nummer aus „Nächste Nummer“ genügt dafür
+   auch allein. Mehrere genannte teilt es auf, wenn der
    Betrag ihre Summe ist, ebenso Monatsmiete und Forderung in einer Überweisung; geht es nicht auf, wählst du selbst. Ein
    Zweck wie „Miete Dezember, Wasserschaden vom 03.11.2026“ bleibt eine Miete. Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (Wohnung und Stellplatz), entscheidet der
    Betrag: genau die Miete von einem ist grün wie bei einer eindeutigen IBAN, aber nur, wenn er zu keinem anderen
@@ -719,6 +724,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Darlehen. Denselben Auszug wählst du an der Zinsposition jedes beteiligten Hauses als Beleg, ohne ihn noch einmal hochzuladen. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
    Restschuld. Ändert sich die Aufteilung mitten im Jahr, teilt Mietfuchs Zinsen und Tilgung nach Tagen und kennzeichnet das Jahr als
    Näherung. Steuer, Abrechnung und Mietkonto lesen das Darlehen nicht: Die Zinsen trägst du für die Steuer weiter als Kostenposition ein.
+   Von Januar bis März fragt im Cockpit die Karte „Jahresauszüge der Bank“ nach den fehlenden Werten des Vorjahrs, für alle Darlehen in einem
+   Fenster. Sie verschwindet, sobald alles eingetragen ist; „Prüfe ich später“ stellt sie bis zum nächsten Monatsersten zurück. Passt die
+   Restschuld nicht zum Vorjahr abzüglich Tilgung, Sondertilgungen, Zuschüssen und Ablösungen, fragt Mietfuchs nach und ändert nichts. Das
+   Ende der Zinsbindung steht zwölf Monate vorher unter „Demnächst fällig“, dazu im Kalender, auch bei mehreren Objekten nur einmal.
    **Rendite und Geldfluss** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) teilt die vereinbarte Kaltmiete eines
    Kalenderjahres durch den Kaufpreis (Mietrendite vor Kosten): 26.400 € Miete und 400.000 € ergeben 6,60 %. Den Kaufpreis trägst du
    freiwillig in der Karte „Objekt“ über „Bearbeiten“ unter „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten. Mit ihnen steht
@@ -806,7 +815,7 @@ Verbrauch: Gemessenes ziehst du über einen Zwischenzähler am Bezugszähler ab.
 Oben in der Seitenleiste, unter dem Logo, öffnet **„Suchen …“** das Suchfenster, ebenso **Strg+K** (am Mac **⌘K**) von
 überall und **„/“**, wenn kein Feld den Fokus hat (auf der Seite „Hilfe & Begriffe“ springt „/“ weiter in deren eigenes
 Suchfeld). Am Handy steht dafür eine Lupe im Kopf. Gefunden werden Mietverhältnisse, Wohnungen, Objekte,
-Kostenpositionen, Zahlungen, Zähler, Belege, Schäden (Gruppe „Meldungen“), Geräte (Gruppe „Ausstattung“) und
+Kostenpositionen, Zahlungen, Forderungen (auch nach ihrer Nummer), Zähler, Belege, Schäden (Gruppe „Meldungen“), Geräte (Gruppe „Ausstattung“) und
 Dokumente aller Objekte, dazu Seiten, Einstellungen,
 Anleitungen und Begriffe des Lexikons. Umlaute dürfen fehlen („mueller“ findet „Müller“), Beträge und Daten zählen mit
 („412“, „800 €“, „03.2025“); jedes Wort der Anfrage muss vorkommen. Eine Zahl trifft nur den Anfang einer Zahl: „800“

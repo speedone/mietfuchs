@@ -74,9 +74,12 @@ export type JumpTarget =
   // Aus der globalen Suche (#1060): eine Zahlung in „Zahlungseingänge“ des Mietkontos (Suche und Filter der Tabelle zurück,
   // hervorgehoben wie vom bezahlten Monat) und ein Gerät auf „Ausstattung & Wartung“ (Reiter „Geräte“, sein Fenster)
   | { kind: 'payment'; id: string }
+  // Eine sonstige Forderung (#1250): ihre Zeile im Mietkonto; `id` ist `claimKey` (ledgerTable.ts), wie im Suchindex
+  | { kind: 'claim'; id: string }
   | { kind: 'equipment'; id: string }
   // Ein Darlehen aus der globalen Suche (#1148): sein Fenster „Jahreswerte und Dokumente“ in den Stammdaten
-  | { kind: 'loan'; id: string }
+  // `year` (#1148): öffnet gleich die Eingabe dieses Jahres, etwa aus dem Bericht für fehlende Jahreswerte
+  | { kind: 'loan'; id: string; year?: number }
   // Ein Dienstleister (#901) mit seinem Fenster, Reiter „Dienstleister“
   | { kind: 'contractor'; id: string }
   // Ein Fenster zum Ansehen auf der Zielseite (#1099), wie es ihr eigener Knopf öffnet
@@ -91,7 +94,7 @@ export type JumpTarget =
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
 export const isSubject = (t: JumpTarget): t is NoticeSubject =>
-  'id' in t && t.kind !== 'payment' && t.kind !== 'equipment' && t.kind !== 'contractor' && t.kind !== 'heatingObjections' && t.kind !== 'heatingDispatch' && t.kind !== 'loan'
+  'id' in t && t.kind !== 'payment' && t.kind !== 'claim' && t.kind !== 'equipment' && t.kind !== 'contractor' && t.kind !== 'heatingObjections' && t.kind !== 'heatingDispatch' && t.kind !== 'loan'
 
 export type FocusProps = { focus?: JumpTarget | null; onFocusDone?: () => void }
 

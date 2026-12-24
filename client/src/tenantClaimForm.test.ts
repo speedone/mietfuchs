@@ -13,7 +13,7 @@ describe('Forderung anlegen (#900)', () => {
   it('baut den Rumpf in Cent, ohne Schaden mit null und gekürztem Grund', () => {
     const r = claimBody({ ...emptyClaimForm('t1', '2026-05-10'), kind: 'damage', amount: '1.250,50', reason: '  Brandfleck  ', taxable: false })
     if (!('body' in r)) throw new Error('erwartet: Rumpf')
-    expect(r.body).toEqual({ tenancyId: 't1', kind: 'damage', date: '2026-05-10', amountCents: 125050, reason: 'Brandfleck', damageId: null, taxable: false, note: null })
+    expect(r.body).toEqual({ tenancyId: 't1', kind: 'damage', date: '2026-05-10', amountCents: 125050, reason: 'Brandfleck', damageId: null, taxable: false, note: null, number: null })
     expect(plain(claimSavedText(r.body, true))).toBe('Forderung (Schaden) über 1.250,50 € angelegt.')
   })
   it('ein Mietrückstand sendet keinen Schaden, auch wenn vorher einer gewählt war (Durchsicht S2)', () => {
@@ -44,7 +44,16 @@ describe('Forderung anlegen (#900)', () => {
   })
   it('eine gespeicherte Forderung wird zum Formular, Betrag in deutscher Schreibweise', () => {
     const f = claimFormOf({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amountCents: 700050, reason: 'Wertminderung', taxable: false })
-    expect(f).toEqual({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amount: '7.000,50', reason: 'Wertminderung', damageId: '', taxable: false, note: '' })
+    // #1250: die Nummer, in Form gebracht
+    expect(claimFormOf({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amountCents: 100, number: 'RE 12' }).number).toBe('RE 12')
+    expect(claimBody({ ...f, number: ' RE  12 ' })).toMatchObject({ body: { number: 'RE 12' } })
+    // Beim Bearbeiten geht die Nummer nur mit, wenn sie geändert ist, dann mit der, die das Fenster kannte
+    const same = claimBody({ ...f, number: ' RE 12' }, 'RE 12')
+    expect('body' in same && ['number', 'previousNumber'].some((k) => k in same.body)).toBe(false)
+    expect(claimBody({ ...f, number: '' }, 'RE 12')).toMatchObject({ body: { number: null, previousNumber: 'RE 12' } })
+    expect(claimBody({ ...f, number: 'F-1' }, '')).toMatchObject({ body: { number: 'F-1', previousNumber: null } })
+    expect(claimBody({ ...f, number: 'x'.repeat(41) })).toMatchObject({ problems: [{ field: 'number' }] })
+    expect(f).toEqual({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amount: '7.000,50', reason: 'Wertminderung', damageId: '', taxable: false, note: '', number: '' })
   })
 })
 

@@ -54,3 +54,21 @@ test('Suche: unter zwei Zeichen leer, über 200 Zeichen abgelehnt, ohne Anfrage 
     s.stop()
   }
 })
+
+test('#1250 Suche: eine Forderung nach Nummer, Grund und Betrag, mit dem Jahr für das Mietkonto', async () => {
+  const s = await startServer()
+  try {
+    const post = <T>(url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
+    const u = await post<Unit>('/api/units', { name: 'EG', areaM2: 60, participates: true })
+    const t = await post<Tenancy>('/api/tenancies', { ...RENT, unitId: u.id, tenantName: 'Becker', persons: 1, start: '2024-04-01' })
+    const claim = await post<{ id: string }>('/api/tenant-claims', { tenancyId: t.id, kind: 'other', date: '2025-05-10', amountCents: 4321, reason: 'Teppichreinigung', number: 'F-20250510-101112' })
+    for (const q of ['F-20250510-101112', 'teppich', '43,21']) {
+      const hit = (await s.api<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`)).groups.find((g) => g.kind === 'claim')?.hits[0] ?? assert.fail(q)
+      assert.deepEqual([hit.id, hit.title, hit.detail, hit.amountCents, hit.date], [`${t.id}|forderung:${claim.id}`, 'Sonstiges: Teppichreinigung vom 10.05.2025', 'EG · Becker · Nummer F-20250510-101112', 4321, '2025-05-10'])
+    }
+    await s.api(`/api/tenant-claims/${claim.id}`, { method: 'PUT', body: JSON.stringify({ number: '77-A', previousNumber: 'F-20250510-101112' }) })
+    assert.equal((await s.api<SearchResponse>('/api/search?q=77-A')).groups[0]?.kind, 'claim', 'eine geänderte Nummer ist sofort zu finden')
+  } finally {
+    s.stop()
+  }
+})

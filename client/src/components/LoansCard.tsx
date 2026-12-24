@@ -16,7 +16,7 @@ import LoanDrawer from './LoanDrawer'
 import LoanYearsDrawer from './LoanYearsDrawer'
 import { NoticeBox } from './Notice'
 
-type Open = { kind: 'new'; start?: LoanForm } | { kind: 'edit' | 'years'; id: string }
+type Open = { kind: 'new'; start?: LoanForm } | { kind: 'edit' | 'years'; id: string; year?: number }
 
 export default function LoansCard({ today = localToday(), focus, onFocusDone }: { today?: string } & FocusProps) {
   const { property, properties } = useProperty()
@@ -29,8 +29,8 @@ export default function LoansCard({ today = localToday(), focus, onFocusDone }: 
     if (!signal.aborted) setLoans(list)
   }, [propertyId])
   const { state, retry, reload } = useLoad(load)
-  // Aus der globalen Suche: das Fenster des Darlehens, sobald die Liste da ist
-  useFocusTarget(focus, 'loan', loans, (l) => l.id, (l) => setOpen({ kind: 'years', id: l.id }), onFocusDone)
+  // Aus Suche, „Demnächst fällig“ und Bericht: das Fenster des Darlehens, sobald die Liste da ist, mit Jahr gleich dessen Eingabe
+  useFocusTarget(focus, 'loan', loans, (l) => l.id, (l) => setOpen({ kind: 'years', id: l.id, ...(focus?.kind === 'loan' && focus.year !== undefined ? { year: focus.year } : {}) }), onFocusDone)
   if (!property || propertyId === null) return null
   // Das Fenster arbeitet mit der Antwort jeder Änderung weiter; die Liste folgt ihr sofort.
   const changed = (loan: Loan) => setLoans((list) => (list.some((l) => l.id === loan.id) ? list.map((l) => (l.id === loan.id ? loan : l)) : [...list, loan]))
@@ -50,7 +50,7 @@ export default function LoansCard({ today = localToday(), focus, onFocusDone }: 
           onClose={() => setOpen(null)} onStale={refresh} onSaved={() => { setOpen(null); refresh() }} />
       )}
       {open?.kind === 'years' && current && (
-        <LoanYearsDrawer key={current.id} loan={current} loans={loans} propertyId={propertyId} propertyName={property.name} properties={properties} today={today}
+        <LoanYearsDrawer key={`${current.id}:${open.year ?? ''}`} loan={current} startYear={open.year} loans={loans} propertyId={propertyId} propertyName={property.name} properties={properties} today={today}
           onClose={() => setOpen(null)} onStale={refresh} onChanged={changed} />
       )}
     </Card>

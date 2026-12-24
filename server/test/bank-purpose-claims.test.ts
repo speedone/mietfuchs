@@ -8,7 +8,7 @@ import type { Payment } from '../../shared/types.ts'
 
 const TENANT = 'DE02120300000000202051'
 const RENT = 80000
-type Claim = { designation: string; label: string; openCents: number }
+type Claim = { designation: string; label: string; openCents: number; number?: string }
 
 const tx = (amountCents: number, purpose: string, bookingDate = '2026-12-05'): BankTransaction => ({
   id: 'x', accountId: 'a', importId: 'i', bookingDate, valueDate: bookingDate, amountCents, counterpartyName: 'Erika Beispiel',
@@ -113,4 +113,49 @@ test('nie mehr auf eine Forderung, als offen ist: Miete und Forderung aufgeteilt
     }
   }
   assert.deepEqual(suggest(tx(84500, 'Miete Dezember'), ctx(ALL))?.target, RENT_TARGET)
+})
+
+// #1250: Die Nummer der Forderung steht vor dem Zweck von Mietfuchs. Für sich erkennt der Kontoauszug nur die eigene Form.
+const NR = 'F-20261224-093012'
+const NUMBERED = { ...DAMAGE, number: NR }
+const SMALL = { ...DAMAGE, number: '12' }
+
+test('#1250 Nummer vor dem Zweck: die Forderung wird erkannt wie ohne sie, auch groß und mit Umbruch', () => {
+  for (const [claim, purpose] of [
+    [NUMBERED, `Nr. ${NR}, Schaden: Wasserschaden Bad vom 20.11.2026, EG links`],
+    [NUMBERED, `NR. F-20261224-0930 12, SCHADEN: WASSERSCHADEN BAD VOM 20.11.2026, EG LINKS`],
+    [NUMBERED, `SVWZ+Nr. ${NR}, Schaden: Wasser... vom 20.11.2026, EG links`],
+    [SMALL, 'Nr. 12, Schaden: Wasserschaden Bad vom 20.11.2026, EG links'],
+    [{ ...DAMAGE, number: '2026-12' }, 'Nr. 2026-12, Schaden: Wasserschaden Bad vom 20.11.2026, EG links'],
+    [NUMBERED, NR], [NUMBERED, `Erika Beispiel ${NR}`], [NUMBERED, 'f20261224093012'],
+  ] as const) {
+    // Weniger als offen: Am Betrag allein wäre die Forderung nicht zu erkennen.
+    const s = suggest(tx(20000, purpose), ctx([claim, KEY]))
+    assert.deepEqual(s?.target, on('d'), purpose)
+    assert.equal(s?.light, 'yellow', purpose)
+  }
+})
+
+test('#1250 mehrere Forderungen: die Nummer im Zweck macht aus dem Schreiben keine einzelne', () => {
+  const claims = [NUMBERED, KEY]
+  const list = suggest(tx(29500, `Nr. ${NR}, Schaden vom 20.11.2026, Schlüssel vom 03.11.2026, EG links`), ctx(claims))
+  assert.deepEqual(list?.parts?.map((p) => p.target), [on('d'), on('k')])
+  const letter = suggest(tx(20000, `Nr. ${NR}, Forderungen laut Schreiben vom 24.12.2026, EG links`), ctx(claims))
+  assert.deepEqual(letter?.target, CHOOSE)
+})
+
+test('#1250 die Nummer trifft nie eine Miete', () => {
+  const claims = [NUMBERED, { ...KEY, number: '12' }, { ...REPAIR, number: '2026-12' }, { ...OTHER, number: '1' }]
+  const plain = [DAMAGE, KEY, REPAIR, OTHER]
+  for (const purpose of [
+    ...RENT_PURPOSES, 'Miete 12', 'Miete Nr. 12', 'Nr. 12', '12', 'Wohnung 12', '2026-12', 'Miete 2026-12', 'Nr. 1', 'Whg Nr. 12 Dezember',
+    `Miete ${NR}`, `${NR} Miete Dezember 2026`, `Dezember ${NR}`, `${NR}, Miete`, `Kaltmiete 12/2026, ${NR}`, `X${NR}`, `${NR}7`,
+    'Nr. 12, Miete Dezember 2026', 'Nr. 12, Schaden: Wasserschaden Bad vom 20.11.2026, Miete',
+  ]) {
+    for (const cents of [RENT, 70000, 4500]) {
+      const s = suggest(tx(cents, purpose), ctx(claims))
+      assert.deepEqual(s, suggest(tx(cents, purpose), ctx(plain)), `${cents}: ${purpose}`)
+      if (cents === RENT) assert.equal(s?.target.type === 'newPayment' ? s.target.kind : s?.target.type, 'rent', purpose)
+    }
+  }
 })

@@ -2265,6 +2265,20 @@ export const tenantClaims = sqliteTable('tenant_claims', {
   isoDate('tenant_claims_date_valid', 'date'),
 ])
 
+// Die Nummer einer Forderung (#1250), freiwillig; ohne Zeile hat sie keine. Eigene Tabelle statt einer Spalte an
+// `tenant_claims`, weil auch die abgeleitete Kleinreparatur ein Schreiben bekommt (`designation` wie `payments.designated_claim`,
+// kein Fremdschlüssel). Eine gelöschte Forderung lässt ihre Zeile stehen, damit ihre Nummer als vergeben gilt. Zwei gleiche
+// Nummern sind erlaubt: Sie können aus einem anderen Programm kommen.
+export const claimNumbers = sqliteTable('claim_numbers', {
+  tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
+  designation: text('designation').notNull(),
+  number: text('number').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.tenancyId, t.designation] }),
+  check('claim_numbers_designation_known', sql.raw(`"designation" LIKE 'forderung:_%' OR "designation" LIKE 'kleinreparatur:_%'`)),
+  check('claim_numbers_number_valid', sql.raw(`length(trim("number")) BETWEEN 1 AND 40`)),
+])
+
 // ---------- Ratenvereinbarung (#988) ----------
 // Eine Stundung über die Nachzahlung einer Abrechnung (`settlement`, `designation` ist der Schlüssel des Postens wie
 // `payments.designated_settlement`, kein Fremdschlüssel: der Abschluss kann wieder geöffnet werden) oder einen Mietrückstand
@@ -2670,6 +2684,8 @@ export const settings = sqliteTable(
     updateDismissed: text('update_dismissed'),
     // Der Hinweis auf das Programmfenster (#517) mit „Später“ weggeklickt: die installierte Version, bei der das geschah.
     desktopHintDismissed: text('desktop_hint_dismissed'),
+    // „Prüfe ich später“ an der Karte „Jahresauszüge der Bank“ (#1148): ab diesem Tag fragt sie wieder.
+    loanStatementsLater: text('loan_statements_later'),
     // Womit sich Mietfuchs beim Start öffnet (#735): die Kennung eines Browsers (BROWSER_IDS in shared/browsers.ts), ohne Wert der
     // Standardbrowser. Bewusst ohne Bedingung: Ein weiterer Browser bräuchte sonst einen Neubau der Tabelle; eine
     // unbekannte Kennung (etwa aus einem Backup einer neueren Fassung) liest read.ts als „ohne Wert“.

@@ -165,6 +165,14 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         detail: 'Danach darf der Zähler nicht ungeeicht verwendet werden (§ 37 Abs. 1 MessEG). Lassen Sie ihn rechtzeitig tauschen oder eichen. Hat der Messdienst die Frist im Stichprobenverfahren verlängern lassen (§ 35 MessEV), tragen Sie das verlängerte Jahr am Zähler ein.',
         action: { label: 'Zähler öffnen', tab: 'zaehler', focus: { kind: 'meter', id: item.meterId } },
       })
+    case 'loanFixedRate':
+      // Zur Information, keine Frist: In „Stand je Objekt“ stünde sie sonst bei jedem beteiligten Objekt (#1148).
+      return row('info', {
+        title: `Zinsbindung endet, ${item.label}`,
+        when: `am ${date} (${dueText(item.date, today)})`,
+        detail: 'Klären Sie rechtzeitig mit der Bank, wie es danach weitergeht. Tragen Sie die neue Zinsbindung beim Darlehen ein, dann erinnert Mietfuchs an deren Ende.',
+        action: { label: 'Darlehen öffnen', tab: 'stammdaten:objekt', focus: { kind: 'loan', id: item.loanId } },
+      })
     case 'rentStep': {
       const last = item.last ? ' Es ist die letzte eingetragene Stufe.' : ''
       const after = item.comparisonFrom
@@ -426,6 +434,7 @@ export function upcomingEntries(list: UpcomingDeadlines): { row: UpcomingRow; it
 export function upcomingIntro(rows: readonly Pick<UpcomingRow, 'id'>[], until: string): string {
   const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('bundle:') || r.id.startsWith('custom:') || r.id === 'dutiesMissingDate')
   const requests = rows.some((r) => r.id === 'requestsOpen')
+  const loans = rows.some((r) => r.id.startsWith('loanFixedRate:'))
   const extra = [maintenance ? 'Prüfungen und eigene Termine' : null, requests ? 'offene Meldungen' : null].filter(Boolean).join(' und ')
-  return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen ein Jahr vorher${extra ? `, dazu ${extra}` : ''}.`
+  return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen${loans ? ' und Zinsbindungen' : ''} ein Jahr vorher${extra ? `, dazu ${extra}` : ''}.`
 }

@@ -6,6 +6,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import InstallmentDrawer from './InstallmentDrawer'
 import { UIProvider } from './feedback'
 import type { InstallmentOptions, InstallmentPlanView } from '../types'
+import { fixedToday } from '../testing/fixedToday'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 const TENANCY = { id: 't', tenantName: 'Erika Mustermann' }
 const OPTIONS: InstallmentOptions = {

@@ -9,6 +9,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { Property, Tenancy, Unit } from './types'
 import App from './App'
 import { press } from './testing/keys'
+import { fixedToday } from './testing/fixedToday'
+
+// Die Testdaten nennen feste Jahre (#1257).
+fixedToday('2026-12-05')
 
 const objekt = (id: string, name: string): Property => ({
   id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null,

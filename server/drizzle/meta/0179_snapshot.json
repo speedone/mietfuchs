@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4bccf609-4de2-4f95-9d7f-48d28ad02e5f",
+  "id": "80309a6d-4f98-4c21-979d-60cc3d355bca",
   "prevId": "70859cc1-18c7-43e8-9fab-064b683b20d6",
   "tables": {
     "ai_slots": {
@@ -9383,13 +9383,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "market_location": {
-          "name": "market_location",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {},
@@ -11762,6 +11755,13 @@
         },
         "desktop_hint_dismissed": {
           "name": "desktop_hint_dismissed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "loan_statements_later": {
+          "name": "loan_statements_later",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
