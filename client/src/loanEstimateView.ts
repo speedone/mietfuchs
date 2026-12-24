@@ -5,7 +5,7 @@ import { fmtDate, fmtEuro } from './api'
 import { hasTerms } from './loanTermsForm'
 import { isShared, ownOfYear, yearRows, type LoanYearRow } from './loanForm'
 import { ESTIMATE_WORD, estimatedYearShares, estimateLoanYears, estimateReasonText } from '../../shared/loanEstimate.ts'
-import { nextFixedEnd, settledBy } from '../../shared/loanLife.ts'
+import { nextFixedEnd, openPayoff, openPayoffText, settledBy } from '../../shared/loanLife.ts'
 import { propertyCents, sharesOnDay } from '../../shared/loanShares.ts'
 import type { Loan, LoanFile } from '../../shared/types.ts'
 
@@ -55,8 +55,9 @@ export function loanTable(loan: Loan, propertyId: string, today: string): LoanTa
     rows.push({ kind: 'estimate', row: { year: y.year, values, files, own: shared ? own : null, approximate }, until: y.until, finalCents: y.finalCents })
     if (y.payoffResult === 'settled' && y.payoffDifferenceCents !== 0) payoffNotes.push(`Ablösung ${y.year}: Der eingetragene Betrag liegt ${fmtEuro(Math.abs(y.payoffDifferenceCents))} ${y.payoffDifferenceCents > 0 ? 'über' : 'unter'} der geschätzten Restschuld. Das ist bei einer Schätzung üblich, das Darlehen gilt als abgelöst.`)
     if (y.payoffResult === 'excess') payoffNotes.push(`Ablösung ${y.year}: Der eingetragene Betrag liegt ${fmtEuro(y.payoffDifferenceCents)} über der geschätzten Restschuld. Prüfen Sie Betrag, Konditionen und „Ende des Darlehens“.`)
-    if (y.payoffResult === 'partial') payoffNotes.push(`Ablösung ${y.year}: Der eingetragene Betrag deckt nur einen Teil der geschätzten Restschuld. Ist das Darlehen ganz abgelöst, prüfen Sie Betrag und Konditionen.`)
   }
+  const open = openPayoff(loan, thisYear)
+  if (open !== null) payoffNotes.push(openPayoffText(open))
   // Jahre in der Zukunft gibt es nicht, ein Eintrag dafür bliebe sonst unsichtbar
   rows.unshift(...known.filter((r) => r.year > thisYear).map((row): LoanTableRow => ({ kind: 'bank', row })))
   const estimated = rows.some((r) => r.kind === 'estimate')

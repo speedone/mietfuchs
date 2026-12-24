@@ -2,9 +2,10 @@
 // Restschuld laut Bank und Konditionen. Daneben die Invariante: Bericht, Jahrestabelle, Karte „Jahresauszüge der Bank“ und die
 // Erinnerung an das Ende der Zinsbindung sagen je Jahr dasselbe, und kein Jahr mit offener Restschuld zeigt den vollen Geldfluss.
 import { expect, test } from 'vitest'
-import { loanEstimatesOf, loanFlowsOf } from '../../server/src/loanFlow.ts'
+import { loanEstimatesOf, loanFlowsOf, openPayoffsOf } from '../../server/src/loanFlow.ts'
 import { cashRows, noLines, type CashRow } from '../../shared/cashFlow.ts'
-import { loanEnd, openFixedRateEnd } from '../../shared/loanLife.ts'
+import { estimateLoanBalance } from '../../shared/loanEstimate.ts'
+import { loanEnd, openFixedRateEnd, openPayoff } from '../../shared/loanLife.ts'
 import type { Loan, LoanRepayment, LoanYear } from '../../shared/types.ts'
 import { loanTable } from './loanEstimateView'
 import { askedAfterEnd, missingYearValues } from './loanStatements'
@@ -25,17 +26,20 @@ const balance = (year: number, balanceCents: number): LoanYear => ({ year, inter
 
 function report(l: Loan, year: number, estimates: boolean): CashRow {
   const loans = loanFlowsOf([l], 'p', year, loanEstimatesOf([l], 2020, TODAY))
-  const row = cashRows([{ name: 'Haus', years: [{ year, ok: true, lines: { ...noLines(), rent: FLOW }, financing: [], undated: [], ...(loans.length > 0 ? { loans } : {}) }] }], false, estimates)[0]
+  const openPayoffs = openPayoffsOf([l], 'p', year)
+  const row = cashRows([{ name: 'Haus', years: [{ year, ok: true, lines: { ...noLines(), rent: FLOW }, financing: [], undated: [], ...(loans.length > 0 ? { loans } : {}), openPayoffs }] }], false, estimates)[0]
   if (!row) throw new Error(`${year} fehlt`)
   return row
 }
-const CONFLICT = /„Ende des Darlehens“|Laut Bank besteht später/
-// - zu Ende, s geschätzt, ? Jahreswerte fehlen, ! sie fehlen und der Bericht nennt den Widerspruch
+const CONFLICT = /nach dem „Ende des Darlehens“|deckt nur einen Teil|Laut Bank besteht später/
+// - zu Ende, F gilt als zu Ende, und der Bericht fragt nach, s geschätzt, T ebenso, und Bericht und Karte nennen die Teilablösung,
+// ? Jahreswerte fehlen, ! sie fehlen, und der Bericht nennt die Ursache
 function stateOf(l: Loan, year: number): string {
-  if (missingYearValues(l, year).length === 0) return '-'
   const r = report(l, year, true)
-  if (r.after?.origin === 'estimate') return 's'
-  return CONFLICT.test(r.notes.join(' ')) ? '!' : '?'
+  const said = r.notes.join(' ')
+  if (missingYearValues(l, year).length === 0) return said.includes('weit unter der letzten bekannten Schuld') ? 'F' : '-'
+  if (r.after?.origin === 'estimate') return said.includes('deckt nur einen Teil') ? 'T' : 's'
+  return CONFLICT.test(said) ? '!' : '?'
 }
 // Kein Darlehen kostet etwas; eine Sondertilgung ist eingetragen und zählt in jedem Fall
 const full = (r: CashRow): boolean => !r.withLoans || (r.after !== null && r.after.leftCents !== null && r.after.leftCents + r.after.extraCents === FLOW)
@@ -67,6 +71,10 @@ function agree(l: Loan, what: string): void {
     }
     // Nach dem eingetragenen Ende sagt die Karte, warum sie noch fragt
     if (asked && l.endsOn !== null && year > Number(l.endsOn.slice(0, 4))) expect(askedAfterEnd(l, year), at).not.toBeNull()
+    // Eine offene Frage zur Ablösung steht in jedem Jahr im Bericht, mit und ohne Schätzung; wonach die Karte fragt, auch dort
+    const open = openPayoff(l, year)
+    for (const r of [plain, guessed]) expect(r.notes.some((n) => n.includes('ganz abgelöst')), at).toBe(open !== null)
+    if (asked && open !== null) expect(askedAfterEnd(l, year), at).toMatch(/ganz abgelöst/)
     // Offene Restschuld laut Bank in diesem Jahr oder danach (über eine Rate hinaus): nie voller Geldfluss
     if (l.years.some((y) => y.year >= year && (y.balanceCents ?? 0) > 1_000_000)) expect([asked, full(guessed)], at).toEqual([true, false])
   }
@@ -84,8 +92,7 @@ const BALANCES: Record<string, LoanYear[]> = {
   'offen im': [balance(2023, 17_000_000)], 'null nach': [balance(2024, 0)], 'offen nach': [balance(2024, 17_000_000)],
 }
 // Ablösung | Restschuld laut Bank vor, im, nach dem Endjahr 2023 | Ende 30.06.2023, Konditionen bekannt | Ende, Konditionen
-// unbekannt | ohne Ende, bekannt | ohne Ende, unbekannt. Je Zelle die Jahre 2022 bis 2026, `F`: Der Bericht fragt, ob die
-// Ablösung vollständig war. Ein Jahr mit eingetragener Restschuld ist `?`, denn dort fehlen die Zinsen, und geschätzt wird nicht.
+// unbekannt | ohne Ende, bekannt | ohne Ende, unbekannt. Je Zelle die Jahre 2022 bis 2026. Ein Jahr mit eingetragener Restschuld ist `?`, denn dort fehlen die Zinsen, und geschätzt wird nicht.
 // Ohne Konditionen ist die Rate unbekannt, und auch eine kleine Restschuld im Endjahr gilt als offen.
 const TABLE = `
 keine | keine | ss--- | ??--- | sssss | ?????
@@ -104,13 +111,13 @@ voll | eine Rate im | s?--- | ??!!! | s?sss | ?????
 voll | offen im | s?!!! | ??!!! | s?sss | ?????
 voll | null nach | ss--- | ??--- | ss--- | ??---
 voll | offen nach | s!?!! | ?!?!! | s!?ss | ?????
-teilweise | keine | ss--- | ??--- | sssss | ??---F
+teilweise | keine | sT--- | ??--- | sTTTT | ??FFF
 teilweise | null vor | ?---- | ?---- | ?---- | ?----
-teilweise | offen vor | ?s--- | ??--- | ?ssss | ?????
+teilweise | offen vor | ?T--- | ??--- | ?TTTT | ??FFF
 teilweise | null im | s?--- | ??--- | s?--- | ??---
 teilweise | eine Rate im | s?--- | ??!!! | s?sss | ?????
 teilweise | offen im | s?!!! | ??!!! | s?sss | ?????
-teilweise | null nach | ss--- | ??--- | ss?-- | ??---F
+teilweise | null nach | ss--- | ??--- | ss?-- | ??---
 teilweise | offen nach | s!?!! | ?!?!! | ss?ss | ?????
 spät | keine | s!!!- | ?!!!- | ssss- | ????-
 spät | null vor | ?---- | ?---- | ?---- | ?----
@@ -120,26 +127,60 @@ spät | eine Rate im | s?--- | ??!!- | s?ss- | ????-
 spät | offen im | s?!!- | ??!!- | s?ss- | ????-
 spät | null nach | s!?-- | ?!?-- | ss?-- | ???--
 spät | offen nach | s!?!- | ?!?!- | ss?s- | ????-
-spät, teilweise | keine | s!!!! | ?!!!-F | sssss | ????-F
+spät, teilweise | keine | s!!!! | ?!!!F | sssTT | ????F
 spät, teilweise | null vor | ?---- | ?---- | ?---- | ?----
-spät, teilweise | offen vor | ?!!!! | ?!!!! | ?ssss | ?????
+spät, teilweise | offen vor | ?!!!! | ?!!!F | ?ssTT | ????F
 spät, teilweise | null im | s?--- | ??--- | s?--- | ??---
 spät, teilweise | eine Rate im | s?--- | ??!!- | s?ss- | ????-
-spät, teilweise | offen im | s?!!! | ??!!! | s?sss | ?????
+spät, teilweise | offen im | s!!!! | ??!!F | s?sTT | ????F
 spät, teilweise | null nach | s!?-- | ?!?-- | ss?-- | ???--
-spät, teilweise | offen nach | s!?!! | ?!?!! | ss?ss | ?????`
+spät, teilweise | offen nach | s!!!! | ?!?!F | ss?TT | ????F`
 
 test('Wahrheitstabelle: Ende, Ablösung, Restschuld laut Bank und Konditionen', () => {
   const got = Object.entries(PAYOFFS).flatMap(([p, repayments]) => Object.entries(BALANCES).map(([b, years]) => {
     const cells = ([[END, true], [END, false], [null, true], [null, false]] as const).map(([endsOn, known]) => {
       const l = loanOf({ endsOn, repayments, years, terms: terms(known) })
       agree(l, `Ablösung ${p}, Restschuld ${b}, Ende ${endsOn}, Konditionen ${known}`)
-      const asks = YEARS.some((y) => report(l, y, false).notes.some((n) => n.includes('viel kleiner als der Darlehensbetrag')))
-      return `${states(l)}${asks ? 'F' : ''}`
+      return states(l)
     })
     return [p, b, ...cells].join(' | ')
   }))
   expect(got).toEqual(TABLE.trim().split('\n'))
+})
+
+// Die Ablösung am 30.06.2024 deckt 100, 80 oder 50 % der wirklichen Restschuld; der letzte Bankwert ist 1, 4 oder 10 Jahre alt.
+// Je Zelle das Jahr 2025, mit Konditionen | ohne. Mit Konditionen entscheidet die Schätzung, wie alt der Bankwert auch ist. Ohne
+// endet das Darlehen immer, und gefragt wird, wenn der Betrag weit unter der letzten bekannten Schuld liegt.
+const TEMPO_TABLE = `
+langsam | 1 | -- | T- | TF
+langsam | 4 | -- | TF | TF
+langsam | 10 | -F | TF | TF
+langsam | keiner | -F | TF | TF
+schnell | 1 | -- | TF | TF
+schnell | 4 | -F | TF | TF
+schnell | 10 | -F | TF | TF
+schnell | keiner | -F | TF | TF`
+test('Wahrheitstabelle: Alter des Bankwerts und Tilgungstempo', () => {
+  const got = ([['langsam', 145_000], ['schnell', 200_000]] as const).flatMap(([tempo, paymentCents]) => [1, 4, 10, null].map((age) => {
+    const cells = [1, 0.8, 0.5].map((share) => {
+      const known = [{ validFrom: null, rateMilli: 3_800, paymentCents, repaymentKind: 'annuity' as const, fixedUntil: FIXED }]
+      const base = loanOf({ paidOutOn: '2010-01-01', terms: known })
+      const debtOn = (date: string): number => { const at = estimateLoanBalance(base, date); return 'balanceCents' in at ? at.balanceCents : expect.fail(at.reason) }
+      const years = age === null ? [] : [balance(2024 - age, debtOn(`${2024 - age}-12-31`))]
+      const repayments = [payoff('2024-06-30', Math.round(debtOn('2024-06-30') * share))]
+      return [known, terms(false)].map((t) => {
+        const l = loanOf({ paidOutOn: '2010-01-01', years, repayments, terms: t })
+        agree(l, `${tempo}, ${age}, ${share}`)
+        // Das passende Ende beantwortet jede Frage
+        const ended = { ...l, endsOn: '2024-07-15' }
+        agree(ended, `${tempo}, ${age}, ${share}, Ende`)
+        expect([stateOf(ended, 2025), openPayoff(ended, 2024)]).toEqual(['-', null])
+        return stateOf(l, 2025)
+      }).join('')
+    })
+    return [tempo, age ?? 'keiner', ...cells].join(' | ')
+  }))
+  expect(got).toEqual(TEMPO_TABLE.trim().split('\n'))
 })
 
 test('Zufall: Bericht, Jahrestabelle, Karte und Erinnerung sind sich in jedem Jahr einig', () => {
@@ -156,10 +197,10 @@ test('Zufall: Bericht, Jahrestabelle, Karte und Erinnerung sind sich in jedem Ja
     })
     agree(l, `Startwert ${seed} ${JSON.stringify([l.endsOn, l.terms[0]?.rateMilli, l.years.map((y) => [y.year, y.balanceCents]), l.repayments.map((r) => [r.kind, r.date, r.amountCents])])}`)
     const all = states(l)
-    if (all.endsWith('-')) seen.ended++
+    if (/[-F]$/.test(all)) seen.ended++
     else seen.open++
     if (all.includes('!')) seen.conflict++
-    if (all.includes('!-')) seen.late++
+    if (/![-F]/.test(all)) seen.late++
   }
   for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(20)
 })

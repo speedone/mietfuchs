@@ -61,17 +61,19 @@ export function splitProblem(amountCents: number | null, splits: readonly LoanSp
 
 // ---------- Was nach einem Ende noch geschuldet ist; die Laufzeit selbst steht in loanLife.ts ----------
 
-// Die letzte Rate vor dem eingetragenen Ende, aus den Konditionen, ersatzweise aus den Jahreswerten der Bank; 0, wenn unbekannt
+// Die letzte Rate vor dem eingetragenen Ende, aus den Konditionen, 0, wenn unbekannt. Ersatzweise ein Viertel der
+// Jahresleistung laut Bank: Ob monatlich oder vierteljährlich gezahlt wird, weiß dann niemand.
 function lastRate(loan: Pick<Loan, 'terms'>, endsOn: string, y: LoanYear): number {
   const t = [...loan.terms].sort((a, b) => ((a.validFrom ?? '') < (b.validFrom ?? '') ? -1 : 1)).filter((x) => x.validFrom === null || x.validFrom <= endsOn).at(-1)
   if (t?.repaymentKind === 'bullet') return 0
   if (t?.paymentCents) return t.repaymentKind === 'linear' ? t.paymentCents + Math.round(((y.balanceCents ?? 0) * (t.rateMilli ?? 0)) / 1_200_000) : t.paymentCents
-  return y.interestCents === null || y.principalCents === null ? 0 : Math.round((y.interestCents + y.principalCents) / 12)
+  return y.interestCents === null || y.principalCents === null ? 0 : Math.round((y.interestCents + y.principalCents) / 4)
 }
 // Was am 31.12. laut Bank wirklich offen blieb. Im Jahr des eingetragenen Endes gilt eine Restschuld bis zu einer Rate als mit
-// der letzten Rate beglichen: Sie wird oft erst am ersten Werktag des neuen Jahres gebucht.
+// der letzten Rate beglichen: Sie wird oft erst am ersten Werktag des neuen Jahres gebucht. Unter 1 € ist es ein Rundungsrest.
 export function openBalance(loan: Pick<Loan, 'endsOn' | 'terms'>, y: LoanYear): number {
   const cents = y.balanceCents ?? 0
+  if (cents < 100) return 0
   return loan.endsOn !== null && loan.endsOn.startsWith(`${y.year}-`) && cents <= lastRate(loan, loan.endsOn, y) ? 0 : cents
 }
 export const owedFrom = (loan: Pick<Loan, 'endsOn' | 'terms' | 'years'>, year: number): boolean => loan.years.some((y) => y.year >= year && openBalance(loan, y) > 0)
@@ -80,3 +82,5 @@ export const owedFrom = (loan: Pick<Loan, 'endsOn' | 'terms' | 'years'>, year: n
 export const PAYOFF_GRACE_DAYS = 31
 export const paidOffLate = (endsOn: string, payoff: string): boolean =>
   Date.parse(`${payoff}T00:00:00Z`) - Date.parse(`${endsOn}T00:00:00Z`) > PAYOFF_GRACE_DAYS * 86_400_000
+// Eine Ablösung bis 31 Tage vor oder nach dem eingetragenen Ende: Beide Einträge sagen dasselbe, das Darlehen war damit zu Ende
+export const matchesEnd = (endsOn: string, payoff: string): boolean => !paidOffLate(endsOn, payoff) && !paidOffLate(payoff, endsOn)

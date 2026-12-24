@@ -306,9 +306,10 @@ test('Ablösung bis 31 Tage nach dem Ende ersetzt die Schlusszahlung', () => {
     const y = est(loan({ endsOn: '2025-06-30', repayments: [extra(date, debt, 'payoff')] }), 2025)
     assert.deepEqual([y.finalCents, y.payoffResult, y.balanceCents], [0, 'settled', 0], date)
   }
-  // Deckt sie die Schuld nicht, ist der Rest an ihrem Tag die Schlusszahlung
+  // Das passende Ende sagt, dass es damit abgelöst war: Was die Schätzung mehr sieht, ist ihre Abweichung und keine Zahlung
   const part = est(loan({ endsOn: '2025-06-30', repayments: [extra('2025-07-10', 20_000_000, 'payoff')] }), 2025)
-  assert.deepEqual([part.finalCents, part.payoffResult, part.balanceCents], [debt - 20_000_000, 'partial', 0])
+  assert.deepEqual([part.finalCents, part.payoffResult, part.balanceCents], [0, 'settled', 0])
+  assert.equal(part.payoffDifferenceCents, 20_000_000 - debt)
 })
 
 test('Ablösung mehr als 31 Tage nach dem Ende: ein Grund vom Ende bis zur Ablösung, keine Schlusszahlung', () => {
@@ -519,7 +520,7 @@ test('Invariante: Eine Ablösung dicht am Ende steht nie doppelt da, und die Sch
       const [end, paid] = [l.endsOn, l.repayments[0]?.date].map((d) => Number(d?.slice(0, 4)))
       // Deckt sie nur 90 %, ist das Darlehen damit nicht zu Ende
       const short = seed % 5 === 0
-      for (const y of all) assert.equal(y.source === 'none' && y.reason === (short ? 'latePayoffShort' : 'paidOffLate'), y.year >= (end ?? 0) && (short || y.year <= (paid ?? 0)), `Startwert ${seed}, ${y.year}`)
+      for (const y of all) assert.equal(y.source === 'none' && y.reason === (short ? 'payoffShort' : 'paidOffLate'), y.year >= (end ?? 0) && (short || y.year <= (paid ?? 0)), `Startwert ${seed}, ${y.year}`)
       continue
     }
     const years = estimates(l)
@@ -528,8 +529,7 @@ test('Invariante: Eine Ablösung dicht am Ende steht nie doppelt da, und die Sch
     assert.equal(years.at(-1)?.balanceCents, 0, `Startwert ${seed}`)
     if (l.repayments.length === 0) continue
     // Nach einer Teilablösung vor dem Ende können die Raten den Rest noch tilgen
-    if (years.some((y) => y.payoffResult === 'settled' || y.payoffResult === 'excess')) assert.equal(total((y) => y.finalCents), 0, `Startwert ${seed}, ${days} Tage`)
-    else if (days >= 0) assert.ok(total((y) => y.finalCents) > 0, `Startwert ${seed}, ${days} Tage`)
+    if (days >= -31 || years.some((y) => y.payoffResult === 'settled' || y.payoffResult === 'excess')) assert.equal(total((y) => y.finalCents), 0, `Startwert ${seed}, ${days} Tage`)
   }
 })
 

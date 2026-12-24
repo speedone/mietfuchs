@@ -9,9 +9,9 @@
 //   ihn je Darlehen einmal (`once` in shared/cashFlow.ts).
 // - **Je Darlehen und Jahr ganz Bank oder ganz Schätzung** (Schritt 5): Nur ein Jahr ohne jeden Bankwert bekommt `estimate`, die
 //   Schätzung oder ihren Grund. Ob sie zählt, wählt der Bericht (`cashRows`). Sondertilgungen kommen immer aus den Vorgängen.
-import { hasAmounts, type LoanFlow, type LoanFixedEndShare } from '../../shared/cashFlow.ts'
+import { hasAmounts, type CashFlowYear, type LoanFlow, type LoanFixedEndShare } from '../../shared/cashFlow.ts'
 import { estimatedYearShares, estimateLoanYears, finalPaymentShares, type LoanEstimateYear } from '../../shared/loanEstimate.ts'
-import { doubtfulPayoff, loanExistedIn, nextFixedEnd } from '../../shared/loanLife.ts'
+import { loanExistedIn, nextFixedEnd, openPayoff } from '../../shared/loanLife.ts'
 import { loanPropertiesOfYear, loanYearShares, propertyCents, sharesOnDay, splitAt, type LoanDayShares } from '../../shared/loanShares.ts'
 import type { Loan } from '../../shared/types.ts'
 
@@ -34,7 +34,7 @@ function estimateOf(loan: Loan, propertyId: string, y: LoanEstimateYear | undefi
     until: y.until, interestCents: of('interestCents', propertyId), principalCents: of('principalCents', propertyId),
     restCents: of('interestCents', null) + of('principalCents', null) + restExtraCents,
     ...(y.finalCents > 0 ? { finalCents: propertyCents(finalPaymentShares(loan, y), propertyId) } : {}),
-    ...(approximate ? { approximate: true as const } : {}), ...(y.payoffResult === 'partial' || y.payoffResult === 'excess' ? { payoff: y.payoffResult } : {}),
+    ...(approximate ? { approximate: true as const } : {}), ...(y.payoffResult === 'excess' ? { payoff: y.payoffResult } : {}),
   }
 }
 
@@ -54,7 +54,6 @@ export function loanFlowsOf(loans: readonly Loan[], propertyId: string, year: nu
     const extra = payments.filter((p) => p.kind === 'extra')
     const restExtraCents = extra.reduce((a, p) => a + rest(p.shares), 0)
     const estimate = existed ? estimateOf(loan, propertyId, estimates.get(loan.id)?.find((y) => y.year === year), restExtraCents) : undefined
-    const doubtful = payments.some((p) => p.kind === 'payoff') && doubtfulPayoff(loan)?.startsWith(`${year}-`)
     const [restInterest, restPrincipal] = [sum('interestCents', null), sum('principalCents', null)]
     const events = payments.flatMap((p) => (p.kind === 'extra' ? [] : [{
       id: p.id, kind: p.kind, date: p.date, cents: propertyCents(p.shares, propertyId), newLabel: p.newLoanId === null ? null : loans.find((l) => l.id === p.newLoanId)?.label ?? null,
@@ -64,10 +63,16 @@ export function loanFlowsOf(loans: readonly Loan[], propertyId: string, year: nu
       interestCents: sum('interestCents', propertyId), principalCents: sum('principalCents', propertyId),
       extraCents: extra.reduce((a, p) => a + propertyCents(p.shares, propertyId), 0),
       restCents: restInterest === null || restPrincipal === null ? null : restInterest + restPrincipal + restExtraCents,
-      ...(values?.approximate ? { approximate: true as const } : {}), ...(events.length > 0 ? { events } : {}), ...(doubtful ? { doubtful: true as const } : {}), ...(estimate ? { estimate } : {}),
+      ...(values?.approximate ? { approximate: true as const } : {}), ...(events.length > 0 ? { events } : {}), ...(estimate ? { estimate } : {}),
     }]
   })
 }
+
+// Die Ablösungen, zu denen in diesem Jahr noch etwas offen ist (`openPayoff`)
+export const openPayoffsOf = (loans: readonly Loan[], propertyId: string, year: number): NonNullable<Extract<CashFlowYear, { ok: true }>['openPayoffs']> => loans.flatMap((loan) => {
+  const open = openPayoff(loan, year)
+  return open !== null && loanPropertiesOfYear(loan, year).has(propertyId) ? [{ ...open, loanId: loan.id, label: loan.label }] : []
+})
 
 // Die geschätzte Restschuld am nächsten Ende der Zinsbindung je Darlehen, an dem das Objekt dann beteiligt ist
 export const loanFixedEndsOf = (loans: readonly Loan[], propertyId: string, today: string): LoanFixedEndShare[] => loans.flatMap((loan) => {

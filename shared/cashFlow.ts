@@ -10,7 +10,7 @@
 // ein Strich mit dem Namen des Darlehens, nie 0, außer der Bericht zählt auf Wunsch die Schätzung (`estimates`, Schritt 5). Eine Summe, die
 // auch nur ein geschätztes Darlehen enthält, ist geschätzt (`origin`).
 import { estimateReasonText, type LoanEstimateGap } from './loanEstimate.ts'
-import type { LoanFixedEnd } from './loanLife.ts'
+import { openPayoffText, type LoanFixedEnd, type OpenPayoff } from './loanLife.ts'
 import { LOAN_ESTIMATE_LIMITS } from './loans.ts'
 import type { FinancingDecision } from './types.ts'
 import { nameList, plural } from './wording.ts'
@@ -47,8 +47,6 @@ export type LoanFlow = {
   approximate?: true
   // Tilgungszuschuss und Ablösung: kein Geldfluss, nur genannt
   events?: { id: string; kind: 'grant' | 'payoff'; date: string; cents: number; newLabel: string | null }[]
-  // Gilt als vollständige Ablösung, obwohl sie weit unter dem Darlehensbetrag liegt (`doubtfulPayoff`)
-  doubtful?: true
   // Nur ohne jeden Bankwert im Jahr: die Schätzung aus den Konditionen oder warum es keine gibt
   estimate?: LoanFlowEstimate | LoanEstimateGap
 }
@@ -59,8 +57,8 @@ export type LoanFlowEstimate = {
   approximate?: true
   // In der Tilgung enthalten: die Schlusszahlung am Ende des Darlehens
   finalCents?: number
-  // Die eingetragene Ablösung passt nicht zur geschätzten Restschuld
-  payoff?: 'partial' | 'excess'
+  // Die eingetragene Ablösung liegt über der geschätzten Restschuld
+  payoff?: 'excess'
 }
 // Restschuld am Ende der Zinsbindung, ganz und als Anteil des Objekts
 export type LoanFixedEndShare = { loanId: string; label: string } & (Extract<LoanFixedEnd, { balanceCents: number }> & { ownCents: number } | Extract<LoanFixedEnd, LoanEstimateGap>)
@@ -76,6 +74,8 @@ export type CashFlowYear =
     // Was nach den Raten abgeht, und der private Teil, der nicht zählt
     financingCosts?: { cents: number; privateCents: number }
     loans?: LoanFlow[]
+    // Ablösungen, zu denen noch etwas offen ist, auch in Jahren, die deshalb als schuldenfrei gelten
+    openPayoffs?: (OpenPayoff & { loanId: string; label: string })[]
     undated: CashItem[]
     // Vor dem Übergang beim Kauf bezahlt: zählt nicht, je Position genannt
     beforePurchase?: CashItem[]
@@ -195,18 +195,16 @@ function loanNotes(counted: readonly { name: string; y: Known }[], several: bool
   const finals = loans.some((l) => l.principalCents === null) ? [] : guessed.filter(({ e }) => (e.finalCents ?? 0) > 0)
   // Je Grund ein Satz mit den Darlehen, für die er gilt. Passt das eingetragene Ende nicht, steht das auch ohne Schätzung da:
   // Sonst wäre unklar, warum nach dem Ende noch Werte fehlen.
-  const wrongEnd = (g: LoanEstimateGap): boolean => ['paidOffLate', 'latePayoffShort', 'balanceAfterEnd', 'balanceAfterZero'].includes(g.reason)
+  const wrongEnd = (g: LoanEstimateGap): boolean => ['paidOffLate', 'balanceAfterEnd', 'balanceAfterZero'].includes(g.reason)
   const gaps = new Map<string, LoanFlow[]>()
-  for (const l of loans) if (l.estimate && 'reason' in l.estimate && (estimates || wrongEnd(l.estimate))) { const text = estimateReasonText(l.estimate); gaps.set(text, [...(gaps.get(text) ?? []), l]) }
-  const payoffOf = (kind: 'partial' | 'excess'): LoanFlow[] => guessed.filter(({ e }) => e.payoff === kind).map(({ l }) => l)
+  for (const l of loans) if (l.estimate && 'reason' in l.estimate && l.estimate.reason !== 'payoffShort' && (estimates || wrongEnd(l.estimate))) { const text = estimateReasonText(l.estimate); gaps.set(text, [...(gaps.get(text) ?? []), l]) }
+  const excess = guessed.filter(({ e }) => e.payoff === 'excess').map(({ l }) => l)
   const privateCents = counted.reduce((a, { y }) => a + (y.financingCosts?.privateCents ?? 0), 0)
   return [
     ...(guessed.length > 0 ? [`Schätzung aus den Konditionen, kein Wert der Bank${until ? `, gerechnet bis ${day(until)}` : ''}: ${names(guessed.map(({ l }) => l))}.`] : []),
     ...[...gaps].map(([text, list]) => `${estimates ? 'Keine Schätzung möglich für ' : ''}${names(list)}: ${text}`),
     ...(finals.length > 0 ? [`In der Tilgung enthalten ist die geschätzte Schlusszahlung am Ende des Darlehens von ${euroText(finals.reduce((a, { e }) => a + (e.finalCents ?? 0), 0))}: ${names(finals.map(({ l }) => l))}. Hat ein neues Darlehen sie bezahlt, tragen Sie eine „Ablösung“ am selben Tag ein, dann zählt sie nicht.`] : []),
-    ...(payoffOf('partial').length > 0 ? [`Die eingetragene Ablösung deckt nur einen Teil der geschätzten Restschuld: ${names(payoffOf('partial'))}. Prüfen Sie Betrag und Konditionen.`] : []),
-    ...(payoffOf('excess').length > 0 ? [`Die eingetragene Ablösung liegt über der geschätzten Restschuld: ${names(payoffOf('excess'))}. Prüfen Sie Betrag, Konditionen und „Ende des Darlehens“.`] : []),
-    ...missing(loans.filter((l) => l.doubtful), 'Die eingetragene Ablösung ist viel kleiner als der Darlehensbetrag. War das Darlehen damit ganz abgelöst? Wenn nicht, tragen Sie die Restschuld laut Bank ein'),
+    ...(excess.length > 0 ? [`Die eingetragene Ablösung liegt über der geschätzten Restschuld: ${names(excess)}. Prüfen Sie Betrag, Konditionen und „Ende des Darlehens“.`] : []),
     ...missing(loans.filter((l) => l.interestCents === null && l.principalCents === null), 'Zinsen und Tilgung fehlen'),
     ...missing(loans.filter((l) => l.interestCents === null && l.principalCents !== null), 'Zinsen fehlen (0 eintragen, wenn es keine gab)'),
     ...missing(loans.filter((l) => l.interestCents !== null && l.principalCents === null), 'Tilgung fehlt (0 eintragen, wenn es keine gab)'),
@@ -219,6 +217,10 @@ function loanNotes(counted: readonly { name: string; y: Known }[], several: bool
       : `Ablösung am ${day(e.date)} („${e.label}“${e.newLabel === null ? '' : ` durch „${e.newLabel}“`}): ${euroText(e.cents)}. Das neue Darlehen bezahlt sie, sie ist kein Geldfluss.`)),
   ]
 }
+
+// Auch in Jahren ohne Darlehen: Gerade dort sieht der Geldfluss nach einer unklaren Ablösung zu gut aus
+const openPayoffNotes = (counted: readonly { y: Known }[]): string[] =>
+  [...new Map(counted.flatMap(({ y }) => y.openPayoffs ?? []).map((p) => [p.loanId, `„${p.label}“: ${openPayoffText(p)}`])).values()]
 
 // Je Jahr eine Zeile, für ein Objekt oder mehrere. Ein Objekt ohne Geldfluss zählt mit keiner Zahl und wird genannt: Sonst stünden
 // seine Kosten in der Summe und die Einnahmen fehlten.
@@ -252,7 +254,7 @@ export function cashRows(parts: readonly { name: string; ownedFrom?: string; yea
       year, lines: counted.length > 0 ? lines : null, incomeCents: whole.length > 0 ? incomeOf(lines) : null, costsCents: counted.length > 0 ? costsOf(lines) : null,
       flowCents, withLoans, after: counted.length > 0 ? afterOf(loans, counted.reduce((a, { y }) => a + (y.financingCosts?.cents ?? 0), 0), flowCents) : null,
       missingLoans: once(loans).filter((l) => l.interestCents === null || l.principalCents === null).map((l) => ({ id: l.loanId, label: l.label })),
-      notes: [...missing, ...own, ...(withLoans ? loanNotes(counted, several, allNames, -lines.financing, estimates) : []), ...(known.some(({ y }) => y.running) ? [CASH_RUNNING_NOTE] : [])],
+      notes: [...missing, ...own, ...openPayoffNotes(counted), ...(withLoans ? loanNotes(counted, several, allNames, -lines.financing, estimates) : []), ...(known.some(({ y }) => y.running) ? [CASH_RUNNING_NOTE] : [])],
     }
   })
 }

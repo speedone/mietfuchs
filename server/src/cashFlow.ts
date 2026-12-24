@@ -17,7 +17,7 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { rentedWithin } from '../../shared/unitUsage.ts'
 import { compareText } from './apportion.ts'
 import { caretakerOffsetsAsOf, caretakerOffsetsForTax } from './caretaker.ts'
-import { loanEstimatesOf, loanFlowsOf, loanYearsWithAmounts } from './loanFlow.ts'
+import { loanEstimatesOf, loanFlowsOf, openPayoffsOf, loanYearsWithAmounts } from './loanFlow.ts'
 import { snapshotFor, type Snapshot, type SnapshotTenancy } from './snapshot.ts'
 import { firstYearOf } from './surplusYears.ts'
 
@@ -90,6 +90,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     const beforePurchase = (day: string | null | undefined): boolean => before || (bought !== undefined && day != null && compareText(day, bought) < 0)
     const lines = noLines()
     const flows = loanFlowsOf(loans, propertyId, year, estimates)
+    const openPayoffs = openPayoffsOf(loans, propertyId, year)
     if (!(report.totalAreaM2 > 0 && report.selfUsedAreaM2 >= report.totalAreaM2)) letting = true
 
     // Einnahmen: die Zahlungen des Mietkontos nach Datum, dieselben wie `paidCents`
@@ -176,7 +177,7 @@ export function cashFlowOf({ source, propertyId, today, reportOf, loans, decisio
     const depositCents = cents([...ledger, ...claims].filter((p) => 'id' in p && fromDeposit.has(p.id)))
     const caretakerCents = cents(ledger.filter((p) => p.caretakerOffset === true))
     years.push({
-      year, ok: true, lines, financing, undated, ...(decided.length > 0 ? { decided } : {}), ...(financingCosts !== null ? { financingCosts } : {}), ...(flows.length > 0 ? { loans: flows } : {}), ...(early.length > 0 ? { beforePurchase: early } : {}),
+      year, ok: true, lines, financing, undated, ...(decided.length > 0 ? { decided } : {}), ...(financingCosts !== null ? { financingCosts } : {}), ...(flows.length > 0 ? { loans: flows } : {}), ...(openPayoffs.length > 0 ? { openPayoffs } : {}), ...(early.length > 0 ? { beforePurchase: early } : {}),
       ...(year === thisYear ? { running: true as const } : {}),
       ...(before ? {} : nothing && report.income.sollCents > 0 ? { gap: 'noPayments' as const } : report.income.tenanciesWithoutPayment > 0 ? { withoutPayment: report.income.tenanciesWithoutPayment } : {}),
       ...(depositCents !== 0 ? { fromDepositCents: depositCents } : {}), ...(caretakerCents !== 0 ? { caretakerCents } : {}), ...(afterSaleCents !== 0 ? { afterSaleCents } : {}),

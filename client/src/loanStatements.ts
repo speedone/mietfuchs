@@ -6,7 +6,7 @@ import { yearBody, yearToForm, isCleared, savedYear, type LoanYearForm } from '.
 import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
 import { estimateReasonText } from '../../shared/loanEstimate.ts'
-import { endConflict, loanExistedIn } from '../../shared/loanLife.ts'
+import { endConflict, loanExistedIn, openPayoff, openPayoffText } from '../../shared/loanLife.ts'
 import { andList } from '../../shared/wording.ts'
 import type { Loan, LoanYear } from '../../shared/types.ts'
 
@@ -19,8 +19,10 @@ export function missingYearValues(loan: Loan, year: number): string[] {
   const y = savedYear(loan, year)
   return VALUES.flatMap(([key, label]) => (y[key] === null ? [label] : []))
 }
-// Warum nach dem eingetragenen Ende noch gefragt wird; ohne diesen Satz käme die Frage jedes Jahr ohne Ausweg wieder
+// Warum nach dem eingetragenen Ende oder einer Ablösung noch gefragt wird; ohne diesen Satz käme die Frage jedes Jahr ohne Ausweg wieder
 export function askedAfterEnd(loan: Loan, year: number): string | null {
+  const open = openPayoff(loan, year)
+  if (open !== null) return openPayoffText(open)
   const gap = endConflict(loan, year)
   return gap === null ? null : estimateReasonText(gap)
 }

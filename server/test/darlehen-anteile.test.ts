@@ -162,6 +162,11 @@ test('Laufzeit: Ende aus Eintrag, Ablösung oder Restschuld null, was zuerst kom
   assert.equal(loanEnd(span({ endsOn: '2023-06-30', years: [balance(2024, 500)] })), null)
   assert.equal(loanEnd(span({ endsOn: '2023-06-30', years: [balance(2024, 500), balance(2025, 0)] })), '2025-12-31')
   // Am 31.12. ausgezahlt: Für diesen einen Tag fragt niemand nach einem Auszug
+  // Unter 1 € ist es ein Rundungsrest; ohne bekannte Rate gilt ein Viertel der Jahresleistung als letzte Rate
+  assert.equal(loanEnd(span({ years: [balance(2025, 99)] })), '2025-12-31')
+  assert.equal(loanEnd(span({ years: [balance(2025, 100)] })), null)
+  const quarterly = (balanceCents: number) => span({ endsOn: '2025-12-31', years: [{ year: 2025, interestCents: 200_000, principalCents: 1_000_000, balanceCents }] })
+  assert.deepEqual([loanEnd(quarterly(300_000)), loanEnd(quarterly(300_100))], ['2025-12-31', null])
   const existed = (paidOutOn: string) => [2022, 2023, 2024, 2025, 2026].filter((y) => loanExistedIn(span({ paidOutOn, endsOn: '2025-01-01' }), y))
   assert.deepEqual([existed('2023-12-30'), existed('2023-12-31')], [[2023, 2024, 2025], [2024, 2025]])
 })
