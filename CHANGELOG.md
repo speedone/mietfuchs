@@ -177,6 +177,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1222](https://github.com/speedone/mietfuchs/issues/1222)).
 - Meldung und Schaden: „Arbeit anlegen“ heißt im Menü „Mehr“ jetzt wie im Fenster, bisher stand an der Meldung „Erledigte Arbeit
   eintragen“ ([#1224](https://github.com/speedone/mietfuchs/issues/1224)).
+- Listen und Berichte drucken Sie jetzt mit engeren Zeilen, das spart bei längeren Listen Papier. Geht eine Tabelle über zwei Seiten,
+  steht auf jeder mehr als nur eine einzelne Zeile ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
 
 ### Behoben
 

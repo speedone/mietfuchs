@@ -47,7 +47,7 @@ function CashTables({ cash, children }: { cash: CashView; children?: ReactNode }
       {cash.tables.map((t) => <ReportTable key={t.label} table={t} />)}
       {children}
       {cash.after.map((t) => <ReportTable key={t.label} table={t} />)}
-      {cash.notes.length > 0 && <ul>{cash.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      {cash.notes.length > 0 && <ul className="wrap-anywhere">{cash.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
     </>
   )
 }

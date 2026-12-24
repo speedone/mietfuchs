@@ -28,11 +28,11 @@ export default function ReportSection({ name, sum, hints = 0, count, className, 
   const all = useContext(AllSections)
   const [own, setOwn] = useState(all)
   const open = own.turn === all.turn ? own.open : all.open
-  if (count < FOLD_FROM) return <section aria-label={name} className={className}><h3 className="m-0">{name}</h3>{children}</section>
+  if (count < FOLD_FROM) return <section aria-label={name} className={className}><h3 className="m-0 wrap-anywhere">{name}</h3>{children}</section>
   const more = [sum, hints > 0 ? `${hints} ${hints === 1 ? 'Hinweis' : 'Hinweise'}` : ''].filter((t) => t !== '')
   return (
     <details open={open} onToggle={(e) => setOwn({ open: e.currentTarget.open, turn: all.turn })}>
-      <summary><h3 className="m-0 inline">{name}</h3>{more.length > 0 && <span className="muted">{more.map((t) => ` · ${t}`).join('')}</span>}</summary>
+      <summary><h3 className="m-0 inline wrap-anywhere">{name}</h3>{more.length > 0 && <span className="muted">{more.map((t) => ` · ${t}`).join('')}</span>}</summary>
       {open && <section aria-label={name} className={`${className} mt-2`}>{children}</section>}
     </details>
   )

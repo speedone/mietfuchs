@@ -62,7 +62,7 @@ tr.report-note td { color: var(--muted); }
   .list-print thead { display: table-header-group; }
   /* Teile, Gruppen und Summe (#1140); ab neun Spalten (`isDense`) kleiner */
   body.print-list .list-print.dense { font-size: 8pt; }
-  .list-print.dense :is(th, td) { padding: 0.8mm 1mm; }
+  .list-print.dense :is(th, td) { padding: 0.6mm 1mm; }
   .list-print h3 { font-size: 11pt; margin: var(--space-3) 0 var(--space-1); color: var(--text); break-after: avoid; }
   .list-print tbody tr.group-head > th { padding: 1mm 1.5mm; font-size: inherit; background: var(--hover); border: 1px solid var(--text); }
   .list-print :is(section, .list-note) + section { margin-top: var(--space-3); }
