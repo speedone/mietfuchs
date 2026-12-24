@@ -63,7 +63,7 @@ test('Kalenderdatei und Abo: ein Termin je Heizperiode, auch der laufenden; Miet
 // ---------- Wer eine Abrechnung bekommt (Durchsicht #1233, #1239) ----------
 
 const DAY = { NKA_TEST_TODAY: '2027-03-15' }
-type Model = Partial<Pick<Tenancy, 'costModel' | 'heatingModel' | 'heatingPrepayments' | 'prepayments' | 'end'>> & { flatRates?: { from: string; monthlyCents: number }[] }
+type Model = Partial<Pick<Tenancy, 'costModel' | 'heatingModel' | 'heatingPrepayments' | 'prepayments' | 'start' | 'end'>> & { flatRates?: { from: string; monthlyCents: number }[] }
 const FLAT = [{ from: '2025-01', monthlyCents: 9000 }]
 const change = async (s: Server, id: string, over: Model) => {
   const t = (await s.api<Tenancy[]>('/api/tenancies')).find((x) => x.id === id) ?? assert.fail('kein Mietverhältnis')
@@ -408,6 +408,131 @@ test('Mieter heizt selbst, trägt aber den Teil einer Nachbarrechnung: Die Heizk
   const info = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((i) => i.tenancyId === a.id)
   assert.ok(info?.pending.includes('Heizkosten 2025/2026'), JSON.stringify(info))
 }))
+
+// ---------- Jahre, zu denen nichts erfasst ist (#1255) ----------
+
+// Lange vermietet, spät erfasst: ohne Kosten, die Mieter seit 2020
+const LATE = { NKA_TEST_TODAY: '2028-12-24' }
+async function lateHouse(s: Server, build: (s: Server) => Promise<HeatingPlant>) {
+  const h = await house(s)
+  const plant = await build(s)
+  for (const c of await s.api<CostItem[]>('/api/costItems')) await ok(await json(s, 'DELETE', `/api/costItems/${c.id}`))
+  for (const t of [h.a, h.b]) await change(s, t.id, { start: '2020-01-01', end: null, prepayments: [{ from: '2020-01', monthlyCents: 5000 }], heatingPrepayments: [] })
+  return { ...h, plant }
+}
+type Range = { from: string; to: string }
+const bill = async (s: Server, plant: HeatingPlant, period: string, range: Range, over: object = {}) => {
+  const id = await delivery(s, plant.id, plant.energy === 'oil' ? { label: 'Öl', deliveredAt: range.from, invoiceDate: range.from, quantity: 3000, quantityUnit: 'l', emissionsKg: 8000, co2CostCents: 44000 } : { label: 'Gas', invoiceFrom: range.from, invoiceTo: range.to })
+  const item = await post<{ id: string }>(s, '/api/costItems', { ...HEATING, period, key: 'area', heatingPlantId: plant.id, heatingPart: 'fuel', fuelDeliveryId: id, taxYear: 2026, ...over })
+  return { id, itemId: item.id }
+}
+const stockRow = async (s: Server, plant: HeatingPlant, key: string, body: object) =>
+  ok(await json(s, 'PUT', `/api/heating-plants/${plant.id}/periods/${key}/stock`, { stockUnit: 'l', ...body }))
+const EMPTY_STOCK = { openingQuantity: 0, openingCostCents: 0, openingEmissionsKg: 0, openingCo2Cents: 0, openingInvoicedBefore2023: false }
+// Wo die abgelaufenen Fristen stehen: Zeiträume des Objekts und Heizperioden, an allen drei Stellen
+async function overdue(s: Server, propertyId: string) {
+  const items = (await itemsOf(s)).filter((i) => i.date < '2028-12-24')
+  const archive = await archiveTexts(s, propertyId, '2028-12-24')
+  const calendar = (await (await fetch(`${s.base}/api/calendar.ics`)).text()).replace(/\r\n /g, '')
+  for (const i of items) {
+    assert.ok(archive.some((t) => t.includes(i.label)), `Archivieren: ${i.label}`)
+    assert.ok(calendar.includes(i.label), `Kalender: ${i.label}`)
+  }
+  const expired = archive.filter((t) => (/Frist bis (\d\d)\.(\d\d)\.(\d{4})/.exec(t)?.slice(1).reverse().join('-') ?? '') < '2028-12-24')
+  assert.equal(expired.length, items.length, archive.join(' | '))
+  return items.map((i) => i.id.replace(/heating:.*:/, 'heating:')).sort()
+}
+const joint = async (s: Server, energy: string) => (await post<{ plant: HeatingPlant }>(s, '/api/heating-plants', { energy, method: 'manual' })).plant
+
+for (const energy of ['gas', 'oil']) {
+  test(`Rechnung nur über 2026 (${energy}): Das leere Vorjahr ist nicht überfällig`, () => withEnv(LATE, async (s) => {
+    const { plant, propertyId } = await lateHouse(s, (x) => joint(x, energy))
+    await bill(s, plant, '2026-01', { from: '2026-01-01', to: '2026-12-31' })
+    assert.deepEqual(await overdue(s, propertyId), ['settlement:2026-01'])
+  }))
+
+  test(`Getrennte Heizkostenabrechnung, Rechnung nur über 2026/2027 (${energy}): Die leere Heizperiode davor ist nicht überfällig`, () => withEnv(LATE, async (s) => {
+    const { plant, propertyId } = await lateHouse(s, (x) => separatePlant(x, { energy, method: 'manual' }))
+    await bill(s, plant, '2026-05', { from: '2026-05-01', to: '2027-04-30' })
+    assert.deepEqual(await overdue(s, propertyId), ['settlement:heating:2026-05'])
+  }))
+}
+
+test('Rechnung reicht ins Vorjahr hinein: Es ist überfällig, denn sein Teil wird dort verteilt', () => withEnv(LATE, async (s) => {
+  const { plant, propertyId } = await lateHouse(s, (x) => joint(x, 'gas'))
+  await bill(s, plant, '2026-01', { from: '2025-10-01', to: '2026-09-30' })
+  assert.deepEqual(await overdue(s, propertyId), ['settlement:2025-01', 'settlement:2026-01'])
+}))
+
+test('Leistungszeitraum ohne Lieferung reicht ins Vorjahr: nicht überfällig, denn verteilt wird nur 2026', () => withEnv(LATE, async (s) => {
+  const { propertyId } = await lateHouse(s, (x) => joint(x, 'gas'))
+  await post(s, '/api/costItems', { ...HEATING, period: '2026-01', key: 'area', serviceFrom: '2025-12-15', serviceTo: '2026-12-14', taxYear: 2026 })
+  assert.deepEqual(await overdue(s, propertyId), ['settlement:2026-01'])
+}))
+
+test('Öl aus dem Vorjahr verheizt: Das Jahr des Verbrauchs ist überfällig, auch ohne eigene Rechnung', () => withEnv(LATE, async (s) => {
+  const { plant, propertyId } = await lateHouse(s, (x) => joint(x, 'oil'))
+  await bill(s, plant, '2025-01', { from: '2025-09-15', to: '2025-09-15' })
+  await stockRow(s, plant, '2025-01', { ...EMPTY_STOCK, closingQuantity: 1500, closingMeasuredOn: '2025-12-31' })
+  assert.deepEqual(await overdue(s, propertyId), ['settlement:2025-01'])
+  await stockRow(s, plant, '2026-01', { closingQuantity: 200, closingMeasuredOn: '2026-12-31' })
+  assert.deepEqual(await overdue(s, propertyId), ['settlement:2025-01', 'settlement:2026-01'])
+}))
+
+// Beide Richtungen an der Abrechnung gemessen: überfällig genau dann, wenn sie Empfänger hat und zu dem Zeitraum etwas erfasst
+// ist, nämlich eine Position mit seinem Schlüssel oder Brennstoff, den sie hineinbucht (ihre Gegenbuchung beim Vermieter).
+const LATE_BUILDS: Record<string, { build: (s: Server) => Promise<HeatingPlant>; keys: [string, string, string]; month: string; separate?: true }> = {
+  'Gas, gemeinsam': { build: (s) => joint(s, 'gas'), keys: ['2025-01', '2026-01', '2027-01'], month: '01' },
+  'Öl, gemeinsam': { build: (s) => joint(s, 'oil'), keys: ['2025-01', '2026-01', '2027-01'], month: '01' },
+  'Gas, Heizperiode Mai bis April, gemeinsam': { build: (s) => jointPlant(s, { energy: 'gas', method: 'manual' }), keys: ['2024-05', '2025-05', '2026-05'], month: '05' },
+  'Gas, getrennt': { build: (s) => separatePlant(s, { method: 'manual' }), keys: ['2025-05', '2026-05', '2027-05'], month: '05', separate: true },
+  'Öl, getrennt': { build: (s) => separatePlant(s, { energy: 'oil', method: 'manual' }), keys: ['2025-05', '2026-05', '2027-05'], month: '05', separate: true },
+}
+let lateSeed = 1255
+for (const [name, { build, keys, month, separate }] of Object.entries(LATE_BUILDS)) {
+  let seed = lateSeed += 1000
+  test(`Invariante: überfällig genau, was erfasst ist (${name})`, () => withEnv(LATE, async (s) => {
+    const r = (n: number) => { seed = (seed * 48271) % 2147483647; return Math.floor((seed / 2147483647) * n) }
+    const { plant, propertyId } = await lateHouse(s, build)
+    const day = (key: string, months: number, end = false) => new Date(Date.UTC(Number(key.slice(0, 4)), Number(month) - 1 + months, end ? 0 : 1)).toISOString().slice(0, 10)
+    const seen = { empty: 0, booked: 0, own: 0 }
+    let made: { id: string; itemId: string }[] = []
+    for (let n = 0; n < 20; n++) {
+      for (const m of made) {
+        await ok(await json(s, 'DELETE', `/api/costItems/${m.itemId}`))
+        await ok(await json(s, 'DELETE', `/api/fuel-deliveries/${m.id}`))
+      }
+      made = []
+      const used = keys.filter(() => r(2) === 0)
+      const log: unknown[] = []
+      for (const key of used) {
+        // Die Rechnung endet in der Heizperiode der Position und reicht manchmal in die davor zurück
+        const range = plant.energy === 'oil' ? { from: day(key, 4), to: day(key, 4) } : { from: day(key, r(2) === 0 ? 0 : -1 - r(9)), to: day(key, 1 + r(12), true) }
+        log.push([key, range])
+        made.push(await bill(s, plant, key, range))
+      }
+      if (plant.energy === 'oil') {
+        for (const [k, key] of keys.entries()) {
+          // Einen eigenen Anfangsbestand gibt es nur in der ersten Heizperiode, später ist er der Endbestand der vorigen
+          const row = { closingQuantity: r(5) === 0 ? null : (3 - k) * 400, closingMeasuredOn: null, ...(k === 0 ? EMPTY_STOCK : {}) }
+          log.push([key, row])
+          await stockRow(s, plant, key, row)
+        }
+      }
+      const got = await overdue(s, propertyId)
+      for (const key of separate ? keys.slice(0, 2) : ['2025-01', '2026-01']) {
+        const x = await s.api<{ statements: unknown[]; landlord: { rows: { costItemId: string; shareCents: number }[] } }>(separate ? `/api/heating-settlement/${plant.id}/${key}` : `/api/settlement/${key}`)
+        const booked = x.landlord.rows.some((row) => /^(fuel|stock):/.test(row.costItemId))
+        const own = used.some((u) => u === key || (!separate && month === '05' && Number(u.slice(0, 4)) + 1 === Number(key.slice(0, 4))))
+        const id = separate ? `settlement:heating:${key}` : `settlement:${key}`
+        if (own || booked) assert.ok(x.statements.length > 0, `Fall ${n}, ${id}: niemand bekommt sie`)
+        assert.equal(got.includes(id), own || booked, `Fall ${n}, ${id}: eigene ${own}, gebucht ${booked}, ${JSON.stringify(log)}`)
+        seen[own ? 'own' : booked ? 'booked' : 'empty']++
+      }
+    }
+    assert.ok(seen.empty > 3 && seen.booked > 0 && seen.own > 3, JSON.stringify(seen))
+  }))
+}
 
 // ---------- Einwendungsfrist der getrennten Heizkostenabrechnung (#1234) ----------
 

@@ -8,7 +8,7 @@ import { calendarUid, upcomingDeadlines, type UpcomingInput } from '../src/upcom
 import type { InstallmentPlanView, InstallmentRateView, PeriodKey, UpcomingDeadline } from '../../shared/types.ts'
 
 const input = (installments: InstallmentPlanView[]): UpcomingInput => ({
-  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set<PeriodKey>(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], installments,
+  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set<PeriodKey>(), costItems: [], booksFuel: () => false, closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], installments,
 })
 const rate = (dueOn: string, cents: number, paidCents: number, state: InstallmentRateView['state']): InstallmentRateView => ({ dueOn, cents, paidCents, state })
 const plan = (rates: InstallmentRateView[], over: Partial<InstallmentPlanView> = {}): InstallmentPlanView => {
