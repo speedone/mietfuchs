@@ -4,9 +4,9 @@
 // Gemeinschaft“, „Sache der Mieter“, „Zur Information“ und Ausgeschaltetes eingeklappt darunter (`splitDutyGroups`). „Einstellen“ öffnet DutySettingsDrawer, ein Termin ReminderDrawer.
 // „Liste | Jahresplan“ (Entwurf 9.3) schaltet die Pflichten zwischen Gruppen und Jahresplan (YearPlan.tsx); die Wahl
 // merkt der Browser (`YEAR_PLAN_VIEW_KEY`), Voreinstellung Liste. Eigene Termine und Kalender stehen in beiden Ansichten,
-// gedruckt wird mit „Jahresplan drucken“ nur der Plan.
+// gedruckt wird mit „Jahresplan drucken“ nur der Plan. Erledigte eigene Termine stehen eingeklappt unter den offenen (#1221).
 // Ein Sprung aus „Demnächst fällig“ (`focus`) öffnet die Prüfung bzw. den Termin. Gruppen und Texte in dutyView.ts.
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { ActionMenu } from '../components/ActionMenu'
 import DisclosureButton from '../components/DisclosureButton'
@@ -89,6 +89,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const [saved, setSaved] = useState<readonly string[]>([])
   // Von Hand aufgeklappte Gruppen; zugeklappte fehlen auf dem Blatt, und es sagt das.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
+  const [doneOpen, setDoneOpen] = useState(false)
+  const doneSummary = useRef<HTMLElement>(null)
+  const justSaved = useRef<string | null>(null)
   const propertyName = useOptionalProperty()?.properties.find((p) => p.id === propertyId)?.name ?? ''
 
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -135,7 +138,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       setNotice(item?.equipmentId ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
     } else {
       const reminder = reminders.find((r) => r.id === focus.id)
-      if (reminder) { reminderView.show(reminder.id); setEditing({ kind: 'reminder', reminder }) }
+      if (reminder) { reminderView.show(reminder.id); if (reminder.doneOn !== null) setDoneOpen(true); setEditing({ kind: 'reminder', reminder }) }
       setNotice(reminder ? '' : 'Diesen Termin gibt es nicht mehr. Wurde er gelöscht, holt ihn der Verlauf zurück.')
     }
     onFocusDone()
@@ -179,6 +182,21 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const reminderView = useTableView({ id: 'termine', rows: reminderList, spec: reminderTableSpec })
   usePinned(reminderView, saved)
   usePinned(found, pins ?? NO_PINS)
+  // Erledigte für sich, solange nichts eingegrenzt oder gruppiert ist (#1221); sonst stehen Treffer aus beiden offen da.
+  const splitReminders = !reminderView.result.narrowed && reminderView.groups() === null && reminderList.some((r) => r.done)
+  const doneReminders = splitReminders ? reminderView.rows.filter((r) => r.done) : []
+  const listedReminders = splitReminders ? reminderView.rows.filter((r) => !r.done) : reminderView.rows
+  // Auf dem Blatt wie oben: Zugeklapptes fehlt und wird genannt; ist nichts offen, ist alles darauf.
+  const doneClosed = splitReminders && !doneOpen && listedReminders.length > 0
+  const reminderSheet = !splitReminders ? {} : doneClosed
+    ? { sections: [{ title: null, rows: listedReminders }], leftOut: `Erledigt: ${doneReminders.length} ${doneReminders.length === 1 ? 'Termin' : 'Termine'}` }
+    : { sections: [{ title: 'Offen', rows: listedReminders }, { title: 'Erledigt', rows: doneReminders }] }
+  // Eben erledigt rückt die Zeile unter „Erledigt“; der Fokus ginge mit ihrem Knopf verloren.
+  useEffect(() => {
+    const id = justSaved.current
+    justSaved.current = null
+    if (id !== null && document.activeElement === document.body && reminders?.some((r) => r.id === id && r.doneOn !== null)) doneSummary.current?.focus()
+  }, [reminders])
   const renderReminder = (r: ReminderRow) => (
     <tr key={r.id} data-reminder={r.id} {...reminderView.rowProps(r.id, r.done ? 'muted' : undefined)}>
       <td data-label="Termin">
@@ -195,7 +213,20 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       </td>
     </tr>
   )
-  const done = (id?: string) => { setEditing(null); if (id !== undefined) setSaved([id]); void reload() }
+  const reminderTable = (label: string, rows: readonly ReminderRow[]) => (
+    <Table aria-label={label} className="stacked">
+      <thead>
+        <tr>
+          <SortHeader view={reminderView} column="title">Termin</SortHeader>
+          <SortHeader view={reminderView} column="when">Wann</SortHeader>
+          <SortHeader view={reminderView} column="detail">Wiederholung und Ort</SortHeader>
+          <th><span className="sr-only">Aktionen</span></th>
+        </tr>
+      </thead>
+      <tbody>{groupedRows(reminderView, 4, renderReminder, rows)}</tbody>
+    </Table>
+  )
+  const done = (id?: string) => { setEditing(null); if (id !== undefined) { setSaved([id]); justSaved.current = id } void reload() }
   // Das Blatt zeigt, was dasteht: Zugeklapptes nennt es unter „Nicht auf dieser Liste“. Steht oben nichts, ist alles darauf.
   const closed = plain && top.length > 0 ? folded.filter((f) => !unfolded.has(f.group.key)) : []
   useEffect(() => {
@@ -259,20 +290,16 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
             ? <p className="muted m-0">Noch keine eigenen Termine; oben rechts mit „+ Termin anlegen“. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
             : (
               <>
-                <TableTools view={reminderView} noun={{ one: 'Termin', many: 'Termine', of: 'Terminen', none: 'Kein Termin' }} searchIn="Termin, Ort, Notiz" list={{ title: 'Eigene Termine' }} />
-                <div hidden={reminderView.noMatch}>
-                  <Table aria-label="Eigene Termine" className="stacked">
-                    <thead>
-                      <tr>
-                        <SortHeader view={reminderView} column="title">Termin</SortHeader>
-                        <SortHeader view={reminderView} column="when">Wann</SortHeader>
-                        <SortHeader view={reminderView} column="detail">Wiederholung und Ort</SortHeader>
-                        <th><span className="sr-only">Aktionen</span></th>
-                      </tr>
-                    </thead>
-                    <tbody>{groupedRows(reminderView, 4, renderReminder)}</tbody>
-                  </Table>
-                </div>
+                <TableTools view={reminderView} noun={{ one: 'Termin', many: 'Termine', of: 'Terminen', none: 'Kein Termin' }} searchIn="Termin, Ort, Notiz" list={{ title: 'Eigene Termine', ...reminderSheet }} />
+                {listedReminders.length === 0
+                  ? <p className="muted">Kein eigener Termin ist offen.</p>
+                  : <div hidden={reminderView.noMatch}>{reminderTable('Eigene Termine', listedReminders)}</div>}
+                {splitReminders && (
+                  <details data-reminder-fold open={doneOpen} onToggle={(e) => setDoneOpen(e.currentTarget.open)}>
+                    <summary ref={doneSummary}>{`Erledigt (${doneReminders.length})`}</summary>
+                    {reminderTable('Erledigte Termine', doneReminders)}
+                  </details>
+                )}
               </>
             )}
         </Card>

@@ -12,6 +12,7 @@
 // Raten (#1036): Ist eine Forderung in Raten vereinbart, ist nur die überfällige Rate einzufordern, der Rest gestundet
 // (`installmentOverdueCents` vom Server, wie bei der Nachzahlung in settlementReminder.ts); ohne überfällige Rate steht sie
 // nicht zur Wahl.
+import { EPC_PURPOSE_MAX, epcText } from '../../shared/epcQr.ts'
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { fmtDate, fmtEuro } from './api'
 import { frameOf, reminderQr, whereOf, type Frame, type LetterInput } from './rentLetter'
@@ -54,6 +55,36 @@ export function claimLetterChoices(claims: readonly TenantClaimView[], tenancyId
   return [...open.filter((c) => c.designation === first), ...open.filter((c) => c.designation !== first)]
 }
 
+// Der Verwendungszweck (#1220): die Forderung mit Tag und die Wohnung, bei mehreren die Arten mit Tag. Satz und QR-Code nennen
+// denselben, deshalb nur Zeichen des QR-Codes und höchstens, was er fasst (140 Zeichen, mit vielen Umlauten weniger). Gekürzt
+// wird der Grund, nie Art, Tag oder Wohnung. An dieser Form erkennt der Kontoauszug die Forderung (server/src/bank/purposeClaims.ts).
+function purposeOf(i: ClaimLetterInput, unitName: string, cents: number): string {
+  const unit = unitName.trim() !== '' && unitName !== '-' ? `, ${unitName.trim()}` : ''
+  const fits = (text: string): boolean => [...text].length <= EPC_PURPOSE_MAX && (reminderQr(i.landlord, cents, text)?.purpose ?? text) === text
+  // Kurz „Mietrückstand“ statt „Mietrückstand aus einem anderen Programm“: Dem Mieter sagt der Zusatz nichts.
+  const kindOf = (c: TenantClaimView): string => (c.kind === 'arrears' ? 'Mietrückstand' : c.label.split(':')[0] ?? '')
+  const [only, second] = i.claims
+  let purpose = ''
+  if (only && !second) {
+    const day = ` vom ${fmtDate(only.date)}`
+    const head = only.label.endsWith(day) ? only.label.slice(0, -day.length) : only.label
+    // Ohne Zeichen, die der QR-Code kennt, bleibt vom Grund nichts; dann auch kein Doppelpunkt.
+    const reason = head.includes(':') ? epcText(head.slice(head.indexOf(':') + 1)) : ''
+    const kind = kindOf(only)
+    const letters = /[\p{L}\p{N}]/u.test(reason) ? [...reason] : []
+    purpose = epcText(`${kind}${letters.length > 0 ? `: ${reason}` : ''}${day}${unit}`)
+    for (let n = letters.length - 1; n > 0 && !fits(purpose); n--) {
+      purpose = epcText(`${kind}: ${letters.slice(0, n).join('').replace(/[\s.,;:-]+$/, '')}...${day}${unit}`)
+    }
+  } else {
+    purpose = epcText(`${i.claims.map((c) => `${kindOf(c)} vom ${fmtDate(c.date)}`).join(', ')}${unit}`)
+    if (!fits(purpose)) purpose = epcText(`Forderungen laut Schreiben vom ${fmtDate(i.today)}${unit}`)
+  }
+  // Nur bei einem überlangen Namen der Wohnung
+  while (!fits(purpose)) purpose = [...purpose].slice(0, -1).join('').trimEnd()
+  return purpose
+}
+
 export function claimLetter(i: ClaimLetterInput): ClaimLetter {
   const unitName = i.claims[0]?.unitName ?? ''
   const where = whereOf(unitName, i.property, i.unit, i.units)
@@ -64,8 +95,7 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
   const open = dueOnly ? 'fälligen' : 'offenen'
   const name = i.landlord.landlordName.trim()
   const iban = normalizeIban(i.landlord.iban)
-  // Derselbe Zweck im Satz und im QR-Code.
-  const purpose = unitName.trim() !== '' && unitName !== '-' ? `Forderung, ${unitName.trim()}` : 'Forderung'
+  const purpose = purposeOf(i, unitName, totalCents)
   const what = one ? (i.claims[0]?.label ?? 'Forderung') : 'Forderungen aus dem Mietverhältnis'
   const forWhere = where ? ` für ${where}` : ''
   const stand = `mit Stand vom ${fmtDate(i.today)}`

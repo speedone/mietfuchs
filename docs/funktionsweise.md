@@ -592,7 +592,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    er sich dort eintragen. Mit Monat tilgt die Zahlung diesen Monat statt der ältesten offenen Forderung. Das ändert auch
    die Steuerübersicht: wie viel des Eingangs als Miete und wie viel als Umlagen zählt, und eine Zahlung Ende Dezember
    für den Januar kann im folgenden Jahr zählen. Ist sonst nichts offen, ändert der Monat nichts, und die Zeile bleibt
-   grün. Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (Wohnung und Stellplatz), entscheidet der
+   grün. Nennt der Verwendungszweck eine Forderung so, wie dein Schreiben zur Forderung darum bittet („Schlüssel:
+   Haustürschlüssel verloren vom 03.11.2026, EG links“), schlägt Mietfuchs gelb genau diese vor, auch bei einem Teilbetrag
+   und auch, wenn der Betrag der Miete gleicht, aber nie mehr, als noch offen ist. Mehrere genannte teilt es auf, wenn der
+   Betrag ihre Summe ist, ebenso Monatsmiete und Forderung in einer Überweisung; geht es nicht auf, wählst du selbst. Ein
+   Zweck wie „Miete Dezember, Wasserschaden vom 03.11.2026“ bleibt eine Miete. Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (Wohnung und Stellplatz), entscheidet der
    Betrag: genau die Miete von einem ist grün wie bei einer eindeutigen IBAN, aber nur, wenn er zu keinem anderen
    Mietverhältnis mit dieser IBAN gehören kann (auch nicht als Miete eines anderen Monats, Kaution, Nachzahlung oder
    Rückstand, auch bei einem, das erst beginnt oder eben endete); genau die Summe der Mieten wird gelb als Aufteilung vorgeschlagen; ein Betrag, den du bisher immer
