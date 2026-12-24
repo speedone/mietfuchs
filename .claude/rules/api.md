@@ -1,6 +1,7 @@
 ---
 paths:
   - "server/src/index.ts"
+  - "server/src/requestProperty.ts"
   - "server/src/routePath.ts"
   - "server/src/snapshot.ts"
   - "server/src/closeQuestion.ts"

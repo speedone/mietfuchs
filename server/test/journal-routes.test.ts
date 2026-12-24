@@ -94,6 +94,15 @@ test('Verlauf: Jede Route mit Satz schreibt höchstens einmal, außer sie steht 
   assert.equal(counts.get('PUT /api/settlement/:period/letters/:tenancyId'), 1)
 })
 
+// #1243: Seit `writeData` nicht mehr in index.ts entsteht, ließe es sich in ein anderes Modul reichen, und die beiden
+// Zähler oben sähen das Schreiben dort nicht. Wer Routen in eigene Dateien legt, erweitert zuerst sie.
+test('Verlauf: Außer index.ts ruft kein Modul writeData auf', () => {
+  const src = path.join(serverRoot, 'src')
+  const callers = fs.readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.ts') && /\bwriteData\(/.test(fs.readFileSync(path.join(src, f), 'utf8').replace(/\/\/.*$/gm, '')))
+  assert.deepEqual(callers, ['index.ts'])
+})
+
 // Die Mutationsprobe des Zählers: Ein zweites Schreiben in einer Route fällt auf.
 test('Verlauf: Der Zähler der Schreibvorgänge schlägt bei einem zweiten Schreiben an', () => {
   const source = fs.readFileSync(path.join(serverRoot, 'src', 'index.ts'), 'utf8')

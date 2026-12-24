@@ -1,7 +1,6 @@
 import { takenClaimNumbers, tenantClaimsView } from './tenantClaims.ts'
 import { smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleCount, smallRepairOpted, smallRepairOutsideNotes, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
-import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
 import { compareName } from '../../shared/compareName.ts'
 import { compareText } from './apportion.ts'
@@ -90,7 +89,7 @@ import {
 import { PRESETS, presetById } from './ai/presets.ts'
 import { providerConfig } from './ai/index.ts'
 import { isProviderError, reasonOf } from './ai/errors.ts'
-import { databaseUnavailable, healthReport, NO_DATABASE, type DatabaseState } from './health.ts'
+import { databaseUnavailable, healthReport, type DatabaseState } from './health.ts'
 import { databaseFile, openDatabase, setAsideName, type OpenedDatabase } from './db/open.ts'
 import { changeoverWithoutDatabase, replaceFile, runChangeover, type ChangeoverResult } from './db/changeover.ts'
 import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, recordNotice, type MigrationNotice } from './db/migrationNotice.ts'
@@ -253,7 +252,7 @@ import { exportFilename, frozenExportable, settlementExportCsv, settlementExport
 import { derivedTaxLines, incomeCsv, partsBySource, planTaxArchive, taxArchiveItems } from './taxReceipts.ts'
 import { carriesStock, createPriorVersion, mayCreatePriorVersion, PRIOR_CHECK_INTERVAL_MS, PRIOR_DIR, priorVersionsBlocked } from './db/priorVersions.ts'
 import { assessments as assessmentsTable, BANK_SET_ASIDE, bankTransactionLinks, bankTransactions as bankTransactionsTable, changeGroups, costItems as costItemsTable, payments as paymentsTable, properties as propertiesTable, tenancies as tenanciesTable, units as unitsTable, uploads as uploadsTable } from './db/schema.ts'
-import { addBarrier, isJournalKind, journalGroup, listJournal, pruneJournal, retitleCurrentGroup, unjournaled, type JournalBarrier, type JournalMeta } from './db/journal.ts'
+import { addBarrier, isJournalKind, journalGroup, listJournal, pruneJournal, retitleCurrentGroup, unjournaled, type JournalBarrier } from './db/journal.ts'
 import { applyRevert, consentSnapshot, isRevertMode, previewRevert, restoreConsent, RevertRefused, type ConsentSnapshot, type RevertPreview } from './db/revert.ts'
 import { cleanSnapshots, interleaveSnapshots, listSnapshots, parseSnapshotName, snapshotFile, snapshotLastGroup, type SnapshotNotice, type SnapshotPoint } from './db/snapshots.ts'
 import { previewSnapshot, snapshotToken, type SnapshotPreview } from './db/snapshotPreview.ts'
@@ -261,7 +260,9 @@ import { releaseStepsOf } from './db/releaseSteps.ts'
 import { count, eq, sql } from 'drizzle-orm'
 import { reconcileFiles, trashKeep } from './db/fileRefs.ts'
 import { cleanTrash, FILE_STORES, moveToTrash, trashDir } from './trash.ts'
-import { DRY_RUN_ROUTES, routeSentence } from './journalRoutes.ts'
+import { dataAccess } from './dataAccess.ts'
+import { bodyObject, inRequest, isObject, requestScope, RouteProblem } from './requestContext.ts'
+import { COLLECTIONS, periodOf, propertyOf, propertyOfRecord, requireInProperty, requireReferenceInProperty, requireReferencesInProperty, type OwnedKind } from './requestProperty.ts'
 import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
 import { spaFallback, SPA_PATHS } from './spaFallback.ts'
@@ -362,29 +363,10 @@ app.use(['/api/cost-items/bulk', '/api/cost-items/delete'], express.json({ limit
 app.use('/api/letters', express.json({ limit: FREE_LETTER_REQUEST_LIMIT }))
 app.use(express.json())
 
-// Die laufende Anfrage, für das Änderungsjournal (#318): `writeData` nimmt daraus Route und Satz
-// der Gruppe. Gesetzt nach `express.json()`. Nach multer noch einmal, als **Sicherung**: Unter Node
-// behält multer den Kontext nachgemessen (Durchsicht von PR #430, K2, der Test mit einem Beleg bleibt
-// ohne die zweite Stelle grün), aber es ruft `next` aus dem Strom der Anfrage, und ob das in jeder
-// Fassung und unter Bun so bleibt, sagt niemand zu.
-const requestScope = new AsyncLocalStorage<Request>()
-const inRequest = (req: Request, _res: Response, next: NextFunction): void => requestScope.run(req, next)
-// Die Kennung je Anfrage an ihren Gruppen (#318, Schritt 4): Schreibt eine Anfrage mehrmals (Beleg hochladen, KI
-// auswerten, Auswertung speichern) und eine andere dazwischen, zeigt der Verlauf trotzdem einen Eintrag.
-const requestIds = new WeakMap<Request, string>()
-const requestIdOf = (req: Request): string => {
-  let id = requestIds.get(req)
-  if (!id) {
-    id = newId()
-    requestIds.set(req, id)
-  }
-  return id
-}
+// Die laufende Anfrage für den Verlauf (requestContext.ts), erst nach `express.json()`
 app.use(inRequest)
 
 // ---------- Kleine Helfer ----------
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
-
 // Die Meldung eines geworfenen Fehlers, wie zuvor `String(err.message || err)`. In einem catch
 // ist der Fehler `unknown`: Wer wirft, bestimmt, was ankommt.
 const messageOf = (err: unknown): string => {
@@ -398,12 +380,6 @@ const messageOf = (err: unknown): string => {
 // Fehler aus ai/settings.ts und secrets.ts tragen ein `status` für die Antwort der Route (dort
 // mit Object.assign an den Error gehängt). Fehlt es, bleibt es wie bisher bei 500.
 const statusOf = (err: unknown): number => (isObject(err) && typeof err.status === 'number' ? err.status : 500)
-
-// Der Rumpf einer Anfrage als Objekt. express.json() lässt auch eine Liste durch, und deren
-// Indizes landeten über Spread bzw. Object.assign als Schlüssel „0“, „1“ … in den Einstellungen
-// und in den Datensätzen; von dort trug die db.json sie mit. Ein Rumpf, der kein Objekt ist,
-// zählt deshalb als leer, und die Route antwortet wie bei einem leeren Rumpf.
-const bodyObject = (req: Request): Record<string, unknown> => (isObject(req.body) ? req.body : {})
 
 // Mit upload.fields() ist `req.files` ein Objekt je Feldname; die Listenform entsteht nur bei
 // upload.array(), das hier niemand benutzt. Diese Sicht hält den Zugriff typisiert.
@@ -799,53 +775,8 @@ app.delete('/api/ai/consent/:slot', async (req, res) => {
 })
 
 // ---------- Der Zugang zu den Daten ----------
-//
-// **Jeder Zugriff geht durch die Spur** (siehe db/open.ts): Lesen wie Schreiben reihen sich ein,
-// weil alle Anfragen sich eine Verbindung teilen und ein Lesevorgang daneben den noch nicht
-// festgeschriebenen Stand einer fremden Transaktion sähe. Diese beiden Helfer sind der einzige
-// Weg dorthin; eine Route, die `database.db` unmittelbar benutzte, ginge daran vorbei.
-//
-// **Ohne Datenbank gibt es keine Daten mehr.** Das ist die Umkehrung des bisherigen Zustands:
-// Bis zum Umstellen der Routen war eine nicht geöffnete Datenbank harmlos, weil Mietfuchs mit
-// der db.json weiterarbeitete. Jetzt liegen die Daten dort, und ein Start ohne sie ist ein
-// Start ohne Daten.
-// Eine leere Liste wäre die schlimmste Antwort: Sie sähe aus wie „Sie haben noch nichts
-// erfasst". Deshalb 503 und nicht 500: Der Dienst ist vorübergehend nicht verfügbar, an den
-// Daten ist nichts kaputt.
-// Die Frage „trägt die Datenbank den Bestand?“ und ihre beiden Gründe stehen in health.ts, damit
-// der Zustandsbericht und die Routen hier nicht Verschiedenes sagen können.
-const refuseData = <T>(reason: string): Promise<T> =>
-  Promise.reject(Object.assign(new Error(reason), { status: 503 }))
-
-const onDatabase = <T>(work: (opened: OpenedDatabase) => Promise<T>): Promise<T> => {
-  const reason = databaseUnavailable(databaseState())
-  // `databaseState()` meldet `open: true` genau dann, wenn `database` steht; ohne Grund gibt es
-  // sie also. Der Übersetzer sieht diesen Zusammenhang nicht, daher die zweite Frage.
-  if (!database) return refuseData(reason ?? NO_DATABASE)
-  return reason ? refuseData(reason) : work(database)
-}
-
-const readData = <T>(work: (db: Database) => Promise<T>): Promise<T> => onDatabase((opened) => opened.read(work))
-// Ein Schreibvorgang aus einer Anfrage bildet eine Gruppe im Änderungsjournal, mit dem Satz ihrer
-// Route (journalRoutes.ts); Schreibvorgänge ohne Anfrage (Systemarbeit) werden nicht erfasst.
-// **Erfasst wird nur, was eine Route mit Satz schreibt** (Durchsicht von PR #430, S1). Eine Lese-Route,
-// die im Hintergrund etwas nachträgt (GET /api/uploads startet `backfillUploads`), erbt den Kontext
-// ihrer Anfrage; ohne diese Regel entstünde dort eine Gruppe „Änderung (GET …)“. Fehlt einer
-// schreibenden Route der Satz, steht das auf der Konsole, und api-journal.test.ts liest die Ausgabe.
-const journalMeta = (): JournalMeta | undefined => {
-  const req = requestScope.getStore()
-  if (!req || req.method === 'GET') return undefined
-  const routePath: unknown = req.route?.path
-  const route = typeof routePath === 'string' ? routePath : req.path
-  if (DRY_RUN_ROUTES.has(`${req.method} ${route}`)) return undefined
-  const sentence = routeSentence(req.method, route, req.body)
-  if (!sentence) {
-    console.error(`Änderungsjournal: Die Route ${req.method} ${route} hat keinen Satz und wird nicht erfasst (journalRoutes.ts).`)
-    return undefined
-  }
-  return { method: req.method, route, description: sentence.text, subjectTable: sentence.table, scope: req, requestId: requestIdOf(req) }
-}
-const writeData = <T>(work: (db: Database) => Promise<T>): Promise<T> => onDatabase((opened) => opened.write(work, journalMeta()))
+// Jeder Zugriff geht durch diese drei (dataAccess.ts), nie über `database.db` unmittelbar.
+const { onDatabase, readData, writeData } = dataAccess(() => database, databaseState)
 
 // ---------- Generische CRUD-Routen für Stammdaten & Kosten ----------
 // Die generischen Routen behandeln alle Collections gleich und brauchen von einem Datensatz nur
@@ -858,7 +789,7 @@ const writeData = <T>(work: (db: Database) => Promise<T>): Promise<T> => onDatab
 //
 // Ein Fehler wird hier nicht abgefangen: Express 5 reicht eine abgelehnte Zusage an die
 // Fehlerbehandlung weiter, und dort steht die Übersetzung an einer Stelle.
-const COLLECTIONS: CollectionName[] = ['units', 'tenancies', 'costItems', 'meters', 'readings', 'payments']
+
 // Ein neu gesetzter oder geänderter Beleg an einer Kostenposition muss im Belegordner liegen (Durchsicht von PR #439, K2;
 // Muster wie bei der IBAN): Sonst verwiese die Position auf eine Datei, die ein Rücksprung oder ein Abbruch gerade
 // weggelegt hat. Ein unveränderter alter Verweis hindert das Speichern nicht.
@@ -872,49 +803,6 @@ function requireInvoiceFile(body: Record<string, unknown>, current: string | nul
 }
 // Die Sammlungen, die ein Objekt tragen; die übrigen erben es über ihre Wurzel (#92).
 const ROOTS: CollectionName[] = ['units', 'costItems', 'meters']
-
-// ---------- Welches Objekt? (#92) ----------
-
-// Eine Ablehnung, deren Meldung für den Nutzer geschrieben ist; die Fehlerbehandlung unten gibt
-// sie unverändert weiter.
-class RouteProblem extends Error {
-  status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
-
-// Das Objekt einer Anfrage: aus `?property=`, beim Anlegen einer Wurzel auch aus `propertyId`
-// im Rumpf.
-//
-// **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses.** Ein Tab von vor dem Update,
-// der Smoke-Test und jedes Skript arbeiten so unverändert weiter, und wer ein Haus hat, merkt
-// nichts. **Bei mehreren Objekten wird abgelehnt**, statt still alle zu liefern: Eine Liste über
-// zwei Häuser sähe auf der Seite Kosten plausibel aus und wäre falsch.
-async function propertyOf(db: Database, req: Request, fromBody = false): Promise<string> {
-  const query: unknown = req.query.property
-  const body: unknown = fromBody ? bodyObject(req).propertyId : undefined
-  const wanted = typeof query === 'string' && query !== '' ? query : typeof body === 'string' && body !== '' ? body : null
-  const alle = await listProperties(db)
-  if (wanted !== null) {
-    if (!alle.some((p) => p.id === wanted)) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
-    return wanted
-  }
-  const [einziges, ...weitere] = alle
-  if (einziges && weitere.length === 0) return einziges.id
-  throw new RouteProblem(400, 'Welches Objekt ist gemeint? Seit es mehrere Objekte gibt, braucht diese Anfrage die Angabe property.')
-}
-
-// Der Zeitraum einer Anfrage (#208): der Monat des Beginns als `JJJJ-MM`, bei einem reinen
-// Kalenderobjekt auch die nackte Jahreszahl (G-C6). Gibt es ihn für das Objekt nicht, nennt die
-// Antwort, was gemeint sein könnte; ein Tab von vor einem Wechsel bekommt so nie still den Rumpf.
-async function periodOf(db: Database, req: Request, propertyId: string): Promise<BillingPeriod> {
-  const property = (await listProperties(db)).find((p) => p.id === propertyId)
-  const resolved = resolvePeriodParam(rulesOf(property), String(req.params.period ?? ''))
-  if ('error' in resolved) throw new RouteProblem(resolved.status, resolved.error)
-  return resolved.period
-}
 
 // Eine kalte Rechnung über zwei Abrechnungszeiträume (#208, Entwurf 3.4): erst die Vorschau mit
 // den Beträgen je Zeitraum, dann das Speichern aller Teile in einer Transaktion. Begründung in
@@ -1021,79 +909,6 @@ const GONE: Record<CollectionName, string> = {
   readings: `Diese Ablesung ${GONE_REST}`,
   payments: `Diese Zahlung ${GONE_REST}`,
 }
-// Ändern und Löschen eines Datensatzes (#692): **Nennt die Anfrage ein Objekt und gehört der Datensatz zu einem anderen,
-// wird abgelehnt.** Der Server verlässt sich damit nicht darauf, dass die Oberfläche nur Datensätze des gewählten
-// Objekts zeigt. **Ohne `?property=` gilt die Kennung allein, wie bisher**, auch bei mehreren Objekten: Die
-// Kennung ist eindeutig, Skripte und Tabs von vor dem Update arbeiten weiter, und Seiten über alle Objekte (Ordner der
-// Belege) nennen keines. Das Objekt eines Datensatzes folgt derselben Regel wie `narrowToProperty`: Die Wurzeln tragen
-// es, Mietverhältnisse erben es von ihrer Wohnung, Zahlungen vom Mietverhältnis, Ablesungen vom Zähler. Einen
-// Datensatz, den es nicht gibt, meldet die Route selbst (404); einer, dessen Objekt sich nicht ermitteln lässt, geht durch.
-const ELSEWHERE: Record<CollectionName, string> = {
-  units: 'Diese Wohnung',
-  tenancies: 'Dieses Mietverhältnis',
-  costItems: 'Diese Kostenposition',
-  meters: 'Dieser Zähler',
-  readings: 'Diese Ablesung',
-  payments: 'Diese Zahlung',
-}
-// Das Objekt eines Datensatzes, gezielt nach Kennung gelesen (eine Abfrage, keine ganze Sammlung je Anfrage, vgl. #651):
-// Wurzeln tragen es, Mietverhältnisse über ihre Wohnung, Zahlungen, Kautionsbuchungen, CO₂-Erstattungen und
-// Mieterhöhungen über ihr Mietverhältnis, Ablesungen über ihren Zähler, Lieferungen über ihre Heizanlage. `null`, wenn es
-// den Datensatz nicht gibt.
-async function propertyOfRecord(db: Database, kind: CollectionName | OwnedKind, id: string): Promise<string | null> {
-  const viaTenancy = (table: string) => sql`SELECT u.property_id FROM ${sql.raw(table)} x JOIN tenancies t ON t.id = x.tenancy_id JOIN units u ON u.id = t.unit_id WHERE x.id = ${id}`
-  const query = {
-    units: sql`SELECT property_id FROM units WHERE id = ${id}`,
-    meters: sql`SELECT property_id FROM meters WHERE id = ${id}`,
-    costItems: sql`SELECT property_id FROM cost_items WHERE id = ${id}`,
-    heatingPlants: sql`SELECT property_id FROM heating_plants WHERE id = ${id}`,
-    tenancies: sql`SELECT u.property_id FROM tenancies t JOIN units u ON u.id = t.unit_id WHERE t.id = ${id}`,
-    readings: sql`SELECT m.property_id FROM readings r JOIN meters m ON m.id = r.meter_id WHERE r.id = ${id}`,
-    fuelDeliveries: sql`SELECT p.property_id FROM fuel_deliveries d JOIN heating_plants p ON p.id = d.plant_id WHERE d.id = ${id}`,
-    payments: viaTenancy('payments'),
-    depositEntries: viaTenancy('deposit_entries'),
-    co2Refunds: viaTenancy('co2_refunds'),
-    rentIncreases: viaTenancy('rent_increases'),
-    documents: sql`SELECT property_id FROM documents WHERE id = ${id}`,
-    equipment: sql`SELECT property_id FROM equipment WHERE id = ${id}`,
-    // Ein Termin für alle Objekte hat keins (NULL) und gehört so zu jedem.
-    customReminders: sql`SELECT property_id FROM custom_reminders WHERE id = ${id}`,
-    works: sql`SELECT property_id FROM works WHERE id = ${id}`,
-    damages: sql`SELECT property_id FROM damages WHERE id = ${id}`,
-  }[kind]
-  const row = await db.get<[string | null]>(query)
-  return row?.[0] ?? null
-}
-// Gehört der Datensatz nicht zum Objekt aus `?property=`, eine 409 mit beiden Objekten und dem Ausweg. Namen wie im
-// Umschalter (client/src/property.tsx), ein Objekt ohne Bezeichnung heißt „Ohne Namen“.
-async function requireInProperty(db: Database, req: Request, coll: CollectionName | OwnedKind, id: string): Promise<void> {
-  const query: unknown = req.query.property
-  if (typeof query !== 'string' || query === '') return
-  const wanted = await propertyOf(db, req)
-  const actual = await propertyOfRecord(db, coll, id)
-  if (actual === null || actual === wanted) return
-  const properties = await listProperties(db)
-  const nameOf = (propertyId: string) => properties.find((p) => p.id === propertyId)?.name || 'Ohne Namen'
-  // Eine Meldung (#893) ist ein Schaden mit Art „request“ und heißt so.
-  const request = coll === 'damages' && (await db.get<[string | null]>(sql`SELECT kind FROM damages WHERE id = ${id}`))?.[0] === 'request'
-  const subject = request ? 'Diese Meldung' : isCollection(coll) ? ELSEWHERE[coll] : OWNED_ELSEWHERE[coll]
-  throw new RouteProblem(409, `${subject} gehört zu „${nameOf(actual)}“, gewählt ist „${nameOf(wanted)}“. Geändert wurde nichts. ` +
-    `Wechseln Sie zu „${nameOf(actual)}“ oder laden Sie die Seite neu.`)
-}
-// Beim Anlegen mit einem Verweis (Wohnung eines Mietverhältnisses, Mietverhältnis einer Zahlung, Kautionsbuchung oder
-// CO₂-Erstattung, Zähler einer Ablesung): Nennt die Anfrage ein Objekt, muss der Verweis dazu gehören. Ein Verweis, den
-// es nicht gibt, meldet die Route selbst.
-async function requireReferenceInProperty(db: Database, req: Request, coll: CollectionName, ref: unknown): Promise<void> {
-  if (typeof ref === 'string' && ref !== '') await requireInProperty(db, req, coll, ref)
-}
-// Die Verweise der Sammlungen, die ihr Objekt erben, beim Anlegen und Ändern. Wurzeln (Wohnung, Zähler, Kostenposition)
-// tragen ihr Objekt selbst; ihre Verweise prüfen `guardUnit` und die Wächter in db/repository.ts.
-async function requireReferencesInProperty(db: Database, req: Request, coll: CollectionName, body: Record<string, unknown>): Promise<void> {
-  if (coll === 'tenancies') await requireReferenceInProperty(db, req, 'units', body.unitId)
-  if (coll === 'payments') await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
-  if (coll === 'readings') await requireReferenceInProperty(db, req, 'meters', body.meterId)
-}
-const isCollection = (x: CollectionName | OwnedKind): x is CollectionName => (COLLECTIONS as string[]).includes(x)
 // Dieselbe Prüfung für die übrigen Routen an einem Datensatz eines Objekts (#692): Heizanlage samt allem unter ihr
 // (Heizperioden, Lieferungen anlegen, eigene Abrechnung, Zeitraum, getrennte Heizkostenabrechnung), Lieferung,
 // CO₂-Erstattung, Kautionsbuchung, Mieterhöhung, und unter Mietverhältnis und Wohnung die Unterrouten (Mieterwechsel,
@@ -1106,19 +921,6 @@ const isCollection = (x: CollectionName | OwnedKind): x is CollectionName => (CO
 // `?property=`); Briefe je Mietverhältnis (`letterTarget` prüft das Objekt schon).
 // Geprüft wird in einem eigenen Lesevorgang vor dem Schreiben; dass zwischen beiden ein Datensatz das Objekt wechselt
 // (nur eine Wohnung kann das, mit ihr ihre Mietverhältnisse), ist hingenommen.
-type OwnedKind = 'heatingPlants' | 'fuelDeliveries' | 'co2Refunds' | 'depositEntries' | 'rentIncreases' | 'documents' | 'equipment' | 'customReminders' | 'works' | 'damages'
-const OWNED_ELSEWHERE: Record<OwnedKind, string> = {
-  heatingPlants: 'Diese Heizanlage',
-  fuelDeliveries: 'Diese Lieferung',
-  co2Refunds: 'Diese Erstattung',
-  depositEntries: 'Diese Kautionsbuchung',
-  rentIncreases: 'Diese Mieterhöhung',
-  documents: 'Dieses Dokument',
-  equipment: 'Diese Ausstattung',
-  customReminders: 'Dieser Termin',
-  works: 'Diese Arbeit',
-  damages: 'Dieser Schaden',
-}
 // Die längere Adresse zuerst: `/api/deposit-entries/from-payment/:id` nennt eine Zahlung, nicht eine Buchung.
 const RECORD_ROUTES: [string, CollectionName | OwnedKind][] = [
   ['/api/heating-plants/:id', 'heatingPlants'],

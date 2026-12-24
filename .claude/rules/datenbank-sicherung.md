@@ -7,6 +7,8 @@ paths:
   - "server/src/db/priorVersions.ts"
   - "server/src/db/journal.ts"
   - "server/src/journalRoutes.ts"
+  - "server/src/requestContext.ts"
+  - "server/src/dataAccess.ts"
   - "server/src/db/revert.ts"
   - "server/src/db/snapshot*.ts"
   - "server/src/trash.ts"
