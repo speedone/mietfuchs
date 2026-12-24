@@ -100,7 +100,7 @@ test('Invariante: Raten ergeben die Kaution, Gezahltes und Offenes gehen auf, F�
 // ---------- „Demnächst fällig“ und Kalender ----------
 const input = (over: Partial<UpcomingInput> = {}): UpcomingInput => ({
   rules: CALENDAR_RULES, tenancies: [{ ...tenancy(), id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', baseRents: [{ from: '2026-03', monthlyCents: 80000 }], prepayments: [], prepaymentOverrides: {} }],
-  costPeriods: new Set<PeriodKey>(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [{ id: 'u1', name: 'EG links', areaM2: 60 }], state: 'NW', rentIncreases: [], ...over,
+  costPeriods: new Set<PeriodKey>(), costItems: [], booksFuel: () => false, closed: [], meters: [], readings: [], deposits: [], units: [{ id: 'u1', name: 'EG links', areaM2: 60 }], state: 'NW', rentIncreases: [], ...over,
 })
 const rateItems = (over: Partial<UpcomingInput>, today: string) => upcomingDeadlines(input(over), today).items.flatMap((i) => (i.kind === 'depositRate' ? [i] : []))
 

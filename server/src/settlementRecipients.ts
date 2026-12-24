@@ -5,7 +5,6 @@
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { allocationModel, hasHeatingCost, itemReaches, mayGetSettlementIn } from '../../shared/heatingModel.ts'
 import { hasOwnRhythm, heatingPeriodsEndingIn, plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
-import { shiftMonths } from '../../shared/law/register.ts'
 import { periodContaining, periodMonths, periodOfKey } from '../../shared/period.ts'
 import type { BillingPeriod, CostItem, HeatingPlant, PeriodRules, Tenancy, Unit } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
@@ -41,21 +40,18 @@ function spanInObject(c: RecipientItem, p: BillingPeriod, { rules, plants }: Pic
   return hasHeatingCost([c], p) ? p : null
 }
 
-// Kann Mietfuchs einen Teil der Position über ihre Lieferung in den Zeitraum buchen? Ja in der eigenen Heizperiode und den
-// benachbarten. Die eine Regel für die Abrechnung des Objekts und die getrennte Heizkostenabrechnung.
-function deliveryTouches(c: RecipientItem, p: Span, { rules, plants }: Pick<RecipientStock, 'rules' | 'plants'>): boolean {
-  const plant = c.fuelDeliveryId ? plants.find((x) => x.id === c.heatingPlantId) : undefined
-  const h = plant ? periodOfKey(plantRules(plant, rules), c.period) : null
-  return h !== null && compareText(shiftMonths(h.from, -12), p.to) <= 0 && compareText(shiftMonths(h.to, 12), p.from) >= 0
-}
+// Bucht die Berechnung für die Heizperiode H der Anlage Brennstoff ohne eigene Position (`booksFuelOfStock`)?
+export type BooksFuel = (plantId: string, h: BillingPeriod) => boolean
 
-// Steht im Zeitraum etwas in der Abrechnung des Objekts, das unter einem anderen Schlüssel erfasst ist? Eine Heizposition mit
-// eigener Heizperiode, oder eine Rechnung, deren Teil Mietfuchs über ihre Lieferung in eine benachbarte Heizperiode bucht.
-export const hasHeatingInObject = (p: BillingPeriod, stock: Pick<RecipientStock, 'rules' | 'plants' | 'costItems'>): boolean =>
-  stock.costItems.some((c) => spanInObject(c, p, stock) !== null || deliveryTouches(c, p, stock))
-// Dasselbe für die getrennte Heizkostenabrechnung der Anlage über die Heizperiode H
-export const hasHeatingInPlant = (plant: RecipientPlant, h: BillingPeriod, stock: Pick<RecipientStock, 'rules' | 'plants' | 'costItems'>): boolean =>
-  stock.costItems.some((c) => c.heatingPlantId === plant.id && (c.period === h.key || deliveryTouches(c, h, stock)))
+// Ist für die Abrechnung etwas erfasst (#1255)? Eine Position der Heizperiode, oder Brennstoff, den die Berechnung hineinbucht:
+// der Teil einer Rechnung aus einer anderen Heizperiode oder der Vorrat. Sonst nichts: Eine Nachbarperiode allein genügt nicht,
+// sonst stünde ein Jahr vor Mietfuchs als überfällig da. Deshalb auch kein Leistungszeitraum, der nur hineinragt; die
+// Berechnung verteilt nach dem Schlüssel des Zeitraums.
+export const isHeatingRecorded = (plant: RecipientPlant, h: BillingPeriod, costItems: readonly RecipientItem[], booksFuel: BooksFuel): boolean =>
+  costItems.some((c) => c.heatingPlantId === plant.id && c.period === h.key) || booksFuel(plant.id, h)
+// Dasselbe für die Heizperioden, die mit der Abrechnung des Objekts über P abgerechnet werden
+export const isHeatingRecordedInObject = (p: BillingPeriod, { rules, plants, costItems }: Pick<RecipientStock, 'rules' | 'plants' | 'costItems'>, booksFuel: BooksFuel): boolean =>
+  plants.some((plant) => heatingPeriodsEndingIn(plantRules(plant, rules), p).some((h) => !settledSeparately(plant, rules, h) && isHeatingRecorded(plant, h, costItems, booksFuel)))
 
 // Trifft die Position die Wohnung? Auch über ihre Anlage hinaus (#1239), etwa direkt einer fremden Wohnung zugeordnet. Zimmer
 // und ihre Wohnung gelten hier als eins.
