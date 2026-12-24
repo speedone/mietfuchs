@@ -1680,6 +1680,7 @@ export const GLOSSARY = {
     norm: '§ 6a Abs. 1 und 2, § 12 Abs. 1 Satz 3 HeizkostenV',
     needed:
       'Ja, wenn Zähler oder Heizkostenverteiler fernablesbar sind. Sind im Haus nur einige Geräte fernablesbar, ist nach der Begründung der Verordnung im Einzelfall zu prüfen, ob die monatliche Information möglich und zumutbar ist (BR-Drs. 643/21, S. 18). ' +
+      'Auch bei Pauschale oder Warmmiete geht Mietfuchs davon aus, dass sie geschuldet ist, denn die Vorschrift knüpft an die Geräte an und nicht an eine Abrechnung; das ist eine Auslegung, eine Entscheidung dazu ist nicht bekannt. Ausgenommen ist das Haus mit höchstens zwei Wohnungen, von denen Sie eine selbst bewohnen, wenn dort eine Pauschale oder Warmmiete vereinbart ist (§ 2 HeizkostenV). ' +
       'Die Information muss den Mieter erreichen: als Brief oder E-Mail, oder in einem Portal oder einer App, wenn er jeden Monat eine Nachricht bekommt, dass sie dort steht. ' +
       'Der Vergleich mit einem Durchschnittsnutzer stammt nicht von den Nutzern desselben Hauses, sondern aus Vergleichsdaten, etwa des Ablesedienstes. ' +
       `Fehlt die Information oder ist sie unvollständig, darf ein Mieter, dessen Wohnung fernablesbar ausgestattet ist, seinen Anteil an den Heizkosten (ist nach § 11 HeizkostenV nur die Wärme ausgenommen, am Warmwasser) um ${INFO_CUT} % kürzen. Ob schon ein einzelner fehlender Monat die volle Kürzung erlaubt, ist nicht höchstrichterlich geklärt; Mietfuchs rechnet vorsorglich mit den vollen ${INFO_CUT} % (Auslegung). ` +

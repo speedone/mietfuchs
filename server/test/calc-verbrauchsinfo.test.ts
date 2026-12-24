@@ -177,3 +177,129 @@ test('Anlage „alle fernablesbar“: Zähler ohne eigene Angabe zählen als fer
   const aus = { ...s, meters: s.meters.map((m) => (m.id === 'xw-b' ? { ...m, remoteReadable: false } : m)) }
   assert.match((monthlyOf(aus) ?? assert.fail('kein Hinweis')).text, /Bei Mieter B \(B\) ist die Wohnung nicht oder nur zum Teil fernablesbar/)
 })
+
+// ---------- #1291: niemand bekommt die Heizkosten abgerechnet (Pauschale, Warmmiete) ----------
+
+const pauschal = (s: Snapshot, model: 'flatRate' | 'inclusive' = 'flatRate'): Snapshot => ({ ...s, tenancies: s.tenancies.map((t) => ({ ...t, heatingModel: model })) })
+const selbstgenutzt = (s: Snapshot, ids: readonly string[]): Snapshot => ({
+  ...s,
+  units: s.units.map((u) => (ids.includes(u.id) ? { ...u, selfUsed: true, participates: false } : u)),
+  tenancies: s.tenancies.filter((t) => !ids.includes(t.unitId)),
+})
+
+test('Nur Pauschalen (#1291): Der Hinweis kommt, nennt die Mieter, die offenen Monate und die Gegenstimme, aber keine Kürzung', () => {
+  for (const model of ['flatRate', 'inclusive'] as const) {
+    const s = computeSettlement(pauschal(fern(beispiel()), model), { asOf: '2026-02-15' })
+    assert.ok(!s.statements.some((st) => st.rows.some((r) => r.costItemId === 'gas')), 'niemand bekommt Heizkosten abgerechnet')
+    assert.equal(s.notices.filter((x) => x.code === 'heating.monthly-info').length, 1)
+    const n = s.notices.find((x) => x.code === 'heating.monthly-info') ?? assert.fail('kein Hinweis')
+    assert.match(n.text, /fernablesbar, und mit Mieter A \(A\), Mieter B \(B\), Mieter C1 \(C\) und Mieter C2 \(C\) ist für Heizung und Warmwasser eine Pauschale oder Warmmiete vereinbart/)
+    assert.match(n.text, /seit dem 01\.01\.2022 jeden Monat eine Verbrauchsinformation zu \(§ 6a Abs\. 1 und 2 HeizkostenV\)/)
+    assert.match(n.text, /Nach Auslegung von Mietfuchs steht den Mietern auch dann.*2019\/1660.*BGH VIII ZR 212\/05/s)
+    assert.match(n.text, /Nicht als mitgeteilt vermerkt und unvollständig: Januar bis Dezember 2025\./)
+    // Kein Widerspruch zu heating.flat-rate, das eine Kürzung für den Fall ohne Abrechnung nennt.
+    assert.match(n.text, /Einen Betrag nennt Mietfuchs hier nicht, weil diese Heizkosten nicht abgerechnet werden\. Rechnen Sie sie ab.*um 3 % kürzen, wenn die Information fehlt/)
+    assert.doesNotMatch(n.text, /[0-9] ?€|Einzelfall/)
+    // Was an einer Abrechnung hängt, bleibt aus.
+    assert.ok(!codes(s).some((c) => c.startsWith('heating.info-')))
+    assert.ok(!s.heating?.some((h) => h.info))
+  }
+})
+
+test('Nur Pauschalen: ohne fernablesbares Gerät, mit Bestätigung, nach § 11 oder mit allen Monaten kein Hinweis', () => {
+  assert.equal(monthlyOf(pauschal(beispiel())), undefined)
+  assert.equal(monthlyOf(pauschal(fern(beispiel({ row: { monthlyInfoElsewhere: true } })))), undefined)
+  const ex = computeSettlement(pauschal(fern(beispiel({ row: { exemption: 'lowDemand', exemptionScope: 'both' } }))), { asOf: '2026-02-15' })
+  assert.ok(!codes(ex).some((c) => c === 'heating.monthly-info' || c === 'heating.exemption'))
+  assert.equal(monthlyOf(pauschal(voll())), undefined)
+  const rows = zeilen().map((r) => (r.month === '2025-03' ? { ...r, sentOn: null } : r))
+  assert.match(monthlyOf(pauschal(voll(rows)))?.text ?? '', /Nicht als mitgeteilt vermerkt: März 2025\./)
+})
+
+test('Nur Pauschalen beim Messdienst: Die Angabe an der Anlage genügt; Mietfuchs erstellt die Information dann nicht', () => {
+  const n = monthlyOf(pauschal(beispiel({ plant: { devicesRemote: 'all' } }))) ?? assert.fail('kein Hinweis')
+  assert.doesNotMatch(n.text, /Nicht als mitgeteilt vermerkt|€/)
+  assert.match(n.text, /Tragen Sie bei den Zählern ein, welche fernablesbar sind/)
+})
+
+test('Nur Pauschalen: Eigennutzung und das Haus nach § 2 lösen nichts aus', () => {
+  // Fernablesbar ist nur die Wohnung des Vermieters; drei Wohnungen, § 2 greift also nicht.
+  const eigen = selbstgenutzt(pauschal(fern(beispiel(), ['wz-a', 'xw-a'])), ['a'])
+  assert.equal(monthlyOf(eigen), undefined)
+  assert.ok(monthlyOf(selbstgenutzt(pauschal(fern(beispiel())), ['a'])), 'die Mieter der anderen Wohnungen schon')
+  // Alle Wohnungen selbst genutzt: kein Mieter, kein Hinweis.
+  assert.equal(monthlyOf(selbstgenutzt(fern(beispiel()), ['a', 'b', 'c'])), undefined)
+  // Zwei Wohnungen, eine vom Vermieter bewohnt: Die Vereinbarung geht der Verordnung vor.
+  const base = selbstgenutzt(pauschal(fern(beispiel())), ['a'])
+  const zwei: Snapshot = {
+    ...base,
+    units: base.units.filter((u) => u.id !== 'c'), tenancies: base.tenancies.filter((t) => t.unitId !== 'c'),
+    meters: base.meters.filter((m) => m.unitId !== 'c'),
+  }
+  assert.equal(monthlyOf(zwei), undefined)
+})
+
+// ---------- #1291: gemischte Häuser, einige abgerechnet, andere pauschal ----------
+
+const pauschalNur = (s: Snapshot, ids: readonly string[]): Snapshot =>
+  ({ ...s, tenancies: s.tenancies.map((t) => (ids.includes(t.id) ? { ...t, heatingModel: 'flatRate' as const } : t)) })
+const einziger = (s: Snapshot) => {
+  const all = computeSettlement(s, { asOf: '2026-02-15' }).notices.filter((n) => n.code === 'heating.monthly-info')
+  assert.equal(all.length, 1, 'höchstens ein Hinweis je Anlage')
+  return all[0]?.text ?? ''
+}
+
+test('Gemischtes Haus (#1291): Abgerechnete mit Betrag, Mieter mit Pauschale getrennt und ohne Betrag', () => {
+  const text = einziger(pauschalNur(fern(beispiel({ row: ANGABEN })), ['B']))
+  assert.match(text, /um 3 % kürzen \(§ 12 Abs\. 1 Satz 3 HeizkostenV\), hier: Mieter A \(A\) [0-9.,]+ €/)
+  assert.doesNotMatch(text, /Mieter B \(B\) [0-9.,]+ €/)
+  assert.match(text, /Mit Mieter B \(B\) ist eine Pauschale oder Warmmiete vereinbart.*Auslegung von Mietfuchs.*2019\/1660.*Einen Betrag nennt Mietfuchs dafür nicht/s)
+  // Beim Messdienst (nur die Angabe an der Anlage) ebenso.
+  const dienst = einziger(pauschalNur(beispiel({ row: ANGABEN, plant: { devicesRemote: 'all' } }), ['B']))
+  assert.match(dienst, /um bis zu 3 % kürzen.*Mieter A \(A\) [0-9.,]+ €/s)
+  assert.match(dienst, /Mit Mieter B \(B\) ist eine Pauschale oder Warmmiete vereinbart/)
+  assert.doesNotMatch(dienst, /Mieter B \(B\) [0-9.,]+ €/)
+  // Ohne Pauschale steht der Satz nicht da.
+  assert.doesNotMatch(einziger(fern(beispiel({ row: ANGABEN }))), /Pauschale/)
+})
+
+test('Gemischtes Haus: Hat nur der Mieter mit Pauschale offene Monate, steht dort keine Kürzung', () => {
+  const s = voll(zeilen(), ANGABEN)
+  // Der Ablesewert von B am Ende des März fehlt; alles andere ist vollständig und mitgeteilt.
+  const luecke: Snapshot = { ...s, readings: s.readings.filter((r) => !(r.meterId === 'wz-b' && r.date === '2025-03-31')) }
+  assert.match(einziger(luecke), /um 3 % kürzen/)
+  const text = einziger(pauschalNur(luecke, ['B']))
+  assert.match(text, /mit Mieter B \(B\) ist für Heizung und Warmwasser eine Pauschale oder Warmmiete vereinbart/)
+  assert.match(text, /Unvollständig: März/)
+  assert.doesNotMatch(text, /3 %|[0-9] ?€|Mieter A/)
+  // Im Haus nach § 2 geht die Vereinbarung vor: gar kein Hinweis.
+  const zwei = selbstgenutzt(pauschalNur(luecke, ['B']), ['a'])
+  const nurB: Snapshot = { ...zwei, units: zwei.units.filter((u) => u.id !== 'c'), tenancies: zwei.tenancies.filter((t) => t.unitId !== 'c'), meters: zwei.meters.filter((m) => m.unitId !== 'c') }
+  assert.equal(monthlyOf(nurB), undefined)
+})
+
+test('Nur Pauschalen: Ein ausdrückliches Nein am Zähler geht „alle fernablesbar“ vor; bei „teilweise“ keine Namen, aber die Einzelfallprüfung', () => {
+  const nein = (s: Snapshot, unitId: string): Snapshot => ({ ...s, meters: s.meters.map((m) => (m.unitId === unitId ? { ...m, remoteReadable: false } : m)) })
+  const alle = pauschal(beispiel({ plant: { devicesRemote: 'all' } }))
+  const ohneB = einziger(nein(alle, 'b'))
+  assert.match(ohneB, /mit Mieter A \(A\), Mieter C1 \(C\) und Mieter C2 \(C\) ist/)
+  assert.doesNotMatch(ohneB, /Mieter B/)
+  assert.match(ohneB, /im Einzelfall zu prüfen.*\(BR-Drs\. 643\/21, S\. 18\)/)
+  assert.equal(monthlyOf(nein(nein(nein(alle, 'a'), 'b'), 'c')), undefined, 'überall Nein')
+  assert.doesNotMatch(einziger(alle), /Einzelfall/)
+  const teils = einziger(pauschal(beispiel({ plant: { devicesRemote: 'partial' } })))
+  assert.match(teils, /teilweise fernablesbar, und mit einem Teil der Mieter ist.*den Mietern, deren Wohnung fernablesbar ausgestattet ist,.*im Einzelfall zu prüfen/s)
+  assert.doesNotMatch(teils, /Mieter [ABC]/)
+  // Nur Wohnung A ist eingetragen: nur sie, mit der Einzelfallprüfung.
+  const nurA = einziger(pauschal(fern(beispiel(), ['wz-a', 'xw-a'])))
+  assert.match(nurA, /mit Mieter A \(A\) ist.*im Einzelfall zu prüfen/s)
+  assert.doesNotMatch(nurA, /Mieter B/)
+})
+
+test('„Teilweise“ mit einem ausdrücklichen Ja: Mieter ohne Angabe am Gerät bleiben nicht ungenannt', () => {
+  const teils = pauschal(fern(beispiel({ plant: { devicesRemote: 'partial' } }), ['wz-a', 'xw-a']))
+  assert.match(einziger(teils), /mit Mieter A \(A\) und möglicherweise weiteren Mietern ist für Heizung/)
+  // Tragen alle übrigen Geräte ein ausdrückliches Nein, bleibt es bei Mieter A.
+  const klar: Snapshot = { ...teils, meters: teils.meters.map((m) => (m.unitId === 'b' || m.unitId === 'c' ? { ...m, remoteReadable: false } : m)) }
+  assert.match(einziger(klar), /mit Mieter A \(A\) ist für Heizung/)
+})
