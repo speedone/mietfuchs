@@ -15,6 +15,7 @@ Hintergrund: `docs/entwicklung/mietkonto.md`, Kleinreparatur in `docs/entwicklun
 ## Tilgung
 - **Eine Tilgung** (§ 366 BGB): rentAllocation.ts, gelesen über `monthCoverage` und `openingBalance`. Mietkonto, Steuer, Abrechnung und Kontoauszug bekommen dieselben Teile; keine zweite Regel, kein Import aus calc.ts (Zyklus).
 - **Reihenfolge**: genannter Monat, sonst offene Vorauszahlungen vor Kaltmiete und Pauschale, je die ältesten zuerst. Eine Rücklastschrift nimmt die jüngste Zuordnung zurück. Die Tilgung fragt nie nach Abrechnungsfrist oder Versand.
+- **Fehlende Kaltmiete** (`rentGaps`, `possiblyMoreCents`): nur Warnung aus einer zweiten Rechnung (`knownFrom`), nie in Rückstand, Summe, Brief oder Steuer. Die Verteilung selbst ändert sie nicht, sonst mahnt sie Mieter, die im Vormonat zahlen.
 - **Beginn der Erfassung** nur über `recordingStart`/`ledgerStartOf`/`ledgerTenancy`: Er hängt an den Zahlungen des ganzen Objekts, also nie mit eingegrenzten Mietverhältnissen oder Zahlungen rechnen. Monate davor sind `notRecorded`, weder Soll noch Rückstand.
 - **Mieten in einem anderen Programm** (`rentElsewhereFrom`): Ein Monat ab dort ist nie offen und zählt nur, soweit eine eigene Zahlung ihn tilgt. Ob ein Monat geführt ist, sagt nur `isTrackedMonth`/`isTracked`, nie „vor dem Beginn“.
 - **Verkauftes Objekt** (`rentTransferFrom`): dieselbe Mechanik ab dem Übergang; Vorauszahlungen danach gelten in der Abrechnung als gezahlt (an den Erwerber). Jahreswerte der Zeile enden mit ihm: Wer sie mit etwas vergleicht, kürzt auch die andere Seite (`endedAtTransfer`).

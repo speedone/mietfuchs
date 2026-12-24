@@ -35,7 +35,7 @@ Hintergrund: `docs/entwicklung/kaution-raten.md` (vor größeren Änderungen den
 
 ## Ratenvereinbarung
 - **Grenzen** in db/installments.ts: Summe der Raten = Betrag; eine Nachzahlung und ein Monat gehören höchstens einer Vereinbarung; beim Anlegen genau der offene Rest (Monate: höchstens). Ein Mietrückstand aus einem anderen Programm (`arrears`) nur, wenn er zahlbar ist (`takesPayment`). `PUT` ändert nie Gegenstand, Betrag oder Monate.
-- **Gezahlt** heißt vereinbart minus noch offen (`paidOf`, `openLimitOf`), nicht die Summe von Zahlungen. Monate, die das Konto nicht mehr führt (`untrackedArrears`), sind weder gezahlt noch offen; offen je Rate nur über `rateOpenCents`. Raten gelten der Gesamtsumme, keinem Monat.
+- **Gezahlt** heißt vereinbart minus noch offen (`paidOf`, `openLimitOf`), nicht die Summe von Zahlungen. **Angezeigt** wird als gezahlt nur `paidParts` (shared/installments.ts), der Rest als „anders erledigt“ (#1289). Monate, die das Konto nicht mehr führt (`untrackedArrears`), sind weder gezahlt noch offen; offen je Rate nur über `rateOpenCents`. Raten gelten der Gesamtsumme, keinem Monat.
 - **Stundung in der Tilgung** (`deferredRent`, gesetzt in `snapshotFor`): Eine Zahlung ohne Bestimmung tilgt vom vereinbarten Rückstand nur fällige Raten. Ohne Vereinbarung bleibt das Feld ungesetzt und jede Zahlung tilgt wie vorher.
 - **Rückstand**: Mit Stichtag zählt nur, was über den noch nicht überfälligen Raten liegt (`deferredCents`), ohne Stichtag (Steuer) unverändert. Zahlungserinnerungen fordern nur Überfälliges (`installmentOverdueCents`).
 - **Gestundetes ist nicht aufrechenbar** (§ 387 BGB): `baseRentArrears` nimmt höchstens überfällige Raten, die Aufstellung zum Auszug nur `demandCents`.

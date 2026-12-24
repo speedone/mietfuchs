@@ -6,6 +6,8 @@ import { depositTableRows, depositTableSpec } from './depositTable'
 import type { DepositOverviewRow } from './depositOverview'
 import { listCsv, listPlan } from './listExport'
 import { claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, openWithoutRow, settlementClaimTableSpec } from './ledgerTable'
+import { carryText, closingLines, gapSpanText, possiblyMoreText, rentUnknownText } from './ledgerView'
+import { foldSummary, needsAttention } from './ledgerFold'
 import { applyTable, EMPTY_TABLE_STATE, groupTable, sumsText, type TableSpec, type TableState } from './tableView'
 
 const plain = (s: string | null | undefined) => (s ?? '').replace(/\u00a0/g, ' ')
@@ -83,9 +85,9 @@ test('Verkauftes Objekt (#1161): Status und Hinweis nennen den Übergang, Geld o
   expect(v?.['Hinweis']).not.toContain('getilgt')
 })
 
-test('Keine Kaltmiete hinterlegt, aber gezahlt: Das Guthaben steht da', () => {
+test('Ausdrücklich 0 € vereinbart, aber gezahlt: Das Guthaben steht da', () => {
   const rows = ledgerTableRows({ ...ledger, settlementOnly: [], carriedOnly: [], rows: [row('K', { sollYearCents: 0, months: [], paidYearCents: 50000, closingBalanceCents: 50000 })] }, { claims: [], plans: [], currentYear: 2026 })
-  expect(rows[0]).toMatchObject({ standing: 'credit', closingCents: 50000, paidCents: 50000, status: 'vorausbezahlt, keine Kaltmiete hinterlegt' })
+  expect(rows[0]).toMatchObject({ standing: 'credit', closingCents: 50000, paidCents: 50000, status: 'vorausbezahlt' })
 })
 
 describe('Wer schuldet mir gerade wie viel?', () => {
@@ -162,6 +164,29 @@ describe('Mietkonto je Mieter', () => {
   })
 })
 
+// Durchsicht zu #1288
+test('Ausgezogen ohne durchgehende Kaltmiete: weder Stand noch „vorausbezahlt“', () => {
+  const one = (r: RentLedgerRow) => ledgerTableRows({ ...ledger, settlementOnly: [], carriedOnly: [], rows: [r] }, { claims: [], currentYear: 2026, plans: [] })[0]
+  const base = { ...(ledger.rows[0] ?? expect.fail()), arrearsCents: 0, notDemandableCents: 0, months: [], openingBalanceCents: 600000, closingBalanceCents: 1200000, rentUnknown: true as const }
+  expect(one(base)).toMatchObject({ standing: 'unknown', status: 'Kaltmiete nicht durchgehend hinterlegt', openingCents: null, closingCents: null })
+  expect(one({ ...base, sollYearCents: 0 })).toMatchObject({ standing: 'unknown', status: 'keine Kaltmiete hinterlegt', closingCents: null })
+  // Ausdrücklich 0 €: nichts fehlt, also weder Aufforderung noch „keine Kaltmiete hinterlegt“
+  const zero = { ...base, sollYearCents: 0, openingBalanceCents: 0, closingBalanceCents: 0, rentUnknown: undefined, zeroRent: true as const }
+  expect(one(zero)).toMatchObject({ standing: 'even', status: '0 € Kaltmiete hinterlegt' })
+  expect([needsAttention(zero, undefined), needsAttention({ ...zero, zeroRent: undefined }, undefined)]).toEqual([false, true])
+  expect(one({ ...zero, rentUnknown: true })).toMatchObject({ standing: 'unknown' })
+  expect([closingLines(base, 2026), carryText(base, 2026)]).toEqual([[], null])
+  expect(foldSummary(base, 2026)).not.toContain('Stand')
+  // Aufgeklappt, damit der Weg zum Eintragen zu sehen ist
+  expect(needsAttention(base, undefined)).toBe(true)
+})
+
+// #1288
+test('Zu viel gezahlte Miete eines früher Ausgezogenen steht mit Stand und Herkunftsjahr in der Liste, nicht als Rückstand', () => {
+  const [r] = records(view(ledgerTableRows({ ...ledger, settlementOnly: [], carriedOnly: [], rows: [], creditOnly: [{ tenancyId: 'W', tenantName: 'Weg', unitName: 'OG', end: '2025-04-30', creditCents: 59000, years: [2024, 2025] }] }, { claims: [], plans: [], currentYear: 2026 }), ledgerTableSpec(2026)))
+  expect(r).toMatchObject({ 'Rückstand (EUR)': '', 'Stand 31.12.2026 (EUR)': '590,00', 'Status': 'zu viel gezahlt, ausgezogen am 30.04.2025', 'Hinweis': 'Mehr Miete gezahlt als bis zum Mietende vereinbart, aus den Jahren 2024 und 2025.' })
+})
+
 test('Sonstige Forderungen: Zahlungen, Raten, Verjährung und „abgelöst“ stehen dabei; Abgelöstes zählt nicht', () => {
   const claim = (patch: Partial<TenantClaimView>): TenantClaimView => ({
     designation: 'forderung:1', tenancyId: 't1', tenantName: 'Becker', unitName: 'EG', kind: 'damage', label: 'Schaden: Tür', date: '2026-02-01', amountCents: 30000, paidCents: 10000, openCents: 20000,
@@ -233,4 +258,30 @@ describe('Kautionen', () => {
   test('was zu tun ist, als Filter', () => {
     expect([...view(rows, spec, { filters: ['todo'] }).result.shown]).toEqual(['p1:2'])
   })
+})
+
+const GAP = { from: '2024-01', to: '2024-12', possiblyMoreCents: 720000 }
+test('#1297: Möglicher Mehrbetrag steht als Hinweis in Blatt und Datei, in keiner Zahl; Ausgezogene bekommen dafür eine Zeile', () => {
+  const l: RentLedger = { ...ledger, rentGaps: [
+    { ...GAP, tenancyId: 'A', tenantName: 'Mieter A', unitName: 'Wohnung A', end: null }, { ...GAP, tenancyId: 'T', tenantName: 'Weg', unitName: 'OG', end: '2025-06-30' },
+    { ...GAP, tenancyId: 'Z', tenantName: 'Fort', unitName: 'DG', end: '2025-09-30' },
+  ] }
+  const rows = ledgerTableRows(l, { claims: [], plans: [], currentYear: 2026 })
+  const spec = ledgerTableSpec(2026)
+  const text = 'Es können etwa 7.200,00 € mehr offen sein, weil für 2024 keine Kaltmiete eingetragen ist.'
+  const hints = Object.fromEntries(records(view(rows, spec)).filter((r) => r['Hinweis']?.includes(text)).map((r) => [r['Mieter'], [r['Rückstand (EUR)'], r['Status']]]))
+  expect(hints).toEqual({ 'Mieter A': ['0,00', 'vollständig bezahlt'], Weg: ['123,00', 'im Rückstand, ausgezogen am 30.06.2025'], Fort: ['', 'Rückstand möglich, ausgezogen am 30.09.2025'] })
+  const sums = (r: typeof rows) => plain(sumsText(spec, r))
+  expect(sums(rows)).toBe(sums(ledgerTableRows(ledger, { claims: [], plans: [], currentYear: 2026 })))
+})
+
+test('#1297: Zeitraum ohne Kaltmiete in Worten; neben einem Rückstand ist der Rückstand unsicher', () => {
+  expect([['2024-01', '2024-12'], ['2023-01', '2024-12'], ['2024-03', '2024-03'], ['2024-03', '2025-02']].map(([from = '', to = '']) => gapSpanText({ from, to }))).toEqual(['2024', '2023 bis 2024', 'März 2024', 'März 2024 bis Februar 2025'])
+  // Keine Obergrenze: Zu 800 € im Monat, Kaltmiete ab 2026 und Zahlungen nur 2024 nennt sie im Februar 2027 4.800 €, offen sind
+  // neben dem Rückstand von 6.400 € noch 14.400 € (Zahlen in calc-mietkonto-uebertrag.test.ts)
+  const text = plain(possiblyMoreText({ from: '2024-01', to: '2025-12', possiblyMoreCents: 480000 }))
+  expect(text).toBe('Es können etwa 4.800,00 € mehr offen sein, weil für 2024 bis 2025 keine Kaltmiete eingetragen ist. Genau lässt es sich erst sagen, wenn Sie sie nachtragen: Stammdaten → Mietverhältnis bearbeiten, ohne vereinbarte Kaltmiete mit 0 €.')
+  expect(text).not.toMatch(/bis zu|höchstens/)
+  expect(rentUnknownText(0)).toContain('Ob mehr Miete gezahlt ist als vereinbart')
+  expect(rentUnknownText(5)).toBe('Die Kaltmiete ist nicht für die ganze Mietzeit hinterlegt. Der Rückstand ist deshalb unsicher.')
 })

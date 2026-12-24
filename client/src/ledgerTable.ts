@@ -2,7 +2,7 @@
 // Forderungen, Nachzahlungen und Guthaben aus Abrechnungen. Hier wird nichts gerechnet: Beträge und Texte kommen aus dem
 // Mietkonto des Servers und aus ledgerView.ts, tenantClaimsView.ts und settlementClaimsView.ts.
 import { fmtDate, fmtEuro } from './api'
-import { closingLines, deferredText, fullyElsewhere, isElsewhereMonth, ledgerStartText, notDemandableNotes, ownSollCents, rentElsewhereText, rentTransferText, rentUnclaimedText, rowStanding, withoutRentAfterTransfer } from './ledgerView'
+import { RENT_UNKNOWN_STATUS, closingLines, creditYearsText, deferredText, fullyElsewhere, isElsewhereMonth, ledgerStartText, noRentOf, notDemandableNotes, possiblyMoreText, ownSollCents, rentElsewhereText, rentTransferText, rentUnclaimedText, rowStanding } from './ledgerView'
 import { arrearsOffsetNote, claimView, payoutCents } from './settlementClaimsView'
 import { centsSearchText, type TableSpec } from './tableView'
 import { SUPERSEDED_TEXT } from './tenantClaimForm'
@@ -48,6 +48,7 @@ function statusOf(row: RentLedgerRow, asOf: string | undefined): { standing: Led
   switch (s.kind) {
     case 'arrears': return { standing: 'arrears', status: 'im Rückstand' }
     case 'viaSettlement': return { standing: 'even', status: 'über die Abrechnung' }
+    case 'rentUnknown': return { standing: 'unknown', status: RENT_UNKNOWN_STATUS }
     case 'credit': return { standing: 'credit', status: 'vorausbezahlt' }
     case 'dueAwaiting': return { standing: 'even', status: s.since ? `fällig seit ${fmtDate(s.since)}` : 'fällig' }
     case 'nothingDue': return { standing: 'even', status: 'noch nichts fällig' }
@@ -91,6 +92,7 @@ export function ledgerTableRows(ledger: RentLedger, { claims, yearStatements = [
     const amounts = [o && o.owedStatements > 0 && `${fmtEuro(o.owedStatements)} aus Abrechnungen`, o && o.owedClaims > 0 && `${fmtEuro(o.owedClaims)} aus sonstigen Forderungen`].filter(Boolean)
     return amounts.length > 0 ? `Zu erstatten: ${amounts.join(', ')}.` : null
   }
+  const gapOf = new Map((ledger.rentGaps ?? []).map((g) => [g.tenancyId, possiblyMoreText(g)]))
   const inYear = ledger.rows.map((row): LedgerTableRow => {
     const due = row.months.filter((m) => m.sollCents > 0)
     // #1119: Monate, die ein anderes Programm führt, fehlen hier zu Recht; der Hinweis nennt sie, „nicht erfasst“ hieße Lücke.
@@ -98,13 +100,14 @@ export function ledgerTableRows(ledger: RentLedger, { claims, yearStatements = [
     const isAway = (m: { month: number }): boolean => isElsewhereMonth(row, ledger.year, m.month)
     const missing = due.filter((m) => m.status === 'notRecorded' && !isAway(m)).length
     const sollCents = ownSollCents(row)
-    const noRent = row.sollYearCents === 0 && !withoutRentAfterTransfer(row)
+    const noRent = noRentOf(row) !== null
     const unknown = !noRent && missing === due.length && missing > 0 && row.paidYearCents === 0 && row.arrearsCents === 0
     const deferred = row.months.reduce((a, m) => a + (m.deferredCents ?? 0), 0)
     const more = (row.designatedOutside?.length ?? 0) > 0 || (row.offsetMissed?.length ?? 0) > 0 || row.vatParkingNotParking !== undefined
     const notes = sentences([
       rentElsewhereText(row, ledger.year), rentTransferText(row), rentUnclaimedText(row),
       ...plans.filter((p) => p.tenancyId === row.tenancyId).map((p) => p.text),
+      gapOf.get(row.tenancyId),
       missing > 0 && !unknown && `${missing} ${missing === 1 ? 'Monat' : 'Monate'} nicht erfasst.`,
       ledgerStartText(row),
       deferred > 0 && `${deferredText({ deferredCents: deferred })}.`,
@@ -120,14 +123,15 @@ export function ledgerTableRows(ledger: RentLedger, { claims, yearStatements = [
       return { ...base, sollCents: null, paidCents: null, arrearsCents: null, notDemandableCents: row.notDemandableCents || null, openingCents: null, closingCents: null, standing: 'elsewhere', status: 'in einem anderen Programm', gaps: true }
     }
     if (unknown) return { ...base, sollCents, paidCents: null, arrearsCents: null, notDemandableCents: null, openingCents: null, closingCents: null, standing: 'unknown', status: 'nicht erfasst', gaps: true }
-    // Ohne Kaltmiete ist jede Zahlung vorausbezahlt: Das Guthaben zählt, der fehlende Eintrag steht daneben.
+    // Ausdrücklich 0 € vereinbart: Jede Zahlung ist vorausbezahlt. Ist gar nichts eingetragen, sagt es `rentUnknown`.
     const status = !noRent || row.arrearsCents > 0 ? statusOf(row, ledger.asOf)
-      : row.closingBalanceCents > 0 ? { standing: 'credit' as const, status: 'vorausbezahlt, keine Kaltmiete hinterlegt' } : { standing: 'unknown' as const, status: 'keine Kaltmiete hinterlegt' }
+      : row.closingBalanceCents > 0 && !row.rentUnknown ? { standing: 'credit' as const, status: 'vorausbezahlt' } : noRentOf(row) === 'zero' ? { standing: 'even' as const, status: '0 € Kaltmiete hinterlegt' }
+        : { standing: 'unknown' as const, status: 'keine Kaltmiete hinterlegt' }
     return {
       ...base, ...status, gaps: missing > 0 || away !== undefined,
       sollCents: noRent ? null : sollCents, paidCents: noRent && row.paidYearCents === 0 ? null : row.paidYearCents,
       arrearsCents: noRent && row.arrearsCents === 0 ? null : row.arrearsCents, notDemandableCents: row.notDemandableCents || null,
-      openingCents: row.openingBalanceCents || null, closingCents: noRent && row.closingBalanceCents === 0 ? null : closingLines(row, ledger.year)[0]?.cents ?? row.closingBalanceCents,
+      openingCents: row.rentUnknown ? null : row.openingBalanceCents || null, closingCents: row.rentUnknown || (noRent && row.closingBalanceCents === 0) ? null : closingLines(row, ledger.year)[0]?.cents ?? row.closingBalanceCents,
     }
   })
   const settled = new Map((ledger.settlementOnly ?? []).map((s) => [s.tenancyId, s]))
@@ -136,14 +140,24 @@ export function ledgerTableRows(ledger: RentLedger, { claims, yearStatements = [
     ...empty, ...openParts(c.tenancyId), tenancyId: c.tenancyId, tenantName: c.tenantName, unitName: c.unitName,
     arrearsCents: c.openCents, notDemandableCents: c.notDemandableCents || null, settlementCents: settled.get(c.tenancyId)?.settlementYearCents ?? null,
     standing: c.openCents > 0 ? 'arrears' : 'even', status: `${c.openCents > 0 ? 'im Rückstand' : 'über die Abrechnung'}, ausgezogen am ${fmtDate(c.end)}`,
-    notes: sentences([c.openCents > 0 && arrearsOffsetNote(claims, c.tenancyId, ledger.year, currentYear), owedNote(c.tenancyId)]), notDemandable: c.notDemandable ?? [],
+    notes: sentences([gapOf.get(c.tenancyId), c.openCents > 0 && arrearsOffsetNote(claims, c.tenancyId, ledger.year, currentYear), owedNote(c.tenancyId)]), notDemandable: c.notDemandable ?? [],
   }))
-  const known = new Set([...inYear, ...carried].map((r) => r.tenancyId))
+  // #1288: ohne Rückstand (`null`), sonst stünden sie auch im Bericht „Mieteinnahmen“
+  const credits = (ledger.creditOnly ?? []).map((c): LedgerTableRow => ({
+    ...empty, ...openParts(c.tenancyId), tenancyId: c.tenancyId, tenantName: c.tenantName, unitName: c.unitName, closingCents: c.creditCents, settlementCents: settled.get(c.tenancyId)?.settlementYearCents ?? null,
+    standing: 'credit', status: `zu viel gezahlt, ausgezogen am ${fmtDate(c.end)}`, notes: sentences([`Mehr Miete gezahlt als bis zum Mietende vereinbart, ${creditYearsText(c)}.`, owedNote(c.tenancyId)]),
+  })).filter((c) => !carried.some((r) => r.tenancyId === c.tenancyId))
+  // #1297: vor dem Jahr ausgezogen, nach dem Konto ausgeglichen, aber vielleicht nicht wirklich
+  const uncertain = (ledger.rentGaps ?? []).filter((g) => g.end !== null && ![...carried, ...credits].some((r) => r.tenancyId === g.tenancyId)).map((g): LedgerTableRow => ({
+    ...empty, ...openParts(g.tenancyId), tenancyId: g.tenancyId, tenantName: g.tenantName, unitName: g.unitName, settlementCents: settled.get(g.tenancyId)?.settlementYearCents ?? null,
+    standing: 'unknown', status: `Rückstand möglich, ausgezogen am ${fmtDate(g.end ?? '')}`, notes: sentences([possiblyMoreText(g), owedNote(g.tenancyId)]),
+  }))
+  const known = new Set([...inYear, ...carried, ...credits, ...uncertain].map((r) => r.tenancyId))
   const former = [...settled.values()].filter((s) => !known.has(s.tenancyId)).map((s): LedgerTableRow => ({
     ...empty, ...openParts(s.tenancyId), tenancyId: s.tenancyId, tenantName: s.tenantName, unitName: s.unitName,
     settlementCents: s.settlementYearCents, standing: 'even', status: 'früheres Mietverhältnis, nur Abrechnung', notes: sentences([owedNote(s.tenancyId)]),
   }))
-  return [...inYear, ...carried, ...former]
+  return [...inYear, ...carried, ...credits, ...uncertain, ...former]
 }
 
 // Offenes von Mietern ohne Zeile im Mietkonto des Jahres (ausgezogen, nur noch ein Posten): Das Blatt nennt sie mit Betrag,

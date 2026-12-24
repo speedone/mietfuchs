@@ -8,19 +8,19 @@
 // **Ein Guthaben mindert nichts.** Es steht in einer eigenen Tabelle: Aufrechnen müsste der Vermieter erklären (§ 388 BGB).
 import { claimDueCents, settlementDue, tenantClaimDue, withoutRates } from '../../shared/claimDue.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
-import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
+import { elsewhereArrearsNote, ledgerArrears } from '../../shared/rentArrears.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { fmtDate, fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { claimKey, claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, type LedgerTableRow } from './ledgerTable'
-import { rateOpenCents } from '../../shared/installments.ts'
-import { deferredText, rentTransferNote, rentTransferText } from './ledgerView'
+import { rateOpenCents, ratePaidParts } from '../../shared/installments.ts'
+import { creditYearsText, deferredText, possiblyMoreText, rentTransferNote, rentTransferText } from './ledgerView'
 import { listCsv } from './listExport'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
 import type { PrintList } from './printList'
 import { ITEM_AGES, ITEM_KINDS, stateTest, unitTest, type GroupingId, type ItemAge, type ItemKind, type ReportFilter, type UnitFacts } from './reportFilter'
 import { hintText, NO_AMOUNT, printTable, reportTable, tenantIn, type ReportColumn, type ReportTable } from './reportList'
-import { archivedNotes, neverRecordedNote, unknownArrearsNote } from './reportNotes'
+import { archivedNotes, neverRecordedNote, rentMissingNote, unknownArrearsNote } from './reportNotes'
 import { claimView } from './settlementClaimsView'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { claimRowView } from './tenantClaimsView'
@@ -45,6 +45,8 @@ export type OpenItemsPart = {
   units: ReadonlyMap<string, UnitFacts>
   // Im Objekt ist je eine Mietzahlung erfasst; ohne sie steht das ganze laufende Jahr offen
   rentRecorded: boolean
+  // #1293: Im laufenden Jahr ist Miete im Rückstand, aber keine Zahlung erfasst (`rentMissingIn`)
+  rentMissing: boolean
   // Zahlungsfrist der Abrechnung in Tagen; `null` die übliche
   deadlineDays: number | null
   archivedOn: string | null; ownedFrom: string | null; rentElsewhere: boolean
@@ -99,12 +101,13 @@ type Slice = Pick<OpenItem, 'dueOn' | 'openCents' | 'lines' | 'dueHint' | 'age'>
 // sie überfällig nennt. Was davon in keiner Rate steht, behält den Tag des Postens (`own`), wenn der schon war. Zusammen `openCents`.
 function rateSlices(plan: InstallmentPlanView, openCents: number, lateCents: number, own: Slice | null, today: string): Slice[] {
   const left = { late: claimDueCents(openCents, false, lateCents), ahead: Math.max(0, openCents - lateCents) }
+  const parts = ratePaidParts(plan)
   const rates = plan.rates.flatMap((r, i): Slice[] => {
     const part = r.state === 'overdue' ? 'late' : 'ahead'
     const cents = Math.min(left[part], rateOpenCents(r))
     if (cents <= 0) return []
     left[part] -= cents
-    const state = r.paidCents > 0 ? ', zum Teil gezahlt' : part === 'late' ? ', nicht gezahlt' : ''
+    const state = (parts[i]?.otherwise ?? 0) > 0 ? ', zum Teil erledigt' : r.paidCents > 0 ? ', zum Teil gezahlt' : part === 'late' ? ', nicht gezahlt' : ''
     return [{ dueOn: r.dueOn, openCents: cents, lines: [`Rate ${i + 1} von ${plan.rates.length}${state}`], age: part === 'late' ? ageLate(r.dueOn, today) : 'notDue' }]
   })
   const outside = (cents: number, late: boolean): Slice[] => {
@@ -167,6 +170,10 @@ export type OpenItemsView = {
   // Was daneben offen ist und in keiner Zahl steckt
   beside: string | null
   hidden: string | null
+  // #1297: Es kann mehr offen sein, weil Kaltmiete fehlt; in keiner Zahl enthalten
+  gaps: (Person & { key: string; text: string })[]
+  // Davon, was an keinem Posten steht: auf dem Schirm als Warnung, auf dem Blatt vor den Hinweisen
+  warnings: { key: string; who: string; text: string }[]
   notes: string[]
   empty: boolean
 }
@@ -174,6 +181,7 @@ export type OpenItemsView = {
 const kindLabel = (kind: ItemKind): string => ITEM_KINDS.find((k) => k.id === kind)?.label ?? ''
 const who = (r: Person, withProperty: boolean): string[] => [r.tenantName, r.unitName, withProperty ? r.propertyName : '', r.movedOut !== null ? `ausgezogen am ${fmtDate(r.movedOut)}` : '']
 const personKey = (r: Pick<Person, 'propertyId' | 'tenancyId'>): string => `${r.propertyId}:${r.tenancyId}`
+const OVERPAID_LABEL = 'Mehr Miete gezahlt als bis zum Mietende vereinbart'
 const STALE = 'zu einer Forderung, die es nicht mehr gibt'
 
 export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFilter, grouping: GroupingId, several: boolean, today: string, withItems = true): OpenItemsView {
@@ -191,7 +199,9 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
     // Mietkonto (`carriedOnly` führt nur Fälliges). Seine Vereinbarung ist trotzdem offen, also bekommt er hier eine Zeile.
     const inLedger = new Set([...p.ledger.rows, ...p.ledger.carriedOnly, ...p.ledger.settlementOnly].map((r) => r.tenancyId))
     const byPlan = new Map(p.plans.filter((x) => x.subject === 'arrears' && x.openCents > 0 && !inLedger.has(x.tenancyId)).map((x) => [x.tenancyId, { tenancyId: x.tenancyId, tenantName: x.tenantName, unitName: x.unitName, settlementYearCents: 0 }]))
-    const account = ledgerTableRows({ ...p.ledger, settlementOnly: [...p.ledger.settlementOnly, ...byPlan.values()] }, { claims: p.settlements, currentYear: year, plans: [] })
+    // Ohne Rückstand haben sie hier keine Zeile, nur ihren Hinweis (`gaps`)
+    const late = new Set(ledgerArrears(p.ledger).map((a) => a.tenancyId))
+    const account = ledgerTableRows({ ...p.ledger, rentGaps: (p.ledger.rentGaps ?? []).filter((g) => late.has(g.tenancyId)), settlementOnly: [...p.ledger.settlementOnly, ...byPlan.values()] }, { claims: p.settlements, currentYear: year, plans: [] })
     const person = (x: { tenancyId: string; tenantName: string; unitName: string }): Person => {
       const end = ends.get(x.tenancyId) ?? p.ledger.carriedOnly.find((c) => c.tenancyId === x.tenancyId)?.end ?? null
       return { propertyId: p.id, propertyName: p.name, tenancyId: x.tenancyId, tenantName: x.tenantName, unitName: x.unitName, movedOut: end !== null && end <= today ? end : null }
@@ -240,7 +250,9 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
     const allItems = [...rent, ...settlements, ...claims]
     const allCredits: Credit[] = [
       // Vorausbezahlte Miete eines laufenden Vertrags ist kein Guthaben, das jemand zurückverlangt
-      ...account.flatMap((r): Credit[] => { const own = person(r); const cents = r.row === null ? 0 : r.closingCents ?? 0; return own.movedOut !== null && cents > 0 && (r.arrearsCents ?? 0) <= 0 ? [{ ...own, key: `${personKey(own)}:miete`, kind: 'rent', label: 'Mehr Miete gezahlt als bis zum Mietende vereinbart', lines: [], cents }] : [] }),
+      ...account.flatMap((r): Credit[] => { const own = person(r); const cents = r.row === null ? 0 : r.closingCents ?? 0; return own.movedOut !== null && cents > 0 && (r.arrearsCents ?? 0) <= 0 ? [{ ...own, key: `${personKey(own)}:miete`, kind: 'rent', label: OVERPAID_LABEL, lines: [], cents }] : [] }),
+      // #1288: Wer in einem früheren Jahr auszog, hat im Mietkonto von heute keine Zeile
+      ...(p.ledger.creditOnly ?? []).map((c): Credit => { const own = person(c); return { ...own, movedOut: c.end, key: `${personKey(own)}:miete`, kind: 'rent', label: OVERPAID_LABEL, lines: [creditYearsText(c)], cents: c.creditCents } }),
       ...p.settlements.filter((c) => c.openCents < 0).map((c): Credit => { const v = claimView(c); const own = person(c); return { ...own, key: `${personKey(own)}:abrechnung:${c.key}`, kind: 'settlement', label: c.label, lines: [v.result, v.paid ?? '', v.later ?? '', v.offset ?? '', unsent(c, today) ? 'noch nicht versandt' : ''].filter((l) => l !== ''), cents: -c.openCents } }),
       ...live.filter((c) => c.openCents < 0).map((c): Credit => { const own = person(c); return { ...own, key: `${personKey(own)}:forderung:${claimKey(c)}`, kind: c.kind === 'arrears' ? 'otherRent' : 'claim', label: c.label, lines: [claimRowView(c).badge.text], cents: -c.openCents } }),
     ]
@@ -248,15 +260,18 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
     // Nie eine Miete erfasst und auch kein Rückstand daraus (etwa verkauft, bevor Mietfuchs etwas führte): Dann ist nichts bekannt
     const blind = !p.rentRecorded && !p.rentElsewhere && rent.length === 0 && started.length > 0
     const rentState = (of: (tenancyId: string) => boolean): RentState => {
-      const own = account.filter((r) => of(r.tenancyId))
+      // Ein geklärtes Konto eines früheren Mieters (auch mit Guthaben, #1288) sagt nichts darüber, was andere schulden
+      const settled = new Set(account.filter((r) => r.row === null && (r.arrearsCents ?? r.closingCents) !== null).map((r) => r.tenancyId))
+      const own = account.filter((r) => of(r.tenancyId) && !settled.has(r.tenancyId))
       if (rent.some((i) => of(i.tenancyId))) return 'known'
       if (started.length + account.length === 0) return p.tenancies.length === 0 ? 'none' : 'ahead'
       if (own.length === 0 && !started.some((t) => of(t.id))) return 'filtered'
       if (blind) return 'unknown'
       // Ohne Zeile im Mietkonto ist, wer früher auszog und nichts schuldet
-      return own.some((r) => r.arrearsCents !== null) || (own.length === 0 && !p.rentElsewhere) ? 'known' : 'unknown'
+      return own.some((r) => r.arrearsCents !== null) || started.filter((t) => of(t.id)).every((t) => settled.has(t.id)) || (own.length === 0 && !p.rentElsewhere) ? 'known' : 'unknown'
     }
     return {
+      gaps: (p.ledger.rentGaps ?? []).filter((g) => kept(g.tenancyId)).map((g) => { const own = person(g); return { ...own, movedOut: g.end ?? own.movedOut, key: `${personKey(own)}:luecke`, text: possiblyMoreText(g) } }),
       p, blind, allItems, allCredits, whole: rentState(() => true), state: rentState(kept),
       items: allItems.filter((i) => kept(i.tenancyId) && (!byKind || byKind(i.kind)) && (!byAge || byAge(i.age))),
       // Ein Guthaben hat kein Alter: Wer danach filtert, fragt nur nach Offenem
@@ -324,6 +339,7 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
   // Über alle Objekte, auch die nur als Name genannten
   const names = (pick: (x: (typeof list)[number]) => boolean): string[] => list.filter(pick).map((x) => x.p.name)
   const never = names((x) => !x.p.rentRecorded && x.items.some((i) => i.kind === 'rent'))
+  const missing = names((x) => x.p.rentRecorded && x.p.rentMissing && x.items.some((i) => i.kind === 'rent'))
   const unsure = withRent ? names((x) => x.blind && x.state === 'unknown') : []
   const away = withRent ? names((x) => x.p.rentElsewhere) : []
   const sold = withRent ? names((x) => x.account.some((r) => r.row?.rentTransfer !== undefined)) : []
@@ -332,12 +348,17 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
   const noDispatch = shown.flatMap((x) => x.items).filter((i) => i.kind === 'settlement' && i.dueOn === null && i.age === 'notDue')
   const old = items.some((i) => i.kind === 'rent' && i.from !== '' && i.from < `${year - 3}-01-01`)
   const spans = (own: readonly OpenItem[]) => own.filter((i) => i.kind === 'rent' && i.from !== '').map((i) => ({ label: '', from: i.from, to: i.from }))
+  const gaps = withRent && !byAge ? shown.flatMap((x) => x.gaps) : []
+  // Wer mit Miete in der Liste steht, trägt den Hinweis an seinem Posten; in der Kurzfassung stehen alle hier
+  const warnings = gaps.filter((g) => !withItems || !items.some((i) => i.kind === 'rent' && personKey(i) === personKey(g)))
+    .map((g) => ({ key: g.key, who: who(g, several).filter((t) => t !== '').join(', '), text: g.text }))
   const notes = [
     ...(awaited.length > 0 ? [`Miete, die schon fällig ist, deren Eingang aber noch erwartet wird, steht nicht in der Liste: ${fmtEuro(awaited.reduce((a, c) => a + c, 0))} bei ${awaited.length} ${awaited.length === 1 ? 'Mieter' : 'Mietern'}.`] : []),
     ...(noDispatch.length > 0 ? [`Bei ${noDispatch.length === 1 ? 'einer Nachzahlung' : `${noDispatch.length} Nachzahlungen`} ist die Abrechnung nicht als versandt eingetragen; ${noDispatch.length === 1 ? 'sie zählt' : 'sie zählen'} als noch nicht fällig. Den Tag des Versands tragen Sie auf der Seite „Abrechnung“ ein.`] : []),
     ...(away.length > 0 ? [elsewhereArrearsNote(several ? [namesText(away)] : [])] : []),
     ...(sold.length > 0 ? [rentTransferNote(several ? [namesText(sold)] : [])] : []),
     ...(never.length > 0 ? [neverRecordedNote(several ? never : [])] : []),
+    ...(missing.length > 0 ? [rentMissingNote(several ? missing : [], year, true)] : []),
     ...(unsure.length > 0 ? [unknownArrearsNote(several ? unsure : [])] : []),
     ...(stale !== null ? [`${stale}, in keiner Zahl enthalten.`] : []),
     ...(old ? ['Mietforderungen verjähren drei Jahre nach Ende des Jahres, in dem sie fällig waren (§§ 195, 199 BGB). Mietfuchs prüft das für die Monate im Mietkonto nicht.'] : []),
@@ -354,9 +375,9 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
   const isKnown = shown.some((x) => x.state === 'known')
   const nobody = shown.length > 0 && shown.every((x) => x.state === 'none' || x.state === 'ahead')
   const nothing = nobody ? (several ? 'In diesen Objekten gibt es kein laufendes Mietverhältnis.' : shown[0]?.state === 'none' ? 'Dieses Objekt hat kein Mietverhältnis.' : 'In diesem Objekt hat noch kein Mietverhältnis begonnen.')
-    : unknown.length > 0 && isKnown ? 'Soweit Mietfuchs es weiß, hat kein Mieter etwas offen, das fällig ist.' : unknown.length > 0 ? '' : 'Kein Mieter hat etwas offen, das fällig ist.'
+    : unknown.length > 0 && isKnown ? 'Soweit Mietfuchs es weiß, hat kein Mieter etwas offen, das fällig ist.' : gaps.length > 0 ? 'Nach dem Mietkonto hat kein Mieter etwas offen, das fällig ist; es kann aber mehr offen sein.' : unknown.length > 0 ? '' : 'Kein Mieter hat etwas offen, das fällig ist.'
   return {
-    several, withItems, people: peopleOf(items, credits), items, credits, blocks, notes, empty: items.length + credits.length === 0,
+    several, withItems, people: peopleOf(items, credits), items, credits, blocks, gaps, warnings, notes, empty: items.length + credits.length + gaps.length === 0,
     total: [due.length > 0 ? `Fällig und offen: ${fmtEuro(all.due)} bei ${tenants(due) === 1 ? 'einem Mieter' : `${tenants(due)} Mietern`}.` : nothing, unknown.length > 0 && !isKnown ? 'Ob Miete offen ist, weiß Mietfuchs hier nicht.' : ''].filter((t) => t !== '').join(' '),
     beside: [
       all.notDue > 0 ? `Noch nicht fällig: ${fmtEuro(all.notDue)}.` : '', all.credit > 0 ? `Guthaben der Mieter, nicht verrechnet: ${fmtEuro(all.credit)}.` : '',
@@ -377,11 +398,13 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
 
 // Je Posten eine Zeile. Guthaben haben ihre eigene Spalte, damit eine Summe sie nicht verrechnet.
 type CsvRow = Person & { key: string; kind: ItemKind; label: string; dueOn: string | null; age: string | null; openCents: number | null; creditCents: number | null; hint: string }
-export function openItemsCsv(v: Pick<OpenItemsView, 'items' | 'credits' | 'people' | 'several' | 'withItems'>): string {
+export function openItemsCsv(v: Pick<OpenItemsView, 'items' | 'credits' | 'gaps' | 'people' | 'several' | 'withItems'>): string {
   if (!v.withItems) return peopleCsv(v)
   const rows: CsvRow[] = [
     ...v.items.map((i): CsvRow => ({ ...i, age: ITEM_AGES.find((a) => a.id === i.age)?.label ?? null, creditCents: null, hint: hintText([...i.lines, i.dueHint !== undefined ? `fällig: ${i.dueHint}` : '', i.ageHint !== undefined ? `Alter ${i.ageHint}` : '']) })),
     ...v.credits.map((c): CsvRow => ({ ...c, dueOn: null, age: null, openCents: null, creditCents: c.cents, hint: hintText(c.lines) })),
+    // Wer im Rückstand ist, trägt den Hinweis schon an seinem Posten
+    ...v.gaps.filter((g) => !v.items.some((i) => i.kind === 'rent' && personKey(i) === personKey(g))).map((g): CsvRow => ({ ...g, kind: 'rent', label: 'Möglicherweise offen, Kaltmiete fehlt', dueOn: null, age: null, openCents: null, creditCents: null, hint: g.text })),
   ]
   const spec: TableSpec<CsvRow> = {
     key: (r) => r.key, text: (r) => r.tenantName,
@@ -403,8 +426,10 @@ export function openItemsCsv(v: Pick<OpenItemsView, 'items' | 'credits' | 'peopl
 }
 
 // Die Kurzfassung: je Mieter eine Zeile
-function peopleCsv(v: Pick<OpenItemsView, 'people' | 'several'>): string {
+function peopleCsv(v: Pick<OpenItemsView, 'people' | 'gaps' | 'several'>): string {
   type Row = OpenItemsView['people'][number]
+  const gapOf = new Map(v.gaps.map((g) => [personKey(g), g.text]))
+  const rows: Row[] = [...v.people, ...v.gaps.filter((g) => !v.people.some((p) => personKey(p) === personKey(g))).map((g): Row => ({ ...g, sums: sumsOf([]), due: null }))]
   const cents = (id: string, label: string, of: (r: Row) => number | null) => ({ id, label, value: of, format: 'cents' as const })
   const spec: TableSpec<Row> = {
     key: (r) => r.key, text: (r) => r.tenantName,
@@ -415,9 +440,10 @@ function peopleCsv(v: Pick<OpenItemsView, 'people' | 'several'>): string {
       { id: 'movedOut', label: 'Ausgezogen am', value: (r) => r.movedOut, format: 'date' },
       ...ITEM_AGES.filter((a) => a.id !== 'notDue').map((a) => cents(a.id, a.short, (r) => r.sums[a.id] || null)),
       cents('due', 'Fällig zusammen', (r) => r.due), cents('notDue', 'Noch nicht fällig', (r) => r.sums.notDue || null), cents('credit', 'Guthaben des Mieters', (r) => r.sums.credit || null),
+      ...(v.gaps.length > 0 ? [{ id: 'hint', label: 'Hinweis', value: (r: Row) => gapOf.get(personKey(r)) ?? null }] : []),
     ],
   }
-  return listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(v.people, spec, EMPTY_TABLE_STATE) })
+  return listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(rows, spec, EMPTY_TABLE_STATE) })
 }
 
 export function openItemsPrint(v: OpenItemsView, facts: PrintList['facts']): PrintList {
@@ -432,6 +458,6 @@ export function openItemsPrint(v: OpenItemsView, facts: PrintList['facts']): Pri
         return tables.map((t, i) => printTable(t, t.label, i === 0 ? under : []))
       }),
     ],
-    total: [v.total, ...(v.beside !== null ? [v.beside] : [])].join(' '), notes: [...(v.hidden !== null ? [v.hidden] : []), ...v.notes, OPEN_ITEMS_NOTE, CREDITS_NOTE],
+    total: [v.total, ...(v.beside !== null ? [v.beside] : [])].join(' '), notes: [...(v.hidden !== null ? [v.hidden] : []), ...v.warnings.map((w) => `${w.who}: ${w.text}`), ...v.notes, OPEN_ITEMS_NOTE, CREDITS_NOTE],
   }
 }

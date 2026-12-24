@@ -14,9 +14,9 @@ import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
 import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
-import { fullyElsewhere, isAfterTransfer, rentTransferText, withoutRentAfterTransfer, ownSollCents, rentElsewhereOffer, rentElsewhereText, rentUnclaimedText, parkingNotParkingNote, bookingDate, carriedRest, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
+import { RENT_UNKNOWN_STATUS, RENT_UNKNOWN_FIX, rentUnknownText, possiblyMoreText, noRentOf, fullyElsewhere, isAfterTransfer, rentTransferText, ownSollCents, rentElsewhereOffer, rentMissingText, rentElsewhereText, rentUnclaimedText, parkingNotParkingNote, bookingDate, carriedRest, creditRest, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
-import { claimDesignationOptions, paymentKindOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
+import { rentWithoutRowConfirm, RENT_REFUND_NOTICE, rentRefundForm, claimDesignationOptions, paymentKindOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
 import DraftActions from '../components/DraftActions'
 import MonthField from '../components/MonthField'
@@ -90,7 +90,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const recordsRent = payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && !p.fromDeposit)
   // #1119: ab wann ein anderes Programm die Mieten führt, wenn davor ein Mietkonto geführt ist
   const elsewhereFrom = recordsRent && !ledger?.rows.some((r) => r.rentElsewhere?.from === null) ? property?.rentElsewhereFrom : undefined
-  const elsewhereOffer = ledger === null ? null : rentElsewhereOffer(property?.rentElsewhereFrom !== undefined || ledger.rows.some((r) => r.rentTransfer !== undefined), ledger.totals.openCents, payments, tenancies, localToday())
+  // #1293: im gezeigten Jahr keine Mietzahlung erfasst; steht vor den Zahlen
+  const missingText = ledger === null ? null : rentMissingText(ledger, payments, localToday())
+  const elsewhereOffer = ledger === null ? null : rentElsewhereOffer(property?.rentElsewhereFrom !== undefined || ledger.rows.some((r) => r.rentTransfer !== undefined), ledger.totals.openCents, payments, tenancies, localToday(), missingText !== null)
   // Ergebnis der abgeschlossenen Abrechnungen als offener Posten (#763), aus der einen Stelle des Servers.
   const [claims, setClaims] = useState<SettlementClaims | null>(null)
   // Sonstige Forderungen gegen den Mieter (#1035, #900), aus der einen Stelle des Servers (tenantClaims.ts).
@@ -280,11 +282,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     }
     formErrors.clear()
     if (rentWithoutRow(form, ledger)) {
-      const ok = await confirm({
-        title: 'Miete ohne Mietverhältnis im Jahr?',
-        message: rentWithoutRowQuestion(year, tenancyName(form.tenancyId)),
-        confirmLabel: 'Trotzdem als Miete speichern',
-      })
+      const ok = await confirm(rentWithoutRowConfirm(form, ledger, year, tenancyName(form.tenancyId)))
       if (!ok) return
     }
     // Durchsicht B2: Eine zugeordnete Zahlung zählt ganz bei ihrem Posten; gegen dessen offenen Rest fragt es vorher.
@@ -503,6 +501,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const accountSpec = useMemo(() => ledgerTableSpec(ledger?.year ?? year, Number(localToday().slice(0, 4))), [ledger, year])
   const accounts = useTableView({ id: 'mietkonto', rows: accountRows, spec: accountSpec })
   const formerRows = accounts.rows.filter((r) => r.row === null)
+  const uncertainFormer = (ledger?.rentGaps ?? []).flatMap((g) => (g.end !== null && accounts.isShown(g.tenancyId) && !(ledger?.carriedOnly ?? []).some((c) => c.tenancyId === g.tenancyId) ? [{ ...g, end: g.end }] : []))
   const claimSpec = useMemo(() => claimTableSpec(localToday()), [])
   const otherClaimsView = useTableView({ id: 'forderungen', rows: yearOtherClaims, spec: claimSpec })
   const settlementView = useTableView({ id: 'posten', rows: yearSettlementClaims, spec: settlementClaimTableSpec })
@@ -569,6 +568,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   }, [focus, fits, claimErrors, onFocusDone])
   useEffect(() => { if (!form) { setFormNotice(null); setFormRate(null) } }, [form])
   const nextToday = localToday()
+  // #1288: Eine Rückzahlung von heute steht im laufenden Jahr; unter einem früheren bliebe das Guthaben stehen und lüde zur zweiten ein
+  const currentYear = Number(nextToday.slice(0, 4))
+  const canRefund = year >= currentYear
   const nextPlan = nextRate ? arrearsPlans?.find((p) => p.id === nextRate.planId) : undefined
   const offerNext = nextRate !== null && nextPlan !== undefined && form === null && payableRate(nextPlan, nextRate.index, nextToday)
   async function payNext() {
@@ -593,6 +595,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Die Einzelheiten zur Fälligkeit (#334): ob die Feiertage am Stichtag gelesen oder abgeglichen sind, entscheidet der Text.
   const dueChecked = ledger?.asOf ? holidaysCheckedOn(ledger.asOf) : false
 
+  const offerLine = elsewhereOffer && onNavigate && (
+    <span className="no-print">{elsewhereOffer}{' '}
+      <button type="button" className="btn small ghost" onClick={() => onNavigate('stammdaten', PROPERTY_RENT_ELSEWHERE_TARGET)}>Am Objekt einstellen</button>
+    </span>
+  )
   return (
     <>
       <PageHeader context="calendar" title="Mietkonto" subtitle={PAYMENTS_SUBTITLE} actions={
@@ -671,6 +678,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         </div>
       )}
 
+      {missingText && fits && <p className="muted">{missingText}{offerLine && ' '}{offerLine}</p>}
       {ledger && fits && (
         <div className="kpis">
           <div className="kpi">
@@ -702,11 +710,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         </div>
       )}
 
-      {elsewhereOffer && fits && onNavigate && (
-        <p className="muted no-print">{elsewhereOffer}{' '}
-          <button type="button" className="btn small ghost" onClick={() => onNavigate('stammdaten', PROPERTY_RENT_ELSEWHERE_TARGET)}>Am Objekt einstellen</button>
-        </p>
-      )}
+      {!missingText && fits && offerLine && <p className="muted no-print">{offerLine}</p>}
 
       {form && (
         <Drawer
@@ -719,7 +723,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           errors={formErrors}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(savePayment)}>Anlegen</button>}
         >
-          {(ledger?.rows.length ?? 0) === 0 && <div className="info">{noRentYearText(year)}</div>}
+          {(ledger?.rows.length ?? 0) === 0 && !formNotice && <div className="info">{noRentYearText(year)}</div>}
           {formNotice && <div className="info">{formNotice}</div>}
           <div className="row">
             <label className="field">
@@ -1014,7 +1018,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       )}
       {ledger && groupedCards(accounts, ({ row: r }) => {
         if (r === null) return null
-        const noRent = r.sollYearCents === 0 && !withoutRentAfterTransfer(r)
+        const noRent = noRentOf(r)
+        const gap = ledger.rentGaps?.find((g) => g.tenancyId === r.tenancyId)
         const standing = rowStanding(r, ledger.asOf)
         // Fälligkeit je Karte (#334), aus den Daten des Servers.
         const due = dueLine(r, ledger.asOf)
@@ -1027,7 +1032,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         const notes = notDemandableNotes(r.notDemandable ?? [])
         // Sichtprüfung E35: Bei Inklusivmiete gibt es keine Vorauszahlung; „0,00 €“ sähe aus wie ein fehlender Betrag.
         const inclusive = tenancies.find((t) => t.id === r.tenancyId)?.costModel === 'inclusive' && r.prepaymentYearCents === 0
-        const folded = isFolded(fold, r.tenancyId, needsAttention(r, ledger.asOf))
+        const folded = isFolded(fold, r.tenancyId, needsAttention(r, ledger.asOf, gap !== undefined))
         const bodyId = `mietkonto-${r.tenancyId}`
         return (
           <Card key={r.tenancyId} {...accounts.rowProps(r.tenancyId, focusedId === r.tenancyId ? 'focus-target' : undefined)}
@@ -1036,6 +1041,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <span className="badge red">{fmtEuro(standing.cents)} offen</span>
             ) : standing.kind === 'viaSettlement' ? (
               <span className="badge">über die Abrechnung</span>
+            ) : standing.kind === 'rentUnknown' ? (
+              <span className="badge">{RENT_UNKNOWN_STATUS}</span>
             ) : standing.kind === 'credit' ? (
               <span className="badge green">{fmtEuro(standing.cents)} vorausbezahlt</span>
             ) : standing.kind === 'dueAwaiting' && standing.since ? (
@@ -1068,10 +1075,14 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               </button>
             </div>
             <div id={bodyId} className={folded ? 'hidden print:block' : undefined}>
-            {noRent ? (
+            {gap && <NoticeBox level="warning" action={possiblyMoreText(gap)} />}
+            {noRent === 'zero' ? (
+              <p className="muted">Kaltmiete mit 0 € hinterlegt, für {year} ist nichts zu zahlen.</p>
+            ) : noRent ? (
               <NoticeBox level="warning">
                 Keine Kaltmiete hinterlegt - unter <em>Stammdaten → Mietverhältnis bearbeiten</em> die Kaltmiete-Staffel
                 eintragen, dann erscheint hier das Soll. (Reine NK-Vorauszahlungen zählen ebenfalls ins Soll.)
+                Ist keine Kaltmiete vereinbart, tragen Sie 0 € ein.
               </NoticeBox>
             ) : (
               <>
@@ -1236,6 +1247,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     ))}
                   </tbody>
                 </Table>
+                {r.rentUnknown && !gap && <NoticeBox level="warning" action={`${rentUnknownText(r.arrearsCents)} ${RENT_UNKNOWN_FIX}`} />}
                 {notes.map((n) => <NoticeBox key={n.text} level={n.level} action={n.text} />)}
                 {/* #790, fünfte Durchsicht S3: Ein Teil des Rückstands ist die nachgezahlte Vorauszahlung, die die Abrechnung
                     zurückgibt; ihn zu mahnen, verlangte dasselbe Geld zweimal. */}
@@ -1292,6 +1304,37 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 </button>
               </div>
               {notDemandableNotes(r.notDemandable ?? []).map((n) => <NoticeBox key={n.text} level={n.level} action={n.text} />)}
+              {(ledger.rentGaps ?? []).filter((g) => g.tenancyId === r.tenancyId).map((g) => <NoticeBox key={g.from} level="warning" action={possiblyMoreText(g)} />)}
+            </div>
+          ))}
+        </Card>
+      )}
+
+      {/* #1297: nach dem Konto ausgeglichen, es kann aber etwas offen sein, weil Kaltmiete fehlt */}
+      {ledger && uncertainFormer.length > 0 && (
+        <Card title="Möglicher Rückstand früherer Mietverhältnisse">
+          <p className="muted">Mietverhältnisse, die vor {year} endeten. In den Rückständen ist nichts davon gezählt.</p>
+          {uncertainFormer.map((g) => (
+            <div key={g.tenancyId}>
+              <p><TenantName tenancyId={g.tenancyId} name={g.tenantName} />, {`ausgezogen am ${fmtDate(g.end)}`} <span className="muted">· {g.unitName}</span></p>
+              <NoticeBox level="warning" action={possiblyMoreText(g)} />
+            </div>
+          ))}
+        </Card>
+      )}
+
+      {/* #1288: ein Guthaben aus zu viel gezahlter Miete ebenso */}
+      {ledger && (ledger.creditOnly ?? []).some((r) => accounts.isShown(r.tenancyId)) && (
+        <Card title="Zu viel gezahlte Miete früherer Mietverhältnisse">
+          <p className="muted">Mietverhältnisse, die vor {year} endeten.{!canRefund && <span className="no-print"> Eine Rückzahlung erfassen Sie im Mietkonto {currentYear}.</span>}</p>
+          {(ledger.creditOnly ?? []).filter((r) => accounts.isShown(r.tenancyId)).map((r) => (
+            <div key={r.tenancyId}>
+              <p><TenantName tenancyId={r.tenancyId} name={r.tenantName} />, {creditRest(r)} <span className="muted">· {r.unitName}</span></p>
+              {canRefund && (
+                <button type="button" className="btn small secondary no-print" disabled={!fits} onClick={() => { formErrors.clear(); setForm(rentRefundForm(r, localToday())); setFormNotice(RENT_REFUND_NOTICE) }}>
+                  Rückzahlung erfassen<span className="sr-only">{`, ${r.tenantName}`}</span>
+                </button>
+              )}
             </div>
           ))}
         </Card>

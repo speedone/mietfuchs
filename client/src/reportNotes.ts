@@ -11,6 +11,18 @@ export const archivedLeftNote = (why: string, left: readonly Stock[]): string[] 
 // Ohne eine erfasste Miete steht das ganze laufende Jahr offen; `names` leer bei einem Objekt, `when` in einem früheren Jahr dieses
 export const neverRecordedNote = (names: readonly string[], when = 'des laufenden Jahres'): string =>
   `Noch keine Miete erfasst${names.length > 0 ? `: ${namesText(names)}` : ''}. Als Rückstand stehen dort alle fälligen Mieten ${when}. Ziehen Sie die Mieten in einem anderen Programm ein, geben Sie das am Objekt unter „Mieteinzug“ an.`
+// #1293: nur andere Jahre erfasst (`rentMissingIn`); `running`, solange das Jahr läuft
+export const rentMissingNote = (names: readonly string[], year: number, running: boolean): string =>
+  `Im Jahr ${year} ist ${running ? 'noch ' : ''}keine Mietzahlung erfasst${names.length > 0 ? `: ${namesText(names)}` : ''}. Als Rückstand stehen dort auch alle fälligen Mieten dieses Jahres. Sind sie eingegangen, tragen Sie die Zahlungen im Mietkonto nach. Ziehen Sie die Mieten jetzt in einem anderen Programm ein, geben Sie das am Objekt unter „Mieteinzug“ an.`
+// Beides kurz für die Karte „Mietrückstände“ im Cockpit: Am Handy schoben die langen Sätze die Beträge aus dem Bild; was zu
+// tun ist, steht im Mietkonto des Objekts.
+export function arrearsCardNote(never: readonly string[], missing: readonly string[], year: number): string | null {
+  const parts = [
+    ...(never.length > 0 ? [`Noch keine Miete erfasst: ${namesText(never)}.`] : []),
+    ...(missing.length > 0 ? [`Im Jahr ${year} ist noch keine Mietzahlung erfasst: ${namesText(missing)}.`] : []),
+  ]
+  return parts.length > 0 ? `${parts.join(' ')} Was zu tun ist, steht im Mietkonto.` : null
+}
 // Dasselbe, wo nichts offen steht: Ob das stimmt, weiß Mietfuchs dort nicht
 export const unknownArrearsNote = (names: readonly string[]): string => `Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht${names.length > 0 ? `: ${namesText(names)}` : ''}.`
 export function archivedNotes(shown: readonly Stock[], left: readonly Stock[], several: boolean): string[] {

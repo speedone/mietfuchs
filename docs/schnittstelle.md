@@ -149,7 +149,8 @@ Rückstand und Fälliges zählen wie das Mietkonto und der Bericht „Offene Pos
 noch nicht versandte Abrechnungen stehen getrennt daneben. Eine Abrechnung erscheint hier erst, wenn sie abgeschlossen ist.
 Zahlungen stehen als `receivedCents`, negativ, wenn du etwas ausgezahlt hast oder die Bank zurückgebucht hat. `heldCents` ist
 die Kaution, die heute bei dir liegt. Steht `rentPaymentsRecorded` auf `false`, hast du in diesem Objekt noch keine Mietzahlung
-erfasst, und ein Rückstand sagt nichts über die Mieter.
+erfasst, und ein Rückstand sagt nichts über die Mieter. Dasselbe gilt für das laufende Jahr, wenn
+`rentPaymentsMissing` auf `true` steht. `rentReceivedCents: null` heißt, dass Mietfuchs in diesem Jahr keinen Monat führt, nicht dass nichts einging.
 
 Dieselbe Forderung kann in offenen Posten, Mietkonto, Ratenvereinbarungen und Fristen stehen: Zähl die Beträge verschiedener
 Adressen nicht zusammen. Bei einer Ratenvereinbarung heißt `settledCents` erledigt, gleich wie; wirklich gezahlt ist

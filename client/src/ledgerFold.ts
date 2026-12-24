@@ -8,16 +8,17 @@
 // Voreinstellung vor; „Alle öffnen“/„Alle schließen“ setzt jede Karte. Ein Sprung auf ein Mietverhältnis (Abrechnung,
 // Cockpit) öffnet es. Gedruckt wird alles (die Seite blendet nur am Bildschirm aus).
 import { fmtEuro } from './api'
-import { closingLines, dueLine, notDemandableNotes, fullyElsewhere, ownSollCents, rentElsewhereText, rentTransferText, withoutRentAfterTransfer } from './ledgerView'
+import { RENT_UNKNOWN_STATUS, closingLines, dueLine, noRentOf, notDemandableNotes, fullyElsewhere, ownSollCents, rentElsewhereText, rentTransferText, withoutRentAfterTransfer } from './ledgerView'
 import type { RentLedgerRow } from './types'
 
 export type FoldChoice = 'open' | 'closed'
 export type FoldState = Record<string, FoldChoice>
 
-export function needsAttention(row: RentLedgerRow, asOf: string | undefined): boolean {
-  if (row.sollYearCents === 0 && !withoutRentAfterTransfer(row)) return true
+export function needsAttention(row: RentLedgerRow, asOf: string | undefined, possiblyMore = false): boolean {
+  if (possiblyMore) return true
+  if (noRentOf(row) === 'missing') return true
   if (row.arrearsCents > 0) return true
-  if (row.openingBalanceCents < 0) return true
+  if (row.openingBalanceCents < 0 || row.rentUnknown) return true
   if ((row.designatedOutside?.length ?? 0) > 0) return true
   if ((row.offsetMissed?.length ?? 0) > 0) return true
   if (notDemandableNotes(row.notDemandable ?? []).some((n) => n.level === 'warning')) return true
@@ -30,7 +31,7 @@ export function foldSummary(row: RentLedgerRow, year: number): string {
   if (elsewhere !== null && fullyElsewhere(row)) return elsewhere
   const transfer = rentTransferText(row)
   if (transfer !== null && withoutRentAfterTransfer(row) && row.paidYearCents === 0 && row.closingBalanceCents === 0) return transfer
-  return `Soll ${fmtEuro(ownSollCents(row))} · gezahlt ${fmtEuro(row.paidYearCents)} · Stand 31.12.${year}: ${fmtEuro(stand?.cents ?? row.closingBalanceCents)}${elsewhere === null ? '' : `. ${elsewhere}`}`
+  return `Soll ${fmtEuro(ownSollCents(row))} · gezahlt ${fmtEuro(row.paidYearCents)} · ${row.rentUnknown ? RENT_UNKNOWN_STATUS : `Stand 31.12.${year}: ${fmtEuro(stand?.cents ?? row.closingBalanceCents)}`}${elsewhere === null ? '' : `. ${elsewhere}`}`
 }
 
 export const isFolded = (state: FoldState, tenancyId: string, attention: boolean): boolean =>

@@ -14,6 +14,7 @@ import { localToday } from '../periodForm'
 import type { PrintOutput } from '../printJob'
 import { withProperty } from '../property'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
+import { reminderGapText } from '../ledgerView'
 import { reminderQrReason, rentReminderLetter, rentStatementLetter } from '../rentLetter'
 import { unsentLabels, tenancyStanding, tenancyStandingTitle, type StandingData } from '../tenancyStanding'
 import { loadStanding } from '../standingLoad'
@@ -34,6 +35,13 @@ const kindOptions = (year: number, today: string): { value: Kind; label: string 
   { value: 'standing', label: `Stand heute (${fmtDate(today)})` },
   { value: 'reminder', label: 'Zahlungserinnerung' },
 ]
+
+// #1297: nur im Fenster, nie auf dem Blatt an den Mieter
+const gapNotice = (view: RentStatementView | null, sheet: 'letter' | 'standing') => {
+  const reminder = view?.reminder
+  return reminder?.rentGap && (reminder.totalCents > 0 || reminder.rentGap.possiblyMoreCents > 0)
+    ? <NoticeBox level="warning" title="Der Rückstand ist unsicher" action={reminderGapText(reminder.rentGap, sheet)} /> : null
+}
 
 export default function RentLetterDrawer({ tenancy, year, property, unit = null, units = [], landlord, qrDefault, claims, start = 'statement', onRentElsewhere, onClose }: {
   tenancy: Tenancy
@@ -161,6 +169,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
           <NoticeBox level="hint" title="In diesem Objekt ist keine Miete erfasst" fix={onRentElsewhere ? { label: 'Am Objekt einstellen', onClick: onRentElsewhere } : null}
             action="Das Blatt nennt deshalb keinen Rückstand. Erfassen Sie die eingegangenen Mieten im Mietkonto mit „+ Zahlung anlegen“ oder „Monate als bezahlt erfassen …“. Ziehen Sie die Mieten in einem anderen Programm ein, setzen Sie das Häkchen dafür am Objekt unter „Mieteinzug“; dann sagt das Blatt es." />
         )}
+        {gapNotice(standing?.view ?? null, 'standing')}
         {notSent.length > 0 && (
           <NoticeBox level="hint" title="Abrechnung noch nicht als versendet markiert"
             action={`${notSent.join(', ')}: Das Blatt nennt das Ergebnis mit „noch nicht versandt“ und nicht als offen, außer es ist in Raten vereinbart. Ist die Abrechnung schon beim Mieter, klicken Sie dort auf „Als versendet markieren“.`} />
@@ -171,6 +180,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
           {view && view.reminder.totalCents > 0 && (
             <p className="m-0">Offen aus fälligen Monaten: <strong>{fmtEuro(view.reminder.totalCents)}</strong> in {view.reminder.open.length === 1 ? 'einem Monat' : `${view.reminder.open.length} Monaten`}, Stand heute über alle Jahre{offset ? `; davon gleichen sich ${fmtEuro(offset.cents)} mit nachgezahlten Vorauszahlungen aus ${offsetSources} aus; gefordert werden ${fmtEuro(offset.remainingCents)}.` : '.'}</p>
           )}
+          {gapNotice(view, 'letter')}
           <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>
             <input type="date" value={choice.payBy} onChange={(e) => setChoice({ ...choice, payBy: e.target.value })} />
           </Field>

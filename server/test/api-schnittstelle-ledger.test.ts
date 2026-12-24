@@ -3,11 +3,13 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eq } from 'drizzle-orm'
+import * as z from 'zod'
 import type { DepositEntry, InstallmentPlanView, Payment, Property, RentLedger, RentStatementView, SettlementClaims, Tenancy, TenantClaims, Unit } from '../../shared/types.ts'
 import { inDatabase, startServerIn, withEnv, type Server } from '../testing/api.ts'
+import { getRentAccount } from '../src/api/ledgerSpecs.ts'
 import { tenancies } from '../src/db/schema.ts'
 import { call, createKey, newDir, startFixture } from '../testing/apiV1.ts'
-import { LEDGER_TODAY, ledgerStock } from '../testing/ledgerStock.ts'
+import { LEDGER_TODAY, ledgerStock, moveTenancyInStock } from '../testing/ledgerStock.ts'
 
 let s: Server
 let b: Awaited<ReturnType<typeof ledgerStock>>
@@ -76,8 +78,23 @@ test('Offene Posten: Wo Mietfuchs die Mieten nicht kennt, steht null und nicht 0
   assert.deepEqual(x.claims.map((c: { sentOn: unknown, dueCents: number, dueOn: unknown }) => [c.sentOn, c.dueCents, c.dueOn]), [[null, 0, null], [null, 0, '2026-03-05']])
   const blind = await accountsOf(b.third.id)
   assert.equal(blind.rentPaymentsRecorded, false, 'sagt, dass der Rückstand nichts bedeutet')
-  assert.equal((await rentAccount(b.away, 2026, b.second.id)).arrearsCents, null)
+  assert.deepEqual([(await rentAccount(b.away, 2026, b.second.id)).arrearsCents, (await rentAccount(b.away, 2026, b.second.id)).rentReceivedCents], [null, null])
 })
+
+test('Im laufenden Jahr keine Mietzahlung erfasst: Die Schnittstelle sagt es, nicht Geführtes ist null (#1293)', () => withEnv({ NKA_TEST_TODAY: '2026-02-20' }, async (x) => {
+  const from = (await x.api<Property[]>('/api/properties'))[0]?.id ?? assert.fail('ohne Objekt')
+  const home = await post<Unit>(x, `/api/units?property=${from}`, { name: 'EG', areaM2: 50, participates: true })
+  const t = await post<Tenancy>(x, `/api/tenancies?property=${from}`, { unitId: home.id, tenantName: 'Still', persons: 1, start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 50000 }] })
+  const { key: token } = await createKey(x)
+  const flags = async () => { const o = (await call(x, token, `/properties/${from}/open-items`)).body; return [o.rentPaymentsRecorded, o.rentPaymentsMissing, o.dueCents] }
+  const account = async (year: number) => { const a = (await call(x, token, `/properties/${from}/tenancies/${t.id}/rent-account/${year}`)).body; return [a.rentPaymentsMissing, a.rentReceivedCents] }
+  assert.deepEqual(await flags(), [false, true, 100000], 'nie erfasst')
+  for (let m = 1; m <= 12; m++) await post(x, '/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-02`, amountCents: 50000, kind: 'rent' })
+  assert.deepEqual(await flags(), [true, true, 100000], 'nur 2025 erfasst')
+  assert.deepEqual([await account(2025), await account(2026)], [[true, 600000], [true, 0]], 'der Rückstand ist in jedem Jahr der von heute')
+  await x.api(`/api/properties/${from}`, { method: 'PUT', body: JSON.stringify({ rentElsewhere: true, rentElsewhereFrom: '2026-01', confirmRentElsewhere: true }) })
+  assert.deepEqual([await account(2025), await account(2026)], [[false, 600000], [false, null]], 'ab 2026 in einem anderen Programm')
+}))
 
 test('Mietkonto: jeder Betrag wie auf der Seite, in jedem Jahr und Objekt', async () => {
   let compared = 0
@@ -99,7 +116,9 @@ test('Mietkonto: jeder Betrag wie auf der Seite, in jedem Jahr und Objekt', asyn
         const closing = view.statement.account?.closingBalanceCents
         assert.equal(api.tenantOwesAtYearEndCents, year >= 2026 || closing === undefined ? null : 0 - closing)
         assert.equal(api.tenantOwesAtYearStartCents, year > 2026 || row === undefined ? null : 0 - row.openingBalanceCents)
-        assert.equal(api.rentReceivedCents, row?.paidYearCents ?? null)
+        // Kein Monat des Jahres hier geführt: nicht bekannt statt 0 (#1293)
+        const kept = row !== undefined && (row.paidYearCents !== 0 || row.months.some((m) => m.sollCents > 0 && m.status !== 'notRecorded'))
+        assert.equal(api.rentReceivedCents, kept ? row.paidYearCents : null)
         for (const mo of view.statement.months) {
           const got = api.months.find((m: { month: string }) => m.month === mo.month)
           if (!got) { assert.equal(mo.sollCents + mo.paidCents, 0, mo.month); continue }
@@ -135,6 +154,7 @@ test('Raten: Stand je Vereinbarung wie auf der Seite', async () => {
   // 150 € des Novembers stecken in der Abrechnung: erledigt, aber nie gezahlt
   const late = plans.find((x: { tenancyId: string }) => x.tenancyId === b.late)
   assert.deepEqual([late.settledCents, late.paidCents, late.needsReview], [15000, 0, true])
+  assert.equal(views.find((v) => v.tenancyId === b.late)?.viaStatementCents, 15000, 'mit Grund: nur noch über die Abrechnung (#1289)')
   assert.deepEqual((await rentAccount(b.late, 2025)).months.find((m: { month: string }) => m.month === '2025-11').payments, [])
 })
 
@@ -198,7 +218,7 @@ test('Umzug mit Ratenvereinbarung über die Nachzahlung: Stand und Fälligkeit b
   await post(x, `/api/costItems?property=${from}`, { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' })
   await post(x, `/api/settlement/2025/close?property=${from}`, { sentAt: '2026-02-01' })
   await post(x, `/api/installment-plans?property=${from}`, { tenancyId: t.id, subject: 'settlement', designation: `objekt:${from}|2025-01`, agreedOn: '2026-05-01', rates: [{ dueOn: '2026-06-01', cents: 20000 }, { dueOn: '2026-09-01', cents: 40000 }], acceleration: false })
-  await x.api(`/api/tenancies/${t.id}`, { method: 'PUT', body: JSON.stringify({ ...t, unitId: next.id }) })
+  await moveTenancyInStock(x, t.id, next.id)
   const [a] = (await read(x, `/properties/${from}/open-items`)).accounts
   assert.deepEqual([a.movedAway, a.dueCents, a.dueSince, a.notDueCents], [true, 20000, '2026-06-01', 40000])
   const [p] = (await read(x, `/properties/${from}/installment-plans`)).plans
@@ -310,6 +330,56 @@ test('Getrennte Heizkosten: eigene Forderung mit ihrer Heizperiode, derselbe Bet
   }
 })
 
+test('Ohne durchgehend eingetragene Kaltmiete nach dem Auszug kein Guthaben, sondern null', () => withEnv({ NKA_TEST_TODAY: '2026-06-15' }, async (x) => {
+  const property = (await x.api<Property[]>('/api/properties'))[0]?.id ?? assert.fail('ohne Objekt')
+  const unit = await post<Unit>(x, '/api/units', { name: 'EG', areaM2: 50, participates: true })
+  const t = await post<Tenancy>(x, '/api/tenancies', { unitId: unit.id, tenantName: 'Ohne', persons: 1, start: '2025-01-01', end: '2025-12-31', prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-07', monthlyCents: 50000 }] })
+  for (let m = 1; m <= 12; m++) await post(x, '/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 65000 })
+  assert.deepEqual((await read(x, `/properties/${property}/open-items`)).accounts, [])
+  const ledger = await x.api<{ creditOnly?: unknown[] }>(`/api/rentledger/2026?propertyId=${property}`)
+  assert.equal(ledger.creditOnly, undefined)
+}))
+
+test('#1297: Kaltmiete für 2024 vergessen: der mögliche Mehrbetrag steht für sich, in keiner Summe', () => withEnv({ NKA_TEST_TODAY: '2027-02-20' }, async (x) => {
+  const property = (await x.api<Property[]>('/api/properties'))[0]?.id ?? assert.fail('ohne Objekt')
+  const tenant = async (name: string, end: string | null, unpaidFrom: number): Promise<string> => {
+    const unit = await post<Unit>(x, '/api/units', { name, areaM2: 50, participates: true })
+    const t = await post<Tenancy>(x, '/api/tenancies', { unitId: unit.id, tenantName: name, persons: 1, start: '2024-01-01', end, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 60000 }] })
+    for (let k = 0; k < unpaidFrom; k++) await post(x, '/api/payments', { tenancyId: t.id, date: `${2024 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}-03`, amountCents: 60000 })
+    return t.id
+  }
+  const olga = await tenant('Olga', null, 24)
+  const gone = await tenant('Weg', '2026-06-30', 24)
+  const ledger = await x.api<RentLedger>(`/api/rentledger/2027?propertyId=${property}`)
+  assert.deepEqual([ledger.totals.openCents, ledger.rentGaps?.map((g) => [g.tenancyId, g.end, g.possiblyMoreCents])], [120000, [[olga, null, 720000], [gone, '2026-06-30', 360000]]])
+  const open = await read(x, `/properties/${property}/open-items`)
+  assert.deepEqual([open.dueCents, open.accounts.map((a: any) => [a.tenancyId, a.dueCents, a.creditCents, a.rent.arrearsCents, a.rent.possiblyMoreDueCents])], [120000, [[olga, 120000, 0, 120000, 720000], [gone, 0, 0, 0, 360000]]])
+  assert.equal((await read(x, `/properties/${property}/tenancies/${olga}/rent-account/2025`)).possiblyMoreDueCents, 720000)
+  // Die Erinnerung fordert nur den Rückstand; das Fenster bekommt die Lücke dazu
+  const view = await x.api<RentStatementView>(`/api/rentledger/2026/statement/${olga}?propertyId=${property}`)
+  assert.deepEqual([view.reminder.totalCents, view.reminder.rentGap], [120000, { from: '2024-01', to: '2024-12', possiblyMoreCents: 720000 }])
+}))
+
+// #1295: Beschreibung und Verhalten der Salden: `null` nur, wenn rechnerisch mehr gezahlt ist als eingetragen
+test('Salden ohne eingetragene Kaltmiete: genau das Eingetragene gezahlt ist eine Zahl, mehr gezahlt ist null', () => withEnv({ NKA_TEST_TODAY: '2026-06-15' }, async (x) => {
+  const property = (await x.api<Property[]>('/api/properties'))[0]?.id ?? assert.fail('ohne Objekt')
+  const balances = async (name: string, paidCents: number): Promise<unknown[]> => {
+    const unit = await post<Unit>(x, '/api/units', { name, areaM2: 50, participates: true })
+    const t = await post<Tenancy>(x, '/api/tenancies', { unitId: unit.id, tenantName: name, persons: 1, start: '2025-01-01', end: null, prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [] })
+    await post(x, '/api/payments', { tenancyId: t.id, date: '2025-01-03', amountCents: paidCents })
+    const a = await read(x, `/properties/${property}/tenancies/${t.id}/rent-account/2025`)
+    return [a.tenantOwesAtYearStartCents, a.tenantOwesAtYearEndCents]
+  }
+  assert.deepEqual(await balances('Genau', 180000), [0, 0])
+  assert.deepEqual(await balances('Weniger', 150000), [0, 30000])
+  assert.deepEqual(await balances('Mehr', 650000), [null, null])
+  const { tenantOwesAtYearStartCents: start, tenantOwesAtYearEndCents: end } = getRentAccount.output.shape
+  for (const s of [start, end]) {
+    const text = JSON.stringify(z.toJSONSchema(s))
+    for (const part of ['keine Kaltmiete (auch nicht 0 €)', 'mehr gezahlt', 'nicht mehr gezahlt, zählt nur das Eingetragene']) assert.ok(text.includes(part), part)
+  }
+}))
+
 test('Überzahlte Miete: auch wer im Vorjahr auszog, steht mit seinem Guthaben da', () => withEnv({ NKA_TEST_TODAY: '2026-06-15' }, async (x) => {
   const property = (await x.api<Property[]>('/api/properties'))[0]?.id ?? assert.fail('ohne Objekt')
   const tenant = async (name: string, end: string): Promise<string> => {
@@ -326,5 +396,10 @@ test('Überzahlte Miete: auch wer im Vorjahr auszog, steht mit seinem Guthaben d
   await post(x, '/api/payments', { tenancyId: back, date: '2026-02-02', amountCents: -59000 })
   const open = await read(x, `/properties/${property}/open-items`)
   assert.deepEqual(open.accounts.map((a: any) => [a.tenancyId, a.rent.overpaidCents, a.creditCents, a.dueCents]), [[over, 59000, 59000, 0]])
+  // Das Kautionsfenster nennt dasselbe Guthaben; ohne Guthaben fehlt das Feld
+  await post(x, '/api/deposit-entries', { tenancyId: over, date: '2025-01-02', kind: 'received', amountCents: 100000 })
+  await post(x, '/api/deposit-entries', { tenancyId: even, date: '2025-01-02', kind: 'received', amountCents: 100000 })
+  const statements = await x.api<{ tenancyId: string; rentCreditCents?: number }[]>(`/api/deposit-entries/statements?property=${property}`)
+  assert.deepEqual([over, even].map((id) => statements.find((s) => s.tenancyId === id)?.rentCreditCents), [59000, undefined])
   assert.equal((await read(x, `/properties/${property}/tenancies/${over}/rent-account/2025`)).tenantOwesAtYearEndCents, -59000)
 }))

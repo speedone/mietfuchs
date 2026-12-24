@@ -1,9 +1,16 @@
 // Ein Bestand für Mietkonto, offene Posten, Raten und Kautionen über die Schnittstelle (#1244), mit dem Stand 20.02.2026.
 // Benutzt vom Vergleich mit den internen Routen und vom Vergleich mit dem Bericht „Offene Posten“ (client/).
 import type { InstallmentOptions, Property, Tenancy, Unit } from '../../shared/types.ts'
-import type { Server } from './api.ts'
+import { eq } from 'drizzle-orm'
+import { tenancies } from '../src/db/schema.ts'
+import { inDatabase, type Server } from './api.ts'
 
 export const LEDGER_TODAY = '2026-02-20'
+
+// Ein Mietverhältnis in einer Wohnung eines anderen Objekts, obwohl eine Abrechnung des alten es nennt: Seit #1290 lehnt der
+// Server den Wechsel ab, in Altbeständen gibt es ihn. Deshalb unmittelbar in der Datenbank.
+export const moveTenancyInStock = (s: Pick<Server, 'dataDir'>, tenancyId: string, unitId: string): Promise<void> =>
+  inDatabase(s, async (db) => { await db.update(tenancies).set({ unitId }).where(eq(tenancies.id, tenancyId)) })
 
 export async function ledgerStock(s: Server) {
   const post = async <T>(url: string, body: unknown): Promise<T> => {
@@ -82,7 +89,10 @@ export async function ledgerStock(s: Server) {
   await post(`/api/costitems?property=${fourth.id}`, { propertyId: fourth.id, year: 2025, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 200000, key: 'area' })
   await post(`/api/settlement/2025/close?property=${fourth.id}`, { sentAt: '2026-01-05' })
   const target = await post<Unit>(`/api/units?property=${third.id}`, { propertyId: third.id, name: 'Neue Wohnung', areaM2: 50, participates: true })
-  const stored = (await s.api<Tenancy[]>(`/api/tenancies?property=${fourth.id}`)).find((t) => t.id === moved)
-  await s.api(`/api/tenancies/${moved}`, { method: 'PUT', body: JSON.stringify({ ...stored, unitId: target.id }) })
-  return { fourth, moved, first, second, third, late, even, flat, gone, away, blind }
+  await moveTenancyInStock(s, moved, target.id)
+  // Im Vorjahr ausgezogen, danach ging noch eine Miete ein (#1288)
+  const fifth = await post<Property>('/api/properties', { name: 'Auszugsgasse 1', kind: 'etw' })
+  const former = await tenant(fifth, 'Frieda Früher', '2025-01-01', '2025-04-30', { prepayments: [], baseRents: [{ from: '2025-01', monthlyCents: 59000 }] })
+  for (const m of months('2025-01', 5)) await pay(former, `${m}-02`, 59000)
+  return { fifth, former, fourth, moved, first, second, third, late, even, flat, gone, away, blind }
 }

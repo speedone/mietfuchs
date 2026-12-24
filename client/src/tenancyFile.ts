@@ -97,7 +97,7 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     const notInStatement = notInStatementCents(statement)
     if (notInStatement > 0) rent('rent:notDemandable', `${fmtEuro(notInStatement)} Vorauszahlungen offen, nicht mehr einzeln einforderbar (über die Abrechnung)`)
     // Im laufenden Vertrag ist es vorausbezahlte Miete, kein Guthaben, das jemand zurückverlangt
-    if (ended && account.closingBalanceCents > 0) rent('rent:credit', `${fmtEuro(account.closingBalanceCents)} mehr gezahlt als bis zum Mietende vereinbart`)
+    if (ended && account.closingBalanceCents > 0 && !account.rentUnknown) rent('rent:credit', `${fmtEuro(account.closingBalanceCents)} mehr gezahlt als bis zum Mietende vereinbart`)
   }
   for (const c of own(i.settlements.claims, id)) {
     if (c.openCents === 0) continue

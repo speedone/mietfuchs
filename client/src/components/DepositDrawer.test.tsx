@@ -188,6 +188,11 @@ function openMoved(tenancy: Tenancy = MOVED, letter: Partial<typeof LETTER> = LE
 }
 const flat = (el: Element) => (el.textContent ?? '').replace(/\u00a0/g, ' ')
 
+test('nach dem Auszug: ein Guthaben aus zu viel gezahlter Miete steht mit Betrag da (#1288)', () => {
+  render(<UIProvider><DepositDrawer tenancy={MOVED} entries={MOVED_ENTRIES} info={{ ...INFO, rentCreditCents: 59000 }} {...LETTER} onChanged={vi.fn()} onClose={vi.fn()} /></UIProvider>)
+  expect(flat(screen.getByRole('region', { name: 'Aufstellung zum Auszug' }))).toContain('Der Mieter hat außerdem 590,00 € mehr Miete gezahlt als bis zum Mietende vereinbart.')
+})
+
 test('nach dem Auszug: Aufstellung mit Einbehalt, was auszuzahlen bleibt, letzter Abrechnung und Ausstehendem', () => {
   const { drawer } = openMoved()
   const section = within(drawer).getByRole('region', { name: 'Aufstellung zum Auszug' })

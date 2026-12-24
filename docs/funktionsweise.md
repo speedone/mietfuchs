@@ -455,7 +455,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    (eine Erhöhung wirkt nie rückwirkend), und „Zu prüfen“ sagt es mit beiden Beträgen. Schließt du neu ab und
    wiederholt das Schreiben die schon zugestellte Anpassung, fragt Mietfuchs beim Versand nicht nach dem Monat.
 7. **Mietkonto** (Reiter Zahlungen, Kontoauszug und Kautionen): Welche Monate sind bezahlt? Die Kaltmiete wird (wie die Vorauszahlung) als
-   Staffel geführt; **Soll = Bruttomiete = Kaltmiete + NK-Vorauszahlung**. Erfasste
+   Staffel geführt; **Soll = Bruttomiete = Kaltmiete + NK-Vorauszahlung**. Trag die Kaltmiete ab dem Beginn der Mietzeit ein,
+   ohne vereinbarte Kaltmiete mit 0 €: Fehlt sie für einen Teil, kann ein Rückstand verdeckt sein, und Mietfuchs nennt nur,
+   wie viel etwa mehr offen sein kann ([#1297](https://github.com/speedone/mietfuchs/issues/1297)). Erfasste
    Zahlungseingänge füllen die Monate der Reihe nach, ein Monatsraster zeigt *bezahlt /
    teilweise / offen*, dazu Brutto/Netto-Aufschlüsselung und fällige Rückstände je Mieter. Ein Monat zählt als
    Rückstand erst ab dem Tag nach dem spätesten erwarteten Eingang der Miete: Fälligkeitstag nach der Regel am
@@ -711,7 +713,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    etwas in Raten vereinbart, steht jede offene Rate mit ihrem Tag da, zusammen genau der Posten. Am letzten Tag einer Rate oder der
    Zahlungsfrist ist die Zahlung noch pünktlich („heute fällig“), am Wochenende und an Feiertagen bis zum nächsten Werktag (§ 193 BGB);
    erst danach zählt sie unter „Fällig“, wie im Mietkonto. Ab fünf Objekten stehen zuerst nur die
-   Summen je Mieter da; „Einzelne Posten zeigen“ holt sie dazu. Guthaben des Mieters stehen in einer eigenen Tabelle und sind mit nichts verrechnet. Willst du nur die Miete sehen, wählst du
+   Summen je Mieter da; „Einzelne Posten zeigen“ holt sie dazu. Guthaben des Mieters stehen in einer eigenen Tabelle und sind mit nichts verrechnet.
+   Hat ein Mieter nach dem Auszug zu viel Miete gezahlt, bleibt das hier und im Mietkonto stehen, mit dem Jahr der Zahlung, bis du die
+   Rückzahlung als Miete mit Minus einträgst ([#1288](https://github.com/speedone/mietfuchs/issues/1288)). Willst du nur die Miete sehen, wählst du
    unter „Filter“ die Art „Miete“. Was aus den Abrechnungen eines Jahres schon beglichen ist, zeigt „Nachzahlungen und Guthaben je Jahr“.
    **Mieteinnahmen** zeigt für ein oder mehrere Kalenderjahre, was vereinbart, gezahlt und offen ist, je Monat oder Jahr und nach Objekt,
    Wohnung oder Mieter. Über mehrere Jahre wird der Rückstand nicht zusammengezählt, denn er enthält die Jahre davor. Es sind die Zahlen

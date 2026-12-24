@@ -9,10 +9,11 @@
 import { arrearsSince, claimDueCents, settlementDue, tenantClaimDue, type ClaimDue } from '../../../shared/claimDue.ts'
 import { depositMissing, depositsAfterMoveOut, depositState } from '../../../shared/deposit.ts'
 import { depositRates } from '../../../shared/depositRates.ts'
-import { rateOpenCents } from '../../../shared/installments.ts'
+import { paidParts, rateOpenCents } from '../../../shared/installments.ts'
 import { effectiveLandlord } from '../../../shared/landlord.ts'
 import { periodContaining, rulesOf } from '../../../shared/period.ts'
 import { ledgerArrears } from '../../../shared/rentArrears.ts'
+import { keepsRentOf, rentMissingIn, rentRecorded } from '../../../shared/rentRecorded.ts'
 import type { DepositEntry, InstallmentPlanView, InstallmentRateView, Property, RentLedger, RentStatementPayment, RentStatementView, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, TenantClaimView } from '../../../shared/types.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
 import { action, ApiProblem, byText, naming, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock, type Caller, type Source } from './action.ts'
@@ -55,10 +56,12 @@ function tenantsOf(stock: ApiStock, property: Property, caller: Caller, claimed:
   }
 }
 
-const recordingOf = (stock: ApiStock, property: Property, own: ReadonlyMap<string, Tenancy>) => ({
-  rentPaymentsRecorded: stock.payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && own.has(p.tenancyId)),
-  rentElsewhereFrom: property.rentElsewhereFrom ?? null,
-})
+// Dieselbe Regel wie Bericht und Mietkonto (shared/rentRecorded.ts); `ledger` ist das laufende Jahr, aus dem der Rückstand von heute kommt
+const recordingOf = (stock: ApiStock, property: Property, own: ReadonlyMap<string, Tenancy>, ledger: RentLedger) => {
+  const fromDeposit = new Set(stock.depositPaymentIds ?? [])
+  const payments = stock.payments.filter((p) => own.has(p.tenancyId)).map((p) => ({ ...p, fromDeposit: fromDeposit.has(p.id) }))
+  return { rentPaymentsRecorded: rentRecorded(payments), rentPaymentsMissing: rentMissingIn(ledger, payments), rentElsewhereFrom: property.rentElsewhereFrom ?? null }
+}
 
 // ---------- Forderungen ----------
 
@@ -118,6 +121,7 @@ function rentArrearsOf(a: LedgerAccounts, tenancyId: string, view: RentStatement
     arrearsMonths,
     arrearsOffsetCents: view?.reminder.arrearsOffset?.cents ?? 0,
     deferredCents: sum(plans, (p) => p.openCents - p.overdueCents),
+    possiblyMoreDueCents: known ? a.ledger.rentGaps?.find((g) => g.tenancyId === tenancyId)?.possiblyMoreCents ?? 0 : null,
   }
 }
 
@@ -126,7 +130,10 @@ function rentArrearsOf(a: LedgerAccounts, tenancyId: string, view: RentStatement
 function overpaidOf(a: LedgerAccounts, t: Tenancy, known: boolean, arrearsCents: number | null): number | null {
   if (t.end === null || t.end > a.asOf) return null
   if (arrearsCents !== null && arrearsCents > 0) return 0
-  const closing = a.ledger.rows.find((r) => r.tenancyId === t.id)?.closingBalanceCents ?? a.statementOf(t.id)?.statement.account?.closingBalanceCents
+  const stand = a.ledger.rows.find((r) => r.tenancyId === t.id) ?? a.statementOf(t.id)?.statement.account
+  // Ohne durchgehend eingetragene Kaltmiete fehlt die Vereinbarung, nicht die Rückzahlung
+  if (stand?.rentUnknown) return null
+  const closing = stand?.closingBalanceCents
   return closing === undefined || (closing <= 0 && !known) ? null : Math.max(0, closing)
 }
 
@@ -136,7 +143,7 @@ const openItems = action(listOpenItems, async ({ propertyId }, caller, source) =
   const a = await source.ledger.accounts(property.id, Number(source.today().slice(0, 4)))
   const { tenancies, moved, byId, claimHeadOf } = tenantsOf(stock, property, caller, a.settlements.claims.map((c) => c.tenancyId))
   const frame = frameOf(stock, property, a)
-  const recording = recordingOf(stock, property, byId)
+  const recording = recordingOf(stock, property, byId, a.ledger)
   const late = new Set(ledgerArrears(a.ledger).map((x) => x.tenancyId))
   const accounts = [...tenancies, ...moved].map((t) => {
     const here = byId.has(t.id)
@@ -157,7 +164,7 @@ const openItems = action(listOpenItems, async ({ propertyId }, caller, source) =
       creditCents: (overpaidCents ?? 0) + sum(claims, (c) => Math.max(0, -c.tenantStillOwesCents)),
       rent: { ...rent, overpaidCents }, claims,
     }
-  }).filter((x) => (x.dueCents ?? 0) > 0 || x.notDueCents > 0 || x.creditCents > 0)
+  }).filter((x) => (x.dueCents ?? 0) > 0 || x.notDueCents > 0 || x.creditCents > 0 || (x.rent.possiblyMoreDueCents ?? 0) > 0)
   const total = sum(accounts, (x) => x.dueCents ?? 0)
   return {
     asOf: a.asOf, ...recording, dueCents: total === 0 && (!recording.rentPaymentsRecorded || recording.rentElsewhereFrom !== null) ? null : total,
@@ -184,14 +191,14 @@ const rentAccount = action(getRentAccount, async (input, caller, source) => {
   const view = a.statementOf(t.id)
   if (view === null) throw new ApiProblem(404, NO_TENANCY)
   const { row, account, recording, months } = view.statement
-  const known = recordingOf(stock, property, byId)
+  const known = recordingOf(stock, property, byId, a.ledger)
   const rent = rentArrearsOf(a, t.id, view, rentKnown(a, t, known))
   const fromDeposit = new Set(stock.depositPaymentIds ?? [])
   return {
     ...headOf(t), ...known, year, running: year >= thisYear, asOf: a.asOf, recordedFrom: recording.from, ...rent,
     onlyInSettlementCents: account?.notDemandableCents ?? null,
-    tenantOwesAtYearStartCents: row === null || year > thisYear ? null : 0 - row.openingBalanceCents, tenantOwesAtYearEndCents: account === null || year >= thisYear ? null : 0 - account.closingBalanceCents,
-    rentReceivedCents: row?.paidYearCents ?? null,
+    tenantOwesAtYearStartCents: row === null || year > thisYear || row.rentUnknown ? null : 0 - row.openingBalanceCents, tenantOwesAtYearEndCents: account === null || year >= thisYear || account.rentUnknown ? null : 0 - account.closingBalanceCents,
+    rentReceivedCents: row !== null && keepsRentOf(row) ? row.paidYearCents : null,
     months: months.flatMap((mo) => {
       const parts = row?.months.find((m) => m.month === Number(mo.month.slice(5)))
       // Monate, in denen das Mietverhältnis nicht bestand, tragen weder Soll noch Zahlung
@@ -228,7 +235,7 @@ const installmentPlans = action(listInstallmentPlans, async ({ propertyId }, cal
       const t = byId.get(p.tenancyId)
       return t === undefined ? [] : [{
         id: p.id, ...claimHeadOf(t), subject: p.subject, months: (p.months ?? []).map(({ month, cents }) => ({ month, amountCents: cents })), agreedOn: p.agreedOn,
-        totalCents: p.totalCents, settledCents: p.paidCents, paidCents: p.explainedCents ?? p.paidCents, openCents: p.openCents, dueCents: p.overdueCents, untrackedCents: sum(p.untracked ?? [], (u) => u.cents),
+        totalCents: p.totalCents, settledCents: p.paidCents, paidCents: paidParts(p).paid, openCents: p.openCents, dueCents: p.overdueCents, untrackedCents: sum(p.untracked ?? [], (u) => u.cents),
         accelerationSince: p.lapsedOn ?? null, needsReview: p.capped === true, rates: p.rates.map(rateOf), label: p.label,
       }]
     }),

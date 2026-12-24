@@ -2,7 +2,7 @@
 // (useLoad/LoadGate) und rechnet nichts selbst: Rückstand aus dem Mietkonto des Servers, Zahl der Belege mit derselben
 // Rechnung wie der Eingang (`inboxOpen`). Ein Knopf wechselt in das Objekt und springt auf die Seite.
 import { useCallback, useMemo, useState } from 'react'
-import type { AssessmentView, Property, RentLedger } from '../types'
+import type { AssessmentView, PaymentListItem, Property, RentLedger } from '../types'
 import type { NavTarget } from '../nav'
 import { api, fmtDate, fmtEuro } from '../api'
 import { loadOpenAssessments } from '../assessment'
@@ -16,6 +16,8 @@ import { useInboxStock } from '../receiptStock'
 import { inboxFilter } from '../receipts'
 import { isCalendarRules, rulesOf } from '../../../shared/period.ts'
 import { elsewhereArrearsNote } from '../../../shared/rentArrears.ts'
+import { rentMissingIn, rentRecorded } from '../../../shared/rentRecorded.ts'
+import { arrearsCardNote } from '../reportNotes'
 import { useLoad } from '../useLoad'
 import { softBreak } from '../softBreak'
 import Card from './Card'
@@ -34,14 +36,25 @@ export function ArrearsCard({ properties, currentId, onGo }: { properties: reado
   const [rows, setRows] = useState<ArrearsRow[]>([])
   // Objekte, deren Mietkonto sich nicht laden ließ (Durchsicht Schritt 6, S3): Die übrigen bleiben stehen.
   const [failed, setFailed] = useState<string[]>([])
+  // #1293: Objekte mit Rückstand ohne eine Mietzahlung, je und in diesem Jahr (dieselbe Regel wie „Offene Posten“)
+  const [note, setNote] = useState<string | null>(null)
   const year = Number(localToday().slice(0, 4))
   const load = useCallback(async (signal: AbortSignal) => {
     const lists = await Promise.all(properties.map((p) =>
-      api<RentLedger>(withProperty(`/api/rentledger/${year}`, p.id), { signal })
-        .then((l) => (l && Array.isArray(l.rows) && Array.isArray(l.carriedOnly) ? arrearsOf(p.id, nameOf(p), l) : []))
+      Promise.all([
+        api<RentLedger>(withProperty(`/api/rentledger/${year}`, p.id), { signal }),
+        api<PaymentListItem[]>(withProperty('/api/payments', p.id), { signal }),
+      ])
+        .then(([l, payments]) => {
+          const rows = l && Array.isArray(l.rows) && Array.isArray(l.carriedOnly) ? arrearsOf(p.id, nameOf(p), l) : []
+          const known = !Array.isArray(payments) || rows.every((r) => r.cents === 0)
+          return { name: nameOf(p), rows, never: !known && !rentRecorded(payments), missing: !known && rentRecorded(payments) && rentMissingIn(l, payments) }
+        })
         .catch((e: unknown) => { if (signal.aborted) throw e; return nameOf(p) })))
     if (signal.aborted) return
-    setRows(lists.flatMap((l) => (typeof l === 'string' ? [] : l)).sort((a, b) => b.cents - a.cents))
+    setRows(lists.flatMap((l) => (typeof l === 'string' ? [] : l.rows)).sort((a, b) => b.cents - a.cents))
+    const names = (of: 'never' | 'missing') => lists.flatMap((l) => (typeof l !== 'string' && l[of] ? [l.name] : []))
+    setNote(arrearsCardNote(names('never'), names('missing'), year))
     setFailed(lists.flatMap((l) => (typeof l === 'string' ? [l] : [])))
   }, [properties, year])
   // Der Rückstand zählt bis heute; das Mietkonto steht nach dem Sprung deshalb im laufenden Jahr (Durchsicht Schritt 6, S1).
@@ -60,6 +73,7 @@ export function ArrearsCard({ properties, currentId, onGo }: { properties: reado
       <LoadGate state={state} retry={retry} what="die Mietkonten">
         <p className="muted">{arrearsTotalText(rows)} Gezählt ist, was heute fällig und noch offen ist, wie im Mietkonto {year}.{elsewhere.length > 0 && ` ${elsewhereArrearsNote(elsewhere)}`}</p>
         {failed.map((name) => <NoticeBox key={name} level="error" action={`Das Mietkonto von „${name}“ ließ sich nicht laden. Sein Rückstand fehlt hier.`} />)}
+        {note && <NoticeBox level="hint" action={note} />}
         {rows.length > 0 && (
           <Table className="stacked" aria-label="Mietrückstände">
             <thead>
@@ -73,7 +87,7 @@ export function ArrearsCard({ properties, currentId, onGo }: { properties: reado
                     <div className="muted cell-sub">{r.unitName}{r.movedOut ? `, ausgezogen am ${fmtDate(r.movedOut)}` : ''}</div>
                   </td>
                   <td data-label="Objekt">{softBreak(r.propertyName)}</td>
-                  <td data-label="Rückstand" className="num">{fmtEuro(r.cents)}</td>
+                  <td data-label="Rückstand" className="num">{r.cents > 0 ? fmtEuro(r.cents) : 'möglich'}{r.cents > 0 && r.more && <div className="muted cell-sub">evtl. mehr</div>}</td>
                   <td className="actions no-print">
                     <button type="button" className="btn small secondary" onClick={() => go(r)}>
                       {/* Bedienprüfung #991: Jahr und Wechsel des Objekts stehen am Knopf, wie in „Demnächst fällig“ */}

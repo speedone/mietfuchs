@@ -11,7 +11,7 @@
 //   verlangt, entscheidet er (Entwurf, Punkt 4).
 import type { InstallmentPlan, InstallmentPlanView, InstallmentRateView, InstallmentUntracked, RatePaymentProposal, SettlementClaim, TenantClaimView } from '../../shared/types.ts'
 import { isTrackedMonth, type AllocationSlice, type AllocationTenancy, type DeferredRent } from './rentAllocation.ts'
-import { rateOpenCents } from '../../shared/installments.ts'
+import { paidParts, rateOpenCents } from '../../shared/installments.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { compareText } from './apportion.ts'
 
@@ -142,7 +142,7 @@ export const untrackedSum = (list: readonly InstallmentUntracked[]): number => l
 // der Art „Forderung“ auf sie (`TenantClaimView.payments`, auch eine Verrechnung mit der Kaution).
 type PaidPart = { payments: readonly { date: string; cents: number }[] }
 export function explainedSettlement(plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn'>, claim: PaidPart | undefined, today: string): number {
-  return (claim?.payments ?? []).filter((p) => sinceAgreement(plan, p.date, today)).reduce((a, p) => a + p.cents, 0)
+  return Math.max(0, (claim?.payments ?? []).filter((p) => sinceAgreement(plan, p.date, today)).reduce((a, p) => a + p.cents, 0))
 }
 
 // Durchsicht S1: was vom Gegenstand tatsächlich offen ist. Nachzahlung: der offene Posten (fehlt er, etwa nach dem
@@ -177,6 +177,11 @@ export type PlanViewContext = {
   openOf: (tenancyId: string) => ReadonlyMap<string, number>
   // #1185: das geführte Mietverhältnis (`trackedTenancyOf` in calc.ts); ohne Angabe gilt jeder Monat als geführt.
   trackedOf?: (tenancyId: string) => AllocationTenancy | undefined
+  // #1289: je Monat die Vorauszahlung, die sich nicht mehr einzeln verlangen lässt; gefragt nur für `capped`
+  viaStatementOf?: (tenancyId: string) => ReadonlyMap<string, number>
+  // #1289: Zahlungen des Mietverhältnisses mit ihrer Bestimmung (Abrechnung oder Forderung). Gefragt nur, wenn der Posten fehlt
+  // (zurückgenommene Abrechnung, gelöschte Forderung): Gezahlt ist trotzdem, was ihm zugeordnet ist.
+  assignedOf?: (tenancyId: string) => readonly { date: string; cents: number; designation: string }[]
   names: (tenancyId: string) => { tenantName: string; unitName: string }
 }
 type Subject = Pick<SettlementClaim, 'label' | 'openCents'> & PaidPart
@@ -187,7 +192,7 @@ function statusOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext, 'names'>): {
   const openOfMonth = (m: string): number => (plan.subject === 'arrears' ? ctx.openOf(plan.tenancyId).get(m) ?? 0 : 0)
   const open = openLimitOf(plan, claim, openOfMonth)
   const slices = plan.subject === 'arrears' ? ctx.slicesOf(plan.tenancyId) : []
-  const explained = plan.subject === 'arrears' ? explainedArrears(plan, slices, ctx.today) : explainedSettlement(plan, claim, ctx.today)
+  const explained = plan.subject === 'arrears' ? explainedArrears(plan, slices, ctx.today) : explainedSettlement(plan, claim ?? { payments: (ctx.assignedOf?.(plan.tenancyId) ?? []).filter((p) => p.designation === plan.designation) }, ctx.today)
   const tracked = plan.subject === 'arrears' ? ctx.trackedOf?.(plan.tenancyId) : undefined
   const untracked = tracked === undefined ? [] : untrackedArrears(plan, tracked, slices, ctx.today)
   const gone = untrackedSum(untracked)
@@ -201,7 +206,10 @@ export function planViews(plans: readonly InstallmentPlan[], ctx: PlanViewContex
     const openMonths = plan.subject === 'arrears'
       ? [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month)).map((m) => ({ month: m.month, cents: Math.max(0, Math.min(m.cents, openOfMonth(m.month))) }))
       : undefined
-    return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status, ...(untracked.length > 0 ? { untracked } : {}), ...(openMonths ? { openMonths } : {}) }
+    const { otherwise } = paidParts(status)
+    const via = plan.subject === 'arrears' && otherwise > 0 ? ctx.viaStatementOf?.(plan.tenancyId) : undefined
+    const viaStatementCents = Math.min(otherwise, (plan.months ?? []).reduce((a, m) => a + Math.min(m.cents, via?.get(m.month) ?? 0), 0))
+    return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status, ...(untracked.length > 0 ? { untracked } : {}), ...(openMonths ? { openMonths } : {}), ...(viaStatementCents > 0 ? { viaStatementCents } : {}) }
   })
 }
 

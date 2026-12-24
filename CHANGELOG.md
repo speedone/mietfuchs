@@ -83,6 +83,32 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   der Auszug zuerst. Ist die Wohnung „nicht beteiligt“, steht dort eine Auskunft, denn das kann gewollt sein. Bei Pauschale
   und Inklusivmiete bleibt es still, und kein Betrag ändert sich
   ([#1287](https://github.com/speedone/mietfuchs/issues/1287)).
+- Hat ein Mieter nach dem Auszug zu viel Miete gezahlt, war das Guthaben ab dem nächsten Jahr nur noch in seiner Akte zu
+  sehen. Jetzt nennen es der Bericht „Offene Posten“ und das Mietkonto auch in späteren Jahren, mit dem Jahr, aus dem es
+  stammt, auch auf dem Ausdruck und in der CSV-Datei. Mit „Rückzahlung erfassen“ im Mietkonto des laufenden Jahres
+  tragen Sie ein, was Sie zurückgezahlt oder verrechnet haben; dann verschwindet es. Das Fenster „Kaution führen“
+  nennt es ebenfalls ([#1288](https://github.com/speedone/mietfuchs/issues/1288)).
+- Das Mietkonto zeigte „vorausbezahlt“, wenn für einen Teil der Mietzeit keine Kaltmiete hinterlegt ist. Jetzt steht dort,
+  dass sie fehlt und wo Sie sie ergänzen, auch auf dem Ausdruck und in der CSV-Datei. Ist keine Kaltmiete vereinbart,
+  tragen Sie 0 € ein; dann verlangt das Mietkonto keine mehr ([#1295](https://github.com/speedone/mietfuchs/issues/1295)).
+- Ist für den Anfang der Mietzeit keine Kaltmiete eingetragen, kann ein Rückstand aus späteren Monaten verdeckt sein, weil
+  das Geld von damals sie ausgleicht. Mietkonto, „Offene Posten“ und die Fenster für Zahlungserinnerung und
+  „Stand heute“ sagen jetzt, wie viel etwa mehr offen sein kann und wo Sie die Kaltmiete nachtragen; genau wird es erst
+  damit. Im Cockpit steht „evtl. mehr“ oder „möglich“. Rückstand, Summen, Steuer und die Blätter an den Mieter ändern sich
+  dadurch nicht
+  ([#1297](https://github.com/speedone/mietfuchs/issues/1297)).
+- Eine Ratenvereinbarung nannte als „Gezahlt“ auch, was der Mieter nie gezahlt hat, etwa Vorauszahlungen, die inzwischen
+  nur noch über die Abrechnung laufen. „Gezahlt“ zeigt jetzt nur Zahlungen; der Rest steht als „anders erledigt“ daneben,
+  auch im Mietkonto, in der Akte, auf den Ausdrucken und in den CSV-Dateien. Das Fenster nennt den Grund.
+  Nehmen Sie eine Abrechnung zurück, bleibt „Gezahlt“, was der Mieter darauf gezahlt hat
+  ([#1289](https://github.com/speedone/mietfuchs/issues/1289)).
+- Ein Mietverhältnis lässt sich nicht mehr in eine Wohnung eines anderen Objekts umhängen, wenn Abrechnungen, Forderungen,
+  Ratenvereinbarungen oder Verrechnungen der Kaution am bisherigen Objekt hängen. Die Oberfläche bot das nie an; nur ein
+  unmittelbarer Aufruf des Servers konnte so Forderungen aus den Ansichten verschwinden lassen
+  ([#1290](https://github.com/speedone/mietfuchs/issues/1290)).
+- Waren nur für frühere Jahre Mietzahlungen erfasst, stand die Miete des laufenden Jahres ohne Hinweis als Rückstand da.
+  „Offene Posten“, „Mieteinnahmen“, das Mietkonto und die Karte „Mietrückstände“ im Cockpit sagen jetzt, dass in diesem Jahr
+  noch keine Zahlung erfasst ist, sobald eine Miete im Rückstand ist ([#1293](https://github.com/speedone/mietfuchs/issues/1293)).
 - Monatliche Verbrauchsinformation bei Pauschale und Warmmiete: Sind Zähler oder Heizkostenverteiler fernablesbar und bekommt
   niemand im Haus die Heizkosten abgerechnet, fehlte der Hinweis auf die monatliche Information. Jetzt nennt er die Mieter
   und, was offen ist, und sagt, dass das eine Auslegung ist. Rechnen Sie nur mit einigen Mietern ab, stehen die

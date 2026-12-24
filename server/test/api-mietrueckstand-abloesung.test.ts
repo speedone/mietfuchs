@@ -135,9 +135,11 @@ test('Wohnung verschieben: 409 auch für die Forderung eines Mieters, der im Zie
   await stands(c)
 }))
 
-test('Mietverhältnis in eine Wohnung eines anderen Objekts: dieselbe Sperre (S1)', () => withHeld(async (c) => {
+test('Mietverhältnis in eine Wohnung eines anderen Objekts: abgelehnt, die Forderung bleibt beim bisherigen (S1, #1290)', () => withHeld(async (c) => {
   const other = await secondHouse(c.s)
-  await held(c.s, 'PUT', `/api/tenancies/${c.tenancyId}`, { unitId: other.unitId }, /Im neuen Objekt nimmt.*Mia Muster \(900,00 €\)/s)
+  const r = await send(c.s, 'PUT', `/api/tenancies/${c.tenancyId}`, { unitId: other.unitId })
+  assert.equal(r.status, 400)
+  assert.match((await r.json() as { error: string }).error, /Mia Muster.*sonstige Forderungen/)
   await stands(c)
 }))
 

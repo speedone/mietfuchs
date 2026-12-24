@@ -5,7 +5,7 @@
 // Mietfuchs berät nicht: Die Verfallklausel ist nie vorgewählt, und Mietfuchs rechnet nicht selbst mit ihr (Entwurf,
 // Punkt 4). Was offen ist und sich vereinbaren lässt, sagt der Server (`InstallmentOptions`).
 import { CLAIM_WITH_ARREARS_LABEL } from './tenantClaimForm'
-import { equalRates, monthAfter } from '../../shared/installments.ts'
+import { equalRates, monthAfter, paidParts, type PaidParts } from '../../shared/installments.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import { monthLabel } from './monthText'
@@ -249,16 +249,38 @@ export const RATE_STATE_LABELS: Record<InstallmentRateState, string> = {
   overdue: 'überfällig',
   untracked: 'nicht mehr im Mietkonto',
 }
+// Ist ein Teil der Rate nicht durch eine Zahlung erledigt, heißt sie nicht „bezahlt“ (#1289)
+export const rateStateLabel = (s: InstallmentRateState, part: PaidParts | undefined): string =>
+  ((part?.otherwise ?? 0) > 0 && (s === 'paid' || s === 'partial') ? (s === 'paid' ? 'erledigt' : 'teilweise erledigt') : RATE_STATE_LABELS[s])
 export const rateStateTone = (s: InstallmentRateState): 'green' | 'red' | 'neutral' => (s === 'paid' ? 'green' : s === 'overdue' ? 'red' : 'neutral')
 
 // Stand einer Vereinbarung in einem Satz.
 // Ist der vereinbarte Betrag höher als der noch offene (`capped`, Durchsicht S1), heißt offen 0,00 € nicht „Alles bezahlt“.
-export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents' | 'capped' | 'untracked'>): string {
+export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents' | 'capped' | 'untracked' | 'explainedCents'>): string {
   const n = v.rates.length
   const head = `Vereinbart am ${fmtDate(v.agreedOn)}: ${fmtEuro(v.totalCents)} in ${n === 1 ? 'einer Rate' : `${n} Raten`}.`
   if (v.openCents === 0 && !v.capped && !v.untracked) return `${head} Alles bezahlt.`
   const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
-  return `${head} Gezahlt ${fmtEuro(v.paidCents)}, offen ${fmtEuro(v.openCents)}${overdue}${untrackedPart(v)}.`
+  return `${head} Gezahlt ${paidText(v)}, offen ${fmtEuro(v.openCents)}${overdue}${untrackedPart(v)}.`
+}
+// Gezahlt ist nur, was Zahlungen belegen (#1289)
+function paidText(v: Pick<InstallmentPlanView, 'paidCents' | 'explainedCents'>): string {
+  const { paid, otherwise } = paidParts(v)
+  return `${fmtEuro(paid)}${otherwise > 0 ? `, anders erledigt ${fmtEuro(otherwise)}` : ''}`
+}
+// Woran es liegt, soweit Mietfuchs es weiß; der erste Satz steht auch auf dem Blatt an den Mieter
+export const viaStatementText = (v: Pick<InstallmentPlanView, 'viaStatementCents'>): string | null => (!v.viaStatementCents ? null
+  : `${fmtEuro(v.viaStatementCents)} sind nicht gezahlt, aber hier erledigt: Diese Vorauszahlungen lassen sich nur noch über die Abrechnung verlangen, nicht mehr einzeln.`)
+// `toTenant`: auf dem Blatt für den Mieter ohne den Satz, was der Vermieter getan haben könnte
+export function otherwiseText(v: Pick<InstallmentPlanView, 'subject' | 'paidCents' | 'explainedCents' | 'viaStatementCents'>, toTenant = false): string | null {
+  const { otherwise } = paidParts(v)
+  if (otherwise <= 0) return null
+  const via = v.viaStatementCents ?? 0
+  const change = v.subject === 'arrears' ? 'die Miete geändert' : v.subject === 'settlement' ? 'die Abrechnung geändert oder wieder geöffnet' : 'die Forderung geändert oder gelöscht'
+  return [
+    viaStatementText(v) ?? '',
+    otherwise > via ? `${fmtEuro(otherwise - via)} sind erledigt, ohne dass eine Zahlung seit der Vereinbarung sie belegt.${toTenant ? '' : ` Das kommt vor, wenn Sie eine ältere Zahlung nachgetragen oder ${change} haben.`}` : '',
+  ].filter((t) => t !== '').join(' ')
 }
 // #1185: der Teil auf Monaten, die das Mietkonto nicht mehr führt; weder gezahlt noch offen.
 const untrackedCents = (v: Pick<InstallmentPlanView, 'untracked'>): number => (v.untracked ?? []).reduce((a, u) => a + u.cents, 0)
@@ -280,12 +302,12 @@ export function untrackedText(v: Pick<InstallmentPlanView, 'untracked' | 'openCe
 // gezahlt und Rest (eine über eine Nachzahlung steht an ihrer Abrechnung). Nur Anzeige aus dem Stand des Servers.
 // In einem vergangenen Jahr zeigen die Kacheln das Jahresende, die Vereinbarung aber den Stand heute; `today` sagt es
 // dazu (Integrationsdurchsicht C1).
-export function arrearsPlanLine(v: Pick<InstallmentPlanView, 'label' | 'totalCents' | 'paidCents' | 'openCents' | 'overdueCents' | 'untracked'>, opts: { today?: boolean } = {}): string {
+export function arrearsPlanLine(v: Pick<InstallmentPlanView, 'label' | 'totalCents' | 'paidCents' | 'openCents' | 'overdueCents' | 'untracked' | 'explainedCents'>, opts: { today?: boolean } = {}): string {
   const head = `Ratenvereinbarung: ${v.label}, gesamt ${fmtEuro(v.totalCents)}`
   const when = opts.today ? ' (Stand heute)' : ''
-  if (v.openCents <= 0 && !v.untracked) return `${head}, alles bezahlt${when}`
+  if (v.openCents <= 0 && !v.untracked && paidParts(v).otherwise === 0) return `${head}, alles bezahlt${when}`
   const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
-  return `${head}, gezahlt ${fmtEuro(v.paidCents)}, Rest ${fmtEuro(v.openCents)}${overdue}${untrackedPart(v)}${when}`
+  return `${head}, gezahlt ${paidText(v)}, Rest ${fmtEuro(v.openCents)}${overdue}${untrackedPart(v)}${when}`
 }
 
 // Der Server begrenzt den Stand auf das wirklich Offene (Wiederöffnen, später eingetragene ältere Zahlung, kleinerer

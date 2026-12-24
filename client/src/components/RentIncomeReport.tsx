@@ -19,6 +19,7 @@ import { useReportParts, useWhenFresh } from '../useReportParts'
 import { useToast } from './feedback'
 import LoadGate from './LoadGate'
 import { MOBILE_QUERY, useMediaQuery } from './MobileNav'
+import { rentMissingIn, rentRecorded } from '../../../shared/rentRecorded.ts'
 import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
 import { TOOLS_FROM } from '../tableView'
@@ -48,7 +49,7 @@ export default function RentIncomeReport({ onClose, onNavigate, onOpenReport }: 
   const today = localToday()
   // Ein weiteres Jahr lädt nur sich selbst
   const ledgers = useRef(new Map<string, RentLedger>())
-  const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, `${from}-${to}`, async (id, signal): Promise<Pick<IncomePart, 'ledgers' | 'settlements' | 'plans' | 'tenancies' | 'units' | 'rentRecorded'> & { firstPaid: number | null }> => {
+  const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, `${from}-${to}`, async (id, signal): Promise<Pick<IncomePart, 'ledgers' | 'settlements' | 'plans' | 'tenancies' | 'units' | 'rentRecorded' | 'rentMissingYears'> & { firstPaid: number | null }> => {
     const get = <T,>(path: string): Promise<T> => api<T>(withProperty(path, id), { signal })
     const ledgerOf = async (year: number): Promise<RentLedger> => {
       const key = `${id}:${year}`
@@ -61,7 +62,7 @@ export default function RentIncomeReport({ onClose, onNavigate, onOpenReport }: 
       get<SettlementClaims>('/api/settlement-claims'), get<InstallmentPlanView[]>('/api/installment-plans'), get<Unit[]>('/api/units'), get<Tenancy[]>('/api/tenancies'), get<PaymentListItem[]>('/api/payments'),
     ])
     const days = payments.filter((p) => p.kind === 'rent').map((p) => p.date).sort()
-    return { ledgers: own, settlements: settlements.claims, plans, tenancies, units: tenancyFactsOf(units, tenancies, today), rentRecorded: payments.some((p) => p.kind === 'rent' && p.amountCents > 0), firstPaid: days[0] === undefined ? null : Number(days[0].slice(0, 4)) }
+    return { ledgers: own, settlements: settlements.claims, plans, tenancies, units: tenancyFactsOf(units, tenancies, today), rentRecorded: rentRecorded(payments), rentMissingYears: own.filter((l) => rentMissingIn(l, payments)).map((l) => l.year), firstPaid: days[0] === undefined ? null : Number(days[0].slice(0, 4)) }
   })
   const toast = useToast()
   // Am Handy ist jeder Monat eine eigene Karte: dort zugeklappt

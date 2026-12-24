@@ -203,3 +203,20 @@ test('nicht erfasste Monate haben ihren eigenen Grund', async () => {
   const { untrackedText } = await import('./installmentForm')
   expect(nb(untrackedText({ openCents: 0, untracked: [{ reason: 'unrecorded', from: '2026-03', cents: 100000 }] }))).toContain('1.000,00 € betreffen Mieten ab März 2026, die vor dem Beginn der erfassten Mieten liegen.')
 })
+
+// #1289: 150 € sind in die Abrechnung übergegangen, gezahlt wurde nichts
+test('Gezahlt nennt nur, was Zahlungen belegen; anders Erledigtes steht getrennt mit Grund', async () => {
+  const { arrearsPlanLine, otherwiseText, rateStateLabel } = await import('./installmentForm')
+  const v = {
+    subject: 'arrears' as const, label: 'Mietrückstand 11/2025', agreedOn: '2026-02-01', totalCents: 95000, paidCents: 15000, explainedCents: 0, viaStatementCents: 15000, capped: true as const, openCents: 80000, overdueCents: 25000,
+    rates: [{ dueOn: '2026-02-10', cents: 40000, paidCents: 15000, state: 'overdue' as const }, { dueOn: '2026-03-16', cents: 55000, paidCents: 0, state: 'open' as const }],
+  }
+  expect(nb(planSummary(v))).toBe('Vereinbart am 01.02.2026: 950,00 € in 2 Raten. Gezahlt 0,00 €, anders erledigt 150,00 €, offen 800,00 €, davon überfällig 250,00 €.')
+  expect(nb(arrearsPlanLine(v))).toBe('Ratenvereinbarung: Mietrückstand 11/2025, gesamt 950,00 €, gezahlt 0,00 €, anders erledigt 150,00 €, Rest 800,00 €, davon überfällig 250,00 €')
+  expect(nb(arrearsPlanLine({ ...v, paidCents: 95000, openCents: 0, overdueCents: 0 }))).toBe('Ratenvereinbarung: Mietrückstand 11/2025, gesamt 950,00 €, gezahlt 0,00 €, anders erledigt 950,00 €, Rest 0,00 €')
+  expect(nb(otherwiseText(v))).toBe('150,00 € sind nicht gezahlt, aber hier erledigt: Diese Vorauszahlungen lassen sich nur noch über die Abrechnung verlangen, nicht mehr einzeln.')
+  expect(nb(otherwiseText({ ...v, viaStatementCents: 0 }))).toContain('150,00 € sind erledigt, ohne dass eine Zahlung seit der Vereinbarung sie belegt.')
+  expect(nb(otherwiseText({ ...v, viaStatementCents: 10000 }))).toMatch(/^100,00 € .* 50,00 € sind erledigt/)
+  expect(otherwiseText({ subject: 'arrears', paidCents: 100 })).toBeNull()
+  expect([rateStateLabel('paid', { paid: 100, otherwise: 0 }), rateStateLabel('paid', { paid: 0, otherwise: 100 }), rateStateLabel('partial', { paid: 10, otherwise: 5 }), rateStateLabel('overdue', { paid: 0, otherwise: 5 })]).toEqual(['bezahlt', 'erledigt', 'teilweise erledigt', 'überfällig'])
+})

@@ -21,7 +21,7 @@ const ledger = (rows: RentLedgerRow[], patch: Partial<RentLedger> = {}): RentLed
   year: 2026, asOf: TODAY, rows, settlementOnly: [], carriedOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 }, ...patch,
 })
 const part = (id: string, l: RentLedger, patch: Partial<IncomePart> = {}): IncomePart => ({
-  id, name: `Haus ${id}`, ledgers: [l], settlements: [], plans: [], archivedOn: null, ownedFrom: null, rentElsewhere: false, rentRecorded: true,
+  id, name: `Haus ${id}`, ledgers: [l], settlements: [], plans: [], archivedOn: null, ownedFrom: null, rentElsewhere: false, rentRecorded: true, rentMissingYears: [],
   tenancies: l.rows.map((r) => ({ id: r.tenancyId, unitId: `u-${r.tenancyId}`, start: '2020-01-01', end: null })), units: new Map(l.rows.map((r) => [r.tenancyId, { kind: 'wohnung' as const, areaM2: 50 }])), ...patch,
 })
 const view = (parts: IncomePart[], filters: string[] = [], grouping: GroupingId = parts.length > 1 ? 'property' : 'tenant', today = TODAY) => plain(rentIncomeView(parts, { ...EMPTY_REPORT_FILTER, filters }, grouping, parts.length > 1, today))
@@ -215,6 +215,13 @@ test('nie eine Miete erfasst: derselbe Satz wie in „Offene Posten“, warum al
   expect(view([part('A', ledger([LATE]))]).notes.join(' ')).not.toContain('Noch keine Miete')
   // Im früheren Jahr sind es dessen Mieten
   expect(view([never], [], 'tenant', '2027-02-01').notes.join(' ')).toContain('alle fälligen Mieten des Jahres 2026.')
+})
+
+test('nur andere Jahre erfasst: der Hinweis nennt das Jahr ohne Mietzahlung (#1293)', () => {
+  const p = part('A', ledger([LATE]), { rentMissingYears: [2026] })
+  expect(view([p]).notes.join(' ')).toMatch(/^Im Jahr 2026 ist noch keine Mietzahlung erfasst\./)
+  expect(view([p], [], 'tenant', '2027-02-01').notes.join(' ')).toMatch(/^Im Jahr 2026 ist keine Mietzahlung erfasst\./)
+  expect(view([{ ...p, rentRecorded: false }]).notes.join(' ')).not.toContain('keine Mietzahlung erfasst')
 })
 
 test('ein ganzes Jahr nach dem Übergang: beim Mieter ein Strich wie in seinen Monaten, nicht 0,00 €', () => {

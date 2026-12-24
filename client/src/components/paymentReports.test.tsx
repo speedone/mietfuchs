@@ -37,11 +37,13 @@ const ledger = (id: string, year: number): RentLedger => ({
 let properties: Property[] = []
 let broken: string[] = []
 let claims: Partial<TenantClaimView>[] = []
+let payments: unknown[] = []
 let calls: string[] = []
 beforeEach(() => {
   properties = [HOUSES[0] as Property]
   broken = []
   claims = []
+  payments = [{ id: 'z1', tenancyId: 't1', date: `${YEAR}-02-01`, amountCents: 80000, kind: 'rent' }]
   calls = []
   vi.stubGlobal('print', vi.fn())
   vi.stubGlobal('fetch', async (url: string) => {
@@ -59,7 +61,7 @@ beforeEach(() => {
     if (u.pathname === '/api/units') return json(id === 'p1' ? UNITS : [])
     if (u.pathname === '/api/tenancies') return json(id === 'p1' ? TENANCIES : [])
     if (u.pathname === '/api/deposit-entries') return json(id === 'p1' ? DEPOSITS : [])
-    if (u.pathname === '/api/payments') return json(id === 'p1' ? [{ id: 'z1', tenancyId: 't1', date: `${YEAR}-02-01`, amountCents: 80000, kind: 'rent' }] : [])
+    if (u.pathname === '/api/payments') return json(id === 'p1' ? payments : [])
     return json([])
   })
 })
@@ -92,6 +94,19 @@ test('Offene Posten: ein Haus, dieselben Mieter und Beträge wie die Karte im Co
   const card = await screen.findByRole('table', { name: 'Mietrückstände' })
   for (const [i, row] of cells(card).slice(0, 2).entries()) expect(row).toContain(shown[i]?.[1])
   expect(document.body.textContent?.replace(/\u00a0/g, ' ')).toContain('zusammen 920,00 €')
+})
+
+// #1293: dieselbe Regel wie „Offene Posten“
+test('Karte „Mietrückstände“: sagt, wo für das Jahr keine Mietzahlung erfasst ist', async () => {
+  const text = async () => { shell(<ArrearsCard properties={HOUSES} currentId="p1" onGo={() => {}} />); await screen.findByRole('table', { name: 'Mietrückstände' }); const t = document.body.textContent ?? ''; cleanup(); return t }
+  expect(await text()).not.toContain('erfasst')
+  payments = [{ id: 'z1', tenancyId: 't1', date: `${YEAR - 1}-02-01`, amountCents: 80000, kind: 'rent' }]
+  expect(await text()).toContain(`Im Jahr ${YEAR} ist noch keine Mietzahlung erfasst: Lindenweg.`)
+  payments = []
+  const never = await text()
+  expect(never).toContain('Noch keine Miete erfasst: Lindenweg.')
+  // Auf der Karte kurz: Am Handy schob der lange Satz die Beträge aus dem Bild; er steht im Mietkonto
+  expect(never).not.toContain('Mieteinzug')
 })
 
 test('Offene Posten über alle Objekte: Summe je Objekt, ohne Mieter ein Strich, „Bearbeiten“ wechselt das Objekt, Nichtgeladenes ist genannt', async () => {

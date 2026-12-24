@@ -44,7 +44,7 @@ const plan = (id: string, patch: Partial<InstallmentPlanView> = {}): Installment
   rates: [{ dueOn: '2026-12-01', cents: 20000, paidCents: 0, state: 'overdue' }, { dueOn: '2027-01-01', cents: 20000, paidCents: 0, state: 'due' }, { dueOn: '2027-02-01', cents: 20000, paidCents: 0, state: 'due' }], ...patch,
 } as unknown as InstallmentPlanView)
 const part = (id: string, l: RentLedger, patch: Partial<OpenItemsPart> = {}): OpenItemsPart => ({
-  id, name: `Haus ${id}`, ledger: l, openMonths: new Map(), claims: { claims: [], stale: [] }, settlements: [], plans: [], rentRecorded: true, deadlineDays: null, archivedOn: null, ownedFrom: null, rentElsewhere: false,
+  id, name: `Haus ${id}`, ledger: l, openMonths: new Map(), claims: { claims: [], stale: [] }, settlements: [], plans: [], rentRecorded: true, rentMissing: false, deadlineDays: null, archivedOn: null, ownedFrom: null, rentElsewhere: false,
   tenancies: l.rows.map((r) => ({ id: r.tenancyId, start: '2020-01-01', end: null })), units: new Map(l.rows.map((r) => [r.tenancyId, { kind: 'wohnung' as const, areaM2: 50 }])), ...patch,
 })
 const view = (parts: OpenItemsPart[], filters: string[] = [], grouping: GroupingId = parts.length > 1 ? 'property' : 'none', today = TODAY, withItems = true) => plain(openItemsView(parts, { ...EMPTY_REPORT_FILTER, filters }, grouping, parts.length > 1, today, withItems))
@@ -289,6 +289,17 @@ test('nichts erfasst oder in einem anderen Programm: kein „nichts offen“, je
   expect(v.notes.join(' ')).toContain('Noch keine Miete erfasst: Haus B.')
 })
 
+test('nur frühere Jahre erfasst: der Hinweis nennt das Jahr, solange im Bericht Miete offen steht (#1293)', () => {
+  const quiet = part('A', HOUSE.ledger, { openMonths: OPEN, rentMissing: true })
+  expect(view([quiet]).notes.join(' ')).toMatch(/Im Jahr 2026 ist noch keine Mietzahlung erfasst\. Als Rückstand stehen dort auch alle fälligen Mieten dieses Jahres\./)
+  expect(view([quiet, part('B', ledger([row('n')]))]).notes.join(' ')).toContain('noch keine Mietzahlung erfasst: Haus A.')
+  expect(view([part('A', HOUSE.ledger, { openMonths: OPEN })]).notes.join(' ')).not.toContain('keine Mietzahlung erfasst')
+  // Nie eine Miete erfasst: nur der eine Satz
+  const never = view([{ ...quiet, rentRecorded: false }]).notes.join(' ')
+  expect(never).toContain('Noch keine Miete erfasst.')
+  expect(never).not.toContain('keine Mietzahlung erfasst')
+})
+
 test('archiviert, gekauft, verkauft, verjährt: genannt, wo es zutrifft', () => {
   const v = view([{ ...HOUSE, archivedOn: '2026-05-01', ownedFrom: '2025-07-01' }, part('B', ledger([row('b')]), { archivedOn: '2025-01-01' })])
   expect(v.notes.join(' ')).toContain('Archiviert: Haus A (01.05.2026). Was noch offen ist, steht weiter hier.')
@@ -429,4 +440,57 @@ test('Raten über nicht mehr geführte Monate: nur der offene Teil steht da, an 
   })
   const v = view([part('A', ledger([]), { plans: [sold], tenancies: [{ id: 'weg', start: '2020-01-01', end: '2025-11-30' }] })])
   expect(v.items.map((i) => [i.dueOn, i.openCents])).toEqual([['2027-01-15', 30000], ['2027-02-15', 20000]])
+})
+
+// #1288: Wer in einem früheren Jahr auszog, hat im Mietkonto von heute keine Zeile
+test('zu viel gezahlte Miete aus einem früheren Jahr: Guthaben mit Herkunftsjahr, auf dem Blatt und in der Datei, nichts verrechnet', () => {
+  const l: RentLedger = { ...ledger([row('b')]), creditOnly: [{ tenancyId: 'weg', tenantName: 'Weg', unitName: 'OG', end: '2025-04-30', creditCents: 59000, years: [2025] }] }
+  const v = view([part('A', l, { tenancies: [{ id: 'b', start: '2020-01-01', end: null }, { id: 'weg', start: '2025-01-01', end: '2025-04-30' }] })])
+  expect(v.credits).toMatchObject([{ tenancyId: 'weg', kind: 'rent', cents: 59000, movedOut: '2025-04-30', label: 'Mehr Miete gezahlt als bis zum Mietende vereinbart', lines: ['aus dem Jahr 2025'] }])
+  expect([v.items, v.total, v.beside]).toEqual([[], 'Kein Mieter hat etwas offen, das fällig ist.', 'Guthaben der Mieter, nicht verrechnet: 590,00 €.'])
+  expect(openItemsCsv(v)).toContain('aus dem Jahr 2025')
+  expect(JSON.stringify(openItemsPrint(v, []))).toContain('aus dem Jahr 2025')
+})
+
+test('Guthaben eines früheren Mieters sagt nichts über die Mieten in einem anderen Programm (Durchsicht zu #1288)', () => {
+  const away = row('b', { months: months(() => ({ status: 'notRecorded', paidCents: 0 })), paidYearCents: 0, rentElsewhere: { from: null, sollCents: 1200000 } })
+  const l: RentLedger = { ...ledger([away]), creditOnly: [{ tenancyId: 'weg', tenantName: 'Weg', unitName: 'OG', end: '2025-04-30', creditCents: 59000, years: [2025] }] }
+  const p = part('A', l, { rentElsewhere: true, tenancies: [{ id: 'b', start: '2020-01-01', end: null }, { id: 'weg', start: '2025-01-01', end: '2025-04-30' }] })
+  expect(view([p]).total).toBe('Ob Miete offen ist, weiß Mietfuchs hier nicht.')
+  expect(view([p]).credits).toHaveLength(1)
+})
+test('im Jahr ausgezogen, ohne eingetragene Kaltmiete: kein Guthaben (Durchsicht zu #1288)', () => {
+  const p = (more: object) => part('A', ledger([row('a', { closingBalanceCents: 1200000, ...more })]), { tenancies: [{ id: 'a', start: '2020-01-01', end: '2026-06-30' }] })
+  expect(view([p({})]).credits).toHaveLength(1)
+  expect(view([p({ rentUnknown: true })]).credits).toEqual([])
+})
+
+// #1289
+test('eine Rate, die sich ohne Zahlung zum Teil erledigt hat, heißt nicht „zum Teil gezahlt“', () => {
+  const p = plan('a', { paidCents: 5000, explainedCents: 0, openCents: 55000, overdueCents: 15000, rates: [{ dueOn: '2026-12-01', cents: 20000, paidCents: 5000, state: 'overdue' }, { dueOn: '2027-01-01', cents: 40000, paidCents: 0, state: 'open' }] })
+  const lines = (x: InstallmentPlanView) => view([part('A', ledger([row('a', { arrearsCents: 15000 })]), { plans: [x] })]).items.map((i) => i.lines[0])
+  expect(lines(p)[0]).toBe('Rate 1 von 2, zum Teil erledigt')
+  expect(lines({ ...p, explainedCents: 5000 })[0]).toBe('Rate 1 von 2, zum Teil gezahlt')
+})
+
+test('#1297: Möglicher Mehrbetrag als Hinweis auf Schirm, Blatt und in der Datei, in keiner Summe', () => {
+  const gap = { from: '2024-01', to: '2024-12', possiblyMoreCents: 720000 }
+  const text = 'Es können etwa 7.200,00 € mehr offen sein, weil für 2024 keine Kaltmiete eingetragen ist.'
+  const gaps: RentLedger['rentGaps'] = [{ ...gap, tenancyId: 'a', tenantName: 'Mieter a', unitName: 'W a', end: null }, { ...gap, tenancyId: 'b', tenantName: 'Mieter b', unitName: 'W b', end: null }]
+  const house = { ...HOUSE, ledger: { ...HOUSE.ledger, rentGaps: gaps } }
+  const [without, v] = [view([HOUSE]), view([house])]
+  expect([v.total, v.people, v.items.length]).toEqual([without.total, without.people, without.items.length])
+  // Mieter a trägt ihn am Posten, Mieter b ohne Posten als Satz
+  expect(v.items.filter((i) => i.lines.some((x) => x.includes(text))).map((i) => i.tenancyId)).toContain('a')
+  expect(v.warnings.map((x) => [x.who, x.text.startsWith(text)])).toEqual([['Mieter b, W b', true]])
+  expect(v.notes.join(' ')).not.toContain('Kaltmiete')
+  const csv = plain(openItemsCsv(v))
+  expect(csv.split('\r\n').filter((x) => x.includes(text)).map((x) => /Mieter [ab]/.exec(x)?.[0])).toEqual(expect.arrayContaining(['Mieter a', 'Mieter b']))
+  // Nur ein möglicher Rückstand: Die Liste ist nicht „leer“ und sagt nicht, alles sei gezahlt
+  const only = view([part('A', { ...ledger([row('b')]), rentGaps: gaps.slice(1) })])
+  expect([only.empty, only.items]).toEqual([false, []])
+  expect(JSON.stringify(only)).toContain('es kann aber mehr offen sein')
+  // Kurzfassung: beide als Satz; nur Forderungen gewählt: keiner
+  expect(view([house], [], 'none', TODAY, false).warnings).toHaveLength(2)
+  expect(view([house], ['item:claim']).warnings).toEqual([])
 })

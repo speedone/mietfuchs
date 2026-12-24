@@ -29,3 +29,20 @@ export function equalRates(totalCents: number, count: number, firstDue: string):
 
 // Was von einer Rate noch zu zahlen ist: ohne den Teil auf Monaten, die das Mietkonto nicht mehr führt (#1185).
 export const rateOpenCents = (r: { cents: number; paidCents: number; untrackedCents?: number }): number => r.cents - r.paidCents - (r.untrackedCents ?? 0)
+
+// Was Zahlungen belegen und was sich anders erledigt hat (#1289): `paidCents` ist vereinbart minus noch offen und enthält auch,
+// was in eine Abrechnung überging oder nachgetragen wurde. Eine Regel für Fenster, Blätter und Schnittstelle.
+export type PaidParts = { paid: number; otherwise: number }
+export const paidParts = (v: { paidCents: number; explainedCents?: number }): PaidParts => {
+  const paid = Math.min(v.paidCents, v.explainedCents ?? v.paidCents)
+  return { paid, otherwise: v.paidCents - paid }
+}
+// Je Rate: Zahlungen zuerst auf die ältesten Raten, wie sonst (§ 366 Abs. 2 BGB)
+export function ratePaidParts(v: { paidCents: number; explainedCents?: number; rates: readonly { paidCents: number }[] }): PaidParts[] {
+  let left = v.explainedCents === undefined ? Infinity : paidParts(v).paid
+  return v.rates.map((r) => {
+    const paid = Math.min(r.paidCents, left)
+    left -= paid
+    return { paid, otherwise: r.paidCents - paid }
+  })
+}

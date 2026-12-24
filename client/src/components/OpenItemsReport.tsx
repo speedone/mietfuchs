@@ -1,6 +1,7 @@
 // „Offene Posten“ (#1146, vorher „Mietrückstände“): was Mieter heute schulden, gleich woraus, mit Fälligkeit und Alter, für ein Haus oder
 // mehrere, mit Druck und Datei. Lädt je Objekt das Mietkonto des laufenden Jahres wie die Karte im Cockpit und je Mieter im Rückstand
 // seinen Auszug, denn nur der nennt die offenen Monate früherer Jahre. Zerlegt und addiert wird in openItemsView.ts.
+import { NoticeBox } from './Notice'
 import { useMemo } from 'react'
 import { api, fmtDate } from '../api'
 import { saveBlob } from '../download'
@@ -17,6 +18,7 @@ import { TOOLS_FROM } from '../tableView'
 import type { InstallmentPlanView, PaymentListItem, RentLedger, RentStatementView, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
 import { tenancyFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
+import { rentMissingIn, rentRecorded } from '../../../shared/rentRecorded.ts'
 import { useToast } from './feedback'
 import LoadGate from './LoadGate'
 import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
@@ -39,7 +41,7 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
     ])
     const late = [...ledger.rows.filter((r) => r.arrearsCents > 0), ...ledger.carriedOnly.filter((c) => c.openCents > 0)].map((r) => r.tenancyId)
     const openMonths = new Map(await Promise.all(late.map(async (t) => [t, (await get<RentStatementView>(`/api/rentledger/${thisYear}/statement/${t}`)).statement.open] as const)))
-    return { ledger, openMonths, claims, settlements: settlements.claims, plans, tenancies, units: tenancyFactsOf(units, tenancies, today), rentRecorded: payments.some((p) => p.kind === 'rent' && p.amountCents > 0) }
+    return { ledger, openMonths, claims, settlements: settlements.claims, plans, tenancies, units: tenancyFactsOf(units, tenancies, today), rentRecorded: rentRecorded(payments), rentMissing: rentMissingIn(ledger, payments) }
   })
   const toast = useToast()
   const parts = useMemo((): OpenItemsPart[] => loaded.map((p) => {
@@ -84,6 +86,7 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
           {v.hidden !== null && <p className="m-0">{v.hidden}</p>}
           {v.perKind && <><h3 className="m-0">{v.perKind.label}</h3><ReportTable table={v.perKind} /></>}
           {shown.loaded && v.perProperty && <><h3 className="m-0">{v.perProperty.label}</h3><ReportTable table={v.perProperty} action={(id) => <EditButton place={PLACE} name={parts.find((p) => p.id === id)?.name ?? ''} onClick={() => void edit(id)} />} /></>}
+          {v.warnings.map((w) => <NoticeBox key={w.key} level="warning" title={w.who} action={w.text} />)}
           {v.notes.length > 0 && <ul className="m-0">{v.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
           <ReportSections count={v.blocks.length}>{v.blocks.map((b) => {
             const tables = (

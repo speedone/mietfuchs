@@ -2,7 +2,7 @@
 // Mietrückstands. Rein; Routen in api-ratenzahlung.test.ts, Tilgung in rentAllocation-stundung.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { equalRates, monthAfter } from '../../shared/installments.ts'
+import { equalRates, monthAfter, paidParts, ratePaidParts } from '../../shared/installments.ts'
 import { deferralParts, planStatus } from '../src/installments.ts'
 import type { InstallmentPlan, TenantClaimView } from '../../shared/types.ts'
 
@@ -157,6 +157,12 @@ test('#1036: Forderung in Raten: Stand aus dem offenen Rest der Forderung, gelö
   const [gone] = planViews([p], { ...ctx, tenantClaims: [] })
   assert.equal(gone?.label, 'Forderung, die es nicht mehr gibt')
   assert.equal(gone?.capped, true)
+  // Durchsicht zu #1289: Was der Vereinbarung zugeordnet gezahlt ist, bleibt gezahlt, auch ohne Posten; nicht, was davor lag
+  const paid = (designation: string) => [{ date: '2026-03-05', cents: 20000, designation }, { date: '2025-12-01', cents: 5000, designation }, { date: '2026-03-05', cents: 7000, designation: 'andere' }]
+  assert.equal(gone?.explainedCents, 0)
+  assert.equal(planViews([p], { ...ctx, tenantClaims: [], assignedOf: () => paid('forderung:c1') })[0]?.explainedCents, 20000)
+  const withdrawn = plan({ subject: 'settlement', designation: 'objekt-1|2024-01' })
+  assert.equal(planViews([withdrawn], { ...ctx, assignedOf: () => paid('objekt-1|2024-01') })[0]?.explainedCents, 20000)
   const [marked] = withClaimInstallments([claim], [p], '2026-03-10')
   assert.equal(marked?.installmentPlanId, 'r1')
   assert.equal(marked?.installmentOverdueCents, 30000)
@@ -221,4 +227,19 @@ test('Wächst die Forderung, bleibt eine gezahlte Rate gezahlt; der Teil außerh
   // Nicht gewachsen: nichts; eine Zahlung vom Tag des Anlegens steckt im Betrag
   assert.equal(at('2026-10-01', '2026-10-15', 20000)?.installmentOverdueCents, 0)
   assert.equal(at('2026-09-15', '2026-09-20')?.installmentOverdueCents, 0)
+})
+
+// #1289: eine Regel für Schnittstelle, Fenster und Blätter
+test('Gezahlt und anders erledigt: zusammen das Erledigte, Zahlungen zuerst auf die ältesten Raten', () => {
+  const p = plan()
+  const total = p.totalCents
+  for (const [settled, explained] of [[60000, 0], [60000, 25000], [total, total - 1], [40000, 90000]] as const) {
+    const s = planStatus(p, settled, '2026-03-02', explained)
+    const { paid, otherwise } = paidParts(s)
+    assert.equal(paid, Math.min(settled, explained))
+    assert.equal(paid + otherwise, s.paidCents)
+    const rates = ratePaidParts(s)
+    assert.deepEqual(rates.map((r) => r.paid + r.otherwise), s.rates.map((r) => r.paidCents))
+    assert.equal(rates.reduce((a, r) => a + r.paid, 0), paid)
+  }
 })

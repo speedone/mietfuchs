@@ -99,7 +99,7 @@ import {
 } from './read.ts'
 import { dispatchesByClosing, dispatchesIn, moveClosingRows } from './settlementDispatches.ts'
 import {
-  aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
+  aiSlots, assessmentLines, assessments, baseRents, installmentPlans, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, tenantClaims, costItemCommercialShare, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
   readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, unitLockKeys, propertyLockKeys, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders, operatingPowerEstimates,
@@ -2868,6 +2868,8 @@ export async function guardServedChange(db: Executor, plantId: string, unitIds: 
 }
 
 type MovedTenancy = { id: string; tenantName: string; start: string; end: string | null }
+// Was das Objekt wechselt: eine Wohnung mit allen ihren Mietverhältnissen (#180) oder ein einzelnes Mietverhältnis (#1290).
+type PropertyMove = { from: string; to: string; unit: Unit | null; tenancies: readonly MovedTenancy[] }
 const propertyNameOf = async (db: Executor, propertyId: string): Promise<string> =>
   (await db.select({ name: properties.name }).from(properties).where(eq(properties.id, propertyId)))[0]?.name ?? ''
 
@@ -2877,8 +2879,12 @@ const propertyNameOf = async (db: Executor, propertyId: string): Promise<string>
 // sie. Im neuen Objekt stünde ein Mietverhältnis in einem Zeitraum, den das Haus ohne es abgeschlossen hat; seine
 // Kosten dieser Zeit rechnete dann keine Abrechnung ab. Beides wird mit Satz abgelehnt. Gesucht wird die Kennung als
 // JSON-Zeichenkette (mit Anführungszeichen) im eingefrorenen Stand: `statements` tragen `unitId` und `tenancyId`.
-async function guardMoveSettlements(db: Executor, before: Unit, after: Unit, moved: readonly MovedTenancy[]): Promise<void> {
-  const ids = [after.id, ...moved.map((t) => t.id)]
+async function guardMoveSettlements(db: Executor, { from: oldProperty, to: newProperty, unit, tenancies: moved }: PropertyMove): Promise<void> {
+  const mine = moved.map((t) => `„${t.tenantName}“`)
+  const way = unit
+    ? 'Gehört die Wohnung ab jetzt zum anderen Objekt, legen Sie sie dort neu an und beenden Sie hier die Mietverhältnisse. Gespeichert wurde nichts.'
+    : 'Zieht der Mieter um, beenden Sie das Mietverhältnis hier und legen Sie es im anderen Objekt neu an. Gespeichert wurde nichts.'
+  const ids = [...(unit ? [unit.id] : []), ...moved.map((t) => t.id)]
   const names = (column: typeof closedSettlements.settlement | typeof closedHeatingSettlements.settlement) =>
     or(...ids.map((id) => sql`instr(${column}, ${JSON.stringify(id)}) > 0`))
   const labelOf = (rules: PeriodRules, key: PeriodKey): string => {
@@ -2886,12 +2892,12 @@ async function guardMoveSettlements(db: Executor, before: Unit, after: Unit, mov
     return p === null ? key : periodLabel(p)
   }
   const genannt: string[] = []
-  const altRules = await rulesForProperty(db, before.propertyId)
+  const altRules = await rulesForProperty(db, oldProperty)
   for (const c of await db.select({ period: closedSettlements.period }).from(closedSettlements)
-    .where(and(eq(closedSettlements.propertyId, before.propertyId), names(closedSettlements.settlement)))) {
+    .where(and(eq(closedSettlements.propertyId, oldProperty), names(closedSettlements.settlement)))) {
     genannt.push(`Abrechnung ${labelOf(altRules, c.period)}`)
   }
-  for (const plant of await db.select({ id: heatingPlants.id }).from(heatingPlants).where(eq(heatingPlants.propertyId, before.propertyId))) {
+  for (const plant of await db.select({ id: heatingPlants.id }).from(heatingPlants).where(eq(heatingPlants.propertyId, oldProperty))) {
     const rules = (await heatingRulesOf(db, plant.id))?.rules ?? altRules
     for (const c of await db.select({ period: closedHeatingSettlements.period }).from(closedHeatingSettlements)
       .where(and(eq(closedHeatingSettlements.plantId, plant.id), names(closedHeatingSettlements.settlement)))) {
@@ -2900,9 +2906,11 @@ async function guardMoveSettlements(db: Executor, before: Unit, after: Unit, mov
   }
   if (genannt.length > 0) {
     throw new CrossPropertyError(
-      `Die Wohnung „${after.name}“ steht in der abgeschlossenen ${andList(genannt)} des bisherigen Objekts und kann deshalb nicht in ein anderes Objekt wechseln: ` +
-        'Die zugestellte Abrechnung nennte sonst eine Wohnung, die nicht mehr zum Haus gehört. ' +
-        'Gehört die Wohnung ab jetzt zum anderen Objekt, legen Sie sie dort neu an und beenden Sie hier die Mietverhältnisse. Gespeichert wurde nichts.',
+      (unit
+        ? `Die Wohnung „${unit.name}“ steht in der abgeschlossenen ${andList(genannt)} des bisherigen Objekts und kann deshalb nicht in ein anderes Objekt wechseln: ` +
+          'Die zugestellte Abrechnung nennte sonst eine Wohnung, die nicht mehr zum Haus gehört. '
+        : `Das Mietverhältnis ${andList(mine)} steht in der abgeschlossenen ${andList(genannt)} des bisherigen Objekts und kann deshalb nicht in eine Wohnung eines anderen Objekts wechseln: ` +
+          'Die zugestellte Abrechnung und ihr Ergebnis gehören zum bisherigen Haus. ') + way,
     )
   }
   if (moved.length === 0) return
@@ -2911,18 +2919,17 @@ async function guardMoveSettlements(db: Executor, before: Unit, after: Unit, mov
   // für denselben Zeitraum eine zweite Rechnung aus statt einer Berichtigung. Art D zählt nicht (wie `currentInvoiceRows`).
   const byId = new Map(moved.map((t) => [t.id, t]))
   const rechnungen = (await db.select({ number: issuedInvoices.number, kind: issuedInvoices.kind, tenancyId: issuedInvoices.tenancyId }).from(issuedInvoices)
-    .where(eq(issuedInvoices.propertyId, before.propertyId)))
+    .where(eq(issuedInvoices.propertyId, oldProperty)))
     .filter((r) => r.kind !== 'D' && byId.has(r.tenancyId))
   if (rechnungen.length > 0) {
     const nummern = andList(rechnungen.map((r) => r.number).sort(compareText))
     const mieter = andList([...new Set(rechnungen.map((r) => `„${byId.get(r.tenancyId)?.tenantName ?? ''}“`))])
     throw new CrossPropertyError(
-      `Für ${mieter} in der Wohnung „${after.name}“ hat Mietfuchs im bisherigen Objekt die Rechnung ${nummern} ausgestellt; die Wohnung kann deshalb nicht in ein anderes Objekt wechseln. ` +
-        'Die Rechnung gehört zum Haus, für das sie ausgestellt ist, und eine spätere Abrechnung im anderen Objekt stellte für denselben Zeitraum eine zweite aus. ' +
-        'Gehört die Wohnung ab jetzt zum anderen Objekt, legen Sie sie dort neu an und beenden Sie hier die Mietverhältnisse. Gespeichert wurde nichts.',
+      `Für ${mieter} ${unit ? `in der Wohnung „${unit.name}“ ` : ''}hat Mietfuchs im bisherigen Objekt die Rechnung ${nummern} ausgestellt; ${unit ? 'die Wohnung' : 'das Mietverhältnis'} kann deshalb nicht in ein anderes Objekt wechseln. ` +
+        'Die Rechnung gehört zum Haus, für das sie ausgestellt ist, und eine spätere Abrechnung im anderen Objekt stellte für denselben Zeitraum eine zweite aus. ' + way,
     )
   }
-  const zielRules = await rulesForProperty(db, after.propertyId)
+  const zielRules = await rulesForProperty(db, newProperty)
   const betroffen = (from: string, to: string): MovedTenancy[] => moved.filter((t) => t.start <= to && (t.end === null || t.end >= from))
   const zu: string[] = []
   const wer = new Set<string>()
@@ -2934,10 +2941,10 @@ async function guardMoveSettlements(db: Executor, before: Unit, after: Unit, mov
     zu.push(`${was} ${periodLabel(p)}`)
     for (const x of t) wer.add(`„${x.tenantName}“`)
   }
-  for (const c of await db.select({ period: closedSettlements.period }).from(closedSettlements).where(eq(closedSettlements.propertyId, after.propertyId))) {
+  for (const c of await db.select({ period: closedSettlements.period }).from(closedSettlements).where(eq(closedSettlements.propertyId, newProperty))) {
     pruefe(zielRules, c.period, 'Abrechnung')
   }
-  for (const plant of await db.select({ id: heatingPlants.id }).from(heatingPlants).where(eq(heatingPlants.propertyId, after.propertyId))) {
+  for (const plant of await db.select({ id: heatingPlants.id }).from(heatingPlants).where(eq(heatingPlants.propertyId, newProperty))) {
     const rules = (await heatingRulesOf(db, plant.id))?.rules ?? zielRules
     for (const c of await db.select({ period: closedHeatingSettlements.period }).from(closedHeatingSettlements).where(eq(closedHeatingSettlements.plantId, plant.id))) {
       pruefe(rules, c.period, 'Heizkostenabrechnung')
@@ -2945,8 +2952,9 @@ async function guardMoveSettlements(db: Executor, before: Unit, after: Unit, mov
   }
   if (zu.length > 0) {
     throw new CrossPropertyError(
-      `Das Objekt „${await propertyNameOf(db, after.propertyId)}“ hat die ${andList(zu)} schon abgeschlossen, und ${andList([...wer])} wohnte in dieser Zeit in der Wohnung „${after.name}“. ` +
-        'Nach dem Wechsel stünde das Mietverhältnis in einem Zeitraum, der ohne es abgerechnet ist. Öffnen Sie dort die Abrechnung zuerst wieder, wenn die Wohnung wirklich schon damals dazugehörte. Gespeichert wurde nichts.',
+      `Das Objekt „${await propertyNameOf(db, newProperty)}“ hat die ${andList(zu)} schon abgeschlossen, und ${andList([...wer])} ${unit ? `wohnte in dieser Zeit in der Wohnung „${unit.name}“` : 'lief in dieser Zeit schon'}. ` +
+        'Nach dem Wechsel stünde das Mietverhältnis in einem Zeitraum, der ohne es abgerechnet ist. ' +
+        (unit ? 'Öffnen Sie dort die Abrechnung zuerst wieder, wenn die Wohnung wirklich schon damals dazugehörte. Gespeichert wurde nichts.' : way),
     )
   }
 }
@@ -2966,6 +2974,17 @@ async function guardMovePeriods(db: Executor, after: Unit, tenancyIds: readonly 
   throw new CrossPropertyError(
     `Die Jahreskorrektur von ${andList(namen)} steht unter einem Abrechnungszeitraum, den es im Objekt „${await propertyNameOf(db, after.propertyId)}“ nicht gibt, weil es in einem anderen Rhythmus abrechnet. ` +
       'Entfernen Sie zuerst diese Jahreskorrektur (Stammdaten → Mietverhältnis) und tragen Sie sie nach dem Wechsel neu ein. Gespeichert wurde nichts.',
+  )
+}
+
+async function guardOpenRentIncreases(db: Executor, tenancyIds: readonly string[], subject: string): Promise<void> {
+  const offen = await db.select({ tenantName: tenancies.tenantName }).from(rentIncreases)
+    .innerJoin(tenancies, eq(rentIncreases.tenancyId, tenancies.id))
+    .where(and(inArray(rentIncreases.tenancyId, [...tenancyIds]), or(eq(rentIncreases.status, 'draft'), and(eq(rentIncreases.kind, 'comparison'), eq(rentIncreases.status, 'sent')))))
+  if (offen.length === 0) return
+  throw new CrossPropertyError(
+    `Für ${andList([...new Set(offen.map((x) => `„${x.tenantName}“`))])} gibt es ein offenes Verlangen einer Mieterhöhung (Entwurf oder versandt ohne Antwort), das Anschrift und Kappungsgrenze des bisherigen Objekts nennt. ` +
+      `${subject} kann deshalb noch nicht in ein anderes Objekt wechseln. Tragen Sie zuerst die Antwort des Mieters ein oder nehmen Sie das Verlangen zurück; einen Entwurf löschen Sie. Gespeichert wurde nichts.`,
   )
 }
 
@@ -3090,18 +3109,10 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   // Integrationsdurchsicht zu #191, K-Daten-1: Ein offenes Mieterhöhungsverlangen (Entwurf oder versandt ohne Antwort) hat
   // Absender, Anschrift und Kappungsgrenze des bisherigen Objekts eingefroren; Antwort und Staffel gehören zu ihm.
   if (tenancyIds.length > 0) {
-    const offen = await db.select({ tenantName: tenancies.tenantName }).from(rentIncreases)
-      .innerJoin(tenancies, eq(rentIncreases.tenancyId, tenancies.id))
-      .where(and(inArray(rentIncreases.tenancyId, tenancyIds), or(eq(rentIncreases.status, 'draft'), and(eq(rentIncreases.kind, 'comparison'), eq(rentIncreases.status, 'sent')))))
-    if (offen.length > 0) {
-      throw new CrossPropertyError(
-        `Für ${andList([...new Set(offen.map((x) => `„${x.tenantName}“`))])} gibt es ein offenes Verlangen einer Mieterhöhung (Entwurf oder versandt ohne Antwort), das Anschrift und Kappungsgrenze des bisherigen Objekts nennt. ` +
-          `Die Wohnung „${after.name}“ kann deshalb noch nicht in ein anderes Objekt wechseln. Tragen Sie zuerst die Antwort des Mieters ein oder nehmen Sie das Verlangen zurück; einen Entwurf löschen Sie. Gespeichert wurde nichts.`,
-      )
-    }
+    await guardOpenRentIncreases(db, tenancyIds, `Die Wohnung „${after.name}“`)
   }
   if (haengt.length === 0) {
-    await guardMoveSettlements(db, before, after, ihreMietverhaeltnisse)
+    await guardMoveSettlements(db, { from: before.propertyId, to: after.propertyId, unit: after, tenancies: ihreMietverhaeltnisse })
     await guardMovePeriods(db, after, tenancyIds)
     // Eine Anlage ohne Liste versorgt jede Wohnung ihres Objekts (#117): Mit dem Wechsel verlässt die Wohnung die
     // Anlagen des bisherigen und kommt zu denen des neuen Objekts. Mit getrennter Heizkostenabrechnung stünde eine
@@ -3199,7 +3210,9 @@ async function guardTenancyMove(db: Executor, before: Tenancy | null, after: Ten
   await guardHeatingMove(db, before, after)
   const objektVon = async (unitId: string) =>
     (await db.select({ propertyId: units.propertyId }).from(units).where(eq(units.id, unitId)))[0]?.propertyId
-  if ((await objektVon(before.unitId)) === (await objektVon(after.unitId))) return
+  const from = await objektVon(before.unitId)
+  const to = await objektVon(after.unitId)
+  if (from === undefined || to === undefined || from === to) return
   const betraege = await db.select({ n: count() }).from(costItemAmounts).where(eq(costItemAmounts.tenancyId, after.id))
   const vertrag = await db.select({ n: count() }).from(costItemContract).where(eq(costItemContract.tenancyId, after.id))
   const geraete = await db.select({ n: count() }).from(costItemKeyAgreed).where(eq(costItemKeyAgreed.tenancyId, after.id))
@@ -3210,7 +3223,7 @@ async function guardTenancyMove(db: Executor, before: Tenancy | null, after: Ten
   // #982: Eine Kleinreparatur ist eine Kostenposition des bisherigen Objekts.
   const kleinreparaturen = await db.select({ n: count() }).from(costItemSmallRepair).where(eq(costItemSmallRepair.tenancyId, after.id))
   if ((kleinreparaturen[0]?.n ?? 0) > 0) {
-    throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ihm Kleinreparaturen des bisherigen Objekts zugeordnet sind. Bitte lösen Sie die Zuordnung zuerst an den Kostenpositionen.`)
+    throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ihm Kleinreparaturen des bisherigen Objekts zugeordnet sind. Bitte lösen Sie die Zuordnung zuerst an den Kostenpositionen. Gespeichert wurde nichts.`)
   }
   // #900 (Durchsicht S4): Eine Forderung mit Schaden verweist auf einen Schaden des bisherigen Objekts.
   const forderungen = await db.select({ n: count() }).from(tenantClaims).where(and(eq(tenantClaims.tenancyId, after.id), isNotNull(tenantClaims.damageId)))
@@ -3225,6 +3238,22 @@ async function guardTenancyMove(db: Executor, before: Tenancy | null, after: Ten
       : `Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ein Schaden des bisherigen Objekts es nennt. Bitte entfernen Sie es zuerst beim Schaden.`)
   }
   if ((betraege[0]?.n ?? 0) === 0 && (vertrag[0]?.n ?? 0) === 0 && (geraete[0]?.n ?? 0) === 0 && (co2[0]?.n ?? 0) === 0) {
+    // #1290: dieselbe Sperre wie beim Verschieben einer Wohnung, dazu, was mit einer ganzen Wohnung mitzieht, hier aber aus
+    // dem bisherigen Haus stammt: Danach nennte jede Ansicht einen anderen offenen Betrag. Eine nur eingegangene Kaution
+    // gehört zum Vertrag und zieht mit; verrechnet ist sie mit einer Schuld des bisherigen Objekts.
+    await guardMoveSettlements(db, { from, to, unit: null, tenancies: [after] })
+    await guardOpenRentIncreases(db, [after.id], `Das Mietverhältnis „${after.tenantName}“`)
+    const haengt: string[] = []
+    if ((await db.select({ id: tenantClaims.id }).from(tenantClaims).where(eq(tenantClaims.tenancyId, after.id)).limit(1)).length > 0) haengt.push('sonstige Forderungen')
+    if ((await db.select({ id: installmentPlans.id }).from(installmentPlans).where(eq(installmentPlans.tenancyId, after.id)).limit(1)).length > 0) haengt.push('Ratenvereinbarungen')
+    if ((await db.select({ id: depositEntries.id }).from(depositEntries).where(and(eq(depositEntries.tenancyId, after.id), eq(depositEntries.kind, 'applied'))).limit(1)).length > 0) haengt.push('Verrechnungen der Kaution')
+    if ((await db.select({ id: co2Refunds.id }).from(co2Refunds).where(and(eq(co2Refunds.tenancyId, after.id), isNotNull(co2Refunds.settlePeriod))).limit(1)).length > 0) haengt.push('in einer Abrechnung verrechnete CO₂-Erstattungen')
+    if (haengt.length > 0) {
+      throw new CrossPropertyError(
+        `Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ${andList(haengt)} an ihm hängen, die zum bisherigen Objekt gehören. ` +
+          'Zieht der Mieter um, beenden Sie das Mietverhältnis hier und legen Sie es im anderen Objekt neu an. Gespeichert wurde nichts.',
+      )
+    }
     // Integrationsdurchsicht zu #415: Die offenen Anschreiben gehören zum bisherigen Haus und entfallen, im selben
     // Vorgang wie der Wechsel; die abgeschlossener Abrechnungen sind eingefroren und bleiben.
     await dropOpenTenancyLetters(db, after.id)
@@ -3232,7 +3261,7 @@ async function guardTenancyMove(db: Executor, before: Tenancy | null, after: Ten
   }
   throw new CrossPropertyError(
     `Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil noch ` +
-      'Einzelbeträge, Angaben zur Umlagevereinbarung, Vereinbarungen zum Schlüssel nach Geräten von Kostenpositionen oder CO₂-Angaben des bisherigen Objekts an ihm hängen. Bitte lösen Sie diese Verweise zuerst.',
+      'Einzelbeträge, Angaben zur Umlagevereinbarung, Vereinbarungen zum Schlüssel nach Geräten von Kostenpositionen oder CO₂-Angaben des bisherigen Objekts an ihm hängen. Bitte lösen Sie diese Verweise zuerst. Gespeichert wurde nichts.',
   )
 }
 
@@ -4138,6 +4167,17 @@ const tenancyCollection: Collection<Tenancy> = {
   replace: async (db, t) => {
     await db.update(tenancies).set(tenancyRow(t)).where(eq(tenancies.id, t.id))
     await writeTenancyChildren(db, t)
+  },
+  // #1290: dasselbe Netz wie bei der Wohnung, etwa für ein Dokument oder Gerät des bisherigen Objekts, das am
+  // Mietverhältnis hängt; das eigene Backup ließe sich sonst nicht mehr einspielen.
+  afterReplace: async (db, before, after) => {
+    if (before.unitId === after.unitId) return
+    const homes = await db.select({ propertyId: units.propertyId }).from(units).where(inArray(units.id, [before.unitId, after.unitId]))
+    if (new Set(homes.map((u) => u.propertyId)).size < 2) return
+    const [befund] = [...(await crossPropertyViolations(db)), ...(await orphanPeriodKeys(db))]
+    if (befund !== undefined) {
+      throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln: ${befund} Gespeichert wurde nichts.`)
+    }
   },
   remove: async (db, id) => { await db.delete(tenancies).where(eq(tenancies.id, id)) },
 }
