@@ -8,8 +8,9 @@ import type { PrintSection } from './printList'
 import { inRange, spanText, type YearRange } from './reportFilter'
 import { amount, NO_AMOUNT, printTable, reportTable, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
 
-// So viele Jahre passen mit Beträgen im Millionenbereich nebeneinander auf A4 quer
+// So viele Jahre stehen am Bildschirm nebeneinander; auf A4 quer passen auch mit Beträgen im Millionenbereich mehr
 const YEARS_PER_TABLE = 5
+const YEARS_PER_SHEET = 7
 export type CashPosition = { key: string; propertyId: string; name: string; year: number; item: CashItem }
 // `fileRows`: dieselben Zeilen für die Datei, mit allen Namen in den Hinweisen
 // Ein Darlehen, dem in einem abgeschlossenen Jahr Zinsen oder Tilgung fehlen, je Darlehen das jüngste Jahr
@@ -21,9 +22,9 @@ export type CashPart = { id: string; name: string; ownedFrom?: string; years: re
 
 const TOTAL = 'Geldfluss vor Finanzierung'
 
-const chunks = (rows: readonly CashRow[]): CashRow[][] => Array.from({ length: Math.ceil(rows.length / YEARS_PER_TABLE) }, (_, i) => rows.slice(i * YEARS_PER_TABLE, (i + 1) * YEARS_PER_TABLE))
+const chunks = (rows: readonly CashRow[], size: number): CashRow[][] => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size))
 
-function tablesOf(rows: readonly CashRow[], place: string): ReportTable[] {
+function tablesOf(rows: readonly CashRow[], place: string, size = YEARS_PER_TABLE): ReportTable[] {
   // Die beiden Ausgangszeilen immer, jede Abweichung nur, wenn sie in einem der Jahre vorkommt
   const used = (k: CashLine): boolean => k === 'rent' || k === 'taxCosts' || rows.some((r) => (r.lines?.[k] ?? 0) !== 0)
   const line = (k: CashLine, income: boolean) => ({ key: k as string, label: CASH_LABELS[k], of: (r: CashRow) => (income && r.incomeCents === null ? null : r.lines?.[k] ?? null), total: false })
@@ -32,7 +33,7 @@ function tablesOf(rows: readonly CashRow[], place: string): ReportTable[] {
     ...COST_LINES.filter(used).map((k) => line(k, false)), { key: 'costs', label: 'Kosten', of: (r: CashRow) => r.costsCents, total: true },
   ]
   const tables: ReportTable[] = []
-  for (const years of chunks(rows)) {
+  for (const years of chunks(rows, size)) {
     const columns: ReportColumn<(typeof lines)[number]>[] = [
       { label: 'Geldfluss', lines: (l) => [l.label] },
       ...years.map((r) => ({ label: String(r.year), num: true as const, lines: (l: (typeof lines)[number]): ReportCell => [amount(l.of(r))] })),
@@ -46,7 +47,7 @@ function tablesOf(rows: readonly CashRow[], place: string): ReportTable[] {
 
 // Deckung in ganzen Prozent, abgerundet: 99,6 % decken die Raten nicht
 const coverage = (hundredths: number | null | undefined): string => (hundredths == null ? NO_AMOUNT : `${Math.floor(hundredths / 100)} %`)
-function afterTables(rows: readonly CashRow[], place: string): ReportTable[] {
+function afterTables(rows: readonly CashRow[], place: string, size = YEARS_PER_TABLE): ReportTable[] {
   if (!rows.some((r) => r.withLoans)) return []
   const used = (of: (r: CashRow) => number | null | undefined): boolean => rows.some((r) => (of(r) ?? 0) !== 0)
   type Line = { key: string; label: string; text: (r: CashRow) => string; strong?: true; ofLoans?: true }
@@ -62,7 +63,7 @@ function afterTables(rows: readonly CashRow[], place: string): ReportTable[] {
     { key: 'coverage', label: 'Deckung der Raten', text: (r) => coverage(r.after?.coverageHundredths), ofLoans },
     ...(used((r) => r.after?.restCents) ? [cents('rest', 'Privater oder nicht zugeordneter Teil der Darlehen, zählt nicht mit', (r) => r.after?.restCents, { ofLoans })] : []),
   ]
-  return chunks(rows).map((years) => {
+  return chunks(rows, size).map((years) => {
     const table = reportTable(`${AFTER_TITLE}: ${place}, ${spanText({ from: years[0]?.year ?? 0, to: years.at(-1)?.year ?? 0 })}`, [
       { label: 'Geldfluss', lines: (l: Line) => [l.label] }, ...years.map((r) => ({ label: String(r.year), num: true as const, lines: (l: Line): ReportCell => cell(l, r) })),
     ], lines, (l) => l.key)
@@ -131,22 +132,32 @@ const DECISION_COLUMN: ReportColumn<CashPosition> = { label: 'Zugeordnet als', l
 export const positionTable = (title: string, list: readonly CashPosition[], several: boolean): ReportTable =>
   reportTable(title, [...POSITION_COLUMNS, ...(list.some((p) => isDecided(p.item)) ? [DECISION_COLUMN] : []), ...(several ? [OBJECT_COLUMN] : [])], list, (p) => p.key)
 
-// So viele Zeilen passen mit Umbrüchen sicher auf eine Seite A4 quer
-const KEEP_ROWS = 12
-// Eine Tabelle aus wenigen Zeilen bleibt auf dem Blatt zusammen
+// Eine kurze Tabelle bleibt auf dem Blatt zusammen; eine längere bricht zwischen den Zeilen um und wiederholt ihren Kopf, sonst
+// bliebe vor ihr eine halbe Seite leer
+const KEEP_ROWS = 6
 export const shortTable = (t: ReportTable): boolean => t.rows.length <= KEEP_ROWS
+// Auf dem Blatt stehen die Hinweise derselben Jahre in einem Absatz, die Jahre einmal davor
+function sheetNotes(notes: readonly string[]): string[] {
+  const byYears = new Map<string, string[]>()
+  for (const n of notes) {
+    const at = n.indexOf(': ')
+    byYears.set(n.slice(0, at), [...(byYears.get(n.slice(0, at)) ?? []), n.slice(at + 2)])
+  }
+  return [...byYears].map(([years, texts]) => `${years}: ${texts.join(' ')}`)
+}
 // Das Blatt: der Geldfluss, darunter die herausgenommenen Positionen; die ohne Zahlungsdatum nur mit ihrer Zahl
 export function cashPrint(v: CashView, place: string, several: boolean, main: boolean): PrintSection[] {
-  const last = v.tables.length - 1
+  const tables = tablesOf(v.rows, place, YEARS_PER_SHEET)
+  const after = afterTables(v.rows, place, YEARS_PER_SHEET)
   const positions = (title: string, note: string, list: readonly CashPosition[]): PrintSection[] => {
     const table = positionTable(title, list, several)
     return list.length > 0 ? [printTable(table, `${title}: ${place}`, [note], shortTable(table))] : []
   }
   return [
-    ...v.tables.map((t, i): PrintSection => printTable(t, t.label, i === last ? [
-      ...(v.after.length > 0 ? [] : v.notes), ...(main && v.undated.length > 0 ? [`${UNDATED_TITLE}: ${v.undated.length}. ${UNDATED_NOTE}`] : []), ...(main ? [CASH_NOTE] : []),
-    ] : [], true)),
-    ...v.after.map((t, i): PrintSection => printTable(t, t.label, i === v.after.length - 1 ? [...v.notes, ...(main ? [AFTER_NOTE, ...(v.estimated ? [ESTIMATE_NOTE] : [])] : [])] : [], true)),
+    ...tables.map((t, i): PrintSection => printTable(t, t.label, i === tables.length - 1 ? [
+      ...(after.length > 0 ? [] : sheetNotes(v.notes)), ...(main && v.undated.length > 0 ? [`${UNDATED_TITLE}: ${v.undated.length}. ${UNDATED_NOTE}`] : []), ...(main ? [CASH_NOTE] : []),
+    ] : [], shortTable(t))),
+    ...after.map((t, i): PrintSection => printTable(t, t.label, i === after.length - 1 ? [...sheetNotes(v.notes), ...(main ? [AFTER_NOTE, ...(v.estimated ? [ESTIMATE_NOTE] : [])] : [])] : [], shortTable(t))),
     ...(main && v.ends ? [printTable(v.ends, v.ends.label, [LOAN_ENDS_NOTE], shortTable(v.ends))] : []),
     ...(main ? [...positions(DECIDED_TITLE, DECIDED_NOTE, v.decided), ...positions(FINANCING_TITLE, FINANCING_NOTE, v.financing), ...positions(EARLY_TITLE, EARLY_NOTE, v.early)] : []),
   ]

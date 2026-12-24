@@ -99,7 +99,7 @@ export type LoanEstimateYear =
 
 // Die Ablösung, nach der nichts mehr offen war. `measured: false`: Keine Schätzung sagt, ob sie alles deckte
 export type LoanSettled = { date: string; measured: boolean }
-// `short`: der Tag der letzten Ablösung, wenn sie laut Schätzung nur einen Teil deckt
+// `short`: der Tag der letzten Ablösung, wenn sie laut Schätzung oder wegen eines späteren Endes nicht alles deckt
 export type LoanEstimate = { years: LoanEstimateYear[]; monthEndAssumed: boolean; settled: LoanSettled | null; short: string | null }
 
 // Ein Zinstag ist eine ganze Zahl: 360 je Jahr, 30 je Monat. Aufgelaufene Zinsen stehen ungerundet als
@@ -124,6 +124,28 @@ class Stop extends Error {
     this.gap = { reason, ...day }
   }
 }
+// Die letzte bekannte Schuld vor einer Ablösung: die jüngste Restschuld laut Bank, sonst der Darlehensbetrag, abzüglich der seither
+// eingetragenen Tilgungen und Zahlungen
+function knownDebt(loan: LoanEstimateInput, date: string): number | null {
+  const bank = loan.years.filter((y) => y.balanceCents !== null && y.year < yearOfIso(date) && (loan.paidOutOn === null || y.year >= yearOfIso(loan.paidOutOn))).sort((a, b) => b.year - a.year)[0]
+  const debt = bank?.balanceCents ?? loan.amountCents
+  if (debt === null) return null
+  const since = bank?.year ?? 0
+  return debt - loan.years.reduce((a, y) => (y.year > since && y.year < yearOfIso(date) ? a + (y.principalCents ?? 0) : a), 0)
+    - loan.repayments.reduce((a, r) => (yearOfIso(r.date) > since && (r.date < date || (r.date === date && r.kind !== 'payoff')) ? a + r.amountCents : a), 0)
+}
+
+// Ob eine Ablösung, die keine Schätzung misst, wohl nicht alles war: `later`, wenn danach noch eine Tilgung oder Zahlung eingetragen
+// ist, `doubt`, wenn sie unter drei Vierteln der letzten bekannten Schuld liegt
+export function payoffDoubt(loan: LoanEstimateInput, date: string): 'later' | 'doubt' | null {
+  if (paidAfter(loan, date)) return 'later'
+  const debt = knownDebt(loan, date)
+  const paid = loan.repayments.reduce((a, r) => (r.kind === 'payoff' && r.date === date ? a + r.amountCents : a), 0)
+  return debt !== null && paid * 4 < debt * 3 ? 'doubt' : null
+}
+export const paidAfter = (loan: Pick<LoanEstimateInput, 'repayments' | 'years'>, date: string): boolean =>
+  loan.repayments.some((r) => r.date > date) || loan.years.some((y) => y.year > yearOfIso(date) && (y.principalCents ?? 0) > 0)
+
 // Bricht die Rechnung mit einem Grund ab, bleibt er bis zum nächsten Bankwert stehen.
 function guarded(run: () => State): State {
   try {
@@ -384,8 +406,12 @@ function estimator(loan: LoanEstimateInput) {
         // dazu passt, fragt `openPayoff` in loanLife.ts
         const last = payoffsOf.at(-1)
         if ('reason' in state && last !== undefined && last.year === year && last.date <= stop && short !== last.date && (end === null || last.date < end.date) && !owedFrom(loan, year)) {
-          settle(last.date, false)
-          state = { debt: { balance: 0, accrued: 0n, at: last.index, basisYear: null } }
+          // Ist das zweifelhaft und ein späteres Ende eingetragen, sagt der Vermieter selbst, dass es noch nicht alles war
+          if (end !== null && payoffDoubt(loan, last.date) !== null) short = last.date
+          else {
+            settle(last.date, false)
+            state = { debt: { balance: 0, accrued: 0n, at: last.index, basisYear: null } }
+          }
         }
         if (given && given.balanceCents !== null) state = fromBank(year, openBalance(loan, given))
         else if (given && given.principalCents !== null && before !== null && (close === null || close.year > year) && (settled as LoanSettled | null)?.measured !== false) {
@@ -461,7 +487,9 @@ const REASONS: Record<LoanEstimateReason, string> = {
 }
 const PAYOFF_ANSWER = 'War das Darlehen damit ganz abgelöst, tragen Sie diesen Tag als „Ende des Darlehens“ ein, sonst die Restschuld laut Bank.'
 export const payoffShortText = (date: string): string => `Die Ablösung vom ${germanDate(date)} deckt nur einen Teil der Restschuld. ${PAYOFF_ANSWER}`
+export const payoffBeforeEndText = (date: string, endsOn: string): string => `Das eingetragene „Ende des Darlehens“ (${germanDate(endsOn)}) liegt nach der Ablösung vom ${germanDate(date)}, deshalb zählt das Darlehen bis dahin weiter.`
 export const payoffLaterText = (date: string): string => `Nach der Ablösung vom ${germanDate(date)} ist noch eine Tilgung oder Zahlung eingetragen, das Darlehen gilt seitdem trotzdem als abgelöst. ${PAYOFF_ANSWER}`
+export const payoffTooHighText = (date: string): string => `Nach der Ablösung vom ${germanDate(date)} ist noch eine Tilgung oder Zahlung eingetragen, laut Schätzung war das Darlehen da schon abgelöst. Prüfen Sie den Betrag der Ablösung und die Konditionen.`
 export const payoffDoubtText = (date: string): string => `Die Ablösung vom ${germanDate(date)} liegt weit unter der letzten bekannten Schuld, das Darlehen gilt seitdem trotzdem als abgelöst. ${PAYOFF_ANSWER}`
 export function estimateReasonText({ reason, termsUntil, termsFrom, paidOffOn }: LoanEstimateGap): string {
   if (termsUntil !== undefined) return `Die eingetragenen Konditionen reichen bis zum ${germanDate(termsUntil)}. Ab dem ${germanDate(dayAfter(termsUntil))} fehlen die neuen Konditionen.`

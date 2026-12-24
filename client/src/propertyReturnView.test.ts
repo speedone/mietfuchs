@@ -145,6 +145,14 @@ test('Blatt: Zwischensummen gekennzeichnet, kurze Tabellen bleiben zusammen, lan
   const flow = sections.find((s) => s.title?.startsWith('Geldfluss'))
   expect(flow?.groups[0]?.strong?.map((i) => flow.groups[0]?.rows[i]?.[0])).toEqual(['Einnahmen', 'Kosten'])
   expect(sections.every((s) => s.keepGroups)).toBe(true)
+  // Eine längere bricht zwischen den Zeilen um, statt vor sich eine halbe Seite leer zu lassen; auf A4 quer stehen sieben Jahre nebeneinander
+  const many = returnPrint(returnView([part('M', Array.from({ length: 8 }, (_, i) => ({ year: 2018 + i, rentCents: 1000 + i, priceCents: 40_000_000 })), { cash: Array.from({ length: 8 }, (_, i) => cash(2018 + i, { rent: 100_000, taxCosts: 10_000 })) })], null, true, 'M'), 'M', []).sections ?? []
+  expect(many[0]?.keepGroups).toBeUndefined()
+  expect(many.filter((s) => s.title?.startsWith('Geldfluss')).map((s) => s.columns?.slice(1).map((c) => c.label))).toEqual([['2018', '2019', '2020', '2021', '2022', '2023', '2024'], ['2025']])
+  // Hinweise derselben Jahre stehen auf dem Blatt in einem Absatz, keiner fehlt
+  const { cash: view } = returnView([C], null, true, 'Haus C')
+  const noted = cashPrint({ ...view, notes: ['2025: Erstens.', '2024, 2025: Drittens.', '2025: Zweitens: Betrag.'] }, 'Haus C', false, false).flatMap((x) => x.notes ?? [])
+  expect(noted).toEqual(['2025: Erstens. Zweitens: Betrag.', '2024, 2025: Drittens.'])
   const long = part('L', Array.from({ length: 30 }, (_, i) => ({ year: 1996 + i, rentCents: 1000 + i, priceCents: 40_000_000 })))
   expect(returnPrint(returnView([long], null, true, 'L'), 'L', []).sections?.[0]?.keepGroups).toBeUndefined()
 })
