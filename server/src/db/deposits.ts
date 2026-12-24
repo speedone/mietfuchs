@@ -20,7 +20,7 @@ import { plantRules, servesUnit, settledSeparately } from '../../../shared/heati
 import { handOverProblem } from '../../../shared/archive.ts'
 import { depositDelta, depositProblem } from '../../../shared/deposit.ts'
 import { itemReaches, settlesHeating } from '../../../shared/heatingModel.ts'
-import { getsObjectSettlement } from '../settlementRecipients.ts'
+import { getsObjectSettlement, getsPlantSettlement } from '../settlementRecipients.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -312,6 +312,8 @@ export async function depositStatements(db: Executor, propertyId: string, today:
   // abgerechnete Heizung (`getsObjectSettlement`, #756, #1239)
   const full = new Map((await readTenancies(db)).map((t) => [t.id, t]))
   const items = (await readCostItems(db)).filter((c) => c.propertyId === propertyId)
+  const homes = (await db.select({ id: units.id, parentUnitId: units.parentUnitId }).from(units).where(eq(units.propertyId, propertyId)))
+    .map((u) => ({ ...u, ...(noHeat.has(u.id) ? { noConnection: ['waerme' as const] } : {}) }))
   return rows.map((t) => {
     // Bekommt der Mieter gar keine Abrechnung (Pauschale oder Inklusivmiete für Kaltes und Heizung), steht nichts aus
     // (Abschlussdurchsicht W1). Die Regel ist die der Berechnung (`getsSettlement`, #756): „Mieter heizt selbst“ zählt
@@ -329,7 +331,7 @@ export async function depositStatements(db: Executor, propertyId: string, today:
       const frozen = closed.find((c) => c.period === p.key)
       if (!frozen) {
         const whole = full.get(t.id)
-        if (whole && getsObjectSettlement(whole, unit, p, { rules, plants, costItems: items }) && settlementDeadline(p) >= today) pending.push(periodLabel(p))
+        if (whole && getsObjectSettlement(whole, p, { rules, units: homes, plants, costItems: items }) && settlementDeadline(p) >= today) pending.push(periodLabel(p))
         continue
       }
       const balance = balanceOf(frozen.settlement, t.id)
@@ -338,12 +340,14 @@ export async function depositStatements(db: Executor, propertyId: string, today:
     let lastHeating: DepositStatementInfo['lastHeating'] = null
     let lastHeatingTo = ''
     for (const plant of plants) {
-      if (!servesUnit(plant, unit)) continue
+      const serves = servesUnit(plant, unit)
       for (const h of periodsBetween(plantRules(plant, rules), t.start, to)) {
         if (!settledSeparately(plant, rules, h)) continue
         const frozen = closedHeating.find((c) => c.plantId === plant.id && c.period === h.key)
         if (!frozen) {
-          const borne = heatingSettles || (selfSupplied && items.some((c) => c.category === HEATING_CATEGORY && c.heatingPlantId === plant.id && c.period === h.key && itemReaches(c, t.unitId, t.id)))
+          // Ohne Anschluss nur, wenn eine Position der Anlage die Wohnung trotzdem trifft (#1239)
+          const whole = full.get(t.id)
+          const borne = !serves ? !!whole && getsPlantSettlement(whole, plant, h, { units: homes, costItems: items }) : heatingSettles || (selfSupplied && items.some((c) => c.category === HEATING_CATEGORY && c.heatingPlantId === plant.id && c.period === h.key && itemReaches(c, t.unitId, t.id)))
           if (borne && settlementDeadline(h) >= today) pending.push(`Heizkosten ${periodLabel(h)}`)
           continue
         }

@@ -65,7 +65,7 @@ import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { dispatchOf, frozenTenantsOf } from './settlementDispatch.ts'
-import { getsHeatingSettlement, getsObjectSettlement, livesIn, plantServes } from './settlementRecipients.ts'
+import { getsObjectSettlement, getsPlantSettlement, hasHeatingInObject, plantServes, type RecipientItem, type RecipientStock } from './settlementRecipients.ts'
 import { isOpen } from './rentIncreaseSave.ts'
 
 export const UPCOMING_HORIZON_DAYS = 90
@@ -87,8 +87,8 @@ export type UpcomingInput = {
   tenancies: readonly UpcomingTenancy[]
   // Zeiträume, für die Kosten erfasst sind
   costPeriods: ReadonlySet<PeriodKey>
-  // Die Kostenpositionen des Objekts; gebraucht wird nur, ob im Zeitraum eine Heizposition erfasst ist (`getsObjectSettlement`, #756)
-  costItems: readonly (Pick<CostItem, 'period' | 'category' | 'serviceFrom' | 'serviceTo'> & Partial<Pick<CostItem, 'heatingPlantId'>>)[]
+  // Die Kostenpositionen des Objekts; gebraucht wird nur, wen im Zeitraum eine Heizposition trifft (`getsObjectSettlement`, #756, #1239)
+  costItems: readonly RecipientItem[]
   // Mit dem eingefrorenen Stand (`settlement`), wenn es Angaben je Mieter gibt (#699): Aus ihm kommen die Mieter.
   closed: readonly { period: PeriodKey; sentAt: string | null; dispatches?: SettlementDispatch[]; settlement?: unknown }[]
   meters: readonly UpcomingMeter[]
@@ -166,6 +166,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   // Abrechnungsfrist
   const first = input.tenancies.map((t) => t.start).reduce<string | null>((a, b) => (a === null || compareText(b, a) < 0 ? b : a), null)
   const lookback = shiftMonths(today, -SETTLEMENT_LOOKBACK_MONTHS)
+  const stock: RecipientStock = { rules: input.rules, units: input.units, plants: input.heatingPlants ?? [], costItems: input.costItems }
   if (first !== null && compareText(first, today) < 0) {
     for (const p of periodsBetween(input.rules, first, today)) {
       // Der laufende Zeitraum nur im Kalender (Entwurf 9.3); im Cockpit läge seine Frist ohnehin hinter dem Fenster.
@@ -181,11 +182,11 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       const sent = closed === undefined ? null : dispatchOf(closed)
       if (sent?.complete) continue
       // Fehlt sie nur einzelnen, zählen allein sie; ein gelöschtes Mietverhältnis gilt als Wohnraum.
-      const missing = recipientsOf(input, closed, sent, () => input.tenancies.filter((t) => livesIn(t, p) && getsObjectSettlement(t, input.units.find((u) => u.id === t.unitId), p, { rules: input.rules, plants: input.heatingPlants ?? [], costItems: input.costItems })))
+      const missing = recipientsOf(input, closed, sent, () => input.tenancies.filter((t) => getsObjectSettlement(t, p, stock)))
       if (missing.length === 0) continue
       const nonResidential = missing.every((t) => t !== undefined && allNonResidential(input.units, [t], p.to))
       const upcoming = compareText(deadline, today) >= 0
-      const recorded = closed !== undefined || input.costPeriods.has(p.key)
+      const recorded = closed !== undefined || input.costPeriods.has(p.key) || hasHeatingInObject(p, stock)
       if (!upcoming && !(recorded && compareText(p.to, lookback) >= 0)) continue
       items.push({ kind: 'settlement', id: `settlement:${p.key}`, date: deadline, period: p.key, label: periodLabel(p), closed: closed !== undefined, ...(nonResidential ? { nonResidential: true } : {}), ...(sent?.partly ? { missing: sent.missing.map((t) => t.tenantName) } : {}) })
     }
@@ -499,7 +500,6 @@ export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: 
   if (first === undefined || compareText(first, today) >= 0) return []
   const lookback = shiftMonths(today, -SETTLEMENT_LOOKBACK_MONTHS)
   return plants.flatMap((plant, index) => {
-    const served = new Set(input.units.filter((u) => plantServes(plant, u)).map((u) => u.id))
     return periodsBetween(plantRules(plant, input.rules), first, today).flatMap((h) => {
       if ((compareText(h.to, today) >= 0 && !options.running) || !settledSeparately(plant, input.rules, h) || endsWithTransfer(h.from, input.archivedOn)) return []
       const closed = (input.closedHeating ?? []).find((c) => c.plantId === plant.id && c.period === h.key)
@@ -509,7 +509,7 @@ export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: 
       if (options.until !== undefined && compareText(deadline, options.until) > 0) return []
       const recorded = closed !== undefined || input.costItems.some((c) => c.heatingPlantId === plant.id && c.period === h.key)
       if (compareText(deadline, today) < 0 && !(recorded && compareText(h.to, lookback) >= 0)) return []
-      const missing = recipientsOf(input, closed, sent, () => input.tenancies.filter((t) => served.has(t.unitId) && getsHeatingSettlement(t) && livesIn(t, h)))
+      const missing = recipientsOf(input, closed, sent, () => input.tenancies.filter((t) => getsPlantSettlement(t, plant, h, input)))
       if (missing.length === 0) return []
       const nonResidential = missing.every((t) => t !== undefined && allNonResidential(input.units, [t], h.to))
       return [{

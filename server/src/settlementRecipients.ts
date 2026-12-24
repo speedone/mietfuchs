@@ -1,17 +1,22 @@
 // Wer im Zeitraum eine Abrechnung bekommt (#1233, #1239): die Abrechnung des Objekts oder die getrennte Heizkostenabrechnung
 // einer Anlage. Die eine Stelle für die Fristen (upcomingDeadlines.ts) und die Aufstellung zur Kaution (db/deposits.ts); wie
-// `mayGetSettlementIn` nie enger als die Berechnung, denn eine Frist zu viel ist harmloser als eine verlorene.
+// `mayGetSettlementIn` nie enger als die Berechnung, denn eine Frist zu viel ist harmloser als eine verlorene. Prüfstein ist
+// die Gegenprobe in api-frist-heizkosten.test.ts: Wer in der Berechnung eine Abrechnung bekommt, löst die Frist aus.
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
-import { allocationModel, hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
-import { heatingPeriodsEndingIn, plantRules, separateOwner, servesUnit, settledSeparately, settlementKeyOf } from '../../shared/heatingPeriod.ts'
-import { periodMonths } from '../../shared/period.ts'
+import { allocationModel, hasHeatingCost, itemReaches, mayGetSettlementIn } from '../../shared/heatingModel.ts'
+import { hasOwnRhythm, heatingPeriodsEndingIn, plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { shiftMonths } from '../../shared/law/register.ts'
+import { periodMonths, periodOfKey } from '../../shared/period.ts'
 import type { BillingPeriod, CostItem, HeatingPlant, PeriodRules, Tenancy, Unit } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 
-export type RecipientTenancy = Pick<Tenancy, 'start' | 'end' | 'costModel' | 'heatingModel' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides'>
+export type RecipientTenancy = Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides'>
 export type RecipientUnit = Pick<Unit, 'id'> & Partial<Pick<Unit, 'noConnection' | 'parentUnitId'>>
 export type RecipientPlant = Pick<HeatingPlant, 'id' | 'periodStartMonth' | 'periodChanges' | 'separateSpans' | 'units'> & Partial<Pick<HeatingPlant, 'method'>>
-export type RecipientItem = Pick<CostItem, 'period' | 'category' | 'serviceFrom' | 'serviceTo'> & Partial<Pick<CostItem, 'heatingPlantId'>>
+export type RecipientItem = Pick<CostItem, 'period' | 'category' | 'serviceFrom' | 'serviceTo'>
+  & Partial<Pick<CostItem, 'heatingPlantId' | 'fuelDeliveryId' | 'key' | 'directUnitId' | 'tenancyAmounts' | 'customShares' | 'participantUnitIds'>>
+// Der Bestand des Objekts
+export type RecipientStock = { rules: PeriodRules; units: readonly RecipientUnit[]; plants: readonly RecipientPlant[]; costItems: readonly RecipientItem[] }
 type Span = Pick<BillingPeriod, 'from' | 'to'>
 
 export const livesIn = (t: Pick<Tenancy, 'start' | 'end'>, p: Span): boolean => compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0)
@@ -19,39 +24,78 @@ export const plantServes = (plant: Pick<HeatingPlant, 'units'>, u: RecipientUnit
   servesUnit(plant, { id: u.id, noConnection: u.noConnection ?? [], parentUnitId: u.parentUnitId ?? null })
 
 // Die getrennte Heizkostenabrechnung bekommt nur, wessen Heizung abgerechnet wird, auch „Mieter heizt selbst“; Pauschale und
-// Heizung in der Miete nicht, auch wenn die kalten Kosten abgerechnet werden. `unit` versorgt die Anlage (`plantServes`).
-export const getsHeatingSettlement = (t: Pick<Tenancy, 'heatingModel'>): boolean => allocationModel(t.heatingModel) === 'settlement'
+// Heizung in der Miete nicht, auch wenn die kalten Kosten abgerechnet werden.
+const getsHeatingSettlement = (t: Pick<Tenancy, 'heatingModel'>): boolean => allocationModel(t.heatingModel) === 'settlement'
 
 type MonthlySteps = readonly { from: string; monthlyCents: number }[] | null | undefined
 const rateAt = (steps: MonthlySteps, month: string): number =>
   [...(steps ?? [])].filter((s) => compareText(s.from, month) <= 0).sort((a, b) => compareText(a.from, b.from)).at(-1)?.monthlyCents ?? 0
 
+// Die Tage, über die die Abrechnung des Objekts eine Heizposition verteilt; `null`, wenn sie dort nicht steht. Eine Position
+// einer Anlage mit eigener Heizperiode trägt deren Schlüssel und gehört in den Zeitraum, in dem diese endet.
+function spanInObject(c: RecipientItem, p: BillingPeriod, { rules, plants }: Pick<RecipientStock, 'rules' | 'plants'>): Span | null {
+  if (c.category !== HEATING_CATEGORY) return null
+  const plant = c.heatingPlantId ? plants.find((x) => x.id === c.heatingPlantId) : undefined
+  const h = plant && hasOwnRhythm(plant) ? periodOfKey(plantRules(plant, rules), c.period) : null
+  if (plant && h) return h.to >= p.from && h.to <= p.to && !settledSeparately(plant, rules, h) ? h : null
+  return hasHeatingCost([c], p) ? p : null
+}
+
+// Steht im Zeitraum etwas in der Abrechnung des Objekts, das unter einem anderen Schlüssel erfasst ist? Eine Heizposition mit
+// eigener Heizperiode, oder eine Rechnung, deren Teil Mietfuchs über ihre Lieferung in eine benachbarte Heizperiode bucht.
+export const hasHeatingInObject = (p: BillingPeriod, stock: Pick<RecipientStock, 'rules' | 'plants' | 'costItems'>): boolean =>
+  stock.costItems.some((c) => {
+    if (spanInObject(c, p, stock) !== null) return true
+    const plant = c.fuelDeliveryId ? stock.plants.find((x) => x.id === c.heatingPlantId) : undefined
+    const h = plant ? periodOfKey(plantRules(plant, stock.rules), c.period) : null
+    return h !== null && compareText(shiftMonths(h.from, -12), p.to) <= 0 && compareText(shiftMonths(h.to, 12), p.from) >= 0
+  })
+
+// Trifft die Position die Wohnung? Auch über ihre Anlage hinaus (#1239), etwa direkt einer fremden Wohnung zugeordnet. Zimmer
+// und ihre Wohnung gelten hier als eins.
+function reaches(c: RecipientItem, t: RecipientTenancy, units: readonly RecipientUnit[]): boolean {
+  if (c.key === undefined) return true
+  const item = { key: c.key, directUnitId: c.directUnitId ?? null, tenancyAmounts: c.tenancyAmounts, customShares: c.customShares, participantUnitIds: c.participantUnitIds }
+  const flat = units.find((u) => u.id === t.unitId)?.parentUnitId ?? null
+  return units.some((u) => (u.id === t.unitId || u.id === flat || u.parentUnitId === t.unitId) && itemReaches(item, u.id, t.id))
+}
+
+// Die getrennte Heizkostenabrechnung der Anlage über die Heizperiode H: die Mieter der versorgten Wohnungen und wen eine
+// Position der Anlage trotzdem trifft, auch über den Teil einer Rechnung aus der Nachbarperiode.
+export function getsPlantSettlement(t: RecipientTenancy, plant: RecipientPlant, h: BillingPeriod, { units, costItems }: Pick<RecipientStock, 'units' | 'costItems'>): boolean {
+  if (!getsHeatingSettlement(t) || !livesIn(t, h)) return false
+  const unit = units.find((u) => u.id === t.unitId)
+  if (unit && plantServes(plant, unit)) return true
+  return costItems.some((c) => c.category === HEATING_CATEGORY && c.heatingPlantId === plant.id && (c.period === h.key || !!c.fuelDeliveryId) && reaches(c, t, units))
+}
+
 // Die Abrechnung des Objekts. Werden nur die Heizkosten abgerechnet und gehört davon etwas in eine getrennte
 // Heizkostenabrechnung (#1239), bleibt für sie nur, was dort nicht steht. Dann braucht es einen Anlass wie in der Berechnung
-// („Ohne Abrechnung“ in calc.ts): eine angerechnete Vorauszahlung, eine Heizposition dieses Zeitraums oder eine Anlage, deren
-// Kosten Mietfuchs selbst berechnet. Alles andere entscheidet `mayGetSettlementIn`.
-export function getsObjectSettlement(
-  t: RecipientTenancy, unit: RecipientUnit | undefined, p: BillingPeriod,
-  { rules, plants, costItems }: { rules: PeriodRules; plants: readonly RecipientPlant[]; costItems: readonly RecipientItem[] },
-): boolean {
-  // Eine Heizposition trägt den Schlüssel ihrer Heizperiode und gehört in den Zeitraum, in dem diese endet (`settlementKeyOf`).
-  const jointHere = (c: RecipientItem): boolean => {
-    if (c.category !== HEATING_CATEGORY || !c.heatingPlantId) return false
-    const at = settlementKeyOf({ period: c.period, heatingPlantId: c.heatingPlantId }, rules, plants)
-    return !at.separate && at.key === p.key
-  }
-  if (!mayGetSettlementIn(t, p, hasHeatingCost(costItems, p) || costItems.some(jointHere))) return false
+// („Ohne Abrechnung“ in calc.ts): eine angerechnete Vorauszahlung oder Heizkosten dieses Zeitraums. Alles andere entscheidet
+// `mayGetSettlementIn`.
+export function getsObjectSettlement(t: RecipientTenancy, p: BillingPeriod, stock: RecipientStock): boolean {
+  const { rules, units, plants, costItems } = stock
+  const ending = plants.flatMap((plant) => heatingPeriodsEndingIn(plantRules(plant, rules), p).map((h) => ({ plant, h, separate: settledSeparately(plant, rules, h) })))
+  // Außer beim Messdienst bucht Mietfuchs Brennstoff ohne eigene Position: den Teil einer Rechnung aus der Nachbarperiode oder
+  // den Vorrat, mit dem Schlüssel jener Position und damit auch an Wohnungen anderer Anlagen. Beim Messdienst nicht: Die
+  // Positionen dort lassen sich mit keiner Lieferung verknüpfen (db/repository.ts, db/heating.ts).
+  const fuel = ending.some((e) => !e.separate && e.plant.method !== undefined && e.plant.method !== 'service' && livesIn(t, e.h))
+  const heatingHere = (reach: boolean): boolean => fuel || costItems.some((c) => {
+    const span = spanInObject(c, p, stock)
+    return span !== null && livesIn(t, span) && (!reach || reaches(c, t, units))
+  })
+
+  if (!livesIn(t, p)) return false
+  if (!mayGetSettlementIn(t, p, heatingHere(false))) return false
+  const unit = units.find((u) => u.id === t.unitId)
   if ((t.costModel ?? 'settlement') === 'settlement' || unit === undefined) return true
   const serving = plants.filter((x) => plantServes(x, unit))
-  const months = periodMonths(p).filter((m) => compareText(m, t.start.slice(0, 7)) >= 0 && (t.end === null || compareText(m, t.end.slice(0, 7)) <= 0))
   const elsewhere = (m: string): boolean => serving.some((x) => separateOwner(x, rules, m) !== null)
-  const endingIn = serving.flatMap((x) => heatingPeriodsEndingIn(plantRules(x, rules), p).map((h) => ({ plant: x, separate: settledSeparately(x, rules, h), h })))
-  if (!periodMonths(p).some(elsewhere) && !endingIn.some((e) => e.separate)) return true
+  if (!periodMonths(p).some(elsewhere) && !ending.some((e) => e.separate && serving.includes(e.plant))) return true
 
+  const months = periodMonths(p).filter((m) => compareText(m, t.start.slice(0, 7)) >= 0 && (t.end === null || compareText(m, t.end.slice(0, 7)) <= 0))
   const corrected = t.prepaymentOverrides?.[p.key]
   const prepaid = corrected != null ? corrected > 0
     : months.some((m) => rateAt(t.prepayments, m) > 0 || (!elsewhere(m) && rateAt(t.heatingPrepayments, m) > 0))
-  if (prepaid) return true
-  if (endingIn.some((e) => !e.separate && e.plant.method === 'self' && livesIn(t, e.h))) return true
-  return costItems.some((c) => (c.heatingPlantId ? jointHere(c) && serving.some((x) => x.id === c.heatingPlantId) : hasHeatingCost([c], p)))
+  return prepaid || heatingHere(true)
 }

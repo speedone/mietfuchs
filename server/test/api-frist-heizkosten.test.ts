@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { withEnv, type Server } from '../testing/api.ts'
 import { house, json, ok, post, separatePlant } from '../testing/dispatchHouse.ts'
-import type { HeatingPlant, Property, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { DepositStatementInfo, HeatingPlant, Property, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 
 type SettlementItem = Extract<UpcomingDeadline, { kind: 'settlement' }>
 const itemsOf = async (s: Server) => (await s.api<UpcomingDeadlines>('/api/upcoming')).items.filter((i): i is SettlementItem => i.kind === 'settlement')
@@ -198,4 +198,54 @@ test('Invariante: eine Frist steht genau dann da, wenn die Abrechnung mindestens
   }
   // Beide Seiten der Regel kommen vor
   for (const { no, yes } of [seen.object, seen.heating]) assert.ok(no > 5 && yes > 5, JSON.stringify(seen))
+}))
+
+// ---------- Heizkosten, die trotz getrennter Abrechnung in der des Objekts stehen (Nachprüfung #1239) ----------
+
+const FLAT_COLD: Model = { costModel: 'flatRate', heatingModel: 'settlement', prepayments: [], flatRates: FLAT }
+const delivery = async (s: Server, plantId: string, body: object) => (await post<{ id: string }>(s, `/api/heating-plants/${plantId}/deliveries`, body)).id
+const calendarNames = async (s: Server, year: string) =>
+  new RegExp(`(?<!Heizkosten)Abrechnung ${year} versenden`).test((await (await fetch(`${s.base}/api/calendar.ics`)).text()).replace(/\r\n /g, ''))
+// Vor Ablauf der Frist 2025: Cockpit, Archivieren, Kalender und die Aufstellung zur Kaution nennen die Abrechnung des Objekts.
+const EARLY = { NKA_TEST_TODAY: '2026-11-20' }
+async function assertObjectDeadline(s: Server, propertyId: string, year: string, tenancyIds: string[]) {
+  assert.ok((await namesIn(s, `/api/settlement/${year}-01`)).length > 0, 'die Abrechnung hat Empfänger')
+  const pending = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).filter((i) => tenancyIds.includes(i.tenancyId)).map((i) => i.pending.includes(year))
+  assert.deepEqual({
+    cockpit: (await itemsOf(s)).some((i) => i.id === `settlement:${year}-01`),
+    archive: (await archiveTexts(s, propertyId, (await s.api<UpcomingDeadlines>('/api/upcoming')).today)).some((t) => t.startsWith(`Abrechnung ${year} `)),
+    calendar: await calendarNames(s, year), pending,
+  }, { cockpit: true, archive: true, calendar: true, pending: tenancyIds.map(() => true) })
+}
+
+test('Gas mit freien Schlüsseln: Der Teil einer Rechnung für die gemeinsame Heizperiode löst die Frist des Objekts aus', () => withEnv(EARLY, async (s) => {
+  const { a, b, propertyId } = await house(s)
+  const plant = await separatePlant(s, { method: 'manual' })
+  for (const t of [a, b]) await change(s, t.id, FLAT_COLD)
+  const id = await delivery(s, plant.id, { label: 'Gas', invoiceFrom: '2025-01-01', invoiceTo: '2025-12-31' })
+  await post(s, '/api/costItems', { period: '2025-05', category: 'Heizung und Warmwasser', description: 'Gas', amountCents: 240000, key: 'area', heatingPlantId: plant.id, heatingPart: 'fuel', fuelDeliveryId: id, taxYear: 2025 })
+  await assertObjectDeadline(s, propertyId, '2025', [a.id, b.id])
+}))
+
+test('Heizposition einer anderen Anlage trifft die Wohnung: Frist des Objekts', () => withEnv(EARLY, async (s) => {
+  const { a, b, eg, og, propertyId } = await house(s)
+  const dg = await post<Unit>(s, '/api/units', { name: 'DG', areaM2: 50, participates: true })
+  await separatePlant(s, { name: 'Nord', buildingWith: 'own', units: [eg, og].map((u) => ({ unitId: u.id, heatedAreaM2: 50 })) })
+  const { plant } = await post<{ plant: HeatingPlant }>(s, '/api/heating-plants', { energy: 'gas', method: 'service', name: 'Süd', buildingWith: 'own', units: [{ unitId: dg.id, heatedAreaM2: 50 }] })
+  for (const t of [a, b]) await change(s, t.id, FLAT_COLD)
+  await post(s, '/api/costItems', { period: '2025-01', category: 'Heizung und Warmwasser', description: 'Heizkörper EG', amountCents: 90000, key: 'direct', directUnitId: eg.id, heatingPlantId: plant.id, taxYear: 2025 })
+  await assertObjectDeadline(s, propertyId, '2025', [a.id])
+}))
+
+test('Position der getrennt abgerechneten Anlage an einer fremden Wohnung: Frist der Heizkostenabrechnung, auch zur Kaution', () => withEnv(DAY, async (s) => {
+  const { a, b, eg, og } = await house(s)
+  const dg = await post<Unit>(s, '/api/units', { name: 'DG', areaM2: 50, participates: true })
+  const plant = await separatePlant(s, { name: 'Süd', buildingWith: 'own', units: [{ unitId: dg.id, heatedAreaM2: 50 }] })
+  await change(s, b.id, { heatingModel: 'inclusive', heatingPrepayments: [] })
+  assert.deepEqual([await namesIn(s, `/api/heating-settlement/${plant.id}/2025-05`), (await heatingOf(s)).length, og.id !== eg.id], [[], 0, true])
+  await post(s, '/api/costItems', { period: '2025-05', category: 'Heizung und Warmwasser', description: 'Heizkörper EG', amountCents: 90000, key: 'direct', directUnitId: eg.id, heatingPlantId: plant.id, taxYear: 2026 })
+  assert.deepEqual(await namesIn(s, `/api/heating-settlement/${plant.id}/2025-05`), ['Adler'])
+  assert.equal((await heatingOf(s)).length, 1)
+  const info = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((i) => i.tenancyId === a.id)
+  assert.ok(info?.pending.includes('Heizkosten 2025/2026'), JSON.stringify(info))
 }))
