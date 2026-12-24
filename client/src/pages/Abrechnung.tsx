@@ -1429,7 +1429,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 <p className="muted">
                   Ein Mietverhältnis, das ganz in einer Zeit liegt, in der die Einheit laut ihrer Nutzung nicht vermietet
                   ist, bekommt keine Abrechnung. Bitte prüfen Sie in den Stammdaten Ein- und Auszug, den Nutzungswechsel und ob die
-                  Nebenkosten überhaupt abgerechnet werden.
+                  Betriebskosten überhaupt abgerechnet werden.
                 </p>
               )}
             </Card>
