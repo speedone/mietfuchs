@@ -100,6 +100,15 @@ describe('Name im Titel der Meldung (#1224)', () => {
   test.each([
     ['Bei Mueller tropft es', 'Erika Müller'], ['Bei Müller tropft es', 'Erika Mueller'], ['Bei Mu\u0308ller tropft es', 'Erika Müller'],
     ['Bei Muller tropft es', 'Erika Müller'], ['Strauss: Fenster', 'Jens Strauß'], ['Jose: Licht', 'José Kahn'], ['Heizung bei Vu kalt', 'Van Vu'],
+    // Trennzeichen, auch das weiche, trennen einen Namen nicht
+    ['OBrien: Licht', "Pat O'Brien"], ['Licht bei O’Brien', 'Pat OBrien'], ['Dangelo: Tür', "Rosa D'Angelo"], ["D'Angelo: Tür", 'Rosa Dangelo'],
+    ['McDonald: Bad', 'Ann Mc Donald'], ['Mc Donald: Bad', 'Ann McDonald'], ['Kleinschmidt: Bad', 'Eva Klein-Schmidt'], ['Klein-Schmidt: Bad', 'Eva Kleinschmidt'],
+    ['Bei Mül\u00adler tropft es', 'Erika Müller'],
+    ['Joergensen: Tür', 'Bo Jørgensen'], ['Jorgensen: Tür', 'Bo Jørgensen'], ['Aagaard: Tür', 'Bo Ågaard'],
+    // Kurze Namen
+    ['Vus Heizung', 'Van Vu'], ['Lis Balkontür', 'Min Li'], ['Ottwohnung: Licht', 'Karl Ott'], ['Vuwohnung: Licht', 'Van Vu'],
+    // Allgemeinwörter und Titel, die der Nachname sind
+    ['Ing: Tür', 'Thi Ing'], ['Keller: Tür', 'Eva Keller'], ['Herr: Tür', 'Peter Herr'],
     ['Müllersche Wohnung', 'Erika Müller'], ['Müllerwohnung: Licht', 'Erika Müller'], ['Fenster klemmt', 'Paul Fenster'], ['Lukasz ruft an', 'Łukasz Nowak'],
   ])('%s (Mieter %s): ersetzt', (title, tenant) => {
     expect(preset(title, tenant)).toMatchObject({ title: 'Meldung vom 01.12.2026', nameHidden: true })
@@ -110,12 +119,14 @@ describe('Name im Titel der Meldung (#1224)', () => {
   ])('%s (gemeldet von %s): bleibt', (title, by) => {
     expect(preset(title, 'Kaya', by, [{ name: 'Hinterhaus links' }])).toMatchObject({ title, nameHidden: false })
   })
-  test('Nach der Anrede ist auch ein Allgemeinwort ein Name', () => {
-    expect(preset('Keller: Schlüssel fehlt', 'Kaya', 'Herr Keller').nameHidden).toBe(true)
-    expect(preset('Keller: Schlüssel fehlt', 'Kaya', 'Frau von Keller').nameHidden).toBe(true)
+  test.each(['Herr Keller', 'Frau von Keller', 'Herr Dr. Keller', 'Dr. Keller', 'Herr Peter Keller', 'Peter Keller', 'Herr Keller, Nachbar'])('gemeldet von „%s“: „Keller“ ist ein Name', (by) => {
+    expect(preset('Keller: Schlüssel fehlt', 'Kaya', by).nameHidden).toBe(true)
   })
-  test('Kurze Namen nur als ganzes Wort, Anrede und Titel nie', () => {
+  test.each(['Hausmeister Keller', 'Frau aus dem Keller', 'Mieter im Keller', 'Herr Roth, Keller'])('gemeldet von „%s“: „Keller“ ist der Ort', (by) => {
+    expect(preset('Keller: Schlüssel fehlt', 'Kaya', by).nameHidden).toBe(false)
+  })
+  test('Zwei Buchstaben treffen nicht jeden Wortanfang, Anrede und Titel nie', () => {
     expect(preset('Vulkanofen raucht', 'Van Vu').nameHidden).toBe(false)
-    expect(preset('Herr der Lage: Tür', 'Herr Dr. Kaya und Frau Roth').nameHidden).toBe(false)
+    expect(preset('Herr der Lage: Tür', 'Herr Dr.-Ing. Kaya und Frau Roth').nameHidden).toBe(false)
   })
 })

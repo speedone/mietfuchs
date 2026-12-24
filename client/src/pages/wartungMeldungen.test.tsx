@@ -229,9 +229,13 @@ test('#1224: „Erledigt“ speichert zuerst, was im Fenster geändert ist, und 
   fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Installateur' }))
   const drawer = await screen.findByRole('dialog', { name: 'Installateur bearbeiten' })
   fireEvent.change(await within(drawer).findByLabelText(/^Zur Meldung/), { target: { value: 'm1' } })
+  const before = sent.filter((s) => s.method === 'GET' && s.url.startsWith('/api/damages')).length
   fireEvent.change(within(drawer).getByLabelText(/^Notiz/), { target: { value: 'Klingeln' } })
   fireEvent.click(within(drawer).getByRole('button', { name: 'Erledigt' }))
   expect(await within(drawer).findByText(/Gerade nicht möglich/)).toBeTruthy()
+  // Die Seite lädt auch die Meldungen neu: Der Termin steht schon an seiner
+  const loads = () => sent.filter((s) => s.method === 'GET' && s.url.startsWith('/api/damages')).length
+  await waitFor(() => expect(loads()).toBeGreaterThan(before))
   // Gescheitert ist nur das Erledigen: Beim zweiten Mal wird nicht noch einmal gespeichert
   failDone = false
   fireEvent.click(within(drawer).getByRole('button', { name: 'Erledigt' }))

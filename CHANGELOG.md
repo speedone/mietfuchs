@@ -10,9 +10,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Termin zu einer Meldung oder einem Schaden: „Termin anlegen“ im Menü und im Fenster belegt Titel und Ort vor. Die Meldung nennt
   ihre Termine, der Termin nennt die Meldung, und von beiden Seiten führt ein Klick zur anderen; auch ein vorhandener
-  Termin lässt sich zuordnen, und „Erledigt & Schäden“ zeigt den offenen Termin an der Zeile. Haken Sie den Termin ab, bleibt die Meldung offen, und Mietfuchs bietet an, die Arbeit einzutragen. Wird
-  die Meldung gelöscht, bleibt der Termin. Nennt ihr Titel einen Mieter, schlägt Mietfuchs für den Termin „Meldung vom …“
-  vor und sagt, warum: Der Titel steht auch im Kalender ([#1224](https://github.com/speedone/mietfuchs/issues/1224)).
+  Termin lässt sich zuordnen, und „Erledigt & Schäden“ zeigt den offenen Termin an der Zeile. Haken Sie den Termin ab,
+  bleibt die Meldung offen, und Mietfuchs bietet an, die Arbeit einzutragen. Wird die Meldung gelöscht, bleibt der Termin.
+  Was im Titel des Termins steht, steht auch im Kalender; erkennt Mietfuchs im Titel der Meldung einen Namen, schlägt es
+  einen neutralen Titel vor ([#1224](https://github.com/speedone/mietfuchs/issues/1224)).
 - Akten für Mieter, Wohnung und Objekt: Ein Klick auf den Namen öffnet rechts ein Fenster mit allem dazu. Oben steht, was offen
   ist, auch Einwendungen, überfällige Prüfungen und Termine; darunter Eckdaten, Notiz, Verlauf und Dokumente. Beim Mieter kommt die Kaution
   dazu, bei der Wohnung ihre Mieter, Zimmer, Schlüssel, Zähler mit letzter Ablesung und Ausstattung, beim Objekt alle

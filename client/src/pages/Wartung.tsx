@@ -516,7 +516,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       )}
       {editing?.kind === 'reminder' && (
         <ReminderDrawer key={editing.reminder?.id ?? 'new'} propertyId={propertyId} reminder={editing.reminder} preset={editing.preset} units={ownUnits} equipment={all} damages={damages}
-          multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
+          multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => { setStamp((n) => n + 1); void reload() }}
           onOpenDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} />
       )}
       {editing?.kind === 'document' && (

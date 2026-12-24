@@ -322,7 +322,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       )}
       {editing?.kind === 'reminder' && (
         <ReminderDrawer key={editing.reminder?.id ?? 'new'} propertyId={propertyId} reminder={editing.reminder} units={units}
-          equipment={equipment} damages={damages} multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
+          equipment={equipment} damages={damages} multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => { void reload(); onRemindersChanged?.() }}
           onOpenDamage={onOpenDamage && ((d) => { setEditing(null); onOpenDamage(d) })} onDamageWork={onDamageWork && ((d) => { setEditing(null); onDamageWork(d) })} />
       )}
     </>

@@ -46,7 +46,7 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   weiter oder schließt einen einmaligen Termin. `damageId` (#1224) nennt die Meldung oder den Schaden desselben Objekts
   (nie bei „für alle Objekte“); Erledigen ändert daran nichts, Löschen leert den Verweis (`detachDamages`). Kommt
   ein Gerät in eine andere Wohnung, zieht der Termin mit (`followEquipmentReminders`, #1238). Den Titel belegt
-  `reminderPresetOf` ohne Namen des Mieters vor (`mentionsName`, im Zweifel ersetzt), denn er geht in den Kalender. Routen `GET/POST /api/custom-reminders`, `PUT/DELETE …/:id`. Journal,
+  `reminderPresetOf` neutral vor, wenn `mentionsName` darin einen Namen erkennt (im Zweifel ersetzt, kein vollständiger Schutz), denn er geht in den Kalender. Routen `GET/POST /api/custom-reminders`, `PUT/DELETE …/:id`. Journal,
   Rücksprung und Backup kennen beide Tabellen. Tests: api-pruefungen.test.ts, pruefungen.test.ts.
 - **Schlüssel nach Anzahl der Geräte** (PR 6, Entwurf 7; `devices` in calc.ts, Regeln in shared/deviceKey.ts, Formular
   client/src/deviceKeyForm.ts): `CostItem.deviceKind` (Art, nur `DEVICE_KEY_KINDS`: Arten mit Ort Wohnung, nie „Sonstiges“)
