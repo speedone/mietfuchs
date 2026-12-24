@@ -123,6 +123,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   steht darunter „Gerät (optional)“ mit genau diesen Geräten, bei einer Arbeit am Haus auch „Alle Rauchwarnmelder (6)“.
   Bisher standen sämtliche Geräte aller Wohnungen in einer langen Auswahl. Eingetragene Geräte bleiben erhalten
   ([#1222](https://github.com/speedone/mietfuchs/issues/1222)).
+- Meldung und Schaden: „Arbeit anlegen“ heißt im Menü „Mehr“ jetzt wie im Fenster, bisher stand an der Meldung „Erledigte Arbeit
+  eintragen“ ([#1224](https://github.com/speedone/mietfuchs/issues/1224)).
 
 ### Behoben
 
@@ -198,14 +200,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Kalender, das Archivieren und die Aufstellung zur Kaution jetzt auch diese Frist
   ([#1241](https://github.com/speedone/mietfuchs/issues/1241)).
 - Nach dem Versand einer getrennten Heizkostenabrechnung nennen „Demnächst fällig“ und der Kalender jetzt auch ihre
-  Einwendungsfrist, bei verschiedenen Versanddaten je Mieter; der Klick führt zu dieser Abrechnung
+  Einwendungsfrist, bei verschiedenen Versanddaten je Mieter; der Klick führt zu dieser Abrechnung. Bei Gewerbe, Stellplatz
+  und Lager steht im Kalender „Einwendungen der Mieter … (Anhalt)“ statt „Einwendungsfrist …“, denn die Frist für Wohnraum
+  gilt dort nicht
   ([#1234](https://github.com/speedone/mietfuchs/issues/1234)).
 - Schreiben zur Forderung und Zahlungserinnerung dazu: Der Verwendungszweck nennt jetzt die Forderung, etwa „Schlüssel:
   Haustürschlüssel verloren vom 03.11.2026, EG links“ statt „Forderung, EG links“, im Text und im QR-Code gleich. Bei mehreren
   stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung
   vor, auch bei Raten, und nicht als Miete, wenn der Grund „Miete November 2026“ heißt; nie mehr, als offen ist. Miete und
-  Forderung in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht
+  Forderung in einer Überweisung teilt es auf, wenn der Betrag genau aufgeht. Nennt eine Zahlung die Forderung, geht sie einer
+  älteren vor, bei der nur der Betrag passt; ist die Forderung schon für eine andere Zahlung vorgeschlagen, steht das da
   ([#1220](https://github.com/speedone/mietfuchs/issues/1220)).
+- „Merkmale verwalten“: Nach dem Schließen einer Meldung bleibt der Tastaturfokus im Fenster
+  ([#1156](https://github.com/speedone/mietfuchs/issues/1156)).
 - Ausstattung & Wartung, Reiter „Anstehend“: Erledigte eigene Termine stehen jetzt eingeklappt unter den offenen, etwa
   „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappen Sie die erledigten auf,
   kommen sie mit. Suche und Filter finden sie weiterhin

@@ -1141,3 +1141,31 @@ test('#1220: zwei Raten einer Forderung in einem Auszug gehen beide an sie; beza
   assert.deepEqual(claims.map((c) => c.openCents), [0])
   assert.deepEqual((await transactions(s)).find((x) => x.bookingDate === '2026-03-30')?.suggestion?.target, { type: 'newPayment', kind: 'tenantClaim' })
 }))
+
+// Nachzügler 0.29.0: Eine ältere offene Zahlung über denselben Betrag belegt die Forderung nur, wenn keine spätere sie nennt.
+test('#1220: Wer die Forderung nennt, bekommt sie vor einer älteren Zahlung gleichen Betrags; nennen beide sie, sagt die zweite, dass sie vergeben ist', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2026-04')
+  const r = await json(s, 'POST', '/api/tenant-claims', { tenancyId: t.id, kind: 'damage', reason: 'Brandfleck', date: '2026-03-02', amountCents: 20000, taxable: false, note: null, damageId: null })
+  assert.equal(r.status, 201, await r.clone().text())
+  const purpose = 'Schaden: Brandfleck vom 02.03.2026, EG'
+  const [open] = await s.api<{ designation: string }[]>('/api/bank/tenant-claims')
+  const claim = { type: 'newPayment', kind: 'tenantClaim', designatedClaim: open?.designation }
+  const seen = async () => (await transactions(s)).sort((a, b) => (a.bookingDate < b.bookingDate ? -1 : 1)).map((x) => x.suggestion)
+
+  await importEntries(s, [{ date: '2026-03-10', cents: 20000, purpose: 'Überweisung' }])
+  assert.deepEqual((await seen())[0]?.target, claim)
+  await importEntries(s, [{ date: '2026-03-20', cents: 20000, purpose }])
+  const [older, naming] = await seen()
+  assert.deepEqual(naming?.target, claim)
+  assert.match(naming?.reason ?? '', /nennt die Forderung .* und der Betrag passt/)
+  assert.notDeepEqual(older?.target, claim)
+
+  await importEntries(s, [{ date: '2026-03-25', cents: 20000, purpose }])
+  const third = (await seen())[2]
+  assert.deepEqual(third?.target, { type: 'newPayment', kind: 'tenantClaim' })
+  assert.match(third?.reason ?? '', /dafür ist schon eine andere Zahlung vorgeschlagen/)
+  await book(s, asSuggested((await transactions(s)).filter((x) => x.bookingDate === '2026-03-20')))
+  const left = (await transactions(s)).find((x) => x.bookingDate === '2026-03-25')
+  assert.match(left?.suggestion?.reason ?? '', /auf die nichts mehr offen ist/)
+}))
