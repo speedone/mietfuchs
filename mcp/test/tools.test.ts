@@ -132,6 +132,42 @@ test('Lange Antwort: nennt die Angaben zum Eingrenzen; ein einzelner großer Ein
   assert.match(present(toolNamed('get_heating_settlements'), heating)[0] ?? '', /statements Nr\. 1 bis \d+ von 400/)
 })
 
+test('Bedeutung der Felder: Kommt ein Name auch ohne Erklärung vor, steht dabei, wo sie gilt', () => {
+  const list = (properties: object) => ({ type: 'array', items: { type: 'object', properties } })
+  const properties = { claims: list({ date: { type: 'string', description: 'Tag der Forderung' } }), payments: list({ date: { type: 'string' } }) }
+  const [tool = assert.fail()] = toolsOf({ paths: { '/a': { get: { operationId: 'a', responses: { 200: { content: { 'application/json': { schema: { type: 'object', properties } } } } } } } } })
+  assert.match(present(tool, { claims: [{ date: 'x' }], payments: [{ date: 'y' }] })[2] ?? '', /^date \(in claims\): Tag der Forderung$/m)
+  assert.match(present(tool, { claims: [{ date: 'x' }] })[2] ?? '', /^date: Tag der Forderung$/m)
+  assert.equal(present(tool, { payments: [{ date: 'y' }] })[2], undefined)
+})
+
+test('Lange Antwort: Ein einzelner zu großer Eintrag teilt sich an seinen Listen, ohne solche steht die Überlänge dabei', () => {
+  const tool = toolNamed('list_open_items')
+  const small = (i: number) => ({ tenancyId: `t${i}`, claims: [{ label: 'kurz' }] })
+  const claims = Array.from({ length: 500 }, (_, i) => ({ claimId: `c${i}`, label: 'x'.repeat(200) }))
+  const accounts = [small(0), { tenancyId: 'groß', claims }, small(2)]
+  const got = new Map<string, unknown[]>()
+  const order: string[] = []
+  let count = 1
+  for (let part = 1; part <= count; part++) {
+    const [head = '', data = ''] = present(tool, { accounts }, part)
+    count = Number(/Teil \d+ von (\d+)/.exec(head)?.[1] ?? assert.fail(head))
+    assert.ok(data.length <= 42_000, `${data.length}`)
+    for (const a of JSON.parse(data).accounts) {
+      if (order.at(-1) !== a.tenancyId) order.push(a.tenancyId)
+      got.set(a.tenancyId, [...(got.get(a.tenancyId) ?? []), ...a.claims])
+      if (a.tenancyId === 'groß') assert.match(head, /accounts Nr\. 2 von 3, davon nur claims Nr\. \d+ bis \d+ von 500/)
+    }
+  }
+  assert.ok(count >= 5)
+  assert.deepEqual(order, ['t0', 'groß', 't2'])
+  assert.deepEqual(got.get('groß'), claims)
+  const long = { accounts: [small(0), { label: 'x'.repeat(90_000) }] }
+  assert.doesNotMatch(present(tool, long, 1)[0] ?? '', /länger als üblich/)
+  assert.match(present(tool, long, 2)[0] ?? '', /länger als üblich/)
+  assert.match(present(tool, { note: 'x'.repeat(90_000) })[0] ?? '', /länger als üblich/)
+})
+
 test('Teil: Angabe des Adapters, geht nicht an Mietfuchs', () => {
   const units = toolNamed('list_units')
   assert.deepEqual((units.inputSchema.properties as any).part.type, 'integer')

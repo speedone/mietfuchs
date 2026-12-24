@@ -4,8 +4,9 @@
 import dns from 'node:dns'
 import http from 'node:http'
 import https from 'node:https'
+import type { LookupFunction } from 'node:net'
 import tls from 'node:tls'
-import { HINT, homeOnly, parseAddress, Problem } from './address.ts'
+import { HINT, parseAddress, Problem, steadyLookup, type Resolve } from './address.ts'
 
 const MAX_BYTES = 4 * 1024 * 1024
 const TIMEOUT_MS = 60_000
@@ -15,7 +16,8 @@ const NEW_KEY = 'Legen Sie in Mietfuchs unter „Einstellungen → Zugang & Ger�
 const TOO_OLD = 'Dieses Mietfuchs hat die Schnittstelle für andere Programme noch nicht. Bitte aktualisieren Sie Mietfuchs.'
 const CERTIFICATE = /CERT|SELF_SIGNED|UNABLE_TO_(?:GET|VERIFY)/
 
-type Reply = { status: number, body: Record<string, unknown> | null }
+// `remote`: die Adresse, mit der die Verbindung wirklich steht
+type Reply = { status: number, body: Record<string, unknown> | null, remote: string | undefined }
 
 // Dazu die Zertifikate, denen dieser Rechner vertraut, etwa das Stammzertifikat von Caddy aus docs/docker.md. Node nimmt sie
 // nicht von selbst; ältere Fassungen können sie nicht lesen und bleiben bei den mitgelieferten.
@@ -30,13 +32,14 @@ function trusted(): string[] | undefined {
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null)
 
 // Eine Verbindung für Begrüßung und Abfrage. Ein eigener Agent: keiner, dem eine Umgebungsvariable einen Proxy unterschieben könnte
-const lineTo = (base: URL, ca: string[] | undefined): http.Agent =>
-  base.protocol === 'https:' ? new https.Agent({ keepAlive: true, maxSockets: 1, ...(ca ? { ca } : {}) }) : new http.Agent({ keepAlive: true, maxSockets: 1, lookup: homeOnly(dns.lookup) })
+const lineTo = (base: URL, ca: string[] | undefined, lookup: LookupFunction): http.Agent =>
+  base.protocol === 'https:' ? new https.Agent({ keepAlive: true, maxSockets: 1, lookup, ...(ca ? { ca } : {}) }) : new http.Agent({ keepAlive: true, maxSockets: 1, lookup })
 
 type Request = { line: http.Agent, key?: string, timeout: AbortSignal, cancel?: AbortSignal }
 function read(url: URL, { line, key, timeout, cancel }: Request): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const options = { headers: { accept: 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) }, agent: line, signal: timeout }
+    let remote: string | undefined
     const onResponse = (res: http.IncomingMessage) => {
       const chunks: Buffer[] = []
       let size = 0
@@ -53,18 +56,23 @@ function read(url: URL, { line, key, timeout, cancel }: Request): Promise<Reply>
           const text = Buffer.concat(chunks).toString('utf8')
           body = JSON.parse(key ? text.replaceAll(key, '[Schlüssel]') : text)
         } catch { /* keine Antwort der Schnittstelle, der Aufrufer sieht `null` */ }
-        resolve({ status: res.statusCode ?? 0, body: record(body) })
+        resolve({ status: res.statusCode ?? 0, body: record(body), remote })
       })
     }
     const req = (url.protocol === 'https:' ? https : http).get(url, options, onResponse)
     req.on('error', reject)
+    // Beim Lesen der Antwort kann die Verbindung schon zu sein, dann nennt sie ihre Adresse nicht mehr
+    req.on('socket', (socket) => {
+      remote = socket.remoteAddress
+      socket.once('connect', () => { remote = socket.remoteAddress })
+    })
     cancel?.addEventListener('abort', () => req.destroy(), { once: true })
   })
 }
 
 export type Mietfuchs = { get: (path: string, options?: { query?: URLSearchParams, cancel?: AbortSignal }) => Promise<Record<string, unknown>> }
 
-export function connect({ address, key: givenKey }: { address: string, key: string }): Mietfuchs {
+export function connect({ address, key: givenKey, resolve = dns.lookup }: { address: string, key: string, resolve?: Resolve }): Mietfuchs {
   const key = givenKey.trim()
   let ca: string[] | undefined
 
@@ -100,11 +108,13 @@ export function connect({ address, key: givenKey }: { address: string, key: stri
       if (query) url.search = query.toString()
       if (base.protocol === 'https:') ca ??= trusted()
       if (cancel?.aborted) throw new Problem('Die Abfrage wurde abgebrochen.')
-      const line = lineTo(base, ca)
+      const { lookup, hold } = steadyLookup(resolve, base.protocol === 'https:')
+      const line = lineTo(base, ca, lookup)
       let reply: Reply
       try {
         const hello = await ask(new URL('/healthz', base), QUICK_MS, { line, cancel })
         if (hello.body?.app !== 'mietfuchs') throw new Problem(`Unter ${base.origin} antwortet ein anderes Programm, nicht Mietfuchs. Der Schlüssel wurde nicht gesendet. Prüfen Sie die Adresse in den Einstellungen Ihres KI-Programms.`)
+        if (!hold(hello.remote)) throw new Problem(`Die Verbindung zu ${base.origin} ist nicht eindeutig, deshalb wurde der Schlüssel nicht gesendet. Bitte versuchen Sie es noch einmal.`)
         reply = await ask(url, path === '/openapi.json' ? QUICK_MS : TIMEOUT_MS, { line, key, cancel })
       } finally {
         line.destroy()

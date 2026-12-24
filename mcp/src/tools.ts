@@ -86,9 +86,11 @@ function fieldsOf(schema: unknown, schemas: Json): Map<string, Meaning[]> {
       walk(schemas[value.$ref.slice(REF.length)], at, depth + 1)
     }
     for (const [name, field] of Object.entries(recordOf(value.properties))) {
-      const text = meaningOf(recordOf(field))
+      // Auch ohne Erklärung gemerkt (leer): Sonst gälte die eines gleichnamigen Feldes scheinbar für beide
+      const meaning = meaningOf(recordOf(field))
+      const text = meaning.startsWith('Kennung ') ? '' : meaning
       const known = fields.get(name) ?? []
-      if (text && !text.startsWith('Kennung ') && !known.some((m) => m.at === at && m.text === text)) fields.set(name, [...known, { at, text }])
+      if (!known.some((m) => m.at === at && m.text === text)) fields.set(name, [...known, { at, text }])
       walk(field, name, depth + 1)
     }
     for (const [key, inner] of Object.entries(value)) if (key !== 'properties') walk(inner, at, depth + 1)
@@ -185,7 +187,7 @@ const some = (value: unknown, test: (name: string, value: unknown) => boolean): 
 // Deshalb teilt der Adapter an den Listen und sagt in jedem Teil, was fehlt; die Angabe `part` holt den nächsten.
 const PART = 'part'
 const MAX_PART = 40_000
-// Ein einzelner Eintrag ist zu groß, um ihn zu teilen
+// Darüber hilft auch der Hinweis auf die Überlänge nicht mehr
 const MAX_ANSWER = 200_000
 
 type List = { path: string[], items: unknown[] }
@@ -202,39 +204,51 @@ const replaced = (value: unknown, path: readonly string[], items: unknown[]): un
 }
 const nameOf = (path: readonly string[]): string => path.filter((k) => k !== '0').join('.')
 
-type Part = { body: unknown, count: number, lists: string[] }
-function partOf(body: unknown, part: number): Part {
+type Piece = { body: unknown, lists: string[] }
+type Part = Piece & { count: number }
+// Alle Teile in fester Reihenfolge. Mehr als `max` Zeichen hat ein Teil nur, wenn sich nichts mehr teilen lässt.
+function piecesOf(body: unknown, max: number): Piece[] {
   const size = JSON.stringify(body).length
-  const lists = size > MAX_PART ? listsOf(body).filter((l) => JSON.stringify(l.items).length > 1_000) : []
+  const lists = size > max ? listsOf(body).filter((l) => JSON.stringify(l.items).length > 1_000) : []
   const sizes = lists.map((l) => l.items.map((item) => JSON.stringify(item).length + 1))
   const rest = size - sizes.flat().reduce((sum, n) => sum + n, 0)
-  const room = Math.max(MAX_PART - rest, MAX_PART / 4)
-  // Je Teil und Liste der erste Eintrag und der nach dem letzten
-  const parts: [number, number][][] = []
+  const room = Math.max(max - rest, max / 4)
+  // Je Teil und Liste der erste Eintrag und der nach dem letzten; `inner` steht für einen Eintrag, der selbst geteilt ist
+  const parts: { slots: [number, number][], inner?: Piece }[] = []
   let used = Infinity
+  const open = (l: number, i: number, inner?: Piece) => parts.push({ slots: lists.map((_, k) => (k === l ? [i, i + 1] : [0, 0])), ...(inner ? { inner } : {}) })
   sizes.forEach((own, l) => own.forEach((n, i) => {
-    if (used + n > room) {
-      parts.push(lists.map((_, k) => (k < l ? [0, 0] : [i, i])))
-      used = 0
+    const inner = n > room ? piecesOf(lists[l]?.items[i], room) : []
+    if (inner.length > 1) {
+      for (const piece of inner) open(l, i, piece)
+      used = Infinity
+      return
     }
-    used += n
-    const slot = parts.at(-1)?.[l]
-    if (!slot) return
+    const slot = parts.at(-1)?.slots[l]
+    if (used + n > room || !slot) {
+      open(l, i)
+      used = n
+      return
+    }
     if (slot[0] === slot[1]) slot[0] = i
     slot[1] = i + 1
+    used += n
   }))
-  const count = Math.max(parts.length, 1)
-  if (part > count) throw new Problem(count === 1 ? 'Diese Antwort hat nur einen Teil. Lassen Sie die Angabe part weg.' : `Diese Antwort hat nur ${count} Teile.`)
-  const slots = parts[part - 1]
-  if (!slots || count === 1) return { body, count: 1, lists: [] }
-  return {
-    count,
-    body: lists.reduce<unknown>((out, l, k) => replaced(out, l.path, l.items.slice(...(slots[k] ?? [0, 0]))), body),
+  if (parts.length < 2) return [{ body, lists: [] }]
+  return parts.map(({ slots, inner }) => ({
+    body: lists.reduce<unknown>((out, l, k) => replaced(out, l.path, inner && slots[k]?.[1] ? [inner.body] : l.items.slice(...(slots[k] ?? [0, 0]))), body),
     lists: lists.map((l, k) => {
       const [from, to] = slots[k] ?? [0, 0]
-      return `${nameOf(l.path)} ${from === to ? 'keine' : `Nr. ${from + 1} bis ${to}`} von ${l.items.length}`
+      if (from === to) return `${nameOf(l.path)} keine von ${l.items.length}`
+      return inner ? `${nameOf(l.path)} Nr. ${to} von ${l.items.length}, davon nur ${inner.lists.join(' und ')}` : `${nameOf(l.path)} Nr. ${from + 1} bis ${to} von ${l.items.length}`
     }),
-  }
+  }))
+}
+function partOf(body: unknown, part: number): Part {
+  const pieces = piecesOf(body, MAX_PART)
+  const piece = pieces[part - 1]
+  if (!piece) throw new Problem(pieces.length === 1 ? 'Diese Antwort hat nur einen Teil. Lassen Sie die Angabe part weg.' : `Diese Antwort hat nur ${pieces.length} Teile.`)
+  return { ...piece, count: pieces.length }
 }
 
 function shortened(tool: Tool, body: Json, part: number, { count, lists }: Part): string {
@@ -271,7 +285,7 @@ function explained(tool: Tool, body: unknown): string[] {
     const here = all.filter((m) => places.has(`${euroName(m.at)} ${euroName(name)}`))
     const byText = new Map<string, string[]>()
     for (const { at, text } of here.length ? here : all) byText.set(text, [...(byText.get(text) ?? []), at === '' ? 'oben' : `in ${euroName(at)}`])
-    return [...byText].map(([text, at]) => `${euroName(name)}${byText.size > 1 ? ` (${at.join(', ')})` : ''}: ${inEuro(text)}`)
+    return [...byText].filter(([text]) => text).map(([text, at]) => `${euroName(name)}${byText.size > 1 ? ` (${at.join(', ')})` : ''}: ${inEuro(text)}`)
   })
 }
 
@@ -290,6 +304,7 @@ export function present(tool: Tool, body: Json, part = 1): string[] {
     ...(some(body, (name, value) => name === 'running' && value === true) ? [RUNNING] : []),
     ...(body.heatingSeparate === true ? [HEATING] : []),
     ...(shown.count > 1 ? [shortened(tool, body, part, shown)] : []),
+    ...(text.length > 1.5 * MAX_PART ? [`Mit ${text.length} Zeichen ist diese Antwort länger als üblich, sie lässt sich nicht weiter teilen. Endet sie mittendrin, hat das KI-Programm sie abgeschnitten.`] : []),
   ].join('\n')
   const known = part > 1 ? new Set(explained(tool, partOf(toEuro(body), 1).body)) : new Set<string>()
   const fields = explained(tool, shown.body).filter((line) => !known.has(line))

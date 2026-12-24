@@ -9,6 +9,8 @@ import { describeAction, inputOf, text } from '../../server/src/api/define.ts'
 import { ensureCertificate } from '../../server/src/tls.ts'
 import { bearer, createKey, startFixture } from '../../server/testing/apiV1.ts'
 import { jsonOf } from '../../server/testing/api.ts'
+import type { Resolve } from '../src/address.ts'
+import { connect } from '../src/mietfuchs.ts'
 import { describe, ERAS, readActions, HEALTH, serve, startAdapter, tempDir, unpackedPackage } from '../testing/adapter.ts'
 
 // Alles Wegwerfbare dieser Datei, auch die Datenordner der Server, liegt in einem Ordner und ist danach weg
@@ -223,6 +225,26 @@ test('Übernimmt ein anderes Programm den Port, bekommt es den Schlüssel nicht'
   }
 })
 
+// Ein Proxy darf nach jeder Antwort schließen. Die Abfrage geht dann über eine neue Verbindung, aber nie an ein anderes Gerät
+test('Schließt die Gegenstelle nach der Begrüßung, geht der Schlüssel nur an die Adresse, die sich gemeldet hat', async () => {
+  const headers = { connection: 'close' }
+  const m = await serve({ '/healthz': { ...HEALTH, headers }, '/api/v1/properties': { headers, body: { properties: [] } } })
+  const asked: string[] = []
+  // Der Name wechselt nach der ersten Auflösung zu einem anderen Gerät
+  const resolve: Resolve = (host, _options, done) => {
+    asked.push(host)
+    done(null, asked.length === 1 ? [{ address: '192.0.2.1', family: 4 }, { address: '127.0.0.1', family: 4 }] : [{ address: '127.0.0.2', family: 4 }])
+  }
+  try {
+    const { get } = connect({ address: `http://nas.fritz.box:${m.port}`, key: KEY, resolve })
+    assert.deepEqual(await get('/properties'), { properties: [] })
+    assert.deepEqual(m.seen.map((x) => [x.path, x.key]), [['/healthz', undefined], ['/api/v1/properties', `Bearer ${KEY}`]])
+    assert.notEqual(m.seen[0]?.connection, m.seen[1]?.connection)
+  } finally {
+    await m.stop()
+  }
+})
+
 test('Der Fehlersatz der Gegenstelle ist als Daten gekennzeichnet, ein gespiegelter Schlüssel fehlt überall', async () => {
   const m = await serve({ ...withExtra(), '/api/v1/properties': { status: 400, body: { error: `Bearer ${KEY}: ${NOTE}` } }, '/api/v1/properties/a1/units': { body: { units: [{ name: KEY }] } } })
   const a = await startAdapter(dir, { url: m.url, key: KEY })
@@ -282,7 +304,8 @@ test('HTTPS: Ein unbekanntes Zertifikat bekommt den Schlüssel nicht, eines, dem
   const tlsDir = tempDir()
   const cert = await ensureCertificate(tlsDir)
   if (!('cert' in cert)) return assert.fail(cert.problem)
-  const m = await serve(withExtra(), { create: (handler) => https.createServer({ key: cert.key, cert: cert.cert }, handler) })
+  const replies = { ...withExtra(), '/healthz': { ...HEALTH } }
+  const m = await serve(replies, { create: (handler) => https.createServer({ key: cert.key, cert: cert.cert }, handler) })
   try {
     const url = `https://localhost:${m.port}`
     await refused(url, /Dem Zertifikat .* vertraut dieser Rechner nicht.*nicht gesendet/)
@@ -293,8 +316,12 @@ test('HTTPS: Ein unbekanntes Zertifikat bekommt den Schlüssel nicht, eines, dem
     fs.writeFileSync(file, cert.cert)
     const a = await startAdapter(dir, { url, key: KEY, env: { SSL_CERT_FILE: file } })
     try {
-      const got = await a.call('list_properties')
-      assert.equal(got.failed, false, got.texts[0])
+      for (const close of [false, true]) {
+        // Auch mit neuer Verbindung je Anfrage zählt der Name im Zertifikat
+        if (close) for (const reply of Object.values(replies)) Object.assign(reply, { headers: { connection: 'close' } })
+        const got = await a.call('list_properties')
+        assert.equal(got.failed, false, got.texts[0])
+      }
     } finally {
       await a.stop()
     }

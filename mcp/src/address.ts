@@ -49,11 +49,32 @@ export function parseAddress(given: string): URL {
 // nur gefundene Adressen aus dem eigenen Netz; die übrigen fallen weg, denn im Heimnetz nennt der Router oft auch die
 // öffentliche IPv6-Adresse desselben Geräts.
 export type Resolve = (host: string, options: LookupAllOptions, done: (err: NodeJS.ErrnoException | null, found: LookupAddress[]) => void) => void
-export const homeOnly = (resolve: Resolve): net.LookupFunction => (host, options, done) => resolve(host, { ...options, all: true }, (err, found) => {
+const lookupWith = (resolve: Resolve, allowed: (address: string) => boolean): net.LookupFunction => (host, options, done) => resolve(host, { ...options, all: true }, (err, found) => {
   if (err) return done(err, [])
-  const own = found.filter(({ address }) => atHome(address.replace(/%.*$/, '')))
+  const own = found.filter(({ address }) => allowed(withoutZone(address)))
   const [first] = own
   if (!first) return done(new Problem(`Der Name ${host} führt zu einer Adresse außerhalb Ihres Netzes. Ohne HTTPS ginge der Schlüssel lesbar durchs Internet, deshalb wurde er nicht gesendet.`), [])
   if (options.all) done(null, own)
   else done(null, first.address, first.family)
 })
+export const homeOnly = (resolve: Resolve): net.LookupFunction => lookupWith(resolve, atHome)
+export const withoutZone = (address: string): string => address.replace(/%.*$/, '')
+
+// Schließt die Gegenstelle nach der Begrüßung die Verbindung, etwa ein Proxy, braucht die Abfrage eine neue. Führt der Name
+// inzwischen woandershin, bekäme ein fremdes Gerät den Schlüssel: `hold` legt deshalb die Adresse fest, die geantwortet hat.
+export function steadyLookup(resolve: Resolve, secure: boolean): { lookup: net.LookupFunction, hold: (remote: string | undefined) => boolean } {
+  let found: LookupAddress[] = []
+  let held: LookupAddress | undefined
+  const once: Resolve = (host, options, done) => (held ? done(null, [held]) : resolve(host, options, (err, list) => {
+    found = err ? [] : list
+    done(err, list)
+  }))
+  return {
+    lookup: lookupWith(once, secure ? () => true : atHome),
+    hold: (remote) => {
+      held = found.find(({ address }) => remote !== undefined && withoutZone(address) === withoutZone(remote))
+      // Ohne Auflösung steht in der Adresse schon eine Zahl
+      return held !== undefined || found.length === 0
+    },
+  }
+}
