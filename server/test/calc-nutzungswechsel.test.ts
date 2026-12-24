@@ -398,6 +398,21 @@ test('#1287: ohne Vorauszahlung nur eine Warnung, und der Rat für Angehörige u
   for (const m of ['flatRate', 'inclusive'] as const) assert.deepEqual(codes(steady(eigen, { prepayments: [], costModel: m, heatingModel: m })), before)
 })
 
+test('#1287: die Warnung nennt die Abrechnungsfrist, bei Gewerbe nicht', () => {
+  const told = (u: Partial<SnapshotUnit>) => steady({ ...eigen, ...u }, { prepayments: [] }).notices.find((x) => x.code === 'usage.tenancy-self-use')?.text ?? assert.fail('Hinweis fehlt')
+  assert.match(told({}), /Nach Ablauf der Abrechnungsfrist[^.]*meist nicht mehr[^.]*§ 556 Abs\. 3 BGB/)
+  assert.doesNotMatch(told({ kind: 'gewerbe' }), /556|Abrechnungsfrist/)
+})
+
+test('#1287: eine vereinbarte, für das Jahr auf 0 € berichtigte Vorauszahlung bleibt ein Fehler', () => {
+  const s = steady(eigen, { prepaymentOverrides: { [calendarPeriod(2025)]: 0 } })
+  const n = s.notices.find((x) => x.code.startsWith('usage.tenancy-')) ?? assert.fail('Hinweis fehlt')
+  assert.deepEqual([n.code, n.level, n.subject], ['usage.tenancy-conflict', 'error', { kind: 'unit', id: 'b' }])
+  assert.match(n.finding ?? '', /300,00 €.*auf 0,00 € berichtigt/)
+  // Eine Staffel, die erst nach dem Zeitraum beginnt, zählt nicht
+  assert.deepEqual(usageCodes(steady(eigen, { prepayments: [{ from: '2026-01', monthlyCents: 10000 }] })), ['usage.tenancy-self-use'])
+})
+
 test('#1287: ein Stellplatz ohne Fläche hat kein Feld für die Heizung, der Rat nennt es nicht und hilft', () => {
   const lot = { ...eigen, areaM2: 0, kind: 'stellplatz' } as const
   const n = steady(lot, { prepayments: [] }).notices.find((x) => x.code === 'usage.tenancy-self-use') ?? assert.fail('Hinweis fehlt')

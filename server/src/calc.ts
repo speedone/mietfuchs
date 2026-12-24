@@ -367,7 +367,8 @@ const noticeKinds = {
   // für diese Tage trägt der Mieter nichts. `error` wie #204, denn nur der Vermieter weiß, welche Angabe stimmt.
   'usage.tenancy-conflict': { level: 'error', title: 'Mietverhältnis in einer Zeit ohne Vermietung', terms: ['usageChange'] },
   // #1287: dieselbe Lage in einer durchgehend selbstgenutzten Einheit, aber ohne Vorauszahlung im Zeitraum, etwa Angehörige
-  // oder Untermieter mit der Voreinstellung „Vorauszahlung mit Abrechnung“. Es geht kein Geld verloren, also kein Fehler.
+  // oder Untermieter mit der Voreinstellung „Vorauszahlung mit Abrechnung“. Meist ist nichts abzurechnen, also kein
+  // Fehler; ist die Einheit doch vermietet, kann eine Nachzahlung verfallen, deshalb nennt der Text die Abrechnungsfrist.
   'usage.tenancy-self-use': { level: 'warning', title: 'Mietverhältnis in einer selbstgenutzten Einheit', terms: ['usageChange', 'flatRate', 'inclusiveRent'] },
   // #1287: Mietverhältnis in einer Wohnung, die im ganzen Zeitraum außerhalb der Abrechnungseinheit steht. Das kann gewollt
   // sein (gesondert abgerechnet), deshalb eine Auskunft (INFORMATIONAL) und kein Widerspruch.
@@ -5028,11 +5029,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Bekäme das Mietverhältnis hier eine Abrechnung, wäre die Einheit vermietet? „Mieter heizt selbst“ neben pauschalen
   // Betriebskosten nur mit Anlass (`mayGetSettlementIn`): eine Heizposition, die die Wohnung treffen kann, oder eine
   // Vorauszahlung. In der getrennten Heizkostenabrechnung zählen nur Heizung und Heizvorauszahlung.
+  // Eine Heizposition trifft nach ihrem Schlüssel auch eine Wohnung, die ihre Anlage nicht versorgt (#1239); die getrennte
+  // Heizkostenabrechnung nennt deshalb die versorgten Wohnungen und die getroffenen.
   const wouldSettle = (t: TenancyWithUnit): boolean => {
-    const heatingCost = snapshot.costItems.some((c) => {
-      const plant = c.heatingPlantId ? (snapshot.heatingPlants ?? []).find((p) => p.id === c.heatingPlantId) : undefined
-      return hasHeatingCost([c], period) && (!plant || servesUnit(plant, t.unit)) && reaches(c, t, snapshot.units)
-    })
+    const heatingCost = snapshot.costItems.some((c) => hasHeatingCost([c], period) && reaches(c, t, snapshot.units))
+    if (snapshot.scope !== undefined && !heatingCost && !servesUnit(snapshot.scope.plant, t.unit)) return false
     const own = noHeatingChoice(t) ? { ...t, heatingModel: 'selfSupply' as const } : t
     return mayGetSettlementIn(scope === 'heating' ? { ...own, costModel: 'flatRate', prepayments: [], prepaymentOverrides: {} } : own, period, heatingCost)
   }
@@ -5040,8 +5041,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // gemeldet wird, wer nach seinem Modell eine bekäme. Pauschale und Inklusivmiete (etwa ein Untermieter) sind gewollt.
   // Nicht in der Heizperiode nach Weg b: Die Abrechnung, die sie aufnimmt, meldet es selbst.
   const unrented = (usage: UnitUsage): TenancyWithUnit[] => (scope === 'heatingPart' ? [] : tenancies.filter((t) =>
-    !costIds.has(t.id) && !usageIn(t.unit).phased && usageIn(t.unit).spans[0]?.usage === usage && wouldSettle(t) &&
-    (snapshot.scope === undefined || servesUnit(snapshot.scope.plant, t.unit))))
+    !costIds.has(t.id) && !usageIn(t.unit).phased && usageIn(t.unit).spans[0]?.usage === usage && wouldSettle(t)))
   const inSelfUse = unrented('eigen')
   const partTenancies = tenancies.filter((t) => costIds.has(t.id))
   // Garage-artig (#135): keine Fläche, und im Jahr ausdrücklich mit 0 Personen genutzt, also
@@ -7195,19 +7195,22 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       : `tragen Sie in den Stammdaten an der Einheit unter „Nutzungswechsel“ ein, dass sie ab dem ${fmtDay(t.start)} vermietet ist`)
     for (const t of inSelfUse) {
       const cents = prepaymentOf(t).cents
+      // Vereinbart, aber für den Zeitraum auf 0 € berichtigt: Hier wird abgerechnet, also bleibt es ein Fehler.
+      const agreed = cents !== 0 ? cents : prepaymentOf({ ...t, prepaymentOverrides: {}, heatingPrepaymentOverrides: [] }).cents
       const since = usageSince(t)
       const movedOut = since !== null && since > t.start
       const fields = noHeatingChoice(t) ? 'bei „Betriebskosten“' : 'bei „Betriebskosten“ und bei „Heizung und Warmwasser“'
       const flat = `Rechnen Sie mit dem Mieter keine Nebenkosten ab, etwa bei Angehörigen oder Untermiete, wählen Sie am Mietverhältnis ${fields} „Pauschale (keine Abrechnung)“ oder „in der Miete enthalten (Inklusiv-/Warmmiete)“.`
-      const rented = `${movedOut ? 'Wohnt der Mieter weiter dort und ist die Einheit vermietet' : 'Ist die Einheit vermietet und rechnen Sie ab'}, ${rentedAdvice(t, since)}.`
+      const rented = `${movedOut ? 'Wohnt der Mieter weiter dort und ist die Einheit vermietet' : 'Ist die Einheit vermietet und rechnen Sie ab'}, ${rentedAdvice(t, since)}.` +
+        (agreed === 0 && !commercialTenancy(t) ? ' Nach Ablauf der Abrechnungsfrist können Sie eine Nachzahlung meist nicht mehr verlangen (§ 556 Abs. 3 BGB).' : '')
       const advice = movedOut
         ? [`Ist der Mieter ausgezogen, tragen Sie am Mietverhältnis den Auszug ein oder berichtigen Sie ihn.`, rented, flat]
-        : cents !== 0 ? [rented, flat] : [flat, rented]
-      warn(cents !== 0 ? 'usage.tenancy-conflict' : 'usage.tenancy-self-use',
+        : agreed !== 0 ? [rented, flat] : [flat, rented]
+      warn(agreed !== 0 ? 'usage.tenancy-conflict' : 'usage.tenancy-self-use',
         `${t.tenantName} (${t.unit.name}): Das Mietverhältnis läuft im Zeitraum ${label}, die Einheit ist aber ${since !== null ? `seit dem ${fmtDay(since)} ` : ''}als selbstgenutzt eingetragen. ` +
-          `Für dieses Mietverhältnis entsteht deshalb keine Abrechnung${cents !== 0 ? `, und seine Vorauszahlungen von ${fmtCents(cents)} werden in keiner Abrechnung angerechnet` : ''}. ` +
+          `Für dieses Mietverhältnis entsteht deshalb keine Abrechnung${cents !== 0 ? `, und seine Vorauszahlungen von ${fmtCents(cents)} werden in keiner Abrechnung angerechnet` : agreed !== 0 ? `; vereinbart sind Vorauszahlungen von ${fmtCents(agreed)}, für diesen Zeitraum auf 0,00 € berichtigt` : ''}. ` +
           `${TODO}${advice.join(' ')}`,
-        !movedOut && cents !== 0 ? { kind: 'unit', id: t.unitId } : { kind: 'tenancy', id: t.id })
+        !movedOut && agreed !== 0 ? { kind: 'unit', id: t.unitId } : { kind: 'tenancy', id: t.id })
     }
     for (const t of scope === 'all' ? unrented('ausgenommen') : []) {
       const cents = prepaymentOf(t).cents

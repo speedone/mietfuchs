@@ -195,3 +195,34 @@ test('#1287: Weg d meldet ein Mietverhältnis in einer selbstgenutzten Wohnung n
   assert.deepEqual(codesOf({ heatingPrepayments: [{ from: '2025-05', monthlyCents: 5000 }] }), ['usage.tenancy-conflict'])
   assert.deepEqual(codesOf({ heatingModel: 'flatRate' }), [])
 })
+
+// Prüfstein ist dieselbe Wohnung vermietet: Bekäme das Mietverhältnis dort eine Heizkostenabrechnung, wird es gemeldet.
+test('#1287: Weg d meldet auch eine Wohnung, die die Anlage nicht versorgt, wenn eine Heizposition sie trifft', () => {
+  const run = (rented: boolean, noConnection: boolean, item: Record<string, unknown>, over: Partial<SnapshotTenancy>): ComputedSettlement => heizkosten(haus({
+    heatingPlants: [anlage(offen, noConnection ? null : [{ unitId: 'u1', heatedAreaM2: null }])],
+    units: [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true },
+      { id: 'u2', propertyId: 'objekt-1', name: 'OG', areaM2: 40, participates: rented, selfUsed: !rented, ...(noConnection ? { noConnection: ['waerme'] } : {}) }],
+    tenancies: [mieter('A', 'u1', []), { ...mieter('B', 'u2', []), ...over }],
+    costItems: [heizung('Messdienst', '2025-05', 150000, { taxYear: 2026, ...item })],
+  }), '2025-05')
+  const seen = new Set<boolean>()
+  for (const noConnection of [false, true]) {
+    for (const item of [{}, { key: 'units' }, { participantUnitIds: ['u1'] }, { key: 'direct', directUnitId: 'u2' }, { key: 'direct', directUnitId: 'u1' }]) {
+      for (const heatingModel of ['settlement', 'selfSupply', 'flatRate'] as const) {
+        const billed = run(true, noConnection, item, { heatingModel }).statements.some((x) => x.tenancyId === 'B')
+        const told = run(false, noConnection, item, { heatingModel }).notices.some((n) => n.code === 'usage.tenancy-self-use' && n.text.startsWith('B '))
+        assert.equal(told, billed, JSON.stringify({ noConnection, item, heatingModel, billed }))
+        seen.add(billed)
+      }
+    }
+  }
+  assert.equal(seen.size, 2)
+})
+
+test('#1287: Weg d, eine auf 0 € berichtigte Heizvorauszahlung bleibt ein Fehler', () => {
+  const s = heizkosten(haus({
+    units: [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: false, selfUsed: true }],
+    tenancies: [mieter('A', 'u1', [{ from: '2025-05', monthlyCents: 5000 }], [korrektur('2025-05', 0)])],
+  }), '2025-05')
+  assert.deepEqual(s.notices.map((n) => n.code).filter((c) => c.startsWith('usage.')), ['usage.tenancy-conflict'])
+})
