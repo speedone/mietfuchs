@@ -105,7 +105,18 @@ Beträge sind brutto. `null` heißt nicht erfasst, `0` heißt null Euro; bei `ru
 keine Veränderung aus. Den Rechnungssteller (`issuer`) und die Beschreibung gibt es nur mit dem Recht „Namen und Kontaktdaten“,
 die Belegdatei nie.
 
-<!-- Mietkonto und Kautionen: Tabelle hier -->
+| Mietkonto und Kautionen | Inhalt |
+| --- | --- |
+| `/properties/{propertyId}/open-items` | Wer heute im Rückstand ist, seit wann und mit wie viel, dazu Offenes, das noch nicht fällig ist, und Guthaben |
+| `/properties/{propertyId}/tenancies/{tenancyId}/rent-account/{year}` | Mietkonto eines Kalenderjahrs: Miete, Zahlungen und Stand je Monat, alle Forderungen |
+| `/properties/{propertyId}/installment-plans` | Ratenvereinbarungen mit jeder Rate |
+| `/properties/{propertyId}/deposits` | Kautionen: vereinbart, eingegangen, offen, verrechnet, zurückgezahlt |
+
+Rückstand (`arrearsCents`) und Fälliges (`dueCents`) sind positiv und zählen wie das Mietkonto und der Bericht „Offene Posten“:
+Gestundetes, laufende Zahlungsfristen und noch nicht versandte Abrechnungen stehen getrennt daneben. Was du dem Mieter
+schuldest, steht als `creditCents`, bei einzelnen Forderungen als negatives `openCents`. `null` heißt nicht bekannt. Steht
+`rentPaymentsRecorded` auf `false`, hast du in diesem Objekt noch keine Mietzahlung erfasst, und ein Rückstand sagt nichts
+über die Mieter. Verwendungszweck und Notizen fehlen immer.
 
 Fristen, Hinweise und Berichte:
 
@@ -141,7 +152,7 @@ kann, steht `stepsComplete` auf `false`.
 | 403 | Mit einem Schlüssel öffnet sich nur `/api/v1` |
 | 404 | Gibt es nicht, oder der Zugang darf dieses Objekt nicht sehen |
 | 405 | Nur Lesen (`GET`) ist möglich |
-| 409 | Der festgeschriebene Stand dieser Abrechnung lässt sich nicht lesen |
+| 409 | Der festgeschriebene Stand dieser Abrechnung lässt sich nicht lesen, oder für das Mietkonto fehlt bei einem Mietverhältnis der Einzug |
 | 423 | Dieser Datenordner ist umgezogen |
 | 429 | Zu viele falsche Schlüssel, kurz warten |
 | 500 | Die Anfrage ist in Mietfuchs fehlgeschlagen, der Grund steht im Protokoll |

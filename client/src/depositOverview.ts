@@ -4,7 +4,7 @@
 // zum Auszug (`depositSettlement`), und welche Kaution nach dem Auszug noch nicht abgerechnet ist, sagt
 // `depositsAfterMoveOut` wie „Demnächst fällig“ im Cockpit, ebenso der Hinweis auf den Erwerber.
 import { compareName } from '../../shared/compareName.ts'
-import { depositState, depositsAfterMoveOut, type DepositState } from '../../shared/deposit.ts'
+import { depositMissing, depositState, depositsAfterMoveOut, type DepositState } from '../../shared/deposit.ts'
 import { fmtDate, fmtEuro } from './api'
 import { DEPOSIT_HAND_OVER_CHECK_TEXT, DEPOSIT_HANDED_OVER_TEXT, DEPOSIT_OVER_TEXT, depositKindText, depositStanding, depositStatusLabel, type DepositStanding, HANDED_OVER_STATUS, formWithoutMoney, receivedOverAgreed, signedCents } from './depositForm'
 import { DEPOSIT_ACQUIRER_ACTION, DEPOSIT_ACQUIRER_TEXT } from './upcomingView'
@@ -54,11 +54,7 @@ export function handOverToCheck(entries: readonly DepositEntry[], archive: Pick<
   }
   return openCents > 0
 }
-// Was von der vereinbarten Kaution noch fehlt; `null`, wenn nichts oder wenn sie zurückgezahlt oder dem Erwerber übergeben ist
-export const depositMissing = (t: Tenancy, state: DepositState): number | null => {
-  const agreed = t.depositCents ?? null
-  return state.derived && agreed !== null && !formWithoutMoney(t) && state.status !== 'zurückgezahlt' && state.receivedCents < agreed ? agreed - state.receivedCents : null
-}
+export { depositMissing }
 // Beendet ist ein Mietverhältnis für die Kaution schon am letzten Miettag
 export const depositEnded = (t: Pick<Tenancy, 'end'>, today: string): boolean => t.end !== null && t.end <= today
 // Was an der Kaution eines Mietverhältnisses zu tun ist; `null`, wenn nichts. Dieselbe Regel für den Reiter „Kautionen“ und die

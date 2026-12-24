@@ -205,7 +205,7 @@ export const DEPOSIT_DEADLINE_TEXT = 'Rechnen Sie die Kaution in angemessener Fr
 
 // Bei einer Sicherheit, die nicht beim Vermieter liegt, fließt kein Geld; der Satz erklärt, wozu die Buchungen dann sind.
 export const NO_MONEY_FORM_TEXT = 'Bei dieser Form fließt kein Geld an Sie; Buchungen brauchen Sie nur, wenn Sie die Sicherheit in Anspruch nehmen.'
-export const formWithoutMoney = (tenancy: Pick<Tenancy, 'depositForm'>): boolean => tenancy.depositForm === 'pledged' || tenancy.depositForm === 'guarantee'
+export { formWithoutMoney } from '../../shared/deposit.ts'
 
 // Der Einbehalt beim Auszug (#228, Teil 2) als Formular: Betrag und Grund, am Mietverhältnis gespeichert. Beide leer
 // heißt keiner; ein Betrag braucht einen Grund (wie der Server).
