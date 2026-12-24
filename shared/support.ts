@@ -13,3 +13,8 @@ export const SECURITY_REPORT_URL = `${REPO_URL}/security/advisories/new`
 // Wie das Handy oder ein zweiter Rechner dazukommt (#1004): die Anleitung in docs/installation.md. Ein Wächter
 // (issue-templates.test.ts) prüft, dass es die Überschrift dort gibt.
 export const SECOND_DEVICE_URL = `${REPO_URL}/blob/main/docs/installation.md#zugriff-vom-handy-oder-einem-zweiten-rechner`
+
+// Schnittstelle für andere Programme (#1244): die Anleitung und was dabei gespeichert und weitergegeben wird. Derselbe
+// Wächter prüft Datei und Überschrift.
+export const API_DOCS_URL = `${REPO_URL}/blob/main/docs/schnittstelle.md`
+export const API_PRIVACY_URL = `${REPO_URL}/blob/main/docs/datenschutz.md#zugänge-für-andere-programme`

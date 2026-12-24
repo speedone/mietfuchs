@@ -13,6 +13,7 @@ import {
   channelOf, expectedProofs, pairingConfirmation, type Channel, type AccessFile, type AccessMode, type AccessState, type AttemptKind, type AuthSetting, type Device, type EnvPassword, type Stage,
 } from './access.ts'
 import type { ProxyTrust } from './trustProxy.ts'
+import { carriesKey } from './api/keys.ts'
 import { routePath } from './routePath.ts'
 import { DEFAULT_IDLE_MINUTES, idleLabel, idleMinutesOf, isIdleMinutes, type IdleMinutes } from '../../shared/sessionIdle.ts'
 
@@ -44,6 +45,8 @@ export type AccessOptions = {
   pairingSeconds?: number
   // Nur Prüfungen (#774): wie lang eine Minute der Abmeldezeit dauert (NKA_TEST_SESSION_MINUTE_MS)
   sessionMinuteMs?: number
+  // Zurücksetzen des Passworts: löscht die Zugänge für andere Programme (#1244); `true`, wenn es welche gab
+  removeAccessKeys?: () => boolean
   log?: (line: string) => void
   logError?: (line: string) => void
   now?: () => number
@@ -87,6 +90,7 @@ const header = (req: Request, name: string): string | undefined => {
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const bodyOf = (req: Request): Record<string, unknown> => (isObject(req.body) ? req.body : {})
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const KEYS_REMOVED = 'Die Zugänge für andere Programme sind gelöscht. Legen Sie sie bei Bedarf in den Einstellungen neu an.'
 const NO_PROXY: ProxyTrust = { configured: false, problems: [], trusts: async () => false }
 
 const minutesText = (seconds: number): string => {
@@ -191,7 +195,7 @@ export function createAccess(options: AccessOptions) {
     }
     generation++
     state = { ...state, mode: 'setup', hash: null, required: requiredFor('setup'), proxyStrict: true }
-    // Zurücksetzen heißt neu anfangen: auch gekoppelte Fenster koppeln neu, die Abmeldezeit ist wieder die Voreinstellung
+    // Zurücksetzen heißt neu anfangen: auch gekoppelte Fenster koppeln neu, Zugänge für andere Programme sind weg, die Abmeldezeit ist wieder die Voreinstellung
     devices = []
     idleMinutes = DEFAULT_IDLE_MINUTES
     changedAt = file.changedAt
@@ -201,6 +205,7 @@ export function createAccess(options: AccessOptions) {
     brake.reset()
     failedSinceLogin = 0
     issueCode()
+    const keysRemoved = options.removeAccessKeys?.() === true
     try {
       fs.rmSync(resetPath, { force: true })
     } catch (err) {
@@ -209,6 +214,7 @@ export function createAccess(options: AccessOptions) {
       logError(`${RESET_FILE} ließ sich nicht löschen: ${(err as Error).message}. Bitte entfernen Sie die Datei, sonst setzt jeder Start das Passwort erneut zurück.`)
     }
     log('Das Passwort ist zurückgesetzt, alle Geräte sind abgemeldet. Bitte legen Sie ein neues fest.')
+    if (keysRemoved) log(KEYS_REMOVED)
     log(codeLine('Einrichtungscode'))
   }
 
@@ -227,6 +233,7 @@ export function createAccess(options: AccessOptions) {
   // Zustand beim Start, vor dem Öffnen der Datenbank (`hasStock` danach wäre immer wahr)
   function start({ hasStock }: { hasStock: boolean }): void {
     const resetAtStart = setting !== 'off' && resetRequested()
+    const keysRemoved = resetAtStart && options.removeAccessKeys?.() === true
     const read = readAccessFile(dataDir)
     if (read.problem) logError(read.problem)
     let file = read.file
@@ -270,6 +277,7 @@ export function createAccess(options: AccessOptions) {
       return
     }
     if (resetAtStart) startLines.push('Das Passwort ist zurückgesetzt (Datei passwort-zuruecksetzen). Bitte legen Sie ein neues fest.')
+    if (keysRemoved) startLines.push(KEYS_REMOVED)
     if (state.mode === 'setup' && (exposed() || resetAtStart)) {
       startLines.push(exposed() ? 'Mietfuchs ist im Netz erreichbar und noch ohne Passwort.' : 'Mietfuchs ist noch ohne Passwort.', codeLine('Einrichtungscode'))
     } else if (state.mode === 'transition') {
@@ -386,6 +394,7 @@ export function createAccess(options: AccessOptions) {
       host: header(req, 'host'),
       forwardedHost: header(req, 'x-forwarded-host'),
       allowedHosts,
+      carriesKey: carriesKey(header(req, 'authorization')),
     })
     if (!decision.pass) {
       req.resume()
@@ -491,6 +500,12 @@ export function createAccess(options: AccessOptions) {
   // Darf diese Anfrage das Passwort ändern oder die Anmeldung ausschalten? Mit Sitzung, oder wo die Anmeldung für sie
   // gar nicht gilt (lokal ohne Proxy); das bisherige Passwort braucht sie trotzdem.
   const mayManage = (req: Request): boolean => signedIn(req) || !gateActive(state, proxyHeadersPresent(req.headers))
+
+  // Zugänge für andere Programme (#1244) verwaltet nur, wer sich angemeldet hat, oder, wo keine Anmeldung gilt, wer am
+  // Rechner selbst sitzt: Ein Schlüssel überlebt das spätere Festlegen eines Passworts, und ein Gerät im Heimnetz schüfe
+  // sich ohne Passwort sonst einen bleibenden Zugang. Mit NKA_AUTH=off schützt der Betreiber selbst (Proxy davor).
+  const mayManageKeys = (req: Request): boolean =>
+    signedIn(req) || state.setting === 'off' || (!gateActive(state, proxyHeadersPresent(req.headers)) && fromThisComputer(req.socket.remoteAddress, req.headers))
 
   const sessionPart = (req: Request): { session?: { endsInMs: number, idleMs: number } } => {
     const left = gateActive(state, proxyHeadersPresent(req.headers)) ? sessionEndsIn(req) : null
@@ -838,6 +853,7 @@ export function createAccess(options: AccessOptions) {
     browserUrl,
     middleware,
     install,
+    mayManageKeys,
     startLines: (): readonly string[] => startLines,
     applyEnvPassword,
     // Das Zertifikat entsteht oft erst nach dem Bau (index.ts); ab dann lässt sich koppeln

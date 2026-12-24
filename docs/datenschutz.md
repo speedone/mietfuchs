@@ -135,6 +135,22 @@ ausschalten …“ keine. Ein Kalenderprogramm meldet sich nicht an; deshalb las
 „Auf allen Geräten abmelden“ die Adresse gelten. Eine Abo-Adresse für den Kalender gilt weiter; erzeugen Sie bei Bedarf
 in den Einstellungen eine neue.
 
+## Zugänge für andere Programme
+
+Legen Sie in den Einstellungen einen Zugang an, liest das andere Programm damit Objekte, Wohnungen, Mietverhältnisse,
+Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Zahlungen und Rückständen, Kautionen, Fristen und Berichte; ändern
+kann es nichts. Namen und Kontaktdaten, dazu Zählernummern, Rechnungssteller und Ihre eigenen Bezeichnungen, sowie Bankdaten
+bekommt es nur, wenn Sie das jeweils ankreuzen. Notizen, Verwendungszwecke und Dateien gibt Mietfuchs nie heraus. Auch ohne Namen können Mieten, Flächen und Daten auf einen Mieter schließen lassen. Mietfuchs schickt dabei
+selbst nichts ins Internet, das andere Programm kann es aber tun: Bei einer KI gehen die gelesenen Daten an das Modell, das
+Sie dort gewählt haben. Verantwortlich für diese Weitergabe sind Sie als Vermieter; bei einem Dienst im Internet brauchen
+Sie dafür in der Regel einen Vertrag zur Auftragsverarbeitung mit dem Anbieter.
+
+Gespeichert sind in `schnittstelle.json` im Datenordner Name, Art, Rechte und Objekte des Zugangs, wann er angelegt und zuletzt
+benutzt wurde, sein Ablaufdatum, welche neutrale Bezeichnung („Mieter A“) zu welcher Kennung gehört, und ein Hash des
+Schlüssels, nie der Schlüssel selbst. Die Datei geht nicht in Backups und Vorversionen ein. Mit „Widerrufen …“ gilt ein Zugang
+sofort nicht mehr; ein geändertes Passwort und „Auf allen Geräten abmelden“ lassen ihn gelten, das Zurücksetzen des
+Passworts löscht alle Zugänge.
+
 ## Verbindungen ins Internet
 
 Mietfuchs stellt nur in drei Fällen eine Verbindung ins Internet her, und jeweils erst, nachdem Sie

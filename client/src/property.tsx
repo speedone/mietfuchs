@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from './api'
-import { useConfirm } from './components/feedback'
+import { useConfirm, type ConfirmOpts } from './components/feedback'
 import Switcher from './components/Switcher'
 import type { Property } from './types'
 import { propertyGroups, readShowArchived, writeShowArchived } from './archiveForm'
@@ -26,6 +26,8 @@ type PropertyCtx = {
   reload: () => Promise<void>
   // Ob gerade ein Formular offen ist (#145), siehe useOpenForm.
   hasOpenForm: () => boolean
+  // Die eigene Frage dessen, was offen ist, sonst `null`: Dann gilt „Ungespeicherte Änderungen verwerfen?“
+  leaveQuestion: () => ConfirmOpts | null
 }
 
 const Ctx = createContext<PropertyCtx | null>(null)
@@ -71,24 +73,37 @@ export function withProperty(path: string, propertyId: string | null | undefined
 // Exportiert für Tests einzelner Karten (testing/openForm.tsx), die ohne PropertyProvider prüfen, ob sie sich anmelden.
 export const OpenFormsCtx = createContext<Set<symbol> | null>(null)
 
+const leaveQuestions = new Map<symbol, ConfirmOpts>()
+
 // Meldet ein Formular an, solange `open` gilt. Der Drawer tut das von selbst, sobald er geändert ist; Formulare ohne
 // Drawer rufen es selbst auf. Außerhalb des Providers (Tests einzelner Teile) geschieht nichts.
 // Als Layout-Effekt, damit die Marke mit dem Gezeichneten übereinstimmt: Ein gewöhnlicher Effekt
 // läuft erst nach dem Zeichnen, und ein Wechsel in dieser Lücke fragte bei einem eben
 // geschlossenen Formular nach oder bei einem eben geöffneten nicht.
-export function useOpenForm(open: boolean): void {
+//
+// `leave`: eine eigene Frage, wo nichts Ungespeichertes verloren geht, sondern etwas anderes (der einmalig gezeigte Schlüssel,
+// AccessKeysCard.tsx). Sie gilt nur, wenn sonst nichts offen ist. Der Wert muss über die Zeichnungen derselbe bleiben.
+export function useOpenForm(open: boolean, leave?: ConfirmOpts): void {
   const forms = useContext(OpenFormsCtx)
   useLayoutEffect(() => {
     if (!open || !forms) return
     const mark = Symbol('Formular')
     forms.add(mark)
-    return () => { forms.delete(mark) }
-  }, [open, forms])
+    if (leave) leaveQuestions.set(mark, leave)
+    return () => {
+      forms.delete(mark)
+      leaveQuestions.delete(mark)
+    }
+  }, [open, forms, leave])
 }
 
 export function PropertyProvider({ children }: { children: ReactNode }) {
   const openForms = useRef(new Set<symbol>()).current
   const hasOpenForm = useCallback(() => openForms.size > 0, [openForms])
+  const leaveQuestion = useCallback(() => {
+    const own = [...openForms].map((mark) => leaveQuestions.get(mark))
+    return own.every((q) => q !== undefined) ? own[0] ?? null : null
+  }, [openForms])
   const [properties, setProperties] = useState<Property[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(() => remembered())
   // Gemerkt wie die Wahl selbst, damit der Hinweis „Ihre Daten in … sind unverändert“ auch nach
@@ -130,7 +145,7 @@ export function PropertyProvider({ children }: { children: ReactNode }) {
 
   return (
     <OpenFormsCtx.Provider value={openForms}>
-      <Ctx.Provider value={{ properties, property, setPropertyId, previousId, focusNoticeFor, setFocusNoticeFor, reload, hasOpenForm }}>{loaded ? children : null}</Ctx.Provider>
+      <Ctx.Provider value={{ properties, property, setPropertyId, previousId, focusNoticeFor, setFocusNoticeFor, reload, hasOpenForm, leaveQuestion }}>{loaded ? children : null}</Ctx.Provider>
     </OpenFormsCtx.Provider>
   )
 }
@@ -152,6 +167,10 @@ export function useHasOpenForm(): () => boolean {
   const c = useContext(Ctx)
   return c?.hasOpenForm ?? (() => false)
 }
+const NO_QUESTION = (): null => null
+export function useLeaveQuestion(): () => ConfirmOpts | null {
+  return useContext(Ctx)?.leaveQuestion ?? NO_QUESTION
+}
 
 // Der eine Weg, das Objekt zu wechseln (#145), für den Umschalter wie für „Weiteres Objekt
 // anlegen“. Ist ein Formular offen, wird erst gefragt; wer ablehnt, bleibt im bisherigen Objekt,
@@ -159,13 +178,13 @@ export function useHasOpenForm(): () => boolean {
 // sind dann zu und können nichts mehr ins vorige Objekt speichern. Ergibt, ob gewechselt wurde.
 // `name` ist für ein eben angelegtes Objekt, das in der Liste noch fehlen kann.
 export function useSwitchProperty(): (id: string, name?: string) => Promise<boolean> {
-  const { properties, property, setPropertyId, hasOpenForm } = useProperty()
+  const { properties, property, setPropertyId, hasOpenForm, leaveQuestion } = useProperty()
   const confirm = useConfirm()
   return useCallback(async (id: string, name?: string) => {
     if (id === property?.id) return true
     if (hasOpenForm()) {
       const targetName = name ?? properties.find((p) => p.id === id)?.name
-      const ok = await confirm({
+      const ok = await confirm(leaveQuestion() ?? {
         title: 'Ungespeicherte Änderungen verwerfen?',
         message: `Sie haben in „${property?.name || 'Ohne Namen'}“ ein Formular offen oder eine Belegauswertung noch nicht übernommen. Beim Wechsel zu „${targetName || 'Ohne Namen'}“ wird das geschlossen, ohne zu speichern.`,
         confirmLabel: 'Objekt wechseln',
@@ -176,7 +195,7 @@ export function useSwitchProperty(): (id: string, name?: string) => Promise<bool
     }
     setPropertyId(id)
     return true
-  }, [properties, property, setPropertyId, hasOpenForm, confirm])
+  }, [properties, property, setPropertyId, hasOpenForm, leaveQuestion, confirm])
 }
 
 // Der Umschalter in der Seitenleiste. Bei höchstens einem Objekt gibt es nichts zu wählen und

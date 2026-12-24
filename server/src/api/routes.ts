@@ -1,0 +1,79 @@
+// Die Routen unter /api/v1 aus den Beschreibungen (#1244). Dahinter steht immer die Tür aus keysServer.ts; hier werden Recht,
+// Eingabe und Antwort geprüft. **Kein Fehler geht roh hinaus**: Eine Meldung aus dem Inneren kann Namen, Pfade oder Werte
+// nennen, deshalb gibt es außer den Sätzen von `ApiProblem` nur allgemeine.
+import { Router, type NextFunction, type Request, type Response } from 'express'
+import * as z from 'zod'
+import { TenancyStartMissing } from '../snapshot.ts'
+import { ApiProblem, BAD_READING, NO_START, tenanciesOf, type Action, type Caller, type Source } from './action.ts'
+import { ACTIONS } from './actions.ts'
+import { PERMISSION_LABELS, restrict } from './define.ts'
+import { OLD_STAND } from './handlers.ts'
+import { isDay } from './keys.ts'
+import { openApi } from './openapi.ts'
+
+const NOT_FOUND = 'Diese Adresse gibt es in der Schnittstelle nicht. Welche es gibt, steht unter /api/v1/openapi.json.'
+const UNAVAILABLE = 'Mietfuchs hat gerade keinen Zugriff auf seine Daten. Der Grund steht in Mietfuchs selbst.'
+const FAILED = 'Die Anfrage ist in Mietfuchs fehlgeschlagen.'
+
+// Ob die Stelle in einer abgeschlossenen Abrechnung liegt, gleich ob sie die ganze Antwort ist oder eine von mehreren in einer Liste
+function insideClosed(answer: unknown, path: readonly PropertyKey[]): boolean {
+  let at = answer
+  for (const step of [...path, '']) {
+    if (at === null || typeof at !== 'object') return false
+    if ('closed' in at && at.closed === true && 'draftReasons' in at) return true
+    at = (at as Record<PropertyKey, unknown>)[step]
+  }
+  return false
+}
+// Woran eine Anfrage scheitert, wenn der Bestand eine Angabe trägt, die Mietfuchs heute nicht mehr annimmt. Gefragt wird erst
+// nach dem Scheitern; `null`: Es liegt nicht am Bestand.
+async function problemOfStock(cause: unknown, propertyId: unknown, source: Source): Promise<ApiProblem | null> {
+  if (cause instanceof TenancyStartMissing) return new ApiProblem(409, NO_START)
+  if (cause instanceof ApiProblem || typeof propertyId !== 'string') return null
+  const stock = await source.stock()
+  if (tenanciesOf(stock, propertyId).some((t) => !isDay(t.start))) return new ApiProblem(409, NO_START)
+  const meters = new Set(stock.meters.filter((m) => m.propertyId === propertyId).map((m) => m.id))
+  return stock.readings.some((r) => meters.has(r.meterId) && !(isDay(r.date) && Number.isFinite(r.value))) ? new ApiProblem(409, BAD_READING) : null
+}
+// Eine Aktion für einen geprüften Aufrufer: Recht, Eingabe, Rumpf, dann nur die erlaubten und beschriebenen Felder
+export async function runAction(action: Action, given: unknown, caller: Caller, source: Source): Promise<unknown> {
+  try {
+    return await answerOf(action, given, caller, source)
+  } catch (cause) {
+    throw await problemOfStock(cause, (given as { propertyId?: unknown }).propertyId, source).catch(() => null) ?? cause
+  }
+}
+async function answerOf({ spec, run }: Action, given: unknown, caller: Caller, source: Source): Promise<unknown> {
+  if (!caller.granted.has(spec.permission)) throw new ApiProblem(403, `Diesem Zugang fehlt das Recht „${PERMISSION_LABELS[spec.permission]}“.`)
+  const input = z.safeParse(spec.input, given)
+  if (!input.success) throw new ApiProblem(400, [...new Set(input.error.issues.map((i) => i.message))].join(' '))
+  const answer = await run(input.data, caller, source)
+  const output = z.safeParse(spec.output, restrict(spec.output, answer, caller.granted))
+  if (output.success) return output.data
+  // Ein festgeschriebener Stand kann Werte tragen, die diese Fassung nicht kennt; bei heutiger Berechnung wäre es ein Fehler
+  if (output.error.issues.every((i) => insideClosed(answer, i.path))) throw new ApiProblem(409, OLD_STAND)
+  throw output.error
+}
+
+export function apiRouter({ source, callerOf, version, logError = console.error }: { source: Source, callerOf: (req: Request) => Caller, version: string, logError?: (line: string) => void }): Router {
+  const router = Router()
+  const document = openApi(ACTIONS.map((a) => a.spec), version)
+  router.get('/openapi.json', (_req, res) => void res.json(document))
+  for (const action of ACTIONS) {
+    router.get(action.spec.path.replaceAll(/\{(\w+)\}/g, ':$1'), async (req, res) => {
+      res.json(await runAction(action, { ...req.query, ...req.params }, callerOf(req), source))
+    })
+  }
+  router.use((_req, res) => void res.status(404).json({ error: NOT_FOUND }))
+  router.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) return next(err)
+    if (err instanceof ApiProblem) return void res.status(err.status).json({ error: err.message })
+    const status = err !== null && typeof err === 'object' && 'status' in err ? err.status : 500
+    if (status === 503) return void res.status(503).json({ error: UNAVAILABLE })
+    // Nur Art und Ort: Die Meldung (etwa von zod oder der Datenbank) kann Werte des Bestands nennen
+    const where = err instanceof Error ? /\n\s+at .*/.exec(err.stack ?? '')?.[0].trim() ?? '' : ''
+    logError(`Schnittstelle: ${req.route?.path ?? 'unbekannte Route'} ist fehlgeschlagen (${err instanceof Error ? err.name : typeof err}${where ? `, ${where}` : ''}).`)
+    res.status(500).json({ error: FAILED })
+  })
+  return router
+}

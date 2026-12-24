@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import { api, errorText, readableMessage } from '../api'
 import { appFetch, useAccess } from '../access'
-import { calendarFileHref, feedAddress, feedReachText, FEED_SECRET_TEXT, FEED_TO_FILE_TEXT, FILE_SHARE_TEXT, FILE_TO_FEED_TEXT, isLoopbackOrigin, skippedText } from '../calendarView'
+import { calendarFileHref, feedAddress, feedReachText, FEED_SECRET_TEXT, FEED_TO_FILE_TEXT, FILE_SHARE_TEXT, FILE_TO_FEED_TEXT, reachOf, skippedText } from '../calendarView'
 import { CALENDAR_OVERDUE_TEXT } from '../../../shared/calendarTexts.ts'
 import { copyText } from '../copyText'
 import { useLoad } from '../useLoad'
@@ -162,7 +162,7 @@ export function CalendarFeedCard() {
     else toast('Kopieren ging nicht. Bitte markieren Sie die Adresse und kopieren Sie sie von Hand.', 'error')
   }
 
-  const reach = feedReachText({ reachable: info?.reachable ?? 'local', window: info?.window ?? false, loopback: isLoopbackOrigin(origin), secure: origin.startsWith('https:') })
+  const reach = feedReachText(reachOf(info, origin))
   return (
     <Card title="Termine im Kalender abonnieren">
       <LoadGate state={state} retry={retry} what="das Kalender-Abo">

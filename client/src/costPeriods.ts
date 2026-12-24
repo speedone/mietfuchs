@@ -8,10 +8,11 @@
 // als eigene Jahre, und die Heizkosten fehlen im Jahr ihrer Abrechnung. Die Seite Kosten rechnet
 // dasselbe über `itemsOfPeriod`; die übrigen Seiten fragen hier.
 import { heatingMismatches, settlementKeyOf } from '../../shared/heatingPeriod.ts'
-import { CALENDAR_RULES, periodContaining, periodLabel, periodOfKey } from '../../shared/period.ts'
-import type { HeatingPlant, HeatingSettlementInfo, NoticeSubject, PeriodKey, PeriodRules } from './types'
+import { CALENDAR_RULES, periodContaining } from '../../shared/period.ts'
+import { periodCosts, type PeriodCosts, type PlantPeriods } from '../../shared/periodCosts.ts'
+import type { HeatingSettlementInfo, NoticeSubject, PeriodKey, PeriodRules } from './types'
 
-export type PlantPeriods = Pick<HeatingPlant, 'id' | 'periodStartMonth' | 'periodChanges' | 'separateSpans' | 'replacesPlantId' | 'endsOn'> & Partial<Pick<HeatingPlant, 'name'>>
+export type { PlantPeriods }
 type Positioned = { period: PeriodKey; heatingPlantId?: string | null }
 
 // Die Regel selbst steht in shared/heatingPeriod.ts, weil die Berechnung sie für den Vergleich mit
@@ -35,32 +36,8 @@ export function filedUnderSettlement<T extends Positioned & { propertyId: string
   })
 }
 
-export type PeriodCosts = {
-  key: PeriodKey
-  label: string
-  totalCents: number
-  // Davon in einer eigenen Heizkostenabrechnung (Weg d): Die Betriebskostenabrechnung führt sie nicht.
-  separateCents: number
-  byCategory: Map<string, number>
-}
-
-// Die Kosten je Abrechnungszeitraum für den Kostenvergleich (E48), in zeitlicher Reihenfolge.
-export function periodCosts(items: readonly (Positioned & { category: string; amountCents: number })[], objectRules: PeriodRules, plants: readonly PlantPeriods[]): PeriodCosts[] {
-  const rows = new Map<PeriodKey, PeriodCosts>()
-  for (const c of items) {
-    const { key, separate } = settlementKeyOf(c, objectRules, plants)
-    let row = rows.get(key)
-    if (!row) {
-      const p = periodOfKey(objectRules, key)
-      row = { key, label: p ? periodLabel(p) : key, totalCents: 0, separateCents: 0, byCategory: new Map() }
-      rows.set(key, row)
-    }
-    row.totalCents += c.amountCents
-    if (separate) row.separateCents += c.amountCents
-    row.byCategory.set(c.category, (row.byCategory.get(c.category) ?? 0) + c.amountCents)
-  }
-  return [...rows.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-}
+// Die Kosten je Zeitraum stehen in shared/periodCosts.ts, weil die Schnittstelle (#1244) dieselben Summen nennt.
+export { periodCosts, type PeriodCosts }
 
 // Je Position die Belege, die über gebuchte Zeilen ihrer Auswertungen an ihr hängen (`filesByItem`
 // in receipts.ts aus GET /api/uploads). Leer, wenn die Liste nicht geladen ist: dann zählt nur
