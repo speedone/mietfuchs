@@ -41,15 +41,21 @@ function spanInObject(c: RecipientItem, p: BillingPeriod, { rules, plants }: Pic
   return hasHeatingCost([c], p) ? p : null
 }
 
+// Kann Mietfuchs einen Teil der Position über ihre Lieferung in den Zeitraum buchen? Ja in der eigenen Heizperiode und den
+// benachbarten. Die eine Regel für die Abrechnung des Objekts und die getrennte Heizkostenabrechnung.
+function deliveryTouches(c: RecipientItem, p: Span, { rules, plants }: Pick<RecipientStock, 'rules' | 'plants'>): boolean {
+  const plant = c.fuelDeliveryId ? plants.find((x) => x.id === c.heatingPlantId) : undefined
+  const h = plant ? periodOfKey(plantRules(plant, rules), c.period) : null
+  return h !== null && compareText(shiftMonths(h.from, -12), p.to) <= 0 && compareText(shiftMonths(h.to, 12), p.from) >= 0
+}
+
 // Steht im Zeitraum etwas in der Abrechnung des Objekts, das unter einem anderen Schlüssel erfasst ist? Eine Heizposition mit
 // eigener Heizperiode, oder eine Rechnung, deren Teil Mietfuchs über ihre Lieferung in eine benachbarte Heizperiode bucht.
 export const hasHeatingInObject = (p: BillingPeriod, stock: Pick<RecipientStock, 'rules' | 'plants' | 'costItems'>): boolean =>
-  stock.costItems.some((c) => {
-    if (spanInObject(c, p, stock) !== null) return true
-    const plant = c.fuelDeliveryId ? stock.plants.find((x) => x.id === c.heatingPlantId) : undefined
-    const h = plant ? periodOfKey(plantRules(plant, stock.rules), c.period) : null
-    return h !== null && compareText(shiftMonths(h.from, -12), p.to) <= 0 && compareText(shiftMonths(h.to, 12), p.from) >= 0
-  })
+  stock.costItems.some((c) => spanInObject(c, p, stock) !== null || deliveryTouches(c, p, stock))
+// Dasselbe für die getrennte Heizkostenabrechnung der Anlage über die Heizperiode H
+export const hasHeatingInPlant = (plant: RecipientPlant, h: BillingPeriod, stock: Pick<RecipientStock, 'rules' | 'plants' | 'costItems'>): boolean =>
+  stock.costItems.some((c) => c.heatingPlantId === plant.id && (c.period === h.key || deliveryTouches(c, h, stock)))
 
 // Trifft die Position die Wohnung? Auch über ihre Anlage hinaus (#1239), etwa direkt einer fremden Wohnung zugeordnet. Zimmer
 // und ihre Wohnung gelten hier als eins.
@@ -65,13 +71,16 @@ function reaches(c: RecipientItem, t: RecipientTenancy, units: readonly Recipien
 export const lastHeatingDay = (end: string, { rules, plants }: Pick<RecipientStock, 'rules' | 'plants'>): string =>
   plants.map((x) => periodContaining(plantRules(x, rules), end).to).reduce((a, b) => (compareText(b, a) > 0 ? b : a), end)
 
+// Trifft eine Position der Anlage die Wohnung in der Heizperiode H, auch über den Teil einer Rechnung aus der Nachbarperiode?
+export const plantItemReaches = (t: RecipientTenancy, plant: Pick<HeatingPlant, 'id'>, h: BillingPeriod, { units, costItems }: Pick<RecipientStock, 'units' | 'costItems'>): boolean =>
+  costItems.some((c) => c.category === HEATING_CATEGORY && c.heatingPlantId === plant.id && (c.period === h.key || !!c.fuelDeliveryId) && reaches(c, t, units))
+
 // Die getrennte Heizkostenabrechnung der Anlage über die Heizperiode H: die Mieter der versorgten Wohnungen und wen eine
-// Position der Anlage trotzdem trifft, auch über den Teil einer Rechnung aus der Nachbarperiode.
-export function getsPlantSettlement(t: RecipientTenancy, plant: RecipientPlant, h: BillingPeriod, { units, costItems }: Pick<RecipientStock, 'units' | 'costItems'>): boolean {
+// Position der Anlage trotzdem trifft.
+export function getsPlantSettlement(t: RecipientTenancy, plant: RecipientPlant, h: BillingPeriod, stock: Pick<RecipientStock, 'units' | 'costItems'>): boolean {
   if (!getsHeatingSettlement(t) || !livesIn(t, h)) return false
-  const unit = units.find((u) => u.id === t.unitId)
-  if (unit && plantServes(plant, unit)) return true
-  return costItems.some((c) => c.category === HEATING_CATEGORY && c.heatingPlantId === plant.id && (c.period === h.key || !!c.fuelDeliveryId) && reaches(c, t, units))
+  const unit = stock.units.find((u) => u.id === t.unitId)
+  return (unit !== undefined && plantServes(plant, unit)) || plantItemReaches(t, plant, h, stock)
 }
 
 // Die Abrechnung des Objekts. Werden nur die Heizkosten abgerechnet und gehört davon etwas in eine getrennte
@@ -82,8 +91,8 @@ export function getsObjectSettlement(t: RecipientTenancy, p: BillingPeriod, stoc
   const { rules, units, plants, costItems } = stock
   const ending = plants.flatMap((plant) => heatingPeriodsEndingIn(plantRules(plant, rules), p).map((h) => ({ plant, h, separate: settledSeparately(plant, rules, h) })))
   // Außer beim Messdienst bucht Mietfuchs Brennstoff ohne eigene Position: den Teil einer Rechnung aus der Nachbarperiode oder
-  // den Vorrat, mit dem Schlüssel jener Position und damit auch an Wohnungen anderer Anlagen. Beim Messdienst nicht: Die
-  // Positionen dort lassen sich mit keiner Lieferung verknüpfen (db/repository.ts, db/heating.ts).
+  // den Vorrat, mit dem Schlüssel jener Position und damit auch an Wohnungen anderer Anlagen. Beim Messdienst nicht: Dort
+  // bucht `plantFuel` (fuel.ts, `withItems`) nie einen Übertrag, auch wenn ein verändertes Backup eine Verknüpfung enthält.
   const fuel = ending.some((e) => !e.separate && e.plant.method !== undefined && e.plant.method !== 'service' && livesIn(t, e.h))
   const heatingHere = (reach: boolean): boolean => fuel || costItems.some((c) => {
     const span = spanInObject(c, p, stock)

@@ -380,3 +380,29 @@ for (const [name, build] of Object.entries(BUILDS)) {
     assert.ok(seen.recipients > 5 && seen.none > 0 && seen.items > 10 && (name.endsWith('getrennt') || seen.movedOut > 0), JSON.stringify(seen))
   }))
 }
+
+// Getrennte Heizperiode 2025/2026 ohne eigene Position: Die Gasrechnung 2026 steht unter 2026/2027 und reicht hinein.
+async function carriedOnly(s: Server) {
+  const h = await house(s)
+  const plant = await separatePlant(s, { method: 'manual' })
+  for (const c of (await s.api<CostItem[]>('/api/costItems')).filter((x) => x.heatingPlantId === plant.id)) await ok(await json(s, 'DELETE', `/api/costItems/${c.id}`))
+  const id = await delivery(s, plant.id, { label: 'Gas', invoiceFrom: '2026-01-01', invoiceTo: '2026-12-31' })
+  await post(s, '/api/costItems', { ...HEATING, period: '2026-05', key: 'area', heatingPlantId: plant.id, heatingPart: 'fuel', fuelDeliveryId: id, taxYear: 2026 })
+  const carried = async () => (await s.api<{ statements: { tenantName: string; rows: { kind?: string }[] }[] }>(`/api/heating-settlement/${plant.id}/2025-05`)).statements
+    .filter((x) => x.rows.some((r) => r.kind === 'fuelCarry')).map((x) => x.tenantName).sort()
+  return { ...h, plant, carried }
+}
+for (const [day, when] of [['2027-04-15', 'vor'], ['2027-05-20', 'nach']] as const) {
+  test(`Heizkosten nur aus der Rechnung der Nachbarperiode: Die Frist der Heizkostenabrechnung steht ${when} ihrem Ablauf da`, () => withEnv({ NKA_TEST_TODAY: day }, async (s) => {
+    const { plant, carried } = await carriedOnly(s)
+    assert.deepEqual(await carried(), ['Adler', 'Berger'])
+    assert.equal((await heatingOf(s)).filter((i) => i.id === `settlement:heating:${plant.id}:2025-05`).length, 1)
+  }))
+}
+test('Mieter heizt selbst, trägt aber den Teil einer Nachbarrechnung: Die Heizkostenabrechnung steht zur Kaution aus', () => withEnv({ NKA_TEST_TODAY: '2027-04-15' }, async (s) => {
+  const { a, carried } = await carriedOnly(s)
+  await change(s, a.id, { heatingModel: 'selfSupply', heatingPrepayments: [] })
+  assert.ok((await carried()).includes('Adler'))
+  const info = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((i) => i.tenancyId === a.id)
+  assert.ok(info?.pending.includes('Heizkosten 2025/2026'), JSON.stringify(info))
+}))

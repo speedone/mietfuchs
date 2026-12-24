@@ -65,7 +65,7 @@ import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { dispatchOf, frozenTenantsOf } from './settlementDispatch.ts'
-import { getsObjectSettlement, getsPlantSettlement, hasHeatingInObject, plantServes, type RecipientItem, type RecipientStock } from './settlementRecipients.ts'
+import { getsObjectSettlement, getsPlantSettlement, hasHeatingInObject, hasHeatingInPlant, plantServes, type RecipientItem, type RecipientStock } from './settlementRecipients.ts'
 import { isOpen } from './rentIncreaseSave.ts'
 
 export const UPCOMING_HORIZON_DAYS = 90
@@ -507,7 +507,7 @@ export function unsentHeatingSettlements(input: HeatingSettlementsInput, today: 
       if (sent?.complete) return []
       const deadline = settlementDeadline(h)
       if (options.until !== undefined && compareText(deadline, options.until) > 0) return []
-      const recorded = closed !== undefined || input.costItems.some((c) => c.heatingPlantId === plant.id && c.period === h.key)
+      const recorded = closed !== undefined || hasHeatingInPlant(plant, h, { rules: input.rules, plants, costItems: input.costItems })
       if (compareText(deadline, today) < 0 && !(recorded && compareText(h.to, lookback) >= 0)) return []
       const missing = recipientsOf(input, closed, sent, () => input.tenancies.filter((t) => getsPlantSettlement(t, plant, h, input)))
       if (missing.length === 0) return []

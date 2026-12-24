@@ -19,9 +19,8 @@ import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEnt
 import { plantRules, servesUnit, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { handOverProblem } from '../../../shared/archive.ts'
 import { depositDelta, depositProblem } from '../../../shared/deposit.ts'
-import { itemReaches, settlesHeating } from '../../../shared/heatingModel.ts'
-import { getsObjectSettlement, getsPlantSettlement, lastHeatingDay } from '../settlementRecipients.ts'
-import { HEATING_CATEGORY } from '../../../shared/heating.ts'
+import { settlesHeating } from '../../../shared/heatingModel.ts'
+import { getsObjectSettlement, getsPlantSettlement, lastHeatingDay, plantItemReaches } from '../settlementRecipients.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DepositEntry, DepositEntryKind, DepositPurpose, DepositStatementInfo, DepositStatementLast, TaxReport } from '../../../shared/types.ts'
@@ -320,7 +319,7 @@ export async function depositStatements(db: Executor, propertyId: string, today:
     // als Abrechnung, im Restfall (Kaltes nicht abgerechnet) nur mit Anlass im Zeitraum (`getsObjectSettlement`). Die getrennte
     // Heizkostenabrechnung je Anlage (unten) folgt `settlesHeating`. #761: Trägt ein Selbstversorger fälschlich eine Position
     // der Anlage (`co2.self-supply-mixed`, Fehler der Berechnung), rechnet die Berechnung ihn dort mit; dann steht diese
-    // Heizkostenabrechnung auch für ihn aus (`itemReaches`, bewusst weit wie `hasHeatingCost`).
+    // Heizkostenabrechnung auch für ihn aus (`plantItemReaches`, bewusst weit wie `hasHeatingCost`).
     const heatingSettles = settlesHeating(t.heatingModel)
     const selfSupplied = t.heatingModel === 'selfSupply'
     const to = t.end ?? today
@@ -348,7 +347,8 @@ export async function depositStatements(db: Executor, propertyId: string, today:
         if (!frozen) {
           // Ohne Anschluss nur, wenn eine Position der Anlage die Wohnung trotzdem trifft (#1239)
           const whole = full.get(t.id)
-          const borne = !serves ? !!whole && getsPlantSettlement(whole, plant, h, { units: homes, costItems: items }) : heatingSettles || (selfSupplied && items.some((c) => c.category === HEATING_CATEGORY && c.heatingPlantId === plant.id && c.period === h.key && itemReaches(c, t.unitId, t.id)))
+          const stock = { units: homes, costItems: items }
+          const borne = !serves ? !!whole && getsPlantSettlement(whole, plant, h, stock) : heatingSettles || (selfSupplied && !!whole && plantItemReaches(whole, plant, h, stock))
           if (borne && settlementDeadline(h) >= today) pending.push(`Heizkosten ${periodLabel(h)}`)
           continue
         }
