@@ -918,7 +918,9 @@ export type UpcomingDeadline =
   // als versendet markiert. `missing` (#699): Einige Mieter haben die Abrechnung, diese (Namen) noch nicht; die Frist läuft je Mieter.
   // `nonResidential` (#316, E19): alle abzurechnenden Einheiten sind als Gewerbe, Stellplatz oder Lager gewählt; dann gilt
   // § 556 Abs. 3 BGB nicht, und das Datum ist nur ein Anhalt (angemessene Frist, BGH XII ZR 22/07). Sonst fehlt das Feld.
-  | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean; nonResidential?: true; missing?: string[] }
+  // `heating` (#1233): die getrennte Heizkostenabrechnung (`Anlage|Heizperiode`), `label` nennt die Heizperiode, und `period` ist
+  // der Zeitraum des Objekts, in dem sie endet; dort steht sie auf der Seite „Abrechnung“.
+  | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean; nonResidential?: true; missing?: string[]; heating?: string }
   // Einwendungsfrist des Mieters (§ 556 Abs. 3 Satz 5 BGB), gerechnet ab dem Versanddatum statt ab dem Zugang.
   // `tenants` (#699): die Mieter dieses Versanddatums, nur wenn die Abrechnung an verschiedenen Tagen hinausging.
   // `nonResidential` (#316, Durchsicht S2): wie bei der Abrechnungsfrist; § 556 Abs. 3 Satz 5 BGB gilt dann nicht.

@@ -209,3 +209,9 @@ test('#699: Fehlt der Versand noch einem Mieter, ist der Zeitraum nicht versende
   expect([row.state, row.stateText, row.stateBadge]).toEqual(['closed', 'teilweise versendet', 'badge'])
   expect(row.next?.title).toMatch(/^Abrechnung 2025 an .+ versenden$/)
 })
+
+test('#1233: die Frist einer getrennten Heizkostenabrechnung ersetzt die des Objekts im selben Zeitraum nicht', () => {
+  const view = periodView(rulesOf(haus), { anchor: null, calendarYear: null }, TODAY)
+  const upcoming: UpcomingDeadline[] = [{ kind: 'settlement', id: 'settlement:heating:h1:2024-05', date: '2027-01-31', period: view.key, label: '2024/2025', closed: false, heating: 'h1|2024-05' }]
+  expect(overviewRow(load(haus, { upcoming }), shared).next?.title).toBe('Abrechnung 2025 versenden')
+})

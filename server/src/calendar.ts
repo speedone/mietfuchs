@@ -75,12 +75,12 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
     case 'settlement':
       // E19 (#316): nur Gewerbe, Stellplatz oder Lager, keine gesetzliche Frist (BGH XII ZR 22/07).
       if (item.nonResidential) return {
-        title: `Abrechnung ${item.label} versenden (Anhalt)`,
+        title: `${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label} versenden (Anhalt)`,
         details: ['Abrechnung in angemessener Frist, in der Regel bis zwölf Monate nach Ende des Zeitraums, sofern Ihr Vertrag nichts anderes sagt (BGH XII ZR 22/07).'],
         personal: [],
       }
       return {
-        title: `Abrechnung ${item.label} versenden (Frist)`,
+        title: `${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label} versenden (Frist)`,
         details: ['Bis zu diesem Tag muss die Abrechnung den Mietern zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.'],
         personal: item.missing ? [`Noch nicht versendet an: ${item.missing.join(', ')}`] : [],
       }

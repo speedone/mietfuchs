@@ -129,6 +129,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   nicht; als „Nicht umlagefähig“ erfasst zählen sie zu den Werbungskosten, in der Gruppe „Verwaltung & Instandhaltung“. Bei
   verbilligter Vermietung kürzen Sie nur die Zinsen selbst, die nicht unter den Kosten stehen
   ([#1209](https://github.com/speedone/mietfuchs/issues/1209)).
+- „Demnächst fällig“ nennt jetzt auch die Abrechnungsfrist der getrennten Heizkostenabrechnung, mit ihrer eigenen Heizperiode
+  und den Mietern, denen sie noch fehlt; der Klick führt zu dieser Abrechnung. Sie steht auch in der Übersicht aller
+  Objekte, in der Kalenderdatei und im Kalender-Abo
+  ([#1233](https://github.com/speedone/mietfuchs/issues/1233)).
 
 ## [0.28.0] – 2026-12-23
 
