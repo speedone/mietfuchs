@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import type { CostItem, Loan, UploadEntry } from '../../shared/types.ts'
 import { fmtEuro } from './api'
-import { addPart, addSplit, amountChangeOf, amountHint, divide, fileYearBody, isCleared, otherProperties, receiptChoices, repaymentText, risingBalances, topUpForm, yearToForm, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows } from './loanForm'
+import { addPart, addSplit, amountChangeOf, amountHint, divide, fileYearBody, isCleared, otherProperties, receiptChoices, repaymentText, topUpForm, yearToForm, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows } from './loanForm'
 
 const TODAY = '2026-12-05'
 const loanOf = (over: Partial<Loan> = {}): Loan => ({
@@ -143,9 +143,6 @@ describe('Durchsicht Schritt 3', () => {
     expect(amountHint({ amount: '300' })).toMatch(/Fehlen Nullen/)
     expect(amountHint({ amount: '300.000' })).toBeNull()
     expect('body' in loanBody({ ...newLoanForm('a'), label: 'K', amount: '300' }, null)).toBe(true)
-    const years = [{ ...year, year: 2024, balanceCents: 400 }, year, { ...year, year: 2023, balanceCents: null }]
-    expect(risingBalances({ years })).toEqual([expect.stringMatching(/2024.*2025/)])
-    expect(risingBalances({ years: [{ ...year, year: 2024, balanceCents: 600 }, year] })).toEqual([])
   })
   test('Ablösung nennt das neue Darlehen, die Karte die anderen Objekte', () => {
     const r = { id: 'r', kind: 'payoff' as const, date: '2025-01-01', amountCents: 1, newLoanId: 'n' }

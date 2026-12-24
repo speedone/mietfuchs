@@ -129,6 +129,16 @@ test('ein eigener Termin für alle Objekte steht über alle Objekte nur einmal (
   ])
 })
 
+test('#1148: das Ende der Zinsbindung eines Darlehens zweier Objekte steht einmal, mit beiden Namen, und ist keine nächste Frist', () => {
+  const item = { kind: 'loanFixedRate' as const, id: 'loanFixedRate:l1', date: '2027-10-31', loanId: 'l1', label: 'Kauf 2019', propertyIds: ['haus', 'hof'] }
+  const loads = [load(haus, { upcoming: [item] }), load(hof, { upcoming: [item] })]
+  const all = upcomingOfAll(loads) ?? assert.fail('Liste fehlt')
+  expect(all.rows.map((r) => [r.propertyName, r.title, r.propertyIds])).toEqual([['Lindenweg 12 und Birkenhof 3', 'Zinsbindung endet, Kauf 2019', ['haus', 'hof']]])
+  expect(all.rows[0]?.action).toMatchObject({ tab: 'stammdaten:objekt', focus: { kind: 'loan', id: 'l1' } })
+  expect(`${all.rows[0]?.detail}`).not.toMatch(/€|künd/i)
+  expect(loads.map((l) => overviewRow(l, shared).next?.title ?? '')).not.toContain('Zinsbindung endet, Kauf 2019')
+})
+
 test('Unterzeile: abgelaufene Frist vor offenen Punkten', () => {
   const open = overviewRow(load(haus), shared)
   const done = overviewRow(load(hof, { closed: { closedAt: '2026-06-01T10:00:00Z', sentAt: '2026-06-02' } }), { ...shared, uploadFiles: null })

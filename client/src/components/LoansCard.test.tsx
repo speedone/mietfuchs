@@ -145,6 +145,16 @@ test('aus der Suche öffnet sich das Fenster des Darlehens', async () => {
   await within(await screen.findByRole('dialog')).findByRole('button', { name: '+ Jahr anlegen' })
 })
 
+test('mit Jahr öffnet sich gleich dessen Eingabe (Sprung aus dem Bericht)', async () => {
+  loans = [saved]
+  render(<PropertyProvider><UIProvider><LoansCard today="2026-12-05" focus={{ kind: 'loan', id: 'l1', year: 2023 }} onFocusDone={() => undefined} /></UIProvider></PropertyProvider>)
+  const drawer = await screen.findByRole('dialog', { name: /Jahr anlegen/ })
+  expect((within(drawer).getByLabelText(/^Jahr\b(?!es)/) as HTMLInputElement).value).toBe('2023')
+  fireEvent.change(within(drawer).getByLabelText(/^Zinsen/), { target: { value: '100' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(calls.map((c) => [c.method, c.url])).toEqual([['PUT', '/api/loans/l1/years/2023?property=a']]))
+})
+
 test('ein Dokument entfernen fragt vorher und nennt den Papierkorb', async () => {
   loans = [saved]
   show()

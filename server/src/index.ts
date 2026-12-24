@@ -186,6 +186,7 @@ import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, update
 import { allLoans, attachLoanFile, detachLoanFile, filesAtLoans, insertLoan, insertLoanRepayment, listLoans, LoanError, loanLinksByFile, NO_LOAN, propertiesOfLoan, RECEIPT_AT_LOAN, removeLoan, removeLoanRepayment, removeLoanYear, saveLoanYear, updateLoan, updateLoanRepayment } from './db/loans.ts'
 import { loanFileTitle } from '../../shared/archiveTree.ts'
 import { loanPropertiesOfYear } from '../../shared/loanShares.ts'
+import { isFullDay } from '../../shared/equipment.ts'
 import { loanPropertyIds } from '../../shared/loans.ts'
 import type { Loan, UploadLoanLink } from '../../shared/types.ts'
 import { andList } from '../../shared/wording.ts'
@@ -712,6 +713,8 @@ app.put('/api/settings', async (req, res) => {
         changes.vatStatus = vatSteps
       }
       delete changes.confirmVatStatus
+      // „Prüfe ich später“ (#1148): ein Tag oder nichts
+      if (Object.hasOwn(changes, 'loanStatementsLater') && changes.loanStatementsLater != null && !(typeof changes.loanStatementsLater === 'string' && isFullDay(changes.loanStatementsLater))) throw new LetterInputError('Der Tag, ab dem Mietfuchs wieder nach den Jahresauszügen fragt, ist ungültig.')
       if (Object.hasOwn(changes, 'taxNumber')) changes.taxNumber = readTaxIdentifier(changes.taxNumber, 'Die Steuernummer')
       if (Object.hasOwn(changes, 'vatId')) changes.vatId = readTaxIdentifier(changes.vatId, 'Die USt-IdNr.')
       // `changes` trägt alles, was nicht KI ist. Unbekannte Schlüssel kommen hier zwar noch mit,
@@ -2899,8 +2902,9 @@ app.use('/api/loans/:id', async (req, _res, next) => {
 })
 const writeLoan = (work: (tx: Executor) => Promise<Loan | null>): Promise<Loan | null> => writeData((db) => db.transaction((tx) => work(tx)))
 const sendLoan = (res: Response, loan: Loan | null, status = 200) => (loan ? res.status(status).json(loan) : res.status(404).json({ error: NO_LOAN }))
+// `?all=1`: alle Darlehen aller Objekte, für die Karte „Jahresauszüge der Bank“
 app.get('/api/loans', async (req, res) => {
-  res.json(await readData(async (db) => listLoans(db, await propertyOf(db, req))))
+  res.json(await readData(async (db) => (req.query.all === '1' ? allLoans(db) : listLoans(db, await propertyOf(db, req)))))
 })
 app.post('/api/loans', async (req, res) => {
   const body = bodyObject(req)
@@ -3201,6 +3205,9 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
     reminders: await listReminders(db, propertyId),
+    // #1148: das Ende der Zinsbindung; frisch gelesen, Darlehen stehen bewusst nicht im Bestand
+    loans: await listLoans(db, propertyId),
+    propertyId,
     // Meldungen (#893, E9): frisch, sie stehen nicht im Bestand.
     damages: await listDamages(db, propertyId),
     openObjections: await openObjectionsOf(db, propertyId, units, tenancies, property?.state ?? null),

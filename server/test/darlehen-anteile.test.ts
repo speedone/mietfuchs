@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { lastBalance, loanYearShares, propertyCents, sharesOnDay } from '../../shared/loanShares.ts'
-import { partKey, splitProblem, wholeSplit } from '../../shared/loans.ts'
+import { loanEnd, loanExistedIn, openFixedRateEnd, partKey, splitProblem, wholeSplit } from '../../shared/loans.ts'
 import type { Loan, LoanPart } from '../../shared/types.ts'
 import { makeRng } from '../testing/taxStock.ts'
 
@@ -136,4 +136,35 @@ test('Invariante: Die Teile ergeben samt Rest auf den Cent das Ganze, unabhängi
     const cents = int(5_000_000)
     assert.equal(sharesOnDay(l, d, cents).reduce((s, x) => s + x.cents, 0), cents, `Startwert ${seed}`)
   }
+})
+
+// ---------- Laufzeit und Zinsbindung (Schritt 6) ----------
+
+type Span = Parameters<typeof openFixedRateEnd>[0]
+const span = (over: Partial<Span> = {}): Span => ({ paidOutOn: null, endsOn: null, years: [], repayments: [], terms: [], ...over })
+const balance = (year: number, balanceCents: number | null) => ({ year, interestCents: null, principalCents: null, balanceCents })
+const payoff = (date: string) => ({ id: date, kind: 'payoff' as const, date, amountCents: 1, newLoanId: null })
+const stage = (validFrom: string | null, fixedUntil: string | null) => ({ validFrom, rateMilli: null, paymentCents: null, repaymentKind: null, fixedUntil })
+
+test('Laufzeit: Ende aus Eintrag, Ablösung oder Restschuld null, was zuerst kommt; gefragt wird nur für Jahre dazwischen', () => {
+  assert.equal(loanEnd(span()), null)
+  assert.equal(loanEnd(span({ endsOn: '2030-06-30', repayments: [payoff('2025-03-01')] })), '2025-03-01')
+  // Steht danach noch eine Restschuld, war die Ablösung nicht ganz
+  assert.equal(loanEnd(span({ repayments: [payoff('2025-03-01')], years: [balance(2025, 500)] })), null)
+  assert.equal(loanEnd(span({ years: [balance(2024, 500), balance(2025, 0)] })), '2025-12-31')
+  assert.equal(loanEnd(span({ years: [balance(2024, 0), balance(2025, 500)] })), null)
+  // Bereitstellungszinsen im Jahr vor der Auszahlung
+  assert.equal(loanEnd(span({ paidOutOn: '2026-02-01', years: [balance(2025, 0)] })), null)
+  const loan = span({ paidOutOn: '2023-12-31', endsOn: '2025-01-01' })
+  assert.deepEqual([2022, 2023, 2024, 2025, 2026].map((y) => loanExistedIn(loan, y)), [false, true, true, true, false])
+})
+
+test('Zinsbindung: die jüngste Angabe; mit Anschluss, nach dem Ende des Darlehens oder ohne Angabe keine', () => {
+  assert.equal(openFixedRateEnd(span()), null)
+  assert.equal(openFixedRateEnd(span({ terms: [stage(null, '2027-10-31')] })), '2027-10-31')
+  // Eine geänderte Rate mitten in der Bindung nimmt sie nicht weg, ein Anschluss danach schon
+  assert.equal(openFixedRateEnd(span({ terms: [stage(null, '2027-10-31'), stage('2026-01-01', null)] })), '2027-10-31')
+  assert.equal(openFixedRateEnd(span({ terms: [stage(null, '2027-10-31'), stage('2027-11-01', null)] })), null)
+  assert.equal(openFixedRateEnd(span({ terms: [stage(null, '2027-10-31'), stage('2027-11-01', '2037-10-31')] })), '2037-10-31')
+  assert.equal(openFixedRateEnd(span({ endsOn: '2027-10-31', terms: [stage(null, '2027-10-31')] })), null)
 })

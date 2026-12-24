@@ -103,6 +103,20 @@ test('Kalenderdatei: Klagefrist nach Ablehnung oder teilweiser Zustimmung (#1178
   }
 })
 
+test('Kalenderdatei: Ende der Zinsbindung (#1148) einmal für alle beteiligten Objekte, ohne Betrag und Kündigungsrecht', () => {
+  const item: UpcomingDeadline = { kind: 'loanFixedRate', id: 'loanFixedRate:l1', date: '2027-10-31', loanId: 'l1', label: 'Kauf 2019', propertyIds: ['p1', 'p2'] }
+  const events = eventsOf(calendarText([entry(item, 'p1'), entry(item, 'p2', 'Gartenweg 3')], { stamp: STAMP, names: true }))
+  assert.equal(events.length, 1)
+  const event = events[0] ?? []
+  assert.equal(field(event, 'SUMMARY'), 'SUMMARY:Lindenstraße 5 und Gartenweg 3: Zinsbindung endet\\, Kauf 2019')
+  assert.equal(field(event, 'DTSTART'), 'DTSTART;VALUE=DATE:20271031')
+  assert.doesNotMatch(event.join('\n'), /€|künd/i)
+  // Die Datei nur eines Objekts trägt dieselbe Kennung: Beide Dateien ergeben im Kalender einen Termin
+  const single = eventsOf(calendarText([entry(item, 'p2', 'Gartenweg 3')], { stamp: STAMP, names: false }))[0] ?? []
+  assert.equal(field(single, 'UID'), field(event, 'UID'))
+  assert.equal(field(single, 'SUMMARY'), 'SUMMARY:Gartenweg 3: Zinsbindung endet\\, Kauf 2019')
+})
+
 test('Kalenderdatei: Maskierung von Backslash, Semikolon, Komma und Zeilenumbruch', () => {
   assert.equal(escapeText('a\\b;c,d\ne\r\nf'), 'a\\\\b\\;c\\,d\\ne\\nf')
   // Steuerzeichen haben in TEXT keinen Platz (RFC 5545, 3.3.11)

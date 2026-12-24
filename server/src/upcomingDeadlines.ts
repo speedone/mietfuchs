@@ -59,8 +59,10 @@ import { ustgInvoiceDueMonths } from '../../shared/law/ustg.ts'
 import { objectionDeadline, periodContaining, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { isDamageClosed, isRequest } from '../../shared/damages.ts'
+import { openFixedRateEnd } from '../../shared/loans.ts'
+import { splitAt } from '../../shared/loanShares.ts'
 import { limitationReminderDay } from '../../shared/claimLimitation.ts'
-import type { ArchiveReason, InstallmentPlanView, RentEvents, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, SettlementDispatch, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { ArchiveReason, Loan, InstallmentPlanView, RentEvents, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, SettlementDispatch, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
@@ -102,6 +104,9 @@ export type UpcomingInput = {
   // samt denen für alle Objekte; ohne Angabe keine.
   duties?: readonly DutyListItem[]
   reminders?: readonly CustomReminder[]
+  // Darlehen (#1148), für das Ende der Zinsbindung; es zählen die, an denen `propertyId` an dem Tag beteiligt ist. Ohne Angabe keine.
+  loans?: readonly Loan[]
+  propertyId?: string
   // Schäden und Meldungen des Objekts (#893, E9); gezählt werden nur offene Meldungen. Ohne Angabe keine.
   damages?: readonly Pick<Damage, 'kind' | 'status' | 'noticedOn'>[]
   // Archiviert (#802, Entwurf 15): Übergang von Nutzen und Lasten. Erinnerungen und Pflichten, die danach fällig sind,
@@ -269,6 +274,16 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
     items.push({ kind: 'calibration', id: `calibration:${m.id}`, date: end, meterId: m.id, meterName: m.name })
   }
 
+  // Ende der Zinsbindung (#1148): zwölf Monate vorher wie die Eichfrist, denn ein Anschluss braucht Vorlauf. Verstrichen
+  // steht nichts mehr da: Versäumt ist damit nichts.
+  for (const loan of input.loans ?? []) {
+    const end = openFixedRateEnd(loan)
+    if (end === null || compareText(end, today) < 0 || compareText(end, calibrationUntil) > 0) continue
+    const propertyIds = [...new Set((splitAt(loan.splits, end)?.parts ?? []).map((p) => p.propertyId))]
+    if (input.propertyId === undefined || !propertyIds.includes(input.propertyId)) continue
+    items.push({ kind: 'loanFixedRate', id: `loanFixedRate:${loan.id}`, date: end, loanId: loan.id, label: loan.label, propertyIds })
+  }
+
   rentItems(input, today, until, items)
   dutyItems(input.duties ?? [], today, until, calendar, items)
   reminderItems(input, until, items)
@@ -363,7 +378,8 @@ function consentItems(input: UpcomingInput, t: UpcomingTenancy, increases: reado
 // (`dutyBundleKey`, wie die Zeile in „Demnächst fällig“; Praxisrunde A): Statt des Geräts trägt die UID einen Hash der
 // Gruppe, so ist sie für jedes Gerät der Gruppe dieselbe und bleibt, wenn ein Gerät hinzukommt oder wegfällt.
 export function calendarUid(item: UpcomingDeadline, propertyId: string): string {
-  const scope = item.kind === 'custom' && item.allProperties ? 'all' : propertyId
+  // Ein Darlehen gehört keinem Objekt (#1148): dieselbe Kennung, gleich aus welcher Liste, und ob für alle Objekte oder eines
+  const scope = item.kind === 'loanFixedRate' ? 'loan' : item.kind === 'custom' && item.allProperties ? 'all' : propertyId
   const ref = item.kind === 'duty' ? `duty:${createHash('sha256').update(dutyBundleKey(item)).digest('hex').slice(0, 16)}` : item.id
   return `${scope}:${ref}:${item.date}@mietfuchs`
 }

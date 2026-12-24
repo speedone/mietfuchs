@@ -268,16 +268,6 @@ export function yearRows(loan: Loan, propertyId: string): LoanYearRow[] {
 export const centsText = (cents: number | null): string => (cents === null ? 'nicht eingetragen' : fmtEuro(cents))
 export const APPROXIMATE_TEXT = 'Näherung: Die Aufteilung hat sich in diesem Jahr geändert. Zinsen und Tilgung sind nach Tagen geteilt, denn die Bank nennt nur die Summe des Jahres.'
 
-// Eine steigende Restschuld ohne eigenes Darlehen für die Aufstockung ist meist ein Zahlendreher; genannt, nie gesperrt.
-export function risingBalances(loan: Pick<Loan, 'years'>): string[] {
-  const known = [...loan.years].filter((y) => y.balanceCents !== null).sort((a, b) => a.year - b.year)
-  return known.flatMap((y, i) => {
-    const before = known[i - 1]
-    return before && (y.balanceCents as number) > (before.balanceCents as number)
-      ? [`Die Restschuld steigt von ${fmtEuro(before.balanceCents as number)} (${before.year}) auf ${fmtEuro(y.balanceCents as number)} (${y.year}).`] : []
-  })
-}
-
 // ---------- Belege, die schon in Mietfuchs liegen ----------
 
 export type ReceiptChoiceGroup = { label: string; options: { value: string; label: string }[] }

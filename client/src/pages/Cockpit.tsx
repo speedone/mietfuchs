@@ -31,6 +31,7 @@ import { tenantResult } from '../settlementOverview'
 import { undistributedOf } from '../undistributed'
 import { CalcNotice, NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
+import LoanStatementsCard from '../components/LoanStatementsCard'
 import UpcomingCard from '../components/UpcomingCard'
 import BackupReminder from '../components/BackupReminder'
 import type { UpcomingAction } from '../upcomingView'
@@ -84,6 +85,7 @@ export default function Cockpit(props: Props) {
     return (
       <CockpitOverview settings={props.settings} onView={overview.choose} onShowOwn={overview.showOwn} onNavigate={props.onNavigate}>
         <UpdateNotices {...props} />
+        <LoanStatementsCard settings={props.settings} onChanged={props.reload} onNavigate={props.onNavigate} />
       </CockpitOverview>
     )
   }
@@ -263,6 +265,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
       {/* #765: Im leeren Cockpit steht der erste Schritt über der Frage zu neuen Versionen. */}
       {!fresh && <UpdateNotices settings={settings} updateStatus={updateStatus} updateDownloads={updateDownloads} consentHeld={consentHeld} reload={reload} />}
 
+      <LoanStatementsCard settings={settings} onChanged={reload} onNavigate={onNavigate} />
       <UpcomingCard list={upcoming} onAction={followUpcoming} />
 
       <LoadGate state={loadState} retry={retry} what="den Abrechnungsstand">

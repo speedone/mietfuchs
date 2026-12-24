@@ -301,6 +301,14 @@ von der Route (NKA_TEST_TODAY wirkt).
 - **Eichfrist**: 31.12. von `calibratedUntil`, zwölf Monate vorher (`CALIBRATION_LEAD_MONTHS`, ein Tausch braucht
   Vorlauf); abgelaufen im ersten Jahr danach oder, solange eine Ablesung nach dem Ende liegt. Die gelbe Zeile
   „Eichfrist“ der Checkliste bleibt daneben.
+- **Ende der Zinsbindung** (`loanFixedRate`, #1148) mit demselben Vorlauf, `openFixedRateEnd` in shared/loans.ts: die jüngste Stufe mit
+  Angabe, keine Zeile, wenn das Darlehen bis dahin endet (`loanEnd`) oder ein Anschluss eingetragen ist, und keine nach dem Tag.
+  Ein Darlehen gehört keinem Objekt: Der Eintrag steht in der Liste jedes am Tag beteiligten Objekts (`propertyIds`), in Übersicht
+  und Kalender einmal (`calendarUid` mit `loan:` statt des Objekts). Stufe „zur Information“, sonst nennte ihn „Stand je Objekt“ bei
+  jedem Objekt als nächste Frist. Kein Betrag und nichts über Kündigungsrechte. Die Route liest Darlehen frisch, nicht aus dem Bestand.
+- **Karte „Jahresauszüge der Bank“** (#1148, client/src/loanStatements.ts): Januar bis März, Werte des Vorjahrs, nur Darlehen, die es
+  in dem Jahr gab (`loanExistedIn`). `settings.loan_statements_later` ist der Tag, ab dem sie wieder fragt (nächster Monatserster).
+  Außerhalb dieser Monate lädt sie nichts. `balanceFindings` ist die eine Regel zur Restschuld, auch im Fenster des Darlehens.
 - **Mieterhöhung** (#191, PR 4) je Mietverhältnis über `nextRentEvents` (rentIncrease.ts), nach dem Auszug nur noch die Klagefrist, Titel
   mit der Wohnung (`unitName`): `rentStep` Stufe einer Staffelmiete (Art der Miete `staggered`) im
   Fenster, keine Modernisierung und nicht die erste Stufe (`previousCents` null), bei der letzten zählenden Stufe `comparisonFrom` nur bei `rentIncreaseExcluded === false`, Wohnfläche und
@@ -332,7 +340,7 @@ von der Route (NKA_TEST_TODAY wirkt).
   alle Objekte (`allProperties`), überfällig oder im Fenster. `horizonDays` verlängert das Fenster für die Kalenderdatei
   (eine Funktion, Entwurf 9.1); deren UID ist `calendarUid` (Art, Bezug und Tag, E13: ein weitergerückter Termin ist ein
   neues Ereignis). Mit einem Fenster über 90 Tagen (nur die Kalenderdatei) zusätzlich die Abrechnungsfrist des
-  laufenden Zeitraums, die Eichfrist im ganzen Fenster statt zwölf Monate vorher und die Pflicht der Gemeinschaft schon
+  laufenden Zeitraums, Eichfrist und Zinsbindung im ganzen Fenster statt zwölf Monate vorher und die Pflicht der Gemeinschaft schon
   vor ihrem Tag (Termin + 3 Monate); das Cockpit bleibt, wie es war (Durchsicht M2, S1).
 - **Kalender** (#801, PR 8, Entwurf 9.3, 9.4; [calendar.ts](../../server/src/calendar.ts), Geheimnis in [secrets.ts](../../server/src/secrets.ts)):
   `calendarText` schreibt die Einträge als iCalendar nach RFC 5545 ohne Bibliothek (CRLF, Faltung nach 75 Oktetten

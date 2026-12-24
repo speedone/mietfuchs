@@ -45,6 +45,7 @@ export function settingsRow(s: MigratedSettings) {
     landlordContact: orNull(s.landlordContact),
     updateCheck: orNull(s.updateCheck),
     updateDismissed: orNull(s.updateDismissed),
+    loanStatementsLater: orNull(s.loanStatementsLater),
     desktopHintDismissed: orNull(s.desktopHintDismissed),
     openWith: orNull(s.openWith),
     // Umsatzsteuer (#316); der Status ab Tag steht in `vat_status` (repository.ts, `writeSettingsIn`).
