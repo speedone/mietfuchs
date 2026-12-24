@@ -4,6 +4,10 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { fmtDate } from '../api'
+import { listPdfName, SHEET_PDF } from '../pdfExport'
+import { localToday } from '../periodForm'
+import { startPrint, type PrintOutput } from '../printJob'
+import { useSheetPdf } from './PrintButtons'
 import Table from './Table'
 import type { CalibrationMark, ReadingSheet as Sheet } from '../readingSheet'
 
@@ -51,23 +55,16 @@ export default function ReadingSheet({ sheet, propertyName, subtitle }: { sheet:
   )
 }
 
-/** Druckt das Blatt: als Portal an body, erst nach dem Rendern, und räumt nach dem Druck auf (wie die Monatsinformation). */
-export function SheetPrinter({ sheet, propertyName, subtitle, onDone }: { sheet: Sheet; propertyName: string; subtitle?: string; onDone: () => void }) {
+/** Druckt das Blatt oder speichert es als PDF: als Portal an body, erst nach dem Rendern, aufgeräumt danach (printJob.ts). */
+export function SheetPrinter({ sheet, propertyName, subtitle, output = 'print', onDone }: { sheet: Sheet; propertyName: string; subtitle?: string; output?: PrintOutput; onDone: () => void }) {
   const doneRef = useRef(onDone)
   doneRef.current = onDone
+  const pdf = useSheetPdf(output, listPdfName({ when: localToday(), title: 'Ableseformular', place: [propertyName, subtitle].filter(Boolean).join(' ') }), 'body > .reading-sheet-print', SHEET_PDF)
   useEffect(() => {
+    const clear = () => document.body.classList.remove('print-reading-sheet')
     document.body.classList.add('print-reading-sheet')
-    const done = () => {
-      document.body.classList.remove('print-reading-sheet')
-      doneRef.current()
-    }
-    window.addEventListener('afterprint', done)
-    const t = setTimeout(() => window.print(), 80)
-    return () => {
-      clearTimeout(t)
-      window.removeEventListener('afterprint', done)
-      document.body.classList.remove('print-reading-sheet')
-    }
+    const job = startPrint({ title: `Ableseformular ${propertyName}`.trim(), pdf, onDone: () => { clear(); doneRef.current() } })
+    return () => { job.cancel(); clear() }
   }, [])
   return createPortal(<ReadingSheet sheet={sheet} propertyName={propertyName} subtitle={subtitle} />, document.body)
 }

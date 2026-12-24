@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { keepDraft, useDraft } from '../useDraft'
 import DraftActions from './DraftActions'
 import Card from './Card'
@@ -8,6 +8,10 @@ import type { HeatingPeriodView, HeatingPlant, InsulationRule, InterimGapStatus,
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { api, errorText, fmtDate } from '../api'
 import { useToast } from './feedback'
+import { listPdfName } from '../pdfExport'
+import { localToday } from '../periodForm'
+import type { PrintOutput } from '../printJob'
+import PrintButtons, { usePrintInPage } from './PrintButtons'
 import Term from './Term'
 import {
   boundaryLight, boundaryText, distributionLines, missingDevicesLines, gapConsequence, unconnectedWaterLine, INSULATION_OPTIONS, INSULATION_QUESTION, insulationAsked, insulationExplained,
@@ -50,7 +54,6 @@ export default function SelfHeatingCards({ plant, view, self, onChanged }: {
   // Eingabe (GapReason über useDraft; Durchsicht K5).
   const [reasonFor, setReasonFor] = useState<string | null>(null)
   const [printUnit, setPrintUnit] = useState<string>(self?.units[0]?.unitId ?? '')
-  const [printing, setPrinting] = useState(false)
   const editable = !d || shareEditable(d)
   // Die Warmwasserbereitung dieser Heizperiode, nicht die heutige der Anlage (Durchsicht von #241, Runde 2, H1).
   const hotWater = view.selfHotWater ?? plant.hotWater
@@ -66,21 +69,12 @@ export default function SelfHeatingCards({ plant, view, self, onChanged }: {
   const toForced = forced !== null && savedInsulation !== 'applies'
   const hint = unsureShareHint(energy, insulation, d?.effective?.heating ?? percentOf(share))
 
-  useEffect(() => {
-    if (!printing) return
-    document.body.classList.add('print-reading')
-    const done = () => {
-      document.body.classList.remove('print-reading')
-      setPrinting(false)
-    }
-    window.addEventListener('afterprint', done)
-    const t = setTimeout(() => window.print(), 80)
-    return () => {
-      clearTimeout(t)
-      window.removeEventListener('afterprint', done)
-      document.body.classList.remove('print-reading')
-    }
-  }, [printing])
+  // Gedruckt wird nur die Karte „Ableseergebnis“ (`print-reading` in index.css)
+  const printResult = usePrintInPage('.reading-result')
+  const print = (output: PrintOutput) => {
+    const title = `Ableseergebnis ${view.label}`
+    printResult(output, { title, pdfName: listPdfName({ when: localToday(), title, place: self?.units.find((u) => u.unitId === printUnit)?.unitName ?? '' }), bodyClass: 'print-reading' })
+  }
 
   async function saveShare() {
     // Gesperrt und ohne Pflichtanteil gilt der Anteil weiter, wie beim Warmwasser; geändert wird dann nur die Antwort
@@ -244,7 +238,7 @@ export default function SelfHeatingCards({ plant, view, self, onChanged }: {
                 {self.units.map((u) => <option key={u.unitId} value={u.unitId}>{u.unitName}</option>)}
               </select>
             </label>
-            <button className="btn secondary" onClick={() => setPrinting(true)}>Ableseergebnis drucken</button>
+            <PrintButtons label="Ableseergebnis drucken" onPrint={print} />
           </div>
           {printed.map((u) => (
             <div key={u.unitId} className="stack">

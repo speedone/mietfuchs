@@ -12,12 +12,14 @@ import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { WorkEntry } from '../../../shared/types.ts'
 import type { DutyGroup, DutyLevel } from '../dutyView'
 import { MONTH_NAMES, MONTH_SHORT } from '../monthText'
-import { startPrint } from '../printJob'
+import { listPdfName } from '../pdfExport'
+import { localToday } from '../periodForm'
 import { useOptionalProperty } from '../property'
 import { useSheetLandlord } from '../sheetLandlord'
 import { softBreak } from '../softBreak'
 import { yearPlan, type YearPlanCell, type YearPlanRow } from '../yearPlan'
 import { useMediaQuery } from './MobileNav'
+import PrintButtons, { usePrintInPage } from './PrintButtons'
 import Table from './Table'
 
 // Nur für diesen Druck (`startPrint` mit `pageCss`, danach entfernt): A4 quer, und gedruckt wird nur der Plan. Weg fällt
@@ -51,6 +53,7 @@ export default function YearPlan({ groups, works, today, propertyName = '', onDo
   const landlordOf = useSheetLandlord()
   const landlord = property ? landlordOf([property.id]) : null
   const rows = yearPlan(groups, works, year, today)
+  const printPlan = usePrintInPage('[data-year-plan]')
 
   const cell = (row: YearPlanRow, month: number) => {
     const c: YearPlanCell | undefined = row.months.find((m) => m.month === month)
@@ -108,9 +111,10 @@ export default function YearPlan({ groups, works, today, propertyName = '', onDo
         <button type="button" className="btn small secondary no-print" onClick={() => setYear((y) => y - 1)} aria-label="Vorjahr">‹</button>
         <span className="no-print" aria-live="polite">{String(year)}</span>
         <button type="button" className="btn small secondary no-print" onClick={() => setYear((y) => y + 1)} aria-label="Folgejahr">›</button>
-        <button type="button" className="btn small secondary no-print ml-auto" onClick={() => startPrint({ title: `Jahresplan ${year}`, pageCss: YEAR_PLAN_PRINT_CSS })}>
-          🖨 Jahresplan drucken
-        </button>
+        <span className="no-print ml-auto flex flex-wrap gap-2">
+          <PrintButtons className="btn small secondary" pdfClassName="btn small secondary" label="🖨 Jahresplan drucken"
+            onPrint={(output) => printPlan(output, { title: `Jahresplan ${year}`, pdfName: listPdfName({ when: localToday(), title: `Jahresplan ${year}`, place: propertyName }), pageCss: YEAR_PLAN_PRINT_CSS })} />
+        </span>
       </div>
       <p className="print-only">{`${propertyName ? `${propertyName}: ` : ''}Jahresplan ${year}`}</p>
       {landlord !== null && <p className="print-only">{softBreak(`Vermieter: ${landlord}`)}</p>}

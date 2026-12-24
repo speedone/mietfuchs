@@ -4,7 +4,10 @@
 import { useEffect, useState } from 'react'
 import { api, errorText } from '../api'
 import { SHEET_COLUMNS, sheetFacts, sheetHead, sheetNotes, sheetRows } from '../co2Sheet'
+import { listPdfName } from '../pdfExport'
+import { localToday } from '../periodForm'
 import PageHeader from './PageHeader'
+import PrintButtons, { usePrintInPage } from './PrintButtons'
 import Table from './Table'
 import type { Co2Sheet } from '../types'
 import { NoticeBox } from './Notice'
@@ -15,6 +18,7 @@ export default function Co2SheetView({ plantId, period, onClose }: { plantId: st
   const propertyId = useOptionalProperty()?.property?.id
   const [sheet, setSheet] = useState<Co2Sheet | null>(null)
   const [error, setError] = useState('')
+  const printSheet = usePrintInPage('[data-co2-sheet]')
   useEffect(() => {
     api<Co2Sheet>(withProperty(`/api/heating-plants/${encodeURIComponent(plantId)}/periods/${encodeURIComponent(period)}/co2-sheet`, propertyId)).then(setSheet).catch((e: unknown) => setError(errorText(e)))
   }, [plantId, period])
@@ -22,6 +26,7 @@ export default function Co2SheetView({ plantId, period, onClose }: { plantId: st
   if (error) return <div className="card"><NoticeBox level="error" action={error} /><div className="row no-print">{back}</div></div>
   if (!sheet) return <div className="card"><p className="muted">Wird geladen …</p></div>
   const head = sheetHead(sheet)
+  const fileTitle = `CO₂-Angaben ${sheet.period.from} bis ${sheet.period.to}`
   const findings = sheet.deliveries.flatMap((d) => d.findings)
   const rows = sheetRows(sheet)
   const notes = sheetNotes(rows)
@@ -33,9 +38,9 @@ export default function Co2SheetView({ plantId, period, onClose }: { plantId: st
     {/* Wie Abrechnung und Steuer: Drucken oben rechts im Seitenkopf, der Rückweg daneben (#991, Durchsicht der Einheitlichkeit) */}
     <div className="no-print">
       <PageHeader title="CO₂-Angaben für den Messdienst" context="property"
-        actions={<><button className="btn" type="button" onClick={() => window.print()}>🖨 Drucken / PDF</button>{back}</>} />
+        actions={<><PrintButtons className="btn" label="🖨 Drucken / PDF" onPrint={(output) => printSheet(output, { title: fileTitle, pdfName: listPdfName({ when: localToday(), title: fileTitle, place: sheet.propertyName }) })} />{back}</>} />
     </div>
-    <div className="card">
+    <div className="card" data-co2-sheet="">
       <p className="muted no-print">
         Dieses Blatt fasst die CO₂-Angaben Ihrer Rechnungen für die Heizperiode zusammen. Geben Sie es dem Messdienst, der
         Gemeinschaft oder Ihrem Steuerbüro, wenn diese die CO₂-Kosten aufteilen sollen. Die Rechnungen stehen vollständig darin, auch
