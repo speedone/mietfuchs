@@ -33,7 +33,9 @@ import { eq } from 'drizzle-orm'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { periodKey } from '../../shared/period.ts'
 
-const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-backup-'))
+// Nicht „mietfuchs-backup-“: So heißt der Ausweichordner des Backups, und ein Testserver mit vorgestellter Uhr hält ihn
+// für verwaist und räumt ihn beim Start weg (#1301, `cleanBackupTempDirs`), mitten in einem Test, der daneben läuft.
+const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-db-backup-'))
 
 const someDb = (): Db => ({
   settings: {

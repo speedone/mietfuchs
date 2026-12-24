@@ -190,6 +190,9 @@ export async function connect(file: string, { readOnly = false }: { readOnly?: b
   const db = drizzle(
     async (sql, params, method) => {
       for (const listener of listeners) listener(sql)
+      // Drizzle schickt nach jedem Fehler `rollback` (verschachtelt `rollback to savepoint`). Hat SQLite die Transaktion
+      // schon selbst beendet, würfe das und verdrängte den eigentlichen Fehler (#1301, siehe `applyMigrations`).
+      if (/^rollback\b/i.test(sql) && !handle.inTransaction()) return { rows: [] }
       const values = params.map(toSqlValue)
       if (method === 'run') {
         handle.run(sql, values)
@@ -447,7 +450,13 @@ export function applyMigrations(
         }
         connection.exec('COMMIT')
       } catch (err) {
-        connection.exec('ROLLBACK')
+        // Bei voller Platte oder einem Lesefehler hat SQLite die Transaktion schon selbst beendet; ein `ROLLBACK` würfe
+        // dann und verdrängte den eigentlichen Fehler (#1301). Scheitert es sonst, zählt ebenfalls der erste.
+        try {
+          if (connection.inTransaction()) connection.exec('ROLLBACK')
+        } catch (rollbackError) {
+          console.error(`Die Migration ${migration.tag} ließ sich nicht zurückrollen: ${String(rollbackError)}`)
+        }
         throw new Error(`Die Migration ${migration.tag} ließ sich nicht anwenden: ${String(err)}`, { cause: err })
       }
     }
