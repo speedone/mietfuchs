@@ -164,7 +164,7 @@ möglich, `since` offen seit. Der Geldfluss ist kein steuerlicher Überschuss.
 ## Zählerstände und Belege schicken
 
 Beides geht mit `POST` und braucht das passende Recht. Mietfuchs prüft wie bei einer Eingabe von Hand. Wo die Oberfläche
-nachfragt, lehnt die Schnittstelle ab und nennt den Grund. Was ankommt, steht mit dem Namen des Zugangs unter *Einstellungen → Verlauf* und
+nachfragt, lehnt die Schnittstelle ab und nennt den Grund. Was ankommt, steht mit dem Namen des Zugangs im Verlauf (*Einstellungen → Verlauf*) und
 lässt sich dort rückgängig machen.
 
 **Von einem anderen Gerät nur über HTTPS.** Auf demselben Rechner geht auch `http://127.0.0.1`. Steht Mietfuchs hinter einem
@@ -295,7 +295,7 @@ Leg in Mietfuchs einen Zugang nur mit *Ablesungen schreiben* an und kopiere Schl
          einheit: "{{ state_attr('sensor.wasserzaehler', 'unit_of_measurement') }}"
    ```
 
-   In der Oberfläche legst du sie unter *Einstellungen → Automatisierungen & Szenen* an und fügst den Text im YAML-Editor ein.
+   In den Einstellungen von Home Assistant legst du sie unter *Automatisierungen & Szenen* an und fügst den Text im YAML-Editor ein.
    Der Sensor muss den Stand auf dem Zähler liefern, nicht den Tagesverbrauch. Hat er keine Einheit, lass in Schritt 2 `unit`
    weg, sonst lehnt Mietfuchs jeden Stand mit `unitMismatch` ab.
 
