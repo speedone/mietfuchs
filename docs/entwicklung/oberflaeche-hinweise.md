@@ -103,6 +103,14 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   belegt“ nennt (weitere Regeln, Durchsicht S2 bis S6, im Kopf von occupancy.ts). Mieter je Einheit über `DisclosureButton`
   (`describedBy` auf den Namen der Einheit), Kaltmiete heute, am Ende bzw. zu Beginn. Ein Objekt, das sich nicht laden
   lässt, steht mit seinem Satz da, die übrigen bleiben.
+  **Stellplätze am Mietverhältnis als Zeile** (#1276, [occupancyParking.ts](../../client/src/occupancyParking.ts)): nur mit
+  `usage:stellplatz`, und nur, wenn die Einheit des Mietverhältnisses nicht selbst dasteht; so steht jeder genau einmal auf Seite,
+  Blatt und Datei, und die Spalte `Stellplatzmiete (EUR)` lässt sich summieren. Sie sind keine Einheit (`parking` neben
+  `counts`), nie frei, und zwischen Posten und Einheit gibt es keine Kennung: Gleiche Namen im selben Objekt ergeben nur einen
+  Hinweis (`withSameNames`), nie einen anderen Stand. Beginn und Miete sagen `parkingStart` und `parkingRentIn` für beide Zeilen;
+  was erst beginnt, zählt getrennt und steht unter „Später vermietet“. Einheiten ohne Art und ohne Fläche zählen weiter als
+  Wohnung und stehen beim Filter als Hinweis über der Liste und auf dem Blatt (`withoutKind`), geraten wird nicht. Die Umsatzsteuer kommt aus `conversionContext` und `vatOfRate`, die Einstellungen
+  lädt der Bericht dafür nur bei einer Steuerstaffel.
   **Eine Regel mit dem Leerstand** (#1108): Belegung am Tag (`runningOn`, `ownUseOn`, `flatStateOn`, `unitTree`) und
   `rentIn` stehen in shared/occupancy.ts; occupancy.ts liest sie, server/src/vacancy.ts zählt damit je Tag. Wer die Regel
   ändert, ändert beide. Ein Zimmer ohne eigenes Mietverhältnis ist mit seiner Wohnung belegt, wenn sie als Ganze vermietet
