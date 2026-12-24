@@ -104,11 +104,11 @@ export function fingerprintOf(e: Pick<BankEntry, 'bookingDate' | 'amountCents' |
 // '850.00' bzw. '850,00' → 85000, '850' und '850,' → 85000. Mehr als zwei Nachkommastellen nur,
 // wenn sie Null sind; gerundet wird nicht.
 export function decimalToCents(raw: string, separator: '.' | ','): number | null {
-  const re = separator === '.' ? /^(\d+)(?:\.(\d*))?$/ : /^(\d+)(?:,(\d*))?$/
+  // Nullen hinter dem Cent im Ausdruck selbst: `/0+$/` lief über „1.000…0001“ quadratisch (#1247)
+  const re = separator === '.' ? /^(\d+)(?:\.(\d{0,2})0*)?$/ : /^(\d+)(?:,(\d{0,2})0*)?$/
   const m = re.exec(raw.trim())
   if (!m) return null
-  const fraction = (m[2] ?? '').replace(/0+$/, '')
-  if (fraction.length > 2) return null
+  const fraction = m[2] ?? ''
   const cents = Number(m[1]) * 100 + Number(fraction.padEnd(2, '0'))
   return Number.isSafeInteger(cents) ? cents : null
 }

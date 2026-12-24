@@ -22,12 +22,12 @@ export type EInvoiceResult =
 
 // Eingebettete Anhänge (BG-24: UBL `EmbeddedDocumentBinaryObject`, CII `AttachmentBinaryObject`) sind
 // base64 und können Megabytes groß sein; gelesen wird nichts davon. Ausgeschnitten wird nur der Text
-// bis zum nächsten `<`, also nie Markup: Eine Dokumenttyp-Erklärung bleibt sichtbar und wird abgelehnt.
+// bis zum nächsten `<`, auch in CDATA, also nie Markup: Eine Dokumenttyp-Erklärung bleibt sichtbar und wird abgelehnt.
 // So dauert eine XRechnung mit 24 MB Anhang Millisekunden statt Sekunden, in denen der Server stünde.
 // `[^<>]` und nicht `[^>]`: Sonst liefe jeder Anfang eines Elements ohne `>` bis ans Ende der Datei, zusammen quadratisch
 // (0,9 MB kaputtes XML hielten den Server 40 s an, #1247). Ein `<` steht in gültigem XML nie in einem Element.
 function withoutAttachments(xml: string): string {
-  return xml.replace(/(<(?:[\w.-]+:)?(?:EmbeddedDocumentBinaryObject|AttachmentBinaryObject)\b[^<>]*>)[^<]*/g, '$1')
+  return xml.replace(/(<(?:[\w.-]+:)?(?:EmbeddedDocumentBinaryObject|AttachmentBinaryObject)\b[^<>]*>)[^<]*(?:<!\[CDATA\[[^<\]]*\]\]>[^<]*)*/g, '$1')
 }
 
 // Was ohne Anhänge übrig bleibt, liest der Parser am Stück, und solange steht der ganze Server (24 MB Elemente: 10 s, #1247).
@@ -51,7 +51,8 @@ function xmlOf(data: Buffer): string | null {
   const decoded = decodeXml(data)
   if ('problem' in decoded) return null
   // Was nicht wie XML anfängt, ist keine E-Rechnung.
-  if (!/^\s*(?:\uFEFF)?\s*</.test(decoded.xml)) return null
+  // `\s` umfasst das Byte-Order-Mark. Zweimal `\s*` hintereinander liefe über lauter Leerraum quadratisch (#1247)
+  if (!/^\s*</.test(decoded.xml)) return null
   return withoutAttachments(decoded.xml)
 }
 
