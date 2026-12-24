@@ -43,7 +43,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "concurrently": "^10.1.0",
-    "date-holidays": "^3.38.0",
+    "date-holidays": "^4.0.1",
     "playwright": "~1.66.0",
     "playwright-core": "~1.66.0"
   }
