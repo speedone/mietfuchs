@@ -154,19 +154,19 @@ function estimator(loan: LoanEstimateInput) {
 
   const end = loan.endsOn === null ? null : { index: dayIndex(loan.endsOn), date: loan.endsOn, year: yearOfIso(loan.endsOn) }
   // Die letzte Ablösung vom Tag des Endes an, die noch als Schlusszahlung zählt; mit ihr ist das Darlehen zu Ende (`close`).
-  const closing = end === null ? null : repayments.findLast((r) => r.kind === 'payoff' && r.date >= end.date
-    && Date.parse(`${r.date}T00:00:00Z`) - Date.parse(`${end.date}T00:00:00Z`) <= PAYOFF_GRACE_DAYS * DAY_MS) ?? null
+  const closing = end === null ? null : repayments.filter((r) => r.kind === 'payoff' && r.date >= end.date
+    && Date.parse(`${r.date}T00:00:00Z`) - Date.parse(`${end.date}T00:00:00Z`) <= PAYOFF_GRACE_DAYS * DAY_MS).at(-1) ?? null
   const close = closing ?? end
 
   // Zinsen vom Tag nach `debt.at` bis einschließlich `to`, über Stufen hinweg, nach dem Ende keine mehr.
   const accrue = (debt: Debt, to: number): void => {
     const limit = Math.min(to, end?.index ?? Infinity)
     while (debt.at < limit && debt.balance > 0) {
-      const i = terms.findLastIndex((s) => s.from <= debt.at + 1)
-      const stage = terms[i]
+      const day = debt.at + 1
+      const stage = terms.filter((s) => s.from <= day).at(-1)
       if (!stage || stage.t.rateMilli === null) throw new Stop('missingRate')
       if (stage.until <= debt.at) throw new Stop('fixedRateEnded')
-      const upTo = Math.min(limit, (terms[i + 1]?.from ?? Infinity) - 1, stage.until)
+      const upTo = Math.min(limit, (terms.find((s) => s.from > day)?.from ?? Infinity) - 1, stage.until)
       debt.accrued += BigInt(debt.balance) * BigInt(stage.t.rateMilli) * BigInt(upTo - debt.at)
       debt.at = upTo
     }
@@ -179,7 +179,7 @@ function estimator(loan: LoanEstimateInput) {
   }
   // Welche Rate gilt, sagt der Kalendertag, nicht der Zinstag: Am 30. gilt eine Stufe ab dem 31. noch nicht.
   const principalOf = (date: string, balance: number, interest: number): number => {
-    const t: LoanTerm | undefined = terms.findLast((s) => s.t.validFrom === null || s.t.validFrom <= date)?.t
+    const t: LoanTerm | undefined = terms.filter((s) => s.t.validFrom === null || s.t.validFrom <= date).at(-1)?.t
     if (!t) throw new Stop('missingRate')
     if (t.repaymentKind === null) throw new Stop('missingKind')
     if (t.repaymentKind === 'bullet') return 0

@@ -711,7 +711,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Sondertilgungen, Tilgungszuschüsse und die Ablösung durch ein neues Darlehen stehen einzeln mit Datum; eine Aufstockung ist ein eigenes
    Darlehen. Denselben Auszug wählst du an der Zinsposition jedes beteiligten Hauses als Beleg, ohne ihn noch einmal hochzuladen. Die Karte zeigt je Darlehen den Anteil des Objekts und die letzte
    Restschuld. Ändert sich die Aufteilung mitten im Jahr, teilt Mietfuchs Zinsen und Tilgung nach Tagen und kennzeichnet das Jahr als
-   Näherung. Steuer, Abrechnung und Mietkonto lesen das Darlehen nicht: Die Zinsen trägst du für die Steuer weiter als Kostenposition ein.
+   Näherung. Trägst du unter „Konditionen“ Sollzins und Rate ein, schätzt Mietfuchs die Jahre ohne Wert der Bank und die Restschuld am Ende
+   der Zinsbindung; jede dieser Zahlen trägt das Wort „Schätzung“, und ein eingetragener Wert der Bank ersetzt sie ganz. Sie rechnet jeden
+   Monat mit 30 Tagen und kennt weder Teilauszahlungen, Bereitstellungszinsen, veränderliche Zinsen, Gebühren und Disagio noch vierteljährliche
+   Raten. Steuer, Abrechnung und Mietkonto lesen das Darlehen nicht: Die Zinsen trägst du für die Steuer weiter als Kostenposition ein.
    **Rendite und Geldfluss** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) teilt die vereinbarte Kaltmiete eines
    Kalenderjahres durch den Kaufpreis (Mietrendite vor Kosten): 26.400 € Miete und 400.000 € ergeben 6,60 %. Den Kaufpreis trägst du
    freiwillig in der Karte „Objekt“ über „Bearbeiten“ unter „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten. Mit ihnen steht

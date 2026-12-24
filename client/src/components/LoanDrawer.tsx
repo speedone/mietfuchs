@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import { addPart, addSplit, amountChangeOf, amountHint, divide, effectiveForm, isTopUp, loanBody, loanToForm, newLoanForm, placeGroups, removeLoanQuestion, removePart, removeSplit, restText, setPart, setSplitFrom, topUpForm, undivide, type LoanField, type LoanForm, type PlaceGroup } from '../loanForm'
+import { hasTerms } from '../loanTermsForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, refreshSeen, staleText, type StaleFields } from '../staleRecord'
 import type { Loan, Property, Unit } from '../../../shared/types.ts'
@@ -12,20 +13,23 @@ import { useFormError, type FormErrors } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field, { FieldMessage } from './Field'
 import IbanInput from './IbanInput'
+import LoanTermsFields from './LoanTermsFields'
 import Term from './Term'
 
 const STALE_FIELDS: StaleFields = {
-  label: 'Bezeichnung', lender: 'Bank', iban: 'IBAN', amountCents: 'Darlehensbetrag', paidOutOn: 'Auszahlung', firstPaymentOn: 'Erste Rate', endsOn: 'Ende', note: 'Notiz', splits: 'Aufteilung', terms: 'Zinsbindung',
+  label: 'Bezeichnung', lender: 'Bank', iban: 'IBAN', amountCents: 'Darlehensbetrag', paidOutOn: 'Auszahlung', firstPaymentOn: 'Erste Rate', endsOn: 'Ende', note: 'Notiz', splits: 'Aufteilung', terms: 'Zinsbindung und Konditionen',
 }
 type Name = Pick<Property, 'id' | 'name'>
 
 // Verglichen werden nur die Angaben dieses Fensters; der Server nennt bei einem alten Stand auch nur sie.
 const staleView = ({ years: _years, repayments: _repayments, files: _files, id: _id, ...core }: Loan) => core
 
-export default function LoanDrawer({ loan, start = null, propertyId, properties, onClose, onSaved, onTopUp, onStale }: {
+export default function LoanDrawer({ loan, start = null, openTerms = false, propertyId, properties, onClose, onSaved, onTopUp, onStale }: {
   loan: Loan | null
   // Vorbelegung eines neuen Darlehens: der Mehrbetrag einer Aufstockung
   start?: LoanForm | null
+  // Kommt aus den Jahreswerten: der Abschnitt „Konditionen“ ist gleich offen
+  openTerms?: boolean
   propertyId: string
   properties: readonly Name[]
   onClose: () => void
@@ -102,13 +106,13 @@ export default function LoanDrawer({ loan, start = null, propertyId, properties,
       {start && <p role="status">Der Mehrbetrag der Aufstockung ist noch nicht gespeichert. Die Aufteilung des ersten Darlehens gilt hier nicht: Hat der Mehrbetrag mehrere Häuser oder Wohnungen bezahlt, teilen Sie ihn unten neu auf.</p>}
       <LoanFields form={form} setForm={setForm} errors={errors} stored={stored} storedIban={loan?.iban ?? null} propertyId={propertyId}
         propertyName={properties.find((p) => p.id === propertyId)?.name || 'dieses Objekt'}
-        places={placeGroups(properties, units, form.splits.flatMap((s) => s.parts.map((p) => p.place)))} unitsMissing={unitsMissing} />
+        places={placeGroups(properties, units, form.splits.flatMap((s) => s.parts.map((p) => p.place)))} unitsMissing={unitsMissing} openTerms={openTerms} />
     </Drawer>
   )
 }
 
 // Exportiert für die Musterseite (pages/Muster.tsx).
-export function LoanFields({ form, setForm, errors, stored = null, storedIban, propertyId, propertyName, places, unitsMissing = false }: {
+export function LoanFields({ form, setForm, errors, stored = null, storedIban, propertyId, propertyName, places, unitsMissing = false, openTerms = false }: {
   form: LoanForm
   setForm: (f: LoanForm) => void
   errors: FormErrors<LoanField>
@@ -118,6 +122,7 @@ export function LoanFields({ form, setForm, errors, stored = null, storedIban, p
   propertyName: string
   places: readonly PlaceGroup[]
   unitsMissing?: boolean
+  openTerms?: boolean
 }) {
   // Eine Änderung an der Aufteilung kann Zeilen verschieben: Meldungen an ihnen gälten dann der falschen.
   const change = (next: LoanForm) => { errors.clear(); setForm(next) }
@@ -167,6 +172,7 @@ export function LoanFields({ form, setForm, errors, stored = null, storedIban, p
           <input type="date" value={form.endsOn} onChange={(e) => setForm({ ...form, endsOn: e.target.value })} />
         </Field>
       </div>
+      <LoanTermsFields form={form} setForm={setForm} errors={errors} open={openTerms || hasTerms(stored?.terms ?? [])} jump={openTerms} />
       <fieldset className="field-group" id={errors.idFor('splits')} tabIndex={-1}>
         <legend className="field-legend">Wofür das Geld verwendet wurde</legend>
         {errors.field('splits').error && <FieldMessage error={errors.field('splits').error ?? ''} className="inline-message" />}

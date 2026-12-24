@@ -11,7 +11,8 @@ import { startYearOf } from '../../shared/period.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { lastBalance, loanYearShares, propertyCents, splitAt } from '../../shared/loanShares.ts'
 import { isWhole, LOAN_REPAYMENT_LABELS, LOAN_REST_LABEL, loanPropertyIds, partKey, splitCents, splitProblem, wholeSplit } from '../../shared/loans.ts'
-import type { CostItem, Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanTerm, LoanYear, Property, Unit, UploadEntry } from '../../shared/types.ts'
+import { newTermForm, termsBody, termsToForm, type LoanTermField, type LoanTermForm } from './loanTermsForm'
+import type { CostItem, Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanYear, Property, Unit, UploadEntry } from '../../shared/types.ts'
 
 export type LoanPartForm = { place: string; amount: string }
 export type LoanSplitForm = { validFrom: string; parts: LoanPartForm[] }
@@ -21,8 +22,10 @@ export type LoanForm = {
   amountChange: '' | 'wrong' | 'raised'
   divided: boolean
   splits: LoanSplitForm[]
+  // Konditionen (loanTermsForm.ts); `fixedUntil` oben gehört zur letzten Stufe
+  terms: LoanTermForm[]
 }
-export type LoanField = 'label' | 'iban' | 'amount' | 'amountChange' | 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'fixedUntil' | 'splits' | `from-${number}` | `place-${number}-${number}` | `part-${number}-${number}`
+export type LoanField = 'label' | 'iban' | 'amount' | 'amountChange' | 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'fixedUntil' | 'splits' | LoanTermField | `from-${number}` | `place-${number}-${number}` | `part-${number}-${number}`
 
 const euroInput = (cents: number | null): string => (cents === null ? '' : centsInput(cents))
 const NO_PART: LoanPartForm = { place: '', amount: '' }
@@ -35,13 +38,13 @@ const splitsToForm = (splits: readonly LoanSplit[]): LoanSplitForm[] =>
   splits.map((s) => ({ validFrom: s.validFrom ?? '', parts: s.parts.map((p) => ({ place: partKey(p), amount: euroInput(p.amountCents) })) }))
 
 export const newLoanForm = (propertyId: string): LoanForm => ({
-  label: '', lender: '', iban: '', amount: '', paidOutOn: '', firstPaymentOn: '', endsOn: '', fixedUntil: '', note: '', amountChange: '', divided: false, splits: splitsToForm(wholeSplit(propertyId)),
+  label: '', lender: '', iban: '', amount: '', paidOutOn: '', firstPaymentOn: '', endsOn: '', fixedUntil: '', note: '', amountChange: '', divided: false, splits: splitsToForm(wholeSplit(propertyId)), terms: [newTermForm()],
 })
 export const loanToForm = (loan: Loan): LoanForm => ({
   label: loan.label, lender: loan.lender ?? '', iban: ibanToInput(loan.iban), amount: euroInput(loan.amountCents), paidOutOn: loan.paidOutOn ?? '', firstPaymentOn: loan.firstPaymentOn ?? '', endsOn: loan.endsOn ?? '',
   fixedUntil: loan.terms.at(-1)?.fixedUntil ?? '', note: loan.note ?? '', amountChange: '',
   divided: !(loan.splits.length === 1 && loan.splits[0] !== undefined && isWhole(loan.splits[0]) && loan.splits[0].parts[0]?.unitId === null),
-  splits: splitsToForm(loan.splits),
+  splits: splitsToForm(loan.splits), terms: termsToForm(loan.terms),
 })
 
 // „Auf mehrere aufteilen“: Der bisherige Teil bleibt, daneben eine leere Zeile.
@@ -93,14 +96,6 @@ export const amountHint = (form: Pick<LoanForm, 'amount'>): string | null => zer
 
 export type LoanBody = Pick<Loan, 'label' | 'lender' | 'iban' | 'amountCents' | 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'note' | 'splits' | 'terms'>
 
-// Das Formular fragt von den Konditionen nur das Ende der Zinsbindung und schreibt es in die jüngste Stufe; Sollzins, Rate
-// und frühere Stufen gehen unverändert mit.
-function termsWith(terms: readonly LoanTerm[], fixedUntil: string | null): LoanTerm[] {
-  const last = terms.at(-1)
-  if (last) return [...terms.slice(0, -1), { ...last, fixedUntil }]
-  return fixedUntil === null ? [] : [{ validFrom: null, rateMilli: null, paymentCents: null, repaymentKind: null, fixedUntil }]
-}
-
 export function loanBody(input: LoanForm, loan: Loan | null): Checked<LoanBody, LoanField> {
   const problems: Problem<LoanField>[] = []
   if (amountChangeOf(input, loan) === 'raised' && input.amountChange === '') problems.push({ field: 'amountChange', text: 'Der Darlehensbetrag ist höher als bisher. Wählen Sie, ob er falsch eingetragen war oder das Darlehen aufgestockt wurde.', short: 'Bitte wählen' })
@@ -114,6 +109,7 @@ export function loanBody(input: LoanForm, loan: Loan | null): Checked<LoanBody, 
   if (badAmount) problems.push({ field: 'amount', text: 'Darlehensbetrag: Geben Sie einen Betrag über null ein, etwa 200.000.', short: 'Betrag unlesbar oder null' })
   if (form.paidOutOn && form.firstPaymentOn && form.firstPaymentOn < form.paidOutOn) problems.push({ field: 'firstPaymentOn', text: 'Die erste Rate liegt vor der Auszahlung. Prüfen Sie beide Tage.', short: 'liegt vor der Auszahlung' })
   if (form.paidOutOn && form.endsOn && form.endsOn < form.paidOutOn) problems.push({ field: 'endsOn', text: 'Das Ende des Darlehens liegt vor der Auszahlung. Prüfen Sie beide Tage.', short: 'liegt vor der Auszahlung' })
+  const terms = termsBody(form, (p) => { problems.push(p) })
   let partsOk = true
   const splits = form.splits.map((s, i): LoanSplit => {
     if (i > 0 && s.validFrom === '') {
@@ -147,7 +143,7 @@ export function loanBody(input: LoanForm, loan: Loan | null): Checked<LoanBody, 
   return {
     body: {
       label, lender: form.lender.trim() || null, iban: 'value' in iban ? iban.value || null : null, amountCents, paidOutOn: form.paidOutOn || null, firstPaymentOn: form.firstPaymentOn || null, endsOn: form.endsOn || null,
-      note: form.note.trim() || null, splits, terms: termsWith(loan?.terms ?? [], form.fixedUntil || null),
+      note: form.note.trim() || null, splits, terms,
     },
   }
 }
@@ -254,19 +250,20 @@ export function yearBody(form: LoanYearForm, today: string, opts: { hasFile: boo
 }
 
 export type LoanYearRow = { year: number; values: LoanYear | null; files: LoanFile[]; own: Omit<LoanYear, 'year'> | null; approximate: boolean }
+// Der Anteil des Objekts an den Werten eines Jahres, `null` bei einem ungeteilten Darlehen
+export function ownOfYear(loan: Loan, propertyId: string, values: LoanYear): Pick<LoanYearRow, 'own' | 'approximate'> {
+  const shares = isShared(loan, propertyId) ? loanYearShares({ ...loan, years: [values] }, values.year) : null
+  if (shares === null) return { own: null, approximate: false }
+  const mine = shares.parts.filter((p) => p.propertyId === propertyId)
+  const sum = (key: 'interestCents' | 'principalCents' | 'balanceCents'): number | null => (values[key] === null ? null : mine.reduce((a, p) => a + (p[key] ?? 0), 0))
+  return { own: { interestCents: sum('interestCents'), principalCents: sum('principalCents'), balanceCents: sum('balanceCents') }, approximate: shares.approximate }
+}
 // Ein Jahr steht in der Liste, sobald es Werte oder einen Auszug hat, das jüngste zuerst. `own` nur bei einem geteilten Darlehen.
 export function yearRows(loan: Loan, propertyId: string): LoanYearRow[] {
   const years = [...new Set([...loan.years.map((y) => y.year), ...loan.files.flatMap((f) => (f.year === null ? [] : [f.year]))])].sort((a, b) => b - a)
-  const shared = isShared(loan, propertyId)
   return years.map((year) => {
-    const shares = shared ? loanYearShares(loan, year) : null
-    const mine = shares?.parts.filter((p) => p.propertyId === propertyId) ?? []
-    const sum = (key: 'interestCents' | 'principalCents' | 'balanceCents', total: number | null): number | null => (total === null ? null : mine.reduce((a, p) => a + (p[key] ?? 0), 0))
     const values = loan.years.find((y) => y.year === year) ?? null
-    return {
-      year, values, files: loan.files.filter((f) => f.year === year), approximate: shares?.approximate ?? false,
-      own: shares === null || values === null ? null : { interestCents: sum('interestCents', values.interestCents), principalCents: sum('principalCents', values.principalCents), balanceCents: sum('balanceCents', values.balanceCents) },
-    }
+    return { year, values, files: loan.files.filter((f) => f.year === year), ...(values === null ? { own: null, approximate: false } : ownOfYear(loan, propertyId, values)) }
   })
 }
 export const centsText = (cents: number | null): string => (cents === null ? 'nicht eingetragen' : fmtEuro(cents))

@@ -18,7 +18,11 @@ export const LOAN_REST_LABEL = 'privat oder nicht zugeordnet'
 // Tilgungszuschuss mindert nur die Schuld. Eine Ablösung zahlt das neue Darlehen, auch sie ist kein Abfluss; wer aus eigenem
 // Geld ablöst, trägt eine Sondertilgung ein. Eine Vorfälligkeitsentschädigung ist eine Kostenposition.
 export const LOAN_REPAYMENT_LABELS: Record<LoanRepaymentKind, string> = { extra: 'Sondertilgung', grant: 'Tilgungszuschuss', payoff: 'Ablösung' }
-export const LOAN_TERM_KIND_LABELS: Record<LoanTermKind, string> = { annuity: 'gleichbleibende Rate', linear: 'feste Tilgung', bullet: 'endfällig' }
+export const LOAN_TERM_KIND_LABELS: Record<LoanTermKind, string> = { annuity: 'gleichbleibende Rate', linear: 'feste Tilgung', bullet: 'nur Zinsen (endfällig oder tilgungsfrei)' }
+
+// Wortgleich am Darlehen und in der Anleitung
+export const LOAN_ESTIMATE_LIMITS =
+  'taggenaue Zinsrechnung (sie rechnet jeden Monat mit 30 Tagen), Auszahlung in Teilen, Bereitstellungszinsen, veränderliche Zinsen, Gebühren und Disagio, dazu vierteljährliche oder jährliche Raten'
 
 const day = (iso: string): string => iso.split('-').reverse().join('.')
 

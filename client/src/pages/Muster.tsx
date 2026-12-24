@@ -491,8 +491,8 @@ export default function Muster() {
       {/* Darlehen (#1148): Karte, Jahreswerte und Aufteilung ohne Server */}
       <Card title="Darlehen">
         <LoanItem loan={SAMPLE_LOAN} others={['Haus B']} propertyId="a" today="2026-12-05" onEdit={() => undefined} onYears={() => undefined} />
-        <LoanYearsList loan={SAMPLE_LOAN} propertyId="a" propertyName="Haus A" onYear={() => undefined} onRepayment={() => undefined} onFile={() => undefined} onFileYear={() => undefined} onRemoveFile={() => undefined} />
-        <LoanFields form={loan} setForm={setLoan} errors={loanErrors} storedIban={null} propertyId="a" propertyName="Haus A"
+        <LoanYearsList loan={SAMPLE_LOAN} propertyId="a" propertyName="Haus A" today="2026-12-05" onTerms={() => undefined} onYear={() => undefined} onRepayment={() => undefined} onFile={() => undefined} onFileYear={() => undefined} onRemoveFile={() => undefined} />
+        <LoanFields form={loan} setForm={setLoan} errors={loanErrors} openTerms storedIban={null} propertyId="a" propertyName="Haus A"
           places={placeGroups([{ id: 'a', name: 'Haus A' }, { id: 'b', name: 'Haus B' }], [{ id: 'b1', name: 'EG', propertyId: 'b' }], [])} />
       </Card>
 
@@ -515,7 +515,7 @@ const SAMPLE_LOAN: Loan = {
     { validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: 16_000_000 }, { propertyId: 'b', unitId: 'b1', amountCents: 12_000_000 }] },
     { validFrom: '2025-07-01', parts: [{ propertyId: 'a', unitId: null, amountCents: 16_000_000 }] },
   ],
-  terms: [{ validFrom: null, rateMilli: null, paymentCents: null, repaymentKind: null, fixedUntil: '2030-06-30' }],
+  terms: [{ validFrom: null, rateMilli: 1900, paymentCents: 117_500, repaymentKind: 'annuity', fixedUntil: '2030-06-30' }],
   years: [{ year: 2025, interestCents: 480_000, principalCents: 900_000, balanceCents: 23_500_000 }, { year: 2024, interestCents: 500_000, principalCents: null, balanceCents: 24_600_000 }],
   repayments: [{ id: 'r1', kind: 'extra', date: '2025-06-02', amountCents: 200_000, newLoanId: null }], files: [],
 }

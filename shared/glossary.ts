@@ -2553,7 +2553,7 @@ export const GLOSSARY = {
     title: 'Restschuld',
     short: 'Was von einem Darlehen noch nicht zurückgezahlt ist. Im Jahresauszug der Bank steht sie zum 31. Dezember.',
     example: 'Darlehen 200.000 €, im ersten Jahr 5.000 € getilgt: Die Restschuld am 31. Dezember beträgt 195.000 €.',
-    needed: 'Freiwillig in den Stammdaten im Reiter „Objekt“, Karte „Darlehen“. Mietfuchs übernimmt sie aus Ihrer Eingabe und rechnet sie nicht selbst fort.',
+    needed: 'Freiwillig in den Stammdaten im Reiter „Objekt“, Karte „Darlehen“. Fehlt ein Jahr und kennt Mietfuchs Sollzins und Rate, schätzt es die Restschuld und schreibt „Schätzung“ dazu.',
     more: [
       { heading: 'Mehrere Häuser oder Wohnungen', text: 'Bezahlt ein Darlehen mehrere Häuser oder Wohnungen, steht bei jedem Objekt sein Anteil an der Restschuld. Jede Tilgung mindert dabei alle Teile im selben Verhältnis.' },
       { heading: 'Höher als der Darlehensbetrag', text: 'Das kommt vor, etwa wenn die Bank Zinsen gestundet hat. Mietfuchs weist darauf hin, speichert den Wert aber.' },
@@ -2577,6 +2577,28 @@ export const GLOSSARY = {
     short: 'Der Zeitraum, für den der Zinssatz Ihres Darlehens fest vereinbart ist. Danach brauchen Sie für die Restschuld eine neue Vereinbarung oder zahlen sie zurück.',
     example: 'Zinsbindung bis 30.06.2030: Bis dahin bleibt Ihr Zinssatz gleich. Ist das Darlehen dann noch nicht getilgt, gilt für die Restschuld ein neuer Zinssatz.',
     needed: 'Freiwillig beim Darlehen unter „Zinsbindung bis“. Das Ende der Zinsbindung ist meist nicht das Ende des Darlehens.',
+  },
+  borrowingRate: {
+    topic: 'operation',
+    title: 'Sollzins',
+    short: 'Der Zinssatz im Jahr, nach dem die Bank die Zinsen auf die Restschuld berechnet. Er steht im Darlehensvertrag. Der Effektivzins ist meist höher, weil er weitere Kosten enthält; für die Schätzung ist er der falsche.',
+    example: 'Restschuld 300.000 €, Sollzins 3,8 %: Für einen Monat sind das 300.000 € × 3,8 % ÷ 12 = 950 € Zinsen.',
+    norm: '§ 489 Abs. 5 BGB',
+    needed: 'Freiwillig beim Darlehen unter „Konditionen“, nur für die Schätzung von Jahren ohne Wert der Bank.',
+    more: [
+      { heading: 'Neuer Zins nach der Zinsbindung', text: 'Legen Sie für den Anschlusszins weitere Konditionen mit dem ersten Tag an. Ohne sie hört die Schätzung am Ende der Zinsbindung auf, denn Mietfuchs rät keinen Zins.' },
+    ],
+  },
+  annuity: {
+    topic: 'operation',
+    title: 'Annuität',
+    short: 'Eine gleichbleibende Rate aus Zinsen und Tilgung. Weil die Restschuld sinkt, werden die Zinsen darin von Monat zu Monat kleiner und die Tilgung größer.',
+    example: 'Darlehen 300.000 €, Sollzins 3,8 %, Rate 1.450 €: Im ersten Monat sind 950 € Zinsen und 500 € Tilgung, im zweiten 948,42 € Zinsen und 501,58 € Tilgung.',
+    needed: 'Beim Darlehen unter „Konditionen“ heißt sie „gleichbleibende Rate“. Kennen Sie die Rate nicht, rechnet Mietfuchs sie aus der anfänglichen Tilgung: 300.000 € × (3,8 % + 2 %) ÷ 12 = 1.450 €.',
+    more: [
+      { heading: 'Feste Tilgung', text: 'Hier bleibt die Tilgung gleich und die Zinsen kommen dazu; die ganze Zahlung wird mit der Zeit kleiner.' },
+      { heading: 'Endfällig', text: 'Hier zahlen Sie bis zum Ende nur Zinsen und dann das ganze Darlehen auf einmal zurück.' },
+    ],
   },
   // #1099 (Entwurf 2026-12-21-auswertungen-design.md): die Seite „Berichte“ (bis #1128 „Auswertungen“). Bewusst ohne
   // Namen einzelner Berichte, damit eine neue Kachel den Begriff nicht ändern muss.

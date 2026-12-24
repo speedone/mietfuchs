@@ -34,7 +34,7 @@ describe('Darlehen anlegen und bearbeiten', () => {
     const r = loanBody(f, null)
     expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['part-0-0', 'place-0-1', 'part-0-1', 'from-1', 'part-1-0', 'place-1-1', 'part-1-1'])
   })
-  test('hin und zurück bleibt alles, auch Konditionen, nach denen das Formular nicht fragt', () => {
+  test('hin und zurück bleibt alles, auch die Konditionen', () => {
     const terms = [{ validFrom: null, rateMilli: 1900, paymentCents: 80_000, repaymentKind: 'annuity' as const, fixedUntil: '2025-01-31' }, { validFrom: '2025-02-01', rateMilli: 3500, paymentCents: 90_000, repaymentKind: 'annuity' as const, fixedUntil: '2030-01-31' }]
     const loan = loanOf({ ...shared, terms, iban: 'DE58123456780123456789', splits: [...shared.splits, { validFrom: '2024-07-01', parts: [{ propertyId: 'a', unitId: null, amountCents: null }] }] })
     const { id: _i, years: _y, repayments: _r, files: _f, ...core } = loan
