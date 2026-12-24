@@ -32,6 +32,7 @@ Hintergrund: `docs/entwicklung/anmeldung.md` (vor größeren Änderungen den pas
 
 - **Ein Schlüssel öffnet nur `/api/v1`**, eine Sitzung öffnet sie nie. Jede andere geschützte Route lehnt eine Anfrage mit Schlüssel ab, auch lokal ohne Passwort.
 - **Neue Felder stehen im Schema** (`specs.ts`, je Thema `<thema>Specs.ts`); was Namen, Freitext oder eine IBAN enthalten kann, trägt `only('names' | 'bank', …)`. Texte der Berechnung gehen nur über `safeText.ts` hinaus. Fehler nennen nie Eingabe oder innere Meldung.
+- **Schreiben nur über `API_WRITES`** (`access.ts`), Route mit ganzem Pfad in `index.ts`. Es legt nur an, ändert nie; eine Rückfrage der Oberfläche ist hier eine Ablehnung mit `reason`, ohne vorhandene Werte zu nennen (der Zugang darf vielleicht nicht lesen).
 - **Gesperrtes Objekt und unbekanntes Objekt** antworten gleich (404).
 
 ## Geheimnisse

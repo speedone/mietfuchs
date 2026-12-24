@@ -1296,6 +1296,13 @@
       "when": 1798134598938,
       "tag": "0184_paperless",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "6",
+      "when": 1798141258753,
+      "tag": "0185_schnittstelle_sendungen",
+      "breakpoints": true
     }
   ]
 }

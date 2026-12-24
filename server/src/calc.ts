@@ -7200,7 +7200,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const since = usageSince(t)
       const movedOut = since !== null && since > t.start
       const fields = noHeatingChoice(t) ? 'bei „Betriebskosten“' : 'bei „Betriebskosten“ und bei „Heizung und Warmwasser“'
-      const flat = `Rechnen Sie mit dem Mieter keine Nebenkosten ab, etwa bei Angehörigen oder Untermiete, wählen Sie am Mietverhältnis ${fields} „Pauschale (keine Abrechnung)“ oder „in der Miete enthalten (Inklusiv-/Warmmiete)“.`
+      const flat = `Rechnen Sie mit dem Mieter keine Betriebskosten ab, etwa bei Angehörigen oder Untermiete, wählen Sie am Mietverhältnis ${fields} „Pauschale (keine Abrechnung)“ oder „in der Miete enthalten (Inklusiv-/Warmmiete)“.`
       const rented = `${movedOut ? 'Wohnt der Mieter weiter dort und ist die Einheit vermietet' : 'Ist die Einheit vermietet und rechnen Sie ab'}, ${rentedAdvice(t, since)}.` +
         (agreed === 0 && !commercialTenancy(t) ? ' Nach Ablauf der Abrechnungsfrist können Sie eine Nachzahlung meist nicht mehr verlangen (§ 556 Abs. 3 BGB).' : '')
       const advice = movedOut

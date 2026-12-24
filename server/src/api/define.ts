@@ -18,12 +18,14 @@ export type ActionSpec<I extends z.ZodObject = z.ZodObject, O extends z.ZodObjec
   permission: KeyPermission
   input: I
   output: O
+  // Schreibt (#1247): Angaben im Rumpf statt in der Adresse, als JSON oder als Formular mit einer Datei `file`
+  writes?: 'json' | 'form'
 }
 export const describeAction = <I extends z.ZodObject, O extends z.ZodObject>(spec: ActionSpec<I, O>): ActionSpec<I, O> => spec
 
 // ---------- Felder, die ein weiteres Recht verlangen ----------
 
-export const PERMISSION_LABELS: Record<KeyPermission, string> = { read: 'Lesen', names: 'Namen und Kontaktdaten', bank: 'Bankdaten' }
+export const PERMISSION_LABELS: Record<KeyPermission, string> = { read: 'Lesen', names: 'Namen und Kontaktdaten', bank: 'Bankdaten', writeReadings: 'Ablesungen schreiben', addReceipts: 'Belege ablegen' }
 const needed = new WeakMap<z.core.$ZodType, KeyPermission>()
 export const neededFor = (schema: z.core.$ZodType): KeyPermission | undefined => needed.get(schema)
 
@@ -54,6 +56,10 @@ export function restrict(schema: z.core.$ZodType, value: unknown, granted: Reado
 export const text = (pattern: RegExp, problem: string) => z.string({ error: problem }).regex(pattern, { error: problem })
 export const inputOf = <S extends z.ZodRawShape>(shape: S) =>
   z.strictObject(shape, { error: (issue) => (issue.code === 'unrecognized_keys' ? 'Die Adresse enthält eine Angabe, die diese Aktion nicht kennt.' : 'Die Angaben passen nicht zu dieser Aktion.') })
+
+// Dasselbe für den Rumpf einer Sendung
+export const bodyOf = <S extends z.ZodRawShape>(shape: S) =>
+  z.strictObject(shape, { error: (issue) => (issue.code === 'unrecognized_keys' ? 'Die Sendung enthält eine Angabe, die diese Aktion nicht kennt.' : 'Die Sendung enthält keine Angaben. JSON braucht die Kopfzeile Content-Type: application/json.') })
 
 // ---------- Prüfung zur Übersetzungszeit ----------
 

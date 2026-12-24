@@ -259,5 +259,10 @@ Vertrauenszone (andere Dienste auf anderem Port bekommen das Cookie).
   Gerät, denn das macht nur enger.
 - **„Mieter A“ je Schlüssel** in der Reihenfolge, in der er sie zuerst sieht, gespeichert und nie neu vergeben. Eine gemeinsame
   Zählung verriete einem auf ein Objekt begrenzten Zugang über Lücken, wie viele Mietverhältnisse es sonst gibt.
+- **Schreiben (#1247)**: Das Gedächtnis der Sendungen (`api_sendings`) liegt in der Datenbank und nicht in `schnittstelle.json`, weil
+  es in derselben Transaktion wie der Eintrag entstehen muss; ein Absturz dazwischen buchte sonst doppelt. Es steht nicht im
+  Journal: „Rückgängig“ nimmt nur den Eintrag weg, und die Wiederholung bekommt `removed`. Ein eingespieltes Backup ersetzt beides
+  zusammen, dann holt die Wiederholung die Lücke nach. Aufgeräumt wird mit dem Journal nach zwölf Monaten.
+- **Recht und HTTPS vor dem Rumpf** (`door`): Eine abgelehnte Sendung legt keine Datei ab.
 - **Ein neues Passwort lässt Schlüssel gelten**, wie die Abo-Adresse des Kalenders: Sonst stünden Skripte still, ohne dass es
   jemand mit dem Passwort in Verbindung bringt. Die Liste zeigt sie mit der letzten Nutzung.

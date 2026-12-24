@@ -12,6 +12,8 @@ import { namesText } from './tenantResultsView'
 import type { HeatingPlant, Meter, MeterType, Reading, Tenancy, Unit } from './types'
 import { unitFactsOf } from './unitFacts'
 
+export const HOUSE_MAIN = 'Haus (Hauptzähler)'
+export const HOUSE_PART = 'Haus (Teil des Hauses)'
 export const METERS_TITLE = 'Zähler'
 export const METERS_VACANT_NOTE = 'Hauptzähler und Zähler leerer Wohnungen melden meist Sie selbst dem Versorger; beides wählen Sie unter „Filter“ zusammen. Ist der Allgemeinstrom als „Teil des Hauses“ eingetragen, wählen Sie „Zähler für einen Teil des Hauses“ dazu. Leer ist, was heute weder vermietet noch selbst genutzt ist, auch ein Laden oder eine Garage.'
 
@@ -41,7 +43,7 @@ export function meterLines(parts: readonly MetersPart[], today: string): MeterLi
     const readings = part.readings.filter((r) => r.date <= today)
     const placeOf = (m: Meter): [MeterPlace, string, number] => {
       if (m.heatingPlantId) return ['plant', ['Heizanlage', plants.get(m.heatingPlantId)].filter(Boolean).join(' '), 1e6]
-      if (m.unitId === null) return m.scope === 'common' ? ['part', 'Haus (Teil des Hauses)', -1] : ['main', 'Haus (Hauptzähler)', -2]
+      if (m.unitId === null) return m.scope === 'common' ? ['part', HOUSE_PART, -1] : ['main', HOUSE_MAIN, -2]
       return [free.get(m.unitId) === true ? 'vacant' : 'occupied', names.get(m.unitId) ?? 'Unbekannte Wohnung', order.get(m.unitId) ?? 1e5]
     }
     return part.meters.map((meter, i) => {

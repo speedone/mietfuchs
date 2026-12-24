@@ -209,6 +209,9 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/heating-settlement/:plant/:period/invoices': s('Rechnung ausgestellt', 'issued_invoices'),
   'POST /api/invoices/:number/pdf': s('Lesbare Fassung einer Rechnung abgelegt', 'documents'),
   'POST /api/upload': s('Beleg hochgeladen', 'uploads'),
+  // #1247: Der Verlauf nennt dazu den Zugang.
+  'POST /api/v1/readings': s('Ablesung angelegt', 'readings'),
+  'POST /api/v1/receipts': s('Beleg abgelegt', 'uploads'),
   // Der Abbruch entfernt den eben hochgeladenen Beleg wieder (`cancel` in index.ts).
   'POST /api/ai/cancel/:id': s('Auswertung eines Belegs abgebrochen', 'uploads'),
   'POST /api/extract': s('Beleg mit KI ausgewertet', 'uploads'),

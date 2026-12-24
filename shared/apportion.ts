@@ -27,6 +27,13 @@ export function largestRemainder(totalCents: number, raws: number[], keys: strin
   const order = raws
     .map((r, i): [number, number] => [r - Math.floor(r), i])
     .sort((a, b) => b[0] - a[0] || byKey(a[1], b[1]))
+  // Ganze Runden auf einmal. In einer Abrechnung ist der Rest kleiner als die Zahl der Anteile; bei unsinnigen Beträgen einer
+  // Datei von außen ist er durch die Gleitkommazahl beliebig groß, und Cent für Cent stünde der Server (#1247)
+  if (Math.abs(rest) >= floors.length) {
+    const rounds = Math.trunc(rest / floors.length)
+    floors.forEach((f, i) => { floors[i] = f + rounds })
+    rest -= rounds * floors.length
+  }
   for (let k = 0; rest > 0; k++, rest--) floors[order[k % order.length][1]]++
   for (let k = 0; rest < 0; k++, rest++) floors[order[order.length - 1 - (k % order.length)][1]]--
   return floors

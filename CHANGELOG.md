@@ -30,10 +30,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Zugänge für andere Programme (Vorschau): Unter „Einstellungen → Zugang & Geräte“ legen Sie einen Schlüssel an, mit dem ein
   anderes Programm, ein eigenes Skript oder eine KI Ihre Daten liest: Objekte, Wohnungen und Mietverhältnisse, Abrechnungen samt
   Rechenweg und getrennter Heizkostenabrechnung, Kosten, Zähler und Verbrauch, Mietkonten und offene Posten, Ratenvereinbarungen,
-  Kautionen, Fristen, Leerstand und Geldfluss. Ändern kann es nichts. Namen und Kontaktdaten sowie Bankdaten geben Sie einzeln frei, sonst steht dort „Mieter A“; auf Wunsch
+  Kautionen, Fristen, Leerstand und Geldfluss. Namen und Kontaktdaten sowie Bankdaten geben Sie einzeln frei, sonst steht dort „Mieter A“; auf Wunsch
   gilt ein Zugang nur für ausgewählte Objekte und bis zu einem Tag. Sie sehen, wann er zuletzt benutzt wurde, und können ihn
   jederzeit widerrufen; das Zurücksetzen des Passworts löscht alle. Als Vorschau kann sich die Schnittstelle noch ändern. Beschrieben ist sie in
   [docs/schnittstelle.md](docs/schnittstelle.md) ([#1244](https://github.com/speedone/mietfuchs/issues/1244)).
+- Zählerstände aus der Hausautomation und Belege vom Scanner kommen von selbst an: Ein Zugang für andere Programme bekommt dafür
+  auf Wunsch die Rechte „Ablesungen schreiben“ und „Belege ablegen“, auch ohne etwas zu lesen. Geprüft wird wie bei der Eingabe
+  von Hand; was nicht passt, lehnt Mietfuchs mit einem Grund ab, und eine wiederholte Sendung trägt nichts doppelt ein. Der
+  Verlauf nennt den Zugang, rückgängig machen geht wie sonst. Von einem anderen Gerät nur über HTTPS. Anleitung mit einem
+  Beispiel für Home Assistant: [docs/schnittstelle.md](docs/schnittstelle.md#zählerstände-und-belege-schicken)
+  ([#1247](https://github.com/speedone/mietfuchs/issues/1247)).
 - Stellplatzübersicht im Bericht „Belegung“: Mit dem Filter „Stellplatz oder Garage“ stehen jetzt auch die Stellplätze da, die
   als Posten am Mietverhältnis einer Wohnung eingetragen sind, mit Mieter, Beginn und Miete oder „in der Miete enthalten“. Sie
   zählen nicht als Einheit und nie als frei. Heißt eine Einheit genauso wie ein solcher Stellplatz, weist der Bericht darauf hin,
@@ -55,6 +61,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Eine beschädigte Datei beim Hochladen oder ein Kontoauszug mit unsinnigen Beträgen hält Mietfuchs nicht mehr minutenlang an.
+  E-Rechnungen mit sehr vielen Positionen sind deutlich schneller ausgewertet
+  ([#1247](https://github.com/speedone/mietfuchs/issues/1247)).
 - In den Berichten rücken Felder, Häkchen und Knöpfe beim Laden nicht mehr. Bisher verschob sich der Inhalt, sobald „Drucken und
   CSV gehen, sobald alles geladen ist“ kam oder verschwand, und ein Klick auf ein Häkchen ging in diesem Moment ins Leere. Im
   „Objektvergleich“ erscheinen die Knöpfe unter der Tabelle, sobald alle Zahlen da sind. Gibt es für die Auswahl nichts zu
