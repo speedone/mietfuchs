@@ -66,7 +66,7 @@ test('die Karte schickt den geladenen Stand ihrer Schlüssel mit, auch was im Be
   page.save()
   await waitFor(() => expect(page.sent).toHaveLength(1), SLOW)
   // Fehlendes als `null`, nicht als die leere Zeichenkette des Formulars: Der Server vergleicht mit seinem Stand.
-  expect(page.sent[0]?.ifUnchanged).toEqual({ landlordName: 'Erika Muster', iban: OLD_IBAN, paymentDeadlineDays: 30, landlordAddress: null, landlordContact: null })
+  expect(page.sent[0]?.ifUnchanged).toEqual({ landlordName: 'Erika Muster', iban: OLD_IBAN, paymentDeadlineDays: 30, landlordAddress: null, landlordContact: null, printLandlord: null })
   expect(page.sent[0]?.landlordContact).toBe('Tel. 0123 456789')
 })
 
@@ -79,7 +79,7 @@ test('im selben Fenster gilt nach dem Speichern der Stand aus der Antwort als ge
   fireEvent.change(page.field(/Name des Vermieters/), { target: { value: 'Erika Mustermann' } })
   page.save()
   await waitFor(() => expect(page.sent).toHaveLength(2), SLOW)
-  expect(page.sent[1]?.ifUnchanged).toEqual({ landlordName: 'Erika Muster', iban: OLD_IBAN, paymentDeadlineDays: 30, landlordAddress: '', landlordContact: 'Tel. 0123 456789' })
+  expect(page.sent[1]?.ifUnchanged).toEqual({ landlordName: 'Erika Muster', iban: OLD_IBAN, paymentDeadlineDays: 30, landlordAddress: '', landlordContact: 'Tel. 0123 456789', printLandlord: null })
 })
 
 test('abgelehnt: Die Karte nennt das Geänderte mit dem Wert von jetzt, zeigt ihn und behält die eigene Eingabe', async () => {
@@ -180,7 +180,7 @@ test('nur Name hier, nur IBAN dort: die IBAN von dort bleibt bei jeder Wahl, die
 })
 
 test('mergeStale: Schreibweisen sind keine eigene Änderung und ergeben keinen Hinweis „von beiden geändert“', () => {
-  const form = (name: string, iban: string, days: string, address = '', contact = '') => ({ landlordName: name, iban, paymentDeadlineDays: days, landlordAddress: address, landlordContact: contact })
+  const form = (name: string, iban: string, days: string, address = '', contact = '') => ({ landlordName: name, iban, paymentDeadlineDays: days, landlordAddress: address, landlordContact: contact, printLandlord: 'aus' })
   const options = { same: sameLandlordInput, groups: LANDLORD_GROUPS }
   const before = form('Erika Muster', 'DE89 3704 0044 0532 0130 00', '30')
   // Hier: IBAN ohne Vierergruppen und klein, Name mit Leerraum am Rand, die Zahlungsfrist geleert. Dort: alles geändert.

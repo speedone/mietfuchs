@@ -23,7 +23,7 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell, utilityProce
 import { TICK_MS, UPDATE_REPO, createUpdaterController, initialUpdaterState, shouldOfferMove, trustedUpdateKeys, updaterSource } from './updater.js'
 import { loopbackUrl, selftestPlan, testCa, testGripsAllowed, testUserData } from './testGrips.js'
 import { allowed } from './bridgePolicy.js'
-import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, pdfRunRegistry, pdfWriteFlag, planFiles, replaceProblem, uniqueNames } from './pdfExport.js'
+import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, pdfRunRegistry, pdfWriteFlag, planFiles, replaceProblem, savePrinted, uniqueNames } from './pdfExport.js'
 import { DEVICE_HEADER, certSha256FromPem, issuedBy, jsonOr, loadFailure, pair, pinDecision, rejectedKeyReason, remoteFetch, systemTrust, versionHint } from './pairing.js'
 import { readSettingsFile, writeSettingsFile, DEFAULT_PORT, SERVICE_NAME, blockedFileIn, childWebPreferences, quitDecision, rememberDataDir, frameTarget, findBlockedFile, freePort, isAppPage, isReceipt, linkTarget, navigationTarget, networkState, programFiles, serverEnv, serverModule, startFailure, startUrlIn, surfaceWindow, trustedSender, whoIsOn, chosenFolder, folderDialogProperties } from './server.js'
 
@@ -837,17 +837,27 @@ async function savePdf(event, value) {
       const problem = replaceProblem(stat, file.name)
       if (problem) throw new Error(problem)
     }
-    const pdf = await contents.printToPDF(PDF_OPTIONS)
-    try {
-      // Nicht vorher da gewesen: nichts überschreiben, was inzwischen entstanden ist
-      await fs.promises.writeFile(file.path, pdf, { flag: pdfWriteFlag(file.replace, fs.constants) })
-    } catch (err) {
-      const code = /** @type {NodeJS.ErrnoException} */ (err).code
-      windowLog(`PDF speichern: ${code ?? err}`)
-      if (code === 'EEXIST') throw new Error(`Die Datei „${file.name}“ ist inzwischen im Ordner entstanden und wurde nicht überschrieben.`)
-      if (code === 'ELOOP') throw new Error(replaceProblem({ isFile: () => false, isSymbolicLink: () => true }, file.name) ?? '')
-      throw new Error(`Die Datei „${file.name}“ ließ sich nicht speichern (${code ?? 'unbekannter Fehler'}). Ist der Ordner beschreibbar und die Datei nicht in einem anderen Programm geöffnet?`)
-    }
+    await savePrinted({
+      runs: pdfRuns, run: request.run, sender: contents.id, name: file.name,
+      print: () => contents.printToPDF(PDF_OPTIONS),
+      write: async (pdf) => {
+        try {
+          // Nicht vorher da gewesen: nichts überschreiben, was inzwischen entstanden ist
+          await fs.promises.writeFile(file.path, pdf, { flag: pdfWriteFlag(file.replace, fs.constants) })
+        } catch (err) {
+          const code = /** @type {NodeJS.ErrnoException} */ (err).code
+          windowLog(`PDF speichern: ${code ?? err}`)
+          if (code === 'EEXIST') throw new Error(`Die Datei „${file.name}“ ist inzwischen im Ordner entstanden und wurde nicht überschrieben.`)
+          if (code === 'ELOOP') throw new Error(replaceProblem({ isFile: () => false, isSymbolicLink: () => true }, file.name) ?? '')
+          throw new Error(`Die Datei „${file.name}“ ließ sich nicht speichern (${code ?? 'unbekannter Fehler'}). Ist der Ordner beschreibbar und die Datei nicht in einem anderen Programm geöffnet?`)
+        }
+      },
+      lost: (message) => {
+        windowLog('PDF speichern: Seite neu geladen oder geschlossen, nichts geschrieben')
+        const owner = contents.isDestroyed() ? null : BrowserWindow.fromWebContents(contents)
+        if (owner) void dialog.showMessageBox(owner, { type: 'warning', title: 'Als PDF speichern', message })
+      },
+    })
   } catch (err) {
     // Ein Fehler beendet den Lauf; das Drosseln ist wieder an
     pdfRuns.fail(request.run)

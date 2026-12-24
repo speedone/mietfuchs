@@ -2,7 +2,7 @@
 // Ordner, Nummern bei gleichem Namen, die eine Frage bei vorhandenen Dateien und die Anfragen über die Brücke.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, pdfRunRegistry, pdfWriteFlag, planFiles, replaceProblem, targetIn, uniqueNames } from '../src/pdfExport.js'
+import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, pdfRunRegistry, pdfWriteFlag, planFiles, replaceProblem, savePrinted, targetIn, uniqueNames } from '../src/pdfExport.js'
 
 const PLATFORMS = /** @type {NodeJS.Platform[]} */ (['win32', 'darwin', 'linux'])
 
@@ -168,4 +168,34 @@ test('PDF: Läufe je Fenster, jede Datei einmal, Drosseln nur während eines Lau
   const again = runs.begin(9, files)
   assert.equal(runs.size, 1)
   assert.equal(runs.file(again, 9, 0).name, 'a.pdf')
+})
+
+// #1235
+test('PDF: neu geladen, während gedruckt wird: nichts schreiben, sondern melden; ein Fehler des laufenden Laufs bleibt, wie er ist', async () => {
+  const runs = pdfRunRegistry(() => {}, () => 'lauf')
+  const files = [{ name: 'a.pdf', path: '/x/a.pdf', exists: false, skip: false, replace: true }]
+  /** @type {string[]} */
+  const log = []
+  /** @param {() => void} during */
+  const save = async (during) => {
+    const run = runs.begin(7, files)
+    await savePrinted({
+      runs, run, sender: 7, name: runs.file(run, 7, 0).name,
+      print: async () => { during(); return 'pdf' },
+      write: async (pdf) => { log.push(`geschrieben: ${pdf}`) },
+      lost: (message) => { log.push(message) },
+    })
+  }
+  await save(() => {})
+  assert.deepEqual(log, ['geschrieben: pdf'])
+  log.length = 0
+  const message = 'Die Datei „a.pdf“ wurde nicht gespeichert: Die Seite wurde inzwischen neu geladen oder geschlossen. Bitte noch einmal speichern.'
+  // Die Seite, die gewartet hat, gibt es nicht mehr: gemeldet wird im Fenster, nicht nur über die Brücke
+  await assert.rejects(save(() => runs.dropSender(7)), { message })
+  assert.deepEqual(log, [message])
+  // Scheitert dabei schon das Drucken, gilt dieselbe Meldung
+  await assert.rejects(save(() => { runs.dropSender(7); throw new Error('Printing failed') }), { message })
+  assert.deepEqual(log, [message, message])
+  await assert.rejects(save(() => { throw new Error('Printing failed') }), { message: 'Printing failed' })
+  assert.equal(log.length, 2)
 })

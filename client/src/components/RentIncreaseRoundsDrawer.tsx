@@ -256,7 +256,7 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
               )}
               <div>{summary.map((s, i) => <p key={s} className="m-0">{i === 0 ? <strong>{s}</strong> : s}</p>)}</div>
               <TableTools view={view} noun={{ one: 'Schreiben', many: 'Schreiben', none: 'Kein Schreiben' }} searchIn="Mieter, Wohnung, Objekt"
-                list={{ title: round.name, place: several ? 'Mehrere Objekte' : rows[0]?.propertyName ?? '', context: [{ label: 'Stand', value: `heute, ${fmtDate(data.today)}` }, { label: 'Runde vom', value: fmtDate(round.createdOn) }, { label: 'Ergebnis', value: summary.join(' ') }] }} />
+                list={{ title: round.name, place: several ? 'Mehrere Objekte' : rows[0]?.propertyName ?? '', propertyOf: (r) => r.propertyId, context: [{ label: 'Stand', value: `heute, ${fmtDate(data.today)}` }, { label: 'Runde vom', value: fmtDate(round.createdOn) }, { label: 'Ergebnis', value: summary.join(' ') }] }} />
               <div hidden={view.noMatch}>
                 <Table className="stacked" aria-label="Schreiben der Runde">
                   <thead>
