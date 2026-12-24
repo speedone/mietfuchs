@@ -67,14 +67,14 @@ export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dat
   ]
   // Nichts rückt, weil geladen wird (#1273): Was zu diesen Objekten schon dastand, bleibt beim Wechsel des Jahrs stehen, auch mit
   // weniger Zeilen, und Drucken und CSV stehen vom Beginn eines Nachladens an gesperrt da, auch wenn die vorige Auswahl leer war.
-  // Beim ersten Laden zeigt der Rahmen nur die Wahl von Objekt und Jahr (tables.css, `report-card`).
+  // Beim ersten Laden zeigt der Rahmen nur die Wahl von Objekt und Jahr (tables.css, `report-card`), außer der Filterbereich ist
+  // offen; dann stehen die Knöpfe darüber schon da. Ist nichts auszugeben, fällt ihr Platz nach dem Laden weg.
   const waiting = wait !== null
   const ids = sel.chosen.map((p) => p.id).join('\n')
-  const kept = useRef({ ids, loaded: false, output: false, filter: false, long: false, early: false })
+  const kept = useRef({ ids, loaded: false, filter: false, long: false, early: false })
   if (kept.current.ids !== ids) kept.current = { ...kept.current, ids, filter: false, long: false, early: false }
   if (!waiting) kept.current = { ...kept.current, loaded: true, long: kept.current.long || rows >= TOOLS_FROM, early: kept.current.early || offersEarly(scope, groups) }
-  const output = print !== null || csv !== null || (waiting && kept.current.loaded)
-  if (output) kept.current.output = true
+  const output = print !== null || csv !== null || (waiting && (kept.current.loaded || panel.open))
   // Ein offener Bereich bleibt offen, auch wenn das Feld beim Tippen gerade leer ist
   const areaText = filter.ranges?.area
   // Über mehrere Jahre fragt auch ein kleines Haus, was je Wohnung einkam
@@ -132,14 +132,13 @@ export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dat
             </select>
           </Field>
         )}
-        {(kept.current.output || savable) && (
+        {(output || savable) && (
           <span className="table-list-actions">
-            {/* Ohne etwas auszugeben unsichtbar statt weg: Am Handy rückte sonst alles darunter hoch */}
-            {kept.current.output && (
-              <span className="contents" style={output ? undefined : { visibility: 'hidden' }}>
+            {output && (
+              <>
                 <ListPrint list={print ?? NOTHING} about={sel.chosen.map((p) => p.id)} quiet name="Drucken" noun={REPORT_PDF} disabled={waiting || print === null} describedBy={waiting ? reasonId : undefined} />
                 <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={waiting || csv === null} aria-describedby={waiting ? reasonId : undefined} onClick={csv ?? undefined}>Als CSV</button>
-              </span>
+              </>
             )}
             <SaveViewButton sel={sel} choices={choices} />
           </span>

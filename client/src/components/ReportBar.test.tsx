@@ -2,7 +2,7 @@
 // Die Leiste eines Berichts rückt beim Laden nicht (#1273): Der Platz für den Grund ist immer da, und Drucken und CSV bleiben stehen.
 // Die Pixel misst nur ein Browser; hier steht, was dafür im Baum bleiben muss.
 import { afterEach, expect, test } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import ReportBar, { WAIT_TEXT } from './ReportBar'
 import { UIProvider } from './feedback'
 import { EMPTY_REPORT_FILTER, type ReportFilter } from '../reportFilter'
@@ -46,10 +46,17 @@ test('vor dem ersten Laden steht kein gesperrter Knopf da; lädt eine andere Aus
   expect(button('Als CSV exportieren')?.disabled).toBe(true)
   rerender(bar({ wait: false }))
   expect(button('Drucken')?.disabled).toBe(false)
-  // Nichts auszugeben: nicht zu bedienen und nicht vorgelesen, der Platz bleibt
+  // Fertig geladen und nichts auszugeben: Auch der Platz ist weg, am Handy bliebe sonst eine leere Zeile
   rerender(bar({ wait: false, filled: false }))
+  expect(document.querySelectorAll('.table-list-actions button')).toHaveLength(0)
+})
+
+test('wer beim ersten Laden Objekte wählt, hat den Bereich offen vor sich; Drucken und CSV stehen dann schon da und schieben ihn später nicht', () => {
+  render(bar({ wait: true, filled: false, rows: 0, filter: { ...EMPTY_REPORT_FILTER, properties: { kind: 'some', ids: ['a'] } } }))
   expect(button('Drucken')).toBeNull()
-  expect(document.querySelectorAll('.table-list-actions button')).toHaveLength(2)
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+  expect(screen.getByRole('group', { name: 'Objekte' })).toBeTruthy()
+  expect(button('Drucken')?.disabled).toBe(true)
 })
 
 test('hat dasselbe Objekt in einem anderen Jahr weniger Zeilen, bleibt „Gruppieren nach“ stehen; mit anderen Objekten zählt neu', () => {

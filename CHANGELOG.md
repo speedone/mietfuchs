@@ -6,13 +6,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
-### Behoben
-
-- Berichte rücken beim Laden nicht mehr. Bisher verschob sich der Inhalt, sobald „Drucken und CSV gehen, sobald alles geladen
-  ist“ kam oder verschwand, und ein Klick auf ein Häkchen ging in diesem Moment ins Leere
-  ([#1273](https://github.com/speedone/mietfuchs/issues/1273)).
-- Knöpfe in einer schmalen Tabellenzelle, etwa am Handy bei den Zählern, stehen umgebrochen mit Abstand übereinander statt sich
-  zu berühren ([#1274](https://github.com/speedone/mietfuchs/issues/1274)).
 ### Hinzugefügt
 
 - Stellplatzübersicht im Bericht „Belegung“: Mit dem Filter „Stellplatz oder Garage“ stehen jetzt auch die Stellplätze da, die
@@ -29,6 +22,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Der Bericht „Belegung“ nennt die Kaltmiete von heute in der Liste, ohne dass Sie „Mieter“ aufklappen. Darunter steht, was
   dazugehört: ein Stellplatz, enthaltene Nebenkosten, hinzukommende oder enthaltene Umsatzsteuer
   ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
+
+### Behoben
+
+- In den Berichten rücken Felder, Häkchen und Knöpfe beim Laden nicht mehr. Bisher verschob sich der Inhalt, sobald „Drucken und
+  CSV gehen, sobald alles geladen ist“ kam oder verschwand, und ein Klick auf ein Häkchen ging in diesem Moment ins Leere. Im
+  „Objektvergleich“ erscheinen die Knöpfe unter der Tabelle, sobald alle Zahlen da sind. Gibt es für die Auswahl nichts zu
+  drucken, fallen „Drucken“ und „Als CSV“ nach dem Laden weg
+  ([#1273](https://github.com/speedone/mietfuchs/issues/1273)).
+- Knöpfe in einer schmalen Tabellenzelle, etwa am Handy bei den Zählern, stehen umgebrochen mit Abstand übereinander statt sich
+  zu berühren ([#1274](https://github.com/speedone/mietfuchs/issues/1274)).
 
 ## [0.29.0] – 2026-12-24
 

@@ -92,7 +92,8 @@ export default function ComparisonReport({ onClose, onOpenReport }: ReportViewPr
         {/* Steht immer da, sonst liest ein Bildschirmleser die Änderung nicht vor; unter der Tabelle, damit sie nicht rückt, wenn er kürzer wird (#1273) */}
         <p className="muted m-0" role="status">{view.empty || ready ? '' : `Wird noch geladen: ${view.pending.join(', ')}${started.current && costs.progress ? ` (${costs.progress})` : ''}.`}</p>
         {view.notes.length > 0 && <ul className="m-0">{view.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-        {!view.empty && (
+        {/* Erst mit fertigen Zahlen: Bis dahin wächst die Tabelle, und die Knöpfe rückten mit (#1273) */}
+        {!view.empty && ready && (
           <div className="no-print">
             <h3 className="m-0">Mehr zu einer Spalte</h3>
             <p className="muted fine m-0">Öffnet den Bericht mit denselben Objekten und demselben Jahr.</p>
