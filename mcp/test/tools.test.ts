@@ -22,10 +22,11 @@ test('Beträge: Euro statt Cent, im Namen, im Wert und in der Erklärung', () =>
   assert.deepEqual(toEuro({ balanceCents: -12345, cents: 1, list: [{ totalCents: 0 }], suggestedMonthlyCents: null, byYearCents: { 2025: 250 }, areaM2: 100 }),
     { balanceEuro: -123.45, euro: 0.01, list: [{ totalEuro: 0 }], suggestedMonthlyEuro: null, byYearEuro: { 2025: 2.5 }, areaM2: 100 })
   // Was der Regel nicht folgt, bleibt unverändert: lieber als Cent benannt als still falsch umgerechnet
+  assert.equal(inEuro('fehlen in lostRentCents, 0 Cent heißt nicht 0'), 'fehlen in lostRentEuro, 0 Euro heißt nicht 0')
   assert.deepEqual(toEuro({ oddCents: '12,34', rateCents: 0.5, xCents: 100, xEuro: 1 }), { oddCents: '12,34', rateCents: 0.5, xCents: 100, xEuro: 1 })
-  const [, data = '', fields = ''] = present(settlement, { draft: false, statements: [{ balanceCents: -100 }] })
-  assert.equal(data, '{"draft":false,"statements":[{"balanceEuro":-1}]}')
-  assert.match(fields, /balanceEuro: Ergebnis: Vorauszahlungen minus Kosten, positiv Guthaben, negativ Nachzahlung, in Euro/)
+  const [, data = '', fields = ''] = present(settlement, { draft: false, statements: [{ tenantOwesCents: -100 }] })
+  assert.equal(data, '{"draft":false,"statements":[{"tenantOwesEuro":-1}]}')
+  assert.match(fields, /tenantOwesEuro: Ergebnis: Kosten minus Vorauszahlungen; positiv schuldet der Mieter eine Nachzahlung, negativ ist es sein Guthaben, in Euro/)
   assert.doesNotMatch(fields, /Cent|totalCosts/, 'nur vorkommende Felder, keine Cent')
 })
 
@@ -35,7 +36,7 @@ test('Beträge: Jedes Feld in Cent heißt so', () => {
   const walk = (value: unknown): void => {
     if (value === null || typeof value !== 'object') return
     for (const [name, field] of Object.entries((value as { properties?: Record<string, { description?: string }> }).properties ?? {})) {
-      if (!/\bin Cent$/.test(field.description ?? '')) continue
+      if (!/\bin Cent\b/.test(field.description ?? '')) continue
       count++
       assert.match(name, /^cents$|Cents$/)
     }
@@ -69,6 +70,81 @@ test('Nicht abgeschlossen: ein Satz dazu, auch ohne Entwurf', () => {
   assert.doesNotMatch(present(settlement, { closed: true, draft: false })[0] ?? '', /noch nicht abgeschlossen/)
 })
 
+// Je Aktion ein Feld, dessen Erklärung leicht verloren ging: lange Aufzählungen, `null` und gleiche Namen an zwei Stellen
+test('Bedeutung der Felder: vollständig, auch bei Feldern, die null sein können, und je Stelle, wo ein Name zweierlei heißt', () => {
+  for (const t of tools) for (const [name, meanings] of t.fields) for (const m of meanings) assert.doesNotMatch(m.text, /…$/, `${t.name}.${name}`)
+  const account = { dueCents: 1, rent: { arrearsCents: null, arrearsMonths: [{ arrearsCents: 1 }] }, claims: [{ dueCents: 1 }] }
+  const fields = present(toolNamed('list_open_items'), { dueCents: 1, accounts: [account] })[2] ?? ''
+  assert.match(fields, /^dueEuro \(oben\): Summe des heute Fälligen im Objekt; null: nicht bekannt/m)
+  assert.match(fields, /^dueEuro \(in accounts\): heute fällig: Mietrückstand/m)
+  assert.match(fields, /^dueEuro \(in claims\): davon heute fällig, nie negativ/m)
+  assert.match(fields, /^arrearsEuro \(in rent\): Mietrückstand über alle Jahre/m)
+  // Nur wo es verschiedene gibt
+  assert.match(present(toolNamed('list_open_items'), { accounts: [{ dueCents: 1 }] })[2] ?? '', /^dueEuro: heute fällig/m)
+})
+
+test('Getrennte Heizkosten: ein Satz vor den Zahlen, denn sie fehlen darin', () => {
+  assert.match(present(settlement, { heatingSeparate: true, closed: true })[0] ?? '', /Heizkosten fehlen hier/)
+  assert.doesNotMatch(present(toolNamed('list_costs'), { costs: [{ heatingSeparate: true }] })[0] ?? '', /Heizkosten fehlen hier/)
+  assert.match(present(settlement, { running: true })[0] ?? '', /noch nicht zu Ende/)
+})
+
+test('Lange Antwort: in Teilen, jeder sagt was fehlt und wie es weitergeht, zusammen ist es alles', () => {
+  const tool = toolNamed('get_consumption')
+  const list = (n: number, over: object = {}) => Array.from({ length: n }, (_, i) => ({ meterId: `m${i}`, unit: 'x'.repeat(200), ...over }))
+  const body = { running: true, rows: list(300), meters: list(200), subMeters: [] }
+  const got: { rows: unknown[], meters: unknown[] } = { rows: [], meters: [] }
+  let count = 0
+  for (let part = 1; ; part++) {
+    const [head = '', data = '', fields = ''] = present(tool, body, part)
+    assert.ok(data.length <= 42_000, `${data.length}`)
+    const all = /GEKÜRZT: Das ist Teil (\d+) von (\d+)/.exec(head) ?? assert.fail(head)
+    assert.equal(Number(all[1]), part)
+    count = Number(all[2])
+    const { rows, meters, running } = JSON.parse(data)
+    assert.equal(running, true)
+    assert.match(head, /noch nicht zu Ende/, 'Warnungen stehen in jedem Teil')
+    assert.match(head, rows.length ? new RegExp(`rows Nr\\. ${got.rows.length + 1} bis ${got.rows.length + rows.length} von 300`) : /rows keine von 300/)
+    got.rows.push(...rows)
+    got.meters.push(...meters)
+    // Eine Erklärung genügt einmal
+    if (part === 1) assert.match(fields, /^unit: /m)
+    else assert.doesNotMatch(fields, /^unit: /m)
+    if (part === count) {
+      assert.match(head, /letzte Teil/)
+      break
+    }
+    assert.match(head, new RegExp(`part: ${part + 1}`))
+  }
+  assert.ok(count > 2)
+  assert.deepEqual(got, { rows: body.rows, meters: body.meters })
+  assert.throws(() => present(tool, body, count + 1), new RegExp(`nur ${count} Teile`))
+  assert.throws(() => present(tool, { rows: [] }, 2), /nur einen Teil/)
+  assert.doesNotMatch(present(tool, { rows: list(3) })[0] ?? '', /GEKÜRZT/)
+})
+
+test('Lange Antwort: nennt die Angaben zum Eingrenzen; ein einzelner großer Eintrag teilt sich an seinen Listen', () => {
+  const readings = Array.from({ length: 500 }, (_, i) => ({ id: `r${i}`, value: i, unit: 'x'.repeat(100) }))
+  const [head = ''] = present(toolNamed('list_readings'), { nextOffset: 500, readings })
+  assert.match(head, /meterId, from, to\b/)
+  assert.match(head, /offset: 500/)
+  const heating = { settlements: [{ closed: true, statements: Array.from({ length: 400 }, (_, i) => ({ tenancyId: `t${i}`, tenantName: 'x'.repeat(200) })) }] }
+  assert.match(present(toolNamed('get_heating_settlements'), heating)[0] ?? '', /statements Nr\. 1 bis \d+ von 400/)
+})
+
+test('Teil: Angabe des Adapters, geht nicht an Mietfuchs', () => {
+  const units = toolNamed('list_units')
+  assert.deepEqual((units.inputSchema.properties as any).part.type, 'integer')
+  const { path, query, part } = requestOf(units, { propertyId: 'a', part: 3 })
+  assert.deepEqual([path, query.toString(), part], ['/properties/a/units', '', 3])
+  assert.equal(requestOf(units, { propertyId: 'a', part: '2' }).part, 2)
+  assert.equal(requestOf(units, { propertyId: 'a' }).part, 1)
+  for (const wrong of [0, -1, 1.5, 'x']) assert.throws(() => requestOf(units, { propertyId: 'a', part: wrong }), /Angabe part ist ungültig/)
+  // Heißt eine Angabe des Servers so, gilt sie
+  const [own] = toolsOf({ paths: { '/a': { get: { operationId: 'a', parameters: [{ name: 'part', in: 'query', schema: { type: 'string' } }] } } } })
+  assert.equal(requestOf(own ?? assert.fail(), { part: 'x' }).query.get('part'), 'x')
+})
+
 test('Aufruf: nur beschriebene Angaben, und kein Wert verlässt seinen Platz im Pfad', () => {
   assert.equal(requestOf(settlement, { propertyId: 'a1', period: '2025-01' }).path, '/properties/a1/settlements/2025-01')
   for (const propertyId of ['..', 'a/../b', 'a?c', 'a#b', '%2e%2e', '$&']) assert.throws(() => requestOf(settlement, { propertyId, period: '2025' }), /propertyId ist ungültig\. Erwartet wird: Kennung des Objekts/, propertyId)
@@ -80,8 +156,8 @@ test('Aufruf: nur beschriebene Angaben, und kein Wert verlässt seinen Platz im 
 test('Nur Lesen: Aus GET-Aktionen werden Werkzeuge, aus schreibenden nie, auch nicht unter demselben Pfad', () => {
   const operation = (operationId: string) => ({ operationId, summary: 's', description: 'd', parameters: [] })
   const api = describe()
-  const paths = { ...(api.paths as object), '/costs': { get: operation('list_costs'), post: operation('create_cost') }, '/only': { post: operation('post_x'), put: operation('put_x'), patch: operation('patch_x'), delete: operation('delete_x'), GET: operation('gross_x') } }
-  assert.deepEqual(toolsOf({ ...api, paths }).map((t) => t.name).sort(), [...readActions().map((a) => a.name), 'list_costs'].sort())
+  const paths = { ...(api.paths as object), '/costs': { get: operation('list_extras'), post: operation('create_extra') }, '/only': { post: operation('post_x'), put: operation('put_x'), patch: operation('patch_x'), delete: operation('delete_x'), GET: operation('gross_x') } }
+  assert.deepEqual(toolsOf({ ...api, paths }).map((t) => t.name).sort(), [...readActions().map((a) => a.name), 'list_extras'].sort())
 })
 
 test('Fremde Beschreibung: begrenzt, nur Lesen, Unbrauchbares fällt weg', () => {

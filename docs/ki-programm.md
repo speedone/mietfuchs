@@ -1,10 +1,18 @@
 # KI-Programm verbinden (Vorschau)
 
-Hast du auf deinem Rechner ein KI-Programm, das MCP unterstützt, kannst du es zu deinen Abrechnungen befragen:
+Hast du auf deinem Rechner ein KI-Programm, das MCP unterstützt, kannst du es zu deinen Häusern befragen:
 
 - „Welche Objekte habe ich in Mietfuchs?“
 - „Warum zahlt der Mieter der Wohnung mit 68 m² für 2025 so viel nach?“
 - „Welche Hinweise gibt es zur Abrechnung 2025?“
+- „Welche Kosten sind gegenüber dem Vorjahr am stärksten gestiegen?“
+- „Wer ist mit der Miete im Rückstand, seit wann und mit wie viel?“
+- „Was steht in den nächsten drei Monaten an?“
+- „Bei welchen Zählern fehlt für 2025 eine Ablesung?“
+
+Lesen kann es Objekte, Wohnungen und Mietverhältnisse, Abrechnungen mit Rechenweg, Kosten, Zähler und Verbrauch, Mietkonten,
+Ratenvereinbarungen und Kautionen, Fristen, Leerstand sowie Einnahmen und Ausgaben. Die ganze Liste steht unter
+[Schnittstelle](schnittstelle.md#abfragen).
 
 MCP ist ein gemeinsames Verfahren, mit dem KI-Programme andere Programme abfragen. Mietfuchs liefert dafür das
 Installationspaket `mietfuchs-ki.mcpb`. Es verbindet das KI-Programm mit deinem laufenden Mietfuchs und **liest nur**: Ändern,
@@ -97,6 +105,7 @@ der Karte, wann der Zugang zuletzt benutzt wurde.
 | „… wird auf eine andere Adresse weitergeleitet“ | Mietfuchs unter der Adresse öffnen, zu der weitergeleitet wird, und dort *Adresse kopieren* |
 | „… führt zu einer Adresse außerhalb Ihres Netzes“ | Den Namen durch die Adresse aus Zahlen ersetzen oder HTTPS benutzen |
 | „… ist zu groß“ | Nach einem einzelnen Objekt, Zeitraum oder Mieter fragen |
+| Bei vielen Wohnungen fehlen Einträge in der Antwort | Lange Listen bekommt das KI-Programm in Teilen, mit dem Hinweis, wie es den Rest holt. Tut es das nicht, bitte es darum: „Hole auch die übrigen Teile“. Oder frag enger, etwa nach einem Mieter oder einem Zähler |
 | Das KI-Programm kennt Mietfuchs nicht | KI-Programm neu starten und nachsehen, ob Adresse und Schlüssel eingetragen sind |
 | „Mieter A“ statt des Namens | So ist der Zugang eingestellt. Für Namen einen neuen Zugang mit diesem Recht anlegen |
 

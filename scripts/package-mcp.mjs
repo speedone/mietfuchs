@@ -14,7 +14,7 @@ import { createRequire, isBuiltin } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { licenseText } from './package-desktop.mjs'
-import { ACTIONS } from '../server/src/api/handlers.ts'
+import { ACTIONS } from '../server/src/api/actions.ts'
 import { openApi } from '../server/src/api/openapi.ts'
 import { toolsOf } from '../mcp/src/tools.ts'
 

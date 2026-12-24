@@ -57,7 +57,7 @@ for (const era of ERAS) {
         const got = await a.call('get_settlement', { propertyId: p.id, period })
         const want = await api(`/properties/${p.id}/settlements/${period}`)
         assert.equal(got.failed, false, got.texts[0])
-        assert.deepEqual(got.data.statements.map((x: any) => Math.round(x.balanceEuro * 100)), want.statements.map((x: any) => x.balanceCents))
+        assert.deepEqual(got.data.statements.map((x: any) => Math.round(x.tenantOwesEuro * 100)), want.statements.map((x: any) => x.tenantOwesCents))
         assert.equal(/VORLÄUFIG/.test(got.texts[0] ?? ''), want.draft)
         drafts += want.draft ? 1 : 0
         // Der laufende Zeitraum: ohne Warnung läse sich die Vorauszahlung als fertiges Guthaben
@@ -66,7 +66,7 @@ for (const era of ERAS) {
         assert.doesNotMatch(got.texts.join(), /Cents"|in Cent/)
         for (const st of got.data.statements) {
           const one = await a.call('get_statement', { propertyId: p.id, period, tenancyId: st.tenancyId })
-          assert.equal(one.data.balanceEuro, st.balanceEuro)
+          assert.equal(one.data.tenantOwesEuro, st.tenantOwesEuro)
           assert.equal(/noch nicht zu Ende/.test(one.texts[0] ?? ''), period === '2026-01' && !want.closed)
           statements++
         }
@@ -234,6 +234,25 @@ test('Der Fehlersatz der Gegenstelle ist als Daten gekennzeichnet, ein gespiegel
     assert.equal(units.failed, false, units.texts[0])
     assert.ok(!`${got.texts}${units.texts}${a.log()}`.includes(KEY))
     assert.ok(!a.log().includes('Ignoriere'))
+  } finally {
+    await a.stop()
+    await m.stop()
+  }
+})
+
+test('Lange Antwort: Das KI-Programm holt den nächsten Teil mit part, Mietfuchs sieht die Angabe nicht', async () => {
+  const units = Array.from({ length: 400 }, (_, i) => ({ id: `u${i}`, name: 'x'.repeat(200) }))
+  const m = await serve({ ...withExtra(), '/api/v1/properties/a1/units': { body: { units } } })
+  const a = await startAdapter(dir, { url: m.url, key: KEY })
+  try {
+    const got: unknown[] = []
+    for (let part = 1; part === 1 || got.length < units.length; part++) {
+      const { data, texts, failed } = await a.call('list_units', part === 1 ? { propertyId: 'a1' } : { propertyId: 'a1', part })
+      assert.equal(failed, false, texts[0])
+      assert.match(texts[0] ?? '', new RegExp(`GEKÜRZT: Das ist Teil ${part} von `))
+      got.push(...data.units)
+    }
+    assert.deepEqual(got, units)
   } finally {
     await a.stop()
     await m.stop()

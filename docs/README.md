@@ -10,7 +10,7 @@ Die Kurzfassung mit Funktionen und Downloads steht im [README](../README.md). Hi
 | [KI-Belegauswertung](ki-belegauswertung.md) | Einrichten mit Ollama, Dienste im Internet, Datenschutz, Modellwahl, Umgebungsvariablen |
 | [Daten & Backup](daten-backup.md) | Wo der Datenordner liegt, Backup und Einspielen, Umzug aus `db.json`, Exporte (JSON, CSV) und ihre Form |
 | [Schnittstelle (Vorschau)](schnittstelle.md) | Zugänge für andere Programme und KI anlegen, Rechte, Abfragen mit Beispiel |
-| [KI-Programm verbinden (Vorschau)](ki-programm.md) | Ein KI-Programm zu deinen Abrechnungen befragen: was mit den Mieterdaten geschieht, Einrichten, Fehler beheben |
+| [KI-Programm verbinden (Vorschau)](ki-programm.md) | Ein KI-Programm zu Abrechnungen, Kosten und Rückständen befragen: was mit den Mieterdaten geschieht, Einrichten, Fehler beheben |
 | [Datenschutzerklärung](datenschutz.md) | Was Mietfuchs speichert und wohin es Verbindungen aufbaut |
 | [Entwickeln](entwickeln.md) | Aus dem Quellcode starten, Programmfenster, Binaries bauen, Produktivbetrieb |
 | [Heizung (Entwicklerdoku)](heizung.md) | Heizanlage, Heizperiode, CO₂, Lieferungen, eigene Heizkostenabrechnung im Code |

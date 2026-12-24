@@ -11,7 +11,7 @@ import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import type * as z from 'zod'
 import type { ActionSpec } from '../../server/src/api/define.ts'
-import { ACTIONS } from '../../server/src/api/handlers.ts'
+import { ACTIONS } from '../../server/src/api/actions.ts'
 import { openApi } from '../../server/src/api/openapi.ts'
 import { packageMcp } from '../../scripts/package-mcp.mjs'
 

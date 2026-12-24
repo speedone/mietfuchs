@@ -3,7 +3,7 @@
   "name": "mietfuchs",
   "display_name": "Mietfuchs",
   "version": "0.0.0",
-  "description": "Fragen zu Ihren Nebenkostenabrechnungen in Mietfuchs stellen. Liest nur, ändert nichts.",
+  "description": "Fragen zu Abrechnungen, Kosten, Rückständen, Zählern und Fristen in Mietfuchs stellen. Liest nur, ändert nichts.",
   "long_description": "Verbindet dieses KI-Programm mit Mietfuchs auf Ihrem Rechner oder in Ihrem Heimnetz. Es liest nur, was Sie in Mietfuchs unter „Einstellungen → Zugang & Geräte“ für diesen Zugang freigegeben haben, und ändert nichts.\n\n**Was dabei gelesen wird, geht an das Modell, das Sie in diesem KI-Programm gewählt haben**, bei einem Anbieter im Internet also aus Ihrem Rechner hinaus.\n\nMietfuchs muss laufen. Anleitung: https://github.com/speedone/mietfuchs/blob/main/docs/ki-programm.md",
   "author": { "name": "speedone", "url": "https://github.com/speedone" },
   "repository": { "type": "git", "url": "https://github.com/speedone/mietfuchs.git" },
