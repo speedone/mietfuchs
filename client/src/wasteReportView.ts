@@ -3,9 +3,9 @@
 import { namesText } from './tenantResultsView'
 import { NOT_COUNTED_REASON } from '../../shared/countWindow.ts'
 import { dayText } from '../../shared/vacancy.ts'
-import { countedMonths, type WasteCell, type WasteReport } from '../../shared/wasteReport.ts'
+import { countedMonths, type WasteCell, type WasteGroup, type WasteReport, type WasteRow } from '../../shared/wasteReport.ts'
 import { MONTH_SHORT } from './monthText'
-import type { PrintList, PrintSection } from './printList'
+import type { PrintColumn, PrintList, PrintSection } from './printList'
 import { withProperty } from './property'
 
 export const WASTE_DAY_DEFAULT = 1
@@ -51,7 +51,40 @@ function baseCellText(c: WasteCell): string {
   }
 }
 
-export const WASTE_MONTHS: readonly string[] = MONTH_SHORT
+// ---------- Kurzfassung (#1251) ----------
+
+// Ein gezeigter Monat; `until`: bis zu diesem Monat ändert sich danach nichts, `null`, wo gleich der nächste gezeigte folgt
+export type ShownMonth = { index: number; label: string; until: string | null }
+const ALL_MONTHS: readonly ShownMonth[] = MONTH_SHORT.map((label, index) => ({ index, label, until: null }))
+export const untilText = (m: Pick<ShownMonth, 'until'>): string | null => (m.until === null ? null : `unverändert bis ${m.until}`)
+
+// Der erste und der letzte gezählte Monat und jeder, in dem auch nur eine Einheit anders dasteht als im Monat davor: Die Meldung geht je
+// Eingang hinaus. Verglichen wird die ganze Zelle, denn „0 frei“ und „Personenzahl fehlt“ sind zweierlei, und bei einem Tausch
+// bliebe die Summe gleich.
+export function shownMonths(r: Pick<WasteReport, 'days' | 'counted'>, rows: readonly Pick<WasteRow, 'cells'>[]): ShownMonth[] {
+  const counted = countedMonths(r).flatMap((c, i) => (c ? [i] : []))
+  const text = (row: Pick<WasteRow, 'cells'>, i: number): string => { const c = row.cells[i]; return c ? cellText(c) : '' }
+  const shown = counted.filter((i, k) => k === 0 || k === counted.length - 1 || rows.some((row) => text(row, i) !== text(row, i - 1)))
+  return shown.map((index, k) => {
+    const next = shown[k + 1]
+    return { index, label: MONTH_SHORT[index] ?? '', until: next !== undefined && next > index + 1 ? MONTH_SHORT[next - 1] ?? null : null }
+  })
+}
+
+// Die Tabellen eines Objekts, für Schirm und Blatt gleich. Ganz: eine mit allen Eingängen. Kurz: je Eingang eine, denn jeder hat seine
+// Monate, und ab zwei Eingängen zuletzt ihre Summen (`entrances`). `total`: Hier steht die Summe gesamt.
+export type WasteBlock = { key: string; months: readonly ShownMonth[]; groups: readonly WasteGroup[]; entrances: readonly WasteGroup[]; total: boolean }
+export function wasteBlocks(r: WasteReport, short: boolean): WasteBlock[] {
+  if (!short) return [{ key: 'alle', months: ALL_MONTHS, groups: r.groups, entrances: [], total: true }]
+  const several = r.groups.length > 1
+  return [
+    ...r.groups.map((g) => ({ key: g.address, months: shownMonths(r, g.rows), groups: [g], entrances: [], total: !several })),
+    ...(several ? [{ key: 'summe', months: shownMonths(r, r.groups.flatMap((g) => g.rows)), groups: [], entrances: r.groups, total: true }] : []),
+  ]
+}
+export const ENTRANCES_TITLE = 'Alle Eingänge'
+export const WASTE_SHORT_NOTE = 'Kurzfassung: Gezeigt sind je Eingang der erste und der letzte gezählte Monat und jeder Monat, in dem sich an einer Einheit etwas geändert hat. Die Personenmonate zählen alle Monate.'
+export const WASTE_CSV_NOTE = 'Die Datei enthält alle Monate.'
 
 const monthsOf = (flags: readonly boolean[]): string[] => flags.flatMap((e, i) => (e ? [MONTH_SHORT[i] ?? ''] : []))
 
@@ -87,9 +120,10 @@ export function wasteOmitted(r: Pick<WasteReport, 'omitted'>): string | null {
 }
 
 // Die eigenen Angaben des Berichts im Kopf des Blatts, neben Objekt und Jahr
-export const wasteFacts = (c: Pick<WasteChoice, 'day' | 'includeSelf'>): { label: string; value: string }[] => [
+export const wasteFacts = (c: Pick<WasteChoice, 'day' | 'includeSelf'> & { short?: boolean }): { label: string; value: string }[] => [
   { label: 'Gezählt am', value: c.day === 1 ? 'Monatsersten' : `${c.day}. jedes Monats` },
   { label: 'Selbst genutzte Wohnungen', value: c.includeSelf ? 'mitgezählt' : 'nicht gezählt' },
+  ...(c.short ? [{ label: 'Umfang', value: 'nur Monate mit Änderung, dazu der erste und der letzte' }] : []),
 ]
 
 export const WASTE_SOURCE_NOTE = 'Die Personen stammen aus den Mietverhältnissen (Personenzahl mit ihren Änderungen) und bei selbst genutzten Wohnungen aus den Angaben der Wohnung, nicht aus dem Melderegister. Eine freie Wohnung zählt 0; ob Ihre Gemeinde für sie eine Mindestzahl ansetzt, regelt deren Satzung.'
@@ -122,25 +156,36 @@ export function wasteOmittedShort(parts: readonly WastePart[], several: boolean)
 export const wasteOmittedElsewhere = (parts: readonly WastePart[], several: boolean): string[] =>
   parts.filter((p) => p.report.groups.length === 0).flatMap((p) => { const text = wasteOmitted(p.report); return text === null ? [] : [several ? `${p.name}: ${text}` : text] })
 
-// A4 quer (ListPrint): je Objekt ein Teil auf eigener Seite, darin je Eingang eine Gruppe mit Summe, zuletzt die Summe gesamt
+// A4 quer (ListPrint): je Objekt ein Teil auf eigener Seite, darin je Eingang eine Gruppe mit Summe, zuletzt die Summe gesamt. In der
+// Kurzfassung (`short`) je Tabelle ein Teil mit eigenen Spalten; die Hinweise stehen unter der letzten des Objekts.
 // `chosen`: wie viele Objekte gewählt sind, auch die nicht geladenen
-export function wastePrint(parts: readonly WastePart[], several: boolean, year: number, facts: PrintList['facts'], chosen = parts.length): PrintList {
+const wasteColumns = (months: readonly ShownMonth[], first = 'Einheit'): PrintColumn[] => [
+  { label: first }, ...months.map((m) => ({ label: [m.label, untilText(m)].filter((t) => t !== null).join(', '), num: true as const, wraps: true as const })), { label: 'Personen\u00admonate', num: true, wraps: true },
+]
+export function wastePrint(parts: readonly WastePart[], several: boolean, year: number, facts: PrintList['facts'], chosen = parts.length, short = false): PrintList {
   const filled = parts.filter((p) => p.report.groups.length > 0)
   const missing = wasteMissing(parts, year, several)
   return {
     title: `Müllmeldung ${year}`, about: filled.map((p) => p.id), facts: missing.length > 0 && several ? facts.map((f) => (f.label === 'Objekte' ? { ...f, value: `${filled.length} von ${chosen}` } : f)) : facts, rows: [],
-    columns: [{ label: 'Einheit' }, ...WASTE_MONTHS.map((label) => ({ label, num: true as const, wraps: true as const })), { label: 'Personen\u00admonate', num: true, wraps: true }],
-    sections: filled.map(({ name, report: r }): PrintSection => ({
-      // Steht im Tabellenkopf und damit auf jeder Seite: Jedes Blatt geht für sich an die Gemeinde
-      title: `${name} · Müllmeldung ${year} · Zähltag ${r.countDay}.`, ownPage: true, notes: [countedText(r), ...wasteIssues(r), wasteOmitted(r)].filter((n) => n !== null),
-      groups: [
-        ...r.groups.map((g) => ({
-          head: [`Eingang ${g.address}`, emptyMonthsText(g.empty)].filter((t) => t !== null).join(' · '),
-          rows: g.rows.map((row) => [row.unitName, ...row.cells.map(cellText), String(row.personMonths)]), foot: ['Summe Eingang', ...sumTexts(r, g.sums), String(g.personMonths)],
-        })),
-        { head: null, rows: [], foot: ['Summe gesamt', ...sumTexts(r, r.sums), String(r.personMonths)] },
-      ],
+    columns: short ? [] : wasteColumns(ALL_MONTHS),
+    sections: filled.flatMap(({ name, report: r }) => wasteBlocks(r, short).map((b, k, blocks): PrintSection => {
+      const pick = (texts: readonly string[]): string[] => b.months.map((m) => texts[m.index] ?? '')
+      return {
+        // Steht im Tabellenkopf und damit auf jeder Seite: Jedes Blatt geht für sich an die Gemeinde
+        title: `${name} · Müllmeldung ${year} · Zähltag ${r.countDay}.`, ...(k === 0 ? { ownPage: true } : { headed: true }), ...(short ? { columns: wasteColumns(b.months, b.entrances.length > 0 ? 'Eingang' : 'Einheit') } : {}),
+        notes: k < blocks.length - 1 ? [] : [countedText(r), ...wasteIssues(r), wasteOmitted(r)].filter((n) => n !== null),
+        groups: [
+          ...b.groups.map((g) => ({
+            head: [`Eingang ${g.address}`, emptyMonthsText(g.empty)].filter((t) => t !== null).join(' · '),
+            rows: g.rows.map((row) => [row.unitName, ...pick(row.cells.map(cellText)), String(row.personMonths)]), foot: ['Summe Eingang', ...pick(sumTexts(r, g.sums)), String(g.personMonths)],
+          })),
+          ...(b.total ? [{
+            head: b.entrances.length > 0 ? ENTRANCES_TITLE : null, rows: b.entrances.map((g) => [g.address, ...pick(sumTexts(r, g.sums)), String(g.personMonths)]),
+            foot: ['Summe gesamt', ...pick(sumTexts(r, r.sums)), String(r.personMonths)],
+          }] : []),
+        ],
+      }
     })),
-    notes: [...missing, ...wasteOmittedElsewhere(parts, several), ...(several ? [WASTE_SEPARATE_NOTE] : []), WASTE_SOURCE_NOTE],
+    notes: [...(short ? [WASTE_SHORT_NOTE] : []), ...missing, ...wasteOmittedElsewhere(parts, several), ...(several ? [WASTE_SEPARATE_NOTE] : []), WASTE_SOURCE_NOTE],
   }
 }

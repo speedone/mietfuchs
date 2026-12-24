@@ -7,7 +7,7 @@ import { localToday } from './periodForm'
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
 // zusammen addiert werden. `each`: Ein Vergleich nennt sie je Spalte und addiert keine mit einer anderen.
 export type ReportCounts = 'calendar' | 'period' | 'day' | 'each'
-export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit' | 'item' | 'age' | 'meter'
+export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit' | 'depositHeld' | 'depositStatus' | 'depositForm' | 'item' | 'age' | 'meter'
 export type GroupingId = 'none' | 'property' | 'category' | 'status' | 'unit' | 'tenant' | 'kind'
 export type ReportScope = {
   counts: ReportCounts
@@ -24,8 +24,8 @@ export type ReportScope = {
   oneYear?: true
   // Ein Vergleich: Ohne Wahl gelten alle Objekte, eines allein ist keine Auswahl
   compares?: true
-  // „Filter“ auch bei einem Haus mit wenigen Zeilen, sobald es von diesem Merkmal zwei Werte gibt
-  filterFrom?: Exclude<DimensionId, 'area'>
+  // „Filter“ auch bei einem Haus mit wenigen Zeilen, sobald es von einem dieser Merkmale zwei Werte gibt („ohne Angabe“ zählt nicht)
+  filterFrom?: readonly Exclude<DimensionId, 'area'>[]
   // Wie gezählt wird, unter der Leiste; ohne Angabe der Satz zur Zählweise
   countsText?: (range: { from: number; to: number } | null) => string
   // Das Jahr ohne eigene Wahl, wo es nicht das der Seitenleiste ist: `lastYear` das Vorjahr (gemeldet wird rückwirkend),
@@ -41,7 +41,7 @@ export type ReportScope = {
 
 export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
   costsByUnit: { counts: 'calendar', time: 'year', dims: ['usage', 'area', 'cost', 'alloc'], groupings: ['property', 'category'] },
-  tenantResults: { counts: 'period', time: 'year', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: 'result' },
+  tenantResults: { counts: 'period', time: 'year', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: ['result'] },
   vacancy: {
     counts: 'calendar', time: 'year', dims: ['usage', 'area'], groupings: ['property'], start: 'past', span: { back: 20, ahead: 0 },
     countsText: () => 'Zählt die Tage im Kalenderjahr, im laufenden bis heute.', missing: { free: 'zählt freie Tage im ganzen Jahr' },
@@ -56,7 +56,7 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
   maintenance: { counts: 'calendar', time: 'years', dims: ['usage', 'area', 'cost'], groupings: ['property'], missing: { alloc: 'zählt nur Erhaltung' } },
   // Die Zeiträume gehören zu dem Jahr, in dem sie beginnen
   costPerM2: { counts: 'period', time: 'years', dims: ['cost', 'alloc'], groupings: ['property'], missing: { usage: 'zählt das ganze Haus', area: 'zählt das ganze Haus' } },
-  resultHistory: { counts: 'period', time: 'years', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property'], filterFrom: 'result' },
+  resultHistory: { counts: 'period', time: 'years', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property'], filterFrom: ['result'] },
   rentHistory: {
     counts: 'day', time: 'years', dims: ['area'], groupings: ['property'], missing: { usage: 'zeigt nur Wohnraum' },
     // Ohne das laufende Jahr gibt es keine Spalte „heute“
@@ -65,14 +65,14 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
   // #1145: Kosten, Forderungen und Mieterhöhungen, bis dahin nur Links auf die Arbeitsseiten
   costsOverview: { counts: 'period', time: 'year', dims: ['cost', 'alloc'], groupings: ['property'], missing: { usage: 'zählt das ganze Haus', area: 'zählt das ganze Haus' } },
   settlementClaims: {
-    counts: 'calendar', time: 'year', dims: ['result', 'claim', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: 'claim',
+    counts: 'calendar', time: 'year', dims: ['result', 'claim', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: ['claim'],
     countsText: () => 'Zeigt Abrechnungen, deren Zeitraum im Kalenderjahr endet oder die darin versandt, abgeschlossen oder bezahlt wurden, bis zum laufenden Jahr auch früher versandte oder abgeschlossene, die noch offen sind. Was offen ist: Stand heute.',
     missing: { stage: 'zählt nur abgeschlossene' },
   },
-  rentIncreases: { counts: 'day', time: 'none', dims: ['increase', 'area'], groupings: ['property', 'status'], filterFrom: 'increase', missing: { usage: 'zeigt nur Wohnraum' } },
+  rentIncreases: { counts: 'day', time: 'none', dims: ['increase', 'area'], groupings: ['property', 'status'], filterFrom: ['increase'], missing: { usage: 'zeigt nur Wohnraum' } },
   // Was heute offen ist, gleich welcher Art. Archivierte zählen mit, solange dort etwas offen ist
   openItems: {
-    counts: 'day', time: 'none', dims: ['item', 'age', 'usage', 'area'], groupings: ['property', 'kind'], filterFrom: 'item', archived: true,
+    counts: 'day', time: 'none', dims: ['item', 'age', 'usage', 'area'], groupings: ['property', 'kind'], filterFrom: ['item'], archived: true,
     missing: { rent: 'zeigt nur, was offen ist', claim: 'zeigt nur, was offen ist' },
   },
   rentIncome: {
@@ -80,14 +80,14 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
     countsText: () => 'Zählt nach Kalenderjahr. Eine Zahlung steht bei dem Monat, für den sie zählt.',
   },
   // #1147: aus den Ablesungen, je Objekt sein Abrechnungszeitraum
-  consumption: { counts: 'period', time: 'year', dims: ['meter', 'usage', 'area'], groupings: ['property'], filterFrom: 'meter' },
+  consumption: { counts: 'period', time: 'year', dims: ['meter', 'usage', 'area'], groupings: ['property'], filterFrom: ['meter'] },
   // Kein Merkmal: Gefiltert wird im Bericht hinter jeder Spalte
   comparison: {
     counts: 'each', time: 'year', dims: [], groupings: [], compares: true, start: 'lastYear', span: { back: 20, ahead: 0 },
     countsText: () => 'Jede Spalte nennt, was sie zählt: ein Kalenderjahr, einen Abrechnungszeitraum oder einen Tag.',
     missing: { usage: 'vergleicht ganze Objekte', area: 'vergleicht ganze Objekte', cost: 'vergleicht ganze Objekte', alloc: 'vergleicht ganze Objekte' },
   },
-  deposits: { counts: 'day', time: 'none', dims: ['deposit', 'usage', 'area'], groupings: ['property', 'status'], archived: true },
+  deposits: { counts: 'day', time: 'none', dims: ['depositHeld', 'depositStatus', 'depositForm', 'deposit', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: ['depositHeld', 'depositForm'], archived: true },
   // #1148: Rendite aus der vereinbarten Miete, Geldfluss aus Zahlungen
   propertyReturn: {
     counts: 'calendar', time: 'years', dims: [], groupings: ['property'], countsText: () => 'Zählt nach Kalenderjahr: in der Mietrendite die vereinbarte Miete, im Geldfluss die Zahlungen nach ihrem Tag.',

@@ -3,7 +3,7 @@
 import { fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { DEPOSIT_DEADLINE_TEXT } from './depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositTotals, depositTotalsText, hasOpenDeposit, type depositOverview } from './depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositTotals, depositTotalsText, hasOpenDeposit, isDepositHeld, type depositOverview } from './depositOverview'
 import { depositKey, depositTableRows, depositTableSpec, HANDED_OVER_LABEL, hasHandedOver, type DepositTableRow } from './depositTable'
 import { listCsv } from './listExport'
 import type { PrintList } from './printList'
@@ -37,6 +37,13 @@ export type DepositsView = {
   empty: boolean
 }
 export const depositState = (r: Pick<DepositTableRow, 'attention'>): 'todo' | 'quiet' => (r.attention !== null ? 'todo' : 'quiet')
+// Die Merkmale einer Kaution im gemeinsamen Filter, für Auswahl und Anzahl gleich (#1252)
+export const DEPOSIT_DIMS = {
+  depositHeld: (r: DepositTableRow): string => (isDepositHeld(r) ? 'yes' : 'no'),
+  depositStatus: (r: DepositTableRow): string => r.standing,
+  depositForm: (r: DepositTableRow): string => r.form ?? 'none',
+  deposit: depositState,
+} as const
 
 const booked = (rows: readonly DepositTableRow[]): number | null => (rows.some((r) => r.derived) ? depositTotals(rows).balanceCents : null)
 const sumLine = (rows: readonly DepositTableRow[]): string => (booked(rows) === null ? 'Ohne Kautionsbuchung' : `Stand laut Buchungen ${amount(booked(rows))}`)
@@ -53,7 +60,7 @@ const columnsFor = (withProperty: boolean, handedOver: boolean): ReportColumn<De
 
 export function depositsView(parts: readonly DepositsPart[], filter: ReportFilter, grouping: GroupingId, several: boolean): DepositsView {
   const byUnit = unitTest(filter)
-  const byState = stateTest(filter, 'deposit')
+  const tests = (Object.keys(DEPOSIT_DIMS) as (keyof typeof DEPOSIT_DIMS)[]).flatMap((dim) => { const test = stateTest(filter, dim); return test ? [(r: DepositTableRow) => test(DEPOSIT_DIMS[dim](r))] : [] })
   // Wie im Reiter: Ein archiviertes Objekt steht da, solange dort Geld liegt oder etwas zu tun ist
   const quiet = (p: DepositsPart): boolean => several && p.archivedOn !== null && !hasOpenDeposit(p.overview.rows)
   // Lag dort je eine? Sonst wäre „keine mehr“ geraten
@@ -62,7 +69,7 @@ export function depositsView(parts: readonly DepositsPart[], filter: ReportFilte
   const list = parts.filter((p) => !quiet(p)).map((p) => {
     const kept = (tenancyId: string): boolean => { const facts = p.units.get(tenancyId); return !byUnit || (facts !== undefined && byUnit(facts)) }
     const all = depositTableRows([{ id: p.id, name: p.name, rows: p.overview.rows }])
-    return { p, all, rows: all.filter((r) => kept(r.tenancyId) && (!byState || byState(depositState(r)))), without: p.overview.withoutDeposit.filter((t) => kept(t.tenancyId)) }
+    return { p, all, rows: all.filter((r) => kept(r.tenancyId) && tests.every((test) => test(r))), without: p.overview.withoutDeposit.filter((t) => kept(t.tenancyId)) }
   })
   const rows = list.flatMap((x) => x.rows)
   // Eine Übergabe an den Erwerber (#1169) bekommt ihre Spalte in jedem Block, sonst hätten die Tabellen verschiedene Köpfe

@@ -38,6 +38,16 @@ const TENANCIES: Record<string, Tenancy[]> = {
     tenancy('weg', 'B', '2018-01-01', '2026-10-31', { depositCents: 150000 }),
   ],
   p2: [tenancy('c', 'C', '2020-01-01', null, { depositCents: 90000 })],
+  // #1252: eine liegt noch hier, eine ist ausgezahlt
+  gemischt: [
+    tenancy('bleibt', 'K', '2020-01-01', null, { depositCents: 90000, depositForm: 'account' }),
+    tenancy('zurueck', 'L', '2015-01-01', '2020-06-30', { depositCents: 40000, depositForm: 'guarantee', depositStatus: 'zurückgezahlt' }),
+  ],
+  // Beide liegen hier, nur die Kautionsart ist verschieden
+  formen: [
+    tenancy('konto', 'M', '2020-01-01', null, { depositCents: 90000, depositForm: 'account' }),
+    tenancy('buerge', 'N', '2021-01-01', null, { depositCents: 40000, depositForm: 'guarantee', depositStatus: 'erhalten' }),
+  ],
   p3: [tenancy('ohne', 'D', '2020-01-01', null)],
 }
 const ENTRIES: Record<string, DepositEntry[]> = {
@@ -52,6 +62,8 @@ const ENTRIES: Record<string, DepositEntry[]> = {
     entry('3', 'jetzt', '2026-03-01', 'applied', 5000, { purpose: 'rent' }),
     entry('4', 'weg', '2018-01-02', 'received', 150000),
   ],
+  gemischt: [entry('g1', 'bleibt', '2020-01-02', 'received', 90000)],
+  formen: [entry('f1', 'konto', '2020-01-02', 'received', 90000)],
   p2: [entry('5', 'c', '2020-01-02', 'received', 90000)],
   p3: [],
 }
@@ -341,4 +353,54 @@ test('Übergabe an den Erwerber buchen: Zeile und Fenster bleiben stehen, die Ma
     expect(screen.getByRole('dialog', { name: 'Kaution führen: Mieter altweg' })).toBeTruthy()
     cleanup()
   }
+})
+
+// #1252: auch bei wenigen Kautionen, sobald eine zurückgezahlt ist
+test('Filter „noch bestehend“: ein Klick blendet die zurückgezahlte aus, auch auf dem Blatt; ohne solche bleibt der Reiter, wie er war', async () => {
+  properties = [property('gemischt', 'Haus Gemischt')]
+  renderOverview()
+  const table = await screen.findByRole('table', { name: 'Kautionen, Haus Gemischt' })
+  const names = () => [...table.querySelectorAll('tbody tr:not([hidden]) td[data-label="Mieter"]')].map(text).join('|')
+  expect(names()).toContain('Mieter zurueck')
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  expect(within(screen.getByRole('group', { name: 'Kautionsart' })).getAllByRole('button').map((b) => text(b))).toEqual(['Kautionskonto oder Sparbuch auf Ihren Namen (1)', 'Bürgschaft oder Kautionsversicherung (1)'])
+  expect(within(screen.getByRole('group', { name: 'Status' })).getAllByRole('button').map((b) => text(b))).toEqual(['erhalten (1)', 'zurückgezahlt (1)'])
+  fireEvent.click(within(screen.getByRole('group', { name: 'Bestand' })).getByRole('button', { name: /^noch bestehend/ }))
+  await waitFor(() => expect(names()).not.toContain('Mieter zurueck'))
+  expect(names()).toContain('Mieter bleibt')
+  expect(text(table)).toContain('Summe der gezeigten')
+  fireEvent.click(screen.getByRole('button', { name: 'Liste drucken' }))
+  const sheet = await waitFor(() => document.querySelector<HTMLElement>('.list-print') ?? expect.fail('Blatt fehlt'))
+  expect(text(sheet)).toContain('noch bestehend')
+  expect(text(sheet)).not.toContain('Mieter zurueck')
+  cleanup()
+  localStorage.clear()
+  properties = [property('p1', 'Haus Eins')]
+  renderOverview()
+  await screen.findByRole('table', { name: 'Kautionen, Haus Eins' })
+  expect(screen.queryByRole('button', { name: 'Filter' })).toBeNull()
+})
+
+test('gefiltert gilt auch der Satz unter der Tabelle nur für die gezeigten (#1252)', async () => {
+  properties = [property('gemischt', 'Haus Gemischt')]
+  renderOverview()
+  const table = await screen.findByRole('table', { name: 'Kautionen, Haus Gemischt' })
+  const card = table.closest('section') ?? expect.fail('Karte fehlt')
+  expect(text(card)).toContain('liegen bei Ihnen 900,00 €')
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  const status = within(screen.getByRole('group', { name: 'Status' }))
+  fireEvent.click(status.getByRole('button', { name: /^erhalten/ }))
+  await waitFor(() => expect(text(card)).toContain('Nur die gezeigten: Laut den Kautionsbuchungen liegen bei Ihnen 900,00 €'))
+  fireEvent.click(status.getByRole('button', { name: /^erhalten/ }))
+  fireEvent.click(status.getByRole('button', { name: /^zurückgezahlt/ }))
+  await waitFor(() => expect(text(card)).toContain('Nur die gezeigten: Eine Kautionsbuchung ist hier nicht erfasst.'))
+  expect(text(card)).not.toContain('900,00 €.')
+})
+
+test('zwei Kautionsarten: „Filter“ steht auch bei wenigen Kautionen da, wenn alle noch bestehen (#1252)', async () => {
+  properties = [property('formen', 'Haus Formen')]
+  renderOverview()
+  await screen.findByRole('table', { name: 'Kautionen, Haus Formen' })
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  expect(within(screen.getByRole('group', { name: 'Kautionsart' })).getAllByRole('button')).toHaveLength(2)
 })

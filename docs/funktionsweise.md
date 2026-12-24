@@ -25,7 +25,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Tag bis zum 31., in kürzeren Monaten zählt der letzte Tag), die Personen kommen aus der Personenstaffel der Mietverhältnisse, eine freie Wohnung steht mit 0 und „frei“
    da, Monate ohne Bewohner im Eingang sind vermerkt. Selbst genutzte Wohnungen zählen mit ihren Personen, abschaltbar.
    Überschneidende Mietverhältnisse, eine fehlende Personenzahl und ein fehlendes Einzugsdatum nennt der Bericht vor
-   dem Melden, die CSV-Datei im Vermerk.
+   dem Melden, die CSV-Datei im Vermerk. Mit „Nur Monate mit Änderung zeigen“ ([#1251](https://github.com/speedone/mietfuchs/issues/1251))
+   stehen je Eingang nur der erste und der letzte Monat da und jeder, in dem sich an einer Einheit etwas geändert hat; die
+   CSV-Datei enthält immer alle.
    Hat ein Objekt mehrere Hausnummern, trägst du an der Wohnung die **„Anschrift des Eingangs“** ein (etwa
    „Lindenweg 12a“; Postleitzahl und Ort kommen aus dem Objekt). Leer gilt die Anschrift des Objekts wie bisher, bei
    einem Zimmer die seiner Wohnung. Sie
@@ -700,8 +702,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Programm einziehst, heißen auch so und haben einen Strich statt 0,00 €. Ebenso Monate nach dem Übergang eines
    verkauften Objekts. Ab fünf Objekten oder über mehrere Jahre stehen zuerst nur die Summen da; „Monate zeigen“ holt die Monate dazu,
    auch auf Blatt und Datei. Bei den Monaten steht, was bis zum Jahresende einging; was für andere Jahre kam, hat darunter eine
-   eigene Zeile. **Kautionen** beginnt mit denen, die nach einem Auszug noch
-   abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
+   eigene Zeile. Ist der Stellplatz ein eigener Posten des Mietverhältnisses, steht er als „davon Stellplatz“ unter dem
+   Vereinbarten ([#1253](https://github.com/speedone/mietfuchs/issues/1253)). **Kautionen** beginnt mit denen, die nach einem Auszug noch
+   abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Im Bericht und im Reiter filterst du
+   nach Bestand („noch bestehend“), Status und Kautionsart ([#1252](https://github.com/speedone/mietfuchs/issues/1252)). Ein archiviertes Objekt bleibt in
    „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist oder
    Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.
    **Darlehen** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) trägst du freiwillig in den Stammdaten im Reiter „Objekt“ in der

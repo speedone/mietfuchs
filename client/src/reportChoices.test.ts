@@ -20,7 +20,7 @@ test('jeder eigene Zustand eines Berichts ist harmlos oder gehört zu den gespei
   const stray = files.flatMap((f) => {
     const source = read(`./components/${f}.tsx`)
     // Auch Speicher, Reducer und fremde Zustandshaken; die gespeicherten Angaben nennen ihre Konstante
-    const states = [...source.matchAll(/const \[(\w+)[^\]]*\] = (use\w+)(?:<.*?>)?\(([A-Z_]*)/g)].filter((m) => !(/^useStored(Choice|Day)$/.test(m[2] ?? '') && /_CHOICE$/.test(m[3] ?? '')))
+    const states = [...source.matchAll(/const \[(\w+)[^\]]*\] = (use\w+)(?:<.*?>)?\(([A-Z_]*)/g)].filter((m) => !(/^useStored(Choice|Day|Flag)$/.test(m[2] ?? '') && /_CHOICE$/.test(m[3] ?? '')))
     // Ein Zustand in anderer Schreibweise (ohne Zerlegung, über mehrere Zeilen) entginge dem Muster darüber
     const [calls, found] = [source.matchAll(/\buseState\s*[<(]/g), source.matchAll(/const \[\w+[^\]]*\] = useState(?:<.*?>)?\(/g)].map((x) => [...x].length)
     const names = states.map((m) => m[1] ?? '').filter((n) => !HARMLESS[f]?.includes(n))
@@ -36,5 +36,5 @@ test('jede gespeicherte Angabe wird von genau einem Bericht gelesen und an die L
   expect(names).toHaveLength(all.length)
   expect(new Set(all.map((c) => c.id)).size).toBe(all.length)
   expect(new Set(all.map((c) => c.key)).size).toBe(all.length)
-  for (const name of names) expect(sources.filter((s) => new RegExp(`useStored(Choice|Day)\\(${name}`).test(s) && /<ReportBar [^\n]*choices=/.test(s) && s.includes(`[${name}.id]`)), name).toHaveLength(1)
+  for (const name of names) expect(sources.filter((s) => new RegExp(`useStored(Choice|Day|Flag)\\(${name}`).test(s) && /<ReportBar [^\n]*choices=/.test(s) && s.includes(`[${name}.id]`)), name).toHaveLength(1)
 })

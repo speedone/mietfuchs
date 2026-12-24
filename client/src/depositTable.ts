@@ -1,6 +1,7 @@
 // Suche, Filter, Gruppen, Druck und CSV der Kautionen (#1139, #1140) über alle gezeigten Objekte. Zahlen und Vermerke kommen
 // aus depositOverview.ts; ohne Kautionsbuchung steht kein Betrag da, sondern der Vermerk.
-import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, type DepositOverviewRow } from './depositOverview'
+import { DEPOSIT_STANDINGS } from './depositForm'
+import { DEPOSIT_ATTENTION_LABELS, DEPOSIT_FILTER_GROUPS, DEPOSIT_FORMS, DEPOSIT_HELD_LABELS, depositFootnotes, isDepositHeld, type DepositOverviewRow } from './depositOverview'
 import { centsSearchText, type TableSpec } from './tableView'
 
 export type DepositPart = { id: string; name: string; rows: readonly DepositOverviewRow[] }
@@ -52,6 +53,10 @@ export function depositTableSpec(parts: readonly DepositPart[], handedOver = par
     }],
     filters: [
       ...(several ? parts.map((p) => ({ id: `property-${p.id}`, label: p.name, group: 'Objekt', test: (r: DepositTableRow) => r.partId === p.id })) : []),
+      { id: 'held', label: DEPOSIT_HELD_LABELS.yes, group: DEPOSIT_FILTER_GROUPS.held, test: isDepositHeld },
+      { id: 'gone', label: DEPOSIT_HELD_LABELS.no, group: DEPOSIT_FILTER_GROUPS.held, test: (r) => !isDepositHeld(r) },
+      ...DEPOSIT_STANDINGS.map((s) => ({ id: `status-${s.id}`, label: s.label, group: DEPOSIT_FILTER_GROUPS.status, test: (r: DepositTableRow) => r.standing === s.id })),
+      ...DEPOSIT_FORMS.map((f) => ({ id: `form-${f.id}`, label: f.label, group: DEPOSIT_FILTER_GROUPS.form, test: (r: DepositTableRow) => (r.form ?? 'none') === f.id })),
       { id: 'todo', label: 'etwas zu tun', group: 'Zu tun', test: (r) => r.attention !== null },
       { id: 'quiet', label: 'nichts zu tun', group: 'Zu tun', test: (r) => r.attention === null },
       { id: 'booked', label: 'mit Buchung', group: 'Buchungen', test: (r) => r.derived },
