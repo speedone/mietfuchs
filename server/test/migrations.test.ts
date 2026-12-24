@@ -382,6 +382,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0170_versand_je_mieter': '3b00af27c283a216ca3382b441ffe7228c1b0dd12ce22f0ce0a40816ddee42f7',
   // Einwendungen (#1016): eigene Tabelle, keine Datenanweisung.
   '0171_einwendungen': '178b7c69df02fb1fc59979705943567df2882601c823de3c088db9f968c66cf7',
+  // Eigene Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225): zwei eigene Tabellen.
+  '0172_eigene_texte': '1a50c47ceb9e46a456c97748603ced6924bd11543dd87ef297ef64ee1bd993d4',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

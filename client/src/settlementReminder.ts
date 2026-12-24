@@ -13,8 +13,11 @@
 import type { EffectiveLandlord } from '../../shared/landlord.ts'
 import { entranceOf, premisesOf, recipientLines, returnLine, unitAddress, type EntranceUnit } from '../../shared/landlord.ts'
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
+import type { DemandLetterTexts } from '../../shared/demandLetterTexts.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { fmtDate, fmtEuro } from './api'
+import { afterIntro, demandParts, demandPurpose, type DemandValues } from './demandLetter'
+import { demandValues, purposeFits } from './rentLetter'
 import { infoRows, type LabeledRow } from './letterView'
 import { vatSplit } from './settlementClaimsView'
 import type { Property, SettlementClaim, Tenancy } from './types'
@@ -23,6 +26,8 @@ export type ReminderView = {
   head: { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: LabeledRow[] }
   subject: string
   salutation: string
+  // #1225: eigener Absatz vor der Aufstellung; `null` ohne
+  lead: string | null
   paragraphs: string[]
   // Aufstellung: Ergebnis, jede Zahlung, offen
   rows: { label: string; cents: number }[]
@@ -35,6 +40,10 @@ export type ReminderView = {
   tableLabel: string
   greeting: string
   signature: string
+  // #1225: warum der eigene Verwendungszweck nicht geht; gedruckt wird dann nicht
+  purposeProblem: string | null
+  // #1225: was für die Platzhalter eingesetzt wird, für die Vorschau an den Feldern
+  values: DemandValues
 }
 
 // Nur was der Mieter schuldet, bekommt eine Erinnerung: eine offene Nachzahlung oder, nach dem Wiederöffnen mit kleinerem
@@ -72,6 +81,8 @@ export function reminderView(i: {
   landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress' | 'landlordContact' | 'iban'>
   today: string
   payBy: string
+  // #1225: eigene Texte aus Vorlagen und diesem Schreiben
+  texts?: DemandLetterTexts
 }): ReminderView {
   const { claim: c, tenancy: t, property, landlord } = i
   const name = landlord.landlordName.trim()
@@ -107,7 +118,7 @@ export function reminderView(i: {
   // Nachprüfung S1-6b, S4: „darin“ nur in Richtung der Nachzahlung und nicht größer als sie, sonst beide Teile (`vatSplit`).
   const vatText = vatSplit(c.dueCents, c.dueVatCents ?? 0, 'darin')
   const vat = vatText === '' ? '' : ` (${vatText})`
-  const purpose = c.invoiceNumber ? `Rechnung Nr. ${c.invoiceNumber}, ${c.unitName}` : `${c.label}, ${c.unitName}`
+  const zweck = c.invoiceNumber ? `Rechnung Nr. ${c.invoiceNumber}, ${c.unitName}` : `${c.label}, ${c.unitName}`
   const installment = c.installmentPlanId !== undefined && !repay
   const ask = installment ? fmtEuro(remindCents(c)) : 'den offenen Betrag'
   // Ohne „fällig“ (Entscheidung #763: keine Begriffe, die nach Rechtsfolge klingen); gesagt wird, was vereinbart ist.
@@ -115,6 +126,10 @@ export function reminderView(i: {
     ? ` Dafür ist eine Ratenzahlung vereinbart; aus Raten, deren Termin vorbei ist, sind ${fmtEuro(remindCents(c))} noch nicht gezahlt. Der übrige Betrag ist bis zu den vereinbarten Terminen gestundet.`
     : ''
   const account = iban !== '' ? ` auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}` : ''
+  const subject = `Zahlungserinnerung: ${repay ? 'Rückzahlung' : 'Nachzahlung'} aus der ${c.label}${where ? `\n${where}` : ''}`
+  const values = demandValues(i, { subject, salutation: salutationOf(t.tenantName, t.letterSalutation), unitName: c.unitName, claim: c.label, amount: fmtEuro(remindCents(c)), payBy: i.payBy, purpose: zweck })
+  const own = demandParts('settlementReminder', i.texts, values)
+  const { purpose, problem } = demandPurpose('settlementReminder', i.texts, values, () => zweck, purposeFits(landlord, remindCents(c)))
   return {
     head: {
       sender: name,
@@ -123,15 +138,16 @@ export function reminderView(i: {
       recipient: recipientLines(t.tenantName, t, premisesOf(entranceOf(i.unit, i.units ?? []), property)),
       info: infoRows({ name, returnLine: back, address: landlord.landlordAddress, contact: landlord.landlordContact }, fmtDate(i.today)),
     },
-    subject: `Zahlungserinnerung: ${repay ? 'Rückzahlung' : 'Nachzahlung'} aus der ${c.label}${where ? `\n${where}` : ''}`,
-    salutation: salutationOf(t.tenantName, t.letterSalutation),
+    subject: own.subject,
+    salutation: own.salutation,
+    lead: own.intro,
     paragraphs: [
-      `aus der ${c.label}${invoice}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie ${result}${vat}.${laterText} ${paid} ${repay ? 'Zurückzuzahlen sind damit' : 'Offen sind damit noch'} ${fmtEuro(c.openCents)}.${installmentText}`,
+      afterIntro(own.intro, `aus der ${c.label}${invoice}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie ${result}${vat}.${laterText} ${paid} ${repay ? 'Zurückzuzahlen sind damit' : 'Offen sind damit noch'} ${fmtEuro(c.openCents)}.${installmentText}`),
       // Ohne IBAN keine Überweisung „auf das Konto“ (K3), nur die Bitte um Zahlung; der Verwendungszweck gilt dann für jeden Weg.
       iban !== ''
         ? `Bitte überweisen Sie ${ask} bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
         : `Bitte zahlen Sie ${ask} bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
-      'Haben Sie den Betrag in den letzten Tagen schon überwiesen, ist dieses Schreiben damit erledigt. Bei Fragen zur Abrechnung melden Sie sich bitte.',
+      ...(own.closing === null ? [] : [own.closing]),
     ],
     rows: [
       { label: c.dueCents > 0 ? `Nachzahlung aus der ${c.label}` : c.dueCents < 0 ? `Guthaben aus der ${c.label}` : `Ergebnis der ${c.label}`, cents: c.dueCents },
@@ -142,8 +158,10 @@ export function reminderView(i: {
     openLabel: repay ? 'Zurückzuzahlen' : 'Offen',
     tableLabel: c.dueCents > 0 ? 'Nachzahlung und Zahlungen' : c.dueCents < 0 ? 'Guthaben, Auszahlungen und Zahlungen' : 'Ergebnis, Auszahlungen und Zahlungen',
     summary: `${c.label}: ${c.dueCents > 0 ? `Nachzahlung ${fmtEuro(c.dueCents)}` : c.dueCents < 0 ? `Guthaben ${fmtEuro(-c.dueCents)}` : 'Ergebnis ausgeglichen'}, ${repay ? 'zurückzuzahlen' : 'offen'} ${fmtEuro(c.openCents)}${installment ? `, davon aus Raten überfällig ${fmtEuro(remindCents(c))}` : ''}.`,
-    greeting: 'Mit freundlichen Grüßen',
+    greeting: own.greeting,
     signature: name,
+    purposeProblem: problem,
+    values: { ...values, Zweck: zweck },
   }
 }
 

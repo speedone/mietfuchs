@@ -16,7 +16,7 @@ import type {
   Labor35aKind,
   PaymentMethod,
   CaretakerTask,
-  RentLetterBlock,
+  RentLetterBlock, DemandLetterBlock, DemandLetterKind,
   InvoiceKind,
   LandlordVatStatus,
   VatByRate,
@@ -188,6 +188,9 @@ const AI_SLOT_NAMES = exactly<AiSlotName>()(['text', 'images'] as const)
 export const LETTER_BLOCKS = exactly<LetterBlock>()(['subject', 'salutation', 'intro', 'credit', 'creditMovedOut', 'creditOffset', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing', 'greeting', 'signature', 'paymentPurpose'] as const)
 // Die freien Texte des Schreibens einer Mieterhöhung (#793); Beschriftungen in shared/rentLetterTexts.ts.
 export const RENT_LETTER_BLOCKS = exactly<RentLetterBlock>()(['subject', 'salutation', 'intro', 'closing', 'greeting'] as const)
+// Eigene Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225); Beschriftungen in shared/demandLetterTexts.ts.
+export const DEMAND_LETTER_KINDS = exactly<DemandLetterKind>()(['rentReminder', 'settlementReminder', 'claimStatement', 'claimReminder'] as const)
+export const DEMAND_LETTER_BLOCKS = exactly<DemandLetterBlock>()(['subject', 'salutation', 'intro', 'purpose', 'closing', 'greeting'] as const)
 export const LETTER_ADJUSTMENT_MODES = exactly<LetterAdjustmentMode>()(['none', 'suggestion', 'custom'] as const)
 // Die Regel, nach der eine aufgeteilte Rechnung ihre Teile ergibt (#455); weitere kommen in 1.x mit eigener Bedingung.
 export const SOURCE_RULES = exactly<SourceRule>()(['days'] as const)
@@ -3175,6 +3178,37 @@ export const propertyRentLetterTexts = sqliteTable(
     primaryKey({ columns: [t.propertyId, t.kind, t.block] }),
     oneOf('property_rent_letter_texts_kind_known', 'kind', RENT_INCREASE_KINDS),
     oneOf('property_rent_letter_texts_block_known', 'block', RENT_LETTER_BLOCKS),
+  ],
+)
+
+// Die Vorlagen der freien Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225), aufgebaut wie die darüber;
+// geprüft in shared/demandLetterTexts.ts. Die Schreiben selbst speichert Mietfuchs nicht.
+export const demandLetterTexts = sqliteTable(
+  'demand_letter_texts',
+  {
+    kind: text('kind', { enum: DEMAND_LETTER_KINDS }).notNull(),
+    block: text('block', { enum: DEMAND_LETTER_BLOCKS }).notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.block] }),
+    oneOf('demand_letter_texts_kind_known', 'kind', DEMAND_LETTER_KINDS),
+    oneOf('demand_letter_texts_block_known', 'block', DEMAND_LETTER_BLOCKS),
+  ],
+)
+
+export const propertyDemandLetterTexts = sqliteTable(
+  'property_demand_letter_texts',
+  {
+    propertyId: text('property_id').notNull().references(() => properties.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: DEMAND_LETTER_KINDS }).notNull(),
+    block: text('block', { enum: DEMAND_LETTER_BLOCKS }).notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.propertyId, t.kind, t.block] }),
+    oneOf('property_demand_letter_texts_kind_known', 'kind', DEMAND_LETTER_KINDS),
+    oneOf('property_demand_letter_texts_block_known', 'block', DEMAND_LETTER_BLOCKS),
   ],
 )
 

@@ -12,7 +12,8 @@
 // des Mietkontos zum 31.12. (Stand und Rückstand aus `closingLines`), ein später bezahlter Monat nennt den Tag der Deckung
 // (`paidLaterOn`). So steht im Brief nichts, was die Seite anders zeigt, und es gibt keine zweite Regel für den Status.
 //
-// **Fester Text, nichts gespeichert, keine Bausteine in der Datenbank.** Die Erinnerung nennt, was offen ist, und bittet
+// **Nichts gespeichert.** Betreff, Anrede, Einleitung, Schluss, Gruß und Verwendungszweck der Erinnerung lassen sich eigens
+// formulieren (#1225, demandLetter.ts), der Rest ist fester Text. Die Erinnerung nennt, was offen ist, und bittet
 // um Zahlung bis zu einem Tag, den der Vermieter wählt. Sie nennt keine Norm, keine Frist des Gesetzes und keine Folge
 // (kein Verzug, keine Zinsen, keine Kündigung, keine Mahnstufe, keine Gebühr): Ob und wann Verzug eintritt (§ 286 BGB), ist
 // nicht geprüft und steht deshalb nicht im Brief. „ich“ oder „wir“ vermeidet der Text, denn ob mehrere vermieten, weiß hier
@@ -20,10 +21,12 @@
 import type { EffectiveLandlord } from '../../shared/landlord.ts'
 import { entranceOf, premisesOf, recipientLines, returnLine, unitAddress, type EntranceUnit } from '../../shared/landlord.ts'
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
-import { epcBlocked, epcPayload, epcText } from '../../shared/epcQr.ts'
+import type { DemandLetterTexts } from '../../shared/demandLetterTexts.ts'
+import { EPC_PURPOSE_MAX, epcBlocked, epcPayload, epcText } from '../../shared/epcQr.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { fmtDate, fmtEuro } from './api'
 import { carryText, closingLines, ownSollCents, paidLaterText, transferredText, unclaimedText } from './ledgerView'
+import { afterIntro, demandParts, demandPurpose, type DemandValues } from './demandLetter'
 import { infoRows, type LabeledRow } from './letterView'
 import { MONTH_NAMES, monthLabel } from './monthText'
 import type { PaymentQrData } from './paymentQr'
@@ -73,7 +76,13 @@ export type RentReminderLetter = Frame & {
   payment: string
   qr: PaymentQrData | null
   extra: string[]
-  closing: string
+  // #1225: eigener Absatz vor dem Satz mit dem Stand; `null` ohne
+  lead: string | null
+  closing: string | null
+  // #1225: warum der eigene Verwendungszweck nicht geht; gedruckt wird dann nicht
+  purposeProblem: string | null
+  // #1225: was für die Platzhalter eingesetzt wird, für die Vorschau an den Feldern
+  values: DemandValues
 }
 
 export function frameOf(i: Pick<Input, 'tenancy' | 'property' | 'unit' | 'units' | 'landlord' | 'today'>): Frame {
@@ -181,7 +190,7 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
   }
 }
 
-export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr: boolean }): RentReminderLetter {
+export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr: boolean; texts?: DemandLetterTexts }): RentReminderLetter {
   const r = i.view.reminder
   const s = i.view.statement
   const where = whereOf(s.unitName, i.property, i.unit, i.units)
@@ -196,12 +205,20 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
   const name = i.landlord.landlordName.trim()
   const iban = normalizeIban(i.landlord.iban)
   // Derselbe Zweck im Satz und im QR-Code: Der Code nennt nie etwas anderes als der Text daneben.
-  const purpose = s.unitName.trim() !== '' && s.unitName !== '-' ? `Miete, ${s.unitName.trim()}` : 'Miete'
+  const zweck = s.unitName.trim() !== '' && s.unitName !== '-' ? `Miete, ${s.unitName.trim()}` : 'Miete'
+  const frame = frameOf(i)
+  const subject = `Zahlungserinnerung: Miete${where ? `\n${where}` : ''}`
+  const values = demandValues(i, { subject, salutation: frame.salutation, unitName: s.unitName, claim: 'Miete', amount: total, payBy: i.payBy, purpose: zweck })
+  const own = demandParts('rentReminder', i.texts, values)
+  const { purpose, problem } = demandPurpose('rentReminder', i.texts, values, () => zweck, purposeFits(i.landlord, payCents))
   return {
-    ...frameOf(i),
-    subject: `Zahlungserinnerung: Miete${where ? `\n${where}` : ''}`,
+    ...frame,
+    subject: own.subject,
+    salutation: own.salutation,
+    greeting: own.greeting,
+    lead: own.intro,
     // „für“ ohne „die Wohnung“: Eine Einheit kann auch Garage, Stellplatz oder Gewerbe sein, eine Art gibt es nicht.
-    intro: `im Mietkonto${where ? ` für ${where}` : ''} sind mit Stand vom ${fmtDate(r.asOf)} die folgenden Beträge aus fälligen Monaten noch offen:`,
+    intro: afterIntro(own.intro, `im Mietkonto${where ? ` für ${where}` : ''} sind mit Stand vom ${fmtDate(r.asOf)} die folgenden Beträge aus fälligen Monaten noch offen:`),
     rows: r.open.map((o) => ({ month: monthLabel(o.month), due: o.dueOn ? fmtDate(o.dueOn) : '', open: fmtEuro(o.openCents) })),
     total: fmtEuro(r.totalCents),
     offset: ao ? {
@@ -218,9 +235,24 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
       : `Bitte zahlen Sie den offenen Betrag von ${total} bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
     qr: i.qr ? reminderQr(i.landlord, payCents, purpose) : null,
     extra: i.extra.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p !== ''),
-    closing: 'Haben Sie den Betrag in den letzten Tagen schon gezahlt, ist dieses Schreiben damit erledigt. Fehlt hier eine Zahlung, geben Sie bitte kurz Bescheid.',
+    closing: own.closing,
+    purposeProblem: problem,
+    values: { ...values, Zweck: zweck },
   }
 }
+
+// Die Werte der Platzhalter eigener Texte (#1225), für die Erinnerungen und das Schreiben zur Forderung.
+export function demandValues(i: Pick<Input, 'tenancy' | 'property' | 'unit' | 'units' | 'landlord' | 'today'>, v: { subject: string; salutation: string; unitName: string; claim: string; amount: string; payBy: string; purpose: string }): DemandValues {
+  const unit = v.unitName.trim()
+  return {
+    Betreff: v.subject, Anrede: v.salutation, Mieter: i.tenancy.tenantName.trim(), Wohnung: unit === '-' ? '' : unit,
+    Objekt: unitAddress(entranceOf(i.unit, i.units ?? []), i.property) || (i.property?.name ?? '').trim(),
+    Forderung: v.claim, Betrag: v.amount, ZahlenBis: fmtDate(v.payBy), Datum: fmtDate(i.today), Vermieter: i.landlord.landlordName.trim(), Zweck: v.purpose,
+  }
+}
+// Passt der Verwendungszweck in eine Überweisung (140 Zeichen) und ungekürzt in den QR-Code (mit vielen Umlauten weniger)?
+export const purposeFits = (landlord: Pick<EffectiveLandlord, 'landlordName' | 'iban'>, cents: number) => (text: string): boolean =>
+  [...text].length <= EPC_PURPOSE_MAX && (reminderQr(landlord, cents, text)?.purpose ?? text) === text
 
 // Der Zahlungs-QR-Code (#624, shared/epcQr.ts): Empfänger und IBAN des Vermieters, der Betrag ist die Summe des Servers.
 export function reminderQr(landlord: Pick<EffectiveLandlord, 'landlordName' | 'iban'>, amountCents: number, purpose: string): PaymentQrData | null {

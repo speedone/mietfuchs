@@ -47,7 +47,7 @@ import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, DemandLetterKind, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -104,6 +104,8 @@ import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRe
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
+import { readInstallationDemandLetterTexts, readPropertyDemandLetterTexts, saveInstallationDemandLetterTexts, savePropertyDemandLetterTexts } from './db/demandLetterTexts.ts'
+import { DEMAND_LETTER_SETS, isDemandLetterKind, parseDemandLetterTexts, type DemandLetterTemplates } from '../../shared/demandLetterTexts.ts'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, parseRentLetterTexts } from '../../shared/rentLetterTexts.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter, readInstallationAdjustRules, readPropertyAdjustRules, saveInstallationAdjustRules, savePropertyAdjustRules, readInstallationLetterDates, readPropertyLetterDates, saveInstallationLetterDates, savePropertyLetterDates } from './db/letters.ts'
 import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, SETTLEMENT_WORD, isMonthKey, isVatInvoice, lettersOf, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
@@ -3766,6 +3768,46 @@ app.put('/api/properties/:id/rent-letter-texts/:kind', async (req, res) => {
   await writeData((db) => db.transaction(async (tx) => {
     if (!(await listProperties(tx)).some((p) => p.id === req.params.id)) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
     await savePropertyRentLetterTexts(tx, req.params.id, kind, texts)
+  }))
+  res.json({ ok: true })
+})
+
+// ---------- Texte der Zahlungserinnerungen und des Schreibens zur Forderung (#1225) ----------
+const demandKind = (req: Request): DemandLetterKind => {
+  const kind = req.params.kind
+  if (isDemandLetterKind(kind)) return kind
+  throw new RouteProblem(404, 'Diese Art von Schreiben gibt es nicht.')
+}
+const demandTextsBody = (req: Request, kind: DemandLetterKind) => {
+  const texts = parseDemandLetterTexts(kind, bodyObject(req).texts ?? {})
+  if ('error' in texts) throw new RouteProblem(400, texts.error)
+  return texts.texts
+}
+app.get('/api/demand-letter-texts/:kind', async (req, res) => {
+  const kind = demandKind(req)
+  const result: DemandLetterTemplates = await readData(async (db) => {
+    const wanted: unknown = req.query.property
+    const property = typeof wanted === 'string' && wanted !== '' ? await propertyOf(db, req) : null
+    return {
+      defaults: DEMAND_LETTER_SETS[kind].defaults,
+      installation: await readInstallationDemandLetterTexts(db, kind),
+      property: property === null ? null : await readPropertyDemandLetterTexts(db, property, kind),
+    }
+  })
+  res.json(result)
+})
+app.put('/api/demand-letter-texts/:kind', async (req, res) => {
+  const kind = demandKind(req)
+  const texts = demandTextsBody(req, kind)
+  await writeData((db) => db.transaction(async (tx) => saveInstallationDemandLetterTexts(tx, kind, texts)))
+  res.json({ ok: true })
+})
+app.put('/api/properties/:id/demand-letter-texts/:kind', async (req, res) => {
+  const kind = demandKind(req)
+  const texts = demandTextsBody(req, kind)
+  await writeData((db) => db.transaction(async (tx) => {
+    if (!(await listProperties(tx)).some((p) => p.id === req.params.id)) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    await savePropertyDemandLetterTexts(tx, req.params.id, kind, texts)
   }))
   res.json({ ok: true })
 })

@@ -33,7 +33,7 @@ beforeEach(() => {
     if (method !== 'GET') sent.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
     const path = url.split('?')[0] ?? url
     const responses: Record<string, unknown> = { '/api/properties': PROPERTIES, '/api/tenancies': [TENANCY], '/api/units': UNITS, '/api/payments': [], '/api/tenant-claims': CLAIMS }
-    const body = method !== 'GET' ? { id: 'neu' } : path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []
+    const body = method !== 'GET' ? { id: 'neu' } : path.startsWith('/api/rentledger/') ? LEDGER : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : responses[path] ?? []
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
 })
@@ -90,7 +90,7 @@ test('Verjährung steht an der Forderung; „Schreiben drucken …“ öffnet da
     const path = url.split('?')[0] ?? url
     const responses: Record<string, unknown> = { '/api/properties': PROPERTIES, '/api/tenancies': [TENANCY], '/api/units': UNITS, '/api/payments': [], '/api/tenant-claims': limited,
       '/api/settings': { landlordName: 'Petra Vermieterin', landlordAddress: 'Gartenweg 3, 54321 Beispielstadt', landlordContact: '', iban: 'DE02120300000000202051', paymentDeadlineDays: 30 } }
-    const body = (init?.method ?? 'GET') !== 'GET' ? { id: 'neu' } : path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []
+    const body = (init?.method ?? 'GET') !== 'GET' ? { id: 'neu' } : path.startsWith('/api/rentledger/') ? LEDGER : path.startsWith('/api/demand-letter-texts/') ? { defaults: {}, installation: {}, property: {} } : responses[path] ?? []
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
   page()
@@ -103,6 +103,7 @@ test('Verjährung steht an der Forderung; „Schreiben drucken …“ öffnet da
   expect(within(dialog).getByText(/hemmt die Verjährung nicht \(§ 204 BGB\)/)).toBeTruthy()
   fireEvent.change(selectIn(dialog, 'Was drucken?'), { target: { value: 'reminder' } })
   expect(shownText(selectIn(dialog, 'Was drucken?'))).toBe('Zahlungserinnerung')
-  expect(within(preview).getByText(/^Zahlungserinnerung: Schlüssel/)).toBeTruthy()
+  // Die Vorlagen der anderen Art kommen erst vom Server (#1225)
+  expect(await within(dialog).findByText(/^Zahlungserinnerung: Schlüssel/)).toBeTruthy()
   expect(sent).toEqual([])
 })

@@ -19,6 +19,8 @@ import Card from '../components/Card'
 import Field from '../components/Field'
 import LetterTemplateCard from '../components/LetterTemplateCard'
 import RentLetterTemplateCard from '../components/RentLetterTemplateCard'
+import DemandLetterTemplateCard from '../components/DemandLetterTemplateCard'
+import { DEMAND_LETTER_KINDS } from '../../../shared/demandLetterTexts.ts'
 import { installationVatFields } from '../../../shared/letter.ts'
 import LetterDesignCard from '../components/LetterDesignCard'
 import NetworkCard from '../components/NetworkCard'
@@ -316,6 +318,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
           <LetterTemplateCard reload={reload} vatFields={installationVatFields(settings, properties)} paymentDeadlineDays={settings.paymentDeadlineDays} />
           <RentLetterTemplateCard kind="comparison" />
           <RentLetterTemplateCard kind="index" />
+          {DEMAND_LETTER_KINDS.map((k) => <DemandLetterTemplateCard key={k.id} kind={k.id} />)}
           <LetterDesignCard />
         </ul>
       </Card>

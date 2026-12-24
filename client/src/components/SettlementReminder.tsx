@@ -15,6 +15,7 @@ import { NoticeBox } from './Notice'
 import { softBreak } from '../softBreak'
 import type { EffectiveLandlord, EntranceUnit } from '../../../shared/landlord.ts'
 import type { Property, SettlementClaim, Tenancy } from '../types'
+import DemandLetterTextsSection, { demandTextProblems, demandTextsOf, emptyDemandTexts, useDemandTemplates, type DemandOwnTexts } from './DemandLetterTexts'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import Field from './Field'
@@ -28,6 +29,7 @@ function ReminderBody({ view: v }: { view: ReminderView }) {
     <>
       <p className="letter-subject">{v.subject}</p>
       <p>{v.salutation}</p>
+      {v.lead !== null && <p>{softBreak(v.lead)}</p>}
       {v.paragraphs.slice(0, 1).map((p) => <p key={p}>{p}</p>)}
       <div className="reminder-letter-table">
         <Table aria-label={v.tableLabel}>
@@ -96,7 +98,8 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, uni
 }) {
   const today = localToday()
   const [payBy, setPayBy] = useState(() => defaultPayBy(today))
-  const errors = useFormError<'payBy'>()
+  const [own, setOwn] = useState<DemandOwnTexts>(() => emptyDemandTexts('settlementReminder'))
+  const errors = useFormError<string>()
   const [printing, setPrinting] = useState<{ view: ReminderView; output: PrintOutput } | null>(null)
   const savingPdf = printing?.output === 'pdf'
   const [paper, setPaper] = useState<boolean | null>(null)
@@ -108,31 +111,39 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, uni
       .catch(() => { if (alive) setPaper(false) })
     return () => { alive = false }
   }, [propertyId])
+  const templates = useDemandTemplates('settlementReminder', propertyId)
+  const blocked = templates?.blocked ?? null
   const problem = payByProblem(payBy, today)
-  const view = reminderView({ claim, tenancy, property, unit, units, landlord, today, payBy: problem === null ? payBy : defaultPayBy(today) })
+  const view = reminderView({ claim, tenancy, property, unit, units, landlord, today, payBy: problem === null ? payBy : defaultPayBy(today), texts: demandTextsOf(templates, own) })
   const linesNote = browserLinesNote(pageEdges())
   function print(output: PrintOutput) {
-    if (problem !== null) {
-      errors.report([{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }])
-      return
-    }
+    if (blocked !== null) return
+    const problems = [
+      ...(problem === null ? [] : [{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }]),
+      ...demandTextProblems('settlementReminder', own, view.purposeProblem),
+    ]
+    if (problems.length > 0) { errors.report(problems); return }
     errors.clear()
     setPrinting({ view, output })
   }
   return (
     <Drawer open title={`Zahlungserinnerung an ${claim.tenantName}`} width={620} cancelLabel="Schließen" onClose={onClose}
-      value={{ payBy }} errors={errors} busy={savingPdf} onSubmit={() => print('print')} hint="Strg+S druckt · Esc schließt"
-      actions={<PrintButtons className="btn" disabled={savingPdf} onPrint={print} />}>
+      value={{ payBy, own }} errors={errors} busy={savingPdf} onSubmit={() => print('print')} hint="Strg+S druckt · Esc schließt"
+      actions={<>
+        <PrintButtons className="btn" disabled={blocked !== null || savingPdf} describedBy={blocked !== null ? 'settlement-reminder-blocked' : undefined} onPrint={print} />
+        {blocked !== null && <span id="settlement-reminder-blocked" className="muted">{blocked}</span>}
+      </>}>
       <p className="m-0">{view.summary}</p>
       <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>
         <input type="date" value={payBy} onChange={(e) => setPayBy(e.target.value)} />
       </Field>
-      <p className="muted m-0">Die Erinnerung nennt nur das Ergebnis, verbuchte Zahlungen, den offenen Rest und Ihre Bitte um Zahlung. Kosten, Zinsen oder Folgen nennt sie nicht. Sie wird nicht gespeichert.</p>
+      <p className="muted m-0">Die Erinnerung nennt nur das Ergebnis, verbuchte Zahlungen, den offenen Rest und Ihre Bitte um Zahlung. Kosten, Zinsen oder Folgen nennt sie von sich aus nicht. Sie wird nicht gespeichert.</p>
+      {templates && <DemandLetterTextsSection state={templates} propertyId={propertyId} own={own} values={view.values} errors={errors} onChange={setOwn} />}
       {formerAddressText(tenancy, claim.unitName, today) && <NoticeBox level="warning" title="Anschrift nach dem Auszug fehlt" action={formerAddressText(tenancy, claim.unitName, today)} />}
       {landlord.iban.trim() === '' && <NoticeBox level="warning" title="Bankverbindung fehlt" action={REMINDER_IBAN_MISSING} />}
       {linesNote && <p className="muted m-0">{linesNote}</p>}
       {depositSenderMissing(view, paper ?? true) && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
-      <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><div className="letter-body"><ReminderBody view={view} /></div></section>
+      {blocked === null && <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><div className="letter-body"><ReminderBody view={view} /></div></section>}
       {printing && <ReminderPrint title={`Zahlungserinnerung ${claim.tenantName}`} output={printing.output} pdfName={letterPdfName({ when: today, what: 'Zahlungserinnerung', unit: claim.unitName, tenant: claim.tenantName })} view={printing.view} propertyId={propertyId} onDone={() => setPrinting(null)} />}
     </Drawer>
   )

@@ -85,6 +85,7 @@ function StatementSummary({ letter: v }: { letter: RentStatementLetter }) {
 function ReminderBody({ letter: v }: { letter: RentReminderLetter }) {
   return (
     <>
+      {v.lead !== null && <p>{softBreak(v.lead)}</p>}
       <p>{v.intro}</p>
       <div className="rent-letter-table">
         <Table aria-label="Offene Monate">
@@ -110,6 +111,7 @@ function ReminderBody({ letter: v }: { letter: RentReminderLetter }) {
 function ClaimsBody({ letter: v }: { letter: ClaimLetter }) {
   return (
     <>
+      {v.lead !== null && <p>{softBreak(v.lead)}</p>}
       <p>{v.intro}</p>
       <div className="rent-letter-table">
         <Table aria-label="Offene Forderungen">
@@ -176,7 +178,7 @@ export function RentLetterBody({ view }: { view: RentLetterView }) {
       {/* Der Schluss bleibt im Druck zusammen (letter.css): Passt er nicht mehr auf die Seite, wechselt er als Ganzes,
           beim Auszug also die Summen samt Gruß und Unterschrift; nie stehen Gruß oder Unterschrift allein. */}
       <LetterClose greeting={v.greeting} signature={v.signature}>
-        {view.kind === 'statement' ? <StatementSummary letter={view.letter} /> : <p>{view.letter.closing}</p>}
+        {view.kind === 'statement' ? <StatementSummary letter={view.letter} /> : view.letter.closing !== null && <p>{softBreak(view.letter.closing)}</p>}
       </LetterClose>
     </>
   )

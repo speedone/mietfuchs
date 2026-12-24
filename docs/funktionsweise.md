@@ -471,6 +471,15 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „aus der Kaution“. Gespeichert wird nichts. Die Erinnerung bittet sachlich um Zahlung, mit einem freien Absatz von dir; sie nennt
    keine Folgen (Verzug, Zinsen, Kündigung), denn ob ein Mieter in Verzug ist, prüft Mietfuchs nicht. Mahnstufen und
    einen Versand gibt es nicht.
+   **Eigene Texte** ([#1225](https://github.com/speedone/mietfuchs/issues/1225)): In den Zahlungserinnerungen zu Miete, Nachzahlung und
+   Forderung und im Schreiben zur Forderung formulierst du Betreff, Anrede, einen Absatz am Anfang, Verwendungszweck, Schluss und
+   Gruß selbst, mit Platzhaltern wie `{Mieter}`, `{Betrag}` oder `{ZahlenBis}`. Die Vorlage für alle Objekte steht in den
+   Einstellungen unter „Vorlagen für Schreiben“; im Druckfenster unter „Texte des Schreibens ändern“ weichst du für einen Druck
+   ab oder speicherst die Texte für dieses Objekt. Tabelle, Beträge, Zahlungsziel und Bankverbindung bleiben, wie Mietfuchs sie
+   schreibt. Der eigene Verwendungszweck gilt für Text und QR-Code und hat höchstens 140 Zeichen. Nur an
+   einem unveränderten `{Zweck}` erkennt der Kontoauszug, zu welcher Nachzahlung oder Forderung gezahlt wurde; schreibst du ihn um,
+   ordnest du die Zahlung dort selbst zu. Ob deine Worte eine Mahnung sind, prüft Mietfuchs
+   nicht.
    Der Eintrag „Stand heute“ im selben Fenster druckt den **Stand des Mietverhältnisses**: eine Übersicht nur zu diesem Mietverhältnis
    mit Mietkonto, Ergebnissen der Abrechnungen, offenen Forderungen samt Raten und Kaution, etwa für den Mieter, deine Akte
    oder eine Kanzlei. Er gilt immer für heute, denn Forderungen, Raten und Kaution kennt Mietfuchs nur mit dem heutigen Stand.

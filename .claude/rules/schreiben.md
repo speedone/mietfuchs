@@ -13,6 +13,9 @@ paths:
   - "client/src/prepaymentSteps.ts"
   - "client/src/paymentQr.ts"
   - "client/src/components/Letter*.tsx"
+  - "shared/demandLetterTexts.ts"
+  - "client/src/demandLetter.ts"
+  - "client/src/components/DemandLetter*.tsx"
 ---
 # Anschreiben, Zahlungs-QR-Code, IBAN
 
@@ -31,6 +34,9 @@ Hintergrund: `docs/entwicklung/schreiben.md` (vor größeren Änderungen den pas
 - **Neuer Baustein an drei Stellen**: `shared/letter.ts`, `LetterBlock` in `shared/types.ts` und die CHECKs in `schema.ts` samt Migration.
 - **Eingesetzte Werte maskieren** (`{`, `}`), sonst liest der Druck einen Namen als Platzhalter.
 - **`doc` nennt Objekt oder Anlage** (`letterDoc`). Wer Zeitraum, Heizperiode, Objekt oder Anlage wechselt, räumt die offenen Zeilen dazu, die abgeschlossener Abrechnungen bleiben.
+
+- **Eigene Texte je Schreiben** gehen über `LetterTextSet` (shared/letterTextSet.ts) und `LetterTextFields`, kein eigener Weg je Schreiben.
+- **Eigener Verwendungszweck** (`demandLetterTexts.ts`): Frei; der Kontoauszug erkennt nur die Form von Mietfuchs (`{Zweck}`, purposeClaims.ts). Die Suche dort nie für eigene Worte lockern. Zu lang ist eine Meldung, nie still gekürzt.
 
 ## Neue Vorauszahlung
 

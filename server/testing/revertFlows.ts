@@ -73,6 +73,8 @@ let rentAnswerTurn = 0
 // Zähler der Schritte zu den Texten der Mieterhöhung (#793), statt `ctx.rng`.
 let rentTextTurn = 0
 let rentPropertyTextTurn = 0
+let demandTextTurn = 0
+let demandPropertyTextTurn = 0
 let documentTurn = 0
 let installmentTurn = 0
 let claimTurn = 0
@@ -343,6 +345,14 @@ export const STEPS: readonly Step[] = [
   {
     name: 'Texte des Schreibens zur Mieterhöhung am Objekt', routes: ['PUT /api/properties/:id/rent-letter-texts/:kind'], fixedOnly: true,
     run: ({ s }) => send(s, 'PUT', `/api/properties/${P}/rent-letter-texts/${rentPropertyTextTurn % 4 < 2 ? 'comparison' : 'index'}`, { texts: { intro: rentPropertyTextTurn++ % 2 === 1 ? null : `Wie besprochen, {Mieter}. (${rentPropertyTextTurn})` } }),
+  },
+  {
+    name: 'Texte der Zahlungserinnerung', routes: ['PUT /api/demand-letter-texts/:kind'], fixedOnly: true,
+    run: ({ s }) => send(s, 'PUT', `/api/demand-letter-texts/${demandTextTurn % 4 < 2 ? 'rentReminder' : 'claimStatement'}`, { texts: { greeting: demandTextTurn++ % 2 === 1 ? null : `Viele Grüße (${demandTextTurn})` } }),
+  },
+  {
+    name: 'Texte der Zahlungserinnerung am Objekt', routes: ['PUT /api/properties/:id/demand-letter-texts/:kind'], fixedOnly: true,
+    run: ({ s }) => send(s, 'PUT', `/api/properties/${P}/demand-letter-texts/settlementReminder`, { texts: { intro: demandPropertyTextTurn++ % 2 === 1 ? null : `Wie besprochen, {Mieter}. (${demandPropertyTextTurn})` } }),
   },
   {
     // #1013: manchmal mit gewählter Aufrechnung (Zeile in tenancy_letter_offsets), damit der Rücksprung sie mitnimmt;

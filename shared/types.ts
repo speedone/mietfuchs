@@ -477,6 +477,9 @@ export type RentEquipmentGroup = 'fittings' | 'devices'
 export type RentLetterEquipment = { group: RentEquipmentGroup; label: string; text: string; byTenant?: true; atHouse?: true }
 export type RentLetterBlock = 'subject' | 'salutation' | 'intro' | 'closing' | 'greeting'
 export type RentLetterTexts = Partial<Record<RentLetterBlock, string>>
+// Eigene Texte in Zahlungserinnerungen und im Schreiben zur Forderung (#1225, shared/demandLetterTexts.ts).
+export type DemandLetterKind = 'rentReminder' | 'settlementReminder' | 'claimStatement' | 'claimReminder'
+export type DemandLetterBlock = 'subject' | 'salutation' | 'intro' | 'purpose' | 'closing' | 'greeting'
 // Die Vorlagen, wie `GET /api/rent-letter-texts` sie liefert: Vorgaben von Mietfuchs, Vorlage für alle Objekte, die des
 // Objekts (`null` ohne Objekt in der Anfrage).
 export type RentLetterTemplates = {

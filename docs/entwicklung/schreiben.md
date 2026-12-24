@@ -340,6 +340,20 @@ Entwurf: [docs/superpowers/specs/2026-11-09-zahlungs-qr-design.md](../superpower
   EWR), sagt das Druckfenster je gewähltem Mieter (`paymentQrReason`), immer aus dem Anschreiben, nie aus den
   Einstellungen von heute.
 
+## Eigene Texte in Zahlungserinnerung und Schreiben zur Forderung (#1225)
+
+- **Vier Arten** (`DemandLetterKind`): Erinnerung zur Miete, zur Nachzahlung, zur Forderung und das Schreiben zur Forderung, je mit
+  eigenen Vorlagen in `demand_letter_texts` und `property_demand_letter_texts` (`GET`/`PUT /api/demand-letter-texts/:kind`,
+  `PUT /api/properties/:id/demand-letter-texts/:kind`). Texte nur für einen Druck bleiben im Fenster, wie das Schreiben selbst.
+- **Gemeinsamer Unterbau** mit der Mieterhöhung: [shared/letterTextSet.ts](../../shared/letterTextSet.ts) (Prüfung, Einsetzen, Ebenen),
+  [letterTextsForm.ts](../../client/src/letterTextsForm.ts), `LetterTextFields` und `LetterTextTemplateCard`.
+- **Die Einleitung ist ein eigener Absatz**, sie ersetzt den Satz mit dem Stand nicht: Der trägt bei der Nachzahlung Ergebnis,
+  Gezahltes und Gestundetes. Mit Einleitung beginnt er groß (`afterIntro`).
+- **Verwendungszweck**: Ohne eigenen Text bleibt er unverändert. Mit eigenem steht im Satz nur, was der QR-Code fasst (`epcText`). Der
+  Kontoauszug erkennt nur die Form, die Mietfuchs selbst schreibt (`{Zweck}`); alles andere behandelt er wie eine gewöhnliche Zahlung,
+  und das steht am Feld (`note`). Gesperrt ist nur „Kaution“, weil daraus ein falscher Vorschlag würde. Gekürzt wird weiter nur der Grund der Forderung, jetzt so, dass auch
+  die eigenen Worte passen; reicht das nicht, hält eine Meldung den Druck an.
+
 ## IBAN (#279)
 
 Die Prüfung nach ISO 13616 steht einmal in [shared/iban.ts](../../shared/iban.ts). Geprüft wird nur

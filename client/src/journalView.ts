@@ -6,6 +6,7 @@ import { fmtDate, fmtEuro } from './api'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, KEY_LABELS, METER_TYPE_LABELS, PROPERTY_KIND_LABELS } from './types'
 import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, RENT_DUE_LABELS } from './tenancyModel'
 import { PAYMENT_KIND_LABELS } from './paymentForm'
+import { DEMAND_LETTER_KINDS, DEMAND_LETTER_SETS } from '../../shared/demandLetterTexts.ts'
 import { STORED_CLAIM_KIND_LABELS } from './tenantClaimForm'
 import { monthLabel } from './monthText'
 import { DEPOSIT_KIND_LABELS, DEPOSIT_PURPOSE_LABELS } from './depositForm'
@@ -61,6 +62,8 @@ export type JournalChange = {
 export type JournalDetail = JournalGroup & { changes: JournalChange[] }
 
 // Was eine Tabelle für den Vermieter ist.
+const DEMAND_KIND_LABELS = Object.fromEntries(DEMAND_LETTER_KINDS.map((k) => [k.id, k.label]))
+const DEMAND_BLOCK_LABELS = Object.fromEntries(DEMAND_LETTER_SETS.rentReminder.blocks.map((b) => [b.id, b.label]))
 const TABLE_LABELS: Record<string, string> = {
   properties: 'Objekt',
   units: 'Wohnung',
@@ -146,6 +149,8 @@ const TABLE_LABELS: Record<string, string> = {
   property_letter_dates: 'Termine des Anschreibens (Objekt)',
   rent_letter_texts: 'Text des Schreibens zur Mieterhöhung',
   property_rent_letter_texts: 'Text des Schreibens zur Mieterhöhung (Objekt)',
+  demand_letter_texts: 'Text der Zahlungserinnerung oder des Schreibens zur Forderung',
+  property_demand_letter_texts: 'Text der Zahlungserinnerung oder des Schreibens zur Forderung (Objekt)',
   tenancy_letter_texts: 'Text des Anschreibens (Mieter)',
   tenancy_letter_adjustments: 'Anpassung im Anschreiben',
   period_changes: 'Wechsel des Abrechnungszeitraums',
@@ -566,6 +571,8 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
     kind: { comparison: 'Vergleichsmiete', index: 'Indexmiete' },
     status: { draft: 'Entwurf', sent: 'versandt', agreed: 'zugestimmt', partial: 'teilweise zugestimmt', refused: 'abgelehnt', withdrawn: 'zurückgezogen' },
   },
+  demand_letter_texts: { kind: DEMAND_KIND_LABELS, block: DEMAND_BLOCK_LABELS },
+  property_demand_letter_texts: { kind: DEMAND_KIND_LABELS, block: DEMAND_BLOCK_LABELS },
   bank_accounts: { kind: { mixed: 'Mischkonto', rental: 'nur für die Vermietung' } },
   bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' }, answer_as: { rent: 'Miete', deposit: 'Kaution' } },
   properties: { kind: asLabels(PROPERTY_KIND_LABELS) },
