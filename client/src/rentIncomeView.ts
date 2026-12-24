@@ -214,8 +214,8 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
     const when = (list: readonly number[]): string => { const [from, to] = [list[0] ?? year, list.at(-1) ?? year]; return to - from + 1 === list.length ? spanText({ from, to }) : list.join(', ') }
     return [...found].map(([text, own]) => (multi ? `${when(own)}: ${text}` : text))
   }
-  // Heißen zwei gleich, steht der Name nur einmal da (`namesText`) und meint keinen von beiden allein. Nach Wohnung stehen sie in der zweiten Zeile
-  const tenantsOf = (r: IncomeRow): TenantRef[] => r.people.filter((t) => r.people.filter((x) => x.name === t.name).length === 1)
+  // Heißen zwei gleich, steht der Name nur einmal da (`namesText`) und meint keinen von beiden allein: ein Eintrag ohne Akte. Nach Wohnung stehen sie in der zweiten Zeile
+  const tenantsOf = (r: IncomeRow): TenantRef[] => unique(r.people.map((t) => t.name)).flatMap((name) => { const same = r.people.filter((t) => t.name === name); return same.length > 1 ? [{ tenancyId: null, propertyId: r.propertyId, name }] : same })
   const columns = (withProperty: boolean): ReportColumn<IncomeRow>[] => [
     {
       label: byFlat ? 'Wohnung' : 'Mieter', lines: (r) => [byFlat ? r.unitName : r.tenantName, ...r.under, withProperty ? r.propertyName : ''],

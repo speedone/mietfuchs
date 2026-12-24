@@ -46,16 +46,19 @@ export function TenantName({ tenancyId, name, propertyId }: { tenancyId: string;
 export function TenantText({ text, tenants }: { text: string; tenants: readonly TenantRef[] }) {
   const parts: ReactNode[] = []
   let done = 0
+  let from = 0
   for (const t of tenants) {
-    const at = t.name === '' ? -1 : text.indexOf(t.name, done)
+    const at = t.name === '' ? -1 : text.indexOf(t.name, from)
     if (at < 0) continue
+    from = at + t.name.length
+    if (t.tenancyId === null) continue
     // Ein Knopf darf am Zeilenende von Klammer und Komma getrennt werden, ein Wort nicht: Sie bleiben zusammen in einem Kasten
     const before = /[^\s]*$/.exec(text.slice(done, at))?.[0] ?? ''
-    const end = at + t.name.length
-    const after = /^[^\s]*/.exec(text.slice(end))?.[0] ?? ''
-    const name = <TenantName key={`${at}`} {...t} />
+    const after = /^[^\s]*/.exec(text.slice(from))?.[0] ?? ''
+    const name = <TenantName key={`${at}`} tenancyId={t.tenancyId} propertyId={t.propertyId} name={t.name} />
     parts.push(text.slice(done, at - before.length), before + after === '' ? name : <span key={`${at}`} className="inline-block">{before}{name}{after}</span>)
-    done = end + after.length
+    done = from + after.length
+    from = done
   }
   return <>{parts}{text.slice(done)}</>
 }

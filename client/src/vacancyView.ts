@@ -44,7 +44,7 @@ export function vacancyUnitRows(r: VacancyReport, flats = r.units): VacancyUnitR
       spans: spansText(u.spans),
       basis: u.bases.map((b) => `${fmtEuro(b.cents)}${b.inclusive ? ' Inklusivmiete' : ''} (${b.ownFrom !== undefined ? `Leerstandsmiete ab ${monthLabel(b.ownFrom)}` : b.tenantName})`).join(', '),
       // Wessen frühere Miete angesetzt ist
-      basisTenants: u.bases.flatMap((b): TenantRef[] => (b.tenancyId !== undefined ? [{ tenancyId: b.tenancyId, propertyId: r.propertyId, name: b.tenantName }] : [])),
+      basisTenants: u.bases.flatMap((b): TenantRef[] => (b.ownFrom === undefined ? [{ tenancyId: b.tenancyId ?? null, propertyId: r.propertyId, name: b.tenantName }] : [])),
       // Kein Tag davon ließ sich schätzen: kein „0,00 €“, sonst liest es sich als kein Ausfall
       lost: u.vacantDays === 0 ? '' : u.withoutBasisDays >= u.vacantDays ? NOT_ESTIMATED : fmtEuro(u.lostRentCents),
       fill: u.withoutBasisDays > 0 ? { propertyId: r.propertyId, unitId: u.unitId } : null,

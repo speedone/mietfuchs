@@ -6,7 +6,9 @@ import type { PrintColumn, PrintSection } from './printList'
 
 export type ReportCell = readonly string[]
 // Ein Mieter, dessen Name in einer Zeile steht: Am Bildschirm öffnet er seine Akte (#1168), auf dem Blatt und in der Datei bleibt er Text
-export type TenantRef = { tenancyId: string; propertyId: string; name: string }
+// `tenancyId: null`: Der Name meint kein einzelnes Mietverhältnis und bleibt Text. Er gehört trotzdem in die Liste, sonst fände ein
+// kürzerer Name („Erika“) sich in ihm („Erika Berg“) wieder
+export type TenantRef = { tenancyId: string | null; propertyId: string; name: string }
 // `tenants`: wessen Name in welcher Zeile von `lines` steht, in der Reihenfolge des Texts
 export type ReportColumn<R> = PrintColumn & { lines: (row: R) => ReportCell; tenants?: (row: R, line: number) => readonly TenantRef[] }
 /** Der Mieter der Reihe steht in dieser Zeile der Zelle. */

@@ -31,6 +31,8 @@ const lastOf = (id: string): Person => (id === 'p1' ? ERIKA : PAUL)
 const at = (id: string, p: Person) => ({ tenancyId: p.tenancyId, propertyId: id, name: p.tenantName })
 
 const months = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, sollCents: 50000, baseRentCents: 50000, prepaymentCents: 0, flatRateCents: 0, paidCents: 50000, status: 'paid', openCents: 0 }))
+// Dazu in der Wohnung, je Test
+let more: Person[] = []
 const ledgerRow = (p: Person) => ({
   ...p, unitName: 'EG', months: months.filter((m) => p !== OLAF || m.month < 4).filter((m) => p !== ERIKA || m.month > 2), sollYearCents: 600000, baseRentYearCents: 600000, prepaymentYearCents: 0, flatRateYearCents: 0, paidYearCents: 600000,
   settlementYearCents: 0, balanceCents: 0, dueSollCents: 600000, arrearsCents: 0, openMonths: 0, notDemandableCents: 0, notDemandable: [], openingBalanceCents: 0, closingBalanceCents: 0,
@@ -55,8 +57,8 @@ function answer(path: string, id: string): unknown {
   const houseName = id === 'p1' ? 'Lindenweg' : 'Hafenstraße'
   if (path === '/api/properties') return ['p1', 'p2'].map((p) => ({ id: p, name: p === 'p1' ? 'Lindenweg' : 'Hafenstraße', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }))
   if (path === '/api/units') return [{ id: `u-${id}`, propertyId: id, name: 'EG', areaM2: 80, participates: true }]
-  if (path === '/api/tenancies') return peopleOf(id).map((p) => ({ id: p.tenancyId, unitId: `u-${id}`, tenantName: p.tenantName, persons: 1, personHistory: [], start: '2020-01-01', end: p === OLAF ? '2026-03-31' : null, prepayments: [], prepaymentOverrides: {}, baseRents: [], depositCents: 90000 }))
-  if (path.startsWith('/api/rentledger/')) return { year, asOf: `${year}-12-31`, rows: peopleOf(id).map(ledgerRow), settlementOnly: [], carriedOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 } }
+  if (path === '/api/tenancies') return [...more, ...peopleOf(id)].map((p) => ({ id: p.tenancyId, unitId: `u-${id}`, tenantName: p.tenantName, persons: 1, personHistory: [], start: '2020-01-01', end: p === OLAF ? '2026-03-31' : null, prepayments: [], prepaymentOverrides: {}, baseRents: [], depositCents: 90000 }))
+  if (path.startsWith('/api/rentledger/')) return { year, asOf: `${year}-12-31`, rows: [...more, ...peopleOf(id)].map(ledgerRow), settlementOnly: [], carriedOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 } }
   if (path === '/api/settlement-claims') return { claims: [claim(id, lastOf(id))], unassigned: [], staleDesignations: [] }
   if (path === '/api/rent-increase-overview') return { today: '2026-12-05', comparisonCentsPerM2: null, rows: [increase(id, lastOf(id))], notResidential: 0 }
   if (path === '/api/rent-history') {
@@ -91,6 +93,7 @@ function answer(path: string, id: string): unknown {
 let opened: (FileTarget | null)[] = []
 beforeEach(() => {
   opened = []
+  more = []
   vi.stubGlobal('fetch', async (url: string) => {
     const u = new URL(String(url), 'http://x')
     return new Response(JSON.stringify(answer(u.pathname, u.searchParams.get('property') ?? 'p1')), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -139,6 +142,20 @@ test('Mieteinnahmen nach Wohnung: jeder Mieter der Wohnung öffnet seine eigene 
   expect(byId(await targets(RentIncomeReport, 'Mieteinnahmen', { groups: { rentIncome: 'unit' } }))).toEqual(byId(everyone.slice(0, 2)))
   const march = screen.getAllByRole('row').filter((r) => r.textContent?.startsWith('März')).at(-1) ?? expect.fail('kein März')
   expect(within(march).getAllByRole('button', { name: LINK }).map((b) => b.textContent)).toEqual(['Olaf, Akte öffnen', 'Erika, Akte öffnen'])
+})
+
+test('Mieteinnahmen nach Wohnung: zwei Verträge „Erika Berg“ bleiben Text, ihr Anfang öffnet nicht die Akte von „Erika“', async () => {
+  more = [{ tenancyId: 'a1', tenantName: 'Erika Berg' }, { tenancyId: 'a2', tenantName: 'Erika Berg' }, { tenancyId: 'a3', tenantName: 'Erika' }]
+  await targets(RentIncomeReport, 'Mieteinnahmen', { properties: { kind: 'some', ids: ['p2'] }, groups: { rentIncome: 'unit' } })
+  const names = within(screen.getByRole('table', { name: 'Je Wohnung' })).getAllByRole('rowheader')[0] ?? expect.fail('keine Wohnung')
+  expect(names.textContent).toBe('EGErika Berg, Erika, Akte öffnen, Paul, Akte öffnen')
+  expect(within(names).getAllByRole('button').map((b) => b.textContent)).toEqual(['Erika, Akte öffnen', 'Paul, Akte öffnen'])
+})
+
+test('TenantText: ein Name ohne Akte bleibt Text und wird übersprungen', async () => {
+  const text = 'Erika Berg, Erika'
+  renderReport(() => <TenancyFileHost target={null} onTarget={() => {}} onJump={() => {}}><p data-testid="x"><TenantText text={text} tenants={[{ tenancyId: null, propertyId: 'p1', name: 'Erika Berg' }, at('p1', ERIKA)]} /></p></TenancyFileHost>)
+  expect((await screen.findByTestId('x')).textContent).toBe('Erika Berg, Erika, Akte öffnen')
 })
 
 test('TenantText: Klammer und Satzzeichen bleiben in einer Zeile mit dem Namen', async () => {
