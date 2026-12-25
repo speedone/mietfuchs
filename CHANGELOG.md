@@ -248,6 +248,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   falsch. Das lehnt Mietfuchs jetzt ab und sagt, wie Sie den Wechsel berichtigen. War der Eintrag ein Versehen, fragt es nach, ob
   wirklich kein Zähler getauscht wurde. Bekommt eine andere Ablesung ein Datum auf der anderen Seite eines Zählerwechsels, fragt
   Mietfuchs, ob ihr Stand zu diesem Zähler gehört ([#1334](https://github.com/speedone/mietfuchs/issues/1334)).
+- Verbrauch: Verteilen Sie den Allgemeinverbrauch „im Verhältnis der Zähler“ und gehört eine Wohnung oder ein Zimmer nur einen
+  Teil des Jahres zur Abrechnung, bekam auch die Zeit außerhalb einen Teil davon. Sie trugen dann zu viel, Ihre Mieter zu wenig.
+  Betroffen ist auch 0.29.0; abgeschlossene Abrechnungen bleiben, wie sie sind ([#1367](https://github.com/speedone/mietfuchs/issues/1367)).
 
 ## [0.29.0] – 2026-12-24
 

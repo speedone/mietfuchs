@@ -8207,15 +8207,16 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // #177, hier auch für ein ausgenommenes Zimmer). Geteilt wird in Mengen, das Geld entsteht danach im Zweig der
     // Position und wird einmal gerundet (#202). Die Zimmer der Basis `basis` tragen ihren Teil (Mietverhältnis, Eigenanteil);
     // was auf leere Tage, ausgenommene Zimmer und Zimmer außerhalb der Basis entfällt, steht in `landlord` (davon die
-    // Zimmer außerhalb der Basis in `outside` je Zimmer, für den Hinweis) und geht nie an die übrigen Zimmer.
+    // Zimmer außerhalb der Basis in `outside` je Zimmer, für den Hinweis, und in `excluded` je Zimmer der Basis der Teil seiner
+    // Zeit außerhalb der Abrechnung) und geht nie an die übrigen Zimmer.
     // `noBasis`: Es gibt nichts, wonach geteilt werden könnte (keine Personentage); dann steht alles in `landlord`, und der
     // Aufrufer meldet es mit Betrag (`item.no-basis`), wie der Personenschlüssel ohne Personen.
-    type FlatSplit = { tenancy: Map<string, number>; self: Map<string, number>; roomTotal: Map<string, number>; landlord: number; outside: { unit: SnapshotUnit; qty: number }[]; text: Map<string, string>; noBasis: string | null }
+    type FlatSplit = { tenancy: Map<string, number>; self: Map<string, number>; roomTotal: Map<string, number>; excluded: Map<string, number>; landlord: number; outside: { unit: SnapshotUnit; qty: number }[]; text: Map<string, string>; noBasis: string | null }
     const splitFlat = (flatId: string, qty: number, basis: typeof fullBasis, unitText: string): FlatSplit => {
       const rooms = roomsOfFlat.get(flatId) ?? []
       const flatName = unitById.get(flatId)?.name ?? DELETED_UNIT
       const inside = new Set(basis.basisUnits.map((u) => u.id))
-      const out: FlatSplit = { tenancy: new Map(), self: new Map(), roomTotal: new Map(), landlord: 0, outside: [], text: new Map(), noBasis: null }
+      const out: FlatSplit = { tenancy: new Map(), self: new Map(), roomTotal: new Map(), excluded: new Map(), landlord: 0, outside: [], text: new Map(), noBasis: null }
       const qtyText = `${fmtNum(Math.round(qty * 100) / 100)}${unitText}`
       const own = (r: SnapshotUnit) => costTenancies.filter((t) => t.unitId === r.id)
       const selfOf = (r: SnapshotUnit) => (selfShare(r) > 0 ? 1 : 0)
@@ -8223,7 +8224,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // Überschneiden sich zwei Mietverhältnisse eines Zimmers (#204), tragen beide ihren Teil, wie erfasst (Hinweis
       // `tenancy.overlap` mit Mehrbetrag); der Rest des Zimmers ist dann 0, nie negativ, und wird nicht mit dem leeren
       // Teil eines anderen Zimmers verrechnet.
-      const give = (r: SnapshotUnit, roomQty: number, parts: { t: TenancyWithUnit; q: number; text: string }[], selfQty: number) => {
+      const give = (r: SnapshotUnit, roomQty: number, parts: { t: TenancyWithUnit; q: number; text: string }[], selfQty: number, excludedQty: number) => {
         out.roomTotal.set(r.id, roomQty)
         if (!inside.has(r.id)) {
           if (roomQty !== 0) out.outside.push({ unit: r, qty: roomQty })
@@ -8241,7 +8242,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           assigned += selfQty
         }
         const left = roomQty - assigned
-        out.landlord += left * Math.sign(roomQty) > 0 ? left : 0
+        if (left * Math.sign(roomQty) <= 0) return
+        out.landlord += left
+        if (excludedQty !== 0) out.excluded.set(r.id, Math.abs(excludedQty) < Math.abs(left) ? excludedQty : left)
       }
       if (item.roomSplit === 'persons') {
         const vacancyDays = (r: SnapshotUnit) => (isDwelling(r)
@@ -8251,7 +8254,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const self = selfOf(r) ? selfPersonsOf(r) * selfDaysOf(r) : 0
           const vacant = vacancyDays(r)
           const vacancy = vacant > 0 ? vacant * vacancyPersons(r) : 0
-          return { r, ts, self, vacancy, sum: ts.reduce((a, x) => a + x.pd, 0) + self + vacancy }
+          const excluded = Math.min(vacant, usageIn(r).outside) * vacancyPersons(r)
+          return { r, ts, self, vacancy, excluded, sum: ts.reduce((a, x) => a + x.pd, 0) + self + vacancy }
         })
         const total = persons.reduce((a, x) => a + x.sum, 0)
         const vacancyAll = persons.reduce((a, x) => a + x.vacancy, 0)
@@ -8264,7 +8268,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           give(x.r, qty * (x.sum / total), x.ts.map(({ t, pd }) => ({
             t, q: qty * (pd / total),
             text: `Personentagen: ${fmtNum(pd)} von ${fmtNum(total)}${vacancyAll > 0 ? ` (davon ${fmtNum(vacancyAll)} Leerstand)` : ''}`,
-          })), qty * (x.self / total))
+          })), qty * (x.self / total), qty * (x.excluded / total))
         }
       } else {
         const areaOf = (r: SnapshotUnit) => (r.areaM2 > 0 ? r.areaM2 : 0)
@@ -8276,7 +8280,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           give(r, roomQty, own(r).map((t) => ({
             t, q: roomQty * dayShare(t),
             text: sum > 0 ? `Fläche: ${fmtNum(areaOf(r))} von ${fmtNum(sum)} m²${partOfYear(t)}` : `gleichen Teilen: 1 von ${rooms.length} Zimmern${partOfYear(t)}`,
-          })), roomQty * itemSelfShare(r) * selfOf(r))
+          })), roomQty * itemSelfShare(r) * selfOf(r), roomQty * itemOutsideShare(r))
         }
       }
       return out
@@ -8966,10 +8970,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           }
           else if (restKey === 'meter') {
             // Im Verhältnis der Zähler der Gruppe: Jeder Teil des Verbrauchs einer Einheit bekommt denselben Aufschlag. Bei
-            // 'standard' wie bisher (#116) auch die Zähler außerhalb der Verteilbasis; ihr Teil geht an den Vermieter.
+            // 'standard' wie bisher (#116) auch die Zähler außerhalb der Verteilbasis; ihr Teil geht an den Vermieter. Sonst nimmt,
+            // was außerhalb der Abrechnung gemessen ist, nichts vom Rest auf, auch nicht bei einer Einheit, die nur zeitweise
+            // außerhalb ist (#1367): Ihr gemessener Verbrauch ist abgezogen, der Rest gehört den übrigen (BGH VIII ZR 69/09).
             // Je Einheit dasselbe Maß wie im Zähler (`tenancyUse`, `selfUse`): ein Zimmer mit seinem Teil der Wohnung und dem,
             // was sein eigener Zähler einer anderen Art misst (Warmwasser); sonst ginge mehr als der Rest hinaus.
-            groupUse = groupUnits.reduce((a, u) => a + (splitOf(u.id)?.roomTotal.get(u.id) ?? 0) + unitUse(u.id, yFrom, yTo), 0) + (isStandard ? plan.outside : 0)
+            const measuredOutside = groupUnits.filter((u) => usageIn(u).phased).reduce((a, u) => a + spanUse(u, 'ausgenommen'), 0)
+            const roomsOutsideUse = groupUnits.reduce((a, u) => a + (splitOf(u.id)?.excluded.get(u.id) ?? 0), 0)
+            const measuredAll = groupUnits.reduce((a, u) => a + (splitOf(u.id)?.roomTotal.get(u.id) ?? 0) + unitUse(u.id, yFrom, yTo), 0)
+            groupUse = isStandard ? measuredAll + plan.outside : measuredAll - measuredOutside - roomsOutsideUse
+            // Nur Rechenrauschen übrig: Alles Gemessene lag außerhalb
+            if (Math.abs(groupUse) < 1e-9 * Math.abs(measuredAll)) groupUse = 0
             if (!(groupUse > 0)) partToLandlord(restRaw, restWhat, 'die Zähler der Empfänger zeigen keinen Verbrauch')
             else {
               const f = restRaw / groupUse
@@ -8981,7 +8992,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
                 e.texts.push(`${restWhat} nach Verbrauch: ${fmtNum(Math.round(c * 100) / 100)} von ${fmtNum(Math.round(groupUse * 100) / 100)}${unitSuffix}`)
               }
               selfRaw += b.selfUnits.filter((u) => groupSet.has(u.id)).reduce((a, u) => a + selfUse(u), 0) * f
-              outsideRaw += (groupUnits.filter((u) => usageIn(u).phased).reduce((a, u) => a + spanUse(u, 'ausgenommen'), 0) + (isStandard ? plan.outside : 0)) * f
+              if (isStandard) outsideRaw += (measuredOutside + plan.outside) * f
             }
           } else if (restKey !== 'standard') byKey(restKey, restRaw, mr.unitIds === null ? null : groupIds, restWhat, true)
         }

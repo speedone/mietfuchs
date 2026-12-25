@@ -165,7 +165,11 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   `meter.rest-not-self` (`selfUse` gewählt, Eigenanteil aber nicht erlaubt: absetzbar). Der Eigenanteil über
   `selfUse` folgt den Regeln von #116 (`selfRestShare`); der Rest des Hauptzählers aus #116 läuft jetzt über
   `planMeterRest`, ohne dass sich eine Zahl ändert. **Im Verhältnis der Zähler** nehmen Zähler von Einheiten
-  außerhalb der Abrechnung keinen Teil der Differenz mehr auf (nur für neue `meterRest`-Positionen).
+  außerhalb der Abrechnung keinen Teil der Differenz mehr auf (nur für neue `meterRest`-Positionen), auch nicht für die Zeit, in
+  der eine Einheit oder ein Zimmer nur zeitweise außerhalb ist (#1367): Der gemessene Verbrauch dort ist abgezogen, die Differenz
+  gehört den übrigen (vgl. BGH VIII ZR 69/09). Ohne Angabe und bei `standard` nehmen die Zähler außerhalb weiter teil.
+  **Auslegung**: Der Rest folgt den Mengen der beteiligten Zähler im ganzen Zeitraum, jeder m³ bekommt denselben Aufschlag. Er wird nicht
+  erst auf Tage gelegt und dort nur den gerade Beteiligten gegeben: Das wäre nicht mehr „nach den Zählern“, und wann der Rest entstand, misst niemand.
   **Misst der Bezugszähler nur einen Teil des Hauses**, sind die Teilnehmer („nur bestimmte Wohnungen
   beteiligen“) auf die Einheiten dahinter einzuschränken; Mietfuchs tut das nicht selbst. Heizung bleibt
   ausgenommen (HeizkostenV, docs/heizung.md).

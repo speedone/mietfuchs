@@ -426,7 +426,7 @@ test('Personen, Gradtage und Nutzungswechsel: Der Anteil folgt dem Schlüssel, d
 // Summe aller. `perDay`: Jeder Tag trägt gleich viel vom Betrag (Fläche, Einheiten), sonst zählt die Menge selbst.
 const YEAR_DAYS = Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(YEAR, 0, 1 + i)).toISOString().slice(0, 10))
 type DayCase = { s: TaxSource; perDay: boolean; first: (day: string) => number; all: (day: string) => number }
-const DAY_CASES = ['meter', 'main', 'persons', 'devices', 'area', 'units', 'degree', 'rooms', 'roomPersons'] as const
+const DAY_CASES = ['meter', 'main', 'persons', 'devices', 'area', 'units', 'degree', 'rooms', 'roomPersons', 'rest'] as const
 function dayCase(kind: (typeof DAY_CASES)[number], seed: number): DayCase {
   const r = makeRng(seed * 31 + DAY_CASES.indexOf(kind))
   const int = (n: number): number => Math.floor(r() * n)
@@ -467,6 +467,26 @@ function dayCase(kind: (typeof DAY_CASES)[number], seed: number): DayCase {
         meters: [...list.map((t) => t.unitId), ...(extra ? ['main'] : [])].map((id) => ({ id: `m${id}`, propertyId: H, name: id, unitId: id === 'main' ? null : id, type: 'kaltwasser' as const, unit: 'm³' })) as TaxSource['meters'],
         costItems: [item('x', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents })] },
       perDay: false, first: (d) => (here(a, d) ? on(a.unitId, d) : 0), all: total,
+    }
+  }
+  if (kind === 'rest') {
+    // Der Rest geht nach den Zählern; W liegt nur einen Teil des Jahres in der Abrechnung, steht dort leer und nimmt außerhalb nichts
+    // vom Rest auf (#1367): Jeder m³ innerhalb zählt mit demselben Aufschlag, jeder außerhalb ohne.
+    const from = day(20, 340)
+    const after = int(2) === 0
+    const perDay = new Map([...list.map((t) => t.unitId), 'uW'].map((id) => [id, (1 + int(40)) / 100]))
+    const on = (id: string): number => perDay.get(id) ?? 0
+    const extra = 1 + int(20)
+    const inside = (d: string): boolean => (d < from) !== after
+    const counted = 365 * sumOf((t) => on(t.unitId)) + YEAR_DAYS.filter(inside).length * on('uW')
+    const factor = 1 + extra / counted
+    const all = 365 * [...perDay.values()].reduce((x, v) => x + v, 0) + extra
+    return {
+      s: { ...base, units: [...base.units, { id: 'uW', propertyId: H, name: 'W', areaM2: 40, participates: !after, usageChanges: [{ from, usage: after ? 'vermietet' as const : 'ausgenommen' as const }], localRents: [] }],
+        meters: [...perDay.keys(), 'main'].map((id) => ({ id: `m${id}`, propertyId: H, name: id, unitId: id === 'main' ? null : id, type: 'kaltwasser' as const, unit: 'm³' })) as TaxSource['meters'],
+        readings: [...[...perDay].flatMap(([id, v]) => [reading(`m${id}`, D0, 0), reading(`m${id}`, D1, 365 * v)]), reading('mmain', D0, 0), reading('mmain', D1, all)],
+        costItems: [item('x', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'meter', unitIds: null, subMeters: [] } })] },
+      perDay: false, first: (d) => (here(a, d) ? on(a.unitId) * factor : 0), all: (d) => sumOf((t) => on(t.unitId)) * factor + on('uW') * (inside(d) ? factor : 1),
     }
   }
   if (kind === 'persons') return { s: { ...base, costItems: [item('x', { key: 'persons', amountCents })] }, perDay: false, first: (d) => (here(a, d) ? personsOn(a, d) : 0), all: (d) => sumOf((t) => personsOn(t, d)) }
