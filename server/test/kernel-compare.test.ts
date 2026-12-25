@@ -3,13 +3,13 @@
 //   - Gegen `kernBasis` (Kern unmittelbar vor dem Umbau) muss alles gleich sein, jede Zahl bitgleich und jeder Text.
 //   - Gegen `kern029` (v0.29.0) zählen Zahlen, Wahrheitswerte, Kennungen und Daten; abweichen darf nur, was in
 //     ALLOWED_DIFFERENCES steht (server/testing/kernelDifferences.ts).
-// Die Zufallsbestände laufen in kernel-compare-teil1 bis -teil4.test.ts (server/testing/kernelRun.ts). Was verglichen
+// Die Zufallsbestände laufen in kernel-compare-teil1 bis -teil8.test.ts (server/testing/kernelRun.ts). Was verglichen
 // wird, steht in server/testing/kernelCompare.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ALLOWED_DIFFERENCES, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
-  type Kernel, type Outputs,
+  type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
 import { baseCompareStock, EMPTY_STOCK, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, COVERED_IN_CI, KERNEL_NAMES, KERNELS } from '../testing/kernelRun.ts'
@@ -19,6 +19,7 @@ import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 type Loose = Record<string, unknown>
 const isRecord = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v)
 const records = (v: unknown): Loose[] => (Array.isArray(v) ? v.filter(isRecord) : [])
+const PARTS = [1, 2, 3, 4, 5, 6, 7, 8]
 const allowed = (id: string) => ALLOWED_DIFFERENCES.find((a) => a.id === id) ?? assert.fail(`kein Eintrag ${id}`)
 
 test('Der Vergleich liest die Module, die die Stände tragen', () => {
@@ -64,6 +65,16 @@ test('Leser eingefrorener Abschlüsse: jeder Stand aus den Fixtures veröffentli
   assert.ok(stands >= 30 && values >= stands * 13, `${stands} Stände, ${values} Auszüge`)
 })
 
+test('Nachberechnung: an Abschlüssen mit Vorbehalt rechnet sie etwas, und kernBasis rechnet dasselbe', () => {
+  let filled = 0
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 16]) {
+    const c = compareStock(KERNELS.kernBasis, 'kernBasis', baseCompareStock(seed))
+    assert.deepEqual(c.unexplained.slice(0, 3), [], `Startwert ${seed}`)
+    filled += c.filled.filter((key) => key.startsWith('nachberechnung/')).length
+  }
+  assert.ok(filled >= 3, `nur ${filled} Nachberechnungen mit geänderter Zeile`)
+})
+
 // ---------- Die Liste gewollter Abweichungen ----------
 
 test('Die Liste gewollter Abweichungen ist für kernBasis leer', () => {
@@ -71,7 +82,7 @@ test('Die Liste gewollter Abweichungen ist für kernBasis leer', () => {
 })
 
 test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an dem er greift; ohne ihn wäre die Abweichung unerklärt', () => {
-  for (const part of [1, 2, 3, 4]) assert.deepEqual(Object.keys(COVERED_IN_CI[part] ?? {}).sort(), ALLOWED_DIFFERENCES.map((a) => a.id).sort(), `COVERED_IN_CI nennt in Teil ${part} jeden Eintrag`)
+  for (const part of PARTS) assert.deepEqual(Object.keys(COVERED_IN_CI[part] ?? {}).sort(), ALLOWED_DIFFERENCES.map((a) => a.id).sort(), `COVERED_IN_CI nennt in Teil ${part} jeden Eintrag`)
   assert.equal(new Set(ALLOWED_DIFFERENCES.map((a) => a.id)).size, ALLOWED_DIFFERENCES.length, 'jede Kennung einmal')
   for (const a of ALLOWED_DIFFERENCES) {
     assert.ok(Number.isInteger(a.issue) && a.issue > 0, `${a.id}: Issue`)
@@ -79,8 +90,8 @@ test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an d
     assert.ok(a.kinds.length > 0 && a.path.source.startsWith('^') && a.path.source.endsWith('$'), `${a.id}: Der Pfad ist an beiden Enden verankert`)
     assert.ok(a.path.source.startsWith(`^${a.kinds.length === 1 ? a.kinds[0] : '('}`), `${a.id}: Der Pfad beginnt mit der Art der Ausgabe`)
     // Über alle Teile der CI deckt jeder Eintrag etwas; sonst sähe niemand, wenn seine Bedingung nie mehr zutrifft.
-    assert.ok([1, 2, 3, 4].some((part) => (COVERED_IN_CI[part]?.[a.id] ?? 0) > 0), `${a.id}: deckt in keinem Teil der CI etwas`)
-    const c = compareStock(KERNELS[a.kernel], a.kernel, a.example())
+    assert.ok(PARTS.some((part) => (COVERED_IN_CI[part]?.[a.id] ?? 0) > 0), `${a.id}: deckt in keinem Teil der CI etwas`)
+    const c = compareStock(KERNELS[a.kernel], a.kernel, a.example(), a.exampleOptions?.() ?? {})
     assert.ok((c.used.get(a.id) ?? 0) > 0, `${a.id}: Der Eintrag deckt an seinem Bestand nichts mehr. Ist die Abweichung weg, gehört er gestrichen.`)
     assert.deepEqual(c.unexplained.slice(0, 5), [], `${a.id}: An seinem Bestand bleibt etwas unerklärt`)
     // Der Pfad allein reicht nicht: An einem leeren Bestand deckt die Bedingung dieselbe Abweichung nicht.
@@ -91,13 +102,14 @@ test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an d
 
 // Ein falscher Wert unter einem Pfad, den ein Eintrag der Liste deckt: Der Eintrag darf ihn nicht decken. `change` ändert
 // die Ausgaben von heute an einer Stelle und sagt, was es getan hat; `null`, wenn der Bestand die Stelle nicht hat.
-function mustNotCover(id: string, stock: CompareStock, change: (now: Outputs, old: Outputs) => string | null): void {
-  const old = outputsOf(KERNELS.kern029, stock, COMPARE_TODAY)
-  const now = currentOutputs(stock)
-  assert.deepEqual(judge('kern029', stock, old, now).unexplained.slice(0, 3), [], `${id}: Der Bestand ist ohne den eingebauten Fehler erklärt`)
+function mustNotCover(id: string, stock: CompareStock, change: (now: Outputs, old: Outputs) => string | null, options: CompareOptions = allowed(id).exampleOptions?.() ?? {}): void {
+  const asOf = options.asOf ?? COMPARE_TODAY
+  const old = outputsOf(KERNELS.kern029, stock, asOf, options)
+  const now = currentOutputs(stock, options)
+  assert.deepEqual(judge('kern029', stock, old, now, asOf).unexplained.slice(0, 3), [], `${id}: Der Bestand ist ohne den eingebauten Fehler erklärt`)
   const broken = structuredClone(now)
   const what = change(broken, old) ?? assert.fail(`${id}: Der Bestand hat die Stelle nicht, an der der Fehler eingebaut wird`)
-  assert.ok(judge('kern029', stock, old, broken).unexplained.length > 0, `${id} deckt einen falschen Wert: ${what}`)
+  assert.ok(judge('kern029', stock, old, broken, asOf).unexplained.length > 0, `${id} deckt einen falschen Wert: ${what}`)
 }
 // Die erste Ausgabe einer Art, an der `pick` etwas findet.
 function firstOf<T>(outputs: Outputs, kind: string, pick: (value: Loose, key: string) => T | undefined): T | undefined {
@@ -195,7 +207,7 @@ test('Mietkonto: ein Guthaben, ein Kennzeichen und ein „etwa mehr offen“, di
     if (!row) return undefined
     row.rentUnknown = true
     return `${key}: „Kaltmiete fehlt“ ohne Lücke in der Kaltmiete`
-  }) ?? null)
+  }) ?? null, {})
   // Und an seinem eigenen Bestand an einer Zeile, deren Konto 0.29.0 nicht im Guthaben sah.
   mustNotCover(unknown.id, unknown.example(), (now, old) => firstOf(now, 'mietkonto', (value, key) => {
     const before = records(isRecord(old[key]) ? old[key].rows : [])
@@ -204,6 +216,90 @@ test('Mietkonto: ein Guthaben, ein Kennzeichen und ein „etwa mehr offen“, di
     if (!row) return undefined
     row.rentUnknown = true
     return `${key}: „Kaltmiete fehlt“ an einem Konto ohne Guthaben`
+  }) ?? null)
+})
+
+test('Verteilung (#1362, #1367, #1368): ein Betrag neben dem unabhängigen Rechner, eine Zeile neben den Rohwerten und zwei Cent beim Mieter sind nicht gedeckt', () => {
+  // Die erste geänderte Position des Eintrags an seinem Bestand: Spur, Zeile des ersten Mieters darin, Abrechnung.
+  const changedLine = (id: string, now: Outputs, old: Outputs): { trace: Loose; line: Loose; row: Loose; statement: Loose; key: string } | null => {
+    for (const key of Object.keys(now).filter((k) => k.startsWith('rohwerte/')).sort()) {
+      const before = records(old[key])
+      for (const trace of records(now[key])) {
+        if (JSON.stringify(before.find((t) => t.costItemId === trace.costItemId)) === JSON.stringify(trace)) continue
+        const settlement = now[key.replace('rohwerte/', 'abrechnung/')]
+        for (const statement of records(isRecord(settlement) ? settlement.statements : [])) {
+          const row = records(statement.rows).find((r) => r.costItemId === trace.costItemId)
+          const line = records(trace.lines).find((l) => l.recipient === statement.tenancyId)
+          if (row && line && allowed(id).path.test(`${key}[0].lines[0].cents`)) return { trace, line, row, statement, key }
+        }
+      }
+    }
+    return null
+  }
+  for (const id of ['personentage-vor-einzug', 'rest-nach-den-zaehlern', 'leeres-zimmer-leerstand']) {
+    const a = allowed(id)
+    // Der Mieter bekommt in Rohwerten, Zeile und Summe gleichmäßig 100 Cent mehr: in sich stimmig, aber nicht, was der
+    // Rechner Tag für Tag ergibt.
+    mustNotCover(id, a.example(), (now, old) => {
+      const x = changedLine(id, now, old)
+      if (!x) return null
+      for (const [o, key] of [[x.line, 'cents'], [x.line, 'exact'], [x.row, 'shareCents'], [x.statement, 'totalShareCents']] as const) o[key] = numberOf(o, key) + 100
+      x.statement.balanceCents = numberOf(x.statement, 'balanceCents') - 100
+      return `${x.key}: 100 Cent mehr für einen Mieter an einer geänderten Position, überall gleich`
+    })
+    // Nur die Zeile der Abrechnung weicht von den Rohwerten ab.
+    mustNotCover(id, a.example(), (now, old) => {
+      const x = changedLine(id, now, old)
+      if (!x) return null
+      x.row.shareCents = numberOf(x.row, 'shareCents') + 1
+      x.statement.totalShareCents = numberOf(x.statement, 'totalShareCents') + 1
+      return `${x.key}: Zeile der Abrechnung einen Cent neben den Rohwerten`
+    })
+  }
+  // #1368 erklärt beim Mieter höchstens einen Cent: Zwei Cent in den Rohwerten sind zu viel, auch gerundet wie der Rechner.
+  mustNotCover('leeres-zimmer-leerstand', allowed('leeres-zimmer-leerstand').example(), (now, old) => {
+    const x = changedLine('leeres-zimmer-leerstand', now, old)
+    const before = records(records(old[x?.key ?? '']).find((t) => t.costItemId === x?.trace.costItemId)?.lines).find((l) => l.recipient === x?.line.recipient)
+    if (!x || !before) return null
+    x.line.cents = numberOf(before, 'cents') + 2
+    x.row.shareCents = numberOf(before, 'cents') + 2
+    return `${x.key}: zwei Cent Unterschied zu 0.29.0 bei einem Mieter`
+  })
+})
+
+test('Vermieteranteil, Heizinformation, zwei Tarife, Rechtswert: Werte neben der Definition sind nicht gedeckt', () => {
+  mustNotCover('leerstand-statt-rest-des-hauptzaehlers', allowed('leerstand-statt-rest-des-hauptzaehlers').example(), (now, old) => firstOf(now, 'abrechnung', (value, key) => {
+    const before = records(isRecord(old[key]) && isRecord(old[key].landlord) ? old[key].landlord.rows : [])
+    const row = records(isRecord(value.landlord) ? value.landlord.rows : []).find((r, i) => JSON.stringify(r.landlordParts) !== JSON.stringify(before[i]?.landlordParts))
+    const [vacancy, other] = [records(row?.landlordParts).find((p) => p.reason === 'vacancy'), records(row?.landlordParts).find((p) => p.reason !== 'vacancy' && p.reason !== 'mainMeterRest')]
+    if (!vacancy || !other) return undefined
+    vacancy.cents = numberOf(vacancy, 'cents') - 1
+    other.cents = numberOf(other, 'cents') + 1
+    return `${key}: ein Cent vom Leerstand zu einem anderen Grund`
+  }) ?? null)
+  mustNotCover('heizinfo-nur-abgerechnete', allowed('heizinfo-nur-abgerechnete').example(), (now, old) => firstOf(now, 'abrechnung', (value, key) => {
+    const before = records(isRecord(old[key]) ? old[key].heating : [])
+    const at = records(value.heating).findIndex((h, i) => isRecord(h.info) && isRecord(before[i]?.info) && records(h.info.users).length < records((before[i]?.info as Loose).users).length)
+    const user = records((records(value.heating)[at]?.info as Loose | undefined)?.users)[0]
+    if (!user || !isRecord(user.heating)) return undefined
+    user.heating.now = numberOf(user.heating, 'now') + 1
+    return `${key}: Verbrauch eines verbliebenen Nutzers um eins anders`
+  }) ?? null)
+  mustNotCover('zwei-tarife-verbrauch', allowed('zwei-tarife-verbrauch').example(), (now) => {
+    for (const key of Object.keys(now).filter((k) => k.startsWith('verbrauch/')).sort()) {
+      const row = records(now[key]).find((r) => isRecord(r.tariffs))
+      if (!row || !isRecord(row.tariffs)) continue
+      row.tariffs.high = numberOf(row.tariffs, 'high') + 1
+      return `${key}: HT um eins höher, HT und NT sind nicht mehr der Verbrauch`
+    }
+    return null
+  })
+  mustNotCover('rechtswert-leerstandspersonen-genannt', allowed('rechtswert-leerstandspersonen-genannt').example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const values = records(isRecord(value.legalBasis) ? value.legalBasis.values : [])
+    const other = values.find((v) => v.id !== 'practice.vacancy-persons')
+    if (!other || typeof other.value !== 'number') return undefined
+    other.value += 1
+    return `${key}: ein anderer Rechtswert um eins höher`
   }) ?? null)
 })
 

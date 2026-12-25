@@ -476,8 +476,13 @@ Schritt, der den Bericht baut.
   Stand und mit dem Kern von heute. Gegen `kernBasis` muss alles gleich sein, gegen `kern029` darf nur abweichen, was
   mit Issue, Bedingung und Satz in [kernelDifferences.ts](../../server/testing/kernelDifferences.ts) steht. Feste
   Bestände, die Liste und die Proben, dass der Vergleich Fehler findet:
-  [kernel-compare.test.ts](../../server/test/kernel-compare.test.ts). Die 300 Zufallsbestände laufen in vier Dateien
-  `kernel-compare-teil1` bis `-teil4.test.ts`, je eine in jedem der vier Teile der Servertests; der lange Lauf und seine
-  Teile stehen im Kopf von [kernelRun.ts](../../server/testing/kernelRun.ts).
+  [kernel-compare.test.ts](../../server/test/kernel-compare.test.ts). Die 300 Startwerte laufen in acht Dateien
+  `kernel-compare-teil1` bis `-teil8.test.ts`, je zwei in jedem der vier Teile der Servertests; der lange Lauf und seine
+  Teile stehen im Kopf von [kernelRun.ts](../../server/testing/kernelRun.ts). Ein Startwert schickt mehrere Bestände
+  hindurch (`compareCases` in [kernelStocks.ts](../../server/testing/kernelStocks.ts)): den Zufallsbestand dieses Laufs,
+  die Bestände der Gegenprobe der Verteilung und reihum einen Erzeuger aus `BRANCH_STOCKS`
+  ([branchStocks.ts](../../server/testing/branchStocks.ts)); ein neuer Eintrag dort läuft ohne Änderung mit. Wo sich
+  die Verteilung seit 0.29.0 geändert hat, prüft die Liste die Zahlen von heute am unabhängigen Rechner
+  ([dayByDay.ts](../../server/testing/dayByDay.ts)).
 - **[kernel-compare-db.mjs](../../scripts/kernel-compare-db.mjs)** lässt denselben Vergleich auf einer SQLite-Datei
   laufen. Es arbeitet auf einer eigenen Kopie und gibt nur Zahlen aus, keine Namen.
