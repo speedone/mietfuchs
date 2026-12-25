@@ -13,7 +13,7 @@ const overlapDays = (from: string, to: string | null, pFrom: string, pTo: string
 }
 
 // Die Stufen der Personen-Staffel im Zeitraum der Abrechnung, wie calc.ts sie liest: Die erste
-// gilt ab Einzug, jede weitere ab ihrem Stichtag bis zum Tag vor der nächsten.
+// gilt ab Einzug, jede weitere ab ihrem Stichtag, frühestens ab Einzug, bis zum Tag vor der nächsten.
 function levelsInPeriod(t: Tenancy, from: string, to: string): { persons: number, days: number }[] {
   const h = personStages(t)
     .slice().sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
@@ -22,7 +22,7 @@ function levelsInPeriod(t: Tenancy, from: string, to: string): { persons: number
     const entry = h[i]
     if (!entry) continue
     const next = h[i + 1]
-    const segStart = i === 0 ? t.start : entry.from
+    const segStart = i === 0 || entry.from < t.start ? t.start : entry.from // nie vor dem Einzug (#1362)
     let segEnd: string | null = next ? new Date(utc(next.from) - DAY).toISOString().slice(0, 10) : null
     if (t.end && (!segEnd || segEnd > t.end)) segEnd = t.end
     const days = overlapDays(segStart, segEnd, from, to)

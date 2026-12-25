@@ -397,6 +397,14 @@ test('Personen-Staffel: Geburt im Jahr ändert Personentage', () => {
   assert.equal(personDaysInPeriod(t, '2024-01-01', '2024-12-31'), 732)
 })
 
+test('Personen-Staffel: Tage vor dem Einzug zählen nicht, von mehreren Stufen davor gilt die letzte (#1362)', () => {
+  const personHistory = [{ from: '2025-04-19', persons: 3 }, { from: '2025-06-03', persons: 2 }]
+  // 24.10. bis 31.12.: 69 Tage × 2 Personen
+  assert.equal(personDaysInPeriod(tenancy({ id: 't1', unitId: 'u1', start: '2025-10-24', personHistory }), '2025-01-01', '2025-12-31'), 138)
+  // Auszug vor der letzten Stufe: Sie zählt nicht.
+  assert.equal(personDaysInPeriod(tenancy({ id: 't1', unitId: 'u1', start: '2025-05-01', end: '2025-05-31', personHistory }), '2025-01-01', '2025-12-31'), 93)
+})
+
 test('Personenschlüssel nutzt die Staffel in der Abrechnung', () => {
   const db = makeDb()
   db.tenancies[0].personHistory = [
