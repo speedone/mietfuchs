@@ -24,10 +24,9 @@ test('Die festgehaltenen Abwandlungen ergeben auf dem Kern von heute dasselbe wi
 test('Frische Abwandlungen mit festem Startwert ergeben auf dem Kern von heute dasselbe wie auf kernBasis', async () => {
   const result = await fuzzKernel({ seed: SEED, count: COUNT })
   assert.deepEqual(result.differences.slice(0, 5).map(show), [], `${result.differences.length} Abweichungen in ${result.compared} Vergleichen`)
-  // Hinweise, deren Text die Prüfung der Gliederung ablehnt (#1014, nur unter Test). Bekannt ist einer: Der Warmwasseranteil
-  // mit 0 kWh trägt die Aufforderung „Bitte prüfen Sie die Stände und Werte“ im Befund (dhw.ts, `outOfRange`). Kein
-  // gewöhnlicher Test erreicht die Stelle. Ist der Text berichtigt, wird die Liste leer.
-  assert.deepEqual(result.notices.filter((code) => code !== 'heating.dhw-share-invalid'), [])
+  // Kein Hinweis, dessen Text die Prüfung der Gliederung ablehnt (#1014, nur unter Test): Die Abwandlungen erreichen
+  // Hinweise, die kein gewöhnlicher Test bildet.
+  assert.deepEqual(result.notices, [])
   // Der Lauf vergleicht wirklich: die meisten Abwandlungen rechnen durch, ein Teil wird von beiden abgelehnt.
   assert.ok(result.compared > COUNT / 2 && result.refusedBoth < result.compared / 2, `verglichen ${result.compared}, von beiden abgelehnt ${result.refusedBoth}`)
 })
