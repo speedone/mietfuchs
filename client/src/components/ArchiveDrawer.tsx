@@ -3,6 +3,7 @@
 // darunter, was endet, was offen bleibt (aus `GET /api/properties/:id/archive-check`) und was für Steuer und Abrechnung
 // gilt. Archivieren verhindert nichts; bei „verkauft“ und „übertragen“ endet das Mietkonto mit dem Übergang (#1161), und das
 // Fenster sagt, ab welchem Monat. Die Sätze mit Rechtsbezug stehen in shared/archive.ts.
+import { readableOr } from '../../../shared/time/day.ts'
 import { useEffect, useState } from 'react'
 import type { CostItem, Property } from '../types'
 import { api, errorText, loadErrorText } from '../api'
@@ -50,8 +51,10 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
     return () => { alive = false }
   }, [checkUrl, attempt])
 
-  const question = form.archivedOn && form.reason
-    ? archiveQuestion({ archivedOn: form.archivedOn, archiveReason: form.reason, spreadOpen: spreadOpenAfter(items, form.archivedOn), state: property.state ?? null })
+  const { archivedOn: day, reason } = form
+  // Der Tag kommt aus dem Feld: Solange er keiner ist, gibt es keine Rückfrage (`readableOr`).
+  const question = day && reason
+    ? readableOr(() => archiveQuestion({ archivedOn: day, archiveReason: reason, spreadOpen: spreadOpenAfter(items, day), state: property.state ?? null }), null)
     : null
   const saleHint = form.reason
     ? privateSaleHint({ purchaseContractOn: property.purchaseContractOn ?? null, ownershipTransferOn: property.ownershipTransferOn ?? null, archiveReason: form.reason, archivedOn: form.archivedOn || null, saleContractOn: form.saleContractOn || null })

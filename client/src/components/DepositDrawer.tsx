@@ -1,6 +1,7 @@
 // Das Seitenfenster „Kaution“ eines Mietverhältnisses (#228): Stand in einem Satz, die Kautionsbuchungen und das
 // Formular für eine neue oder, nach „Ändern“ an einer Zeile, für diese. Logik in depositForm.ts und shared/deposit.ts;
 // gespeichert wird je Buchung über /api/deposit-entries, der Aufrufer lädt danach neu (`onChanged`).
+import { readableOr } from '../../../shared/time/day.ts'
 import { useEffect, useRef, useState } from 'react'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../../shared/deposit.ts'
 import { depositRates } from '../../../shared/depositRates.ts'
@@ -74,7 +75,8 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   const state = depositState(tenancy, entries)
   const claimOptions = depositClaimOptions(claims, tenancy.id, form.claim, form.purpose === '' ? undefined : form.purpose)
   // #1036: die drei Raten, solange die Kaution nicht ganz eingegangen ist
-  const rates = depositRates(tenancy, entries, unit ? kindAt(unit, tenancy.start, units.find((u) => u.id === unit.parentUnitId)) : null, property?.state ?? null, localToday(), property?.archivedOn)
+  // Der Einzug kommt wie gespeichert; mit einem krummen gibt es keine Raten statt eines Absturzes (`readableOr`).
+  const rates = readableOr(() => depositRates(tenancy, entries, unit ? kindAt(unit, tenancy.start, units.find((u) => u.id === unit.parentUnitId)) : null, property?.state ?? null, localToday(), property?.archivedOn), null)
   // #1169: Übergabe an den Erwerber, nur bei verkauftem oder übertragenem Objekt (dieselbe Regel wie der Server)
   const mayHandOver = property !== null && handOverProblem(property) === null
   const recheck = property !== null && handOverToCheck(entries, property)

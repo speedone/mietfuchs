@@ -5,6 +5,16 @@
 // Ohne `Date`: Die Nummer eines Tages (Tage seit dem 01.01.1970 im gregorianischen Kalender) entsteht aus seinen
 // Ziffern. Nichts hängt an einer Uhr, einer Zeitzone oder einer Locale.
 
+// Der Fehler der Zeitlogik bei einem Text, der kein Tag oder Monat ist, und bei einem Tag außerhalb der Jahre 0000 bis
+// 9999. Ein `RangeError`, damit er sich liest wie bisher; mit eigenem Namen, damit die Oberfläche genau ihn auffangen kann
+// (`readableOr` in day.ts) und keinen anderen.
+export class UnreadableDate extends RangeError {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UnreadableDate'
+  }
+}
+
 const DIGITS: readonly string[] = Array.from({ length: 100 }, (_, i) => String(i).padStart(2, '0'))
 const two = (n: number): string => DIGITS[n] ?? String(n)
 
@@ -66,7 +76,7 @@ export function dayNumber(d: string): number {
   const hit = NUMBERS.get(d)
   if (hit !== undefined) return hit
   const f = fields(d)
-  if (f < 0) throw new RangeError(`Kein Datum der Form JJJJ-MM-TT: „${String(d)}“.`)
+  if (f < 0) throw new UnreadableDate(`Kein Datum der Form JJJJ-MM-TT: „${String(d)}“.`)
   const year = (f / 10000) | 0
   const month = ((f / 100) | 0) % 100
   const day = f % 100
@@ -85,7 +95,7 @@ const FIRST = dayNumberOf(0, 1, 1)
 const LAST = dayNumberOf(9999, 12, 31)
 // Der Tag zu einer Nummer, die Umkehrung von `dayNumber`. Wirft bei allem, was kein Tag der Jahre 0000 bis 9999 ist.
 export function dayOf(n: number): string {
-  if (!Number.isInteger(n) || n < FIRST || n > LAST) throw new RangeError(`Kein Tag: ${n} lässt sich nicht als Datum schreiben.`)
+  if (!Number.isInteger(n) || n < FIRST || n > LAST) throw new UnreadableDate(`Kein Tag: ${n} lässt sich nicht als Datum schreiben.`)
   const z = n + EPOCH_SHIFT
   const era = (z / DAYS_400_YEARS) | 0
   const dayOfEra = z - era * DAYS_400_YEARS
@@ -115,7 +125,7 @@ export function monthIndex(m: string): number {
       return (c0 * 1000 + c1 * 100 + c2 * 10 + c3) * 12 + month - 1
     }
   }
-  throw new RangeError(`Kein Monat der Form JJJJ-MM: „${String(m)}“.`)
+  throw new UnreadableDate(`Kein Monat der Form JJJJ-MM: „${String(m)}“.`)
 }
 // Erster und letzter Tag eines Monats als Nummern, gemerkt wie die Tage (bisher `monthBounds` in monthRate.ts):
 // Mietkonto, Tilgung und Steuer fragen dieselben Monate zehntausendfach. Wirft wie `monthIndex`.
@@ -133,7 +143,7 @@ export function monthBounds(m: string): { readonly first: number; readonly last:
 }
 export function monthText(index: number): string {
   const year = Math.floor(index / 12)
-  if (!Number.isInteger(index) || year < 0 || year > 9999) throw new RangeError(`Kein Monat: ${index} lässt sich nicht als Monat schreiben.`)
+  if (!Number.isInteger(index) || year < 0 || year > 9999) throw new UnreadableDate(`Kein Monat: ${index} lässt sich nicht als Monat schreiben.`)
   return `${year >= 1000 ? year : String(year).padStart(4, '0')}-${two(index - year * 12 + 1)}`
 }
 export const dayText = (monthIndexOf: number, day: number): string => `${monthText(monthIndexOf)}-${two(day)}`

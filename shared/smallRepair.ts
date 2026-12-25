@@ -90,7 +90,8 @@ export type SmallRepairYear = {
 export function smallRepairYearRent(t: Pick<Tenancy, 'start' | 'end' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>, basis: 'cold' | 'gross', year: number): number {
   let sum = 0
   for (let m = 1; m <= 12; m++) {
-    const month = `${year}-${String(m).padStart(2, '0')}`
+    // Das Jahr vierstellig: Beim Tippen meldet ein Datumsfeld auch das Jahr 2 oder 202.
+    const month = `${String(year).padStart(4, '0')}-${String(m).padStart(2, '0')}`
     if (basis === 'cold') sum += rateInMonth(t.baseRents, t, month)
     else {
       const s = monthSoll({ ...t, vatMonths: undefined }, month, null)

@@ -1,6 +1,7 @@
 // Kleinreparaturklausel im Formular (#982): die Klausel am Mietverhältnis (Stammdaten) und die Zuordnung einer Reparatur
 // an der Kostenposition (Seite Kosten). Rechnen und Prüfen tut shared/smallRepair.ts; hier stehen Zustand, Rumpf, Optionen
 // der Auswahlfelder und Texte.
+import { readableOr } from '../../shared/time/day.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import {
   readSmallRepairAssignment, readSmallRepairClause, smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleText, smallRepairOpted, smallRepairYear,
@@ -183,7 +184,9 @@ export function smallRepairPreview(
   const mine = { id: self, description, amountCents, inputVatCents: extra.inputVatCents ?? null, smallRepair: { tenancyId: tenancy.id, repairedOn: form.repairedOn } }
   const { unit, parent } = extra
   const commercialOn = unit !== undefined ? (day: string) => smallRepairCommercialOn(tenancy, unit, parent, day) : () => row?.commercial ?? false
-  const y = smallRepairYear(tenancy, [...others, mine], yearOfRepair(form.repairedOn), { commercialOn })
+  // Der Einzug kommt wie gespeichert, der Tag der Reparatur aus dem Feld: Ist einer kein Tag, gibt es keine Vorschau.
+  const y = readableOr(() => smallRepairYear(tenancy, [...others, mine], yearOfRepair(form.repairedOn), { commercialOn }), null)
+  if (y === null) return null
   const line = y.lines.find((l) => l.costItemId === self)
   return line === undefined ? null : { line, chargedCents: y.chargedCents, remainingCents: y.remainingCents, yearLimitCents: y.yearLimitCents }
 }

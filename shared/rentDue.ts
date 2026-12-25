@@ -47,6 +47,7 @@ import { holidaysCheckedOn } from './holidaysChecked.ts'
 import { bgbDeadlineOnWorkday, bgbRentDueAtStart, bgbRentDueSaturday, bgbRentDueWorkday, bgbTransferExecutionDays } from './law/bgb-betrkv.ts'
 import { practiceBankClosedDays, practiceCreditBookingDays } from './law/practice.ts'
 import { monthShare } from './monthRate.ts'
+import { UnreadableDate } from './time/day.ts'
 
 // Fehlend (oder `null` aus der Datenbank) heißt gesetzlich.
 export type { RentDueRule }
@@ -72,7 +73,7 @@ const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 function checkMonth(month: string): void {
-  if (!MONTH.test(month)) throw new RangeError(`„${month}“ ist kein Monat in der Form JJJJ-MM.`)
+  if (!MONTH.test(month)) throw new UnreadableDate(`„${month}“ ist kein Monat in der Form JJJJ-MM.`)
 }
 const lastDayOf = (month: string): number => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
 const nextMonth = (month: string): string => {
