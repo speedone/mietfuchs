@@ -11,7 +11,7 @@
 // wie heating.ts und glossary.ts). Sie hängt an keiner Uhr und an keiner Locale.
 
 import { isCalendarDay, isCalendarMonth } from './calendarDay.ts'
-import { dayNumber } from './time/day.ts'
+import { looseDayNumber, UnreadableDate } from './time/day.ts'
 import { firstDay, lastDay, monthAt, monthNumber } from './time/month.ts'
 import type { BillingPeriod, PeriodKey, PeriodRules, SettlementPeriod } from './types.ts'
 import { eventPeriodEnd, valueAt } from './law/register.ts'
@@ -24,17 +24,36 @@ export const CALENDAR_RULES: PeriodRules = { startMonth: 1, changes: [] }
 const KEY = /^\d{4}-(0[1-9]|1[0-2])$/
 const MONTH_NAMES = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 
-// Monate als fortlaufende Zahl (`monthNumber` aus shared/time): „zwölf Monate später“ ist dann + 12. Was kein Monat
-// ist, bleibt hier `NaN` und scheitert wie bisher an `periodKey` mit dessen Satz.
-const pad = (n: number, width: number): string => String(n).padStart(width, '0')
-const indexOf = (year: number, month: number): number => (Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12 && year >= 0 && year <= 9999 ? monthNumber(`${pad(year, 4)}-${pad(month, 2)}`) : NaN)
+// Monate als fortlaufende Zahl (`monthNumber` aus shared/time): „zwölf Monate später“ ist dann + 12.
+//
+// **Die Meldung nennt den Wert, wie er hereinkam.** Wer mit einem Jahr oder Text fragt, aus dem kein Zeitraum wird,
+// bekommt den Satz von `periodKey` mit genau diesem Wert („20260-01“, „2025-1-5“), nie mit einer Zwischengröße der
+// Rechnung („NaN“). Deshalb wird am Eingang geprüft (`januaryOf`, `asked`), nicht erst beim Schreiben des Schlüssels.
+const notKey = (text: string): Error => new Error(`„${text}“ ist kein Zeitraumschlüssel (JJJJ-MM).`)
+// Der Januar eines Jahres. Ein Jahr als Text aus Ziffern zählt wie bisher als Zahl; alles andere als eine ganze Zahl
+// von 0 bis 9999 ist kein Jahr eines Zeitraums.
+function januaryOf(year: number): number {
+  const y = year === undefined ? NaN : Number(year)
+  if (!Number.isInteger(y) || y < 0 || y > 9999) throw notKey(`${String(year).padStart(4, '0')}-01`)
+  return monthNumber(`${String(y).padStart(4, '0')}-01`)
+}
+// Für die Eingänge, die genau einen Zeitraum liefern: Führt die Rechnung aus den Jahren 0000 bis 9999 hinaus, ist es
+// derselbe Satz mit dem gefragten Wert, nicht die Meldung der Zeitlogik.
+function asked<T>(incoming: string, run: (index: number) => T): T {
+  const index = indexOfDate(incoming)
+  if (Number.isNaN(index)) throw notKey(incoming)
+  try {
+    return run(index)
+  } catch (e) {
+    throw e instanceof UnreadableDate ? notKey(incoming) : e
+  }
+}
 const monthOfYear = (index: number): number => Number(monthAt(index).slice(5, 7))
-const monthText = (index: number): string => (Number.isInteger(index) ? monthAt(index) : String(index))
-const firstOf = (index: number): string => (Number.isInteger(index) ? firstDay(monthAt(index)) : `${index}-01`)
-const lastOf = (index: number): string => (Number.isInteger(index) ? lastDay(monthAt(index)) : `${index}-31`)
+const firstOf = (index: number): string => firstDay(monthAt(index))
+const lastOf = (index: number): string => lastDay(monthAt(index))
 // Der Monat eines Tages oder Schlüssels, aus dem Text: Der 30.02. eines alten Bestands bleibt im Februar. Ein Text ohne
 // lesbaren Monat ist `NaN`: `periodsBetween` und `periodMonths` ergeben dann wie bisher nichts (ein Leistungszeitraum
-// aus einem alten Bestand, ein leeres Jahr), `periodContaining` scheitert an `periodKey`.
+// aus einem alten Bestand, ein leeres Jahr), `periodContaining` scheitert mit dem Satz von `periodKey` (`asked`).
 const indexOfDate = (date: string): number => (isCalendarMonth(date.slice(0, 7)) ? monthNumber(date.slice(0, 7)) : NaN)
 const germanDate = (date: string): string => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`
 
@@ -44,14 +63,14 @@ export function parsePeriodKey(value: unknown): PeriodKey | null {
 }
 export function periodKey(text: string): PeriodKey {
   const key = parsePeriodKey(text)
-  if (key === null) throw new Error(`„${text}“ ist kein Zeitraumschlüssel (JJJJ-MM).`)
+  if (key === null) throw notKey(text)
   return key
 }
 
-const keyOf = (index: number): PeriodKey => periodKey(monthText(index))
+const keyOf = (index: number): PeriodKey => periodKey(monthAt(index))
 
 // Der Zeitraum eines Kalenderjahres beginnt im Januar.
-export const calendarPeriod = (year: number): PeriodKey => keyOf(indexOf(year, 1))
+export const calendarPeriod = (year: number): PeriodKey => keyOf(januaryOf(year))
 // Das Kalenderjahr, in dem ein Zeitraum beginnt.
 export const startYearOf = (key: PeriodKey): number => Number(key.slice(0, 4))
 
@@ -114,7 +133,7 @@ function periodAt(r: Rhythm, start: number): BillingPeriod {
 
 export function periodContaining(rules: PeriodRules, date: string): BillingPeriod {
   const r = rhythmOf(rules)
-  return periodAt(r, startOf(r, indexOfDate(date)))
+  return asked(date, (index) => periodAt(r, startOf(r, index)))
 }
 
 // `null`, wenn in diesem Monat kein Zeitraum beginnt.
@@ -168,16 +187,16 @@ export function servicePeriodQuestion(description: string, from: string, to: str
 
 export function previousPeriod(rules: PeriodRules, period: BillingPeriod): BillingPeriod {
   const r = rhythmOf(rules)
-  return periodAt(r, startOf(r, indexOfDate(period.key) - 1))
+  return asked(period.key, (index) => periodAt(r, startOf(r, index - 1)))
 }
 
 // #1050: der Zeitraum nach `period`, nach demselben Rhythmus (über einen Wechsel hinweg der Rumpf).
 export function nextPeriod(rules: PeriodRules, period: BillingPeriod): BillingPeriod {
   const r = rhythmOf(rules)
-  return periodAt(r, nextStart(r, indexOfDate(period.key)))
+  return asked(period.key, (index) => periodAt(r, nextStart(r, index)))
 }
 
-export const calendarYearPeriod = (year: number): BillingPeriod => periodAt(rhythmOf(CALENDAR_RULES), indexOf(year, 1))
+export const calendarYearPeriod = (year: number): BillingPeriod => periodAt(rhythmOf(CALENDAR_RULES), januaryOf(year))
 
 // „2025“ für ein Kalenderjahr, „2025/2026“ für zwölf Monate über den Jahreswechsel, sonst die
 // Grenzen des Rumpfs („01.01.–30.04.2025“, über den Jahreswechsel „01.11.2025–30.04.2026“).
@@ -196,7 +215,9 @@ export const settlementPeriod = (p: BillingPeriod): SettlementPeriod => ({ ...p,
 // herein, damit der Wert in `legalBasis.values` einfriert; ohne ihn gilt die Fassung am Beginn des
 // Zeitraums (`bgb.deadline-months`, #208).
 export function settlementDeadline(p: Pick<BillingPeriod, 'from' | 'to'>, months: number = valueAt(bgbDeadlineMonths, p.from)): string {
-  return lastOf(indexOfDate(p.to) + months)
+  // Ein Ende ohne lesbaren Monat hat keine Frist: Zurück kommt es selbst, wie es hereinkam.
+  const index = indexOfDate(p.to)
+  return Number.isNaN(index) ? p.to : lastOf(index + months)
 }
 
 // § 556 Abs. 3 Satz 5 BGB (#190): Einwendungen gegen die Abrechnung bis zum Ablauf des zwölften Monats nach Zugang.
@@ -211,13 +232,14 @@ export function objectionDeadline(sentAt: string): string {
 }
 
 export function periodDays(p: Pick<BillingPeriod, 'from' | 'to'>): number {
-  return dayNumber(p.to) - dayNumber(p.from) + 1
+  // Keine Zahl (`NaN`) bei einem unlesbaren Tag, wie bisher; die Listen fragen auch mit gespeicherten Zeiträumen.
+  return looseDayNumber(p.to) - looseDayNumber(p.from) + 1
 }
 
 // Die Monate eines Zeitraums als 'JJJJ-MM', aufsteigend.
 export function periodMonths(p: Pick<BillingPeriod, 'from' | 'to'>): string[] {
   const months: string[] = []
-  for (let i = indexOfDate(p.from); i <= indexOfDate(p.to); i++) months.push(monthText(i))
+  for (let i = indexOfDate(p.from); i <= indexOfDate(p.to); i++) months.push(monthAt(i))
   return months
 }
 

@@ -234,3 +234,35 @@ test('Zeiträume zu einem unlesbaren Tag: die Listen sind leer, der einzelne Zei
   assert.equal(periodsBetween(rules, '2025-02-30', '2025-02-30').length, 1)
   assert.deepEqual(periodMonths({ from: '2025-02-30', to: '2025-03-01' }), ['2025-02', '2025-03'])
 })
+
+// #1343, Nachtrag: Die Meldung nennt den Wert, wie er hereinkam. Nach der Umstellung auf shared/time stand dort „NaN“,
+// weil das Jahr vor der Meldung zur Monatsnummer wurde; vorher „20260-01“.
+test('Kein Zeitraumschlüssel: die Meldung nennt den Wert, wie er hereinkam, nie NaN', () => {
+  const said = (run: () => unknown): string => { try { run(); return 'kein Fehler' } catch (e) { return e instanceof Error ? e.message : String(e) } }
+  const key = (text: string): string => `„${text}“ ist kein Zeitraumschlüssel (JJJJ-MM).`
+  // Das Jahr: wie bisher, wo es bisher eine Meldung gab.
+  for (const [year, text] of [[20260, '20260-01'], [10000, '10000-01'], [-1, '00-1-01'], [1e21, '1e+21-01'], [2025.5, '2025.5-01'], [undefined, 'undefined-01'], [NaN, '0NaN-01'], [Infinity, 'Infinity-01'], ['abc', '0abc-01']] as const) {
+    assert.equal(said(() => calendarPeriod(year as number)), key(text), String(year))
+    assert.equal(said(() => calendarYearPeriod(year as number)), key(text), String(year))
+  }
+  // Ein Jahr als Text aus Ziffern zählt wie bisher als Zahl.
+  assert.equal(calendarPeriod('2025' as unknown as number), '2025-01')
+  assert.equal(calendarYearPeriod(0).from, '0000-01-01')
+  // Der Tag oder Schlüssel: der Text, wie er hereinkam.
+  const rules: PeriodRules = { startMonth: 1, changes: [] }
+  const may: PeriodRules = { startMonth: 5, changes: [] }
+  for (const bad of ['', 'Sommer', '2025-1-5', '2025-13-01', '20260-01-01']) {
+    assert.equal(said(() => periodContaining(rules, bad)), key(bad), bad)
+    assert.equal(said(() => previousPeriod(rules, { key: bad, from: '2025-01-01', to: '2025-12-31' } as BillingPeriod)), key(bad), bad)
+    assert.equal(said(() => nextPeriod(rules, { key: bad, from: '2025-01-01', to: '2025-12-31' } as BillingPeriod)), key(bad), bad)
+  }
+  // Vor dem Jahr 0000 gibt es keinen Zeitraum: derselbe Satz mit dem Wert, nicht die Meldung der Zeitlogik.
+  assert.equal(said(() => periodContaining(may, '0000-01-01')), key('0000-01-01'))
+  assert.equal(said(() => previousPeriod(rules, calendarYearPeriod(0))), key('0000-01'))
+  // Kein Fehler, aber auch kein „NaN“ im Ergebnis: Tage eines unlesbaren Zeitraums wie bisher keine Zahl.
+  assert.equal(periodDays({ from: '2025-01-01', to: 'Sommer' }), NaN)
+  assert.equal(periodDays({ from: '2025-01-01', to: '2025-12-31' }), 365)
+  for (const run of [() => calendarPeriod(NaN), () => periodContaining(rules, undefined as unknown as string), () => settlementDeadline({ from: '2025-01-01', to: 'Sommer' } as BillingPeriod)]) {
+    assert.doesNotMatch(said(run), /NaN“|„NaN/, said(run))
+  }
+})
