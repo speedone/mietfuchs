@@ -85,7 +85,19 @@ export function loadKernelBundle(name: BundleName): Promise<LoadedBundle> {
     }
     const file = path.join(dir, `${name}.mjs`)
     fs.writeFileSync(file, text)
-    const modules = await import(pathToFileURL(file).href) as Record<string, unknown>
+    // Ein Stand rechnet, wie er beim Vermieter rechnete: ohne die Selbstprüfungen, die der Kern nur unter `node --test`
+    // einschaltet (noticeParts.ts wirft dann bei einem falsch gegliederten Hinweis, statt ihn auszugeben; in 0.29.0 trifft
+    // das einen Hinweis, den erst ein später mitgeschriebener Aufruf auslöst). Der Kern liest das Kennzeichen einmal beim
+    // Laden; hier steht es nur für diesen Augenblick aus. Bis zum Ende des Imports läuft nichts anderes dazwischen, das
+    // es läse: Der Kern von heute ist als statischer Import längst geladen.
+    const testContext = process.env.NODE_TEST_CONTEXT
+    delete process.env.NODE_TEST_CONTEXT
+    let modules: Record<string, unknown>
+    try {
+      modules = await import(pathToFileURL(file).href) as Record<string, unknown>
+    } finally {
+      if (testContext !== undefined) process.env.NODE_TEST_CONTEXT = testContext
+    }
     return { entry, text, sha256, modules }
   })()
   loaded.set(name, loading)

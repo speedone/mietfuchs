@@ -59,6 +59,13 @@ export const KERNEL_MODULES = /** @type {const} */ ({
   settlementExport: 'server/src/settlementExport.ts',
   frozenStand: 'server/src/frozenStand.ts',
   supplement: 'server/src/supplement.ts',
+  // Rechenmodule, die die Abrechnung intern ruft und die Tests auch einzeln prüfen: Ein mitgeschriebener Aufruf an
+  // eines davon (server/test/fixtures/kern/aufrufe.jsonl.gz, Feld `module`) läuft so auf jedem Stand.
+  dhw: 'server/src/dhw.ts',
+  fuel: 'server/src/fuel.ts',
+  co2Refund: 'server/src/co2Refund.ts',
+  halfSplit: 'server/src/halfSplit.ts',
+  outflow: 'server/src/outflow.ts',
   dryRun: 'server/src/db/dryRun.ts',
 })
 

@@ -12,14 +12,13 @@ import {
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
 import { baseCompareStock, EMPTY_STOCK, type CompareStock } from '../testing/kernelStocks.ts'
-import { compareVatStock, COVERED_IN_CI, KERNEL_NAMES, KERNELS } from '../testing/kernelRun.ts'
+import { compareVatStock, KERNEL_NAMES, KERNELS, readCovered } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 
 type Loose = Record<string, unknown>
 const isRecord = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v)
 const records = (v: unknown): Loose[] => (Array.isArray(v) ? v.filter(isRecord) : [])
-const PARTS = [1, 2, 3, 4, 5, 6, 7, 8]
 const allowed = (id: string) => ALLOWED_DIFFERENCES.find((a) => a.id === id) ?? assert.fail(`kein Eintrag ${id}`)
 
 test('Der Vergleich liest die Module, die die Stände tragen', () => {
@@ -82,7 +81,11 @@ test('Die Liste gewollter Abweichungen ist für kernBasis leer', () => {
 })
 
 test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an dem er greift; ohne ihn wäre die Abweichung unerklärt', () => {
-  for (const part of PARTS) assert.deepEqual(Object.keys(COVERED_IN_CI[part] ?? {}).sort(), ALLOWED_DIFFERENCES.map((a) => a.id).sort(), `COVERED_IN_CI nennt in Teil ${part} jeden Eintrag`)
+  // Die festgeschriebenen Zahlen (gedeckt.json) nennen nur Einträge, die es gibt.
+  const pinned = readCovered()
+  const total = new Map<string, number>()
+  for (const parts of Object.values(pinned)) for (const counts of Object.values(parts)) for (const [id, n] of Object.entries(counts)) total.set(id, (total.get(id) ?? 0) + n)
+  assert.deepEqual([...total.keys()].filter((id) => !ALLOWED_DIFFERENCES.some((a) => a.id === id)), [], 'gedeckt.json nennt einen Eintrag, den es nicht mehr gibt')
   assert.equal(new Set(ALLOWED_DIFFERENCES.map((a) => a.id)).size, ALLOWED_DIFFERENCES.length, 'jede Kennung einmal')
   for (const a of ALLOWED_DIFFERENCES) {
     assert.ok(Number.isInteger(a.issue) && a.issue > 0, `${a.id}: Issue`)
@@ -90,7 +93,9 @@ test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an d
     assert.ok(a.kinds.length > 0 && a.path.source.startsWith('^') && a.path.source.endsWith('$'), `${a.id}: Der Pfad ist an beiden Enden verankert`)
     assert.ok(a.path.source.startsWith(`^${a.kinds.length === 1 ? a.kinds[0] : '('}`), `${a.id}: Der Pfad beginnt mit der Art der Ausgabe`)
     // Über alle Teile der CI deckt jeder Eintrag etwas; sonst sähe niemand, wenn seine Bedingung nie mehr zutrifft.
-    assert.ok(PARTS.some((part) => (COVERED_IN_CI[part]?.[a.id] ?? 0) > 0), `${a.id}: deckt in keinem Teil der CI etwas`)
+    assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
+    // Ein Eintrag, der nur an mitgeschriebenen Aufrufen greift, hat keinen erzeugten Bestand (kernel-compare-aufrufe.test.ts).
+    if (a.exampleCall !== undefined) continue
     const c = compareStock(KERNELS[a.kernel], a.kernel, a.example(), a.exampleOptions?.() ?? {})
     assert.ok((c.used.get(a.id) ?? 0) > 0, `${a.id}: Der Eintrag deckt an seinem Bestand nichts mehr. Ist die Abweichung weg, gehört er gestrichen.`)
     assert.deepEqual(c.unexplained.slice(0, 5), [], `${a.id}: An seinem Bestand bleibt etwas unerklärt`)
@@ -355,11 +360,15 @@ test('Rohwerte zählen bitgleich: Eine Abweichung in der letzten Stelle, ein and
   assert.deepEqual(differencesOf({ warnings: ['Ein alter Hinweis.'], cents: 1, name: 'Ein Satz von früher' }, { warnings: ['Ein neuer Hinweis.'], cents: 2, name: 'Ein Satz von heute' }, { numbersOnly: true }).map((d) => d.path), ['.cents'])
   assert.deepEqual(differencesOf({ lines: [{ recipient: 't1', exact: 1.5, cents: 2 }] }, { lines: [{ recipient: 't1', exact: 1.5000000000000002, cents: 2 }] }, { numbersOnly: true }).map((d) => d.path), ['.lines[0].exact'])
   assert.deepEqual(differencesOf({ legalBasis: { rate: 30, text: 'höchstens 30 Tage' }, info: { cents: 1 } }, { legalBasis: { rate: 40, text: 'höchstens 40 Tage' }, info: { cents: 2 } }, { numbersOnly: true }).map((d) => d.path), ['.info.cents', '.legalBasis.rate'])
-  assert.deepEqual(differencesOf({ notices: [{ code: 'a', text: 'Ein alter Satz.', cents: 5 }] }, { notices: [{ code: 'a', text: 'Ein neuer Satz.', cents: 6 }] }, { numbersOnly: true }).map((d) => d.path), ['.notices[0].cents'])
+  assert.deepEqual(differencesOf({ notices: [{ code: 'a', text: 'Ein alter Satz.', cents: 5 }] }, { notices: [{ code: 'a', text: 'Ein neuer Satz.', cents: 6 }] }, { numbersOnly: true }).map((d) => d.path), ['.notices{a}.cents'])
   // Eine Kennung ist kein Satz, auch unter einem Feld, das sonst Sätze trägt (Durchsicht: Der Grund einer Vermieterzeile,
   // Leerstand gegen Eigenanteil getauscht bei gleichen Cent, blieb gegen kern029 still; für die Steuer ist er erheblich).
   assert.deepEqual(differencesOf({ landlordParts: [{ reason: 'vacancy', cents: 5 }] }, { landlordParts: [{ reason: 'selfUse', cents: 5 }] }, { numbersOnly: true }).map((d) => d.path), ['.landlordParts[0].reason'])
-  assert.deepEqual(differencesOf({ notices: [{ code: 'a.b', text: 'Ein Satz.' }] }, { notices: [{ code: 'a.c', text: 'Ein anderer Satz.' }] }, { numbersOnly: true }).map((d) => d.path), ['.notices[0].code'])
+  assert.deepEqual(differencesOf({ notices: [{ code: 'a.b', text: 'Ein Satz.' }] }, { notices: [{ code: 'a.c', text: 'Ein anderer Satz.' }] }, { numbersOnly: true }).map((d) => d.path), ['.notices{+a.c}', '.notices{-a.b}'])
+  // Hinweise und Rechtswerte zählen nach ihrer Kennung, nicht nach ihrer Stelle: Ein neuer Hinweis vor den übrigen ist
+  // eine Abweichung, nicht so viele, wie Hinweise folgen.
+  assert.deepEqual(differencesOf({ notices: [{ code: 'b', cents: 1 }, { code: 'c', cents: 2 }] }, { notices: [{ code: 'a', cents: 9 }, { code: 'b', cents: 1 }, { code: 'c', cents: 3 }] }, { numbersOnly: true }).map((d) => d.path), ['.notices{+a}', '.notices{c}.cents'])
+  assert.deepEqual(differencesOf({ notices: [{ code: 'b' }, { code: 'c' }] }, { notices: [{ code: 'a' }, { code: 'b' }, { code: 'c' }] }).map((d) => d.path), ['.notices.length', '.notices[0].code', '.notices[1].code'])
   assert.deepEqual(differencesOf({ info: { missing: ['1b', '4'] } }, { info: { missing: ['1b'] } }, { numbersOnly: true }).map((d) => d.path), ['.info.missing.length'])
   assert.deepEqual(differencesOf({ reason: 'vacancy' }, { reason: 'Ein Satz als Grund' }, { numbersOnly: true }).map((d) => d.path), ['.reason'])
   assert.deepEqual(differencesOf({ reason: 'Wegen des Auszugs' }, { reason: 'Wegen des Auszugs im Mai' }, { numbersOnly: true }), [])

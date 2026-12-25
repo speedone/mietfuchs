@@ -7,8 +7,8 @@
       "server/src": "53d8599999b9171a6f63f7993bedf49949881dd8",
       "shared": "f40a62638b1506e002b202bb8d4ec87d57ada019"
     },
-    "sha256": "7860e9ede435245e3e361b9221aa3fa1d173a11b16f88c64a63732e9acf99b55",
-    "bytes": 1551672,
+    "sha256": "6a1b11d8c0c6c24f4af60df882982891c36c423379652fbdbe3d75f90fe87709",
+    "bytes": 1554168,
     "esbuild": "0.25.12",
     "modules": [
       "calc",
@@ -21,6 +21,11 @@
       "invoice",
       "settlementExport",
       "frozenStand",
+      "dhw",
+      "fuel",
+      "co2Refund",
+      "halfSplit",
+      "outflow",
       "dryRun"
     ],
     "stubbed": {
@@ -74,13 +79,13 @@
   "kernBasis": {
     "file": "server/testing/kernBasis.mjs.gz",
     "rev": "HEAD",
-    "commit": "aa55e202c862b2cb991112dd7c3a63cab6c9f6fb",
+    "commit": "eb305442b93c2ad0438f0f3790dfe7c3ac701f64",
     "trees": {
       "server/src": "e279c394318bfbb8dfa5d4766a810def49ffecd9",
       "shared": "a9ea1df585f4169c75cbac2ecaf4fa2baa5c614e"
     },
-    "sha256": "6de21f9be9be0b7b1d68e1dfb6e19c4fc4d9a34d781f6c74a6a00f5b214e9a92",
-    "bytes": 1637486,
+    "sha256": "820c1057d4df59971482ef6376c57d6051ea99a92cca3e7ceb96cc0a9a244cec",
+    "bytes": 1640034,
     "esbuild": "0.25.12",
     "modules": [
       "calc",
@@ -94,6 +99,11 @@
       "settlementExport",
       "frozenStand",
       "supplement",
+      "dhw",
+      "fuel",
+      "co2Refund",
+      "halfSplit",
+      "outflow",
       "dryRun"
     ],
     "stubbed": {

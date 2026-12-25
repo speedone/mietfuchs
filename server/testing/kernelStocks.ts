@@ -145,9 +145,13 @@ export function vatCompareStock(year = 2025): CompareStock {
 // Ein Bestand mit dem Ausschnitt, der an ihm gerechnet wird: ein Zeitraum, ein Jahr oder ein Jahr im Umlauf.
 export type CompareCase = { label: string; stock: CompareStock; options: { asOf: string; rotate?: number; period?: BillingPeriod; year?: number; distributionOnly?: boolean } }
 
-// Wie viele Erzeuger aus `BRANCH_STOCKS` je Startwert laufen. Die Liste wächst; jeder Startwert nimmt die nächsten im
-// Umlauf, damit ein Teil der CI mit jeder Länge der Liste gleich lange läuft und jeder Erzeuger drankommt.
-const BRANCHES_PER_SEED = 1
+// Bei welchen Startwerten ein Erzeuger aus `BRANCH_STOCKS` läuft: bei jedem achten, und bei welchen, hängt allein an
+// seinem Namen. Ein neuer Eintrag in `BRANCH_STOCKS` läuft so ohne Änderung mit und verschiebt weder die Startwerte der
+// übrigen Erzeuger noch ihre festgeschriebenen Zahlen (server/test/fixtures/kern/gedeckt.json). Die acht Dateien der CI
+// nehmen jeden achten Startwert; der Umlauf geht über je acht Startwerte hinweg, damit jede Datei jeden Erzeuger sieht.
+const BRANCH_EVERY = 8
+const slotOf = (name: string): number => [...name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 9973, 7) % BRANCH_EVERY
+export const runsBranch = (name: string, seed: number): boolean => (Math.floor(seed / 8) + (seed % 8)) % BRANCH_EVERY === slotOf(name)
 
 // Der Bestand der Gegenprobe der Verteilung bzw. die Wohnung mit Zimmern zu einem Startwert, mit ihrem Zeitraum.
 export function distributionCase(seed: number, kind: 'Verteilung' | 'Zimmer' = 'Verteilung'): CompareCase {
@@ -167,7 +171,7 @@ export function branchCase(name: string, seed: number): CompareCase {
 //   - der Bestand der Gegenprobe der Verteilung (jeder zweite Startwert) und die Wohnung mit Zimmern (#1338, #1340), je ihr eigener Zeitraum
 //     zwischen 2016 und 2031 mit eigenem Rhythmus, gerechnet zum Tag gut ein Jahr nach seinem Ende; dort nur, was an der
 //     Verteilung hängt (`distributionOnly`), denn sie tragen keine Zahlungen;
-//   - reihum ein Erzeuger aus `BRANCH_STOCKS` (eigene Heizkostenabrechnung, § 5a, Gewerbe, Umsatzsteuer und was dort noch
+//   - jeder Erzeuger aus `BRANCH_STOCKS` bei jedem achten Startwert (`runsBranch`) (eigene Heizkostenabrechnung, § 5a, Gewerbe, Umsatzsteuer und was dort noch
 //     dazukommt): Ein neuer Eintrag läuft ohne Änderung hier mit.
 export function compareCases(seed: number): CompareCase[] {
   const cases: CompareCase[] = [{ label: 'Zufallsbestand', stock: randomCompareStock(seed), options: { asOf: COMPARE_TODAY, rotate: seed } }]
@@ -175,11 +179,6 @@ export function compareCases(seed: number): CompareCase[] {
   // so, dass jede der acht Dateien der CI ihn bei der Hälfte ihrer Startwerte bekommt.
   if ((Math.floor(seed / 8) + seed) % 2 === 1) cases.push(distributionCase(seed))
   cases.push(distributionCase(seed, 'Zimmer'))
-  const names = Object.keys(BRANCH_STOCKS).sort()
-  // Reihum über je acht Startwerte hinweg: Die acht Dateien der CI nehmen jeden achten Startwert, und jede soll jeden
-  // Erzeuger sehen, wie lang die Liste auch ist.
-  const turn = Math.floor(seed / 8) + (seed % 8)
-  const picked = new Set(Array.from({ length: Math.min(BRANCHES_PER_SEED, names.length) }, (_, i) => names[(turn + i * Math.ceil(names.length / BRANCHES_PER_SEED)) % names.length] ?? ''))
-  for (const name of picked) cases.push(branchCase(name, seed))
+  for (const name of Object.keys(BRANCH_STOCKS).sort()) if (runsBranch(name, seed)) cases.push(branchCase(name, seed))
   return cases
 }

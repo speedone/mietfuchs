@@ -209,6 +209,28 @@ type Verified = {
   tenantShift: number
 }
 const noise = (amountCents: number): number => 1e-6 * Math.max(1, Math.abs(amountCents) / 100)
+
+// Was an einer Position gilt, die der unabhängige Rechner nicht rechnet: Gegenüber 0.29.0 ist nur zwischen den Gründen
+// „außerhalb der Abrechnung“, „Leerstand“ und „Rest des Hauptzählers“ etwas gewandert, jeder andere Grund des Vermieters
+// und die Summe aller genauen Anteile sind dieselben, und die Mieter tragen entweder genau dasselbe (dann wechselt beim
+// Vermieter nur der Grund) oder alle um denselben Faktor mehr (der Rest verteilt sich nur noch auf die abgerechnete
+// Zeit, #1367, #1371). Wie groß der Faktor richtig ist, rechnet hier nichts nach.
+function sameOrScaled(before: Trace | undefined, now: Trace, tenantIds: ReadonlySet<string>): boolean {
+  if (before === undefined) return false
+  const moving = ['outsideUnit', 'vacancy', 'mainMeterRest']
+  const exact = (t: Trace, recipient: string): number => t.lines.filter((l) => l.recipient === recipient).reduce((a, l) => a + l.exact, 0)
+  const recipients = [...new Set([...before.lines, ...now.lines].map((l) => l.recipient))]
+  const slack = noise(now.amountCents)
+  const total = (t: Trace): number => t.lines.reduce((a, l) => a + l.exact, 0)
+  if (Math.abs(total(before) - total(now)) > slack) return false
+  if (recipients.some((r) => !tenantIds.has(r) && !moving.includes(r) && Math.abs(exact(before, r) - exact(now, r)) > slack)) return false
+  const tenants = recipients.filter((r) => tenantIds.has(r))
+  if (tenants.every((r) => Math.abs(exact(before, r) - exact(now, r)) <= slack)) return true
+  const factors = tenants.filter((r) => Math.abs(exact(before, r)) > slack).map((r) => exact(now, r) / exact(before, r))
+  const first = factors[0]
+  return first !== undefined && first > 1 && factors.length === tenants.length && factors.every((f) => Math.abs(f - first) <= 1e-9)
+    && Math.abs(exact(now, 'outsideUnit') - exact(before, 'outsideUnit')) <= slack
+}
 const verifiedCache = new WeakMap<object, Map<string, Verified | null>>()
 
 // `at` ist `abrechnung|rohwerte|export/<Objekt>/<Zeitraum>` oder `…/<Objekt>/anlage:<Anlage>/<Heizperiode>`.
@@ -224,7 +246,8 @@ function verifiedAt(stock: CompareStock, c: DifferenceContext): Verified | null 
     const periodKeyText = parts[parts.length - 1] ?? ''
     const property = (stock.properties ?? []).find((p) => p.id === propertyId)
     let snapshot: Snapshot | null = null
-    if (plantId === null) {
+    if (c.snapshot !== undefined) snapshot = c.snapshot
+    else if (plantId === null) {
       const parsed = parsePeriodKey(periodKeyText)
       const period = parsed === null ? null : periodOfKey(rulesOf(property), parsed)
       snapshot = period ? snapshotFor(stock, propertyId, period) : null
@@ -248,9 +271,15 @@ function verifiedAt(stock: CompareStock, c: DifferenceContext): Verified | null 
       const item = snapshot.costItems.find((x) => x.id === trace.costItemId)
       if (!item) return null
       changed.set(item.id, { item, old: before, now: trace })
-      if (!supports(snapshot, item) || trace.lines.reduce((a, l) => a + l.cents, 0) !== item.amountCents) { right = false; continue }
-      const own = dayByDay(snapshot, item)
-      if (own.kind !== 'shares') { right = false; continue }
+      if (trace.lines.reduce((a, l) => a + l.cents, 0) !== item.amountCents) { right = false; continue }
+      const own = supports(snapshot, item) ? dayByDay(snapshot, item) : null
+      if (own === null || own.kind !== 'shares') {
+        // Hier rechnet der Rechner nicht (Rest des Hauptzählers hinter Unterzählern oder nach einem eigenen Schlüssel,
+        // Position ohne Verteilbasis). Dann bindet, was sich ohne ihn sagen lässt (`sameOrScaled`).
+        if (!sameOrScaled(before, trace, tenantIds)) right = false
+        tenantShift = Math.max(tenantShift, ...[...tenantIds].map((id) => Math.abs((trace.lines.find((l) => l.recipient === id)?.cents ?? 0) - (before?.lines.find((l) => l.recipient === id)?.cents ?? 0))))
+        continue
+      }
       for (const id of tenantIds) {
         const line = trace.lines.find((l) => l.recipient === id)
         const expected = own.exact.get(id) ?? 0
@@ -284,6 +313,8 @@ function verifiedAt(stock: CompareStock, c: DifferenceContext): Verified | null 
 // Die Position, zu der eine Abweichung gehört, wenn sie in einer Zeile einer Position steht (Zeile eines Mieters, des
 // Vermieters oder der Rohwerte, auch im Export); `null` für eine Summe über Positionen.
 function itemOfDifference(c: DifferenceContext): string | null {
+  const notice = /^\.notices\{\+item\.no-basis@costItem:([^}]+)\}$/.exec(c.inner)
+  if (notice) return notice[1] ?? ''
   const m = /^((?:\.json)?\.(?:statements\[\d+\]|landlord)\.rows\[\d+\]|\[\d+\])/.exec(c.inner)
   if (!m) return null
   const row = at(c.now, m[1] ?? '') ?? at(c.old, m[1] ?? '')
@@ -342,7 +373,7 @@ function distributionChange(issue: number, stock: CompareStock, c: DifferenceCon
       return reasons.every((reason) => (parts.get(reason) ?? 0) === (lines.get(reason) ?? 0)) && both(parts) === both(lines)
     })
 }
-const DISTRIBUTION_PATH = (extra: string): RegExp => new RegExp(`^(abrechnung|export|rohwerte)/[^/]+/(anlage:[^/]+/)?[^/.]+(\\.json)?(\\[\\d+\\]\\.lines(\\.length|\\[\\d+\\]\\.(exact|cents|laborExact|laborCents|recipient|landlord))|\\.(statements\\[\\d+\\]|landlord)\\.rows\\[\\d+\\]\\..+|\\.statements\\[\\d+\\]\\.(totalShareCents|total35aCents|balanceCents|suggestedMonthlyCents|charge\\..+${extra})|\\.landlord\\.(totalCents|parts\\[\\d+\\]\\..+)|\\.(selfUsedShareCents|vacancyShareCents))$`)
+const DISTRIBUTION_PATH = (extra: string): RegExp => new RegExp(`^(abrechnung|export|rohwerte)/[^/]+/(anlage:[^/]+/)?[^/.]+(\\.json)?(\\[\\d+\\]\\.lines(\\.length|\\[\\d+\\]\\.(exact|cents|laborExact|laborCents|recipient|landlord))|\\.(statements\\[\\d+\\]|landlord)\\.rows\\[\\d+\\]\\..+|\\.statements\\[\\d+\\]\\.(totalShareCents|total35aCents|balanceCents|suggestedMonthlyCents|charge\\..+${extra})|\\.landlord\\.(totalCents|parts\\[\\d+\\]\\..+)|\\.(selfUsedShareCents|vacancyShareCents)|\\.notices\\{\\+item\\.no-basis@costItem:[^}]+\\})$`)
 
 // Die Personentage eines Mietverhältnisses im Zeitraum, Tag für Tag gezählt.
 function personDaysOf(snapshot: Snapshot, tenancyId: unknown): number | null {
@@ -350,6 +381,11 @@ function personDaysOf(snapshot: Snapshot, tenancyId: unknown): number | null {
   if (!t) return null
   return sum(eachDay(snapshot.period.from, snapshot.period.to).filter((day) => day >= t.start && (t.end === null || day <= t.end)).map((day) => personsOn(t, day)))
 }
+
+// Die Einträge zu Hinweisen greifen an mitgeschriebenen Aufrufen der Tests (server/test/fixtures/kern/aufrufe.jsonl.gz),
+// nicht an einem erzeugten Bestand; `exampleCall` sagt es, und kernel-compare-aufrufe.test.ts verlangt, dass jeder dort
+// etwas deckt.
+const EMPTY_NOTICE_STOCK: CompareStock = { units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [] }
 
 export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
   {
@@ -548,11 +584,20 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     issue: 1286,
     kernel: 'kern029',
     kinds: ['abrechnung', 'export'],
-    path: /^(abrechnung|export)\/[^/]+\/(anlage:[^/]+\/)?[^/.]+(\.json)?\.heating\[\d+\]\.info\.users(\.length|\[\d+\]\..+)$/,
+    path: /^(abrechnung|export)\/[^/]+\/(anlage:[^/]+\/)?[^/.]+(\.json)?\.heating\[\d+\]\.info\.(users(\.length|\[\d+\]\..+)|(uncertain|missing)(\.length|\[\d+\]))$/,
     // Die Angaben nach § 6a HeizkostenV nennen nur noch Mieter, denen Heizkosten abgerechnet werden. Die Liste von heute
     // ist die von 0.29.0 ohne einzelne Nutzer, jeder verbliebene Eintrag unverändert und in derselben Reihenfolge; und
     // jeder weggefallene Nutzer hat in der Abrechnung von 0.29.0 keine Zeile mit einem Betrag der Heizkosten.
     when: (_d, _stock, c) => {
+      // Die Listen der unsicheren und fehlenden Angaben nennen nur noch, was einem Abgerechneten fehlt: Die von heute
+      // ist die von 0.29.0 ohne einzelne Einträge, in derselben Reihenfolge.
+      const list = /^(.*\.info\.(?:uncertain|missing))(\.length|\[\d+\])$/.exec(c.inner)
+      if (list) {
+        const [before, after] = [at(c.old, list[1] ?? ''), at(c.now, list[1] ?? '')]
+        if (!Array.isArray(before) || !Array.isArray(after) || after.length >= before.length) return false
+        let from = 0
+        return after.every((x) => { const found = before.indexOf(x, from); from = found + 1; return found >= 0 })
+      }
       const usersPath = c.inner.slice(0, c.inner.indexOf('.users') + '.users'.length)
       const [before, after] = [records(at(c.old, usersPath)), records(at(c.now, usersPath))]
       const kept = new Set(after.map((u) => u.tenancyId))
@@ -582,5 +627,73 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     sentence: 'Verbrauch: Bei einem Stromzähler mit zwei Tarifen nennt die Übersicht jetzt HT und NT einzeln. Verteilt wird wie bisher die Summe (#1023).',
     example: () => distributionCase(1).stock,
     exampleOptions: () => distributionCase(1).options,
+  },
+  // ---------- Was 0.29.0 nicht kennt: Hinweise, die es dort nicht gab ----------
+  // Je Issue ein Eintrag, und nur für genau die Codes: ein Hinweis, den nur der Kern von heute nennt. Ein Hinweis, der
+  // wegfällt, oder ein anderer neuer Code ist eine Abweichung.
+  {
+    id: 'hinweis-heizposition-ohne-anlage',
+    issue: 1315,
+    kernel: 'kern029',
+    kinds: ['abrechnung'],
+    path: /^abrechnung\/[^/]+\/(anlage:[^/]+\/)?[^/.]+\.notices\{\+heating\.item-without-plant@costItem:[^}]+\}$/,
+    // Nur an einer Heizposition ohne Heizanlage, in einem Objekt mit mehr als einer Anlage.
+    when: (d, stock, c) => {
+      const item = (c.snapshot?.costItems ?? stock.costItems).find((x) => c.inner.endsWith(`@costItem:${x.id}}`))
+      const plants = c.snapshot?.heatingPlants ?? stock.heatingPlants ?? []
+      return wasMissing(d) && item !== undefined && !item.heatingPlantId && plants.length > 1
+    },
+    sentence: 'Abrechnung: Heizen in einem Objekt mehrere Heizanlagen, warnt die Abrechnung jetzt bei jeder Heizposition ohne Heizanlage. An der Verteilung ändert sich nichts (#1315).',
+    example: () => EMPTY_NOTICE_STOCK,
+    exampleCall: 'computeSettlement mit Heizposition ohne Anlage',
+  },
+  {
+    id: 'hinweis-monatliche-information',
+    issue: 1291,
+    kernel: 'kern029',
+    kinds: ['abrechnung'],
+    path: /^abrechnung\/[^/]+\/(anlage:[^/]+\/)?[^/.]+\.(notices\{\+heating\.monthly-info@[^}]+\}|legalBasis\.values\{\+hkv\.(monthly-info|cut\.information|dhw\.volume-formula)\})$/,
+    // Der Hinweis auf die monatliche Verbrauchsinformation und die Rechtswerte, die er nennt; die Rechtswerte nur in einer
+    // Abrechnung, in der auch der Hinweis neu ist.
+    when: (d, _stock, c) => wasMissing(d) && records(at(c.now, '.notices')).some((n) => n.code === 'heating.monthly-info') && !records(at(c.old, '.notices')).some((n) => n.code === 'heating.monthly-info'),
+    sentence: 'Heizkosten bei Pauschale und Warmmiete: Sind Zähler oder Heizkostenverteiler fernablesbar und bekommt niemand im Haus die Heizkosten abgerechnet, steht jetzt der Hinweis auf die monatliche Verbrauchsinformation da. Kein Betrag ändert sich (#1291).',
+    example: () => EMPTY_NOTICE_STOCK,
+    exampleCall: 'computeSettlement mit fernablesbaren Geräten und Pauschale',
+  },
+  {
+    id: 'mietverhaeltnis-ohne-abrechnung',
+    issue: 1287,
+    kernel: 'kern029',
+    kinds: ['abrechnung'],
+    path: /^abrechnung\/[^/]+\/(anlage:[^/]+\/)?[^/.]+\.(notices\{\+usage\.tenancy-(self-use|outside|conflict)@[^}]+\}|notSettled(\.length|\[\d+\]\..+))$/,
+    // Ein Mietverhältnis in einer Wohnung, die als selbstgenutzt oder nicht beteiligt geführt wird, bekam in 0.29.0 ohne
+    // ein Wort keine Abrechnung. Jetzt steht es unter den nicht Abgerechneten und im Hinweis. Kein Betrag ändert sich:
+    // Wer heute neu unter „nicht abgerechnet“ steht, hat auf keiner Seite eine Abrechnung.
+    when: (d, _stock, c) => {
+      const settled = (side: unknown): Set<unknown> => new Set(records(at(side, '.statements')).map((st) => st.tenancyId))
+      const [was, is] = [records(at(c.old, '.notSettled')), records(at(c.now, '.notSettled'))]
+      const fresh = is.filter((x) => !was.some((y) => y.tenancyId === x.tenancyId))
+      if (was.some((x) => !is.some((y) => y.tenancyId === x.tenancyId)) || fresh.some((x) => settled(c.old).has(x.tenancyId) || settled(c.now).has(x.tenancyId))) return false
+      return c.inner.includes('.notices{') ? wasMissing(d) : fresh.length > 0 && fresh.every((x) => isRecord(x.usageConflict))
+    },
+    sentence: 'Abrechnung: Zieht jemand in eine Wohnung ein, die als selbstgenutzt oder nicht beteiligt geführt wird, sagt die Abrechnung jetzt, dass für das Mietverhältnis keine Abrechnung entsteht und wie Sie die Nutzung umstellen. Bisher fehlte der Mieter ohne ein Wort; kein Betrag ändert sich (#1287).',
+    example: () => EMPTY_NOTICE_STOCK,
+    exampleCall: 'computeSettlement mit Mieter in selbstgenutzter Wohnung',
+  },
+  {
+    id: 'hinweis-datum-im-bestand',
+    issue: 1363,
+    kernel: 'kern029',
+    kinds: ['abrechnung'],
+    path: /^abrechnung\/[^/]+\/(anlage:[^/]+\/)?[^/.]+\.notices\{\+stock\.day-(dropped|read)@[^}]+\}$/,
+    // Nur wo der Schnappschuss selbst sagt, dass beim Lesen ein Datum aufgefallen ist (`dayNotes`, seit #1363; 0.29.0
+    // liest das Feld nicht).
+    when: (d, stock, c) => {
+      const notes: unknown = Reflect.get(c.snapshot ?? stock, 'dayNotes')
+      return wasMissing(d) && Array.isArray(notes) && notes.length > 0
+    },
+    sentence: 'Abrechnung: Steht im Bestand ein Datum, das es nicht gibt, sagt die Abrechnung das jetzt und nennt die Stelle (#1363).',
+    example: () => EMPTY_NOTICE_STOCK,
+    exampleCall: 'computeSettlement mit krummem Datum',
   },
 ]

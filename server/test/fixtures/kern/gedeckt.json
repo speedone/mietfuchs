@@ -1,0 +1,263 @@
+{
+ "Aufrufe": {
+  "alle": {
+   "anlage-v-besitzzeit": 3,
+   "guthaben-nach-auszug": 1,
+   "heizinfo-nur-abgerechnete": 55,
+   "hinweis-datum-im-bestand": 2,
+   "hinweis-heizposition-ohne-anlage": 1,
+   "hinweis-monatliche-information": 10,
+   "kaltmiete-fehlt": 13,
+   "leeres-zimmer-leerstand": 35,
+   "mietverhaeltnis-ohne-abrechnung": 29,
+   "rest-nach-den-zaehlern": 68,
+   "rueckstand-evtl-mehr": 6
+  }
+ },
+ "Etagenheizungen auf Vertrag des Vermieters": {
+  "1": {},
+  "2": {},
+  "3": {},
+  "4": {},
+  "5": {},
+  "6": {},
+  "7": {},
+  "8": {}
+ },
+ "Kauf und Verkauf": {
+  "1": {
+   "anlage-v-besitzzeit": 43,
+   "kaltmiete-fehlt": 16
+  },
+  "2": {
+   "anlage-v-besitzzeit": 11,
+   "kaltmiete-fehlt": 14
+  },
+  "3": {},
+  "4": {
+   "anlage-v-besitzzeit": 48
+  },
+  "5": {
+   "kaltmiete-fehlt": 2
+  },
+  "6": {
+   "anlage-v-besitzzeit": 21,
+   "kaltmiete-fehlt": 10
+  },
+  "7": {},
+  "8": {}
+ },
+ "Ratenvereinbarung über einen Mietrückstand": {
+  "1": {},
+  "2": {},
+  "3": {},
+  "4": {},
+  "5": {},
+  "6": {},
+  "7": {},
+  "8": {}
+ },
+ "Umsatzsteuer auf die Miete": {
+  "1": {},
+  "2": {},
+  "3": {},
+  "4": {},
+  "5": {},
+  "6": {},
+  "7": {},
+  "8": {}
+ },
+ "Verteilung": {
+  "1": {
+   "leerstand-statt-rest-des-hauptzaehlers": 12,
+   "personentage-vor-einzug": 1341,
+   "zwei-tarife-verbrauch": 17
+  },
+  "2": {
+   "leerstand-statt-rest-des-hauptzaehlers": 6,
+   "personentage-vor-einzug": 1620,
+   "zwei-tarife-verbrauch": 19
+  },
+  "3": {
+   "leerstand-statt-rest-des-hauptzaehlers": 4,
+   "personentage-vor-einzug": 1526,
+   "zwei-tarife-verbrauch": 17
+  },
+  "4": {
+   "leerstand-statt-rest-des-hauptzaehlers": 4,
+   "personentage-vor-einzug": 1604,
+   "zwei-tarife-verbrauch": 19
+  },
+  "5": {
+   "personentage-vor-einzug": 1361,
+   "zwei-tarife-verbrauch": 19
+  },
+  "6": {
+   "leerstand-statt-rest-des-hauptzaehlers": 16,
+   "personentage-vor-einzug": 731,
+   "zwei-tarife-verbrauch": 23
+  },
+  "7": {
+   "leerstand-statt-rest-des-hauptzaehlers": 4,
+   "personentage-vor-einzug": 835,
+   "zwei-tarife-verbrauch": 12
+  },
+  "8": {
+   "personentage-vor-einzug": 1196,
+   "rest-nach-den-zaehlern": 110,
+   "zwei-tarife-verbrauch": 17
+  }
+ },
+ "Vorauszahlungen im Saldo einer abgeschlossenen Abrechnung": {
+  "1": {
+   "rueckstand-evtl-mehr": 5
+  },
+  "2": {
+   "rueckstand-evtl-mehr": 4
+  },
+  "3": {
+   "rueckstand-evtl-mehr": 4
+  },
+  "4": {
+   "rueckstand-evtl-mehr": 5
+  },
+  "5": {
+   "rueckstand-evtl-mehr": 5
+  },
+  "6": {
+   "rueckstand-evtl-mehr": 5
+  },
+  "7": {
+   "rueckstand-evtl-mehr": 5
+  },
+  "8": {
+   "rueckstand-evtl-mehr": 5
+  }
+ },
+ "Vorwegabzug Gewerbe": {
+  "1": {},
+  "2": {},
+  "3": {},
+  "4": {},
+  "5": {},
+  "6": {},
+  "7": {},
+  "8": {}
+ },
+ "Zimmer": {
+  "1": {
+   "leeres-zimmer-leerstand": 117
+  },
+  "2": {
+   "leeres-zimmer-leerstand": 149
+  },
+  "3": {
+   "leeres-zimmer-leerstand": 133
+  },
+  "4": {
+   "leeres-zimmer-leerstand": 132
+  },
+  "5": {
+   "leeres-zimmer-leerstand": 135
+  },
+  "6": {
+   "leeres-zimmer-leerstand": 168
+  },
+  "7": {
+   "leeres-zimmer-leerstand": 134
+  },
+  "8": {
+   "leeres-zimmer-leerstand": 114
+  }
+ },
+ "Zufallsbestand": {
+  "1": {
+   "anlage-v-besitzzeit": 62,
+   "guthaben-nach-auszug": 3,
+   "kaltmiete-fehlt": 20,
+   "rueckstand-evtl-mehr": 8
+  },
+  "2": {
+   "abrechnung-bleibt-bezahlt": 7,
+   "guthaben-nach-auszug": 2,
+   "kaltmiete-fehlt": 24,
+   "rueckstand-evtl-mehr": 10
+  },
+  "3": {
+   "anlage-v-besitzzeit": 81,
+   "guthaben-nach-auszug": 2,
+   "kaltmiete-fehlt": 16,
+   "rueckstand-evtl-mehr": 7
+  },
+  "4": {
+   "guthaben-nach-auszug": 2,
+   "kaltmiete-fehlt": 21,
+   "rueckstand-evtl-mehr": 9
+  },
+  "5": {
+   "anlage-v-besitzzeit": 32,
+   "guthaben-nach-auszug": 2,
+   "kaltmiete-fehlt": 16,
+   "rueckstand-evtl-mehr": 6
+  },
+  "6": {
+   "abrechnung-bleibt-bezahlt": 20,
+   "anlage-v-besitzzeit": 36,
+   "guthaben-nach-auszug": 2,
+   "kaltmiete-fehlt": 21,
+   "rueckstand-evtl-mehr": 7
+  },
+  "7": {
+   "anlage-v-besitzzeit": 9,
+   "guthaben-nach-auszug": 3,
+   "kaltmiete-fehlt": 20,
+   "rueckstand-evtl-mehr": 8
+  },
+  "8": {
+   "abrechnung-bleibt-bezahlt": 14,
+   "guthaben-nach-auszug": 1,
+   "kaltmiete-fehlt": 18,
+   "rueckstand-evtl-mehr": 9
+  }
+ },
+ "abweichende Heizperiode": {
+  "1": {},
+  "2": {},
+  "3": {},
+  "4": {},
+  "5": {},
+  "6": {},
+  "7": {},
+  "8": {}
+ },
+ "eigene Heizkostenabrechnung": {
+  "1": {},
+  "2": {
+   "heizinfo-nur-abgerechnete": 76
+  },
+  "3": {
+   "heizinfo-nur-abgerechnete": 136
+  },
+  "4": {
+   "heizinfo-nur-abgerechnete": 176
+  },
+  "5": {},
+  "6": {
+   "heizinfo-nur-abgerechnete": 48
+  },
+  "7": {},
+  "8": {
+   "heizinfo-nur-abgerechnete": 96
+  }
+ },
+ "hälftige Teilung nach § 5a CO2KostAufG": {
+  "1": {},
+  "2": {},
+  "3": {},
+  "4": {},
+  "5": {},
+  "6": {},
+  "7": {},
+  "8": {}
+ }
+}
