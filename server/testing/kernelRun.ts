@@ -20,7 +20,11 @@ import path from 'node:path'
 import { loadKernelBundle } from './kernelBundles.ts'
 import { asKernel, callOutputs, compareCall, compareStock, COMPARE_TODAY, CURRENT_KERNEL, currentOutputs, kindOf, moduleOfCall, reportOf, type Kernel, type KernelCall, type KernelName, type OutputKind } from './kernelCompare.ts'
 import { decodeCall, readCalls } from './coverageDriver.ts'
-import { compareCases, vatCompareStock } from './kernelStocks.ts'
+import { compareCases, CROOKED_LABEL, straightOf, vatCompareStock, type CompareStock } from './kernelStocks.ts'
+import { spawnSync } from 'node:child_process'
+import { deserialize } from 'node:v8'
+import type { BundleName } from './kernelBundles.ts'
+import type { OutputOptions, Outputs } from './kernelCompare.ts'
 
 export const KERNELS: Record<KernelName, Kernel> = { kernBasis: asKernel((await loadKernelBundle('kernBasis')).modules), kern029: asKernel((await loadKernelBundle('kern029')).modules) }
 export const KERNEL_NAMES: readonly KernelName[] = ['kernBasis', 'kern029']
@@ -53,6 +57,18 @@ export const labelOfPart = (part: number): string => {
   return LONG_RUN ? `langer Lauf, ${seeds.length} Startwerte${seeds.length > 0 ? ` ab ${seeds[0]}` : ''}${FULL ? ', alle Jahre' : ''}` : `${seeds.length} Startwerte, Teil ${part} von ${CI_PARTS}`
 }
 
+// Die Ausgaben eines Stands zu einem Bestand, in einem eigenen Prozess gerechnet (kernelChild.ts), mit Frist und Grenze
+// für den Speicher. `null`, wenn der Stand nicht fertig wurde: hängen geblieben, Speicher voll oder abgestürzt.
+export function outputsInChild(kernel: BundleName, stock: CompareStock, asOf: string, options: OutputOptions, timeoutMs = 15_000): Outputs | null {
+  const run = spawnSync(process.execPath, ['--max-old-space-size=768', path.join(import.meta.dirname, 'kernelChild.ts')], {
+    input: JSON.stringify({ kernel, stock, asOf, options }), timeout: timeoutMs, maxBuffer: 1 << 29, env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+  })
+  if (run.status !== 0 || run.stdout.length === 0) return null
+  return deserialize(run.stdout) as Outputs
+}
+// Was dasteht, wenn ein Stand an einem Bestand nicht fertig wurde: zu jeder Ausgabe von heute eine Ablehnung.
+export const unfinished = (nowOutputs: Outputs): Outputs => Object.fromEntries(Object.keys(nowOutputs).map((key) => [key, { $fehler: 'Der Stand wurde an diesem Bestand nicht fertig (hängen geblieben oder Speicher voll).' }]))
+
 const KINDS: OutputKind[] = ['abrechnung', 'rohwerte', 'export', 'rechnung', 'probelauf', 'verbrauch', 'verbrauch-wohnung', 'co2-blatt', 'mietkonto', 'auszug', 'steuer', 'offene-posten', 'nachberechnung', 'abschluss-leser']
 
 export type PartResult = {
@@ -82,8 +98,11 @@ export function compareSeeds(part: number): PartResult {
       const options = FULL && own.rotate !== undefined ? { asOf: own.asOf } : own
       const nowOutputs = currentOutputs(stock, options)
       for (const name of KERNEL_NAMES) {
-        const c = compareStock(KERNELS[name], name, stock, { ...options, nowOutputs })
-        if (c.unexplained.length > 0) assert.fail(reportOf(KERNELS[name], name, stock, c, `Startwert ${seed}, ${label}`, options))
+        // Ein krumm geschriebener Bestand geht für kern029 in einen eigenen Prozess: 0.29.0 kann daran hängen bleiben.
+        const apart = name === 'kern029' && straightOf(stock) !== undefined
+        const oldOutputs = apart ? outputsInChild(name, stock, options.asOf, options) ?? unfinished(nowOutputs) : undefined
+        const c = compareStock(KERNELS[name], name, stock, { ...options, nowOutputs, ...(oldOutputs === undefined ? {} : { oldOutputs }) })
+        if (c.unexplained.length > 0) assert.fail(apart ? `Startwert ${seed}, ${label}: ${c.unexplained.length} unerklärte Abweichung(en) gegen ${name}, die erste: ${c.unexplained[0]?.path}` : reportOf(KERNELS[name], name, stock, c, `Startwert ${seed}, ${label}`, options))
         // kernBasis kennt jede Ausgabe. kern029 fehlt nur die Nachberechnung (#1021, nach 0.29.0).
         const unknown = c.notComparable.filter((key) => name === 'kernBasis' || !(kindOf(key) === 'nachberechnung' || /^abschluss-leser\/.*\/vorbehalte$/.test(key)))
         assert.deepEqual(unknown, [], `Startwert ${seed}, ${label}: ${name} kennt eine Ausgabe nicht`)
@@ -164,7 +183,9 @@ export function checkCovered(part: string, labels: readonly string[], covered: R
 export function checkPart(part: number): void {
   const result = compareSeeds(part)
   if (process.env.KERNEL_COMPARE_SHOW === '1') console.log(JSON.stringify({ part, ...result }))
-  if (!LONG_RUN) checkCovered(String(part), result.labels, result.covered)
+  // Ohne die krumm geschriebenen Bestände: Ob 0.29.0 dort fertig wird oder an der Frist scheitert, hängt am Rechner, und
+  // damit die Zahl der Stellen. Dort gilt nur, dass nichts unerklärt bleibt (und kernel-compare.test.ts, dass der Eintrag greift).
+  if (!LONG_RUN) checkCovered(String(part), result.labels.filter((label) => label !== CROOKED_LABEL), result.covered)
 }
 
 // Der Bestand mit Umsatzsteuer durch den Stand `name`: Dort entsteht eine Rechnung, und sie muss gleich sein.

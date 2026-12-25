@@ -59,6 +59,8 @@ export const KERNEL_MODULES = /** @type {const} */ ({
   settlementExport: 'server/src/settlementExport.ts',
   frozenStand: 'server/src/frozenStand.ts',
   supplement: 'server/src/supplement.ts',
+  // Die eine Stelle zwischen Datenbank und Berechnung, die krumm gespeicherte Tage lesbar macht (#1363; nicht in 0.29.0).
+  readableDays: 'server/src/readableDays.ts',
   // Die zwölf Rechenmodule neben calc.ts, die die Abrechnung intern ruft und die Tests auch einzeln prüfen (dieselben
   // wie `KERNEL_FILES` in server/testing/kernelCoverage.ts): Ein mitgeschriebener Aufruf an eines davon
   // (server/test/fixtures/kern/aufrufe.jsonl.gz, Feld `mod`) läuft so auf jedem Stand.

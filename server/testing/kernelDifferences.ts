@@ -13,8 +13,8 @@
 // Wert definiert ist. Wo das nicht geht, steht es beim Eintrag unter „Offen“; dort bindet nur eine Schranke.
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
-import type { AllowedDifference, Difference, DifferenceContext } from './kernelCompare.ts'
-import { baseCompareStock, branchCase, distributionCase, withCheapRent, withLateClosing, withPurchase, withRentGap, type CompareStock } from './kernelStocks.ts'
+import { differencesOf, type AllowedDifference, type Difference, type DifferenceContext } from './kernelCompare.ts'
+import { baseCompareStock, branchCase, crookedCase, distributionCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, type CompareStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem } from '../src/snapshot.ts'
 import { parsePeriodKey, periodOfKey, periodsBetween, rulesOf } from '../../shared/period.ts'
 import { dayByDay, eachDay, personsOn, supports } from './dayByDay.ts'
@@ -212,9 +212,12 @@ const noise = (amountCents: number): number => 1e-6 * Math.max(1, Math.abs(amoun
 
 // Was an einer Position gilt, die der unabhängige Rechner nicht rechnet: Gegenüber 0.29.0 ist nur zwischen den Gründen
 // „außerhalb der Abrechnung“, „Leerstand“ und „Rest des Hauptzählers“ etwas gewandert, jeder andere Grund des Vermieters
-// und die Summe aller genauen Anteile sind dieselben, und die Mieter tragen entweder genau dasselbe (dann wechselt beim
-// Vermieter nur der Grund) oder alle um denselben Faktor mehr (der Rest verteilt sich nur noch auf die abgerechnete
-// Zeit, #1367, #1371). Wie groß der Faktor richtig ist, rechnet hier nichts nach.
+// und die Summe aller genauen Anteile sind dieselben, und die Mieter tragen entweder
+//   - genau dasselbe (dann wechselt beim Vermieter nur der Grund), oder
+//   - zusammen genau das mehr, was in 0.29.0 als Leerstand am Rest hinter den Unterzählern stand, jeder im Verhältnis
+//     seines bisherigen Anteils (#1367, #1371: Der Rest verteilt sich nur noch auf die abgerechnete Zeit). Die Höhe
+//     folgt damit aus den Zahlen von 0.29.0: Faktor = (Mieter zusammen + Leerstand) durch Mieter zusammen; Leerstand
+//     ist danach 0, „außerhalb“ und „Rest des Hauptzählers“ bleiben.
 function sameOrScaled(before: Trace | undefined, now: Trace, tenantIds: ReadonlySet<string>): boolean {
   if (before === undefined) return false
   const moving = ['outsideUnit', 'vacancy', 'mainMeterRest']
@@ -226,10 +229,12 @@ function sameOrScaled(before: Trace | undefined, now: Trace, tenantIds: Readonly
   if (recipients.some((r) => !tenantIds.has(r) && !moving.includes(r) && Math.abs(exact(before, r) - exact(now, r)) > slack)) return false
   const tenants = recipients.filter((r) => tenantIds.has(r))
   if (tenants.every((r) => Math.abs(exact(before, r) - exact(now, r)) <= slack)) return true
-  const factors = tenants.filter((r) => Math.abs(exact(before, r)) > slack).map((r) => exact(now, r) / exact(before, r))
-  const first = factors[0]
-  return first !== undefined && first > 1 && factors.length === tenants.length && factors.every((f) => Math.abs(f - first) <= 1e-9)
-    && Math.abs(exact(now, 'outsideUnit') - exact(before, 'outsideUnit')) <= slack
+  const together = tenants.reduce((a, r) => a + exact(before, r), 0)
+  const vacancy = exact(before, 'vacancy')
+  if (together <= slack || vacancy <= slack || tenants.some((r) => Math.abs(exact(before, r)) <= slack)) return false
+  const factor = (together + vacancy) / together
+  return tenants.every((r) => Math.abs(exact(now, r) - exact(before, r) * factor) <= slack * 10)
+    && Math.abs(exact(now, 'vacancy')) <= slack && ['outsideUnit', 'mainMeterRest'].every((r) => Math.abs(exact(now, r) - exact(before, r)) <= slack)
 }
 const verifiedCache = new WeakMap<object, Map<string, Verified | null>>()
 
@@ -387,6 +392,8 @@ function personDaysOf(snapshot: Snapshot, tenancyId: unknown): number | null {
 // etwas deckt.
 const EMPTY_NOTICE_STOCK: CompareStock = { units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [] }
 
+const sameAsReference = new WeakMap<object, { reference: object; same: boolean }>()
+
 export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
   {
     id: 'anlage-v-besitzzeit',
@@ -409,7 +416,7 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
       if (!/\.surplus\w+Cents$/.test(c.inner)) return true
       return typeof d.old === 'number' && typeof d.now === 'number' && d.now - d.old === num(at(c.old, '.expenses'), 'deductibleCents') - num(at(c.now, '.expenses'), 'deductibleCents')
     },
-    sentence: 'Anlage V im Jahr des Kaufs oder Verkaufs bei verbilligter Vermietung: Der abziehbare Betrag war in Version 0.29.0 zu hoch oder zu niedrig. Jetzt zählt jeder Tag Ihres Besitzes so, wie ihn die Abrechnung verteilt, und Miete und Umlagen zählen für die Quote nach demselben Zeitmaß (#1317, #1319, #1323, #1326, #1327, #1330, #1331). Bitte sehen Sie die Anlage V dieses Jahres neu an.',
+    sentence: 'Anlage V im Jahr des Kaufs oder Verkaufs bei verbilligter Vermietung: Der abziehbare Betrag war in Version 0.29.0 zu hoch oder zu niedrig. Jetzt zählt jeder Tag Ihres Besitzes so, wie ihn die Abrechnung verteilt, und Miete und Umlagen zählen für die Quote nach demselben Zeitmaß; eine Position, die einer Wohnung direkt zugeordnet ist, zählt nur für diese Wohnung (#1317, #1319, #1323, #1326, #1327, #1330, #1331, #1380). Bitte sehen Sie die Anlage V dieses Jahres neu an.',
     example: () => withPurchase(withCheapRent(baseCompareStock(7)), 7),
   },
   {
@@ -710,5 +717,31 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     sentence: 'Abrechnung: Steht bei einem Stromzähler mit zwei Tarifen der Stand NT erst ab einer späteren Ablesung, sagt die Abrechnung das jetzt. Verteilt wird wie bisher die Summe (#1023).',
     example: () => EMPTY_NOTICE_STOCK,
     exampleCall: 'computeSettlement mit Zähler, dessen Stand NT erst später beginnt',
+  },
+  // ---------- Krumm gespeicherte Tage und Monate ----------
+  {
+    id: 'krumme-daten',
+    issue: 1363,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'rohwerte', 'export', 'rechnung', 'probelauf', 'verbrauch', 'verbrauch-wohnung', 'co2-blatt', 'mietkonto', 'auszug', 'steuer', 'offene-posten', 'nachberechnung', 'abschluss-leser'],
+    path: /^(abrechnung|rohwerte|export|rechnung|probelauf|verbrauch|verbrauch-wohnung|co2-blatt|mietkonto|auszug|steuer|offene-posten|nachberechnung|abschluss-leser)\/.+$/,
+    // Steht im Bestand ein Tag oder Monat in einer Schreibweise, die 0.29.0 nicht las (2025-7-1, 01.07.2025, ein 30.02.,
+    // der Monat 2025-7, ein leerer Auszug), rechnete 0.29.0 falsch oder brach ab; was es dort ausgab, ist kein Maß.
+    // Gedeckt ist eine Abweichung in einer Ausgabe deshalb nur, wenn der Kern von heute dort **dasselbe ausgibt wie am
+    // von Hand richtig geschriebenen Bestand** (`reference`): jede Zahl und jede Kennung, nur die Hinweise auf die
+    // krummen Werte kommen dazu. Der Eintrag steht am Ende der Liste; was ein anderer Eintrag erklärt, erklärt der.
+    when: (_d, stock, c) => {
+      if (c.reference === undefined || straightOf(stock) === undefined) return false
+      // Gemerkt je Ausgabe von heute (derselbe Gegenstand wird für jede seiner Abweichungen gefragt).
+      const key = typeof c.now === 'object' && c.now !== null ? c.now : null
+      const cached = key === null ? undefined : sameAsReference.get(key)
+      if (cached !== undefined && cached.reference === c.reference) return cached.same
+      const same = c.at in c.reference && differencesOf(c.reference[c.at], c.now, { numbersOnly: true, limit: 2000 }).every((x) => /\.notices\{\+stock\.day-(read|dropped|ignored)[^}]*\}$/.test(x.path))
+      if (key !== null) sameAsReference.set(key, { reference: c.reference, same })
+      return same
+    },
+    sentence: 'In Ihrem Bestand steht ein Datum oder ein Monat in einer Schreibweise, die Version 0.29.0 nicht gelesen hat (etwa 2025-7 statt 2025-07, oder ein 30.02.). Damit rechnete 0.29.0 falsch oder gar nicht: Eine Vorauszahlung ab „2025-7“ zählte still nicht mit. Mietfuchs liest den Wert jetzt und nennt ihn in der Abrechnung; die Beträge sind dieselben, als stünde das Datum richtig geschrieben da (#1363, #1374). Bitte berichtigen Sie die genannten Stellen.',
+    example: () => crookedCase(2).stock,
+    exampleOptions: () => crookedCase(2).options,
   },
 ]

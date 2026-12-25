@@ -153,6 +153,62 @@ const BRANCH_EVERY = 8
 const slotOf = (name: string): number => [...name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 9973, 7) % BRANCH_EVERY
 export const runsBranch = (name: string, seed: number): boolean => (Math.floor(seed / 8) + (seed % 8)) % BRANCH_EVERY === slotOf(name)
 
+// ---------- Krumm gespeicherte Tage und Monate (#1363, #1374) ----------
+
+// Zu einem krumm geschriebenen Bestand der von Hand richtig geschriebene: derselbe Bestand, aus dem er entstanden ist.
+// Die Liste gewollter Abweichungen misst daran (kernelDifferences.ts, `krumme-daten`).
+const STRAIGHT = new WeakMap<object, CompareStock>()
+export const straightOf = (stock: CompareStock): CompareStock | undefined => STRAIGHT.get(stock)
+// Für einen Bestand aus einer Datenbank (scripts/kernel-compare-db.mjs): Dort gibt es keinen von Hand richtig
+// geschriebenen; als Maß gilt der Bestand, wie der Kern von heute ihn liest.
+export const registerStraight = (crooked: CompareStock, straight: CompareStock): void => { STRAIGHT.set(crooked, straight) }
+
+// Derselbe Bestand, aber mit Tagen und Monaten, wie sie in einem alten oder von Hand bearbeiteten Bestand stehen: ohne
+// führende Null (2025-7-1), in deutscher Schreibweise (01.07.2025), mit Uhrzeit, ein Monat als 2025-7 oder 07.2025, ein
+// leerer Auszug statt keiner Angabe, ein 30.02. für den 02.03. und ein krumm geschriebener Verkaufstag. Jede Schreibweise
+// ist eine, die der Kern von heute eindeutig liest (readableDays.ts); der richtig geschriebene Bestand ist der Ausgang.
+// 0.29.0 las solche Werte nicht: Ein Monat „2025-7“ zählte still nicht mit, an einem krummen Tag brach die Rechnung ab.
+export function crookedStock(straight: CompareStock, seed: number): CompareStock {
+  const rnd = makeRng(seed * 4409 + 1363)
+  const pick = <T>(list: readonly T[]): T => list[Math.min(list.length - 1, Math.floor(rnd() * list.length))] as T
+  const day = (iso: unknown): unknown => {
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso) || rnd() < 0.5) return iso
+    const [y, m, d] = [iso.slice(0, 4), iso.slice(5, 7), iso.slice(8, 10)]
+    // Der 02.03. eines Jahres ohne Schalttag lässt sich als 30.02. schreiben: Der Tag läuft über.
+    // (Nur in dieser Schreibweise: „30.02.2026“ liest der Kern nicht als Tag, siehe Bericht zu #1339.)
+    if (m === '03' && d === '02' && Number(y) % 4 !== 0) return `${y}-02-30`
+    return pick([`${y}-${Number(m)}-${Number(d)}`, `${d}.${m}.${y}`, `${Number(d)}.${Number(m)}.${y}`, `${iso}T00:00:00.000Z`])
+  }
+  const month = (iso: unknown): unknown => {
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}$/.test(iso) || rnd() < 0.5) return iso
+    return pick([`${iso.slice(0, 4)}-${Number(iso.slice(5, 7))}`, `${iso.slice(5, 7)}.${iso.slice(0, 4)}`, `${iso}-01`])
+  }
+  const steps = (list: unknown): unknown => (Array.isArray(list) ? list.map((x: Loose) => ({ ...x, from: month(x.from) })) : list)
+  const tenancies = ((straight.tenancies as unknown as Loose[]) ?? []).map((t) => ({
+    ...t, start: day(t.start), end: t.end === null ? pick([null, '']) : day(t.end),
+    prepayments: steps(t.prepayments), baseRents: steps(t.baseRents), ...(t.flatRates ? { flatRates: steps(t.flatRates) } : {}), ...(t.heatingPrepayments ? { heatingPrepayments: steps(t.heatingPrepayments) } : {}),
+    ...(Array.isArray(t.personHistory) ? { personHistory: t.personHistory.map((x: Loose) => ({ ...x, from: day(x.from) })) } : {}),
+  }))
+  const crooked = {
+    ...straight, tenancies,
+    payments: ((straight.payments as unknown as Loose[]) ?? []).map((x) => ({ ...x, date: day(x.date) })),
+    readings: ((straight.readings as unknown as Loose[]) ?? []).map((x) => ({ ...x, date: day(x.date) })),
+    properties: ((straight.properties as unknown as Loose[]) ?? []).map((x) => ({ ...x, ...(x.archivedOn ? { archivedOn: day(x.archivedOn) } : {}), ...(x.ownershipTransferOn ? { ownershipTransferOn: day(x.ownershipTransferOn) } : {}) })),
+  } as unknown as CompareStock
+  STRAIGHT.set(crooked, straight)
+  return crooked
+}
+
+export const CROOKED_LABEL = 'krumme Tage und Monate'
+// Der Ausgang: der Grundbestand, bei einem Teil mit Verkauf im Jahr und mit einem Auszug am 02.03. (schreibbar als 30.02.).
+export function crookedCase(seed: number): CompareCase {
+  let straight = baseCompareStock(seed)
+  if (seed % 3 === 0) straight = withSale(withCheapRent(straight), seed)
+  const first = (straight.tenancies as unknown as Loose[])[0]
+  if (first && seed % 2 === 0) straight = { ...straight, tenancies: (straight.tenancies as unknown as Loose[]).map((t) => (t === first ? { ...t, end: '2026-03-02' } : t)) } as unknown as CompareStock
+  return { label: CROOKED_LABEL, stock: crookedStock(straight, seed), options: { asOf: COMPARE_TODAY, rotate: seed } }
+}
+
 // Der Bestand der Gegenprobe der Verteilung bzw. die Wohnung mit Zimmern zu einem Startwert, mit ihrem Zeitraum.
 export function distributionCase(seed: number, kind: 'Verteilung' | 'Zimmer' = 'Verteilung'): CompareCase {
   const made = (kind === 'Zimmer' ? roomStock : distributionStock)(seed)
@@ -171,6 +227,7 @@ export function branchCase(name: string, seed: number): CompareCase {
 //   - der Bestand der Gegenprobe der Verteilung (jeder zweite Startwert) und die Wohnung mit Zimmern (#1338, #1340), je ihr eigener Zeitraum
 //     zwischen 2016 und 2031 mit eigenem Rhythmus, gerechnet zum Tag gut ein Jahr nach seinem Ende; dort nur, was an der
 //     Verteilung hängt (`distributionOnly`), denn sie tragen keine Zahlungen;
+//   - der Grundbestand mit krumm geschriebenen Tagen und Monaten (#1363, #1374) bei jedem achten Startwert;
 //   - jeder Erzeuger aus `BRANCH_STOCKS` bei jedem achten Startwert (`runsBranch`) (eigene Heizkostenabrechnung, § 5a, Gewerbe, Umsatzsteuer und was dort noch
 //     dazukommt): Ein neuer Eintrag läuft ohne Änderung hier mit.
 export function compareCases(seed: number): CompareCase[] {
@@ -180,5 +237,6 @@ export function compareCases(seed: number): CompareCase[] {
   if ((Math.floor(seed / 8) + seed) % 2 === 1) cases.push(distributionCase(seed))
   cases.push(distributionCase(seed, 'Zimmer'))
   for (const name of Object.keys(BRANCH_STOCKS).sort()) if (runsBranch(name, seed)) cases.push(branchCase(name, seed))
+  if (runsBranch(CROOKED_LABEL, seed)) cases.push(crookedCase(seed))
   return cases
 }

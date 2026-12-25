@@ -86,13 +86,13 @@
   "kernBasis": {
     "file": "server/testing/kernBasis.mjs.gz",
     "rev": "HEAD",
-    "commit": "20e8177f507ddff2bc6f365e8da1225703c56e98",
+    "commit": "2dca4f120ff8fa2db8357578112db66a09d26689",
     "trees": {
       "server/src": "57f5530109cad55a1e279e7741ccd843b45af639",
       "shared": "413c06bbf19b62ee9701004d0270e9321f135698"
     },
-    "sha256": "d9843d139fbf3e2b7cf52063f4d403d7c65420a0924589a6c709625a70031efd",
-    "bytes": 1662733,
+    "sha256": "0103baac4530cf7ea873b0512ae27213040031708160ad774cec917affcf749a",
+    "bytes": 1664270,
     "esbuild": "0.25.12",
     "modules": [
       "calc",
@@ -106,6 +106,7 @@
       "settlementExport",
       "frozenStand",
       "supplement",
+      "readableDays",
       "heating",
       "dhw",
       "co2",
