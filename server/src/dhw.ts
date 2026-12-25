@@ -325,7 +325,7 @@ const failed = (problem: DhwProblem, reasons: string[]): DhwOutcome =>
 // α außerhalb von (0, 1) ist ein Widerspruch in den Angaben (PR 10, `outOfRange`).
 const outOfRange = (alpha: number): DhwOutcome => failed('outOfRange', [alpha > 0
   ? `der Warmwasseranteil ergäbe ${fmtShare(alpha)}, also mindestens die ganze Energie der Anlage; bitte prüfen Sie die Werte`
-  : 'die Wärme für das Warmwasser ist 0 kWh; das passt nicht zu einer Anlage, die das Warmwasser bereitet. Bitte prüfen Sie die Stände und Werte'])
+  : 'die Wärme für das Warmwasser ist 0 kWh, und das passt nicht zu einer Anlage, die das Warmwasser bereitet; bitte prüfen Sie die Stände und Werte'])
 
 // Die Rechnungen müssen die ganze Heizperiode abdecken; eine Lücke hochzurechnen wäre eine Schätzung
 // (PR 10 Abweichung 11). Beim Vorrat zählt die verbrauchte Menge, dort gibt es diese Frage nicht.
