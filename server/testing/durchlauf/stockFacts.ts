@@ -22,7 +22,12 @@ export function taxLines(source: TaxSource, propertyId: string, years: readonly 
   const beside = new Map<number, number>()
   for (const year of years) {
     const r = taxReportFor(source, propertyId, year, undefined, { asOf })
-    for (const i of r.expenses.items) lines.push({ year, costItemId: i.costItemId, amountCents: i.amountCents })
+    for (const i of r.expenses.items) {
+      lines.push({
+        year, costItemId: i.costItemId, amountCents: i.amountCents, ...(i.spreadFrom ? { of: i.spreadFrom.costItemId } : {}),
+        split: { privateCents: i.privateCents, deductibleCents: i.deductibleCents, gratuitousCents: i.gratuitousCents ?? 0, deferredCents: i.deferredCents ?? 0 },
+      })
+    }
     beside.set(year, r.reserveContributionCents)
   }
   return { lines, beside }
@@ -60,10 +65,11 @@ export function totalsInput(source: TaxSource, propertyId: string, asOf: string)
     return { id: c.id, amountCents: c.amountCents, year, receipt: c.sourceId ?? c.invoiceFile ?? c.id }
   })
   const all = [...positions.map((p) => p.year), ...itemsOf(source, propertyId).map((c) => startYearOf(c.period))].filter((y) => Number.isInteger(y))
-  const [from, to] = [Math.min(...all) - 1, Math.max(...all) + 1]
+  // Nach hinten fünf Jahre Rand: so weit reicht eine Verteilung nach § 82b EStDV
+  const [from, to] = [Math.min(...all) - 1, Math.max(...all) + 5]
   const years = Array.from({ length: to - from + 1 }, (_, i) => from + i)
   const receipts = new Map<string, { year: number; cents: number }[]>()
   for (const p of positions) receipts.set(p.receipt, [...(receipts.get(p.receipt) ?? []), { year: p.year, cents: p.amountCents }])
   const { lines, beside } = taxLines(source, propertyId, years, asOf)
-  return { propertyId, positions, receipts, entries: entriesOf(source, propertyId, { from, to }, asOf), tax: lines, taxBeside: beside, years }
+  return { propertyId, positions, receipts, entries: entriesOf(source, propertyId, { from, to: to - 4 }, asOf), tax: lines, taxBeside: beside, years }
 }

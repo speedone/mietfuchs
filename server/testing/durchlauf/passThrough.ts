@@ -53,7 +53,9 @@ export function receiptProbe(receipts: readonly Receipt[], items: readonly Posit
 
 // Je Position: Sie steht über alle Steuerübersichten genau einmal mit ihrem ganzen Betrag da (oder, nach § 82b EStDV
 // verteilt, mit Raten, die den Betrag ergeben). `expected`: die Positionen, die in den gereichten Jahren abfließen.
-export type TaxLine = { year: number; costItemId: string; amountCents: number }
+// `split`: wie die Steuerübersicht den Betrag aufteilt (privat, abziehbar, unentgeltlich nach § 21 Abs. 2 EStG, in Folgejahre
+// verschoben nach § 82b EStDV); `of`: bei der abgeleiteten Zeile eines Folgejahres die verteilte Position.
+export type TaxLine = { year: number; costItemId: string; amountCents: number; split?: { privateCents: number; deductibleCents: number; gratuitousCents: number; deferredCents: number }; of?: string }
 export function taxProbe(expected: readonly Position[], lines: readonly TaxLine[], options: { spread?: ReadonlySet<string> } = {}): Violation[] {
   const out: Violation[] = []
   const seen = new Map<string, TaxLine[]>()
@@ -178,4 +180,29 @@ export function totalsRows(i: TotalsInput): TotalsRow[] {
       taxCents: sum(i.tax.filter((t) => t.year === year && known.has(t.costItemId)).map((t) => t.amountCents)) + (i.taxBeside?.get(year) ?? 0),
     }
   })
+}
+
+// Die Steuer teilt jeden Betrag restlos auf: abziehbar plus privat plus unentgeltlich plus verschoben. Was nach § 82b EStDV
+// in Folgejahre verschoben ist, kommt dort als Rate zurück: Über alle Jahre hebt sich das Verschobene je Position auf, und
+// abziehbar, privat und unentgeltlich ergeben zusammen ihren Betrag. `lines` braucht dafür alle Jahre der Verteilung.
+export function taxSplitProbe(positions: readonly Position[], lines: readonly TaxLine[]): Violation[] {
+  const out: Violation[] = []
+  const byPosition = new Map<string, TaxLine[]>()
+  for (const l of lines) {
+    if (!l.split) continue
+    const s = l.split
+    const parts = s.privateCents + s.deductibleCents + s.gratuitousCents + s.deferredCents
+    if (parts !== l.amountCents) out.push(`${l.costItemId} ${l.year}: abziehbar ${euro(s.deductibleCents)} + privat ${euro(s.privateCents)} + unentgeltlich ${euro(s.gratuitousCents)} + verschoben ${euro(s.deferredCents)} ist nicht der Betrag ${euro(l.amountCents)}`)
+    const id = l.of ?? l.costItemId
+    byPosition.set(id, [...(byPosition.get(id) ?? []), l])
+  }
+  for (const c of positions) {
+    const own = byPosition.get(c.id) ?? []
+    if (own.length === 0) continue
+    const deferred = sum(own.map((l) => l.split?.deferredCents ?? 0))
+    if (deferred !== 0) out.push(`${c.id}: von der Verteilung bleiben über alle Jahre ${euro(deferred)} verschoben`)
+    const counted = sum(own.map((l) => (l.split?.privateCents ?? 0) + (l.split?.deductibleCents ?? 0) + (l.split?.gratuitousCents ?? 0)))
+    if (counted !== c.amountCents) out.push(`${c.id}: abziehbar, privat und unentgeltlich über alle Jahre ${euro(counted)}, Betrag ${euro(c.amountCents)}`)
+  }
+  return out
 }
