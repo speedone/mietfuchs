@@ -102,6 +102,7 @@ import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
 import { archiveOpenItems, handOverProblem, handOverQuestion, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
 import { localDay } from '../../shared/today.ts'
+import type { BankTablePreview } from '../../shared/bankTable.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, FederalState, StoredTenantClaim, TenancyObjection, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
@@ -153,8 +154,9 @@ import { laterPrepayments } from './laterPrepayments.ts'
 import { designationChangesNothing } from './bank/monthEffect.ts'
 import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
 import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision, type LinkPlan } from './bank/linkPlan.ts'
-import { decisionsOf, importToken, planBankImport, type ImportDecision, type ImportPlan } from './bank/importPlan.ts'
-import { looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/read.ts'
+import { decisionsOf, importToken, planBankImport, type ImportPlan } from './bank/importPlan.ts'
+import { isTableFile, looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/read.ts'
+import { bankAccountChoices, bankTableDecisionsOf, readBankTable } from './bank/table.ts'
 import { suggestForQuestion } from './bank/importSuggest.ts'
 import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
 import { hasTwoTariffMeter, planReadingImport, READING_TEMPLATE, READING_TEMPLATE_TWO_TARIFFS, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
@@ -1651,20 +1653,35 @@ app.delete('/api/co2-refunds/:id', async (req, res) => {
 // nie auf die Platte geschrieben (eigener multer im Arbeitsspeicher). Bankdaten gehen nie an eine KI (bank-waechter.test.ts).
 const bankUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_ZIP_TOTAL_BYTES, files: 1 }, defParamCharset: 'utf8' })
 const BANK_TOO_BIG = `Die Datei ist zu groß für Kontoauszüge; höchstens ${MAX_ZIP_TOTAL_BYTES / 1024 / 1024} MB sind möglich. Bitte rufen Sie bei Ihrer Bank kürzere Zeiträume ab.`
-type BankPlan = { plan: ImportPlan, decisions: ImportDecision[], token: string }
+// `table`: die Spalten einer CSV-Datei der Bank (#1018); ohne Plan, solange dazu etwas offen ist
+type BankPlan = { plan: ImportPlan | null, token: string, table?: BankTablePreview }
 async function bankPlanOf(db: Database, req: Request): Promise<BankPlan> {
   const file = req.file
   if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine Datei mit Kontoauszügen.')
   const decisions = decisionsOf(bodyObject(req).decisions)
   if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
-  const read = readBankFile(file.buffer, file.originalname)
+  const stock = await readBankStock(db)
+  let table: BankTablePreview | undefined
+  let read = null
+  if (isTableFile(file.buffer, file.originalname)) {
+    const choices = bankTableDecisionsOf(bodyObject(req).table)
+    if (!choices) throw new RouteProblem(400, 'Die Zuordnung der Spalten ist nicht lesbar. Bitte laden Sie die Seite neu.')
+    const result = readBankTable(file.buffer, choices, { accounts: bankAccountChoices(stock), today: today() })
+    if ('problem' in result) throw new RouteProblem(400, result.problem)
+    table = result.preview
+    if (result.read === null) return { plan: null, token: '', table }
+    read = result.read
+  }
+  read ??= readBankFile(file.buffer, file.originalname)
   if (read.statements.length === 0) throw new RouteProblem(400, read.problems.map((p) => p.message).join(' ') || 'Die Datei enthält keinen Kontoauszug.')
   const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex')
-  const plan = planBankImport(read, await readBankStock(db), decisions, { sha256, name: file.originalname }, newId, new Date().toISOString())
-  return { plan, decisions, token: importToken(plan, decisions) }
+  const plan = planBankImport(read, stock, decisions, { sha256, name: file.originalname }, newId, new Date().toISOString())
+  return { plan, token: importToken(plan, decisions), ...(table ? { table } : {}) }
 }
-const bankPreview = ({ plan, token }: BankPlan) =>
-  ({ questions: plan.questions, findings: plan.findings, summary: plan.summary, sentence: plan.sentence, ready: plan.ready, token })
+const bankPreview = ({ plan, token, table }: BankPlan) => ({
+  questions: plan?.questions ?? [], findings: plan?.findings ?? [], summary: plan?.summary ?? { stored: 0, knownDays: 0, pending: 0 }, sentence: plan?.sentence ?? '',
+  ready: plan?.ready ?? false, token, ...(table ? { table } : {}),
+})
 // Zu jeder Rückfrage nach einem Eingang ein Vorschlag, wenn die Mieternummer im Zweck (#1085, über alle Objekte) oder
 // Name und Betrag zu genau einem Mietverhältnis passen (bank/importSuggest.ts). Nur in der Antwort der Vorschau; Plan
 // und Prüfmarke bleiben, wie sie sind.
@@ -1697,12 +1714,12 @@ app.post('/api/bank/import', bankUpload.single('statement'), inRequest, async (r
   const result = await writeData(async (db): Promise<{ stale: BankPlan } | { done: BankPlan }> => {
     const planned = await bankPlanOf(db, req)
     if (planned.token !== token) return { stale: planned }
-    if (!planned.plan.ready) throw new RouteProblem(400, 'Bitte beantworten Sie zuerst die Rückfragen.')
+    if (!planned.plan?.ready) throw new RouteProblem(400, 'Bitte beantworten Sie zuerst die Rückfragen.')
     await applyBankImport(db, planned.plan.writes)
     return { done: planned }
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: bankPreview(result.stale) })
-  res.json({ ok: true, sentence: result.done.plan.sentence })
+  res.json({ ok: true, sentence: result.done.plan?.sentence ?? '' })
 })
 // ---------- Einlesen aus einer Tabelle (#695) ----------
 // Zählerstände aus einer CSV-Datei, in zwei Schritten wie der Kontoauszug: Die Vorschau plant und schreibt nichts, das

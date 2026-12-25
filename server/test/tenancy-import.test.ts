@@ -327,3 +327,11 @@ test('Schreiben: scheitert die zweite Zeile (unbekannte Wohnung), bleibt kein Mi
     opened.close()
   }
 })
+
+test('#1018 Trägt jeder Betrag drei Stellen, wird keiner geraten: 850.000 kann 850 € oder 850.000 € sein', async () => {
+  const table = (rent: string, prepayment: string) => `Wohnung;Mieter;Einzug;Personen;Kaltmiete;Vorauszahlung\nEG;Erika Beispiel;01.01.2025;2;${rent};${prepayment}\n`
+  const p = await plan(table('850.000', '120.500'))
+  assert.equal(p.writes.length, 0)
+  assert.match(p.entries[0]?.message ?? '', /„850\.000“ kann 850\.000,00 € oder 850,00 € heißen/)
+  assert.deepEqual((await plan(table('1.200', '250'))).entries[0]?.baseRents, [{ from: '2025-01', monthlyCents: 120000 }])
+})

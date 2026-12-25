@@ -1345,6 +1345,13 @@
       "when": 1798176067313,
       "tag": "0191_bank_tage_je_import",
       "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "6",
+      "when": 1798179509437,
+      "tag": "0192_kontoauszug_csv",
+      "breakpoints": true
     }
   ]
 }

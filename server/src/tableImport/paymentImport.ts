@@ -7,6 +7,7 @@
 // - **Kaution ist keine Zahlung**: Sie wird Kautionsbuchung, mit Minus Rückzahlung, und der Stand fällt nie unter 0.
 // - **Der Monat ist eine Bestimmung** (§ 366 Abs. 1 BGB): aus der Spalte „Für Monat“ gilt er, aus dem Verwendungszweck nur auf Wahl.
 // - **Dubletten** auch gegen den Kontoauszug, mit dem Abstand, den er selbst für dieselbe Zahlung nimmt (bank/match.ts).
+import { inBankTable } from '../bank/table.ts'
 import { compareText } from '../../../shared/apportion.ts'
 import { compareName } from '../../../shared/compareName.ts'
 import { euro } from '../../../shared/costItem.ts'
@@ -21,7 +22,7 @@ import type { DepositEntry, Payment, Property, Tenancy, Unit } from '../../../sh
 import { andList } from '../../../shared/wording.ts'
 import { NEARBY_PAYMENT_DAYS } from '../bank/match.ts'
 import { monthInPurpose } from '../bank/purposeMonth.ts'
-import { amountStyle, dateOrderOf, isMonthName, readAmount, readDay, readMonth, type DateOrder } from './cellValues.ts'
+import { amountChoices, amountStyleOf, chosenStyle, dateOrderOf, isMonthName, readAmount, readDay, readMonth, type DateOrder } from './cellValues.ts'
 import { aboveNotice, cellText, filledCells, headerKey, headerTests, layoutOf, quotedList, unreadNotices } from './columns.ts'
 import type { CsvOptions, CsvTable } from './csv.ts'
 import { answerOf, askBoard, decisionsOf, importToken, noImport, propertySections, settled, TOTAL } from './importPlan.ts'
@@ -193,7 +194,8 @@ export async function planPaymentImport(table: CsvTable, stock: PaymentImportSto
   // Je Monat eine Spalte und nirgends ein Datum: Zuordnen hilft hier nicht
   const grid = header && perMonth(headCells) && !has('date') && !contents.some((c) => mostly(c, isDate))
   if (stock.properties.length > 1 && !has('property')) notices.push({ level: 'hint', text: `Eingelesen wird in das Objekt „${stock.property.name}“. Stehen mehrere Objekte in der Tabelle, ordnen Sie die Spalte mit dem Objekt zu.` })
-  if (header && headCells.some((c) => BANK_NAMES.includes(headerKey(c)))) notices.push({ level: 'hint', text: 'Stammt die Tabelle aus Ihrem Onlinebanking? Der Reiter „Kontoauszug“ liest heruntergeladene Kontoauszüge direkt ein und ordnet sie über die IBAN zu.' })
+  if (inBankTable(table)) notices.push({ level: 'warning', text: 'Das ist die Umsatzliste Ihrer Bank. Lesen Sie sie im Reiter „Kontoauszug“ mit „Kontoauszug einlesen“ ein: Dort erkennt Mietfuchs, was schon eingelesen ist, und fragt bei Privatem nach. Hier legte jede Zeile eine Zahlung an.' })
+  else if (header && headCells.some((c) => BANK_NAMES.includes(headerKey(c)))) notices.push({ level: 'hint', text: 'Stammt die Tabelle aus Ihrem Onlinebanking? Der Reiter „Kontoauszug“ liest die Datei Ihrer Bank ein, auch als CSV, und ordnet sie über die IBAN zu.' })
   if (!grid && header && perMonth(headCells)) notices.push({ level: 'warning', text: 'Die Tabelle hat je Monat eine Spalte. Eingelesen wird je Zeile eine Zahlung mit ihrem Datum. Sind die Mieten einfach bezahlt, geht es schneller im Mietkonto mit „Monate als bezahlt erfassen …“.' })
   notices.push(...aboveNotice(all, at, header))
   if (asked) notices.push({ level: 'warning', text: `Ist ${at === 0 ? 'die erste Zeile' : `Zeile ${all[at]?.line.toLocaleString('de-DE')}`} die Überschrift? Dort steht ${quotedList(filledCells(headCells))}. Dann setzen Sie das Häkchen, sonst zählt sie als Zahlung.` })
@@ -211,7 +213,11 @@ export async function planPaymentImport(table: CsvTable, stock: PaymentImportSto
 
   const { ask, questions } = askBoard<PaymentImportQuestion['field']>(decisions)
   const skip = { value: SKIP_VALUE, label: 'Nicht einlesen' }
-  const style = amountStyle(columnCells('amount'))
+  const amountsAs = amountStyleOf(columnCells('amount'))
+  const amountAnswer = Object.hasOwn(decisions.values, 'amountStyle') ? decisions.values.amountStyle ?? '' : ''
+  const style = amountsAs.asks && ['thousands', 'cents'].includes(amountAnswer) ? chosenStyle(amountsAs.sample ?? '', amountAnswer) : amountsAs.style
+  // Offen, bis entschieden ist, ob „850.000“ 850 € sind: Mit dem falschen Betrag gelesen, passte auch keine andere Frage
+  const askAmounts = (line: number): boolean => amountsAs.asks && ask('amountStyle', amountsAs.sample ?? '', line, amountChoices(amountsAs.sample ?? ''), { id: 'amountStyle' }) === null
   const dates = dateOrderOf(columnCells('date'))
   const amounts = columnCells('amount').map((c) => readAmount(c, style)).flatMap((r) => ('cents' in r && r.cents !== 0 ? [r.cents] : []))
   const minusTable = amounts.filter((c) => c < 0).length * 2 > amounts.length
@@ -318,6 +324,7 @@ export async function planPaymentImport(table: CsvTable, stock: PaymentImportSto
     row.amountCents = amount
     if (problems.length > 0) { end('rejected', ...problems); continue }
 
+    if (askAmounts(line)) { row.amountCents = null; end(answer === 'skip' ? 'left' : 'open'); continue }
     let open = false
     if ('ambiguous' in read) {
       const order = ask('dateOrder', dates.sample ?? '', line, [{ value: 'dayFirst', label: 'Tag zuerst (Tag/Monat/Jahr)' }, { value: 'monthFirst', label: 'Monat zuerst (Monat/Tag/Jahr)' }], { id: 'dateOrder' }) as DateOrder | null

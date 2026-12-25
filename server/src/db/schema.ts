@@ -2412,7 +2412,7 @@ export const BANK_ACCOUNT_KINDS = ['mixed', 'rental'] as const
 export const BANK_SET_ASIDE = ['transfer', 'notRental', 'other'] as const
 // #763: wie der Vermieter die Rückfrage beim Einlesen beantwortet hat (Miete oder Kaution; privat wird nicht gespeichert).
 export const BANK_ANSWER_AS = ['rent', 'deposit'] as const
-export const BANK_FORMATS = ['camt.052', 'camt.053', 'camt.054', 'mt940'] as const
+export const BANK_FORMATS = ['camt.052', 'camt.053', 'camt.054', 'mt940', 'csv'] as const
 
 // Ein Konto des Vermieters. `mixed` (Voreinstellung) heißt: Privates kann darauf stehen und wird nie einzeln
 // gespeichert. `rental` gilt erst nach ausdrücklicher Bestätigung, deren Zeitpunkt hier steht.
@@ -2446,6 +2446,9 @@ export const bankImports = sqliteTable('bank_imports', {
   openingBalanceCents: integer('opening_balance_cents'),
   closingBalanceCents: integer('closing_balance_cents'),
   importedAt: text('imported_at').notNull(),
+  // CSV (#1018) und camt.052 (#1321): Tage aus der Datei, die nicht eingelesen sind; offen, bis eine andere Datei sie bringt (bank/coverage.ts,
+  // `openDaysOf`). `pendingOnly`: Dort stand nur Vorgemerktes, die Bank kann es an einem anderen Tag buchen.
+  skippedDays: text('skipped_days', { mode: 'json' }).$type<{ day: string; pendingOnly?: true }[]>(),
   // Die Fassung der Normierung des Fingerabdrucks (bank/statement.ts, FINGERPRINT_VERSION), mit der die Umsätze
   // dieses Imports gespeichert sind; vor 2 kann ein Tag aus zwei Auszügen stammen (#1324).
   fingerprintVersion: integer('fingerprint_version').notNull(),

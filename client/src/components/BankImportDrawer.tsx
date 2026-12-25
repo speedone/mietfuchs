@@ -7,6 +7,9 @@ import { api, ApiError, errorText, fmtEuro } from '../api'
 import { importDecisionsOf, importDoneText, importPreviewText, LATER_HINT, LATER_OPTION, LINE_HINT, lineQuestionView, NO_TENANCY_YET, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
 import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportPreview, BankImportQuestion } from '../types'
+import { NO_TABLE, rememberColumns, rememberedColumns, tableField } from '../bankTableView'
+import type { BankTableDecisions } from '../../../shared/bankTable.ts'
+import BankTableReview from './BankTableReview'
 import Drawer from './Drawer'
 import Field, { FieldMessage } from './Field'
 import { NoticeBox } from './Notice'
@@ -33,6 +36,9 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
   onDone: (message: string) => void
 }) {
   const [answers, setAnswers] = useState<Record<string, QuestionAnswer>>({})
+  // #1018: Antworten zu den Spalten einer CSV-Datei; `remembered`, solange die Spalten vom letzten Einlesen gelten
+  const [table, setTable] = useState<BankTableDecisions>(NO_TABLE)
+  const [remembered, setRemembered] = useState(false)
   const [preview, setPreview] = useState<BankImportPreview | null>(null)
   const [planning, setPlanning] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -43,13 +49,27 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
   // nennt; sonst verschwände das Feld unter der Hand.
   const [questions, setQuestions] = useState<BankImportQuestion[]>([])
 
+  const fields = (more: Record<string, string> = {}): FormData => form(file, { decisions: JSON.stringify(importDecisionsOf(questions, answers)), ...(table === NO_TABLE ? {} : { table: tableField(table) }), ...more })
+  // Mit anderen Spalten oder einem anderen Konto sind es andere Umsätze: Die Rückfragen dazu beginnen von vorn
+  const changeTable = (next: BankTableDecisions) => {
+    setStale(null)
+    setQuestions([])
+    setAnswers({})
+    setTable(next)
+  }
+
   useEffect(() => {
     const mine = ++seq.current
     setPlanning(true)
-    const decisions = importDecisionsOf(questions, answers)
-    api<BankImportPreview>('/api/bank/import/plan', { method: 'POST', body: form(file, { decisions: JSON.stringify(decisions) }) })
+    api<BankImportPreview>('/api/bank/import/plan', { method: 'POST', body: fields() })
       .then((p) => {
         if (mine !== seq.current) return
+        const columns = p.table && table === NO_TABLE ? rememberedColumns(p.table) : null
+        if (columns) {
+          setRemembered(true)
+          setTable({ ...NO_TABLE, columns })
+          return
+        }
         setPreview(p)
         merge(p)
         setError(null)
@@ -60,7 +80,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
       .finally(() => {
         if (mine === seq.current) setPlanning(false)
       })
-  }, [file, answers]) // eslint-disable-line react-hooks/exhaustive-deps -- `questions` wächst nur aus der Antwort
+  }, [file, answers, table]) // eslint-disable-line react-hooks/exhaustive-deps -- `questions` wächst nur aus der Antwort
 
   const answer = (key: string, patch: QuestionAnswer) => {
     setStale(null)
@@ -93,15 +113,18 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
   const shown = questions.filter((q) => answers[questionKey(q)] !== undefined || (preview?.questions ?? []).some((p) => questionKey(p) === questionKey(q)))
   const open = questionProblems(shown, answers)
   const unanswered = shown.filter((q) => q.type === 'entry' && answers[questionKey(q)]?.as === undefined)
+  // Die Datei selbst ist noch nicht geklärt: Dann hat der Server keinen Plan und keine Marke
+  const tableOpen = preview?.table !== undefined && preview.token === ''
+  const csv = preview?.table !== undefined
   const ready = !planning && preview !== null && preview.ready && open.length === 0
 
   const submit = async () => {
     if (!preview || !ready || busy) return
     setBusy(true)
     try {
-      const decisions = importDecisionsOf(questions, answers)
-      const res = await api<{ ok: true; sentence: string }>('/api/bank/import', { method: 'POST', body: form(file, { decisions: JSON.stringify(decisions), token: preview.token }) })
-      onDone(importDoneText(preview.summary))
+      await api<{ ok: true; sentence: string }>('/api/bank/import', { method: 'POST', body: fields({ token: preview.token }) })
+      if (preview.table && table.columns) rememberColumns(preview.table)
+      onDone(importDoneText(preview.summary, csv))
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.data.preview) {
         const fresh = e.data.preview as BankImportPreview
@@ -115,17 +138,18 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
   }
 
   return (
-    <Drawer open title="Kontoauszug einlesen" subtitle={file.name} onClose={onClose} value={answers} busy={busy} onSubmit={() => void submit()}
+    <Drawer open title="Kontoauszug einlesen" subtitle={file.name} onClose={onClose} width={csv ? 960 : undefined} value={{ answers, table }} busy={busy} onSubmit={() => void submit()}
       actions={<button type="button" className="btn" disabled={!ready || busy} aria-describedby={!ready && !planning && preview ? 'bank-import-why' : undefined} onClick={() => void submit()}>Einlesen</button>}>
       {error && <NoticeBox level="error" action={error} />}
       {stale && <NoticeBox level="warning" action={stale} />}
       {planning && !preview && <p className="muted">Die Datei wird gelesen …</p>}
       {preview && (
         <>
+          {preview.table && <BankTableReview preview={preview.table} choices={table} remembered={remembered} onChange={(next) => { if (next.columns !== table.columns) setRemembered(false); changeTable(next) }} />}
           {/* Solange Rückfragen offen sind, zählt der Satz nur die Tage ohne Frage („0 Umsätze“, #644); er steht
               erst da, wenn alles beantwortet ist. Was fehlt, sagt der Satz unter den Fragen. Der Satz entsteht aus den Zahlen
               (`importPreviewText`), mit demselben Wort wie die Mitteilung danach; `sentence` des Servers dient nur dem Vergleich darunter. */}
-          {(preview.ready || preview.questions.length === 0) && <p role="status">{importPreviewText(preview.summary)}</p>}
+          {!tableOpen && (preview.ready || preview.questions.length === 0) && <p role="status">{importPreviewText(preview.summary, csv)}</p>}
           {/* Was der Satz zum Ergebnis schon sagt ("schon eingelesen"), steht nicht noch einmal als Befund (Klicktest B2). */}
           {preview.findings.filter((f) => f.message !== preview.sentence).map((f, i) => <NoticeBox key={i} level={f.level} context={f.where} action={f.message} />)}
           {/* Nachtrag 13.11.: Hundert private Eingänge sollen nicht hundert Klicks kosten. „privat“ ist die sichere Wahl, davon
@@ -221,7 +245,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
               </fieldset>
             )
           })}
-          {!ready && !planning && <p id="bank-import-why" className="muted">{open.length > 0 ? (open.every((p) => p.field?.startsWith('line:')) ? 'Bitte berichtigen Sie zuerst die Anzahl.' : 'Bitte beantworten Sie zuerst die Rückfragen.') : 'In dieser Datei ist nichts einzulesen.'}</p>}
+          {!ready && !planning && <p id="bank-import-why" className="muted">{preview.table?.problem ? 'Bitte prüfen Sie zuerst die Spalten.' : open.length > 0 || tableOpen ? (!tableOpen && open.every((p) => p.field?.startsWith('line:')) ? 'Bitte berichtigen Sie zuerst die Anzahl.' : 'Bitte beantworten Sie zuerst die Rückfragen.') : 'In dieser Datei ist nichts einzulesen.'}</p>}
         </>
       )}
     </Drawer>

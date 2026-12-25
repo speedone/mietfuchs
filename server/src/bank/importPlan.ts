@@ -15,12 +15,12 @@ import crypto from 'node:crypto'
 import { germanDate } from '../../../shared/law/register.ts'
 import { compareText } from '../apportion.ts'
 import { formatIban } from '../../../shared/iban.ts'
-import type { BankImportDecision, BankImportFinding, BankImportQuestion } from '../../../shared/types.ts'
-import { addIsoDays } from './coverage.ts'
-import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, otherSheet, sameSums, segOf, sheetOf, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
+import type { BankImportDecision, BankImportFinding, BankImportQuestion, BankOpenDays } from '../../../shared/types.ts'
+import { addIsoDays, openDaysOf } from './coverage.ts'
+import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, isReport, otherSheet, sameSums, segOf, sheetOf, showsWholeDay, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
 import { linesOf, netOf, sumsOf, type Line, type LineSums } from './lines.ts'
 import { createdOn, FINGERPRINT_VERSION, SINGLE_SOURCE_VERSION, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
-import type { BankAccount, BankDay, BankImport, BankOpenLine, BankStock, BankTransaction, TenancyPayer } from './model.ts'
+import type { BankAccount, BankDay, BankImport, BankOpenLine, BankStock, BankTransaction, SkippedDay, TenancyPayer } from './model.ts'
 
 export type ImportDecision = BankImportDecision
 
@@ -46,8 +46,8 @@ export type ImportPlan = {
   // `alreadyImportedOn` (JJJJ-MM-TT) nur, wenn der Auszug schon eingelesen war und nichts zu tun bleibt: Die Oberfläche
   // baut ihre Sätze aus diesen Angaben (client/src/bankView.ts), nicht aus `sentence`.
   // `open`: Zeilen, über die der Vermieter noch entscheiden muss; sie bleiben zurück, bis er antwortet. `settled`: Zeilen, die er
-  // eben als schon eingelesen bestätigt hat.
-  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string }
+  // eben als schon eingelesen bestätigt hat. `openDays`: ausgelassene Tage, mit denen die nächste Datei beginnen muss (#1018).
+  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays }
   sentence: string
   ready: boolean
   // Die Kennungen, die dieser Plan erzeugt hat; die Prüfmarke sieht von ihnen ab.
@@ -83,14 +83,14 @@ const dayDifference = (a: LineSums, b: LineSums): string => (a.entryCount === b.
   : `${plural(a.entryCount, 'Umsatz', 'Umsätze')} statt ${b.entryCount}`)
 
 // Die Buchungstage eines Auszugs, die abgeschlossen sind (Regel 4). Tagesauszüge (camt.053, MT940): jeder. camt.052:
-// nur Tage vor dem Kalendertag der Erstellung; ohne Erstellung keiner.
+// nur Tage vor dem Kalendertag der Erstellung; ohne Erstellung keiner. Ebenso eine CSV-Datei (#1018).
 function closedBefore(s: BankStatement): string | null {
-  if (s.format !== 'camt.052') return null
+  if (!isReport(s.format)) return null
   return createdOn(s)
 }
 
 const balanceFails = (s: BankStatement): boolean =>
-  s.format !== 'camt.052' && s.format !== 'camt.054' && s.openingBalanceCents !== null && s.closingBalanceCents !== null
+  !isReport(s.format) && s.format !== 'camt.054' && s.openingBalanceCents !== null && s.closingBalanceCents !== null
   && s.openingBalanceCents + s.entries.reduce((a, e) => a + e.amountCents, 0) !== s.closingBalanceCents
 
 function toTransaction(e: BankEntry, id: string, accountId: string, importId: string): BankTransaction {
@@ -120,7 +120,7 @@ function toTransaction(e: BankEntry, id: string, accountId: string, importId: st
 }
 
 // Der Import, zu dem die Umsätze eines Auszugs dieser Datei gehören; `used`: Er wird geschrieben, `existing`: Er steht schon da
-type Taken = { source: StatementPart; importId: string; used: boolean; existing: boolean; opening: number | null; closing: number | null }
+type Taken = { source: StatementPart; importId: string; used: boolean; existing: boolean; opening: number | null; closing: number | null; skipped: Map<string, SkippedDay> }
 type KeptOpen = { dk: string; date: string; accountId: string; group: string; amountCents: number | null; count: number; sameAs: string | Taken | null; owner: Taken; storedImport: string | null }
 
 const linePlaceOf = (l: Line): { counterpartyName: string | null; counterpartyIban: string | null; purpose: string; parts: number; place: string } =>
@@ -177,10 +177,13 @@ export function planBankImport(
 
   // Erster Durchgang je Auszug: Konto, Saldenprobe, abgeschlossene Tage. Welche Zeilen eines Tages gelten, entscheidet der zweite.
   const parts: StatementPart[] = []
+  // Was aus einer CSV-Datei (#1018) oder einem Tagesbericht (camt.052, #1321) ausbleibt: Es fehlte sonst unbemerkt, wenn die
+  // nächste Datei später beginnt
+  const skippedOf = new Map<StatementPart, SkippedDay[]>()
   const seen = new Set<string>()
   const breakdowns: { s: BankStatement; key: string; where: string }[] = []
   for (const { s, index } of ordered) {
-    const where = `${file.name}, ${placeOf(s, index)}`
+    const where = whereOf(s, index)
     const key = accountKeyOf(s)
     if (key === null) continue // der Leser hat es gemeldet
     if (s.format === 'camt.054') {
@@ -228,8 +231,10 @@ export function planBankImport(
     const closed = s.entries.filter((e) => (before === null || e.bookingDate < before) && (partialFirst === null || e.bookingDate > partialFirst))
     pending += s.entries.length - closed.length
     const entryDates = closed.map((e) => e.bookingDate).sort(compareText)
-    let fromDate = (before === null ? s.fromDate : null) ?? entryDates[0]
-    let toDate = (before === null ? s.toDate : null) ?? entryDates[entryDates.length - 1]
+    const skipped = !isReport(s.format) ? [] : [...(s.skippedDays ?? []), ...[...new Set(s.entries.map((e) => e.bookingDate))].filter((d) => !entryDates.includes(d)).map((day): SkippedDay => ({ day }))]
+      .sort((a, b) => compareText(a.day, b.day))
+    let fromDate = (before === null ? s.fromDate : null) ?? entryDates[0] ?? skipped[0]?.day
+    let toDate = (before === null ? s.toDate : null) ?? entryDates[entryDates.length - 1] ?? skipped.at(-1)?.day
     if (before !== null && before !== '' && entryDates.length > 0) toDate = addIsoDays(before, -1)
     if (!fromDate || !toDate) continue
     // Nachgebuchtes verschiebt den Beginn eines Tagesberichts nicht
@@ -237,7 +242,9 @@ export function planBankImport(
     // Nur Salden, die mit den Umsätzen aufgehen; ein einzelner kann der des ganzen Auszugs sein
     const [opening, closing] = s.openingBalanceCents !== null && s.closingBalanceCents !== null ? [s.openingBalanceCents, s.closingBalanceCents] : [s.partial?.opening ?? null, s.partial?.closing ?? null]
     const balanced = s.format !== 'camt.052' && opening !== null && closing !== null
-    parts.push({ s, index, accountId: account.id, fromDate, toDate, opening: balanced ? opening : null, closing: balanced ? closing : null, closed, pages: [] })
+    const part: StatementPart = { s, index, accountId: account.id, fromDate, toDate, opening: balanced ? opening : null, closing: !balanced ? null : s.format === 'csv' ? opening + closed.reduce((sum, e) => sum + e.amountCents, 0) : closing, closed, pages: [] }
+    parts.push(part)
+    if (skipped.length > 0) skippedOf.set(part, skipped)
   }
 
   // Ein Import je Konto und Zeitraum (Integration D1): Der Schlüssel der Tabelle ließe zwei nicht zu. Seiten, die sich nicht zu
@@ -256,10 +263,13 @@ export function planBankImport(
   }
   const rowKey = (p: StatementPart): string => `${p.accountId}|${p.fromDate}|${p.toDate}`
   const taken = new Map<string, Taken>()
-  for (const [key, list] of groupedBy(sources, rowKey)) {
+  for (const [key, all] of groupedBy(sources, rowKey)) {
+    // Ein Bericht, der nur ausgelassene Tage bringt, gibt dem Import weder Format noch Salden
+    const bringing = all.filter((p) => !isReport(p.s.format) || p.closed.length > 0)
+    const list = bringing.length > 0 ? bringing : all
     const [first = assertNever()] = list
     const known = stock.imports.find((i) => i.accountId === first.accountId && i.fileSha256 === file.sha256 && i.fromDate === first.fromDate && i.toDate === first.toDate)
-    const balances = (p: StatementPart) => (p.s.format === 'camt.052' ? { opening: null, closing: null } : p.pages.length > 0 ? { opening: p.opening, closing: p.closing } : { opening: p.s.openingBalanceCents, closing: p.s.closingBalanceCents })
+    const balances = (p: StatementPart) => (p.s.format === 'camt.052' ? { opening: null, closing: null } : p.pages.length > 0 || p.s.format === 'csv' ? { opening: p.opening, closing: p.closing } : { opening: p.s.openingBalanceCents, closing: p.s.closingBalanceCents })
     let row = balances(first)
     const rest = list.slice(1).map(balances)
     const passed = new Set([row.opening, row.closing])
@@ -275,7 +285,9 @@ export function planBankImport(
     function joins(b: { opening: number | null; closing: number | null }): boolean {
       return b.opening !== b.closing && ((b.opening !== null && b.opening === row.closing) || (b.closing !== null && b.closing === row.opening))
     }
-    taken.set(key, { source: first, importId: known ? known.id : id(), used: false, existing: known !== undefined, ...row })
+    const skipped = new Map<string, SkippedDay>()
+    for (const d of all.flatMap((p) => skippedOf.get(p) ?? [])) if (!d.pendingOnly || !skipped.has(d.day)) skipped.set(d.day, d)
+    taken.set(key, { source: first, importId: known ? known.id : id(), used: false, existing: known !== undefined, skipped, ...row })
   }
   const takenOf = (p: StatementPart): Taken => taken.get(rowKey(p)) ?? assertNever()
   // Seiten eines Auszugs, die für sich stehen blieben: Keine zeigt sicher den ganzen Tag
@@ -314,8 +326,9 @@ export function planBankImport(
       storedSegs(account, date, rows, importOf), list.map((p) => segOf(p, date, named(linesOn(p, date), takenOf(p), groupOf, importOf), amongPages.has(p))), rows.length === 0 ? [] : [rows.map(countedSums).reduce(addSums), rows.map(rawSums).reduce(addSums)],
       (l) => isPrivate(account, l),
       (a, b) => (a && b ? compareParts(a, b) : 0))
-    if (differs) {
-      warn(`${file.name}, ${placeOf(differs.source?.s ?? first.s, differs.source?.index ?? first.index)}`, rows.length > 0
+    // Bleiben Ein- und Ausgänge gleich, fehlt nur eine Zeile über 0 €
+    if (differs && (differs.sums.creditCents !== differs.total.creditCents || differs.sums.debitCents !== differs.total.debitCents)) {
+      warn(whereOf(differs.source?.s ?? first.s, differs.source?.index ?? first.index), rows.length > 0
         ? `Der ${germanDate(date)} sieht in dieser Datei anders aus (${dayDifference(differs.sums, differs.total)}). Übernommen ist der frühere Stand; nehmen Sie den früheren Import unter „Konten“ zurück, wenn dieser Auszug gelten soll.`
         : `Der ${germanDate(date)} steht in dieser Datei in zwei Auszügen, die nicht übereinstimmen: Dieser zeigt ${dayDifference(differs.sums, differs.total)}. Übernommen ist der Auszug mit mehr Umsätzen; bitte vergleichen Sie ihn mit Ihrem Konto.`)
     }
@@ -334,6 +347,8 @@ export function planBankImport(
     // Gleiche Zeilen sind eine Frage mit Anzahl
     const groups = new Map<string, OpenLine<StatementPart | null>[]>()
     for (const o of open) {
+      // Ein Rechnungsabschluss über 0 € ist keine Zahlung: Dazu gibt es nichts zu fragen
+      if (o.line.cents === 0) continue
       const other = o.other && importOf.get(o.other)
       const seen = (typeof other === 'string' ? [other] : rows.map((r) => r.importId)).find((i) => (known.get(`${groupOf.get(o.line) ?? ''}|${i}`) ?? 0) > 0)
       if (seen !== undefined) {
@@ -410,7 +425,7 @@ export function planBankImport(
     const known = exact ?? (dates.length > 0 && dates.every((d) => (storedDays.get(d) ?? []).some((r) => ofFile.has(r.importId))) ? mine[0] : undefined)
     if (known && dates.every((d) => unchanged.has(d))) {
       alreadyImported.push(known.importedAt)
-      warn(`${file.name}, ${placeOf(p.s, p.index)}`, `Dieser Auszug wurde am ${germanDate(dayOfStamp(known.importedAt))} schon eingelesen.`)
+      warn(whereOf(p.s, p.index), `Dieser Auszug wurde am ${germanDate(dayOfStamp(known.importedAt))} schon eingelesen.`)
     } else for (const d of dates) if (unchanged.has(d)) knownDates.add(d)
   }
   knownDays = knownDates.size
@@ -422,17 +437,30 @@ export function planBankImport(
     warn(`${file.name}, ${placeOf(first.s, first.index)}`, `Die Seiten dieses Auszugs ergeben zusammen nicht seinen Endsaldo (${euro(Math.abs(cents))} zu ${cents > 0 ? 'viel' : 'wenig'}); eine Seite fehlt oder steht doppelt da. Betroffen sein können: ${pageDays.map(germanDate).join(', ')}. Bitte vergleichen Sie mit Ihrem Konto.`)
   }
   for (const t of taken.values()) {
-    if (!t.used || t.existing) continue
+    if (t.existing) continue
     const { s, accountId, fromDate, toDate } = t.source
-    writes.imports.push({
+    const row: BankImport = {
       id: t.importId, accountId, fileSha256: file.sha256, fileName: file.name, format: s.format, statementId: s.statementId,
       fromDate, toDate, openingBalanceCents: t.opening, closingBalanceCents: t.closing, importedAt: now, fingerprintVersion: FINGERPRINT_VERSION,
-    })
+      skippedDays: t.skipped.size > 0 ? [...t.skipped.values()] : null,
+    }
+    // Ohne neuen Umsatz entsteht ein Import nur, wenn er einen offenen Tag bringt oder schließt
+    if (t.used || JSON.stringify(openDaysAt(accountId)) !== JSON.stringify(openDaysAt(accountId, row))) writes.imports.push(row)
   }
   for (const b of breakdowns) planBreakdown(b.s, b.key, b.where)
 
+  // Offene Tage eines Kontos, wie sie nach diesem Einlesen dastehen
+  function openDaysAt(accountId: string, more?: BankImport): BankOpenDays | undefined {
+    const known = new Set([...stock.days, ...writes.days].flatMap((d) => (d.accountId === accountId ? [d.date] : [])))
+    return openDaysOf([...stock.imports, ...writes.imports, ...(more ? [more] : [])].filter((i) => i.accountId === accountId), known)
+  }
+
+  function whereOf(s: BankStatement, index: number): string {
+    return s.format === 'csv' ? file.name : `${file.name}, ${placeOf(s, index)}`
+  }
   // Wo ein Umsatz steht, in Worten des Vermieters: Seiten heißen Seiten, nicht „Auszug M-2“
   function placeOf(s: BankStatement, index: number): string {
+    if (s.format === 'csv') return `„${file.name}“`
     const inFile = read.statements.filter((o) => o.file === s.file && o.format === s.format && accountKeyOf(o) === accountKeyOf(s))
     const sheet = sheetOf(s)
     const pages = inFile.filter((o) => (s.statementId !== null && o.statementId === s.statementId) || (s.fromDate !== null && s.toDate !== null && o.fromDate === s.fromDate && o.toDate === s.toDate))
@@ -499,19 +527,22 @@ export function planBankImport(
       const [alone, all] = [balanceBefore(i, date, true), balanceBefore(i, date, false)]
       // Ebenso, wenn ein anderer Import zu diesem Tag beitrug: Der Saldo gilt für den Tag, nicht für diesen Beitrag
       const shared = all !== null && rows.some((r) => r !== row && within(i, r))
-      const start = (all === null || all === alone) && !shared ? alone : null
+      const start = ((all === null || all === alone) && !shared ? alone : null) ?? (rows.length === 1 && all === null ? edgeBalance(i, row) : null)
       return [{
         source: null, format: i.format, lines, start, end: start === null ? null : start + row.creditCents - row.debitCents, inner: false,
-        whole: i.format === 'camt.052' || (alone !== null && (sheetOf(i)?.page ?? 1) === 1), numbered: false,
+        whole: showsWholeDay(i.format, i.fromDate, lastDayOf(i), date) || (i.format !== 'csv' && alone !== null && (sheetOf(i)?.page ?? 1) === 1), numbered: false,
         extents: [{ fromDate: i.fromDate, toDate: i.toDate, loose: false, sheet: sheetOf(i), page: null, opening: i.openingBalanceCents, closing: i.closingBalanceCents }], stored: true, own: ofFile.has(i.id), hidden: hidden.entryCount > 0 ? hidden : null, ids: idsOfImport(i),
         chain: [importChain.get(i.id) ?? null], foreign: date < i.fromDate || date > i.toDate,
       }]
     })
     const [first] = segs
-    if (!first || segs.some((x) => x.own)) return segs
+    // Eine CSV-Datei bleibt für sich: Zusammengefasst sähen ihre Umsätze aus wie die einer Seite des anderen Formats
+    if (!first || segs.some((x) => x.own) || (segs.some((x) => x.format === 'csv') && segs.some((x) => x.format !== 'csv'))) return segs
     // Auszüge, deren Salden mit allen gespeicherten Tagen ihres Zeitraums aufgehen: Sie zeigen den ganzen Tag. Nennen sie
     // verschiedene Salden davor (die Umsätze heben sich irgendwo auf), beweist keiner etwas.
     const proofs = stock.imports.flatMap((i) => {
+      // Der Saldo einer CSV-Datei sagt nur etwas über Tage aus CSV-Dateien, und der eines Auszugs nichts über sie
+      if ((i.format === 'csv') !== (first.format === 'csv')) return []
       if (i.accountId !== account.id || i.fromDate > date || i.toDate < date) return []
       const start = balanceBefore(i, date, false)
       if (start === null) return []
@@ -520,24 +551,39 @@ export function planBankImport(
       if (alone !== null && (alone !== start || rows.some((r) => r.importId !== i.id))) return []
       if (rows.some((r) => besideOf(i).has(r.importId))) return []
       const dates = stock.days.filter((d) => (alone === null ? within(i, d) : d.importId === i.id)).map((d) => d.date)
-      return [{ format: i.format, start, inner: dates.some((d) => d < date) && dates.some((d) => d > date) }]
+      return [{ format: i.format, start, first: (sheetOf(i)?.page ?? 1) === 1, inner: dates.some((d) => d < date) && dates.some((d) => d > date) }]
     })
     const proof = proofs.find((x) => x.inner) ?? proofs[0]
     if (!proof || (segs.length === 1 && first.start !== null && !proof.inner)) return segs
     const agreed = proofs.every((x) => x.start === proof.start) && (segs.some((x) => x.start === null) || segs.some((x) => x.start === proof.start))
-    const { inner, start, format } = agreed ? proof : { inner: false, start: null, format: first.format }
+    const { inner, start, format, first: firstSheet } = agreed ? proof : { inner: false, start: null, format: first.format, first: false }
     return [{
       ...first, format, lines: segs.flatMap((x) => x.lines), start, end: start === null ? null : start + rows.reduce((sum, r) => sum + r.creditCents - r.debitCents, 0), inner,
       chain: segs.flatMap((x) => x.chain), foreign: segs.some((x) => x.foreign),
-      whole: agreed && (first.whole || inner), extents: segs.flatMap((x) => x.extents),
+      whole: agreed && (first.whole || inner), balanced: firstSheet, extents: segs.flatMap((x) => x.extents),
       ids: new Set(segs.flatMap((x) => [...x.ids])),
       hidden: segs.flatMap((x) => x.hidden ?? []).reduce<LineSums | null>((a, b) => (a ? addSums(a, b) : b), null),
     }]
   }
 
+  // Beginnt eine CSV-Datei mitten in einem Tag, den schon eine andere brachte, gehen ihre Salden mit den ganzen Tagen nicht auf (#1018).
+  // Der Tag am anderen Ende hat seinen Saldo trotzdem, solange dort und weiter außen nur sie beitrug und keine Frage offen ist.
+  function edgeBalance(i: BankImport, row: BankDay): number | null {
+    if (i.format !== 'csv' || i.openingBalanceCents === null || i.closingBalanceCents === null) return null
+    const touched = [...stock.days.filter((d) => d.importId !== i.id && within(i, d)).map((d) => d.date), ...(stock.openLines ?? []).filter((o) => o.accountId === i.accountId).map((o) => o.bookingDate)]
+    const own = (at: (date: string) => boolean): number => stock.days.reduce((sum, d) => (d.importId === i.id && at(d.date) ? sum + d.creditCents - d.debitCents : sum), 0)
+    if (touched.every((d) => d > row.date)) return i.openingBalanceCents + own((d) => d < row.date)
+    if (touched.every((d) => d < row.date)) return i.closingBalanceCents - own((d) => d >= row.date)
+    return null
+  }
+
+  function lastDayOf(i: BankImport): string {
+    return stock.days.reduce((max, d) => (d.importId === i.id && d.date > max ? d.date : max), '')
+  }
   // Andere Seiten desselben Auszugs, aus eigenen Dateien eingelesen: Ihre Umsätze liegen nicht zwischen den Salden dieser Seite
   function besideOf(i: BankImport): Set<string> {
-    const known = beside.get(i.id) ?? new Set(stock.imports.filter((o) => o.id !== i.id && o.accountId === i.accountId && o.format === i.format
+    // Eine CSV-Datei hat keine Seiten; ein gleicher Zeitraum heißt nur, dass beide am selben Tag abgerufen sind
+    const known = beside.get(i.id) ?? new Set(stock.imports.filter((o) => i.format !== 'csv' && o.id !== i.id && o.accountId === i.accountId && o.format === i.format
       && ((o.fromDate === i.fromDate && o.toDate === i.toDate) || otherSheet(sheetOf(i), sheetOf(o)))).map((o) => o.id))
     beside.set(i.id, known)
     return known
@@ -572,6 +618,8 @@ export function planBankImport(
   // Regel 7: einordnen. 'store' speichern, 'transfer' speichern und als Umbuchung beiseitelegen, 'private' nur in der
   // Tagessumme, 'question' fragt den Vermieter.
   function classify(account: BankAccount, e: BankEntry, entryKey: string): 'store' | 'transfer' | 'private' | 'question' {
+    // Ein Rechnungsabschluss über 0 € zählt im Tag und ist keine Zahlung (die Tabelle nimmt ihn auch nicht an)
+    if (e.amountCents === 0) return 'private'
     const iban = e.counterpartyIban
     const own = iban !== null && ownIbans.has(iban)
     if (account.kind === 'rental') return own ? 'transfer' : 'store'
@@ -645,7 +693,10 @@ export function planBankImport(
   const open = stillOpen
   const nothingElse = open === 0 && settled === 0 && stored === 0 && knownDays === 0 && pending === 0 && writes.days.length === 0
   const importedOn = nothingElse && alreadyImported.length > 0 ? dayOfStamp(alreadyImported[0] ?? '') : null
-  const summary = { stored, knownDays, pending, ...(open > 0 ? { open } : {}), ...(settled > 0 ? { settled } : {}), ...(importedOn !== null ? { alreadyImportedOn: importedOn } : {}) }
+  const opens = [...new Set(read.statements.flatMap((s) => accountOf(accountKeyOf(s) ?? '')?.id ?? []))].flatMap((a) => openDaysAt(a) ?? [])
+  const [openFrom] = opens.map((o) => o.from).sort(compareText)
+  const openDays = openFrom === undefined ? {} : { openDays: { days: [...new Set(opens.flatMap((o) => o.days))].sort(compareText), from: openFrom } }
+  const summary = { stored, knownDays, pending, ...(open > 0 ? { open } : {}), ...(settled > 0 ? { settled } : {}), ...(importedOn !== null ? { alreadyImportedOn: importedOn } : {}), ...openDays }
   const sentence = importedOn !== null
     ? `Dieser Auszug wurde am ${germanDate(importedOn)} schon eingelesen.`
     : [
@@ -653,7 +704,7 @@ export function planBankImport(
         ...(knownDays > 0 ? [`${plural(knownDays, 'Tag', 'Tage')} schon eingelesen`] : []),
         ...(open > 0 ? [`${plural(open, 'Umsatz', 'Umsätze')} mit offener Frage`] : []),
         ...(settled > 0 ? [`${plural(settled, 'Umsatz', 'Umsätze')} als schon eingelesen bestätigt`] : []),
-        ...(pending > 0 ? [`${plural(pending, 'Umsatz kommt', 'Umsätze kommen')} mit dem Tagesauszug`] : []),
+        ...(pending > 0 ? [`${plural(pending, 'Umsatz kommt', 'Umsätze kommen')} ${read.statements.some((s) => s.format === 'csv') ? 'mit Ihrer nächsten Datei' : 'mit dem Tagesauszug'}`] : []),
       ].join(', ') + '.'
   return { writes, questions, findings, summary, sentence, ready: questions.every((q) => q.type === 'line'), newIds }
 }

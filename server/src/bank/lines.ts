@@ -92,6 +92,22 @@ const EXACT: readonly ((l: Line) => string | null)[] = [
   (l) => (lookOf(l) === '' ? null : lookOf(l)),
 ]
 
+// Was außer `mayBeSame` für ein Paar spricht, das Stärkste zuerst. Nicht jeder Auszug nennt IBAN oder Namen: Sonst bliebe nicht die
+// Zeile übrig, die im anderen Auszug fehlt.
+type Traits = { iban: string | null; name: string; purpose: string }
+const alike = (a: string, b: string): boolean => a !== '' && b !== '' && (a.includes(b) || b.includes(a))
+const HINTS: readonly ((a: Traits, b: Traits) => boolean)[] = [
+  (a, b) => a.iban !== null && a.iban === b.iban && a.purpose === b.purpose,
+  (a, b) => a.name !== '' && a.name === b.name && a.purpose !== '' && a.purpose === b.purpose,
+  (a, b) => a.iban !== null && a.iban === b.iban && alike(a.purpose, b.purpose),
+  (a, b) => a.name !== '' && a.name === b.name && alike(a.purpose, b.purpose),
+  (a, b) => a.iban !== null && a.iban === b.iban,
+  (a, b) => a.name !== '' && a.name === b.name,
+  (a, b) => a.purpose !== '' && a.purpose === b.purpose,
+  (a, b) => alike(a.purpose, b.purpose),
+]
+const traitsOf = (l: Line): Traits => ({ iban: l.iban, name: nameOf(l), purpose: purposeKey(l.purpose) })
+
 // Jeder Zeile höchstens ein Gegenstück und umgekehrt, so viele wie möglich: erst die gleichen, dann über Tauschwege, damit die
 // Reihenfolge nichts ausmacht. Zeilen mit verschiedenen Kennungen kommen zusammen, wenn sonst nichts übrig ist.
 export function match(lines: readonly Line[], pool: readonly Line[], how: Compare): Map<Line, Line> {
@@ -122,6 +138,23 @@ export function match(lines: readonly Line[], pool: readonly Line[], how: Compar
   const byCents = new Map<number, Line[]>()
   for (const p of pool) if (!used.has(p)) byCents.set(p.cents, [...(byCents.get(p.cents) ?? []), p])
   const takenBy = new Map<Line, Line>()
+  // Zuerst belegt; ein Tauschweg darf es noch ändern, damit so viele wie möglich ein Gegenstück finden
+  if (how !== 'page') {
+    const traits = new Map([...lines, ...pool].map((l) => [l, traitsOf(l)]))
+    const seated = new Set<Line>()
+    for (const hint of HINTS) {
+      for (const l of lines) {
+        if (pairs.has(l) || seated.has(l)) continue
+        const found = (byCents.get(l.cents) ?? []).find((p) => {
+          const [a, b] = [traits.get(l), traits.get(p)]
+          return !takenBy.has(p) && a && b && hint(a, b) && !otherReference(l, p) && mayBeSame(l, p, how)
+        })
+        if (!found) continue
+        takenBy.set(found, l)
+        seated.add(l)
+      }
+    }
+  }
   const place = (l: Line, tried: Set<Line>, strict: boolean): boolean => (byCents.get(l.cents) ?? []).some((p) => {
     if (tried.has(p) || (strict && otherReference(l, p)) || !mayBeSame(l, p, how)) return false
     tried.add(p)

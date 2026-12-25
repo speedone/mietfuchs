@@ -7,6 +7,8 @@ import { UIProvider } from '../components/feedback'
 import { PropertyProvider } from '../property'
 import { formatIban } from '../../../shared/iban.ts'
 import type { BankAccountInfo, BankImportPreview, BankLinkPreview, BankTransactionView } from '../types'
+import type { BankTableDecisions, BankTablePreview } from '../../../shared/bankTable.ts'
+import { BANK_COLUMNS_KEY } from '../bankTableView'
 import Kontoauszug from './Kontoauszug'
 
 const OWN = 'DE89370400440532013000'
@@ -33,7 +35,7 @@ let sent: Sent[]
 let open: BankTransactionView[]
 let done: BankTransactionView[]
 let accounts: BankAccountInfo[]
-let planReply: (decisions: unknown) => BankImportPreview
+let planReply: (decisions: unknown, table: BankTableDecisions) => BankImportPreview
 let importReply: () => Response
 let linkPlanReply: (decisions: unknown) => BankLinkPreview
 let linkReply: () => Response
@@ -63,7 +65,7 @@ beforeEach(() => {
     if (path === '/api/bank/tenancies') return json([...tenancies, ...moreTenancies])
     if (path === '/api/bank/payers' && method === 'GET') return json(payers)
     if (path === '/api/bank/transactions' && method === 'GET') return json(query === 'state=done' ? done : open)
-    if (path === '/api/bank/import/plan') return json(planReply(JSON.parse(String((body as Record<string, string>).decisions ?? '[]'))))
+    if (path === '/api/bank/import/plan') return json(planReply(JSON.parse(String((body as Record<string, string>).decisions ?? '[]')), JSON.parse(String((body as Record<string, string>).table ?? '{}'))))
     if (path === '/api/bank/import') return importReply()
     if (path === '/api/bank/links/plan') return json(linkPlanReply((body as { decisions: unknown }).decisions))
     if (path === '/api/bank/links') return linkReply()
@@ -275,12 +277,22 @@ test('Konten: Art, Satz zur Lückenlosigkeit, Import zurücknehmen und „nur f�
   expect(await screen.findByText('Konto lückenlos eingelesen vom 01.06.2025 bis 30.06.2025.')).toBeTruthy()
   expect(screen.getByText(/Mischkonto/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: /^Zurücknehmen …/ }))
-  await confirmDialog('Zurücknehmen')
+  expect((await confirmDialog('Zurücknehmen')).textContent).toMatch(/Tage, die auch in anderen Dateien standen, fehlen danach ebenfalls: Lesen Sie diese Dateien noch einmal ein\./)
   await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url === '/api/bank/imports/i1')).toBe(true))
   fireEvent.click(screen.getByRole('button', { name: 'Nur für die Vermietung …' }))
   const dialog = await confirmDialog('Nur für die Vermietung')
   expect(dialog.textContent).toMatch(/Ab jetzt wird jeder Umsatz dieses Kontos einzeln gespeichert, auch ein privater\./)
   await waitFor(() => expect(sent.find((s) => s.method === 'PUT' && s.url === '/api/bank/accounts/a1')?.body).toEqual({ kind: 'rental', confirm: true }))
+})
+
+test('Konten: ein offener Tag ist ein Hinweis, eine Warnung erst mit einem späteren Import', async () => {
+  const openDays = { days: ['2025-06-05'], from: '2025-06-05' }
+  accounts = [account({ openDays }), account({ id: 'a2', label: 'Zweitkonto', openDays: { ...openDays, late: true } })]
+  renderPage()
+  const box = async (name: string) => (await screen.findByRole('region', { name })).textContent ?? ''
+  expect(await box(account().label)).toMatch(/Hinweis.*Noch offen.*ab dem 05\.06\.2025/)
+  expect(await box(account().label)).not.toMatch(/Warnung|Tage fehlen/)
+  expect(await box('Zweitkonto')).toMatch(/Warnung.*Tage fehlen.*ab dem 05\.06\.2025/)
 })
 
 test('Erledigte Umsätze: „Lösen …“ behält die Zahlung ab Werk', async () => {
@@ -785,4 +797,47 @@ test('#1324 schon gebucht: der Weg nennt das Lösen; ohne Beweis ist es eine Fra
   assert(box instanceof HTMLElement)
   expect(within(box).getByText(/Sind es dort wirklich mehrere gleiche Umsätze, müssen Sie nichts tun/)).toBeTruthy()
   expect(within(box).getByText(/Steht dort nur einer: Bitte öffnen Sie .*„Lösen und Zahlung löschen“.*„Beiseitelegen“/)).toBeTruthy()
+})
+
+// ---------- CSV-Datei der Bank (#1018) ----------
+const csvReply = (_: unknown, t: BankTableDecisions): BankImportPreview => {
+  const target = (i: number, own: BankTablePreview['columns'][number]['target']) => (t.columns ? t.columns[i] ?? null : own)
+  const later = t.values?.['complete:2025-06-03'] ?? ''
+  const table: BankTablePreview = {
+    header: true, headerLine: null, notices: [], problem: null,
+    columns: [{ name: 'Buchungstag', sample: '03.06.2025', target: target(0, 'bookingDate') }, { name: 'Text', sample: 'Miete', target: target(1, null) }, { name: 'Betrag', sample: '850,00', target: target(2, 'amount') }],
+    questions: [{ id: 'complete:2025-06-03', label: 'Haben Sie die Datei erst nach dem 03.06.2025 heruntergeladen?', hint: null, options: [{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nein' }], answer: later, problem: null }],
+    sample: [{ line: 2, bookingDate: '2025-06-03', amountCents: 85000, party: 'Erika Beispiel', purpose: 'Miete' }],
+    sums: { count: 1, from: '2025-06-03', to: '2025-06-03', credits: 1, creditCents: 85000, debits: 0, debitCents: 0 },
+  }
+  return later === '' ? preview({ questions: [], token: '', summary: { stored: 0, knownDays: 0, pending: 0 }, sentence: '', table }) : preview({ questions: [], ready: true, token: 'marke-3', table })
+}
+const chooseCsv = async () => {
+  fireEvent.change(await screen.findByLabelText('Datei mit Kontoauszügen', { selector: 'input' }), { target: { files: [new File(['x'], 'umsaetze.csv')] } })
+  return screen.findByRole('dialog')
+}
+test('#1018 CSV: Spalten, erste Umsätze und Rückfrage zur Datei; die Zuordnung gilt beim nächsten Mal', async () => {
+  localStorage.removeItem(BANK_COLUMNS_KEY)
+  planReply = csvReply
+  renderPage()
+  const drawer = await chooseCsv()
+  expect(await within(drawer).findByText(/^1 gebuchter Umsatz vom 03\.06\.2025 bis 03\.06\.2025: 1 Eingang über/)).toBeTruthy()
+  // Ohne Antwort zur Datei kein Satz mit 0 Umsätzen und kein Einlesen
+  expect(within(drawer).queryByText(/0 Umsätze/)).toBeNull()
+  const button = within(drawer).getByRole('button', { name: 'Einlesen' }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  fireEvent.change(within(drawer).getByLabelText(/^Text/), { target: { value: 'purpose' } })
+  fireEvent.change(within(drawer).getByLabelText(/^Haben Sie die Datei/), { target: { value: 'yes' } })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  const last = posts('/api/bank/import')[0]?.body as Record<string, string>
+  expect(JSON.parse(last.table ?? '')).toEqual({ values: { 'complete:2025-06-03': 'yes' }, columns: ['bookingDate', 'purpose', 'amount'], answers: {} })
+  expect(last.token).toBe('marke-3')
+  // Gemerkt sind Spaltennamen und Ziele, kein Umsatz
+  expect(localStorage.getItem(BANK_COLUMNS_KEY)).toBe('[{"names":["Buchungstag","Text","Betrag"],"columns":["bookingDate","purpose","amount"]}]')
+  const again = await chooseCsv()
+  expect(await within(again).findByText('Die Spalten sind zugeordnet wie beim letzten Einlesen einer solchen Datei.')).toBeTruthy()
+  expect((within(again).getByLabelText(/^Text/) as HTMLSelectElement).value).toBe('purpose')
+  localStorage.removeItem(BANK_COLUMNS_KEY)
 })

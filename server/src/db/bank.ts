@@ -6,7 +6,7 @@ import {
   bankAccounts, bankDays, bankImports, bankOpenLines, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers, units,
 } from './schema.ts'
 import { normalizeIban } from '../bank/statement.ts'
-import { coverageOf, type Coverage } from '../bank/coverage.ts'
+import { coverageOf, openDaysOf, type Coverage } from '../bank/coverage.ts'
 import { duplicatesOf } from '../bank/duplicates.ts'
 import type { BankAccount, BankImport, BankStock } from '../bank/model.ts'
 import type { ImportWrite } from '../bank/importPlan.ts'
@@ -14,7 +14,7 @@ import type { LinkWrite, SetAsideReason } from '../bank/linkPlan.ts'
 import { ibanHits, linkedCents, lookupTenancy, openCents, suggestWithSettlement, type MatchContext, type Suggestion } from '../bank/match.ts'
 import type { BankTransaction } from '../bank/model.ts'
 import { claimsInPurpose } from '../bank/purposeClaims.ts'
-import type { BankDuplicates, BankLinkView, BankNoSuggestion, BankOpenLineInfo, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
+import type { BankDuplicates, BankLinkView, BankNoSuggestion, BankOpenDays, BankOpenLineInfo, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { readDepositEntries, readPayments } from './read.ts'
@@ -63,7 +63,7 @@ export async function applyBankImport(db: Database, writes: ImportWrite): Promis
   })
 }
 
-export type BankAccountView = BankAccount & { coverage: Coverage | null; duplicates?: BankDuplicates[]; openLines?: BankOpenLineInfo[]; imports: BankImport[] }
+export type BankAccountView = BankAccount & { coverage: Coverage | null; openDays?: BankOpenDays; duplicates?: BankDuplicates[]; openLines?: BankOpenLineInfo[]; imports: BankImport[] }
 
 export async function readBankAccounts(db: Executor): Promise<BankAccountView[]> {
   const [accounts, imports, days, transactions, links, openLines] = await Promise.all([
@@ -78,7 +78,8 @@ export async function readBankAccounts(db: Executor): Promise<BankAccountView[]>
     const own = imports.filter((i) => i.accountId === a.id)
     const duplicates = duplicatesOf(a.id, { imports, days, transactions, links })
     const open = openLines.filter((o) => o.accountId === a.id).map((o) => ({ id: o.id, bookingDate: o.bookingDate, amountCents: o.amountCents, count: o.lineCount, fileName: o.fileName }))
-    return { ...a, coverage: coverageOf(own), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
+    const openDays = openDaysOf(own, new Set(days.flatMap((d) => (d.accountId === a.id ? [d.date] : []))))
+    return { ...a, coverage: coverageOf(own), ...(openDays ? { openDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
   })
 }
 

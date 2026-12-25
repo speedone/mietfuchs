@@ -33,9 +33,9 @@ läuft im Hintergrund und lässt sich in der Karte abbrechen; was schon da ist, 
   ihren Daten an. Reine XML-Rechnungen (XRechnung) nimmt Paperless-ngx in Version 3.6.3 nicht auf; lade sie direkt in
   Mietfuchs hoch. Aus anderen Dateien, etwa
   einem Word-Dokument, nimmt Mietfuchs die PDF-Fassung, die Paperless-ngx angelegt hat.
-- **Nicht übernommen** werden Kontoauszüge der Bank als MT940 oder CAMT (die gehören ins Mietkonto), Dateien über 25 MB und
-  solche, die Programmcode enthalten können. Einen Kontoauszug als CSV oder PDF erkennt Mietfuchs hier nicht und legt ihn
-  als Beleg ab. Abgelehntes steht mit dem Grund in der Karte, solange es dort das Schlagwort trägt. Willst du es nach einer
+- **Nicht übernommen** werden Kontoauszüge der Bank als MT940, CAMT oder CSV (die gehören ins Mietkonto), Dateien über 25 MB und
+  solche, die Programmcode enthalten können. Einen Kontoauszug als PDF erkennt Mietfuchs hier nicht und legt ihn als Beleg ab,
+  ebenso eine CSV-Datei ohne die üblichen Spaltennamen einer Bank. Abgelehntes steht mit dem Grund in der Karte, solange es dort das Schlagwort trägt. Willst du es nach einer
   Korrektur noch einmal versuchen, nimm ihm das Schlagwort, hole einmal und gib es ihm wieder.
 - **Ausgewertet wird nichts von selbst**, auch nicht, wenn du eine KI eingerichtet hast. Das entscheidest du am Beleg.
 - **Objekt:** Hast du ein Haus, gehört der Beleg gleich dazu. Bei mehreren liegt er ohne Objekt im Eingang, bis du ihn

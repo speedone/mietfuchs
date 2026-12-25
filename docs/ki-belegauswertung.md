@@ -58,7 +58,7 @@ laufende Heizperiode, etwa eine Wartung im Dezember, änderst du das Jahr der Bu
 Heizkostenabrechnung schon abgeschlossen, legt Mietfuchs keine neue Position an; gehört die Rechnung wirklich hinein, öffne sie zuerst wieder. Mehrere Heizzeilen einer Rechnung lassen sich mit einer Position ihrer Heizperiode verknüpfen. Bei einer reinen
 Heizrechnung nennt der Beleg im Eingang diese Heizperiode und den Zeitraum, in dem sie abgerechnet wird.
 
-**Kontoauszüge gehen nie an eine KI.** Legst du einen Auszug deiner Bank (camt oder MT940, auch als ZIP) im Eingang
+**Kontoauszüge gehen nie an eine KI.** Legst du einen Auszug deiner Bank (camt, MT940 oder die Umsatzliste als CSV, auch als ZIP) im Eingang
 ab, weist Mietfuchs ihn ab, ohne ihn zu speichern oder auszuwerten, und führt dich in den Reiter „Kontoauszug“ des Mietkontos. Dort liest
 er ihn ohne KI ein (siehe [Funktionsweise](funktionsweise.md)).
 

@@ -550,6 +550,7 @@ const FIELD_LABELS: Record<string, string> = {
   opening_balance_cents: 'Anfangssaldo',
   closing_balance_cents: 'Endsaldo',
   imported_at: 'Eingelesen am',
+  skipped_days: 'Ausgelassene Tage',
   fingerprint_version: 'Fassung des Fingerabdrucks',
   import_id: 'Import',
   entry_count: 'Anzahl der Umsätze',
@@ -757,6 +758,8 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   if (column === 'report' && table === 'report_views') return reportTitle(String(value))
   if (column === 'settings' && table === 'report_views' && typeof value === 'string') return settingsWords(value)
   if (column === 'e_invoice_notes' && typeof value === 'string') return notesText(value)
+  // Ausgelassene Tage einer CSV-Datei der Bank (#1018), als JSON-Liste mit `day`
+  if (column === 'skipped_days' && typeof value === 'string') return [...value.matchAll(/"day":"(\d{4}-\d{2}-\d{2})"/g)].map((m) => fmtDate(m[1] ?? '')).join(', ') || value
   if (typeof value === 'string' && ISO_MONTH.test(value) && MONTH_COLUMNS.has(column)) return column === 'period' ? `ab ${monthLabel(value)}` : monthLabel(value)
   if (typeof value === 'string') {
     const labels = (table ? TABLE_ENUM_LABELS[table]?.[column] : undefined) ?? ENUM_LABELS[column]

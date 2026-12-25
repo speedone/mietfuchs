@@ -7,6 +7,7 @@ import type {
 
 export type BankAccount = typeof bankAccounts.$inferSelect
 export type BankImport = typeof bankImports.$inferSelect
+export type SkippedDay = NonNullable<BankImport['skippedDays']>[number]
 export type BankDay = typeof bankDays.$inferSelect
 export type BankOpenLine = typeof bankOpenLines.$inferSelect
 export type BankTransaction = typeof bankTransactions.$inferSelect

@@ -4,7 +4,7 @@
 import { dayOfStamp } from '../../../shared/today.ts'
 import { useState } from 'react'
 import { api, errorText, fmtDate } from '../api'
-import { accountLabelProblem, accountRemoveBlock, coverageText, duplicatesView, openLinesView } from '../bankView'
+import { accountLabelProblem, accountRemoveBlock, coverageText, openDaysText, duplicatesView, openLinesView } from '../bankView'
 import type { BankAccountInfo, BankDuplicates, BankOpenLineInfo } from '../types'
 import Card from './Card'
 import Drawer from './Drawer'
@@ -124,6 +124,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
             ? <><Term id="mixedAccount">Mischkonto</Term>: Private Umsätze stehen nur als Tagessumme da.</>
             : <><Term id="rentalAccount">nur für die Vermietung</Term>: Jeder Umsatz wird einzeln gespeichert.</>}</p>
           <p className="m-0">{coverageText(a)} <Term id="bankCoverage">Was heißt lückenlos?</Term></p>
+          {a.openDays && <NoticeBox level={a.openDays.late ? 'warning' : 'hint'} title={a.openDays.late ? 'Tage fehlen' : 'Noch offen'} action={openDaysText(a.openDays)} />}
           {a.openLines && a.openLines.length > 0 && <OpenLinesNotice open={a.openLines} />}
           {a.duplicates?.map((d) => <DuplicatesNotice key={`${d.importId}:${d.certain}`} duplicates={d} />)}
           <ul>
@@ -133,7 +134,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
                 <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void (async () => {
                   const ok = await confirm({
                     title: 'Import zurücknehmen?',
-                    message: 'Die Umsätze und Tagessummen dieses Auszugs werden entfernt; danach lässt er sich neu einlesen. Sind Umsätze daraus schon Zahlungen zugeordnet, lösen Sie zuerst diese Zuordnungen.',
+                    message: 'Die Umsätze und Tagessummen dieses Auszugs werden entfernt; danach lässt er sich neu einlesen. Tage, die auch in anderen Dateien standen, fehlen danach ebenfalls: Lesen Sie diese Dateien noch einmal ein. Sind Umsätze daraus schon Zahlungen zugeordnet, lösen Sie zuerst diese Zuordnungen.',
                     confirmLabel: 'Zurücknehmen',
                     danger: true,
                   })

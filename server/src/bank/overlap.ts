@@ -13,7 +13,7 @@ import { createdOn, type BankEntry, type BankStatement } from './statement.ts'
 type Format = BankStatement['format']
 type Sheet = { statement: string; page: number }
 // Der Zeitraum und die Nummer einer Seite; `loose`: Eine Seite ohne eigenen Zeitraum kann zu jedem Auszug gehören
-type Extent = { fromDate: string; toDate: string; loose: boolean; sheet: Sheet | null; page: number | null; opening: number | null; closing: number | null }
+type Extent = { fromDate: string; toDate: string; loose: boolean; sheet: Sheet | null; page: number | null; opening: number | null; closing: number | null; unsure?: boolean }
 
 // Ein Auszug der Datei oder alle Seiten eines Auszugs, mit den abgeschlossenen Umsätzen. `opening` und `closing` nur, wenn beide
 // dastehen und mit den Umsätzen aufgehen: Manche Bank wiederholt auf jeder Seite den Anfangssaldo des ganzen Auszugs.
@@ -63,6 +63,13 @@ function leadsTo(a: Link, b: Link): boolean {
 }
 const inSequence = (x: DaySeg, y: DaySeg): boolean => x.chain.every((a) => y.chain.every((b) => a !== null && b !== null && (leadsTo(a, b) || leadsTo(b, a))))
 
+// Tagesbericht und CSV-Datei der Bank (#1018) sind kein Auszug: Sie haben keine Seiten, und der Tag ihrer Entstehung fehlt
+export const isReport = (format: string): boolean => format === 'camt.052' || format === 'csv'
+
+// Eine CSV-Datei kann mitten im ersten Tag beginnen („die letzten 500 Umsätze“) oder mitten im letzten enden (eine Seite der Liste);
+// sie sagt es nicht. `first`, `last`: ihre Tage mit Umsätzen
+export const showsWholeDay = (format: string, first: string, last: string, date: string): boolean => format === 'camt.052' || (format === 'csv' && first < date && date < last)
+
 const complete = (s: BankStatement): boolean => s.openingBalanceCents !== null && s.closingBalanceCents !== null
 
 // Blattnummer: eigens genannt oder als „Auszug/Blatt“ in der Nummer (MT940)
@@ -77,7 +84,7 @@ export const otherSheet = (a: Sheet | null, b: Sheet | null): boolean => a !== n
 const sameSheet = (a: Sheet | null, b: Sheet | null): boolean => a !== null && b !== null && a.statement === b.statement && a.page === b.page
 
 const extentOf = (p: StatementPart): Extent =>
-  ({ fromDate: p.fromDate, toDate: p.toDate, loose: !complete(p.s) && (p.s.fromDate === null || p.s.toDate === null), sheet: sheetOf(p.s), page: p.s.page ?? null, opening: p.s.openingBalanceCents, closing: p.s.closingBalanceCents })
+  ({ fromDate: p.fromDate, toDate: p.toDate, loose: !complete(p.s) && (p.s.fromDate === null || p.s.toDate === null), sheet: sheetOf(p.s), page: p.s.page ?? null, opening: p.s.openingBalanceCents, closing: p.s.closingBalanceCents, unsure: p.s.balanceUnsure === true })
 
 // ---------- Seiten eines Auszugs ----------
 
@@ -228,7 +235,7 @@ function unorderedWhole(pages: readonly StatementPart[]): boolean {
 
 // Seiten desselben Auszugs tragen denselben Zeitraum oder keinen und sind am selben Tag erstellt
 function groupKey(p: StatementPart): string | null {
-  if (p.s.format === 'camt.052') return null
+  if (isReport(p.s.format)) return null
   const range = p.s.fromDate !== null && p.s.toDate !== null ? `${p.s.fromDate}|${p.s.toDate}` : complete(p.s) ? null : 'ohne'
   return range === null ? null : JSON.stringify([p.accountId, p.s.format, createdOn(p.s), range])
 }
@@ -313,6 +320,8 @@ export type DaySeg<T = unknown> = {
   ids: ReadonlySet<string>
   chain: (Link | null)[]
   foreign: boolean // Der Tag liegt außerhalb ihres Zeitraums: nachgebucht
+  // Ein gespeicherter Auszug, dessen Salden mit allen Tagen seines Zeitraums aufgehen, auch denen aus anderen Dateien
+  balanced?: boolean
 }
 
 // Kennungen der Bank, die einen Umsatz bezeichnen: in der ganzen Quelle nur einmal, sonst ist es ein fester Text („SEPA“)
@@ -325,9 +334,9 @@ export function idsOf(list: readonly { bankReference: string | null; batch: { re
   return new Set([...seen].flatMap(([reference, n]) => (n === 1 && /\d/.test(reference) ? [reference] : [])))
 }
 
-// Vorrang: abgeschlossene Tagesauszüge vor Tagesberichten (camt.052). Dann der frühere Beginn und der längere Zeitraum, so
+// Vorrang: abgeschlossene Tagesauszüge vor Tagesberichten (camt.052) und CSV-Dateien. Dann der frühere Beginn und der längere Zeitraum, so
 // bleiben die Salden überlappender Auszüge vollständig. Der Rest macht das Ergebnis unabhängig von der Reihenfolge.
-const FORMAT_RANK: Record<Format, number> = { 'camt.053': 0, mt940: 1, 'camt.052': 2, 'camt.054': 3 }
+const FORMAT_RANK: Record<Format, number> = { 'camt.053': 0, mt940: 1, 'camt.052': 2, csv: 3, 'camt.054': 4 }
 const contentOf = (p: StatementPart): string => p.closed.map((e) => e.fingerprint).sort(compareText).join()
 export const compareParts = (a: StatementPart, b: StatementPart): number =>
   compareText(a.fromDate, b.fromDate) || compareText(b.toDate, a.toDate)
@@ -357,7 +366,8 @@ function pagesInOrder(p: StatementPart): boolean {
 
 export function segOf(p: StatementPart, date: string, lines: Line[], amongPages: boolean): DaySeg<StatementPart> {
   const foreign = date < p.fromDate || date > p.toDate
-  const whole = !amongPages && !p.unordered && (p.pages.length > 0 || ((p.s.format === 'camt.052' || (complete(p.s) && p.s.fromDate !== null && p.s.toDate !== null)) && (sheetOf(p.s)?.page ?? 1) === 1 && p.s.page === undefined))
+  const last = p.closed.reduce((max, e) => (e.bookingDate > max ? e.bookingDate : max), '')
+  const whole = !amongPages && !p.unordered && (p.pages.length > 0 || ((showsWholeDay(p.s.format, p.fromDate, last, date) || (complete(p.s) && p.s.fromDate !== null && p.s.toDate !== null)) && (sheetOf(p.s)?.page ?? 1) === 1 && p.s.page === undefined))
   // Steht etwas außer der Datumsfolge, ist der Saldo vor dem Tag unbekannt, und auf einer einzelnen Seite heißt „davor und danach“ nichts
   const ordered = !p.unordered && (p.pages.length > 0 ? p.pages : [p]).every((q) => inDateOrder(q.s.entries)) && pagesInOrder(p)
   const start = !ordered || p.opening === null || p.closing === null ? null : p.opening + entriesNet(p.closed.filter((e) => e.bookingDate < date))
@@ -454,6 +464,35 @@ type Span = { fromDate: string; toDate: string }
 const spanOfExtents = (x: DaySeg): Span => ({ fromDate: x.extents.map((e) => e.fromDate).sort(compareText)[0] ?? '', toDate: x.extents.map((e) => e.toDate).sort(compareText).at(-1) ?? '' })
 const nested = (a: Span, b: Span): boolean => (a.fromDate <= b.fromDate && a.toDate >= b.toDate) || (b.fromDate <= a.fromDate && b.toDate >= a.toDate)
 
+// Zwei CSV-Dateien mit Saldo je Zeile (#1018): Jede zeigt ein lückenloses Stück des Tages. `y` nennt die Reihenfolge, `x` ist
+// gespeichert und nennt sie nicht. Zeigt nur eine Lage das eine Stück ganz im anderen, ist es eine Kopie; schließen sie nur aneinander
+// an, sind es verschiedene Umsätze. Ist mehr als eine Lage möglich oder überschneiden sie sich nur zum Teil, wird gefragt.
+function runsOf(x: DaySeg, y: DaySeg): Relation {
+  const [start, end] = [x.start ?? 0, x.end ?? 0]
+  const touches = end === y.start || y.end === start
+  let [inside, partly] = [false, false]
+  // Könnten diese Zeilen alle in `x` stehen? Privates ist dort nur eine Summe.
+  const within = (part: readonly Line[]): boolean => {
+    const pairs = match(part, x.lines, 'copy')
+    return fits(sumsOf(part.filter((l) => !pairs.has(l))), x.hidden ?? sumsOf([]))
+  }
+  const size = x.lines.length + (x.hidden?.entryCount ?? 0)
+  for (const lines of y.lines.length > 1 ? [y.lines, [...y.lines].reverse()] : [y.lines]) {
+    const balances = lines.reduce<number[]>((list, l) => [...list, (list.at(-1) ?? 0) + l.cents], [y.start ?? 0])
+    const n = lines.length
+    // `x` ganz in `y`
+    for (let i = 0; i + size <= n && !inside; i++) inside = balances[i] === start && balances[i + size] === end && within(lines.slice(i, i + size))
+    // Anfang oder Ende von `y` ist nur ein Stück von `x`
+    for (let k = 1; k < Math.min(n, size) && !partly; k++) partly = (balances[k] === end && within(lines.slice(0, k))) || (balances[n - k] === start && within(lines.slice(n - k)))
+  }
+  // `y` ganz in `x`: Der Rest von `x` muss davor und danach Platz haben
+  if (!inside && within(y.lines)) inside = x.start === y.start || x.end === y.end || mayPass({ ...x, stored: true }, y)
+  // Zeigt eine den ganzen Tag, gibt es daneben nichts
+  if (inside && (isFull(x) || isFull(y))) return 'copy'
+  if (partly || inside === touches) return 'open'
+  return inside ? 'copy' : 'next'
+}
+
 // `copy`: derselbe Abschnitt, bewiesen. `next`: Eine schließt an die andere an, bewiesen. `apart`: andere Stellen des Kontos.
 // `open`: Beides ist möglich.
 type Relation = 'copy' | 'next' | 'apart' | 'open'
@@ -461,6 +500,8 @@ function relate(x: DaySeg, y: DaySeg): Relation {
   // Kennungen der Bank vor den Salden: Kehrt der Saldo zurück, schließt auch eine Kopie scheinbar an
   if (sameReferences(x, y)) return 'copy'
   if (inSequence(x, y)) return 'next'
+  // Zwei CSV-Dateien sind keine Seiten voneinander, und ihr Zeitraum reicht bis zum Abruf
+  if (x.format === 'csv' && y.format === 'csv') return compareCsv(x, y)
   const [a, b] = [spanOfExtents(x), spanOfExtents(y)]
   const how = compareSegs(x, y)
   // Bei Nachgebuchtem sagt der Saldo dieses Tages nicht, dass eine an die andere anschließt; ebenso, wenn der eine Zeitraum im
@@ -473,6 +514,14 @@ function relate(x: DaySeg, y: DaySeg): Relation {
 // Trägt eine den Tag nach und liegt ihr Zeitraum nicht in dem der anderen? Dann ist sie nicht sicher eine Kopie
 function bookedLate(x: DaySeg, y: DaySeg): boolean {
   return (x.foreign || y.foreign) && !nested(spanOfExtents(x), spanOfExtents(y))
+}
+
+function compareCsv(x: DaySeg, y: DaySeg): Relation {
+  if (x.start !== null && y.start !== null) return y.stored ? runsOf(y, x) : runsOf(x, y)
+  // Nennt die Datei Salden und nur einer am Tag ist nicht zu belegen, wird gefragt. Vom Gespeicherten ist nicht bekannt, ob es welche
+  // nannte. Ohne Salden ist dasselbe, was in beiden steht.
+  const balances = (s: DaySeg): boolean => s.stored || s.extents.some((e) => e.opening !== null || e.unsure)
+  return balances(x) && balances(y) && !isFull(x) && !isFull(y) ? 'open' : 'copy'
 }
 
 function compareSegs(x: DaySeg, y: DaySeg): Relation {
@@ -576,7 +625,9 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
       // Was zwei Importe zu dem Tag beitrugen, gehört zusammen, wo ihre Salden aneinander anschließen. Nachgebuchtes bleibt für sich.
       const at = x.own || x.foreign ? -1 : segs.findIndex((o) => !o.own && !o.foreign && o.format === x.format && o.start !== null && x.start !== null && (o.end === x.start || x.end === o.start))
       const [o] = at < 0 ? [] : segs.splice(at, 1)
-      segs.push(o ? joined(o.end === x.start ? [o, x] : [x, o]) : x)
+      // Heben sich zwei Stücke aus CSV-Dateien auf, passt jedes vor das andere: Ihr gemeinsamer Saldo ist dann nicht bekannt (#1018)
+      const either = x.format === 'csv' && o?.end === x.start && x.end === o?.start
+      segs.push(o ? { ...joined(o.end === x.start ? [o, x] : [x, o]), ...(either ? { start: null, end: null } : {}) } : x)
     }
     const added: { line: Line; source: T }[] = []
     const open: OpenLine<T>[] = []
@@ -632,7 +683,7 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
         settle(pairs)
         for (const l of [...pairs.values(), ...left]) shownBy.set(l, [...(shownBy.get(l) ?? []), y])
         // Zeigt keine der beiden den ganzen Tag, können es zwei verschiedene Seiten sein
-        const none = !isFull(y) && !cross.some(isFull)
+        const none = !isFull(y) && !cross.some((x) => isFull(x) || (y.format === 'csv' && x.balanced))
         const unclear = (x: DaySeg<T>): boolean => none || bookedLate(x, y) || (x.start !== null && y.start !== null && relate(x, y) === 'open')
         for (const [line, other] of pairs) if (none || cross.some((x) => x.lines.includes(other) && unclear(x))) open.push({ line, source: y.source, other })
         rest = left

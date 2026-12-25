@@ -276,3 +276,18 @@ test('#1024 ein Vermerk wie „bar bezahlt“ ist keine Überschrift mit einem M
   assert.deepEqual([kinds(p), p.questions, p.payments.map((x) => x.tenancyId)], [['heading', 'new', 'heading', 'new', 'heading', 'heading', 'new'], [], ['t1', 't1', 't1']])
   assert.match(p.rows[2]!.notes[0]!, /Vermerk/)
 })
+
+test('#1018 die Umsatzliste der Bank gehört in den Kontoauszug, auch mit Vorspann; eine eigene Liste mit IBAN bekommt nur den Hinweis', async () => {
+  const bank = 'Buchungstag;Valuta;Name;Verwendungszweck;IBAN;Betrag;Währung\n03.01.2025;03.01.2025;Erika Muster;Miete;DE02120300000000202051;800,00;EUR\n'
+  const text = async (csv: string) => (await plan(csv)).notices.map((n) => `${n.level}: ${n.text}`).join('\n')
+  for (const csv of [bank, `Konto;Girokonto;;;;;\nZeitraum;Januar;;;;;\n${bank}`]) assert.match(await text(csv), /warning: Das ist die Umsatzliste Ihrer Bank\. Lesen Sie sie im Reiter „Kontoauszug“/)
+  assert.match(await text('Datum;Mieter;Betrag;IBAN\n03.01.2025;Erika Muster;800;DE02120300000000202051\n'), /hint: Stammt die Tabelle aus Ihrem Onlinebanking\?/)
+  assert.doesNotMatch(await text(`${HEAD}03.01.2025;Erika Muster;EG links;800;Miete;;\n`), /Bank|Onlinebanking/)
+})
+
+test('#1018 jeder Betrag mit drei Stellen: gefragt, ob Tausender oder Cent', async () => {
+  const csv = 'Datum;Mieter;Betrag;Art\n03.02.2025;Erika Beispiel;850.000;Miete\n'
+  const open = await plan(csv)
+  assert.deepEqual([open.ready, open.questions.filter((q) => q.field === 'amountStyle').length, open.rows.map((r) => [r.kind, r.amountCents])], [false, 1, [['open', null]]])
+  assert.equal((await plan(csv, { values: { amountStyle: 'cents' } })).rows[0]?.amountCents, 85000)
+})

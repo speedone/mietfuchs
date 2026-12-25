@@ -136,7 +136,7 @@ test('Kontoauszug: offene Rückfragen, fehlende Marke, zu große Datei und keine
   assert.match(await errorFrom(big), /zu groß für Kontoauszüge; höchstens 20 MB/)
   const pdf = await planRaw(s, Buffer.from('%PDF-1.7\n%%EOF\n'), [], 'beleg.pdf')
   assert.equal(pdf.status, 400)
-  assert.match(await errorFrom(pdf), /kein Kontoauszug im Format camt oder MT940/)
+  assert.match(await errorFrom(pdf), /kein Kontoauszug im Format camt, MT940 oder CSV/)
   const garbled = await planRaw(s, JUNE, '{kaputt')
   assert.equal(garbled.status, 400)
 }))

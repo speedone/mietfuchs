@@ -30,8 +30,38 @@ export function amountStyle(cells: readonly string[]): NumberStyle | null {
   const found = new Set(cells.map((c) => numberStyleEvidence(signed(c).digits)).filter((s) => s !== null))
   return found.size === 1 ? [...found][0] ?? null : null
 }
-export function readAmount(raw: string, style: NumberStyle | null): { cents: number } | Problem {
+// Manche Programme schreiben jeden Betrag mit drei Nachkommastellen („850.000“ für 850 €): `cents`
+export type AmountStyle = NumberStyle | 'cents'
+const THREE_PLACES = /^(?:\d+|\d{1,3}(?:([.,])\d{3})+)([.,])\d{3}$/
+// Dazu, ob gefragt werden muss (#1018): Trägt jeder Betrag genau drei Stellen, kann „850.000“ beides heißen. Ein Betrag ohne sie
+// („850“) schließt feste Stellen aus, „1200.000“, „0.500“ und „1.850,000“ beweisen sie, und „1.234“ hat keine Cent.
+export function amountStyleOf(cells: readonly string[]): { style: AmountStyle | null; asks: boolean; sample: string | null } {
+  const found = cells.map((c) => ({ c: c.trim(), digits: signed(c).digits })).filter((x) => /^\d[\d.,]*$/.test(x.digits))
+  const three = found.map((x) => THREE_PLACES.exec(x.digits))
+  const [first] = three
+  const fixed = first && found.every((x) => x.digits.endsWith('0')) && three.every((m) => m !== null && m[1] !== m[2] && m[2] === first[2])
+  if (!fixed) return { style: amountStyle(cells), asks: false, sample: null }
+  const proven = found.some((x, i) => three[i]?.[1] !== undefined || /^(?:0|\d{4,})[.,]/.test(x.digits))
+  return proven ? { style: 'cents', asks: false, sample: null } : { style: null, asks: true, sample: found[0]?.c ?? null }
+}
+const thousandsStyle = (sample: string): NumberStyle => (signed(sample).digits.includes(',') ? 'technical' : 'german')
+// Beide Lesarten am Beispiel, als Antworten der Rückfrage, und was die Antwort bedeutet
+export function amountChoices(sample: string): { value: string; label: string }[] {
+  const label = (style: AmountStyle): string => {
+    const read = readAmount(sample, style)
+    return 'cents' in read ? `${(read.cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : sample
+  }
+  return [{ value: 'thousands', label: label(thousandsStyle(sample)) }, { value: 'cents', label: label('cents') }]
+}
+export const chosenStyle = (sample: string, answer: string): AmountStyle => (answer === 'cents' ? 'cents' : thousandsStyle(sample))
+
+export function readAmount(raw: string, style: AmountStyle | null): { cents: number } | Problem {
   const { negative, digits } = signed(raw)
+  if (style === 'cents' && THREE_PLACES.test(digits)) {
+    const cents = Number(digits.replace(/[.,]/g, '')) / 10
+    if (!Number.isInteger(cents)) return { problem: `„${raw.trim()}“ hat drei Stellen nach dem Trennzeichen und ist so kein Betrag in Euro und Cent.` }
+    return { cents: negative && cents !== 0 ? -cents : cents }
+  }
   // Drei Stellen nach dem Trennzeichen sind keine Cent, also Tausender: Gegen die Schreibweise der übrigen Beträge spricht das
   const clash = (ambiguousThousands(digits) && style === 'technical') || (ambiguousComma(digits) && style !== 'technical')
   if (clash) return { problem: `„${raw.trim()}“ hat drei Stellen nach dem Trennzeichen und ist so kein eindeutiger Betrag. Bitte schreiben Sie ihn mit Cent, zum Beispiel 1.200,00.` }

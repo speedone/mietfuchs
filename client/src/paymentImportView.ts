@@ -7,6 +7,7 @@ export const PAYMENT_WORDS: ImportWords = { credit: 'Als Auszahlung (Minus)', pl
 export function paymentQuestionLabel(q: PaymentImportQuestion): string {
   switch (q.field) {
     case 'sign': return 'Die meisten Beträge haben ein Minus. Was sind sie?'
+    case 'amountStyle': return `Wie sind Beträge wie „${q.text}“ zu lesen?`
     case 'dateOrder': return `Wie sind Daten wie „${q.text}“ zu lesen?`
     case 'tenancy': return q.text === '' ? 'Mieter der Zeilen ohne Angabe' : `Mieter für „${q.text}“`
     case 'kind': return q.text === '' ? 'Zahlungsart der Zeilen ohne Angabe' : `Zahlungsart für „${q.text}“`

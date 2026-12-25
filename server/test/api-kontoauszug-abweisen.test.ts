@@ -11,6 +11,7 @@ import { startServer, type Server } from '../testing/api.ts'
 const fixtures = path.join(import.meta.dirname, 'fixtures')
 const CAMT = fs.readFileSync(path.join(fixtures, 'camt', 'kontoauszug-juni.xml'))
 const MT940 = fs.readFileSync(path.join(fixtures, 'mt940', fs.readdirSync(path.join(fixtures, 'mt940'))[0] ?? ''))
+const CSV = Buffer.from('Buchungstag;Valuta;Name;Verwendungszweck;IBAN;Betrag;Währung\n02.06.2025;02.06.2025;Erika Beispiel;Miete;DE02120300000000202051;850,00;EUR\n')
 const zip = (() => {
   const z = new AdmZip()
   z.addFile('auszuege/juni.xml', CAMT)
@@ -37,7 +38,7 @@ test('Kontoauszug an den Routen der Belege: 422 mit bankFile, nichts im Belegord
   try {
     const before = uploads(s)
     for (const route of ['/api/upload', '/api/intake', '/api/extract']) {
-      for (const [file, name] of [[CAMT, 'auszug.xml'], [MT940, 'auszug.sta'], [zip, 'auszuege.zip'], [CAMT, 'rechnung.pdf']] as const) {
+      for (const [file, name] of [[CAMT, 'auszug.xml'], [MT940, 'auszug.sta'], [zip, 'auszuege.zip'], [CAMT, 'rechnung.pdf'], [CSV, 'umsaetze.csv']] as const) {
         const res = await send(s, route, file, name)
         assert.equal(res.status, 422, `${route} ${name}: ${await res.clone().text()}`)
         assert.deepEqual(await res.json(), { error: BANK_TEXT, bankFile: true })

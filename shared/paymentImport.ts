@@ -11,7 +11,7 @@ export type PaymentImportType = 'rent' | 'deposit' | 'settlement'
 export const PAYMENT_IMPORT_LABELS: Readonly<Record<PaymentImportType, string>> = { rent: 'Miete', deposit: 'Kaution', settlement: 'Abrechnung (Nachzahlung oder Guthaben)' }
 
 export type PaymentImportDecisions = ImportDecisions<PaymentImportColumn>
-export type PaymentImportQuestion = ImportQuestion<'tenancy' | 'kind' | 'purposeKind' | 'purposeMonth' | 'property' | 'dateOrder' | 'sign'>
+export type PaymentImportQuestion = ImportQuestion<'tenancy' | 'kind' | 'purposeKind' | 'purposeMonth' | 'property' | 'dateOrder' | 'amountStyle' | 'sign'>
 export type PaymentImportRow = ImportRow & {
   date: string | null
   tenancy: string | null
