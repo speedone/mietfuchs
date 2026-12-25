@@ -143,12 +143,15 @@ export function findingsIn(source: string, monthMath: ReadonlySet<string> = new 
       const isKey = next?.text === ':' && (prev?.text === '{' || prev?.text === ',')
       // `row.Date` ist ein Feld; `globalThis.Date.now()` und `globalThis.Date(…)` sind die Uhr.
       if (tok.text === 'Date' && !isKey && (!isMember || next?.text === '.' || next?.text === '(')) add(k, '`Date`: Tage und Monate kommen aus shared/time, „heute“ kommt als Angabe herein')
-      if (isMember && DATE_METHODS.test(tok.text)) add(k, `Methode eines \`Date\`: ${tok.text}`)
+      // Nur der Aufruf: `x.getTime` als Feld eines eigenen Gegenstands ist keiner.
+      if (isMember && next?.text === '(' && DATE_METHODS.test(tok.text)) add(k, `Methode eines \`Date\`: ${tok.text}`)
       // `Intl.NumberFormat` und `Intl.Collator` sind keine Datumsrechnung.
       if ((tok.text === 'Temporal' && !isMember && !isKey) || tok.text === 'DateTimeFormat' || tok.text === 'RelativeTimeFormat') add(k, `\`${tok.text}\`: Kalender und Zeitzone der Laufzeit haben im Kern nichts verloren`)
       if (tok.text === 'Period' && prev?.text === 'type' && next?.text === '=') add(k, 'ein eigener Zeitraumtyp `Period`: `Span` aus shared/time/span.ts oder `BillingPeriod`')
       if (OLD_HELPERS.has(tok.text) && !isMember && !isKey) add(k, `abgelöster Helfer oder Typ: ${tok.text} (shared/time: daysIn, cut, union, minus, addMonths, Span …)`)
       if ((prev?.text === 'const' || prev?.text === 'function' || prev?.text === 'let') && TIME_NAMES.has(tok.text)) add(k, `eigener Helfer mit dem Namen eines aus shared/time: ${tok.text}`)
+      // Das Rechtsregister erst zur Laufzeit geholt: `await import('…/law/register.ts')`.
+      if (tok.text === 'import' && next?.text === '(' && t[k + 2]?.kind === 'string' && /(^|\/)law\/register\.ts$/.test((t[k + 2] as Token).text)) add(k, 'das Rechtsregister zur Laufzeit eingebunden: Tagesrechnung daraus wäre nicht zu sehen')
       // Importe und Weiterreichungen bis zum Pfad lesen.
       if ((tok.text === 'import' || tok.text === 'export') && prev?.text !== '.' && next !== undefined && (next.text === '{' || next.text === '*' || next.kind === 'word')) {
         let j = k + 1
@@ -176,6 +179,8 @@ export function findingsIn(source: string, monthMath: ReadonlySet<string> = new 
         while ((t[j + 1] as Token | undefined)?.text === '*' && (t[j + 2] as Token | undefined)?.kind === 'number') { product *= valueOf(t[j + 2] as Token); j += 2 }
         if (DAY_AMOUNTS.has(product)) add(k, 'die Millisekunden oder Sekunden eines Tages')
       }
+      // Das Schaltjahr von Hand: der Rest von 400.
+      if (valueOf(tok) === 400 && prev?.text === '%') add(k, 'das Schaltjahr von Hand (Rest von 400): daysInMonth oder isDay aus shared/time')
       // Die Längen der Monate als Tabelle: 31, 28 (oder 29), 31, 30.
       const at = (d: number): number => { const x = t[k + d]; return x?.kind === 'number' ? valueOf(x) : NaN }
       if (valueOf(tok) === 31 && (at(2) === 28 || at(2) === 29) && at(4) === 31 && at(6) === 30) add(k, 'die Längen der Monate als eigene Tabelle: daysInMonth aus shared/time')
@@ -193,7 +198,18 @@ export function findingsIn(source: string, monthMath: ReadonlySet<string> = new 
           }
           return false
         }
-        if (before === '%' || (before === '*' && (after === '+' || after === '-')) || floored()) add(k, `Monatsrechnung von Hand in „${owner}“ (Jahr × 12 + Monat, Rest von 12): addMonths, monthsOf aus shared/time, oder als benannte Ausnahme mit Grund`)
+        // Und nur, wo es um Monate geht: Die Funktion oder ein Name in der Nähe nennt Monat oder Jahr, oder ein Text wird
+        // zerschnitten. `Math.floor(cents / 12)`, `n % 12` und `n * 12 + 3` sind sonst Rechnung mit Beträgen.
+        const aboutMonths = (): boolean => {
+          const hint = /month|year|monat|jahr/i
+          if (hint.test(owner)) return true
+          for (let j = Math.max(0, k - 14); j < Math.min(t.length, k + 14); j++) {
+            const x = t[j] as Token
+            if (x.kind === 'word' && (x.text === 'slice' || x.text === 'substring' || hint.test(x.text))) return true
+          }
+          return false
+        }
+        if ((before === '%' || (before === '*' && (after === '+' || after === '-')) || floored()) && aboutMonths()) add(k, `Monatsrechnung von Hand in „${owner}“ (Jahr × 12 + Monat, Rest von 12): addMonths, monthsOf aus shared/time, oder als benannte Ausnahme mit Grund`)
       }
     }
   }

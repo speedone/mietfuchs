@@ -19,44 +19,16 @@
 import { isDeepStrictEqual } from 'node:util'
 import { compareText } from '../../shared/apportion.ts'
 import { isCalendarDay, isCalendarMonth } from '../../shared/calendarDay.ts'
+import { readDay, readMonth } from '../../shared/readDay.ts'
 import type { NoticeSubject } from '../../shared/types.ts'
 import type { Stock } from './db/read.ts'
 import { markFrozenThrough } from './db/stockCache.ts'
 
+export { readDay, readMonth }
+
 // `read`: womit gerechnet wird; `null` heißt weggelassen, `consequence` sagt dann, was fehlt
 export type DayNote = { stored: string; read: string | null; what: string; field: string; page: string; consequence: string; harmless?: true; month?: true; owner: string; subject?: NoticeSubject }
 
-export function readDay(stored: unknown): string | null {
-  if (typeof stored !== 'string') return null
-  if (isCalendarDay(stored)) return stored
-  const text: string = String(stored).trim()
-  // Beide Schreibweisen nach derselben Regel (#1374): 2026-02-30 und 30.02.2026 sind derselbe Tag, der 02.03.2026, auch
-  // ohne führende Null und mit Uhrzeit dahinter. Vorher lief nur die erste über, die zweite fiel als unlesbar weg, und
-  // das Mietverhältnis zählte dann als laufend.
-  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ]\d.*)?$/.exec(text)
-  const german = iso ? null : /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[T ]\d.*)?$/.exec(text)
-  const [year, month, date] = iso ? [iso[1], iso[2], iso[3]] : german ? [german[3], german[2], german[1]] : []
-  if (year === undefined) return null
-  // Überlauf nur, wo Tag und Monat für sich möglich sind (30.02., 31.04.). Ein Monat 13 oder ein Tag 99 ist kein
-  // verrutschtes Datum, sondern ein unlesbares: „99.99.2025“ ergäbe sonst still den 07.06.2033. Unlesbares steht als
-  // Fehler an der Abrechnung; eine geratene Zahl mit Warnung wäre schlechter.
-  if (Number(month) < 1 || Number(month) > 12 || Number(date) < 1 || Number(date) > 31) return null
-  const at = new Date(0)
-  at.setUTCFullYear(Number(year), Number(month) - 1, Number(date))
-  const day = at.toISOString().slice(0, 10)
-  return isCalendarDay(day) ? day : null
-}
-
-// Der Monat zu einem gespeicherten Text, in jeder Schreibweise nach derselben Regel; einen Monat 13 oder 0 gibt es nicht
-// (2025-13, 13.2025 und 13/2025 sind unlesbar)
-export function readMonth(stored: unknown): string | null {
-  if (isCalendarMonth(stored)) return stored
-  if (typeof stored !== 'string') return null
-  const text: string = String(stored).trim()
-  const german = /^(\d{1,2})[./](\d{4})$/.exec(text)
-  if (german) return readDay(`${german[2]}-${german[1]}-1`)?.slice(0, 7) ?? null
-  return readDay(/^\d{4}-\d{1,2}$/.test(text) ? `${text}-1` : text)?.slice(0, 7) ?? null
-}
 
 // ---------- Welche Felder einen Tag tragen ----------
 //

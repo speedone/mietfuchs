@@ -39,10 +39,9 @@ const MONTH_MATH: Record<string, { names: readonly string[]; why: string }> = {
   },
 }
 
-// Bleibt auf Dauer: die Uhr und das Lesen an der Grenze.
+// Bleibt auf Dauer: die Uhr.
 const STAYS: Record<string, { count: number; why: string }> = {
   'shared/today.ts': { count: 8, why: 'die eine Stelle, die „heute“ aus der Uhr des Rechners liest; der Kern bekommt den Tag als Angabe' },
-  'server/src/readableDays.ts': { count: 3, why: 'liest krumm gespeicherte Tage an der Grenze, bevor gerechnet wird, und darf dabei nie werfen' },
 }
 // Noch nicht umgestellt: Schritt 6 hat die Verteilung umgestellt (calc.ts und die Module der Kostentage, Heizung, Leerstand,
 // Mietkonto, Monatsregel, Nutzung). Diese Module rechnen weiter selbst; jede Umstellung braucht den Vergleich gegen den
@@ -58,7 +57,7 @@ const OPEN: Record<string, { count: number; what: string }> = {
   'server/src/remoteReading.ts': { count: 1, what: 'Tagesrechnung aus dem Rechtsregister' },
   'server/src/snapshot.ts': { count: 1, what: 'Tagesrechnung aus dem Rechtsregister' },
   'server/src/tenantClaims.ts': { count: 2, what: 'der Monat vor dem Beginn des Mietkontos, mit einem Monat aus der Anfrage' },
-  'shared/archive.ts': { count: 10, what: 'Fristen und Monate beim Übergang eines Objekts' },
+  'shared/archive.ts': { count: 9, what: 'Fristen und Monate beim Übergang eines Objekts' },
   'shared/commercialShare.ts': { count: 2, what: 'Tage des Gewerbeanteils' },
   'shared/deviceKey.ts': { count: 2, what: 'letzter Tag eines Monats' },
   'shared/heatingPeriod.ts': { count: 8, what: 'Heizperiode nach Tagen und Monaten' },
@@ -111,14 +110,15 @@ test('Der Wächter erkennt jede Schreibweise dessen, was er verbietet', () => {
     'const u = `http:// ${new Date(x).toISOString()}`', 'const g = `src/*.ts`; const n = Date.parse(x); const h = `*/`', "const u = 'a' + '// ' ; const t = new Date(x)",
     'const d = Temporal.PlainDate.from(x).add({ days: 1 }).toString()', "const s = new Intl.DateTimeFormat('de-DE').format(x)", 'type Period = { from: string; to: string }',
     'const len = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][Number(m.slice(5, 7)) - 1]',
-    'const k = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7))', 'const m = (k % 12) + 1', 'const y = Math.floor(k / 12)',
+    'const k = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7))', 'const month = (k % 12) + 1', 'const year = Math.floor(k / 12)', 'const monthAt = (k: number) => `${Math.floor(k / 12)}`',
+    "const reg = await import('../../shared/law/register.ts')", 'const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0',
   ]
   for (const source of bad) assert.ok(hit(source), source)
   const good = [
     "import { dayBefore } from '../../shared/time/day.ts'", "import { law, type LawLog } from '../../shared/law/register.ts'", "import {\n  law,\n  type LawLog,\n} from '../../shared/law/register.ts'",
     '// vorher über new Date(…) und 86400000', '/* Date.UTC(y, m, 0)\n   86400000 */', 'const days = daysIn(tenancySpan(t), period)', "const text = 'bis Date.parse(x)'", 'const text = `bis Date.parse(x) und 86400000`',
     'const period: BillingPeriod = snapshot.period', 'const update = { dayOfMonth: 3 }', 'const x = row.Date', 'const row = { Date: 1 }', 'const pattern = /Date\\.UTC\\(/',
-    'const part = Math.round(yearly / 12 / 100) * 100', 'const yearly = monthlyCents * 12', 'const rest = cents % 100', 'const n = 24 * 60', 'const big = 86400001',
+    'const part = Math.round(yearly / 12 / 100) * 100', 'const part = Math.floor(cents / 12)', 'const rest = n % 12', 'const sum = n * 12 + 3', 'const f = x.getTime', 'const g = { getTime: 1 }.getTime', 'const yearly = monthlyCents * 12', 'const rest = cents % 100', 'const n = 24 * 60', 'const big = 86400001',
     'const union = unionSpans(ranges)', 'const first = firstDay(month)',
     "const f = new Intl.NumberFormat('de-DE')", 'const days = [31, 30]',
   ]

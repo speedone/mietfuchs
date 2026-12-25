@@ -14,7 +14,8 @@ import { transferLead } from './despiteErrors'
 import { selfUnitsWithoutPersons } from './cockpitChecks'
 import { depositRates } from '../../shared/depositRates.ts'
 import { archiveQuestion } from '../../shared/archive.ts'
-import { rentedWithin, selfUsedWithin, tenancyRentedWithin } from '../../shared/unitUsage.ts'
+import { rentedWithin as rentedShared, tenancyRentedWithin } from '../../shared/unitUsage.ts'
+import { rentedWithin, selfUsedWithin } from './usageWithin'
 import { readableOr } from '../../shared/time/day.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 
@@ -41,7 +42,16 @@ describe('Unfertige Tage: Die Oberfläche rechnet nicht und stürzt nicht ab', (
     }
     // Ein Tag, den es gibt, in einem Jahr mitten im Tippen: gerechnet wird trotzdem ohne Fehler.
     expect(smallRepairPreview({ tenancyId: 't1', repairedOn: '2025-06-01' }, null, 5000, 'Wasserhahn', tenancy(), undefined)?.line.tenantCents).toBe(5000)
-    for (const start of UNREADABLE) {
+    // Lesbar krumm gespeichert (#1374): gerechnet wird mit dem gelesenen Tag wie auf dem Server.
+    const clean = smallRepairPreview({ tenancyId: 't1', repairedOn: '2025-06-01' }, null, 5000, 'Wasserhahn', tenancy({ start: '2020-01-05', end: '2025-12-31' }), undefined)
+    expect(clean?.yearLimitCents).toBe(15000)
+    expect(smallRepairPreview({ tenancyId: 't1', repairedOn: '2025-06-01' }, null, 5000, 'Wasserhahn', tenancy({ start: '2020-1-5', end: '31.12.2025' }), undefined)).toEqual(clean)
+    // Mitten im Tippen meldet das Feld das Jahr 202: Die Reparatur läge vor dem Einzug, der Server lehnte sie ab. Keine
+    // Vorschau statt „Anteil 0,00 €“; ebenso nach dem Auszug.
+    for (const repairedOn of ['0002-01-01', '0202-12-31', '2023-12-31', '2026-01-01']) {
+      expect(smallRepairPreview({ tenancyId: 't1', repairedOn }, null, 5000, 'Wasserhahn', tenancy({ end: '2025-12-31' }), undefined), repairedOn).toBeNull()
+    }
+    for (const start of ['', '2025-13-01', '2025-00-10', 'Frühjahr']) {
       expect(smallRepairPreview({ tenancyId: 't1', repairedOn: '2025-06-01' }, null, 5000, 'Wasserhahn', tenancy({ start }), undefined), start).toBeNull()
       expect(() => render(<SmallRepairField category="Nicht umlagefähig" value={{ tenancyId: 't1', repairedOn: '2025-06-01' }} onChange={() => {}} units={[unit]} tenancies={[tenancy({ start })]} propertyId="p" itemId={null} amount="50,00" description="Wasserhahn" />), start).not.toThrow()
     }
@@ -70,6 +80,12 @@ describe('Unfertige Tage: Die Oberfläche rechnet nicht und stürzt nicht ab', (
       expect(selfUsedWithin({ ...unit, participates: false, selfUsed: true }, year.from, day), day).toBe(false)
     }
     expect(rentedWithin(unit, year.from, year.to)).toBe(true)
+    // Die gemeinsame Funktion wirft: Der Server soll nie still „nein“ rechnen. Und keine Datei der Oberfläche holt sie
+    // sich an usageWithin.ts vorbei.
+    expect(() => rentedShared(unit, year.from, '2025-13-01')).toThrow(RangeError)
+    const direct = Object.entries(import.meta.glob('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>)
+      .filter(([file, source]) => !/\.test\.tsx?$/.test(file) && file !== './usageWithin.ts' && /import \{[^}]*\b(rentedWithin|selfUsedWithin)\b[^}]*\} from '[./]*shared\/unitUsage\.ts'/.test(source)).map(([file]) => file)
+    expect(direct).toEqual([])
   })
 
   it('Verkauf und Kaution: krummer Tag am Objekt oder Einzug', () => {

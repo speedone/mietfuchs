@@ -7,7 +7,7 @@ import { CO2_ANSWER_OPTIONS, type Co2Answer, type Co2Form } from './co2Form'
 import { unconfirmedConsequence } from './heatingForm'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { formatDayRange, spansTwoYears } from '../../shared/period.ts'
-import { selfUsedWithin } from '../../shared/unitUsage.ts'
+import { selfUsedWithin } from './usageWithin'
 import type { DhwMethod, ServiceBlock, ServiceStatementExtraction, ServiceUserLine, Tenancy, Unit } from './types'
 
 // `heating`: die Heizperiode der Anlage, in der die Heizposition steht; `object`: der Abrechnungszeitraum

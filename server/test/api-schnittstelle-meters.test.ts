@@ -162,7 +162,7 @@ test('Ablesungen: Vorgabe des Zeitraums, Blättern ohne Lücke, Eingabefehler, Z
 // #1343: Die Übersicht der Schnittstelle fragt die Tagesabdeckung mit dem gelesenen Bestand, wie die Seite „Zähler“. Ein
 // krumm gespeicherter, aber lesbarer Tag (31.12.2025 in deutscher Schreibweise) zählt als dieser Tag; vorher fiel die
 // Ablesung hier heraus, und der Zähler galt als nicht gemessen, obwohl die Abrechnung mit ihr rechnet.
-test('Verbrauch über die Schnittstelle: eine krumm gespeicherte, lesbare Ablesung zählt wie auf der Seite Zähler', async () => {
+test('Verbrauch über die Schnittstelle: eine krumm gespeicherte, lesbare Ablesung zählt wie auf der Seite Zähler, eine unlesbare ergibt 409', async () => {
   const s = await start()
   try {
     const post = poster(s)
@@ -178,6 +178,13 @@ test('Verbrauch über die Schnittstelle: eine krumm gespeicherte, lesbare Ablesu
     assert.equal(status, 200)
     assert.deepEqual([body.meters[0].consumption, body.meters[0].missing], [page[0]?.consumption, page[0]?.periodGap])
     assert.equal(body.meters[0].consumption, 300)
+    // Eine unlesbare Ablesung fällt nicht still weg: 409 mit Satz, wie es an `API_SOURCE` steht.
+    const again = await besideServer(s.dataDir)
+    again.exec(`INSERT INTO readings (id, meter_id, date, value) VALUES ('krumm', '${m.id}', 'bei Weber', 1)`)
+    again.close()
+    const bad = await call(s, key, `/properties/${m.propertyId}/consumption/2025`)
+    assert.equal(bad.status, 409)
+    assert.match(bad.text, /Eine Ablesung dieses Objekts trägt keinen lesbaren Tag oder Stand/)
   } finally {
     await s.stop()
   }

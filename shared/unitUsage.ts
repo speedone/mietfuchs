@@ -8,7 +8,7 @@
 // Entwurf: docs/superpowers/specs/2026-10-23-nutzungswechsel-design.md
 
 import { isCalendarDay } from './calendarDay.ts'
-import { dayNumber, readableOr } from './time/day.ts'
+import { dayNumber } from './time/day.ts'
 import { days, timeline, type Span } from './time/span.ts'
 import type { Unit, UnitUsage, UsageChange } from './types.ts'
 
@@ -63,9 +63,9 @@ export function usageDays(u: UsageUnit, from: string, to: string): Record<UnitUs
 
 // Fragen für die Oberfläche und die Steuer (#259): an mindestens einem Tag in [from, to] vermietet bzw.
 // selbstgenutzt, und an jedem Tag selbstgenutzt (selbst bewohnt im Sinne von § 2 HeizkostenV).
-// Beide fragt die Oberfläche auch mit Tagen, die noch niemand geprüft hat; ein unlesbarer Tag heißt „nein“ (`readableOr`).
-export const rentedWithin = (u: UsageUnit, from: string, to: string): boolean => readableOr(() => usageDays(u, from, to).vermietet > 0, false)
-export const selfUsedWithin = (u: UsageUnit, from: string, to: string): boolean => readableOr(() => usageDays(u, from, to).eigen > 0, false)
+// Werfen bei einem unlesbaren Tag; die Oberfläche fragt über client/src/usageWithin.ts.
+export const rentedWithin = (u: UsageUnit, from: string, to: string): boolean => usageDays(u, from, to).vermietet > 0
+export const selfUsedWithin = (u: UsageUnit, from: string, to: string): boolean => usageDays(u, from, to).eigen > 0
 export const selfUsedThroughout = (u: UsageUnit, from: string, to: string): boolean => {
   const d = usageDays(u, from, to)
   return d.eigen > 0 && d.vermietet === 0 && d.ausgenommen === 0

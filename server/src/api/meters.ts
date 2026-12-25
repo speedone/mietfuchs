@@ -13,7 +13,8 @@ import { periodContaining, previousPeriod, resolvePeriodParam, rulesOf, settleme
 import type { BillingPeriod, ConsumptionValue, Meter, MeterType, Reading, UnitConsumptionReport } from '../../../shared/types.ts'
 import { coveredDays, NOTICE_KINDS, type ConsumptionOverviewRow } from '../calc.ts'
 import { withReadableDays } from '../readableDays.ts'
-import { action, ApiProblem, byText, propertyFor, unitsOf, type Action, type ApiStock } from './action.ts'
+import { readDay } from '../../../shared/readDay.ts'
+import { action, ApiProblem, BAD_READING, byText, propertyFor, unitsOf, type Action, type ApiStock } from './action.ts'
 import { isDay } from './keys.ts'
 import { getConsumption, listMeters, listReadings, READINGS_PER_ANSWER } from './metersSpecs.ts'
 
@@ -121,6 +122,10 @@ const consumption = action(getConsumption, async (input, caller, source) => {
   const property = propertyFor(stock, caller, input.propertyId)
   const resolved = resolvePeriodParam(rulesOf(property), input.period)
   if ('error' in resolved) throw new ApiProblem(resolved.status, resolved.error)
+  // Der gespeicherte Stand (`source.stock`): Eine Ablesung, deren Tag sich nicht lesen lässt, fiele in der Rechnung still
+  // weg, und der Verbrauch stimmte nicht. Die Anfrage scheitert mit Satz; lesbar Krummes (31.12.2025) zählt weiter.
+  const ownMeters = new Set(metersOf(stock, property.id).map((m) => m.id))
+  if (stock.readings.some((r) => ownMeters.has(r.meterId) && readDay(r.date) === null)) throw new ApiProblem(409, BAD_READING)
   const { meters: checks, report } = await source.meters.consumption(property.id, resolved.period)
   const unit = unitNaming(stock, property.id)
   const items = stock.costItems.filter((c) => c.propertyId === property.id && c.period === resolved.period.key)
