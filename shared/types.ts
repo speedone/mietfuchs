@@ -6007,6 +6007,8 @@ export type BankSuggestion = {
 export type BankNoSuggestion = { reason: 'noIban' } | { reason: 'unknownIban' } | { reason: 'ambiguous'; tenancyIds: string[] }
   // #1119: Der Betrag wäre eine Miete, die ein anderes Programm führt.
   | { reason: 'rentElsewhere'; tenancyIds: string[] }
+  // #1374: Der Umsatz könnte zu einem Mietverhältnis gehören, dessen Objekt sich nicht rechnen lässt (unlesbarer Einzug).
+  | { reason: 'unreadableStart'; tenancyIds: string[] }
 
 export type BankLinkView = { id: string; paymentId: string | null; depositEntryId: string | null; created: boolean; cents: number; tenancyId: string | null }
 

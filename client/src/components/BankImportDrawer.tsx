@@ -17,7 +17,8 @@ import { RENTAL_QUESTION } from './BankAccountsCard'
 
 // `mayHandOver` (#1169): Objekt verkauft oder übertragen, die Kaution kann an den Erwerber gegangen sein;
 // `handOverQuestion`: was die Seite davor fragt
-export type TenancyOption = { id: string; label: string; mayHandOver?: true; handOverQuestion?: string }
+// `problem` (#1374): der Satz zum unlesbaren Einzug dieses Mietverhältnisses; sein Objekt bekommt im Kontoauszug keine Vorschläge
+export type TenancyOption = { id: string; label: string; mayHandOver?: true; handOverQuestion?: string; problem?: string }
 
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 

@@ -253,6 +253,8 @@ describe('Satz ohne Vorschlag (#769)', () => {
   const list = [{ id: 't1', label: 'Erika Beispiel, EG' }, { id: 't2', label: 'Erika Beispiel, Garage' }, { id: 't3', label: 'Max Muster, OG' }, { id: 't4', label: 'Zora Zeta, DG' }]
   const IN = 85000
   test('je Grund ein eigener Satz, gesiezt, mit den vorhandenen Wegen', () => {
+    // #1374: Der Umsatz könnte zu einem Mietverhältnis gehören, dessen Objekt sich nicht rechnen lässt
+    expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unreadableStart', tenancyIds: ['t1'] } }, list)).toBe(`Kein Vorschlag: Die IBAN steht bei ${list[0]?.label}, und für dessen Objekt lässt sich nichts berechnen, weil bei einem Mietverhältnis der Einzug fehlt oder kein Datum ist. Tragen Sie ihn in den Stammdaten ein, oder wählen Sie das Mietverhältnis selbst.`)
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'noIban' } }, list)).toBe('Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.')
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unknownIban' } }, list)).toBe('Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie in den Stammdaten beim Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.')
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2'] } }, list))

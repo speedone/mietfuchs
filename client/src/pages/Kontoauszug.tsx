@@ -200,6 +200,8 @@ export default function Kontoauszug() {
           if (chosen) setFile(chosen)
         }} />
       {loadError && loadState.phase === 'ready' && <NoticeBox level="error" action={loadError} />}
+      {/* #1374: Ein unlesbarer Einzug sperrt nur die Vorschläge seines Objekts; die Seite nennt Mietverhältnis und Weg */}
+      {tenancies.flatMap((t) => (t.problem ? [<NoticeBox key={t.id} level="warning" action={`${t.problem} Für Umsätze dieses Objekts gibt es hier bis dahin keinen Vorschlag.`} />] : []))}
       <p className="muted">{RETENTION_SENTENCE}</p>
       <LoadGate state={loadState} retry={retry} what="Konten und Umsätze">
       {empty && (

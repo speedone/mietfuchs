@@ -17,7 +17,7 @@ const fixture = (name: string) => fs.readFileSync(path.join(import.meta.dirname,
 
 type Target = { type: 'newPayment'; kind: 'rent' | 'settlement'; designatedMonth?: string; designatedSettlement?: string } | { type: 'existingPayment'; paymentId: string } | { type: 'deposit'; kind: 'received' | 'refunded' }
 type Suggestion = { tenancyId: string; target: Target; light: 'green' | 'yellow'; reason: string; parts?: { amountCents: number; target: Target; tenancyId?: string }[] }
-type NoSuggestion = { reason: 'noIban' } | { reason: 'unknownIban' } | { reason: 'ambiguous'; tenancyIds: string[] }
+type NoSuggestion = { reason: 'noIban' } | { reason: 'unknownIban' } | { reason: 'ambiguous' | 'unreadableStart'; tenancyIds: string[] }
 type TxView = { noSuggestion?: NoSuggestion; id: string; bookingDate: string; amountCents: number; purpose: string; openCents: number; suggestion: Suggestion | null; links: { id: string; paymentId: string | null; depositEntryId: string | null; created: boolean }[] }
 type LinkPreview = { problems: { transactionId: string; message: string }[]; sentence: string; token: string }
 
@@ -1250,4 +1250,38 @@ test('#1384: der Weg des Hinweises behält Zahlungen und Zuordnungen', () => wit
   assert.deepEqual((await payments(s)).map((p) => ({ id: p.id, date: p.date, amountCents: p.amountCents })), paid, 'jede Zahlung noch einmal da, keine doppelt')
   assert.deepEqual(await linked(), links)
   assert.deepEqual((await account()).coverage, { from: '2025-06-01', to: '2025-06-30' })
+}))
+
+// Nachzug zu #1374: Ein Mietverhältnis mit unlesbarem Einzug sperrt nur sein Objekt. Die Umsätze aller Objekte bleiben
+// sichtbar und buchbar, die Vorschläge der gesunden bleiben; die Auswahl der Mietverhältnisse trägt den Satz mit Weg.
+// Kein falscher Vorschlag, weil ein Mieter fehlt: Trägt das Mietverhältnis ohne Einzug dieselbe IBAN, gibt es keinen.
+test('#1374: ein unlesbarer Einzug in einem Objekt sperrt den Kontoauszug der anderen nicht und führt zu keinem falschen Vorschlag', () => withServer(async (s) => {
+  const healthy = await tenancy(s)
+  const other = await s.api<{ id: string }>('/api/properties', { method: 'POST', body: JSON.stringify({ name: 'Zweites Haus' }) })
+  const unit = await s.api<Unit>(`/api/units?property=${other.id}`, { method: 'POST', body: JSON.stringify({ name: 'OG', areaM2: 60, participates: true, propertyId: other.id }) })
+  const broken = await s.api<Tenancy>(`/api/tenancies?property=${other.id}`, { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'Familie Krumm', persons: 1, start: '2025-01-01', end: null, iban: 'DE75512108001245126199',
+    prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 70000 }] }) })
+  const directly = async (sql: string): Promise<void> => { const c = await besideServer(s.dataDir); try { c.exec(sql) } finally { c.close() } }
+  await directly(`UPDATE tenancies SET start = '2025-13-01' WHERE id = '${broken.id}'`)
+  // Einlesen, ansehen, Vorschau und Buchen gehen weiter
+  await importJune(s)
+  // Der mittlere Umsatz kommt von der IBAN des Mietverhältnisses ohne Einzug: kein Vorschlag, mit dem Grund
+  const none = { reason: 'unreadableStart', tenancyIds: [broken.id] }
+  const open = await transactions(s)
+  assert.deepEqual(open.map((t) => [t.suggestion?.tenancyId, t.suggestion?.light, t.noSuggestion]), [[healthy.id, 'green', undefined], [undefined, undefined, none], [healthy.id, 'green', undefined]], JSON.stringify(open.map((t) => t.suggestion)))
+  // Alles, was die Seite sonst lädt, antwortet weiter
+  for (const route of ['/api/bank/accounts', '/api/bank/payers', '/api/bank/tenant-claims', '/api/bank/open-count', '/api/bank/transactions?state=done']) assert.equal((await fetch(`${s.base}${route}`)).status, 200, route)
+  const options = await s.api<{ id: string; problem?: string }[]>('/api/bank/tenancies')
+  assert.deepEqual(options.map((o) => [o.id, o.problem]).sort(), [[broken.id, 'Beim Mietverhältnis „Familie Krumm“ (Wohnung „OG“) fehlt der Einzug oder er ist kein Datum. Tragen Sie ihn in den Stammdaten ein; bis dahin lässt sich für dieses Objekt nichts berechnen.'], [healthy.id, undefined]].sort())
+  // Dieselbe IBAN am Mietverhältnis ohne Einzug: Der Umsatz könnte ihm gehören, also kein Vorschlag für das andere
+  await directly(`UPDATE tenancies SET iban = '${TENANT}' WHERE id = '${broken.id}'`)
+  assert.deepEqual((await transactions(s)).map((t) => [t.suggestion, t.noSuggestion]), [[null, none], [null, { reason: 'unknownIban' }], [null, none]])
+  // Ebenso ein gemerkter Zahler dieses Mietverhältnisses
+  await directly(`UPDATE tenancies SET iban = 'DE75512108001245126199' WHERE id = '${broken.id}'; INSERT INTO tenancy_payers (id, tenancy_id, iban, name) VALUES ('z1', '${broken.id}', '${TENANT}', 'Zahler')`)
+  assert.deepEqual((await transactions(s)).map((t) => [t.suggestion, t.noSuggestion]), [[null, none], [null, none], [null, none]])
+  await directly(`DELETE FROM tenancy_payers WHERE id = 'z1'`)
+  assert.equal((await book(s, asSuggested((await transactions(s)).filter((t) => t.suggestion !== null)))).ok, true)
+  const first = (await s.api<{ id: string }[]>('/api/properties')).find((p) => p.id !== other.id) ?? assert.fail('kein Objekt')
+  assert.deepEqual((await s.api<Payment[]>(`/api/payments?property=${first.id}`)).map((p) => p.tenancyId), [healthy.id, healthy.id])
+  assert.equal((await transactions(s, 'done')).length, 2)
 }))

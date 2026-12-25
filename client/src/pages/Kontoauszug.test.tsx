@@ -14,7 +14,7 @@ import Kontoauszug from './Kontoauszug'
 const OWN = 'DE89370400440532013000'
 const tenancies = [{ id: 't1', label: 'Erika Beispiel, EG (Haus A)' }, { id: 't2', label: 'Max Muster, OG (Haus A)' }]
 const SOLD_TENANCY = { id: 't3', label: 'Paul Probe, DG (Haus B)', mayHandOver: true, handOverQuestion: 'Das Mietverhältnis endete vor dem Übergang.' }
-let moreTenancies: typeof SOLD_TENANCY[]
+let moreTenancies: { id: string; label: string; mayHandOver?: boolean; handOverQuestion?: string; problem?: string }[]
 
 const tx = (id: string, amountCents: number, over: Partial<BankTransactionView> = {}): BankTransactionView => ({
   id, bookingDate: '2025-06-02', valueDate: null, amountCents, counterpartyName: 'Erika Beispiel', counterpartyIban: 'DE02120300000000202051',
@@ -160,6 +160,17 @@ test('Einlesen: 409 zeigt die neue Vorschau mit Satz; Abbrechen verwirft alles',
 
 // #791 (Abnahme 0.20.0): Bei breitem Fenster nahm die Spalte „Zuordnung“ mit ihren Feldern den Platz, und der Grund in
 // der Spalte „Ampel“ lief über viele Zeilen. Die Spalte hat eine Mindestbreite (jsdom misst nicht, geprüft wird die Angabe).
+// Nachzug zu #1374: Ein unlesbarer Einzug sperrt die Seite nicht; sie nennt den Satz mit Mietverhältnis und Weg.
+test('#1374: ein Mietverhältnis ohne lesbaren Einzug steht als Hinweis da, die Umsätze bleiben', async () => {
+  accounts = [account()]
+  open = [tx('x1', 85000)]
+  const sentence = 'Beim Mietverhältnis „Familie Krumm“ (Wohnung „OG“) fehlt der Einzug oder er ist kein Datum. Tragen Sie ihn in den Stammdaten ein; bis dahin lässt sich für dieses Objekt nichts berechnen.'
+  moreTenancies = [{ id: 'krumm', label: 'Familie Krumm, OG (Zweites Haus)', problem: sentence }]
+  renderPage()
+  await screen.findByRole('table', { name: 'Offene Umsätze' })
+  expect(screen.getByText(new RegExp(`^${sentence.replace(/[.()]/g, '\\$&')} Für Umsätze dieses Objekts gibt es hier bis dahin keinen Vorschlag\\.$`))).toBeTruthy()
+})
+
 test('#791: Offene Umsätze: die Spalte „Ampel“ hat eine Mindestbreite', async () => {
   accounts = [account()]
   open = [tx('x1', 85000)]

@@ -195,7 +195,7 @@ export type BankTransactionView = BankTransaction & SharedTransactionView
 // Umsätze mit offenem Rest, Verknüpfungen und Vorschlag, dazu der Zusammenhang, gegen den geplant wird. Das Monats-Soll,
 // das Mietkonto und die offenen Beträge der Abrechnungen (#308) kommen von außen (index.ts), hier wird nichts davon neu
 // gerechnet.
-export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing' | 'openTenantClaims'>): Promise<{ ctx: MatchContext; views: BankTransactionView[] }> {
+export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing' | 'openTenantClaims'>, blocked: ReadonlySet<string> = new Set()): Promise<{ ctx: MatchContext; views: BankTransactionView[] }> {
   const stock = await readBankStock(db)
   const [tenancyRows, paymentList, deposits, offsets] = await Promise.all([
     db.select({ id: tenancies.id, iban: tenancies.iban, start: tenancies.start, end: tenancies.end, depositCents: tenancies.depositCents, depositStatus: tenancies.depositStatus, depositForm: tenancies.depositForm, archivedOn: properties.archivedOn, archiveReason: properties.archiveReason }).from(tenancies)
@@ -338,15 +338,27 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
       }
     }
   }
+  // `blocked` (#1374): Mietverhältnisse eines Objekts, das sich nicht rechnen lässt (unlesbarer Einzug). Für sie gibt es kein
+  // Soll und damit keinen Vorschlag. **Kein falscher Vorschlag, weil ein Mieter fehlt**: Trägt eines von ihnen die IBAN des
+  // Umsatzes (selbst oder als gemerkter Zahler), könnte er ihm gehören; dann bekommt auch kein anderes einen Vorschlag.
+  const blockedFor = (tx: BankTransaction, suggestion: Suggestion | null): string[] => {
+    if (blocked.size === 0) return []
+    const iban = tx.counterpartyIban ? normalizeIban(tx.counterpartyIban) : null
+    const byIban = iban === null ? [] : [...ctx.tenancies.filter((t) => t.iban && normalizeIban(t.iban) === iban).map((t) => t.id), ...ctx.payers.filter((p) => p.iban === iban).map((p) => p.tenancyId)]
+    const aimed = suggestion ? [suggestion.tenancyId, ...(suggestion.parts ?? []).flatMap((p) => (p.tenancyId ? [p.tenancyId] : []))] : []
+    return [...new Set([...byIban, ...aimed])].filter((id) => blocked.has(id))
+  }
   const views = ordered
     .map((tx) => {
       const links = linksOf.get(tx.id) ?? []
       const open = openCents(tx, links.map((l) => l.cents))
       const monthChangesNothing = monthChangesNothingFor(tx.id)
       const openTenantClaims = claimsFor(tx)
-      const { suggestion, settlementKey, noSuggestion } = open !== 0
+      const suggested: { suggestion: Suggestion | null; settlementKey: string | null; noSuggestion: BankNoSuggestion | null } = open !== 0
         ? suggestWithSettlement({ ...tx, amountCents: open }, { ...ctx, linkedPaymentIds: reserved, ...(openSettlements ? { openSettlements } : {}), ...(openTenantClaims ? { openTenantClaims } : {}), ...(monthChangesNothing ? { monthChangesNothing } : {}) })
         : { suggestion: null, settlementKey: null, noSuggestion: null }
+      const unreadable = open !== 0 ? blockedFor(tx, suggested.suggestion) : []
+      const { suggestion, settlementKey, noSuggestion } = unreadable.length > 0 ? { suggestion: null, settlementKey: null, noSuggestion: { reason: 'unreadableStart' as const, tenancyIds: unreadable } } : suggested
       if (suggestion?.target.type === 'existingPayment') reserved.add(suggestion.target.paymentId)
       for (const p of suggestion?.parts ?? []) if (p.target.type === 'existingPayment') reserved.add(p.target.paymentId)
       decided.set(tx.id, suggestion)
