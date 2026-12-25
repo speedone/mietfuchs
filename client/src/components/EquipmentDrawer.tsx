@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { api, errorText } from '../api'
 import {
   CONDITION_OPTIONS, EQUIPMENT_STALE_FIELDS, HOUSE, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, equipmentFormBody, equipmentKindOptions,
-  equipmentFieldsOf, formFromEquipment, kindForPlace, placeOptions, responsibleOptions, takesHeatingPlant, tenantOptions, withKind, type EquipmentField, type EquipmentFormState, lastDoneDuties } from '../equipmentForm'
+  equipmentFieldsOf, formFromEquipment, kindForPlace, placeOptions, responsibleOptions, takesHeatingPlant, tenantOptions, withKind, asksCertificateUnits, certificateUnits, type EquipmentField, type EquipmentFormState, lastDoneDuties } from '../equipmentForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import { EQUIPMENT_QUESTIONS } from '../../../shared/equipment.ts'
@@ -152,6 +152,28 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
           )
         })}
           </fieldset>
+        )}
+        {asksCertificateUnits(form, units) && (
+          <>
+            <Field label="Gilt für" hint="Ein Energieausweis gilt für ein Gebäude (§ 79 Abs. 2 GModG). Stehen in diesem Objekt mehrere, legen Sie je Gebäude einen an und wählen seine Wohnungen.">
+              <select value={form.onlyUnits ? 'units' : 'all'} onChange={(e) => set({ onlyUnits: e.target.value === 'units' })}>
+                <option value="all">Ganzes Objekt</option>
+                <option value="units">Nur diese Wohnungen</option>
+              </select>
+            </Field>
+            {form.onlyUnits && (
+              <fieldset className="grid gap-1">
+                <legend className="field-legend">Wohnungen, für die der Ausweis gilt</legend>
+                {certificateUnits(units, form.forUnitIds).map((u) => (
+                  <label key={u.id} className="checkline">
+                    <input type="checkbox" checked={form.forUnitIds.includes(u.id)} {...errors.field('forUnitIds')}
+                      onChange={(e) => set({ forUnitIds: e.target.checked ? [...form.forUnitIds, u.id] : form.forUnitIds.filter((id) => id !== u.id) })} />
+                    <span>{u.name}{u.address?.trim() ? <span className="muted">{` (${u.address.trim()})`}</span> : null}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+          </>
         )}
         {lastDoneQuestions.map((q, i) => (
           <Field key={q.dutyKey} label={q.label} width="s" hint={i === lastDoneQuestions.length - 1 ? 'Leer heißt: weiß ich nicht. Dann steht die Prüfung unter „Datum der letzten Prüfung fehlt“, nicht als überfällig.' : undefined}>

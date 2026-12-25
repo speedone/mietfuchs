@@ -227,3 +227,11 @@ test('#1052 Ausstattungsvorschlag mit dem Energieausweis des Hauses', () => {
   assert.equal(byUnit.get('u3'), 'Energieausweis (Bedarfsausweis): Endenergiebedarf 95 kWh/(m²·a), Energieeffizienzklasse C')
   assert.equal(byUnit.get('u2'), 'Energieausweis: Energieeffizienzklasse F')
 })
+
+test('#1074 Ausstattungsvorschlag: jede Vergleichswohnung mit dem Ausweis ihres Gebäudes', () => {
+  const eq = (id: string, energyKwh: number, over: Partial<Equipment> = {}): Equipment => ({ id, propertyId: 'a', unitId: null, kind: 'energyCertificate', label: 'Energieausweis', quantity: 1, answers: { energyKwh }, ...over })
+  const { candidates } = offer({ equipment: [eq('vorn', 95, { forUnitIds: ['u1'] }), eq('hinten', 210, { forUnitIds: ['u3'] })] })
+  const byUnit = new Map(candidates.map((c) => [c.unitId, c.equipment]))
+  assert.equal(byUnit.get('u1'), 'Energieausweis: Endenergie 95 kWh/(m²·a)')
+  assert.equal(byUnit.get('u3'), 'Energieausweis: Endenergie 210 kWh/(m²·a)')
+})

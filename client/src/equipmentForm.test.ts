@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Equipment, RentFeature, Tenancy, Unit } from '../../shared/types.ts'
 import {
+  asksCertificateUnits, certificateUnits, certificateUnitsLabel, unitsWithoutCertificate,
   CONDITION_OPTIONS, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, emptySmokeAlarmsForm, equipmentAreas, equipmentFormBody,
   equipmentKindOptions, formFromEquipment, smokeAlarmUnits, historyOf, parsePartialDate, partialDateLabel, removedCount, renewBody, renewFormOf,
   lastDoneDuties, responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
@@ -256,6 +257,44 @@ describe('Ausstattung in der Mieterhöhung', () => {
   it('lässt Merkmale aus, die schon in der Liste stehen', () => {
     const existing: RentFeature[] = [{ label: 'einbauküche', kind: 'percent', amount: 0, byTenant: true }]
     expect(tenantFixtureFeatures(all, 'u1', 't1', existing, '2027-01-01').map((f) => f.label)).toEqual(['Parkett'])
+  })
+})
+
+describe('#1074 Energieausweis für einzelne Wohnungen', () => {
+  const flats = [{ id: 'v', name: 'Vorderhaus', areaM2: 60 }, { id: 'h', name: 'Hinterhaus', areaM2: 50 }, { id: 'z', name: 'Zimmer', parentUnitId: 'h' }] as Unit[]
+  const cert = (patch: Partial<Equipment>): Equipment => ({ ...eq({ id: 'a' }), unitId: null, kind: 'energyCertificate', label: 'Energieausweis', ...patch })
+  const bodyOf = (form: ReturnType<typeof formFromEquipment>) => { const out = equipmentFormBody(form); return 'body' in out ? out.body : out.problems.map((p) => p.short) }
+  it('„Gilt für“ erst ab zwei Wohnungen und nur beim Ausweis; Gespeichertes immer', () => {
+    const form = formFromEquipment(cert({}))
+    expect(asksCertificateUnits(form, flats)).toBe(true)
+    expect(asksCertificateUnits(form, flats.slice(1))).toBe(false)
+    expect(asksCertificateUnits({ ...form, onlyUnits: true }, flats.slice(1))).toBe(true)
+    expect(asksCertificateUnits({ ...form, kind: 'elevator' }, flats)).toBe(false)
+    // Ein Haus mit Garage: nichts zu fragen, ob mit Art „Stellplatz“ oder ohne Art und Fläche
+    const garage = (patch: Partial<Unit>) => [...flats.slice(1), { id: 'g', name: 'Garage', areaM2: 0, ...patch }] as Unit[]
+    expect(asksCertificateUnits(form, garage({}))).toBe(false)
+    expect(asksCertificateUnits(form, garage({ kind: 'stellplatz', areaM2: 15 }))).toBe(false)
+    expect(certificateUnits(garage({ kind: 'stellplatz' })).map((u) => u.id)).toEqual(['h'])
+    expect(certificateUnits(garage({ kind: 'stellplatz' }), ['g']).map((u) => u.id)).toEqual(['h', 'g'])
+  })
+  it('Rumpf: ganzes Objekt, gewählte Wohnungen, keine gewählt; andere Arten nennen die Angabe nicht', () => {
+    expect(bodyOf(formFromEquipment(cert({})))).toMatchObject({ forUnitIds: null })
+    expect(bodyOf(formFromEquipment(cert({ forUnitIds: ['h'] })))).toMatchObject({ forUnitIds: ['h'] })
+    expect(bodyOf(formFromEquipment(cert({ forUnitIds: [] })))).toEqual(['Wohnung fehlt'])
+    expect(bodyOf(withKind(formFromEquipment(cert({ forUnitIds: ['h'] })), 'elevator'))).not.toHaveProperty('forUnitIds')
+  })
+  it('Liste und „Erneuern“ nennen die Wohnungen', () => {
+    expect(certificateUnitsLabel(cert({}), flats)).toBeNull()
+    expect(certificateUnitsLabel(cert({ forUnitIds: ['h'] }), flats)).toBe('gilt für Hinterhaus')
+    expect(certificateUnitsLabel(cert({ forUnitIds: [] }), flats)).toBe('gilt für keine Wohnung mehr')
+    expect(renewNoteOf(cert({ forUnitIds: ['h'] }), flats)).toContain('Der neue gilt für Hinterhaus, wie der bisherige; die Ausweise der übrigen Wohnungen bleiben')
+  })
+  it('Wohnungen ohne Ausweis nur, wenn alle heutigen Ausweise beschränkt sind', () => {
+    const names = (all: Equipment[]) => unitsWithoutCertificate(all, flats, '2026-12-25').map((u) => u.name)
+    expect(names([])).toEqual([])
+    expect(names([cert({ forUnitIds: ['v'] })])).toEqual(['Hinterhaus'])
+    expect(names([cert({ forUnitIds: ['v'] }), cert({ id: 'b' })])).toEqual([])
+    expect(names([cert({ forUnitIds: ['v'] }), cert({ id: 'b', removedOn: '2020' })])).toEqual(['Hinterhaus'])
   })
 })
 

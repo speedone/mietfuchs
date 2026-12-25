@@ -731,7 +731,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   co2_statements: 'heating', co2_tenant_reliefs: 'heating', co2_refunds: 'heating', heating_monthly_info: 'heating',
   uploads: 'receipts', assessments: 'receipts', assessment_lines: 'receipts',
   documents: 'documents', document_folders: 'documents', filed_letters: 'documents',
-  equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment', work_equipment: 'equipment', damages: 'equipment', contractors: 'equipment',
+  equipment: 'equipment', equipment_units: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment', work_equipment: 'equipment', damages: 'equipment', contractors: 'equipment',
   custom_reminders: 'reminders',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
   closed_heating_settlement_history: 'settlements', settlement_dispatches: 'settlements', settlement_objections: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',

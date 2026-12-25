@@ -8,6 +8,7 @@ import {
 } from '../../shared/equipment.ts'
 import { EQUIPMENT_KINDS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
 import { dutiesOf } from '../../shared/maintenance/duties.ts'
+import { certificatesFor } from '../../shared/rentEquipment.ts'
 import { dutyDoneByWork } from '../../shared/works.ts'
 import type {
   Equipment, EquipmentAnswers, EquipmentCondition, EquipmentKind, EquipmentOwnership, EquipmentResponsible, PropertyKind,
@@ -103,7 +104,7 @@ export function partialDateLabel(value: string | null | undefined): string {
 
 // ---------- Formular eines Geräts ----------
 
-export type EquipmentField = 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'manufacturer' | 'model' | 'note' | 'answers'
+export type EquipmentField = 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'manufacturer' | 'model' | 'note' | 'answers' | 'forUnitIds'
 
 export type EquipmentFormState = {
   kind: EquipmentKind
@@ -122,6 +123,9 @@ export type EquipmentFormState = {
   note: string
   // Je Frage die Eingabe als Text; leer heißt „Weiß ich nicht“.
   answers: Partial<Record<keyof EquipmentAnswers, string>>
+  // Nur am Energieausweis (#1074): gilt er nur für einzelne Wohnungen, und für welche
+  onlyUnits: boolean
+  forUnitIds: string[]
   // Nur beim Anlegen (Praxisrunde A): je Pflicht der Tag der letzten Prüfung (JJJJ-MM-TT), leer heißt „weiß ich nicht“.
   lastDone: Partial<Record<DutyKey, string>>
 }
@@ -129,7 +133,7 @@ export type EquipmentFormState = {
 export function emptyEquipmentForm(place: 'unit' | 'property', kind?: EquipmentKind): EquipmentFormState {
   return {
     kind: kind ?? equipmentKindOptions(place)[0].value, label: '', quantity: '1', installedOn: '', removedOn: '', manufacturer: '', model: '',
-    condition: '', ownership: '', tenantTenancyId: '', tenantReimbursed: '', responsible: '', heatingPlantId: '', note: '', answers: {}, lastDone: {},
+    condition: '', ownership: '', tenantTenancyId: '', tenantReimbursed: '', responsible: '', heatingPlantId: '', note: '', answers: {}, onlyUnits: false, forUnitIds: [], lastDone: {},
   }
 }
 
@@ -185,7 +189,7 @@ export function formFromEquipment(eq: Equipment): EquipmentFormState {
     installedOn: partialDateLabel(eq.installedOn), removedOn: partialDateLabel(eq.removedOn),
     manufacturer: eq.manufacturer ?? '', model: eq.model ?? '', condition: eq.condition ?? '', ownership: eq.ownership ?? '',
     tenantTenancyId: eq.tenantTenancyId ?? '', tenantReimbursed: eq.tenantReimbursed === true ? 'yes' : eq.tenantReimbursed === false ? 'no' : '',
-    responsible: eq.responsible ?? '', heatingPlantId: eq.heatingPlantId ?? '', note: eq.note ?? '', answers, lastDone: {},
+    responsible: eq.responsible ?? '', heatingPlantId: eq.heatingPlantId ?? '', note: eq.note ?? '', answers, onlyUnits: Array.isArray(eq.forUnitIds), forUnitIds: eq.forUnitIds ?? [], lastDone: {},
   }
 }
 
@@ -215,6 +219,8 @@ export type EquipmentBody = {
   heatingPlantId: string | null
   note: string | null
   answers: EquipmentAnswers
+  // Nur bei einem Energieausweis genannt; null gilt für das ganze Objekt
+  forUnitIds?: string[] | null
   // Nur beim Anlegen gelesen; `PUT` übergeht es.
   // Je Pflicht der Tag der letzten Prüfung; fehlt sie, ist er unbekannt.
   lastDone: Partial<Record<DutyKey, string>>
@@ -249,6 +255,10 @@ export function equipmentFormBody(form: EquipmentFormState, stock: EquipmentStoc
   const parsed = answersOfForm(form)
   const answers = parsed.answers
   problems.push(...parsed.problems)
+  const certificate = form.kind === 'energyCertificate'
+  if (certificate && form.onlyUnits && form.forUnitIds.length === 0) {
+    problems.push({ field: 'forUnitIds', short: 'Wohnung fehlt', text: `${spec.label}: Wählen Sie mindestens eine Wohnung oder bei „Gilt für“ „Ganzes Objekt“.` })
+  }
   if (problems.length > 0) return { problems }
   const lastDone: Partial<Record<DutyKey, string>> = {}
   for (const q of lastDoneDuties(form, stock)) {
@@ -266,6 +276,7 @@ export function equipmentFormBody(form: EquipmentFormState, stock: EquipmentStoc
       responsible: form.responsible === '' ? null : form.responsible,
       heatingPlantId: takesHeatingPlant(form.kind) && form.heatingPlantId !== '' ? form.heatingPlantId : null,
       note: textOrNull(form.note), answers: answers as EquipmentAnswers,
+      ...(certificate ? { forUnitIds: form.onlyUnits ? form.forUnitIds : null } : {}),
       lastDone,
     },
   }
@@ -275,7 +286,30 @@ export function equipmentFormBody(form: EquipmentFormState, stock: EquipmentStoc
 export const EQUIPMENT_STALE_FIELDS: Readonly<Record<string, string>> = {
   kind: 'Art', label: 'Bezeichnung', quantity: 'Anzahl', installedOn: 'Eingebaut seit', removedOn: 'Ausgebaut am', manufacturer: 'Hersteller',
   model: 'Modell', condition: 'Zustand', ownership: 'Eigentum', tenantTenancyId: 'Eingebaut von', tenantReimbursed: 'Erstattet',
-  responsible: 'Zuständig', heatingPlantId: 'Heizanlage', note: 'Notiz', answers: 'Antworten',
+  responsible: 'Zuständig', heatingPlantId: 'Heizanlage', note: 'Notiz', answers: 'Antworten', forUnitIds: 'Gilt für',
+}
+
+// ---------- Energieausweis je Gebäude (#1074) ----------
+
+// „Gilt für“ steht erst ab zwei Wohnungen da, eine gespeicherte Einschränkung immer. Zimmer haben den Ausweis ihrer Wohnung.
+// Stellplatz und Lager brauchen keinen; eine Einheit ohne Fläche und ohne Art ist meist eine Garage und löst die Frage nicht aus.
+export const certificateUnits = (units: readonly Unit[], chosen: readonly string[] = []): Unit[] =>
+  units.filter((u) => chosen.includes(u.id) || (!u.parentUnitId && u.kind !== 'stellplatz' && u.kind !== 'lager'))
+export const asksCertificateUnits = (form: Pick<EquipmentFormState, 'kind' | 'onlyUnits'>, units: readonly Unit[]): boolean =>
+  form.kind === 'energyCertificate' && (form.onlyUnits || certificateUnits(units).filter((u) => u.kind || u.areaM2 > 0).length > 1)
+
+// Für welche Wohnungen ein eingeschränkter Ausweis gilt, sonst null.
+export function certificateUnitsLabel(eq: Pick<Equipment, 'forUnitIds'>, units: readonly Unit[]): string | null {
+  if (!eq.forUnitIds) return null
+  const names = units.filter((u) => eq.forUnitIds?.includes(u.id)).map((u) => u.name)
+  return names.length === 0 ? 'gilt für keine Wohnung mehr' : `gilt für ${names.join(', ')}`
+}
+
+// Wohnungen, für die heute kein Ausweis gilt, wenn alle heutigen Ausweise auf Wohnungen beschränkt sind; sonst leer.
+export function unitsWithoutCertificate(all: readonly Equipment[], units: readonly Unit[], today: string): Unit[] {
+  const current = all.filter((e) => e.kind === 'energyCertificate' && !isRemoved(e, today) && !(e.installedOn && startOf(e.installedOn) > today))
+  if (current.length === 0) return []
+  return certificateUnits(units).filter((u) => certificatesFor(current, u.id).length === 0)
 }
 
 // Mietverhältnisse der Wohnung für „Eingebaut von“, jüngste zuerst; das gespeicherte steht immer darin.
@@ -295,8 +329,9 @@ export const renewFormOf = (eq: Equipment, today: string): RenewForm => ({ insta
 
 // Der Satz über dem Fenster „Erneuern“; beim Energieausweis (#1052, Durchsicht M1) ohne „eingebaut“ und mit dem Hinweis,
 // dass seine Werte nicht mitgehen.
-export function renewNoteOf(eq: Equipment): string {
-  if (eq.kind === 'energyCertificate') return `Der bisherige Energieausweis${eq.installedOn ? ` (ausgestellt ${partialDateLabel(eq.installedOn)})` : ''} gilt als ersetzt am Tag vor dem neuen und bleibt unter „Ausgebaute zeigen“ im Verlauf. Seine Werte gehen nicht mit: Tragen Sie die des neuen Ausweises danach im Fenster zum Bearbeiten ein.`
+export function renewNoteOf(eq: Equipment, units: readonly Unit[] = []): string {
+  const only = certificateUnitsLabel(eq, units)
+  if (eq.kind === 'energyCertificate') return `Der bisherige Energieausweis${eq.installedOn ? ` (ausgestellt ${partialDateLabel(eq.installedOn)})` : ''} gilt als ersetzt am Tag vor dem neuen und bleibt unter „Ausgebaute zeigen“ im Verlauf. Seine Werte gehen nicht mit: Tragen Sie die des neuen Ausweises danach im Fenster zum Bearbeiten ein.${only ? ` Der neue ${only}, wie der bisherige; die Ausweise der übrigen Wohnungen bleiben, wie sie sind.` : ''}`
   return `Das bisherige Gerät${eq.installedOn ? ` (seit ${partialDateLabel(eq.installedOn)})` : ''} gilt als ausgebaut am Tag vor dem Einbau des neuen und bleibt unter „Ausgebaute zeigen“ im Verlauf.`
 }
 export const RENEW_OWNERSHIP_NOTE = 'Das Eigentum steht auf „Gekauft (Eigentum des Vermieters)“, denn ein neues Gerät bauen meist Sie ein. Ist es gemietet oder hat der Mieter es eingebaut, wählen Sie das hier.'

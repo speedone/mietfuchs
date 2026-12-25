@@ -3654,6 +3654,9 @@ export const equipment = sqliteTable(
     heatingPlantId: text('heating_plant_id').references(() => heatingPlants.id, { onDelete: 'set null' }),
     answers: text('answers'),
     note: text('note'),
+    // Energieausweis nur für einzelne Wohnungen (#1074, `equipment_units`), wie `units_limited` der Heizanlage: Ohne die
+    // Angabe gälte ein Ausweis nach dem Löschen seiner letzten Wohnung wieder für das ganze Objekt.
+    unitsLimited: integer('units_limited', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     index('equipment_property_idx').on(t.propertyId),
@@ -3671,6 +3674,16 @@ export const equipment = sqliteTable(
     check('equipment_tenant_valid', sql.raw(`"ownership" IS 'tenant' OR ("tenant_tenancy_id" IS NULL AND "tenant_reimbursed" IS NULL)`)),
     check('equipment_answers_is_json', sql.raw(`"answers" IS NULL OR (json_valid("answers") AND json_type("answers") = 'object')`)),
   ],
+)
+
+// Die Wohnungen, für die ein Energieausweis gilt (#1074); zählt nur mit `units_limited`.
+export const equipmentUnits = sqliteTable(
+  'equipment_units',
+  {
+    equipmentId: text('equipment_id').notNull().references(() => equipment.id, { onDelete: 'cascade' }),
+    unitId: text('unit_id').notNull().references(() => units.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.equipmentId, t.unitId] })],
 )
 
 // ---------- Prüfungen und eigene Termine (#801, PR 4) ----------

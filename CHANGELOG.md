@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Energieausweis je Gebäude: Stehen in einem Objekt mehrere Gebäude, etwa Vorderhaus und Hinterhaus, legen Sie je Gebäude
+  einen Ausweis an und wählen bei „Gilt für“ seine Wohnungen. Mieterhöhung und Vergleichswohnungen nehmen dann den Ausweis,
+  der zur Wohnung gehört, und ein neuer Ausweis ersetzt nur seinen Vorgänger. Ohne diese Angabe gilt ein Ausweis wie bisher
+  für das ganze Objekt ([#1074](https://github.com/speedone/mietfuchs/issues/1074)).
 - Eigene Vorlagen für Briefe in den Einstellungen: Unter *Einstellungen*, Reiter „Vermieter & Briefe“, stehen Ihre Vorlagen für
   Briefe an Mieter und Dienstleister jetzt unter „Vorlagen für Schreiben“. Sie legen sie dort an, ändern, kopieren und
   löschen sie, mit Vorschau aus Beispielwerten. Im Fenster „Brief schreiben“ bleibt alles wie bisher, „Vorlagen verwalten“

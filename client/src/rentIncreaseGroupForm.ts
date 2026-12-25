@@ -26,6 +26,7 @@ export type GroupMemberValue = {
   propertyName: string
   unitId: string
   unitName: string
+  parentUnitId?: string
   tenantName: string
   // `null`: wie das Ergebnis es vorschlägt (möglich ja, unter dem Mindestbetrag nein); sonst die eigene Wahl
   include: boolean | null
@@ -72,7 +73,7 @@ export function groupStart(rows: readonly RentIncreaseOverviewRow[], properties:
     receivedOn: '', allStepsEntered: false, residential: false, noThirdPartyFunds: false, comparison: '', comparisonAuto: '',
     comparables: letter.comparables, allTenantsNamed: false, extraParagraph: '', breakdown: false, properties: byProperty,
     members: rows.map((r) => ({
-      tenancyId: r.tenancyId, propertyId: r.propertyId, propertyName: r.propertyName, unitId: r.unitId, unitName: r.unitName, tenantName: r.tenantName,
+      tenancyId: r.tenancyId, propertyId: r.propertyId, propertyName: r.propertyName, unitId: r.unitId, unitName: r.unitName, ...(r.parentUnitId ? { parentUnitId: r.parentUnitId } : {}), tenantName: r.tenantName,
       include: null, recipientName: r.tenantName, features: [], rentAtCapDate: '', rentAtCapDateOn: '', operatingCosts: '', requested: '', equipmentIds: [],
     })),
   }

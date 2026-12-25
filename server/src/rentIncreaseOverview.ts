@@ -115,6 +115,7 @@ export function rentIncreaseOverviewRows(src: OverviewSource): { rows: RentIncre
       areaM2: unit.areaM2,
       unitKind: kind,
       room: Boolean(unit.parentUnitId),
+      ...(unit.parentUnitId ? { parentUnitId: unit.parentUnitId } : {}),
       tenantName: t.tenantName,
       rentKind,
       inclusive: t.costModel === 'inclusive' || t.heatingModel === 'inclusive',

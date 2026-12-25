@@ -38,7 +38,7 @@ import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit
 import { serialViolations } from './serials.ts'
 import { folderViolations, foldersOfProperty, moveFoldersWithUnit, unitDocumentsKeptAnyway } from './folders.ts'
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
-import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
+import { certificatesOfUnit, countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
 import { countLoansOf, countLoansOfUnit, loanViolations, releaseLoanUnit } from './loans.ts'
 import { countDamagesByKind, countDamagesOfTenanciesElsewhere, countDamagesOfUnit, damageViolations, detachDamagesOfUnit } from './damages.ts'
@@ -3122,6 +3122,9 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   if ((luecken[0]?.n ?? 0) > 0) haengt.push('Antworten zu fehlenden Zwischenablesungen')
   // #801: Die Ausstattung kann auf eine Heizanlage des bisherigen Objekts zeigen und gehört zu dessen Pflichten.
   if ((await countEquipmentOfUnit(db, after.id)) > 0) haengt.push('Teile der Ausstattung')
+  // #1074: Der Ausweis gilt für ein Gebäude des bisherigen Objekts.
+  const certificates = await certificatesOfUnit(db, after.id)
+  if (certificates.length > 0) haengt.push(`die Zuordnung ${certificates.length === 1 ? 'zum Energieausweis' : 'zu den Energieausweisen'} ${andList(certificates.map((c) => c.name))}`)
   // #801, PR 5: Ein Dokument der Wohnung an Gerät oder Arbeit einer anderen Wohnung bliebe dort hängen.
   if ((await countDocumentsAttachedElsewhere(db, after.id)) > 0) haengt.push('Dokumente an Geräten oder Arbeiten einer anderen Wohnung')
   // #801, PR 4: Eigene Termine der Wohnung gehören zum bisherigen Objekt (im neuen erschienen sie bei dessen Terminen).
@@ -3177,8 +3180,20 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   }
   throw new CrossPropertyError(
     `Die Wohnung „${after.name}“ kann nicht in ein anderes Objekt wechseln, weil noch ${haengt.join(', ')} ` +
-      `an ihr hängen, die zum bisherigen Objekt gehören. Bitte lösen Sie diese Verweise zuerst.`,
+      `an ihr hängen, die zum bisherigen Objekt gehören. Bitte lösen Sie diese Verweise zuerst.${certificateWay(certificates)}`,
   )
+}
+
+// Wie die Wohnung aus einem Energieausweis kommt (#1074). Ein Ausweis braucht mindestens eine Wohnung, die einzige lässt sich nicht
+// abwählen; einen ersetzten zeigt die Seite nur auf Wunsch.
+function certificateWay(certificates: Awaited<ReturnType<typeof certificatesOfUnit>>): string {
+  if (certificates.length === 0) return ''
+  const one = certificates.length === 1
+  const sole = certificates.some((c) => c.sole)
+  const change = one && sole ? 'Er nennt nur diese Wohnung, wählen Sie eine andere oder löschen Sie den Ausweis.'
+    : `Wählen Sie diese Wohnung ab.${sole ? ' Nennt ein Ausweis nur sie, wählen Sie eine andere oder löschen Sie den Ausweis.' : ''}`
+  return ` Öffnen Sie dazu unter „Ausstattung & Wartung“ ${one ? 'den Ausweis' : 'jeden dieser Ausweise'} und ändern Sie „Gilt für“: ${change}` +
+    (certificates.some((c) => c.replaced) ? ' Ein ersetzter Ausweis steht dort unter „Ausgebaute zeigen“.' : '')
 }
 
 // Der Einbehalt beim Auszug (#228): ein Betrag über 0, ein Grund bis 200 Zeichen. Abgelehnt mit Satz statt still verworfen.
@@ -3827,6 +3842,7 @@ export async function unitDependents(db: Executor, unitId: string, today: string
     works: await countWorksOfUnit(db, unitId),
     damages: await countDamagesOfUnit(db, unitId),
     loans: await countLoansOfUnit(db, unitId),
+    certificates: (await certificatesOfUnit(db, unitId)).map(({ name, sole }) => ({ name, sole })),
   }
 }
 

@@ -1303,6 +1303,13 @@
       "when": 1798141258753,
       "tag": "0185_schnittstelle_sendungen",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "6",
+      "when": 1798157339240,
+      "tag": "0186_ausweis_wohnungen",
+      "breakpoints": true
     }
   ]
 }

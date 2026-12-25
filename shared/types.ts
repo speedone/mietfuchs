@@ -739,6 +739,7 @@ export type RentIncreaseOverviewRow = {
   // Für die Größenklassen: Art der Einheit heute (`null` ohne Wahl) und ob sie ein Zimmer einer Wohnung ist
   unitKind: UnitKind | null
   room: boolean
+  parentUnitId?: string // nur bei einem Zimmer: seine Wohnung (#1074)
   tenantName: string
   rentKind: RentKind | null
   inclusive: boolean // Inklusiv- oder Warmmiete: kein Wert je m²
@@ -2550,6 +2551,9 @@ export type Equipment = {
   heatingPlantId?: string | null
   answers?: EquipmentAnswers
   note?: string | null
+  // Nur am Energieausweis (#1074): die Wohnungen seines Gebäudes. Fehlt die Angabe, gilt er für das ganze Objekt; eine
+  // leere Liste (alle genannten Wohnungen gelöscht) gilt für keine.
+  forUnitIds?: string[] | null
 }
 
 // Abweichung je Prüfpflicht eines Geräts (#801, PR 4, Entwurf 5.2, `equipment_duty_settings`; Entwurf E3: Pflichten
@@ -3946,6 +3950,9 @@ export type DocumentArchiveView = { connected: false } | {
 // `GET /api/uploads?fields=coverage` (#1079): je Beleg nur, was „Belege vollständig“ braucht (Übersicht aller Objekte).
 export type UploadCoverage = Pick<UploadEntry, 'file' | 'bookedItemIds'>
 
+// Ein Energieausweis, der die Wohnung unter „Gilt für“ nennt (#1074): `name` mit Ausstellungsdatum, `sole`: Er nennt nur sie.
+export type UnitCertificate = { name: string; sole: boolean }
+
 // Was mit einer Wohnung gelöscht würde (#142), für die Löschfrage der Oberfläche. Die Kaskade
 // erledigen die Fremdschlüssel (db/schema.ts); hier steht nur, wie viel sie träfe.
 // `costItemLinks`: vereinbarte Anteile, Teilnahmen und Einzel- oder Eigenbeträge an
@@ -3976,6 +3983,8 @@ export type UnitDependents = {
   damages: number
   // Darlehen mit einem Anteil dieser Wohnung (#1148); der Anteil bleibt am Objekt.
   loans: number
+  // Energieausweise für einzelne Wohnungen (#1074); sie bleiben, die Zuordnung fällt weg.
+  certificates: UnitCertificate[]
 }
 
 // Was die Oberfläche aus einer KI-Belegauswertung bekommt: das Ergebnis, nicht die rohe Antwort

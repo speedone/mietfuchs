@@ -8,7 +8,7 @@ import { EQUIPMENT_KINDS, kindSpec } from '../../shared/maintenance/catalog.ts'
 import type { CostItem, CustomReminder, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import { damagePlaceText, openReminderLines, openRequests } from './damageForm'
 import { DUTY_GROUP_TITLES, DUTY_LEVEL_TEXT, dutyBundles, type DutyGroup, type DutyGroupKey, type DutyRow, type ReminderRow } from './dutyView'
-import { conditionLabel, ownershipLabel, partialDateLabel, type EquipmentArea, type EquipmentRow } from './equipmentForm'
+import { certificateUnitsLabel, conditionLabel, ownershipLabel, partialDateLabel, type EquipmentArea, type EquipmentRow } from './equipmentForm'
 import type { HistoryRow } from './maintenanceView'
 import { workContractors } from './workForm'
 import { centsSearchText, type TableGroup, type TableSpec } from './tableView'
@@ -122,18 +122,19 @@ export const requestTableSpec: TableSpec<RequestTableRow> = {
 
 // ---------- Geräte ----------
 
-export type EquipmentTableRow = EquipmentRow & { area: Pick<EquipmentArea, 'key' | 'title'>; order: number }
-export const equipmentTableRows = (areas: readonly EquipmentArea[]): EquipmentTableRow[] => areas.flatMap((area, order) => area.rows.map((r) => ({ ...r, area, order })))
+export type EquipmentTableRow = EquipmentRow & { area: Pick<EquipmentArea, 'key' | 'title'>; order: number; only: string | null }
+export const equipmentTableRows = (areas: readonly EquipmentArea[], units: readonly Unit[] = []): EquipmentTableRow[] =>
+  areas.flatMap((area, order) => area.rows.map((r) => ({ ...r, area, order, only: certificateUnitsLabel(r.eq, units) })))
 
 const maker = (r: EquipmentTableRow): string => [r.eq.manufacturer, r.eq.model].filter(Boolean).join(' ')
 const removed = (r: EquipmentTableRow): string | null => (r.eq.removedOn ? partialDateLabel(r.eq.removedOn) : null)
 export const equipmentTableSpec: TableSpec<EquipmentTableRow> = {
   key: (r) => r.eq.id,
-  text: (r) => [r.area.title, kindSpec(r.eq.kind).label, r.eq.label, maker(r), r.history, ownershipLabel(r.eq.ownership), conditionLabel(r.eq.condition)].filter(Boolean).join(' '),
+  text: (r) => [r.area.title, kindSpec(r.eq.kind).label, r.eq.label, maker(r), r.only, r.history, ownershipLabel(r.eq.ownership), conditionLabel(r.eq.condition)].filter(Boolean).join(' '),
   columns: [
     { id: 'where', label: 'Wo', value: (r) => r.order, show: (r) => r.area.title, in: ['print', 'csv'] },
     { id: 'kind', label: 'Art', value: (r) => kindSpec(r.eq.kind).label, then: (r) => r.eq.label },
-    { id: 'label', label: 'Bezeichnung', value: (r) => r.eq.label, show: (r) => lines(r.eq.label, maker(r), r.history, removed(r) && `ausgebaut ${removed(r)}`), in: ['sort', 'print'] },
+    { id: 'label', label: 'Bezeichnung', value: (r) => r.eq.label, show: (r) => lines(r.eq.label, maker(r), r.only, r.history, removed(r) && `ausgebaut ${removed(r)}`), in: ['sort', 'print'] },
     { id: 'name', label: 'Bezeichnung', value: (r) => r.eq.label, in: ['csv'] },
     { id: 'maker', label: 'Hersteller und Modell', value: (r) => maker(r) || null, in: ['csv'] },
     { id: 'quantity', label: 'Anzahl', value: (r) => r.eq.quantity, format: 'number' },

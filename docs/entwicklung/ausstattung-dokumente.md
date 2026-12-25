@@ -149,6 +149,13 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   Sammelzeile `requestsOpen` (Zahl, Tag der ältesten, `date` heute), nicht in der Kalenderdatei. Tests:
   api-meldungen.test.ts.
 
+**Energieausweis je Gebäude** (#1074, Schritt „ausweis_wohnungen“): Ein Ausweis wird für ein Gebäude ausgestellt (§ 79 Abs. 2
+GModG), ein Objekt kann mehrere haben. Statt eines Begriffs „Gebäude“ nennt der Ausweis seine Wohnungen
+(`equipment.units_limited`, `equipment_units`, im Modell `forUnitIds`); ohne Einschränkung gilt er für das ganze Objekt, wie
+vorher. Welcher für eine Wohnung gilt, sagt allein `certificatesFor` (shared/rentEquipment.ts): der, der sie nennt, sonst der des
+Objekts; ein Zimmer nimmt den seiner Wohnung. Die Einschränkung steht in einer eigenen Spalte, weil eine leere Liste nach dem
+Löschen der letzten Wohnung sonst „ganzes Objekt“ hieße. „Erneuern“ beendet nur die eine Zeile und übernimmt ihre Wohnungen.
+
 ## Dokumente (#802, #192)
 
 Entwurf: Abschnitt 11 von docs/superpowers/specs/2026-12-04-wartung-design.md. Regeln, die Server und Oberfläche teilen

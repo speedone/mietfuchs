@@ -15,9 +15,11 @@ import { RENT_EQUIPMENT_GROUP_LABELS, rentEquipmentChoices } from '../../../shar
 import type { Equipment, RentEquipmentGroup } from '../../../shared/types.ts'
 import { NoticeBox } from './Notice'
 
-export default function RentEquipmentSection({ propertyId, unitId, tenancyId, features, day, chosen, onChoose, onAdd }: {
+export default function RentEquipmentSection({ propertyId, unitId, parentUnitId, tenancyId, features, day, chosen, onChoose, onAdd }: {
   propertyId: string | null | undefined
   unitId: string
+  // bei einem Zimmer seine Wohnung (#1074, Energieausweis)
+  parentUnitId?: string | null
   tenancyId: string
   features: readonly RentFeatureValue[]
   // Tag, an dem die Ausstattung bestehen muss (erster Tag des Wirksamwerdens, sonst heute)
@@ -35,7 +37,7 @@ export default function RentEquipmentSection({ propertyId, unitId, tenancyId, fe
       .catch(() => { if (alive) setAll(null) })
     return () => { alive = false }
   }, [propertyId])
-  const at = { propertyId: propertyId ?? '', unitId, tenancyId, day }
+  const at = { propertyId: propertyId ?? '', unitId, parentUnitId, tenancyId, day }
   const choices = all === null ? [] : rentEquipmentChoices(all, at)
   // Was am Tag nicht zur Wahl steht (anderes Wirksamwerden, ausgebaut), nennt der Abschnitt; es bleibt gewählt, bis der
   // Vermieter es herausnimmt (Durchsicht S6), und der Server lehnt das Anlegen sonst mit Satz ab.

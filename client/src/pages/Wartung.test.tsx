@@ -69,6 +69,23 @@ test('je Bereich eine Karte, Ausgebaute erst auf Wunsch, der Verlauf erneuerter 
   expect(screen.getByText('Noch nichts eingetragen; oben rechts mit „+ Gerät anlegen“.')).toBeTruthy()
 })
 
+test('#1074: ein Energieausweis nur für einzelne Wohnungen, die Karte nennt sie und die übrigen', async () => {
+  listed = [eq({ id: 'cert', unitId: null, kind: 'energyCertificate', label: 'Energieausweis', forUnitIds: ['u1'] })]
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  expect(await screen.findByText('gilt für EG')).toBeTruthy()
+  expect(screen.getByText(/^Ohne Energieausweis: OG\./)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Energieausweis' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Energieausweis bearbeiten' })
+  expect((within(drawer).getByLabelText('Gilt für') as HTMLSelectElement).value).toBe('units')
+  fireEvent.click(within(drawer).getByRole('checkbox', { name: 'EG' }))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  expect(await within(drawer).findByText(/Wählen Sie mindestens eine Wohnung/)).toBeTruthy()
+  expect(sent.some((r) => r.method === 'PUT')).toBe(false)
+  fireEvent.click(within(drawer).getByRole('checkbox', { name: 'OG' }))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent.find((r) => r.method === 'PUT')?.body).toMatchObject({ forUnitIds: ['u2'] }))
+})
+
 test('das Fenster zeigt in jedem Auswahlfeld den gespeicherten Wert und schickt den gesehenen Stand mit', async () => {
   await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Einbauküche' }))

@@ -104,7 +104,7 @@ type _Documents = Assert<Matches<typeof schema.documents.$inferSelect, StoredDoc
 type _DocumentFolders = Assert<Matches<typeof schema.documentFolders.$inferSelect, DocumentFolder>>
 // Ausstattung (#801): Die Art ist Text ohne Bedingung (eine unbekannte liest sich als „Sonstiges“), die Antworten
 // sind JSON als Text.
-type _Equipment = Assert<Matches<typeof schema.equipment.$inferSelect, Omit<Equipment, 'kind' | 'answers'> & { kind: string; answers?: string | null }>>
+type _Equipment = Assert<Matches<typeof schema.equipment.$inferSelect, Omit<Equipment, 'kind' | 'answers' | 'forUnitIds'> & { kind: string; answers?: string | null; unitsLimited: boolean }>>
 // Prüfungen und eigene Termine (#801, PR 4): eine Spalte je Feld.
 type _DutySettings = Assert<Matches<typeof schema.equipmentDutySettings.$inferSelect, EquipmentDutySetting>>
 type _Reminders = Assert<Matches<typeof schema.customReminders.$inferSelect, CustomReminder>>
@@ -381,6 +381,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'documents',
       'equipment',
       'equipment_duty_settings',
+      'equipment_units',
       'fetched_documents',
       'filed_letters',
       'flat_rates',

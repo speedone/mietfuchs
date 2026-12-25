@@ -296,3 +296,88 @@ test('#1052 Energieausweis erneuern: die Werte des alten gehen nicht mit', async
     s.stop()
   }
 })
+
+// ---------- Ausweis für einzelne Wohnungen (#1074) ----------
+
+const certificate = (over: Record<string, unknown> = {}) => ({ unitId: null, kind: 'energyCertificate', label: 'Energieausweis', quantity: 1, installedOn: '2020-05-01', ...over })
+
+test('#1074 Energieausweis für einzelne Wohnungen: anlegen, prüfen, ändern, Rücksprung', async () => {
+  const s = await startServer()
+  try {
+    const { unit } = await stock(s)
+    const rear = await post<Unit>(s, '/api/units', { name: 'Hinterhaus', areaM2: 50, participates: true })
+    const plain = await post<Equipment>(s, '/api/equipment', certificate())
+    assert.equal('forUnitIds' in plain, false, 'ohne Einschränkung wie bisher')
+    const front = await post<Equipment>(s, '/api/equipment', certificate({ forUnitIds: [unit.id, unit.id] }))
+    assert.deepEqual(front.forUnitIds, [unit.id])
+    assert.deepEqual((await list(s)).find((e) => e.id === front.id)?.forUnitIds, [unit.id])
+
+    await refused(await send(s, 'POST', '/api/equipment', certificate({ forUnitIds: [] })), 400, /mindestens eine Wohnung/)
+    await refused(await send(s, 'POST', '/api/equipment', certificate({ forUnitIds: 'alle' })), 400, /unlesbar/)
+    await refused(await send(s, 'POST', '/api/equipment', certificate({ forUnitIds: ['weg'] })), 400, /gibt es in diesem Objekt nicht/)
+    await refused(await send(s, 'POST', '/api/equipment', { unitId: null, kind: 'elevator', quantity: 1, forUnitIds: [unit.id] }), 400, /nur beim Energieausweis/)
+    const other = await post<Property>(s, '/api/properties', { name: 'Anderes Haus', kind: 'mfh' })
+    const foreign = await post<Unit>(s, `/api/units?property=${other.id}`, { name: 'Fremd', areaM2: 40, participates: true })
+    await refused(await send(s, 'PUT', `/api/equipment/${front.id}`, { forUnitIds: [foreign.id] }), 400, /gibt es in diesem Objekt nicht/)
+
+    // Ein Speichern ohne die Angabe lässt die Liste stehen, der gesehene Stand schützt sie
+    const noted = await s.api<Equipment>(`/api/equipment/${front.id}`, { method: 'PUT', body: JSON.stringify({ note: 'Vorn', ifUnchanged: front }) })
+    assert.deepEqual(noted.forUnitIds, [unit.id])
+    const both = await s.api<Equipment>(`/api/equipment/${front.id}`, { method: 'PUT', body: JSON.stringify({ forUnitIds: [unit.id, rear.id], ifUnchanged: noted }) })
+    assert.deepEqual(both.forUnitIds, [unit.id, rear.id])
+    assert.equal((await send(s, 'PUT', `/api/equipment/${front.id}`, { forUnitIds: null, ifUnchanged: noted })).status, 409, 'inzwischen geändert')
+    const all = await s.api<Equipment>(`/api/equipment/${front.id}`, { method: 'PUT', body: JSON.stringify({ forUnitIds: null, ifUnchanged: both }) })
+    assert.equal('forUnitIds' in all, false)
+    const [entry] = await journalOf(s, '?limit=1')
+    await revert(s, entry?.id ?? assert.fail('kein Eintrag'))
+    assert.deepEqual((await list(s, `?property=${unit.propertyId}`)).find((e) => e.id === front.id)?.forUnitIds, [unit.id, rear.id])
+  } finally {
+    s.stop()
+  }
+})
+
+test('#1074 Energieausweis erneuern: ersetzt nur seinen Vorgänger, der des Nachbarhauses bleibt gültig', async () => {
+  const s = await startServer()
+  try {
+    const { unit } = await stock(s)
+    const rear = await post<Unit>(s, '/api/units', { name: 'Hinterhaus', areaM2: 50, participates: true })
+    const front = await post<Equipment>(s, '/api/equipment', certificate({ forUnitIds: [unit.id] }))
+    const back = await post<Equipment>(s, '/api/equipment', certificate({ forUnitIds: [rear.id] }))
+    const { old, renewed } = await post<{ old: Equipment, renewed: Equipment }>(s, `/api/equipment/${front.id}/renew`, { installedOn: '2026-05-01' })
+    assert.deepEqual([old.removedOn, old.forUnitIds], ['2026-04-30', [unit.id]])
+    assert.deepEqual([renewed.replacesId, renewed.forUnitIds], [front.id, [unit.id]])
+    assert.deepEqual((await list(s)).find((e) => e.id === back.id), back)
+    // Ein weiterer, frei angelegter Ausweis beendet ebenfalls keinen anderen
+    await post<Equipment>(s, '/api/equipment', certificate({ installedOn: '2026-06-01', forUnitIds: [rear.id] }))
+    assert.deepEqual((await list(s)).find((e) => e.id === back.id), back)
+  } finally {
+    s.stop()
+  }
+})
+
+test('#1074 Wohnung eines Ausweises: Löschen nimmt sie heraus, Verschieben wird abgelehnt, das Backup behält die Liste', async () => {
+  const s = await startServer()
+  try {
+    const { unit } = await stock(s)
+    const rear = await post<Unit>(s, '/api/units', { name: 'Hinterhaus', areaM2: 50, participates: true })
+    const cert = await post<Equipment>(s, '/api/equipment', certificate({ forUnitIds: [rear.id] }))
+    const other = await post<Property>(s, '/api/properties', { name: 'Anderes Haus', kind: 'mfh' })
+    const own = unit.propertyId
+    await refused(await send(s, 'PUT', `/api/units/${rear.id}`, { propertyId: other.id }), 400,
+      /Energieausweis „Energieausweis“ \(ausgestellt 01\.05\.2020\).*Öffnen Sie dazu unter „Ausstattung & Wartung“ den Ausweis und ändern Sie „Gilt für“: Er nennt nur diese Wohnung, wählen Sie eine andere oder löschen Sie den Ausweis\./)
+    // Ein zweiter Ausweis, ersetzt und für beide Wohnungen: Der Weg nennt auch „Ausgebaute zeigen“
+    const old = await post<Equipment>(s, '/api/equipment', certificate({ propertyId: own, label: 'Alter Ausweis', installedOn: '2012', removedOn: '2020-04-30', forUnitIds: [unit.id, rear.id] }))
+    await refused(await send(s, 'PUT', `/api/units/${rear.id}`, { propertyId: other.id }), 400, /„Alter Ausweis“ \(ausgestellt 2012, ersetzt\).*Wohnung ab.*„Ausgebaute zeigen“/)
+    assert.deepEqual((await s.api<UnitDependents>(`/api/units/${rear.id}/dependents`)).certificates,
+      [{ name: '„Energieausweis“ (ausgestellt 01.05.2020)', sole: true }, { name: '„Alter Ausweis“ (ausgestellt 2012, ersetzt)', sole: false }])
+    assert.deepEqual((await s.api<UnitDependents>(`/api/units/${unit.id}/dependents`)).certificates.map((c) => c.sole), [false])
+    assert.equal((await send(s, 'DELETE', `/api/equipment/${old.id}`)).status, 200)
+    const zip = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    assert.equal((await send(s, 'DELETE', `/api/units/${rear.id}`)).status, 200)
+    assert.deepEqual((await list(s, `?property=${own}`)).find((e) => e.id === cert.id)?.forUnitIds, [], 'gilt weiter nicht für das ganze Objekt')
+    await restore(s, zip)
+    assert.deepEqual((await list(s, `?property=${own}`)).find((e) => e.id === cert.id)?.forUnitIds, [rear.id])
+  } finally {
+    s.stop()
+  }
+})

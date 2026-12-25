@@ -375,7 +375,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
                     {featuresShown && (
                       <FeaturesEditor index={i} features={m.features} errors={errors} onChange={(features) => setMember(m.tenancyId, { features })}>
                         {/* #1052: die Ausstattung dieser Wohnung, dieselbe Auswahl wie im Fenster „Mieterhöhung“ */}
-                        <RentEquipmentSection propertyId={m.propertyId} unitId={m.unitId} tenancyId={m.tenancyId} features={m.features}
+                        <RentEquipmentSection propertyId={m.propertyId} unitId={m.unitId} parentUnitId={m.parentUnitId} tenancyId={m.tenancyId} features={m.features}
                           day={equipmentDay('', r.effectiveFrom, today)} chosen={m.equipmentIds} onChoose={(ids) => setMember(m.tenancyId, { equipmentIds: ids })}
                           onAdd={(added) => setMember(m.tenancyId, { features: [...m.features.filter((f) => f.label.trim() !== '' || f.amount.trim() !== ''), ...added] })} />
                       </FeaturesEditor>
