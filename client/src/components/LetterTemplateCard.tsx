@@ -6,6 +6,7 @@ import { ADJUSTMENT_MODES, LETTER_BLOCK_IDS, SAMPLE_LETTER_VALUES } from '../../
 import { api, errorText } from '../api'
 import { adjustRulesSummary, DEFAULT_ADJUST_RULES } from '../../../shared/adjustRules.ts'
 import { effectiveLetterDates, letterDatesSummary } from '../../../shared/letterDates.ts'
+import { useReloadAfterRevert } from '../revertReload'
 import TemplateRow from './TemplateRow'
 import { asTemplates } from '../letterView'
 import LetterDrawer, { type LetterSave } from './LetterDrawer'
@@ -26,6 +27,7 @@ export default function LetterTemplateCard({ reload, vatFields = false, paymentD
   const toast = useToast()
   const load = useCallback(() => api<unknown>('/api/letter-texts').then((t) => { setTemplates(asTemplates(t)); setError('') }).catch((e) => setError(errorText(e))), [])
   useEffect(() => { void load() }, [load])
+  useReloadAfterRevert(load, open)
 
   async function save(s: LetterSave) {
     await api('/api/letter-texts', { method: 'PUT', body: JSON.stringify({ texts: s.texts, ...(s.adjust ? { adjustDefault: s.adjust.mode } : {}), ...(typeof s.printLetter === 'boolean' ? { printLetter: s.printLetter } : {}), ...(s.rules ? { adjustRules: s.rules } : {}), ...(s.dates ? { letterDates: s.dates } : {}) }) })

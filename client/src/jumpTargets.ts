@@ -30,6 +30,8 @@ export const drawerTarget = (drawer: DrawerId): JumpTarget => ({ kind: 'drawer',
 // Die Kopfangaben der Anlage V stehen am Objekt, unter „Für die Steuer (Anlage V)“
 export const TAX_HEADER_TARGET: JumpTarget = { kind: 'property', part: 'tax' }
 export const LANDLORD_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'landlord' }
+// „Vorlagen verwalten“ im Fenster „Brief schreiben“ (#1309)
+export const LETTER_TEMPLATES_TARGET: JumpTarget = { kind: 'section', section: 'letterTemplates' }
 export const PROPERTY_LANDLORD_TARGET: JumpTarget = { kind: 'property', part: 'landlord' }
 // Die Karte „Umsatzsteuer“ der Einstellungen bzw. die eigenen Angaben zur Umsatzsteuer am Objekt (Steuernummer, Praxistest 0.22)
 export const VAT_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'vat' }

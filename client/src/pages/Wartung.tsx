@@ -46,7 +46,7 @@ import { useSaving } from '../useSaving'
 import { flushSync } from 'react-dom'
 import type { JumpTarget } from '../focus'
 import { workInvoiceStart, type WorkInvoiceStart } from '../workInvoice'
-import { NEW_UNIT_TARGET } from '../jumpTargets'
+import { LETTER_TEMPLATES_TARGET, NEW_UNIT_TARGET } from '../jumpTargets'
 import type { NavTarget } from '../nav'
 import { claimsLedgerYear, tenantClaimsOf } from '../tenantClaimsView'
 import type { ClaimWay } from '../components/ClaimOfferBlock'
@@ -520,7 +520,8 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
         <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
       )}
       {editing?.kind === 'letter' && settings && (
-        <ContractorLetterDrawer name={editing.name} work={editing.work} units={ownUnits} property={property} settings={settings} onClose={() => setEditing(null)} />
+        <ContractorLetterDrawer name={editing.name} work={editing.work} units={ownUnits} property={property} settings={settings}
+          onManageTemplates={onNavigate && (() => onNavigate('einstellungen', LETTER_TEMPLATES_TARGET))} onClose={() => setEditing(null)} />
       )}
       {editing?.kind === 'work' && (
         <WorkDrawer key={editing.work?.id ?? 'new'} propertyId={propertyId} work={editing.work} preset={editing.preset} units={ownUnits} equipment={all}

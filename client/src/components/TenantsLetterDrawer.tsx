@@ -23,7 +23,7 @@ function GroupHead({ group, picked, onToggle, id }: { group: LetterGroup; picked
   )
 }
 
-export default function TenantsLetterDrawer({ settings, onClose }: { settings: Settings; onClose: () => void }) {
+export default function TenantsLetterDrawer({ settings, onManageTemplates, onClose }: { settings: Settings; onManageTemplates?: (() => void) | undefined; onClose: () => void }) {
   const { properties, property } = useProperty()
   const today = localToday()
   const headId = useId()
@@ -75,6 +75,6 @@ export default function TenantsLetterDrawer({ settings, onClose }: { settings: S
   )
   return (
     <FreeLetterDrawer title="Brief an mehrere Mieter" recipients={recipients} propertyName={(id) => properties.find((p) => p.id === id)?.name ?? ''}
-      fileLabel="Je Mieter in seinen Unterlagen ablegen." picker={picker} pickerValue={selection === start ? null : selection} onClose={onClose} />
+      fileLabel="Je Mieter in seinen Unterlagen ablegen." picker={picker} pickerValue={selection === start ? null : selection} onManageTemplates={onManageTemplates} onClose={onClose} />
   )
 }

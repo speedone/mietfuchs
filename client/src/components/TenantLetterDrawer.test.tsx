@@ -208,3 +208,10 @@ test('#1226 trägt die Wohnung den Namen eines anderen Mieters, warnt das Fenste
   type(d, 'Text', 'die Klingel in {Wohnung} geht.')
   await waitFor(() => expect(d.textContent).toContain('{Wohnung} setzt „EG Becker“ ein'))
 })
+
+test('#1309 „Vorlagen verwalten“ führt zur Liste in den Einstellungen', async () => {
+  const manage = vi.fn()
+  render(<UIProvider><TenantLetterDrawer tenancy={TENANCY} units={UNITS} property={PROPERTY} settings={SETTINGS} onManageTemplates={manage} onClose={() => {}} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: /Vorlagen verwalten/ }))
+  expect(manage).toHaveBeenCalledTimes(1)
+})

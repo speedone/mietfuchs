@@ -2,12 +2,13 @@
 // Unterlagen. Text und Empfänger stehen in freeLetter.ts, der Druck in FreeLetterPrint.tsx. Wer die Empfänger sind,
 // entscheidet der Aufrufer (`recipients`, dazu `picker` für eine Auswahl).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { EMPTY_FREE_LETTER, FREE_LETTER_NAME_MAX } from '../../../shared/freeLetter.ts'
+import { EMPTY_FREE_LETTER } from '../../../shared/freeLetter.ts'
 import type { FreeLetterAudience, FreeLetterTemplate, FreeLetterTexts, FiledLetterRef } from '../../../shared/types.ts'
 import { api, ApiError, errorText, fmtDate } from '../api'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositSenderMissing } from '../depositLetter'
-import { FREE_LETTER_PLACE_NOTE, FREE_LETTER_TERMINATION, FREE_LETTER_UNCHECKED, freeLetter, freeLetterProblems, letterGaps, sameTexts, textsOf, type LetterRecipient } from '../freeLetter'
+import { FREE_LETTER_PLACE_NOTE, FREE_LETTER_TERMINATION, FREE_LETTER_UNCHECKED, freeLetter, freeLetterProblems, letterGaps, sameTexts, templateProblems, textsOf, type LetterRecipient } from '../freeLetter'
 import { nameInPlace, quotedNames, tenantNamesIn } from '../letterNames'
+import { deleteTemplate, loadTemplates, saveTemplate as storeTemplate, useTenantNames } from '../letterTemplates'
 import { browserLinesNote, pageEdges } from '../letterDesignView'
 import { letterPdfName, pdfBridge, type PdfProgressState } from '../pdfExport'
 import { localToday } from '../periodForm'
@@ -19,11 +20,12 @@ import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 import FreeLetterFields from './FreeLetterFields'
 import FreeLetterPrint, { useLetterPrintDesigns, type LetterToPrint } from './FreeLetterPrint'
+import { TemplateNameField, TemplateNamesNotice } from './LetterTemplateParts'
 import { NoticeBox } from './Notice'
 import PrintButtons, { PdfProgress } from './PrintButtons'
 import { RentLetterBody } from './RentLetter'
 
-export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_FREE_LETTER, title, subtitle, recipients, propertyName, filed = [], fileLabel, picker = null, pickerValue = null, noRecipient = 'Wählen Sie mindestens einen Empfänger.', beforePrint, onClose }: {
+export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_FREE_LETTER, title, subtitle, recipients, propertyName, filed = [], fileLabel, picker = null, pickerValue = null, noRecipient = 'Wählen Sie mindestens einen Empfänger.', beforePrint, onManageTemplates, onClose }: {
   audience?: FreeLetterAudience
   // Womit ein leerer Brief beginnt (aus einer Arbeit heraus der Betreff)
   initial?: FreeLetterTexts
@@ -39,6 +41,8 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
   noRecipient?: string
   // Läuft vor Ablage und Druck (Anschrift merken); ein Fehler hält beides an
   beforePrint?: () => Promise<void>
+  // Zur Liste aller eigenen Vorlagen in den Einstellungen (#1309)
+  onManageTemplates?: (() => void) | undefined
   onClose: () => void
 }) {
   const today = localToday()
@@ -54,7 +58,7 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
   const [kept, setKept] = useState<FreeLetterTexts>(initial)
   // Die Auswahl, mit der zuletzt abgelegt und gedruckt wurde
   const [keptPicker, setKeptPicker] = useState<string | null>(null)
-  const [tenantNames, setTenantNames] = useState<string[]>([])
+  const tenantNames = useTenantNames()
   const [name, setName] = useState('')
   const [file, setFile] = useState(true)
   const [previewKey, setPreviewKey] = useState<string | null>(null)
@@ -64,20 +68,13 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
 
   const load = useCallback(async () => {
     try {
-      const list = await api<unknown>('/api/letter-templates')
-      setTemplates(Array.isArray(list) ? (list as FreeLetterTemplate[]).filter((t) => t.audience === audience) : [])
+      setTemplates((await loadTemplates()).filter((t) => t.audience === audience))
       setLoadError('')
     } catch (e) {
       setLoadError(errorText(e))
     }
   }, [audience])
   useEffect(() => { void load() }, [load])
-  // Scheitert das, fehlt nur der Hinweis auf fremde Namen
-  useEffect(() => {
-    let alive = true
-    api<unknown>('/api/letters/tenant-names').then((n) => { if (alive && Array.isArray(n)) setTenantNames(n as string[]) }).catch(() => {})
-    return () => { alive = false }
-  }, [])
 
   const many = recipients.length > 1
   const chosen = templates?.find((t) => `t:${t.id}` === source) ?? null
@@ -92,7 +89,6 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
   // {Wohnung} setzt den Namen der Wohnung ein, und der kann einen früheren Mieter nennen
   const places = audience === 'tenant' && written.includes('{Wohnung}')
     ? [...new Set(recipients.flatMap((r) => { const w = r.values.Wohnung ?? ''; return nameInPlace(w, tenantNames, r.name) ? [w] : [] }))] : []
-  const inTemplate = tenantNamesIn(written, tenantNames)
   const saving = printing?.output === 'pdf'
   const busy = working.busy || saving
   const blocked = recipients.length === 0 ? noRecipient : !designs.ready ? 'Logo und Briefpapier werden geladen …' : null
@@ -124,14 +120,10 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
   // `target`: die gewählte Vorlage überschreiben; ohne wird eine neue angelegt.
   function saveTemplate(target: FreeLetterTemplate | null) {
     void working.run(async () => {
-      const problems = [
-        ...(name.trim() === '' ? [{ field: 'name', short: 'Bitte geben Sie der Vorlage einen Namen.', text: 'Name der Vorlage: Bitte geben Sie der Vorlage einen Namen.' }] : []),
-        ...freeLetterProblems(audience, texts, false),
-      ]
+      const problems = templateProblems(audience, name, texts)
       if (problems.length > 0) { errors.report(problems); return }
       try {
-        const body = JSON.stringify({ audience, name, ...texts })
-        const saved = await api<FreeLetterTemplate>(target ? `/api/letter-templates/${encodeURIComponent(target.id)}` : '/api/letter-templates', { method: target ? 'PUT' : 'POST', body })
+        const saved = await storeTemplate(target?.id ?? null, audience, name, texts)
         errors.clear()
         setKept(texts)
         setName(saved.name)
@@ -147,7 +139,7 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
     void working.run(async () => {
       if (!(await confirm({ title: 'Vorlage löschen?', message: `Die Vorlage „${t.name}“ wird gelöscht. Ihr Text bleibt hier im Fenster stehen, abgelegte Briefe bleiben in den Unterlagen.`, confirmLabel: 'Löschen', danger: true }))) return
       try {
-        await api(`/api/letter-templates/${encodeURIComponent(t.id)}`, { method: 'DELETE' })
+        await deleteTemplate(t.id)
         setSource('')
         setName('')
         setKept(EMPTY_FREE_LETTER)
@@ -232,6 +224,7 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
             </select>
           </Field>
         )}
+      {onManageTemplates && <p className="mt-2 mb-4"><button type="button" className="btn small secondary" disabled={busy} onClick={onManageTemplates}>Vorlagen verwalten →</button></p>}
       <FreeLetterFields audience={audience} texts={texts} errors={errors} onChange={setTexts}
         // An einen Dienstleister nur, was es zu ihm gibt: ohne Arbeit wären fünf Chips leer
         {...(audience === 'contractor' ? { offered: (field: string) => recipients.some((r) => (r.values[field] ?? '') !== '') } : {})} />
@@ -239,10 +232,8 @@ export default function FreeLetterDrawer({ audience = 'tenant', initial = EMPTY_
       <details className="extra-details">
         <summary>Als Vorlage speichern</summary>
         <p className="muted">Die Vorlage behält die Platzhalter und steht bei jedem Brief dieser Art unter „Womit beginnen?“, für alle Objekte.</p>
-        {inTemplate.length > 0 && <NoticeBox level="warning" action={`Im Text steht ${quotedNames(inTemplate)}, der Name eines Mieters. In der Vorlage stünde er in jedem Brief.${audience === 'tenant' ? ' Nehmen Sie stattdessen {Name} oder {Anrede}.' : ''}`} />}
-        <Field label="Name der Vorlage" {...errors.field('name')}>
-          <input value={name} maxLength={FREE_LETTER_NAME_MAX} placeholder={audience === 'tenant' ? 'z. B. Hinweis Schornsteinfeger' : 'z. B. Reklamation'} onChange={(e) => { setName(e.target.value); errors.clearField('name') }} />
-        </Field>
+        <TemplateNamesNotice audience={audience} texts={texts} tenantNames={tenantNames} />
+        <TemplateNameField audience={audience} name={name} errors={errors} onChange={setName} />
         <div className="flex gap-2 flex-wrap items-center">
           {chosen && <button type="button" className="btn secondary" disabled={busy || (!changed && name === chosen.name)} onClick={() => saveTemplate(chosen)}>Vorlage ändern</button>}
           <button type="button" className="btn secondary" disabled={busy || (chosen !== null && name.trim() === chosen.name)} onClick={() => saveTemplate(null)}>Als neue Vorlage speichern</button>
