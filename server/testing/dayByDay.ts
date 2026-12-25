@@ -464,18 +464,31 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     const counted = (snapshot.equipment ?? []).filter((e) => e.kind === item.deviceKind && e.ownership !== 'tenant' && e.responsible !== 'tenant' && e.quantity > 0)
     const devicesOn = (u: SnapshotUnit, day: string): number => counted.reduce((a, e) => (e.unitId === u.id
       && (!e.installedOn || day.slice(0, e.installedOn.length) >= e.installedOn) && (!e.removedOn || day.slice(0, e.removedOn.length) <= e.removedOn) ? a + e.quantity : a), 0)
+    // Mit `window` (Besitzzeit) wird nicht neu verteilt (steuer.md, „Kauf oder Verkauf im Jahr“): Die Abschnitte und ihre
+    // Basis sind die des ganzen Zeitraums, und jeder Empfänger zählt mit seinen Gerätetagen im Fenster. Ein Gerätetag
+    // ist im Abschnitt so viel wert wie in der unveränderten Abrechnung (Tage des Abschnitts durch seine Gerätetage);
+    // das Verhältnis dieser Teile ist der Anteil. Die Abschnitte nur aus den Tagen des Fensters zu bilden, hieße, den
+    // Betrag in der Besitzzeit neu zu verteilen: Geräte, die vor dem Kauf ausgebaut wurden, trügen dann nichts mehr.
+    const inWindow = new Set(days)
+    const sections: { days: number, full: number, daysInWindow: number, loads: Loads }[] = []
     let basis = ''
-    for (const day of days) {
+    for (const day of periodDays) {
       const now = inside(day)
       const signature = now.map((u) => u.id).join('|')
-      if (signature !== basis || pools.length === 0) { pools.push({ weight: 0, loads: new Map() }); basis = signature }
-      const pool = pools[pools.length - 1]
-      if (!pool) continue
-      pool.weight += 1
-      for (const unit of now) spread(pool.loads, unit, day, devicesOn(unit, day))
+      if (signature !== basis || sections.length === 0) { sections.push({ days: 0, full: 0, daysInWindow: 0, loads: new Map() }); basis = signature }
+      const section = sections[sections.length - 1]
+      if (!section) continue
+      section.days += 1
+      for (const unit of now) section.full += devicesOn(unit, day)
+      if (!inWindow.has(day)) continue
+      section.daysInWindow += 1
+      for (const unit of now) spread(section.loads, unit, day, devicesOn(unit, day))
     }
-    if (pools.every((p) => total(p.loads) === 0)) return { kind: 'noBasis' }
-    for (const p of pools) if (total(p.loads) === 0) p.loads.set('noDevices', 1)
+    if (sections.every((x) => x.full === 0)) return { kind: 'noBasis' }
+    for (const x of sections) {
+      // Ein Abschnitt ganz ohne Geräte geht mit eigenem Grund an den Vermieter, im Fenster mit seinen Tagen darin.
+      if (x.full === 0) { if (x.daysInWindow > 0) pools.push({ weight: x.daysInWindow, loads: new Map([['noDevices', 1]]) }) } else if (total(x.loads) !== 0) pools.push({ weight: x.days * (total(x.loads) / x.full), loads: x.loads })
+    }
   }
 
   const weights = pools.reduce((a, p) => a + p.weight, 0)
