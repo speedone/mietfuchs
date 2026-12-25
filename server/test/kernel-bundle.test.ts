@@ -86,11 +86,11 @@ test('Die Datenbankschicht ist in beiden Ständen ein Platzhalter: nach dem Lade
 test('Kein Stand des Kerns hat einen Aufrufer im Programm, und beide liegen gepackt unter server/testing', () => {
   // Wie kern029 für den Prüfbericht des Updates ins Programm kommt, entscheidet der Schritt, der den Bericht baut. Bis
   // dahin nennt nichts unter server/src, im Client, im Fenster oder in den Skripten einen Stand, außer den Skripten,
-  // die sie erzeugen, auf einem Bestand laufen lassen oder den Kern von heute an ihnen prüfen (abgewandelte Aufrufe,
+  // die sie erzeugen, auf einem Bestand laufen lassen oder den Kern von heute an ihnen prüfen (abgewandelte Aufrufe, Feldversuch,
   // Fangquote; beide laden den Stand über server/testing).
   const named = ['server/src', 'client/src', 'desktop/src', 'mcp', 'scripts'].flatMap((dir) => walkFiles(path.join(ROOT, dir), (f) => /\.(ts|tsx|mjs|js)$/.test(f)))
     .filter((f) => /kern029|kernBasis/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f).replaceAll('\\', '/'))
-  assert.deepEqual(named.sort(), ['scripts/kern-abwandeln.mjs', 'scripts/kern-fangquote.mjs', 'scripts/kernel-bundle.mjs', 'scripts/kernel-compare-db.mjs'])
+  assert.deepEqual(named.sort(), ['scripts/kern-abwandeln.mjs', 'scripts/kern-datumsfelder.mjs', 'scripts/kern-fangquote.mjs', 'scripts/kernel-bundle.mjs', 'scripts/kernel-compare-db.mjs'])
   // Entpackt liegt keiner im Repo: Das Docker-Image nimmt server/src ganz mit, und eine Suche fände jede Zeile doppelt.
   const unpacked = walkFiles(path.join(ROOT, 'server'), (f) => /kern(029|Basis)\.mjs$/.test(f)).map((f) => path.relative(ROOT, f).replaceAll('\\', '/'))
   assert.deepEqual(unpacked, [])
