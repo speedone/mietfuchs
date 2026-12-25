@@ -5,7 +5,8 @@
 // Wert (`readStoredStock`), damit man ihn berichtigen kann.
 //
 // - Eindeutig Lesbares (2020-1-5, 05.01.2020, ein Datum mit Uhrzeit) zählt als dieses Datum, ein Tag, den es nicht gibt,
-//   als der, auf den er überläuft (30.02. = 02.03., wie shared/time): Hinweis `stock.day-read`.
+//   als der, auf den er überläuft (30.02. = 02.03., wie shared/time), in ISO- wie in deutscher Schreibweise: Hinweis
+//   `stock.day-read`.
 // - Unlesbares wird nicht geraten, sondern weggelassen: Hinweis `stock.day-dropped`, ein Fehler; wo kein Betrag der
 //   Abrechnung daran hängt, `stock.day-ignored`, eine Warnung. Einzige Ausnahme ist der Einzug: Ohne ihn stimmt keine
 //   Verteilung und keine Einnahme, das sagt `requireTenancyStarts` mit einem Satz.
@@ -28,28 +29,27 @@ export function readDay(stored: unknown): string | null {
   if (typeof stored !== 'string') return null
   if (isCalendarDay(stored)) return stored
   const text: string = String(stored).trim()
+  // Beide Schreibweisen nach derselben Regel (#1374): 2026-02-30 und 30.02.2026 sind derselbe Tag, der 02.03.2026, auch
+  // ohne führende Null und mit Uhrzeit dahinter. Vorher lief nur die erste über, die zweite fiel als unlesbar weg, und
+  // das Mietverhältnis zählte dann als laufend.
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ]\d.*)?$/.exec(text)
-  if (iso) {
-    const at = new Date(0)
-    at.setUTCFullYear(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
-    const day = at.toISOString().slice(0, 10)
-    return isCalendarDay(day) ? day : null
-  }
-  const german = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(text)
-  const day = german ? `${german[3]}-${(german[2] ?? '').padStart(2, '0')}-${(german[1] ?? '').padStart(2, '0')}` : null
+  const german = iso ? null : /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[T ]\d.*)?$/.exec(text)
+  const [year, month, date] = iso ? [iso[1], iso[2], iso[3]] : german ? [german[3], german[2], german[1]] : []
+  if (year === undefined) return null
+  const at = new Date(0)
+  at.setUTCFullYear(Number(year), Number(month) - 1, Number(date))
+  const day = at.toISOString().slice(0, 10)
   return isCalendarDay(day) ? day : null
 }
 
-// Der Monat zu einem gespeicherten Text; 2025-13 läuft über wie ein Tag, den es nicht gibt
+// Der Monat zu einem gespeicherten Text; 2025-13 läuft über wie ein Tag, den es nicht gibt, in jeder Schreibweise
+// (13.2025 und 13/2025 sind wie 2025-13 der Januar 2026)
 export function readMonth(stored: unknown): string | null {
   if (isCalendarMonth(stored)) return stored
   if (typeof stored !== 'string') return null
   const text: string = String(stored).trim()
   const german = /^(\d{1,2})[./](\d{4})$/.exec(text)
-  if (german) {
-    const month = `${german[2]}-${(german[1] ?? '').padStart(2, '0')}`
-    return isCalendarMonth(month) ? month : null
-  }
+  if (german) return readDay(`${german[2]}-${german[1]}-1`)?.slice(0, 7) ?? null
   return readDay(/^\d{4}-\d{1,2}$/.test(text) ? `${text}-1` : text)?.slice(0, 7) ?? null
 }
 
