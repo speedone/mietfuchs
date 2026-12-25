@@ -13,8 +13,9 @@ import { eq } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { linkedTargetRefusal } from './bankGuard.ts'
-import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readStock, readTenancies } from './read.ts'
-import { rentElsewhereFromOf } from './readable.ts'
+import { readCostItems, readDepositEntries, readStock } from './read.ts'
+import { readDay } from '../readableDays.ts'
+import { readClosedHeatingSettlements, readClosedSettlements, readHeatingPlants, readTenancies, rentElsewhereFromOf } from './readable.ts'
 import { claimDesignationProblem, insertEntityIn, isCalendarDay, replaceBoundPaymentIn, rulesForProperty } from './repository.ts'
 import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEntries, payments, properties, tenancies, unitNoConnection, units } from './schema.ts'
 import { plantRules, servesUnit, settledSeparately } from '../../../shared/heatingPeriod.ts'
@@ -131,7 +132,7 @@ export async function moveToDeposit(db: Database, paymentId: string, newId: () =
     // Die Notiz einer Zahlung ist unbegrenzt, die einer Buchung nicht; gekürzt statt abgelehnt, denn auf der Seite Steuer
     // ließe sie sich nicht ändern (Durchsicht G5).
     const note = p.note ? p.note.trim().slice(0, NOTE_MAX) : ''
-    const entry = await insertIn(tx, newId(), { tenancyId: p.tenancyId, date: p.date, kind: 'received', amountCents: p.amountCents, ...(note ? { note } : {}) }, await readDepositEntries(tx), newId)
+    const entry = await insertIn(tx, newId(), { tenancyId: p.tenancyId, date: readDay(p.date) ?? p.date, kind: 'received', amountCents: p.amountCents, ...(note ? { note } : {}) }, await readDepositEntries(tx), newId)
     if (link) await tx.insert(bankTransactionLinks).values({ id: link.id, transactionId: link.transactionId, paymentId: null, depositEntryId: entry.id, created: link.created })
     return entry
   })
@@ -326,7 +327,7 @@ export async function depositStatements(db: Executor, propertyId: string, today:
   const items = (await readCostItems(db)).filter((c) => c.propertyId === propertyId)
   const homes = (await db.select({ id: units.id, parentUnitId: units.parentUnitId }).from(units).where(eq(units.propertyId, propertyId)))
     .map((u) => ({ ...u, ...(noHeat.has(u.id) ? { noConnection: ['waerme' as const] } : {}) }))
-  return rows.map((t) => {
+  return rows.map((r) => ({ ...r, start: full.get(r.id)?.start ?? r.start, end: full.get(r.id)?.end ?? null })).map((t) => {
     // Bekommt der Mieter gar keine Abrechnung (Pauschale oder Inklusivmiete für Kaltes und Heizung), steht nichts aus
     // (Abschlussdurchsicht W1). Die Regel ist die der Berechnung (`getsSettlement`, #756): „Mieter heizt selbst“ zählt
     // als Abrechnung, im Restfall (Kaltes nicht abgerechnet) nur mit Anlass im Zeitraum (`getsObjectSettlement`). Die getrennte
@@ -339,6 +340,8 @@ export async function depositStatements(db: Executor, propertyId: string, today:
     const unit = { id: t.unitId, parentUnitId: t.parentUnitId, ...(noHeat.has(t.unitId) ? { noConnection: ['waerme' as const] } : {}) }
     let last: DepositStatementInfo['last'] = null
     const pending: string[] = []
+    // Ohne lesbaren Einzug gibt es keinen Zeitraum (#1374); das Mietkonto und die Abrechnung sagen es
+    if (!isCalendarDay(t.start)) return { tenancyId: t.id, last, lastHeating: null, pending, openRentCents: openRent.get(t.id) ?? 0 }
     // Nach dem Auszug auch der Zeitraum, in dem die Heizperiode des Auszugs endet (#1241)
     for (const p of periodsBetween(rules, t.start, t.end === null ? to : lastHeatingDay(t.end, { rules, plants }))) {
       const frozen = closed.find((c) => c.period === p.key)

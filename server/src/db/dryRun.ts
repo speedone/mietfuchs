@@ -12,7 +12,8 @@ import { heatingSnapshotFor, snapshotFor } from '../snapshot.ts'
 import { periodLabel } from '../../../shared/period.ts'
 import type { BillingPeriod, PeriodEffect } from '../../../shared/types.ts'
 import type { Database, Transaction } from './client.ts'
-import { readStock, readTenancies, readUnits, type Stock } from './read.ts'
+import { readStock, type Stock } from './read.ts'
+import { readTenancies, readUnits } from './readable.ts'
 
 class Rollback extends Error {
   readonly value: unknown

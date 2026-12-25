@@ -14,6 +14,7 @@
 // - Leer heißt bei einer freiwilligen Angabe keine Angabe, ohne Hinweis (ein leerer Auszug: offen).
 //
 // **Ein Bestand ohne krumme Tage kommt als derselbe Gegenstand zurück**, damit alles daran Gemerkte gilt.
+import { isDeepStrictEqual } from 'node:util'
 import { compareText } from '../../shared/apportion.ts'
 import { isCalendarDay, isCalendarMonth } from '../../shared/calendarDay.ts'
 import type { NoticeSubject } from '../../shared/types.ts'
@@ -285,9 +286,13 @@ function cleaned(e: Loose, days: LooseRules, at: At, notes: DayNote[], detail = 
         if (label && isCalendarDay(start) && readAs(label, entry.from) === null && (blank(entry.from) ? i === 0 : list.length === 1 && !label.month)) {
           const from = label.month ? start.slice(0, 7) : start
           notes.push({ stored: String(entry.from ?? ''), read: from, consequence: '', ...at, field: labelOf(label, entry), ...(label.month ? { month: true as const } : {}) })
-          return [{ ...entry, from }]
+          const known = { ...entry, from }
+          ORIGIN.set(known, entry)
+          return [known]
         }
-        return cleaned(entry, rule.each, at, notes) ?? []
+        const readEntry = cleaned(entry, rule.each, at, notes)
+        if (readEntry !== null && readEntry !== entry) ORIGIN.set(readEntry, entry)
+        return readEntry ?? []
       })
       // „2025-7“ steht in der Datenbank hinter „2025-10“; gerechnet wird in der Reihenfolge der Monate
       if (label?.month) entries.sort((a, b) => compareText(String(Reflect.get(Object(a), 'from')), String(Reflect.get(Object(b), 'from'))))
@@ -358,4 +363,39 @@ function read<S extends object>(source: S): { source: S; notes: DayNote[] } {
   const all = [...before, ...notes]
   const changed = { ...source, ...changes, ...(all.length > 0 ? { dayNotes: Object.freeze(all) } : {}) }
   return { source: Object.isFrozen(source) ? Object.freeze(changed) : changed, notes: all }
+}
+
+// ---------- Zurückschreiben ----------
+//
+// Wer mit dem bereinigten Stand gerechnet hat und einen ganzen Eintrag schreibt, ändert nur, was der Vorgang ändert (#1374):
+// Wo `next` noch den gelesenen Wert trägt, bleibt der gespeicherte stehen, auch ein unlesbarer, mit dem niemand gerechnet
+// hat. So zeigen das Formular und die Liste in den Einstellungen weiter, was zu berichtigen ist.
+export function asStored<T extends object>(collection: keyof typeof RULES, stored: T | undefined, next: T): T {
+  if (stored === undefined) return next
+  const list: unknown = Reflect.get(withReadableDays({ [collection]: [stored] }).source, collection)
+  const clean: unknown = Array.isArray(list) ? list[0] : undefined
+  if (clean === stored || typeof clean !== 'object' || clean === null) return next
+  const out = { ...next }
+  for (const [key, rule] of Object.entries(RULES[collection].days as unknown as LooseRules)) {
+    const [was, read, now] = [stored, clean, next].map((e): unknown => Reflect.get(e, key))
+    if (isDeepStrictEqual(was, read)) continue
+    if (isNested(rule) && Array.isArray(was)) {
+      const before: unknown[] = was
+      Reflect.set(out, key, storedEntries(before, Array.isArray(read) ? read : [], Array.isArray(now) ? now : []))
+    } else if (isDeepStrictEqual(now, read)) put(out as Loose, key, was)
+  }
+  return out
+}
+
+// Der gespeicherte Eintrag zu einem gelesenen
+const ORIGIN = new WeakMap<object, unknown>()
+function storedEntries(was: readonly unknown[], read: readonly unknown[], now: readonly unknown[]): unknown[] {
+  const origin = (e: unknown): unknown => (typeof e === 'object' && e !== null && ORIGIN.has(e) ? ORIGIN.get(e) : e)
+  const open = [...read]
+  const kept = now.map((e) => {
+    const i = open.findIndex((r) => isDeepStrictEqual(r, e))
+    return i < 0 ? e : origin(open.splice(i, 1)[0])
+  })
+  const used = new Set(read.map(origin))
+  return [...was.filter((e) => !used.has(e) && !kept.some((k) => isDeepStrictEqual(k, e))), ...kept]
 }

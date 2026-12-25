@@ -155,7 +155,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Verkaufstag, Versanddatum, Rückgabe der Wohnung und Einbautag eines Zählers oder Geräts, und Leerstand und Berichte rechnen
   mit denselben Tagen wie die Abrechnung. Mit einem krummen Verkaufstag ließ sich das Objekt vorher gar nicht abrechnen.
   Dasselbe gilt für den Monat, ab dem eine Vorauszahlung, Kaltmiete oder Pauschale gilt: Eine Vorauszahlung ab „2025-7“ zählte
-  vorher still nicht mit
+  vorher still nicht mit. Auch Vorgänge, die rechnen und schreiben (Abrechnungszeitraum oder Heizperiode umstellen,
+  Vorauszahlung für die Heizung abteilen, Mieterwechsel, Mieterhöhung), rechnen mit demselben Wert, brechen an ihm nicht mehr
+  ab und ändern nur, was Sie ändern
   ([#1363](https://github.com/speedone/mietfuchs/issues/1363), [#1374](https://github.com/speedone/mietfuchs/issues/1374)).
 - Eingang: Ersetzt eine Belegzeile beim Verknüpfen den Betrag einer Position, deren Abrechnung schon abgeschlossen ist, fragt
   Mietfuchs jetzt vorher nach, mit altem und neuem Betrag. Kommt etwa zur abgerechneten Grundsteuer über 2.000 € eine

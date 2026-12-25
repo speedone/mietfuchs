@@ -6,7 +6,8 @@ import type { LandlordVatStep, Property, Tenancy } from '../../../shared/types.t
 import { landlordStatusAt, statusChangeTouches } from '../../../shared/vat.ts'
 import type { Executor } from './client.ts'
 import { properties, units } from './schema.ts'
-import { readLandlordVatStatus, readProperties, readTenancies, readUnits } from './read.ts'
+import { readLandlordVatStatus } from './read.ts'
+import { readProperties, readTenancies, readUnits } from './readable.ts'
 import { VatDataError, writeLandlordVatStatus, writePropertyVatStatus } from './vatData.ts'
 
 // Zeile 5 der Tabelle in Abschnitt 4: Wer Umsatzsteuer vereinbart, ist kein Kleinunternehmer.

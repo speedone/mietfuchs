@@ -10,7 +10,7 @@ import { captureOf } from '../hca.ts'
 import { selfActive } from '../heating.ts'
 import { closedText, ensureHeatingPeriod, heatingPeriodClosed, heatingPeriodOf, plantContext } from './heatingPeriodContext.ts'
 import type { Database } from './client.ts'
-import { readUnits } from './read.ts'
+import { readUnits } from './readable.ts'
 import { HeatingError, raw } from './repository.ts'
 import { heatingServiceValues } from './schema.ts'
 

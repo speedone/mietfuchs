@@ -32,7 +32,9 @@ import { openCo2Periods } from './co2.ts'
 import { parsePeriodKey, periodContaining, periodKey, periodLabel, periodOfKey, rulesOf } from '../../../shared/period.ts'
 import { closedHeatingKeys, dropIfEmpty, heatingPeriodClosed, plantContext } from './heatingPeriodContext.ts'
 import type { Database, Executor } from './client.ts'
-import { readHeatingPlants, readMeters, readProperties, readUnits } from './read.ts'
+import { readHeatingPlants as readStoredHeatingPlants } from './read.ts'
+import { asStored, readDay } from '../readableDays.ts'
+import { readHeatingPlants, readMeters, readProperties, readUnits } from './readable.ts'
 import { openHeatingSplit } from './separateSettlement.ts'
 import { andList } from '../../../shared/wording.ts'
 import { openSelfSpan } from '../heating.ts'
@@ -505,6 +507,13 @@ export const plantRow = (p: HeatingPlant) => ({
   newBuildingFirstUse: p.newBuildingFirstUse ?? null, buildingApplicationBefore20260513: p.buildingApplicationBefore20260513 ?? null,
 })
 
+// Die Zeile einer geänderten Anlage: Tage, die `body` nicht nennt, bleiben, wie sie gespeichert sind, auch krumm (#1374)
+export async function storedPlantRow(tx: Executor, next: HeatingPlant, body: unknown = {}): Promise<ReturnType<typeof plantRow>> {
+  const kept = asStored('heatingPlants', (await readStoredHeatingPlants(tx)).find((p) => p.id === next.id), next)
+  const given = Object.fromEntries(Object.entries(next).filter(([key]) => has(body, key)))
+  return plantRow({ ...kept, ...given })
+}
+
 // Heizung PR 12: Ein Zeitraum ohne eigene Erfassung (von vor PR 12) bekommt beim nächsten Schreiben die
 // bisherige der Anlage, damit ihn ein späterer Wechsel nicht rückwirkend umstellt.
 export const pinSelfSpans = (p: Pick<HeatingPlant, 'capture' | 'hotWater' | 'selfSpans'>): SelfSpanRange[] =>
@@ -537,7 +546,8 @@ export async function writePlantUnits(db: Executor, p: HeatingPlant): Promise<vo
 // #760 (Durchsicht A4): Die Liste der Route sagt je Anlage, ob in offenen Zeiträumen eine Heizstufe über 0 gilt; daran
 // hängt der Knopf „Vorauszahlung wieder zusammenführen“ auch nach einem Zusammenführen ab einem späteren Monat.
 export async function listHeatingPlants(db: Database, propertyId: string, today?: string): Promise<HeatingPlant[]> {
-  const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
+  // Gespeichert, denn daraus füllt sich das Formular (#1374)
+  const plants = (await readStoredHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
   if (today === undefined) return plants
   const out: HeatingPlant[] = []
   for (const p of plants) {
@@ -599,7 +609,7 @@ export async function createHeatingPlant(db: Database, id: string, propertyId: s
       // Dieselbe Sperre wie beim Ändern (Durchsicht von #231, Critical 1): Wohnungen, die die Anlage
       // danach anders versorgt.
       await guardServedChange(tx, current.id, allUnits.filter((u) => u.propertyId === propertyId && servesUnit(current, u) !== servesUnit(next, u)).map((u) => u.id))
-      const { id: _id, ...rest } = plantRow(next)
+      const { id: _id, ...rest } = await storedPlantRow(tx, next)
       await tx.update(heatingPlants).set(rest).where(eq(heatingPlants.id, current.id))
       await writePlantUnits(tx, next)
     }
@@ -687,7 +697,7 @@ export async function updateHeatingPlant(db: Database, id: string, body: unknown
     }
     await guardServedChange(tx, id, changed)
     guardCo2Plant(current, next, openCo2)
-    const { id: _id, ...rest } = plantRow(next)
+    const { id: _id, ...rest } = await storedPlantRow(tx, next, body)
     await tx.update(heatingPlants).set(rest).where(eq(heatingPlants.id, id))
     for (const c of offen) {
       await tx.update(costItems).set({ key: 'area', heatingTarget: null }).where(eq(costItems.id, c.id))
@@ -1112,7 +1122,8 @@ export async function removeHeatingPlant(db: Database, id: string, today?: strin
     // Mitten aus einer Linie entfernt (A → A2 → A3 ohne A2), ersetzt A3 die Anlage A und heizt ab dem Tag
     // nach dem letzten Betriebstag von A, also auch in der Zeit von A2.
     const [successor] = await tx.select({ id: heatingPlants.id, name: heatingPlants.name }).from(heatingPlants).where(eq(heatingPlants.replacesPlantId, id))
-    const [before] = self?.replacesPlantId ? await tx.select({ name: heatingPlants.name, endsOn: heatingPlants.endsOn }).from(heatingPlants).where(eq(heatingPlants.id, self.replacesPlantId)) : []
+    const [previous] = self?.replacesPlantId ? await tx.select({ name: heatingPlants.name, endsOn: heatingPlants.endsOn }).from(heatingPlants).where(eq(heatingPlants.id, self.replacesPlantId)) : []
+    const before = previous && { ...previous, endsOn: readDay(previous.endsOn) }
     if (self?.replacesPlantId && !successor) await tx.update(heatingPlants).set({ endsOn: null }).where(eq(heatingPlants.id, self.replacesPlantId))
     await tx.update(heatingPlants).set({ replacesPlantId: self?.replacesPlantId ?? null }).where(eq(heatingPlants.replacesPlantId, id))
     // Gebäude (Nachprüfung von #238, I-B): Verweise auf die entfernte Anlage gehen an ihre Nachfolgerin, die
