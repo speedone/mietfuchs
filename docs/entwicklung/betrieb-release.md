@@ -492,7 +492,10 @@ Schritt, der den Bericht baut.
 - **[kernel-compare-db.mjs](../../scripts/kernel-compare-db.mjs)** lässt denselben Vergleich auf einer SQLite-Datei
   laufen. Es arbeitet auf einer eigenen Kopie und schreibt einen Bericht für den Vermieter: was verglichen wurde, was
   gleich blieb, was sich mit welchem Grund geändert hat, was ohne Grund abweicht und was dann zu tun ist; ohne Namen,
-  mit `--technisch` zusätzlich Stelle und beide Werte.
+  mit `--technisch` zusätzlich Stelle und beide Werte. Jedes Ergebnis steht in genau einer Zeile des Berichts; Ende 1
+  bei einer Abweichung ohne Grund, Ende 2 mit einem Satz bei einer Datei, die kein Bestand ist. Den Bericht selbst
+  prüft [kernel-compare-db.test.ts](../../server/test/kernel-compare-db.test.ts), auch darauf, dass aus einem Bestand
+  voller Namen und Kontodaten nichts hinausgeht.
 - **Krumm gespeicherte Tage und Monate** (#1363, #1374):
   [kernel-compare-krumm.test.ts](../../server/test/kernel-compare-krumm.test.ts) schreibt einen Bestand krumm (2025-7-1,
   01.07.2025, 30.02., Monat 2025-7, leerer Auszug) und misst den Kern von heute am richtig geschriebenen Ausgang; nur

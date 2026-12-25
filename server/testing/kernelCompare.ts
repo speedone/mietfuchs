@@ -89,7 +89,8 @@ const rhythmOf = (plant: Loose): { periodStartMonth: number | null; periodChange
 
 export type Outputs = Record<string, unknown>
 const MISSING = { $nichtVergleichbar: 'im Stand nicht vorhanden' }
-const isMissing = (v: unknown): boolean => v === MISSING
+// Am Schlüssel erkannt, nicht am Gegenstand: Ausgaben aus einem eigenen Prozess (kernelChild.ts) sind Kopien.
+const isMissing = (v: unknown): boolean => isPlain(v) && '$nichtVergleichbar' in v
 
 // Die Kalenderjahre, über die gerechnet wird: von der ersten bis zur letzten Kostenposition oder abgeschlossenen
 // Abrechnung, höchstens die letzten `MAX_YEARS`.

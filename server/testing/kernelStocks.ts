@@ -171,22 +171,25 @@ export const registerStraight = (crooked: CompareStock, straight: CompareStock):
 export function crookedStock(straight: CompareStock, seed: number): CompareStock {
   const rnd = makeRng(seed * 4409 + 1363)
   const pick = <T>(list: readonly T[]): T => list[Math.min(list.length - 1, Math.floor(rnd() * list.length))] as T
-  const day = (iso: unknown): unknown => {
-    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso) || rnd() < 0.5) return iso
+  // Eine Stufe ab 2024 (die Jahre, die verglichen werden) steht immer krumm da, alles andere jedes zweite Mal. Zahlungen
+  // und Ablesungen bleiben beim Würfeln: Stünden auch sie alle krumm da, bliebe 0.29.0 an fast jedem Bestand hängen.
+  const keeps = (iso: string, step: boolean): boolean => { const kept = rnd() < 0.5; return step && iso.slice(0, 4) >= '2024' ? false : kept }
+  const day = (iso: unknown, step = false): unknown => {
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso) || keeps(iso, step)) return iso
     const [y, m, d] = [iso.slice(0, 4), iso.slice(5, 7), iso.slice(8, 10)]
     // Der 02.03. eines Jahres ohne Schalttag lässt sich als 30.02. schreiben: Der Tag läuft über.
     if (m === '03' && d === '02' && Number(y) % 4 !== 0) return pick([`${y}-02-30`, `30.02.${y}`, `30.2.${y}`])
     return pick([`${y}-${Number(m)}-${Number(d)}`, `${d}.${m}.${y}`, `${Number(d)}.${Number(m)}.${y}`, `${iso}T00:00:00.000Z`])
   }
   const month = (iso: unknown): unknown => {
-    if (typeof iso !== 'string' || !/^\d{4}-\d{2}$/.test(iso) || rnd() < 0.5) return iso
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}$/.test(iso) || keeps(iso, true)) return iso
     return pick([`${iso.slice(0, 4)}-${Number(iso.slice(5, 7))}`, `${iso.slice(5, 7)}.${iso.slice(0, 4)}`, `${iso}-01`])
   }
   const steps = (list: unknown): unknown => (Array.isArray(list) ? list.map((x: Loose) => ({ ...x, from: month(x.from) })) : list)
   const tenancies = ((straight.tenancies as unknown as Loose[]) ?? []).map((t) => ({
     ...t, start: day(t.start), end: t.end === null ? pick([null, '']) : day(t.end),
     prepayments: steps(t.prepayments), baseRents: steps(t.baseRents), ...(t.flatRates ? { flatRates: steps(t.flatRates) } : {}), ...(t.heatingPrepayments ? { heatingPrepayments: steps(t.heatingPrepayments) } : {}),
-    ...(Array.isArray(t.personHistory) ? { personHistory: t.personHistory.map((x: Loose) => ({ ...x, from: day(x.from) })) } : {}),
+    ...(Array.isArray(t.personHistory) ? { personHistory: t.personHistory.map((x: Loose) => ({ ...x, from: day(x.from, true) })) } : {}),
   }))
   const crooked = {
     ...straight, tenancies,
@@ -209,6 +212,26 @@ export function hangs029(stock: CompareStock): boolean {
   return ((stock.tenancies as unknown as Loose[]) ?? []).some((t) => loose(t.start)) && ((stock.payments as unknown as Loose[]) ?? []).some((x) => german(x.date))
 }
 
+// Stufen mitten in jedem verglichenen Jahr: Vorauszahlung ab Juli, Kaltmiete ab April, Personenzahl ab dem 1. September,
+// jedes Jahr ein anderer Betrag. Krumm geschrieben trifft so jede Abrechnung, jedes Mietkonto und jede Anlage V eine
+// krumme Stufe; ein Kern, der „2025-7“ als August läse, rechnete ein Zwölftel anders (kernel-compare.test.ts).
+export function withYearlySteps(stock: CompareStock, shiftMonths = 0): CompareStock {
+  const month = (year: number, m: number): string => { const k = year * 12 + m - 1 + shiftMonths; return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}` }
+  const sorted = <T extends Loose>(list: T[]): T[] => list.slice().sort((a, b) => (String(a.from) < String(b.from) ? -1 : String(a.from) > String(b.from) ? 1 : 0))
+  return { ...stock, tenancies: ((stock.tenancies as unknown as Loose[]) ?? []).map((t, i) => {
+    const years = [2024, 2025, 2026, 2027, 2028]
+    const base = (list: unknown): Loose[] => (Array.isArray(list) ? (list as Loose[]).filter((x) => String(x.from) < '2024') : [])
+    const first = (list: unknown, fallback: number): number => { const x = (Array.isArray(list) ? list as Loose[] : [])[0]; return typeof x?.monthlyCents === 'number' ? x.monthlyCents : fallback }
+    const persons = typeof t.persons === 'number' ? t.persons : 1
+    return {
+      ...t,
+      prepayments: sorted([...base(t.prepayments), ...years.map((y, k) => ({ from: month(y, 7), monthlyCents: first(t.prepayments, 15000) + 700 * (k + 1) + 100 * i }))]),
+      baseRents: sorted([...base(t.baseRents), ...years.map((y, k) => ({ from: month(y, 4), monthlyCents: first(t.baseRents, 60000) + 1300 * (k + 1) + 100 * i }))]),
+      personHistory: sorted([...base(t.personHistory).map((x) => ({ ...x })), ...years.map((y, k) => ({ from: `${month(y, 9)}-01`, persons: persons + ((k + i) % 2) }))]),
+    }
+  }) } as unknown as CompareStock
+}
+
 export const CROOKED_LABEL = 'krumme Tage und Monate'
 // Der Ausgang: der Grundbestand, bei einem Teil mit Verkauf im Jahr und mit einem Auszug am 02.03. (schreibbar als 30.02.).
 export function crookedCase(seed: number): CompareCase {
@@ -216,6 +239,7 @@ export function crookedCase(seed: number): CompareCase {
   if (seed % 3 === 0) straight = withSale(withCheapRent(straight), seed)
   const first = (straight.tenancies as unknown as Loose[])[0]
   if (first && seed % 2 === 0) straight = { ...straight, tenancies: (straight.tenancies as unknown as Loose[]).map((t) => (t === first ? { ...t, end: '2026-03-02' } : t)) } as unknown as CompareStock
+  straight = withYearlySteps(straight)
   return { label: CROOKED_LABEL, stock: crookedStock(straight, seed), options: { asOf: COMPARE_TODAY, rotate: seed } }
 }
 

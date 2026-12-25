@@ -6,14 +6,16 @@
 // Die Zufallsbestände laufen in kernel-compare-teil1 bis -teil8.test.ts (server/testing/kernelRun.ts). Was verglichen
 // wird, steht in server/testing/kernelCompare.ts.
 import { test } from 'node:test'
+import { deserialize, serialize } from 'node:v8'
 import assert from 'node:assert/strict'
 import {
   ALLOWED_DIFFERENCES, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, EMPTY_STOCK, hangs029, straightOf, type CompareStock } from '../testing/kernelStocks.ts'
-import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered } from '../testing/kernelRun.ts'
+import { baseCompareStock, EMPTY_STOCK, hangs029, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
+import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
+import { withoutFunctions } from '../testing/kernelChild.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 
 type Loose = Record<string, unknown>
@@ -335,6 +337,29 @@ test('Krumm geschriebene Tage und Monate: gedeckt ist nur, was der Kern von heut
     st.balanceCents = numberOf(st, 'balanceCents') + 1
     return `${key}: ein Cent neben dem Ergebnis am richtig geschriebenen Bestand`
   }) ?? null)
+  // Ein um einen Monat zu spät gelesener Monat ist nicht gedeckt: Der krumme Bestand trägt in jedem verglichenen Jahr eine
+  // krumm geschriebene Stufe von Vorauszahlung, Kaltmiete und Personenzahl. Hier rechnet „der Kern von heute“ so, als läse
+  // er jede dieser Stufen einen Monat später (derselbe Bestand, richtig geschrieben, Stufen um einen Monat verschoben).
+  {
+    const crooked = a.example()
+    const options = a.exampleOptions?.() ?? {}
+    const straight = straightOf(crooked) ?? assert.fail('ohne richtig geschriebenen Bestand')
+    const steps = (stock: CompareStock): string => JSON.stringify((stock.tenancies[0]?.prepayments ?? []).map((x) => x.from))
+    assert.match(steps(crooked), /"20(2[4-8])-\d"|"\d\d\.20(2[4-8])"|"20(2[4-8])-\d\d-01"/, `keine krumme Stufe im verglichenen Jahr: ${steps(crooked)}`)
+    const base = baseCompareStock(2)
+    const late = withYearlySteps(base, 1)
+    assert.notEqual(steps(late), steps(withYearlySteps(base)))
+    const reference = currentOutputs(straight, options)
+    const lateOutputs = currentOutputs(late, options)
+    const read = judge('kern029', crooked, unfinished(lateOutputs), lateOutputs, COMPARE_TODAY, null, reference)
+    // Was an keiner Stufe hängt (Verbrauch je Zähler etwa), gleicht weiter dem richtig gelesenen Bestand und bleibt gedeckt;
+    // jede Art von Ergebnis, die Vorauszahlung, Miete oder Personen trägt, ist rot.
+    const red = new Set(read.unexplained.map((d) => (d.at ?? d.path).split('/')[0]))
+    for (const kind of ['abrechnung', 'mietkonto', 'steuer']) assert.ok(red.has(kind), `${kind} bleibt gedeckt, obwohl jede Stufe einen Monat zu spät gilt: rot sind nur ${[...red].join(', ')}`)
+    // Zur Gegenprobe derselbe Weg mit dem Kern, wie er ist: alles erklärt.
+    const right = currentOutputs(crooked, options)
+    assert.equal(judge('kern029', crooked, unfinished(right), right, COMPARE_TODAY, null, reference).unexplained.length, 0)
+  }
   // Ohne den richtig geschriebenen Bestand als Maß deckt der Eintrag nichts: Derselbe krumme Bestand, unbekannter Herkunft.
   const orphan = structuredClone(a.example())
   assert.ok(compareStock(KERNELS.kern029, 'kern029', orphan, a.exampleOptions?.() ?? {}).unexplained.length > 0)
@@ -424,6 +449,20 @@ test('Ein Rohwert, der sich nur vor der Rundung ändert, fällt auf, auch wenn j
   line.exact = line.exact * (1 + Number.EPSILON)
   const c = judge('kernBasis', stock, before, after)
   assert.deepEqual(c.unexplained.map((d) => d.path), [`${key}[0].lines[0].exact`])
+})
+
+test('Ausgaben aus einem eigenen Prozess: nichts geht auf dem Weg verloren, und „im Stand nicht vorhanden“ bleibt erkennbar', () => {
+  const sent = { zahl: 0.1 + 0.2, null: -0, keine: Number.NaN, fehlt: undefined, liste: [1, undefined, 3], karte: new Map([['a', 1]]), menge: new Set(['x']), tag: new Date('2025-01-02T00:00:00Z'), fn: () => 1, tief: { fn: () => 2, fehler: { $fehler: 'Meldung „mit Namen“' } } }
+  const back = deserialize(serialize(withoutFunctions(sent))) as Record<string, unknown>
+  assert.deepEqual(differencesOf(back, { ...sent, fn: undefined, tief: { fehler: sent.tief.fehler } }), [])
+  assert.ok(Object.is(back.null, -0) && Number.isNaN(back.keine) && 'fehlt' in back && back.karte instanceof Map && back.menge instanceof Set && back.tag instanceof Date)
+  // Die Marke eines Stands, der eine Ausgabe nicht kennt, kommt als Kopie an und zählt weiter als „nicht vergleichbar“
+  // (Durchsicht: Vorher stand jede solche Ausgabe gegen 0.29.0 als Abweichung ohne Grund im Bericht).
+  const old = frozenReadersOf({ ...KERNELS.kern029 }, {})
+  assert.ok('$nichtVergleichbar' in (old.vorbehalte as object), 'kern029 kennt die Vorbehalte nicht')
+  const copied = deserialize(serialize(old)) as Outputs
+  const compared = compareOutputs(copied, frozenReadersOf(CURRENT_KERNEL, {}, { strict: true }), { numbersOnly: true })
+  assert.deepEqual([compared.notComparable, compared.differences.map((d) => d.path)], [['vorbehalte'], []])
 })
 
 test('Verkleinern lässt nur stehen, woran die Abweichung hängt', () => {
