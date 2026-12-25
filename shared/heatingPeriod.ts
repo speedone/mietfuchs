@@ -18,6 +18,8 @@
 // ihn enthält. Die Regel steht hier und nur hier (`separateOwner`); P und die Heizkostenabrechnung
 // fragen beide.
 
+import { dayAfter, dayNumber } from './time/day.ts'
+import { addMonths, monthNumber } from './time/month.ts'
 import { periodContaining, periodMonths, periodOfKey, periodsBetween, settlementDeadline, type PeriodMismatch } from './period.ts'
 import type { BillingPeriod, CaptureMethod, HeatingPlant, HeatingPlantUnit, HotWater, PeriodKey, PeriodRules, SelfSpanRange, SeparateSpan, Unit } from './types.ts'
 import { roomShares, type RoomView } from './rooms.ts'
@@ -51,7 +53,7 @@ export function plantsServing(plants: readonly BookingPlant[] | undefined, objec
     const life = plantSpan(plant, all)
     const from = life.from !== null && life.from > span.from ? life.from : span.from
     const to = life.to !== null && life.to < span.to ? life.to : span.to
-    return from <= to ? [{ plant, life, from, days: Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1 }] : []
+    return from <= to ? [{ plant, life, from, days: dayNumber(to) - dayNumber(from) + 1 }] : []
   }))
   return lines.flatMap((running) => {
     const [best] = running.sort((x, y) => y.days - x.days || (x.from < y.from ? 1 : -1))
@@ -177,7 +179,7 @@ export type HeatingMismatch = { kind: PeriodMismatch; before: string; now: strin
 export const heatingMismatchText = (m: HeatingMismatch): string =>
   `die Heizperioden ${m.kind === 'length' ? 'verschieden lang sind' : 'nicht im selben Monat beginnen'}: ${m.before} und ${m.now}`
 
-const monthIndex = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1
+const monthIndex = monthNumber
 
 // Die Monate, deren Heizkosten eine Linie von Anlagen in einer Abrechnung des Objekts hat: die Heizperioden, die in ihr enden, je
 // Anlage nur die Tage, an denen sie lief (`plantSpan`). Ein nahtloser Tausch bei gleichem Rhythmus ergibt so das ganze Jahr, auch
@@ -372,7 +374,7 @@ export const sameBuilding = (a: Housed, b: Housed, plants: readonly Housed[]): b
 // Anlage, die sie ersetzt, bis zu ihrem eigenen letzten Betriebstag. `null` heißt offen.
 export function plantSpan(plant: Succession & { endsOn?: string | null }, plants: readonly (Succession & { endsOn?: string | null })[]): { from: string | null; to: string | null } {
   const before = plant.replacesPlantId ? plants.find((p) => p.id === plant.replacesPlantId) : undefined
-  const from = before?.endsOn ? new Date(Date.parse(`${before.endsOn}T00:00:00Z`) + 86400000).toISOString().slice(0, 10) : null
+  const from = before?.endsOn ? dayAfter(before.endsOn) : null
   return { from, to: plant.endsOn ?? null }
 }
 
@@ -387,9 +389,8 @@ export function recommendedDeadline(objectRules: PeriodRules, end: string): stri
 // Monate vorher, wie im Beispiel des Entwurfs (3.1, L3: Frist 31.12.2026, Anforderung bis Oktober
 // 2026). Eine Festlegung für den Text, keine Rechtsfrist.
 export function requestMonth(deadline: string): string {
-  const index = Number(deadline.slice(0, 4)) * 12 + Number(deadline.slice(5, 7)) - 1 - 2
-  const year = Math.floor(index / 12)
-  return `${MONTH_NAMES[index - year * 12] ?? ''} ${year}`
+  const month = addMonths(deadline.slice(0, 7), -2)
+  return `${MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? ''} ${Number(month.slice(0, 4))}`
 }
 
 // „Mai bis Dezember 2025“, über den Jahreswechsel „Dezember 2025 bis Januar 2026“, ein Monat „Mai 2025“.
