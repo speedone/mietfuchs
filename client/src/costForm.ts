@@ -27,7 +27,8 @@ import { suggestLabor35aKind } from '../../shared/labor35a.ts'
 import { allowsCommercialShare } from '../../shared/commercialShare.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { caretakerDays, isCaretakerTask } from '../../shared/caretaker.ts'
-import { isCalendarDay, isCalendarMonth } from '../../shared/calendarDay.ts'
+import { isCalendarDay } from '../../shared/calendarDay.ts'
+import { readableOr } from '../../shared/time/day.ts'
 import { allowsIncludesWater, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, waterTwiceText } from '../../shared/includesWater.ts'
 import { WATER_CATEGORY } from '../../shared/heatingModel.ts'
 import { enclosedWay } from '../../shared/co2Probe.ts'
@@ -1093,13 +1094,12 @@ export function caretakerTenancies(form: Pick<ItemForm, 'category'>, units: read
     const unit = units.find((u) => u.id === t.unitId)
     if (!unit) return []
     // Die Liste kommt wie gespeichert (#1374): Ein krummer Tag oder Monat aus einem alten Bestand ergibt keinen Haken; die
-    // Zeitlogik würfe sonst (shared/time), und das Formular bliebe leer.
-    const readable = isCalendarDay(t.start) && (t.end === null || isCalendarDay(t.end))
-      && (t.caretakerTasks ?? []).every((s) => isCalendarMonth(s.from) && (s.until === undefined || isCalendarMonth(s.until)))
-    if (!readable) return []
+    // Zeitlogik würfe sonst (`readableOr`), und das Formular bliebe leer. Die Form reicht hier nicht: „2025-1-5“ sortiert
+    // als Text hinter den Zeitraum, deshalb vorweg die Prüfung der Tage.
+    if (!isCalendarDay(t.start) || (t.end !== null && !isCalendarDay(t.end))) return []
     const from = t.start > period.from ? t.start : period.from
     const to = t.end === null || t.end > period.to ? period.to : t.end
-    return from <= to && caretakerDays(t.caretakerTasks, form.category, from, to) > 0 ? [{ tenancyId: t.id, label: `${t.tenantName} (${unit.name})` }] : []
+    return from <= to && readableOr(() => caretakerDays(t.caretakerTasks, form.category, from, to), 0) > 0 ? [{ tenancyId: t.id, label: `${t.tenantName} (${unit.name})` }] : []
   })
 }
 export const DONE_BY_CARETAKER_LABEL = 'Vom Mieter als Hauswart erledigt'

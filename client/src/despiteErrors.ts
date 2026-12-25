@@ -13,6 +13,7 @@
 //   drucken (Nachprüfung N1).
 // - Die erste Rückfrage zum Abschließen nennt die Fehler; bestätigt der Vermieter dort, wird die Rückfrage des
 //   Servers zu denselben Fehlern ohne zweiten Dialog beantwortet (`sameErrors`).
+import { readableOr } from '../../shared/time/day.ts'
 import { blockingErrors, closeBlocks } from '../../shared/notices.ts'
 import type { Notice, PropertyKind, PrepaymentArrear } from './types'
 import { UNDISTRIBUTED_DEADLINE_CODE, undistributedDeadlineSentence, undistributedSentence, type Undistributed } from './undistributed'
@@ -82,7 +83,7 @@ export function completenessQuestion(label: string, kind: PropertyKind | undefin
 // Verkauftes oder übertragenes Objekt (#1161): Reicht der Zeitraum über den Übergang (Hinweis `prepayment.transfer`), steht
 // vor den übrigen Fragen, wer abrechnet. Nur ein Satz, kein Halt; leer ohne den Hinweis.
 export function transferLead(notices: readonly Notice[], property: Parameters<typeof rentTransferMonth>[0] | null | undefined, label: string): string {
-  const from = property && notices.some((n) => n.code === 'prepayment.transfer') ? rentTransferMonth(property) : null
+  const from = property && notices.some((n) => n.code === 'prepayment.transfer') ? readableOr(() => rentTransferMonth(property), null) : null
   return from === null ? '' : `Das Objekt ist verkauft oder übertragen; die Mieten ab ${monthSpanText([from])} gehen in der Regel an den Erwerber. Klären Sie zuerst, wer den Zeitraum ${label} abrechnet. `
 }
 

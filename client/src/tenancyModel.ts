@@ -1,3 +1,4 @@
+import { readableOr } from '../../shared/time/day.ts'
 import type { TenancyVatStep } from '../../shared/types.ts'
 import type { CaretakerTask, CaretakerTaskSpan, CostItem, CostModel, HeatingModel, NotSettled, ParkingMode, RentDueRule, SelfSupplyKind, Tenancy, Unit, UnitKind } from './types'
 import { effectiveRentDue } from '../../shared/rentDue.ts'
@@ -246,6 +247,10 @@ export function startsSchedule(rows: readonly { from: string; amount: string }[]
 // Datum oder die Staffel noch nicht stimmt (die Meldung dazu kommt beim Speichern), bei vollen Monaten
 // und bei einer Rate von 0.
 export function partialMonthNote(rows: readonly { from: string; amount: string }[], start: string, end: string, kind: ScheduleKind): string | null {
+  // Die Form allein genügt nicht: „2025-13-01“ hat sie und ist kein Tag (`readableOr`).
+  return readableOr(() => partialMonthNoteOf(rows, start, end, kind), null)
+}
+function partialMonthNoteOf(rows: readonly { from: string; amount: string }[], start: string, end: string, kind: ScheduleKind): string | null {
   const iso = /^\d{4}-\d{2}-\d{2}$/
   if (!iso.test(start) || (iso.test(end) && end < start)) return null
   const t = { start, end: iso.test(end) ? end : null }

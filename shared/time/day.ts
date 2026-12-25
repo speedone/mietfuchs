@@ -17,7 +17,7 @@
 //    überall über die Nummer, nie über den Text, und jedes Ergebnis nennt den Tag, wie der Kalender ihn schreibt
 //    ('2025-03-02'). `isDay` lehnt ihn ab.
 
-import { dayNumber, dayOf, isRealDay } from './calendar.ts'
+import { dayNumber, dayOf, isRealDay, UnreadableDate } from './calendar.ts'
 
 export type Day = string
 
@@ -33,6 +33,22 @@ export const dayAfter = (d: Day): Day => dayOf(dayNumber(d) + 1)
 export const yearAfter = (d: Day): Day => {
   const real = dayOf(dayNumber(d))
   return dayOf(dayNumber(`${String(Number(real.slice(0, 4)) + 1).padStart(4, '0')}${real.slice(4)}`))
+}
+
+// **Für Eingabefelder und Listen der Oberfläche.** Dort stehen Tage, die noch niemand geprüft hat: Beim Tippen meldet der
+// Browser „0002-01-01“, ein alter Bestand trägt „2020-1-5“ oder den Monat 13, und das Formular, in dem man es
+// berichtigt, muss dabei stehen bleiben. Was die Oberfläche mit solchen Tagen rechnet (ein Satz unter dem Feld, eine
+// Vorschau, ob ein Haken erscheint), läuft deshalb hier durch: Wirft die Zeitlogik, weil ein Text kein Tag ist, gilt
+// `otherwise` („nichts“). Jeder andere Fehler geht weiter. **Nie im Rechenkern**: Dort käme aus einem unlesbaren Tag
+// still eine Zahl.
+export { UnreadableDate }
+export function readableOr<T>(compute: () => T, otherwise: T): T {
+  try {
+    return compute()
+  } catch (e) {
+    if (e instanceof UnreadableDate) return otherwise
+    throw e
+  }
 }
 
 // Ein Text 'JJJJ-MM-TT', den es im Kalender gibt. **Die Prüfung an der Grenze**; wirft nie.
