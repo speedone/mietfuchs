@@ -1,0 +1,147 @@
+{
+  "kern029": {
+    "file": "server/testing/kern029.mjs.gz",
+    "rev": "v0.29.0",
+    "commit": "040557892cbaa7f2cab0368f8110ca57a7318839",
+    "trees": {
+      "server/src": "53d8599999b9171a6f63f7993bedf49949881dd8",
+      "shared": "f40a62638b1506e002b202bb8d4ec87d57ada019"
+    },
+    "sha256": "7860e9ede435245e3e361b9221aa3fa1d173a11b16f88c64a63732e9acf99b55",
+    "bytes": 1551672,
+    "esbuild": "0.25.12",
+    "modules": [
+      "calc",
+      "snapshot",
+      "propertyMemo",
+      "ledgerStatements",
+      "settlementClaims",
+      "unitConsumption",
+      "co2Sheet",
+      "invoice",
+      "settlementExport",
+      "frozenStand",
+      "dryRun"
+    ],
+    "stubbed": {
+      "drizzle-orm": [
+        "and",
+        "eq",
+        "gte",
+        "isNotNull"
+      ],
+      "fast-xml-parser": [
+        "XMLParser",
+        "XMLValidator"
+      ],
+      "server/src/db/issuedInvoices.ts": [
+        "appendIssuedInvoice",
+        "readIssuedInvoices"
+      ],
+      "server/src/db/letterOffsets.ts": [
+        "bindOffsetPayment",
+        "dropOffsetPayments"
+      ],
+      "server/src/db/read.ts": [
+        "readStock",
+        "readTenancies",
+        "readUnits"
+      ],
+      "server/src/db/repository.ts": [
+        "insertEntityIn"
+      ],
+      "server/src/db/schema.ts": [
+        "damages",
+        "documents",
+        "equipment",
+        "issuedInvoices",
+        "properties",
+        "tenancies",
+        "units",
+        "works"
+      ],
+      "server/src/db/serials.ts": [
+        "nextSerial",
+        "serialTaken"
+      ]
+    },
+    "external": [
+      "node:crypto",
+      "node:fs",
+      "node:path"
+    ]
+  },
+  "kernBasis": {
+    "file": "server/testing/kernBasis.mjs.gz",
+    "rev": "stapel/sammel-1",
+    "commit": "d2c7e68f09287d88343ab2a7e1934e60bf77ae79",
+    "trees": {
+      "server/src": "00f1b6533b68512f35fd6a92223a780a1450fd38",
+      "shared": "a9ea1df585f4169c75cbac2ecaf4fa2baa5c614e"
+    },
+    "sha256": "a659339102231587869a1133f8a5185142d533698fd9b349466941409a4396ec",
+    "bytes": 1637469,
+    "esbuild": "0.25.12",
+    "modules": [
+      "calc",
+      "snapshot",
+      "propertyMemo",
+      "ledgerStatements",
+      "settlementClaims",
+      "unitConsumption",
+      "co2Sheet",
+      "invoice",
+      "settlementExport",
+      "frozenStand",
+      "supplement",
+      "dryRun"
+    ],
+    "stubbed": {
+      "drizzle-orm": [
+        "and",
+        "eq",
+        "gte",
+        "isNotNull"
+      ],
+      "fast-xml-parser": [
+        "XMLParser",
+        "XMLValidator"
+      ],
+      "server/src/db/issuedInvoices.ts": [
+        "appendIssuedInvoice",
+        "readIssuedInvoices"
+      ],
+      "server/src/db/letterOffsets.ts": [
+        "bindOffsetPayment",
+        "dropOffsetPayments"
+      ],
+      "server/src/db/read.ts": [
+        "readStock",
+        "readTenancies",
+        "readUnits"
+      ],
+      "server/src/db/repository.ts": [
+        "insertEntityIn"
+      ],
+      "server/src/db/schema.ts": [
+        "damages",
+        "documents",
+        "equipment",
+        "issuedInvoices",
+        "properties",
+        "tenancies",
+        "units",
+        "works"
+      ],
+      "server/src/db/serials.ts": [
+        "nextSerial",
+        "serialTaken"
+      ]
+    },
+    "external": [
+      "node:crypto",
+      "node:fs",
+      "node:path"
+    ]
+  }
+}

@@ -106,6 +106,8 @@ const KNOWN: Record<string, Known[]> = {
   '0.27.0+heizung': [],
   '0.28.0': [],
   '0.28.0+heizung': [],
+  '0.29.0': [],
+  '0.29.0+heizung': [],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.
