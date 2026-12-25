@@ -8,7 +8,7 @@
 // Geprüft werden die Ablesungen, die der Zeitraum benutzt (`readingsUsedFor`), und nur die des Geräts
 // seit dem letzten Wechsel: Das Eichjahr ist eine Angabe zum heutigen Gerät (Plan PR 21, Abweichung 6).
 // Weil „nach Ablauf“ mit dem Datum nur zunimmt, genügt die jüngste benutzte Ablesung.
-import { dayBefore } from '../../shared/law/register.ts'
+import { dayBefore } from '../../shared/time/day.ts'
 import { orderReadings } from '../../shared/readingOrder.ts'
 import { isTariffSwitch } from '../../shared/tariffs.ts'
 import type { Span } from '../../shared/time/span.ts'

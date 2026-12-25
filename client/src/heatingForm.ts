@@ -12,7 +12,8 @@ import { billingEnergy, CONTRACTING_ENERGIES, isHeatDelivery } from '../../share
 import { fmtEuro, parseEuro } from './api'
 import { HEATING_MODEL_LABELS } from './tenancyModel'
 import { hkvConsumptionShare, hkvCutNotByConsumption, hkvHeatPumpCapture, hkvRemoteReadingNewDevices, hkvRenewableExemption } from '../../shared/law/heizkostenv.ts'
-import { dayAfter, germanDate, LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
+import { germanDate, LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
+import { dayAfter, readableOr } from '../../shared/time/day.ts'
 import { co2SelfSupply, halfSplitEnactedOn } from '../../shared/law/co2kostaufg.ts'
 import { lineRoot, sameLine, unitBasisOf } from '../../shared/heatingPeriod.ts'
 import { parseMeterValue } from './tenantChange'
@@ -21,6 +22,9 @@ import { ambiguousText, ambiguousThousands, parseNumberDe } from './numbers'
 import { asksCo2Facts } from './fuelForm'
 import { kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { FLAT_HEATING_WORDS as FLAT_WORDS, heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel, type HeatingUnitWords } from '../../shared/heatingUnitWords.ts'
+
+// Der Tag nach einem gespeicherten Tag als Text; ein krummer Wert aus einem alten Bestand steht wörtlich da (`readableOr`).
+const dayAfterText = (day: string): string => readableOr(() => germanDate(dayAfter(day)), day)
 
 // Rechtszahlen aus dem Register, in der Fassung von heute (wie Lexikon und Anleitungen).
 const SHARE = valueAt(hkvConsumptionShare, LAW_AS_OF)
@@ -409,7 +413,7 @@ export function selfSupplyItemsNote(items: readonly { description: string; amoun
 // rückgängig, und die ersetzte heizt wieder (`removeHeatingPlant`). Die Karte sagt das vor und nach dem Entfernen; sie
 // entfernt die ersetzte nicht selbst, denn ob sie in ihrer Zeit über den Vertrag des Vermieters heizte, weiß nur er.
 export const replacedHeatsAgain = (before: { name: string; endsOn: string | null }): string =>
-  `„${before.name.trim() || 'Die bisherige Heizanlage'}“ heizt danach wieder${before.endsOn ? ` ab dem ${germanDate(dayAfter(before.endsOn))}` : ''}, denn das Entfernen macht den Kesseltausch rückgängig.`
+  `„${before.name.trim() || 'Die bisherige Heizanlage'}“ heizt danach wieder${before.endsOn ? ` ab dem ${dayAfterText(before.endsOn)}` : ''}, denn das Entfernen macht den Kesseltausch rückgängig.`
 export const replacedAlsoRemove = (before: { name: string }): string =>
   `Hat jeder Mieter auch dort seine eigene Heizung mit eigenem Vertrag, öffnen Sie danach auch „${before.name.trim() || 'die bisherige Heizanlage'}“ mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“; sonst meldet die Abrechnung für die Mieter, die selbst heizen, einen Fehler.`
 // Durchsicht von #720 (S2): Die Anlage ist geändert, ein Mietverhältnis ließ sich danach nicht umstellen.
@@ -805,8 +809,8 @@ export function heatingSummary(plant: HeatingPlant, units: readonly Pick<Unit, '
   const successor = plants.find((p) => p.replacesPlantId === plant.id)
   const predecessor = plants.find((p) => p.id === plant.replacesPlantId)
   const swap = [
-    ...(plant.endsOn ? [`Außer Betrieb seit ${germanDate(dayAfter(plant.endsOn))}${successor ? `, ersetzt durch „${successor.name}“` : ''}`] : []),
-    ...(predecessor?.endsOn ? [`In Betrieb seit ${germanDate(dayAfter(predecessor.endsOn))}, ersetzt „${predecessor.name}“`] : []),
+    ...(plant.endsOn ? [`Außer Betrieb seit ${dayAfterText(plant.endsOn)}${successor ? `, ersetzt durch „${successor.name}“` : ''}`] : []),
+    ...(predecessor?.endsOn ? [`In Betrieb seit ${dayAfterText(predecessor.endsOn)}, ersetzt „${predecessor.name}“`] : []),
   ]
   return [
     ...(plant.name.trim() ? [`Name: ${plant.name.trim()}`] : []),

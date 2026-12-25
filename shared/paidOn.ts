@@ -12,6 +12,7 @@
 // - Maßgeblich ist der Abfluss (§ 11 Abs. 2 Satz 1 EStG), nicht das Rechnungsdatum und nicht der Buchungstag: bei der
 //   Überweisung der Eingang des gedeckten Auftrags bei der Bank (H 11 EStH 2024 „Überweisung“), bei der Lastschrift der
 //   Einzug (BFH VIII B 58/15). Deshalb belegt die Belegbuchung das Feld nie vor.
+import { addDays } from './time/day.ts'
 import { isCalendarDay } from './calendarDay.ts'
 import type { CostItem } from './types.ts'
 import { isNotAllocable, isReserveCategory } from './categories.ts'
@@ -145,10 +146,7 @@ export function splitPaidOnQuestions(current: Dated | null, base: Dated, parts: 
 export function tenDayWindow(paidOn: string, category: string, param: LawParam<number, 'periodStart'> = estgShortPeriodDays): boolean {
   if (category === 'Grundsteuer' || !isPaidOnDate(paidOn)) return false
   const year = Number(paidOn.slice(0, 4))
-  const shift = (iso: string, n: number): string => {
-    const [y, m, d] = iso.split('-').map(Number)
-    return new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, (d ?? 1) + n)).toISOString().slice(0, 10)
-  }
+  const shift = addDays
   const nextStart = `${String(year + 1).padStart(4, '0')}-01-01`
   const ownStart = `${String(year).padStart(4, '0')}-01-01`
   const previousStart = `${String(year - 1).padStart(4, '0')}-01-01`

@@ -37,6 +37,14 @@ const MONTH_MATH: Record<string, { names: readonly string[]; why: string }> = {
     names: ['monthIndex', 'monthAt'],
     why: 'Das Mietkonto führt Monate als fortlaufende Zahl (Schleifen über Monate, Abstände, Schlüssel der Zwischenspeicher, kleinster und größter Monat); shared/time kennt den Monat nur als Text',
   },
+  'shared/period.ts': {
+    names: ['startOf'],
+    why: 'der Takt des Abrechnungszeitraums: vom Monat zurück zum Beginnmonat seines Abschnitts; die 12 ist die Zahl der Monate eines Jahres, gerechnet wird mit Monatsnummern aus shared/time',
+  },
+  'shared/law/maintenance.ts': {
+    names: ['months'],
+    why: 'kein Datum: schreibt einen Abstand in Monaten als Text („jährlich“, „alle 2 Jahre“)',
+  },
 }
 
 // Bleibt auf Dauer: die Uhr.
@@ -48,27 +56,16 @@ const STAYS: Record<string, { count: number; why: string }> = {
 // Vergleichsstand, weil shared/time bei einem unlesbaren Tag wirft, wo hier bisher still etwas herauskam.
 const OPEN: Record<string, { count: number; what: string }> = {
   'server/src/absorbedPrepayments.ts': { count: 6, what: 'Monate der übernommenen Vorauszahlungen' },
-  'server/src/calibration.ts': { count: 1, what: 'Tagesrechnung aus dem Rechtsregister (Eichfrist)' },
-  'server/src/co2Exemption.ts': { count: 1, what: 'Tagesrechnung aus dem Rechtsregister' },
   'server/src/fuelStock.ts': { count: 7, what: 'Tage im Brennstoffvorrat' },
-  'server/src/hca.ts': { count: 2, what: 'Tagesrechnung aus dem Rechtsregister' },
   'server/src/heatDelivery.ts': { count: 8, what: 'Monate und Tage der Wärmelieferung' },
-  'server/src/monthlyInfo.ts': { count: 4, what: 'Tage der unterjährigen Verbrauchsinformation' },
-  'server/src/remoteReading.ts': { count: 1, what: 'Tagesrechnung aus dem Rechtsregister' },
-  'server/src/snapshot.ts': { count: 1, what: 'Tagesrechnung aus dem Rechtsregister' },
+  'server/src/monthlyInfo.ts': { count: 2, what: 'Tage der unterjährigen Verbrauchsinformation' },
   'server/src/tenantClaims.ts': { count: 2, what: 'der Monat vor dem Beginn des Mietkontos, mit einem Monat aus der Anfrage' },
-  'shared/archive.ts': { count: 9, what: 'Fristen und Monate beim Übergang eines Objekts' },
+  'shared/archive.ts': { count: 8, what: 'Fristen und Monate beim Übergang eines Objekts' },
   'shared/commercialShare.ts': { count: 2, what: 'Tage des Gewerbeanteils' },
   'shared/deviceKey.ts': { count: 2, what: 'letzter Tag eines Monats' },
   'shared/heatingPeriod.ts': { count: 8, what: 'Heizperiode nach Tagen und Monaten' },
   'shared/holidays.ts': { count: 18, what: 'Feiertage und Werktage (Osterrechnung, Wochentag)' },
-  'shared/installments.ts': { count: 5, what: 'Fälligkeit der Raten' },
-  'shared/law/maintenance.ts': { count: 1, what: 'Monate einer Frist' },
-  'shared/law/register.ts': { count: 13, what: 'die Tagesrechnung des Rechtsregisters selbst (Stichtage, Fristen)' },
   'shared/monthlyInfo.ts': { count: 5, what: 'Monate der Verbrauchsinformation' },
-  'shared/paidOn.ts': { count: 2, what: 'Tag einer Zahlung' },
-  'shared/period.ts': { count: 10, what: 'Abrechnungszeiträume bilden (Beginn, Ende, Vorjahr)' },
-  'shared/rentDue.ts': { count: 3, what: 'Fälligkeit der Miete (dritter Werktag)' },
   'shared/smallRepair.ts': { count: 3, what: 'Tage zwischen zwei Reparaturen' },
   'shared/splitPart.ts': { count: 4, what: 'Tage eines Teilzeitraums' },
   'shared/tenancyOverlap.ts': { count: 1, what: 'ein Typ `Period` mit Beginn und Ende eines Mietverhältnisses (andere Form als `Span`), von der Oberfläche mitbenutzt' },

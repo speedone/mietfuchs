@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { CALENDAR_RULES } from '../../shared/period.ts'
 import { upcomingDeadlines, type UpcomingInput, type UpcomingRentIncrease, type UpcomingTenancy } from '../src/upcomingDeadlines.ts'
 import { planRentIncrease } from '../src/rentIncrease.ts'
-import { dayAfter } from '../../shared/law/register.ts'
+import { dayAfter } from '../../shared/time/day.ts'
 import type { PeriodKey, RentEntry, RentIncreaseRequest, UpcomingDeadline } from '../../shared/types.ts'
 
 const TODAY = '2026-11-20' // Fenster bis 2027-02-18

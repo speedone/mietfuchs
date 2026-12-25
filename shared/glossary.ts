@@ -15,7 +15,9 @@
 // nach Verbrauch“) sind gewählt und bleiben stehen.
 import { bgbHeatDeliverySwitch, bgbIndexRent, bgbObjectionMonths, bgbRentCap, bgbRentDueAtStart, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent } from './law/bgb-betrkv.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvEstimateThreshold, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit } from './law/heizkostenv.ts'
-import { dayAfter as dayAfterIso, dayBefore as dayBeforeIso, eventPeriodEnd, germanDate, LAW_AS_OF, onlyVersion, shiftMonths, valueAt } from './law/register.ts'
+import { eventPeriodEnd, germanDate, LAW_AS_OF, onlyVersion, valueAt } from './law/register.ts'
+import { dayAfter as dayAfterIso, dayBefore as dayBeforeIso } from './time/day.ts'
+import { shiftMonths } from './time/month.ts'
 import { practiceEvaporatorWindow, practiceMeterRestHigh, practiceVpiSeries } from './law/practice.ts'
 import { messevCalibrationYears } from './law/messev.ts'
 import { OPERATING_POWER_HANDLING_LABELS, OPERATING_POWER_HANDLING_QUESTION } from './operatingPower.ts'

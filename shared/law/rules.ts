@@ -20,7 +20,8 @@ import { betrkvTvSignal } from './bgb-betrkv.ts'
 import { co2CutMissing, co2FirstPeriodStart, co2HalfSplit, co2HalfSplitTwoFamily, co2SelfSupply, halfSplitBioFirstDay, halfSplitFirstDay } from './co2kostaufg.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvEstimateThreshold, hkvExemptions, hkvRemoteReadingRetrofit } from './heizkostenv.ts'
 import { messevCalibrationYears } from './messev.ts'
-import { dayBefore, germanDate, LAW_AS_OF, onlyVersion, valueAt } from './register.ts'
+import { germanDate, LAW_AS_OF, onlyVersion, valueAt } from './register.ts'
+import { dayBefore } from './../time/day.ts'
 
 // Die Fassungen, aus denen die Regeln ihre Grenzen nehmen. Bekommt einer der beiden Parameter eine
 // zweite Fassung, muss die Regel entscheiden, welche sie erklärt; bis dahin bricht `onlyVersion`

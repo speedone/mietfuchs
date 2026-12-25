@@ -42,12 +42,14 @@
 // Daten sind 'JJJJ-MM-TT', Monate 'JJJJ-MM'.
 import type { AppliedValue, FederalState, RentDueRule } from './types.ts'
 import { addDays, FIRST_YEAR, holidaysOf, localHolidaysOf, STATE_CODES, weekdayOf } from './holidays.ts'
-import { createLawLog, dayAfter, law, replayLawValues, type LawLog } from './law/register.ts'
+import { createLawLog, law, replayLawValues, type LawLog } from './law/register.ts'
+import { dayAfter } from './time/day.ts'
 import { holidaysCheckedOn } from './holidaysChecked.ts'
 import { bgbDeadlineOnWorkday, bgbRentDueAtStart, bgbRentDueSaturday, bgbRentDueWorkday, bgbTransferExecutionDays } from './law/bgb-betrkv.ts'
 import { practiceBankClosedDays, practiceCreditBookingDays } from './law/practice.ts'
 import { monthShare } from './monthRate.ts'
 import { UnreadableDate } from './time/day.ts'
+import { addMonths, daysInMonth, lastDay } from './time/month.ts'
 
 // Fehlend (oder `null` aus der Datenbank) heißt gesetzlich.
 export type { RentDueRule }
@@ -75,12 +77,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 function checkMonth(month: string): void {
   if (!MONTH.test(month)) throw new UnreadableDate(`„${month}“ ist kein Monat in der Form JJJJ-MM.`)
 }
-const lastDayOf = (month: string): number => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
-const nextMonth = (month: string): string => {
-  const y = Number(month.slice(0, 4))
-  const m = Number(month.slice(5, 7))
-  return m === 12 ? `${String(y + 1).padStart(4, '0')}-01` : `${month.slice(0, 4)}-${String(m + 1).padStart(2, '0')}`
-}
+const nextMonth = (month: string): string => addMonths(month, 1)
 const maxText = (a: string, b: string): string => (a >= b ? a : b)
 
 // ---------- Prüfstand der Feiertage ----------
@@ -199,10 +196,10 @@ function dueInState(t: RentDueTerms, month: string, state: FederalState, log: La
   const from = sectionStart(t, month)
   if (rule === 'startWorkday') return nthWorkdayFrom(from, state, log)
   if (rule === 'dayOfMonth') {
-    const agreed = onWorkday(`${month}-${String(Math.min(day, lastDayOf(month))).padStart(2, '0')}`, state, log)
+    const agreed = onWorkday(`${month}-${String(Math.min(day, daysInMonth(month))).padStart(2, '0')}`, state, log)
     return from === `${month}-01` ? agreed : maxText(agreed, nthWorkdayFrom(from, state, log))
   }
-  const last = `${month}-${String(lastDayOf(month)).padStart(2, '0')}`
+  const last = lastDay(month)
   const sectionEnd = t.end !== null && t.end < last ? t.end : last
   return onWorkday(dayAfter(sectionEnd), state, log)
 }
@@ -226,7 +223,7 @@ function dueOnWith(t: RentDueTerms, month: string, state: FederalState | null, l
 // zahlen, ist immer pünktlich.
 export function rentPaidOn(month: string, dueOn: string, today: string): string {
   checkMonth(month)
-  const last = `${month}-${String(lastDayOf(month)).padStart(2, '0')}`
+  const last = lastDay(month)
   return [dueOn, last, today].reduce((a, b) => (b < a ? b : a))
 }
 
@@ -291,7 +288,7 @@ export function monthDue(t: RentDueTerms, month: string, state: FederalState | n
   // jedem Treffer eingetragen (`replayLawValues`), so ergibt sich dasselbe Protokoll wie ohne Merken
   // (rent-due-gemerkt.test.ts).
   const from = sectionStart(t, month)
-  const last = `${month}-${String(lastDayOf(month)).padStart(2, '0')}`
+  const last = lastDay(month)
   const key = [state ?? '', month, rule, rule === 'dayOfMonth' ? agreedDay(t) : '', from,
     isFirstMonth(t, month) && t.firstRentAtStart === true ? 'erste' : '', rule === 'inArrears' && t.end !== null && t.end < last ? t.end : ''].join('|')
   let known = dueMemo.get(key)

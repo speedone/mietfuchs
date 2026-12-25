@@ -6,7 +6,7 @@
 import { orderReadings } from '../../../shared/readingOrder.ts'
 import { isTariffSwitch } from '../../../shared/tariffs.ts'
 import { isNotAllocable } from '../../../shared/categories.ts'
-import { dayBefore } from '../../../shared/law/register.ts'
+import { dayBefore } from '../../../shared/time/day.ts'
 import { isRetired, lastReadingOf, meterTypesInUse } from '../../../shared/meterState.ts'
 import { unitKey, unitLabel } from '../../../shared/meterUnits.ts'
 import { periodContaining, previousPeriod, resolvePeriodParam, rulesOf, settlementPeriod } from '../../../shared/period.ts'

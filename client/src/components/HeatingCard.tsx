@@ -35,7 +35,7 @@ import {
 } from '../heatingForm'
 import { ErrorSummary, useFormError } from './ErrorSummary'
 import { bothTariffsOn, lowKey, singleHintsOn, TARIFF_CODES, TARIFF_PAIR } from '../tariffInput'
-import { dayBefore } from '../../../shared/law/register.ts'
+import { dayBefore, readableOr } from '../../../shared/time/day.ts'
 
 // Ohne Heizanlage (#991 Schritt 3): eine Zeile vor dem Knopf, der Rest hinter ⓘ.
 const HEATING_EMPTY_LINE = 'Noch keine Heizung eingerichtet, oben rechts mit „Heizung einrichten“. Nötig bei Messdienst, eigener Heizkostenabrechnung oder Heizkostenvorauszahlung, sonst freiwillig.'
@@ -367,9 +367,9 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     }
   }
 
-  const swapBoth = swap ? bothTariffsOn(swap.meters, swap.readings, swap.form.date === '' ? '' : dayBefore(swap.form.date)) : new Set<string>()
+  const swapBoth = swap ? bothTariffsOn(swap.meters, swap.readings, readableOr(() => dayBefore(swap.form.date), '')) : new Set<string>()
 
-  const swapHints = swap ? singleHintsOn(swap.meters, swap.readings, swap.form.date === '' ? '' : dayBefore(swap.form.date)) : new Map<string, string>()
+  const swapHints = swap ? singleHintsOn(swap.meters, swap.readings, readableOr(() => dayBefore(swap.form.date), '')) : new Map<string, string>()
 
   async function saveSwap() {
     if (!swap) return

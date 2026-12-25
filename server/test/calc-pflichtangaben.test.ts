@@ -6,7 +6,7 @@ import { computeSettlement, meterSegments, type ComputedSettlement } from '../sr
 import type { Snapshot } from '../src/snapshot.ts'
 import { selfDelivery, selfMeter, selfReading, selfRow, selfSnapshot, selfTenancy, selfUnit, type SelfSnapshotOptions } from '../testing/selfHeating.ts'
 import type { HeatingEstimate, HeatingPeriodData, HeatingServiceValue } from '../../shared/types.ts'
-import { dayAfter } from '../../shared/law/register.ts'
+import { dayAfter } from '../../shared/time/day.ts'
 import { periodKey } from '../../shared/period.ts'
 
 const codes = (s: ComputedSettlement) => s.notices.map((n) => n.code)

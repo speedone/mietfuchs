@@ -6,7 +6,8 @@ import {
   type HalfDelivery, type HalfSplitFacts, type HalfSplitRules, type Piece,
 } from '../src/halfSplit.ts'
 import { co2HalfSplit, co2HalfSplitEmergency, co2HalfSplitNewBuildings } from '../../shared/law/co2kostaufg.ts'
-import { daysIn, valueAt, versionsIn } from '../../shared/law/register.ts'
+import { valueAt, versionsIn } from '../../shared/law/register.ts'
+import { days as daysIn } from '../../shared/time/span.ts'
 import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
 import { degreeDayPermille } from '../../shared/degreeDays.ts'
 
