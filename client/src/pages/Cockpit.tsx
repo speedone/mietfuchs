@@ -16,7 +16,7 @@ import { onActivateKey } from '../activateKey'
 import LoadGate from '../components/LoadGate'
 import { usePeriod, useSwitchPeriod } from '../period'
 import { periodContaining, periodLabel, startYearOf } from '../../../shared/period.ts'
-import { addDays } from '../../../shared/holidays.ts'
+import { addDaysStrict } from '../../../shared/holidays.ts'
 import { ClosedStandNote } from '../components/ClosedStandNote'
 import { useProperty, withProperty } from '../property'
 import { consentPending, desktopHintVisible } from '../update'
@@ -207,7 +207,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
 
   // #762: der Zeitraum danach, für „Weiter mit …“ nach dem Versand (Wert der Auswahl wie `options` der Seitenleiste)
   const following = useMemo(() => {
-    const p = periodContaining(rules, addDays(period.to, 1))
+    const p = periodContaining(rules, addDaysStrict(period.to, 1))
     return { value: calendar ? String(startYearOf(p.key)) : p.key, label: periodLabel(p) }
   }, [rules, period.to, calendar])
   const sentAt = dispatch?.complete ? dispatch.last : null

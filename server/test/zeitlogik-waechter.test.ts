@@ -64,7 +64,6 @@ const OPEN: Record<string, { count: number; what: string }> = {
   'shared/commercialShare.ts': { count: 2, what: 'Tage des Gewerbeanteils' },
   'shared/deviceKey.ts': { count: 2, what: 'letzter Tag eines Monats' },
   'shared/heatingPeriod.ts': { count: 8, what: 'Heizperiode nach Tagen und Monaten' },
-  'shared/holidays.ts': { count: 18, what: 'Feiertage und Werktage (Osterrechnung, Wochentag)' },
   'shared/monthlyInfo.ts': { count: 5, what: 'Monate der Verbrauchsinformation' },
   'shared/smallRepair.ts': { count: 3, what: 'Tage zwischen zwei Reparaturen' },
   'shared/splitPart.ts': { count: 4, what: 'Tage eines Teilzeitraums' },

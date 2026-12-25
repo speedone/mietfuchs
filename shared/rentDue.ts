@@ -41,7 +41,7 @@
 //
 // Daten sind 'JJJJ-MM-TT', Monate 'JJJJ-MM'.
 import type { AppliedValue, FederalState, RentDueRule } from './types.ts'
-import { addDays, FIRST_YEAR, holidaysOf, localHolidaysOf, STATE_CODES, weekdayOf } from './holidays.ts'
+import { addDaysStrict, FIRST_YEAR, holidaysOf, localHolidaysOf, STATE_CODES, weekdayOf } from './holidays.ts'
 import { createLawLog, law, replayLawValues, type LawLog } from './law/register.ts'
 import { dayAfter } from './time/day.ts'
 import { holidaysCheckedOn } from './holidaysChecked.ts'
@@ -117,7 +117,7 @@ function nthWorkdayFrom(from: string, state: FederalState, log: LawLog): string 
   let count = 0
   for (;;) {
     if (isDueWorkday(day, state, saturday) && ++count === nth) return day
-    day = addDays(day, 1)
+    day = addDaysStrict(day, 1)
   }
 }
 
@@ -129,7 +129,7 @@ function onWorkday(date: string, state: FederalState, log: LawLog): string {
     return (shift.saturday && wd === 6) || (shift.sunday && wd === 0) || (shift.holiday && isArrearsHoliday(d, state))
   }
   let day = date
-  while (moves(day)) day = addDays(day, 1)
+  while (moves(day)) day = addDaysStrict(day, 1)
   return day
 }
 
@@ -246,7 +246,7 @@ export function creditExpectedBy(dueOn: string, options: Pick<RentDueOptions, 'l
   const days = transfer.afterCutoff + transfer.execution + transfer.paper + law(practiceCreditBookingDays, { date: dueOn }, log)
   let day = dueOn
   for (let n = 0; n < days;) {
-    day = addDays(day, 1)
+    day = addDaysStrict(day, 1)
     if (isBankBusinessDay(day, { log })) n++
   }
   return day
@@ -313,7 +313,7 @@ function dueOfTerms(t: RentDueTerms, month: string, state: FederalState | null, 
   const dueOn = dueOnWith(t, month, state, log, rule)
   const expected = creditExpectedBy(dueOn, { log })
   let all = true
-  for (let d = sectionStart(t, month); all && d <= expected; d = addDays(d, 1)) all = checked(d)
+  for (let d = sectionStart(t, month); all && d <= expected; d = addDaysStrict(d, 1)) all = checked(d)
   const from = all ? dayAfter(expected) : safe
   return { dueOn, creditExpectedBy: expected, arrearsFrom: from }
 }

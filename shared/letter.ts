@@ -16,7 +16,7 @@ import { effectiveLandlord, entranceOf, footerLine, premisesOf, recipientLines, 
 import { rateAtMonth } from './monthRate.ts'
 import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
-import { addDays } from './holidays.ts'
+import { addDaysStrict } from './holidays.ts'
 import { isNonResidential, unitNounOf } from './unitKind.ts'
 import { creditDateOf, DEFAULT_ADJUST_FROM_MONTHS, FALLBACK_DEADLINE_DAYS, payDateOf } from './letterDates.ts'
 
@@ -82,7 +82,7 @@ export const DEBIT_MIN_DAYS = 14
 export const paysByDebit = (tenancy: Partial<Pick<Tenancy, 'paymentMethod'>> | null | undefined): boolean => tenancy?.paymentMethod === 'lastschrift'
 export function debitDateOf(letterDate: string, deadlineDays: number | null | undefined): string {
   const days = Math.max(deadlineDays && deadlineDays > 0 ? deadlineDays : 30, DEBIT_MIN_DAYS)
-  return addDays(letterDate, days)
+  return addDaysStrict(letterDate, days)
 }
 
 // #1049: Nennt das Anschreiben bei Überweisung `{Zahlungstag}`, die Zahlungsfrist in Tagen ab dem Datum des Briefs (wie

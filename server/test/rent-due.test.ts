@@ -13,7 +13,7 @@ import {
   arrearsFrom, creditExpectedBy, effectiveRentDue, holidaysCheckedOn, isBankBusinessDay, monthDue, rentDueOn, safeArrearsFrom,
   type RentDueTerms,
 } from '../../shared/rentDue.ts'
-import { addDays, holidaysOf, localHolidaysOf, STATE_CODES, weekdayOf } from '../../shared/holidays.ts'
+import { addDaysStrict, holidaysOf, localHolidaysOf, STATE_CODES, weekdayOf } from '../../shared/holidays.ts'
 import { rentDueDate } from '../../shared/deadlines.ts'
 import { createLawLog } from '../../shared/law/register.ts'
 import { dayAfter } from '../../shared/time/day.ts'
@@ -185,7 +185,7 @@ test('Bankgeschäftstag: Montag bis Freitag, kein Feiertag in irgendeinem Land (
   assert.equal(isBankBusinessDay('2026-03-09'), true)
   assert.equal(isBankBusinessDay('2027-03-08'), false) // Frauentag in Berlin und Mecklenburg-Vorpommern, Montag
   // Ein Tag, der in keinem Land Feiertag ist, gleich nach der Formel aus dem Register gezählt:
-  for (let d = '2026-01-01'; d <= '2026-12-31'; d = addDays(d, 1)) {
+  for (let d = '2026-01-01'; d <= '2026-12-31'; d = addDaysStrict(d, 1)) {
     const wd = weekdayOf(d)
     const y = Number(d.slice(0, 4))
     const holiday = STATE_CODES.some((s) => holidaysOf(y, s).some((h) => h.date === d) || localHolidaysOf(y, s).some((h) => h.date === d))
@@ -205,7 +205,7 @@ function thirdWorkday(from: string, state: FederalState): string {
     const y = Number(day.slice(0, 4))
     const holiday = holidaysOf(y, state).some((h) => h.date === day) || localHolidaysOf(y, state).some((h) => h.date === day)
     if (wd !== 0 && wd !== 6 && !holiday && ++n === 3) return day
-    day = addDays(day, 1)
+    day = addDaysStrict(day, 1)
   }
 }
 
@@ -338,7 +338,7 @@ test('Invariante: Rückstand nie vor dem Tag nach der Fälligkeit, die sichere G
     const lastDay = new Date(Date.UTC(year, startMonth, 0)).getUTCDate()
     const startDay = random() < 0.3 ? 1 : random() < 0.3 ? lastDay - Math.floor(random() * 3) : 1 + Math.floor(random() * lastDay)
     const start = `${year}-${String(startMonth).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`
-    const end = random() < 0.3 ? addDays(start, 20 + Math.floor(random() * 400)) : null
+    const end = random() < 0.3 ? addDaysStrict(start, 20 + Math.floor(random() * 400)) : null
     const rule = pick(['startWorkday', 'dayOfMonth', 'inArrears', undefined] as const)
     const t: RentDueTerms = {
       start, end,

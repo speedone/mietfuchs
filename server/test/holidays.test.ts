@@ -9,7 +9,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
-  addDays, easterSunday, FIRST_YEAR, holidaysOf, isFederalState, isHoliday, isWorkday, localHolidaysOf, STATE_CODES, STATES,
+  addDaysStrict, easterSunday, FIRST_YEAR, holidaysOf, isFederalState, isHoliday, isWorkday, localHolidaysOf, STATE_CODES, STATES,
 } from '../../shared/holidays.ts'
 import type { FederalState } from '../../shared/types.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
@@ -47,7 +47,7 @@ function fixtureDays(variant: string, year: number): string[] {
       })
       if (!inRange) continue
     }
-    days.add(key.startsWith('O') ? addDays(easterOf(year), Number(key.slice(1))) : `${year}-${key}`)
+    days.add(key.startsWith('O') ? addDaysStrict(easterOf(year), Number(key.slice(1))) : `${year}-${key}`)
   }
   return [...days].sort()
 }
@@ -288,7 +288,7 @@ test('Feiertage: jede Stelle im Server, die mit ihnen rechnet, ist benannt', () 
     // Feiertage die sichere Grenze; das Verhalten prüft rent-due.test.ts (ein ungeprüfter Tag im Fenster genügt).
     assert.match(src, /import \{ holidaysCheckedOn \} from '\.\/holidaysChecked\.ts'/, 'der Prüfstand kommt aus shared/holidaysChecked.ts')
     assert.match(src, /const checked = options\.holidaysChecked \?\? holidaysCheckedOn/)
-    assert.match(src, /for \(let d = sectionStart\(t, month\); all && d <= expected; d = addDays\(d, 1\)\) all = checked\(d\)/, 'jeder Tag vom Abschnitt bis zum erwarteten Eingang')
+    assert.match(src, /for \(let d = sectionStart\(t, month\); all && d <= expected; d = addDaysStrict\(d, 1\)\) all = checked\(d\)/, 'jeder Tag vom Abschnitt bis zum erwarteten Eingang')
     assert.match(src, /const from = all \? dayAfter\(expected\) : safe/)
     assert.equal(src.match(/dayAfter\(expected\)/g)?.length, 1, 'nur eine Stelle rechnet den Rückstand mit Feiertagen')
   }
