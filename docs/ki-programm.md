@@ -3,15 +3,18 @@
 Hast du auf deinem Rechner ein KI-Programm, das MCP unterstützt, kannst du es zu deinen Häusern befragen:
 
 - „Welche Objekte habe ich in Mietfuchs?“
-- „Warum zahlt der Mieter der Wohnung mit 68 m² für 2025 so viel nach?“
+- „Warum zahlt der Mieter im Erdgeschoss für 2025 so viel nach?“
 - „Welche Hinweise gibt es zur Abrechnung 2025?“
 - „Welche Kosten sind gegenüber dem Vorjahr am stärksten gestiegen?“
 - „Wer ist mit der Miete im Rückstand, seit wann und mit wie viel?“
 - „Was steht in den nächsten drei Monaten an?“
 - „Bei welchen Zählern fehlt für 2025 eine Ablesung?“
+- „Welche Belege im Eingang sind noch keiner Position zugeordnet?“
+- „Welche Frist gilt für die Abrechnung 2025, und wo steht das?“
 
 Lesen kann es Objekte, Wohnungen und Mietverhältnisse, Abrechnungen mit Rechenweg, Kosten, Zähler und Verbrauch, Mietkonten,
-Ratenvereinbarungen und Kautionen, Fristen, Leerstand sowie Einnahmen und Ausgaben. Die ganze Liste steht unter
+Ratenvereinbarungen und Kautionen, Fristen, Leerstand, Einnahmen und Ausgaben sowie die Belege im Eingang. Es kann in den
+freigegebenen Daten suchen und in den Rechtsregeln und im Lexikon von Mietfuchs nachschlagen. Die ganze Liste steht unter
 [Schnittstelle](schnittstelle.md#abfragen).
 
 MCP ist ein gemeinsames Verfahren, mit dem KI-Programme andere Programme abfragen. Mietfuchs liefert dafür das
@@ -24,17 +27,14 @@ Mietfuchs selbst Belege liest.
 ## Was mit den Mieterdaten geschieht
 
 **Was das KI-Programm liest, geht an das Modell, das du dort gewählt hast.** Läuft das Modell bei einem Anbieter im Internet,
-verlassen diese Daten deinen Rechner. Verantwortlich dafür bist du als Vermieter; bei einem Anbieter im Internet brauchst du in
+verlassen diese Daten deinen Rechner, auch die Namen deiner Mieter, ihre Mieten und Rückstände. Verantwortlich dafür bist du als Vermieter; bei einem Anbieter im Internet brauchst du in
 der Regel einen Vertrag zur Auftragsverarbeitung ([Datenschutzerklärung](datenschutz.md#zugänge-für-andere-programme)). Läuft
 das Modell auf deinem Rechner, bleiben sie dort, soweit das KI-Programm sie nicht selbst weitergibt.
 
 So hältst du es klein:
 
-- Lass „Namen und Kontaktdaten“ und „Bankdaten“ aus. Dann steht überall „Mieter A“ und „Einheit 1“. Anonym ist das nicht:
-  Mieten, Flächen und Einzugsdaten passen oft nur auf einen Mieter.
-- **„Einheit 2“ ist dann nicht deine „Wohnung 2“.** Buchstaben und Nummern vergibt Mietfuchs für jeden Zugang neu, sie haben mit
-  deinen Bezeichnungen nichts zu tun. Frag deshalb nach Fläche, Einzugsdatum oder Betrag statt nach „Wohnung 2“, und vergleiche,
-  ob die Antwort den richtigen Mieter meint. Mit „Namen und Kontaktdaten“ kennt das KI-Programm deine Bezeichnungen.
+- Lass „Kontakt- und Bankdaten“ aus, dann fehlen Telefon, E-Mail, abweichende Anschrift, IBAN und die Marktlokation der Zähler. In freien Texten, etwa
+  der Beschreibung einer Rechnung, filtert Mietfuchs nichts.
 - Gib nur die Objekte frei, um die es geht, und setze ein Ablaufdatum.
 - Widerrufe den Zugang, wenn du ihn nicht mehr brauchst. Was das KI-Programm schon gelesen hat, holt das nicht zurück.
 
@@ -88,9 +88,13 @@ der Karte, wann der Zugang zuletzt benutzt wurde.
   KI-Programm bekommt das mit dem Grund gesagt; ob es das weitergibt, liegt am Modell.
 - Hast du für ein Objekt noch keine Mietzahlung erfasst, steht das laufende Jahr als offen da. Auch das bekommt das KI-Programm
   gesagt: Ein Rückstand sagt dort nichts über deine Mieter.
-- Notizen und Dateien liest es nicht. Auch Rechtsregeln, Lexikon, Suche und Posteingang fragt es nicht ab: Was es dazu
-  sagt, stammt nicht aus Mietfuchs.
-- Texte aus Mietfuchs, etwa die Beschreibung einer Rechnung, sind für das Modell als Daten gekennzeichnet. Ganz ausschließen
+- Notizen und Dateien liest es nicht. Von einem Beleg im Eingang kennt es Datum, Betrag und Rechnungssteller, soweit
+  Mietfuchs sie ausgelesen hat, dazu den Dateinamen.
+- **Findet die Suche nichts, kann das am Zugang liegen**: Telefon, E-Mail und IBAN findet sie nur mit „Kontakt- und
+  Bankdaten“. Ein Zugang für einzelne Objekte erfährt nichts von Belegen ohne Objekt.
+- Zu Rechtsfragen kann es die Regeln nachschlagen, mit denen Mietfuchs arbeitet, mit Fundstelle und Rechtsstand. Frag nach der
+  Fundstelle: Nennt es keine, stammt die Aussage vielleicht nicht aus Mietfuchs. Eine Rechtsberatung ist beides nicht.
+- Texte aus Mietfuchs, etwa die Beschreibung einer Rechnung oder der Name einer Datei, sind für das Modell als Daten gekennzeichnet. Ganz ausschließen
   lässt sich nicht, dass ein Modell einem fremden Satz darin folgt. Ändern kann es in Mietfuchs trotzdem nichts.
 
 ## Wenn es nicht klappt
@@ -109,7 +113,6 @@ der Karte, wann der Zugang zuletzt benutzt wurde.
 | „… ist zu groß“ | Nach einem einzelnen Objekt, Zeitraum oder Mieter fragen |
 | Bei vielen Wohnungen fehlen Einträge in der Antwort | Lange Listen bekommt das KI-Programm in Teilen, mit dem Hinweis, wie es den Rest holt. Tut es das nicht, bitte es darum: „Hole auch die übrigen Teile“. Oder frag enger, etwa nach einem Mieter oder einem Zähler |
 | Das KI-Programm kennt Mietfuchs nicht | KI-Programm neu starten und nachsehen, ob Adresse und Schlüssel eingetragen sind |
-| „Mieter A“ statt des Namens | So ist der Zugang eingestellt. Für Namen einen neuen Zugang mit diesem Recht anlegen |
 
 ## Mietfuchs auf einem anderen Gerät
 

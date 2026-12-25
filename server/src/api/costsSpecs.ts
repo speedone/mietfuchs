@@ -9,7 +9,7 @@ import { cents, CostKeySchema, CostModelSchema, day, HeatingModelSchema, ID, id,
 export const AllocationSchema = z.enum(['allocable', 'commercialOnly', 'notAllocable'])
 export const Labor35aKindSchema = z.enum(['beschaeftigung', 'dienstleistung', 'handwerk'])
 const allocation = AllocationSchema.describe('ob die Kostenart auf Mieter umgelegt werden kann: allocable ist umlagefähig, commercialOnly nur auf Gewerbe laut Vertrag, notAllocable ist es nicht, sie bleibt ganz beim Vermieter. Was die Mieter wirklich tragen, steht erst in der Abrechnung')
-const category = z.string().describe('Kostenart; ohne das Recht „Namen und Kontaktdaten“ heißt eine frei benannte „Andere Kostenart“')
+const category = z.string().describe('Kostenart')
 const recordedPeriod = PeriodSchema.describe('Abrechnungszeitraum des Objekts')
 const centsOrNull = (what: string) => z.int().nullable().describe(`${what} in Cent`)
 const running = z.boolean().describe('true: Der Zeitraum ist noch nicht zu Ende, es können Kosten fehlen; die Summen sind vorläufig')
@@ -33,8 +33,8 @@ export const CostSchema = z.object({
   labor35aCents: z.int().nullable().describe('im Betrag enthaltene Arbeitskosten nach § 35a EStG in Cent, für die ganze Position; null ohne gültige Angabe'),
   labor35aKind: Labor35aKindSchema.nullable().describe('Art der Arbeitskosten: beschaeftigung sozialversicherungspflichtige Beschäftigung, dienstleistung haushaltsnahe Dienstleistung (auch ein Minijob), handwerk Handwerkerleistung; null ohne Angabe'),
   hasReceipt: z.boolean().describe('true: Ein Beleg ist abgelegt. Die Datei selbst gibt die Schnittstelle nicht heraus'),
-  description: only('names', z.string(), 'Beschreibung'),
-  issuer: only('names', z.string(), 'Rechnungssteller'),
+  description: z.string().optional().describe('Beschreibung'),
+  issuer: z.string().optional().describe('Rechnungssteller'),
 }).meta({ id: 'Cost' })
 const totals = {
   totalCostsCents: centsOrNull('Summe aller erfassten Kosten, auch der nicht umlagefähigen, brutto; null, wenn in diesem Zeitraum nichts erfasst ist,'),
@@ -82,7 +82,7 @@ export const getCostComparison = describeAction({
 // ---------- Getrennte Heizkostenabrechnung ----------
 export const HeatingSettlementSchema = z.object({
   heatingPlantId: id('der Heizanlage'),
-  heatingPlantName: only('names', z.string(), 'Bezeichnung der Heizanlage'),
+  heatingPlantName: z.string().optional().describe('Bezeichnung der Heizanlage'),
   heatingPeriod: PeriodSchema.describe('die abgerechnete Heizperiode'),
   closed: stand.closed, draft: stand.draft, draftReasons: stand.draftReasons,
   closedAt: z.string().nullable().describe('Zeitpunkt des Abschlusses'),

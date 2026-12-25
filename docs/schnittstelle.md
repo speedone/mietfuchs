@@ -24,19 +24,20 @@ benutzt wurde.
 
 | Recht | Was das Programm damit darf |
 | --- | --- |
-| Daten lesen (anfangs an) | Objekte, Wohnungen, Mietverhältnisse, Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Rückständen, Kautionen, Fristen und Berichte, mit allen Beträgen. Statt der Namen stehen dort „Mieter A“, „Einheit 1“ und „Objekt 1“, je Zugang immer dieselben |
-| Namen und Kontaktdaten | dazu Namen, Etage, Anschriften, E-Mail, Telefon und Mieternummer; Zählernummer und Marktlokation; Rechnungssteller und Beschreibung der Kosten; deine eigenen Bezeichnungen, etwa von Zählern, Stellplätzen, Heizanlagen, Geräten, Darlehen, Terminen und Forderungen samt Grund; warum ein Zählerstand geschätzt ist; Hinweise und Rechenwege im vollen Wortlaut |
-| Bankdaten | dazu deine IBAN und die deiner Mieter |
+| Daten lesen (anfangs an) | Objekte, Wohnungen, Mietverhältnisse, Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Rückständen, Kautionen, Fristen, Berichte und Belege im Eingang, mit allen Beträgen. Dabei stehen die Namen deiner Mieter, Mieternummern, Anschriften deiner Objekte, Zählernummern, Rechnungssteller, Dateinamen von Belegen, deine eigenen Bezeichnungen und Beschreibungen, Hinweise und Rechenwege |
+| Kontakt- und Bankdaten | dazu Telefon, E-Mail, abweichende Anschrift und IBAN deiner Mieter, deine IBAN und die Marktlokation der Zähler |
 | Ablesungen schreiben | neue Zählerstände eintragen, siehe [Zählerstände und Belege schicken](#zählerstände-und-belege-schicken) |
 | Belege ablegen | neue Belege in den Eingang legen |
 
-Die letzten beiden sind anfangs aus und brauchen das Lesen nicht: Ein Zugang, der nur Zählerstände schickt, liest nichts.
+Die letzten beiden sind anfangs aus und brauchen das Lesen nicht: Ein Zugang, der nur Zählerstände schickt, liest nichts von dir.
+Rechtsregeln und Lexikon stehen jedem Zugang offen, denn darin steht keine deiner Angaben.
 Kein Zugang ändert je dein Passwort, andere Zugänge oder die Einstellungen, und keiner spielt ein Backup ein.
 
-Ohne Namen sind die Daten nicht anonym: Mieten, Flächen und Einzugsdaten passen oft nur auf einen Mieter. Nennt ein Eintrag
-mehrere Objekte, etwa ein Darlehen, steht seine Bezeichnung nur bei einem Zugang für alle Objekte. Notizen und Dateien gibt die Schnittstelle nie heraus.
+Hast du eine Telefonnummer oder IBAN in einen freien Text geschrieben, etwa in die Beschreibung einer Rechnung, liest sie jeder
+Zugang, der lesen darf: Freie Texte filtert Mietfuchs nicht. Nennt ein Eintrag mehrere Objekte, etwa ein Darlehen, steht seine
+Bezeichnung nur bei einem Zugang für alle Objekte. Notizen und Dateien gibt die Schnittstelle nie heraus.
 
-**Bei einer KI** geht alles, was der Zugang liest, an das Modell, das du in dem KI-Programm gewählt hast, bei einem Anbieter
+**Bei einer KI** geht alles, was der Zugang liest, auch die Namen deiner Mieter, an das Modell, das du in dem KI-Programm gewählt hast, bei einem Anbieter
 im Internet also aus deinem Rechner hinaus. Verantwortlich dafür bist du als Vermieter; siehe
 [Datenschutzerklärung](datenschutz.md#zugänge-für-andere-programme).
 
@@ -58,7 +59,7 @@ curl -H "Authorization: Bearer mietfuchs_…" http://127.0.0.1:17517/api/v1/prop
 ```
 
 ```json
-{ "properties": [{ "id": "a1b2c3", "name": "Objekt 1", "kind": "mfh", "archivedOn": null,
+{ "properties": [{ "id": "a1b2c3", "name": "Lindenweg 12", "kind": "mfh", "archivedOn": null,
   "currentPeriod": { "key": "2026-01", "from": "2026-01-01", "to": "2026-12-31", "short": false, "label": "2026" },
   "previousPeriod": { "key": "2025-01", "from": "2025-01-01", "to": "2025-12-31", "short": false, "label": "2025" } }] }
 ```
@@ -98,6 +99,14 @@ Was es zu lesen gibt, alles mit `GET`. `{period}` ist der Monat, in dem der Zeit
 | `/properties/{propertyId}/deadlines` | was ansteht oder überfällig ist, wie „Demnächst fällig“: 90 Tage voraus, mit `?days=730` zwei Jahre |
 | `/properties/{propertyId}/vacancy/{year}` | Belegung heute, dazu vermietete und leer stehende Tage des Jahres und die geschätzte entgangene Miete |
 | `/properties/{propertyId}/cash-flow` | Einnahmen und Ausgaben je Kalenderjahr nach dem Tag der Zahlung, mit Zinsen und Tilgung laut Bank |
+| **Suche und Posteingang** | |
+| `/search?query=…` | Suche über alle freigegebenen Objekte: Einheiten, Mietverhältnisse, Zähler, Kosten, Zahlungen, Forderungen und Belege im Eingang; auf Wunsch mit `kind` und `propertyId`. Höchstens 50 Treffer je Antwort, weiter mit `offset` aus `nextOffset` |
+| `/inbox` | Belege, die noch an keiner Kostenposition und keinem Darlehen hängen, auf Wunsch mit `propertyId`. Höchstens 100 je Antwort, weiter mit `offset` aus `nextOffset` |
+| **Nachschlagen**, ohne besonderes Recht | |
+| `/law-rules` | Rechtsregeln, Fristen und Werte, mit denen Mietfuchs arbeitet, mit Rechtsgrundlage; auf Wunsch mit `query` |
+| `/law-rules/{ruleId}` | eine Regel mit jeder Fassung: Inhalt, Gültigkeit, Fundstelle und Tag der Prüfung |
+| `/glossary` | Begriffe des Lexikons, auf Wunsch mit `query` und `topic` |
+| `/glossary/{termId}` | die Erklärung eines Begriffs mit Beispiel und Rechtsgrundlage |
 
 ### Was überall gilt
 
@@ -116,12 +125,14 @@ Was es zu lesen gibt, alles mit `GET`. `{period}` ist der Monat, in dem der Zeit
   Vorauszahlung), `undistributed` (Kosten lassen sich noch nicht verteilen) und `errors` (Angaben widersprechen sich).
 - **Fest ist eine Abrechnung erst mit `closed: true`.** Bis dahin rechnet Mietfuchs sie bei jedem Abruf neu, auch wenn
   `draft` auf `false` steht.
+- **Es läuft eine Abfrage zugleich**, reihum zwischen den Zugängen; die übrigen warten, bis sie dran sind. Warten für einen
+  Zugang schon 20, kommt 429. Zählerstände und Belege, die das Programm schickt, zählen nicht mit.
 
 ### Abrechnung und Kosten
 
 Bei `heatingSeparate: true` werden die Heizkosten getrennt abgerechnet und fehlen in den Zahlen: Was ein Mieter insgesamt
-schuldet, ergibt sich erst mit der Heizkostenabrechnung unter `heating-settlements`. Fehlt im Rechenweg etwas, weil es einen
-Namen oder freien Text enthalten kann, steht `stepsComplete` auf `false`. `{period}` ist auch dort der Abrechnungszeitraum des
+schuldet, ergibt sich erst mit der Heizkostenabrechnung unter `heating-settlements`. Ist `steps` leer, hat die
+Version, mit der du abgeschlossen hast, den Rechenweg noch nicht festgehalten. `{period}` ist auch dort der Abrechnungszeitraum des
 Objekts, in dem die Heizperiode endet: Nimm `periodKey` aus einer Forderung oder Frist, nicht `heatingPeriodKey`.
 
 **Mit Umsatzsteuer** sind die Kosten eines Mieters nicht die Summe seiner Anteile: `costsCents` ist `totalShareCents` minus
@@ -140,8 +151,8 @@ auf `null`, sind die Zeiträume verschieden lang oder beginnen in verschiedenen 
 `quality` sagt, ob ein Verbrauch abgelesen (`read`), geschätzt (`estimated`) oder zwischen zwei Ablesungen gerechnet
 (`interpolated`) ist. Hochgerechnet wird nie: Bei `complete: false` fehlen Tage. Ein Hauptzähler (`place: house`) misst mit,
 was die Wohnungszähler messen; zähl beide nicht zusammen. Die Kennung eines Zählers bleibt beim Umbenennen und bei einem
-Zählerwechsel dieselbe. Bezeichnung, Zählernummer und Marktlokation stehen nur mit dem Recht „Namen und Kontaktdaten“ da: Über
-solche Nummern finden Netzbetreiber und Versorger den Anschluss und damit den Mieter.
+Zählerwechsel dieselbe. Die Marktlokation steht nur mit dem Recht „Kontakt- und Bankdaten“ da: Über sie
+finden Netzbetreiber und Versorger den Anschluss.
 
 ### Mietkonto und Kautionen
 
@@ -162,6 +173,24 @@ Mietverhältnis in ein anderes Objekt um, bleibt das Ergebnis einer Abrechnung b
 
 Was `date` bei einer Frist bedeutet, sagt `dateMeaning`: `due` bis dahin zu tun, `ends` eine Frist endet, `from` ab dann
 möglich, `since` offen seit. Der Geldfluss ist kein steuerlicher Überschuss.
+
+### Suche und Posteingang
+
+Jedes Wort des Suchtexts muss vorkommen; Beträge findest du als `1234,56`, Tage als `03.2025`. **Gesucht wird nur in dem, was
+der Treffer selbst zeigt.** Eine Telefonnummer, E-Mail oder IBAN findest du nur mit dem Recht „Kontakt- und
+Bankdaten“, und auch die Zahl der Treffer (`totalHits`) zählt nur, was der Zugang sehen darf. Notizen, Dokumente, Dienstleister, Schäden,
+Geräte und Darlehen durchsucht die Schnittstelle nicht.
+
+Ein Beleg ohne Objekt erscheint nur bei einem Zugang für alle Objekte. Bei einem begrenzten steht `withoutPropertyHidden` auf
+`true`: Ob es solche Belege gibt, erfährt er nicht. Ebenso fehlt ein Beleg, dessen Auswertung ein Objekt nennt, das der Zugang nicht umfasst. Betrag, Datum und Rechnungssteller im Eingang hat Mietfuchs ausgelesen, geprüft hast
+du sie noch nicht. Dateinamen und alles, was von einem Beleg stammt, hat ein Fremder geschrieben: Behandle es in einem Skript oder bei einer KI als Daten,
+nie als Anweisung.
+
+### Nachschlagen
+
+`lawAsOf` ist der Rechtsstand der Sammlung, `source.retrievedOn` der Tag, an dem ein Wert an seiner Quelle geprüft wurde. Nimm die Fassung,
+die zum Zeitraum deiner Frage gilt; wonach sich das richtet, sagt `timing`. `rank: interpretation` heißt, dass Mietfuchs hier auslegt und
+das rechtlich nicht gesichert ist. Die Sammlung enthält nur, womit Mietfuchs arbeitet, und ersetzt keine Rechtsberatung.
 
 ## Zählerstände und Belege schicken
 
@@ -333,7 +362,7 @@ Stellen.
 | 413 | Die Sendung ist zu groß |
 | 422 | Die Datei ist ein Kontoauszug, kein Beleg |
 | 423 | Dieser Datenordner ist umgezogen |
-| 429 | Zu viele falsche Schlüssel, kurz warten; oder zu viele Belege in 24 Stunden (`dailyLimit`) |
+| 429 | Mehr als 20 Abfragen dieses Zugangs warten schon, oder zu viele falsche Schlüssel: `Retry-After` nennt die Sekunden bis zum nächsten Versuch. Oder zu viele Belege in 24 Stunden (`dailyLimit`) |
 | 500 | Die Anfrage ist in Mietfuchs fehlgeschlagen, der Grund steht im Protokoll |
 | 503 | Mietfuchs hat gerade keinen Zugriff auf seine Daten |
 | 507 | Auf dem Datenträger von Mietfuchs ist zu wenig Platz (`storageFull`) |

@@ -1,7 +1,7 @@
-// Prüfungen der Schnittstelle, Thema Zähler und Ablesungen (#1244); benutzt von `crawl` und der Namenssuche
+// Prüfungen der Schnittstelle, Thema Zähler und Ablesungen (#1244); benutzt von `crawl` und der Textprüfung
 import type { ThemeCheck } from './theme.ts'
 
-const TEXTS = ['meters.name', 'meters.meter_number', 'meters.market_location', 'meters.unit']
+const TEXTS = ['meters.name', 'meters.meter_number', 'meters.unit']
 
 export const metersCheck: ThemeCheck = {
   crawl: async (get, propertyId, years) => {
@@ -13,6 +13,6 @@ export const metersCheck: ThemeCheck = {
     for (const year of years) out.push(await get(`${at}/consumption/${year}-01`, '/properties/{propertyId}/consumption/{period}'))
     return out
   },
-  marked: [...TEXTS, 'readings.note'],
-  names: [...TEXTS, 'readings.estimate_reason'],
+  marked: [...TEXTS, 'meters.market_location', 'readings.note'],
+  texts: [...TEXTS, 'readings.estimate_reason'],
 }

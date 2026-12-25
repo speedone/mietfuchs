@@ -13,7 +13,7 @@ import { statesOn } from '../../../shared/occupancy.ts'
 import type { NoticeSubject, PeriodKey, Property, UpcomingDeadline, UpcomingDeadlines } from '../../../shared/types.ts'
 import { NOTICE_KINDS } from '../calc.ts'
 import { vacancyReport } from '../vacancy.ts'
-import { action, ApiProblem, byText, naming, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock } from './action.ts'
+import { action, ApiProblem, byText, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock } from './action.ts'
 import { basisOf, noticeCode, standOf } from './handlers.ts'
 import { getCashFlow, getVacancy, listDeadlines, listNotices } from './reportsSpecs.ts'
 
@@ -109,16 +109,14 @@ const deadlines = action(listDeadlines, async ({ propertyId, days }, caller, sou
   const found = await source.reports.deadlines(property.id, Number(days ?? '90'))
   const own = tenanciesOf(stock, property.id)
   const units = unitsOf(stock, property.id)
-  const tenant = naming(caller, 'tenancy', own.map((t) => t.id))
-  const unit = naming(caller, 'unit', units.map((u) => u.id))
   const list = found.items.map((i) => {
     const tenancy = 'tenancyId' in i ? own.find((t) => t.id === i.tenancyId) : undefined
     const unitId = tenancy?.unitId ?? (i.kind === 'calibration' ? stock.meters.find((m) => m.id === i.meterId)?.unitId : found.unitOf.get(i.id)) ?? null
     const home = units.find((u) => u.id === unitId)
     return {
       id: i.id, kind: i.kind, title: titleOf(i), date: i.kind === 'dutiesMissingDate' ? null : i.kind === 'requestsOpen' ? i.oldest : i.date, dateMeaning: TITLES[i.kind][1],
-      tenancyId: tenancy?.id ?? null, tenantName: tenancy ? tenant(tenancy.id, tenancy.tenantName) : null,
-      unitId: home?.id ?? null, unitName: home ? unit(home.id, home.name) : null, ...detailsOf(i, caller.properties === 'all', stock, property),
+      tenancyId: tenancy?.id ?? null, tenantName: tenancy?.tenantName ?? null,
+      unitId: home?.id ?? null, unitName: home?.name ?? null, ...detailsOf(i, caller.properties === 'all', stock, property),
       ...(i.kind === 'rentStep' && tenancy ? { newRentBasis: basisOf(stock, property, tenancy)?.at(i.date.slice(0, 7)) ?? null } : {}),
     }
   })
@@ -168,11 +166,10 @@ const vacancy = action(getVacancy, async (input, caller, source) => {
   // Leere Tage, für die es keine Miete zum Schätzen gibt, sind kein entgangenes Nichts
   const lost = (cents: number, unknownDays: number): number | null => (cents === 0 && unknownDays > 0 ? null : cents)
   const states = statesOn(units, own, today)
-  const nameOf = naming(caller, 'unit', units.map((u) => u.id))
   return {
     year, asOf: today, running: year === Number(today.slice(0, 4)), counted: report.window, lostRentCents: lost(report.totals.lostRentCents, report.units.reduce((a, u) => a + u.withoutBasisDays, 0)),
     units: report.units.map((u) => ({
-      unitId: u.unitId, unitName: nameOf(u.unitId, u.name), parentUnitId: u.parentId, stateToday: states.get(u.unitId) ?? 'free',
+      unitId: u.unitId, unitName: u.name, parentUnitId: u.parentId, stateToday: states.get(u.unitId) ?? 'free',
       nextTenancyStart: own.find((t) => t.unitId === u.unitId && t.start > today)?.start ?? null,
       rentedDays: u.rentedDays, selfUsedDays: u.selfDays, vacantDays: u.vacantDays, vacantSpans: u.spans,
       lostRentCents: lost(u.lostRentCents, u.withoutBasisDays), estimateInclusive: u.bases.some((b) => b.inclusive), daysWithoutEstimate: u.withoutBasisDays, daysCountedWithFlat: u.coveredByFlatDays,

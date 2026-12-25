@@ -19,7 +19,7 @@ import { backupTempPrefix, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullM
 import type { DepositStatementInfo, AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
-import { bookedFiles, followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
+import { assessmentHeads, bookedFiles, followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
@@ -205,7 +205,7 @@ import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, Wor
 import { deleteUnitFeature, listUnitFeatures, renameUnitFeature, UnitFeatureError } from './db/unitFeatures.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
 import { carryItemFinancing, listItemFinancing, removeItemFinancing, saveItemFinancing } from './db/itemFinancing.ts'
-import { allLoans, attachLoanFile, detachLoanFile, filesAtLoans, insertLoan, insertLoanRepayment, listLoans, LoanError, loanLinksByFile, NO_LOAN, propertiesOfLoan, RECEIPT_AT_LOAN, removeLoan, removeLoanRepayment, removeLoanYear, saveLoanYear, updateLoan, updateLoanRepayment } from './db/loans.ts'
+import { allLoans, attachLoanFile, detachLoanFile, filesAtLoans, insertLoan, insertLoanRepayment, listLoans, LoanError, loanFileProperties, loanLinksByFile, NO_LOAN, propertiesOfLoan, RECEIPT_AT_LOAN, removeLoan, removeLoanRepayment, removeLoanYear, saveLoanYear, updateLoan, updateLoanRepayment } from './db/loans.ts'
 import { loanFileTitle } from '../../shared/archiveTree.ts'
 import { loanPropertiesOfYear } from '../../shared/loanShares.ts'
 import { isFullDay } from '../../shared/equipment.ts'
@@ -3700,6 +3700,26 @@ const API_SOURCE: Source = {
   ledger: { accounts: ledgerAccounts, deposits: (property) => readData((db) => listDepositEntries(db, property)) },
   // Fristen, Hinweise und Berichte
   reports: { deadlines: deadlinesForApi, cashFlow: async (propertyId) => (await propertyReturnAnswer(propertyId)).cash },
+  // Suche und Posteingang: dieselbe Auswahl wie der Eingang (`isUnassigned` in client/src/receipts.ts)
+  find: {
+    claims: (propertyId) => readData(async (db) => {
+      const stock = await readStock(db)
+      return onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId)).claims
+    }),
+    inbox: () => readData(async (db) => {
+      const [rows, links, heads, loanFiles, stock] = [await uploadRows(db), await uploadLinks(db), await assessmentHeads(db), await loanFileProperties(db), await readStock(db)]
+      const all = [...listedUploads(UPLOAD_DIR)]
+      const open = filesInScope({ kind: 'unlinked' }, { files: all, rows, links, costItems: stock.costItems, loanFiles })
+      return describeFolder(UPLOAD_DIR, rows, all.filter((f) => open.has(f))).filter((u) => u.kind !== 'meterPhoto').map((u) => {
+        const read = links.get(u.file)?.assessment ?? null
+        const head = heads.get(u.file)
+        return {
+          sha256: u.sha256, propertyId: u.propertyId, readPropertyId: read?.propertyId ?? null, year: u.year, receivedAt: u.uploadedAt, fileName: u.originalName || u.file,
+          status: read === null ? 'notEvaluated' : read.open ? 'toReview' : 'dismissed', invoiceDate: u.invoiceDate ?? head?.invoiceDate ?? null, readTotalCents: head?.totalGrossCents ?? null, issuer: head?.vendor ?? null,
+        }
+      })
+    }),
+  },
 }
 app.use('/api/v1', apiRouter({ source: API_SOURCE, callerOf: ACCESS_KEYS.callerOf, version: APP_VERSION }))
 app.use('/api/v1', apiErrors())

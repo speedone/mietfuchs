@@ -257,8 +257,9 @@ Vertrauenszone (andere Dienste auf anderem Port bekommen das Cookie).
 - **Verwalten** darf, wer angemeldet ist; ohne Anmeldung nur der Rechner selbst (`mayManageKeys`). Im Programmfenster wird nur am
   Rechner angelegt, wie bei den Zustimmungen (`AT_THIS_COMPUTER`): Es ist eine Freigabe. Widerrufen geht von jedem angemeldeten
   Gerät, denn das macht nur enger.
-- **„Mieter A“ je Schlüssel** in der Reihenfolge, in der er sie zuerst sieht, gespeichert und nie neu vergeben. Eine gemeinsame
-  Zählung verriete einem auf ein Objekt begrenzten Zugang über Lücken, wie viele Mietverhältnisse es sonst gibt.
+- **Namen sind kein eigenes Recht**: Ein Zugang, der lesen darf, sieht sie. Ohne Namen ließ sich keine Frage nach einer Wohnung
+  oder einem Mieter stellen, und anonym waren Miete, Fläche und Einzugsdatum trotzdem nicht. Abgetrennt sind nur Kontakt- und
+  Bankdaten in ihren eigenen Feldern; freie Texte werden nicht durchsucht, und keine Beschreibung behauptet das.
 - **Schreiben (#1247)**: Das Gedächtnis der Sendungen (`api_sendings`) liegt in der Datenbank und nicht in `schnittstelle.json`, weil
   es in derselben Transaktion wie der Eintrag entstehen muss; ein Absturz dazwischen buchte sonst doppelt. Es steht nicht im
   Journal: „Rückgängig“ nimmt nur den Eintrag weg, und die Wiederholung bekommt `removed`. Ein eingespieltes Backup ersetzt beides

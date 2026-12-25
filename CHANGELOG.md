@@ -49,8 +49,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Zugänge für andere Programme (Vorschau): Unter „Einstellungen → Zugang & Geräte“ legen Sie einen Schlüssel an, mit dem ein
   anderes Programm, ein eigenes Skript oder eine KI Ihre Daten liest: Objekte, Wohnungen und Mietverhältnisse, Abrechnungen samt
   Rechenweg und getrennter Heizkostenabrechnung, Kosten, Zähler und Verbrauch, Mietkonten und offene Posten, Ratenvereinbarungen,
-  Kautionen, Fristen, Leerstand und Geldfluss. Namen und Kontaktdaten sowie Bankdaten geben Sie einzeln frei, sonst steht dort „Mieter A“; auf Wunsch
-  gilt ein Zugang nur für ausgewählte Objekte und bis zu einem Tag. Sie sehen, wann er zuletzt benutzt wurde, und können ihn
+  Kautionen, Fristen, Leerstand und Geldfluss. Namen der Mieter stehen dabei; Telefon, E-Mail, abweichende Anschrift, IBAN und Marktlokation nur, wenn Sie
+  „Kontakt- und Bankdaten“ ankreuzen. Auf Wunsch gilt ein Zugang nur für ausgewählte Objekte und bis zu einem Tag. Sie sehen, wann er zuletzt benutzt wurde, und können ihn
   jederzeit widerrufen; das Zurücksetzen des Passworts löscht alle. Als Vorschau kann sich die Schnittstelle noch ändern. Beschrieben ist sie in
   [docs/schnittstelle.md](docs/schnittstelle.md) ([#1244](https://github.com/speedone/mietfuchs/issues/1244)).
 - Zählerstände aus der Hausautomation und Belege vom Scanner kommen von selbst an: Ein Zugang für andere Programme bekommt dafür
@@ -61,8 +61,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1247](https://github.com/speedone/mietfuchs/issues/1247)).
 - KI-Programm verbinden (Vorschau): Mit dem Installationspaket `mietfuchs-ki.mcpb` befragen Sie ein KI-Programm auf Ihrem
   Rechner, das MCP unterstützt, zu Abrechnungen, Kosten, Rückständen, Zählern und Fristen, etwa „Welche Hinweise gibt es zur
-  Abrechnung 2025?“. Es liest nur, was Sie für seinen Zugang freigegeben haben, und ändert nichts. Was es liest, geht an das
+  Abrechnung 2025?“. Es liest nur, was Sie für seinen Zugang freigegeben haben, und ändert nichts. Was es liest, auch die Namen Ihrer Mieter, geht an das
   Modell, das Sie dort gewählt haben. Einrichten und Grenzen: [docs/ki-programm.md](docs/ki-programm.md) ([#1245](https://github.com/speedone/mietfuchs/issues/1245)).
+- Ein verbundenes KI-Programm schlägt in Mietfuchs nach, statt aus dem Gedächtnis zu antworten: Rechtsregeln mit Fundstelle,
+  Gültigkeit und Rechtsstand und das ganze Lexikon. Dazu sucht es in den freigegebenen Daten und sieht, welche Belege im
+  „Eingang“ noch keiner Position zugeordnet sind. Was ein Zugang nicht lesen darf, findet auch die Suche nicht, nicht einmal
+  als Zahl der Treffer ([#1304](https://github.com/speedone/mietfuchs/issues/1304)).
 - Stellplatzübersicht im Bericht „Belegung“: Mit dem Filter „Stellplatz oder Garage“ stehen jetzt auch die Stellplätze da, die
   als Posten am Mietverhältnis einer Wohnung eingetragen sind, mit Mieter, Beginn und Miete oder „in der Miete enthalten“. Sie
   zählen nicht als Einheit und nie als frei. Heißt eine Einheit genauso wie ein solcher Stellplatz, weist der Bericht darauf hin,

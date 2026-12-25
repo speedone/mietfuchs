@@ -189,8 +189,8 @@ test('Umzug in ein anderes Objekt: Die Nachzahlung bleibt beim Objekt der Abrech
   const { claims } = await s.api<SettlementClaims>(`/api/settlement-claims?property=${b.fourth.id}`)
   const [claim] = claims
   assert.ok(claim && claim.tenancyId === b.moved && claim.openCents > 0)
-  const { key: old } = await createKey(s, { name: 'Nur das alte', permissions: ['read', 'names'], properties: [b.fourth.id] })
-  const { key: target } = await createKey(s, { name: 'Nur das neue', permissions: ['read', 'names'], properties: [b.third.id] })
+  const { key: old } = await createKey(s, { name: 'Nur das alte', properties: [b.fourth.id] })
+  const { key: target } = await createKey(s, { name: 'Nur das neue', properties: [b.third.id] })
   const before = (await call(s, old, `/properties/${b.fourth.id}/open-items`))
   const [a, ...more] = before.body.accounts
   assert.equal(more.length, 0)
@@ -226,11 +226,8 @@ test('Umzug mit Ratenvereinbarung über die Nachzahlung: Stand und Fälligkeit b
   assert.deepEqual((await read(x, `/properties/${to}/installment-plans`)).plans, [], 'dort gibt es die Abrechnung nicht')
 }))
 
-test('Mit dem Recht auf Namen stehen Name und Bezeichnung dabei, Notizen nie', async () => {
-  const { key: named } = await createKey(s, { name: 'Mit Namen', permissions: ['read', 'names'] })
-  const plain = (await call(s, key, `/properties/${b.first.id}/open-items`)).text
-  assert.doesNotMatch(plain, /Ausgezogen|Schlüssel|label/)
-  const text = (await call(s, named, `/properties/${b.first.id}/open-items`)).text + (await call(s, named, `/properties/${b.first.id}/deposits`)).text
+test('Name und Bezeichnung stehen dabei, Notizen nie', async () => {
+  const text = (await call(s, key, `/properties/${b.first.id}/open-items`)).text + (await call(s, key, `/properties/${b.first.id}/deposits`)).text
   assert.match(text, /Anton Ausgezogen/)
   assert.match(text, /Tür der Familie Ausgezogen/)
   assert.doesNotMatch(text, /Notiz zur Kaution|Überweisung/)
@@ -240,7 +237,7 @@ test('Fehlt ein Einzug, nennt die Antwort weder Mieter noch Wohnung', async () =
   const own = await startServerIn(newDir(), { NKA_TEST_TODAY: LEDGER_TODAY })
   try {
     const c = await ledgerStock(own)
-    const { key: k } = await createKey(own, { permissions: ['read', 'names'] })
+    const { key: k } = await createKey(own)
     await inDatabase(own, (db) => db.update(tenancies).set({ start: '' }).where(eq(tenancies.id, c.late)))
     const res = await call(own, k, `/properties/${c.first.id}/open-items`)
     assert.equal(res.status, 409, res.text)

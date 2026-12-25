@@ -16,7 +16,7 @@ import { ledgerArrears } from '../../../shared/rentArrears.ts'
 import { keepsRentOf, rentMissingIn, rentRecorded } from '../../../shared/rentRecorded.ts'
 import type { DepositEntry, InstallmentPlanView, InstallmentRateView, Property, RentLedger, RentStatementPayment, RentStatementView, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, TenantClaimView } from '../../../shared/types.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
-import { action, ApiProblem, byText, naming, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock, type Caller, type Source } from './action.ts'
+import { action, ApiProblem, byText, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock, type Source } from './action.ts'
 import { getRentAccount, listDeposits, listInstallmentPlans, listOpenItems } from './ledgerSpecs.ts'
 
 // Alles mit demselben Stichtag; `ledger` ist das Mietkonto des laufenden Jahres, nur es zählt jede Zahlung bis heute
@@ -40,19 +40,17 @@ const LATE_YEAR = 'Das Mietkonto gibt es höchstens für das nächste Kalenderja
 const sum = <T>(list: readonly T[], of: (x: T) => number): number => list.reduce((a, x) => a + of(x), 0)
 const earliest = (days: readonly (string | null)[]): string | null => days.reduce<string | null>((a, d) => (d !== null && (a === null || d < a) ? d : a), null)
 
-function tenantsOf(stock: ApiStock, property: Property, caller: Caller, claimed: readonly string[] = []) {
+function tenantsOf(stock: ApiStock, property: Property, claimed: readonly string[] = []) {
   const tenancies = tenanciesOf(stock, property.id)
   const away = new Set(claimed)
   for (const t of tenancies) away.delete(t.id)
   const moved = stock.tenancies.filter((t) => away.has(t.id)).sort((a, b) => byText(a.id, b.id))
   const units = unitsOf(stock, property.id)
-  const tenantName = naming(caller, 'tenancy', [...tenancies, ...moved].map((t) => t.id))
-  const unitName = naming(caller, 'unit', units.map((u) => u.id))
   const unitOf = new Map(units.map((u) => [u.id, u]))
-  const headOf = (t: Tenancy) => ({ tenancyId: t.id, tenantName: tenantName(t.id, t.tenantName), unitId: t.unitId, unitName: unitName(t.unitId, unitOf.get(t.unitId)?.name ?? '') })
+  const headOf = (t: Tenancy) => ({ tenancyId: t.id, tenantName: t.tenantName, unitId: t.unitId, unitName: unitOf.get(t.unitId)?.name ?? '' })
   return {
     tenancies, moved, unitOf, byId: new Map(tenancies.map((t) => [t.id, t])), headOf,
-    claimHeadOf: (t: Tenancy) => (unitOf.has(t.unitId) ? { ...headOf(t), movedAway: false } : { tenancyId: t.id, tenantName: tenantName(t.id, t.tenantName), unitId: null, unitName: null, movedAway: true }),
+    claimHeadOf: (t: Tenancy) => (unitOf.has(t.unitId) ? { ...headOf(t), movedAway: false } : { tenancyId: t.id, tenantName: t.tenantName, unitId: null, unitName: null, movedAway: true }),
   }
 }
 
@@ -141,7 +139,7 @@ const openItems = action(listOpenItems, async ({ propertyId }, caller, source) =
   const stock = await source.stock()
   const property = propertyFor(stock, caller, propertyId)
   const a = await source.ledger.accounts(property.id, Number(source.today().slice(0, 4)))
-  const { tenancies, moved, byId, claimHeadOf } = tenantsOf(stock, property, caller, a.settlements.claims.map((c) => c.tenancyId))
+  const { tenancies, moved, byId, claimHeadOf } = tenantsOf(stock, property, a.settlements.claims.map((c) => c.tenancyId))
   const frame = frameOf(stock, property, a)
   const recording = recordingOf(stock, property, byId, a.ledger)
   const late = new Set(ledgerArrears(a.ledger).map((x) => x.tenancyId))
@@ -181,7 +179,7 @@ const monthPart = (p: RentStatementPayment) => ({
 const rentAccount = action(getRentAccount, async (input, caller, source) => {
   const stock = await source.stock()
   const property = propertyFor(stock, caller, input.propertyId)
-  const { byId, headOf } = tenantsOf(stock, property, caller)
+  const { byId, headOf } = tenantsOf(stock, property)
   const t = byId.get(input.tenancyId)
   if (!t) throw new ApiProblem(404, NO_TENANCY)
   const year = Number(input.year)
@@ -227,7 +225,7 @@ const installmentPlans = action(listInstallmentPlans, async ({ propertyId }, cal
   const stock = await source.stock()
   const property = propertyFor(stock, caller, propertyId)
   const a = await source.ledger.accounts(property.id, Number(source.today().slice(0, 4)))
-  const { tenancies, moved, claimHeadOf } = tenantsOf(stock, property, caller, [...a.settlements.claims, ...a.plans].map((x) => x.tenancyId))
+  const { tenancies, moved, claimHeadOf } = tenantsOf(stock, property, [...a.settlements.claims, ...a.plans].map((x) => x.tenancyId))
   const byId = new Map([...tenancies, ...moved].map((t) => [t.id, t]))
   return {
     asOf: a.asOf,
@@ -247,7 +245,7 @@ const deposits = action(listDeposits, async ({ propertyId }, caller, source) => 
   const property = propertyFor(stock, caller, propertyId)
   const all = await source.ledger.deposits(property.id)
   const today = source.today()
-  const { tenancies, unitOf, headOf } = tenantsOf(stock, property, caller)
+  const { tenancies, unitOf, headOf } = tenantsOf(stock, property)
   return {
     asOf: today,
     deposits: tenancies.flatMap((t) => {

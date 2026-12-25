@@ -37,18 +37,19 @@ async function twoHouses(s: Server) {
   return { a, b, eg, og, t, out, meter, alarm }
 }
 
-test('Schnittstelle, Fristen: dieselben Einträge wie „Demnächst fällig“, ohne Namen und mit der Einheit', async () => {
+test('Schnittstelle, Fristen: dieselben Einträge wie „Demnächst fällig“, mit Mieter und Einheit', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const h = await twoHouses(s)
     const { key } = await createKey(s)
     const internal = await s.api<UpcomingDeadlines>(`/api/upcoming?property=${h.a}`)
     const { body, text } = await call(s, key, `/properties/${h.a}/deadlines`)
-    assert.ok(!text.includes('Geheim'), text)
+    assert.ok(!text.includes('Geheim-Notiz'), text)
     assert.deepEqual([body.asOf, body.until], [internal.today, internal.until])
     assert.deepEqual(body.deadlines.map((d: any) => d.id).sort(), internal.items.map((i) => i.id).sort())
     const of = (kind: string) => body.deadlines.find((d: any) => d.kind === kind) ?? assert.fail(`${kind} fehlt: ${text}`)
     assert.deepEqual([of('settlement').date, of('settlement').dateMeaning, of('settlement').stage, of('settlement').periodKey], ['2026-12-31', 'due', 'notClosed', '2025-01'])
     assert.deepEqual([of('deposit').heldCents, of('deposit').tenancyId, of('deposit').unitId, of('deposit').date, of('deposit').dateMeaning], [120000, h.out.id, h.og.id, '2026-06-30', 'since'])
+    assert.deepEqual([of('deposit').tenantName, of('deposit').unitName], ['Geheim-Kurz', 'Geheim-OG'])
     assert.deepEqual([of('calibration').meterId, of('calibration').unitId], [h.meter.id, h.eg.id])
     assert.deepEqual([of('loanFixedRate').date, of('loanFixedRate').unitId], ['2027-06-30', null])
     const duty = internal.items.find((i) => i.kind === 'duty') ?? assert.fail('Prüfung fehlt')
@@ -65,12 +66,11 @@ test('Schnittstelle, Fristen: dieselben Einträge wie „Demnächst fällig“, 
   })
 })
 
-test('Schnittstelle, Fristen: Bezeichnungen nur mit Namensrecht, über mehrere Objekte nur für einen Zugang zu allen', async () => {
+test('Schnittstelle, Fristen: Bezeichnungen über mehrere Objekte nur für einen Zugang zu allen', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const h = await twoHouses(s)
-    const permissions = ['read', 'names'] as const
-    const { key: all } = await createKey(s, { name: 'alle', permissions: [...permissions] })
-    const { key: one } = await createKey(s, { permissions: [...permissions], properties: [h.a] })
+    const { key: all } = await createKey(s, { name: 'alle' })
+    const { key: one } = await createKey(s, { properties: [h.a] })
     const subjects = async (key: string) => (await call(s, key, `/properties/${h.a}/deadlines`)).body.deadlines.flatMap((d: any) => (d.subject === undefined ? [] : [d.subject])).sort()
     const own = [h.alarm.label, 'Geheim-Termin', 'Geheim-Zähler']
     assert.deepEqual([...new Set(await subjects(all))], [...own, 'Geheim-Alle', 'Geheim-Kredit'].sort())
@@ -107,7 +107,6 @@ test('Schnittstelle, Berichte und Hinweise: gleich den internen Routen, Bestand 
   const s = await startFixture('0.28.0+heizung', { NKA_TEST_TODAY: TODAY })
   try {
     const { key } = await createKey(s)
-    const { key: named } = await createKey(s, { name: 'mit Namen', permissions: ['read', 'names'] })
     let years = 0
     let notices = 0
     for (const p of (await call(s, key, '/properties')).body.properties) {
@@ -127,8 +126,7 @@ test('Schnittstelle, Berichte und Hinweise: gleich den internen Routen, Bestand 
         const path = `/properties/${p.id}/settlements/${year}-01/notices`
         const list = (await call(s, key, path)).body.notices
         assert.deepEqual(list.map((n: any) => [n.code, n.level, n.subjectId]), (internal.notices ?? []).map((n) => [n.code, n.level, n.subject?.id || null]))
-        assert.ok(list.every((n: any) => n.finding === undefined && n.todo === undefined && n.reason === undefined))
-        assert.ok((await call(s, named, path)).body.notices.every((n: any) => n.finding.length > 0))
+        assert.ok(list.every((n: any) => n.finding.length > 0))
         notices += list.length
       }
     }
@@ -150,8 +148,7 @@ test('Schnittstelle, Fristen und Berichte: Fehlt ein Einzugstag, nennt der Satz 
     const { key } = await createKey(s)
     for (const path of ['deadlines', 'settlements/2025/notices', 'cash-flow', 'vacancy/2026', 'tenancies', 'settlements/2025', 'consumption/2025', `settlements/2025/statements/${h.out.id}`, 'open-items', 'installment-plans', 'deposits', 'costs/2025', 'heating-settlements/2025']) {
       const res = await call(s, key, `/properties/${h.a}/${path}`)
-      assert.ok(!res.text.includes('Geheim'), res.text)
-      if (res.status !== 200) assert.deepEqual([res.status, /fehlt der Einzug/.test(res.body.error)], [409, true], `${path}: ${res.text}`)
+      if (res.status !== 200) assert.deepEqual([res.status, /fehlt der Einzug/.test(res.body.error), res.text.includes('Geheim')], [409, true, false], `${path}: ${res.text}`)
     }
     assert.equal((await call(s, key, `/properties/${h.a}/deadlines`)).status, 409)
   })
@@ -183,7 +180,7 @@ test('Schnittstelle, Fristen: Die Rechnung zur Heizperiode nennt den Zeitraum, u
     reports: { deadlines: async () => ({ today: TODAY, until: TODAY, items, unitOf: new Map() }) },
   } as unknown as Source
   const run = REPORT_ACTIONS.find((a) => a.spec.name === 'list_deadlines')?.run ?? assert.fail('Aktion fehlt')
-  const { deadlines } = await run({ propertyId: 'o' }, { properties: 'all', granted: new Set(['read']), labels: () => new Map() } as unknown as Caller, source) as { deadlines: any[] }
+  const { deadlines } = await run({ propertyId: 'o' }, { properties: 'all', granted: new Set(['read']) } as unknown as Caller, source) as { deadlines: any[] }
   assert.deepEqual(deadlines.map((d) => [d.id, d.periodKey, d.heatingPeriodKey, d.heatingPlantId]), [['a', '2025-07', '2025-05', 'p1'], ['b', '2025-07', null, null], ['c', null, '2025-05', 'fort']])
 })
 
@@ -262,6 +259,6 @@ test('Schnittstelle: Verweise auf ein anderes Objekt und unbekannte Werte eines 
   }
   const source = { today: () => TODAY, stock: async () => ({ properties: [{ id: 'o', name: 'Haus' }], units: [{ id: 'u', propertyId: 'o', name: 'EG' }], tenancies: [], meters: [], costItems: [], heatingPlants: [], settings: {} }), settlement: async () => answer } as unknown as Source
   const run = REPORT_ACTIONS.find((a) => a.spec.name === 'list_notices')?.run ?? assert.fail('Aktion fehlt')
-  const got = await run({ propertyId: 'o', period: '2025-01' }, { properties: 'all', granted: new Set(['read']), labels: () => new Map() } as unknown as Caller, source) as { notices: any[] }
+  const got = await run({ propertyId: 'o', period: '2025-01' }, { properties: 'all', granted: new Set(['read']) } as unknown as Caller, source) as { notices: any[] }
   assert.deepEqual(got.notices.map((n) => [n.code, n.subjectId]), [['unknown', null], ['meter.calibration-overdue', 'u']])
 })

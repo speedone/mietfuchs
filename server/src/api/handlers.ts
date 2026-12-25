@@ -3,8 +3,7 @@
 //
 // - **Das Objekt prüft `propertyFor`**: Außerhalb des Zugangs gibt es dieselbe Antwort wie bei einem Objekt, das es nicht
 //   gibt. Alles Weitere wird über das Objekt gesucht, nie über eine Kennung allein.
-// - **Felder mit eigenem Recht füllt jede Aktion immer**; `restrict` (define.ts) nimmt sie danach weg. Nur was in jeder
-//   Antwort steht und trotzdem Namen tragen kann, geht über `Caller` (Bezeichnungen) und safeText.ts (Sätze).
+// - **Felder mit eigenem Recht füllt jede Aktion immer**; `restrict` (define.ts) nimmt sie danach weg.
 import type * as z from 'zod'
 import { effectiveLandlord } from '../../../shared/landlord.ts'
 import { addMonths } from '../../../shared/monthlyInfo.ts'
@@ -18,8 +17,7 @@ import { conversionContext } from '../../../shared/vatConvert.ts'
 import { NOTICE_KINDS } from '../calc.ts'
 import { frozenExportable } from '../settlementExport.ts'
 import { isRunning, openCaveat } from '../tenantOverview.ts'
-import { action, allowed, ApiProblem, byText, months, naming, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock, type Caller, type Naming, type Source } from './action.ts'
-import { safeBasis, safeCategory, safeKeyLabel, safeSteps } from './safeText.ts'
+import { action, allowed, ApiProblem, byText, months, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock, type Caller, type Source } from './action.ts'
 import { DraftReasonSchema, getSettlement, getStatement, listProperties, listTenancies, listUnits } from './specs.ts'
 
 const NO_STATEMENT = 'Für dieses Mietverhältnis gibt es in diesem Zeitraum keine Abrechnung.'
@@ -28,14 +26,13 @@ export const OLD_STAND = 'Diese abgeschlossene Abrechnung stammt aus einer ander
 const properties = action(listProperties, async (_input, caller, source) => {
   const stock = await source.stock()
   const list = stock.properties.filter((p) => allowed(caller, p))
-  const nameOf = naming(caller, 'property', list.map((p) => p.id))
   return {
     properties: list.map((p) => {
       const rules = rulesOf(p)
       const current = periodContaining(rules, source.today())
       const landlord = effectiveLandlord(p, stock.settings)
       return {
-        id: p.id, name: nameOf(p.id, p.name), kind: p.kind, archivedOn: p.archivedOn ?? null,
+        id: p.id, name: p.name, kind: p.kind, archivedOn: p.archivedOn ?? null,
         currentPeriod: settlementPeriod(current), previousPeriod: settlementPeriod(previousPeriod(rules, current)),
         address: p.address, landlordName: landlord.landlordName, iban: landlord.iban,
       }
@@ -46,11 +43,10 @@ const properties = action(listProperties, async (_input, caller, source) => {
 const units = action(listUnits, async ({ propertyId }, caller, source) => {
   const stock = await source.stock()
   const list = unitsOf(stock, propertyFor(stock, caller, propertyId).id)
-  const nameOf = naming(caller, 'unit', list.map((u) => u.id))
   const today = source.today()
   return {
     units: list.map((u) => ({
-      id: u.id, propertyId: u.propertyId, parentUnitId: u.parentUnitId ?? null, name: nameOf(u.id, u.name),
+      id: u.id, propertyId: u.propertyId, parentUnitId: u.parentUnitId ?? null, name: u.name,
       kind: kindAt(u, today, list.find((x) => x.id === u.parentUnitId)), usage: usageAt(u, today), areaM2: u.areaM2, rooms: u.rooms ?? null,
       floor: u.floor, address: u.address,
     })),
@@ -84,10 +80,9 @@ const tenancies = action(listTenancies, async ({ propertyId }, caller, source) =
   const stock = await source.stock()
   const property = propertyFor(stock, caller, propertyId)
   const list = tenanciesOf(stock, property.id)
-  const nameOf = naming(caller, 'tenancy', list.map((t) => t.id))
   return {
     tenancies: list.map((t) => [t, basisOf(stock, property, t)] as const).map(([t, basis]) => ({
-      id: t.id, unitId: t.unitId, tenantName: nameOf(t.id, t.tenantName), start: t.start, end: t.end, persons: t.persons,
+      id: t.id, unitId: t.unitId, tenantName: t.tenantName, start: t.start, end: t.end, persons: t.persons,
       costModel: t.costModel ?? 'settlement', heatingModel: t.heatingModel ?? null,
       baseRents: amounts(t.baseRents, basis), prepayments: amounts(t.prepayments, basis), flatRates: amounts(t.flatRates, basis), heatingPrepayments: amounts(t.heatingPrepayments, basis),
       parkingRents: amounts(t.parking === 'separate' ? t.parkingRents : [], basis), parkingLabel: t.parkingLabel,
@@ -106,8 +101,7 @@ export type Stand = {
   head: { period: ReturnType<typeof settlementPeriod>, closed: boolean, draft: boolean, draftReasons: DraftReason[], heatingSeparate: boolean }
   closedAt: string | null
   deadline: string
-  tenant: Naming
-  unitOf: (st: Statement) => { unitId: string | null, unitName: string | null }
+  unitIdOf: (st: Statement) => string | null
 }
 // `costsRecorded`: ob Kosten erfasst sind, wenn die Summe es nicht sagt; sonst zählt, dass sie nicht 0 ist
 export type StandContext = { stock: ApiStock, propertyId: string, period: BillingPeriod, today: string, costsRecorded?: boolean }
@@ -128,10 +122,10 @@ export async function standOf(input: { propertyId: string, period: string }, cal
   const property = propertyFor(stock, caller, input.propertyId)
   const resolved = resolvePeriodParam(rulesOf(property), input.period)
   if ('error' in resolved) throw new ApiProblem(resolved.status, resolved.error)
-  return standFrom(await source.settlement(property.id, resolved.period), { stock, propertyId: property.id, period: resolved.period, today: source.today() }, caller)
+  return standFrom(await source.settlement(property.id, resolved.period), { stock, propertyId: property.id, period: resolved.period, today: source.today() })
 }
 // Aus der Antwort einer Abrechnungsroute; die getrennte Heizkostenabrechnung hat dieselbe Form
-export function standFrom(answer: Record<string, unknown>, context: StandContext, caller: Caller): Stand {
+export function standFrom(answer: Record<string, unknown>, context: StandContext): Stand {
   const { stock, propertyId, period } = context
   // Ein festgeschriebener Stand ist, was eine frühere Version schrieb: Er wird wie beim Export geprüft, nicht behauptet
   const settlement = frozenExportable(answer)
@@ -141,34 +135,22 @@ export function standFrom(answer: Record<string, unknown>, context: StandContext
   const notices = list<Notice>('notices')
   const own = tenanciesOf(stock, propertyId)
   const extra = { undistributed: list<NonNullable<Settlement['undistributed']>[number]>('undistributed'), notSettled: list<NonNullable<Settlement['notSettled']>[number]>('notSettled'), separateHeating: list<NonNullable<Settlement['separateHeating']>[number]>('separateHeating') }
-  // Ein festgeschriebener Stand kennt auch Mietverhältnisse und Einheiten, die es nicht mehr gibt
-  const tenant = naming(caller, 'tenancy', [...own.map((t) => t.id), ...settlement.statements.map((s) => s.tenancyId), ...extra.notSettled.map((n) => n.tenancyId)])
-  const unitIdOf = (st: Statement): string | null => (st as Partial<Statement>).unitId ?? own.find((t) => t.id === st.tenancyId)?.unitId ?? null
-  const unit = naming(caller, 'unit', [...unitsOf(stock, propertyId).map((u) => u.id), ...settlement.statements.map(unitIdOf).filter((id) => id !== null)])
   const draftReasons = closed === null ? draftReasonsOf({ ...settlement, ...extra }, notices, context) : []
   return {
     settlement: { ...settlement, ...extra }, notices,
     head: { period: settlementPeriod(period), closed: closed !== null, draft: draftReasons.length > 0, draftReasons, heatingSeparate: extra.separateHeating.length > 0 },
-    closedAt: closed?.closedAt ?? null, deadline: String(answer.deadline), tenant,
-    unitOf: (st) => {
-      const unitId = unitIdOf(st)
-      return { unitId, unitName: unitId === null ? (caller.granted.has('names') ? st.unitName : null) : unit(unitId, st.unitName) }
-    },
+    closedAt: closed?.closedAt ?? null, deadline: String(answer.deadline),
+    // Ein früher festgeschriebener Stand nennt die Einheit nur beim Namen
+    unitIdOf: (st) => (st as Partial<Statement>).unitId ?? own.find((t) => t.id === st.tenancyId)?.unitId ?? null,
   }
 }
 
-const rowOf = (r: SettlementRow, named: boolean) => ({
-  costItemId: r.costItemId, category: named ? r.category : safeCategory(r.category), kind: r.kind ?? null, totalCents: r.totalCents, shareCents: r.shareCents, description: r.description,
+const rowOf = (r: SettlementRow) => ({
+  costItemId: r.costItemId, category: r.category, kind: r.kind ?? null, totalCents: r.totalCents, shareCents: r.shareCents, description: r.description,
 })
-export function tenantRow(r: SettlementRow, named: boolean) {
-  const all = r.steps ?? []
-  const { steps, complete } = named ? { steps: all.map(({ label, value }) => ({ label, value })), complete: true } : safeSteps(all)
-  const basisText = r.basisText === undefined ? null : named ? r.basisText : safeBasis(r.basisText)
-  return {
-    ...rowOf(r, named), key: r.key ?? null, keyLabel: named ? r.keyLabel : safeKeyLabel(r), basisText, steps,
-    stepsComplete: complete && all.length > 0 && (basisText !== null || r.basisText === undefined),
-  }
-}
+export const tenantRow = (r: SettlementRow) => ({
+  ...rowOf(r), key: r.key ?? null, keyLabel: r.keyLabel, basisText: r.basisText ?? null, steps: (r.steps ?? []).map(({ label, value }) => ({ label, value })),
+})
 // Von den Anteilen (brutto wie die Rechnungen) zu den Kosten des Mieters: Ist die Steuer zuzüglich vereinbart, geht die Vorsteuer
 // des Vermieters ab und seine Umsatzsteuer kommt dazu; ist sie enthalten, ändert sich der Betrag nicht.
 function vatOf(st: Statement) {
@@ -177,28 +159,27 @@ function vatOf(st: Statement) {
   return { costsCents: charge.costsCents, vatCents: charge.outputVatCents, vatAddedCents, inputVatDeductedCents: st.totalShareCents + vatAddedCents - charge.costsCents }
 }
 export const sumOf = (st: Statement, stand: Stand) => ({
-  tenancyId: st.tenancyId, tenantName: stand.tenant(st.tenancyId, st.tenantName), ...stand.unitOf(st), from: st.periodStart, to: st.periodEnd,
+  tenancyId: st.tenancyId, tenantName: st.tenantName, unitId: stand.unitIdOf(st), unitName: st.unitName, from: st.periodStart, to: st.periodEnd,
   ...vatOf(st), prepaymentCents: st.prepaymentCents, tenantOwesCents: 0 - st.balanceCents,
 })
 
-export const landlordOf = ({ settlement: { landlord } }: Stand, named: boolean) => ({
-  totalShareCents: landlord.totalCents, rows: landlord.rows.map((r) => ({ ...rowOf(r, named), parts: (r.landlordParts ?? []).map(({ reason, cents }) => ({ reason, amountCents: cents })) })),
+export const landlordOf = ({ settlement: { landlord } }: Stand) => ({
+  totalShareCents: landlord.totalCents, rows: landlord.rows.map((r) => ({ ...rowOf(r), parts: (r.landlordParts ?? []).map(({ reason, cents }) => ({ reason, amountCents: cents })) })),
 })
 export const undistributedOf = ({ settlement }: Stand) => (settlement.undistributed ?? []).map(({ costItemId, cents, tenancyIds }) => ({ costItemId, amountCents: cents, tenancyIds }))
 // Ein festgeschriebener Stand ist, was eine frühere Version schrieb; hinaus geht nur eine Art, die diese kennt
 export const noticeCode = (code: string): string => (Object.hasOwn(NOTICE_KINDS, code) ? code : 'unknown')
-// Der Titel aus der Liste von Mietfuchs, nicht aus dem Stand; der Text nennt oft Namen und Beschreibungen
+// Der Titel aus der Liste von Mietfuchs, nicht aus dem Stand
 export const noticesOf = ({ notices }: Stand) => notices.map((n) => ({ code: noticeCode(n.code), level: n.level, title: NOTICE_KINDS[n.code]?.title ?? null, text: n.text }))
 
 const settlement = action(getSettlement, async (input, caller, source) => {
   const stand = await standOf(input, caller, source)
   const { settlement: s } = stand
-  const named = caller.granted.has('names')
   return {
     ...stand.head, closedAt: stand.closedAt, deadline: stand.deadline, totalCostsCents: s.totalCostsCents,
     statements: s.statements.map((st) => sumOf(st, stand)),
-    landlord: landlordOf(stand, named), undistributed: undistributedOf(stand),
-    withoutSettlement: (s.notSettled ?? []).map((n) => ({ tenancyId: n.tenancyId, tenantName: stand.tenant(n.tenancyId, n.tenantName), costModel: n.costModel })),
+    landlord: landlordOf(stand), undistributed: undistributedOf(stand),
+    withoutSettlement: (s.notSettled ?? []).map((n) => ({ tenancyId: n.tenancyId, tenantName: n.tenantName, costModel: n.costModel })),
     notices: noticesOf(stand),
   }
 })
@@ -212,7 +193,7 @@ const statement = action(getStatement, async (input, caller, source) => {
   const suggested = old.suggestedMonthlyCents || null
   return {
     ...stand.head, ...sumOf(st, stand), days: old.days ?? null, persons: old.persons ?? null,
-    rows: st.rows.map((r) => tenantRow(r, caller.granted.has('names'))), totalShareCents: st.totalShareCents,
+    rows: st.rows.map((r) => tenantRow(r)), totalShareCents: st.totalShareCents,
     suggestedMonthlyCents: suggested, suggestedMonthlyBasis: suggested === null ? null : old.prepaymentBasis ?? null,
   }
 })

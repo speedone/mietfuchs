@@ -37,13 +37,13 @@ export const PeriodSchema = z.object({
 }).meta({ id: 'Period' })
 export const PropertySchema = z.object({
   id: id('des Objekts'),
-  name: z.string().describe('Bezeichnung; ohne das Recht „Namen und Kontaktdaten“ neutral, etwa „Objekt 1“'),
+  name: z.string().describe('Bezeichnung'),
   kind: PropertyKindSchema,
   archivedOn: day.nullable().describe('aus der Verwaltung genommen am'),
   currentPeriod: PeriodSchema.describe('der laufende Abrechnungszeitraum'),
   previousPeriod: PeriodSchema.describe('der zuletzt beendete Abrechnungszeitraum'),
-  address: only('names', z.string(), 'Anschrift'),
-  landlordName: only('names', z.string(), 'Name des Vermieters'),
+  address: z.string().optional().describe('Anschrift'),
+  landlordName: z.string().optional().describe('Name des Vermieters'),
   iban: only('bank', z.string(), 'IBAN des Vermieters für dieses Objekt'),
 }).meta({ id: 'Property' })
 
@@ -64,13 +64,13 @@ export const UnitSchema = z.object({
   id: id('der Einheit'),
   propertyId: id('des Objekts'),
   parentUnitId: z.string().nullable().describe('bei einem Zimmer die Kennung der Wohnung'),
-  name: z.string().describe('Bezeichnung; ohne das Recht „Namen und Kontaktdaten“ neutral, etwa „Einheit 1“'),
+  name: z.string().describe('Bezeichnung'),
   kind: UnitKindSchema.nullable().describe('Art heute: wohnung Wohnung, gewerbe Gewerbe, stellplatz Stellplatz oder Garage, lager Lager oder Keller; null ohne Angabe'),
   usage: UnitUsageSchema.describe('Nutzung heute: vermietet zum Vermieten bestimmt, auch wenn sie leer steht, eigen (selbst genutzt), ausgenommen (nicht in der Abrechnung)'),
   areaM2: z.number().describe('Wohn- oder Nutzfläche in m²'),
   rooms: z.number().nullable().describe('Zimmerzahl'),
-  floor: only('names', z.string(), 'Etage'),
-  address: only('names', z.string(), 'eigene Anschrift, falls sie von der des Objekts abweicht'),
+  floor: z.string().optional().describe('Etage'),
+  address: z.string().optional().describe('eigene Anschrift, falls sie von der des Objekts abweicht'),
 }).meta({ id: 'Unit' })
 
 export const listUnits = describeAction({
@@ -97,7 +97,7 @@ export const MonthlySchema = z.object({
 export const TenancySchema = z.object({
   id: id('des Mietverhältnisses'),
   unitId: id('der Einheit'),
-  tenantName: z.string().describe('Name; ohne das Recht „Namen und Kontaktdaten“ neutral, etwa „Mieter A“, für dasselbe Mietverhältnis immer gleich'),
+  tenantName: z.string().describe('Name'),
   start: day.describe('erster Tag'),
   end: day.nullable().describe('letzter Tag; null, solange es läuft'),
   persons: z.number().describe('Personenzahl nach der letzten Änderung'),
@@ -108,11 +108,11 @@ export const TenancySchema = z.object({
   flatRates: z.array(MonthlySchema).describe('Pauschale für Betriebs- oder Heizkosten je Stufe; leer ohne Pauschale'),
   heatingPrepayments: z.array(MonthlySchema).describe('eigene Vorauszahlung auf die Heizkosten je Stufe; leer, wenn es nur eine Vorauszahlung gibt'),
   parkingRents: z.array(MonthlySchema).describe('Miete für einen Stellplatz als eigener Posten je Stufe, zusätzlich zu baseRents; leer, wenn es keinen gibt oder die Kaltmiete ihn einschließt'),
-  parkingLabel: only('names', z.string(), 'Bezeichnung des Stellplatzes'),
-  tenantNumber: only('names', z.string(), 'Mieternummer'),
-  email: only('names', z.string(), 'E-Mail-Adresse'),
-  phone: only('names', z.string(), 'Telefonnummer'),
-  correspondenceAddress: only('names', z.string(), 'abweichende Anschrift'),
+  parkingLabel: z.string().optional().describe('Bezeichnung des Stellplatzes'),
+  tenantNumber: z.string().optional().describe('Mieternummer'),
+  email: only('bank', z.string(), 'E-Mail-Adresse'),
+  phone: only('bank', z.string(), 'Telefonnummer'),
+  correspondenceAddress: only('bank', z.string(), 'abweichende Anschrift für Schreiben'),
   iban: only('bank', z.string(), 'IBAN des Mieters'),
 }).meta({ id: 'Tenancy' })
 
@@ -153,19 +153,18 @@ export const StepSchema = z.object({ label: z.string(), value: z.string() }).met
 export const LandlordPartSchema = z.object({ reason: LandlordReasonSchema, amountCents: cents('Betrag') }).meta({ id: 'LandlordPart' })
 const rowFields = {
   costItemId: id('der Kostenposition'),
-  category: z.string().describe('Kostenart; ohne das Recht „Namen und Kontaktdaten“ heißt eine frei benannte „Andere Kostenart“'),
+  category: z.string().describe('Kostenart'),
   kind: RowKindSchema.nullable().describe('Zeile ohne eigene Kostenposition; null bei einer Kostenposition'),
   totalCents: cents('Gesamtbetrag der Position'),
   shareCents: cents('Anteil'),
-  description: only('names', z.string(), 'Beschreibung der Kostenposition'),
+  description: z.string().optional().describe('Beschreibung der Kostenposition'),
 }
 export const TenantRowSchema = z.object({
   ...rowFields,
   key: CostKeySchema.nullable().describe('Umlageschlüssel'),
   keyLabel: z.string().describe('Umlageschlüssel in Worten'),
   basisText: z.string().nullable().describe('Anteil an der Verteilbasis in Worten'),
-  steps: z.array(StepSchema).describe('Rechenweg'),
-  stepsComplete: z.boolean().describe('false: Schritte oder die Verteilbasis fehlen, weil sie Namen oder freie Texte enthalten können oder der Stand sie nicht kennt'),
+  steps: z.array(StepSchema).describe('Rechenweg; leer, wenn ein früher festgeschriebener Stand ihn nicht kennt'),
 }).meta({ id: 'StatementRow' })
 export const LandlordRowSchema = z.object({
   ...rowFields,
@@ -191,7 +190,7 @@ export const NoticeSchema = z.object({
   code: noticeCode,
   level: NoticeLevelSchema,
   title: z.string().nullable().describe('fester Titel; null bei einer Art, die diese Version nicht kennt'),
-  text: only('names', z.string(), 'voller Text'),
+  text: z.string().optional().describe('voller Text'),
 }).meta({ id: 'Notice' })
 export const undistributed = z.array(z.object({ costItemId: id('der Kostenposition'), amountCents: cents('Betrag'), tenancyIds: z.array(z.string()).describe('betroffene Mietverhältnisse') }))
   .describe('Positionen, die sich noch nicht verteilen lassen; das Ergebnis der betroffenen Mieter ist so lange falsch')

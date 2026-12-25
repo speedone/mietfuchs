@@ -12,18 +12,18 @@ export const KIND_LABELS: Record<AccessKeyKind, string> = { program: 'Ein andere
 export const INTRO_TEXT = 'Hier geben Sie einem anderen Programm oder einer KI Zugriff auf Mietfuchs. Was es lesen und eintragen darf, wählen Sie; Vorhandenes ändern oder löschen kann es nie. Für die Arbeit mit Mietfuchs brauchen Sie das nicht.'
 export const PREVIEW_TEXT = 'Vorschau: Wie andere Programme die Daten abrufen, kann sich mit jeder Version ändern.'
 export const EMPTY_TEXT = 'Kein Zugang angelegt: Kein anderes Programm kann hier etwas lesen oder eintragen.'
-export const READ_TEXT = 'Mietverhältnisse, Abrechnungen, Kosten, Zählerstände, Mietkonten, Kautionen, Fristen und Berichte mit allen Beträgen, auch Rückstände Ihrer Mieter. Namen fehlen dabei: Statt des Mieters steht dort „Mieter A“, statt der Wohnung „Einheit 1“. Anonym sind die Daten damit nicht: Miete, Fläche und Einzugsdatum passen oft nur auf einen Mieter.'
-export const NAMES_TEXT = 'Namen, Anschriften, E-Mail und Telefon, dazu Zählernummern, Rechnungssteller und Ihre eigenen Bezeichnungen und Beschreibungen, etwa der Grund einer Forderung. Notizen und Dateien gibt Mietfuchs nie heraus.'
-export const BANK_TEXT = 'Ihre IBAN und die IBAN Ihrer Mieter.'
+export const READ_TEXT = 'Mietverhältnisse, Abrechnungen, Kosten, Zählerstände, Mietkonten, Kautionen, Fristen und Berichte mit allen Beträgen, auch Rückstände Ihrer Mieter, dazu, welche Belege im „Eingang“ noch keiner Position zugeordnet sind. Dabei stehen die Namen Ihrer Mieter und Ihre eigenen Bezeichnungen und Beschreibungen. Notizen und Dateien gibt Mietfuchs nie heraus.'
+export const BANK_TEXT = 'Telefon, E-Mail, abweichende Anschrift und IBAN Ihrer Mieter, Ihre eigene IBAN und die Marktlokation der Zähler. Haben Sie so etwas in einen freien Text geschrieben, etwa in eine Beschreibung, liest das Programm es auch ohne dieses Häkchen.'
 export const WRITE_READINGS_TEXT = 'Neue Zählerstände, etwa jeden Tag aus Ihrer Hausautomation. Mietfuchs prüft sie wie Ihre eigenen und lehnt ab, was nicht passt, zum Beispiel einen Stand unter dem letzten oder einen zweiten am selben Tag.'
 export const ADD_RECEIPTS_TEXT = 'Neue Belege, etwa von Ihrem Scanner. Sie liegen dann im „Eingang“; ausgelesen oder verbucht werden sie nicht von selbst.'
 export const WRITE_NOTE = 'Was das Programm einträgt, steht mit dem Namen des Zugangs im Verlauf und lässt sich dort rückgängig machen. Von einem anderen Gerät nimmt Mietfuchs es nur über HTTPS an.'
+export const WRITE_ONLY_TEXT = 'Rechtsregeln und Lexikon von Mietfuchs sind auch ohne „Daten lesen“ offen; darin steht nichts von Ihnen.'
 export const METER_IDS_TITLE = 'Kennungen der Zähler'
 export const METER_IDS_TEXT = 'Mit der Kennung sagt das andere Programm, zu welchem Zähler ein Stand gehört. Tragen Sie sie dort ein.'
 export const NO_METERS_TEXT = 'Noch kein Zähler angelegt. Sobald es einen gibt, steht seine Kennung hier.'
 export const reloadFailedText = (reason: string): string => `Die Liste ließ sich nicht neu laden: ${reason}`
 export const AI_TITLE = 'Die KI gibt die Daten weiter'
-export const AI_TEXT = 'Alles, was dieser Zugang liest, geht an das Modell, das Sie in dem KI-Programm gewählt haben. Läuft es bei einem Anbieter im Internet, verlassen die Daten Ihren Rechner, auch Mieten, Rückstände und Abrechnungen Ihrer Mieter. Verantwortlich dafür sind Sie als Vermieter; mit einem Anbieter im Internet brauchen Sie in der Regel einen Vertrag zur Auftragsverarbeitung. Geben Sie nur frei, was die KI wirklich braucht.'
+export const AI_TEXT = 'Alles, was dieser Zugang liest, geht an das Modell, das Sie in dem KI-Programm gewählt haben. Läuft es bei einem Anbieter im Internet, verlassen die Daten Ihren Rechner, auch die Namen Ihrer Mieter, ihre Mieten, Rückstände und Abrechnungen. Verantwortlich dafür sind Sie als Vermieter; mit einem Anbieter im Internet brauchen Sie in der Regel einen Vertrag zur Auftragsverarbeitung. Geben Sie nur frei, was die KI wirklich braucht.'
 export const ALL_PROPERTIES_TEXT = 'Auch Objekte, die Sie später anlegen.'
 export const ONCE_TEXT = 'Kopieren Sie den Schlüssel jetzt in das andere Programm. Mietfuchs zeigt ihn nur dieses eine Mal. Behandeln Sie ihn wie ein Passwort: Wer ihn hat, kann alles, was Sie diesem Zugang erlauben.'
 export const AI_PACKAGE_TEXT = 'Für ein KI-Programm auf Ihrem Rechner, das MCP unterstützt, gibt es ein Installationspaket. Es fragt nach diesem Schlüssel und nach der Adresse der Schnittstelle, die unter dem Schlüssel steht.'
@@ -50,8 +50,8 @@ export function apiReachText({ reachable, window, loopback, secure }: Reach, wri
 }
 
 // `kind` beginnt leer: Wer eine KI anbindet, soll den Hinweis auf die Weitergabe nicht übergehen
-export type KeyForm = { name: string; kind: AccessKeyKind | ''; read: boolean; names: boolean; bank: boolean; writeReadings: boolean; addReceipts: boolean; scope: 'all' | 'some'; properties: string[]; expiresOn: string }
-export const EMPTY_KEY_FORM: KeyForm = { name: '', kind: '', read: true, names: false, bank: false, writeReadings: false, addReceipts: false, scope: 'all', properties: [], expiresOn: '' }
+export type KeyForm = { name: string; kind: AccessKeyKind | ''; read: boolean; bank: boolean; writeReadings: boolean; addReceipts: boolean; scope: 'all' | 'some'; properties: string[]; expiresOn: string }
+export const EMPTY_KEY_FORM: KeyForm = { name: '', kind: '', read: true, bank: false, writeReadings: false, addReceipts: false, scope: 'all', properties: [], expiresOn: '' }
 export type KeyField = 'name' | 'kind' | 'rights' | 'properties' | 'expiresOn'
 
 export function keyProblems(f: KeyForm, today: string, taken: readonly string[] = []): Problem<KeyField>[] {
@@ -68,7 +68,7 @@ export function keyProblems(f: KeyForm, today: string, taken: readonly string[] 
 export const keyInput = (f: KeyForm & { kind: AccessKeyKind }): AccessKeyInput => ({
   name: f.name.trim(),
   kind: f.kind,
-  permissions: KEY_PERMISSIONS.filter((p) => (p === 'names' || p === 'bank' ? f.read && f[p] : f[p])),
+  permissions: KEY_PERMISSIONS.filter((p) => (p === 'bank' ? f.read && f.bank : f[p])),
   properties: f.scope === 'all' ? 'all' : f.properties,
   expiresOn: f.expiresOn || null,
 })
@@ -83,7 +83,7 @@ const germanDay = (day: string): string => day.split('-').reverse().join('.')
 // Was er darf und wo, in einer Zeile; ein gelöschtes Objekt zählt nicht mehr mit
 export function scopeLine(k: Pick<AccessKeyInfo, 'kind' | 'permissions' | 'properties'>, properties: readonly { id: string; name: string }[]): string {
   const has = (p: KeyPermission) => k.permissions.includes(p)
-  const read = has('read') ? [has('names') ? 'mit Namen und Kontaktdaten' : 'ohne Namen', ...(has('bank') ? ['mit Bankdaten'] : [])] : ['liest nichts']
+  const read = has('read') ? [has('bank') ? 'liest Daten samt Kontakt- und Bankdaten' : 'liest Daten'] : ['liest keine Daten']
   const rights = [...read, ...(has('writeReadings') ? ['schreibt Ablesungen'] : []), ...(has('addReceipts') ? ['legt Belege ab'] : [])]
   const chosen = k.properties
   const names = chosen === 'all' ? [] : properties.filter((p) => chosen.includes(p.id)).map((p) => p.name || 'Ohne Namen')

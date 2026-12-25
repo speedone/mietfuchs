@@ -1,13 +1,10 @@
-// Zugänge für andere Programme (#1244): der Kern ohne Express. Datei, Schlüssel, Rechte und neutrale Bezeichnungen;
+// Zugänge für andere Programme (#1244): der Kern ohne Express. Datei, Schlüssel und Rechte;
 // Vorschaltung und Routen in keysServer.ts, die Entscheidung über Pfade in access.ts (`gate`).
 //
 // - **Gespeichert in `schnittstelle.json` im Datenordner**, wie zugang.json nie in Datenbank, Backup, Vorversion oder
 //   Umzug: Ein eingespieltes Backup macht einen widerrufenen Schlüssel nicht wieder gültig.
 // - **Vom Schlüssel steht dort nur sein SHA-256.** 256 Bit Zufall brauchen kein scrypt (wie die Geräteschlüssel).
 // - **Eine beschädigte Datei öffnet nichts**: Ein einziger ungültiger Eintrag, und kein Zugang gilt.
-// - Bezeichnungen wie „Mieter A“ stehen je Zugang in der Reihenfolge, in der er die Datensätze zuerst sah. Es kommt nur
-//   hinten etwas dazu: Ein gelöschtes Mietverhältnis gibt seinen Buchstaben nie an ein anderes weiter, und Lücken verraten
-//   nichts über Objekte, die der Zugang nicht sieht.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,8 +17,6 @@ export const KEY_PREFIX = 'mietfuchs_'
 const KEY_SHAPE = /^mietfuchs_[A-Za-z0-9_-]{43}$/
 const LAST_USED_EVERY_MS = 60 * 60_000
 
-export type LabelKind = 'property' | 'unit' | 'tenancy'
-type Labels = Record<LabelKind, string[]>
 export type StoredKey = {
   id: string
   name: string
@@ -32,7 +27,6 @@ export type StoredKey = {
   expiresOn: string | null
   createdAt: string
   lastUsedAt: string | null
-  labels: Labels
 }
 
 // Ein Satz für den Nutzer mit dem Status der Antwort
@@ -66,20 +60,18 @@ export function isDay(v: unknown): v is string {
 
 function storedKeyOf(v: unknown): StoredKey | null {
   if (!isObject(v)) return null
-  const { id, name, kind, keyHash, permissions, properties, expiresOn, createdAt, lastUsedAt, labels } = v
+  const { id, name, kind, keyHash, permissions, properties, expiresOn, createdAt, lastUsedAt } = v
   if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id)) return null
   if (typeof name !== 'string' || name === '' || [...name].length > ACCESS_KEY_NAME_MAX) return null
   const known = ACCESS_KEY_KINDS.find((k) => k === kind)
   if (known === undefined || typeof keyHash !== 'string' || !/^[0-9a-f]{64}$/.test(keyHash)) return null
   if (!isStrings(permissions) || !(properties === 'all' || isStrings(properties))) return null
   if (!(expiresOn === null || isDay(expiresOn)) || !isTimestamp(createdAt) || !(lastUsedAt === null || isTimestamp(lastUsedAt))) return null
-  if (!isObject(labels) || !isStrings(labels.property) || !isStrings(labels.unit) || !isStrings(labels.tenancy)) return null
   return {
     id, name, kind: known, keyHash,
-    // Ein Recht, das diese Fassung nicht kennt, gilt nicht
+    // Ein Recht, das diese Fassung nicht kennt, gilt nicht; auch andere Angaben, die sie nicht kennt, zählen nicht
     permissions: KEY_PERMISSIONS.filter((p) => permissions.includes(p)),
     properties, expiresOn, createdAt, lastUsedAt,
-    labels: { property: labels.property, unit: labels.unit, tenancy: labels.tenancy },
   }
 }
 
@@ -131,7 +123,7 @@ export function keyInputOf(body: unknown, { today, propertyIds, takenNames }: { 
   if (!Array.isArray(b.permissions) || !b.permissions.every(isKeyPermission)) throw new KeyProblem(400, 'Eines der gewählten Rechte gibt es nicht. Bitte laden Sie die Seite neu.')
   const asked = new Set<KeyPermission>(b.permissions)
   if (asked.size === 0) throw new KeyProblem(400, 'Bitte wählen Sie mindestens ein Recht.')
-  if (asked.has('names') || asked.has('bank')) asked.add('read')
+  if (asked.has('bank')) asked.add('read')
   let properties: 'all' | string[]
   if (b.properties === 'all') properties = 'all'
   else if (isStrings(b.properties) && b.properties.length > 0) {
@@ -142,14 +134,6 @@ export function keyInputOf(body: unknown, { today, propertyIds, takenNames }: { 
   if (expiresOn !== null && !isDay(expiresOn)) throw new KeyProblem(400, 'Das Ablaufdatum ist kein gültiges Datum.')
   if (expiresOn !== null && expiresOn < today) throw new KeyProblem(400, 'Das Ablaufdatum liegt in der Vergangenheit.')
   return { name, kind, permissions: KEY_PERMISSIONS.filter((p) => asked.has(p)), properties, expiresOn }
-}
-
-// A bis Z, dann AA, AB … wie die Spalten einer Tabelle
-export const letterOf = (i: number): string => (i < 26 ? '' : letterOf(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26))
-const LABEL_TEXT: Record<LabelKind, (i: number) => string> = {
-  property: (i) => `Objekt ${i + 1}`,
-  unit: (i) => `Einheit ${i + 1}`,
-  tenancy: (i) => `Mieter ${letterOf(i)}`,
 }
 
 export type KeyMatch = { status: 'ok' | 'expired', key: StoredKey } | { status: 'invalid' }
@@ -173,7 +157,7 @@ export function createKeyStore({ dataDir, today, now = Date.now, logError = cons
     }
     loaded = { state: 'ok', keys }
   }
-  // Eine Angabe am Rand (letzte Nutzung, Bezeichnungen): Sie gilt im Speicher auch dann, wenn das Schreiben scheitert,
+  // Eine Angabe am Rand (letzte Nutzung): Sie gilt im Speicher auch dann, wenn das Schreiben scheitert,
   // sonst versuchte es jede Anfrage erneut
   const saveQuietly = (keys: StoredKey[]): void => {
     loaded = { ...loaded, keys }
@@ -208,7 +192,6 @@ export function createKeyStore({ dataDir, today, now = Date.now, logError = cons
       const key = newKey()
       const stored: StoredKey = {
         id: crypto.randomBytes(8).toString('hex'), ...input, keyHash: keyHashOf(key), createdAt: new Date(now()).toISOString(), lastUsedAt: null,
-        labels: { property: [], unit: [], tenancy: [] },
       }
       save([...keys, stored])
       return { key, entry: infoOf(stored) }
@@ -247,20 +230,6 @@ export function createKeyStore({ dataDir, today, now = Date.now, logError = cons
       const written = key?.lastUsedAt ? Date.parse(key.lastUsedAt) : NaN
       if (!key || at - written < LAST_USED_EVERY_MS) return
       saveQuietly(keys.map((k) => (k.id === id ? { ...k, lastUsedAt: new Date(at).toISOString() } : k)))
-    },
-    // Die neutrale Bezeichnung je Datensatz; neue bekommen in der Reihenfolge von `ids` die nächste freie
-    labels(id: string, kind: LabelKind, ids: readonly string[]): ReadonlyMap<string, string> {
-      const { keys } = current()
-      const key = keys.find((k) => k.id === id)
-      let known = key?.labels[kind] ?? []
-      const seen = new Set(known)
-      const added = [...new Set(ids)].filter((x) => !seen.has(x))
-      if (added.length > 0) {
-        known = [...known, ...added]
-        const labels = known
-        if (key) saveQuietly(keys.map((k) => (k.id === id ? { ...k, labels: { ...k.labels, [kind]: labels } } : k)))
-      }
-      return new Map(known.map((x, i) => [x, LABEL_TEXT[kind](i)]))
     },
   }
 }

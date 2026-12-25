@@ -1,4 +1,4 @@
-// Prüfungen der Schnittstelle, Thema Mietkonto und Kautionen (#1244); benutzt von `crawl` und der Namenssuche
+// Prüfungen der Schnittstelle, Thema Mietkonto und Kautionen (#1244); benutzt von `crawl` und der Textprüfung
 import type { ThemeCheck } from './theme.ts'
 
 const BASE = '/properties/{propertyId}'
@@ -12,7 +12,7 @@ export const ledgerCheck: ThemeCheck = {
     }
     return out
   },
-  // Forderung, Zahlung, Kaution und Ratenvereinbarung, die zueinander gehören; die Merkworte setzt die Namenssuche
+  // Forderung, Zahlung, Kaution und Ratenvereinbarung, die zueinander gehören; die Merkworte setzt die Textprüfung
   seed: (c) => {
     for (const [i, row] of c.rows('SELECT id FROM tenancies').entries()) {
       const t = String(row[0]).replaceAll("'", "''")
@@ -27,5 +27,5 @@ export const ledgerCheck: ThemeCheck = {
     }
   },
   marked: ['payments.note', 'deposit_entries.note', 'tenant_claims.note', 'installment_plans.note', 'claim_numbers.number', 'tenancies.deposit_hold_note'],
-  names: ['tenant_claims.reason'],
+  texts: ['tenant_claims.reason'],
 }

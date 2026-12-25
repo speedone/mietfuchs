@@ -8,9 +8,11 @@
 // 4. Tabelle in docs/schnittstelle.md an der vorgesehenen Stelle.
 import type { Action } from './action.ts'
 import { COST_ACTIONS } from './costs.ts'
+import { FIND_ACTIONS } from './find.ts'
 import { BASE_ACTIONS } from './handlers.ts'
 import { LEDGER_ACTIONS } from './ledger.ts'
+import { LOOKUP_ACTIONS } from './lookup.ts'
 import { METER_ACTIONS } from './meters.ts'
 import { REPORT_ACTIONS } from './reports.ts'
 
-export const ACTIONS: readonly Action[] = [...BASE_ACTIONS, ...METER_ACTIONS, ...COST_ACTIONS, ...LEDGER_ACTIONS, ...REPORT_ACTIONS]
+export const ACTIONS: readonly Action[] = [...BASE_ACTIONS, ...METER_ACTIONS, ...COST_ACTIONS, ...LEDGER_ACTIONS, ...REPORT_ACTIONS, ...FIND_ACTIONS, ...LOOKUP_ACTIONS]

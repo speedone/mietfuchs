@@ -75,26 +75,26 @@ test('Zähler: abgelesen, geschätzt, gerechnet, fehlend, Zählerwechsel, Haupt-
     const [p] = await s.api<Property[]>('/api/properties')
     const at = `/properties/${p?.id}`
     const { key } = await createKey(s)
-    const { key: named } = await createKey(s, { name: 'mit Namen', permissions: ['read', 'names'] })
+    const { key: contact } = await createKey(s, { name: 'mit Kontakt- und Bankdaten', permissions: ['read', 'bank'] })
 
     const listed = async (k: string) => new Map<string, any>((await call(s, k, `${at}/meters`)).body.meters.map((m: any) => [m.id, m]))
     const plain = await listed(key)
     assert.deepEqual([main, water, garden, never].map((m) => plain.get(m.id).place), ['house', 'unit', 'common', 'unit'])
-    assert.deepEqual([plain.get(water.id).unitName, plain.get(main.id).calibratedUntil, plain.get(never.id).unit, plain.get(never.id).lastReading], ['Einheit 1', 2024, null, null])
+    assert.deepEqual([plain.get(water.id).unitName, plain.get(main.id).calibratedUntil, plain.get(never.id).unit, plain.get(never.id).lastReading], [unit.name, 2024, 'Flaschen Weber', null])
     assert.deepEqual(plain.get(water.id).replacements, [{ on: '2025-06-30', oldEndValue: 40, newStartValue: 0 }])
     assert.deepEqual(plain.get(water.id).lastReading, { date: '2025-12-31', value: 25, estimated: true })
-    for (const m of plain.values()) assert.ok(!('name' in m) && !('meterNumber' in m) && !('marketLocation' in m))
-    const full = await listed(named)
-    assert.deepEqual([full.get(main.id).meterNumber, full.get(power.id).marketLocation, full.get(water.id).name, full.get(never.id).unit], ['HW-1', '41373559241', 'Bad Weber', 'Flaschen Weber'])
+    assert.deepEqual([plain.get(main.id).meterNumber, plain.get(water.id).name], ['HW-1', 'Bad Weber'])
+    for (const m of plain.values()) assert.ok(!('marketLocation' in m))
+    assert.equal((await listed(contact)).get(power.id).marketLocation, '41373559241')
 
     const { body, text } = await call(s, key, `${at}/consumption/2025`)
-    assert.ok(!text.includes('Weber') && !text.includes('41373559241'))
+    assert.ok(!text.includes('41373559241'))
     const row = (m: Meter) => body.rows.find((r: any) => r.meterIds.includes(m.id))
     const check = (m: Meter) => body.meters.find((x: any) => x.meterId === m.id)
     assert.deepEqual([row(main).current.value, row(main).current.quality, row(main).current.complete], [200, 'read', true])
     assert.deepEqual([row(water).current.value, row(water).current.quality, row(water).current.estimatedOn], [55, 'estimated', ['2025-12-31']])
     assert.deepEqual([row(power).current.quality, row(power).current.interpolated[0]], ['interpolated', { day: '2024-12-31', before: '2024-10-01', after: '2026-03-31' }])
-    assert.deepEqual([row(water).tenants[0].tenantName, row(water).tenants[0].value], ['Mieter A', 55])
+    assert.deepEqual([row(water).tenants[0].tenantName, row(water).tenants[0].value], ['Weber', 55])
     assert.deepEqual([check(garden).missing, row(garden).current.complete], [{ from: '2025-10-01', to: '2025-12-31' }, false])
     // Nie abgelesen heißt null, nicht 0
     assert.deepEqual([check(never).consumption, check(never).missing, check(never).lastReadingOn, check(never).usedByCosts, row(never).current.quality], [null, { from: '2025-01-01', to: '2025-12-31' }, null, false, 'none'])
@@ -105,12 +105,12 @@ test('Zähler: abgelesen, geschätzt, gerechnet, fehlend, Zählerwechsel, Haupt-
     const running = (await call(s, key, `${at}/consumption/2026`)).body
     assert.equal(running.running, true)
     assert.deepEqual([running.rows.find((r: any) => r.meterIds.includes(main.id)).current.value, running.rows.find((r: any) => r.meterIds.includes(power.id)).current.complete], [null, false])
-    assert.ok(check(main).notices.some((n: any) => n.code === 'meter.calibration-overdue' && n.text === undefined))
+    assert.ok(check(main).notices.some((n: any) => n.code === 'meter.calibration-overdue' && n.text.length > 0))
     assert.deepEqual(body.subMeters, [{ costItemId: item.id, mainMeterId: null, type: 'kaltwasser', unitMeterIds: null, commonMeterIds: [garden.id] }])
 
     // Die Kennung hängt am Zähler, nicht an Name, Nummer oder Reihenfolge
     await post(`/api/meters/${water.id}`, { ...water, name: 'Küche', meterNumber: 'NEU-7' }, 'PUT')
-    assert.equal((await listed(named)).get(water.id).name, 'Küche')
+    assert.equal((await listed(key)).get(water.id).name, 'Küche')
   } finally {
     await s.stop()
   }

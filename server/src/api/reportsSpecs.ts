@@ -24,7 +24,7 @@ export const DeadlineSchema = z.object({
     + 'loanFixedRate Ende der Zinsbindung, rentStep neue Stufe der Staffelmiete, rentIncrease Mieterhöhung möglich, rentConsent Zustimmung zur Mieterhöhung, duty Prüfung oder Wartung, '
     + 'dutiesMissingDate Prüfungen ohne Datum der letzten Prüfung, requestsOpen offene Meldungen von Mietern, custom eigener Termin, invoiceDue Rechnung mit Umsatzsteuer, '
     + 'claimLimitation Verjährung einer Forderung, installment Rate einer Ratenvereinbarung, depositRate Rate der Kaution'),
-  title: z.string().describe('worum es geht, ein fester Text von Mietfuchs ohne Namen'),
+  title: z.string().describe('worum es geht, ein fester Text von Mietfuchs'),
   date: day.nullable().describe('der Tag, dessen Bedeutung dateMeaning nennt; liegt er vor asOf, ist er vorbei. null: ohne Termin'),
   dateMeaning: z.enum(['due', 'ends', 'from', 'since']).nullable().describe('due: bis dahin zu tun; ends: an diesem Tag endet eine Frist oder Bindung; from: ab diesem Tag gilt es oder ist es möglich; since: offen seit'),
   latestDate: day.nullable().describe('spätester Tag, wo es neben date einen gibt: Ende des Spielraums einer empfohlenen Prüfung, letzter Tag einer pünktlichen Zahlung'),
@@ -49,8 +49,8 @@ export const DeadlineSchema = z.object({
   openCents: z.int().nullable().describe('was der Mieter noch schuldet, in Cent, bei claimLimitation, installment und depositRate'),
   heldCents: z.int().nullable().describe('bei deposit die Kaution, die noch beim Vermieter liegt, in Cent; er schuldet dem Mieter die Abrechnung darüber'),
   count: z.int().nullable().describe('Anzahl bei dutiesMissingDate und requestsOpen'),
-  subject: only('names', z.string(), 'Bezeichnung des Zählers, Geräts, Darlehens, eigenen Termins oder der Forderung; nennt der Eintrag weitere Objekte, nur bei einem Zugang für alle Objekte'),
-  tenantNames: only('names', z.array(z.string()), 'betroffene Mieter, wenn eine Abrechnung nicht an alle oder an verschiedenen Tagen versandt wurde'),
+  subject: z.string().optional().describe('Bezeichnung des Zählers, Geräts, Darlehens, eigenen Termins oder der Forderung; nennt der Eintrag weitere Objekte, nur bei einem Zugang für alle Objekte'),
+  tenantNames: z.array(z.string()).optional().describe('betroffene Mieter, wenn eine Abrechnung nicht an alle oder an verschiedenen Tagen versandt wurde'),
 }).meta({ id: 'Deadline' })
 
 export const listDeadlines = describeAction({
@@ -80,17 +80,16 @@ export const PeriodNoticeSchema = z.object({
   informational: z.boolean().describe('true: reine Auskunft, nichts zu tun'),
   subjectKind: NoticeSubjectKindSchema.nullable().describe('worauf er sich bezieht: costItem Kostenposition, unit Einheit, tenancy Mietverhältnis, rentLedger Mietkonto eines Mietverhältnisses, meter Zähler, heatingPlant Heizanlage, heatingCosts deren Heizkosten, heatingDevices deren Geräte und Ablesungen, heatingSettlement deren getrennte Abrechnung'),
   subjectId: z.string().nullable().describe('dessen Kennung (bei den vier Werten mit heating die der Heizanlage); null ohne Angabe oder wenn es das nicht mehr gibt'),
-  finding: only('names', z.string(), 'Befund'),
-  todo: only('names', z.string(), 'was zu tun ist; fehlt, wenn nichts'),
-  reason: only('names', z.string(), 'Begründung mit Fundstellen'),
+  finding: z.string().optional().describe('Befund'),
+  todo: z.string().optional().describe('was zu tun ist; fehlt, wenn nichts'),
+  reason: z.string().optional().describe('Begründung mit Fundstellen'),
 }).meta({ id: 'PeriodNotice' })
 
 export const listNotices = describeAction({
   name: 'list_notices',
   title: 'Hinweise zu einer Abrechnung',
   description: 'Was Mietfuchs zur Betriebskostenabrechnung eines Zeitraums anmerkt: Fehler, Warnungen und Auskünfte, je mit der Stelle, auf die sie sich beziehen. '
-    + 'Hinweise zu getrennt abgerechneten Heizkosten (heatingSeparate) stehen in get_heating_settlements. '
-    + 'Ohne das Recht „Namen und Kontaktdaten“ sagen Titel und Stelle, worum es geht.',
+    + 'Hinweise zu getrennt abgerechneten Heizkosten (heatingSeparate) stehen in get_heating_settlements.',
   path: '/properties/{propertyId}/settlements/{period}/notices',
   permission: 'read',
   input: inputOf({ propertyId, period }),
@@ -167,7 +166,7 @@ export const CashFlowYearSchema = z.object({
   tenanciesWithoutPayment: z.int().describe('Mietverhältnisse ohne jede erfasste Zahlung im Jahr neben solchen mit; die Einnahmen sind dann vermutlich zu niedrig'),
   rentElsewhere: z.boolean().describe('true: Mieten führt ein anderes Programm, sie fehlen hier'),
   includesVat: z.boolean().describe('true: In diesem Jahr gibt es Umsatzsteuer. Alle Beträge sind brutto; was an das Finanzamt ging, fehlt'),
-  hints: only('names', z.array(z.string()), 'Hinweise in Worten; nur bei einem Zugang für alle Objekte, denn sie können Darlehen anderer Objekte nennen'),
+  hints: z.array(z.string()).optional().describe('Hinweise in Worten; nur bei einem Zugang für alle Objekte, denn sie können Darlehen anderer Objekte nennen'),
 }).meta({ id: 'CashFlowYear' })
 
 export const getCashFlow = describeAction({

@@ -12,6 +12,7 @@ import { PERMISSION_LABELS, restrict, type ActionSpec } from './define.ts'
 import { OLD_STAND } from './handlers.ts'
 import { isDay } from './keys.ts'
 import { openApi } from './openapi.ts'
+import { createTurns } from './turns.ts'
 import { WRITES } from './writes.ts'
 
 const NOT_FOUND = 'Diese Adresse gibt es in der Schnittstelle nicht. Welche es gibt, steht unter /api/v1/openapi.json.'
@@ -19,6 +20,8 @@ const UNAVAILABLE = 'Mietfuchs hat gerade keinen Zugriff auf seine Daten. Der Gr
 const NO_JSON = 'Der Rumpf ist kein gültiges JSON. Fehlt dem Stand gerade ein Wert, etwa weil ein Sensor nicht erreichbar ist?'
 // So meldet busboy ein Formular, das es nicht lesen kann; einen Status trägt der Fehler nicht
 const BROKEN_FORM = /^(?:Malformed|Unexpected end of f|Multipart:|Unsupported content type|Missing Content-Type)/
+const TOO_MANY = 'Über diesen Zugang kommen gerade zu viele Abfragen auf einmal. Bitte in ein paar Sekunden erneut versuchen.'
+const RETRY_AFTER_S = 2
 const FAILED = 'Die Anfrage ist in Mietfuchs fehlgeschlagen.'
 
 // Ob die Stelle in einer abgeschlossenen Abrechnung liegt, gleich ob sie die ganze Antwort ist oder eine von mehreren in einer Liste
@@ -50,7 +53,7 @@ export async function runAction(action: Action, given: unknown, caller: Caller, 
   }
 }
 async function answerOf({ spec, run }: Action, given: unknown, caller: Caller, source: Source): Promise<unknown> {
-  if (!caller.granted.has(spec.permission)) throw new ApiProblem(403, `Diesem Zugang fehlt das Recht „${PERMISSION_LABELS[spec.permission]}“.`)
+  if (spec.permission !== null && !caller.granted.has(spec.permission)) throw new ApiProblem(403, `Diesem Zugang fehlt das Recht „${PERMISSION_LABELS[spec.permission]}“.`)
   const input = z.safeParse(spec.input, given)
   if (!input.success) throw new ApiProblem(400, [...new Set(input.error.issues.map((i) => i.message))].join(' '))
   const answer = await run(input.data, caller, source)
@@ -70,7 +73,7 @@ export function apiWrite<I extends z.ZodObject, O extends z.ZodObject>(
     let answer: unknown
     try {
       const caller = callerOf(req)
-      if (!caller.granted.has(spec.permission)) throw new ApiProblem(403, `Diesem Zugang fehlt das Recht „${PERMISSION_LABELS[spec.permission]}“.`)
+      if (spec.permission !== null && !caller.granted.has(spec.permission)) throw new ApiProblem(403, `Diesem Zugang fehlt das Recht „${PERMISSION_LABELS[spec.permission]}“.`)
       const input = z.safeParse(spec.input, req.body)
       if (!input.success) throw new ApiProblem(400, [...new Set(input.error.issues.map((i) => i.message))].join(' '))
       answer = await run(input.data, caller, req)
@@ -107,11 +110,22 @@ export function apiErrors(logError: (line: string) => void = console.error) {
 
 export function apiRouter({ source, callerOf, version, logError = console.error }: { source: Source, callerOf: (req: Request) => Caller, version: string, logError?: (line: string) => void }): Router {
   const router = Router()
+  const turns = createTurns()
   const document = openApi([...ACTIONS.map((a) => a.spec), ...WRITES], version)
   router.get('/openapi.json', (_req, res) => void res.json(document))
   for (const action of ACTIONS) {
     router.get(action.spec.path.replaceAll(/\{(\w+)\}/g, ':$1'), async (req, res) => {
-      res.json(await runAction(action, { ...req.query, ...req.params }, callerOf(req), source))
+      const gone = new AbortController()
+      res.once('close', () => gone.abort())
+      const turn = await turns.take(callerOf(req).keyId, gone.signal)
+      if (turn === null) return
+      if (turn === 'full') return void res.setHeader('Retry-After', String(RETRY_AFTER_S)).status(429).json({ error: TOO_MANY })
+      try {
+        // Der Aufrufer erst jetzt: Während des Wartens kann der Zugang widerrufen sein
+        res.json(await runAction(action, { ...req.query, ...req.params }, callerOf(req), source))
+      } finally {
+        turn.release()
+      }
     })
   }
   router.use((_req, res) => void res.status(404).json({ error: NOT_FOUND }))

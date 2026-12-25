@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AccessKeyCreated, AccessKeyInfo, AccessKeyList, KeyPermission } from '../../../shared/accessKeys.ts'
 import { AI_DOCS_URL, aiPackageUrl, API_DOCS_URL, API_PRIVACY_URL } from '../../../shared/support.ts'
 import {
-  ADD_RECEIPTS_TEXT, AI_PACKAGE_TEXT, AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, meterIdProperties, NAMES_TEXT, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, reloadFailedText, REVOKE_TEXT, scopeLine, usageLine, WRITE_NOTE, WRITE_READINGS_TEXT, type KeyField, type KeyForm,
+  ADD_RECEIPTS_TEXT, AI_PACKAGE_TEXT, AI_TEXT, AI_TITLE, ALL_PROPERTIES_TEXT, apiReachText, BANK_TEXT, EMPTY_KEY_FORM, EMPTY_TEXT, INTRO_TEXT, keyInput, keyProblems, KIND_LABELS, LEAVE_KEY, LOST_TEXT, meterIdProperties, ONCE_TEXT, PREVIEW_TEXT, READ_TEXT, reloadFailedText, REVOKE_TEXT, scopeLine, usageLine, WRITE_NOTE, WRITE_ONLY_TEXT, WRITE_READINGS_TEXT, type KeyField, type KeyForm,
 } from '../accessKeysView'
 import { useAccess } from '../access'
 import { api, errorText } from '../api'
@@ -187,11 +187,11 @@ export default function AccessKeysCard({ version }: { version: string | null }) 
               <legend className="field-legend">Was darf er?</legend>
               {errors.field('rights').error && <FieldMessage className="inline-message" error={errors.field('rights').error ?? ''} />}
               {right('read', 'Daten lesen', READ_TEXT)}
-              {form.read && right('names', 'Auch Namen und Kontaktdaten', NAMES_TEXT)}
-              {form.read && right('bank', 'Auch Bankdaten', BANK_TEXT)}
+              {form.read && right('bank', 'Auch Kontakt- und Bankdaten', BANK_TEXT)}
               {right('writeReadings', 'Ablesungen schreiben', WRITE_READINGS_TEXT)}
               {right('addReceipts', 'Belege ablegen', ADD_RECEIPTS_TEXT)}
               {(form.writeReadings || form.addReceipts) && <p>{WRITE_NOTE}</p>}
+              {!form.read && (form.writeReadings || form.addReceipts) && <p>{WRITE_ONLY_TEXT}</p>}
             </fieldset>
             <Field label="Welche Objekte?" hint={form.scope === 'all' ? ALL_PROPERTIES_TEXT : undefined}>
               <select value={form.scope} onChange={(e) => change({ scope: e.target.value === 'some' ? 'some' : 'all' }, 'properties')}>
