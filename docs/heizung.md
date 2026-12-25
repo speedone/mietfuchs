@@ -420,6 +420,11 @@ Gradtage des Orts in `degree_day_values`. CO₂-Merkmale an der Anlage (`non_res
   der Angaben ist 400 (`buildingCycle`), im Archiv gilt die kleinste Kennung (`buildingRoot`).
   Entfernen einer Anlage, auf die andere zeigen, gibt die Verweise an Nachfolgerin oder Gebäude
   weiter.
+- **Position ohne Anlage bei mehreren Anlagen** (`heating.item-without-plant`, warning, #1315): Sie geht nach ihrem Schlüssel auch
+  an Wohnungen einer anderen Anlage. Der Hinweis nennt, was die Mieter je Anlage tragen; an der Verteilung ändert er nichts. Eine
+  Linie von Täuschen zählt als eine Anlage. Er entfällt, wenn jede Anlage alle beteiligten Wohnungen versorgt, und bei
+  Einzelbeträgen. Die Belegbuchung lässt die Anlage in diesem Fall offen und sagt es: Mit der Anlage müsste sie auch deren
+  Wohnungen beteiligen, wie das Formular (`Kosten.tsx`), sonst entstünde nur der Fehler darunter.
 - **Position über zwei Anlagen** (`co2.item-spans-plants`, error): gehört zu keinem Topf, wird aber
   nach ihrem Schlüssel verteilt (`itemBasisUnits`); eine Linie zählt als eine Anlage.
 - **Etagenheizung auf Vertrag des Vermieters** (`supply = 'perUnit'`): nur freie Schlüssel, kein

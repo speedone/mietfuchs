@@ -437,6 +437,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0188_nachberechnung': '031bfbc8386b31dd6ea84147fb8b3fe757393131a9c5f57d34c04cda9d6c3632',
   // Stromzähler mit zwei Tarifen (#1023).
   '0189_zwei_tarife': '42820396e446b127f19bd4108152dc2058992ccace82b183fdb085ffcf672d9d',
+  // Leistungszeitraum je Zeile einer E-Rechnung, Buchen nach Zahlung (#1033).
+  '0190_zeilenzeitraum': '8fa0a111d04b4c2d996711674c7a669e9ec83a99464cbe79fc0f080d88dd8076',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

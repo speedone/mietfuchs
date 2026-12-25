@@ -367,6 +367,11 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   Datenanweisung: ältere Auswertungen buchen wie vorher nach dem Jahr. Beim erneuten Auswerten zieht er mit dem Jahr, nur
   solange keine Zeile gebucht ist. Journal, Rücksprung, Backup und Vorversion nehmen die Spalten mit; der eingefrorene
   Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Leistungszeitraum je Zeile** (#1033, Schritt 0190): `assessment_lines.service_from` und `service_to`, nur aus einer
+  E-Rechnung und nur, wenn er von dem des Belegs abweicht, so wie sie ihn nennt (auch nur eine Seite), ohne Bedingung. Dazu
+  `assessments.by_payment`: Der Beleg bucht nach Zahlung statt nach Leistungszeitraum, und
+  `assessments.paid_on`: das vom Nutzer angegebene Zahlungsdatum, nur mit `by_payment`. Keine Datenanweisung: Schon
+  gespeicherte Belege buchen wie vorher, bis sie erneut ausgewertet werden.
 - **Leistungsbeginn ohne Ende an der Auswertung** (#1028, Schritt 0154): `assessments.service_start`, nur gesetzt, wenn
   die Auswertung einen gültigen Beginn und kein Ende gelesen hat, nie zusammen mit `service_from`/`service_to`; ohne
   Bedingung, geprüft in `serviceOfExtraction` (assessment.ts) und beim Lesen in `dayOfAssessment`. Keine Datenanweisung:

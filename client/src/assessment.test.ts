@@ -1,7 +1,7 @@
 // Die Entscheidungen der Komponente „Auswertung prüfen“ (Belegbuchung, #170), ohne DOM.
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import type { AssessmentLine, AssessmentView, BookingPreview, LineCandidate, LineSuggestion, Unit } from './types'
-import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, bookingTarget, shownRow, withConfirmed, lineVatNote, taxUnitChoices, taxUnitPatch, fieldsOf, rowLaborKind, shownLaborKind, combineMixedLabor, type RowDraft } from './assessment'
+import { confirmTitle, editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineSkip, combineStart, combineSummary, combineTitle, combineDecision, offeredLines, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, bookingTarget, shownRow, withConfirmed, lineVatNote, taxUnitChoices, taxUnitPatch, fieldsOf, rowLaborKind, shownLaborKind, combineMixedLabor, type RowDraft } from './assessment'
 import { sameDraft } from './draft'
 import { taxUnitOptions } from './costForm'
 import { CATEGORIES } from './types'
@@ -35,16 +35,20 @@ describe('Begründungen, Notizen und Jahre der Karte (Systemprüfung)', () => {
 
   it('gleichlautende Begründungen stehen einmal, in der schlechtesten Farbe; grüne und gebuchte Zeilen nennen nichts', () => {
     const v = view([
-      line(0, { suggestion: suggestion({ level: 'gelb', reasons: ['Kategorie unklar', 'nur hier'] }) }),
-      line(1, { suggestion: suggestion({ level: 'rot', reasons: ['Kategorie unklar', 'Betrag fehlt'] }) }),
-      line(2, { suggestion: suggestion({ level: 'gruen', reasons: ['grün begründet'] }) }),
-      line(3, { state: 'dismissed', dismissed: true, suggestion: suggestion({ level: 'rot', reasons: ['verworfen'] }) }),
+      line(0, { description: 'Zeile 0', suggestion: suggestion({ level: 'gelb', reasons: ['Kategorie unklar', 'nur hier'] }) }),
+      line(1, { description: 'Zeile 1', suggestion: suggestion({ level: 'rot', reasons: ['Kategorie unklar', 'Betrag fehlt'] }) }),
+      line(2, { description: 'Zeile 2', suggestion: suggestion({ level: 'gruen', reasons: ['grün begründet'] }) }),
+      line(3, { description: 'Zeile 3', state: 'dismissed', dismissed: true, suggestion: suggestion({ level: 'rot', reasons: ['verworfen'] }) }),
     ])
     expect(reasonChips(v)).toEqual([
-      { text: 'Kategorie unklar', level: 'rot' },
-      { text: 'nur hier', level: 'gelb' },
-      { text: 'Betrag fehlt', level: 'rot' },
+      { text: '„Zeile 0“, „Zeile 1“: Kategorie unklar', level: 'rot' },
+      { text: '„Zeile 0“: nur hier', level: 'gelb' },
+      { text: '„Zeile 1“: Betrag fehlt', level: 'rot' },
     ])
+    // Mit mehr als drei Zeilen gekürzt, mit der geänderten Beschreibung, und ohne Namen, wenn es jede offene Zeile betrifft
+    const many = view(Array.from({ length: 6 }, (_, i) => line(i, { description: `Zeile ${i}`, suggestion: suggestion(i < 5 ? { level: 'gelb', reasons: ['Zeitraum'] } : { level: 'gruen', reasons: [] }) })))
+    expect(reasonChips(many)).toEqual([{ text: '„Zeile 0“, „Zeile 1“, „Zeile 2“ und 2 weitere: Zeitraum', level: 'gelb' }])
+    expect(reasonChips(view([line(0, { description: 'Zeile 0', suggestion: suggestion({ level: 'gelb', reasons: ['Zeitraum'] }) })]))).toEqual([{ text: 'Zeitraum', level: 'gelb' }])
   })
 
   it('eine Notiz der E-Rechnung steht im Kasten der Auswertung und nicht noch einmal je Zeile', () => {
@@ -100,6 +104,17 @@ describe('Alle Zeilen als eine Position', () => {
     expect(combinableLines({ ...v, propertyId: null })).toEqual([])
   })
 
+  it('mit eigenem Leistungszeitraum je Zeile gehen nur die zusammen, die an dieselbe Stelle kommen; die übrigen bleiben genannt offen (#1033)', () => {
+    const at = (idx: number, place: string) => ({ ...l(idx, 10000), place })
+    const mixed = view([at(0, '2024-01'), at(1, '2025-01'), at(2, '2025-01')])
+    expect(combinableLines(mixed).map((x) => x.idx)).toEqual([1, 2])
+    expect(combineSummary(mixed, draft())).toContain(`Offen bleibt wegen eines anderen Abrechnungszeitraums: „${mixed.lines[0]?.description}“ (100,00\u00a0€).`)
+    const more = view([at(0, '2024-01'), at(1, '2025-01'), at(2, '2025-01'), at(3, '2023-01')])
+    expect(combineSummary(more, draft())).toContain(`Offen bleiben wegen eines anderen Abrechnungszeitraums: „${more.lines[0]?.description}“ (100,00\u00a0€), „${more.lines[3]?.description}“ (100,00\u00a0€).`)
+    expect(combinableLines(view([at(0, '2024-01'), at(1, '2025-01')]))).toEqual([])
+    expect([combineTitle(mixed), combineTitle(view([at(1, '2025-01'), at(2, '2025-01')]))]).toEqual(['Zeilen mit gleichem Abrechnungszeitraum als eine Position anlegen', 'Alle Zeilen als eine Position anlegen'])
+  })
+
   it('vorbelegt: die gemeinsame Kostenart, sonst keine; Beschreibung aus Rechnungssteller und Rechnungsnummer', () => {
     expect(combineStart(v)).toEqual({ category: 'Wasser/Abwasser', description: 'Stadtwerke, Rechnung R-17', labor: false })
     const mixed = view([l(0, 20000), l(1, 10387, {}, 'Müllabfuhr')])
@@ -144,17 +159,37 @@ describe('Alle Zeilen als eine Position', () => {
     expect(combineSummary(read, draft({ labor: true }))[0]).toBe('Es entsteht eine Position „Stadtwerke“ (Wasser/Abwasser) über 1.528,00\u00a0€ aus 3 Zeilen, davon §35a-Lohn 300,00\u00a0€.')
     expect(combineSummary(guessed, draft())[0]).toBe('Es entsteht eine Position „Stadtwerke“ (Wasser/Abwasser) über 1.428,00\u00a0€ aus 2 Zeilen, ohne §35a-Lohnanteil.')
     // Mit Zustimmung gehen die Angaben der Zeilen an den Planer (Summenregel: Summe der gelesenen).
-    expect(combineFirst(guessed, draft({ labor: true }), { key: 'area', allocation: null })[0]).toMatchObject({ fields: { labor35aCents: 119000 } })
-    expect(combineRest(guessed, 'neu', draft({ labor: true }))).toEqual([{ idx: 1, action: 'link', costItemId: 'neu' }])
-    // Ohne: jede Zeile ausdrücklich ohne Lohn, sonst zählte der Planer den der verknüpften Zeilen wieder dazu.
-    expect(combineFirst(guessed, draft(), { key: 'area', allocation: null })[0]).toMatchObject({ fields: { labor35aCents: null } })
-    expect(combineRest(read, 'neu', draft())).toEqual([{ idx: 1, action: 'link', costItemId: 'neu', labor35aCents: null }, { idx: 2, action: 'link', costItemId: 'neu', labor35aCents: null }])
+    expect(combineDecision(guessed, draft({ labor: true }), { key: 'area', allocation: null })[0]).toMatchObject({ joined: [1], fields: { labor35aCents: 119000 } })
+    expect(combineDecision(read, draft({ labor: true }), { key: 'area', allocation: null })[0]).toMatchObject({ joined: [1, 2], fields: { labor35aCents: 30000 } })
+    expect(combineDecision(guessed, draft(), { key: 'area', allocation: null })[0]).toMatchObject({ fields: { labor35aCents: null } })
   })
 
-  it('gebucht wird in zwei Schritten: die erste Zeile anlegen, die übrigen mit ihrer Position verknüpfen', () => {
-    const first = combineFirst(v, draft({ category: 'Müllabfuhr' }), { key: 'units', allocation: null })
-    expect(first).toEqual([{ idx: 0, action: 'create', fields: { ...fields(20000), category: 'Müllabfuhr', description: 'Stadtwerke', key: 'units', allocation: null, externalTotalCents: null } }])
-    expect(combineRest(v, 'neu', draft())).toEqual([{ idx: 1, action: 'link', costItemId: 'neu' }])
+  it('gebucht wird mit einer Entscheidung über alle Zeilen, Betrag ist die Summe', () => {
+    const one = combineDecision(v, draft({ category: 'Müllabfuhr' }), { key: 'units', allocation: null })
+    expect(one).toEqual([{ idx: 0, action: 'create', joined: [1], fields: { ...fields(30387), category: 'Müllabfuhr', description: 'Stadtwerke', key: 'units', allocation: null, externalTotalCents: null } }])
+  })
+
+  it('abgewählte Zeilen bleiben offen und genannt, die übrigen wechseln dadurch nicht die Gruppe (#1315)', () => {
+    const at = (idx: number, place: string) => ({ ...l(idx, 10000), place })
+    const all = view([at(0, 'a'), at(1, 'a'), at(2, 'a'), at(3, 'b'), at(4, 'b')])
+    const v2 = { ...all, skip: [0, 1] }
+    expect([combinableLines(v2).map((x) => x.idx), offeredLines(v2).map((x) => x.idx)]).toEqual([[2], [0, 1, 2]])
+    expect(combineDecision(v2, draft(), { key: 'area', allocation: null })).toEqual([])
+    const one = { ...all, skip: [0] }
+    expect(combineDecision(one, draft(), { key: 'area', allocation: null })[0]).toMatchObject({ idx: 1, joined: [2], fields: { amountCents: 20000 } })
+    expect(combineSummary(one, draft())).toContain(`Abgewählt und weiter offen: „${all.lines[0]?.description}“ (100,00\u00a0€).`)
+  })
+
+  it('bei Heizkosten sind kalte Zeilen nicht vorausgewählt, die eigene Wahl geht vor (#1315)', () => {
+    const named = (idx: number, description: string, category: string) => l(idx, 10000, { description }, category)
+    const heating = 'Heizung und Warmwasser'
+    const mixed = view([named(0, 'Gas', heating), named(1, 'Allgemeinstrom', 'Beleuchtung/Allgemeinstrom'), named(2, 'Grundpreis', ''), named(3, 'Strom Treppenhaus', ''), named(4, 'Abwasser', 'Wasser/Abwasser')])
+    expect(combineSkip(mixed, heating, {})).toEqual([1, 3, 4])
+    expect(combineSkip(mixed, '', {})).toEqual([])
+    expect(combineSkip(mixed, 'Wasser/Abwasser', { 0: false })).toEqual([0])
+    expect(combineSkip(mixed, heating, { 0: false, 1: true })).toEqual([0, 3, 4])
+    // Die ganze Rechnung falsch gelesen: nur der Strom bleibt abgewählt
+    expect(combineSkip(view([named(0, 'Gas', 'Wasser/Abwasser'), named(1, 'Grundpreis', 'Wasser/Abwasser'), named(2, 'Allgemeinstrom', 'Beleuchtung/Allgemeinstrom')]), heating, {})).toEqual([2])
   })
 
   // Durchsicht 2, Punkt 4: Ist aus dieser Auswertung schon eine Position gebucht, legt die Karte keine zweite an.
@@ -311,6 +346,14 @@ it('Vorschau mit Zeitraum (#985, Gegenprüfung): Positionen nennen den Zeitraum,
   expect(bookingTarget(view, null)).toEqual(view)
 })
 
+// #1315: Die Position steht auf der Seite Kosten in dem Zeitraum, in dem ihre Heizperiode endet, nicht im Jahr ihres Beginns.
+it('eine neue Heizposition nennt ihre Heizperiode und wo sie steht', () => {
+  const item = { costItemId: null, lines: [0], description: 'Gas', category: 'Heizung und Warmwasser', year: 2025, heatingPeriodLabel: '2024/2025', beforeCents: null, afterCents: 90000, beforeLabor35aCents: null, afterLabor35aCents: null }
+  const lines = (patch: { periodLabel?: string }) => previewLines({ items: [{ ...item, ...patch }], notices: [], errors: [], confirm: [], token: 't' })
+  expect(lines({})).toEqual(['Neu für die Heizperiode 2024/2025 (auf der Seite Kosten unter 2025): „Gas“ (Heizung und Warmwasser) 900,00\u00a0€'])
+  expect(lines({ periodLabel: '2025/2026' })[0]).toMatch(/^Neu für die Heizperiode 2024\/2025 \(auf der Seite Kosten unter 2025\/2026\): /)
+})
+
 describe('Antwort der Buchung lesen, ohne sie zu behaupten', () => {
   afterEach(() => vi.unstubAllGlobals())
   const reply = (status: number, data: unknown) =>
@@ -382,6 +425,11 @@ describe('lineVatNote', () => {
   it('sagt, dass ein berichtigter Betrag ohne Steuer gebucht wird', () => {
     const v = { ...view([vatLine]), inputVatApplies: true }
     expect(lineVatNote(v, vatLine, { ...initialRow(vatLine), amount: '2.400,00' })).toBe(`Umsatzsteuer der E-Rechnung gilt nur für ${fmtEuro(238000)}; tragen Sie sie im Formular der Position ein.`)
+  })
+  it('kommt die Zeile in einen anderen Zeitraum als der Beleg, zählt ihr eigener (#1033)', () => {
+    const own = { ...vatLine, inputVatApplies: false }
+    expect(lineVatNote({ ...view([own]), inputVatApplies: true }, own, initialRow(own))).toBeNull()
+    expect(lineVatNote({ ...view([own]), inputVatApplies: false }, { ...own, inputVatApplies: true }, initialRow(own))).not.toBeNull()
   })
   it('ohne Mieter mit Umsatzsteuer oder ohne Angabe: nichts', () => {
     expect(lineVatNote(view([vatLine]), vatLine, initialRow(vatLine))).toBeNull()
@@ -485,7 +533,7 @@ describe('Wohnung beim Buchen (#932)', () => {
       line(idx, { labor35aCents: cents, suggestion: suggestion({ fields: { ...suggestion().fields, labor35aCents: cents, ...(kind ? { labor35aKind: kind } : {}) } }) })
     const draft: CombineDraft = { category: 'Hauswart', description: 'X', labor: true }
     const key = { key: 'area' as const, allocation: null }
-    const fields = (v: AssessmentView, d: CombineDraft) => { const [f] = combineFirst(v, d, key); return f?.action === 'create' ? f.fields : assert.fail() }
+    const fields = (v: AssessmentView, d: CombineDraft) => { const [f] = combineDecision(v, d, key); return f?.action === 'create' ? f.fields : assert.fail() }
     // Der Lohn steht erst an der zweiten Zeile: Die Art geht trotzdem mit der ersten an die neue Position.
     expect(fields(view([labor(0, null), labor(1, 5000, 'handwerk')]), draft).labor35aKind).toBe('handwerk')
     const mixed = view([labor(0, 100, 'dienstleistung'), labor(1, 5000, 'handwerk')])
@@ -507,8 +555,16 @@ describe('Wohnung beim Buchen (#932)', () => {
   it('„Alle Zeilen als eine Position“: die gewählte Wohnung geht mit der ersten Zeile, ohne Wahl nicht', () => {
     const v = view([line(0, { amountCents: 20000 }), line(1, { amountCents: 10000 })])
     const draft: CombineDraft = { category: 'Nicht umlagefähig', description: 'Bad', labor: false }
-    expect(combineFirst(v, { ...draft, taxUnitId: 'w1' }, { key: 'area', allocation: null })[0]).toMatchObject({ fields: { taxUnitId: 'w1' } })
-    expect(combineFirst(v, draft, { key: 'area', allocation: null })[0]).not.toHaveProperty('fields.taxUnitId')
-    expect(combineFirst(v, { ...draft, category: 'Wasser/Abwasser', taxUnitId: 'w1' }, { key: 'area', allocation: null })[0]).not.toHaveProperty('fields.taxUnitId')
+    expect(combineDecision(v, { ...draft, taxUnitId: 'w1' }, { key: 'area', allocation: null })[0]).toMatchObject({ fields: { taxUnitId: 'w1' } })
+    expect(combineDecision(v, draft, { key: 'area', allocation: null })[0]).not.toHaveProperty('fields.taxUnitId')
+    expect(combineDecision(v, { ...draft, category: 'Wasser/Abwasser', taxUnitId: 'w1' }, { key: 'area', allocation: null })[0]).not.toHaveProperty('fields.taxUnitId')
   })
+})
+
+it('die Rückfrage vor dem Buchen heißt nach dem, was gefragt wird (#1033)', () => {
+  const q = (...topics: ('duplicate' | 'taxYear' | undefined)[]) => confirmTitle(topics.map((topic) => ({ idx: 0, message: 'x', ...(topic ? { topic } : {}) })))
+  expect(q('duplicate', 'duplicate')).toBe('Schon erfasst?')
+  expect(q('taxYear')).toBe('In einem anderen Steuerjahr?')
+  expect(q('duplicate', 'taxYear')).toBe('So buchen?')
+  expect(q(undefined)).toBe('So buchen?')
 })

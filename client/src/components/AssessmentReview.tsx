@@ -5,9 +5,9 @@
 import { descriptionHint, INTEREST_ONLY_LABEL, interestOnlyDescription } from '../costForm'
 import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
-import { errorText, fmtEuro } from '../api'
+import { errorText, fmtDate, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, openReasons, planDecisions, previewLines, shownLaborKind, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, combineTitle, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, changeByPayment, lineServiceText, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, openReasons, planDecisions, previewLines, shownLaborKind, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, confirmTitle, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -23,6 +23,7 @@ import { receiptHref } from '../eInvoiceView'
 import Term from './Term'
 import Labor35aKindField from './Labor35aKindField'
 import CombineLinesDrawer from './CombineLinesDrawer'
+import { plausiblePaidOn } from '../../../shared/assessment.ts'
 import { showsTaxUnitField } from '../../../shared/costItem.ts'
 
 type Props = {
@@ -42,12 +43,15 @@ type Props = {
   // #762: Bucht die Auswertung in einen abgeschlossenen Zeitraum, sagt es ein Hinweis mit Sprung zur Abrechnung dieses
   // Zeitraums (wechselt vorher dorthin).
   onOpenSettlement?: (propertyId: string, periodKey: string) => void
+  // Der Abrechnungszeitraum des Objekts dieser Auswertung, in dem ein Tag liegt (#1033): zeigt gleich nach dem Ändern des
+  // Zahlungsdatums, wohin der Beleg kommt. Ohne die Angabe steht es erst nach dem Speichern da.
+  periodLabelAt?: (day: string) => string
 }
 
 const ACTIONS: readonly string[] = ['', 'create', 'dismiss', 'release']
 const isAction = (v: string): v is RowAction => ACTIONS.includes(v) || v.startsWith('link:')
 
-export default function AssessmentReview({ assessment: a, units, keyContext, meterTypes, deviceKinds, onChange, onOpenItem, onYearDraft, onOpenSettlement }: Props) {
+export default function AssessmentReview({ assessment: a, units, keyContext, meterTypes, deviceKinds, onChange, onOpenItem, onYearDraft, onOpenSettlement, periodLabelAt }: Props) {
   const confirm = useConfirm()
   const [rows, setRows] = useState<Record<number, RowDraft>>(() => initialRows(a))
   const [preview, setPreview] = useState<BookingPreview | null>(null)
@@ -122,7 +126,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
     if (preview.confirm.length > 0) {
       const idxs = preview.confirm.flatMap((c) => (c.idx === null ? [] : [c.idx]))
       const ok = await confirm({
-        title: 'Schon erfasst?',
+        title: confirmTitle(preview.confirm),
         message: preview.confirm.map((c) => c.message).join(' '),
         confirmLabel: confirmLabel(decisions, idxs),
         cancelLabel: 'Abbrechen',
@@ -160,13 +164,21 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
   // außerhalb der neuen Liste (MUSS 2). Das gewählte Jahr steht immer darin (`yearOptions`).
   const years = yearOptions(a)
   const year = useDraft(a.year, { scope: a.id, isValid: (y) => years.includes(y) })
+  // Nach Leistungszeitraum oder nach Zahlung (#1033), ein Entwurf wie das Jahr
+  // Bei abweichendem Abrechnungsjahr gehört das Zahlungsdatum dazu: Erst der Tag bestimmt den Zeitraum, nicht das Jahr.
+  const asksPaidOn = a.paymentChoice?.paidOn !== undefined
+  const payment = useDraft({ byPayment: a.byPayment === true, paidOn: a.paymentChoice?.paidOn ?? '' }, { scope: a.id })
+  const paidOn = payment.value.paidOn
+  const paidLabel = paidOn === (a.paymentChoice?.paidOn ?? '') ? a.paymentChoice?.label : plausiblePaidOn(a, paidOn) ? periodLabelAt?.(paidOn) : undefined
+  const yearByPaidOn = asksPaidOn && a.byPayment === true
+  const drafting = year.dirty || year.saving || payment.dirty || payment.saving
   const reportYear = useRef(onYearDraft)
   reportYear.current = onYearDraft
   const greenEdited = editedGreenLines(a, rows).length > 0
   useEffect(() => {
-    reportYear.current?.(a.id, year.dirty || greenEdited)
+    reportYear.current?.(a.id, year.dirty || payment.dirty || greenEdited)
     return () => reportYear.current?.(a.id, false)
-  }, [a.id, year.dirty, greenEdited])
+  }, [a.id, year.dirty, payment.dirty, greenEdited])
   // Als Text mit „Jahr ändern“, solange es zum gewählten Jahr passt (Nutzerrückmeldung zu #490: am Handy kostete das Feld
   // je Auswertung eine Zeile). Offen, sobald es abweicht, ein Entwurf besteht oder jemand ändern will.
   const pageYear = useOptionalPeriod()?.year ?? null
@@ -182,6 +194,10 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
   async function saveYear(next: number) {
     setError('')
     onChange(await changeAssessmentYear(a.id, next))
+  }
+  async function savePayment(next: { byPayment: boolean; paidOn: string }) {
+    setError('')
+    onChange(await changeByPayment(a.id, next.byPayment, asksPaidOn ? next.paidOn : undefined))
   }
 
   const notes = noteGroups(a)
@@ -215,11 +231,12 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
 
   return (
     <div className="stack assessment-review">
-      {yearOpen ? (
+      {/* Nach Zahlung bei abweichendem Abrechnungsjahr sagt das Zahlungsdatum unten, wohin gebucht wird */}
+      {yearByPaidOn ? null : yearOpen ? (
         <div className="row center">
           <label className="field">
             Jahr der Buchung
-            <select ref={yearBox} aria-label="Jahr der Buchung" value={year.value} disabled={busy || year.saving} onChange={(e) => { year.set(Number(e.target.value)); setPreview(null) }}>
+            <select ref={yearBox} aria-label="Jahr der Buchung" value={year.value} disabled={busy || year.saving || payment.dirty || payment.saving} onChange={(e) => { year.set(Number(e.target.value)); setPreview(null) }}>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
           </label>
@@ -230,6 +247,41 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
           <span>Jahr der Buchung: {a.year}</span>
           <button type="button" className="btn small ghost" onClick={() => { setAskYear(true); focusYear.current = true }}>Jahr ändern</button>
         </div>
+      )}
+      {a.paymentChoice ? (
+        <fieldset>
+          <legend className="field-legend">Diesen Beleg buchen</legend>
+          <label className="checkline">
+            <input type="radio" name={`${a.id}-by-payment`} checked={!payment.value.byPayment} disabled={busy || payment.saving || year.dirty || year.saving} onChange={() => { payment.set({ byPayment: false, paidOn: a.paymentChoice?.paidOn ?? '' }); setPreview(null) }} /> nach Leistungszeitraum
+          </label>
+          <label className="checkline">
+            <input type="radio" name={`${a.id}-by-payment`} checked={payment.value.byPayment} disabled={busy || payment.saving || year.dirty || year.saving} onChange={() => { payment.set({ ...payment.value, byPayment: true }); setPreview(null) }} /> nach Zahlung{paidLabel && `, alles in ${paidLabel}`}
+          </label>
+          {asksPaidOn && payment.value.byPayment && (
+            <label className="field">
+              Bezahlt am
+              <input type="date" value={payment.value.paidOn} disabled={busy || payment.saving} onChange={(e) => { payment.set({ byPayment: true, paidOn: e.target.value }); setPreview(null) }} />
+            </label>
+          )}
+          {asksPaidOn && payment.value.byPayment && a.invoiceDate !== null && plausiblePaidOn(a, paidOn) && paidOn < a.invoiceDate && (
+            <div className="muted" role="status">Der Tag liegt vor dem Rechnungsdatum {fmtDate(a.invoiceDate)}. Stimmt das, etwa bei einer Vorauszahlung, speichern Sie ihn so.</div>
+          )}
+          <DraftActions draft={payment} onSave={savePayment} what="Diesen Beleg buchen" />
+          <div className="muted">
+            {asksPaidOn
+              ? 'Bei „nach Zahlung“ kommt der Beleg in den Abrechnungszeitraum, in dem Sie gezahlt haben. Vorgegeben ist das Rechnungsdatum; haben Sie an einem anderen Tag gezahlt, tragen Sie ihn ein.'
+              : '„Nach Zahlung“ geht vom Rechnungsdatum aus. Haben Sie in einem anderen Jahr gezahlt, ändern Sie danach das Jahr der Buchung.'}
+            {a.paymentChoice.heating && ' Heizkosten bleiben beim Zeitraum der Leistung, denn nach Verbrauch abgerechnet gehören sie dorthin.'}
+          </div>
+        </fieldset>
+      ) : a.byPayment === true && (
+        <div className="muted">Dieser Beleg wird nach Zahlung gebucht. Ändern lässt sich das, solange keine Zeile gebucht ist.</div>
+      )}
+      {a.heatingPeriodLabel && a.targetLabel && (
+        <div className="muted">Die Heizkosten kommen in die Heizperiode {a.heatingPeriodLabel}; abgerechnet wird sie in {a.targetLabel}.</div>
+      )}
+      {a.heatingElsewhere && (
+        <div className="muted">Die Heizkosten dieses Belegs kommen in die Heizperiode {a.heatingElsewhere.heatingPeriodLabel}; abgerechnet wird sie in {a.heatingElsewhere.targetLabel}. Das Jahr der Buchung oben zeigt, wohin die übrigen Zeilen kommen.</div>
       )}
       {a.propertyId === null && (
         <div className="warn">Zu welchem Objekt gehört dieser Beleg? Wählen Sie es bitte am Beleg unter „Ohne Position“; gebucht wird nur innerhalb eines Objekts.</div>
@@ -345,6 +397,8 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                       ))}
                       {line.state !== 'dismissed' && <option value="dismiss">Verwerfen</option>}
                     </select>
+                    {/* Eigener Leistungszeitraum laut E-Rechnung (#1033): Die Gründe unter der Tabelle nennen ihn, hier steht, welche Zeile gemeint ist */}
+                    {lineServiceText(line) !== null && <div className="muted">{lineServiceText(line)}</div>}
                   </td>
                   <td className="num" data-label="Betrag €">
                     <input aria-label="Betrag €" value={row.amount} onChange={(e) => patch(line.idx, { amount: e.target.value })} className="input-num" />
@@ -403,12 +457,12 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
               {ownTargets.map((c) => <option key={c.id} value={c.id}>{c.description}</option>)}
             </select>
           )}
-          <button type="button" className="btn small secondary" disabled={busy || year.dirty || year.saving} onClick={() => linkAll(ownTarget.id)}>Alle offenen Zeilen mit „{ownTarget.description}“ verknüpfen</button>
+          <button type="button" className="btn small secondary" disabled={busy || drafting} onClick={() => linkAll(ownTarget.id)}>Alle offenen Zeilen mit „{ownTarget.description}“ verknüpfen</button>
         </div>
       ) : combinableLines(a).length > 0 && (
         <div className="row center">
           <span className="muted">Eine Rechnung, eine Kostenposition (etwa Strom, Gas, Wasser)?</span>
-          <button type="button" className="btn small secondary" disabled={busy || year.dirty || year.saving} onClick={() => setCombining(true)}>Alle Zeilen als eine Position anlegen</button>
+          <button type="button" className="btn small secondary" disabled={busy || drafting} onClick={() => setCombining(true)}>{combineTitle(a)}</button>
         </div>
       )}
       {credit && (
@@ -448,6 +502,10 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
           <strong>Vorschau</strong>
           <ul>{previewLines(preview).map((t) => <li key={t}>{t}</li>)}</ul>
           {preview.notices.map((n) => <NoticeBox key={n} level="warning" action={n} />)}
+          {/* Was „Buchen“ gleich fragt, steht schon hier (#1033): Sonst käme die Frage nach einer Vorschau, die davon nichts sagt */}
+          {preview.errors.length === 0 && preview.confirm.length > 0 && (
+            <NoticeBox level="warning" action={<><span className="block">Vor dem Buchen fragt Mietfuchs nach:</span>{preview.confirm.map((c) => <span key={`${c.idx}-${c.message}`} className="block">{c.message}</span>)}</>} />
+          )}
           {preview.errors.map((e, i) => {
             const id = e.openItemId
             return (
@@ -466,11 +524,12 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
         <a href={receiptHref(a.file)} target="_blank" rel="noreferrer">📎 Beleg ansehen</a>
         <div className="grow" />
         {/* Sichtprüfung E30: Was fehlt, steht neben den gesperrten Knöpfen */}
+        {!busy && payment.dirty && <span className="muted">Erst speichern oder verwerfen, wonach der Beleg gebucht wird.</span>}
         {!busy && year.dirty && <span className="muted">Erst das Jahr speichern oder verwerfen.</span>}
-        {!busy && !year.dirty && decisions.length === 0 && <span className="muted">Wählen Sie zuerst je Zeile, was geschieht.</span>}
-        {!busy && !year.dirty && decisions.length > 0 && !preview && <span className="muted">Erst die Vorschau, dann buchen.</span>}
-        <button className="btn secondary" disabled={busy || year.dirty || year.saving || decisions.length === 0} onClick={() => void showPreview()}>Vorschau</button>
-        <button className="btn" disabled={busy || year.dirty || year.saving || !preview || preview.errors.length > 0} onClick={() => void book()}>Buchen</button>
+        {!busy && !drafting && decisions.length === 0 && <span className="muted">Wählen Sie zuerst je Zeile, was geschieht.</span>}
+        {!busy && !drafting && decisions.length > 0 && !preview && <span className="muted">Erst die Vorschau, dann buchen.</span>}
+        <button className="btn secondary" disabled={busy || drafting || decisions.length === 0} onClick={() => void showPreview()}>Vorschau</button>
+        <button className="btn" disabled={busy || drafting || !preview || preview.errors.length > 0} onClick={() => void book()}>Buchen</button>
       </div>
     </div>
   )

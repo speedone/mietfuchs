@@ -33,6 +33,56 @@ export const hasOwnRhythm = (plant: Pick<PlantRhythm, 'periodStartMonth'>): bool
 export const plantRules = (plant: PlantRhythm, objectRules: PeriodRules): PeriodRules =>
   plant.periodStartMonth === null ? objectRules : { startMonth: plant.periodStartMonth, changes: [...plant.periodChanges] }
 
+// Die Anlage, zu der eine Heizleistung gehört (Belegbuchung, #1315): **die eine Stelle** für Karte, Planer und Speichern. Es ist
+// die, die in diesen Tagen läuft. Reicht die Leistung über einen Kesseltausch (`swap`), die mit den meisten Tagen, bei Gleichstand
+// die spätere; eine stillgelegte bekommt nie etwas für die Zeit danach. `null`, wenn keine läuft oder mehrere Anlagen nebeneinander
+// heizen: Dann ordnet `plantForNewItem` (server/src/db/repository.ts) nach den Wohnungen zu. `rules`: ihre eigene Heizperiode, `null`
+// im Rhythmus des Objekts; `from`, `to`: die Tage, an denen sie läuft.
+export type BookingPlant = PlantRhythm & Succession & { endsOn?: string | null; name?: string }
+export type ServingPlant = { plantId: string; name: string; rules: PeriodRules | null; from: string | null; to: string | null; swap: boolean }
+export function plantServing(plants: readonly BookingPlant[] | undefined, objectRules: PeriodRules, span: { from: string; to: string }): ServingPlant | null {
+  const serving = plantsServing(plants, objectRules, span)
+  return serving.length === 1 ? serving[0] ?? null : null
+}
+// Dieselbe Frage je Linie von Täuschen: Heizen mehrere Anlagen nebeneinander, hat jede ihre Antwort.
+export function plantsServing(plants: readonly BookingPlant[] | undefined, objectRules: PeriodRules, span: { from: string; to: string }): ServingPlant[] {
+  const all = plants ?? []
+  const lines = byLine(all, all.flatMap((plant) => {
+    const life = plantSpan(plant, all)
+    const from = life.from !== null && life.from > span.from ? life.from : span.from
+    const to = life.to !== null && life.to < span.to ? life.to : span.to
+    return from <= to ? [{ plant, life, from, days: Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1 }] : []
+  }))
+  return lines.flatMap((running) => {
+    const [best] = running.sort((x, y) => y.days - x.days || (x.from < y.from ? 1 : -1))
+    return best ? [servingOf(best.plant, best.life, objectRules, running.length > 1)] : []
+  })
+}
+// Je Linie von Täuschen ihre Einträge
+const byLine = <T extends { plant: BookingPlant }>(all: readonly BookingPlant[], entries: readonly T[]): T[][] =>
+  [...new Set(entries.map((e) => lineRoot(e.plant, all)))].map((root) => entries.filter((e) => lineRoot(e.plant, all) === root))
+const servingOf = (plant: BookingPlant, life: { from: string | null; to: string | null }, objectRules: PeriodRules, swap: boolean): ServingPlant =>
+  ({ plantId: plant.id, name: plant.name ?? '', rules: hasOwnRhythm(plant) ? plantRules(plant, objectRules) : null, ...life, swap })
+const overlaps = (life: { from: string | null; to: string | null }, p: Pick<BillingPeriod, 'from' | 'to'>): boolean =>
+  (life.from === null || life.from <= p.to) && (life.to === null || life.to >= p.from)
+// Ohne Leistungszeitraum (Geldprüfung #1315): je Linie die Anlage, die in der Heizperiode zuletzt lief, die in `target` abgerechnet
+// wird, sonst käme eine Rechnung an die früher stillgelegte. Eine Anlage erst nach dem Ende dieser Heizperiode zählt nicht. `ending`:
+// ihre Heizperioden, die in `target` enden; `swap`: Eine andere derselben Linie lief in dieser Heizperiode auch.
+export function lastPlantsIn(plants: readonly BookingPlant[] | undefined, objectRules: PeriodRules, target: BillingPeriod): { plant: ServingPlant; ending: BillingPeriod[] }[] {
+  const all = plants ?? []
+  const lines = byLine(all, all.flatMap((plant) => {
+    const life = plantSpan(plant, all)
+    const ending = hasOwnRhythm(plant) ? heatingPeriodsEndingIn(plantRules(plant, objectRules), target).filter((h) => overlaps(life, h)) : []
+    return (hasOwnRhythm(plant) ? ending.length > 0 : overlaps(life, target)) ? [{ plant, life, ending }] : []
+  }))
+  return lines.map((line) => {
+    const last = line.reduce((best, r) => ((r.life.from ?? '') > (best.life.from ?? '') ? r : best))
+    const within = last.ending.at(-1) ?? target
+    const swap = all.some((p) => p.id !== last.plant.id && lineRoot(p, all) === lineRoot(last.plant, all) && overlaps(plantSpan(p, all), within))
+    return { plant: servingOf(last.plant, last.life, objectRules, swap), ending: last.ending }
+  })
+}
+
 export const sameSpan = (a: Pick<BillingPeriod, 'from' | 'to'>, b: Pick<BillingPeriod, 'from' | 'to'>): boolean => a.from === b.from && a.to === b.to
 
 // Ist die Heizperiode zugleich ein Abrechnungszeitraum des Objekts? Verglichen werden die Grenzen,
@@ -103,6 +153,17 @@ export function settlementKeyOf(
   const h = periodOfKey(plantRules(plant, objectRules), item.period)
   if (h === null) return { key: item.period, separate: false }
   return { key: periodContaining(objectRules, h.to).key, separate: settledSeparately(plant, objectRules, h) }
+}
+
+// Eine Position mit dem Zeitraum des Objekts, in dem sie abgerechnet wird, statt mit dem Schlüssel ihrer Heizperiode, der in
+// `heatingPeriod` steht (Belegbuchung, #1315): Der Eingang bucht in Zeiträume des Objekts und vergleicht danach. Jede andere
+// Position bleibt dieselbe. Nur zum Vergleichen und Zeigen, nie zum Speichern.
+export type SettledItem<T> = T & { heatingPeriod?: PeriodKey }
+export function inSettlementPeriod<T extends { period: PeriodKey; heatingPlantId?: string | null }>(
+  item: T, objectRules: PeriodRules, plants: readonly (PlantWay & { id: string })[],
+): SettledItem<T> {
+  const { key } = settlementKeyOf(item, objectRules, plants)
+  return key === item.period ? item : { ...item, period: key, heatingPeriod: item.period }
 }
 
 // ---------- Lässt sich eine Kostenart mit dem Vorzeitraum vergleichen? (#1174) ----------

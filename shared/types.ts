@@ -4014,7 +4014,7 @@ export type UploadLinks = {
   // einen am Beleg gewählten Zeitraum mitzieht (`periodAfterPlacing` in shared/assessment.ts), nur ohne gebuchte Zeile.
   assessment: {
     id: string; propertyId: string | null; open: boolean; period?: PeriodKey | null; periods?: PeriodKey[]
-    placement?: Pick<StoredAssessment, 'propertyId' | 'year' | 'requestedYear' | 'requestedPeriod' | 'invoiceDate' | 'serviceFrom' | 'serviceTo'> & Partial<Pick<StoredAssessment, 'serviceStart'>>
+    placement?: Pick<StoredAssessment, 'propertyId' | 'year' | 'requestedYear' | 'requestedPeriod' | 'invoiceDate' | 'serviceFrom' | 'serviceTo'> & Partial<Pick<StoredAssessment, 'serviceStart' | 'byPayment' | 'paidOn'>>
   } | null
   // Liegt bei einem Darlehen (#1148): Dann steht der Beleg auch ohne Kostenposition nicht im Eingang.
   atLoan?: boolean
@@ -4268,6 +4268,12 @@ export type StoredAssessment = {
   // Der Leistungsbeginn, wenn die Auswertung nur ihn und kein Ende gelesen hat (#1028), sonst null. Er entscheidet über
   // den Zielzeitraum statt des Rechnungsdatums (`dayOfAssessment`).
   serviceStart: string | null
+  // Nach Zahlung statt nach Leistungszeitraum buchen (#1033): alle Zeilen außer den Heizkosten kommen in das Jahr der
+  // Buchung, gleich was die Rechnung als Leistungszeitraum nennt (`placeLine` in shared/assessment.ts). Fehlt oder `false`: nach Leistung.
+  byPayment?: boolean
+  // Der Tag der Zahlung, vom Nutzer angegeben, nur mit `byPayment` ('JJJJ-MM-TT'). Gefragt wird er bei abweichendem
+  // Abrechnungsjahr: Dort bestimmt erst der Tag den Zeitraum, das Jahr der Buchung führte in einen falschen. Fehlt er: das Rechnungsdatum.
+  paidOn?: string | null
   vendor: string | null
   invoiceDate: string | null
   totalGrossCents: number | null
@@ -4307,6 +4313,11 @@ export type StoredAssessmentLine = {
   // `amountCents`; `null` oder fehlend: nicht bekannt (KI, berichtigter Betrag, Zuschlag auf Dokumentebene).
   inputVatCents?: number | null
   inputVatByRate?: VatByRate[] | null
+  // Der Leistungszeitraum dieser Zeile laut E-Rechnung (#1033); ohne ihn gilt der des Belegs (`placeLine` in
+  // shared/assessment.ts). Nennt sie nur eine Seite oder ein Ende vor dem Beginn, stehen die Angaben so da: Dann gilt
+  // ebenfalls der des Belegs, und die Ampel ist gelb (`unclearService`).
+  serviceFrom?: string | null
+  serviceTo?: string | null
 }
 
 // Die Angaben, die der Nutzer an einer Zeile vor dem Anlegen ändern kann.
@@ -4333,7 +4344,9 @@ export type LineFields = {
 // das Verknüpfen einer erneut ausgewerteten Zeile mit einer schon aus diesem Beleg gebuchten
 // Position (Integrationsdurchsicht, H1).
 export type LineDecision =
-  | { idx: number; action: 'create'; fields: LineFields; despiteCandidates?: boolean }
+  // `joined` (#1315): weitere Zeilen derselben neuen Position („Alle Zeilen als eine Position anlegen“). `fields` nennt dann
+  // Betrag und Lohnanteil der ganzen Position, also die Summe aller Zeilen; der Planer bucht alle oder keine.
+  | { idx: number; action: 'create'; fields: LineFields; despiteCandidates?: boolean; joined?: number[] }
   // `labor35aKind` (#698): nur für eine Position, die noch keine Art und keine verknüpfte Zeile hat (`laborKindOpen`).
   | { idx: number; action: 'link'; costItemId: string; amountCents?: number | null; labor35aCents?: number | null; labor35aKind?: Labor35aKind; despiteCandidates?: boolean }
   | { idx: number; action: 'dismiss' }
@@ -4370,6 +4383,11 @@ export type AssessmentLine = Omit<StoredAssessmentLine, 'assessmentId'> & {
   // Sind Teile dieser Quelle gelöscht (weniger Teile als Zeiträume): Die Ansicht nennt dann die übrigen statt des
   // Betrags der Zeile.
   partsDeleted?: true
+  // Wohin die offene Zeile gebucht wird, nur wenn eine Zeile des Belegs einen eigenen Leistungszeitraum hat (#1033): Zeilen mit
+  // verschiedener Angabe werden nicht zusammen eine Position.
+  place?: string
+  // Ob die Umsatzsteuer dieser Zeile gebucht wird, wenn sie woandershin kommt als der Beleg (#1033); sonst gilt die Angabe der Ansicht.
+  inputVatApplies?: boolean
   suggestion: LineSuggestion | null
 }
 
@@ -4383,6 +4401,16 @@ export type AssessmentView = StoredAssessment & {
   // Optional, weil Testattrappen und ältere Antworten ihn nicht tragen.
   targetPeriod?: PeriodKey
   targetLabel?: string
+  // Nur bei einer reinen Heizrechnung für eine Anlage mit eigener Heizperiode (#1315): die Heizperiode, in die sie kommt.
+  // `targetPeriod` ist dann der Zeitraum, in dem diese abgerechnet wird.
+  heatingPeriodLabel?: string
+  // Bei einem gemischten Beleg, dessen Heizzeilen in einen anderen Zeitraum kommen als er: ihre Heizperiode und dieser Zeitraum
+  heatingElsewhere?: { heatingPeriodLabel: string; targetLabel: string }
+  // Die Wahl „nach Leistungszeitraum“ oder „nach Zahlung“ (#1033), nur wenn sie etwas ändert und noch nichts gebucht ist.
+  // `label`: wohin „nach Zahlung“ bucht; `heating`: eine Zeile sind Heizkosten, für sie gilt die Wahl nicht.
+  // `paidOn`: nur bei abweichendem Abrechnungsjahr da, dann fragt die Karte das Zahlungsdatum statt des Jahres; der Wert ist
+  // der Tag, nach dem gebucht wird oder würde (das angegebene, sonst das Rechnungsdatum), null ohne beides.
+  paymentChoice?: { active: boolean; label: string; heating: boolean; paidOn?: string | null }
   // Hat das Objekt im Zeitraum der Buchung ein Mietverhältnis mit Umsatzsteuer (#316)? Nur dann zeigt der Eingang die
   // enthaltene Umsatzsteuer der Zeilen, und nur dann bucht er sie an die Position.
   inputVatApplies?: boolean
@@ -4399,12 +4427,16 @@ export type PreviewItem = {
   // Der Zeitraum der Position, nur bei abweichendem Rhythmus (#985, Gegenprüfung): Das Jahr allein sagt dort nicht, wohin
   // gebucht wird. Beim Kalenderobjekt fehlt es, die Vorschau nennt das Jahr wie bisher.
   periodLabel?: string
+  // Nur bei einer neuen Heizposition mit eigener Heizperiode (#1315): `year` und `periodLabel` nennen dann den Zeitraum, in dem
+  // sie endet und abgerechnet wird.
+  heatingPeriodLabel?: string
   beforeCents: number | null
   afterCents: number
   beforeLabor35aCents: number | null
   afterLabor35aCents: number | null
 }
-export type PreviewProblem = { idx: number | null; message: string; openItemId?: string }
+// `topic`: worum eine Rückfrage geht, danach heißt der Dialog (`confirmTitle` in client/src/assessment.ts)
+export type PreviewProblem = { idx: number | null; message: string; openItemId?: string; topic?: 'duplicate' | 'taxYear' }
 
 // Die Vorschau des Servers. `token` bindet eine Buchung an genau diesen Stand: Hat er sich bis
 // zum Buchen geändert, antwortet der Server mit 409 und einer neuen Vorschau.
@@ -5853,6 +5885,8 @@ export type VatKey = { category: string; rateBasisPoints: number }
 export type EInvoiceLine = {
   id: string; name: string; description: string | null; netCents: number; unitCode: string | null; vat: VatKey
   quantity: string | null; unitPrice: string | null
+  // Leistungszeitraum der Position (BT-134, BT-135), nur wenn die Rechnung ihn nennt; beide oder einer
+  periodStart?: string; periodEnd?: string
 }
 
 // Ein Abschlag (BG-20, `charge: false`) oder Zuschlag (BG-21) auf Dokumentebene, netto.

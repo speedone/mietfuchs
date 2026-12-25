@@ -79,6 +79,13 @@ function address(lines: unknown[], postcode: unknown, city: unknown, country: un
   return a.lines.length === 0 && a.postcode === null && a.city === null && a.country === null ? null : a
 }
 
+// Der Leistungszeitraum einer Position (BT-134, BT-135). Mit eigenem Leser: Ein Tag, der sich nicht lesen lässt, fehlt nur,
+// die Rechnung selbst bleibt lesbar.
+function linePeriod(read: (r: Reader) => [string | null, string | null]): Pick<EInvoiceLine, 'periodStart' | 'periodEnd'> {
+  const [periodStart, periodEnd] = read(new Reader())
+  return { ...(periodStart ? { periodStart } : {}), ...(periodEnd ? { periodEnd } : {}) }
+}
+
 // Texte mehrerer Elemente, leere weggelassen.
 const texts = (nodes: unknown[]): string[] => nodes.map(text).filter((t): t is string => t !== null)
 
@@ -114,6 +121,7 @@ function readUbl(root: unknown, syntax: EInvoiceSyntax): EInvoice {
       vat: r.vat(at(tax, 'ID'), at(tax, 'Percent'), `BT-152 ${label}`),
       quantity: text(at(l, credit ? 'CreditedQuantity' : 'InvoicedQuantity')),
       unitPrice: text(at(l, 'Price', 'PriceAmount')),
+      ...linePeriod((own) => [own.isoDate(at(l, 'InvoicePeriod', 'StartDate'), ''), own.isoDate(at(l, 'InvoicePeriod', 'EndDate'), '')]),
     }
   })
 
@@ -210,6 +218,7 @@ function readCii(root: unknown): EInvoice {
       vat: r.vat(at(tax, 'CategoryCode'), at(tax, 'RateApplicablePercent'), `BT-152 ${label}`),
       quantity: text(at(l, 'SpecifiedLineTradeDelivery', 'BilledQuantity')),
       unitPrice: text(at(l, 'SpecifiedLineTradeAgreement', 'NetPriceProductTradePrice', 'ChargeAmount')),
+      ...linePeriod((own) => [own.ciiDate(at(lineSettlement, 'BillingSpecifiedPeriod', 'StartDateTime'), ''), own.ciiDate(at(lineSettlement, 'BillingSpecifiedPeriod', 'EndDateTime'), '')]),
     }
   })
 

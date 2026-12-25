@@ -1331,6 +1331,13 @@
       "when": 1798169962490,
       "tag": "0189_zwei_tarife",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "6",
+      "when": 1798172394825,
+      "tag": "0190_zeilenzeitraum",
+      "breakpoints": true
     }
   ]
 }

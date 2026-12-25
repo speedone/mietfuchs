@@ -284,7 +284,8 @@ type _AiSlots = Assert<Matches<typeof schema.aiSlots.$inferSelect, AiSlotColumns
 type _Uploads = Assert<Matches<typeof schema.uploads.$inferSelect, Omit<UploadInfo, 'mtime' | 'period'> & { period: PeriodKey | null }>>
 
 // --- Belegbuchung (#170) ---
-type _Assessments = Assert<Matches<typeof schema.assessments.$inferSelect, StoredAssessment>>
+// `byPayment` (#1033) ist im Modell freiwillig, in der Zeile immer da.
+type _Assessments = Assert<Matches<typeof schema.assessments.$inferSelect, Omit<StoredAssessment, 'byPayment'> & Required<Pick<StoredAssessment, 'byPayment'>>>>
 type _AssessmentLines = Assert<Matches<typeof schema.assessmentLines.$inferSelect, StoredAssessmentLine>>
 
 // --- Wechsel des Rhythmus (#208) ---

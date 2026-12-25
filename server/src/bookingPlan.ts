@@ -17,24 +17,28 @@ import type {
 import { LABOR_35A_LABELS, readLabor35aKind } from '../../shared/labor35a.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { formatDayRange, isCalendarRules, periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
-import { amountProblem, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
-import { bookingPeriod, bookingTaxYear, candidateText, chosenOtherPeriod, heatingSwitchText, serviceSplitOf, unsplitByYear } from '../../shared/assessment.ts'
+import { amountProblem, closedHeatingRefusal, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
+import { bookingPeriod, bookingTaxYear, candidateText, categoryAtItem, splitsBeforeLinking, chosenOtherPeriod, heatingSeasonOf, heatingSwitchText, type LinePlace, ownPlace, ownServiceText, lateReceiptOf, paymentDay, placeLine, plantChoiceText, receiptBooking, receiptPaidYear, runningSeasonWay, serviceSplitOf, statedPayment, swapText, unsplitByYear } from '../../shared/assessment.ts'
 import { looksLikeRepayment } from '../../shared/categories.ts'
 import { sameCostCandidates } from '../../shared/duplicates.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
-import { heatingPeriodsEndingIn } from '../../shared/heatingPeriod.ts'
+import { type BookingPlant, hasOwnRhythm, plantRules, type SettledItem } from '../../shared/heatingPeriod.ts'
 import { paymentYear, spansTwoYears } from '../../shared/period.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
 import { compareText } from '../../shared/apportion.ts'
+import { allowsPaidOn, tenDayWindow } from '../../shared/paidOn.ts'
+import { estgShortPeriodDays, RECURRING_PAYMENT } from '../../shared/law/estg.ts'
+import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
+import { storedOutflowYear } from './outflow.ts'
 import { SPLIT_TIE, splitByService, splitInputVatParts } from './serviceSplit.ts'
 import { isDeviceKeyKind } from '../../shared/deviceKey.ts'
-import { attachedText, bookedPeriodOf, candidatePool, carriesCredit, changeOf, lineCandidates, lineDraft, lineState, ownItemIds, twinText, type BookedLine, type LineChange } from './assessment.ts'
+import { attachedText, bookedPeriodOf, candidatePool, carriesCredit, changeOf, closedSeasonOf, lineCandidates, lineDraft, lineState, ownItemIds, twinText, type BookedLine, type LineChange } from './assessment.ts'
 
 export type PlanInput = {
   assessment: StoredAssessment
   lines: readonly StoredAssessmentLine[]
   // Alle Positionen aller Objekte: Ein Ziel aus einem anderen Objekt soll benannt werden können
-  items: readonly CostItem[]
+  items: readonly SettledItem<CostItem>[]
   // Alle gebuchten Zeilen aller Auswertungen
   booked: readonly BookedLine[]
   // Die Wohnungen des Objekts der Auswertung
@@ -46,12 +50,13 @@ export type PlanInput = {
   // Abgeschlossene Abrechnungen aller Objekte (Integrationsdurchsicht vor 0.10): Ändert die Buchung
   // den Betrag einer Position in einem solchen Zeitraum, sagt die Vorschau es
   closed: readonly { propertyId: string; period: PeriodKey }[]
+  // Abgeschlossene getrennte Heizkostenabrechnungen der Anlagen dieses Objekts (#1315)
+  closedHeating?: readonly { plantId: string; period: PeriodKey }[]
   // Die Regeln der Zeiträume des Objekts der Auswertung (#208); Pflicht (Durchsicht von #226, M1).
   rules: PeriodRules
-  // Die eigene Heizperiode der einzigen Anlage des Objekts (Heizung PR 5); fehlt sie, folgt die
-  // Heizung dem Objekt. Nur für den Satz der Vorschau: Die Position kommt in die Heizperiode, die im
-  // Zielzeitraum endet, mit dem Jahr der Zahlung nach `paymentYear` (wie repository.ts).
-  heatingRules?: PeriodRules | null
+  // Die Heizanlagen des Objekts; fehlen sie, folgt die Heizung dem Objekt. Anlage und Heizperiode einer Heizposition stehen damit
+  // schon im Plan (`plantServing`, `heatingSeasonOf`), und das Buchen schreibt genau sie.
+  plants?: readonly BookingPlant[]
   // Hat das Objekt ein Mietverhältnis mit Umsatzsteuer in diesen Tagen (#316, `hasVatTenancyIn`)? Nur dann geht die
   // enthaltene Umsatzsteuer der Zeilen (E-Rechnung) an die Position. Fehlt die Angabe, nie.
   vatTenancyIn?: (from: string, to: string) => boolean
@@ -60,18 +65,47 @@ export type PlanInput = {
 // Der Zeitraum, in den eine Auswertung bucht (#208, `bookingPeriod`), und die Bezeichnung eines
 // Schlüssels nach den Regeln des Objekts.
 // Sind schon Zeilen gebucht, bindet ihr Zeitraum (#985, Durchsicht S3, `bookedPeriodOf`).
+const boundReceipt = (input: PlanInput) => ({ ...receiptBooking(input.assessment), bookedPeriod: bookedPeriodOf(input, input.assessment, input.lines, input.items) })
 const targetOfPlan = (input: PlanInput): BillingPeriod =>
-  bookingPeriod(input.rules, { ...input.assessment, bookedPeriod: bookedPeriodOf(input.lines, input.items) })
+  bookingPeriod(input.rules, boundReceipt(input))
 // Verknüpft eine Entscheidung mit einer Position im gewählten Zeitraum, obwohl das Rechnungsdatum woandershin bucht, ist
 // das die ausdrückliche Wahl des Nutzers (#985, Durchsicht S1, `chosenOtherPeriod`): Der gewählte Zeitraum wird das Ziel
 // des ganzen Plans, damit kein Beleg in zwei Zeiträumen steht; danach hält ihn die Bindung an gebuchte Zeilen.
 function targetWithDecisions(input: PlanInput, decisions: readonly LineDecision[]): BillingPeriod {
   const base = targetOfPlan(input)
-  const chosen = chosenOtherPeriod(input.rules, { ...input.assessment, bookedPeriod: bookedPeriodOf(input.lines, input.items) }, base)
+  const chosen = chosenOtherPeriod(input.rules, boundReceipt(input), base)
   if (chosen === null) return base
-  const intoChosen = decisions.some((d) => d.action === 'link' &&
-    input.items.some((i) => i.id === d.costItemId && i.propertyId === input.assessment.propertyId && i.period === chosen.key))
+  // Eine Zeile mit eigenem Leistungszeitraum (#1033) zieht die übrigen nicht mit.
+  const intoChosen = decisions.some((d) => {
+    const item = d.action === 'link' ? input.items.find((i) => i.id === d.costItemId && i.propertyId === input.assessment.propertyId && i.period === chosen.key) : undefined
+    return item !== undefined &&
+      !input.lines.some((l) => l.idx === d.idx && ownPlace(placeLine(input.rules, input.plants, { ...input.assessment, siblings: input.lines }, { ...l, category: categoryAtItem(l, item) })))
+  })
   return intoChosen ? chosen : base
+}
+// Die Heizperiode einer gespeicherten Heizposition, nach den Regeln ihrer Anlage
+const seasonLabel = (input: PlanInput, plantId: string | null | undefined, period: PeriodKey): string => {
+  const plant = input.plants?.find((x) => x.id === plantId)
+  const p = periodOfKey(plant && hasOwnRhythm(plant) ? plantRules(plant, input.rules) : input.rules, period)
+  return p ? periodLabel(p) : period
+}
+// Der Hinweis, wenn sich eine Heizposition einer abgeschlossenen getrennten Heizkostenabrechnung ändert (#1315), sonst null. Eine neue
+// lehnt der Plan ab (`closedSeasonOf`).
+function closedHeatingNotice(input: PlanInput, category: string, period: PeriodKey, plantId?: string | null): string | null {
+  if (category !== HEATING_CATEGORY || !(input.closedHeating ?? []).some((c) => c.period === period && c.plantId === plantId)) return null
+  return closedPeriodNotice(seasonLabel(input, plantId, period), 'Heizkostenabrechnung')
+}
+// Warum eine Heizleistung ganz in eine Heizperiode kommt, obwohl sie über mehrere reicht, mit dem Betrag und was es nach Tagen wäre;
+// dazu der Satz zum Kesseltausch. Beim Anlegen und beim Verknüpfen dieselben Sätze.
+function heatingNotices(place: LinePlace<StoredAssessment>, cents: number): string[] {
+  const swap = swapText(place)
+  const { serviceFrom, serviceTo } = place.a
+  const rules = place.plant?.rules
+  const parts = place.spans && rules && serviceFrom && serviceTo ? splitByService(rules, { id: SPLIT_TIE, description: '', amountCents: cents, serviceFrom, serviceTo }) : []
+  return [
+    ...(parts.length > 1 ? [`${ownServiceText(place)}. Das sind ${euro(cents)}; nach Tagen wären es ${parts.map((p) => `${euro(p.amountCents)} für ${periodLabel(p.period)}`).join(' und ')}. Heizkosten teilt Mietfuchs nicht nach Tagen`] : []),
+    ...(swap === null ? [] : [swap]),
+  ]
 }
 const labelOfKey = (input: PlanInput, key: PeriodKey): string => {
   const p = periodOfKey(input.rules, key)
@@ -82,8 +116,8 @@ export type BookingWrite =
   // `createSource` (#1027): die Quelle der Teile einer nach Tagen geteilten Zeile, vor den Teilen geschrieben (Fremdschlüssel);
   // ein Teil trägt sie in `sourceId`.
   | { kind: 'createSource'; id: string; propertyId: string }
-  | { kind: 'createItem'; id: string; body: CostItemBody & { propertyId: string } & Partial<InputVatFields>; sourceId?: string }
-  | { kind: 'updateItem'; id: string; patch: { amountCents: number; labor35aCents: number | null; labor35aKind?: Labor35aKind; invoiceFile?: string } & Partial<InputVatFields> }
+  | { kind: 'createItem'; id: string; body: CostItemBody & { propertyId: string } & Partial<InputVatFields>; sourceId?: string; heating?: { plantId?: string; period?: PeriodKey; taxYear?: number | null } }
+  | { kind: 'updateItem'; id: string; patch: { amountCents: number; labor35aCents: number | null; labor35aKind?: Labor35aKind; invoiceFile?: string; taxYear?: number | null } & Partial<InputVatFields> }
   | { kind: 'line'; idx: number; change: LineChange }
 
 export type Planned = {
@@ -128,15 +162,20 @@ const quote = (s: string): string => `„${s}“`
 type Link = { assessmentId: string; idx: number; file: string; amountCents: number | null; labor35aCents: number | null; inputVatCents?: number | null; inputVatByRate?: VatByRate[] | null }
 
 export function planBooking(input: PlanInput, decisions: readonly LineDecision[], newId: () => string): Planned {
-  const a = input.assessment
-  const targetPeriod = targetWithDecisions(input, decisions)
+  const a = { ...input.assessment, siblings: input.lines }
+  const receiptPeriod = targetWithDecisions(input, decisions)
+  // Was für eine Zeile gilt, wenn die Rechnung ihr einen eigenen Leistungszeitraum gibt (#1033): Auswertung und Zielzeitraum.
+  // Sonst die des Belegs.
+  const placeOf = (line: StoredAssessmentLine, category: string): LinePlace<StoredAssessment> => {
+    const place = placeLine(input.rules, input.plants, a, { ...line, category })
+    return ownPlace(place) ? place : { ...place, target: receiptPeriod }
+  }
   // Zieht eine Verknüpfung den Beleg in den gewählten Zeitraum (#985, Gegenprüfung), nennt die Vorschau ihn; Ansicht,
   // gelber Satz und Hinweis auf einen abgeschlossenen Zeitraum folgen dann ihm, nicht dem Rechnungsdatum.
-  const switched = targetPeriod.key !== targetOfPlan(input).key
-  const targetClosed = input.closed.some((c) => c.propertyId === a.propertyId && c.period === targetPeriod.key)
+  const switched = receiptPeriod.key !== targetOfPlan(input).key
   // Beim Kalenderobjekt sagt das Jahr alles; sonst nennt die Vorschau je Position den Zeitraum.
   const periodLabelOf = (key: PeriodKey): { periodLabel?: string } => (isCalendarRules(input.rules) ? {} : { periodLabel: labelOfKey(input, key) })
-  const vatApplies = input.vatTenancyIn?.(targetPeriod.from, targetPeriod.to) === true
+  const vatIn = (p: BillingPeriod): boolean => input.vatTenancyIn?.(p.from, p.to) === true
   const errors: PreviewProblem[] = []
   const confirm: PreviewProblem[] = []
   const notices: string[] = []
@@ -179,25 +218,25 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     const ownItems = line.reassessed ? input.items.filter((i) => own.has(i.id)) : []
     const held = lineCandidates(others, a, body, input.booked, { own: ownItems, twinFiles: input.twinFiles, target: first.key })
     if (held.own.length > 0) {
-      return { idx: d.idx, message: `Dieser Beleg ist schon gebucht (an ${held.own.map((i) => quote(i.description)).join(', ')}). Ist ${quote(body.description)} dort schon enthalten, legen Sie die Zeile nicht noch einmal an, sonst wird die Rechnung zweimal verteilt; verwerfen Sie sie. Legen Sie sie nur an, wenn sie dort nicht enthalten ist.` }
+      return { idx: d.idx, topic: 'duplicate', message: `Dieser Beleg ist schon gebucht (an ${held.own.map((i) => quote(i.description)).join(', ')}). Ist ${quote(body.description)} dort schon enthalten, legen Sie die Zeile nicht noch einmal an, sonst wird die Rechnung zweimal verteilt; verwerfen Sie sie. Legen Sie sie nur an, wenn sie dort nicht enthalten ist.` }
     }
     if (held.attached.length > 0 || held.twin.length > 0) {
       const texts = [...(held.attached.length > 0 ? [attachedText(held.attached)] : []), ...(held.twin.length > 0 ? [twinText(held.twin, (f) => input.fileNames.get(f) ?? f)] : [])]
-      return { idx: d.idx, message: `${texts.join(' ')} Ist ${quote(body.description)} dort schon enthalten, legen Sie die Zeile nicht noch einmal an, sonst wird die Rechnung zweimal verteilt; ${split ? 'verwerfen Sie sie' : 'verknüpfen Sie sie besser oder verwerfen Sie sie'}. Legen Sie sie nur an, wenn sie dort nicht enthalten ist.` }
+      return { idx: d.idx, topic: 'duplicate', message: `${texts.join(' ')} Ist ${quote(body.description)} dort schon enthalten, legen Sie die Zeile nicht noch einmal an, sonst wird die Rechnung zweimal verteilt; ${split ? 'verwerfen Sie sie' : 'verknüpfen Sie sie besser oder verwerfen Sie sie'}. Legen Sie sie nur an, wenn sie dort nicht enthalten ist.` }
     }
     const standing = found.map((f) => `für ${periodLabel(f.at)} steht schon ${f.candidates.map(candidateText).join(', ')}`).join('; ')
     const Standing = standing.charAt(0).toUpperCase() + standing.slice(1)
     if (found.length > 0 && body.amountCents < 0) {
       // Eine Gutschrift wird nie verknüpft; die Rückfrage rät deshalb nicht dazu.
-      return { idx: d.idx, message: `${Standing}, eine Gutschrift derselben Kostenart wie ${quote(body.description)}. Ist es dieselbe Gutschrift, legen Sie sie nicht noch einmal an, sonst wird sie zweimal abgezogen. Ist es eine zweite Gutschrift, legen Sie sie als neue Position an.` }
+      return { idx: d.idx, topic: 'duplicate', message: `${Standing}, eine Gutschrift derselben Kostenart wie ${quote(body.description)}. Ist es dieselbe Gutschrift, legen Sie sie nicht noch einmal an, sonst wird sie zweimal abgezogen. Ist es eine zweite Gutschrift, legen Sie sie als neue Position an.` }
     }
     if (found.length > 0) {
       const same = split
         ? 'Ist es dieselbe Rechnung (etwa eine Schätzung), legen Sie sie nicht zusätzlich an, sonst wird sie zweimal verteilt: Verknüpfen lässt sich eine Rechnung, die nach Tagen geteilt wird, nicht; löschen Sie dann die vorhandene Position und legen Sie die Rechnung hier an.'
         : 'Ist es dieselbe Rechnung, verknüpfen Sie den Beleg besser mit ihr, sonst wird sie zweimal verteilt.'
-      return { idx: d.idx, message: `${Standing}, dieselbe Kostenart wie ${quote(body.description)}. ${same} Ist es eine zweite Rechnung, legen Sie sie als neue Position an.` }
+      return { idx: d.idx, topic: 'duplicate', message: `${Standing}, dieselbe Kostenart wie ${quote(body.description)}. ${same} Ist es eine zweite Rechnung, legen Sie sie als neue Position an.` }
     }
-    if (twinBooked) return { idx: d.idx, message: `Ein Beleg mit gleichem Inhalt ist schon gebucht. Legen Sie ${quote(body.description)} nur an, wenn es wirklich eine zweite Rechnung ist.` }
+    if (twinBooked) return { idx: d.idx, topic: 'duplicate', message: `Ein Beleg mit gleichem Inhalt ist schon gebucht. Legen Sie ${quote(body.description)} nur an, wenn es wirklich eine zweite Rechnung ist.` }
     return null
   }
 
@@ -209,16 +248,89 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
   // der Wechsel des Rhythmus ihn neu, und ein Teil ohne ihn wäre keiner. Die Zeile hängt am Teil des Zielzeitraums
   // (`bookingPeriod`), sonst am ersten; so bindet sie die übrigen Zeilen wie bisher an diesen Zeitraum.
   // Die Teile einer Quelle, die dieser Beleg nach Tagen geteilt angelegt hat (#1027): alle Teile mit dem
-  // Leistungszeitraum der Auswertung, und eine Zeile dieses Belegs hängt an einem davon. Sonst null.
-  const receiptSourceOf = (t: CostItem): CostItem[] | null => {
-    if (!t.sourceId || !a.serviceFrom || !a.serviceTo) return null
+  // Leistungszeitraum der Auswertung, und eine Zeile dieses Belegs hängt an einem davon. Sonst null. Mit eigenem
+  // Leistungszeitraum (#1033) zählt der der Zeile, die daran hängt.
+  const receiptSourceOf = (t: SettledItem<CostItem>): SettledItem<CostItem>[] | null => {
+    if (!t.sourceId || !t.serviceFrom || !t.serviceTo) return null
     const parts = input.items.filter((i) => i.sourceId === t.sourceId)
-    if (!parts.every((p) => p.serviceFrom === a.serviceFrom && p.serviceTo === a.serviceTo)) return null
+    if (!parts.every((p) => p.serviceFrom === t.serviceFrom && p.serviceTo === t.serviceTo)) return null
     const ids = new Set(parts.map((p) => p.id))
-    if (!input.lines.some((l) => l.costItemId !== null && ids.has(l.costItemId) && lineState(l) !== 'open' && lineState(l) !== 'dismissed')) return null
+    const sameService = (l: StoredAssessmentLine): boolean => { const at = placeOf(l, l.category).a; return at.serviceFrom === t.serviceFrom && at.serviceTo === t.serviceTo }
+    if (!input.lines.some((l) => l.costItemId !== null && ids.has(l.costItemId) && lineState(l) !== 'open' && lineState(l) !== 'dismissed' && sameService(l))) return null
     return [...parts].sort((x, y) => compareText(x.period, y.period))
   }
-  const createSplit = (idx: number, line: StoredAssessmentLine, whole: CostItemBody, serviceFrom: string, serviceTo: string, labor: number | null): void => {
+  // Die Zeilen einer Position als eine Zeile: Summe der Beträge, der Lohnanteile und der enthaltenen Umsatzsteuer (nur wenn
+  // jede sie nennt). Der Leistungszeitraum ist der der ersten; `joinProblem` lässt nur Zeilen zu, die an dieselbe Stelle kommen.
+  const wholeOf = (all: readonly StoredAssessmentLine[], withLabor: boolean): StoredAssessmentLine => {
+    const [first] = all
+    if (!first) throw new Error('Eine Position ohne Zeile')
+    const labors = withLabor ? all.flatMap((l) => l.labor35aCents ?? []) : []
+    const vats = all.map((l) => vatOfLine(l, l.amountCents))
+    const vat = vats.every((v): v is LineVat => v !== null) ? sumLineVat(vats) : null
+    return {
+      ...first, amountCents: all.reduce((s, l) => s + (l.amountCents ?? 0), 0), labor35aCents: labors.length > 0 ? labors.reduce((s, c) => s + c, 0) : null,
+      inputVatCents: vat?.inputVatCents ?? null, inputVatByRate: vat?.inputVatByRate ?? null, reassessed: all.some((l) => l.reassessed),
+    }
+  }
+  // Passen diese Zeilen mit der gewählten Kostenart nicht in eine Position, der Satz mit Zeile, Grund und Ausweg, sonst null.
+  // Maßstab ist die Stelle, an die die meisten kommen (bei Gleichstand der höhere Betrag, dann die frühere Stelle), nie die
+  // Reihenfolge der Zeilen.
+  const joinProblem = (all: readonly StoredAssessmentLine[], f: LineFields, whole: StoredAssessmentLine): string | null => {
+    const unusable = all.filter((l) => l.amountCents === null || l.amountCents <= 0)
+    if (unusable.length > 0) return `${unusable.map(named).join(', ')}: Eine Gutschrift oder eine Zeile ohne Betrag wird nicht mit anderen zusammengefasst. Es ist nichts gebucht.`
+    if (f.amountCents !== whole.amountCents || f.labor35aCents !== whole.labor35aCents) return 'Die Beträge der Zeilen haben sich geändert. Es ist nichts gebucht. Bitte laden Sie die Seite neu.'
+    const spots = new Map<string, { text: string; lines: StoredAssessmentLine[]; cents: number }>()
+    for (const l of all) {
+      const at = placeOf(l, f.category)
+      const split = serviceSplitOf(input.rules, at.a, f.category)
+      const heat = f.category === HEATING_CATEGORY ? heatingSeasonOf(input.rules, input.plants, at) : null
+      const season = at.heatingPeriod ?? heat?.season
+      // Nach einem Kesseltausch gehören Zeilen desselben Zeitraums an verschiedene Anlagen
+      const plant = heat?.plant && (input.plants ?? []).length > 1 ? heat.plant : null
+      const toPlant = plant ? ` an die Heizanlage „${plant.name}“` : ''
+      const [key, text] = split !== null && at.a.serviceFrom && at.a.serviceTo
+        ? [`${at.a.serviceFrom}/${at.a.serviceTo}`, `nach Tagen geteilt in ${split.map(periodLabel).join(' und ')} (Leistung ${formatDayRange(at.a.serviceFrom, at.a.serviceTo)})`]
+        : [`${(season ?? at.target).key}/${plant?.plantId ?? ''}`, (season ? `in die Heizperiode ${periodLabel(season)}` : `nach ${periodLabel(at.target)}`) + toPlant]
+      const spot = spots.get(key) ?? { text, lines: [], cents: 0 }
+      spot.lines.push(l)
+      spot.cents += l.amountCents ?? 0
+      spots.set(key, spot)
+    }
+    const [home, ...odd] = [...spots].sort(([x, s], [y, t]) => t.lines.length - s.lines.length || t.cents - s.cents || compareText(x, y)).map(([, s]) => s)
+    if (!home || odd.length === 0) return null
+    const out = odd.reduce((n, s) => n + s.lines.length, 0)
+    const rest = home.lines.length === 1 ? 'die andere gewählte Zeile' : 'die übrigen gewählten Zeilen'
+    const what = odd.map((s) => `${s.lines.map(named).join(', ')} ${s.lines.length === 1 ? 'gehört' : 'gehören'} ${s.text}`).join('; ')
+    return `Es ist nichts gebucht: ${what}, ${rest} ${home.text}. ` +
+      (home.lines.length === 1 ? 'Legen Sie die Zeilen einzeln an.'
+        : out === 1 ? 'Wählen Sie diese Zeile ab und legen Sie sie danach einzeln an.' : 'Wählen Sie diese Zeilen ab und legen Sie sie danach einzeln an.')
+  }
+  // Das Jahr der Zahlung (`bookingTaxYear`). Liegt es im Zeitraum der Position, nennt es ein kurzer Satz; sonst (Geldprüfung #1033, etwa
+  // die Jahresrechnung vom Februar) einer mit dem Datum für alle Positionen dieses Belegs zusammen.
+  const paidOf = (la: StoredAssessment): StoredAssessment => (a.byPayment === true ? a : la)
+  const paidDay = a.byPayment === true && statedPayment(a) === null ? null : paymentDay(a)
+  const paidWhere = paidDay === null ? '' : ` nach dem ${statedPayment(a) === null ? 'Rechnungsdatum' : 'Zahlungsdatum'} ${formatDayRange(paidDay, paidDay)}`
+  const paidOutside = new Map<number, string[]>()
+  const nearNewYear: string[] = []
+  // Rechnung aus den letzten zwei Wochen des Jahres ohne Zahlungsdatum: meist erst im Januar bezahlt, zählt aber im Jahr der Rechnung
+  const lateInvoice: string[] = []
+  const lateInvoiceDay = statedPayment(a) === null && paidDay !== null && /-12-(1[89]|2\d|3[01])$/.test(paidDay) ? paidDay : null
+  const noteTaxYear = (description: string, item: Pick<CostItemBody, 'category' | 'key'>, period: BillingPeriod, year: number | null, season?: BillingPeriod): void => {
+    if (lateInvoiceDay !== null && allowsPaidOn(item) && (year ?? Number(period.from.slice(0, 4))) === Number(lateInvoiceDay.slice(0, 4))) lateInvoice.push(description)
+    if (year === null) return
+    if (paidDay !== null && tenDayWindow(paidDay, item.category)) nearNewYear.push(description)
+    const clamped = paidDay !== null && Number(paidDay.slice(0, 4)) !== year
+    if (!clamped && (year < Number(period.from.slice(0, 4)) || year > Number(period.to.slice(0, 4)))) {
+      paidOutside.set(year, [...(paidOutside.get(year) ?? []), description])
+      return
+    }
+    notices.push(`${quote(description)}: ${season ? `Heizperiode ${periodLabel(season)}, ` : ''}Jahr der Zahlung ${year}.` +
+      (clamped ? ` Das ${statedPayment(a) === null ? 'Rechnungsdatum' : 'Zahlungsdatum'} ${formatDayRange(paidDay, paidDay)} liegt außerhalb der Jahre, die zu ${periodLabel(period)} passen; prüfen Sie das Jahr der Zahlung im Formular.` : ''))
+  }
+  const someOf = (all: readonly string[]): string => (all.length > 4 ? `${all.slice(0, 3).map(quote).join(', ')} und ${all.length - 3} weitere` : all.map(quote).join(', '))
+  const createSplit = (idx: number, line: StoredAssessmentLine, whole: CostItemBody, serviceFrom: string, serviceTo: string, labor: number | null, place: LinePlace<StoredAssessment>): void => {
+    const { a, target: targetPeriod } = place
+    const own = ownPlace(place)
     const body = { ...whole, serviceFrom, serviceTo }
     const parts = splitByService(input.rules, {
       id: SPLIT_TIE, description: body.description, amountCents: body.amountCents, ...(body.labor35aCents ? { labor35aCents: body.labor35aCents } : {}), serviceFrom, serviceTo,
@@ -229,14 +341,10 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     const ids = parts.map(() => newId())
     const home = Math.max(0, parts.findIndex((p) => p.period.key === targetPeriod.key))
     createWrites.push({ kind: 'createSource', id: sourceId, propertyId: a.propertyId ?? '' })
-    notices.push(`${quote(body.description)}: Der Leistungszeitraum ${formatDayRange(serviceFrom, serviceTo)} reicht über ${parts.length} Abrechnungszeiträume. Die Rechnung wird nach Tagen geteilt, wie beim Erfassen von Hand: ${parts.map((p) => `${periodLabel(p.period)}: ${euro(p.amountCents)} (${p.days} ${p.days === 1 ? 'Tag' : 'Tage'})`).join(', ')}.`)
+    notices.push(`${quote(body.description)}: Der Leistungszeitraum ${own ? 'dieser Zeile ' : ''}${formatDayRange(serviceFrom, serviceTo)} reicht über ${parts.length} Abrechnungszeiträume. ${own ? 'Sie' : 'Die Rechnung'} wird nach Tagen geteilt, wie beim Erfassen von Hand: ${parts.map((p) => `${periodLabel(p.period)}: ${euro(p.amountCents)} (${p.days} ${p.days === 1 ? 'Tag' : 'Tage'})`).join(', ')}.`)
     for (const [i, part] of parts.entries()) {
-      const taxYear = bookingTaxYear(part.period, a)
-      if (taxYear !== null) {
-        const py = paymentYear(part.period, a.invoiceDate, a.year)
-        notices.push(`${quote(part.description)}: Jahr der Zahlung ${taxYear}.` +
-          (py.clamped && a.invoiceDate ? ` Das Rechnungsdatum ${a.invoiceDate.slice(8, 10)}.${a.invoiceDate.slice(5, 7)}.${a.invoiceDate.slice(0, 4)} liegt außerhalb der Jahre, die zu ${periodLabel(part.period)} passen; prüfen Sie das Jahr der Zahlung im Formular.` : ''))
-      }
+      const taxYear = bookingTaxYear(part.period, a, body)
+      noteTaxYear(part.description, body, part.period, taxYear)
       const share = vatShares[i]
       const vat = share && share.inputVatCents !== null && input.vatTenancyIn?.(part.period.from, part.period.to) === true ? share : null
       if (vat !== null) notices.push(`${quote(part.description)}: darin ${euro(vat.inputVatCents ?? 0)} Umsatzsteuer aus der E-Rechnung.`)
@@ -266,8 +374,10 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     errors.push({ idx: null, message: 'Zu welchem Objekt gehört dieser Beleg? Bitte wählen Sie es zuerst; gebucht wird nur innerhalb eines Objekts.' })
   }
 
+  // Mehrere Zeilen als eine neue Position (`joined`, #1315): je Entscheidung ihre Zeilen, die erste zuerst
+  const together = new Map<number, StoredAssessmentLine[]>()
   for (const d of decisions) {
-    const line = input.lines.find((l) => l.idx === d.idx)
+    let line = input.lines.find((l) => l.idx === d.idx)
     if (!line) {
       errors.push({ idx: d.idx, message: 'Diese Zeile der Auswertung gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
       continue
@@ -279,6 +389,40 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     seen.add(d.idx)
     const state = lineState(line)
     decided.push({ idx: d.idx, state })
+
+    if (d.action === 'create' && d.joined && d.joined.length > 0) {
+      const rest = d.joined.flatMap((idx) => input.lines.filter((l) => l.idx === idx))
+      if (rest.length !== d.joined.length || d.joined.some((idx) => seen.has(idx)) || new Set(d.joined).size !== d.joined.length) {
+        errors.push({ idx: d.idx, message: 'Die Zeilen der Auswertung haben sich geändert. Bitte laden Sie die Seite neu.' })
+        continue
+      }
+      for (const l of rest) { seen.add(l.idx); decided.push({ idx: l.idx, state: lineState(l) }) }
+      const all = [line, ...rest]
+      const whole = wholeOf(all, d.fields.labor35aCents !== null)
+      const made = line.costItemId
+      if (state === 'created' && rest.every((l) => lineState(l) === 'linked' && l.costItemId === made) && sameCreate(d.fields, { ...whole, labor35aCents: d.fields.labor35aCents }, input, a)) {
+        unchanged.push(d.idx)
+        continue
+      }
+      const taken = all.filter((l) => lineState(l) !== 'open')
+      if (taken.length > 0) {
+        conflicts.push(`${taken.map(named).join(', ')} ${taken.length === 1 ? 'ist' : 'sind'} nicht mehr offen. Es ist nichts gebucht.`)
+        continue
+      }
+      const problem = joinProblem(all, d.fields, whole)
+      if (problem !== null) {
+        errors.push({ idx: d.idx, message: problem })
+        continue
+      }
+      // Eine Zeile, die klar als etwas anderes erkannt ist und zwischen Heizung und kalten Kosten wechselt, nur nach
+      // Rückfrage (N2), gleich an welcher Stelle sie steht. Bei einer nicht erkannten sagt es schon die gewählte Kostenart.
+      if (!d.despiteCandidates) for (const l of all) {
+        const switched = l.category === '' ? null : heatingSwitchText(l, d.fields.category)
+        if (switched !== null) confirm.push({ idx: d.idx, message: `${named(l)}: ${switched}` })
+      }
+      together.set(d.idx, all)
+      line = whole
+    }
 
     if (d.action === 'create') {
       if (state === 'created') {
@@ -298,16 +442,19 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         errors.push({ idx: d.idx, message: `${quote(d.fields.description || line.description)}: Die gewählte Wohnung gehört nicht zu diesem Objekt (oder ist gelöscht). Bitte wählen Sie sie neu.` })
         continue
       }
-      const built = costItemBody(lineDraft(d.fields, { vendor: a.vendor ?? '', invoiceFile: a.file, taxYear: bookingTaxYear(targetPeriod, a) }, input.units), input.units, targetPeriod.key)
+      const at = placeOf(line, d.fields.category)
+      const { a: la, target: targetPeriod } = at
+      const built = costItemBody(lineDraft(d.fields, { vendor: a.vendor ?? '', invoiceFile: a.file, taxYear: bookingTaxYear(targetPeriod, paidOf(la), d.fields) }, input.units), input.units, targetPeriod.key)
       if ('error' in built) {
-        errors.push({ idx: d.idx, message: `${quote(d.fields.description || line.description)}: ${built.error}` })
+        // Das Fenster für mehrere Zeilen hat kein Feld dafür (etwa Kosten der Gemeinschaft); der Weg führt über die Zeilen.
+        errors.push({ idx: d.idx, message: `${quote(d.fields.description || line.description)}: ${built.error}${d.joined?.length ? ' In einem Schritt lässt sich diese Rechnung so nicht buchen: Schließen Sie das Fenster und wählen Sie je Zeile, was geschieht.' : ''}` })
         continue
       }
       const body = built.body
       // Reicht der Leistungszeitraum über mehrere Abrechnungszeiträume (#1027), wird die Zeile wie im Formular nach Tagen
       // geteilt: je Zeitraum ein Teil, eine Quelle für alle (`cost_sources`). Die Rückfrage nach einer möglichen Doppelung
       // gilt dann je Zeitraum eines Teils.
-      const split = serviceSplitOf(input.rules, a, body.category)
+      const split = serviceSplitOf(input.rules, la, body.category)
       if (!d.despiteCandidates) {
         const asked = confirmCreate(split ?? [targetPeriod], d, line, body, split !== null)
         if (asked !== null) confirm.push(asked)
@@ -317,36 +464,43 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
           confirm.push({ idx: d.idx, message: `${quote(body.description)} wird nach Tagen auf ${split.map(periodLabel).join(', ')} geteilt; die Zeilen dieses Belegs stehen aber in ${periodLabel(targetPeriod)}. Die Zeile hängt dann am Teil in ${periodLabel(split[0])}. Buchen Sie nur, wenn die Rechnung in diese Zeiträume gehört.` })
         }
       }
-      if (split !== null && a.serviceFrom && a.serviceTo) {
-        createSplit(d.idx, line, body, a.serviceFrom, a.serviceTo, d.fields.labor35aCents)
+      if (split !== null && la.serviceFrom && la.serviceTo) {
+        createSplit(d.idx, line, body, la.serviceFrom, la.serviceTo, d.fields.labor35aCents, at)
         continue
       }
-      if (unsplitByYear(input.rules, a, body.category) && a.serviceFrom && a.serviceTo) {
+      const heat = body.category === HEATING_CATEGORY ? heatingSeasonOf(input.rules, input.plants, at) : null
+      const closedSeason = closedSeasonOf(input.closedHeating, heat, at.heatingPeriod)
+      if (closedSeason !== null) {
+        errors.push({ idx: d.idx, message: `${quote(body.description)}: ${closedHeatingRefusal(periodLabel(closedSeason), periodLabel(targetPeriod), runningSeasonWay(lateReceiptOf(input.rules, input.plants, at, { ...line, category: body.category })))}. Es ist nichts gebucht.` })
+        continue
+      }
+      const heating = heatingNotices(at, body.amountCents)
+      const plantChoice = plantChoiceText(heat, targetPeriod)
+      for (const text of [...heating, ...(plantChoice === null ? [] : [plantChoice])]) notices.push(`${quote(body.description)}: ${text}.`)
+      if (ownPlace(at) && !at.spans && (at.instalment || at.follows || targetPeriod.key !== receiptPeriod.key || serviceSplitOf(input.rules, a, body.category) !== null)) notices.push(`${quote(body.description)}: ${ownServiceText(at)}.`)
+      if (at.by === 'payment') notices.push(`${quote(body.description)}: nach Zahlung ganz in ${periodLabel(targetPeriod)} gebucht, ohne Rücksicht auf den Leistungszeitraum.`)
+      if (unsplitByYear(input.rules, la, body.category) && a.serviceFrom && a.serviceTo) {
         notices.push(`${quote(body.description)}: Der Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über mehrere Abrechnungszeiträume, wird aber nicht nach Tagen geteilt, weil das Jahr der Buchung von Hand auf ${a.year} geändert ist (Abrechnung nach Zahlung). Die ganze Rechnung kommt nach ${periodLabel(targetPeriod)}.`)
       }
       // Das Jahr der Zahlung nennt die Vorschau (Durchsicht von #231): bei einer Heizposition mit eigener
       // Heizperiode deren Jahr, sonst das der Buchung, und ob das Rechnungsdatum außerhalb lag.
-      const heatingTarget = body.category === HEATING_CATEGORY && input.heatingRules ? heatingPeriodsEndingIn(input.heatingRules, targetPeriod) : []
-      const h = heatingTarget.length === 1 ? heatingTarget[0] : undefined
-      const yearSpan = h && spansTwoYears(h) ? h : !h && spansTwoYears(targetPeriod) ? targetPeriod : undefined
+      const h = heat?.season
       // Bei einer Heizposition rechnet der Planer das Jahr einmal, und die Buchung schreibt genau diesen
       // Wert (Durchsicht von #231): Vorschau und gebuchte Position sagen dasselbe.
-      let heatingTaxYear: number | undefined
-      if (yearSpan) {
-        const py = paymentYear(yearSpan, a.invoiceDate, h ? undefined : a.year)
-        if (h) heatingTaxYear = py.year
-        notices.push(`${quote(body.description)}: ${h ? `Heizperiode ${periodLabel(h)}, ` : ''}Jahr der Zahlung ${py.year}.` +
-          (py.clamped && a.invoiceDate ? ` Das Rechnungsdatum ${a.invoiceDate.slice(8, 10)}.${a.invoiceDate.slice(5, 7)}.${a.invoiceDate.slice(0, 4)} liegt außerhalb der Jahre, die zu ${periodLabel(yearSpan)} passen; prüfen Sie das Jahr der Zahlung im Formular.` : ''))
-      }
+      // Ohne Datum gilt an einer Heizperiode über zwei Jahre das Jahr ihres Endes (`paymentYear`).
+      const paidYearHere = h && paymentDay(a) === null && a.byPayment !== true ? (spansTwoYears(h) ? paymentYear(h, null).year : null) : bookingTaxYear(h ?? targetPeriod, paidOf(la), body)
+      const heatingTaxYear = h ? paidYearHere ?? undefined : undefined
+      noteTaxYear(body.description, body, h ?? targetPeriod, paidYearHere, h)
       const id = newId()
       const kept = vatOfLine(line, body.amountCents)
-      const vat = vatApplies ? kept : null
+      const vat = vatIn(targetPeriod) ? kept : null
       if (vat !== null) notices.push(`${quote(body.description)}: darin ${euro(vat.inputVatCents)} Umsatzsteuer aus der E-Rechnung.`)
       createWrites.push({
         kind: 'createItem', id, body: {
           ...body, ...(heatingTaxYear !== undefined ? { taxYear: heatingTaxYear } : {}), propertyId: a.propertyId,
           ...(vat !== null ? { ...vat, invoiceDate: a.invoiceDate } : {}),
         },
+        ...(heat?.plant ? { heating: { plantId: heat.plant.plantId, ...(h ? { period: h.key, taxYear: heatingTaxYear ?? null } : {}) } } : {}),
       })
       after.set(d.idx, {
         booking: 'created', costItemId: id, dismissed: false, description: body.description, category: body.category,
@@ -354,11 +508,11 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         inputVatCents: kept?.inputVatCents ?? null, inputVatByRate: kept?.inputVatByRate ?? null,
       })
       created.push({
-        costItemId: null, lines: [d.idx], description: body.description, category: body.category, year: a.year, ...periodLabelOf(targetPeriod.key),
+        costItemId: null, lines: [d.idx], description: body.description, category: body.category, year: startYearOf(targetPeriod.key), ...periodLabelOf(targetPeriod.key), ...(h ? { heatingPeriodLabel: periodLabel(h) } : {}),
         beforeCents: null, afterCents: body.amountCents, beforeLabor35aCents: null, afterLabor35aCents: body.labor35aCents ?? null,
       })
       // Eine neue Zeile in einem abgeschlossenen Zeitraum sagt es wie eine geänderte Position (#985, Gegenprüfung S1).
-      if (targetClosed) notices.push(`${quote(body.description)}: ${closedPeriodNotice(periodLabel(targetPeriod))}`)
+      if (input.closed.some((c) => c.propertyId === a.propertyId && c.period === targetPeriod.key)) notices.push(`${quote(body.description)}: ${closedPeriodNotice(periodLabel(targetPeriod))}`)
       continue
     }
 
@@ -388,13 +542,21 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       // Durchsicht N1: Auch eine ungeteilte Position dieses Belegs nimmt eine Zeile, die selbst geteilt würde, nicht auf.
       // Verknüpfen ist nur zulässig, wenn die Zeile dieselbe Behandlung bekommt wie ohne; sonst landete der Anteil der
       // übrigen Zeiträume still in einem.
-      const viaSource = receiptSourceOf(chosen)
-      if (serviceSplitOf(input.rules, a, line.category) !== null && viaSource === null && own.has(chosen.id)) {
+      // Bei einer Heizposition nimmt die Zeile deren Kostenart an, also zählt ihre Heizperiode (Nachprüfung #1315: „Gas
+      // Arbeitspreis“ einer E-Rechnung ohne erkannte Kostenart). Geteilt wird sie dann nicht; nur eine Zeile, die klar etwas
+      // anderes ist, bleibt bei N1.
+      const place = placeOf(line, categoryAtItem(line, chosen))
+      const splits = splitsBeforeLinking(input.rules, line, chosen, placeOf(line, line.category).a)
+      const { a: la, target: targetPeriod } = place
+      const found = receiptSourceOf(chosen)
+      // Zwei Zeilen mit verschiedenem Leistungszeitraum (#1033) teilen sich keine Quelle: Die Summe hätte keinen gemeinsamen.
+      const viaSource = found !== null && (chosen.serviceFrom !== la.serviceFrom || chosen.serviceTo !== la.serviceTo) ? null : found
+      if (splits && viaSource === null && own.has(chosen.id)) {
         errors.push({ idx: d.idx, message: `${named(line)}: Diese Zeile wird nach Tagen auf mehrere Abrechnungszeiträume geteilt; die gewählte Position ist nicht geteilt. Legen Sie sie als neue Position an.` })
         continue
       }
-      if (serviceSplitOf(input.rules, a, line.category) !== null && viaSource === null && a.serviceFrom && a.serviceTo) {
-        errors.push({ idx: d.idx, message: `${named(line)}: Der Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über mehrere Abrechnungszeiträume, die Rechnung wird deshalb nach Tagen geteilt. Verknüpfen lässt sie sich nur mit Teilen, die dieser Beleg schon geteilt angelegt hat; legen Sie sie sonst als neue Position an (je Zeitraum ein Teil). Ist ${quote(chosen.description)} dieselbe Rechnung (etwa eine Schätzung), löschen Sie sie danach.` })
+      if (splits && viaSource === null && la.serviceFrom && la.serviceTo) {
+        errors.push({ idx: d.idx, message: `${named(line)}: Der Leistungszeitraum ${formatDayRange(la.serviceFrom, la.serviceTo)} reicht über mehrere Abrechnungszeiträume, die Rechnung wird deshalb nach Tagen geteilt. Verknüpfen lässt sie sich nur mit Teilen, die dieser Beleg schon geteilt angelegt hat; legen Sie sie sonst als neue Position an (je Zeitraum ein Teil). Ist ${quote(chosen.description)} dieselbe Rechnung (etwa eine Schätzung), löschen Sie sie danach.` })
         continue
       }
       const target = viaSource === null ? chosen : (viaSource.find((p) => p.period === targetPeriod.key) ?? chosen)
@@ -402,8 +564,16 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         errors.push({ idx: d.idx, message: `${quote(target.description)} gehört zu einem anderen Objekt. Verknüpft wird nur innerhalb des Objekts dieses Belegs.` })
         continue
       }
+      // Eine Heizposition mit eigener Heizperiode steht hier im Zeitraum ihrer Abrechnung (`inSettlementPeriod`). Nach einem Wechsel
+      // enden dort zwei Heizperioden; ist die der Zeile bekannt, muss es dieselbe sein (#1315).
+      if (target.heatingPeriod && (target.period !== targetPeriod.key || (place.heatingPeriod && place.heatingPeriod.key !== target.heatingPeriod))) {
+        errors.push({ idx: d.idx, message: `${quote(target.description)} gehört zur Heizperiode ${seasonLabel(input, target.heatingPlantId, target.heatingPeriod)}, ${place.heatingPeriod ? `die Leistung dieser Zeile liegt in der Heizperiode ${periodLabel(place.heatingPeriod)}` : `der Beleg zu ${periodLabel(targetPeriod)}`}. ${ownPlace(place) ? 'Legen' : 'Ändern Sie das Jahr des Belegs oder legen'} Sie eine neue Position an.` })
+        continue
+      }
       if (target.period !== targetPeriod.key) {
-        errors.push({ idx: d.idx, message: `${quote(target.description)} gehört zu ${labelOfKey(input, target.period)}, der Beleg zu ${periodLabel(targetPeriod)}. Ändern Sie das Jahr des Belegs oder legen Sie eine neue Position an.` })
+        errors.push({ idx: d.idx, message: ownPlace(place)
+          ? `${quote(target.description)} gehört zu ${labelOfKey(input, target.period)}. ${ownServiceText(place)}. Legen Sie eine neue Position an.`
+          : `${quote(target.description)} gehört zu ${labelOfKey(input, target.period)}, der Beleg zu ${periodLabel(targetPeriod)}. Ändern Sie das Jahr des Belegs oder legen Sie eine neue Position an.` })
         continue
       }
       if (carriesCredit(target, input.booked)) {
@@ -437,7 +607,8 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         continue
       }
       // Durchsicht N2: Wechselt die Zeile zwischen Heizung und kalten Kosten, nur nach Rückfrage.
-      const switched = heatingSwitchText(line.category, target.category)
+      for (const text of target.category === HEATING_CATEGORY ? heatingNotices(place, amount) : []) notices.push(`${named(line)} mit ${quote(target.description)} verknüpfen: ${text}.`)
+      const switched = heatingSwitchText({ ...line, amountCents: amount }, target.category)
       if (switched !== null && !d.despiteCandidates) confirm.push({ idx: d.idx, message: `${named(line)} mit ${quote(target.description)} verknüpfen: ${switched}` })
       // Tilgung an einer Zinsposition (#1207): Der Betrag zählte danach ganz zu den Werbungskosten.
       if (looksLikeRepayment(line.description)) notices.push(`${named(line)} mit ${quote(target.description)} verknüpfen: Nur die Zinsen sind Werbungskosten, die Tilgung nicht. Verknüpfen Sie nur den Zinsanteil laut Bank.`)
@@ -446,7 +617,7 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         // ausdrücklicher Bestätigung wie beim Anlegen, denn Verknüpfen addiert (H1).
         const fromHere = input.booked.filter((l) => l.assessmentId === a.id && l.costItemId === target.id).reduce((s, l) => s + (l.amountCents ?? 0), 0)
         const all = input.booked.filter((l) => l.costItemId === target.id).reduce((s, l) => s + (l.amountCents ?? 0), 0)
-        confirm.push({ idx: d.idx, message: `${quote(target.description)} ist schon aus diesem Beleg gebucht (${euro(fromHere)}). Verknüpfen addiert ${euro(amount)} auf ${euro(all + amount)}. Wählen Sie das nur, wenn die Rechnung diese Zeile zusätzlich enthält.` })
+        confirm.push({ idx: d.idx, topic: 'duplicate', message: `${quote(target.description)} ist schon aus diesem Beleg gebucht (${euro(fromHere)}). Verknüpfen addiert ${euro(amount)} auf ${euro(all + amount)}. Wählen Sie das nur, wenn die Rechnung diese Zeile zusätzlich enthält.` })
       }
       const kept = vatOfLine(line, amount)
       after.set(d.idx, {
@@ -484,6 +655,20 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     if (from) released.add(from)
   }
 
+  // Mehrere Zeilen als eine Position (#1315): Geplant ist die Summe; jede Zeile trägt danach ihren eigenen Betrag und hängt an
+  // der Position, die erste als angelegt, die übrigen als verknüpft. So gilt später die Summenregel wie bei jeder Position.
+  for (const [idx, lines] of together) {
+    const made = after.get(idx)
+    if (!made) continue
+    for (const l of lines) {
+      after.set(l.idx, {
+        ...(l.idx === idx ? made : { ...changeOf(l), booking: 'linked', dismissed: false }), costItemId: made.costItemId,
+        amountCents: l.amountCents, labor35aCents: made.labor35aCents === null ? null : l.labor35aCents, inputVatCents: l.inputVatCents ?? null, inputVatByRate: l.inputVatByRate ?? null,
+      })
+    }
+    for (const c of created) if (c.lines.includes(idx)) c.lines = lines.map((l) => l.idx)
+  }
+
   // ---------- Die Summenregel je berührter Position ----------
   // Der Beleg der Position nach dem Lösen: Er wechselt nur, wenn er der Beleg der gelösten Zeile ist und aus ihm keine
   // Zeile mehr an der Position hängt; dann gilt der Beleg der ersten verbleibenden Zeile. Trägt sie keinen, ebenso.
@@ -494,6 +679,37 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     : `${quote(t.description)} trägt künftig den Beleg ${fileName(invoiceFile)}.`)
   const updateWrites: BookingWrite[] = []
   const touchedItems: PreviewItem[] = []
+  // Das Jahr der Zahlung einer Position, an die dieser Beleg Zeilen verknüpft (Geldprüfung #1315). Ersetzen sie ihren Betrag ganz, etwa
+  // eine Schätzung, gilt das Jahr dieser Rechnung. Kommen sie zu Zeilen anderer Belege und zählt die Position in einem anderen Jahr, fragt
+  // die Vorschau: Eine Position hat ein Jahr, der neue Betrag stünde sonst im falschen. Zeilen desselben Belegs sind mit ihr bezahlt.
+  // Gibt das neue Jahr für die Position zurück, sonst `undefined`.
+  const paidYearPatch = (t: SettledItem<CostItem>, links: readonly Link[], sum: number): { taxYear?: number | null } => {
+    const linking = decisions.filter((d) => d.action === 'link' && linkTarget.get(d.idx) === t.id)
+    const [asker] = linking
+    if (asker?.action !== 'link' || t.operatingPower === 'deduction' || !allowsPaidOn(t)) return {}
+    const plant = input.plants?.find((p) => p.id === t.heatingPlantId)
+    const period = periodOfKey(t.heatingPeriod && plant ? plantRules(plant, input.rules) : input.rules, t.heatingPeriod ?? t.period)
+    const paid = period === null ? null : receiptPaidYear(period, a)
+    const was = storedOutflowYear({ ...t, period: t.heatingPeriod ?? t.period })
+    const fresh = links.filter((l) => l.assessmentId === a.id && linking.some((d) => d.idx === l.idx))
+    const kept = links.filter((l) => !fresh.includes(l))
+    if (lateInvoiceDay !== null && kept.length === 0 && t.paidOn == null && paid === Number(lateInvoiceDay.slice(0, 4))) lateInvoice.push(t.description)
+    if (period === null || paid === null || paid === was) return {}
+    if (kept.length === 0) {
+      if (t.paidOn != null) {
+        notices.push(`${quote(t.description)}: Das eingetragene Zahlungsdatum ${formatDayRange(t.paidOn, t.paidOn)} bleibt, die Position zählt für die Steuer weiter ${was}. Haben Sie diese Rechnung ${paid} gezahlt, ändern Sie es an der Position.`)
+        return {}
+      }
+      if (paidDay !== null && tenDayWindow(paidDay, t.category)) nearNewYear.push(t.description)
+      notices.push(`${quote(t.description)}: Jahr der Zahlung ${paid}${paidWhere}, bisher ${was} (für die Steuer, § 11 Abs. 2 EStG); an der Abrechnung ändert das nichts.${t.spreadYears === undefined ? '' : ` Die Verteilung auf ${t.spreadYears} Jahre beginnt damit ${paid}.`}`)
+      return { taxYear: bookingTaxYear(period, a, t) }
+    }
+    if (kept.some((l) => l.assessmentId !== a.id) && !asker.despiteCandidates) {
+      const cents = fresh.reduce((s, l) => s + (l.amountCents ?? 0), 0)
+      confirm.push({ idx: asker.idx, topic: 'taxYear', message: `${quote(t.description)}: ${fresh.length === 1 ? 'Die Zeile' : 'Die Zeilen'} über ${euro(cents)} ${fresh.length === 1 ? 'zählt' : 'zählen'} für die Steuer ${paid}${paidWhere}, die Position über ${euro(t.amountCents)} aber ${was}. Verknüpft stünden ${euro(sum)} im Jahr ${was}. Wählen Sie besser „Neu anlegen“: Dann steht jeder Betrag in seinem Jahr, und an der Abrechnung ändert das nichts. Verknüpfen Sie nur, wenn Sie beides ${was} gezahlt haben.` })
+    }
+    return {}
+  }
   const linksOf = (id: string): Link[] => [
     ...input.booked.filter((l) => l.costItemId === id).filter((l) => !(l.assessmentId === a.id && after.has(l.idx))),
     ...[...after].filter(([, c]) => c.costItemId === id).map(([idx, c]) => ({
@@ -634,8 +850,10 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     // Gesperrt wird nicht: Die Abrechnung bleibt eingefroren, und die Abweichung zeigt sie selbst.
     // Gesagt wird es, denn das Jahr aus dem Beleg geht dem gewählten vor, und eine Rechnung vom
     // Vorjahr landet leicht in einem abgeschlossenen.
-    if ((sum !== t.amountCents || labor !== (t.labor35aCents ?? null)) && input.closed.some((c) => c.propertyId === t.propertyId && c.period === t.period)) {
-      notices.push(`${quote(t.description)}: ${closedPeriodNotice(labelOfKey(input, t.period))}`)
+    if (sum !== t.amountCents || labor !== (t.labor35aCents ?? null)) {
+      const closedHeating = closedHeatingNotice(input, t.category, t.heatingPeriod ?? t.period, t.heatingPlantId)
+      if (closedHeating !== null) notices.push(`${quote(t.description)}: ${closedHeating}`)
+      else if (input.closed.some((c) => c.propertyId === t.propertyId && c.period === t.period)) notices.push(`${quote(t.description)}: ${closedPeriodNotice(labelOfKey(input, t.period))}`)
     }
     // Der Beleg der Position. Beim Verknüpfen: Trägt sie keinen, den dieses Belegs. Beim Lösen
     // wechselt er nur, wenn er der Beleg der gelösten Zeile ist und aus ihm keine Zeile mehr an der
@@ -653,7 +871,7 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     // bleibt; zu einem neuen Betrag passte sie nicht mehr.
     const known = links.map((l) => vatOfLine(l, l.amountCents))
     let vatPatch: Partial<InputVatFields> = {}
-    if (vatApplies && known.every((k): k is LineVat => k !== null)) {
+    if (vatIn(periodOfKey(input.rules, t.period) ?? receiptPeriod) && known.every((k): k is LineVat => k !== null)) {
       const vat = sumLineVat(known)
       if (!sameVat(vat, t)) {
         vatPatch = { ...vat, ...(t.invoiceDate ? {} : { invoiceDate: a.invoiceDate }) }
@@ -670,20 +888,31 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     const kindPatch = t.labor35aKind === undefined && before.length === 0 && kinds.size === 1 && kind !== undefined ? { labor35aKind: kind } : {}
     if (kindPatch.labor35aKind) notices.push(`${quote(t.description)}: Art der Arbeitskosten: ${LABOR_35A_LABELS[kindPatch.labor35aKind]}.`)
     else if (t.labor35aKind === undefined && kinds.size > 1) notices.push(`${quote(t.description)}: Die Zeilen nennen verschiedene Arten der Arbeitskosten; die Art der Position bleibt offen. Legen Sie die Zeilen besser getrennt an.`)
-    updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: sum, labor35aCents: labor, ...kindPatch, ...(invoiceFile !== undefined ? { invoiceFile } : {}), ...vatPatch } })
+    updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: sum, labor35aCents: labor, ...paidYearPatch(t, links, sum), ...kindPatch, ...(invoiceFile !== undefined ? { invoiceFile } : {}), ...vatPatch } })
     touchedItems.push({
       costItemId: id, lines: ownLines, description: t.description, category: t.category, year: startYearOf(t.period), ...periodLabelOf(t.period), beforeCents: t.amountCents,
       afterCents: sum, beforeLabor35aCents: t.labor35aCents ?? null, afterLabor35aCents: labor,
     })
   }
 
+  for (const [year, items] of paidOutside) {
+    notices.push(`${someOf(items)}: Jahr der Zahlung ${year}${paidWhere} (für die Steuer, § 11 Abs. 2 EStG); an der Abrechnung ändert das nichts. Haben Sie in einem anderen Jahr gezahlt, ändern Sie es an der Position.${paidDay !== null && Math.abs(year - startYearOf(receiptPeriod.key)) > 3 ? ' Das Datum liegt weit neben dem Abrechnungszeitraum; bitte prüfen Sie es.' : ''}`)
+  }
+  if (lateInvoiceDay !== null && lateInvoice.length > 0) {
+    const year = Number(lateInvoiceDay.slice(0, 4))
+    notices.push(`${someOf(lateInvoice)}: Die Rechnung ist vom ${formatDayRange(lateInvoiceDay, lateInvoiceDay)} ohne Zahlungsdatum und zählt für die Steuer deshalb ${year}. Es entscheidet aber der Tag der Zahlung, nicht das Rechnungsdatum (§ 11 Abs. 2 Satz 1 EStG). Haben Sie erst ${year + 1} gezahlt, tragen Sie den Tag an der Position unter „Bezahlt am (für die Steuer)“ ein; an der Abrechnung ändert das nichts.`)
+  }
+  if (nearNewYear.length > 0) {
+    notices.push(`${someOf(nearNewYear)}: Das Datum liegt um den Jahreswechsel. ${RECURRING_PAYMENT}, die bis ${valueAt(estgShortPeriodDays, LAW_AS_OF)} Tage vor oder nach dem Jahreswechsel fällig ist und in dieser Zeit gezahlt wurde, zählt zu dem Jahr, zu dem sie gehört (§ 11 Abs. 2 Satz 2 in Verbindung mit Abs. 1 Satz 2 EStG). Trifft das zu, ändern Sie das Jahr der Zahlung an der Position.`)
+  }
+
   const lineWrites: BookingWrite[] = [...after].map(([idx, change]) => ({ kind: 'line', idx, change }))
   return {
     preview: {
       items: [...created, ...touchedItems],
-      notices: switched ? [`Der ganze Beleg wird mit der verknüpften Position in ${periodLabel(targetPeriod)} gebucht, nicht in ${periodLabel(targetOfPlan(input))} nach dem Rechnungsdatum.`, ...notices] : notices,
+      notices: switched ? [`Der ganze Beleg wird mit der verknüpften Position in ${periodLabel(receiptPeriod)} gebucht, nicht in ${periodLabel(targetOfPlan(input))} nach dem Rechnungsdatum.`, ...notices] : notices,
       errors, confirm,
-      ...(switched ? { targetPeriod: targetPeriod.key, targetLabel: periodLabel(targetPeriod), inputVatApplies: vatApplies } : {}),
+      ...(switched ? { targetPeriod: receiptPeriod.key, targetLabel: periodLabel(receiptPeriod), inputVatApplies: vatIn(receiptPeriod) } : {}),
     },
     writes: [...createWrites, ...updateWrites, ...lineWrites],
     unchanged,
@@ -697,7 +926,7 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
 // Was nicht mehr übernehmbar ist, ist nicht gleich.
 function sameCreate(fields: LineFields, line: StoredAssessmentLine, input: PlanInput, a: StoredAssessment): boolean {
   const target = targetOfPlan(input)
-  const built = costItemBody(lineDraft(fields, { vendor: a.vendor ?? '', invoiceFile: a.file, taxYear: bookingTaxYear(target, a) }, input.units), input.units, target.key)
+  const built = costItemBody(lineDraft(fields, { vendor: a.vendor ?? '', invoiceFile: a.file, taxYear: bookingTaxYear(target, a, fields) }, input.units), input.units, target.key)
   if ('error' in built) return false
   const b = built.body
   if (b.description !== line.description || b.category !== line.category || b.amountCents !== line.amountCents || fields.labor35aCents !== line.labor35aCents) return false
@@ -720,8 +949,10 @@ function sameCreate(fields: LineFields, line: StoredAssessmentLine, input: PlanI
 // ohne die Kennungen neuer Positionen (die entstehen erst beim Buchen). Der Server bildet daraus
 // eine SHA-256-Marke (db/booking.ts); ändert sich der Stand, ändert sich die Marke.
 export function tokenSource(p: Planned): string {
+  // Auch eine verknüpfte Zeile kann an einer neuen Position hängen (`joined`, #1315).
+  const fresh = new Set<string | null>(p.writes.flatMap((w) => (w.kind === 'createItem' ? [w.id] : [])))
   const lines = p.writes.flatMap((w) => w.kind === 'line'
-    ? [[w.idx, w.change.booking, w.change.booking === 'created' ? null : w.change.costItemId, w.change.dismissed, w.change.amountCents, w.change.labor35aCents]]
+    ? [[w.idx, w.change.booking, w.change.booking === 'created' || fresh.has(w.change.costItemId) ? null : w.change.costItemId, w.change.dismissed, w.change.amountCents, w.change.labor35aCents]]
     : [])
   // Neue Positionen mit allem, was sie werden (Schlüssel und Verteilung zeigt die Vorschau nicht,
   // sie gehören aber zur Buchung), ohne ihre Kennung.
@@ -751,13 +982,14 @@ export type BookingOutcome =
   | { kind: 'conflict'; message: string }
   | { kind: 'stale'; preview: BookingPreview }
 
-// Der Satz des Verlaufs zu einer Buchung, mit dem, was sie getan hat („Beleg gebucht (13 Zeilen verknüpft)“): Wer eine
-// Rechnung in zwei Schritten zu einer Position bucht (erst anlegen, dann verknüpfen), sieht sonst zwei gleichlautende
-// Einträge und weiß nicht, welchen „Rückgängig“ zurücknimmt.
+// Der Satz des Verlaufs zu einer Buchung, mit dem, was sie getan hat („Beleg gebucht (13 Zeilen verknüpft)“): Wer einen
+// Beleg in mehreren Schritten bucht, sieht sonst gleichlautende Einträge und weiß nicht, welchen „Rückgängig“ zurücknimmt.
 export function bookingTitle(decisions: readonly LineDecision[]): string {
   const count = (action: LineDecision['action']) => decisions.filter((d) => d.action === action).length
   const part = (n: number, verb: string) => (n === 0 ? [] : [`${n} ${n === 1 ? 'Zeile' : 'Zeilen'} ${verb}`])
-  const parts = [...part(count('create'), 'angelegt'), ...part(count('link'), 'verknüpft'), ...part(count('release'), 'gelöst'), ...part(count('dismiss'), 'verworfen')]
+  const asOne = decisions.reduce((n, d) => n + (d.action === 'create' && d.joined?.length ? d.joined.length + 1 : 0), 0)
+  const single = decisions.filter((d) => d.action === 'create' && !d.joined?.length).length
+  const parts = [...part(asOne, 'als eine Position angelegt'), ...part(single, 'angelegt'), ...part(count('link'), 'verknüpft'), ...part(count('release'), 'gelöst'), ...part(count('dismiss'), 'verworfen')]
   return parts.length === 0 ? 'Beleg gebucht' : `Beleg gebucht (${parts.join(', ')})`
 }
 
@@ -893,13 +1125,16 @@ export function parseDecisions(raw: unknown): { decisions: LineDecision[] } | { 
       const despite = get(d, 'despiteCandidates')
       // Die beim Buchen gewählte Einheit (#932): fehlt sie oder ist sie `null`, gilt das ganze Gebäude.
       const taxUnitId = get(f, 'taxUnitId')
+      const joinedRaw = get(d, 'joined')
+      const joined = joinedRaw === undefined ? [] : Array.isArray(joinedRaw) ? joinedRaw.filter((x): x is number => isWhole(x) && x >= 0) : null
+      if (joined === null || (Array.isArray(joinedRaw) && joined.length !== joinedRaw.length)) return { error: UNREADABLE }
       if (typeof description !== 'string' || typeof category !== 'string' || !key || amountCents === false || labor35aCents === false ||
         (kindRaw !== undefined && labor35aKind === undefined) || externalTotalCents === false || allocation === false || (despite !== undefined && typeof despite !== 'boolean') ||
         (taxUnitId !== undefined && taxUnitId !== null && (typeof taxUnitId !== 'string' || taxUnitId === ''))) {
         return { error: UNREADABLE }
       }
       out.push({
-        idx, action: 'create', fields: { description, category, amountCents, labor35aCents, ...(labor35aKind === undefined ? {} : { labor35aKind }), key, allocation, externalTotalCents, ...(typeof taxUnitId === 'string' ? { taxUnitId } : {}) },
+        idx, action: 'create', ...(joined.length > 0 ? { joined } : {}), fields: { description, category, amountCents, labor35aCents, ...(labor35aKind === undefined ? {} : { labor35aKind }), key, allocation, externalTotalCents, ...(typeof taxUnitId === 'string' ? { taxUnitId } : {}) },
         ...(despite === true ? { despiteCandidates: true } : {}),
       })
       continue

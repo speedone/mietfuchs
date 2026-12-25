@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import type { AssessmentView, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
-import { bookAsOne, categoryOptions, combineLabor, combineLaborKind, combineLoanText, combineMixedLabor, combineStart, combineSummary, noteGroups, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type CombineDraft, type CombineResult } from '../assessment'
+import { bookAsOne, categoryOptions, combineLabor, combineLaborKind, combineLoanText, combineMixedLabor, combineSkip, combineStart, combineSummary, combineTitle, noteGroups, offeredLines, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type CombineDraft, type CombineResult } from '../assessment'
 import { showsTaxUnitField } from '../../../shared/costItem.ts'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import Drawer from './Drawer'
@@ -23,12 +23,17 @@ type Props = {
   units: Unit[]
   keyContext?: KeyContext
   onClose: () => void
-  // Gebucht (ganz oder nur die erste Zeile): Die Karte übernimmt den neuen Stand und zeigt Erfolg oder Meldung.
-  onBooked: (result: Extract<CombineResult, { kind: 'done' | 'partial' }>) => void
+  // Gebucht, oder der Beleg ist inzwischen anderswo gebucht: Die Karte übernimmt den neuen Stand und zeigt Erfolg oder Meldung.
+  onBooked: (result: Extract<CombineResult, { kind: 'done' | 'conflict' }>) => void
 }
 
-export default function CombineLinesDrawer({ assessment: a, units, keyContext, onClose, onBooked }: Props) {
-  const [draft, setDraft] = useState<CombineDraft>(() => combineStart(a))
+export default function CombineLinesDrawer({ assessment, units, keyContext, onClose, onBooked }: Props) {
+  // Abgewählte Zeilen (Nachprüfung #1315): Passt eine nicht zu den übrigen, bucht der Server nichts und nennt sie.
+  // Ohne eigene Wahl sind bei Heizkosten die kalten Zeilen abgewählt (`combineSkip`).
+  const [picked, setPicked] = useState<Readonly<Record<number, boolean>>>({})
+  const [draft, setDraft] = useState<CombineDraft>(() => combineStart(assessment))
+  const skip = combineSkip(assessment, draft.category, picked)
+  const a = { ...assessment, skip }
   const errors = useFormError<'category' | 'description'>()
   const saving = useSaving()
   const confirm = useConfirm()
@@ -53,7 +58,7 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
     try {
       const { key, allocation } = aiPositionDefaults(draft.category, units, [], keyContext, draft.description)
       const result = await bookAsOne(a, draft, { key, allocation }, (messages) => confirm({
-        title: 'Schon erfasst?', message: messages.join(' '), confirmLabel: 'Trotzdem anlegen', cancelLabel: 'Abbrechen',
+        title: 'So anlegen?', message: messages.join(' '), confirmLabel: 'Trotzdem anlegen', cancelLabel: 'Abbrechen',
       }))
       if (result.kind === 'refused') errors.show(result.message)
       else if (result.kind !== 'cancelled') onBooked(result)
@@ -63,7 +68,7 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
   }
 
   return (
-    <Drawer open title="Alle Zeilen als eine Position anlegen" subtitle={a.originalName} onClose={onClose} value={draft} busy={saving.busy} errors={errors}
+    <Drawer open title={combineTitle(a)} subtitle={a.originalName} onClose={onClose} value={{ ...draft, skip }} busy={saving.busy} errors={errors}
       onSubmit={() => void saving.run(create)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(create)}>Anlegen</button>}>
       <p>Für eine Rechnung, deren Zeilen zusammen eine Kostenposition sind, etwa die Jahresrechnung für Strom, Gas oder Wasser. Gehören die Zeilen zu verschiedenen Kostenarten, schließen Sie das Fenster und wählen Sie je Zeile, was geschieht.</p>
@@ -81,6 +86,14 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
       <Field label="Beschreibung" required width="full" {...errors.field('description')}>
         <input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
       </Field>
+      <fieldset>
+        <legend className="field-legend">Zeilen</legend>
+        {offeredLines(a).map((l) => (
+          <label key={l.idx} className="checkline">
+            <input type="checkbox" checked={!skip.includes(l.idx)} onChange={(e) => setPicked({ ...picked, [l.idx]: e.target.checked })} /> {l.description || 'ohne Beschreibung'}, {fmtEuro(l.amountCents ?? 0)}
+          </label>
+        ))}
+      </fieldset>
       {unitChoices.length > 0 && (
         <Field label={<Term id="mixedUse">Betrifft (für die Steuer)</Term>}>
           <select value={draft.taxUnitId ?? ''} onChange={(e) => setDraft({ ...draft, ...taxUnitPatch(e.target.value) })}>

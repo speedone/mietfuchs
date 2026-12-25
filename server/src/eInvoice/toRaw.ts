@@ -73,7 +73,21 @@ function spread(gross: number, members: { index: number, line: EInvoiceLine }[],
   return out
 }
 
-export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuessed: boolean[], inputVat: PositionInputVat[] } {
+// Der eigene Leistungszeitraum einer Position (#1033), oder null: dann gilt der der Rechnung. Nennt sie nur Beginn oder nur
+// Ende, begrenzt der Zeitraum der Rechnung die andere Seite, wenn der genannte Tag darin liegt; sonst fehlt sie, und die
+// Ampel sagt es (`unclearService` in shared/assessment.ts), ebenso bei einem Ende vor dem Beginn.
+// Derselbe Zeitraum wie der der Rechnung ist keine eigene Angabe.
+export type PositionService = { from: string | null, to: string | null } | null
+function serviceOfLine(l: EInvoiceLine, docFrom: string | null, docTo: string | null): PositionService {
+  const named = l.periodStart ?? l.periodEnd
+  if (named === undefined) return null
+  const inside = docFrom !== null && docTo !== null && docFrom <= named && named <= docTo
+  const from = l.periodStart ?? (inside ? docFrom : null)
+  const to = l.periodEnd ?? (inside ? docTo : null)
+  return from === docFrom && to === docTo ? null : { from, to }
+}
+
+export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuessed: boolean[], inputVat: PositionInputVat[], service: PositionService[] } {
   const credit = inv.syntax === 'ubl-credit-note' || inv.typeCode === '381'
   const sign = credit ? -1 : 1
   const total = inv.totals.taxInclusive ?? 0
@@ -152,15 +166,20 @@ export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuess
   }
 
   const positionCents = positions.map((p) => Math.round(p.amountEur * 100))
+  // Das Lieferdatum gilt nur, wenn kein Ende des Rechnungszeitraums dasteht; gemischt ergäbe
+  // es einen Zeitraum, den die Rechnung nicht nennt.
+  const undated = inv.periodStart === null && inv.periodEnd === null
+  const periodStart = undated ? inv.deliveryDate : inv.periodStart
+  const periodEnd = undated ? inv.deliveryDate : inv.periodEnd
   return {
+    // Ein Zu- oder Abschlag, der eine eigene Position wurde, gehört zur ganzen Rechnung.
+    service: positions.map((_, i) => { const l = inv.lines[i]; return l === undefined ? null : serviceOfLine(l, periodStart, periodEnd) }),
     inputVat: inputVatOfPositions(inv, positionCents),
     raw: {
       vendor: inv.seller,
       invoiceDate: inv.issueDate,
-      // Das Lieferdatum gilt nur, wenn kein Ende des Rechnungszeitraums dasteht; gemischt ergäbe
-      // es einen Zeitraum, den die Rechnung nicht nennt.
-      periodStart: inv.periodStart === null && inv.periodEnd === null ? inv.deliveryDate : inv.periodStart,
-      periodEnd: inv.periodStart === null && inv.periodEnd === null ? inv.deliveryDate : inv.periodEnd,
+      periodStart,
+      periodEnd,
       totalGrossEur: toEur(sign * total),
       positions,
     },

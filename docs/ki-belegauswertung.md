@@ -33,6 +33,31 @@ rot. Eine XRechnung als reine XML-Datei kannst du genauso ablegen: Mietfuchs lie
 lesbar an, mit „Drucken / PDF“; die XML-Datei selbst bleibt unverändert der Beleg. Andere XML-Dateien nimmt Mietfuchs
 nicht an, weil sie Programmcode enthalten können.
 
+Nennt eine E-Rechnung für einzelne Zeilen einen eigenen Leistungszeitraum, gilt er für diese Zeile statt dem der Rechnung:
+Die Nachberechnung fürs Vorjahr kommt ins Vorjahr, und nach Tagen geteilt wird eine Zeile nur, wenn sie selbst über zwei
+Abrechnungszeiträume reicht. Der Vorschlag sagt es und ist gelb, wenn die Zeile dadurch woandershin kommt, als du gewählt
+hast. Änderst du das Jahr der Buchung, gilt dieses für alle Zeilen. Als eine Position lassen sich nur Zeilen zusammenfassen,
+die in denselben Zeitraum gehören.
+
+Für die Steuer zählt jede Position eines Belegs mit Datum im Jahr der Zahlung, vorgegeben ist das Jahr der Rechnung; die Vorschau
+nennt es, und an der Position kannst du es ändern. Die Jahresrechnung für 2025 vom Februar 2026 steht also in der Abrechnung 2025 und
+in der Steuer 2026. Ersetzt eine Rechnung eine Schätzung, übernimmt die Position das Jahr der Rechnung. Soll eine Zeile zu einer
+Position, die in einem anderen Jahr zählt, fragt Mietfuchs vor dem Verknüpfen nach.
+
+Rechnest du nach Zahlung ab, wähle an einem solchen Beleg „nach Zahlung“: Dann kommt alles ungeteilt in das Jahr des
+Rechnungsdatums. Hast du in einem anderen Jahr gezahlt, änderst du danach das Jahr der Buchung. Rechnet dein Haus nicht
+nach dem Kalenderjahr ab, fragt Mietfuchs stattdessen, wann du gezahlt hast: Der Tag bestimmt, in welchen
+Abrechnungszeitraum der Beleg kommt; vorgegeben ist das Rechnungsdatum. Heizkosten bleiben beim Zeitraum der Leistung.
+Hat deine Heizung eine eigene Heizperiode, kommt jede Heizzeile in die Heizperiode, in der ihre Leistung liegt. Reicht die
+Leistung über zwei Heizperioden, kommt die Zeile ganz in die mit den meisten Tagen; der Vorschlag ist dann gelb und nennt
+beide, die Vorschau dazu den Betrag. Nach einem Kesseltausch zählt die Anlage, die zur Zeit der Leistung lief, ohne
+Leistungszeitraum die letzte dieser Heizperiode; der Vorschlag nennt sie. Heizen mehrere Anlagen nebeneinander, wählst du die Anlage danach an der Position. Ein Abschlag ohne
+Leistungszeitraum kommt in die Heizperiode, die an seinem Tag läuft. Nennt ein anderer Beleg keinen Leistungszeitraum und ist er nach dem
+Ende der Heizperiode datiert, ist der Vorschlag gelb: Prüfe, ob es die Jahresrechnung ist. Gehört er schon in die
+laufende Heizperiode, etwa eine Wartung im Dezember, änderst du das Jahr der Buchung; der Vorschlag nennt das richtige. Ist die
+Heizkostenabrechnung schon abgeschlossen, legt Mietfuchs keine neue Position an; gehört die Rechnung wirklich hinein, öffne sie zuerst wieder. Mehrere Heizzeilen einer Rechnung lassen sich mit einer Position ihrer Heizperiode verknüpfen. Bei einer reinen
+Heizrechnung nennt der Beleg im Eingang diese Heizperiode und den Zeitraum, in dem sie abgerechnet wird.
+
 **Kontoauszüge gehen nie an eine KI.** Legst du einen Auszug deiner Bank (camt oder MT940, auch als ZIP) im Eingang
 ab, weist Mietfuchs ihn ab, ohne ihn zu speichern oder auszuwerten, und führt dich in den Reiter „Kontoauszug“ des Mietkontos. Dort liest
 er ihn ohne KI ein (siehe [Funktionsweise](funktionsweise.md)).

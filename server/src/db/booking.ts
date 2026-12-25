@@ -13,12 +13,13 @@ import type { AssessmentView, BookingPreview, CostItem, LineDecision, PeriodKey 
 import { describeAssessment, openTargets, type BookedLine, type OpenTarget, type OtherInvoice } from '../assessment.ts'
 import { planBooking, previewWith, settle, tokenSource, type BookingOutcome, type Planned } from '../bookingPlan.ts'
 import { narrowToProperty } from '../snapshot.ts'
+import { paymentDay } from '../../../shared/assessment.ts'
 import { periodOfKey, rulesOf } from '../../../shared/period.ts'
 import type { Database } from './client.ts'
 import { bookedLines, invoiceNumbers, listAssessments, readAssessment, writeLine, type AssessmentRecord, type InvoiceNumberRow } from './assessments.ts'
 import { readStock, type Stock } from './read.ts'
 import { insertCostItemIn, insertCostSource, patchCostItemIn } from './repository.ts'
-import { plantRules } from '../../../shared/heatingPeriod.ts'
+import { hasOwnRhythm, inSettlementPeriod, type SettledItem } from '../../../shared/heatingPeriod.ts'
 import { hasVatTenancyIn } from '../../../shared/vat.ts'
 import { uploadRows, type UploadRow } from './uploads.ts'
 
@@ -99,11 +100,18 @@ type Peer = { id: string, file: string, targets: OpenTarget[] }
 
 // Die Regeln der Zeiträume des Objekts einer Auswertung (#208); ohne Objekt das Kalenderjahr.
 const rulesFor = (ctx: Context, propertyId: string | null) => rulesOf(ctx.stock.properties.find((p) => p.id === propertyId))
-// Die eigene Heizperiode der einzigen Anlage (Heizung PR 5), sonst `null`; wie `defaultHeatingPlant`.
-const heatingRulesFor = (ctx: Context, propertyId: string | null) => {
-  const plants = ctx.stock.heatingPlants.filter((p) => p.propertyId === propertyId)
-  const only = plants.length === 1 ? plants[0] : undefined
-  return only && only.periodStartMonth !== null ? plantRules(only, rulesFor(ctx, propertyId)) : null
+// Die Heizanlagen des Objekts und ihre abgeschlossenen getrennten Heizkostenabrechnungen
+const plantsOf = (ctx: Context, propertyId: string | null) => ctx.stock.heatingPlants.filter((p) => p.propertyId === propertyId)
+const closedHeatingFor = (ctx: Context, propertyId: string | null) =>
+  ctx.stock.closedHeatingSettlements.filter((c) => plantsOf(ctx, propertyId).some((p) => p.id === c.plantId))
+
+// Die Positionen für Ansicht und Planer: Heizpositionen des Objekts mit eigener Heizperiode im Zeitraum ihrer Abrechnung
+// (#1315). Geschrieben wird nie daraus, sondern aus dem Bestand (`bookAssessment`).
+function settledItems(ctx: Context, propertyId: string | null, items: readonly CostItem[]): readonly SettledItem<CostItem>[] {
+  const plants = plantsOf(ctx, propertyId)
+  if (!plants.some(hasOwnRhythm)) return items
+  const rules = rulesFor(ctx, propertyId)
+  return items.map((i) => (i.propertyId === propertyId ? inSettlementPeriod(i, rules, plants) : i))
 }
 
 // Mieter mit Umsatzsteuer im Objekt (#316): Nur dann zeigt der Eingang die enthaltene Steuer der Zeilen und bucht sie.
@@ -121,7 +129,7 @@ function peersFrom(records: readonly AssessmentRecord[], ctx: Context): Peer[] {
   return records.flatMap((r) => {
     const scoped = scopeOf(ctx, r.assessment.propertyId)
     if (!scoped) return []
-    return [{ id: r.assessment.id, file: r.assessment.file, targets: openTargets(r, { items: scoped.costItems, booked: ctx.booked, twinNames: twinNamesOf(ctx, r.assessment.file), rules: rulesFor(ctx, r.assessment.propertyId) }) }]
+    return [{ id: r.assessment.id, file: r.assessment.file, targets: openTargets(r, { items: settledItems(ctx, r.assessment.propertyId, scoped.costItems), booked: ctx.booked, twinNames: twinNamesOf(ctx, r.assessment.file), rules: rulesFor(ctx, r.assessment.propertyId), plants: plantsOf(ctx, r.assessment.propertyId) }) }]
   })
 }
 
@@ -157,7 +165,7 @@ function viewOf(record: AssessmentRecord, ctx: Context, peers: readonly Peer[]):
   const twins = twinFilesOf(ctx, a.file)
   const twin = ctx.booked.find((l) => twins.includes(l.file))
   const view = describeAssessment(record, {
-    items: scoped?.costItems ?? [],
+    items: settledItems(ctx, a.propertyId, scoped?.costItems ?? []),
     units: scoped?.units ?? [],
     meters: scoped?.meters ?? [],
     propertyKind: ctx.stock.properties.find((p) => p.id === a.propertyId)?.kind ?? null,
@@ -167,7 +175,9 @@ function viewOf(record: AssessmentRecord, ctx: Context, peers: readonly Peer[]):
     booked: ctx.booked,
     peerTargets: peerTargetsFor(record, peers, ctx),
     rules: rulesFor(ctx, a.propertyId),
-    plants: ctx.stock.heatingPlants.filter((p) => p.propertyId === a.propertyId),
+    vatTenancyIn: vatTenancyFor(ctx, a.propertyId),
+    plants: plantsOf(ctx, a.propertyId),
+    closedHeating: closedHeatingFor(ctx, a.propertyId),
     otherInvoices: earlierInvoices(ctx, a.file),
     closed: (scoped?.closedSettlements ?? []).map((c) => c.period),
   })
@@ -205,12 +215,13 @@ async function plannedFor(db: Database, id: string, decisions: readonly LineDeci
   const scoped = scopeOf(ctx, record.assessment.propertyId)
   const twinFiles = twinFilesOf(ctx, record.assessment.file)
   const planned = planBooking({
-    assessment: record.assessment, lines: record.lines, items: ctx.stock.costItems, booked: ctx.booked,
+    assessment: record.assessment, lines: record.lines, items: settledItems(ctx, record.assessment.propertyId, ctx.stock.costItems), booked: ctx.booked,
     units: scoped?.units ?? [], twinFiles,
     fileNames: new Map([...ctx.booked.map((l) => l.file), ...twinFiles].map((f) => [f, nameOf(ctx, f)])),
     closed: ctx.stock.closedSettlements,
+    closedHeating: closedHeatingFor(ctx, record.assessment.propertyId),
     rules: rulesFor(ctx, record.assessment.propertyId),
-    heatingRules: heatingRulesFor(ctx, record.assessment.propertyId),
+    plants: plantsOf(ctx, record.assessment.propertyId),
     vatTenancyIn: vatTenancyFor(ctx, record.assessment.propertyId),
   }, decisions, newId)
   return { record, ctx, planned }
@@ -241,11 +252,12 @@ export async function bookAssessment(
       if (w.kind === 'createSource') {
         await insertCostSource(tx, w.propertyId, w.id)
       } else if (w.kind === 'createItem') {
-        await insertCostItemIn(tx, w.id, w.body, { invoiceDate: record.assessment.invoiceDate, ...(w.sourceId === undefined ? {} : { sourceId: w.sourceId }) })
+        await insertCostItemIn(tx, w.id, w.body, { invoiceDate: paymentDay(record.assessment), heating: w.heating ?? {}, ...(w.sourceId === undefined ? {} : { sourceId: w.sourceId }) })
       } else if (w.kind === 'updateItem') {
         const current = items.get(w.id)
         if (!current) throw new BookingRefusal(409, 'Eine Position ist während der Buchung verschwunden. Bitte laden Sie die Seite neu.')
-        await patchCostItemIn(tx, current, w.patch)
+        // Das Jahr der Zahlung hat die Vorschau genannt; die Rückfragen dazu sind damit beantwortet.
+        await patchCostItemIn(tx, current, 'taxYear' in w.patch ? { ...w.patch, confirmTaxYear: true, confirmSpread: true } : w.patch)
       } else {
         await writeLine(tx, record.assessment.id, w.idx, w.change)
       }

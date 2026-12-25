@@ -91,3 +91,11 @@ test('Rechnungsansicht: Grund, Hinweise und Unlesbares stehen da', () => {
   expect(d.notes).toEqual(['Bereits gezahlt: 36,85 €.'])
   expect(d.unreadable).toEqual(['BT-131 Position 2'])
 })
+
+test('Rechnungsansicht: der Leistungszeitraum einer Position steht bei ihrer Bezeichnung (#1033)', () => {
+  const [first] = invoice().lines
+  const d = eInvoiceDocument(view({ invoice: invoice({ lines: [
+    { ...first, periodStart: '2025-01-01', periodEnd: '2025-06-30' }, { ...first, description: null, periodStart: '2025-01-01' }, { ...first, description: null, periodEnd: '2025-06-30' },
+  ] }) }))
+  expect(d.positions.map((p) => p.description)).toEqual(['Jahreswartung · Leistungszeitraum 01.01.2025 bis 30.06.2025', 'Leistung ab 01.01.2025', 'Leistung bis 30.06.2025'])
+})

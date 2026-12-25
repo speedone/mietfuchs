@@ -111,12 +111,47 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1312](https://github.com/speedone/mietfuchs/issues/1312)).
 - Nach dem Anlegen eines Darlehens öffnet sich gleich „Jahreswerte und Dokumente“, wo Sie Verträge und Jahresauszüge ablegen.
   Das Fenster „Darlehen anlegen“ weist darauf hin ([#1308](https://github.com/speedone/mietfuchs/issues/1308)).
+- Leistungszeitraum je Zeile einer E-Rechnung: Nennt die Rechnung für einzelne Zeilen einen eigenen Zeitraum, kommt jede Zeile
+  dorthin, wohin sie gehört, etwa die Nachberechnung ins Vorjahr, und nach Tagen geteilt wird nur, was selbst über zwei
+  Abrechnungszeiträume reicht. Der Vorschlag sagt, warum eine Zeile nicht geteilt wird, und die Rechnungsansicht zeigt den
+  Zeitraum. Schon ausgewertete Belege bleiben, wie sie sind, bis Sie sie erneut auswerten. Wer nach Zahlung abrechnet, wählt
+  das jetzt am Beleg statt über das Jahr der Buchung; bei abweichendem Abrechnungsjahr geben Sie dabei an, wann Sie gezahlt
+  haben. Heizkosten einer Heizung mit eigener Heizperiode kommen in die
+  Heizperiode, in der die Leistung liegt; vorher kam eine Rechnung über Oktober bis September ein Jahr zu früh an.
+  **Bitte prüfen Sie Heizrechnungen, die Sie früher aus dem Eingang gebucht haben:** Sie können in der Heizperiode davor
+  stehen und bleiben dort, bis Sie sie ändern.
+  Reicht die Leistung über zwei Heizperioden, kommt sie in die mit den meisten Tagen, und der Vorschlag nennt beide,
+  die Vorschau auch den Betrag. Nach einem Kesseltausch gilt die Anlage, die zur Zeit der Leistung lief
+  ([#1033](https://github.com/speedone/mietfuchs/issues/1033)).
+- Neue Buchungen aus dem Eingang zählen für die Steuer im Jahr der Zahlung, vorgegeben ist das Jahr der Rechnung: Die Jahresrechnung
+  für 2025 vom Februar 2026 steht in der Abrechnung 2025 und in der Steuer 2026. Bisher zählte sie in der Steuer 2025. Die Vorschau
+  nennt das Jahr, um den Jahreswechsel auch die Zehn-Tage-Regel, und an der Position ändern Sie es. Bei einer Rechnung aus den letzten
+  zwei Wochen des Jahres erinnert sie daran, dass der Tag der Zahlung entscheidet. Ersetzt eine Rechnung eine
+  Schätzung, gilt ihr Jahr; kommt eine Zeile zu einer Position mit einem anderen Jahr, fragt Mietfuchs vorher. Schon gebuchte Positionen
+  ändern sich nicht ([#1033](https://github.com/speedone/mietfuchs/issues/1033)).
 - Der Bericht „Belegung“ nennt die Kaltmiete von heute in der Liste, ohne dass Sie „Mieter“ aufklappen. Darunter steht, was
   dazugehört: ein Stellplatz, enthaltene Nebenkosten, hinzukommende oder enthaltene Umsatzsteuer
   ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
 
 ### Behoben
 
+- Rechnet die Heizung in einer eigenen Heizperiode ab, etwa von Oktober bis September, lassen sich mehrere Heizzeilen eines
+  Belegs mit derselben Position verknüpfen, und „Als eine Position anlegen“ bleibt nicht mehr nach der ersten Zeile stehen.
+  Auch eine schon erfasste Schätzung derselben Heizperiode schlägt der Eingang jetzt vor. Bei einer reinen Heizrechnung steht
+  dabei, in welche Heizperiode sie kommt. Das gilt auch für Zeilen, deren Kostenart Mietfuchs nicht erkennt, etwa „Gas
+  Arbeitspreis“ einer E-Rechnung. In eine abgeschlossene Heizkostenabrechnung legt der Eingang keine neue Position mehr an; vorher stand
+  sie in der Abrechnung des Jahres und wurde dort auf alle Mieter verteilt.
+  Nach einem Kesseltausch kommt eine Heizrechnung an die neue Anlage statt an die stillgelegte. Ein Abschlag nach dem Ende der
+  Heizperiode kommt in die laufende, der Abzug gezahlter Abschläge bleibt bei der Schlussrechnung. Gehört ein Beleg vom Dezember schon in
+  die laufende Heizperiode, nennt der Vorschlag das Jahr der Buchung dafür. Heizen mehrere Anlagen nebeneinander, kommt die Rechnung in
+  ihre gemeinsame Heizperiode, und der Eingang bietet die Positionen aller Anlagen an. Allgemeinstrom bietet der Eingang nicht mehr zum Verknüpfen mit einer Heizposition an.
+  „Als eine Position anlegen“ bucht alle gewählten Zeilen oder keine: Passt eine nicht zu den übrigen, nennt das Fenster sie
+  und den Grund, und Sie wählen sie dort ab. Allgemeinstrom ist bei Heizkosten
+  nicht mehr vorausgewählt.
+  Die Meldung nach dem Buchen nennt bei Heizkosten die Heizperiode und wo die Position auf der Seite Kosten steht ([#1315](https://github.com/speedone/mietfuchs/issues/1315)).
+- Heizen in einem Objekt mehrere Heizanlagen, warnt die Abrechnung jetzt bei jeder Heizposition ohne Heizanlage, die auch Mieter
+  an einer anderen Anlage zahlen, mit den Beträgen und dem Weg zur Zuordnung. Das gilt auch für früher erfasste Positionen; an der
+  Verteilung ändert sich nichts ([#1315](https://github.com/speedone/mietfuchs/issues/1315)).
 - Einstellungen nach „Rückgängig“ im Verlauf: Vorlagen für Schreiben, Logo und Briefpapier und eigene Rechtswerte zeigten bis zum
   nächsten Öffnen der Seite den alten Stand; wer ihn bearbeitete, schrieb das Zurückgenommene wieder hinein
   ([#1309](https://github.com/speedone/mietfuchs/issues/1309)).

@@ -142,3 +142,39 @@ test('Etagenheizung: eine Wohnung ohne Rechnung zählt nicht zur Fläche der Ein
   // 1.800 kg / 60 m² = 30,0 → 40 %; das OG ohne Rechnung fehlt in der Fläche.
   assert.deepEqual([h.co2?.areaM2, h.co2?.kgPerM2], [60, 30])
 })
+
+// ---------- Heizposition ohne Anlage bei mehreren Anlagen (#1315) ----------
+
+test('#1315: Heizposition ohne Anlage bei zwei Anlagen: Warnung mit Betrag und Weg, denn die Mieter der anderen Anlage zahlen mit', () => {
+  // 80 m² im Vorderhaus, 60 m² im Hinterhaus: 700 € nach Fläche sind 400 € und 300 €
+  const zweiHaeuser = {
+    units: [wohnung('vorn', { areaM2: 80 }), wohnung('hinten', { areaM2: 60 })], tenancies: [mieter('tv', 'vorn'), mieter('th', 'hinten')],
+    heatingPlants: [anlage('hv', 'Vorderhaus', ['vorn']), anlage('hh', 'Hinterhaus', ['hinten'])],
+  }
+  const gas = (over: Partial<SnapshotCostItem> = {}) => position({ id: 'gas', description: 'Gas Vorderhaus', amountCents: 70000, ...over })
+  const found = (over: Partial<Quelle>) => settle({ ...zweiHaeuser, ...over }).notices.filter((n) => n.code === 'heating.item-without-plant')
+  const [n, ...more] = found({ costItems: [gas()] })
+  assert.equal(more.length, 0)
+  assert.deepEqual([n?.level, n?.subject], ['warning', { kind: 'costItem', id: 'gas' }])
+  const text = (n?.text ?? '').replace(/\u00a0/g, ' ')
+  assert.match(text, /^„Gas Vorderhaus“ über 700,00 € gehört zu keiner Heizanlage/)
+  assert.match(text, /Wohnungen an „Vorderhaus“ 400,00 €, Wohnungen an „Hinterhaus“ 300,00 €/)
+  assert.match(text, /auf der Seite Kosten.*„Heizanlage“/)
+  // Die Zahl bleibt, wie sie ist: Es ist nur eine Warnung
+  assert.deepEqual(settle({ ...zweiHaeuser, costItems: [gas()] }).statements.map((s) => s.rows.filter((r) => r.costItemId === 'gas').map((r) => r.shareCents)), [[40000], [30000]])
+  // Kein Hinweis: der Anlage zugeordnet, auf die Wohnungen einer Anlage beschränkt, direkt oder mit Einzelbeträgen, 0 €
+  for (const over of [{ heatingPlantId: 'hv', participantUnitIds: ['vorn'] }, { participantUnitIds: ['vorn'] }, { key: 'direct' as const, directUnitId: 'vorn' },
+    { key: 'amounts' as const, tenancyAmounts: { tv: 70000 } }, { amountCents: 0 }]) assert.deepEqual(found({ costItems: [gas(over)] }), [], JSON.stringify(over))
+  // Nur eine Anlage, oder zwei, die dieselben Wohnungen versorgen (Heizung und Warmwasser): Niemand zahlt für eine fremde
+  assert.deepEqual(found({ costItems: [gas()], heatingPlants: [anlage('hv', 'Zentral', ['vorn', 'hinten'])] }), [])
+  assert.deepEqual(found({ costItems: [gas()], heatingPlants: [anlage('hv', 'Heizung', ['vorn', 'hinten']), anlage('hw', 'Warmwasser', ['vorn', 'hinten'])] }), [])
+  // Ein Kesseltausch ist keine zweite Anlage: Alte und neue versorgen dieselben Wohnungen nacheinander
+  assert.deepEqual(found({ costItems: [gas()], heatingPlants: [
+    anlage('alt', 'Alt', ['vorn', 'hinten'], { endsOn: '2025-06-30' }), anlage('neu', 'Neu', ['vorn', 'hinten'], { replacesPlantId: 'alt' }),
+  ] }), [])
+  // Getauscht nur im Vorderhaus: weiter zwei Anlagen, das Vorderhaus steht einmal da
+  const swapped = found({ costItems: [gas()], heatingPlants: [
+    anlage('alt', 'Vorn alt', ['vorn'], { endsOn: '2025-06-30' }), anlage('neu', 'Vorn neu', ['vorn'], { replacesPlantId: 'alt' }), anlage('hh', 'Hinterhaus', ['hinten']),
+  ] })
+  assert.match((swapped[0]?.text ?? '').replace(/\u00a0/g, ' '), /Wohnungen an „Vorn neu“ 400,00 €, Wohnungen an „Hinterhaus“ 300,00 €/)
+})

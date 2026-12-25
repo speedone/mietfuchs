@@ -44,7 +44,7 @@ export function fakeBooking(start: { items: CostItem[]; units: Unit[]; meters?: 
         }]
       } else if (w.kind === 'updateItem') {
         items = items.map((i) => (i.id === w.id
-          ? { ...i, amountCents: w.patch.amountCents, labor35aCents: w.patch.labor35aCents ?? undefined, invoiceFile: w.patch.invoiceFile ?? i.invoiceFile }
+          ? { ...i, amountCents: w.patch.amountCents, labor35aCents: w.patch.labor35aCents ?? undefined, invoiceFile: w.patch.invoiceFile ?? i.invoiceFile, ...('taxYear' in w.patch ? { taxYear: w.patch.taxYear ?? undefined } : {}) }
           : i))
       } else {
         r.lines = r.lines.map((l) => (l.idx === w.idx ? { ...l, ...w.change } : l))

@@ -105,6 +105,10 @@ export function eInvoiceDocument({ invoice: inv, notes, refusal }: EInvoiceView)
     return raw === null ? '' : Number.isFinite(n) ? `${decimal(n, 2, 4)} ${unit}` : raw
   }
 
+  // Leistungszeitraum der Position (BT-134, BT-135), auch nur mit Beginn oder Ende
+  const linePeriod = (from?: string, to?: string): string | null =>
+    from && to ? `Leistungszeitraum ${date(from)} bis ${date(to)}` : from ? `Leistung ab ${date(from)}` : to ? `Leistung bis ${date(to)}` : null
+
   const t = inv.totals
   const totals: [string, string][] = []
   const total = (label: string, cents: number | null, sign = 1) => { if (cents !== null) totals.push([label, money(sign * cents)]) }
@@ -131,7 +135,7 @@ export function eInvoiceDocument({ invoice: inv, notes, refusal }: EInvoiceView)
       { role: 'Käufer', name: inv.buyer ?? '', lines: addressLines(inv.buyerAddress) },
     ],
     positions: inv.lines.map((l) => ({
-      nr: l.id, name: l.name, description: l.description, quantity: quantity(l.quantity, l.unitCode), unitPrice: price(l.unitPrice), vat: vatLabel(l.vat), net: money(l.netCents),
+      nr: l.id, name: l.name, description: [l.description, linePeriod(l.periodStart, l.periodEnd)].filter(Boolean).join(' · ') || null, quantity: quantity(l.quantity, l.unitCode), unitPrice: price(l.unitPrice), vat: vatLabel(l.vat), net: money(l.netCents),
     })),
     charges: inv.charges.map((c) => ({
       kind: c.charge ? 'Zuschlag' : 'Abschlag', reason: c.reason ?? '', vat: vatLabel(c.vat), amount: money(c.charge ? c.cents : -c.cents),
