@@ -32,7 +32,7 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 
 // Der Untertitel, im Reiter „Kontoauszug“ des Mietkontos (#991, Schritt 4) im Kopf der Seite Mietkonto.
 export function BankSubtitle() {
-  return <>Den Auszug Ihrer Bank einlesen (<Term id="bankFormats">camt oder MT940</Term>, auch als ZIP) und die Mieteingänge den Mietverhältnissen zuordnen.</>
+  return <>Den Auszug Ihrer Bank einlesen (<Term id="bankFormats">camt, MT940 oder CSV</Term>) und die Mieteingänge den Mietverhältnissen zuordnen.</>
 }
 
 // Als Reiter des Mietkontos (#991, Schritt 4) stellt der Seitenkopf nur seinen Knopf in den Kopf der Seite (TabActions.tsx).
@@ -205,7 +205,9 @@ export default function Kontoauszug() {
       {empty && (
         <EmptyState>
           Noch kein Kontoauszug eingelesen. Laden Sie ihn bei Ihrer Bank als Datei herunter und lesen Sie ihn oben rechts mit
-          „Kontoauszug einlesen“ ein; Mietfuchs schlägt danach vor, welcher Eingang zu welchem Mietverhältnis gehört.
+          „Kontoauszug einlesen“ ein; Mietfuchs schlägt danach vor, welcher Eingang zu welchem Mietverhältnis gehört. Bietet
+          Ihre Bank camt an, nehmen Sie das, sonst CSV. Eine eigene Liste Ihrer Zahlungen lesen Sie im Reiter „Zahlungen“ mit
+          „Zahlungen einlesen“ ein.
         </EmptyState>
       )}
       {!empty && accounts !== null && (

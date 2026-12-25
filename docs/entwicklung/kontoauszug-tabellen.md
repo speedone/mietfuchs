@@ -13,6 +13,14 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   weist ihn an `/api/upload`, `/api/intake`, `/api/extract` und den Heizrouten mit 422 und `bankFile` ab und löscht die
   Datei. **Kein Modul unter `bank/` importiert aus `ai/`**, und `ai/` nimmt aus `bank/` höchstens `looksLikeBankFile`
   (bank-waechter.test.ts).
+- **CSV der Bank** (#1018, `bank/table.ts`, rein; Fenster `BankTableReview.tsx`): wird zu Auszügen im Format `csv`, dahinter derselbe Weg wie camt.
+  Spalten und Antworten stehen im Formularfeld `table`; solange etwas offen ist, kommt die Vorschau ohne Marke. Die Kopfzeile wird in den ersten
+  40 Zeilen gesucht (Vorspann). Nur Tage vor dem Entstehen der Datei gelten als abgeschlossen (wie camt.052): aus „erstellt am“, sonst per
+  Rückfrage. Ein Saldo je Zeile gilt nur, wenn er von Zeile zu Zeile aufgeht; er zeigt mit der Zeilenfolge (`runsOf`), ob zwei Dateien
+  mitten am Tag aneinander anschließen oder dasselbe Stück zeigen; ist beides möglich, wird gefragt. Trägt jeder Betrag drei Stellen
+  („850.000“), fragt `amountStyleOf`, ob es Tausender sind, ebenso bei Kosten und Zahlungen; Mietverhältnisse lehnen die Zeile ab. `coverage.ts` übergeht ihn, sonst meldete es Lücken, wo nur Tage ohne Umsatz sind. Eine Kontonummer ohne IBAN
+  wird gefragt und nie ein eigenes Konto, denn dasselbe stünde aus camt schon da. Die Zuordnung merkt sich der Browser je Kopfzeile
+  (`bankTableView.ts`), nur Namen und Ziele. `isBankHeader` erkennt die Umsatzliste auch für `looksLikeBankFile` und „Zahlungen einlesen“.
 - **Einlesen** (`bank/importPlan.ts`, `planBankImport`): planen gegen den Bestand, Regeln 1 bis 9 der Spec mit
   Nummer im Code. Einheit des Abgleichs ist der abgeschlossene Buchungstag je Konto; Quelle ist die einzelne
   Seite (#1324): `bank/overlap.ts` entscheidet für ein ZIP, für die Seiten einer Datei und gegen den gespeicherten Tag mit
@@ -132,7 +140,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   **Antwort beim Einlesen** (#763): Was der Vermieter zu einem Eingang unbekannter Herkunft beantwortet (Mieteingang oder
   Kaution, Mietverhältnis), steht am Umsatz (`answer_tenancy_id`, `answer_as`, ohne Fremdschlüssel) und wird unter
   „Offene Umsätze“ zum gelben Vorschlag (`answeredSuggestion` in bank/match.ts, vor Stufe 2 und 3; „Miete“ über
-  `suggestInner`, nie grün). Eine CSV-Datei lehnt `readBankFile` mit dem Weg über camt/MT940 oder die Erfassung von Hand ab.
+  `suggestInner`, nie grün). Eine CSV-Datei liest `bank/table.ts` (#1018).
   **Nachzahlung und Guthaben am Betrag** (#308, `bank/settlementMatch.ts`, rein; was offen ist, rechnet seit #763
   settlementClaims.ts, siehe Mietkonto): offen ist je Mietverhältnis und
   **aktuellem** Abschluss (Objekt und getrennte Heizkostenabrechnung, nie `closed_settlement_history`, nie die

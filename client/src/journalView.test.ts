@@ -173,6 +173,7 @@ test('Verlauf: die Angaben der E-Rechnung stehen lesbar da (#189)', () => {
   expect(formatValue('labor_guessed', 0, 'assessment_lines')).toBe('nein')
   expect(formatValue('e_invoice_notes', '["Bereits gezahlt: 10,00 €.","Korrigiert Rechnung R-1."]', 'assessments')).toBe('Bereits gezahlt: 10,00 €. Korrigiert Rechnung R-1.')
   expect(formatValue('e_invoice_notes', '[]', 'assessments')).toBe('keine')
+  expect(formatValue('skipped_days', '[{"day":"2025-06-05"},{"day":"2025-06-08","pendingOnly":true}]', 'bank_imports')).toBe('05.06.2025, 08.06.2025')
 })
 
 test('Verlauf: die Angaben zur Mieterhöhung stehen lesbar da (#191)', () => {

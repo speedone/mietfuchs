@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, openDaysText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankSuggestion, BankTransactionView } from './types'
@@ -31,6 +31,13 @@ describe('Vorschau und Mitteilung beim Einlesen', () => {
     expect(importDoneText(sum(0, 1))).toBe('0 Umsätze eingelesen (1 Tag ist schon eingelesen).')
     expect(importPreviewText(sum(0))).toBe('0 Umsätze werden eingelesen.')
     expect(importDoneText(sum(0))).toBe('0 Umsätze eingelesen.')
+  })
+  test('#1018: ausgelassene Tage nennen den Beginn der nächsten Datei, in Vorschau, Mitteilung und unter „Konten“', () => {
+    const openDays = { days: ['2025-06-05'], from: '2025-06-05' }
+    const next = 'Noch nicht eingelesen ist der 05.06.2025. Laden Sie die nächste Datei ab dem 05.06.2025 herunter, sonst fehlen Umsätze.'
+    for (const text of [importPreviewText({ ...sum(1), openDays }, true), importDoneText({ ...sum(0), openDays }, true), importDoneText({ ...sum(0), alreadyImportedOn: '2025-06-08', openDays }, true)]) expect(text).toContain(next)
+    expect(openDaysText(openDays)).toBe(next)
+    expect(openDaysText({ days: ['2025-06-05', '2025-06-08'], from: '2025-06-03' })).toBe('Noch nicht eingelesen sind der 05.06.2025 und der 08.06.2025. Laden Sie die nächste Datei ab dem 03.06.2025 herunter, sonst fehlen Umsätze.')
   })
   test('ein schon eingelesener Auszug nennt den Tag', () => {
     const known = { ...sum(0), alreadyImportedOn: '2026-11-13' }

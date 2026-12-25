@@ -15,6 +15,7 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
   'Abrechnung.tsx': [5, PAPER],
   'AssessmentReview.tsx': [1, FORM],
   'BankOpenTable.tsx': [1, FORM],
+  'BankTableReview.tsx': [1, FORM],
   'BelegeEingang.tsx': [1, 'ein einzelner Beleg als Karte neben seiner Auswertung'],
   'BelegeOrdner.tsx': [3, 'die Belege nach Kostenart sind nach Register geordnet, mit eigener Suche und Mappe; dieselben Belege stehen mit Werkzeugzeile unter „Unterlagen“ und „Kosten“'],
   'Chart.tsx': [1, CALC],

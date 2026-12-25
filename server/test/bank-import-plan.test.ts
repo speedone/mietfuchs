@@ -115,7 +115,45 @@ test('4 camt.052: Umsätze ab dem Tag der Erstellung kommen mit dem Tagesauszug;
   const none = plan(read(statement(entries, { format: 'camt.052', createdAt: null })), stock())
   assert.equal(none.summary.pending, 2)
   assert.equal(none.writes.days.length, 0)
-  assert.equal(none.writes.imports.length, 0)
+  assert.deepEqual(none.writes.imports.map((i) => i.skippedDays), [[{ day: '2025-06-02' }, { day: '2025-06-03' }]])
+})
+
+const today = (entries: BankEntry[], over: Partial<BankStatement> = {}) => statement(entries, { format: 'camt.052', createdAt: '2025-06-03T10:00:00+02:00', ...over })
+
+test('#1321 camt.052: der ausgelassene Tag bleibt offen, auch über eine Datei danach, bis ein Tagesauszug ihn bringt', () => {
+  const rent = entry('2025-06-03', 85000)
+  const first = plan(read(today([entry('2025-06-02', 1000), rent])), stock())
+  const openDays = { days: ['2025-06-03'], from: '2025-06-03' }
+  assert.deepEqual(first.summary, { stored: 1, knownDays: 0, pending: 1, openDays })
+  const base = apply(stock(), first)
+  const later = plan(read(statement([entry('2025-06-04', 500)])), base, [], 'sha-2')
+  assert.deepEqual(later.summary.openDays, openDays)
+  const filled = plan(read(statement([rent])), apply(base, later), [], 'sha-3')
+  assert.deepEqual([filled.summary.stored, filled.summary.openDays], [1, undefined])
+  // Danach noch einmal ein Tagesbericht über den bekannten Tag: nichts Neues, nichts offen
+  const again = plan(read(today([rent])), apply(apply(base, later), filled), [], 'sha-4')
+  assert.deepEqual([again.summary.openDays, again.writes.imports.length], [undefined, 0])
+})
+
+test('#1321 camt.052, der mitten am Tag beginnt, merkt auch seinen ersten Tag', () => {
+  const p = plan(read(today([entry('2025-06-01', 1), entry('2025-06-02', 2), entry('2025-06-03', 3)], { fromWholeDay: false, fromDate: '2025-06-01' })), stock())
+  assert.deepEqual(p.summary.openDays, { days: ['2025-06-01', '2025-06-03'], from: '2025-06-01' })
+})
+
+test('#1321 ein früher eingelesener Tagesbericht meldet nichts rückwirkend, auch nicht beim zweiten Einlesen', () => {
+  const r = read(today([entry('2025-06-02', 1000), entry('2025-06-03', 85000)]))
+  const first = apply(stock(), plan(r, stock()))
+  const old = { ...first, imports: first.imports.map((i) => ({ ...i, skippedDays: null })) }
+  assert.equal(plan(r, old).summary.openDays, undefined)
+  assert.equal(plan(read(statement([entry('2025-06-04', 500)])), old, [], 'sha-2').summary.openDays, undefined)
+})
+
+test('#1321 Tagesbericht und Tagesauszug über denselben Tag in einem ZIP: der Auszug behält seine Salden, offen bleibt nichts', () => {
+  const rent = entry('2025-06-03', 85000)
+  for (const both of [[today([rent]), statement([rent])], [statement([rent]), today([rent])]]) {
+    const p = plan(read(...both), stock())
+    assert.deepEqual([p.writes.imports.map((i) => [i.format, i.openingBalanceCents, i.closingBalanceCents]), p.summary.stored, p.summary.openDays], [[['camt.053', 100000, 185000]], 1, undefined])
+  }
 })
 
 test('5 camt.054 zerlegt eine gespeicherte Sammelbuchung; zugeordnet bleibt sie, ohne Tagesauszug ein Befund; nie ein Tag', () => {

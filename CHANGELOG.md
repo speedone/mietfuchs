@@ -56,6 +56,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Fläche, Etage, Art und Nutzung aus Ihrer Tabelle an, mit Vorschau je Zeile. Schon angelegte Wohnungen und ihre Fläche bleiben
   unverändert, Leeres ergänzt Mietfuchs nur, wenn Sie es wählen, und der Verlauf nimmt alles in einem Schritt zurück
   ([#1019](https://github.com/speedone/mietfuchs/issues/1019)).
+- Kontoauszug als CSV-Datei einlesen: Bietet Ihre Bank kein camt an, nimmt der Reiter „Kontoauszug“ jetzt auch die Umsatzliste als
+  CSV. Mietfuchs schlägt vor, was in welcher Spalte steht, zeigt die ersten Umsätze mit den Summen und merkt sich Ihre Zuordnung
+  für das nächste Mal. Vorgemerkte Umsätze bleiben aus. Bleibt deshalb ein Tag aus, sagt Mietfuchs in der Vorschau und unter
+  „Konten“, ab welchem Tag Ihre nächste Datei beginnen muss, bis er eingelesen ist. Kein Umsatz kommt doppelt, auch nicht,
+  wenn er schon aus einer camt-Datei stammt; ist unklar, ob zwei Zeilen dieselbe Zahlung sind, fragt die Vorschau. „Zahlungen
+  einlesen“ sagt jetzt, wenn die gewählte Datei von der Bank kommt und dorthin gehört
+  ([#1018](https://github.com/speedone/mietfuchs/issues/1018)).
 - Zahlungen aus einer CSV-Datei einlesen: „Zahlungen einlesen“ im *Mietkonto* übernimmt Mieten, Kautionen und Zahlungen aus
   Abrechnungen aus Ihrer eigenen Tabelle oder der Vorlage. Passt ein Name nicht eindeutig zu einem Mietverhältnis, fragt Mietfuchs
   nach, ebenso bei der Zahlungsart und bei einem Monat im Verwendungszweck. Was schon erfasst oder aus dem Kontoauszug gebucht ist, wird
@@ -186,6 +193,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Einstellungen nach „Rückgängig“ im Verlauf: Vorlagen für Schreiben, Logo und Briefpapier und eigene Rechtswerte zeigten bis zum
   nächsten Öffnen der Seite den alten Stand; wer ihn bearbeitete, schrieb das Zurückgenommene wieder hinein
   ([#1309](https://github.com/speedone/mietfuchs/issues/1309)).
+- Kontoauszug: Enthält ein Tagesbericht (camt.052) den laufenden Tag, merkt sich Mietfuchs ihn jetzt als offen und sagt, ab welchem
+  Tag Ihre nächste Datei beginnen muss, bis er eingelesen ist ([#1321](https://github.com/speedone/mietfuchs/issues/1321)).
+- Mietverhältnisse aus einer Tabelle: Steht jeder Betrag mit drei Stellen in der Datei, etwa „850.000“ für 850 €, las Mietfuchs
+  daraus 850.000 €, auch in 0.29.0. Jetzt lehnt die Vorschau solche Zeilen ab, nennt beide Lesarten und sagt, wie der Betrag
+  stehen muss. Haben Sie Mietverhältnisse aus einer solchen Tabelle eingelesen, prüfen Sie bitte Miete und Vorauszahlung
+  ([#1018](https://github.com/speedone/mietfuchs/issues/1018)).
+- Kontoauszug: Ein Umsatz über 0,00 €, etwa ein Rechnungsabschluss, brach das Einlesen auf einem Konto nur für die Vermietung ab.
+  Er zählt jetzt am Tag mit und wird nicht als Umsatz geführt ([#1018](https://github.com/speedone/mietfuchs/issues/1018)).
 - Scheitert eine Umstellung der Datenbank oder ein Speichern, etwa weil die Platte voll ist, nennt die Meldung jetzt den
   eigentlichen Grund. Bisher konnte dort nur „cannot rollback - no transaction is active“ stehen
   ([#1301](https://github.com/speedone/mietfuchs/issues/1301)).

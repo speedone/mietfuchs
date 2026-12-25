@@ -10,7 +10,7 @@ export const COST_IMPORT_COLUMNS = [
 export type CostImportColumn = (typeof COST_IMPORT_COLUMNS)[number]['id']
 
 export type CostImportDecisions = ImportDecisions<CostImportColumn>
-export type CostImportQuestion = ImportQuestion<'category' | 'period' | 'property' | 'dateOrder' | 'sign'>
+export type CostImportQuestion = ImportQuestion<'category' | 'period' | 'property' | 'dateOrder' | 'amountStyle' | 'sign'>
 export type CostImportRow = ImportRow & {
   category: string | null
   // Der Abrechnungszeitraum, bei einer geteilten Rechnung mehrere mit ihrem Anteil

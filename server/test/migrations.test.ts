@@ -441,6 +441,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0190_zeilenzeitraum': '8fa0a111d04b4c2d996711674c7a669e9ec83a99464cbe79fc0f080d88dd8076',
   // Tagessummen je Import und Umsätze mit offener Frage (#1324).
   '0191_bank_tage_je_import': '7e5952733a3f4ae58dedefbfe4eb5c5bbdd1149807507758b87c80c65f4ff319',
+  // Kontoauszug als CSV: Format und ausgelassene Tage (#1018, #1321).
+  '0192_kontoauszug_csv': '3dd54e2707eb5e196d725832ca0047f98ecae7df6b3c11469b2aa20c91757ee5',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

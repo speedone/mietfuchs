@@ -664,7 +664,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Anteile (Reparaturen, Verwaltung) rechnest du nachvollziehbar heraus (BGH VIII ZR 27/07). Ob die Tätigkeit ein
    Arbeitsverhältnis ist (Minijob mit Anmeldung und Abgaben), prüft Mietfuchs nicht.
 9. **Kontoauszug** (im Mietkonto der Reiter „Kontoauszug“): Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
-   auch mehrere in einem ZIP; überschneiden sie sich, zählt jeder Umsatz einmal, und wo sich nicht erkennen lässt, ob zwei gleiche Umsätze eine Zahlung sind oder zwei, fragt die Vorschau). Eine Vorschau zeigt, was gespeichert wird, und fragt nach, wo Mietfuchs es
+   auch mehrere in einem ZIP, sonst CSV; überschneiden sie sich, zählt jeder Umsatz einmal, und wo sich nicht erkennen lässt, ob zwei gleiche Umsätze eine Zahlung sind oder zwei, fragt die Vorschau). Eine Vorschau zeigt, was gespeichert wird, und fragt nach, wo Mietfuchs es
    nicht weiß: ein Konto, das noch nie eingelesen wurde, und ein Eingang von einer unbekannten IBAN
    (Mieteingang, Kaution oder privat). Nennt der Verwendungszweck die Mieternummer genau eines Mietverhältnisses
    oder passen Name und Betrag zu genau einem, ist die Antwort vorbelegt; bestätigt wird sie erst mit „Einlesen“. „Alle übrigen als privat“ beantwortet den Rest in
@@ -672,8 +672,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    gibt es keine Rückfragen zu Eingängen, und „Alle Ausgänge ohne Vorschlag beiseitelegen“ räumt nach dem Buchen die
    übrigen Ausgänge weg. Mit „Dieses Konto als Zahler merken“ fragt
    Mietfuchs bei diesem Konto künftig nicht mehr. Ohne Merken bleibt das gewählte Mietverhältnis unter „Offene
-   Umsätze“ als gelber Vorschlag stehen. Eine CSV-Datei liest Mietfuchs nicht; die Meldung nennt den Weg über camt
-   oder MT940 aus dem Online-Banking oder die Erfassung von Hand im Mietkonto. Die Karte „Gemerkte Zahler“ zeigt alle gemerkten Konten
+   Umsätze“ als gelber Vorschlag stehen. Bei einer **CSV-Datei der Bank**
+   ([#1018](https://github.com/speedone/mietfuchs/issues/1018)) prüfst du zuerst, was in welcher Spalte steht; Mietfuchs schlägt es vor,
+   zeigt die ersten Umsätze mit den Summen und merkt sich deine Zuordnung in diesem Browser für das nächste Mal. Es fragt, was die Datei nicht sagt: welches Konto
+   es ist und ob du sie erst nach dem letzten Tag darin heruntergeladen hast. Ein Tag mit einem vorgemerkten oder nicht lesbaren Umsatz
+   bleibt ganz aus und wird genannt, ein Umsatz in fremder Währung ebenso. Bis ein ausgelassener Tag eingelesen ist, steht unter „Konten“,
+   ab welchem Tag deine nächste Datei beginnen muss. Lade ganze Tage ohne Suche und Filter herunter, denn dass
+   in der Datei ein Umsatz fehlt, kann Mietfuchs nicht erkennen. Danach läuft alles wie bei camt, und kein Umsatz kommt doppelt, auch wenn er schon
+   aus einer camt-Datei stammt; ist unklar, ob zwei Zeilen dieselbe Zahlung sind, fragt die Vorschau. Deine eigene Liste ist kein Kontoauszug, die liest „Zahlungen einlesen“ im Reiter „Zahlungen“. Die Karte „Gemerkte Zahler“ zeigt alle gemerkten Konten
    und nimmt eines mit „Löschen …“ wieder heraus. Jedes Konto gilt als **Mischkonto**, bis du es als Konto nur für die
    Vermietung bestätigst. Auf einem Mischkonto speichert Mietfuchs nur Umsätze mit deinen Mietern und
    gemerkten Zahlern und Eingänge, die du als Mieteingang oder Kaution einordnest; alles andere nur als

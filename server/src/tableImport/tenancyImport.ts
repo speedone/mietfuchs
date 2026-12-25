@@ -25,6 +25,7 @@
 import crypto from 'node:crypto'
 import { germanDate } from '../../../shared/law/register.ts'
 import { parseNumberDe } from '../../../shared/numbers.ts'
+import { amountChoices, amountStyleOf } from './cellValues.ts'
 import { overlapsOf } from '../../../shared/tenancyOverlap.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../../shared/unitKind.ts'
 import type {
@@ -190,6 +191,9 @@ export async function planTenancyImport(
     const at = columns[column]
     return at === undefined ? '' : cells[at] ?? ''
   }
+  // Trägt jeder Betrag drei Stellen, kann „850.000“ auch 850 € heißen (#1018)
+  const amounts = amountStyleOf(table.rows.flatMap((r) => [cell(r.cells, 'rent'), cell(r.cells, 'prepayment')]))
+  const unsure = amounts.asks || amounts.style === 'cents'
   const unitIds = new Set(stock.units.map((u) => u.id))
   const unitName = new Map(stock.units.map((u) => [u.id, u.name]))
   const confirmed = new Set(decisions.confirmed)
@@ -290,6 +294,10 @@ export async function planTenancyImport(
       const money = (text: string, label: string, into: typeof rents) => {
         if (text === '') return
         const parsed = parseEuroCell(text)
+        if (unsure && 'cents' in parsed) {
+          at(r.line, `${label}: „${text.trim()}“ kann ${amountChoices(text).map((c) => c.label).join(' oder ')} heißen. Bitte schreiben Sie den Betrag mit Cent, zum Beispiel 850,00.`)
+          return
+        }
         if ('problem' in parsed) { at(r.line, `${label}: ${parsed.problem}`); return }
         // Eine Staffel gilt ab einem Monatsersten, wie im Formular; nur der Einzug selbst darf mitten im Monat liegen.
         if (fromDay !== start && !monthOnly && !fromDay.endsWith('-01')) {

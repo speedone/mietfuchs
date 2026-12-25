@@ -7,7 +7,7 @@ import type { BankDay, BankImport, BankLink, BankTransaction } from '../src/bank
 
 const imp = (id: string, over: Partial<BankImport> = {}): BankImport => ({
   id, accountId: 'a', fileSha256: 'zip', fileName: 'auszuege.zip', format: 'camt.053', statementId: null, fromDate: '2025-06-01', toDate: '2025-06-30',
-  openingBalanceCents: null, closingBalanceCents: null, importedAt: '2025-07-01T00:00:00Z', fingerprintVersion: 1, ...over,
+  openingBalanceCents: null, closingBalanceCents: null, importedAt: '2025-07-01T00:00:00Z', fingerprintVersion: 1, skippedDays: null, ...over,
 })
 let n = 0
 const tx = (bookingDate: string, amountCents: number, over: Partial<BankTransaction> = {}): BankTransaction => ({

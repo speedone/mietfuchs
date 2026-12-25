@@ -1,7 +1,7 @@
 // Kosten aus einer Tabelle einlesen (#1024): Lesen, Rückfragen und Plan ohne Datenbank. Die Prüfungen beim Speichern spielt `check` nach.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { amountStyle, dateOrderOf, readAmount, readDay, readPeriod } from '../src/tableImport/cellValues.ts'
+import { amountStyle, amountStyleOf, dateOrderOf, readAmount, readDay, readPeriod } from '../src/tableImport/cellValues.ts'
 import { COST_TABLE, COST_TEMPLATE, costDecisionsOf, costImportToken, planCostImport, type CostImportStock, type CostWrite } from '../src/tableImport/costImport.ts'
 import { csvTemplate, readCsv } from '../src/tableImport/csv.ts'
 import type { CostImportDecisions } from '../../shared/costImport.ts'
@@ -258,4 +258,28 @@ test('#1024 nach dem Rechnungsdatum: Rechnungen vom Jahresanfang werden benannt,
   assert.match(p.rows[0]!.notes[0]!, /2025/)
   assert.match(p.rows[1]!.notes[0]!, /vom Anfang des Zeitraums/)
   assert.deepEqual(p.rows[2]?.notes, [])
+})
+
+test('#1018 jeder Betrag mit drei Stellen: gefragt, ob Tausender oder Cent, mit beiden Lesarten am Beispiel', async () => {
+  const csv = 'Kostenart;Beschreibung;Zeitraum;Betrag\nGrundsteuer;Bescheid;2025;850.000\nWasserversorgung;Wasser;2025;120.500\n'
+  const open = await plan(csv)
+  const q = open.questions.filter((x) => x.field === 'amountStyle')
+  assert.deepEqual(q.map((x) => [x.text, x.options.map((o) => o.label)]), [['850.000', ['850.000,00 €', '850,00 €']]])
+  assert.deepEqual([open.ready, open.rows.map((r) => [r.kind, r.amountCents])], [false, [['open', null], ['open', null]]])
+  assert.deepEqual((await plan(csv, { values: { amountStyle: 'cents' } })).rows.map((r) => r.amountCents), [85000, 12050])
+  assert.deepEqual((await plan(csv, { values: { amountStyle: 'thousands' } })).rows.map((r) => r.amountCents), [85000000, 12050000])
+  // Steht daneben ein Betrag ohne Nachkommastellen, sind es Tausender: Drei feste Stellen hätte auch er
+  const whole = await plan(csv.replace('120.500', '850'))
+  assert.deepEqual([whole.questions.filter((x) => x.field === 'amountStyle').length, whole.rows.map((r) => r.amountCents)], [0, [85000000, 85000]])
+})
+
+test('#1018 Schreibweise der Beträge: drei feste Stellen sind bewiesen, gefragt oder ausgeschlossen', () => {
+  assert.deepEqual(amountStyleOf(['850.000', '-120.500', '']), { style: null, asks: true, sample: '850.000' })
+  assert.deepEqual(amountStyleOf(['850,000', '1200,000']), { style: 'cents', asks: false, sample: null })
+  assert.deepEqual(amountStyleOf(['1.850,000', '12,500']), { style: 'cents', asks: false, sample: null })
+  assert.deepEqual(amountStyleOf(['0.500', '850.000']), { style: 'cents', asks: false, sample: null })
+  assert.deepEqual(amountStyleOf(['1.234', '1.350']), { style: null, asks: false, sample: null })
+  assert.deepEqual(amountStyleOf(['1.200', '850,00']), { style: 'german', asks: false, sample: null })
+  assert.deepEqual([readAmount('1.850,000', 'cents'), readAmount('-120.500', 'cents'), readAmount('1,850.000', 'cents'), readAmount('850', 'cents')], [{ cents: 185000 }, { cents: -12050 }, { cents: 185000 }, { cents: 85000 }])
+  assert.ok('problem' in readAmount('1.234', 'cents'))
 })

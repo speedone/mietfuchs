@@ -4,14 +4,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import { coverageOf } from '../src/bank/coverage.ts'
+import { coverageOf, openDaysOf } from '../src/bank/coverage.ts'
 import { looksLikeBankFile } from '../src/bank/read.ts'
 import { readMt940 } from '../src/bank/mt940.ts'
 import type { BankImport } from '../src/bank/model.ts'
 
 const imp = (fromDate: string, toDate: string, opening: number | null, closing: number | null): BankImport => ({
   id: `${fromDate}`, accountId: 'a', fileSha256: fromDate, fileName: 'x.xml', format: 'camt.053', statementId: null,
-  fromDate, toDate, openingBalanceCents: opening, closingBalanceCents: closing, importedAt: '2025-07-01T00:00:00Z', fingerprintVersion: 1,
+  fromDate, toDate, openingBalanceCents: opening, closingBalanceCents: closing, importedAt: '2025-07-01T00:00:00Z', skippedDays: null, fingerprintVersion: 1,
 })
 
 test('coverageOf: anschließende Auszüge ergeben einen Zeitraum', () => {
@@ -59,4 +59,45 @@ test('looksLikeBankFile: erkennt camt, MT940 und ein ZIP damit, nicht PDF, XRech
   pdfZip.addFile('beleg.pdf', pdf)
   assert.equal(looksLikeBankFile(pdfZip.toBuffer(), 'belege.zip'), false)
   for (const file of filesIn('e-invoice').filter((f) => f.endsWith('.xml'))) assert.equal(looksLikeBankFile(fs.readFileSync(file), path.basename(file)), false, file)
+})
+
+// ---------- Offene Tage (#1018, #1321, Nachprüfung) ----------
+const without = (day: string, i: BankImport, pendingOnly = false): BankImport => ({ ...i, skippedDays: [pendingOnly ? { day, pendingOnly: true } : { day }] })
+const known = (...days: string[]) => new Set(days)
+
+test('openDaysOf: erst ein Import, der nach dem offenen Tag beginnt, macht aus dem Hinweis eine Warnung', () => {
+  const daily = without('2025-06-05', imp('2025-06-03', '2025-06-04', null, null))
+  assert.deepEqual(openDaysOf([daily], known('2025-06-03', '2025-06-04')), { days: ['2025-06-05'], from: '2025-06-05' })
+  // Lücke mitten in der eigenen Datei: noch kein späterer Import
+  const inside = without('2025-06-05', imp('2025-06-03', '2025-06-07', null, null))
+  assert.equal(openDaysOf([inside], known('2025-06-03', '2025-06-07'))?.late, undefined)
+  assert.deepEqual(openDaysOf([daily, imp('2025-06-06', '2025-06-06', null, null)], known('2025-06-04', '2025-06-06')), { days: ['2025-06-05'], from: '2025-06-05', late: true })
+  // Täglicher Abruf: Der nächste Bericht bringt den Tag und lässt nur den neuen aus
+  const next = without('2025-06-06', imp('2025-06-04', '2025-06-05', null, null))
+  assert.deepEqual(openDaysOf([daily, next], known('2025-06-04', '2025-06-05')), { days: ['2025-06-06'], from: '2025-06-06' })
+})
+
+test('openDaysOf: ein Auszug mit Salden über den Tag erledigt ihn, auch wenn der Umsatz an einem anderen Tag gebucht ist', () => {
+  const daily = without('2025-06-07', imp('2025-06-03', '2025-06-06', null, null))
+  const days = known('2025-06-03', '2025-06-09')
+  assert.equal(openDaysOf([daily, imp('2025-06-01', '2025-06-30', 100, 500)], days), undefined)
+  assert.equal(openDaysOf([daily, imp('2025-06-07', '2025-06-07', 100, 100)], days), undefined, 'der Tagesauszug selbst')
+  assert.ok(openDaysOf([daily, imp('2025-06-01', '2025-06-30', null, null)], days), 'ohne Salden nicht')
+  // Ein Ende um 00:00 Uhr nennt schon den Folgetag, ohne ihn zu enthalten
+  const ends = imp('2025-06-06', '2025-06-07', 100, 200)
+  assert.ok(openDaysOf([daily, ends], days))
+  assert.ok(openDaysOf([daily, ends, imp('2025-06-08', '2025-06-30', 250, 500)], days), 'die Salden schließen nicht an')
+  assert.equal(openDaysOf([daily, ends, imp('2025-06-08', '2025-06-30', 200, 500)], days), undefined)
+})
+
+test('openDaysOf: Vorgemerktes als älteste Zeile: die nächste Datei ab diesem Tag schließt ihn, eine spätere nicht', () => {
+  const first = without('2025-06-05', imp('2025-06-07', '2025-06-08', null, null), true)
+  const days = known('2025-06-07', '2025-06-08', '2025-06-09')
+  const later = (from: string): BankImport => ({ ...imp(from, '2025-06-09', null, null), id: `später-${from}`, importedAt: '2025-07-02T00:00:00Z' })
+  assert.deepEqual(openDaysOf([first], known('2025-06-07', '2025-06-08')), { days: ['2025-06-05'], from: '2025-06-05' })
+  assert.equal(openDaysOf([first, later('2025-06-07')], days), undefined)
+  assert.equal(openDaysOf([first, later('2025-06-08')], days)?.late, true)
+  // Mit einem bekannten Tag davor beginnt die verlangte Datei dort; eine ab dem 07. genügt nicht
+  const may = imp('2025-05-02', '2025-05-31', null, null)
+  assert.deepEqual(openDaysOf([may, first, later('2025-06-07')], new Set([...days, '2025-05-31'])), { days: ['2025-06-05'], from: '2025-05-31', late: true })
 })

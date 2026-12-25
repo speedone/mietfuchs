@@ -2,10 +2,10 @@
 // braucht es keine weitere Abhängigkeit; jedes Tabellenprogramm speichert es. Gelesen wird, was diese Programme
 // wirklich schreiben: Trennzeichen Semikolon (deutsche Einstellung), Komma oder Tabulator, Anführungszeichen um Zellen
 // mit Trennzeichen oder Umbruch (verdoppelt als Zeichen), Zeilenenden von Windows, ein Byte-Order-Mark am Anfang.
-// Die Kodierung errät derselbe Baustein wie beim Kontoauszug (`decodeText` in bank/read.ts): gültiges UTF-8 gilt,
+// Die Kodierung errät derselbe Baustein wie beim Kontoauszug (`decodeText` in bank/text.ts): gültiges UTF-8 gilt,
 // sonst Windows-1252, wie es deutsche Tabellenprogramme lange geschrieben haben; dazu UTF-16 mit Marke („Unicode-Text“).
 
-import { decodeText } from '../bank/read.ts'
+import { decodeText } from '../bank/text.ts'
 
 // Zehn Jahre Monatsstände von 40 Zählern sind 4.800 Zeilen und rund 200 KB.
 export const MAX_TABLE_BYTES = 2 * 1024 * 1024
@@ -86,10 +86,11 @@ function recordsOf(text: string, delimiter: string): { records: string[][] } | {
 
 // `isHeader`: erkennt eine Kopfzeile; steht darüber eine Titelzeile ohne (oder mit anderem) Trennzeichen, entscheidet die
 // Kopfzeile. `split`: wie sich eine zu große Tabelle aufteilen lässt.
-export type CsvOptions = { isHeader?: (cells: readonly string[]) => boolean; split?: string }
+// `within`: in wie vielen Zeilen vom Anfang; die Bank stellt mitunter ein Dutzend Zeilen davor (#1018)
+export type CsvOptions = { isHeader?: (cells: readonly string[]) => boolean; split?: string; within?: number }
 const HEADER_WITHIN = 10
-function delimiterByHeader(text: string, isHeader: (cells: readonly string[]) => boolean): string | null {
-  const start = text.split(/\r\n|\r|\n/, HEADER_WITHIN)
+function delimiterByHeader(text: string, isHeader: (cells: readonly string[]) => boolean, within: number): string | null {
+  const start = text.split(/\r\n|\r|\n/, within)
   let best: { delimiter: string; cells: number } | null = null
   for (const line of start) {
     for (const delimiter of [';', ',', '\t']) {
@@ -102,14 +103,14 @@ function delimiterByHeader(text: string, isHeader: (cells: readonly string[]) =>
   return null
 }
 
-export function readCsv(data: Buffer, { isHeader, split = 'zum Beispiel je Jahr' }: CsvOptions = {}): CsvRead {
+export function readCsv(data: Buffer, { isHeader, split = 'zum Beispiel je Jahr', within = HEADER_WITHIN }: CsvOptions = {}): CsvRead {
   if (data.length > MAX_TABLE_BYTES) return { problem: `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, ${split}.` }
   const text = textOf(data)
   if (text === null) return { problem: NOT_CSV }
   // Eine Zeile „sep=;“ am Anfang nennt dem Tabellenprogramm das Trennzeichen; es zeigt sie nicht und zählt sie nicht.
   const sep = /^sep=(.)\r?\n?/i.exec(text)
   const body = sep ? text.slice(sep[0].length) : text
-  const read = recordsOf(body, sep?.[1] ?? (isHeader ? delimiterByHeader(body, isHeader) : null) ?? delimiterOf(body))
+  const read = recordsOf(body, sep?.[1] ?? (isHeader ? delimiterByHeader(body, isHeader, within) : null) ?? delimiterOf(body))
   if ('openAt' in read) {
     return { problem: `In Zeile ${read.openAt + 1} öffnet ein Anführungszeichen eine Zelle, die bis zum Ende der Datei nicht geschlossen wird. Bitte schließen Sie es oder entfernen Sie es und laden Sie die Datei erneut.` }
   }

@@ -7,6 +7,8 @@ import { CLAIM_WITH_ARREARS_LABEL } from './tenantClaimForm'
 import type { Problem } from './formProblems'
 import { parseMonthText } from './monthText'
 import { formatIban } from '../../shared/iban.ts'
+import { andList } from '../../shared/wording.ts'
+import type { BankOpenDays } from '../../shared/types.ts'
 import type { BankAccountInfo, BankDuplicates, BankOpenLineInfo, BankImportDecision, BankImportLine, BankImportQuestion, BankLinkDecision, BankLinkTarget, BankSetAside, BankTransactionView } from './types'
 
 export type RowTarget = 'rent' | 'settlement' | 'claim' | 'depositReceived' | 'depositRefunded' | 'depositHandedOver' | 'existingPayment' | 'existingDeposit'
@@ -252,30 +254,41 @@ const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7
 // aber erst unter „Offene Umsätze“. Beide Sätze entstehen deshalb hier aus den Zahlen der Antwort, mit demselben Wort:
 // die Vorschau sagt, was das Einlesen tun wird, die Mitteilung, was geschah und was als Nächstes zu tun ist. Auf dem
 // Mischkonto sind die gezählten Umsätze die der Vermietung.
-export type ImportSummary = { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string }
-const importParts = (summary: ImportSummary) => {
+export type ImportSummary = { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays }
+// `csv`: Eine Umsatzliste ist kein Tagesauszug, der offene Tag kommt mit der nächsten Datei (#1018)
+const importParts = (summary: ImportSummary, csv: boolean) => {
+  const next = csv ? 'mit Ihrer nächsten Datei' : 'mit dem Tagesauszug'
   const { stored, knownDays, pending, open = 0, settled = 0 } = summary
   const more = [
     ...(knownDays > 0 ? [knownDays === 1 ? '1 Tag ist schon eingelesen' : `${knownDays} Tage sind schon eingelesen`] : []),
     ...(open > 0 ? [open === 1 ? '1 Umsatz mit offener Frage bleibt zurück' : `${open} Umsätze mit offener Frage bleiben zurück`] : []),
     ...(settled > 0 ? [settled === 1 ? '1 Umsatz stand schon da' : `${settled} Umsätze standen schon da`] : []),
-    ...(pending > 0 ? [pending === 1 ? '1 Umsatz kommt mit dem Tagesauszug' : `${pending} Umsätze kommen mit dem Tagesauszug`] : []),
+    ...(pending > 0 ? [pending === 1 ? `1 Umsatz kommt ${next}` : `${pending} Umsätze kommen ${next}`] : []),
   ]
   return { count: stored === 1 ? '1 Umsatz' : `${stored} Umsätze`, more: more.length > 0 ? ` (${more.join(', ')})` : '' }
 }
 const alreadyImportedText = (iso: string): string => `Dieser Auszug wurde am ${germanDay(iso)} schon eingelesen.`
-export function importPreviewText(summary: ImportSummary): string {
+function previewText(summary: ImportSummary, csv = false): string {
   if (summary.alreadyImportedOn) return alreadyImportedText(summary.alreadyImportedOn)
-  const { count, more } = importParts(summary)
+  const { count, more } = importParts(summary, csv)
   const verb = summary.stored === 1 ? 'wird' : 'werden'
   return summary.stored > 0 ? `${count} ${verb} eingelesen; gebucht wird dabei noch nichts${more}.` : `${count} ${verb} eingelesen${more}.`
 }
-export function importDoneText(summary: ImportSummary): string {
+function doneText(summary: ImportSummary, csv = false): string {
   if (summary.alreadyImportedOn) return alreadyImportedText(summary.alreadyImportedOn)
-  const { count, more } = importParts(summary)
+  const { count, more } = importParts(summary, csv)
   if (summary.stored <= 0) return `${count} eingelesen${more}.`
   return `${count} eingelesen, gebucht ist noch nichts${more}. Ordnen Sie ${summary.stored === 1 ? 'ihn' : 'sie'} unter „Offene Umsätze“ zu und klicken Sie dort auf „Buchen“.`
 }
+// Ausgelassene Tage (#1018): Ohne den Hinweis begänne die nächste Datei womöglich erst danach, und die Umsätze fehlten unbemerkt
+export function openDaysText(open: BankOpenDays): string {
+  const shown = open.days.slice(0, 5).map((d) => `der ${germanDay(d)}`)
+  const rest = open.days.length - shown.length
+  return `Noch nicht eingelesen ${open.days.length === 1 ? 'ist' : 'sind'} ${andList([...shown, ...(rest > 0 ? [`${rest} weitere Tage`] : [])])}. Laden Sie die nächste Datei ab dem ${germanDay(open.from)} herunter, sonst fehlen Umsätze.`
+}
+const withOpen = (text: string, summary: ImportSummary): string => (summary.openDays ? `${text} ${openDaysText(summary.openDays)}` : text)
+export const importPreviewText = (summary: ImportSummary, csv = false): string => withOpen(previewText(summary, csv), summary)
+export const importDoneText = (summary: ImportSummary, csv = false): string => withOpen(doneText(summary, csv), summary)
 
 // Wortlaut der Spec: nie „Einnahmen vollständig“, nur ob das Konto lückenlos eingelesen ist. Mit offener Frage (#1324) fehlt
 // vielleicht ein Umsatz; dann schließen nur die Auszüge aneinander an.

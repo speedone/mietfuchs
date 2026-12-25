@@ -27,7 +27,7 @@ import { formatDayRange, nextPeriod, parsePeriodKey, paymentYear, periodContaini
 import type { BillingPeriod, CostItem, PeriodKey, PeriodRules, Property, PropertyKind, Unit } from '../../../shared/types.ts'
 import { andList } from '../../../shared/wording.ts'
 import { lineDraft } from '../assessment.ts'
-import { amountStyle, dateOrderOf, readAmount, readDay, readPeriod, type DateOrder } from './cellValues.ts'
+import { amountChoices, amountStyleOf, chosenStyle, dateOrderOf, readAmount, readDay, readPeriod, type DateOrder } from './cellValues.ts'
 import { aboveNotice, cellText, filledCells, headerKey, headerTests, layoutOf, quotedList, unreadNotices } from './columns.ts'
 import type { CsvOptions, CsvTable } from './csv.ts'
 import { answerOf, askBoard, decisionsOf, importToken, noImport, propertySections, settled, TOTAL } from './importPlan.ts'
@@ -207,7 +207,11 @@ export async function planCostImport(table: CsvTable, stock: CostImportStock, de
   const { ask, questions } = askBoard<CostImportQuestion['field']>(decisions)
   const skip = { value: SKIP_VALUE, label: 'Nicht einlesen' }
 
-  const style = amountStyle((['amount', 'labor35a', 'inputVat'] as const).flatMap(columnCells))
+  const amountsAs = amountStyleOf((['amount', 'labor35a', 'inputVat'] as const).flatMap(columnCells))
+  const amountAnswer = Object.hasOwn(decisions.values, 'amountStyle') ? decisions.values.amountStyle ?? '' : ''
+  const style = amountsAs.asks && ['thousands', 'cents'].includes(amountAnswer) ? chosenStyle(amountsAs.sample ?? '', amountAnswer) : amountsAs.style
+  // Offen, bis entschieden ist, ob „850.000“ 850 € sind: Mit dem falschen Betrag gelesen, passte auch keine andere Frage
+  const askAmounts = (line: number): boolean => amountsAs.asks && ask('amountStyle', amountsAs.sample ?? '', line, amountChoices(amountsAs.sample ?? ''), { id: 'amountStyle' }) === null
   const dates = dateOrderOf((['invoiceDate', 'serviceFrom', 'serviceTo', 'paidOn'] as const).flatMap(columnCells))
   const givenOrder = Object.hasOwn(decisions.values, 'dateOrder') ? decisions.values.dateOrder : undefined
   const dateOrder: DateOrder | null = givenOrder === 'dayFirst' || givenOrder === 'monthFirst' ? givenOrder : null
@@ -288,6 +292,7 @@ export async function planCostImport(table: CsvTable, stock: CostImportStock, de
     row.amountCents = given
     // Eine unlesbare Zeile fragt nach nichts
     if (problems.length > 0) { end('rejected', ...problems); continue }
+    if (askAmounts(line)) { row.amountCents = null; end(answer === 'skip' ? 'left' : 'open'); continue }
     if (ambiguous && askOrder(line) === null) open = true
 
     // Objekt: aus der Spalte, sonst aus der Überschrift darüber

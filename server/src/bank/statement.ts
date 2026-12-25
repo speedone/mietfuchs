@@ -3,6 +3,7 @@
 // Umsatz ist keine Zahlung: Zur Zahlung im Mietkonto wird er erst durch eine bestätigte Zuordnung.
 
 import crypto from 'node:crypto'
+import type { SkippedDay } from './model.ts'
 
 export type BankBatch = {
   reference: string | null // Referenz der Sammelbuchung
@@ -34,7 +35,7 @@ export type BankEntry = {
 }
 
 export type BankStatement = {
-  format: 'camt.052' | 'camt.053' | 'camt.054' | 'mt940'
+  format: 'camt.052' | 'camt.053' | 'camt.054' | 'mt940' | 'csv'
   statementId: string | null
   page?: number // Seite des Auszugs, wo die Datei sie eigens nennt (camt); MT940 schreibt sie in die Auszugsnummer („6/2“)
   accountIban: string | null
@@ -55,6 +56,9 @@ export type BankStatement = {
   entries: BankEntry[]
   file?: string // Name im ZIP-Archiv
   again?: boolean // Byte für Byte dieselbe Datei steht weiter vorn im ZIP
+  balanceUnsure?: true // CSV (#1018): Der Saldo je Zeile geht in beiden Zeilenfolgen auf, mit verschiedenen Salden davor
+  // CSV (#1018): Tage der Datei, die der Leser ausgelassen hat
+  skippedDays?: SkippedDay[]
 }
 
 export type BankProblem = {

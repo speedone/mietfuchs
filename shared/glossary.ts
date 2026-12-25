@@ -1025,7 +1025,7 @@ export const GLOSSARY = {
   bankImport: {
     topic: 'operation',
     title: 'Kontoauszug einlesen',
-    short: `Statt jede Mietzahlung von Hand zu erfassen, lesen Sie den Auszug Ihrer Bank als Datei ein (camt.052, camt.053, camt.054 oder MT940, auch mehrere in einem ZIP). Mietfuchs erkennt den Mieter an seiner IBAN und schlägt vor, was aus jedem Eingang wird; gebucht wird erst, wenn Sie es bestätigen. Zweimal eingelesene Tage ändern nichts.`,
+    short: `Statt jede Mietzahlung von Hand zu erfassen, lesen Sie den Auszug Ihrer Bank als Datei ein (camt.052, camt.053, camt.054 oder MT940, auch mehrere in einem ZIP, sonst CSV). Mietfuchs erkennt den Mieter an seiner IBAN und schlägt vor, was aus jedem Eingang wird; gebucht wird erst, wenn Sie es bestätigen. Zweimal eingelesene Tage ändern nichts.`,
     more: [
       `Bewahren Sie die Kontoauszüge Ihrer Bank selbst auf. Mietfuchs ersetzt sie nicht.`,
     ],
@@ -1035,7 +1035,7 @@ export const GLOSSARY = {
       `Auf einem Mischkonto speichert Mietfuchs nur den Eingang der Mieterin einzeln; vom Einkauf weiß es nur, dass der Tag zwei Umsätze mit 850 € Eingang und 49,99 € Ausgang hatte.`,
       `Ist 850 € das Soll des Monats im Mietkonto, steht der Eingang grün da, und „Buchen“ legt die Zahlung am Buchungstag im Mietkonto an.`,
     ],
-    needed: 'Wenn Ihre Bank Kontoauszüge als Datei anbietet (meist beim Export der Umsätze oder beim Kontoauszug als camt oder MT940) und Sie die Mieteingänge nicht abtippen wollen. Kontoauszüge lesen Sie nur im Mietkonto im Reiter „Kontoauszug“ ein; der Eingang weist sie ab, damit Bankdaten nie an eine KI gehen.',
+    needed: 'Wenn Ihre Bank Kontoauszüge als Datei anbietet (meist beim Export der Umsätze oder beim Kontoauszug als camt, MT940 oder CSV) und Sie die Mieteingänge nicht abtippen wollen. Kontoauszüge lesen Sie nur im Mietkonto im Reiter „Kontoauszug“ ein; der Eingang weist sie ab, damit Bankdaten nie an eine KI gehen.',
   },
   mixedAccount: {
     topic: 'operation',
@@ -1067,13 +1067,14 @@ export const GLOSSARY = {
   },
   bankFormats: {
     topic: 'operation',
-    title: 'camt und MT940',
-    short: `Die beiden Dateiformate, in denen Banken Kontoauszüge zum Einlesen in Programme ausgeben. camt ist das neuere (eine XML-Datei; camt.053 ist der Tagesauszug, camt.052 die Umsätze im Laufe des Tages, camt.054 die Aufschlüsselung einer Sammelbuchung), MT940 das ältere (eine Textdatei, meist mit der Endung .sta). Mietfuchs liest beide, auch mehrere Auszüge in einem ZIP.`,
+    title: 'camt, MT940 und CSV',
+    short: `Die Dateiformate, in denen Banken Kontoauszüge und Umsätze ausgeben und die Mietfuchs einliest. camt ist das neuere (XML; camt.053 ist der Tagesauszug, camt.052 die Umsätze im Laufe des Tages, camt.054 die Aufschlüsselung einer Sammelbuchung), MT940 das ältere (Text, meist mit der Endung .sta), beide auch als ZIP mit mehreren Auszügen. CSV ist eine einfache Liste der Umsätze.`,
     more: [
-      `Eine CSV-Datei oder ein PDF liest es nicht: Jede Bank baut ihre CSV-Datei anders, und ein PDF ist zum Lesen für Menschen gemacht.`,
+      `Haben Sie die Wahl, nehmen Sie camt: Die Datei nennt Ihr Konto, die IBAN der Gegenseite und die Salden, es bleibt fast nichts zu fragen. Eine CSV-Datei baut jede Bank anders. Mietfuchs schlägt vor, was in welcher Spalte steht, zeigt die ersten Umsätze und fragt, was die Datei nicht sagt, etwa Ihre IBAN oder ob der letzte Tag schon vollständig ist. Ihre Zuordnung gilt beim nächsten Mal wieder.`,
+      `Laden Sie als CSV immer ganze Tage und alle Umsätze herunter, ohne Suche und Filter: Fehlt ein Umsatz in der Datei, kann Mietfuchs das nicht erkennen. Kein Umsatz kommt doppelt, auch wenn sich die Zeiträume überschneiden oder ein Teil schon aus camt stammt. Vorgemerkte Umsätze liest Mietfuchs nicht ein, sie kommen mit der nächsten Datei. Ein PDF liest es nicht.`,
     ],
     example: 'Im Online-Banking einer Sparkasse bietet der Export der Umsätze die Wahl zwischen CSV, camt und MT940. Sie wählen camt, den Monat Januar und erhalten eine ZIP-Datei mit einem Tagesauszug je Buchungstag. Diese ZIP-Datei lesen Sie in Mietfuchs ganz ein.',
-    needed: 'Wenn Ihre Bank eine Datei anbietet. Findet sich nur CSV oder PDF, bieten viele Banken camt oder MT940 erst im Geschäftskundenzugang oder über ein Banking-Programm an; sonst bleibt das Erfassen von Hand im Mietkonto.',
+    needed: 'Wenn Sie Umsätze Ihrer Bank einlesen. Eine eigene Liste, etwa aus einem Tabellenprogramm, ist kein Kontoauszug; die lesen Sie im Mietkonto im Reiter „Zahlungen“ mit „Zahlungen einlesen“ ein. Gibt es bei Ihrer Bank nur PDF, bleibt das Erfassen von Hand im Mietkonto.',
   },
   rentalAccount: {
     topic: 'operation',

@@ -7,6 +7,7 @@ import { planBankImport, type ImportDecision, type ImportPlan } from '../src/ban
 import type { BankAccount, BankStock } from '../src/bank/model.ts'
 import AdmZip from 'adm-zip'
 import { readBankFile } from '../src/bank/read.ts'
+import { readBankTable } from '../src/bank/table.ts'
 import { fingerprintOf, type BankEntry, type BankStatement } from '../src/bank/statement.ts'
 
 const OWN = ['DE89370400440532013000', 'DE75512108001245126199']
@@ -58,7 +59,8 @@ test('#1324 Tagesbericht bis zum 4. neben dem Tagesauszug bis zum 3.: jeder Tag 
   for (const files of bothWays([report(june, '2025-06-01', '2025-06-04'), statement(june, '2025-06-01', '2025-06-03')])) {
     const s = read(...files)
     assert.deepEqual(s.transactions.map((t) => [t.bookingDate, t.amountCents]), [['2025-06-02', 100], ['2025-06-03', 85000]])
-    assert.deepEqual(s.imports.map((i) => i.format), ['camt.053'])
+    // Der Tagesbericht hat einen eigenen Import nur für den laufenden Tag, der noch fehlt (#1321)
+    assert.deepEqual(s.imports.map((i) => [i.format, i.skippedDays]), [['camt.053', null], ['camt.052', [{ day: '2025-06-04' }]]])
     const next = apply(s, plan([statement(june, '2025-06-04', '2025-06-05')], s, 'danach'))
     assert.deepEqual(coverageOf(next.imports), { from: '2025-06-01', to: '2025-06-05' })
   }
@@ -623,9 +625,9 @@ const batchOf = (date: string, cents: number, reference: string | null): BankEnt
   { ...who, bankReference: reference === null ? null : `${reference}-${i + 1}`, batch: { reference, part: i + 1, parts: 2, totalCents: 2 * cents } }))
 
 type Booked = { bookingDate: string; amountCents: number; counterpartyIban: string | null; counterpartyName: string | null }
-const singleKey = (l: Booked): string => `${l.bookingDate}|${l.amountCents}|${l.counterpartyIban}|${l.counterpartyName}`
-const batchKey = (date: string, cents: number): string => `${date}|${cents}|Sammelbuchung`
-function planAnswered(statements: BankStatement[], stock: BankStock, sha: string, ledger: readonly BankEntry[]): ImportPlan {
+const fullKey = (l: Booked): string => `${l.bookingDate}|${l.amountCents}|${l.counterpartyIban}|${l.counterpartyName}`
+const batchFullKey = (date: string, cents: number): string => `${date}|${cents}|Sammelbuchung`
+function planAnswered(statements: BankStatement[], stock: BankStock, sha: string, ledger: readonly BankEntry[], singleKey: (l: Booked) => string = fullKey, batchKey: (date: string, cents: number) => string = batchFullKey): ImportPlan {
   const decisions: ImportDecision[] = []
   let p = plan(statements, stock, sha)
   const held = new Map<string, number>()
@@ -735,10 +737,224 @@ test('#1324 zwei gleiche Sammelbuchungen mit eigener Kennung: Seite 3, dann der 
   assert.deepEqual(s.transactions.filter((t) => t.bookingDate === day).map((t) => t.batchReference).sort(), ['R25', 'R25', 'R27', 'R27'])
 })
 
+// ---------- CSV-Datei der Bank (#1018) ----------
+// Dieselben Umsätze, wie eine Bank sie als CSV nennt: ohne Salden und Kennungen, je nach Bank ohne IBAN oder Namen, mit anderem
+// Text, neueste zuerst. Eine Sammelbuchung ist dort eine Zeile.
+type CsvStyle = { iban?: boolean; name?: boolean; upper?: boolean }
+function csvOf(ledger: readonly BankEntry[], fromDate: string, toDate: string, { iban = true, name = true, upper = false }: CsvStyle = {}): BankStatement {
+  const rows = ledger.filter((e) => e.bookingDate >= fromDate && e.bookingDate <= toDate && (e.batch?.part ?? 1) === 1).map((e) => {
+    const party = !name || e.batch || e.counterpartyName === null ? null : upper ? e.counterpartyName.toUpperCase() : e.counterpartyName
+    return entry(e.bookingDate, e.batch?.totalCents ?? e.amountCents, `GUTSCHRIFT ${e.purpose}`, { counterpartyName: party, counterpartyIban: iban && !e.batch ? e.counterpartyIban : null })
+  }).reverse()
+  return { format: 'csv', statementId: null, accountIban: OWN[0] ?? null, accountOtherId: null, createdAt: '2025-07-20', fromWholeDay: true, fromDate: null, toDate: null, openingBalanceCents: null, closingBalanceCents: null, entries: rows }
+}
+const CSV_STYLES: CsvStyle[] = [{}, { iban: false }, { iban: false, upper: true }, { iban: false, name: false }]
+const daysAndCents = (list: readonly { bookingDate: string; amountCents: number }[]): string[] => list.map((e) => `${e.bookingDate} ${e.amountCents}`).sort()
+// Zwei gleiche Mieten eines Zahlers und eine gleich hohe eines anderen am selben Tag
+const threeRents = [entry('2025-06-02', 100), entry('2025-06-03', 85000), entry('2025-06-03', 85000), entry('2025-06-03', 85000, 'Miete', MAX), entry('2025-06-03', -1234, 'Strom', NOBODY), entry('2025-06-05', 900)]
+
+test('#1018 CSV und camt oder MT940 desselben Zeitraums, in beiden Reihenfolgen: jeder Umsatz einmal, ohne Frage und ohne Befund', () => {
+  for (const style of CSV_STYLES) {
+    const others = [statement(threeRents, '2025-06-01', '2025-06-30'), statement(threeRents, '2025-06-01', '2025-06-30', { format: 'mt940', statementId: '6/1' }), { ...report(threeRents, '2025-06-01', '2025-07-01') }]
+    for (const other of others) {
+      for (const files of bothWays([csvOf(threeRents, '2025-06-01', '2025-06-30', style), other])) {
+        let s = empty()
+        for (const [i, f] of files.entries()) {
+          const p = plan([f], s, `f${i}`)
+          assert.deepEqual([p.findings, asked(p)], [[], []], `${files.map((x) => x.format).join(' dann ')} ${JSON.stringify(style)}`)
+          s = apply(s, p)
+        }
+        assert.deepEqual(daysAndCents(s.transactions), daysAndCents(threeRents))
+      }
+    }
+  }
+})
+
+test('#1018 überlappende CSV-Dateien: gemeinsame Tage einmal, neue kommen dazu, ohne Frage', () => {
+  const ledger = [...threeRents, entry('2025-06-09', 85000), entry('2025-06-09', 85000)]
+  for (const style of CSV_STYLES) {
+    for (const files of bothWays([csvOf(ledger, '2025-06-01', '2025-06-05', style), csvOf(ledger, '2025-06-03', '2025-06-30', style)])) {
+      let [s, open] = [empty(), 0]
+      for (const [i, f] of files.entries()) {
+        const p = plan([f], s, `f${i}`)
+        open += trouble(p)
+        s = apply(s, p)
+      }
+      assert.deepEqual([daysAndCents(s.transactions), open], [daysAndCents(ledger), 0])
+    }
+  }
+})
+
+test('#1018 eine CSV-Datei, die mitten im Tag beginnt: was noch fehlte, kommt dazu oder ist eine Frage, nie still weg', () => {
+  const cut = csvOf(threeRents, '2025-06-03', '2025-06-30')
+  const without = (s: BankStatement): BankStatement => ({ ...s, entries: s.entries.filter((e, i) => i !== s.entries.findIndex((x) => x.amountCents === 85000)) })
+  const [short, first] = [without(cut), read(without(cut))]
+  // Aus der zweiten CSV-Datei kommt der Umsatz dazu, denn sie enthält alles aus der ersten
+  const csv = plan([csvOf(threeRents, '2025-06-01', '2025-06-30')], first, 'csv')
+  assert.deepEqual([daysAndCents(apply(first, csv).transactions), trouble(csv)], [daysAndCents(threeRents), 0])
+  // Ein anderes Format kann den Zahler anders nennen: Dort ist es eine Frage
+  const month = statement(threeRents, '2025-06-01', '2025-06-30')
+  const q = asked(plan([month], first, 'camt'))
+  assert.deepEqual(q.map((x) => [x.bookingDate, x.amountCents, x.count, x.other]), [['2025-06-03', 85000, 1, null]])
+  assert.deepEqual(daysAndCents(apply(first, plan([month], first, 'camt', q.map((x) => ({ type: 'line', key: x.key, separate: true })))).transactions), daysAndCents(threeRents))
+  for (const full of [month, csvOf(threeRents, '2025-06-01', '2025-06-30')]) {
+    assert.deepEqual([plan([short], read(full), 'kurz').writes.transactions, trouble(plan([short], read(full), 'kurz'))], [[], 0])
+    // Reicht die Datei weiter zurück, zeigt sie den Tag ganz, und das Weniger ist ein Befund
+    const back = plan([without(csvOf(threeRents, '2025-06-01', '2025-06-30'))], read(full), 'kurz')
+    assert.deepEqual([back.writes.transactions, asked(back).length, back.findings.length], [[], 0, 1])
+  }
+})
+
+test('#1018 zwei CSV-Dateien, die mitten am Tag aneinander anschließen: Mit Saldo je Zeile zählt auch die zweite gleiche Miete', () => {
+  const [a, b] = [[entry('2025-06-02', 100), entry('2025-06-03', 85000)], [entry('2025-06-03', 85000), entry('2025-06-05', 900)]]
+  const file = (list: BankEntry[], opening: number): BankStatement => ({ ...csvOf(list, '2025-06-01', '2025-06-30'), openingBalanceCents: opening, closingBalanceCents: opening + net(list) })
+  for (const files of bothWays([file(a, 1000), file(b, 1000 + net(a))])) {
+    let s = empty()
+    for (const [i, f] of files.entries()) {
+      const p = plan([f], s, `f${i}`)
+      assert.equal(trouble(p), 0)
+      s = apply(s, p)
+    }
+    assert.deepEqual(daysAndCents(s.transactions), daysAndCents([...a, ...b]))
+  }
+  // Passen die Salden gar nicht zueinander, sind es andere Stellen des Kontos: Das wird gefragt
+  const far = plan([file(b, 777777)], read(file(a, 1000)), 'fern')
+  assert.equal(asked(far).length, 1)
+  // Dieselben Umsätze in zwei Dateien mit Saldo bleiben einmal, auch wenn eine mitten am Tag beginnt
+  const all = [...a, ...b]
+  for (const files of bothWays([file(all, 1000), file(all.slice(2), 1000 + net(a))])) {
+    const first = read(...files.slice(0, 1))
+    const p = plan(files.slice(1), first, 'zwei')
+    assert.deepEqual([daysAndCents(apply(first, p).transactions), trouble(p)], [daysAndCents(all), 0])
+  }
+})
+
+test('#1018 Saldo und Zeilenfolge zeigen, ob eine CSV-Datei weitergeht oder dasselbe Stück zeigt', () => {
+  const D = '2025-06-03'
+  const [rent, back] = [entry(D, 85000, 'Miete', MAX), entry(D, -85000, 'Umbuchung', NOBODY)]
+  // Dateien nennen die neueste Zeile zuerst
+  const file = (list: BankEntry[], opening: number): BankStatement => ({ ...csvOf(list, D, '2025-06-30'), openingBalanceCents: opening, closingBalanceCents: opening + net(list) })
+  const both = (files: BankStatement[]): { stock: BankStock; asks: number } => {
+    let [s, asks] = [empty(), 0]
+    for (const [i, f] of files.entries()) {
+      const p = plan([f], s, `f${i}`)
+      asks += trouble(p)
+      s = apply(s, p)
+    }
+    return { stock: s, asks }
+  }
+  for (const files of bothWays([file([rent, back], -169900), file([rent, rent], -169900)])) {
+    const { stock, asks } = both(files)
+    assert.deepEqual([daysAndCents(stock.transactions), asks], [daysAndCents([rent, back, rent, rent]), 0])
+  }
+  // Je eine Zeile, die an die andere anschließt
+  const single = both([file([rent], 0), file([rent], 85000)])
+  assert.deepEqual([single.stock.transactions.length, single.asks], [2, 0])
+  // Kehrt der Saldo zurück, ist beides möglich: gefragt, nicht still weggelassen
+  assert.ok(both([file([rent, back], 0), file([rent, back], 0)]).asks > 0)
+  // Dasselbe Stück mit gleichem Saldo bleibt einmal
+  const same = both([file([rent, entry(D, 100)], 0), file([rent, entry(D, 100), entry('2025-06-05', 5)], 0)])
+  assert.deepEqual([same.stock.transactions.length, same.asks], [3, 0])
+  // Überschneiden sich beide nur in einem Stück, steht auf beiden Seiten eine Miete: Sie fällt nicht still weg
+  const partly = both([file([rent, entry(D, 100)], 0), file([entry(D, 100), rent], 85000)])
+  assert.ok(partly.asks > 0)
+})
+
+test('#1018 heben sich die einzigen Zeilen einer CSV-Datei auf, bleibt ihr Saldo offen: Die zweite Zahlung ist eine Frage', () => {
+  const file = (rows: string): BankStatement => {
+    const r = readBankTable(Buffer.from(`IBAN;${OWN[0]}\n\nBuchungstag;Name;Verwendungszweck;Betrag;Währung;Saldo nach Buchung\n${rows}`), { values: { 'complete:2025-06-03': 'yes', allCredits: 'yes' } }, { accounts: [], today: '2025-08-01' })
+    return ('read' in r ? r.read?.statements[0] : undefined) ?? assert.fail(JSON.stringify(r))
+  }
+  const [out, rent] = ['03.06.2025;;Umbuchung;-850,00;EUR;', '03.06.2025;Erika Beispiel;Miete;850,00;EUR;']
+  // Auf dem Konto: Umbuchung, Umbuchung, Miete; die zweite Datei zeigt die letzten beiden
+  const [first, second] = [file(`${out}150,00\n`), file(`${out}-700,00\n${rent}150,00\n`)]
+  for (const files of bothWays([first, second])) {
+    let [s, asks] = [empty(), 0]
+    for (const [i, f] of files.entries()) {
+      const p = plan([f], s, `f${i}`)
+      asks += asked(p).length
+      s = apply(s, p)
+    }
+    assert.ok(asks > 0)
+  }
+})
+
+test('#1018 Invariante: CSV-Dateien mit Saldo, die zusammen lückenlos sind, ergeben ohne Frage jeden Umsatz genau einmal', () => {
+  const rnd = random(1019)
+  const int = (n: number): number => Math.floor(rnd() * n)
+  let quiet = 0
+  for (let round = 0; round < 3000; round++) {
+    const amounts = int(2) === 0 ? [100, -100, 200] : [85000, -85000, -1234, 700]
+    const n = 2 + int(6)
+    const days = Array.from({ length: n }, () => `2025-06-0${2 + int(3)}`).sort()
+    const ledger = days.map((d) => entry(d, amounts[int(amounts.length)] ?? 100, 'Miete', int(2) === 0 ? MAX : NOBODY))
+    const seen = new Set<number>()
+    let [s, asks] = [empty(), 0]
+    for (let k = 0; k < 3; k++) {
+      // Jede Datei beginnt und endet irgendwo, auch mitten am Tag, und schließt an das Gelesene an oder überschneidet es
+      let [from, to] = [0, 0]
+      do {
+        from = int(n)
+        to = from + 1 + int(n - from)
+      } while (seen.size > 0 && (to < Math.min(...seen) || from > Math.max(...seen) + 1))
+      const list = ledger.slice(from, to)
+      const opening = 1000 + net(ledger.slice(0, from))
+      const p = plan([{ ...csvOf(list, '2025-06-01', '2025-06-30'), openingBalanceCents: opening, closingBalanceCents: opening + net(list) }], s, `stueck-${k}`)
+      asks += trouble(p)
+      s = apply(s, p)
+      for (let i = from; i < to; i++) seen.add(i)
+    }
+    if (asks > 0) continue
+    quiet++
+    assert.deepEqual(daysAndCents(s.transactions), daysAndCents(ledger.filter((_, i) => seen.has(i))), `Runde ${round}`)
+  }
+  assert.ok(quiet > 2000, `nur ${quiet} ohne Frage`)
+})
+
+test('#1018 eine Datei ohne IBAN: Zwei gleich hohe Zahlungen finden über den Verwendungszweck zueinander', () => {
+  const D = '2025-06-03'
+  const [a, b] = [entry(D, 85000, 'Miete Garage'), entry(D, 85000, 'Miete Wohnung')]
+  for (const other of [statement([a, b], D, D), csvOf([a, b], D, '2025-06-30')]) {
+    const bare = { ...csvOf([a, b], D, '2025-06-30', { iban: false }), entries: [entry(D, 85000, b.purpose, { counterpartyIban: null })] }
+    const p = plan([other], read({ ...bare, entries: bare.entries.map((e) => ({ ...e, counterpartyName: null })) }), 'voll')
+    const missing = [...asked(p).filter((q) => q.other === null).map((q) => q.purpose), ...p.writes.transactions.map((t) => t.purpose)]
+    assert.deepEqual(missing.map((t) => /Garage/.test(t)), [true], other.format)
+  }
+})
+
+test('#1018 CSV zurückgenommen: camt bringt den Tag wieder, und umgekehrt; der andere Import bleibt', () => {
+  const pair = [csvOf(threeRents, '2025-06-01', '2025-06-03'), statement(threeRents, '2025-06-01', '2025-06-30')]
+  for (const [first, second] of [pair, [...pair].reverse()]) {
+    if (!first || !second) assert.fail()
+    const one = apply(empty(), plan([first], empty(), 'eins'))
+    const two = apply(one, plan([second], one, 'zwei'))
+    const gone = new Set(two.imports.filter((i) => i.fileSha256 === 'eins').map((i) => i.id))
+    const left = { ...two, imports: two.imports.filter((i) => !gone.has(i.id)), days: two.days.filter((d) => !gone.has(d.importId)), transactions: two.transactions.filter((t) => !gone.has(t.importId)) }
+    const again = plan([first.format === 'csv' ? second : first], left, first.format === 'csv' ? 'zwei' : 'eins')
+    assert.equal(trouble(again), 0)
+    assert.deepEqual(daysAndCents(apply(left, again).transactions), daysAndCents(threeRents))
+  }
+})
+
+test('#1018 ein Umsatz über 0 € in nur einer der beiden Dateien ist keine Frage', () => {
+  const zero = [...threeRents, entry('2025-06-05', 0, 'Rechnungsabschluss', NOBODY)]
+  for (const [a, b] of [[zero, threeRents], [threeRents, zero]] as const) {
+    for (const files of bothWays([csvOf(a, '2025-06-01', '2025-06-30'), statement(b, '2025-06-01', '2025-06-30')])) {
+      const s = apply(empty(), plan(files.slice(0, 1), empty(), 'eins'))
+      const p = plan(files.slice(1), s, 'zwei')
+      assert.deepEqual([p.findings, asked(p), p.writes.transactions], [[], [], []])
+    }
+  }
+})
+
 test('Invariante #1324: ein Konto, in jeder Aufteilung eingelesen: nie still falsch, und mit Antworten stimmt es', () => {
   const rnd = random(13241)
+  // Eigene Folge, damit die übrigen Fälle dieselben bleiben
+  const csvRnd = random(1018)
+  const csvInt = (n: number) => Math.floor(csvRnd() * n)
   const int = (n: number) => Math.floor(rnd() * n)
   const shuffled = <T>(list: readonly T[]): T[] => list.map((v) => ({ v, k: rnd() })).sort((a, b) => a.k - b.k).map(({ v }) => v)
+  let [csvQuiet, csvAnswered] = [0, 0]
   for (let round = 0; round < 1500; round++) {
     const who = [{}, MAX, NOBODY]
     // Je Buchung eine Zeile oder eine Sammelbuchung in Posten; Kennungen: keine, je Buchung eine eigene oder nur manchmal eine
@@ -792,6 +1008,40 @@ test('Invariante #1324: ein Konto, in jeder Aufteilung eingelesen: nie still fal
     // Halbe Auszüge in einem ZIP: Dass eine Seite fehlt, zeigen die Zwischensalden oder die Summe. Heben sich ihre Umsätze auf oder
     // fehlen die Zwischensalden, sieht es niemand.
     if (!late && (balances === 0 || mt940) && pages.every((s) => net(s.entries) !== 0)) ways.push(['zwei ZIP', [named.slice(0, half), named.slice(half)].filter((l) => l.length > 0)])
+    // Dazu CSV-Dateien der Bank (#1018), je einzeln eingelesen, mitunter erst mitten im ersten Tag beginnend
+    if (!late) {
+      const csvBalances = csvInt(2) === 0
+      const lists = Array.from({ length: 1 + csvInt(2) }, () => {
+        const csv = csvOf(ledger, `2025-06-0${1 + csvInt(3)}`, '2025-06-03', CSV_STYLES[csvInt(CSV_STYLES.length)])
+        // Nicht neben einzelnen Seiten, die sich mit eigenen Salden als ganzer Auszug ausgeben: Fehlt beiden etwas anderes, sieht es niemand
+        const cut = csvInt(4) === 0 && balances !== 0 && !mt940 ? { ...csv, entries: csv.entries.slice(0, -1) } : csv
+        if (!csvBalances) return cut
+        // Mit Saldo je Zeile auch mitten am Tag endend: Dann schließt die nächste Datei an oder zeigt dasselbe Stück
+        const list = csvInt(3) === 0 && balances !== 0 && !mt940 ? cut.entries.slice(1) : cut.entries
+        const older = csv.entries.slice(csv.entries.length - (csv.entries.length - cut.entries.length))
+        const opening = 100000 + net(ledger.filter((e) => e.bookingDate < (csv.entries.at(-1)?.bookingDate ?? '') && (e.batch?.part ?? 1) >= 1)) + net(older)
+        return { ...cut, entries: list, openingBalanceCents: opening, closingBalanceCents: opening + net(list) }
+      }).filter((c) => c.entries.length > 0)
+      const files = [...all, ...lists].map((s) => ({ s, k: csvRnd() })).sort((a, b) => a.k - b.k).map(({ s }) => [s])
+      // CSV nennt den Zahler nicht immer: Verglichen wird, was auf dem Konto je Tag steht
+      const payer = (l: Booked): string => (lists.every((c) => c.entries.every((e) => e.counterpartyName !== null)) ? (l.counterpartyName ?? '').toLowerCase() : '')
+      const keyOf = (l: Booked): string => `${l.bookingDate}|${l.amountCents}|${payer(l)}`
+      const keysOf = (list: readonly BankEntry[] | BankStock['transactions']): string[] => list.flatMap((t) => {
+        const [part, total] = 'batch' in t ? [t.batch?.part ?? 1, t.batch?.totalCents ?? null] : [t.batchPart ?? 1, t.batchTotalCents]
+        return part > 1 ? [] : [total === null ? `${t.bookingDate} ${t.amountCents}` : `${t.bookingDate} ${total}`]
+      }).sort()
+      let [quiet, open, answered, findings] = [empty(), 0, empty(), 0]
+      for (const [i, f] of files.entries()) {
+        const p = plan(f, quiet, `csv-${i}`)
+        open += trouble(p)
+        quiet = apply(quiet, p)
+        const q = planAnswered(f, answered, `csv-${i}`, ledger, keyOf, (date, cents) => `${date}|${cents}|`)
+        findings += q.findings.length
+        answered = apply(answered, q)
+      }
+      if (open === 0) { assert.deepEqual(keysOf(quiet.transactions), keysOf(ledger), `mit CSV, Runde ${round}`); csvQuiet++ }
+      if (findings === 0) { assert.deepEqual(keysOf(answered.transactions), keysOf(ledger), `mit CSV und Antworten, Runde ${round}`); csvAnswered++ }
+    }
     for (const [how, files] of ways) {
       let [quiet, open] = [empty(), 0]
       let [answered, findings] = [empty(), 0]
@@ -814,6 +1064,8 @@ test('Invariante #1324: ein Konto, in jeder Aufteilung eingelesen: nie still fal
       if (findings === 0) assert.deepEqual(again.writes.transactions, [], `${how} noch einmal, Runde ${round}`)
     }
   }
+  // Beides kommt oft genug vor
+  assert.ok(csvQuiet > 100 && csvAnswered > 100, `${csvQuiet} ohne Frage, ${csvAnswered} mit Antworten`)
 })
 
 test('Invariante #1324: Nachgebuchtes mit Zwillingen in Tagesauszügen: nie still falsch, in einer Datei ohne Frage', () => {

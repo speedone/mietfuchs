@@ -6,6 +6,8 @@ import crypto from 'node:crypto'
 import AdmZip from 'adm-zip'
 import { readCamtFile } from './camt.ts'
 import { readMt940 } from './mt940.ts'
+import { isTable, looksLikeBankTable } from './table.ts'
+import { decodeText } from './text.ts'
 import { clip, problemOnly, type BankReadResult } from './statement.ts'
 
 // Die Grenzen richten sich nach dem größten Fall, der wirklich vorkommt: mehrere Jahre camt.053
@@ -38,52 +40,35 @@ export const MAX_ZIP_TOTAL_BYTES = 20 * 1024 * 1024
 const MAX_ZIP_NAME_BYTES = 255
 const MAX_ZIP_DEPTH = 8
 
-// MT940 kommt ohne Angabe der Kodierung. Ist die Datei gültiges UTF-8, gilt das; sonst ist sie
-// fast immer ISO-8859-1 bzw. Windows-1252, wie es deutsche Banken lange geschrieben haben.
-export function decodeText(data: Buffer): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(data)
-  } catch {
-    return new TextDecoder('windows-1252').decode(data)
-  }
-}
-
 const de = (n: number) => n.toLocaleString('de-DE')
 const MB = (bytes: number) => `${de(bytes / 1024 / 1024)} MB`
 const SPLIT_ARCHIVE = 'Bitte teilen Sie die Auszüge auf mehrere Archive auf, zum Beispiel eines je Jahr.'
 const FILE_TOO_BIG = `Die Datei ist zu groß für einen Kontoauszug; höchstens ${MB(MAX_FILE_BYTES)} sind möglich. `
   + 'Bitte rufen Sie bei Ihrer Bank kürzere Zeiträume ab, zum Beispiel je Quartal oder je Monat.'
 
-// #763: Die Ablehnung nennt den Weg weiter: der Auszug im Format camt oder MT940 aus dem Online-Banking, sonst die Zahlungen
-// von Hand im Mietkonto (die Knöpfe heißen dort so). Eine CSV-Datei (Endung .csv oder Zeilen mit Trennzeichen) sagt es
-// ausdrücklich, denn viele Banken bieten sie als ersten Export an; ihr Aufbau ist je Bank verschieden, Mietfuchs liest sie
-// nicht.
-const OTHER_WAYS = 'Im Online-Banking lässt sich der Auszug meist als camt (XML, etwa camt.053) oder MT940 (Endung .sta) herunterladen. ' +
+// #763: Die Ablehnung nennt den Weg weiter: der Auszug aus dem Online-Banking, sonst die Zahlungen von Hand im Mietkonto (die
+// Knöpfe heißen dort so).
+const OTHER_WAYS = 'Im Online-Banking lässt sich der Auszug meist als camt (XML, etwa camt.053), MT940 (Endung .sta) oder CSV herunterladen. ' +
   'Bietet Ihre Bank das nicht an, erfassen Sie die Zahlungen von Hand im Mietkonto mit „+ Zahlung anlegen“ oder „Monate als bezahlt erfassen …“.'
-const NOT_A_STATEMENT = `Die Datei ist kein Kontoauszug im Format camt oder MT940. ${OTHER_WAYS}`
-const CSV_FILE = `Diese Datei ist eine CSV-Datei. Mietfuchs liest Kontoauszüge im Format camt oder MT940. ${OTHER_WAYS}`
+const NOT_A_STATEMENT = `Die Datei ist kein Kontoauszug im Format camt, MT940 oder CSV. ${OTHER_WAYS}`
+const WORKBOOK = 'Das ist eine Arbeitsmappe eines Tabellenprogramms. Laden Sie die Umsätze bei Ihrer Bank als camt oder CSV herunter, oder speichern Sie die Mappe im Tabellenprogramm über „Speichern unter“ als CSV.'
+const CSV_IN_ZIP = 'Im ZIP-Archiv stehen nur CSV-Dateien. Entpacken Sie es bitte und lesen Sie die Dateien einzeln ein, denn bei CSV prüfen Sie zuerst die Spalten.'
 
-// Sieht die Datei aus wie eine Tabelle zum Austausch (CSV)? Am Namen oder an den ersten Zeilen: mindestens zwei Zeilen
-// mit derselben Zahl (mindestens eins) von Semikolons, Kommas oder Tabulatoren.
-function looksLikeCsv(data: Buffer, name: string): boolean {
-  if (/\.csv$/i.test(name)) return true
-  const lines = decodeText(data.subarray(0, 4096)).split(/\r?\n/).filter((l) => l.trim() !== '').slice(0, 3)
-  if (lines.length < 2) return false
-  return [';', ',', '\t'].some((sep) => {
-    const counts = lines.map((l) => l.split(sep).length - 1)
-    return counts.every((n) => n >= 1 && n === counts[0])
-  })
-}
+const startOf = (data: Buffer): string => data.subarray(0, 64).toString('latin1').replace(/^\xEF\xBB\xBF/, '').trimStart()
+const isZipFile = (data: Buffer): boolean => data.length >= 4 && data.readUInt32LE(0) === 0x04034b50
+const MT940_FIELD = /^:(20|25|60F|61):/m
+// Eine CSV-Datei der Bank liest table.ts, denn dort ordnet der Vermieter Spalten zu (#1018)
+export const isTableFile = (data: Buffer, name: string): boolean =>
+  !isZipFile(data) && !startOf(data).startsWith('<') && !startOf(data).startsWith('%PDF') && !MT940_FIELD.test(decodeText(data)) && isTable(data, name)
 
 // `null`: weder XML noch MT940, also nicht als Kontoauszug erkannt.
 function readSingle(data: Buffer, where: string): BankReadResult | null {
   if (data.length > MAX_FILE_BYTES) return problemOnly(where, FILE_TOO_BIG)
   // Das erste sichtbare Zeichen entscheidet: „<“ ist XML, sonst Text. Byte-Order-Mark und
   // Leerraum davor zählen nicht.
-  const head = data.subarray(0, 64).toString('latin1').replace(/^\xEF\xBB\xBF/, '').trimStart()
-  if (head.startsWith('<')) return readCamtFile(data, where)
+  if (startOf(data).startsWith('<')) return readCamtFile(data, where)
   const text = decodeText(data)
-  if (/^:(20|25|60F|61):/m.test(text)) return readMt940(text, where)
+  if (MT940_FIELD.test(text)) return readMt940(text, where)
   return null
 }
 
@@ -173,25 +158,25 @@ const ZIP_WITH_COMMENT = 'Das ZIP-Archiv trägt einen Kommentar, wie ihn kein Ex
 
 // Sieht die Datei aus wie ein Kontoauszug? Schnellerfassung und Posteingang fragen das **vor** jeder Auswertung, damit
 // Bankdaten nie an eine KI gehen (#188). Gelesen wird nur der Anfang: die Wurzel eines camt-Dokuments, der Kopf eines
-// MT940 oder im ZIP ein Eintrag, der so beginnt. Der Name zählt nicht, Banken benennen ihre Dateien beliebig.
+// MT940, die Umsatzliste einer Bank als CSV (#1018) oder im ZIP ein Eintrag, der so beginnt. Der Name zählt nicht, Banken benennen ihre Dateien beliebig.
 const CAMT_ROOT = /<(?:[A-Za-z0-9_]+:)?(?:BkToCstmrStmt|BkToCstmrAcctRpt|BkToCstmrDbtCdtNtfctn)[\s>]/
 const SNIFF_BYTES = 4096
 
 function looksLikeSingle(data: Buffer): boolean {
   const head = data.subarray(0, SNIFF_BYTES).toString('latin1').replace(/^\xEF\xBB\xBF/, '').trimStart()
   if (head.startsWith('<')) return CAMT_ROOT.test(head)
-  return /^:(20|25|60F|61):/m.test(head)
+  return MT940_FIELD.test(head) || looksLikeBankTable(data)
 }
 
 export function looksLikeBankFile(data: Buffer, _name: string): boolean {
-  const isZip = data.length >= 4 && data.readUInt32LE(0) === 0x04034b50
+  const isZip = isZipFile(data)
   if (!isZip) return looksLikeSingle(data)
   const directory = zipDirectory(data)
   if (directory === null || directory === 'comment' || directory.longName || directory.tooDeep
     || directory.objects > MAX_ZIP_ENTRIES || directory.totalBytes > MAX_ZIP_TOTAL_BYTES) return false
   try {
     return new AdmZip(data).getEntries()
-      .filter((e) => !e.isDirectory && !isMacJunk(e.entryName) && /\.(xml|sta|txt|940|mt940)$/i.test(e.entryName) && e.header.size <= MAX_FILE_BYTES)
+      .filter((e) => !e.isDirectory && !isMacJunk(e.entryName) && /\.(xml|sta|txt|940|mt940|csv)$/i.test(e.entryName) && e.header.size <= MAX_FILE_BYTES)
       .some((e) => looksLikeSingle(e.getData()))
   } catch {
     return false
@@ -201,8 +186,8 @@ export function looksLikeBankFile(data: Buffer, _name: string): boolean {
 export function readBankFile(data: Buffer, uploadedName: string): BankReadResult {
   // Der Name steht in jedem Befund; ein überlanger stünde dort tausendfach.
   const fileName = clip(uploadedName, MAX_ZIP_NAME_BYTES)
-  const isZip = data.length >= 4 && data.readUInt32LE(0) === 0x04034b50
-  if (!isZip) return readSingle(data, fileName) ?? problemOnly(fileName, looksLikeCsv(data, fileName) ? CSV_FILE : NOT_A_STATEMENT)
+  const isZip = isZipFile(data)
+  if (!isZip) return readSingle(data, fileName) ?? problemOnly(fileName, NOT_A_STATEMENT)
   const directory = zipDirectory(data)
   if (directory === 'comment') return problemOnly(fileName, ZIP_WITH_COMMENT)
   if (!directory) return problemOnly(fileName, CANNOT_OPEN)
@@ -222,11 +207,14 @@ export function readBankFile(data: Buffer, uploadedName: string): BankReadResult
   } catch {
     return problemOnly(fileName, CANNOT_OPEN)
   }
+  if (entries.some((e) => e.entryName === 'xl/workbook.xml')) return problemOnly(fileName, WORKBOOK)
   const files = entries
     .filter((e) => !e.isDirectory && !isMacJunk(e.entryName) && /\.(xml|sta|txt|940|mt940)$/i.test(e.entryName))
     // In fester Reihenfolge, damit das Ergebnis nicht an der Packreihenfolge hängt.
     .sort((a, b) => (a.entryName < b.entryName ? -1 : a.entryName > b.entryName ? 1 : 0))
-  if (files.length === 0) return problemOnly(fileName, 'Das ZIP-Archiv enthält keinen Kontoauszug.')
+  if (files.length === 0) {
+    return problemOnly(fileName, entries.some((e) => /\.csv$/i.test(e.entryName) && !isMacJunk(e.entryName)) ? CSV_IN_ZIP : 'Das ZIP-Archiv enthält keinen Kontoauszug.')
+  }
   // Byte für Byte dieselbe Datei zählt einmal (#1324). Nur bei einer Seite ohne Anfangs- und Endsaldo beweist das nichts: Zwei
   // Seiten mit derselben Miete können gleich aussehen. Darüber entscheidet der Endsaldo (overlap.ts).
   const seen = new Set<string>()

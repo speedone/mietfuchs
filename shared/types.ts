@@ -3,6 +3,7 @@
 // Einzige Ausnahme ist der Verweis auf die Begriffe des Lexikons (glossary.ts, #113), und auch
 // der nur als Typ.
 
+import type { BankTablePreview } from './bankTable.ts'
 import type { TermId } from './glossary.ts'
 import type { Allocation } from './allocation.ts'
 import type { IncomeLineAmounts } from './taxIncomeLines.ts'
@@ -6012,6 +6013,10 @@ export type BankTransactionView = {
 
 export type BankCoverage = { from: string; to: string } | { gapAfter: string; gapBefore: string }
 
+// Tage, die beim Einlesen einer CSV-Datei der Bank ausblieben und noch in keiner Datei kamen (#1018); `from`: ab wann die nächste
+// Datei beginnen muss; `late` (nur unter „Konten“): Ein anderer Import beginnt schon danach
+export type BankOpenDays = { days: string[]; from: string; late?: true }
+
 export type BankImportInfo = { id: string; fileName: string; format: string; fromDate: string; toDate: string; importedAt: string }
 
 // Umsätze eines Imports, die durch einen früheren Fehler doppelt dastehen (#1324, bank/duplicates.ts). `certain`: Die Salden
@@ -6039,6 +6044,7 @@ export type BankAccountInfo = {
   kind: 'mixed' | 'rental'
   rentalConfirmedAt: string | null
   coverage: BankCoverage | null
+  openDays?: BankOpenDays
   duplicates?: BankDuplicates[]
   openLines?: BankOpenLineInfo[]
   imports: BankImportInfo[]
@@ -6068,10 +6074,12 @@ export type BankImportFinding = { where: string; message: string; level: 'error'
 export type BankImportPreview = {
   questions: BankImportQuestion[]
   findings: BankImportFinding[]
-  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string }
+  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays }
   sentence: string
   ready: boolean
   token: string
+  // #1018: nur bei einer CSV-Datei der Bank
+  table?: BankTablePreview
 }
 
 export type BankLinkPart = { tenancyId: string; amountCents: number; target: BankLinkTarget }
