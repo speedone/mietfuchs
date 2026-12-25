@@ -17,7 +17,7 @@
 // geschnitten und nicht neu erfunden: Was dort dazukommt, kommt hier nur an, wenn es jemand
 // bewusst aufnimmt.
 
-import { withReadableDays, type DayNote } from './readableDays.ts'
+import { readDay, withReadableDays, type DayNote } from './readableDays.ts'
 import { storedClaimDesignation } from '../../shared/claims.ts'
 import type { StoredTenantClaim, SettlementDispatch, BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat, InstallmentPlan } from '../../shared/types.ts'
 import { landlordStatusAt, vatTreatmentAt } from '../../shared/vat.ts'
@@ -1317,15 +1317,14 @@ export function deductionsOf(
 // Ein Mietverhältnis ohne lesbaren Einzug (leer oder kein Datum; so etwas kommt nur über ein Backup, den Umstieg oder
 // aus der Zeit vor der Prüfung beim Speichern herein). Die Berechnung rät keinen Einzug und fängt nichts auf (siehe
 // „Aufgefangen wird nichts“ in CLAUDE.md); mit ihm scheiterte sie mitten im Rechnen mit „Invalid time value“, ohne zu
-// sagen, woran. Deshalb sagt es der Schnappschuss vorher, mit Mietverhältnis und Wohnung. Gefragt wird genau das, woran
-// die Rechnung scheitert: ob sich aus dem Einzug ein Tag bilden lässt (wie `toUTC` in calc.ts), keine strengere Form.
+// sagen, woran. Deshalb sagt es der Schnappschuss vorher, mit Mietverhältnis und Wohnung. Gefragt wird
+// `readDay`, wie überall (#1374): Ein Monat 13 oder ein Tag 32 liefe in der Rechnung sonst still in den nächsten über.
 export class TenancyStartMissing extends Error {
   status = 409 as const
 }
 export function requireTenancyStarts(tenancies: readonly Pick<Tenancy, 'tenantName' | 'unitId' | 'start'>[], units: readonly Pick<Unit, 'id' | 'name'>[]): void {
   for (const t of tenancies) {
-    const [y, m, d] = String(t.start ?? '').split('-').map(Number)
-    if (t.start !== '' && y !== undefined && m !== undefined && d !== undefined && Number.isFinite(Date.UTC(y, m - 1, d))) continue
+    if (readDay(t.start) !== null) continue
     const unit = units.find((u) => u.id === t.unitId)?.name ?? ''
     throw new TenancyStartMissing(
       `Beim Mietverhältnis „${t.tenantName}“ (Wohnung „${unit}“) fehlt der Einzug oder er ist kein Datum. Tragen Sie ihn in den Stammdaten ein; ` +

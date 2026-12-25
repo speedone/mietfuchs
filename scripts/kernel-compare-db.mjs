@@ -177,6 +177,7 @@ try {
   for (const key of compared) kinds.set(kindOf(key), (kinds.get(kindOf(key)) ?? 0) + 1)
 
   console.log(`Vergleich: ${oldName} gegen die Rechnung von heute, Stichtag ${today.slice(8)}.${today.slice(5, 7)}.${today.slice(0, 4)}`)
+  if (PROBE) console.log('Achtung, Probe aktiv (MIETFUCHS_VERGLEICH_PROBE): Die Abweichungen unten sind absichtlich erzeugt und sagen nichts über Ihren Bestand.')
   console.log('')
   console.log('Was verglichen wurde')
   console.log(`  Ihr Bestand: ${count('properties')} Objekte, ${count('units')} Einheiten, ${count('tenancies')} Mietverhältnisse, ${count('costItems')} Kostenpositionen, ${count('payments')} Zahlungen, ${count('readings')} Ablesungen, ${count('closedSettlements') + count('closedHeatingSettlements')} abgeschlossene Abrechnungen.`)

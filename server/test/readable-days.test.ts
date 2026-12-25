@@ -102,6 +102,19 @@ test('Unlesbares fällt mit einem Fehler weg, ohne Abbruch', () => {
   }
 })
 
+test('Ein Einzug mit unmöglichem Tag oder Monat wird in jeder Schreibweise abgelehnt, nicht still verschoben (#1374)', () => {
+  const settled = (start: string) => {
+    const s = stock((x) => { x.tenancies[0]!.start = start })
+    const own = <T extends object>(list: T[]): T[] => list.map((e) => ({ ...e, propertyId: 'o' }))
+    const whole = { ...s, properties: [{ id: 'o', name: 'Haus' }], units: own(s.units), meters: own(s.meters), costItems: own(s.costItems) } as unknown as Parameters<typeof snapshotFor>[0]
+    return computeSettlement(snapshotFor(whole, 'o', calendarYearPeriod(2025))).statements.map((x) => [x.tenancyId, x.rows.map((r) => r.shareCents)])
+  }
+  for (const start of ['2025-13-01', '2025-01-32', '2025-00-10', '32.01.2025', '99.99.2025', '01.13.2025', 'bald', '']) {
+    assert.throws(() => settled(start), /fehlt der Einzug oder er ist kein Datum/, start)
+  }
+  for (const start of ['2025-02-30', '30.02.2025', '2025-3-2']) assert.deepEqual(settled(start), settled('2025-03-02'), start)
+})
+
 test('Tage der Heizanlage: gelesen oder ohne Angabe', () => {
   const plant = { id: 'h', name: 'Keller', energy: 'gas', endsOn: '2025-6-30', captureInstalledOn: 'alt', heatPumpInstalledOn: '' }
   const { source, notes: found } = withReadableDays({ ...stock(), heatingPlants: [plant as never] })
