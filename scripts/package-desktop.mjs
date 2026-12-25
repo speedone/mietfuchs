@@ -211,6 +211,19 @@ async function migrationsModule() {
   const { migrationsFromDisk } = await import('../server/src/db/client.ts')
   return `export const migrations = ${JSON.stringify(migrationsFromDisk())}\n`
 }
+
+// Pakete, nach denen eine Abhängigkeit in einem `try` fragt und die der Server bewusst nicht hat, mit dem Paket, das fragt.
+// Ins Bündel kommt ein leeres Modul. Ohne das bliebe `require('supports-color')` stehen und lüde im Fenster, was zufällig in
+// einem node_modules darüber liegt; beim Entwickeln käme das Paket von `concurrently` aus der Wurzel mit hinein. rolldown
+// meldet so ein abgefangenes `require` erst seit 1.5 (#1306).
+const ABSENT_MODULES = new Map([['supports-color', 'debug']])
+const ABSENT_ID = '\0mietfuchs-fehlt'
+/** @param {string} source @param {string | undefined} importer */
+const isAbsent = (source, importer) => {
+  const asking = ABSENT_MODULES.get(source)
+  return asking !== undefined && (importer ?? '').replaceAll('\\', '/').includes(`/node_modules/${asking}/`)
+}
+
 /** @param {string} id */
 const allowedExternal = (id) => isBuiltin(id) || EXTERNAL.some((rule) => rule.test(id))
 
@@ -218,9 +231,10 @@ const allowedExternal = (id) => isBuiltin(id) || EXTERNAL.some((rule) => rule.te
  * Den Server zu einer Datei bündeln (ESM, Ziel Node 24.22, wie Electron 45 es mitbringt), mit den Lizenzen der
  * gebündelten Abhängigkeiten daneben. rolldown kommt aus client/node_modules, über Vite: kein eigenes Werkzeug.
  * @param {string} stageDir der Server-Ordner
+ * @param {string} [input] der Einstieg; ein anderer nur im Test
  * @returns {Promise<{ file: string, licenses: string, modules: number }>}
  */
-export async function bundleServer(stageDir) {
+export async function bundleServer(stageDir, input = path.join(root, 'server', 'src', 'index.ts')) {
   const viteRequire = createRequire(createRequire(path.join(root, 'client', 'package.json')).resolve('vite/package.json'))
   const { rolldown } = /** @type {any} */ (await import(pathToFileURL(viteRequire.resolve('rolldown')).href))
   const file = path.join(stageDir, SERVER_BUNDLE)
@@ -230,18 +244,20 @@ export async function bundleServer(stageDir) {
   // Platte, fände nichts, und der Server startete nicht (Durchsicht): lieber hier abbrechen.
   let flagged = false
   const bundle = await rolldown({
-    input: path.join(root, 'server', 'src', 'index.ts'),
+    input,
     platform: 'node',
     transform: { target: 'node24.22' },
     external: (/** @type {string} */ id) => allowedExternal(id),
     plugins: [{
       name: 'mietfuchs-fenster',
-      /** @param {string} source */
-      resolveId(source) {
+      /** @param {string} source @param {string | undefined} importer */
+      resolveId(source, importer) {
+        if (isAbsent(source, importer)) return ABSENT_ID
         return /(^|[\\/])embedded-migrations\.js$/.test(source) ? MIGRATIONS_ID : null
       },
       /** @param {string} id */
       async load(id) {
+        if (id === ABSENT_ID) return 'module.exports = {}\n'
         return id === MIGRATIONS_ID ? await migrationsModule() : null
       },
       /** @param {string} code @param {string} id */

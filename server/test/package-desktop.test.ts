@@ -128,6 +128,25 @@ test('Programmfenster: import.meta.url im Bündel zeigt auf den Ort des Moduls i
   assert.throws(() => rewriteImportMeta(code, path.join(root, 'server', 'node_modules', 'x', 'index.js'), { root, bundleFile: out }), /node_modules/)
 })
 
+// Ein Paket, das fehlt, lüde das Fenster aus der Umgebung oder gar nicht. Gemeldet wird es auch, wenn der Code es in einem
+// `try` abfängt (#1306): Ausgenommen ist nur das Paar aus Paket und Frager in ABSENT_MODULES, nicht der Name allein.
+test('Programmfenster: ein fehlender Import bricht den Bau ab, auch ein abgefangener', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-buendel-fehlt-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const flag = JSON.stringify(path.resolve(import.meta.dirname, '..', 'src', 'bundle.ts'))
+  const build = (name: string, code: string) => {
+    const dir = path.join(tmp, name)
+    fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(dir, 'teil.cjs'), code)
+    fs.writeFileSync(path.join(dir, 'start.mjs'), `import { IN_BUNDLE } from ${flag}\nimport teil from './teil.cjs'\nconsole.log(IN_BUNDLE, teil)\n`)
+    return bundleServer(path.join(dir, 'aus'), path.join(dir, 'start.mjs'))
+  }
+  await assert.rejects(build('hart', "module.exports = require('gibt-es-nicht')"), /unvollständig[\s\S]*gibt-es-nicht/)
+  await assert.rejects(build('abgefangen', "try { module.exports = require('gibt-es-nicht') } catch {}"), /lädt von außen: gibt-es-nicht/)
+  await assert.rejects(build('anderer-frager', "try { module.exports = require('supports-color') } catch {}"), /lädt von außen: supports-color/)
+  await assert.doesNotReject(build('vollstaendig', "module.exports = require('node:path').sep"))
+})
+
 // Der wirkliche Weg: bündeln, Migrationen und ein Frontend daneben, mit Node starten. Der Server muss die Datenbank
 // anlegen (Migrationen von der Platte) und die Oberfläche aus client/dist ausliefern, beides relativ zum Bündel.
 test('Programmfenster: das Bündel startet ohne Quellen und Migrationen daneben, migriert und liefert die Oberfläche aus', { timeout: 60_000 }, async (t) => {
@@ -136,6 +155,8 @@ test('Programmfenster: das Bündel startet ohne Quellen und Migrationen daneben,
   const stage = path.join(tmp, 'mietfuchs')
   const { file, licenses } = await bundleServer(stage)
   assert.equal(file, path.join(stage, 'server', 'server.mjs'))
+  // `debug` fragt nach supports-color, das der Server nicht hat: weder von außen geladen noch zufällig aus der Wurzel gebündelt
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /supports-color/)
   // Die Lizenzen der gebündelten Abhängigkeiten liegen bei, sie fehlen sonst mit node_modules
   const licenseText = fs.readFileSync(licenses, 'utf8')
   assert.match(licenseText, /^express@\S+ \(MIT\)$/m)

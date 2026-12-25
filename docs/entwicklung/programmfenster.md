@@ -223,8 +223,10 @@ Hintergrund und Entscheidungen zu `scripts/`. Verbindliche Regeln stehen in `scr
   Skript bündelt den Server mit **rolldown aus client/node_modules** (über Vite aufgelöst, kein eigenes Werkzeug; ESM,
   Ziel node24.22) nach `dist-desktop-server/`. Extern bleiben nur `node:*`, `bun:sqlite` und das eingebettete Frontend
   der Programmdatei (beide hinter `globalThis.Bun`); jede Abhängigkeit ist bündelbar, ein unaufgelöster Import bricht
-  den Bau ab. Weil `import.meta.url` im Bündel die eine Datei ist, schreibt `rewriteImportMeta` es je Modul auf den
-  Ort im Repo um (so stimmen die Wege nach `client/dist.pack` und, beim Entwickeln, `server/data`); anderes an
+  den Bau ab. Fragt eine Abhängigkeit in einem `try` nach einem Paket, das der Server bewusst nicht hat (`debug` nach
+  supports-color), steht das Paar in `ABSENT_MODULES`, und ins Bündel kommt ein leeres Modul (#1306). Weil
+  `import.meta.url` im Bündel die eine Datei ist, schreibt `rewriteImportMeta` es je Modul auf den Ort im Repo um (so
+  stimmen die Wege nach `client/dist.pack` und, beim Entwickeln, `server/data`); anderes an
   `import.meta` und Abhängigkeiten, die es nutzen, brechen ab. Die Migrationen kommen über `migrationsFromDisk` ins
   Bündel, also genau wie unter Node gelesen. Die Lizenzen der gebündelten Pakete schreibt der Bau daneben, sie fehlen
   sonst mit node_modules. `checkServerFolder` verlangt genau die drei Dateien.
