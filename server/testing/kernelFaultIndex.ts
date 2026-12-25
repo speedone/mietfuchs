@@ -11,14 +11,18 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { KERNEL_FILES, openKernelCoverage } from './kernelCoverage.ts'
+import { charsHit, openKernelCoverage, type ScriptCoverage } from './kernelCoverage.ts'
+import { FAULT_FILES } from './kernelFaults.ts'
+import { spawnSync } from 'node:child_process'
+import os from 'node:os'
+import { pathToFileURL } from 'node:url'
 
 const ROOT = path.join(import.meta.dirname, '..')
 // Was das Verzeichnis ungültig macht: der Quelltext des Kerns, die Aufrufe, das Abwandeln und die Erzeuger der Bestände.
 // Wer in kernelFaultRun.ts oder kernelFuzz.ts ändert, welche Eingaben es gibt (Zahl, Startwert, Auswahl), baut es von
 // Hand neu; diese Dateien zählen nicht mit, sonst kostete jede Änderung an einem Helfer dort zwanzig Minuten.
 const HASHED = [
-  ...KERNEL_FILES.map((file) => `src/${file}`), 'test/fixtures/kern/aufrufe.jsonl.gz', 'test/fixtures/kern/abwandlungen.jsonl.gz',
+  ...FAULT_FILES.map((file) => `src/${file}`), 'test/fixtures/kern/aufrufe.jsonl.gz', 'test/fixtures/kern/abwandlungen.jsonl.gz',
   'testing/kernelMutate.ts', 'testing/kernelStocks.ts', 'testing/branchStocks.ts', 'testing/distributionStocks.ts', 'testing/taxStock.ts',
 ]
 export function indexHash(): string {
@@ -33,7 +37,7 @@ export function lineTable(): LineTable {
   const offsets = new Map<string, number>()
   const lineOf = new Map<string, Uint32Array>()
   let total = 0
-  for (const file of KERNEL_FILES) {
+  for (const file of FAULT_FILES) {
     const source = fs.readFileSync(path.join(ROOT, 'src', file), 'utf8')
     const lines = new Uint32Array(source.length)
     let line = 0
@@ -48,7 +52,7 @@ export function lineTable(): LineTable {
 export type IndexPart = { hash: string, ids: string[], bytes: number, load: Record<string, number[]>, differing: string[] }
 
 export async function buildIndexPart(dir: string, part: number, parts: number, log: (text: string) => void = () => {}): Promise<IndexPart> {
-  const coverage = openKernelCoverage()
+  const coverage = openKernelCoverage(FAULT_FILES)
   const { openInputs } = await import('./kernelFaultRun.ts')
   const inputs = await openInputs()
   const table = lineTable()
@@ -109,5 +113,57 @@ export function readIndex(dir: string): FaultIndex {
       const g = (table.offsets.get(file) ?? 0) + line - 1
       return all.filter((x) => !differing.has(x.id) && (atLoad || ((x.row.data[x.k * x.row.bytes + (g >> 3)] ?? 0) & (1 << (g & 7))) !== 0)).map((x) => x.id)
     },
+  }
+}
+
+// ---------- Die übrigen Tests ----------
+
+// Welche Testdatei welche Zeile erreicht, und wie lange sie läuft: Ein Fehler, den der Vergleich übersieht, läuft danach
+// gegen die Tests, die seine Zeile ausführen, die schnellsten zuerst. Je Datei ein eigener Prozess mit `NODE_V8_COVERAGE`.
+export type TestIndexPart = { hash: string, tests: { file: string, ms: number, ok: boolean }[], bytes: number }
+export function buildTestIndexPart(dir: string, tests: readonly string[], part: number, parts: number, log: (text: string) => void = () => {}): TestIndexPart {
+  const table = lineTable()
+  const urls = new Map(FAULT_FILES.map((file) => [pathToFileURL(path.join(ROOT, 'src', file)).href, file]))
+  const mine = tests.filter((_, k) => k % parts === part - 1)
+  const bytes = Math.ceil(table.total / 8)
+  const rows = Buffer.alloc(mine.length * bytes)
+  const result: TestIndexPart = { hash: indexHash(), tests: [], bytes }
+  mine.forEach((file, k) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-fang-'))
+    const started = Date.now()
+    const run = spawnSync(process.execPath, [file], { cwd: ROOT, env: { ...process.env, NODE_V8_COVERAGE: tmp, CI: '1' }, stdio: 'ignore', timeout: 600_000 })
+    result.tests.push({ file, ms: Date.now() - started, ok: run.status === 0 })
+    for (const name of fs.readdirSync(tmp)) {
+      const data = JSON.parse(fs.readFileSync(path.join(tmp, name), 'utf8')) as { result: ScriptCoverage[] }
+      for (const script of data.result) {
+        const known = urls.get(script.url)
+        const lineOf = known === undefined ? undefined : table.lineOf.get(known)
+        if (known === undefined || lineOf === undefined) continue
+        const hit = charsHit(script, lineOf.length)
+        const offset = table.offsets.get(known) ?? 0
+        for (let i = 0; i < hit.length; i++) if (hit[i]) { const g = offset + (lineOf[i] ?? 0); rows[k * bytes + (g >> 3)] = (rows[k * bytes + (g >> 3)] ?? 0) | (1 << (g & 7)) }
+      }
+    }
+    fs.rmSync(tmp, { recursive: true, force: true })
+    if (k % 20 === 19) log(`${k + 1} von ${mine.length}`)
+  })
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, `tests-${part}-${parts}.bin`), rows)
+  fs.writeFileSync(path.join(dir, `tests-${part}-${parts}.json`), JSON.stringify(result))
+  return result
+}
+
+// Die Tests, die eine Zeile erreichen, die schnellsten zuerst; ohne die, die schon ohne Fehler rot sind.
+export function readTestIndex(dir: string): (file: string, line: number) => { file: string, ms: number }[] {
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => /^tests-\d+-\d+\.json$/.test(name)) : []
+  const hash = indexHash()
+  const parts = names.map((name) => ({ name, part: JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as TestIndexPart })).filter((p) => p.part.hash === hash)
+  const wanted = Number(/-(\d+)\.json$/.exec(parts[0]?.name ?? '')?.[1] ?? 0)
+  if (parts.length === 0 || parts.length !== wanted) throw new Error(`Das Verzeichnis der Tests in ${dir} fehlt, ist unvollständig oder gehört zu einem anderen Stand (${parts.length} von ${wanted || '?'} Teilen passen). Neu bauen: node scripts/kern-fangquote.mjs --testverzeichnis --teil k/n`)
+  const table = lineTable()
+  const all = parts.flatMap((p) => { const data = fs.readFileSync(path.join(dir, p.name.replace(/json$/, 'bin'))); return p.part.tests.map((t, k) => ({ ...t, data, k, bytes: p.part.bytes })) }).filter((t) => t.ok).sort((a, b) => a.ms - b.ms)
+  return (file, line) => {
+    const g = (table.offsets.get(file) ?? 0) + line - 1
+    return all.filter((t) => ((t.data[t.k * t.bytes + (g >> 3)] ?? 0) & (1 << (g & 7))) !== 0).map((t) => ({ file: t.file, ms: t.ms }))
   }
 }
