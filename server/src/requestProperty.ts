@@ -111,7 +111,10 @@ export async function requireReferenceInProperty(db: Database, req: Request, col
 // Die Verweise der Sammlungen, die ihr Objekt erben, beim Anlegen und Ändern. Wurzeln (Wohnung, Zähler, Kostenposition)
 // tragen ihr Objekt selbst; ihre Verweise prüfen `guardUnit` und die Wächter in db/repository.ts.
 export async function requireReferencesInProperty(db: Database, req: Request, coll: CollectionName, body: Record<string, unknown>): Promise<void> {
-  if (coll === 'tenancies') await requireReferenceInProperty(db, req, 'units', body.unitId)
+  if (coll === 'tenancies') {
+    await requireReferenceInProperty(db, req, 'units', body.unitId)
+    await requireReferenceInProperty(db, req, 'units', body.parkingUnitId)
+  }
   if (coll === 'payments') await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
   if (coll === 'readings') await requireReferenceInProperty(db, req, 'meters', body.meterId)
 }

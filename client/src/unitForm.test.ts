@@ -201,6 +201,8 @@ describe('Löschfrage einer Wohnung', () => {
     expect(unitDeleteMessage({ ...none, loans: 1 })).toMatch(/ 1 Darlehen bleibt erhalten; der Anteil der Wohnung zählt danach zum ganzen Objekt\. /)
     expect(unitDeleteMessage({ ...none, loans: 2 })).toMatch(/ 2 Darlehen bleiben erhalten; /)
     expect(unitDeleteMessage(none)).not.toMatch(/Darlehen/)
+    // #1313
+    expect(unitDeleteMessage({ ...none, parkingLinks: 1 })).toMatch(/ 1 Mietverhältnis einer anderen Einheit nennt sie als Stellplatz; dort bleiben Bezeichnung und Miete stehen, die Zuordnung entfällt\. /)
   })
 
   test('Rechnungen einer Etagenheizung sperren das Löschen, und die Oberfläche sagt es vorher (Integrationsdurchsicht S1)', () => {

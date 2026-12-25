@@ -12,12 +12,16 @@
 //   Ganze frei und hat sie eine eigene Miete, schätzt nur sie; ihre Zimmer zählen an dem Tag nicht (`coveredByFlatDays`),
 //   sonst stünde dieselbe Fläche doppelt da. Ohne Miete der Wohnung schätzen die Zimmer. Die Schätzung geht in keine
 //   Steuerzahl ein; die Route liest dafür nichts aus der Steuer und schreibt nichts.
+// - **Zugeordneter Stellplatz** (#1313, `withParkingUse`): Er zählt in der Zeit der Zuordnung als vermietet. Danach und
+//   zwischen zwei Abschnitten schätzt seine eigene Miete; in der Kaltmiete der Wohnung enthalten hat er keine, sonst stünde sie bei
+//   beiden, dann schätzt die davor vereinbarte.
 // - **Rückstand laut Mietkonto des Jahres** (`rentLedgerOfStock` mit dem Tag heute, derselbe Stand wie die Seite
 //   Mietkonto), je Mietverhältnis nach `ledgerArrears` (shared/rentArrears.ts, dieselbe Regel wie das Cockpit). Der
 //   Stichtag ist der des Mietkontos (`asOf`, heute), nicht genau der 31.12.; die Texte nennen ihn (Durchsicht C1).
 import type { Property, RentLedger, Tenancy, Unit, VacancyRentEntry } from '../../shared/types.ts'
 import { countWindow } from '../../shared/countWindow.ts'
 import { rentIn, statesOnGrouped, tenanciesByUnit, unitTree } from '../../shared/occupancy.ts'
+import { withParkingUse, type OccupyingTenancy } from '../../shared/parking.ts'
 import { ledgerArrears } from '../../shared/rentArrears.ts'
 import type { VacancyBasis, VacancyReport, VacancySpan, VacancyUnit } from '../../shared/vacancy.ts'
 
@@ -39,11 +43,13 @@ type Basis = VacancyBasis & { key: string }
 // Ein Mietverhältnis mit Ende vor Beginn (falsch erfasst) läuft nie und ist keine Grundlage (Durchsicht C3). Eine
 // Inklusivmiete (`costModel` oder `heatingModel` `inclusive`, dieselbe Kennzeichnung wie die Miete im Verlauf, #1107)
 // schätzt mit ihrem Betrag, als solche benannt (Durchsicht C4): Sie enthält Nebenkosten und ist keine Nettokaltmiete.
-function basisOn(unit: Pick<Unit, 'vacancyRents'>, own: readonly Tenancy[], day: string): Basis | null {
+// Ein Stellplatz, den die Kaltmiete einer Wohnung einschließt (#1313), hat für diese Zeit keine eigene Vereinbarung; zuletzt vereinbart
+// bleibt die davor, mit dem Namen des damaligen Mieters.
+function basisOn(unit: Pick<Unit, 'vacancyRents'>, own: readonly OccupyingTenancy[], day: string): Basis | null {
   const month = day.slice(0, 7)
   const entry = (unit.vacancyRents ?? []).reduce<VacancyRentEntry | null>((best, e) => (e.from <= month && (best === null || e.from > best.from) ? e : best), null)
   if (entry) return { cents: entry.monthlyCents, tenantName: '', inclusive: false, ownFrom: entry.from, key: `own:${entry.from}` }
-  const before = own.filter((t) => t.start <= day && (t.end === null || t.end >= t.start))
+  const before = own.filter((t) => t.start <= day && (t.end === null || t.end >= t.start) && !(t.parkingOf !== undefined && t.baseRents.length === 0))
   if (before.length === 0) return null
   const last = before.reduce((a, b) => (b.start > a.start || (b.start === a.start && (b.end ?? '9999') > (a.end ?? '9999')) ? b : a))
   const endMonth = (last.end !== null && last.end < day ? last.end : day).slice(0, 7)
@@ -65,7 +71,7 @@ type Acc = {
 }
 
 // `window` null: kein Tag zählt, jede Einheit steht mit 0 Tagen da.
-export function vacancyOfUnits(units: readonly Unit[], tenancies: readonly Tenancy[], window: VacancySpan | null, yearDays: number): VacancyUnit[] {
+export function vacancyOfUnits(units: readonly Unit[], tenancies: readonly OccupyingTenancy[], window: VacancySpan | null, yearDays: number): VacancyUnit[] {
   const tree = unitTree(units)
   const { ordered, parentOf } = tree
   const own = tenanciesByUnit(tenancies)
@@ -130,7 +136,7 @@ export function vacancyReport(input: VacancyInput): VacancyReport {
   const { property, year, today } = input
   const units = input.units.filter((u) => u.propertyId === property.id)
   const ids = new Set(units.map((u) => u.id))
-  const tenancies = input.tenancies.filter((t) => ids.has(t.unitId))
+  const tenancies = withParkingUse(input.tenancies.filter((t) => ids.has(t.unitId)))
   const window = countWindow(property, year, today)
   const yearDays = daysInYear(year)
   const rows = vacancyOfUnits(units, tenancies, window, yearDays)

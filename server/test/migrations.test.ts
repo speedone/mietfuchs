@@ -431,6 +431,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0185_schnittstelle_sendungen': 'b440a585eaa7083fb40217f1b7a1a559a42c445158482418e3ab5b9d28b00316',
   // Für welche Wohnungen ein Energieausweis gilt (#1074).
   '0186_ausweis_wohnungen': 'f9bd30ab3fde114dbe8ca7f19329fdf04de23ff8760d95819b7c8d6759ba3d24',
+  // Der angelegte Stellplatz am Mietverhältnis (#1313).
+  '0187_stellplatz_einheit': 'af22fc597dec2c90805c1ac025ea4fec29f557ce203202f8563206db909a80fa',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

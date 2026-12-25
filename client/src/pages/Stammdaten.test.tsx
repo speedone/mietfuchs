@@ -1547,6 +1547,31 @@ test('#829 Stellplatz: eigener Posten ohne Betrag wird gemeldet und nicht gespei
   expect(sent.filter((s) => s.method === 'PUT')).toHaveLength(0)
 })
 
+test('#1313 Stellplatz: gleiche Bezeichnung wird vorgeschlagen, erst der Knopf ordnet zu; Speichern schickt die Einheit', async () => {
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Stammdaten units={[...UNITS, { id: 'g1', propertyId: 'objekt-1', name: 'Garage 3', areaM2: 0, participates: true, kind: 'stellplatz' }]} tenancies={[tenancy('t1', 'Müller', { parking: 'included', parkingLabel: 'Garage 3' })]} settings={null} reload={async () => {}} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  await openTenancy('Müller')
+  const dialog = screen.getByRole('dialog')
+  const select = within(dialog).getByRole<HTMLSelectElement>('combobox', { name: /Angelegter Stellplatz/ })
+  expect(select.value).toBe('')
+  expect([...select.options].map((o) => o.textContent)).toEqual(['Nicht zugeordnet, nur eingetragen', 'Garage 3'])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Zuordnen' }))
+  expect(select.value).toBe('g1')
+  expect(within(dialog).getByText(/An der Abrechnung ändert die Auswahl nichts/)).toBeTruthy()
+  expect(within(dialog).queryByRole('button', { name: 'Zuordnen' })).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ parking: 'included', parkingLabel: 'Garage 3', parkingUnitId: 'g1' }))
+})
+
+test('#1313 Stellplatz: ohne angelegten Stellplatz gibt es die Auswahl nicht', async () => {
+  page([tenancy('t1', 'Müller', { parking: 'included' })])
+  await openTenancy('Müller')
+  expect(within(screen.getByRole('dialog')).queryByRole('combobox', { name: /Angelegter Stellplatz/ })).toBeNull()
+})
+
 // ---------- Mieter mit Hauswarttätigkeiten (#830) ----------
 
 test('Hauswarttätigkeiten: Art, ab und bis zeigen den gespeicherten Stand, Speichern schickt Tätigkeiten mit Zeitraum und Vergütung', async () => {

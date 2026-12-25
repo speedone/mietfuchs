@@ -366,13 +366,16 @@ export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositE
   // #1148: Der Teil einer Wohnung fällt an ihr Objekt, damit die Teile weiter das ganze Darlehen ergeben.
   const n = deps.loans ?? 0
   const loans = n > 0 ? ` ${n === 1 ? '1 Darlehen bleibt' : `${n} Darlehen bleiben`} erhalten; der Anteil ${genitive(w)} zählt danach zum ganzen Objekt.` : ''
+  // #1313: Nur die Zuordnung fällt; Bezeichnung und Miete stehen am Mietverhältnis.
+  const links = deps.parkingLinks ?? 0
+  const parking = links > 0 ? ` ${links === 1 ? '1 Mietverhältnis einer anderen Einheit nennt' : `${links} Mietverhältnisse anderer Einheiten nennen`} ${w.gender === 'f' ? 'sie' : w.gender === 'm' ? 'ihn' : 'es'} als Stellplatz; dort bleiben Bezeichnung und Miete stehen, die Zuordnung entfällt.` : ''
   // #1074: Der Ausweis bleibt, auch wenn er danach für keine Wohnung mehr gilt.
   const certificates = (deps.certificates ?? []).map((c) => ` Der Energieausweis ${c.name} bleibt erhalten, ohne die Zuordnung ${genitive(w)}${c.sole ? '; er gilt danach für keine Wohnung mehr' : ''}.`).join('')
   const ledger = more !== undefined && deps.payments > 0 ? ' Mietkonto und Steuerübersicht zeigen diese Zahlungen danach nicht mehr, auch für frühere Jahre.' : ''
   const closed = more !== undefined && more.closed.length > 0
     ? ` Ein Mietverhältnis ${genitive(w)} steht in einer abgeschlossenen Abrechnung (zuletzt ${andList([...more.closed])}); sie bleibt, wie sie ist, führt ${w.noun} und Mieter aber nicht mehr, sobald Sie sie wieder öffnen.`
     : ''
-  return `${head}${direct}${documents}${loans}${certificates}${ledger}${closed} ${DELETE_UNDO}`
+  return `${head}${direct}${documents}${loans}${parking}${certificates}${ledger}${closed} ${DELETE_UNDO}`
 }
 
 // Rechnungen einer Etagenheizung sperren das Löschen der Wohnung (Integrationsdurchsicht S1, Regel in

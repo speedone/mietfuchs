@@ -112,14 +112,14 @@ test('Mietverhältnis: Stellplatz und Hauswarttätigkeiten mit den Teilen des Ru
     return { ...p.body, caretakerTasks: c.tasks, caretakerFees: f.schedule }
   }
   const withAll = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, parts(
-    { parking: 'separate', parkingLabel: 'TG 4', parkingRents: [{ from: '', amount: '50,00' }] },
+    { parking: 'separate', parkingLabel: 'TG 4', parkingUnitId: '', parkingRents: [{ from: '', amount: '50,00' }] },
     [{ task: 'Gartenpflege', from: '', until: '' }], [{ from: '', amount: '20,00' }],
   ))
   expect(withAll.parking).toBe('separate')
   expect(withAll.caretakerTasks?.length).toBe(1)
-  const included = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, parts({ parking: 'included', parkingLabel: '', parkingRents: [] }, [], []))
+  const included = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, parts({ parking: 'included', parkingLabel: '', parkingUnitId: '', parkingRents: [] }, [], []))
   expect(included.parking).toBe('included')
-  const none = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, parts({ parking: '', parkingLabel: '', parkingRents: [] }, [], []))
+  const none = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, parts({ parking: '', parkingLabel: '', parkingUnitId: '', parkingRents: [] }, [], []))
   expect(none.parking).toBeUndefined()
   expect(none.caretakerTasks).toBeUndefined()
 })

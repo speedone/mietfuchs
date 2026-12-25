@@ -590,6 +590,22 @@ export const tenancyParking = sqliteTable(
   ],
 )
 
+// Der Stellplatz am Mietverhältnis als angelegte Einheit (#1313), höchstens eine Zeile je Mietverhältnis, nur mit einer in
+// `tenancy_parking`. Eigene Tabelle: Eine Spalte dort verlöre beim Ergänzen ihr `ON DELETE`. Fällt die Einheit weg, bleibt der
+// Stellplatz mit seiner Bezeichnung. Objekt, Art und Doppelbelegung prüft das Repository (db/parkingUnits.ts).
+export const tenancyParkingUnits = sqliteTable(
+  'tenancy_parking_units',
+  {
+    tenancyId: text('tenancy_id')
+      .primaryKey()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    unitId: text('unit_id')
+      .notNull()
+      .references(() => units.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index('tenancy_parking_units_unit').on(t.unitId)],
+)
+
 // Miete des Stellplatzes als eigener Posten ab einem Monat ('YYYY-MM', #829). Wie die Pauschale eine eigene Staffel:
 // Das Mietkonto führt sie im Soll, die Abrechnung der Nebenkosten liest sie nie. Ob sie zählt, sagt `tenancy_parking`
 // (nur bei `separate`); das Repository schreibt sie nur dann.

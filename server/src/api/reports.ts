@@ -10,6 +10,7 @@ import { blockingErrors, closeBlocks, INFORMATIONAL } from '../../../shared/noti
 import { plantRules } from '../../../shared/heatingPeriod.ts'
 import { periodContaining, periodOfKey, rulesOf } from '../../../shared/period.ts'
 import { statesOn } from '../../../shared/occupancy.ts'
+import { withParkingUse } from '../../../shared/parking.ts'
 import type { NoticeSubject, PeriodKey, Property, UpcomingDeadline, UpcomingDeadlines } from '../../../shared/types.ts'
 import { NOTICE_KINDS } from '../calc.ts'
 import { vacancyReport } from '../vacancy.ts'
@@ -165,12 +166,13 @@ const vacancy = action(getVacancy, async (input, caller, source) => {
   const report = vacancyReport({ property, units, tenancies: own, year, today, ledger: { error: '' } })
   // Leere Tage, für die es keine Miete zum Schätzen gibt, sind kein entgangenes Nichts
   const lost = (cents: number, unknownDays: number): number | null => (cents === 0 && unknownDays > 0 ? null : cents)
-  const states = statesOn(units, own, today)
+  const uses = withParkingUse(own)
+  const states = statesOn(units, uses, today)
   return {
     year, asOf: today, running: year === Number(today.slice(0, 4)), counted: report.window, lostRentCents: lost(report.totals.lostRentCents, report.units.reduce((a, u) => a + u.withoutBasisDays, 0)),
     units: report.units.map((u) => ({
       unitId: u.unitId, unitName: u.name, parentUnitId: u.parentId, stateToday: states.get(u.unitId) ?? 'free',
-      nextTenancyStart: own.find((t) => t.unitId === u.unitId && t.start > today)?.start ?? null,
+      nextTenancyStart: uses.flatMap((t) => (t.unitId === u.unitId && t.start > today ? [t.start] : [])).sort()[0] ?? null,
       rentedDays: u.rentedDays, selfUsedDays: u.selfDays, vacantDays: u.vacantDays, vacantSpans: u.spans,
       lostRentCents: lost(u.lostRentCents, u.withoutBasisDays), estimateInclusive: u.bases.some((b) => b.inclusive), daysWithoutEstimate: u.withoutBasisDays, daysCountedWithFlat: u.coveredByFlatDays,
     })),

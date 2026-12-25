@@ -155,7 +155,7 @@ describe('Stellplätze am Mietverhältnis', () => {
   test('Blatt: dieselben Zeilen und Beträge wie die Seite', () => {
     const cells = (f: Partial<ReportFilter>) => occupancyPrint(occupancyView([C], filter(f), 'none'), []).sections?.[0]?.groups[0]?.rows.map((r) => r.map(spaces))
     expect(cells({ filters: ['usage:stellplatz'] })?.slice(1)).toEqual([
-      ['Stellplatz „=P1“\nam Mietverhältnis: Whg 1', 'Stellplatz oder Garage', '', 'vermietet an Mieter p seit 01.01.2021', '50,00 €'],
+      ['Stellplatz „=P1“\nam Mietverhältnis: Whg 1', 'Stellplatz oder Garage', '', 'vermietet an Mieter p seit 01.01.2021', '50,00 €\nStellplatzmiete'],
       ['Stellplatz\nam Mietverhältnis: Whg 2', 'Stellplatz oder Garage', '', 'vermietet an Mieter q seit 01.01.2022', 'in der Miete enthalten'],
       ['Stellplatz „P3“\nam Mietverhältnis: Whg 3', 'Stellplatz oder Garage', '', 'vermietet ab 01.02.2027 an Mieter r', ''],
     ])

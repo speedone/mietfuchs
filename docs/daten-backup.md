@@ -269,7 +269,8 @@ Mietverhältnisse. Die beiden letzten Spalten nennen den Stellplatz, der als Pos
 eingetragen ist, mit seiner Bezeichnung (ohne eine `Stellplatz`) und seiner Miete; sie bleibt leer, wenn er in der Kaltmiete
 enthalten ist. Filterst du nach „Stellplatz oder Garage“, bekommt er statt der Wohnung eine eigene Zeile: `Einheit` ist dann die
 Wohnung seines Mietverhältnisses, `Kaltmiete (EUR)` leer und `Stand` `vermietet` oder, wenn er erst nach heute beginnt,
-`später vermietet`. Eine solche Zeile ist keine Einheit. Alle Beträge stehen da, wie sie eingetragen sind; kommt Umsatzsteuer
+`später vermietet`. Eine solche Zeile ist keine Einheit. Ist dem Mietverhältnis ein angelegter Stellplatz zugeordnet, steht seine
+Miete allein in der Zeile dieses Stellplatzes, ebenfalls in der letzten Spalte und nie unter `Kaltmiete (EUR)`. Alle Beträge stehen da, wie sie eingetragen sind; kommt Umsatzsteuer
 hinzu, sagt es der Bericht. Die Datei heißt `Belegung-<Objekt, Alle-Objekte oder 3-Objekte>-<JJJJ-MM-TT>.csv`, mit denselben
 Zusätzen `-gefiltert` und `-unvollständig`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige
 und nicht Teil der Zusage.

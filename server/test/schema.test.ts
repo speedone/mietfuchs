@@ -89,7 +89,7 @@ type _KindLists = Assert<Equals<(typeof schema.UNIT_KINDS)[number], (typeof SHAR
 // die Pauschale (#93).
 // Heizstaffel und Heizkorrektur (Heizung PR 5) stehen ebenfalls in eigenen Tabellen.
 // Die Hauswarttätigkeiten und ihre Vergütung (#830) ebenso, und die drei Listen der Umsatzsteuer (#316).
-type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges' | 'parking' | 'parkingLabel' | 'parkingRents' | 'caretakerTasks' | 'caretakerFees' | 'smallRepair' | 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
+type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges' | 'parking' | 'parkingLabel' | 'parkingRents' | 'parkingUnitId' | 'caretakerTasks' | 'caretakerFees' | 'smallRepair' | 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 type _Tenancies = Assert<Matches<typeof schema.tenancies.$inferSelect, TenancyColumns>>
 
 type _PersonHistory = Assert<Matches<Omit<typeof schema.personHistory.$inferSelect, 'tenancyId'>, PersonEntry>>
@@ -457,6 +457,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'tenancy_letter_taken_steps',
       'tenancy_letter_texts',
       'tenancy_parking',
+      'tenancy_parking_units',
       'tenancy_payers',
       'tenancy_prepayment_invoiced',
       'tenancy_small_repair',

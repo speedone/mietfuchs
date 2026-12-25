@@ -44,7 +44,7 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../frozenStand.ts'
 import {
   aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, unitLockKeys, propertyLockKeys, meters, payments,
-  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
+  flatRates, tenancyDirectCharges, tenancyParking, tenancyParkingUnits, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
   propertyVatStatus, tenancyPrepaymentInvoiced, tenancyVat, tenancyVatConfirmations, vatStatus,
 } from './schema.ts'
@@ -305,12 +305,13 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
 
 // Stellplatz am Mietverhältnis (#829): ohne Zeile kein Feld, damit ein Mietverhältnis ohne Stellplatz gelesen wird wie
 // vorher; die Staffel nur beim eigenen Posten (eine übrig gebliebene Zeile zählt nicht, `monthSoll`).
-function parkingOfRow(row: { mode: ParkingMode; label: string | null } | undefined, schedule: Tenancy['parkingRents']): Pick<Tenancy, 'parking' | 'parkingLabel' | 'parkingRents'> {
+function parkingOfRow(row: { mode: ParkingMode; label: string | null } | undefined, schedule: Tenancy['parkingRents'], unitId: string | undefined): Pick<Tenancy, 'parking' | 'parkingLabel' | 'parkingRents' | 'parkingUnitId'> {
   if (row === undefined) return {}
   return {
     parking: row.mode,
     ...(row.label !== null ? { parkingLabel: row.label } : {}),
     ...(row.mode === 'separate' && schedule !== undefined ? { parkingRents: schedule } : {}),
+    ...(unitId !== undefined ? { parkingUnitId: unitId } : {}),
   }
 }
 
@@ -333,6 +334,7 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
   // Stellplatz am Mietverhältnis (#829): Art und Bezeichnung je Mietverhältnis, die Staffel nach Monat; nur mit Zeilen.
   const parkingRows = new Map((await db.select().from(tenancyParking)).map((r) => [r.tenancyId, r]))
   const parkingSchedule = groupBy(await db.select().from(parkingRents).orderBy(asc(parkingRents.tenancyId), asc(parkingRents.from)), (r) => r.tenancyId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
+  const parkingUnits = new Map((await db.select().from(tenancyParkingUnits)).map((r) => [r.tenancyId, r.unitId]))
   // Hauswarttätigkeiten und ihre Vergütung (#830), nur mit Einträgen: Ein Mietverhältnis ohne liest sich wie vorher.
   const caretakerTasks = groupBy(await db.select().from(tenancyCaretakerTasks).orderBy(asc(tenancyCaretakerTasks.tenancyId), asc(tenancyCaretakerTasks.task), asc(tenancyCaretakerTasks.from)), (r) => r.tenancyId, (r) => ({ task: r.task, from: r.from, ...(r.until === null ? {} : { until: r.until }) }))
   // Kleinreparaturklausel (#982), nur mit Zeile: Ein Mietverhältnis ohne liest sich wie vorher.
@@ -390,7 +392,7 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     // Nur mit Einträgen, wie die übrigen Angaben aus #93: Die db.json kennt das Feld nicht.
     ...(flat.has(t.id) ? { flatRates: flat.get(t.id) } : {}),
     ...(direct.has(t.id) ? { directCharges: direct.get(t.id) } : {}),
-    ...parkingOfRow(parkingRows.get(t.id), parkingSchedule.get(t.id)),
+    ...parkingOfRow(parkingRows.get(t.id), parkingSchedule.get(t.id), parkingUnits.get(t.id)),
     ...(caretakerTasks.has(t.id) ? { caretakerTasks: caretakerTasks.get(t.id) } : {}),
     ...(caretakerFees.has(t.id) ? { caretakerFees: caretakerFees.get(t.id) } : {}),
     ...(smallRepairClause.has(t.id) ? { smallRepair: smallRepairClause.get(t.id) } : {}),

@@ -7,7 +7,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { api, fmtDate, fmtEuro } from '../api'
 import { TenantName, TenantText, UnitName } from '../tenancyFileContext'
 import { saveBlob } from '../download'
-import { occupancyRows, type OccupancyRow } from '../occupancy'
+import { INCLUDED_TEXT, occupancyRows, type OccupancyRow } from '../occupancy'
 import { parkingLines, withSameNames } from '../occupancyParking'
 import { FRAME_NOTE, occupancyCsv, occupancyPrint, maybeParking, occupancyView, PARKING_KIND, parkingRentCell, unitRentCells, WITHOUT_KIND_HEAD, WITHOUT_KIND_TAIL, type RentCell, type OccupancyBlock, type OccupancyPart } from '../occupancyView'
 import { localToday } from '../periodForm'
@@ -27,8 +27,8 @@ import ReportFrame from './ReportFrame'
 import Table from './Table'
 
 // Vom Filter ist nur die Rede, wo es ihn gibt; reine Wohnhäuser lesen dasselbe wie vorher
-const NOTE = 'Frei heißt: heute ohne Mietverhältnis, auch wenn ein künftiges schon feststeht. Ein Stellplatz, der am Mietverhältnis einer Wohnung eingetragen ist, steht bei dieser Wohnung'
-const FILTER_NOTE = '; mit dem Filter „Stellplatz oder Garage“ steht er für sich und zählt nicht als Einheit. Ob noch ein Platz frei ist, zeigt der Bericht nur für Stellplätze, die als eigene Einheit angelegt sind.'
+const NOTE = 'Frei heißt: heute ohne Mietverhältnis, auch wenn ein künftiges schon feststeht. Ein Stellplatz, der am Mietverhältnis einer Wohnung eingetragen ist, steht bei dieser Wohnung; ist ihm dort ein angelegter Stellplatz zugeordnet, gilt dieser als vermietet und nennt die Miete, in einer Auswahl ohne ihn die Wohnung'
+const FILTER_NOTE = '; mit dem Filter „Stellplatz oder Garage“ steht ein nur eingetragener für sich und zählt nicht als Einheit. Ob noch ein Platz frei ist, zeigt der Bericht nur für Stellplätze, die als eigene Einheit angelegt sind.'
 
 // Der Mieter im Satz des Stands öffnet seine Akte wie in der aufgeklappten Liste
 const namedTenants = (r: OccupancyRow) => {
@@ -88,11 +88,11 @@ function OccupancyTable({ block, name }: { block: OccupancyBlock; name: string }
                       <thead><tr><th>Mieter</th><th>Zeitraum</th><th className="num">Kaltmiete je Monat</th></tr></thead>
                       <tbody>
                         {r.tenancies.map((t) => (
-                          <tr key={t.id}>
+                          <tr key={`${t.id} ${t.period}`}>
                             <td data-label="Mieter"><TenantName tenancyId={t.id} name={t.tenantName} propertyId={partId} />{t.parking && <div className="muted cell-sub">{t.parking}</div>}</td>
                             <td data-label="Zeitraum">{t.period}</td>
                             <td data-label="Kaltmiete je Monat" className="num">
-                              {t.rentCents !== null ? <><span className="muted">{t.rentLabel}:</span> <span className="nowrap">{fmtEuro(t.rentCents)}</span>{t.rentNote && <div className="muted cell-sub">{t.rentNote}</div>}</> : <span className="muted">nicht erfasst</span>}
+                              {t.rentCents !== null ? <><span className="muted">{t.rentLabel}:</span> <span className="nowrap">{fmtEuro(t.rentCents)}</span>{t.rentNote && <div className="muted cell-sub">{t.rentNote}</div>}</> : <span className="muted">{t.asParking?.included ? INCLUDED_TEXT : 'nicht erfasst'}</span>}
                             </td>
                           </tr>
                         ))}

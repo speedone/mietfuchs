@@ -13,7 +13,7 @@ import { capital, nominative, unitWordAt, type UnitWord } from '../unitWord'
 import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, UNIT_ADDRESS_HINT, unitAddressPlaceholder, type UnitField, type UnitForm } from '../unitForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
-import { parkingBody, parkingFormOf, parkingHints, parkingNoneHint, parkingOptions, type ParkingForm } from '../parkingForm'
+import { PARKING_UNIT_NONE, parkingBody, parkingFormOf, parkingHints, parkingNoneHint, parkingOptions, parkingUnitChoices, parkingUnitHint, parkingUnitSuggestion, withParkingUnit, type ParkingForm } from '../parkingForm'
 import { issuedAfterOf, lostTaxOf, PARKING_STATUS_REGULAR, PARKING_STATUS_SMALL_BUSINESS, PARKING_STATUS_TITLE, vatBody, vatFormOf, type TenancyInvoiceInfo, type VatField, type VatForm } from '../vatForm'
 import { VAT_CONVERT_BUTTON } from '../vatConvert'
 import type { Problem } from '../formProblems'
@@ -1532,6 +1532,26 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
                   {parkingOptions(tenUnitWord).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </Field>
+              {tenForm.parking !== '' && (() => {
+                const choices = parkingUnitChoices(units, tenForm.unitId, tenForm.start, localToday(), tenForm.parkingUnitId)
+                const same = parkingUnitSuggestion(tenForm, choices)
+                return choices.length > 0 && (
+                  <>
+                    <Field label="Angelegter Stellplatz" hint={parkingUnitHint(tenForm)}>
+                      <select value={tenForm.parkingUnitId} onChange={(e) => setTenForm(withParkingUnit(tenForm, e.target.value, units))}>
+                        <option value="">{PARKING_UNIT_NONE}</option>
+                        {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                      </select>
+                    </Field>
+                    {same && (
+                      <p className="muted fine">
+                        {`Es gibt einen angelegten Stellplatz „${same.label}“. Ist es derselbe? `}
+                        <button type="button" className="btn small ghost" onClick={() => setTenForm(withParkingUnit(tenForm, same.value, units))}>Zuordnen</button>
+                      </p>
+                    )}
+                  </>
+                )
+              })()}
               {tenForm.parking !== '' && (
                 <Field label="Bezeichnung des Stellplatzes" hint="Etwa „Garage 3“ oder „Stellplatz hinter dem Haus“.">
                   <input value={tenForm.parkingLabel} maxLength={100} onChange={(e) => setTenForm({ ...tenForm, parkingLabel: e.target.value })} />

@@ -1288,6 +1288,7 @@ export const GLOSSARY = {
     points: [
       'Der eigene Posten steht im Mietkonto im Soll und in der Steuer bei der Miete.',
       'In die Betriebskostenabrechnung geht die Stellplatzmiete nie ein.',
+      'Ist der Stellplatz als eigene Einheit angelegt, wählen Sie ihn bei „Angelegter Stellplatz“: Er gilt dann für diese Zeit als vermietet. Einen Anteil an Kosten tragen weiter Sie.',
       'Eine Mieterhöhung der Wohnung lässt den eigenen Posten unverändert.',
     ],
     example: 'Kaltmiete 600 €, Stellplatz als eigener Posten 50 €, Vorauszahlung 200 €: Im Mietkonto stehen 850 € Soll je Monat, in der Steuer 7.800 € Miete im Jahr, davon 600 € Stellplatz.',

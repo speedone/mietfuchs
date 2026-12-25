@@ -85,7 +85,7 @@ const tenancies = action(listTenancies, async ({ propertyId }, caller, source) =
       id: t.id, unitId: t.unitId, tenantName: t.tenantName, start: t.start, end: t.end, persons: t.persons,
       costModel: t.costModel ?? 'settlement', heatingModel: t.heatingModel ?? null,
       baseRents: amounts(t.baseRents, basis), prepayments: amounts(t.prepayments, basis), flatRates: amounts(t.flatRates, basis), heatingPrepayments: amounts(t.heatingPrepayments, basis),
-      parkingRents: amounts(t.parking === 'separate' ? t.parkingRents : [], basis), parkingLabel: t.parkingLabel,
+      parkingRents: amounts(t.parking === 'separate' ? t.parkingRents : [], basis), parkingLabel: t.parkingLabel, parkingUnitId: t.parkingUnitId ?? null,
       tenantNumber: t.tenantNumber, email: t.email, phone: t.phone, correspondenceAddress: t.correspondenceAddress, iban: t.iban,
     })),
   }
