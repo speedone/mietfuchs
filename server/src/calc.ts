@@ -8265,7 +8265,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const self = selfOf(r) ? selfPersonsOf(r) * selfDaysOf(r) : 0
           const vacant = vacancyDays(r)
           const vacancy = vacant > 0 ? vacant * vacancyPersons(r) : 0
-          const excluded = Math.min(vacant, usageIn(r).outside) * vacancyPersons(r)
+          const excluded = vacant > 0 ? Math.min(vacant, usageIn(r).outside) * vacancyPersons(r) : 0
           return { r, ts, self, vacancy, excluded, sum: ts.reduce((a, x) => a + x.pd, 0) + self + vacancy }
         })
         const total = persons.reduce((a, x) => a + x.sum, 0)

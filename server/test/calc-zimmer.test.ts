@@ -302,6 +302,13 @@ test('Zimmer erst leer, dann ausgenommen (#1368): Leerstand und „außerhalb“
   }
 })
 
+test('Zähler der Wohnung nach Personentagen: Den Rechtswert für Leerstand nennt die Abrechnung nur mit leeren Tagen (#1367)', () => {
+  const named = (src: SnapshotSource): boolean => settle(src).legalBasis.values.some((v) => v.id === 'practice.vacancy-persons')
+  const persons = [water({ roomSplit: 'persons' })]
+  assert.equal(named(waterHouse({}, persons)), false)
+  assert.equal(named(waterHouse({ tenancies: [tenancy('t-a', 'a'), tenancy('t-z1', 'z1'), tenancy('t-z2', 'z2')] }, persons)), true)
+})
+
 test('Zimmer nicht in den Teilnehmern: sein Teil beim Vermieter, Hinweis rooms.outside-basis mit Betrag', () => {
   const s = settle(waterHouse({}, [water({ participantUnitIds: ['a', 'z1', 'z3'] })]))
   assert.equal(shareOf(s, 't-a'), 20000)
