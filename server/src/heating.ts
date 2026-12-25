@@ -25,6 +25,7 @@
 // Fehler, und die Anlage wird nicht verteilt (Abweichung 5).
 //
 // Die Gradtagstabelle und die Warngrenze kommen als Argument herein (Register, `law()` in calc.ts).
+import { orderReadings } from '../../shared/readingOrder.ts'
 import { degreeDayPermille } from '../../shared/degreeDays.ts'
 import { hkvHeatPumpCapture, hkvRenewableExemption, type DegreeDayTable, type HeatPumpCapture } from '../../shared/law/heizkostenv.ts'
 import { generatorEnergy } from '../../shared/heatDelivery.ts'
@@ -216,10 +217,9 @@ export function usersOf(unit: SelfUnit, tenancies: readonly SelfTenancy[], h: { 
 
 // ---------- Ablesungen ----------
 
-// Nach Datum; am selben Tag in der Reihenfolge der Erfassung.
-export function sortReadings(readings: readonly SelfReading[]): SelfReading[] {
-  return readings.map((r, i) => ({ r, i })).sort((a, b) => (a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : a.i - b.i)).map((x) => x.r)
-}
+// Nach Datum; am selben Tag in der Reihenfolge der Erfassung, mehrere Zählerwechsel eines Tages verkettet (#1361,
+// shared/readingOrder.ts): Sonst begänne eine Heizperiode, deren Grenze auf so einen Tag fällt, mit dem falschen Stand.
+export const sortReadings = (readings: readonly SelfReading[]): SelfReading[] => orderReadings(readings)
 
 // Je Grenze die Ablesung eines Zählers (`null`, wenn keine passt; Abweichung 9). `cells` ist die
 // aufsteigende Liste aller Grenzen der Wohnung über H−1, H und H+1 samt den äußeren Nachbarn und
