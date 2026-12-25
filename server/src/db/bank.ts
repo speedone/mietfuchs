@@ -82,7 +82,8 @@ export async function readBankAccounts(db: Executor): Promise<BankAccountView[]>
     const open = openLines.filter((o) => o.accountId === a.id).map((o) => ({ id: o.id, bookingDate: o.bookingDate, amountCents: o.amountCents, count: o.lineCount, fileName: o.fileName }))
     const ownDays = days.filter((d) => d.accountId === a.id)
     const openDays = openDaysOf(own, new Set(ownDays.map((d) => d.date)))
-    return { ...a, coverage: coverageOf(own, ownDays), ...(openDays ? { openDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
+    // Wozu schon die Meldung über doppelte Umsätze spricht (#1324), dazu sagt die Aussage über die Salden nichts Zweites (#1384)
+    return { ...a, coverage: coverageOf(own, ownDays, new Set(duplicates.map((d) => d.importId))), ...(openDays ? { openDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
   })
 }
 

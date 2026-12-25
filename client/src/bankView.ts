@@ -294,7 +294,17 @@ export const importDoneText = (summary: ImportSummary, csv = false): string => w
 // vielleicht ein Umsatz; dann schließen nur die Auszüge aneinander an.
 export function coverageText(a: Pick<BankAccountInfo, 'coverage' | 'openLines'>): string {
   const c = a.coverage
-  if (c !== null && 'from' in c && a.openLines?.length) return `Die Auszüge vom ${germanDay(c.from)} bis ${germanDay(c.to)} schließen aneinander an, aber es sind noch Umsätze offen.`
+  const open = (r: { from: string; to: string }): string => `Die Auszüge vom ${germanDay(r.from)} bis ${germanDay(r.to)} schließen aneinander an, aber es sind noch Umsätze offen.`
+  if (c !== null && 'from' in c && a.openLines?.length) return open(c)
+  // #1384: In einem Auszug ergeben Anfangssaldo und eingelesene Umsätze nicht den Endsaldo. Ein Sachverhalt, eine Meldung: Sind
+  // Umsätze offen (#1324), erklärt das die Differenz, und die Karte dazu nennt den Weg.
+  if (c !== null && 'unbalanced' in c) {
+    if (a.openLines?.length) return open(c.chain)
+    const u = c.unbalanced
+    const span = u.fromDate === u.toDate ? `vom ${germanDay(u.fromDate)}` : `vom ${germanDay(u.fromDate)} bis ${germanDay(u.toDate)}`
+    return `Im Auszug ${span} („${u.fileName}“) ergeben Anfangssaldo und eingelesene Umsätze ${fmtEuro(Math.abs(u.differenceCents))} ${u.differenceCents < 0 ? 'weniger' : 'mehr'} als den Endsaldo: `
+      + `Dort ${u.differenceCents < 0 ? 'fehlt wohl ein Umsatz' : 'steht wohl ein Umsatz doppelt da'}. Lesen Sie die Datei noch einmal ein. Bleibt der Hinweis, nehmen Sie den Auszug unten mit „Zurücknehmen …“ zurück und lesen Sie sie neu ein.`
+  }
   if (c === null) return 'Ob das Konto lückenlos eingelesen ist, lässt sich erst mit Auszügen sagen, die Anfangs- und Endsaldo nennen.'
   if ('from' in c) return `Konto lückenlos eingelesen vom ${germanDay(c.from)} bis ${germanDay(c.to)}.`
   // #1383: Zwei Auszüge überschneiden sich, aber der Saldo des späteren passt nicht zu den Umsätzen davor

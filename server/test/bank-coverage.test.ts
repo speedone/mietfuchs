@@ -175,3 +175,43 @@ test('#1383 Nachzug: der Vortag zählt in der Überlappung auch bei camt.053', (
   // Passt keiner der beiden Tage, bleibt es die Überlappung
   assert.deepEqual(coverageOf([first, { ...second, openingBalanceCents: 149 }], days), { gapAfter: '2025-06-07', gapBefore: '2025-06-10', overlapping: true })
 })
+
+// ---------- #1384: Anfangssaldo plus eingelesene Umsätze gegen den Endsaldo ----------
+
+const JUNE = imp('2025-06-01', '2025-06-30', 10_000, 96_500)
+const JUNE_DAYS = [day('2025-06-02', 1_500, JUNE.id), day('2025-06-03', 85_000, JUNE.id), day('2025-06-20', -9_000, JUNE.id), day('2025-06-30', 9_000, JUNE.id)]
+const chain = { from: '2025-06-01', to: '2025-06-30' }
+const off = (differenceCents: number, of: BankImport = JUNE) => ({ unbalanced: { fromDate: of.fromDate, toDate: of.toDate, fileName: of.fileName, differenceCents }, chain })
+
+test('#1384: fehlt in einem Auszug ein Umsatz oder steht einer doppelt da, ist das Konto nicht lückenlos, mit Zeitraum und Differenz', () => {
+  assert.deepEqual(coverageOf([JUNE], JUNE_DAYS), chain)
+  assert.deepEqual(coverageOf([JUNE], JUNE_DAYS.filter((d) => d.date !== '2025-06-03')), off(-85_000))
+  assert.deepEqual(coverageOf([JUNE], JUNE_DAYS.map((d) => (d.date === '2025-06-03' ? { ...d, entryCount: 2, creditCents: 170_000 } : d))), off(85_000))
+  // Kein einziger Umsatz eingelesen, obwohl die Salden sich unterscheiden
+  assert.deepEqual(coverageOf([JUNE], []), off(-86_500))
+  // In einer Kette nennt die Aussage den Auszug, in dem es nicht aufgeht
+  const july = imp('2025-07-01', '2025-07-31', 96_500, 100_000)
+  assert.deepEqual(coverageOf([JUNE, july], [...JUNE_DAYS, day('2025-07-10', 3_500, july.id)]), { from: '2025-06-01', to: '2025-07-31' })
+  assert.deepEqual(coverageOf([JUNE, july], JUNE_DAYS), { unbalanced: { fromDate: july.fromDate, toDate: july.toDate, fileName: july.fileName, differenceCents: -3_500 }, chain: { from: '2025-06-01', to: '2025-07-31' } })
+  // Ohne die Umsätze (Aufrufer, die sie nicht haben) bleibt es bei der Aussage über die Salden
+  assert.deepEqual(coverageOf([JUNE]), chain)
+})
+
+test('#1384: kein Fehlalarm, wo es sich nicht sicher sagen lässt', () => {
+  // Anfangssaldo auf dem Vortag: Der Umsatz des ersten Tages gehört nicht dazu
+  assert.deepEqual(coverageOf([JUNE], [...JUNE_DAYS, day('2025-06-01', 777, 'frueher')]), chain)
+  // Ende um 00:00 Uhr: Der letzte Tag steht da, ohne enthalten zu sein
+  assert.deepEqual(coverageOf([imp('2025-06-01', '2025-07-01', 10_000, 96_500)], [...JUNE_DAYS, day('2025-07-01', 4_000, 'spaeter')]), { from: '2025-06-01', to: '2025-07-01' })
+  // Nachgebuchtes: ein Tag vor dem Beginn seines Imports
+  const late = imp('2025-07-01', '2025-07-31', 96_500, 100_000)
+  assert.deepEqual(coverageOf([JUNE, late], [...JUNE_DAYS, day('2025-06-28', 500, late.id), day('2025-07-10', 3_000, late.id)]), { from: '2025-06-01', to: '2025-07-31' })
+  // Umsätze aus einer CSV-Datei oder einem Tagesbericht im Zeitraum (dort kann Vorgemerktes stehen)
+  for (const format of ['csv', 'camt.052'] as const) {
+    const other = { ...imp('2025-06-10', '2025-06-12', null, null), id: format, format }
+    assert.deepEqual(coverageOf([JUNE, other], [...JUNE_DAYS, day('2025-06-11', 123, other.id)]), chain, format)
+  }
+  // Ein Tag, den ein Import ausgelassen hat (nur Vorgemerktes)
+  assert.deepEqual(coverageOf([{ ...JUNE, skippedDays: [{ day: '2025-06-15', pendingOnly: true }] }], JUNE_DAYS.slice(1)), chain)
+  // Zu diesem Import nennt schon die Meldung zu doppelten Umsätzen (#1324), was los ist
+  assert.deepEqual(coverageOf([JUNE], JUNE_DAYS.map((d) => (d.date === '2025-06-03' ? { ...d, entryCount: 2, creditCents: 170_000 } : d)), new Set([JUNE.id])), chain)
+})
