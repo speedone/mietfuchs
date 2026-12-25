@@ -1609,6 +1609,10 @@ export function snapshotOfPeriod(source: SnapshotSource, period: BillingPeriod, 
   // Warnung, in der jeder Mieter seine Vorauszahlung voll erstattet bekommt. Sie sähe stimmig
   // aus und wäre falsch, und das ist der schlimmere der beiden Ausgänge. Ein Test in
   // calc.test.ts hält das fest.
+  // Der Einzug wird **hier** geprüft, am gemeinsamen Unterbau (#1374): `snapshotFor`, `heatingSnapshotFor` und der
+  // Eingang im Kalenderjahr kommen alle hier durch, ein neuer Weg zu einem Schnappschuss kann es nicht vergessen.
+  // `snapshotFor` fragt zusätzlich vorher, weil es schon vor diesem Aufruf mit den Mietverhältnissen rechnet.
+  requireTenancyStarts(source.tenancies, source.units)
   const closed = source.closedSettlements.find((c) => c.period === period.key)
   const receipted = [...new Set(source.costItems.filter((c) => c.sourceId && c.invoiceFile).map((c) => c.sourceId as string))]
   // Zimmer einer Wohnung (#573): die Sicht der Rechnung, **nur hier** gesetzt. `snapshotFor`, `heatingSnapshotFor` und

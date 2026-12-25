@@ -37,7 +37,7 @@
 
 import { computeSettlement, consumptionOverview, rentLedger, taxReport } from '../calc.ts'
 import { legacyPrepaymentEntry } from '../legacy/migrate.ts'
-import { snapshotFromDb, snapshotOf, type Snapshot, type SnapshotSource } from '../snapshot.ts'
+import { snapshotFromDb, snapshotOf, TenancyStartMissing, type Snapshot, type SnapshotSource } from '../snapshot.ts'
 import type { Db } from '../store.ts'
 
 // ---------- Welche Jahre geprüft werden ----------
@@ -211,13 +211,36 @@ export type RegressionResult = {
   years: number[]
   // Ob eine der sieben Beschriftungen anders ist. Kein Abbruch, aber es gehört ins Protokoll.
   labelsChanged: boolean
+  // Jahre, die beide Seiten wegen eines unlesbaren Einzugs gleich ablehnen (#1374); nur gesetzt, wenn es welche gibt
+  unreadableStart?: number[]
+}
+
+// Der Schnappschuss, oder der Satz, mit dem er wegen eines unlesbaren Einzugs abgelehnt wird
+function startOrSnapshot(build: () => Snapshot): Snapshot | string {
+  try {
+    return build()
+  } catch (e) {
+    if (e instanceof TenancyStartMissing) return e.message
+    throw e
+  }
 }
 
 export function runRegression(before: Db, after: SnapshotSource, years: number[]): RegressionResult {
   let labelsChanged = false
+  const unreadableStart: number[] = []
   for (const year of years) {
-    const fromFile = snapshotFromDb(before, year)
-    const fromDatabase = snapshotOf(after, year)
+    // Ein unlesbarer Einzug (#1374) verhindert den Umstieg nicht: Sonst käme niemand mehr an die Stammdaten, um ihn zu
+    // berichtigen. Lehnen Datei und Datenbank das Jahr mit demselben Satz ab, ist das keine Abweichung; den Satz zeigt
+    // danach die Abrechnung. Lehnt nur eine Seite ab, ist es eine, mit dem Satz statt einer Zahl.
+    const fileSide = startOrSnapshot(() => snapshotFromDb(before, year))
+    const databaseSide = startOrSnapshot(() => snapshotOf(after, year))
+    if (typeof fileSide === 'string' || typeof databaseSide === 'string') {
+      if (fileSide !== databaseSide) return { deviation: { year, what: 'den Einzug eines Mietverhältnisses', difference: { path: '', before: typeof fileSide === 'string' ? fileSide : 'lesbar', after: typeof databaseSide === 'string' ? databaseSide : 'lesbar' } }, years, labelsChanged }
+      unreadableStart.push(year)
+      continue
+    }
+    const fromFile = fileSide
+    const fromDatabase = databaseSide
     for (const { what, of } of CALCULATIONS) {
       const expected = of(fromFile)
       const actual = of(fromDatabase)
@@ -230,7 +253,7 @@ export function runRegression(before: Db, after: SnapshotSource, years: number[]
       return { deviation: { year, what, difference }, years, labelsChanged }
     }
   }
-  return { deviation: null, years, labelsChanged }
+  return { deviation: null, years, labelsChanged, ...(unreadableStart.length > 0 ? { unreadableStart } : {}) }
 }
 
 // ---------- Die eingefrorenen Abrechnungen ----------

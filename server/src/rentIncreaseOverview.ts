@@ -16,6 +16,7 @@ import { blockReasonsOf, planEarliestRentIncrease } from './rentIncrease.ts'
 import { compareText } from './apportion.ts'
 import { rentIncreaseBasisProblem } from '../../shared/rentIncreaseLetter.ts'
 import { isNonResidential, kindAt } from '../../shared/unitKind.ts'
+import { requireTenancyStarts } from './snapshot.ts'
 
 // Die Eingaben der Übersicht: Bestätigungen angenommen (die Übersicht sagt es, bestätigt wird im Fenster), sonst nichts
 // außer der Vergleichsmiete der Übersicht. Kappungsgrenzen-Verordnung wie am Objekt, Fläche der Wohnung, kein Zugang
@@ -92,6 +93,8 @@ export function rentIncreaseOverviewRows(src: OverviewSource): { rows: RentIncre
   const { today, property } = src
   const withComparison = src.comparisonCentsPerM2 !== null
   const unitById = new Map(src.units.filter((u) => u.propertyId === property.id).map((u) => [u.id, u]))
+  // Ohne lesbaren Einzug der eine Satz statt einer Auswertung, in der die Wohnung still als leer gilt (#1374)
+  requireTenancyStarts(src.tenancies.filter((t) => unitById.has(t.unitId)), [...unitById.values()])
   const rows: RentIncreaseOverviewRow[] = []
   let notResidential = 0
   for (const t of src.tenancies) {

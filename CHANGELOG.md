@@ -157,7 +157,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Gelesen wird es nur, wenn Tag und Monat für sich möglich sind: Der 30.02. zählt als 02.03., ein Monat 13 oder ein Tag 99
   lässt sich nicht lesen.
   Vorher fiel ein Mieter mit so einem Einzug still aus der Verteilung, und eine Ablesung mit Uhrzeit ergab keinen Verbrauch. Was
-  sich nicht lesen lässt, zählt nicht mit und steht als Fehler an der Abrechnung. Alle diese Daten nennt Mietfuchs auch nach dem
+  sich nicht lesen lässt, zählt nicht mit und steht als Fehler an der Abrechnung. Ist es der Einzug, nennen auch
+  Heizkostenabrechnung, Leerstand, Müllmeldung, Mietentwicklung und die Übersicht der Mieterhöhungen das Mietverhältnis, statt
+  die Wohnung als leer zu zeigen; der Umstieg von einer alten Datei läuft trotzdem durch. Alle diese Daten nennt Mietfuchs auch nach dem
   Einspielen und unter *Einstellungen*, Reiter „Daten & Sicherung“, mit der Seite zum Berichtigen. Das gilt auch für
   Verkaufstag, Versanddatum, Rückgabe der Wohnung und Einbautag eines Zählers oder Geräts, und Leerstand und Berichte rechnen
   mit denselben Tagen wie die Abrechnung. Mit einem krummen Verkaufstag ließ sich das Objekt vorher gar nicht abrechnen.

@@ -15,6 +15,7 @@ import {
   perM2Of, spreadsOf, type RentHistoryCell, type RentHistoryChangeKind, type RentHistoryColumn, type RentHistoryReport, type RentHistoryUnit,
 } from '../../shared/rentHistory.ts'
 import { compareText } from './apportion.ts'
+import { requireTenancyStarts } from './snapshot.ts'
 
 export type RentHistoryUnitInput = Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2'> & Partial<Pick<Unit, 'parentUnitId' | 'kind' | 'kindChanges'>>
 export type RentHistoryTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'baseRents'>
@@ -105,6 +106,8 @@ export function rentHistoryReport(input: RentHistoryInput): RentHistoryReport {
   const own = ordered(input.units.filter((u) => u.propertyId === property.id))
   const byId = new Map(own.map((u) => [u.id, u]))
   const views: UnitView[] = own.map((unit) => ({ unit, parent: unit.parentUnitId ? byId.get(unit.parentUnitId) : undefined }))
+  // Ohne lesbaren Einzug der eine Satz statt einer Auswertung, in der die Wohnung still als leer gilt (#1374)
+  requireTenancyStarts(input.tenancies.filter((t) => byId.has(t.unitId)), own)
   const tenanciesOf = new Map<string, RentHistoryTenancy[]>()
   for (const t of input.tenancies) {
     if (!byId.has(t.unitId)) continue
