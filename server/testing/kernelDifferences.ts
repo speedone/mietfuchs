@@ -696,4 +696,19 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     example: () => EMPTY_NOTICE_STOCK,
     exampleCall: 'computeSettlement mit krummem Datum',
   },
+  {
+    id: 'hinweis-tarife-gemischt',
+    issue: 1023,
+    kernel: 'kern029',
+    kinds: ['abrechnung'],
+    path: /^abrechnung\/[^/]+\/(anlage:[^/]+\/)?[^/.]+\.notices\{\+meter\.tariffs-mixed@meter:[^}]+\}$/,
+    // Nur an einem Zähler, dessen Ablesungen zum Teil einen Stand NT tragen und zum Teil nicht (0.29.0 liest das Feld nicht).
+    when: (d, stock, c) => {
+      const readings = ((c.snapshot?.readings ?? stock.readings) as unknown as Loose[]).filter((r) => c.inner.endsWith(`@meter:${String(r.meterId)}}`))
+      return wasMissing(d) && readings.some((r) => typeof r.lowValue === 'number') && readings.some((r) => typeof r.lowValue !== 'number')
+    },
+    sentence: 'Abrechnung: Steht bei einem Stromzähler mit zwei Tarifen der Stand NT erst ab einer späteren Ablesung, sagt die Abrechnung das jetzt. Verteilt wird wie bisher die Summe (#1023).',
+    example: () => EMPTY_NOTICE_STOCK,
+    exampleCall: 'computeSettlement mit Zähler, dessen Stand NT erst später beginnt',
+  },
 ]

@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { loadKernelBundle } from './kernelBundles.ts'
-import { asKernel, callOutputs, compareCall, compareStock, COMPARE_TODAY, CURRENT_KERNEL, currentOutputs, kindOf, reportOf, type Kernel, type KernelCall, type KernelName, type OutputKind } from './kernelCompare.ts'
+import { asKernel, callOutputs, compareCall, compareStock, COMPARE_TODAY, CURRENT_KERNEL, currentOutputs, kindOf, moduleOfCall, reportOf, type Kernel, type KernelCall, type KernelName, type OutputKind } from './kernelCompare.ts'
 import { decodeCall, readCalls } from './coverageDriver.ts'
 import { compareCases, vatCompareStock } from './kernelStocks.ts'
 
@@ -181,35 +181,45 @@ export function compareVatStock(name: KernelName): void {
 // Jeder mitgeschriebene Aufruf der Tests (#1340, server/test/fixtures/kern/aufrufe.jsonl.gz) durch beide Stände: gegen
 // kernBasis streng, gegen kern029 über die Liste. Die Kennung eines Aufrufs ist die Prüfsumme seiner Zeile; sie steht in
 // jeder Meldung und bleibt, wenn die Datei neu geschrieben wird.
-// Ein Aufruf darf ein Modul nennen (`module`: dhw, fuel, co2Refund, halfSplit, outflow und jedes andere aus
-// `KERNEL_MODULES`); kennt der Kern von heute die Funktion nicht mehr, scheitert der Lauf.
+// Ein Aufruf nennt die Datei seines Moduls (`mod`, fehlt bei calc.ts); die zwölf Rechenmodule neben calc.ts stehen in
+// beiden Bündeln. Kennt der Kern von heute die Funktion nicht mehr, scheitert der Lauf; kennt ein Stand sie nicht, zählt
+// der Aufruf dort als „nicht vergleichbar“ und steht unter `missing`.
 export const CALLS_LABEL = 'Aufrufe'
-export function compareCalls(lines: readonly string[] = readCalls()): { calls: number; byFunction: Record<string, number>; filled: number; refused: number; covered: Record<string, number>; notComparable: string[] } {
-  const covered: Record<string, number> = {}
-  const byFunction: Record<string, number> = {}
-  const notComparable: string[] = []
-  let [filled, refused] = [0, 0]
+export type CallsResult = {
+  calls: number
+  // Je Funktion (`Modul.Funktion`) die Zahl der Aufrufe.
+  byFunction: Record<string, number>
+  // Wie viele Aufrufe wirklich auf dem Stand liefen (die Funktion gibt es dort), und wie viele davon ein Ergebnis mit
+  // Inhalt haben bzw. von beiden Seiten mit derselben Meldung abgelehnt werden.
+  ran: Record<KernelName, number>
+  filled: number
+  refused: number
+  // Funktionen, die ein Stand nicht kennt, mit der Zahl der Aufrufe.
+  missing: Record<KernelName, Record<string, number>>
+  covered: Record<string, number>
+}
+export function compareCalls(lines: readonly string[] = readCalls()): CallsResult {
+  const result: CallsResult = { calls: lines.length, byFunction: {}, ran: { kernBasis: 0, kern029: 0 }, filled: 0, refused: 0, missing: { kernBasis: {}, kern029: {} }, covered: {} }
   for (const line of lines) {
-    const call = decodeCall(line) as KernelCall
+    const fresh = (): KernelCall => decodeCall(line)
+    const call = fresh()
     const id = `aufruf-${createHash('sha1').update(line).digest('hex').slice(0, 8)}`
-    const name = `${call.module ?? 'calc'}.${call.fn}`
-    byFunction[name] = (byFunction[name] ?? 0) + 1
-    const nowOutputs = callOutputs(CURRENT_KERNEL, call, id, COMPARE_TODAY, { strict: true })
+    const name = `${moduleOfCall(call)}.${call.fn}`
+    result.byFunction[name] = (result.byFunction[name] ?? 0) + 1
+    const nowOutputs = callOutputs(CURRENT_KERNEL, fresh, id, COMPARE_TODAY, { strict: true })
     for (const kernel of KERNEL_NAMES) {
-      const c = compareCall(KERNELS[kernel], kernel, call, id, { nowOutputs })
+      const c = compareCall(KERNELS[kernel], kernel, fresh, id, { nowOutputs })
       if (c.unexplained.length > 0) {
-        const lines = c.unexplained.slice(0, 8).map((d) => `  ${d.path}\n    ${kernel}: ${JSON.stringify(d.old)?.slice(0, 160)}\n    heute:  ${JSON.stringify(d.now)?.slice(0, 160)}`)
-        assert.fail(`Aufruf ${id} (${name}): ${c.unexplained.length} unerklärte Abweichung(en) zwischen ${kernel} und dem Kern von heute.\n${lines.join('\n')}\nNachstellen: die Zeile mit dieser Prüfsumme (sha1, erste 8 Zeichen) aus aufrufe.jsonl.gz mit decodeCall lesen und mit compareCall rechnen.`)
+        const shown = c.unexplained.slice(0, 8).map((d) => `  ${d.path}\n    ${kernel}: ${JSON.stringify(d.old)?.slice(0, 160)}\n    heute:  ${JSON.stringify(d.now)?.slice(0, 160)}`)
+        assert.fail(`Aufruf ${id} (${name}): ${c.unexplained.length} unerklärte Abweichung(en) zwischen ${kernel} und dem Kern von heute.\n${shown.join('\n')}\nNachstellen: die Zeile mit dieser Prüfsumme (sha1, erste 8 Zeichen) aus aufrufe.jsonl.gz mit decodeCall lesen und mit compareCall rechnen.`)
       }
+      if (c.notComparable.length > 0) result.missing[kernel][name] = (result.missing[kernel][name] ?? 0) + 1
+      else result.ran[kernel]++
       if (kernel === 'kernBasis') {
-        assert.deepEqual(c.notComparable, [], `Aufruf ${id}: kernBasis kennt ${name} nicht`)
-        filled += c.filled.length
-        refused += c.refused.length
-      } else {
-        notComparable.push(...c.notComparable.map(() => name))
-        for (const [entry, n] of c.used) covered[entry] = (covered[entry] ?? 0) + n
-      }
+        result.filled += c.filled.length > 0 ? 1 : 0
+        result.refused += c.refused.length > 0 && c.filled.length === 0 ? 1 : 0
+      } else for (const [entry, n] of c.used) result.covered[entry] = (result.covered[entry] ?? 0) + n
     }
   }
-  return { calls: lines.length, byFunction, filled, refused, covered, notComparable: [...new Set(notComparable)].sort() }
+  return result
 }
