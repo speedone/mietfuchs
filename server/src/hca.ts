@@ -18,7 +18,7 @@
 // Skalen und Faktoren nach [M] Haufe HeizKV § 5.3 und Berliner Mieterverein (übernommen);
 // ⟨Norm offen: VDI 2077; DIN EN 834⟩ (Entwurf 15.3). Ob ein Faktor stimmt, prüft Mietfuchs nicht
 // (Entwurf 16). Diese Datei steht in `ENGINE_FILES` des Wächters (law-literals.test.ts).
-import { TODO } from './noticeParts.ts'
+import { FINDING, TODO } from './noticeParts.ts'
 import type { CaptureMethod, HcaDeviceLine, HcaScale, HeatingEstimate, HeatingServiceValue, MeterType } from '../../shared/types.ts'
 import type { Span } from '../../shared/time/span.ts'
 import { germanDate } from '../../shared/law/register.ts'
@@ -302,7 +302,8 @@ export function mixedCaptureText(capture: CaptureMethod, m: MixedCapture, nameOf
   const lasting = (capture === 'hca' ? m.heatMeterUnits : m.hcaUnits).some((u) => !switched.includes(u))
   return `Eingestellt ist die Erfassung mit ${CAPTURE_WORDS[capture]}, an den Wohnungen hängen aber ${andList(parts)}. ${switchedText}` +
     (lasting
-      ? 'Wird der Verbrauch nicht mit gleichen Geräten erfasst, ist nach § 5 Abs. 7 HeizkostenV zuerst der Anteil jeder Gruppe am Gesamtverbrauch vorab zu erfassen (Vorerfassung). Das rechnet Mietfuchs noch nicht. ' +
+      // Nach dem Schritt zum Wechsel beginnt wieder ein Befund (#1014), sonst stünde die Vorerfassung unter „zu tun“.
+      ? `${switchedText === '' ? '' : FINDING}Wird der Verbrauch nicht mit gleichen Geräten erfasst, ist nach § 5 Abs. 7 HeizkostenV zuerst der Anteil jeder Gruppe am Gesamtverbrauch vorab zu erfassen (Vorerfassung). Das rechnet Mietfuchs noch nicht. ` +
         'Dafür braucht es je Gruppe von Wohnungen mit gleichen Geräten einen eigenen Wärmezähler. '
       : '') +
     `${TODO}Lassen Sie diese Heizkosten von einem Messdienst abrechnen und übernehmen Sie dessen Beträge als Einzelbeträge. ` +
