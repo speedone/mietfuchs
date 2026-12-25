@@ -116,7 +116,7 @@ function fullDb(): Db {
     ],
     closedSettlements: [
       {
-        id: 's1', year: 2023, closedAt: '2024-03-01T10:00:00.000Z', sentAt: '2024-03-05T09:00:00.000Z',
+        id: 's1', year: 2023, closedAt: '2024-03-01T10:00:00.000Z', sentAt: '2024-03-05',
         // **Mit Statements, und das ist kein Beiwerk.** Aus dem eingefrorenen Stand liest die
         // Steuerübersicht neben dem Eigenanteil die Vorauszahlungen der zugestellten Abrechnung
         // (#70). Stand hier eine leere Liste, lieferten beide Wege 0, und ein Leser, der immer 0
@@ -220,7 +220,7 @@ test('Rundreise: der eingefrorene Berechnungsstand kommt wortgleich zurück', as
     const stock = await opened.readBack()
     assert.equal(stock.closedSettlements.length, 1)
     assert.deepEqual(stock.closedSettlements[0].settlement, gerade.closedSettlements[0].settlement)
-    assert.equal(stock.closedSettlements[0].sentAt, '2024-03-05T09:00:00.000Z')
+    assert.equal(stock.closedSettlements[0].sentAt, '2024-03-05')
     assert.equal(stock.closedSettlements[0].closedAt, '2024-03-01T10:00:00.000Z')
 
     // **Der Auszug daraus, und zwar an Zahlen, die nicht null sind.** Aus dem Archivstück liest

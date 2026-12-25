@@ -1,6 +1,7 @@
 // Ein erkannter Zählerstand aus der KI-Auswertung (Schuhkarton, #149), wie ihn der Eingang und Kosten zur
 // Prüfung zeigen (#490). Der Vorschlag entsteht aus der Antwort des Modells, dem Aufnahmedatum des Fotos und den
 // Zählern des Objekts; erst eine Eingabe des Nutzers macht daraus einen eigenen Stand am Eintrag der Warteschlange.
+import { isDay } from '../../shared/time/day.ts'
 import type { Meter, MeterReadingExtraction, Reading } from './types'
 import { autoMatchMeter, scoreReading } from './triage'
 import { parseQuantity } from './costForm'
@@ -39,9 +40,7 @@ function imageDay(text: string | null | undefined): string | null {
   const t = (text ?? '').trim()
   const german = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(t)
   const iso = german ? `${german[3]}-${(german[2] ?? '').padStart(2, '0')}-${(german[1] ?? '').padStart(2, '0')}` : t
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null
-  const d = new Date(`${iso}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null
+  return isDay(iso) ? iso : null
 }
 
 export function initialCandidate(r: MeterReadingExtraction, exifDate: string | null, meters: Meter[], readings: Reading[]): ReadingCandidate {

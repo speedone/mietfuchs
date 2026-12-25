@@ -1,6 +1,7 @@
 // Entscheidungslogik des Wohnungs-Formulars: Nutzungsart ↔ Datenmodell. Die beiden
 // Kennzeichen `participates` und `selfUsed` werden immer gemeinsam geschrieben, damit keine
 // widersprüchliche Kombination entstehen kann (siehe UnitUsage in types.ts).
+import { isDay } from '../../shared/time/day.ts'
 import { parseEuro } from './api'
 import { lockKeyRows, lockKeysBody, type LockKeyField, type LockKeyRow } from './lockKeysForm'
 import { monthProblem, parseMonthText } from './monthText'
@@ -107,7 +108,6 @@ export const usageChangeField = (row: number): UsageChangeField => `usageChange.
 export const usesSelf = (form: Pick<UnitForm, 'usage' | 'usageChanges'>): boolean =>
   form.usage === 'eigen' || form.usageChanges.some((c) => c.usage === 'eigen')
 const USAGE_WORDS: Record<UnitUsage, string> = { vermietet: 'vermietet', eigen: 'selbstgenutzt', ausgenommen: 'nicht beteiligt' }
-const isDay = (d: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
 export type UnitBuildResult = { problems: Problem<UnitField>[] } | { body: Record<string, unknown> }
 
 // null statt undefined, damit geleerte Felder über die generische PUT-Route auch

@@ -10,6 +10,7 @@
 // weil dazwischen nichts gerechnet wird außer dem Hochrechnen von Netto-Teilmengen, und das geschieht im
 // Ausgang auf den schon gelesenen Zahlen (Plan PR 20, Abweichung 1). Die beiden Felder, die Mietfuchs selbst
 // setzt (`amountsAdjusted`, `amountsNetUnadjusted`), liest der Ausgang nie aus der Antwort.
+import { isDay } from '../../shared/time/day.ts'
 import type {
   AiSettings, DhwMethod, FuelInvoiceExtraction, FuelInvoicePartExtraction, FuelQuantityUnit, GasBasis,
   ServiceBlock, ServiceCo2Extraction, ServiceStatementExtraction, ServiceUserLine,
@@ -31,10 +32,8 @@ const text = (v: unknown): string | undefined => (typeof v === 'string' ? v.trim
 const textOrEmpty = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '')
 // Ein Datum als JJJJ-MM-TT, das es im Kalender gibt.
 const day = (v: unknown): string | undefined => {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return undefined
-  const d = v.trim()
-  const ms = Date.parse(`${d}T00:00:00Z`)
-  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === d ? d : undefined
+  const d = typeof v === 'string' ? v.trim() : ''
+  return isDay(d) ? d : undefined
 }
 // Eine Zahl, auch als Text in deutscher oder technischer Schreibweise (numberFromModel). Das typografische
 // Minus „−“ (U+2212) liest ein Modell aus gedruckten Abrechnungen mit; es wird zum Bindestrich.

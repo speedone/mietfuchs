@@ -1,5 +1,6 @@
 // Berechnungs-Engine für die Nebenkostenabrechnung.
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
+import { isDay } from '../../shared/time/day.ts'
 import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffReadings } from '../../shared/tariffs.ts'
 import { claimIncome } from '../../shared/claims.ts'
 import { compareName } from '../../shared/compareName.ts'
@@ -313,6 +314,7 @@ const noticeKinds = {
   // #1363: krumm gespeicherter Tag aus altem Bestand, gelesen (Warnung) oder weggelassen (Fehler: die Beträge stimmen dann nicht).
   'stock.day-read': { level: 'warning', title: 'Datum im Bestand prüfen', terms: ['billingPeriod'] },
   'stock.day-dropped': { level: 'error', title: 'Datum im Bestand unlesbar', terms: ['billingPeriod'] },
+  'stock.day-ignored': { level: 'warning', title: 'Angabe ohne lesbares Datum', terms: ['billingPeriod'] },
   'meter.reading-future': { level: 'warning', title: 'Ablesung mit Datum in der Zukunft', terms: ['meterReading'] },
   // #1023: Umstellung auf zwei Tarife im oder nach dem Zeitraum: davor zählt nur HT, ein Mieter zahlt womöglich zu viel.
   'meter.tariffs-mixed': { level: 'warning', title: 'Stand NT erst ab einem späteren Tag', terms: ['twoTariffs', 'consumptionKey'] },
@@ -1400,7 +1402,7 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
     // Nur ein lesbarer Kalendertag (Integrationsdurchsicht): Ein krummer Wert, der im Bestand stehen blieb, gilt wie
     // keiner; `dayAfter` würfe sonst „Invalid time value“, und Cockpit und Zähler-Seite antworteten mit 500.
     const installed = m.installedOn
-    const installedDay = typeof installed === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(installed) && !Number.isNaN(Date.parse(`${installed}T00:00:00Z`)) && new Date(`${installed}T00:00:00Z`).toISOString().slice(0, 10) === installed ? installed : null
+    const installedDay = isDay(installed) ? installed : null
     if (installedDay !== null && compareText(installedDay, from) >= 0) start = dayAfter(installedDay)
     if (first !== null && compareText(first, dayBefore(from)) > 0 && snapshot.meters.some((o) => follows(m, o)) && compareText(dayAfter(first), start) > 0) start = dayAfter(first)
     const occupiedFrom = m.unitId ? firstOccupied(m.unitId) : null
@@ -5649,6 +5651,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const stored = `${n.what}, ${n.field}: Gespeichert ist ${n.stored.trim() === '' ? 'kein Datum' : `„${n.stored}“`}. `
     const todo = `${TODO}Berichtigen Sie das Datum auf der Seite „${n.page}“.`
     if (n.read !== null) warn('stock.day-read', `${stored}Mietfuchs rechnet mit dem ${fmtDay(n.read)}. ${todo}`, n.subject)
+    else if (n.harmless) warn('stock.day-ignored', `${stored}Das lässt sich nicht als Tag lesen. ${n.consequence} ${todo}`, n.subject)
     else warn('stock.day-dropped', `${stored}Das lässt sich nicht als Tag lesen. ${n.consequence} Die Beträge dieser Abrechnung können deshalb falsch sein. ${todo}`, n.subject)
   }
   // Zählerstände, die in den Verbrauchsschlüssel einer Position eingehen (Systemprüfung).

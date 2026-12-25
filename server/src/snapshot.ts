@@ -1479,7 +1479,7 @@ export function snapshotFor(
     : {}
   return {
     ...snapshotOfPeriod(general, period, previousPeriod(objectRules, period)),
-    ...dayNotesOf(notes, narrowed, plants),
+    ...dayNotesOf(notes, propertyId, narrowed, plants),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null, ...(found.combineSameCategory === true ? { combineSameCategory: true } : {}), ...(found.rentElsewhereFrom !== undefined ? { rentElsewhereFrom: found.rentElsewhereFrom } : {}) } : null,
     ...ownershipOf(found),
@@ -1509,9 +1509,10 @@ function equipmentPart(all: readonly (SnapshotEquipment & { propertyId: string }
 }
 
 // Die Hinweise zu krummen Tagen dieses Objekts (#1363); ohne solche fehlt das Feld.
-function dayNotesOf(notes: DayNote[], own: { units: { id: string }[]; tenancies: { id: string }[]; meters: { id: string }[]; costItems: { id: string }[] }, plants: readonly { id: string }[]): { dayNotes?: DayNote[] } {
+function dayNotesOf(notes: DayNote[], propertyId: string, own: { units: { id: string }[]; tenancies: { id: string }[]; meters: { id: string }[]; costItems: { id: string }[] }, plants: readonly { id: string }[]): { dayNotes?: DayNote[] } {
   if (notes.length === 0) return {}
-  const ids = new Set([own.units, own.tenancies, own.meters, own.costItems, plants].flatMap((list) => list.map((e) => e.id)))
+  // Leer: gilt für jede Abrechnung (Status des Vermieters, eigener Rechtswert)
+  const ids = new Set(['', propertyId, ...[own.units, own.tenancies, own.meters, own.costItems, plants].flatMap((list) => list.map((e) => e.id))])
   const mine = notes.filter((n) => ids.has(n.owner))
   return mine.length > 0 ? { dayNotes: mine } : {}
 }
@@ -1551,7 +1552,7 @@ export function heatingSnapshotFor(stored: Parameters<typeof snapshotFor>[0], pr
       ...narrowed, costItems: mine, closedSettlements: [],
       tenancies: withRentTransfer(found, withRentElsewhere(found, withDeferred(source.installmentPlans, withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId)), { source, propertyId })))),
     }, h, previousPeriod(rules, h)),
-    ...dayNotesOf(notes, narrowed, plants),
+    ...dayNotesOf(notes, propertyId, narrowed, plants),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null, ...(found.combineSameCategory === true ? { combineSameCategory: true } : {}), ...(found.rentElsewhereFrom !== undefined ? { rentElsewhereFrom: found.rentElsewhereFrom } : {}) } : null,
     heatingPlants: plants,
