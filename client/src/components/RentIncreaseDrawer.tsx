@@ -499,7 +499,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
             <button type="button" className="btn small secondary field-add" onClick={() => set('features', [...value.features, emptyFeature()])}>+ weiteres Merkmal</button>
           </div>
           {unit && (
-            <RentEquipmentSection propertyId={propertyId} unitId={unit.id} tenancyId={tenancy.id} features={value.features}
+            <RentEquipmentSection propertyId={propertyId} unitId={unit.id} parentUnitId={unit.parentUnitId} tenancyId={tenancy.id} features={value.features}
               day={equipmentDay(value.effectiveFrom, (plan ?? lastPlan)?.effectiveFrom, localToday())}
               chosen={letter.equipmentIds} onChoose={(ids) => setLetter((old) => ({ ...old, equipmentIds: ids }))}
               onAdd={(added) => set('features', [...value.features.filter((f) => f.label.trim() !== '' || f.amount.trim() !== ''), ...added])} />

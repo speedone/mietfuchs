@@ -9,7 +9,7 @@
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { requireUnchanged } from './repository.ts'
-import { equipment, heatingPlants, properties, tenancies, units } from './schema.ts'
+import { equipment, equipmentUnits, heatingPlants, properties, tenancies, units } from './schema.ts'
 import { detachDocuments, followEquipment } from './works.ts'
 import { followEquipmentDamages } from './damages.ts'
 import { followEquipmentReminders } from './customReminders.ts'
@@ -18,7 +18,7 @@ import {
   CONDITION_LABELS, isEquipmentKind, isFullDay, isPartialDate, OWNERSHIP_LABELS, RESPONSIBLE_LABELS,
 } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
-import type { Equipment, EquipmentAnswers, EquipmentCondition, EquipmentKind, EquipmentOwnership, EquipmentResponsible } from '../../../shared/types.ts'
+import type { Equipment, EquipmentAnswers, EquipmentCondition, EquipmentKind, EquipmentOwnership, EquipmentResponsible, UnitCertificate } from '../../../shared/types.ts'
 
 export class EquipmentError extends Error {
   status: 400 | 404 | 409
@@ -45,20 +45,30 @@ function answersFrom(text: string | null): EquipmentAnswers {
 }
 
 // Eine unbekannte Art (Datenbank aus einer späteren Fassung) liest sich als „Sonstiges“ (Entwurf 4.2).
-const toEquipment = (row: Row): Equipment => ({
+// `forUnitIds` steht nur da, wenn der Ausweis auf Wohnungen beschränkt ist (#1074).
+const toEquipment = ({ unitsLimited, ...row }: Row, forUnitIds: readonly string[]): Equipment => ({
   ...row,
   kind: isEquipmentKind(row.kind) ? row.kind : 'other',
   answers: answersFrom(row.answers),
+  ...(unitsLimited ? { forUnitIds: [...forUnitIds] } : {}),
 })
+
+// Mit den Wohnungen, für die sie gelten, in der Reihenfolge der Wohnungen (gleich, in welcher sie gewählt wurden).
+async function withUnits(db: Executor, rows: readonly Row[]): Promise<Equipment[]> {
+  const limited = rows.filter((r) => r.unitsLimited).map((r) => r.id)
+  const links = limited.length === 0 ? [] : await db.select({ equipmentId: equipmentUnits.equipmentId, unitId: equipmentUnits.unitId })
+    .from(equipmentUnits).innerJoin(units, eq(equipmentUnits.unitId, units.id)).where(inArray(equipmentUnits.equipmentId, limited)).orderBy(sql`${units}.rowid`)
+  return rows.map((r) => toEquipment(r, links.filter((l) => l.equipmentId === r.id).map((l) => l.unitId)))
+}
 
 export async function readEquipment(db: Executor, id: string): Promise<Equipment | null> {
   const [row] = await db.select().from(equipment).where(eq(equipment.id, id))
-  return row ? toEquipment(row) : null
+  return row ? (await withUnits(db, [row]))[0] ?? null : null
 }
 
 // Die Ausstattung eines Objekts, in der Reihenfolge des Anlegens.
 export async function listEquipment(db: Executor, propertyId: string): Promise<Equipment[]> {
-  return (await db.select().from(equipment).where(eq(equipment.propertyId, propertyId)).orderBy(sql`rowid`)).map(toEquipment)
+  return withUnits(db, await db.select().from(equipment).where(eq(equipment.propertyId, propertyId)).orderBy(sql`rowid`))
 }
 
 // ---------- Prüfen ----------
@@ -105,6 +115,23 @@ const optionalId = (value: unknown): string | null => (typeof value === 'string'
 const HEATING_KINDS: readonly EquipmentKind[] = ['heating', 'gasHeater', 'heatPump']
 
 type Values = Omit<Equipment, 'id' | 'answers'> & { answers: EquipmentAnswers }
+
+// Für welche Wohnungen ein Energieausweis gilt (#1074): null für das ganze Objekt. Er wird je Gebäude ausgestellt, für
+// Teile eines Gebäudes nur nach § 106 (§ 79 Abs. 2 GModG).
+async function forUnitsOf(db: Executor, body: Body, current: Equipment | null, kind: EquipmentKind, propertyId: string): Promise<string[] | null> {
+  if (kind !== 'energyCertificate') {
+    if (given(body, 'forUnitIds') && body.forUnitIds !== null) throw new EquipmentError(400, '„Nur diese Wohnungen“ gibt es nur beim Energieausweis.')
+    return null
+  }
+  if (!given(body, 'forUnitIds')) return current?.forUnitIds ?? null
+  const raw = body.forUnitIds
+  if (raw === null) return null
+  if (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string')) throw new EquipmentError(400, 'Die Wohnungen des Energieausweises sind unlesbar. Bitte laden Sie die Seite neu.')
+  const own = await db.select({ id: units.id }).from(units).where(eq(units.propertyId, propertyId)).orderBy(sql`rowid`)
+  if (raw.some((id) => !own.some((u) => u.id === id))) throw new EquipmentError(400, 'Eine gewählte Wohnung gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
+  if (raw.length === 0) throw new EquipmentError(400, 'Wählen Sie mindestens eine Wohnung, für die der Energieausweis gilt, oder „Ganzes Objekt“.')
+  return own.filter((u) => raw.includes(u.id)).map((u) => u.id)
+}
 
 // Aus Rumpf und bisherigem Stand die neue Zeile. `PUT` ergänzt nach Anwesenheit des Schlüssels (db/CLAUDE.md).
 async function prepare(db: Executor, wantedProperty: string | null, body: Body, current: Equipment | null): Promise<Values> {
@@ -198,12 +225,14 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
     heatingPlantId,
     answers,
     note: given(body, 'note') ? textOf(body.note, 'Die Notiz', EQUIPMENT_NOTE_MAX) : current?.note ?? null,
+    forUnitIds: await forUnitsOf(db, body, current, kind, propertyId),
   }
 }
 
-const rowOf = (id: string, v: Values): typeof equipment.$inferInsert => ({
+const rowOf = (id: string, { forUnitIds, ...v }: Values): typeof equipment.$inferInsert => ({
   ...v,
   id,
+  unitsLimited: Array.isArray(forUnitIds),
   manufacturer: v.manufacturer ?? null,
   model: v.model ?? null,
   installedOn: v.installedOn ?? null,
@@ -221,9 +250,15 @@ const rowOf = (id: string, v: Values): typeof equipment.$inferInsert => ({
 
 // ---------- Schreiben ----------
 
+async function writeUnits(db: Executor, id: string, forUnitIds: readonly string[] | null | undefined): Promise<void> {
+  await db.delete(equipmentUnits).where(eq(equipmentUnits.equipmentId, id))
+  if (forUnitIds && forUnitIds.length > 0) await db.insert(equipmentUnits).values(forUnitIds.map((unitId) => ({ equipmentId: id, unitId })))
+}
+
 export async function insertEquipment(db: Executor, id: string, wantedProperty: string | null, body: Body): Promise<Equipment> {
   const values = await prepare(db, wantedProperty, body, null)
   await db.insert(equipment).values(rowOf(id, values))
+  await writeUnits(db, id, values.forUnitIds)
   return readEquipment(db, id) as Promise<Equipment>
 }
 
@@ -232,11 +267,12 @@ export async function updateEquipment(db: Executor, id: string, body: Body): Pro
   const current = await readEquipment(db, id)
   if (!current) return null
   const values = await prepare(db, null, body, current)
-  const next = toEquipment(rowOf(id, values) as Row)
+  const next = toEquipment(rowOf(id, values) as Row, values.forUnitIds ?? [])
   requireUnchanged('Die Ausstattung', current, next, body)
   await requireNoOverlap(db, id, values)
   const { id: _id, ...row } = rowOf(id, values)
   await db.update(equipment).set(row).where(eq(equipment.id, id))
+  if (JSON.stringify(values.forUnitIds ?? null) !== JSON.stringify(current.forUnitIds ?? null)) await writeUnits(db, id, values.forUnitIds)
   if (row.unitId !== current.unitId) {
     await followEquipment(db, id, row.unitId ?? null)
     await followEquipmentDamages(db, id, row.unitId ?? null)
@@ -271,7 +307,8 @@ export async function removeEquipment(db: Executor, id: string): Promise<boolean
 }
 
 // Erneuern (Entwurf 10.2): Tag des Einbaus (ganzer Tag, denn die alte Zeile endet am Vortag), neue Anzahl, neuer
-// Hersteller und Modell. Zuständigkeit, Heizanlage und Antworten gehen mit (beim Energieausweis nicht, #1052); Zustand
+// Hersteller und Modell. Zuständigkeit, Heizanlage und Antworten gehen mit (beim Energieausweis nicht, #1052; er
+// behält seine Wohnungen und ersetzt nur seinen Vorgänger, nie den Ausweis eines anderen Gebäudes, #1074); Zustand
 // und Notiz nicht. Das Eigentum geht mit,
 // außer der Rumpf nennt es (das Fenster belegt „gekauft“ vor, Durchsicht K7); ohne `tenant` fallen die Angaben zum Mieter weg.
 export async function renewEquipment(db: Executor, id: string, newId: string, body: Body): Promise<{ old: Equipment, renewed: Equipment } | null> {
@@ -297,6 +334,7 @@ export async function renewEquipment(db: Executor, id: string, newId: string, bo
   }, { ...current, removedOn: null, condition: null, note: null })
   await db.update(equipment).set({ removedOn: dayBefore(day) }).where(eq(equipment.id, id))
   await db.insert(equipment).values({ ...rowOf(newId, renewedValues), replacesId: id })
+  await writeUnits(db, newId, renewedValues.forUnitIds)
   return { old: await readEquipment(db, id) as Equipment, renewed: await readEquipment(db, newId) as Equipment }
 }
 
@@ -333,6 +371,18 @@ export async function countEquipmentOfUnit(db: Executor, unitId: string): Promis
   return (await db.select({ id: equipment.id }).from(equipment).where(eq(equipment.unitId, unitId))).length
 }
 
+// Energieausweise, die diese Wohnung unter „Gilt für“ nennen (#1074), auch ersetzte. Zwei heißen oft gleich („Energieausweis“),
+// deshalb gehört das Ausstellungsdatum zum Namen. `sole`: Der Ausweis nennt nur diese Wohnung.
+export async function certificatesOfUnit(db: Executor, unitId: string): Promise<(UnitCertificate & { replaced: boolean })[]> {
+  const rows = await db.select({ id: equipment.id, label: equipment.label, installedOn: equipment.installedOn, removedOn: equipment.removedOn })
+    .from(equipmentUnits).innerJoin(equipment, eq(equipmentUnits.equipmentId, equipment.id)).where(eq(equipmentUnits.unitId, unitId)).orderBy(sql`${equipment}.rowid`)
+  const all = rows.length === 0 ? [] : await db.select({ id: equipmentUnits.equipmentId }).from(equipmentUnits).where(inArray(equipmentUnits.equipmentId, rows.map((r) => r.id)))
+  return rows.map((r) => {
+    const facts = [...(r.installedOn ? [`ausgestellt ${r.installedOn.split('-').reverse().join('.')}`] : []), ...(r.removedOn ? ['ersetzt'] : [])]
+    return { name: `„${r.label}“${facts.length > 0 ? ` (${facts.join(', ')})` : ''}`, sole: all.filter((x) => x.id === r.id).length === 1, replaced: r.removedOn !== null }
+  })
+}
+
 // Ausstattung am Haus (ohne Wohnung), die ein Mieter dieser Mietverhältnisse eingebaut hat (Durchsicht K2): Sie bleibt
 // beim Verschieben der Wohnung im bisherigen Objekt, ihr Mietverhältnis ginge mit.
 export async function countHouseEquipmentOfTenancies(db: Executor, tenancyIds: readonly string[]): Promise<number> {
@@ -349,6 +399,9 @@ export async function equipmentViolations(db: Executor): Promise<string[]> {
     .where(ne(equipment.propertyId, units.propertyId))
   const viaPlant = await db.select({ label: equipment.label }).from(equipment).innerJoin(heatingPlants, eq(equipment.heatingPlantId, heatingPlants.id))
     .where(ne(equipment.propertyId, heatingPlants.propertyId))
+  const viaCertificate = await db.select({ label: equipment.label }).from(equipmentUnits)
+    .innerJoin(equipment, eq(equipmentUnits.equipmentId, equipment.id)).innerJoin(units, eq(equipmentUnits.unitId, units.id))
+    .where(ne(equipment.propertyId, units.propertyId))
   const withPredecessor = await db.select({ label: equipment.label, propertyId: equipment.propertyId, unitId: equipment.unitId, replacesId: equipment.replacesId })
     .from(equipment).where(isNotNull(equipment.replacesId))
   const predecessors = withPredecessor.length === 0 ? [] : await db.select({ id: equipment.id, propertyId: equipment.propertyId, unitId: equipment.unitId })
@@ -361,6 +414,7 @@ export async function equipmentViolations(db: Executor): Promise<string[]> {
     ...viaUnit.map((e) => `Die Ausstattung „${e.label}“ hängt an einer Wohnung eines anderen Objekts.`),
     ...viaTenancy.map((e) => `Die Ausstattung „${e.label}“ nennt ein Mietverhältnis eines anderen Objekts.`),
     ...viaPlant.map((e) => `Die Ausstattung „${e.label}“ nennt eine Heizanlage eines anderen Objekts.`),
+    ...viaCertificate.map((e) => `Der Energieausweis „${e.label}“ gilt für eine Wohnung eines anderen Objekts.`),
     ...viaPredecessor.map((e) => `Die Ausstattung „${e.label}“ ersetzt eine Ausstattung an einem anderen Ort.`),
   ]
 }

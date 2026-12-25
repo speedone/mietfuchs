@@ -4739,7 +4739,7 @@ async function rentIncreaseDraftOf(db: Executor, src: RentDraftSources, ctx: Non
   let equipment: RentLetterEquipment[] = []
   if (plan.kind === 'comparison') {
     const all = await listEquipment(db, ctx.unit.propertyId)
-    const place = { propertyId: ctx.unit.propertyId, unitId: ctx.unit.id, tenancyId: ctx.tenancy.id, day: `${plan.effectiveFrom ?? day.slice(0, 7)}-01` }
+    const place = { propertyId: ctx.unit.propertyId, unitId: ctx.unit.id, parentUnitId: ctx.unit.parentUnitId, tenancyId: ctx.tenancy.id, day: `${plan.effectiveFrom ?? day.slice(0, 7)}-01` }
     const chosen = rentLetterEquipmentOf(equipmentIds, all, place)
     if ('problem' in chosen) throw new RentIncreaseError(400, chosen.problem)
     const featureProblem = rentEquipmentFeatureProblem(request.features ?? [], all, place, equipmentIds)

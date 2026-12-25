@@ -29,7 +29,7 @@ import RenewEquipmentDrawer from '../components/RenewEquipmentDrawer'
 import SmokeAlarmsDrawer from '../components/SmokeAlarmsDrawer'
 import Table from '../components/Table'
 import {
-  conditionLabel, equipmentAreas, equipmentDeleteQuestion, ownershipLabel, partialDateLabel, removedCount, smokeAlarmUnits,
+  conditionLabel, equipmentAreas, equipmentDeleteQuestion, ownershipLabel, partialDateLabel, removedCount, smokeAlarmUnits, unitsWithoutCertificate,
 } from '../equipmentForm'
 import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
@@ -191,11 +191,12 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
   const propertyKind = property?.kind
   const areas = useMemo(() => equipmentAreas(all, ownUnits, today, withRemoved, propertyKind), [all, ownUnits, today, withRemoved, propertyKind])
   // Eine Werkzeugzeile über allen Karten (#1139); „Gruppieren nach“ legt sie zu einer Liste über alle Wohnungen zusammen.
-  const deviceRows = useMemo(() => equipmentTableRows(areas), [areas])
+  const deviceRows = useMemo(() => equipmentTableRows(areas, ownUnits), [areas, ownUnits])
   const devices = useTableView({ id: 'geraete', rows: deviceRows, spec: equipmentTableSpec })
   const { pin: pinDevice, show: showDevice } = devices
   usePinned(devices, saved)
   const devicesGrouped = devices.groups() !== null
+  const withoutCertificate = unitsWithoutCertificate(all, dwellings, today)
   const hidden = removedCount(all, today)
   const keep = (...ids: (string | undefined)[]) => setSaved(ids.flatMap((id) => (id === undefined ? [] : [id, historyKeyOf('work', id), historyKeyOf('damage', id)])))
   const done = (...ids: (string | undefined)[]) => { setEditing(null); setStamp((n) => n + 1); keep(...ids); void reload() }
@@ -270,13 +271,14 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
     ]
   }
 
-  const renderDevice = ({ eq, history, area }: EquipmentTableRow) => (
+  const renderDevice = ({ eq, history, area, only }: EquipmentTableRow) => (
     <tr key={eq.id} {...devices.rowProps(eq.id)}>
       {devicesGrouped && <td data-label="Wo"><PlaceName unitId={eq.unitId} propertyId={eq.propertyId} text={area.title} /></td>}
       <td data-label="Art">{kindSpec(eq.kind).label}</td>
       <td data-label="Bezeichnung">
         {eq.label}
         {(eq.manufacturer || eq.model) && <span className="muted">{` · ${[eq.manufacturer, eq.model].filter(Boolean).join(' ')}`}</span>}
+        {only && <p className="muted m-0">{only}</p>}
         {history && <p className="muted m-0">{history}</p>}
         {eq.removedOn && <p className="muted m-0">{`ausgebaut ${partialDateLabel(eq.removedOn)}`}</p>}
       </td>
@@ -470,6 +472,9 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
                     {area.rows.length === 0
                       ? <p className="muted m-0">Noch nichts eingetragen; oben rechts mit „+ Gerät anlegen“.</p>
                       : deviceTable(`Ausstattung: ${area.title}`, rows)}
+                    {area.unitId === null && withoutCertificate.length > 0 && (
+                      <p className="muted m-0">{`Ohne Energieausweis: ${withoutCertificate.map((u) => u.name).join(', ')}. Die Ausweise dieses Objekts gelten nur für andere Wohnungen.`}</p>
+                    )}
                     {area.unitId !== null && property && (() => {
                       const unitId = area.unitId
                       const unit = ownUnits.find((u) => u.id === unitId)
@@ -517,7 +522,7 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
           onDelete={() => remove(editing.eq)} />
       )}
       {editing?.kind === 'renew' && (
-        <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
+        <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} units={ownUnits} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
       )}
       {editing?.kind === 'letter' && settings && (
         <ContractorLetterDrawer name={editing.name} work={editing.work} units={ownUnits} property={property} settings={settings}

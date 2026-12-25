@@ -107,7 +107,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    nach Ausstattung und Geräten und Anlagen; ohne Betrag als Aufzählung, mit „Zu- oder Abschlag“ als Merkmal. Was der
    Mieter selbst eingebaut hat, nennt es als außer Betracht. Den Energieausweis legst du am Haus als Art
    „Energieausweis“ an (Art des Ausweises, Endenergie, Effizienzklasse, Energieträger); der Vorschlag für
-   Vergleichswohnungen aus deinem Bestand nennt den Ausweis ihres Hauses
+   Vergleichswohnungen aus deinem Bestand nennt den Ausweis ihres Hauses. Stehen in einem Objekt mehrere Gebäude, legst du
+   je Gebäude einen Ausweis an und wählst bei „Gilt für“ seine Wohnungen; „Erneuern“ ersetzt dann nur diesen einen
    ([#1052](https://github.com/speedone/mietfuchs/issues/1052)).
    **„Mieterhöhungen im Überblick“** (oben rechts im Reiter „Mietverhältnisse“) zeigt je laufendem Mietverhältnis über
    Wohnraum Kaltmiete und je m², seit wann die Fristen laufen, den frühesten Zugang und das Wirksamwerden, die

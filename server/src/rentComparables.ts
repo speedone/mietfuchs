@@ -19,7 +19,7 @@
 import type { Equipment, EquipmentKind, Property, RentComparableCandidate, RentComparableOffer, RentComparableSkipped, RentComparableUse, RentIncrease, Tenancy, Unit } from '../../shared/types.ts'
 import { LETTER_TEXT_MAX } from '../../shared/rentIncreaseLetter.ts'
 import { isRemoved, startOf } from '../../shared/equipment.ts'
-import { rentEquipmentText } from '../../shared/rentEquipment.ts'
+import { certificatesFor, rentEquipmentText } from '../../shared/rentEquipment.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { compareText } from './apportion.ts'
 import { entranceOf, unitAddress } from '../../shared/landlord.ts'
@@ -32,7 +32,7 @@ export type RentComparablesInput = {
   units: readonly Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'floor' | 'parentUnitId' | 'address'>[]
   tenancies: readonly (Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'persons' | 'baseRents' | 'costModel' | 'heatingModel' | 'parking'> & Partial<Pick<Tenancy, 'personHistory'>>)[]
   // #1041: die Ausstattung aller Objekte (Vorschlag für das freie Feld) und die Mietverhältnisse mit offenem Verlangen
-  equipment?: readonly (Pick<Equipment, 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'tenantReimbursed'> & Partial<Pick<Equipment, 'propertyId' | 'answers'>>)[]
+  equipment?: readonly (Pick<Equipment, 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'tenantReimbursed'> & Partial<Pick<Equipment, 'propertyId' | 'answers' | 'forUnitIds'>>)[]
   openIncreaseTenancyIds?: ReadonlySet<string>
   // #1044: die Wohnungen der Mitglieder einer Gruppe. Sie sind angeboten (einem anderen Mitglied dienen sie als
   // Vergleich, Nachtrag nach der Rückmeldung zu #1041) und tragen `groupMember`. Fehlt außerhalb einer Gruppe.
@@ -51,12 +51,13 @@ export const COMPARABLE_EQUIPMENT_KINDS: ReadonlySet<EquipmentKind> = new Set<Eq
 
 // #1052: am Ende der heute vorhandene Energieausweis des Hauses (`propertyId`), mit Art, Kennwert und Klasse; Häuser
 // lassen sich so nach der energetischen Beschaffenheit vergleichen (§ 558 Abs. 2 Satz 1 BGB).
-export function comparableEquipmentText(equipment: NonNullable<RentComparablesInput['equipment']>, unitId: string, today: string, propertyId?: string): string {
+export function comparableEquipmentText(equipment: NonNullable<RentComparablesInput['equipment']>, unitId: string, today: string, propertyId?: string, parentUnitId?: string | null): string {
   const parts: string[] = []
   let length = 0
   // Durchsicht S9: Der Text des Ausweises trägt Kommas; mit ihm trennt „; “ (gleich lang wie „, “).
   let certificate = false
-  const house = propertyId === undefined ? [] : equipment.filter((e) => e.kind === 'energyCertificate' && e.unitId === null && e.propertyId === propertyId && !isRemoved(e, today) && !(e.installedOn && startOf(e.installedOn) > today))
+  // #1074: der Ausweis des Gebäudes, zu dem die Wohnung gehört
+  const house = propertyId === undefined ? [] : certificatesFor(equipment.filter((e) => e.kind === 'energyCertificate' && e.unitId === null && e.propertyId === propertyId && !isRemoved(e, today) && !(e.installedOn && startOf(e.installedOn) > today)), unitId, parentUnitId)
   for (const e of [...equipment.filter((x) => x.kind !== 'energyCertificate'), ...house]) {
     if (e.kind === 'energyCertificate') {
       const part = rentEquipmentText({ kind: e.kind, label: e.label, quantity: e.quantity, answers: e.answers ?? {} })
@@ -136,7 +137,7 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
       areaM2: u.areaM2,
       centsPerM2: Math.floor((step.monthlyCents * 100) / hundredths(u.areaM2)),
       rentSince: step.from,
-      equipment: comparableEquipmentText(input.equipment ?? [], u.id, input.today, u.propertyId),
+      equipment: comparableEquipmentText(input.equipment ?? [], u.id, input.today, u.propertyId, u.parentUnitId),
       increaseOpen: input.openIncreaseTenancyIds?.has(t.id) === true,
       // Genannt wird die Miete des laufenden Monats (`step`), auch wenn die Wohnung in derselben Runde steigt
       ...(input.groupUnitIds?.has(u.id) ? { groupMember: true } : {}),

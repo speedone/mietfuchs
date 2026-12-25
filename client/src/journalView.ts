@@ -162,6 +162,7 @@ const TABLE_LABELS: Record<string, string> = {
   period_changes: 'Wechsel des Abrechnungszeitraums',
   degree_day_values: 'Gradtagzahl',
   equipment: 'Gerät',
+  equipment_units: 'Wohnung eines Energieausweises',
   equipment_duty_settings: 'Einstellung einer Prüfung',
   custom_reminders: 'Eigener Termin',
   report_views: 'Gespeicherte Ansicht',

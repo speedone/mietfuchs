@@ -55,7 +55,16 @@ export function rentEquipmentText(e: Pick<Equipment, 'kind' | 'label' | 'quantit
   return `${label}${basis ? ` (${basis})` : ''}${values.length > 0 ? `: ${values.join(', ')}` : ''}`
 }
 
-export type RentEquipmentPlace = { propertyId: string; unitId: string; tenancyId: string; day: string }
+// Welche Energieausweise für eine Wohnung gelten (#1074): die, die sie nennen, sonst die für das ganze Objekt. Ein Ausweis
+// gilt für ein Gebäude (§ 79 Abs. 2 GModG). Ein Zimmer hat den seiner Wohnung. Vorher wählt der Aufrufer, was am Tag vorliegt;
+// sonst verdrängte ein ersetzter den gültigen.
+export function certificatesFor<T extends Partial<Pick<Equipment, 'forUnitIds'>>>(certificates: readonly T[], unitId: string, parentUnitId?: string | null): T[] {
+  const named = certificates.filter((c) => c.forUnitIds?.some((id) => id === unitId || id === parentUnitId))
+  return named.length > 0 ? named : certificates.filter((c) => !c.forUnitIds)
+}
+
+// `parentUnitId`: bei einem Zimmer seine Wohnung
+export type RentEquipmentPlace = { propertyId: string; unitId: string; parentUnitId?: string | null; tenancyId: string; day: string }
 // `expired`: ein Energieausweis, ausgestellt mehr als zehn Jahre vor dem Tag (§ 79 Abs. 3 Satz 1 GModG: zehn Jahre
 // gültig); er steht mit Vermerk zur Wahl, denn ob er noch die Beschaffenheit trifft, entscheidet der Vermieter.
 export type RentEquipmentChoice = { id: string; kind: EquipmentKind; group: RentEquipmentGroup; label: string; text: string; byTenant: boolean; atHouse: boolean; expired: boolean }
@@ -70,7 +79,9 @@ const expiredOn = (e: Pick<Equipment, 'kind' | 'installedOn'>, day: string): boo
 // Was zur Wahl steht: erst die Ausstattung, dann die Geräte, je in der Reihenfolge von „Ausstattung & Wartung“, die
 // Wohnung vor dem Haus.
 export function rentEquipmentChoices(all: readonly Equipment[], at: RentEquipmentPlace): RentEquipmentChoice[] {
-  const own = all.filter((e) => e.propertyId === at.propertyId && (e.unitId === at.unitId || e.unitId === null) && presentOn(e, at.day))
+  const present = all.filter((e) => e.propertyId === at.propertyId && (e.unitId === at.unitId || e.unitId === null) && presentOn(e, at.day))
+  const certificates = new Set(certificatesFor(present.filter((e) => e.kind === 'energyCertificate'), at.unitId, at.parentUnitId))
+  const own = present.filter((e) => e.kind !== 'energyCertificate' || certificates.has(e))
   const ordered = [...own.filter((e) => e.unitId !== null), ...own.filter((e) => e.unitId === null)]
   const choices = ordered.map((e): RentEquipmentChoice => ({
     id: e.id, kind: e.kind, group: rentEquipmentGroup(e.kind), label: e.label.trim(), text: rentEquipmentText(e), byTenant: isTenantFixture(e, at.tenancyId), atHouse: e.unitId === null, expired: expiredOn(e, at.day),

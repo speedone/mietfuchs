@@ -6,16 +6,18 @@ import { useState } from 'react'
 import { ApiError, api, errorText } from '../api'
 import { OWNERSHIP_OPTIONS, RENEW_OWNERSHIP_NOTE, renewNoteOf, renewBody, renewFormOf, type RenewField } from '../equipmentForm'
 import { withProperty } from '../property'
-import type { Equipment } from '../../../shared/types.ts'
+import type { Equipment, Unit } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
 import Field from './Field'
 
-export default function RenewEquipmentDrawer({ propertyId, eq, today, onSaved, onClose, onStale }: {
+export default function RenewEquipmentDrawer({ propertyId, eq, units = [], today, onSaved, onClose, onStale }: {
   propertyId: string | null
   eq: Equipment
+  // Für den Energieausweis nur einzelner Wohnungen: ihre Namen
+  units?: readonly Unit[]
   today: string
   // Mit der Kennung des neuen Geräts
   onSaved: (id?: string) => void
@@ -48,7 +50,7 @@ export default function RenewEquipmentDrawer({ propertyId, eq, today, onSaved, o
       value={form} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>Speichern</button>}>
       <div className="field-group">
-        <p className="m-0">{renewNoteOf(eq)}</p>
+        <p className="m-0">{renewNoteOf(eq, units)}</p>
         <Field label={eq.kind === 'energyCertificate' ? 'Ausgestellt am' : 'Eingebaut am'} required {...errors.field('installedOn')}>
           <input type="date" value={form.installedOn} onChange={(e) => setForm({ ...form, installedOn: e.target.value })} />
         </Field>

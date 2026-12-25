@@ -130,3 +130,33 @@ test('#1052 Ein Energieausweis, der am Tag nicht vorliegt: Satz ohne „eingebau
   assert.ok('problem' in out)
   assert.match(out.problem, /„Energieausweis“ .*liegt am 01\.02\.2027 nicht vor/)
 })
+
+// ---------- Ausweis für einzelne Wohnungen (#1074) ----------
+
+const CERTIFICATES: Equipment[] = [
+  eq('vorn', 'energyCertificate', 'Ausweis Vorderhaus', { unitId: null, installedOn: '2021', forUnitIds: ['u1', 'u2'] }),
+  eq('hinten', 'energyCertificate', 'Ausweis Hinterhaus', { unitId: null, installedOn: '2020', forUnitIds: ['u3'] }),
+]
+const certificateIds = (all: Equipment[], unitId: string, parentUnitId: string | null = null, day = DAY) =>
+  rentEquipmentChoices(all, { propertyId: 'p', unitId, parentUnitId, tenancyId: 't1', day }).map((c) => c.id)
+
+test('#1074: die Wohnung nimmt den Ausweis ihres Gebäudes, das Zimmer den seiner Wohnung', () => {
+  assert.deepEqual(certificateIds(CERTIFICATES, 'u1'), ['vorn'])
+  assert.deepEqual(certificateIds(CERTIFICATES, 'u3'), ['hinten'])
+  assert.deepEqual(certificateIds(CERTIFICATES, 'zimmer', 'u3'), ['hinten'])
+  assert.deepEqual(certificateIds(CERTIFICATES, 'u9'), [], 'in keinem Ausweis')
+})
+
+test('#1074: ein Ausweis ohne Einschränkung gilt für alle, außer einer nennt die Wohnung', () => {
+  const all = [...CERTIFICATES, eq('alle', 'energyCertificate', 'Ausweis', { unitId: null })]
+  assert.deepEqual(certificateIds(all, 'u1'), ['vorn'])
+  assert.deepEqual(certificateIds(all, 'u9'), ['alle'])
+  assert.deepEqual(certificateIds([eq('leer', 'energyCertificate', 'Ausweis', { unitId: null, forUnitIds: [] })], 'u1'), [], 'Liste ohne Wohnung gilt für keine')
+  const replaced = [eq('alt', 'energyCertificate', 'Alt', { unitId: null, removedOn: '2026-12-31', forUnitIds: ['u1'] }), eq('alle', 'energyCertificate', 'Ausweis', { unitId: null })]
+  assert.deepEqual(certificateIds(replaced, 'u1'), ['alle'], 'ein ersetzter verdrängt keinen gültigen')
+})
+
+test('#1074: der Ausweis des Nachbarhauses lässt sich nicht in das Schreiben nehmen', () => {
+  const out = rentLetterEquipmentOf(['hinten'], CERTIFICATES, { propertyId: 'p', unitId: 'u1', tenancyId: 't1', day: DAY })
+  assert.match('problem' in out ? out.problem : '', /„Ausweis Hinterhaus“ gehört nicht zum Haus der Wohnung/)
+})
