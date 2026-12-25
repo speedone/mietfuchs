@@ -3,7 +3,8 @@ import { expect, test } from 'vitest'
 import { calendarContext, calendarPeriod } from '../../shared/period.ts'
 import { aiRowPreselected, categoryDeviationPct, scorePosition, type PositionCtx } from '../../shared/assessment.ts'
 import { sameCostCandidates } from '../../shared/duplicates.ts'
-import type { CostItem } from './types'
+import { scoreReading } from './triage'
+import type { CostItem, Reading } from './types'
 
 const ctx = (patch: Partial<PositionCtx>): PositionCtx => ({
   category: 'Sach- und Haftpflichtversicherung', amountCents: 10000, labor35aCents: 0, matchedByDesc: false,
@@ -74,4 +75,22 @@ test('Gutschrift neben einer Rechnung derselben Kostenart: nicht „schon erfass
   const gutschrift: CostItem = { ...schaetzung, id: 'g', amountCents: -5745 }
   const t = scorePosition(ctx({ category: 'Grundsteuer', description: 'Erstattung', vendor: 'Stadt', amountCents: -5745, detectedYear: 2026, targetYear: 2026, existingItems: [schaetzung, gutschrift] }))
   expect(t.reasons.some((r) => /schon erfasst/.test(r) && /dieselbe Gutschrift/.test(r))).toBe(true)
+})
+
+// ---------- Zählerstand: Vergleich mit der Vorperiode ----------
+const readingHints = (value: number, ...list: [date: string, value: number, oldEndValue?: number][]): string[] => scoreReading({
+  meterNumber: '1', value, hasDate: true, matchedMeterId: 'm',
+  readings: list.map(([date, v, end], i): Reading => ({ id: `r${i}`, meterId: 'm', date, value: v, ...(end === undefined ? {} : { replacement: true, oldEndValue: end }) })),
+}).reasons
+
+test('Zählerstand: ein Verbrauch weit über oder unter der Vorperiode wird gelb', () => {
+  expect(readingHints(300, ['2024-12-31', 0], ['2025-12-31', 40])).toEqual(['Verbrauch deutlich höher als in der Vorperiode'])
+  expect(readingHints(45, ['2024-12-31', 0], ['2025-12-31', 40])).toEqual(['Verbrauch deutlich niedriger als in der Vorperiode'])
+})
+
+test('Zählerstand: nach einem Zählerwechsel kein Vergleich mit der Vorperiode', () => {
+  // Das neue Gerät beginnt bei 900: Der Sprung von 100 auf 900 ist kein Verbrauch
+  expect(readingHints(920, ['2025-12-31', 100], ['2026-07-02', 900, 120])).toEqual([])
+  // Der Wechsel kurz vor der letzten Ablesung: 2 m³ sind kein Maßstab für ein Jahr
+  expect(readingHints(42, ['2025-12-10', 0, 100], ['2025-12-31', 2])).toEqual([])
 })

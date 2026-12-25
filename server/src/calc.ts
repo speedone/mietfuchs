@@ -95,7 +95,7 @@ import { coversDate, createLawLog, dayAfter, dayBefore, germanDate, law, LAW_AS_
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths } from '../../shared/law/bgb-betrkv.ts'
 import { switchFindings, switchText } from './heatDelivery.ts'
 import { cheapRentOf, type LastOwned } from './cheapRent.ts'
-import { isEmptyWindow, ownedShares, ownedWindow, tenancyFactor } from './ownedWindow.ts'
+import { costDays, isEmptyWindow, ownedShares, ownedWindow, tenancyFactor, usageRanges, vacantRanges, type KeyUsage, type UsedBy } from './ownedWindow.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvInfoDistrict, hkvMonthlyInfo, hkvHeatPumpCapture, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, type DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { plantDevices, remoteReadingVerdict, servedUnitIds } from './remoteReading.ts'
 import { monthlyInfoMonths, openMonths } from './monthlyInfo.ts'
@@ -108,7 +108,7 @@ import { planMeterRest, selfRestShare } from './meterRest.ts'
 import { standardMisplaced, standardOnlyText } from '../../shared/meterRest.ts'
 import { isInvoicePart, partShare } from '../../shared/splitPart.ts'
 import { HEATING_CATEGORY, heatingByConsumption, heatingFindings, mayAgreeOtherwise, PART_OF_POT, POT_OF_PART } from '../../shared/heating.ts'
-import { dwellingsOf } from '../../shared/rooms.ts'
+import { dwellingsOf, roomShares } from '../../shared/rooms.ts'
 import { andList, meterTypeLabel, plural } from '../../shared/wording.ts'
 import { allocationModel, getsSettlement, hasHeatingCost, mayGetSettlementIn, settlesHeating, WATER_CATEGORY } from '../../shared/heatingModel.ts'
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
@@ -1012,6 +1012,153 @@ export function consumptionInPeriod(readings: SnapshotReading[], from: string, t
     sum += s.delta * (overlap / MS_DAY / s.days)
   }
   return sum
+}
+
+// Wasser (Entwurf 5.3, G-B8): Beim Kaltwasser zählen die Warmwasserzähler der Wohnungen mit, denn
+// die Wasserkosten des Warmwassers gehören dazu, soweit sie nicht gesondert abgerechnet werden
+// (§ 8 Abs. 2 HeizkostenV), und der Hauptzähler misst beides. Ob eine Wohnung einen Zähler hat
+// (#116), sagt aber nur ein Kaltwasserzähler: Mit nur einem Warmwasserzähler fehlt ihr Kaltwasser,
+// und es kommt über den Hauptzähler.
+const measuresType = (type: string, m: SnapshotMeter): boolean => m.type === type || (type === 'kaltwasser' && m.type === 'warmwasser')
+const isHouseMeter = (m: SnapshotMeter): boolean => !m.unitId && !m.heatingPlantId && m.scope !== 'common'
+// Die gemeinsame Einheit eines Verbrauchsschlüssels; gefragt werden nur Zähler mit Verbrauch im Zeitraum.
+const keyScale = (meters: readonly SnapshotMeter[], readingsOf: (meterId: string) => SnapshotReading[], from: string, to: string): UnitScale =>
+  unitScale(meters.filter((m) => coveredDays(readingsOf(m.id), from, to) > 0), 'relative')
+
+// Die Menge, nach der eine Position verteilt ist, für beliebige Tage des Jahres: für die Besitzzeit bei Kauf oder Verkauf
+// (ownedWindow.ts). Dieselben Zähler, Einheiten, Personen, Geräte und Gradtage wie in der Verteilung (`consumptionFor`, `keyRaws`,
+// `deviceRaws`, `splitFlat`); **ändert sich dort, wonach geteilt wird, gehört es auch hierher** (Invariante „jeder Tag“ in
+// invariant-besitzzeit.test.ts). Näherung nach Fläche und Tagen bleiben die eigene Heizkostenabrechnung, ein anders verteilter Rest
+// des Hauptzählers (`meterRest`) und der Vorwegabzug für Gewerbe.
+function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange): KeyUsage {
+  const roomsOf = snapshot.rooms?.roomsOf ?? new Map<string, SnapshotUnit[]>()
+  const flatOf = new Map([...roomsOf].flatMap(([flatId, rooms]) => rooms.map((r): [string, string] => [r.id, flatId])))
+  const roomWeight = new Map([...roomsOf.values()].flatMap((rooms) => [...roomShares(rooms.map((r) => ({ id: r.id, areaM2: snapshot.rooms?.rawArea.get(r.id) ?? 0 })))]))
+  const unitById = new Map(snapshot.units.map((u) => [u.id, u]))
+  const only = item.participantUnitIds ? new Set(item.participantUnitIds) : null
+  const members = snapshot.units.filter((u) => !roomsOf.has(u.id) && (only === null || only.has(u.id)))
+  const daysOf = (r: DayRange): number => (isEmptyWindow(r) ? 0 : rangeOverlapDays(r.from, r.to, r.from, r.to))
+  const clip = (r: DayRange, x: DayRange): DayRange => ({ from: r.from > x.from ? r.from : x.from, to: r.to < x.to ? r.to : x.to })
+  const sumOf = (ranges: readonly DayRange[], f: (r: DayRange) => number): number => ranges.reduce((a, r) => a + (isEmptyWindow(r) ? 0 : f(r)), 0)
+  const isTenancy = (by: UsedBy): by is SnapshotTenancy => typeof by === 'object'
+
+  // Gradtage bei „nur Heizung“ mit freiem Schlüssel, wie `dayShare` in der Verteilung
+  const plant = item.category === HEATING_CATEGORY && item.heatingTarget === 'heating' ? (snapshot.heatingPlants ?? []).find((p) => p.id === item.heatingPlantId && p.method === 'manual') : undefined
+  const table = plant && (plant.changeSplit ?? 'degreeDays') === 'degreeDays' && ['area', 'units', 'custom', 'direct'].includes(item.key)
+    ? law(hkvDegreeDays, { period: year }, createLawLog()) : null
+  const measure = (r: DayRange): number => (table ? degreeDayPermille([r], table) : daysOf(r))
+
+  // Personentage: Mieter mit ihrer Staffel, Eigennutzung mit den eigenen Personen, eine leere Wohnung mit einer Person (#177)
+  const selfPersons = (u: SnapshotUnit): number => Math.max(0, Number(u.selfPersons) || 0)
+  const dwelling = new Set(snapshot.units.filter((u) => u.areaM2 > 0 || (usageRanges(u, 'eigen', year).length > 0 && selfPersons(u) > 0)
+    || snapshot.tenancies.some((t) => t.unitId === u.id && personDaysInPeriod(t, year.from, year.to) > 0)).map((u) => u.id))
+  const personAmount = (u: SnapshotUnit, ranges: readonly DayRange[], by: UsedBy): number => sumOf(ranges, (r) => (isTenancy(by) ? personDaysInPeriod(by, r.from, r.to)
+    : daysOf(r) * (by === 'self' ? selfPersons(u) : dwelling.has(u.id) ? 1 : 0)))
+
+  // Geräte an einer Wohnung, an der Wohnung mit Zimmern nach deren Anteil
+  const devices = item.key === 'devices' ? (snapshot.equipment ?? []).filter((e) => e.kind === item.deviceKind && countsForDeviceKey(e)).map((e) => ({ e, ...deviceSpan(e) })) : []
+  const deviceAmount = (unitId: string, ranges: readonly DayRange[]): number => devices.reduce((a, d) => (d.e.unitId === unitId
+    ? a + d.e.quantity * sumOf(ranges, (r) => daysOf(clip(r, { from: d.from ?? r.from, to: d.to ?? r.to }))) : a), 0)
+  const flatDevices = (u: SnapshotUnit, ranges: readonly DayRange[]): number => {
+    const flatId = flatOf.get(u.id)
+    return flatId === undefined ? 0 : deviceAmount(flatId, ranges) * (roomWeight.get(u.id) ?? 0)
+  }
+
+  // Zähler: der eigene Verbrauch einer Wohnung und beim Zimmer sein Teil am Zähler der Wohnung (`splitFlat`: über das Jahr nach
+  // Tagen oder Personentagen, nicht nach Messung)
+  const type = item.key === 'meter' ? item.meterType : null
+  const meters = new Map<string, SnapshotMeter[]>()
+  const flatQuantity = new Map<string, { qty: number; persons: number }>()
+  const readings = new Map<string, SnapshotReading[]>()
+  let mains: SnapshotMeter[] = []
+  let use = (_m: SnapshotMeter, _r: DayRange): number => 0
+  if (type) {
+    for (const r of snapshot.readings) {
+      const list = readings.get(r.meterId)
+      if (list) list.push(r)
+      else readings.set(r.meterId, [r])
+    }
+    for (const list of readings.values()) Object.freeze(list)
+    const readingsOf = (id: string): SnapshotReading[] => readings.get(id) ?? []
+    // Der Zähler einer Wohnung mit Zimmern gehört dazu, sobald eines ihrer Zimmer teilnimmt (#573).
+    const own = snapshot.meters.filter((m) => m.unitId && measuresType(type, m) && (only === null || only.has(m.unitId) || (roomsOf.get(m.unitId) ?? []).some((r) => only.has(r.id))))
+    mains = only ? [] : snapshot.meters.filter((m) => m.type === type && isHouseMeter(m))
+    const scale = keyScale([...own, ...mains], readingsOf, year.from, year.to)
+    use = (m, r) => consumptionInPeriod(readingsOf(m.id), r.from, r.to) * scale.factorOf(m.id)
+    // Nur ein Hauptzähler über das ganze Jahr taugt als Basis (#116).
+    if (mains.some((m) => coveredDays(readingsOf(m.id), year.from, year.to) < daysOf(year))) mains = []
+    for (const m of own) if (m.unitId) meters.set(m.unitId, [...(meters.get(m.unitId) ?? []), m])
+    for (const [flatId, rooms] of roomsOf) {
+      const qty = (meters.get(flatId) ?? []).reduce((a, m) => a + use(m, year), 0)
+      if (!(qty > 0)) continue
+      const persons = item.roomSplit === 'persons' ? rooms.reduce((a, u) => a + personAmount(u, usageRanges(u, 'eigen', year), 'self')
+        + personAmount(u, [...vacantRanges(u, snapshot.tenancies, year, year), ...usageRanges(u, 'ausgenommen', year)], 'vacant')
+        + snapshot.tenancies.filter((t) => t.unitId === u.id).reduce((b, t) => b + personAmount(u, [costDays(t, u, year)], t), 0), 0) : 0
+      flatQuantity.set(flatId, { qty, persons })
+    }
+  }
+  const metered = (unitId: string, ranges: readonly DayRange[]): number => (meters.get(unitId) ?? []).reduce((a, m) => a + sumOf(ranges, (r) => use(m, r)), 0)
+  const flatPart = (u: SnapshotUnit, ranges: readonly DayRange[], by: UsedBy): number => {
+    const flat = flatQuantity.get(flatOf.get(u.id) ?? '')
+    if (!flat) return 0
+    return item.roomSplit === 'persons' ? (flat.persons > 0 ? (flat.qty * personAmount(u, ranges, by === 'outside' ? 'vacant' : by)) / flat.persons : 0)
+      : flat.qty * (roomShares(roomsOf.get(flatOf.get(u.id) ?? '') ?? []).get(u.id) ?? 0) * (sumOf(ranges, daysOf) / daysOf(year))
+  }
+
+  // Das Gewicht je Tag bei allen Schlüsseln, bei denen es am Tag nicht hängt
+  const byUnits = item.key === 'units' || (item.key === 'external' && item.externalBasis?.measure === 'units')
+  const weight = (u: SnapshotUnit): number => {
+    if (byUnits) return roomsOf.has(u.id) ? 0 : roomWeight.get(u.id) ?? 1
+    if (item.key === 'direct') return 1
+    if (item.key === 'custom') return Math.max(0, Number(item.customShares?.[u.id]) || 0)
+    if (item.key === 'external' && item.externalBasis?.measure === 'mea') return Math.max(0, Number(u.mea) || 0)
+    return Math.max(0, u.areaM2 || 0)
+  }
+  const plain = (u: SnapshotUnit, ranges: readonly DayRange[], by: UsedBy): number => {
+    if (type) return metered(u.id, ranges) + (by === 'vacant' ? 0 : flatPart(u, ranges, by))
+    if (item.key === 'persons') return personAmount(u, ranges, by)
+    if (item.key === 'devices') return deviceAmount(u.id, ranges) + flatDevices(u, ranges)
+    return weight(u) * sumOf(ranges, measure)
+  }
+  // Zimmer außerhalb der Basis neben einem darin (`roomsBeside`): Ihr Teil der Wohnung bleibt beim Vermieter.
+  const besides = byUnits || item.key === 'devices' ? [...roomsOf.values()].flatMap((rooms) => (rooms.some((r) => members.includes(r)) ? rooms : [])) : []
+  const outsideRanges = (u: SnapshotUnit, r: DayRange): DayRange[] => (members.includes(u) ? usageRanges(u, 'ausgenommen', r) : [r])
+  const beside = (r: DayRange): number => besides.reduce((a, u) => a + (byUnits ? plain(u, outsideRanges(u, r), 'outside') : flatDevices(u, outsideRanges(u, r))), 0)
+
+  // Wechselt eine Einheit im Jahr zwischen drinnen und außerhalb (#259), teilt die Verteilung den Betrag erst nach Tagen auf die
+  // Abschnitte gleicher Basis und dann in jedem Abschnitt nach Gewicht (`segmented`); eine Menge zählt dort entsprechend mehr oder weniger.
+  const changes = ['area', 'units', 'external', 'devices'].includes(item.key)
+    ? [...new Set(members.flatMap((u) => usageRanges(u, 'ausgenommen', year)).flatMap((r) => [r.from, dayAfter(r.to)]))].filter((d) => d > year.from && d <= year.to).sort(compareText) : []
+  const starts = [year.from, ...changes]
+  const pools = changes.length === 0 ? null : starts.map((from, i) => {
+    const pool = { from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] ?? from) : year.to }
+    const basis = members.reduce((a, u) => a + plain(u, [...usageRanges(u, 'vermietet', pool), ...usageRanges(u, 'eigen', pool)], 'outside'), 0) + beside(pool)
+    return { pool, factor: basis > 0 ? measure(pool) / basis : 0 }
+  })
+  const perPool = (ranges: readonly DayRange[], f: (part: readonly DayRange[]) => number): number =>
+    (pools === null ? f(ranges) : pools.reduce((a, { pool, factor }) => a + factor * f(ranges.map((r) => clip(r, pool)).filter((r) => !isEmptyWindow(r))), 0))
+
+  const mainRest = (ranges: readonly DayRange[]): number => (mains.length === 0 ? 0
+    : Math.max(0, sumOf(ranges, (r) => mains.reduce((a, m) => a + use(m, r), 0) - [...meters.values()].flat().reduce((a, m) => a + use(m, r), 0))))
+  const read = (unitId: string): boolean => (meters.get(unitId) ?? []).some((m) => m.type === type && coveredDays(readings.get(m.id) ?? [], year.from, year.to) > 0)
+  const steadyPersons = (): boolean => snapshot.tenancies.every((t) => {
+    const u = unitById.get(t.unitId)
+    const d = costDays(t, u, year)
+    return isEmptyWindow(d) || personHistoryOf(t).every((h) => h.persons === personsAt(t, d.from) || h.from > d.to || h.from <= d.from)
+  })
+  return {
+    byDays: !type && table === null && pools === null && (item.key === 'persons' ? steadyPersons()
+      : devices.every((d) => (d.from === null || d.from <= year.from || d.from > year.to) && (d.to === null || d.to >= year.to || d.to < year.from))),
+    amount: (u, ranges, by) => perPool(ranges, (part) => plain(u, part, by)),
+    outside: (r) => {
+      if (besides.length > 0) return perPool([r], (part) => part.reduce((a, x) => a + beside(x), 0))
+      const days = members.reduce((a, u) => a + plain(u, usageRanges(u, 'ausgenommen', r), 'outside') + (type ? flatPart(u, vacantRanges(u, snapshot.tenancies, year, r), 'vacant') : 0), 0)
+      return type && only ? days + snapshot.units.reduce((a, u) => a + (only.has(u.id) ? 0 : flatPart(u, [r], 'outside')), 0) : days
+    },
+    mainRest,
+    unmeteredSelf: type && mains.length > 0 ? members.find((u) => !read(u.id) && !flatQuantity.has(flatOf.get(u.id) ?? '') && usageRanges(u, 'eigen', year).length > 0) ?? null : null,
+    measure,
+  }
 }
 
 // Ein Eintrag der Jahresübersicht für die Zähler-Seite (Verbrauch je Zähler)
@@ -3073,6 +3220,12 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   const wholeYear = { from: `${year}-01-01`, to: `${year}-12-31` }
   const owned = ownedWindow(snapshot.ownership, year)
   const ownedByItem = new Map<string, Map<string, number>>()
+  const usageByItem = new Map<string, KeyUsage>()
+  const usageOf = (item: SnapshotCostItem): KeyUsage => {
+    const known = usageByItem.get(item.id) ?? keyUsageOf(snapshot, item, wholeYear)
+    usageByItem.set(item.id, known)
+    return known
+  }
   const settledShares = (item: SnapshotCostItem, settlement: ComputedSettlement, window: DayRange): Map<string, number> => {
     const hit = ownedByItem.get(item.id)
     if (hit) return hit
@@ -3082,13 +3235,15 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       for (const r of st.rows) if (r.costItemId === item.id) shares.set(st.tenancyId, (shares.get(st.tenancyId) ?? 0) + r.shareCents)
     }
     const value = ownedShares({
-      item, year: wholeYear, owned: window, units: snapshot.units, tenancies: snapshot.tenancies, equipment: snapshot.equipment ?? [], meters: snapshot.meters, readings: snapshot.readings, shares,
+      item, year: wholeYear, owned: window, units: snapshot.units, tenancies: snapshot.tenancies, usage: usageOf(item), shares,
       landlord: settlement.landlord.rows.filter((r) => r.costItemId === item.id).flatMap((r) => r.landlordParts ?? []),
     })
     ownedByItem.set(item.id, value)
     return value
   }
-  // Die Umlagen eines Mieters, die auf die Besitzzeit entfallen: je Zeile nach den Tagen seines Mietverhältnisses.
+  // Die Umlagen eines Mieters in der Quote, die auf die Besitzzeit entfallen: je Zeile **nach seinen Tagen**, auch wo der Anteil an
+  // der Position der Menge folgt (`usageFactor`). Die ortsübliche Miete im Nenner zählt jeden Monat gleich; nach Gradtagen oder
+  // Verbrauch gerechnet, kippte die Quote allein durch den Tag des Verkaufs (Auslegung, siehe Kopf von cheapRent.ts).
   const ownedCharges = (st: Statement, window: DayRange): number => {
     const t = tenancyById.get(st.tenancyId)
     if (!t) return 0
@@ -5259,13 +5414,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // der Allgemeinstrom) misst nicht das ganze Haus und ist deshalb nie Hauptzähler; als solcher
   // gelesen, machte er aus jeder Wohnung ohne Zähler einen falschen Rest. Er wirkt nur dort, wo eine
   // Position ihn ausdrücklich als Bezugszähler nennt.
-  const houseMeters = allMeters.filter((m) => !m.unitId && !m.heatingPlantId && m.scope !== 'common')
-  // Wasser (Entwurf 5.3, G-B8): Beim Kaltwasser zählen die Warmwasserzähler der Wohnungen mit, denn
-  // die Wasserkosten des Warmwassers gehören dazu, soweit sie nicht gesondert abgerechnet werden
-  // (§ 8 Abs. 2 HeizkostenV), und der Hauptzähler misst beides. Ob eine Wohnung einen Zähler hat
-  // (#116), sagt aber nur ein Kaltwasserzähler: Mit nur einem Warmwasserzähler fehlt ihr Kaltwasser,
-  // und es kommt über den Hauptzähler.
-  const measures = (type: string, m: SnapshotMeter): boolean => m.type === type || (type === 'kaltwasser' && m.type === 'warmwasser')
+  const houseMeters = allMeters.filter(isHouseMeter)
   const consumptionFor = (selfOnes: SnapshotUnit[], only: Set<string> | null, basisOnes: SnapshotUnit[]) => {
     const byType: Record<string, ConsumptionByTypeEntry | undefined> = {}
     // Der Zähler einer Wohnung mit Zimmern (#573) gehört zur Position, sobald eines ihrer Zimmer teilnimmt.
@@ -5274,15 +5423,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Basis einer Position, die nur für einen Teil der Wohnungen gilt.
     const mainMeters = only === null ? houseMeters : []
     const selfIds = new Set(selfOnes.map((u) => u.id))
-    // Ein Warmwasserzähler bringt auch den Kaltwasser-Schlüssel mit (siehe `measures`).
+    // Ein Warmwasserzähler bringt auch den Kaltwasser-Schlüssel mit (siehe `measuresType`).
     const meterTypes = [...new Set(unitMeters.flatMap((m): string[] => (m.type === 'warmwasser' ? ['warmwasser', 'kaltwasser'] : [m.type])))]
     for (const type of meterTypes) {
-      const meters = unitMeters.filter((m) => measures(type, m)) as (SnapshotMeter & { unitId: string })[]
+      const meters = unitMeters.filter((m) => measuresType(type, m)) as (SnapshotMeter & { unitId: string })[]
       const mainOfType = mainMeters.filter((m) => m.type === type)
       // **Eine gemeinsame Einheit (#342).** Haben alle Zähler samt Hauptzähler dieselbe, bleibt es bei ihr und
       // keine Zahl ändert sich; sonst wird in die Grundeinheit der Sparte umgerechnet (MWh in kWh, l in m³), wenn
       // jede Einheit bekannt ist. Gefragt werden nur Zähler, die im Jahr Verbrauch beitragen (Durchsicht M1b).
-      const scale = unitScale([...meters, ...mainOfType].filter((m) => coveredDays(readingsOf(m.id), yFrom, yTo) > 0), 'relative')
+      const scale = keyScale([...meters, ...mainOfType], readingsOf, yFrom, yTo)
       const scaleOf = scale.factorOf
       const use = (m: SnapshotMeter, from: string, to: string): number => consumptionInPeriod(readingsOf(m.id), from, to) * scaleOf(m.id)
       // Verbrauch je Wohnung, für den Eigenanteil; beim Kaltwasser samt Warmwasser.
@@ -8468,9 +8617,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const refMeters = mr.referenceMeterId === null
         ? houseMeters.filter((m) => m.type === type)
         : [byId.get(mr.referenceMeterId)].filter((m): m is SnapshotMeter => m !== undefined)
-      // Beim Hauptzähler ohne Liste alle Zähler von Einheiten des Objekts in dieser Sparte, wie heute (samt `measures`).
+      // Beim Hauptzähler ohne Liste alle Zähler von Einheiten des Objekts in dieser Sparte, wie heute (samt `measuresType`).
       const behindMeters = (mr.behindMeterIds === null
-        ? allMeters.filter((m) => m.unitId && measures(type, m))
+        ? allMeters.filter((m) => m.unitId && measuresType(type, m))
         : mr.behindMeterIds.flatMap((id) => { const m = byId.get(id); return m && m.unitId ? [m] : [] })) as (SnapshotMeter & { unitId: string })[]
       const subList = mr.subMeters.map((s) => ({ s, m: byId.get(s.meterId) ?? null }))
       const covered = (m: SnapshotMeter) => coveredDays(readingsOf(m.id), yFrom, yTo)

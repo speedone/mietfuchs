@@ -156,6 +156,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   niemand im Haus die Heizkosten abgerechnet, fehlte der Hinweis auf die monatliche Information. Jetzt nennt er die Mieter
   und, was offen ist, und sagt, dass das eine Auslegung ist. Rechnen Sie nur mit einigen Mietern ab, stehen die
   übrigen getrennt und ohne Kürzungsbetrag ([#1291](https://github.com/speedone/mietfuchs/issues/1291)).
+- **Anlage V bei verbilligter Vermietung im Jahr eines Kaufs oder Verkaufs: Der abziehbare Betrag konnte zu hoch oder zu
+  niedrig sein.** Betroffen sind Sie, wenn Sie ein Objekt im Lauf eines Jahres gekauft oder verkauft haben, die Miete unter
+  der Hälfte der ortsüblichen lag und eines davon zutrifft: Kosten nach Verbrauch bei zeitweise leeren Wohnungen oder Zimmern, mit
+  Zählerwechsel, Ablesung im Lauf des Jahres oder Zählern in verschiedenen Einheiten; Kosten nach Personen oder Geräten, deren Zahl sich
+  geändert hat; Heizkosten nach Gradtagen; eine Wohnung, die nur einen Teil des Jahres zur Abrechnung gehörte. Jetzt zählt jeder
+  Tag Ihres Besitzes so, wie ihn die Abrechnung verteilt. Die Abrechnungen der Mieter waren nie betroffen. Das gilt auch für Jahre, die Sie
+  schon abgegeben haben: Sehen Sie auf der Seite *Steuer* nach, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu
+  berichtigen ist ([#1317](https://github.com/speedone/mietfuchs/issues/1317), [#1319](https://github.com/speedone/mietfuchs/issues/1319), [#1323](https://github.com/speedone/mietfuchs/issues/1323), [#1326](https://github.com/speedone/mietfuchs/issues/1326), [#1327](https://github.com/speedone/mietfuchs/issues/1327)).
+- Zählerstand vom Foto: Nach einem Zählerwechsel meldet Mietfuchs nicht mehr fälschlich, der Verbrauch sei deutlich höher
+  oder niedriger als in der Vorperiode ([#1319](https://github.com/speedone/mietfuchs/issues/1319)).
 
 ## [0.29.0] – 2026-12-24
 

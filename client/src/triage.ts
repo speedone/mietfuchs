@@ -51,8 +51,9 @@ export function scoreReading(ctx: ReadingCtx): ScoredReading {
         s.bump('rot', `Stand ${ctx.value} < letzter Stand ${prior.value} - Zählerwechsel?`)
         replacementGuess = true
         suggestedOldEndValue = prior.value
-      } else if (own.length >= 2) {
-        // grobe Plausibilität: aktuellen Zuwachs mit dem letzten Segment vergleichen
+      } else if (own.length >= 2 && !own.slice(-2).some((r) => r.replacement)) {
+        // grobe Plausibilität: aktuellen Zuwachs mit dem letzten Segment vergleichen. Nicht nach einem Zählerwechsel: Er
+        // teilt den Zeitraum, das Stück davor oder danach ist kein Maßstab, und der Stand springt mit dem neuen Gerät.
         const lastDiff = own[own.length - 1].value - own[own.length - 2].value
         const diff = ctx.value - prior.value
         if (lastDiff > 0 && diff > lastDiff * 3) s.bump('gelb', 'Verbrauch deutlich höher als in der Vorperiode')
