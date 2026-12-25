@@ -1,0 +1,32 @@
+// Der Kalendertag der gemeinsamen Zeitlogik (#1342, Umbau des Rechenkerns Schritt 5). Ein Tag ist der Text
+// 'JJJJ-MM-TT', gerechnet wird mit seiner Nummer: den Tagen seit dem 01.01.1970. Alles in shared/time hängt nur am
+// Text, an keiner Uhr, keiner Zeitzone und keiner Locale.
+//
+// **Was mit einem Text geschieht, der kein Tag ist: zwei Regeln, in jeder Funktion von shared/time dieselben.**
+//
+// 1. **Kein Text der Form 'JJJJ-MM-TT'** ('unbekannt', '2025-1-5', ein Zeitstempel, `null` aus einem alten Bestand):
+//    **Jede Funktion wirft** (`RangeError`, der Text steht in der Meldung). Nie 0, nie der volle Zeitraum, auch kein
+//    `NaN`. Begründet an dem, was in einer Abrechnung auffällt: Der Kern prüft Mengen fast überall mit `> 0`, und
+//    `NaN > 0` ist falsch; ein Mietverhältnis mit unlesbarem Einzug fiele so still aus der Verteilung, und seine
+//    Kosten trüge der Leerstand. Ein Fehler mit dem Text fällt auf, ein falscher Betrag nicht. Die bisherigen
+//    Fassungen ergaben `NaN` (`toUTC`, `overlapDays`) oder warfen (jeder „Tag davor“). Wer unsichere Texte hat
+//    (Formular, Backup, Tabelle), fragt vorher `isDay`.
+// 2. **Die Form stimmt, den Tag gibt es nicht** ('2025-02-30', '2025-13-01'): **Er zählt als der Tag, auf den er
+//    überläuft** (der 30. Februar ist der 2. März), wie bisher in `toUTC` von calc.ts und monthRate.ts. Altbestände
+//    können so einen Wert enthalten, und ihre Beträge dürfen sich nicht ändern. Verglichen und gezählt wird deshalb
+//    überall über die Nummer, nie über den Text, und jedes Ergebnis nennt den Tag, wie der Kalender ihn schreibt
+//    ('2025-03-02'). `isDay` lehnt ihn ab.
+
+import { dayNumber, dayOf, isRealDay } from './calendar.ts'
+
+export type Day = string
+
+// Die Nummer eines Tages und der Tag zu einer Nummer. `dayOf` wirft bei allem außerhalb der Jahre 0000 bis 9999.
+export { dayNumber, dayOf }
+
+export const addDays = (d: Day, n: number): Day => dayOf(dayNumber(d) + n)
+export const dayBefore = (d: Day): Day => dayOf(dayNumber(d) - 1)
+export const dayAfter = (d: Day): Day => dayOf(dayNumber(d) + 1)
+
+// Ein Text 'JJJJ-MM-TT', den es im Kalender gibt. **Die Prüfung an der Grenze**; wirft nie.
+export const isDay: (value: unknown) => value is Day = isRealDay
