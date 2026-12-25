@@ -131,8 +131,8 @@ claude-md.test.ts begrenzt die Größe.
   Wächter: [anrede.test.ts](server/test/anrede.test.ts).
 - **Geld immer in Cent als Integer.** Eingabe über `parseEuro` (deutsche und technische
   Schreibweise), Ausgabe über `fmtEuro`.
-- **Datums-Logik in UTC mit inklusiven Grenzen**; beim Anfassen von calc.ts beibehalten und gegen
-  calc.test.ts prüfen.
+- **Datums-Logik nur über `shared/time`** (UTC, inklusive Grenzen; wirft bei einem Text, der kein Tag ist): In den
+  Rechenmodulen kein `Date` und keine eigenen Helfer (Wächter zeitlogik-waechter.test.ts).
 - **Nichts in calc.ts hängt an der Locale der Laufzeit** (#70): kein blankes `localeCompare()`.
   `compareText` (Zeichen für Zeichen) wo die Reihenfolge Bedeutung trägt (Kennungen, ISO-Daten,
   Staffeln; entscheidet bei `largestRemainder` über den Rest-Cent), `compareName` (fest Deutsch)
