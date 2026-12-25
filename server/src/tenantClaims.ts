@@ -7,6 +7,7 @@
 // (shared/smallRepair.ts, `tenantCents`). Er kann sich nachträglich verschieben, wenn eine früher erledigte Reparatur
 // desselben Jahres dazukommt; der offene Rest folgt. Eine Zahlung auf eine Reparatur, die es so nicht mehr gibt
 // (Position gelöscht, Zuordnung entfernt), steht unter `stale` und bleibt gebucht.
+import { addMonths } from '../../shared/time/month.ts'
 import { compareText } from '../../shared/apportion.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { claimTargetOf, smallRepairDesignation, storedClaimDesignation } from '../../shared/claims.ts'
@@ -54,10 +55,7 @@ export function monthsLedBefore(tenancyId: string, from: string, payments: reado
   const last = monthBefore(from)
   return { start: start.slice(0, 7), end: t.end !== null && compareText(t.end.slice(0, 7), last) < 0 ? t.end.slice(0, 7) : last }
 }
-const monthBefore = (month: string): string => {
-  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 2
-  return `${String(Math.floor(k / 12)).padStart(4, '0')}-${String((k % 12) + 1).padStart(2, '0')}`
-}
+const monthBefore = (month: string): string => addMonths(month, -1)
 
 // Ist ein übernommener Mietrückstand (`arrears`) durch das eigene Mietkonto abgelöst? Ohne `from`, sobald das Objekt eines
 // führt. Führt ab `from` ein anderes Programm die Mieten (#1119), nur ein Rückstand aus den Monaten, die das Konto dieses

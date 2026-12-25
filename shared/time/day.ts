@@ -63,6 +63,10 @@ export function readableOr<T>(compute: () => T, otherwise: T): T {
 
 // Ein Text 'JJJJ-MM-TT', den es im Kalender gibt. **Die Prüfung an der Grenze**; wirft nie.
 export const isDay: (value: unknown) => value is Day = isRealDay
+// Die Nummer eines Tages oder `NaN`, wenn sich mit dem Text nicht zählen lässt. Für die wenigen Stellen außerhalb des
+// Kerns, die mit dem gespeicherten Bestand fragen und bei einem unlesbaren Tag „keine Tage“ ergeben sollen (Vergleiche
+// mit `NaN` sind falsch): Art einer Einheit über die Zeit, Anteil einer geteilten Rechnung. Im Kern `dayNumber`.
+export const looseDayNumber = (value: unknown): number => (isCountable(value) ? dayNumber(value) : NaN)
 // Ein Text, mit dem die Zeitlogik rechnet, ohne zu werfen (Regel 2): ein Tag des Kalenders oder einer, der auf einen
 // überläuft ('2025-02-30'). Für Stellen, die mit dem gespeicherten Bestand fragen, bevor er gelesen ist; wirft nie.
 export const rollsToDay: (value: unknown) => value is string = isCountable

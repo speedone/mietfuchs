@@ -30,6 +30,7 @@
 //
 // **Kein Datum, keine Rechtszahl hier** (law-literals.test.ts). Ob die CO₂-Kosten einer Rechnung
 // zählen (§ 11 Abs. 2 Satz 2 CO2KostAufG), fragt der Aufrufer das Register und reicht es herein.
+import { dayAfter, dayNumber } from '../../shared/time/day.ts'
 import { germanDate } from '../../shared/law/register.ts'
 import { STOCK_UNIT_TEXT } from '../../shared/fuelStock.ts'
 import type { HeatingStockStatement, PeriodKey, StockLayer, StockUnit, StockValue } from '../../shared/types.ts'
@@ -134,7 +135,6 @@ export type StockOptions = {
 
 const EPS = 1e-9
 const KG_PER_STEP = 100
-const DAY_MS = 86400000
 
 // Derselbe Bestand mit 0 € und ohne CO₂-Kosten: Er ist schon bezahlt, seine kg zählen weiter.
 export function zeroValued(v: StockValue): StockValue {
@@ -382,8 +382,8 @@ export function problemText(problem: StockProblem): string {
     : `Die Bestandsrechnung${where} geht nicht auf: ${joined}.`
 }
 
-const nextDay = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10)
-const daysFromTo = (from: string, to: string): number => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS + 1
+const nextDay = dayAfter
+const daysFromTo = (from: string, to: string): number => dayNumber(to) - dayNumber(from) + 1
 
 // Wurde nicht am letzten Tag der Heizperiode gepeilt, gilt der Wert wie gepeilt (Entwurf 8.2, wie
 // 3.5). Für den Hinweis: die Tage dazwischen und die Lieferungen, die die Peilung nicht enthält

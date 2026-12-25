@@ -6,8 +6,10 @@
 // aus den Importen und wächst von selbst mit). Die Prüfung zerlegt den Quelltext in die Zeichen der Sprache
 // (testing/timeGuard.ts) und hängt nicht daran, wie etwas umbrochen, eingerückt oder umbenannt ist.
 //
-// Was noch selbst rechnet, steht unten **namentlich mit Grund und mit der Zahl seiner Fundstellen**: Kommt in einer
-// solchen Datei eine dazu, ist der Test rot, fällt eine weg, auch (dann die Zahl senken oder den Eintrag streichen).
+// **Ausnahmen gibt es drei, jede namentlich mit Grund**: die Uhr (shared/today.ts, mit der Zahl ihrer Fundstellen, damit
+// keine dazukommt) und die Funktionen, die Monate als Zahl brauchen (`MONTH_MATH`). Wer außerhalb des Kerns mit dem
+// gespeicherten Bestand fragt und bei einem unlesbaren Tag „nichts“ ergeben soll, nimmt `looseDayNumber` oder
+// `rollsToDay` aus shared/time, keine eigene Rechnung.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -51,25 +53,7 @@ const MONTH_MATH: Record<string, { names: readonly string[]; why: string }> = {
 const STAYS: Record<string, { count: number; why: string }> = {
   'shared/today.ts': { count: 8, why: 'die eine Stelle, die „heute“ aus der Uhr des Rechners liest; der Kern bekommt den Tag als Angabe' },
 }
-// Noch nicht umgestellt: Schritt 6 hat die Verteilung umgestellt (calc.ts und die Module der Kostentage, Heizung, Leerstand,
-// Mietkonto, Monatsregel, Nutzung). Diese Module rechnen weiter selbst; jede Umstellung braucht den Vergleich gegen den
-// Vergleichsstand, weil shared/time bei einem unlesbaren Tag wirft, wo hier bisher still etwas herauskam.
-const OPEN: Record<string, { count: number; what: string }> = {
-  'server/src/absorbedPrepayments.ts': { count: 6, what: 'Monate der übernommenen Vorauszahlungen' },
-  'server/src/fuelStock.ts': { count: 7, what: 'Tage im Brennstoffvorrat' },
-  'server/src/heatDelivery.ts': { count: 8, what: 'Monate und Tage der Wärmelieferung' },
-  'server/src/monthlyInfo.ts': { count: 2, what: 'Tage der unterjährigen Verbrauchsinformation' },
-  'server/src/tenantClaims.ts': { count: 2, what: 'der Monat vor dem Beginn des Mietkontos, mit einem Monat aus der Anfrage' },
-  'shared/commercialShare.ts': { count: 2, what: 'Tage des Gewerbeanteils' },
-  'shared/deviceKey.ts': { count: 2, what: 'letzter Tag eines Monats' },
-  'shared/monthlyInfo.ts': { count: 5, what: 'Monate der Verbrauchsinformation' },
-  'shared/smallRepair.ts': { count: 3, what: 'Tage zwischen zwei Reparaturen' },
-  'shared/splitPart.ts': { count: 4, what: 'Tage eines Teilzeitraums' },
-  'shared/tenancyOverlap.ts': { count: 1, what: 'ein Typ `Period` mit Beginn und Ende eines Mietverhältnisses (andere Form als `Span`), von der Oberfläche mitbenutzt' },
-  'shared/unitKind.ts': { count: 4, what: 'Tag vor einem Wechsel der Art' },
-  'shared/vat.ts': { count: 3, what: '`statusChangeTouches` läuft beim Speichern mit dem gespeicherten Bestand, dessen Monate krumm sein können' },
-}
-const allowed = (file: string): number => STAYS[file]?.count ?? OPEN[file]?.count ?? 0
+const allowed = (file: string): number => STAYS[file]?.count ?? 0
 const distinct = (file: string): string[] => [...new Set(findingsIn(read(file), new Set(MONTH_MATH[file]?.names ?? [])).map((f) => `${f.line}: ${f.why}`))]
 
 test('Rechenkern: kein Modul, das calc.ts einbindet, rechnet selbst mit dem Datum; Ausnahmen namentlich und gezählt', () => {
@@ -82,7 +66,7 @@ test('Rechenkern: kein Modul, das calc.ts einbindet, rechnet selbst mit dem Datu
   })
   assert.deepEqual(wrong, [])
   // Kein Eintrag für eine Datei, die es nicht mehr gibt oder die nicht mehr zum Kern gehört.
-  for (const file of [...Object.keys(STAYS), ...Object.keys(OPEN), ...Object.keys(MONTH_MATH)]) assert.ok(files.includes(file), `${file} gehört nicht (mehr) zum Kern: Eintrag streichen`)
+  for (const file of [...Object.keys(STAYS), ...Object.keys(MONTH_MATH)]) assert.ok(files.includes(file), `${file} gehört nicht (mehr) zum Kern: Eintrag streichen`)
   // Eine benannte Ausnahme, die niemand mehr braucht, fällt auf.
   for (const [file, { names }] of Object.entries(MONTH_MATH)) assert.ok(findingsIn(read(file)).length > findingsIn(read(file), new Set(names)).length, `${file}: Ausnahme ohne Fundstelle`)
 })

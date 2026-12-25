@@ -7,6 +7,7 @@
 // (`isGarageLike` in calc.ts, `outsideHeating`). Mit gewählter Art entscheidet nur noch die Art. Ein Zimmer einer Wohnung
 // (#573) hat die Art der Wohnung (Spezifikation 7, Stelle 50).
 
+import { dayOf, looseDayNumber } from './time/day.ts'
 import { isCalendarDay } from './calendarDay.ts'
 import type { Unit, UnitKind, UnitKindChange } from './types.ts'
 
@@ -61,8 +62,10 @@ export const isNonResidential = (kind: UnitKind | null): boolean => kind === 'ge
 export const garageLike = (kind: UnitKind | null, presumed: boolean, areaM2 = 0): boolean =>
   (kind === null ? presumed : areaM2 <= 0 && (kind === 'stellplatz' || kind === 'lager'))
 
-const dayNo = (d: string): number => Date.parse(`${d}T00:00:00Z`) / 86400000
-const dayAt = (n: number): string => new Date(n * 86400000).toISOString().slice(0, 10)
+// Gefragt wird auch mit dem gespeicherten Bestand: Ein unlesbarer Tag hat keine Tage (`NaN`, die Vergleiche unten sind
+// dann falsch), ein unlesbarer Wechsel zählt nicht.
+const dayNo = looseDayNumber
+const dayAt = dayOf
 
 // Wie viele Tage von `from` bis `to` (beide eingeschlossen) die Einheit die Art `kind` hat; ein Zimmer nach der Wohnung.
 // Gerechnet in Abschnitten zwischen den Wechseln, nicht Tag für Tag.

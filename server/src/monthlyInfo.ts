@@ -16,7 +16,7 @@
 import type { HeatingPlant, MonthlyInfoAmounts, MonthlyInfoGap, MonthlyInfoMonth, MonthlyInfoRow, MonthlyInfoUser } from '../../shared/types.ts'
 import { hkvDhwVolumeFormula, hkvMonthlyInfo } from '../../shared/law/heizkostenv.ts'
 import { law, type LawLog } from '../../shared/law/register.ts'
-import { dayAfter, dayBefore } from '../../shared/time/day.ts'
+import { dayAfter, dayBefore, dayNumber } from '../../shared/time/day.ts'
 import { addMonths, monthBounds, monthsBetween } from '../../shared/monthlyInfo.ts'
 import { unitScale } from '../../shared/meterUnits.ts'
 import { plantDevices, type RemoteMeter, type RemotePlant, type RemoteUnit } from './remoteReading.ts'
@@ -75,7 +75,7 @@ export type MonthlyInfoInput = {
   asOf?: string
 }
 
-const daysOf = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
+const daysOf = (from: string, to: string): number => dayNumber(to) - dayNumber(from) + 1
 
 // Die Tage eines Mietverhältnisses in einem Monat, oder null.
 function sliceOf(t: Tenancy, month: string): { from: string; to: string } | null {
