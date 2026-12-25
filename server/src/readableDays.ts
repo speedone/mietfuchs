@@ -6,7 +6,8 @@
 //
 // - Eindeutig Lesbares (2020-1-5, 05.01.2020, ein Datum mit Uhrzeit) zählt als dieses Datum, ein Tag, den es nicht gibt,
 //   als der, auf den er überläuft (30.02. = 02.03., wie shared/time), in ISO- wie in deutscher Schreibweise: Hinweis
-//   `stock.day-read`.
+//   `stock.day-read`. Das gilt nur, wo Tag (1 bis 31) und Monat (1 bis 12) für sich möglich sind; ein Monat 13 oder ein
+//   Tag 99 ist unlesbar.
 // - Unlesbares wird nicht geraten, sondern weggelassen: Hinweis `stock.day-dropped`, ein Fehler; wo kein Betrag der
 //   Abrechnung daran hängt, `stock.day-ignored`, eine Warnung. Einzige Ausnahme ist der Einzug: Ohne ihn stimmt keine
 //   Verteilung und keine Einnahme, das sagt `requireTenancyStarts` mit einem Satz.
@@ -36,14 +37,18 @@ export function readDay(stored: unknown): string | null {
   const german = iso ? null : /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[T ]\d.*)?$/.exec(text)
   const [year, month, date] = iso ? [iso[1], iso[2], iso[3]] : german ? [german[3], german[2], german[1]] : []
   if (year === undefined) return null
+  // Überlauf nur, wo Tag und Monat für sich möglich sind (30.02., 31.04.). Ein Monat 13 oder ein Tag 99 ist kein
+  // verrutschtes Datum, sondern ein unlesbares: „99.99.2025“ ergäbe sonst still den 07.06.2033. Unlesbares steht als
+  // Fehler an der Abrechnung; eine geratene Zahl mit Warnung wäre schlechter.
+  if (Number(month) < 1 || Number(month) > 12 || Number(date) < 1 || Number(date) > 31) return null
   const at = new Date(0)
   at.setUTCFullYear(Number(year), Number(month) - 1, Number(date))
   const day = at.toISOString().slice(0, 10)
   return isCalendarDay(day) ? day : null
 }
 
-// Der Monat zu einem gespeicherten Text; 2025-13 läuft über wie ein Tag, den es nicht gibt, in jeder Schreibweise
-// (13.2025 und 13/2025 sind wie 2025-13 der Januar 2026)
+// Der Monat zu einem gespeicherten Text, in jeder Schreibweise nach derselben Regel; einen Monat 13 oder 0 gibt es nicht
+// (2025-13, 13.2025 und 13/2025 sind unlesbar)
 export function readMonth(stored: unknown): string | null {
   if (isCalendarMonth(stored)) return stored
   if (typeof stored !== 'string') return null
