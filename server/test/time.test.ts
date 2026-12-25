@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, dayAfter, dayBefore, dayNumber, dayOf, isDay, type Day } from '../../shared/time/day.ts'
+import { addDays, dayAfter, dayBefore, dayNumber, dayOf, isDay, yearAfter, type Day } from '../../shared/time/day.ts'
 import { addMonths, daysInMonth, firstDay, lastDay, monthOf, monthsOf, shiftMonths } from '../../shared/time/month.ts'
 import { clip, cut, days, daysIn, gaps, minus, timeline, union, where, type OpenSpan, type Span, type Spans } from '../../shared/time/span.ts'
 import { daysInMonthOf, measure, monthPart, share, TIME_RULES } from '../../shared/time/measure.ts'
@@ -70,6 +70,12 @@ test('Tag: Nummer und Text an den Rändern des Kalenders', () => {
   assert.equal(dayAfter('2025-01-31'), '2025-02-01')
   assert.equal(dayBefore('2025-05-01'), '2025-04-30')
   assert.equal(addDays('2024-01-01', 366), '2025-01-01')
+  // Derselbe Tag im Jahr darauf; der 29. Februar läuft auf den 1. März über (anders als `shiftMonths`).
+  assert.equal(yearAfter('2025-05-01'), '2026-05-01')
+  assert.equal(yearAfter('2024-02-29'), '2025-03-01')
+  assert.equal(yearAfter('2023-02-28'), '2024-02-28')
+  assert.equal(shiftMonths('2024-02-29', 12), '2025-02-28')
+  for (const d of ['2024-02-29', '2025-05-01', '2027-12-31', '2023-03-01']) assert.equal(dayNumber(yearAfter(d)) * 86400000, Date.UTC(Number(d.slice(0, 4)) + 1, Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))), d)
   assert.equal(addDays('2025-03-31', -31), '2025-02-28')
   assert.equal(dayOf(dayNumber('0000-01-01')), '0000-01-01')
   assert.equal(dayOf(dayNumber('0999-12-31')), '0999-12-31')
@@ -116,6 +122,7 @@ test('Kein Datum: jede Funktion wirft, keine rechnet still weiter', () => {
     fails(() => dayNumber(bad), 'dayNumber')
     fails(() => dayBefore(bad), 'dayBefore')
     fails(() => dayAfter(bad), 'dayAfter')
+    fails(() => yearAfter(bad), 'yearAfter')
     fails(() => addDays(bad, 0), 'addDays')
     fails(() => monthOf(bad), 'monthOf')
     fails(() => shiftMonths(bad, 1), 'shiftMonths')
