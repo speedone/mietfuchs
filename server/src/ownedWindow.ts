@@ -12,8 +12,9 @@
 import type { LandlordPart, LandlordReason } from '../../shared/types.ts'
 import type { Snapshot, SnapshotCostItem, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 import type { DayRange } from '../../shared/degreeDays.ts'
-import { monthShare, overlapDays } from '../../shared/monthRate.ts'
-import { dayAfter, dayBefore } from '../../shared/law/register.ts'
+import { monthShare } from '../../shared/monthRate.ts'
+import { dayAfter, dayBefore } from '../../shared/time/day.ts'
+import { daysIn as daysWithin } from '../../shared/time/span.ts'
 import type { UnitUsage } from '../../shared/types.ts'
 import { usageSpans } from '../../shared/unitUsage.ts'
 
@@ -30,7 +31,7 @@ export function ownedWindow(ownership: Snapshot['ownership'], year: number): Day
 export const isEmptyWindow = (w: DayRange): boolean => w.to < w.from
 
 const cut = (a: DayRange, b: DayRange): DayRange => ({ from: a.from > b.from ? a.from : b.from, to: a.to < b.to ? a.to : b.to })
-const daysIn = (t: { start: string; end: string | null }, r: DayRange): number => (r.to < r.from ? 0 : overlapDays(t.start, t.end, r.from, r.to))
+const daysIn = (t: { start: string; end: string | null }, r: DayRange): number => daysWithin({ from: t.start, to: t.end }, r)
 
 // Wofür die Position gilt: ihr Leistungszeitraum im Jahr, sonst das ganze Jahr (so auch Einzelbeträge des Messdienstes).
 // Liegt er ganz außerhalb der Besitzzeit, sagt er nichts über sie, und es bleibt beim Jahr.

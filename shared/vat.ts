@@ -32,7 +32,7 @@ import type { LandlordVatStatus, LandlordVatStep, MonthVat, PrepaymentInvoicedSt
 import { ustgSmallInvoiceLimit, ustgStandardRate } from './law/ustg.ts'
 import { coversDate, valueAt } from './law/register.ts'
 import { compareText, largestRemainder } from './apportion.ts'
-import { overlapDays } from './monthRate.ts'
+import { daysIn } from './time/span.ts'
 
 export { monthSollWithVat, vatOfRate, type MonthSollVat } from './monthRate.ts'
 
@@ -230,7 +230,7 @@ export function monthWeights(t: { start: string; end: string | null }, from: str
   for (let month = from.slice(0, 7); month <= last; month = nextMonth(month)) {
     const first = `${month}-01`
     const end = lastDayOf(month)
-    const days = overlapDays(t.start, t.end, first < from ? from : first, end > to ? to : end)
+    const days = daysIn({ from: t.start, to: t.end }, { from: first < from ? from : first, to: end > to ? to : end })
     if (days > 0) out.push({ month, weight: days / Number(end.slice(8, 10)) })
   }
   return out

@@ -1,6 +1,8 @@
 // Berechnungs-Engine für die Nebenkostenabrechnung.
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
-import { isDay } from '../../shared/time/day.ts'
+import { addDays, dayAfter, dayBefore, dayNumber, isDay } from '../../shared/time/day.ts'
+import { clip, days as spanDays, daysIn as daysWithin, union } from '../../shared/time/span.ts'
+import { measure } from '../../shared/time/measure.ts'
 import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffReadings } from '../../shared/tariffs.ts'
 import { claimIncome } from '../../shared/claims.ts'
 import { compareName } from '../../shared/compareName.ts'
@@ -79,9 +81,8 @@ import type {
 import { rulesFor } from '../../shared/law/rules.ts'
 import { co2ApplicableFrom, co2CostsBefore, co2CostsCountedFrom, co2CostsExcludedUntil, co2CutMissing, co2DistrictEtsNew, co2FirstPeriodStart, co2HalfSplit, co2HalfSplitEmergency, co2HalfSplitNewBuildings, co2HalfSplitTwoFamily, co2NonResidential, co2Restriction, co2RoundingDecimals, co2SelfSupply, co2StageTable, halfSplitBioFirstDay, halfSplitEnactedOn, halfSplitFirstDay } from '../../shared/law/co2kostaufg.ts'
 import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
-// rangeOverlapDays: Überlappung zweier Zeiträume in Tagen, eine Stelle mit der Monatsregel.
 import { compareText, largestRemainder } from './apportion.ts'
-import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, overlapDaysAfter, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
+import { monthShare, monthSoll, monthSollWithVat, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
@@ -93,7 +94,7 @@ import { allowsIncludesWater, combinedLineText, waterTwiceText } from '../../sha
 import { ausweisGaps, CO2_FUELS, co2Assessment, co2Required, NO_CO2_FUELS, co2DeductionsOf, FORMULA_METHODS, co2PotsOf, itemBasisUnits, L_TOLERANCE_CENTS, perUnitClassification, perUnitExceeding, perUnitReliefs, gmodgKeyOf, HALF_SPLIT_TOLERANCE_PERMILLE, reliefKeysOf, reliefsByShare, spanningPlants, type PerUnitFuel, restage, selfSplit, SERVICE_FUEL_TOLERANCE_CENTS, shownReliefs, stageRanges, tableFactor, tenantLines as co2TenantLines, type Co2Pot, type ReliefShare } from './co2.ts'
 // Zahlen und Daten der Rechtsregeln kommen aus dem Rechtsregister (Heizung PR 1) und stehen hier
 // nicht als Literal; server/test/law-literals.test.ts wacht darüber.
-import { coversDate, createLawLog, dayAfter, dayBefore, germanDate, law, LAW_AS_OF, onlyVersion, recordVersionAt, VALUE_CHANGE_LABEL, valueAt, type LawLog, type Period } from '../../shared/law/register.ts'
+import { coversDate, createLawLog, germanDate, law, LAW_AS_OF, onlyVersion, recordVersionAt, VALUE_CHANGE_LABEL, valueAt, type LawLog, type Period } from '../../shared/law/register.ts'
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths } from '../../shared/law/bgb-betrkv.ts'
 import { switchFindings, switchText } from './heatDelivery.ts'
 import { cheapRentOf, type LastOwned } from './cheapRent.ts'
@@ -186,51 +187,21 @@ export function keyLabelOf(item: { key: CostKey; deviceKind?: EquipmentKind | un
   return KEY_LABELS[item.key] || item.key
 }
 
-const MS_DAY = 86400000
-
-// Ein Datumstext als Zeitpunkt in UTC. Die Zählerrechnung vergleicht dieselben Texte sehr oft (je Ablesung,
-// Segment und Position); das Zerlegen kostete rund ein Zehntel der Abrechnung (Leistungsprüfung, Befund 3).
-// Deshalb gemerkt: Der Wert hängt nur am Text. Begrenzt, damit ein lange laufender Server nicht wächst; beim
-// Überlauf wird der Speicher geleert, das Ergebnis bleibt dasselbe (calc-zahlenformat.test.ts).
-const UTC_CACHE = new Map<string, number>()
-const UTC_CACHE_MAX = 20000
-export function toUTC(iso: string): number {
-  const hit = UTC_CACHE.get(iso)
-  if (hit !== undefined) return hit
-  const [y, m, d] = iso.split('-').map(Number)
-  const value = Date.UTC(y, m - 1, d)
-  if (UTC_CACHE.size >= UTC_CACHE_MAX) UTC_CACHE.clear()
-  UTC_CACHE.set(iso, value)
-  return value
-}
-
 export function daysInYear(year: number): number {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365
 }
 
 // Belegte Tage eines Mietverhältnisses innerhalb des Abrechnungsjahres
 export function overlapDays(start: string, end: string | null, year: number): number {
-  return rangeOverlapDays(start, end, `${year}-01-01`, `${year}-12-31`)
+  return daysWithin({ from: start, to: end }, { from: `${year}-01-01`, to: `${year}-12-31` })
 }
 
 // Tage im Zeitraum [from, to], an denen mindestens eines der Mietverhältnisse besteht. Überlappen
 // sie sich (ein Auszug nach dem nächsten Einzug), zählt jeder Tag nur einmal; die Lücke dazwischen
 // ist der Leerstand (#177).
 export function occupiedDays(tenancies: { start: string, end: string | null }[], from: string, to: string): number {
-  const lo = toUTC(from)
-  const hi = toUTC(to)
-  const ranges = tenancies
-    .map((t) => [Math.max(toUTC(t.start), lo), Math.min(t.end ? toUTC(t.end) : Infinity, hi)] as const)
-    .filter(([s, e]) => e >= s)
-    .sort((a, b) => a[0] - b[0])
-  let days = 0
-  let until = -Infinity // letzter schon gezählter Tag
-  for (const [s, e] of ranges) {
-    const start = Math.max(s, until + MS_DAY)
-    if (e >= start) days += Math.round((e - start) / MS_DAY) + 1
-    until = Math.max(until, e)
-  }
-  return days
+  const within = { from, to }
+  return measure('days', union(tenancies.flatMap((t) => clip({ from: t.start, to: t.end }, within) ?? [])))
 }
 
 // ---------- Sortieren ----------
@@ -273,10 +244,10 @@ export function personDaysInPeriod(tenancy: SnapshotTenancy, from: string, to: s
     // hinten, liegen mehrere Stufen davor, und es gilt die letzte.
     const segStart = i === 0 ? tenancy.start : maxText(tenancy.start, h[i].from)
     const segEnd: string | null = i + 1 < h.length
-      ? new Date(toUTC(h[i + 1].from) - MS_DAY).toISOString().slice(0, 10)
+      ? dayBefore(h[i + 1].from)
       : tenancy.end
     const effEnd = tenancy.end && (!segEnd || segEnd > tenancy.end) ? tenancy.end : segEnd
-    sum += h[i].persons * rangeOverlapDays(segStart, effEnd, from, to)
+    sum += h[i].persons * daysWithin({ from: segStart, to: effEnd }, { from: from, to: to })
   }
   return sum
 }
@@ -945,7 +916,7 @@ export function meterSegments(readings: SnapshotReading[]): { segments: MeterSeg
     }
 
     const delta = r1.replacement ? (r1.oldEndValue ?? 0) - r0.value : r1.value - r0.value
-    const days = Math.round((toUTC(r1.date) - toUTC(r0.date)) / MS_DAY)
+    const days = dayNumber(r1.date) - dayNumber(r0.date)
 
     // **Ablesungen am selben Tag: die Differenz verschwindet, und das wird gesagt** (#69).
     //
@@ -1018,14 +989,14 @@ export function meterSegments(readings: SnapshotReading[]): { segments: MeterSeg
 export function consumptionInPeriod(readings: SnapshotReading[], from: string, to: string): number {
   const segments = segmentsOf(readings)
   let sum = 0
-  const pStart = toUTC(from) - MS_DAY // Zeitraum beginnt nach Tagesende des Vortags
-  const pEnd = toUTC(to)
+  const pStart = dayNumber(from) - 1 // Zeitraum beginnt nach Tagesende des Vortags
+  const pEnd = dayNumber(to)
   for (const s of segments) {
-    const s0 = toUTC(s.from)
-    const s1 = toUTC(s.to)
+    const s0 = dayNumber(s.from)
+    const s1 = dayNumber(s.to)
     const overlap = Math.min(pEnd, s1) - Math.max(pStart, s0)
     if (overlap <= 0) continue
-    sum += s.delta * (overlap / MS_DAY / s.days)
+    sum += s.delta * (overlap / s.days)
   }
   return sum
 }
@@ -1053,7 +1024,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
   const unitById = new Map(snapshot.units.map((u) => [u.id, u]))
   const only = item.participantUnitIds ? new Set(item.participantUnitIds) : null
   const members = snapshot.units.filter((u) => !roomsOf.has(u.id) && (only === null || only.has(u.id)))
-  const daysOf = (r: DayRange): number => (isEmptyWindow(r) ? 0 : rangeOverlapDays(r.from, r.to, r.from, r.to))
+  const daysOf = (r: DayRange): number => (isEmptyWindow(r) ? 0 : spanDays({ from: r.from, to: r.to }))
   const clip = (r: DayRange, x: DayRange): DayRange => ({ from: r.from > x.from ? r.from : x.from, to: r.to < x.to ? r.to : x.to })
   const sumOf = (ranges: readonly DayRange[], f: (r: DayRange) => number): number => ranges.reduce((a, r) => a + (isEmptyWindow(r) ? 0 : f(r)), 0)
   const isTenancy = (by: UsedBy): by is SnapshotTenancy => typeof by === 'object'
@@ -1212,9 +1183,15 @@ function segmentsOf(readings: SnapshotReading[]): readonly MeterSegment[] {
   SEGMENTS.set(readings, segments)
   return segments
 }
+// **Eine Ablesung gilt zum Tagesende**: Die Tage eines Segments beginnen am Tag nach der früheren Ablesung. Die Tage von
+// `after` (ausschließlich) bis `until` im Zeitraum [from, to]; über die Nummern, ohne den Tag danach als Text (#1084).
+export function daysAfterIn(after: string, until: string, from: string, to: string): number {
+  const n = Math.min(dayNumber(until), dayNumber(to)) - Math.max(dayNumber(after) + 1, dayNumber(from)) + 1
+  return n > 0 ? n : 0
+}
 function coveredDaysOf(readings: SnapshotReading[], from: string, to: string): number {
   return segmentsOf(readings).reduce(
-    (a, seg) => a + (overlapDaysAfter(seg.from, seg.to, from, to) ?? rangeOverlapDays(new Date(toUTC(seg.from) + MS_DAY).toISOString().slice(0, 10), seg.to, from, to)),
+    (a, seg) => a + daysAfterIn(seg.from, seg.to, from, to),
     0,
   )
 }
@@ -1264,7 +1241,7 @@ function uncoveredSpan(readings: SnapshotReading[], start: string, end: string, 
   const last = holes[holes.length - 1]
   if (!first || !last) return { gap: null, slack: [] }
   const atEdge = holes.every((h) => h.from === start || h.to === end)
-  const days = holes.reduce((a, h) => a + rangeOverlapDays(h.from, h.to, h.from, h.to), 0)
+  const days = holes.reduce((a, h) => a + spanDays({ from: h.from, to: h.to }), 0)
   if (atEdge && days <= slackDays) return { gap: null, slack: holes }
   return { gap: { from: first.from, to: last.to }, slack: [] }
 }
@@ -1355,7 +1332,7 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
   // Derselbe Platz: an derselben Wohnung, ohne Wohnung derselbe Umfang (Hauptzähler durch Hauptzähler) und dieselbe Anlage.
   const samePlace = (a: SnapshotMeter, b: SnapshotMeter): boolean => a.type === b.type && (a.unitId ?? null) === (b.unitId ?? null) &&
     (a.unitId ? true : (a.scope ?? 'property') === (b.scope ?? 'property') && (a.heatingPlantId ?? null) === (b.heatingPlantId ?? null) && (a.heatingRole ?? null) === (b.heatingRole ?? null))
-  const slackDays = readingSlackDays(rangeOverlapDays(from, to, from, to))
+  const slackDays = readingSlackDays(spanDays({ from: from, to: to }))
   // Nachfolger (ein Tausch, als neuer Zähler angelegt): die Regel von `inUseAt` (monthlyInfo.ts), ein Zähler am selben
   // Platz, dessen Ablesungen alle nicht vor der letzten des alten liegen und eine danach. Dazu muss er anschließen
   // (erste Ablesung höchstens `READING_EDGE_DAYS` nach der letzten des alten): Mehrere Heizkostenverteiler je Wohnung
@@ -1367,7 +1344,7 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
     const oldLast = oldDates.reduce<string | null>((a, d) => (a === null || compareText(d, a) > 0 ? d : a), null)
     const nextFirst = nextDates.reduce<string | null>((a, d) => (a === null || compareText(d, a) < 0 ? d : a), null)
     return oldLast !== null && nextFirst !== null && compareText(nextFirst, oldLast) >= 0 && nextDates.some((d) => compareText(d, oldLast) > 0) &&
-      compareText(nextFirst, new Date(toUTC(oldLast) + READING_EDGE_DAYS * MS_DAY).toISOString().slice(0, 10)) <= 0
+      compareText(nextFirst, addDays(oldLast, READING_EDGE_DAYS)) <= 0
   }
   // Ab wann im Zeitraum jemand in der Einheit wohnt (bei einer Wohnung mit Zimmern in einem ihrer Zimmer), wenn das
   // nach seinem Beginn liegt; sonst `null`. Wie `neededDays` in der Abrechnung: Vor dem ersten Mietverhältnis fehlt dort
@@ -1412,7 +1389,7 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
     // Der Hauptzähler hat an keinem Ende Spielraum: Die Abrechnung nimmt ihn nur über den ganzen Zeitraum als Basis
     // (`meter.main-partial`), und das Cockpit ist nie grün, wo sie das meldet.
     const { gap: periodGap, slack: periodSlack } = uncoveredSpan(readings, start, end, m.unitId ? slackDays : 0)
-    const longUnread = periodGap !== null && last !== null && compareText(last, new Date(toUTC(dayBefore(from)) - slackDays * MS_DAY).toISOString().slice(0, 10)) < 0
+    const longUnread = periodGap !== null && last !== null && compareText(last, addDays(dayBefore(from), -slackDays)) < 0
     for (const r of futureReadingsUsed(readings, { from, to }, options.asOf)) {
       const n = makeNotice('meter.reading-future',
         `Zähler „${m.name || NAMELESS}“: Die Ablesung vom ${fmtDay(r.date)} liegt in der Zukunft. Mietfuchs verteilt den Unterschied zum Stand davor gleichmäßig auf alle Tage bis zu diesem Datum und rechnet dem Zeitraum nur seinen Teil davon zu. ` +
@@ -1907,7 +1884,7 @@ export function ledgerRows(
   // Der Schnappschuss führt alle Zahlungen. Die Tilgung braucht sie ab Beginn; welche Zahlung zum
   // Jahr zählt (`paidYearCents`), entscheidet diese Rechnung nach ihrem Datum.
   return source.tenancies
-    .filter((t) => rangeOverlapDays(t.start, t.end, span.from, span.to) > 0)
+    .filter((t) => daysWithin({ from: t.start, to: t.end }, { from: span.from, to: span.to }) > 0)
     .map((t) => {
       const own = paymentsOfTenancy(source.payments, t.id)
       // Geführt ab der ersten erfassten Mietzahlung (rentAllocation.ts, `ledgerStart`); das Soll der Zeile bleibt das des
@@ -2587,10 +2564,6 @@ function tenancyCostModel(t: Pick<SnapshotTenancy, 'costModel' | 'heatingModel'>
 }
 const isInclusiveModel = (m: { cold: CostModel; heat: CostModel }): boolean => m.cold === 'inclusive' || m.heat === 'inclusive'
 
-const shiftIsoDay = (iso: string, days: number): string => {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, (d ?? 1) + days)).toISOString().slice(0, 10)
-}
 
 // Optionen der Steuerübersicht. `received: false` (#312 E11): ohne Tilgung und ohne `income.received`, für Rückgriffe,
 // die nur Werbungskosten brauchen; alle übrigen Felder sind dieselben (Test in calc-steuer-zufluss.test.ts).
@@ -2725,9 +2698,9 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
   // Folgejahres (bei zehn Tagen der 22.12.), rückwärts bis zum `shortDays`-ten Januar (der 10.01.).
   // Je Grenze die Fassung des Jahres, zu dem die Teile gehören: vorwärts das Folgejahr, aus dem Vorjahr dieses Jahr,
   // Anfang Januar für Dezember das Vorjahr.
-  const forwardFrom = shiftIsoDay(`${year + 1}-01-01`, -shortDays(year + 1))
-  const previousForwardFrom = shiftIsoDay(yFrom, -shortDays(year))
-  const lateTo = shiftIsoDay(yFrom, shortDays(year - 1) - 1)
+  const forwardFrom = addDays(`${year + 1}-01-01`, -shortDays(year + 1))
+  const previousForwardFrom = addDays(yFrom, -shortDays(year))
+  const lateTo = addDays(yFrom, shortDays(year - 1) - 1)
   const isAllocation = (c: AllocationSlice['component']): boolean => c === 'prepayment' || c === 'heatingPrepayment' || c === 'flatRate'
 
   const out: TaxReceived = {
@@ -2766,7 +2739,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     const sliceBucket = (s: AllocationSlice): SliceBooking => {
       // Zehn-Tage-Regel vorwärts (§ 556b): Ende Dezember gezahlt für den Januar, zählt im Folgejahr.
       const forward = s.month === nextJanuary && s.paidOn >= forwardFrom && s.paidOn <= yTo && originInWindow(s, forwardFrom, yTo)
-      const fromPrevious = s.paidOn >= previousForwardFrom && s.paidOn < yFrom && s.month === firstMonth && originInWindow(s, previousForwardFrom, shiftIsoDay(yFrom, -1))
+      const fromPrevious = s.paidOn >= previousForwardFrom && s.paidOn < yFrom && s.month === firstMonth && originInWindow(s, previousForwardFrom, addDays(yFrom, -1))
       if (fromPrevious && !movedFromPrevious) return { bucket: 'skip', fromPrevious: false, forward }
       if (!fromPrevious && !inYear(s.paidOn)) return { bucket: 'skip', fromPrevious: false, forward }
       if (!fromPrevious && forward && movesForward) return { bucket: 'forward', fromPrevious: false, forward }
@@ -2838,7 +2811,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     if (extra.length === 0 && !own.some((p) => inYear(p.date)) && !movedIn) continue
     // Im Kalenderjahr gemessen, wenn das Mietverhältnis darin besteht (wie Kennzahl 62, Nachdurchsicht K1); sonst über
     // seine Dauer, damit die Nachzahlung einer ausgezogenen Angehörigen in Zeile 23 bleibt.
-    const overlaps = rangeOverlapDays(t.start, t.end, yFrom, yTo) > 0
+    const overlaps = daysWithin({ from: t.start, to: t.end }, { from: yFrom, to: yTo }) > 0
     const relative = overlaps
       ? relativeForHousing(t, yFrom, yTo)
       : relativeForHousing(t, t.start, t.end ?? (compareText(yTo, t.start) >= 0 ? yTo : t.start))
@@ -2905,8 +2878,8 @@ function possibleDepositsOf(t: SnapshotTenancy, own: readonly SnapshotPayment[],
   const fullMonth = t.start.slice(8, 10) === '01' ? startMonth : nextMonthKey(startMonth)
   const soll = monthSoll(t, fullMonth)
   if (soll.baseRent + soll.prepayment + soll.heatingPrepayment + soll.flatRate + soll.parkingRent === deposit) return []
-  const from = shiftIsoDay(t.start, -DEPOSIT_WINDOW_DAYS)
-  const to = shiftIsoDay(t.start, DEPOSIT_WINDOW_DAYS)
+  const from = addDays(t.start, -DEPOSIT_WINDOW_DAYS)
+  const to = addDays(t.start, DEPOSIT_WINDOW_DAYS)
   return own
     .filter((p) => isRentPayment(p) && inYear(p.date) && p.amountCents === deposit && p.date >= from && p.date <= to)
     .filter((p) => !slices.some((s) => s.paymentId === p.id && s.month !== null && s.month >= fullMonth && s.month < p.date.slice(0, 7)))
@@ -4044,7 +4017,7 @@ type TaxSplit = { items: Map<string, TaxExpenseItem>, selfUseChangedInYear: bool
 // selbstgenutzt, außerhalb an einem Tag, Wechsel im Zeitraum. Ohne Wechsel ist der Anteil genau 1 oder 0, damit keine
 // Zahl wandert.
 function taxUsage(units: readonly SnapshotUnit[], from: string, to: string) {
-  const days = rangeOverlapDays(from, to, from, to)
+  const days = spanDays({ from: from, to: to })
   const byId = new Map(units.map((u) => [u.id, usageDays(u, from, to)]))
   const of = (u: SnapshotUnit) => byId.get(u.id) ?? usageDays(u, from, to)
   const phased = (u: SnapshotUnit): boolean => { const d = of(u); return [d.vermietet, d.eigen, d.ausgenommen].filter((x) => x > 0).length > 1 }
@@ -4265,7 +4238,7 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
   // die Fläche zählt also das ganze Jahr als privat (F5).
   // Eine Einheit mit eingetragenem Nutzungswechsel (#259) meldet sich eigens (`usageChangedUnits`).
   const selfIds = new Set(units.filter(isSelf).filter((u) => !usageChangedIds.has(u.id)).map((u) => u.id))
-  const selfUseChangedInYear = from <= to && snapshot.tenancies.some((t) => selfIds.has(t.unitId) && rangeOverlapDays(t.start, t.end, from, to) > 0)
+  const selfUseChangedInYear = from <= to && snapshot.tenancies.some((t) => selfIds.has(t.unitId) && daysWithin({ from: t.start, to: t.end }, { from: from, to: to }) > 0)
   const usageChangedUnits = snapshot.units.filter((u) => usageChangedIds.has(u.id)).map((u) => u.name)
   // Davon die, deren Nutzung von „vermietet“ weg wechselt (#262, Durchsicht K2): nur dort kann § 82b Abs. 2 greifen.
   const usageLeftRentalUnits = snapshot.units.filter((u) => usageChangedIds.has(u.id) && leavesRentalWithin(u, snapshot.period.from, snapshot.period.to)).map((u) => u.name)
@@ -4945,7 +4918,7 @@ function caretakerParts(item: SnapshotCostItem, tenancies: readonly SnapshotTena
     if (contractIds.has(t.id) || (t.caretakerTasks ?? []).length === 0) continue
     const a = maxText(t.start, from)
     const b = t.end === null ? to : minText(t.end, to)
-    const of = rangeOverlapDays(a, b, a, b)
+    const of = spanDays({ from: a, to: b })
     const days = of > 0 ? caretakerDays(t.caretakerTasks, item.category, a, b) : 0
     if (days > 0) parts.set(t.id, { days, of })
   }
@@ -5217,7 +5190,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         return f <= t ? [{ from: f, to: t }] : []
       }))
     }
-    return common.reduce((a, c) => a + rangeOverlapDays(c.from, c.to, c.from, c.to), 0)
+    return common.reduce((a, c) => a + spanDays({ from: c.from, to: c.to }), 0)
   }
   // Ganz selbstgenutzt im Zeitraum: Nur dann wird der Rest des Hauptzählers Eigenanteil (#116).
   const wholeSelf = (u: { id: string }): boolean => usageIn(u).self >= diy
@@ -5275,7 +5248,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Fiele das `unit` später aus ihr heraus, übersetzte das weiterhin, und die Engine stürzte
   // ab, sobald eine gelöschte Wohnung ein Mietverhältnis hinterlässt (`t.unit` unten).
   const tenancies: TenancyWithUnit[] = snapshot.tenancies.flatMap((t) => {
-    const days = rangeOverlapDays(t.start, t.end, yFrom, yTo)
+    const days = daysWithin({ from: t.start, to: t.end }, { from: yFrom, to: yTo })
     const unit = unitById.get(t.unitId)
     return days > 0 && unit ? [{ ...t, days, unit }] : []
   })
@@ -5296,8 +5269,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const pieces = x.spans.filter((sp) => sp.usage === 'vermietet' && sp.from <= to && sp.to >= from)
       .map((sp) => ({ from: sp.from > from ? sp.from : from, to: sp.to < to ? sp.to : to }))
     const first = pieces[0]
-    const days = first ? rangeOverlapDays(first.from, first.to, yFrom, yTo) : 0
-    const rentedDays = pieces.reduce((a, p) => a + rangeOverlapDays(p.from, p.to, yFrom, yTo), 0)
+    const days = first ? daysWithin({ from: first.from, to: first.to }, { from: yFrom, to: yTo }) : 0
+    const rentedDays = pieces.reduce((a, p) => a + daysWithin({ from: p.from, to: p.to }, { from: yFrom, to: yTo }), 0)
     if (t.days > days) usageConflicts.push({ t, days: t.days - rentedDays, later: rentedDays - days })
     if (!first) return []
     return [{ ...t, start: first.from > from ? first.from : t.start, end: first.to < to ? first.to : t.end, days }]
@@ -5897,8 +5870,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // feststeht, welche Abrechnungen bleiben (unten, nach „Ohne Abrechnung“).
   const partialMonths = new Map<string, { t: TenancyWithUnit, partial: PartialMonth[] }>()
   for (const t of partTenancies) {
-    const from = new Date(Math.max(toUTC(t.start), toUTC(yFrom)))
-    const to = t.end ? new Date(Math.min(toUTC(t.end), toUTC(yTo))) : new Date(toUTC(yTo))
+    // Die Grenzen im Zeitraum, auch ohne Tag darin (Abrechnung nur über Heizkosten nach dem Auszug: Ende vor Beginn).
+    const from = maxText(t.start, yFrom)
+    const to = t.end ? minText(t.end, yTo) : yTo
     const prepayment = prepaymentOf(t)
     const partial = prepayment.overridden ? [] : (prepayment.partial ?? []).filter((x) => x.fullCents > 0)
     if (partial.length > 0) partialMonths.set(t.id, { t, partial })
@@ -5911,11 +5885,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       unitId: t.unitId,
       unitName: t.unit.name,
       ...unitKindOf(t.unit, t),
-      persons: personsAt(t, to.toISOString().slice(0, 10)),
+      persons: personsAt(t, to),
       personDays: personDaysInPeriod(t, yFrom, yTo),
       days: t.days,
-      periodStart: from.toISOString().slice(0, 10),
-      periodEnd: to.toISOString().slice(0, 10),
+      periodStart: from,
+      periodEnd: to,
       rows: [],
       totalShareCents: 0,
       total35aCents: 0,
@@ -5994,7 +5968,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const part = meters.reduce((a, m) => a + consumptionInPeriod(readingsOf(m.id), from, to) * scaleOf(m.id), 0)
         return all > 0 ? x.raw * Math.min(1, Math.max(0, part / all)) : 0
       }
-      return t.days > 0 ? x.raw * (rangeOverlapDays(from, to, from, to) / t.days) : 0
+      return t.days > 0 ? x.raw * (spanDays({ from: from, to: to }) / t.days) : 0
     }
     const sign = item.amountCents < 0 ? -1 : 1
     const towards = (v: number) => sign * Math.max(0, v * sign)
@@ -7232,7 +7206,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const selfStatementOf =(sp: SelfPlantPlan, potItems: readonly SnapshotCostItem[], reliefKey: string | null, devicesDue: (p: SelfPot) => boolean): SelfHeatingStatement => {
     const cost = { heating: potCostOf(sp, potItems, 'heating'), water: potCostOf(sp, potItems, 'water') }
     const blocks = selfBlocksOf(sp, potItems)
-    const offDays = (d: string, b: string): number => Math.abs(Math.round((toUTC(d) - toUTC(b)) / MS_DAY))
+    const offDays = (d: string, b: string): number => Math.abs(dayNumber(d) - dayNumber(b))
     return {
       capture: sp.capture,
       ok: sp.weights !== null,
@@ -7919,7 +7893,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Gewicht verteilt nichts; sein Teil steht in `gaps` (der Aufrufer bucht ihn mit eigenem Grund).
     const segmented = (segs: Period[], units: SnapshotUnit[], weight: (u: SnapshotUnit, seg: Period, extra: boolean) => number, byDegree: boolean, amountRaw: number, partTenancies: TenancyWithUnit[],
       fill?: (members: SnapshotUnit[]) => SnapshotUnit[], pools?: Period[]) => {
-      const days = (r: Period) => rangeOverlapDays(r.from, r.to, r.from, r.to)
+      const days = (r: Period) => spanDays({ from: r.from, to: r.to })
       const measure = (r: Period): number => (byDegree && degreeTable && fullDegree > 0 ? degreeDayPermille([r], degreeTable) : days(r))
       const full = byDegree && degreeTable && fullDegree > 0 ? fullDegree : diy
       const cut = (r: Period, from: string, to: string): Period | null => {
@@ -8107,7 +8081,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const flatId = flatIdOfRoom.get(u.id)
         return (extra ? 0 : countOn(u.id, seg.from)) + (flatId === undefined ? 0 : countOn(flatId, seg.from) * unitWeight(u))
       }
-      const daysOf = (r: Period) => rangeOverlapDays(r.from, r.to, r.from, r.to)
+      const daysOf = (r: Period) => spanDays({ from: r.from, to: r.to })
       const segTotal = new Map<string, number>()
       for (const seg of segs) {
         const members = basis.basisUnits.filter((u) => usageIn(u).spans.some((x) => x.usage !== 'ausgenommen' && x.from <= seg.to && x.to >= seg.from))
@@ -8338,7 +8312,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const deducted = of !== null ? of.cents
         : share.mode === 'percent' ? roundHalfAway((item.amountCents * share.basisPoints) / BASIS_POINTS_FULL)
         : general && general.amountCents !== 0 ? roundHalfAway((item.amountCents * generalCents) / general.amountCents) : 0
-      const full = rangeOverlapDays(yFrom, yTo, yFrom, yTo)
+      const full = spanDays({ from: yFrom, to: yTo })
       const shops = b.basisUnits.filter(everGewerbe)
       const others = b.basisUnits.filter((u) => gewerbeDays(u, yFrom, yTo) < full)
       const changing = shops.filter((u) => others.includes(u))
@@ -8392,7 +8366,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         return starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : yTo }))
       }
       const sideDays = (side: CommercialSide, t: TenancyWithUnit): number => kindSegs([t.unit]).filter((seg) => inSide(side, t.unit, seg.from))
-        .reduce((a, seg) => a + rangeOverlapDays(t.start, t.end, seg.from, seg.to), 0)
+        .reduce((a, seg) => a + daysWithin({ from: t.start, to: t.end }, { from: seg.from, to: seg.to }), 0)
       const sideText = (side: CommercialSide) => (side === 'commercial' ? 'Tage als Gewerbe' : 'Tage ohne Gewerbe')
       type GroupRaws = { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps?: { from: string, to: string, raw: number }[]; vacancies?: Vacancy[] } | { noBasis: string } | { none: true }
       // Fläche, Einheiten oder Personen nach Tagen der Gruppe: Eine Einheit zählt in jedem Abschnitt nur, wenn sie dort zur
@@ -8400,7 +8374,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const dayKeyRaws = (side: CommercialSide, key: 'area' | 'units' | 'persons', amount: number, basis: typeof fullBasis): GroupRaws => {
         const segs = kindSegs(basis.basisUnits)
         const segsOf = (u: SnapshotUnit) => segs.filter((seg) => inSide(side, u, seg.from))
-        const daysIn = (u: SnapshotUnit, k: UnitUsage, seg: Period) => usageIn(u).spans.filter((x) => x.usage === k).reduce((a, x) => a + rangeOverlapDays(x.from, x.to, seg.from, seg.to), 0)
+        const daysIn = (u: SnapshotUnit, k: UnitUsage, seg: Period) => usageIn(u).spans.filter((x) => x.usage === k).reduce((a, x) => a + daysWithin({ from: x.from, to: x.to }, { from: seg.from, to: seg.to }), 0)
         if (key === 'persons') {
           const pd = new Map(basis.partTenancies.map((t) => [t.id, segsOf(t.unit).reduce((a, seg) => a + personDaysInPeriod(t, seg.from, seg.to), 0)]))
           const selfPD = basis.selfUnits.reduce((a, u) => a + selfPersonsOf(u) * segsOf(u).reduce((x, seg) => x + daysIn(u, 'eigen', seg), 0), 0)
@@ -8432,7 +8406,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           targets: basis.partTenancies.flatMap((t) => {
             const e = r.tenants.get(t.id)
             if (!e) return []
-            const own = e.parts.reduce((a, x) => a + x.w * rangeOverlapDays(x.from, x.to, x.from, x.to), 0)
+            const own = e.parts.reduce((a, x) => a + x.w * spanDays({ from: x.from, to: x.to }), 0)
             return [{ t, raw: e.raw, basisText: `${num(own)} von ${num(w)} ${word}` }]
           }),
           selfRaw: r.self,
@@ -9146,7 +9120,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }
         if (data.mainPartial) {
           // Der Tag vor dem Zeitraum und sein Ende (#208); im Kalenderjahr wortgleich wie bisher.
-          const vorher = new Date(toUTC(yFrom) - MS_DAY).toISOString().slice(0, 10)
+          const vorher = dayBefore(yFrom)
           const kalender = calendarYearPeriod(year)
           const ende = yFrom === kalender.from && yTo === kalender.to ? 'zum Jahresende' : 'zum Ende des Zeitraums'
           warn('meter.main-partial', `„${item.description}“: der Hauptzähler deckt ${label} nur ${data.mainPartial.days} von ${diy} Tagen ab - bitte Ablesungen zum ${fmtDay(vorher)} und ${ende} (${fmtDay(yTo)}) nachtragen. Bis dahin wird nach den Wohnungszählern verteilt.`, { kind: 'meter', id: data.mainPartial.meterId })
@@ -9250,7 +9224,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
               // Durchsicht S3 (#259): Ein Mietverhältnis ganz in einer Zeit ohne Vermietung hat keine Abrechnung; sein
               // Anteil gehört dann, wie die Nutzung des Tages sagt, zur Eigennutzung bzw. nach außerhalb.
               const own = x.spans.filter((y) => y.from <= u.to && y.to >= u.from)
-                .map((y) => ({ usage: y.usage, days: rangeOverlapDays(y.from > u.from ? y.from : u.from, y.to < u.to ? y.to : u.to, yFrom, yTo) }))
+                .map((y) => ({ usage: y.usage, days: daysWithin({ from: y.from > u.from ? y.from : u.from, to: y.to < u.to ? y.to : u.to }, { from: yFrom, to: yTo }) }))
               const all = own.reduce((a, y) => a + y.days, 0)
               const selfPart = all > 0 ? own.filter((y) => y.usage === 'eigen').reduce((a, y) => a + y.days, 0) / all : 0
               selfRaw += raw * selfPart
@@ -9346,7 +9320,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (item.category !== GEWERBE_ONLY_CATEGORY || forced === 'noBasis' || !booked[i]) return 0
       const from = firstDayIn(x.t)
       const to = lastDayIn(x.t)
-      const total = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1
+      const total = spanDays({ from, to })
       const days = gewerbeDays(x.t.unit, from, to)
       return total > 0 && days < total ? (x.raw * (total - days)) / total : 0
     })
@@ -9975,8 +9949,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const kwh = d.energyKwh ?? (d.quantityUnit === 'kWh' ? d.quantity ?? null : null)
       const range = d.invoiceFrom && d.invoiceTo ? { from: d.invoiceFrom, to: d.invoiceTo } : null
       if (kwh === null || !range || range.to < period.from || range.from > period.to) continue
-      const days = Math.round((toUTC(range.to) - toUTC(range.from)) / MS_DAY) + 1
-      if (coveredDays(readings, range.from, range.to) < days) continue
+      if (coveredDays(readings, range.from, range.to) < spanDays(range)) continue
       const quantity = consumptionInPeriod(readings, range.from, range.to)
       const suspicion = gasUnitSuspicion(meter.unit, kwh, quantity)
       if (!suspicion) continue
@@ -12211,7 +12184,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         prevPeriod: sp?.prevPeriod ? { from: sp.prevPeriod.from, to: sp.prevPeriod.to } : null,
         tenancies: snapshot.tenancies.map((t) => ({ id: t.id, start: t.start, end: t.end })),
         units: { heating: sp ? potShownUnit(sp, 'heating') : 'kWh', water: sp ? potShownUnit(sp, 'water') : 'm³' },
-        periodDays: rangeOverlapDays(host.from, host.to, host.from, host.to),
+        periodDays: spanDays({ from: host.from, to: host.to }),
         pots: potsUnder,
         ...(costShares ? { costShares } : {}),
         attachedCoversPrev: sp?.capture === 'serviceValues',
@@ -12671,7 +12644,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   for (const o of overlaps) {
     const period = (t: SnapshotTenancy) => (t.end ? `${fmtDay(t.start)} bis ${fmtDay(t.end)}` : `ab ${fmtDay(t.start)}`)
     const span = o.to === null ? `seit dem ${fmtDay(o.from)}` : `vom ${fmtDay(o.from)} bis ${fmtDay(o.to)}`
-    const yearDays = rangeOverlapDays(o.inYear.from, o.inYear.to, o.inYear.from, o.inYear.to)
+    const yearDays = spanDays({ from: o.inYear.from, to: o.inYear.to })
     const whole = o.to !== null && o.from === o.inYear.from && o.to === o.inYear.to
     // Je Lesart, was zu viel getragen und was zu viel gutgeschrieben wird. Ist eine Lesart 0, heißt
     // das nur, dass niemand zu viel trägt: Zugunsten der Mieter können sich die Anteile verschieben

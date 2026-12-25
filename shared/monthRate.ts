@@ -18,14 +18,6 @@ const toUTC = (iso: string): number => {
   return value
 }
 
-// Überlappung zweier Zeiträume in Tagen (alle Grenzen inklusiv, ISO-Daten, end=null = offen).
-export function overlapDays(aStart: string, aEnd: string | null, bStart: string, bEnd: string | null): number {
-  const s = Math.max(toUTC(aStart), toUTC(bStart))
-  const e = Math.min(aEnd ? toUTC(aEnd) : Infinity, bEnd ? toUTC(bEnd) : Infinity)
-  if (e < s) return 0
-  return Math.round((e - s) / MS_DAY) + 1
-}
-
 // **Die Monatsregel (#311), eine Stelle für Abrechnung, Mietkonto und das Formular des
 // Mietverhältnisses** (server/src/calc.ts rechnet damit, client/src/tenancyModel.ts zeigt den Anteil
 // im Ein- und Auszugsmonat am Feld). Ein Monat zählt, wenn das
@@ -46,20 +38,6 @@ export function overlapDays(aStart: string, aEnd: string | null, bStart: string,
 // (bei 150 € und Einzug am 15. sind es 2,74 € im März 2025 und 5,00 € im Februar 2025). Maßgeblich bleibt, was der Mieter für den Zeitraum
 // tatsächlich geleistet hat (BGH VIII ZR 240/10 vom 18.05.2011, Rn. 16); dafür ist die Jahreskorrektur
 // da, und `prepayment.partial-month` weist darauf hin.
-// Wie `overlapDays(Tag nach aAfter, aEnd, bStart, bEnd)` ohne den Umweg über einen Text für den Tag danach (#1084: die
-// Tagesabdeckung der Zähler fragt das je Segment und Zeitraum). Nur für Tage in der Form JJJJ-MM-TT; sonst `null`, und
-// der Aufrufer rechnet wie bisher.
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-export function overlapDaysAfter(aAfter: string, aEnd: string, bStart: string, bEnd: string): number | null {
-  if (!ISO_DAY.test(aAfter) || !ISO_DAY.test(aEnd) || !ISO_DAY.test(bStart) || !ISO_DAY.test(bEnd)) return null
-  const after = toUTC(aAfter)
-  if (Number.isNaN(after)) return null
-  const s = Math.max(after + MS_DAY, toUTC(bStart))
-  const e = Math.min(toUTC(aEnd), toUTC(bEnd))
-  if (e < s) return 0
-  return Math.round((e - s) / MS_DAY) + 1
-}
-
 export function monthShare(t: { start: string, end: string | null }, month: string): { days: number, of: number } {
   // Wie `overlapDays(t.start, t.end, 'JJJJ-MM-01', 'JJJJ-MM-<letzter>')`, die Grenzen des Monats gemerkt (#651): Mietkonto,
   // Tilgung und Steuer fragen dieselben Monate zehntausendfach.
