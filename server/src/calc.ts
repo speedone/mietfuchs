@@ -95,7 +95,7 @@ import { coversDate, createLawLog, dayAfter, dayBefore, germanDate, law, LAW_AS_
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths } from '../../shared/law/bgb-betrkv.ts'
 import { switchFindings, switchText } from './heatDelivery.ts'
 import { cheapRentOf, type LastOwned } from './cheapRent.ts'
-import { costDays, isEmptyWindow, ownedShares, ownedWindow, tenancyFactor, usageRanges, vacantRanges, type KeyUsage, type UsedBy } from './ownedWindow.ts'
+import { costDays, isEmptyWindow, monthFactor, ownedShares, ownedWindow, usageRanges, vacantRanges, type KeyUsage, type UsedBy } from './ownedWindow.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvInfoDistrict, hkvMonthlyInfo, hkvHeatPumpCapture, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, type DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { plantDevices, remoteReadingVerdict, servedUnitIds } from './remoteReading.ts'
 import { monthlyInfoMonths, openMonths } from './monthlyInfo.ts'
@@ -1156,7 +1156,8 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
       return type && only ? days + snapshot.units.reduce((a, u) => a + (only.has(u.id) ? 0 : flatPart(u, [r], 'outside')), 0) : days
     },
     mainRest,
-    unmeteredSelf: type && mains.length > 0 ? members.find((u) => !read(u.id) && !flatQuantity.has(flatOf.get(u.id) ?? '') && usageRanges(u, 'eigen', year).length > 0) ?? null : null,
+    mainTotal: type && members.some((u) => !read(u.id) && !flatQuantity.has(flatOf.get(u.id) ?? '') && !(u.noConnection ?? []).includes(type) && usageRanges(u, 'eigen', year).length > 0)
+      ? mains.reduce((a, m) => a + use(m, year), 0) : 0,
     measure,
   }
 }
@@ -3241,17 +3242,17 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     ownedByItem.set(item.id, value)
     return value
   }
-  // Die Umlagen eines Mieters in der Quote, die auf die Besitzzeit entfallen: je Zeile **nach seinen Tagen**, auch wo der Anteil an
-  // der Position der Menge folgt (`usageFactor`). Die ortsübliche Miete im Nenner zählt jeden Monat gleich; nach Gradtagen oder
-  // Verbrauch gerechnet, kippte die Quote allein durch den Tag des Verkaufs (Auslegung, siehe Kopf von cheapRent.ts).
+  // Die Umlagen eines Mieters in der Quote, die auf die Besitzzeit entfallen, **mit demselben Zeitmaß wie die Miete**: nach Monaten,
+  // ein angebrochener nach Tagen (`monthFactor`, #1330). Der Anteil an der Position folgt dagegen der Menge (`usageFactor`). Nicht
+  // gerundet, damit die Quote auf der Grenze nicht am Tag des Kaufs hängt.
   const ownedCharges = (st: Statement, window: DayRange): number => {
     const t = tenancyById.get(st.tenancyId)
     if (!t) return 0
-    const whole = tenancyFactor(t, {}, wholeYear, window)
-    return Math.round(recurringShareCents(st) * whole + st.rows.reduce((a, r) => {
+    const whole = monthFactor(t, {}, wholeYear, window)
+    return recurringShareCents(st) * whole + st.rows.reduce((a, r) => {
       const item = r.kind === 'co2Refund' ? undefined : same?.part.items.find((c) => c.id === r.costItemId)
-      return item ? a + r.shareCents * (tenancyFactor(t, item, wholeYear, window) - whole) : a
-    }, 0))
+      return item ? a + r.shareCents * (monthFactor(t, item, wholeYear, window) - whole) : a
+    }, 0)
   }
   const cheap = cheapRentOf({
     year,
@@ -4736,6 +4737,8 @@ type ConsumptionByTypeEntry = {
   main: number | null
   // Der Rest des Hauptzählers aus `planMeterRest` (Hauptzähler minus Wohnungszähler), gesetzt mit `main`.
   mainRest: number | null
+  // Der Teil davon, der Eigenanteil ist und schon in `selfConsumption` steckt (#1331).
+  mainRestSelf: number
   mainPartial: { meterId: string, days: number } | null
   mainBelowUnits: { main: number, units: number } | null
   mainGap: { main: number, units: number } | null
@@ -4795,7 +4798,7 @@ export const isNotAllocable = (category: string): boolean => NOT_ALLOCABLE_CATEG
 // Überhang zweier sich überschneidender Mietverhältnisse den Eigenanteil, und der private Teil
 // erschien in der Steuerübersicht als abziehbar). Die übrigen Gründe beschreiben, was bleibt, und
 // können sich mit dem Eigenanteil überschneiden (der Rest des Hauptzählers ist bei einer
-// selbstgenutzten Wohnung ohne Zähler ihr Eigenanteil). Sie bekommen deshalb der Reihe nach
+// selbstgenutzten Wohnung ohne Zähler ihr Eigenanteil; `landlordReasonCents` stellt den Grund danach richtig). Sie bekommen deshalb der Reihe nach
 // höchstens, was noch übrig ist, wie vor #202 in der Zerlegung, nur jetzt vor dem Runden. Ein
 // negativer Wert eines Grundes (ein rückwärts laufender Zähler außerhalb) bleibt bei seinem Grund
 // und erscheint nicht unter fremdem Namen. Der letzte Grund ist der Rest: bei Einzelbeträgen der
@@ -4851,6 +4854,21 @@ function landlordRecipients(
     ...(noDevices !== 0 ? [{ key: 'noDevices', landlord: true, raw: noDevices }] : []),
     { key: item.key === 'amounts' ? 'amountsRest' : 'vacancy', landlord: true, raw: rest },
   ]
+}
+
+// Der Rest des Hauptzählers, der schon als Eigenanteil zählt, nimmt sich in `landlordRecipients` sonst noch einmal seinen Teil vom
+// Leerstand (#1331). Hier wandert er zwischen den beiden Zeilen des Vermieters zurück, **erst nach dem Verteilen**: Eine Zeile
+// weniger im Restverfahren könnte einem Mieter einen Cent geben oder nehmen.
+function landlordReasonCents(recipients: readonly Recipient[], cents: number[], ownRestRaw: number, selfRestRaw: number): number[] {
+  const [rest, vacancy] = ['mainMeterRest', 'vacancy'].map((key) => recipients.findIndex((r) => r.landlord && r.key === key))
+  if (selfRestRaw === 0 || rest === undefined || vacancy === undefined || rest < 0 || vacancy < 0) return cents
+  const raw = recipients[rest]?.raw ?? 0
+  const kept = Math.abs(cleanRaw(ownRestRaw)) < Math.abs(raw) ? cleanRaw(ownRestRaw) : raw
+  if (Math.abs(raw - kept) < NOISE) return cents
+  const pair = distributeCents((cents[rest] ?? 0) + (cents[vacancy] ?? 0), [
+    { key: 'mainMeterRest', landlord: true, raw: kept }, { key: 'vacancy', landlord: true, raw: raw + (recipients[vacancy]?.raw ?? 0) - kept },
+  ])
+  return cents.map((c, k) => (k === rest ? pair[0] ?? 0 : k === vacancy ? pair[1] ?? 0 : c))
 }
 
 // Die Umlagevereinbarung je Mietverhältnis (#258): die Kennungen einer der beiden Listen der Position. Nicht bei
@@ -5500,6 +5518,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       let mainShared: ConsumptionByTypeEntry['mainShared'] = null
       let mainSelfByDays = false
       let mainRest: number | null = null
+      let mainRestSelf = 0
       if (mainOfType.length > 0 && unmetered.length > 0) {
         // **Über die Restverteilung (#98, Entwurf „Bestehende Logik“)** mit festem Ziel: Rest beim Vermieter bzw.
         // Eigenanteil, Zahl für Zahl wie vorher (`asMainMeterRest`). Hinter dem Hauptzähler hängen alle Wohnungszähler
@@ -5540,6 +5559,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           if (own.share > 0) selfConsumption += plan.rest * own.share
           mainSelfByDays = own.notice === 'days'
           mainRest = plan.rest
+          mainRestSelf = own.share > 0 ? plan.rest * own.share : 0
           basis = main
         }
       } else if (mainOfType.length > 0 && !mainShort && basis - main > READING_ROUNDING * (meters.length + mainOfType.length)) {
@@ -5563,7 +5583,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }
       byType[type] = {
         meters, basis, perUnit, selfConsumption, outsidePhased, mainSelfByDays, unmetered, limited: only !== null,
-        hasMain: mainOfType.length > 0, main: mainBasis, mainRest, mainPartial, mainBelowUnits, mainGap, mainShared, partial,
+        hasMain: mainOfType.length > 0, main: mainBasis, mainRest, mainRestSelf, mainPartial, mainBelowUnits, mainGap, mainShared, partial,
         scaleOf, unitProblem: scale.problem, unit: scale.problem ? '' : scale.unit,
       }
     }
@@ -7739,6 +7759,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     let customUnassignedRaw = 0
     let outsideRaw = 0
     let mainRestRaw = 0
+    let mainRestSelfRaw = 0
     // #690: der Teil Warmwasser einer Heizposition, wenn keine versorgte Wohnung angeschlossen ist.
     let noWaterRaw = 0
     // Schlüssel nach Geräten (#801): Abschnitte gleicher Basis ohne Gerätetage (`gaps` aus `segmented`), Grund `noDevices`.
@@ -9014,7 +9035,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const inBasis = new Set(b.basisUnits.map((u) => u.id))
         const yearOf = (m: SnapshotMeter) => consumptionInPeriod(readingsOf(m.id), yFrom, yTo) * data.scaleOf(m.id)
         outsideRaw = item.amountCents * ((data.meters.filter((m) => !inBasis.has(m.unitId) && !roomsOfFlat.has(m.unitId)).reduce((a, m) => a + yearOf(m), 0) + data.outsidePhased) / data.basis)
-        if (data.mainRest !== null) mainRestRaw = item.amountCents * (data.mainRest / data.basis)
+        if (data.mainRest !== null) {
+          mainRestRaw = item.amountCents * (data.mainRest / data.basis)
+          mainRestSelfRaw = item.amountCents * (data.mainRestSelf / data.basis)
+        }
         if (data.mainPartial) {
           // Der Tag vor dem Zeitraum und sein Ende (#208); im Kalenderjahr wortgleich wie bisher.
           const vorher = new Date(toUTC(yFrom) - MS_DAY).toISOString().slice(0, 10)
@@ -9722,7 +9746,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Runden und ohne Begrenzung: Er kann nicht über dem Vermieteranteil liegen und nicht das
     // Vorzeichen wechseln, eine Gutschrift senkt ihn ebenso (#129). Geht die Position aus einem
     // einzigen Grund ganz an den Vermieter, gilt dieser Grund und kein Eigenanteil.
-    const parts: LandlordPart[] = recipients.flatMap((r, k) => (r.landlord && cents[k] !== 0 ? [{ reason: r.key as LandlordReason, cents: cents[k] }] : []))
+    const reasonCents = forced ? cents : landlordReasonCents(recipients, cents, mainRestRaw - mainRestSelfRaw, mainRestSelfRaw)
+    const parts: LandlordPart[] = recipients.flatMap((r, k) => (r.landlord && reasonCents[k] !== 0 ? [{ reason: r.key as LandlordReason, cents: reasonCents[k] }] : []))
     if (!forced) selfUsedShareCents += parts.find((p) => p.reason === 'selfUse')?.cents ?? 0
     // Vorwegabzug (Heizung PR 6, Durchsicht M-2): Reicht der Rest der Position nicht für den
     // CO₂-Anteil, kappt `take()` ihn. Mehr als den Rundungsspielraum heißt: L steckt in einer

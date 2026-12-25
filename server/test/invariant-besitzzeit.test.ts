@@ -100,11 +100,10 @@ test('Invariante: Quote und gekürzter Anteil hängen bei gleichbleibenden Miete
       const where = `Startwert ${seed}, ${w.bought ?? ''}-${w.sold ?? ''}`
       const r = report(s, w)
       const t = first(r)
-      // Miete zählt nach Monaten, Umlagen nach Tagen: Die Quote weicht genau um dieses Verhältnis bei den Umlagen ab, dazu
-      // höchstens je ein halber Cent für die Umlagen und die Miete des angebrochenen Monats.
-      const months = t.comparisonCents / p.comparisonCents
-      const drift = Math.abs(DAYS(w.from, w.to) / 365 / months - 1) * p.chargesCents / p.comparisonCents
-      near(t.entgeltCents / t.comparisonCents, p.entgeltCents / p.comparisonCents, drift + 2 / t.comparisonCents, `${where}: Quote`)
+      // Miete und Umlagen zählen nach demselben Zeitmaß: Es bleibt je ein halber Cent für die Umlagen, die Miete und die ortsübliche
+      // Miete des angebrochenen Monats.
+      near(t.entgeltCents / t.comparisonCents, p.entgeltCents / p.comparisonCents, 1.5 / t.comparisonCents, `${where}: Quote`)
+      assert.equal(t.quotePercent, p.quotePercent, `${where}: Quote in Prozent`)
       // Zwischenablesungen verschieben den Anteil an der Position (A verbraucht fast alles im Januar), nicht die Quote.
       const read = first(report({ ...s, readings: [...s.readings ?? [], ...s.units.flatMap((_, i) => (s.meters?.some((m) => m.id === `m${i}`) ? [reading(`m${i}`, '2026-01-31', i === 0 ? 9 : 1)] : []))] }, w))
       assert.equal(read.entgeltCents, t.entgeltCents, `${where}: Quote mit Zwischenablesung`)
@@ -132,9 +131,9 @@ test('Invariante: Quote und gekürzter Anteil hängen bei gleichbleibenden Miete
 test('Quote bei Gradtagen: Der Verkauf im Sommer hebt sie nicht über die Grenze', () => {
   const s = stock(['A', 'B'].map((id) => tenancy(id, { baseRents: [{ from: '2024-01', monthlyCents: 24000 }] })), [degreeItem(300000)], 73500)
   const r = report({ ...s, ...degreePlant, units: s.units.map((u) => ({ ...u, areaM2: 50 })) }, { sold: '2026-06-30' })
-  // 6 × 240 € + 1.500 € × 181/365 = 2.183,84 € von 6 × 735 € = 4.410 €, also 49,52 %
-  assert.deepEqual([first(r).entgeltCents, first(r).comparisonCents, first(r).verdict], [218384, 441000, 'split'])
-  assert.equal(300000 - cutOf(r, 'degree'), 224280)
+  // 6 × 240 € + 1.500 € × 6/12 = 2.190 € von 6 × 735 € = 4.410 €, also 49,65 %; 3.000 − 1.500 × (1 − 2.190 / 4.410)
+  assert.deepEqual([first(r).entgeltCents, first(r).comparisonCents, first(r).verdict], [219000, 441000, 'split'])
+  assert.equal(300000 - cutOf(r, 'degree'), 224490)
 })
 
 test('Invariante: Die Anteile laut Abrechnung sind zusammen nie mehr als die Position, die Kürzung nie mehr als das Abziehbare', () => {
@@ -182,7 +181,7 @@ test('Leistungszeitraum: Einzelbeträge und Kosten nur nach dem Kauf zählen gan
     const r = report(stock([tenancy('A')], [item('m', { key: 'amounts', category: 'Heizung und Warmwasser', amountCents: 180000, tenancyAmounts: { A: 180000 }, ...over })]), { bought: '2026-07-01' })
     return { charges: first(r).chargesCents, text: JSON.stringify(r.expenses.items) }
   }
-  assert.equal(amounts({}).charges, Math.round(180000 * 184 / 365), 'ohne Angabe: das ganze Jahr')
+  assert.equal(amounts({}).charges, 90000, 'ohne Angabe: das ganze Jahr, davon 6 von 12 Monaten')
   assert.equal(amounts({ serviceFrom: '2026-07-01', serviceTo: '2026-12-31' }).charges, 180000)
   assert.match(amounts({}).text, /Zeit vom 01\.07\.2026 bis 31\.12\.2026.*Einzelbeträge gelten dabei/)
 })
@@ -282,20 +281,20 @@ function threeFlats(b: [string, number][], over: { unit?: string; type?: 'kaltwa
   }, { bought: '2026-07-01' }), 'w')
 }
 test('Nach Verbrauch: Ein Zähler in Litern zählt in der Besitzzeit wie einer in m³', () => {
-  assert.equal(threeFlats([[D0, 100], [D1, 140]]), 94376)
-  assert.equal(threeFlats([[D0, 100000], [D1, 140000]], { unit: 'l' }), 94376)
+  assert.equal(threeFlats([[D0, 100], [D1, 140]]), 94359)
+  assert.equal(threeFlats([[D0, 100000], [D1, 140000]], { unit: 'l' }), 94359)
 })
 test('Nach Verbrauch: Eine frühe Anfangsablesung zählt anteilig, eine zusätzliche im Dezember des Vorjahres nicht mit', () => {
   // 41 Tage vor dem Jahr mit 0,1 m³ je Tag, danach 40 m³ im Jahr
   const early = threeFlats([['2025-11-20', 95.9], [D0, 100], ['2026-07-02', 120], [D1, 140]])
-  assert.equal(threeFlats([['2025-12-05', 90], [D0, 100], [D1, 140]]), 94376)
+  assert.equal(threeFlats([['2025-12-05', 90], [D0, 100], [D1, 140]]), 94359)
   assert.equal(early, threeFlats([[D0, 100], ['2026-07-02', 120], [D1, 140]]))
   // Ohne Ablesung zum Jahreswechsel: 224 Tage bis zum 02.07., davon 183 im Jahr
   const from = 120 - (183 * 25) / 224
   near(threeFlats([['2025-11-20', 95], ['2026-07-02', 120], [D1, 140]]), threeFlats([[D0, from], ['2026-07-02', 120], [D1, 140]]), 1, 'früher Anfang')
 })
 test('Nach Verbrauch: Beim Kaltwasser zählt auch der Warmwasserzähler einer Wohnung, wie in der Abrechnung', () => {
-  assert.equal(threeFlats([[D0, 100], [D1, 140]], { type: 'warmwasser' }), 94376)
+  assert.equal(threeFlats([[D0, 100], [D1, 140]], { type: 'warmwasser' }), 94359)
 })
 
 test('Invariante: Einheit des Zählers und Ablesungen vor dem Jahr ändern keine Kürzung, bei zufälligen Leerständen', () => {
@@ -358,10 +357,12 @@ function withRooms(f: RoomFlat, meters: 'flat' | 'rooms', roomSplit: 'area' | 'p
 test('Nach Verbrauch: leere Zimmer unter dem Zähler ihrer Wohnung zählen mit ihren leeren Tagen', () => {
   const f: RoomFlat = { rooms: [tenancy('Z1', { end: '2026-06-30' }), tenancy('Z2', { end: '2026-06-30' }), tenancy('Z3'), tenancy('Z4')], areas: [20, 20, 20, 20], others: [tenancy('C', { start: '2026-07-01' })], use: 80 }
   const deductible = (s: TaxSource, o: Owned): number => 120000 - cutOf(report(s, o), 'w')
-  for (const [o, cents] of [[{ bought: '2026-07-01' }, 100394], [{ sold: '2026-06-30' }, 100375]] as const) {
-    assert.equal(deductible(withRooms(f, 'rooms'), o), cents)
-    assert.equal(deductible(withRooms(f, 'flat'), o), cents)
-    assert.equal(deductible(withRooms(f, 'flat', 'persons'), o), cents)
+  for (const [o, cents] of [[{ bought: '2026-07-01' }, 100385], [{ sold: '2026-06-30' }, 100385]] as const) {
+    // 300 € von 1.200 €, Umlagen 150 €: 1.200 − 300 × (1 − 1.350 / 3.900) = 1.003,85 €;
+    // ein Cent Spielraum, weil die Abrechnung auf ganze Cent teilt
+    near(deductible(withRooms(f, 'rooms'), o), cents, 1, JSON.stringify(o))
+    near(deductible(withRooms(f, 'flat'), o), cents, 1, JSON.stringify(o))
+    near(deductible(withRooms(f, 'flat', 'persons'), o), cents, 1, JSON.stringify(o))
   }
 })
 test('Invariante: Zähler der Wohnung oder eigene Zähler der Zimmer ergeben dieselbe Kürzung, bei zufälligen Leerständen', () => {
@@ -395,27 +396,29 @@ test('Nach Verbrauch mit Zwischenablesung beim Auszug: Der Leerstand zählt mit 
       readings: [reading('muA', D0, 0), reading('muA', D1, 40), reading('muC', D0, 0), reading('muC', D1, 40), reading('muB', D0, 0), reading('muB', '2026-03-31', 40), reading('muB', D1, 42.75)],
     }, o), 'w')
   }
-  assert.equal(deductible({ bought: '2026-07-01' }), 83174)
-  assert.equal(deductible({ sold: '2026-06-30' }), 101019)
+  // Umlagen 40/122,75 × 1.200 € = 391,04 €, davon 6/12: Quote 1.395,52 / 3.900. Kauf: 20,1644 von 42,1688 m³ sind 573,82 €, also
+  // 1.200 − 573,82 × (1 − 0,35783) = 831,51 €. Verkauf: 19,8356 von 80,5812 m³ sind 295,39 €, also 1.010,31 €.
+  near(deductible({ bought: '2026-07-01' }), 83151, 1, 'Kauf')
+  near(deductible({ sold: '2026-06-30' }), 101031, 1, 'Verkauf')
 })
 
 // Die Beispiele aus #1327: je 1.200 €, zwei Wohnungen mit 50 m², A für 200 € von 650 € ortsüblich
-test('Personen, Gradtage und Nutzungswechsel: Der Anteil folgt dem Schlüssel, die Quote den Tagen', () => {
+test('Personen, Gradtage und Nutzungswechsel: Der Anteil folgt dem Schlüssel, die Quote den Monaten', () => {
   const deductible = (b: Partial<Tenancy>, i: Item, o: Owned, over: Partial<TaxSource> = {}): number => {
     const s = stock([tenancy('A'), tenancy('B', b)], [{ ...i, amountCents: 120000 }], 65000)
     return 120000 - cutOf(report({ ...s, units: s.units.map((u) => ({ ...u, areaM2: 50 })), ...over }, o), i.id)
   }
   const more = { personHistory: [{ from: '2024-01-01', persons: 1 }, { from: '2026-07-01', persons: 3 }] }
-  assert.equal(deductible(more, item('p', { key: 'persons' }), { bought: '2026-07-01' }), 100777)
-  assert.equal(deductible(more, item('p', { key: 'persons' }), { sold: '2026-06-30' }), 81505)
-  // Anteil 600 € (B ist leer), Umlagen 600 € × 184/365: 1.200 − 600 × (1 − 1.502,47 / 3.900)
-  assert.equal(deductible({ end: '2026-06-30' }, degreeItem(0), { bought: '2026-07-01' }, degreePlant), 83115)
-  // Im Jahr 1.200 € × (181 + 184/2) / 365 = 897,53 €, davon 184/365 in der Quote. Anteil 599,99 €, weil die Abrechnung
-  // auf ganze Cent teilt (897,53 und 302,47 €): 1.200 − 599,99 × (1 − 1.652,45 / 3.900)
+  assert.equal(deductible(more, item('p', { key: 'persons' }), { bought: '2026-07-01' }), 100765)
+  assert.equal(deductible(more, item('p', { key: 'persons' }), { sold: '2026-06-30' }), 81530)
+  // Anteil 600 € (B ist leer), Umlagen 600 € × 6/12: 1.200 − 600 × (1 − 1.500 / 3.900)
+  assert.equal(deductible({ end: '2026-06-30' }, degreeItem(0), { bought: '2026-07-01' }, degreePlant), 83077)
+  // Im Jahr 1.200 € × (181 + 184/2) / 365 = 897,53 €, davon 6/12 in der Quote. Anteil 599,99 €, weil die Abrechnung
+  // auf ganze Cent teilt (897,53 und 302,47 €): 1.200 − 599,99 × (1 − 1.648,77 / 3.900)
   const late = stock([tenancy('A')], [], 65000).units.map((u) => ({ ...u, areaM2: 50 }))
   assert.equal(deductible({ start: '2026-07-01' }, item('u', { key: 'units' }), { bought: '2026-07-01' }, {
     units: [...late, { id: 'uB', propertyId: H, name: 'uB', areaM2: 50, participates: false, usageChanges: [{ from: '2026-07-01', usage: 'vermietet' }], localRents: [] }],
-  }), 85423)
+  }), 85366)
 })
 
 // **Jeder Tag für sich.** Der Maßstab ist hier unabhängig von der Berechnung: Für jeden Tag steht fest, wie viel jede Wohnung an ihm
@@ -526,3 +529,57 @@ for (const kind of DAY_CASES) {
     assert.ok(checked > SEEDS.length, String(checked))
   })
 }
+
+// **Unverändertes Mietverhältnis, beliebiger Tag** (#1330): Zwei Wohnungen zu 50 m², A für 200 € bei ortsüblich 650 €, 3.000 € nach
+// Fläche, also genau 50 %: 200 + 1.500/12 = 325 € von 650 € im Monat. Jede Kürzung hier wäre allein der Tag des Verkaufs.
+const YEAR_ENDS = Array.from({ length: 11 }, (_, i) => new Date(Date.UTC(YEAR, i + 1, 0)).toISOString().slice(0, 10))
+test('Quote genau auf der Grenze: Kein Tag des Kaufs oder Verkaufs macht aus 50 % eine Kürzung', () => {
+  const s = stock([tenancy('A'), tenancy('B')], [item('w', { amountCents: 300000 }), item('r', { category: 'Nicht umlagefähig' })], 65000)
+  const even = { ...s, units: s.units.map((u) => ({ ...u, areaM2: 50 })) }
+  const days: Owned[] = [{}, ...YEAR_ENDS.map((sold) => ({ sold })), ...Array.from({ length: 364 }, (_, i) => ({ bought: new Date(Date.UTC(YEAR, 0, 2 + i)).toISOString().slice(0, 10) }))]
+  for (const o of days) {
+    const r = report(even, o)
+    assert.deepEqual([first(r).quotePercent, first(r).verdict, cutOf(r, 'r'), cutOf(r, 'w')], [50, 'forecast', 0, 0], JSON.stringify(o))
+  }
+  const sold = first(report(even, { sold: '2026-06-30' }))
+  assert.deepEqual([sold.chargesCents, sold.entgeltCents, sold.comparisonCents], [75000, 195000, 390000])
+})
+test('Invariante: Die Quote hängt nicht am Tag des Kaufs oder Verkaufs, auch bei Einzug oder Auszug mitten im Monat', () => {
+  for (const seed of SEEDS) {
+    const r = makeRng(seed + 1330)
+    const int = (n: number): number => Math.floor(r() * n)
+    const on = (from: number, to: number): string => new Date(Date.UTC(YEAR, 0, 1 + from + int(to - from))).toISOString().slice(0, 10)
+    const base = allKeys(seed)
+    // Monatliche Miete, die auch im angebrochenen Monat nicht gerundet wird (durch 28, 30 und 31 teilbar)
+    const over = [{ start: on(1, 170) }, { end: on(190, 360) }, { start: on(1, 170), end: on(190, 360) }, {}][seed % 4]
+    const s = { ...base, tenancies: base.tenancies.map((t, i) => (i === 0 ? { ...t, ...over, baseRents: [{ from: '2024-01', monthlyCents: 13020 }], prepayments: [] } : t)), units: base.units.map((u, i) => (i === 0 ? { ...u, localRents: [{ ...RENT, monthlyCents: 1302000 }] } : u)) }
+    const plain = first(report(s))
+    for (const o of [{ sold: YEAR_ENDS[5 + int(6)] }, { bought: on(1, 185) }, { bought: on(1, 90), sold: YEAR_ENDS[5 + int(6)] }] as Owned[]) {
+      const t = first(report(s, o))
+      near(t.entgeltCents / t.comparisonCents, plain.entgeltCents / plain.comparisonCents, 1.5 / t.comparisonCents, `Startwert ${seed}, ${JSON.stringify({ ...over, ...o })}`)
+    }
+  }
+})
+
+// Eine selbstgenutzte Wohnung ohne Zähler hinter dem Hauptzähler, daneben Leerstand (#1331): A 30 m³ bis Ende Juni, danach 10 m³,
+// B leer mit 20 m³, C selbstgenutzt ohne Zähler, der Hauptzähler je 60 m³ im Halbjahr. Wasser 1.200 €.
+function besideSelf(c: Partial<TaxSource['units'][number]>): TaxSource {
+  const s = stock([tenancy('A', { prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })], [item('w', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents: 120000 })], 65000)
+  const meter = (id: string, unitId: string | null) => ({ id, propertyId: H, name: id, unitId, type: 'kaltwasser' as const, unit: 'm³' })
+  return {
+    ...s, units: [...s.units.map((u) => ({ ...u, areaM2: 50 })), { id: 'uB', propertyId: H, name: 'uB', areaM2: 50, participates: true, localRents: [] },
+      { id: 'uC', propertyId: H, name: 'uC', areaM2: 50, participates: false, selfUsed: true, selfPersons: 1, localRents: [], ...c }],
+    meters: [meter('a', 'uA'), meter('b', 'uB'), meter('main', null)] as TaxSource['meters'],
+    readings: [reading('a', D0, 0), reading('a', '2026-06-30', 30), reading('a', D1, 40), reading('b', D0, 0), reading('b', D1, 20), reading('main', D0, 0), reading('main', '2026-06-30', 60), reading('main', D1, 120)],
+  }
+}
+test('Nach Verbrauch: Der Rest des Hauptzählers zählt neben Leerstand nur einmal', () => {
+  const left = (o: Owned, c: Partial<TaxSource['units'][number]> = {}): number => cutOf(report(besideSelf(c), o), 'w')
+  // Umlagen 400 € im Jahr, davon 6/12: Quote 1.400 / 3.900. Verkauf 30 von 60 m³ = 600 €, Kauf 10 von 60 m³ = 200 €
+  assert.equal(left({ sold: '2026-06-30' }), Math.round(60000 * (1 - 1400 / 3900)))
+  assert.equal(left({ bought: '2026-07-01' }), Math.round(20000 * (1 - 1400 / 3900)))
+  // C zieht am 01.10. ein Mieter ein: Der Rest teilt sich in Eigenanteil und Rest beim Vermieter, der Anteil von A bleibt derselbe.
+  const change = { usageChanges: [{ from: '2026-10-01', usage: 'vermietet' as const }] }
+  near(left({ sold: '2026-06-30' }, change), 38462, 1, 'Nutzungswechsel, Verkauf')
+  near(left({ bought: '2026-07-01' }, change), 12821, 1, 'Nutzungswechsel, Kauf')
+})

@@ -173,6 +173,20 @@ test('Vermieteranteil, Hauptzähler: gemessener Verbrauch einer leeren Wohnung i
   assert.deepEqual(partsOf(s), [{ reason: 'mainMeterRest', cents: 50000 }, { reason: 'vacancy', cents: 20000 }])
 })
 
+test('Vermieteranteil, Hauptzähler: Ist der Rest Eigenanteil, bleibt der Verbrauch der leeren Wohnung Leerstand (#1331)', () => {
+  // Hauptzähler 120 m³, A vermietet 40, B leer 20, C selbstgenutzt ohne Zähler: 60 m³ Rest.
+  const of = (c: Partial<Parameters<typeof unit>[1]>) => settle({
+    units: [unit('a'), unit('b'), unit('c', { participates: false, selfUsed: true, ...c })],
+    tenancies: [tenancy('t-a', 'a', { start: '2024-01-01' })],
+    costItems: [{ ...water, amountCents: 120000 }],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b')],
+    readings: [...used('hz', 120), ...used('za', 40), ...used('zb', 20)],
+  })
+  assert.deepEqual(partsOf(of({})), [{ reason: 'selfUse', cents: 60000 }, { reason: 'vacancy', cents: 20000 }])
+  // Ab 01.07. vermietet und leer: 181/365 des Rests Eigenanteil, der übrige Rest beim Hauptzähler, der Leerstand unverändert
+  assert.deepEqual(partsOf(of({ usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })), [{ reason: 'selfUse', cents: 29753 }, { reason: 'mainMeterRest', cents: 30247 }, { reason: 'vacancy', cents: 20000 }])
+})
+
 test('Vermieteranteil, vereinbarte Anteile: der verfallene Anteil einer Wohnung außerhalb ist kein „Rest unter 100 % der vereinbarten Anteile“', () => {
   const s = settle({
     units: [unit('a'), unit('g', { participates: false })],
