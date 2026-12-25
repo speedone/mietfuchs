@@ -36,10 +36,12 @@
 // (Durchsicht).
 //
 // **Kauf oder Verkauf im Jahr** (#1161, #1167): Quote und Zeitanteile zählen nur die Besitzzeit, aus dem Objekt und ohne
-// neue Verteilung (ownedWindow.ts). **Der Zeitmaßstab der Quote ist eine Auslegung**: Miete und ortsübliche Miete zählen je
-// Monat, Umlagen nach Tagen, auch wo der Anteil an der Position dem Verbrauch oder den Gradtagen folgt; sonst hinge die Quote
-// bei unverändertem Mietverhältnis am Tag des Kaufs oder Verkaufs. Eine Fundstelle zu diesem Jahr wurde nicht gefunden. Kosten nach einem Verkauf in einem früheren Jahr folgen der Quote des letzten Jahres im
-// Besitz (`afterSale`).
+// neue Verteilung (ownedWindow.ts). **Der Zeitmaßstab der Quote ist eine Auslegung**: Miete, ortsübliche
+// Miete und Umlagen zählen alle je Monat, ein angebrochener nach Tagen, auch wo der Anteil an der Position dem Verbrauch oder den
+// Gradtagen folgt; sonst hinge die Quote bei unverändertem Mietverhältnis am Tag des Kaufs oder Verkaufs (#1330). Deshalb entscheidet
+// dort der ungerundete Wert: Ein Rundungscent im Monat des Kaufs hebt oder senkt keine Quote über die Grenze. Eine Fundstelle zu
+// diesem Jahr wurde nicht gefunden. Kosten nach einem Verkauf in einem früheren Jahr folgen der Quote des letzten Jahres im Besitz
+// (`afterSale`).
 //
 // **Keine Doppelkürzung**: Die Wohnung ist vermietet und nicht selbstgenutzt, ihr Anteil am Betrag ist also nicht im
 // privaten Teil. Die Kürzung wird trotzdem auf den abziehbaren Rest geklemmt, damit privat + unentgeltlich + abziehbar
@@ -95,18 +97,22 @@ const roundHalfAway = (x: number): number => (Math.sign(x) * Math.round(Math.abs
 // „50 %“ dastehen. Die kleine Zugabe fängt Gleitkommareste wie 0,66 × 10.000 = 6.600,000…1 ab, nach unten wie oben.
 const floor2 = (q: number): number => Math.floor(q * 10000 + 1e-9) / 100
 
-// Das Soll der Zeile in der Besitzzeit: ihre Monate, ein angebrochener nach Tagen.
+// Das Soll der Zeile in der Besitzzeit: ihre Monate, ein angebrochener nach Tagen. `exactCents` ist die Summe ohne Runden.
 type SollFields = Pick<RentLedgerRow, 'baseRentYearCents' | 'parkingRentYearCents' | 'prepaymentYearCents' | 'heatingPrepaymentYearCents' | 'flatRateYearCents'>
-function sollWithin(row: RentLedgerRow, t: CheapTenancy, own: { start: string; end: string | null }, year: number): SollFields {
-  const sum = (of: (m: RentLedgerRow['months'][number]) => number): number => row.months.reduce((a, m) => {
+type LedgerMonth = RentLedgerRow['months'][number]
+function sollWithin(row: RentLedgerRow, t: CheapTenancy, own: { start: string; end: string | null }, year: number, prepayments: boolean): SollFields & { exactCents: number } {
+  const parts = row.months.map((m) => {
     const month = `${year}-${pad(m.month)}`
     const [all, inside] = [monthShare(t, month).days, monthShare(own, month).days]
-    return inside === 0 || all === 0 ? a : a + (inside === all ? of(m) : roundHalfAway((of(m) * inside) / all))
-  }, 0)
+    return { m, part: all === 0 ? 0 : inside / all }
+  })
+  const sum = (of: (m: LedgerMonth) => number): number => parts.reduce((a, { m, part }) => a + roundHalfAway(of(m) * part), 0)
   return {
     baseRentYearCents: sum((m) => m.baseRentCents), prepaymentYearCents: sum((m) => m.prepaymentCents), flatRateYearCents: sum((m) => m.flatRateCents),
     ...(row.parkingRentYearCents !== undefined ? { parkingRentYearCents: sum((m) => m.parkingRentCents ?? 0) } : {}),
     ...(row.heatingPrepaymentYearCents !== undefined ? { heatingPrepaymentYearCents: sum((m) => m.heatingPrepaymentCents ?? 0) } : {}),
+    exactCents: parts.reduce((a, { m, part }) => a + part * (m.baseRentCents + (m.parkingRentCents ?? 0) + m.flatRateCents
+      + (prepayments ? m.prepaymentCents + (m.heatingPrepaymentCents ?? 0) : 0)), 0),
   }
 }
 
@@ -141,21 +147,28 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
       // Das Mietverhältnis in der Besitzzeit: Ein Beginn am Kauftag und einer davor ergeben dasselbe.
       const own = input.owned ? { start: t.start > owned.from ? t.start : owned.from, end: t.end !== null && t.end < owned.to ? t.end : owned.to } : t
       if (own.end !== null && own.end < own.start) continue
-      const soll = input.owned ? sollWithin(row, t, own, year) : row
+      const statement = input.statements?.find((s) => s.tenancyId === t.id && s.scope !== 'heating')
+      const exact = input.owned ? sollWithin(row, t, own, year, statement === undefined) : null
+      const soll = exact ?? row
       const missingMonths: number[] = []
       let comparisonCents = 0
       // Vom Mieter unmittelbar an Dritte gezahlte Kosten (#257): dieselbe Monatsregel wie die Staffeln.
       let directChargesCents = 0
+      // Ortsüblich und unmittelbar Gezahltes ohne Runden im angebrochenen Monat, nur bei Kauf oder Verkauf
+      let [comparisonExact, directExact] = [0, 0]
       for (let m = 1; m <= 12; m++) {
         const mm = `${year}-${pad(m)}`
         if (monthShare(own, mm).days === 0) continue
         if (!schedule.some((e) => e.from <= mm)) missingMonths.push(m)
         comparisonCents += rateInMonth(schedule, own, mm)
         directChargesCents += rateInMonth(t.directCharges ?? [], own, mm)
+        const part = monthShare(own, mm).days / monthShare(t, mm).days
+        comparisonExact += rateInMonth(schedule, t, mm) * part
+        directExact += rateInMonth(t.directCharges ?? [], t, mm) * part
       }
-      const statement = input.statements?.find((s) => s.tenancyId === t.id && s.scope !== 'heating')
       const chargesSource = statement ? 'settlement' as const : 'soll' as const
-      const chargesCents = (statement ? (input.chargesOf ? input.chargesOf(statement) : statement.totalShareCents) : soll.prepaymentYearCents + (soll.heatingPrepaymentYearCents ?? 0)) + soll.flatRateYearCents
+      const settledCharges = statement ? (input.chargesOf ? input.chargesOf(statement) : statement.totalShareCents) : 0
+      const chargesCents = (statement ? Math.round(settledCharges) : soll.prepaymentYearCents + (soll.heatingPrepaymentYearCents ?? 0)) + soll.flatRateYearCents
       // Der Stellplatz als eigener Posten (#829) gehört zum Entgelt wie in einer Kaltmiete, die ihn einschließt; die
       // ortsübliche Miete ist dann die einer Wohnung mit Stellplatz (Auslegung, im Lexikon genannt).
       const entgeltCents = soll.baseRentYearCents + (soll.parkingRentYearCents ?? 0) + chargesCents + directChargesCents
@@ -165,8 +178,10 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
       const days = overlapDays(own.start, own.end, from, to) - (tFrom <= tTo ? usageDays(u, tFrom, tTo).eigen : 0)
       const complete = missingMonths.length === 0 && comparisonCents > 0
       const quote = complete ? entgeltCents / comparisonCents : null
-      // In ganzen Cent verglichen, nicht über die Gleitkommaquote: 594 € von 900 € sind genau die Grenze.
-      const below = (percent: number): boolean => entgeltCents * 100 < percent * comparisonCents
+      // In ganzen Cent verglichen, nicht über die Gleitkommaquote: 594 € von 900 € sind genau die Grenze. Bei Kauf oder Verkauf im
+      // Jahr ohne Runden (#1330), dort fängt der kleine Abzug die Gleitkommareste.
+      const entgeltExact = (exact?.exactCents ?? 0) + settledCharges + directExact
+      const below = (percent: number): boolean => (exact ? entgeltExact * 100 < percent * comparisonExact - 1e-3 : entgeltCents * 100 < percent * comparisonCents)
       let verdict: CheapRentVerdict
       if (quote === null) verdict = 'incomplete'
       // Heizt der Mieter selbst und ist nichts eingetragen, fehlt der Teil, den er dem Versorger zahlt; mit Eintrag wird
@@ -183,7 +198,7 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
       tenancies.push({
         tenancyId: t.id, tenantName: t.tenantName, days, baseRentCents: soll.baseRentYearCents,
         ...(soll.parkingRentYearCents !== undefined ? { parkingRentCents: soll.parkingRentYearCents } : {}), chargesCents, chargesSource,
-        directChargesCents, entgeltCents, comparisonCents, quotePercent: quote === null ? null : floor2(quote), verdict, missingMonths,
+        directChargesCents, entgeltCents, comparisonCents, quotePercent: quote === null ? null : floor2(exact ? entgeltExact / comparisonExact : quote), verdict, missingMonths,
       })
     }
     const sources = schedule.filter((e) => e.from <= `${year}-12` && !schedule.some((o) => o.from > e.from && o.from <= `${year}-01`))

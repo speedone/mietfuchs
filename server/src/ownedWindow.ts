@@ -12,7 +12,7 @@
 import type { LandlordPart, LandlordReason } from '../../shared/types.ts'
 import type { Snapshot, SnapshotCostItem, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 import type { DayRange } from '../../shared/degreeDays.ts'
-import { overlapDays } from '../../shared/monthRate.ts'
+import { monthShare, overlapDays } from '../../shared/monthRate.ts'
 import { dayAfter, dayBefore } from '../../shared/law/register.ts'
 import type { UnitUsage } from '../../shared/types.ts'
 import { usageSpans } from '../../shared/unitUsage.ts'
@@ -39,13 +39,26 @@ function coveredRange(item: Pick<SnapshotCostItem, 'serviceFrom' | 'serviceTo'>,
   return isEmptyWindow(cut(service, owned)) ? year : service
 }
 
-// Der Teil der Tage eines Mietverhältnisses, der in die Besitzzeit fällt (0 bis 1); nach ihm zählen die Umlagen in der Quote.
-export function tenancyFactor(t: { start: string; end: string | null }, item: Pick<SnapshotCostItem, 'serviceFrom' | 'serviceTo'>, year: DayRange, owned: DayRange): number {
+// Der Teil der Zeit eines Mietverhältnisses, der in die Besitzzeit fällt (0 bis 1), gemessen mit `lengthOf`.
+type Times = { start: string; end: string | null }
+function timeFactor(t: Times, item: Pick<SnapshotCostItem, 'serviceFrom' | 'serviceTo'>, year: DayRange, owned: DayRange, lengthOf: (t: Times, r: DayRange) => number): number {
   const service = coveredRange(item, year, owned)
   const range = daysIn(t, service) > 0 ? service : year
-  const all = daysIn(t, range)
-  return all === 0 ? 0 : daysIn(t, cut(range, owned)) / all
+  const all = lengthOf(t, range)
+  return all === 0 ? 0 : lengthOf(t, cut(range, owned)) / all
 }
+// Nach Tagen: für den Anteil an einer Position, wo ihr Schlüssel keine Menge misst.
+const tenancyFactor = (t: Times, item: Pick<SnapshotCostItem, 'serviceFrom' | 'serviceTo'>, year: DayRange, owned: DayRange): number => timeFactor(t, item, year, owned, daysIn)
+
+// Nach Monaten wie Miete und ortsübliche Miete, ein angebrochener nach seinen Kalendertagen (`monthShare`): für die Umlagen in der
+// Quote. Nach Tagen gezählt (181/365 statt 6/12), kippte sie allein durch den Tag des Verkaufs (#1330).
+const monthsIn = (t: Times, r: DayRange): number => {
+  const days = cut({ from: t.start, to: t.end ?? r.to }, r)
+  if (isEmptyWindow(days)) return 0
+  const year = days.from.slice(0, 4)
+  return Array.from({ length: 12 }, (_, i) => monthShare({ start: days.from, end: days.to }, `${year}-${String(i + 1).padStart(2, '0')}`)).reduce((a, m) => a + m.days / m.of, 0)
+}
+export const monthFactor = (t: Times, item: Pick<SnapshotCostItem, 'serviceFrom' | 'serviceTo'>, year: DayRange, owned: DayRange): number => timeFactor(t, item, year, owned, monthsIn)
 
 // Die Tage einer Wohnung mit dieser Nutzung in einer Spanne.
 export const usageRanges = (u: SnapshotUnit, usage: UnitUsage, r: DayRange): DayRange[] =>
@@ -82,9 +95,10 @@ export type KeyUsage = {
   // Was die Abrechnung unter „außerhalb der Abrechnungseinheit“ führt: Tage außerhalb, dazu beim Zähler einer Wohnung mit
   // Zimmern deren leere Tage (#1323) und der Teil von Zimmern, die an der Position nicht teilnehmen.
   outside: (r: DayRange) => number
-  // Was der Hauptzähler über die Wohnungszähler hinaus misst, und die selbstgenutzte Wohnung ohne Zähler, die ihn trägt
+  // Was der Hauptzähler über die Wohnungszähler hinaus misst, und sein ganzer Verbrauch im Jahr, wenn eine selbstgenutzte Wohnung ohne
+  // Zähler am Rest teilhat (sonst 0)
   mainRest: (ranges: readonly DayRange[]) => number
-  unmeteredSelf: SnapshotUnit | null
+  mainTotal: number
   measure: (r: DayRange) => number
 }
 
@@ -136,11 +150,19 @@ export function ownedShares(input: OwnedShareInput): Map<string, number> {
   }
   const sumUnits = (of: (u: SnapshotUnit) => number): number => affected.reduce((a, u) => a + of(u), 0)
   const unpaid = tenancies.filter((t) => (shares.get(t.id) ?? 0) === 0)
-  const restToLandlord = landlord.some((p) => p.reason === 'mainMeterRest')
+  const total = sum + landlord.reduce((a, p) => a + p.cents, 0)
+  const selfAmount = (r: DayRange): number => sumUnits((u) => usage.amount(u, usageRanges(u, 'eigen', r), 'self'))
+  // Welcher Teil des Rests am Hauptzähler Eigenanteil ist, entscheidet die Abrechnung (`selfRestShare`); hier steht er im Betrag: der
+  // Eigenanteil ohne den eigenen Verbrauch (#1331). Bei teilweiser Eigennutzung steht der übrige Rest unter `mainMeterRest`.
+  const selfRest = ((): number => {
+    const rest = usage.mainTotal > 0 && total !== 0 ? usage.mainRest([year]) : 0
+    if (!(rest > 0)) return 0
+    const own = landlord.reduce((a, p) => a + (p.reason === 'selfUse' ? p.cents : 0), 0)
+    return Math.min(1, Math.max(0, ((own / total) * usage.mainTotal - selfAmount(year)) / rest))
+  })()
   const factorOf = (reason: LandlordReason): number => {
     switch (reason) {
-      case 'selfUse': return ratioOf((r) => sumUnits((u) => usage.amount(u, usageRanges(u, 'eigen', r), 'self'))
-        + (usage.unmeteredSelf && !restToLandlord ? usage.mainRest(usageRanges(usage.unmeteredSelf, 'eigen', r)) : 0))
+      case 'selfUse': return ratioOf((r) => selfAmount(r) + (selfRest > 0 ? selfRest * usage.mainRest([r]) : 0))
       case 'outsideUnit': return ratioOf(usage.outside)
       case 'vacancy': return ratioOf((r) => sumUnits((u) => usage.amount(u, vacantRanges(u, tenancies, year, r), 'vacant')))
       case 'flatRate': case 'inclusive': case 'notAgreed': return ratioOf((r) => sumUnits((u) => unpaid.filter((t) => t.unitId === u.id)
@@ -150,7 +172,6 @@ export function ownedShares(input: OwnedShareInput): Map<string, number> {
       default: return average
     }
   }
-  const total = sum + landlord.reduce((a, p) => a + p.cents, 0)
   const totalOwned = sumOwned + landlord.reduce((a, p) => a + p.cents * factorOf(p.reason), 0)
   // Zusammen nie mehr als die Position, auch wenn sich Mietverhältnisse überschneiden (dann ist der Leerstand negativ).
   const basis = Math.abs(totalOwned) > Math.abs(sumOwned) ? totalOwned : sumOwned
