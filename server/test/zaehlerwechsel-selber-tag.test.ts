@@ -43,9 +43,13 @@ test('Drei Wechsel am selben Tag und eine gewöhnliche Ablesung daneben', () => 
   const C = swap('2025-07-01', 500, 20)
   const end = stand('2025-12-31', 120)
   for (const order of [[A, B, C], [C, B, A], [B, C, A], [C, A, B]]) assert.equal(year([FIRST, ...order, end]), 300 + 0 + 0 + 100, order.map((r) => r.value).join())
-  // Eine Ablesung ohne Wechsel am selben Tag behält ihren Platz in der gespeicherten Reihenfolge.
+  // Eine Ablesung ohne Wechsel am selben Tag behält ihren Platz, und sie ist kein Rand: Steht sie vor den Wechseln und passt
+  // zum Tag davor, springt am Rand nichts zurück, und der Tag bleibt, wie er gespeichert ist (wie in 0.29.0).
   const plain = stand('2025-07-01', 1300)
-  assert.deepEqual(orderReadings([FIRST, plain, B, A, LAST]), [FIRST, plain, A, B, LAST])
+  assert.deepEqual(orderReadings([FIRST, plain, B, A, LAST]), [FIRST, plain, B, A, LAST])
+  // Steht sie nach den Wechseln, beginnt der Tag mit einem Wechsel, und der Rand springt zurück: umgestellt.
+  const after = stand('2025-07-01', 500)
+  assert.deepEqual(orderReadings([FIRST, B, A, after, LAST]), [FIRST, A, B, after, LAST])
 })
 
 test('Nicht eindeutig: Es bleibt die gespeicherte Reihenfolge, mit den Hinweisen wie bisher', () => {
@@ -192,6 +196,25 @@ test('Tippfehler zwischen den Wechseln: Der richtig gespeicherte Tag bleibt, wie
   assert.deepEqual(codes(middle), ['meter.same-day'])
 })
 
+// Die dritte Prüfung: Rand ist nur die Ablesung eines anderen Tages, und umgestellt wird nur der Tag, der selbst am Rand
+// zurückspringt.
+test('Gewöhnliche Ablesung am selben Tag ist kein Rand; ein richtiger Nachbartag wird nicht mit umgestellt', () => {
+  // Ablesung 1.300, dann 0 auf 45 (statt 40), 1.300 auf 0, 40 auf 0: 0.29.0 rechnete 550.
+  const a = [FIRST, stand('2025-07-01', 1300), swap('2025-07-01', 0, 45), swap('2025-07-01', 1300, 0), swap('2025-07-01', 40, 0), stand('2025-12-31', 250)]
+  assert.deepEqual(orderReadings(a), a)
+  assert.equal(year(a), 550)
+  // Junger Zähler: Stand 0, 40 auf 0, 0 auf 25 (statt 20), Ablesung 20 am selben Tag, Jahresende 100: 120.
+  const b = [stand('2024-12-31', 0), swap('2025-07-01', 40, 0), swap('2025-07-01', 0, 25), stand('2025-07-01', 20), stand('2025-12-31', 100)]
+  assert.deepEqual(orderReadings(b), b)
+  assert.equal(year(b), 120)
+  // Tag 1 umgekehrt gespeichert, Tag 2 richtig mit Tippfehler (510 auf 5 statt 0, 0 auf 40, 40 auf 0), Jahresende 240.
+  const day2 = [swap('2025-07-02', 510, 5), swap('2025-07-02', 0, 40), swap('2025-07-02', 40, 0)]
+  const c = [FIRST, B, A, ...day2, stand('2025-12-31', 240)]
+  assert.deepEqual(orderReadings(c), [FIRST, A, B, ...day2, stand('2025-12-31', 240)])
+  assert.equal(consumptionInPeriod(c, '2025-07-03', '2025-12-31'), 240)
+  assert.equal(year(c), 300 + 10 + 240)
+})
+
 // Zwei Tarife: Die Reihenfolge entscheidet die Summe, einmal je Zähler und Tag, und sie gilt für HT und NT mit. Ordnete jede
 // Liste für sich, gingen HT und NT nicht mehr in der Summe auf.
 test('Zwei Tarife: HT und NT folgen der Reihenfolge der Summe und gehen in ihr auf', () => {
@@ -278,15 +301,16 @@ const arrangements = (sorted: readonly SnapshotReading[]): SnapshotReading[][] =
 }
 const rounded = (n: number): number => Math.round(n * 1e6) / 1e6
 
-// Springt die Folge am Rand eines Tages mit mehreren Wechseln zurück: zum ersten Wechsel hin oder vom letzten weg?
-const edgeBack = (sorted: readonly SnapshotReading[]): boolean => [...new Set(sorted.map((r) => r.date))].some((date) => {
-  const places = sorted.flatMap((r, k) => (r.date === date && r.replacement && r.oldEndValue != null ? [k] : []))
-  if (places.length < 2) return false
-  const [first, last] = [places[0] as number, places[places.length - 1] as number]
+// Die Tage, an deren Rand die Folge zurückspringt: von der Ablesung des Tages davor zur ersten des Tages oder von der
+// letzten des Tages zur Ablesung des Tages danach. Nur Tage mit mehreren Wechseln.
+const edgeDays = (sorted: readonly SnapshotReading[]): string[] => [...new Set(sorted.map((r) => r.date))].filter((date) => {
+  if (sorted.filter((r) => r.date === date && r.replacement && r.oldEndValue != null).length < 2) return false
+  const [first, last] = [sorted.findIndex((r) => r.date === date), sorted.findLastIndex((r) => r.date === date)]
   const [before, after] = [sorted[first - 1], sorted[last + 1]]
-  const end = after ? reach(after) : null
-  return (before !== undefined && (sorted[first] as SnapshotReading).oldEndValue! - before.value < -1e-6) || (end !== null && end - (sorted[last] as SnapshotReading).value < -1e-6)
+  const [start, end] = [reach(sorted[first] as SnapshotReading), after ? reach(after) : null]
+  return (before !== undefined && start !== null && start - before.value < -1e-6) || (end !== null && end - (sorted[last] as SnapshotReading).value < -1e-6)
 })
+const edgeBack = (sorted: readonly SnapshotReading[]): boolean => edgeDays(sorted).length > 0
 
 // Der Grundsatz über zufällige Zähler: (1) Eine gespeicherte Reihenfolge, die am Rand nicht zurückspringt, bleibt, ihr
 // Ergebnis ändert sich nie. (2) Springt sie am Rand zurück und bleibt genau ein Ergebnis ganz ohne Rücksprung, kommt der
