@@ -217,3 +217,20 @@ test('#1050: nextPeriod: Kalenderjahr, Mai bis April und Wechsel mit Rumpf', () 
   assert.deepEqual(nextPeriod(rules, calendarYearPeriod(2024)), of(rules, '2025-01'))
   assert.deepEqual(nextPeriod(rules, of(rules, '2025-01')), of(rules, '2025-05'))
 })
+
+// #1343: Die Monate zählen über shared/time. Wer mit einem Text ohne lesbaren Monat fragt (der Leistungszeitraum eines
+// alten Bestands, das Jahr einer leeren Liste), bekommt von den Listen wie bisher nichts; der eine Zeitraum zu einem Tag
+// scheitert wie bisher mit Satz.
+test('Zeiträume zu einem unlesbaren Tag: die Listen sind leer, der einzelne Zeitraum scheitert', () => {
+  const rules: PeriodRules = { startMonth: 1, changes: [] }
+  for (const bad of ['', 'Sommer', '2025-1-5', '2025-13-01', `${Math.min()}-01-01`, `${Math.max()}-12-31`]) {
+    assert.deepEqual(periodsBetween(rules, bad, '2025-12-31'), [], bad)
+    assert.deepEqual(periodsBetween(rules, '2025-01-01', bad), [], bad)
+    assert.deepEqual(periodMonths({ from: bad, to: '2025-12-31' }), [], bad)
+    assert.deepEqual(periodMonths({ from: '2025-01-01', to: bad }), [], bad)
+    assert.throws(() => periodContaining(rules, bad), /kein Zeitraumschlüssel/, bad)
+  }
+  // Der 30.02. eines alten Bestands bleibt im Februar.
+  assert.equal(periodsBetween(rules, '2025-02-30', '2025-02-30').length, 1)
+  assert.deepEqual(periodMonths({ from: '2025-02-30', to: '2025-03-01' }), ['2025-02', '2025-03'])
+})
