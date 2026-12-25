@@ -489,6 +489,14 @@ Schritt, der den Bericht baut.
   `KERNEL_MODULES` nennen (Feld `mod`, die Datei des Moduls). Wie viele Abweichungen jeder Eintrag der Liste deckt, steht je Art von
   Bestand in `server/test/fixtures/kern/gedeckt.json` (neu schreiben mit `KERNEL_COMPARE_UPDATE=1`); ein neuer Erzeuger
   bekommt dort seinen eigenen Abschnitt und verschiebt die übrigen nicht.
+- **Abgewandelte Aufrufe** ([kern-abwandeln.test.ts](../../server/test/kern-abwandeln.test.ts),
+  [kernelFuzz.ts](../../server/testing/kernelFuzz.ts)): Jeder mitgeschriebene Aufruf wird mit festem Startwert verändert
+  (Beträge, Tage, Kennwörter, Felder, Listen), und der Kern von heute muss dasselbe ergeben oder dieselbe Meldung werfen
+  wie `kernBasis`, auch bei Eingaben ohne fachlichen Sinn. Abwandlungen, die Zeichen des Kerns erreichen, die sonst
+  nichts erreicht, stehen in `server/test/fixtures/kern/abwandlungen.jsonl.gz` und zählen in der Abdeckung mit. **Nach
+  jedem Schritt des Umbaus der lange Lauf von Hand**: `node scripts/kern-abwandeln.mjs --seed 7 --minuten 30`.
+  Erreicht heißt nicht geprüft: Eine Abwandlung kann einen Zweig durchlaufen, ohne dass sein Ergebnis in die Ausgabe
+  gelangt; von fünf eingebauten Fehlern fand der Lauf der CI zwei, der lange einen weiteren.
 - **[kernel-compare-db.mjs](../../scripts/kernel-compare-db.mjs)** lässt denselben Vergleich auf einer SQLite-Datei
   laufen. Es arbeitet auf einer eigenen Kopie und schreibt einen Bericht für den Vermieter: was verglichen wurde, was
   gleich blieb, was sich mit welchem Grund geändert hat, was ohne Grund abweicht und was dann zu tun ist; ohne Namen,

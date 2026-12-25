@@ -1,0 +1,33 @@
+// Abgewandelte Aufrufe des Rechenkerns gegen den festgehaltenen Stand kernBasis (#1340, server/testing/kernelFuzz.ts): Der
+// Kern von heute muss bei jeder Eingabe dasselbe tun wie der Stand vor dem Umbau, dasselbe Ergebnis oder dieselbe
+// Ablehnung, auch bei Eingaben, die fachlich keinen Sinn ergeben. Das deckt die Zweige, die kein gewöhnlicher Bestand
+// erreicht.
+//
+// Hier der kurze Lauf: die festgehaltenen Abwandlungen (fixtures/kern/abwandlungen.jsonl.gz, jede erreicht etwas, was
+// sonst kein Aufruf erreicht) und eine feste Zahl frischer. Der lange Lauf von Hand, nach jedem Schritt des Umbaus:
+//   node scripts/kern-abwandeln.mjs --seed 7 --minuten 30
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { compareSaved, fuzzKernel, type FuzzFinding } from '../testing/kernelFuzz.ts'
+
+// Mehr frische Abwandlungen mit INV_TO, ein anderer Startwert mit INV_SEED.
+const COUNT = Number(process.env.INV_TO ?? 1500)
+const SEED = Number(process.env.INV_SEED ?? 1340)
+const show = (f: FuzzFinding): string => `${f.id}, ${f.fn}\n  geändert: ${f.changes.join('; ')}\n  ${f.detail}`
+
+test('Die festgehaltenen Abwandlungen ergeben auf dem Kern von heute dasselbe wie auf kernBasis', async () => {
+  const { compared, differences } = await compareSaved()
+  assert.ok(compared > 100, `nur ${compared} festgehaltene Abwandlungen verglichen`)
+  assert.deepEqual(differences.slice(0, 5).map(show), [], `${differences.length} Abweichungen`)
+})
+
+test('Frische Abwandlungen mit festem Startwert ergeben auf dem Kern von heute dasselbe wie auf kernBasis', async () => {
+  const result = await fuzzKernel({ seed: SEED, count: COUNT })
+  assert.deepEqual(result.differences.slice(0, 5).map(show), [], `${result.differences.length} Abweichungen in ${result.compared} Vergleichen`)
+  // Hinweise, deren Text die Prüfung der Gliederung ablehnt (#1014, nur unter Test). Bekannt ist einer: Der Warmwasseranteil
+  // mit 0 kWh trägt die Aufforderung „Bitte prüfen Sie die Stände und Werte“ im Befund (dhw.ts, `outOfRange`). Kein
+  // gewöhnlicher Test erreicht die Stelle. Ist der Text berichtigt, wird die Liste leer.
+  assert.deepEqual(result.notices.filter((code) => code !== 'heating.dhw-share-invalid'), [])
+  // Der Lauf vergleicht wirklich: die meisten Abwandlungen rechnen durch, ein Teil wird von beiden abgelehnt.
+  assert.ok(result.compared > COUNT / 2 && result.refusedBoth < result.compared / 2, `verglichen ${result.compared}, von beiden abgelehnt ${result.refusedBoth}`)
+})
