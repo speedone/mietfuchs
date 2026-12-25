@@ -14,12 +14,13 @@ import fs from 'node:fs'
 import { keyOf, OPEN_REASON, type ListedGap } from '../testing/kernelGaps.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 12)
-// Erreichte ausführbare Zeichen in Prozent, über alle Module zusammen.
-const THRESHOLD = 90
-// So viele Lücken der Art „Rechnung“ stehen noch als „offen“ in der Liste; die Zahl darf nur sinken.
-const MAX_OPEN = 234
+// Erreichte ausführbare Zeichen in Prozent, über alle Module zusammen. Verlangt sind 90; gemessen sind 93,9, die Schwelle
+// liegt mit Luft dazwischen, damit eine kleine Verschiebung den Test nicht kippt.
+const THRESHOLD = 92
+// Keine Lücke der Art „Rechnung“ ohne Grund.
+const MAX_OPEN = 0
 
-test('Die Bestände erreichen den Rechenkern: mindestens 90 % der ausführbaren Zeichen, und jede Lücke hat einen Grund', async () => {
+test('Die Bestände erreichen den Rechenkern: mindestens 92 % der ausführbaren Zeichen, und jede Lücke hat einen Grund', async () => {
   // Die Messung beginnt, bevor der Kern geladen ist (measureKernel lädt ihn selbst), sonst gälte sein Code auf oberster
   // Ebene als nie gelaufen. Diese Datei importiert deshalb nichts aus server/src.
   const { reached, calls } = await measureKernel(SEEDS)

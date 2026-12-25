@@ -5,6 +5,7 @@
 // **Die Messung muss laufen, bevor die Module geladen sind**, sonst gilt ihr Code auf oberster Ebene als nie ausgeführt:
 // erst `startKernelCoverage()`, dann die Module mit `await import(…)` laden.
 import inspector from 'node:inspector'
+import v8 from 'node:v8'
 import fs from 'node:fs'
 import path from 'node:path'
 import { stripTypeScriptTypes } from 'node:module'
@@ -60,6 +61,9 @@ export function executableMask(source: string): Uint8Array {
 // Quelltexts) und setzt die Zähler zurück; `stop` beendet sie.
 export type CoveredChars = Map<string, Uint8Array>
 export function openKernelCoverage(): { take: () => CoveredChars, stop: () => void } {
+  // V8 räumt den Bytecode lange nicht gerufener Funktionen weg und mit ihm ihre Zähler; wann, hängt am Speicher. Für
+  // die Messung bleibt er liegen, sonst fehlten je nach Rechner einzelne Funktionen.
+  v8.setFlagsFromString('--no-flush-bytecode')
   const session = new inspector.Session()
   session.connect()
   session.post('Profiler.enable')
@@ -102,7 +106,10 @@ export function coverageOf(covered: CoveredChars): FileCoverage[] {
       // Die innerste benannte Funktion: die kürzeste, die den Anfang der Lücke enthält.
       const fn = named.filter((f) => f.start <= at && at < f.end).sort((a, b) => (a.end - a.start) - (b.end - b.start))[0]?.name ?? ''
       const context = source.slice(source.lastIndexOf('\n', at) + 1, source.indexOf('\n', at) < 0 ? source.length : source.indexOf('\n', at)).trim().slice(0, 160)
-      gaps.push({ file, line: open.line, chars: open.chars, text: source.slice(at, end).replace(/\s+/g, ' ').trim().slice(0, 100), fn, context })
+      // Der Text der Lücke: nur ihre ausführbaren Zeichen (ohne Kommentare dazwischen), Leerraum auf ein Zeichen gekürzt.
+      let text = ''
+      for (let i = at; i < end && text.length < 140; i++) text += mask[i] ? source[i] : /\s/.test(source[i] ?? '') ? ' ' : ''
+      gaps.push({ file, line: open.line, chars: open.chars, text: text.replace(/\s+/g, ' ').trim().slice(0, 100), fn, context })
       open = null
     }
     for (let i = 0; i < source.length; i++) {

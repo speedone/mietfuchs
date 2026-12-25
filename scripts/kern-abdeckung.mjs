@@ -6,6 +6,8 @@
 //   node scripts/kern-abdeckung.mjs --ernten <Ordner>          schreibt mit, womit die Tests den Kern aufrufen (dauert)
 //   node scripts/kern-abdeckung.mjs --waehlen <Ordner>         wählt daraus die Aufrufe, die etwas Neues erreichen, und
 //                                                              legt sie als Bestand ab
+//   node scripts/kern-abdeckung.mjs --ergaenzen <Ordner>       nimmt aus weiteren Mitschriften dazu, was über den Bestand
+//                                                              hinaus etwas erreicht (der Bestand bleibt, wie er ist)
 //   … --waehlen <Ordner> --teil 0/4 --nach <Ordner2>           nur eine Vorauswahl über jede vierte Datei (nebeneinander
 //                                                              für 0 bis 3 starten, danach --waehlen <Ordner2>)
 //
@@ -29,7 +31,8 @@ if (process.argv.includes('--ernten')) {
   const dir = path.resolve(arg('--ernten', ''))
   fs.mkdirSync(dir, { recursive: true })
   const tests = fs.readdirSync(path.join(server, 'test')).filter((f) => f.endsWith('.test.ts') && !f.startsWith('api-') && !f.startsWith('kern')
-    && /computeSettlement|rentLedger|taxReport|consumptionOverview|rentStatement|selfSnapshot|baseRentArrears/.test(fs.readFileSync(path.join(server, 'test', f), 'utf8')))
+    && /computeSettlement|rentLedger|taxReport|consumptionOverview|rentStatement|selfSnapshot|baseRentArrears|from '\.\.\/src\/(heating|dhw|co2|co2Refund|halfSplit|fuel|ownedWindow|cheapRent|outflow|rentAllocation|meterRest|caretaker)\.ts'/.test(fs.readFileSync(path.join(server, 'test', f), 'utf8'))
+    && (!process.argv.includes('--nur') || new RegExp(arg('--nur', '.')).test(f)))
   console.log(`${tests.length} Testdateien`)
   const run = spawnSync(process.execPath, ['--import', './testing/kernelRecorder.mjs', '--test', '--test-concurrency=3', ...tests.map((f) => `test/${f}`)],
     { cwd: server, env: { ...process.env, KERN_ERNTE_DIR: dir }, encoding: 'utf8', maxBuffer: 1 << 28 })
@@ -42,7 +45,39 @@ const seeds = Number(arg('--seeds', '12'))
 /** @type {Map<string, Uint8Array>} */
 let reached = new Map()
 
-if (process.argv.includes('--waehlen')) {
+if (process.argv.includes('--ergaenzen')) {
+  const dir = path.resolve(arg('--ergaenzen', ''))
+  const coverage = openKernelCoverage()
+  const driver = await load('coverageDriver.ts')
+  const masks = kernelMasks()
+  driver.runAllStocks(seeds)
+  mergeCovered(reached, coverage.take(), masks)
+  const have = driver.readCalls()
+  have.forEach((/** @type {string} */ line, /** @type {number} */ k) => { driver.replay(driver.decodeCall(line)); if (k % 25 === 24) mergeCovered(reached, coverage.take(), masks) })
+  mergeCovered(reached, coverage.take(), masks)
+  const seen = new Set()
+  /** @type {string[]} */
+  const more = []
+  let total = 0
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).sort()) {
+    for await (const row of readline.createInterface({ input: fs.createReadStream(path.join(dir, file)) })) {
+      const tab = row.indexOf('\t')
+      /** @type {any} */
+      const head = JSON.parse(row.slice(0, tab))
+      if (seen.has(head.hash)) continue
+      seen.add(head.hash)
+      total++
+      const line = row.slice(tab + 1)
+      const call = driver.decodeCall(line)
+      if (!driver.knows(call)) continue
+      driver.replay(call)
+      if (mergeCovered(reached, coverage.take(), masks) > 0) more.push(line)
+    }
+  }
+  coverage.stop()
+  fs.writeFileSync(driver.CALLS_FILE, zlib.gzipSync(`${[...have, ...more].join('\n')}\n`, { level: 9 }))
+  console.log(`${total} weitere Aufrufe, ${more.length} dazugenommen, jetzt ${have.length + more.length}, ${(fs.statSync(driver.CALLS_FILE).size / 1024).toFixed(0)} KiB`)
+} else if (process.argv.includes('--waehlen')) {
   const coverage = openKernelCoverage()
   const driver = await load('coverageDriver.ts')
   const masks = kernelMasks()
