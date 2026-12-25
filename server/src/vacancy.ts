@@ -24,6 +24,7 @@ import { rentIn, statesOnGrouped, tenanciesByUnit, unitTree } from '../../shared
 import { withParkingUse, type OccupyingTenancy } from '../../shared/parking.ts'
 import { ledgerArrears } from '../../shared/rentArrears.ts'
 import type { VacancyBasis, VacancyReport, VacancySpan, VacancyUnit } from '../../shared/vacancy.ts'
+import { requireTenancyStarts } from './snapshot.ts'
 
 const MS_DAY = 86400000
 const dayNumber = (iso: string): number => Math.round(Date.parse(`${iso}T00:00:00Z`) / MS_DAY)
@@ -136,6 +137,8 @@ export function vacancyReport(input: VacancyInput): VacancyReport {
   const { property, year, today } = input
   const units = input.units.filter((u) => u.propertyId === property.id)
   const ids = new Set(units.map((u) => u.id))
+  // Ohne lesbaren Einzug der eine Satz statt einer Auswertung, in der die Wohnung still als leer gilt (#1374)
+  requireTenancyStarts(input.tenancies.filter((t) => ids.has(t.unitId)), units)
   const tenancies = withParkingUse(input.tenancies.filter((t) => ids.has(t.unitId)))
   const window = countWindow(property, year, today)
   const yearDays = daysInYear(year)

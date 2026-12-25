@@ -5952,8 +5952,8 @@ app.get('/api/rentledger/:year', async (req, res) => {
 
 // Leerstand und Mietausfall je Objekt und Jahr (#1108, vacancy.ts): Leerstand je Einheit nach der Regel der Belegung,
 // entgangene Kaltmiete als Schätzung, Rückstand aus demselben Mietkonto wie die Route darüber. Nur lesend;
-// `format=csv` die Datei. Ein Mietkonto, das sich nicht rechnen lässt (Einzug ohne Tag), nennt den Grund, der Leerstand
-// steht trotzdem da.
+// `format=csv` die Datei. Ohne lesbaren Einzug lehnt der Bericht mit dem Satz ab (`vacancyReport`, #1374): Die Wohnung
+// stünde sonst als leer da.
 app.get('/api/vacancy/:year', async (req, res) => {
   const year = ledgerYearOf(req)
   const day = today()

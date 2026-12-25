@@ -191,6 +191,8 @@ test('Durchsicht K4: ein Mietverhältnis ohne Einzugsdatum steht im Vermerk', ()
   assert.equal(row.missingStart, true)
   const lines = wasteReportCsv(r).slice(1).split('\r\n')
   assert.match(lines[1] ?? '', /;Einzugsdatum fehlt$/)
+  // Ein Einzug, der dasteht und sich nicht lesen lässt, ist kein Vermerk: Der Mieter zählte sonst still in keinem Monat (#1374).
+  for (const start of ['bald', '99.99.2025', '2025-13-01']) assert.throws(() => wasteReport({ property, units, tenancies: [tenancy('t1', 'A', start, null, [{ from: '2025-01-01', persons: 2 }])], year: 2025, countDay: 1, includeSelf: true }), /fehlt der Einzug oder er ist kein Datum/, start)
 })
 
 test('Durchsicht K3: Dateiname mit dem Objekt, ohne Schrägstrich und Sonderzeichen', () => {

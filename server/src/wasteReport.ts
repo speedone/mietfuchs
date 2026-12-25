@@ -32,6 +32,7 @@ import { tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { baseUsage, usageAt, usageChangesOf } from '../../shared/unitUsage.ts'
 import { everInhabited } from '../../shared/personStages.ts'
+import { requireTenancyStarts } from './snapshot.ts'
 
 export const WASTE_COUNT_DAY_DEFAULT = 1
 
@@ -93,6 +94,10 @@ export function wasteReport(input: WasteInput): WasteReport {
   const counted = inside.every(Boolean) ? {} : { counted: inside.some(Boolean) ? window : null }
   const units = input.units.filter((u) => u.propertyId === property.id)
   const byId = new Map(units.map((u) => [u.id, u]))
+  // Ein Einzug, der dasteht und sich nicht lesen lässt: der eine Satz statt einer Meldung, in der die Wohnung still als
+  // leer gilt (#1374). Ein leerer Einzug bleibt beim Vermerk an der Zeile (`missingStart`, Durchsicht K4): Er zählt in
+  // jedem Monat bis zum Auszug, und das sagt die Meldung selbst.
+  requireTenancyStarts(input.tenancies.filter((t) => byId.has(t.unitId) && t.start.trim() !== ''), units)
   const parents = new Set(units.map((u) => u.parentUnitId).filter((id): id is string => typeof id === 'string' && byId.has(id)))
   const groups: WasteGroup[] = []
   const omitted: string[] = []

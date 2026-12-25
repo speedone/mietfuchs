@@ -146,10 +146,43 @@ test('Schnittstelle, Fristen und Berichte: Fehlt ein Einzugstag, nennt der Satz 
       c.close()
     }
     const { key } = await createKey(s)
-    for (const path of ['deadlines', 'settlements/2025/notices', 'cash-flow', 'vacancy/2026', 'tenancies', 'settlements/2025', 'consumption/2025', `settlements/2025/statements/${h.out.id}`, 'open-items', 'installment-plans', 'deposits', 'costs/2025', 'heating-settlements/2025']) {
-      const res = await call(s, key, `/properties/${h.a}/${path}`)
-      if (res.status !== 200) assert.deepEqual([res.status, /fehlt der Einzug/.test(res.body.error), res.text.includes('Geheim')], [409, true, false], `${path}: ${res.text}`)
+    // Jeder lesende Weg der Schnittstelle unter einem Objekt, aus ihrer eigenen Beschreibung (eine neue Abfrage ist von
+    // selbst dabei), mit jedem unlesbaren Einzug (#1374): Entweder hängt die Antwort nicht am Einzug (dieselbe wie mit
+    // lesbarem), oder sie lehnt mit dem Satz ab, ohne den Mieter zu nennen. Still ohne den Mieter weiterrechnen gilt nicht.
+    const document = (await call(s, key, '/openapi.json')).body as { paths: Record<string, { get?: unknown }> }
+    const paths = Object.entries(document.paths).filter(([p, v]) => v.get && p.startsWith('/properties/{propertyId}')).map(([p]) => p)
+    assert.ok(paths.length > 15, `nur ${paths.length} Wege`)
+    const urlOf = (p: string): string | null => {
+      const url = p.replace('{propertyId}', h.a).replace('{year}', '2025').replace('{period}', '2025').replace('{tenancyId}', h.t.id)
+      return url.includes('{') ? null : url
     }
+    const good = new Map<string, string>()
+    const refusing: string[] = []
+    const wrong: string[] = []
+    for (const start of ['2025-01-01', '', 'unbekannt', '2025-13-01', '99.99.2025']) {
+      const c2 = await besideServer(s.dataDir)
+      try {
+        c2.exec(`UPDATE tenancies SET start = '${start}' WHERE id = '${h.t.id}'`)
+      } finally {
+        c2.close()
+      }
+      for (const p of paths) {
+        const url = urlOf(p)
+        if (url === null) continue
+        const res = await call(s, key, url)
+        const text = res.text.replaceAll(start === '' ? '\u0000' : start, '<Einzug>').replaceAll('2025-01-01', '<Einzug>')
+        if (start === '2025-01-01') {
+          good.set(p, text)
+          continue
+        }
+        if (res.status === 409 && /fehlt der Einzug/.test(String(res.body.error)) && !res.text.includes('Geheim')) refusing.push(p)
+        // Die Stammdaten zeigen das Mietverhältnis, wie es gespeichert ist
+        else if (res.status === 200 && (text === good.get(p) || p === '/properties/{propertyId}/tenancies')) continue
+        else wrong.push(`${p} mit Einzug „${start}“: ${res.status} ${res.text.slice(0, 100)}`)
+      }
+    }
+    assert.deepEqual(wrong, [])
+    for (const p of ['deadlines', 'vacancy/{year}', 'settlements/{period}']) assert.ok(refusing.includes(`/properties/{propertyId}/${p}`), `${p} lehnt nicht ab`)
     assert.equal((await call(s, key, `/properties/${h.a}/deadlines`)).status, 409)
   })
 })

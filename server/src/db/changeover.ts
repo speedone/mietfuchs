@@ -464,6 +464,12 @@ export async function runChangeover(options: ChangeoverOptions): Promise<Changeo
     // den Eigenanteil, der Rest fiele oben also gar nicht auf.
     const frozen = frozenDifference(stock.closedSettlements, written.closedSettlements)
     if (frozen) stop(deviationMessage(frozen))
+    if (regression.unreadableStart) {
+      notes.push(
+        'Bei einem Mietverhältnis fehlt der Einzug oder er ist kein Datum. Die Abrechnung nennt es; tragen Sie den Einzug ' +
+          'danach in den Stammdaten ein.',
+      )
+    }
     if (regression.labelsChanged) {
       notes.push(
         'Eine Beschriftung sieht danach anders aus (ein Name, der in der Datei fehlte, steht jetzt ' +

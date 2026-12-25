@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { computeSettlement, consumptionOverview, rentLedger } from '../src/calc.ts'
 import { readDay, readMonth, withReadableDays } from '../src/readableDays.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
-import { snapshotFor, snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
+import { heatingSnapshotFor, snapshotFor, snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
+import { runRegression } from '../src/db/regression.ts'
 
 const unit = (id: string) => ({ id, name: id.toUpperCase(), areaM2: 50, participates: true })
 const tenancy = (id: string, unitId: string) => ({
@@ -113,6 +114,48 @@ test('Ein Einzug mit unmöglichem Tag oder Monat wird in jeder Schreibweise abge
     assert.throws(() => settled(start), /fehlt der Einzug oder er ist kein Datum/, start)
   }
   for (const start of ['2025-02-30', '30.02.2025', '2025-3-2']) assert.deepEqual(settled(start), settled('2025-03-02'), start)
+})
+
+// Derselbe Satz auf jedem Weg zu einem Schnappschuss, weil die Prüfung an ihrem gemeinsamen Unterbau steht
+// (`snapshotOfPeriod`): die Heizkostenabrechnung einer Anlage und der Eingang im Kalenderjahr (Umstieg von der db.json).
+// Vorher endete „99.99.2025“ dort mit „Invalid time value“, „2025-13-01“ zählte als 01.01.2026, und „bald“ ließ den
+// Mieter still weg.
+test('Unlesbarer Einzug: auch die Heizkostenabrechnung und der Eingang im Kalenderjahr lehnen mit dem Satz ab (#1374)', () => {
+  const BAD = ['2025-13-01', '2025-01-32', '99.99.2025', '01.13.2025', 'bald', '']
+  const own = <T extends object>(list: T[]): T[] => list.map((e) => ({ ...e, propertyId: 'o' }))
+  const whole = (start: string) => {
+    const s = stock((x) => { x.tenancies[0]!.start = start })
+    return {
+      ...s, properties: [{ id: 'o', name: 'Haus' }], units: own(s.units), meters: own(s.meters), costItems: own(s.costItems),
+      heatingPlants: [{ id: 'hp', propertyId: 'o', name: '', energy: 'gas', method: 'service', source: 'building', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, units: null, periodStartMonth: 1, periodChanges: [], separateSpans: [{ from: '2025-01', until: null }], separateSettlement: true }],
+    } as unknown as Parameters<typeof heatingSnapshotFor>[0]
+  }
+  const heating = (start: string) => computeSettlement(heatingSnapshotFor(whole(start), 'o', 'hp', calendarYearPeriod(2025)) ?? assert.fail('kein Schnappschuss')).statements.length
+  const old = (start: string) => computeSettlement(snapshotOf(stock((x) => { x.tenancies[0]!.start = start }), 2025)).statements.length
+  assert.doesNotThrow(() => heating('2025-01-01'))
+  assert.equal(old('2025-01-01'), 2)
+  for (const start of BAD) {
+    assert.throws(() => heating(start), /^Error: Beim Mietverhältnis „.*“ \(Wohnung „.*“\) fehlt der Einzug oder er ist kein Datum/, `Heizung, ${start}`)
+    assert.throws(() => old(start), /^Error: Beim Mietverhältnis „.*“ \(Wohnung „.*“\) fehlt der Einzug oder er ist kein Datum/, `Kalenderjahr, ${start}`)
+  }
+})
+
+// Der Umstieg von einer alten db.json vergleicht Datei und Datenbank über `snapshotOf`. Ein unlesbarer Einzug darf ihn
+// nicht verhindern: Sonst käme niemand mehr an die Stammdaten, um ihn zu berichtigen. Lehnen beide Seiten das Jahr mit
+// demselben Satz ab, ist das keine Abweichung; den Satz zeigt danach die Abrechnung.
+test('Umstieg: ein unlesbarer Einzug in der db.json ist keine Abweichung und kein Programmfehler (#1374)', () => {
+  for (const start of ['2025-13-01', '99.99.2025', 'bald', '', '2025-01-01']) {
+    const s = stock((x) => { x.tenancies[0]!.start = start })
+    const file = { ...s, costItems: s.costItems.map((c) => ({ ...c, year: 2025 })), closedSettlements: [] } as unknown as Parameters<typeof runRegression>[0]
+    const result = runRegression(file, s, [2025])
+    assert.equal(result.deviation, null, `${start}: ${JSON.stringify(result.deviation)}`)
+    assert.deepEqual(result.unreadableStart ?? [], start === '2025-01-01' ? [] : [2025], start)
+  }
+  // Nur eine Seite lehnt ab: Das ist eine Abweichung, mit dem Satz statt einer Zahl.
+  const good = stock()
+  const bad = stock((x) => { x.tenancies[0]!.start = 'bald' })
+  const oneSided = runRegression({ ...good, costItems: good.costItems.map((c) => ({ ...c, year: 2025 })), closedSettlements: [] } as unknown as Parameters<typeof runRegression>[0], bad, [2025])
+  assert.match(String(oneSided.deviation?.difference.after), /fehlt der Einzug/)
 })
 
 test('Tage der Heizanlage: gelesen oder ohne Angabe', () => {
