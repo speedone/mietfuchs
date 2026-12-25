@@ -93,6 +93,7 @@ import type { Database, Executor } from './client.ts'
 import { financingOf, giveFinancing } from './financingParts.ts'
 import { currentGroupId, retitleCurrentGroup } from './journal.ts'
 import { readFeatures, writeUnitFeatures } from './unitFeatures.ts'
+import { countParkingLinks, countParkingOfTenanciesIn, guardParkingKind, guardParkingUnit, parkingViolations } from './parkingUnits.ts'
 import {
   readClosedSettlements, readCostItems, readHeatingPlants, readMeters, readPayments, readProperties, readReadings, readTenancies,
   readUnits, type StoredClosedSettlement,
@@ -101,7 +102,7 @@ import { dispatchesByClosing, dispatchesIn, moveClosingRows } from './settlement
 import {
   aiSlots, assessmentLines, assessments, baseRents, installmentPlans, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
-  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, tenantClaims, costItemCommercialShare, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
+  flatRates, tenancyDirectCharges, tenancyParking, tenancyParkingUnits, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, tenantClaims, costItemCommercialShare, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
   readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, unitLockKeys, propertyLockKeys, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders, operatingPowerEstimates,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
@@ -674,7 +675,12 @@ function readParkingRents(value: unknown): PrepaymentEntry[] | undefined {
 // Was am Mietverhältnis steht, folgt der Art: ohne Stellplatz keine Bezeichnung und keine Staffel, mit der Wohnung keine
 // Staffel (sie steckt in der Kaltmiete und zählte sonst doppelt). Geradegerückt statt abgelehnt, denn das Formular
 // schickt beim Umstellen der Art die bisherige Staffel noch mit.
-function parkingOf(current: Tenancy, body: unknown): Pick<Tenancy, 'parking' | 'parkingLabel' | 'parkingRents'> {
+function parkingUnitOf(value: unknown): string | undefined {
+  if (value === null || value === undefined || value === '') return undefined
+  if (typeof value !== 'string') throw new LocalRentError('Der zugeordnete Stellplatz ist unlesbar. Bitte laden Sie die Seite neu.')
+  return value
+}
+function parkingOf(current: Tenancy, body: unknown): Pick<Tenancy, 'parking' | 'parkingLabel' | 'parkingRents' | 'parkingUnitId'> {
   const parking = merged(body, 'parking', current.parking, parkingModeOf)
   if (parking === undefined) return {}
   const parkingLabel = merged(body, 'parkingLabel', current.parkingLabel, parkingLabelOf)
@@ -683,7 +689,7 @@ function parkingOf(current: Tenancy, body: unknown): Pick<Tenancy, 'parking' | '
   if (parking === 'separate' && (parkingRents ?? []).length === 0) {
     throw new LocalRentError('Stellplatz: Ein eigener Posten braucht die Miete des Stellplatzes je Monat. Geben Sie sie ein oder wählen Sie „mit der Wohnung“.')
   }
-  return { parking, ...(parkingLabel !== undefined ? { parkingLabel } : {}), ...(parkingRents !== undefined ? { parkingRents } : {}) }
+  return { parking, ...(parkingLabel !== undefined ? { parkingLabel } : {}), ...(parkingRents !== undefined ? { parkingRents } : {}), ...withValue('parkingUnitId', merged(body, 'parkingUnitId', current.parkingUnitId, parkingUnitOf)) }
 }
 
 // Nutzungswechsel aus einem Rumpf (#259): nur Einträge mit Tag und bekannter Nutzung, danach `usageChangesOf`
@@ -3030,6 +3036,7 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   // Ein Satz statt der Prüfbedingung der Datenbank (`units_area_not_negative`).
   if (after.areaM2 < 0) throw new HeatingError(400, 'Die Wohnfläche ist negativ. Bitte tragen Sie 0 oder mehr Quadratmeter ein.')
   await guardRooms(db, before, after)
+  await guardParkingKind(db, before, after)
   // „Kein Anschluss: Wärme“ ändert, welche Anlage ohne Liste die Wohnung versorgt (#117, Heizung PR 5).
   if (before && before.propertyId === after.propertyId) {
     const plants = await db.select({ id: heatingPlants.id }).from(heatingPlants)
@@ -3134,6 +3141,9 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   // #801, PR 7: Schäden der Wohnung können auf Geräte und Arbeiten des bisherigen Objekts zeigen; ebenso ein Schaden
   // anderswo, der ein Mietverhältnis der Wohnung als Verursacher nennt.
   if ((await countDamagesOfUnit(db, after.id)) > 0 || (await countDamagesOfTenanciesElsewhere(db, after.id)) > 0) haengt.push('Schäden oder Meldungen')
+  // #1313: Stellplatz und Mietverhältnis liegen im selben Objekt.
+  if ((await countParkingLinks(db, after.id)) > 0) haengt.push('Zuordnungen als Stellplatz an einem Mietverhältnis')
+  if ((await countParkingOfTenanciesIn(db, after.id)) > 0) haengt.push('Stellplätze, die ihren Mietverhältnissen zugeordnet sind')
   if ((await countLoansOfUnit(db, after.id)) > 0) haengt.push('Anteile an einem Darlehen')
   const ihreMietverhaeltnisse = await db.select({ id: tenancies.id, tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end })
     .from(tenancies).where(eq(tenancies.unitId, after.id))
@@ -3253,6 +3263,7 @@ async function guardTenancy(db: Executor, before: Tenancy | null, after: Tenancy
   if (unit) await requirePeriods(db, unit.propertyId, Object.keys(after.prepaymentOverrides), legacyYear, `Die Jahreskorrektur von „${after.tenantName}“`)
   await guardHeatingOverrides(db, after)
   await guardRoomTenancy(db, after.unitId)
+  await guardParkingUnit(db, before, after)
   await guardTenancyMove(db, before, after)
 }
 
@@ -3391,7 +3402,7 @@ async function guardHeatingMove(db: Executor, before: Tenancy, after: Tenancy): 
 
 // Verweise über Objektgrenzen im ganzen Bestand, als lesbare Sätze. Leer heißt in Ordnung.
 export async function crossPropertyViolations(db: Executor): Promise<string[]> {
-  const befunde: string[] = []
+  const befunde: string[] = await parkingViolations(db)
   const zaehler = await db
     .select({ id: meters.id, name: meters.name })
     .from(meters)
@@ -3812,6 +3823,7 @@ export async function unitDependents(db: Executor, unitId: string, today: string
   const unit = await db.select({ id: units.id }).from(units).where(eq(units.id, unitId))
   if (unit.length === 0) return null
   const n = async (rows: Promise<{ n: number }[]>) => (await rows)[0]?.n ?? 0
+  const parkingLinks = await countParkingLinks(db, unitId)
   const ihreMietverhaeltnisse = db.select({ id: tenancies.id }).from(tenancies).where(eq(tenancies.unitId, unitId))
   const ihreZaehler = db.select({ id: meters.id }).from(meters).where(eq(meters.unitId, unitId))
   const verweise = await n(db.select({ n: count() }).from(costItemShares).where(eq(costItemShares.unitId, unitId))) +
@@ -3843,6 +3855,7 @@ export async function unitDependents(db: Executor, unitId: string, today: string
     damages: await countDamagesOfUnit(db, unitId),
     loans: await countLoansOfUnit(db, unitId),
     certificates: (await certificatesOfUnit(db, unitId)).map(({ name, sole }) => ({ name, sole })),
+    ...(parkingLinks > 0 ? { parkingLinks } : {}),
   }
 }
 
@@ -3999,8 +4012,10 @@ async function writeTenancyChildren(db: Executor, t: Tenancy): Promise<void> {
   if (direkt.length > 0) await db.insert(tenancyDirectCharges).values(direkt.map((e) => ({ tenancyId: t.id, from: e.from, monthlyCents: e.monthlyCents })))
   await db.delete(tenancyParking).where(eq(tenancyParking.tenancyId, t.id))
   await db.delete(parkingRents).where(eq(parkingRents.tenancyId, t.id))
+  await db.delete(tenancyParkingUnits).where(eq(tenancyParkingUnits.tenancyId, t.id))
   if (t.parking !== undefined) {
     await db.insert(tenancyParking).values({ tenancyId: t.id, mode: t.parking, label: orNull(t.parkingLabel) })
+    if (t.parkingUnitId !== undefined) await db.insert(tenancyParkingUnits).values({ tenancyId: t.id, unitId: t.parkingUnitId })
     const stellplatz = t.parking === 'separate' ? byFrom(t.parkingRents ?? []) : []
     if (stellplatz.length > 0) await db.insert(parkingRents).values(stellplatz.map((e) => ({ tenancyId: t.id, from: e.from, monthlyCents: e.monthlyCents })))
   }

@@ -280,6 +280,9 @@ export type Tenancy = {
   parking?: ParkingMode
   parkingLabel?: string // etwa „Garage 3“ oder „Stellplatz hinter dem Haus“
   parkingRents?: PrepaymentEntry[] // nur bei `separate`
+  // Der Stellplatz als angelegte Einheit desselben Objekts (#1313), nur mit `parking`. Sagt allein, dass sie in dieser Zeit belegt
+  // ist (shared/parking.ts); Abrechnung, Mietkonto und Steuer lesen es nie.
+  parkingUnitId?: string
   tenantName: string
   // Mieternummer (#902): eine Kennung, die der Vermieter selbst nach seinem Muster vergibt, etwa für den Abgleich mit
   // Buchhaltung und eigenen Tabellen. Freier Text ohne Format und ohne Zähler; fehlend heißt keine. Keine Rechnung liest
@@ -3973,6 +3976,8 @@ export type UnitDependents = {
   // unter Haus allgemein, mit „mitlöschen“ nur, was gesperrt oder aufzubewahren ist (`documentsKeptAnyway`).
   documents: number
   documentsKeptAnyway: number
+  // Mietverhältnisse anderer Einheiten, die sie als ihren Stellplatz nennen (#1313); nur, wenn es welche gibt
+  parkingLinks?: number
   // Ausstattung der Wohnung (#801); sie fällt mit der Wohnung weg.
   equipment: number
   // Eigene Termine an der Wohnung (#801, PR 4); sie fallen mit der Wohnung weg.

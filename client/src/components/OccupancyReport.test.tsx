@@ -199,9 +199,9 @@ test('#1276: Filter „Stellplatz oder Garage“ zeigt freie und vermietete, auc
   const table = await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
   const rows = within(table).getAllByRole('row').slice(1).map((r) => spaces(r))
   expect(rows).toHaveLength(3)
-  expect(rows[0]).toContain('heißt wie der Stellplatz am Mietverhältnis von Mieter jetzt (Whg A): Ist es derselbe, ist er nicht frei')
+  expect(rows[0]).toContain('heißt wie der Stellplatz am Mietverhältnis von Mieter jetzt (Whg A): Ist es derselbe, ist er nicht frei; zuordnen können Sie ihn am Mietverhältnis')
   expect(rows[1]).toContain('Hof 2')
-  expect(rows[2]).toBe('Stellplatz „Garage 1“am Mietverhältnis: Whg AStellplatz oder Garagevermietet an Mieter jetzt seit 01.01.202150,00 €')
+  expect(rows[2]).toBe('Stellplatz „Garage 1“am Mietverhältnis: Whg AStellplatz oder Garagevermietet an Mieter jetzt seit 01.01.202150,00 €Stellplatzmiete')
 })
 
 // Durchsicht #1276

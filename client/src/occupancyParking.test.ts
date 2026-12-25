@@ -5,6 +5,9 @@ import { vatTreatmentAt } from '../../shared/vat.ts'
 import type { Tenancy, Unit } from '../../shared/types.ts'
 import { occupancyRows } from './occupancy'
 import { parkingLines, withSameNames } from './occupancyParking'
+import { occupancyCsv, occupancyPrint, occupancyView, unitRentCells } from './occupancyView'
+import { EMPTY_REPORT_FILTER } from './reportFilter'
+import { unitTableRows } from './unitTable'
 
 const TODAY = '2026-12-12'
 const unit = (id: string, extra: Partial<Unit> = {}): Unit => ({ id, propertyId: 'a', name: `Whg ${id}`, areaM2: 50, participates: true, ...extra })
@@ -80,9 +83,9 @@ test('gleicher Name: Eine Einheit, die heißt wie ein Posten, bekommt einen Hinw
   expect(marked.map((r) => [r.status, r.free])).toEqual(rows.map((r) => [r.status, r.free]))
   const added = (i: number) => marked[i]?.notes.slice(rows[i]?.notes.length)
   expect(added(0)).toEqual([])
-  expect(added(1)).toEqual(['heißt wie der Stellplatz am Mietverhältnis von Mieter x (Whg A): Ist es derselbe, ist er nicht frei'])
-  expect(added(2)).toEqual(['heißt wie der Stellplatz am Mietverhältnis von Mieter y (Whg A): Ist es derselbe, ist er doppelt erfasst'])
-  expect(added(3)).toEqual(['heißt wie der Stellplatz am Mietverhältnis von Mieter z (Whg A): Ist es derselbe, ist er ab 01.02.2027 vergeben'])
+  expect(added(1)).toEqual(['heißt wie der Stellplatz am Mietverhältnis von Mieter x (Whg A): Ist es derselbe, ist er nicht frei; zuordnen können Sie ihn am Mietverhältnis'])
+  expect(added(2)).toEqual(['heißt wie der Stellplatz am Mietverhältnis von Mieter y (Whg A): Ist es derselbe, ist er doppelt erfasst; zuordnen können Sie ihn am Mietverhältnis'])
+  expect(added(3)).toEqual(['heißt wie der Stellplatz am Mietverhältnis von Mieter z (Whg A): Ist es derselbe, ist er ab 01.02.2027 vergeben; zuordnen können Sie ihn am Mietverhältnis'])
   // Ein Posten ohne Bezeichnung sagt nichts über eine Einheit
   expect(added(4)).toEqual([])
 })
@@ -123,4 +126,85 @@ test('K2: ab dem ersten vollen Monat nennt der Posten den Betrag des Mietkontos 
       expect(line?.rentCents ?? 0, `${start} ${first} ${second} ${month}`).toBe(monthSoll(t, month).parkingRent)
     }
   }
+})
+
+// #1313: Der Stellplatz ist einer angelegten Einheit zugeordnet
+const flat = unit('A', { kind: 'wohnung' })
+const garage = unit('G', { name: 'Garage 3', kind: 'stellplatz', areaM2: 0 })
+const rent = { baseRents: [{ from: '2021-01', monthlyCents: 65000 }] }
+const report = (tenancies: Tenancy[], filters: string[], today = TODAY) => {
+  const units = [flat, garage]
+  const parking = parkingLines(units, tenancies, today)
+  return occupancyView([{ id: 'a', name: 'Haus', rows: withSameNames(occupancyRows(units, tenancies, today), parking), parking }], { ...EMPTY_REPORT_FILTER, filters }, 'none')
+}
+test('#1313: Zugeordnet steht der Stellplatz genau einmal da, vermietet mit Mieter, Beginn und Miete, und nicht als frei', () => {
+  const t = tenancy('x', 'A', '2021-01-01', null, { ...rent, ...separate('Garage 3', ['2024-05', 5000]), parkingUnitId: 'G' })
+  const v = report([t], ['usage:stellplatz'])
+  expect([v.counts, v.parking]).toEqual([{ units: 1, free: 0 }, 0])
+  const [row] = v.blocks[0]?.rows ?? []
+  expect(row?.row).toMatchObject({ name: 'Garage 3', status: 'rented', free: false, text: 'vermietet an Mieter x seit 01.05.2024', notes: ['als Stellplatz am Mietverhältnis: Whg A'] })
+  expect(row && unitRentCells(row.row).map((c) => [clean(c.amount), c.notes])).toEqual([['50,00 €', ['Stellplatzmiete']]])
+  // Auch im Druck; die Wohnung trägt die Kennzeichnung nicht
+  expect(occupancyPrint(report([t], []), []).sections?.[0]?.groups[0]?.rows.map((r) => clean(String(r[4])))).toEqual(['650,00 €', '50,00 €\nStellplatzmiete'])
+  expect(report([t], ['free:yes']).counts.units).toBe(0)
+  // Ohne Filter: beide Einheiten, die Stellplatzmiete einmal und nie als Kaltmiete
+  const all = report([t], [])
+  expect(all.counts).toEqual({ units: 2, free: 0 })
+  expect(all.blocks[0]?.rows[0]?.row.tenancies[0]).toMatchObject({ rentCents: 65000, parking: 'Stellplatz „Garage 3“, steht als eigene Einheit da' })
+  const cells = occupancyCsv(all).trim().split('\r\n').slice(1).map((l) => l.split(';'))
+  expect(cells.map((c) => [c[7], c[10]])).toEqual([['650,00', ''], ['', '50,00']])
+})
+test('#1313: In der Miete enthalten nennt der Stellplatz das statt eines Betrags', () => {
+  const v = report([tenancy('x', 'A', '2021-01-01', null, { ...rent, parking: 'included', parkingUnitId: 'G' })], ['usage:stellplatz'])
+  const row = v.blocks[0]?.rows[0]?.row
+  expect(row && unitRentCells(row)).toEqual([{ key: 'x', amount: 'in der Miete enthalten', notes: [] }])
+})
+test('#1313: Zurückgegeben (0 €), beendet oder erst später: außerhalb der Zeit ist er frei', () => {
+  const at = (extra: Partial<Tenancy>, end: string | null = null) => report([tenancy('x', 'A', '2021-01-01', end, { ...extra, parkingUnitId: 'G' })], ['usage:stellplatz']).blocks[0]?.rows[0]?.row
+  expect(at(separate('P', ['2021-01', 5000], ['2026-06', 0]))).toMatchObject({ free: true, text: 'frei seit 01.06.2026' })
+  expect(at({ parking: 'included' }, '2026-10-31')).toMatchObject({ free: true, text: 'frei seit 01.11.2026' })
+  expect(at(separate('P', ['2027-03', 5000]))).toMatchObject({ free: true, text: 'vermietet ab 01.03.2027 an Mieter x' })
+})
+test('#1313: In der Tabelle der Einheiten zählt seine Miete in keiner Kaltmiete', () => {
+  const rows = unitTableRows([{ propertyId: 'a', propertyName: 'Haus', units: [flat, garage], tenancies: [tenancy('x', 'A', '2021-01-01', null, { ...rent, costModel: 'inclusive', ...separate('P', ['2021-01', 5000]), parkingUnitId: 'G' })] }], TODAY)
+  expect(rows.map((r) => [r.rentCents, r.rentMissing, r.rentInclusive, r.tenants])).toEqual([[65000, false, true, ['Mieter x']], [null, false, false, ['Mieter x']]])
+  expect(rows[1]?.statusNotes.map(clean)).toEqual(['als Stellplatz am Mietverhältnis: Whg A', 'Stellplatzmiete 50,00 €'])
+})
+test('#1313: Umsatzsteuer nach dem Vertrag, auch an der Zeile des Stellplatzes', () => {
+  const t = tenancy('x', 'A', '2024-01-01', null, { ...separate('P', ['2024-01', 6000]), parkingUnitId: 'G' })
+  const seen: string[] = []
+  occupancyRows([flat, garage], [t], TODAY, (x) => { seen.push(x.unitId); return null })
+  expect([...new Set(seen)]).toEqual(['A'])
+})
+test('#1313: Zurückgegeben und wieder gemietet: dazwischen frei, danach seit dem neuen Beginn', () => {
+  const t = tenancy('x', 'A', '2024-01-01', null, { ...rent, ...separate('Garage 3', ['2025-01', 5000], ['2025-07', 0], ['2026-01', 6000]), parkingUnitId: 'G' })
+  const at = (today: string) => report([t], [], today).blocks[0]?.rows.map((r) => r.row)
+  const gap = at('2025-09-15')
+  expect(gap?.[1]).toMatchObject({ free: true, status: 'upcoming', text: 'vermietet ab 01.01.2026 an Mieter x', notes: ['bis dahin frei seit 01.07.2025'] })
+  expect(gap?.[1]?.tenancies.map((x) => [x.period, x.state, x.rentLabel, x.rentCents])).toEqual([
+    ['ab 01.01.2026', 'future', 'Stellplatzmiete zu Beginn', 6000], ['01.01.2025 bis 30.06.2025', 'former', 'Stellplatzmiete am Ende', 5000],
+  ])
+  // Bei der Wohnung steht er in der Lücke mit dem Tag, ab dem er wieder dazugehört
+  expect(gap?.[0]?.notes).toEqual(['ab 01.01.2026 mit Stellplatz „Garage 3“ am Mietverhältnis'])
+  expect(at('2024-06-01')?.[1]).toMatchObject({ free: true, text: 'vermietet ab 01.01.2025 an Mieter x' })
+  expect(at('2026-02-01')?.map((r) => [r.text, r.notes])).toEqual([
+    ['vermietet an Mieter x seit 01.01.2024', ['mit Stellplatz „Garage 3“ am Mietverhältnis']],
+    ['vermietet an Mieter x seit 01.01.2026', ['als Stellplatz am Mietverhältnis: Whg A']],
+  ])
+})
+test('#1313: Die Stellplatzmiete steht je Ansicht genau einmal: am Stellplatz oder, ist er weggefiltert, an der Wohnung', () => {
+  const linked = (extra: Partial<Tenancy>) => tenancy('x', 'A', '2021-01-01', null, { ...rent, ...extra, parkingUnitId: 'G' })
+  // Spalten Einheit, Kaltmiete, Stellplatz am Mietverhältnis, Stellplatzmiete
+  const cells = (t: Tenancy, filters: string[], today = TODAY) => occupancyCsv(report([t], filters, today)).trim().split('\r\n').slice(1).map((l) => l.split(';')).map((c) => [c[1], c[7], c[9], c[10]])
+  const own = linked(separate('P', ['2021-01', 10000]))
+  expect(cells(own, [])).toEqual([['Whg A', '650,00', '', ''], ['Garage 3', '', 'Garage 3', '100,00']])
+  expect(cells(own, ['usage:wohnung'])).toEqual([['Whg A', '650,00', 'Garage 3', '100,00']])
+  expect(cells(own, ['usage:stellplatz'])).toEqual([['Garage 3', '', 'Garage 3', '100,00']])
+  // Auch Seite und Blatt; ohne Filter bleibt die Wohnung ohne Betrag
+  const flatCell = (filters: string[]) => { const row = report([own], filters).blocks[0]?.rows[0]?.row; return row && unitRentCells(row).map((c) => [clean(c.amount), c.notes.map(clean)]) }
+  expect(flatCell([])).toEqual([['650,00 €', []]])
+  expect(flatCell(['usage:wohnung'])).toEqual([['650,00 €', ['Stellplatz: 100,00 €']]])
+  // Enthalten: ohne Betrag; zurückgegeben: nichts
+  expect(cells(linked({ parking: 'included' }), ['usage:wohnung'])).toEqual([['Whg A', '650,00', 'Garage 3', '']])
+  expect(cells(linked(separate('P', ['2021-01', 10000], ['2026-06', 0], ['2027-02', 10000])), ['usage:wohnung'])).toEqual([['Whg A', '650,00', '', '']])
 })

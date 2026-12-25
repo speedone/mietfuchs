@@ -99,14 +99,15 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   als Rahmen da und zählt nicht (`frame`).
   Regeln in occupancy.ts: ein Mietverhältnis heute geht vor der Nutzung, sonst `usageAt` (selbst genutzt) oder frei seit
   dem Tag nach dem letzten Ende; ein künftiges zählt als heute frei („vermietet ab …“); ein Stellplatz am Mietverhältnis
-  (#829) ist Freitext ohne Einheit und steht bei der Wohnung; Zimmer unter der Wohnung, deren Zeile „n von m Zimmern
+  (#829) steht ohne Zuordnung bei der Wohnung; Zimmer unter der Wohnung, deren Zeile „n von m Zimmern
   belegt“ nennt (weitere Regeln, Durchsicht S2 bis S6, im Kopf von occupancy.ts). Mieter je Einheit über `DisclosureButton`
   (`describedBy` auf den Namen der Einheit), Kaltmiete heute, am Ende bzw. zu Beginn. Ein Objekt, das sich nicht laden
   lässt, steht mit seinem Satz da, die übrigen bleiben.
   **Stellplätze am Mietverhältnis als Zeile** (#1276, [occupancyParking.ts](../../client/src/occupancyParking.ts)): nur mit
   `usage:stellplatz`, und nur, wenn die Einheit des Mietverhältnisses nicht selbst dasteht; so steht jeder genau einmal auf Seite,
   Blatt und Datei, und die Spalte `Stellplatzmiete (EUR)` lässt sich summieren. Sie sind keine Einheit (`parking` neben
-  `counts`), nie frei, und zwischen Posten und Einheit gibt es keine Kennung: Gleiche Namen im selben Objekt ergeben nur einen
+  `counts`), nie frei. Mit `parkingUnitId` (#1313, `withParkingUse` in shared/parking.ts) steht stattdessen seine Einheit als vermietet da und trägt
+  die Miete (`asParking`), ohne Zeile des Postens; ist die Einheit weggefiltert, nennt sie die Wohnung (`linkedParking`). Ohne Zuordnung ergeben gleiche Namen im selben Objekt nur einen
   Hinweis (`withSameNames`), nie einen anderen Stand. Beginn und Miete sagen `parkingStart` und `parkingRentIn` für beide Zeilen;
   was erst beginnt, zählt getrennt und steht unter „Später vermietet“. Einheiten ohne Art und ohne Fläche zählen weiter als
   Wohnung und stehen beim Filter als Hinweis über der Liste und auf dem Blatt (`withoutKind`), geraten wird nicht. Die Umsatzsteuer kommt aus `conversionContext` und `vatOfRate`, die Einstellungen

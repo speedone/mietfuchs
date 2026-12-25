@@ -23,6 +23,7 @@ import { APP_VERSION } from '../version.ts'
 import { NAMED_FILES } from '../folderFiles.ts'
 import { applyMigrations, connect, loadMigrations } from './client.ts'
 import { crossPropertyViolations, orphanPeriodKeys } from './repository.ts'
+import { parkingOverlaps, parkingWithoutRent } from './parkingUnits.ts'
 import { roomViolations } from './rooms.ts'
 import { heatingPlantViolations, straightenHeatingPlants } from './heating.ts'
 import { clearJournal } from './journal.ts'
@@ -194,13 +195,16 @@ export async function archiveDatabaseProblem(file: string, source: DatabaseSourc
     const kreuz = await crossPropertyViolations(connection.db)
     if (kreuz.length > 0) {
       const rooms = new Set(await roomViolations(connection.db))
-      const roomCount = kreuz.filter((x) => rooms.has(x)).length
-      const what = roomCount === 0 ? 'Verweise zwischen verschiedenen Objekten'
-        : roomCount === kreuz.length ? 'Angaben zu Zimmern einer Wohnung'
-        : 'Verweise zwischen verschiedenen Objekten und Angaben zu Zimmern einer Wohnung'
+      const [twice, unpaid] = [await parkingOverlaps(connection.db), await parkingWithoutRent(connection.db)]
+      const parking = new Set([...twice, ...unpaid])
+      const what = [
+        ...(kreuz.some((x) => !rooms.has(x) && !parking.has(x)) ? ['Verweise zwischen verschiedenen Objekten'] : []),
+        ...(rooms.size > 0 ? ['Angaben zu Zimmern einer Wohnung'] : []),
+      ].join(' und ')
+      // Ein doppelt vergebener oder ohne Miete zugeordneter Stellplatz (#1313) stört keine Abrechnung, nur Belegung und Leerstand
+      const found = [...(what ? [`${what}, die in keiner Abrechnung aufgingen`] : []), ...(twice.length > 0 ? ['doppelt vergebene Stellplätze'] : []), ...(unpaid.length > 0 ? ['zugeordnete Stellplätze ohne Miete'] : [])].join(', und ')
       return (
-        `Die Datenbank ${w.inThis} enthält ${what}, die in ` +
-        `keiner Abrechnung aufgingen, deshalb wurde nichts davon übernommen. Ihre bisherigen Daten ` +
+        `Die Datenbank ${w.inThis} enthält ${found}, deshalb wurde nichts davon übernommen. Ihre bisherigen Daten ` +
         `sind unverändert. ${kreuz.slice(0, 3).join(' ')}`
       )
     }

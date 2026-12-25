@@ -246,6 +246,11 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Wirksamwerden ab (BGH VIII ZR 249/23 Rn. 42, 44: Grenze über die Nettokaltmiete von Wohnung und Stellplatz zusammen;
   Rn. 43 lässt nur die Methode der Vergleichsmiete offen). Vergleichswohnungen mit `included` werden
   mit Grund weggelassen. Für die Umsatzsteuer (#316) ist die Angabe nur Datengrundlage.
+  **Angelegter Stellplatz** (#1313): `parkingUnitId` in `tenancy_parking_units`, eine Einheit der Art `stellplatz` desselben Objekts.
+  Belegt ist er je Abschnitt mit einer Miete über 0 (`parkingSpans`), mit 0 € immer frei; ganz ohne Miete wird die Zuordnung abgelehnt (`linkedWithoutRent`).
+  Belegung und Leerstand lesen sie über `withParkingUse`; Abrechnung, Mietkonto und Steuer nie (Invariante in parking.test.ts).
+  Einen Anteil des Stellplatzes trägt deshalb der Vermieter wie bei Leerstand: Ihn auf den Mieter der Wohnung umzulegen, wäre eine
+  Entscheidung über die Vereinbarung im Vertrag. Doppelbelegung, Art und Objekt prüft db/parkingUnits.ts von beiden Seiten.
 - **Zeiträume** sind ISO-Strings mit inklusiven Grenzen in UTC; `end: null` = offen.
 
 ## Zähler

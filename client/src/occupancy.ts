@@ -13,7 +13,9 @@
 //   Stand sagt „vermietet ab …“. Eine selbst genutzte Einheit bleibt bis dahin selbst genutzt (Zusatz „danach …“, S2).
 // - Laufen zwei Mietverhältnisse zugleich (überlappend erfasst), nennt der Stand das jüngste, ein Zusatz die übrigen.
 // - Ohne gewählte Art zeigt die Spalte nichts, der Filter nimmt die Einheit als Wohnung (`unitNounOf`, S4).
-// - Ein Stellplatz am Mietverhältnis (#829, `parking`) ist Freitext ohne Bezug auf eine Einheit. Er steht deshalb bei der
+// - Ein Stellplatz am Mietverhältnis (#829, `parking`) ist Freitext oder einer angelegten Einheit zugeordnet (#1313). Zugeordnet
+//   gilt die Einheit in dieser Zeit als vermietet (`withParkingUse`) und trägt allein Mieter, Beginn und Miete; die Wohnung nennt ihn
+//   nur ohne Betrag. Sonst ist er Freitext ohne Bezug auf eine Einheit. Er steht deshalb bei der
 //   Wohnung des Mietverhältnisses; ein Stellplatz mit eigenem Mietverhältnis ist eine eigene Einheit und steht für sich.
 //   Wer nach Stellplätzen filtert, bekommt ihn als eigene Zeile (#1276, occupancyParking.ts).
 // - Zimmer (#573) stehen unter ihrer Wohnung und haben deren Art; die Wohnung nennt, wie viele Zimmer belegt sind
@@ -24,7 +26,8 @@
 import { fmtDate, fmtEuro } from './api'
 import { kindAt, UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import { usageChangesOf } from '../../shared/unitUsage.ts'
-import { flatStateOn, monthAfter, ownUseOn, rentIn, roomStateOn, runningOn, unitTree, type DayUse } from '../../shared/occupancy.ts'
+import { flatStateOn, ownUseOn, rentIn, roomStateOn, runningOn, unitTree, type DayUse } from '../../shared/occupancy.ts'
+import { parkingSpans, parkingStart, withParkingUse, type OccupyingTenancy } from '../../shared/parking.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { vatOfRate } from '../../shared/vat.ts'
 import type { MonthVat, Tenancy, Unit, UnitKind } from '../../shared/types.ts'
@@ -37,7 +40,7 @@ export type OccupancyTenancy = {
   tenantName: string
   period: string
   state: 'current' | 'former' | 'future'
-  rentLabel: 'Kaltmiete heute' | 'Kaltmiete am Ende' | 'Kaltmiete zu Beginn'
+  rentLabel: `${'Kaltmiete' | 'Stellplatzmiete'} ${'heute' | 'am Ende' | 'zu Beginn'}`
   // `null`: keine Kaltmiete erfasst
   rentCents: number | null
   // Was zur Kaltmiete zu sagen ist: samt Nebenkosten, Umsatzsteuer (nur mit `vatOf`)
@@ -45,6 +48,11 @@ export type OccupancyTenancy = {
   parking: string | null
   // Der Stellplatz am Mietverhältnis zum selben Monat: Bezeichnung, enthalten oder mit eigener Miete (`null`: keine oder noch nicht)
   parkingItem?: { label: string; included: boolean; rentCents: number | null; rentNote?: string }
+  // Zugeordnet und heute gemietet (#1313): derselbe Posten und seine Einheit. Ihn nennt die Wohnung nur, wo die Einheit nicht
+  // dasteht (`occupancyView`), sonst stünde die Miete zweimal da
+  linkedParking?: { unitId: string; item: NonNullable<OccupancyTenancy['parkingItem']> }
+  // Die Einheit ist der Stellplatz eines Mietverhältnisses an `place` (#1313); `rentCents` ist dann seine Miete
+  asParking?: { place: string; included: boolean }
 }
 
 export type OccupancyRow = {
@@ -85,21 +93,14 @@ export function vatNote(t: Tenancy, month: string, cents: number, vatOf?: VatOf)
 }
 // Inklusiv- und Warmmieten enthalten Nebenkosten
 export const INCLUSIVE_NOTE = 'inkl. Nebenkosten'
+// Der Stellplatz ohne eigenen Betrag
+export const INCLUDED_TEXT = 'in der Miete enthalten'
 export const hasInclusiveRent = (t: Pick<Tenancy, 'costModel' | 'heatingModel'>): boolean => t.costModel === 'inclusive' || t.heatingModel === 'inclusive'
 
 export const parkingName = (t: Pick<Tenancy, 'parkingLabel'>): string => (t.parkingLabel?.trim() ? `Stellplatz „${t.parkingLabel.trim()}“` : 'Stellplatz')
 
-// Ab welchem Tag der Stellplatz am Mietverhältnis gilt, **die eine Regel** für seine Zeile und die der Wohnung (#1276): ab dem Einzug,
-// oder ab seiner ersten Stufe, wenn sie später beginnt (dazugemietet). Bei einem Einzug mitten im Monat gilt eine Stufe ab dem
-// Folgemonat schon ab dem Einzug, wie bei der Kaltmiete (`rentIn`); bei einem Einzug am Ersten nicht, da nennt auch das Mietkonto
-// (`monthSoll`) für den ersten Monat keine Miete.
 type ParkingTenancy = Pick<Tenancy, 'start' | 'parking' | 'parkingRents'>
-export function parkingStart(t: ParkingTenancy): string {
-  const first = t.parking === 'separate' ? (t.parkingRents ?? []).map((s) => s.from).sort()[0] : undefined
-  const startMonth = t.start.slice(0, 7)
-  if (first === undefined || first <= startMonth) return t.start
-  return first === monthAfter(startMonth) && !t.start.endsWith('-01') ? t.start : `${first}-01`
-}
+export { parkingStart }
 // Die Miete des eigenen Postens im Monat, wie eingetragen; `null`: keine oder noch nicht begonnen
 export function parkingRentIn(t: ParkingTenancy, month: string): number | null {
   const steps = t.parkingRents ?? []
@@ -108,6 +109,8 @@ export function parkingRentIn(t: ParkingTenancy, month: string): number | null {
 }
 
 function parkingLine(t: Tenancy, month: string): string | null {
+  // Zugeordnet steht seine Miete bei seiner Einheit, und nur dort
+  if (t.parking && t.parkingUnitId !== undefined) return `${parkingName(t)}, steht als eigene Einheit da`
   if (t.parking === 'included') return `${parkingName(t)} in der Miete enthalten`
   if (t.parking === 'separate') {
     const cents = parkingRentIn(t, month)
@@ -117,36 +120,44 @@ function parkingLine(t: Tenancy, month: string): string | null {
   return null
 }
 
-function tenancyLine(t: Tenancy, today: string, vatOf?: VatOf): OccupancyTenancy {
+function tenancyLine(t: OccupyingTenancy, today: string, placeOf: (unitId: string) => string, vatOf?: VatOf): OccupancyTenancy {
   const state: OccupancyTenancy['state'] = t.start > today ? 'future' : t.end !== null && t.end < today ? 'former' : 'current'
   const month = state === 'future' ? t.start.slice(0, 7) : state === 'former' ? (t.end ?? t.start).slice(0, 7) : today.slice(0, 7)
   const period = t.end !== null ? `${fmtDate(t.start)} bis ${fmtDate(t.end)}` : state === 'future' ? `ab ${fmtDate(t.start)}` : `seit ${fmtDate(t.start)}`
   const rentCents = rentIn(t.baseRents, month, t.start.slice(0, 7))
-  const notes = rentCents === null ? [] : [hasInclusiveRent(t) ? INCLUSIVE_NOTE : null, vatNote(t, month, rentCents, vatOf)].filter((n) => n !== null)
+  // Die Umsatzsteuer hängt am Vertrag, also an der Einheit des Mietverhältnisses, auch beim zugeordneten Stellplatz
+  const contract: Tenancy = t.parkingOf !== undefined ? { ...t, unitId: t.parkingOf } : t
+  const notes = rentCents === null ? [] : [hasInclusiveRent(t) ? INCLUSIVE_NOTE : null, vatNote(contract, month, rentCents, vatOf)].filter((n) => n !== null)
+  const included = t.parkingOf !== undefined && t.baseRents.length === 0
   const parkingCents = parkingRentIn(t, month)
   const parkingVat = parkingCents !== null ? vatNote(t, month, parkingCents, vatOf) : null
+  const itemOf = (label: string) => ({ label, included: t.parking === 'included', rentCents: parkingCents, ...(parkingVat !== null ? { rentNote: parkingVat } : {}) })
   return {
     id: t.id,
     tenantName: t.tenantName,
     period,
     state,
-    rentLabel: state === 'future' ? 'Kaltmiete zu Beginn' : state === 'former' ? 'Kaltmiete am Ende' : 'Kaltmiete heute',
+    rentLabel: `${t.parkingOf !== undefined ? 'Stellplatzmiete' : 'Kaltmiete'} ${state === 'future' ? 'zu Beginn' : state === 'former' ? 'am Ende' : 'heute'}`,
     rentCents,
     ...(notes.length > 0 ? { rentNote: notes.join(', ') } : {}),
-    parking: parkingLine(t, month),
-    ...(t.parking ? { parkingItem: { label: t.parkingLabel?.trim() ?? '', included: t.parking === 'included', rentCents: parkingCents, ...(parkingVat !== null ? { rentNote: parkingVat } : {}) } } : {}),
+    parking: t.parkingOf !== undefined ? `Stellplatz am Mietverhältnis: ${placeOf(t.parkingOf)}${included ? ', in der Miete enthalten' : ''}` : parkingLine(t, month),
+    ...(t.parkingOf !== undefined ? { asParking: { place: placeOf(t.parkingOf), included } } : {}),
+    ...(t.parking && t.parkingUnitId === undefined ? { parkingItem: itemOf(t.parkingLabel?.trim() ?? '') } : {}),
+    ...(t.parkingUnitId !== undefined && runningOn(parkingSpans(t), today).length > 0 ? { linkedParking: { unitId: t.parkingUnitId, item: itemOf(placeOf(t.parkingUnitId)) } } : {}),
   }
 }
 
-function stateOf(u: Unit, own: Tenancy[], today: string): Pick<OccupancyRow, 'status' | 'text' | 'free' | 'notes'> {
+function stateOf(u: Unit, own: OccupyingTenancy[], today: string, placeOf: (unitId: string) => string): Pick<OccupancyRow, 'status' | 'text' | 'free' | 'notes'> {
   const running = runningOn(own, today).sort(byStartDesc)
   const current = running[0]
   const future = own.filter((t) => t.start > today).sort((a, b) => -byStartDesc(a, b))[0]
   const after = future ? [`danach vermietet ab ${fmtDate(future.start)} an ${future.tenantName}`] : []
   if (current) {
     const notes: string[] = running.slice(1).map((t) => `zugleich vermietet an ${t.tenantName} seit ${fmtDate(t.start)}`)
-    if (current.parking) {
-      const start = parkingStart(current)
+    if (current.parkingOf !== undefined) notes.push(`als Stellplatz am Mietverhältnis: ${placeOf(current.parkingOf)}`)
+    // Zugeordnet zählt der Abschnitt von heute, sonst der nächste; zurückgegeben (`parkingSpans`) ist nichts mehr zu sagen
+    const start = !current.parking ? undefined : current.parkingUnitId === undefined ? parkingStart(current) : parkingSpans(current).find((s) => s.end === null || s.end >= today)?.start
+    if (start !== undefined) {
       notes.push(`${start > today ? `ab ${fmtDate(start)} ` : ''}mit ${parkingName(current)} am Mietverhältnis`)
     }
     return { status: 'rented', text: `vermietet an ${current.tenantName} seit ${fmtDate(current.start)}${current.end !== null ? `, bis ${fmtDate(current.end)}` : ''}`, free: false, notes: [...notes, ...after] }
@@ -168,8 +179,14 @@ export function occupancyRows(units: readonly Unit[], tenancies: readonly Tenanc
   // Wohnung, darunter ihre Zimmer (shared/occupancy.ts, dieselbe Ordnung wie der Leerstand, #1108)
   const { ordered, parentOf, hasRooms } = unitTree(units)
   const byId = new Map(units.map((u) => [u.id, u]))
+  const uses = withParkingUse(tenancies)
+  const placeOf = (id: string): string => {
+    const u = byId.get(id)
+    const flat = u && parentOf(u) !== null ? byId.get(parentOf(u) ?? '') : undefined
+    return [flat?.name, u?.name].filter((n) => n !== undefined).join(' · ')
+  }
   const rows = ordered.map((u): OccupancyRow => {
-    const own = tenancies.filter((t) => t.unitId === u.id)
+    const own = uses.filter((t) => t.unitId === u.id)
     const parentId = parentOf(u)
     const room = parentId !== null
     const parent = parentId !== null ? byId.get(parentId) : undefined
@@ -183,8 +200,8 @@ export function occupancyRows(units: readonly Unit[], tenancies: readonly Tenanc
       kind,
       kindLabel: kind ? UNIT_KIND_LABELS[kind] : null,
       areaM2: u.areaM2 > 0 ? u.areaM2 : null,
-      ...stateOf(u, own, today),
-      tenancies: own.slice().sort(byStartDesc).map((t) => tenancyLine(t, today, vatOf)),
+      ...stateOf(u, own, today, placeOf),
+      tenancies: own.slice().sort(byStartDesc).map((t) => tenancyLine(t, today, placeOf, vatOf)),
     }
   })
   // Eine Wohnung mit Zimmern ohne eigenes Mietverhältnis heute: belegt über die Zimmer (`flatStateOn`, dieselbe Regel wie

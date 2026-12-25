@@ -1310,6 +1310,13 @@
       "when": 1798157339240,
       "tag": "0186_ausweis_wohnungen",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "6",
+      "when": 1798164691224,
+      "tag": "0187_stellplatz_einheit",
+      "breakpoints": true
     }
   ]
 }

@@ -118,6 +118,7 @@ const TABLE_LABELS: Record<string, string> = {
   unit_features: 'Merkmal',
   tenancy_direct_charges: 'Direkt an Dritte gezahlt',
   tenancy_parking: 'Stellplatz',
+  tenancy_parking_units: 'Zugeordneter Stellplatz',
   parking_rents: 'Miete des Stellplatzes',
   tenancy_caretaker_tasks: 'Hauswarttätigkeit',
   tenancy_caretaker_fees: 'Vergütung für Hauswarttätigkeiten',

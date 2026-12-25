@@ -4,7 +4,7 @@
 // herein.
 import { fmtEuro } from './api'
 import { compareLabel } from './tableView'
-import { hasInclusiveRent, INCLUSIVE_NOTE, occupancyRows, type OccupancyRow, type OccupancyStatus } from './occupancy'
+import { hasInclusiveRent, INCLUDED_TEXT, INCLUSIVE_NOTE, occupancyRows, type OccupancyRow, type OccupancyStatus } from './occupancy'
 import { UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import { lockKeysText } from '../../shared/lockKeys.ts'
 import type { Tenancy, Unit, UnitKind } from '../../shared/types.ts'
@@ -74,9 +74,12 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
       if (!unit) return []
       const current = r.tenancies.filter((t) => t.state === 'current')
       const future = r.tenancies.filter((t) => t.state === 'future').at(-1)
-      const parts = current.flatMap((t) => (t.rentCents !== null ? [t.rentCents] : []))
+      // Ein zugeordneter Stellplatz (#1313) hat keine Kaltmiete; seine Miete steht als Hinweis und zählt in keiner Summe mit
+      const contracts = current.filter((t) => t.asParking === undefined)
+      const parkingNotes = current.flatMap((t) => (t.asParking === undefined ? [] : [t.asParking.included ? `Stellplatzmiete ${INCLUDED_TEXT}` : t.rentCents !== null ? `Stellplatzmiete ${fmtEuro(t.rentCents)}` : 'Stellplatzmiete nicht erfasst']))
+      const parts = contracts.flatMap((t) => (t.rentCents !== null ? [t.rentCents] : []))
       const rent = parts.length > 0 ? parts.reduce((a, b) => a + b, 0) : null
-      const inclusive = current.some((t) => {
+      const inclusive = contracts.some((t) => {
         const contract = tenancyById.get(t.id)
         return contract !== undefined && hasInclusiveRent(contract)
       })
@@ -97,12 +100,12 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
         upcoming: current.length === 0 && future ? `${future.period}: ${future.tenantName}` : null,
         rentCents: rent,
         rentParts: parts,
-        rentMissing: parts.length < current.length,
+        rentMissing: parts.length < contracts.length,
         rentInclusive: inclusive,
         perM2Cents: rent !== null && area !== null && !inclusive ? rent / area : null,
         status: r.status,
         statusText: shortStatus(r),
-        statusNotes: r.notes,
+        statusNotes: [...r.notes, ...parkingNotes],
         free: r.free,
       }]
     })

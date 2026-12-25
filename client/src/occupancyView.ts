@@ -3,7 +3,7 @@
 import { csvField, euro, textField } from '../../shared/csv.ts'
 import { UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import { fmtArea, fmtEuro } from './api'
-import type { OccupancyRow, OccupancyStatus, OccupancyTenancy } from './occupancy'
+import { INCLUDED_TEXT, type OccupancyRow, type OccupancyStatus, type OccupancyTenancy } from './occupancy'
 import type { ParkingLine } from './occupancyParking'
 import { onlyFree, unitTest, type GroupingId, type ReportFilter } from './reportFilter'
 import type { PrintList } from './printList'
@@ -70,7 +70,10 @@ export function occupancyView(parts: readonly OccupancyPart[], filter: ReportFil
     const match = new Set(p.rows.filter(passes).map((r) => r.unitId))
     const frames = new Set(withFrames ? p.rows.flatMap((r) => (r.parentId !== null && match.has(r.unitId) && !match.has(r.parentId) ? [r.parentId] : [])) : [])
     const names = new Map(p.rows.map((r) => [r.unitId, r.name]))
-    return p.rows.filter((r) => match.has(r.unitId) || frames.has(r.unitId)).map((row) => {
+    // Ein zugeordneter Stellplatz (#1313) trägt seine Miete selbst. Fehlt seine Einheit in dieser Ansicht, nennt sie die Wohnung
+    const withItem = (r: OccupancyRow): OccupancyRow => (r.tenancies.some((t) => t.linkedParking && !match.has(t.linkedParking.unitId))
+      ? { ...r, tenancies: r.tenancies.map((t) => (t.linkedParking && !match.has(t.linkedParking.unitId) ? { ...t, parkingItem: t.linkedParking.item } : t)) } : r)
+    return p.rows.filter((r) => match.has(r.unitId) || frames.has(r.unitId)).map(withItem).map((row) => {
       const flat = row.parentId === null ? null : names.get(row.parentId) ?? null
       return {
         key: `${p.id}:${row.unitId}`, partId: p.id, property: p.name, flat, row, frame: !match.has(row.unitId), indent: withFrames && row.room,
@@ -104,17 +107,18 @@ export function occupancyView(parts: readonly OccupancyPart[], filter: ReportFil
 
 const runningTenancies = (r: OccupancyRow) => r.tenancies.filter((t) => t.state === 'current')
 
+// Die Miete eines Stellplatzes steht in der Spalte der Kaltmiete, ist aber keine: Sie sagt es, wie die eigene Spalte der Datei
+const PARKING_RENT = 'Stellplatzmiete'
 // Die Miete heute, für Seite und Blatt gleich (#1276): je laufendem Mietverhältnis der eingetragene Betrag, darunter, was dazugehört
 export type RentCell = { key: string; amount: string; notes: string[] }
 const parkingNote = (p: NonNullable<OccupancyTenancy['parkingItem']>): string | null =>
   p.included ? 'Stellplatz in der Miete enthalten' : p.rentCents !== null ? `Stellplatz: ${fmtEuro(p.rentCents)}${p.rentNote ? `, ${p.rentNote}` : ''}` : null
 export const unitRentCells = (r: OccupancyRow): RentCell[] => runningTenancies(r).map((t) => ({
-  key: t.id, amount: t.rentCents !== null ? fmtEuro(t.rentCents) : 'nicht erfasst',
-  notes: [t.rentNote, t.parkingItem ? parkingNote(t.parkingItem) : null].filter((n) => typeof n === 'string'),
+  key: t.id, amount: t.asParking?.included ? INCLUDED_TEXT : t.rentCents !== null ? fmtEuro(t.rentCents) : 'nicht erfasst',
+  notes: [t.asParking && !t.asParking.included ? PARKING_RENT : null, t.rentNote, t.parkingItem ? parkingNote(t.parkingItem) : null].filter((n) => typeof n === 'string'),
 }))
-export const INCLUDED_TEXT = 'in der Miete enthalten'
 export const parkingRentCell = (l: ParkingLine): RentCell | null =>
-  l.later ? null : { key: l.tenancyId, amount: l.included ? INCLUDED_TEXT : l.rentCents !== null ? fmtEuro(l.rentCents) : 'nicht erfasst', notes: l.rentNote ? [l.rentNote] : [] }
+  l.later ? null : { key: l.tenancyId, amount: l.included ? INCLUDED_TEXT : l.rentCents !== null ? fmtEuro(l.rentCents) : 'nicht erfasst', notes: [...(l.included ? [] : [PARKING_RENT]), ...(l.rentNote ? [l.rentNote] : [])] }
 const cellText = (cells: readonly RentCell[]): string => cells.flatMap((c) => [c.amount, ...c.notes]).join('\n')
 export const PARKING_KIND = UNIT_KIND_LABELS.stellplatz
 export const parkingPlace = (l: Pick<OccupancyParkingLine, 'place'>): string => `am Mietverhältnis: ${l.place}`
@@ -146,10 +150,12 @@ export function occupancyPrint(v: OccupancyView, facts: PrintList['facts'], note
 export const OCCUPANCY_CSV_HEADER = 'Objekt;Einheit;Zimmer;Art;Fläche (m²);Stand;Mieter;Kaltmiete (EUR);Hinweis;Stellplatz am Mietverhältnis;Stellplatzmiete (EUR)'
 export function occupancyCsv(v: OccupancyView): string {
   const lines = v.blocks.flatMap((b) => [...b.rows.filter((l) => !l.frame).map(({ property, flat, row }) => {
+    // Ein zugeordneter Stellplatz (#1313) nennt seine Miete in der Spalte der Stellplätze, wie der Posten in eigener Zeile
     const running = runningTenancies(row)
-    const parking = running.flatMap((t) => (t.parkingItem && (t.parkingItem.included || t.parkingItem.rentCents !== null) ? [t.parkingItem] : []))
+    const contracts = running.filter((t) => t.asParking === undefined)
+    const parking = running.flatMap((t) => (t.asParking ? [{ label: row.name, rentCents: t.rentCents }] : t.parkingItem && (t.parkingItem.included || t.parkingItem.rentCents !== null) ? [t.parkingItem] : []))
     const parkingRents = parking.flatMap((p) => (p.rentCents !== null ? [p.rentCents] : []))
-    const rent = running.length > 0 && running.every((t) => t.rentCents !== null) ? running.reduce((sum, t) => sum + (t.rentCents ?? 0), 0) : null
+    const rent = contracts.length > 0 && contracts.every((t) => t.rentCents !== null) ? contracts.reduce((sum, t) => sum + (t.rentCents ?? 0), 0) : null
     return [
       textField(property), textField(flat ?? row.name), flat !== null ? textField(row.name) : '', csvField(row.kindLabel ?? ''),
       row.areaM2 !== null ? String(Number(row.areaM2.toFixed(3))).replace('.', ',') : '', STATUS_WORDS[row.status],

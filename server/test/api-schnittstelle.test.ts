@@ -483,12 +483,15 @@ test('Schnittstelle: Ein Stellplatz als eigener Posten steht mit Miete und Bezei
     const [first, second] = c.rows('SELECT id FROM tenancies ORDER BY id LIMIT 2').map(([id]) => String(id))
     c.exec(`INSERT INTO tenancy_parking (tenancy_id, mode, label) VALUES ('${first}', 'separate', 'Garage Weber'), ('${second}', 'included', 'Hof Weber')`)
     c.exec(`INSERT INTO parking_rents (tenancy_id, "from", monthly_cents) VALUES ('${first}', '2025-01', 6000)`)
+    // #1313: Die Kennung der zugeordneten Einheit ist kein Name
+    const unitId = String(c.rows('SELECT id FROM units ORDER BY id LIMIT 1')[0]?.[0])
+    c.exec(`INSERT INTO tenancy_parking_units (tenancy_id, unit_id) VALUES ('${first}', '${unitId}')`)
     c.close()
     const { key } = await createKey(s)
     const all: any[] = []
     for (const p of (await call(s, key, '/properties')).body.properties) all.push(...(await call(s, key, `/properties/${p.id}/tenancies`)).body.tenancies)
     const rents = [{ from: '2025-01', monthlyCents: 6000, basis: null }]
-    assert.deepEqual([first, second].map((id) => all.find((t) => t.id === id)).map((t) => [t.parkingRents, t.parkingLabel]), [[rents, 'Garage Weber'], [[], 'Hof Weber']])
+    assert.deepEqual([first, second].map((id) => all.find((t) => t.id === id)).map((t) => [t.parkingRents, t.parkingLabel, t.parkingUnitId]), [[rents, 'Garage Weber', unitId], [[], 'Hof Weber', null]])
   } finally {
     await s.stop()
   }

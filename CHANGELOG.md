@@ -79,6 +79,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Auf dem Ausdruck steht dasselbe, die CSV-Datei hat dafür zwei neue Spalten am Ende: `Stellplatz am Mietverhältnis` und
   `Stellplatzmiete (EUR)`
   ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
+- Angelegten Stellplatz am Mietverhältnis wählen: Mietet jemand eine Garage oder einen Stellplatz mit der Wohnung, wählen Sie bei
+  „Angelegter Stellplatz“ die Einheit aus; eine freie Bezeichnung geht weiterhin. Der Bericht „Belegung“ zeigt den Stellplatz dann
+  genau einmal, als vermietet mit Mieter, Beginn und Miete, und „Leerstand und Mietausfall“ zählt ihn in dieser Zeit nicht als leer.
+  Gibt der Mieter ihn zurück und mietet ihn später wieder, ist er in den Monaten mit 0 € frei.
+  Eine doppelte Vergabe lehnt Mietfuchs ab und nennt Mieter und Zeitraum. An Abrechnung, Mietkonto und Steuer ändert die Auswahl
+  nichts ([#1313](https://github.com/speedone/mietfuchs/issues/1313)).
 
 ### Geändert
 

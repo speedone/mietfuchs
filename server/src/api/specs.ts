@@ -108,6 +108,7 @@ export const TenancySchema = z.object({
   flatRates: z.array(MonthlySchema).describe('Pauschale für Betriebs- oder Heizkosten je Stufe; leer ohne Pauschale'),
   heatingPrepayments: z.array(MonthlySchema).describe('eigene Vorauszahlung auf die Heizkosten je Stufe; leer, wenn es nur eine Vorauszahlung gibt'),
   parkingRents: z.array(MonthlySchema).describe('Miete für einen Stellplatz als eigener Posten je Stufe, zusätzlich zu baseRents; leer, wenn es keinen gibt oder die Kaltmiete ihn einschließt'),
+  parkingUnitId: id('der Einheit').nullable().describe('Einheit, die dieses Mietverhältnis als Stellplatz mitbelegt, mit parkingRents nur in den Monaten mit einer Miete über 0 (mindestens eine Stufe); null, wenn keine zugeordnet ist'),
   parkingLabel: z.string().optional().describe('Bezeichnung des Stellplatzes'),
   tenantNumber: z.string().optional().describe('Mieternummer'),
   email: only('bank', z.string(), 'E-Mail-Adresse'),

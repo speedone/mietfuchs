@@ -4,7 +4,8 @@
 //
 // - Beginn und Miete des eigenen Postens sagen `parkingStart` und `parkingRentIn` (occupancy.ts), wie in der Zeile der Wohnung.
 // - `later`: Mietverhältnis oder Posten beginnt erst nach heute.
-// - Einheit und Posten haben keine Verbindung im Bestand. Gleiche Namen im selben Objekt sind nur ein Anlass für einen Hinweis an
+// - Ein zugeordneter Posten (#1313) steht als seine Einheit da und bekommt keine Zeile.
+// - Ohne Zuordnung haben Einheit und Posten keine Verbindung im Bestand. Gleiche Namen im selben Objekt sind nur ein Anlass für einen Hinweis an
 //   der Einheit (`withSameNames`), nie für eine andere Zahl oder einen anderen Stand.
 import { fmtDate } from './api'
 import { parkingName, parkingRentIn, parkingStart, vatNote, type OccupancyRow, type VatOf } from './occupancy'
@@ -36,7 +37,7 @@ export type ParkingLine = {
 export function parkingLines(units: readonly Unit[], tenancies: readonly Tenancy[], today: string, vatOf?: VatOf): ParkingLine[] {
   const byId = new Map(units.map((u) => [u.id, u]))
   const month = today.slice(0, 7)
-  return units.flatMap((u) => tenancies.filter((t) => t.unitId === u.id && t.parking !== undefined && t.parking !== null && (t.end === null || t.end >= today))
+  return units.flatMap((u) => tenancies.filter((t) => t.unitId === u.id && t.parking !== undefined && t.parking !== null && !(t.parkingUnitId !== undefined && byId.has(t.parkingUnitId)) && (t.end === null || t.end >= today))
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
     .map((t): ParkingLine => {
       const parent = u.parentUnitId ? byId.get(u.parentUnitId) : undefined
@@ -68,7 +69,7 @@ export function withSameNames(rows: readonly OccupancyRow[], lines: readonly Par
     if (same.length === 0) return r
     return { ...r, notes: [...r.notes, ...same.map((l) => {
       const then = !r.free ? 'ist er doppelt erfasst' : l.later ? `ist er ab ${fmtDate(l.start)} vergeben` : 'ist er nicht frei'
-      return `heißt wie der Stellplatz am Mietverhältnis von ${l.tenantName} (${l.place}): Ist es derselbe, ${then}`
+      return `heißt wie der Stellplatz am Mietverhältnis von ${l.tenantName} (${l.place}): Ist es derselbe, ${then}; zuordnen können Sie ihn am Mietverhältnis`
     })] }
   })
 }
