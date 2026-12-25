@@ -6,7 +6,7 @@ import {
   bankAccounts, bankDays, bankImports, bankOpenLines, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers, units,
 } from './schema.ts'
 import { normalizeIban } from '../bank/statement.ts'
-import { coverageOf, openDaysOf, type Coverage } from '../bank/coverage.ts'
+import { candidateOf, coverageOf, openDaysOf, type Coverage } from '../bank/coverage.ts'
 import { duplicatesOf } from '../bank/duplicates.ts'
 import type { BankAccount, BankImport, BankStock } from '../bank/model.ts'
 import type { ImportWrite } from '../bank/importPlan.ts'
@@ -83,7 +83,11 @@ export async function readBankAccounts(db: Executor): Promise<BankAccountView[]>
     const ownDays = days.filter((d) => d.accountId === a.id)
     const openDays = openDaysOf(own, new Set(ownDays.map((d) => d.date)))
     // Wozu schon die Meldung über doppelte Umsätze spricht (#1324), dazu sagt die Aussage über die Salden nichts Zweites (#1384)
-    return { ...a, coverage: coverageOf(own, ownDays, new Set(duplicates.map((d) => d.importId))), ...(openDays ? { openDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
+    const said = coverageOf(own, ownDays, new Set(duplicates.map((d) => d.importId)))
+    // Der Anhaltspunkt zur Differenz braucht die Umsätze selbst, nicht nur die Tagessummen
+    const candidate = said && 'unbalanced' in said ? candidateOf(said.unbalanced, transactions.filter((t) => t.accountId === a.id)) : undefined
+    const coverage = said && 'unbalanced' in said && candidate ? { ...said, unbalanced: { ...said.unbalanced, candidate } } : said
+    return { ...a, coverage, ...(openDays ? { openDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
   })
 }
 

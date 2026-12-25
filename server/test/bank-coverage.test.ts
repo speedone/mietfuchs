@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import { coverageOf, openDaysOf } from '../src/bank/coverage.ts'
+import { candidateOf, coverageOf, openDaysOf } from '../src/bank/coverage.ts'
 import { looksLikeBankFile } from '../src/bank/read.ts'
 import { readMt940 } from '../src/bank/mt940.ts'
 import type { BankDay, BankImport } from '../src/bank/model.ts'
@@ -214,4 +214,28 @@ test('#1384: kein Fehlalarm, wo es sich nicht sicher sagen lässt', () => {
   assert.deepEqual(coverageOf([{ ...JUNE, skippedDays: [{ day: '2025-06-15', pendingOnly: true }] }], JUNE_DAYS.slice(1)), chain)
   // Zu diesem Import nennt schon die Meldung zu doppelten Umsätzen (#1324), was los ist
   assert.deepEqual(coverageOf([JUNE], JUNE_DAYS.map((d) => (d.date === '2025-06-03' ? { ...d, entryCount: 2, creditCents: 170_000 } : d)), new Set([JUNE.id])), chain)
+})
+
+// Nachzug zu #1384: Ein Umsatz mit Buchungstag 28.05., von der Bank am 31.05. gebucht, steht in zwei Auszügen. Gespeichert ist
+// er über den zuerst eingelesenen, mit einem Tag vor dem Zeitraum des zweiten; dessen Salden enthalten ihn trotzdem.
+test('#1384: Nachgebuchtes, das ein überlappender Auszug gebracht hat, ist kein Fehlbetrag des anderen', () => {
+  const daily = imp('2025-05-31', '2025-05-31', 865_000, 1_120_000)
+  const sheets = imp('2025-05-31', '2025-06-14', 865_000, 1_130_000)
+  const days = [day('2025-05-28', 170_000, daily.id), day('2025-05-29', 85_000, daily.id), day('2025-06-05', 10_000, sheets.id)]
+  assert.deepEqual(coverageOf([daily, sheets], days), { from: '2025-05-31', to: '2025-06-14' })
+  // Ohne Nachgebuchtes bleibt der Fehlbetrag genannt, am frühesten Auszug
+  assert.deepEqual(coverageOf([daily, sheets], days.slice(2)), { unbalanced: { fromDate: daily.fromDate, toDate: daily.toDate, fileName: daily.fileName, differenceCents: -255_000 }, chain: { from: '2025-05-31', to: '2025-06-14' } })
+})
+
+// Der Betrag der Differenz als Anhaltspunkt: Steht im Zeitraum des Auszugs genau ein Umsatz über diesen Betrag (oder derselbe
+// mehrfach, gleicher Tag und Text), nennt die Aussage ihn. Die Richtung gehört dazu: Ein Ausgang zu viel macht die Differenz negativ.
+test('#1384: der Betrag der Differenz nennt den einen eingelesenen Umsatz, zu dem er passt', () => {
+  const u = { fromDate: '2025-06-01', toDate: '2025-06-30', fileName: 'juni.xml', differenceCents: -5_000 }
+  const tx = (bookingDate: string, amountCents: number, purpose = 'Strom') => ({ bookingDate, amountCents, purpose, counterpartyName: 'Werke' })
+  assert.deepEqual(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-09', -5_000), tx('2025-06-10', 5_000), tx('2025-06-11', -4_000)]), { bookingDate: '2025-06-09', count: 2 })
+  assert.deepEqual(candidateOf(u, [tx('2025-06-09', -5_000)]), { bookingDate: '2025-06-09', count: 1 })
+  // Zwei verschiedene Umsätze über den Betrag, einer außerhalb des Zeitraums, keiner: kein Anhaltspunkt
+  assert.equal(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-12', -5_000)]), undefined)
+  assert.equal(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-09', -5_000, 'Gas')]), undefined)
+  assert.equal(candidateOf(u, [tx('2025-07-01', -5_000), tx('2025-06-10', 5_000)]), undefined)
 })

@@ -80,7 +80,14 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   geht vor**: Sicher zum Auszug gehören nur seine eigenen Zeilen an inneren Tagen; Zeilen am ersten und letzten Tag (Vortag,
   Ende um 00:00 Uhr) und Zeilen anderer Auszüge (dasselbe oder dort nachgebucht) dürfen dazugehören oder nicht. Ungesagt bleibt
   es bei CSV und Tagesbericht im Zeitraum, ausgelassenen Tagen, Nachgebuchtem und bei Importen, zu denen schon die Meldung
-  über doppelte Umsätze (#1324) spricht; mit offenen Umsätzen gilt deren Satz.
+  über doppelte Umsätze (#1324) spricht; mit offenen Umsätzen gilt deren Satz. Nachgebuchtes macht jeden Auszug
+  unsicher, der den Zeitraum des Imports berührt, über den es gespeichert ist: Die Zeile steht an ihrem Buchungstag, in den
+  Salden steht der Umsatz am Tag, an dem die Bank ihn gebucht hat. **Das Vorzeichen der Differenz deutet nichts**: Ein fehlender
+  Ausgang macht sie positiv wie ein doppelter Eingang, der Satz bleibt deshalb neutral; `candidateOf` nennt als Anhaltspunkt
+  den einen eingelesenen Umsatz über genau den Betrag. Der Satz rät zuerst nur zum erneuten Einlesen, denn Zurücknehmen
+  verlangt gelöste Zuordnungen; den Weg danach (Backup, „Lösen, Zahlung behalten“, zurücknehmen, neu einlesen, die erfasste
+  Zahlung verknüpfen) nennt die Anleitung `bankStatement`. Die Tagessummen ordnet `indexDays` einmal, jede Prüfung liest
+  ihren Ausschnitt.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
   des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün

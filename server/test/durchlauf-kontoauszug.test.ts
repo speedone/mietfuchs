@@ -219,7 +219,8 @@ test('P3 (#1383): zwei teilweise überlappende Auszüge gelten als lückenlos; p
 })
 
 // #1384: Ein Auszug, dessen Anfangssaldo und eingelesene Umsätze nicht den Endsaldo ergeben, macht das Konto nicht „lückenlos“.
-// Über die Routen, mit dem Weg, den der Satz der Karte nennt: noch einmal einlesen, sonst zurücknehmen und neu einlesen.
+// Über die Routen, mit dem Weg, den der Satz der Karte nennt: noch einmal einlesen, sonst zurücknehmen und neu einlesen. Hier ist
+// nichts gebucht; dass der Weg mit gebuchten Zahlungen keine kostet, hält api-kontoauszug-zuordnung.test.ts fest.
 test('P3 (#1384): fehlt in einem Auszug ein Umsatz oder steht einer doppelt da, nennt das Konto Zeitraum und Differenz, und der genannte Weg behebt es', async () => {
   const truth: Entry[] = [['2025-06-02', 100], ['2025-06-09', 85_000], ['2025-06-15', 700]].map(([d, c], k) => ({ bookingDate: String(d), amountCents: Number(c), purpose: `Umsatz ${k}` }))
   const month = statement(truth, 0, '2025-06-01', '2025-06-30')
@@ -243,7 +244,9 @@ test('P3 (#1384): fehlt in einem Auszug ein Umsatz oder steht einer doppelt da, 
         }
       } finally { close() }
       const difference = fault === 'Umsatz fehlt' ? -85_000 : 85_000
-      assert.deepEqual(await said(s), { unbalanced: { fromDate: '2025-06-01', toDate: '2025-06-30', fileName: 'juni.xml', differenceCents: difference }, chain: whole.covered }, fault)
+      // Anhaltspunkt nur beim doppelten: Der fehlende steht ja nicht da
+      const candidate = fault === 'Umsatz fehlt' ? {} : { candidate: { bookingDate: '2025-06-09', count: 2 } }
+      assert.deepEqual(await said(s), { unbalanced: { fromDate: '2025-06-01', toDate: '2025-06-30', fileName: 'juni.xml', differenceCents: difference, ...candidate }, chain: whole.covered }, fault)
       // Erster Schritt des Satzes: die Datei noch einmal einlesen
       await read(s, month, 'juni.xml')
       if (fault === 'Umsatz doppelt') {
@@ -258,4 +261,28 @@ test('P3 (#1384): fehlt in einem Auszug ein Umsatz oder steht einer doppelt da, 
       assert.deepEqual(onceProbe(truth, healed.booked), [], `${fault}: jeder Umsatz genau einmal`)
     } finally { await s.stop() }
   }
+})
+
+// Nachzug zu #1384: ein Konto in Euro mit einem Umsatz in fremder Währung. Nennt die Bank den Eurobetrag an der Buchung und
+// den Dollarbetrag nur als Auftrag, zählt der Eurobetrag, und der Auszug geht auf. Steht die Buchung selbst in Dollar da, liest
+// Mietfuchs den Auszug nicht ein, statt einen Umsatz auszulassen und danach einen Fehlbetrag zu melden.
+test('P3 (#1384): ein Umsatz in fremder Währung ergibt keinen Fehlbetrag', async () => {
+  const truth: Entry[] = [['2025-06-02', 100], ['2025-06-09', -4_321], ['2025-06-15', 700]].map(([d, c], k) => ({ bookingDate: String(d), amountCents: Number(c), purpose: `Umsatz ${k}` }))
+  const month = statement(truth, 50_000, '2025-06-01', '2025-06-30').toString('utf8')
+  const euro = '<Ntry><Amt Ccy="EUR">43.21</Amt>'
+  assert.ok(month.includes(euro))
+  const ordered = month.replace('<NtryDtls><TxDtls><RmtInf><Ustrd>Umsatz 1', '<NtryDtls><TxDtls><AmtDtls><InstdAmt><Amt Ccy="USD">50.00</Amt></InstdAmt><TxAmt><Amt Ccy="EUR">43.21</Amt><CcyXchg><SrcCcy>USD</SrcCcy><TrgtCcy>EUR</TrgtCcy><XchgRate>0.8642</XchgRate></CcyXchg></TxAmt></AmtDtls><RmtInf><Ustrd>Umsatz 1')
+  assert.notEqual(ordered, month)
+  const s = await fixedServer()
+  try {
+    assert.equal(await read(s, Buffer.from(ordered), 'juni.xml'), 200)
+    const got = await shown(s)
+    assert.deepEqual(got.said, { covered: { from: '2025-06-01', to: '2025-06-30' } })
+    assert.deepEqual(onceProbe(truth, got.booked), [], 'der Eurobetrag steht genau einmal da')
+  } finally { await s.stop() }
+  const t = await fixedServer()
+  try {
+    await read(t, Buffer.from(month.replace(euro, '<Ntry><Amt Ccy="USD">50.00</Amt>')), 'juni.xml')
+    assert.deepEqual(await t.api<BankAccountInfo[]>('/api/bank/accounts'), [], 'nichts eingelesen, also auch kein Fehlbetrag')
+  } finally { await t.stop() }
 })

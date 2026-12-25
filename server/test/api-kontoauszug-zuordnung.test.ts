@@ -6,7 +6,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { DepositEntry, Payment, RentLedger, RentLedgerRow, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
-import { errorFrom, restore, startServer, withEnv, type Server } from '../testing/api.ts'
+import { eq } from 'drizzle-orm'
+import { bankDays, bankTransactions } from '../src/db/schema.ts'
+import { besideServer, errorFrom, restore, startServer, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
 const OWN = 'DE89370400440532013000'
@@ -1204,4 +1206,48 @@ test('#1250: Wer nur die Nummer der Forderung nennt, bekommt sie vor einer älte
   // Dieselbe Zahlung ohne passende Nummer an der Forderung: Nun trifft die ältere am Betrag
   assert.ok((await json(s, 'PUT', `/api/tenant-claims/${created.id}`, { number: '12', previousNumber: 'F-20260302-101500' })).ok)
   assert.deepEqual((await targets())[0], claim)
+}))
+
+// Nachzug zu #1384: Der Hinweis „Umsätze weichen von den Salden ab“ nennt einen Weg. Er darf keine Zuordnung und keine Zahlung
+// kosten: erneut einlesen ändert nichts, zurücknehmen geht erst nach dem Lösen, und wer mit „Zahlung behalten“ löst, bekommt
+// nach dem neuen Einlesen die vorhandene Zahlung vorgeschlagen.
+test('#1384: der Weg des Hinweises behält Zahlungen und Zuordnungen', () => withServer(async (s) => {
+  type Coverage = { from: string; to: string } | { unbalanced: { differenceCents: number; candidate?: { bookingDate: string; count: number } } }
+  const account = async () => (await s.api<{ coverage: Coverage; imports: { id: string }[] }[]>('/api/bank/accounts'))[0] ?? assert.fail('kein Konto')
+  await tenancy(s)
+  await importJune(s)
+  await book(s, asSuggested(await transactions(s)))
+  const paid = (await payments(s)).map((p) => ({ id: p.id, date: p.date, amountCents: p.amountCents }))
+  assert.equal(paid.length, 2)
+  const linked = async () => (await transactions(s, 'done')).flatMap((d) => d.links.map((l) => l.paymentId)).sort()
+  const links = await linked()
+  // Ein Umsatz steht doppelt da (ein Bestand, den die Meldung zu #1324 nicht erklärt)
+  const { db, close } = await besideServer(s.dataDir)
+  try {
+    const [rent] = await db.select().from(bankTransactions).where(eq(bankTransactions.bookingDate, '2025-06-03'))
+    await db.insert(bankTransactions).values({ ...(rent ?? assert.fail('kein Umsatz')), id: 'doppelt' })
+    const [sum] = await db.select().from(bankDays).where(eq(bankDays.date, '2025-06-03'))
+    await db.update(bankDays).set({ entryCount: (sum?.entryCount ?? 0) + 1, creditCents: (sum?.creditCents ?? 0) + (rent?.amountCents ?? 0) }).where(eq(bankDays.date, '2025-06-03'))
+  } finally { close() }
+  // Kein Anhaltspunkt: Über 850,00 € stehen zwei verschiedene Eingänge im Auszug
+  assert.deepEqual((await account()).coverage, { unbalanced: { fromDate: '2025-06-01', toDate: '2025-06-30', fileName: 'juni.xml', differenceCents: 85000 }, chain: { from: '2025-06-01', to: '2025-06-30' } })
+  // Schritt 1: noch einmal einlesen ändert nichts an Zahlungen und Zuordnungen
+  await importJune(s)
+  assert.deepEqual(await linked(), links)
+  assert.ok('unbalanced' in (await account()).coverage)
+  // Zurücknehmen geht erst, wenn nichts mehr gebucht ist
+  const importId = (await account()).imports[0]?.id ?? assert.fail('kein Import')
+  const refused = await json(s, 'DELETE', `/api/bank/imports/${importId}`)
+  assert.equal(refused.status, 409)
+  assert.equal(await errorFrom(refused), 'Zu diesem Auszug sind schon Zahlungen gebucht. Lösen Sie zuerst die Zuordnungen.')
+  // Schritt 2: lösen und die Zahlung behalten, zurücknehmen, neu einlesen, die vorhandene Zahlung verknüpfen
+  for (const l of (await transactions(s, 'done')).flatMap((d) => d.links)) assert.equal((await json(s, 'DELETE', `/api/bank/links/${l.id}`)).status, 200)
+  assert.equal((await json(s, 'DELETE', `/api/bank/imports/${importId}`)).status, 200)
+  await importJune(s)
+  const open = await transactions(s)
+  assert.deepEqual(open.map((t) => t.suggestion?.target.type), ['existingPayment', 'existingPayment'], JSON.stringify(open.map((t) => t.suggestion)))
+  await book(s, asSuggested(open))
+  assert.deepEqual((await payments(s)).map((p) => ({ id: p.id, date: p.date, amountCents: p.amountCents })), paid, 'jede Zahlung noch einmal da, keine doppelt')
+  assert.deepEqual(await linked(), links)
+  assert.deepEqual((await account()).coverage, { from: '2025-06-01', to: '2025-06-30' })
 }))

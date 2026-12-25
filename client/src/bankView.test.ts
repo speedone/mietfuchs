@@ -154,8 +154,18 @@ describe('Sätze', () => {
     expect(coverageText(account({ gapAfter: '2025-06-08', gapBefore: '2025-06-08', overlapping: true }))).toMatch(/überschneiden sich am 08\.06\.2025,/)
     // #1384: Die Auszüge schließen an, aber in einem passen die Umsätze nicht zum Endsaldo
     const off = (differenceCents: number, toDate = '2025-06-30') => ({ unbalanced: { fromDate: '2025-06-01', toDate, fileName: 'juni.xml', differenceCents }, chain: { from: '2025-01-01', to: '2025-06-30' } })
-    expect(coverageText(account(off(-85000))).replace(/\u00a0/g, ' ')).toBe('Im Auszug vom 01.06.2025 bis 30.06.2025 („juni.xml“) ergeben Anfangssaldo und eingelesene Umsätze 850,00 € weniger als den Endsaldo: Dort fehlt wohl ein Umsatz. Lesen Sie die Datei noch einmal ein. Bleibt der Hinweis, nehmen Sie den Auszug unten mit „Zurücknehmen …“ zurück und lesen Sie sie neu ein.')
-    expect(coverageText(account(off(100, '2025-06-01')))).toMatch(/^Im Auszug vom 01\.06\.2025 \(„juni\.xml“\) ergeben Anfangssaldo und eingelesene Umsätze 1,00\s€ mehr als den Endsaldo: Dort steht wohl ein Umsatz doppelt da\./)
+    const way = ' Lesen Sie die Datei zuerst noch einmal ein: Das holt einen fehlenden Umsatz nach und ändert sonst nichts. Bleibt der Hinweis, sichern Sie Ihre Daten, lösen Sie die Zuordnungen dieses Auszugs mit „Lösen, Zahlung behalten“, nehmen Sie ihn unten mit „Zurücknehmen …“ zurück und lesen Sie ihn neu ein; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt die Schritte.'
+    const plain = (a: BankAccountInfo) => coverageText(a).replace(/\u00a0/g, ' ')
+    // Die Richtung der Differenz sagt nicht, ob etwas fehlt oder doppelt dasteht: Ein fehlender Ausgang macht sie positiv
+    for (const cents of [-85000, 85000]) {
+      expect(plain(account(off(cents)))).toBe(`Im Auszug vom 01.06.2025 bis 30.06.2025 („juni.xml“) weichen die eingelesenen Umsätze um 850,00 € von den Salden ab: Dort fehlt ein Umsatz, oder einer steht doppelt da.${way}`)
+    }
+    expect(plain(account(off(100, '2025-06-01')))).toMatch(/^Im Auszug vom 01\.06\.2025 \(„juni\.xml“\) weichen die eingelesenen Umsätze um 1,00 € von den Salden ab/)
+    // Anhaltspunkt: der eine eingelesene Umsatz über genau den Betrag
+    const hinted = (differenceCents: number, count: number) => { const o = off(differenceCents); return account({ ...o, unbalanced: { ...o.unbalanced, candidate: { bookingDate: '2025-06-09', count } } }) }
+    expect(plain(hinted(85000, 2))).toBe(`Im Auszug vom 01.06.2025 bis 30.06.2025 („juni.xml“) weichen die eingelesenen Umsätze um 850,00 € von den Salden ab: Dort fehlt ein Umsatz, oder einer steht doppelt da. Ein Anhaltspunkt: Am 09.06.2025 steht ein Eingang über genau diesen Betrag zweimal mit demselben Text da.${way}`)
+    expect(plain(hinted(-85000, 1))).toMatch(/ doppelt da\. Ein Anhaltspunkt: Am 09\.06\.2025 ist ein Ausgang über genau diesen Betrag eingelesen\. Lesen Sie/)
+    expect(plain(hinted(-85000, 3))).toMatch(/Am 09\.06\.2025 steht ein Ausgang über genau diesen Betrag 3-mal mit demselben Text da\./)
     expect(coverageText(account(off(-85000)))).not.toMatch(/lückenlos/)
     expect(coverageText({ ...account(off(-85000)), openLines: [{ id: 'o', bookingDate: '2025-06-03', amountCents: 85000, count: 1, fileName: 'juni.xml' }] })).toBe('Die Auszüge vom 01.01.2025 bis 30.06.2025 schließen aneinander an, aber es sind noch Umsätze offen.')
     expect(coverageText(account(null))).toBe('Ob das Konto lückenlos eingelesen ist, lässt sich erst mit Auszügen sagen, die Anfangs- und Endsaldo nennen.')
