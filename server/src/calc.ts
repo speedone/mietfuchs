@@ -1,5 +1,6 @@
 // Berechnungs-Engine für die Nebenkostenabrechnung.
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
+import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffReadings } from '../../shared/tariffs.ts'
 import { claimIncome } from '../../shared/claims.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { labor35aByKind } from '../../shared/labor35a.ts'
@@ -301,12 +302,15 @@ type NoticeKind = { level: NoticeLevel, title: string, rule?: string, terms: [Te
 const noticeKinds = {
   'meter.replacement-without-end': { level: 'warning', title: 'Zählerwechsel ohne Endstand', terms: ['meterReading'] },
   'meter.negative': { level: 'warning', title: 'Negativer Verbrauch', terms: ['meterReading'] },
+  'meter.tariff-negative': { level: 'warning', title: 'Negativer Verbrauch in einem Tarif', terms: ['meterReading'] },
   'meter.same-day': { level: 'warning', title: 'Mehrere Ablesungen am selben Tag', terms: ['meterReading'] },
   // Systemprüfung: Geht ein negativer Verbrauch in den Verteilschlüssel einer Position ein, steht das an der Abrechnung
   // (eigener Code, weil die Stufe am Code hängt; `meter.negative` bleibt die Warnung der Zähler-Seite).
   'meter.negative-in-key': { level: 'error', title: 'Negativer Verbrauch im Verteilschlüssel', terms: ['meterReading', 'consumptionKey'] },
   // Eine benutzte Ablesung mit Datum nach dem Stichtag: gerechnet wird wie erfasst (tagesanteilig), deshalb Warnung.
   'meter.reading-future': { level: 'warning', title: 'Ablesung mit Datum in der Zukunft', terms: ['meterReading'] },
+  // #1023: Umstellung auf zwei Tarife im oder nach dem Zeitraum: davor zählt nur HT, ein Mieter zahlt womöglich zu viel.
+  'meter.tariffs-mixed': { level: 'warning', title: 'Stand NT erst ab einem späteren Tag', terms: ['twoTariffs', 'consumptionKey'] },
   // #342: error, denn nach dem Zählertyp wird nicht verteilt (Verbrauchsschlüssel) bzw. die Anlage nicht (eigene
   // Heizkostenabrechnung); der Betrag steht beim Vermieter.
   'meter.units-mixed': { level: 'error', title: 'Zähler in verschiedenen Einheiten', terms: ['meterUnit', 'consumptionKey'] },
@@ -502,6 +506,8 @@ const noticeKinds = {
   'co2.stage-mismatch': { level: 'hint', title: 'Einstufung laut Abrechnung weicht ab', rule: 'co2-split', terms: ['co2Stage', 'co2Area'] },
   // Heizung PR 7 (#97): Lieferungen (Entwurf 3.2, 3.3, 8.2, 10.1).
   'fuel.share-by-degree-days': { level: 'hint', title: 'Rechnung nach Gradtagen aufgeteilt', rule: 'heating-consumed-fuel', terms: ['degreeDays', 'accrualPrinciple'] },
+  // #1023: Der Zähler wurde im Rechnungszeitraum auf zwei Tarife umgestellt; geteilt wird nach HT allein (fuel.ts)
+  'fuel.share-by-high-tariff': { level: 'hint', title: 'Rechnung nach dem Stand HT aufgeteilt', rule: 'heating-consumed-fuel', terms: ['twoTariffs', 'accrualPrinciple'] },
   'fuel.fixed-unknown': { level: 'hint', title: 'Fester Preisbestandteil fehlt', rule: 'heating-consumed-fuel', terms: ['accrualPrinciple', 'degreeDays'] },
   'fuel.uncovered': { level: 'warning', title: 'Rechnung für einen Teil der Heizperiode fehlt', rule: 'heating-consumed-fuel', terms: ['accrualPrinciple', 'degreeDays'] },
   'fuel.manual-beyond-period': { level: 'warning', title: 'Heizrechnung reicht über die Heizperiode', rule: 'heating-consumed-fuel', terms: ['accrualPrinciple', 'heatingSystem'] },
@@ -1298,8 +1304,30 @@ export type ConsumptionOverviewRow = {
   periodSlack: { from: string, to: string }[]
   lastReadingOn: string | null
   longUnread: boolean
+  // Zwei Tarife (#1023): der Verbrauch je Tarif, wenn beide Stände den Verbrauch des ganzen Zeitraums ergeben. Nur zum
+  // Nachlesen, verteilt wird die Summe.
+  tariffs?: { high: number, low: number }
   notices: Notice[]
   warnings: string[]
+}
+
+// Gleitkommarest beim Vergleich von Verbräuchen mit null, begründet bei `recipientSpans`
+const NEGATIVE_NOISE = 1e-7
+
+// Zwei Tarife (#1023): je Tarif rechnen, als wäre er ein eigener Zähler. Steigt die Summe und läuft ein Tarif rückwärts,
+// sind die Stände meist vertauscht.
+function tariffConsumption(m: SnapshotMeter, readings: SnapshotReading[], from: string, to: string): { sums: { high: number, low: number } | null, notice: Notice | null } {
+  if (!readings.some((r) => r.lowValue != null)) return { sums: null, notice: null }
+  const [high, low] = [tariffReadings(readings, 'high'), tariffReadings(readings, 'low')]
+  const days = coveredDays(readings, from, to)
+  const whole = days > 0 && coveredDays(high, from, to) === days
+  const back = TARIFFS.filter((t) => meterSegments(t === 'high' ? high : low).segments.some((s) => s.delta < -NEGATIVE_NOISE)).map((t) => TARIFF_LABELS[t])
+  return {
+    sums: whole ? { high: consumptionInPeriod(high, from, to), low: consumptionInPeriod(low, from, to) } : null,
+    notice: back.length === 0 ? null : makeNotice('meter.tariff-negative',
+      `Zähler „${m.name || NAMELESS}“: Der Stand ${back.join(' und ')} läuft zwischen zwei Ablesungen rückwärts, die Summe aus HT und NT nicht. Verteilt wird die Summe. ${TODO}Prüfen Sie, ob HT und NT bei einer Ablesung vertauscht sind.`,
+      { kind: 'meter', id: m.id }),
+  }
 }
 
 // Übersicht für die Zähler-Seite über den Zeitraum der Abrechnung (#208): Verbrauch pro Zähler + Warnungen
@@ -1346,6 +1374,11 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
   return snapshot.meters.map((m) => {
     const readings = snapshot.readings.filter((r) => r.meterId === m.id)
     const { notices, warnings } = meterSegments(readings)
+    const tariffs = tariffConsumption(m, readings, from, to)
+    if (tariffs.notice && !notices.some((n) => n.code === 'meter.negative')) {
+      notices.push(tariffs.notice)
+      warnings.push(tariffs.notice.text)
+    }
     const dates = (datesOf.get(m.id) ?? []).slice().sort(compareText)
     const first = dates[0] ?? null
     const last = dates[dates.length - 1] ?? null
@@ -1412,6 +1445,7 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
       periodSlack,
       lastReadingOn: last,
       longUnread,
+      ...(tariffs.sums ? { tariffs: tariffs.sums } : {}),
       notices,
       warnings,
     }
@@ -5620,7 +5654,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // **Verglichen wird ungerundet** (zweite Durchsicht): Ein Zähler in MWh mit 12,345 auf 12,344 ergibt je Empfänger
   // weniger als ein Tausendstel und trotzdem negative Cent. `NEGATIVE_NOISE` schließt nur den Rest der Gleitkommarechnung
   // aus (Stände bis in die Millionen mal 2^-52 liegen bei 1e-10, die tagesanteilige Teilung summiert wenige davon).
-  const NEGATIVE_NOISE = 1e-7
   const recipientSpans = (unitId: string | null, among: readonly { unitId: string, start: string, end: string | null }[]): { from: string, to: string }[] => {
     if (!unitId) return [{ from: yFrom, to: yTo }]
     const own = among
@@ -5676,6 +5709,29 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn('meter.reading-future',
           `${where}: Die Ablesung des Zählers „${m.name || NAMELESS}“ vom ${fmtDay(r.date)} liegt in der Zukunft. Der Verbrauch des Abrechnungszeitraums ist deshalb nicht gemessen, sondern nach Tagen aus dem Unterschied zum Stand davor gerechnet. ` +
             `Stimmt das Datum nicht, verschiebt das die Anteile aller Mieter dieser Position. ${TODO}Prüfen Sie das Datum der Ablesung.`,
+          { kind: 'meter', id: m.id })
+      }
+    }
+  }
+  // **Umstellung auf zwei Tarife (#1023) im oder nach dem Zeitraum**: Bis zu diesem Tag kennt der Bestand nur HT, danach HT
+  // und NT. Verteilt wird wie erfasst, denn den Verbrauch in NT davor kennt nur der Vermieter; der Weg im Text ist geprüft
+  // (api-zwei-tarife.test.ts). Auch am Ende des Zeitraums: Dann fehlt NT ganz, und der Anteil des Zählers ist zu klein.
+  const tariffsMixedInKey = (where: string, meters: readonly SnapshotMeter[]): void => {
+    for (const m of meters) {
+      const own = readingsOf(m.id)
+      const start = dayBefore(yFrom)
+      for (const r of own.filter((x) => isTariffSwitch(x) && compareText(x.date, yFrom) >= 0 && own.some((o) => compareText(o.date, x.date) < 0 && compareText(o.date, yTo) < 0))) {
+        const inside = compareText(r.date, yTo) < 0
+        const change = inside && snapshot.tenancies.filter((t) => t.unitId === m.unitId && compareText(t.start, yTo) <= 0 && (t.end === null || compareText(t.end, yFrom) >= 0)).length > 1
+        // Rückwärts bis zu der Ablesung, mit der der Zeitraum beginnt: An jeder rückt der nachgetragene Stand NT die Umstellung vor
+        const single = own.filter((o) => compareText(o.date, r.date) < 0).map((o) => o.date).sort(compareText).reverse()
+        const first = single.findIndex((d) => compareText(d, start) <= 0)
+        const days = (first < 0 ? single : single.slice(0, first + 1)).map(fmtDay)
+        const more = days.length > 1
+        warn('meter.tariffs-mixed',
+          `${where}: Beim Zähler „${m.name || NAMELESS}“ steht der Stand NT erst seit dem ${fmtDay(r.date)}. ${inside ? `Vom ${fmtDay(yFrom)} bis zum ${fmtDay(r.date)} zählt deshalb nur HT, danach HT und NT` : 'In diesem Zeitraum zählt deshalb nur HT'}. ` +
+            `Der Verbrauch in NT aus der Zeit davor fehlt, das verschiebt die Anteile dieser Position.${change ? ' Der spätere Mieter der Wohnung zahlt im Verhältnis zum früheren zu viel.' : ''} ` +
+            `${TODO}Kennen Sie den Stand NT aus der Zeit davor, etwa von der Stromrechnung, öffnen Sie auf der Seite „Zähler“ ${more ? 'nacheinander die Ablesungen' : 'die Ablesung'} vom ${days.slice(0, 3).join(', dann vom ')}${days.length > 3 ? ` und so weiter bis zum ${days.at(-1)}` : ''} mit „Bearbeiten“ und tragen dort den Stand NT ein, dann zählen HT und NT ab diesem Tag.${more ? ' Kennen Sie NT an einem der Tage dazwischen nicht, löschen Sie dessen Ablesung vorher.' : ''}`,
           { kind: 'meter', id: m.id })
       }
     }
@@ -8707,6 +8763,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (scale.problem?.kind === 'unknown') warn('meter.unit-unknown', unitUnknownText(where, scale.problem.meters), unitProblemSubject(scale.problem.meters))
       const keyMeters = [...new Set<SnapshotMeter>([...refMeters, ...behindMeters, ...subList.flatMap((x) => (x.m ? [x.m] : []))])]
       futureInKey(where, keyMeters)
+      tariffsMixedInKey(where, keyMeters)
       if (scale.problem?.kind === 'mixed') {
         forced = 'noBasis'
         notDistributedByError.add(item.id)
@@ -8996,6 +9053,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         ? [...data.meters, ...(data.hasMain && data.unmetered.length > 0 ? houseMeters.filter((m) => m.type === item.meterType) : [])]
         : []
       futureInKey(`„${item.description}“`, keyMeters)
+      tariffsMixedInKey(`„${item.description}“`, keyMeters)
       // Zähler der Sparte an der Einheit (beim Zimmer an seiner Wohnung, #573), die es gibt, die den Zeitraum aber
       // nicht decken: Gerechnet wird wie ohne Zähler, gesagt wird es mit eigenem Text und dem Ziel Zähler.
       const unreadMetersOf = (u: SnapshotUnit): SnapshotMeter[] => (data?.meters ?? []).filter((m) => m.type === item.meterType && (m.unitId === u.id || m.unitId === flatIdOfRoom.get(u.id)))
@@ -9901,6 +9959,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const d = fuel?.deliveries.find((x) => x.id === id)
       return d?.label || (l?.from && l.to ? formatDayRange(l.from, l.to) : 'Lieferung')
     }
+    // Nach Zählerstand teilt `plantFuelIn` nur bei genau einem Versorgungszähler. Hängen mehrere an der Anlage (etwa HT und NT
+    // getrennt), hülfe der Rat, einen Stand abzulesen, nicht: Er sagt dann, warum die Stände nicht zählen und was geht.
+    const several = snapshot.meters.filter((m) => m.heatingPlantId === plant.id && m.heatingRole === 'supply')
+    const severalWhy = several.length > 1
+      ? `An dieser Heizanlage hängen ${several.length} Versorgungszähler (${several.map((m) => `„${m.name}“`).join(', ')}); nach Zählerstand teilt Mietfuchs nur bei genau einem, ihre Stände zählen hier also nicht. `
+      : ''
+    const severalTodo = `${TODO}Haben Sie Stände aller Zähler zum Wechsel der Heizperiode, rechnen Sie den Anteil selbst aus und tragen Sie ihn bei der Lieferung unter „Weitere Angaben“ als „Anteil dieser Heizperiode am Verbrauch“ ein, und zwar in der Heizperiode, in der die Rechnung endet. Sind HT und NT zwei Anzeigen desselben Stromzählers, legen Sie ihn als einen Zähler mit zwei Tarifen an; dann teilt Mietfuchs nach dem Zählerstand.`
     for (const line of result.lines) {
       if (!line.split) continue
       const name = `„${nameOf(line.deliveryId)}“${line.from && line.to ? ` (${formatDayRange(line.from, line.to)})` : ''}`
@@ -9910,7 +9975,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           `${where}: ${name} reicht über die Heizperiode hinaus. Den Teil für ${label} (${fmtNum(Math.round(line.sharePermille * 100) / 100)} ‰ des Verbrauchs) bestimmt Mietfuchs nach ${line.method === 'localDegreeDays' ? 'den Gradtagzahlen Ihres Orts' : 'der Gradtagszahlentabelle'}. ` +
             'Umzulegen sind die Kosten des im Zeitraum verbrauchten Brennstoffs, nicht der bezahlten Rechnungen; eine Abrechnung nach diesem Leistungsprinzip darf auf einer sachgerechten Schätzung beruhen (BGH VIII ZR 156/11, Rn. 14). ' +
             'Für Gas in der Grundversorgung schreibt § 12 Abs. 2 GasGVV bei einer Preisänderung eine ähnliche Aufteilung nach Erfahrungswerten vor. ' +
-            `Genauer sind ein Zählerstand des Versorgungszählers zum ${fmtDay(stichtag)} oder eine Zwischenrechnung des Versorgers.`,
+            (severalWhy === '' ? `Genauer sind ein Zählerstand des Versorgungszählers zum ${fmtDay(stichtag)} oder eine Zwischenrechnung des Versorgers.`
+              : `Genauer ist eine Zwischenrechnung des Versorgers zum ${fmtDay(stichtag)}. ${severalWhy}${severalTodo}`),
+          subject)
+      }
+      if (line.highOnly) {
+        warn('fuel.share-by-high-tariff',
+          `${where}: ${name} reicht über die Heizperiode hinaus, und der Stromzähler der Anlage hat erst seit dem ${fmtDay(line.highOnly)} Stände in HT und NT. Den Teil für ${label} (${fmtNum(Math.round(line.sharePermille * 100) / 100)} ‰ des Verbrauchs) bestimmt Mietfuchs deshalb nach dem Stand HT allein, denn den Verbrauch in NT davor kennt es nicht. ` +
+            `${TODO}Kennen Sie den Stand NT vom Beginn der Rechnung, öffnen Sie auf der Seite „Zähler“ die Ablesungen vor der Umstellung mit „Bearbeiten“, die letzte zuerst, und tragen dort den Stand NT ein; dann zählt die Summe.`,
           subject)
       }
       if (!line.fixedKnown) {
@@ -9936,9 +10008,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('fuel.uncovered',
         `${where}: Für ${formatDayRange(g.from, g.to)} (${g.days} ${g.days === 1 ? 'Tag' : 'Tage'}, ${fmtNum(Math.round(g.permille * 10) / 10)} ‰ der Gradtage) ${vorliegend}; diesen Teil verteilt Mietfuchs nicht. ` +
           // Durchsicht #277, S1: Die einzige mögliche Vorlage ist zu kurz für eine Hochrechnung.
-          (g.shortTemplate ? `Einen Schätzvorschlag gibt es nicht: Die Rechnung „${g.shortTemplate}“ deckt weniger als 100 ‰ der Gradtage dieses Zeitraums ab, hochgerechnet ergäbe sie keinen belastbaren Betrag. ` : '') +
+          (g.shortTemplate ? `Einen Schätzvorschlag gibt es nicht: Die Rechnung „${g.shortTemplate}“ deckt weniger als 100 ‰ der Gradtage dieses Zeitraums ab, hochgerechnet ergäbe sie keinen belastbaren Betrag. ` : '') + severalWhy +
           `${TODO}Tragen Sie die Folgerechnung auf der Seite Heizkosten als Lieferung ein, sobald sie da ist. ` +
-          `${TODO}Ein Zählerstand allein schließt die Lücke nicht, er macht die Aufteilung der Folgerechnung genauer: Lesen Sie ${zaehler} zum ${fmtDay(g.to)} ab und tragen Sie den Stand auf der Seite Zähler ein; nach Zählerstand teilt Mietfuchs, wenn auch Stände am Tag vor Beginn und am letzten Tag der Rechnung eingetragen sind.`,
+          (severalWhy !== '' ? severalTodo : `${TODO}Ein Zählerstand allein schließt die Lücke nicht, er macht die Aufteilung der Folgerechnung genauer: Lesen Sie ${zaehler} zum ${fmtDay(g.to)} ab und tragen Sie den Stand auf der Seite Zähler ein; nach Zählerstand teilt Mietfuchs, wenn auch Stände am Tag vor Beginn und am letzten Tag der Rechnung eingetragen sind.`),
         subject)
     }
     // #722: Eine Lieferung, auf die keine Position zeigt (auch keine aus einem anderen Zeitraum), hat für Mietfuchs keinen

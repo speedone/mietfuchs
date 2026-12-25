@@ -37,7 +37,7 @@ export async function receiptsSince(db: Executor, keyId: string, since: string, 
   return row ?? { count: 0, bytes: 0 }
 }
 
-export const insertSentReading = (db: Database, body: { meterId: string, date: string, value: number }, sending: Sending): Promise<void> =>
+export const insertSentReading = (db: Database, body: { meterId: string, date: string, value: number, lowValue?: number }, sending: Sending): Promise<void> =>
   db.transaction(async (tx) => {
     await insertEntityIn(tx, 'readings', sending.recordId, body)
     await tx.insert(apiSendings).values(sending)

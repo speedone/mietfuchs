@@ -4,7 +4,7 @@
 // und die Datei lebt nur im Zustand dieses Fensters. Das Objekt ist das gewählte (`?property=`), nie eine Spalte.
 // Zweiter Weg (#896): „Aus PDF oder Bild lesen (KI)“. Die KI liest nur Zeilen (Zählernummer, Datum, Stand, Text); der
 // Server gibt sie als CSV-Datei im Format der Vorlage zurück, und das Fenster nimmt sie wie eine gewählte Tabelle.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText } from '../api'
 import { aiRequest, progressText, type AiProgress } from '../aiRequest'
 import { failureSentence, offersAiSettings, reasonOf } from '../aiFailure'
@@ -12,7 +12,7 @@ import { aiMode } from '../belegeView'
 import { withProperty } from '../property'
 import { buildListUpload, LIST_ACCEPT, LIST_EDGE } from '../readingListIntake'
 import { droppedText, LIST_PRIVACY, LIST_WITHOUT_AI, listCsvFile, listResultText, openChoiceCount, skipOpenChoices } from '../readingListView'
-import { DATE_NOT_IN_LINE, dateNotInLine, linesText, numberOptions, numberQuestionHint, readingDecisionsOf, readingDoneText, readingOpenText, readingPreviewText, shownRows, SKIP_METER, sourceColumnLabel, standText, STATUS_BADGE, type NumberChoice } from '../readingImportView'
+import { DATE_NOT_IN_LINE, dateNotInLine, linesText, numberOptions, numberQuestionHint, readingDecisionsOf, readingDoneText, readingOpenText, readingPreviewText, shownRows, SKIP_METER, sourceColumnLabel, standLines, STATUS_BADGE, type NumberChoice } from '../readingImportView'
 import type { AiStatus, ReadingImportChoice, ReadingImportPreview, ReadingListResult, Settings } from '../types'
 import Drawer from './Drawer'
 import Field from './Field'
@@ -31,8 +31,10 @@ type ListOutcome = { result: ReadingListResult; file: File }
 // `more`: der Satz des Dienstes, eingeklappt wie bei einem gespeicherten Beleg (KeptReceipt.tsx)
 type ListFailure = { text: string; more?: string; settings: boolean }
 
-export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpenAiSettings }: {
+export default function ReadingImportDrawer({ propertyId, twoTariffs = false, onClose, onDone, onOpenAiSettings }: {
   propertyId: string | null | undefined
+  // Hat das Objekt einen Zähler mit zwei Tarifen (#1023)? Dann nennt das Fenster die Spalte „Stand NT“, wie die Vorlage.
+  twoTariffs?: boolean
   onClose: () => void
   // Die Mitteilung nach dem Einlesen (`readingDoneText`): Zahl der Stände und der Rückweg über den Verlauf.
   onDone: (message: string) => void
@@ -130,7 +132,7 @@ export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpe
     const pick = picks.current
     try {
       const body = await buildListUpload(source, undefined, settings?.ai?.pageImageEdge ?? LIST_EDGE)
-      const result = await aiRequest<ReadingListResult>('/api/import/readings/read', body, { onProgress: setProgress, signal: mine.signal })
+      const result = await aiRequest<ReadingListResult>(withProperty('/api/import/readings/read', propertyId), body, { onProgress: setProgress, signal: mine.signal })
       if (mine.signal.aborted) return
       const csv = listCsvFile(result, source.name)
       setListOutcome({ result, file: csv })
@@ -191,8 +193,14 @@ export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpe
         Lesen Sie Zählerstände aus einer CSV-Datei ein, etwa aus Ihrer bisherigen Tabelle. Jede Zeile nennt den Zähler
         (die Zählernummer, sonst Name und Wohnung), das Datum und den Stand. Sie sehen zuerst, was mit jeder Zeile geschieht.
       </p>
+      {twoTariffs && (
+        <p>
+          Bei einem Zähler mit zwei Tarifen steht der Stand HT in der Spalte „Stand“ und der Stand NT in der Spalte „Stand NT“.
+          Beide gehören in dieselbe Zeile.
+        </p>
+      )}
       <p>
-        <a href="/api/import/readings/template" download>Vorlage herunterladen (CSV)</a>
+        <a href={withProperty('/api/import/readings/template', propertyId)} download>Vorlage herunterladen (CSV)</a>
         <span className="muted"> · Ihre eigene Tabelle speichern Sie im Tabellenprogramm über „Speichern unter“ als CSV.</span>
       </p>
       <Field label="CSV-Datei mit Zählerständen" width="full">
@@ -252,6 +260,7 @@ export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpe
       {preview && shown && (
         <>
           <p role="status">{readingPreviewText(preview.summary)}</p>
+          {preview.tariffHints && <NoticeBox level="hint" action={preview.tariffHints[0]}>{preview.tariffHints.slice(1).map((t) => <p key={t}>{t}</p>)}</NoticeBox>}
           {numberQuestion && (
             <fieldset className="field-group">
               <legend className="sr-only">Schreibweise der Zahlen</legend>
@@ -292,7 +301,7 @@ export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpe
                   {/* Immer auch, was die Datei nannte: Ein über die Nummer gefundener Zähler kann anders heißen. */}
                   <td data-label="Zähler">{r.meterId ? <>{labelOf(r.meterId)}{r.meterText && <><br /><span className="muted">{`Datei: ${r.meterText}`}</span></>}</> : r.meterText || '-'}</td>
                   <td data-label="Datum">{r.dateText || '-'}{fromList && dateNotInLine(r) && <><br /><span className="muted">{DATE_NOT_IN_LINE}</span></>}</td>
-                  <td data-label="Stand" className="num">{standText(r, unitOf(r.meterId))}</td>
+                  <td data-label="Stand" className="num">{standLines(r, unitOf(r.meterId)).map((l, i) => (i === 0 ? l : <Fragment key={i}><br /><span className="muted">{l}</span></Fragment>))}</td>
                   {fromList && <td data-label={sourceLabel}>{r.sourceText ?? '-'}{r.sourceRead && sourceLabel !== 'Von der KI gelesene Zeile' && <> <span className="muted">(von der KI gelesen)</span></>}</td>}
                   <td data-label="Ergebnis">
                     <span className={STATUS_BADGE[r.status].className}>{STATUS_BADGE[r.status].text}</span>

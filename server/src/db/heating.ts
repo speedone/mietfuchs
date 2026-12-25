@@ -925,13 +925,13 @@ export async function replaceHeatingPlant(db: Database, oldId: string, newId: st
   const lineIds = new Set(plants.filter((p) => lineRoot(p, plants) === lineRoot(old, plants)).map((p) => p.id))
   const plantMeters = (await readMeters(db)).filter((m) => m.heatingPlantId !== null && m.heatingPlantId !== undefined && lineIds.has(m.heatingPlantId) && m.heatingRole)
   const standRaw = raw(body, 'meterReadings')
-  const stands = (Array.isArray(standRaw) ? standRaw : []).flatMap((x): { meterId: string; value: number }[] => {
+  const stands = (Array.isArray(standRaw) ? standRaw : []).flatMap((x): { meterId: string; value: number; lowValue?: unknown }[] => {
     const meterId = raw(x, 'meterId')
     const value = raw(x, 'value')
-    return typeof meterId === 'string' && typeof value === 'number' && Number.isFinite(value) && plantMeters.some((m) => m.id === meterId) ? [{ meterId, value }] : []
+    return typeof meterId === 'string' && typeof value === 'number' && Number.isFinite(value) && plantMeters.some((m) => m.id === meterId) ? [{ meterId, value, ...(raw(x, 'lowValue') != null ? { lowValue: raw(x, 'lowValue') } : {}) }] : []
   })
   await db.transaction(async (tx) => {
-    for (const [i, s] of stands.entries()) await insertEntityIn(tx, 'readings', `${newId}-stand-${i + 1}`, { meterId: s.meterId, date: endsOn, value: s.value })
+    for (const [i, s] of stands.entries()) await insertEntityIn(tx, 'readings', `${newId}-stand-${i + 1}`, { ...s, date: endsOn })
     // Geprüft wird die neue Anlage wie beim Ändern (`before` = sie selbst): Ihr Rhythmus kommt von der
     // alten und wird nicht neu gesetzt.
     await guardHeatingPlant(tx, plant, plant)

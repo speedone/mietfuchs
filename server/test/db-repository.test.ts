@@ -482,9 +482,9 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
     // Heizung PR 12: Skala und Faktor gibt es nur am Heizkostenverteiler einer Wohnung, nie an einem Zähler
     // der Anlage; eine zweite Probe belegt sie. Jede Spalte muss in einer Probe ihrer Sammlung stehen.
     {
-      // Die Marktlokation gibt es nur beim Strom (#1263), der Zähler oben misst Wärme
+      // Marktlokation (#1263) und zwei Tarife (#1023) gibt es nur beim Strom, der Zähler oben misst Wärme
       coll: 'meters', table: meters, id: 'probe-strom',
-      body: { propertyId: 'objekt-1', name: 'Hausstrom', unitId: null, type: 'strom', unit: 'kWh', marketLocation: '41373559241' },
+      body: { propertyId: 'objekt-1', name: 'Hausstrom', unitId: null, type: 'strom', unit: 'kWh', marketLocation: '41373559241', twoTariffs: true },
     },
     {
       coll: 'meters', table: meters, id: 'probe-hkv',
@@ -498,6 +498,11 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
     {
       coll: 'readings', table: readings,
       body: { meterId: 'm1', date: '2024-12-31', value: 160, replacement: true, oldEndValue: 155, note: 'Wechsel', interimFor: '2024-12-30', estimated: true, estimateReason: 'Zähler defekt' },
+    },
+    // #1023: HT und NT gibt es nur an einem Zähler mit zwei Tarifen, dem Hausstrom oben.
+    {
+      coll: 'readings', table: readings, id: 'probe-ablesung-tarife',
+      body: { meterId: 'probe-strom', date: '2024-12-31', value: 100, lowValue: 40, replacement: true, oldEndValue: 90, oldEndLowValue: 30 },
     },
     {
       coll: 'payments', table: payments,

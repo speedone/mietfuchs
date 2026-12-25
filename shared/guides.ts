@@ -809,6 +809,7 @@ const GUIDE_DATA = {
       { text: 'Prüfen Sie die Vorschau, bevor Sie einlesen: An den Ständen hängt bei einer Umlage nach Verbrauch, wie viel jeder Mieter zahlt. Eine Rückfrage ist meist ein Tippfehler in der Tabelle.' },
       { text: 'Das Datum ist der Tag der Ablesung. Für den Stand zum Jahresende tragen Sie den wirklichen Ablesetag ein, nicht den Tag, an dem Sie die Tabelle füllen.' },
       { text: 'Ein Stand wie 123.456 oder 1,234 lässt sich auf zwei Arten lesen: mit Nachkommastellen oder als Tausender. Zeigen die übrigen Stände der Spalte nicht, wie die Datei Zahlen schreibt, fragt die Vorschau danach und liest bis zu Ihrer Antwort nichts ein. In der Spalte Stand steht immer der Wert, den Mietfuchs gelesen hat; vergleichen Sie ihn mit Ihrer Tabelle.' },
+      { text: 'Hat ein Stromzähler zwei Tarife, bekommt die Vorlage die Spalte „Stand NT“: „Stand“ ist dann der Stand HT, beide stehen in derselben Zeile. Fehlt einer, wird die Zeile abgelehnt; nur vor der Umstellung auf zwei Tarife gibt es bloß den Stand HT. Die Vorschau zeigt die Summe und beide Stände.' },
       { text: 'Speichert Ihr Tabellenprogramm mit Komma als Trennzeichen, zerfällt ein Stand wie 1234,5 ohne Anführungszeichen in zwei Zellen. Solche Zeilen lehnt die Vorschau ab; speichern Sie mit Semikolon.' },
     ],
     gaps: [

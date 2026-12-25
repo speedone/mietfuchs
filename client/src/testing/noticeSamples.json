@@ -336,6 +336,10 @@
   "text": "Heizanlage „Gas“, Heizperiode 2025/2026: „Gas 2025/2026“ (15.03.2025–14.03.2026) reicht über die Heizperiode hinaus. Den Teil für 2025/2026 (848,71 ‰ des Verbrauchs) bestimmt Mietfuchs nach der Gradtagszahlentabelle. Umzulegen sind die Kosten des im Zeitraum verbrauchten Brennstoffs, nicht der bezahlten Rechnungen; eine Abrechnung nach diesem Leistungsprinzip darf auf einer sachgerechten Schätzung beruhen (BGH VIII ZR 156/11, Rn. 14). Für Gas in der Grundversorgung schreibt § 12 Abs. 2 GasGVV bei einer Preisänderung eine ähnliche Aufteilung nach Erfahrungswerten vor. Genauer sind ein Zählerstand des Versorgungszählers zum 30.04.2025 oder eine Zwischenrechnung des Versorgers."
  },
  {
+  "code": "fuel.share-by-high-tariff",
+  "text": "Heizanlage „Gas“, Heizperiode 2025/2026: „Gas 2025/2026“ (15.03.2025–14.03.2026) reicht über die Heizperiode hinaus, und der Stromzähler der Anlage hat erst seit dem 30.04.2025 Stände in HT und NT. Den Teil für 2025/2026 (866,67 ‰ des Verbrauchs) bestimmt Mietfuchs deshalb nach dem Stand HT allein, denn den Verbrauch in NT davor kennt es nicht. Kennen Sie den Stand NT vom Beginn der Rechnung, öffnen Sie auf der Seite „Zähler“ die Ablesungen vor der Umstellung mit „Bearbeiten“, die letzte zuerst, und tragen dort den Stand NT ein; dann zählt die Summe."
+ },
+ {
   "code": "fuel.stock-date-differs",
   "text": "Heizanlage „Öl“, Heizperiode 2025: Der Tank wurde am 05.01.2026 gepeilt, die Heizperiode endete am 31.12.2025: 5 Tage, 27,4 ‰ der Gradtage dazwischen. Mietfuchs rechnet mit dem Wert wie gepeilt. „Lieferung vom 02.01.2026“ ist im gepeilten Endbestand schon enthalten, obwohl sie zur nächsten Heizperiode gehört; ziehen Sie ihre Menge vom gepeilten Wert ab."
  },
@@ -814,6 +818,10 @@
  {
   "code": "meter.reading-future",
   "text": "Zähler „Wasser zc“: Die Ablesung vom 31.12.2052 liegt in der Zukunft. Mietfuchs verteilt den Unterschied zum Stand davor gleichmäßig auf alle Tage bis zu diesem Datum und rechnet dem Zeitraum nur seinen Teil davon zu. Stimmt das Datum nicht, ist der Verbrauch des Zeitraums falsch. Prüfen Sie das Datum der Ablesung."
+ },
+ {
+  "code": "meter.tariffs-mixed",
+  "text": "„Strom“: Beim Zähler „Strom EG“ steht der Stand NT erst seit dem 30.06.2025. Vom 01.01.2025 bis zum 30.06.2025 zählt deshalb nur HT, danach HT und NT. Der Verbrauch in NT aus der Zeit davor fehlt, das verschiebt die Anteile dieser Position. Der spätere Mieter der Wohnung zahlt im Verhältnis zum früheren zu viel. Kennen Sie den Stand NT aus der Zeit davor, etwa von der Stromrechnung, öffnen Sie auf der Seite „Zähler“ die Ablesung vom 31.12.2024 mit „Bearbeiten“ und tragen dort den Stand NT ein, dann zählen HT und NT ab diesem Tag."
  },
  {
   "code": "meter.unit-not-read",

@@ -192,6 +192,14 @@
   gap: --spacing(4) --spacing(5);
   align-items: flex-end;
 }
+/* HT und NT eines Zählers (#1023): zwei gleiche Spalten auf einer Linie, auch am Handy; der Hinweis bleibt in seiner Spalte. */
+@utility tariff-pair {
+  --field-hint: 12rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: --spacing(4);
+  align-items: flex-end;
+}
 /* Die Sammelmeldung im Fuß eines Seitenfensters: begrenzt und scrollbar. Am Handy (< 900 px, wie index.css) ein Viertel
    der Höhe (#791: mit 40 % blieb neben Kopf und Knöpfen am kleinen Telefon kaum ein Drittel für das Formular). */
 @utility summary-cap {

@@ -4,7 +4,9 @@
 import type { Meter, MeterReadingExtraction, Reading } from './types'
 import { autoMatchMeter, scoreReading } from './triage'
 import { parseQuantity } from './costForm'
+import { singleStandHint, standKind } from '../../shared/tariffs.ts'
 import { localDay } from '../../shared/today.ts'
+import { isStandProblem, parseTariffs, type Stand } from './tariffInput'
 
 export type ReadingCandidate = {
   meterNumber: string
@@ -14,6 +16,9 @@ export type ReadingCandidate = {
   matchedMeterId: string
   replacement: boolean
   oldEndValue: string
+  // Der Stand NT bei zwei Tarifen (#1023); `value` und `oldEndValue` sind dann der Stand HT. Ein Foto liefert ihn nie
+  lowValue?: string
+  oldEndLowValue?: string
   checked: boolean
 }
 
@@ -43,6 +48,14 @@ export function initialCandidate(r: MeterReadingExtraction, exifDate: string | n
   const matchedMeterId = autoMatchMeter(r.meterNumber ?? null, meters) ?? ''
   const value = r.value ?? null
   const onImage = imageDay(r.dateOnImage)
+  const matched = { matchedMeterId, date: onImage || exifDate || todayISO() }
+  // Zwei Tarife: Welchen der beiden Stände das Foto zeigt, ist offen; verglichen und geraten wird deshalb nichts
+  if (candidateTariffs(matched, meters, readings).both) {
+    return {
+      meterNumber: r.meterNumber ?? '', value: value != null ? quantityInput(value) : '', ...matched,
+      hasDate: !!(onImage || exifDate), replacement: false, oldEndValue: '', checked: false,
+    }
+  }
   const sc = scoreReading({
     meterNumber: r.meterNumber ?? null,
     value,
@@ -62,17 +75,45 @@ export function initialCandidate(r: MeterReadingExtraction, exifDate: string | n
   }
 }
 
-export const scoreCandidate = (r: ReadingCandidate, readings: Reading[]) =>
-  scoreReading({ meterNumber: r.meterNumber || null, value: parseNum(r.value), hasDate: r.hasDate, matchedMeterId: r.matchedMeterId || null, readings })
+// Welche Felder zwei Stände brauchen: `both` die Ablesung, `oldEnd` beim Zählerwechsel der Endstand des alten Zählers.
+// `hint`: Vor der Umstellung oder dem Wechsel gibt es nur einen Wert, der Satz sagt welchen.
+export type CandidateTariffs = { both: boolean; oldEnd: boolean; hint?: string }
+const ONE_TARIFF: CandidateTariffs = { both: false, oldEnd: false }
+export function candidateTariffs(r: Pick<ReadingCandidate, 'matchedMeterId' | 'date'>, meters: readonly Meter[], readings: readonly Reading[]): CandidateTariffs {
+  const meter = meters.find((m) => m.id === r.matchedMeterId)
+  if (!meter?.twoTariffs) return ONE_TARIFF
+  const own = readings.filter((x) => x.meterId === meter.id)
+  const kind = standKind(meter, r.date, own)
+  const hint = singleStandHint(kind)
+  return { both: kind.kind === 'both', oldEnd: kind.kind === 'both', ...(hint !== null ? { hint } : {}) }
+}
+
+// Ein Stand aus einem oder zwei Feldern; `null`, wenn etwas fehlt oder keine Zahl ist.
+function standOf(value: string, low: string | undefined, both: boolean): Stand | null {
+  if (!both) {
+    const n = parseNum(value)
+    return n === null ? null : { value: n }
+  }
+  const stand = parseTariffs(value, low ?? '')
+  return stand === null || isStandProblem(stand) ? null : stand
+}
+
+export function scoreCandidate(r: ReadingCandidate, readings: Reading[], tariffs: CandidateTariffs = ONE_TARIFF): ReturnType<typeof scoreReading> {
+  const stand = standOf(r.value, r.lowValue, tariffs.both)
+  if (tariffs.both && stand === null) return { level: 'rot', reasons: ['Zähler mit zwei Tarifen: Stand HT und Stand NT eintragen'], replacementGuess: false, suggestedOldEndValue: null }
+  return scoreReading({ meterNumber: r.meterNumber || null, value: stand?.value ?? null, hasDate: r.hasDate, matchedMeterId: r.matchedMeterId || null, readings })
+}
 
 // Was an POST /api/readings geht, oder `null`, wenn etwas fehlt (Zähler, Stand, beim Wechsel der Endstand des alten).
-export function readingBody(r: ReadingCandidate): { meterId: string; date: string; value: number; replacement?: true; oldEndValue?: number } | null {
-  const value = parseNum(r.value)
-  if (!r.matchedMeterId || value == null) return null
-  if (!r.replacement) return { meterId: r.matchedMeterId, date: r.date, value }
-  const oldEnd = parseNum(r.oldEndValue)
-  if (oldEnd == null) return null
-  return { meterId: r.matchedMeterId, date: r.date, value, replacement: true, oldEndValue: oldEnd }
+type ReadingBody = Stand & { meterId: string; date: string; replacement?: true; oldEndValue?: number; oldEndLowValue?: number }
+export function readingBody(r: ReadingCandidate, tariffs: CandidateTariffs = ONE_TARIFF): ReadingBody | null {
+  const stand = standOf(r.value, r.lowValue, tariffs.both)
+  if (!r.matchedMeterId || stand === null) return null
+  const body = { meterId: r.matchedMeterId, date: r.date, ...stand }
+  if (!r.replacement) return body
+  const oldEnd = standOf(r.oldEndValue, r.oldEndLowValue, tariffs.oldEnd)
+  if (oldEnd === null) return null
+  return { ...body, replacement: true, oldEndValue: oldEnd.value, ...(oldEnd.lowValue !== undefined ? { oldEndLowValue: oldEnd.lowValue } : {}) }
 }
 
 // ---------- EXIF-Datum (best effort) ----------

@@ -3,7 +3,7 @@
 // unberührt, und als Zufallstest: Einlesen gefolgt von Rückgängig lässt den Bestand zeilengleich.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EXTERNAL, chatRequests, errorFrom, jsonOf, ollamaSlot, putAi, startServer, withEnv, withOllama, type Server } from '../testing/api.ts'
+import { postJson, EXTERNAL, chatRequests, errorFrom, jsonOf, ollamaSlot, putAi, startServer, withEnv, withOllama, type Server } from '../testing/api.ts'
 import { dumpStock, journalOf, newest, revert } from '../testing/revert.ts'
 import type { Meter, Property, Reading, ReadingImportDecisions, ReadingImportPreview, ReadingListResult, Unit } from '../../shared/types.ts'
 
@@ -354,6 +354,19 @@ test('Ableseliste per KI: zwei Seiten, je eine Anfrage; Erfundenes verworfen; da
     assert.equal((await readingsOf(s)).length, 3)
     await revert(s, (await newest(s)).id)
     assert.deepEqual(await dumpStock(s.dataDir), before, 'Rückgängig nimmt das Einlesen zurück')
+  })
+})
+
+test('Ableseliste per KI: Nach dem Stand NT gefragt wird nur mit einem Zähler mit zwei Tarifen (#1023)', async () => {
+  await withOllama(async (s, ollama) => {
+    await house(s)
+    const asked = async () => {
+      assert.equal((await readList(s, listForm(['KW-100 31.12.2025 5']))).status, 200)
+      return JSON.stringify(chatRequests(ollama).at(-1)?.body)
+    }
+    assert.ok(!(await asked()).includes('lowValue'))
+    assert.equal((await postJson(s, '/api/meters', { propertyId: 'objekt-1', name: 'Strom', unitId: null, type: 'strom', unit: 'kWh', twoTariffs: true })).status, 201)
+    assert.ok((await asked()).includes('lowValue'))
   })
 })
 

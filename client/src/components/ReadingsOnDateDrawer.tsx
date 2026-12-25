@@ -10,6 +10,7 @@ import { api, errorText, fmtDate } from '../api'
 import { withProperty } from '../property'
 import type { Meter, Reading } from '../types'
 import { latestReading } from '../../../shared/readingQuestion.ts'
+import { bothTariffsOn, lowKey, singleHintsOn, standText, TARIFF_CODES, TARIFF_PAIR } from '../tariffInput'
 import { buildOnDateBody, onDateCreatedText, onDateQuestion, type OnDateField, type OnDateForm } from '../readingsOnDate'
 
 // Ein geleertes Feld fällt aus `values` (Durchsicht K5): Sonst gälte das Fenster nach Tippen und Leeren als geändert.
@@ -36,11 +37,14 @@ export default function ReadingsOnDateDrawer({ propertyId, meters, readings, tod
 
   const lastText = (m: Meter): string => {
     const last = latestReading(readings.filter((r) => r.meterId === m.id))
-    return last ? `zuletzt ${last.value.toLocaleString('de-DE')}${m.unit ? ` ${m.unit}` : ''} am ${fmtDate(last.date)}` : 'noch kein Stand'
+    return last ? `zuletzt ${standText(last, m.unit)} am ${fmtDate(last.date)}` : 'noch kein Stand'
   }
 
+  const both = bothTariffsOn(meters, readings, form.date)
+  const single = singleHintsOn(meters, readings, form.date)
+
   async function save() {
-    const checked = buildOnDateBody(form, meters)
+    const checked = buildOnDateBody(form, meters, both)
     if ('problems' in checked) return errors.report(checked.problems)
     errors.clear()
     const question = onDateQuestion(checked.body, meters, readings, today)
@@ -72,8 +76,19 @@ export default function ReadingsOnDateDrawer({ propertyId, meters, readings, tod
       <Field label="Datum der Ablesung" required {...errors.field('date')}>
         <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
       </Field>
-      {meters.map((m) => (
-        <Field key={m.id} label={`Stand ${m.name}`} hint={`${placeOf(m)} · ${lastText(m)}`} {...errors.field(`value:${m.id}`)}>
+      {both.size > 0 && <p className="muted">{TARIFF_CODES}</p>}
+      {meters.map((m) => both.has(m.id) ? (
+        // #1023: zwei Tarife, zwei Stände nebeneinander
+        <div key={m.id} className={TARIFF_PAIR}>
+          <Field label={`Stand HT ${m.name}`} hint={`${placeOf(m)} · ${lastText(m)}`} {...errors.field(`value:${m.id}`)}>
+            <input inputMode="decimal" value={form.values[m.id] ?? ''} onChange={(e) => setForm({ ...form, values: withValue(form.values, m.id, e.target.value) })} />
+          </Field>
+          <Field label={`Stand NT ${m.name}`} {...errors.field(`low:${m.id}`)}>
+            <input inputMode="decimal" value={form.values[lowKey(m.id)] ?? ''} onChange={(e) => setForm({ ...form, values: withValue(form.values, lowKey(m.id), e.target.value) })} />
+          </Field>
+        </div>
+      ) : (
+        <Field key={m.id} label={`Stand ${m.name}`} hint={`${placeOf(m)} · ${lastText(m)}${single.has(m.id) ? `. ${single.get(m.id)}` : ''}`} {...errors.field(`value:${m.id}`)}>
           <input inputMode="decimal" value={form.values[m.id] ?? ''}
             onChange={(e) => setForm({ ...form, values: withValue(form.values, m.id, e.target.value) })} />
         </Field>

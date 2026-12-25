@@ -459,6 +459,9 @@ const FIELD_LABELS: Record<string, string> = {
   value: 'Wert',
   replacement: 'Zählerwechsel',
   old_end_value: 'Endstand des alten Zählers',
+  two_tariffs: 'Zwei Tarife (HT und NT)',
+  low_value: 'davon NT',
+  old_end_low_value: 'Endstand des alten Zählers, davon NT',
   estimate_reason: 'Begründung der Schätzung',
   monthly_cents: 'Monatsbetrag',
   // #830: Art der Hauswarttätigkeit des Mieters

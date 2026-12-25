@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AssignableHeatingItem, DevicesInstalledAfter, DevicesRemote, HeatingEnergy, HeatingPlant, Meter, NewDevicesInstall, Tenancy, Unit } from '../types'
+import type { AssignableHeatingItem, DevicesInstalledAfter, DevicesRemote, HeatingEnergy, HeatingPlant, Meter, NewDevicesInstall, Reading, Tenancy, Unit } from '../types'
 import { api, errorText, fmtEuro } from '../api'
 import { useProperty, withProperty } from '../property'
 import { periodContaining, periodLabel, periodOfKey, rulesOf } from '../../../shared/period.ts'
@@ -34,6 +34,8 @@ import {
   selfSupplyItemsNote, replacedHeatsAgain, replacedAlsoRemove, selfSupplyPartial, ownHeatingNote, someUnitUnlet, energyOptions, heatingUnitWords, settlementBackOffer, settlementBackNote, SETTLEMENT_BACK_TITLE,
 } from '../heatingForm'
 import { ErrorSummary, useFormError } from './ErrorSummary'
+import { bothTariffsOn, lowKey, singleHintsOn, TARIFF_CODES, TARIFF_PAIR } from '../tariffInput'
+import { dayBefore } from '../../../shared/law/register.ts'
 
 // Ohne Heizanlage (#991 Schritt 3): eine Zeile vor dem Knopf, der Rest hinter ⓘ.
 const HEATING_EMPTY_LINE = 'Noch keine Heizung eingerichtet, oben rechts mit „Heizung einrichten“. Nötig bei Messdienst, eigener Heizkostenabrechnung oder Heizkostenvorauszahlung, sonst freiwillig.'
@@ -62,7 +64,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
   const errors = useFormError()
   const setError = errors.set
   // Kessel getauscht (Heizung PR 9): die Anlage, die endet, und die Angaben zur neuen.
-  const [swap, setSwap] = useState<{ plant: HeatingPlant; form: SwapForm; meters: Meter[] } | null>(null)
+  const [swap, setSwap] = useState<{ plant: HeatingPlant; form: SwapForm; meters: Meter[]; readings: Reading[] } | null>(null)
   // Einrichtung Schritt 7 (Heizung PR 10): die Anlage, die selbst abrechnen soll.
   const [selfFor, setSelfFor] = useState<HeatingPlant | null>(null)
   // #690: die Anlage mit eigener Abrechnung, deren Erfassung geändert wird.
@@ -354,15 +356,24 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
 
   function openSwap(p: HeatingPlant) {
     setError('')
-    setSwap({ plant: p, form: emptySwapForm(p), meters: [] })
+    setSwap({ plant: p, form: emptySwapForm(p), meters: [], readings: [] })
     if (p.method === 'self') {
-      void api<Meter[]>(withProperty('/api/meters', propertyId)).then((all) => setSwap((s) => (s && s.plant.id === p.id ? { ...s, meters: swapMetersOf(p, plants, all) } : s))).catch(() => undefined)
+      void api<Meter[]>(withProperty('/api/meters', propertyId)).then(async (all) => {
+        const own = swapMetersOf(p, plants, all)
+        // Die Stände nur bei zwei Tarifen (#1023): Vor einem Wechsel auf zwei Tarife gibt es nur einen
+        const readings = own.some((m) => m.twoTariffs) ? await api<Reading[]>(withProperty('/api/readings', propertyId)) : []
+        setSwap((s) => (s && s.plant.id === p.id ? { ...s, meters: own, readings } : s))
+      }).catch(() => undefined)
     }
   }
 
+  const swapBoth = swap ? bothTariffsOn(swap.meters, swap.readings, swap.form.date === '' ? '' : dayBefore(swap.form.date)) : new Set<string>()
+
+  const swapHints = swap ? singleHintsOn(swap.meters, swap.readings, swap.form.date === '' ? '' : dayBefore(swap.form.date)) : new Map<string, string>()
+
   async function saveSwap() {
     if (!swap) return
-    const result = swapBody(swap.form, swap.plant, swap.meters)
+    const result = swapBody(swap.form, swap.plant, swap.meters, swapBoth)
     if ('error' in result) {
       setError(result.error)
       return
@@ -859,12 +870,17 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
                 Mit diesen Ständen am letzten Tag der bisherigen Heizung grenzt Mietfuchs die Wärme beider Anlagen ab; ohne sie verteilt es die
                 Heizkosten der Heizperiode nicht. Sie können sie auch später auf der Seite Zähler eintragen.
               </p>
-              {swap.meters.map((m) => (
-                <label className="field" key={m.id}>
-                  Stand „{m.name}“ am letzten Tag der bisherigen Heizung{m.unit ? ` (${m.unit})` : ''}
-                  <input inputMode="decimal" value={swap.form.meterValues?.[m.id] ?? ''} onChange={(e) => setSwap({ ...swap, form: { ...swap.form, meterValues: { ...swap.form.meterValues, [m.id]: e.target.value } } })} />
-                </label>
-              ))}
+              {swap.meters.map((m) => {
+                const field = (key: string, tariff: string) => (
+                  <label className="field" key={key}>
+                    Stand {tariff}„{m.name}“ am letzten Tag der bisherigen Heizung{m.unit ? ` (${m.unit})` : ''}
+                    <input inputMode="decimal" value={swap.form.meterValues?.[key] ?? ''} onChange={(e) => setSwap({ ...swap, form: { ...swap.form, meterValues: { ...swap.form.meterValues, [key]: e.target.value } } })} />
+                  </label>
+                )
+                return swapBoth.has(m.id) ? <div key={m.id} className={TARIFF_PAIR}>{field(m.id, 'HT ')}{field(lowKey(m.id), 'NT ')}</div> : field(m.id, '')
+              })}
+              {swapBoth.size > 0 && <p className="muted">{TARIFF_CODES}</p>}
+              {swap.meters.filter((m) => swapHints.has(m.id)).map((m) => <p key={m.id} className="muted">„{m.name}“: {swapHints.get(m.id)}</p>)}
             </>
           )}
         </Drawer>

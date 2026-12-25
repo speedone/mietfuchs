@@ -94,9 +94,13 @@ const lineOf = (line: number): HTMLElement => {
 
 test('Ohne Datei: Vorlage zum Herunterladen, „Einlesen“ gesperrt, nichts gefragt', () => {
   open()
-  expect(screen.getByRole('link', { name: 'Vorlage herunterladen (CSV)' }).getAttribute('href')).toBe('/api/import/readings/template')
+  expect(screen.getByRole('link', { name: 'Vorlage herunterladen (CSV)' }).getAttribute('href')).toBe('/api/import/readings/template?property=objekt-1')
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Einlesen' }).disabled).toBe(true)
   expect(sent).toEqual([])
+  expect(screen.queryByText(/Stand NT/)).toBeNull()
+  cleanup()
+  render(<UIProvider><ReadingImportDrawer propertyId="objekt-1" twoTariffs onClose={vi.fn()} onDone={vi.fn()} /></UIProvider>)
+  expect(screen.getByText(/in der Spalte „Stand NT“/)).toBeTruthy()
 })
 
 test('Vorschau je Zeile mit Kennzeichen und Grund; die Zählerwahl plant neu und zeigt den gewählten Wert', async () => {
@@ -228,7 +232,7 @@ test('Ableseliste per KI: Das Foto geht an den Server, die gelesene Liste in die
   const said = await screen.findByText(/Die KI hat auf 2 Seiten 4 Zählerstände gelesen\./)
   // Eine gekürzt gelesene Seite steht im selben Satz.
   expect(said.textContent).toContain('Der Text der Seite 2 war zu lang und wurde gekürzt gelesen')
-  const read = sent.find((s) => s.url === '/api/import/readings/read')
+  const read = sent.find((s) => s.url === '/api/import/readings/read?property=objekt-1')
   expect(read?.fields.pages).toBe('Datei liste.jpg')
   expect(read?.fields.requestId).toMatch(/^[0-9a-f]{32}$/)
   // Weggelassen wird mit Ort und Grund, die gelesene Liste lässt sich herunterladen.

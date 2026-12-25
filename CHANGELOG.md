@@ -20,6 +20,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   vorbehaltenen Kostenarten in Rechnung oder schreibt ihn gut, mit eigenem Schreiben zum Drucken; die versandte Abrechnung bleibt
   unverändert. Nach Ablauf der Abrechnungsfrist fordert Mietfuchs eine Nachzahlung nur, wenn Sie das ausdrücklich wählen.
   Das Ergebnis steht als eigener Posten im Mietkonto, und „Demnächst fällig“ erinnert an offene Vorbehalte.
+- Stromzähler mit zwei Tarifen: Zeigt ein Zähler HT und NT, wählen Sie im Formular des Zählers „zwei Tarife“. Jede Ablesung fragt
+  dann beide Stände ab, auch beim Mieterwechsel, beim Zählerwechsel, zu einem Stichtag und bei einem Zählerfoto. Tabelle, Ableseliste
+  per KI und Schnittstelle nehmen beide Stände an. Mietfuchs zeigt den Verbrauch je Tarif,
+  verteilt die Summe und fragt nach, wenn HT und NT vertauscht aussehen oder die Summe als Stand eines Tarifs eingetragen
+  ist. Haben Sie bisher nur HT abgelesen, tragen Sie beim Umstellen den Stand NT zur letzten Ablesung nach; zählt deshalb in
+  einem Abrechnungszeitraum nur HT, weist die Abrechnung darauf hin, und den Stand NT vom Beginn tragen Sie an der Ablesung davor
+  nach. Als einziger Versorgungszähler einer Wärmepumpe teilt so ein
+  Zähler auch Stromrechnungen über den Wechsel der Heizperiode. Wer HT und NT als zwei Zähler führt, kann dabei bleiben; für alle
+  anderen Zähler ändert sich nichts ([#1023](https://github.com/speedone/mietfuchs/issues/1023)).
 - Eigene Vorlagen für Briefe in den Einstellungen: Unter *Einstellungen*, Reiter „Vermieter & Briefe“, stehen Ihre Vorlagen für
   Briefe an Mieter und Dienstleister jetzt unter „Vorlagen für Schreiben“. Sie legen sie dort an, ändern, kopieren und
   löschen sie, mit Vorschau aus Beispielwerten. Im Fenster „Brief schreiben“ bleibt alles wie bisher, „Vorlagen verwalten“
@@ -190,6 +199,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   jetzt auch so und nicht mehr „Rest des Hauptzählers“. Die Beträge für Mieter und Vermieter bleiben gleich ([#1331](https://github.com/speedone/mietfuchs/issues/1331)).
 - Zählerstand vom Foto: Nach einem Zählerwechsel meldet Mietfuchs nicht mehr fälschlich, der Verbrauch sei deutlich höher
   oder niedriger als in der Vorperiode ([#1319](https://github.com/speedone/mietfuchs/issues/1319)).
+- Hängen an einer Heizanlage mehrere Versorgungszähler, etwa HT und NT der Wärmepumpe getrennt, teilt Mietfuchs eine Rechnung
+  über zwei Heizperioden nach Gradtagen. Die Hinweise rieten trotzdem, einen Zählerstand abzulesen. Jetzt sagen sie, warum
+  die Stände dort nicht zählen und wo Sie den Anteil selbst eintragen ([#1023](https://github.com/speedone/mietfuchs/issues/1023)).
 
 ## [0.29.0] – 2026-12-24
 

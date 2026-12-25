@@ -26,7 +26,7 @@ import type { ProviderImage } from './ai/index.ts'
 import { providerError } from './ai/errors.ts'
 import { ask, type AskOptions, type AskProgressEvent } from './extract.ts'
 import { csvTemplate } from './tableImport/csv.ts'
-import { READING_COLUMNS } from './tableImport/readingImport.ts'
+import { READING_COLUMNS, READING_LOW_COLUMN } from './tableImport/readingImport.ts'
 
 export const READING_SOURCE_COLUMN = 'Text aus der Datei'
 // Eine Zeile von einem Bild: Text der Datei gibt es nicht, nur was die KI gelesen hat (tableImport/readingImport.ts).
@@ -43,8 +43,8 @@ const TEXT_MAX = 300
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 // `fromImage`: Die Zeile kommt von einem Bild, ihren Text hat die KI gelesen (ohne Angabe: Text der Seite). `check`:
-// die Rückfrage der Gegenprüfung, als Satz.
-export type ReadingListRow = { page: number; meterNumber: string; meterName: string; unit: string; date: string; value: string; text: string; fromImage?: true; check?: string }
+// die Rückfrage der Gegenprüfung, als Satz. `lowValue` (#1023): der Stand NT, `value` ist dann der Stand HT.
+export type ReadingListRow = { page: number; meterNumber: string; meterName: string; unit: string; date: string; value: string; lowValue?: string; text: string; fromImage?: true; check?: string }
 export type ReadingListPage = { page: number; text: string } | { page: number; image: ProviderImage }
 
 const field = (description: string) => ({ type: 'string', description })
@@ -80,6 +80,28 @@ Gib jede Zeile der Liste, die einen Zählerstand nennt, als einen Eintrag in "re
 - "text": die ganze Zeile, wie sie in der Liste steht.
 Nennt eine Zeile mehrere Zahlen (etwa Vorjahresstand, alter Stand, Anfangsstand, Verbrauch, Differenz, Faktor), ist "value" nur der Stand zum Ablesedatum. Ein Vorjahresstand oder alter Stand, ein Verbrauch und eine Differenz sind nie "value"; steht der Vorjahresstand mit eigenem Datum da, gibst du ihn nicht als Stand zum Ablesedatum zurück.
 Erfinde nichts. Eine Zeile, die du nicht sicher lesen kannst, lässt du weg. Überschriften, Kopfzeilen, Summen und Verbräuche sind keine Zählerstände.`
+
+// Nur für ein Objekt mit einem Zähler mit zwei Tarifen (#1023): Alle anderen bekommen Prompt und Schema wie bisher, denn jede
+// weitere Angabe kann die Antwort eines kleinen Modells ändern.
+const TWO_TARIFFS_PROMPT = `
+- "lowValue": Nennt die Zeile eines Stromzählers zwei Stände zum Ablesedatum, HT (Hochtarif, Tag) und NT (Niedertarif, Nacht), ist "value" der Stand HT und "lowValue" der Stand NT, wie gedruckt. Sonst ist "lowValue" "". Eine Summe aus HT und NT gibst du nicht als Stand zurück.`
+export function readingListRequest(twoTariffs: boolean) {
+  if (!twoTariffs) return { prompt: READING_LIST_PROMPT, schema: READING_LIST_SCHEMA }
+  const { readings } = READING_LIST_SCHEMA.properties
+  const { items } = readings
+  return {
+    prompt: `${READING_LIST_PROMPT}${TWO_TARIFFS_PROMPT}`,
+    schema: {
+      ...READING_LIST_SCHEMA,
+      properties: {
+        readings: {
+          ...readings,
+          items: { ...items, properties: { ...items.properties, lowValue: field('Stand NT genau wie gedruckt, wenn die Zeile zwei Stände (HT und NT) nennt, sonst leer') }, required: [...items.required, 'lowValue'] },
+        },
+      },
+    },
+  }
+}
 
 // ---------- Die Antwort des Modells ----------
 
@@ -242,9 +264,12 @@ function sameLine(pageText: string, stand: string, meterNumber: string, unit: st
 type Binding = { ok: true } | { ok: false; drop: string } | { ok: false; ask: string }
 const BY_HAND = 'Bitte prüfen Sie die Liste und tragen Sie den Stand von Hand ein.'
 const listed = (items: readonly string[]): string => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} und ${items[items.length - 1]}`)
-function bindStand(text: string, stand: string, meterNumber: string, unit: string, date: string): Binding {
-  const tokens = numbersOf(text, takenIn(text, meterNumber, unit, date))
-  const target = tokens.find((n) => !n.unsure && n.text === stand)
+// `other`: der Stand des anderen Tarifs aus derselben Zeile (#1023); er ist keine zweite Möglichkeit für diesen.
+function bindStand(text: string, stand: string, meterNumber: string, unit: string, date: string, other?: string): Binding {
+  const all = numbersOf(text, takenIn(text, meterNumber, unit, date))
+  const target = all.find((n) => !n.unsure && n.text === stand)
+  const second = other === undefined ? undefined : all.find((n) => n !== target && !n.unsure && n.text === other)
+  const tokens = all.filter((n) => n !== second)
   // Steht der Stand nicht da, entscheidet `standIn`.
   if (!target) return { ok: true }
   const dates = datesIn(text).filter((d): d is Span & { day: string } => d.day !== null)
@@ -280,10 +305,48 @@ function bindStand(text: string, stand: string, meterNumber: string, unit: strin
   }
 }
 
+// Die Gegenprüfung eines Stands an der gelesenen Zeile und, bei einer Seite mit Text, an ihr: der Grund, warum die Zeile
+// wegfällt, oder die Rückfrage, falls ein Zweifel bleibt. `other`: der andere Stand derselben Zeile bei zwei Tarifen.
+type ListLine = { text: string; pageText: string | undefined; meterNumber: string; unit: string; date: string }
+function checkStand({ text, pageText, meterNumber, unit, date }: ListLine, stand: string, asNumber: boolean, other?: string): { drop: string } | { check?: string } {
+  // Ziffern mit Leerzeichen dazwischen: ein Tausender oder zwei Angaben; ein Stand daraus ist nie sicher.
+  const unsure = (where: string, shown: string) => `In ${where} steht „${shown}“: Ob das Leerzeichen Tausender trennt oder zwei Angaben, lässt sich nicht sicher sagen. Bitte tragen Sie den Stand von Hand ein.`
+  const inLine = standIn(text, stand, meterNumber, unit, date)
+  if (!inLine.found) {
+    return { drop: inLine.unsure ? unsure('der gelesenen Zeile', inLine.unsure)
+      : asNumber ? `Die KI hat den Stand als Zahl ${stand} geliefert, nicht wie gedruckt; so steht er nicht in der gelesenen Zeile.`
+      : `Der gelesene Stand ${stand} steht nicht in der gelesenen Zeile.` }
+  }
+  if (!meterIn(text, meterNumber)) return { drop: `Die gelesene Zählernummer ${meterNumber} steht nicht in der gelesenen Zeile.` }
+  if (other === stand && numbersOf(text, takenIn(text, meterNumber, unit, date)).filter((n) => !n.unsure && n.text === stand).length < 2) {
+    return { drop: `Die KI hat ${stand} als HT und als NT gelesen; in der gelesenen Zeile steht die Zahl nur einmal.` }
+  }
+  if (pageText !== undefined) {
+    const onPage = standIn(pageText, stand, meterNumber, unit, date)
+    if (!onPage.found) return { drop: onPage.unsure ? unsure('dem Text der Seite', onPage.unsure) : `Der gelesene Stand ${stand} steht nicht im Text der Seite.` }
+    if (!meterIn(pageText, meterNumber)) return { drop: `Die gelesene Zählernummer ${meterNumber} steht nicht im Text der Seite.` }
+    if (!dateIn(pageText, date)) return { drop: `Das gelesene Datum ${date} steht nicht im Text der Seite.` }
+    if (!sameLine(pageText, stand, meterNumber, unit, date)) return { drop: `Zählernummer ${meterNumber} und Stand ${stand} stehen im Text der Seite nicht in derselben Zeile.` }
+  }
+  // Der Stand gehört zum gelesenen Datum: in der gelesenen Zeile und, bei einer Seite mit Text, in ihren Zeilen mit
+  // Nummer und Stand (die KI kann die Zeile gekürzt wiedergeben). Fällt er in jeder dieser Zeilen der Seite weg, fällt
+  // er weg; bleibt in einer ein Zweifel, ist es eine Rückfrage.
+  const bound = bindStand(text, stand, meterNumber, unit, date, other)
+  if ('drop' in bound) return { drop: bound.drop }
+  const onPage = pageText === undefined || meterNumber === '' ? []
+    : pageText.split('\n').filter((l) => meterIn(l, meterNumber) && standIn(l, stand, meterNumber, unit, date).found).map((l) => bindStand(l, stand, meterNumber, unit, date, other))
+  const firstDrop = onPage.find((b) => 'drop' in b)
+  if (firstDrop && 'drop' in firstDrop && onPage.every((b) => 'drop' in b)) return { drop: firstDrop.drop }
+  const asked = [bound, ...onPage].find((b) => 'ask' in b)
+  const check = asked && 'ask' in asked ? asked.ask : firstDrop && 'drop' in firstDrop ? firstDrop.drop : undefined
+  return check === undefined ? {} : { check }
+}
+
 const NOT_A_LIST = 'Die KI hat keine Liste von Zählerständen geliefert. Bitte versuchen Sie es noch einmal oder mit einem anderen Modell.'
 
 // `pageText`: der Text einer Seite mit Text, gegen den zusätzlich geprüft wird; ohne ihn war die Seite ein Bild.
-export function readingListFromAnswer(answer: Record<string, unknown>, page: number, pageText?: string): { rows: ReadingListRow[]; dropped: ReadingListDropped[] } {
+// `twoTariffs`: Gefragt war auch nach dem Stand NT (`readingListRequest`); sonst zählt die Angabe nicht.
+export function readingListFromAnswer(answer: Record<string, unknown>, page: number, pageText?: string, twoTariffs = false): { rows: ReadingListRow[]; dropped: ReadingListDropped[] } {
   const list: unknown = answer.readings
   if (!Array.isArray(list)) throw new Error(NOT_A_LIST)
   const rows: ReadingListRow[] = []
@@ -302,42 +365,22 @@ export function readingListFromAnswer(answer: Record<string, unknown>, page: num
     if ([meterNumber, meterName, unit, date, value].every((f) => f === '')) continue
     const stand = valueOf(value)
     if (stand === null) { drop(`Der gelesene Stand „${value}“ ist keine Zahl.`); continue }
+    const lowText = twoTariffs ? textOf(item.lowValue, FIELD_MAX, false) : ''
+    const low = lowText === '' ? undefined : lowText === null ? null : valueOf(lowText)
+    if (low === null) { drop(lowText === null ? 'Die Zeile ist nicht lesbar.' : `Der gelesene Stand NT „${lowText}“ ist keine Zahl.`); continue }
     if (text === '') { drop(`Die KI hat die Zeile zum Stand ${stand} nicht mitgeliefert; ohne sie lässt sich der Stand nicht gegenprüfen.`); continue }
-    // Ziffern mit Leerzeichen dazwischen: ein Tausender oder zwei Angaben; ein Stand daraus ist nie sicher.
-    const unsure = (where: string, shown: string) => `In ${where} steht „${shown}“: Ob das Leerzeichen Tausender trennt oder zwei Angaben, lässt sich nicht sicher sagen. Bitte tragen Sie den Stand von Hand ein.`
-    const inLine = standIn(text, stand, meterNumber, unit, date)
-    if (!inLine.found) {
-      drop(inLine.unsure ? unsure('der gelesenen Zeile', inLine.unsure)
-        : typeof item.value === 'number' ? `Die KI hat den Stand als Zahl ${stand} geliefert, nicht wie gedruckt; so steht er nicht in der gelesenen Zeile.`
-        : `Der gelesene Stand ${stand} steht nicht in der gelesenen Zeile.`)
-      continue
-    }
-    if (!meterIn(text, meterNumber)) { drop(`Die gelesene Zählernummer ${meterNumber} steht nicht in der gelesenen Zeile.`); continue }
-    let shownDate = date
-    if (pageText !== undefined) {
-      const onPage = standIn(pageText, stand, meterNumber, unit, date)
-      if (!onPage.found) { drop(onPage.unsure ? unsure('dem Text der Seite', onPage.unsure) : `Der gelesene Stand ${stand} steht nicht im Text der Seite.`); continue }
-      if (!meterIn(pageText, meterNumber)) { drop(`Die gelesene Zählernummer ${meterNumber} steht nicht im Text der Seite.`); continue }
-      if (!dateIn(pageText, date)) { drop(`Das gelesene Datum ${date} steht nicht im Text der Seite.`); continue }
-      if (!sameLine(pageText, stand, meterNumber, unit, date)) { drop(`Zählernummer ${meterNumber} und Stand ${stand} stehen im Text der Seite nicht in derselben Zeile.`); continue }
-      // Ein bestätigtes Datum in einer Schreibweise, die das Einlesen nicht kennt („31.12.25“, „31. Dezember 2025“),
-      // geht als 31.12.2025 weiter; es ist derselbe Tag wie auf der Seite.
-      const day = dayOfDate(date)
-      if (day !== null && !/^(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})$/.test(date)) shownDate = germanDay(day)
-    }
-    // Der Stand gehört zum gelesenen Datum: in der gelesenen Zeile und, bei einer Seite mit Text, in ihren Zeilen mit
-    // Nummer und Stand (die KI kann die Zeile gekürzt wiedergeben). Fällt er in jeder dieser Zeilen der Seite weg, fällt
-    // er weg; bleibt in einer ein Zweifel, ist es eine Rückfrage.
-    const bound = bindStand(text, stand, meterNumber, unit, date)
-    if ('drop' in bound) { drop(bound.drop); continue }
-    const onPage = pageText === undefined || meterNumber === '' ? []
-      : pageText.split('\n').filter((l) => meterIn(l, meterNumber) && standIn(l, stand, meterNumber, unit, date).found).map((l) => bindStand(l, stand, meterNumber, unit, date))
-    const firstDrop = onPage.find((b) => 'drop' in b)
-    if (firstDrop && 'drop' in firstDrop && onPage.every((b) => 'drop' in b)) { drop(firstDrop.drop); continue }
-    const asked = [bound, ...onPage].find((b) => 'ask' in b)
-    const check = asked && 'ask' in asked ? asked.ask : firstDrop && 'drop' in firstDrop ? firstDrop.drop : undefined
+    const line = { text, pageText, meterNumber, unit, date }
+    const high = checkStand(line, stand, typeof item.value === 'number', low)
+    if ('drop' in high) { drop(high.drop); continue }
+    const second = low === undefined ? {} : checkStand(line, low, typeof item.lowValue === 'number', stand)
+    if ('drop' in second) { drop(second.drop); continue }
+    const check = high.check ?? second.check
+    // Ein bestätigtes Datum in einer Schreibweise, die das Einlesen nicht kennt („31.12.25“, „31. Dezember 2025“),
+    // geht als 31.12.2025 weiter; es ist derselbe Tag wie auf der Seite.
+    const day = pageText === undefined ? null : dayOfDate(date)
+    const shownDate = day !== null && !/^(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})$/.test(date) ? germanDay(day) : date
     rows.push({
-      page, meterNumber, meterName, unit, date: shownDate, value: stand, text,
+      page, meterNumber, meterName, unit, date: shownDate, value: stand, ...(low !== undefined ? { lowValue: low } : {}), text,
       ...(pageText === undefined ? { fromImage: true as const } : {}), ...(check !== undefined ? { check } : {}),
     })
   }
@@ -353,11 +396,13 @@ export function readingListCsv(rows: readonly ReadingListRow[], { pages }: { pag
   const images = rows.some((r) => r.fromImage)
   const texts = rows.some((r) => !r.fromImage) || !images
   const checks = rows.some((r) => r.check !== undefined)
+  const lows = rows.some((r) => r.lowValue !== undefined)
   const shown = (r: ReadingListRow) => (pages > 1 ? `Seite ${r.page}: ${r.text}` : r.text)
   return csvTemplate([
-    [...READING_COLUMNS, ...(texts ? [READING_SOURCE_COLUMN] : []), ...(images ? [READING_READ_COLUMN] : []), ...(checks ? [READING_CHECK_COLUMN] : [])],
+    [...READING_COLUMNS, ...(lows ? [READING_LOW_COLUMN] : []), ...(texts ? [READING_SOURCE_COLUMN] : []), ...(images ? [READING_READ_COLUMN] : []), ...(checks ? [READING_CHECK_COLUMN] : [])],
     ...rows.map((r) => [
       r.meterNumber, r.meterName, r.unit, r.date, r.value,
+      ...(lows ? [r.lowValue ?? ''] : []),
       ...(texts ? [r.fromImage ? '' : shown(r)] : []),
       ...(images ? [r.fromImage ? shown(r) : ''] : []),
       ...(checks ? [r.check ?? ''] : []),
@@ -423,7 +468,7 @@ function pageNumbersOf(raw: unknown): number[] {
 
 export type ReadingListProgress = AskProgressEvent & { page: number; pages: number }
 // `totalMs`: Zeitlimit für die ganze Liste (Voreinstellung `listTimeLimitMs`).
-type ListOptions = Omit<AskOptions, 'onProgress'> & { onProgress?: (event: ReadingListProgress) => void; totalMs?: number }
+type ListOptions = Omit<AskOptions, 'onProgress'> & { onProgress?: (event: ReadingListProgress) => void; totalMs?: number; twoTariffs?: boolean }
 export type ReadingListExtraction = { csv: string; rows: number; pages: number; dropped: ReadingListDropped[]; shortened: number[] }
 
 // Eine Seite darf so lange dauern wie ein Beleg (TIMEOUT_SECONDS in extract.ts), die ganze Liste eine Stunde, mit
@@ -434,20 +479,21 @@ const duration = (ms: number): string => (ms >= 60_000 ? `${Math.round(ms / 60_0
 
 // Seite für Seite: Text als Text, ein Bild an den Anbieter für Fotos und Scans (ai/index.ts wählt ihn). Scheitert
 // eine Seite, scheitert das Lesen; eine halbe Liste ergäbe still fehlende Stände. Ebenso nach dem Zeitlimit der Liste.
-export async function extractReadingList({ pages, total, shortened }: ReadingListPages, settings: { ai: AiSettings }, { signal, stats, onProgress, totalMs = listTimeLimitMs(settings.ai) }: ListOptions = {}): Promise<ReadingListExtraction> {
+export async function extractReadingList({ pages, total, shortened }: ReadingListPages, settings: { ai: AiSettings }, { signal, stats, onProgress, totalMs = listTimeLimitMs(settings.ai), twoTariffs = false }: ListOptions = {}): Promise<ReadingListExtraction> {
   const limit = new AbortController()
   const timer = setTimeout(() => limit.abort(), totalMs)
   const combined = signal ? AbortSignal.any([signal, limit.signal]) : limit.signal
   const late = () => providerError(`Das Lesen der Liste hat länger als ${duration(totalMs)} gedauert und wurde abgebrochen. Bitte teilen Sie die Liste auf oder wählen Sie ein schnelleres Modell.`, { reason: 'timeout' })
   const rows: ReadingListRow[] = []
   const dropped: ReadingListDropped[] = []
+  const { prompt, schema } = readingListRequest(twoTariffs)
   try {
     for (const p of pages) {
       if (limit.signal.aborted) throw late()
       const where = total > 1 ? ` Dies ist Seite ${p.page} von ${total}.` : ''
       const request = 'text' in p
-        ? { prompt: `${READING_LIST_PROMPT}${where}\n\n--- TEXT DER LISTE ---\n${p.text}`, schema: READING_LIST_SCHEMA }
-        : { prompt: `${READING_LIST_PROMPT}${where}\n\nDie Liste ist als Bild angehängt.`, images: [p.image], schema: READING_LIST_SCHEMA }
+        ? { prompt: `${prompt}${where}\n\n--- TEXT DER LISTE ---\n${p.text}`, schema }
+        : { prompt: `${prompt}${where}\n\nDie Liste ist als Bild angehängt.`, images: [p.image], schema }
       let answer: Record<string, unknown>
       try {
         answer = await ask(settings, 'readingList', request, { signal: combined, stats, onProgress: onProgress && ((e) => onProgress({ ...e, page: p.page, pages: total })) })
@@ -455,7 +501,7 @@ export async function extractReadingList({ pages, total, shortened }: ReadingLis
         if (limit.signal.aborted && !signal?.aborted) throw late()
         throw err
       }
-      const read = readingListFromAnswer(answer, p.page, 'text' in p ? p.text : undefined)
+      const read = readingListFromAnswer(answer, p.page, 'text' in p ? p.text : undefined, twoTariffs)
       rows.push(...read.rows)
       dropped.push(...read.dropped)
     }

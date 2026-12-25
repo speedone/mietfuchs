@@ -22,6 +22,8 @@ const unitFields = {
   unitName: z.string().nullable().describe('wie in list_units'),
 }
 
+const lowValue = z.number().nullable().describe('Teil NT des Stands bei einem Zähler mit zwei Tarifen; null bei einem Tarif oder wenn nur die Summe erfasst ist')
+
 // ---------- Zähler ----------
 export const HeatingRoleSchema = z.enum(['supply', 'dhwHeat', 'totalHeat'])
 export const HcaScaleSchema = z.enum(['unit', 'product'])
@@ -31,6 +33,7 @@ export const MeterSchema = z.object({
   heatingPlantId: z.string().nullable().describe('Kennung der Heizanlage bei place plant'),
   heatingRole: HeatingRoleSchema.nullable().describe('nur bei place plant: supply Versorgungszähler, dhwHeat Wärme für Warmwasser, totalHeat gesamte Wärme'),
   installedOn: day.nullable().describe('eingebaut am; null ohne Angabe'),
+  twoTariffs: z.boolean().describe('true: Stromzähler mit zwei Tarifen (HT und NT); value ist die Summe, lowValue der Teil NT, HT ist der Rest. Zwei getrennte Zähler für HT und NT stehen als zwei Einträge in der Liste'),
   retired: z.boolean().describe('true: erkennbar außer Betrieb (Heizkostenverteiler mit Nachfolger, stillgelegte Heizanlage); bei anderen Zählern weiß Mietfuchs es nicht'),
   calibratedUntil: z.int().nullable().describe('Jahr, mit dessen 31.12. die Eichfrist endet; null ohne Angabe, immer null beim Heizkostenverteiler (nicht eichpflichtig)'),
   remoteReadable: z.boolean().nullable().describe('fernablesbar; null ohne Angabe'),
@@ -40,8 +43,11 @@ export const MeterSchema = z.object({
     on: day.describe('Tag des Zählerwechsels'),
     oldEndValue: z.number().nullable().describe('Endstand des alten Geräts; null: nicht erfasst, der Verbrauch davor fehlt dann'),
     newStartValue: z.number().describe('Anfangsstand des neuen Geräts'),
-  })).describe('Tausch des Geräts unter derselben Kennung. Wurde das neue Gerät als eigener Zähler angelegt, steht es als eigener Eintrag in der Liste'),
-  lastReading: z.object({ date: day.describe('Tag der Ablesung'), value: z.number().describe('Stand'), estimated: z.boolean().describe('true: geschätzt statt abgelesen') }).nullable().describe('jüngster Stand bis heute, in der Einheit des Zählers'),
+    oldEndLowValue: z.number().nullable().describe('bei zwei Tarifen der Teil NT von oldEndValue; sonst null'),
+    newStartLowValue: z.number().nullable().describe('bei zwei Tarifen der Teil NT von newStartValue; sonst null'),
+    tariffSwitch: z.boolean().describe('true: kein Tausch. Dasselbe Gerät wurde auf zwei Tarife umgestellt: bis zu diesem Tag zählt nur HT (oldEndValue), danach die Summe aus HT und NT (newStartValue)'),
+  })).describe('Tausch des Geräts unter derselben Kennung, oder mit tariffSwitch true die Umstellung desselben Geräts auf zwei Tarife. Wurde das neue Gerät als eigener Zähler angelegt, steht es als eigener Eintrag in der Liste'),
+  lastReading: z.object({ date: day.describe('Tag der Ablesung'), value: z.number().describe('Stand, bei zwei Tarifen die Summe aus HT und NT'), lowValue, estimated: z.boolean().describe('true: geschätzt statt abgelesen') }).nullable().describe('jüngster Stand bis heute, in der Einheit des Zählers'),
   name: z.string().optional().describe('Bezeichnung, die der Vermieter vergeben hat'),
   meterNumber: z.string().optional().describe('Zählernummer des heutigen Geräts'),
   marketLocation: only('bank', z.string(), 'Marktlokation (MaLo), elfstellige Nummer der Verbrauchsstelle beim Strom'),
@@ -62,11 +68,14 @@ export const ReadingSchema = z.object({
   id: id('der Ablesung'),
   meterId: id('des Zählers aus list_meters'),
   date: day.describe('Tag der Ablesung; der Stand gilt am Ende dieses Tages'),
-  value: z.number().describe('Zählerstand (nicht der Verbrauch) in unit; bei replacement der Anfangsstand des neuen Geräts'),
+  value: z.number().describe('Zählerstand (nicht der Verbrauch) in unit; bei replacement der Anfangsstand des neuen Geräts; bei zwei Tarifen die Summe aus HT und NT'),
+  lowValue,
   unit,
   estimated: z.boolean().describe('true: Der Stand ist geschätzt; false: abgelesen'),
-  replacement: z.boolean().describe('true: An diesem Tag wurde das Gerät getauscht'),
+  replacement: z.boolean().describe('true: Ab diesem Tag zählt der Stand neu, der Verbrauch davor endet bei oldEndValue; das Gerät wurde getauscht oder, mit tariffSwitch true, auf zwei Tarife umgestellt'),
+  tariffSwitch: z.boolean().describe('true: kein Tausch. Dasselbe Gerät, bis zu diesem Tag zählt nur HT, danach die Summe aus HT und NT'),
   oldEndValue: z.number().nullable().describe('bei replacement der Endstand des alten Geräts; null, wenn er fehlt'),
+  oldEndLowValue: z.number().nullable().describe('bei zwei Tarifen der Teil NT von oldEndValue; sonst null'),
   interimFor: day.nullable().describe('Zwischenablesung zu einem Mieterwechsel: letzter Tag des bisherigen Nutzers'),
   estimateReason: z.string().optional().describe('Begründung einer Schätzung'),
 }).meta({ id: 'Reading' })

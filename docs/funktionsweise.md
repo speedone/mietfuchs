@@ -319,7 +319,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Garten. Einen Stand, den du nicht ablesen konntest, kennzeichnest du als „geschätzt“ mit Begründung;
    gerechnet wird mit ihm wie mit einem abgelesenen, und die Abrechnung nennt die Schätzung beim Mieter.
    Führst du die Stände in einer Tabelle, liest „Zählerstände einlesen“ sie aus einer CSV-Datei ein
-   (Spalten Zählernummer, Zähler, Wohnung, Datum, Stand; eine Vorlage gibt es im Fenster): Eine Vorschau
+   (Spalten Zählernummer, Zähler, Wohnung, Datum, Stand, bei zwei Tarifen dazu „Stand NT“, dann ist „Stand“ der Stand HT;
+   eine Vorlage gibt es im Fenster): Eine Vorschau
    zeigt je Zeile, was geschieht, schon erfasste Stände werden übersprungen, Zeilen in einem
    abgeschlossenen Zeitraum abgelehnt, und im Verlauf nimmst du das Einlesen in einem Schritt zurück.
    Zum Jahresende trägst du die Stände aller Zähler eines Objekts mit „Stände zu einem Stichtag erfassen“ in einem
@@ -336,6 +337,16 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Am Stromzähler trägst du, wenn du magst, die **Marktlokation** ein, die elfstellige Nummer der Verbrauchsstelle von der
    Stromrechnung. Stimmen Länge oder Prüfziffer nicht, steht ein Hinweis am Feld, speichern geht trotzdem. Sie bleibt beim
    Zählerwechsel, fällt weg, wenn du die Sparte änderst, und hat keine Wirkung auf Verbrauch und Abrechnung.
+   Zeigt ein Stromzähler zwei Stände, HT und NT, wählst du im Formular des Zählers **zwei Tarife**: Jede Ablesung fragt dann
+   beide ab, Mietfuchs zeigt den Verbrauch je Tarif und verteilt die Summe. Getrennte Preise je Tarif rechnet es nicht. Wurde ein
+   Zähler mit einem Tarif getauscht, stellt ihn der Zählerwechsel um. Hast du bisher nur HT abgelesen, sagst du das beim Umstellen
+   und trägst den Stand NT zur letzten Ablesung nach; bis dahin zählt HT, danach die Summe. Zählt deshalb in einem
+   Abrechnungszeitraum nur HT, warnt die Abrechnung. Kennst du den Stand NT vom Beginn, etwa von der Stromrechnung, trägst du ihn an
+   den Ablesungen vor der Umstellung mit „Bearbeiten“ nach, die letzte zuerst; HT und NT zählen dann schon ab dort. Die Umstellung
+   selbst lässt sich erst löschen, wenn es keine späteren Stände mit NT mehr gibt. Stehen am Zähler Kennzahlen: 1.8.1 und
+   1.8.2 sind die beiden Tarife, welcher davon HT ist, unterscheidet sich je Netzbetreiber und steht auf deiner Stromrechnung.
+   1.8.0 ist die Summe und gehört in keines der Felder. Verteilt wird die Summe; wichtig ist, die Tarife immer gleich zuzuordnen. Hast du HT und NT als zwei Zähler angelegt, kann es so
+   bleiben: Verteilt wird gleich.
    Die Liste der Zähler sortierst du über die Spaltenköpfe (der Verbrauch innerhalb der Sparte), ab zehn Zählern mit
    Suche und Filter nach Sparte.
 5. **Heizkosten** (sobald eine Heizanlage angelegt ist): Rechnungen des Versorgers als Lieferungen,

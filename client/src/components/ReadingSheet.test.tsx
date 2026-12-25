@@ -7,8 +7,8 @@ import type { ReadingSheet as Sheet } from '../readingSheet'
 const sheet: Sheet = {
   count: 2,
   groups: [
-    { key: 'house', title: 'Hauptzähler (Haus)', rows: [{ id: 'a', name: 'Wasser Keller', meterNumber: '77', typeLabel: 'Kaltwasser', unit: 'm³', last: { value: 1234.5, date: '2025-12-31' }, mark: { kind: 'overdue', year: 2025 } }] },
-    { key: 'unit:u1', title: 'EG', rows: [{ id: 'b', name: 'Küche', meterNumber: '', typeLabel: 'Warmwasser', unit: 'm³', last: null, mark: { kind: 'ending', year: 2027 } }] },
+    { key: 'house', title: 'Hauptzähler (Haus)', rows: [{ id: 'a', name: 'Wasser Keller', meterNumber: '77', typeLabel: 'Kaltwasser', unit: 'm³', last: { value: 1234.5, date: '2025-12-31' }, twoTariffs: false, mark: { kind: 'overdue', year: 2025 } }] },
+    { key: 'unit:u1', title: 'EG', rows: [{ id: 'b', name: 'Küche', meterNumber: '', typeLabel: 'Warmwasser', unit: 'm³', last: null, twoTariffs: false, mark: { kind: 'ending', year: 2027 } }] },
   ],
 }
 

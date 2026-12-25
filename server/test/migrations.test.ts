@@ -435,6 +435,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0187_stellplatz_einheit': 'af22fc597dec2c90805c1ac025ea4fec29f557ce203202f8563206db909a80fa',
   // Nachberechnung (#1021)
   '0188_nachberechnung': '031bfbc8386b31dd6ea84147fb8b3fe757393131a9c5f57d34c04cda9d6c3632',
+  // Stromzähler mit zwei Tarifen (#1023).
+  '0189_zwei_tarife': '42820396e446b127f19bd4108152dc2058992ccace82b183fdb085ffcf672d9d',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

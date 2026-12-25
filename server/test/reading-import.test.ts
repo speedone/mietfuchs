@@ -3,9 +3,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { csvTemplate, MAX_TABLE_ROWS, readCsv, type CsvTable } from '../src/tableImport/csv.ts'
 import {
-  NO_DECISIONS, parseDay, planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportToken, readingTableProblem,
+  NO_DECISIONS, parseDay, planReadingImport, READING_TEMPLATE, READING_TEMPLATE_TWO_TARIFFS, readingDecisionsOf, readingImportToken, readingTableProblem,
   type ReadingImportChecks, type ReadingImportStock,
 } from '../src/tableImport/readingImport.ts'
+import { tariffProblem } from '../../shared/tariffs.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { createEntity, insertReadings } from '../src/db/repository.ts'
 import { readStock } from '../src/db/read.ts'
@@ -405,4 +406,116 @@ test('Einlesen: scheitert die zweite Zeile (unbekannter Zähler) beim Schreiben,
   } finally {
     opened.close()
   }
+})
+
+// ---------- Zwei Tarife (#1023) ----------
+
+const TWO: ReadingImportStock = {
+  ...STOCK,
+  meters: [...STOCK.meters, meter('s1', 'Strom', 'u1', { type: 'strom', unit: 'kWh', meterNumber: 'ST-1', twoTariffs: true })],
+  readings: [...STOCK.readings, reading('s1', '2024-12-31', 1500, { lowValue: 500 })],
+}
+const NT_HEAD = 'Zählernummer;Datum;Stand;Stand NT\n'
+// Die Ablehnung wie im Betrieb: der Wächter der Ablesung, hier ohne Datenbank
+const tariffRefusal: ReadingImportChecks['refusal'] = async (r) =>
+  tariffProblem(TWO.meters.find((m) => m.id === r.meterId) ?? {}, r, TWO.readings.filter((x) => x.meterId === r.meterId))
+const twoPlan = (csv: string, decisions: ReadingImportDecisions = NO_DECISIONS, stock = TWO) => plan(csv, decisions, { refusal: tariffRefusal }, stock)
+
+test('Zwei Tarife: Stand ist HT, Stand NT kommt dazu, geschrieben wird die Summe; ein Zähler mit einem Tarif bleibt daneben wie bisher', async () => {
+  const p = await twoPlan(`${NT_HEAD}ST-1;31.12.2025;1.400,5;700,25\nKW-100;31.12.2025;120;\n`)
+  assert.deepEqual(p.writes, [{ meterId: 's1', date: '2025-12-31', value: 2100.75, lowValue: 700.25 }, { meterId: 'm1', date: '2025-12-31', value: 120 }])
+  assert.deepEqual([p.rows[0]?.value, p.rows[0]?.lowValue, p.rows[0]?.lowText, 'lowText' in (p.rows[1] ?? {})], [2100.75, 700.25, '700,25', false])
+  for (const head of ['Zähler-Nr.;Ablesedatum;Stand HT (kWh);Stand NT (kWh)\n', 'Nummer;Datum;HT;NT\n']) {
+    assert.deepEqual((await twoPlan(`${head}ST-1;31.12.2025;1400;700\n`)).writes.map((w) => [w.value, w.lowValue]), [[2100, 700]], head)
+  }
+  // „Stand“ und „Stand HT“ nebeneinander: Welche gilt, wird nicht geraten
+  assert.match(readingTableProblem(tableOf('Zähler;Datum;Stand;Stand HT;Stand NT\nx;1;1;1;1\n'), true) ?? '', /nennen beide den Zählerstand/)
+})
+
+test('Zwei Tarife: Fehlt ein Stand, wird die Zeile abgelehnt; ein leeres Feld ist nie 0, und ein NT am Zähler mit einem Tarif fällt auf', async () => {
+  const p = await twoPlan(`${NT_HEAD}ST-1;31.12.2025;1400;\nST-1;30.11.2025;;700\nKW-100;31.12.2025;120;5\nST-1;31.10.2025;1400;x\nST-1;30.09.2025;1400;-1\n`)
+  assert.deepEqual(p.rows.map((r) => r.status), Array(5).fill('rejected'))
+  assert.deepEqual(p.writes, [])
+  for (const [i, text] of [[0, /beide Stände/], [1, /Zählerstand fehlt/], [2, /nur einen Tarif/], [3, /„x“ ist kein Zählerstand/], [4, /„-1“ ist kein Zählerstand/]] as const) assert.match(p.rows[i]?.message ?? '', text)
+  // Ohne die Spalte „Stand NT“ ebenso
+  const without = await twoPlan(`${HEAD}ST-1;;;31.12.2025;2100\n`)
+  assert.match(without.rows[0]?.message ?? '', /beide Stände/)
+})
+
+test('Zwei Tarife: dieselbe Zeile ist doppelt, dieselbe Summe mit anderem NT ein anderer Stand', async () => {
+  const p = await twoPlan(`${NT_HEAD}ST-1;31.12.2024;1000;500\nST-1;31.12.2024;900;600\nST-1;31.12.2025;1400;700\nST-1;31.12.2025;1300;800\n`)
+  assert.deepEqual(p.rows.map((r) => r.status), ['duplicate', 'rejected', 'new', 'rejected'])
+  assert.match(p.rows[1]?.message ?? '', /anderer Stand erfasst \(HT 1000, NT 500\)/)
+  assert.match(p.rows[3]?.message ?? '', /anderen Stand \(HT 1400, NT 700\)/)
+})
+
+test('Zwei Tarife: Läuft ein Zählwerk rückwärts, fragt die Vorschau, auch wenn die Summe steigt; die Schreibweise gilt für beide Spalten', async () => {
+  const swapped = await twoPlan(`${NT_HEAD}ST-1;31.12.2025;700;1400\n`)
+  assert.equal(swapped.rows[0]?.status, 'question')
+  assert.match(swapped.rows[0]?.message ?? '', /HT und NT vertauscht/)
+  const open = await twoPlan(`${NT_HEAD}ST-1;31.12.2025;1400;1.500\n`)
+  assert.deepEqual([open.rows[0]?.status, open.numberQuestion?.example, open.numberQuestion?.lines], ['ambiguous', '1.500', [2]])
+  assert.deepEqual((await twoPlan(`${NT_HEAD}ST-1;31.12.2025;1400;1.500\n`, { meters: {}, confirmed: [], numbers: 'german' })).writes.map((w) => w.lowValue), [1500])
+  // Der Beweis der Schreibweise darf auch aus der Spalte NT kommen
+  assert.deepEqual((await twoPlan(`${NT_HEAD}ST-1;31.12.2025;1.400;700,25\n`)).writes.map((w) => w.value), [2100.25])
+})
+
+test('Zwei Tarife: Heißt die Spalte „Stand“, sagt die Vorschau, wie sie gelesen ist und dass die Summe dort NT doppelt zählte', async () => {
+  // Die Datei nennt in „Stand“ die Summe; ohne Stand im Bestand merkt es keine Rückfrage
+  const empty = { ...TWO, readings: [] }
+  const rows = 'ST-1;31.12.2024;1500;500\nST-1;31.12.2025;1800;600\n'
+  const p = await twoPlan(`${NT_HEAD}${rows}`, NO_DECISIONS, empty)
+  assert.match(p.tariffHints?.join() ?? '', /„Stand“ als Stand HT.*Zeile 2 also HT 1500 und NT 500, zusammen 2000\..*Summe \(1\.8\.0\).*doppelt/)
+  assert.equal((await twoPlan(`Zählernummer;Datum;Stand HT;Stand NT\n${rows}`, NO_DECISIONS, empty)).tariffHints, undefined)
+  assert.equal((await twoPlan(`${NT_HEAD}KW-100;31.12.2025;120;\n`)).tariffHints, undefined)
+})
+
+test('Zwei Tarife: Ein Stand vor der Umstellung ist HT allein, das steht in der Vorschau; mit NT wird die Zeile abgelehnt', async () => {
+  const stock = { ...TWO, readings: [reading('s1', '2023-12-31', 3000), reading('s1', '2024-12-31', 6000, { lowValue: 2000, replacement: true, oldEndValue: 4000 })] }
+  const checks = { refusal: async (r: Parameters<ReadingImportChecks['refusal']>[0]) => tariffProblem({ twoTariffs: true }, r, stock.readings) }
+  const p = await plan(`${NT_HEAD}ST-1;30.06.2024;3500;\nST-1;31.03.2024;3200;1700\n`, NO_DECISIONS, checks, stock)
+  assert.deepEqual(p.rows.map((r) => r.status), ['new', 'rejected'])
+  assert.match(p.rows[1]?.message ?? '', /nur den Stand HT/)
+  assert.match(p.tariffHints?.join() ?? '', /Zeile 2, Strom .*nur den Stand HT.*31\.12\.2024/)
+})
+
+test('Vorlage für zwei Tarife: Spalte „Stand NT“ und ein Beispiel mit beiden Ständen; die andere bleibt', () => {
+  const t = tableOf(csvTemplate(READING_TEMPLATE_TWO_TARIFFS))
+  assert.deepEqual(t.header, [...READING_TEMPLATE[0] ?? [], 'Stand NT'])
+  assert.equal(readingTableProblem(t, true), null)
+  assert.deepEqual(t.rows.map((r) => r.cells.length), [6, 6])
+})
+
+test('Ohne Zähler mit zwei Tarifen wie bisher: Spalten HT und NT sind fremde Spalten', async () => {
+  for (const head of ['Zählernummer;Datum;Stand;HT;NT\n', 'Zählernummer;Datum;Stand;NT;Stand HT\n']) {
+    assert.equal(readingTableProblem(tableOf(`${head}KW-100;31.12.2025;120;1;2\n`)), null, head)
+    const p = await plan(`${head}KW-100;31.12.2025;120;1;2\n`)
+    assert.deepEqual(p.writes, [{ meterId: 'm1', date: '2025-12-31', value: 120 }], head)
+    assert.equal('lowText' in (p.rows[0] ?? {}), false)
+  }
+  assert.match(readingTableProblem(tableOf('Zählernummer;Datum;HT\nKW-100;31.12.2025;120\n')) ?? '', /fehlt die Spalte „Stand“/)
+  assert.ok(!(readingTableProblem(tableOf('Zählernummer;Datum\nKW-100;31.12.2025\n')) ?? '').includes('NT'))
+})
+
+test('Zwei Tarife: Kennzahlen als Spaltennamen werden nicht geraten, die Meldung nennt beide Spalten', () => {
+  const problem = readingTableProblem(tableOf('Zählernummer;Datum;1.8.1;1.8.2\nST-1;31.12.2025;1400;700\n'), true) ?? ''
+  assert.match(problem, /„Stand“/)
+  assert.match(problem, /„Stand NT“/)
+})
+
+test('Zwei Tarife: Sieht der Stand HT aus wie die Summe (1.8.0), fragt die Vorschau', async () => {
+  const p = await twoPlan(`${NT_HEAD}ST-1;31.12.2025;2100;700\n`)
+  assert.equal(p.rows[0]?.status, 'question')
+  assert.match(p.rows[0]?.message ?? '', /1\.8\.0/)
+})
+
+test('Umstellung auf zwei Tarife am selben Tag: kein Zählerwechsel; HT allein und HT mit NT sind schon erfasst', async () => {
+  const stock = { ...TWO, readings: [reading('s1', '2023-12-31', 3000), reading('s1', '2024-12-31', 6000, { lowValue: 2000, replacement: true, oldEndValue: 4000 })] }
+  const at = async (row: string) => (await plan(`${NT_HEAD}ST-1;${row}\n`, NO_DECISIONS, {}, stock)).rows[0]
+  assert.equal((await at('31.12.2024;4000;'))?.status, 'duplicate')
+  assert.equal((await at('31.12.2024;4000;2000'))?.status, 'duplicate')
+  const other = await at('31.12.2024;4500;2000')
+  assert.equal(other?.status, 'rejected')
+  assert.match(other?.message ?? '', /schon ein anderer Stand erfasst/)
+  assert.match((await at('30.06.2024;4200;'))?.message ?? '', /über dem folgenden Stand HT 4\.000 kWh vom 31\.12\.2024/)
 })

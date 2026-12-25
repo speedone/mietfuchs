@@ -39,7 +39,8 @@ import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
 import { asksHeatingModel, noHeatingNote, COST_MODEL_LABELS, HEATING_MODEL_LABELS, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyUnitWord, depositLimitHint, unitKindAtStart, parkingKindLeft, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
-import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeTexts, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
+import { bothTariffsOn, lowKey, singleHintsOn, TARIFF_CODES, TARIFF_PAIR } from '../tariffInput'
+import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, standOf, successorHeatingNote, tenantChangeProblems, tenantChangeTexts, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
 import { gapConsequence } from '../heatingSelfView'
 import PeriodCard from '../components/PeriodCard'
@@ -2119,6 +2120,8 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', o
   onDone: () => Promise<void>
 }) {
   const [meters, setMeters] = useState<Meter[]>([])
+  // Nur für Zähler mit zwei Tarifen (#1023): Vor einem Wechsel auf zwei Tarife gibt es nur einen Stand
+  const [knownReadings, setKnownReadings] = useState<Reading[]>([])
   const confirm = useConfirm()
   const [endDate, setEndDate] = useState('')
   const [meterValues, setMeterValues] = useState<Record<string, string>>({})
@@ -2154,7 +2157,11 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', o
   useEffect(() => {
     void api<Meter[]>(withProperty('/api/meters', propertyId))
       // Die Zähler einer Heizanlage (Speicher, Gesamtwärme) gehören nicht zur Zwischenablesung (Durchsicht von #239, M8).
-      .then((all) => setMeters(all.filter((m) => (m.unitId === tenancy.unitId || m.unitId === null) && !m.heatingPlantId)))
+      .then(async (all) => {
+        const own = all.filter((m) => (m.unitId === tenancy.unitId || m.unitId === null) && !m.heatingPlantId)
+        if (own.some((m) => m.twoTariffs)) setKnownReadings(await api<Reading[]>(withProperty('/api/readings', propertyId)))
+        setMeters(own)
+      })
       .catch(() => setMeters([]))
   }, [tenancy.unitId, propertyId])
 
@@ -2178,12 +2185,14 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', o
   const unitMeters = meters.filter((m) => m.unitId !== null)
   const heatMeters = selfHeating ? unitMeters.filter((m) => m.type === 'waerme' || m.type === 'warmwasser') : []
   const heatMissing = heatMeters.some((m) => parseMeterValue(meterValues[m.id] ?? '') === null)
-  const readCount = meters.filter((m) => parseMeterValue(meterValues[m.id] ?? '') !== null).length
+  const bothTariffs = bothTariffsOn(meters, knownReadings, endDate)
+  const singleHints = singleHintsOn(meters, knownReadings, endDate)
+  const readCount = meters.filter((m) => standOf(m.id, meterValues, bothTariffs) !== null).length
 
   async function commit() {
     if (busy) return
     const heatMeterIds = selfHeating ? meters.filter((m) => m.unitId === tenancy.unitId && (m.type === 'waerme' || m.type === 'warmwasser')).map((m) => m.id) : []
-    const input = { tenancy, endDate, contact, meters, meterValues, vacancy, newTenant, askHeating, meterDates, heatMeterIds, interimGap: gap, unitKind }
+    const input = { tenancy, endDate, contact, meters, meterValues, vacancy, newTenant, askHeating, meterDates, heatMeterIds, interimGap: gap, unitKind, bothTariffs }
     const problems = tenantChangeProblems(input)
     if (problems.length > 0) {
       errors.report(problems)
@@ -2276,12 +2285,17 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', o
               {' '}{unitMeters.length === 0 && 'Der Hauptzähler dient nur der Dokumentation.'}
               {' '}Leere Felder werden übersprungen.
             </p>
+            {bothTariffs.size > 0 && <p className="muted">{TARIFF_CODES}</p>}
             <div className="field-grid">
-              {meters.map((m) => (
-                <Field key={m.id} label={`${m.name} (${m.unitId === null ? 'Hauptzähler' : METER_TYPE_LABELS[m.type] ?? m.type}${m.unit ? `, ${m.unit}` : ''})`} {...errors.field(`meter:${m.id}`)}>
-                  <input value={meterValues[m.id] ?? ''} inputMode="decimal" placeholder="Stand" onChange={(e) => setMeterValues({ ...meterValues, [m.id]: e.target.value })} />
-                </Field>
-              ))}
+              {meters.flatMap((m) => {
+                const label = `${m.name} (${m.unitId === null ? 'Hauptzähler' : METER_TYPE_LABELS[m.type] ?? m.type}${m.unit ? `, ${m.unit}` : ''})`
+                const field = (key: string, text: string, at: 'meter' | 'meterLow') => (
+                  <Field key={key} label={text} hint={singleHints.get(m.id)} {...errors.field(`${at}:${m.id}`)}>
+                    <input value={meterValues[key] ?? ''} inputMode="decimal" placeholder="Stand" onChange={(e) => setMeterValues({ ...meterValues, [key]: e.target.value })} />
+                  </Field>
+                )
+                return bothTariffs.has(m.id) ? [<div key={m.id} className={`${TARIFF_PAIR} w-full`}>{field(m.id, `HT ${label}`, 'meter')}{field(lowKey(m.id), `NT ${label}`, 'meterLow')}</div>] : [field(m.id, label, 'meter')]
+              })}
               {heatMeters.map((m) => (
                 <Field key={`datum-${m.id}`} label={`Ablesedatum ${m.name}`} hint="Leer heißt am Auszugstag." {...errors.field(`meterDate:${m.id}`)}>
                   <input type="date" value={meterDates[m.id] ?? ''} onChange={(e) => setMeterDates({ ...meterDates, [m.id]: e.target.value })} />

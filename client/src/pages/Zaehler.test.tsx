@@ -910,3 +910,63 @@ test('Marktlokation: Feld nur beim Strom, Hinweis zur Prüfziffer, gespeichert w
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]).toMatchObject({ type: 'strom', marketLocation: '41373559242' })
 })
+
+// #1023: Zwei Tarife im Fenster: der Weg vom Formular des Zählers in den Zählerwechsel, und beide Stände an einem Zähler
+test('zwei Tarife: Ein Zähler mit Ständen führt in den Zählerwechsel, der ihn umstellt', async () => {
+  const before = METERS
+  METERS = [{ id: 'm1', propertyId: 'objekt-1', name: 'Strom', unitId: null, type: 'strom', unit: 'kWh' }]
+  readings = [{ id: 'r1', meterId: 'm1', date: '2024-12-31', value: 9000 }]
+  try {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Zähler bearbeiten: Strom' }, { timeout: 5000 }))
+    fireEvent.change(screen.getByRole('combobox', { name: /^Tarife/ }), { target: { value: 'two' } })
+    // Voreingestellt ist der getauschte Zähler; so wird nicht gespeichert
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: /Was hat sich geändert/ }).value).toBe('replaced')
+    fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
+    await screen.findByRole('alert')
+    expect(sent).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Zählerwechsel erfassen' }))
+    expect(screen.getByLabelText<HTMLInputElement>(/^Der neue Zähler hat/).checked).toBe(true)
+    fireEvent.change(screen.getByLabelText(/^Datum/), { target: { value: '2025-06-30' } })
+    fireEvent.change(screen.getByLabelText(/Startstand neuer Zähler HT/), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText(/Startstand neuer Zähler NT/), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText(/Endstand alter Zähler/), { target: { value: '9.500' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ value: 3, lowValue: 1, replacement: true, oldEndValue: 9500, newTwoTariffs: true })
+  } finally { METERS = before }
+})
+
+test('zwei Tarife: Eine Umstellung am selben Gerät heißt in Liste und Fenster nicht Zählerwechsel', async () => {
+  const before = METERS
+  METERS = [{ id: 'm1', propertyId: 'objekt-1', name: 'Strom', unitId: null, type: 'strom', unit: 'kWh', twoTariffs: true }]
+  readings = [{ id: 'r1', meterId: 'm1', date: '2024-12-31', value: 6000, lowValue: 2000, replacement: true, oldEndValue: 4000 }]
+  try {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /Ablesungen \(1\)/ }, { timeout: 5000 }))
+    expect(screen.getByText('Umstellung auf zwei Tarife')).toBeTruthy()
+    expect(screen.queryByText('Zählerwechsel')).toBeNull()
+    expect(screen.queryByText(/Endstand alt/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Ablesung bearbeiten/ }))
+    expect(screen.queryByLabelText(/^Zählerwechsel/)).toBeNull()
+    expect(screen.getByLabelText(/^Zählerstand HT/)).toBeTruthy()
+  } finally { METERS = before }
+})
+
+test('zwei Tarife: Die Liste zeigt HT und NT, und die Ablesung fragt beide Stände', async () => {
+  const before = METERS
+  METERS = [{ id: 'm1', propertyId: 'objekt-1', name: 'Strom', unitId: null, type: 'strom', unit: 'kWh', twoTariffs: true }]
+  readings = [{ id: 'r1', meterId: 'm1', date: '2024-12-31', value: 6000, lowValue: 2000 }]
+  try {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /Ablesungen \(1\)/ }, { timeout: 5000 }))
+    expect(screen.getByText('HT 4.000, NT 2.000')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '+ Ablesung anlegen' }))
+    expect(screen.getByText(/Letzter Stand: 6\.000 kWh \(HT 4\.000, NT 2\.000\)/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/^Datum/), { target: { value: '2025-06-30' } })
+    fireEvent.change(screen.getByLabelText(/Zählerstand HT/), { target: { value: '4.500' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ }))
+    expect(screen.getByLabelText(/Zählerstand NT/).getAttribute('aria-invalid')).toBe('true')
+    expect(sent).toEqual([])
+  } finally { METERS = before }
+})

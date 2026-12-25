@@ -22,6 +22,7 @@ export const REFUSALS = {
   periodClosed: 'Der Tag liegt in einem abgeschlossenen Zeitraum.',
   archived: 'Das Objekt ist archiviert.',
   unitMismatch: 'Die Einheit passt nicht zum Zähler.',
+  tariffMismatch: 'Die Stände passen nicht zu den Tarifen des Zählers.',
   duplicateFile: 'Dieselbe Datei liegt schon in Mietfuchs.',
   dailyLimit: 'In den letzten 24 Stunden kamen über diesen Zugang schon zu viele Belege.',
   storageFull: 'Auf dem Datenträger von Mietfuchs ist zu wenig Platz.',
@@ -32,6 +33,12 @@ export type Refusal = keyof typeof REFUSALS
 // Dieselben Jahre wie `requireDay` in db/repository.ts
 const DAY_YEAR_MIN = 1900
 const DAY_YEAR_MAX = 2100
+
+// Zwei Tarife (#1023): beide Stände und ihre Summe, damit ein Programm, das unter `value` etwas anderes versteht, abgelehnt
+// wird, statt still falsch zu buchen
+const tariffStand = (name: string, tariff: string) => z.number({ error: `Der Stand ${tariff} (${name}) ist keine Zahl.` })
+  .min(0, { error: `Der Stand ${tariff} (${name}) darf nicht negativ sein.` }).optional()
+  .describe(`Stand ${tariff}, nur bei einem Zähler mit zwei Tarifen (twoTariffs in list_meters) und dort Pflicht`)
 
 export const addReading = describeAction({
   name: 'add_reading',
@@ -48,14 +55,18 @@ export const addReading = describeAction({
     value: z.number({ error: 'Der Zählerstand (value) fehlt oder ist keine Zahl. Er steht ohne Anführungszeichen und mit Punkt vor den Nachkommastellen.' })
       .min(0, { error: 'Der Zählerstand (value) darf nicht negativ sein.' })
       // Kein Zählwerk hat mehr Stellen. Ein Ausreißer eines Sensors ließe sonst jeden folgenden Tag an `belowPrevious` scheitern
-      .max(999_999_999, { error: 'Der Zählerstand (value) ist zu groß, mehr als 999.999.999 zeigt kein Zähler.' }).describe('Zählerstand in der Einheit des Zählers, wie er am Zähler steht, kein Verbrauch'),
+      .max(999_999_999, { error: 'Der Zählerstand (value) ist zu groß, mehr als 999.999.999 zeigt kein Zähler.' }).describe('Zählerstand in der Einheit des Zählers, wie er am Zähler steht, kein Verbrauch; bei einem Zähler mit zwei Tarifen die Summe aus highValue und lowValue'),
+    highValue: tariffStand('highValue', 'HT'),
+    lowValue: tariffStand('lowValue', 'NT'),
     sendingId,
     unit: z.string({ error: 'Die Einheit (unit) ist kein Text.' }).max(20, { error: 'Die Einheit (unit) ist zu lang.' }).optional()
       .describe('Einheit des Stands, etwa kWh oder m³. Passt sie nicht zum Zähler, wird die Ablesung abgelehnt statt falsch eingetragen.'),
   }),
   output: z.object({
     id: z.string().describe('Kennung der Ablesung'), meterId: z.string().describe('Kennung des Zählers'),
-    date: z.iso.date().describe('Tag der Ablesung'), value: z.number().describe('Eingetragener Zählerstand in der Einheit des Zählers'), sendingId: z.string().describe('Kennung der Sendung'),
+    date: z.iso.date().describe('Tag der Ablesung'), value: z.number().describe('Eingetragener Zählerstand in der Einheit des Zählers'),
+    highValue: z.number().optional().describe('Eingetragener Stand HT, nur bei zwei Tarifen'), lowValue: z.number().optional().describe('Eingetragener Stand NT, nur bei zwei Tarifen'),
+    sendingId: z.string().describe('Kennung der Sendung'),
   }),
 })
 

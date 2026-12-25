@@ -5,9 +5,11 @@ import Field from '../components/Field'
 import YearField from '../components/YearField'
 import type { CostItem, HeatingPlant, HeatingRole, Meter, MeterType, Reading, Unit } from '../types'
 import { METER_TYPE_LABELS } from '../types'
-import { asksReplacementCalibration, buildReadingBody, buildReadingUpdate, EMPTY_READING, ESTIMATE_HELP, latestReading, newReadingForm, PREFILLED_DATE_HINT, READING_STALE_FIELDS, readingQuestion, readingToForm, replacementCalibrationHint, type ReadingField, type ReadingForm } from '../readingForm'
-import { asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, MARKED_YEAR_HINT, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, marketLocationDropped, marketLocationHint, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withHeatingPlant, withHeatingRole, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
+import { askedTariffs, asksNewTwoTariffs, asksReplacementCalibration, buildReadingBody, buildReadingUpdate, EMPTY_READING, ESTIMATE_HELP, latestReading, newReadingForm, PREFILLED_DATE_HINT, READING_STALE_FIELDS, readingQuestion, readingsForQuestion, readingToForm, replacementCalibrationHint, type ReadingField, type ReadingForm } from '../readingForm'
+import { asksTariffReason, lastLowHint, TARIFF_REASON_HINT, TARIFF_REASON_OPTIONS, asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, MARKED_YEAR_HINT, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, marketLocationDropped, marketLocationHint, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withHeatingPlant, withHeatingRole, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
 import { plantOptions } from '../heatingForm'
+import { isTariffSwitch, TARIFF_SWITCH_LABEL, tariffRemoval } from '../../../shared/tariffs.ts'
+import { standText, TARIFF_CODES, TARIFF_HELP, TARIFF_PAIR, tariffNote } from '../tariffInput'
 import { api, errorText, fmtDate } from '../api'
 import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
@@ -41,14 +43,14 @@ import { itemsOfSettlement } from '../costPeriods'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import { tenancyUnitWord } from '../tenancyModel'
 
-const METER_STALE_FIELDS: StaleFields = { name: 'Name', unitId: 'Wohnung', type: 'Zählertyp', meterNumber: 'Zählernummer', marketLocation: 'Marktlokation', unit: 'Einheit', installedOn: 'Eingebaut am' }
+const METER_STALE_FIELDS: StaleFields = { name: 'Name', unitId: 'Wohnung', type: 'Zählertyp', meterNumber: 'Zählernummer', marketLocation: 'Marktlokation', unit: 'Einheit', twoTariffs: 'Zwei Tarife', installedOn: 'Eingebaut am' }
 
 // `onOpenSettlement` (#762): der Sprung zur Seite Abrechnung im Hinweis zum abgeschlossenen Stand
 // `onOpenAiSettings`: aus dem Fenster „Zählerstände einlesen“ in die KI-Einstellungen (#896)
 type Props = { units: Unit[]; onOpenSettlement?: () => void; onOpenAiSettings?: () => void } & FocusProps
 
 // Die Angaben zur Deckung des Zeitraums (`periodGap` …) kommen mit derselben Antwort und gehören `MeterConsumption`.
-type Consumption = MeterConsumption & { consumption: number }
+type Consumption = MeterConsumption & { consumption: number; tariffs?: { high: number; low: number } }
 
 export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, onOpenAiSettings }: Props) {
   const { param, label, period, key, rules } = usePeriod()
@@ -82,7 +84,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   const seenMeter = useSeenRecord(meterForm?.id, meters, {
     load: () => api<Meter[]>(withProperty('/api/meters', propertyId)),
     adopt: (now) => {
-      setMeterForm(meterToForm(now))
+      setMeterForm(meterToForm(now, readings.some((r) => r.meterId === now.id)))
       load().catch(() => { /* das Formular zeigt den Stand schon */ })
     },
   })
@@ -229,6 +231,14 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
     setReadingFor(meterId)
   }
 
+  // #1023: aus dem Zählerformular in den Zählerwechsel, der den Zähler auf zwei Tarife umstellt
+  function openTariffReplacement(meterId: string) {
+    meterErrors.clear()
+    setMeterForm(null)
+    openReading(meterId)
+    setReadingForm((f) => ({ ...f, replacement: true, newTwoTariffs: true }))
+  }
+
   function openEditReading(r: Reading) {
     readingError.clear()
     setEditedReading(r)
@@ -246,9 +256,10 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   async function saveReading(meterId: string) {
     const meter = meters.find((m) => m.id === meterId)
     // Bearbeiten schickt nur, was der Server im PUT annimmt (kein Eichjahr des neuen Zählers, kein anderer Zähler).
+    const tariffs = meter && askedTariffs(readingForm, meter, readings, editedReading)
     const built = editedReading
-      ? buildReadingUpdate(readingForm)
-      : buildReadingBody(readingForm, meterId, meter !== undefined && asksReplacementCalibration(meter))
+      ? buildReadingUpdate(readingForm, tariffs)
+      : buildReadingBody(readingForm, meterId, meter !== undefined && asksReplacementCalibration(meter), tariffs)
     if ('problems' in built) {
       readingError.report(built.problems)
       return
@@ -257,8 +268,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
     // Rückfrage statt Verbot: Ein Stand unter dem vorigen oder ein Datum nach heute ist meist ein Tippfehler,
     // speichern darf der Vermieter trotzdem. „Abbrechen“ lässt das Fenster mit der Eingabe offen.
     const question = readingQuestion(
-      { meterId, date: built.body.date, value: built.body.value, replacement: built.body.replacement === true, oldEndValue: built.body.oldEndValue },
-      readings,
+      { meterId, date: built.body.date, value: built.body.value, replacement: built.body.replacement === true, oldEndValue: built.body.oldEndValue, lowValue: built.body.lowValue, oldEndLowValue: built.body.oldEndLowValue },
+      tariffs ? readingsForQuestion(readings, meterId, tariffs, built.body.date, editedReading?.id) : readings,
       { today: todayIso(), unit: meter?.unit, editingId: editedReading?.id, meterType: meter?.type },
     )
     if (question && !(await confirm(question))) return
@@ -280,9 +291,11 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   }
 
   async function deleteReading(r: Reading) {
+    const removal = tariffRemoval(r, readings.filter((x) => x.meterId === r.meterId && x.id !== r.id))
+    const dropsTariffs = 'toOneTariff' in removal && removal.toOneTariff
     const ok = await confirm({
       title: 'Ablesung löschen?',
-      message: `Ablesung vom ${fmtDate(r.date)} wird gelöscht.`,
+      message: `Ablesung vom ${fmtDate(r.date)} wird gelöscht.${dropsTariffs ? ' Damit gibt es keinen Stand NT mehr; der Zähler hat danach wieder einen Tarif.' : ''}`,
       confirmLabel: 'Löschen',
       danger: true,
     })
@@ -302,6 +315,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   }
 
   const readingMeter = readingFor === null ? null : meters.find((m) => m.id === readingFor) ?? null
+  const asked = readingMeter && askedTariffs(readingForm, readingMeter, readings, editedReading)
+  const readingUnit = readingMeter?.unit ? ` (${readingMeter.unit})` : ''
   const unitName = (id: string | null, scope?: Meter['scope']) => (id ? units.find((u) => u.id === id)?.name ?? '?' : scope === 'common' ? 'Haus (Teil des Hauses)' : 'Haus (Hauptzähler)')
   // #1051: je Zähler einmal gesammelt statt je Zeile gesucht, und die Tabelle mit Sortierung, Suche und Sparte
   const consumptionOf = useMemo(() => new Map(consumption.map((c) => [c.meterId, c])), [consumption])
@@ -380,7 +395,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
                     unitName={unitName(m.unitId, m.scope)}
                     consumptionLabel={label}
                     onToggle={() => setOpenMeterId(openMeterId === m.id ? null : m.id)}
-                    onEdit={() => { meterView.pin(m.id); meterErrors.clear(); setMarkedYear(''); setMeterForm(meterToForm(m)) }}
+                    onEdit={() => { meterView.pin(m.id); meterErrors.clear(); setMarkedYear(''); setMeterForm(meterToForm(m, mReadings.length > 0)) }}
                     onNewReading={() => { meterView.pin(m.id); openReading(m.id) }}
                     onEditReading={openEditReading}
                     onDeleteReading={deleteReading}
@@ -407,7 +422,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
           }} />
       )}
       {importing && (
-        <ReadingImportDrawer propertyId={propertyId} onClose={() => setImporting(false)} onOpenAiSettings={onOpenAiSettings}
+        <ReadingImportDrawer propertyId={propertyId} twoTariffs={meters.some((m) => m.twoTariffs === true)} onClose={() => setImporting(false)} onOpenAiSettings={onOpenAiSettings}
           onDone={(message) => {
             setImporting(false)
             toast(message)
@@ -446,22 +461,50 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
             <Field label="Datum" required hint={prefilledDate !== '' && readingForm.date === prefilledDate ? PREFILLED_DATE_HINT : undefined} {...readingError.field('date')}>
               <input type="date" value={readingForm.date} onChange={(e) => { setPrefilledDate(''); setReadingForm({ ...readingForm, date: e.target.value }) }} />
             </Field>
-            <Field label={`${readingForm.replacement ? 'Startstand neuer Zähler' : 'Zählerstand'}${readingMeter.unit ? ` (${readingMeter.unit})` : ''}`} required hint={lastReadingText(readingMeter, editedReading ? readings.filter((r) => r.id !== editedReading.id) : readings)} {...readingError.field('value')}>
+          </div>
+          <div className={asked?.value || asked?.laterLow ? TARIFF_PAIR : 'field-grid'}>
+            <Field label={`${readingForm.replacement && !asked?.switched ? 'Startstand neuer Zähler' : 'Zählerstand'}${asked?.value || asked?.laterLow ? ' HT' : asked?.isSum ? ' (Summe aus HT und NT)' : ''}${readingUnit}`} required hint={lastReadingText(readingMeter, editedReading ? readings.filter((r) => r.id !== editedReading.id) : readings)} {...readingError.field('value')}>
               <input value={readingForm.value} inputMode="decimal" onChange={(e) => setReadingForm({ ...readingForm, value: e.target.value })} className="input-num" />
             </Field>
+            {(asked?.value || asked?.laterLow) && (
+              <Field label={`${readingForm.replacement && !asked?.switched ? 'Startstand neuer Zähler' : 'Zählerstand'} NT${readingUnit}`} required={!asked.laterLow} {...readingError.field('lowValue')}>
+                <input value={readingForm.lowValue} inputMode="decimal" onChange={(e) => setReadingForm({ ...readingForm, lowValue: e.target.value })} className="input-num" />
+              </Field>
+            )}
           </div>
-          <label className="checkline">
+          {(asked?.value || asked?.oldEnd) && <small className="muted">{TARIFF_CODES}</small>}
+          {asked?.hint && <small className="muted">{asked.hint}</small>}
+          {asked?.laterLow && <small className="muted">Bis zur Umstellung auf zwei Tarife zählt nur HT. Kennen Sie den Stand NT von diesem Tag, etwa von der Stromrechnung, tragen Sie ihn ein: Dann zählen HT und NT schon ab hier. Sonst lassen Sie das Feld leer.</small>}
+          {asked?.switched && <small className="muted">{TARIFF_SWITCH_LABEL}: Bis zu diesem Tag zählt nur HT, danach HT und NT. Das Gerät ist dasselbe geblieben.</small>}
+          {!asked?.switched && <label className="checkline">
             <input type="checkbox" checked={readingForm.replacement} onChange={(e) => setReadingForm({ ...readingForm, replacement: e.target.checked })} />
             <span>Zählerwechsel (der alte Zähler wurde an diesem Tag ausgebaut)</span>
-          </label>
-          {readingForm.replacement && (
-            <Field label={`Endstand alter Zähler${readingMeter.unit ? ` (${readingMeter.unit})` : ''}`} hint="Leer lassen, wenn er fehlt." {...readingError.field('oldEndValue')}>
-              <input value={readingForm.oldEndValue} inputMode="decimal" onChange={(e) => setReadingForm({ ...readingForm, oldEndValue: e.target.value })} className="input-num" />
-            </Field>
+          </label>}
+          {readingForm.replacement && !asked?.switched && (
+            <div className={asked?.oldEnd ? TARIFF_PAIR : 'field-grid'}>
+              <Field label={`Endstand alter Zähler${asked?.oldEnd ? ' HT' : ''}${readingUnit}`} hint="Leer lassen, wenn er fehlt." {...readingError.field('oldEndValue')}>
+                <input value={readingForm.oldEndValue} inputMode="decimal" onChange={(e) => setReadingForm({ ...readingForm, oldEndValue: e.target.value })} className="input-num" />
+              </Field>
+              {asked?.oldEnd && (
+                <Field label={`Endstand alter Zähler NT${readingUnit}`} {...readingError.field('oldEndLowValue')}>
+                  <input value={readingForm.oldEndLowValue} inputMode="decimal" onChange={(e) => setReadingForm({ ...readingForm, oldEndLowValue: e.target.value })} className="input-num" />
+                </Field>
+              )}
+            </div>
+          )}
+          {/* #1023: Der Wechsel stellt den Zähler auf zwei Tarife um; zurück geht es nur mit einem eigenen Zähler. */}
+          {readingForm.replacement && !editedReading && asksNewTwoTariffs(readingMeter) && (
+            <label className="checkline">
+              <input type="checkbox" checked={readingForm.newTwoTariffs} onChange={(e) => setReadingForm({ ...readingForm, newTwoTariffs: e.target.checked })} />
+              <span>Der neue Zähler hat <Term id="twoTariffs">zwei Tarife</Term> (HT und NT)</span>
+            </label>
+          )}
+          {readingForm.replacement && !editedReading && readingMeter.twoTariffs && (
+            <small className="muted">Hat der neue Zähler nur einen Tarif, legen Sie ihn mit „+ Zähler anlegen“ als eigenen Zähler an und tragen hier nur den letzten Stand ohne Zählerwechsel ein.</small>
           )}
           {/* Praxistest: Das Eichjahr gilt für das heutige Gerät; ohne neues Jahr bliebe die Warnung des ausgebauten stehen. */}
           {/* Beim Bearbeiten nimmt der Server kein Eichjahr an (400); das Fenster nennt stattdessen den Weg. */}
-          {readingForm.replacement && editedReading && asksReplacementCalibration(readingMeter) && (
+          {readingForm.replacement && !asked?.switched && editedReading && asksReplacementCalibration(readingMeter) && (
             <small className="muted">Das Eichjahr des neuen Zählers ändern Sie über „Zähler bearbeiten“.</small>
           )}
           {readingForm.replacement && !editedReading && asksReplacementCalibration(readingMeter) && (
@@ -577,6 +620,34 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
                 )
                 : <input value={meterForm.unit} placeholder={meterForm.type === 'sonstig' ? FREE_UNIT_PLACEHOLDER : undefined} onChange={(e) => setMeterForm({ ...meterForm, unit: e.target.value, unitPrefilled: false })} />}
             </Field>
+            {/* #1023: zwei Tarife, nur beim Strom */}
+            {meterForm.type === 'strom' && (
+              <Field label={<Term id="twoTariffs">Tarife</Term>} hint={asksTariffReason(meterForm) ? undefined : TARIFF_HELP} {...(asksTariffReason(meterForm) ? {} : meterErrors.field('twoTariffs'))}>
+                <select value={meterForm.twoTariffs ? 'two' : 'one'} onChange={(e) => { meterErrors.clearField('twoTariffs'); setMeterForm({ ...meterForm, twoTariffs: e.target.value === 'two' }) }}>
+                  <option value="one">ein Tarif</option>
+                  <option value="two">zwei Tarife (HT und NT)</option>
+                </select>
+              </Field>
+            )}
+            {asksTariffReason(meterForm) && (
+              <Field
+                label="Was hat sich geändert?"
+                hint={TARIFF_REASON_HINT[meterForm.tariffReason]}
+                {...meterErrors.field('twoTariffs')}
+              >
+                <select value={meterForm.tariffReason} onChange={(e) => { meterErrors.clearField('twoTariffs'); setMeterForm({ ...meterForm, tariffReason: TARIFF_REASON_OPTIONS.find((o) => o.value === e.target.value)?.value ?? 'replaced' }) }}>
+                  {TARIFF_REASON_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+            )}
+            {asksTariffReason(meterForm) && meterForm.tariffReason === 'highOnly' && (
+              <Field label={`Stand NT am ${fmtDate(latestReading(readings.filter((r) => r.meterId === meterForm.id))?.date ?? '')}`} required className="w-full" hint={lastLowHint(latestReading(readings.filter((r) => r.meterId === meterForm.id)) ?? undefined)} {...meterErrors.field('lastLow')}>
+                <input value={meterForm.lastLow} inputMode="decimal" onChange={(e) => setMeterForm({ ...meterForm, lastLow: e.target.value })} />
+              </Field>
+            )}
+            {asksTariffReason(meterForm) && meterForm.tariffReason === 'replaced' && meterForm.id && (
+              <button type="button" className="btn small secondary" onClick={() => openTariffReplacement(meterForm.id ?? '')}>Zählerwechsel erfassen</button>
+            )}
             {/* Heizung PR 12: Skala und Bewertungsfaktor des Heizkostenverteilers. */}
             {meterForm.type === 'hkv' && (
               <HcaFields
@@ -665,7 +736,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
 export function lastReadingText(meter: Pick<Meter, 'id' | 'unit'>, readings: readonly Reading[]): string | undefined {
   const last = latestReading(readings.filter((r) => r.meterId === meter.id))
   if (!last) return undefined
-  return `Letzter Stand: ${last.value.toLocaleString('de-DE')}${meter.unit ? ` ${meter.unit}` : ''} am ${fmtDate(last.date)}`
+  return `Letzter Stand: ${standText(last, meter.unit)} am ${fmtDate(last.date)}`
 }
 
 function FragmentRow(props: {
@@ -702,6 +773,7 @@ function FragmentRow(props: {
           {m.meterNumber && <div className="muted">Nr. {m.meterNumber}</div>}
           {m.marketLocation && <div className="muted">Marktlokation {m.marketLocation}</div>}
           {hcaSummary(m) && <div className="muted">{hcaSummary(m)}</div>}
+          {m.twoTariffs && <div className="muted">zwei Tarife (HT und NT)</div>}
           {m.calibratedUntil != null && <div className="muted">geeicht bis Ende {m.calibratedUntil}</div>}
         </td>
         <td data-label="Zuordnung">{unitName}</td>
@@ -711,6 +783,7 @@ function FragmentRow(props: {
             ? `${cons.consumption.toLocaleString('de-DE')}${m.unit ? ` ${m.unit}` : ''}`
             : <span className="muted">zu wenig Ablesungen</span>}
           {cons && cons.readingCount >= 2 && ratedText(m, cons.consumption) && <div className="muted">{ratedText(m, cons.consumption)}</div>}
+          {cons?.tariffs && <div className="muted">{tariffNote({ value: cons.tariffs.high + cons.tariffs.low, lowValue: cons.tariffs.low })}</div>}
         </td>
         <td className="actions no-print">
           <DisclosureButton open={open} onToggle={onToggle} closedLabel={`Ablesungen (${readings.length})`} openLabel="Ablesungen schließen" controls={panelId} className="btn small secondary" />
@@ -759,10 +832,11 @@ function FragmentRow(props: {
                       <td>{fmtDate(r.date)}</td>
                       <td className="num">
                         {readingText(r.value, digits)}
-                        {r.replacement && <div className="muted">{isCutoffReading(m.type, r) ? 'Stichtagswert' : 'Endstand alt'}: {oldEndText(r.oldEndValue, digits)}</div>}
+                        {tariffNote(r) && <div className="muted">{tariffNote(r)}</div>}
+                        {r.replacement && !isTariffSwitch(r) && <div className="muted">{isCutoffReading(m.type, r) ? 'Stichtagswert' : 'Endstand alt'}: {oldEndText(r.oldEndValue, digits)}{r.oldEndValue != null && r.oldEndLowValue != null && ` (${tariffNote({ value: r.oldEndValue, lowValue: r.oldEndLowValue })})`}</div>}
                       </td>
                       <td className="muted">
-                        {r.replacement && <span className="badge gray">{isCutoffReading(m.type, r) ? 'Stichtag' : 'Zählerwechsel'}</span>}
+                        {r.replacement && <span className="badge gray">{isCutoffReading(m.type, r) ? 'Stichtag' : isTariffSwitch(r) ? TARIFF_SWITCH_LABEL : 'Zählerwechsel'}</span>}
                         {r.estimated && <span className="badge amber">geschätzt</span>} {r.note}
                         {r.estimated && r.estimateReason && <div>Begründung: {r.estimateReason}</div>}
                       </td>

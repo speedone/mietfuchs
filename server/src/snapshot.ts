@@ -211,6 +211,8 @@ export type SnapshotMeter = Pick<Meter, 'id' | 'unitId' | 'type' | 'heatingPlant
   & Partial<Pick<Meter, 'calibratedUntil'>>
   // Was ein Zähler ohne Wohnung misst (#98): `common` zählt nie als Hauptzähler und nie in eine Basis. Fehlend heißt `property`.
   & Partial<Pick<Meter, 'scope'>>
+  // Zwei Tarife (#1023): nur für die Schnittstelle, keine Verteilung liest es.
+  & Partial<Pick<Meter, 'twoTariffs'>>
   // Zählernummer: nur für den Ausweis einer Grenze ohne Ablesung (Befund M7 aus #341), keine Zahl hängt daran.
   & Partial<Pick<Meter, 'meterNumber'>>
   // Maßeinheit: für das Ableseergebnis der eigenen Heizkostenabrechnung (UI-Durchsicht H5) und seit #342 für die
@@ -284,8 +286,9 @@ export type SnapshotScope = { kind: 'heating' | 'heatingPart'; plant: SnapshotHe
 // Gelesen werden Zähler, Datum, Stand und der Zählerwechsel mit dem Endstand des alten Geräts.
 // Die eigene Kennung der Ablesung und die Notiz braucht die Verbrauchsrechnung nicht.
 // Seit Heizung PR 10 die Grenze einer Ablesung aus dem Mieterwechsel (`interimFor`), optional. Seit #98 die
-// Kennzeichnung „geschätzt“ mit Begründung, optional; sie ändert keine Zahl, nur die Texte.
-export type SnapshotReading = Pick<Reading, 'meterId' | 'date' | 'value' | 'replacement' | 'oldEndValue'> & Partial<Pick<Reading, 'interimFor' | 'estimated' | 'estimateReason'>>
+// Kennzeichnung „geschätzt“ mit Begründung, optional; sie ändert keine Zahl, nur die Texte. `lowValue` und
+// `oldEndLowValue` (#1023) sind der Teil NT der Summe, nur für die Übersicht je Zähler; keine Verteilung liest sie.
+export type SnapshotReading = Pick<Reading, 'meterId' | 'date' | 'value' | 'replacement' | 'oldEndValue'> & Partial<Pick<Reading, 'interimFor' | 'estimated' | 'estimateReason' | 'lowValue' | 'oldEndLowValue'>>
 
 // Gelesen werden Kennung, Mietverhältnis, Datum, Betrag, Art und Monat laut Verwendungszweck. Die Tilgung nach
 // § 366 BGB (rentAllocation.ts, #281) braucht die Kennung als Nachrang beim Sortieren und zum Zusammenlegen der Teile;

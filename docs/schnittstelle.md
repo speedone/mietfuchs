@@ -217,6 +217,10 @@ curl -X POST http://127.0.0.1:17517/api/v1/readings \
 
 - `value` ist der Stand auf dem Zähler, nicht der Verbrauch, als Zahl mit Punkt. `unit` ist freiwillig: Schickst du sie mit,
   lehnt Mietfuchs einen Stand in einer anderen Einheit ab, statt Wh als kWh einzutragen.
+- Hat der Zähler zwei Tarife (`twoTariffs` in der Liste der Zähler), schickst du beide Stände und ihre Summe:
+  `"highValue": 4000.5, "lowValue": 2000.5, "value": 6001`. Fehlt einer oder stimmt die Summe nicht, lehnt Mietfuchs mit
+  `tariffMismatch` ab. Liegt der Tag vor der Umstellung auf zwei Tarife, gibt es nur
+  einen Stand (HT): Dann schickst du nur `value`. Bei allen anderen Zählern lässt du `highValue` und `lowValue` weg.
 - **Höchstens ein Stand je Zähler und Tag.** Was schon eingetragen ist, von dir oder einem Programm, bleibt unverändert.
 - Ein Zählertausch geht nicht über die Schnittstelle. Trag ihn in Mietfuchs ein, danach nimmt sie die Stände des neuen Zählers.
 - Einen ungewöhnlich hohen Stand erkennt Mietfuchs nicht, auch bei der Eingabe von Hand nicht (abgelehnt wird erst mehr als
@@ -259,6 +263,7 @@ Bei 409 (und bei `httpsRequired`, `dailyLimit` und `storageFull`) nennt `reason`
 | `future` | Der Tag liegt in der Zukunft |
 | `periodClosed` | Der Tag liegt in einem abgeschlossenen Zeitraum |
 | `unitMismatch` | Der Zähler zählt in einer anderen Einheit |
+| `tariffMismatch` | Bei zwei Tarifen fehlt ein Stand oder die Summe stimmt nicht, oder der Zähler hat nur einen Tarif |
 | `archived` | Das Objekt ist archiviert |
 | `duplicateFile` | Genau diese Datei liegt schon in Mietfuchs, als Beleg oder Dokument, auch bei einem anderen Objekt |
 | `sendingIdReused` | Die Kennung gehört schon zu einer anderen Sendung |

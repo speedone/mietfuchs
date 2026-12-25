@@ -12,6 +12,7 @@ import type * as z from 'zod'
 import { isArchived } from '../../shared/archive.ts'
 import { unitKey } from '../../shared/meterUnits.ts'
 import { readingQuestions, type ReadingQuestionKind } from '../../shared/readingQuestion.ts'
+import { BOTH_NEEDED, tariffProblem, tariffSum } from '../../shared/tariffs.ts'
 import { ApiProblem, type Caller } from './api/action.ts'
 import { type addReading, type addReceipt, type Refusal } from './api/writes.ts'
 import type { Database } from './db/client.ts'
@@ -48,12 +49,16 @@ const QUESTIONS: Record<ReadingQuestionKind, string> = {
   aboveNext: 'Der Stand liegt über einem späteren Stand dieses Zählers, der Verbrauch dazwischen wäre negativ.',
 }
 
+const BOTH_IN_API = 'Diese Schnittstelle erwartet highValue und lowValue und in value ihre Summe.'
+
 type Given<S extends { input: z.ZodType }> = z.output<S['input']>
 type Context = { today: string, now: Date, newId: () => string }
 
 export async function submitReading(db: Database, input: Given<typeof addReading>, caller: Caller, { today, now, newId }: Context): Promise<Record<string, unknown>> {
-  const { meterId, date, value, sendingId, unit } = input
-  const fingerprint = fingerprintOf('reading', meterId, date, value, unit ?? null)
+  const { meterId, date, value, highValue, lowValue, sendingId, unit } = input
+  // Ohne zwei Tarife derselbe Fingerabdruck wie vor #1023, sonst wäre eine Wiederholung nach dem Update eine andere Sendung
+  const tariffs = highValue === undefined && lowValue === undefined ? [] : [highValue ?? null, lowValue ?? null]
+  const fingerprint = fingerprintOf('reading', meterId, date, value, unit ?? null, ...tariffs)
   const before = await repeated(db, caller, sendingId, fingerprint)
   if (before) return before
 
@@ -73,15 +78,20 @@ export async function submitReading(db: Database, input: Given<typeof addReading
   }
   const own = stock.readings.filter((r) => r.meterId === meterId)
   if (own.some((r) => r.date === date)) refuse('dayTaken', 'Für diesen Tag gibt es an diesem Zähler schon eine Ablesung. Sie bleibt unverändert.')
-  const [question] = readingQuestions({ meterId, date, value, replacement: false }, own, { today, meterType: meter.type })
-  if (question) refuse(question.kind, QUESTIONS[question.kind])
-  const refusal = await readingRefusal(db, { meterId, date, value })
+  const stand = { value, ...(lowValue !== undefined ? { lowValue } : {}) }
+  if ((highValue === undefined) !== (lowValue === undefined)) refuse('tariffMismatch', `Es fehlt ein Stand. ${BOTH_IN_API}`)
+  if (highValue !== undefined && lowValue !== undefined && tariffSum(highValue, lowValue) !== tariffSum(value, 0)) refuse('tariffMismatch', `value ist nicht die Summe aus highValue und lowValue. ${BOTH_IN_API}`)
+  const mismatch = tariffProblem(meter, { date, ...stand }, own)
+  if (mismatch !== null) refuse('tariffMismatch', mismatch === BOTH_NEEDED ? `${BOTH_NEEDED} ${BOTH_IN_API}` : mismatch)
+  const [question] = readingQuestions({ meterId, date, ...stand, replacement: false }, own, { today, meterType: meter.type })
+  if (question) refuse(question.kind, `${QUESTIONS[question.kind]}${lowValue !== undefined && question.kind !== 'future' ? ' Prüfen Sie auch, ob HT und NT vertauscht sind.' : ''}`)
+  const refusal = await readingRefusal(db, { meterId, date, ...stand })
   // Übrig ist hier nur die eingefrorene Heizperiode eines Versorgungszählers; Form und Jahr hat das Schema geprüft
   if (refusal !== null) refuse('periodClosed', refusal)
 
   const id = newId()
-  const answer = { id, meterId, date, value, sendingId }
-  await insertSentReading(db, { meterId, date, value }, { keyId: caller.keyId, sendingId, kind: 'reading', fingerprint, recordId: id, answer, at: now.toISOString() })
+  const answer = { id, meterId, date, value, ...(highValue !== undefined && lowValue !== undefined ? { highValue, lowValue } : {}), sendingId }
+  await insertSentReading(db, { meterId, date, ...stand }, { keyId: caller.keyId, sendingId, kind: 'reading', fingerprint, recordId: id, answer, at: now.toISOString() })
   return answer
 }
 

@@ -1539,6 +1539,8 @@ export type Meter = {
   meterNumber?: string
   // Marktlokation (#1263), nur beim Strom: gehört zur Verbrauchsstelle und bleibt beim Zählerwechsel (shared/marketLocation.ts)
   marketLocation?: string | null
+  // Zwei Zählwerke, HT und NT (#1023), nur beim Strom; fehlt bei einem Tarif (shared/tariffs.ts)
+  twoTariffs?: boolean
   unit: string // Maßeinheit, z. B. m³
   // Zähler der Heizanlage selbst (Heizung PR 4): ohne Wohnung, mit seiner Rolle (Versorgungszähler,
   // Wärmezähler am Warmwasserspeicher, Gesamtwärmezähler). Ohne Anlage keine Rolle.
@@ -1637,6 +1639,9 @@ export type Reading = {
   value: number
   replacement?: boolean // Zählerwechsel: value = Startstand des neuen Geräts
   oldEndValue?: number // Endstand des alten Geräts
+  // Zähler mit zwei Tarifen (#1023): der Teil NT von `value` und `oldEndValue`, die dann die Summe HT + NT sind
+  lowValue?: number
+  oldEndLowValue?: number
   note?: string
   // Bei einer Ablesung aus dem Mieterwechsel (#150) die Grenze, zu der sie gehört: der letzte Tag des
   // bisherigen Nutzers (Heizung PR 10). Fehlt bei allen übrigen Ablesungen.
@@ -5223,6 +5228,8 @@ export type FuelDeliveryLine = {
   method: FuelMethod
   sharePermille: number
   fixedKnown: boolean
+  // #1023: geteilt nach dem Stand HT allein, weil der Zähler an diesem Tag im Rechnungszeitraum auf zwei Tarife umgestellt wurde
+  highOnly?: string
   split: boolean
   amountCents: number | null
   inPeriodCents: number | null
@@ -6016,10 +6023,13 @@ export type ReadingImportRow = {
   meterText: string
   dateText: string
   valueText: string
+  // Nur an einer Zeile mit Stand NT (#1023): wie in der Datei. `value` ist dann die Summe, `valueText` der Stand HT.
+  lowText?: string
   status: ReadingImportStatus
   meterId?: string
   date?: string
   value?: number
+  lowValue?: number
   message?: string
   choiceKey?: string
   confirmed?: boolean
@@ -6042,6 +6052,8 @@ export type ReadingImportPreview = {
   // `unit`: die Einheit des Zählers, für den gelesenen Stand in der Vorschau.
   meters: { id: string; label: string; unit: string }[]
   numberQuestion?: ReadingImportNumberQuestion
+  // Zwei Tarife (#1023): wie die Spalten gelesen sind, als Sätze über der Tabelle
+  tariffHints?: string[]
   summary: ReadingImportSummary
   ready: boolean
   token: string

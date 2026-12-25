@@ -19,6 +19,7 @@
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { dayAfter, dayBefore } from '../../shared/law/register.ts'
 import { degreeDayPermille, unionOf, type DayRange } from '../../shared/degreeDays.ts'
+import { isTariffSwitch, tariffOldEnd, tariffValue } from '../../shared/tariffs.ts'
 import { formatDayRange, parsePeriodKey, periodContaining, periodOfKey, periodsBetween } from '../../shared/period.ts'
 import type { BillingPeriod, FuelDelivery, FuelDeliveryLine, FuelGap, FuelMethod, HeatingEnergy, HeatingMethod, PeriodRules } from '../../shared/types.ts'
 
@@ -28,7 +29,7 @@ import type { BillingPeriod, FuelDelivery, FuelDeliveryLine, FuelGap, FuelMethod
 export { STOCK_ENERGIES } from '../../shared/fuelStock.ts'
 export const METERED_ENERGIES: readonly HeatingEnergy[] = ['gas', 'districtHeating', 'heatPump', 'electric']
 
-export type FuelReading = { date: string; value: number; replacement?: boolean; oldEndValue?: number | null }
+export type FuelReading = { date: string; value: number; replacement?: boolean; oldEndValue?: number | null; lowValue?: number | null; oldEndLowValue?: number | null }
 export type ShareContext = { table: DegreeDayTable; local: ReadonlyMap<string, number>; readings: readonly FuelReading[] | null }
 export type FuelDeliveryInput = Pick<
   FuelDelivery,
@@ -111,7 +112,20 @@ export function meterQuantity(readings: readonly FuelReading[], range: DayRange)
   return sum
 }
 
-export type VariableShare = { share: number; method: FuelMethod }
+// Mengen mehrerer Spannen zum Teilen, alle auf derselben Grundlage. Wurde der Stromzähler auf zwei Tarife umgestellt (#1023),
+// kennt der Bestand vor diesem Tag nur HT: Liegt etwas davon in den Spannen, zählt in allen nur HT, sonst stünde vor der
+// Umstellung HT gegen HT und NT danach. `highOnly`: der Tag der Umstellung, wenn deshalb HT zählt,
+// obwohl es in den Spannen auch einen Stand NT gibt.
+export function comparableQuantities(readings: readonly FuelReading[], ranges: readonly DayRange[]): { quantities: (number | null)[]; highOnly: string | null } {
+  const change = readings.find(isTariffSwitch)
+  const high = change !== undefined && ranges.some((r) => dayBefore(r.from) < change.date)
+  const basis = high
+    ? readings.map((r) => ({ ...r, value: tariffValue(r, 'high') ?? r.value, oldEndValue: tariffOldEnd(r, 'high') ?? r.oldEndValue }))
+    : readings
+  return { quantities: ranges.map((r) => meterQuantity(basis, r)), highOnly: high && ranges.some((r) => r.to >= change.date) ? change.date : null }
+}
+
+export type VariableShare = { share: number; method: FuelMethod; highOnly?: string }
 
 // Der verbrauchsabhängige Anteil eines Abschnitts an einer Heizperiode, Stufen 1, 2, 4 und 5.
 export function variableShare(seg: DayRange, h: DayRange, ctx: ShareContext): VariableShare {
@@ -119,9 +133,8 @@ export function variableShare(seg: DayRange, h: DayRange, ctx: ShareContext): Va
   if (!cut) return { share: 0, method: 'inside' }
   if (cut.from === seg.from && cut.to === seg.to) return { share: 1, method: 'inside' }
   if (ctx.readings) {
-    const all = meterQuantity(ctx.readings, seg)
-    const part = meterQuantity(ctx.readings, cut)
-    if (all !== null && part !== null && all > 0) return { share: part / all, method: 'measured' }
+    const { quantities: [all = null, part = null], highOnly } = comparableQuantities(ctx.readings, [seg, cut])
+    if (all !== null && part !== null && all > 0) return { share: part / all, method: 'measured', ...(highOnly ? { highOnly } : {}) }
   }
   const localAll = localDegreeDaySum(seg, ctx.local)
   const localPart = localDegreeDaySum(cut, ctx.local)
@@ -138,7 +151,7 @@ export function dayShare(seg: DayRange, h: DayRange): number {
 
 // `ratio`: Anteil des Betrags an der Heizperiode, feste Teile nach Tagen; `kgShare`: Anteil von Menge,
 // Ausstoß und CO₂-Kosten. `split`: Die Lieferung ist auf mehrere Heizperioden verteilt.
-export type DeliveryShare = { ratio: number; kgShare: number; method: FuelMethod; fixedKnown: boolean; split: boolean }
+export type DeliveryShare = { ratio: number; kgShare: number; method: FuelMethod; fixedKnown: boolean; split: boolean; highOnly?: string }
 
 // Der Teil einer Lieferung an einer Heizperiode. `entered`: der eingetragene Anteil des
 // verbrauchsabhängigen Teils für diese Heizperiode in Promille (Stufe 0), oder `null`.
@@ -154,6 +167,7 @@ export function deliveryShare(d: FuelDeliveryInput, totalCents: number, h: DayRa
   if (d.parts.length > 0) {
     let moneyIn = 0, amounts = 0, kgIn = 0, kgAll = 0, varIn = 0, varAll = 0
     let split = false
+    let highOnly: string | undefined
     for (const p of d.parts) {
       const seg = { from: p.from, to: p.to }
       const vs = variableShare(seg, h, ctx)
@@ -167,14 +181,15 @@ export function deliveryShare(d: FuelDeliveryInput, totalCents: number, h: DayRa
         kgAll += p.emissionsKg
       }
       if (vs.share > 0 && vs.share < 1) split = true
+      highOnly ??= vs.highOnly
     }
     const ratio = amounts !== 0 ? moneyIn / amounts : 0
     const kgShare = kgAll > 0 ? kgIn / kgAll : varAll !== 0 ? varIn / varAll : ratio
-    return { ratio, kgShare, method: 'parts', fixedKnown: d.parts.every((p) => p.fixedCents !== null), split }
+    return { ratio, kgShare, method: 'parts', fixedKnown: d.parts.every((p) => p.fixedCents !== null), split, ...(highOnly ? { highOnly } : {}) }
   }
   const vs = variableShare(range, h, ctx)
   const fixed = d.fixedCents ?? 0
-  return { ratio: money(fixed, totalCents - fixed, dayShare(range, h), vs.share, totalCents), kgShare: vs.share, method: vs.method, fixedKnown: d.fixedCents !== null, split: vs.share > 0 && vs.share < 1 }
+  return { ratio: money(fixed, totalCents - fixed, dayShare(range, h), vs.share, totalCents), kgShare: vs.share, method: vs.method, fixedKnown: d.fixedCents !== null, split: vs.share > 0 && vs.share < 1, ...(vs.highOnly ? { highOnly: vs.highOnly } : {}) }
 }
 
 // Abdeckung einer Heizperiode durch Rechnungen in Promille ihrer Gradtage, und die Lücken (3.3).
@@ -394,7 +409,7 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
     const r = rangeFor(d)
     lines.push({
       deliveryId: d.id, label: d.label, from: r.from, to: r.to, estimated: d.estimated, method: s.method, sharePermille: s.kgShare * 1000,
-      fixedKnown: s.fixedKnown, split: s.split, amountCents: total, inPeriodCents: withItems || d.estimated ? roundHalf(total * s.ratio) : null,
+      fixedKnown: s.fixedKnown, split: s.split, ...(s.highOnly ? { highOnly: s.highOnly } : {}), amountCents: total, inPeriodCents: withItems || d.estimated ? roundHalf(total * s.ratio) : null,
       emissionsKg: e, co2Cents: c === null ? null : roundHalf(c),
       // Energie dieser Lieferung in der Heizperiode, wie abgerechnet (Heizung PR 10, Warmwasseranteil);
       // bei einer eingefrorenen Heizperiode ebenso aus dem Anteil, denn eingefroren sind nur Geld und CO₂.
@@ -666,8 +681,7 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
     // nächstältere; trägt keine, gibt es keinen Vorschlag, und die Lücke nennt die zu kurze (`shortTemplate`).
     const scaled = (t: FuelDeliveryInput) => {
       const tr = rangeFor(t)
-      const qGap = ctx.readings ? meterQuantity(ctx.readings, g) : null
-      const qT = ctx.readings ? meterQuantity(ctx.readings, tr) : null
+      const [qGap = null, qT = null] = ctx.readings ? comparableQuantities(ctx.readings, [g, tr]).quantities : []
       const byMeter = qGap !== null && qT !== null && qT > 0
       const tPermille = degreeDayPermille([tr], ctx.table)
       const factor = byMeter ? (qGap ?? 0) / (qT ?? 1) : tPermille > 0 ? permille / tPermille : daysOf(g) / daysOf(tr)

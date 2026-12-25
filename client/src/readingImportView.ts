@@ -1,6 +1,7 @@
 // Zählerstände aus einer Tabelle einlesen (#695): was das Seitenfenster aus der Vorschau des Servers macht, ohne
 // DOM prüfbar. Welche Zeile eingelesen, übersprungen oder abgelehnt wird, entscheidet der Server
 // (server/src/tableImport/readingImport.ts); hier stehen nur Antworten, Beschriftungen und Sätze.
+import { tariffNumbers } from '../../shared/tariffs.ts'
 import type { ReadingImportChoice, ReadingImportDecisions, ReadingImportNumberQuestion, ReadingImportRow, ReadingImportStatus, ReadingImportSummary } from './types'
 
 // Die Wahl „Nicht einlesen“ im Auswahlfeld eines Zählers; der Server bekommt dafür die leere Kennung.
@@ -88,6 +89,17 @@ export function standText(row: Pick<ReadingImportRow, 'value' | 'valueText' | 's
   if (row.value === undefined) return raw || '-'
   const read = plainNumber(row.value)
   return `${read}${unit ? ` ${unit}` : ''}${read === raw ? '' : ` (${row.sourceRead ? 'von der KI gelesen' : 'Datei'}: ${raw})`}`
+}
+
+// Dieselbe Zelle in Zeilen. Bei zwei Tarifen (#1023): die Summe, beide Stände und, wenn er anders aussieht, der Text der
+// Datei; in einer Zeile wäre die Spalte zu breit für das Fenster.
+export function standLines(row: Pick<ReadingImportRow, 'value' | 'valueText' | 'sourceRead' | 'lowValue' | 'lowText'>, unit: string | undefined): string[] {
+  if (row.lowText === undefined) return [standText(row, unit)]
+  const raw = `HT ${row.valueText.trim() || '-'}, NT ${row.lowText.trim()}`
+  const both = row.value === undefined ? null : tariffNumbers({ value: row.value, lowValue: row.lowValue })
+  if (row.value === undefined || both === null) return [raw]
+  const read = `HT ${plainNumber(both.high)}, NT ${plainNumber(both.low)}`
+  return [`${plainNumber(row.value)}${unit ? ` ${unit}` : ''}`, read, ...(read === raw ? [] : [`${row.sourceRead ? 'von der KI gelesen' : 'Datei'}: ${raw}`])]
 }
 
 // Die Spalte mit der Zeile einer per KI gelesenen Liste (#896) heißt nach ihrer Herkunft: Text der Datei (Seite mit

@@ -1188,3 +1188,41 @@ test('#722 Durchsicht S4: eine Brennstoffposition ohne Anlage ist Kandidatin, zu
   assert.doesNotMatch(t, /gibt es in diesem Zeitraum nicht/)
   assert.match(t, /In Frage kommt die Position „Gas“ über 6\.500,00 €\. Sie ist noch keiner Heizanlage zugeordnet: Wählen Sie im Kostenformular bei „Heizanlage“ die Anlage „Gas“; erst dann steht sie in der Karte „Lieferungen“ zur Wahl\. Verknüpfen Sie die Position auf der Seite Heizkosten /)
 })
+
+test('Zwei Versorgungszähler (HT und NT getrennt): geteilt wird nach Gradtagen, und der Hinweis sagt, warum die Stände nicht zählen', () => {
+  const zaehler = (id: string) => ({ id, propertyId: 'objekt-1', unitId: null, name: `Wärmepumpe ${id}`, type: 'strom' as const, unit: 'kWh', heatingPlantId: 'hp', heatingRole: 'supply' as const })
+  const staende = (meterId: string, k: number) => [['2025-03-14', 0], ['2025-04-30', 400 * k], ['2026-03-14', 5000 * k]].map(([date, value], i) => ({ id: `${meterId}${i}`, meterId, date: String(date), value: Number(value) }))
+  const einer = settle('2025-05', { heatingPlants: [anlage({ energy: 'heatPump' })], meters: [zaehler('S')], readings: staende('S', 1) })
+  assert.ok(!codes(einer).includes('fuel.share-by-degree-days'), 'mit einem Zähler nach Zählerstand')
+  assert.match(textOf(einer, 'fuel.uncovered'), /Lesen Sie den Stromzähler der Wärmepumpe zum 30\.04\.2026 ab/)
+  const zwei = settle('2025-05', { heatingPlants: [anlage({ energy: 'heatPump' })], meters: [zaehler('HT'), zaehler('NT')], readings: [...staende('HT', 0.6), ...staende('NT', 0.4)] })
+  for (const code of ['fuel.share-by-degree-days', 'fuel.uncovered']) {
+    assert.match(textOf(zwei, code), /hängen 2 Versorgungszähler \(„Wärmepumpe HT“, „Wärmepumpe NT“\); nach Zählerstand teilt Mietfuchs nur bei genau einem.*als „Anteil dieser Heizperiode am Verbrauch“ ein/)
+    assert.doesNotMatch(textOf(zwei, code), /Zählerstand des Versorgungszählers zum|Lesen Sie den Stromzähler/)
+  }
+  // Der Weg, den der Hinweis nennt: 4.600 von 5.000 kWh in dieser Heizperiode ergeben dasselbe wie ein einziger Zähler.
+  const eingetragen = settle('2025-05', { heatingPlants: [anlage({ energy: 'heatPump' })], fuelDeliveries: [lieferung({ sharePermille: 920 })], meters: [zaehler('HT'), zaehler('NT')], readings: [] })
+  assert.deepEqual(eingetragen.heating?.[0]?.fuel?.carries, einer.heating?.[0]?.fuel?.carries)
+})
+
+test('Wärmepumpe im Rechnungszeitraum auf zwei Tarife umgestellt: geteilt wird nach HT allein, mit Hinweis; mit NT vom Beginn nach der Summe', () => {
+  const wp = { id: 'wp', propertyId: 'objekt-1', unitId: null, name: 'Wärmepumpe', type: 'strom' as const, unit: 'kWh', heatingPlantId: 'hp', heatingRole: 'supply' as const, twoTariffs: true }
+  type Row = { date: string; value: number; lowValue?: number; replacement?: true; oldEndValue?: number }
+  const run = (rows: Row[]) => (['2024-05', '2025-05'] as const).map((key) => settle(key, { heatingPlants: [anlage({ energy: 'heatPump' })], meters: [wp], readings: rows.map((r, i) => ({ id: `r${i}`, meterId: 'wp', ...r })) }))
+  const cents = (h: ComputedSettlement | undefined) => (h ? h.statements.reduce((a, x) => a + x.totalShareCents, 0) : NaN)
+  const change = (date: string, high: number, low: number): Row => ({ date, value: high + low, lowValue: low, replacement: true, oldEndValue: high })
+  const [begin, border, end] = [{ date: '2025-03-14', value: 10000 }, { date: '2025-04-30', value: 10400 }, { date: '2026-03-14', value: 22000, lowValue: 9000 }]
+  // Umgestellt an der Grenze der Heizperioden, mitten in der zweiten und am Ende der Rechnung: HT 400 von 3.000 kWh
+  for (const rows of [[begin, change('2025-04-30', 10400, 5600), end], [begin, border, change('2025-08-31', 11000, 7000), end], [begin, border, change('2026-03-14', 13000, 9000)]]) {
+    const [first, second] = run(rows)
+    assert.deepEqual([cents(first), cents(second)], [86667, 563333])
+    for (const h of [first, second]) assert.match(h ? textOf(h, 'fuel.share-by-high-tariff') : '', /nach dem Stand HT allein.*Stand NT vom Beginn/)
+  }
+  // Umgestellt am Tag vor der Rechnung: 1.000 von 7.000 kWh, ohne Hinweis
+  const [first, second] = run([change('2025-03-14', 10000, 5000), { date: '2025-04-30', value: 16000, lowValue: 5600 }, end])
+  assert.deepEqual([cents(first), cents(second)], [92857, 557143])
+  assert.ok(second && !codes(second).includes('fuel.share-by-high-tariff'))
+  // Fehlt HT an der Grenze, bleiben die Gradtage mit ihrem Hinweis
+  const [, degree] = run([begin, change('2025-08-31', 11000, 7000), end])
+  assert.ok(degree && codes(degree).includes('fuel.share-by-degree-days') && !codes(degree).includes('fuel.share-by-high-tariff'))
+})

@@ -24,7 +24,7 @@ import { costMeterTypes, type KeyContext } from '../costForm'
 import { keepDraft } from '../useDraft'
 import { bookDecisions, dismissOpenLines, greenDecisions, loadOpenAssessments, openBadgeClass, planDecisions } from '../assessment'
 import { assessmentOf, belongsTo, isBusy, storedNote, useEvaluationQueue, waitingLabel, type QueueEntry, type QueueTarget, type StoredPlaces } from '../evaluationQueue'
-import { initialCandidate, readingBody, scoreCandidate, type ReadingCandidate } from '../readingCandidate'
+import { candidateTariffs, initialCandidate, readingBody, scoreCandidate, type ReadingCandidate } from '../readingCandidate'
 import AssessmentReview from '../components/AssessmentReview'
 import DisclosureButton from '../components/DisclosureButton'
 import { usePeriod, useSwitchTo } from '../period'
@@ -346,7 +346,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     const map = new Map<number, ReturnType<typeof scoreCandidate>>()
     for (const entry of queue) {
       const r = isReading(entry) ? readingOf(entry) : null
-      if (r) map.set(entry.id, scoreCandidate(r, readings))
+      if (r) map.set(entry.id, scoreCandidate(r, readings, candidateTariffs(r, meters, readings)))
     }
     return map
   }, [queue, readings, meters, meterData])
@@ -402,7 +402,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // ---------- Übernehmen ----------
   async function postReading(entry: QueueEntry) {
     const r = readingOf(entry)
-    const body = r ? readingBody(r) : null
+    const body = r ? readingBody(r, candidateTariffs(r, meters, readings)) : null
     if (!body) return false
     await api(withProperty('/api/readings', propertyId), { method: 'POST', body: JSON.stringify(body) })
     return true
@@ -415,7 +415,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     setPending('')
     try {
       if (!(await postReading(entry))) {
-        setError('Nicht übernommen: Bitte ordnen Sie einen Zähler zu und geben Sie den Stand an, beim Zählerwechsel auch den Endstand des alten Zählers.')
+        setError('Nicht übernommen: Bitte ordnen Sie einen Zähler zu und geben Sie den Stand an, bei zwei Tarifen HT und NT, beim Zählerwechsel auch den Endstand des alten Zählers.')
         return
       }
     } catch (e) {
@@ -1023,7 +1023,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         )}
 
         {reading && (
-          <ReadingReview reading={reading} serverFile={entry.result?.file} score={readingScores.get(entry.id)} meters={meters} units={units}
+          <ReadingReview reading={reading} serverFile={entry.result?.file} score={readingScores.get(entry.id)} meters={meters} units={units} tariffs={candidateTariffs(reading, meters, readings)}
             adopting={adopting} onChange={(patch) => updateReading(entry, patch)} onAdopt={() => void adoptReading(entry)} />
         )}
       </div>

@@ -601,6 +601,7 @@ export async function readMeters(db: Executor): Promise<Meter[]> {
     // Was ein Zähler ohne Wohnung misst (#98): nur `common` ist gespeichert.
     ...(m.scope !== null ? { scope: m.scope } : {}),
     ...(m.marketLocation !== null ? { marketLocation: m.marketLocation } : {}),
+    ...(m.twoTariffs === true ? { twoTariffs: true as const } : {}),
   }))
 }
 
@@ -782,6 +783,8 @@ function readingOf(r: typeof readings.$inferSelect): Reading {
     value: r.value,
     replacement: orUndefined(r.replacement),
     oldEndValue: orUndefined(r.oldEndValue),
+    ...(r.lowValue !== null ? { lowValue: r.lowValue } : {}),
+    ...(r.oldEndLowValue !== null ? { oldEndLowValue: r.oldEndLowValue } : {}),
     note: orUndefined(r.note),
     // Grenze einer Ablesung aus dem Mieterwechsel (Heizung PR 10), nur wenn gesetzt.
     ...(r.interimFor !== null ? { interimFor: r.interimFor } : {}),
