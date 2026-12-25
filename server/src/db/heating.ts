@@ -19,6 +19,7 @@
 //
 // Diese Datei importiert aus repository.ts, nie umgekehrt; die Prüfungen an Kostenpositionen und
 // Zählern stehen dort, weil sie zum Verschmelzen dieser Sammlungen gehören.
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import type { AssignableHeatingItem, HeatingPlant, HeatingPlantUnit, PeriodKey, SelfSpanRange } from '../../../shared/types.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
@@ -809,7 +810,7 @@ export async function replaceHeatingPlant(db: Database, oldId: string, newId: st
   const old = plants.find((p) => p.id === oldId)
   if (!old) return null
   const date = asNullableFilled(raw(body, 'date'))
-  if (date === null || !ISO_DATE.test(date)) {
+  if (!isCalendarDay(date)) {
     throw new HeatingError(400, 'Der Tag, an dem die neue Heizung in Betrieb ging, ist kein Datum. Bitte wählen Sie ihn im Kalender.')
   }
   if (old.endsOn !== null) {

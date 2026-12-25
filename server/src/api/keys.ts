@@ -5,6 +5,7 @@
 //   Umzug: Ein eingespieltes Backup macht einen widerrufenen Schlüssel nicht wieder gültig.
 // - **Vom Schlüssel steht dort nur sein SHA-256.** 256 Bit Zufall brauchen kein scrypt (wie die Geräteschlüssel).
 // - **Eine beschädigte Datei öffnet nichts**: Ein einziger ungültiger Eintrag, und kein Zugang gilt.
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -52,11 +53,7 @@ export const carriesKey = (authorization: string | undefined): boolean => bearer
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
 const isTimestamp = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v))
-export function isDay(v: unknown): v is string {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const at = Date.parse(`${v}T00:00:00Z`)
-  return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === v
-}
+export const isDay: (v: unknown) => v is string = isCalendarDay
 
 function storedKeyOf(v: unknown): StoredKey | null {
   if (!isObject(v)) return null

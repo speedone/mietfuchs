@@ -139,6 +139,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Einzug später auf ein anderes Datum geändert wurde, zählten Tage vor dem Einzug mit, und der Mieter trug zu viel. Jetzt zählt
   kein Tag vor dem Einzug, und es gilt der letzte Eintrag davor. Abgeschlossene Abrechnungen bleiben unverändert
   ([#1362](https://github.com/speedone/mietfuchs/issues/1362)).
+- Ein Datum, das es nicht gibt, etwa der 30.02., nimmt Mietfuchs an keiner Stelle mehr an, auch nicht aus Tabelle, Kontoauszug,
+  E-Rechnung, KI-Auswertung oder Schnittstelle. Steht ein solches oder anders geschriebenes Datum („2020-1-5“, ein Datum mit
+  Uhrzeit) schon in alten Daten oder in einem Backup, bleibt es gespeichert, und die Abrechnung sagt, mit welchem Tag sie rechnet.
+  Vorher fiel ein Mieter mit so einem Einzug still aus der Verteilung, und eine Ablesung mit Uhrzeit ergab keinen Verbrauch. Was
+  sich nicht lesen lässt, zählt nicht mit und steht als Fehler an der Abrechnung. Alle diese Daten nennt Mietfuchs auch nach dem
+  Einspielen und unter *Einstellungen*, Reiter „Daten & Sicherung“, mit der Seite zum Berichtigen
+  ([#1363](https://github.com/speedone/mietfuchs/issues/1363)).
 - Rechnet die Heizung in einer eigenen Heizperiode ab, etwa von Oktober bis September, lassen sich mehrere Heizzeilen eines
   Belegs mit derselben Position verknüpfen, und „Als eine Position anlegen“ bleibt nicht mehr nach der ersten Zeile stehen.
   Auch eine schon erfasste Schätzung derselben Heizperiode schlägt der Eingang jetzt vor. Bei einer reinen Heizrechnung steht

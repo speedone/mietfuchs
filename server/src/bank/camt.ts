@@ -24,6 +24,7 @@
 //   gleiche Zahlung enthalten, die kein Doppel ist. Entscheiden kann das nur der Import gegen den
 //   Bestand, und wo es offen bleibt, der Vermieter: Ein Umsatz wird nie still als Doppel verworfen.
 
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { all, at, decodeXml, isNode, list, makeParser, refuseUnsafe, text } from '../xml.ts'
 import {
   checkBalance, clip, clipEntry, clipOrNull, decimalToCents, fingerprintOf, ibanOrNull, normalizeIban, problemOnly, squash, TEXT_LIMITS,
@@ -60,7 +61,7 @@ const berlinDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', 
 // dasteht.
 function civilDate(v: unknown): string | null {
   const date = text(at(v, 'Dt'))
-  if (date) return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null
+  if (date) return isCalendarDay(date) ? date : null
   const stamp = text(at(v, 'DtTm'))
   if (!stamp) return null
   if (/(Z|[+-]\d{2}:\d{2})$/.test(stamp)) {
@@ -68,7 +69,7 @@ function civilDate(v: unknown): string | null {
     return Number.isNaN(t.getTime()) ? null : berlinDay.format(t)
   }
   const day = stamp.slice(0, 10)
-  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null
+  return isCalendarDay(day) ? day : null
 }
 
 const berlinTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })

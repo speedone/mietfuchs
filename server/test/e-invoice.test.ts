@@ -814,3 +814,9 @@ test('E-Rechnung: ein unlesbarer Tag an einer Position macht die Rechnung nicht 
   const read = readEInvoice(Buffer.from(xml))
   assert.deepEqual(read.kind === 'read' && read.service, [{ from: null, to: '2025-06-30' }])
 })
+
+test('E-Rechnung lesen: ein Rechnungsdatum, das es nicht gibt, ist unlesbar (#1363)', () => {
+  const xml = ciiOf({ ...invoice(), syntax: 'cii' }).replace('<udt:DateTimeString format="102">20250314</udt:DateTimeString>', '<udt:DateTimeString format="102">20250230</udt:DateTimeString>')
+  const ubl = ublOf(invoice()).replace('<cbc:IssueDate>2025-03-14<', '<cbc:IssueDate>2025-02-30<')
+  for (const inv of [readModel(xml, 'cii'), readModel(ubl, 'ubl-invoice')]) assert.deepEqual([inv.issueDate, inv.unreadable], [null, ['BT-2']])
+})

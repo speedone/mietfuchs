@@ -10,6 +10,7 @@
 // Server und Oberfläche rechnen mit dieser Datei, deshalb liegt sie in shared/ (ein Laufzeitanteil
 // wie heating.ts und glossary.ts). Sie hängt an keiner Uhr und an keiner Locale.
 
+import { isCalendarDay } from './calendarDay.ts'
 import type { BillingPeriod, PeriodKey, PeriodRules, SettlementPeriod } from './types.ts'
 import { eventPeriodEnd, valueAt } from './law/register.ts'
 import { bgbDeadlineMonths, bgbMaxPeriodMonths, bgbObjectionMonths } from './law/bgb-betrkv.ts'
@@ -137,10 +138,6 @@ export function periodStartingIn(rules: PeriodRules, year: number): BillingPerio
   const first = `${year}-01-01`
   return periodsBetween(rules, first, `${year}-12-31`).find((p) => p.from.startsWith(`${year}-`)) ?? periodContaining(rules, first)
 }
-
-// Ein Tag als 'JJJJ-MM-TT', den es im Kalender gibt.
-const isCalendarDay = (value: unknown): value is string =>
-  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
 
 // Der eine Abrechnungszeitraum, in dem ein Leistungszeitraum ganz liegt (#983); reicht er über mehrere, ist er kein
 // gültiges Datum oder endet er vor dem Beginn, keiner. **Die eine Stelle für die Frage „wohin gehört diese Leistung“**:

@@ -17,6 +17,7 @@
 // geschnitten und nicht neu erfunden: Was dort dazukommt, kommt hier nur an, wenn es jemand
 // bewusst aufnimmt.
 
+import { withReadableDays, type DayNote } from './readableDays.ts'
 import { storedClaimDesignation } from '../../shared/claims.ts'
 import type { StoredTenantClaim, SettlementDispatch, BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat, InstallmentPlan } from '../../shared/types.ts'
 import { landlordStatusAt, vatTreatmentAt } from '../../shared/vat.ts'
@@ -670,6 +671,8 @@ export type Snapshot = {
   // Die Ausstattung des Objekts (#801, Entwurf 7), nur für den Schlüssel „nach Anzahl der Geräte“. Nur gesetzt, wenn es
   // welche gibt; wer keine einträgt, hat einen unveränderten Schnappschuss.
   equipment?: SnapshotEquipment[]
+  // Krumm gespeicherte Tage, mit welchem Tag gerechnet wird und was wegfällt (#1363, readableDays.ts).
+  dayNotes?: DayNote[]
 }
 
 // Was der Schlüssel nach Geräten von einem Gerät liest (#801, Entwurf 7.1): Wohnung, Art, Anzahl, Ein- und Ausbau,
@@ -1384,7 +1387,7 @@ export function withVatMonths<T extends { tenancies: SnapshotTenancy[], units: S
 }
 
 export function snapshotFor(
-  source: PropertyScopedSource & {
+  stored: PropertyScopedSource & {
     // `spreadRestYear` (§ 82b Abs. 2 EStDV, #262) liest nur `taxReportFor`; in den Schnappschuss kommt es nicht.
     properties?: (SnapshotProperty & { id: string, periodRules?: PeriodRules, spreadRestYear?: number | null })[]
     heatingPlants?: (SnapshotHeatingPlant & { propertyId: string })[]
@@ -1419,6 +1422,7 @@ export function snapshotFor(
   propertyId: string,
   period: BillingPeriod,
 ): Snapshot {
+  const { source, notes } = withReadableDays(stored)
   const found = source.properties?.find((p) => p.id === propertyId)
   const objectRules = rulesOf(found)
   const narrowed = withVatMonths(narrowToProperty(source, propertyId), found, source.landlordVatStatus, period)
@@ -1475,6 +1479,7 @@ export function snapshotFor(
     : {}
   return {
     ...snapshotOfPeriod(general, period, previousPeriod(objectRules, period)),
+    ...dayNotesOf(notes, narrowed, plants),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null, ...(found.combineSameCategory === true ? { combineSameCategory: true } : {}), ...(found.rentElsewhereFrom !== undefined ? { rentElsewhereFrom: found.rentElsewhereFrom } : {}) } : null,
     ...ownershipOf(found),
@@ -1503,12 +1508,21 @@ function equipmentPart(all: readonly (SnapshotEquipment & { propertyId: string }
   return own.length > 0 ? { equipment: own } : {}
 }
 
+// Die Hinweise zu krummen Tagen dieses Objekts (#1363); ohne solche fehlt das Feld.
+function dayNotesOf(notes: DayNote[], own: { units: { id: string }[]; tenancies: { id: string }[]; meters: { id: string }[]; costItems: { id: string }[] }, plants: readonly { id: string }[]): { dayNotes?: DayNote[] } {
+  if (notes.length === 0) return {}
+  const ids = new Set([own.units, own.tenancies, own.meters, own.costItems, plants].flatMap((list) => list.map((e) => e.id)))
+  const mine = notes.filter((n) => ids.has(n.owner))
+  return mine.length > 0 ? { dayNotes: mine } : {}
+}
+
 // Der Schnappschuss der Heizkostenabrechnung einer Heizperiode nach Weg d (Heizung PR 5, Entwurf
 // 3.1, 6.1 Nr. 7): nur die Positionen der Anlage unter dieser Heizperiode; Mietverhältnisse,
 // Ablesungen und Zahlungen wie immer vollständig. Der abgeschlossene Stand ist der der
 // Heizkostenabrechnung und nie der einer Abrechnung des Objekts mit zufällig gleichem Schlüssel.
 // Ob die Heizperiode wirklich getrennt abgerechnet wird, prüft die Route; `null` ohne Anlage.
-export function heatingSnapshotFor(source: Parameters<typeof snapshotFor>[0], propertyId: string, plantId: string, h: BillingPeriod): Snapshot | null {
+export function heatingSnapshotFor(stored: Parameters<typeof snapshotFor>[0], propertyId: string, plantId: string, h: BillingPeriod): Snapshot | null {
+  const { source, notes } = withReadableDays(stored)
   const found = source.properties?.find((p) => p.id === propertyId)
   const objectRules = rulesOf(found)
   const plants = withSelfBegin((source.heatingPlants ?? []).filter((p) => p.propertyId === propertyId).map(asBilledPlant), () => [String(h.key)])
@@ -1537,6 +1551,7 @@ export function heatingSnapshotFor(source: Parameters<typeof snapshotFor>[0], pr
       ...narrowed, costItems: mine, closedSettlements: [],
       tenancies: withRentTransfer(found, withRentElsewhere(found, withDeferred(source.installmentPlans, withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId)), { source, propertyId })))),
     }, h, previousPeriod(rules, h)),
+    ...dayNotesOf(notes, narrowed, plants),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null, ...(found.combineSameCategory === true ? { combineSameCategory: true } : {}), ...(found.rentElsewhereFrom !== undefined ? { rentElsewhereFrom: found.rentElsewhereFrom } : {}) } : null,
     heatingPlants: plants,
@@ -1633,8 +1648,9 @@ export function snapshotOfPeriod(source: SnapshotSource, period: BillingPeriod, 
 
 // Der Eingang im Kalenderjahr: db.json, Umstieg, Regression und Tests. Die db.json kannte nichts
 // anderes, und hier ist der Vorzeitraum wirklich das Vorjahr.
-export function snapshotOf(source: SnapshotSource, year: number): Snapshot {
-  return snapshotOfPeriod(source, calendarYearPeriod(year), calendarYearPeriod(year - 1))
+export function snapshotOf(stored: SnapshotSource, year: number): Snapshot {
+  const { source, notes } = withReadableDays(stored)
+  return { ...snapshotOfPeriod(source, calendarYearPeriod(year), calendarYearPeriod(year - 1)), ...(notes.length > 0 ? { dayNotes: notes } : {}) }
 }
 
 // Die Jahreskorrektur der db.json und der Datenbank von 0000 ist nach Jahr geschlüsselt („2024“),

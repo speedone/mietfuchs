@@ -6,6 +6,7 @@
 // sich in der Programmdatei genauso wie im Docker-Image. Fotos und Seitenbilder gehen als
 // { mimeType, data } an den Anbieter und erfordern ein Modell, das Bilder versteht.
 
+import { isCalendarDay, isDayForm } from '../../shared/calendarDay.ts'
 import fs from 'node:fs'
 import type { AiSettings, Extraction, MeterReadingExtraction } from '../../shared/types.ts'
 import { aiProvider, type JsonSchema, type ProviderImage, type ProviderProgressEvent, type ProviderStats } from './ai/index.ts'
@@ -385,6 +386,9 @@ export function rawFromAnswer(answer: Record<string, unknown>): RawExtraction {
 // Beschreibung oder eine Kostenart, steht dort eine leere Zeichenkette, denn die Oberfläche
 // zeigt beide als Eingabefeld und kommt damit zurecht. Felder, die das Modell erfunden hat,
 // erreichen den Browser gar nicht erst.
+// Ein gelesener Tag, den es nicht gibt (30.02.), gilt als nicht gelesen (#1363); alles andere bleibt, wie es dastand.
+const dayText = (v: unknown): string | undefined => (isDayForm(v) && !isCalendarDay(v) ? undefined : stringOrUndefined(v))
+
 export function toExtraction(raw: RawExtraction): Extraction {
   // Was keine Liste von Positionen ist, ist keine, und ein Eintrag, der kein Objekt ist, hat
   // keine Felder. Der Eingang oben räumt beides schon ab; hier steht es noch einmal, weil diese
@@ -392,9 +396,9 @@ export function toExtraction(raw: RawExtraction): Extraction {
   const positions: RawPosition[] = Array.isArray(raw.positions) ? raw.positions.filter(isObject) : []
   return {
     vendor: stringOrUndefined(raw.vendor),
-    invoiceDate: stringOrUndefined(raw.invoiceDate),
-    periodStart: stringOrUndefined(raw.periodStart),
-    periodEnd: stringOrUndefined(raw.periodEnd),
+    invoiceDate: dayText(raw.invoiceDate),
+    periodStart: dayText(raw.periodStart),
+    periodEnd: dayText(raw.periodEnd),
     totalGrossEur: finiteOrNull(raw.totalGrossEur) ?? undefined,
     positions: positions.map((p) => {
       const position: ExtractionPosition = {
@@ -465,9 +469,7 @@ export function dayFromModel(value: unknown): string | null {
   const text = value.trim()
   const german = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(text)
   const iso = german ? `${german[3]}-${(german[2] ?? '').padStart(2, '0')}-${(german[1] ?? '').padStart(2, '0')}` : text
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null
-  const day = new Date(`${iso}T00:00:00Z`)
-  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === iso ? iso : null
+  return isCalendarDay(iso) ? iso : null
 }
 
 const METER_SCHEMA = {
