@@ -77,6 +77,9 @@ describe('Versanddatum unlesbar', () => {
     expect(text).toBe('Das Versanddatum dieser Abrechnung („2025-07“) lässt sich nicht als Datum lesen. Deshalb nennt Mietfuchs keine Einwendungsfrist. Tragen Sie das Versanddatum an der Abrechnung neu ein.')
     expect(deadlineText({ sentAt: '', deadline: null, sentAtUnreadable: true })).toMatch(/^Das Versanddatum dieser Abrechnung lässt sich nicht/)
     expect(deadlineText({ sentAt: '2026-01-20', deadline: '2027-01-20' })).toMatch(/bis etwa 20\.01\.2027/)
+    // Eine frühere Fassung lässt sich nicht mehr ändern: nur der Wert und die Folge, keine Aufforderung.
+    expect(deadlineText({ sentAt: '2025-07', deadline: null, sentAtUnreadable: true, earlier: true })).toBe('Das Versanddatum dieser früheren Fassung („2025-07“) lässt sich nicht als Datum lesen. Deshalb nennt Mietfuchs keine Einwendungsfrist.')
+    expect(deadlineText({ sentAt: '', deadline: null, sentAtUnreadable: true, earlier: false })).toMatch(/Tragen Sie das Versanddatum an der Abrechnung neu ein\.$/)
     expect(sentDayText('2025-13-01')).toBe('„2025-13-01“')
     expect(sentDayText('2026-01-20')).toBe('20.01.2026')
     expect(lateText('2027-02-02', { deadline: null, lastDay: null })).toBeNull()

@@ -39,7 +39,7 @@ export function ObjectionsCard({ list, jump, onEdit, onAdd }: { list: Settlement
               <td data-label="Mieter">
                 {o.tenantName}
                 {o.earlier && <div className="muted">{`gegen die frühere Fassung${o.sentAt ? `, versendet am ${sentDayText(o.sentAt)}` : ''}`}</div>}
-                {o.sentAtUnreadable && <div className="muted">{unreadableSentText(o.sentAt)}</div>}
+                {o.sentAtUnreadable && <div className="muted">{unreadableSentText(o.sentAt, o.earlier)}</div>}
               </td>
               <td data-label="Eingegangen am">
                 {fmtDate(o.receivedOn)}
