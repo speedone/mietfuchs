@@ -11,6 +11,7 @@
 // (`compareText`): Wer zuerst repariert wurde, zählt zuerst gegen die Jahresgrenze. Der Betrag vor der Kennung, weil die
 // Vorschau im Formular die Kennung einer neuen Position noch nicht kennt und sonst anders sortierte als der Server. Strittige Werte (Höhe der Grenzen) entscheidet Mietfuchs nicht,
 // es warnt mit Fundstelle (`smallRepairClauseNotes`).
+import { looseDayNumber } from './time/day.ts'
 import { isCalendarDay } from './calendarDay.ts'
 import { compareText } from './apportion.ts'
 import { claimIncome, claimTargetOf, smallRepairDesignation } from './claims.ts'
@@ -242,7 +243,7 @@ export const SMALL_REPAIR_DOUBLE_DAYS = 14
 
 export type SmallRepairDouble = { costItemId: string; paymentId: string; date: string; amountCents: number }
 
-const dayNumber = (iso: string): number => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86_400_000
+// Zahlungen und Reparaturen kommen wie gespeichert: Ein unlesbarer Tag ergibt keinen Treffer (`looseDayNumber`).
 
 export function smallRepairDoubleCount(
   year: Pick<SmallRepairYear, 'tenancyId' | 'lines'>,
@@ -263,11 +264,11 @@ export function smallRepairDoubleCount(
     if (line.paidOn === null || line.paidCents === null) continue
     const designation = smallRepairDesignation(line.costItemId)
     const own = claimPayments?.filter((p) => p.tenancyId === year.tenancyId && p.designatedClaim === designation && p.amountCents > 0) ?? []
-    const probes = own.length > 0 ? own.map((p) => ({ day: dayNumber(p.date), cents: p.amountCents })) : [{ day: dayNumber(line.paidOn), cents: line.paidCents }]
+    const probes = own.length > 0 ? own.map((p) => ({ day: looseDayNumber(p.date), cents: p.amountCents })) : [{ day: looseDayNumber(line.paidOn), cents: line.paidCents }]
     const hit = probes
       .flatMap(({ day, cents }) => rents
-        .filter((p) => p.amountCents === cents && Math.abs(dayNumber(p.date) - day) <= SMALL_REPAIR_DOUBLE_DAYS && overpaid(p.date.slice(0, 7)))
-        .map((p) => ({ p, distance: Math.abs(dayNumber(p.date) - day) })))
+        .filter((p) => p.amountCents === cents && Math.abs(looseDayNumber(p.date) - day) <= SMALL_REPAIR_DOUBLE_DAYS && overpaid(p.date.slice(0, 7)))
+        .map((p) => ({ p, distance: Math.abs(looseDayNumber(p.date) - day) })))
       .sort((a, b) => a.distance - b.distance || compareText(a.p.date, b.p.date) || compareText(a.p.id, b.p.id))[0]?.p
     if (hit) out.push({ costItemId: line.costItemId, paymentId: hit.id, date: hit.date, amountCents: hit.amountCents })
   }

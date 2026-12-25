@@ -5,6 +5,7 @@
 // Ohne Angabe gibt es keinen Vorwegabzug, und alles rechnet wie vorher. Regel, Prüfung und Betrag stehen hier einmal,
 // weil Server (Speichern, Berechnung) und Kostenformular dasselbe meinen müssen.
 
+import { looseDayNumber } from './time/day.ts'
 import { GEWERBE_ONLY_CATEGORY, isNotAllocable, isReserveCategory } from './categories.ts'
 import { HEATING_CATEGORY } from './heating.ts'
 import { partShare } from './splitPart.ts'
@@ -116,7 +117,7 @@ export function commercialDeduction(
         const part = c.sourceId !== undefined ? partShare(c, period) : null
         if (!part || c.serviceFrom === undefined) return share.amountCents
         const from = c.serviceFrom > period.from ? c.serviceFrom : period.from
-        const before = Math.round((Date.parse(`${from}T00:00:00Z`) - Date.parse(`${c.serviceFrom}T00:00:00Z`)) / 86400000)
+        const before = looseDayNumber(from) - looseDayNumber(c.serviceFrom)
         return roundHalfAway((share.amountCents * (before + part.days)) / part.of) - roundHalfAway((share.amountCents * before) / part.of)
       })()
   return { cents: Math.abs(uncappedCents) > Math.abs(c.amountCents) ? c.amountCents : uncappedCents, uncappedCents }

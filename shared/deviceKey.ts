@@ -4,6 +4,8 @@
 //
 // **Welche Arten**: nur solche, die an einer Wohnung stehen können (Geräte am Haus zählen nie, Entwurf 7.1, E7), und
 // nie „Sonstiges“, weil das Ungleiches zusammenwürfe.
+import { isCalendarMonth } from './calendarDay.ts'
+import { lastDay } from './time/month.ts'
 import { EQUIPMENT_KINDS, kindSpec } from './maintenance/catalog.ts'
 import type { Equipment, EquipmentKind } from './types.ts'
 
@@ -45,9 +47,8 @@ function firstDayOf(d: string): string {
 function lastDayOf(d: string): string {
   if (d.length === 4) return `${d}-12-31`
   if (d.length === 7) {
-    const [y, m] = d.split('-').map(Number)
-    const last = new Date(Date.UTC(y ?? 0, m ?? 1, 0)).getUTCDate()
-    return `${d}-${String(last).padStart(2, '0')}`
+    // Ein Monat, den es nicht gibt, bleibt Text; verglichen wird danach Zeichen für Zeichen.
+    return isCalendarMonth(d) ? lastDay(d) : `${d}-31`
   }
   return d
 }

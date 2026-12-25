@@ -56,8 +56,8 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
   const question = day && reason
     ? readableOr(() => archiveQuestion({ archivedOn: day, archiveReason: reason, spreadOpen: spreadOpenAfter(items, day), state: property.state ?? null }), null)
     : null
-  const saleHint = form.reason
-    ? privateSaleHint({ purchaseContractOn: property.purchaseContractOn ?? null, ownershipTransferOn: property.ownershipTransferOn ?? null, archiveReason: form.reason, archivedOn: form.archivedOn || null, saleContractOn: form.saleContractOn || null })
+  const saleHint = reason
+    ? readableOr(() => privateSaleHint({ purchaseContractOn: property.purchaseContractOn ?? null, ownershipTransferOn: property.ownershipTransferOn ?? null, archiveReason: reason, archivedOn: form.archivedOn || null, saleContractOn: form.saleContractOn || null }), null)
     : null
 
   async function save() {

@@ -9,20 +9,20 @@
 // richtig), nie mit der Locale oder der Zeitzone der Laufzeit; dieselben Daten ergeben auf jedem
 // Rechner dasselbe.
 
-export type Period = { start: string, end: string | null }
+export type StartEnd = { start: string, end: string | null }
 export type CommonPeriod = { from: string, to: string | null }
 
 // Der gemeinsame Zeitraum zweier Zeiträume, oder null, wenn sie keinen Tag gemeinsam haben. Ein
 // Auszug am 30.09. und ein Einzug am 01.10. sind lückenlos und überschneiden sich nicht; ein Einzug
 // am 30.09. teilt mit dem Auszug am selben Tag einen Tag.
-export function commonPeriod(a: Period, b: Period): CommonPeriod | null {
+export function commonPeriod(a: StartEnd, b: StartEnd): CommonPeriod | null {
   const from = a.start > b.start ? a.start : b.start
   const to = a.end === null ? b.end : b.end === null ? a.end : a.end < b.end ? a.end : b.end
   if (to !== null && to < from) return null
   return { from, to }
 }
 
-type Tenancyish = Period & { id: string, unitId: string }
+type Tenancyish = StartEnd & { id: string, unitId: string }
 export type TenancyOverlap<T> = CommonPeriod & { first: T, second: T }
 
 // Früher eingezogen zuerst, bei gleichem Einzug nach Kennung: eine feste Reihenfolge, damit die
@@ -50,7 +50,7 @@ export function tenancyOverlaps<T extends Tenancyish>(tenancies: readonly T[]): 
 // Die Mietverhältnisse, mit denen ein Kandidat aus dem Formular sich überschneiden würde. Beim
 // Bearbeiten trägt er seine Kennung und zählt nicht gegen sich selbst.
 export function overlapsOf<T extends Tenancyish>(
-  candidate: Period & { id?: string | null, unitId: string }, tenancies: readonly T[],
+  candidate: StartEnd & { id?: string | null, unitId: string }, tenancies: readonly T[],
 ): (CommonPeriod & { other: T })[] {
   return tenancies
     .filter((t) => t.unitId === candidate.unitId && t.id !== candidate.id)

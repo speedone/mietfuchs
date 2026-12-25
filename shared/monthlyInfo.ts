@@ -2,6 +2,7 @@
 // Server (Hinweistexte) und Oberfläche (Karte, Blatt). Gerechnet wird aus der Zeichenkette ('JJJJ-MM') und
 // in UTC, wie überall in Mietfuchs, damit keine Zeitzone einen Tag verschiebt.
 
+import { addMonths, firstDay, lastDay } from './time/month.ts'
 import type { MonthlyInfoGap } from './types.ts'
 
 // Warum die Information eines Monats unvollständig ist, für den Hinweis der Abrechnung und die Karte. Keine
@@ -17,7 +18,6 @@ export const MONTHLY_INFO_GAP_TEXT: Readonly<Record<MonthlyInfoGap, string>> = {
 const MONTH_NAMES =['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 
 const parts = (month: string): [number, number] => [Number(month.slice(0, 4)), Number(month.slice(5, 7))]
-const fmt = (y: number, m: number): string => `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}`
 
 // „November 2025“.
 export function monthName(month: string): string {
@@ -25,17 +25,12 @@ export function monthName(month: string): string {
   return `${MONTH_NAMES[m - 1] ?? month} ${y}`
 }
 
-export function addMonths(month: string, n: number): string {
-  const [y, m] = parts(month)
-  const index = y * 12 + (m - 1) + n
-  return fmt(Math.floor(index / 12), (index % 12) + 1)
-}
+// Der Monat `n` Monate danach, aus shared/time; wirft bei einem Text, der kein Monat ist.
+export { addMonths }
 
 // Erster und letzter Tag eines Monats.
 export function monthBounds(month: string): { from: string; to: string } {
-  const [y, m] = parts(month)
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
-  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` }
+  return { from: firstDay(month), to: lastDay(month) }
 }
 
 // Alle Monate, die die Tage von `from` bis `to` (einschließlich) berühren.

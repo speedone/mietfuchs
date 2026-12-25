@@ -1,3 +1,4 @@
+import { looseDayNumber } from './time/day.ts'
 import { HEATING_CATEGORY } from './heating.ts'
 import { periodsBetween } from './period.ts'
 import type { CostItem, PeriodRules } from './types.ts'
@@ -25,8 +26,8 @@ export const SPLIT_SUFFIX = / \(anteilig [^)]*\)$/
 // Die Beschreibung ohne den Zusatz eines früheren Aufteilens.
 export const baseDescription = (description: string): string => description.replace(SPLIT_SUFFIX, '')
 
-const MS_DAY = 86400000
-const daysOf = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / MS_DAY) + 1
+// Der Leistungszeitraum kommt wie gespeichert: Mit einem unlesbaren Tag gibt es keinen Anteil (`NaN`, wie bisher).
+const daysOf = (from: string, to: string): number => looseDayNumber(to) - looseDayNumber(from) + 1
 
 // Der Anteil eines Teils an seiner Rechnung (#454): Tage seines Leistungszeitraums im Zeitraum `period` von allen Tagen
 // des Leistungszeitraums. Genau so teilt `splitByService` (server/src/serviceSplit.ts) den Betrag. `null`, wenn die

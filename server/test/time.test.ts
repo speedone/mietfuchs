@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dayAt, weekday, addDays, dayAfter, dayBefore, dayNumber, dayOf, isDay, yearAfter, type Day } from '../../shared/time/day.ts'
+import { looseDayNumber, dayAt, weekday, addDays, dayAfter, dayBefore, dayNumber, dayOf, isDay, yearAfter, type Day } from '../../shared/time/day.ts'
 import { addMonths, daysInMonth, firstDay, lastDay, monthOf, monthsOf, shiftMonths, daysInYear, monthAt, monthNumber } from '../../shared/time/month.ts'
 import { clip, cut, days, daysIn, gaps, minus, timeline, union, where, type OpenSpan, type Span, type Spans } from '../../shared/time/span.ts'
 import { daysInMonthOf, measure, monthPart, share, TIME_RULES } from '../../shared/time/measure.ts'
@@ -585,4 +585,16 @@ test('Wochentag, Tag aus Zahlen, Monat als Zahl: gegen den Kalender der Laufzeit
   for (const bad of [[2025, 13, 1], [2025, 0, 1], [2025.5, 1, 1], [2025, 1, NaN]] as const) assert.throws(() => dayAt(bad[0], bad[1], bad[2]), RangeError)
   assert.throws(() => monthNumber('2025-13'), RangeError)
   assert.throws(() => monthAt(1.5), RangeError)
+})
+
+// Was bisher `Date.parse(`${d}T00:00:00Z`) / 86400000` war (Art einer Einheit, Anteil einer geteilten Rechnung): dieselbe
+// Zahl, und `NaN` genau dort, wo es bisher `NaN` war.
+test('Nummer oder NaN: für jeden Text dasselbe wie bisher über den Kalender der Laufzeit', () => {
+  const old = (d: string): number => Date.parse(`${d}T00:00:00Z`) / 86400000
+  const r = randoms(77)
+  const texts = ['2025-02-30', '2025-04-31', '2025-13-01', '2025-00-10', '2025-01-00', '2025-01-32', '2025-1-5', '', 'Sommer', '31.12.2025', '2025-07-01T00:00:00Z', ' 2025-07-01', '0001-01-01', '9999-12-31']
+  for (let i = 0; i < RUNS; i++) texts.push(r.span().from)
+  for (const d of texts) assert.equal(looseDayNumber(d), old(d), JSON.stringify(d))
+  // Ein Jahr oder ein Monat allein las die Laufzeit als dessen Ersten; ein Tag ist das nicht.
+  for (const none of ['2025', '2025-07', null, undefined, 20250101, {}]) assert.equal(looseDayNumber(none), NaN)
 })

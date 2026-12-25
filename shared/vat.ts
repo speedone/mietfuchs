@@ -147,19 +147,14 @@ export function statusChangeTouches(
   if (taxed.length === 0) return false
   const first = taxed.map((s) => s.from).sort(compareText)[0] ?? ''
   const stops = [...(t.vat ?? []).map((s) => s.from), ...[...(before ?? []), ...(after ?? [])].map((s) => s.from.slice(0, 7))].sort(compareText)
-  const last = nextMonthOf(stops[stops.length - 1] ?? first)
+  const last = addMonths(stops[stops.length - 1] ?? first, 1)
   const end = t.end ? t.end.slice(0, 7) : null
-  for (let m = first; compareText(m, last) <= 0 && (end === null || compareText(m, end) <= 0); m = nextMonthOf(m)) {
+  for (let m = first; compareText(m, last) <= 0 && (end === null || compareText(m, end) <= 0); m = addMonths(m, 1)) {
     const step = vatStepAt(t.vat, m)
     if (step === null || step.treatment === 'exempt') continue
     if (landlordStatusAt(before, `${m}-01`) !== landlordStatusAt(after, `${m}-01`)) return true
   }
   return false
-}
-function nextMonthOf(month: string): string {
-  const y = Number(month.slice(0, 4))
-  const m = Number(month.slice(5, 7))
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }
 
 // Ein Umstieg der Staffeln, der nicht bestätigt ist (`amountsBasis: 'gross'`, 15.11), heißt: Die Beträge sind brutto wie

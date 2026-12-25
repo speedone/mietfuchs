@@ -9,6 +9,8 @@
 // Die Sätze folgen dem Wortlaut der rechtlichen Gegenprüfung vom 12.10.2026 (R-M1 bis R-M3) und den Ersatztexten
 // der Prüfung vom 11.10.2026 (R-S1, R-S4, R-S5, C-S7). Eine reine Datei: Die Berechnung reicht Anlagen, Positionen,
 // Mietverhältnisse, den Rechtswert und das Datumsformat herein.
+import { dayBefore } from '../../shared/time/day.ts'
+import { shiftMonths } from '../../shared/time/month.ts'
 import type { CostItem, HeatingEnergy, PreviousSupply, Unit } from '../../shared/types.ts'
 import { servesUnit } from '../../shared/heatingPeriod.ts'
 import { isHeatDelivery } from '../../shared/heatDelivery.ts'
@@ -58,15 +60,7 @@ export function switchFindings(
 }
 
 // Monate abziehen; ein Tag, den es im Zielmonat nicht gibt, wird zum letzten des Monats.
-export function subtractMonths(iso: string, months: number): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  const total = (y ?? 0) * 12 + ((m ?? 1) - 1) - months
-  const year = Math.floor(total / 12)
-  const month = (total % 12) + 1
-  const last = new Date(Date.UTC(year, month, 0)).getUTCDate()
-  const day = Math.min(d ?? 1, last)
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-}
+export const subtractMonths = (iso: string, months: number): string => shiftMonths(iso, -months)
 
 const names = (list: readonly string[]): string => (list.length === 1 ? list[0] ?? '' : `${list.slice(0, -1).join(', ')} und ${list.at(-1) ?? ''}`)
 
@@ -78,7 +72,7 @@ export const announcedInTime = (announcedOn: string, since: string, noticeMonths
 // Der letzte Tag, an dem die Ankündigung nach dieser Auslegung zugehen muss.
 export const lastAnnouncementDay = (since: string, noticeMonths: number): string => {
   const limit = subtractMonths(since, noticeMonths)
-  return new Date(Date.parse(`${limit}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
+  return dayBefore(limit)
 }
 
 // `rule` ist null, wenn das Register für den Tag der Umstellung keine Fassung hat (vor dem 01.07.2013). `firstDay`

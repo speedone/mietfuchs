@@ -6,6 +6,8 @@
 //
 // Hier steht auch `creditedByTenancy` (ledgerStatements.ts reicht es weiter): Diese Datei importiert nichts aus
 // snapshot.ts, damit snapshot.ts sie ohne Kreis lesen kann.
+import { isCalendarMonth } from '../../shared/calendarDay.ts'
+import { addMonths } from '../../shared/time/month.ts'
 import { isDay } from '../../shared/time/day.ts'
 import { dayOfStamp } from '../../shared/today.ts'
 import { periodMonths, periodOfKey } from '../../shared/period.ts'
@@ -136,12 +138,10 @@ const monthText = (month: string): string => `${month.slice(5, 7)}/${month.slice
 
 // Die Monate einer getrennt abgerechneten Heizperiode: die, deren Heizvorauszahlung sie nach `separateOwner` anrechnet.
 function monthsOfHeating(plant: PlantWay, rules: PeriodRules, key: PeriodKey): string[] {
-  const from = new Date(`${String(key)}-01T00:00:00Z`)
-  if (Number.isNaN(from.getTime())) return []
+  if (!isCalendarMonth(String(key))) return []
   const out: string[] = []
   for (let i = 0; i < 24; i++) {
-    const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + i, 1))
-    const month = d.toISOString().slice(0, 7)
+    const month = addMonths(String(key), i)
     if (separateOwner(plant, rules, month)?.key === key) out.push(month)
     else if (out.length > 0) break
   }
