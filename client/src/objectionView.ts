@@ -14,12 +14,13 @@ export const OBJECTIONS_INTRO = 'Was Mieter gegen diese Abrechnung eingewendet h
 export const STATUS_LABEL: Record<ObjectionStatus, string> = { open: 'Offen', done: 'Erledigt' }
 
 // Satz 5: die Frist, gerechnet ab dem Versand; ohne Frist (Gewerbe, kein Versanddatum) kein Satz.
-export const deadlineText = (o: Pick<SettlementObjection, 'sentAt' | 'deadline' | 'sentAtUnreadable'>): string | null =>
-  o.sentAtUnreadable ? unreadableSentText(o.sentAt)
+export const deadlineText = (o: Pick<SettlementObjection, 'sentAt' | 'deadline' | 'sentAtUnreadable'> & Partial<Pick<SettlementObjection, 'earlier'>>): string | null =>
+  o.sentAtUnreadable ? unreadableSentText(o.sentAt, o.earlier === true)
     : o.sentAt && o.deadline ? `Einwendungsfrist bis etwa ${fmtDate(o.deadline)}, gerechnet ab dem Versand am ${fmtDate(o.sentAt)}.` : null
-// Das gespeicherte Versanddatum ist kein Tag (#1374): kein Datum raten, sagen, wo es zu berichtigen ist.
-export const unreadableSentText = (sentAt: string | null): string =>
-  `Das Versanddatum dieser Abrechnung${sentAt ? ` („${sentAt}“)` : ''} lässt sich nicht als Datum lesen. Deshalb nennt Mietfuchs keine Einwendungsfrist. Tragen Sie das Versanddatum an der Abrechnung neu ein.`
+// Das gespeicherte Versanddatum ist kein Tag (#1374): kein Datum raten, sagen, wo es zu berichtigen ist. Eine frühere
+// Fassung (`earlier`) lässt sich nicht mehr ändern; dort nur der Wert und die Folge, ohne Aufforderung.
+export const unreadableSentText = (sentAt: string | null, earlier = false): string =>
+  `Das Versanddatum dieser ${earlier ? 'früheren Fassung' : 'Abrechnung'}${sentAt ? ` („${sentAt}“)` : ''} lässt sich nicht als Datum lesen. Deshalb nennt Mietfuchs keine Einwendungsfrist.${earlier ? '' : ' Tragen Sie das Versanddatum an der Abrechnung neu ein.'}`
 // Ein Versanddatum für einen Satz: als Datum, oder wörtlich, wenn es keines ist.
 export const sentDayText = (sentAt: string): string => (isCalendarDay(sentAt) ? fmtDate(sentAt) : `„${sentAt}“`)
 
