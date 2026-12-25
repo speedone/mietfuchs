@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 import yazl from 'yazl'
 import { openZip, ZipRefusal, type ZipItem, type ZipLimits, type ZipReader } from './zipRead.ts'
 import { backupTempPrefix, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
-import type { DepositStatementInfo, AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
+import type { Payment, DepositStatementInfo, AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { assessmentHeads, bookedFiles, followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
@@ -52,7 +52,7 @@ import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { FREE_LETTER_REQUEST_LIMIT } from '../../shared/freeLetter.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { LedgerAccounts } from './api/ledger.ts'
-import type { TenantClaims, TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, DemandLetterKind, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { SupplementPreview, SupplementsAnswer, TenantClaims, TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, DemandLetterKind, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -72,6 +72,8 @@ import { objectionsView, objectionValues, objectionView, recipientsOf, type Obje
 import { insertObjection, objectionClosings, openObjections, readObjections, removeObjection, updateObjection, type ObjectionClosing, type ObjectionValues, type StoredObjection } from './db/settlementObjections.ts'
 import { objectionLate, versionFor } from '../../shared/objection.ts'
 import { setDispatch } from './db/settlementDispatches.ts'
+import { insertSupplement, readSupplements, removeSupplement, setSupplementSentAt } from './db/supplements.ts'
+import { openReservations, reservationsIn, supplementBalances, supplementOf, withHeatingPlants } from './supplement.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately, monthSpanText } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
@@ -145,7 +147,7 @@ import { offsetPaymentDocs, offsetPaymentIds, offsetPaymentsOf } from './db/lett
 import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2Refunds.ts'
 import type { MatchContext } from './bank/match.ts'
 import type { OpenSettlement, RentAccount } from './bank/settlementMatch.ts'
-import { claimsOfStock, settlementClaimsView, settlementVatInYear, withArrearsOffsets } from './settlementClaims.ts'
+import { supplementDesignation, claimsOfStock, settlementClaimsView, settlementVatInYear, withArrearsOffsets } from './settlementClaims.ts'
 import { laterPrepayments } from './laterPrepayments.ts'
 import { designationChangesNothing } from './bank/monthEffect.ts'
 import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
@@ -200,6 +202,8 @@ import { maintenanceFilename } from '../../shared/maintenanceHistory.ts'
 import { WASTE_COUNT_DAY_DEFAULT, wasteReport, wasteReportCsv } from './wasteReport.ts'
 import { wasteReportFilename } from '../../shared/wasteReport.ts'
 import { rentHistoryCsv, rentHistoryReport } from './rentHistory.ts'
+import { quotedCategories, REOPEN_WITH_SUPPLEMENT } from '../../shared/supplement.ts'
+import { parseReservations, reservationParagraph } from '../../shared/reservation.ts'
 import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { deleteUnitFeature, listUnitFeatures, renameUnitFeature, UnitFeatureError } from './db/unitFeatures.ts'
@@ -2388,6 +2392,13 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
       ...(o.laterPrepaymentCents ? { laterCents: o.laterPrepaymentCents } : {}),
       ...(o.rentArrearsOffsetCents ? { offsetCents: o.rentArrearsOffsetCents } : {}),
     }]))
+    // #1021: Eine Nachberechnung zählt bei ihrer Abrechnung mit, auch wenn die selbst ausgeglichen war und keinen Posten hat.
+    for (const o of open) {
+      if (o.source.kind !== 'property' || o.source.supplement === undefined) continue
+      const key = `objekt:${o.source.propertyId}|${o.source.period}|${o.tenancyId}`
+      const own = openClaims.get(key)
+      openClaims.set(key, { ...own, openCents: (own?.openCents ?? 0) - o.openCents })
+    }
     return (await depositStatements(db, property, asOf, openRent, openClaims)).map((i): DepositStatementInfo => {
       const cents = rentCredit.get(i.tenancyId)
       return cents === undefined ? i : { ...i, rentCreditCents: cents }
@@ -3316,6 +3327,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     propertyId,
     // Meldungen (#893, E9): frisch, sie stehen nicht im Bestand.
     damages: await listDamages(db, propertyId),
+    supplements: (stock.supplements ?? []).filter((x) => x.propertyId === propertyId),
     openObjections: await openObjectionsOf(db, propertyId, units, tenancies, property?.state ?? null),
     // Archiviert (#802, Entwurf 15): Erinnerungen nach dem Übergang entfallen
     archivedOn: property?.archivedOn ?? null,
@@ -3604,6 +3616,9 @@ app.put('/api/properties/:id/period', async (req, res) => {
 
 // ---------- Abrechnung ----------
 
+const supplementsOfClosed = (stock: Stock, closedId: string) => (stock.supplements ?? []).filter((x) => x.closedId === closedId)
+const supplementBalancesOf = (stock: Stock, closedId: string) => supplementBalances(supplementsOfClosed(stock, closedId).map((x) => x.stand))
+
 // Liefert die abgeschlossene (eingefrorene) Abrechnung, falls vorhanden - sonst live berechnet.
 // Eine Funktion für die Route der Oberfläche und die Schnittstelle (#1244): Beide zeigen dieselben Zahlen.
 async function settlementAnswer(property: string, period: BillingPeriod): Promise<Record<string, unknown>> {
@@ -3634,7 +3649,7 @@ async function settlementAnswer(property: string, period: BillingPeriod): Promis
     const archive = await readData((db) => archivedInvoices(db, property, period.key))
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     const statements = withArchivedInvoices(frozenStatements, archive)
-    const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
+    const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers, supplementBalancesOf(stock, closed.id))
     const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true, letters: frozenLettersOf(stand) }) : []
     return { selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending }
@@ -3850,7 +3865,7 @@ async function overviewPartFor(stock: Stock, property: Property, period: Billing
       operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }, await ends(stand.statements, null)), `objekt:${property.id}`, period.key)
       // Die Abweichung braucht keine Datenbank (Integrationsdurchsicht 0.28, C1): auch ohne `io`, für die Auswertung
       // „Ergebnisse der Abrechnungen über die Jahre“ außerhalb der Schlange
-      const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
+      const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day, undefined, supplementBalancesOf(stock, closed.id)))
       if (changed && changed.comparable && changed.deviations.length > 0) {
         deviation = `Die heutige Rechnung ergäbe bei ${changed.deviations.length === 1 ? 'einem Mietverhältnis' : `${changed.deviations.length} Mietverhältnissen`} andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.`
       }
@@ -3891,7 +3906,10 @@ async function overviewPartFor(stock: Stock, property: Property, period: Billing
         await ends(computed.c.statements, { doc: letterDoc(h.period.key, { plantId: plant.id }), periodTo: h.period.to, day, propertyId: property.id })))
     }
   }
-  return overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation })
+  // #1021: Die Beträge sind die der Abrechnung; Nachberechnungen zählen hier nicht mit (#1310).
+  const extra = closed ? supplementsOfClosed(stock, closed.id).length : 0
+  const supplemented = extra === 0 ? null : `Zu dieser Abrechnung gibt es ${extra === 1 ? 'eine Nachberechnung; ihr Ergebnis ist' : `${extra} Nachberechnungen; ihre Ergebnisse sind`} hier nicht enthalten und ${extra === 1 ? 'steht' : 'stehen'} auf der Seite Abrechnung.`
+  return overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation: [deviation, supplemented].filter((x) => x !== null).join(' ') || null })
 }
 
 app.get('/api/settlement-overview', async (req, res) => {
@@ -4032,6 +4050,13 @@ function withOverviewInvoices<T extends { statements: readonly { tenancyId: stri
     const now = invoices.get(st.tenancyId)
     return now ? { ...rest, invoice: { number: now.number, eInvoiceFile: now.eInvoiceFile } } : rest
   }) }
+}
+
+// #1021: der Satz zum Vorbehalt in jedem Anschreiben des Abschlusses; ohne Vorbehalt dieselben Anschreiben.
+function withReservation(letters: Record<string, StatementLetter>, categories: readonly string[]): Record<string, StatementLetter> {
+  if (categories.length === 0) return letters
+  const reservation = reservationParagraph(categories)
+  return Object.fromEntries(Object.entries(letters).map(([id, l]) => [id, { ...l, reservation }]))
 }
 
 const lettersBody = (req: Request) => {
@@ -5101,6 +5126,12 @@ const despiteErrorsOf = (req: Request): string | null | false => {
   if (value === undefined || value === null) return null
   return typeof value === 'string' ? value : false
 }
+// #1021: Kostenarten, deren Rechnung noch aussteht (shared/reservation.ts); fehlt die Angabe, gibt es keinen Vorbehalt.
+const RESERVATIONS_INVALID = 'Der Vorbehalt nennt eine Kostenart, die es nicht gibt oder die nicht umlagefähig ist. Bitte laden Sie die Seite neu.'
+const reservationsOf = (req: Request): string[] | null => {
+  const value: unknown = bodyObject(req).reservations
+  return value === undefined || value === null ? [] : parseReservations(value)
+}
 // #790: die Wahl bei Rückstand der Vorauszahlungen, `{ token, choices: { <Mietverhältnis>: 'paid' | 'agreed' } }`.
 // Fehlt sie, fragt der Server nach; eine falsche Gestalt oder eine unbekannte Wahl ist 400.
 const PREPAYMENT_CHOICE_INVALID = 'Die Wahl zu den Vorauszahlungen nennt die Prüfmarke aus der Rückfrage und je Mieter „paid“ oder „agreed“.'
@@ -5215,6 +5246,8 @@ app.post('/api/settlement/:period/close', async (req, res) => {
   if (despiteErrors === false) return res.status(400).json({ error: DESPITE_ERRORS_INVALID })
   const prepaymentAnswer = prepaymentAnswerOf(req)
   if (prepaymentAnswer === false) return res.status(400).json({ error: PREPAYMENT_CHOICE_INVALID })
+  const reservations = reservationsOf(req)
+  if (reservations === null) return res.status(400).json({ error: RESERVATIONS_INVALID })
   const confirmOffset = bodyObject(req).confirmOffset === true
   // Rechnen und Einfrieren im selben Vorgang: Käme dazwischen eine Änderung an einer
   // Kostenposition durch, fröre Mietfuchs einen Stand ein, den es so nie gegeben hat.
@@ -5249,7 +5282,8 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, ...issueMoment(), dataDir: DATA_DIR, newId, written, invoiceCharges, openLetters: pending })
         invoiceRun.outcome = invoiceOutcome
         const settlement = { ...computed, statements: invoiceOutcome.statements }
-        const frozenStand = stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined) }, APP_VERSION)
+        const letters = withReservation(await openLetters(tx, settlement, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined), reservations)
+        const frozenStand = stampFrozen<StoredSettlement>({ ...settlement, letters, ...(reservations.length > 0 ? { reservations, statements: withHeatingPlants(settlement.statements, (await readStock(tx)).costItems) } : {}) }, APP_VERSION)
         await closeSettlement(tx, {
           id: closedId, propertyId: property, period: period.key, closedAt, sentAt,
           // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
@@ -5649,11 +5683,129 @@ app.get('/api/settlement/:period/history', async (req, res) => {
   }))
 })
 
+// ---------- Nachberechnung zu einer Abrechnung unter Vorbehalt (#1021) ----------
+
+async function supplementScope(db: Database, req: Request) {
+  const property = await propertyOf(db, req)
+  const period = await periodOf(db, req, property)
+  const stock = await readStock(db)
+  const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const closed = allClosed.find((c) => c.propertyId === property && c.period === period.key)
+  if (!closed) throw new RouteProblem(404, 'Abrechnung ist nicht abgeschlossen.')
+  return { property, period, stock, closed, supplements: supplementsOfClosed(stock, closed.id) }
+}
+type SupplementScope = Awaited<ReturnType<typeof supplementScope>>
+function supplementsAnswer(scope: SupplementScope): SupplementsAnswer {
+  const { period, closed, supplements } = scope
+  const reservations = reservationsIn(closed.settlement)
+  const deadline = settlementDeadline(period)
+  return {
+    reservations, open: openReservations(reservations, supplements.map((x) => x.stand)), deadline, deadlinePassed: today() > deadline,
+    supplements: supplements.map((x, k) => { const keep = supplementKeep(scope, k + 1); return { id: x.id, createdAt: x.createdAt, sentAt: x.sentAt, stand: x.stand, ...(keep === null ? {} : { keep }) } }),
+  }
+}
+// Zahlungen und Raten nennen die Nachberechnung über ihre Nummer; die nächste bekäme dieselbe und erbte sie.
+function supplementKeep({ property, period, stock }: SupplementScope, n: number): string | null {
+  const key = supplementDesignation(property, period.key, n)
+  const paid = (stock.payments as readonly Payment[]).filter((p) => p.designatedSettlement === key).length
+  const plans = (stock.installmentPlans ?? []).filter((p) => p.designation === key).length
+  if (paid + plans === 0) return null
+  const what = [...(paid > 0 ? [paid === 1 ? '1 Zahlung' : `${paid} Zahlungen`] : []), ...(plans > 0 ? [plans === 1 ? 'eine Ratenvereinbarung' : `${plans} Ratenvereinbarungen`] : [])]
+  return `Dieser Nachberechnung ${paid + plans === 1 ? 'ist' : 'sind'} ${andList(what)} zugeordnet, deshalb lässt sie sich nicht löschen. Ordnen Sie die Zahlung zuerst anders zu bzw. löschen Sie die Ratenvereinbarung.`
+}
+function replacesOf(value: unknown): Record<string, string> {
+  if (value === undefined || value === null) return {}
+  const entries: [string, unknown][] = typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : [['', null]]
+  return Object.fromEntries(entries.map(([id, old]): [string, string] => {
+    if (typeof old !== 'string') throw new RouteProblem(400, 'Die Zuordnung der neuen zu den entfallenen Kosten ist unlesbar. Bitte laden Sie die Seite neu.')
+    return [id, old]
+  }))
+}
+// Rechnet die Nachberechnung aus dem Rumpf: `categories`, `receivedOn` (Eingang der Unterlagen, darf fehlen), `claimLate`,
+// `replaces` (bestätigte Zuordnung neuer zu entfallenen Positionen, zählt nur nach der Frist).
+async function computeSupplement(db: Database, req: Request, scope: SupplementScope): Promise<SupplementPreview> {
+  const { property, period, stock, closed, supplements } = scope
+  const body = bodyObject(req)
+  const reservations = reservationsIn(closed.settlement)
+  const categories = parseReservations(body.categories)
+  if (categories === null || categories.length === 0) throw new RouteProblem(400, 'Wählen Sie mindestens eine Kostenart für die Nachberechnung.')
+  const foreign = categories.filter((c) => !reservations.includes(c))
+  if (foreign.length > 0) throw new RouteProblem(400, `Diese Abrechnung wurde nicht mit Vorbehalt für ${quotedCategories(foreign)} abgeschlossen. Ohne Vorbehalt gibt es dazu keine Nachberechnung.`)
+  const received: unknown = body.receivedOn
+  if (received !== undefined && received !== null && received !== '' && (typeof received !== 'string' || !isCalendarDay(received))) throw new RouteProblem(400, 'Bitte geben Sie an, wann die Unterlagen eingegangen sind.')
+  const receivedOn = typeof received === 'string' && received !== '' ? received : null
+  if (receivedOn !== null && receivedOn > tomorrow()) throw new RouteProblem(400, 'Der Eingang der Unterlagen liegt nach heute.')
+  const replaces = replacesOf(body.replaces)
+  const day = today()
+  const current = settlementOf(stock, property, period, day)
+  const letters = await openLetters(db, current, { propertyId: property, period: period.key }, stock)
+  const result = supplementOf({
+    frozen: closed.settlement, earlier: supplements.map((x) => x.stand), current, letters, categories,
+    title: `Betriebskostenabrechnung ${periodLabel(period)}`, period: periodLabel(period), deadline: settlementDeadline(period), today: day,
+    heatingItems: stock.costItems,
+    receivedOn, claimLate: body.claimLate === true, replaces, sentAtOf: (id) => tenantSentAt(closed, id),
+  })
+  if (typeof result === 'string') throw new RouteProblem(409, result)
+  return result
+}
+async function supplementById(db: Database, req: Request) {
+  const scope = await supplementScope(db, req)
+  const stored = scope.supplements.find((x) => x.id === req.params.id)
+  if (!stored) throw new RouteProblem(404, 'Diese Nachberechnung gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+  return { ...scope, stored }
+}
+const supplementsNow = async (db: Database, req: Request) => supplementsAnswer(await supplementScope(db, req))
+
+app.get('/api/settlement/:period/supplements', async (req, res) => {
+  res.json(await readData((db) => supplementsNow(db, req)))
+})
+app.post('/api/settlement/:period/supplements/preview', async (req, res) => {
+  res.json(await readData(async (db) => computeSupplement(db, req, await supplementScope(db, req))))
+})
+app.post('/api/settlement/:period/supplements', async (req, res) => {
+  res.status(201).json(await writeData(async (db) => {
+    const scope = await supplementScope(db, req)
+    const { stand, token } = await computeSupplement(db, req, scope)
+    // Eingefroren wird nur, was das Fenster gezeigt hat.
+    if (bodyObject(req).token !== token) throw new RouteProblem(409, 'Die Zahlen haben sich inzwischen geändert. Angelegt wurde nichts. Bitte prüfen Sie die Nachberechnung noch einmal.')
+    await insertSupplement(db, { id: newId(), closedId: scope.closed.id, createdAt: serverNow().toISOString(), stand }, APP_VERSION)
+    return supplementsNow(db, req)
+  }))
+})
+app.put('/api/settlement/:period/supplements/:id', async (req, res) => {
+  const sentAt = sentAtOf(req)
+  if (sentAt === false) return res.status(400).json({ error: SENT_AT_INVALID })
+  res.json(await writeData(async (db) => {
+    const { stored, period } = await supplementById(db, req)
+    checkSentAt(sentAt, stored.sentAt, period.to)
+    await setSupplementSentAt(db, stored.id, sentAt)
+    return supplementsNow(db, req)
+  }))
+})
+app.delete('/api/settlement/:period/supplements/:id', async (req, res) => {
+  res.json(await writeData(async (db) => {
+    const { stored, ...scope } = await supplementById(db, req)
+    const { supplements } = scope
+    if (stored.sentAt !== null) throw new RouteProblem(409, 'Diese Nachberechnung ist als versendet eingetragen und bleibt deshalb erhalten. Stimmt das Datum nicht, leeren Sie es zuerst.')
+    // Eine spätere rechnet auf dieser weiter.
+    if (supplements.at(-1)?.id !== stored.id) throw new RouteProblem(409, 'Löschen lässt sich nur die letzte Nachberechnung, denn die späteren rechnen auf ihr weiter.')
+    const keep = supplementKeep(scope, supplements.length)
+    if (keep !== null) throw new RouteProblem(409, keep)
+    await removeSupplement(db, stored.id)
+    return supplementsNow(db, req)
+  }))
+})
+
 // Wieder öffnen: Der Stand wandert in den Verlauf, es gilt wieder die laufende Berechnung (#56).
 app.delete('/api/settlement/:period/close', async (req, res) => {
   const gefunden = await writeData(async (db) => {
     const property = await propertyOf(db, req)
     const periodKey = (await periodOf(db, req, property)).key
+    // #1021: Die Nachberechnung bezieht sich auf genau diesen Stand.
+    const closed = await findClosedSettlement(db, property, periodKey)
+    if (closed && (await readSupplements(db)).some((x) => x.closedId === closed.id)) {
+      throw new RouteProblem(409, REOPEN_WITH_SUPPLEMENT)
+    }
     // #1013: Mit dem Wiederöffnen fallen die Buchungen der Aufrechnung im selben Vorgang weg.
     return reopenSettlement(db, property, periodKey, newId(), async (tx, stand) => {
       await unfreezeFuelCarries(tx, stand)

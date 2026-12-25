@@ -57,6 +57,35 @@ test('#763: ein ausgezogener Mieter steht im Posten seines Objekts, mit Namen, E
   assert.deepEqual(view.unassigned.map((u) => [u.tenantName, u.cents]), [['Anna Becker', 700]], 'nur Zahlungen des Objekts; vor dem Zeitraumende')
 })
 
+// #1021: Eine Nachberechnung steht neben ihrer Abrechnung, entsteht aber oft erst nach der Abrechnung des Folgejahrs.
+test('#1021: eine Zahlung ohne Zuordnung tilgt zuerst, was bei ihrem Eingang schon offen war, nicht die spätere Nachberechnung', () => {
+  const y25 = balance({ dueCents: 40000, sentAt: '2026-03-01' })
+  const y26 = balance({ key: 'objekt:h|2026-01|t1', label: 'Abrechnung 2026', periodTo: '2026-12-31', sentAt: '2027-03-01', closedOn: '2027-02-20', dueCents: 40000 })
+  const extra = (dueCents: number) => balance({ key: 'objekt:h|supplement-1|2025-01|t1', label: 'Nachberechnung', dueCents, sentAt: null, closedOn: '2027-06-01', supplement: true })
+  const open = (list: ClosedBalance[], payments: Payment[]) => {
+    const r = settlementLedgerOf(list, payments)
+    return [...list.map((b) => r.open.find((o) => o.key === b.key)?.openCents), r.unassigned.reduce((a, u) => a + u.cents, 0)]
+  }
+  const both = [pay('a', '2026-04-01', 40000), pay('b', '2027-04-01', 40000)]
+  assert.deepEqual(open([y25, extra(15000), y26], both), [0, 15000, 0, 0])
+  // Auch eine Zahlung vor dem Versand der Abrechnung 2026 gehört zu ihr: Beide Posten gab es noch nicht, es bleibt beim Bisherigen
+  assert.deepEqual(open([y25, extra(15000), y26], [both[0] ?? assert.fail(), pay('b', '2027-02-01', 40000)]), [0, 15000, 0, 0])
+  // Überzahlt: Erst wenn sonst nichts offen ist, deckt der Rest die Nachberechnung (50 € auf 150 €)
+  assert.deepEqual(open([y25, extra(15000), y26], [both[0] ?? assert.fail(), pay('b', '2027-04-01', 45000)]), [0, 10000, 0, 0])
+  // Nach der Nachberechnung gezahlt: Die Abrechnung 2026 ist die ältere Schuld (§ 366 Abs. 2 BGB)
+  assert.deepEqual(open([y25, extra(15000), y26], [both[0] ?? assert.fail(), pay('b', '2027-06-20', 45000)]), [0, 10000, 0, 0])
+  // Ein Versanddatum vor dem Anlegen macht sie nicht älter
+  assert.deepEqual(open([y25, { ...extra(15000), sentAt: '2027-02-01' }, y26], both), [0, 15000, 0, 0])
+  // Entsteht die Nachberechnung vor der Abrechnung 2026, ist sie die ältere
+  const early = { ...extra(15000), closedOn: '2026-11-01' }
+  assert.deepEqual(open([y25, early, y26], [both[0] ?? assert.fail(), pay('b', '2026-12-01', 15000), pay('c', '2027-04-01', 40000)]), [0, 0, 0, 0])
+  assert.deepEqual(open([y25, early, y26], [both[0] ?? assert.fail(), pay('c', '2027-04-01', 40000)]), [0, 0, 15000, 0])
+  // Guthaben: Die Auszahlung zu 2026 deckt nicht das spätere Guthaben der Nachberechnung
+  assert.deepEqual(open([{ ...y25, dueCents: -5000 }, extra(-7000), { ...y26, dueCents: -9000 }], [pay('a', '2026-04-01', -5000), pay('b', '2027-04-01', -9000)]), [0, -7000, 0, 0])
+  // Nachzahlung und Guthaben nebeneinander: Eine Zahlung des Mieters mindert kein Guthaben
+  assert.deepEqual(open([y25, extra(-10000)], [pay('a', '2026-04-01', 30000)]), [10000, -10000, 0])
+})
+
 // Integrationsdurchsicht vor 0.20.0: Ein gelöschtes Mietverhältnis verliert seine Zahlungen (Kaskade); sein Ergebnis im
 // eingefrorenen Abschluss bliebe sonst als Posten ohne Namen und mit vollem Betrag in Cockpit, Mietkonto und Übersicht.
 test('#763: der Posten eines gelöschten Mietverhältnisses steht nicht mehr in der Liste', () => {
@@ -149,6 +178,13 @@ test(`#763 Invarianten (${RUNS} Bestände, Startwert 763): Rest = Ergebnis minus
       }
     }
     assert.deepEqual(settlementLedgerOf(balances, []).open.map((o) => o.openCents), balances.map((b) => b.dueCents), `Lauf ${run}: ohne Zahlung alles offen`)
+    // #1021: Eine Nachberechnung ändert nichts daran, was die Zahlungen vor ihr getilgt haben, und die übrigen Posten bekommen nie
+    // weniger als zuvor aus Zahlungen vor ihr. Ohne sie ist die Reihenfolge die nach dem Zeitraum.
+    const since = `${2024 + (run % 4)}-06-15`
+    const extra = balance({ key: 'objekt:h|supplement-1|2023-01|t1', periodTo: '2023-12-31', dueCents: run % 3 === 0 ? -20000 : 20000, sentAt: null, closedOn: since, supplement: true })
+    const withExtra = settlementLedgerOf([...balances, extra], payments).open
+    const early = (o: { payments: { date: string; cents: number }[] } | undefined) => (o?.payments ?? []).filter((x) => x.date < since)
+    for (const o of open) assert.deepEqual(early(withExtra.find((x) => x.key === o.key)), early(o), `Lauf ${run}: Nachberechnung verdrängt frühere Tilgung`)
     // Reihenfolge der Eingabe ändert nichts (dieselbe Zahlung tilgt in jeder Ansicht dasselbe).
     const shuffled = settlementLedgerOf([...balances].reverse(), [...payments].reverse())
     const byKey = new Map(shuffled.open.map((o) => [o.key, o.openCents]))

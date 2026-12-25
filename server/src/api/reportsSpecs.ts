@@ -10,7 +10,7 @@ import { AmountBasisSchema, asOf, calendarYear, cents, day, noticeCode, NoticeLe
 
 // ---------- Fristen ----------
 export const DeadlineKindSchema = z.enum([
-  'settlement', 'objection', 'openObjection', 'deposit', 'calibration', 'loanFixedRate', 'rentStep', 'rentIncrease', 'rentConsent',
+  'settlement', 'objection', 'reservation', 'openObjection', 'deposit', 'calibration', 'loanFixedRate', 'rentStep', 'rentIncrease', 'rentConsent',
   'duty', 'dutiesMissingDate', 'requestsOpen', 'custom', 'invoiceDue', 'claimLimitation', 'installment', 'depositRate',
 ])
 export const DutyRankSchema = z.enum(['due', 'dutyNoInterval', 'recommended'])
@@ -20,7 +20,7 @@ export const DeadlineStageSchema = z.enum([
 ])
 export const DeadlineSchema = z.object({
   id: z.string().describe('Kennung des Eintrags, gleichbleibend, solange er besteht'),
-  kind: DeadlineKindSchema.describe('settlement Abrechnung versenden, objection Einwendungsfrist des Mieters, openObjection offene Einwendung, deposit Kaution nach Auszug, calibration Eichfrist, '
+  kind: DeadlineKindSchema.describe('settlement Abrechnung versenden, objection Einwendungsfrist des Mieters, reservation Nachberechnung zu einer Abrechnung unter Vorbehalt, openObjection offene Einwendung, deposit Kaution nach Auszug, calibration Eichfrist, '
     + 'loanFixedRate Ende der Zinsbindung, rentStep neue Stufe der Staffelmiete, rentIncrease Mieterhöhung möglich, rentConsent Zustimmung zur Mieterhöhung, duty Prüfung oder Wartung, '
     + 'dutiesMissingDate Prüfungen ohne Datum der letzten Prüfung, requestsOpen offene Meldungen von Mietern, custom eigener Termin, invoiceDue Rechnung mit Umsatzsteuer, '
     + 'claimLimitation Verjährung einer Forderung, installment Rate einer Ratenvereinbarung, depositRate Rate der Kaution'),
@@ -29,7 +29,7 @@ export const DeadlineSchema = z.object({
   dateMeaning: z.enum(['due', 'ends', 'from', 'since']).nullable().describe('due: bis dahin zu tun; ends: an diesem Tag endet eine Frist oder Bindung; from: ab diesem Tag gilt es oder ist es möglich; since: offen seit'),
   latestDate: day.nullable().describe('spätester Tag, wo es neben date einen gibt: Ende des Spielraums einer empfohlenen Prüfung, letzter Tag einer pünktlichen Zahlung'),
   guidelineOnly: z.boolean().describe('true: Es geht nur um Gewerbe, Stellplatz oder Lager; das Datum ist ein Anhalt und keine gesetzliche Frist'),
-  stage: DeadlineStageSchema.nullable().describe('Stand: Abrechnung notClosed nicht abgeschlossen, notSent nicht versandt, partlySent nicht an alle versandt; Einwendung received eingegangen, receivedLate vermutlich verspätet eingegangen; '
+  stage: DeadlineStageSchema.nullable().describe('Stand: Abrechnung und Nachberechnung notClosed nicht abgeschlossen bzw. angelegt, notSent nicht versandt, partlySent nicht an alle versandt; Einwendung received eingegangen, receivedLate vermutlich verspätet eingegangen; '
     + 'Kaution settle abrechnen, settleOrHandOver abrechnen oder dem Erwerber übergeben; Mieterhöhung exclusionOpen: ob der Vertrag sie ausschließt, ist nicht eingetragen; '
     + 'Zustimmung consentRunning Frist des Mieters läuft, suitRunning Klagefrist läuft, lapsed beide vorbei, refused abgelehnt, partial teilweise zugestimmt; '
     + 'Raten planLapsed Verfallklausel ausgelöst, planToCheck Vereinbarung prüfen; Kaution arrearsThreshold: Rückstand nach § 569 Abs. 2a BGB erreicht'),

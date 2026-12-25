@@ -85,6 +85,13 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
         details: ['Bis zu diesem Tag muss die Abrechnung den Mietern zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.'],
         personal: item.missing ? [`Noch nicht versendet an: ${item.missing.join(', ')}`] : [],
       }
+    case 'reservation':
+      return {
+        title: `Nachberechnung zur Abrechnung ${item.label} ${item.unsent ? 'versenden' : 'offen'} (Frist)`,
+        details: [item.unsent ? 'Die Nachberechnung ist angelegt, aber noch ohne Versanddatum. Es zählt der Zugang beim Mieter.'
+          : 'Die Abrechnung ist unter Vorbehalt abgeschlossen. Bis zu diesem Tag muss die Nachberechnung den Mietern zugehen; kommt die Rechnung ohne Ihr Verschulden später, im Regelfall innerhalb von drei Monaten danach (§ 556 Abs. 3 BGB).'],
+        personal: [],
+      }
     case 'objection':
       // #316 (Durchsicht S2): nur Gewerbe, Stellplatz oder Lager.
       if (item.nonResidential) return {
@@ -93,7 +100,7 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
         personal: [],
       }
       return {
-        title: `Einwendungsfrist der Mieter endet etwa, ${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label}`,
+        title: `Einwendungsfrist der Mieter endet etwa, ${item.supplement ? 'Nachberechnung' : item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label}`,
         details: ['Gerechnet ab dem Versanddatum bis zum Monatsende (§ 556 Abs. 3 Satz 5 BGB). Geht die Abrechnung später zu, endet die Frist später.'],
         personal: item.tenants ? [`Mieter: ${item.tenants.join(', ')}`] : [],
       }

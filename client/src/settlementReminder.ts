@@ -15,11 +15,12 @@ import { entranceOf, premisesOf, recipientLines, returnLine, unitAddress, type E
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import type { DemandLetterTexts } from '../../shared/demandLetterTexts.ts'
 import { salutationOf } from '../../shared/letter.ts'
+import { andList } from '../../shared/wording.ts'
 import { fmtDate, fmtEuro } from './api'
 import { afterIntro, demandParts, demandPurpose, type DemandValues } from './demandLetter'
 import { demandValues, purposeFits } from './rentLetter'
 import { infoRows, type LabeledRow } from './letterView'
-import { vatSplit } from './settlementClaimsView'
+import { payoutCents, vatSplit } from './settlementClaimsView'
 import type { Property, SettlementClaim, Tenancy } from './types'
 
 export type ReminderView = {
@@ -55,6 +56,24 @@ export const remindable = (c: Pick<SettlementClaim, 'openCents' | 'installmentPl
 // Der Betrag, um den die Erinnerung bittet: ohne Vereinbarung der offene Rest, mit ihr nur das Überfällige.
 const remindCents = (c: Pick<SettlementClaim, 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>): number =>
   c.installmentPlanId === undefined ? c.openCents : Math.min(c.openCents, Math.max(0, c.installmentOverdueCents ?? 0))
+
+// Vor der Zahlungserinnerung zu einer Nachzahlung (#1021): Steht demselben Mieter ein Guthaben zu, etwa aus einer
+// Nachberechnung, forderte die Erinnerung mehr, als er unterm Strich schuldet. Verrechnet wird nicht von selbst (§ 388 BGB).
+export function reminderCreditNote(claims: readonly SettlementClaim[], claim: SettlementClaim): string | null {
+  const credits = claims.filter((c) => c.tenancyId === claim.tenancyId && c.key !== claim.key && payoutCents(c) < 0)
+  if (credits.length === 0) return null
+  const cents = 0 - credits.reduce((a, c) => a + payoutCents(c), 0)
+  // Mehrere offene Nachzahlungen teilen sich das eine Guthaben: Genannt wird dann die Summe aller.
+  const owed = claims.filter((c) => c.tenancyId === claim.tenancyId && c.openCents > 0)
+  const total = owed.reduce((a, c) => a + c.openCents, 0)
+  const rest = total - cents
+  const result = rest <= 0 ? 'ist nichts mehr zu zahlen'
+    : owed.length === 1 ? `sind noch ${fmtEuro(rest)} zu zahlen` : `sind aus ${andList(owed.map((c) => c.label))} zusammen noch ${fmtEuro(rest)} zu zahlen statt ${fmtEuro(total)}`
+  // Mit Ratenvereinbarung mahnt die Erinnerung nur das Fällige an, die Summe hier ist der ganze offene Betrag.
+  const later = rest > 0 && owed.some((c) => remindCents(c) < c.openCents) ? ', die noch nicht fälligen Raten eingerechnet' : ''
+  return `${claim.tenantName} hat zugleich ein Guthaben von ${fmtEuro(cents)} (${credits.map((c) => c.label).join(', ')}) bei Ihnen offen. Die Erinnerung nennt es nicht und bittet um ${fmtEuro(remindCents(claim))}. ` +
+    `Klären Sie zuerst, ob beides verrechnet wird: Dann ${result}${later}.`
+}
 
 // Vorgabe für „Bitte zahlen bis“: zwei Wochen ab heute. Eine Vorgabe, keine Frist aus dem Gesetz; der Vermieter ändert sie.
 export function defaultPayBy(today: string): string {

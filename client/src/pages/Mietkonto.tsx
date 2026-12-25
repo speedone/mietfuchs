@@ -50,7 +50,7 @@ import Card from '../components/Card'
 import DisclosureButton from '../components/DisclosureButton'
 import { arrearsList, foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold, type FoldState } from '../ledgerFold'
 import { arrearsOffsetNote, claimPaymentForm, claimsForYear, claimView, offsetHints, unassignedForYear, unassignedText } from '../settlementClaimsView'
-import { remindable } from '../settlementReminder'
+import { remindable, reminderCreditNote } from '../settlementReminder'
 import { localToday } from '../periodForm'
 import { fetchRatePayment, payableRate, type RateOrigin } from '../installmentPayment'
 import SettlementReminderDrawer from '../components/SettlementReminder'
@@ -1450,7 +1450,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {reminder && (() => {
         const t = tenancies.find((x) => x.id === reminder.tenancyId)
         return t ? (
-          <SettlementReminderDrawer claim={reminder} tenancy={t} property={property ?? null} unit={units.find((u) => u.id === t.unitId) ?? null} units={units} onClose={() => setReminder(null)}
+          <SettlementReminderDrawer claim={reminder} creditNote={reminderCreditNote(claims?.claims ?? [], reminder)} tenancy={t} property={property ?? null} unit={units.find((u) => u.id === t.unitId) ?? null} units={units} onClose={() => setReminder(null)}
             landlord={effectiveLandlord(property ?? null, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })} />
         ) : null
       })()}

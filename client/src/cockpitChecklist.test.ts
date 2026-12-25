@@ -148,6 +148,16 @@ test('#1016: Eine offene Einwendung dieses Zeitraums ist zu tun, eine andere ste
   expect(row([{ ...o, heating: 'h1|2024-05' }])?.focus).toEqual({ kind: 'heatingObjections', id: 'h1|2024-05' })
 })
 
+test('#1021: Ein offener Vorbehalt dieses Zeitraums ist nach dem Versand noch zu tun', () => {
+  const o = { kind: 'reservation' as const, id: 'reservation:2025-01', date: '2026-12-31', period: periodKey('2025-01'), label: '2025', categories: ['Grundsteuer'] }
+  const row = (items: UpcomingDeadline[]) => checklist([], [shop], true, undefined, { closed: { closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-10' }, names: ['Adler'] }, { today: TODAY, until: TODAY, items })
+    .find((c) => c.title === 'Nachberechnung')
+  expect(row([])).toBeUndefined()
+  expect(row([{ ...o, period: periodKey('2024-01') }])).toBeUndefined()
+  expect(row([o])).toMatchObject({ level: 'gelb', followUp: true, focus: { kind: 'section', section: 'supplement' }, detail: expect.stringContaining('Vorbehalten ist noch „Grundsteuer“') })
+  expect(row([{ ...o, unsent: true }])?.detail).toContain('noch ohne Versanddatum')
+})
+
 test('#699: Fehlt der Versand nur dem Gewerbemieter, droht keine Frist des § 556, auch nach zwölf Monaten nicht', () => {
   const closed = { closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-10', dispatches: [{ tenancyId: 'Laden', ownDate: true, sentAt: null, delivery: null }] }
   const row = (commercial?: string) => checklist([], [shop], true, { changes: [], year: 2025, items: () => [] }, { closed, names: ['Adler', 'Laden'], today: '2027-02-10', ...(commercial ? { commercial } : {}) })

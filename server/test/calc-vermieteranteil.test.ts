@@ -9,6 +9,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotMeter, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
+import { supplementOf } from '../src/supplement.ts'
+import { stampFrozen } from '../src/frozenStand.ts'
+import { lettersOf } from '../../shared/letter.ts'
 import type { LandlordPart } from '../../shared/types.ts'
 
 const tenancy = (id: string, unitId: string, over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
@@ -185,6 +188,34 @@ test('Vermieteranteil, Hauptzähler: Ist der Rest Eigenanteil, bleibt der Verbra
   assert.deepEqual(partsOf(of({})), [{ reason: 'selfUse', cents: 60000 }, { reason: 'vacancy', cents: 20000 }])
   // Ab 01.07. vermietet und leer: 181/365 des Rests Eigenanteil, der übrige Rest beim Hauptzähler, der Leerstand unverändert
   assert.deepEqual(partsOf(of({ usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })), [{ reason: 'selfUse', cents: 29753 }, { reason: 'mainMeterRest', cents: 30247 }, { reason: 'vacancy', cents: 20000 }])
+})
+
+test('Nachberechnung (#1021) zu einem Abschluss mit den Gründen aus 0.29.0: Ein anderer Grund beim Vermieter ist kein Unterschied', () => {
+  const of = (amountCents: number) => settle({
+    units: [unit('a'), unit('b'), unit('d'), unit('c', { participates: false, selfUsed: true, usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })],
+    tenancies: [tenancy('t-a', 'a', { start: '2024-01-01' }), tenancy('t-d', 'd', { start: '2024-01-01' })],
+    costItems: [{ ...water, amountCents }],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b'), meter('zd', 'd')],
+    readings: [...used('hz', 120), ...used('za', 37), ...used('zb', 20), ...used('zd', 7)],
+  })
+  const now = of(120001)
+  assert.deepEqual(partsOf(now), [{ reason: 'selfUse', cents: 27770 }, { reason: 'mainMeterRest', cents: 28231 }, { reason: 'vacancy', cents: 20000 }])
+  // So teilte v0.29.0 denselben Bestand auf (dort gerechnet), mit denselben Anteilen der Mieter: 370,00 und 70,00 €
+  const parts: LandlordPart[] = [{ reason: 'selfUse', cents: 27770 }, { reason: 'mainMeterRest', cents: 48231 }]
+  assert.deepEqual(now.statements.map((st) => st.rows.map((r) => r.shareCents)), [[37000], [7000]])
+  const old = { ...now, letters: {}, landlord: { ...now.landlord, rows: now.landlord.rows.map((r) => ({ ...r, landlordParts: parts })) } }
+  const supplement = (current: ComputedSettlement, late: boolean) => supplementOf({
+    frozen: stampFrozen({ ...old, reservations: [water.category] }, '0.29.0'), earlier: [], current, categories: [water.category], title: 'T', period: 'P',
+    letters: lettersOf(current, { settings: { landlordName: 'V', iban: '', paymentDeadlineDays: 30 }, property: null, tenancies: [], installation: {}, propertyTexts: {}, own: {}, asOf: '2027-06-01' }),
+    deadline: late ? '2026-12-31' : '2027-12-31', today: '2027-06-01', receivedOn: null, claimLate: false, sentAtOf: () => null, heatingItems: [],
+  })
+  const result = (current: ComputedSettlement, late: boolean) => {
+    const r = supplement(current, late)
+    return typeof r === 'string' ? assert.fail(r) : { cents: r.stand.statements.map((st) => st.balanceCents), rows: r.stand.statements.flatMap((st) => st.rows).filter((x) => x.differenceCents !== 0).length, late: r.lateCents }
+  }
+  for (const late of [false, true]) assert.deepEqual(result(now, late), { cents: [0, 0], rows: 0, late: 0 })
+  // Kommt eine Rechnung über 120 € mehr, zählt nur sie: 37/120 und 7/120 davon als Nachzahlung
+  assert.deepEqual(result(of(132001), false), { cents: [-3700, -700], rows: 2, late: 0 })
 })
 
 test('Vermieteranteil, vereinbarte Anteile: der verfallene Anteil einer Wohnung außerhalb ist kein „Rest unter 100 % der vereinbarten Anteile“', () => {

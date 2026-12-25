@@ -34,6 +34,7 @@ import type { OverviewRow } from '../../shared/tenantOverview.ts'
 import { frozenOverviewOf, heatingRows, operatingRows, type RowContext } from '../src/tenantOverview.ts'
 import { frozenOffsets } from '../src/letterOffset.ts'
 import { settledTenantsIn } from '../src/settlementDispatch.ts'
+import { reservationsIn } from '../src/supplement.ts'
 import { frozenCostPerAreaOf } from '../src/costPerArea.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -98,6 +99,8 @@ const READERS: Record<string, (stand: unknown) => unknown> = {
   frozenCostPerAreaOf: (stand) => frozenCostPerAreaOf(stand),
   // Versand je Mieter (#699): die Mieter des Stands mit ihrem Namen
   settledTenantsIn: (stand) => settledTenantsIn(stand),
+  // Nachberechnung (#1021): die vorbehaltenen Kostenarten
+  reservationsIn: (stand) => reservationsIn(stand),
   compareWithFrozen: (stand) => {
     const c = compareWithFrozen(stand, { statements: [] }, '2099-12-31', '2000-01-01')
     return { comparable: c.comparable, deviations: c.deviations.map((d) => [d.tenancyId, d.frozenBalanceCents]) }
@@ -155,6 +158,7 @@ const NOT_YET_FED: Record<string, string> = {
   'invoiceFactsIn.vat': 'Umsatzsteuer im Saldo steht erst in Ständen ab #316 (S1-6a); keine veröffentlichte Fassung schließt mit Umsatzsteuer ab',
   'invoiceFactsIn.invoice': 'die Rechnungsnummer vergibt erst der Abschluss ab #316 S1-7',
   'frozenOffsets': 'die Aufrechnung im Anschreiben gibt es erst ab #1013; keine veröffentlichte Fassung friert sie ein (gefüllt in frozen-pfade.test.ts und api-aufrechnung.test.ts)',
+  'reservationsIn': 'einen Vorbehalt gibt es erst ab #1021; gefüllt in api-nachberechnung.test.ts',
   'frozenCostPerAreaOf.unitsWithoutArea': 'die Einheiten ohne Wohnfläche friert erst die Durchsicht zu #1101 ein (additiv); gefüllt in frozen-pfade.test.ts und api-kosten-je-m2.test.ts',
   'frozenCostPerAreaOf.balanceCents': 'der Ausgleich zur Abrechnung entsteht nur aus einem Stand, der die Regel verletzt; kein veröffentlichter tut das (gefüllt in cost-per-area.test.ts)',
   'openingTakenOverIn.takenOver': 'wahr erst an einer abgeschlossenen Heizperiode, die ihren Anfangsbestand aus der Vorperiode übernahm; das Folgejahr bleibt in 0.19.0+heizung mit Absicht offen, damit der Server von heute es aus dem Vorjahr rechnet',
@@ -218,7 +222,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
   // Gelesen wird nur über `openFrozen` (frozenStand.ts); wer dazukommt, nimmt seine Leser in READERS auf.
   // index.ts reicht den Stand an die Seite (GET der Abrechnung, Heizkostenabrechnung, Übernahme in die Staffel): als
   // Ganzes, wie zugestellt; was daraus gerechnet wird, liest ein Leser aus READERS.
-  const KNOWN = ['absorbedPrepayments.ts', 'costPerArea.ts', 'db/deposits.ts', 'db/fuel.ts', 'fuelStock.ts', 'index.ts', 'letterOffset.ts', 'prepaymentSteps.ts', 'settlementClaims.ts', 'settlementDiff.ts', 'settlementDispatch.ts', 'settlementExport.ts', 'snapshot.ts', 'tenantOverview.ts']
+  const KNOWN = ['absorbedPrepayments.ts', 'costPerArea.ts', 'db/deposits.ts', 'db/fuel.ts', 'db/supplements.ts', 'fuelStock.ts', 'index.ts', 'letterOffset.ts', 'prepaymentSteps.ts', 'settlementClaims.ts', 'settlementDiff.ts', 'settlementDispatch.ts', 'settlementExport.ts', 'snapshot.ts', 'supplement.ts', 'tenantOverview.ts']
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
   const callers = files(SRC).filter((f) => !f.endsWith('frozenStand.ts') && /\bopenFrozen\(/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(SRC, f).split(path.sep).join('/')).sort()
   assert.deepEqual(callers, KNOWN)
@@ -229,7 +233,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
 // der über `openFrozen` liest, oder steht hier mit Grund. Gesucht wird nach dem Muster der übrigen Quelltext-Wächter
 // zeilenweise; ein Zugriff über einen anderen Namen als `settlement` sähe der Wächter nicht (Grenze).
 test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759)', () => {
-  const READER_CALL = /\b(openFrozen|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf|frozenOffsets|frozenCostSourceOf|settledTenantsIn)\(/
+  const READER_CALL = /\b(openFrozen|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf|frozenOffsets|frozenCostSourceOf|settledTenantsIn|reservationsIn)\(/
   // Datei, ein Stück der Zeile, Grund
   const ALLOWED: [string, string, string][] = [
     ['db/fuelStock.ts', '.map((c) => c.settlement)', 'die Stände gehen in der nächsten Zeile an frozenStockStatementIn'],
@@ -258,6 +262,8 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
     ['legacy/validate.ts', "fieldOf(entry, 'settlement')", 'der Validator prüft nur, ob eine alte db.json einen Stand trägt (Format 0), und liest keinen Wert daraus'],
     ['db/journal.ts', "closed_settlements: ['settlement']", 'die Spalte, die das Journal ausblendet; gelesen wird kein Wert'],
     ['db/journal.ts', "closed_settlement_history: ['settlement']", 'wie oben'],
+    ['db/journal.ts', "supplementary_settlements: ['settlement']", 'wie oben'],
+    ['index.ts', 'frozen: closed.settlement, earlier:', 'die Nachberechnung (#1021) liest den Stand in supplement.ts über openFrozen'],
     ['db/journal.ts', "closed_heating_settlements: ['settlement']", 'wie oben'],
     ['db/journal.ts', "closed_heating_settlement_history: ['settlement']", 'wie oben'],
     ['db/read.ts', 'return opened.settlement', 'der beim ersten Zugriff entpackte Stand (#1084), gelesen von den Lesern über openFrozen'],

@@ -85,7 +85,8 @@ import { COST_NOTE_MAX } from '../../../shared/costItem.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
 import { costItemMark, deductionSources, isBulkKey, keyBlocker, skipReasonText, taxYearBlocker, type BulkChange } from '../../../shared/costBulk.ts'
-import { balancesIn } from '../settlementClaims.ts'
+import { balancesIn, SETTLEMENT_DESIGNATION, supplementNumberOf } from '../settlementClaims.ts'
+import { readSupplements } from './supplements.ts'
 import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, spreadRestQuestions } from '../../../shared/spread.ts'
 import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOnQuestions, taxYearQuestions, type YearSpan } from '../../../shared/paidOn.ts'
 import { statedOutflowYear } from '../outflow.ts'
@@ -1194,7 +1195,6 @@ function mergePayment(current: Payment, body: unknown): Payment {
     ...(current.designatedComponent === 'baseRent' ? { designatedComponent: 'baseRent' as const } : {}),
   }
 }
-const SETTLEMENT_DESIGNATION = /^(objekt|anlage):[^|]+\|\d{4}-\d{2}$/
 
 // Ein Monat laut Verwendungszweck gilt nur an einer Mietzahlung und nur für einen Monat, an dem das Mietverhältnis
 // besteht (#281, Entwurf E3). Geprüft wird beim Setzen und beim Umstellen von Art oder Mietverhältnis; ändern sich
@@ -1294,10 +1294,19 @@ const storedClaimProblem = storedClaimProblemIn
 // Vorschau im Kontoauszug fragt so (#791), damit eine Bestimmung nicht erst beim Buchen scheitert.
 export async function settlementDesignationProblem(db: Executor, tenancyId: string, d: string): Promise<string | null> {
   const [kind, rest] = [d.slice(0, d.indexOf(':')), d.slice(d.indexOf(':') + 1)]
-  const [owner, periodText] = rest.split('|')
-  const period = parsePeriodKey(periodText ?? '')
+  const parts = rest.split('|')
+  const owner = parts[0]
+  const period = parsePeriodKey(parts.at(-1) ?? '')
   const [t] = await db.select({ propertyId: units.propertyId }).from(tenancies).innerJoin(units, eq(units.id, tenancies.unitId)).where(eq(tenancies.id, tenancyId))
   if (!t || owner === undefined || period === null) return null
+  // Eine Nachberechnung (#1021), `objekt:<Objekt>|supplement-<Nummer>|<Zeitraum>`
+  const number = kind === 'objekt' && parts.length === 3 ? supplementNumberOf(parts[1]) : null
+  if (parts.length === 3) {
+    const stands = number === null || owner !== t.propertyId ? [] : (await readSupplements(db)).filter((x) => x.propertyId === owner && x.period === period)
+    const stand = number === null ? undefined : stands[number - 1]?.stand
+    if (stand === undefined) return 'Diese Nachberechnung gibt es nicht (mehr). Wählen Sie bei „Für Abrechnung“ eine andere oder keine.'
+    return (stand.statements.find((x) => x.tenancyId === tenancyId)?.balanceCents ?? 0) !== 0 ? null : 'Das Mietverhältnis hat in dieser Nachberechnung kein Ergebnis (weder Nachzahlung noch Guthaben); eine Zahlung lässt sich ihr deshalb nicht zuordnen. Wählen Sie bei „Für Abrechnung“ eine andere oder keine.'
+  }
   const [row] = kind === 'objekt'
     ? owner === t.propertyId ? await db.select({ settlement: closedSettlements.settlement }).from(closedSettlements).where(and(eq(closedSettlements.propertyId, owner), eq(closedSettlements.period, period))) : []
     : await db.select({ settlement: closedHeatingSettlements.settlement }).from(closedHeatingSettlements).innerJoin(heatingPlants, eq(heatingPlants.id, closedHeatingSettlements.plantId))

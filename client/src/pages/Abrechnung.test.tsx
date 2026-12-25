@@ -412,6 +412,22 @@ test('Abschließen fragt, ob alle Rechnungen des Jahres vorliegen (#409)', async
   expect(bodies).toEqual([])
 })
 
+// #1021: Der Vorbehalt steht zugeklappt in derselben Rückfrage; ohne Wahl geht nichts davon an den Server.
+test('Abschließen mit Vorbehalt (#1021): gewählte Kostenarten gehen mit', async () => {
+  const bodies: unknown[] = []
+  stubClose(bodies)
+  showWithNav(() => {})
+  fireEvent.click(await screen.findByRole('button', { name: `🔒 Abrechnung ${YEAR} abschließen` }, SLOW))
+  const dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  const field = dialog.querySelector('details')
+  expect(field?.open).toBe(false)
+  fireEvent.click(within(dialog).getByText('Eine Rechnung steht noch aus?'))
+  fireEvent.click(within(dialog).getByLabelText('Müllabfuhr'))
+  fireEvent.click(within(dialog).getByLabelText('Grundsteuer'))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Trotzdem abschließen' }))
+  await waitFor(() => expect(bodies[0]).toEqual({ reservations: ['Grundsteuer', 'Müllabfuhr'] }), SLOW)
+})
+
 // #309: Das Versanddatum setzt die Frist des § 556 Abs. 3 BGB. Ein verklicktes Datum im Kalender
 // stand vorher sofort fest; jetzt ist es ein Entwurf, bis „Speichern“ es schickt.
 function stubSentAt(puts: unknown[]) {

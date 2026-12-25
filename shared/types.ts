@@ -962,7 +962,11 @@ export type UpcomingDeadline =
   // `tenants` (#699): die Mieter dieses Versanddatums, nur wenn die Abrechnung an verschiedenen Tagen hinausging.
   // `nonResidential` (#316, Durchsicht S2): wie bei der Abrechnungsfrist; § 556 Abs. 3 Satz 5 BGB gilt dann nicht.
   // `heating` (#1234) wie bei `settlement`: die getrennte Heizkostenabrechnung, `Anlage|Heizperiode`
-  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string; nonResidential?: true; tenants?: string[]; heating?: string }
+  // `supplement` (#1021): die Einwendungsfrist einer Nachberechnung, ab deren Versand
+  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string; nonResidential?: true; tenants?: string[]; heating?: string; supplement?: true }
+  // Abrechnung unter Vorbehalt (#1021): Kostenarten ohne Nachberechnung, `date` ist die Abrechnungsfrist. `unsent`: die
+  // Nachberechnung ist angelegt, aber ohne Versanddatum; `date` ist dann ihre eigene Grenze (`SupplementStand.limit`).
+  | { kind: 'reservation'; id: string; date: string; period: PeriodKey; label: string; categories: string[]; unsent?: true }
   // Offene Einwendung eines Mieters gegen eine Abrechnung (#1016), kein Termin: `date` ist der Tag des Eingangs. `period` ist
   // der Zeitraum des Objekts, in dem sie steht, `late`: vermutlich nach dem Ende der Einwendungsfrist eingegangen (§ 556 Abs. 3 Satz 6
   // BGB). `heating`: gegen eine getrennte Heizkostenabrechnung (`Anlage|Heizperiode`, Ziel wie im Cockpit).
@@ -1088,8 +1092,9 @@ export type PaymentListItem = Payment & { fromDeposit?: true; fromBank?: true; f
 // ---------- Ergebnis der abgeschlossenen Abrechnung als offener Posten (#763) ----------
 
 // Woher ein Posten stammt: die Abrechnung des Objekts oder die getrennte Heizkostenabrechnung einer Anlage (Weg d).
+// `supplement` (#1021): die wievielte Nachberechnung dazu (ab 1); ohne das Feld die Abrechnung selbst.
 export type SettlementClaimSource =
-  | { kind: 'property'; propertyId: string; period: PeriodKey }
+  | { kind: 'property'; propertyId: string; period: PeriodKey; supplement?: number }
   | { kind: 'heating'; plantId: string; propertyId: string; period: PeriodKey }
 
 // Je Mietverhältnis und aktuellem Abschluss: Nachzahlung (`dueCents` positiv) oder Guthaben (negativ), die angerechneten
@@ -2299,6 +2304,8 @@ export type SettlementRow = {
   // Die Kostenart bleibt „Heizung und Warmwasser“; gedruckt wird sie mit Zusatz (`categoryLabelOf` in
   // shared/includesWater.ts). Fehlt ohne die Angabe, also auch in jeder vorher abgeschlossenen Abrechnung.
   includesWater?: true
+  // Zu welcher Heizanlage die Position beim Abschluss gehörte (#1021), nur in einem Abschluss mit Vorbehalt
+  heatingPlant?: RowHeatingPlant
   // Positionen gleicher Kostenart in einer Zeile (#946): nur in `Statement.combinedRows`, die Kennungen der Positionen,
   // die diese Zeile zusammenfasst (mindestens zwei, in der Reihenfolge von `rows`). `costItemId` ist dann die erste davon.
   combines?: string[]
@@ -2886,6 +2893,106 @@ export type Settlement = {
   // #316 (S1-7.1): Mieter mit Umsatzsteuer, deren Rechnung (noch) nicht ausgestellt ist, mit dem Grund als Hinweis
   // (`vat.invoice-data-missing`, `vat.prepayment-invoice-unknown`). Offen: was beim Abschluss fehlen würde. Nur Anzeige.
   invoicePending?: PendingInvoice[]
+  // #1021: Kostenarten, deren Abrechnung beim Abschließen vorbehalten wurde (shared/reservation.ts); fehlt ohne Vorbehalt.
+  reservations?: string[]
+}
+
+// ---------- Nachberechnung zu einer Abrechnung unter Vorbehalt (#1021) ----------
+
+// Eine Position der vorbehaltenen Kostenarten bei einem Mieter: was bisher abgerechnet war (Abrechnung und frühere
+// Nachberechnungen), was die heutige Berechnung ergibt, und der Unterschied (positiv: der Mieter trägt mehr).
+// `id` null: Heizkosten ohne Anlage. `part`: ob die Position der Brennstoff ist, die Heizkosten im Ganzen oder anderes.
+export type RowHeatingPlant = { id: string | null; part: 'fuel' | 'whole' | 'other' }
+export type SupplementRow = {
+  costItemId: string
+  category: string
+  description: string
+  keyLabel: string
+  // Nur wenn bisher nach einem anderen Schlüssel umgelegt war
+  beforeKeyLabel?: string
+  basisText?: string
+  totalCents: number
+  beforeCents: number
+  nowCents: number
+  differenceCents: number
+  // Lohnanteil nach § 35a EStG im heutigen Anteil und sein Unterschied zu bisher; fehlt ohne
+  labor35aCents?: number
+  laborDifferenceCents?: number
+  labor35aKind?: Labor35aKind
+  // Wie `SettlementRow.heatingPlant`, für die nächste Nachberechnung
+  heatingPlant?: RowHeatingPlant
+}
+export type SupplementStatement = {
+  tenancyId: string
+  unitId: string
+  tenantName: string
+  unitName: string
+  unitKind?: UnitKind
+  rows: SupplementRow[]
+  // Kostenarten mit Erhöhungen, die wegen der abgelaufenen Frist nicht gefordert werden, und deren Betrag; die Zeilen dieser
+  // Erhöhungen stehen nicht im Schreiben und zählen nicht im Ergebnis
+  withheld?: { categories: string[]; cents: number }
+  // Wie `Statement.balanceCents`: positiv ein Guthaben des Mieters
+  balanceCents: number
+}
+export type SupplementLetter = {
+  subject: string
+  salutation: string
+  intro: string
+  // Sätze nach der Aufstellung: Ergebnis, Verzicht wegen Frist, § 35a EStG, Belege, Schluss
+  result: string
+  after: string[]
+  greeting: string
+  signature: string
+  purpose: string
+  debit?: true
+  printDays: { deadlineDays: number | null; creditDays?: number; debitDays?: number }
+  values: Pick<StatementLetter['values'], 'IBAN' | 'Vermieter'>
+  sender?: StatementLetter['sender']
+  recipient?: string[]
+}
+// Der Stand, der mit der Nachberechnung einfriert.
+export type SupplementStand = {
+  title: string
+  categories: string[]
+  // Eingang der Unterlagen, wenn angegeben, und der Tag, bis zu dem eine Nachzahlung zugehen muss (nur Wohnraum)
+  receivedOn: string | null
+  limit: string
+  statements: SupplementStatement[]
+  letters: Record<string, SupplementLetter>
+}
+// `keep`: warum sie sich gerade nicht löschen lässt (zugeordnete Zahlung oder Ratenvereinbarung)
+export type Supplement = { id: string; createdAt: string; sentAt: string | null; stand: SupplementStand; keep?: string }
+export type SupplementPreview = {
+  stand: SupplementStand
+  // Was der Vermieter vorher wissen soll, als ganze Sätze
+  notes: string[]
+  // Erhöhungen, die nach Ablauf der Frist kämen (Wohnraum), gleich ob sie zurückgehalten sind
+  lateCents: number
+  // Was davon schon bei einer früheren Nachberechnung zurückblieb, je Mieter. Fehlt ohne.
+  lateEarlier?: { tenantName: string; cents: number }[]
+  // Nach Ablauf der Frist: neue Positionen, die eine entfallene derselben Kostenart ersetzen können. Fehlt, wenn es keine gibt.
+  replacements?: SupplementReplacement[]
+  token: string
+}
+// `suggested`: die einzige mit passender Bezeichnung; gerechnet wird damit erst, wenn der Vermieter sie bestätigt (`replaces` im Rumpf)
+export type SupplementReplacement = {
+  costItemId: string
+  category: string
+  description: string
+  totalCents: number
+  // `lessCents`: um so viel sinkt das Guthaben aller Mieter zusammen, wenn sie zugeordnet wird
+  options: { costItemId: string; description: string; totalCents: number; lessCents: number }[]
+  suggested?: string
+}
+// Antwort von `GET /api/settlement/:period/supplements`
+export type SupplementsAnswer = {
+  reservations: string[]
+  // noch in keiner Nachberechnung
+  open: string[]
+  deadline: string
+  deadlinePassed: boolean
+  supplements: Supplement[]
 }
 
 export type PendingInvoice = { tenancyId: string; tenantName: string; notices: Notice[] }
@@ -3013,6 +3120,8 @@ export type StatementLetter = {
   // eigenem Text und nie eingefroren: Der Server liest sie beim Lesen eines Abschlusses aus dem Archiv
   // (`withArchivedLetters`), wie die Nummer in `{Rechnungsnummer}`.
   correction?: LetterCorrection
+  // #1021: Der feste Satz zu den vorbehaltenen Kostenarten (`reservationParagraph`), mit dem Abschluss eingefroren; fehlt ohne.
+  reservation?: string
 }
 // ---------- Anpassung in die Staffel übernehmen (#317) ----------
 

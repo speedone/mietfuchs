@@ -355,6 +355,18 @@
   .reminder-letter-table { margin: 0 0 4.2mm; }
 }
 
+/* Nachberechnung (#1021, SupplementCard.tsx): gedruckt wie die Erinnerung, je Mieter ein Blatt */
+@media print {
+  .supplement-print-item + .supplement-print-item { break-before: page; page-break-before: always; }
+  /* Enger als ein gewöhnlicher Brief: Mit Zahlungs-Code und § 35a stünden sonst nur Belegsatz und Gruß auf einem zweiten Blatt */
+  .supplement-print-item .letter-body { font-size: 10pt; line-height: 1.3; }
+  .supplement-print-item .letter-body p, .supplement-print-item .reminder-letter-table { margin: 0 0 2.8mm; }
+  .supplement-print-item :is(th, td) { padding-block: 0.8mm; }
+  /* Nicht enger: Die weiße Ruhezone des Codes ragt 3,3 mm nach oben und schnitte sonst Unterlängen der Zeile davor ab */
+  .supplement-print-item .payment-qr { margin-top: 4.2mm; }
+  .supplement-print-item .letter-body .letter-signature { margin-top: 9mm; }
+}
+
 /* Ratenzahlungsvereinbarung (#988, InstallmentLetter.tsx): derselbe Aufbau wie die Erinnerung zur Nachzahlung, die Raten
    als Block zwischen den Absätzen, am Ende je eine Zeile zum Unterschreiben für beide Seiten. */
 .installment-print { display: none; }

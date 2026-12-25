@@ -37,6 +37,7 @@ import { frozenSettlementOf, type FrozenCarry, type FrozenItemSelfUse, type Snap
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
 import { isEquipmentKind } from '../../../shared/equipment.ts'
 import { dispatchesByClosing, dispatchesIn } from './settlementDispatches.ts'
+import { readSupplements, type StoredSupplement } from './supplements.ts'
 import { standExtract, UNOPENED } from './standText.ts'
 import { deepFreeze, freezeTree, markFrozenThrough, stockChangedRowsOf, stockCountsOf, stockRowLogSeqOf, stockStateOf } from './stockCache.ts'
 import { listeningToSql, type Executor } from './client.ts'
@@ -107,6 +108,8 @@ export type Stock = Omit<SnapshotSource, 'claimPayments'> & {
   claimPayments: Payment[]
   closedSettlements: StoredClosedSettlement[]
   closedHeatingSettlements: StoredClosedHeatingSettlement[]
+  // Nachberechnungen (#1021), die älteste zuerst; ein Bestand ohne (Umstieg, Tests) hat keine.
+  supplements?: StoredSupplement[]
   // Das Archiv der ausgestellten Rechnungen (#316, N4): Die offenen Posten nennen die geltende Rechnung daraus, nicht die
   // Nummer im eingefrorenen Stand (`closedBalancesOf`).
   issuedInvoices?: IssuedInvoiceRow[]
@@ -1131,6 +1134,7 @@ const STOCK_READERS = {
   claimPayments: readClaimPayments,
   closedSettlements: readClosedSettlements,
   closedHeatingSettlements: readClosedHeatingSettlements,
+  supplements: readSupplements,
   issuedInvoices: readIssuedInvoices,
   equipment: readEquipmentForStock,
   installmentPlans: readInstallmentPlans,

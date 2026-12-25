@@ -515,6 +515,17 @@ test('#1016: offene Einwendung, verspätet mit Satz 6, ohne „abgelaufen“', (
   expect(late?.action.focus).toEqual({ kind: 'heatingObjections', id: 'h1|2025-05' })
 })
 
+test('#1021: offener Vorbehalt, unversandte Nachberechnung und deren Einwendungsfrist', () => {
+  const o = { kind: 'reservation' as const, id: 'reservation:2025-01', date: '2026-12-31', period: calendarPeriod(2025), label: '2025', categories: ['Grundsteuer'] }
+  const row = (item: UpcomingDeadline, today: string) => upcomingRows({ today, until: '2027-12-31', items: [item] })[0]
+  const focus = { kind: 'section', section: 'supplement' }
+  expect(row(o, '2026-12-01')).toMatchObject({ level: 'open', title: 'Nachberechnung zur Abrechnung 2025 offen', when: 'Frist bis 31.12.2026 (in 30 Tagen)', action: { period: calendarPeriod(2025), focus } })
+  // Nach der Frist nie „versäumt“: Es zählt, wann die Rechnung einging
+  expect(row(o, '2027-01-10')).toMatchObject({ level: 'open', when: 'Frist am 31.12.2026 abgelaufen', detail: expect.stringMatching(/nicht zu vertreten.*drei Monaten/) })
+  expect(row({ ...o, unsent: true }, '2027-01-10')).toMatchObject({ level: 'overdue', title: 'Nachberechnung zur Abrechnung 2025 versenden' })
+  expect(row({ kind: 'objection', id: 'x', date: '2027-10-31', period: calendarPeriod(2025), label: '2025', sentAt: '2026-10-15', supplement: true }, '2027-01-10')).toMatchObject({ level: 'info', title: 'Einwendungsfrist der Mieter, Nachberechnung 2025', action: { focus } })
+})
+
 test('#1233: Frist der getrennten Heizkostenabrechnung, mit Sprung in ihre Abrechnung', () => {
   const item = { kind: 'settlement', id: 'settlement:heating:h1:2025-05', date: '2027-04-30', period: calendarPeriod(2026), label: '2025/2026', closed: false, heating: 'h1|2025-05' } as const
   const row = (over: object) => upcomingRows({ today: '2027-03-15', until: '2027-06-13', items: [{ ...item, ...over }] })[0]

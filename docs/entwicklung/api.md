@@ -55,6 +55,9 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   legt die Route selbst an. Geprüft wird vor jedem Überschreiben (siehe db/CLAUDE.md).
 - `PUT /api/settlement/:period/dispatch/:tenancyId` und `…/heating-settlement/:plant/:period/dispatch/:tenancyId` (#699):
   Versand eines Mieters (`ownDate`, `sentAt`, `delivery`, `confirmOffset`, `ifUnchanged`); was der Rumpf nicht nennt, behält seinen Wert (`ownDate` ohne `sentAt` nur, wenn schon ein eigenes Datum gespeichert ist, sonst 400). Regeln in zeitraum-fristen.md, „Versand je Mieter“.
+- `GET/POST /api/settlement/:period/supplements`, `POST …/supplements/preview`, `PUT/DELETE …/supplements/:id` (#1021): Nachberechnungen;
+  jede Schreibroute antwortet mit `SupplementsAnswer`. Anlegen verlangt das `token` der Vorschau, sonst 409.
+  `replaces` (neue Kennung zu entfallener) ordnet nach der Frist zu, was die Vorschau unter `replacements` anbietet.
 - `GET/POST …/objections` und `PUT/DELETE …/objections/:id` unter denselben beiden Pfaden (#1016): Einwendungen; jede Antwort ist
   die ganze Liste (`SettlementObjections`) samt den Mietern, für die sich eine eintragen lässt, mit
   ihren Fassungen. PUT ändert nur die genannten Angaben, `note: null` leert die Notiz; ein geänderter Tag des Eingangs kann die Fassung wechseln.

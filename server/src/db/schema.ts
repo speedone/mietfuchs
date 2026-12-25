@@ -2636,6 +2636,24 @@ export const settlementDispatches = sqliteTable(
   ],
 )
 
+// Nachberechnungen zu einer Abrechnung unter Vorbehalt (#1021), eingefroren wie sie: Das Ergebnis bleibt, was der Mieter
+// bekommen hat. Objekt und Zeitraum stehen am Abschluss. Wieder öffnen lässt sich die Abrechnung nur ohne Nachberechnung.
+export const supplementarySettlements = sqliteTable(
+  'supplementary_settlements',
+  {
+    id: text('id').primaryKey().notNull(),
+    closedId: text('closed_id').notNull().references(() => closedSettlements.id, { onDelete: 'cascade' }),
+    createdAt: text('created_at').notNull(),
+    sentAt: text('sent_at'),
+    settlement: text('settlement', { mode: 'json' }).notNull(),
+  },
+  (t) => [
+    index('supplementary_settlements_closed_idx').on(t.closedId),
+    dayCheck('supplementary_settlements_sent_at_valid', 'sent_at'),
+    check('supplementary_settlements_settlement_is_json', sql.raw('json_valid("settlement")')),
+  ],
+)
+
 // Einwendungen des Mieters gegen eine versendete Abrechnung (#1016, § 556 Abs. 3 Satz 5 BGB): eingegangen am, Stand, Notiz;
 // mehrere je Mieter möglich. `tenant_name`: der Name aus dem eingefrorenen Stand, damit sie auch ohne Mietverhältnis lesbar
 // bleibt. Ob sie verspätet ist, steht hier nicht; das rechnet objections.ts aus dem Versanddatum.

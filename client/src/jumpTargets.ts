@@ -21,6 +21,8 @@ export const SENT_AT_TARGET: JumpTarget = { kind: 'section', section: 'sentAt' }
 export const DISPATCH_TARGET: JumpTarget = { kind: 'section', section: 'dispatch' }
 // Die Karte „Einwendungen“ der Abrechnung (#1016)
 export const OBJECTIONS_TARGET: JumpTarget = { kind: 'section', section: 'objections' }
+// Die Karte „Nachberechnung“ an einer Abrechnung mit Vorbehalt (#1021)
+export const SUPPLEMENT_TARGET: JumpTarget = { kind: 'section', section: 'supplement' }
 // Die Karte der offenen Posten im Mietkonto (Bedienwege #991)
 export const SETTLEMENT_CLAIMS_TARGET: JumpTarget = { kind: 'section', section: 'settlementClaims' }
 // Die Karte „Sonstige Forderungen“ im Mietkonto (#1125, aus Meldung, Schaden und Arbeit)

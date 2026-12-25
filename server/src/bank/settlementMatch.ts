@@ -94,7 +94,7 @@ function partialMatch(tx: { amountCents: number; purpose?: string | null }, owed
   // Nennt der Zweck den Zeitraum genau einer offenen Abrechnung („Nebenkosten 2025“), ist es diese.
   const purpose = tx.purpose ?? ''
   const named = fits.filter((o) => {
-    const period = o.label.replace(/^Abrechnung (Heizkosten )?/, '')
+    const period = o.label.replace(/^(Nachberechnung zur )?Abrechnung (Heizkosten )?/, '').replace(/ \(\d+\.\)$/, '')
     return new RegExp(`(^|[^0-9/])${period.replace('/', '\\/')}($|[^0-9/])`).test(purpose)
   })
   return { type: 'partial', settlement: named.length === 1 ? named[0] ?? null : null }

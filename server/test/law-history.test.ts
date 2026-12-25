@@ -248,6 +248,8 @@ const SHIPPED: readonly string[] = [
   'ustg.reduced-rate|2020-07-01|2020-12-31|5',
   'ustg.reduced-rate|2021-01-01||7',
   'ustdv.small-invoice-limit|2017-01-01||250',
+  // Nachberechnung nach Ablauf der Abrechnungsfrist (#1021)
+  'bgb.supplement-months|||3',
 ]
 
 const current = (): string[] =>

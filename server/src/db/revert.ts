@@ -45,7 +45,7 @@ import { referencedFiles } from './fileRefs.ts'
 import { MISSING_FILE_ROUTE, REVERT_ROUTE } from '../journalRoutes.ts'
 
 // Die Tabellen der Abschlüsse. Eine neue Abschlusstabelle gehört hierher (Checkliste in db/CLAUDE.md).
-export const FROZEN_TABLES = ['closed_settlements', 'closed_settlement_history', 'closed_heating_settlements', 'closed_heating_settlement_history'] as const
+export const FROZEN_TABLES = ['closed_settlements', 'closed_settlement_history', 'closed_heating_settlements', 'closed_heating_settlement_history', 'supplementary_settlements'] as const
 
 // Ausdrückliche Zustimmungen des Nutzers (Durchsicht von PR #439, M2): Ein Rücksprung setzt und entfernt sie nie, ein
 // Widerruf bleibt ein Widerruf. Eine neue Spalte, die eine Zustimmung hält, gehört hierher (Wächter in journal.test.ts:
@@ -214,6 +214,7 @@ const INVOICE_TAIL =
 const FROZEN_TAIL =
   'Ein Abschluss und ein Wiederöffnen lassen sich im Verlauf nicht zurücknehmen, damit kein zugestellter, eingefrorener Stand still verschwindet oder ohne Abschluss entsteht. ' +
   'Öffnen Sie die Abrechnung bei Bedarf bewusst mit „Wieder öffnen“ auf der Seite Abrechnung (der eingefrorene Stand bleibt dort im Verlauf der Abschlüsse). Danach können Sie bis zu diesem Wiederöffnen zurückkehren, aber nicht darüber hinweg.'
+const SUPPLEMENT_TAIL = 'Eine Nachberechnung ist eingefroren wie die Abrechnung und lässt sich im Verlauf nicht zurücknehmen. Löschen lässt sie sich auf der Seite Abrechnung, solange kein Versanddatum eingetragen ist.'
 // #699: Das gemeinsame Versanddatum steht am Abschluss selbst, das eines Mieters in einer eigenen Zeile.
 const SENT_AT_TAIL =
   'Das gemeinsame Versanddatum gehört zum Abschluss und lässt sich nur auf der Seite Abrechnung ändern, auch wieder auf den alten Tag. ' +
@@ -244,7 +245,11 @@ export async function frozenLabels(db: Executor, rows: readonly LogRow[]): Promi
     if (!(FROZEN_TABLES as readonly string[]).includes(r.tableName)) continue
     const image = parseImage(r.after) ?? parseImage(r.before) ?? {}
     const period = periodText(image.period)
-    if (r.tableName.includes('heating')) {
+    if (r.tableName === 'supplementary_settlements') {
+      const closed = typeof image.closed_id === 'string' ? await db.get<[string, string]>(sql`SELECT period, property_id FROM closed_settlements WHERE id = ${image.closed_id}`) : undefined
+      const property = closed ? await nameOf('properties', closed[1]) : null
+      out.add(`Nachberechnung${closed ? ` ${periodText(closed[0])}` : ''}${property ? ` für „${property.name}“` : ''}`)
+    } else if (r.tableName.includes('heating')) {
       const plant = await nameOf('heating_plants', image.plant_id)
       const property = plant ? await nameOf('properties', plant.propertyId) : null
       out.add(`Heizkostenabrechnung ${period}${plant?.name ? ` der Anlage „${plant.name}“` : ''}${property ? ` für „${property.name}“` : ''}`)
@@ -272,12 +277,16 @@ async function staticRefusals(db: Executor, schema: JournalSchema, range: Range,
   for (const g of frozen) {
     const rows = range.rows.get(g.id) ?? []
     const main = rows.find((r) => r.tableName === 'closed_settlements' || r.tableName === 'closed_heating_settlements')
-    const what = main?.op === 'insert' ? 'schließt eine Abrechnung ab' : main?.op === 'delete' ? 'öffnet eine abgeschlossene Abrechnung wieder' : 'ändert eine abgeschlossene Abrechnung'
+    const supplement = main ? undefined : rows.find((r) => r.tableName === 'supplementary_settlements')
+    const what = supplement ? (supplement.op === 'insert' ? 'legt eine Nachberechnung an' : supplement.op === 'delete' ? 'löscht eine Nachberechnung' : 'ändert das Versanddatum einer Nachberechnung')
+      : main?.op === 'insert' ? 'schließt eine Abrechnung ab' : main?.op === 'delete' ? 'öffnet eine abgeschlossene Abrechnung wieder' : 'ändert eine abgeschlossene Abrechnung'
     const these = await frozenLabels(db, rows)
     for (const l of these) labels.add(l)
     out.push(`„${await groupTitle(g.description, g.subjectTable, rows, resolver)}“ vom ${berlinTime(g.at)} ${what}.${these.length > 0 ? ` Betroffen: ${these.join(', ')}.` : ''}`)
   }
-  if (frozen.length > 0) out.push(FROZEN_TAIL)
+  const supplements = frozen.filter((g) => (range.rows.get(g.id) ?? []).some((r) => r.tableName === 'supplementary_settlements'))
+  if (frozen.length > supplements.length) out.push(FROZEN_TAIL)
+  if (supplements.length > 0) out.push(SUPPLEMENT_TAIL)
   if (frozen.some((g) => (range.rows.get(g.id) ?? []).some((r) => r.op === 'update' && (r.tableName === 'closed_settlements' || r.tableName === 'closed_heating_settlements')))) out.push(SENT_AT_TAIL)
   // #316 (D4): „Rechnung ausstellen“ legt Zeilen im Archiv der Rechnungen an (gesperrt, § 14b UStG). Ein Rücksprung holte
   // sie danach zurück (`keepLockedRows`), der Stand vor dem Eintrag entstünde also nicht; die Rechnung ist ausgestellt.

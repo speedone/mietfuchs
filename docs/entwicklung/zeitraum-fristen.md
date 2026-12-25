@@ -266,6 +266,43 @@ client/src/components/ObjectionsCard.tsx.
   im Kalender und nicht als „nächste Frist“ der Übersicht. „Kann weg“ hält die Unterlagen des Mieters, solange eine offen ist.
 - **Keine Wirkung auf Beträge**, offene Posten, Ausdruck oder Export.
 
+## Vorbehalt und Nachberechnung (#1021)
+
+Der Vorbehalt je Kostenart steht im eingefrorenen Stand (`Settlement.reservations`) und als Absatz im Anschreiben; ohne Wahl
+fehlt beides. Die Nachberechnung (`supplementary_settlements`, `SupplementStand`) hängt am Abschluss und ist eingefroren wie er.
+
+- **Keine zweite Verteilregel**: `supplementOf` (server/src/supplement.ts) vergleicht die heutige Berechnung Position für
+  Position mit dem, was schon berechnet ist, nur in den gewählten Kostenarten. Abrechnung plus Nachberechnung ergibt den Saldo
+  einer von Anfang an vollständigen Abrechnung (supplement-invariant.test.ts). Das gilt bewusst nicht, wenn eine Erhöhung an der
+  Frist scheitert, bei geänderter Vorauszahlung oder anderen Kosten und bei Mietern, die seitdem dazukamen oder wegfielen.
+- **Frist** (`supplementLimit`): die Abrechnungsfrist; kamen die Unterlagen erst nach ihr, drei Monate ab Eingang
+  (`bgb.supplement-months`, BGH VIII ZR 220/05). Bei Eingang noch in der Frist gibt es keine Verlängerung, denn sie setzt ein
+  unverschuldetes Versäumen voraus. Danach bleiben Erhöhungen zurück, Guthaben nicht (§ 556 Abs. 3 Satz 3 BGB), gemessen **je
+  Position**: „weder in den Einzelpositionen noch insgesamt“ (BGH VIII ZR 190/06, Rn. 13). Eine neue Position misst sich
+  nur dann an einer entfallenen derselben Kostenart, wenn der Vermieter bestätigt, dass sie dieselbe Leistung betrifft
+  (`replaces`, Schätzung gegen Rechnung); das Urteil sagt dazu nichts. Sonst bleibt sie zurück und zählt in `lateCents`. „Trotzdem fordern“ wählt der Vermieter;
+  hielt eine frühere Nachberechnung schon etwas zurück, holt die Wahl es nach, und das Fenster nennt es (`lateEarlier`).
+- **Eine Position ist ihre Kennung**, nicht ihre Kostenart: Wechselt sie nach dem Abschluss die Kostenart, zählt nur der
+  Unterschied zu dem, was für sie berechnet ist (`billedRows`).
+- **Abzugszeilen zählen mit ihren Kosten** (`splitLate`): CO₂-Abzug, Abzug nach § 5a und Endbestand im Vorrat mit dem Brennstoff
+  der Anlage, der Teil einer Rechnung für eine andere Heizperiode mit der Rechnung. Für sich gemessen ergäbe teureres Gas mit
+  höherem CO₂-Abzug ein Guthaben. Zu welcher Anlage eine Position gehört, sagt der heutige Bestand (`heatingItems`), bei
+  einer gelöschten die eingefrorene Zeile (`heatingPlant`, nur bei Abschluss mit Vorbehalt). Fehlt das Feld und gibt es mehrere Anlagen,
+  wird das Guthaben nicht still erstattet, sondern im Fenster mit Betrag genannt.
+- **Zugang zählt, nicht das Anlegen**: Die Karte warnt, wenn das Versanddatum nach `limit` oder kurz davor liegt oder fehlt
+  (`lateShippingText`). Am Betrag ändert das nichts, ob die Verspätung zu vertreten ist, weiß nur der Vermieter.
+- **Anderer Umlageschlüssel als in der Abrechnung** (`beforeKeyLabel`): Die Vorschau warnt mit beiden Schlüsseln, das Schreiben
+  behauptet dann nicht, es sei derselbe.
+- Dass ein Vorbehalt ausdrücklich erklärt sein muss, sagt der BGH nicht (VIII ZR 264/12 lässt ihn zu); er ist der sichere Weg.
+- **Offener Posten** je Nachberechnung mit `objekt:<Objekt>|supplement-<Nummer>|<Zeitraum>` als Bestimmung. Zahlungen
+  ohne Bestimmung tilgen ihn nach jeder Abrechnung, die es bei seinem Entstehen schon gab, und eine Zahlung von vorher erst, wenn
+  sonst nichts offen ist (`repaymentOrder`); sonst stünde eine bezahlte Folgeabrechnung wieder offen. Ein
+  Versanddatum vor dem Anlegen ist erlaubt (außerhalb verschickt), zählt dafür aber nicht. Eine frühere Überzahlung deckt so von selbst eine
+  spätere Nachberechnung; streng genommen wäre das eine Aufrechnung, die der Vermieter erklären müsste (§ 388 BGB). Löschbar ist nur die
+  letzte, und nur ohne zugeordnete Zahlung und Ratenvereinbarung (`supplementKeep`): Die nächste bekommt dieselbe Nummer.
+- **„Ergebnis je Mieter“ und die Ergebnisse über die Jahre** zählen Nachberechnungen nicht mit und sagen es (`deviation`, #1310).
+- Solange es eine gibt, lässt sich die Abrechnung nicht wieder öffnen.
+
 ## Demnächst fällig (#190)
 
 [upcomingDeadlines.ts](../../server/src/upcomingDeadlines.ts), Route `GET /api/upcoming?property=` (`UpcomingDeadlines` in shared/types.ts),

@@ -12,6 +12,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   einen Ausweis an und wählen bei „Gilt für“ seine Wohnungen. Mieterhöhung und Vergleichswohnungen nehmen dann den Ausweis,
   der zur Wohnung gehört, und ein neuer Ausweis ersetzt nur seinen Vorgänger. Ohne diese Angabe gilt ein Ausweis wie bisher
   für das ganze Objekt ([#1074](https://github.com/speedone/mietfuchs/issues/1074)).
+- **Abrechnung mit Vorbehalt je Kostenart** ([#1021](https://github.com/speedone/mietfuchs/issues/1021)): Steht beim
+  Abschließen noch eine Rechnung aus, etwa der Grundsteuerbescheid, wählen Sie in der Rückfrage die Kostenart unter „Eine
+  Rechnung steht noch aus?“. Das Anschreiben nennt sie dann ausdrücklich als vorbehalten. Ohne Wahl ändert sich nichts.
+- **Nachberechnung zu einer Abrechnung mit Vorbehalt** ([#1021](https://github.com/speedone/mietfuchs/issues/1021)): Kommt die
+  Rechnung, legen Sie auf der Seite Abrechnung die Nachberechnung an. Sie stellt je Mieter nur den Unterschied bei den
+  vorbehaltenen Kostenarten in Rechnung oder schreibt ihn gut, mit eigenem Schreiben zum Drucken; die versandte Abrechnung bleibt
+  unverändert. Nach Ablauf der Abrechnungsfrist fordert Mietfuchs eine Nachzahlung nur, wenn Sie das ausdrücklich wählen.
+  Das Ergebnis steht als eigener Posten im Mietkonto, und „Demnächst fällig“ erinnert an offene Vorbehalte.
 - Eigene Vorlagen für Briefe in den Einstellungen: Unter *Einstellungen*, Reiter „Vermieter & Briefe“, stehen Ihre Vorlagen für
   Briefe an Mieter und Dienstleister jetzt unter „Vorlagen für Schreiben“. Sie legen sie dort an, ändern, kopieren und
   löschen sie, mit Vorschau aus Beispielwerten. Im Fenster „Brief schreiben“ bleibt alles wie bisher, „Vorlagen verwalten“

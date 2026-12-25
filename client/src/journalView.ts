@@ -136,6 +136,7 @@ const TABLE_LABELS: Record<string, string> = {
   closed_heating_settlement_history: 'Früherer Abschluss der Heizkostenabrechnung',
   settlement_dispatches: 'Versand an einen Mieter',
   settlement_objections: 'Einwendung eines Mieters',
+  supplementary_settlements: 'Nachberechnung',
   heating_plants: 'Heizanlage',
   heating_plant_units: 'Angeschlossene Wohnung',
   heating_periods: 'Heizperiode',

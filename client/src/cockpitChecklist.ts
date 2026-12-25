@@ -30,7 +30,8 @@ import { calibrationDetail, heatingWithoutConsumption, incompleteDetail, overdue
 import { attentionDetail, attentionLevel, attentionLines, noticesOf } from './notices'
 import { missingAreaCheck, zeroAreaUnits } from './unitForm'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from './landlord'
-import { CHECKS_TARGET, DISPATCH_TARGET, OBJECTIONS_TARGET, HINTS_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
+import { CHECKS_TARGET, DISPATCH_TARGET, OBJECTIONS_TARGET, HINTS_TARGET, SENT_AT_TARGET, SUPPLEMENT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
+import { quotedCategories } from '../../shared/supplement.ts'
 
 // Versendet ist nicht zugegangen: Ob die Frist gewahrt ist, kann Mietfuchs nicht sagen (BGH VIII ZR 107/08).
 const ARRIVAL_COUNTS = 'für die Frist nach § 556 BGB zählt der Zugang.'
@@ -114,6 +115,7 @@ export type ChecklistInput = {
 }
 
 export const OBJECTIONS_CHECK = 'Einwendungen der Mieter'
+export const SUPPLEMENT_CHECK = 'Nachberechnung'
 
 // § 556 Abs. 3 BGB: Tage bis zur Frist, negativ nach ihrem Ablauf; ohne Frist 0. Die Frist kommt vom Server (#208).
 export function daysUntil(deadline: string | null, today: string): number {
@@ -419,6 +421,12 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     list.push({ title: OBJECTIONS_CHECK, level: 'gelb', tab: 'abrechnung', cta: 'Einwendung öffnen', followUp: true,
       focus: first.heating && objections.every((o) => o.heating) ? { kind: 'heatingObjections', id: first.heating } : OBJECTIONS_TARGET,
       detail: `Noch offen: ${andList(objections.map((o) => `${o.tenantName}, eingegangen am ${fmtDate(o.date)}${o.heating ? ' (Heizkosten)' : ''}${o.late ? ', vermutlich verspätet' : ''}`))}.` })
+  }
+  // #1021: Ebenso, solange eine Kostenart vorbehalten oder eine Nachberechnung noch nicht versendet ist
+  const reservation = (upcoming?.items ?? []).find((i) => i.kind === 'reservation' && i.period === period.key)
+  if (reservation?.kind === 'reservation') {
+    list.push({ title: SUPPLEMENT_CHECK, level: 'gelb', tab: 'abrechnung', cta: 'Zur Nachberechnung', followUp: true, focus: SUPPLEMENT_TARGET,
+      detail: reservation.unsent ? `Angelegt für ${quotedCategories(reservation.categories)}, aber noch ohne Versanddatum.` : `Vorbehalten ist noch ${quotedCategories(reservation.categories)}. Liegt die Rechnung vor, legen Sie die Nachberechnung an.` })
   }
   // Jede beendete Heizperiode nach Weg d mit ihrer eigenen Frist (Heizung PR 5, Entwurf 3.1, B3).
   // „Zur Abrechnung“ wechselt dabei in den Zeitraum, in dem die Heizperiode endet, und wählt dort

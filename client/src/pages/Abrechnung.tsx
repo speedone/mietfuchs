@@ -1,10 +1,10 @@
 import { dayOfStamp } from '../../../shared/today.ts'
-import { Fragment, useCallback, useEffect, useMemo, useId, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PAGE_NUMBER_CSS, startPrint } from '../printJob'
 import { fitForPrint } from '../printFit'
 import { pdfBridge, pdfDoneText, pdfFailedText, pdfFileName, runPdfExport, waitForPrintRender, type PdfMode } from '../pdfExport'
-import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSubject, PeriodKey, Settings, Settlement, SettlementObjection, SettlementObjections, SettlementRow, Statement, Tenancy, TenancyLetter, Unit, UploadEntry } from '../types'
+import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSubject, PeriodKey, Settings, Settlement, SettlementObjection, SettlementObjections, SupplementsAnswer, SettlementRow, Statement, Tenancy, TenancyLetter, Unit, UploadEntry } from '../types'
 import {
   heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentEditRow, prepaymentSplit, recommendedDeadlineText, settlementPaths, totalLabel,
 } from '../heatingSettlementView'
@@ -52,6 +52,10 @@ import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
 import { emptySettlement, startStep } from '../emptyStock'
 import { closeSettlementTitle } from '../propertyView'
+import SupplementCard from '../components/SupplementCard'
+import { REOPEN_WITH_SUPPLEMENT } from '../../../shared/supplement.ts'
+import { NO_SUPPLEMENTS } from '../supplementView'
+import ReservationField from '../components/ReservationField'
 import Term from '../components/Term'
 import CalcSteps from '../components/CalcSteps'
 import DisclosureButton from '../components/DisclosureButton'
@@ -125,7 +129,7 @@ export const LETTER_CHOICE_NOTE = 'Anschreiben: gilt nur für diesen Druck. Die 
 const NO_BOOKED_FILES: BookedFiles = new Map()
 
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
-const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt', 'dispatch', 'objections', 'prepaymentSteps'] as const
+const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt', 'dispatch', 'supplement', 'objections', 'prepaymentSteps'] as const
 
 // #967: die Abrechnung, die gerade als PDF geschrieben wird
 const pdfSheet = () => document.querySelector('.card.statement.print-target')
@@ -244,6 +248,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const [dispatchFor, setDispatchFor] = useState<{ tenancyId: string; tenantName: string } | null>(null)
   // #1016: Einwendungen gegen diese Abrechnung und das Fenster dazu (`'new'`: eine neue eintragen)
   const [objections, setObjections] = useState<SettlementObjections>(NO_OBJECTIONS)
+  // #1021: Nachberechnungen, nur bei einer Abrechnung mit Vorbehalt abgefragt
+  const [supplements, setSupplements] = useState<SupplementsAnswer>(NO_SUPPLEMENTS)
   const [objectionFor, setObjectionFor] = useState<SettlementObjection | 'new' | null>(null)
   const [letterEdit, setLetterEdit] = useState<{ kind: 'property' } | { kind: 'tenancy', tenancyId: string } | null>(null)
   // Teil 2b: Logo und Briefpapier (Vorgabe der Einstellungen, je Objekt eine eigene). Nur Druck, friert nicht ein.
@@ -320,7 +326,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         throw e
       }),
     ])
-      .then(([d, c, h, o]) => { if (signal.aborted) return; setObjections(asObjections(o)); setData(d); setLoadedPath(paths.load); setCostItems(c); setHistory(h); setError('') })
+      .then(async ([d, c, h, o]) => {
+        const s = (d.reservations ?? []).length > 0 ? await api<SupplementsAnswer>(withProperty(`${paths.load}/supplements`, propertyId), { signal }) : NO_SUPPLEMENTS
+        return [d, c, h, o, s] as const
+      })
+      .then(([d, c, h, o, s]) => { if (signal.aborted) return; setSupplements(s); setObjections(asObjections(o)); setData(d); setLoadedPath(paths.load); setCostItems(c); setHistory(h); setError('') })
   }, [paths.load, paths.history, propertyId])
   // Anschreiben, Briefpapier und Heizkostenliste: jede mit eigenem Ersatz, wenn der Abruf scheitert; die Seite wartet nicht darauf.
   const fetchSecondary = useCallback((signal: AbortSignal) => Promise.all([
@@ -418,7 +428,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
 
   // Eine Rückfrage mit der Liste der Fehler und „Hier beheben →“ (UI-Durchsicht H6, #341). `true` heißt
   // weitermachen; Vorgabe ist, es zu lassen.
-  async function askDespiteErrors(q: ErrorsQuestion): Promise<boolean> {
+  // `extra`: was die Rückfrage dazu fragt (beim Abschließen der Vorbehalt, #1021)
+  async function askDespiteErrors(q: ErrorsQuestion, extra: ReactNode = null): Promise<boolean> {
     // Ein Behälter statt `let`: Der Übersetzer sähe die Zuweisung im Knopf nicht und hielte das Ziel für null.
     const picked: { target: { tab: NoticeTab, focus: NoticeSubject } | null } = { target: null }
     const ok = await confirm({
@@ -427,6 +438,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         <>
           <p>{q.message}</p>
           {errorList(q.errors, (target) => { picked.target = target; dismiss() })}
+          {extra}
         </>
       ),
       cancelLabel: q.cancelLabel,
@@ -487,9 +499,12 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       return
     }
     const warned = closeWarnings(seen) !== null
-    const ok = withErrors ? await askDespiteErrors(withErrors) : await confirm({
+    // #1021: Kostenarten unter Vorbehalt; die getrennte Heizkostenabrechnung kennt keinen
+    let reservations: string[] = []
+    const reservationField = target === null ? <ReservationField onChange={(c) => { reservations = c }} /> : null
+    const ok = withErrors ? await askDespiteErrors(withErrors, reservationField) : await confirm({
       title,
-      message: lead + closeMessage(closeLabel, property?.kind, heating, seen, groups),
+      message: <><p>{lead + closeMessage(closeLabel, property?.kind, heating, seen, groups)}</p>{reservationField}</>,
       confirmLabel: warned ? 'Trotzdem abschließen' : 'Abschließen',
       ...(warned ? { cancelLabel: 'Nicht abschließen', defaultChoice: 'cancel' as const } : {}),
     })
@@ -530,6 +545,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             ...(q.alternativeLabel ? { alternativeLabel: q.alternativeLabel, onAlternative: () => { agreed = true } } : {}),
           }).then((ok) => resolve(ok ? 'paid' : agreed ? 'agreed' : null))
         })),
+        reservations.length > 0 ? { reservations } : {},
       )
     }))) return
     if (!closed) return
@@ -537,6 +553,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     toast(`${docLabel} abgeschlossen.`)
   }
   async function reopenSettlement() {
+    if (supplements.supplements.length > 0) { toast(REOPEN_WITH_SUPPLEMENT, 'error'); return }
     // #762: vorher sagen, was es bedeutet (versendet heißt Berichtigung gegenüber den Mietern, Frist nach § 556 Abs. 3 BGB,
     // Unterschied je Mieter); Vorgabe bei einer versendeten ist, nicht zu öffnen.
     const q = data?.closed ? reopenQuestion(docLabel, data.closed, data.deadline, localToday(), data.deviation, data.statements) : null
@@ -1301,6 +1318,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             // Abgeschlossenes Jahr gegen die heutige Berechnung (#56): erklären, nicht drängen.
             <NoticeBox level="warning" title={deviation.title}>
               <div>{deviation.intro}</div>
+              {supplements.open.length > 0 && <div>Für die vorbehaltenen Kostenarten legen Sie dafür eine Nachberechnung an (Karte „Nachberechnung“ weiter unten).</div>}
               {deviation.lines.length > 0 && <ul className="deviation-list">{deviation.lines.map((l) => <li key={l.id}>{l.text}</li>)}</ul>}
             </NoticeBox>
           )}
@@ -1433,6 +1451,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 </p>
               )}
             </Card>
+          )}
+
+          {/* #1021: nur an einer Abrechnung, die mit Vorbehalt abgeschlossen ist */}
+          {!preview && data.closed && supplements.reservations.length > 0 && (
+            <SupplementCard path={paths.load} propertyId={propertyId ?? null} answer={supplements} periodTo={data.period.to} jump={jumpAt('supplement', 'no-print')} onSaved={() => load()} />
           )}
 
           {!preview && data && objections.objections.length > 0 && (
@@ -2070,7 +2093,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             vatFields={letterVatFieldsFor(tenancies)}
             values={{ ...letter.values, ...printFieldValues(letterDateOf(sentAtOf(st.tenancyId), letter, localToday()), letterPrintDays(letter)) }}
             adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: stepped, own: !!own?.adjustment, defaultMode: withheldDefault ? 'none' : templates.adjustDefault, withheld: served ? withheldText(served) : null, from: own?.adjustment?.from ?? null, defaultFrom, currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, ...(data.nextPeriodTo ? { nextPeriodTo: data.nextPeriodTo } : {}), fromRule: adjustFromSource(templates.letterDates), split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
-            shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' || p.block === 'correction' ? [] : [p.block]))}
+            shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' || p.block === 'correction' || p.block === 'reservation' ? [] : [p.block]))}
             salutations={{
               names: ownSalutation(st.tenancyId) ? [] : [st.tenantName],
               total: 1,

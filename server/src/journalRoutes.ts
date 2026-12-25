@@ -202,6 +202,10 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/settlement/:period/close': s('Abrechnung abgeschlossen', 'closed_settlements'),
   'PUT /api/settlement/:period/close': s('Versanddatum der Abrechnung gespeichert', 'closed_settlements'),
   'PUT /api/settlement/:period/dispatch/:tenancyId': s('Versand der Abrechnung an einen Mieter gespeichert', 'settlement_dispatches'),
+  // #1021: Nachberechnung zu einer Abrechnung unter Vorbehalt; die Vorschau liest nur.
+  'POST /api/settlement/:period/supplements': s('Nachberechnung angelegt', 'supplementary_settlements'),
+  'PUT /api/settlement/:period/supplements/:id': s('Versanddatum der Nachberechnung gespeichert', 'supplementary_settlements'),
+  'DELETE /api/settlement/:period/supplements/:id': s('Nachberechnung gelöscht', 'supplementary_settlements'),
   'POST /api/settlement/:period/objections': s('Einwendung gegen die Abrechnung eingetragen', 'settlement_objections'),
   'PUT /api/settlement/:period/objections/:id': s('Einwendung gegen die Abrechnung geändert', 'settlement_objections'),
   'DELETE /api/settlement/:period/objections/:id': s('Einwendung gegen die Abrechnung gelöscht', 'settlement_objections'),
@@ -255,6 +259,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/heating-plants/:id/period/preview',
   'POST /api/heating-plants/:id/separate/preview',
   'POST /api/properties/:id/period/preview',
+  'POST /api/settlement/:period/supplements/preview',
   'POST /api/journal/:id/revert/preview',
   // #318: Einspielen einer Sicherung, geprüft an einer Kopie; schreibt nichts.
   'POST /api/prior-versions/:name/restore/preview',

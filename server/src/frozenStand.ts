@@ -156,6 +156,8 @@ export type FrozenExtract = {
     // Versand prüfen gegen ihn (`frozenStepLetters` in prepaymentSteps.ts).
     dates?: { adjustFromMonths?: number }
   }>
+  // #1021 (nur additiv): die vorbehaltenen Kostenarten; die Nachberechnung rechnet nur sie.
+  reservations?: string[]
 }
 type FrozenStockValue = {
   // `vatCents` (#316, S1-6d): Steuer im Wert der Schicht; fehlt in Format 0 bis 2 vor S1-6d und ohne Angabe.
@@ -163,7 +165,7 @@ type FrozenStockValue = {
 }
 
 // Der Stand, den die Routen einfrieren: das Ergebnis der Berechnung mit dem Anschreiben (index.ts, beide Abschlüsse).
-export type StoredSettlement = ComputedSettlement & { letters: Record<string, StatementLetter> }
+export type StoredSettlement = ComputedSettlement & { letters: Record<string, StatementLetter>; reservations?: string[] }
 
 // ---------- Typprüfung: jeder Pfad von FrozenExtract steht in StoredSettlement ----------
 
@@ -224,6 +226,7 @@ export const FROZEN_EXTRACT_PATHS = [
   'notices', 'notices[].code', 'notices[].level', 'notices[].title',
   'legalBasis', 'legalBasis.values', 'legalBasis.values[].id', 'legalBasis.values[].title', 'legalBasis.values[].text', 'legalBasis.values[].value', 'legalBasis.values[].validFrom',
   'notSettled', 'notSettled[].tenancyId', 'notSettled[].tenantName', 'notSettled[].unitName', 'notSettled[].costModel', 'notSettled[].heatingModel', 'notSettled[].usageConflict', 'notSettled[].usageConflict.prepaymentCents',
+  'reservations',
   'letters', 'letters.*', 'letters.*.adjustment', 'letters.*.adjustment.newCents', 'letters.*.adjustment.from', 'letters.*.adjustment.heatingCents', 'letters.*.adjustment.coversWater',
   'letters.*.adjustment.beforeCents', 'letters.*.adjustment.heatingBeforeCents', 'letters.*.adjustment.basis',
   'letters.*.adjustment.withheld', 'letters.*.adjustment.withheld.reason', 'letters.*.adjustment.withheld.suggestedCents', 'letters.*.adjustment.withheld.beforeCents', 'letters.*.adjustment.withheld.minCents',
