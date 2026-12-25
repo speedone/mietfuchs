@@ -45,8 +45,15 @@ test('Fristen an Beispielen: Tag gleicher Zahl, sonst der Monatsletzte (§ 188 A
   assert.deepEqual(['2025', '2025-07', '2025-07-15', '2024-02', '2025-13'].map(partialDayEnd), ['2025-12-31', '2025-07-31', '2025-07-15', '2024-02-29', null])
 })
 
-test('Was kein Tag ist, wirft mit Satz statt still etwas zu ergeben', () => {
-  for (const bad of ['', '2025', '2025-13-01', 'Sommer', '2025-1-5']) {
+test('Ein gespeicherter Tag wird gelesen wie an der Grenze; was sich nicht lesen lässt, wirft mit Satz', () => {
+  // Die Listen fragen mit dem gespeicherten Bestand: Versanddatum „2025-2-1“, Einbau „01.02.2025“.
+  for (const crooked of ['2025-2-1', '01.02.2025', '2025-02-01T10:00:00Z']) {
+    assert.equal(eventPeriodEnd(crooked, 12), '2026-02-01', crooked)
+    assert.equal(shiftDays(crooked, 1), '2025-02-02', crooked)
+    assert.equal(monthEnd(crooked), '2025-02-28', crooked)
+  }
+  assert.equal(eventPeriodEnd('2025-02-30', 1), '2025-04-02', 'der 30.02. zählt als 02.03.')
+  for (const bad of ['', '2025', '2025-13-01', 'Sommer', '99.99.2025']) {
     assert.throws(() => shiftDays(bad, 1), RangeError, bad)
     assert.throws(() => eventPeriodEnd(bad, 1), RangeError, bad)
     assert.throws(() => monthEnd(bad), RangeError, bad)
