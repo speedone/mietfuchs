@@ -80,8 +80,9 @@ export async function readBankAccounts(db: Executor): Promise<BankAccountView[]>
     const own = imports.filter((i) => i.accountId === a.id)
     const duplicates = duplicatesOf(a.id, { imports, days, transactions, links })
     const open = openLines.filter((o) => o.accountId === a.id).map((o) => ({ id: o.id, bookingDate: o.bookingDate, amountCents: o.amountCents, count: o.lineCount, fileName: o.fileName }))
-    const openDays = openDaysOf(own, new Set(days.flatMap((d) => (d.accountId === a.id ? [d.date] : []))))
-    return { ...a, coverage: coverageOf(own), ...(openDays ? { openDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
+    const ownDays = days.filter((d) => d.accountId === a.id)
+    const openDays = openDaysOf(own, new Set(ownDays.map((d) => d.date)))
+    return { ...a, coverage: coverageOf(own, ownDays), ...(openDays ? { openDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
   })
 }
 

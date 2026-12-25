@@ -102,7 +102,6 @@ function world(seed: number): World {
 test('P3: zufällige Auszüge eines Kontos, überlappend, doppelt, als ZIP, mit ausgelassenem Auszug', async () => {
   let gaps = 0
   let whole = 0
-  let falseGaps = 0
   for (let seed = FROM; seed <= TO; seed++) {
     const w = world(seed)
     const at = `Startwert ${seed}`
@@ -129,15 +128,11 @@ test('P3: zufällige Auszüge eines Kontos, überlappend, doppelt, als ZIP, mit 
         whole++
         const all = w.slices.map((x) => x.from).sort()[0]
         const end = w.slices.map((x) => x.to).sort().at(-1)
-        // Bekannter Befund (unten als offener Test): Überlappen sich zwei Auszüge nur teilweise, nennt das Konto eine Lücke, die es
-        // nicht gibt, mit dem Ende vor dem Anfang. Alles andere muss „lückenlos über alle Auszüge“ heißen.
-        if (now.said.gap) { falseGaps++; assert.ok(now.said.gap.gapAfter >= now.said.gap.gapBefore, `${at}: Lücke ${JSON.stringify(now.said.gap)} ohne ausgelassenen Auszug`) }
-        else assert.deepEqual(now.said.covered, { from: all, to: end }, `${at}: lückenlos über alle Auszüge`)
+        assert.deepEqual(now.said.covered, { from: all, to: end }, `${at}: lückenlos über alle Auszüge`)
       }
     } finally { await s.stop() }
   }
   assert.ok(TO - FROM < 3 || (gaps > 0 && whole > 0), 'beide Arten kommen vor')
-  if (falseGaps > 0) console.log(`P3: ${falseGaps} von ${whole} vollständigen Beständen nennen eine Lücke, die es nicht gibt (Befund, siehe offener Test)`)
 })
 
 // Wie 0.29.0 es schrieb (#1324): Ein Tag, den zwei Auszüge eines ZIP nennen, stand mit den Umsätzen beider da. Jede Summe
@@ -169,15 +164,17 @@ test('P3 schlägt an: der doppelte Umsatz aus #1324, ein fehlender Umsatz und ei
     ]
     assert.deepEqual(statementProbe(two, clean.booked, { covered: { from: '2025-06-01', to: '2025-06-30' } }), ['Zwischen 2025-06-10 und 2025-06-18 fehlt ein Auszug, und die Lücke ist nicht genannt'])
     assert.deepEqual(statementProbe(two, clean.booked, { gap: { gapAfter: '2025-06-10', gapBefore: '2025-06-18' } }), [])
+    // Wie vor #1383: eine Lücke, deren Ende vor ihrem Anfang liegt
+    assert.deepEqual(statementProbe([], [], { gap: { gapAfter: '2025-06-10', gapBefore: '2025-06-08' } }), ['Lücke „nach dem 2025-06-10, vor dem 2025-06-08“: Das Ende liegt vor dem Anfang'])
     // Anfangssaldo passt nicht zum Endsaldo des vorigen
     assert.match(statementProbe([two[0] ?? assert.fail(), { ...(two[1] ?? assert.fail()), fromDate: '2025-06-11', openingBalanceCents: 85_900, closingBalanceCents: 86_800 }], clean.booked).join('\n'), /Saldo am Morgen des 2025-06-11: 858\.00 € laut Auszug .*, 859\.00 € laut Auszug/)
   } finally { await s.stop() }
 })
 
-// Befund aus dieser Probe, nicht behoben (#1341): Zwei Auszüge, die sich nur teilweise überlappen, decken zusammen jeden
-// Tag, und ihre Salden passen. `coverageOf` (bank/coverage.ts) vergleicht aber den Endsaldo des früheren mit dem
-// Anfangssaldo des späteren, der einige Tage davor liegt, und meldet eine Lücke „nach dem 10.06., vor dem 08.06.“.
-test('P3 Befund: zwei teilweise überlappende Auszüge gelten als lückenlos', { todo: 'coverageOf meldet eine Lücke, deren Ende vor ihrem Anfang liegt' }, async () => {
+// Aus dieser Probe gefunden und behoben (#1383): Zwei Auszüge, die sich nur teilweise überlappen, decken zusammen jeden Tag,
+// und ihre Salden passen. Vorher verglich `coverageOf` den Endsaldo des früheren mit dem Anfangssaldo des späteren, der
+// einige Tage davor liegt, und meldete eine Lücke „nach dem 10.06., vor dem 08.06.“.
+test('P3 (#1383): zwei teilweise überlappende Auszüge gelten als lückenlos; fehlt in der Überlappung ein Umsatz, nennt das Konto ihre Tage', async () => {
   const truth: Entry[] = [['2025-06-02', 100], ['2025-06-09', 85_000], ['2025-06-15', 700]].map(([d, c], k) => ({ bookingDate: String(d), amountCents: Number(c), purpose: `Umsatz ${k}` }))
   const s = await fixedServer()
   try {
@@ -186,5 +183,14 @@ test('P3 Befund: zwei teilweise überlappende Auszüge gelten als lückenlos', {
     const now = await shown(s)
     assert.deepEqual([onceProbe(truth, now.booked), statementProbe(now.files, now.booked, now.said)], [[], []])
     assert.deepEqual(now.said, { covered: { from: '2025-06-01', to: '2025-06-20' } })
+    // Der Umsatz vom 09.06. geht verloren: Die Salden passen nicht mehr zu den Umsätzen, und das Konto sagt, wo
+    const { db, close } = await besideServer(s.dataDir)
+    try {
+      await db.delete(bankTransactions).where(eq(bankTransactions.bookingDate, '2025-06-09'))
+      await db.delete(bankDays).where(eq(bankDays.date, '2025-06-09'))
+    } finally { close() }
+    const less = await shown(s)
+    assert.deepEqual(less.said, { gap: { gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true } })
+    assert.ok(less.said.gap && less.said.gap.gapAfter <= less.said.gap.gapBefore)
   } finally { await s.stop() }
 })

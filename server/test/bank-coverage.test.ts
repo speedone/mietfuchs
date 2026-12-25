@@ -7,7 +7,7 @@ import AdmZip from 'adm-zip'
 import { coverageOf, openDaysOf } from '../src/bank/coverage.ts'
 import { looksLikeBankFile } from '../src/bank/read.ts'
 import { readMt940 } from '../src/bank/mt940.ts'
-import type { BankImport } from '../src/bank/model.ts'
+import type { BankDay, BankImport } from '../src/bank/model.ts'
 
 const imp = (fromDate: string, toDate: string, opening: number | null, closing: number | null): BankImport => ({
   id: `${fromDate}`, accountId: 'a', fileSha256: fromDate, fileName: 'x.xml', format: 'camt.053', statementId: null,
@@ -100,4 +100,56 @@ test('openDaysOf: Vorgemerktes als älteste Zeile: die nächste Datei ab diesem 
   // Mit einem bekannten Tag davor beginnt die verlangte Datei dort; eine ab dem 07. genügt nicht
   const may = imp('2025-05-02', '2025-05-31', null, null)
   assert.deepEqual(openDaysOf([may, first, later('2025-06-07')], new Set([...days, '2025-05-31'])), { days: ['2025-06-05'], from: '2025-05-31', late: true })
+})
+
+// ---------- #1383: teilweise überlappende Auszüge ----------
+
+const day = (date: string, cents: number, importId = 'x'): BankDay => ({ accountId: 'a', date, importId, entryCount: 1, creditCents: Math.max(0, cents), debitCents: Math.max(0, -cents) })
+// Wie im Issue: 01.06. bis 10.06. und 08.06. bis 20.06., Umsätze am 02., 09. und 15.
+const FIRST = imp('2025-06-01', '2025-06-10', 0, 85_100)
+const SECOND = imp('2025-06-08', '2025-06-20', 100, 85_800)
+const DAYS = [day('2025-06-02', 100, FIRST.id), day('2025-06-09', 85_000, FIRST.id), day('2025-06-15', 700, SECOND.id)]
+
+test('#1383: teilweise Überlappung mit stimmigen Salden ist lückenlos, gleich welcher Auszug zuerst eingelesen wurde', () => {
+  assert.deepEqual(coverageOf([FIRST, SECOND], DAYS), { from: '2025-06-01', to: '2025-06-20' })
+  assert.deepEqual(coverageOf([SECOND, FIRST], DAYS.map((d) => ({ ...d, importId: d.date === '2025-06-09' ? SECOND.id : d.importId }))), { from: '2025-06-01', to: '2025-06-20' })
+  // Ein Umsatz am ersten Tag des späteren Auszugs gehört zu ihm, nicht zum Saldo davor
+  const edge = [day('2025-06-02', 100), day('2025-06-08', 85_000), day('2025-06-15', 700)]
+  assert.deepEqual(coverageOf([FIRST, SECOND], edge), { from: '2025-06-01', to: '2025-06-20' })
+  assert.deepEqual(coverageOf([FIRST, imp('2025-06-08', '2025-06-20', 85_100, 85_800)], edge), { gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true }, 'Anfangssaldo samt dem Umsatz des ersten Tages: passt nicht')
+  // Drei Auszüge, zwei Überlappungen, dazwischen Tage ohne Umsatz
+  assert.deepEqual(coverageOf([FIRST, SECOND, imp('2025-06-18', '2025-06-30', 85_800, 86_000)], [...DAYS, day('2025-06-25', 200)]), { from: '2025-06-01', to: '2025-06-30' })
+})
+
+test('#1383: im Zweifel bleibt es eine Lücke, und „vor dem“ liegt nie vor „nach dem“', () => {
+  const gap = { gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true }
+  // Ohne die Umsätze lässt sich der Saldo am Tag davor nicht sagen
+  assert.deepEqual(coverageOf([FIRST, SECOND]), gap)
+  assert.deepEqual(coverageOf([FIRST, SECOND], []), gap)
+  // Ein Umsatz der Überlappung fehlt (weder der eine noch der andere Auszug hat ihn gebracht)
+  assert.deepEqual(coverageOf([FIRST, SECOND], DAYS.filter((d) => d.date !== '2025-06-02')), gap)
+  // Ein Umsatz steht doppelt da (Bestand vor #1324)
+  assert.deepEqual(coverageOf([FIRST, SECOND], [...DAYS, day('2025-06-09', 85_000, SECOND.id)]), gap)
+  // Ein Umsatz, den nur der spätere Auszug nennt: Die Salden des früheren gehen mit ihm nicht auf
+  assert.deepEqual(coverageOf([FIRST, SECOND], [...DAYS, day('2025-06-09', 500, SECOND.id)]), gap)
+  // Der Anfangssaldo des späteren passt nicht
+  assert.deepEqual(coverageOf([FIRST, { ...SECOND, openingBalanceCents: 101 }], DAYS), gap)
+  // Nachgebuchtes (ein Tag vor dem Beginn seines Imports): Der Saldo vor einem Tag ist dann unbekannt
+  assert.deepEqual(coverageOf([FIRST, SECOND], [...DAYS.slice(1), day('2025-06-02', 100, SECOND.id)]), gap)
+  // Eine echte Lücke bleibt, wie sie war
+  assert.deepEqual(coverageOf([FIRST, imp('2025-06-12', '2025-06-20', 85_100, 85_800)], DAYS), { gapAfter: '2025-06-10', gapBefore: '2025-06-12' })
+  // CSV und Tagesbericht zählen weiter nicht mit, auch wenn sie die Überlappung füllten
+  for (const format of ['csv', 'camt.052'] as const) {
+    assert.deepEqual(coverageOf([FIRST, { ...imp('2025-06-08', '2025-06-20', format === 'csv' ? 100 : null, format === 'csv' ? 85_800 : null), format }], DAYS), { from: '2025-06-01', to: '2025-06-10' }, format)
+  }
+})
+
+test('#1383: MT940 mit Anfangssaldo auf den Vortag schließt in der Überlappung ebenso an', () => {
+  // Der frühere beginnt laut :60F: am 31.05. (Vortag), der spätere am 07.06. (Vortag des 08.06.)
+  const first = { ...imp('2025-05-31', '2025-06-10', 0, 85_100), format: 'mt940' as const }
+  const second = { ...imp('2025-06-07', '2025-06-20', 100, 85_800), format: 'mt940' as const }
+  assert.deepEqual(coverageOf([first, second], DAYS), { from: '2025-05-31', to: '2025-06-20' })
+  // Ein Umsatz am 07.06. selbst: Beim Vortag gehört er zum Saldo davor
+  const withSeventh = [...DAYS, day('2025-06-07', 50)]
+  assert.deepEqual(coverageOf([{ ...first, closingBalanceCents: 85_150 }, { ...second, openingBalanceCents: 150, closingBalanceCents: 85_850 }], withSeventh), { from: '2025-05-31', to: '2025-06-20' })
 })

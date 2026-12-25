@@ -6028,7 +6028,7 @@ export type BankTransactionView = {
   noSuggestion?: BankNoSuggestion
 }
 
-export type BankCoverage = { from: string; to: string } | { gapAfter: string; gapBefore: string }
+export type BankCoverage = { from: string; to: string } | { gapAfter: string; gapBefore: string; overlapping?: true }
 
 // Tage, die beim Einlesen einer CSV-Datei der Bank ausblieben und noch in keiner Datei kamen (#1018); `from`: ab wann die nächste
 // Datei beginnen muss; `late` (nur unter „Konten“): Ein anderer Import beginnt schon danach

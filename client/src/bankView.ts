@@ -297,6 +297,11 @@ export function coverageText(a: Pick<BankAccountInfo, 'coverage' | 'openLines'>)
   if (c !== null && 'from' in c && a.openLines?.length) return `Die Auszüge vom ${germanDay(c.from)} bis ${germanDay(c.to)} schließen aneinander an, aber es sind noch Umsätze offen.`
   if (c === null) return 'Ob das Konto lückenlos eingelesen ist, lässt sich erst mit Auszügen sagen, die Anfangs- und Endsaldo nennen.'
   if ('from' in c) return `Konto lückenlos eingelesen vom ${germanDay(c.from)} bis ${germanDay(c.to)}.`
+  // #1383: Zwei Auszüge überschneiden sich, aber der Saldo des späteren passt nicht zu den Umsätzen davor
+  if (c.overlapping) {
+    const days = c.gapAfter === c.gapBefore ? `am ${germanDay(c.gapAfter)}` : `vom ${germanDay(c.gapAfter)} bis ${germanDay(c.gapBefore)}`
+    return `Zwei Auszüge überschneiden sich ${days}, ihre Salden passen aber nicht zu den eingelesenen Umsätzen. Vielleicht fehlt dort ein Umsatz oder einer steht doppelt da; lesen Sie einen Auszug über diese Tage noch einmal ein.`
+  }
   return `Zwischen ${germanDay(c.gapAfter)} und ${germanDay(c.gapBefore)} fehlt ein Auszug oder die Salden schließen nicht an.`
 }
 
