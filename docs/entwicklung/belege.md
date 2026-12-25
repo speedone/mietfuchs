@@ -121,6 +121,13 @@ Eine Rechnung landet genau einmal in den Kosten, weil **der Server bucht, nicht 
   vorher. Ziele nur im Objekt und Jahr der Auswertung; `amounts` und `external` sind keine Ziele
   („Position öffnen“). **Gutschriften werden nie verrechnet**: Gutschrift-Positionen sind keine
   Ziele, eine Gutschrift-Zeile hat nur Gutschriften als Kandidaten.
+- **Ersetzt das Verknüpfen einen schon abgerechneten Betrag** (#1360, `asksReplace`), fragt der Planer (`topic: 'replace'`), je
+  Position einmal und mit dem Steuerjahr im selben Satz. Bewusst kein „zur Position addieren“: Der Betrag ist die Summe der Zeilen, ein
+  Handbetrag hätte dort keinen Platz, und eine zweite Rechnung ist ohnehin eine eigene Position mit eigenem Beleg und Steuerjahr.
+  Der Ausweg heißt deshalb „Zusätzlich anlegen“ (`besides`): Nach dieser Position fragt das Anlegen nicht mehr, nach jeder anderen
+  schon. In einer abgeschlossenen Heizkostenabrechnung gibt es ihn nicht. Gefragt wird bei jeder Änderung des Betrags, auch wenn die
+  Zeile nur hinzukommt, beim Lösen (dort ohne Ausweg) und bei den Teilen einer nach Tagen geteilten Rechnung (`sumOverSource`).
+  Bewusst keine Schwelle: Sie entschiede still über einen zugestellten Betrag. Das Formular unter Kosten fragt nicht.
 - **Eine Rechnung mit vielen Zeilen als eine Position**: Die aus dieser Auswertung gebuchten Positionen sind für ihre
   übrigen Zeilen keine Kandidaten (keine Doppelung, keine Farbe, keine Rückfrage), aber Ziele zum Verknüpfen
   (`LineSuggestion.sameReceipt`): nur im Zeitraum der Buchung, nie eine Gutschrift (Position oder Zeile), nie `amounts`,

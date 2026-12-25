@@ -31,6 +31,8 @@ export type RowDraft = {
   externalTotalAmount: string
   // Nicht umlagefähig (#932): die Einheit, die die Position betrifft; leer oder fehlend heißt ganzes Gebäude.
   taxUnitId?: string
+  // Bewusst zusätzlich zu dieser Position (#1360, `LineDecision.besides`); gilt, bis die Zeile eine andere Wahl bekommt
+  besides?: string
 }
 
 const centsText = (c: number | null): string =>
@@ -142,7 +144,7 @@ export function decisionsOf(view: AssessmentView, rows: Record<number, RowDraft>
       continue
     }
     if (line.state !== 'open' && line.state !== 'dismissed') continue
-    if (row.action === 'create') out.push({ idx: line.idx, action: 'create', fields: fieldsOf(row, line) })
+    if (row.action === 'create') out.push({ idx: line.idx, action: 'create', fields: fieldsOf(row, line), ...(row.besides ? { besides: row.besides } : {}) })
     // Schon verworfen und dabei geblieben ist keine Entscheidung.
     else if (row.action === 'dismiss') { if (line.state === 'open') out.push({ idx: line.idx, action: 'dismiss' }) }
     else {
@@ -253,18 +255,30 @@ export function shownRow(line: AssessmentLine, row: RowDraft): RowDraft {
 // Zeilen ausdrücklich. Verknüpfen fragt nach, wenn eine erneut ausgewertete Zeile an eine schon aus
 // demselben Beleg gebuchte Position soll, denn das addiert ihren Betrag (Integrationsdurchsicht, H1).
 export function withConfirmed(decisions: readonly LineDecision[], idxs: readonly number[]): LineDecision[] {
-  return decisions.map((d) => ((d.action === 'create' || d.action === 'link') && idxs.includes(d.idx) ? { ...d, despiteCandidates: true } : d))
+  return decisions.map((d) => (d.action !== 'dismiss' && idxs.includes(d.idx) ? { ...d, despiteCandidates: true } : d))
+}
+
+// „Zusätzlich anlegen“ in der Rückfrage (#1360): Alle Zeilen, die den Betrag dieser Positionen ersetzt hätten, legen stattdessen neu an.
+export function rowsBesides(rows: Record<number, RowDraft>, questions: BookingPreview['confirm']): Record<number, RowDraft> {
+  const targets = new Set(questions.flatMap((q) => (q.besides ? [q.besides] : [])))
+  return Object.fromEntries(Object.entries(rows).map(([idx, row]) => {
+    const id = row.action.startsWith('link:') ? row.action.slice('link:'.length) : ''
+    return [idx, targets.has(id) ? { ...row, action: 'create' as const, besides: id } : row]
+  }))
 }
 
 // Die Überschrift der Rückfrage, nach dem, was gefragt wird: „Schon erfasst?“ passt nur zu einer möglichen Doppelung (#1033).
 export function confirmTitle(questions: BookingPreview['confirm']): string {
   const topics = new Set(questions.map((q) => q.topic))
   if (topics.size !== 1) return 'So buchen?'
+  if (topics.has('replace')) return questions.some((q) => q.besides) ? 'Betrag ersetzen oder zusätzlich anlegen?' : 'Betrag ersetzen?'
   return topics.has('duplicate') ? 'Schon erfasst?' : topics.has('taxYear') ? 'In einem anderen Steuerjahr?' : 'So buchen?'
 }
 
 // Die Beschriftung des Knopfs der Rückfrage, nach dem, was bestätigt wird.
-export function confirmLabel(decisions: readonly LineDecision[], idxs: readonly number[]): string {
+export function confirmLabel(decisions: readonly LineDecision[], questions: BookingPreview['confirm']): string {
+  if (questions.length > 0 && questions.every((q) => q.topic === 'replace')) return 'Betrag ersetzen'
+  const idxs = questions.map((q) => q.idx)
   const kinds = new Set(decisions.filter((d) => idxs.includes(d.idx)).map((d) => d.action))
   if (kinds.size === 1 && kinds.has('link')) return 'Trotzdem verknüpfen'
   if (kinds.has('link')) return 'Trotzdem buchen'

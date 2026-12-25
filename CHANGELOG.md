@@ -146,6 +146,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   sich nicht lesen lässt, zählt nicht mit und steht als Fehler an der Abrechnung. Alle diese Daten nennt Mietfuchs auch nach dem
   Einspielen und unter *Einstellungen*, Reiter „Daten & Sicherung“, mit der Seite zum Berichtigen
   ([#1363](https://github.com/speedone/mietfuchs/issues/1363)).
+- Eingang: Ersetzt eine Belegzeile beim Verknüpfen den Betrag einer Position, deren Abrechnung schon abgeschlossen ist, fragt
+  Mietfuchs jetzt vorher nach, mit altem und neuem Betrag. Kommt etwa zur abgerechneten Grundsteuer über 2.000 € eine
+  Nachveranlagung über 300 €, wählen Sie „Zusätzlich anlegen“; bisher standen danach 300 € statt 2.300 € da, und die Nachberechnung
+  wurde zum Guthaben. Gefragt wird, sobald sich der abgerechnete Betrag ändert, auch beim Lösen einer Zeile und bei
+  einer nach Tagen geteilten Rechnung ([#1360](https://github.com/speedone/mietfuchs/issues/1360)).
 - Rechnet die Heizung in einer eigenen Heizperiode ab, etwa von Oktober bis September, lassen sich mehrere Heizzeilen eines
   Belegs mit derselben Position verknüpfen, und „Als eine Position anlegen“ bleibt nicht mehr nach der ersten Zeile stehen.
   Auch eine schon erfasste Schätzung derselben Heizperiode schlägt der Eingang jetzt vor. Bei einer reinen Heizrechnung steht

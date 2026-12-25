@@ -22,6 +22,7 @@ import { readStock } from '../src/db/read.ts'
 import { applyPeriodChange, previewPeriodChange } from '../src/db/periodChange.ts'
 import { periodAfterPlacing, placeAssessment, saveAssessment, type AssessmentRecord, type NewAssessment } from '../src/db/assessments.ts'
 import { bookAssessment, previewBooking, viewAssessment } from '../src/db/booking.ts'
+import { removeMissing } from '../src/db/missingFiles.ts'
 import { planBooking } from '../src/bookingPlan.ts'
 import { storedOutflowYear } from '../src/outflow.ts'
 import { SPLIT_TIE, splitByService } from '../src/serviceSplit.ts'
@@ -1983,4 +1984,143 @@ test('Letzte Punkte 5 (#1033): der jährliche Versicherungsbeitrag ist als Ausle
     [{ ...lineWith(70000), category: 'Versicherungen', description: 'Police' }]).preview.notices.filter((n) => /Satz 2/.test(n))
   assert.match(text ?? '', /etwa ein Abschlag oder, nach Auslegung von Mietfuchs, auch ein jährlicher Versicherungsbeitrag/)
   assert.doesNotMatch(text ?? '', /herrschend/)
+})
+
+// ---------- Verknüpfen ersetzt den Betrag in einer abgeschlossenen Abrechnung (#1360) ----------
+
+const TAX = 'Grundsteuer'
+const settledTax = (extra: Partial<CostItem> = {}): CostItem => ({
+  id: 'g', propertyId: 'objekt-1', period: periodKey('2025-01'), category: TAX, description: 'Grundsteuer', amountCents: 200000, key: 'area', taxYear: 2025, ...extra,
+} as CostItem)
+const linkPlan = (lines: Partial<StoredAssessmentLine>[], opts: { item?: Partial<CostItem>; closed?: boolean; closedHeating?: boolean; plants?: BookingPlant[]; booked?: StoredAssessmentLine[]; decisions?: LineDecision[]; invoiceDate?: string } = {}) => {
+  const item = settledTax(opts.item)
+  const own = lines.map((l, idx) => ({ ...lineWith(30000), idx, category: item.category, description: 'Grundsteuer Nachveranlagung', ...l }))
+  return planBooking({
+    assessment: assessmentOf({ year: 2025, serviceFrom: null, serviceTo: null, invoiceDate: opts.invoiceDate ?? '2025-11-20', requestedPeriod: periodKey('2025-01'), requestedYear: 2025 }),
+    lines: own, items: [item], booked: [...(opts.booked ?? []).map((l) => ({ ...l, assessmentId: 'anders', file: 'anders.pdf' })), ...own.filter((l) => l.costItemId).map((l) => ({ ...l, assessmentId: 'a', file: 'f.pdf' }))], units: [], twinFiles: [], fileNames: new Map(),
+    closed: opts.closed === false ? [] : [{ propertyId: 'objekt-1', period: periodKey('2025-01') }],
+    ...(opts.closedHeating ? { closedHeating: [{ plantId: 'h1', period: periodKey('2024-10') }] } : {}), ...(opts.plants ? { plants: opts.plants } : {}), rules: CAL,
+  }, opts.decisions ?? own.map((l) => ({ idx: l.idx, action: 'link', costItemId: 'g' })), () => 'neu')
+}
+const asked = (p: ReturnType<typeof linkPlan>) => p.preview.confirm.map((c) => [c.idx, c.topic, c.besides])
+
+test('#1360: Ersetzt eine Zeile den Betrag einer abgerechneten Position, fragt die Vorschau mit altem und neuem Betrag', () => {
+  const p = linkPlan([{}])
+  assert.deepEqual(p.preview.errors, [])
+  assert.deepEqual(asked(p), [[0, 'replace', 'g']])
+  const text = p.preview.confirm[0]?.message ?? ''
+  for (const part of [/2\.000,00\s€/, /300,00\s€/, /2\.300,00\s€/, /zusätzlich/, /abgeschlossen/]) assert.match(text, part)
+  // Bestätigt wird ersetzt
+  const yes = linkPlan([{}], { decisions: [{ idx: 0, action: 'link', costItemId: 'g', despiteCandidates: true }] })
+  assert.deepEqual([yes.preview.confirm, yes.preview.items.map((i) => [i.beforeCents, i.afterCents])], [[], [[200000, 30000]]])
+  // Ohne abgeschlossene Abrechnung keine neue Frage
+  assert.deepEqual(asked(linkPlan([{}], { closed: false })), [])
+  // Mehrere Zeilen an dieselbe Position: eine Frage mit der Summe
+  const two = linkPlan([{ amountCents: 20000 }, { amountCents: 10000 }])
+  assert.deepEqual(asked(two), [[0, 'replace', 'g']])
+  assert.match(two.preview.confirm[0]?.message ?? '', /2\.300,00\s€/)
+})
+
+test('#1360: In einer abgeschlossenen Abrechnung fragt jede Änderung des Betrags, auch eine kleine; ein gleicher Betrag nicht', () => {
+  assert.deepEqual(asked(linkPlan([{ description: 'Grundsteuer B 2025', amountCents: 206000 }])), [[0, 'replace', 'g']])
+  assert.deepEqual(asked(linkPlan([{ description: 'Grundsteuer 2025', amountCents: 200001 }])), [[0, 'replace', 'g']])
+  assert.deepEqual(asked(linkPlan([{ description: 'Grundsteuer A', amountCents: 100000 }, { description: 'Grundsteuer B', amountCents: 99000 }])), [[0, 'replace', 'g']])
+  assert.deepEqual(asked(linkPlan([{}], { item: { amountCents: 0 } })), [[0, 'replace', 'g']])
+  // Gleicher Betrag, auch aus zwei Zeilen
+  assert.deepEqual(asked(linkPlan([{ description: 'Bescheid Nr. 12', amountCents: 200000 }])), [])
+  assert.deepEqual(asked(linkPlan([{ amountCents: 120000 }, { amountCents: 80000 }])), [])
+})
+
+test('#1360: Kommt die Zeile zu verknüpften Zeilen, sagt die Frage, dass sie hinzukommt; ein von Hand geänderter Betrag wird ersetzt, eine Frage samt Steuerjahr', () => {
+  const first = { ...lineWith(200000), idx: 0, category: TAX, description: 'Grundsteuer', booking: 'created' as const, costItemId: 'g' }
+  const added = linkPlan([{}], { booked: [first] })
+  assert.deepEqual(asked(added), [[0, 'replace', 'g']])
+  assert.match(added.preview.confirm[0]?.message ?? '', /2\.000,00\s€.*2\.300,00\s€.*300,00\s€ kommt hinzu/)
+  assert.doesNotMatch(added.preview.confirm[0]?.message ?? '', /geschätzt|zusammen/)
+  assert.deepEqual(asked(linkPlan([{}], { booked: [first], closed: false })), [])
+  // Von Hand auf 2.500 € geändert: Die Buchung setzte ihn auf 2.300 €. Die Zeile zählt für die Steuer 2026
+  const p = linkPlan([{}], { booked: [first], item: { amountCents: 250000 }, invoiceDate: '2026-04-20' })
+  assert.deepEqual(asked(p), [[0, 'replace', 'g']], 'eine Frage statt zwei')
+  const text = p.preview.confirm[0]?.message ?? ''
+  for (const part of [/2\.500,00\s€/, /2\.300,00\s€/, /2\.800,00\s€/, /Steuer/, /2026/]) assert.match(text, part)
+  // Ersetzt die Zeile alles, wechselt das Steuerjahr der Position mit; auch das steht in der Frage
+  assert.match(linkPlan([{}], { invoiceDate: '2026-04-20' }).preview.confirm[0]?.message ?? '', /Für die Steuer.*2026/)
+})
+
+test('#1360: „Zusätzlich anlegen“ fragt nicht noch einmal nach derselben Position, nach einer anderen schon', () => {
+  const create = (besides?: string): LineDecision => ({ idx: 0, action: 'create', fields: fields('Grundsteuer Nachveranlagung', TAX, 30000), ...(besides ? { besides } : {}) })
+  assert.deepEqual(asked(linkPlan([{}], { decisions: [create()] })), [[0, 'duplicate', undefined]])
+  const p = linkPlan([{}], { decisions: [create('g')] })
+  assert.deepEqual([asked(p), p.preview.errors, p.preview.items.map((i) => [i.costItemId, i.afterCents])], [[], [], [[null, 30000]]])
+  assert.deepEqual(asked(linkPlan([{}], { decisions: [create('andere')] })), [[0, 'duplicate', undefined]])
+})
+
+test('#1360: In einer abgeschlossenen Heizkostenabrechnung geht nichts zusätzlich; die Frage nennt den Weg über den Betrag', () => {
+  const p = linkPlan([{ description: 'Gas Nachberechnung', category: HEATING }], {
+    item: { category: HEATING, description: 'Gas', period: periodKey('2025-01'), heatingPlantId: 'h1', heatingPeriod: periodKey('2024-10') } as Partial<CostItem>, closed: false, closedHeating: true, plants: OCTOBER,
+  })
+  assert.deepEqual([p.preview.errors, asked(p)], [[], [[0, 'replace', undefined]]])
+  assert.match(p.preview.confirm[0]?.message ?? '', /Heizkostenabrechnung.*2\.300,00\s€/)
+  assert.doesNotMatch(p.preview.confirm[0]?.message ?? '', /zusätzlich an/)
+})
+
+test('#1360: Lösen fragt ebenso, wenn es den Betrag einer abgerechneten Position ändert', () => {
+  const linked = { booking: 'linked' as const, costItemId: 'g' }
+  const first = { ...lineWith(150000), idx: 0, category: TAX, description: 'Grundsteuer', booking: 'created' as const, costItemId: 'g' }
+  const release = (amountCents: number, opts: Parameters<typeof linkPlan>[1] = {}, despite = false) => linkPlan([{ amountCents: 20000, ...linked }], {
+    booked: [first], item: { amountCents }, decisions: [{ idx: 0, action: 'release', ...(despite ? { despiteCandidates: true } : {}) }], ...opts,
+  })
+  // 1.500 € + 200 €, von Hand auf 2.000 € gesetzt: Übrig blieben 1.500 €
+  const hand = release(200000)
+  assert.deepEqual([hand.preview.errors, asked(hand)], [[], [[0, 'replace', undefined]]])
+  assert.match(hand.preview.confirm[0]?.message ?? '', /2\.000,00\s€.*abgeschlossen.*1\.500,00\s€.*von Hand/)
+  const yes = release(200000, {}, true)
+  assert.deepEqual([yes.preview.confirm, yes.preview.items.map((i) => [i.beforeCents, i.afterCents]), yes.preview.notices], [[], [[200000, 150000]], hand.preview.notices])
+  // Ohne Handbetrag ändert sich der abgerechnete Betrag ebenso, nur geht nichts Eigenes verloren
+  assert.match(release(170000).preview.confirm[0]?.message ?? '', /1\.700,00\s€.*1\.500,00\s€/)
+  assert.doesNotMatch(release(170000).preview.confirm[0]?.message ?? '', /von Hand/)
+  // Nicht abgeschlossen, gleicher Betrag, letzte Zeile gelöst (der Betrag bleibt): keine Frage
+  assert.deepEqual([asked(release(200000, { closed: false })), asked(release(150000)), asked(release(200000, { booked: [] }))], [[], [], []])
+})
+
+test('#1360: Teile einer nach Tagen geteilten Rechnung fragen ebenso, wenn sich der Betrag im abgeschlossenen Zeitraum ändert', async () => {
+  await withWorld(async (w) => {
+    const r = await receipt(w, 'abgaben.pdf', { lines: [newLine('Grundsteuer 2026', 36500, null, null, 'Grundsteuer'), newLine('Grundsteuer Nachtrag', 1001, null, null, 'Grundsteuer'), newLine('Grundsteuer Rest', 3650, null, null, 'Grundsteuer')] })
+    await book(w, r, [{ idx: 0, action: 'create', fields: fields('Grundsteuer 2026', 'Grundsteuer', 36500) }])
+    const parts = await fromReceipt(w, 'abgaben.pdf')
+    const settled = parts.find((c) => c.period === '2025-07') ?? assert.fail('kein Teil 2025/2026')
+    const open = parts.find((c) => c.id !== settled.id) ?? assert.fail('kein Teil 2026/2027')
+    const plan = (d: LineDecision) => w.opened.read((db) => previewBooking(db, r.assessment.id, [d], w.uploadDir))
+    const link = (id: string): LineDecision => ({ idx: 2, action: 'link', costItemId: id })
+    assert.deepEqual((await plan(link(open.id))).confirm, [], 'nichts abgeschlossen')
+    await w.opened.write((db) => closeSettlement(db, { id: 's', propertyId: 'objekt-1', period: periodKey('2025-07'), closedAt: '2026-08-01T00:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
+    // 181 von 365 Tagen: aus 181,00 € werden (365,00 € + 36,50 €) · 181 / 365 = 199,10 €
+    const p = await plan(link(open.id))
+    assert.deepEqual(p.confirm.map((c) => [c.idx, c.topic, c.besides]), [[2, 'replace', open.id]])
+    assert.match(p.confirm[0]?.message ?? '', /2025\/2026: 199,10\s€ statt 181,00\s€/)
+    assert.doesNotMatch(p.confirm[0]?.message ?? '', /von Hand|2026\/2027/)
+    // Von Hand geändert: Die Frage sagt, dass die Änderung verloren geht. Bestätigt wird neu geteilt
+    await w.opened.write((db) => updateEntity(db, 'costItems', settled.id, { amountCents: 25000 }))
+    const hand = await plan(link(settled.id))
+    assert.match(hand.confirm[0]?.message ?? '', /199,10\s€ statt 250,00\s€.*von Hand/)
+    assert.equal(hand.confirm.length, 1)
+    const yes = await plan({ idx: 2, action: 'link', costItemId: settled.id, despiteCandidates: true })
+    assert.deepEqual([yes.confirm, yes.notices, yes.items.find((i) => i.costItemId === settled.id)?.afterCents], [[], hand.notices, 19910])
+    // Von Hand schon auf dem neuen Betrag: Es ändert sich nichts, also keine Frage
+    await w.opened.write((db) => updateEntity(db, 'costItems', settled.id, { amountCents: 19910 }))
+    assert.deepEqual((await plan(link(settled.id))).confirm, [])
+    // „Zusätzlich anlegen“ legt neue Teile an und lässt die vorhandenen stehen
+    const extra = await plan({ idx: 2, action: 'create', fields: fields('Grundsteuer Rest', 'Grundsteuer', 3650), besides: settled.id })
+    assert.deepEqual([extra.confirm, extra.errors, extra.items.map((i) => [i.costItemId, i.afterCents])], [[], [], [[null, 1810], [null, 1840]]])
+    // Verknüpft und wieder gelöst: Auch das teilt neu, 181,00 € statt des Handbetrags
+    await book(w, r, [{ idx: 2, action: 'link', costItemId: settled.id, despiteCandidates: true }])
+    await w.opened.write((db) => updateEntity(db, 'costItems', settled.id, { amountCents: 25000 }))
+    const back = await plan({ idx: 2, action: 'release' })
+    assert.deepEqual(back.confirm.map((c) => [c.idx, c.topic, c.besides]), [[2, 'replace', undefined]])
+    assert.match(back.confirm[0]?.message ?? '', /181,00\s€ statt 250,00\s€.*von Hand/)
+    // Den Beleg zu löschen lässt die Beträge stehen
+    await w.opened.write((db) => removeMissing(db, 'uploads', 'abgaben.pdf', '2026-12-18', true))
+    const kept = (await w.opened.read(readStock)).costItems.filter((c) => c.id === settled.id || c.id === open.id)
+    assert.deepEqual(kept.map((c) => [c.id === settled.id, c.amountCents]).sort(), [[false, 20240], [true, 25000]].sort())
+  })
 })
