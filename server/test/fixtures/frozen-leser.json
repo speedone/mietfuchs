@@ -628,27 +628,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -961,6 +940,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.18.1/closed_settlements/objekt-1/2025-01": {
@@ -1597,27 +1597,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -1930,6 +1909,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.19.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -2481,19 +2481,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -2674,6 +2661,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.19.0+heizung/closed_settlements/000000000000013f/2024-01": {
@@ -2977,19 +2977,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000145",
-     173882
-    ],
-    [
-     "0000000000000147",
-     151718
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -3038,6 +3025,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     173882
+    ],
+    [
+     "0000000000000147",
+     151718
+    ]
+   ]
   }
  },
  "0.19.0+heizung/closed_settlements/00000000000001bb/2024-01": {
@@ -3428,19 +3428,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c1",
-     77484
-    ],
-    [
-     "00000000000001c3",
-     111647
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -3573,6 +3560,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c1",
+     77484
+    ],
+    [
+     "00000000000001c3",
+     111647
+    ]
+   ]
   }
  },
  "0.19.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -4124,19 +4124,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -4317,6 +4304,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.19.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
@@ -4634,19 +4634,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000145",
-     -10450
-    ],
-    [
-     "0000000000000147",
-     3680
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -4695,6 +4682,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     -10450
+    ],
+    [
+     "0000000000000147",
+     3680
+    ]
+   ]
   }
  },
  "0.21.0/closed_settlements/objekt-1/2025-01": {
@@ -5335,27 +5335,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -5668,6 +5647,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.21.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -6223,19 +6223,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -6416,6 +6403,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.21.0+heizung/closed_settlements/000000000000013f/2024-01": {
@@ -6721,19 +6721,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000145",
-     173882
-    ],
-    [
-     "0000000000000147",
-     151718
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -6782,6 +6769,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     173882
+    ],
+    [
+     "0000000000000147",
+     151718
+    ]
+   ]
   }
  },
  "0.21.0+heizung/closed_settlements/00000000000001bb/2024-01": {
@@ -7174,19 +7174,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c1",
-     77484
-    ],
-    [
-     "00000000000001c3",
-     111647
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -7319,6 +7306,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c1",
+     77484
+    ],
+    [
+     "00000000000001c3",
+     111647
+    ]
+   ]
   }
  },
  "0.21.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -7874,19 +7874,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -8067,6 +8054,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.21.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
@@ -8386,19 +8386,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000145",
-     -10450
-    ],
-    [
-     "0000000000000147",
-     3680
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -8447,6 +8434,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     -10450
+    ],
+    [
+     "0000000000000147",
+     3680
+    ]
+   ]
   }
  },
  "0.22.0/closed_settlements/objekt-1/2025-01": {
@@ -9087,27 +9087,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -9420,6 +9399,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.22.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -9975,19 +9975,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -10168,6 +10155,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.22.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -10473,19 +10473,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     173882
-    ],
-    [
-     "000000000000014b",
-     151718
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -10534,6 +10521,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     173882
+    ],
+    [
+     "000000000000014b",
+     151718
+    ]
+   ]
   }
  },
  "0.22.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -10926,19 +10926,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c9",
-     77484
-    ],
-    [
-     "00000000000001cb",
-     111647
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -11071,6 +11058,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c9",
+     77484
+    ],
+    [
+     "00000000000001cb",
+     111647
+    ]
+   ]
   }
  },
  "0.22.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -11626,19 +11626,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -11819,6 +11806,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.22.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -12138,19 +12138,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     -10450
-    ],
-    [
-     "000000000000014b",
-     3680
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -12199,6 +12186,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     -10450
+    ],
+    [
+     "000000000000014b",
+     3680
+    ]
+   ]
   }
  },
  "0.23.0/closed_settlements/objekt-1/2025-01": {
@@ -12839,27 +12839,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -13172,6 +13151,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.23.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -13727,19 +13727,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -13920,6 +13907,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.23.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -14225,19 +14225,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     173882
-    ],
-    [
-     "000000000000014b",
-     151718
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -14286,6 +14273,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     173882
+    ],
+    [
+     "000000000000014b",
+     151718
+    ]
+   ]
   }
  },
  "0.23.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -14678,19 +14678,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c9",
-     77484
-    ],
-    [
-     "00000000000001cb",
-     111647
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -14823,6 +14810,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c9",
+     77484
+    ],
+    [
+     "00000000000001cb",
+     111647
+    ]
+   ]
   }
  },
  "0.23.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -15378,19 +15378,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -15571,6 +15558,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.23.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -15890,19 +15890,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     -10450
-    ],
-    [
-     "000000000000014b",
-     3680
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -15951,6 +15938,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     -10450
+    ],
+    [
+     "000000000000014b",
+     3680
+    ]
+   ]
   }
  },
  "0.24.0/closed_settlements/objekt-1/2025-01": {
@@ -16591,27 +16591,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -16924,6 +16903,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.24.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -17479,19 +17479,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -17672,6 +17659,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.24.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -17977,19 +17977,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     173882
-    ],
-    [
-     "000000000000014b",
-     151718
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -18038,6 +18025,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     173882
+    ],
+    [
+     "000000000000014b",
+     151718
+    ]
+   ]
   }
  },
  "0.24.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -18430,19 +18430,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c9",
-     77484
-    ],
-    [
-     "00000000000001cb",
-     111647
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -18575,6 +18562,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c9",
+     77484
+    ],
+    [
+     "00000000000001cb",
+     111647
+    ]
+   ]
   }
  },
  "0.24.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -19130,19 +19130,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -19323,6 +19310,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.24.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -19642,19 +19642,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     -10450
-    ],
-    [
-     "000000000000014b",
-     3680
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -19703,6 +19690,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     -10450
+    ],
+    [
+     "000000000000014b",
+     3680
+    ]
+   ]
   }
  },
  "0.25.0/closed_settlements/objekt-1/2025-01": {
@@ -20343,27 +20343,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -20676,6 +20655,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.25.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -21231,19 +21231,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -21424,6 +21411,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.25.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -21729,19 +21729,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     173882
-    ],
-    [
-     "000000000000014b",
-     151718
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -21790,6 +21777,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     173882
+    ],
+    [
+     "000000000000014b",
+     151718
+    ]
+   ]
   }
  },
  "0.25.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -22182,19 +22182,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c9",
-     77484
-    ],
-    [
-     "00000000000001cb",
-     111647
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -22327,6 +22314,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c9",
+     77484
+    ],
+    [
+     "00000000000001cb",
+     111647
+    ]
+   ]
   }
  },
  "0.25.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -22882,19 +22882,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -23075,6 +23062,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.25.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -23394,19 +23394,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     -10450
-    ],
-    [
-     "000000000000014b",
-     3680
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -23455,6 +23442,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     -10450
+    ],
+    [
+     "000000000000014b",
+     3680
+    ]
+   ]
   }
  },
  "0.26.0/closed_settlements/objekt-1/2025-01": {
@@ -24095,27 +24095,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -24428,6 +24407,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.26.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -24983,19 +24983,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -25176,6 +25163,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.26.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -25481,19 +25481,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     173882
-    ],
-    [
-     "000000000000014b",
-     151718
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -25542,6 +25529,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     173882
+    ],
+    [
+     "000000000000014b",
+     151718
+    ]
+   ]
   }
  },
  "0.26.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -25934,19 +25934,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c9",
-     77484
-    ],
-    [
-     "00000000000001cb",
-     111647
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -26079,6 +26066,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c9",
+     77484
+    ],
+    [
+     "00000000000001cb",
+     111647
+    ]
+   ]
   }
  },
  "0.26.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -26634,19 +26634,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -26827,6 +26814,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.26.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -27146,19 +27146,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     -10450
-    ],
-    [
-     "000000000000014b",
-     3680
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -27207,6 +27194,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     -10450
+    ],
+    [
+     "000000000000014b",
+     3680
+    ]
+   ]
   }
  },
  "0.27.0/closed_settlements/objekt-1/2025-01": {
@@ -27847,27 +27847,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -28180,6 +28159,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.27.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -28735,19 +28735,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -28928,6 +28915,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.27.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -29233,19 +29233,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     173882
-    ],
-    [
-     "000000000000014b",
-     151718
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -29294,6 +29281,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     173882
+    ],
+    [
+     "000000000000014b",
+     151718
+    ]
+   ]
   }
  },
  "0.27.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -29686,19 +29686,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c9",
-     77484
-    ],
-    [
-     "00000000000001cb",
-     111647
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -29831,6 +29818,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c9",
+     77484
+    ],
+    [
+     "00000000000001cb",
+     111647
+    ]
+   ]
   }
  },
  "0.27.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -30386,19 +30386,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -30579,6 +30566,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.27.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -30898,19 +30898,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     -10450
-    ],
-    [
-     "000000000000014b",
-     3680
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -30959,6 +30946,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     -10450
+    ],
+    [
+     "000000000000014b",
+     3680
+    ]
+   ]
   }
  },
  "0.28.0/closed_settlements/objekt-1/2025-01": {
@@ -31599,27 +31599,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -31932,6 +31911,27 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
   }
  },
  "0.28.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -32487,19 +32487,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -32680,6 +32667,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.28.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -32985,19 +32985,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     173882
-    ],
-    [
-     "000000000000014b",
-     151718
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -33046,6 +33033,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     173882
+    ],
+    [
+     "000000000000014b",
+     151718
+    ]
+   ]
   }
  },
  "0.28.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -33438,19 +33438,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c9",
-     77484
-    ],
-    [
-     "00000000000001cb",
-     111647
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -33583,6 +33570,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c9",
+     77484
+    ],
+    [
+     "00000000000001cb",
+     111647
+    ]
+   ]
   }
  },
  "0.28.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -34138,19 +34138,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -34331,6 +34318,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.28.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -34650,19 +34650,6 @@
    }
   ],
   "reservationsIn": [],
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000149",
-     -10450
-    ],
-    [
-     "000000000000014b",
-     3680
-    ]
-   ]
-  },
   "frozenReplayed": {
    "tenants": [
     [
@@ -34711,6 +34698,19 @@
      }
     }
    }
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000149",
+     -10450
+    ],
+    [
+     "000000000000014b",
+     3680
+    ]
+   ]
   }
  },
  "0.29.0/closed_settlements/objekt-1/2025-01": {
@@ -35351,6 +35351,327 @@
    }
   ],
   "reservationsIn": [],
+  "frozenReplayed": {
+   "tenants": [
+    [
+     "000000000000000e",
+     {
+      "balanceCents": -14054,
+      "vatCents": 0,
+      "prepaymentCents": 336000,
+      "shares": {
+       "00000000000000c3": 16331,
+       "00000000000000c6": 17827,
+       "00000000000000c8": 20373,
+       "00000000000000cb": 14101,
+       "00000000000000ce": 34240,
+       "00000000000000d1": 48000,
+       "00000000000000d4": 2541,
+       "00000000000000d7": 130170,
+       "00000000000000d9": 36800,
+       "00000000000000db": 11171,
+       "00000000000000dd": 18500
+      }
+     }
+    ],
+    [
+     "0000000000000010",
+     {
+      "balanceCents": -2799,
+      "vatCents": 0,
+      "prepaymentCents": 132000,
+      "shares": {
+       "00000000000000c3": 6524,
+       "00000000000000c6": 6907,
+       "00000000000000c8": 7893,
+       "00000000000000cb": 3496,
+       "00000000000000ce": 13678,
+       "00000000000000d1": 19175,
+       "00000000000000d4": 1015,
+       "00000000000000d7": 56949,
+       "00000000000000d9": 14700,
+       "00000000000000db": 4462
+      }
+     }
+    ],
+    [
+     "0000000000000012",
+     {
+      "balanceCents": 12166,
+      "vatCents": 0,
+      "prepaymentCents": 115000,
+      "shares": {
+       "00000000000000c3": 5514,
+       "00000000000000c6": 6480,
+       "00000000000000c8": 7406,
+       "00000000000000cb": 5911,
+       "00000000000000ce": 11562,
+       "00000000000000d1": 16208,
+       "00000000000000d4": 858,
+       "00000000000000d7": 32697,
+       "00000000000000d9": 12426,
+       "00000000000000db": 3772
+      }
+     }
+    ],
+    [
+     "0000000000000014",
+     {
+      "balanceCents": 18044,
+      "vatCents": 0,
+      "prepaymentCents": 468000,
+      "shares": {
+       "00000000000000c3": 21547,
+       "00000000000000c6": 24686,
+       "00000000000000c8": 28213,
+       "00000000000000cb": 26792,
+       "00000000000000ce": 45178,
+       "00000000000000d1": 63333,
+       "00000000000000d4": 3353,
+       "00000000000000d7": 173559,
+       "00000000000000d9": 48556,
+       "00000000000000db": 14739
+      }
+     }
+    ]
+   ]
+  },
+  "closedVersionOf": "0.29.0",
+  "frozenBases": {
+   "000000000000000e": {
+    "prepaymentCents": 336000,
+    "parts": {
+     "00000000000000c3": {
+      "totalCents": 61240,
+      "shareCents": 16331,
+      "laborCents": 0
+     },
+     "00000000000000c6": {
+      "totalCents": 70000,
+      "shareCents": 17827,
+      "laborCents": 0
+     },
+     "00000000000000c8": {
+      "totalCents": 80000,
+      "shareCents": 20373,
+      "laborCents": 0
+     },
+     "00000000000000cb": {
+      "totalCents": 65000,
+      "shareCents": 14101,
+      "laborCents": 0
+     },
+     "00000000000000ce": {
+      "totalCents": 128400,
+      "shareCents": 34240,
+      "laborCents": 0
+     },
+     "00000000000000d1": {
+      "totalCents": 180000,
+      "shareCents": 48000,
+      "laborCents": 40000,
+      "laborKind": "dienstleistung"
+     },
+     "00000000000000d4": {
+      "totalCents": 9530,
+      "shareCents": 2541,
+      "laborCents": 1685,
+      "laborKind": "handwerk"
+     },
+     "00000000000000d7": {
+      "totalCents": 480000,
+      "shareCents": 130170,
+      "laborCents": 0
+     },
+     "00000000000000d9": {
+      "totalCents": 138000,
+      "shareCents": 36800,
+      "laborCents": 0
+     },
+     "00000000000000db": {
+      "totalCents": 41890,
+      "shareCents": 11171,
+      "laborCents": 0
+     },
+     "00000000000000dd": {
+      "totalCents": 18500,
+      "shareCents": 18500,
+      "laborCents": 0
+     }
+    }
+   },
+   "0000000000000010": {
+    "prepaymentCents": 132000,
+    "parts": {
+     "00000000000000c3": {
+      "totalCents": 61240,
+      "shareCents": 6524,
+      "laborCents": 0
+     },
+     "00000000000000c6": {
+      "totalCents": 70000,
+      "shareCents": 6907,
+      "laborCents": 0
+     },
+     "00000000000000c8": {
+      "totalCents": 80000,
+      "shareCents": 7893,
+      "laborCents": 0
+     },
+     "00000000000000cb": {
+      "totalCents": 65000,
+      "shareCents": 3496,
+      "laborCents": 0
+     },
+     "00000000000000ce": {
+      "totalCents": 128400,
+      "shareCents": 13678,
+      "laborCents": 0
+     },
+     "00000000000000d1": {
+      "totalCents": 180000,
+      "shareCents": 19175,
+      "laborCents": 15979,
+      "laborKind": "dienstleistung"
+     },
+     "00000000000000d4": {
+      "totalCents": 9530,
+      "shareCents": 1015,
+      "laborCents": 673,
+      "laborKind": "handwerk"
+     },
+     "00000000000000d7": {
+      "totalCents": 480000,
+      "shareCents": 56949,
+      "laborCents": 0
+     },
+     "00000000000000d9": {
+      "totalCents": 138000,
+      "shareCents": 14700,
+      "laborCents": 0
+     },
+     "00000000000000db": {
+      "totalCents": 41890,
+      "shareCents": 4462,
+      "laborCents": 0
+     }
+    }
+   },
+   "0000000000000012": {
+    "prepaymentCents": 115000,
+    "parts": {
+     "00000000000000c3": {
+      "totalCents": 61240,
+      "shareCents": 5514,
+      "laborCents": 0
+     },
+     "00000000000000c6": {
+      "totalCents": 70000,
+      "shareCents": 6480,
+      "laborCents": 0
+     },
+     "00000000000000c8": {
+      "totalCents": 80000,
+      "shareCents": 7406,
+      "laborCents": 0
+     },
+     "00000000000000cb": {
+      "totalCents": 65000,
+      "shareCents": 5911,
+      "laborCents": 0
+     },
+     "00000000000000ce": {
+      "totalCents": 128400,
+      "shareCents": 11562,
+      "laborCents": 0
+     },
+     "00000000000000d1": {
+      "totalCents": 180000,
+      "shareCents": 16208,
+      "laborCents": 13507,
+      "laborKind": "dienstleistung"
+     },
+     "00000000000000d4": {
+      "totalCents": 9530,
+      "shareCents": 858,
+      "laborCents": 569,
+      "laborKind": "handwerk"
+     },
+     "00000000000000d7": {
+      "totalCents": 480000,
+      "shareCents": 32697,
+      "laborCents": 0
+     },
+     "00000000000000d9": {
+      "totalCents": 138000,
+      "shareCents": 12426,
+      "laborCents": 0
+     },
+     "00000000000000db": {
+      "totalCents": 41890,
+      "shareCents": 3772,
+      "laborCents": 0
+     }
+    }
+   },
+   "0000000000000014": {
+    "prepaymentCents": 468000,
+    "parts": {
+     "00000000000000c3": {
+      "totalCents": 61240,
+      "shareCents": 21547,
+      "laborCents": 0
+     },
+     "00000000000000c6": {
+      "totalCents": 70000,
+      "shareCents": 24686,
+      "laborCents": 0
+     },
+     "00000000000000c8": {
+      "totalCents": 80000,
+      "shareCents": 28213,
+      "laborCents": 0
+     },
+     "00000000000000cb": {
+      "totalCents": 65000,
+      "shareCents": 26792,
+      "laborCents": 0
+     },
+     "00000000000000ce": {
+      "totalCents": 128400,
+      "shareCents": 45178,
+      "laborCents": 0
+     },
+     "00000000000000d1": {
+      "totalCents": 180000,
+      "shareCents": 63333,
+      "laborCents": 52778,
+      "laborKind": "dienstleistung"
+     },
+     "00000000000000d4": {
+      "totalCents": 9530,
+      "shareCents": 3353,
+      "laborCents": 2224,
+      "laborKind": "handwerk"
+     },
+     "00000000000000d7": {
+      "totalCents": 480000,
+      "shareCents": 173559,
+      "laborCents": 0
+     },
+     "00000000000000d9": {
+      "totalCents": 138000,
+      "shareCents": 48556,
+      "laborCents": 0
+     },
+     "00000000000000db": {
+      "totalCents": 41890,
+      "shareCents": 14739,
+      "laborCents": 0
+     }
+    }
+   }
+  },
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -35926,6 +36247,187 @@
    }
   ],
   "reservationsIn": [],
+  "frozenReplayed": {
+   "tenants": [
+    [
+     "000000000000000a",
+     {
+      "balanceCents": -83945,
+      "vatCents": 0,
+      "prepaymentCents": 180000,
+      "shares": {
+       "0000000000000111": 114882,
+       "0000000000000113": 11409,
+       "000000000000011e": 22255,
+       "0000000000000120": 42300,
+       "0000000000000122": 21900,
+       "0000000000000124": 35636,
+       "0000000000000126": 6161,
+       "0000000000000128": -5675,
+       "0000000000000136": 19236,
+       "stock:000000000000006e:2024-01:in": 58033,
+       "stock:000000000000006e:2024-01:out": -51697,
+       "co2:000000000000006e:2024-01": -10495
+      }
+     }
+    ],
+    [
+     "000000000000000c",
+     {
+      "balanceCents": 630,
+      "vatCents": 0,
+      "prepaymentCents": 228000,
+      "shares": {
+       "0000000000000111": 105228,
+       "0000000000000113": 10451,
+       "000000000000011e": 24218,
+       "0000000000000120": 21150,
+       "0000000000000122": 10950,
+       "0000000000000124": 38781,
+       "0000000000000126": 5643,
+       "0000000000000128": -6175,
+       "0000000000000136": 20934,
+       "stock:000000000000006e:2024-01:in": 53157,
+       "stock:000000000000006e:2024-01:out": -47353,
+       "co2:000000000000006e:2024-01": -9614
+      }
+     }
+    ]
+   ]
+  },
+  "closedVersionOf": "0.29.0",
+  "frozenBases": {
+   "000000000000000a": {
+    "prepaymentCents": 180000,
+    "parts": {
+     "0000000000000111": {
+      "totalCents": 291000,
+      "shareCents": 114882,
+      "laborCents": 0
+     },
+     "0000000000000113": {
+      "totalCents": 28900,
+      "shareCents": 11409,
+      "laborCents": 0
+     },
+     "000000000000011e": {
+      "totalCents": 61200,
+      "shareCents": 22255,
+      "laborCents": 0
+     },
+     "0000000000000120": {
+      "totalCents": 84600,
+      "shareCents": 42300,
+      "laborCents": 0
+     },
+     "0000000000000122": {
+      "totalCents": 43800,
+      "shareCents": 21900,
+      "laborCents": 0
+     },
+     "0000000000000124": {
+      "totalCents": 98000,
+      "shareCents": 35636,
+      "laborCents": 0
+     },
+     "0000000000000126": {
+      "totalCents": 15605,
+      "shareCents": 6161,
+      "laborCents": 0
+     },
+     "0000000000000128": {
+      "totalCents": -15605,
+      "shareCents": -5675,
+      "laborCents": 0
+     },
+     "0000000000000136": {
+      "totalCents": 52900,
+      "shareCents": 19236,
+      "laborCents": 0
+     },
+     "stock:000000000000006e:2024-01:in": {
+      "totalCents": 147000,
+      "shareCents": 58033,
+      "laborCents": 0
+     },
+     "stock:000000000000006e:2024-01:out": {
+      "totalCents": -130950,
+      "shareCents": -51697,
+      "laborCents": 0
+     },
+     "co2:000000000000006e:2024-01": {
+      "totalCents": -20109,
+      "shareCents": -10495,
+      "laborCents": 0
+     }
+    }
+   },
+   "000000000000000c": {
+    "prepaymentCents": 228000,
+    "parts": {
+     "0000000000000111": {
+      "totalCents": 291000,
+      "shareCents": 105228,
+      "laborCents": 0
+     },
+     "0000000000000113": {
+      "totalCents": 28900,
+      "shareCents": 10451,
+      "laborCents": 0
+     },
+     "000000000000011e": {
+      "totalCents": 61200,
+      "shareCents": 24218,
+      "laborCents": 0
+     },
+     "0000000000000120": {
+      "totalCents": 84600,
+      "shareCents": 21150,
+      "laborCents": 0
+     },
+     "0000000000000122": {
+      "totalCents": 43800,
+      "shareCents": 10950,
+      "laborCents": 0
+     },
+     "0000000000000124": {
+      "totalCents": 98000,
+      "shareCents": 38781,
+      "laborCents": 0
+     },
+     "0000000000000126": {
+      "totalCents": 15605,
+      "shareCents": 5643,
+      "laborCents": 0
+     },
+     "0000000000000128": {
+      "totalCents": -15605,
+      "shareCents": -6175,
+      "laborCents": 0
+     },
+     "0000000000000136": {
+      "totalCents": 52900,
+      "shareCents": 20934,
+      "laborCents": 0
+     },
+     "stock:000000000000006e:2024-01:in": {
+      "totalCents": 147000,
+      "shareCents": 53157,
+      "laborCents": 0
+     },
+     "stock:000000000000006e:2024-01:out": {
+      "totalCents": -130950,
+      "shareCents": -47353,
+      "laborCents": 0
+     },
+     "co2:000000000000006e:2024-01": {
+      "totalCents": -20109,
+      "shareCents": -9614,
+      "laborCents": 0
+     }
+    }
+   }
+  },
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -36243,6 +36745,55 @@
    }
   ],
   "reservationsIn": [],
+  "frozenReplayed": {
+   "tenants": [
+    [
+     "0000000000000149",
+     {
+      "balanceCents": 173882,
+      "vatCents": 0,
+      "prepaymentCents": 204000,
+      "shares": {
+       "00000000000001bb": 30118
+      }
+     }
+    ],
+    [
+     "000000000000014b",
+     {
+      "balanceCents": 151718,
+      "vatCents": 0,
+      "prepaymentCents": 180000,
+      "shares": {
+       "00000000000001bb": 28282
+      }
+     }
+    ]
+   ]
+  },
+  "closedVersionOf": "0.29.0",
+  "frozenBases": {
+   "0000000000000149": {
+    "prepaymentCents": 204000,
+    "parts": {
+     "00000000000001bb": {
+      "totalCents": 58400,
+      "shareCents": 30118,
+      "laborCents": 0
+     }
+    }
+   },
+   "000000000000014b": {
+    "prepaymentCents": 180000,
+    "parts": {
+     "00000000000001bb": {
+      "totalCents": 58400,
+      "shareCents": 28282,
+      "laborCents": 0
+     }
+    }
+   }
+  },
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -36647,6 +37198,139 @@
    }
   ],
   "reservationsIn": [],
+  "frozenReplayed": {
+   "tenants": [
+    [
+     "00000000000001c9",
+     {
+      "balanceCents": 77484,
+      "vatCents": 0,
+      "prepaymentCents": 204000,
+      "shares": {
+       "0000000000000235": 97849,
+       "0000000000000239": 37736,
+       "000000000000023b": -37736,
+       "000000000000023d": 8960,
+       "0000000000000241": 22424,
+       "fuel:000000000000022f:2024-01:2025-01:0000000000000231": 42459,
+       "fuel:0000000000000233:2024-01:2023-01:0000000000000235": -40799,
+       "co2:000000000000022d:2024-01": -4377
+      }
+     }
+    ],
+    [
+     "00000000000001cb",
+     {
+      "balanceCents": 111647,
+      "vatCents": 0,
+      "prepaymentCents": 252000,
+      "shares": {
+       "0000000000000235": 108551,
+       "0000000000000239": 41864,
+       "000000000000023b": -41864,
+       "000000000000023d": 9940,
+       "0000000000000241": 24876,
+       "fuel:000000000000022f:2024-01:2025-01:0000000000000231": 47103,
+       "fuel:0000000000000233:2024-01:2023-01:0000000000000235": -45261,
+       "co2:000000000000022d:2024-01": -4856
+      }
+     }
+    ]
+   ]
+  },
+  "closedVersionOf": "0.29.0",
+  "frozenBases": {
+   "00000000000001c9": {
+    "prepaymentCents": 204000,
+    "parts": {
+     "0000000000000235": {
+      "totalCents": 206400,
+      "shareCents": 97849,
+      "laborCents": 0
+     },
+     "0000000000000239": {
+      "totalCents": 79600,
+      "shareCents": 37736,
+      "laborCents": 0
+     },
+     "000000000000023b": {
+      "totalCents": -79600,
+      "shareCents": -37736,
+      "laborCents": 0
+     },
+     "000000000000023d": {
+      "totalCents": 18900,
+      "shareCents": 8960,
+      "laborCents": 0
+     },
+     "0000000000000241": {
+      "totalCents": 47300,
+      "shareCents": 22424,
+      "laborCents": 0
+     },
+     "fuel:000000000000022f:2024-01:2025-01:0000000000000231": {
+      "totalCents": 89562,
+      "shareCents": 42459,
+      "laborCents": 0
+     },
+     "fuel:0000000000000233:2024-01:2023-01:0000000000000235": {
+      "totalCents": -86060,
+      "shareCents": -40799,
+      "laborCents": 0
+     },
+     "co2:000000000000022d:2024-01": {
+      "totalCents": -9233,
+      "shareCents": -4377,
+      "laborCents": 0
+     }
+    }
+   },
+   "00000000000001cb": {
+    "prepaymentCents": 252000,
+    "parts": {
+     "0000000000000235": {
+      "totalCents": 206400,
+      "shareCents": 108551,
+      "laborCents": 0
+     },
+     "0000000000000239": {
+      "totalCents": 79600,
+      "shareCents": 41864,
+      "laborCents": 0
+     },
+     "000000000000023b": {
+      "totalCents": -79600,
+      "shareCents": -41864,
+      "laborCents": 0
+     },
+     "000000000000023d": {
+      "totalCents": 18900,
+      "shareCents": 9940,
+      "laborCents": 0
+     },
+     "0000000000000241": {
+      "totalCents": 47300,
+      "shareCents": 24876,
+      "laborCents": 0
+     },
+     "fuel:000000000000022f:2024-01:2025-01:0000000000000231": {
+      "totalCents": 89562,
+      "shareCents": 47103,
+      "laborCents": 0
+     },
+     "fuel:0000000000000233:2024-01:2023-01:0000000000000235": {
+      "totalCents": -86060,
+      "shareCents": -45261,
+      "laborCents": 0
+     },
+     "co2:000000000000022d:2024-01": {
+      "totalCents": -9233,
+      "shareCents": -4856,
+      "laborCents": 0
+     }
+    }
+   }
+  },
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -37214,6 +37898,187 @@
    }
   ],
   "reservationsIn": [],
+  "frozenReplayed": {
+   "tenants": [
+    [
+     "000000000000000a",
+     {
+      "balanceCents": -83473,
+      "vatCents": 0,
+      "prepaymentCents": 180000,
+      "shares": {
+       "0000000000000111": 114882,
+       "0000000000000113": 11409,
+       "000000000000011e": 22255,
+       "0000000000000120": 42300,
+       "0000000000000122": 21900,
+       "0000000000000124": 35636,
+       "0000000000000126": 6161,
+       "0000000000000128": -5675,
+       "0000000000000136": 18764,
+       "stock:000000000000006e:2024-01:in": 58033,
+       "stock:000000000000006e:2024-01:out": -51697,
+       "co2:000000000000006e:2024-01": -10495
+      }
+     }
+    ],
+    [
+     "000000000000000c",
+     {
+      "balanceCents": 1145,
+      "vatCents": 0,
+      "prepaymentCents": 228000,
+      "shares": {
+       "0000000000000111": 105228,
+       "0000000000000113": 10451,
+       "000000000000011e": 24218,
+       "0000000000000120": 21150,
+       "0000000000000122": 10950,
+       "0000000000000124": 38781,
+       "0000000000000126": 5643,
+       "0000000000000128": -6175,
+       "0000000000000136": 20419,
+       "stock:000000000000006e:2024-01:in": 53157,
+       "stock:000000000000006e:2024-01:out": -47353,
+       "co2:000000000000006e:2024-01": -9614
+      }
+     }
+    ]
+   ]
+  },
+  "closedVersionOf": "0.29.0",
+  "frozenBases": {
+   "000000000000000a": {
+    "prepaymentCents": 180000,
+    "parts": {
+     "0000000000000111": {
+      "totalCents": 291000,
+      "shareCents": 114882,
+      "laborCents": 0
+     },
+     "0000000000000113": {
+      "totalCents": 28900,
+      "shareCents": 11409,
+      "laborCents": 0
+     },
+     "000000000000011e": {
+      "totalCents": 61200,
+      "shareCents": 22255,
+      "laborCents": 0
+     },
+     "0000000000000120": {
+      "totalCents": 84600,
+      "shareCents": 42300,
+      "laborCents": 0
+     },
+     "0000000000000122": {
+      "totalCents": 43800,
+      "shareCents": 21900,
+      "laborCents": 0
+     },
+     "0000000000000124": {
+      "totalCents": 98000,
+      "shareCents": 35636,
+      "laborCents": 0
+     },
+     "0000000000000126": {
+      "totalCents": 15605,
+      "shareCents": 6161,
+      "laborCents": 0
+     },
+     "0000000000000128": {
+      "totalCents": -15605,
+      "shareCents": -5675,
+      "laborCents": 0
+     },
+     "0000000000000136": {
+      "totalCents": 51600,
+      "shareCents": 18764,
+      "laborCents": 0
+     },
+     "stock:000000000000006e:2024-01:in": {
+      "totalCents": 147000,
+      "shareCents": 58033,
+      "laborCents": 0
+     },
+     "stock:000000000000006e:2024-01:out": {
+      "totalCents": -130950,
+      "shareCents": -51697,
+      "laborCents": 0
+     },
+     "co2:000000000000006e:2024-01": {
+      "totalCents": -20109,
+      "shareCents": -10495,
+      "laborCents": 0
+     }
+    }
+   },
+   "000000000000000c": {
+    "prepaymentCents": 228000,
+    "parts": {
+     "0000000000000111": {
+      "totalCents": 291000,
+      "shareCents": 105228,
+      "laborCents": 0
+     },
+     "0000000000000113": {
+      "totalCents": 28900,
+      "shareCents": 10451,
+      "laborCents": 0
+     },
+     "000000000000011e": {
+      "totalCents": 61200,
+      "shareCents": 24218,
+      "laborCents": 0
+     },
+     "0000000000000120": {
+      "totalCents": 84600,
+      "shareCents": 21150,
+      "laborCents": 0
+     },
+     "0000000000000122": {
+      "totalCents": 43800,
+      "shareCents": 10950,
+      "laborCents": 0
+     },
+     "0000000000000124": {
+      "totalCents": 98000,
+      "shareCents": 38781,
+      "laborCents": 0
+     },
+     "0000000000000126": {
+      "totalCents": 15605,
+      "shareCents": 5643,
+      "laborCents": 0
+     },
+     "0000000000000128": {
+      "totalCents": -15605,
+      "shareCents": -6175,
+      "laborCents": 0
+     },
+     "0000000000000136": {
+      "totalCents": 51600,
+      "shareCents": 20419,
+      "laborCents": 0
+     },
+     "stock:000000000000006e:2024-01:in": {
+      "totalCents": 147000,
+      "shareCents": 53157,
+      "laborCents": 0
+     },
+     "stock:000000000000006e:2024-01:out": {
+      "totalCents": -130950,
+      "shareCents": -47353,
+      "laborCents": 0
+     },
+     "co2:000000000000006e:2024-01": {
+      "totalCents": -20109,
+      "shareCents": -9614,
+      "laborCents": 0
+     }
+    }
+   }
+  },
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -37545,6 +38410,55 @@
    }
   ],
   "reservationsIn": [],
+  "frozenReplayed": {
+   "tenants": [
+    [
+     "0000000000000149",
+     {
+      "balanceCents": -10450,
+      "vatCents": 0,
+      "prepaymentCents": 108000,
+      "shares": {
+       "00000000000001b3": 118450
+      }
+     }
+    ],
+    [
+     "000000000000014b",
+     {
+      "balanceCents": 3680,
+      "vatCents": 0,
+      "prepaymentCents": 108000,
+      "shares": {
+       "00000000000001b3": 104320
+      }
+     }
+    ]
+   ]
+  },
+  "closedVersionOf": "0.29.0",
+  "frozenBases": {
+   "0000000000000149": {
+    "prepaymentCents": 108000,
+    "parts": {
+     "00000000000001b3": {
+      "totalCents": 254351,
+      "shareCents": 118450,
+      "laborCents": 0
+     }
+    }
+   },
+   "000000000000014b": {
+    "prepaymentCents": 108000,
+    "parts": {
+     "00000000000001b3": {
+      "totalCents": 254351,
+      "shareCents": 104320,
+      "laborCents": 0
+     }
+    }
+   }
+  },
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [

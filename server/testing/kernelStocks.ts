@@ -119,7 +119,7 @@ function withClosedPeriods(stock: CompareStock, periods: readonly BillingPeriod[
       const r = rnd()
       if (st.balanceCents === 0 || r < 0.3) continue
       const cents = r < 0.7 ? -st.balanceCents : Math.round(-st.balanceCents * 0.4)
-      payments.push({ id: `${st.tenancyId}-abr-${p.key}`, tenancyId: st.tenancyId, date: `${year}-07-10`, amountCents: cents, kind: 'settlement', ...(rnd() < 0.5 ? { designatedMonth: `objekt:${TAX_STOCK_PROPERTY}|${p.key}` } : {}) })
+      payments.push({ id: `${st.tenancyId}-abr-${p.key}`, tenancyId: st.tenancyId, date: `${year}-07-10`, amountCents: cents, kind: 'settlement', ...(rnd() < 0.5 ? { designatedSettlement: `objekt:${TAX_STOCK_PROPERTY}|${p.key}` } : {}) })
     }
     current = { ...current, closedSettlements: closed.slice() } as CompareStock
   }
