@@ -1,0 +1,190 @@
+// Durchlaufprobe P3 (#1341): Was die Bank gebucht hat, steht genau einmal da, und die Auszüge schließen aneinander an
+// oder die Lücke ist genannt. Über die echten Routen: zufällige Buchungen eines Kontos, in zufällige Auszüge geschnitten
+// (überlappend, doppelt, in beliebiger Reihenfolge, einzeln oder als ZIP, mit ausgelassenem Auszug), eingelesen wie vom
+// Vermieter. Die Wahrheit kennt nur der Test; die Probe (testing/durchlauf/passThrough.ts) liest nur, was der Server zeigt.
+import { test } from 'node:test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import assert from 'node:assert/strict'
+import AdmZip from 'adm-zip'
+import { eq } from 'drizzle-orm'
+import type { BankAccountInfo } from '../../shared/types.ts'
+import { bankDays, bankImports, bankTransactions } from '../src/db/schema.ts'
+import { besideServer, startServerIn, type Server } from '../testing/api.ts'
+import { makeRng } from '../testing/taxStock.ts'
+import { onceProbe, statementProbe, type Booked, type NamedGap, type StatementFile } from '../testing/durchlauf/passThrough.ts'
+
+// Ein fester Tag (#1257): Die Daten nennen feste Jahre, und der Server soll sie an jedem Tag gleich lesen.
+const fixedServer = (): Promise<Server> => startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-durchlauf-')), { NKA_TEST_TODAY: '2026-02-01' })
+
+const OWN = 'DE89370400440532013000'
+const FROM = Number(process.env.INV_FROM ?? 1)
+const TO = Number(process.env.INV_TO ?? 5)
+type Entry = { bookingDate: string; amountCents: number; purpose: string }
+const addDays = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+const amount = (cents: number): string => (Math.abs(cents) / 100).toFixed(2)
+const side = (cents: number): string => (cents < 0 ? 'DBIT' : 'CRDT')
+
+// Ein camt.053 über `from` bis `to` aus den wahren Buchungen, mit Anfangs- und Endsaldo.
+function statement(truth: readonly Entry[], start: number, from: string, to: string): Buffer {
+  const opening = start + truth.filter((e) => e.bookingDate < from).reduce((a, e) => a + e.amountCents, 0)
+  const entries = truth.filter((e) => e.bookingDate >= from && e.bookingDate <= to)
+  const balance = (code: string, cents: number, day: string) => `<Bal><Tp><CdOrPrtry><Cd>${code}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${amount(cents)}</Amt><CdtDbtInd>${side(cents)}</CdtDbtInd><Dt><Dt>${day}</Dt></Dt></Bal>`
+  return Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt><Stmt><Id>053-${from}-${to}</Id>
+<CreDtTm>${to}T18:00:00+02:00</CreDtTm><FrToDt><FrDtTm>${from}T00:00:00+02:00</FrDtTm><ToDtTm>${to}T23:59:59+02:00</ToDtTm></FrToDt><Acct><Id><IBAN>${OWN}</IBAN></Id></Acct>
+${balance('OPBD', opening, from)}${balance('CLBD', opening + entries.reduce((a, e) => a + e.amountCents, 0), to)}
+${entries.map((e) => `<Ntry><Amt Ccy="EUR">${amount(e.amountCents)}</Amt><CdtDbtInd>${side(e.amountCents)}</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>${e.bookingDate}</Dt></BookgDt><NtryDtls><TxDtls><RmtInf><Ustrd>${e.purpose}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>`).join('')}</Stmt></BkToCstmrStmt></Document>`)
+}
+const zip = (files: readonly Buffer[]): Buffer => {
+  const archive = new AdmZip()
+  files.forEach((f, i) => archive.addFile(`${i}.xml`, f))
+  return archive.toBuffer()
+}
+async function read(s: Server, file: Buffer, name: string): Promise<number> {
+  const send = (route: string, token?: string) => {
+    const body = new FormData()
+    body.append('statement', new Blob([file]), name)
+    body.append('decisions', JSON.stringify([{ type: 'account', iban: OWN, accept: true, rental: true }]))
+    if (token) body.append('token', token)
+    return fetch(`${s.base}/api/bank/${route}`, { method: 'POST', body })
+  }
+  const planned = await send('import/plan')
+  if (planned.status !== 200) return planned.status
+  const { token } = await planned.json() as { token: string }
+  return (await send('import', token)).status
+}
+type Shown = { files: StatementFile[]; booked: (Booked & { purpose: string })[]; said: { covered?: { from: string; to: string }; gap?: NamedGap } }
+async function shown(s: Server): Promise<Shown> {
+  const account = (await s.api<BankAccountInfo[]>('/api/bank/accounts'))[0] ?? assert.fail('kein Konto')
+  const booked = (await s.api<{ bookingDate: string; amountCents: number; purpose: string }[]>('/api/bank/transactions')).map((t) => ({ bookingDate: t.bookingDate, amountCents: t.amountCents, purpose: t.purpose }))
+  // Die Salden je Auszug nennt die Route nicht; sie stehen am gespeicherten Import.
+  const { db, close } = await besideServer(s.dataDir)
+  let files: StatementFile[]
+  try {
+    files = (await db.select().from(bankImports)).map((i) => ({ id: i.id, fromDate: i.fromDate, toDate: i.toDate, openingBalanceCents: i.openingBalanceCents, closingBalanceCents: i.closingBalanceCents, format: i.format }))
+  } finally { close() }
+  assert.deepEqual(files.map((f) => f.id).sort(), account.imports.map((i) => i.id).sort(), 'die Route nennt jeden gespeicherten Auszug')
+  const c = account.coverage
+  return { files, booked, said: c === null ? {} : 'from' in c ? { covered: c } : { gap: c } }
+}
+
+type World = { truth: Entry[]; start: number; slices: { from: string; to: string }[]; left: { from: string; to: string } | null }
+function world(seed: number): World {
+  const rnd = makeRng(seed * 7_919 + 3)
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  // Sommerzeit: Die Auszüge nennen ihre Tage mit +02:00
+  const first = `2025-0${int(4, 6)}-${String(int(1, 28)).padStart(2, '0')}`
+  const days = int(40, 110)
+  const truth: Entry[] = []
+  for (let d = 0; d < days; d++) {
+    // Tage ohne Umsatz, Tage mit mehreren, gleiche Beträge am selben Tag (zwei Mieter zahlen dasselbe)
+    const n = rnd() < 0.45 ? 0 : int(1, 3)
+    for (let k = 0; k < n; k++) truth.push({ bookingDate: addDays(first, d), amountCents: rnd() < 0.2 ? 85_000 : (rnd() < 0.35 ? -1 : 1) * int(1, 250_000), purpose: `Umsatz ${d}-${k}` })
+  }
+  // Auszüge, die zusammen jeden Tag decken; ein Schnitt je sieben bis dreißig Tage
+  const slices: World['slices'] = []
+  for (let at = 0; at < days;) { const len = int(7, 30); slices.push({ from: addDays(first, at), to: addDays(first, Math.min(days, at + len) - 1) }); at += len }
+  // In jedem zweiten Bestand fehlt ein Auszug aus der Mitte
+  const hole = seed % 2 === 0 && slices.length >= 3 ? int(1, slices.length - 2) : -1
+  const left = hole < 0 ? null : slices.splice(hole, 1)[0] ?? null
+  // Dazu Auszüge, die andere überlappen oder ganz enthalten (Monatsauszug neben Wochenauszügen), nie über die Lücke hinweg
+  for (let k = int(1, 3); k > 0; k--) {
+    const a = slices[int(0, slices.length - 1)]
+    if (!a) continue
+    const b = slices.find((x) => x.from === addDays(a.to, 1))
+    slices.push({ from: addDays(a.from, int(0, 3)), to: b && rnd() < 0.6 ? addDays(b.from, int(0, 5) > 4 ? 0 : Math.min(int(0, 6), Math.round((Date.parse(b.to) - Date.parse(b.from)) / 86_400_000))) : a.to })
+  }
+  for (let k = slices.length - 1; k > 0; k--) { const j = int(0, k); const t = slices[k]; const u = slices[j]; if (t && u) { slices[k] = u; slices[j] = t } }
+  return { truth, start: int(1_000_000, 5_000_000), slices, left }
+}
+
+test('P3: zufällige Auszüge eines Kontos, überlappend, doppelt, als ZIP, mit ausgelassenem Auszug', async () => {
+  let gaps = 0
+  let whole = 0
+  let falseGaps = 0
+  for (let seed = FROM; seed <= TO; seed++) {
+    const w = world(seed)
+    const at = `Startwert ${seed}`
+    const s = await fixedServer()
+    try {
+      const files = w.slices.map((x) => statement(w.truth, w.start, x.from, x.to))
+      // Die erste Hälfte einzeln (eine Datei zweimal), der Rest als ein ZIP
+      const half = Math.ceil(files.length / 2)
+      for (const [k, f] of files.slice(0, half).entries()) assert.equal(await read(s, f, `auszug-${k}.xml`), 200, `${at}: Auszug ${k}`)
+      const again = files[0]
+      if (again) await read(s, again, 'noch-einmal.xml')
+      if (files.length > half) assert.equal(await read(s, zip(files.slice(half)), 'rest.zip'), 200, `${at}: ZIP`)
+      const now = await shown(s)
+      // Die Wahrheit: jeder Umsatz an einem Tag, den ein eingelesener Auszug deckt
+      const covered = (day: string): boolean => w.slices.some((x) => x.from <= day && day <= x.to)
+      assert.deepEqual(onceProbe(w.truth.filter((e) => covered(e.bookingDate)), now.booked), [], `${at}: jeder Umsatz genau einmal`)
+      assert.deepEqual(statementProbe(now.files, now.booked, now.said), [], at)
+      if (w.left) {
+        gaps++
+        // Die ausgelassenen Tage sind als Lücke genannt, und zwar genau dort
+        assert.ok(now.said.gap, `${at}: Auszug ${w.left.from} bis ${w.left.to} fehlt, das Konto nennt keine Lücke (${JSON.stringify(now.said)})`)
+        assert.ok(now.said.gap.gapAfter < w.left.from && now.said.gap.gapBefore > w.left.to, `${at}: Lücke ${JSON.stringify(now.said.gap)} liegt nicht um ${w.left.from} bis ${w.left.to}`)
+      } else {
+        whole++
+        const all = w.slices.map((x) => x.from).sort()[0]
+        const end = w.slices.map((x) => x.to).sort().at(-1)
+        // Bekannter Befund (unten als offener Test): Überlappen sich zwei Auszüge nur teilweise, nennt das Konto eine Lücke, die es
+        // nicht gibt, mit dem Ende vor dem Anfang. Alles andere muss „lückenlos über alle Auszüge“ heißen.
+        if (now.said.gap) { falseGaps++; assert.ok(now.said.gap.gapAfter >= now.said.gap.gapBefore, `${at}: Lücke ${JSON.stringify(now.said.gap)} ohne ausgelassenen Auszug`) }
+        else assert.deepEqual(now.said.covered, { from: all, to: end }, `${at}: lückenlos über alle Auszüge`)
+      }
+    } finally { await s.stop() }
+  }
+  assert.ok(TO - FROM < 3 || (gaps > 0 && whole > 0), 'beide Arten kommen vor')
+  if (falseGaps > 0) console.log(`P3: ${falseGaps} von ${whole} vollständigen Beständen nennen eine Lücke, die es nicht gibt (Befund, siehe offener Test)`)
+})
+
+// Wie 0.29.0 es schrieb (#1324): Ein Tag, den zwei Auszüge eines ZIP nennen, stand mit den Umsätzen beider da. Jede Summe
+// je Tag ging auf, deshalb fiel es keiner Prüfung auf; die Probe über den Saldo sieht es.
+test('P3 schlägt an: der doppelte Umsatz aus #1324, ein fehlender Umsatz und eine verschwiegene Lücke', async () => {
+  const truth: Entry[] = [['2025-06-02', 100], ['2025-06-03', 85_000], ['2025-06-04', 700], ['2025-06-20', 900]].map(([d, c], k) => ({ bookingDate: String(d), amountCents: Number(c), purpose: `Umsatz ${k}` }))
+  const s = await fixedServer()
+  try {
+    assert.equal(await read(s, zip([statement(truth, 0, '2025-06-03', '2025-06-03'), statement(truth, 0, '2025-06-01', '2025-06-30')]), 'auszuege.zip'), 200)
+    const clean = await shown(s)
+    assert.deepEqual([statementProbe(clean.files, clean.booked, clean.said), onceProbe(truth, clean.booked)], [[], []])
+    const { db, close } = await besideServer(s.dataDir)
+    try {
+      const [rent] = await db.select().from(bankTransactions).where(eq(bankTransactions.bookingDate, '2025-06-03'))
+      if (!rent) assert.fail('keine Miete')
+      await db.insert(bankTransactions).values({ ...rent, id: 'doppelt' })
+      await db.update(bankDays).set({ entryCount: 2, creditCents: 170_000 }).where(eq(bankDays.date, '2025-06-03'))
+      await db.update(bankImports).set({ fingerprintVersion: 1 })
+    } finally { close() }
+    const doubled = await shown(s)
+    assert.match(statementProbe(doubled.files, doubled.booked, doubled.said).join('\n'), /Auszug 2025-06-01 bis 2025-06-30: Anfangssaldo 0\.00 € plus Umsätze 1717\.00 € ist nicht der Endsaldo 867\.00 €/)
+    assert.deepEqual(onceProbe(truth, doubled.booked), ['Umsatz 2025-06-03 85000 Umsatz 1: 1-mal gebucht, 2-mal gespeichert'])
+    // Ein Umsatz fehlt, und zwei Auszüge schließen nicht an, ohne dass es jemand sagt
+    const less = clean.booked.filter((b) => b.bookingDate !== '2025-06-20')
+    assert.match(statementProbe(clean.files, less, clean.said).join('\n'), /ist nicht der Endsaldo/)
+    const two: StatementFile[] = [
+      { id: 'a', fromDate: '2025-06-01', toDate: '2025-06-10', openingBalanceCents: 0, closingBalanceCents: 85_800, format: 'camt.053' },
+      { id: 'b', fromDate: '2025-06-18', toDate: '2025-06-30', openingBalanceCents: 85_800, closingBalanceCents: 86_700, format: 'camt.053' },
+    ]
+    assert.deepEqual(statementProbe(two, clean.booked, { covered: { from: '2025-06-01', to: '2025-06-30' } }), ['Zwischen 2025-06-10 und 2025-06-18 fehlt ein Auszug, und die Lücke ist nicht genannt'])
+    assert.deepEqual(statementProbe(two, clean.booked, { gap: { gapAfter: '2025-06-10', gapBefore: '2025-06-18' } }), [])
+    // Anfangssaldo passt nicht zum Endsaldo des vorigen
+    assert.match(statementProbe([two[0] ?? assert.fail(), { ...(two[1] ?? assert.fail()), fromDate: '2025-06-11', openingBalanceCents: 85_900, closingBalanceCents: 86_800 }], clean.booked).join('\n'), /Saldo am Morgen des 2025-06-11: 858\.00 € laut Auszug .*, 859\.00 € laut Auszug/)
+  } finally { await s.stop() }
+})
+
+// Befund aus dieser Probe, nicht behoben (#1341): Zwei Auszüge, die sich nur teilweise überlappen, decken zusammen jeden
+// Tag, und ihre Salden passen. `coverageOf` (bank/coverage.ts) vergleicht aber den Endsaldo des früheren mit dem
+// Anfangssaldo des späteren, der einige Tage davor liegt, und meldet eine Lücke „nach dem 10.06., vor dem 08.06.“.
+test('P3 Befund: zwei teilweise überlappende Auszüge gelten als lückenlos', { todo: 'coverageOf meldet eine Lücke, deren Ende vor ihrem Anfang liegt' }, async () => {
+  const truth: Entry[] = [['2025-06-02', 100], ['2025-06-09', 85_000], ['2025-06-15', 700]].map(([d, c], k) => ({ bookingDate: String(d), amountCents: Number(c), purpose: `Umsatz ${k}` }))
+  const s = await fixedServer()
+  try {
+    assert.equal(await read(s, statement(truth, 0, '2025-06-01', '2025-06-10'), 'a.xml'), 200)
+    assert.equal(await read(s, statement(truth, 0, '2025-06-08', '2025-06-20'), 'b.xml'), 200)
+    const now = await shown(s)
+    assert.deepEqual([onceProbe(truth, now.booked), statementProbe(now.files, now.booked, now.said)], [[], []])
+    assert.deepEqual(now.said, { covered: { from: '2025-06-01', to: '2025-06-20' } })
+  } finally { await s.stop() }
+})
