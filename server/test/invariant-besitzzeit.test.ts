@@ -635,3 +635,36 @@ test('Nach Verbrauch mit zwei Tarifen: Im Kauf- oder Verkaufsjahr zählt die Sum
     near(got.cents, share * (1 - got.paid), 1, `umgestellt, ${JSON.stringify(o)}`)
   }
 })
+
+// Der Anteil des verbilligten Mieters A an einer Position in der Besitzzeit, zurückgerechnet aus der Kürzung und der Quote.
+const ownedShareOf = (s: TaxSource, o: Owned, id: string): number => {
+  const r = report(s, o)
+  return cutOf(r, id) / (1 - first(r).entgeltCents / first(r).comparisonCents)
+}
+
+// Direktzuordnung (#1380): 365 € auf die Wohnung von A, die bis 30.11. vermietet und im Dezember ausgenommen ist. Kauf am
+// 01.07.: 153 von 184 Tagen = 303,51 €. Eine andere Wohnung, die das ganze Jahr ausgenommen ist, hat damit nichts zu tun.
+test('Direktzuordnung im Kaufjahr: Nur die zugeordnete Einheit zählt, eine andere ausgenommene ändert nichts', () => {
+  const s = stock([tenancy('A', { prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })], [item('d', { key: 'direct', directUnitId: 'uA', amountCents: 36500 })], 65000)
+  const alone: TaxSource = { ...s, units: s.units.map((u) => ({ ...u, usageChanges: [{ from: '2026-12-01', usage: 'ausgenommen' as const }] })) }
+  const beside: TaxSource = { ...alone, units: [...alone.units, { id: 'uZ', propertyId: H, name: 'uZ', areaM2: 50, participates: false, localRents: [] }] }
+  near(ownedShareOf(alone, { bought: '2026-07-01' }, 'd'), (36500 * 153) / 184, 2, 'allein')
+  near(ownedShareOf(beside, { bought: '2026-07-01' }, 'd'), (36500 * 153) / 184, 2, 'neben einer ausgenommenen Wohnung')
+  assert.equal(cutOf(report(beside, { bought: '2026-07-01' }), 'd'), cutOf(report(alone, { bought: '2026-07-01' }), 'd'))
+})
+
+// Rest des Hauptzählers (#1380): Wasser 1.200 €, Hauptzähler 120 m³, nur zum Jahreswechsel abgelesen; die Wohnung von A 80 m³ bis
+// 30.06. und 20 m³ danach, daneben eine vermietete Wohnung ohne Zähler, deren Verbrauch der Rest ist und beim Vermieter bleibt.
+// Im Jahr trägt A 100 von 120 m³. Kauf am 01.07.: Der Hauptzähler misst in 184 von 365 Tagen 60,49 m³,
+// A davon 20, der Rest ist 40,49 m³ und damit mehr als die 20 m³ des ganzen Jahres: 20 / 60,49 = 396,74 €.
+test('Rest des Hauptzählers im Kaufjahr: In der Besitzzeit kann er größer sein als im ganzen Jahr', () => {
+  const s = stock([tenancy('A', { prepayments: [{ from: '2024-01', monthlyCents: 5000 }] }), tenancy('B')], [item('w', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents: 120000 })], 65000)
+  const meter = (id: string, unitId: string | null) => ({ id, propertyId: H, name: id, unitId, type: 'kaltwasser' as const, unit: 'm³' })
+  const main: TaxSource = {
+    ...s, meters: [meter('a', 'uA'), meter('main', null)] as TaxSource['meters'],
+    readings: [reading('a', D0, 0), reading('a', '2026-06-30', 80), reading('a', D1, 100), reading('main', D0, 0), reading('main', D1, 120)],
+  }
+  near(ownedShareOf(main, { bought: '2026-07-01' }, 'w'), (120000 * 20) / ((120 * 184) / 365), 2, 'Kauf')
+  // Verkauf zum 30.06.: Der Hauptzähler misst 59,51 m³, die Wohnung 80; der Rest wäre negativ und zählt als 0, A trägt alles.
+  near(ownedShareOf(main, { sold: '2026-06-30' }, 'w'), 120000, 2, 'Verkauf')
+})
