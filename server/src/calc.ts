@@ -3,7 +3,7 @@
 import { addDays, dayAfter, dayBefore, dayNumber, isDay, rollsToDay } from '../../shared/time/day.ts'
 import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, union, type Span } from '../../shared/time/span.ts'
 import { measure } from '../../shared/time/measure.ts'
-import { addMonths } from '../../shared/time/month.ts'
+import { addMonths, daysInYear } from '../../shared/time/month.ts'
 import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffReadings } from '../../shared/tariffs.ts'
 import { orderReadings } from '../../shared/readingOrder.ts'
 import { claimIncome } from '../../shared/claims.ts'
@@ -189,9 +189,7 @@ export function keyLabelOf(item: { key: CostKey; deviceKind?: EquipmentKind | un
   return KEY_LABELS[item.key] || item.key
 }
 
-export function daysInYear(year: number): number {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365
-}
+export { daysInYear }
 
 // Tage im Zeitraum [from, to], an denen mindestens eines der Mietverhältnisse besteht. Überlappen
 // sie sich (ein Auszug nach dem nächsten Einzug), zählt jeder Tag nur einmal; die Lücke dazwischen

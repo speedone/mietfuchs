@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { addDays, dayAfter, dayBefore, dayNumber, dayOf, isDay, yearAfter, type Day } from '../../shared/time/day.ts'
-import { addMonths, daysInMonth, firstDay, lastDay, monthOf, monthsOf, shiftMonths } from '../../shared/time/month.ts'
+import { addMonths, daysInMonth, firstDay, lastDay, monthOf, monthsOf, shiftMonths, daysInYear } from '../../shared/time/month.ts'
 import { clip, cut, days, daysIn, gaps, minus, timeline, union, where, type OpenSpan, type Span, type Spans } from '../../shared/time/span.ts'
 import { daysInMonthOf, measure, monthPart, share, TIME_RULES } from '../../shared/time/measure.ts'
 import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
@@ -560,4 +560,9 @@ test('Wächter: calendar.ts ist das Innenleben von shared/time, niemand sonst im
     .flatMap(files)
     .filter((file) => !file.startsWith('shared/time/') && /time\/calendar(\.ts)?['"]/.test(fs.readFileSync(path.join(root, file), 'utf8')))
   assert.deepEqual(found, [])
+})
+
+test('Jahr: 365 Tage, im Schaltjahr 366, auch an den Jahrhunderten', () => {
+  assert.deepEqual([2023, 2024, 1900, 2000, 2100, 2400].map(daysInYear), [365, 366, 365, 366, 365, 366])
+  for (let year = 1; year < 3000; year++) assert.equal(daysInYear(year), days({ from: `${String(year).padStart(4, '0')}-01-01`, to: `${String(year).padStart(4, '0')}-12-31` }))
 })

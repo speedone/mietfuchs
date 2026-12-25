@@ -2,6 +2,8 @@
 // an der Kostenposition (Seite Kosten). Rechnen und Prüfen tut shared/smallRepair.ts; hier stehen Zustand, Rumpf, Optionen
 // der Auswahlfelder und Texte.
 import { readableOr } from '../../shared/time/day.ts'
+import { isCalendarDay } from '../../shared/calendarDay.ts'
+import { readDay } from '../../shared/readDay.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import {
   readSmallRepairAssignment, readSmallRepairClause, smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleText, smallRepairOpted, smallRepairYear,
@@ -172,10 +174,17 @@ export const smallRepairReasonText = (reason: SmallRepairReason): string => REAS
 // des Mietverhältnisses (ohne sie gilt, was der Server für das Mietverhältnis meldet).
 export function smallRepairPreview(
   form: SmallRepairAssignForm, itemId: string | null, amountCents: number | null, description: string,
-  tenancy: Tenancy | undefined, row: SmallRepairOverviewRow | undefined,
+  stored: Tenancy | undefined, row: SmallRepairOverviewRow | undefined,
   extra: { inputVatCents?: number | null; unit?: KindUnit; parent?: Pick<KindUnit, 'kind' | 'kindChanges'> } = {},
 ): { line: SmallRepairLine; chargedCents: number; remainingCents: number | null; yearLimitCents: number | null } | null {
-  if (tenancy === undefined || amountCents === null || !/^\d{4}-\d{2}-\d{2}$/.test(form.repairedOn)) return null
+  if (stored === undefined || amountCents === null || !isCalendarDay(form.repairedOn)) return null
+  // Einzug und Auszug kommen wie gespeichert. Gerechnet wird mit dem gelesenen Tag wie auf dem Server (#1374: „2020-1-5“
+  // ist der 05.01.2020); ohne lesbaren Einzug gibt es keine Vorschau, ein unlesbarer Auszug gilt wie dort als offen.
+  const start = readDay(stored.start)
+  if (start === null) return null
+  const tenancy = { ...stored, start, end: stored.end === null ? null : readDay(stored.end) }
+  // Außerhalb des Mietverhältnisses lehnt der Server die Zuordnung ab. Das trifft auch das halb getippte Jahr („0202“).
+  if (form.repairedOn < tenancy.start || (tenancy.end !== null && form.repairedOn > tenancy.end)) return null
   const self = itemId ?? 'neu'
   const others: Pick<CostItem, 'id' | 'description' | 'amountCents' | 'smallRepair'>[] = (row?.lines ?? [])
     .filter((l) => l.costItemId !== self)
@@ -184,7 +193,7 @@ export function smallRepairPreview(
   const mine = { id: self, description, amountCents, inputVatCents: extra.inputVatCents ?? null, smallRepair: { tenancyId: tenancy.id, repairedOn: form.repairedOn } }
   const { unit, parent } = extra
   const commercialOn = unit !== undefined ? (day: string) => smallRepairCommercialOn(tenancy, unit, parent, day) : () => row?.commercial ?? false
-  // Der Einzug kommt wie gespeichert, der Tag der Reparatur aus dem Feld: Ist einer kein Tag, gibt es keine Vorschau.
+  // Was dann noch wirft (eine krumme Staffel), ergibt keine Vorschau.
   const y = readableOr(() => smallRepairYear(tenancy, [...others, mine], yearOfRepair(form.repairedOn), { commercialOn }), null)
   if (y === null) return null
   const line = y.lines.find((l) => l.costItemId === self)

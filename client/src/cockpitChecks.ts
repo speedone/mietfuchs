@@ -1,7 +1,7 @@
 // Prüfungen des Cockpits, ohne DOM prüfbar (cockpitChecks.test.ts).
 import type { CostItem, Notice, PropertyKind, SettlementClaims, Tenancy, Unit } from './types'
 export { meterTypesInUse } from '../../shared/meterState.ts'
-import { selfUsedWithin } from '../../shared/unitUsage.ts'
+import { selfUsedWithin } from './usageWithin'
 import { isNotAllocable } from './types'
 import { fmtDate, fmtEuro } from './api'
 import { andList, countOf } from '../../shared/wording.ts'

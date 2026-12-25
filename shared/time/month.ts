@@ -18,6 +18,8 @@ export function daysInMonth(m: Month): number {
   return last - first + 1
 }
 export const lastDay = (m: Month): Day => dayText(monthIndex(m), daysInMonth(m))
+// Tage eines Kalenderjahres: 365, im Schaltjahr 366.
+export const daysInYear = (year: number): number => 337 + monthLength(year, 2)
 
 // Der Monat `n` Monate danach (oder davor), auch über den Jahreswechsel.
 export const addMonths = (m: Month, n: number): Month => monthText(monthIndex(m) + n)
