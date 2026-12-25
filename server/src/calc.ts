@@ -310,6 +310,9 @@ const noticeKinds = {
   // (eigener Code, weil die Stufe am Code hängt; `meter.negative` bleibt die Warnung der Zähler-Seite).
   'meter.negative-in-key': { level: 'error', title: 'Negativer Verbrauch im Verteilschlüssel', terms: ['meterReading', 'consumptionKey'] },
   // Eine benutzte Ablesung mit Datum nach dem Stichtag: gerechnet wird wie erfasst (tagesanteilig), deshalb Warnung.
+  // #1363: krumm gespeicherter Tag aus altem Bestand, gelesen (Warnung) oder weggelassen (Fehler: die Beträge stimmen dann nicht).
+  'stock.day-read': { level: 'warning', title: 'Datum im Bestand prüfen', terms: ['billingPeriod'] },
+  'stock.day-dropped': { level: 'error', title: 'Datum im Bestand unlesbar', terms: ['billingPeriod'] },
   'meter.reading-future': { level: 'warning', title: 'Ablesung mit Datum in der Zukunft', terms: ['meterReading'] },
   // #1023: Umstellung auf zwei Tarife im oder nach dem Zeitraum: davor zählt nur HT, ein Mieter zahlt womöglich zu viel.
   'meter.tariffs-mixed': { level: 'warning', title: 'Stand NT erst ab einem späteren Tag', terms: ['twoTariffs', 'consumptionKey'] },
@@ -5641,6 +5644,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const warn = (code: NoticeCode, text: string, subject?: NoticeSubject) => {
     if (errorScope && noticeKinds[code].level === 'error') errorScope.add(code)
     return notices.push(makeNotice(code, text, subject))
+  }
+  for (const n of snapshot.dayNotes ?? []) {
+    const stored = `${n.what}, ${n.field}: Gespeichert ist ${n.stored.trim() === '' ? 'kein Datum' : `„${n.stored}“`}. `
+    const todo = `${TODO}Berichtigen Sie das Datum auf der Seite „${n.page}“.`
+    if (n.read !== null) warn('stock.day-read', `${stored}Mietfuchs rechnet mit dem ${fmtDay(n.read)}. ${todo}`, n.subject)
+    else warn('stock.day-dropped', `${stored}Das lässt sich nicht als Tag lesen. ${n.consequence} Die Beträge dieser Abrechnung können deshalb falsch sein. ${todo}`, n.subject)
   }
   // Zählerstände, die in den Verbrauchsschlüssel einer Position eingehen (Systemprüfung).
   // **Negativer Verbrauch: Fehler, und die Position wird nicht verteilt** (wie `meter.sub-incomplete`, nicht wie

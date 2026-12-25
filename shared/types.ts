@@ -1044,7 +1044,9 @@ export type BackupReminder = 'never' | 'old' | 'closed'
 // Datei ab. Fehlt ein Feld, gibt es nichts zu melden.
 // `uses`: woran die Datei hängt, in Worten. `note`: warum sich der Eintrag nicht austragen lässt und was stattdessen hilft.
 export type MissingFile = { store: 'uploads' | 'briefpapier' | 'dokumente'; file: string; label: string; uses: string[]; removable: boolean; doubtful?: boolean; note?: string; retainUntil?: string }
-export type BackupStatus = { lastDownloadAt: string | null; reminder: BackupReminder | null; missing?: { count: number; files: MissingFile[]; folders?: string[] }; failure?: { at: string; file: string } }
+// Ein gespeicherter Tag, den es nicht gibt (#1363): was er bezeichnet und auf welcher Seite man ihn berichtigt.
+export type ImpossibleDay = { day: string; field: string; subject: string; page: string }
+export type BackupStatus = { lastDownloadAt: string | null; reminder: BackupReminder | null; missing?: { count: number; files: MissingFile[]; folders?: string[] }; failure?: { at: string; file: string }; days?: { count: number; items: ImpossibleDay[] } }
 
 // Die Art einer Zahlung (#280). `rent`: Miete (Kaltmiete, Vorauszahlungen, Pauschale), die das
 // Mietkonto von Januar an auf das Monats-Soll verteilt. `settlement`: Nachzahlung oder Guthaben aus

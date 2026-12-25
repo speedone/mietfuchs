@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { ageText, backupReminderText, calendarDaysSince, lastBackupLine, recheckUntilChanged, removeEntryQuestion } from './backupView'
+import { impossibleDayText } from '../../shared/calendarDay.ts'
+import { ageText, asBackupStatus, impossibleDaysAction, impossibleDaysTitle, moreDaysText, backupReminderText, calendarDaysSince, lastBackupLine, recheckUntilChanged, removeEntryQuestion } from './backupView'
 
 // Ortszeit, wie die Oberfläche das Datum bildet
 const local = (y: number, m: number, d: number, h = 12, min = 0): Date => new Date(y, m - 1, d, h, min)
@@ -78,4 +79,13 @@ test('Rückfrage vor „Eintrag entfernen“: beim Dokument Bezug und selbst ges
   const doc = { store: 'dokumente' as const, file: 'v.pdf', label: 'Mietvertrag', uses: ['Müller, EG links'], removable: true, retainUntil: '2030-12-31' }
   expect(removeEntryQuestion(doc, '2026-12-24').message).toMatch(/^Das Dokument „Mietvertrag“.*Es fehlt dann bei: Müller, EG links\. Sie wollten es bis 31\.12\.2030 aufbewahren\..*Verlauf/)
   expect(removeEntryQuestion(doc, '2031-01-01').message).not.toMatch(/aufbewahren/)
+})
+
+test('Daten, die es im Kalender nicht gibt: Zahl, Seite und was zu tun ist (#1363)', () => {
+  const item = { day: '2025-02-30', field: 'Einzug', subject: 'Mietverhältnis „Muster“', page: 'Stammdaten' }
+  expect(asBackupStatus({ lastDownloadAt: null, reminder: null, days: { count: 1, items: [item] } })?.days?.items).toEqual([item])
+  expect(impossibleDayText(item)).toBe('Mietverhältnis „Muster“, Einzug: 30.02.2025')
+  expect(impossibleDaysTitle({ count: 1, items: [item] })).toBe('Ein gespeichertes Datum stimmt nicht')
+  expect(impossibleDaysAction({ count: 3, items: [item] })).toMatch(/^Bitte berichtigen Sie sie auf den genannten Seiten\./)
+  expect([1, 2, 3].map((count) => moreDaysText({ count, items: [item] }))).toEqual([null, 'und ein weiteres', 'und 2 weitere'])
 })

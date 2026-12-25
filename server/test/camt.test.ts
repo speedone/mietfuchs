@@ -540,3 +540,10 @@ test('camt: der Zusatztext eines strukturierten Zwecks (Strd/AddtlRmtInf) wird Ã
   assert.equal(withRemittance('<Strd><CdtrRefInf><Ref>RF18539007547034</Ref></CdtrRefInf></Strd>').purpose, 'RF18539007547034')
 })
 
+
+test('camt: ein Buchungstag, den es nicht gibt, wird kein Umsatz (#1363)', () => {
+  for (const booking of ['<Dt>2025-02-30</Dt>', '<DtTm>2025-02-30T00:00:00</DtTm>']) {
+    const dates = entriesOf(readCamt(camt053([ntry({ booking })]))).map((e) => e.bookingDate)
+    assert.deepEqual(dates, [], booking)
+  }
+})

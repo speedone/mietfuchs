@@ -5,6 +5,7 @@
 // Rechtlich ist die Forderung aus einem Schaden ein Anspruch auf Schadensersatz (§ 280 Abs. 1, § 535 BGB, Obhutspflicht
 // des Mieters), kein Posten der Betriebskostenabrechnung (§ 1 Abs. 2 Nr. 2 BetrKV: Instandsetzung ist keine
 // Betriebskostenart). Den Betrag setzt der Vermieter; einen Abzug „neu für alt“ rechnet Mietfuchs nicht.
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { and, asc, eq, gt, notExists } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { readStock } from './read.ts'
@@ -29,12 +30,6 @@ export const CLAIM_HAS_PAYMENTS = 'Auf diese Forderung sind Zahlungen erfasst (M
 export const CLAIM_IN_RATES = 'Für diese Forderung gibt es eine Ratenvereinbarung. Um sie zu löschen oder Betrag oder Art zu ändern (von und zu Mietrückstand), löschen Sie zuerst die Vereinbarung (Stammdaten, beim Mietverhältnis unter „Mehr“ bei „Ratenvereinbarung …“).'
 const REASON_MAX = 200
 const NOTE_MAX = 500
-
-const isCalendarDay = (v: string): boolean => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const d = new Date(`${v}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
-}
 
 export async function readStoredTenantClaims(db: Executor): Promise<StoredTenantClaim[]> {
   const rows = await db.select().from(tenantClaims).orderBy(asc(tenantClaims.date), asc(tenantClaims.id))

@@ -11,6 +11,7 @@
 //   Buchungswährung nennen (BT-111); die zählt nicht.
 // - **Keine IBAN bei Lastschrift** (BT-81 = 59): Dann steht dort das Konto des Käufers.
 
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { all, at, attr, isNode, makeParser, signedDecimalToCents, text, tryParse } from '../xml.ts'
 import type { EInvoice, EInvoiceAddress, EInvoiceDocCharge, EInvoiceLine, EInvoiceSyntax, EInvoiceTotals, EInvoiceVatGroup, VatKey } from './model.ts'
 
@@ -50,7 +51,7 @@ class Reader {
   isoDate(v: unknown, label: string): string | null {
     const raw = text(v)
     if (raw === null) return null
-    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw
+    if (isCalendarDay(raw)) return raw
     this.unreadable.push(label)
     return null
   }
@@ -62,7 +63,8 @@ class Reader {
     const raw = text(s)
     if (raw === null) return null
     const m = /^(\d{4})(\d{2})(\d{2})$/.exec(raw)
-    if (m && (attr(s, 'format') ?? '102') === '102') return `${m[1]}-${m[2]}-${m[3]}`
+    const day = m ? `${m[1]}-${m[2]}-${m[3]}` : null
+    if ((attr(s, 'format') ?? '102') === '102' && isCalendarDay(day)) return day
     this.unreadable.push(label)
     return null
   }

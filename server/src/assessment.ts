@@ -2,6 +2,7 @@
 // einer Antwort der KI an Zeilen wird, in welchem Zustand eine Zeile ist und welche Vorschläge die
 // Prüfung zu ihr macht. Ohne Datenbank und Netz, damit der Server und die Tests des Browsers
 // (client/src/testing/fakeBooking.ts) dieselben Regeln benutzen.
+import { isCalendarDay } from '../../shared/calendarDay.ts'
 import type {
   AssessmentLine, AssessmentLineState, AssessmentView, BillingPeriod, CostItem, Extraction, LineFields, LineSuggestion, Meter, PeriodKey, PeriodRules, PropertyKind,
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
@@ -182,10 +183,6 @@ export function detectedYear(ex: Pick<Extraction, 'periodStart' | 'invoiceDate'>
   const y = Number(src)
   return Number.isInteger(y) && y > 1990 && y < 2100 ? y : null
 }
-
-// Ein Tag als 'JJJJ-MM-TT', den es im Kalender gibt (der 31. Februar nicht).
-const isCalendarDay = (value: unknown): value is string =>
-  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
 
 // Der Leistungszeitraum aus dem Beleg (#983): beide Tage gültig und in der richtigen Reihenfolge, sonst keiner. Liest die
 // Auswertung nur einen Beginn und kein Ende, wird er als `serviceStart` mitgeführt (#1028); er entscheidet dann statt des

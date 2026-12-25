@@ -7,6 +7,7 @@
 // Ohne Eintrag ist die Einheit, was sie vorher war; so ändert sich ohne Wechsel keine Zahl.
 // Entwurf: docs/superpowers/specs/2026-10-23-nutzungswechsel-design.md
 
+import { isCalendarDay } from './calendarDay.ts'
 import type { Unit, UnitUsage, UsageChange } from './types.ts'
 
 export type UsageUnit = Pick<Unit, 'participates' | 'selfUsed' | 'usageChanges'>
@@ -27,12 +28,10 @@ export const usageFlags = (usage: UnitUsage): { participates: boolean; selfUsed:
 const MS_DAY = 86400000
 const dayNumber = (iso: string): number => Math.round(Date.parse(`${iso}T00:00:00Z`) / MS_DAY)
 const isoOf = (n: number): string => new Date(n * MS_DAY).toISOString().slice(0, 10)
-const validDay = (d: unknown): d is string =>
-  typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && isoOf(dayNumber(d)) === d
 
 // Die Wechsel nach Datum, am selben Tag der letzte; ungültige fallen weg (krumm, nicht kaputt).
 export function usageChangesOf(u: Pick<Unit, 'usageChanges'>): UsageChange[] {
-  const list = (u.usageChanges ?? []).filter((c) => validDay(c.from) && UNIT_USAGES.includes(c.usage))
+  const list = (u.usageChanges ?? []).filter((c) => isCalendarDay(c.from) && UNIT_USAGES.includes(c.usage))
   const last = new Map<string, UsageChange>()
   for (const c of list) last.set(c.from, c)
   return [...last.values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))

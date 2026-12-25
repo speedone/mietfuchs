@@ -52,7 +52,7 @@ test('#1016: Eingaben werden geprüft', () => withEnv({ NKA_TEST_TODAY: '2026-04
   await close(s, '2026-01-20')
   const good = { tenancyId: a.id, receivedOn: '2026-03-01', status: 'open' }
   for (const [change, message] of [
-    [{ receivedOn: '2026-02-31' }, /wann die Einwendung/], [{ receivedOn: '2026-05-01' }, /nach heute/], [{ receivedOn: '2026-01-19' }, /vor dem Versand/],
+    [{ receivedOn: '2026-02-31' }, /31\.02\.2026 ist kein Datum/], [{ receivedOn: '2026-05-01' }, /nach heute/], [{ receivedOn: '2026-01-19' }, /vor dem Versand/],
     [{ status: 'strittig' }, /offen oder erledigt/], [{ note: 5 }, /kein Text/], [{ note: 'x'.repeat(2001) }, /zu lang/],
   ] as const) {
     const res = await add(s, { ...good, ...change })

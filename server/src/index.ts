@@ -135,7 +135,7 @@ import {
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, paymentRefusal, unitRefusal, writeTableUnits, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, claimDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
-  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
+  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName, tenancySmallRepairCounts,
   requireUnchanged, insertCostItems, previewCostItem,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
@@ -164,6 +164,9 @@ import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportT
 import { allNonResidential, UPCOMING_HORIZON_DAYS, unsentHeatingSettlements, upcomingDeadlines, type UpcomingInput } from './upcomingDeadlines.ts'
 import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calendar.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
+import { isCalendarDay } from '../../shared/calendarDay.ts'
+import { impossibleDays, impossibleDaysNote } from './db/calendarDays.ts'
+import { refuseImpossibleDays } from './dayGuard.ts'
 import { writable } from './paths.ts'
 import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
 import { raiseSerialCounter, serialFloor } from './db/serials.ts'
@@ -411,6 +414,8 @@ app.use(express.json())
 
 // Die laufende Anfrage für den Verlauf (requestContext.ts), erst nach `express.json()`
 app.use(inRequest)
+// Ein Datum, das es nicht gibt, kommt in keine Route (#1363). Die Schnittstelle /api/v1 prüft im eigenen Format.
+app.use('/api', refuseImpossibleDays(() => readData(impossibleDays)))
 
 // ---------- Kleine Helfer ----------
 // Die Meldung eines geworfenen Fehlers, wie zuvor `String(err.message || err)`. In einem catch
@@ -4991,7 +4996,7 @@ function readableBasis(x: RentIncrease): void {
 app.post('/api/rent-increases/:id/send', async (req: Request, res: Response) => {
   const body = bodyObject(req)
   const receivedOn = body.receivedOn
-  if (!isDateOnly(receivedOn)) return res.status(400).json({ error: 'Bitte geben Sie den Tag an, an dem das Schreiben beim Mieter angekommen ist.' })
+  if (!isCalendarDay(receivedOn)) return res.status(400).json({ error: 'Bitte geben Sie den Tag an, an dem das Schreiben beim Mieter angekommen ist.' })
   const result = await writeData(async (db) => {
     const { increase, ctx, stale } = await rentIncreaseOf(db, String(req.params.id), body.token)
     if (stale) return { stale }
@@ -5022,7 +5027,7 @@ app.post('/api/rent-increases/:id/status', async (req: Request, res: Response) =
   const decision = body.status
   if (!isRentIncreaseDecision(decision)) return res.status(400).json({ error: 'Die Antwort ist unbekannt (zugestimmt, teilweise zugestimmt, abgelehnt oder zurückgezogen).' })
   const decidedOn = body.decidedOn
-  if (!isDateOnly(decidedOn)) return res.status(400).json({ error: 'Bitte geben Sie den Tag der Antwort an.' })
+  if (!isCalendarDay(decidedOn)) return res.status(400).json({ error: 'Bitte geben Sie den Tag der Antwort an.' })
   const agreed = body.agreedCents
   if (agreed !== undefined && agreed !== null && !(typeof agreed === 'number' && Number.isSafeInteger(agreed) && agreed >= 0)) return res.status(400).json({ error: 'Die zugestimmte Miete ist ein Betrag in Cent, nicht negativ.' })
   const agreedCents = typeof agreed === 'number' ? agreed : null
@@ -5087,15 +5092,6 @@ app.post('/api/settlement/:period/prepayment-steps', stepSaveRoute)
 app.post('/api/heating-settlement/:plant/:period/prepayment-steps/plan', stepPlanRoute)
 app.post('/api/heating-settlement/:plant/:period/prepayment-steps', stepSaveRoute)
 
-// Ein Datum als JJJJ-MM-TT, wie es <input type="date"> liefert. Der Vergleich mit dem
-// Rückweg über Date schließt Tage aus, die es im Kalender nicht gibt: JavaScript rechnet den
-// 31. Februar stillschweigend in den 3. März um, statt ihn abzulehnen.
-const isDateOnly = (value: unknown): value is string => {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const ms = Date.parse(`${value}T00:00:00Z`)
-  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === value
-}
-
 // Das Versanddatum aus dem Rumpf, geprüft: `null` heißt „noch nicht versendet“ (so schickt es
 // die Oberfläche für ein leeres Feld), `false` heißt „keine gültige Angabe“ und führt zu 400.
 // An diesem Datum hängt die Frist aus §556 BGB, und die Oberfläche vergleicht es als
@@ -5105,7 +5101,7 @@ const SENT_AT_INVALID = 'Das Versanddatum muss ein Datum als JJJJ-MM-TT sein ode
 const sentAtOf = (req: Request): string | null | false => {
   const value: unknown = bodyObject(req).sentAt
   if (value === undefined || value === null || value === '') return null
-  return isDateOnly(value) ? value : false
+  return isCalendarDay(value) ? value : false
 }
 // Der Tag nach heute in UTC; nicht über shared/holidays.ts: ein Tag, keine Frist.
 const tomorrow = (): string => new Date(Date.parse(`${today()}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
@@ -6830,7 +6826,7 @@ async function documentOf(req: Request, res: Response): Promise<DocumentSource |
 // Das Rechnungsdatum, das die KI gelesen hat, kommt zum Beleg (#170): Der Belegordner nennt es
 // auf der Karte. Nur ein echtes Datum; misslingt das Speichern, fehlt es eben.
 async function rememberInvoiceDate(file: string, value: unknown): Promise<void> {
-  if (!isDateOnly(value)) return
+  if (!isCalendarDay(value)) return
   try {
     const sha256 = await hashFile(path.join(UPLOAD_DIR, file))
     await writeData((db) => placeUpload(db, file, { invoiceDate: value }, () => describeFile(UPLOAD_DIR, file, undefined, sha256)))
@@ -6944,7 +6940,7 @@ async function rememberAssessment(req: Request, file: DocumentSource, extraction
         requestedPeriod: previous ? previous.assessment.requestedPeriod : parsePeriodKey(body.period),
         ...serviceOfExtraction(extraction),
         vendor: extraction.vendor ?? null,
-        invoiceDate: isDateOnly(extraction.invoiceDate) ? extraction.invoiceDate : null,
+        invoiceDate: isCalendarDay(extraction.invoiceDate) ? extraction.invoiceDate : null,
         totalGrossCents: typeof extraction.totalGrossEur === 'number' ? Math.round(extraction.totalGrossEur * 100) : null,
         amountsAdjusted: extraction.amountsAdjusted ?? null,
         laborFromTotal: extraction.laborFromTotal === true,
@@ -7156,9 +7152,9 @@ app.put('/api/assessments/:id', async (req, res) => {
     }
     if (Object.hasOwn(body, 'paidOn')) {
       if (change.byPayment !== true) throw new RouteProblem(400, 'Ein Zahlungsdatum gibt es nur, wenn der Beleg nach Zahlung gebucht wird.')
-      if (body.paidOn !== null && !isDateOnly(body.paidOn)) throw new RouteProblem(400, 'Bitte geben Sie das Zahlungsdatum als Tag an.')
-      if (isDateOnly(body.paidOn) && !plausiblePaidOn(current, body.paidOn)) throw new RouteProblem(400, 'Bitte prüfen Sie das Jahr des Zahlungsdatums: Es liegt mehr als zehn Jahre neben dem Rechnungsdatum.')
-      change.paidOn = isDateOnly(body.paidOn) ? body.paidOn : null
+      if (body.paidOn !== null && !isCalendarDay(body.paidOn)) throw new RouteProblem(400, 'Bitte geben Sie das Zahlungsdatum als Tag an.')
+      if (isCalendarDay(body.paidOn) && !plausiblePaidOn(current, body.paidOn)) throw new RouteProblem(400, 'Bitte prüfen Sie das Jahr des Zahlungsdatums: Es liegt mehr als zehn Jahre neben dem Rechnungsdatum.')
+      change.paidOn = isCalendarDay(body.paidOn) ? body.paidOn : null
     }
     if (Object.hasOwn(body, 'year')) {
       const stored = (await readAssessment(db, req.params.id))?.assessment
@@ -7359,8 +7355,8 @@ app.put('/api/uploads/:file', async (req, res) => {
   }
   if (Object.hasOwn(body, 'invoiceDate')) {
     const value: unknown = body.invoiceDate
-    if (value !== null && value !== '' && !isDateOnly(value)) return res.status(400).json({ error: 'Das Rechnungsdatum muss ein Datum als JJJJ-MM-TT sein oder fehlen.' })
-    changes.invoiceDate = isDateOnly(value) ? value : null
+    if (value !== null && value !== '' && !isCalendarDay(value)) return res.status(400).json({ error: 'Das Rechnungsdatum muss ein Datum als JJJJ-MM-TT sein oder fehlen.' })
+    changes.invoiceDate = isCalendarDay(value) ? value : null
   }
   // Hat der Beleg noch keine Zeile, entsteht sie hier, und zwar gleich mit Prüfsumme
   const sha256 = await hashFile(full)
@@ -7755,9 +7751,11 @@ app.get('/api/backup/status', async (req, res) => {
     }
     const shown = [...removable, ...kept].slice(0, NAMED_FILES)
     const failure = BACKUP_MARK.failure()
+    const days = req.query.files === '1' ? await impossibleDays(db) : []
     return {
       ...backupStatus({ hasStock: await carriesStock(db), lastAt, latestClosedAt: latestClosedAt(await readStock(db)), now }),
       ...(missing.length > 0 ? { missing: { count: missing.length, files: shown, ...(folders.length > 0 ? { folders } : {}) } } : {}), ...(failure ? { failure } : {}),
+      ...(days.length > 0 ? { days: { count: days.length, items: days.slice(0, NAMED_FILES) } } : {}),
     }
   }))
 })
@@ -8524,6 +8522,8 @@ async function runRestore(backup: ReadBackup, res: Response): Promise<void> {
     return
   }
   const notes = await applyBackup(backup, prepared.staged, 'now')
+  const days = await readData(impossibleDays).then(impossibleDaysNote).catch(() => null)
+  if (days) notes.push(days)
   const missing = backup.missing
   if (missing) notes.push(`${namedFiles(missing.names, missing.count)} ${missing.count === 1 ? 'fehlte' : 'fehlten'} schon, als dieses Backup entstand: Im Datenordner ${missing.count === 1 ? 'war die Datei' : 'waren die Dateien'} nicht da oder nicht zu lesen.`)
   res.json({ ok: true, notes })

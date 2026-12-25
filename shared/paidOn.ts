@@ -12,16 +12,15 @@
 // - Maßgeblich ist der Abfluss (§ 11 Abs. 2 Satz 1 EStG), nicht das Rechnungsdatum und nicht der Buchungstag: bei der
 //   Überweisung der Eingang des gedeckten Auftrags bei der Bank (H 11 EStH 2024 „Überweisung“), bei der Lastschrift der
 //   Einzug (BFH VIII B 58/15). Deshalb belegt die Belegbuchung das Feld nie vor.
+import { isCalendarDay } from './calendarDay.ts'
 import type { CostItem } from './types.ts'
 import { isNotAllocable, isReserveCategory } from './categories.ts'
 import { estgShortPeriodDays } from './law/estg.ts'
 import { valueAt, type LawParam } from './law/register.ts'
 
-const ISO = /^\d{4}-\d{2}-\d{2}$/
-
 // Ist das ein Kalendertag in der Form JJJJ-MM-TT?
 export function isPaidOnDate(v: unknown): v is string {
-  return typeof v === 'string' && ISO.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v
+  return isCalendarDay(v)
 }
 
 export const paidOnYear = (paidOn: string): number => Number(paidOn.slice(0, 4))

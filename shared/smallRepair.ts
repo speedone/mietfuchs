@@ -11,6 +11,7 @@
 // (`compareText`): Wer zuerst repariert wurde, zählt zuerst gegen die Jahresgrenze. Der Betrag vor der Kennung, weil die
 // Vorschau im Formular die Kennung einer neuen Position noch nicht kennt und sonst anders sortierte als der Server. Strittige Werte (Höhe der Grenzen) entscheidet Mietfuchs nicht,
 // es warnt mit Fundstelle (`smallRepairClauseNotes`).
+import { isCalendarDay } from './calendarDay.ts'
 import { compareText } from './apportion.ts'
 import { claimIncome, claimTargetOf, smallRepairDesignation } from './claims.ts'
 import { monthSoll, rateInMonth, type SollTenancy } from './monthRate.ts'
@@ -292,7 +293,6 @@ export function smallRepairOutsideNotes(t: Pick<Tenancy, 'start' | 'end'>, year:
 // ---------- Eingabe prüfen (Server und Formular) ----------
 
 const isCents = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max
-const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 
 // Die Klausel aus einem Rumpf: `null` entfernt sie, sonst ein Objekt mit Grenze je Reparatur (Pflicht) und wahlweise
 // Jahresgrenze als Betrag, Anteil (mit Bezug) oder beides. Ein Fehler ist ein Satz für die Meldung (400).
@@ -324,7 +324,7 @@ export function readSmallRepairAssignment(value: unknown): { assignment: SmallRe
   if (typeof value !== 'object' || Array.isArray(value)) return { problem: 'Kleinreparatur: Die Angabe fehlt in der erwarteten Form.' }
   const v = value as Record<string, unknown>
   if (typeof v.tenancyId !== 'string' || v.tenancyId === '') return { problem: 'Kleinreparatur: Wählen Sie den Mieter, dem die Reparatur zugeordnet ist.' }
-  if (typeof v.repairedOn !== 'string' || !DAY.test(v.repairedOn)) return { problem: 'Kleinreparatur: Geben Sie den Tag der Reparatur an, etwa 15.03.2026.' }
+  if (!isCalendarDay(v.repairedOn)) return { problem: 'Kleinreparatur: Geben Sie den Tag der Reparatur an, etwa 15.03.2026.' }
   // #1035: Die Zahlung des Mieters steht nicht mehr an der Zuordnung, sondern im Mietkonto. Ein Rumpf, der sie hier
   // nennt (ein älterer Tab), wird abgelehnt statt still verworfen.
   if ((v.paidOn ?? undefined) !== undefined || (v.paidCents ?? undefined) !== undefined) return { problem: SMALL_REPAIR_PAID_ELSEWHERE }

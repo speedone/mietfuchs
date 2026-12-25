@@ -16,6 +16,7 @@
 // Verwendungszweck, ?30 BLZ/BIC, ?31 Konto/IBAN, ?32–?33 Name). Im Verwendungszweck stecken bei
 // SEPA-Zahlungen Kennungen wie EREF+, SVWZ+ und ABWA+.
 
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { checkIban } from '../../../shared/iban.ts'
 import {
   checkBalance, clip, clipEntry, clipOrNull, decimalToCents, fingerprintOf, normalizeIban, squash, TEXT_LIMITS,
@@ -89,12 +90,7 @@ function balanceOf(value: string): { cents: number, currency: string, date: stri
 function yymmdd(s: string): string | null {
   const y = 2000 + Number(s.slice(0, 2))
   const iso = `${y}-${s.slice(2, 4)}-${s.slice(4, 6)}`
-  return validDate(iso) ? iso : null
-}
-
-function validDate(iso: string): boolean {
-  const t = Date.parse(`${iso}T00:00:00Z`)
-  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === iso
+  return isCalendarDay(iso) ? iso : null
 }
 
 // Der Buchungstag steht als MMTT ohne Jahr hinter der Wertstellung. Das Jahr ist das, bei dem
@@ -109,7 +105,7 @@ function bookingDateOf(valueDate: string, mmdd: string): string | null {
   let bestDistance = Infinity
   for (const y of [year - 1, year, year + 1]) {
     const iso = `${y}-${mmdd.slice(0, 2)}-${mmdd.slice(2, 4)}`
-    if (!validDate(iso)) continue
+    if (!isCalendarDay(iso)) continue
     const distance = Math.abs(Date.parse(`${iso}T00:00:00Z`) - valueTime)
     if (distance < bestDistance) {
       best = iso
