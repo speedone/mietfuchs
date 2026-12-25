@@ -761,7 +761,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist oder
    Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.
    **Darlehen** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) trägst du freiwillig in den Stammdaten im Reiter „Objekt“ in der
-   Karte „Darlehen“ ein: Bezeichnung, Betrag, Bank, IBAN, Auszahlung, Ende und Zinsbindung. Ein Darlehen gehört erst einmal ganz zum Objekt; hat es
+   Karte „Darlehen“ ein: Bezeichnung, Betrag, Bank, IBAN, Auszahlung, Ende und Zinsbindung. Nach dem Anlegen öffnet sich
+   „Jahreswerte und Dokumente“, dort legst du Verträge und Jahresauszüge ab. Ein Darlehen gehört erst einmal ganz zum Objekt; unter „Gehört zu“
+   wählst du ein anderes Haus oder eine Wohnung, auch nachträglich, dann für alle Jahre und samt Jahreswerten und Dokumenten. Zinsen, die beim
+   bisherigen Haus als Kostenposition stehen, nennt Mietfuchs und verschiebt sie nicht. Hat es
    mehrere Häuser oder Wohnungen bezahlt, verteilst du es über „Auf mehrere aufteilen“ in Euro, und was übrig bleibt, gilt als privat oder
    nicht zugeordnet. Einmal im Jahr überträgst du Zinsen, Tilgung und Restschuld aus dem Jahresauszug der Bank und legst ihn gleich mit ab;
    Sondertilgungen, Tilgungszuschüsse und die Ablösung durch ein neues Darlehen stehen einzeln mit Datum; eine Aufstockung ist ein eigenes

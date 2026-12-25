@@ -79,4 +79,13 @@ export function interestCandidates(items: readonly CostItem[], saved: readonly I
 // Gefragt wird, sobald Zinsen zum ersten Mal dastehen; wer einen Wert nur berichtigt, hat die Frage schon gesehen.
 export const asksForInterest = (before: { interestCents: number | null } | null, after: { interestCents: number | null } | null): boolean =>
   (before?.interestCents ?? null) === null && (after?.interestCents ?? 0) > 0
+// Zinsen, die am bisherigen Objekt eines Darlehens stehen bleiben, wenn es umzieht (#1312): ihm zugeordnet oder nach der
+// Beschreibung noch offen. Verschoben wird nichts, die Positionen zählen in der Steuerübersicht.
+export function interestLeftBehind(items: readonly CostItem[], saved: readonly ItemFinancing[], loanId: string): CostItem[] {
+  const decided = new Map(saved.map((s) => [s.costItemId, s]))
+  return items.filter((c) => {
+    const own = decided.get(c.id)
+    return own ? own.decision === 'interest' && own.loanId === loanId : !isReserveCategory(c.category) && looksLikeFinancing(c.description) && !looksLikeLoanFee(c.description)
+  })
+}
 export const candidateText = (c: Pick<CostItem, 'description' | 'category' | 'amountCents'>): string => `${c.description || c.category}, ${fmtEuro(c.amountCents)}`

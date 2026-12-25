@@ -1,7 +1,7 @@
 // Darlehen (#1148, Schritt 3): Formulare und Texte der Karte „Darlehen“ (LoansCard, LoanDrawer, LoanYearsDrawer), ohne React.
 // Die Aufteilung prüft `splitProblem` (shared/loans.ts), Anteile rechnet shared/loanShares.ts; hier steht nur, was das
-// Formular daraus macht. **Ohne „Auf mehrere aufteilen“ gehört das Darlehen ganz zum Objekt** und das Formular nennt keine
-// Aufteilung. Ein einziger Teil ohne Betrag heißt „das ganze Darlehen“ (`amountCents: null`), er folgt dem Betrag.
+// Formular daraus macht. **Ohne „Auf mehrere aufteilen“ gehört das Darlehen ganz zu einem Haus oder einer Wohnung**
+// („Gehört zu“, #1312), voreingestellt ist das gewählte Objekt. Ein einziger Teil ohne Betrag heißt „das ganze Darlehen“ (`amountCents: null`), er folgt dem Betrag.
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import { ibanForSave, ibanToInput } from './ibanField'
@@ -11,6 +11,7 @@ import { startYearOf } from '../../shared/period.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { lastBalance, loanYearShares, propertyCents, splitAt, type LoanYearShares } from '../../shared/loanShares.ts'
 import { isWhole, LOAN_REPAYMENT_LABELS, LOAN_REST_LABEL, loanPropertyIds, partKey, splitCents, splitProblem, wholeSplit } from '../../shared/loans.ts'
+import { andList } from '../../shared/wording.ts'
 import { settledBy } from '../../shared/loanLife.ts'
 import { newTermForm, termsBody, termsToForm, type LoanTermField, type LoanTermForm } from './loanTermsForm'
 import type { CostItem, Loan, LoanFile, LoanPart, LoanRepayment, LoanRepaymentKind, LoanSplit, LoanYear, Property, Unit, UploadEntry } from '../../shared/types.ts'
@@ -22,6 +23,8 @@ export type LoanForm = {
   // Warum sich der Darlehensbetrag ändert; gefragt nur, wenn `amountRaised` es verlangt
   amountChange: '' | 'wrong' | 'raised'
   divided: boolean
+  // Solange aufgeteilt wird: wozu das Darlehen vorher ganz gehörte, für den Weg zurück; sonst leer
+  wholeBefore: string
   splits: LoanSplitForm[]
   // Konditionen (loanTermsForm.ts); `fixedUntil` oben gehört zur letzten Stufe
   terms: LoanTermForm[]
@@ -39,25 +42,42 @@ const splitsToForm = (splits: readonly LoanSplit[]): LoanSplitForm[] =>
   splits.map((s) => ({ validFrom: s.validFrom ?? '', parts: s.parts.map((p) => ({ place: partKey(p), amount: euroInput(p.amountCents) })) }))
 
 export const newLoanForm = (propertyId: string): LoanForm => ({
-  label: '', lender: '', iban: '', amount: '', paidOutOn: '', firstPaymentOn: '', endsOn: '', fixedUntil: '', note: '', amountChange: '', divided: false, splits: splitsToForm(wholeSplit(propertyId)), terms: [newTermForm()],
+  label: '', lender: '', iban: '', amount: '', paidOutOn: '', firstPaymentOn: '', endsOn: '', fixedUntil: '', note: '', amountChange: '', divided: false, wholeBefore: '', splits: splitsToForm(wholeSplit(propertyId)), terms: [newTermForm()],
 })
 export const loanToForm = (loan: Loan): LoanForm => ({
   label: loan.label, lender: loan.lender ?? '', iban: ibanToInput(loan.iban), amount: euroInput(loan.amountCents), paidOutOn: loan.paidOutOn ?? '', firstPaymentOn: loan.firstPaymentOn ?? '', endsOn: loan.endsOn ?? '',
   fixedUntil: loan.terms.at(-1)?.fixedUntil ?? '', note: loan.note ?? '', amountChange: '',
-  divided: !(loan.splits.length === 1 && loan.splits[0] !== undefined && isWhole(loan.splits[0]) && loan.splits[0].parts[0]?.unitId === null),
+  divided: !(loan.splits.length === 1 && loan.splits[0] !== undefined && isWhole(loan.splits[0])),
+  wholeBefore: '',
   splits: splitsToForm(loan.splits), terms: termsToForm(loan.terms),
 })
 
+const placeBefore = (form: LoanForm): string => (form.divided ? form.wholeBefore : wholePlace(form))
 // „Auf mehrere aufteilen“: Der bisherige Teil bleibt, daneben eine leere Zeile.
-export const divide = (form: LoanForm): LoanForm => ({ ...form, divided: true, splits: form.splits.map((s, i) => (i === 0 ? { ...s, parts: [...s.parts, NO_PART] } : s)) })
-export const undivide = (form: LoanForm, propertyId: string): LoanForm => ({ ...form, divided: false, splits: splitsToForm(wholeSplit(propertyId)) })
+export const divide = (form: LoanForm): LoanForm => ({ ...form, divided: true, wholeBefore: placeBefore(form), splits: form.splits.map((s, i) => (i === 0 ? { ...s, parts: [...s.parts, NO_PART] } : s)) })
+// Zurück zur vorigen Wahl; ein aufgeteilt gespeichertes Darlehen hat keine, dort ist es das gewählte Objekt.
+export const undividedPlace = (form: LoanForm, propertyId: string): string => form.wholeBefore || partKey({ propertyId, unitId: null })
+export const undivide = (form: LoanForm, propertyId: string): LoanForm => setWholePlace({ ...form, divided: false, wholeBefore: '' }, undividedPlace(form, propertyId))
+// „Gehört zu“: das ganze Darlehen bei einem Haus oder einer Wohnung, für alle Jahre
+export const wholePlace = (form: LoanForm): string => form.splits[0]?.parts[0]?.place ?? ''
+export const setWholePlace = (form: LoanForm, place: string): LoanForm => ({ ...form, splits: [{ validFrom: '', parts: [{ place, amount: '' }] }] })
+// Objekte, die nach dem Speichern nicht mehr beteiligt wären: Dort erfasste Zinsen bleiben stehen (#1312)
+export const leftProperties = (form: LoanForm, stored: Pick<Loan, 'splits'> | null): string[] => {
+  const now = new Set(form.splits.flatMap((s) => s.parts.map((p) => placeOf(p.place).propertyId)))
+  return stored ? loanPropertyIds(stored).filter((id) => !now.has(id)) : []
+}
+// Meldung nach dem Speichern. Mit einem einzigen Objekt gibt es nichts zu nennen.
+export function savedText(done: string, loan: Pick<Loan, 'splits'>, properties: readonly Pick<Property, 'id' | 'name'>[]): string {
+  const names = loanPropertyIds(loan).flatMap((id) => properties.filter((p) => p.id === id).map((p) => `„${nameOf(p.name)}“`))
+  return properties.length < 2 || names.length === 0 ? done : `${done} Es steht bei ${andList(names)}.`
+}
 const withSplit = (form: LoanForm, i: number, change: (s: LoanSplitForm) => LoanSplitForm): LoanForm => ({ ...form, splits: form.splits.map((s, k) => (k === i ? change(s) : s)) })
 export const setSplitFrom = (form: LoanForm, i: number, validFrom: string): LoanForm => withSplit(form, i, (s) => ({ ...s, validFrom }))
 export const setPart = (form: LoanForm, i: number, k: number, patch: Partial<LoanPartForm>): LoanForm => withSplit(form, i, (s) => ({ ...s, parts: s.parts.map((p, n) => (n === k ? { ...p, ...patch } : p)) }))
 export const addPart = (form: LoanForm, i: number): LoanForm => withSplit(form, i, (s) => ({ ...s, parts: [...s.parts, NO_PART] }))
 export const removePart = (form: LoanForm, i: number, k: number): LoanForm => withSplit(form, i, (s) => ({ ...s, parts: s.parts.filter((_, n) => n !== k) }))
 // Eine neue Stufe übernimmt die Teile der letzten; geändert wird nur, was sich ab dem Tag ändert.
-export const addSplit = (form: LoanForm): LoanForm => ({ ...form, splits: [...form.splits, { validFrom: '', parts: (form.splits.at(-1)?.parts ?? []).map((p) => ({ ...p })) }] })
+export const addSplit = (form: LoanForm): LoanForm => ({ ...form, divided: true, wholeBefore: placeBefore(form), splits: [...form.splits, { validFrom: '', parts: (form.splits.at(-1)?.parts ?? []).map((p) => ({ ...p })) }] })
 export const removeSplit = (form: LoanForm, i: number): LoanForm => ({ ...form, splits: form.splits.filter((_, k) => k !== i) })
 
 // Was von einer Stufe übrig bleibt, solange getippt wird; `null`, wenn es noch nichts zu rechnen gibt.

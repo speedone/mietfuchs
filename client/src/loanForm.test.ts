@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import type { CostItem, Loan, UploadEntry } from '../../shared/types.ts'
 import { loanEnd } from '../../shared/loanLife.ts'
 import { fmtEuro } from './api'
-import { addPart, addSplit, amountChangeOf, amountHint, divide, fileYearBody, isCleared, otherProperties, receiptChoices, repaymentText, topUpForm, yearToForm, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows } from './loanForm'
+import { addPart, addSplit, amountChangeOf, amountHint, divide, fileYearBody, isCleared, otherProperties, receiptChoices, repaymentText, topUpForm, yearToForm, loanBody, loanSummary, loanToForm, newLoanForm, newYearForm, placeGroups, removeLoanQuestion, removePart, repaymentBody, restText, setPart, setSplitFrom, undivide, yearBody, yearRows, setWholePlace, wholePlace } from './loanForm'
 
 const TODAY = '2026-12-05'
 const loanOf = (over: Partial<Loan> = {}): Loan => ({
@@ -29,6 +29,13 @@ describe('Darlehen anlegen und bearbeiten', () => {
     expect(loanBody(over, null)).toMatchObject({ problems: [{ field: 'splits', text: expect.stringContaining('10.000,00') }] })
     expect(loanBody({ ...f, amount: '' }, null)).toMatchObject({ problems: [{ field: 'amount' }] })
     expect(undivide(f, 'a').splits).toEqual(newLoanForm('a').splits)
+  })
+  test('zurück aus der Aufteilung: die vorige Wahl, ohne eine solche das gewählte Objekt; das Formular gilt danach als unverändert', () => {
+    const inB = setWholePlace(newLoanForm('a'), 'b/b1')
+    // Auch nach einer geänderten ersten Zeile und einer weiteren Stufe
+    expect(undivide(setPart(addSplit(divide(inB)), 0, 0, { place: 'a/', amount: '10' }), 'a')).toEqual(inB)
+    expect(undivide(addSplit(inB), 'a')).toEqual(inB)
+    expect(wholePlace(undivide(loanToForm(loanOf(shared)), 'a'))).toBe('a/')
   })
   test('jede fehlende Angabe eines Teils wird auf einmal gemeldet', () => {
     const f = addSplit(divide({ ...newLoanForm('a'), label: 'Kauf', amount: '100' }))
