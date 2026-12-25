@@ -270,13 +270,17 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
 - **Reihenfolge der Ablesungen** (#1361, [shared/readingOrder.ts](../../shared/readingOrder.ts)): nach dem Tag, am selben Tag wie gespeichert.
   Ausnahme sind mehrere Zählerwechsel eines Tages, deren Reihenfolge sich in der Oberfläche nicht ändern lässt. **Oberste Regel: Was
   0.29.0 richtig rechnete, ändert sich nie** (zaehlerwechsel-029.test.ts rechnet Zufallszähler mit dem Kern von 0.29.0 gegen). Umgestellt
-  wird deshalb nur, wenn die gespeicherte Reihenfolge **am Rand** zurückspringt (Stand vor dem ersten Wechsel über dessen Endstand, neuer
-  Stand des letzten über der Ablesung danach) und genau ein anderes Ergebnis ganz ohne Rücksprung bleibt. Zwei Würfe davor scheiterten
+  wird deshalb nur der Tag, der selbst **am Rand** zurückspringt (von der Ablesung des Tages davor zur ersten des Tages, von der letzten
+  des Tages zur Ablesung des Tages danach; eine gewöhnliche Ablesung desselben Tages ist kein Rand), und nur, wenn genau ein anderes
+  Ergebnis ganz ohne Rücksprung bleibt. Ein Nachbartag wird nie mit umgestellt; zwei falsch gespeicherte Tage hintereinander blockieren einander. Zwei Würfe davor scheiterten
   an dieser Regel: Verketten allein nach den Ständen des Tages drehte den richtig gespeicherten Wiedereinbau des alten Geräts um (1.300
   auf 0, dann 0,2 auf 1.300), und ein Auslöser, der auch die Stände zwischen den Wechseln prüfte, drehte einen richtig gespeicherten Tag
   wegen eines Tippfehlers dort um (1.300 auf 5 statt 0). **Unkorrigiert bleibt, wie in 0.29.0**, was am Rand nicht auffällt: ab drei
   Wechseln die in der Mitte vertauschten, und ohne Ablesung davor fast jede Reihenfolge, auch der umgekehrt gespeicherte Wiedereinbau;
-  einen eigenen Hinweis gibt es dafür nicht. Bei zwei Tarifen entscheidet die Summe einmal, HT und NT folgen (`keepOrder`), sonst gingen
+  einen eigenen Hinweis gibt es dafür nicht. Zwei Ausnahmen von der obersten Regel sind benannt und im Test gedeckelt, beide nur mit
+  Tippfehler: ein Tippfehler genau am Rand eines richtig gespeicherten Tages, und ein falsch gespeicherter Tag mit Tippfehler, an dem 0.29.0
+  einen Teil der Zeiträume richtig hatte. **Offen**: Ein Ausschnitt der Liste (`readingsUsedFor`), danach neu geordnet, kann anders stehen als
+  die ganze Liste; das betrifft nur Hinweise. `keepOrder` dort hieße, die Ablesungen des Bestands selbst zu markieren, und unterbleibt. Bei zwei Tarifen entscheidet die Summe einmal, HT und NT folgen (`keepOrder`), sonst gingen
   sie nicht in ihr auf. Jede Stelle, die den Stand eines Tages liest (Verbrauch, eigene Heizkostenabrechnung, Versorgungszähler, jüngster
   Stand, Rückfrage, Sperre, Schnittstelle), fragt dieselbe Funktion und ordnet den ganzen Bestand des Zählers, nie einen Ausschnitt.
 - **Einen Zählerwechsel zurücknehmen** (#1334, [shared/meterReplacement.ts](../../shared/meterReplacement.ts)): Löschen, Haken entfernen
