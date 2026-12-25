@@ -137,3 +137,17 @@ test('#691: ein neu hinzugekommenes beschreibendes Feld macht keine Abweichung',
   )
   assert.deepEqual(r, { comparable: true, deviations: [], valueChanges: [], deadline: '2026-12-31', deadlinePassed: false })
 })
+
+// #1373: Runden heißt höchstens ein Cent an jeder Position und insgesamt, bei Anteil und Lohnanteil
+test('#1373: Ein Cent zählt nur als Runden, wenn auch jede Position und ihr Lohnanteil höchstens einen Cent abweicht', () => {
+  const st = (rows: [string, number, number][]) => ({
+    ...statement('t', 0 - rows.reduce((a, r) => a + r[1], 0)), prepaymentCents: 0,
+    rows: rows.map(([costItemId, shareCents, labor35aCents]) => ({ costItemId, totalCents: 90000, shareCents, labor35aCents })),
+  })
+  const rounding = (a: [string, number, number][], b: [string, number, number][]) =>
+    compareWithFrozen({ statements: [st(a)] }, { statements: [st(b)] }, '2026-12-31', '2026-10-01').deviations.map((d) => d.rounding === true)
+  assert.deepEqual(rounding([['w', 30000, 0], ['m', 20000, 0]], [['w', 30001, 0], ['m', 20000, 0]]), [true])
+  assert.deepEqual(rounding([['w', 30000, 0], ['m', 20000, 0]], [['w', 35001, 0], ['m', 15000, 0]]), [false], 'gegengleich 50 €')
+  assert.deepEqual(rounding([['w', 30000, 0]], [['w', 30001, 30000]]), [false], 'Lohnanteil 300 €')
+  assert.deepEqual(rounding([['w', 30000, 10000]], [['w', 30001, 10001]]), [true])
+})

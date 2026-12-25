@@ -25,7 +25,8 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { chargeOf } from '../../shared/vat.ts'
 import { frozenExportable, settlementExportJson } from '../src/settlementExport.ts'
-import { compareWithFrozen } from '../src/settlementDiff.ts'
+import { closedVersionOf, frozenReplayed } from '../src/deviationCause.ts'
+import { compareWithFrozen, frozenBases } from '../src/settlementDiff.ts'
 import { frozenStepLetters } from '../src/prepaymentSteps.ts'
 import { heatingKeysOf as reopenedHeatingKeys } from '../src/db/fuel.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
@@ -101,6 +102,10 @@ const READERS: Record<string, (stand: unknown) => unknown> = {
   settledTenantsIn: (stand) => settledTenantsIn(stand),
   // Nachberechnung (#1021): die vorbehaltenen Kostenarten
   reservationsIn: (stand) => reservationsIn(stand),
+  // Grund einer Abweichung (#1373): Saldo, Vorauszahlung und Anteile, die Version beim Abschluss, die Positionen für „nur gerundet“
+  frozenReplayed: (stand) => ({ tenants: [...frozenReplayed(stand) ?? []].map(([id, t]) => [id, { ...t, shares: Object.fromEntries(t.shares) }]) }),
+  closedVersionOf: (stand) => closedVersionOf(stand),
+  frozenBases: (stand) => Object.fromEntries([...frozenBases(stand)].map(([id, b]) => [id, b && { prepaymentCents: b.prepaymentCents, parts: Object.fromEntries(b.parts) }])),
   compareWithFrozen: (stand) => {
     const c = compareWithFrozen(stand, { statements: [] }, '2099-12-31', '2000-01-01')
     return { comparable: c.comparable, deviations: c.deviations.map((d) => [d.tenancyId, d.frozenBalanceCents]) }
@@ -222,7 +227,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
   // Gelesen wird nur über `openFrozen` (frozenStand.ts); wer dazukommt, nimmt seine Leser in READERS auf.
   // index.ts reicht den Stand an die Seite (GET der Abrechnung, Heizkostenabrechnung, Übernahme in die Staffel): als
   // Ganzes, wie zugestellt; was daraus gerechnet wird, liest ein Leser aus READERS.
-  const KNOWN = ['absorbedPrepayments.ts', 'costPerArea.ts', 'db/deposits.ts', 'db/fuel.ts', 'db/supplements.ts', 'fuelStock.ts', 'index.ts', 'letterOffset.ts', 'prepaymentSteps.ts', 'settlementClaims.ts', 'settlementDiff.ts', 'settlementDispatch.ts', 'settlementExport.ts', 'snapshot.ts', 'supplement.ts', 'tenantOverview.ts']
+  const KNOWN = ['absorbedPrepayments.ts', 'costPerArea.ts', 'db/deposits.ts', 'db/fuel.ts', 'db/supplements.ts', 'deviationCause.ts', 'fuelStock.ts', 'index.ts', 'letterOffset.ts', 'prepaymentSteps.ts', 'settlementClaims.ts', 'settlementDiff.ts', 'settlementDispatch.ts', 'settlementExport.ts', 'snapshot.ts', 'supplement.ts', 'tenantOverview.ts']
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
   const callers = files(SRC).filter((f) => !f.endsWith('frozenStand.ts') && /\bopenFrozen\(/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(SRC, f).split(path.sep).join('/')).sort()
   assert.deepEqual(callers, KNOWN)
@@ -233,7 +238,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
 // der über `openFrozen` liest, oder steht hier mit Grund. Gesucht wird nach dem Muster der übrigen Quelltext-Wächter
 // zeilenweise; ein Zugriff über einen anderen Namen als `settlement` sähe der Wächter nicht (Grenze).
 test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759)', () => {
-  const READER_CALL = /\b(openFrozen|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf|frozenOffsets|frozenCostSourceOf|settledTenantsIn|reservationsIn)\(/
+  const READER_CALL = /\b(openFrozen|closedVersionOf|frozenReplayed|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf|frozenOffsets|frozenCostSourceOf|settledTenantsIn|reservationsIn)\(/
   // Datei, ein Stück der Zeile, Grund
   const ALLOWED: [string, string, string][] = [
     ['db/fuelStock.ts', '.map((c) => c.settlement)', 'die Stände gehen in der nächsten Zeile an frozenStockStatementIn'],

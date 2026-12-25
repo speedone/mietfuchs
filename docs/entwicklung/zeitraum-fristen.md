@@ -321,6 +321,27 @@ fehlt beides. Die Nachberechnung (`supplementary_settlements`, `SupplementStand`
 - **„Ergebnis je Mieter“ und die Ergebnisse über die Jahre** zählen Nachberechnungen nicht mit und sagen es (`deviation`, #1310).
 - Solange es eine gibt, lässt sich die Abrechnung nicht wieder öffnen.
 
+## Warum ein Abschluss abweicht (#1373)
+
+`compareWithFrozen` findet die Abweichung, `withCause` ([deviationCause.ts](../../server/src/deviationCause.ts)) ihren Grund.
+Der eingefrorene Stand enthält nur Ergebnisse, keine Eingaben; die Eingaben von damals kommen aus dem Verlauf.
+[closingReplay.ts](../../server/src/db/closingReplay.ts) nimmt in einer Transaktion, die immer zurückgerollt wird, alles seit
+dem Abschluss zurück und rechnet mit der heutigen Berechnung. Damals abgeschlossen bis dorthin ist der Anteil von Mietfuchs,
+von dort bis heute der Anteil geänderter Angaben.
+
+- **Keine Vermutung**: Fehlt der Abschluss im Verlauf, liegt eine Schranke dazwischen, steht eine Zeile nicht so da, wie der
+  Verlauf sie hinterließ, oder wurde ein anderer Abschluss desselben Objekts seitdem wieder geöffnet, ist der Grund `unknown`.
+  Die Versionsnummern stehen nur als Tatsache dabei und entscheiden nichts.
+- **Obergrenze** `REPLAY_LIMIT`: Je zurückgenommener Zeile gut 1 ms, solange steht der Server; darüber `unknown` mit
+  `unknownReason`. Tabellen, die der Bestand nicht liest (`stockTables`, etwa der Kontoauszug), werden übergangen. Auch ein
+  gescheiterter Versuch ist für den Tag gemerkt.
+- **Mit Nachberechnung** misst sich jede Position an den Angaben von deren Anlegen.
+- **Runden** (`rounding`): höchstens ein Cent je Position (auch am Lohnanteil) und insgesamt, bei denselben Vorauszahlungen und Gesamtbeträgen, und keine geänderte
+  Angabe als Ursache. Keine Warnung. Eine Nachberechnung lässt solche Cent nur weg, wenn es bei allen Mietern nichts anderes gibt.
+- **Recht**: Innerhalb der Frist darf eine Berichtigung zulasten des Mieters ausfallen (BGH VIII ZR 115/04, II 1), danach weder
+  in den Einzelpositionen noch insgesamt (ebenda II 2; VIII ZR 190/06, Rn. 13). Zugunsten des Mieters geht sie auch danach;
+  verlangen kann er sie in der Regel nur bis zum Ende der Einwendungsfrist (§ 556 Abs. 3 Satz 5 und 6 BGB).
+
 ## Demnächst fällig (#190)
 
 [upcomingDeadlines.ts](../../server/src/upcomingDeadlines.ts), Route `GET /api/upcoming?property=` (`UpcomingDeadlines` in shared/types.ts),

@@ -12,6 +12,7 @@ import { isNonResidential } from '../../shared/unitKind.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { andList } from '../../shared/wording.ts'
 import { compareText } from './apportion.ts'
+import { onlyRounded, type RoundedPart } from './settlementDiff.ts'
 import { openFrozen } from './frozenStand.ts'
 
 type Current = { statements: readonly Statement[]; landlord: { rows: readonly SettlementRow[] }; undistributed?: readonly UndistributedItem[] }
@@ -71,6 +72,25 @@ function heldBefore(tenancyId: string, held: readonly { category: string; cents:
     const before = stand?.statements.find((x) => x.tenancyId === tenancyId)?.withheld
     return before === undefined ? 0 : Math.min(before.cents, sum(held.filter((x) => lastOf(x.category) === stand && before.categories.includes(x.category)).map((x) => x.cents)))
   }))
+}
+
+// #1373: Ist bei allen Mietern nur gerundet (`onlyRounded`), etwa weil eine neuere Version Leerstand in zwei Zeilen statt in
+// einer führt, gibt es dafür keine Nachberechnung. Nur für alle zusammen: Hat sich bei einem etwas verschoben, gehört der Cent
+// eines anderen dazu.
+const partOf = (r: SettlementRow | SupplementRow, shareCents: number): RoundedPart => ({ totalCents: r.totalCents, shareCents, laborCents: r.labor35aCents ?? 0, ...(r.labor35aKind === undefined ? {} : { laborKind: r.labor35aKind }) })
+function roundingOnly(before: readonly Statement[], billedOf: ReadonlyMap<string, ReadonlyMap<string, Billed>>, now: ReadonlyMap<string, Statement>, chosen: ReadonlySet<string>): boolean {
+  let differs = false
+  for (const st of before) {
+    const cur = now.get(st.tenancyId)
+    const billed = billedOf.get(st.tenancyId)
+    if (st.scope === 'heating' || !cur || !billed) continue
+    const is = new Map(cur.rows.filter((r) => chosen.has(r.category) || chosen.has(billed.get(r.costItemId)?.row.category ?? '')).map((r) => [r.costItemId, partOf(r, r.shareCents)]))
+    const was = new Map([...billed].filter(([id, b]) => is.has(id) || chosen.has(b.row.category)).map(([id, b]): [string, RoundedPart] =>
+      [id, { totalCents: b.row.totalCents, shareCents: b.cents, laborCents: b.laborCents, ...(b.row.labor35aKind === undefined ? {} : { laborKind: b.row.labor35aKind }) }]))
+    if (!onlyRounded(was, is)) return false
+    if ([...new Set([...was.keys(), ...is.keys()])].some((id) => (was.get(id)?.shareCents ?? 0) !== (is.get(id)?.shareCents ?? 0) || (was.get(id)?.laborCents ?? 0) !== (is.get(id)?.laborCents ?? 0))) differs = true
+  }
+  return differs
 }
 
 // Zeilen, die keine eigenen Kosten sind, sondern ein Abzug davon (calc.ts, `SettlementRow.kind`): der Anteil des Vermieters an
@@ -277,6 +297,7 @@ function computed(i: SupplementInput): Computed | string {
     const old = i.replaces?.[id]
     return old !== undefined && changed.gone.get(old)?.category === (changed.fresh.get(id)?.category ?? '') ? old : undefined
   }
+  const rounded = roundingOnly(before, billedOf, now, chosen)
   const plantOf = plantFinder(i)
   const lateFresh = new Set<string>()
   const notes: string[] = []
@@ -306,10 +327,11 @@ function computed(i: SupplementInput): Computed | string {
       const keys = nowCents === 0 ? [] : (old ? [old.row] : gonePositions.filter((g) => (replacedBy(id) === undefined ? g.category === r.category : g.id === replacedBy(id)))).map((x) => x.keyLabel)
       return keys.some((k) => k !== r.keyLabel) ? { beforeKeyLabel: [...new Set(keys)].join(' bzw. ') } : {}
     }
-    const row = (id: string, r: Billed['row'], totalCents: number, nowCents: number, laborNow: number): void => {
+    const row = (id: string, r: Billed['row'], totalCents: number, currentCents: number, currentLabor: number): void => {
       const old = billed.get(id)
       const beforeCents = old?.cents ?? 0
       const laborBefore = old?.laborCents ?? 0
+      const [nowCents, laborNow] = rounded ? [beforeCents, laborBefore] : [currentCents, currentLabor]
       if (beforeCents === 0 && nowCents === 0) return
       const today = i.heatingItems?.find((c) => c.id === id)
       const plant = today && r.category === HEATING_CATEGORY ? heatingPlantOf(today) : old?.row.heatingPlant
@@ -358,9 +380,10 @@ function computed(i: SupplementInput): Computed | string {
     if (st.prepaymentCents !== cur.prepaymentCents || otherCategories.some((c) => !reserved.includes(c))) elsewhere.push(st.tenantName)
   }
   const added = i.current.statements.filter((s) => s.scope !== 'heating' && !before.some((b) => b.tenancyId === s.tenancyId)).map((s) => s.tenantName)
-  if (statements.length > 0 && statements.every((s) => s.rows.every((r) => r.differenceCents === 0) && !s.withheld)) {
+  if (!rounded && statements.length > 0 && statements.every((s) => s.rows.every((r) => r.differenceCents === 0) && !s.withheld)) {
     notes.push(`Bei ${quotedCategories(i.categories)} hat sich seit ${i.earlier.length > 0 ? 'der letzten Nachberechnung' : 'dem Abschluss'} nichts geändert. Erfassen Sie die Rechnung oder den Bescheid zuerst auf der Seite Kosten in diesem Zeitraum.`)
   }
+  if (rounded) notes.push('Die Kosten sind dieselben wie in der Abrechnung, der Anteil je Mieter unterscheidet sich an jeder Position und insgesamt höchstens um einen Cent, wie er beim Runden entsteht. Dafür stellt Mietfuchs nichts in Rechnung. Fehlt noch eine Rechnung oder ein Bescheid, erfassen Sie sie zuerst auf der Seite Kosten.')
   if (before.some((s) => i.sentAtOf(s.tenancyId) === null)) notes.push('Die Abrechnung ist nicht an alle Mieter als versendet eingetragen. Ist sie noch nicht verschickt, können Sie sie auch wieder öffnen und vollständig neu abschließen.')
   if (elsewhere.length > 0) notes.push(`Bei ${andList(elsewhere)} weicht die heutige Berechnung auch bei anderen Kosten oder den Vorauszahlungen von der Abrechnung ab. Die Nachberechnung enthält das nicht. Haben sich Flächen, Personen oder der Umlageschlüssel geändert, prüfen Sie die Beträge unten.`)
   if (stillOpen.size > 0) notes.push(`Auch bei ${quotedCategories([...stillOpen])} haben sich Kosten geändert, und die Abrechnung ist dort vorbehalten. Wählen Sie die Kostenart mit aus, wenn die Unterlagen vollständig sind.`)
@@ -381,5 +404,16 @@ function computed(i: SupplementInput): Computed | string {
 export function supplementBalances(stands: readonly SupplementStand[]): Map<string, number> {
   const out = new Map<string, number>()
   for (const s of stands) for (const st of s.statements) out.set(st.tenancyId, (out.get(st.tenancyId) ?? 0) + st.balanceCents)
+  return out
+}
+
+// Je Mietverhältnis die zuletzt nachberechneten Positionen, für den Vergleich mit der heutigen Rechnung (#1373)
+export function supplementParts(stands: readonly SupplementStand[]): Map<string, Map<string, RoundedPart>> {
+  const out = new Map<string, Map<string, RoundedPart>>()
+  for (const st of stands.flatMap((s) => s.statements)) {
+    const own = out.get(st.tenancyId) ?? new Map<string, RoundedPart>()
+    for (const r of st.rows) own.set(r.costItemId, partOf(r, r.nowCents))
+    out.set(st.tenancyId, own)
+  }
   return out
 }

@@ -2981,6 +2981,9 @@ export type SupplementPreview = {
   lateEarlier?: { tenantName: string; cents: number }[]
   // Nach Ablauf der Frist: neue Positionen, die eine entfallene derselben Kostenart ersetzen können. Fehlt, wenn es keine gibt.
   replacements?: SupplementReplacement[]
+  // #1373: woher der Unterschied kommt, und welcher Teil des Ergebnisses aller Mieter aus der Rechnung von Mietfuchs stammt
+  // (positiv: zu ihren Gunsten). Fehlt ohne Unterschied; `calculationCents` fehlt, wenn es sich nicht feststellen lässt.
+  cause?: { kind: DeviationCause; calculationCents?: number; unknownReason?: 'tooManyChanges' }
   token: string
 }
 // `suggested`: die einzige mit passender Bezeichnung; gerechnet wird damit erst, wenn der Vermieter sie bestätigt (`replaces` im Rumpf)
@@ -3250,7 +3253,15 @@ export type SettlementDeviation = {
   vat?: { frozenNetCents: number; frozenVatCents: number; currentNetCents: number; currentVatCents: number }
   // Die Nummer der Rechnung im abgeschlossenen Stand: Eine neue Fassung ist dann eine Berichtigung (Spezifikation 5.6).
   invoiceNumber?: string
+  // #1373: höchstens ein Cent bei denselben Kosten und Vorauszahlungen, also nur gerundet; keine Warnung, keine Nachberechnung
+  rounding?: true
+  // #1373: woher der Unterschied kommt, und welcher Teil von `differenceCents` aus der Rechnung von Mietfuchs stammt (der Rest
+  // aus geänderten Angaben). Fehlt, wenn es sich nicht feststellen lässt.
+  cause?: 'calculation' | 'inputs' | 'both'
+  calculationCents?: number
 }
+// #1373: `calculation` nur die Rechnung von Mietfuchs, `inputs` nur geänderte Angaben, `unknown`: nicht feststellbar
+export type DeviationCause = 'calculation' | 'inputs' | 'both' | 'unknown'
 // Ein Rechtswert, der heute anders lautet als beim Abschluss (Heizung PR 1, Entwurf 4.4): Das
 // Register hat eine neue Fassung bekommen, etwa nach einer Berichtigung. Die Texte stammen aus der
 // eingefrorenen und aus der heutigen Abrechnung.
@@ -3267,6 +3278,12 @@ export type SettlementComparison = {
   // Ende der Abrechnungsfrist nach § 556 Abs. 3 BGB und ob es vorbei ist
   deadline: string
   deadlinePassed: boolean
+  // #1373: der Grund über alle Abweichungen (ohne die gerundeten, solange es andere gibt); fehlt ohne Abweichung. Dazu die
+  // Versionen von Mietfuchs beim Abschluss (`null`: vor 0.20.0, der Stand nennt keine) und heute.
+  cause?: DeviationCause
+  // nur bei `unknown`: Seit dem Abschluss wurde mehr geändert, als Mietfuchs dafür nachrechnet
+  unknownReason?: 'tooManyChanges'
+  versions?: { closed: string | null; current: string }
 }
 
 // ---------- Umsatzsteuer (#316, Spezifikation docs/superpowers/specs/2026-11-29-umsatzsteuer-design.md, 5.2 bis 5.6) ----------

@@ -1047,6 +1047,18 @@ export async function readStoredStock(db: Executor): Promise<Stock> {
   return stock
 }
 
+// Die Tabellen, aus denen der Bestand gelesen wird, beim Lesen mitgehört (#1373); `null`, wenn sich das nicht feststellen lässt.
+// Was nicht darunter ist, sieht keine Berechnung aus dem Bestand.
+export async function stockTables(db: Executor): Promise<ReadonlySet<string> | null> {
+  await readStock(db)
+  const out = new Set<string>()
+  for (const part of keptStocks.get(db)?.parts.values() ?? []) {
+    if (part.tables === null || part.tables.includes(UNTRACKED)) return null
+    for (const t of part.tables) out.add(t)
+  }
+  return out.size > 0 ? out : null
+}
+
 // Eine große Sammlung, in der nur Zeilen ihrer eigenen Tabelle geändert sind: die übrigen Einträge bleiben dieselben
 // Gegenstände, die geänderten Zeilen werden nachgelesen und nach der rowid einsortiert (dieselbe Reihenfolge wie
 // `INSERTION_ORDER`). `null`, wenn sich das nicht sicher sagen lässt; dann wird sie ganz gelesen.

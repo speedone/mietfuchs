@@ -78,3 +78,19 @@ test('Ein Versanddatum nach der Frist warnt sofort, schon vor dem Speichern', ()
   fireEvent.change(screen.getByLabelText(/^Versendet am/), { target: { value: '2026-01-05' } })
   expect(screen.getByText(/Maßgeblich ist der Zugang beim Mieter/)).toBeTruthy()
 })
+
+test('#1373: Kommt der Unterschied nur aus der Rechnung von Mietfuchs, steht es da, und der Knopf drängt nicht', async () => {
+  let cause: SupplementPreview['cause'] = { kind: 'calculation', calculationCents: -5000 }
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ...preview(false), cause }), { headers: { 'content-type': 'application/json' } }))
+  const card = () => render(<UIProvider><SupplementCard path="/api/settlement/2024" propertyId={null} answer={answer} periodTo="2024-12-31" jump={{ 'data-jump': 'supplement' }} onSaved={() => {}} /></UIProvider>)
+  card()
+  fireEvent.click(screen.getByRole('button', { name: 'Nachberechnung anlegen …' }))
+  await screen.findByText('Keine neue Rechnung, Mietfuchs rechnet nur anders')
+  const button = within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', { name: 'Nachberechnung anlegen' })
+  expect([button.disabled, button.className]).toEqual([false, 'btn secondary'])
+  cleanup()
+  cause = { kind: 'unknown' }
+  card()
+  fireEvent.click(screen.getByRole('button', { name: 'Nachberechnung anlegen …' }))
+  await screen.findByText(/lässt sich nicht feststellen/)
+})

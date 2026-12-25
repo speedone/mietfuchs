@@ -1048,8 +1048,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const t = noticeTarget(n.subject)
     return t && onNavigate ? { label: t.label, onClick: () => onNavigate(t.tab, t.focus) } : null
   }
-  const deviation = data?.closed ? deviationView(data.deviation) : null
-  const zones = checkZones(checks, !!deviation)
+  const deviation = data?.closed ? deviationView(data.deviation, { sent: !!data.closed.sentAt, supplemented: supplements.supplements.length > 0 }) : null
+  const zones = checkZones(checks, deviation?.level === 'warning', deviation?.level === 'hint')
   // #765: „Hinweise“ trägt das Ziel `checks`, wenn oben nichts steht; ein Sprung zu „Hinweise“ geht dann dorthin, und
   // ohne Hinweise nach oben. Erst hier, denn welche Karte da ist, steht erst mit der Abrechnung fest.
   const hintsElsewhere = focus?.kind === 'section' && focus.section === 'hints' && !(zones.top && zones.bottom)
@@ -1314,11 +1314,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           (`checkZones`). Der Wortlaut der Hinweise bleibt unverändert. */}
       {!preview && data && zones.top && (
         <Card id={checksId} tabIndex={-1} title="Zu prüfen" {...jumpAt('checks', 'no-print')}>
-          {deviation && (
+          {deviation?.level === 'warning' && (
             // Abgeschlossenes Jahr gegen die heutige Berechnung (#56): erklären, nicht drängen.
             <NoticeBox level="warning" title={deviation.title}>
               <div>{deviation.intro}</div>
-              {supplements.open.length > 0 && <div>Für die vorbehaltenen Kostenarten legen Sie dafür eine Nachberechnung an (Karte „Nachberechnung“ weiter unten).</div>}
+              {supplements.open.length > 0 && data.deviation?.cause !== 'calculation' && <div>Für die vorbehaltenen Kostenarten legen Sie eine Nachberechnung an, sobald die Rechnung erfasst ist (Karte „Nachberechnung“ weiter unten).</div>}
               {deviation.lines.length > 0 && <ul className="deviation-list">{deviation.lines.map((l) => <li key={l.id}>{l.text}</li>)}</ul>}
             </NoticeBox>
           )}
@@ -1477,6 +1477,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {!preview && zones.bottom && (
             <Card id={zones.top ? undefined : checksId} tabIndex={zones.top ? undefined : -1} title="Hinweise" {...jumpAt(zones.top ? 'hints' : 'checks', 'no-print')}>
               <div className="notice-list">
+                {deviation?.level === 'hint' && <NoticeBox level="hint" title={deviation.title} action={deviation.intro} />}
                 {groupNotices(checks.hints, people).map((it, i) => (
                   it.kind === 'group'
                     ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} />

@@ -139,6 +139,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Der Bericht „Belegung“ nennt die Kaltmiete von heute in der Liste, ohne dass Sie „Mieter“ aufklappen. Darunter steht, was
   dazugehört: ein Stellplatz, enthaltene Nebenkosten, hinzukommende oder enthaltene Umsatzsteuer
   ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).
+- Weicht die heutige Rechnung von einer abgeschlossenen Abrechnung ab, nennt Mietfuchs den Grund: Sie haben seitdem Angaben
+  geändert, Mietfuchs selbst rechnet heute anders, oder beides, dann mit den Beträgen je Mieter. Lässt es sich nicht mehr
+  feststellen, steht das da. Auch die Nachberechnung sagt es und rät nicht zu ihr, wenn nur Mietfuchs anders rechnet. Ein
+  einzelner Cent aus dem Runden ist nur noch ein Hinweis und ergibt keine Nachberechnung. Abgeschlossene Abrechnungen bleiben
+  unverändert ([#1373](https://github.com/speedone/mietfuchs/issues/1373)).
 
 ### Behoben
 
