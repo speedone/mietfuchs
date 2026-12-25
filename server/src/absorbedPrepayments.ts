@@ -6,6 +6,7 @@
 //
 // Hier steht auch `creditedByTenancy` (ledgerStatements.ts reicht es weiter): Diese Datei importiert nichts aus
 // snapshot.ts, damit snapshot.ts sie ohne Kreis lesen kann.
+import { isDay } from '../../shared/time/day.ts'
 import { dayOfStamp } from '../../shared/today.ts'
 import { periodMonths, periodOfKey } from '../../shared/period.ts'
 import { separateOwner, servesUnit, type PlantWay } from '../../shared/heatingPeriod.ts'
@@ -122,9 +123,7 @@ export function absorbedPrepaymentsOf(input: {
 // bilden, `ClosedAtUnreadable` mit dem Abschluss im Satz.
 function closingDay(closedAt: unknown, what: string): string {
   const day = typeof closedAt === 'string' ? dayOfStamp(closedAt) : ''
-  const [y, m, d] = day.split('-').map(Number)
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(day) && y !== undefined && m !== undefined && d !== undefined ? new Date(Date.UTC(y, m - 1, d)) : null
-  if (date !== null && date.toISOString().slice(0, 10) === day) return day
+  if (isDay(day)) return day
   throw new ClosedAtUnreadable(
     `${what} trägt keinen lesbaren Tag des Abschlusses. Ohne ihn lässt sich nicht sagen, welche Zahlungen die ` +
       'Vorauszahlungen im Saldo dieser Abrechnung noch tilgen. Öffnen Sie die Abrechnung wieder und schließen Sie sie erneut ' +

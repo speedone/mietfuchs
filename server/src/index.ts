@@ -116,7 +116,8 @@ import { ApiProblem, type Source } from './api/action.ts'
 import { HEAD_BYTES, submitReading, submitReceipt, sentFileName, sentFileProblem } from './sendings.ts'
 import { apiErrors, apiRouter, apiWrite } from './api/routes.ts'
 import { addReading, addReceipt } from './api/writes.ts'
-import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
+import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readMeters, readProperties as readStoredProperties, readReadings, readSettings, readStock, readStoredStock, readTenancies as readStoredTenancies, readUnits as readStoredUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
+import { listEquipment, listProperties, readHeatingPlants, readProperties, readTenancies, readUnits } from './db/readable.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
 import { readInstallationDemandLetterTexts, readPropertyDemandLetterTexts, saveInstallationDemandLetterTexts, savePropertyDemandLetterTexts } from './db/demandLetterTexts.ts'
@@ -134,7 +135,7 @@ import {
 } from './db/heatingSettlements.ts'
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, paymentRefusal, unitRefusal, writeTableUnits, insertTenancies, tenancyRefusal,
-  findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, claimDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
+  findEntity, listProperties as listStoredProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, claimDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName, tenancySmallRepairCounts,
   requireUnchanged, insertCostItems, previewCostItem,
 } from './db/repository.ts'
@@ -165,7 +166,7 @@ import { allNonResidential, UPCOMING_HORIZON_DAYS, unsentHeatingSettlements, upc
 import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calendar.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { isCalendarDay } from '../../shared/calendarDay.ts'
-import { impossibleDays, impossibleDaysNote } from './db/calendarDays.ts'
+import { impossibleDays, impossibleDaysNote, storedDays } from './db/calendarDays.ts'
 import { refuseImpossibleDays } from './dayGuard.ts'
 import { writable } from './paths.ts'
 import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
@@ -221,7 +222,7 @@ import { loanPropertyIds } from '../../shared/loans.ts'
 import type { Loan, MissingFile, UploadLoanLink } from '../../shared/types.ts'
 import { andList } from '../../shared/wording.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
-import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
+import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment as listStoredEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
 import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, resolveSubject, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
@@ -415,7 +416,7 @@ app.use(express.json())
 // Die laufende Anfrage für den Verlauf (requestContext.ts), erst nach `express.json()`
 app.use(inRequest)
 // Ein Datum, das es nicht gibt, kommt in keine Route (#1363). Die Schnittstelle /api/v1 prüft im eigenen Format.
-app.use('/api', refuseImpossibleDays(() => readData(impossibleDays)))
+app.use('/api', refuseImpossibleDays((days) => readData((db) => storedDays(db, days))))
 
 // ---------- Kleine Helfer ----------
 // Die Meldung eines geworfenen Fehlers, wie zuvor `String(err.message || err)`. In einem catch
@@ -1037,7 +1038,8 @@ for (const coll of COLLECTIONS) {
   app.get(`/api/${coll}`, async (req, res) => {
     res.json(await readData(async (db) => {
       const propertyId = await propertyOf(db, req)
-      const stock = await readStock(db)
+      // Der gespeicherte Stand: Die Listen füllen die Formulare, in denen man einen krummen Tag berichtigt (#1374)
+      const stock = await readStoredStock(db)
       // Je Bestand und Objekt gemerkt (#651, #700): Die Übersicht über alle Objekte fragt mehrere Listen je Objekt, und jede
       // Eingrenzung ginge sonst durch alle Ablesungen und Zahlungen der Installation.
       const scoped = onStock(stock, `scoped:${propertyId}`, () => narrowToProperty(stock, propertyId))
@@ -1176,10 +1178,10 @@ async function conversionOf(db: Database, req: Request, id: string, month: unkno
   await requireInProperty(db, req, 'tenancies', id)
   const tenancy = await findEntity(db, 'tenancies', id)
   if (!tenancy || !('tenantName' in tenancy)) return undefined
-  const units = await readUnits(db)
+  const units = await readStoredUnits(db)
   const unit = units.find((u) => u.id === tenancy.unitId)
   const parent = unit?.parentUnitId ? units.find((u) => u.id === unit.parentUnitId) : undefined
-  const property = unit === undefined ? undefined : (await readProperties(db)).find((p) => p.id === unit.propertyId)
+  const property = unit === undefined ? undefined : (await readStoredProperties(db)).find((p) => p.id === unit.propertyId)
   const statusSteps = property?.ownVatEntity === true ? property.vatStatus : await readLandlordVatStatus(db)
   const plan = planConversion(tenancy, from, conversionContext(tenancy, unit, parent, statusSteps))
   if (plan === null) throw new RouteProblem(409, NOTHING_TO_CONVERT)
@@ -1241,7 +1243,7 @@ app.post('/api/unit-features/delete', async (req, res) => {
 // ---------- Objekte (#92) ----------
 
 app.get('/api/properties', async (req, res) => {
-  res.json(await readData(listProperties))
+  res.json(await readData(listStoredProperties))
 })
 app.post('/api/properties', async (req, res) => {
   res.status(201).json(await writeData(async (db) => {
@@ -2002,7 +2004,7 @@ async function unitTablePlanOf(db: Database, req: Request): Promise<{ plan: Unit
   const stock = await readStock(db)
   const property = stock.properties.find((p) => p.id === propertyId)
   // Nicht aus `readStock`: Dem fehlen die Angaben ohne Einfluss auf die Rechnung (Etage, Notiz)
-  const units = (await readUnits(db)).filter((u) => u.propertyId === propertyId)
+  const units = (await readStoredUnits(db)).filter((u) => u.propertyId === propertyId)
   const plan = await planUnitImport(read.table, {
     property: { id: propertyId, name: property?.name ?? '', kind: property?.kind ?? null }, properties: stock.properties, units, today: today(),
   }, decisions, (id, body) => unitRefusal(db, id, id === null ? { ...body, propertyId } : body))
@@ -2808,7 +2810,7 @@ app.get('/api/archive/zip', async (req, res) => {
 // ---------- Ausstattung (#801, PR 3) ----------
 // Regeln in db/equipment.ts; `PUT` ergänzt nach Anwesenheit des Schlüssels, `ifUnchanged` wie überall.
 app.get('/api/equipment', async (req, res) => {
-  res.json(await readData(async (db) => listEquipment(db, await propertyOf(db, req))))
+  res.json(await readData(async (db) => listStoredEquipment(db, await propertyOf(db, req))))
 })
 app.post('/api/equipment', async (req, res) => {
   const body = bodyObject(req)
@@ -3703,7 +3705,8 @@ app.post('/api/v1/receipts', keepStorageFree, upload.single('file'), refuseBankF
   return answer
 }, dropUpload))
 const API_SOURCE: Source = {
-  stock: () => readData(readStock),
+  // Der gespeicherte Stand: Ein Tag, der keiner ist, wird hier nicht still gelesen oder weggelassen, die Anfrage scheitert mit Satz
+  stock: () => readData(readStoredStock),
   settlement: settlementAnswer,
   today,
   // Zähler und Ablesungen
@@ -4534,7 +4537,7 @@ const stepSaveRoute = async (req: Request, res: Response) => {
     const token = stepToken(plan)
     if (body.token !== token) return { stale: { ...plan, token } }
     const writes = stepWrites(plan, input.tenancies, chosen)
-    const all = await readTenancies(db)
+    const all = await readStoredTenancies(db)
     // Je Mietverhältnis ein Schreibvorgang (#704): Zwei Staffeln desselben Mietverhältnisses nacheinander schrieben die
     // zweite gegen den Stand von vorher, und die erste ginge dabei verloren.
     const patches = new Map<string, Partial<Record<PrepaymentStepSchedule, PrepaymentEntry[]>>>()
@@ -6075,9 +6078,8 @@ app.get('/api/installment-plans', async (req, res) => {
 // Server nimmt ihn nur bis einen Tag neben seinem eigenen (der Browser kann in einer anderen Zeitzone stehen), sonst rechnete er mit einem beliebigen Stichtag.
 const DAY_MS = 86_400_000
 function proposalDayOf(value: unknown): string {
-  const day = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ''
-  const ms = day ? Date.parse(`${day}T00:00:00Z`) : NaN
-  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== day || Math.abs(ms - Date.parse(`${today()}T00:00:00Z`)) > DAY_MS) {
+  const day = isCalendarDay(value) ? value : null
+  if (day === null || Math.abs(Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today()}T00:00:00Z`)) > DAY_MS) {
     throw new RouteProblem(400, 'Das Datum dieses Rechners weicht vom Datum des Servers ab. Bitte prüfen Sie die Uhrzeit und laden Sie die Seite neu.')
   }
   return day

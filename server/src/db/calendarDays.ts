@@ -3,10 +3,12 @@
 // abgelehnt. Genannt werden sie nach dem Einspielen und in den Einstellungen, mit der Seite, auf der man sie berichtigt.
 //
 // `DAY_COLUMNS` nennt jede Spalte mit einem Tag, den jemand eingibt; api-kalendertag.test.ts vergleicht mit dem Schema.
-import { sql } from 'drizzle-orm'
+import { inArray, sql } from 'drizzle-orm'
+import { getTableConfig, SQLiteTable, type SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { ImpossibleDay } from '../../../shared/types.ts'
 import { impossibleDayText } from '../../../shared/calendarDay.ts'
 import type { Executor } from './client.ts'
+import * as schema from './schema.ts'
 
 // `what`: SQL für den Gegenstand; `x` ist die Zeile
 type DayTable = { page: string; what: string; columns: Readonly<Record<string, string>> }
@@ -25,7 +27,7 @@ const [MASTER, METERS, COSTS, INBOX, RENTS, HEATING, SETTLEMENT, FILES, UPKEEP, 
 export const DAY_COLUMNS: Readonly<Record<string, DayTable>> = {
   tenancies: { page: MASTER, what: tenancy('x."id"'), columns: { start: 'Einzug', end: 'Auszug', returned_on: 'Rückgabe der Wohnung', contract_date: 'Vertragsdatum', half_split_notice_on: 'Mitteilung nach § 5d Abs. 4 CO2KostAufG' } },
   person_history: { page: MASTER, what: tenancy(), columns: { from: 'Personenzahl gültig ab' } },
-  tenancy_vat: { page: MASTER, what: tenancy(), columns: { from: 'Umsatzsteuer gültig ab', approved_on: 'Zustimmung des Finanzamts' } },
+  tenancy_vat: { page: MASTER, what: tenancy(), columns: { approved_on: 'Zustimmung des Finanzamts' } },
   tenancy_vat_confirmations: { page: MASTER, what: tenancy(), columns: { confirmed_on: 'Bestätigung der Nutzung' } },
   tenancy_letter_offsets: { page: SETTLEMENT, what: tenancy(), columns: { benefits_confirmed_on: 'Bestätigung im Anschreiben' } },
   unit_usage_changes: { page: MASTER, what: unit(), columns: { from: 'Nutzung gültig ab' } },
@@ -101,11 +103,30 @@ export function dayFieldName(field: string): string | undefined {
 }
 
 const FORM = '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-// Spalten ohne Prüfung der Form in der Datenbank: Hier kann jeder Text stehen. Ein leerer Auszug heißt offen.
-const ANY_TEXT = new Set(['tenancies.start', 'tenancies.end', 'person_history.from', 'readings.date', 'payments.date'])
+// Spalten ohne Prüfung der Form in der Datenbank: Hier kann jeder Text stehen. Welche das sind, sagt das Schema
+// (api-kalendertag.test.ts); eine neue Spalte ohne Prüfung gehört hierher, sonst bliebe ein krummer Wert ungenannt.
+export const ANY_TEXT: ReadonlySet<string> = new Set([
+  'assessment_lines.service_from', 'assessment_lines.service_to', 'assessments.service_from', 'assessments.service_to', 'assessments.service_start', 'assessments.paid_on', 'assessments.invoice_date',
+  'closed_heating_settlement_history.sent_at', 'closed_heating_settlements.sent_at', 'closed_settlement_history.sent_at', 'closed_settlements.sent_at',
+  'heating_plants.capture_installed_on', 'heating_plants.ends_on', 'heating_plants.heat_pump_installed_on', 'meters.installed_on', 'payments.date', 'person_history.from',
+  'properties.archived_on', 'properties.sale_contract_on', 'readings.date', 'readings.interim_for',
+  'tenancies.start', 'tenancies.end', 'tenancies.returned_on', 'tenancies.contract_date', 'tenancy_letter_offsets.benefits_confirmed_on', 'uploads.invoice_date',
+])
+// Ohne diese Tage geht es nicht; überall sonst heißt leer: keine Angabe
+const REQUIRED = new Set(['tenancies.start', 'person_history.from', 'readings.date', 'payments.date'])
+// Hier genügt ein Jahr oder ein Monat (`isPartialDate`); `equipment` prüft die Form in der Datenbank
+const COARSE = new Set(['meters.installed_on', 'equipment.installed_on', 'equipment.removed_on'])
+const YEAR = '[0-9][0-9][0-9][0-9]'
+const condition = (key: string, column: string): string => {
+  const x = `x."${column}"`
+  const wrong = `date(${x}) IS NOT ${x}`
+  if (COARSE.has(key)) return `${x} <> '' AND ${x} NOT GLOB '${YEAR}' AND NOT (${x} GLOB '${YEAR}-[0-9][0-9]' AND date(${x} || '-01') IS ${x} || '-01') AND ${wrong}`
+  if (!ANY_TEXT.has(key)) return `${x} GLOB '${FORM}' AND ${wrong}`
+  return REQUIRED.has(key) ? wrong : `${x} <> '' AND ${wrong}`
+}
 const SELECTS = Object.entries(DAY_COLUMNS).flatMap(([table, { what, columns }]) => Object.keys(columns).map((column) =>
   // `date()` von SQLite rechnet den 30.02. wie JavaScript weiter; ein Monat 13 ergibt dort `NULL`
-  `SELECT '${table}', '${column}', x."${column}", ${what} FROM "${table}" x WHERE ${ANY_TEXT.has(`${table}.${column}`) ? (column === 'end' ? `x."end" <> ''` : '1') : `x."${column}" GLOB '${FORM}'`} AND date(x."${column}") IS NOT x."${column}"`))
+  `SELECT '${table}', '${column}', x."${column}", ${what} FROM "${table}" x WHERE ${condition(`${table}.${column}`, column)}`))
 
 export async function impossibleDays(db: Executor): Promise<ImpossibleDay[]> {
   const out: ImpossibleDay[] = []
@@ -113,6 +134,29 @@ export async function impossibleDays(db: Executor): Promise<ImpossibleDay[]> {
     for (const [table, column, day, what] of await db.all<[string, string, string, string | null]>(sql.raw(text))) {
       const place = DAY_COLUMNS[table]
       if (place) out.push({ day, field: place.columns[column] ?? column, subject: what ?? 'Eintrag', page: place.page })
+    }
+  }
+  return out
+}
+
+// Wo ein Tag schon so gespeichert ist, für die Prüfung der Eingaben (dayGuard.ts): Tabelle, Feld und die Kennungen des
+// Eintrags. Eine Zeile mit eigener `id` nennt auch die des Eintrags, zu dem sie gehört (Konditionen eines Darlehens).
+export type StoredDay = { table: string; field: string; day: string; ids: string[] }
+const TABLES = Object.values(schema).flatMap((table) => {
+  if (!(table instanceof SQLiteTable)) return []
+  const { name } = getTableConfig(table)
+  const known = DAY_COLUMNS[name]?.columns
+  if (known === undefined) return []
+  const columns = Object.entries(table as unknown as Record<string, SQLiteColumn>).filter(([, c]) => typeof c?.getSQLType === 'function')
+  return [{ name, table, days: columns.filter(([, c]) => c.name in known), ids: columns.filter(([p, c]) => /^id$|Id$|^file$/.test(p) && c.getSQLType() === 'text').map(([p]) => p) }]
+})
+export const isDayTable = (name: string): boolean => name !== '' && TABLES.some((t) => t.name.endsWith(name))
+export async function storedDays(db: Executor, days: readonly string[]): Promise<StoredDay[]> {
+  const out: StoredDay[] = []
+  for (const { name, table, days: columns, ids } of TABLES) {
+    for (const [field, column] of columns) {
+      const rows: Record<string, unknown>[] = await db.select().from(table).where(inArray(column, [...days]))
+      for (const row of rows) out.push({ table: name, field, day: String(row[field]), ids: ids.map((k) => row[k]).filter((v): v is string => typeof v === 'string' && v !== '') })
     }
   }
   return out

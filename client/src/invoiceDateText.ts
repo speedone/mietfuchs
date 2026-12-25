@@ -3,6 +3,7 @@
 // Feld. Ein beschriftetes Datum („Rechnungsdatum“, „Rechnung vom“ vor einem bloßen „Datum“) gewinnt; ohne Beschriftung
 // nur, wenn im Text genau ein unbeschriftetes Datum steht. Ein fremd beschriftetes („fällig“, „bis“, „Stand“ …) zählt
 // nie. Bleibt eine Wahl offen, gibt es keinen Vorschlag.
+import { isDay } from '../../shared/time/day.ts'
 import { MONTH_NAMES, MONTH_SHORT, YEAR_MAX, YEAR_MIN } from './monthText'
 
 // Monatsnamen aus monthText.ts (S14): ausgeschrieben, kurz mit oder ohne Punkt, „Maerz“ für Text ohne Umlaute
@@ -40,9 +41,8 @@ function isoOf(m: RegExpExecArray): string | null {
     year = Number(m[7]); month = Number(m[8]); day = Number(m[9])
   }
   if (year < YEAR_MIN || year > YEAR_MAX || month < 1 || month > 12 || day < 1) return null
-  const d = new Date(Date.UTC(year, month - 1, day))
-  if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  return isDay(date) ? date : null
 }
 
 // Das eine Datum einer Menge, sonst keins

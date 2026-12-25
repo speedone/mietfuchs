@@ -183,6 +183,7 @@ export const HEATING_TODO_CODES: Readonly<Record<string, TodoCodeRule>> = {
   'meter.gas-unit-kwh': step('other'),
   'stock.day-read': step('other'),
   'stock.day-dropped': step('other'),
+  'stock.day-ignored': step('other'),
   'meter.negative-in-key': COLD,
   'meter.reading-future': COLD,
   'meter.tariffs-mixed': COLD,
