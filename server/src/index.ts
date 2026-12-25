@@ -1697,7 +1697,8 @@ async function withSuggestions(db: Database, preview: ReturnType<typeof bankPrev
     const y = Number(q.bookingDate.slice(0, 4))
     return [y - 1, y, y + 1]
   }))
-  const [soll, rows] = await Promise.all([
+  const [blocked, soll, rows] = await Promise.all([
+    blockedTenanciesOf(db),
     bankLedgerOf(db, years, { sollOnly: true }).then((l) => l.monthlySollCents),
     db.select({ id: tenanciesTable.id, tenantName: tenanciesTable.tenantName, start: tenanciesTable.start, end: tenanciesTable.end, tenantNumber: tenanciesTable.tenantNumber }).from(tenanciesTable),
   ])
@@ -1705,7 +1706,7 @@ async function withSuggestions(db: Database, preview: ReturnType<typeof bankPrev
     ...preview,
     questions: preview.questions.map((q) => {
       if (q.type !== 'entry') return q
-      const suggestion = suggestForQuestion(q, rows, soll)
+      const suggestion = suggestForQuestion(q, rows, soll, blocked)
       return suggestion ? { ...q, suggestion } : q
     }),
   }

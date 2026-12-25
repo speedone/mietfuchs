@@ -1285,3 +1285,23 @@ test('#1374: ein unlesbarer Einzug in einem Objekt sperrt den Kontoauszug der an
   assert.deepEqual((await s.api<Payment[]>(`/api/payments?property=${first.id}`)).map((p) => p.tenancyId), [healthy.id, healthy.id])
   assert.equal((await transactions(s, 'done')).length, 2)
 }))
+
+// Nachzug zu #1374, über die Route: gleicher Name und gleiche Miete in zwei Häusern, Einzug im zweiten unlesbar. Die
+// Rückfrage beim Einlesen belegt dann nicht das erste vor, als wäre es eindeutig.
+test('#1374: die Rückfrage beim Einlesen belegt kein anderes Mietverhältnis vor, wenn das passende wegen seines Einzugs fehlt', () => withServer(async (s) => {
+  await tenancy(s, 'W1', null, { tenantName: 'Erika Schmidt' })
+  const other = await s.api<{ id: string }>('/api/properties', { method: 'POST', body: JSON.stringify({ name: 'Zweites Haus' }) })
+  const unit = await s.api<Unit>(`/api/units?property=${other.id}`, { method: 'POST', body: JSON.stringify({ name: 'W1', areaM2: 60, participates: true, propertyId: other.id }) })
+  const second = await s.api<Tenancy>(`/api/tenancies?property=${other.id}`, { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'Erika Schmidt', persons: 1, start: '2025-01-01', end: null,
+    prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 70000 }] }) })
+  const c = await besideServer(s.dataDir)
+  try { c.exec(`UPDATE tenancies SET start = '2025-13-01' WHERE id = '${second.id}'`) } finally { c.close() }
+  const xml = fixture('kontoauszug-juni.xml').toString('utf8').replaceAll(TENANT, 'DE27100777770209299700').replaceAll('Erika Beispiel', 'Erika Schmidt')
+  const fd = new FormData()
+  fd.append('statement', new Blob([xml]), 'juni.xml')
+  fd.append('decisions', JSON.stringify([{ type: 'account', iban: OWN, accept: true }]))
+  const preview = await (await fetch(`${s.base}/api/bank/import/plan`, { method: 'POST', body: fd })).json() as { questions: { type: string; amountCents?: number; counterpartyName?: string; suggestion?: unknown }[] }
+  const asked = preview.questions.filter((q) => q.type === 'entry' && q.counterpartyName === 'Erika Schmidt' && q.amountCents === 85000)
+  assert.ok(asked.length > 0, JSON.stringify(preview.questions))
+  assert.deepEqual(asked.map((q) => q.suggestion), asked.map(() => undefined))
+}))
