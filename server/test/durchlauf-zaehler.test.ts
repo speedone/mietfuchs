@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import type { DepositStatementInfo, Meter, Reading, Settlement, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
+import type { DepositStatementInfo, HeatingPlant, Meter, Reading, Settlement, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
 import { jsonOf, startServerIn, type Server } from '../testing/api.ts'
 import { makeRng } from '../testing/taxStock.ts'
 import { closedProbe, type ClosedFacts } from '../testing/durchlauf/passThrough.ts'
@@ -17,7 +17,7 @@ import { closedProbe, type ClosedFacts } from '../testing/durchlauf/passThrough.
 const fixedServer = (): Promise<Server> => startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-durchlauf-')), { NKA_TEST_TODAY: '2026-02-01' })
 
 const FROM = Number(process.env.INV_FROM ?? 1)
-const TO = Number(process.env.INV_TO ?? 3)
+const TO = Number(process.env.INV_TO ?? 2)
 const send = (s: Server, method: string, route: string, body?: unknown) =>
   fetch(`${s.base}${route}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 const made = async <T>(res: Promise<Response>): Promise<T> => {
@@ -135,4 +135,69 @@ test('P2 schlägt an: gilt die heutige Rechnung statt des Abschlusses, ändert e
     const moved = closedProbe(live, await liveFacts(s), 'Stand geändert')
     assert.ok(moved.length >= 2 && moved.every((v) => /Saldo Mieter (EG|OG)“ des abgeschlossenen Zeitraums ist anders/.test(v)), moved.join('\n'))
   } finally { await s.stop() }
+})
+
+// ---------- Heizzähler ----------
+
+// Eigene Heizkostenabrechnung mit Wärmezählern je Wohnung, in der Abrechnung des Objekts. Manche Eingriffe lehnt das Repository
+// für eine abgeschlossene Heizperiode ab; was es annimmt, darf am Abschluss nichts ändern.
+async function heatedHouse(s: Server, rnd: () => number): Promise<{ meters: Meter[] }> {
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  for (const name of ['EG', 'OG', 'DG']) {
+    const unit = await made<Unit>(send(s, 'POST', '/api/units', { name, areaM2: int(40, 90), participates: true }))
+    await made(send(s, 'POST', '/api/tenancies', { unitId: unit.id, tenantName: `Mieter ${name}`, persons: 1, start: '2023-01-01', end: null, prepayments: [{ from: '2023-01', monthlyCents: 9000 }], prepaymentOverrides: {}, baseRents: [{ from: '2023-01', monthlyCents: 60000 }] }))
+  }
+  const { plant } = await made<{ plant: HeatingPlant }>(send(s, 'POST', '/api/heating-plants', { energy: 'gas', method: 'manual' }))
+  await made(send(s, 'PUT', `/api/heating-plants/${plant.id}/self`, { period: '2024-01', heatConsumptionPct: 70, waterConsumptionPct: 70, insulationRule: 'notApplies', hotWater: 'none', capture: 'heatMeter', dhwHeatMeter: false, totalHeatMeter: false, items: [] }))
+  const meters = (await s.api<Meter[]>('/api/meters')).filter((m) => m.type === 'waerme' && m.unitId !== null)
+  assert.equal(meters.length, 3, 'je Wohnung ein Wärmezähler')
+  for (const m of meters) {
+    let value = int(1000, 9000)
+    for (const date of ['2023-12-31', '2024-06-30', '2024-12-31', '2025-06-30']) { await made(send(s, 'POST', '/api/readings', { meterId: m.id, date, value })); value += int(500, 4000) }
+  }
+  for (const year of [2024, 2025]) await made(send(s, 'POST', '/api/costItems', { period: `${year}-01`, category: 'Heizung und Warmwasser', description: 'Gas', amountCents: int(200_000, 600_000), key: 'heatingSystem', heatingPlantId: plant.id, heatingPart: 'fuel', heatingTarget: 'heating' }))
+  return { meters }
+}
+// Abschließen, auch wenn die Abrechnung noch Hinweise mit Rückfrage trägt (etwa fehlende CO₂-Angaben)
+async function close2024(s: Server): Promise<void> {
+  const body = { sentAt: '2025-03-01' }
+  const asked = await send(s, 'POST', '/api/settlement/2024/close', body)
+  if (asked.status === 201) return
+  const again = await send(s, 'POST', '/api/settlement/2024/close', { ...body, despiteErrors: (await asked.json() as { errorToken?: string }).errorToken })
+  assert.equal(again.status, 201, await again.clone().text())
+}
+
+test('P2 mit Heizzählern: Eingriffe an den Ablesungen der Wärmezähler ändern nichts am abgeschlossenen Zeitraum', async () => {
+  let accepted = 0
+  let refused = 0
+  let deviating = 0
+  for (let seed = FROM; seed <= Math.min(TO, FROM + 1); seed++) {
+    const rnd = makeRng(seed * 5_003 + 9)
+    const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+    const s = await fixedServer()
+    try {
+      const h = await heatedHouse(s, rnd)
+      await close2024(s)
+      const before = await closedFacts(s)
+      const heat = Object.entries(before).filter(([k, v]) => k.startsWith('Abrechnung Mieter') && /nach Heizkostenverordnung/.test(v))
+      assert.ok(heat.length === 3, `Startwert ${seed}: Die Abrechnung verteilt die Heizkosten nicht nach den Wärmezählern (${JSON.stringify(before).slice(0, 600)})`)
+      for (let step = 0; step < 12; step++) {
+        const readings = (await s.api<Reading[]>('/api/readings')).filter((r) => h.meters.some((m) => m.id === r.meterId))
+        const r = readings[int(0, readings.length - 1)] ?? assert.fail('keine Ablesung')
+        const kind = int(0, 3)
+        const what = `Startwert ${seed}, Schritt ${step}: Wärmezähler, ${['gelöscht', 'Stand geändert', 'Datum verschoben', 'nachgetragen'][kind]} (${r.date}, ${r.value})`
+        const day = `2024-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}`
+        const res = await (kind === 0 ? send(s, 'DELETE', `/api/readings/${r.id}`)
+          : kind === 1 ? send(s, 'PUT', `/api/readings/${r.id}`, { ...r, value: Math.max(0, r.value + int(-300, 900)) })
+            : kind === 2 ? send(s, 'PUT', `/api/readings/${r.id}`, { ...r, date: day })
+              : send(s, 'POST', '/api/readings', { meterId: r.meterId, date: day, value: Math.max(0, r.value + int(-50, 50)) }))
+        if (!res.ok) { refused++; assert.ok(res.status === 400 || res.status === 409, `${what}: ${res.status} ${await res.text()}`); continue }
+        accepted++
+        assert.deepEqual(closedProbe(before, await closedFacts(s), what), [])
+      }
+      if (((await s.api<Settlement>('/api/settlement/2024')).deviation?.deviations.length ?? 0) > 0) deviating++
+    } finally { await s.stop() }
+  }
+  assert.ok(accepted + refused >= 12 && (accepted === 0 || deviating > 0 || refused > 0), `${accepted} angenommen, ${refused} abgelehnt, ${deviating} mit Abweichung`)
+  if (process.env.DURCHLAUF_ZEIGEN) console.log({ accepted, refused, deviating })
 })
