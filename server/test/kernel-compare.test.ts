@@ -11,8 +11,8 @@ import {
   ALLOWED_DIFFERENCES, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, EMPTY_STOCK, straightOf, type CompareStock } from '../testing/kernelStocks.ts'
-import { compareVatStock, KERNEL_NAMES, KERNELS, readCovered } from '../testing/kernelRun.ts'
+import { baseCompareStock, EMPTY_STOCK, hangs029, straightOf, type CompareStock } from '../testing/kernelStocks.ts'
+import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 
@@ -93,7 +93,7 @@ test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an d
     assert.ok(a.kinds.length > 0 && a.path.source.startsWith('^') && a.path.source.endsWith('$'), `${a.id}: Der Pfad ist an beiden Enden verankert`)
     assert.ok(a.path.source.startsWith(`^${a.kinds.length === 1 ? a.kinds[0] : '('}`), `${a.id}: Der Pfad beginnt mit der Art der Ausgabe`)
     // Über alle Teile der CI deckt jeder Eintrag etwas; sonst sähe niemand, wenn seine Bedingung nie mehr zutrifft.
-    // Die krumm geschriebenen Bestände haben keine festen Zahlen (kernelRun.ts); dass der Eintrag greift, steht unten am Beispiel.
+    // Die krumm geschriebenen Bestände haben keine festen Zahlen (kernel-compare-krumm.test.ts); dass der Eintrag greift, steht unten am Beispiel.
     if (a.id !== 'krumme-daten') assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
     // Ein Eintrag, der nur an mitgeschriebenen Aufrufen greift, hat keinen erzeugten Bestand (kernel-compare-aufrufe.test.ts).
     if (a.exampleCall !== undefined) continue
@@ -338,6 +338,21 @@ test('Krumm geschriebene Tage und Monate: gedeckt ist nur, was der Kern von heut
   // Ohne den richtig geschriebenen Bestand als Maß deckt der Eintrag nichts: Derselbe krumme Bestand, unbekannter Herkunft.
   const orphan = structuredClone(a.example())
   assert.ok(compareStock(KERNELS.kern029, 'kern029', orphan, a.exampleOptions?.() ?? {}).unexplained.length > 0)
+})
+
+test('Woran 0.29.0 nicht fertig wird (Einzug „2023-7-1“ mit Zahlungstag „01.07.2023“): Der Kern von heute und kernBasis enden dort und rechnen wie richtig geschrieben', () => {
+  const straight = baseCompareStock(7)
+  const loose = (day: string): string => `${day.slice(0, 4)}-${Number(day.slice(5, 7))}-${Number(day.slice(8))}`
+  const german = (day: string): string => `${day.slice(8)}.${day.slice(5, 7)}.${day.slice(0, 4)}`
+  const crooked = { ...straight, tenancies: straight.tenancies.map((t) => ({ ...t, start: loose(t.start) })), payments: straight.payments.map((p) => ({ ...p, date: german(p.date) })) }
+  assert.ok(hangs029(crooked) && !hangs029(straight))
+  const options = { rotate: 7 }
+  const [now, reference] = [currentOutputs(crooked, options), currentOutputs(straight, options)]
+  const beside = compareOutputs(reference, now, { numbersOnly: true }).differences.filter((d) => !/\.notices\{\+stock\.day-read[^}]*\}$/.test(d.path))
+  assert.deepEqual(beside.slice(0, 3), [], 'Der Kern von heute rechnet am krummen Bestand anders als am richtig geschriebenen')
+  assert.deepEqual(compareStock(KERNELS.kernBasis, 'kernBasis', crooked, { ...options, nowOutputs: now }).unexplained.slice(0, 3), [])
+  // Und 0.29.0 wird daran wirklich nicht fertig: in einem eigenen Prozess, mit kurzer Frist.
+  assert.equal(outputsInChild('kern029', crooked, COMPARE_TODAY, options, 6000), null, '0.29.0 wird an diesem Bestand fertig: `hangs029` in kernelStocks.ts stimmt nicht mehr')
 })
 
 // ---------- Der Vergleich findet Fehler ----------

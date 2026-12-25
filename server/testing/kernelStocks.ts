@@ -175,8 +175,7 @@ export function crookedStock(straight: CompareStock, seed: number): CompareStock
     if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso) || rnd() < 0.5) return iso
     const [y, m, d] = [iso.slice(0, 4), iso.slice(5, 7), iso.slice(8, 10)]
     // Der 02.03. eines Jahres ohne Schalttag lässt sich als 30.02. schreiben: Der Tag läuft über.
-    // (Nur in dieser Schreibweise: „30.02.2026“ liest der Kern nicht als Tag, siehe Bericht zu #1339.)
-    if (m === '03' && d === '02' && Number(y) % 4 !== 0) return `${y}-02-30`
+    if (m === '03' && d === '02' && Number(y) % 4 !== 0) return pick([`${y}-02-30`, `30.02.${y}`, `30.2.${y}`])
     return pick([`${y}-${Number(m)}-${Number(d)}`, `${d}.${m}.${y}`, `${Number(d)}.${Number(m)}.${y}`, `${iso}T00:00:00.000Z`])
   }
   const month = (iso: unknown): unknown => {
@@ -197,6 +196,17 @@ export function crookedStock(straight: CompareStock, seed: number): CompareStock
   } as unknown as CompareStock
   STRAIGHT.set(crooked, straight)
   return crooked
+}
+
+// **Woran 0.29.0 nicht fertig wird**: Ein Einzug ohne führende Null („2023-7-1“) zusammen mit einem Zahlungstag in
+// deutscher Schreibweise („01.07.2023“). Das Mietkonto von 0.29.0 zählt dann Monat für Monat vom Einzug zur Zahlung und
+// vergleicht dabei Texte, die nie zusammenkommen: eine Schleife ohne Ende, bis der Speicher voll ist. Jede andere
+// Mischung der Schreibweisen endet (mit falschem Ergebnis oder einer Meldung). An einem solchen Bestand rechnet der
+// Vergleich 0.29.0 gar nicht erst (kernelRun.ts); der Kern von heute endet dort wie überall (kernel-compare.test.ts).
+export function hangs029(stock: CompareStock): boolean {
+  const loose = (value: unknown): boolean => typeof value === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(value) && !/^\d{4}-\d{2}-\d{2}$/.test(value)
+  const german = (value: unknown): boolean => typeof value === 'string' && /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(value)
+  return ((stock.tenancies as unknown as Loose[]) ?? []).some((t) => loose(t.start)) && ((stock.payments as unknown as Loose[]) ?? []).some((x) => german(x.date))
 }
 
 export const CROOKED_LABEL = 'krumme Tage und Monate'
@@ -227,7 +237,6 @@ export function branchCase(name: string, seed: number): CompareCase {
 //   - der Bestand der Gegenprobe der Verteilung (jeder zweite Startwert) und die Wohnung mit Zimmern (#1338, #1340), je ihr eigener Zeitraum
 //     zwischen 2016 und 2031 mit eigenem Rhythmus, gerechnet zum Tag gut ein Jahr nach seinem Ende; dort nur, was an der
 //     Verteilung hängt (`distributionOnly`), denn sie tragen keine Zahlungen;
-//   - der Grundbestand mit krumm geschriebenen Tagen und Monaten (#1363, #1374) bei jedem achten Startwert;
 //   - jeder Erzeuger aus `BRANCH_STOCKS` bei jedem achten Startwert (`runsBranch`) (eigene Heizkostenabrechnung, § 5a, Gewerbe, Umsatzsteuer und was dort noch
 //     dazukommt): Ein neuer Eintrag läuft ohne Änderung hier mit.
 export function compareCases(seed: number): CompareCase[] {
@@ -237,6 +246,5 @@ export function compareCases(seed: number): CompareCase[] {
   if ((Math.floor(seed / 8) + seed) % 2 === 1) cases.push(distributionCase(seed))
   cases.push(distributionCase(seed, 'Zimmer'))
   for (const name of Object.keys(BRANCH_STOCKS).sort()) if (runsBranch(name, seed)) cases.push(branchCase(name, seed))
-  if (runsBranch(CROOKED_LABEL, seed)) cases.push(crookedCase(seed))
   return cases
 }

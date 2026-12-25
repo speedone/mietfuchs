@@ -20,7 +20,7 @@ import path from 'node:path'
 import { loadKernelBundle } from './kernelBundles.ts'
 import { asKernel, callOutputs, compareCall, compareStock, COMPARE_TODAY, CURRENT_KERNEL, currentOutputs, kindOf, moduleOfCall, reportOf, type Kernel, type KernelCall, type KernelName, type OutputKind } from './kernelCompare.ts'
 import { decodeCall, readCalls } from './coverageDriver.ts'
-import { compareCases, CROOKED_LABEL, straightOf, vatCompareStock, type CompareStock } from './kernelStocks.ts'
+import { compareCases, crookedCase, hangs029, vatCompareStock, type CompareStock } from './kernelStocks.ts'
 import { spawnSync } from 'node:child_process'
 import { deserialize } from 'node:v8'
 import type { BundleName } from './kernelBundles.ts'
@@ -98,11 +98,8 @@ export function compareSeeds(part: number): PartResult {
       const options = FULL && own.rotate !== undefined ? { asOf: own.asOf } : own
       const nowOutputs = currentOutputs(stock, options)
       for (const name of KERNEL_NAMES) {
-        // Ein krumm geschriebener Bestand geht für kern029 in einen eigenen Prozess: 0.29.0 kann daran hängen bleiben.
-        const apart = name === 'kern029' && straightOf(stock) !== undefined
-        const oldOutputs = apart ? outputsInChild(name, stock, options.asOf, options) ?? unfinished(nowOutputs) : undefined
-        const c = compareStock(KERNELS[name], name, stock, { ...options, nowOutputs, ...(oldOutputs === undefined ? {} : { oldOutputs }) })
-        if (c.unexplained.length > 0) assert.fail(apart ? `Startwert ${seed}, ${label}: ${c.unexplained.length} unerklärte Abweichung(en) gegen ${name}, die erste: ${c.unexplained[0]?.path}` : reportOf(KERNELS[name], name, stock, c, `Startwert ${seed}, ${label}`, options))
+        const c = compareStock(KERNELS[name], name, stock, { ...options, nowOutputs })
+        if (c.unexplained.length > 0) assert.fail(reportOf(KERNELS[name], name, stock, c, `Startwert ${seed}, ${label}`, options))
         // kernBasis kennt jede Ausgabe. kern029 fehlt nur die Nachberechnung (#1021, nach 0.29.0).
         const unknown = c.notComparable.filter((key) => name === 'kernBasis' || !(kindOf(key) === 'nachberechnung' || /^abschluss-leser\/.*\/vorbehalte$/.test(key)))
         assert.deepEqual(unknown, [], `Startwert ${seed}, ${label}: ${name} kennt eine Ausgabe nicht`)
@@ -183,9 +180,7 @@ export function checkCovered(part: string, labels: readonly string[], covered: R
 export function checkPart(part: number): void {
   const result = compareSeeds(part)
   if (process.env.KERNEL_COMPARE_SHOW === '1') console.log(JSON.stringify({ part, ...result }))
-  // Ohne die krumm geschriebenen Bestände: Ob 0.29.0 dort fertig wird oder an der Frist scheitert, hängt am Rechner, und
-  // damit die Zahl der Stellen. Dort gilt nur, dass nichts unerklärt bleibt (und kernel-compare.test.ts, dass der Eintrag greift).
-  if (!LONG_RUN) checkCovered(String(part), result.labels.filter((label) => label !== CROOKED_LABEL), result.covered)
+  if (!LONG_RUN) checkCovered(String(part), result.labels, result.covered)
 }
 
 // Der Bestand mit Umsatzsteuer durch den Stand `name`: Dort entsteht eine Rechnung, und sie muss gleich sein.
@@ -241,6 +236,32 @@ export function compareCalls(lines: readonly string[] = readCalls()): CallsResul
         result.refused += c.refused.length > 0 && c.filled.length === 0 ? 1 : 0
       } else for (const [entry, n] of c.used) result.covered[entry] = (result.covered[entry] ?? 0) + n
     }
+  }
+  return result
+}
+
+// ---------- Krumm geschriebene Tage und Monate ----------
+
+// Die krumm geschriebenen Bestände (#1363, #1374, `crookedCase`) durch beide Stände, in einer eigenen Testdatei: Der Kern
+// von heute rechnet dort zweimal (krumm und richtig geschrieben), und 0.29.0 läuft in einem eigenen Prozess, weil es an
+// solchen Werten hängen bleiben kann. Wo es das bekanntlich tut (`hangs029`), läuft es gar nicht erst; sonst mit kurzer
+// Frist als Absicherung. Feste Zahlen gibt es hier nicht: Ob 0.29.0 fertig wird, darf am Rechner hängen. Es gilt, dass
+// gegen kernBasis alles gleich ist und gegen kern029 nichts unerklärt bleibt.
+export function compareCrooked(seeds: readonly number[]): { stocks: number; covered: number; notRun: number; unfinished: number } {
+  const result = { stocks: 0, covered: 0, notRun: 0, unfinished: 0 }
+  for (const seed of seeds) {
+    const { label, stock, options } = crookedCase(seed)
+    result.stocks++
+    const nowOutputs = currentOutputs(stock, options)
+    const basis = compareStock(KERNELS.kernBasis, 'kernBasis', stock, { ...options, nowOutputs })
+    assert.deepEqual(basis.differences.slice(0, 3), [], `Startwert ${seed}, ${label}: kernBasis rechnet anders`)
+    const known = hangs029(stock)
+    const ran = known ? null : outputsInChild('kern029', stock, options.asOf, options, 10_000)
+    if (known) result.notRun++
+    else if (ran === null) result.unfinished++
+    const c = compareStock(KERNELS.kern029, 'kern029', stock, { ...options, nowOutputs, oldOutputs: ran ?? unfinished(nowOutputs) })
+    assert.deepEqual(c.unexplained.slice(0, 3).map((d) => d.path), [], `Startwert ${seed}, ${label}: unerklärt gegen kern029`)
+    result.covered += c.used.get('krumme-daten') ?? 0
   }
   return result
 }
