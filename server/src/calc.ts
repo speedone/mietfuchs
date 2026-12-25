@@ -268,7 +268,9 @@ export function personDaysInPeriod(tenancy: SnapshotTenancy, from: string, to: s
   const h = personHistoryOf(tenancy)
   let sum = 0
   for (let i = 0; i < h.length; i++) {
-    const segStart = i === 0 ? tenancy.start : h[i].from // erste Stufe gilt ab Einzug
+    // Die erste Stufe gilt ab Einzug, und auch eine spätere zählt nie vor ihm (#1362): Verschiebt sich der Einzug nach
+    // hinten, liegen mehrere Stufen davor, und es gilt die letzte.
+    const segStart = i === 0 ? tenancy.start : maxText(tenancy.start, h[i].from)
     const segEnd: string | null = i + 1 < h.length
       ? new Date(toUTC(h[i + 1].from) - MS_DAY).toISOString().slice(0, 10)
       : tenancy.end
@@ -13063,7 +13065,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (first === undefined) continue
       const months = periodMonths(period)
       for (const e of t.prepayments) {
-        if (e.from <= first.from || !months.includes(e.from) || heizstaffel.some((h) => h.from === e.from)) continue
+        // Eine Stufe außerhalb der Mietzeit gilt nie, etwa nach verschobenem Einzug (#1362).
+        if (e.from <= first.from || !months.includes(e.from) || monthShare(t, e.from).days === 0 || heizstaffel.some((h) => h.from === e.from)) continue
         warn('prepayment.heating-share-unchanged',
           `${t.tenantName} (${t.unit.name}): Die Vorauszahlung ändert sich ab ${monthSpanText([e.from])} auf ${fmtCents(e.monthlyCents)}, die Heizvorauszahlung nicht. ` +
             `${FINDING}Gehört die Änderung ganz zu den übrigen Kosten? Sonst tragen Sie ab diesem Monat auch die Heizvorauszahlung neu ein.`,

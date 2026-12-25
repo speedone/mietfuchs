@@ -135,6 +135,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Kosten nach Personen nach einem verschobenen Einzug: Lagen in der Personenzahl mehrere Einträge vor dem Einzug, etwa weil der
+  Einzug später auf ein anderes Datum geändert wurde, zählten Tage vor dem Einzug mit, und der Mieter trug zu viel. Jetzt zählt
+  kein Tag vor dem Einzug, und es gilt der letzte Eintrag davor. Abgeschlossene Abrechnungen bleiben unverändert
+  ([#1362](https://github.com/speedone/mietfuchs/issues/1362)).
 - Rechnet die Heizung in einer eigenen Heizperiode ab, etwa von Oktober bis September, lassen sich mehrere Heizzeilen eines
   Belegs mit derselben Position verknüpfen, und „Als eine Position anlegen“ bleibt nicht mehr nach der ersten Zeile stehen.
   Auch eine schon erfasste Schätzung derselben Heizperiode schlägt der Eingang jetzt vor. Bei einer reinen Heizrechnung steht

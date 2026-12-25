@@ -31,6 +31,11 @@ describe('Kopfzeile der Abrechnung: Personen (#142)', () => {
     expect(personsText(st({ persons: 2, personDays: 457 }), t)).toBe('1 bis 2 Personen (457 Personentage)')
   })
 
+  test('Stufen vor dem Einzug zählen nicht: 69 Tage mit 2, davon 31 mit 3 Personen (#1362)', () => {
+    const t = ten({ start: '2025-10-24', personHistory: [{ from: '2025-04-19', persons: 4 }, { from: '2025-06-03', persons: 2 }, { from: '2025-12-01', persons: 3 }] })
+    expect(personsText(st({ persons: 3, days: 69, personDays: 169 }), t)).toBe('2 bis 3 Personen (169 Personentage)')
+  })
+
   test('ein Wechsel vor dem Jahr zählt nicht als Bereich', () => {
     const t = ten({ personHistory: [{ from: '2020-01-01', persons: 1 }, { from: '2024-03-01', persons: 2 }] })
     expect(personsText(st({}), t)).toBe('2 Personen')
