@@ -16,7 +16,8 @@ import { FIRST_YEAR, rentDueOn } from './rentDue.ts'
 import { estgPrivateSaleYears } from './law/estg.ts'
 import { practicePrivateSaleMarginMonths } from './law/practice.ts'
 import { germanDate, valueAt } from './law/register.ts'
-import { shiftMonths } from './time/month.ts'
+import { dayAfter } from './time/day.ts'
+import { addMonths, monthNumber, shiftMonths } from './time/month.ts'
 import { euro } from './costItem.ts'
 import { monthSpanText } from './heatingPeriod.ts'
 import { andList } from './wording.ts'
@@ -48,8 +49,7 @@ export function rentTransferMonth(p: Partial<Pick<Property, 'archivedOn' | 'arch
   // Vor den bekannten Feiertagen: der dritte Tag des Monats.
   const dueOn = Number(day.slice(0, 4)) < FIRST_YEAR ? `${month}-03` : rentDueOn({ start: `${FIRST_YEAR}-01-01`, end: null, rentDue: 'startWorkday' }, month, p.state ?? null)
   if (day < dueOn) return month
-  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7))
-  return `${String(Math.floor(k / 12)).padStart(4, '0')}-${String((k % 12) + 1).padStart(2, '0')}`
+  return addMonths(month, 1)
 }
 
 export const isArchived = (p: Pick<Property, 'archivedOn'>): boolean => typeof p.archivedOn === 'string' && p.archivedOn !== ''
@@ -78,7 +78,7 @@ export function privateSaleHint(p: {
   const soldOnIsContract = typeof p.saleContractOn === 'string' && p.saleContractOn !== ''
   const years = valueAt(estgPrivateSaleYears, acquiredOn)
   const margin = soldOnIsContract ? 0 : valueAt(practicePrivateSaleMarginMonths, soldOn)
-  if (soldOn > shiftMonths(acquiredOn, years * 12 + margin)) return null
+  if (soldOn > shiftMonths(acquiredOn, margin + years * 12)) return null
   const norm = '§ 23 Abs. 1 Satz 1 Nr. 1 Satz 1 und Satz 3, Abs. 3 Satz 5 EStG; BFH, Urteil vom 10.02.2015, IX R 23/13'
   // Benannt wird, was bekannt ist: der Übergang heißt nie „Kaufvertrag“ (Durchsicht)
   const acquiredIsContract = typeof p.purchaseContractOn === 'string' && p.purchaseContractOn !== ''
@@ -134,7 +134,7 @@ export type ArchiveOpenItem = {
 const monthText = (m: string): string => monthSpanText([m])
 // Zusammenhängende Monate als Spanne: „Oktober 2025, Dezember 2025 bis Februar 2026“.
 const monthRuns = (months: readonly string[]): string => {
-  const at = (m: string): number => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7))
+  const at = monthNumber
   const runs: string[][] = []
   for (const m of months) {
     const run = runs.at(-1)
@@ -272,10 +272,9 @@ export type ArchiveQuestion = { ends: string[]; ledger: string[]; tax: string[];
 function ledgerSentences(a: { archivedOn: string; archiveReason: ArchiveReason; state?: Property['state'] }): string[] {
   const from = rentTransferMonth(a)
   if (from === null) return ['Am Mietkonto ändert sich nichts: Läuft ein Mietverhältnis weiter, stehen seine Mieten weiter als fällig da.']
-  const k = Number(from.slice(0, 4)) * 12 + Number(from.slice(5, 7)) - 2
-  const last = `${String(Math.floor(k / 12)).padStart(4, '0')}-${String((k % 12) + 1).padStart(2, '0')}`
+  const last = addMonths(from, -1)
   const day = Number(a.archivedOn.slice(8, 10))
-  const split = a.archivedOn.slice(0, 7) === last && shiftDay(a.archivedOn).slice(0, 7) === last
+  const split = a.archivedOn.slice(0, 7) === last && dayAfter(a.archivedOn).slice(0, 7) === last
   const sale = a.archiveReason === 'verkauft'
   return [
     `Ihre letzte Miete im Mietkonto ist die für ${monthText(last)}. Ab ${monthText(from)} steht nichts mehr offen, auch wenn der Mieter bleibt: Diese Mieten gebühren ${usually(a.archiveReason)}dem Erwerber${sale ? ` (${usesBasis(a.archiveReason)})` : ''}. Einen Auszug tragen Sie nicht ein; ältere Rückstände bleiben offen.`,
@@ -285,7 +284,6 @@ function ledgerSentences(a: { archivedOn: string; archiveReason: ArchiveReason; 
     ...(a.archiveReason === 'uebertragen' ? ['Haben Sie sich den Nießbrauch vorbehalten, gebühren die Mieten weiter Ihnen (§ 1030 Abs. 1 BGB). Archivieren Sie das Objekt dann nicht.'] : []),
   ]
 }
-const shiftDay = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 export function archiveQuestion(a: { archivedOn: string; archiveReason: ArchiveReason; spreadOpen: boolean; state?: Property['state'] }): ArchiveQuestion {
   const year = a.archivedOn.slice(0, 4)
   const tax = ['Steuer, Steuer-ZIP und Abrechnungen zeigen jedes Jahr mit Zahlungen weiter.']
