@@ -33,9 +33,11 @@ const notes = (s: SnapshotSource): string[] => settle(s).notices.filter((n) => n
 
 test('readDay: eindeutig Lesbares als dieser Tag, 30.02. läuft über, sonst null', () => {
   const cases: [unknown, string | null][] = [['2024-02-29', '2024-02-29'], ['2020-1-5', '2020-01-05'], ['2025-03-05T10:00:00Z', '2025-03-05'], ['2025-03-05 23:59', '2025-03-05'], ['05.01.2020', '2020-01-05'], ['2025-02-30', '2025-03-02'],
-    ['2025-13-01', '2026-01-01'],
+    // #1374: Überlauf nur, wo Tag (1 bis 31) und Monat (1 bis 12) für sich möglich sind: 30.02. und 31.04. ja, alles
+    // andere ist unlesbar. Eine geratene Zahl mit Warnung wäre schlechter als ein Fehler („99.99.2025“ wäre der 07.06.2033).
+    ['2025-13-01', null], ['2025-04-31', '2025-05-01'], ['31.04.2025', '2025-05-01'], ['99.99.2025', null], ['2025-99-99', null], ['32.01.2025', null], ['2025-01-32', null], ['0.5.2025', null], ['2025-05-0', null], ['5.0.2025', null],
     // #1374: dieselbe Regel in deutscher Schreibweise, auch ohne führende Null und mit Uhrzeit
-    ['31.02.2025', '2025-03-03'], ['30.02.2026', '2026-03-02'], ['30.2.2026', '2026-03-02'], ['05.01.2020 10:00', '2020-01-05'], ['30.02.2026T08:15:00Z', '2026-03-02'], ['1.13.2025', '2026-01-01'],
+    ['31.02.2025', '2025-03-03'], ['30.02.2026', '2026-03-02'], ['30.2.2026', '2026-03-02'], ['05.01.2020 10:00', '2020-01-05'], ['30.02.2026T08:15:00Z', '2026-03-02'], ['1.13.2025', null],
     ['05.01.20', null], ['5.1.', null], ['unbekannt', null], ['', null], ['2025', null], ['2025-03', null], ['2025-03-05x', null], [undefined, null], [20250305, null]]
   for (const [stored, day] of cases) assert.equal(readDay(stored), day, String(stored))
 })
@@ -142,9 +144,9 @@ test('ein bereinigter Bestand trägt seine Hinweise durch jeden Ausschnitt, ohne
 
 // ---------- Monate (#1374) ----------
 
-test('readMonth: eindeutig Lesbares als dieser Monat, 2025-13 läuft über, sonst null', () => {
+test('readMonth: eindeutig Lesbares als dieser Monat, einen Monat 13 oder 0 gibt es in keiner Schreibweise', () => {
   const cases: [unknown, string | null][] = [['2025-07', '2025-07'], ['2025-7', '2025-07'], [' 2025-7 ', '2025-07'], ['2025-07-01', '2025-07'], ['2025-7-15T10:00', '2025-07'], ['07.2025', '2025-07'], ['7/2025', '2025-07'], ['1.7.2025', '2025-07'],
-    ['2025-13', '2026-01'], ['13.2025', '2026-01'], ['13/2025', '2026-01'], ['0.2025', '2024-12'], ['2025-0', '2024-12'], ['2025', null], ['Juli 2025', null], ['', null], [null, null], [202507, null]]
+    ['2025-13', null], ['13.2025', null], ['13/2025', null], ['0.2025', null], ['2025-0', null], ['2025-13-01', null], ['2025-02-30', '2025-03'], ['2025', null], ['Juli 2025', null], ['', null], [null, null], [202507, null]]
   for (const [stored, month] of cases) assert.equal(readMonth(stored), month, String(stored))
 })
 

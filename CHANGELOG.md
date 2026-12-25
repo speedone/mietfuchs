@@ -154,6 +154,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Ein Datum, das es nicht gibt, etwa der 30.02., nimmt Mietfuchs an keiner Stelle mehr an, auch nicht aus Tabelle, Kontoauszug,
   E-Rechnung, KI-Auswertung oder Schnittstelle. Steht ein solches oder anders geschriebenes Datum („2020-1-5“, „30.02.2026“, ein Datum mit
   Uhrzeit) schon in alten Daten oder in einem Backup, bleibt es gespeichert, und die Abrechnung sagt, mit welchem Tag sie rechnet.
+  Gelesen wird es nur, wenn Tag und Monat für sich möglich sind: Der 30.02. zählt als 02.03., ein Monat 13 oder ein Tag 99
+  lässt sich nicht lesen.
   Vorher fiel ein Mieter mit so einem Einzug still aus der Verteilung, und eine Ablesung mit Uhrzeit ergab keinen Verbrauch. Was
   sich nicht lesen lässt, zählt nicht mit und steht als Fehler an der Abrechnung. Alle diese Daten nennt Mietfuchs auch nach dem
   Einspielen und unter *Einstellungen*, Reiter „Daten & Sicherung“, mit der Seite zum Berichtigen. Das gilt auch für
