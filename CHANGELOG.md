@@ -258,6 +258,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Wohnung mit Zimmern und einem gemeinsamen Zähler: Stand ein Zimmer leer, nannte die Abrechnung als Grund für Ihren Anteil
   „Wohnung außerhalb der Abrechnungseinheit“. Jetzt steht dort Leerstand. Ihr Anteil ändert sich dadurch nicht, außer in seltenen
   Fällen um einen Cent beim Runden. Betroffen ist auch 0.29.0 ([#1368](https://github.com/speedone/mietfuchs/issues/1368)).
+- Verbrauch: Mit „wie bisher: nach den Wohnungszählern“ rechnete Mietfuchs anders als ohne Wahl, wenn ein Zimmer am Zähler seiner
+  Wohnung das ganze Jahr nicht zur Abrechnung gehört; die Mieter trugen zu viel. Jetzt rechnet beides gleich. Auch ohne solches
+  Zimmer kann sich ein Betrag dadurch um einen Cent ändern ([#1371](https://github.com/speedone/mietfuchs/issues/1371)).
 
 ## [0.29.0] – 2026-12-24
 
