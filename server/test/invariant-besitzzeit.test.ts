@@ -333,7 +333,7 @@ test('Invariante: Einheit des Zählers und Ablesungen vor dem Jahr ändern keine
 })
 
 // Ein Zähler für die ganze Wohnung mit Zimmern ergibt dieselbe Kürzung wie eigene Zähler der Zimmer mit ihrem Teil: Die Abrechnung
-// teilt ihn nach Fläche auf die Zimmer und führt deren leere Tage unter einem anderen Grund als sonst den Leerstand (#1323).
+// teilt ihn nach Fläche auf die Zimmer (#1323); deren leere Tage sind Leerstand wie bei eigenen Zählern (#1368).
 type RoomFlat = { rooms: Tenancy[]; areas: number[]; others: Tenancy[]; use: number; selfUsed?: boolean; skip?: string }
 function withRooms(f: RoomFlat, meters: 'flat' | 'rooms', roomSplit: 'area' | 'persons' = 'area'): TaxSource {
   const total = f.areas.reduce((a, x) => a + x, 0)

@@ -1124,7 +1124,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
     return Math.max(0, u.areaM2 || 0)
   }
   const plain = (u: SnapshotUnit, ranges: readonly DayRange[], by: UsedBy): number => {
-    if (type) return metered(u.id, ranges) + (by === 'vacant' ? 0 : flatPart(u, ranges, by))
+    if (type) return metered(u.id, ranges) + flatPart(u, ranges, by)
     if (item.key === 'persons') return personAmount(u, ranges, by)
     if (item.key === 'devices') return deviceAmount(u.id, ranges) + flatDevices(u, ranges)
     return weight(u) * sumOf(ranges, measure)
@@ -1161,7 +1161,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
     amount: (u, ranges, by) => perPool(ranges, (part) => plain(u, part, by)),
     outside: (r) => {
       if (besides.length > 0) return perPool([r], (part) => part.reduce((a, x) => a + beside(x), 0))
-      const days = members.reduce((a, u) => a + plain(u, usageRanges(u, 'ausgenommen', r), 'outside') + (type ? flatPart(u, vacantRanges(u, snapshot.tenancies, year, r), 'vacant') : 0), 0)
+      const days = members.reduce((a, u) => a + plain(u, usageRanges(u, 'ausgenommen', r), 'outside'), 0)
       return type && only ? days + snapshot.units.reduce((a, u) => a + (only.has(u.id) ? 0 : flatPart(u, [r], 'outside')), 0) : days
     },
     mainRest,
@@ -8285,6 +8285,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }
       return out
     }
+    // Was vom Zähler der Wohnung unter „außerhalb“ steht, ohne die Zimmer außerhalb der Basis (`outside`, eigener Hinweis): die Zeit
+    // ausgenommener Zimmer. Leere Tage stehen in keiner Zeile, sie bleiben als Rest und sind damit Leerstand (#1368). Ohne
+    // Maßstab (`noBasis`) ist niemand leer; der Teil bleibt mit seinem Hinweis hier.
+    const outsideOfSplit = (sp: FlatSplit): number => (sp.noBasis !== null ? sp.landlord : [...sp.excluded.values()].reduce((a, q) => a + q, 0))
     // Teilnehmer wirken bei den Schlüsseln, deren Basis aus Wohnungen entsteht (#94).
     const withParticipants = ['area', 'units', 'persons', 'meter', 'external', 'amounts', 'devices'].includes(item.key)
     const devicesNone = () => {
@@ -8852,7 +8856,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const splitOf = (unitId: string) => splits.get(flatIdOfRoom.get(unitId) ?? '')
         for (const sp of splits.values()) {
           if (sp.noBasis !== null) warn('item.no-basis', `${where}: Zähler der Wohnung auf die Zimmer nach Personentagen: ${sp.noBasis} - dieser Teil (${fmtCents(roundHalfAway(sp.landlord * per))}) geht an den Vermieter.`, itemSubject(item))
-          outsideRaw += (sp.landlord - sp.outside.reduce((a, x) => a + x.qty, 0)) * per
+          outsideRaw += outsideOfSplit(sp) * per
           for (const x of sp.outside) toRoomOutside(x.unit, x.qty * per)
         }
         // Ein Zimmer zahlt seinen Teil des Zählers der Wohnung und dazu, was ein eigener Zähler einer anderen Art misst
@@ -8992,7 +8996,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
                 e.texts.push(`${restWhat} nach Verbrauch: ${fmtNum(Math.round(c * 100) / 100)} von ${fmtNum(Math.round(groupUse * 100) / 100)}${unitSuffix}`)
               }
               selfRaw += b.selfUnits.filter((u) => groupSet.has(u.id)).reduce((a, u) => a + selfUse(u), 0) * f
-              if (isStandard) outsideRaw += (measuredOutside + plan.outside) * f
+              if (isStandard) outsideRaw += (measuredOutside + roomsOutsideUse + plan.outside) * f
             }
           } else if (restKey !== 'standard') byKey(restKey, restRaw, mr.unitIds === null ? null : groupIds, restWhat, true)
         }
@@ -9166,7 +9170,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         for (const sp of splits) {
           if (sp.noBasis !== null) warn('item.no-basis', `„${item.description}“: Zähler der Wohnung auf die Zimmer nach Personentagen: ${sp.noBasis} - dieser Teil (${fmtCents(roundHalfAway(item.amountCents * (sp.landlord / data.basis)))}) geht an den Vermieter.`, itemSubject(item))
           selfRaw += item.amountCents * ([...sp.self.values()].reduce((a, q) => a + q, 0) / data.basis)
-          outsideRaw += item.amountCents * ((sp.landlord - sp.outside.reduce((a, x) => a + x.qty, 0)) / data.basis)
+          outsideRaw += item.amountCents * (outsideOfSplit(sp) / data.basis)
           for (const x of sp.outside) toRoomOutside(x.unit, item.amountCents * (x.qty / data.basis))
         }
         for (const t of b.partTenancies) {
