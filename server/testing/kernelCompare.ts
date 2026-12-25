@@ -44,7 +44,7 @@ import { DEFAULT_SETTINGS } from '../src/defaults.ts'
 import { lettersOf } from '../../shared/letter.ts'
 import { calendarYearPeriod, parsePeriodKey, periodLabel, periodsBetween, rulesOf, settlementDeadline, startYearOf } from '../../shared/period.ts'
 import { plantRules } from '../../shared/heatingPeriod.ts'
-import type { BillingPeriod } from '../../shared/types.ts'
+import type { BillingPeriod, PeriodKey } from '../../shared/types.ts'
 import type { Db } from '../src/store.ts'
 import { COMPARE_TODAY, type CompareStock } from './kernelStocks.ts'
 import { ALLOWED_DIFFERENCES } from './kernelDifferences.ts'
@@ -67,6 +67,10 @@ type Loose = Record<string, unknown>
 const loose = <T>(value: unknown): T => value as T
 
 const LETTER_SOURCE = { settings: { landlordName: 'V', iban: '', paymentDeadlineDays: 30 }, property: null, tenancies: [], installation: {}, propertyTexts: {}, own: {}, asOf: COMPARE_TODAY }
+
+// Der Rhythmus einer Anlage; einem Bestand aus einem Erzeuger dürfen die Angaben fehlen (dann der des Objekts).
+const rhythmOf = (plant: Loose): { periodStartMonth: number | null; periodChanges: PeriodKey[] } =>
+  ({ periodStartMonth: typeof plant.periodStartMonth === 'number' ? plant.periodStartMonth : null, periodChanges: Array.isArray(plant.periodChanges) ? plant.periodChanges as PeriodKey[] : [] })
 
 // ---------- Ausgaben ----------
 
@@ -101,7 +105,11 @@ function yearsOf(stock: CompareStock, asOf: string): number[] {
 // `rotate`: nur ein Kalenderjahr des Bestands (das `rotate`-te, umlaufend) mit den Zeiträumen, die darin enden. So
 // rechnet der Lauf der CI je Startwert; über 300 Startwerte kommt jedes Jahr rund fünfzigmal dran. Ohne die Angabe
 // alle Jahre (langer Lauf, Beispielbestände, echte Bestände).
-export type OutputOptions = { strict?: boolean; rotate?: number }
+// `period`: nur dieser eine Zeitraum und die Kalenderjahre, die er berührt (Bestände, die für einen Zeitraum gebaut
+// sind). `year`: nur dieses Kalenderjahr, wie `rotate` mit festem Jahr.
+// `distributionOnly`: nur Abrechnung, Rohwerte, Export und Verbrauch, ohne Mietkonto, Auszug, Steuer, Rechnung, CO₂-Blatt
+// und Probelauf (für Bestände der Verteilung ohne Zahlungen, an denen diese Ausgaben nichts tragen und viel kosten).
+export type OutputOptions = { strict?: boolean; rotate?: number; period?: BillingPeriod; year?: number; distributionOnly?: boolean }
 export function outputsOf(k: Kernel, source: CompareStock, asOf: string, options: OutputOptions = {}): Outputs {
   const stock = structuredClone(source)
   const out: Outputs = {}
@@ -121,9 +129,10 @@ export function outputsOf(k: Kernel, source: CompareStock, asOf: string, options
   const previousToday = process.env.NKA_TEST_TODAY
   process.env.NKA_TEST_TODAY = asOf
   try {
+    const only = options.period
     const allYears = yearsOf(stock, asOf)
-    const focus = options.rotate === undefined ? undefined : allYears[options.rotate % Math.max(1, allYears.length)]
-    const years = focus === undefined ? allYears : [focus]
+    const focus = only !== undefined ? undefined : options.year ?? (options.rotate === undefined ? undefined : allYears[options.rotate % Math.max(1, allYears.length)])
+    const years = only !== undefined ? Array.from({ length: Number(only.to.slice(0, 4)) - Number(only.from.slice(0, 4)) + 1 }, (_, i) => Number(only.from.slice(0, 4)) + i) : focus === undefined ? allYears : [focus]
     const first = years[0]
     const last = years[years.length - 1]
     let dryRuns = 0
@@ -134,8 +143,9 @@ export function outputsOf(k: Kernel, source: CompareStock, asOf: string, options
       const name = typeof (property as Loose).name === 'string' ? (property as Loose).name as string : pid
       const rules = rulesOf(property)
       // Mit `rotate` nur die Zeiträume, die im Jahr enden (je Objekt und je Anlage einer), sonst alle, die es berühren.
-      const inFocus = (p: BillingPeriod): boolean => focus === undefined || Number(p.to.slice(0, 4)) === focus
-      const periods = first === undefined || last === undefined ? [] : periodsBetween(rules, `${first}-01-01`, `${last}-12-31`).filter(inFocus)
+      const inFocus = (p: BillingPeriod): boolean => (only !== undefined ? p.from <= only.to && p.to >= only.from : focus === undefined || Number(p.to.slice(0, 4)) === focus)
+      // Mit `period` genau dieser Zeitraum des Objekts; Heizperioden der Anlagen, die ihn berühren.
+      const periods = only !== undefined ? [only] : first === undefined || last === undefined ? [] : periodsBetween(rules, `${first}-01-01`, `${last}-12-31`).filter(inFocus)
       const settle = (key: string, snap: () => snapshot.Snapshot | null, period: BillingPeriod, plantId: string | null): void => {
         let result: calc.ComputedSettlement | null = null
         const traces: calc.AllocationTrace[] = []
@@ -152,12 +162,12 @@ export function outputsOf(k: Kernel, source: CompareStock, asOf: string, options
           const data = { ...settled, closed: null, letters: {} }
           return { json: k.settlementExport.settlementExportJson(data, { id: pid, name }), csv: k.settlementExport.settlementExportCsv(data) }
         })
-        for (const st of settled.statements) {
+        for (const st of options.distributionOnly ? [] : settled.statements) {
           put(`rechnung/${key}/${st.tenancyId}`, [['invoice', 'invoiceModelOf'], ['invoice', 'invoiceContextOf']], () =>
             k.invoice.invoiceModelOf(st, k.invoice.invoiceContextOf(loose(full), pid, period, st, asOf, plantId !== null), 'RE-1', asOf, null))
         }
         // Der Probelauf ist dieselbe Abrechnung ohne Tag (er fragt „heute“ selbst); mit `rotate` einmal je Bestand.
-        if (focus === undefined || dryRuns++ === 0) put(`probelauf/${key}`, [['dryRun', 'outcomeOf']], () => k.dryRun.outcomeOf(loose(stock), pid, period, plantId))
+        if (!options.distributionOnly && (focus === undefined || dryRuns++ === 0)) put(`probelauf/${key}`, [['dryRun', 'outcomeOf']], () => k.dryRun.outcomeOf(loose(stock), pid, period, plantId))
         // Nachberechnung (#1021): zu einer mit Vorbehalt abgeschlossenen Abrechnung des Objekts, was sich für die
         // vorbehaltenen Kostenarten seither geändert hat, gerechnet wie die Route, ohne frühere Nachberechnung. Die
         // Anschreiben entstehen auf beiden Seiten mit dem Code von heute aus der Abrechnung der jeweiligen Seite.
@@ -185,15 +195,15 @@ export function outputsOf(k: Kernel, source: CompareStock, asOf: string, options
         put(`verbrauch-wohnung/${key}`, [['unitConsumption', 'unitConsumption']], () => k.unitConsumption.unitConsumption(snap(), { asOf }))
       }
       for (const plant of (stock.heatingPlants ?? []).filter((x) => x.propertyId === pid)) {
-        const hs = first === undefined || last === undefined ? [] : periodsBetween(plantRules(loose(plant), rules), `${first}-01-01`, `${last}-12-31`).filter(inFocus)
+        const hs = first === undefined || last === undefined ? [] : periodsBetween(plantRules(rhythmOf(plant), rules), `${first}-01-01`, `${last}-12-31`).filter(inFocus)
         for (const h of hs) {
           const key = `${pid}/anlage:${plant.id}/${h.key}`
           // Nur wo die Anlage getrennt abrechnet (Weg d), gibt es eine Heizkostenabrechnung; sonst `null`.
           if (has('snapshot', 'heatingSnapshotFor')) settle(key, () => k.snapshot.heatingSnapshotFor(stock, pid, plant.id, h), h, plant.id)
-          put(`co2-blatt/${key}`, [['co2Sheet', 'co2SheetFor']], () => k.co2Sheet.co2SheetFor(loose(stock), pid, plant.id, h, asOf))
+          if (!options.distributionOnly) put(`co2-blatt/${key}`, [['co2Sheet', 'co2SheetFor']], () => k.co2Sheet.co2SheetFor(loose(stock), pid, plant.id, h, asOf))
         }
       }
-      for (const year of years) {
+      for (const year of options.distributionOnly ? [] : years) {
         const span = calendarYearPeriod(year)
         let snap: snapshot.Snapshot | null = null
         let ledgerOptions: calc.LedgerOptions = { asOf }
@@ -372,8 +382,10 @@ export type AllowedDifference = {
   when: (difference: Difference, stock: CompareStock, context: DifferenceContext) => boolean
   // Der Satz für den Vermieter im Prüfbericht des Updates.
   sentence: string
-  // Ein Bestand, an dem die Abweichung auftritt.
+  // Ein Bestand, an dem die Abweichung auftritt, und (für Bestände, die für einen Zeitraum gebaut sind) der Ausschnitt,
+  // der an ihm gerechnet wird.
   example: () => CompareStock
+  exampleOptions?: () => CompareOptions
 }
 
 // Die Liste selbst steht in kernelDifferences.ts: für `kernBasis` leer, für `kern029` die Geldänderungen seit 0.29.0.
@@ -406,8 +418,10 @@ export function hasContent(value: unknown): boolean {
 }
 
 // `nowOutputs`: die Ausgaben des Kerns von heute, wenn der Aufrufer sie schon hat (ein Bestand gegen zwei Stände).
-export type CompareOptions = { asOf?: string; now?: Kernel; rotate?: number; nowOutputs?: Outputs }
-const outputOptions = (options: CompareOptions): OutputOptions => (options.rotate === undefined ? {} : { rotate: options.rotate })
+export type CompareOptions = { asOf?: string; now?: Kernel; rotate?: number; period?: BillingPeriod; year?: number; distributionOnly?: boolean; nowOutputs?: Outputs }
+const outputOptions = (options: CompareOptions): OutputOptions => ({
+  ...(options.rotate === undefined ? {} : { rotate: options.rotate }), ...(options.period === undefined ? {} : { period: options.period }), ...(options.year === undefined ? {} : { year: options.year }), ...(options.distributionOnly ? { distributionOnly: true } : {}),
+})
 export const currentOutputs = (stock: CompareStock, options: CompareOptions = {}): Outputs =>
   outputsOf(options.now ?? CURRENT_KERNEL, stock, options.asOf ?? COMPARE_TODAY, { strict: true, ...outputOptions(options) })
 

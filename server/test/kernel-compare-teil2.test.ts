@@ -1,5 +1,5 @@
-// Vergleichslauf alt gegen neu über Zufallsbestände (#1339), Teil 2 von 4. Was verglichen wird: server/testing/kernelCompare.ts;
-// warum vier Dateien und wie der lange Lauf geht: server/testing/kernelRun.ts.
+// Vergleichslauf alt gegen neu über Zufallsbestände (#1339), Teil 2 von 8. Was verglichen wird: server/testing/kernelCompare.ts;
+// warum acht Dateien und wie der lange Lauf geht: server/testing/kernelRun.ts.
 import { test } from 'node:test'
 import { checkPart, labelOfPart } from '../testing/kernelRun.ts'
 
