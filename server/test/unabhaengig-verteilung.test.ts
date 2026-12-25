@@ -45,9 +45,6 @@ const PLANT_TIME = 'anlage-zeit'
 // Test prüft die Lage voll. Vorab ausprobieren, ohne die Zeile zu löschen: INV_FIXED=1362,1367.
 const OPEN: ReadonlySet<string> = new Set([
   '1351', // Rest des Hauptzählers als Eigenanteil neben Leerstand: ein Cent neben der Rundungsregel
-  '1362', // mehrere Personenstufen vor dem Einzug: Tage vor dem Einzug zählen mit (der Bestand wird erst danach erzeugt)
-  '1367', // Rest „nach den Zählern“: Auch die ausgenommene Zeit einer Einheit nimmt Rest auf (der Schlüssel wird dort nicht erzeugt)
-  '1368', // leere Tage eines Zimmers am Zähler der Wohnung stehen unter „außerhalb“ statt unter Leerstand
 ].filter((issue) => !(process.env.INV_FIXED ?? '').split(',').includes(issue)))
 const STEPS_BEFORE_MOVE_IN = !OPEN.has('1362')
 
