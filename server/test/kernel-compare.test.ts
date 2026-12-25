@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, EMPTY_STOCK, hangs029, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, EMPTY_STOCK, hangs029, orderedOf, sameDaySwapCase, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { withoutFunctions } from '../testing/kernelChild.ts'
@@ -114,7 +114,7 @@ function mustNotCover(id: string, stock: CompareStock, change: (now: Outputs, ol
   const asOf = options.asOf ?? COMPARE_TODAY
   const old = outputsOf(KERNELS.kern029, stock, asOf, options)
   const now = currentOutputs(stock, options)
-  const straight = straightOf(stock)
+  const straight = straightOf(stock) ?? orderedOf(stock)
   const reference = straight === undefined ? undefined : currentOutputs(straight, options)
   assert.deepEqual(judge('kern029', stock, old, now, asOf, null, reference).unexplained.slice(0, 3), [], `${id}: Der Bestand ist ohne den eingebauten Fehler erklärt`)
   const broken = structuredClone(now)
@@ -323,6 +323,28 @@ test('Vermieteranteil, Heizinformation, zwei Tarife: Werte neben der Definition 
     }
     return null
   })
+})
+
+test('Zwei Zählerwechsel am selben Tag: gedeckt ist nur, was heute herauskommt wie mit den Wechseln in der wirklichen Reihenfolge', () => {
+  const a = allowed('zaehlerwechsel-selber-tag')
+  const made = sameDaySwapCase(3)
+  const c = compareStock(KERNELS.kern029, 'kern029', made.stock, made.options)
+  assert.ok((c.used.get(a.id) ?? 0) > 20 && c.unexplained.length === 0, `${c.used.get(a.id) ?? 0} gedeckt, ${c.unexplained.length} unerklärt`)
+  // Gegen den Kern vor dem Umbau, der die Korrektur schon trägt, weicht nichts ab.
+  assert.equal(compareStock(KERNELS.kernBasis, 'kernBasis', made.stock, made.options).differences.length, 0)
+  // Ein Verbrauch neben dem an der wirklichen Reihenfolge ist nicht gedeckt, auch wenn 0.29.0 dort ohnehin abweicht.
+  mustNotCover(a.id, made.stock, (now) => {
+    for (const key of Object.keys(now).filter((k) => k.startsWith('verbrauch/')).sort()) {
+      const row = records(now[key]).find((r) => typeof r.consumption === 'number' && r.consumption !== 0)
+      if (!row) continue
+      row.consumption = numberOf(row, 'consumption') + 1
+      return `${key}: Verbrauch eines Zählers um eins anders`
+    }
+    return null
+  }, made.options)
+  // Derselbe Bestand mit den Wechseln in der wirklichen Reihenfolge braucht den Eintrag nicht: Dort bindet er nichts.
+  const ordered = orderedOf(made.stock) ?? assert.fail('kein geordneter Bestand')
+  assert.equal(compareStock(KERNELS.kern029, 'kern029', ordered, made.options).used.get(a.id) ?? 0, 0)
 })
 
 test('Krumm geschriebene Tage und Monate: gedeckt ist nur, was der Kern von heute am richtig geschriebenen Bestand genauso ausgibt', () => {

@@ -14,10 +14,11 @@
 // kernel-compare.test.ts verlangt, dass jeder Eintrag an seinem Bestand greift, hält fest, wie viele Abweichungen er über
 // die Startwerte der CI deckt, und baut zu jedem Eintrag falsche Werte ein, die er nicht decken darf.
 import { differencesOf, type AllowedDifference, type Difference, type DifferenceContext } from './kernelCompare.ts'
-import { baseCompareStock, branchCase, crookedCase, distributionCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, type CompareStock } from './kernelStocks.ts'
+import { baseCompareStock, branchCase, crookedCase, distributionCase, orderedOf, sameDaySwapCase, straightOf, withCheapRent, withLateClosing, withPurchase, withRentGap, type CompareStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem } from '../src/snapshot.ts'
 import { parsePeriodKey, periodOfKey, periodsBetween, rulesOf } from '../../shared/period.ts'
 import { dayByDay, eachDay, personsOn, supports } from './dayByDay.ts'
+import { orderReadings } from '../../shared/readingOrder.ts'
 
 type Loose = Record<string, unknown>
 const listOf = (stock: CompareStock, key: string): Loose[] => ((stock as Loose)[key] as Loose[] | undefined) ?? []
@@ -393,6 +394,15 @@ function personDaysOf(snapshot: Snapshot, tenancyId: unknown): number | null {
 const EMPTY_NOTICE_STOCK: CompareStock = { units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [] }
 
 const sameAsReference = new WeakMap<object, { reference: object; same: boolean }>()
+// Stehen an einem Zähler mehrere Wechsel eines Tages anders im Bestand, als ihre Stände aneinander anschließen (#1361)?
+function swapsOutOfOrder(stock: CompareStock): boolean {
+  const byMeter = new Map<string, { date: string; value: number; replacement?: boolean; oldEndValue?: number | null }[]>()
+  for (const r of stock.readings) byMeter.set(r.meterId, [...(byMeter.get(r.meterId) ?? []), r])
+  return [...byMeter.values()].some((own) => {
+    const stored = own.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    return orderReadings(own).some((r, i) => r !== stored[i])
+  })
+}
 
 export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
   {
@@ -717,6 +727,30 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     sentence: 'Abrechnung: Steht bei einem Stromzähler mit zwei Tarifen der Stand NT erst ab einer späteren Ablesung, sagt die Abrechnung das jetzt. Verteilt wird wie bisher die Summe (#1023).',
     example: () => EMPTY_NOTICE_STOCK,
     exampleCall: 'computeSettlement mit Zähler, dessen Stand NT erst später beginnt',
+  },
+  // ---------- Zwei Zählerwechsel am selben Tag ----------
+  {
+    id: 'zaehlerwechsel-selber-tag',
+    issue: 1361,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'rohwerte', 'export', 'rechnung', 'probelauf', 'verbrauch', 'verbrauch-wohnung', 'co2-blatt', 'steuer', 'nachberechnung', 'abschluss-leser'],
+    path: /^(abrechnung|rohwerte|export|rechnung|probelauf|verbrauch|verbrauch-wohnung|co2-blatt|steuer|nachberechnung|abschluss-leser)\/.+$/,
+    // Nur an einem Bestand, in dem ein Zähler an einem Tag mehrfach gewechselt wurde und die Wechsel nicht in der
+    // Reihenfolge gespeichert sind, in der ihre Stände aneinander anschließen (genau der Fall, den 0.29.0 falsch las).
+    // Gedeckt ist eine Abweichung nur, wenn der Kern von heute dort **dasselbe ausgibt wie an demselben Bestand mit den
+    // Wechseln in der wirklichen Reihenfolge** (`reference`): jede Zahl, jede Kennung, jeder Hinweis.
+    when: (_d, stock, c) => {
+      if (c.reference === undefined || orderedOf(stock) === undefined || !swapsOutOfOrder(stock)) return false
+      const key = typeof c.now === 'object' && c.now !== null ? c.now : null
+      const cached = key === null ? undefined : sameAsReference.get(key)
+      if (cached !== undefined && cached.reference === c.reference) return cached.same
+      const same = c.at in c.reference && differencesOf(c.reference[c.at], c.now, { limit: 1 }).length === 0
+      if (key !== null) sameAsReference.set(key, { reference: c.reference, same })
+      return same
+    },
+    sentence: 'Verbrauch: Wurde ein Zähler an einem Tag zweimal gewechselt und der zweite Wechsel zuerst eingetragen, rechnete Version 0.29.0 einen negativen Verbrauch und ließ eine weitere Menge unverteilt. Jetzt gilt die Reihenfolge, in der die Stände aneinander anschließen; Verbrauch und Anteile in offenen Abrechnungen ändern sich entsprechend (#1361).',
+    example: () => sameDaySwapCase(1).stock,
+    exampleOptions: () => sameDaySwapCase(1).options,
   },
   // ---------- Krumm gespeicherte Tage und Monate ----------
   {
