@@ -8,6 +8,18 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import * as calc from '../src/calc.ts'
+import * as heating from '../src/heating.ts'
+import * as dhw from '../src/dhw.ts'
+import * as co2 from '../src/co2.ts'
+import * as co2Refund from '../src/co2Refund.ts'
+import * as halfSplit from '../src/halfSplit.ts'
+import * as fuel from '../src/fuel.ts'
+import * as ownedWindow from '../src/ownedWindow.ts'
+import * as cheapRent from '../src/cheapRent.ts'
+import * as outflow from '../src/outflow.ts'
+import * as rentAllocation from '../src/rentAllocation.ts'
+import * as meterRest from '../src/meterRest.ts'
+import * as caretaker from '../src/caretaker.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { distributionStock, roomStock } from './distributionStocks.ts'
 import { BRANCH_STOCKS, BRANCH_STOCK_TODAY, ownershipDistributionStock, settleAll, type BranchStock } from './branchStocks.ts'
@@ -18,11 +30,15 @@ const asOf = BRANCH_STOCK_TODAY
 function around(snapshot: Snapshot): void {
   calc.rentLedger(snapshot, { asOf })
   calc.consumptionOverview(snapshot, { asOf })
+  // Kleine Helfer, die nur die Routen rufen.
+  calc.daysInYear(snapshot.year)
+  calc.overlapDays(snapshot.period.from, null, snapshot.year)
   for (const t of snapshot.tenancies.slice(0, 2)) {
     calc.rentStatement(snapshot, t.id, { asOf })
     calc.rentSlicesOf(snapshot, t.id)
     calc.rentOpenByMonth(snapshot, t.id, { asOf })
     calc.baseRentArrears(snapshot, t.id, { asOf })
+    calc.rentViaStatementByMonth(snapshot, t.id, { asOf })
   }
   for (const plant of snapshot.heatingPlants ?? []) calc.booksFuel(snapshot, plant.id, snapshot.period)
 }
@@ -55,15 +71,21 @@ export function runAllStocks(seeds: number): { stocks: number, settlements: numb
 
 // ---------- Mitgeschriebene Aufrufe der Tests ----------
 
-export type KernelCall = { fn: string, args: unknown[] }
+// `mod` fehlt bei Aufrufen an calc.ts.
+export type KernelCall = { mod?: string, fn: string, args: unknown[] }
+const MODULES: Record<string, object> = {
+  'calc.ts': calc, 'heating.ts': heating, 'dhw.ts': dhw, 'co2.ts': co2, 'co2Refund.ts': co2Refund, 'halfSplit.ts': halfSplit, 'fuel.ts': fuel,
+  'ownedWindow.ts': ownedWindow, 'cheapRent.ts': cheapRent, 'outflow.ts': outflow, 'rentAllocation.ts': rentAllocation, 'meterRest.ts': meterRest, 'caretaker.ts': caretaker,
+}
 export const CALLS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'test', 'fixtures', 'kern', 'aufrufe.jsonl.gz')
-// Maps und Sets stehen als benannte Hülle in der Datei (kernelRecorder.mjs).
+// Maps und Sets stehen als benannte Hülle in der Datei, ein Rückruf als Marke (kernelRecorder.mjs).
 export const decodeCall = (text: string): KernelCall => JSON.parse(text, (_key, v: unknown) => {
   if (v !== null && typeof v === 'object') {
     const map: unknown = Reflect.get(v, '__map')
     if (Array.isArray(map)) return new Map(map)
     const set: unknown = Reflect.get(v, '__set')
     if (Array.isArray(set)) return new Set(set)
+    if (Reflect.get(v, '__fn') === true) return () => true
   }
   return v
 })
@@ -71,11 +93,12 @@ export function readCalls(file = CALLS_FILE): string[] {
   if (!fs.existsSync(file)) return []
   return zlib.gunzipSync(fs.readFileSync(file)).toString('utf8').split('\n').filter((line) => line !== '')
 }
+export const knows = (call: KernelCall): boolean => typeof Reflect.get(MODULES[call.mod ?? 'calc.ts'] ?? {}, call.fn) === 'function'
 // Ruft den Kern wie der Test, der den Aufruf mitgeschrieben hat. Manche Tests prüfen, dass der Kern einen krummen
 // Bestand ablehnt; der Fehler gehört dann zum Aufruf.
 export function replay(call: KernelCall): void {
-  const fn: unknown = Reflect.get(calc, call.fn)
-  if (typeof fn !== 'function') throw new Error(`Der Kern kennt ${call.fn} nicht mehr; die Aufrufe sind neu mitzuschreiben (scripts/kern-abdeckung.mjs --ernten).`)
+  const fn: unknown = Reflect.get(MODULES[call.mod ?? 'calc.ts'] ?? {}, call.fn)
+  if (typeof fn !== 'function') throw new Error(`Der Kern kennt ${call.mod ?? 'calc.ts'}:${call.fn} nicht mehr; die Aufrufe sind neu mitzuschreiben (scripts/kern-abdeckung.mjs --ernten).`)
   try { Reflect.apply(fn, undefined, call.args) } catch { /* gehört zum Aufruf */ }
 }
 export function replayAll(): number {
