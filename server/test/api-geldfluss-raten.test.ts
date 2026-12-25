@@ -4,9 +4,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { cashRows } from '../../shared/cashFlow.ts'
 import type { PropertyReturn } from '../../shared/propertyReturn.ts'
 import type { CostItem, ItemFinancing, Loan, Property, Tenancy, Unit } from '../../shared/types.ts'
+import { databaseFile } from '../src/db/open.ts'
 import { type Server, restore, storedDb, uploadBelegFile, withEnv } from '../testing/api.ts'
 import { newest, revert } from '../testing/revert.ts'
 
@@ -212,3 +214,14 @@ test('Darlehen eines anderen Hauses löschen lässt dort keine verwaiste Zuordnu
     assert.deepEqual(await s.api(`/api/item-financing?property=${b.id}`), [])
   })
 })
+
+test('#1394: Konditionen ab „2025-13-01“: Der Bericht antwortet und nennt den Tag statt einer Schätzung', () => withEnv(NOW, async (s) => {
+  await setup(s)
+  const terms = [{ validFrom: null, rateMilli: 3800, paymentCents: 145_000, repaymentKind: 'annuity', fixedUntil: null }, { validFrom: '2025-12-31', rateMilli: 4000, paymentCents: 145_000, repaymentKind: 'annuity', fixedUntil: null }]
+  await send(s, 'POST', '/api/loans', { label: 'Anbau', amountCents: 5_000_000, paidOutOn: '2025-01-01', terms })
+  const db = new DatabaseSync(databaseFile(s.dataDir))
+  try { db.prepare("UPDATE loan_terms SET valid_from = '2025-13-01' WHERE valid_from IS NOT NULL").run() } finally { db.close() }
+  const row = cashRows([{ name: 'Haus', years: (await s.api<PropertyReturn>('/api/property-return')).cash }], false, true).find((r) => r.year === 2026) ?? assert.fail('2026 fehlt')
+  assert.ok(row.notes.some((n) => n.startsWith('Keine Schätzung möglich für „Anbau“: Beim Darlehen steht unter „Gilt ab“ (Konditionen) „2025-13-01“')), row.notes.join('\n'))
+  assert.ok(row.missingLoans.some((l) => l.label === 'Anbau'))
+}))

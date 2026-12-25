@@ -22,11 +22,14 @@
 //   unbekannt: Vom Jahr des Endes bis zu dem der Ablösung steht dann ein Grund statt einer Schlusszahlung, die es nicht gab.
 // - Nennt die Bank später noch eine Restschuld, war das Darlehen mit einem Ende, einer Ablösung oder einer Null nicht zu Ende.
 //   Bis zu diesem Bankwert steht dann ein Grund und keine Schlusszahlung.
+// - Ein Tag, den es nicht gibt („2025-13-01“, alter Bestand), ist keine Angabe, mit der sich rechnen lässt (#1394): Jedes Jahr, das
+//   geschätzt würde, nennt ihn (`unreadableDay`). Ohne die Kondition weiterzurechnen ergäbe still andere Zinsen.
 // - Ausdrücklich 0 % wird gerechnet (Familiendarlehen), ein fehlender Zins nicht.
 // Nicht abgebildet: vierteljährliche oder jährliche Raten, Auszahlung in Teilen, Bereitstellungszinsen, veränderlicher Zins, Gebühren, Disagio.
 import { compareText } from './apportion.ts'
 import { germanDate } from './law/register.ts'
-import { dayAfter } from './time/day.ts'
+import { dayAfter, dayBefore, rollsToDay } from './time/day.ts'
+import { daysInMonth } from './time/month.ts'
 import { matchesEnd, openBalance, owedFrom, paidOffLate, PAYOFF_GRACE_DAYS } from './loans.ts'
 import { loanYearShares, sharesOnDay, type LoanDayShares, type LoanShareKey, type LoanYearShares } from './loanShares.ts'
 import type { Loan, LoanRepayment, LoanRepaymentKind, LoanTerm, LoanYear } from './types.ts'
@@ -42,6 +45,8 @@ export type LoanEstimateReason =
   | 'beforePayout'
   // Eine Sondertilgung oder ein Bankwert liegt vor der Auszahlung: Eine der Angaben stimmt nicht
   | 'entryBeforePayout'
+  // Ein Tag des Darlehens, den es im Kalender nicht gibt; `unreadable` nennt ihn, wie er gespeichert ist
+  | 'unreadableDay'
   | 'missingAmount'
   | 'missingPaidOutOn'
   | 'missingRate'
@@ -63,7 +68,8 @@ export type LoanEstimateReason =
 
 // Der Tag zum Grund: `termsUntil` bei `fixedRateEnded` der letzte Tag mit Konditionen, `termsFrom` bei `missingRate` der erste,
 // wenn nur spätere eingetragen sind, `paidOffOn` bei `paidOffLate` und `payoffShort` die Ablösung
-type GapDay = { termsUntil?: string; termsFrom?: string; paidOffOn?: string }
+type GapDay = { termsUntil?: string; termsFrom?: string; paidOffOn?: string; unreadable?: UnreadableLoanDay }
+export type UnreadableLoanDay = { field: 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'validFrom' | 'fixedUntil' | 'repayment'; value: string }
 export type LoanEstimateGap = { reason: LoanEstimateReason } & GapDay
 
 // `settled`: abgelöst, höchstens 2 % neben der Schätzung. `partial`: mehr darunter, das Darlehen läuft weiter. `excess`: mehr
@@ -105,12 +111,10 @@ export type LoanEstimate = { years: LoanEstimateYear[]; monthEndAssumed: boolean
 
 // Ein Zinstag ist eine ganze Zahl: 360 je Jahr, 30 je Monat. Aufgelaufene Zinsen stehen ungerundet als
 // Cent * Tausendstel Prozent * Tage in einem BigInt, denn das Produkt überschreitet die sicheren ganzen Zahlen.
-const DAY_MS = 86_400_000
 const PER_CENT = 36_000_000n
 const roundDiv = (n: bigint, d: bigint): number => Number((2n * n + d) / (2n * d))
-const lastDayOf = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate()
-const dayBefore = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10)
 const pad = (n: number): string => String(n).padStart(2, '0')
+const lastDayOf = (year: number, month: number): number => daysInMonth(`${String(year).padStart(4, '0')}-${pad(month)}`)
 const yearOfIso = (iso: string): number => Number(iso.slice(0, 4))
 
 const payoffResult = (balance: number, paid: number): LoanPayoffResult =>
@@ -147,6 +151,17 @@ export function payoffDoubt(loan: LoanEstimateInput, date: string): 'later' | 'd
 export const paidAfter = (loan: Pick<LoanEstimateInput, 'repayments' | 'years'>, date: string): boolean =>
   loan.repayments.some((r) => r.date > date) || loan.years.some((y) => y.year > yearOfIso(date) && (y.principalCents ?? 0) > 0)
 
+// Der erste Tag des Darlehens, mit dem die Schätzung nicht rechnen kann; die Konditionen zuerst
+function unreadableDayOf(loan: LoanEstimateInput): UnreadableLoanDay | null {
+  const days: [UnreadableLoanDay['field'], string | null | undefined][] = [
+    ...loan.terms.flatMap((t): [UnreadableLoanDay['field'], string | null][] => [['validFrom', t.validFrom], ['fixedUntil', t.fixedUntil]]),
+    ['paidOutOn', loan.paidOutOn], ['firstPaymentOn', loan.firstPaymentOn], ['endsOn', loan.endsOn],
+    ...loan.repayments.map((r): [UnreadableLoanDay['field'], string] => ['repayment', r.date]),
+  ]
+  for (const [field, value] of days) if (value != null && !rollsToDay(value)) return { field, value }
+  return null
+}
+
 // Bricht die Rechnung mit einem Grund ab, bleibt er bis zum nächsten Bankwert stehen.
 function guarded(run: () => State): State {
   try {
@@ -158,6 +173,7 @@ function guarded(run: () => State): State {
 }
 
 function estimator(loan: LoanEstimateInput) {
+  const unreadable = unreadableDayOf(loan)
   // 31 heißt Monatsende
   const payDay = ((): number => {
     if (!loan.firstPaymentOn) return 31
@@ -178,7 +194,7 @@ function estimator(loan: LoanEstimateInput) {
   const firstFull = loan.firstPaymentOn ? dayIndex(loan.firstPaymentOn) : payout === null ? null : payout + 29
   // Beginn einer Stufe ist der Zinstag nach dem Kalendertag davor. So schließt sie immer an eine Bindung bis zum Vortag an,
   // auch über den Februar und den 31. hinweg, die als Zinstage keine eigene Nummer haben.
-  const terms = loan.terms
+  const terms = (unreadable === null ? loan.terms : [])
     .map((t) => ({ t, from: t.validFrom === null ? -Infinity : dayIndex(dayBefore(t.validFrom)) + 1, until: t.fixedUntil === null ? Infinity : dayIndex(t.fixedUntil) }))
     .sort((a, b) => compareText(a.t.validFrom ?? '', b.t.validFrom ?? ''))
   // Mehrere Ablösungen eines Tages sind eine; am selben Tag kommt sie nach Sondertilgung und Zuschuss.
@@ -200,7 +216,7 @@ function estimator(loan: LoanEstimateInput) {
   // Erst später abgelöst: Bis dahin bestand die Schuld weiter, mit Zinsen, die niemand eingetragen hat
   const late = closing === null && end !== null ? payoffsOf.filter((r) => r.date > end.date).at(-1) ?? null : null
   const close = closing ?? late ?? end
-  const noStage = (): Stop => { const from = terms[0]?.t.validFrom; return new Stop('missingRate', from ? { termsFrom: from } : {}) }
+  const noStage = (): Stop => { if (unreadable !== null) return new Stop('unreadableDay', { unreadable }); const from = terms[0]?.t.validFrom; return new Stop('missingRate', from ? { termsFrom: from } : {}) }
 
   // Zu spät abgelöst: was laut Schätzung am Ende offen war, und ob die Zahlungen danach es decken
   let lateOwed: { cents: number; date: string } | null = null
@@ -265,6 +281,7 @@ function estimator(loan: LoanEstimateInput) {
 
   // Rechnet ein Jahr bis `until` und führt `debt` weiter. Am selben Tag kommt die Rate vor der Sondertilgung.
   const runYear = (debt: Debt, year: number, until: string) => {
+    if (unreadable !== null && debt.balance > 0) throw noStage()
     const sum = { interestCents: 0, principalCents: 0, finalCents: 0, extraCents: 0, grantCents: 0, payoffCents: 0, payoffDifferenceCents: 0 }
     let payoff: LoanPayoffResult | null = null
     const events: { index: number; order: number; run: () => void }[] = []
@@ -472,6 +489,7 @@ export const ESTIMATE_WORD = 'Schätzung'
 const REASONS: Record<LoanEstimateReason, string> = {
   beforePayout: 'Das Darlehen war noch nicht ausgezahlt.',
   entryBeforePayout: 'Eine Zahlung oder ein Jahreswert liegt vor dem Tag der Auszahlung. Prüfen Sie „Ausgezahlt am“ und die Einträge.',
+  unreadableDay: 'Ein Tag dieses Darlehens steht so nicht im Kalender. Prüfen Sie die Tage des Darlehens.',
   missingAmount: 'Dafür fehlt der Darlehensbetrag oder eine frühere Restschuld laut Bank.',
   missingPaidOutOn: 'Dafür fehlt der Tag unter „Ausgezahlt am“ oder eine frühere Restschuld laut Bank.',
   missingRate: 'Dafür fehlt der Sollzins.',
@@ -492,7 +510,17 @@ export const payoffBeforeEndText = (date: string, endsOn: string): string => `Da
 export const payoffLaterText = (date: string): string => `Nach der Ablösung vom ${germanDate(date)} ist noch eine Tilgung oder Zahlung eingetragen, das Darlehen gilt seitdem trotzdem als abgelöst. ${PAYOFF_ANSWER}`
 export const payoffTooHighText = (date: string, withTerms: boolean): string => `Nach der Ablösung vom ${germanDate(date)} ist noch eine Tilgung oder Zahlung eingetragen, nach den eingetragenen Werten war das Darlehen da schon abgelöst. Prüfen Sie den Betrag der Ablösung${withTerms ? ' und die Konditionen' : ''}.`
 export const payoffDoubtText = (date: string): string => `Die Ablösung vom ${germanDate(date)} liegt weit unter der letzten bekannten Schuld, das Darlehen gilt seitdem trotzdem als abgelöst. ${PAYOFF_ANSWER}`
-export function estimateReasonText({ reason, termsUntil, termsFrom, paidOffOn }: LoanEstimateGap): string {
+// Wo der Tag im Fenster steht, und über welchen Knopf am Darlehen man dorthin kommt
+const LOAN_DAY_PLACES: Record<UnreadableLoanDay['field'], [where: string, button: string]> = {
+  validFrom: ['unter „Gilt ab“ (Konditionen)', '✎ Bearbeiten'], fixedUntil: ['unter „Zinsbindung bis“', '✎ Bearbeiten'], paidOutOn: ['unter „Ausgezahlt am“', '✎ Bearbeiten'],
+  firstPaymentOn: ['unter „Erste Rate am, falls bekannt“', '✎ Bearbeiten'], endsOn: ['unter „Ende des Darlehens“', '✎ Bearbeiten'],
+  repayment: ['bei einer Sondertilgung, einem Zuschuss oder einer Ablösung', 'Jahreswerte und Dokumente'],
+}
+export function estimateReasonText({ reason, termsUntil, termsFrom, paidOffOn, unreadable }: LoanEstimateGap): string {
+  if (unreadable !== undefined) {
+    const [where, button] = LOAN_DAY_PLACES[unreadable.field]
+    return `Beim Darlehen steht ${where} „${unreadable.value}“, und diesen Tag gibt es nicht. Deshalb schätzt Mietfuchs nichts. Tragen Sie den Tag über „${button}“ neu ein.`
+  }
   if (termsUntil !== undefined) return `Die eingetragenen Konditionen reichen bis zum ${germanDate(termsUntil)}. Ab dem ${germanDate(dayAfter(termsUntil))} fehlen die neuen Konditionen.`
   if (termsFrom !== undefined) return `Die eingetragenen Konditionen gelten erst ab dem ${germanDate(termsFrom)}. Für die Zeit davor fehlen Sollzins und Rate.`
   if (reason === 'payoffShort' && paidOffOn !== undefined) return payoffShortText(paidOffOn)

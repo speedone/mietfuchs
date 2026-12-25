@@ -193,7 +193,7 @@ test('krumme Tage in jeder Tabelle: keine lesende Route antwortet mit einem Serv
       if (set.length > 0) {
         poisoned += set.length
         for (const r of await ask(live)) {
-          if (r.status >= 500 && !KNOWN.some((k) => group.some((t) => t.table === k.table) && r.route.startsWith(k.route))) findings.push(`${set.join(', ')} = „${poison}“: ${r.route.replace(/\?property=.*$/, '')} ${r.status} ${r.text}`)
+          if (r.status >= 500) findings.push(`${set.join(', ')} = „${poison}“: ${r.route.replace(/\?property=.*$/, '')} ${r.status} ${r.text}`)
         }
       }
       sql(s, (db) => group.forEach(({ table, columns }, i) => { for (const row of before[i] ?? []) for (const c of columns) db.prepare(`UPDATE "${table}" SET "${c}" = ? WHERE rowid = ?`).run(row[c] as string | null, row.rid as number) }))
@@ -210,10 +210,6 @@ test('krumme Tage in jeder Tabelle: keine lesende Route antwortet mit einem Serv
 const MIN_LIVE = 115
 const MIN_POISONED = 150
 const TABLES_AT_ONCE = 4
-// Serverfehler, die es schon vor der Umstellung auf shared/time gab und die ein eigenes Thema sind
-const KNOWN: readonly { table: string; route: string; why: string }[] = [
-  { table: 'loan_terms', route: '/api/property-return', why: 'die Zinsschätzung eines Darlehens rechnet mit dem Beginn einer Kondition, wie er gespeichert ist („Invalid time value“ bei „2025-13-01“); eine Kondition wegzulassen änderte die Zinsen still' },
-]
 // Tabellen, die keine erfundene Zeile bekommen, mit Grund. Ihre Datumsspalten prüft dieser Test nicht.
 const KEEP_EMPTY: Readonly<Record<string, string>> = {
   period_changes: 'Wechsel des Abrechnungszeitraums',
