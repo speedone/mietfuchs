@@ -10,8 +10,12 @@ import { fileURLToPath } from 'node:url'
 import { asKernel, outputsOf, type CompareStock, type OutputOptions } from './kernelCompare.ts'
 import { loadKernelBundle, type BundleName } from './kernelBundles.ts'
 
-function withoutFunctions(value: unknown): unknown {
+// Was die Übertragung trägt (`serialize` von v8): Zahlen bitgleich samt NaN und -0, `undefined`, Map, Set und Datum.
+// Nur Funktionen nicht; sie sind keine Ausgabe und fallen vorher weg. Gegenstände kommen als Kopien an: Wer eine Marke
+// erkennen will (`$nichtVergleichbar`, `$fehler`), erkennt sie am Schlüssel.
+export function withoutFunctions(value: unknown): unknown {
   if (typeof value === 'function') return undefined
+  if (value instanceof Date) return value
   if (value instanceof Map) return new Map([...value].map(([k, v]) => [k, withoutFunctions(v)]))
   if (value instanceof Set) return new Set([...value].map(withoutFunctions))
   if (Array.isArray(value)) return value.map(withoutFunctions)

@@ -18,8 +18,9 @@
 // Aufruf vom Repo-Root:
 //   node scripts/kernel-compare-db.mjs <Pfad zur mietfuchs.sqlite>            gegen Version 0.29.0, Tag: heute
 //   node scripts/kernel-compare-db.mjs <Datei> --kernel basis --today 2026-12-31 --technisch
-// Endet mit 1, wenn eine Abweichung ohne bekannten Grund bleibt.
+// Endet mit 1, wenn eine Abweichung ohne bekannten Grund bleibt, und mit 2, wenn die Datei kein Bestand von Mietfuchs ist.
 import fs from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import os from 'node:os'
 import path from 'node:path'
 import { openDatabase, DB_FILE_NAME } from '../server/src/db/open.ts'
@@ -29,7 +30,7 @@ import { asKernel, compareStock, currentOutputs, kindOf } from '../server/testin
 import { ALLOWED_DIFFERENCES } from '../server/testing/kernelDifferences.ts'
 import { loadKernelBundle } from '../server/testing/kernelBundles.ts'
 import { outputsInChild, unfinished } from '../server/testing/kernelRun.ts'
-import { registerStraight } from '../server/testing/kernelStocks.ts'
+import { hangs029, registerStraight } from '../server/testing/kernelStocks.ts'
 import { localDay } from '../shared/today.ts'
 
 const args = process.argv.slice(2)
@@ -45,9 +46,19 @@ if (!source || source.startsWith('--') || (which !== '029' && which !== 'basis')
   console.error('Aufruf: node scripts/kernel-compare-db.mjs <mietfuchs.sqlite> [--kernel 029|basis] [--today JJJJ-MM-TT] [--technisch]')
   process.exit(2)
 }
-if (!fs.existsSync(source) || !fs.statSync(source).isFile()) {
-  console.error(`Keine Datei: ${source}`)
+// Was keine Datenbank von Mietfuchs ist, bekommt einen Satz und keinen Programmfehler.
+const refuse = (/** @type {string} */ sentence) => {
+  console.error(sentence)
   process.exit(2)
+}
+if (!fs.existsSync(source)) refuse('Diese Datei gibt es nicht. Geben Sie den Pfad zu Ihrer Datei mietfuchs.sqlite an (sie liegt im Datenordner von Mietfuchs).')
+if (!fs.statSync(source).isFile()) refuse('Das ist ein Ordner und keine Datei. Geben Sie die Datei mietfuchs.sqlite darin an.')
+if (fs.statSync(source).size === 0) refuse('Diese Datei ist leer. Geben Sie Ihre Datei mietfuchs.sqlite aus dem Datenordner von Mietfuchs an.')
+{
+  const head = Buffer.alloc(16)
+  const handle = fs.openSync(source, 'r')
+  try { fs.readSync(handle, head, 0, 16, 0) } finally { fs.closeSync(handle) }
+  if (head.toString('latin1') !== 'SQLite format 3\u0000') refuse('Diese Datei ist keine Datenbank von Mietfuchs. Geben Sie Ihre Datei mietfuchs.sqlite aus dem Datenordner von Mietfuchs an.')
 }
 const name = which === '029' ? 'kern029' : 'kernBasis'
 const oldName = which === '029' ? 'Version 0.29.0' : 'der Stand vor dem Umbau'
@@ -55,9 +66,10 @@ const oldName = which === '029' ? 'Version 0.29.0' : 'der Stand vor dem Umbau'
 // Wie eine Art von Ergebnis für einen Vermieter heißt.
 /** @type {Record<string, string>} */
 const KIND_NAMES = {
-  abrechnung: 'Betriebskostenabrechnung', rohwerte: 'Verteilung vor dem Runden', export: 'Export der Abrechnung', rechnung: 'Rechnung mit Umsatzsteuer', probelauf: 'Probelauf',
-  verbrauch: 'Verbrauch je Zähler', 'verbrauch-wohnung': 'Verbrauch je Wohnung', 'co2-blatt': 'CO₂-Blatt', mietkonto: 'Mietkonto', auszug: 'Auszug des Mietkontos', steuer: 'Anlage V',
-  'offene-posten': 'Offene Posten aus Abrechnungen', nachberechnung: 'Nachberechnung', 'abschluss-leser': 'abgeschlossene Abrechnung (gelesen)',
+  abrechnung: 'Betriebskostenabrechnung', rohwerte: 'Anteile der Mieter, auf Bruchteile eines Cents genau', export: 'Export der Abrechnung', rechnung: 'Rechnung mit Umsatzsteuer',
+  probelauf: 'Nachzahlungen und Guthaben in der Vorschau', verbrauch: 'Verbrauch je Zähler', 'verbrauch-wohnung': 'Verbrauch je Wohnung', 'co2-blatt': 'CO₂-Blatt', mietkonto: 'Mietkonto',
+  auszug: 'Auszug des Mietkontos', steuer: 'Anlage V', 'offene-posten': 'Offene Posten aus Abrechnungen', nachberechnung: 'Nachberechnung',
+  'abschluss-leser': 'Angaben aus einer abgeschlossenen Abrechnung',
 }
 /** @type {string[]} */
 let propertyIds = []
@@ -90,11 +102,50 @@ const list = (/** @type {Iterable<string>} */ places, max = 8) => {
   return all.length <= max ? all.join('; ') : `${all.slice(0, max).join('; ')} und ${all.length - max} weitere`
 }
 
+// Nur für den Test dieses Skripts (server/test/kernel-compare-db.test.ts): MIETFUCHS_VERGLEICH_PROBE=1 zählt zu jedem
+// Cent-Betrag der Rechnung von heute einen Cent dazu, ändert jeden Text (auch Namen, Anschriften, Kontodaten) und kürzt
+// Listen. So entsteht an sehr vielen Stellen eine Abweichung ohne Grund, und der Test sieht, was der Bericht dann nennt.
+const PROBE = process.env.MIETFUCHS_VERGLEICH_PROBE === '1'
+const shifted = (/** @type {any} */ value) => {
+  let lists = 0
+  const walk = (/** @type {any} */ v) => {
+    if (Array.isArray(v)) {
+      v.forEach((x, i) => { if (typeof x === 'string') v[i] = `${x} ~`; else walk(x) })
+      // Jede zweite Liste verliert ihren letzten Eintrag: So entstehen auch Stellen, an denen etwas fehlt oder dazukommt.
+      if (v.length > 1 && lists++ % 2 === 0) v.pop()
+    } else if (v !== null && typeof v === 'object' && !(v instanceof Map) && !(v instanceof Set)) {
+      for (const [key, x] of Object.entries(v)) {
+        if (typeof x === 'number' && /Cents$/.test(key)) v[key] = x + 1
+        else if (typeof x === 'string') v[key] = `${x} ~`
+        else walk(x)
+      }
+    }
+  }
+  walk(value)
+  return value
+}
+
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-kernvergleich-'))
 let failed = false
 try {
   fs.copyFileSync(source, path.join(dir, DB_FILE_NAME))
   for (const suffix of ['-wal', '-shm']) if (fs.existsSync(source + suffix)) fs.copyFileSync(source + suffix, path.join(dir, DB_FILE_NAME + suffix))
+  // Eine SQLite-Datei, die kein Bestand von Mietfuchs ist, würde beim Öffnen zu einem leeren Bestand gemacht.
+  {
+    const probe = new DatabaseSync(path.join(dir, DB_FILE_NAME), { readOnly: true })
+    let tables = 0
+    try {
+      tables = probe.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('properties', 'tenancies', 'cost_items')").get()?.n === 3 ? 3 : 0
+    } catch {
+      tables = 0
+    } finally {
+      probe.close()
+    }
+    if (tables !== 3) {
+      fs.rmSync(dir, { recursive: true, force: true })
+      refuse('Diese Datei ist keine Datenbank von Mietfuchs. Geben Sie Ihre Datei mietfuchs.sqlite aus dem Datenordner von Mietfuchs an.')
+    }
+  }
   const opened = await openDatabase({ dataDir: dir })
   /** @type {any} */
   let stock
@@ -109,43 +160,43 @@ try {
   if (readable.notes.length > 0) registerStraight(stock, readable.source)
   const bundle = asKernel((await loadKernelBundle(name)).modules)
   const options = { asOf: today }
-  const nowOutputs = currentOutputs(stock, options)
-  const oldOutputs = outputsInChild(name, stock, today, {}, 120_000)
+  const nowOutputs = PROBE ? shifted(currentOutputs(stock, options)) : currentOutputs(stock, options)
+  // Wo 0.29.0 bekanntlich nicht fertig wird (`hangs029`), läuft es gar nicht erst; sonst mit Frist.
+  const oldOutputs = name === 'kern029' && hangs029(stock) ? null : outputsInChild(name, stock, today, {}, 60_000)
   const c = compareStock(bundle, name, stock, { ...options, nowOutputs, oldOutputs: oldOutputs ?? unfinished(nowOutputs) })
 
   const count = (/** @type {string} */ key) => (Array.isArray(stock[key]) ? stock[key].length : 0)
+  // Gezählt wird in Ergebnissen, und jedes steht in genau einer Zeile des Berichts: nicht vergleichbar, ohne bekannten
+  // Grund geändert, mit bekanntem Grund geändert oder gleich geblieben.
+  const apart = new Set([...c.notComparable, ...c.refused])
+  const compared = c.outputs.filter((key) => !apart.has(key))
+  const withoutReason = new Set(c.unexplained.map((d) => d.at ?? d.path))
+  const withReason = new Set(c.differences.filter((d) => !c.unexplained.includes(d)).map((d) => d.at ?? d.path).filter((key) => !withoutReason.has(key)))
+  const same = compared.filter((key) => !withoutReason.has(key) && !withReason.has(key)).length
   const kinds = new Map()
-  for (const key of c.filled) kinds.set(kindOf(key), (kinds.get(kindOf(key)) ?? 0) + 1)
-  const changedKeys = new Set(c.differences.map((d) => d.at ?? d.path))
-  const same = c.filled.filter((key) => !changedKeys.has(key)).length
+  for (const key of compared) kinds.set(kindOf(key), (kinds.get(kindOf(key)) ?? 0) + 1)
 
   console.log(`Vergleich: ${oldName} gegen die Rechnung von heute, Stichtag ${today.slice(8)}.${today.slice(5, 7)}.${today.slice(0, 4)}`)
   console.log('')
   console.log('Was verglichen wurde')
   console.log(`  Ihr Bestand: ${count('properties')} Objekte, ${count('units')} Einheiten, ${count('tenancies')} Mietverhältnisse, ${count('costItems')} Kostenpositionen, ${count('payments')} Zahlungen, ${count('readings')} Ablesungen, ${count('closedSettlements') + count('closedHeatingSettlements')} abgeschlossene Abrechnungen.`)
-  console.log(`  Daraus hat Mietfuchs ${c.filled.length} Ergebnisse zweimal gerechnet, einmal wie ${oldName} und einmal wie heute, und jede Zahl darin verglichen:`)
-  console.log(`  ${[...kinds].map(([k, n]) => `${n} × ${KIND_NAMES[k] ?? k}`).join(', ')}.`)
-  console.log('  Abgeschlossene Abrechnungen selbst werden nicht neu gerechnet; sie bleiben, wie sie zugestellt wurden.')
+  console.log(`  Daraus hat Mietfuchs ${compared.length} Ergebnisse zweimal gerechnet, einmal wie ${oldName} und einmal wie heute, und jede Zahl darin verglichen:`)
+  console.log(`  ${[...kinds].map(([k, n]) => `${n} × ${KIND_NAMES[k] ?? 'Sonstiges'}`).join(', ')}.`)
+  console.log('  Abgeschlossene Abrechnungen selbst werden nicht neu gerechnet; sie bleiben, wie sie zugestellt wurden. Verglichen wird nur, was Mietfuchs für spätere Jahre, die Steuer und das Mietkonto aus ihnen liest.')
   if (oldOutputs === null) console.log(`  Achtung: ${oldName} ist an diesem Bestand nicht fertig geworden (hängen geblieben oder abgebrochen). Verglichen ist deshalb nur, ob die Rechnung von heute zum richtig gelesenen Bestand passt.`)
   if (readable.notes.length > 0) console.log(`  In Ihrem Bestand stehen ${readable.notes.length} Tage oder Monate in einer Schreibweise, die ${oldName} nicht las (etwa 2025-7 statt 2025-07). Die Abrechnung nennt die Stellen.`)
   console.log('')
-  console.log(`1. Gleich geblieben: ${same} von ${c.filled.length} Ergebnissen. Dort stimmt jede Zahl überein.`)
+  console.log(`1. Gleich geblieben: ${same} von ${compared.length} Ergebnissen. Dort stimmt jede Zahl überein.`)
   console.log('')
   const explained = ALLOWED_DIFFERENCES.filter((a) => a.kernel === name && (c.used.get(a.id) ?? 0) > 0)
-  console.log(`2. Geändert, mit bekanntem Grund: ${c.differences.length - c.unexplained.length} Stellen${explained.length === 0 ? '. Nichts.' : ':'}`)
+  console.log(`2. Geändert, mit bekanntem Grund: ${c.differences.length - c.unexplained.length} Stellen in ${withReason.size} Ergebnissen${explained.length === 0 ? '. Nichts.' : ':'}`)
   for (const a of explained) {
     const places = c.differences.filter((d) => !c.unexplained.includes(d) && a.path.test(d.path) && a.kinds.includes(/** @type {any} */ (kindOf(d.path)))).map((d) => placeOf(d.at ?? d.path))
     console.log(`  - ${a.sentence}`)
     console.log(`    Betrifft ${c.used.get(a.id)} Stellen: ${list(places)}.`)
   }
   console.log('')
-  const missing = [...new Set(c.notComparable.map((key) => KIND_NAMES[kindOf(key)] ?? kindOf(key)))]
-  const refusedKinds = [...new Set(c.refused.map((key) => KIND_NAMES[kindOf(key)] ?? kindOf(key)))]
-  console.log(`3. Nicht vergleichbar: ${c.notComparable.length + c.refused.length} Ergebnisse${c.notComparable.length + c.refused.length === 0 ? '. Nichts.' : ':'}`)
-  if (c.notComparable.length > 0) console.log(`  - ${c.notComparable.length} × kannte ${oldName} noch nicht (${missing.join(', ')}). Hier gibt es nichts zu vergleichen.`)
-  if (c.refused.length > 0) console.log(`  - ${c.refused.length} × lehnen beide Rechnungen mit derselben Meldung ab (${refusedKinds.join(', ')}). Das ist gleich geblieben, trägt aber keine Zahl; bei „Rechnung mit Umsatzsteuer“ heißt es nur, dass der Mieter keine Umsatzsteuer zahlt.`)
-  console.log('')
-  console.log(`4. Geändert, ohne bekannten Grund: ${c.unexplained.length} Stellen${c.unexplained.length === 0 ? '. Nichts: Jede Abweichung ist erklärt.' : ':'}`)
+  console.log(`3. Geändert, ohne bekannten Grund: ${c.unexplained.length} Stellen in ${withoutReason.size} Ergebnissen${c.unexplained.length === 0 ? '. Nichts: Jede Abweichung ist erklärt.' : ':'}`)
   if (c.unexplained.length > 0) {
     console.log(`  Betrifft: ${list(c.unexplained.map((d) => placeOf(d.at ?? d.path)), 12)}.`)
     console.log('  Was jetzt zu tun ist:')
@@ -154,6 +205,12 @@ try {
     console.log('  - Melden Sie die Abweichung an Mietfuchs und fügen Sie diesen Bericht bei. Er enthält keine Namen und keine Texte aus Ihrem Bestand;')
     console.log('    mit der Angabe --technisch nennt er zusätzlich die genaue Stelle und beide Werte.')
   }
+  console.log('')
+  const missing = [...new Set(c.notComparable.map((key) => KIND_NAMES[kindOf(key)] ?? 'Sonstiges'))]
+  const refusedKinds = [...new Set(c.refused.map((key) => KIND_NAMES[kindOf(key)] ?? 'Sonstiges'))]
+  console.log(`Nicht verglichen: ${apart.size} weitere Ergebnisse${apart.size === 0 ? '. Nichts.' : ':'}`)
+  if (c.notComparable.length > 0) console.log(`  - ${c.notComparable.length} × kannte ${oldName} noch nicht (${missing.join(', ')}). Hier gibt es nichts zu vergleichen.`)
+  if (c.refused.length > 0) console.log(`  - ${c.refused.length} × lehnen beide Rechnungen mit derselben Meldung ab (${refusedKinds.join(', ')}). Das ist gleich geblieben, trägt aber keine Zahl; bei „Rechnung mit Umsatzsteuer“ heißt es nur, dass der Mieter keine Umsatzsteuer zahlt.`)
   if (technical && c.differences.length > 0) {
     console.log('')
     console.log('Technisch: jede Abweichung mit Stelle, altem und neuem Wert (Kennungen als *)')
@@ -161,6 +218,14 @@ try {
     if (c.differences.length > 200) console.log(`  … und ${c.differences.length - 200} weitere`)
   }
   failed = c.unexplained.length > 0
+} catch (e) {
+  // Kein Programmfehler mit Stapel und Wegwerfordner, und keine Meldung, die etwas aus dem Bestand zitieren könnte: nur,
+  // welche Art von Fehler es war. Mit --technisch dazu die Meldung ohne alles in Anführungszeichen und ohne Pfade.
+  const kind = e instanceof Error ? e.constructor.name : 'Fehler'
+  const text = (e instanceof Error ? e.message : String(e)).replace(/„[^“]*“|"[^"]*"|'[^']*'/g, '…').replace(/(?:[A-Za-z]:)?[\\/][^\s:]+/g, '…').split('\n')[0]?.slice(0, 200) ?? ''
+  console.error(`Der Vergleich ließ sich an dieser Datei nicht rechnen (${kind}). Ist es Ihre Datei mietfuchs.sqlite, und lässt sie sich mit Mietfuchs öffnen?${technical ? ` Meldung: ${text}` : ' Mit --technisch nennt das Skript die Meldung.'}`)
+  fs.rmSync(dir, { recursive: true, force: true })
+  process.exit(2)
 } finally {
   fs.rmSync(dir, { recursive: true, force: true })
 }
