@@ -30,6 +30,7 @@
 //
 // Daten sind ISO-Zeichenketten 'JJJJ-MM-TT' und werden in UTC gerechnet wie im übrigen Projekt; die
 // Zeitzone des Rechners spielt keine Rolle.
+import { dayAt, dayNumber, dayOf, isDay, weekday } from './time/day.ts'
 import type { FederalState } from './types.ts'
 import { STATE_CODES } from './states.ts'
 import { versionAt } from './law/register.ts'
@@ -47,25 +48,19 @@ export type LocalHoliday = Holiday & { where: string }
 
 // ---------- Datum ----------
 
-const ISO = /^(\d{4})-(\d{2})-(\d{2})$/
-const MS_DAY = 86_400_000
-
-const isoOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
-const utcOf = (year: number, month: number, day: number): number => Date.UTC(year, month - 1, day)
-
-// Wirft bei allem, was kein Kalendertag ist, auch beim 31.02.: Eine Frist aus einem falschen Datum
-// wäre ein stiller Fehler.
+// **Fristen sind strenger als Zeiträume.** Gezählt wird über shared/time, aber anders als dort (wo der 30.02. eines
+// alten Bestands als 02.03. mitzählt) wirft hier alles, was kein Kalendertag ist, auch der 31.02.: Eine Frist aus einem
+// falschen Datum wäre ein stiller Fehler. Zurück kommt die Nummer des Tages.
 export function parseIsoDate(date: string): number {
-  const m = ISO.exec(date)
-  const ms = m ? utcOf(Number(m[1]), Number(m[2]), Number(m[3])) : Number.NaN
-  if (!m || Number.isNaN(ms) || isoOf(ms) !== date) throw new RangeError(`„${date}“ ist kein Datum in der Form JJJJ-MM-TT.`)
-  return ms
+  if (!isDay(date)) throw new RangeError(`„${date}“ ist kein Datum in der Form JJJJ-MM-TT.`)
+  return dayNumber(date)
 }
 
-export const addDays = (date: string, days: number): string => isoOf(parseIsoDate(date) + days * MS_DAY)
+// Der Tag `days` Tage danach (oder davor), für Fristen: wirft bei einem Tag, den es nicht gibt.
+export const addDaysStrict = (date: string, days: number): string => dayOf(parseIsoDate(date) + days)
 
-// 0 = Sonntag … 6 = Samstag, in UTC.
-export const weekdayOf = (date: string): number => new Date(parseIsoDate(date)).getUTCDay()
+// 0 = Sonntag … 6 = Samstag.
+export const weekdayOf = (date: string): number => { parseIsoDate(date); return weekday(date) }
 
 // Ostersonntag im gregorianischen Kalender (anonymer gregorianischer Algorithmus nach Meeus,
 // Jones und Butcher). Geprüft gegen die Osterdaten der Vergleichsliste 1995 bis 2100.
@@ -84,21 +79,21 @@ export function easterSunday(year: number): string {
   const m = Math.floor((a + 11 * h + 22 * l) / 451)
   const month = Math.floor((h + l - 7 * m + 114) / 31)
   const day = ((h + l - 7 * m + 114) % 31) + 1
-  return isoOf(utcOf(year, month, day))
+  return dayAt(year, month, day)
 }
 
 // Buß- und Bettag: der Mittwoch vor dem 23. November.
 function repentanceDay(year: number): string {
-  const nov22 = utcOf(year, 11, 22)
-  const back = (new Date(nov22).getUTCDay() - 3 + 7) % 7
-  return isoOf(nov22 - back * MS_DAY)
+  const nov22 = dayAt(year, 11, 22)
+  const back = (weekday(nov22) - 3 + 7) % 7
+  return addDaysStrict(nov22, -back)
 }
 
 // Der Tag eines Feiertags im Jahr, nach der Schreibweise des Registers ('MM-TT', 'O±n', 'repentance').
 function dateOf(day: string, year: number): string {
   if (day === 'repentance') return repentanceDay(year)
-  if (day.startsWith('O')) return addDays(easterSunday(year), Number(day.slice(1)))
-  return isoOf(utcOf(year, Number(day.slice(0, 2)), Number(day.slice(3, 5))))
+  if (day.startsWith('O')) return addDaysStrict(easterSunday(year), Number(day.slice(1)))
+  return dayAt(year, Number(day.slice(0, 2)), Number(day.slice(3, 5)))
 }
 
 // Jeder Feiertag des Jahres mit der Fassung, die an seinem Tag gilt.

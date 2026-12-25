@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { deadlineOnWorkday, rentDueDate } from '../../shared/deadlines.ts'
-import { addDays, STATE_CODES, weekdayOf } from '../../shared/holidays.ts'
+import { addDaysStrict, STATE_CODES, weekdayOf } from '../../shared/holidays.ts'
 import type { FederalState } from '../../shared/types.ts'
 
 test('dritter Werktag: Samstag zählt nicht', () => {
@@ -90,7 +90,7 @@ test('Abgleich mit der Vergleichsliste 2015 bis 2035, alle Länder', () => {
     for (const token of fixture.varianten[state] ?? assert.fail(state)) {
       const [key = '', yrs] = token.split('@')
       if (yrs !== undefined && !yrs.split(',').some((p) => { const [a, b] = p.split('-').map(Number); return a !== undefined && year >= a && year <= (b ?? a) })) continue
-      out.add(key.startsWith('O') ? addDays(easter, Number(key.slice(1))) : `${year}-${key}`)
+      out.add(key.startsWith('O') ? addDaysStrict(easter, Number(key.slice(1))) : `${year}-${key}`)
     }
     return out
   }
@@ -104,13 +104,13 @@ test('Abgleich mit der Vergleichsliste 2015 bis 2035, alle Länder', () => {
         let n = 0
         for (;;) {
           if (!free(d) && ++n === 3) break
-          d = addDays(d, 1)
+          d = addDaysStrict(d, 1)
         }
         assert.equal(rentDueDate(month, s), d, `${month} ${s}`)
         // Jedes Monatsende als Fristende
-        let end = addDays(m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`, -1)
+        let end = addDaysStrict(m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`, -1)
         const last = end
-        while (free(end)) end = addDays(end, 1)
+        while (free(end)) end = addDaysStrict(end, 1)
         assert.equal(deadlineOnWorkday(last, s), end, `${last} ${s}`)
       }
     }

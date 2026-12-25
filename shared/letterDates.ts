@@ -10,7 +10,7 @@
 // Die Vorgaben ergeben das Verhalten vor #1038: Erstattung und Einzug nach der Zahlungsfrist, die neue Vorauszahlung ab
 // dem übernächsten Monat nach dem Brief.
 import type { LetterDates, LetterDatesLayer } from './types.ts'
-import { addDays } from './holidays.ts'
+import { addDaysStrict } from './holidays.ts'
 
 export const DEFAULT_ADJUST_FROM_MONTHS = 2
 export const ADJUST_FROM_MONTHS_MAX = 12
@@ -41,10 +41,10 @@ export function effectiveLetterDates(installation: LetterDatesLayer | null | und
 
 const deadline = (days: number | null | undefined): number => (days && days > 0 ? days : FALLBACK_DEADLINE_DAYS)
 // `{Zahlungstag}`: Datum des Briefs plus Zahlungsfrist.
-export const payDateOf = (letterDate: string, deadlineDays: number | null | undefined): string => addDays(letterDate, deadline(deadlineDays))
+export const payDateOf = (letterDate: string, deadlineDays: number | null | undefined): string => addDaysStrict(letterDate, deadline(deadlineDays))
 // `{Erstattungstag}`: Datum des Briefs plus eigene Tage, sonst die Zahlungsfrist.
 export const creditDateOf = (letterDate: string, creditDays: number | null | undefined, deadlineDays: number | null | undefined): string =>
-  addDays(letterDate, creditDays && creditDays > 0 ? creditDays : deadline(deadlineDays))
+  addDaysStrict(letterDate, creditDays && creditDays > 0 ? creditDays : deadline(deadlineDays))
 
 // Wie die Felder im Fenster heißen (LetterDrawer.tsx), damit eine Meldung das Feld trifft (Durchsicht K2).
 const LABELS: Record<(typeof KEYS)[number], string> = {

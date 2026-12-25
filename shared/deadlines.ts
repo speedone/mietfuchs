@@ -13,7 +13,7 @@
 // eigenem Test. Rechnet eine Abrechnung einmal mit dieser Datei, fragt sie das Register mit `law()` und Protokoll
 // statt mit `valueAt`.
 import type { FederalState } from './types.ts'
-import { addDays, isHoliday, isWorkday, weekdayOf } from './holidays.ts'
+import { addDaysStrict, isHoliday, isWorkday, weekdayOf } from './holidays.ts'
 import { valueAt } from './law/register.ts'
 import { bgbDeadlineOnWorkday, bgbRentDueSaturday, bgbRentDueWorkday } from './law/bgb-betrkv.ts'
 
@@ -38,7 +38,7 @@ export function rentDueDate(month: string, state: FederalState | null): string {
   let count = 0
   for (;;) {
     if (isWorkday(day, state, { saturday }) && ++count === nth) return day
-    day = addDays(day, 1)
+    day = addDaysStrict(day, 1)
   }
 }
 
@@ -57,7 +57,7 @@ export function deadlineOnWorkday(date: string, state: FederalState | null): str
     return (shift.saturday && wd === 6) || (shift.sunday && wd === 0) || (shift.holiday && isHoliday(d, state))
   }
   let day = date
-  while (moves(day)) day = addDays(day, 1)
+  while (moves(day)) day = addDaysStrict(day, 1)
   return day
 }
 

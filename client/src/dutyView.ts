@@ -16,7 +16,7 @@ import { fmtDate } from './api'
 import { RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import type { CustomReminder, Damage } from '../../shared/types.ts'
-import { addDays } from '../../shared/holidays.ts'
+import { addDaysStrict } from '../../shared/holidays.ts'
 
 // Wie das Fenster von „Demnächst fällig“ (UPCOMING_HORIZON_DAYS in server/src/upcomingDeadlines.ts).
 export const DUTY_SOON_DAYS = 90
@@ -87,7 +87,7 @@ const interval = (item: DutyListItem): string => {
  * ist zur Information und erst nach ihrem spätesten Tag offen; ohne spätesten Tag nie. Später als das Fenster: neutral.
  */
 export function dutyLevelAt(d: { rank: 'due' | 'dutyNoInterval' | 'recommended'; nextDue: string; latestDue: string | null }, today: string): DutyLevel {
-  const soon = d.nextDue <= addDays(today, DUTY_SOON_DAYS)
+  const soon = d.nextDue <= addDaysStrict(today, DUTY_SOON_DAYS)
   const past = d.nextDue < today
   switch (d.rank) {
     case 'due': return past ? 'overdue' : soon ? 'open' : 'neutral'
@@ -212,7 +212,7 @@ export function reminderRow(r: CustomReminder, today: string, places: ReminderPl
     detail: [repeat, ...where].join(', '),
     repeat,
     place: where.join(', '),
-    level: done ? 'neutral' : r.dueOn < today ? 'overdue' : r.dueOn <= addDays(today, DUTY_SOON_DAYS) ? 'open' : 'neutral',
+    level: done ? 'neutral' : r.dueOn < today ? 'overdue' : r.dueOn <= addDaysStrict(today, DUTY_SOON_DAYS) ? 'open' : 'neutral',
     done,
     reminder: r,
     // Die Meldung oder der Schaden dazu (#1224)
