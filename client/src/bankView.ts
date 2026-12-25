@@ -302,8 +302,16 @@ export function coverageText(a: Pick<BankAccountInfo, 'coverage' | 'openLines'>)
     if (a.openLines?.length) return open(c.chain)
     const u = c.unbalanced
     const span = u.fromDate === u.toDate ? `vom ${germanDay(u.fromDate)}` : `vom ${germanDay(u.fromDate)} bis ${germanDay(u.toDate)}`
-    return `Im Auszug ${span} („${u.fileName}“) ergeben Anfangssaldo und eingelesene Umsätze ${fmtEuro(Math.abs(u.differenceCents))} ${u.differenceCents < 0 ? 'weniger' : 'mehr'} als den Endsaldo: `
-      + `Dort ${u.differenceCents < 0 ? 'fehlt wohl ein Umsatz' : 'steht wohl ein Umsatz doppelt da'}. Lesen Sie die Datei noch einmal ein. Bleibt der Hinweis, nehmen Sie den Auszug unten mit „Zurücknehmen …“ zurück und lesen Sie sie neu ein.`
+    // Neutral: Das Vorzeichen der Differenz sagt nicht, ob etwas fehlt oder doppelt dasteht (ein fehlender Ausgang macht sie
+    // positiv). Der Weg nennt zuerst nur, was nichts kostet; zurücknehmen geht erst nach dem Lösen, und wer dabei die Zahlung
+    // löscht, verliert sie. Die Schritte danach stehen ausführlich in der Anleitung (guides.ts, `bankStatement`).
+    const k = u.candidate
+    const direction = u.differenceCents > 0 ? 'Eingang' : 'Ausgang'
+    const hint = !k ? '' : k.count === 1
+      ? ` Ein Anhaltspunkt: Am ${germanDay(k.bookingDate)} ist ein ${direction} über genau diesen Betrag eingelesen.`
+      : ` Ein Anhaltspunkt: Am ${germanDay(k.bookingDate)} steht ein ${direction} über genau diesen Betrag ${k.count === 2 ? 'zweimal' : `${k.count}-mal`} mit demselben Text da.`
+    return `Im Auszug ${span} („${u.fileName}“) weichen die eingelesenen Umsätze um ${fmtEuro(Math.abs(u.differenceCents))} von den Salden ab: Dort fehlt ein Umsatz, oder einer steht doppelt da.${hint}`
+      + ' Lesen Sie die Datei zuerst noch einmal ein: Das holt einen fehlenden Umsatz nach und ändert sonst nichts. Bleibt der Hinweis, sichern Sie Ihre Daten, lösen Sie die Zuordnungen dieses Auszugs mit „Lösen, Zahlung behalten“, nehmen Sie ihn unten mit „Zurücknehmen …“ zurück und lesen Sie ihn neu ein; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt die Schritte.'
   }
   if (c === null) return 'Ob das Konto lückenlos eingelesen ist, lässt sich erst mit Auszügen sagen, die Anfangs- und Endsaldo nennen.'
   if ('from' in c) return `Konto lückenlos eingelesen vom ${germanDay(c.from)} bis ${germanDay(c.to)}.`

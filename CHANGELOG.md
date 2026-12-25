@@ -190,7 +190,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Verteilung ändert sich nichts ([#1315](https://github.com/speedone/mietfuchs/issues/1315)).
 - Kontoauszug: „Konto lückenlos eingelesen“ prüfte nur, ob die Salden der Auszüge aneinander anschließen, nicht, ob die
   eingelesenen Umsätze eines Auszugs zu seinen Salden passen. Fehlte in einem Auszug ein Umsatz oder stand einer doppelt da,
-  hieß das Konto trotzdem lückenlos. Jetzt nennt Mietfuchs den Auszug und die Differenz und sagt, wie Sie es beheben. Wo es
+  hieß das Konto trotzdem lückenlos. Jetzt nennt Mietfuchs den Auszug und die Differenz und sagt, wie Sie es beheben. Der Weg
+  dorthin kostet keine Zahlung; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt ihn Schritt für Schritt. Wo es
   sich nicht sicher sagen lässt, bleibt die bisherige Aussage. Betroffen ist auch 0.29.0; an Umsätzen und Zahlungen ändert
   sich nichts ([#1384](https://github.com/speedone/mietfuchs/issues/1384)).
 - Kontoauszug: Überlappen sich zwei Auszüge nur teilweise, etwa 01.06. bis 10.06. und 08.06. bis 20.06., meldete Mietfuchs
