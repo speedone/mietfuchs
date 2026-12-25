@@ -255,6 +255,9 @@ export function personDaysInPeriod(tenancy: SnapshotTenancy, from: string, to: s
   // Die erste Stufe gilt ab Einzug, und auch eine spätere zählt nie vor ihm (#1362): Verschiebt sich der Einzug nach
   // hinten, liegen mehrere Stufen davor, und es gilt die letzte. Genau das ist die Zeitleiste über die Tage des
   // Mietverhältnisses im Zeitraum, mit der ersten Stufe als Ausgangswert.
+  // Aufeinanderfolgende Stufen mit derselben Zahl sind dabei ein Abschnitt. Mit gebrochenen Personenzahlen kann die letzte
+  // Stelle deshalb anders sein als bei der Summe je Stufe (109,5 statt 109,49999999999999); kein Cent hängt daran
+  // (personentage-bruch.test.ts, gegen den Kern von 0.29.0).
   let sum = 0
   for (const stage of timeline(own, first.persons, h.slice(1).map((x) => ({ from: x.from, value: x.persons })))) sum += stage.value * spanDays(stage)
   return sum

@@ -158,3 +158,27 @@ test('Ablesungen: Vorgabe des Zeitraums, Blättern ohne Lücke, Eingabefehler, Z
     await s.stop()
   }
 })
+
+// #1343: Die Übersicht der Schnittstelle fragt die Tagesabdeckung mit dem gelesenen Bestand, wie die Seite „Zähler“. Ein
+// krumm gespeicherter, aber lesbarer Tag (31.12.2025 in deutscher Schreibweise) zählt als dieser Tag; vorher fiel die
+// Ablesung hier heraus, und der Zähler galt als nicht gemessen, obwohl die Abrechnung mit ihr rechnet.
+test('Verbrauch über die Schnittstelle: eine krumm gespeicherte, lesbare Ablesung zählt wie auf der Seite Zähler', async () => {
+  const s = await start()
+  try {
+    const post = poster(s)
+    const m = await post<Meter>('/api/meters', { name: 'Haus', unitId: null, type: 'strom', unit: 'kWh' })
+    await post<Reading>('/api/readings', { meterId: m.id, date: '2024-12-31', value: 100 })
+    await post<Reading>('/api/readings', { meterId: m.id, date: '2025-12-31', value: 400 })
+    const c = await besideServer(s.dataDir)
+    c.exec(`UPDATE readings SET date = '31.12.2025' WHERE date = '2025-12-31'`)
+    c.close()
+    const { key } = await createKey(s)
+    const { status, body } = await call(s, key, `/properties/${m.propertyId}/consumption/2025`)
+    const page = await s.api<ConsumptionOverviewRow[]>(`/api/consumption/2025?property=${m.propertyId}`)
+    assert.equal(status, 200)
+    assert.deepEqual([body.meters[0].consumption, body.meters[0].missing], [page[0]?.consumption, page[0]?.periodGap])
+    assert.equal(body.meters[0].consumption, 300)
+  } finally {
+    await s.stop()
+  }
+})

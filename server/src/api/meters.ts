@@ -11,6 +11,7 @@ import { unitKey, unitLabel } from '../../../shared/meterUnits.ts'
 import { periodContaining, previousPeriod, resolvePeriodParam, rulesOf, settlementPeriod } from '../../../shared/period.ts'
 import type { BillingPeriod, ConsumptionValue, Meter, MeterType, Reading, UnitConsumptionReport } from '../../../shared/types.ts'
 import { coveredDays, NOTICE_KINDS, type ConsumptionOverviewRow } from '../calc.ts'
+import { withReadableDays } from '../readableDays.ts'
 import { action, ApiProblem, byText, propertyFor, unitsOf, type Action, type ApiStock } from './action.ts'
 import { isDay } from './keys.ts'
 import { getConsumption, listMeters, listReadings, READINGS_PER_ANSWER } from './metersSpecs.ts'
@@ -123,7 +124,9 @@ const consumption = action(getConsumption, async (input, caller, source) => {
   const items = stock.costItems.filter((c) => c.propertyId === property.id && c.period === resolved.period.key)
   const used = meterTypesInUse(items)
   const byId = new Map(metersOf(stock, property.id).map((m) => [m.id, m]))
-  const readings = readingsOf(stock, [...byId.values()])
+  // Die Tagesabdeckung fragt mit dem gelesenen Bestand, wie die Übersicht daneben (`source.meters.consumption`): Ein krumm
+  // gespeicherter, lesbarer Tag zählt als dieser Tag, ein unlesbarer fällt weg (readableDays.ts, #1343).
+  const readings = readingsOf({ ...stock, readings: withReadableDays({ readings: stock.readings }).source.readings }, [...byId.values()])
   const own = (id: string): boolean => byId.has(id)
   return {
     period: settlementPeriod(report.period), previousPeriod: settlementPeriod(report.previous), running: report.period.to >= source.today(),
