@@ -16,11 +16,12 @@ Eine Position: Erdgas 5.000,00 € (nur Heizung), Rechnung über 45.000 kWh mit 
 Verbrauchskosten 2.500,00 € nach kWh (5.000 : 15.000): A 625,00 €, B 1.875,00 €. A 2.125,00 € (42,5 %), B 2.875,00 €
 (57,5 %).
 
-**Stufe** (§ 5 Abs. 1 CO2KostAufG mit Anlage): 9.000 kg / 300 m² = 30 kg CO₂ je m² und Jahr, Stufe 27 bis unter 32:
-Vermieter 40 %, Mieter 60 %. Anteil des Vermieters 600,00 € × 40 % = 240,00 €.
+**Stufe** (§ 5 Abs. 1 und 2 CO2KostAufG mit Anlage, Wortlaut nachgelesen am 25.12.2026): 9.000 kg / 300 m² = 30,0 kg CO₂
+je m² und Jahr, Stufe 27 bis unter 32: Vermieter 40 %, Mieter 60 %. Anteil des Vermieters 600,00 € × 40 % = 240,00 €.
 
-**Je Mieter** (§ 7 Abs. 1 und 3: nach seinem Anteil an den Heizkosten, als Abzug in der Abrechnung): A 240,00 € × 42,5 %
-= 102,00 €, B 240,00 € × 57,5 % = 138,00 €.
+**Je Mieter** (§ 7 Abs. 1: Der Vermieter zieht seinen Anteil ab und verteilt den Anteil der Mieter nach den §§ 6 bis 10
+HeizkostenV, also wie die Heizkosten selbst; § 7 Abs. 3: Die Abrechnung weist es aus): A 240,00 € × 42,5 % = 102,00 €,
+B 240,00 € × 57,5 % = 138,00 €.
 
 | | Heizkosten | Abzug CO₂ | zu tragen |
 |---|---|---|---|

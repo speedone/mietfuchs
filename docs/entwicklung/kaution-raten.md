@@ -152,9 +152,12 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). S
   Monate zwischen Vertragsbeginn (`contractStart`) und Beginn der Erfassung (#1188), etwa nach dem Verschieben in ein Objekt,
   dessen Mieten erst später erfasst sind, oder nach dem Löschen der ersten Zahlung.
 - **Stundung in der Tilgung** (`deferredRent` am Mietverhältnis, gesetzt in `snapshotFor` über `withDeferred`, nur mit
-  Vereinbarung über einen Rückstand): Eine Zahlung ohne Bestimmung ab dem Tag der Vereinbarung tilgt von einem Monat der
-  Vereinbarung nur die bis zu ihrem Monat fälligen Raten (§ 366 Abs. 2 BGB: die fällige zuerst); die übrigen kommen nach
-  ihrem Ratenmonat vor dessen Miete, nach dem Auszug vor „ohne Forderung“. Zahlungen davor und Zahlungen mit Monat
+  Vereinbarung über einen Rückstand): Eine Zahlung ohne Bestimmung nach dem Tag, an dem die Vereinbarung angelegt wurde, tilgt
+  von einem Monat der Vereinbarung nur, was mit einer Rate **am Tag der Zahlung oder früher** fällig ist (§ 366 Abs. 2
+  BGB: die fällige zuerst; maßgeblich ist der Fälligkeitstag der Rate, nicht ihr Monat: Eine Zahlung am 02.05. tilgt vor
+  einer Rate vom 15.05. die Miete für Mai). Unter fälligen Forderungen geht die ältere vor, also der gestundete Monat vor
+  der laufenden Miete. Noch nicht fällige Teile kommen im Monat ihrer Rate vor dessen Miete, nach dem Auszug vor „ohne
+  Forderung“. Zahlungen davor und Zahlungen mit Monat
   tilgen wie bisher. Ohne Vereinbarung ist `deferredRent` nicht gesetzt und jede Zahlung tilgt wie vorher
   (invariant-ratenzahlung.test.ts gegen dieselbe Tilgung ohne Vereinbarung).
 - **Rückstand** (`tenancyAccount`): Mit Stichtag zählt vom Monat nur, was über den noch nicht überfälligen Raten liegt;

@@ -5,12 +5,13 @@
 // neu, #1339), sondern dass der Zweig wirklich läuft und jede Position aufgeht. Mehr Startwerte mit INV_TO.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rentLedger, taxReportFor } from '../src/calc.ts'
+import { rentLedger, rentSlicesOf, taxReportFor } from '../src/calc.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
+import { vatOfRate } from '../../shared/monthRate.ts'
 import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
-import { dayByDay, eachDay, supports } from '../testing/dayByDay.ts'
-import { commercialStock, halfSplitStock, heatingPeriodStock, ownershipStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
+import { dayByDay, eachDay, nextDay, supports } from '../testing/dayByDay.ts'
+import { absorbedStock, commercialStock, halfSplitStock, heatingPeriodStock, installmentStock, ownershipDistributionStock, ownershipStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 36)
 
@@ -66,6 +67,7 @@ test('Vorwegabzug für Gewerbe: Gewerbe trägt den Abzug, die Wohnungen den Rest
   const sides = { commercial: 0, rest: 0, both: 0 }
   let [amount, percent] = [0, 0]
   const checked = { persons: 0, other: 0 }
+  let general = 0
   for (let seed = 1; seed <= SEEDS; seed++) {
     const { source, year } = commercialStock(seed)
     const all = settleAll(source, { from: year, to: year })
@@ -85,9 +87,11 @@ test('Vorwegabzug für Gewerbe: Gewerbe trägt den Abzug, die Wohnungen den Rest
       }
     }
     for (const c of source.costItems) { if (c.commercialShare?.mode === 'amount') amount++; if (c.commercialShare?.mode === 'percent') percent++ }
+    if (all.some((a) => a.settlement.statements.some((st) => st.rows.some((r) => r.costItemId === 'strom-abzug' && r.commercialShare)))) general++
   }
   assert.ok(sides.commercial > 0 && sides.rest > 0 && sides.both > 0 && amount > 0 && percent > 0, `Seiten ${JSON.stringify(sides)}, fester Betrag ${amount}, Prozent ${percent}`)
   assert.ok(checked.persons > SEEDS / 3 && checked.other > SEEDS / 3, `mit dem Rechner verglichen: ${JSON.stringify(checked)}`)
+  assert.ok(general > SEEDS / 2, `Abzug des Betriebsstroms, der dem Vorwegabzug seiner Stromrechnung folgt: ${general} Bestände`)
 })
 
 test('Abweichende Heizperiode: Wer vor dem Abrechnungszeitraum auszieht, bekommt eine Abrechnung nur über seine Heizkosten', () => {
@@ -122,43 +126,115 @@ test('Kauf und Verkauf mit verbilligter Vermietung: Die Anlage V kürzt, und jed
   for (const kind of OWNERSHIP_KINDS) assert.ok((cut.get(kind) ?? 0) > 0, `${kind}: keine gekürzte Zeile: ${JSON.stringify([...cut])}`)
 })
 
+// Kauf und Verkauf im Jahr, Tag für Tag nachgerechnet (docs/entwicklung/steuer.md, „Kauf oder Verkauf im Jahr“): Statt des
+// Jahres zählt die Besitzzeit, vom Übergang von Nutzen und Lasten bis zum Ende des letzten eigenen Monats. Jeder
+// Empfänger der unveränderten Abrechnung zählt mit dem Teil seiner Menge in der Besitzzeit; das Verhältnis dieser Teile
+// ist sein Anteil an der Position, und gekürzt wird dieser Anteil mal (1 − Quote). Die Quote (Entgelt durch ortsübliche
+// Miete) kommt aus dem Bericht; **die Tage und Mengen der Besitzzeit rechnet der unabhängige Rechner**. Ein Tag zu früh
+// oder zu spät verschiebt den Anteil um rund ein 365stel der Position und fällt damit auf.
+test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der Besitzzeit, Tag für Tag gezählt', () => {
+  const seen = { checked: 0, cut: 0, bought: 0, sold: 0, firstOfMonth: 0, midMonth: 0, keys: new Set<string>() }
+  const failures: string[] = []
+  for (let seed = 1; seed <= SEEDS * 3; seed++) {
+    const { source, year, bought, sold } = ownershipDistributionStock(seed)
+    const period = calendarYearPeriod(year)
+    // Verkauf am Monatsersten: Die Miete des Monats war noch nicht fällig, er gehört dem Erwerber. Ab dem 8.: Sie war
+    // fällig (dritter Werktag, § 556b Abs. 1 BGB), der Monat bleibt.
+    const lastOwned = sold === null ? period.to : sold.endsWith('-01') ? nextDay(sold, -1) : nextDay(`${nextDay(`${sold.slice(0, 7)}-28`, 4).slice(0, 7)}-01`, -1)
+    const window = { from: bought ?? period.from, to: lastOwned }
+    const snapshot = snapshotFor(source, TAX_STOCK_PROPERTY, period)
+    const report = taxReportFor(source, TAX_STOCK_PROPERTY, year)
+    const split = (report.cheapRent?.units ?? []).flatMap((u) => u.tenancies.filter((t) => t.verdict === 'split'))
+    // Pauschale und Inklusivmiete kürzt die Steuer nach Fläche und Tagen statt nach dem Anteil der Abrechnung; solche Bestände
+    // bleiben hier aus.
+    if (split.some((t) => { const own = source.tenancies.find((x) => x.id === t.tenancyId); return own?.costModel === 'flatRate' || own?.costModel === 'inclusive' })) continue
+    for (const item of snapshot.costItems) {
+      // Nur Positionen, deren Anteil nach der Regel der Menge folgt: die gewöhnlichen Schlüssel ohne Sonderfall.
+      // **Nicht dabei: Direktzuordnung und Verbrauch.** Dort weicht der Kern in einem Teil der Bestände ab (Einheit zeitweise
+      // außerhalb, Rest des Hauptzählers), und welche Lesart die Regel meint, ließ sich nicht unabhängig klären (#1340).
+      if (!['area', 'units', 'persons', 'custom', 'devices', 'external'].includes(item.key)) continue
+      if (item.meterRest || item.doneByCaretaker || (item.notAgreedTenancyIds ?? []).length > 0 || item.serviceFrom !== undefined) continue
+      const row = report.expenses.items.find((r) => r.costItemId === item.id)
+      const own = dayByDay(snapshot, item, window)
+      const whole = dayByDay(snapshot, item)
+      if (!row || own.kind !== 'shares' || whole.kind !== 'shares' || whole.overlap) continue
+      // Die Quote, wie der Bericht sie nennt (auf zwei Stellen abgeschnitten); unentgeltlich ist höchstens alles, auch wenn
+      // das Entgelt durch Gutschriften unter 0 fällt.
+      const raw = split.reduce((a, t) => a + (own.exact.get(t.tenancyId) ?? 0) * Math.min(1, 1 - (t.quotePercent ?? 100) / 100), 0)
+      // Die Kürzung kommt aus dem abziehbaren Teil und ist darauf begrenzt.
+      const limit = row.amountCents - row.privateCents
+      const expected = limit >= 0 ? Math.min(Math.max(Math.round(raw), 0), limit) : Math.max(Math.min(Math.round(raw), 0), limit)
+      const got = row.gratuitousCents ?? 0
+      seen.checked++
+      if (got !== 0) { seen.cut++; seen.keys.add(item.key); if (bought) seen[bought.endsWith('-01') ? 'firstOfMonth' : 'midMonth']++; if (bought) seen.bought++; if (sold) seen.sold++ }
+      // Quote auf zwei Stellen und Cent je Mietverhältnis: ein paar Cent Spielraum, weit unter einem Tag der Position.
+      const slack = Math.max(15, Math.abs(item.amountCents) * 0.0002)
+      if (Math.abs(got - expected) > slack) failures.push(`Startwert ${seed}, ${item.id} (${item.amountCents} ct, ${item.key}), Kauf ${bought ?? '-'}, Verkauf ${sold ?? '-'}, Besitzzeit ${window.from} bis ${window.to}: gekürzt ${got} ct, Tag für Tag gerechnet ${expected} ct`)
+    }
+  }
+  if (process.env.INV_SHOW) console.log(failures.join("\n"))
+  assert.deepEqual(failures.slice(0, 5), [], `${failures.length} Abweichungen`)
+  assert.ok(seen.cut > SEEDS && seen.bought > 0 && seen.sold > 0 && seen.firstOfMonth > 0 && seen.midMonth > 0 && seen.keys.size >= 6, `geprüft ${seen.checked}, gekürzt ${seen.cut}, Kauf ${seen.bought}, Verkauf ${seen.sold}, Monatserster ${seen.firstOfMonth}, im Monat ${seen.midMonth}, Schlüssel ${[...seen.keys]}`)
+})
+
 // Umsatzsteuer auf die Miete je Monat, eigens gerechnet: Der Regelsatz ist 19 % (§ 12 Abs. 1 UStG). Bemessungsgrundlage ist
 // das Entgelt (§ 10 Abs. 1 UStG): Bei „zuzüglich Umsatzsteuer“ kommt die Steuer zur Rate hinzu (Rate × 19 %), sonst steckt
 // sie in der Rate (Rate × 19/119, UStAE 10.1 Abs. 3). Je Bestandteil und Monat kaufmännisch auf den Cent, im angebrochenen
 // Monat von der Rate nach Kalendertagen (docs/entwicklung/verteilung.md, „Die Monatsregel“).
 test('Umsatzsteuer auf die Miete: Die Steuer im Soll jedes Monats ist 19 % der Rate, hinzu oder darin, auf den Cent gerundet', () => {
-  const seen = { onTop: 0, included: 0, partialMonth: 0, months: 0, roundsUp: 0 }
+  const seen = { onTop: 0, included: 0, ended: 0, laterStep: 0, partialMonth: 0, months: 0, roundsUp: 0, baseRent: 0, prepayment: 0, heating: 0, flatRate: 0, parking: 0 }
   const rateIn = (steps: readonly { from: string, monthlyCents: number }[], month: string): number => steps.reduce((a, x) => (x.from <= month ? x.monthlyCents : a), 0)
   for (let seed = 1; seed <= SEEDS; seed++) {
     const { source, year } = vatStock(seed)
     const period = calendarYearPeriod(year)
     const ledger = rentLedger(snapshotFor(source, TAX_STOCK_PROPERTY, period), { asOf: BRANCH_STOCK_TODAY })
     for (const t of source.tenancies) {
-      const step = t.vat?.[0]
-      if (!step) continue
+      if ((t.vat ?? []).length === 0) continue
       const row = ledger.rows.find((r) => r.tenancyId === t.id) ?? assert.fail(`Startwert ${seed}: keine Zeile im Mietkonto für ${t.id}`)
+      if ((t.vat ?? []).length > 1) seen.laterStep++
       for (const m of row.months) {
         const month = `${year}-${String(m.month).padStart(2, '0')}`
         const all = eachDay(`${month}-01`, period.to).filter((d) => d.startsWith(month))
         const mine = all.filter((d) => t.start <= d && (t.end === null || d <= t.end))
+        // Die Stufe der Steuerstaffel, die im Monat gilt; nach dem Ende der Option ist der Monat steuerfrei.
+        const step = (t.vat ?? []).reduce<NonNullable<typeof t.vat>[number] | null>((a, x) => (x.from <= month ? x : a), null)
+        const taxed = step !== null && step.treatment === 'opted'
+        const components: [keyof typeof seen, readonly { from: string, monthlyCents: number }[]][] = [
+          ['baseRent', t.baseRents ?? []], ['prepayment', t.prepayments ?? []], ['heating', t.heatingPrepayments ?? []], ['flatRate', t.flatRates ?? []],
+          ['parking', t.parking === 'separate' ? t.parkingRents ?? [] : []],
+        ]
         let [vat, gross] = [0, 0]
-        for (const steps of [t.baseRents ?? [], t.prepayments ?? []]) {
+        for (const [name, steps] of components) {
           const net = Math.round((rateIn(steps, month) * mine.length) / all.length)
-          const tax = step.onTop === 'yes' ? Math.round((net * 19) / 100) : Math.round((net * 19) / 119)
-          if (tax > (step.onTop === 'yes' ? (net * 19) / 100 : (net * 19) / 119)) seen.roundsUp++
+          const exact = !taxed ? 0 : step.onTop === 'yes' ? (net * 19) / 100 : (net * 19) / 119
+          const tax = Math.round(exact)
+          if (tax > exact) seen.roundsUp++
+          if (tax !== 0) seen[name]++
           vat += tax
-          gross += step.onTop === 'yes' ? net + tax : net
+          gross += taxed && step.onTop === 'yes' ? net + tax : net
         }
-        const where: string = `Startwert ${seed}, ${t.id}, ${month} (${mine.length} von ${all.length} Tagen, ${step.onTop === 'yes' ? 'zuzüglich' : 'enthalten'}, Kaltmiete ${JSON.stringify(t.baseRents)}, Vorauszahlung ${JSON.stringify(t.prepayments)})`
+        const where: string = `Startwert ${seed}, ${t.id}, ${month} (${mine.length} von ${all.length} Tagen, Staffel ${JSON.stringify(t.vat)}, Kaltmiete ${JSON.stringify(t.baseRents)}, Vorauszahlung ${JSON.stringify(t.prepayments)})`
         assert.equal(m.sollVatCents ?? 0, vat, `${where}: Umsatzsteuer im Soll`)
         assert.equal(m.sollCents, gross, `${where}: Soll brutto`)
         seen.months++
         if (mine.length > 0 && mine.length < all.length) seen.partialMonth++
-        if (mine.length > 0) seen[step.onTop === 'yes' ? 'onTop' : 'included']++
+        if (mine.length > 0 && !taxed) seen.ended++
+        if (mine.length > 0 && taxed) seen[step.onTop === 'yes' ? 'onTop' : 'included']++
       }
     }
   }
   assert.ok(Object.values(seen).every((n) => n > 0), JSON.stringify(seen))
+})
+
+// Ein steuerpflichtiger Teil der Rate (Option nur für einen Teil der Räume, § 9 UStG): Nur
+// dieser Teil trägt Steuer. Kein Bestand erreicht das, weil die Staffel die Teiloption noch nicht kennt (`share` ist dort
+// immer 1); geprüft wird die Rechnung selbst. 1.000,01 € zu 40 %: steuerpflichtig 400,00 €, Steuer 76,00 €; die Steuer
+// im Betrag: 400,00 € × 19/119 = 63,87 €.
+test('Umsatzsteuer auf einen Teil der Rate: Nur der steuerpflichtige Teil trägt Steuer', () => {
+  const partial = { month: '2025-01', taxable: true, rate: 19, share: 0.4, fallback: null, wouldBeRate: 19 }
+  assert.deepEqual(vatOfRate(100001, { ...partial, onTop: 'yes' }), { grossCents: 107601, vatCents: 7600 })
+  assert.deepEqual(vatOfRate(100001, { ...partial, onTop: 'no' }), { grossCents: 100001, vatCents: 6387 })
+  assert.deepEqual(vatOfRate(-100001, { ...partial, onTop: 'yes' }), { grossCents: -107601, vatCents: -7600 }, 'Gutschrift spiegelbildlich')
 })
 
 // Tilgung unter einer Ratenvereinbarung über einen Mietrückstand, von Hand nach der Regel (docs/entwicklung/
@@ -198,8 +274,72 @@ test('Ratenvereinbarung: Eine Zahlung tilgt gestundete Monate erst mit ihrer Rat
   assert.deepEqual(paidAt('2025-06-30', [january, april, may, may2, june]), [50000, 50000, 50000, 50000, 50000, 50000])
 })
 
+test('Etagenheizungen: Eingestuft wird über die vermieteten Wohnungen mit Rechnung, und ihre CO₂-Kosten sind die der Rechnungen', () => {
+  let [relief, vacancy, noInvoice] = [0, 0, 0]
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { source, year } = perUnitStock(seed)
+    const all = settleAll(source, { from: year, to: year })
+    sound(all, `Startwert ${seed}`)
+    const [{ settlement } = assert.fail('keine Abrechnung')] = all
+    const co2 = settlement.heating?.[0]?.co2 ?? assert.fail(`Startwert ${seed}: kein CO₂-Ausweis`)
+    // § 5 Abs. 1 Satz 2 CO2KostAufG: die vermieteten Wohnungen mit gesonderter Versorgung zusammen.
+    const counted = (source.fuelDeliveries ?? []).filter((d) => source.units.some((u) => u.id === d.unitId && u.participates))
+    assert.equal(co2.totalCents, counted.reduce((a, d) => a + (d.co2CostCents ?? 0), 0), `Startwert ${seed}: CO₂-Kosten der Einstufung`)
+    assert.equal(co2.areaM2, counted.reduce((a, d) => a + (source.units.find((u) => u.id === d.unitId)?.areaM2 ?? 0), 0), `Startwert ${seed}: Fläche der Einstufung`)
+    relief += settlement.statements.flatMap((s) => s.rows.filter((r) => r.kind === 'co2Relief' && r.shareCents < 0)).length
+    if (source.tenancies.length > source.units.length - 1) vacancy++
+    if (counted.length < source.units.filter((u) => u.participates).length) noInvoice++
+  }
+  assert.ok(relief > SEEDS && vacancy > 0 && noInvoice > 0, `Abzugszeilen ${relief}, Mieterwechsel ${vacancy}, Wohnung ohne Rechnung ${noInvoice}`)
+})
+
+test('Ratenvereinbarung im Zufallsbestand: Mit Vereinbarung tilgen die Zahlungen anders als ohne, und Gestundetes ist nicht Rückstand', () => {
+  let [different, deferred] = [0, 0]
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { source, year } = installmentStock(seed)
+    sound(settleAll(source, { from: year, to: year }), `Startwert ${seed}`)
+    const period = calendarYearPeriod(year)
+    // Der Stand am Tag vor der ersten Rate: nur die Zahlungen bis dahin (das Mietkonto zeigt je Monat alles Gezahlte).
+    const before = nextDay((source.installmentPlans ?? [])[0]?.rates[0]?.dueOn ?? assert.fail('keine Rate'), -1)
+    const months = (stock: BranchStock) => (rentLedger(snapshotFor({ ...stock, payments: stock.payments.filter((p) => p.date <= before) }, TAX_STOCK_PROPERTY, period), { asOf: before }).rows.find((r) => r.tenancyId === 't0') ?? assert.fail('keine Zeile')).months
+    const withPlan = months(source)
+    const without = months({ ...source, installmentPlans: [] })
+    // Gezahlt ist mit und ohne Vereinbarung gleich viel, nur anders auf die Monate verteilt: Ohne tilgt die Zahlung im
+    // Juni den ältesten Rückstand, mit ihr die Miete für Juni, und der Rückstand bleibt gestundet.
+    assert.equal(withPlan.reduce((a, m) => a + m.paidCents, 0), without.reduce((a, m) => a + m.paidCents, 0), `Startwert ${seed}: Summe des Gezahlten`)
+    if (withPlan.some((m, k) => m.paidCents !== without[k]?.paidCents)) different++
+    if (withPlan.some((m) => (m.deferredCents ?? 0) > 0)) deferred++
+  }
+  assert.ok(different > SEEDS / 2 && deferred > SEEDS / 2, `anders getilgt in ${different} von ${SEEDS} Beständen, Gestundetes in ${deferred}`)
+})
+
+// Vorauszahlungen im Saldo einer abgeschlossenen Abrechnung (#790): Was eine Zahlung ohne Bestimmung darauf tilgt, geht je
+// Monat erst auf die Vorauszahlung und dann auf die Heizvorauszahlung, ältester Monat zuerst (rentAllocation.ts, Schritt 3b;
+// die Reihenfolge steht **nur im Code**).
+test('Vorauszahlungen im Saldo einer Abrechnung: Eine späte Zahlung tilgt sie, je Monat die Vorauszahlung vor der Heizvorauszahlung', () => {
+  let [reached, splitMonth] = [0, 0]
+  for (let seed = 1; seed <= SEEDS * 2; seed++) {
+    const { source, year } = absorbedStock(seed)
+    sound(settleAll(source, { from: year, to: year + 1 }), `Startwert ${seed}`)
+    const snapshot = snapshotFor(source, TAX_STOCK_PROPERTY, calendarYearPeriod(year + 1))
+    const t = source.tenancies[0] ?? assert.fail('kein Mietverhältnis')
+    const late = rentSlicesOf(snapshot, 't0').filter((s) => s.paymentId.startsWith('p-spaet') && (s.component === 'prepayment' || s.component === 'heatingPrepayment'))
+    if (late.length === 0) continue
+    reached++
+    const paid = (month: string, component: string): number => rentSlicesOf(snapshot, 't0').filter((s) => s.month === month && s.component === component).reduce((a, s) => a + s.cents, 0)
+    for (const s of late.filter((x) => x.component === 'heatingPrepayment')) {
+      // Bekommt die Heizvorauszahlung eines Monats etwas, ist seine Vorauszahlung schon ganz getilgt.
+      assert.equal(paid(s.month ?? '', 'prepayment'), t.prepayments[0]?.monthlyCents, `Startwert ${seed}, ${s.month}: Heizvorauszahlung vor der Vorauszahlung getilgt`)
+    }
+    // Der Monat, in dem das Geld ausgeht: Vorauszahlung getilgt oder angefangen, Heizvorauszahlung offen.
+    const last = late.at(-1)
+    if (last && last.component === 'prepayment') { splitMonth++; assert.equal(paid(last.month ?? '', 'heatingPrepayment') < (t.heatingPrepayments?.[0]?.monthlyCents ?? 0), true, `Startwert ${seed}: ${last.month}`) }
+  }
+  assert.ok(reached > SEEDS / 2 && splitMonth > 0, `erreicht in ${reached} Beständen, davon endet die Zahlung in ${splitMonth} bei der Vorauszahlung`)
+})
+
 test('Jeder Erzeuger steht in der Liste für den Vergleich alt gegen neu, mit dem einen Objekt', () => {
-  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, vatStock])
+  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, vatStock, perUnitStock, installmentStock, absorbedStock])
   for (const [name, make] of Object.entries(BRANCH_STOCKS)) {
     const { source } = make(1)
     assert.deepEqual((source.properties ?? []).map((p) => p.id), [TAX_STOCK_PROPERTY], name)
