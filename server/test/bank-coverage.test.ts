@@ -116,7 +116,6 @@ test('#1383: teilweise Überlappung mit stimmigen Salden ist lückenlos, gleich 
   // Ein Umsatz am ersten Tag des späteren Auszugs gehört zu ihm, nicht zum Saldo davor
   const edge = [day('2025-06-02', 100), day('2025-06-08', 85_000), day('2025-06-15', 700)]
   assert.deepEqual(coverageOf([FIRST, SECOND], edge), { from: '2025-06-01', to: '2025-06-20' })
-  assert.deepEqual(coverageOf([FIRST, imp('2025-06-08', '2025-06-20', 85_100, 85_800)], edge), { gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true }, 'Anfangssaldo samt dem Umsatz des ersten Tages: passt nicht')
   // Drei Auszüge, zwei Überlappungen, dazwischen Tage ohne Umsatz
   assert.deepEqual(coverageOf([FIRST, SECOND, imp('2025-06-18', '2025-06-30', 85_800, 86_000)], [...DAYS, day('2025-06-25', 200)]), { from: '2025-06-01', to: '2025-06-30' })
 })
@@ -152,4 +151,27 @@ test('#1383: MT940 mit Anfangssaldo auf den Vortag schließt in der Überlappung
   // Ein Umsatz am 07.06. selbst: Beim Vortag gehört er zum Saldo davor
   const withSeventh = [...DAYS, day('2025-06-07', 50)]
   assert.deepEqual(coverageOf([{ ...first, closingBalanceCents: 85_150 }, { ...second, openingBalanceCents: 150, closingBalanceCents: 85_850 }], withSeventh), { from: '2025-05-31', to: '2025-06-20' })
+})
+
+// Nachzug zu #1383: Kein Konto bekommt durch die neue Regel eine Lücke, die es vorher nicht hatte. Gleichen sich die Salden an
+// den Enden, bleibt es bei „lückenlos“ wie bisher, auch in einer Überlappung; die Umsätze können nur zusätzlich anschließen.
+test('#1383 Nachzug: gleiche Salden an den Enden gelten weiter, auch wenn der Auszug seinen Beginn auf den Vortag datiert (camt.053 mit PRCD)', () => {
+  // 16.12. bis 22.12. mit Endsaldo 8.401,02; der nächste nennt als Beginn den 20.12. (PRCD), dazwischen ist am 21.12. gebucht
+  const first = imp('2025-12-16', '2025-12-22', 800_000, 840_102)
+  const second = imp('2025-12-20', '2025-12-27', 840_102, 850_000)
+  const days = [day('2025-12-17', 30_000, first.id), day('2025-12-21', 10_102, first.id), day('2025-12-23', 9_898, second.id)]
+  assert.deepEqual(coverageOf([first, second], days), { from: '2025-12-16', to: '2025-12-27' })
+  assert.deepEqual(coverageOf([first, second]), { from: '2025-12-16', to: '2025-12-27' }, 'auch ohne die Umsätze, wie bisher')
+  // Nachgebuchtes (ein Tag vor dem Beginn seines Imports) macht aus gleichen Salden keine Lücke
+  assert.deepEqual(coverageOf([first, second], [...days, day('2025-12-18', 0, second.id)]), { from: '2025-12-16', to: '2025-12-27' })
+})
+
+test('#1383 Nachzug: der Vortag zählt in der Überlappung auch bei camt.053', () => {
+  // Der spätere nennt den 07.06. als Beginn, sein Anfangssaldo ist aber der vom Abend des 07.06. (nach dem Umsatz dieses Tages)
+  const first = imp('2025-06-01', '2025-06-10', 0, 85_150)
+  const second = imp('2025-06-07', '2025-06-20', 150, 85_850)
+  const days = [day('2025-06-02', 100), day('2025-06-07', 50), day('2025-06-09', 85_000), day('2025-06-15', 700)]
+  assert.deepEqual(coverageOf([first, second], days), { from: '2025-06-01', to: '2025-06-20' })
+  // Passt keiner der beiden Tage, bleibt es die Überlappung
+  assert.deepEqual(coverageOf([first, { ...second, openingBalanceCents: 149 }], days), { gapAfter: '2025-06-07', gapBefore: '2025-06-10', overlapping: true })
 })
