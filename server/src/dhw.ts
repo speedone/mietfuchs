@@ -21,8 +21,9 @@ import { TODO } from './noticeParts.ts'
 import type {
   DhwFactorKind, DhwHeatingValue, DhwMethod, DhwStatement, FuelDelivery, FuelDeliveryPart, HeatGeneration, HeatingEnergy, HeatingValueTable, HeatingValueUnit,
 } from '../../shared/types.ts'
-import { law, type LawLog, type Period } from '../../shared/law/register.ts'
-import { dayNumber } from '../../shared/time/day.ts'
+import { law, type LawLog } from '../../shared/law/register.ts'
+import { dayBefore, dayNumber, yearAfter } from '../../shared/time/day.ts'
+import type { Span } from '../../shared/time/span.ts'
 import { hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvHeatingValues } from '../../shared/law/heizkostenv.ts'
 import { FUEL_GRADE_LABELS, HEATING_VALUE_UNIT_TEXT, isBoiler } from '../../shared/fuelGrades.ts'
 import { andList } from '../../shared/wording.ts'
@@ -47,17 +48,14 @@ export type DhwProblem = 'noDhwHeat' | 'heatPumpBasis' | 'noFuelEnergy' | 'fuelG
 
 const daysInclusive = (from: string, to: string): number => dayNumber(to) - dayNumber(from) + 1
 // Der letzte Tag des Jahres, das an `from` beginnt (aus 2025-05-01 wird 2026-04-30).
-function yearEndFrom(from: string): string {
-  const [y, m, d] = from.split('-').map(Number)
-  return new Date(Date.UTC((y ?? 0) + 1, (m ?? 1) - 1, (d ?? 1) - 1)).toISOString().slice(0, 10)
-}
+const yearEndFrom = (from: string): string => dayBefore(yearAfter(from))
 
 // Welcher Teil eines Jahres die Heizperiode ist, bei einem Kesseltausch die Laufzeit der Anlage in ihr.
 // Eine Heizperiode von zwölf Monaten ist genau ein Jahr, auch im Schaltjahr; nur ein Rumpf oder eine
 // kürzere Laufzeit ist weniger. Nach Tagen und nicht nach Gradtagen, weil § 9b Abs. 2 HeizkostenV die
 // Kosten des Warmwasserverbrauchs zeitanteilig teilt: Warmwasser hängt nicht an der Witterung
 // (Abweichung 3, Festlegung F7 im Entwurf 15.2, ⟨Norm offen: VDI 2077⟩).
-export function yearShare(h: Period, running: Period = h): { share: number; days: number; yearDays: number } {
+export function yearShare(h: Span, running: Span = h): { share: number; days: number; yearDays: number } {
   const end = yearEndFrom(h.from)
   const yearDays = daysInclusive(h.from, end)
   const from = running.from > h.from ? running.from : h.from
@@ -85,7 +83,7 @@ export type EnergyDelivery = Pick<
 // Zu welcher Heizperiode eine Lieferung gehört: der, die das Ende des Rechnungszeitraums bzw. das
 // Lieferdatum enthält (Entwurf 5.4).
 export const deliveryDate = (d: Pick<FuelDelivery, 'invoiceTo' | 'deliveredAt' | 'invoiceDate'>): string | null => d.invoiceTo ?? d.deliveredAt ?? d.invoiceDate
-export function deliveriesInPeriod<T extends Pick<FuelDelivery, 'invoiceTo' | 'deliveredAt' | 'invoiceDate'>>(ds: readonly T[], h: Period): T[] {
+export function deliveriesInPeriod<T extends Pick<FuelDelivery, 'invoiceTo' | 'deliveredAt' | 'invoiceDate'>>(ds: readonly T[], h: Span): T[] {
   return ds.filter((d) => {
     const date = deliveryDate(d)
     return date !== null && date >= h.from && date <= h.to
@@ -93,7 +91,7 @@ export function deliveriesInPeriod<T extends Pick<FuelDelivery, 'invoiceTo' | 'd
 }
 // Die jüngste Lieferung vor der Heizperiode in einer Einheit: Ihr Brennstoff liegt im Vorrat, wenn in der
 // Heizperiode keine kam (Abweichung 6).
-export function latestBefore<T extends Pick<FuelDelivery, 'invoiceTo' | 'deliveredAt' | 'invoiceDate' | 'quantityUnit'>>(ds: readonly T[], h: Period, unit: HeatingValueUnit): T | null {
+export function latestBefore<T extends Pick<FuelDelivery, 'invoiceTo' | 'deliveredAt' | 'invoiceDate' | 'quantityUnit'>>(ds: readonly T[], h: Span, unit: HeatingValueUnit): T | null {
   const earlier = ds
     .filter((d) => d.quantityUnit === unit)
     .map((d) => ({ d, date: deliveryDate(d) }))
@@ -113,7 +111,7 @@ export function suppliedAreaOf(units: readonly Pick<SnapshotUnit, 'areaM2' | 'no
 export type Failure = { ok: false; reasons: string[] }
 const fail = (...reasons: string[]): Failure => ({ ok: false, reasons })
 
-export type FormulaInput = { method: 'volumeFormula' | 'areaFormula'; volumeM3: number | null; tempC: number | null; areaM2: number; h: Period; running?: Period | null }
+export type FormulaInput = { method: 'volumeFormula' | 'areaFormula'; volumeM3: number | null; tempC: number | null; areaM2: number; h: Span; running?: Span | null }
 
 export function formulaHeat(i: FormulaInput, log: LawLog): { ok: true; kwh: number; steps: string[] } | Failure {
   if (i.method === 'volumeFormula') {
@@ -191,7 +189,7 @@ function heatingValueOf(d: EnergyDelivery, energy: HeatingEnergy, unit: HeatingV
 
 // Brennstoff als Menge: B = Q / Hᵢ nach § 9 Abs. 3; nur in den Einheiten der geltenden Fassung (seit
 // 01.12.2021 Liter, Kubikmeter, Kilogramm; Abweichung 2). Mehrere Heizwerte mengengewichtet (Abweichung 6).
-function quantityEnergy(energy: HeatingEnergy, h: Period, unit: HeatingValueUnit, quantity: number, weighted: readonly { d: EnergyDelivery; weight: number }[], log: LawLog, from: 'invoices' | 'stockPeriod' | 'stockEarlier'): Energy | Failure {
+function quantityEnergy(energy: HeatingEnergy, h: Span, unit: HeatingValueUnit, quantity: number, weighted: readonly { d: EnergyDelivery; weight: number }[], log: LawLog, from: 'invoices' | 'stockPeriod' | 'stockEarlier'): Energy | Failure {
   const table = law(hkvHeatingValues, { period: h }, log)
   if (!table.units.includes(unit)) {
     return fail(`§ 9 Abs. 3 Satz 1 HeizkostenV bestimmt den Brennstoffverbrauch in der geltenden Fassung nur in ${andList(table.units.map((u) => UNIT_IN[u])).replace(/ und ([^ ]+)$/, ' oder $1')}; in ${UNIT_IN[unit]} sieht er ihn nicht vor. Erfassen Sie Vorrat und Lieferungen in Kilogramm, oder tragen Sie die Kilowattstunden laut Rechnung ein`)
@@ -209,7 +207,7 @@ function quantityEnergy(energy: HeatingEnergy, h: Period, unit: HeatingValueUnit
   return { ok: true, kind: 'quantity', kwh: quantity * meanHi, quantity, unit, heatingValue: meanHi, values, from }
 }
 
-export function generatorEnergyOf(energy: HeatingEnergy, h: Period, g: GeneratorInput, log: LawLog): Energy | Failure {
+export function generatorEnergyOf(energy: HeatingEnergy, h: Span, g: GeneratorInput, log: LawLog): Energy | Failure {
   if (g.stock !== null) {
     const own = g.deliveries.filter((d) => d.quantityUnit === g.stock?.unit && d.quantity !== null && d.quantity > 0)
     const basis = own.length > 0 ? own.map((d) => ({ d, weight: d.quantity ?? 0 })) : g.earlier ? [{ d: g.earlier, weight: 1 }] : []
@@ -244,7 +242,7 @@ export function generatorEnergyOf(energy: HeatingEnergy, h: Period, g: Generator
 
 type Factor = { kind: DhwFactorKind; value: number; q: (kwh: number) => number; step: (from: number, to: number) => string }
 
-function formulaFactor(energy: HeatingEnergy, e: Energy, h: Period, log: LawLog): { ok: true; factor: Factor | null } | Failure {
+function formulaFactor(energy: HeatingEnergy, e: Energy, h: Span, log: LawLog): { ok: true; factor: Factor | null } | Failure {
   // Stromheizung: Satz 6 nennt keinen Faktor, und eine Formelwärme gegen Strom zu stellen wäre eine eigene
   // Regel. Gemessen rechnet sie wie in PR 10 (Abweichung 7). Unbekannter Energieträger: nur gemessen
   // gegen gemessen (§ 9 Abs. 1 Satz 5).
@@ -301,9 +299,9 @@ export type DhwInput = {
   // Bei Contracting (Heizung PR 16) der Brennstoff des Lieferanten; `energy` ist dann `districtHeating`.
   fuelEnergy?: HeatingEnergy
   heatGeneration: HeatGeneration | null
-  h: Period
+  h: Span
   // Kesseltausch (PR 9): die Laufzeit der Anlage in der Heizperiode, wenn sie kürzer ist; sonst null.
-  running?: Period | null
+  running?: Span | null
   method: DhwMethod
   // Gemessen: Wärme für das Warmwasser und Gesamtwärme der Anlage in kWh (Zähler mit Rolle `dhwHeat`
   // bzw. `totalHeat` oder eingetragen, PR 10 Abweichung 12).
@@ -468,9 +466,9 @@ export function dhwShareOf(i: DhwInput, log: LawLog): DhwOutcome {
 export type DhwContext = {
   plant: { energy: HeatingEnergy; heatGeneration?: HeatGeneration | null; fuelEnergy?: HeatingEnergy }
   row: { dhwMethod: DhwMethod | null; dhwVolumeM3?: number | null; dhwTempC?: number | null } | null
-  h: Period
+  h: Span
   // Kesseltausch (PR 9): die Laufzeit der Anlage in der Heizperiode, wenn sie kürzer ist.
-  running?: Period | null
+  running?: Span | null
   fuelLines: readonly { deliveryId: string; sharePermille: number; energyKwh?: number | null }[]
   stock: { unit: HeatingValueUnit; consumedQuantity: number } | null
   deliveries: readonly Omit<EnergyDelivery, 'share' | 'kwhInPeriod'>[]

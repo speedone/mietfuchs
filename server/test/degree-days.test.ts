@@ -4,7 +4,9 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { degreeDayPermille, unionDays, unionOf, yearDaysFrom } from '../../shared/degreeDays.ts'
+import { degreeDayPermille, yearDaysFrom } from '../../shared/degreeDays.ts'
+import { measure } from '../../shared/time/measure.ts'
+import { union } from '../../shared/time/span.ts'
 import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
 import { onlyVersion } from '../../shared/law/register.ts'
 
@@ -38,10 +40,10 @@ test('Gradtage: Tageswerte, der 29. Februar und der Sommer', () => {
 
 test('Gradtage: die Vereinigung zählt Überschneidungen einmal und fasst Angrenzendes zusammen', () => {
   const ranges = [{ from: '2025-03-01', to: '2025-04-30' }, { from: '2025-01-01', to: '2025-02-28' }, { from: '2025-02-01', to: '2025-03-31' }]
-  assert.deepEqual(unionOf(ranges), [{ from: '2025-01-01', to: '2025-04-30' }])
+  assert.deepEqual(union(ranges), [{ from: '2025-01-01', to: '2025-04-30' }])
   close(degreeDayPermille(ranges, table), 530, 'Januar bis April einmal')
-  assert.equal(unionDays([{ from: '2025-01-01', to: '2025-02-28' }, { from: '2025-03-01', to: '2025-04-30' }]), 120)
-  assert.deepEqual(unionOf([{ from: '2025-01-01', to: '2025-01-31' }, { from: '2025-03-01', to: '2025-03-31' }]),
+  assert.equal(measure('days', union([{ from: '2025-01-01', to: '2025-02-28' }, { from: '2025-03-01', to: '2025-04-30' }])), 120)
+  assert.deepEqual(union([{ from: '2025-01-01', to: '2025-01-31' }, { from: '2025-03-01', to: '2025-03-31' }]),
     [{ from: '2025-01-01', to: '2025-01-31' }, { from: '2025-03-01', to: '2025-03-31' }], 'eine Lücke bleibt eine Lücke')
   assert.equal(degreeDayPermille([], table), 0)
 })
@@ -51,6 +53,8 @@ test('Tage der zwölf Monate ab einem Beginn: 365, über einen 29. Februar 366',
   assert.equal(yearDaysFrom('2028-01-01'), 366)
   assert.equal(yearDaysFrom('2027-05-01'), 366)
   assert.equal(yearDaysFrom('2028-05-01'), 365)
+  // Ab einem 29. Februar reichen die zwölf Monate bis zum 1. März: 366 Tage, wie bisher.
+  assert.equal(yearDaysFrom('2028-02-29'), 366)
 })
 
 test('Register: hkv.degree-days nennt § 9b Abs. 2, gilt nach dem Beginn des Zeitraums und hat zwölf Monate', () => {

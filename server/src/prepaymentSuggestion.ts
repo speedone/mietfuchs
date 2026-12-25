@@ -22,7 +22,9 @@
 // zu niedrig. Ist keine Heizposition als Brennstoff gekennzeichnet, ebenso (D-R5): Welche Position
 // Verbrauch ist, weiß Mietfuchs dann nicht.
 
-import { degreeDayPermille, unionDays, unionOf, yearDaysFrom, type DayRange } from '../../shared/degreeDays.ts'
+import { degreeDayPermille, yearDaysFrom } from '../../shared/degreeDays.ts'
+import { measure } from '../../shared/time/measure.ts'
+import { union as unionOf, type Span } from '../../shared/time/span.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import type { BillingPeriod } from '../../shared/types.ts'
@@ -35,7 +37,7 @@ export type AnnualBasis =
 
 type Previous = { period: BillingPeriod; items: readonly SnapshotCostItem[] }
 
-const rangeOf = (c: SnapshotCostItem): DayRange | null =>
+const rangeOf = (c: SnapshotCostItem): Span | null =>
   c.serviceFrom !== undefined && c.serviceTo !== undefined ? { from: c.serviceFrom, to: c.serviceTo } : null
 const sum = (items: readonly SnapshotCostItem[]): number => items.reduce((a, c) => a + c.amountCents, 0)
 
@@ -68,7 +70,7 @@ export function annualFactors(
   // zusammen für 120 Tage und nicht je für ein Jahr. Ohne Leistungszeitraum weiß Mietfuchs nicht,
   // welchen Teil des Jahres die Rechnung abdeckt, und nimmt sie als Jahresbetrag (Hinweis in calc.ts).
   const annualAssumed: string[] = []
-  const coldGroups = new Map<string, { item: SnapshotCostItem; range: DayRange }[]>()
+  const coldGroups = new Map<string, { item: SnapshotCostItem; range: Span }[]>()
   for (const c of items) {
     if (c.category === HEATING_CATEGORY) continue
     const r = rangeOf(c)
@@ -84,7 +86,7 @@ export function annualFactors(
   }
   for (const group of coldGroups.values()) {
     const union = unionOf(group.map((g) => g.range))
-    const factor = yearDaysFrom(union[0]?.from ?? period.from) / unionDays(union)
+    const factor = yearDaysFrom(union[0]?.from ?? period.from) / measure('days', union)
     for (const g of group) factors.set(g.item.id, factor)
   }
   if (heating.length === 0) return { ok: true, factors, annualAssumed }
@@ -94,7 +96,7 @@ export function annualFactors(
   if (fuel.length === 0) return { ok: false, reason: 'unmarked', costItemId: first?.id ?? '' }
   const ranges = fuel.map(rangeOf)
   let fuelFactor: number | null
-  if (ranges.every((r): r is DayRange => r !== null)) {
+  if (ranges.every((r): r is Span => r !== null)) {
     const permille = degreeDayPermille(ranges, degreeDays())
     fuelFactor = permille > 0 ? 1000 / permille : null
   } else {
@@ -114,9 +116,9 @@ export function annualFactors(
   for (const [kind, group] of groups) {
     const groupRanges = group.map(rangeOf)
     let factor: number
-    if (groupRanges.every((r): r is DayRange => r !== null)) {
+    if (groupRanges.every((r): r is Span => r !== null)) {
       const union = unionOf(groupRanges)
-      factor = yearDaysFrom(union[0]?.from ?? period.from) / unionDays(union)
+      factor = yearDaysFrom(union[0]?.from ?? period.from) / measure('days', union)
     } else {
       factor = fromPrevious(group, previous, (c) => c.category === HEATING_CATEGORY && kindOf(c) === kind) ?? 0
     }

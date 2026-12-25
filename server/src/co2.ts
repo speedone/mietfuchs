@@ -5,6 +5,7 @@ import type { Co2Stage } from '../../shared/law/co2kostaufg.ts'
 import type { BillingPeriod, Co2Adjustment, Co2Assessment, Co2StageRange, Co2Statement, Co2TenantLine, Co2TenantRelief, DhwMethod, HeatGeneration, HeatingEnergy, HeatingMethod, HeatingSource } from '../../shared/types.ts'
 import { co2StatementGaps, serviceProbe, type ProbeResult } from '../../shared/co2Probe.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { dayNumber, yearAfter } from '../../shared/time/day.ts'
 import { NO_CO2_FUELS, noCo2Supplier } from '../../shared/heatDelivery.ts'
 import type { Snapshot, SnapshotCostItem, SnapshotHeatingPeriodRow, SnapshotUnit } from './snapshot.ts'
 import { blendedPermille, termsWeight, type HalfSplitTerm } from './halfSplit.ts'
@@ -38,7 +39,6 @@ export const L_TOLERANCE_CENTS = 1.5
 
 // Gleitkomma-Rauschen an Grenzen (Entwurf 9.2: „kaufmännisch mit 1e-9 Toleranz“).
 const EPS = 1e-9
-const DAY_MS = 86400000
 
 // Kaufmännisch auf `decimals` Nachkommastellen (§ 5 Abs. 1 Satz 3). Die Werte sind nie negativ.
 export function roundSpecific(value: number, decimals: number): number {
@@ -52,11 +52,8 @@ export function roundSpecific(value: number, decimals: number): number {
 // den Messdiensten, die auf ihren Zeitraum rechnen.
 export function tableFactor(period: { from: string; to: string; short: boolean }): number {
   if (!period.short) return 1
-  const [y, m, d] = period.from.split('-').map(Number)
-  const start = Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1)
-  const yearLater = Date.UTC((y ?? 0) + 1, (m ?? 1) - 1, d ?? 1)
-  const days = (Date.parse(`${period.to}T00:00:00Z`) - start) / DAY_MS + 1
-  return days / ((yearLater - start) / DAY_MS)
+  const start = dayNumber(period.from)
+  return (dayNumber(period.to) - start + 1) / (dayNumber(yearAfter(period.from)) - start)
 }
 
 // Die Tabelle als Spannen, mit gekürzten Grenzen.

@@ -29,7 +29,8 @@ import { degreeDayPermille } from '../../shared/degreeDays.ts'
 import { hkvHeatPumpCapture, hkvRenewableExemption, type DegreeDayTable, type HeatPumpCapture } from '../../shared/law/heizkostenv.ts'
 import { generatorEnergy } from '../../shared/heatDelivery.ts'
 import type { ReadingOffWarning } from '../../shared/law/practice.ts'
-import { law, type LawLog, type Period } from '../../shared/law/register.ts'
+import { law, type LawLog } from '../../shared/law/register.ts'
+import type { Span } from '../../shared/time/span.ts'
 import { shiftMonths } from '../../shared/time/month.ts'
 import { dayAfter, dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
 import { dhwInputOf, dhwShareOf, type DhwContext, type DhwProblem } from './dhw.ts'
@@ -170,6 +171,8 @@ export type SelfWeights = { heating: number; water: number; both: number }
 
 export const POT_METER: Record<SelfPot, MeterType> = { heating: 'waerme', water: 'warmwasser' }
 
+// Tage von `from` bis `to`, beide eingeschlossen. Ohne Untergrenze wie bisher: Ein falsch erfasstes Mietverhältnis (Ende vor
+// Beginn) hat hier weniger als einen Tag, und das steht so im Plan.
 const spanDays = (from: string, to: string): number => dayNumber(to) - dayNumber(from) + 1
 const maxText = (a: string, b: string): string => (a > b ? a : b)
 const minText = (a: string, b: string): string => (a < b ? a : b)
@@ -933,7 +936,7 @@ export function heatPumpStatus(
     energy: HeatingEnergy; fuelEnergy?: HeatingEnergy; capturedOnOct2024?: boolean | null; captureInstalledOn?: string | null
     heatPumpInstalledOn?: string | null; heatPumpMajority?: HeatPumpMajority | null
   },
-  period: Period,
+  period: Span,
   log: LawLog,
 ): HeatPumpStatus {
   const generator = generatorEnergy(plant)

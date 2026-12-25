@@ -27,6 +27,13 @@ export { dayNumber, dayOf }
 export const addDays = (d: Day, n: number): Day => dayOf(dayNumber(d) + n)
 export const dayBefore = (d: Day): Day => dayOf(dayNumber(d) - 1)
 export const dayAfter = (d: Day): Day => dayOf(dayNumber(d) + 1)
+// Derselbe Tag im Jahr darauf, für „die zwölf Monate ab einem Beginn“ (Heizperiode, Jahresanteil). Den 29. Februar gibt
+// es dann nicht: Er läuft auf den 1. März über. Das unterscheidet ihn von `shiftMonths(d, 12)` (Fristen), das auf den
+// 28. Februar abschneidet; beide Regeln gibt es im Kern, und sie bleiben verschieden.
+export const yearAfter = (d: Day): Day => {
+  const real = dayOf(dayNumber(d))
+  return dayOf(dayNumber(`${String(Number(real.slice(0, 4)) + 1).padStart(4, '0')}${real.slice(4)}`))
+}
 
 // Ein Text 'JJJJ-MM-TT', den es im Kalender gibt. **Die Prüfung an der Grenze**; wirft nie.
 export const isDay: (value: unknown) => value is Day = isRealDay
