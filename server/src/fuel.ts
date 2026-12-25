@@ -21,7 +21,7 @@ import { dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
 import { daysInMonth } from '../../shared/time/month.ts'
 import { cut, days, gaps as gapsIn, minus, union, type Span } from '../../shared/time/span.ts'
 import { degreeDayPermille } from '../../shared/degreeDays.ts'
-import { orderReadings } from '../../shared/readingOrder.ts'
+import { keepOrder, orderReadings } from '../../shared/readingOrder.ts'
 import { isTariffSwitch, tariffOldEnd, tariffValue } from '../../shared/tariffs.ts'
 import { formatDayRange, parsePeriodKey, periodContaining, periodOfKey, periodsBetween } from '../../shared/period.ts'
 import type { BillingPeriod, FuelDelivery, FuelDeliveryLine, FuelGap, FuelMethod, HeatingEnergy, HeatingMethod, PeriodRules } from '../../shared/types.ts'
@@ -102,7 +102,8 @@ export function comparableQuantities(readings: readonly FuelReading[], ranges: r
   const change = readings.find(isTariffSwitch)
   const high = change !== undefined && ranges.some((r) => dayBefore(r.from) < change.date)
   const basis = high
-    ? readings.map((r) => ({ ...r, value: tariffValue(r, 'high') ?? r.value, oldEndValue: tariffOldEnd(r, 'high') ?? r.oldEndValue }))
+    // In der Reihenfolge der Summe (shared/readingOrder.ts): HT allein ordnet mehrere Wechsel eines Tages nicht neu.
+    ? keepOrder(orderReadings(readings).map((r) => ({ ...r, value: tariffValue(r, 'high') ?? r.value, oldEndValue: tariffOldEnd(r, 'high') ?? r.oldEndValue })))
     : readings
   return { quantities: ranges.map((r) => meterQuantity(basis, r)), highOnly: high && ranges.some((r) => r.to >= change.date) ? change.date : null }
 }

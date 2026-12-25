@@ -5,7 +5,7 @@
 // einem Tarif sieht aus wie immer. HT und NT gibt es nur zum Anzeigen und Nachprüfen.
 //
 // Die Regel, wann beide Stände Pflicht sind, steht hier, weil Formular, Einlesen und Server dieselbe Antwort geben müssen.
-import { latestOf } from './readingOrder.ts'
+import { keepOrder, latestOf, orderReadings } from './readingOrder.ts'
 import { germanDate } from './law/register.ts'
 import type { Meter, Reading } from './types.ts'
 
@@ -33,12 +33,16 @@ export const tariffNumbers = (r: { value: number; lowValue?: number | null | und
 export const tariffOldEnd = (r: { oldEndValue?: number | null; oldEndLowValue?: number | null }, tariff: Tariff): number | null =>
   r.oldEndValue == null ? null : tariffValue({ value: r.oldEndValue, lowValue: r.oldEndLowValue }, tariff)
 
-/** Die Ablesungen eines Tarifs, als wäre er ein eigener Zähler. Ohne die Ablesungen, die nur die Summe kennen. */
+/**
+ * Die Ablesungen eines Tarifs, als wäre er ein eigener Zähler. Ohne die Ablesungen, die nur die Summe kennen. **In der
+ * Reihenfolge der Summe** (shared/readingOrder.ts, #1361): Mehrere Zählerwechsel eines Tages ordnet die Summe einmal, HT und
+ * NT folgen ihr und gehen so in ihr auf.
+ */
 export function tariffReadings<R extends Stand>(readings: readonly R[], tariff: Tariff): R[] {
-  return readings.flatMap((r) => {
+  return keepOrder(orderReadings(readings).flatMap((r) => {
     const value = tariffValue(r, tariff)
     return value === null ? [] : [{ ...r, value, oldEndValue: tariffOldEnd(r, tariff) ?? undefined }]
-  })
+  }))
 }
 
 /**
