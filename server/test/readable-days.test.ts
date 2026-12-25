@@ -33,7 +33,10 @@ const notes = (s: SnapshotSource): string[] => settle(s).notices.filter((n) => n
 
 test('readDay: eindeutig Lesbares als dieser Tag, 30.02. läuft über, sonst null', () => {
   const cases: [unknown, string | null][] = [['2024-02-29', '2024-02-29'], ['2020-1-5', '2020-01-05'], ['2025-03-05T10:00:00Z', '2025-03-05'], ['2025-03-05 23:59', '2025-03-05'], ['05.01.2020', '2020-01-05'], ['2025-02-30', '2025-03-02'],
-    ['2025-13-01', '2026-01-01'], ['31.02.2025', null], ['unbekannt', null], ['', null], ['2025', null], ['2025-03', null], ['2025-03-05x', null], [undefined, null], [20250305, null]]
+    ['2025-13-01', '2026-01-01'],
+    // #1374: dieselbe Regel in deutscher Schreibweise, auch ohne führende Null und mit Uhrzeit
+    ['31.02.2025', '2025-03-03'], ['30.02.2026', '2026-03-02'], ['30.2.2026', '2026-03-02'], ['05.01.2020 10:00', '2020-01-05'], ['30.02.2026T08:15:00Z', '2026-03-02'], ['1.13.2025', '2026-01-01'],
+    ['05.01.20', null], ['5.1.', null], ['unbekannt', null], ['', null], ['2025', null], ['2025-03', null], ['2025-03-05x', null], [undefined, null], [20250305, null]]
   for (const [stored, day] of cases) assert.equal(readDay(stored), day, String(stored))
 })
 
@@ -141,7 +144,7 @@ test('ein bereinigter Bestand trägt seine Hinweise durch jeden Ausschnitt, ohne
 
 test('readMonth: eindeutig Lesbares als dieser Monat, 2025-13 läuft über, sonst null', () => {
   const cases: [unknown, string | null][] = [['2025-07', '2025-07'], ['2025-7', '2025-07'], [' 2025-7 ', '2025-07'], ['2025-07-01', '2025-07'], ['2025-7-15T10:00', '2025-07'], ['07.2025', '2025-07'], ['7/2025', '2025-07'], ['1.7.2025', '2025-07'],
-    ['2025-13', '2026-01'], ['13.2025', null], ['2025', null], ['Juli 2025', null], ['', null], [null, null], [202507, null]]
+    ['2025-13', '2026-01'], ['13.2025', '2026-01'], ['13/2025', '2026-01'], ['0.2025', '2024-12'], ['2025-0', '2024-12'], ['2025', null], ['Juli 2025', null], ['', null], [null, null], [202507, null]]
   for (const [stored, month] of cases) assert.equal(readMonth(stored), month, String(stored))
 })
 
