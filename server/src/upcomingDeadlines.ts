@@ -47,6 +47,7 @@
 // Das Fenster von 90 Tagen: ein Quartal, lang genug, um eine Abrechnung fertigzustellen und zuzustellen, kurz genug,
 // dass die Liste nicht jede laufende Frist eines Jahres zeigt. Die Checkliste nennt die Frist des gewählten Zeitraums
 // ohnehin mit ihren Tagen.
+import { readDay } from '../../shared/readDay.ts'
 import { depositMayPassToAcquirer, endsWithTransfer, passesToAcquirer } from '../../shared/archive.ts'
 import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
@@ -253,7 +254,9 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
     if (!p) continue
     const { groups, partly } = dispatchOf(c)
     for (const g of groups) {
-      if (compareText(g.sentAt, today) > 0) continue
+      // Ein Versanddatum, das sich nicht lesen lässt, hat keine Frist und steht deshalb nicht in der Liste; die Karte
+      // „Einwendungen“ der Abrechnung sagt es (#1374).
+      if (compareText(g.sentAt, today) > 0 || readDay(g.sentAt) === null) continue
       const end = objectionDeadline(g.sentAt)
       if (compareText(end, today) < 0 || compareText(end, until) > 0) continue
       // Ging sie an alle am selben Tag hinaus, bleibt der Eintrag, wie er war; sonst nennt jeder seine Mieter.
@@ -291,6 +294,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
         items.push({ kind: 'reservation', id: `reservation:${c.period}:${i + 1}`, date: s.stand.limit, ...base, categories: s.stand.categories, unsent: true })
         continue
       }
+      if (readDay(s.sentAt) === null) continue
       const end = objectionDeadline(s.sentAt)
       if (compareText(s.sentAt, today) <= 0 && compareText(end, today) >= 0 && compareText(end, until) <= 0) items.push({ kind: 'objection', id: `objection:${c.period}:supplement-${i + 1}`, date: end, sentAt: s.sentAt, ...base, supplement: true })
     }

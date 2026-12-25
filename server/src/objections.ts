@@ -2,6 +2,7 @@
 // Versand an jeden und das Ende seiner Einwendungsfrist. Regeln zu Satz 5 und 6 in shared/objection.ts.
 import { compareText } from './calc.ts'
 import { objectionDeadline } from '../../shared/period.ts'
+import { readDay } from '../../shared/readDay.ts'
 import { OBJECTION_NOTE_MAX, objectionLastDay } from '../../shared/objection.ts'
 import { tenantSentAt } from '../../shared/sentAt.ts'
 import type { FederalState, ObjectionTenant, ObjectionVersion, SettlementDispatch, SettlementObjection, SettlementObjections } from '../../shared/types.ts'
@@ -17,7 +18,10 @@ const isEarlier = (c: ClosingTarget): boolean => c.kind === 'history' || c.kind 
 
 // Was die Frist außer dem Versand braucht: ob § 556 BGB für das Mietverhältnis gilt, und das Land für § 193 BGB.
 export type ObjectionLaw = { nonResidential: (tenancyId: string) => boolean; state: FederalState | null }
-function deadlinesOf(sentAt: string | null, tenancyId: string, law: ObjectionLaw): { deadline: string | null; lastDay: string | null } {
+// Das Versanddatum kommt, wie es gespeichert ist. Lässt es sich nicht als Tag lesen (#1374), gibt es keine Frist, auch
+// keine geratene: `sentAtUnreadable` sagt es der Oberfläche, die übrigen Mieter und Einwendungen bleiben sichtbar.
+function deadlinesOf(sentAt: string | null, tenancyId: string, law: ObjectionLaw): { deadline: string | null; lastDay: string | null; sentAtUnreadable?: true } {
+  if (sentAt !== null && readDay(sentAt) === null) return { deadline: null, lastDay: null, sentAtUnreadable: true }
   const deadline = sentAt === null || law.nonResidential(tenancyId) ? null : objectionDeadline(sentAt)
   return { deadline, lastDay: objectionLastDay(deadline, law.state) }
 }

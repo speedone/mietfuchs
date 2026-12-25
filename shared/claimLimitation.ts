@@ -18,12 +18,14 @@
 // (auch eine Abschlagszahlung) schieben das Ende hinaus; Mietfuchs kennt sie nicht, das genannte Datum ist also das
 // früheste, sofern der Tag der Rückgabe stimmt. Ohne eingetragene Rückgabe gilt das Mietende; war die Wohnung früher
 // zurück, endet die Frist früher (das sagt der Satz an der Forderung), liegt es noch vor uns, ist es nur voraussichtlich. Ohne Verschiebung nach § 193 BGB (früher ist sicher, wie die Abrechnungsfrist in „Demnächst fällig“).
+import { readDay } from './readDay.ts'
 import { bgbRegularLimitationYears, bgbReturnClaimsMonths } from './law/bgb-betrkv.ts'
 import { eventPeriodEnd, valueAt, yearEnd } from './law/register.ts'
 import type { ClaimLimitation, Tenancy, TenantClaimKind } from './types.ts'
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-const day = (v: string | null | undefined): string | null => (typeof v === 'string' && ISO_DAY.test(v) ? v : null)
+// Auszug, Rückgabe und Tag der Forderung kommen, wie sie gespeichert sind: gelesen wie an der Grenze (#1374). Die Form
+// allein genügt nicht, „2025-13-01“ hat sie und ist kein Tag.
+const day = (v: string | null | undefined): string | null => readDay(v)
 
 export function claimLimitation(kind: TenantClaimKind, date: string, t: Pick<Tenancy, 'end'> & Partial<Pick<Tenancy, 'returnedOn'>>): ClaimLimitation {
   const rule: ClaimLimitation['rule'] = kind === 'damage' || kind === 'key' ? 'return' : kind === 'arrears' ? 'regular' : 'either'
@@ -32,7 +34,8 @@ export function claimLimitation(kind: TenantClaimKind, date: string, t: Pick<Ten
   const returnFrom = rule === 'regular' ? null : returned ?? end
   const returnBasis: ClaimLimitation['returnBasis'] = returnFrom === null ? null : returned !== null ? 'returned' : 'end'
   const returnUntil = returnFrom === null ? null : eventPeriodEnd(returnFrom, valueAt(bgbReturnClaimsMonths, returnFrom))
-  const regularUntil = rule === 'either' && day(date) !== null ? yearEnd(Number(date.slice(0, 4)) + valueAt(bgbRegularLimitationYears, date)) : null
+  const dated = day(date)
+  const regularUntil = rule === 'either' && dated !== null ? yearEnd(Number(dated.slice(0, 4)) + valueAt(bgbRegularLimitationYears, dated)) : null
   return { rule, returnFrom, returnBasis, returnUntil, regularUntil }
 }
 
