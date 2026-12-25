@@ -15,7 +15,7 @@ import { assertLandlordParts } from '../testing/landlordParts.ts'
 import { selfMeter, selfReading, selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { ChangeSplit, CostItem, Unit } from '../../shared/types.ts'
-import { usageAt, usageSpans, unitAsOf } from '../../shared/unitUsage.ts'
+import { tenancyRentedWithin, usageAt, usageSpans, unitAsOf } from '../../shared/unitUsage.ts'
 import type { CostKey, UnitUsage } from '../../shared/types.ts'
 
 const tenancy = (id: string, unitId: string, start = '2025-01-01', end: string | null = null, persons = 1): SnapshotTenancy => ({
@@ -53,6 +53,12 @@ test('Nutzung am Tag: vor dem ersten Wechsel gilt die Angabe an der Einheit, dan
     { from: '2025-01-01', to: '2025-06-30', usage: 'eigen', days: 181 },
     { from: '2025-07-01', to: '2025-12-31', usage: 'vermietet', days: 184 },
   ])
+  // Ende vor Beginn: ein Abschnitt ohne Tag, wie bisher.
+  assert.deepEqual(usageSpans(u, '2025-08-01', '2025-07-15'), [{ from: '2025-08-01', to: '2025-07-15', usage: 'vermietet', days: -16 }])
+  // Die Oberfläche fragt mit dem gespeicherten Mietverhältnis: Ein krummer Tag heißt „nein“, kein Absturz.
+  assert.equal(tenancyRentedWithin(u, { start: '2025-08-01', end: null }, '2025-01-01', '2025-12-31'), true)
+  assert.equal(tenancyRentedWithin(u, { start: '2025-8-1', end: null }, '2025-01-01', '2025-12-31'), false)
+  assert.equal(tenancyRentedWithin(u, { start: '2025-08-01', end: '31.12.2025' }, '2025-01-01', '2025-12-31'), false)
   // Zwei Einträge am selben Tag: es gilt der letzte.
   const twice = unit('c', { usageChanges: [{ from: '2025-03-01', usage: 'eigen' }, { from: '2025-03-01', usage: 'ausgenommen' }] })
   assert.equal(usageAt(twice, '2025-03-01'), 'ausgenommen')
