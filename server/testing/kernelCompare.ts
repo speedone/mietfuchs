@@ -40,6 +40,11 @@ import * as settlementExport from '../src/settlementExport.ts'
 import * as frozenStand from '../src/frozenStand.ts'
 import * as supplement from '../src/supplement.ts'
 import * as dryRun from '../src/db/dryRun.ts'
+import * as dhw from '../src/dhw.ts'
+import * as fuel from '../src/fuel.ts'
+import * as co2Refund from '../src/co2Refund.ts'
+import * as halfSplit from '../src/halfSplit.ts'
+import * as outflow from '../src/outflow.ts'
 import { DEFAULT_SETTINGS } from '../src/defaults.ts'
 import { lettersOf } from '../../shared/letter.ts'
 import { calendarYearPeriod, parsePeriodKey, periodLabel, periodsBetween, rulesOf, settlementDeadline, startYearOf } from '../../shared/period.ts'
@@ -53,7 +58,7 @@ export { ALLOWED_DIFFERENCES }
 export { COMPARE_TODAY, randomCompareStock, type CompareStock } from './kernelStocks.ts'
 
 // Der Kern von heute, in derselben Form wie ein Bündel (`KERNEL_MODULES` in scripts/kernel-bundle.mjs).
-export const CURRENT_KERNEL = { calc, snapshot, propertyMemo, ledgerStatements, settlementClaims, unitConsumption, co2Sheet, invoice, settlementExport, frozenStand, supplement, dryRun }
+export const CURRENT_KERNEL = { calc, snapshot, propertyMemo, ledgerStatements, settlementClaims, unitConsumption, co2Sheet, invoice, settlementExport, frozenStand, supplement, dhw, fuel, co2Refund, halfSplit, outflow, dryRun }
 export type Kernel = typeof CURRENT_KERNEL
 export type KernelName = 'kernBasis' | 'kern029'
 
@@ -281,6 +286,105 @@ export function frozenReadersOf(k: Kernel, settlement: unknown, options: { stric
   return out
 }
 
+// ---------- Mitgeschriebene Aufrufe ----------
+
+// Ein Aufruf einer Funktion des Kerns mit den Argumenten, mit denen ein vorhandener Test sie rief (#1340,
+// server/test/fixtures/kern/aufrufe.jsonl.gz, gelesen mit `readCalls` und `decodeCall` aus coverageDriver.ts).
+// `module` nennt das Modul des Kerns (`KERNEL_MODULES` in scripts/kernel-bundle.mjs); ohne Angabe calc.
+export type KernelCall = { fn: string; args: unknown[]; module?: string }
+
+// Unter welcher Art und welchem Schlüssel das Ergebnis eines Aufrufs steht. Für die Einstiegsfunktionen dieselbe Form
+// wie bei einem Bestand (`abrechnung/<Objekt>/<Zeitraum>`, `steuer/<Objekt>/<Jahr>` …), damit die Liste gewollter
+// Abweichungen dieselben Einträge auf sie anwendet; das „Objekt“ ist die Kennung des Aufrufs. Jede andere Funktion, auch
+// aus einem anderen Modul, steht unter `aufruf/<Kennung>/<Modul>.<Funktion>`: So läuft ein neu mitgeschriebener Aufruf
+// (dhw, fuel, co2Refund, halfSplit, outflow) ohne Änderung hier mit.
+function keysOfCall(call: KernelCall, id: string): { kind: string; key: string; raw?: string } {
+  const module = call.module ?? 'calc'
+  const first = call.args[0]
+  const snap = isPlain(first) ? first : {}
+  const period = isPlain(snap.period) && typeof snap.period.key === 'string' ? snap.period.key : String(snap.year ?? 'x')
+  const year = String(snap.year ?? 'x')
+  if (module === 'calc') {
+    if (call.fn === 'computeSettlement') return { kind: 'abrechnung', key: `abrechnung/${id}/${period}`, raw: `rohwerte/${id}/${period}` }
+    if (call.fn === 'taxReport') return { kind: 'steuer', key: `steuer/${id}/${year}` }
+    if (call.fn === 'taxReportFor') return { kind: 'steuer', key: `steuer/${String(call.args[1])}/${String(call.args[2])}` }
+    if (call.fn === 'rentLedger') return { kind: 'mietkonto', key: `mietkonto/${id}/${year}` }
+    if (call.fn === 'rentStatement') return { kind: 'auszug', key: `auszug/${id}/${year}/${String(call.args[1])}` }
+    if (call.fn === 'consumptionOverview') return { kind: 'verbrauch', key: `verbrauch/${id}/${period}` }
+  }
+  return { kind: 'aufruf', key: `aufruf/${id}/${module}.${call.fn}` }
+}
+
+// Das Ergebnis eines Aufrufs auf dem Kern `k`. Wirft der Kern (manche Tests prüfen genau das), steht die Meldung als Wert
+// da. Die Abrechnung bekommt `onAllocation` dazu, für die Rohwerte; Rückrufe schreibt die Mitschrift nicht mit.
+// Der Tag: Viele Tests rufen ohne `asOf`, der Kern fragt dann „heute“; für beide Seiten steht es auf `today`.
+export function callOutputs(k: Kernel, call: KernelCall, id: string, today: string, options: { strict?: boolean } = {}): Outputs {
+  const { key, raw } = keysOfCall(call, id)
+  const module = call.module ?? 'calc'
+  const fn = (k as unknown as Record<string, Loose | undefined>)[module]?.[call.fn]
+  if (typeof fn !== 'function') {
+    if (options.strict) throw new Error(`Vergleichslauf: ${module}.${call.fn} gibt es im Kern von heute nicht mehr; die Aufrufe sind neu mitzuschreiben (scripts/kern-abdeckung.mjs --ernten).`)
+    return raw === undefined ? { [key]: MISSING } : { [key]: MISSING, [raw]: MISSING }
+  }
+  const args = structuredClone(call.args)
+  const traces: calc.AllocationTrace[] = []
+  if (raw !== undefined) args[1] = { ...(isPlain(args[1]) ? args[1] : {}), onAllocation: (t: calc.AllocationTrace) => traces.push(t) }
+  const previousToday = process.env.NKA_TEST_TODAY
+  process.env.NKA_TEST_TODAY = today
+  const out: Outputs = {}
+  try {
+    out[key] = Reflect.apply(fn, undefined, args)
+  } catch (e) {
+    out[key] = { $fehler: e instanceof Error ? e.message : String(e) }
+  } finally {
+    if (previousToday === undefined) delete process.env.NKA_TEST_TODAY
+    else process.env.NKA_TEST_TODAY = previousToday
+  }
+  if (raw !== undefined) out[raw] = traces
+  // Zum Mietkonto eines Aufrufs die Auszüge seiner Mietverhältnisse, mit demselben Schnappschuss und denselben Angaben:
+  // An ihnen misst die Liste die neuen Felder des Mietkontos (Endsaldo, Zeitraum ohne Kaltmiete).
+  if (module === 'calc' && call.fn === 'rentLedger' && isPlain(args[0]) && typeof (k.calc as Loose).rentStatement === 'function') {
+    const year = String(args[0].year ?? 'x')
+    const tenancies = Array.isArray(args[0].tenancies) ? args[0].tenancies : []
+    process.env.NKA_TEST_TODAY = today
+    try {
+      for (const t of tenancies) {
+        if (!isPlain(t) || typeof t.id !== 'string') continue
+        try {
+          out[`auszug/${id}/${year}/${t.id}`] = k.calc.rentStatement(structuredClone(call.args[0]) as snapshot.Snapshot, t.id, (isPlain(call.args[1]) ? structuredClone(call.args[1]) : {}) as calc.LedgerOptions)
+        } catch (e) {
+          out[`auszug/${id}/${year}/${t.id}`] = { $fehler: e instanceof Error ? e.message : String(e) }
+        }
+      }
+    } finally {
+      if (previousToday === undefined) delete process.env.NKA_TEST_TODAY
+      else process.env.NKA_TEST_TODAY = previousToday
+    }
+  }
+  return out
+}
+
+// Der Bestand, an dem die Liste gewollter Abweichungen einen Aufruf misst: bei `taxReportFor` der Bestand selbst, sonst
+// der Schnappschuss des Aufrufs als Bestand eines Objekts mit der Kennung des Aufrufs.
+export function stockOfCall(call: KernelCall, id: string): { stock: CompareStock; snapshot: snapshot.Snapshot | null } {
+  const first = call.args[0]
+  if (!isPlain(first)) return { stock: { units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [] }, snapshot: null }
+  if (Array.isArray(first.properties) || !isPlain(first.period)) return { stock: first as unknown as CompareStock, snapshot: null }
+  const snap = first as unknown as snapshot.Snapshot
+  const ownership = isPlain(first.ownership) ? first.ownership : {}
+  const property = { id, kind: 'mfh', cableBuiltBeforeDec2021: null, ...(isPlain(first.property) ? first.property : {}), periodRules: first.objectRules, ...ownership }
+  const scoped = (list: unknown): Loose[] => (Array.isArray(list) ? list.map((x) => ({ ...(x as Loose), propertyId: id })) : [])
+  const stock = { ...first, properties: [property], units: scoped(first.units), costItems: scoped(first.costItems), meters: scoped(first.meters), heatingPlants: scoped(first.heatingPlants), closedSettlements: [] } as unknown as CompareStock
+  return { stock, snapshot: snap }
+}
+
+// Ein Aufruf durch einen Stand und den Kern von heute. `nowOutputs`: das Ergebnis von heute, wenn es schon da ist.
+export function compareCall(old: Kernel, kernel: KernelName, call: KernelCall, id: string, options: { today?: string; now?: Kernel; nowOutputs?: Outputs } = {}): Comparison {
+  const today = options.today ?? COMPARE_TODAY
+  const { stock, snapshot: given } = stockOfCall(call, id)
+  return judge(kernel, stock, callOutputs(old, call, id, today), options.nowOutputs ?? callOutputs(options.now ?? CURRENT_KERNEL, call, id, today, { strict: true }), today, given)
+}
+
 // ---------- Vergleich ----------
 
 // `path` beginnt mit dem Schlüssel der Ausgabe (`at`, etwa `steuer/objekt-1/2026`), danach der Pfad darin.
@@ -309,14 +413,46 @@ const allText = (list: readonly unknown[]): boolean => list.every(isSentence)
 // unter `TEXT_KEYS` darf ein Satz auch nur auf einer Seite stehen); eine Liste nur aus Sätzen darf dann auch verschieden
 // lang sein.
 // Funktionen (etwa `sentAtOf` an einer Abrechnung des Mietkontos) sind keine Ausgabe und zählen nicht.
+// Listen, deren Einträge eine Kennung tragen und gegen `kern029` nach ihr statt nach der Stelle verglichen werden:
+// Hinweise (Code und Gegenstand), Rechtswerte und Rechtsregeln (Kennung). 0.29.0 kennt neuere nicht; nach der Stelle
+// verglichen stünde nach dem ersten neuen Eintrag jeder folgende als Abweichung da. Ein Eintrag, den nur eine Seite hat,
+// steht unter `{+Kennung}` (nur heute) bzw. `{-Kennung}` (nur im Stand), ein gemeinsamer unter `{Kennung}`.
+const KEYED_LISTS: Readonly<Record<string, (entry: Record<string, unknown>) => string | null>> = {
+  notices: (n) => (typeof n.code === 'string' ? `${n.code}${isPlain(n.subject) ? `@${String(n.subject.kind)}:${String(n.subject.id)}` : ''}` : null),
+  values: (v) => (typeof v.id === 'string' ? v.id : null),
+  rules: (r) => (typeof r.code === 'string' ? r.code : null),
+}
+
 export function differencesOf(old: unknown, now: unknown, options: { numbersOnly?: boolean; limit?: number } = {}): Difference[] {
   const found: Difference[] = []
   const limit = options.limit ?? 200
-  const walk = (a: unknown, b: unknown, at: string, inText: boolean): void => {
+  const keyed = (a: unknown[], b: unknown[], name: string): [string, unknown, unknown][] | null => {
+    const keyOf = KEYED_LISTS[name]
+    if (!options.numbersOnly || !keyOf) return null
+    const keys = (list: unknown[]): (string | null)[] => list.map((x) => (isPlain(x) ? keyOf(x) : null))
+    const [ka, kb] = [keys(a), keys(b)]
+    if (ka.includes(null) || kb.includes(null)) return null
+    // Mehrere Einträge derselben Kennung in ihrer Reihenfolge.
+    const numbered = (list: (string | null)[]): string[] => { const seen = new Map<string, number>(); return list.map((k) => { const n = seen.get(k ?? '') ?? 0; seen.set(k ?? '', n + 1); return n === 0 ? k ?? '' : `${k}#${n + 1}` }) }
+    const [na, nb] = [numbered(ka), numbered(kb)]
+    const pairs: [string, unknown, unknown][] = []
+    nb.forEach((k, i) => { const at = na.indexOf(k); pairs.push(at < 0 ? [`{+${k}}`, undefined, b[i]] : [`{${k}}`, a[at], b[i]]) })
+    na.forEach((k, i) => { if (!nb.includes(k)) pairs.push([`{-${k}}`, a[i], undefined]) })
+    return pairs
+  }
+  const walk = (a: unknown, b: unknown, at: string, inText: boolean, name = ''): void => {
     if (found.length >= limit) return
     if (typeof a === 'function' && typeof b === 'function') return
-    if (a instanceof Map || a instanceof Set || b instanceof Map || b instanceof Set) return walk(shown(a), shown(b), at, inText)
+    if (a instanceof Map || a instanceof Set || b instanceof Map || b instanceof Set) return walk(shown(a), shown(b), at, inText, name)
     if (Array.isArray(a) && Array.isArray(b)) {
+      const pairs = keyed(a, b, name)
+      if (pairs !== null) {
+        for (const [key, x, y] of pairs) {
+          if (x === undefined || y === undefined) found.push({ path: `${at}${key}`, old: x, now: y })
+          else walk(x, y, `${at}${key}`, inText)
+        }
+        return
+      }
       const sentences = options.numbersOnly && inText && allText(a) && allText(b)
       if (a.length !== b.length && !sentences) found.push({ path: `${at}.length`, old: a.length, now: b.length })
       for (let i = 0; i < Math.min(a.length, b.length); i++) walk(a[i], b[i], `${at}[${i}]`, inText)
@@ -330,7 +466,7 @@ export function differencesOf(old: unknown, now: unknown, options: { numbersOnly
         if (typeof x === 'function' || typeof y === 'function') continue
         // Ein Feld, das auf einer Seite fehlt und auf der anderen `undefined` ist, ist dasselbe.
         if (x === undefined && y === undefined) continue
-        walk(x, y, `${at}.${key}`, inText || TEXT_KEYS.has(key))
+        walk(x, y, `${at}.${key}`, inText || TEXT_KEYS.has(key), key)
       }
       return
     }
@@ -347,7 +483,6 @@ export function differencesOf(old: unknown, now: unknown, options: { numbersOnly
   return found
 }
 
-// Die Abweichungen zweier Läufe, je Ausgabe. Eine Ausgabe, die der Stand nicht kennt, steht unter `notComparable`.
 // `refused`: Ausgaben, die beide Seiten mit einer Meldung ablehnen. Sie gelten als gleich, tragen aber keine Zahl; wer
 // zählt, was verglichen wurde, zählt sie getrennt.
 export function compareOutputs(old: Outputs, now: Outputs, options: { numbersOnly?: boolean } = {}): { differences: Difference[]; notComparable: string[]; refused: string[] } {
@@ -366,12 +501,14 @@ export function compareOutputs(old: Outputs, now: Outputs, options: { numbersOnl
 
 // ---------- Gewollte Abweichungen ----------
 
-export type OutputKind = 'nachberechnung' | 'abschluss-leser' | 'abrechnung' | 'rohwerte' | 'export' | 'rechnung' | 'probelauf' | 'verbrauch' | 'verbrauch-wohnung' | 'co2-blatt' | 'mietkonto' | 'auszug' | 'steuer' | 'offene-posten'
+export type OutputKind = 'aufruf' | 'nachberechnung' | 'abschluss-leser' | 'abrechnung' | 'rohwerte' | 'export' | 'rechnung' | 'probelauf' | 'verbrauch' | 'verbrauch-wohnung' | 'co2-blatt' | 'mietkonto' | 'auszug' | 'steuer' | 'offene-posten'
 export const kindOf = (pathText: string): string => pathText.slice(0, pathText.indexOf('/'))
 
 // `all`: sämtliche Ausgaben beider Seiten, für Bedingungen, die eine Zahl gegen eine andere Ausgabe prüfen (etwa ein neues
 // Feld des Mietkontos gegen den Auszug, den der alte Kern schon kannte).
-export type DifferenceContext = { at: string; inner: string; old: unknown; now: unknown; all: { old: Outputs; now: Outputs }; asOf: string }
+// `snapshot`: bei einem mitgeschriebenen Aufruf der Schnappschuss, mit dem der Kern gerufen wurde (sonst entsteht er aus dem
+// Bestand).
+export type DifferenceContext = { at: string; inner: string; old: unknown; now: unknown; all: { old: Outputs; now: Outputs }; asOf: string; snapshot?: snapshot.Snapshot }
 
 export type AllowedDifference = {
   id: string
@@ -390,6 +527,8 @@ export type AllowedDifference = {
   // der an ihm gerechnet wird.
   example: () => CompareStock
   exampleOptions?: () => CompareOptions
+  // Statt eines Bestands: Der Eintrag greift an mitgeschriebenen Aufrufen der Tests; hier steht, an welcher Art.
+  exampleCall?: string
 }
 
 // Die Liste selbst steht in kernelDifferences.ts: für `kernBasis` leer, für `kern029` die Geldänderungen seit 0.29.0.
@@ -434,7 +573,7 @@ export function compareStock(old: Kernel, kernel: KernelName, stock: CompareStoc
 }
 
 // Zwei Läufe gegeneinander: jede Abweichung, und welche davon kein Eintrag der Liste deckt.
-export function judge(kernel: KernelName, stock: CompareStock, before: Outputs, after: Outputs, asOf: string = COMPARE_TODAY): Comparison {
+export function judge(kernel: KernelName, stock: CompareStock, before: Outputs, after: Outputs, asOf: string = COMPARE_TODAY, given: snapshot.Snapshot | null = null): Comparison {
   const { differences, notComparable, refused } = compareOutputs(before, after, { numbersOnly: kernel === 'kern029' })
   const allowed = ALLOWED_DIFFERENCES.filter((a) => a.kernel === kernel)
   const used = new Map<string, number>()
@@ -442,7 +581,7 @@ export function judge(kernel: KernelName, stock: CompareStock, before: Outputs, 
   for (const d of differences) {
     const kind = kindOf(d.path)
     const at = d.at ?? d.path
-    const context: DifferenceContext = { at, inner: d.path.slice(at.length), old: before[at], now: after[at], all: { old: before, now: after }, asOf }
+    const context: DifferenceContext = { at, inner: d.path.slice(at.length), old: before[at], now: after[at], all: { old: before, now: after }, asOf, ...(given === null ? {} : { snapshot: given }) }
     const entry = allowed.find((a) => (a.kinds as readonly string[]).includes(kind) && a.path.test(d.path) && a.when(d, stock, context))
     if (entry) used.set(entry.id, (used.get(entry.id) ?? 0) + 1)
     else unexplained.push(d)

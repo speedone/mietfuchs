@@ -17,10 +17,11 @@ const BUNDLES = [['kernBasis', kernBasis], ['kern029', kern029]] as const
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 
 // Der Stand von 0.29.0 ist veröffentlicht und ändert sich nie. Wer hier eine neue Summe einträgt, vergleicht beim Update
-// nicht mehr gegen das, was 0.29.0 gerechnet hat.
+// nicht mehr gegen das, was 0.29.0 gerechnet hat. Die Summe ändert sich nur, wenn das Bündel weitere Module desselben
+// Tags aufnimmt (`KERNEL_MODULES`); die Bäume darunter bleiben dieselben.
 const KERN029_COMMIT = '040557892cbaa7f2cab0368f8110ca57a7318839'
 const KERN029_TREES = { 'server/src': '53d8599999b9171a6f63f7993bedf49949881dd8', shared: 'f40a62638b1506e002b202bb8d4ec87d57ada019' }
-const KERN029_SHA256 = '7860e9ede435245e3e361b9221aa3fa1d173a11b16f88c64a63732e9acf99b55'
+const KERN029_SHA256 = '6a1b11d8c0c6c24f4af60df882982891c36c423379652fbdbe3d75f90fe87709'
 
 test('kern029 ist der Kern von v0.29.0, Byte für Byte wie erzeugt', () => {
   const e = kern029.entry
@@ -51,7 +52,7 @@ test('Beide Stände tragen die Module des Kerns und importieren nur Node', () =>
   }
   // kernBasis trägt jedes Modul aus `KERNEL_MODULES` (scripts/kernel-bundle.mjs). kern029 fehlt die Nachberechnung: Die
   // gibt es erst seit #1021; der Vergleich nennt ihre Ausgaben gegen kern029 „nicht vergleichbar“.
-  const modules = ['calc', 'co2Sheet', 'dryRun', 'frozenStand', 'invoice', 'ledgerStatements', 'propertyMemo', 'settlementClaims', 'settlementExport', 'snapshot', 'supplement', 'unitConsumption']
+  const modules = ['calc', 'co2Refund', 'co2Sheet', 'dhw', 'dryRun', 'frozenStand', 'fuel', 'halfSplit', 'invoice', 'ledgerStatements', 'outflow', 'propertyMemo', 'settlementClaims', 'settlementExport', 'snapshot', 'supplement', 'unitConsumption']
   assert.deepEqual([...kernBasis.entry.modules].sort(), modules)
   assert.deepEqual([...kern029.entry.modules].sort(), modules.filter((m) => m !== 'supplement'))
 })

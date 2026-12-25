@@ -14,8 +14,12 @@
 // Beispiel, vier Teile nebeneinander:
 //   for i in 1 2 3 4; do KERNEL_COMPARE_SEEDS=20000 KERNEL_COMPARE_PART=$i/4 node --test test/kernel-compare-teil1.test.ts & done; wait
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 import { loadKernelBundle } from './kernelBundles.ts'
-import { ALLOWED_DIFFERENCES, asKernel, compareStock, currentOutputs, kindOf, reportOf, type Kernel, type KernelName, type OutputKind } from './kernelCompare.ts'
+import { asKernel, callOutputs, compareCall, compareStock, COMPARE_TODAY, CURRENT_KERNEL, currentOutputs, kindOf, reportOf, type Kernel, type KernelCall, type KernelName, type OutputKind } from './kernelCompare.ts'
+import { decodeCall, readCalls } from './coverageDriver.ts'
 import { compareCases, vatCompareStock } from './kernelStocks.ts'
 
 export const KERNELS: Record<KernelName, Kernel> = { kernBasis: asKernel((await loadKernelBundle('kernBasis')).modules), kern029: asKernel((await loadKernelBundle('kern029')).modules) }
@@ -52,22 +56,27 @@ export const labelOfPart = (part: number): string => {
 const KINDS: OutputKind[] = ['abrechnung', 'rohwerte', 'export', 'rechnung', 'probelauf', 'verbrauch', 'verbrauch-wohnung', 'co2-blatt', 'mietkonto', 'auszug', 'steuer', 'offene-posten', 'nachberechnung', 'abschluss-leser']
 
 export type PartResult = {
-  // Je Eintrag der Liste, wie viele Abweichungen er gedeckt hat (nur kern029; für kernBasis ist die Liste leer).
-  covered: Record<string, number>
+  // Je Art von Bestand (`label` aus `compareCases`) und Eintrag der Liste, wie viele Abweichungen er gedeckt hat (nur
+  // kern029; für kernBasis ist die Liste leer). Nur Einträge, die etwas decken.
+  covered: Record<string, Record<string, number>>
   // Je Art: Ausgaben mit Inhalt, und Ausgaben, die beide Seiten mit einer Meldung ablehnen (kernBasis gegen heute).
   filled: Record<string, number>
   refused: Record<string, number>
+  // Die Arten von Bestand, die gelaufen sind.
+  labels: string[]
 }
 
 // Die Startwerte eines Teils durch beide Stände. Scheitert an der ersten unerklärten Abweichung, mit Pfad, beiden Werten
 // und dem verkleinerten Bestand.
 export function compareSeeds(part: number): PartResult {
-  const covered = new Map<string, number>()
+  const covered: Record<string, Record<string, number>> = {}
   const filled = new Map<string, number>()
   const refused = new Map<string, number>()
+  const labels = new Set<string>()
   const seeds = seedsOfPart(part)
   for (const seed of seeds) {
     for (const { label, stock, options: own } of compareCases(seed)) {
+      labels.add(label)
       // Im langen Lauf mit allen Jahren rechnet der Zufallsbestand jedes Jahr; die übrigen Bestände sind für einen
       // Zeitraum gebaut und bleiben dabei.
       const options = FULL && own.rotate !== undefined ? { asOf: own.asOf } : own
@@ -78,7 +87,8 @@ export function compareSeeds(part: number): PartResult {
         // kernBasis kennt jede Ausgabe. kern029 fehlt nur die Nachberechnung (#1021, nach 0.29.0).
         const unknown = c.notComparable.filter((key) => name === 'kernBasis' || !(kindOf(key) === 'nachberechnung' || /^abschluss-leser\/.*\/vorbehalte$/.test(key)))
         assert.deepEqual(unknown, [], `Startwert ${seed}, ${label}: ${name} kennt eine Ausgabe nicht`)
-        for (const [id, n] of c.used) covered.set(id, (covered.get(id) ?? 0) + n)
+        const counts = (covered[label] ??= {})
+        for (const [id, n] of c.used) counts[id] = (counts[id] ?? 0) + n
         if (name !== 'kernBasis') continue
         for (const key of c.filled) filled.set(kindOf(key), (filled.get(kindOf(key)) ?? 0) + 1)
         for (const key of c.refused) refused.set(kindOf(key), (refused.get(kindOf(key)) ?? 0) + 1)
@@ -86,7 +96,8 @@ export function compareSeeds(part: number): PartResult {
     }
   }
   const result: PartResult = {
-    covered: Object.fromEntries(ALLOWED_DIFFERENCES.map((a) => [a.id, covered.get(a.id) ?? 0])),
+    covered,
+    labels: [...labels].sort(),
     filled: Object.fromEntries(KINDS.map((k) => [k, filled.get(k) ?? 0])),
     refused: Object.fromEntries([...refused].sort()),
   }
@@ -102,26 +113,58 @@ export function compareSeeds(part: number): PartResult {
   return result
 }
 
-// Wie viele Abweichungen jeder Eintrag der Liste in jedem der acht Teile der CI deckt. **Die Zahlen stehen fest**, damit
-// ein Eintrag nicht still mehr deckt als gedacht: Ändert sich eine, hat sich am Kern etwas geändert, das unter eine
-// vorhandene Ausnahme fällt (dann ist es ein Fehler oder gehört als eigener Eintrag mit Issue dazu), oder die
-// Zufallsbestände wurden erweitert (dann die neue Zahl eintragen und im PR sagen, warum).
-export const COVERED_IN_CI: Record<number, Record<string, number>> = {
-  1: { 'anlage-v-besitzzeit': 70, 'abrechnung-bleibt-bezahlt': 0, 'guthaben-nach-auszug': 3, 'kaltmiete-fehlt': 34, 'rueckstand-evtl-mehr': 8, 'personentage-vor-einzug': 1341, 'rest-nach-den-zaehlern': 0, 'leeres-zimmer-leerstand': 117, 'leerstand-statt-rest-des-hauptzaehlers': 12, 'heizinfo-nur-abgerechnete': 0, 'zwei-tarife-verbrauch': 17 },
-  2: { 'anlage-v-besitzzeit': 0, 'abrechnung-bleibt-bezahlt': 7, 'guthaben-nach-auszug': 2, 'kaltmiete-fehlt': 38, 'rueckstand-evtl-mehr': 10, 'personentage-vor-einzug': 1620, 'rest-nach-den-zaehlern': 0, 'leeres-zimmer-leerstand': 149, 'leerstand-statt-rest-des-hauptzaehlers': 6, 'heizinfo-nur-abgerechnete': 96, 'zwei-tarife-verbrauch': 19 },
-  3: { 'anlage-v-besitzzeit': 81, 'abrechnung-bleibt-bezahlt': 0, 'guthaben-nach-auszug': 2, 'kaltmiete-fehlt': 16, 'rueckstand-evtl-mehr': 7, 'personentage-vor-einzug': 1526, 'rest-nach-den-zaehlern': 0, 'leeres-zimmer-leerstand': 133, 'leerstand-statt-rest-des-hauptzaehlers': 4, 'heizinfo-nur-abgerechnete': 144, 'zwei-tarife-verbrauch': 17 },
-  4: { 'anlage-v-besitzzeit': 0, 'abrechnung-bleibt-bezahlt': 0, 'guthaben-nach-auszug': 2, 'kaltmiete-fehlt': 21, 'rueckstand-evtl-mehr': 9, 'personentage-vor-einzug': 1604, 'rest-nach-den-zaehlern': 0, 'leeres-zimmer-leerstand': 132, 'leerstand-statt-rest-des-hauptzaehlers': 4, 'heizinfo-nur-abgerechnete': 8, 'zwei-tarife-verbrauch': 19 },
-  5: { 'anlage-v-besitzzeit': 32, 'abrechnung-bleibt-bezahlt': 0, 'guthaben-nach-auszug': 2, 'kaltmiete-fehlt': 28, 'rueckstand-evtl-mehr': 6, 'personentage-vor-einzug': 1361, 'rest-nach-den-zaehlern': 0, 'leeres-zimmer-leerstand': 135, 'leerstand-statt-rest-des-hauptzaehlers': 0, 'heizinfo-nur-abgerechnete': 80, 'zwei-tarife-verbrauch': 19 },
-  6: { 'anlage-v-besitzzeit': 36, 'abrechnung-bleibt-bezahlt': 20, 'guthaben-nach-auszug': 2, 'kaltmiete-fehlt': 29, 'rueckstand-evtl-mehr': 7, 'personentage-vor-einzug': 731, 'rest-nach-den-zaehlern': 0, 'leeres-zimmer-leerstand': 168, 'leerstand-statt-rest-des-hauptzaehlers': 16, 'heizinfo-nur-abgerechnete': 48, 'zwei-tarife-verbrauch': 23 },
-  7: { 'anlage-v-besitzzeit': 9, 'abrechnung-bleibt-bezahlt': 0, 'guthaben-nach-auszug': 3, 'kaltmiete-fehlt': 20, 'rueckstand-evtl-mehr': 8, 'personentage-vor-einzug': 835, 'rest-nach-den-zaehlern': 0, 'leeres-zimmer-leerstand': 134, 'leerstand-statt-rest-des-hauptzaehlers': 4, 'heizinfo-nur-abgerechnete': 48, 'zwei-tarife-verbrauch': 12 },
-  8: { 'anlage-v-besitzzeit': 0, 'abrechnung-bleibt-bezahlt': 14, 'guthaben-nach-auszug': 1, 'kaltmiete-fehlt': 18, 'rueckstand-evtl-mehr': 9, 'personentage-vor-einzug': 1196, 'rest-nach-den-zaehlern': 110, 'leeres-zimmer-leerstand': 114, 'leerstand-statt-rest-des-hauptzaehlers': 0, 'heizinfo-nur-abgerechnete': 140, 'zwei-tarife-verbrauch': 17 },
+// ---------- Festgeschriebene Zahlen ----------
+
+// Wie viele Abweichungen jeder Eintrag der Liste deckt, je Art von Bestand und je Datei der CI (und für die
+// mitgeschriebenen Aufrufe). **Die Zahlen stehen fest** (server/test/fixtures/kern/gedeckt.json), damit ein Eintrag nicht
+// still mehr deckt als gedacht: Ändert sich eine, hat sich am Kern etwas geändert, das unter eine vorhandene Ausnahme
+// fällt (dann ist es ein Fehler oder gehört als eigener Eintrag mit Issue dazu), oder der Erzeuger dieser Bestände wurde
+// geändert. **Je Art von Bestand getrennt**: Ein neuer Erzeuger bringt seinen eigenen Abschnitt mit und lässt die
+// übrigen stehen. Neu schreiben: `KERNEL_COMPARE_UPDATE=1 node --test test/kernel-compare-teil*.test.ts
+// test/kernel-compare-aufrufe.test.ts`, dann den Unterschied der Datei lesen und im PR sagen, warum.
+export const COVERED_FILE = path.join(import.meta.dirname, '..', 'test', 'fixtures', 'kern', 'gedeckt.json')
+export type Covered = Record<string, Record<string, Record<string, number>>>
+export const readCovered = (): Covered => (fs.existsSync(COVERED_FILE) ? JSON.parse(fs.readFileSync(COVERED_FILE, 'utf8')) as Covered : {})
+const UPDATE = process.env.KERNEL_COMPARE_UPDATE === '1'
+
+// Mehrere Dateien schreiben zugleich; eine nach der anderen, über einen Ordner als Sperre.
+function updateCovered(change: (all: Covered) => void): void {
+  const lock = `${COVERED_FILE}.lock`
+  for (let tries = 0; ; tries++) {
+    try { fs.mkdirSync(lock); break } catch (e) {
+      if (tries > 600) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
+    }
+  }
+  try {
+    const all = readCovered()
+    change(all)
+    const sorted = Object.fromEntries(Object.keys(all).sort().map((label) => [label, Object.fromEntries(Object.keys(all[label] ?? {}).sort().map((part) => [part, all[label]?.[part] ?? {}]))]))
+    fs.writeFileSync(COVERED_FILE, `${JSON.stringify(sorted, null, 1)}\n`)
+  } finally {
+    fs.rmdirSync(lock)
+  }
+}
+
+// Vergleicht (oder schreibt mit KERNEL_COMPARE_UPDATE=1) die Zahlen eines Abschnitts `part` für die Arten in `covered`.
+// `labels`: alle Arten, die in diesem Abschnitt gelaufen sind, auch die ohne gedeckte Abweichung.
+export function checkCovered(part: string, labels: readonly string[], covered: Record<string, Record<string, number>>): void {
+  if (UPDATE) {
+    updateCovered((all) => { for (const label of labels) (all[label] ??= {})[part] = Object.fromEntries(Object.entries(covered[label] ?? {}).sort()) })
+    return
+  }
+  const pinned = readCovered()
+  for (const label of labels) {
+    assert.deepEqual(Object.fromEntries(Object.entries(covered[label] ?? {}).sort()), pinned[label]?.[part] ?? {},
+      `${label}, Abschnitt ${part}: Die Zahl der gedeckten Abweichungen hat sich geändert (server/test/fixtures/kern/gedeckt.json; neu schreiben mit KERNEL_COMPARE_UPDATE=1).`)
+  }
 }
 
 // Der Test einer der acht Dateien.
 export function checkPart(part: number): void {
   const result = compareSeeds(part)
   if (process.env.KERNEL_COMPARE_SHOW === '1') console.log(JSON.stringify({ part, ...result }))
-  if (!LONG_RUN) assert.deepEqual(result.covered, COVERED_IN_CI[part], `Teil ${part}: Die Zahl der gedeckten Abweichungen hat sich geändert (COVERED_IN_CI in server/testing/kernelRun.ts).`)
+  if (!LONG_RUN) checkCovered(String(part), result.labels, result.covered)
 }
 
 // Der Bestand mit Umsatzsteuer durch den Stand `name`: Dort entsteht eine Rechnung, und sie muss gleich sein.
@@ -131,4 +174,42 @@ export function compareVatStock(name: KernelName): void {
   if (c.unexplained.length > 0) assert.fail(reportOf(KERNELS[name], name, stock, c, 'Laden mit Option', { asOf: '2026-06-30' }))
   assert.deepEqual(c.notComparable, [])
   assert.ok(c.filled.some((key) => key.startsWith('rechnung/')), 'keine Rechnung am Bestand mit Umsatzsteuer')
+}
+
+// ---------- Mitgeschriebene Aufrufe ----------
+
+// Jeder mitgeschriebene Aufruf der Tests (#1340, server/test/fixtures/kern/aufrufe.jsonl.gz) durch beide Stände: gegen
+// kernBasis streng, gegen kern029 über die Liste. Die Kennung eines Aufrufs ist die Prüfsumme seiner Zeile; sie steht in
+// jeder Meldung und bleibt, wenn die Datei neu geschrieben wird.
+// Ein Aufruf darf ein Modul nennen (`module`: dhw, fuel, co2Refund, halfSplit, outflow und jedes andere aus
+// `KERNEL_MODULES`); kennt der Kern von heute die Funktion nicht mehr, scheitert der Lauf.
+export const CALLS_LABEL = 'Aufrufe'
+export function compareCalls(lines: readonly string[] = readCalls()): { calls: number; byFunction: Record<string, number>; filled: number; refused: number; covered: Record<string, number>; notComparable: string[] } {
+  const covered: Record<string, number> = {}
+  const byFunction: Record<string, number> = {}
+  const notComparable: string[] = []
+  let [filled, refused] = [0, 0]
+  for (const line of lines) {
+    const call = decodeCall(line) as KernelCall
+    const id = `aufruf-${createHash('sha1').update(line).digest('hex').slice(0, 8)}`
+    const name = `${call.module ?? 'calc'}.${call.fn}`
+    byFunction[name] = (byFunction[name] ?? 0) + 1
+    const nowOutputs = callOutputs(CURRENT_KERNEL, call, id, COMPARE_TODAY, { strict: true })
+    for (const kernel of KERNEL_NAMES) {
+      const c = compareCall(KERNELS[kernel], kernel, call, id, { nowOutputs })
+      if (c.unexplained.length > 0) {
+        const lines = c.unexplained.slice(0, 8).map((d) => `  ${d.path}\n    ${kernel}: ${JSON.stringify(d.old)?.slice(0, 160)}\n    heute:  ${JSON.stringify(d.now)?.slice(0, 160)}`)
+        assert.fail(`Aufruf ${id} (${name}): ${c.unexplained.length} unerklärte Abweichung(en) zwischen ${kernel} und dem Kern von heute.\n${lines.join('\n')}\nNachstellen: die Zeile mit dieser Prüfsumme (sha1, erste 8 Zeichen) aus aufrufe.jsonl.gz mit decodeCall lesen und mit compareCall rechnen.`)
+      }
+      if (kernel === 'kernBasis') {
+        assert.deepEqual(c.notComparable, [], `Aufruf ${id}: kernBasis kennt ${name} nicht`)
+        filled += c.filled.length
+        refused += c.refused.length
+      } else {
+        notComparable.push(...c.notComparable.map(() => name))
+        for (const [entry, n] of c.used) covered[entry] = (covered[entry] ?? 0) + n
+      }
+    }
+  }
+  return { calls: lines.length, byFunction, filled, refused, covered, notComparable: [...new Set(notComparable)].sort() }
 }
