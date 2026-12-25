@@ -101,7 +101,7 @@ import { coversDate, createLawLog, germanDate, law, LAW_AS_OF, onlyVersion, reco
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths } from '../../shared/law/bgb-betrkv.ts'
 import { switchFindings, switchText } from './heatDelivery.ts'
 import { cheapRentOf, type LastOwned } from './cheapRent.ts'
-import { costDays, isEmptyWindow, monthFactor, ownedShares, ownedWindow, usageRanges, vacantRanges, type KeyUsage, type UsedBy } from './ownedWindow.ts'
+import { costDays, costSpan, isEmptyWindow, monthFactor, ownedShares, ownedWindow, usageRanges, vacantRanges, type KeyUsage, type UsedBy } from './ownedWindow.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvInfoDistrict, hkvMonthlyInfo, hkvHeatPumpCapture, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, type DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { plantDevices, remoteReadingVerdict, servedUnitIds } from './remoteReading.ts'
 import { monthlyInfoMonths, openMonths } from './monthlyInfo.ts'
@@ -5262,8 +5262,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const x = usageIn(t.unit)
     if (!x.phased) return t.unit.participates ? [t] : []
     const { from, to } = boundsIn(t, period)
-    const pieces = x.spans.flatMap((sp) => (sp.usage === 'vermietet' ? cutSpan(sp, { from, to }) ?? [] : []))
-    const first = pieces[0]
+    const rented = x.spans.filter((sp) => sp.usage === 'vermietet')
+    const pieces = rented.flatMap((sp) => cutSpan(sp, { from, to }) ?? [])
+    // Die eine Regel für die Kostentage, auch für die Besitzzeit (ownedWindow.ts, #1390): der erste vermietete Abschnitt.
+    const first = costSpan(rented, { from, to })
     const days = first ? daysWithin({ from: first.from, to: first.to }, { from: yFrom, to: yTo }) : 0
     const rentedDays = pieces.reduce((a, p) => a + daysWithin({ from: p.from, to: p.to }, { from: yFrom, to: yTo }), 0)
     if (t.days > days) usageConflicts.push({ t, days: t.days - rentedDays, later: rentedDays - days })

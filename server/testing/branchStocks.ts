@@ -329,7 +329,26 @@ export function ownershipDistributionStock(seed: number): { source: BranchStock,
   const sold = kind !== 0 ? day(7, 12) : null
   const units = base.source.units.map((u) => ({ ...u, localRents: [{ from: '2000-01', monthlyCents: int(150000, 400000), source: 'Mietspiegel', sourceDate: '2024-01-01' }] }))
   const properties = (base.source.properties ?? []).map((p) => ({ ...p, ...(bought ? { ownershipTransferOn: bought } : {}), ...(sold ? { archivedOn: sold, archiveReason: 'verkauft' as const } : {}) }))
-  return { source: { ...base.source, units, properties } as BranchStock, year, bought, sold }
+  // #1390: bei jedem zweiten Bestand eine selbstgenutzte Wohnung, in der ein Mietverhältnis eingetragen ist (es bekommt
+  // keinen Kostenanteil, seine Tage sind Eigennutzung), über einen Teil des Jahres oder das ganze; dazu trägt ein anderer
+  // Mieter die Kosten über eine Pauschale. Eigene Würfel, damit der übrige Bestand bleibt, wie er war.
+  const extra = dice(seed, 1390)
+  const pattern = base.source.tenancies[0]
+  const like = base.source.units[0]
+  let tenancies = base.source.tenancies
+  if (pattern && like && extra.chance(0.5)) {
+    const month = (lo: number, hi: number): string => String(extra.int(lo, hi)).padStart(2, '0')
+    const [start, end] = extra.some([[`${year - 2}-01-01`, `${year}-${month(2, 11)}-${extra.some(['15', '28'])}`], [`${year}-${month(2, 11)}-${extra.some(['01', '16'])}`, null], [`${year - 2}-01-01`, null]] as const)
+    units.push({ ...like, id: 'eigen-mv', name: 'Eigene Wohnung mit Mietverhältnis', participates: false, selfUsed: true, selfPersons: 1, usageChanges: [], localRents: [] })
+    const { costModel: _model, flatRates: _rates, ...plain } = pattern as typeof pattern & { costModel?: unknown, flatRates?: unknown }
+    tenancies = [...tenancies, { ...plain, id: 't-eigen-mv', unitId: 'eigen-mv', tenantName: 'Mieter in der eigenen Wohnung', start, end, personHistory: [{ from: start, persons: 1 }], persons: 1, prepaymentOverrides: {} }]
+    const flat = tenancies.find((t) => t.id !== pattern.id && t.id !== 't-eigen-mv' && t.costModel === undefined && t.start < `${year}-01-01` && t.end === null)
+    if (flat) tenancies = tenancies.map((t) => (t === flat ? { ...t, costModel: 'flatRate' as const, flatRates: [{ from: t.start.slice(0, 7), monthlyCents: 5000 }] } : t))
+    // Seine ortsübliche Miete liegt niedrig, damit er nicht selbst verbilligt wohnt: Die Gegenprobe lässt Bestände aus, in
+    // denen ein verbilligter Mieter eine Pauschale hat.
+    if (flat) for (const u of units) if (u.id === flat.unitId) u.localRents = [{ from: '2000-01', monthlyCents: 5000, source: 'Mietspiegel', sourceDate: '2024-01-01' }]
+  }
+  return { source: { ...base.source, units, tenancies, properties } as BranchStock, year, bought, sold }
 }
 
 // ---------- Umsatzsteuer auf die Miete ----------
