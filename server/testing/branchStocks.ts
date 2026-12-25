@@ -1,0 +1,355 @@
+// Zufallsbestände für die Zweige der Abrechnung, die der unabhängige Rechner (dayByDay.ts) nicht deckt (#1340): eigene
+// Heizkostenabrechnung nach der Heizkostenverordnung (zentrale Gasheizung und Wärmepumpe, Warmwasser nach jeder der
+// drei Arten und ohne, zwei Anlagen, Kesseltausch), hälftige Teilung nach § 5a CO2KostAufG, Vorwegabzug für Gewerbe,
+// abweichende Heizperiode mit Auszug zwischen Heizperiode und Abrechnungszeitraum, Kauf und Verkauf mit verbilligter
+// Vermietung.
+//
+// **Form**: Jeder Erzeuger gibt den Bestand zurück, wie `snapshotFor` ihn nimmt (`TaxSource`), mit dem einen Objekt
+// `TAX_STOCK_PROPERTY` und Zeiträumen von 2024 bis 2028. So gehen dieselben Bestände durch den Vergleich alt gegen neu
+// (#1339), der Bestände dieser Form aus einem Startwert baut. `BRANCH_STOCKS` zählt die Erzeuger auf, `settleAll`
+// rechnet jede Abrechnung eines Bestands (Objekt und getrennte Heizkostenabrechnung).
+//
+// Die eigene Heizkostenabrechnung geht von Beispiel A aus (selfHeating.ts), dessen Zahlen von Hand hergeleitet sind,
+// und würfelt Flächen, Verbrauch, Beträge, Mieterwechsel und Leerstand darum herum.
+import { computeSettlement, type AllocationTrace, type ComputedSettlement } from '../src/calc.ts'
+import { heatingSnapshotFor, snapshotFor, type Snapshot } from '../src/snapshot.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { CALENDAR_RULES, periodKey, periodsBetween } from '../../shared/period.ts'
+import type { BillingPeriod, CostItem, FuelDelivery, HeatingPeriodData, HeatingPlant, Meter, PeriodRules, Reading, Tenancy, Unit } from '../../shared/types.ts'
+import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from './taxStock.ts'
+import { selfDelivery, selfMeter, selfReading, selfRow, selfTenancy, selfUnit } from './selfHeating.ts'
+
+export type BranchStock = TaxSource
+const P = TAX_STOCK_PROPERTY
+
+const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
+const addDays = (day: string, n: number): string => iso(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000)
+const dice = (seed: number, salt: number) => {
+  const rnd = makeRng(seed * 7919 + salt)
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  return { rnd, int, chance: (p: number): boolean => rnd() < p, some: <T>(list: readonly T[]): T => list[int(0, list.length - 1)] as T }
+}
+const property = (over: Record<string, unknown> = {}) => ({ id: P, kind: 'mfh' as const, cableBuiltBeforeDec2021: null, ...over })
+
+// ---------- Eigene Heizkostenabrechnung ----------
+
+// Die Anlage nach der Einrichtung (wie `setUpSelf`): eigene Abrechnung, verbundenes Warmwasser, Wärmezähler, Grundkosten
+// nach Wohnfläche, Wechsel nach Gradtagen. `over` macht daraus Wärmepumpe, Anlage ohne Warmwasser, zweite Anlage.
+export const selfPlant = (id: string, year: number, over: Partial<HeatingPlant> = {}): HeatingPlant => ({
+  id, propertyId: P, name: id, energy: 'gas', supply: 'central', method: 'self', separateSettlement: null,
+  devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, source: 'building', captureInstalledOn: null, capturedOnOct2024: null,
+  warmRentAverageCents: null, changeSplit: 'degreeDays', periodStartMonth: null, periodChanges: [], separateSpans: [], units: null,
+  nonResidential: false, restriction: 'none', districtEtsNew: false, secondPrepaymentCoversWater: false, endsOn: null, replacesPlantId: null, buildingWith: null, takesOverStock: null,
+  hotWater: 'combined', capture: 'heatMeter', areaBasisHeat: 'area', heatPumpInstalledOn: null, heatGeneration: null, heatPumpMajority: null, operatingPowerHandling: null,
+  contracting: false, heatDeliverySince: null, previousSupply: null, switchAnnouncedOn: null,
+  gmodg43InstalledOn: null, emergencyInstall: null, emergencyPriorDuty: null, newBuildingFirstUse: null, buildingApplicationBefore20260513: null,
+  selfSpans: [{ from: periodKey(`${year}-01`), until: null }],
+  ...over,
+})
+
+export const SELF_HEATING_KINDS = ['Gas, Warmwasser gemessen', 'Gas, Warmwasser nach Menge', 'Gas, Warmwasser nach Fläche', 'Wärmepumpe ohne Warmwasser', 'zwei Anlagen', 'Kesseltausch'] as const
+export type SelfHeatingKind = typeof SELF_HEATING_KINDS[number]
+
+// Eine eigene Heizkostenabrechnung im Kalenderjahr: drei bis vier Wohnungen mit Wärme- und Warmwasserzählern, ein
+// Mieterwechsel (mit Zwischenablesung oder ohne, dann § 9b Abs. 3 HeizkostenV), dazu Leerstand oder Eigennutzung.
+export function selfHeatingStock(seed: number): { source: BranchStock, kind: SelfHeatingKind, year: number } {
+  const { int, chance, some } = dice(seed, 1340)
+  const kind = SELF_HEATING_KINDS[seed % SELF_HEATING_KINDS.length] as SelfHeatingKind
+  const year = 2024 + (Math.floor(seed / SELF_HEATING_KINDS.length) % 5)
+  const key = periodKey(`${year}-01`)
+  const [start, end] = [`${year - 1}-12-31`, `${year}-12-31`]
+  const water = kind !== 'Wärmepumpe ohne Warmwasser'
+  const second = kind === 'zwei Anlagen'
+  const swap = kind === 'Kesseltausch'
+  const swapOn = `${year}-06-30`
+  const ids = ['a', 'b', 'c', ...(chance(0.5) || second ? ['d'] : [])]
+  const units: Unit[] = ids.map((id) => selfUnit(id, int(40, 120)))
+  const change = iso(Date.UTC(year, int(1, 10), int(1, 28)))
+  const gap = kind !== 'Kesseltausch' && chance(0.3) ? int(1, 40) : 0
+  const tenancies: Tenancy[] = [
+    selfTenancy('A', 'a', '2020-01-01', null),
+    selfTenancy('C1', 'c', '2020-01-01', change),
+    selfTenancy('C2', 'c', addDays(change, 1 + gap), null),
+  ]
+  // Wohnung b: vermietet, selbstgenutzt oder mit Pauschale; Wohnung d: vermietet oder leer.
+  const b = units[1]
+  const bKind = int(0, 3)
+  if (b && bKind === 0) { b.participates = false; b.selfUsed = true; b.selfPersons = 2 } else tenancies.push({ ...selfTenancy('B', 'b', '2020-01-01', null), ...(bKind === 1 ? { heatingModel: 'flatRate' as const } : {}) })
+  if (ids.includes('d') && chance(0.7)) tenancies.push(selfTenancy('D', 'd', chance(0.5) || swap ? '2020-01-01' : iso(Date.UTC(year, int(0, 10), 1)), null))
+  for (const t of tenancies) { t.prepayments = [{ from: '2020-01', monthlyCents: int(5000, 20000) }]; t.baseRents = [{ from: '2020-01', monthlyCents: int(30000, 90000) }]; if (chance(0.3)) t.heatingPrepayments = [{ from: '2020-01', monthlyCents: int(3000, 12000) }] }
+
+  // Welche Anlage welche Wohnung versorgt: bei zwei Anlagen a und b die erste, c und d die zweite.
+  const plantOfUnit = (unitId: string): string => (second && (unitId === 'c' || unitId === 'd') ? 'hp2' : 'hp')
+  const plantIds = second ? ['hp', 'hp2'] : ['hp']
+  const meters: Meter[] = []
+  const readings: Reading[] = []
+  // Beim Kesseltausch immer mit Zwischenablesung: Sonst läge die Ablesung zum Tausch als einzige nahe am Wechsel, und
+  // der Kern fragt, ob sie gelten soll.
+  const interim = swap || chance(0.6)
+  const heatOf = new Map<string, number>()
+  const waterOf = new Map<string, number>()
+  for (const id of ids) {
+    const marks = [start, ...(id === 'c' && interim ? [change] : []), ...(swap ? [swapOn] : []), end].filter((d, k, all) => all.indexOf(d) === k).sort()
+    const add = (meterId: string, perStep: () => number, sum: Map<string, number>): void => {
+      let value = int(0, 2000)
+      for (const d of marks) { readings.push(selfReading(meterId, d, value)); if (d !== end) { const used = perStep(); value += used; sum.set(plantOfUnit(id), (sum.get(plantOfUnit(id)) ?? 0) + used) } }
+    }
+    meters.push(selfMeter(`wz-${id}`, id, `Wärme ${id.toUpperCase()}`, 'waerme'))
+    add(`wz-${id}`, () => int(1500, 9000), heatOf)
+    if (water) { meters.push(selfMeter(`xw-${id}`, id, `Warmwasser ${id.toUpperCase()}`, 'warmwasser')); add(`xw-${id}`, () => int(5, 40), waterOf) }
+  }
+  const plants: HeatingPlant[] = []
+  const rows: HeatingPeriodData[] = []
+  const deliveries: FuelDelivery[] = []
+  const costItems: CostItem[] = []
+  const item = (id: string, plantId: string, description: string, amountCents: number, over: Partial<CostItem>): void => {
+    costItems.push({ id, propertyId: P, period: key, category: HEATING_CATEGORY, description, amountCents, key: 'heatingSystem', heatingPlantId: plantId, ...over })
+  }
+  for (const plantId of plantIds) {
+    const heatPump = kind === 'Wärmepumpe ohne Warmwasser'
+    plants.push(selfPlant(plantId, year, {
+      name: plantId === 'hp' ? 'Heizung Vorderhaus' : 'Heizung Hinterhaus',
+      ...(second ? { units: ids.filter((id) => plantOfUnit(id) === plantId).map((unitId) => ({ unitId, heatedAreaM2: null, volumeM3: null })) } : {}),
+      // Eine Formel für den Warmwasseranteil ist nur zulässig, wenn die Anlage die Wärme allein erzeugt und die Wärme am
+      // Speicher nicht messbar ist (§ 9 Abs. 2 HeizkostenV).
+      ...(kind === 'Gas, Warmwasser nach Menge' || kind === 'Gas, Warmwasser nach Fläche' ? { heatGeneration: 'single' as const } : {}),
+      ...(heatPump ? { energy: 'heatPump' as const, hotWater: 'none' as const, capturedOnOct2024: true, selfSpans: [{ from: key, until: null, hotWater: 'none' as const }] } : {}),
+    }))
+    const dhwMethod = kind === 'Gas, Warmwasser nach Menge' ? 'volumeFormula' as const : kind === 'Gas, Warmwasser nach Fläche' ? 'areaFormula' as const : 'heatMeter' as const
+    const dhwKwh = int(3000, 9000)
+    rows.push(selfRow({
+      id: `${plantId}-${year}`, heatConsumptionPct: some([50, 60, 70]), waterConsumptionPct: some([50, 60, 70]),
+      ...(water ? { dhwMethod, ...(dhwMethod !== 'heatMeter' ? { dhwUnmeasurable: true } : {}), ...(dhwMethod === 'volumeFormula' ? { dhwVolumeM3: waterOf.get(plantId) ?? 0, dhwTempC: 60 } : {}) } : { dhwMethod: null }),
+    }, year, plantId))
+    if (water && dhwMethod === 'heatMeter') {
+      meters.push(selfMeter(`ww-${plantId}`, null, 'Wärmezähler Warmwasserspeicher', 'waerme', { heatingPlantId: plantId, heatingRole: 'dhwHeat' }))
+      readings.push(selfReading(`ww-${plantId}`, start, 0), ...(swap ? [selfReading(`ww-${plantId}`, swapOn, Math.round(dhwKwh / 2))] : []), selfReading(`ww-${plantId}`, end, swap ? Math.round(dhwKwh / 2) : dhwKwh))
+    }
+    const target = water ? 'both' as const : 'heating' as const
+    const energyKwh = Math.round(((heatOf.get(plantId) ?? 0) + (water ? dhwKwh : 0)) * 1.2)
+    if (heatPump) item(`strom-wp-${plantId}`, plantId, 'Strom der Wärmepumpe', int(100000, 400000), { heatingPart: 'operating', heatingTarget: target })
+    else {
+      deliveries.push(selfDelivery({ id: `d-${plantId}`, plantId, energyKwh, gasBasis: chance(0.5) ? 'hs' : 'hi', emissionsKg: Math.round(energyKwh * 0.1814 * 10) / 10, co2CostCents: Math.round(energyKwh * 0.9977) }, year))
+      item(`gas-${plantId}`, plantId, 'Erdgas', int(200000, 800000), { heatingPart: 'fuel', heatingTarget: target, fuelDeliveryId: `d-${plantId}` })
+    }
+    item(`strom-${plantId}`, plantId, 'Betriebsstrom', int(5000, 30000), { heatingPart: 'operating', heatingTarget: target })
+    item(`wartung-${plantId}`, plantId, 'Wartung', int(8000, 40000), { heatingPart: 'operating', heatingTarget: target, ...(chance(0.4) ? { labor35aCents: 5000 } : {}) })
+    item(`wz-${plantId}`, plantId, 'Miete Wärmezähler', int(5000, 20000), { heatingPart: 'metering', heatingTarget: 'heating' })
+    if (water) item(`wwz-${plantId}`, plantId, 'Miete Warmwasserzähler', int(3000, 12000), { heatingPart: 'metering', heatingTarget: 'water' })
+  }
+  if (swap) {
+    // Kesseltausch zum 30.06.: Die alte Anlage endet, die neue löst sie ab und rechnet in derselben Linie weiter.
+    const old = plants[0]
+    if (old) { old.endsOn = swapOn; old.name = 'Alter Kessel' }
+    plants.push(selfPlant('hp-neu', year, { name: 'Neuer Kessel', replacesPlantId: 'hp', selfSpans: [{ from: key, until: null }] }))
+    deliveries.push(selfDelivery({ id: 'd-neu', plantId: 'hp-neu', invoiceFrom: `${year}-07-01`, energyKwh: 20000, emissionsKg: 3628, co2CostCents: 19954 }, year))
+    const first = deliveries[0]
+    if (first) first.invoiceTo = swapOn
+    rows.push(selfRow({ id: `hp-neu-${year}`, heatConsumptionPct: rows[0]?.heatConsumptionPct ?? 70, waterConsumptionPct: rows[0]?.waterConsumptionPct ?? 70 }, year, 'hp-neu'))
+    meters.push(selfMeter('ww-hp-neu', null, 'Wärmezähler Warmwasserspeicher neu', 'waerme', { heatingPlantId: 'hp-neu', heatingRole: 'dhwHeat' }))
+    readings.push(selfReading('ww-hp-neu', swapOn, 0), selfReading('ww-hp-neu', end, int(1500, 4500)))
+    item('gas-neu', 'hp-neu', 'Erdgas neuer Kessel', int(100000, 400000), { heatingPart: 'fuel', heatingTarget: 'both', fuelDeliveryId: 'd-neu' })
+  }
+  // Kalte Positionen daneben, damit die Abrechnung des Objekts nicht nur aus der Heizung besteht.
+  costItems.push({ id: 'grundsteuer', propertyId: P, period: key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: int(30000, 90000), key: 'area' })
+  costItems.push({ id: 'muell', propertyId: P, period: key, category: 'Müllbeseitigung', description: 'Müll', amountCents: int(20000, 60000), key: 'persons' })
+  const source: BranchStock = {
+    properties: [property()], units, tenancies, costItems, meters, readings, payments: [], closedSettlements: [],
+    heatingPlants: plants, heatingPeriodRows: rows, fuelDeliveries: deliveries, heatingServiceValues: [],
+  }
+  return { source, kind, year }
+}
+
+// ---------- Hälftige Teilung nach § 5a CO2KostAufG ----------
+
+// Drei Wohnungen an einer Gasheizung, die nach § 43 Abs. 1 GModG eingebaut wurde, im Rhythmus Mai bis April: Die Kosten
+// der Mehrbelastung werden hälftig geteilt (docs/heizung.md, „Hälftige Teilung nach § 5a CO2KostAufG“, #215). Ausgang
+// ist der Bestand der Tests dazu (halfSplitSnapshot.ts, Beispiel B1 des Entwurfs), mit gewürfelten Flächen, Beträgen,
+// Einbautag und einem Mieterwechsel.
+export function halfSplitStock(seed: number): { source: BranchStock } {
+  const { int, chance } = dice(seed, 215)
+  const MAY: PeriodRules = { startMonth: 5, changes: [] }
+  const tenant = (id: string, unitId: string, start: string, end: string | null): Tenancy => ({
+    ...selfTenancy(id, unitId, start, end), prepayments: [{ from: '2020-01', monthlyCents: int(8000, 30000) }], baseRents: [{ from: '2020-01', monthlyCents: int(40000, 120000) }],
+  })
+  const change = iso(Date.UTC(2027, int(5, 14), int(1, 28)))
+  const tenancies = [tenant('ta', 'a', '2020-01-01', null), tenant('tb', 'b', '2020-01-01', null), ...(chance(0.5) ? [tenant('tc', 'c', '2020-01-01', null)] : [tenant('tc1', 'c', '2020-01-01', change), tenant('tc2', 'c', addDays(change, 1 + (chance(0.5) ? int(1, 30) : 0)), null)])]
+  const costItems: CostItem[] = []
+  const deliveries: FuelDelivery[] = []
+  for (const year of [2026, 2027, 2028]) {
+    const key = periodKey(`${year}-05`)
+    const kg = int(15000, 40000)
+    deliveries.push({
+      ...selfDelivery({ id: `d${year}`, plantId: 'hp', label: `Gas ${year}/${year + 1}`, invoiceDate: null, invoiceFrom: `${year}-05-01`, invoiceTo: `${year + 1}-04-30`, energyKwh: null, emissionsKg: kg, co2CostCents: Math.round(kg * (year === 2026 ? 7.4 : 3.21)), fixedCents: null,
+        // Netzentgelte und Pflichtanteil an Biobrennstoff: Ohne sie lässt sich die Hälfte des Vermieters nicht abziehen.
+        gridFeeCents: int(20000, 60000), bioCostCents: int(5000, 20000) }, year),
+    })
+    costItems.push({ id: `gas${year}`, propertyId: P, period: key, category: HEATING_CATEGORY, description: 'Gas', amountCents: int(500000, 1200000), key: chance(0.7) ? 'area' : 'units', heatingPlantId: 'hp', heatingPart: 'fuel', fuelDeliveryId: `d${year}` })
+    costItems.push({ id: `gs${year}`, propertyId: P, period: key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: int(30000, 90000), key: 'area' })
+  }
+  const plant = { ...selfPlant('hp', 2026, { name: 'Gas', method: 'manual', selfSpans: [], gmodg43InstalledOn: `${chance(0.7) ? 2027 : 2026}-0${int(1, 9)}-01` }) }
+  return {
+    source: {
+      properties: [property({ tightMarket: null, periodRules: MAY })],
+      units: [selfUnit('a', int(150, 300)), selfUnit('b', int(100, 200)), selfUnit('c', int(60, 140))],
+      tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [], heatingPlants: [plant], fuelDeliveries: deliveries,
+    },
+  }
+}
+
+// ---------- Vorwegabzug für Gewerbe ----------
+
+// Ein Haus mit ein bis zwei Gewerbeeinheiten und zwei bis drei Wohnungen im Kalenderjahr (#1015): Positionen nach
+// Fläche, Einheiten und Personen mit einem Vorwegabzug als fester Betrag oder Prozentsatz, daneben dieselben Schlüssel
+// ohne. Dazu ein Mieterwechsel im Gewerbe, Leerstand, eine Eigennutzung und eine Einheit, die erst im Jahr Gewerbe wird.
+export function commercialStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance, some } = dice(seed, 1015)
+  const year = 2024 + (seed % 5)
+  const key = periodKey(`${year}-01`)
+  const day = (): string => iso(Date.UTC(year, int(0, 11), int(1, 28)))
+  const units: Unit[] = []
+  const tenancies: Tenancy[] = []
+  const tenant = (unitId: string, start: string, end: string | null, persons: number): void => {
+    tenancies.push({ ...selfTenancy(`t${tenancies.length}`, unitId, start, end), persons, personHistory: [{ from: start, persons }], prepayments: [{ from: '2020-01', monthlyCents: int(5000, 30000) }], baseRents: [{ from: '2020-01', monthlyCents: int(40000, 200000) }] })
+  }
+  const shops = int(1, 2)
+  for (let i = 0; i < shops; i++) {
+    const id = `g${i}`
+    // Die zweite Gewerbeeinheit wird manchmal erst im Jahr zum Gewerbe (Umbau einer Wohnung).
+    const converted = i === 1 && chance(0.4)
+    units.push(selfUnit(id, int(40, 200), converted ? { kind: 'wohnung', kindChanges: [{ from: day(), kind: 'gewerbe' }] } : { kind: 'gewerbe' }))
+    const r = int(0, 3)
+    if (r === 0) tenant(id, '2020-01-01', null, 0)
+    else if (r === 1) { const e = day(); tenant(id, '2020-01-01', e, 0); tenant(id, addDays(e, int(1, 60)), null, 0) } else if (r === 2) tenant(id, day(), null, 0)
+  }
+  const flats = int(2, 3)
+  for (let i = 0; i < flats; i++) {
+    const id = `w${i}`
+    const self = i === 2 && chance(0.5)
+    units.push(selfUnit(id, int(40, 110), { kind: 'wohnung', ...(self ? { participates: false, selfUsed: true, selfPersons: 2 } : {}) }))
+    if (!self) { const moves = i > 0 && chance(0.4); tenant(id, '2020-01-01', moves ? day() : null, int(1, 4)) }
+  }
+  const costItems: CostItem[] = []
+  const share = (amountCents: number) => (chance(0.5) ? { mode: 'percent' as const, basisPoints: some([1000, 2500, 3333, 5000]) } : { mode: 'amount' as const, amountCents: int(1, Math.max(1, Math.floor(amountCents * 0.8))) })
+  for (const [id, category, costKey] of [['muell', 'Müllbeseitigung', 'persons'], ['wasser', 'Wasser/Abwasser', 'persons'], ['grundsteuer', 'Grundsteuer', 'area'], ['versicherung', 'Sach- und Haftpflichtversicherung', 'area'], ['hauswart', 'Hauswart', 'units'], ['strassenreinigung', 'Straßenreinigung', 'units']] as const) {
+    const amountCents = int(20000, 400000)
+    costItems.push({ id, propertyId: P, period: key, category, description: id, amountCents, key: costKey, ...(chance(0.75) ? { commercialShare: share(amountCents) } : {}), ...(chance(0.2) ? { labor35aCents: Math.floor(amountCents / 3) } : {}) })
+  }
+  return { source: { properties: [property()], units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [] }, year }
+}
+
+// ---------- Abweichende Heizperiode mit Auszug vor dem Abrechnungszeitraum ----------
+
+// Eine Anlage mit eigener Heizperiode (Mai bis April oder Oktober bis September), in der Abrechnung des Objekts
+// (Weg b) oder getrennt abgerechnet (Weg d), aus dem Bestand der Steuer-Invarianten (taxStock.ts). Ein Mieter zieht aus,
+// nachdem eine Heizperiode begonnen hat und bevor der Abrechnungszeitraum beginnt, in dem sie endet: Er bekommt eine
+// Abrechnung nur über seine Heizkosten. Danach zieht meist ein neuer Mieter ein.
+export function heatingPeriodStock(seed: number): { source: BranchStock, way: 'own' | 'separate' } {
+  const { int, chance } = dice(seed, 208)
+  // Der Zufallsstrom der Steuerbestände wählt die Art der Anlage; gesucht wird der nächste Startwert mit eigener Heizperiode.
+  let base = randomTaxStock(makeRng(seed * 7919 + 1339))
+  for (let k = 1; base.plantMode !== 'own' && base.plantMode !== 'separate'; k++) base = randomTaxStock(makeRng((seed + k * 1009) * 7919 + 1339))
+  const way = base.plantMode === 'separate' ? 'separate' as const : 'own' as const
+  const start = (base.source.heatingPlants ?? [])[0]?.periodStartMonth ?? 10
+  const year = int(2025, 2027)
+  // Auszug im zweiten bis vierten Monat der Heizperiode, die im Vorjahr von `year` beginnt.
+  const end = iso(Date.UTC(year - 1, start - 1 + int(1, 3), int(1, 28)))
+  const tenancies = base.source.tenancies.flatMap((t, i) => {
+    if (i !== 0) return [t]
+    const heating = { heatingPrepayments: [{ from: '2020-01', monthlyCents: int(3000, 12000) }] }
+    return [{ ...t, ...heating, end }, ...(chance(0.7) ? [{ ...t, ...heating, id: `${t.id}-neu`, tenantName: `${t.tenantName} neu`, start: addDays(end, int(1, 60)), personHistory: [{ from: addDays(end, 1), persons: t.persons }] }] : [])]
+  })
+  return { source: { ...base.source, tenancies, payments: [] } as BranchStock, way }
+}
+
+// ---------- Kauf und Verkauf mit verbilligter Vermietung ----------
+
+// Der Bestand der Steuer-Invarianten mit einer ortsüblichen Miete weit über der vereinbarten (§ 21 Abs. 2 EStG: unter 50 %
+// oder zwischen 50 % und 66 %) und einem Übergang von Nutzen und Lasten oder einem Verkauf im Lauf eines Jahres, an einem
+// Monatsersten oder mitten im Monat (#1161, #1167).
+export const OWNERSHIP_KINDS = ['Kauf', 'Verkauf', 'Kauf und Verkauf', 'nur verbilligt'] as const
+export function ownershipStock(seed: number): { source: BranchStock, kind: typeof OWNERSHIP_KINDS[number] } {
+  const { int, chance } = dice(seed, 1161)
+  const base = randomTaxStock(makeRng(seed * 7919 + 1339))
+  const kind = OWNERSHIP_KINDS[seed % OWNERSHIP_KINDS.length] ?? 'Kauf'
+  const day = (year: number): string => `${year}-${String(int(1, 12)).padStart(2, '0')}-${chance(0.5) ? '01' : String(int(2, 28)).padStart(2, '0')}`
+  const bought = kind === 'Kauf' || kind === 'Kauf und Verkauf' ? day(int(2024, 2026)) : null
+  const sold = kind === 'Verkauf' || kind === 'Kauf und Verkauf' ? day(int(2027, 2028)) : null
+  // Vereinbart sind 300 bis 900 €; die ortsübliche Miete liegt beim Anderthalb- bis Vierfachen.
+  const units = base.source.units.map((u) => ({ ...u, localRents: [{ from: '2020-01', monthlyCents: int(120000, 300000), source: 'Mietspiegel', sourceDate: '2024-01-01' }] }))
+  const properties = (base.source.properties ?? []).map((p) => ({ ...p, ...(bought ? { ownershipTransferOn: bought } : {}), ...(sold ? { archivedOn: sold, archiveReason: 'verkauft' as const } : {}) }))
+  return { source: { ...base.source, units, properties } as BranchStock, kind }
+}
+
+// ---------- Alle Abrechnungen eines Bestands ----------
+
+export type Settled = { label: string, snapshot: Snapshot, settlement: ComputedSettlement, traces: AllocationTrace[] }
+
+// Jede Abrechnung, die der Bestand von 2024 bis 2028 ergibt: je Abrechnungszeitraum des Objekts eine, dazu je getrennt
+// abgerechneter Heizperiode einer Anlage die Heizkostenabrechnung. Der Stichtag liegt nach allem.
+export const BRANCH_STOCK_TODAY = '2029-03-15'
+export function settleAll(source: BranchStock, years: { from: number, to: number } = { from: 2024, to: 2028 }): Settled[] {
+  const rules: PeriodRules = source.properties?.find((p) => p.id === P)?.periodRules ?? CALENDAR_RULES
+  const out: Settled[] = []
+  const run = (label: string, snapshot: Snapshot): void => {
+    const traces: AllocationTrace[] = []
+    out.push({ label, snapshot, settlement: computeSettlement(snapshot, { asOf: BRANCH_STOCK_TODAY, onAllocation: (t) => traces.push(t) }), traces })
+  }
+  for (const period of periodsBetween(rules, `${years.from}-01-01`, `${years.to}-12-31`)) run(`Objekt ${period.key}`, snapshotFor(source, P, period))
+  for (const plant of source.heatingPlants ?? []) {
+    const way = { periodStartMonth: plant.periodStartMonth ?? null, periodChanges: plant.periodChanges ?? [], separateSpans: plant.separateSpans ?? [] }
+    if (plant.propertyId !== P || way.periodStartMonth === null || way.separateSpans.length === 0) continue
+    for (const h of periodsBetween(plantRules(way, rules), `${years.from}-01-01`, `${years.to}-12-31`)) {
+      if (!settledSeparately(way, rules, h)) continue
+      const snapshot = heatingSnapshotFor(source, P, plant.id, h)
+      if (snapshot) run(`Heizung ${plant.id} ${h.key}`, snapshot)
+    }
+  }
+  return out
+}
+
+// ---------- Umsatzsteuer auf die Miete ----------
+
+// Ein Haus mit ein bis zwei Gewerbeeinheiten, deren Mieter zur Umsatzsteuer optiert haben (§ 9 UStG), und einer Wohnung
+// ohne Steuer; der Vermieter ist regelbesteuert. Die Steuer kommt zur Miete hinzu oder steckt in ihr, die Beträge sind
+// krumm (damit Runden und Abschneiden sich unterscheiden), die Staffeln haben eine Stufe im Jahr, und ein Mietverhältnis
+// beginnt oder endet mitten im Monat.
+export function vatStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance } = dice(seed, 316)
+  const year = 2024 + (seed % 5)
+  const key = periodKey(`${year}-01`)
+  const units: Unit[] = []
+  const tenancies: Tenancy[] = []
+  for (let i = 0, n = int(1, 2); i < n; i++) {
+    units.push(selfUnit(`g${i}`, int(40, 200), { kind: 'gewerbe' }))
+    const partial = chance(0.5)
+    const start = partial && chance(0.5) ? iso(Date.UTC(year, int(0, 10), int(2, 27))) : '2020-01-01'
+    const end = partial && start === '2020-01-01' ? iso(Date.UTC(year, int(1, 11), int(2, 27))) : null
+    const from = start.slice(0, 7)
+    const step = `${year}-${String(int(2, 12)).padStart(2, '0')}`
+    tenancies.push({
+      ...selfTenancy(`t-g${i}`, `g${i}`, start, end), persons: 0, personHistory: [{ from: start, persons: 0 }],
+      baseRents: [{ from, monthlyCents: int(50001, 299999) }, ...(chance(0.5) && step > from ? [{ from: step, monthlyCents: int(50001, 299999) }] : [])],
+      prepayments: [{ from, monthlyCents: int(5001, 39999) }],
+      vat: [{ from, treatment: 'opted', onTop: chance(0.6) ? 'yes' : 'no', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }],
+    })
+  }
+  units.push(selfUnit('w0', int(40, 110), { kind: 'wohnung' }))
+  tenancies.push({ ...selfTenancy('t-w0', 'w0', '2020-01-01', null), baseRents: [{ from: '2020-01', monthlyCents: int(40000, 90000) }], prepayments: [{ from: '2020-01', monthlyCents: int(5000, 20000) }] })
+  const costItems: CostItem[] = [
+    { id: 'grundsteuer', propertyId: P, period: key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: int(30000, 90000), key: 'area' },
+    { id: 'hauswart', propertyId: P, period: key, category: 'Hauswart', description: 'Hauswart', amountCents: 119000, key: 'area', inputVatCents: 19000 },
+  ]
+  return { source: { properties: [property()], units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [], landlordVatStatus: [{ from: '2015-01', status: 'regular' }] }, year }
+}
+
+// Jeder Erzeuger dieser Datei unter einem Namen, für den Vergleich alt gegen neu und die Messung der Abdeckung.
+export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchStock, year?: number }> = {
+  'eigene Heizkostenabrechnung': selfHeatingStock,
+  'hälftige Teilung nach § 5a CO2KostAufG': halfSplitStock,
+  'Vorwegabzug Gewerbe': commercialStock,
+  'abweichende Heizperiode': heatingPeriodStock,
+  'Kauf und Verkauf': ownershipStock,
+  'Umsatzsteuer auf die Miete': vatStock,
+}
