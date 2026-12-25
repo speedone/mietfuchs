@@ -10,7 +10,8 @@ import fs from 'node:fs'
 import zlib from 'node:zlib'
 import { loadKernelBundle } from './kernelBundles.ts'
 import { kernelMasks, mergeCovered, openKernelCoverage, type CoveredChars } from './kernelCoverage.ts'
-import { collectDonors, firstDifference, isCrash, mutateArgs, outcomeOf, rngOf, sameOutcome, type Outcome } from './kernelMutate.ts'
+import type { KernelCall } from './coverageDriver.ts'
+import { collectDonors, firstDifference, isCrash, mutateArgs, outcomeOf, rngOf, sameOutcome, type Donors, type Outcome } from './kernelMutate.ts'
 
 export type FuzzOptions = {
   seed: number
@@ -45,6 +46,27 @@ const noticeOf = (o: Outcome): string | null => (o.kind === 'error' ? NOTICE.exe
 type Fn = (...args: never[]) => unknown
 // Dieselbe Funktion im festgehaltenen Stand: Modul `heating.ts` steht dort unter `heating`.
 const oldFn = (basis: Record<string, unknown>, call: { mod?: string, fn: string }): unknown => Reflect.get(Reflect.get(basis, (call.mod ?? 'calc.ts').replace(/\.ts$/, '')) ?? {}, call.fn)
+
+type Driver = typeof import('./coverageDriver.ts')
+// Die Abwandlung Nummer `i` eines Startwerts: derselbe Startwert und dieselbe Nummer ergeben über denselben Aufrufen
+// dieselbe Abwandlung (so findet scripts/kern-fangquote.mjs die des kurzen Laufs wieder). `null`, wenn sich am
+// gezogenen Aufruf nichts ändern ließ.
+export function freshCall(driver: Driver, pool: readonly string[], donors: Donors, seed: number, i: number): { index: number, call: KernelCall, mutated: ReturnType<typeof mutateArgs> } | null {
+  const rnd = rngOf(seed * 1_000_003 + i)
+  const index = Math.floor(rnd() * pool.length)
+  const call = driver.decodeCall(pool[index] ?? '')
+  const mutated = mutateArgs(call.args, rnd, donors)
+  return mutated.changes.length === 0 ? null : { index, call, mutated }
+}
+// Die Aufrufe, aus denen der Lauf ohne Messung zieht, und die Werte zum Tauschen daraus.
+export function freshPool(driver: Driver): { pool: string[], donors: Donors } {
+  const pool = [...driver.readCalls(), ...driver.readCalls(driver.MUTATIONS_FILE)]
+  return { pool, donors: collectDonors(pool.map((line) => driver.decodeCall(line).args)) }
+}
+// Startwert und Zahl der frischen Abwandlungen im kurzen Lauf (kern-abwandeln.test.ts).
+export const CI_FRESH = { seed: 1340, count: 1500 }
+// Dieselbe Funktion im festgehaltenen Stand, für andere Läufe.
+export const basisFn = oldFn
 
 export async function fuzzKernel(options: FuzzOptions): Promise<FuzzResult> {
   const coverage = options.guided ? openKernelCoverage() : null
@@ -85,11 +107,9 @@ export async function fuzzKernel(options: FuzzOptions): Promise<FuzzResult> {
   const keep: string[] = []
   const until = options.seconds === undefined ? Infinity : Date.now() + options.seconds * 1000
   for (let i = 0; i < (options.count ?? Infinity) && Date.now() < until; i++) {
-    const rnd = rngOf(options.seed * 1_000_003 + i)
-    const index = Math.floor(rnd() * pool.length)
-    const call = driver.decodeCall(pool[index] ?? '')
-    const mutated = mutateArgs(call.args, rnd, donors)
-    if (mutated.changes.length === 0) continue
+    const fresh = freshCall(driver, pool, donors, options.seed, i)
+    if (fresh === null) continue
+    const { index, call, mutated } = fresh
     const fn: unknown = Reflect.get(driver.moduleOf(call), call.fn)
     if (typeof fn !== 'function') continue
     const id = `Startwert ${options.seed}, Abwandlung ${i} (Aufruf ${index})`
