@@ -313,7 +313,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
 4. **Zähler**: Zähler (Haupt- und Wohnungszähler, auch Wärme- und Warmwasserzähler und
    Heizkostenverteiler) mit Ablesungen: Jahresablesung, Zwischenablesung beim Mieterwechsel
    (exakte Aufteilung), Zählerwechsel (Endstand alt + Startstand neu) mit Plausibilitätswarnung
-   bei negativem Verbrauch. Mietfuchs warnt vor abgelaufener Eichfrist und nennt bei Geräten, die
+   bei negativem Verbrauch. Einen Wechsel berichtigst du mit „Bearbeiten“; löschen oder abhaken lässt er sich nur, wenn du
+   bestätigst, dass gar kein Zähler getauscht wurde, und die Stände dazu passen. Gibst du einer anderen Ablesung ein Datum auf der
+   anderen Seite eines Wechsels, fragt Mietfuchs nach, ob ihr Stand zu diesem Zähler gehört. Mietfuchs warnt vor abgelaufener Eichfrist und nennt bei Geräten, die
    aus der Ferne ablesbar sein müssen, die Kürzung nach der Heizkostenverordnung. Ein Zähler ohne
    Wohnung misst das ganze Haus (Hauptzähler) oder einen Teil davon, etwa den Allgemeinstrom oder den
    Garten. Einen Stand, den du nicht ablesen konntest, kennzeichnest du als „geschätzt“ mit Begründung;

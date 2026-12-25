@@ -262,6 +262,11 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   welche stimmt, weiß nur der Vermieter). In allen drei Fällen zahlt die Lücke nicht der Vermieter,
   sondern ein anderer Mieter, weil Zähler und Nenner gemeinsam schrumpfen; die Warnung ist das
   Einzige, was darauf stößt. Validator und Schema lehnen solche Bestände bewusst nicht ab.
+- **Einen Zählerwechsel zurücknehmen** (#1334, [shared/meterReplacement.ts](../../shared/meterReplacement.ts)): Löschen, Haken entfernen
+  und Verschieben über andere Ablesungen hinweg ließen den neuen Stand gegen den alten zählen, oft ohne jede Warnung (das neue Gerät hat
+  den alten Stand überholt). Der Server lehnt ab; `sameDevice` ist die ausdrückliche Angabe „nicht getauscht“ und gilt nur, wenn die
+  Stände nicht rückwärts liefen. Eine gewöhnliche Ablesung darf über einen Wechsel hinweg, aber nur mit `otherDevice` (der Stand stimmt
+  dort), denn eine Datumsberichtigung sieht genauso aus wie ein Fehler. Der Rücksprung im Verlauf ist frei, er kehrt in einen gültigen Stand zurück.
 - **Diese Warnungen erscheinen nie auf der Abrechnung**, nur über `consumptionOverview` auf der
   Zähler-Seite und im Cockpit (Ampel „Zählerstände“ rot): Die Abrechnung ist das Dokument für den
   Mieter. **Ausnahme, mit eigenen Codes** (die Stufe hängt am Code), sobald der Zähler in den Verbrauchsschlüssel

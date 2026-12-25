@@ -970,3 +970,47 @@ test('zwei Tarife: Die Liste zeigt HT und NT, und die Ablesung fragt beide Stän
     expect(sent).toEqual([])
   } finally { METERS = before }
 })
+
+// #1334: Ohne den Wechsel zählte der Stand des neuen Zählers gegen den des alten. Ob wirklich nicht getauscht wurde, fragt das Fenster.
+test('Zählerwechsel löschen oder abhaken: Das Fenster fragt, ob der Eintrag ein Versehen war, und sagt es dem Server dazu', async () => {
+  await withReadings([
+    { id: 'r1', meterId: 'm1', date: '2024-12-31', value: 1000 },
+    { id: 'r2', meterId: 'm1', date: '2025-06-30', value: 1100, replacement: true, oldEndValue: 1300 },
+    { id: 'r3', meterId: 'm1', date: '2025-12-31', value: 1200 },
+  ], async () => {
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Ablesung bearbeiten: 30.06.2025' }))
+      return screen.getByRole('dialog', { name: /Ablesung bearbeiten/ })
+    }
+    const box = open()
+    fireEvent.click(within(box).getByLabelText(/^Zählerwechsel/))
+    fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
+    const ask = await screen.findByRole('alertdialog', { name: 'War das ein Versehen?' })
+    expect(ask.textContent).toMatch(/Ohne den Haken „Zählerwechsel“ rechnete Mietfuchs den Stand des neuen Zählers gegen den des alten/)
+    expect(calls).toHaveLength(0)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Kein Zähler getauscht, speichern' }))
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({ replacement: null, sameDevice: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(within(open()).getByRole('button', { name: 'Löschen …' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'War das ein Versehen?' })).getByRole('button', { name: 'Kein Zähler getauscht, löschen' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/readings/r2?sameDevice=1&property=objekt-1')).toBe(true))
+  })
+})
+
+test('Ablesung über einen Zählerwechsel geschoben: Das Fenster fragt, zu welchem Zähler der Stand gehört', async () => {
+  await withReadings([
+    { id: 'r1', meterId: 'm1', date: '2024-12-31', value: 1000 },
+    { id: 'r2', meterId: 'm1', date: '2025-06-30', value: 0, replacement: true, oldEndValue: 1300 },
+    { id: 'r3', meterId: 'm1', date: '2025-12-31', value: 1200 },
+  ], async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Ablesung bearbeiten: 31.12.2024' }))
+    const box = screen.getByRole('dialog', { name: /Ablesung bearbeiten/ })
+    fireEvent.change(within(box).getByLabelText(/^Datum/), { target: { value: '2025-09-30' } })
+    fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
+    const ask = await screen.findByRole('alertdialog', { name: 'Stand vom anderen Zähler?' })
+    expect(ask.textContent).toMatch(/1\.000 m³ zählt danach zum neuen Zähler/)
+    expect(calls).toHaveLength(0)
+    fireEvent.click(within(ask).getByRole('button', { name: 'Stand stimmt, speichern' }))
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({ date: '2025-09-30', value: 1000, otherDevice: true }))
+  })
+})
