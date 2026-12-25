@@ -1,8 +1,8 @@
 // Vorbehalt je Kostenart beim Abschließen und Nachberechnung dazu (#1021) über die Routen.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, DepositStatementInfo, Payment, Settlement, SettlementClaims, SupplementPreview, SupplementsAnswer, UpcomingDeadlines } from '../../shared/types.ts'
-import { errorFrom, restore, withEnv, type Server } from '../testing/api.ts'
+import type { BookingPreview, CostItem, DepositStatementInfo, LineDecision, Payment, Settlement, SettlementClaims, SupplementPreview, SupplementsAnswer, UpcomingDeadlines } from '../../shared/types.ts'
+import { assessmentOf, errorFrom, evaluate, postJson, putJson, restore, withEnv, withOllama, type Server } from '../testing/api.ts'
 import { bearer, createKey } from '../testing/apiV1.ts'
 import { house, json, ok, post } from '../testing/dispatchHouse.ts'
 
@@ -354,3 +354,30 @@ test('#1021: Der Abschluss mit Vorbehalt hält an Heizzeilen die Anlage fest, oh
   await ok(await close(['Heizung und Warmwasser']), 201)
   assert.deepEqual((await noted()).map((rows) => rows.filter((x) => x !== null)), [[{ id: plant.id, part: 'fuel' }], [{ id: plant.id, part: 'fuel' }]])
 }))
+
+// #1360: Grundsteuer 2.000 € ist mit Vorbehalt abgerechnet, im April kommt eine Nachveranlagung über 300 €. Ohne Rückfrage ersetzte
+// das Verknüpfen den Betrag, und aus der Nachzahlung wurde ein Guthaben von 1.700 €.
+test('#1360: Verknüpfen mit einer abgerechneten Position bucht nicht ungefragt; zusätzlich angelegt fordert die Nachberechnung 300 € nach', () => withOllama(async (s) => {
+  await house(s)
+  await ok(await json(s, 'POST', '/api/settlement/2025/close', { reservations: ['Grundsteuer'], sentAt: '2026-03-01' }), 201)
+  const item = await taxItem(s)
+  const { id } = assessmentOf(await evaluate(s, 'NACHVERANLAGUNG', { propertyId: 'objekt-1' }))
+  await ok(await putJson(s, `/api/assessments/${id}`, { year: 2025, propertyId: 'objekt-1' }))
+  const plan = async (decisions: LineDecision[]) => await (await postJson(s, `/api/assessments/${id}/plan`, { decisions })).json() as BookingPreview
+  const link: LineDecision[] = [{ idx: 0, action: 'link', costItemId: item.id }]
+  const asked = await plan(link)
+  // Auch wer die Vorschau übergeht, bucht nicht ohne Antwort
+  const refused = await postJson(s, `/api/assessments/${id}/book`, { decisions: link, token: asked.token })
+  assert.equal(refused.status, 400)
+  assert.match(await errorFrom(refused), /2\.000,00\s€.*2\.300,00\s€/)
+  assert.equal((await taxItem(s)).amountCents, 200000)
+
+  const view = await s.api<{ lines: { suggestion: { fields: Extract<LineDecision, { action: 'create' }>['fields'] } }[] }>(`/api/assessments/${id}`)
+  const create: LineDecision[] = [{ idx: 0, action: 'create', fields: view.lines[0]?.suggestion.fields ?? assert.fail(), besides: asked.confirm[0]?.besides ?? assert.fail('kein Ausweg') }]
+  const next = await plan(create)
+  assert.deepEqual([next.errors, next.confirm], [[], []])
+  await ok(await postJson(s, `/api/assessments/${id}/book`, { decisions: create, token: next.token }))
+  assert.deepEqual((await s.api<CostItem[]>('/api/costItems')).filter((c) => c.category === 'Grundsteuer').map((c) => [c.period, c.amountCents, c.key]).sort(), [['2025-01', 200000, 'area'], ['2025-01', 30000, 'area']])
+  // Je Mieter die Hälfte von 300 €
+  assert.deepEqual((await preview(s, { categories: ['Grundsteuer'] })).stand.statements.map((x) => x.balanceCents), [-15000, -15000])
+}, { env: { NKA_TEST_TODAY: '2026-06-01' }, invoices: { NACHVERANLAGUNG: { vendor: 'Stadt Musterstadt', invoiceDate: '2026-04-20', totalGrossEur: 300, positions: [{ description: 'Grundsteuer Nachveranlagung', category: 'Grundsteuer', amountEur: 300 }] } } }))

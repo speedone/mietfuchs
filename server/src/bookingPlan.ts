@@ -209,7 +209,8 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
   const confirmCreate = (ats: readonly BillingPeriod[], d: LineDecision, line: StoredAssessmentLine, body: CostItemBody, split: boolean): PreviewProblem | null => {
     const first = ats[0]
     if (!first) return null
-    const pool = candidatePool(others, body.amountCents, input.booked)
+    const besides = d.action === 'create' ? d.besides : undefined
+    const pool = candidatePool(others.filter((i) => i.id !== besides), body.amountCents, input.booked)
     // Durchsicht S3: je Zeitraum eines Teils die Positionen, die dieselbe Rechnung sein könnten, alle genannt.
     const found = ats.flatMap((at) => {
       const candidates = sameCostCandidates(pool, { propertyId: a.propertyId, period: at.key, category: body.category, description: body.description, vendor: a.vendor ?? '' })
@@ -677,13 +678,19 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
   const invoiceFileNotice = (t: CostItem, invoiceFile: string): string => (t.invoiceFile
     ? `${quote(t.description)} trägt künftig den Beleg ${fileName(invoiceFile)}, denn mit ${fileName(t.invoiceFile)} ist keine Zeile mehr an ihr verknüpft.`
     : `${quote(t.description)} trägt künftig den Beleg ${fileName(invoiceFile)}.`)
+  // Die Zeilen, die von diesen Positionen gelöst werden (#1360)
+  const releasing = (ids: readonly string[]): Extract<LineDecision, { action: 'release' }>[] =>
+    decisions.flatMap((d) => (d.action === 'release' && input.lines.some((l) => l.idx === d.idx && l.costItemId !== null && ids.includes(l.costItemId) && after.has(d.idx)) ? [d] : []))
+  const BY_HAND = 'Der bisherige Betrag ist von Hand geändert; diese Änderung geht dabei verloren.'
+  const STAYS = 'Soll er stehen bleiben, brechen Sie hier ab.'
   const updateWrites: BookingWrite[] = []
   const touchedItems: PreviewItem[] = []
   // Das Jahr der Zahlung einer Position, an die dieser Beleg Zeilen verknüpft (Geldprüfung #1315). Ersetzen sie ihren Betrag ganz, etwa
   // eine Schätzung, gilt das Jahr dieser Rechnung. Kommen sie zu Zeilen anderer Belege und zählt die Position in einem anderen Jahr, fragt
   // die Vorschau: Eine Position hat ein Jahr, der neue Betrag stünde sonst im falschen. Zeilen desselben Belegs sind mit ihr bezahlt.
   // Gibt das neue Jahr für die Position zurück, sonst `undefined`.
-  const paidYearPatch = (t: SettledItem<CostItem>, links: readonly Link[], sum: number): { taxYear?: number | null } => {
+  // `merged`: Fragt die Vorschau schon, ob der Betrag ersetzt wird (#1360), kommt das Jahr als Satz dorthin, statt zweimal zu fragen.
+  const paidYearPatch = (t: SettledItem<CostItem>, links: readonly Link[], sum: number, merged: string[] | null): { taxYear?: number | null } => {
     const linking = decisions.filter((d) => d.action === 'link' && linkTarget.get(d.idx) === t.id)
     const [asker] = linking
     if (asker?.action !== 'link' || t.operatingPower === 'deduction' || !allowsPaidOn(t)) return {}
@@ -702,7 +709,12 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       }
       if (paidDay !== null && tenDayWindow(paidDay, t.category)) nearNewYear.push(t.description)
       notices.push(`${quote(t.description)}: Jahr der Zahlung ${paid}${paidWhere}, bisher ${was} (für die Steuer, § 11 Abs. 2 EStG); an der Abrechnung ändert das nichts.${t.spreadYears === undefined ? '' : ` Die Verteilung auf ${t.spreadYears} Jahre beginnt damit ${paid}.`}`)
+      merged?.push(`Für die Steuer zählt die Position dann ${paid} statt ${was}.`)
       return { taxYear: bookingTaxYear(period, a, t) }
+    }
+    if (merged !== null && kept.some((l) => l.assessmentId !== a.id)) {
+      merged.push(`Für die Steuer zählt die Zeile ${paid}${paidWhere}, die Position ${was}; ersetzt stünde beides im Jahr ${was}.`)
+      return {}
     }
     if (kept.some((l) => l.assessmentId !== a.id) && !asker.despiteCandidates) {
       const cents = fresh.reduce((s, l) => s + (l.amountCents ?? 0), 0)
@@ -758,6 +770,29 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     const kept = parts.flatMap((p) => { const i = freshOf.get(p.period); return i === undefined ? [] : [fresh[i]] }).filter((f): f is NonNullable<typeof f> => f !== undefined)
     notices.push(`${name}: Summe der Zeilen ${euro(sum)}, nach Tagen geteilt wie beim Anlegen: ${kept.map((f) => `${periodLabel(f.period)}: ${euro(f.amountCents)}`).join(', ')}.` +
       (kept.length < fresh.length ? ` Der Anteil für ${fresh.filter((f) => !kept.includes(f)).map((f) => periodLabel(f.period)).join(', ')} fehlt, denn dieser Teil ist gelöscht.` : ''))
+    // Dieselbe Rückfrage wie bei einer ungeteilten Position (#1360), einmal für alle Teile in abgeschlossenen Zeiträumen.
+    const linking = decisions.flatMap((d) => (d.action === 'link' && parts.some((p) => p.id === linkTarget.get(d.idx)) ? [d] : []))
+    const [linker] = linking
+    const asker = linker ?? releasing(parts.map((p) => p.id))[0]
+    const settled = parts.flatMap((p) => {
+      const cents = fresh[freshOf.get(p.period) ?? -1]?.amountCents
+      return cents !== undefined && cents !== p.amountCents && input.closed.some((c) => c.propertyId === p.propertyId && c.period === p.period) ? [{ part: p, cents }] : []
+    })
+    if (asker && !asker.despiteCandidates && settled.length > 0) {
+      const added = linking.reduce((s, d) => s + (after.get(d.idx)?.amountCents ?? 0), 0)
+      const linkedBefore = input.booked.filter((l) => parts.some((p) => p.id === l.costItemId)).reduce((s, l) => s + (l.amountCents ?? 0), 0)
+      // Was die Teilung der bisherigen Zeilen ergab; steht etwas anderes da, hat es jemand von Hand geändert.
+      const was = splitByService(input.rules, { id: SPLIT_TIE, description: first.description, amountCents: linkedBefore, serviceFrom: t.serviceFrom, serviceTo: t.serviceTo })
+      const byHand = settled.some(({ part }) => was[freshOf.get(part.period) ?? -1]?.amountCents !== part.amountCents)
+      confirm.push({
+        idx: asker.idx, topic: 'replace', ...(linker ? { besides: linker.costItemId } : {}),
+        message: [
+          `${name} ist nach Tagen geteilt und gehört auch zu einer abgeschlossenen Abrechnung. ${linker ? 'Verknüpfen teilt die Summe der' : 'Lösen teilt die Summe der noch'} verknüpften Zeilen, ${euro(sum)}, neu und ersetzt dort den Betrag: ${settled.map(({ part, cents }) => `${labelOfKey(input, part.period)}: ${euro(cents)} statt ${euro(part.amountCents)}`).join(', ')}.`,
+          ...(byHand ? [BY_HAND] : []),
+          linker === undefined ? STAYS : `Soll er stehen bleiben und ${linking.length === 1 ? 'die Zeile' : 'die Summe der Zeilen'} über ${euro(added)} hinzukommen, legen Sie sie zusätzlich an.`,
+        ].join(' '),
+      })
+    }
     for (const part of parts) {
       const i = freshOf.get(part.period) ?? -1
       const f = fresh[i]
@@ -827,10 +862,20 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       ? read.reduce((s, l) => s + (l.labor35aCents ?? 0), 0)
       : beforeLabor > 0 ? null : t.labor35aCents ?? null
     const linkedBefore = before.reduce((s, l) => s + (l.amountCents ?? 0), 0)
-    if (before.length === 0 && t.amountCents !== sum) {
+    // Verknüpfen ersetzt den Betrag einer Position, die schon abgerechnet ist (#1360): fragen, denn eine Nachforderung kommt meist hinzu,
+    // und die Nachberechnung würde sonst zum Guthaben. Immer, sobald sich der Betrag ändert, ohne Schwelle: Die entschiede still über einen
+    // zugestellten Betrag. Lösen ändert ihn ebenso und fragt deshalb auch. `adds`: Die Zeile kommt nur zu verknüpften Zeilen hinzu, verloren geht nichts.
+    const linking = decisions.flatMap((d) => (d.action === 'link' && linkTarget.get(d.idx) === id ? [d] : []))
+    const closedSeason = closedHeatingNotice(input, t.category, t.heatingPeriod ?? t.period, t.heatingPlantId) !== null
+    const settled = closedSeason || input.closed.some((c) => c.propertyId === t.propertyId && c.period === t.period)
+    const unlinking = releasing([id])
+    const asksReplace = settled && (linking.length > 0 || unlinking.length > 0) && t.amountCents !== sum
+    const adds = before.length > 0 && t.amountCents === linkedBefore
+    // Was die Frage sagt, steht nicht noch einmal als Hinweis da. Sie hängt nicht an der Antwort, sonst passte die Marke der Vorschau nicht.
+    if (!asksReplace && before.length === 0 && t.amountCents !== sum) {
       notices.push(`${quote(t.description)}: Der bisherige Betrag von ${euro(t.amountCents)} stammt aus keinem Beleg, etwa eine Schätzung aus dem Vorjahr. Er wird durch die Summe der Zeilen ersetzt, ${euro(sum)}.`)
     }
-    if (before.length > 0 && t.amountCents !== linkedBefore) {
+    if (!asksReplace && before.length > 0 && t.amountCents !== linkedBefore) {
       notices.push(`${quote(t.description)}: Der Betrag wurde von Hand auf ${euro(t.amountCents)} geändert. Die Buchung setzt ihn auf die Summe der verknüpften Zeilen, ${euro(sum)}.`)
     }
     if (before.length === 0 && t.invoiceFile && t.invoiceFile !== a.file) {
@@ -888,7 +933,41 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     const kindPatch = t.labor35aKind === undefined && before.length === 0 && kinds.size === 1 && kind !== undefined ? { labor35aKind: kind } : {}
     if (kindPatch.labor35aKind) notices.push(`${quote(t.description)}: Art der Arbeitskosten: ${LABOR_35A_LABELS[kindPatch.labor35aKind]}.`)
     else if (t.labor35aKind === undefined && kinds.size > 1) notices.push(`${quote(t.description)}: Die Zeilen nennen verschiedene Arten der Arbeitskosten; die Art der Position bleibt offen. Legen Sie die Zeilen besser getrennt an.`)
-    updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: sum, labor35aCents: labor, ...paidYearPatch(t, links, sum), ...kindPatch, ...(invoiceFile !== undefined ? { invoiceFile } : {}), ...vatPatch } })
+    const taxTexts: string[] = []
+    const yearPatch = paidYearPatch(t, links, sum, asksReplace ? taxTexts : null)
+    const where = closedSeason ? `Heizkostenabrechnung ${seasonLabel(input, t.heatingPlantId, t.heatingPeriod ?? t.period)}` : `Abrechnung ${labelOfKey(input, t.period)}`
+    const [asker] = linking
+    if (asksReplace && asker && !asker.despiteCandidates) {
+      const fresh = linking.reduce((s, d) => s + (after.get(d.idx)?.amountCents ?? 0), 0)
+      const both = euro(t.amountCents + fresh)
+      const added = closedSeason
+        ? `öffnen Sie die Position, tragen Sie dort ${both} ein und verwerfen Sie ${linking.length === 1 ? 'die Zeile' : 'die Zeilen'}; eine neue Position nimmt die abgeschlossene Heizkostenabrechnung nicht auf`
+        : `legen Sie sie zusätzlich an; zusammen sind es dann ${both}`
+      confirm.push({
+        idx: asker.idx, topic: 'replace', ...(closedSeason ? {} : { besides: id }),
+        message: [
+          `${quote(t.description)} über ${euro(t.amountCents)} gehört zur abgeschlossenen ${where}. Verknüpfen ersetzt diesen Betrag durch ${before.length === 0 ? euro(sum) : `die Summe der verknüpften Zeilen, ${euro(sum)}`}.`,
+          ...(adds ? [
+            `${linking.length === 1 ? `Die Zeile über ${euro(fresh)} kommt` : `Die Zeilen über ${euro(fresh)} kommen`} hinzu.`,
+            ...(closedSeason ? [] : [`Soll ${linking.length === 1 ? 'sie' : 'ihr Betrag'} als eigene Position dastehen, legen Sie sie zusätzlich an.`]),
+          ] : [
+            `${linking.length === 1 ? 'Kommt die Zeile' : 'Kommen die Zeilen'} über ${euro(fresh)} hinzu, etwa als Nachforderung, ${added}.`,
+            `Ersetzen Sie den Betrag nur, wenn ${euro(sum)} die ganzen Kosten sind${t.amountCents === 0 ? '' : `, etwa weil ${euro(t.amountCents)} geschätzt waren`}.`,
+          ]), ...taxTexts,
+        ].join(' '),
+      })
+    }
+    const [unlinker] = unlinking
+    if (asksReplace && !asker && unlinker && !unlinker.despiteCandidates) {
+      confirm.push({
+        idx: unlinker.idx, topic: 'replace',
+        message: [
+          `${quote(t.description)} über ${euro(t.amountCents)} gehört zur abgeschlossenen ${where}. Lösen ersetzt diesen Betrag durch die Summe der noch verknüpften Zeilen, ${euro(sum)}.`,
+          ...(adds ? [] : [BY_HAND]), STAYS,
+        ].join(' '),
+      })
+    }
+    updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: sum, labor35aCents: labor, ...yearPatch, ...kindPatch, ...(invoiceFile !== undefined ? { invoiceFile } : {}), ...vatPatch } })
     touchedItems.push({
       costItemId: id, lines: ownLines, description: t.description, category: t.category, year: startYearOf(t.period), ...periodLabelOf(t.period), beforeCents: t.amountCents,
       afterCents: sum, beforeLabor35aCents: t.labor35aCents ?? null, afterLabor35aCents: labor,
@@ -1089,8 +1168,14 @@ export function parseDecisions(raw: unknown): { decisions: LineDecision[] } | { 
     const idx = get(d, 'idx')
     if (!isWhole(idx) || idx < 0) return { error: UNREADABLE }
     const action = get(d, 'action')
-    if (action === 'dismiss' || action === 'release') {
+    if (action === 'dismiss') {
       out.push({ idx, action })
+      continue
+    }
+    if (action === 'release') {
+      const despite = get(d, 'despiteCandidates')
+      if (despite !== undefined && typeof despite !== 'boolean') return { error: UNREADABLE }
+      out.push({ idx, action, ...(despite === true ? { despiteCandidates: true } : {}) })
       continue
     }
     if (action === 'link') {
@@ -1125,17 +1210,18 @@ export function parseDecisions(raw: unknown): { decisions: LineDecision[] } | { 
       const despite = get(d, 'despiteCandidates')
       // Die beim Buchen gewählte Einheit (#932): fehlt sie oder ist sie `null`, gilt das ganze Gebäude.
       const taxUnitId = get(f, 'taxUnitId')
+      const besides = get(d, 'besides')
       const joinedRaw = get(d, 'joined')
       const joined = joinedRaw === undefined ? [] : Array.isArray(joinedRaw) ? joinedRaw.filter((x): x is number => isWhole(x) && x >= 0) : null
       if (joined === null || (Array.isArray(joinedRaw) && joined.length !== joinedRaw.length)) return { error: UNREADABLE }
       if (typeof description !== 'string' || typeof category !== 'string' || !key || amountCents === false || labor35aCents === false ||
         (kindRaw !== undefined && labor35aKind === undefined) || externalTotalCents === false || allocation === false || (despite !== undefined && typeof despite !== 'boolean') ||
-        (taxUnitId !== undefined && taxUnitId !== null && (typeof taxUnitId !== 'string' || taxUnitId === ''))) {
+        (besides !== undefined && typeof besides !== 'string') || (taxUnitId !== undefined && taxUnitId !== null && (typeof taxUnitId !== 'string' || taxUnitId === ''))) {
         return { error: UNREADABLE }
       }
       out.push({
         idx, action: 'create', ...(joined.length > 0 ? { joined } : {}), fields: { description, category, amountCents, labor35aCents, ...(labor35aKind === undefined ? {} : { labor35aKind }), key, allocation, externalTotalCents, ...(typeof taxUnitId === 'string' ? { taxUnitId } : {}) },
-        ...(despite === true ? { despiteCandidates: true } : {}),
+        ...(despite === true ? { despiteCandidates: true } : {}), ...(typeof besides === 'string' ? { besides } : {}),
       })
       continue
     }

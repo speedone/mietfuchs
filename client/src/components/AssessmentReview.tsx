@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtDate, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, combineTitle, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, changeByPayment, lineServiceText, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, openReasons, planDecisions, previewLines, shownLaborKind, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, confirmTitle, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, combineTitle, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, changeByPayment, lineServiceText, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, openReasons, planDecisions, previewLines, shownLaborKind, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, rowsBesides, confirmLabel, confirmTitle, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -101,7 +101,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
   const patch = (idx: number, p: Partial<RowDraft>) => {
     setRows((r) => {
       const current = r[idx]
-      return current ? { ...r, [idx]: { ...current, ...p } } : r
+      return current ? { ...r, [idx]: { ...current, ...(p.action === undefined ? {} : { besides: undefined }), ...p } } : r
     })
     // Eine Vorschau gilt nur für das, was sie gesehen hat.
     setPreview(null)
@@ -125,11 +125,16 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
     let toSend = decisions
     if (preview.confirm.length > 0) {
       const idxs = preview.confirm.flatMap((c) => (c.idx === null ? [] : [c.idx]))
+      // Ersetzt eine Zeile einen schon abgerechneten Betrag (#1360), ist beides eine echte Wahl: keine ist vorgewählt
+      const replaces = preview.confirm.some((c) => c.topic === 'replace')
       const ok = await confirm({
         title: confirmTitle(preview.confirm),
         message: preview.confirm.map((c) => c.message).join(' '),
-        confirmLabel: confirmLabel(decisions, idxs),
+        confirmLabel: confirmLabel(decisions, preview.confirm),
         cancelLabel: 'Abbrechen',
+        ...(replaces ? { defaultChoice: 'cancel' as const } : {}),
+        // Danach steht die Vorschau der neuen Position da; gebucht wird erst sie
+        ...(preview.confirm.some((c) => c.besides) ? { alternativeLabel: 'Zusätzlich anlegen', onAlternative: () => previewRows(rowsBesides(rows, preview.confirm)) } : {}),
       })
       if (!ok) return
       toSend = withConfirmed(decisions, idxs)
@@ -210,7 +215,10 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
   const ownTarget = ownTargets.find((c) => c.id === ownChoice) ?? ownTargets[0] ?? null
   const credit = openCredits(a)
   function linkAll(costItemId: string) {
-    const next = linkAllRows(a, rows, costItemId)
+    previewRows(linkAllRows(a, rows, costItemId))
+  }
+  // Die Eingaben ersetzen und gleich die Vorschau dazu zeigen
+  function previewRows(next: Record<number, RowDraft>) {
     setRows(next)
     setBooked(null)
     const nextShown: Record<number, RowDraft> = {}
