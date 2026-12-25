@@ -8,11 +8,11 @@
 //   node scripts/kern-abwandeln.mjs --seed 7 --minuten 30
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compareSaved, fuzzKernel, type FuzzFinding } from '../testing/kernelFuzz.ts'
+import { CI_FRESH, compareSaved, fuzzKernel, type FuzzFinding } from '../testing/kernelFuzz.ts'
 
 // Mehr frische Abwandlungen mit INV_TO, ein anderer Startwert mit INV_SEED.
-const COUNT = Number(process.env.INV_TO ?? 1500)
-const SEED = Number(process.env.INV_SEED ?? 1340)
+const COUNT = Number(process.env.INV_TO ?? CI_FRESH.count)
+const SEED = Number(process.env.INV_SEED ?? CI_FRESH.seed)
 const show = (f: FuzzFinding): string => `${f.id}, ${f.fn}\n  geändert: ${f.changes.join('; ')}\n  ${f.detail}`
 
 test('Die festgehaltenen Abwandlungen ergeben auf dem Kern von heute dasselbe wie auf kernBasis', async () => {
