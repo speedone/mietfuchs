@@ -11,16 +11,15 @@
 import { dayBefore } from '../../shared/law/register.ts'
 import { orderReadings } from '../../shared/readingOrder.ts'
 import { isTariffSwitch } from '../../shared/tariffs.ts'
+import type { Span } from '../../shared/time/span.ts'
 import type { SnapshotReading } from './snapshot.ts'
-
-type Period = { from: string; to: string }
 
 // Die Ablesungen, aus denen der Verbrauch eines Zeitraums entsteht (wie consumptionInPeriod in calc.ts):
 // jede Ablesung im Zeitraum (ab dem Vortag des Beginns, denn eine Ablesung gilt zum Tagesende), dazu die
 // letzte davor, wenn am Vortag keine liegt, und die erste danach, wenn am letzten Tag keine liegt; aus
 // ihnen wird der Stand an der Grenze interpoliert. Eine Ablesung davor oder danach ohne Gegenstück ergibt
 // keinen Verbrauch und zählt nicht.
-export function readingsUsedFor(readings: readonly SnapshotReading[], period: Period): SnapshotReading[] {
+export function readingsUsedFor(readings: readonly SnapshotReading[], period: Span): SnapshotReading[] {
   // In der Reihenfolge, in der gerechnet wird (#1361): An einem Tag mit mehreren Wechseln zählt davor der erste der Kette,
   // danach der letzte.
   const sorted = orderReadings(readings)
@@ -46,7 +45,7 @@ export function readingsUsedFor(readings: readonly SnapshotReading[], period: Pe
 export function calibrationOverdue(
   calibratedUntil: number | null | undefined,
   readings: readonly SnapshotReading[],
-  period: Period,
+  period: Span,
 ): { lastDate: string } | null {
   if (calibratedUntil === null || calibratedUntil === undefined) return null
   const used = readingsUsedFor(readings, period)

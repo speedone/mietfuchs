@@ -132,7 +132,8 @@ claude-md.test.ts begrenzt die Größe.
 - **Geld immer in Cent als Integer.** Eingabe über `parseEuro` (deutsche und technische
   Schreibweise), Ausgabe über `fmtEuro`.
 - **Datums-Logik nur über `shared/time`** (UTC, inklusive Grenzen; wirft bei einem Text, der kein Tag ist): In den
-  Rechenmodulen kein `Date` und keine eigenen Helfer (Wächter zeitlogik-waechter.test.ts).
+  Rechenmodulen kein `Date` und keine eigenen Helfer (Wächter zeitlogik-waechter.test.ts). Die Oberfläche rechnet
+  mit Tagen aus Feldern und Listen nur in `readableOr`, sonst stürzt das Formular beim Tippen ab.
 - **Nichts in calc.ts hängt an der Locale der Laufzeit** (#70): kein blankes `localeCompare()`.
   `compareText` (Zeichen für Zeichen) wo die Reihenfolge Bedeutung trägt (Kennungen, ISO-Daten,
   Staffeln; entscheidet bei `largestRemainder` über den Rest-Cent), `compareName` (fest Deutsch)

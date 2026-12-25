@@ -5,12 +5,12 @@
 // Benutzt ist eine Ablesung, wenn der Verbrauch des Zeitraums aus ihr entsteht (`readingsUsedFor`, dieselbe Regel wie
 // bei der Eichfrist): im Zeitraum, dazu der Stand davor bzw. danach, aus dem an der Grenze interpoliert wird.
 import { readingsUsedFor } from './calibration.ts'
+import type { Span } from '../../shared/time/span.ts'
 import type { SnapshotReading } from './snapshot.ts'
 
-type Period = { from: string; to: string }
 export type EstimatedReading = { meterId: string; date: string; reason: string }
 
-export function estimatedReadingsUsed(readings: readonly SnapshotReading[], meterIds: Iterable<string>, period: Period): EstimatedReading[] {
+export function estimatedReadingsUsed(readings: readonly SnapshotReading[], meterIds: Iterable<string>, period: Span): EstimatedReading[] {
   const out: EstimatedReading[] = []
   for (const id of new Set(meterIds)) {
     for (const x of readingsUsedFor(readings.filter((y) => y.meterId === id), period)) {
