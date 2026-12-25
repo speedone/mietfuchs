@@ -130,13 +130,24 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   zählt als entgeltlich (Auslegung, im Rechenweg genannt). **Kauf oder Verkauf im Jahr** (#1161, #1167,
   [ownedWindow.ts](../../server/src/ownedWindow.ts)): Statt des Jahres zählt die Besitzzeit, vom Eigentumsübergang bis zum Ende
   des letzten eigenen Monats (`rentTransferMonth`), aus dem Objekt gelesen. Miete und ortsübliche Miete zählen über ihre
-  Monate, Umlagen nach Tagen. Neu verteilt wird nicht: Ein gedachter Auszug am Übergang ließe die Wohnung leer stehen, und
-  das verschiebt jeden Schlüssel anders. Jeder Empfänger der unveränderten Abrechnung zählt mit dem Teil seiner Tage in der
-  Besitzzeit, das Verhältnis dieser Teile ist der Anteil an der ganzen Position. Nur Einzelbeträge gelten für den
+  Monate, Umlagen nach den Tagen des Mietverhältnisses (`ownedCharges`), auch wo der Anteil an der Position der Menge folgt: Der
+  Nenner gewichtet jeden Monat gleich, nach Gradtagen oder Verbrauch gerechnet kippte die Quote ohne Änderung am Mietverhältnis über
+  die Grenze. **Dieser Zeitmaßstab ist eine Auslegung**; eine Fundstelle zum Kauf- oder Verkaufsjahr wurde nicht gefunden. Neu verteilt wird nicht: Ein gedachter Auszug am Übergang ließe die Wohnung leer stehen, und
+  das verschiebt jeden Schlüssel anders. Jeder Empfänger der unveränderten Abrechnung zählt mit dem Teil seiner Menge in der
+  Besitzzeit, das Verhältnis dieser Teile ist der Anteil an der ganzen Position. Die Menge ist, wonach die Abrechnung teilt
+  (`keyUsageOf` in calc.ts, #1317, #1319, #1323, #1326, #1327): Tage mal Fläche, Einheiten oder Anteil, Personentage, Gerätetage, bei
+  „nur Heizung“ Gradtage. **Nach Verbrauch** ist es der Verbrauch an genau diesen Tagen aus `consumptionInPeriod`, in der gemeinsamen
+  Einheit und beim Kaltwasser samt Warmwasserzähler: beim Mieter an seinen Tagen, beim Leerstand an den leeren, beim Rest des
+  Hauptzählers die Differenz zu den Wohnungszählern. Zwischen zwei Ablesungen gilt gleichmäßiger Verbrauch. Der Zähler einer Wohnung mit
+  Zimmern geht wie in `splitFlat` nach Fläche oder Personentagen auf sie. Wechselt eine Wohnung im selben Jahr zwischen „ausgenommen“ und
+  „vermietet“, zählt jeder Abschnitt mit seiner eigenen Verteilbasis. **Die Aufteilung nach Tagen und Verbrauch in der Besitzzeit ist eine
+  Auslegung**: § 21 Abs. 2 EStG regelt die Aufteilung in einen entgeltlichen und einen unentgeltlichen Teil, aber nicht, wie sich eine
+  Jahresposition auf die Zeit vor und nach dem Übergang verteilt. Näherung nach Fläche und Tagen bleiben die eigene Heizkostenabrechnung,
+  ein anders verteilter Rest des Hauptzählers (`meterRest`) und der Vorwegabzug für Gewerbe. Nur Einzelbeträge gelten für den
   Leistungszeitraum der Position, ohne Angabe für das ganze Jahr; die übrigen Schlüssel verteilt die Abrechnung immer über das
-  Jahr. Wechselt eine Wohnung im selben Jahr zwischen „ausgenommen“ und „vermietet“, ist der Anteil eine Näherung. Kosten nach dem Jahr des Verkaufs (auch bei Verkauf am 01.01.)
+  Jahr. Kosten nach dem Jahr des Verkaufs (auch bei Verkauf am 01.01.)
   folgen der Quote des letzten Jahres im Besitz (`lastOwned`, `quoteYear`; Auslegung), sonst bleibt es ungekürzt mit Hinweis.
-  Invariante: invariant-besitzzeit.test.ts. Die Quote ist auf zwei Stellen abgeschnitten (S3); die Umlagen
+  Invariante: invariant-besitzzeit.test.ts, darin „jeder Tag“ mit einem Maßstab, der Tag für Tag unabhängig nachrechnet. Die Quote ist auf zwei Stellen abgeschnitten (S3); die Umlagen
   zählen ohne verrechnete CO₂-Erstattung (`recurringShareCents`, K4). Geprüft wird jede nicht selbstgenutzte Wohnung,
   auch eine vermietete außerhalb der Abrechnungseinheit (K3). Sie steht als `gratuitousCents` an Position, Kostenart, Gruppe und Summe, wird aus dem **abziehbaren** Teil
   genommen und darauf geklemmt, der private bleibt (keine Doppelkürzung); `deductibleCents` = Brutto − privat −

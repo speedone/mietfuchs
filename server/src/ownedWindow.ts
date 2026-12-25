@@ -3,15 +3,19 @@
 // keine, und wer den Mietbeginn auf den Kauftag setzt, bekommt dasselbe wie mit dem wirklichen Beginn.
 //
 // **Es wird nicht neu verteilt.** Der Anteil eines Mietverhältnisses kommt aus der unveränderten Abrechnung des Jahres. Jeder
-// Empfänger dort (Mieter, Leerstand, Eigennutzung …) zählt mit dem Teil seiner Tage, der in die Besitzzeit fällt; das
-// Verhältnis dieser Teile ist der Anteil an der ganzen Position, denn die Kosten eines Jahres mit Kauf oder Verkauf trägt der
+// Empfänger dort (Mieter, Leerstand, Eigennutzung …) zählt mit dem Teil seiner Menge, der in die Besitzzeit fällt: seiner Tage,
+// oder wo die Abrechnung nicht nach Tagen teilt, seines gemessenen Verbrauchs, seiner Personentage, Gerätetage, Gradtage
+// (`KeyUsage`, gerechnet in calc.ts `keyUsageOf`, #1326, #1327). Das Verhältnis
+// dieser Teile ist der Anteil an der ganzen Position, denn die Kosten eines Jahres mit Kauf oder Verkauf trägt der
 // Vermieter für seine Besitzzeit. Bei durchgehend gleichen Mietern kürzt sich die Zeit heraus, bei jedem Schlüssel, und alle
 // Anteile zusammen sind nie mehr als die Position.
 import type { LandlordPart, LandlordReason } from '../../shared/types.ts'
-import type { Snapshot, SnapshotCostItem, SnapshotEquipment, SnapshotMeter, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
+import type { Snapshot, SnapshotCostItem, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 import type { DayRange } from '../../shared/degreeDays.ts'
 import { overlapDays } from '../../shared/monthRate.ts'
-import { usageDays, usageSpans } from '../../shared/unitUsage.ts'
+import { dayAfter, dayBefore } from '../../shared/law/register.ts'
+import type { UnitUsage } from '../../shared/types.ts'
+import { usageSpans } from '../../shared/unitUsage.ts'
 
 // `null`, wenn das ganze Jahr zählt; `to` vor `from` heißt: kein Tag. Ein Kauf nach dem Jahr zählt nicht: Kosten davor rechnen
 // mit den erfassten Mietverhältnissen des Jahres.
@@ -35,12 +39,53 @@ function coveredRange(item: Pick<SnapshotCostItem, 'serviceFrom' | 'serviceTo'>,
   return isEmptyWindow(cut(service, owned)) ? year : service
 }
 
-// Der Teil der Tage eines Mietverhältnisses, der in die Besitzzeit fällt (0 bis 1).
+// Der Teil der Tage eines Mietverhältnisses, der in die Besitzzeit fällt (0 bis 1); nach ihm zählen die Umlagen in der Quote.
 export function tenancyFactor(t: { start: string; end: string | null }, item: Pick<SnapshotCostItem, 'serviceFrom' | 'serviceTo'>, year: DayRange, owned: DayRange): number {
   const service = coveredRange(item, year, owned)
   const range = daysIn(t, service) > 0 ? service : year
   const all = daysIn(t, range)
   return all === 0 ? 0 : daysIn(t, cut(range, owned)) / all
+}
+
+// Die Tage einer Wohnung mit dieser Nutzung in einer Spanne.
+export const usageRanges = (u: SnapshotUnit, usage: UnitUsage, r: DayRange): DayRange[] =>
+  (isEmptyWindow(r) ? [] : usageSpans(u, r.from, r.to).filter((s) => s.usage === usage).map(({ from, to }) => ({ from, to })))
+
+// Die Tage, für die ein Mietverhältnis Kosten trägt: der erste vermietete Abschnitt seiner Wohnung im Jahr, wie `costTenancies`
+// in calc.ts. Ohne einen solchen das ganze Mietverhältnis.
+export function costDays(t: SnapshotTenancy, u: SnapshotUnit | undefined, year: DayRange): DayRange {
+  const own = cut({ from: t.start, to: t.end ?? year.to }, year)
+  const rented = u ? usageRanges(u, 'vermietet', year).map((s) => cut(s, own)).find((s) => !isEmptyWindow(s)) : undefined
+  return rented ?? own
+}
+
+// Die leeren Tage: vermietet, aber ohne Mietverhältnis.
+export function vacantRanges(u: SnapshotUnit, tenancies: readonly SnapshotTenancy[], year: DayRange, r: DayRange): DayRange[] {
+  let free = usageRanges(u, 'vermietet', r)
+  for (const t of tenancies) {
+    if (t.unitId !== u.id) continue
+    const own = costDays(t, u, year)
+    if (isEmptyWindow(own)) continue
+    free = free.flatMap((f) => [cut(f, { from: f.from, to: dayBefore(own.from) }), cut(f, { from: dayAfter(own.to), to: f.to })].filter((x) => !isEmptyWindow(x)))
+  }
+  return free
+}
+
+// Wer die Menge trägt; beim Personenschlüssel zählt ein Mieter mit seinen Personen, der Leerstand anders als die Eigennutzung.
+export type UsedBy = SnapshotTenancy | 'vacant' | 'self' | 'outside'
+
+// Die Menge, nach der die Abrechnung eine Position teilt, für einen Teil des Jahres (`keyUsageOf` in calc.ts).
+export type KeyUsage = {
+  // Zählt jeder Tag eines Empfängers gleich viel? Dann genügen seine Tage.
+  byDays: boolean
+  amount: (u: SnapshotUnit, ranges: readonly DayRange[], by: UsedBy) => number
+  // Was die Abrechnung unter „außerhalb der Abrechnungseinheit“ führt: Tage außerhalb, dazu beim Zähler einer Wohnung mit
+  // Zimmern deren leere Tage (#1323) und der Teil von Zimmern, die an der Position nicht teilnehmen.
+  outside: (r: DayRange) => number
+  // Was der Hauptzähler über die Wohnungszähler hinaus misst, und die selbstgenutzte Wohnung ohne Zähler, die ihn trägt
+  mainRest: (ranges: readonly DayRange[]) => number
+  unmeteredSelf: SnapshotUnit | null
+  measure: (r: DayRange) => number
 }
 
 export type OwnedShareInput = {
@@ -49,62 +94,58 @@ export type OwnedShareInput = {
   owned: DayRange
   units: readonly SnapshotUnit[]
   tenancies: readonly SnapshotTenancy[]
-  equipment: readonly SnapshotEquipment[]
-  meters: readonly SnapshotMeter[]
-  readings: readonly SnapshotReading[]
+  usage: KeyUsage
   // Die Anteile laut Abrechnung in Cent: je Mietverhältnis und je Grund beim Vermieter.
   shares: ReadonlyMap<string, number>
   landlord: readonly LandlordPart[]
 }
 
-export function ownedShares({ item, year, owned, units, tenancies, equipment, meters, readings, shares, landlord }: OwnedShareInput): Map<string, number> {
+// Der Teil der Menge eines Mietverhältnisses, der in die Besitzzeit fällt (0 bis 1), nur für den Anteil an der Position.
+function usageFactor(t: SnapshotTenancy, item: SnapshotCostItem, input: Pick<OwnedShareInput, 'year' | 'owned' | 'units' | 'usage'>): number {
+  const { year, owned, usage } = input
+  if (item.key === 'amounts') return tenancyFactor(t, item, year, owned)
+  const u = input.units.find((x) => x.id === t.unitId)
+  const days = costDays(t, u, year)
+  const service = cut(coveredRange(item, year, owned), days)
+  const range = isEmptyWindow(service) ? days : service
+  const all = usage.byDays || !u ? 0 : usage.amount(u, [range], t)
+  if (!u || !(all > 0)) return tenancyFactor({ start: days.from, end: days.to }, item, year, owned)
+  const inside = cut(range, owned)
+  return isEmptyWindow(inside) ? 0 : Math.min(1, Math.max(0, usage.amount(u, [inside], t) / all))
+}
+
+export function ownedShares(input: OwnedShareInput): Map<string, number> {
+  const { item, year, owned, units, tenancies, usage, shares, landlord } = input
   // Nur Einzelbeträge folgen dem Leistungszeitraum. Alle übrigen Schlüssel verteilt die Abrechnung über das ganze Jahr, auch wenn
   // die Rechnung erst nach dem Kauf beginnt; am Leistungszeitraum gemessen, zählte der Leerstand davor sonst mit (Durchsicht).
-  const timed = item.key === 'amounts' ? item : {}
+  const timed: SnapshotCostItem = item.key === 'amounts' ? item : { ...item, serviceFrom: undefined, serviceTo: undefined }
   const range = coveredRange(timed, year, owned)
   const inside = cut(range, owned)
-  const whole = daysIn({ start: inside.from, end: inside.to }, inside) / Math.max(1, daysIn({ start: range.from, end: range.to }, range))
-  const parts = tenancies.flatMap((t) => { const cents = shares.get(t.id); return cents === undefined ? [] : [{ id: t.id, cents, owned: cents * tenancyFactor(t, timed, year, owned) }] })
+  const whole = isEmptyWindow(inside) ? 0 : usage.measure(inside) / Math.max(1, usage.measure(range))
+  const parts = tenancies.flatMap((t) => { const cents = shares.get(t.id); return cents === undefined ? [] : [{ id: t.id, cents, owned: cents * usageFactor(t, timed, input) }] })
   const sum = parts.reduce((a, p) => a + p.cents, 0)
   const sumOwned = parts.reduce((a, p) => a + p.owned, 0)
-  // Reste, die keine eigene Zeit haben (Einzelbeträge, Hauptzähler, CO₂-Anteil), folgen den Mietern derselben Position.
+  // Reste, die keine eigene Zeit haben (Einzelbeträge, CO₂-Anteil), folgen den Mietern derselben Position.
   const average = sum === 0 ? whole : sumOwned / sum
 
   const affected = item.key === 'direct' ? units.filter((u) => u.id === item.directUnitId)
     : item.participantUnitIds ? units.filter((u) => item.participantUnitIds?.includes(u.id)) : units
-  const consumed = (meterId: string): number => {
-    const values = readings.filter((r) => r.meterId === meterId && r.date >= `${Number(year.from.slice(0, 4)) - 1}-12-01` && r.date <= year.to).sort((a, b) => (a.date < b.date ? -1 : 1)).map((r) => r.value)
-    return Math.max(0, (values[values.length - 1] ?? 0) - (values[0] ?? 0))
+  const ratioOf = (amountOf: (r: DayRange) => number): number => {
+    const all = amountOf(range)
+    return all > 0 ? (isEmptyWindow(inside) ? 0 : Math.min(1, Math.max(0, amountOf(inside) / all))) : average
   }
-  // Das Gewicht einer Wohnung für Leerstand, Eigennutzung und Zeit außerhalb, nach dem Schlüssel: bei
-  // Zählern der Verbrauch aus erstem und letztem Stand im Jahr, bei der eigenen Heizkostenabrechnung die Fläche als Näherung.
-  // Beide zählen nur, wo mehrere Wohnungen zu verschiedenen Zeiten leer stehen.
-  const weight = (u: SnapshotUnit): number => {
-    if (item.key === 'units' || item.key === 'persons' || item.key === 'direct') return 1
-    if (item.key === 'devices') return equipment.filter((e) => e.unitId === u.id && e.kind === item.deviceKind).reduce((a, e) => a + e.quantity, 0)
-    if (item.key === 'meter') return meters.filter((m) => m.unitId === u.id && m.type === item.meterType).reduce((a, m) => a + consumed(m.id), 0)
-    if (item.key === 'custom') return item.customShares?.[u.id] ?? 0
-    if (item.key === 'external' && item.externalBasis?.measure === 'units') return 1
-    if (item.key === 'external' && item.externalBasis?.measure === 'mea') return u.mea ?? 0
-    return u.areaM2 || 0
-  }
-  const ratio = (daysOf: (u: SnapshotUnit, r: DayRange) => number): number => {
-    let all = 0
-    let own = 0
-    for (const u of affected) {
-      all += weight(u) * daysOf(u, range)
-      own += weight(u) * daysOf(u, inside)
-    }
-    return all > 0 ? own / all : average
-  }
-  const rentedDays = (u: SnapshotUnit, r: DayRange, list: readonly SnapshotTenancy[]): number => (isEmptyWindow(r) ? 0
-    : usageSpans(u, r.from, r.to).filter((s) => s.usage === 'vermietet').reduce((a, s) => a + list.filter((t) => t.unitId === u.id).reduce((b, t) => b + daysIn(t, s), 0), 0))
+  const sumUnits = (of: (u: SnapshotUnit) => number): number => affected.reduce((a, u) => a + of(u), 0)
+  const unpaid = tenancies.filter((t) => (shares.get(t.id) ?? 0) === 0)
+  const restToLandlord = landlord.some((p) => p.reason === 'mainMeterRest')
   const factorOf = (reason: LandlordReason): number => {
     switch (reason) {
-      case 'selfUse': return ratio((u, r) => usageDays(u, r.from, r.to).eigen)
-      case 'outsideUnit': return ratio((u, r) => usageDays(u, r.from, r.to).ausgenommen)
-      case 'vacancy': return ratio((u, r) => Math.max(0, usageDays(u, r.from, r.to).vermietet - rentedDays(u, r, tenancies)))
-      case 'flatRate': case 'inclusive': case 'notAgreed': return ratio((u, r) => rentedDays(u, r, tenancies.filter((t) => (shares.get(t.id) ?? 0) === 0)))
+      case 'selfUse': return ratioOf((r) => sumUnits((u) => usage.amount(u, usageRanges(u, 'eigen', r), 'self'))
+        + (usage.unmeteredSelf && !restToLandlord ? usage.mainRest(usageRanges(usage.unmeteredSelf, 'eigen', r)) : 0))
+      case 'outsideUnit': return ratioOf(usage.outside)
+      case 'vacancy': return ratioOf((r) => sumUnits((u) => usage.amount(u, vacantRanges(u, tenancies, year, r), 'vacant')))
+      case 'flatRate': case 'inclusive': case 'notAgreed': return ratioOf((r) => sumUnits((u) => unpaid.filter((t) => t.unitId === u.id)
+        .reduce((a, t) => { const days = cut(costDays(t, u, year), r); return a + (isEmptyWindow(days) ? 0 : usage.amount(u, [days], t)) }, 0)))
+      case 'mainMeterRest': return ratioOf((r) => usage.mainRest([r]))
       case 'customRest': return whole
       default: return average
     }

@@ -6,6 +6,9 @@ import assert from 'node:assert/strict'
 import { taxReportFor } from '../src/calc.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, type TaxSource } from '../testing/taxStock.ts'
+import { degreeDayPermille } from '../../shared/degreeDays.ts'
+import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
+import { valueAt } from '../../shared/law/register.ts'
 import type { TaxReport } from '../../shared/types.ts'
 
 const H = 'h'
@@ -72,6 +75,10 @@ function allKeys(seed: number): TaxSource {
   }
 }
 
+// „Nur Heizung“ mit freiem Schlüssel, beim Wechsel nach Gradtagen geteilt
+const degreePlant = { heatingPlants: [{ id: 'p', propertyId: H, name: 'Heizung', energy: 'gas', method: 'manual', changeSplit: 'degreeDays', units: [] }] as unknown as NonNullable<TaxSource['heatingPlants']> }
+const degreeItem = (amountCents: number): Item => item('degree', { category: 'Heizung und Warmwasser', heatingPlantId: 'p', heatingTarget: 'heating', amountCents })
+
 const SEEDS = Array.from({ length: Number(process.env.INV_TO ?? 25) }, (_, k) => k + 1)
 const DAYS = (from: string, to: string): number => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000 + 1
 
@@ -83,7 +90,8 @@ test('Invariante: Quote und gekürzter Anteil hängen bei gleichbleibenden Miete
   ]
   const seen = new Map<string, number>()
   for (const seed of SEEDS) {
-    const s = allKeys(seed)
+    const base = allKeys(seed)
+    const s = { ...base, ...degreePlant, costItems: [...base.costItems, degreeItem(20000 + seed * 5000)] }
     const plain = report(s)
     const p = first(plain)
     assert.equal(p.verdict, 'split', `Startwert ${seed}`)
@@ -97,6 +105,9 @@ test('Invariante: Quote und gekürzter Anteil hängen bei gleichbleibenden Miete
       const months = t.comparisonCents / p.comparisonCents
       const drift = Math.abs(DAYS(w.from, w.to) / 365 / months - 1) * p.chargesCents / p.comparisonCents
       near(t.entgeltCents / t.comparisonCents, p.entgeltCents / p.comparisonCents, drift + 2 / t.comparisonCents, `${where}: Quote`)
+      // Zwischenablesungen verschieben den Anteil an der Position (A verbraucht fast alles im Januar), nicht die Quote.
+      const read = first(report({ ...s, readings: [...s.readings ?? [], ...s.units.flatMap((_, i) => (s.meters?.some((m) => m.id === `m${i}`) ? [reading(`m${i}`, '2026-01-31', i === 0 ? 9 : 1)] : []))] }, w))
+      assert.equal(read.entgeltCents, t.entgeltCents, `${where}: Quote mit Zwischenablesung`)
       const now = 1 - t.entgeltCents / t.comparisonCents
       for (const i of r.expenses.items) {
         // Der Anteil ist Kürzung durch (1 − Quote); gerundet ist nur die Kürzung, je auf einen halben Cent.
@@ -114,7 +125,16 @@ test('Invariante: Quote und gekürzter Anteil hängen bei gleichbleibenden Miete
       for (const i of late.expenses.items) near(cutOf(late, i.costItemId) / then, cutOf(r, i.costItemId) / now, cents + 1 / then + 1 / now, `${where}, ${i.costItemId}: Beginn am Kauftag`)
     }
   }
-  assert.deepEqual([...seen.keys()].sort(), allKeys(1).costItems.map((c) => c.id).sort(), 'jeder Schlüssel ist gekürzt vorgekommen')
+  assert.deepEqual([...seen.keys()].sort(), [...allKeys(1).costItems.map((c) => c.id), 'degree'].sort(), 'jeder Schlüssel ist gekürzt vorgekommen')
+})
+
+// Der Nenner der Quote zählt jeden Monat gleich; zählten die Umlagen im Zähler nach Gradtagen, wären es hier 52,48 % und keine Kürzung.
+test('Quote bei Gradtagen: Der Verkauf im Sommer hebt sie nicht über die Grenze', () => {
+  const s = stock(['A', 'B'].map((id) => tenancy(id, { baseRents: [{ from: '2024-01', monthlyCents: 24000 }] })), [degreeItem(300000)], 73500)
+  const r = report({ ...s, ...degreePlant, units: s.units.map((u) => ({ ...u, areaM2: 50 })) }, { sold: '2026-06-30' })
+  // 6 × 240 € + 1.500 € × 181/365 = 2.183,84 € von 6 × 735 € = 4.410 €, also 49,52 %
+  assert.deepEqual([first(r).entgeltCents, first(r).comparisonCents, first(r).verdict], [218384, 441000, 'split'])
+  assert.equal(300000 - cutOf(r, 'degree'), 224280)
 })
 
 test('Invariante: Die Anteile laut Abrechnung sind zusammen nie mehr als die Position, die Kürzung nie mehr als das Abziehbare', () => {
@@ -201,3 +221,308 @@ test('Kosten nach dem Verkauf: die Quote des letzten Jahres im Besitz, ohne sie 
   assert.equal(report(s).cheapRent?.quoteYear, undefined)
   assert.equal(report(s, { bought: '2025-03-01' }).cheapRent?.owned, undefined, 'Kauf in einem früheren Jahr ändert nichts')
 })
+
+// Das Gewicht des Leerstands beim Schlüssel nach Verbrauch: Ein Zählerwechsel im Jahr ändert den Verbrauch nicht (#1317).
+test('Nach Verbrauch, zwei Wohnungen zu verschiedenen Zeiten leer: mit Zählerwechsel dieselbe Kürzung wie ohne', () => {
+  const swapped = (steps: { date: string; value: number; oldEndValue?: number }[]): TaxReport => {
+    const s = stock([tenancy('A'), tenancy('B', { end: '2026-03-31' }), tenancy('C', { start: '2026-10-01' })], [item('w', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents: 300000 })], HIGH)
+    const plain = (m: string) => [{ id: `${m}1`, meterId: m, date: '2025-12-31', value: 0 }, { id: `${m}2`, meterId: m, date: '2026-12-31', value: 100 }]
+    return report({
+      ...s, meters: s.units.map((u) => ({ id: `m${u.id}`, propertyId: H, name: u.id, unitId: u.id, type: 'kaltwasser' as const, unit: 'm³' })) as TaxSource['meters'],
+      readings: [...plain('muA'), ...plain('muC'), ...steps.map((x, i) => ({ id: `b${i}`, meterId: 'muB', ...x, ...(x.oldEndValue === undefined ? {} : { replacement: true }) }))],
+    }, { bought: '2026-07-01' })
+  }
+  const without = swapped([{ date: '2025-12-31', value: 500 }, { date: '2026-07-02', value: 550 }, { date: '2026-12-31', value: 600 }])
+  const cuts = [
+    // Das neue Gerät beginnt bei null, bei einem eigenen Stand, und zweimal getauscht
+    swapped([{ date: '2025-12-31', value: 500 }, { date: '2026-07-02', value: 0, oldEndValue: 550 }, { date: '2026-12-31', value: 50 }]),
+    swapped([{ date: '2025-12-31', value: 500 }, { date: '2026-07-02', value: 700, oldEndValue: 550 }, { date: '2026-12-31', value: 750 }]),
+    swapped([{ date: '2025-12-31', value: 500 }, { date: '2026-07-02', value: 0, oldEndValue: 550 }, { date: '2026-07-03', value: 9, oldEndValue: 0 }, { date: '2026-12-31', value: 59 }]),
+  ].map((r) => cutOf(r, 'w'))
+  assert.ok(cutOf(without, 'w') > 0)
+  assert.deepEqual(cuts, cuts.map(() => cutOf(without, 'w')))
+})
+
+test('Invariante: Zählerwechsel an beliebigen Tagen ändern keine Kürzung, bei zufälligen Leerständen', () => {
+  let moved = 0
+  for (const seed of SEEDS) {
+    const r = makeRng(seed + 1317)
+    const int = (n: number): number => Math.floor(r() * n)
+    const day = (month: number): string => `2026-${String(month).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`
+    const base = allKeys(seed)
+    // Die erste Wohnung ist durchgehend vermietet, die übrigen ziehen ein oder aus.
+    const tenancies = base.tenancies.map((t, i) => (i === 0 ? t : int(2) === 0 ? { ...t, end: day(1 + int(6)) } : { ...t, start: day(7 + int(6)) }))
+    const devices = base.meters.map((m) => ({ id: m.id, date: day(2 + int(10)), before: int(40), after: int(40), start: int(300), fresh: int(3) === 0 ? int(900) : 0 }))
+    const readingsOf = (swap: boolean): TaxSource['readings'] => devices.flatMap((d) => [
+      { id: `${d.id}a`, meterId: d.id, date: '2025-12-31', value: d.start },
+      swap ? { id: `${d.id}w`, meterId: d.id, date: d.date, value: d.fresh, replacement: true, oldEndValue: d.start + d.before } : { id: `${d.id}w`, meterId: d.id, date: d.date, value: d.start + d.before },
+      { id: `${d.id}b`, meterId: d.id, date: '2026-12-31', value: (swap ? d.fresh : d.start + d.before) + d.after + 1 },
+    ])
+    const s = { ...base, tenancies, costItems: base.costItems.filter((c) => c.key !== 'amounts') }
+    for (const o of [{ bought: day(3 + int(8)) }, { sold: day(2 + int(9)) }]) {
+      const cuts = [false, true].map((swap) => report({ ...s, readings: readingsOf(swap) }, o).expenses.items.map((i) => [i.costItemId, i.gratuitousCents ?? 0]))
+      assert.deepEqual(cuts[1], cuts[0], `Startwert ${seed}, ${JSON.stringify(o)}`)
+      if (cuts[0]?.some(([id, cents]) => id === 'meter' && cents !== 0)) moved++
+    }
+  }
+  assert.ok(moved > SEEDS.length)
+})
+
+// Das Gewicht des Leerstands kommt auf demselben Weg zustande wie der Verbrauch in der Abrechnung (#1319).
+const D0 = '2025-12-31'
+const D1 = '2026-12-31'
+const reading = (meterId: string, date: string, value: number) => ({ id: `${meterId}-${date}`, meterId, date, value })
+// Drei gleich große Wohnungen, B ab April leer, C bis September, Kauf am 01.07., Wasser 1.200 €
+function threeFlats(b: [string, number][], over: { unit?: string; type?: 'kaltwasser' | 'warmwasser' } = {}): number {
+  const s = stock([tenancy('A'), tenancy('B', { end: '2026-03-31' }), tenancy('C', { start: '2026-10-01' })], [item('w', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents: 120000 })], 65000)
+  const meter = (u: string) => ({ id: `mu${u}`, propertyId: H, name: u, unitId: `u${u}`, type: u === 'B' ? over.type ?? 'kaltwasser' : 'kaltwasser', unit: u === 'B' ? over.unit ?? 'm³' : 'm³' })
+  return 120000 - cutOf(report({
+    ...s, units: s.units.map((u) => ({ ...u, areaM2: 50 })), meters: ['A', 'B', 'C'].map(meter) as TaxSource['meters'],
+    readings: [...['muA', 'muC'].flatMap((m) => [reading(m, D0, 0), reading(m, D1, 40)]), ...b.map(([date, value]) => reading('muB', date, value))],
+  }, { bought: '2026-07-01' }), 'w')
+}
+test('Nach Verbrauch: Ein Zähler in Litern zählt in der Besitzzeit wie einer in m³', () => {
+  assert.equal(threeFlats([[D0, 100], [D1, 140]]), 94376)
+  assert.equal(threeFlats([[D0, 100000], [D1, 140000]], { unit: 'l' }), 94376)
+})
+test('Nach Verbrauch: Eine frühe Anfangsablesung zählt anteilig, eine zusätzliche im Dezember des Vorjahres nicht mit', () => {
+  // 41 Tage vor dem Jahr mit 0,1 m³ je Tag, danach 40 m³ im Jahr
+  const early = threeFlats([['2025-11-20', 95.9], [D0, 100], ['2026-07-02', 120], [D1, 140]])
+  assert.equal(threeFlats([['2025-12-05', 90], [D0, 100], [D1, 140]]), 94376)
+  assert.equal(early, threeFlats([[D0, 100], ['2026-07-02', 120], [D1, 140]]))
+  // Ohne Ablesung zum Jahreswechsel: 224 Tage bis zum 02.07., davon 183 im Jahr
+  const from = 120 - (183 * 25) / 224
+  near(threeFlats([['2025-11-20', 95], ['2026-07-02', 120], [D1, 140]]), threeFlats([[D0, from], ['2026-07-02', 120], [D1, 140]]), 1, 'früher Anfang')
+})
+test('Nach Verbrauch: Beim Kaltwasser zählt auch der Warmwasserzähler einer Wohnung, wie in der Abrechnung', () => {
+  assert.equal(threeFlats([[D0, 100], [D1, 140]], { type: 'warmwasser' }), 94376)
+})
+
+test('Invariante: Einheit des Zählers und Ablesungen vor dem Jahr ändern keine Kürzung, bei zufälligen Leerständen', () => {
+  let moved = 0
+  for (const seed of SEEDS) {
+    const r = makeRng(seed + 1319)
+    const int = (n: number): number => Math.floor(r() * n)
+    const day = (month: number): string => `2026-${String(month).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`
+    const base = allKeys(seed)
+    const tenancies = base.tenancies.map((t, i) => (i === 0 ? t : int(2) === 0 ? { ...t, end: day(1 + int(6)) } : { ...t, start: day(7 + int(6)) }))
+    const s = { ...base, tenancies, costItems: base.costItems.filter((c) => c.key !== 'amounts') }
+    const devices = base.meters.map((m, i) => ({ m, litres: i === 0 || int(2) === 0, use: 1 + int(80), start: 100 + int(300), before: int(60), on: `2025-${['06-30', '11-20', '12-01', '12-05', '12-30'][int(5)] ?? ''}` }))
+    // `mode`: in m³ mit den Ständen zum Jahreswechsel; in Litern; mit einer Ablesung davor; mit gleichmäßigem Verbrauch über den Jahreswechsel
+    const variant = (mode: 'plain' | 'litres' | 'earlier' | 'across'): TaxSource => ({
+      ...s, meters: base.meters.map((m, i) => (mode === 'litres' && devices[i]?.litres ? { ...m, unit: 'l' } : m)),
+      readings: devices.flatMap((d) => {
+        const f = mode === 'litres' && d.litres ? 1000 : 1
+        const days = (Date.parse(D0) - Date.parse(d.on)) / 86400000
+        return [
+          ...(mode === 'earlier' ? [reading(d.m.id, d.on, d.start - d.before)] : []),
+          mode === 'across' ? reading(d.m.id, d.on, d.start - (d.use * days) / 365) : reading(d.m.id, D0, d.start * f),
+          reading(d.m.id, D1, (d.start + d.use) * f),
+        ]
+      }),
+    })
+    for (const o of [{ bought: day(3 + int(8)) }, { sold: day(2 + int(9)) }]) {
+      const cuts = (mode: Parameters<typeof variant>[0]) => report(variant(mode), o).expenses.items.map((i) => [i.costItemId, i.gratuitousCents ?? 0] as const)
+      const plain = cuts('plain')
+      for (const mode of ['litres', 'earlier', 'across'] as const) {
+        cuts(mode).forEach(([id, cents], i) => near(cents, plain[i]?.[1] ?? NaN, mode === 'across' ? 1 : 0, `Startwert ${seed}, ${mode}, ${JSON.stringify(o)}, ${id}`))
+      }
+      if (plain.some(([id, cents]) => id === 'meter' && cents !== 0)) moved++
+    }
+  }
+  assert.ok(moved > SEEDS.length)
+})
+
+// Ein Zähler für die ganze Wohnung mit Zimmern ergibt dieselbe Kürzung wie eigene Zähler der Zimmer mit ihrem Teil: Die Abrechnung
+// teilt ihn nach Fläche auf die Zimmer und führt deren leere Tage unter einem anderen Grund als sonst den Leerstand (#1323).
+type RoomFlat = { rooms: Tenancy[]; areas: number[]; others: Tenancy[]; use: number; selfUsed?: boolean; skip?: string }
+function withRooms(f: RoomFlat, meters: 'flat' | 'rooms', roomSplit: 'area' | 'persons' = 'area'): TaxSource {
+  const total = f.areas.reduce((a, x) => a + x, 0)
+  const s = stock([tenancy('A'), ...f.others, ...f.rooms], [], 65000)
+  const isRoom = (id: string): number => f.rooms.findIndex((t) => t.unitId === id)
+  const units = [
+    ...s.units.map((u) => (isRoom(u.id) < 0 ? { ...u, areaM2: 50 } : { ...u, areaM2: f.areas[isRoom(u.id)] ?? 0, parentUnitId: 'wg' })),
+    { id: 'wg', propertyId: H, name: 'WG', areaM2: total, participates: true, localRents: [] },
+    ...(f.selfUsed ? [{ id: 'uS', propertyId: H, name: 'S', areaM2: total, parentUnitId: 'wg', participates: false, selfUsed: true, selfPersons: 1, localRents: [] }] : []),
+  ]
+  const all = f.selfUsed ? 2 * total : total
+  const uses = new Map<string, number>([['uA', 40], ...f.others.map((t): [string, number] => [t.unitId, 40]),
+    ...(meters === 'flat' ? [['wg', f.use] as [string, number]] : units.filter((u) => 'parentUnitId' in u).map((u): [string, number] => [u.id, (f.use * u.areaM2) / all]))])
+  const participantUnitIds = f.skip === undefined ? undefined : units.map((u) => u.id).filter((id) => id !== 'wg' && id !== f.skip)
+  return {
+    ...s, units, meters: [...uses.keys()].map((u) => ({ id: `m${u}`, propertyId: H, name: u, unitId: u, type: 'kaltwasser' as const, unit: 'm³' })) as TaxSource['meters'],
+    readings: [...uses].flatMap(([u, v]) => [reading(`m${u}`, D0, 0), reading(`m${u}`, D1, v)]),
+    costItems: [item('w', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents: 120000, ...(meters === 'flat' ? { roomSplit } : {}), ...(participantUnitIds ? { participantUnitIds } : {}) })],
+  }
+}
+test('Nach Verbrauch: leere Zimmer unter dem Zähler ihrer Wohnung zählen mit ihren leeren Tagen', () => {
+  const f: RoomFlat = { rooms: [tenancy('Z1', { end: '2026-06-30' }), tenancy('Z2', { end: '2026-06-30' }), tenancy('Z3'), tenancy('Z4')], areas: [20, 20, 20, 20], others: [tenancy('C', { start: '2026-07-01' })], use: 80 }
+  const deductible = (s: TaxSource, o: Owned): number => 120000 - cutOf(report(s, o), 'w')
+  for (const [o, cents] of [[{ bought: '2026-07-01' }, 100394], [{ sold: '2026-06-30' }, 100375]] as const) {
+    assert.equal(deductible(withRooms(f, 'rooms'), o), cents)
+    assert.equal(deductible(withRooms(f, 'flat'), o), cents)
+    assert.equal(deductible(withRooms(f, 'flat', 'persons'), o), cents)
+  }
+})
+test('Invariante: Zähler der Wohnung oder eigene Zähler der Zimmer ergeben dieselbe Kürzung, bei zufälligen Leerständen', () => {
+  let moved = 0
+  for (const seed of SEEDS) {
+    const r = makeRng(seed + 573)
+    const int = (n: number): number => Math.floor(r() * n)
+    const day = (month: number): string => `2026-${String(month).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`
+    const some = (id: string): Tenancy => tenancy(id, [{}, { end: day(1 + int(6)) }, { start: day(7 + int(6)) }][int(3)])
+    const rooms = Array.from({ length: 2 + int(3) }, (_, i) => some(`Z${i}`))
+    const f: RoomFlat = { rooms, areas: rooms.map(() => 8 + int(20)), others: Array.from({ length: int(3) }, (_, i) => some(`C${i}`)), use: 20 + int(100), selfUsed: int(3) === 0, ...(int(4) === 0 ? { skip: 'uZ0' } : {}) }
+    for (const o of [{ bought: day(3 + int(8)) }, { sold: day(2 + int(9)) }]) {
+      // Ein Zimmer außerhalb der Teilnehmer mit eigenem Zähler zählt gar nicht zur Position, unter dem der Wohnung schon:
+      // Verglichen wird dann nur, dass die Kürzung zwischen null und dem Anteil an der ganzen Position bleibt.
+      const flat = cutOf(report(withRooms(f, 'flat'), o), 'w')
+      if (f.skip !== undefined) { assert.ok(flat > 0 && flat < 120000, `Startwert ${seed}`); continue }
+      near(flat, cutOf(report(withRooms(f, 'rooms'), o), 'w'), 1, `Startwert ${seed}, ${JSON.stringify(o)}`)
+      if (flat > 0) moved++
+    }
+  }
+  assert.ok(moved > SEEDS.length)
+})
+
+// Zwischenablesung beim Auszug: Was der Mieter verbraucht hat, steht nicht im Leerstand (#1326). A 40 m³ gleichmäßig, B 40 m³ bis zum
+// Auszug am 31.03. und danach 0,01 m³ am Tag, C 40 m³ gleichmäßig, leer bis Ende September, Wasser 1.200 €.
+test('Nach Verbrauch mit Zwischenablesung beim Auszug: Der Leerstand zählt mit dem Verbrauch der leeren Tage', () => {
+  const deductible = (o: Owned): number => {
+    const s = stock([tenancy('A'), tenancy('B', { end: '2026-03-31' }), tenancy('C', { start: '2026-10-01' })], [item('w', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents: 120000 })], 65000)
+    return 120000 - cutOf(report({
+      ...s, meters: ['A', 'B', 'C'].map((u) => ({ id: `mu${u}`, propertyId: H, name: u, unitId: `u${u}`, type: 'kaltwasser' as const, unit: 'm³' })) as TaxSource['meters'],
+      readings: [reading('muA', D0, 0), reading('muA', D1, 40), reading('muC', D0, 0), reading('muC', D1, 40), reading('muB', D0, 0), reading('muB', '2026-03-31', 40), reading('muB', D1, 42.75)],
+    }, o), 'w')
+  }
+  assert.equal(deductible({ bought: '2026-07-01' }), 83174)
+  assert.equal(deductible({ sold: '2026-06-30' }), 101019)
+})
+
+// Die Beispiele aus #1327: je 1.200 €, zwei Wohnungen mit 50 m², A für 200 € von 650 € ortsüblich
+test('Personen, Gradtage und Nutzungswechsel: Der Anteil folgt dem Schlüssel, die Quote den Tagen', () => {
+  const deductible = (b: Partial<Tenancy>, i: Item, o: Owned, over: Partial<TaxSource> = {}): number => {
+    const s = stock([tenancy('A'), tenancy('B', b)], [{ ...i, amountCents: 120000 }], 65000)
+    return 120000 - cutOf(report({ ...s, units: s.units.map((u) => ({ ...u, areaM2: 50 })), ...over }, o), i.id)
+  }
+  const more = { personHistory: [{ from: '2024-01-01', persons: 1 }, { from: '2026-07-01', persons: 3 }] }
+  assert.equal(deductible(more, item('p', { key: 'persons' }), { bought: '2026-07-01' }), 100777)
+  assert.equal(deductible(more, item('p', { key: 'persons' }), { sold: '2026-06-30' }), 81505)
+  // Anteil 600 € (B ist leer), Umlagen 600 € × 184/365: 1.200 − 600 × (1 − 1.502,47 / 3.900)
+  assert.equal(deductible({ end: '2026-06-30' }, degreeItem(0), { bought: '2026-07-01' }, degreePlant), 83115)
+  // Im Jahr 1.200 € × (181 + 184/2) / 365 = 897,53 €, davon 184/365 in der Quote. Anteil 599,99 €, weil die Abrechnung
+  // auf ganze Cent teilt (897,53 und 302,47 €): 1.200 − 599,99 × (1 − 1.652,45 / 3.900)
+  const late = stock([tenancy('A')], [], 65000).units.map((u) => ({ ...u, areaM2: 50 }))
+  assert.equal(deductible({ start: '2026-07-01' }, item('u', { key: 'units' }), { bought: '2026-07-01' }, {
+    units: [...late, { id: 'uB', propertyId: H, name: 'uB', areaM2: 50, participates: false, usageChanges: [{ from: '2026-07-01', usage: 'vermietet' }], localRents: [] }],
+  }), 85423)
+})
+
+// **Jeder Tag für sich.** Der Maßstab ist hier unabhängig von der Berechnung: Für jeden Tag steht fest, wie viel jede Wohnung an ihm
+// zählt und wer sie hat. Der Anteil des verbilligten Mieters an der Position ist die Summe seiner Tage in der Besitzzeit durch die
+// Summe aller. `perDay`: Jeder Tag trägt gleich viel vom Betrag (Fläche, Einheiten), sonst zählt die Menge selbst.
+const YEAR_DAYS = Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(YEAR, 0, 1 + i)).toISOString().slice(0, 10))
+type DayCase = { s: TaxSource; perDay: boolean; first: (day: string) => number; all: (day: string) => number }
+const DAY_CASES = ['meter', 'main', 'persons', 'devices', 'area', 'units', 'degree', 'rooms', 'roomPersons'] as const
+function dayCase(kind: (typeof DAY_CASES)[number], seed: number): DayCase {
+  const r = makeRng(seed * 31 + DAY_CASES.indexOf(kind))
+  const int = (n: number): number => Math.floor(r() * n)
+  const day = (from: number, to: number): string => YEAR_DAYS[from + int(to - from)] ?? D1
+  const some = (id: string): Tenancy => {
+    const [end, start] = [day(20, 180), day(185, 340)]
+    return tenancy(id, { persons: 1 + int(3), ...[{}, { end }, { start }][int(3)] })
+  }
+  // Der verbilligte Mieter A hat die Wohnung das ganze Jahr oder zieht mitten im Jahr ein oder aus.
+  const list = [some('A'), ...Array.from({ length: 1 + int(3) }, (_, i) => some(`T${i}`))]
+  if (kind === 'persons' || kind === 'roomPersons') for (const t of list) t.personHistory = [{ from: t.start, persons: t.persons ?? 1 }, { from: day(20, 340), persons: 1 + int(4) }].filter((h, i) => i === 0 || h.from > t.start)
+  const here = (t: Tenancy, d: string): boolean => t.start <= d && (t.end === null || d <= t.end)
+  const personsOn = (t: Tenancy, d: string): number => (here(t, d) ? (t.personHistory ?? []).reduce((a, h) => (h.from <= d ? h.persons : a), t.persons ?? 1) : 1)
+  const a = list[0] ?? tenancy('A')
+  const base = stock(list, [], HIGH)
+  const amountCents = 5000000
+  const area = (unitId: string): number => base.units.find((u) => u.id === unitId)?.areaM2 ?? 0
+  const sumOf = (f: (t: Tenancy) => number): number => list.reduce((x, t) => x + f(t), 0)
+  if (kind === 'meter' || kind === 'main') {
+    // Ablesungen an zufälligen Tagen und an jedem Tag, an dem jemand ein- oder auszieht; dazwischen je Tag gleich viel
+    const usage = new Map([...list.map((t) => t.unitId), 'main'].map((id) => {
+      const own = list.find((t) => t.unitId === id)
+      const cuts = [...new Set([D1, day(5, 120), day(120, 240), day(240, 360), ...(own?.end ? [own.end] : []), ...(own && own.start > D0 ? [YEAR_DAYS[YEAR_DAYS.indexOf(own.start) - 1] ?? D1] : [])])].sort()
+      return [id, cuts.map((to) => ({ to, perDay: int(4) === 0 ? 0 : (1 + int(40)) / 100 }))] as const
+    }))
+    const on = (id: string, d: string): number => usage.get(id)?.find((x) => d <= x.to)?.perDay ?? 0
+    const extra = kind === 'main'
+    const total = (d: string): number => sumOf((t) => on(t.unitId, d)) + (extra ? on('main', d) : 0)
+    const readings = [...list.map((t) => t.unitId), ...(extra ? ['main'] : [])].flatMap((id) => {
+      let value = 0
+      const ends = new Set(id === 'main' ? YEAR_DAYS : usage.get(id)?.map((x) => x.to))
+      return [reading(`m${id}`, D0, 0), ...YEAR_DAYS.flatMap((d) => { value += id === 'main' ? total(d) : on(id, d); return ends.has(d) ? [reading(`m${id}`, d, value)] : [] })]
+    })
+    // Mit Hauptzähler steht daneben eine bewohnte Wohnung ohne Zähler; ihr Verbrauch ist der Rest.
+    const bare = extra ? [tenancy('N')] : []
+    return {
+      s: { ...base, tenancies: [...list, ...bare], units: [...base.units, ...bare.map((t) => ({ id: t.unitId, propertyId: H, name: 'N', areaM2: 40, participates: true, localRents: [] }))], readings,
+        meters: [...list.map((t) => t.unitId), ...(extra ? ['main'] : [])].map((id) => ({ id: `m${id}`, propertyId: H, name: id, unitId: id === 'main' ? null : id, type: 'kaltwasser' as const, unit: 'm³' })) as TaxSource['meters'],
+        costItems: [item('x', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents })] },
+      perDay: false, first: (d) => (here(a, d) ? on(a.unitId, d) : 0), all: total,
+    }
+  }
+  if (kind === 'persons') return { s: { ...base, costItems: [item('x', { key: 'persons', amountCents })] }, perDay: false, first: (d) => (here(a, d) ? personsOn(a, d) : 0), all: (d) => sumOf((t) => personsOn(t, d)) }
+  if (kind === 'devices') {
+    const rows = list.flatMap((t, i) => Array.from({ length: 2 }, (_, k) => ({ unitId: t.unitId, quantity: 1 + int(3), from: k === 0 ? '2020-01-01' : day(10, 350), to: int(3) === 0 ? day(200, 360) : null, id: `e${i}${k}` })))
+      .map((x) => (x.to !== null && x.to < x.from ? { ...x, to: null } : x))
+    const count = (unitId: string, d: string): number => rows.reduce((x, e) => x + (e.unitId === unitId && e.from <= d && (e.to === null || d <= e.to) ? e.quantity : 0), 0)
+    const equipment = rows.map((e) => ({ id: e.id, propertyId: H, unitId: e.unitId, kind: 'smokeAlarm' as const, label: 'RWM', quantity: e.quantity, installedOn: e.from, removedOn: e.to, ownership: 'landlord' as const, responsible: 'landlord' as const, tenantReimbursed: false })) as unknown as NonNullable<TaxSource['equipment']>
+    return { s: { ...base, equipment, costItems: [item('x', { key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten', amountCents })] }, perDay: false, first: (d) => (here(a, d) ? count(a.unitId, d) : 0), all: (d) => sumOf((t) => count(t.unitId, d)) }
+  }
+  if (kind === 'degree') {
+    const table = valueAt(hkvDegreeDays, `${YEAR}-01-01`)
+    const on = (d: string): number => degreeDayPermille([{ from: d, to: d }], table)
+    return { s: { ...base, heatingPlants: [{ id: 'p', propertyId: H, name: 'Heizung', energy: 'gas', method: 'manual', changeSplit: 'degreeDays', units: [] }] as unknown as NonNullable<TaxSource['heatingPlants']>,
+      costItems: [item('x', { key: 'area', category: 'Heizung und Warmwasser', heatingPlantId: 'p', heatingTarget: 'heating', amountCents })] },
+    perDay: false, first: (d) => (here(a, d) ? area(a.unitId) * on(d) : 0), all: (d) => sumOf((t) => area(t.unitId)) * on(d) }
+  }
+  if (kind === 'area' || kind === 'units') {
+    // Eine weitere Wohnung liegt nur einen Teil des Jahres in der Abrechnungseinheit.
+    const from = day(20, 340)
+    const [before, after] = int(2) === 0 ? [true, false] : [false, true]
+    const units = [...base.units, { id: 'uW', propertyId: H, name: 'W', areaM2: 90, participates: before, usageChanges: [{ from, usage: after ? 'vermietet' as const : 'ausgenommen' as const }], localRents: [] }]
+    const w = (id: string): number => (kind === 'units' ? 1 : area(id))
+    const inside = (d: string): boolean => (d < from ? before : after)
+    return { s: { ...base, units, costItems: [item('x', { key: kind, amountCents })] }, perDay: true, first: (d) => (here(a, d) ? w(a.unitId) : 0), all: (d) => sumOf((t) => w(t.unitId)) + (inside(d) ? (kind === 'units' ? 1 : 90) : 0) }
+  }
+  // Alle Wohnungen außer der letzten sind Zimmer einer Wohnung mit gemeinsamem Zähler; er geht nach Fläche oder Personentagen auf sie.
+  const rooms = list.slice(0, -1)
+  const last = list.at(-1) ?? a
+  const [flat, other] = [40 + int(60), 20 + int(60)]
+  const split = (t: Tenancy, d: string): number => (kind === 'rooms' ? area(t.unitId) : personsOn(t, d))
+  const total = YEAR_DAYS.reduce((x, d) => x + rooms.reduce((y, t) => y + split(t, d), 0), 0)
+  const on = (t: Tenancy, d: string): number => (t === last ? other / 365 : (flat * split(t, d)) / total)
+  return {
+    s: { ...base, units: [...base.units.map((u) => (rooms.some((t) => t.unitId === u.id) ? { ...u, parentUnitId: 'wg' } : u)), { id: 'wg', propertyId: H, name: 'WG', areaM2: rooms.reduce((x, t) => x + area(t.unitId), 0), participates: true, localRents: [] }],
+      meters: ['wg', last.unitId].map((id) => ({ id: `m${id}`, propertyId: H, name: id, unitId: id, type: 'kaltwasser' as const, unit: 'm³' })) as TaxSource['meters'],
+      readings: [reading('mwg', D0, 0), reading('mwg', D1, flat), reading(`m${last.unitId}`, D0, 0), reading(`m${last.unitId}`, D1, other)],
+      costItems: [item('x', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', roomSplit: kind === 'rooms' ? 'area' : 'persons', amountCents })] },
+    perDay: false, first: (d) => (here(a, d) ? on(a, d) : 0), all: (d) => sumOf((t) => on(t, d)),
+  }
+}
+for (const kind of DAY_CASES) {
+  test(`Invariante „jeder Tag“ (${kind}): Der Anteil ist die Summe der Tage in der Besitzzeit`, () => {
+    let checked = 0
+    for (const seed of SEEDS) {
+      const c = dayCase(kind, seed)
+      for (const [o, from, to] of [[{ bought: '2026-07-01' }, '2026-07-01', D1], [{ sold: '2026-06-30' }, '2026-01-01', '2026-06-30'], [{ bought: '2026-03-15' }, '2026-03-15', D1], [{ bought: '2026-02-01', sold: '2026-10-31' }, '2026-02-01', '2026-10-31']] as const) {
+        const days = YEAR_DAYS.filter((d) => from <= d && d <= to)
+        const expected = c.perDay ? days.reduce((x, d) => x + c.first(d) / c.all(d), 0) / days.length : days.reduce((x, d) => x + c.first(d), 0) / days.reduce((x, d) => x + c.all(d), 0)
+        const r = report(c.s, o)
+        const t = r.cheapRent?.units[0]?.tenancies[0]
+        // Bei hoher Umlage in kurzer Zeit gilt die Miete als entgeltlich, dann gibt es keine Kürzung.
+        if (t?.verdict !== 'split' || expected === 0) continue
+        const share = cutOf(r, 'x') / (1 - t.entgeltCents / t.comparisonCents)
+        // Auf ganze Cent gerundete Anteile der Abrechnung, hochgerechnet auf die Besitzzeit
+        near(share, 5000000 * expected, 12, `${kind}, Startwert ${seed}, ${from} bis ${to}`)
+        checked++
+      }
+    }
+    assert.ok(checked > SEEDS.length, String(checked))
+  })
+}

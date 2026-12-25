@@ -36,7 +36,9 @@
 // (Durchsicht).
 //
 // **Kauf oder Verkauf im Jahr** (#1161, #1167): Quote und Zeitanteile zählen nur die Besitzzeit, aus dem Objekt und ohne
-// neue Verteilung (ownedWindow.ts). Kosten nach einem Verkauf in einem früheren Jahr folgen der Quote des letzten Jahres im
+// neue Verteilung (ownedWindow.ts). **Der Zeitmaßstab der Quote ist eine Auslegung**: Miete und ortsübliche Miete zählen je
+// Monat, Umlagen nach Tagen, auch wo der Anteil an der Position dem Verbrauch oder den Gradtagen folgt; sonst hinge die Quote
+// bei unverändertem Mietverhältnis am Tag des Kaufs oder Verkaufs. Eine Fundstelle zu diesem Jahr wurde nicht gefunden. Kosten nach einem Verkauf in einem früheren Jahr folgen der Quote des letzten Jahres im
 // Besitz (`afterSale`).
 //
 // **Keine Doppelkürzung**: Die Wohnung ist vermietet und nicht selbstgenutzt, ihr Anteil am Betrag ist also nicht im
