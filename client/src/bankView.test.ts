@@ -150,6 +150,7 @@ describe('Sätze', () => {
   test('Satz zur Lückenlosigkeit', () => {
     expect(coverageText(account({ from: '2025-01-01', to: '2025-03-31' }))).toBe('Konto lückenlos eingelesen vom 01.01.2025 bis 31.03.2025.')
     expect(coverageText(account({ gapAfter: '2025-01-31', gapBefore: '2025-02-02' }))).toBe('Zwischen 31.01.2025 und 02.02.2025 fehlt ein Auszug oder die Salden schließen nicht an.')
+    expect(coverageText(account({ gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true }))).toBe('Zwei Auszüge überschneiden sich vom 08.06.2025 bis 10.06.2025, ihre Salden passen aber nicht zu den eingelesenen Umsätzen. Vielleicht fehlt dort ein Umsatz oder einer steht doppelt da; lesen Sie einen Auszug über diese Tage noch einmal ein.')
     expect(coverageText(account(null))).toBe('Ob das Konto lückenlos eingelesen ist, lässt sich erst mit Auszügen sagen, die Anfangs- und Endsaldo nennen.')
     for (const c of [null, { from: '2025-01-01', to: '2025-03-31' }]) expect(coverageText(account(c))).not.toMatch(/vollständig|GoBD|revisionssicher/)
   })

@@ -83,7 +83,7 @@ export function closedProbe(before: ClosedFacts, after: ClosedFacts, what: strin
 
 export type StatementFile = { id: string; fromDate: string; toDate: string; openingBalanceCents: number | null; closingBalanceCents: number | null; format: string }
 export type Booked = { bookingDate: string; amountCents: number }
-export type NamedGap = { gapAfter: string; gapBefore: string }
+export type NamedGap = { gapAfter: string; gapBefore: string; overlapping?: true }
 const nextDay = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 
 // Je Datei mit Salden: Anfangssaldo plus die gespeicherten Umsätze ihrer Tage gleich Endsaldo (ein doppelter oder fehlender
@@ -92,6 +92,7 @@ const nextDay = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z
 // der Salden an beiden Enden.
 export function statementProbe(files: readonly StatementFile[], booked: readonly Booked[], said: { covered?: { from: string; to: string }; gap?: NamedGap } = {}): Violation[] {
   const out: Violation[] = []
+  if (said.gap && said.gap.gapBefore < said.gap.gapAfter) out.push(`Lücke „nach dem ${said.gap.gapAfter}, vor dem ${said.gap.gapBefore}“: Das Ende liegt vor dem Anfang`)
   const within = (from: string, to: string): number => sum(booked.filter((b) => b.bookingDate >= from && b.bookingDate <= to).map((b) => b.amountCents))
   const balanced = files.flatMap((f) => (f.format !== 'csv' && f.openingBalanceCents !== null && f.closingBalanceCents !== null ? [{ ...f, opening: f.openingBalanceCents, closing: f.closingBalanceCents }] : []))
     .sort((a, b) => (a.fromDate < b.fromDate ? -1 : a.fromDate > b.fromDate ? 1 : a.toDate < b.toDate ? -1 : a.toDate > b.toDate ? 1 : 0))

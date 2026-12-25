@@ -3,21 +3,47 @@
 // anschließende Zeitraum bis zum jüngsten Auszug. Wortlaut in der Oberfläche: „Konto lückenlos eingelesen vom … bis …“,
 // nie „Einnahmen vollständig“.
 //
+// Überlappen sich zwei Auszüge nur teilweise (#1383), liegt der Anfangssaldo des späteren Tage vor dem Endsaldo des früheren.
+// Er schließt dann an, wenn er dem Saldo des früheren am Tag davor gleicht: dessen Anfangssaldo plus die eingelesenen Umsätze
+// (`days`, die Tagessummen des Kontos) vor dem Beginn des späteren. Das gilt nur, wenn die Salden des früheren mit diesen
+// Umsätzen selbst aufgehen; fehlt einer, steht einer doppelt da oder ist etwas nachgebucht, bleibt es eine Lücke. Im Zweifel
+// nie „lückenlos“. Eine solche Lücke nennt die Tage der Überlappung (`overlapping`), denn ein „vor dem“ vor dem „nach dem“
+// sagte nichts.
+//
 // Importe ohne Salden (camt.052, deren Saldo vorgemerkte Umsätze enthalten kann) zählen nicht mit, ebenso eine CSV-Datei: Sie
 // nennt Tage ohne Umsatz nicht. Hat keiner Salden,
 // ist nichts zu sagen (`null`).
 
 import { compareText } from '../apportion.ts'
 import type { BankOpenDays } from '../../../shared/types.ts'
-import type { BankImport } from './model.ts'
+import type { BankDay, BankImport } from './model.ts'
 
 // Ein Kalendertag 'JJJJ-MM-TT' plus `days` Tage, in UTC. Reine Datumsrechnung, ohne Feiertage.
 export const addIsoDays = (date: string, days: number): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 
-export type Coverage = { from: string; to: string } | { gapAfter: string; gapBefore: string }
+export type Coverage = { from: string; to: string } | { gapAfter: string; gapBefore: string; overlapping?: true }
 
-export function coverageOf(imports: readonly BankImport[]): Coverage | null {
+type DaySum = Pick<BankDay, 'date' | 'importId' | 'creditCents' | 'debitCents'>
+
+// Schließt `later` in der Überlappung an `earlier` an? MT940 datiert den Anfangssaldo bei manchen Banken auf den Vortag
+// (wie `balanceBefore` in importPlan.ts): Dann gehört der erste Tag des Auszugs nicht zu seinen Umsätzen.
+function joinsInOverlap(earlier: BankImport, later: BankImport, days: readonly DaySum[], startOf: ReadonlyMap<string, string>): boolean {
+  const [opening, closing] = [earlier.openingBalanceCents, earlier.closingBalanceCents]
+  if (opening === null || closing === null || later.openingBalanceCents === null) return false
+  const within = days.filter((d) => compareText(earlier.fromDate, d.date) <= 0 && compareText(d.date, earlier.toDate) <= 0)
+  // Nachgebuchtes steht später auf dem Konto, als sein Buchungstag sagt: Dann ist der Saldo vor einem Tag unbekannt
+  if (within.some((d) => compareText(d.date, startOf.get(d.importId) ?? '') < 0)) return false
+  const net = (list: readonly DaySum[]): number => list.reduce((sum, d) => sum + d.creditCents - d.debitCents, opening)
+  const own = earlier.format === 'mt940' ? [within, within.filter((d) => compareText(d.date, earlier.fromDate) > 0)] : [within]
+  // Der Anfangssaldo des späteren: am Morgen seines ersten Tages, bei MT940 auch am Abend (Vortag)
+  const until = later.format === 'mt940' ? [later.fromDate, addIsoDays(later.fromDate, 1)] : [later.fromDate]
+  return own.some((counted) => net(counted) === closing && until.some((before) => net(counted.filter((d) => compareText(d.date, before) < 0)) === later.openingBalanceCents))
+}
+
+// `days`: die Tagessummen aller Importe des Kontos, private Umsätze eingeschlossen; ohne sie gilt jede teilweise Überlappung als Lücke.
+export function coverageOf(imports: readonly BankImport[], days: readonly DaySum[] = []): Coverage | null {
+  const startOf = new Map(imports.map((i) => [i.id, i.fromDate]))
   const balanced = imports.filter((i) => i.format !== 'csv' && i.openingBalanceCents !== null && i.closingBalanceCents !== null)
   // Ein Auszug, der ganz in einem anderen liegt (etwa März neben Februar bis März), sagt nichts Neues über die Lücken;
   // bei gleichem Zeitraum bleibt der erste. Ohne diese Regel stieße die Kette auf zwei Auszüge mit gleichem Ende.
@@ -34,11 +60,15 @@ export function coverageOf(imports: readonly BankImport[]): Coverage | null {
     const previous = withBalances[i]
     if (!previous) break
     const joins = compareText(current.fromDate, addIsoDays(previous.toDate, 1)) <= 0 && previous.closingBalanceCents === current.openingBalanceCents
-    if (!joins) {
+    // Beginnt der spätere vor dem letzten Tag des früheren, überlappen sie sich: Gleiche Salden an den Enden hießen dann nur, dass
+    // dazwischen nichts gebucht ist, und das sagen erst die Umsätze. Am letzten Tag selbst kann es der Vortag von MT940 sein.
+    const overlaps = compareText(current.fromDate, previous.toDate) < 0
+    const touches = compareText(current.fromDate, previous.toDate) <= 0
+    if (!(overlaps ? false : joins) && !(touches && joinsInOverlap(previous, current, days, startOf))) {
       // Ein Auszug, der ganz im schon gedeckten Zeitraum liegt (etwa ein Monatsauszug neben den Tagesauszügen), bricht
       // die Kette nicht.
       if (compareText(previous.fromDate, from) >= 0) continue
-      return { gapAfter: previous.toDate, gapBefore: current.fromDate }
+      return overlaps ? { gapAfter: current.fromDate, gapBefore: previous.toDate, overlapping: true } : { gapAfter: previous.toDate, gapBefore: current.fromDate }
     }
     if (compareText(previous.fromDate, from) < 0) from = previous.fromDate
     current = previous
