@@ -84,7 +84,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   unsicher, der den Zeitraum des Imports berührt, über den es gespeichert ist: Die Zeile steht an ihrem Buchungstag, in den
   Salden steht der Umsatz am Tag, an dem die Bank ihn gebucht hat. **Das Vorzeichen der Differenz deutet nichts**: Ein fehlender
   Ausgang macht sie positiv wie ein doppelter Eingang, der Satz bleibt deshalb neutral; `candidateOf` nennt als Anhaltspunkt
-  den einen eingelesenen Umsatz über genau den Betrag. Der Satz rät zuerst nur zum erneuten Einlesen, denn Zurücknehmen
+  einen Umsatz über genau den Betrag nur, wenn er mindestens zweimal gleich dasteht. Der Satz rät zuerst nur zum erneuten Einlesen, denn Zurücknehmen
   verlangt gelöste Zuordnungen; den Weg danach (Backup, „Lösen, Zahlung behalten“, zurücknehmen, neu einlesen, die erfasste
   Zahlung verknüpfen) nennt die Anleitung `bankStatement`. Die Tagessummen ordnet `indexDays` einmal, jede Prüfung liest
   ihren Ausschnitt.

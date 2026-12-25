@@ -233,7 +233,9 @@ test('#1384: der Betrag der Differenz nennt den einen eingelesenen Umsatz, zu de
   const u = { fromDate: '2025-06-01', toDate: '2025-06-30', fileName: 'juni.xml', differenceCents: -5_000 }
   const tx = (bookingDate: string, amountCents: number, purpose = 'Strom') => ({ bookingDate, amountCents, purpose, counterpartyName: 'Werke' })
   assert.deepEqual(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-09', -5_000), tx('2025-06-10', 5_000), tx('2025-06-11', -4_000)]), { bookingDate: '2025-06-09', count: 2 })
-  assert.deepEqual(candidateOf(u, [tx('2025-06-09', -5_000)]), { bookingDate: '2025-06-09', count: 1 })
+  // Ein einzeln gespeicherter Umsatz kann nie der doppelte sein: Fehlt ein Ausgang, zeigte er sonst auf einen richtigen Eingang
+  assert.equal(candidateOf({ ...u, differenceCents: 5_000 }, [tx('2025-06-10', 5_000)]), undefined)
+  assert.equal(candidateOf(u, [tx('2025-06-09', -5_000)]), undefined)
   // Zwei verschiedene Umsätze über den Betrag, einer außerhalb des Zeitraums, keiner: kein Anhaltspunkt
   assert.equal(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-12', -5_000)]), undefined)
   assert.equal(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-09', -5_000, 'Gas')]), undefined)
