@@ -9,7 +9,7 @@ import { computeSettlement, meterSegments, type ComputedSettlement } from '../sr
 import type { Snapshot, SnapshotReading } from '../src/snapshot.ts'
 import type { CaptureMethod, CostItem, HeatingPlant, HeatingServiceValue, Meter, Reading } from '../../shared/types.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
-import { dayAfter } from '../../shared/law/register.ts'
+import { dayAfter } from '../../shared/time/day.ts'
 import { selfDelivery, selfMeter, selfMeters, selfReading, selfReadings, selfRow, selfSnapshot, selfUnit } from '../testing/selfHeating.ts'
 import { periodKey } from '../../shared/period.ts'
 

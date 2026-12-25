@@ -25,7 +25,8 @@
 // - Ausdrücklich 0 % wird gerechnet (Familiendarlehen), ein fehlender Zins nicht.
 // Nicht abgebildet: vierteljährliche oder jährliche Raten, Auszahlung in Teilen, Bereitstellungszinsen, veränderlicher Zins, Gebühren, Disagio.
 import { compareText } from './apportion.ts'
-import { dayAfter, germanDate } from './law/register.ts'
+import { germanDate } from './law/register.ts'
+import { dayAfter } from './time/day.ts'
 import { matchesEnd, openBalance, owedFrom, paidOffLate, PAYOFF_GRACE_DAYS } from './loans.ts'
 import { loanYearShares, sharesOnDay, type LoanDayShares, type LoanShareKey, type LoanYearShares } from './loanShares.ts'
 import type { Loan, LoanRepayment, LoanRepaymentKind, LoanTerm, LoanYear } from './types.ts'

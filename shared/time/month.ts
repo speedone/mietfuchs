@@ -21,6 +21,11 @@ export const lastDay = (m: Month): Day => dayText(monthIndex(m), daysInMonth(m))
 // Tage eines Kalenderjahres: 365, im Schaltjahr 366.
 export const daysInYear = (year: number): number => 337 + monthLength(year, 2)
 
+// Der Monat als fortlaufende Zahl (Jahr × 12 + Monat − 1) und zurück, für alles, was Monate zählt, vergleicht oder in
+// einer Schleife durchläuft: „zwölf Monate später“ ist + 12. Beide werfen wie `monthOf`.
+export const monthNumber = (m: Month): number => monthIndex(m)
+export const monthAt = (n: number): Month => monthText(n)
+
 // Der Monat `n` Monate danach (oder davor), auch über den Jahreswechsel.
 export const addMonths = (m: Month, n: number): Month => monthText(monthIndex(m) + n)
 

@@ -13,7 +13,8 @@
 import type { TermId } from './glossary.ts'
 // Rechtszahlen aus dem Rechtsregister (Heizung PR 1), in der Fassung von `LAW_AS_OF` wie im Lexikon.
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvEstimateThreshold, hkvRenewableExemption } from './law/heizkostenv.ts'
-import { dayAfter, germanDate, LAW_AS_OF, valueAt } from './law/register.ts'
+import { germanDate, LAW_AS_OF, valueAt } from './law/register.ts'
+import { dayAfter } from './time/day.ts'
 import { bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths } from './law/bgb-betrkv.ts'
 import { co2CutMissing, co2FirstPeriodStart } from './law/co2kostaufg.ts'
 import { ustgEInvoiceTransition, ustgInvoiceDueMonths, ustgSmallInvoiceLimit } from './law/ustg.ts'

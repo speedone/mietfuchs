@@ -15,7 +15,8 @@
 // Die Geräte sind die der Linie (Kesseltausch): Die Information gilt dem Nutzer, nicht dem Kessel.
 import type { HeatingPlant, MonthlyInfoAmounts, MonthlyInfoGap, MonthlyInfoMonth, MonthlyInfoRow, MonthlyInfoUser } from '../../shared/types.ts'
 import { hkvDhwVolumeFormula, hkvMonthlyInfo } from '../../shared/law/heizkostenv.ts'
-import { dayAfter, dayBefore, law, type LawLog } from '../../shared/law/register.ts'
+import { law, type LawLog } from '../../shared/law/register.ts'
+import { dayAfter, dayBefore } from '../../shared/time/day.ts'
 import { addMonths, monthBounds, monthsBetween } from '../../shared/monthlyInfo.ts'
 import { unitScale } from '../../shared/meterUnits.ts'
 import { plantDevices, type RemoteMeter, type RemotePlant, type RemoteUnit } from './remoteReading.ts'

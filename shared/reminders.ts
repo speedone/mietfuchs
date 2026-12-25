@@ -1,6 +1,7 @@
 // Eigene Termine (#801, PR 4, Entwurf 2026-12-04-wartung-design.md, 9.2), für Server und Oberfläche: Grenzen und das
 // Weiterrücken eines wiederkehrenden Termins. Rein, in UTC, ohne Uhr.
-import { monthEnd, shiftMonths } from './law/register.ts'
+import { monthEnd } from './law/register.ts'
+import { shiftMonths } from './time/month.ts'
 
 export const REMINDER_TITLE_MAX = 120
 export const REMINDER_NOTE_MAX = 2000

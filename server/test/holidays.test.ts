@@ -13,7 +13,8 @@ import {
 } from '../../shared/holidays.ts'
 import type { FederalState } from '../../shared/types.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
-import { dayAfter, LAW_AS_OF, versionAt } from '../../shared/law/register.ts'
+import { LAW_AS_OF, versionAt } from '../../shared/law/register.ts'
+import { dayAfter } from '../../shared/time/day.ts'
 import {
   HOLIDAY_PARAMS, holidayReformation, holidayUprising1953, isCrossCheckedStateList, STATE_HOLIDAY_LAW, STATE_HOLIDAY_LAW_CROSS_CHECKED, STATE_HOLIDAY_LAW_UNREAD,
 } from '../../shared/law/feiertagsgesetze.ts'

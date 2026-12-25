@@ -20,7 +20,9 @@
 // (Entwurf 16). Diese Datei steht in `ENGINE_FILES` des Wächters (law-literals.test.ts).
 import { TODO } from './noticeParts.ts'
 import type { CaptureMethod, HcaDeviceLine, HcaScale, HeatingEstimate, HeatingServiceValue, MeterType } from '../../shared/types.ts'
-import { dayBefore, germanDate, type Period } from '../../shared/law/register.ts'
+import type { Span } from '../../shared/time/span.ts'
+import { germanDate } from '../../shared/law/register.ts'
+import { dayBefore } from '../../shared/time/day.ts'
 import { andList } from '../../shared/wording.ts'
 import type { SelfMeter, SelfPlan, SelfReading } from './heating.ts'
 import { lineRoot } from '../../shared/heatingPeriod.ts'
@@ -72,7 +74,7 @@ const isRoomHeat = (m: HcaMeter, ids: ReadonlySet<string>): boolean =>
 // die erste vor ihrem Ende, die letzte nach dem Tag vor ihrem Beginn. Ein ausgebautes Gerät mit seiner
 // letzten Ablesung am Stichtag und ein neues mit seiner ersten dort zählen so je nur in ihrer Heizperiode,
 // und kein Gerät muss dafür samt seinen Ablesungen gelöscht werden.
-export function coversPeriod(meterId: string, readings: readonly { meterId: string; date: string }[], h: Period): boolean {
+export function coversPeriod(meterId: string, readings: readonly { meterId: string; date: string }[], h: Span): boolean {
   const dates = readings.filter((r) => r.meterId === meterId).map((r) => r.date)
   if (dates.length === 0) return false
   const first = dates.reduce((a, d) => (d < a ? d : a))
@@ -82,7 +84,7 @@ export function coversPeriod(meterId: string, readings: readonly { meterId: stri
 
 // Decken die Ablesungen eines Geräts die Heizperiode ganz ab (Durchsicht von #241, N1)? Die erste am Tag vor
 // ihrem Beginn oder früher, die letzte an ihrem Ende oder später.
-export function spansPeriod(meterId: string, readings: readonly { meterId: string; date: string }[], h: Period): boolean {
+export function spansPeriod(meterId: string, readings: readonly { meterId: string; date: string }[], h: Span): boolean {
   const dates = readings.filter((r) => r.meterId === meterId).map((r) => r.date)
   if (dates.length === 0) return false
   const first = dates.reduce((a, d) => (d < a ? d : a))
@@ -207,7 +209,7 @@ export type MixedCapture = { heatMeterUnits: string[]; hcaUnits: string[]; switc
 // Gerät daneben ändert nichts. Deckt es sie nur zum Teil ab, etwa nach einem Wechsel vom Wärmezähler zum
 // Heizkostenverteiler am 30.06., fiele der Verbrauch des alten Geräts sonst still weg. Das andere Gerät
 // zählt, wenn seine Ablesungen die Heizperiode überdecken (`coversPeriod`).
-export function mixedCapture(capture: CaptureMethod, unitIds: readonly string[], meters: readonly HcaMeter[], readings: Reads, h: Period): MixedCapture | null {
+export function mixedCapture(capture: CaptureMethod, unitIds: readonly string[], meters: readonly HcaMeter[], readings: Reads, h: Span): MixedCapture | null {
   if (capture === 'serviceValues') return null
   const ids = new Set(unitIds)
   const room = meters.filter((m) => isRoomHeat(m, ids) && coversPeriod(m.id, readings, h))
@@ -240,7 +242,7 @@ export function withoutEstimatedSwitches(m: MixedCapture, capture: 'heatMeter' |
 
 export type MissingRating = { meterId: string; name: string; unitId: string; missing: 'scale' | 'factor' }
 
-export function missingRatings(capture: CaptureMethod, unitIds: readonly string[], meters: readonly HcaMeter[], readings: Reads, h: Period): MissingRating[] {
+export function missingRatings(capture: CaptureMethod, unitIds: readonly string[], meters: readonly HcaMeter[], readings: Reads, h: Span): MissingRating[] {
   if (capture !== 'hca') return []
   const ids = new Set(unitIds)
   return meters
@@ -256,7 +258,7 @@ export type DeviceCutoff = { meterId: string; name: string; unitId: string; date
 // Ein Heizkostenverteiler, der innerhalb der Heizperiode auf null zurücksetzt (Ablesung mit
 // `replacement` und Wert 0). Am Tag vor dem Beginn oder am letzten Tag ist der Stichtag des Geräts der der
 // Heizperiode (Abweichung 2).
-export function deviceCutoffs(capture: CaptureMethod, meters: readonly HcaMeter[], readings: readonly SelfReading[], unitIds: readonly string[], h: Period): DeviceCutoff[] {
+export function deviceCutoffs(capture: CaptureMethod, meters: readonly HcaMeter[], readings: readonly SelfReading[], unitIds: readonly string[], h: Span): DeviceCutoff[] {
   if (capture !== 'hca') return []
   const ids = new Set(unitIds)
   return meters
@@ -314,7 +316,7 @@ export function missingRatingsText(list: readonly MissingRating[], nameOf: (unit
     `${TODO}Skala und Faktor stehen in der Geräteliste des Messdienstes oder in den Unterlagen des Herstellers; tragen Sie sie auf der Seite Zähler ein. Ein Gerät mit anderem Faktor, etwa nach einem Tausch, legen Sie als neuen Zähler an.`
 }
 
-export function deviceCutoffText(where: string, c: DeviceCutoff, h: Period, nameOf: (unitId: string) => string): string {
+export function deviceCutoffText(where: string, c: DeviceCutoff, h: Span, nameOf: (unitId: string) => string): string {
   return `${where}: Der Heizkostenverteiler „${c.name || 'ohne Namen'}“ (${nameOf(c.unitId)}) hat am ${germanDate(c.date)} auf null zurückgesetzt; die Heizperiode beginnt aber am ${germanDate(h.from)}. ` +
     'Mietfuchs rechnet mit den abgelesenen Werten, wie sie sind, und schätzt nichts dazwischen; für den Verbrauch der Heizperiode braucht es deshalb Werte zu ihrem Beginn und Ende. ' +
     `Setzt ein Gerät am Tag vor dem Beginn der Heizperiode zurück (bei einer Heizperiode im Kalenderjahr am 31.12.), passt sein Stichtag. ${TODO}Lassen Sie den Stichtag der Geräte so stellen, oder tragen Sie zu Beginn und Ende die Werte laut Gerätespeicher ein.`

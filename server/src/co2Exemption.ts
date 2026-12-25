@@ -5,7 +5,8 @@
 import type { HeatingExemption, HeatingRules, HeatingSupply, HotWater, SelfSpanRange } from '../../shared/types.ts'
 import { hotWaterOf } from '../../shared/heatingPeriod.ts'
 import { hkvExemptions, hkvRenewableExemption } from '../../shared/law/heizkostenv.ts'
-import { law, type LawLog, type Period } from '../../shared/law/register.ts'
+import type { Span } from '../../shared/time/span.ts'
+import { law, type LawLog } from '../../shared/law/register.ts'
 
 type RulePlant = { supply?: HeatingSupply | null; hotWater?: HotWater | null; selfSpans?: readonly SelfSpanRange[] }
 
@@ -31,7 +32,7 @@ export function co2OffByExemptionOf(plant: RulePlant | null | undefined, rules: 
 }
 
 // Der Wortlaut einer Ausnahme nach § 11 Abs. 1, mit den Werten des Registers für den Zeitraum.
-export function exemptionText(e: HeatingExemption, period: Period, log: LawLog): string {
+export function exemptionText(e: HeatingExemption, period: Span, log: LawLog): string {
   const v = law(hkvExemptions, { period }, log)
   switch (e) {
     case 'lowDemand': return `Räume in einem Gebäude mit einem Heizwärmebedarf von weniger als ${v.lowDemandKwhPerM2Year} kWh je m² und Jahr (§ 11 Abs. 1 Nr. 1 Buchst. a HeizkostenV)`
@@ -48,7 +49,7 @@ export function exemptionText(e: HeatingExemption, period: Period, log: LawLog):
 }
 
 // Die Ausnahme, unter der das CO2KostAufG nicht gilt, im Wortlaut; `null`, wenn es gilt.
-export function co2ExemptionOf(plant: RulePlant | null | undefined, rules: HeatingRules, key: string, period: Period, log: LawLog): string | null {
+export function co2ExemptionOf(plant: RulePlant | null | undefined, rules: HeatingRules, key: string, period: Span, log: LawLog): string | null {
   if (!co2OffByExemptionOf(plant, rules, key) || rules.exemption === 'none') return null
   return exemptionText(rules.exemption, period, log)
 }

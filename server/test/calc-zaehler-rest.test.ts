@@ -1,7 +1,7 @@
 // Bezugszähler und verteilter Rest (#98): Zähler für einen Teil des Hauses.
 
 import { calendarPeriod } from '../../shared/period.ts'
-import { dayBefore } from '../../shared/law/register.ts'
+import { dayBefore } from '../../shared/time/day.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'

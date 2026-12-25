@@ -3,7 +3,8 @@
 import type { CaptureMethod, HcaScale, HeatingServiceValue, Meter, MeterType, ServiceHeatUnit } from './types'
 import { ambiguousText, ambiguousThousands, parseNumberDe } from './numbers'
 import { hkvCutRemoteReading, hkvRemoteReadingRetrofit } from '../../shared/law/heizkostenv.ts'
-import { dayBefore, germanDate, LAW_AS_OF, onlyVersion, valueAt } from '../../shared/law/register.ts'
+import { germanDate, LAW_AS_OF, onlyVersion, valueAt } from '../../shared/law/register.ts'
+import { dayBefore } from '../../shared/time/day.ts'
 
 // Frist für nicht fernablesbare Geräte (§ 5 Abs. 3 HeizkostenV) und die Kürzung danach (§ 12 Abs. 1 Satz 2),
 // aus dem Register.

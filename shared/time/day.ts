@@ -19,7 +19,7 @@
 //    überall über die Nummer, nie über den Text, und jedes Ergebnis nennt den Tag, wie der Kalender ihn schreibt
 //    ('2025-03-02'). `isDay` lehnt ihn ab.
 
-import { dayNumber, dayOf, isCountable, isRealDay, UnreadableDate } from './calendar.ts'
+import { dayNumber, dayNumberOf, dayOf, isCountable, isRealDay, UnreadableDate } from './calendar.ts'
 
 export type Day = string
 
@@ -29,6 +29,14 @@ export { dayNumber, dayOf }
 export const addDays = (d: Day, n: number): Day => dayOf(dayNumber(d) + n)
 export const dayBefore = (d: Day): Day => dayOf(dayNumber(d) - 1)
 export const dayAfter = (d: Day): Day => dayOf(dayNumber(d) + 1)
+// Der Wochentag: 0 Sonntag bis 6 Samstag (der 01.01.1970, die Nummer 0, war ein Donnerstag). Für Werktage und Feiertage.
+export const weekday = (d: Day): number => (((dayNumber(d) + 4) % 7) + 7) % 7
+// Der Tag aus Jahr, Monat (1 bis 12) und Tag als Zahlen. Der Tag darf überlaufen, auch ins Negative („Ostersonntag
+// plus 39“, „der 0. März“ als letzter Februartag); ein Monat außerhalb von 1 bis 12 wirft.
+export function dayAt(year: number, month: number, day: number): Day {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day) || month < 1 || month > 12) throw new UnreadableDate(`Kein Tag: Jahr ${year}, Monat ${month}, Tag ${day}.`)
+  return dayOf(dayNumberOf(year, month, day))
+}
 // Derselbe Tag im Jahr darauf, für „die zwölf Monate ab einem Beginn“ (Heizperiode, Jahresanteil). Den 29. Februar gibt
 // es dann nicht: Er läuft auf den 1. März über. Das unterscheidet ihn von `shiftMonths(d, 12)` (Fristen), das auf den
 // 28. Februar abschneidet; beide Regeln gibt es im Kern, und sie bleiben verschieden.

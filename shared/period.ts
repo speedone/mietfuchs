@@ -11,6 +11,8 @@
 // wie heating.ts und glossary.ts). Sie hängt an keiner Uhr und an keiner Locale.
 
 import { isCalendarDay } from './calendarDay.ts'
+import { dayNumber } from './time/day.ts'
+import { firstDay, lastDay, monthAt, monthNumber } from './time/month.ts'
 import type { BillingPeriod, PeriodKey, PeriodRules, SettlementPeriod } from './types.ts'
 import { eventPeriodEnd, valueAt } from './law/register.ts'
 import { bgbDeadlineMonths, bgbMaxPeriodMonths, bgbObjectionMonths } from './law/bgb-betrkv.ts'
@@ -22,16 +24,16 @@ export const CALENDAR_RULES: PeriodRules = { startMonth: 1, changes: [] }
 const KEY = /^\d{4}-(0[1-9]|1[0-2])$/
 const MONTH_NAMES = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 
-// Monate als fortlaufende Zahl (Jahr · 12 + Monat − 1): „zwölf Monate später“ ist dann + 12.
-const monthIndex = (year: number, month: number): number => year * 12 + month - 1
-const yearOf = (index: number): number => Math.floor(index / 12)
-const monthOf = (index: number): number => index - yearOf(index) * 12 + 1
+// Monate als fortlaufende Zahl (`monthNumber` aus shared/time): „zwölf Monate später“ ist dann + 12. Was kein Monat
+// ist, bleibt hier `NaN` und scheitert wie bisher an `periodKey` mit dessen Satz.
 const pad = (n: number, width: number): string => String(n).padStart(width, '0')
-const monthText = (index: number): string => `${pad(yearOf(index), 4)}-${pad(monthOf(index), 2)}`
-const firstDay = (index: number): string => `${monthText(index)}-01`
-const lastDay = (index: number): string =>
-  `${monthText(index)}-${pad(new Date(Date.UTC(yearOf(index), monthOf(index), 0)).getUTCDate(), 2)}`
-const indexOfDate = (date: string): number => monthIndex(Number(date.slice(0, 4)), Number(date.slice(5, 7)))
+const indexOf = (year: number, month: number): number => (Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12 && year >= 0 && year <= 9999 ? monthNumber(`${pad(year, 4)}-${pad(month, 2)}`) : NaN)
+const monthOfYear = (index: number): number => Number(monthAt(index).slice(5, 7))
+const monthText = (index: number): string => (Number.isInteger(index) ? monthAt(index) : String(index))
+const firstOf = (index: number): string => firstDay(monthAt(index))
+const lastOf = (index: number): string => lastDay(monthAt(index))
+// Der Monat eines Tages oder Schlüssels, aus dem Text: Der 30.02. eines alten Bestands bleibt im Februar.
+const indexOfDate = (date: string): number => monthNumber(date.slice(0, 7))
 const germanDate = (date: string): string => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`
 
 // Die beiden einzigen Stellen, an denen aus Text ein Schlüssel wird.
@@ -47,7 +49,7 @@ export function periodKey(text: string): PeriodKey {
 const keyOf = (index: number): PeriodKey => periodKey(monthText(index))
 
 // Der Zeitraum eines Kalenderjahres beginnt im Januar.
-export const calendarPeriod = (year: number): PeriodKey => keyOf(monthIndex(year, 1))
+export const calendarPeriod = (year: number): PeriodKey => keyOf(indexOf(year, 1))
 // Das Kalenderjahr, in dem ein Zeitraum beginnt.
 export const startYearOf = (key: PeriodKey): number => Number(key.slice(0, 4))
 
@@ -79,7 +81,7 @@ function rhythmOf(rules: PeriodRules): Rhythm {
 // Zahl der Monate eines Jahres, kein Rechtswert: Der Rhythmus wiederholt sich jährlich.
 function anchorAt(r: Rhythm, index: number): number {
   let anchor = r.initial
-  for (const change of r.changes) if (change <= index) anchor = monthOf(change)
+  for (const change of r.changes) if (change <= index) anchor = monthOfYear(change)
   return anchor
 }
 
@@ -92,7 +94,7 @@ function startOf(r: Rhythm, index: number): number {
 
 // § 556 Abs. 3 BGB aus dem Rechtsregister (#208, Entwurf 4.3), Zeitregel `periodStart`: es gilt die
 // Fassung am Beginn des Zeitraums.
-const maxPeriodMonths = (start: number): number => valueAt(bgbMaxPeriodMonths, firstDay(start))
+const maxPeriodMonths = (start: number): number => valueAt(bgbMaxPeriodMonths, firstOf(start))
 
 // Der Beginn des nächsten Zeitraums: zwölf Monate später, außer ein Wechsel kommt früher.
 function nextStart(r: Rhythm, start: number): number {
@@ -103,7 +105,7 @@ function nextStart(r: Rhythm, start: number): number {
 
 function periodAt(r: Rhythm, start: number): BillingPeriod {
   const next = nextStart(r, start)
-  return { key: keyOf(start), from: firstDay(start), to: lastDay(next - 1), short: next - start < maxPeriodMonths(start) }
+  return { key: keyOf(start), from: firstOf(start), to: lastOf(next - 1), short: next - start < maxPeriodMonths(start) }
 }
 
 // ---------- Zeiträume ----------
@@ -173,7 +175,7 @@ export function nextPeriod(rules: PeriodRules, period: BillingPeriod): BillingPe
   return periodAt(r, nextStart(r, indexOfDate(period.key)))
 }
 
-export const calendarYearPeriod = (year: number): BillingPeriod => periodAt(rhythmOf(CALENDAR_RULES), monthIndex(year, 1))
+export const calendarYearPeriod = (year: number): BillingPeriod => periodAt(rhythmOf(CALENDAR_RULES), indexOf(year, 1))
 
 // „2025“ für ein Kalenderjahr, „2025/2026“ für zwölf Monate über den Jahreswechsel, sonst die
 // Grenzen des Rumpfs („01.01.–30.04.2025“, über den Jahreswechsel „01.11.2025–30.04.2026“).
@@ -192,7 +194,7 @@ export const settlementPeriod = (p: BillingPeriod): SettlementPeriod => ({ ...p,
 // herein, damit der Wert in `legalBasis.values` einfriert; ohne ihn gilt die Fassung am Beginn des
 // Zeitraums (`bgb.deadline-months`, #208).
 export function settlementDeadline(p: Pick<BillingPeriod, 'from' | 'to'>, months: number = valueAt(bgbDeadlineMonths, p.from)): string {
-  return lastDay(indexOfDate(p.to) + months)
+  return lastOf(indexOfDate(p.to) + months)
 }
 
 // § 556 Abs. 3 Satz 5 BGB (#190): Einwendungen gegen die Abrechnung bis zum Ablauf des zwölften Monats nach Zugang.
@@ -203,11 +205,11 @@ export function settlementDeadline(p: Pick<BillingPeriod, 'from' | 'to'>, months
 // ist, rechnet mit der Verschiebung (`objectionLastDay` in shared/objection.ts).
 export function objectionDeadline(sentAt: string): string {
   const end = eventPeriodEnd(sentAt, valueAt(bgbObjectionMonths, sentAt))
-  return valueAt(practiceObjectionEndOfMonth, sentAt) ? lastDay(indexOfDate(end)) : end
+  return valueAt(practiceObjectionEndOfMonth, sentAt) ? lastOf(indexOfDate(end)) : end
 }
 
 export function periodDays(p: Pick<BillingPeriod, 'from' | 'to'>): number {
-  return Math.round((Date.parse(`${p.to}T00:00:00Z`) - Date.parse(`${p.from}T00:00:00Z`)) / 86400000) + 1
+  return dayNumber(p.to) - dayNumber(p.from) + 1
 }
 
 // Die Monate eines Zeitraums als 'JJJJ-MM', aufsteigend.

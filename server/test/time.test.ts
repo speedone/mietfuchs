@@ -4,8 +4,8 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, dayAfter, dayBefore, dayNumber, dayOf, isDay, yearAfter, type Day } from '../../shared/time/day.ts'
-import { addMonths, daysInMonth, firstDay, lastDay, monthOf, monthsOf, shiftMonths, daysInYear } from '../../shared/time/month.ts'
+import { dayAt, weekday, addDays, dayAfter, dayBefore, dayNumber, dayOf, isDay, yearAfter, type Day } from '../../shared/time/day.ts'
+import { addMonths, daysInMonth, firstDay, lastDay, monthOf, monthsOf, shiftMonths, daysInYear, monthAt, monthNumber } from '../../shared/time/month.ts'
 import { clip, cut, days, daysIn, gaps, minus, timeline, union, where, type OpenSpan, type Span, type Spans } from '../../shared/time/span.ts'
 import { daysInMonthOf, measure, monthPart, share, TIME_RULES } from '../../shared/time/measure.ts'
 import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
@@ -565,4 +565,24 @@ test('Wächter: calendar.ts ist das Innenleben von shared/time, niemand sonst im
 test('Jahr: 365 Tage, im Schaltjahr 366, auch an den Jahrhunderten', () => {
   assert.deepEqual([2023, 2024, 1900, 2000, 2100, 2400].map(daysInYear), [365, 366, 365, 366, 365, 366])
   for (let year = 1; year < 3000; year++) assert.equal(daysInYear(year), days({ from: `${String(year).padStart(4, '0')}-01-01`, to: `${String(year).padStart(4, '0')}-12-31` }))
+})
+
+test('Wochentag, Tag aus Zahlen, Monat als Zahl: gegen den Kalender der Laufzeit', () => {
+  assert.deepEqual(['1970-01-01', '2025-01-01', '2024-02-29', '2000-01-01', '1899-12-31', '0001-01-01'].map(weekday), [4, 3, 4, 6, 0, 1])
+  const r = randoms(31)
+  for (let i = 0; i < RUNS; i++) {
+    const d = r.span().from
+    const at = new Date(`${d}T00:00:00Z`)
+    assert.equal(weekday(d), at.getUTCDay(), d)
+    const [y, m, day] = [Number(d.slice(0, 4)), Number(d.slice(5, 7)), Number(d.slice(8, 10))]
+    assert.equal(dayAt(y, m, day), d)
+    // Überlauf des Tages in beide Richtungen wie `Date.UTC`
+    for (const off of [-400, -31, -1, 0, 1, 39, 60, 400]) assert.equal(dayAt(y, m, day + off), new Date(Date.UTC(y, m - 1, day + off)).toISOString().slice(0, 10), `${d} ${off}`)
+    assert.equal(monthAt(monthNumber(d.slice(0, 7))), d.slice(0, 7))
+    assert.equal(monthAt(monthNumber(d.slice(0, 7)) + 14), addMonths(d.slice(0, 7), 14))
+  }
+  assert.equal(dayAt(2025, 3, 0), '2025-02-28')
+  for (const bad of [[2025, 13, 1], [2025, 0, 1], [2025.5, 1, 1], [2025, 1, NaN]] as const) assert.throws(() => dayAt(bad[0], bad[1], bad[2]), RangeError)
+  assert.throws(() => monthNumber('2025-13'), RangeError)
+  assert.throws(() => monthAt(1.5), RangeError)
 })

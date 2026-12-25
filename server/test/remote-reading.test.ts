@@ -3,11 +3,12 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createLawLog, type Period } from '../../shared/law/register.ts'
+import { createLawLog } from '../../shared/law/register.ts'
+import type { Span } from '../../shared/time/span.ts'
 import type { DevicesInstalledAfter, DevicesRemote } from '../../shared/types.ts'
 import { plantDevices, plantVerdict, remoteReadingVerdict, type RemoteLevel, type RemoteMeter, type RemotePlant, type RemoteUnit } from '../src/remoteReading.ts'
 
-const year = (y: number): Period => ({ from: `${y}-01-01`, to: `${y}-12-31` })
+const year = (y: number): Span => ({ from: `${y}-01-01`, to: `${y}-12-31` })
 const anlage = (over: Partial<RemotePlant> = {}): RemotePlant => ({ id: 'hp1', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, units: null, ...over })
 // Eine Anlage, die nur Wohnung a versorgt: Dort sitzt das einzige bekannte Gerät.
 const nurA = (over: Partial<RemotePlant> = {}): RemotePlant => anlage({ units: [{ unitId: 'a', heatedAreaM2: null }], ...over })
@@ -15,7 +16,7 @@ const hkv = (id: string, over: Partial<RemoteMeter> = {}): RemoteMeter => ({
   id, unitId: 'a', type: 'hkv', heatingPlantId: null, heatingRole: null, remoteReadable: null, installedOn: null, ...over,
 })
 const UNITS: RemoteUnit[] = [{ id: 'a' }, { id: 'b' }, { id: 'garage', noConnection: ['waerme'] }]
-const level = (plant: RemotePlant, meters: RemoteMeter[], period: Period): RemoteLevel => plantVerdict(plant, meters, UNITS, period, createLawLog()).level
+const level = (plant: RemotePlant, meters: RemoteMeter[], period: Span): RemoteLevel => plantVerdict(plant, meters, UNITS, period, createLawLog()).level
 
 test('4.7: Gerät eingebaut 15.11.2021, nicht fernablesbar: 2026 keine Kürzung, 2027 die volle', () => {
   const m = [hkv('m1', { remoteReadable: false, installedOn: '2021-11-15' })]
@@ -50,7 +51,7 @@ test('Fernablesbar, unbekannt, gemischt', () => {
 })
 
 test('Angabe an der Anlage, wenn Mietfuchs die Geräte nicht kennt (G-C2)', () => {
-  const faelle: [DevicesRemote, DevicesInstalledAfter, Period, RemoteLevel][] = [
+  const faelle: [DevicesRemote, DevicesInstalledAfter, Span, RemoteLevel][] = [
     ['all', 'all', year(2027), 'fine'],
     ['unknown', 'all', year(2027), 'unknown'],
     // Kein Gerät fernablesbar: Jedes nach dem Stichtag eingebaute kann ein einzelner Ersatz in einem
@@ -126,7 +127,7 @@ test('§ 5 Abs. 2 Satz 4: ein neues Gerät in einem System, dessen übrige Gerä
 
 // ---------- Die Frage an der Anlage: einzeln ersetzt oder als Ganzes neu (Nachprüfung von #230) ----------
 
-const verdict = (plant: RemotePlant, meters: RemoteMeter[], period: Period) => plantVerdict(plant, meters, UNITS, period, createLawLog())
+const verdict = (plant: RemotePlant, meters: RemoteMeter[], period: Span) => plantVerdict(plant, meters, UNITS, period, createLawLog())
 
 test('Antwort „einzeln“: § 5 Abs. 2 Satz 4 und Abs. 3, vor 2027 möglich, ab 2027 sicher', () => {
   const p = anlage({ devicesRemote: 'none', devicesInstalledAfter2021: 'all', newDevicesInstall: 'single' })

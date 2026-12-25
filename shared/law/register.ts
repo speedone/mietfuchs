@@ -9,6 +9,9 @@
 //
 // **Eine Fassung wird nie geändert, nur eine neue angelegt** (4.4). Was ausgeliefert ist, hält
 // server/test/law-history.test.ts als Zahl fest.
+import { addDays, dayNumber, isDay } from '../time/day.ts'
+import { firstDay, lastDay, monthOf, shiftMonths } from '../time/month.ts'
+import type { Span } from '../time/span.ts'
 import type { AppliedValue, LawOverride, LawValue } from '../types.ts'
 
 export type SourceRank = 'law' | 'court' | 'technical' | 'practice' | 'software' | 'interpretation'
@@ -53,8 +56,6 @@ export type LawParam<T extends LawValue, M extends Timing = Timing> = {
   checkOnly?: true
 }
 
-export type Period = { from: string; to: string }
-
 // Wie die Seite Abrechnung einen seit dem Abschluss geänderten Wert nennt (client/src/deviation.ts), und
 // wie der Hinweis `law.value-overridden` es ankündigt (calc.ts): eine Stelle für beide (Durchsicht von #246,
 // Runde 2, N1). `check` für Werte, mit denen nur geprüft wird (`checkOnly`).
@@ -74,31 +75,9 @@ export function germanDate(iso: string): string {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : iso
 }
 
-function shiftDay(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, (d ?? 1) + days)).toISOString().slice(0, 10)
-}
-export const dayAfter = (iso: string): string => shiftDay(iso, 1)
-export const dayBefore = (iso: string): string => shiftDay(iso, -1)
-
-// Tage eines Bereichs, beide Grenzen eingeschlossen, in UTC.
-export function daysIn(range: Period): number {
-  const at = (iso: string): number => {
-    const [y, m, d] = iso.split('-').map(Number)
-    return Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1)
-  }
-  return Math.round((at(range.to) - at(range.from)) / 86400000) + 1
-}
-
-// Derselbe Tag `months` Monate später (oder früher); fehlt er im Zielmonat, dessen letzter Tag.
-export function shiftMonths(iso: string, months: number): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  const total = (y ?? 0) * 12 + ((m ?? 1) - 1) + months
-  const ty = Math.floor(total / 12)
-  const tm = total - ty * 12 + 1
-  const last = new Date(Date.UTC(ty, tm, 0)).getUTCDate()
-  return `${String(ty).padStart(4, '0')}-${String(tm).padStart(2, '0')}-${String(Math.min(d ?? 1, last)).padStart(2, '0')}`
-}
+// **Gezählt wird in shared/time** (#1343): der Tag davor und danach (`dayBefore`, `dayAfter`), derselbe Tag Monate
+// später (`shiftMonths`). Hier stehen nur die Fristen, benannt nach dem, was das Gesetz meint; jede wirft bei einem
+// Text, der kein Tag ist (shared/time/day.ts), statt still etwas zu ergeben.
 
 // Das Ende eines Zeitraums von `months` Monaten ab einem Ereignis (Einbau, Abrechnung, Anzeige): Der Tag
 // des Ereignisses zählt nicht mit (§ 187 Abs. 1 BGB), der Zeitraum endet mit Ablauf des Tages, der ihm
@@ -109,10 +88,10 @@ export const eventPeriodEnd = (eventIso: string, months: number): string => shif
 // Dasselbe in Jahren und in Tagen bzw. Wochen (Prüfpflichten, #801): Die Umrechnung steht hier, weil
 // shared/maintenance/ keine Zahl einer Frist im Code tragen darf (law-literals.test.ts).
 export const shiftYears = (iso: string, years: number): string => shiftMonths(iso, years * 12)
-export const shiftDays = (iso: string, days: number): string => shiftDay(iso, days)
-export const shiftWeeks = (iso: string, weeks: number): string => shiftDay(iso, weeks * 7)
+export const shiftDays = (iso: string, days: number): string => addDays(iso, days)
+export const shiftWeeks = (iso: string, weeks: number): string => addDays(iso, weeks * 7)
 // Der letzte Tag des Monats, in dem `iso` liegt (AwSV Anl. 5 Fn. 5: bis zum Ende des Fälligkeitsmonats).
-export const monthEnd = (iso: string): string => dayBefore(shiftMonths(`${iso.slice(0, 7)}-01`, 1))
+export const monthEnd = (iso: string): string => lastDay(monthOf(iso))
 // Der 31.12. des Jahres `year` („einmal in jedem n-ten Kalenderjahr“: fällig bis Jahresende).
 export const yearEnd = (year: number): string => `${String(year).padStart(4, '0')}-12-31`
 // Ein ungenaues Datum ('JJJJ', 'JJJJ-MM', 'JJJJ-MM-TT') als Tag: das Jahr als 01.01., der Monat als dessen Erster
@@ -122,7 +101,7 @@ export function partialDayStart(value: string | null | undefined): string | null
   const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(value)
   if (!m) return null
   const iso = `${m[1]}-${m[2] ?? '01'}-${m[3] ?? '01'}`
-  return shiftDay(iso, 0) === iso ? iso : null
+  return isDay(iso) ? iso : null
 }
 // Der letzte Tag, den ein ungenaues Datum meinen kann: das Jahr bis 31.12., der Monat bis zu seinem Letzten.
 export function partialDayEnd(value: string | null | undefined): string | null {
@@ -131,7 +110,7 @@ export function partialDayEnd(value: string | null | undefined): string | null {
   return value.length === start.length ? start : value.length > 4 ? monthEnd(start) : yearEnd(yearOf(start))
 }
 // Der Erste des Monats, in dem `iso` liegt.
-export const monthStart = (iso: string): string => `${iso.slice(0, 7)}-01`
+export const monthStart = (iso: string): string => firstDay(monthOf(iso))
 export function yearOf(iso: string): number { return Number(iso.slice(0, 4)) }
 
 // ---------- Abfrage ----------
@@ -238,7 +217,7 @@ export type IncurredSegment<T extends LawValue> = { from: string; to: string; va
 // innerhalb eines Zeitraums nach Teilen fragen (§ 5a je Lieferung); was davon angewandt wird, protokolliert
 // `law()` mit `incurred` für den Zeitraum der Abrechnung. Gibt es am Anfang oder Ende keine Fassung, ist das
 // ein Programmfehler wie bei `versionAt`.
-export function versionsIn<T extends LawValue>(param: LawParam<T>, range: Period): { from: string; to: string; value: T }[] {
+export function versionsIn<T extends LawValue>(param: LawParam<T>, range: Span): { from: string; to: string; value: T }[] {
   versionAt(param, range.from)
   versionAt(param, range.to)
   return param.versions
@@ -256,14 +235,14 @@ export function versionsIn<T extends LawValue>(param: LawParam<T>, range: Period
 // `opts.check`: Die Stelle prüft mit dem Wert nur (Plausibilität) und rechnet nicht damit; der Eintrag im Protokoll sagt es
 // (`checkOnly`, Durchsicht von S1-3).
 export type LawAsk = { check?: true }
-export function law<T extends LawValue>(param: LawParam<T, 'periodStart'>, ctx: { period: Period }, log: LawLog, opts?: LawAsk): T
+export function law<T extends LawValue>(param: LawParam<T, 'periodStart'>, ctx: { period: Span }, log: LawLog, opts?: LawAsk): T
 export function law<T extends LawValue>(param: LawParam<T, 'eventDate'>, ctx: { date: string }, log: LawLog, opts?: LawAsk): T
 export function law<T extends LawValue>(param: LawParam<T, 'deliveryYear'>, ctx: { year: number }, log: LawLog, opts?: LawAsk): T
-export function law<T extends LawValue>(param: LawParam<T, 'overlap'>, ctx: { period: Period }, log: LawLog, opts?: LawAsk): OverlapAnswer<T>
-export function law<T extends LawValue>(param: LawParam<T, 'incurred'>, ctx: { period: Period; weights: (range: Period) => number }, log: LawLog, opts?: LawAsk): IncurredSegment<T>[]
+export function law<T extends LawValue>(param: LawParam<T, 'overlap'>, ctx: { period: Span }, log: LawLog, opts?: LawAsk): OverlapAnswer<T>
+export function law<T extends LawValue>(param: LawParam<T, 'incurred'>, ctx: { period: Span; weights: (range: Span) => number }, log: LawLog, opts?: LawAsk): IncurredSegment<T>[]
 export function law<T extends LawValue>(
   param: LawParam<T, Timing>,
-  ctx: { period: Period } | { date: string } | { year: number } | { period: Period; weights: (range: Period) => number },
+  ctx: { period: Span } | { date: string } | { year: number } | { period: Span; weights: (range: Span) => number },
   log: LawLog,
   opts: LawAsk = {},
 ): T | OverlapAnswer<T> | IncurredSegment<T>[] {
@@ -286,11 +265,11 @@ export function law<T extends LawValue>(
 // seinem Gewicht. Die Gewichte misst der Aufrufer (`weights`) und `law()` normiert sie auf die Summe 1. Misst
 // er nirgends etwas, gelten die Tage, damit kein Teil verschwindet. Protokolliert wird jede Fassung mit
 // Gewicht; eine ohne Gewicht ist im Zeitraum nicht angewandt (wie `none` bei `overlap`).
-function incurred<T extends LawValue>(param: LawParam<T>, period: Period, weights: (range: Period) => number, log: LawLog, check: boolean): IncurredSegment<T>[] {
+function incurred<T extends LawValue>(param: LawParam<T>, period: Span, weights: (range: Span) => number, log: LawLog, check: boolean): IncurredSegment<T>[] {
   const parts = versionsIn(param, period)
   const measured = parts.map((p) => Math.max(0, weights({ from: p.from, to: p.to })))
   const byDays = measured.reduce((a, w) => a + w, 0) <= 0
-  const w = byDays ? parts.map((p) => daysIn(p)) : measured
+  const w = byDays ? parts.map((p) => dayNumber(p.to) - dayNumber(p.from) + 1) : measured
   const total = w.reduce((a, x) => a + x, 0)
   return parts.map((p, i) => {
     const weight = total > 0 ? (w[i] ?? 0) / total : 0
@@ -332,7 +311,7 @@ export function lawOverridable(param: LawParam<number | null, 'deliveryYear' | '
 // sonst etwa die Fernablesbarkeit ab 2027 in einer Abrechnung 2023 (Durchsicht von #221, I1).
 // Braucht eine Stelle die Fassung trotzdem für ihren Text, trägt sie sie mit `recordVersionAt`
 // ausdrücklich ein; die Anzeige nennt dann die Gültigkeit mit.
-function overlap<T extends LawValue>(param: LawParam<T>, period: Period, log: LawLog, check: boolean): OverlapAnswer<T> {
+function overlap<T extends LawValue>(param: LawParam<T>, period: Span, log: LawLog, check: boolean): OverlapAnswer<T> {
   const touching = param.versions.filter((v) => (v.validFrom === undefined || v.validFrom <= period.to) && (v.validTo === undefined || v.validTo >= period.from))
   const answer = (v: Version<T>, coverage: Coverage): OverlapAnswer<T> => ({
     coverage,

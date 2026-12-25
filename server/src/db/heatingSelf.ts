@@ -16,7 +16,8 @@
 import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { and, eq, ne } from 'drizzle-orm'
 import { hkvConsumptionShare, hkvConsumptionShareForced } from '../../../shared/law/heizkostenv.ts'
-import { dayAfter, germanDate, valueAt } from '../../../shared/law/register.ts'
+import { germanDate, valueAt } from '../../../shared/law/register.ts'
+import { dayAfter } from '../../../shared/time/day.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { captureOf, lineRoot, plantUnitValues, servesUnit } from '../../../shared/heatingPeriod.ts'
 import type {

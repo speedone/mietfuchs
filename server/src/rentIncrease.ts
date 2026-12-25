@@ -23,7 +23,9 @@ import type {
   RentEvents, RentFeature, RentFeatureEffect, RentIncrease, RentIncreaseConsent, RentIncreaseNeed, RentIncreasePlan, RentIncreaseRequest, RentIndexValue,
   RentStaggeredOverview, Tenancy, Unit,
 } from '../../shared/types.ts'
-import { createLawLog, dayAfter, eventPeriodEnd, germanDate, law, shiftMonths, valueAt, type LawLog } from '../../shared/law/register.ts'
+import { createLawLog, eventPeriodEnd, germanDate, law, valueAt, type LawLog } from '../../shared/law/register.ts'
+import { dayAfter } from '../../shared/time/day.ts'
+import { shiftMonths } from '../../shared/time/month.ts'
 import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbStaggeredRent, bgbTenantFixturesExcluded } from '../../shared/law/bgb-betrkv.ts'
 import { practiceRentIncreaseRounding, practiceVpiSeries } from '../../shared/law/practice.ts'
 import { consentMissing } from '../../shared/rentConsent.ts'

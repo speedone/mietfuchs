@@ -10,7 +10,8 @@
 // meist nicht, dann gilt die Angabe an der Anlage (G-C2). Diese Datei entscheidet nur; die Texte und
 // Beträge stehen in calc.ts. Rechtszahlen stehen hier nicht (law-literals.test.ts).
 import type { HeatingPlant, Meter, MeterType, Unit } from '../../shared/types.ts'
-import { law, type LawLog, type Period } from '../../shared/law/register.ts'
+import type { Span } from '../../shared/time/span.ts'
+import { law, type LawLog } from '../../shared/law/register.ts'
 import { hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit } from '../../shared/law/heizkostenv.ts'
 
 // Wie sicher eine Kürzung ist:
@@ -61,7 +62,7 @@ type InstallMode = 'whole' | 'single' | 'unknown'
 type Judged = { level: RemoteLevel; ask: boolean }
 
 // Ein Gerät, das nicht fernablesbar ist (Durchsicht und Nachprüfung von #230).
-function deviceLevel(installedOn: string | null, mode: InstallMode, period: Period, log: LawLog): Judged {
+function deviceLevel(installedOn: string | null, mode: InstallMode, period: Span, log: LawLog): Judged {
   // Erst nach dem Zeitraum eingebaut: In diesem Zeitraum gab es es noch nicht.
   if (installedOn !== null && installedOn > period.to) return { level: 'fine', ask: false }
   const isNew = installedOn !== null && law(hkvRemoteReadingNewDevices, { date: installedOn }, log).required
@@ -77,7 +78,7 @@ function deviceLevel(installedOn: string | null, mode: InstallMode, period: Peri
 
 // Die Angabe an der Anlage: wie viele Geräte fernablesbar sind, wie viele nach dem Stichtag
 // eingebaut wurden und, für diese, ob einzeln oder als Ganzes.
-function answerLevel(plant: RemotePlant, period: Period, log: LawLog): Judged {
+function answerLevel(plant: RemotePlant, period: Span, log: LawLog): Judged {
   const { devicesRemote: remote, devicesInstalledAfter2021: after, newDevicesInstall: install } = plant
   if (remote === 'unknown') return { level: 'unknown', ask: false }
   if (remote === 'all') return { level: 'fine', ask: false }
@@ -104,7 +105,7 @@ function answerLevel(plant: RemotePlant, period: Period, log: LawLog): Judged {
 
 // `waterOnly`: Nach § 11 ist nur die Wärme ausgenommen; dann zählen nur die Warmwasserzähler (Heizung PR 14,
 // Durchsicht von #243, R-K12).
-export function plantVerdict(plant: RemotePlant, meters: readonly RemoteMeter[], units: readonly RemoteUnit[], period: Period, log: LawLog, waterOnly = false): RemoteVerdict {
+export function plantVerdict(plant: RemotePlant, meters: readonly RemoteMeter[], units: readonly RemoteUnit[], period: Span, log: LawLog, waterOnly = false): RemoteVerdict {
   const answer = answerLevel(plant, period, log)
   const known = plantDevices(plant, meters, units).filter((m) => !waterOnly || m.type === 'warmwasser')
   // Versorgt die Anlage Wohnungen, an denen Mietfuchs kein Gerät kennt, kann es dort weitere,
@@ -147,7 +148,7 @@ export function plantVerdict(plant: RemotePlant, meters: readonly RemoteMeter[],
 
 // Über alle Anlagen des Objekts: das Schwerere gilt. `null` ohne Anlage; dann bleibt es beim
 // Hinweis aus PR 1.
-export function remoteReadingVerdict(plants: readonly RemotePlant[], meters: readonly RemoteMeter[], units: readonly RemoteUnit[], period: Period, log: LawLog, waterOnly: ReadonlySet<string> = new Set()): RemoteVerdict | null {
+export function remoteReadingVerdict(plants: readonly RemotePlant[], meters: readonly RemoteMeter[], units: readonly RemoteUnit[], period: Span, log: LawLog, waterOnly: ReadonlySet<string> = new Set()): RemoteVerdict | null {
   if (plants.length === 0) return null
   const verdicts = plants.map((p) => plantVerdict(p, meters, units, period, log, waterOnly.has(p.id)))
   const level = top(verdicts.map((v) => v.level))

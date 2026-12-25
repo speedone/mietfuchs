@@ -17,7 +17,8 @@
 // alten UID liefe im Kalender weiter und verdoppelte jeden folgenden Termin. Je Termin steht deshalb nur der nächste
 // Tag da, die Wiederholung im Text; das Abo bringt den nächsten von selbst.
 import type { UpcomingDeadline } from '../../shared/types.ts'
-import { dayAfter, germanDate } from '../../shared/law/register.ts'
+import { germanDate } from '../../shared/law/register.ts'
+import { dayAfter } from '../../shared/time/day.ts'
 import { dutyBundleCount, type DutyItem } from '../../shared/dutyBundle.ts'
 import { andList } from '../../shared/wording.ts'
 import { calendarUid } from './upcomingDeadlines.ts'

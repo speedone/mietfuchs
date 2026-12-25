@@ -7,7 +7,8 @@
 // (Mietfuchs kennt keinen Vermerk dafür).
 import { bgbRegularLimitationYears, bgbReturnClaimsMonths } from './law/bgb-betrkv.ts'
 import { aoAssessmentStartLatestYears, aoAssessmentYears } from './law/ao.ts'
-import { shiftMonths, valueAt } from './law/register.ts'
+import { valueAt } from './law/register.ts'
+import { shiftMonths } from './time/month.ts'
 
 export type DiscardFacts = {
   // Ende des Mietverhältnisses; `null`: läuft

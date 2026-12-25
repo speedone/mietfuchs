@@ -8,7 +8,7 @@
 //   Faktor fehlt.
 // - **Nichts wird hochgerechnet.** Fehlen Tage, steht da, was gemessen ist, und `full` ist falsch.
 // - Beide Zeiträume haben dieselbe Einheit, sonst verglichen MWh sich mit kWh.
-import { dayAfter, dayBefore } from '../../shared/law/register.ts'
+import { dayAfter, dayBefore } from '../../shared/time/day.ts'
 import { unitKey, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
 import { periodDays } from '../../shared/period.ts'
 import type { BillingPeriod, ConsumptionProblem, ConsumptionValue, MeterExchange, MeterType, UnitConsumptionReport, UnitConsumptionRow, UnitConsumptionTenant } from '../../shared/types.ts'

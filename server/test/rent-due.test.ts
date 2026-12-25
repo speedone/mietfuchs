@@ -15,7 +15,8 @@ import {
 } from '../../shared/rentDue.ts'
 import { addDays, holidaysOf, localHolidaysOf, STATE_CODES, weekdayOf } from '../../shared/holidays.ts'
 import { rentDueDate } from '../../shared/deadlines.ts'
-import { createLawLog, dayAfter } from '../../shared/law/register.ts'
+import { createLawLog } from '../../shared/law/register.ts'
+import { dayAfter } from '../../shared/time/day.ts'
 import { HOLIDAY_PARAMS, isCrossCheckedStateList } from '../../shared/law/feiertagsgesetze.ts'
 import type { FederalState } from '../../shared/types.ts'
 

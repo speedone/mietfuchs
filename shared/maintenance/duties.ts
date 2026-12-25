@@ -18,7 +18,9 @@
 //   Register kennt für § 14 Abs. 2 1. BImSchV nur die Frist, keine spätere Pflicht und keine Rechtsfolge).
 import { effectiveResponsible } from '../equipment.ts'
 import type { Equipment, EquipmentDutySetting, EquipmentResponsible, FederalState, PropertyKind } from '../types.ts'
-import { dayAfter, LAW_AS_OF, monthEnd, monthStart, partialDayEnd, partialDayStart, shiftMonths, shiftWeeks, shiftYears, valueAt, yearEnd, yearOf, type LawParam } from '../law/register.ts'
+import { LAW_AS_OF, monthEnd, monthStart, partialDayEnd, partialDayStart, shiftWeeks, shiftYears, valueAt, yearEnd, yearOf, type LawParam } from '../law/register.ts'
+import { dayAfter } from '../time/day.ts'
+import { shiftMonths } from '../time/month.ts'
 import type { LawValue } from '../types.ts'
 import {
   awsvHeatingOilWgk, awsvTankInspection, betrsichvElevatorInterim, betrsichvElevatorMain, bimschvFirstMeasurement, bimschvMeasurementOilGas,
