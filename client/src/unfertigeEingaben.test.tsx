@@ -22,9 +22,9 @@ vi.mock('./api', async (original) => ({ ...(await original<typeof import('./api'
 
 // Was ein Datumsfeld beim Tippen meldet, und was in einem alten Bestand stehen kann.
 const PARTIAL = ['0002-01-01', '0202-12-31', '', '2025-13-01', '2025-00-10', '2020-1-5', '31.12.2025', 'Frühjahr']
-// Die ersten beiden gibt es, nur meint sie niemand. Die nächsten beiden haben die Form und laufen über wie im Kern (der
-// Monat 13 ist der Januar danach): Damit wird gerechnet. Der Rest ist kein Tag; dort gibt es „nichts“.
-const UNREADABLE = ['', '2020-1-5', '31.12.2025', 'Frühjahr']
+// Die ersten beiden gibt es, nur meint sie niemand. Der Rest ist kein Tag, auch der Monat 13 und der Monat 0 nicht
+// (#1374: Überlauf nur bei möglichem Tag und Monat); dort gibt es „nichts“.
+const UNREADABLE = ['', '2025-13-01', '2025-00-10', '2020-1-5', '31.12.2025', 'Frühjahr']
 const tenancy = (over: Partial<Tenancy> = {}): Tenancy => ({
   id: 't1', unitId: 'u1', tenantName: 'Becker', persons: 1, personHistory: [], start: '2024-01-01', end: null,
   prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2024-01', monthlyCents: 50000 }],

@@ -4,8 +4,8 @@
 // zufällige Werte mit festem Startwert. Ebenso das Zerlegen der Datumstexte mit Zwischenspeicher (`dayNumber` in shared/time).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STEP_FORMATS } from '../src/calc.ts'
-import { dayNumber } from '../../shared/time/day.ts'
+import { STEP_FORMATS, tenancyMonths } from '../src/calc.ts'
+import { dayNumber, rollsToDay } from '../../shared/time/day.ts'
 import { rngOf } from '../testing/revertFlows.ts'
 
 // Die früheren Fassungen, wörtlich
@@ -50,8 +50,8 @@ test('Nummer des Tages mit Zwischenspeicher: gleiche Zahl wie Date.UTC, auch wie
     return Date.UTC(y as number, (m as number) - 1, d as number)
   }
   const rng = rngOf(7)
-  // '2025-13-01' und der 31. eines kurzen Monats laufen über wie bei `Date.UTC`.
-  const dates = ['2024-02-29', '2025-02-29', '2025-12-31', '2026-01-01', '1970-01-01', '2025-13-01']
+  // Der 31. eines kurzen Monats läuft über wie bei `Date.UTC`; einen Monat 13 gibt es nicht (#1374).
+  const dates = ['2024-02-29', '2025-02-29', '2025-12-31', '2026-01-01', '1970-01-01', '2025-04-31']
   for (let i = 0; i < 3000; i++) {
     const y = 2000 + Math.floor(rng() * 40)
     const m = 1 + Math.floor(rng() * 12)
@@ -60,6 +60,17 @@ test('Nummer des Tages mit Zwischenspeicher: gleiche Zahl wie Date.UTC, auch wie
   }
   for (let round = 0; round < 3; round++) {
     for (const iso of dates) assert.equal(dayNumber(iso) * 86400000, old(iso), `dayNumber(${JSON.stringify(iso)})`)
-    for (const iso of ['2025-1-5', '', 'kein Datum', '2025-07-01T00:00:00.000Z']) assert.throws(() => dayNumber(iso), RangeError, iso)
+    for (const iso of ['2025-1-5', '', 'kein Datum', '2025-07-01T00:00:00.000Z', '2025-13-01', '2025-01-00']) assert.throws(() => dayNumber(iso), RangeError, iso)
   }
+})
+
+// #1374: Ein Monat 13 läuft nicht mehr über. Die Planer für den Wechsel des Zeitraums fragen mit dem gespeicherten Bestand;
+// ein solcher Einzug hat keinen Monat, statt den Planer abstürzen zu lassen.
+test('Zählbar ist ein Text, dessen Tag und Monat für sich möglich sind; die Monate eines Mietverhältnisses folgen dem', () => {
+  for (const yes of ['2025-01-01', '2025-02-30', '2025-04-31', '0000-01-01']) assert.equal(rollsToDay(yes), true, yes)
+  for (const no of ['2025-13-01', '2025-00-10', '2025-03-00', '2025-03-32', '2025-1-5', '', 'unbekannt', null, undefined, 20250101]) assert.equal(rollsToDay(no), false, String(no))
+  const year = { from: '2025-01-01', to: '2025-12-31' }
+  assert.deepEqual(tenancyMonths({ start: '2025-13-01', end: null }, year), [])
+  assert.deepEqual(tenancyMonths({ start: '2025-01-01', end: '2025-00-10' }, year), [])
+  assert.deepEqual(tenancyMonths({ start: '2025-10-31', end: '2025-11-31' }, year), ['2025-10', '2025-11', '2025-12'])
 })

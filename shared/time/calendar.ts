@@ -57,6 +57,13 @@ export function isRealDay(value: unknown): value is string {
   return f >= 0 && isReal((f / 10000) | 0, ((f / 100) | 0) % 100, f % 100)
 }
 
+// Ein Text 'JJJJ-MM-TT' mit Monat 01 bis 12 und Tag 01 bis 31: genau die Texte, die `dayNumber` zählt.
+export function isCountable(value: unknown): value is string {
+  const f = fields(value)
+  const month = ((f / 100) | 0) % 100
+  return f >= 0 && month >= 1 && month <= 12 && f % 100 >= 1 && f % 100 <= 31
+}
+
 // Gemerkt wie bisher `toUTC` in calc.ts und monthRate.ts (#651): Der Kern fragt dieselben Texte (Einzug, Auszug,
 // Grenzen des Zeitraums) zehntausendfach, und das Nachsehen kostet gemessen die Hälfte des Lesens der zehn Zeichen. Der
 // Wert hängt nur am Text. Begrenzt, damit ein lange laufender Server nicht wächst; beim Überlauf wird geleert, das
@@ -70,8 +77,9 @@ const ODD = new Set<string>()
 const ODD_MAX = 1000
 let oddFull = false
 
-// Die Nummer eines Tages. Wirft bei jedem Text, der nicht die Form 'JJJJ-MM-TT' hat; einen Tag der richtigen Form, den
-// es nicht gibt, zählt sie weiter wie der bisherige Kern (der 30. Februar ist der 2. März).
+// Die Nummer eines Tages. Wirft bei jedem Text, der nicht die Form 'JJJJ-MM-TT' hat, und bei einem Monat außerhalb von
+// 01 bis 12 oder einem Tag außerhalb von 01 bis 31; einen Tag in diesen Grenzen, den es nicht gibt, zählt sie weiter
+// wie der bisherige Kern (der 30. Februar ist der 2. März).
 export function dayNumber(d: string): number {
   const hit = NUMBERS.get(d)
   if (hit !== undefined) return hit
@@ -80,8 +88,10 @@ export function dayNumber(d: string): number {
   const year = (f / 10000) | 0
   const month = ((f / 100) | 0) % 100
   const day = f % 100
-  // Ein Monat, den es nicht gibt, läuft ins Nachbarjahr über.
-  const value = month >= 1 && month <= 12 ? dayNumberOf(year, month, day) : dayNumberOf(year + Math.floor((month - 1) / 12), ((month + 11) % 12) + 1, day)
+  // Überlauf nur, wo Tag und Monat für sich möglich sind (30.02., 31.04.), nach derselben Regel wie das Lesen an der
+  // Grenze (#1374, readableDays.ts): Ein Monat 13 oder ein Tag 0 ist kein verrutschter Tag, sondern keiner.
+  if (!isCountable(d)) throw new UnreadableDate(`Kein Datum: „${d}“ hat einen Monat oder Tag, den es nicht gibt.`)
+  const value = dayNumberOf(year, month, day)
   if (!isReal(year, month, day)) {
     if (ODD.size >= ODD_MAX) oddFull = true
     else ODD.add(d)

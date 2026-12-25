@@ -1,7 +1,6 @@
 // Berechnungs-Engine für die Nebenkostenabrechnung.
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
-import { addDays, dayAfter, dayBefore, dayNumber, isDay } from '../../shared/time/day.ts'
-import { isDayForm } from '../../shared/calendarDay.ts'
+import { addDays, dayAfter, dayBefore, dayNumber, isDay, rollsToDay } from '../../shared/time/day.ts'
 import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, union, type Span } from '../../shared/time/span.ts'
 import { measure } from '../../shared/time/measure.ts'
 import { addMonths } from '../../shared/time/month.ts'
@@ -1464,9 +1463,9 @@ export { compareText, largestRemainder }
 // und der getrennten Heizkostenabrechnung zählen mit dieser Funktion, damit sie dieselben Monate
 // abfragen, die die Abrechnung anrechnet (Durchsicht #311, M1/S1).
 // Die Planer für den Wechsel des Zeitraums (db/periodChange.ts und Verwandte) fragen mit dem gespeicherten Bestand: Ein
-// Einzug oder Auszug, der kein Tag der Form JJJJ-MM-TT ist, hat wie bisher keinen Monat (die Zeitlogik würfe sonst).
+// Einzug oder Auszug, mit dem sich nicht zählen lässt (`rollsToDay`), hat keinen Monat (die Zeitlogik würfe sonst).
 export const tenancyMonths = (t: { start: string, end: string | null }, p: Pick<BillingPeriod, 'from' | 'to'>): string[] =>
-  (!isDayForm(t.start) || (t.end && !isDayForm(t.end)) ? [] : periodMonths(p).filter((m) => monthShare(t, m).days > 0))
+  (!rollsToDay(t.start) || (t.end && !rollsToDay(t.end)) ? [] : periodMonths(p).filter((m) => monthShare(t, m).days > 0))
 
 // Ein angebrochener Monat, in dem eine Abrechnung Vorauszahlung anteilig anrechnet (#311): `cents` ist
 // der angesetzte Betrag, `fullCents` die volle Rate desselben Monats, beides für das, was diese

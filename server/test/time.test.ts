@@ -172,9 +172,10 @@ test('Kein Datum: jede Funktion wirft, keine rechnet still weiter', () => {
 // Regel 2 (day.ts): Die Form stimmt, den Tag gibt es nicht. Er zählt überall als der Tag, auf den er überläuft.
 test('Ein Tag, den es nicht gibt: überall derselbe Tag, verglichen über die Nummer', () => {
   assert.equal(dayOf(dayNumber('2025-02-30')), '2025-03-02')
-  assert.equal(dayOf(dayNumber('2025-13-01')), '2026-01-01')
-  assert.equal(dayOf(dayNumber('2025-00-10')), '2024-12-10')
-  assert.equal(dayOf(dayNumber('2025-03-00')), '2025-02-28')
+  assert.equal(dayOf(dayNumber('2025-04-31')), '2025-05-01')
+  // Überlauf nur, wo Tag (1 bis 31) und Monat (1 bis 12) für sich möglich sind, wie beim Lesen an der Grenze (#1374,
+  // readableDays.ts): Ein Monat 13 oder ein Tag 0 ist kein verrutschter Tag, sondern keiner.
+  for (const none of ['2025-13-01', '2025-00-10', '2025-03-00', '2025-03-32', '2025-99-99', '0000-00-00']) assert.throws(() => dayNumber(none), RangeError, none)
   assert.equal(dayBefore('2025-02-30'), '2025-03-01')
   assert.equal(monthOf('2025-02-30'), '2025-03')
   assert.equal(shiftMonths('2025-02-30', 1), '2025-04-02')
@@ -202,7 +203,8 @@ test('Ein Tag, den es nicht gibt: überall derselbe Tag, verglichen über die Nu
   const odd = (d: Day): Day => {
     const day = Number(d.slice(8, 10))
     const before = addMonths(monthOf(d), -1)
-    return day <= 3 ? `${before}-${String(daysInMonth(before) + day).padStart(2, '0')}` : d
+    // Höchstens der 31.: Ein Tag 32 läuft nicht über, ihn gibt es nicht (#1374).
+    return day <= 3 && daysInMonth(before) + day <= 31 ? `${before}-${String(daysInMonth(before) + day).padStart(2, '0')}` : d
   }
   let tried = 0
   for (let i = 0; i < RUNS; i++) {
@@ -225,7 +227,8 @@ test('Ein Tag, den es nicht gibt: überall derselbe Tag, verglichen über die Nu
     assert.equal(measure('degreeDays', oa, table), measure('degreeDays', a, table))
     assert.equal(daysInMonthOf(oa, monthOf(b.from)), daysInMonthOf(a, monthOf(b.from)))
   }
-  assert.ok(tried > RUNS / 10, `${tried} Paare mit einem überlaufenden Text`)
+  // Nur nach Februar, April, Juni, September, November und nur bis zum 31. kann ein Tag überlaufen.
+  assert.ok(tried > RUNS / 25, `${tried} Paare mit einem überlaufenden Text`)
 })
 
 // Eine Spanne mit Ende vor dem Beginn hat keinen Tag, in jeder Funktion.
