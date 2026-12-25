@@ -622,6 +622,73 @@ test('Invariante: Bestände mit Zimmern - Summe, Vorzeichen, Eigenanteil im Verm
   assert.ok(covered.warmRest >= 20 && covered.sub >= 20 && covered.self >= 10, `zu wenige Fälle mit Bezugszähler: ${JSON.stringify(covered)}`)
 })
 
+// ---------- „Wie bisher“ und ohne Angabe (#1371) ----------
+
+const pick = <T>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)] as T
+const asBefore = { referenceMeterId: null, behindMeterIds: null, key: 'standard' as const, unitIds: null, subMeters: [] }
+test('Ganzjährig ausgenommenes Zimmer (#1371): „wie bisher“ rechnet wie ohne Angabe, der Rest geht auch auf seinen Teil', () => {
+  const [ohne, gewählt] = [{}, { meterRest: asBefore }].map((chosen) => settle(source({
+    units: [unit('a', { areaM2: 20 }), unit('wg', { name: 'WG', areaM2: 40, participates: false }), unit('z1', { areaM2: 20, parentUnitId: 'wg' }), unit('z2', { areaM2: 20, parentUnitId: 'wg', participates: false })],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-z1', 'z1')], meters: [gauge('zh', null), gauge('za', 'a'), gauge('zw', 'wg')],
+    readings: [...used('zh', 100), ...used('za', 40), ...used('zw', 40)], costItems: [water({ amountCents: 100000, ...chosen })],
+  })))
+  for (const s of [ohne, gewählt]) {
+    if (!s) assert.fail('keine Abrechnung')
+    assert.deepEqual([shareOf(s, 't-a'), shareOf(s, 't-z1'), landlordPart(s, 'outsideUnit')], [50000, 25000, 25000])
+    assert.match(s.notices.find((n) => n.code === 'rooms.outside-basis')?.text ?? '', /250,00 €/)
+  }
+})
+
+// Alles außer den Worten: Der Rechenweg nennt mit einer Wahl den Bezugszähler, und die Hinweise zum Rest haben eigene Sätze.
+const withoutWords = (s: ComputedSettlement) => ({
+  ...JSON.parse(JSON.stringify(s, (key, value: unknown) => (['steps', 'basisText', 'basis', 'notices', 'warnings', 'legalBasis'].includes(key) ? undefined : value))) as object,
+  rooms: s.notices.filter((n) => n.code.startsWith('rooms.')).map((n) => n.text),
+})
+test('Invariante (#1371): „wie bisher“ und ohne Angabe ergeben in zufälligen Beständen mit Zimmern dieselbe Abrechnung', () => {
+  const seen = { outsideRoom: 0, partly: 0, rest: 0, ownRest: 0, noPersons: 0, warm: 0, short: 0 }
+  for (let i = 0; i < 1500; i++) {
+    const r = makeRng(1_371_000 + i * 7919)
+    const int = (n: number): number => Math.floor(r() * n)
+    const day = (from: number, span: number): string => `2025-${String(from + int(span)).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`
+    const noArea = r() < 0.15
+    const units: SnapshotUnit[] = [unit('wg', { areaM2: noArea ? 0 : 40 + int(60), participates: false })]
+    const tenancies: SnapshotTenancy[] = []
+    const persons = r() < 0.3 ? 0 : 1 + int(3)
+    const add = (id: string, over: Partial<SnapshotUnit>) => {
+      const kind = int(8)
+      const change = day(3, 8)
+      const usage = kind === 0 ? 'ausgenommen' : kind === 1 ? 'eigen' : 'vermietet'
+      const next = kind === 2 ? 'ausgenommen' : kind === 3 ? 'eigen' : null
+      units.push(unit(id, { areaM2: r() < 0.1 || (noArea && 'parentUnitId' in over) ? 0 : 8 + int(25), participates: usage === 'vermietet', selfUsed: usage === 'eigen', selfPersons: 1, ...(next ? { usageChanges: [{ from: change, usage: next }] } : {}), ...over }))
+      if (usage !== 'vermietet' || kind === 4) return
+      const end = next ? `2025-0${1 + int(2)}-15` : r() < 0.3 ? day(4, 8) : null
+      tenancies.push(tenancy(`t-${id}`, id, { start: '2024-01-01', end, persons, personHistory: [{ from: '2024-01-01', persons }] }))
+    }
+    const others = Array.from({ length: 1 + int(3) }, (_, k) => `u${k}`)
+    const rooms = Array.from({ length: 2 + int(3) }, (_, k) => `z${k}`)
+    for (const id of others) add(id, {})
+    for (const id of rooms) add(id, { parentUnitId: 'wg' })
+    const metered = others.filter(() => r() < 0.85)
+    const warm = r() < 0.2 ? [gauge('w0', pick(r, [...others, ...rooms]), 'warmwasser')] : []
+    const meters = [gauge('zh', null), gauge('zwg', 'wg'), ...metered.map((id) => gauge(`m${id}`, id)), ...warm]
+    const amounts = new Map(meters.filter((m) => m.unitId).map((m) => [m.id, 1 + int(80)]))
+    const main = [...amounts.values()].reduce((a, x) => a + x, 0) + (r() < 0.15 ? -5 : int(50))
+    const short = r() < 0.1
+    const costItems = [water({ amountCents: (r() < 0.2 ? -1 : 1) * (1000 + int(200000)), roomSplit: r() < 0.5 ? 'persons' : 'area' })]
+    const src = source({ units, tenancies, meters, readings: [...[...amounts].flatMap(([id, x]) => used(id, x)), ...(short ? [{ meterId: 'zh', date: '2025-04-30', value: 0 }, { meterId: 'zh', date: '2025-12-31', value: main }] : used('zh', main))], costItems })
+    const [ohne, gewählt] = [settle(src), settle({ ...src, costItems: costItems.map((c) => ({ ...c, meterRest: asBefore })) })]
+    assert.deepEqual(withoutWords(gewählt), withoutWords(ohne), `Fall ${i}: ${JSON.stringify(src)}`)
+    if (rooms.some((id) => units.some((u) => u.id === id && !u.participates && !u.selfUsed))) seen.outsideRoom++
+    if (rooms.some((id) => units.some((u) => u.id === id && u.usageChanges?.[0]?.usage === 'ausgenommen'))) seen.partly++
+    if (codes(ohne).some((c) => c === 'meter.main-rest-shared' || c === 'meter.main-gap')) seen.rest++
+    if (landlordPart(ohne, 'mainMeterRest') !== 0) seen.ownRest++
+    if (codes(ohne).includes('item.no-basis')) seen.noPersons++
+    if (warm.length > 0) seen.warm++
+    if (short) seen.short++
+  }
+  assert.ok(Object.values(seen).every((n) => n > 5), JSON.stringify(seen))
+})
+
 // ---------- Nachbesserung Task 3 (Durchsicht) ----------
 
 test('Wohnungszähler nach Personentagen ohne Personen: Hinweis item.no-basis mit Betrag, Teil sichtbar beim Vermieter', () => {

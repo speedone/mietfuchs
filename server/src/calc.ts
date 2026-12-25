@@ -8856,10 +8856,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           return ms.length === 0 ? [] : [[flatId, splitFlat(flatId, ms.reduce((a, m) => a + yearUse(m), 0), b, unitSuffix)] as const]
         }))
         const splitOf = (unitId: string) => splits.get(flatIdOfRoom.get(unitId) ?? '')
+        // Zimmer außerhalb bei „wie bisher“ ohne Zwischenzähler: Verbrauch und Rest in einem Schritt, wie ohne Angabe; in zweien
+        // gerechnet, entschiede Rechenrauschen über den halben Cent im Hinweis (#1371).
+        const roomsWithRest = standardMeasured && plan.subs.length === 0 && plan.rest * per !== 0 && plan.measuredIn + plan.outside > 0
         for (const sp of splits.values()) {
           if (sp.noBasis !== null) warn('item.no-basis', `${where}: Zähler der Wohnung auf die Zimmer nach Personentagen: ${sp.noBasis} - dieser Teil (${fmtCents(roundHalfAway(sp.landlord * per))}) geht an den Vermieter.`, itemSubject(item))
           outsideRaw += outsideOfSplit(sp) * per
-          for (const x of sp.outside) toRoomOutside(x.unit, x.qty * per)
+          if (!roomsWithRest) for (const x of sp.outside) toRoomOutside(x.unit, x.qty * per)
         }
         // Ein Zimmer zahlt seinen Teil des Zählers der Wohnung und dazu, was ein eigener Zähler einer anderen Art misst
         // (Warmwasser neben dem Kaltwasser der Wohnung); ohne eigenen Zähler ist das 0.
@@ -8947,7 +8950,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
               days: diy,
             })
             selfRaw += restRaw * own.share
-            mainRestRaw += restRaw * (1 - own.share)
+            // „Wie bisher“ ohne Zwischenzähler ist derselbe Weg wie ohne Angabe, auch beim Runden (#1371): Dort steht der ganze Rest als
+            // Rest des Hauptzählers da, und `landlordReasonCents` nimmt den Eigenanteil danach heraus (#1331, bis #1351).
+            if (isStandard && plan.subs.length === 0) {
+              mainRestRaw += restRaw
+              mainRestSelfRaw = restRaw * own.share
+            } else mainRestRaw += restRaw * (1 - own.share)
             // Die Sätze wie beim Rest des Hauptzählers (#116, `meter.unit-without-meter`); die Lücke nennt `meter.unit-partial`.
             // Bei einem anderen Bezugszähler kann eine Einheit einen Zähler haben, der nur nicht dahinter hängt: Dann sagt
             // der Hinweis das und rät zu den Teilnehmern, statt einen fehlenden Zähler zu behaupten.
@@ -8984,7 +8992,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             const measuredOutside = groupUnits.filter((u) => usageIn(u).phased).reduce((a, u) => a + spanUse(u, 'ausgenommen'), 0)
             const roomsOutsideUse = groupUnits.reduce((a, u) => a + (splitOf(u.id)?.excluded.get(u.id) ?? 0), 0)
             const measuredAll = groupUnits.reduce((a, u) => a + (splitOf(u.id)?.roomTotal.get(u.id) ?? 0) + unitUse(u.id, yFrom, yTo), 0)
-            groupUse = isStandard ? measuredAll + plan.outside : measuredAll - measuredOutside - roomsOutsideUse
+            // Bei 'standard' alles hinter dem Bezug, also der Zähler der Wohnung ganz, auch der Teil ihrer Zimmer außerhalb (#1371)
+            groupUse = isStandard ? plan.measuredIn + plan.outside : measuredAll - measuredOutside - roomsOutsideUse
             // Nur Rechenrauschen übrig: Alles Gemessene lag außerhalb
             if (Math.abs(groupUse) < 1e-9 * Math.abs(measuredAll)) groupUse = 0
             if (!(groupUse > 0)) partToLandlord(restRaw, restWhat, 'die Zähler der Empfänger zeigen keinen Verbrauch')
@@ -8998,7 +9007,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
                 e.texts.push(`${restWhat} nach Verbrauch: ${fmtNum(Math.round(c * 100) / 100)} von ${fmtNum(Math.round(groupUse * 100) / 100)}${unitSuffix}`)
               }
               selfRaw += b.selfUnits.filter((u) => groupSet.has(u.id)).reduce((a, u) => a + selfUse(u), 0) * f
-              if (isStandard) outsideRaw += (measuredOutside + roomsOutsideUse + plan.outside) * f
+              if (isStandard) {
+                outsideRaw += (measuredOutside + plan.outside + [...splits.values()].reduce((a, sp) => a + outsideOfSplit(sp), 0)) * f
+                for (const sp of splits.values()) for (const x of sp.outside) toRoomOutside(x.unit, roomsWithRest ? item.amountCents * (x.qty / groupUse) : x.qty * f)
+              }
             }
           } else if (restKey !== 'standard') byKey(restKey, restRaw, mr.unitIds === null ? null : groupIds, restWhat, true)
         }
