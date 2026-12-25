@@ -221,6 +221,34 @@
    "rueckstand-evtl-mehr": 9
   }
  },
+ "Zählerwechsel am selben Tag": {
+  "1": {
+   "zaehlerwechsel-selber-tag": 272
+  },
+  "2": {
+   "zaehlerwechsel-selber-tag": 241
+  },
+  "3": {
+   "zaehlerwechsel-selber-tag": 106
+  },
+  "4": {
+   "guthaben-nach-auszug": 1,
+   "zaehlerwechsel-selber-tag": 476
+  },
+  "5": {
+   "zaehlerwechsel-selber-tag": 317
+  },
+  "6": {
+   "zaehlerwechsel-selber-tag": 138
+  },
+  "7": {
+   "zaehlerwechsel-selber-tag": 166
+  },
+  "8": {
+   "guthaben-nach-auszug": 1,
+   "zaehlerwechsel-selber-tag": 113
+  }
+ },
  "abweichende Heizperiode": {
   "1": {},
   "2": {},

@@ -59,7 +59,7 @@ import { calendarYearPeriod, parsePeriodKey, periodLabel, periodsBetween, rulesO
 import { plantRules } from '../../shared/heatingPeriod.ts'
 import type { BillingPeriod, PeriodKey } from '../../shared/types.ts'
 import type { Db } from '../src/store.ts'
-import { COMPARE_TODAY, straightOf, type CompareStock } from './kernelStocks.ts'
+import { COMPARE_TODAY, orderedOf, straightOf, type CompareStock } from './kernelStocks.ts'
 import { ALLOWED_DIFFERENCES } from './kernelDifferences.ts'
 
 export { ALLOWED_DIFFERENCES }
@@ -592,7 +592,8 @@ export const currentOutputs = (stock: CompareStock, options: CompareOptions = {}
 
 export function compareStock(old: Kernel, kernel: KernelName, stock: CompareStock, options: CompareOptions = {}): Comparison {
   // Zu einem krumm geschriebenen Bestand rechnet der Kern von heute auch den richtig geschriebenen: das Maß für die Liste.
-  const straight = kernel === 'kern029' ? straightOf(stock) : undefined
+  // Ebenso zu einem Bestand mit umgekehrt eingetragenen Zählerwechseln den mit der wirklichen Reihenfolge (#1361).
+  const straight = kernel === 'kern029' ? straightOf(stock) ?? orderedOf(stock) : undefined
   const reference = straight === undefined ? undefined : (options.reference ?? currentOutputs(straight, { ...(options.asOf === undefined ? {} : { asOf: options.asOf }), ...outputOptions(options) }))
   // `oldOutputs`: die Ausgaben des Stands, wenn der Aufrufer sie schon hat (in einem eigenen Prozess gerechnet).
   return judge(kernel, stock, options.oldOutputs ?? outputsOf(old, stock, options.asOf ?? COMPARE_TODAY, outputOptions(options)), options.nowOutputs ?? currentOutputs(stock, options), options.asOf ?? COMPARE_TODAY, null, reference)
