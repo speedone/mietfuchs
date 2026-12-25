@@ -182,6 +182,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vorauszahlung für die Heizung abteilen, Mieterwechsel, Mieterhöhung), rechnen mit demselben Wert, brechen an ihm nicht mehr
   ab und ändern nur, was Sie ändern. Der Kontoauszug bleibt nutzbar, wenn bei einem Mietverhältnis der Einzug unlesbar ist:
   Nur für Umsätze, die zu dessen Objekt gehören könnten, fehlt der Vorschlag, und die Seite nennt das Mietverhältnis
+  ab und ändern nur, was Sie ändern. Auch Fristen rechnen mit dem gelesenen Tag: Steht in alten Daten ein Versanddatum
+  „30.02.“, endet die Einwendungsfrist von zwölf Monaten jetzt am 02.03. des Folgejahres (vorher am 28.02.), ebenso
+  Verjährung, Prüfpflichten und die Fristen der CO₂-Erstattung. Lässt sich ein solches Datum gar nicht lesen, nennt
+  Mietfuchs für diesen Versand, diese Erstattung oder diese Prüfung keine Frist und sagt es dort, statt eine zu raten
   ([#1363](https://github.com/speedone/mietfuchs/issues/1363), [#1374](https://github.com/speedone/mietfuchs/issues/1374)).
 - Eingang: Ersetzt eine Belegzeile beim Verknüpfen den Betrag einer Position, deren Abrechnung schon abgeschlossen ist, fragt
   Mietfuchs jetzt vorher nach, mit altem und neuem Betrag. Kommt etwa zur abgerechneten Grundsteuer über 2.000 € eine
