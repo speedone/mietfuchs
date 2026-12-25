@@ -45,6 +45,13 @@ import * as fuel from '../src/fuel.ts'
 import * as co2Refund from '../src/co2Refund.ts'
 import * as halfSplit from '../src/halfSplit.ts'
 import * as outflow from '../src/outflow.ts'
+import * as heating from '../src/heating.ts'
+import * as co2 from '../src/co2.ts'
+import * as ownedWindow from '../src/ownedWindow.ts'
+import * as cheapRent from '../src/cheapRent.ts'
+import * as rentAllocation from '../src/rentAllocation.ts'
+import * as meterRest from '../src/meterRest.ts'
+import * as caretaker from '../src/caretaker.ts'
 import { DEFAULT_SETTINGS } from '../src/defaults.ts'
 import { lettersOf } from '../../shared/letter.ts'
 import { calendarYearPeriod, parsePeriodKey, periodLabel, periodsBetween, rulesOf, settlementDeadline, startYearOf } from '../../shared/period.ts'
@@ -58,7 +65,7 @@ export { ALLOWED_DIFFERENCES }
 export { COMPARE_TODAY, randomCompareStock, type CompareStock } from './kernelStocks.ts'
 
 // Der Kern von heute, in derselben Form wie ein Bündel (`KERNEL_MODULES` in scripts/kernel-bundle.mjs).
-export const CURRENT_KERNEL = { calc, snapshot, propertyMemo, ledgerStatements, settlementClaims, unitConsumption, co2Sheet, invoice, settlementExport, frozenStand, supplement, dhw, fuel, co2Refund, halfSplit, outflow, dryRun }
+export const CURRENT_KERNEL = { calc, snapshot, propertyMemo, ledgerStatements, settlementClaims, unitConsumption, co2Sheet, invoice, settlementExport, frozenStand, supplement, heating, dhw, co2, co2Refund, halfSplit, fuel, ownedWindow, cheapRent, outflow, rentAllocation, meterRest, caretaker, dryRun }
 export type Kernel = typeof CURRENT_KERNEL
 export type KernelName = 'kernBasis' | 'kern029'
 
@@ -290,76 +297,76 @@ export function frozenReadersOf(k: Kernel, settlement: unknown, options: { stric
 
 // Ein Aufruf einer Funktion des Kerns mit den Argumenten, mit denen ein vorhandener Test sie rief (#1340,
 // server/test/fixtures/kern/aufrufe.jsonl.gz, gelesen mit `readCalls` und `decodeCall` aus coverageDriver.ts).
-// `module` nennt das Modul des Kerns (`KERNEL_MODULES` in scripts/kernel-bundle.mjs); ohne Angabe calc.
-export type KernelCall = { fn: string; args: unknown[]; module?: string }
+// `mod` nennt die Datei des Moduls (`heating.ts`, `dhw.ts` …) und fehlt bei calc.ts.
+export type KernelCall = { mod?: string; fn: string; args: unknown[] }
+// Unter welchem Namen das Modul eines Aufrufs im Kern steht (`KERNEL_MODULES` in scripts/kernel-bundle.mjs).
+export const moduleOfCall = (call: Pick<KernelCall, 'mod'>): string => (call.mod ?? 'calc.ts').replace(/\.ts$/, '')
 
-// Unter welcher Art und welchem Schlüssel das Ergebnis eines Aufrufs steht. Für die Einstiegsfunktionen dieselbe Form
-// wie bei einem Bestand (`abrechnung/<Objekt>/<Zeitraum>`, `steuer/<Objekt>/<Jahr>` …), damit die Liste gewollter
-// Abweichungen dieselben Einträge auf sie anwendet; das „Objekt“ ist die Kennung des Aufrufs. Jede andere Funktion, auch
-// aus einem anderen Modul, steht unter `aufruf/<Kennung>/<Modul>.<Funktion>`: So läuft ein neu mitgeschriebener Aufruf
-// (dhw, fuel, co2Refund, halfSplit, outflow) ohne Änderung hier mit.
-function keysOfCall(call: KernelCall, id: string): { kind: string; key: string; raw?: string } {
-  const module = call.module ?? 'calc'
+// Unter welcher Art und welchem Schlüssel das Ergebnis eines Aufrufs steht. Für die Einstiegsfunktionen von calc.ts
+// dieselbe Form wie bei einem Bestand (`abrechnung/<Objekt>/<Zeitraum>`, `steuer/<Objekt>/<Jahr>` …), damit die Liste
+// gewollter Abweichungen dieselben Einträge auf sie anwendet; das „Objekt“ ist die Kennung des Aufrufs. Jede andere
+// Funktion, auch aus einem anderen Modul, steht unter `aufruf/<Kennung>/<Modul>.<Funktion>`: So läuft ein neu
+// mitgeschriebener Aufruf ohne Änderung hier mit.
+function keysOfCall(call: KernelCall, id: string): { key: string; raw?: string } {
+  const module = moduleOfCall(call)
   const first = call.args[0]
   const snap = isPlain(first) ? first : {}
   const period = isPlain(snap.period) && typeof snap.period.key === 'string' ? snap.period.key : String(snap.year ?? 'x')
   const year = String(snap.year ?? 'x')
   if (module === 'calc') {
-    if (call.fn === 'computeSettlement') return { kind: 'abrechnung', key: `abrechnung/${id}/${period}`, raw: `rohwerte/${id}/${period}` }
-    if (call.fn === 'taxReport') return { kind: 'steuer', key: `steuer/${id}/${year}` }
-    if (call.fn === 'taxReportFor') return { kind: 'steuer', key: `steuer/${String(call.args[1])}/${String(call.args[2])}` }
-    if (call.fn === 'rentLedger') return { kind: 'mietkonto', key: `mietkonto/${id}/${year}` }
-    if (call.fn === 'rentStatement') return { kind: 'auszug', key: `auszug/${id}/${year}/${String(call.args[1])}` }
-    if (call.fn === 'consumptionOverview') return { kind: 'verbrauch', key: `verbrauch/${id}/${period}` }
+    if (call.fn === 'computeSettlement') return { key: `abrechnung/${id}/${period}`, raw: `rohwerte/${id}/${period}` }
+    if (call.fn === 'taxReport') return { key: `steuer/${id}/${year}` }
+    if (call.fn === 'taxReportFor') return { key: `steuer/${String(call.args[1])}/${String(call.args[2])}` }
+    if (call.fn === 'rentLedger') return { key: `mietkonto/${id}/${year}` }
+    if (call.fn === 'rentStatement') return { key: `auszug/${id}/${year}/${String(call.args[1])}` }
+    if (call.fn === 'consumptionOverview') return { key: `verbrauch/${id}/${period}` }
   }
-  return { kind: 'aufruf', key: `aufruf/${id}/${module}.${call.fn}` }
+  return { key: `aufruf/${id}/${module}.${call.fn}` }
 }
 
-// Das Ergebnis eines Aufrufs auf dem Kern `k`. Wirft der Kern (manche Tests prüfen genau das), steht die Meldung als Wert
-// da. Die Abrechnung bekommt `onAllocation` dazu, für die Rohwerte; Rückrufe schreibt die Mitschrift nicht mit.
-// Der Tag: Viele Tests rufen ohne `asOf`, der Kern fragt dann „heute“; für beide Seiten steht es auf `today`.
-export function callOutputs(k: Kernel, call: KernelCall, id: string, today: string, options: { strict?: boolean } = {}): Outputs {
+// Das Ergebnis eines Aufrufs auf dem Kern `k`. `fresh` liefert den Aufruf jedes Mal neu aus seiner Zeile: Die Argumente
+// tragen Rückrufe und lassen sich nicht kopieren, und kein Kern soll sehen, was ein anderer an ihnen verändert hat.
+// Wirft der Kern (manche Tests prüfen genau das), steht die Meldung als Wert da. Die Abrechnung bekommt `onAllocation`
+// dazu, für die Rohwerte. Der Tag: Viele Tests rufen ohne `asOf`, der Kern fragt dann „heute“; für beide Seiten steht es
+// auf `today`.
+export function callOutputs(k: Kernel, fresh: () => KernelCall, id: string, today: string, options: { strict?: boolean } = {}): Outputs {
+  const call = fresh()
   const { key, raw } = keysOfCall(call, id)
-  const module = call.module ?? 'calc'
+  const module = moduleOfCall(call)
   const fn = (k as unknown as Record<string, Loose | undefined>)[module]?.[call.fn]
   if (typeof fn !== 'function') {
     if (options.strict) throw new Error(`Vergleichslauf: ${module}.${call.fn} gibt es im Kern von heute nicht mehr; die Aufrufe sind neu mitzuschreiben (scripts/kern-abdeckung.mjs --ernten).`)
     return raw === undefined ? { [key]: MISSING } : { [key]: MISSING, [raw]: MISSING }
   }
-  const args = structuredClone(call.args)
+  const args = call.args
   const traces: calc.AllocationTrace[] = []
   if (raw !== undefined) args[1] = { ...(isPlain(args[1]) ? args[1] : {}), onAllocation: (t: calc.AllocationTrace) => traces.push(t) }
   const previousToday = process.env.NKA_TEST_TODAY
   process.env.NKA_TEST_TODAY = today
   const out: Outputs = {}
+  const guarded = (compute: () => unknown): unknown => {
+    try {
+      return compute()
+    } catch (e) {
+      return { $fehler: e instanceof Error ? e.message : String(e) }
+    }
+  }
   try {
-    out[key] = Reflect.apply(fn, undefined, args)
-  } catch (e) {
-    out[key] = { $fehler: e instanceof Error ? e.message : String(e) }
+    out[key] = guarded(() => Reflect.apply(fn, undefined, args))
+    if (raw !== undefined) out[raw] = traces
+    // Zum Mietkonto eines Aufrufs die Auszüge seiner Mietverhältnisse, mit demselben Schnappschuss und denselben
+    // Angaben: An ihnen misst die Liste die neuen Felder des Mietkontos (Endsaldo, Zeitraum ohne Kaltmiete).
+    if (module === 'calc' && call.fn === 'rentLedger' && isPlain(args[0]) && typeof (k.calc as Loose).rentStatement === 'function') {
+      const year = String(args[0].year ?? 'x')
+      for (const t of Array.isArray(args[0].tenancies) ? args[0].tenancies : []) {
+        if (!isPlain(t) || typeof t.id !== 'string') continue
+        const tenancyId = t.id
+        out[`auszug/${id}/${year}/${tenancyId}`] = guarded(() => { const again = fresh(); return k.calc.rentStatement(again.args[0] as snapshot.Snapshot, tenancyId, (isPlain(again.args[1]) ? again.args[1] : {}) as calc.LedgerOptions) })
+      }
+    }
   } finally {
     if (previousToday === undefined) delete process.env.NKA_TEST_TODAY
     else process.env.NKA_TEST_TODAY = previousToday
-  }
-  if (raw !== undefined) out[raw] = traces
-  // Zum Mietkonto eines Aufrufs die Auszüge seiner Mietverhältnisse, mit demselben Schnappschuss und denselben Angaben:
-  // An ihnen misst die Liste die neuen Felder des Mietkontos (Endsaldo, Zeitraum ohne Kaltmiete).
-  if (module === 'calc' && call.fn === 'rentLedger' && isPlain(args[0]) && typeof (k.calc as Loose).rentStatement === 'function') {
-    const year = String(args[0].year ?? 'x')
-    const tenancies = Array.isArray(args[0].tenancies) ? args[0].tenancies : []
-    process.env.NKA_TEST_TODAY = today
-    try {
-      for (const t of tenancies) {
-        if (!isPlain(t) || typeof t.id !== 'string') continue
-        try {
-          out[`auszug/${id}/${year}/${t.id}`] = k.calc.rentStatement(structuredClone(call.args[0]) as snapshot.Snapshot, t.id, (isPlain(call.args[1]) ? structuredClone(call.args[1]) : {}) as calc.LedgerOptions)
-        } catch (e) {
-          out[`auszug/${id}/${year}/${t.id}`] = { $fehler: e instanceof Error ? e.message : String(e) }
-        }
-      }
-    } finally {
-      if (previousToday === undefined) delete process.env.NKA_TEST_TODAY
-      else process.env.NKA_TEST_TODAY = previousToday
-    }
   }
   return out
 }
@@ -368,7 +375,8 @@ export function callOutputs(k: Kernel, call: KernelCall, id: string, today: stri
 // der Schnappschuss des Aufrufs als Bestand eines Objekts mit der Kennung des Aufrufs.
 export function stockOfCall(call: KernelCall, id: string): { stock: CompareStock; snapshot: snapshot.Snapshot | null } {
   const first = call.args[0]
-  if (!isPlain(first)) return { stock: { units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [] }, snapshot: null }
+  const empty: CompareStock = { units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [] }
+  if (moduleOfCall(call) !== 'calc' || !isPlain(first)) return { stock: empty, snapshot: null }
   if (Array.isArray(first.properties) || !isPlain(first.period)) return { stock: first as unknown as CompareStock, snapshot: null }
   const snap = first as unknown as snapshot.Snapshot
   const ownership = isPlain(first.ownership) ? first.ownership : {}
@@ -379,10 +387,13 @@ export function stockOfCall(call: KernelCall, id: string): { stock: CompareStock
 }
 
 // Ein Aufruf durch einen Stand und den Kern von heute. `nowOutputs`: das Ergebnis von heute, wenn es schon da ist.
-export function compareCall(old: Kernel, kernel: KernelName, call: KernelCall, id: string, options: { today?: string; now?: Kernel; nowOutputs?: Outputs } = {}): Comparison {
+export function compareCall(old: Kernel, kernel: KernelName, fresh: () => KernelCall, id: string, options: { today?: string; now?: Kernel; nowOutputs?: Outputs } = {}): Comparison {
   const today = options.today ?? COMPARE_TODAY
+  const call = fresh()
   const { stock, snapshot: given } = stockOfCall(call, id)
-  return judge(kernel, stock, callOutputs(old, call, id, today), options.nowOutputs ?? callOutputs(options.now ?? CURRENT_KERNEL, call, id, today, { strict: true }), today, given)
+  // Der Tag, zu dem der Aufruf rechnet: seine eigene Angabe `asOf`, sonst „heute“.
+  const own = call.args.map((x) => (isPlain(x) && typeof x.asOf === 'string' ? x.asOf : null)).find((x) => x !== null)
+  return judge(kernel, stock, callOutputs(old, fresh, id, today), options.nowOutputs ?? callOutputs(options.now ?? CURRENT_KERNEL, fresh, id, today, { strict: true }), own ?? today, given)
 }
 
 // ---------- Vergleich ----------

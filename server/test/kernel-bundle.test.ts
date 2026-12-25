@@ -21,7 +21,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 // Tags aufnimmt (`KERNEL_MODULES`); die Bäume darunter bleiben dieselben.
 const KERN029_COMMIT = '040557892cbaa7f2cab0368f8110ca57a7318839'
 const KERN029_TREES = { 'server/src': '53d8599999b9171a6f63f7993bedf49949881dd8', shared: 'f40a62638b1506e002b202bb8d4ec87d57ada019' }
-const KERN029_SHA256 = '6a1b11d8c0c6c24f4af60df882982891c36c423379652fbdbe3d75f90fe87709'
+const KERN029_SHA256 = 'f1f930dc819d87f04965954daf955442a17b53b6308b0b1431f87da2abd279a9'
 
 test('kern029 ist der Kern von v0.29.0, Byte für Byte wie erzeugt', () => {
   const e = kern029.entry
@@ -52,7 +52,7 @@ test('Beide Stände tragen die Module des Kerns und importieren nur Node', () =>
   }
   // kernBasis trägt jedes Modul aus `KERNEL_MODULES` (scripts/kernel-bundle.mjs). kern029 fehlt die Nachberechnung: Die
   // gibt es erst seit #1021; der Vergleich nennt ihre Ausgaben gegen kern029 „nicht vergleichbar“.
-  const modules = ['calc', 'co2Refund', 'co2Sheet', 'dhw', 'dryRun', 'frozenStand', 'fuel', 'halfSplit', 'invoice', 'ledgerStatements', 'outflow', 'propertyMemo', 'settlementClaims', 'settlementExport', 'snapshot', 'supplement', 'unitConsumption']
+  const modules = ['calc', 'caretaker', 'cheapRent', 'co2', 'co2Refund', 'co2Sheet', 'dhw', 'dryRun', 'frozenStand', 'fuel', 'halfSplit', 'heating', 'invoice', 'ledgerStatements', 'meterRest', 'outflow', 'ownedWindow', 'propertyMemo', 'rentAllocation', 'settlementClaims', 'settlementExport', 'snapshot', 'supplement', 'unitConsumption']
   assert.deepEqual([...kernBasis.entry.modules].sort(), modules)
   assert.deepEqual([...kern029.entry.modules].sort(), modules.filter((m) => m !== 'supplement'))
 })
@@ -62,12 +62,16 @@ test('Die Datenbankschicht ist in beiden Ständen ein Platzhalter: nach dem Lade
     // Aus einem ersetzten Modul liest der Kern nur, was er aufruft oder an die Datenbank reicht (Funktionen, Klassen,
     // Tabellen), nie einen Wert, mit dem er rechnet: Der stünde im Stand als Platzhalter und fiele erst beim Vergleich auf.
     // Ein neuer Name hier ist deshalb eine Entscheidung und kein Versehen.
+    // kernBasis: `readTenancies` und `readUnits` kommen seit #1374 aus db/readable.ts.
+    const reads = name === 'kern029'
+      ? { 'server/src/db/read.ts': ['readStock', 'readTenancies', 'readUnits'] }
+      : { 'server/src/db/read.ts': ['readStock'], 'server/src/db/readable.ts': ['readTenancies', 'readUnits'] }
     assert.deepEqual(bundle.entry.stubbed, {
       'drizzle-orm': ['and', 'eq', 'gte', 'isNotNull'],
       'fast-xml-parser': ['XMLParser', 'XMLValidator'],
       'server/src/db/issuedInvoices.ts': ['appendIssuedInvoice', 'readIssuedInvoices'],
       'server/src/db/letterOffsets.ts': ['bindOffsetPayment', 'dropOffsetPayments'],
-      'server/src/db/read.ts': ['readStock', 'readTenancies', 'readUnits'],
+      ...reads,
       'server/src/db/repository.ts': ['insertEntityIn'],
       'server/src/db/schema.ts': ['damages', 'documents', 'equipment', 'issuedInvoices', 'properties', 'tenancies', 'units', 'works'],
       'server/src/db/serials.ts': ['nextSerial', 'serialTaken'],

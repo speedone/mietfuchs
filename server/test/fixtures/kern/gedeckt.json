@@ -1,17 +1,18 @@
 {
  "Aufrufe": {
   "alle": {
-   "anlage-v-besitzzeit": 3,
+   "anlage-v-besitzzeit": 59,
    "guthaben-nach-auszug": 1,
    "heizinfo-nur-abgerechnete": 55,
    "hinweis-datum-im-bestand": 2,
    "hinweis-heizposition-ohne-anlage": 1,
    "hinweis-monatliche-information": 10,
-   "kaltmiete-fehlt": 13,
+   "hinweis-tarife-gemischt": 4,
+   "kaltmiete-fehlt": 18,
    "leeres-zimmer-leerstand": 35,
-   "mietverhaeltnis-ohne-abrechnung": 29,
+   "mietverhaeltnis-ohne-abrechnung": 31,
    "rest-nach-den-zaehlern": 68,
-   "rueckstand-evtl-mehr": 6
+   "rueckstand-evtl-mehr": 7
   }
  },
  "Etagenheizungen auf Vertrag des Vermieters": {

@@ -7,8 +7,8 @@
       "server/src": "53d8599999b9171a6f63f7993bedf49949881dd8",
       "shared": "f40a62638b1506e002b202bb8d4ec87d57ada019"
     },
-    "sha256": "6a1b11d8c0c6c24f4af60df882982891c36c423379652fbdbe3d75f90fe87709",
-    "bytes": 1554168,
+    "sha256": "f1f930dc819d87f04965954daf955442a17b53b6308b0b1431f87da2abd279a9",
+    "bytes": 1558558,
     "esbuild": "0.25.12",
     "modules": [
       "calc",
@@ -21,11 +21,18 @@
       "invoice",
       "settlementExport",
       "frozenStand",
+      "heating",
       "dhw",
-      "fuel",
+      "co2",
       "co2Refund",
       "halfSplit",
+      "fuel",
+      "ownedWindow",
+      "cheapRent",
       "outflow",
+      "rentAllocation",
+      "meterRest",
+      "caretaker",
       "dryRun"
     ],
     "stubbed": {
@@ -79,13 +86,13 @@
   "kernBasis": {
     "file": "server/testing/kernBasis.mjs.gz",
     "rev": "HEAD",
-    "commit": "eb305442b93c2ad0438f0f3790dfe7c3ac701f64",
+    "commit": "20e8177f507ddff2bc6f365e8da1225703c56e98",
     "trees": {
-      "server/src": "e279c394318bfbb8dfa5d4766a810def49ffecd9",
-      "shared": "a9ea1df585f4169c75cbac2ecaf4fa2baa5c614e"
+      "server/src": "57f5530109cad55a1e279e7741ccd843b45af639",
+      "shared": "413c06bbf19b62ee9701004d0270e9321f135698"
     },
-    "sha256": "820c1057d4df59971482ef6376c57d6051ea99a92cca3e7ceb96cc0a9a244cec",
-    "bytes": 1640034,
+    "sha256": "d9843d139fbf3e2b7cf52063f4d403d7c65420a0924589a6c709625a70031efd",
+    "bytes": 1662733,
     "esbuild": "0.25.12",
     "modules": [
       "calc",
@@ -99,11 +106,18 @@
       "settlementExport",
       "frozenStand",
       "supplement",
+      "heating",
       "dhw",
-      "fuel",
+      "co2",
       "co2Refund",
       "halfSplit",
+      "fuel",
+      "ownedWindow",
+      "cheapRent",
       "outflow",
+      "rentAllocation",
+      "meterRest",
+      "caretaker",
       "dryRun"
     ],
     "stubbed": {
@@ -126,7 +140,9 @@
         "dropOffsetPayments"
       ],
       "server/src/db/read.ts": [
-        "readStock",
+        "readStock"
+      ],
+      "server/src/db/readable.ts": [
         "readTenancies",
         "readUnits"
       ],
@@ -151,7 +167,8 @@
     "external": [
       "node:crypto",
       "node:fs",
-      "node:path"
+      "node:path",
+      "node:util"
     ]
   }
 }

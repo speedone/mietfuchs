@@ -67,7 +67,7 @@ export const withSale = (stock: CompareStock, seed: number): CompareStock =>
 // Abrechnung: die Lage von #1336.
 export const withLateClosing = (stock: CompareStock): CompareStock =>
   mapList(mapList(stock, 'closedSettlements', (c, i) => (i === 0 ? { ...c, closedAt: '2028-09-01T10:00:00.000Z', sentAt: '2028-09-02' } : c)),
-    'payments', (p) => (p.kind === 'settlement' ? { ...p, designatedMonth: undefined } : p))
+    'payments', (p) => (p.kind === 'settlement' ? { ...p, designatedSettlement: undefined } : p))
 // Die Kaltmiete ist erst ab Juli 2025 hinterlegt, die Mietzeit beginnt früher: die Lage von #1295 und #1297.
 export const withRentGap = (stock: CompareStock): CompareStock =>
   mapList(stock, 'tenancies', (t) => ({ ...t, baseRents: ((t.baseRents as Loose[] | undefined) ?? []).map((b) => ({ ...b, from: '2025-07' })) }))

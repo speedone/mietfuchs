@@ -486,7 +486,7 @@ Schritt, der den Bericht baut.
   ([dayByDay.ts](../../server/testing/dayByDay.ts)). Dazu laufen die Aufrufe, die die vorhandenen Tests am Kern machen
   (`server/test/fixtures/kern/aufrufe.jsonl.gz`), auf beiden Ständen
   ([kernel-compare-aufrufe.test.ts](../../server/test/kernel-compare-aufrufe.test.ts)); ein Aufruf darf ein Modul aus
-  `KERNEL_MODULES` nennen (Feld `module`). Wie viele Abweichungen jeder Eintrag der Liste deckt, steht je Art von
+  `KERNEL_MODULES` nennen (Feld `mod`, die Datei des Moduls). Wie viele Abweichungen jeder Eintrag der Liste deckt, steht je Art von
   Bestand in `server/test/fixtures/kern/gedeckt.json` (neu schreiben mit `KERNEL_COMPARE_UPDATE=1`); ein neuer Erzeuger
   bekommt dort seinen eigenen Abschnitt und verschiebt die übrigen nicht.
 - **[kernel-compare-db.mjs](../../scripts/kernel-compare-db.mjs)** lässt denselben Vergleich auf einer SQLite-Datei
