@@ -43,6 +43,7 @@ Zusätzlich lesen, wenn du in calc.ts daran arbeitest (`.claude/rules/`):
 ## Zähler
 - **Verbrauchsbasis** sind alle Wohnungszähler. Fehlt einer bewohnten Einheit der Zähler, wird der Hauptzähler zur Basis und ihr Verbrauch ist der Rest; mit Teilnehmern gilt der Hauptzähler nie. `noConnection` heißt: kein Zähler fehlt.
 - **`scope: 'common'`** ist nie ein Hauptzähler. Den Rest rechnet nur `planMeterRest`; der Wert `standard` ergibt Zahl für Zahl dasselbe wie keine Angabe.
+- **Ablesungen ordnet nur `orderReadings`/`latestOf`** (shared/readingOrder.ts, #1361): nie selbst nach dem Datum sortieren oder die jüngste per Vergleich suchen. Am Tag mehrerer Zählerwechsel bleibt die gespeicherte Reihenfolge, solange kein Stand zurückspringt; geordnet wird immer der ganze Bestand des Zählers, nie ein Ausschnitt. Wächter: readingOrder-guard.test.ts.
 - **Lücken zahlt ein anderer Mieter**, weil Zähler und Nenner gemeinsam schrumpfen: Zählerwechsel ohne `oldEndValue`, zwei Ablesungen am selben Tag und negativer Verbrauch brauchen immer eine Warnung. Nach `null` fragen, 0 ist eine Angabe.
 - **Negativer Verbrauch eines Empfängers im Schlüssel** (`meter.negative-in-key`): Position nicht verteilen, der Vermieter trägt sichtbar. Gefragt je Empfänger (`recipientSpans`), nicht je Segment, ungerundet gegen `NEGATIVE_NOISE`.
 - **Zählerwarnungen** gehören in `consumptionOverview` (Seite Zähler, Cockpit), nie auf das Blatt des Mieters. Nur wer in den Schlüssel einer Position eingeht, bekommt eigene Codes in der Zone „Zu prüfen“ (`no-print`).

@@ -3,6 +3,7 @@
 // **Keine eigene Rechnung**: Verbrauch, Lücken und Schätzungen kommen aus den Funktionen der Seite „Zähler“
 // (`consumptionOverview`) und des Berichts „Verbrauch je Wohnung“ (`unitConsumption`). Dessen Angaben nennen Zähler nur
 // beim Namen; hinaus gehen Kennungen, die Lücken je Zähler deshalb aus `consumptionOverview`.
+import { orderReadings } from '../../../shared/readingOrder.ts'
 import { isTariffSwitch } from '../../../shared/tariffs.ts'
 import { isNotAllocable } from '../../../shared/categories.ts'
 import { dayBefore } from '../../../shared/law/register.ts'
@@ -67,7 +68,7 @@ const meters = action(listMeters, async ({ propertyId }, caller, source) => {
         retired: isRetired(m, list, known, stock.heatingPlants, today),
         calibratedUntil: m.type === 'hkv' ? null : m.calibratedUntil ?? null, remoteReadable: m.remoteReadable ?? null,
         hcaScale: m.hcaScale ?? null, ratingFactor: m.ratingFactor ?? null,
-        replacements: own.filter((r) => r.replacement === true).sort((a, b) => byText(a.date, b.date)).map((r) => ({ on: r.date, oldEndValue: r.oldEndValue ?? null, newStartValue: r.value, oldEndLowValue: r.oldEndLowValue ?? null, newStartLowValue: r.lowValue ?? null, tariffSwitch: isTariffSwitch(r) })),
+        replacements: orderReadings(own).filter((r) => r.replacement === true).map((r) => ({ on: r.date, oldEndValue: r.oldEndValue ?? null, newStartValue: r.value, oldEndLowValue: r.oldEndLowValue ?? null, newStartLowValue: r.lowValue ?? null, tariffSwitch: isTariffSwitch(r) })),
         lastReading: last && { date: last.date, value: last.value, estimated: last.estimated === true, lowValue: last.lowValue ?? null },
         twoTariffs: m.twoTariffs === true,
         name: m.name, meterNumber: m.meterNumber, marketLocation: m.marketLocation ?? undefined,
@@ -87,10 +88,11 @@ const readings = action(listReadings, async ({ propertyId, meterId, from, to, of
   if (to !== undefined && from !== undefined && from > to) throw new ApiProblem(400, WRONG_ORDER)
   const wanted = meterId === undefined ? list : list.filter((m) => m.id === meterId)
   const byId = new Map(wanted.map((m) => [m.id, m]))
-  // Stabil sortiert: Am selben Tag bleibt die Reihenfolge der Eingabe, der spätere Stand gilt
+  // In der Reihenfolge, in der gerechnet wird (shared/readingOrder.ts): am selben Tag die der Eingabe, der spätere Stand gilt;
+  // mehrere Zählerwechsel eines Tages in ihrer Folge (#1361)
   const own = stock.readings.filter((r) => byId.has(r.meterId))
   const dated = own.filter((r) => isDay(r.date))
-  const all = dated.filter((r) => r.date >= start && (to === undefined || r.date <= to)).sort((a, b) => byText(a.date, b.date))
+  const all = orderReadings(dated).filter((r) => r.date >= start && (to === undefined || r.date <= to))
   const skip = Number(offset ?? 0)
   const end = skip + READINGS_PER_ANSWER
   return {

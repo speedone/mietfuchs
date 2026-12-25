@@ -1,6 +1,7 @@
 // Die Akten von Wohnung und Objekt (#1168) als reine Regel, das Gegenstück zu tenancyFile.ts: was offen ist, wer dort wohnt und wohnte,
 // Zähler, Ausstattung und Verlauf. Wie dort wird nichts neu gerechnet: Belegung aus occupancy.ts, Offenes je Mietverhältnis nach
 // der Regel seiner Akte, und jede Zeile nennt den Ort, an dem man sie bearbeitet.
+import { latestOf } from '../../shared/readingOrder.ts'
 import { standText } from './tariffInput'
 import { fmtDate } from './api'
 import { archivedBanner } from './archiveForm'
@@ -131,7 +132,7 @@ export function placeDevices(d: PlaceData, unitId: string | null, today: string)
 }
 export function placeMeters(d: PlaceData, unitId: string | null): PlaceLine[] {
   return d.meters.filter((m) => m.unitId === unitId).map((m) => {
-    const last = d.readings.filter((r) => r.meterId === m.id).reduce<Reading | null>((a, r) => (a === null || r.date > a.date ? r : a), null)
+    const last = latestOf(d.readings.filter((r) => r.meterId === m.id))
     return {
       key: m.id, text: m.name === meterTypeLabel(m.type) ? m.name : `${m.name} (${meterTypeLabel(m.type)})`,
       note: [m.meterNumber ? `Nr. ${m.meterNumber}` : '', last ? `${standText(last, m.unit)} am ${fmtDate(last.date)}` : 'noch nicht abgelesen'].filter((t) => t !== '').join(', '),

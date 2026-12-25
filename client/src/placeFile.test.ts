@@ -189,3 +189,15 @@ test('O1: Überfällige eigene Termine an ihrem Ort, auch am Gerät der Wohnung 
   expect(placeDue(d, TODAY, PROPERTY, null).map((o) => o.title)).toEqual(['Termin: Filter', 'Termin: Bett', 'Termin: Dachrinne', 'Termin: alle'])
   expect(placeDue(d, TODAY, PROPERTY, 'z1')[0]?.jump).toEqual({ label: 'Termin öffnen', target: 'wartung', focus: { kind: 'reminder', id: 'Bett' } })
 })
+
+// #1361: Der jüngste Stand ist der letzte in der Reihenfolge, in der gerechnet wird: am selben Tag der später eingetragene,
+// bei zwei Zählerwechseln der neue Stand des letzten, auch wenn er zuerst eingetragen wurde.
+test('Zähler in der Akte: jüngster Stand am Tag zweier Ablesungen oder Wechsel', () => {
+  const meters = [{ id: 'm1', name: 'Küche', unitId: 'eg', type: 'kaltwasser', meterNumber: '', unit: 'm³' }] as unknown as Meter[]
+  const note = (readings: Reading[]) => placeMeters(data({ meters, readings }), 'eg')[0]?.note
+  const first = { id: 'r0', meterId: 'm1', date: '2024-12-31', value: 1000 } as Reading
+  const [a, b] = [{ id: 'a', meterId: 'm1', date: '2025-07-01', value: 0, replacement: true, oldEndValue: 1300 }, { id: 'b', meterId: 'm1', date: '2025-07-01', value: 500, replacement: true, oldEndValue: 0 }] as Reading[]
+  expect(note([first, a!, b!])).toBe('500 m³ am 01.07.2025')
+  expect(note([first, b!, a!])).toBe('500 m³ am 01.07.2025')
+  expect(note([first, { id: 'x', meterId: 'm1', date: '2025-07-01', value: 5 }, { id: 'y', meterId: 'm1', date: '2025-07-01', value: 6 }] as Reading[])).toBe('6 m³ am 01.07.2025')
+})

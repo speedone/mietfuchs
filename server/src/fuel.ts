@@ -21,6 +21,7 @@ import { dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
 import { daysInMonth } from '../../shared/time/month.ts'
 import { cut, days, gaps as gapsIn, minus, union, type Span } from '../../shared/time/span.ts'
 import { degreeDayPermille } from '../../shared/degreeDays.ts'
+import { orderReadings } from '../../shared/readingOrder.ts'
 import { isTariffSwitch, tariffOldEnd, tariffValue } from '../../shared/tariffs.ts'
 import { formatDayRange, parsePeriodKey, periodContaining, periodOfKey, periodsBetween } from '../../shared/period.ts'
 import type { BillingPeriod, FuelDelivery, FuelDeliveryLine, FuelGap, FuelMethod, HeatingEnergy, HeatingMethod, PeriodRules } from '../../shared/types.ts'
@@ -70,11 +71,12 @@ export function localDegreeDaySum(range: Span, values: ReadonlyMap<string, numbe
 }
 
 // Die Menge am Versorgungszähler zwischen dem Ende des Tages vor `from` und dem Ende von `to` (Stufe 1).
-// Nur mit Ablesungen genau an diesen beiden Tagen; je Tag gilt die letzte. Ein Zählerwechsel zählt mit
+// Nur mit Ablesungen genau an diesen beiden Tagen; je Tag gilt die letzte (shared/readingOrder.ts). Ein Zählerwechsel zählt mit
 // seinem Endstand; ohne Endstand ist die Menge unbekannt, und erfunden wird nichts (wie #83).
 export function meterQuantity(readings: readonly FuelReading[], range: Span): number | null {
   const start = dayBefore(range.from)
-  const sorted = readings.map((r, i) => ({ r, i })).sort((a, b) => (a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : a.i - b.i)).map((x) => x.r)
+  // In der Reihenfolge, in der gerechnet wird (#1361): An einem Tag mit mehreren Wechseln gilt der neue Stand des letzten.
+  const sorted = orderReadings(readings)
   const lastOn = (date: string): FuelReading | undefined => sorted.filter((r) => r.date === date).at(-1)
   let prev = lastOn(start)
   if (!prev || !lastOn(range.to)) return null

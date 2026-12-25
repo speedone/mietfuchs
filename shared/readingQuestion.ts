@@ -8,14 +8,14 @@
 // desselben Zählers an anderen Tagen; beim Bearbeiten zählt die Ablesung selbst nicht. Ein Heizkostenverteiler wird
 // nicht getauscht, er setzt am Stichtag auf null: Der Rat nennt dort das Formular des Stichtagswerts (Beschriftungen
 // wörtlich wie in CutoffReadingForm.tsx) statt des Hakens „Zählerwechsel“.
+import { latestOf, orderReadings } from './readingOrder.ts'
 import { germanDate } from './law/register.ts'
 import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffOldEnd, tariffValue } from './tariffs.ts'
 import type { MeterType, Reading } from './types.ts'
 
-// Die jüngste Ablesung einer Liste; am selben Tag die letzte der Liste, wie die Berechnung nach dem Sortieren die
-// spätere als Vorgänger des nächsten Segments nimmt. Eine Stelle für den Anhalt unter dem Feld und die Rückfrage.
-export const latestReading = <R extends Pick<Reading, 'date'>>(readings: readonly R[]): R | null =>
-  readings.reduce<R | null>((a, r) => (a === null || r.date >= a.date ? r : a), null)
+// Die jüngste Ablesung eines Zählers; am selben Tag die letzte in der Reihenfolge, in der gerechnet wird (shared/readingOrder.ts):
+// die später gespeicherte, bei mehreren Zählerwechseln des Tages der letzte der Folge (#1361). Eine Stelle für den Anhalt unter dem Feld und die Rückfrage.
+export const latestReading = <R extends Pick<Reading, 'date' | 'value'> & Partial<Pick<Reading, 'meterId' | 'replacement' | 'oldEndValue'>>>(readings: readonly R[]): R | null => latestOf(readings)
 
 // Ist eine Ablesung ein Stichtagswert (Rücksetzen auf 0 mit dem Wert davor)?
 export const isCutoffReading = (type: MeterType, r: { replacement?: boolean; value: number }): boolean => type === 'hkv' && r.replacement === true && r.value === 0
@@ -39,7 +39,7 @@ export const readingQuestionLines = (candidate: ReadingCandidate, readings: read
 const NEAR_SUM = 1.5
 function sumAsTariff(candidate: ReadingCandidate, readings: readonly ReadingNeighbor[], opts: QuestionOptions): string[] {
   if (candidate.replacement || candidate.lowValue == null) return []
-  const previous = latestReading(readings.filter((r) => r.meterId === candidate.meterId && r.date < candidate.date && (opts.editingId === undefined || r.id !== opts.editingId)))
+  const previous = orderReadings(readings.filter((r) => r.meterId === candidate.meterId && (opts.editingId === undefined || r.id !== opts.editingId))).filter((r) => r.date < candidate.date).at(-1)
   if (!previous || !(previous.value > 0)) return []
   const text = (n: number) => `${n.toLocaleString('de-DE', { maximumFractionDigits: 20 })}${opts.unit ? ` ${opts.unit}` : ''}`
   return TARIFFS.flatMap((tariff) => {
@@ -64,8 +64,10 @@ export function readingQuestions(
   const hca = opts.meterType === 'hkv'
   const negative = '; der Verbrauch dazwischen wäre negativ.'
   const others = readings.filter((r) => r.meterId === candidate.meterId && (opts.editingId === undefined || r.id !== opts.editingId))
-  const previous = latestReading(others.filter((r) => r.date < candidate.date))
-  const next = others.filter((r) => r.date > candidate.date).reduce<ReadingNeighbor | null>((a, r) => (a === null || r.date < a.date ? r : a), null)
+  // Nachbarn in der Reihenfolge, in der gerechnet wird: An einem Tag mit mehreren Wechseln davor der letzte, danach der erste.
+  const ordered = orderReadings(others)
+  const previous = ordered.filter((r) => r.date < candidate.date).at(-1) ?? null
+  const next = ordered.find((r) => r.date > candidate.date) ?? null
   const questions: { kind: ReadingQuestionKind; text: string }[] = []
   const ask = (kind: ReadingQuestionKind, text: string) => void questions.push({ kind, text })
   if (candidate.date > opts.today) ask('future', `Das Datum ${germanDate(candidate.date)} liegt in der Zukunft.`)

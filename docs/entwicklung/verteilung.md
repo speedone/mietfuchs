@@ -267,6 +267,15 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   welche stimmt, weiß nur der Vermieter). In allen drei Fällen zahlt die Lücke nicht der Vermieter,
   sondern ein anderer Mieter, weil Zähler und Nenner gemeinsam schrumpfen; die Warnung ist das
   Einzige, was darauf stößt. Validator und Schema lehnen solche Bestände bewusst nicht ab.
+- **Reihenfolge der Ablesungen** (#1361, [shared/readingOrder.ts](../../shared/readingOrder.ts)): nach dem Tag, am selben Tag wie gespeichert.
+  Ausnahme sind mehrere Zählerwechsel eines Tages, deren Reihenfolge sich in der Oberfläche nicht ändern lässt: Die gespeicherte
+  bleibt, solange kein Stand zurückspringt (vom Stand davor, von Wechsel zu Wechsel, zur Ablesung danach); springt einer zurück,
+  wird nur umgestellt, wenn genau ein anderes Ergebnis ohne Rücksprung bleibt. Der erste Wurf verkettete allein nach den Ständen
+  des Tages und drehte damit einen richtig gespeicherten Tag um, an dem das alte Gerät wieder eingebaut wurde (1.300 auf 0, dann
+  0,2 auf 1.300 ist rückwärts gelesen auch eine Kette). **Grenze**: Falsch gespeichert und zufällig ohne Rücksprung (ab drei
+  Wechseln oder ohne Ablesung davor) bleibt es, mit Ablesung davor samt Hinweis „Mehrere Ablesungen am selben Tag“. Jede Stelle,
+  die den Stand eines Tages liest (Verbrauch, eigene Heizkostenabrechnung, Versorgungszähler, jüngster Stand, Rückfrage, Sperre,
+  Schnittstelle), fragt dieselbe Funktion und ordnet den ganzen Bestand des Zählers, nie einen Ausschnitt.
 - **Einen Zählerwechsel zurücknehmen** (#1334, [shared/meterReplacement.ts](../../shared/meterReplacement.ts)): Löschen, Haken entfernen
   und Verschieben über andere Ablesungen hinweg ließen den neuen Stand gegen den alten zählen, oft ohne jede Warnung (das neue Gerät hat
   den alten Stand überholt). Der Server lehnt ab; `sameDevice` ist die ausdrückliche Angabe „nicht getauscht“ und gilt nur, wenn die

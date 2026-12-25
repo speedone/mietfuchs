@@ -7,7 +7,14 @@ import { consumptionInPeriod, meterSegments } from '../src/calc.ts'
 import { readingsUsedFor } from '../src/calibration.ts'
 import { measuredBetween, sortReadings, type SelfReading } from '../src/heating.ts'
 import type { SnapshotReading } from '../src/snapshot.ts'
-import { orderReadings } from '../../shared/readingOrder.ts'
+import { meterQuantity } from '../src/fuel.ts'
+import { latestOf, orderReadings } from '../../shared/readingOrder.ts'
+import { latestReading, readingQuestions } from '../../shared/readingQuestion.ts'
+import { replacementUndo } from '../../shared/meterReplacement.ts'
+import { computeSettlement } from '../src/calc.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { calendarPeriod } from '../../shared/period.ts'
+import { lastReadingOf } from '../../shared/meterState.ts'
 import { tariffReadings } from '../../shared/tariffs.ts'
 import { makeRng } from '../testing/taxStock.ts'
 
@@ -42,16 +49,20 @@ test('Drei Wechsel am selben Tag und eine gewöhnliche Ablesung daneben', () => 
 })
 
 test('Nicht eindeutig: Es bleibt die gespeicherte Reihenfolge, mit den Hinweisen wie bisher', () => {
-  // Keine Kette: Kein Endstand schließt an einen neuen Stand an.
-  const x = swap('2025-07-01', 1300, 0)
-  const y = swap('2025-07-01', 40, 500)
+  // Kein Ergebnis ohne Rücksprung: Der Stand danach liegt unter beiden neuen Ständen.
+  const x = swap('2025-07-01', 1300, 900)
+  const y = swap('2025-07-01', 40, 800)
   assert.deepEqual(orderReadings([FIRST, y, x, LAST]), [FIRST, y, x, LAST])
   assert.deepEqual(orderReadings([FIRST, x, y, LAST]), [FIRST, x, y, LAST])
-  // Beide Ketten gehen auf: zweimal von 0 auf 0.
+  // Zwei Ergebnisse ohne Rücksprung (der Tag endet bei 5 oder bei 30): Welches stimmt, weiß nur der Vermieter.
+  const [p, q, r] = [swap('2025-07-01', 1100, 10), swap('2025-07-01', 20, 30), swap('2025-07-01', 40, 5)]
+  const end = stand('2025-12-31', 2000)
+  assert.deepEqual(orderReadings([FIRST, q, p, r, end]), [FIRST, q, p, r, end])
+  // Zweimal von 0 auf 0: ohne Rücksprung, es bleibt, wie es ist.
   const z1 = swap('2025-07-01', 0, 0)
   const z2 = swap('2025-07-01', 0, 0, { estimated: true })
-  assert.deepEqual(orderReadings([FIRST, z2, z1, LAST]), [FIRST, z2, z1, LAST])
-  // Ein Wechsel ohne Endstand nimmt an der Kette nicht teil.
+  assert.deepEqual(orderReadings([z2, z1, LAST]), [z2, z1, LAST])
+  // Ein Wechsel ohne Endstand behält seinen Platz.
   const open = stand('2025-07-01', 500, { replacement: true })
   assert.deepEqual(orderReadings([FIRST, open, A, LAST]), [FIRST, open, A, LAST])
   // Ein Wechsel allein und Wechsel an verschiedenen Tagen bleiben, wie sie sind.
@@ -60,7 +71,64 @@ test('Nicht eindeutig: Es bleibt die gespeicherte Reihenfolge, mit den Hinweisen
   assert.deepEqual(orderReadings([FIRST, later, A, LAST]), [FIRST, A, later, LAST])
 })
 
-test('Zwei Tarife: Die Kette verlangt beide Stände, HT und NT ergeben dieselbe Reihenfolge wie die Summe', () => {
+// Die Durchsicht des ersten Wurfs: Das alte Gerät wird zur Prüfung ausgebaut und am selben Tag wieder eingebaut, das
+// Ersatzgerät lief dazwischen 0,2. Richtig gespeichert ergab es 300 und 250; die Verkettung allein nach den Ständen des
+// Tages drehte es um (-999,8 und 1.550), weil „0,2 auf 1.300, dann 1.300 auf 0“ auch eine Kette ist.
+test('Richtig gespeichert bleibt: altes Gerät wieder eingebaut, die andere Reihenfolge wäre auch eine Kette', () => {
+  const out = swap('2025-07-01', 1300, 0)
+  const back = swap('2025-07-01', 0.2, 1300)
+  const rs = [FIRST, out, back, stand('2025-12-31', 1550)]
+  assert.deepEqual(orderReadings(rs), rs)
+  assert.equal(consumptionInPeriod(rs, '2025-01-01', '2025-07-01'), 300)
+  assert.equal(consumptionInPeriod(rs, '2025-07-02', '2025-12-31'), 250)
+  // Umgekehrt gespeichert springt es zurück (von 1.000 auf 0,2), und nur die richtige Reihenfolge bleibt.
+  assert.deepEqual(orderReadings([FIRST, back, out, stand('2025-12-31', 1550)]), rs)
+  // Tippfehler im Endstand (3 statt 0), richtig gespeichert: bleibt.
+  const typo = [FIRST, out, swap('2025-07-01', 3, 1300), stand('2025-12-31', 1550)]
+  assert.deepEqual(orderReadings(typo), typo)
+  // Ohne Ablesung davor und danach springt nichts zurück: bleibt in beiden Reihenfolgen.
+  assert.deepEqual(orderReadings([B, A]), [B, A])
+  assert.deepEqual(orderReadings([A, B]), [A, B])
+  // Nur mit der Ablesung danach: von 500 zum Endstand 1.300 und von 0 auf 750 springt nichts zurück.
+  assert.deepEqual(orderReadings([B, A, LAST]), [B, A, LAST])
+  // Nur mit der Ablesung davor: B zuerst springt von 1.000 auf 0 zurück.
+  assert.deepEqual(orderReadings([FIRST, B, A]), [FIRST, A, B])
+})
+
+test('Ab drei Wechseln zählen Ergebnisse, nicht Reihenfolgen: 900 auf 0, 0 auf 0, 0 auf 0', () => {
+  const first = stand('2024-12-31', 800)
+  const [a, b, c] = [swap('2025-07-01', 900, 0), swap('2025-07-01', 0, 0), swap('2025-07-01', 0, 0, { estimated: true })]
+  const end = stand('2025-12-31', 50)
+  for (const order of [[a, b, c], [b, a, c], [b, c, a], [c, b, a], [c, a, b], [a, c, b]]) {
+    assert.equal(year([first, ...order, end]), 150, order.map((r) => r.oldEndValue).join())
+    assert.deepEqual(codes([first, ...order, end]), [])
+  }
+})
+
+// Der Versorgungszähler der Heizanlage (fuel.ts): Fällt die Grenze der Heizperiode auf den Tag der Wechsel, zählt bis dahin
+// der Endstand des ersten und ab dann der neue Stand des letzten. Umgekehrt gespeichert waren es -200 statt 300.
+test('Versorgungszähler: Grenze am Tag der beiden Wechsel, dieselbe Menge in beiden Reihenfolgen', () => {
+  for (const order of [[FIRST, A, B, LAST], [FIRST, B, A, LAST], [LAST, B, FIRST, A]]) {
+    assert.equal(meterQuantity(order, { from: '2025-01-01', to: '2025-07-01' }), 300)
+    assert.equal(meterQuantity(order, { from: '2025-07-02', to: '2025-12-31' }), 250)
+    assert.equal(meterQuantity(order, { from: '2025-01-01', to: '2025-12-31' }), 550)
+  }
+})
+
+test('Der jüngste Stand am Tag zweier Wechsel ist der neue Stand des letzten, in beiden Reihenfolgen', () => {
+  const ids = (list: SnapshotReading[]) => list.map((r, i) => ({ ...r, id: `r${i}` }))
+  for (const order of [[FIRST, A, B], [FIRST, B, A]]) {
+    assert.equal(latestOf(order), B)
+    assert.equal(latestReading(order), B)
+    assert.equal(lastReadingOf('m', ids(order))?.value, 500)
+  }
+  // Zwei gewöhnliche Ablesungen am selben Tag: die später gespeicherte, wie bisher.
+  const [one, two] = [stand('2025-07-01', 5), stand('2025-07-01', 6)]
+  assert.equal(latestOf([FIRST, one, two]), two)
+  assert.equal(latestOf([]), null)
+})
+
+test('Zwei Tarife: Es entscheidet die Summe, HT und NT ergeben hier dieselbe Reihenfolge', () => {
   // Summe und NT: von 1.300 (NT 400) auf 0 (NT 0), dann von 0 (NT 0) auf 500 (NT 100)
   const a = swap('2025-07-01', 1300, 0, { lowValue: 0, oldEndLowValue: 400 })
   const b = swap('2025-07-01', 0, 500, { lowValue: 100, oldEndLowValue: 0 })
@@ -70,9 +138,10 @@ test('Zwei Tarife: Die Kette verlangt beide Stände, HT und NT ergeben dieselbe 
   assert.equal(year(mixed), 550)
   assert.equal(year(tariffReadings(mixed, 'low')), 100 + 0 + 80)
   assert.equal(year(tariffReadings(mixed, 'high')), 200 + 0 + 170)
-  // Passt die Summe, aber nicht NT, ist es keine Kette.
+  // Ein Tippfehler im Endstand NT ändert die Reihenfolge der Summe nicht: Verteilt wird die Summe.
   const wrongLow = swap('2025-07-01', 0, 500, { lowValue: 100, oldEndLowValue: 7 })
-  assert.deepEqual(orderReadings([first, wrongLow, a, last]), [first, wrongLow, a, last])
+  assert.deepEqual(orderReadings([first, wrongLow, a, last]), [first, a, wrongLow, last])
+  assert.equal(year([first, wrongLow, a, last]), 550)
 })
 
 // Die Ablesungen, aus denen der Verbrauch eines Zeitraums entsteht (Verbrauch je Wohnung, Eichfrist): Endet der Zeitraum
@@ -102,41 +171,147 @@ test('Eigene Heizkostenabrechnung: Grenze am Tag der beiden Wechsel, derselbe Ve
   }
 })
 
-test('Invariante: Die Reihenfolge der Eingabe ändert den Verbrauch nicht, über zufällige Zähler mit Wechseln am selben Tag', () => {
+// Wer sonst den Stand davor oder danach sucht, fragt dieselbe Reihenfolge: Rückfrage beim Eintragen, Sperre beim Löschen
+// eines Wechsels, Rechenweg am Bezugszähler. Umgekehrt gespeichert galt überall der zuletzt gespeicherte Wechsel (neuer
+// Stand 0 statt 500).
+test('Rückfrage und Sperre nehmen den Stand nach beiden Wechseln, in beiden Reihenfolgen', () => {
+  const withIds = (list: SnapshotReading[]) => list.map((r, i) => ({ ...r, id: `r${i}` }))
+  for (const order of [[FIRST, A, B], [FIRST, B, A]]) {
+    // 300 liegt unter dem Stand 500 nach dem zweiten Wechsel: Rückfrage.
+    const asked = readingQuestions({ meterId: 'm', date: '2025-09-01', value: 300, replacement: false }, withIds(order), { today: '2026-01-01' })
+    assert.deepEqual(asked.map((q) => q.kind), ['belowPrevious'], order.map((r) => r.value).join())
+    assert.match(asked[0]?.text ?? '', /500/)
+    // Ein Stand vor dem Tag der Wechsel wird am Endstand des ersten gemessen (1.300), nicht am zweiten (0).
+    assert.deepEqual(readingQuestions({ meterId: 'm', date: '2025-03-01', value: 1100, replacement: false }, withIds(order), { today: '2026-01-01' }), [])
+    // Ein späterer Wechsel (600 auf 0) soll weg, danach steht 300: Ohne ihn liefe es von 500 auf 300 zurück.
+    const later = swap('2025-10-01', 600, 0)
+    const undo = replacementUndo('strom', later, null, [...order, stand('2025-12-31', 300)])
+    assert.ok(undo !== null && 'problem' in undo, JSON.stringify(undo))
+  }
+})
+
+test('Rechenweg am Bezugszähler: der Stand am Vortag des Zeitraums ist der nach beiden Wechseln', () => {
+  for (const day of [[swap('2024-12-31', 1300, 0), swap('2024-12-31', 0, 500)], [swap('2024-12-31', 0, 500), swap('2024-12-31', 1300, 0)]]) {
+    const s = computeSettlement(snapshotOf({
+      units: [{ id: 'a', name: 'a', areaM2: 50, participates: true }],
+      tenancies: [{ id: 't-a', unitId: 'a', tenantName: 't-a', persons: 1, personHistory: [], start: '2024-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }],
+      costItems: [{ id: 's', period: calendarPeriod(2025), category: 'Strom', description: 'Strom', amountCents: 40000, key: 'meter', meterType: 'strom', meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'landlord', unitIds: null, subMeters: [] } }],
+      meters: [{ id: 'za', unitId: 'a', type: 'strom' }, { id: 'zh', unitId: null, type: 'strom' }],
+      readings: [{ meterId: 'za', date: '2024-12-31', value: 0 }, { meterId: 'za', date: '2025-12-31', value: 100 },
+        { meterId: 'zh', date: '2023-12-31', value: 1000 }, ...day.map((r) => ({ ...r, meterId: 'zh' })), { meterId: 'zh', date: '2025-12-31', value: 700 }],
+      payments: [], closedSettlements: [],
+    }, 2025))
+    const steps = s.statements[0]?.rows[0]?.steps ?? assert.fail('kein Rechenweg')
+    assert.match(steps.find((x) => x.term === 'referenceMeter')?.value ?? '', /Stand 500 am 31\.12\.2024, 700 am 31\.12\.2025\): 200/)
+  }
+})
+
+// Eigener Maßstab, ohne readingOrder.ts: nach dem Tag geordnet (stabil), von Stand zu Stand, beim Wechsel zum Endstand.
+const byDay = (rs: readonly SnapshotReading[]): SnapshotReading[] => rs.map((r, i) => ({ r, i })).sort((a, b) => (a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : a.i - b.i)).map((x) => x.r)
+const reach = (r: SnapshotReading): number | null => (r.replacement ? r.oldEndValue ?? null : r.value)
+// Springt die Folge irgendwo zurück? Und der Verbrauch über alles (was am selben Tag zwischen zwei Ständen liegt, fällt heraus).
+const walk = (sorted: readonly SnapshotReading[]): { back: boolean; total: number } => {
+  let back = false
+  let total = 0
+  for (let k = 1; k < sorted.length; k++) {
+    const [a, b] = [sorted[k - 1] as SnapshotReading, sorted[k] as SnapshotReading]
+    const to = reach(b)
+    if (to === null) continue
+    if (to - a.value < -1e-6) back = true
+    if (a.date !== b.date) total += to - a.value
+  }
+  return { back, total }
+}
+const permutations = <T,>(list: readonly T[]): T[][] => (list.length <= 1 ? [[...list]] : list.flatMap((x, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((p) => [x, ...p])))
+// Jede Anordnung der Wechsel an ihren Plätzen, Tag für Tag unabhängig; hier gibt es je Bestand höchstens wenige solche Tage.
+const arrangements = (sorted: readonly SnapshotReading[]): SnapshotReading[][] => {
+  let all: SnapshotReading[][] = [[...sorted]]
+  for (const date of [...new Set(sorted.map((r) => r.date))]) {
+    const places = sorted.flatMap((r, k) => (r.date === date && r.replacement && r.oldEndValue != null ? [k] : []))
+    if (places.length < 2) continue
+    all = all.flatMap((list) => permutations(places.map((k) => list[k] as SnapshotReading)).map((order) => { const next = [...list]; places.forEach((k, n) => { next[k] = order[n] as SnapshotReading }); return next }))
+  }
+  return all
+}
+const rounded = (n: number): number => Math.round(n * 1e6) / 1e6
+
+// Der Grundsatz über zufällige Zähler: (1) Eine gespeicherte Reihenfolge ohne Rücksprung bleibt, ihr Ergebnis ändert sich
+// nie. (2) Springt sie zurück und bleibt genau ein Ergebnis ohne Rücksprung, kommt der wahre Verbrauch heraus, ohne
+// Hinweis. (3) Sonst bleibt es bei der gespeicherten Reihenfolge. Gezählt, damit jede Lage vorkommt.
+test('Invariante: gespeichert ohne Rücksprung bleibt; mit Rücksprung und einem einzigen anderen Ergebnis der wahre Verbrauch', () => {
   const rnd = makeRng(1361)
   const int = (n: number): number => Math.floor(rnd() * n)
-  let sameDay = 0
-  for (let seed = 0; seed < 400; seed++) {
-    // Ein Zähler über das Jahr: Stände an zufälligen Tagen, an manchen Tagen ein bis drei Wechsel hintereinander. Die
-    // Stände sind krumm genug, dass nur die wirkliche Reihenfolge eine Kette ist.
+  const seen = { sameDay: 0, kept: 0, healed: 0, unclear: 0, keptWrong: 0, silent: 0, round: 0, reinstalled: 0 }
+  for (let seed = 0; seed < 600; seed++) {
+    // Ein Zähler über das Jahr: Stände an zufälligen Tagen, an manchen Tagen ein bis drei Wechsel hintereinander. Die neuen
+    // Stände sind krumm, rund (0, oft gleich) oder der Stand des alten Geräts (wieder eingebaut); das Zwischengerät läuft
+    // manchmal am selben Tag ein wenig.
     const days = [...new Set(Array.from({ length: 3 + int(6) }, () => 1 + int(360)))].sort((a, b) => a - b)
     const dayOf = (n: number): string => new Date(Date.UTC(2025, 0, n)).toISOString().slice(0, 10)
+    const style = int(3)
     let value = 100 + int(900) + int(1000) / 1000
-    const truth: SnapshotReading[] = [stand('2024-12-31', value)]
+    const withFirst = int(8) !== 0
+    const truth: SnapshotReading[] = withFirst ? [stand('2024-12-31', value)] : []
     let expected = 0
+    let counted = withFirst
     for (const n of days) {
       const swaps = int(3) === 0 ? 1 + int(3) : 0
       const used = 1 + int(500) + int(1000) / 1000
-      expected += used
-      value += used
+      if (counted) expected += used
+      counted = true
+      value = rounded(value + used)
       if (swaps === 0) { truth.push(stand(dayOf(n), value)); continue }
-      if (swaps > 1) sameDay++
+      if (swaps > 1) seen.sameDay++
+      const old = value
       for (let k = 0; k < swaps; k++) {
-        const fresh = int(50) + (seed * 7 + k * 13 + n) / 1000 + 0.0005
+        const back = style === 2 && swaps > 1 && k === swaps - 1
+        const fresh = back ? old : style === 1 ? int(2) * 5 : rounded(int(50) + (seed * 7 + k * 13 + n) / 1000 + 0.0005)
+        if (style === 1) seen.round++
+        if (back) seen.reinstalled++
         truth.push(swap(dayOf(n), value, fresh))
-        value = fresh
+        // Das Zwischengerät läuft am selben Tag etwas, bevor es wieder ausgebaut wird.
+        value = k < swaps - 1 && int(3) === 0 ? rounded(fresh + (1 + int(300)) / 1000) : fresh
       }
     }
-    truth.push(stand('2025-12-31', value += 10))
-    expected += 10
-    const total = (rs: SnapshotReading[]): number => Math.round(consumptionInPeriod(rs, '2025-01-01', '2025-12-31') * 1e6) / 1e6
-    const want = Math.round(expected * 1e6) / 1e6
+    if (int(8) !== 0) { value = rounded(value + 10); truth.push(stand('2025-12-31', value)); expected += 10 }
+    const want = rounded(walk(byDay(truth)).total)
+    assert.ok(!walk(byDay(truth)).back, `Startwert ${seed}: Der wahre Verlauf springt nicht zurück`)
+    const total = (rs: SnapshotReading[]): number => rounded(walk(orderReadings(rs)).total)
     assert.equal(total(truth), want, `Startwert ${seed}, wie eingetragen`)
+    assert.deepEqual(orderReadings(truth), byDay(truth), `Startwert ${seed}: richtig gespeichert bleibt`)
     for (let k = 0; k < 4; k++) {
       const shuffled = truth.map((r) => ({ r, key: rnd() })).sort((a, b) => a.key - b.key).map((x) => x.r)
-      assert.equal(total(shuffled), want, `Startwert ${seed}, gemischt`)
-      assert.deepEqual(codes(shuffled), [], `Startwert ${seed}: kein Hinweis`)
+      const stored = byDay(shuffled)
+      const where = `Startwert ${seed}, gemischt ${k}`
+      if (!walk(stored).back) {
+        // (1) bleibt, auch wenn es nicht der wahre Verlauf ist: Dann ist er nicht eindeutig.
+        assert.deepEqual(orderReadings(shuffled), stored, `${where}: ohne Rücksprung bleibt die gespeicherte Reihenfolge`)
+        seen.kept++
+        if (rounded(walk(stored).total) !== want) {
+          seen.keptWrong++
+          // Ohne Hinweis nur, wo vor dem Tag keine Ablesung steht: Dort lässt sich nicht sagen, welcher Wechsel der erste war
+          // (altes Gerät wieder eingebaut: Beide Reihenfolgen gehen auf). Das war schon immer so.
+          if (!codes(shuffled).includes('meter.same-day')) { seen.silent++; assert.equal(stored[0]?.date, stored[1]?.date, `${where}: Ein anderes Ergebnis als das wahre bleibt mit Ablesung davor nie ohne Hinweis`) }
+        }
+        continue
+      }
+      const free = arrangements(stored).filter((list) => !walk(list).back)
+      // Je Tag zählt, womit er beginnt und endet; über den ganzen Zähler ist das die Folge der Stände an den Tagesgrenzen.
+      const results = new Set(free.map((list) => list.filter((r, n) => list[n - 1]?.date !== r.date || list[n + 1]?.date !== r.date).map((r, n) => `${list[n - 1]?.date !== r.date ? reach(r) : ''}>${r.value}`).join()))
+      if (results.size === 1) {
+        assert.equal(total(shuffled), want, `${where}: genau ein Ergebnis ohne Rücksprung ${JSON.stringify(stored.map((r) => [r.date.slice(5), r.oldEndValue ?? '', r.value]))} geordnet ${JSON.stringify(orderReadings(shuffled).map((r) => [r.date.slice(5), r.oldEndValue ?? '', r.value]))}`)
+        assert.equal(rounded(consumptionInPeriod(shuffled, '2025-01-01', '2025-12-31')), rounded(consumptionInPeriod(truth, '2025-01-01', '2025-12-31')), `${where}: Verbrauch im Jahr`)
+        assert.deepEqual(codes(shuffled), codes(truth), `${where}: Hinweise wie richtig eingetragen`)
+        seen.healed++
+      } else {
+        seen.unclear++
+        // (3) Tage, an denen es nicht eindeutig ist, bleiben; ganz unverändert, wenn kein Tag eindeutig ist.
+        if (results.size === 0) assert.deepEqual(orderReadings(shuffled), stored, `${where}: kein Ergebnis ohne Rücksprung, es bleibt`)
+      }
     }
   }
-  assert.ok(sameDay > 30, `${sameDay} Tage mit mehreren Wechseln`)
+  assert.ok(seen.sameDay > 60 && seen.kept > 300 && seen.healed > 100 && seen.round > 50 && seen.reinstalled > 20, JSON.stringify(seen))
+  // Falsch gespeichert und trotzdem ohne Rücksprung ist selten (ab drei Wechseln oder ohne Ablesung davor) und trägt den Hinweis.
+  assert.ok(seen.keptWrong < seen.healed / 4, JSON.stringify(seen))
+  if (process.env.INV_SHOW) console.log(JSON.stringify(seen))
 })

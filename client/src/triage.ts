@@ -2,6 +2,7 @@
 // Belegbuchung (#170) in shared/assessment.ts, weil der Server sie mitliefert, und das Verknüpfen
 // mit einer bestehenden Position plant der Server (server/src/bookingPlan.ts); hier bleiben die
 // Zählerstände.
+import { orderReadings } from '../../shared/readingOrder.ts'
 import type { Meter, Reading, TrafficLight } from './types'
 import { createScorer } from '../../shared/assessment.ts'
 // Für die Rückfrage im Kostenformular (Kosten.tsx)
@@ -44,7 +45,8 @@ export function scoreReading(ctx: ReadingCtx): ScoredReading {
   let replacementGuess = false
   let suggestedOldEndValue: number | null = null
   if (matchedMeterId && ctx.value != null) {
-    const own = ctx.readings.filter((r) => r.meterId === matchedMeterId).sort((a, b) => a.date.localeCompare(b.date))
+    // In der Reihenfolge, in der gerechnet wird (shared/readingOrder.ts)
+    const own = orderReadings(ctx.readings.filter((r) => r.meterId === matchedMeterId))
     const prior = own[own.length - 1]
     if (prior) {
       if (ctx.value < prior.value) {
