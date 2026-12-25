@@ -3,21 +3,23 @@
 // Prüfung zu ihr macht. Ohne Datenbank und Netz, damit der Server und die Tests des Browsers
 // (client/src/testing/fakeBooking.ts) dieselben Regeln benutzen.
 import type {
-  AssessmentLine, AssessmentLineState, AssessmentView, CostItem, Extraction, LineFields, LineSuggestion, Meter, PeriodKey, PeriodRules, PropertyKind,
+  AssessmentLine, AssessmentLineState, AssessmentView, BillingPeriod, CostItem, Extraction, LineFields, LineSuggestion, Meter, PeriodKey, PeriodRules, PropertyKind,
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import { suggestLabor35aKind } from '../../shared/labor35a.ts'
 import { isNotAllocable, isReserveCategory, matchCategory, isFinancingText, unclearCostText } from '../../shared/categories.ts'
-import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
+import { calendarPeriod, formatDayRange, isCalendarRules, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
-import { costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
+import { closedHeatingRefusal, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
 import { compareText } from '../../shared/apportion.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { type BookingPlant, type SettledItem } from '../../shared/heatingPeriod.ts'
 import { SPLIT_TIE, splitByService } from './serviceSplit.ts'
-import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition, type HeatingContext, serviceSplitOf } from '../../shared/assessment.ts'
+import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryAtItem, categoryDeviationPct, chosenOtherPeriod, type HeatingSeason, heatingSeasonOf, informsOnly, invoiceSumCheck, lateHeatingText, lateReceiptOf, plantChoiceText, runningSeasonWay, type LinePlace, offeredToLine, otherPeriodReason, ownPlace, ownServiceText, paidYear, paymentDay, placeLine, receiptBooking, scorePosition, type HeatingContext, serviceSplitOf, splitsBeforeLinking, statedPayment, swapText, unclearService } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
-export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
+export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate' | 'serviceFrom' | 'serviceTo'> & { laborGuessed?: boolean }
 // Eine gebuchte Zeile samt dem Beleg, aus dem sie stammt (für die Summenregel über alle Belege).
 export type BookedLine = StoredAssessmentLine & { file: string }
 // Was eine Buchung an einer Zeile schreibt. Immer vollständig, damit nichts als `undefined` an
@@ -25,6 +27,10 @@ export type BookedLine = StoredAssessmentLine & { file: string }
 // Die enthaltene Umsatzsteuer (#316) gehört zum gelesenen Betrag; wer ihn berichtigt, setzt sie auf `null`.
 export type LineChange = Pick<StoredAssessmentLine, 'booking' | 'costItemId' | 'dismissed' | 'description' | 'category' | 'amountCents' | 'labor35aCents'>
   & { inputVatCents: number | null; inputVatByRate: VatByRate[] | null }
+
+// Die Regeln, nach denen eine Zeile ihren Zeitraum findet (`placeLine`)
+type PlaceRules = { rules: PeriodRules; plants?: readonly BookingPlant[] }
+const namesService = (l: Pick<StoredAssessmentLine, 'serviceFrom' | 'serviceTo'>): boolean => Boolean(l.serviceFrom) || Boolean(l.serviceTo)
 
 export function lineState(l: Pick<StoredAssessmentLine, 'costItemId' | 'booking' | 'dismissed'>): AssessmentLineState {
   if (l.costItemId === null) return l.dismissed ? 'dismissed' : 'open'
@@ -120,16 +126,18 @@ export function twinText(twin: readonly Pick<CostItem, 'description' | 'invoiceF
 
 // Der Zeitraum, in dem schon Zeilen dieser Auswertung gebucht sind (#985, Durchsicht S3), sonst null. Er bindet das Ziel
 // der übrigen (`bookingPeriod`); maßgeblich ist die zuerst gebuchte Zeile, alle hängen im selben Zeitraum.
-export function bookedPeriodOf(lines: readonly Pick<StoredAssessmentLine, 'idx' | 'costItemId'>[], items: readonly Pick<CostItem, 'id' | 'period'>[]): PeriodKey | null {
+// Eine Zeile mit eigenem Leistungszeitraum (#1033) bindet die übrigen nicht, sie steht oft in einem anderen Zeitraum.
+export function bookedPeriodOf({ rules, plants }: PlaceRules, a: StoredAssessment, lines: readonly Pick<StoredAssessmentLine, 'idx' | 'costItemId' | 'category' | 'serviceFrom' | 'serviceTo'>[], items: readonly Pick<CostItem, 'id' | 'period' | 'category'>[]): PeriodKey | null {
   for (const l of [...lines].sort((x, y) => x.idx - y.idx)) {
     const item = l.costItemId === null ? undefined : items.find((i) => i.id === l.costItemId)
+    if (ownPlace(placeLine(rules, plants, { ...a, siblings: lines }, item ? { ...l, category: categoryAtItem(l, item) } : l))) continue
     if (item) return item.period
   }
   return null
 }
-type BoundAssessment = StoredAssessment & { bookedPeriod: PeriodKey | null }
-const boundOf = (record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, items: readonly CostItem[]): BoundAssessment =>
-  ({ ...record.assessment, bookedPeriod: bookedPeriodOf(record.lines, items) })
+type BoundAssessment = StoredAssessment & { bookedPeriod: PeriodKey | null; siblings: readonly StoredAssessmentLine[] }
+const boundOf = (rules: PlaceRules, record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, items: readonly CostItem[]): BoundAssessment =>
+  ({ ...record.assessment, bookedPeriod: bookedPeriodOf(rules, record.assessment, record.lines, items), siblings: record.lines })
 
 // Die Positionen, die aus dieser Auswertung gebucht sind. Sie sind für ihre übrigen Zeilen keine
 // Doppelung: Frischwasser und Abwasser sind zwei Zeilen einer Rechnung.
@@ -197,7 +205,8 @@ export function serviceOfExtraction(extraction: Pick<Extraction, 'periodStart' |
 export function withoutBooked(fresh: readonly NewLine[], booked: readonly StoredAssessmentLine[]): NewLine[] {
   const left = [...booked]
   return fresh.filter((l) => {
-    const i = left.findIndex((b) => b.amountCents === l.amountCents &&
+    // Zwei Zeilen mit verschiedenem Leistungszeitraum sind nicht dieselbe (#1033); eine ohne (vor #1033 gespeichert) passt zu jeder.
+    const i = left.findIndex((b) => b.amountCents === l.amountCents && (!namesService(b) || !namesService(l) || ((b.serviceFrom ?? null) === (l.serviceFrom ?? null) && (b.serviceTo ?? null) === (l.serviceTo ?? null))) &&
       (normalizedText(b.description) === normalizedText(l.description) || b.category === l.category))
     if (i < 0) return true
     left.splice(i, 1)
@@ -235,8 +244,8 @@ export function lineDraft(fields: LineFields, extra: { vendor: string; invoiceFi
     external: { measure: a?.externalBasis?.measure ?? 'mea', total: a?.externalBasis?.total ?? null, totalCents: fields.externalTotalCents },
     tenancyAmounts: {},
     selfAmounts: {},
-    // Die Belegbuchung kennt keinen Leistungszeitraum je Zeile (#208); das Jahr der Zahlung kommt
-    // aus `bookingTaxYear` (Rechnungsdatum), nur bei einem Zeitraum über zwei Kalenderjahre.
+    // Den Leistungszeitraum trägt nur eine geteilte Rechnung (`createSplit` in bookingPlan.ts); das Jahr der Zahlung kommt
+    // aus `bookingTaxYear` (Zahlungs- oder Rechnungsdatum).
     serviceFrom: null, serviceTo: null, taxYear: extra.taxYear ?? null, heatingPart: null, heatingTarget: null,
     // Kein Zahlungsdatum (#255 PR 3): Das Rechnungsdatum ist keines, eine Dezember-Rechnung wird oft im Januar bezahlt,
     // und ein „wird am … abgebucht“ auf dem Beleg ist nur eine Ankündigung (BFH VIII B 58/15). Wer bezahlt hat, trägt
@@ -276,8 +285,8 @@ export function replacedByLinking<T extends CostItem>(
 }
 
 export type DescribeContext = {
-  // Die Positionen des Objekts der Auswertung, alle Jahre
-  items: readonly CostItem[]
+  // Die Positionen des Objekts der Auswertung, alle Jahre, im Zeitraum ihrer Abrechnung (`inSettlementPeriod`)
+  items: readonly SettledItem<CostItem>[]
   units: readonly Unit[]
   meters: readonly Meter[]
   propertyKind: PropertyKind | null
@@ -292,8 +301,13 @@ export type DescribeContext = {
   // Die Regeln der Zeiträume des Objekts (#208). Pflicht (Durchsicht von #226, M1): Ein vergessener
   // Aufrufer rechnete sonst still im Kalenderjahr.
   rules: PeriodRules
-  // Die Heizanlagen des Objekts, für die Abweichung der Heizkosten zum Vorjahr (#1174). Fehlt die Liste, zählt nur der Zeitraum.
+  // Mietverhältnis mit Umsatzsteuer in diesen Tagen (#316), wie beim Planer
+  vatTenancyIn?: (from: string, to: string) => boolean
+  // Die Heizanlagen des Objekts, wie beim Planer, auch für die Abweichung der Heizkosten zum Vorjahr (#1174). Fehlt die Liste, zählt
+  // nur der Zeitraum des Objekts.
   plants?: HeatingContext['plants']
+  // Ihre abgeschlossenen getrennten Heizkostenabrechnungen (#1315)
+  closedHeating?: readonly { plantId: string; period: PeriodKey }[]
   // Offene Zeilen **anderer** Auswertungen desselben Objekts, die eine Schätzung eindeutig ersetzen
   // (`openTargets`). Sie rechnen mit den eigenen gemeinsam (#170, Abnahme): Kommt die Wasserrechnung
   // in zwei Belegen, ersetzen beide zusammen dieselbe Schätzung.
@@ -313,20 +327,27 @@ const sameVendor = (a: string | null, b: string | null) => (a ?? '').trim().toLo
 // Eine offene Zeile, die beim Verknüpfen genau eine Schätzung ersetzte (`replacedByLinking`).
 export type OpenTarget = { assessmentId: string, idx: number, costItemId: string, amountCents: number }
 
-type TargetContext = Pick<DescribeContext, 'items' | 'booked' | 'twinNames' | 'rules'>
+type TargetContext = Pick<DescribeContext, 'items' | 'booked' | 'twinNames' | 'rules' | 'plants'>
+
+// Passt eine Position mit eigener Heizperiode zur Leistung der Zeile (Nachprüfung #1315)? Sonst wird sie nicht angeboten,
+// denn der Planer lehnt sie ab. `heating`: wohin die Zeile als Heizkosten käme, auch wenn sie nicht so erkannt ist.
+const placeAsHeating = (rules: PeriodRules, plants: DescribeContext['plants'], doc: BoundAssessment, line: StoredAssessmentLine) =>
+  placeLine(rules, plants, doc, { ...line, category: HEATING_CATEGORY })
+const inSeason = (heating: LinePlace<BoundAssessment>) => (i: SettledItem<CostItem>): boolean =>
+  !i.heatingPeriod || !ownPlace(heating) || (i.period === heating.target.key && (!heating.heatingPeriod || i.heatingPeriod === heating.heatingPeriod.key))
 
 // Die Position, die jede offene oder verworfene Zeile beim Verknüpfen ersetzte, nach Zeile.
 function targetsOf(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: TargetContext, openOnly = false): Map<number, CostItem | null> {
-  const a = boundOf(record, ctx.items)
-  const target = bookingPeriod(ctx.rules, a).key
+  const doc = boundOf(ctx, record, ctx.items)
   const own = new Set(ownItemIds(record.lines, ctx.items))
   const others = ctx.items.filter((i) => !own.has(i.id))
   const ownItems = ctx.items.filter((i) => own.has(i.id))
   return new Map(record.lines.filter((l) => lineState(l) === 'open' || (!openOnly && lineState(l) === 'dismissed')).map((l) => {
+    const { a, target: { key: target } } = placeLine(ctx.rules, ctx.plants, doc, l)
     // Eine nach Tagen geteilte Zeile wird nie verknüpft (#1027) und ersetzt deshalb nichts.
     if (serviceSplitOf(ctx.rules, a, l.category) !== null) return [l.idx, null] as const
     const { candidates } = lineCandidates(others, a, l, ctx.booked, { own: l.reassessed ? ownItems : [], twinFiles: [...ctx.twinNames.keys()], target })
-    return [l.idx, replacedByLinking(candidates, l, target, ctx.booked, ctx.rules)] as const
+    return [l.idx, replacedByLinking(candidates.filter(inSeason(placeAsHeating(ctx.rules, ctx.plants, doc, l))), l, target, ctx.booked, ctx.rules)] as const
   }))
 }
 
@@ -346,10 +367,13 @@ export function openTargets(record: { assessment: StoredAssessment; lines: reado
 // Der Vorschlag zu einer offenen oder verworfenen Zeile: Schlüssel aus dem Vorjahr, Kandidaten
 // nach der Doppelungsregel, Ampel und ob die Zeile vorab angehakt ist. Dieselben Regeln wie
 // bisher in der Schnellerfassung, jetzt für alle drei Wege.
-function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: readonly CostItem[], ownItems: readonly CostItem[], ctx: DescribeContext, deviation: { amountCents: number, replacedCents: number }): LineSuggestion {
-  const vendor = a.vendor ?? ''
+function suggestLine(line: StoredAssessmentLine, bound: BoundAssessment, others: readonly CostItem[], ownItems: readonly SettledItem<CostItem>[], ctx: DescribeContext, deviation: { amountCents: number, replacedCents: number }, choice: boolean): LineSuggestion {
   const rules = ctx.rules
-  const target = bookingPeriod(rules, a)
+  // Wohin die Zeile bucht, mit ihrem eigenen Leistungszeitraum, wenn die Rechnung einen nennt (#1033)
+  const place = placeLine(rules, ctx.plants, bound, line)
+  const { a, target } = place
+  const doc = receiptBooking(bound)
+  const vendor = a.vendor ?? ''
   const at = periodContext(rules, target)
   const defaults = aiPositionDefaults(line.category, ctx.units, ctx.meters, { items: ctx.items, year: a.year, at, propertyKind: ctx.propertyKind }, line.description)
   // Art der Arbeitskosten (#698) nach Kostenart und Bezeichnung, nie vom Modell. Ist schon die Kostenart geraten, bleibt sie
@@ -360,7 +384,10 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
     ...(laborKind === null ? {} : { labor35aKind: laborKind }),
     key: defaults.key, allocation: defaults.allocation, externalTotalCents: null,
   }
-  const pool = candidatePool(others, line.amountCents, ctx.booked)
+  const asHeating = placeAsHeating(rules, ctx.plants, bound, line)
+  // Allgemeinstrom gehört nicht zu den Heizkosten (Geldprüfung #1315): Die Heizposition ist für ihn kein Ziel
+  const fits = (i: SettledItem<CostItem>): boolean => inSeason(asHeating)(i) && offeredToLine(line, i, ctx.plants)
+  const pool = candidatePool(others, line.amountCents, ctx.booked).filter(fits)
   const { candidates: atTarget, ...holders } = lineCandidates(others, a, line, ctx.booked, { own: line.reassessed ? ownItems : [], twinFiles: [...ctx.twinNames.keys()], target: target.key })
   // Wird die Zeile nach Tagen geteilt (#1027, Durchsicht S3), zählen die Positionen in jedem Zeitraum eines Teils.
   const splitPeriods = serviceSplitOf(rules, a, line.category)?.map((p) => p.key) ?? null
@@ -370,22 +397,37 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
   // des Datumszeitraums, nie vorgewählt (die Zeile ist gelb); Verknüpfen damit macht ihn zum Ziel (`planBooking`).
   const chosen = chosenOtherPeriod(rules, a, target)
   const asChosen = chosen === null ? [] : lineCandidates(others, a, line, ctx.booked, { own: [], twinFiles: [...ctx.twinNames.keys()], target: chosen.key }).candidates
-  const candidates = [...dated, ...asChosen.filter((c) => !dated.includes(c))]
+  const candidates = [...dated, ...asChosen.filter((c) => !dated.includes(c))].filter(fits)
   const amount = line.amountCents ?? 0
   // Eine geteilte Zeile kommt nur mit ihrem Teil in den Zielzeitraum; die Abweichung zum Vorjahr rechnet mit ihm.
   const partInTarget = splitPeriods === null || !a.serviceFrom || !a.serviceTo ? null
     : splitByService(rules, { id: SPLIT_TIE, description: line.description, amountCents: amount, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo }).find((p) => p.period.key === target.key)?.amountCents ?? null
   const score = scorePosition({
     category: line.category, description: line.description, amountCents: amount, labor35aCents: line.labor35aCents ?? 0,
-    matchedByDesc: line.categoryGuessed, vendor, detectedYear: a.detectedYear, targetYear: a.year, targetPeriod: target.key, existingItems: pool,
+    matchedByDesc: line.categoryGuessed, vendor, targetYear: a.year,
+    // Das Jahr eines angegebenen Zahlungsdatums widerspricht dem Beleg nicht: Danach wurde gefragt (#1033).
+    detectedYear: a.detectedYear !== null && statedPayment(a) !== null ? a.year : a.detectedYear, targetPeriod: target.key, existingItems: pool,
     ...(splitPeriods !== null ? { splitPeriods } : {}),
     priorYearDeviationPct: categoryDeviationPct(ctx.items, line.category, at, partInTarget ?? deviation.amountCents, deviation.replacedCents, { rules, plants: ctx.plants ?? [] }),
   })
   // Gelb, wenn nicht in den gewählten Zeitraum gebucht wird; Regel und Satz in `otherPeriodReason` (shared/assessment.ts).
   // Wird die Zeile nach Tagen geteilt (#1027), sagt der Satz das mit den Teilen; gelb ist sie dann immer und nie vorab
   // angehakt, denn ein Teil kommt in einen anderen als den gewählten Zeitraum, und gebucht wird nie ungesehen dorthin.
-  const split = splitReason(rules, a, line, ctx.closed ?? [])
-  const otherReason = split ?? otherPeriodReason(rules, a, target)
+  const split = splitReason(rules, a, line, ctx.closed ?? [], place.by === 'line', choice)
+  const otherReason = split ?? (ownPlace(place) ? ownServiceElsewhere(rules, doc, place, choice && line.category !== HEATING_CATEGORY) : otherPeriodReason(rules, a, target))
+  // Teilte der Zeitraum des Belegs die Zeile, ihr eigener aber nicht, sagt sie, warum (#1033), auch wenn sie grün ist.
+  const whole = ownPlace(place) && !place.spans && otherReason === null && serviceSplitOf(rules, doc, line.category) !== null ? ownServiceText(place) : null
+  // Geht sie allein in einen abgeschlossenen Zeitraum, sagt es schon der Vorschlag; zum Zeitraum des Belegs steht der Hinweis an der Karte.
+  const closed = ownPlace(place) && split === null && target.key !== bookingPeriod(rules, doc).key && (ctx.closed ?? []).includes(target.key) ? closedPeriodNotice(periodLabel(target)) : null
+  // Heizleistung über mehrere Heizperioden: immer gelb und nie vorab angehakt, auch wenn das Ziel das gewählte ist
+  const spanning = (place.spans || place.instalment) && !(otherReason ?? '').startsWith(ownServiceText(place)) ? ownServiceText(place) : null
+  const swapped = swapText(place)
+  const heat = line.category === HEATING_CATEGORY ? heatingSeasonOf(rules, ctx.plants, place) : null
+  const closedSeason = closedSeasonOf(ctx.closedHeating, heat, place.heatingPeriod)
+  const lateReceipt = lateReceiptOf(rules, ctx.plants, place, line)
+  const late = closedSeason === null ? lateHeatingText(lateReceipt) : null
+  const plantChoice = plantChoiceText(heat, target)
+  const unclear = (place.by === 'receipt' || (place.by === 'heating' && !place.heatingPeriod)) && a.detectedYear === a.year ? unclearService(line) : null
   const built = costItemBody(lineDraft(fields, { vendor, invoiceFile: a.file, taxYear: bookingTaxYear(target, a) }, ctx.units), ctx.units, target.key)
   const problem = 'error' in built ? built.error : null
   let level = score.level
@@ -393,6 +435,15 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
   if (otherReason !== null) {
     if (level === 'gruen') level = 'gelb'
     reasons.push(otherReason)
+  }
+  if (whole !== null) reasons.push(whole)
+  for (const reason of [spanning, swapped, plantChoice, late, closed, unclear]) if (reason !== null) {
+    if (level === 'gruen') level = 'gelb'
+    reasons.push(reason)
+  }
+  if (closedSeason !== null) {
+    level = 'rot'
+    reasons.push(closedHeatingRefusal(periodLabel(closedSeason), periodLabel(target), runningSeasonWay(lateReceipt)))
   }
   const held = holderReasons(holders, (f) => ctx.twinNames.get(f) ?? f)
   if (held.length > 0) {
@@ -429,7 +480,8 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
     // Dieselbe Rechnung: gleiche Nummer, gleicher Steller und, wo beide eines tragen, gleiches Rechnungsdatum (manche
     // Steller vergeben Nummern jedes Jahr neu). Welche Auswertungen in Frage kommen (nur frühere), wählt der Aufrufer.
     : (ctx.otherInvoices ?? []).find((o) => o.file !== a.file && o.invoiceNumber === a.invoiceNumber && sameVendor(o.vendor, a.vendor)
-      && (o.invoiceDate === null || a.invoiceDate === null || o.invoiceDate === a.invoiceDate))
+      // Das Rechnungsdatum des Belegs, nicht das Zahlungsdatum, nach dem er bucht (`receiptBooking`)
+      && (o.invoiceDate === null || bound.invoiceDate === null || o.invoiceDate === bound.invoiceDate))
   if (twinInvoice) {
     level = 'rot'
     reasons.push(`Rechnung Nr. ${a.invoiceNumber} von ${a.vendor ?? 'demselben Steller'} ist schon ausgewertet (Beleg „${twinInvoice.originalName}“)`)
@@ -450,9 +502,10 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
   // Durchsicht M2: Ein Teil, den dieser Beleg geteilt angelegt hat, nimmt jede Zeile auf. Eine ungeteilte Position
   // dieses Belegs nur eine Zeile, die selbst nicht geteilt würde (Durchsicht N1: sonst fiele die Teilung still weg).
   const ownPart = (i: CostItem): boolean =>
-    (i.sourceId !== undefined && i.serviceFrom === a.serviceFrom && i.serviceTo === a.serviceTo) || (splitPeriods === null && !isInvoicePart(rules, i))
+    (i.sourceId !== undefined && i.serviceFrom === a.serviceFrom && i.serviceTo === a.serviceTo) || (!splitsBeforeLinking(rules, line, i, a) && !isInvoicePart(rules, i))
   const sameReceipt = line.reassessed || (line.amountCents !== null && line.amountCents < 0) ? [] : ownItems.filter((i) =>
-    i.period === target.key && !carriesCredit(i, ctx.booked) && i.key !== 'amounts' && i.key !== 'external' && ownPart(i) &&
+    // Eine Heizposition nach der Heizperiode der Zeile, auch wenn die Zeile nicht als Heizung erkannt ist (Nachprüfung #1315)
+    i.period === (i.category === HEATING_CATEGORY ? asHeating : place).target.key && fits(i) && !carriesCredit(i, ctx.booked) && i.key !== 'amounts' && i.key !== 'external' && ownPart(i) &&
     !ctx.booked.some((l) => l.costItemId === i.id && l.file !== undefined && ctx.twinNames.has(l.file)))
   // Wechsel zwischen Heizung und kalten Kosten beim Verknüpfen (Durchsicht N2): Ampel und Vorwahl stufen nur ab, wenn
   // die vorgeschlagene Aktion das Verknüpfen mit einem Ziel der anderen Art ist. Die Ansicht schlägt nur das Anlegen vor
@@ -473,27 +526,49 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
     sameReceipt: sameReceipt.map((c) => ({ id: c.id, description: c.description, amountCents: c.amountCents, invoiceFile: c.invoiceFile ?? null, key: c.key, formOnly: false })),
     level,
     reasons,
-    preselected: ctx.twinOf === null && otherReason === null && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
+    preselected: ctx.twinOf === null && otherReason === null && closed === null && unclear === null && spanning === null && swapped === null && plantChoice === null && late === null && closedSeason === null && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
   }
+}
+
+// Die abgeschlossene getrennte Heizkostenabrechnung, in die eine neue Heizposition gehörte (#1315), sonst null. Ist nach einem Wechsel
+// offen, in welche von zweien sie kommt, genügt eine abgeschlossene. Dieselbe Regel für Karte und Planer.
+// Bei mehreren Anlagen nebeneinander erst, wenn diese Heizperiode an jeder abgeschlossen ist.
+export function closedSeasonOf(closed: DescribeContext['closedHeating'], at: HeatingSeason | null, ofService?: BillingPeriod): BillingPeriod | null {
+  const isClosed = (plantId: string, h: BillingPeriod): boolean => (closed ?? []).some((c) => c.plantId === plantId && c.period === h.key)
+  if (at?.parallel) return ofService && at.parallel.every((p) => isClosed(p.plantId, ofService)) ? ofService : null
+  if (at === null || at.plant === null) return null
+  const { plantId } = at.plant
+  return (at.season ? [at.season] : at.ending).find((h) => isClosed(plantId, h)) ?? null
+}
+
+// Der Grund für Gelb, wenn eine Zeile mit eigenem Leistungszeitraum (#1033) nicht dorthin kommt, wohin der Beleg oder die
+// Wahl des Nutzers zeigt (eine Nachberechnung aus dem Vorjahr): Gebucht wird nie ungesehen in einen anderen Zeitraum.
+function ownServiceElsewhere(rules: PeriodRules, doc: BoundAssessment, place: LinePlace<BoundAssessment>, choice: boolean): string | null {
+  const { target } = place
+  // Kommt sie dorthin, wohin auch der Beleg bucht, gilt dessen Satz.
+  if (bookingPeriod(rules, doc).key === target.key) return otherPeriodReason(rules, doc, target)
+  if (doc.requestedPeriod === target.key) return null
+  return `${ownServiceText(place)}. ${choice ? 'Rechnen Sie nach Zahlung ab, wählen Sie oben „nach Zahlung“' : 'Gehört sie woandershin, verwerfen Sie die Zeile und erfassen Sie sie unter Kosten'}`
 }
 
 // Der Satz zu einer Zeile, die das Buchen nach Tagen teilt (#1027), mit den Teilen, wie die Vorschau sie bucht
 // (`splitByService` mit dem Schlüssel des Formulars), oder null.
 // Ohne gelesenen Betrag nennt er nur die Zeiträume (kein „0,00 €“); einen Teil in einem abgeschlossenen Zeitraum nennt er
 // mit. Ein berichtigter Betrag oder eine andere Kostenart zählen erst in der Vorschau, die mit den Angaben der Karte rechnet.
-// Der Ausweg für die Abrechnung nach Zahlung steht dabei (Durchsicht S5).
+// Der Ausweg für die Abrechnung nach Zahlung steht dabei (Durchsicht S5), solange die Karte die Wahl anbietet (`choice`).
 // Hängen schon Zeilen dieses Belegs an einem Teil außerhalb des gewählten Zeitraums (etwa nach dem Löschen eines Teils,
 // Durchsicht S2b), nennt er ihn: Dort hängt dann auch diese Zeile.
-function splitReason(rules: PeriodRules, a: BoundAssessment, line: StoredAssessmentLine, closed: readonly PeriodKey[]): string | null {
+// `own`: Der Leistungszeitraum ist der der Zeile, nicht der des Belegs (#1033).
+function splitReason(rules: PeriodRules, a: BoundAssessment, line: StoredAssessmentLine, closed: readonly PeriodKey[], own: boolean, choice: boolean): string | null {
   if (serviceSplitOf(rules, a, line.category) === null || !a.serviceFrom || !a.serviceTo) return null
   const parts = splitByService(rules, { id: SPLIT_TIE, description: line.description, amountCents: line.amountCents ?? 0, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo })
   const shown = parts.map((p) => (line.amountCents === null ? periodLabel(p.period) : `${periodLabel(p.period)}: ${euro(p.amountCents)}`)).join(', ')
   const closedParts = parts.filter((p) => closed.includes(p.period.key)).map((p) => periodLabel(p.period))
   const bound = a.bookedPeriod === null ? null : periodOfKey(rules, a.bookedPeriod)
-  return `Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über ${parts.length} Abrechnungszeiträume - wird nach Tagen geteilt: ${shown}` +
+  return `Leistungszeitraum ${own ? 'dieser Zeile ' : ''}${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über ${parts.length} Abrechnungszeiträume - wird nach Tagen geteilt: ${shown}` +
     (closedParts.length > 0 ? `. Abgeschlossen ist ${closedParts.join(', ')}; die Abrechnung dort bleibt eingefroren` : '') +
     (bound !== null && bound.key !== a.requestedPeriod ? `. Zeilen dieses Belegs hängen am Teil in ${periodLabel(bound)}; diese Zeile hängt dann auch dort` : '') +
-    '. Wer nach Zahlung abrechnet, ändert das Jahr der Buchung; dann wird nicht geteilt'
+    (choice ? '. Wer nach Zahlung abrechnet, wählt oben „nach Zahlung“; dann wird nicht geteilt' : '')
 }
 
 // Die Teile der Quelle, an deren Teil eine gebuchte Zeile hängt (#1027, Durchsicht S4), der Reihe nach; bei mehr als
@@ -516,8 +591,24 @@ function partsOf(costItemId: string | null, ctx: DescribeContext): Pick<Assessme
   }), ...(deleted ? { partsDeleted: true as const } : {}) }
 }
 
+// Kommen alle Zeilen als Heizkosten in dieselbe eigene Heizperiode (#1315)? Dann diese und der Zeitraum, in dem sie abgerechnet
+// wird, sonst null. Ohne Leistungszeitraum ist es die, die im Zielzeitraum endet, wie beim Buchen (`planBooking`).
+function heatingHomeOf(
+  lines: readonly StoredAssessmentLine[], placeOf: (l: StoredAssessmentLine) => LinePlace<BoundAssessment>, { rules, plants }: PlaceRules,
+): { target: BillingPeriod; heatingPeriod: BillingPeriod } | null {
+  if (lines.length === 0 || lines.some((l) => l.category !== HEATING_CATEGORY)) return null
+  const homes = lines.map((l) => {
+    const p = placeOf(l)
+    return { target: p.target, heatingPeriod: p.heatingPeriod ?? heatingSeasonOf(rules, plants, p).season }
+  })
+  const [first] = homes
+  if (!first?.heatingPeriod || homes.some((h) => h.heatingPeriod?.key !== first.heatingPeriod?.key)) return null
+  return { target: first.target, heatingPeriod: first.heatingPeriod }
+}
+
 export function describeAssessment(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: DescribeContext): AssessmentView {
-  const a = boundOf(record, ctx.items)
+  const bound = boundOf(ctx, record, ctx.items)
+  const a = receiptBooking(bound)
   const own = new Set(ownItemIds(record.lines, ctx.items))
   const others = ctx.items.filter((i) => !own.has(i.id))
   const ownItems = ctx.items.filter((i) => own.has(i.id))
@@ -540,21 +631,52 @@ export function describeAssessment(record: { assessment: StoredAssessment; lines
     const fromPeers = peers.filter((p) => p.costItemId === target.id).reduce((sum, p) => sum + p.amountCents, 0)
     return { amountCents: own + together.reduce((sum, o) => sum + (o.amountCents ?? 0), 0) + fromPeers, replacedCents: target.amountCents }
   }
+  // Wohin jede offene Zeile kommt, sobald eine einen eigenen Leistungszeitraum hat (#1033): Nur Zeilen mit gleicher Angabe
+  // lassen sich als eine Position buchen.
+  const placeOf = (l: StoredAssessmentLine) => placeLine(ctx.rules, ctx.plants, bound, l)
+  const splitOf = (l: StoredAssessmentLine, p: LinePlace<BoundAssessment>) => serviceSplitOf(ctx.rules, p.a, l.category)
+  const hasOwn = record.lines.some((l) => ownPlace(placeOf(l)))
+  const placedAt = (l: StoredAssessmentLine): Pick<AssessmentLine, 'place' | 'inputVatApplies'> => {
+    const p = placeOf(l)
+    const split = splitOf(l, p)
+    return {
+      place: split !== null ? `${p.a.serviceFrom}/${p.a.serviceTo}` : p.target.key,
+      ...(ownPlace(p) ? { inputVatApplies: (split ?? [p.target]).some((t) => ctx.vatTenancyIn?.(t.from, t.to) === true) } : {}),
+    }
+  }
+  // „Nach Zahlung“ (#1033): angeboten, solange nichts gebucht ist und eine Zeile dadurch woandershin käme oder nicht
+  // geteilt würde. Folgt bloß der ganze Beleg seinem Leistungszeitraum, genügt wie bisher das Jahr der Buchung.
+  const payment = bookingPeriod(ctx.rules, receiptBooking({ ...bound, byPayment: true, year: bound.byPayment ? bound.year : paidYear(bound) }))
+  const choice = bound.propertyId !== null && record.lines.every((l) => l.costItemId === null) && (bound.byPayment === true || record.lines.some((l) => {
+    const p = placeOf(l)
+    return lineState(l) === 'open' && l.category !== HEATING_CATEGORY && (splitOf(l, p) !== null || (p.by === 'line' && p.target.key !== payment.key))
+  }))
   const lines: AssessmentLine[] = record.lines.map((l) => {
     const state = lineState(l)
     const { assessmentId: _assessmentId, ...rest } = l
+    const at = hasOwn && state === 'open' ? placedAt(l) : {}
     return {
       ...rest,
+      ...at,
       state,
       itemDescription: l.costItemId ? ctx.items.find((i) => i.id === l.costItemId)?.description ?? null : null,
       ...partsOf(l.costItemId, ctx),
-      suggestion: state === 'open' || state === 'dismissed' ? suggestLine(l, a, others, ownItems, ctx, deviationBasis(l)) : null,
+      suggestion: state === 'open' || state === 'dismissed' ? suggestLine(l, bound, others, ownItems, ctx, deviationBasis(l), choice) : null,
     }
   })
   const sum = record.lines.reduce((s, l) => s + (l.amountCents ?? 0), 0)
-  const target = bookingPeriod(ctx.rules, a)
+  const heatingHome = heatingHomeOf(record.lines.filter((l) => lineState(l) !== 'dismissed'), placeOf, ctx)
+  const target = heatingHome?.target ?? bookingPeriod(ctx.rules, a)
+  // Ein gemischter Beleg (Geldprüfung #1315): Das Jahr der Buchung gilt für die Heizkosten nicht, das sagt die Karte
+  const heatingElsewhere = heatingHome ? null : heatingHomeOf(record.lines.filter((l) => l.category === HEATING_CATEGORY && lineState(l) !== 'dismissed'), placeOf, ctx)
   return {
     ...record.assessment, originalName: ctx.originalName, lines, open: lines.some((l) => l.state === 'open'), sumWarning: invoiceSumCheck(sum, a.totalGrossCents),
     targetPeriod: target.key, targetLabel: periodLabel(target),
+    ...(choice ? { paymentChoice: {
+      active: bound.byPayment === true, label: periodLabel(payment), heating: record.lines.some((l) => l.category === HEATING_CATEGORY),
+      ...(isCalendarRules(ctx.rules) ? {} : { paidOn: paymentDay({ ...bound, byPayment: true }) }),
+    } } : {}),
+    ...(heatingHome ? { heatingPeriodLabel: periodLabel(heatingHome.heatingPeriod) } : {}),
+    ...(heatingElsewhere && heatingElsewhere.target.key !== target.key ? { heatingElsewhere: { heatingPeriodLabel: periodLabel(heatingElsewhere.heatingPeriod), targetLabel: periodLabel(heatingElsewhere.target) } } : {}),
   }
 }

@@ -7,8 +7,8 @@ import { withoutBooked, type BookedLine, type LineChange, type NewLine } from '.
 import type { Database, Executor } from './client.ts'
 import { assessmentLines, assessments } from './schema.ts'
 import { periodsOfService, rulesOf } from '../../../shared/period.ts'
-import { bookingPeriod, chosenOtherPeriod, periodAfterPlacing as predictPeriod, requestedPeriodFor, type PlacementChange } from '../../../shared/assessment.ts'
-import { readProperties } from './read.ts'
+import { bookingPeriod, chosenOtherPeriod, movedPayment, ownPlace, paidYear, periodAfterPlacing as predictPeriod, placeLine, receiptBooking, requestedPeriodFor, serviceSplitOf, type PlacementChange } from '../../../shared/assessment.ts'
+import { readHeatingPlants, readProperties } from './read.ts'
 
 export type AssessmentRecord = { assessment: StoredAssessment; lines: StoredAssessmentLine[] }
 // Der gewählte Zeitraum entsteht hier aus dem gewählten Jahr und dem Objekt. Der Aufrufer darf einen
@@ -106,7 +106,9 @@ export async function saveAssessment(db: Database, input: NewAssessment, ids: { 
     await insertLines(tx, id, added, next, booked.length > 0)
     // Der Leistungszeitraum bestimmt den Zielzeitraum (#983) und zieht deshalb mit dem Jahr: Sind Zeilen gebucht, bleibt er,
     // sonst bekämen die übrigen Zeilen ein anderes Ziel als die gebuchten. Ebenso ein Leistungsbeginn ohne Ende (#1028).
-    const placement = booked.length > 0 ? {} : { propertyId: head.propertyId, year: head.year, requestedYear: head.requestedYear, requestedPeriod: head.requestedPeriod, serviceFrom: head.serviceFrom, serviceTo: head.serviceTo, serviceStart: head.serviceStart }
+    // Ein Jahr der Zahlung oder ein Zahlungsdatum, das der Nutzer angegeben hat, bleibt (#1033): Der Beleg sagt es nicht.
+    const paymentKept = current.assessment.byPayment && (current.assessment.paidOn !== null || current.assessment.year !== paidYear(current.assessment))
+    const placement = booked.length > 0 ? {} : { propertyId: head.propertyId, year: paymentKept ? current.assessment.year : current.assessment.byPayment ? paidYear(head) : head.year, requestedYear: head.requestedYear, requestedPeriod: head.requestedPeriod, serviceFrom: head.serviceFrom, serviceTo: head.serviceTo, serviceStart: head.serviceStart }
     await tx.update(assessments).set({
       detectedYear: head.detectedYear, vendor: head.vendor, invoiceDate: head.invoiceDate, totalGrossCents: head.totalGrossCents,
       amountsAdjusted: head.amountsAdjusted, laborFromTotal: head.laborFromTotal, source: head.source, invoiceNumber: head.invoiceNumber,
@@ -144,14 +146,24 @@ export async function forgetAssessment(db: Executor, file: string): Promise<void
 //
 // `period` (#1029, Nachprüfung S1): der am Beleg gewählte Zeitraum. Er wird der gewählte, wenn er zu Objekt und Jahr passt
 // (`requestedPeriodOf`), sonst gilt die Regel oben; so landet ein Beleg mit Rumpf und neuem Rhythmus im gewählten.
-export async function placeAssessment(db: Database, id: string, change: { year?: number; propertyId?: string | null; period?: PeriodKey }): Promise<'ok' | 'missing' | 'booked'> {
+export async function placeAssessment(db: Database, id: string, change: { year?: number; propertyId?: string | null; period?: PeriodKey; byPayment?: boolean; paidOn?: string | null }): Promise<'ok' | 'missing' | 'booked'> {
   const current = await readAssessment(db, id)
   if (!current) return 'missing'
+  // Nach Zahlung oder nach Leistungszeitraum (#1033): Das Jahr der Buchung folgt dem Rechnungsdatum und beim Zurückwählen
+  // wieder dem Beleg; mit Zahlungsdatum (`paidOn`) diesem. Das gewählte Jahr bleibt, die Ampel sagt also weiter, wenn der Beleg woandershin kommt als gewählt.
+  if (change.byPayment !== undefined) {
+    const paidOn = change.byPayment ? change.paidOn ?? null : null
+    if (change.byPayment === current.assessment.byPayment && (change.paidOn === undefined || paidOn === current.assessment.paidOn)) return 'ok'
+    if (current.lines.some((l) => l.costItemId !== null)) return 'booked'
+    const year = change.byPayment ? paidYear({ ...current.assessment, invoiceDate: paidOn ?? current.assessment.invoiceDate }) : current.assessment.detectedYear ?? current.assessment.year
+    await db.update(assessments).set({ byPayment: change.byPayment, paidOn, year }).where(eq(assessments.id, id))
+    return 'ok'
+  }
   const moves = (change.propertyId !== undefined && change.propertyId !== current.assessment.propertyId) ||
     (change.year !== undefined && change.year !== current.assessment.year)
   if (moves && current.lines.some((l) => l.costItemId !== null)) return 'booked'
   if (change.year === undefined && change.propertyId === undefined) return 'ok'
-  const { period, ...placement } = change
+  const { period, byPayment: _byPayment, paidOn: _paidOn, ...placement } = change
   const propertyId = change.propertyId !== undefined ? change.propertyId : current.assessment.propertyId
   // Ein von Hand gesetztes Jahr ist zugleich das gewählte, mit oder ohne Objekt. Der gewählte
   // Zeitraum folgt aus Jahr und Objekt (#208). Beginnt der bisher gewählte im neuen Jahr und bleibt das Objekt, bleibt er
@@ -159,7 +171,8 @@ export async function placeAssessment(db: Database, id: string, change: { year?:
   // ersten, und der Weg aus dem gelben Satz („das Jahr der Buchung auf … ändern“) buchte grün in den Rumpf.
   const requestedYear = change.year !== undefined ? change.year : current.assessment.requestedYear
   const kept = period ?? (propertyId === current.assessment.propertyId ? current.assessment.requestedPeriod : null)
-  await db.update(assessments).set({ ...placement, requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
+  const rules = propertyId === null ? null : rulesOf((await readProperties(db)).find((p) => p.id === propertyId))
+  await db.update(assessments).set({ ...placement, ...movedPayment(rules, current.assessment, change), requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
   return 'ok'
 }
 
@@ -200,20 +213,29 @@ export async function uploadLinks(db: Executor): Promise<Map<string, UploadLinks
   const all = await db.select().from(assessments)
   const lines = await db.select().from(assessmentLines)
   const rules = new Map((await readProperties(db)).map((p) => [p.id, rulesOf(p)]))
+  const plants = await readHeatingPlants(db)
   const links = new Map<string, UploadLinks>()
-  for (const a of all) {
+  for (const stored of all) {
+    const a = receiptBooking(stored)
     const own = lines.filter((l) => l.assessmentId === a.id)
     const bookedCents: Record<string, number> = {}
     for (const l of own) if (l.costItemId) bookedCents[l.costItemId] = (bookedCents[l.costItemId] ?? 0) + (l.amountCents ?? 0)
     const r = a.propertyId === null ? undefined : rules.get(a.propertyId)
     const periods: PeriodKey[] = []
+    const add = (key: PeriodKey) => { if (!periods.includes(key)) periods.push(key) }
     if (r && Object.keys(bookedCents).length === 0) {
       const target = bookingPeriod(r, a)
       periods.push(target.key)
       const chosen = chosenOtherPeriod(r, a, target)
       if (chosen) periods.push(chosen.key)
       if (a.serviceFrom && Number(a.serviceFrom.slice(0, 4)) === a.year) {
-        for (const p of periodsOfService(r, a.serviceFrom, a.serviceTo)) if (!periods.includes(p.key)) periods.push(p.key)
+        for (const p of periodsOfService(r, a.serviceFrom, a.serviceTo)) add(p.key)
+      }
+      // Zeilen mit eigenem Leistungszeitraum (#1033)
+      const heating = plants.filter((p) => p.propertyId === a.propertyId)
+      for (const l of own) {
+        const at = placeLine(r, heating, { ...stored, siblings: own }, l)
+        if (ownPlace(at)) for (const p of serviceSplitOf(r, at.a, l.category) ?? [at.target]) add(p.key)
       }
     }
     links.set(a.file, {
@@ -223,7 +245,8 @@ export async function uploadLinks(db: Executor): Promise<Map<string, UploadLinks
         id: a.id, propertyId: a.propertyId, open: own.some((l) => l.costItemId === null && !l.dismissed), period: periods[0] ?? null, periods,
         ...(r && Object.keys(bookedCents).length === 0 ? { placement: {
           propertyId: a.propertyId, year: a.year, requestedYear: a.requestedYear, requestedPeriod: a.requestedPeriod,
-          invoiceDate: a.invoiceDate, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo, serviceStart: a.serviceStart,
+          invoiceDate: a.invoiceDate, serviceFrom: stored.serviceFrom, serviceTo: stored.serviceTo, serviceStart: stored.serviceStart,
+          ...(stored.byPayment ? { byPayment: true, paidOn: stored.paidOn } : {}),
         } } : {}),
       },
     })

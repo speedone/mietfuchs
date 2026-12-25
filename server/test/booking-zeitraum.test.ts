@@ -243,13 +243,16 @@ test('Zeitraum eines Leistungszeitraums (#983): nur ein ganz enthaltener, sonst 
   assert.equal(periodOfService(CALENDAR_RULES, '2025-01-01', '2025-12-31')?.key, '2025-01')
 })
 
-test('Jahr der Zahlung einer Buchung: aus dem Rechnungsdatum, nur bei einem Zeitraum über zwei Kalenderjahre', () => {
+test('Jahr der Zahlung einer Buchung: aus dem Rechnungsdatum, auch außerhalb des Zeitraums (#1033)', () => {
   const p = periodForYear(MAI, 2025)
   assert.equal(bookingTaxYear(p, { year: 2025, invoiceDate: '2026-02-10' }), 2026)
   assert.equal(bookingTaxYear(p, { year: 2025, invoiceDate: null }), 2025)
-  // Seit der Durchsicht von #231 eine Regel mit der Heizposition: außerhalb der Spanne geklemmt.
-  assert.equal(bookingTaxYear(p, { year: 2025, invoiceDate: '2031-01-01' }), 2027, 'außerhalb der erlaubten Spanne geklemmt')
-  assert.equal(bookingTaxYear(periodForYear(CALENDAR_RULES, 2025), { year: 2025, invoiceDate: '2026-02-10' }), null)
+  assert.equal(bookingTaxYear(p, { year: 2025, invoiceDate: '2031-01-01' }), 2031, 'eine späte Nachberechnung fließt ab, wenn sie bezahlt wird')
+  assert.equal(bookingTaxYear(p, { year: 2025, invoiceDate: '2092-01-01' }), 2027, 'vertippt: geklemmt')
+  const calendar = periodForYear(CALENDAR_RULES, 2025)
+  assert.equal(bookingTaxYear(calendar, { year: 2025, invoiceDate: '2026-02-10' }), 2026)
+  assert.equal(bookingTaxYear(calendar, { year: 2025, invoiceDate: '2025-02-10' }), null, 'im selben Jahr keine Angabe nötig')
+  assert.equal(bookingTaxYear(calendar, { year: 2025, invoiceDate: null }), null, 'ohne Datum das Abrechnungsjahr')
 })
 
 async function withWorld(work: (opened: OpenedDatabase, uploadDir: string) => Promise<void>): Promise<void> {
@@ -501,10 +504,10 @@ test('Nachtrag zum Rumpf (#985, Gegenprüfung): abgeschlossener Rumpf, Vorschau 
   })
 })
 
-test('Heizposition mit eigener Heizperiode: das Jahr der Zahlung kommt aus dem Rechnungsdatum, geklemmt in die Heizperiode (Entwurf 3.10)', async () => {
+test('Heizposition mit eigener Heizperiode: das Jahr der Zahlung kommt aus dem Rechnungsdatum, ein vertipptes geklemmt in die Heizperiode (Entwurf 3.10)', async () => {
   // Kalenderobjekt, Anlage Mai bis April: Die Buchung unter 2026 kommt in die Heizperiode 2025/2026
-  // (Zahlung 2025 bis 2027 zulässig).
-  const faelle: [string | null, number][] = [['2025-11-20', 2025], ['2029-01-15', 2027], [null, 2026]]
+  // (bei einem vertippten Datum 2025 bis 2027).
+  const faelle: [string | null, number][] = [['2025-11-20', 2025], ['2029-01-15', 2029], ['2092-01-15', 2027], [null, 2026]]
   for (const [i, [invoiceDate, erwartet]] of faelle.entries()) {
     await withWorld(async (opened, uploadDir) => {
       await opened.write(async (db) => {
@@ -521,8 +524,8 @@ test('Heizposition mit eigener Heizperiode: das Jahr der Zahlung kommt aus dem R
       const preview = await opened.read((db) => previewBooking(db, r.assessment.id, decisions, uploadDir))
       // Die Vorschau nennt Heizperiode und Jahr der Zahlung, und ob geklemmt wurde.
       const satz = preview.notices.join(' ')
-      assert.match(satz, new RegExp(`Heizperiode 2025/2026, Jahr der Zahlung ${erwartet}`), satz)
-      assert.equal(/liegt außerhalb/.test(satz), invoiceDate === '2029-01-15', satz)
+      assert.match(satz, new RegExp(erwartet > 2026 ? `„Heizkosten 2025/2026“: .*Jahr der Zahlung ${erwartet}` : `Heizperiode 2025/2026, Jahr der Zahlung ${erwartet}`), satz)
+      assert.equal(/liegt außerhalb/.test(satz), invoiceDate === '2092-01-15', satz)
       const outcome = await opened.write((db) => bookAssessment(db, r.assessment.id, decisions, preview.token, { uploadDir, newId: () => `neu-${i}` }))
       assert.equal(outcome.kind, 'done')
       const item = (await opened.read(readStock)).costItems.find((c: CostItem) => c.id === `neu-${i}`) ?? assert.fail('keine Position')

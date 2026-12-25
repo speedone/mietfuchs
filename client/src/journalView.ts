@@ -417,6 +417,7 @@ const FIELD_LABELS: Record<string, string> = {
   service_from: 'Leistung von',
   service_to: 'Leistung bis',
   service_start: 'Leistungsbeginn (ohne Ende)',
+  by_payment: 'Nach Zahlung gebucht',
   tax_year: 'Jahr der Zahlung',
   paid_on: 'Bezahlt am',
   // #262: die Verteilung nach § 82b EStDV an der Position und ihr vorzeitiges Ende am Objekt (Abs. 2)
@@ -647,7 +648,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   },
 }
 
-const BOOLEAN_COLUMNS = new Set(['includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water', 'raise', 'lower', 'tenant_reimbursed', 'optimization_needed', 'by_community', 'acceleration', 'own_date'])
+const BOOLEAN_COLUMNS = new Set(['by_payment', 'includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water', 'raise', 'lower', 'tenant_reimbursed', 'optimization_needed', 'by_community', 'acceleration', 'own_date'])
 
 export const tableLabel = (table: string): string => TABLE_LABELS[table] ?? table
 // Spalten, die je Tabelle etwas anderes bedeuten: `source` ist an der Auswertung die Herkunft (KI oder E-Rechnung, #189),

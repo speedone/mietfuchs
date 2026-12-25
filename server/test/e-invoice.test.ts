@@ -773,3 +773,44 @@ test('E-Rechnung mit Tausenden Positionen, lauter eigenen Steuersätzen oder uns
   fast('Nullen', () => assert.equal(signedDecimalToCents(`1.${'0'.repeat(200_000)}1`), null))
   assert.deepEqual(['1.50', '1.5000', '1.', '1', '1.505', '1.0050', '-2.10'].map(signedDecimalToCents), [150, 150, 100, 100, null, null, -210])
 })
+
+// ---------- Leistungszeitraum je Position (#1033) ----------
+
+for (const syntax of ['ubl-invoice', 'cii', 'ubl-credit-note'] as const) {
+  test(`E-Rechnung: Leistungszeitraum je Position (BT-134, BT-135) aus ${syntax}`, () => {
+    const inv = invoice({
+      syntax, periodStart: '2025-01-01', periodEnd: '2025-12-31',
+      lines: [
+        line(10000, 'erstes Halbjahr', { periodStart: '2025-01-01', periodEnd: '2025-06-30' }),
+        line(10000, 'ab Juli', { periodStart: '2025-07-01' }),
+        line(10000, 'bis März', { periodEnd: '2025-03-31' }),
+        line(10000, 'ohne Angabe'),
+        line(10000, 'wie die Rechnung', { periodStart: '2025-01-01', periodEnd: '2025-12-31' }),
+        line(10000, 'Nachberechnung', { periodStart: '2024-10-01', periodEnd: '2024-12-31' }),
+        // Die andere Seite ist unbekannt, denn der Tag liegt außerhalb der Rechnung; sie bleibt offen, damit die Ampel es sagt
+        line(10000, 'seit 2024', { periodStart: '2024-10-01' }),
+        line(10000, 'verdreht', { periodStart: '2025-06-30', periodEnd: '2025-01-01' }),
+      ],
+    })
+    const model = readModel(xmlOf(inv), syntax)
+    assert.deepEqual(model.lines.map((l) => [l.periodStart, l.periodEnd]), inv.lines.map((l) => [l.periodStart, l.periodEnd]))
+    const read = readEInvoice(Buffer.from(xmlOf(inv)))
+    assert.equal(read.kind, 'read')
+    assert.deepEqual(read.kind === 'read' && read.service, [
+      { from: '2025-01-01', to: '2025-06-30' }, { from: '2025-07-01', to: '2025-12-31' }, { from: '2025-01-01', to: '2025-03-31' },
+      null, null, { from: '2024-10-01', to: '2024-12-31' }, { from: '2024-10-01', to: null }, { from: '2025-06-30', to: '2025-01-01' },
+    ])
+  })
+}
+
+test('E-Rechnung: ein Zuschlag, der eine eigene Position wird, hat keinen eigenen Leistungszeitraum (#1033)', () => {
+  const inv = invoice({ periodStart: '2025-01-01', periodEnd: '2025-12-31', lines: [line(10000, 'Wartung', { periodStart: '2025-01-01', periodEnd: '2025-06-30' })], charges: [docCharge(true, 1000, 'Fracht', S7)] })
+  const { raw, service } = toRawExtraction(inv)
+  assert.deepEqual([(raw.positions as unknown[]).length, service], [2, [{ from: '2025-01-01', to: '2025-06-30' }, null]])
+})
+
+test('E-Rechnung: ein unlesbarer Tag an einer Position macht die Rechnung nicht unlesbar (#1033)', () => {
+  const xml = ublOf(invoice({ lines: [line(10000, 'Wartung', { periodStart: '01.01.2025', periodEnd: '2025-06-30' })] }))
+  const read = readEInvoice(Buffer.from(xml))
+  assert.deepEqual(read.kind === 'read' && read.service, [{ from: null, to: '2025-06-30' }])
+})

@@ -105,6 +105,7 @@ export const HEATING_TODO_CODES: Readonly<Record<string, TodoCodeRule>> = {
   'heating.self-incomplete': step('distribution'),
   'heating.heat-pump-majority-open': step('distribution'),
   'heating.unit-unserved': step('distribution'),
+  'heating.item-without-plant': step('distribution'),
   // ---------- CO₂-Kosten ----------
   'co2.sum-check': step('co2'),
   'co2.sum-check-approx': step('co2'),

@@ -20,6 +20,7 @@ import type { Payment, DepositStatementInfo, AiFailure, AiSettings, AiSlotName, 
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { assessmentHeads, bookedFiles, followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
+import { plausiblePaidOn } from '../../shared/assessment.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
@@ -77,7 +78,7 @@ import { openReservations, reservationsIn, supplementBalances, supplementOf, wit
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately, monthSpanText } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
-import type { PositionInputVat } from './eInvoice/toRaw.ts'
+import type { PositionInputVat, PositionService } from './eInvoice/toRaw.ts'
 import { normalizeAmounts } from './invoiceAmounts.ts'
 import { extractFuelInvoice, extractServiceStatement } from './extractHeating.ts'
 import { extractReadingList, listPagesOf, READING_LIST_MAX_PAGES } from './extractReadingList.ts'
@@ -6892,7 +6893,7 @@ const ASSESSMENT_DELAY_MS = Math.max(0, Number(process.env.NKA_TEST_ASSESSMENT_D
 // `origin` (#189): Herkunft E-Rechnung mit Rechnungsnummer, Notizen und je Zeile, ob der Lohnanteil nur vorgeschlagen ist.
 // Eine abgelehnte E-Rechnung, die danach die KI ausgewertet hat, trägt den Grund als Notiz (`source: 'ki'`): Die Zeilen sind
 // rot, und eine Abschlagsrechnung lässt sich nicht ungesehen neben der Schlussrechnung buchen.
-type AssessmentOrigin = { source: 'e-rechnung' | 'ki', invoiceNumber: string | null, eInvoiceNotes: string[], laborGuessed: boolean[], inputVat?: PositionInputVat[] }
+type AssessmentOrigin = { source: 'e-rechnung' | 'ki', invoiceNumber: string | null, eInvoiceNotes: string[], laborGuessed: boolean[], inputVat?: PositionInputVat[], service?: PositionService[] }
 const refusedOrigin = (e: EInvoiceResult | null): AssessmentOrigin | undefined =>
   (e?.kind === 'refused' ? { source: 'ki', invoiceNumber: null, eInvoiceNotes: [e.reason], laborGuessed: [] } : undefined)
 
@@ -6951,7 +6952,8 @@ async function rememberAssessment(req: Request, file: DocumentSource, extraction
         // Die enthaltene Umsatzsteuer je Zeile aus der E-Rechnung (#316), nur wenn der Betrag der Zeile der gelesene ist.
         lines: linesFromExtraction(extraction).map((l, i) => {
           const vat = origin?.inputVat?.[i] ?? null
-          return { ...l, laborGuessed: origin?.laborGuessed[i] ?? false, ...(vat !== null && l.amountCents !== null ? { inputVatCents: vat.inputVatCents, inputVatByRate: vat.inputVatByRate } : {}) }
+          const service = origin?.service?.[i]
+          return { ...l, laborGuessed: origin?.laborGuessed[i] ?? false, ...(vat !== null && l.amountCents !== null ? { inputVatCents: vat.inputVatCents, inputVatByRate: vat.inputVatByRate } : {}), serviceFrom: service?.from ?? null, serviceTo: service?.to ?? null }
         }),
       }, { id: newId(), now: new Date().toISOString() })
       if (origin?.source === 'e-rechnung') await retitleCurrentGroup(db, 'Beleg aus der E-Rechnung übernommen')
@@ -7012,7 +7014,7 @@ async function takeEInvoice(req: Request, file: DocumentSource, read: Extract<EI
   const extraction = toExtraction(normalizeAmounts(read.raw))
   await rememberInvoiceDate(file.filename, extraction.invoiceDate)
   const assessment = await rememberAssessment(req, file, extraction, signal, {
-    source: 'e-rechnung', invoiceNumber: read.invoiceNumber, eInvoiceNotes: read.notes, laborGuessed: read.laborGuessed, inputVat: read.inputVat,
+    source: 'e-rechnung', invoiceNumber: read.invoiceNumber, eInvoiceNotes: read.notes, laborGuessed: read.laborGuessed, inputVat: read.inputVat, service: read.service,
   })
   return { extraction, assessment }
 }
@@ -7146,9 +7148,23 @@ app.put('/api/assessments/:id', async (req, res) => {
     // Erst fragen, dann schreiben: Fehlt die Auswertung oder ihr Beleg, antwortet die Route mit 404,
     // und zwar bevor Jahr oder Objekt geändert sind. Sonst stünde die Änderung, obwohl der Aufrufer
     // einen Fehler sieht (Schlussdurchsicht, M4).
-    await viewAssessment(db, req.params.id, UPLOAD_DIR)
-    const change: { year?: number, propertyId?: string | null } = {}
+    const current = await viewAssessment(db, req.params.id, UPLOAD_DIR)
+    const change: { year?: number, propertyId?: string | null, byPayment?: boolean, paidOn?: string | null } = {}
+    if (Object.hasOwn(body, 'byPayment')) {
+      if (typeof body.byPayment !== 'boolean' || Object.hasOwn(body, 'year') || Object.hasOwn(body, 'propertyId')) throw new RouteProblem(400, 'Nach Zahlung oder nach Leistungszeitraum: Schicken Sie dafür nur `byPayment` mit true oder false.')
+      change.byPayment = body.byPayment
+    }
+    if (Object.hasOwn(body, 'paidOn')) {
+      if (change.byPayment !== true) throw new RouteProblem(400, 'Ein Zahlungsdatum gibt es nur, wenn der Beleg nach Zahlung gebucht wird.')
+      if (body.paidOn !== null && !isDateOnly(body.paidOn)) throw new RouteProblem(400, 'Bitte geben Sie das Zahlungsdatum als Tag an.')
+      if (isDateOnly(body.paidOn) && !plausiblePaidOn(current, body.paidOn)) throw new RouteProblem(400, 'Bitte prüfen Sie das Jahr des Zahlungsdatums: Es liegt mehr als zehn Jahre neben dem Rechnungsdatum.')
+      change.paidOn = isDateOnly(body.paidOn) ? body.paidOn : null
+    }
     if (Object.hasOwn(body, 'year')) {
+      const stored = (await readAssessment(db, req.params.id))?.assessment
+      if (stored?.byPayment === true && stored.propertyId !== null && !isCalendarRules(await rulesForProperty(db, stored.propertyId))) {
+        throw new RouteProblem(400, 'Dieser Beleg wird nach Zahlung gebucht. Bei einem abweichenden Abrechnungsjahr entscheidet darüber das Zahlungsdatum, nicht das Jahr der Buchung.')
+      }
       const year = yearOf(body.year)
       if (year === false || year === null) throw new RouteProblem(400, 'Das Jahr muss eine ganze Zahl sein, etwa 2025.')
       change.year = year
@@ -7156,7 +7172,7 @@ app.put('/api/assessments/:id', async (req, res) => {
     if (Object.hasOwn(body, 'propertyId')) change.propertyId = await placementProperty(db, body.propertyId)
     const placed = await placeAssessment(db, req.params.id, change)
     if (placed === 'missing') throw new RouteProblem(404, 'Diese Auswertung gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
-    if (placed === 'booked') throw new RouteProblem(409, 'Zeilen dieses Belegs sind schon gebucht. Objekt und Jahr lassen sich deshalb nicht mehr ändern. Lösen Sie zuerst die Buchung dieser Zeilen oder löschen Sie die Position, an der sie hängen.')
+    if (placed === 'booked') throw new RouteProblem(409, `Zeilen dieses Belegs sind schon gebucht. ${change.byPayment === undefined ? 'Objekt und Jahr lassen' : 'Ob er nach Zahlung oder nach Leistungszeitraum bucht, lässt'} sich deshalb nicht mehr ändern. Lösen Sie zuerst die Buchung dieser Zeilen oder löschen Sie die Position, an der sie hängen.`)
     // Der Beleg zieht mit, solange nichts gebucht ist, sonst stünde er im Posteingang woanders als
     // seine Auswertung. Ohne Zeile (Datenbankfehler beim Hochladen) entsteht sie hier; die
     // Prüfsumme trägt der Belegordner nach.

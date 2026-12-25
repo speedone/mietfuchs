@@ -661,6 +661,9 @@ const noticeKinds = {
   // Wohnung hing an keiner Anlage, und ihre Heizkosten trugen die übrigen Mieter. Ob eine Liste vom Vermieter oder vom
   // Tausch stammt, lässt sich nicht unterscheiden, deshalb kein Datenschritt, sondern dieser Hinweis.
   'heating.unit-unserved': { level: 'warning', title: 'Wohnung an keiner Heizanlage', terms: ['heatingSystem'] },
+  // #1315: Eine Heizposition ohne Anlage neben mehreren Anlagen: Die Wohnungen der anderen Anlagen zahlen mit. Welche gemeint
+  // ist, weiß nur der Vermieter; die Verteilung bleibt.
+  'heating.item-without-plant': { level: 'warning', title: 'Heizposition ohne Heizanlage', terms: ['heatingSystem', 'allocationKey'] },
   'heating.generation-power-missing': { level: 'hint', title: 'Strom zur Wärmeerzeugung womöglich im Allgemeinstrom', terms: ['operatingPower', 'heatingCostOrdinance'] },
   // #266: mit Angabe an der Anlage. Fehlt der Abzug trotz Angabe, ist das der Fall aus BGH V ZR 166/15 und VIII ZR 27/07
   // und färbt die Ampel; fehlt nur die Rechnung des eigenen Stromvertrags, trägt der Vermieter eigenes Geld (INFORMATIONAL).
@@ -12470,6 +12473,33 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `${CO2_NOT_ON_TENANTS} Fehlt die Aufteilung, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(new Set([item.id]), cut)}. ` +
         `${TODO}Wählen Sie an der Position unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ die Wohnungen von „${own}“${ownUnits ? ` (${ownUnits})` : ''}, und erfassen Sie den Teil der übrigen Wohnungen als eigene Position ihrer Anlage.`,
       itemSubject(item))
+  }
+  // Heizposition ohne Anlage, während mehrere heizen (#1315): Sie geht nach ihrem Schlüssel auch an Wohnungen einer anderen
+  // Anlage. Eine Linie von Täuschen ist eine Anlage. Kein Hinweis, wenn jede Anlage alle beteiligten Wohnungen versorgt (Heizung und
+  // Warmwasser): Dann zahlt niemand für eine fremde. Einzelbeträge hat der Vermieter je Mieter angegeben.
+  if (plants.length > 1) {
+    const ctx = { basisUnitIds: basisUnits.map((u) => u.id), unitOfTenancy: new Map<string, string>(), meterUnitIds: (type: string) => snapshot.meters.flatMap((m) => (m.unitId && m.type === type ? [m.unitId] : [])) }
+    const running = new Map<string, SnapshotHeatingPlant[]>()
+    for (const p of plants.filter(activeIn)) running.set(lineRoot(p, plants), [...(running.get(lineRoot(p, plants)) ?? []), p])
+    const unitOf = new Map(snapshot.tenancies.map((t) => [t.id, t.unitId]))
+    for (const c of items) {
+      if (c.category !== HEATING_CATEGORY || c.heatingPlantId || c.amountCents === 0 || c.key === 'amounts' || !settledOn(new Set([c.id]))) continue
+      const basis = itemBasisUnits(c, ctx)
+      const lines = [...running.values()].flatMap((line) => {
+        const served = new Set(basis.filter((id) => { const u = unitById.get(id); return u ? line.some((p) => servesUnit(p, u)) : false }))
+        return served.size > 0 ? [{ name: line.find((p) => !line.some((q) => q.replacesPlantId === p.id))?.name ?? '', served }] : []
+      })
+      if (lines.length < 2 || lines.every((l) => l.served.size === basis.length)) continue
+      const shares = lines.map((l) => {
+        const cents = [...statements.values()].filter((st) => l.served.has(unitOf.get(st.tenancyId) ?? '')).reduce((a, st) => a + st.rows.filter((r) => r.costItemId === c.id).reduce((b, r) => b + r.shareCents, 0), 0)
+        return `Wohnungen an „${l.name}“ ${fmtCents(cents)}`
+      })
+      warn('heating.item-without-plant',
+        `„${c.description}“ über ${fmtCents(c.amountCents)} gehört zu keiner Heizanlage, obwohl in diesem Zeitraum mehrere heizen. Mietfuchs verteilt sie deshalb auf die Wohnungen mehrerer Anlagen; davon tragen die Mieter: ${shares.join(', ')}. ` +
+          `Gilt die Rechnung nur für eine Anlage, zahlen die Mieter der anderen zu Unrecht mit. ${TODO}Bearbeiten Sie die Position auf der Seite Kosten und wählen Sie bei „Heizanlage“ die Anlage; prüfen Sie dort auch, ob unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur deren Wohnungen stehen. ` +
+          'Gilt die Rechnung für mehrere Anlagen, erfassen Sie je Anlage eine eigene Position mit ihrem Teil.',
+        itemSubject(c))
+    }
   }
   // Heizpositionen ohne Heizanlage (Entwurf 9.1, 11.1): Mietfuchs kennt den Energieträger nicht und
   // sagt, was gälte. Im ersten Zeitraum der Aufteilung ein eigener Hinweis. Knopf: „Heizung

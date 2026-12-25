@@ -561,15 +561,15 @@ bleiben auf dem alten Stand, und beim Entfernen stürzt die Seite mit `removeChi
   mit Betrag über 0 steht unter der Tabelle „Alle Zeilen als eine Position anlegen“
   ([CombineLinesDrawer.tsx](../../client/src/components/CombineLinesDrawer.tsx)): Seitenfenster mit Kostenart (vorbelegt nur, wenn
   alle Zeilen dieselbe tragen) und Beschreibung (Rechnungssteller, Rechnungsnummer), dem Satz, was entsteht, und
-  „Anlegen“. Gebucht wird in zwei Schritten über den Planer (`bookAsOne`: erste Zeile anlegen, übrige verknüpfen);
-  eine Rückfrage des Planers kommt vor dem ersten Schritt, lehnt er das Anlegen ab (etwa „laut Gemeinschaftsabrechnung“),
-  nennt der Fuß den Weg über die Zeilen. **Gutschriften bleiben offen**: Das Fenster nennt ihren Betrag, die Folge
+  „Anlegen“. Gebucht wird in einer Entscheidung und einer Transaktion (`bookAsOne`, `joined` im Planer, #1315): Er ordnet
+  jede gewählte Zeile mit der gewählten Kostenart ein und bucht **alle oder keine**, unabhängig von ihrer Reihenfolge. Passt
+  eine nicht zu den übrigen (andere Heizperiode, anderer Zeitraum), nennt der Fuß Zeile, Grund und Ausweg; abwählen lässt
+  sie sich im Fenster. Rückfragen kommen vorher, auch wenn eine als kalte Kosten erkannte Zeile zu Heizkosten würde. **Gutschriften bleiben offen**: Das Fenster nennt ihren Betrag, die Folge
   („… zu viel um“) und den Rechnungsbetrag, die Karte danach „… ist noch offen“ (`openCredits`). **§35a-Lohn** steht als
   Häkchen mit Betrag da, angehakt nur, wenn er gelesen ist; ein nur vorgeschlagener (`laborGuessed`) kommt nie ungesehen
-  mit, ohne Häkchen trägt jede Zeile ausdrücklich keinen (`combineRest`, wegen der Summenregel). Trägt die Auswertung die
-  Notiz zu bezahlten Abschlägen, steht ihr Hinweis auch im Fenster. Scheitert der zweite Schritt, liest die Karte den
-  Stand neu und sagt nur, was stimmt. **Ist aus dem Beleg schon eine Position gebucht** (`sameReceiptTargets`:
-  Teilzustand, „Rückgängig“ im Verlauf, Zeile für Zeile begonnen), entfällt der Knopf zum Anlegen; stattdessen „Alle
+  mit, ohne Häkchen trägt auch keine Zeile einen (wegen der Summenregel). Trägt die Auswertung die
+  Notiz zu bezahlten Abschlägen, steht ihr Hinweis auch im Fenster. **Ist aus dem Beleg schon eine Position gebucht** (`sameReceiptTargets`:
+  „Rückgängig“ im Verlauf, Zeile für Zeile begonnen), entfällt der Knopf zum Anlegen; stattdessen „Alle
   offenen Zeilen mit „…“ verknüpfen“ (bei mehreren Positionen mit Auswahl): Es setzt die Zeilen und zeigt die gewohnte
   Vorschau, gebucht wird mit „Buchen“. Nach „Anlegen“ im Fenster steht der Fokus auf der Erfolgsmeldung. **Wohnung beim Buchen** (#932): Bei
   `showsTaxUnitField` (Nicht umlagefähig, Entnahme aus der Rücklage) steht unter dem Umlageschlüssel einer Zeile und im

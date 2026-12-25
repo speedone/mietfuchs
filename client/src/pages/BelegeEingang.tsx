@@ -11,7 +11,7 @@ import type { JumpTarget } from '../focus'
 import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, PeriodKey, PeriodRules, Reading, Settings, Tenancy, Unit, UploadInfo, Meter } from '../types'
 import { costDeviceKinds } from '../deviceKeyForm'
 import type { DocumentArchiveResult } from '../../../shared/types.ts'
-import { calendarPeriod, isCalendarRules, periodContext, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { calendarPeriod, isCalendarRules, periodContaining, periodContext, periodLabel, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
 import { attachPeriods, inboxPeriodLabel } from '../inboxPeriod'
 import { useLoad, combineLoads, isFresh } from '../useLoad'
 import { inboxOpen } from '../inboxReferral'
@@ -1065,7 +1065,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             ? <span className={openBadgeClass(v)}>{v.lines.filter((l) => l.state === 'open').length} offen - bitte prüfen</span>
             : <span className="badge green">✓ übernommen</span>}
           {/* Das Jahr, in das gebucht wird (nach einer Änderung von Hand nicht mehr das des Belegs) */}
-          {(v.targetPeriod ?? calendarPeriod(v.year)) !== key && <span className="badge gray">{calendar ? `Jahr ${v.year}` : v.targetLabel ?? `Jahr ${v.year}`}</span>}
+          {(v.targetPeriod ?? calendarPeriod(v.year)) !== key && <span className="badge gray">{calendar ? `Jahr ${v.targetLabel ?? v.year}` : v.targetLabel ?? `Jahr ${v.year}`}</span>}
         </div>
         {/* Beide Aufklapper in einer Zeile: Am Handy kostete jeder sonst eine eigene (Nachdurchsicht, Fotos vom Handy) */}
         {v.open && (
@@ -1094,7 +1094,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
           <div className="min-w-0 flex-1">
             <AssessmentReview assessment={v} units={units} keyContext={keyCtx(v)} meterTypes={v.propertyId === propertyId && meterData === 'ok' ? costMeterTypes(meters) : []} deviceKinds={v.propertyId === propertyId ? costDeviceKinds(equipment) : []}
               onChange={(next) => { upsert(next); keepInQueue(next); void reloadAll() }}
-              onOpenItem={openItemById} onYearDraft={onYearDraft}
+              onOpenItem={openItemById} onYearDraft={onYearDraft} periodLabelAt={(day) => periodLabel(periodContaining(rulesFor(v.propertyId), day))}
               onOpenSettlement={(pid, periodKey) => void switchTo(pid, periodKey).then((ok) => { if (ok) onNavigate('abrechnung') })} />
           </div>
         </div>

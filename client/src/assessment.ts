@@ -2,12 +2,14 @@
 // Zeile hier, gerechnet und gebucht auf dem Server: Die Vorschau kommt von dort, und gebucht wird
 // genau das, was sie zeigt. Ohne DOM prüfbar (assessment.test.ts); die Komponente
 // components/AssessmentReview.tsx rendert nur.
+import { formatDayRange } from '../../shared/period.ts'
 import type { AssessmentLine, AssessmentView, BookingPreview, CostKey, Labor35aKind, LineCandidate, LineDecision, LineFields, TrafficLight, Unit } from './types'
 import { CATEGORIES } from './types'
 import { GEWERBE_ONLY_CATEGORY, looksLikeRepayment, unclearCostText } from '../../shared/categories.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { suggestLabor35aKind } from '../../shared/labor35a.ts'
-import { CATEGORY_UNCLEAR, informsOnly } from '../../shared/assessment.ts'
+import { CATEGORY_UNCLEAR, informsOnly, powerBesideHeating } from '../../shared/assessment.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { CATEGORY_MISSING, showsTaxUnitField } from '../../shared/costItem.ts'
 import { taxUnitOptions } from './costForm'
 import { api, ApiError, fmtEuro, parseEuro } from './api'
@@ -62,10 +64,11 @@ export const initialRows = (v: AssessmentView): Record<number, RowDraft> =>
   Object.fromEntries(v.lines.map((l) => [l.idx, initialRow(l)]))
 
 // Die enthaltene Umsatzsteuer einer Zeile aus der E-Rechnung (#316), als Satz unter dem Betrag der kompakten Maske. Nur
-// im Objekt mit einem Mieter mit Umsatzsteuer (`inputVatApplies`, derselbe Maßstab, nach dem der Server sie bucht) und
+// im Objekt mit einem Mieter mit Umsatzsteuer (`inputVatApplies`, derselbe Maßstab, nach dem der Server sie bucht; kommt die
+// Zeile woandershin als der Beleg, zählt ihr eigener Zeitraum, #1033) und
 // nur zum gelesenen Betrag: Wer ihn berichtigt, bucht die Position ohne Steuer (bookingPlan.ts).
 export function lineVatNote(v: Pick<AssessmentView, 'inputVatApplies'>, line: AssessmentLine, row: RowDraft): string | null {
-  if (v.inputVatApplies !== true || line.inputVatCents == null || line.amountCents === null) return null
+  if ((line.inputVatApplies ?? v.inputVatApplies) !== true || line.inputVatCents == null || line.amountCents === null) return null
   if (cents(row.amount) !== line.amountCents) return `Umsatzsteuer der E-Rechnung gilt nur für ${fmtEuro(line.amountCents)}; tragen Sie sie im Formular der Position ein.`
   return `darin ${fmtEuro(line.inputVatCents)} Umsatzsteuer (E-Rechnung)`
 }
@@ -186,17 +189,27 @@ export function noteGroups(v: Pick<AssessmentView, 'eInvoiceNotes'>): { doubts: 
 // mit 14 Zeilen zeigte sonst dieselben Sätze 14-mal. Was schon als Notiz der E-Rechnung im Kasten darüber steht, kommt
 // hier nicht noch einmal.
 // Mit `rows` ohne die Gründe, die eine Eingabe in der Zeile schon erledigt hat (`openReasons`).
+// Gilt ein Grund nur für einen Teil der offenen Zeilen, steht ihre Beschreibung davor (#1033): Mit Leistungszeiträumen je
+// Zeile gehen Zeilen eines Belegs verschieden, und „diese Zeile“ unter der Tabelle sagte sonst nicht, welche.
+const NAMED_LINES = 3
+function linesPrefix(all: readonly string[]): string {
+  const names = [...new Set(all)]
+  const more = names.length - NAMED_LINES
+  return `${names.slice(0, NAMED_LINES).map((n) => `„${n}“`).join(', ')}${more > 0 ? ` und ${more} weitere` : ''}: `
+}
 export function reasonChips(v: Pick<AssessmentView, 'lines' | 'eInvoiceNotes'>, rows: Record<number, RowDraft> = {}): { text: string; level: TrafficLight }[] {
-  const chips = new Map<string, TrafficLight>()
+  const chips = new Map<string, { level: TrafficLight; names: string[] }>()
+  const open = v.lines.filter((l) => l.state === 'open').length
   for (const l of v.lines) {
     const s = l.suggestion
     if (l.state !== 'open' || !s || s.level === 'gruen') continue
     for (const r of openReasons(l, rows[l.idx])) {
       if (v.eInvoiceNotes.includes(r)) continue
-      chips.set(r, chips.get(r) === 'rot' ? 'rot' : s.level)
+      const known = chips.get(r)
+      chips.set(r, { level: known?.level === 'rot' ? 'rot' : s.level, names: [...(known?.names ?? []), rows[l.idx]?.description || l.description || `Zeile ${l.idx + 1}`] })
     }
   }
-  return [...chips].map(([text, level]) => ({ text, level }))
+  return [...chips].map(([text, { level, names }]) => ({ text: names.length < open ? `${linesPrefix(names)}${text}` : text, level }))
 }
 
 // Die Jahre zur Wahl im Feld „Jahr der Buchung“: um das gespeicherte herum, dazu immer das gewählte Jahr
@@ -241,6 +254,13 @@ export function shownRow(line: AssessmentLine, row: RowDraft): RowDraft {
 // demselben Beleg gebuchte Position soll, denn das addiert ihren Betrag (Integrationsdurchsicht, H1).
 export function withConfirmed(decisions: readonly LineDecision[], idxs: readonly number[]): LineDecision[] {
   return decisions.map((d) => ((d.action === 'create' || d.action === 'link') && idxs.includes(d.idx) ? { ...d, despiteCandidates: true } : d))
+}
+
+// Die Überschrift der Rückfrage, nach dem, was gefragt wird: „Schon erfasst?“ passt nur zu einer möglichen Doppelung (#1033).
+export function confirmTitle(questions: BookingPreview['confirm']): string {
+  const topics = new Set(questions.map((q) => q.topic))
+  if (topics.size !== 1) return 'So buchen?'
+  return topics.has('duplicate') ? 'Schon erfasst?' : topics.has('taxYear') ? 'In einem anderen Steuerjahr?' : 'So buchen?'
 }
 
 // Die Beschriftung des Knopfs der Rückfrage, nach dem, was bestätigt wird.
@@ -298,7 +318,8 @@ const laborText = (c: number | null): string => (c === null ? 'keiner' : fmtEuro
 export function previewLines(p: BookingPreview): string[] {
   return p.items.map((i) => {
     if (i.costItemId === null) {
-      return `Neu für ${i.periodLabel ?? i.year}: „${i.description}“ (${i.category}) ${fmtEuro(i.afterCents)}${i.afterLabor35aCents ? `, davon §35a-Lohn ${fmtEuro(i.afterLabor35aCents)}` : ''}`
+      const place = i.periodLabel ?? i.year
+      return `Neu für ${i.heatingPeriodLabel ? `die Heizperiode ${i.heatingPeriodLabel} (auf der Seite Kosten unter ${place})` : place}: „${i.description}“ (${i.category}) ${fmtEuro(i.afterCents)}${i.afterLabor35aCents ? `, davon §35a-Lohn ${fmtEuro(i.afterLabor35aCents)}` : ''}`
     }
     const name = `„${i.description}“${i.periodLabel ? ` (${i.periodLabel})` : ''}`
     const labor = i.beforeLabor35aCents !== i.afterLabor35aCents ? `; §35a-Lohn ${laborText(i.beforeLabor35aCents)} → ${laborText(i.afterLabor35aCents)}` : ''
@@ -353,6 +374,19 @@ export const planDecisions = (id: string, decisions: readonly LineDecision[]): P
 export const changeAssessmentYear = (id: string, year: number): Promise<AssessmentView> =>
   api<AssessmentView>(`/api/assessments/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ year }) })
 
+// Den Beleg nach Zahlung statt nach Leistungszeitraum buchen, oder zurück (#1033). `paidOn` nur, wenn die Karte nach dem
+// Zahlungsdatum fragt (abweichendes Abrechnungsjahr); leer heißt: das Rechnungsdatum.
+export const changeByPayment = (id: string, byPayment: boolean, paidOn?: string): Promise<AssessmentView> =>
+  api<AssessmentView>(`/api/assessments/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ byPayment, ...(byPayment && paidOn !== undefined ? { paidOn: paidOn || null } : {}) }) })
+
+// Was die Rechnung für eine Zeile als Leistungszeitraum nennt, so wie es dasteht (#1033); ohne eigene Angabe null.
+export function lineServiceText(l: Pick<AssessmentLine, 'serviceFrom' | 'serviceTo'>): string | null {
+  const { serviceFrom: from, serviceTo: to } = l
+  if (from && to) return `Leistungszeitraum laut Rechnung: ${from <= to ? formatDayRange(from, to) : `${formatDayRange(from, from)} bis ${formatDayRange(to, to)}`}`
+  if (from) return `Leistungsbeginn laut Rechnung: ${formatDayRange(from, from)}`
+  return to ? `Leistungsende laut Rechnung: ${formatDayRange(to, to)}` : null
+}
+
 // Verwirft die offenen Zeilen einer Auswertung (#1106): wie „Verwerfen“ je Zeile und „Buchen“, in einem Zug. Der Beleg
 // bleibt, wo er ist; an Positionen ändert sich nichts. Für „Vorschläge verwerfen“ im Eingang und für das Zuordnen eines
 // Belegs mit offener Auswertung (Eingang und Ordner). Ohne offene Zeile geschieht nichts.
@@ -401,22 +435,45 @@ export function openBadgeClass(v: Pick<AssessmentView, 'lines'>): 'badge red' | 
 
 // ---------- Alle Zeilen als eine Position (Durchsicht der Systemprüfung) ----------
 //
-// Eine Rechnung mit vielen Zeilen einer Kostenart (Energie, Wasser) soll eine Kostenposition werden. Der Planer legt in
-// einem Schritt keine Position an und verknüpft zugleich mit ihr; gebucht wird deshalb zweimal nacheinander, beide Male
-// über Vorschau und Marke des Servers: erst die erste Zeile anlegen, dann die übrigen mit ihrer Position verknüpfen
-// (`sameReceipt`). Es gelten die Angaben des Servers; Eingaben, die noch in der Tabelle stehen, gelten dabei nicht (wie
+// Eine Rechnung mit vielen Zeilen einer Kostenart (Energie, Wasser) soll eine Kostenposition werden. Gebucht wird mit einer
+// Entscheidung über alle gewählten Zeilen (`joined`): Der Planer des Servers prüft jede mit der gewählten Kostenart und bucht
+// alle oder keine (Nachprüfung #1315; vorher zwei Schritte, deren zweiter scheitern konnte).
+// Es gelten die Angaben des Servers; Eingaben, die noch in der Tabelle stehen, gelten dabei nicht (wie
 // bei „Alle grünen übernehmen“).
 
 // `labor`: ob der §35a-Lohnanteil der Zeilen mitkommt (nur von Belang, wenn eine Zeile einen nennt, `combineLabor`).
 // `taxUnitId` (#932): die Einheit, die eine nicht umlagefähige Position betrifft; fehlt sie, das ganze Gebäude.
 export type CombineDraft = { category: string; description: string; labor: boolean; labor35aKind?: Labor35aKind | ''; taxUnitId?: string }
 
+// `skip`: im Fenster abgewählte Zeilen; sie bleiben offen.
+type CombineView = Pick<AssessmentView, 'lines' | 'propertyId'> & { skip?: readonly number[] }
+
+const positiveLines = (v: Pick<AssessmentView, 'lines'>): AssessmentLine[] =>
+  v.lines.filter((l) => l.state === 'open' && l.suggestion !== null && l.amountCents !== null && l.amountCents > 0)
+
 // Die Zeilen, die zusammen eine Position werden können: offen, mit gelesenem Betrag über 0. Gutschriften werden nie
-// verrechnet und bleiben offen. Angeboten wird die Aktion erst ab zwei solchen Zeilen und nur mit Objekt.
-export function combinableLines(v: Pick<AssessmentView, 'lines' | 'propertyId'>): AssessmentLine[] {
+// verrechnet und bleiben offen. Angeboten wird die Aktion erst ab zwei solchen Zeilen und nur mit Objekt. Kommen sie nach
+// ihrem eigenen Leistungszeitraum an verschiedene Stellen (#1033, `place`), die größte Gruppe, bei gleicher Zahl die erste.
+export const combinableLines = (v: CombineView): AssessmentLine[] => offeredLines(v).filter((l) => !(v.skip ?? []).includes(l.idx))
+// Dieselben mit den abgewählten: die Liste im Fenster.
+export function offeredLines(v: CombineView): AssessmentLine[] {
   if (v.propertyId === null) return []
-  const lines = v.lines.filter((l) => l.state === 'open' && l.suggestion !== null && l.amountCents !== null && l.amountCents > 0)
-  return lines.length >= 2 ? lines : []
+  const lines = positiveLines(v)
+  const byPlace = new Map<string | undefined, AssessmentLine[]>()
+  for (const l of lines) byPlace.set(l.place, [...(byPlace.get(l.place) ?? []), l])
+  const largest = [...byPlace.values()].reduce<AssessmentLine[]>((best, g) => (g.length > best.length ? g : best), [])
+  return largest.length >= 2 ? largest : []
+}
+
+// Welche Zeilen im Fenster abgewählt sind: was der Nutzer selbst gewählt hat (`picked`), sonst bei Heizkosten die Zeilen, die als kalte
+// Kosten erkannt sind, und Strom, der nicht erkennbar zur Heizung gehört (Geldprüfung #1315): Allgemeinstrom neben Gas würde sonst nach
+// dem Heizverbrauch verteilt.
+export function combineSkip(v: Pick<AssessmentView, 'lines' | 'propertyId'>, category: string, picked: Readonly<Record<number, boolean>>): number[] {
+  const isOther = (l: AssessmentLine): boolean => l.category !== '' && l.category !== HEATING_CATEGORY
+  // Sind alle Zeilen als etwas anderes erkannt, ist eher die Kostenart falsch gelesen; dann bleibt nur der Strom abgewählt.
+  const some = offeredLines(v).some((l) => !isOther(l) && !powerBesideHeating(l))
+  const cold = (l: AssessmentLine): boolean => category === HEATING_CATEGORY && (powerBesideHeating(l) || (some && isOther(l)))
+  return offeredLines(v).filter((l) => !(picked[l.idx] ?? !cold(l))).map((l) => l.idx)
 }
 
 const laborOf = (l: AssessmentLine): number | null => (l.suggestion ? l.suggestion.fields.labor35aCents : l.labor35aCents)
@@ -424,18 +481,18 @@ const laborOf = (l: AssessmentLine): number | null => (l.suggestion ? l.suggesti
 // Der §35a-Lohnanteil, den die Position bekäme: die Summe der Zeilen, die einen nennen (die Summenregel des Planers).
 // `guessed`: Mindestens einer ist nur aus der Art der Position vorgeschlagen (`laborGuessed`) und wird nie still
 // übernommen. `null`, wenn keine Zeile einen Lohnanteil über 0 nennt.
-export function combineLabor(v: Pick<AssessmentView, 'lines' | 'propertyId'>): { cents: number; guessed: boolean } | null {
+export function combineLabor(v: CombineView): { cents: number; guessed: boolean } | null {
   const lines = combinableLines(v).filter((l) => (laborOf(l) ?? 0) > 0)
   if (lines.length === 0) return null
   return { cents: lines.reduce((t, l) => t + (laborOf(l) ?? 0), 0), guessed: lines.some((l) => l.laborGuessed) }
 }
 
 // Kommt der Lohnanteil mit? Ohne Lohn in den Zeilen gehen ihre Angaben unverändert an den Planer.
-const keepsLabor = (v: Pick<AssessmentView, 'lines' | 'propertyId'>, draft: CombineDraft): boolean => draft.labor || combineLabor(v) === null
+const keepsLabor = (v: CombineView, draft: CombineDraft): boolean => draft.labor || combineLabor(v) === null
 
 // Die Art der Arbeitskosten der einen Position (#698): die eigene Wahl, sonst die, die alle Zeilen mit Lohnanteil gemeinsam
 // haben. Nennen sie verschiedene oder fehlt eine, bleibt sie offen, denn eine Position trägt nur eine Art.
-export function combineLaborKind(v: Pick<AssessmentView, 'lines' | 'propertyId'>, draft: Pick<CombineDraft, 'labor35aKind'>): Labor35aKind | '' {
+export function combineLaborKind(v: CombineView, draft: Pick<CombineDraft, 'labor35aKind'>): Labor35aKind | '' {
   if (draft.labor35aKind !== undefined) return draft.labor35aKind
   const kinds = new Set(combinableLines(v).filter((l) => (laborOf(l) ?? 0) > 0).map((l) => l.suggestion?.fields.labor35aKind))
   const [only] = kinds
@@ -444,20 +501,30 @@ export function combineLaborKind(v: Pick<AssessmentView, 'lines' | 'propertyId'>
 
 // Nennen die Zeilen mit Lohnanteil Dienstleistung und Handwerk nebeneinander? Dann schlägt das Fenster keine Art vor und rät,
 // die Zeilen getrennt anzulegen: Eine Position trägt nur eine Art, und die Bescheinigung ordnete den ganzen Lohn einer zu.
-export const combineMixedLabor = (v: Pick<AssessmentView, 'lines' | 'propertyId'>): boolean =>
+export const combineMixedLabor = (v: CombineView): boolean =>
   new Set(combinableLines(v).flatMap((l) => ((laborOf(l) ?? 0) > 0 ? suggestLabor35aKind(l.suggestion?.fields.category ?? l.category, l.suggestion?.fields.description ?? l.description) ?? [] : []))).size > 1
 
 // Der Satz im Fenster, wenn eine der Zeilen Tilgung oder eine Rate ist (#1207), sonst null: Als eine Position zählte die
 // Tilgung mit zu den Werbungskosten. Angelegt wird sie nur nach einer Rückfrage.
-export const combineLoanText = (v: Pick<AssessmentView, 'lines' | 'propertyId'>): string | null =>
+export const combineLoanText = (v: CombineView): string | null =>
   (combinableLines(v).some((l) => looksLikeRepayment(l.description))
     ? 'Diese Zeilen enthalten Tilgung. Nur die Zinsen sind Werbungskosten: Schließen Sie das Fenster, legen Sie nur die Zeile mit den Zinsen an und verwerfen Sie die Tilgung.'
     : null)
 
+// Die Zeilen, die dabei offen bleiben, weil sie in einen anderen Abrechnungszeitraum kommen (#1033)
+function elsewhereLines(v: CombineView): AssessmentLine[] {
+  const together = new Set(offeredLines(v).map((l) => l.idx))
+  return positiveLines(v).filter((l) => !together.has(l.idx))
+}
+
+// Name von Knopf und Fenster: „Alle Zeilen“ nur, wenn keine wegen ihres Abrechnungszeitraums offen bleibt (#1033).
+export const combineTitle = (v: CombineView): string =>
+  elsewhereLines(v).length > 0 ? 'Zeilen mit gleichem Abrechnungszeitraum als eine Position anlegen' : 'Alle Zeilen als eine Position anlegen'
+
 // Womit das Fenster beginnt: die Kostenart nur, wenn alle Zeilen dieselbe tragen (sonst wählt der Nutzer), die
 // Beschreibung aus Rechnungssteller und Rechnungsnummer, ohne Steller der Name des Belegs; der Lohnanteil angehakt nur,
 // wenn er gelesen und nicht bloß vorgeschlagen ist.
-export function combineStart(v: Pick<AssessmentView, 'lines' | 'propertyId' | 'vendor' | 'invoiceNumber' | 'originalName'>): CombineDraft {
+export function combineStart(v: CombineView & Pick<AssessmentView, 'vendor' | 'invoiceNumber' | 'originalName'>): CombineDraft {
   const categories = new Set(combinableLines(v).map((l) => l.suggestion?.fields.category ?? l.category))
   const [only] = categories
   const vendor = (v.vendor ?? '').trim()
@@ -483,7 +550,7 @@ export function openCredits(v: Pick<AssessmentView, 'lines'>): { count: number; 
 
 // Was entsteht, vor dem Buchen, je Satz ein Eintrag: die eine Position mit Summe (und Lohnanteil), die Gutschriften,
 // die offen bleiben, mit Betrag und Folge, Zeilen ohne Betrag, und der Rechnungsbetrag des Belegs zum Vergleich.
-export function combineSummary(v: Pick<AssessmentView, 'lines' | 'propertyId' | 'totalGrossCents'>, draft: CombineDraft): string[] {
+export function combineSummary(v: CombineView & Pick<AssessmentView, 'totalGrossCents'>, draft: CombineDraft): string[] {
   const lines = combinableLines(v)
   const sum = lines.reduce((t, l) => t + (l.amountCents ?? 0), 0)
   const labor = combineLabor(v)
@@ -494,34 +561,35 @@ export function combineSummary(v: Pick<AssessmentView, 'lines' | 'propertyId' | 
   if (c.count > 1) out.push(`${c.count} Gutschriften über zusammen ${fmtEuro(c.cents)} bleiben offen, denn Gutschriften werden nie verrechnet. Legen Sie sie danach als eigene Positionen an, sonst legen Sie ${fmtEuro(c.cents)} zu viel um.`)
   const unread = v.lines.filter((l) => l.state === 'open' && l.amountCents === null).length
   if (unread > 0) out.push(unread === 1 ? '1 Zeile ohne Betrag bleibt offen.' : `${unread} Zeilen ohne Betrag bleiben offen.`)
+  const skipped = offeredLines(v).filter((l) => (v.skip ?? []).includes(l.idx))
+  if (skipped.length > 0) out.push(`Abgewählt und weiter offen: ${skipped.map((l) => `„${l.description}“ (${fmtEuro(l.amountCents ?? 0)})`).join(', ')}.`)
+  const elsewhere = elsewhereLines(v)
+  if (elsewhere.length > 0) out.push(`Offen ${elsewhere.length === 1 ? 'bleibt' : 'bleiben'} wegen eines anderen Abrechnungszeitraums: ${elsewhere.map((l) => `„${l.description}“ (${fmtEuro(l.amountCents ?? 0)})`).join(', ')}.`)
   if (v.totalGrossCents !== null) out.push(`Rechnungsbetrag laut Beleg: ${fmtEuro(v.totalGrossCents)}.`)
   return out
 }
 
-// Schritt 1: die erste Zeile als die neue Position, mit Kostenart und Beschreibung des Fensters und dem Schlüssel dazu.
-export function combineFirst(v: Pick<AssessmentView, 'lines' | 'propertyId'>, draft: CombineDraft, key: Pick<LineFields, 'key' | 'allocation'>): LineDecision[] {
-  const first = combinableLines(v)[0]
-  if (!first?.suggestion) return []
+// Die eine Entscheidung über alle gewählten Zeilen: Kostenart und Beschreibung des Fensters und der Schlüssel dazu, Betrag und
+// Lohnanteil als Summe. Ohne Lohnanteil trägt ihn auch keine der Zeilen.
+export function combineDecision(v: CombineView, draft: CombineDraft, key: Pick<LineFields, 'key' | 'allocation'>): LineDecision[] {
+  const lines = combinableLines(v)
+  const [first, ...rest] = lines
+  if (!first?.suggestion || rest.length === 0) return []
   const { labor35aKind: _own, ...f } = first.suggestion.fields
   const kind = draft.labor && combineLabor(v) !== null ? combineLaborKind(v, draft) : ''
-  return [{ idx: first.idx, action: 'create', fields: {
+  const labors = keepsLabor(v, draft) ? lines.flatMap((l) => laborOf(l) ?? []) : []
+  return [{ idx: first.idx, action: 'create', joined: rest.map((l) => l.idx), fields: {
     ...f, category: draft.category, description: draft.description.trim(), key: key.key, allocation: key.allocation, externalTotalCents: null,
-    labor35aCents: keepsLabor(v, draft) ? f.labor35aCents : null, ...(kind ? { labor35aKind: kind } : {}), ...taxUnitOf(draft.category, draft.taxUnitId),
+    amountCents: lines.reduce((t, l) => t + (l.amountCents ?? 0), 0), labor35aCents: labors.length > 0 ? labors.reduce((t, c) => t + c, 0) : null,
+    ...(kind ? { labor35aKind: kind } : {}), ...taxUnitOf(draft.category, draft.taxUnitId),
   } }]
-}
-
-// Schritt 2: die übrigen Zeilen an die eben angelegte Position. Ohne Lohnanteil trägt jede Zeile ausdrücklich keinen:
-// Der Planer bildet den Lohn der Position aus den Zeilen, die einen nennen, und zählte ihn sonst wieder dazu.
-export function combineRest(v: Pick<AssessmentView, 'lines' | 'propertyId'>, costItemId: string, draft: CombineDraft): LineDecision[] {
-  const without = keepsLabor(v, draft) ? {} : { labor35aCents: null }
-  return combinableLines(v).slice(1).map((l) => ({ idx: l.idx, action: 'link', costItemId, ...without }))
 }
 
 // ---------- Teilzustand: schon eine Position aus diesem Beleg ----------
 
 // Die aus dieser Auswertung gebuchten Positionen, die offenen Zeilen als Ziel angeboten werden. Gibt es eine, legt die
-// Karte keine zweite „eine Position“ an, sondern verknüpft alle offenen Zeilen mit ihr (zweiter Schritt gescheitert,
-// „Rückgängig“ im Verlauf, Zeile für Zeile begonnen).
+// Karte keine zweite „eine Position“ an, sondern verknüpft alle offenen Zeilen mit ihr
+// („Rückgängig“ im Verlauf, Zeile für Zeile begonnen).
 export function sameReceiptTargets(v: Pick<AssessmentView, 'lines'>): LineCandidate[] {
   const out = new Map<string, LineCandidate>()
   for (const l of v.lines) {
@@ -543,56 +611,32 @@ export function linkAllRows(v: Pick<AssessmentView, 'lines'>, rows: Record<numbe
   return next
 }
 
-export const loadAssessment = (id: string): Promise<AssessmentView> => api<AssessmentView>(`/api/assessments/${encodeURIComponent(id)}`)
-
 export type CombineResult =
   | { kind: 'done'; assessment: AssessmentView; lines: string[] }
   | { kind: 'cancelled' }
   // Nichts ist gebucht: die Meldung steht im Fenster.
   | { kind: 'refused'; message: string }
-  // Der zweite Schritt ist gescheitert: die Meldung und der Stand von jetzt.
-  | { kind: 'partial'; message: string; assessment: AssessmentView }
+  // Der Beleg ist inzwischen anderswo gebucht: die Meldung und der Stand von jetzt.
+  | { kind: 'conflict'; message: string; assessment: AssessmentView }
 
 const planProblems = (p: BookingPreview): string => p.errors.map((e) => e.message).join(' ')
-// Lehnt der Planer schon das Anlegen ab (etwa „laut Gemeinschaftsabrechnung“: Kosten der Gemeinschaft fehlen), hat das
-// Fenster kein Feld dafür; der Weg führt über die Zeilen.
-const SINGLE_WAY = 'In einem Schritt lässt sich diese Rechnung so nicht buchen: Schließen Sie das Fenster und wählen Sie je Zeile, was geschieht.'
 
-// Bucht beide Schritte. `ask` stellt die Rückfrage des Planers (schon eine Position dieser Art erfasst?), bevor etwas
-// gebucht ist. Scheitert der zweite Schritt, wird der Stand neu gelesen, und die Meldung sagt nur, was stimmt: Steht die
-// Position noch, wie es weitergeht (die Karte bietet dann an, alle offenen Zeilen mit ihr zu verknüpfen).
+// Bucht alle gewählten Zeilen als eine Position, oder keine. `ask` stellt die Rückfragen des Planers (schon eine Position dieser
+// Art erfasst? wird eine Zeile zu Heizkosten?), bevor etwas gebucht ist.
 export async function bookAsOne(
-  v: AssessmentView, draft: CombineDraft, key: Pick<LineFields, 'key' | 'allocation'>, ask: (messages: string[]) => Promise<boolean>,
+  v: CombineView & Pick<AssessmentView, 'id'>, draft: CombineDraft, key: Pick<LineFields, 'key' | 'allocation'>, ask: (messages: string[]) => Promise<boolean>,
 ): Promise<CombineResult> {
-  let first = combineFirst(v, draft, key)
-  const [create] = first
-  if (!create) return { kind: 'refused', message: 'Es gibt keine zwei offenen Zeilen mit Betrag mehr. Bitte schließen Sie das Fenster.' }
-  const plan = await planDecisions(v.id, first)
-  if (plan.errors.length > 0) return { kind: 'refused', message: `${planProblems(plan)} ${SINGLE_WAY}` }
+  let decisions = combineDecision(v, draft, key)
+  const [create] = decisions
+  if (!create) return { kind: 'refused', message: 'Bitte wählen Sie mindestens zwei Zeilen. Eine einzelne legen Sie in der Tabelle des Belegs an.' }
+  const plan = await planDecisions(v.id, decisions)
+  if (plan.errors.length > 0) return { kind: 'refused', message: planProblems(plan) }
   if (plan.confirm.length > 0) {
     if (!await ask(plan.confirm.map((c) => c.message))) return { kind: 'cancelled' }
-    first = withConfirmed(first, [create.idx])
+    decisions = withConfirmed(decisions, [create.idx])
   }
-  const created = await bookDecisions(v.id, first, plan.token)
-  if (created.kind === 'conflict') return { kind: 'partial', message: created.message, assessment: created.assessment }
-  if (created.kind !== 'done') return { kind: 'refused', message: [created.message, planProblems(created.preview)].filter(Boolean).join(' ') }
-  const itemId = created.assessment.lines.find((l) => l.idx === create.idx)?.costItemId ?? null
-  // Was stimmt jetzt? Neu gelesen, denn zwischen den Schritten kann die Position gelöscht worden sein.
-  const partial = async (message: string): Promise<CombineResult> => {
-    const now = await loadAssessment(v.id).catch(() => created.assessment)
-    const stands = itemId !== null && now.lines.some((l) => l.idx === create.idx && l.costItemId === itemId)
-    const next = stands ? `Die Position „${draft.description.trim()}“ ist mit der ersten Zeile angelegt; die übrigen Zeilen sind noch offen. Verknüpfen Sie sie unter der Tabelle mit dieser Position.` : ''
-    return { kind: 'partial', message: [message, next].filter(Boolean).join(' '), assessment: now }
-  }
-  if (itemId === null) return partial('')
-  try {
-    const rest = combineRest(v, itemId, draft)
-    const linkPlan = await planDecisions(v.id, rest)
-    if (linkPlan.errors.length > 0 || linkPlan.confirm.length > 0) return await partial([planProblems(linkPlan), ...linkPlan.confirm.map((c) => c.message)].filter(Boolean).join(' '))
-    const linked = await bookDecisions(v.id, rest, linkPlan.token)
-    if (linked.kind === 'done') return { kind: 'done', assessment: linked.assessment, lines: bookedLines(linked.preview) }
-    return await partial([linked.message, linked.kind === 'conflict' ? '' : planProblems(linked.preview)].filter(Boolean).join(' '))
-  } catch (e) {
-    return partial(e instanceof Error ? e.message : String(e))
-  }
+  const result = await bookDecisions(v.id, decisions, plan.token)
+  if (result.kind === 'conflict') return { kind: 'conflict', message: result.message, assessment: result.assessment }
+  if (result.kind !== 'done') return { kind: 'refused', message: [result.message, planProblems(result.preview)].filter(Boolean).join(' ') }
+  return { kind: 'done', assessment: result.assessment, lines: bookedLines(result.preview) }
 }

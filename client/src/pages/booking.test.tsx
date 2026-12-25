@@ -415,6 +415,96 @@ const crafted = (fields: Partial<LineFields>, extra: Partial<LineSuggestion> = {
   }],
 })
 
+test('der eigene Leistungszeitraum einer Zeile steht in der Zeile, ohne Angabe steht nichts da (#1033)', () => {
+  const v = crafted({})
+  const { rerender } = render(<UIProvider><AssessmentReview assessment={v} units={UNITS} onChange={() => {}} /></UIProvider>)
+  expect(screen.queryByText(/Leistungszeitraum laut Rechnung/)).toBeNull()
+  rerender(<UIProvider><AssessmentReview assessment={{ ...v, lines: v.lines.map((l) => ({ ...l, serviceFrom: '2024-05-01', serviceTo: '2024-12-31' })) }} units={UNITS} onChange={() => {}} /></UIProvider>)
+  expect(screen.getByText('Leistungszeitraum laut Rechnung: 01.05.–31.12.2024')).toBeTruthy()
+  rerender(<UIProvider><AssessmentReview assessment={{ ...v, lines: v.lines.map((l) => ({ ...l, serviceFrom: '2024-05-01', serviceTo: null })) }} units={UNITS} onChange={() => {}} /></UIProvider>)
+  expect(screen.getByText('Leistungsbeginn laut Rechnung: 01.05.2024')).toBeTruthy()
+})
+
+test('eine reine Heizrechnung nennt die Heizperiode und wo sie abgerechnet wird, ohne eigene Heizperiode steht nichts da (#1315)', () => {
+  const v = { ...crafted({}), targetPeriod: calendarPeriod(2025), targetLabel: '2025' }
+  const { rerender } = render(<UIProvider><AssessmentReview assessment={v} units={UNITS} onChange={() => {}} /></UIProvider>)
+  expect(screen.queryByText(/Heizperiode/)).toBeNull()
+  rerender(<UIProvider><AssessmentReview assessment={{ ...v, heatingPeriodLabel: '2024/2025' }} units={UNITS} onChange={() => {}} /></UIProvider>)
+  expect(screen.getByText('Die Heizkosten kommen in die Heizperiode 2024/2025; abgerechnet wird sie in 2025.')).toBeTruthy()
+  // Gemischter Beleg: Das Jahr der Buchung gilt für die Heizkosten nicht
+  rerender(<UIProvider><AssessmentReview assessment={{ ...v, heatingElsewhere: { heatingPeriodLabel: '2024/2025', targetLabel: '2025' } }} units={UNITS} onChange={() => {}} /></UIProvider>)
+  expect(screen.getByText('Die Heizkosten dieses Belegs kommen in die Heizperiode 2024/2025; abgerechnet wird sie in 2025. Das Jahr der Buchung oben zeigt, wohin die übrigen Zeilen kommen.')).toBeTruthy()
+})
+
+test('je Beleg die Wahl „nach Leistungszeitraum“ oder „nach Zahlung“, nur wenn der Server sie anbietet (#1033)', async () => {
+  const v = crafted({})
+  const { rerender } = render(<UIProvider><AssessmentReview assessment={v} units={UNITS} onChange={() => {}} /></UIProvider>)
+  expect(screen.queryByRole('radio', { name: /nach Zahlung/ })).toBeNull()
+  const sent: unknown[] = []
+  let answered: AssessmentView | null = null
+  const offered: AssessmentView = { ...v, paymentChoice: { active: false, label: '2025', heating: true } }
+  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body)))
+    return new Response(JSON.stringify({ ...offered, byPayment: true, paymentChoice: { active: true, label: '2025', heating: true } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  })
+  rerender(<UIProvider><AssessmentReview assessment={offered} units={UNITS} onChange={(a) => { answered = a }} /></UIProvider>)
+  const service = screen.getByRole('radio', { name: 'nach Leistungszeitraum' })
+  if (!(service instanceof HTMLInputElement)) return assert.fail('kein Auswahlknopf')
+  expect(service.checked).toBe(true)
+  expect(screen.getByText(/Heizkosten bleiben beim Zeitraum der Leistung/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('radio', { name: 'nach Zahlung, alles in 2025' }))
+  // Erst „Speichern“ schickt die Wahl (#309); bis dahin keine Vorschau
+  expect(sent).toEqual([])
+  const preview = screen.getByRole('button', { name: 'Vorschau' })
+  if (!(preview instanceof HTMLButtonElement)) return assert.fail('kein Knopf')
+  expect(preview.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: /Speichern/ }))
+  await waitFor(() => expect(answered).not.toBeNull())
+  expect(sent).toEqual([{ byPayment: true }])
+  // Ist schon gebucht, steht nur noch da, wonach der Beleg geht
+  rerender(<UIProvider><AssessmentReview assessment={{ ...v, byPayment: true }} units={UNITS} onChange={() => {}} /></UIProvider>)
+  expect(screen.queryByRole('radio', { name: /nach Zahlung/ })).toBeNull()
+  expect(screen.getByText(/Dieser Beleg wird nach Zahlung gebucht/)).toBeTruthy()
+})
+
+test('nach Zahlung bei abweichendem Abrechnungsjahr: gefragt wird das Zahlungsdatum, nicht das Jahr der Buchung (#1033)', async () => {
+  const v = crafted({})
+  const sent: unknown[] = []
+  let answered: AssessmentView | null = null
+  const offered: AssessmentView = { ...v, invoiceDate: '2025-12-15', paymentChoice: { active: false, label: '2025/2026', heating: false, paidOn: '2025-12-15' } }
+  const paid: AssessmentView = { ...offered, byPayment: true, paidOn: '2026-05-10', year: 2026, paymentChoice: { active: true, label: '2026/2027', heating: false, paidOn: '2026-05-10' } }
+  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body)))
+    return new Response(JSON.stringify(paid), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  })
+  const { rerender } = render(<UIProvider><AssessmentReview assessment={offered} units={UNITS} onChange={(a) => { answered = a }} periodLabelAt={(d) => (d >= '2026-05-01' ? '2026/2027' : '2025/2026')} /></UIProvider>)
+  expect(screen.queryByLabelText('Bezahlt am')).toBeNull()
+  expect(screen.queryByText(/ändern Sie danach das Jahr der Buchung/)).toBeNull()
+  fireEvent.click(screen.getByRole('radio', { name: 'nach Zahlung, alles in 2025/2026' }))
+  const day = screen.getByLabelText('Bezahlt am')
+  if (!(day instanceof HTMLInputElement)) return assert.fail('kein Datumsfeld')
+  expect(day.value).toBe('2025-12-15')
+  // Eine Zahlung vor dem Rechnungsdatum ist möglich, aber meist vertippt
+  const early = /liegt vor dem Rechnungsdatum/
+  expect(screen.queryByText(early)).toBeNull()
+  fireEvent.change(day, { target: { value: '2025-03-01' } })
+  expect(screen.getByText(early)).toBeTruthy()
+  // Ein vertipptes Jahr führt nirgends hin
+  fireEvent.change(day, { target: { value: '0002-05-10' } })
+  expect(screen.getByRole('radio', { name: 'nach Zahlung' })).toBeTruthy()
+  fireEvent.change(day, { target: { value: '2026-05-10' } })
+  expect(screen.queryByText(early)).toBeNull()
+  // Der Zeitraum folgt dem neuen Tag sofort
+  expect(screen.getByRole('radio', { name: 'nach Zahlung, alles in 2026/2027' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Speichern/ }))
+  await waitFor(() => expect(answered).not.toBeNull())
+  expect(sent).toEqual([{ byPayment: true, paidOn: '2026-05-10' }])
+  rerender(<UIProvider><AssessmentReview assessment={paid} units={UNITS} onChange={() => {}} /></UIProvider>)
+  expect(screen.getByRole('radio', { name: 'nach Zahlung, alles in 2026/2027' })).toBeTruthy()
+  // Das Jahr der Buchung führte hier in einen falschen Zeitraum und steht deshalb nicht mehr da
+  expect(screen.queryByText(/Jahr der Buchung/)).toBeNull()
+})
+
 test('eine Kostenart, die es in der Liste nicht gibt, steht im Auswahlfeld als gewählt da', () => {
   render(<UIProvider><AssessmentReview assessment={crafted({ category: 'Hausmeister (alt)' })} units={UNITS} onChange={() => {}} /></UIProvider>)
   const kostenart = screen.getByRole('combobox', { name: 'Kostenart' })
@@ -626,7 +716,9 @@ test('H1: eine erneut ausgewertete Zeile an eine schon aus diesem Beleg gebuchte
   fireEvent.change(open, { target: { value: `link:${frisch.id}` } })
   await previewAndBook()
   const button = await screen.findByRole('button', { name: 'Trotzdem verknüpfen' }, SLOW)
-  expect(screen.getByText(/ist schon aus diesem Beleg gebucht \(750,00\s€\)/)).toBeTruthy()
+  // In der Vorschau und im Dialog (#1033)
+  expect(within(screen.getByRole('alertdialog')).getByText(/ist schon aus diesem Beleg gebucht \(750,00\s€\)/)).toBeTruthy()
+  expect(within(screen.getByRole('alertdialog')).getByRole('heading').textContent).toBe('Schon erfasst?')
   expect(fake.items.find((i) => i.id === frisch.id)?.amountCents).toBe(75000)
   fireEvent.click(button)
   await screen.findByLabelText('Gebucht', {}, SLOW)
@@ -806,7 +898,7 @@ test('viele Zeilen: „Alle Zeilen als eine Position anlegen“ zeigt Position u
   fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(fake.items.map((i) => [i.description, i.amountCents])).toEqual([['Wasser Stadtwerke', 35387]]), SLOW)
   const done = await screen.findByLabelText('Gebucht', {}, SLOW)
-  expect(done.textContent).toMatch(/„Wasser Stadtwerke“: 200,00\s€ → 353,87\s€/)
+  expect(done.textContent).toMatch(/Neu für .*„Wasser Stadtwerke“ \(Wasser\/Abwasser\) 353,87\s€/)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: /Alle Zeilen als eine Position/ })).toBeNull(), SLOW)
   // Die Gutschrift bleibt offen und wird nie verrechnet; die Karte weist danach auf sie hin.
   expect((await actionOf('Gutschrift Vorjahr')).value).not.toMatch(/^link:/)
@@ -818,7 +910,7 @@ test('viele Zeilen: „Alle Zeilen als eine Position anlegen“ zeigt Position u
   expect(screen.queryByRole('button', { name: 'Alle Zeilen als eine Position anlegen' })).toBeNull()
 })
 
-// Durchsicht 2, Punkt 4: Teilzustand (zweiter Schritt gescheitert, neu geladen, „Rückgängig“ im Verlauf).
+// Durchsicht 2, Punkt 4: Teilzustand (Zeile für Zeile begonnen, „Rückgängig“ im Verlauf).
 test('viele Zeilen: ist schon eine Position aus dem Beleg gebucht, verknüpft eine Aktion alle offenen Zeilen mit ihr', async () => {
   fake = fakeBooking({ items: [], units: UNITS })
   const first = fake.evaluate('w.pdf', invoice([
@@ -842,6 +934,37 @@ test('viele Zeilen: ist schon eine Position aus dem Beleg gebucht, verknüpft ei
   await waitFor(() => expect(fake.items.map((i) => i.amountCents)).toEqual([35387]), SLOW)
   rerender(<UIProvider><AssessmentReview assessment={current} units={UNITS} onChange={() => {}} /></UIProvider>)
   expect(current.lines.map((l) => l.state)).toEqual(['created', 'linked', 'linked'])
+})
+
+// Nachprüfung #1315
+test('viele Zeilen: vor dem Wechsel zu Heizkosten kommt eine Rückfrage, und abgewählte Zeilen bleiben offen', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  extraction = invoice(['Gas Arbeitspreis', 'Gas Grundpreis', 'Allgemeinstrom'].map((description, i) => ({ description, category: i === 2 ? 'Beleuchtung/Allgemeinstrom' : 'Wasser/Abwasser', amountEur: 100 * (i + 1) })))
+  const { container } = intake()
+  await upload(container)
+  await actionOf('Gas Arbeitspreis')
+  fireEvent.click(screen.getByRole('button', { name: 'Alle Zeilen als eine Position anlegen' }))
+  const dialog = await screen.findByRole('dialog', { name: /Alle Zeilen als eine Position/ }, SLOW)
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /Kostenart/ }), { target: { value: 'Heizung und Warmwasser' } })
+  // Allgemeinstrom ist bei Heizkosten nicht vorausgewählt; wer ihn anhakt, wird gefragt
+  const power = within(dialog).getByRole('checkbox', { name: /Allgemeinstrom, 300,00/ }) as HTMLInputElement
+  expect(power.checked).toBe(false)
+  fireEvent.click(power)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+  const asked = await screen.findByRole('alertdialog', {}, SLOW)
+  expect(asked.textContent).toMatch(/„Allgemeinstrom“: Die Kostenart der Zeile .* wird zu Heizung und Warmwasser/)
+  fireEvent.click(within(asked).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), SLOW)
+  expect(fake.items).toHaveLength(0)
+  for (const name of [/Allgemeinstrom, 300,00/, /Gas Grundpreis, 200,00/]) fireEvent.click(within(dialog).getByRole('checkbox', { name }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+  await within(dialog).findByText(/Bitte wählen Sie mindestens zwei Zeilen/, {}, SLOW)
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: /Gas Grundpreis, 200,00/ }))
+  expect(within(dialog).getByText(/Abgewählt und weiter offen: „Allgemeinstrom“ \(300,00\s€\)/)).toBeTruthy()
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /Kostenart/ }), { target: { value: 'Wasser/Abwasser' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(fake.items.map((i) => i.amountCents)).toEqual([30000]), SLOW)
+  expect(fake.assessments[0]?.lines.map((l) => l.state)).toEqual(['created', 'linked', 'open'])
 })
 
 // Durchsicht 2, Punkt 2 und 5
@@ -1069,4 +1192,28 @@ test('#932: im Fenster zurück auf die Vorgabe gewählt, schließt „Abbrechen�
   fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: /Alle Zeilen als eine Position/ })).toBeNull(), SLOW)
   expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+// Letzte Punkte 4: „Schon erfasst?“ passt nur zu einer möglichen Doppelung
+test('#1033: die Rückfrage zum Steuerjahr steht schon in der Vorschau, und der Dialog heißt nach ihr', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  const first = fake.evaluate('erste.pdf', { ...invoice([{ description: 'Restmüll', category: 'Müllabfuhr', amountEur: 50 }]), invoiceDate: `${YEAR}-06-15` }, { year: YEAR })
+  const line = first.lines[0] ?? assert.fail('keine Zeile')
+  const decisions = [{ idx: line.idx, action: 'create', fields: line.suggestion?.fields }]
+  const plan = (await (await fake.handle(`/api/assessments/${first.id}/plan`, { method: 'POST', body: JSON.stringify({ decisions }) }))?.json()) as { token: string }
+  await fake.handle(`/api/assessments/${first.id}/book`, { method: 'POST', body: JSON.stringify({ decisions, token: plan.token }) })
+  const item = fake.items[0] ?? assert.fail('nicht gebucht')
+  const second = fake.evaluate('zweite.pdf', {
+    ...invoice([{ description: 'Restmüll Nachzahlung', category: 'Müllabfuhr', amountEur: 30 }]), invoiceDate: `${YEAR + 1}-02-15`, periodStart: `${YEAR}-01-01`, periodEnd: `${YEAR}-12-31`,
+  }, { year: YEAR })
+  render(<PeriodProvider><PropertyProvider><UIProvider><AssessmentReview assessment={second} units={UNITS} onChange={() => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
+  fireEvent.change(await actionOf('Restmüll Nachzahlung'), { target: { value: `link:${item.id}` } })
+  fireEvent.click(screen.getByRole('button', { name: 'Vorschau' }))
+  const panel = await screen.findByLabelText('Vorschau', {}, SLOW)
+  expect(within(panel).getByText(/Vor dem Buchen fragt Mietfuchs nach/)).toBeTruthy()
+  expect(within(panel).getByText(new RegExp(`zählt für die Steuer ${YEAR + 1}`))).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+  const dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  expect(within(dialog).getByRole('heading').textContent).toBe('In einem anderen Steuerjahr?')
+  expect(within(dialog).queryByText('Schon erfasst?')).toBeNull()
 })

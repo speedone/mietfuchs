@@ -83,7 +83,7 @@ import { openingTakenOverIn } from '../fuelStock.ts'
 import { isSplitPart, SPLIT_TIE, splitByService, splitInputVatParts, type InputVatPart } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
 import { readLabor35aKind } from '../../../shared/labor35a.ts'
-import { COST_NOTE_MAX } from '../../../shared/costItem.ts'
+import { closedHeatingRefusal, COST_NOTE_MAX } from '../../../shared/costItem.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
 import { costItemMark, deductionSources, isBulkKey, keyBlocker, skipReasonText, taxYearBlocker, type BulkChange } from '../../../shared/costBulk.ts'
@@ -1841,18 +1841,23 @@ export async function plantForNewItem(db: Executor, c: CostItem): Promise<string
 // für die Anlage nicht gibt. Endet dort keine oder mehr als eine Heizperiode, bleibt sie ohne Anlage,
 // und der Vermieter ordnet sie zu.
 // `invoiceDate` (Belegbuchung): Das Jahr der Zahlung einer Heizperiode über zwei Kalenderjahre ist das
-// Jahr des Rechnungsdatums, geklemmt in ihre Spanne (Entwurf 3.10, `paymentYear`).
-async function defaultHeatingPlant(db: Executor, c: CostItem, invoiceDate?: string | null): Promise<Pick<CostItem, 'heatingPlantId' | 'period' | 'taxYear'>> {
+// Jahr des Rechnungsdatums, geklemmt in ihre Spanne (Entwurf 3.10, `paymentYear`). `heatingPeriod`: die Heizperiode, in der
+// die Leistung der Zeile liegt; sie entscheidet, wenn nach einem Wechsel zwei im selben Objektzeitraum enden (#1315).
+// `planned` (Belegbuchung): Anlage, Heizperiode und Jahr der Zahlung, wie der Planer sie nach der Leistung bestimmt und die Vorschau
+// sie genannt hat (`plantServing`); hier wird dann nichts neu bestimmt. In eine abgeschlossene getrennte Heizkostenabrechnung bucht
+// die Belegbuchung nie: Ohne Anlage würde die Position in der offenen Abrechnung noch einmal verteilt.
+type PlannedHeating = { plantId?: string; period?: PeriodKey; taxYear?: number | null }
+async function defaultHeatingPlant(db: Executor, c: CostItem, invoiceDate?: string | null, planned?: PlannedHeating): Promise<Pick<CostItem, 'heatingPlantId' | 'period' | 'taxYear'>> {
   const none = { heatingPlantId: null, period: c.period, taxYear: c.taxYear }
   if (c.category !== HEATING_CATEGORY) return none
-  const plantId = await plantForNewItem(db, c)
+  const plantId = planned?.plantId ?? await plantForNewItem(db, c)
   if (plantId === null) return none
   if (await isPeriodClosed(db, c.propertyId, c.period)) return none
   const heating = await heatingRulesOf(db, plantId)
   if (!heating?.own) return { ...none, heatingPlantId: plantId }
   const p = periodOfKey(await rulesForProperty(db, c.propertyId), c.period)
   const enden = p === null ? [] : heatingPeriodsEndingIn(heating.rules, p)
-  const h = enden.length === 1 ? enden[0] : undefined
+  const h = enden.length === 1 ? enden[0] : enden.find((x) => x.key === planned?.period)
   if (h === undefined) return none
   // Eine Regel mit Formular und Belegbuchung (`paymentYear`, Durchsicht von #231): Aus der Buchung
   // (mit `invoiceDate`) das Rechnungsdatum, geklemmt in die Heizperiode; sonst ein angegebenes Jahr,
@@ -1860,7 +1865,10 @@ async function defaultHeatingPlant(db: Executor, c: CostItem, invoiceDate?: stri
   // Das angegebene Jahr (Zahlungsdatum vor Jahr der Zahlung) aus outflow.ts, wie überall (#255 PR 3).
   const stated = statedOutflowYear(c) ?? undefined
   const year = invoiceDate !== undefined ? paymentYear(h, invoiceDate, stated).year : stated ?? paymentYear(h, null).year
-  const neu = { heatingPlantId: plantId, period: h.key, taxYear: spansTwoYears(h) ? year : undefined }
+  const neu = { heatingPlantId: plantId, period: h.key, taxYear: planned?.period === h.key ? planned.taxYear ?? undefined : spansTwoYears(h) ? year : undefined }
+  if (planned !== undefined && (await db.select({ id: closedHeatingSettlements.id }).from(closedHeatingSettlements).where(and(eq(closedHeatingSettlements.plantId, plantId), eq(closedHeatingSettlements.period, h.key)))).length > 0) {
+    throw new HeatingError(409, `${closedHeatingRefusal(periodLabel(h), p === null ? c.period : periodLabel(p))}.`)
+  }
   return (await itemPeriodClosed(db, { ...c, ...neu })) ? none : neu
 }
 
@@ -4749,13 +4757,14 @@ export async function removeEntity(db: Database, coll: CollectionName, id: strin
 // nur ohne Transaktion: Ein Weg mit eigenen Regeln wäre ein zweiter, der auseinanderläuft.
 // `sourceId` (#1027): ein Teil einer nach Tagen geteilten Zeile. Er trägt die Quelle (ein Rumpf setzt sie nie,
 // `mergeCostItem`) und geht durch den Wächter der Teile wie beim Aufteilen im Formular (`writeCostItemParts`).
-export async function insertCostItemIn(tx: Executor, id: string, body: unknown, hints: { invoiceDate?: string | null; sourceId?: string } = {}): Promise<void> {
+export async function insertCostItemIn(tx: Executor, id: string, body: unknown, hints: { invoiceDate?: string | null; sourceId?: string; heating?: PlannedHeating } = {}): Promise<void> {
   const merged = mergeCostItem(emptyCostItem(id), body)
   const sourced = hints.sourceId === undefined ? merged : { ...merged, sourceId: hints.sourceId }
   // Mit Rechnungsdatum (Belegbuchung) schon hier die Anlage und ihre Heizperiode, damit das Jahr der
   // Zahlung aus dem Beleg kommt; die Schreibprüfung sieht dann die Heizperiode.
-  const entity = hints.invoiceDate !== undefined && sourced.heatingPlantId === undefined ? { ...sourced, ...(await defaultHeatingPlant(tx, sourced, hints.invoiceDate)) } : sourced
-  await guardCostItem(tx, null, entity, body, hints.sourceId === undefined ? {} : { splitPart: true })
+  const entity = hints.invoiceDate !== undefined && sourced.heatingPlantId === undefined ? { ...sourced, ...(await defaultHeatingPlant(tx, sourced, hints.invoiceDate, hints.heating)) } : sourced
+  // Das Jahr der Zahlung einer Belegbuchung hat die Vorschau genannt; die Frage nach einem Jahr weit neben dem Zeitraum ist beantwortet.
+  await guardCostItem(tx, null, entity, hints.heating === undefined ? body : { ...(body as object), confirmTaxYear: true }, hints.sourceId === undefined ? {} : { splitPart: true })
   await costItemCollection.insert(tx, entity)
 }
 

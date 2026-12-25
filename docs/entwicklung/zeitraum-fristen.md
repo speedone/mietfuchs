@@ -175,6 +175,25 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
 reine Funktionen in UTC, ohne Uhr und Datenzugriff. Maßgeblich ist das Land des Objekts
 (`properties.state`, eine der 16 Kennungen oder `null`; ein fremdes Kürzel ist 400).
 
+- **Wohin eine Zeile bucht** (#1033, BT-134/BT-135), sagt allein `placeLine` (shared/assessment.ts): wie der Beleg
+  (`receipt`, `a` unverändert), nach dem eigenen Leistungszeitraum der E-Rechnung (`line`), bei Heizkosten einer Anlage mit
+  eigener Heizperiode in den Zeitraum, in dem die Heizperiode ihrer Leistung **endet** (`heating`), oder
+  nach Zahlung (`payment`, `byPayment`; nie für Heizkosten, dort gilt das Leistungsprinzip, BGH VIII ZR 156/11). Der Tag der
+  Zahlung (`paidOn`, sonst das Rechnungsdatum) bestimmt den Zeitraum; bei abweichendem Abrechnungsjahr fragt die Karte ihn
+  statt des Jahres, denn ein Jahr berührt dort zwei Zeiträume (`paymentChoice.paidOn`). `receiptBooking` setzt ihn an die
+  Stelle des Rechnungsdatums, nur zum Einordnen: Doppelung und Umsatzsteuer nehmen das echte. Jede Stelle,
+  die nach Zielzeitraum, Teilen oder Jahr einer Zeile fragt, geht darüber. `line` und `heating` binden die übrigen Zeilen
+  nicht (`bookedPeriodOf`). Nennt die Zeile nur Beginn oder Ende, begrenzt der Zeitraum der Rechnung die andere Seite, wenn
+  der Tag darin liegt (`serviceOfLine` in toRaw.ts); sonst gilt der des Belegs, und die Ampel ist gelb (`unclearService`).
+- **An welche Anlage eine Heizzeile kommt** (Geldprüfung #1033, #1315), sagt allein `plantServing` (shared/heatingPeriod.ts): die, die zur
+  Zeit der Leistung läuft, über einen Kesseltausch hinweg die mit den meisten Tagen (gelb, `swapText`); ohne Leistungszeitraum die,
+  die in der gewählten Heizperiode zuletzt lief (`lastPlantsIn`, bei einem Tausch darin gelb, `plantChoiceText`). `heatingSeasonOf` nennt dazu die Heizperiode. Der Planer legt Anlage, Heizperiode und Jahr der Zahlung fest
+  (`heating` am Schreibauftrag), `defaultHeatingPlant` übernimmt sie; nur bei Anlagen nebeneinander ordnet noch `plantForNewItem` zu;
+  haben sie dieselbe Heizperiode, gilt sie auch ohne Anlage (`parallel`, gelb).
+  Ein Abschlag ohne Leistungszeitraum zählt an seinem Tag (`instalment`), der Abzug gezahlter Abschläge und jede negative Zeile kommt
+  dorthin, wohin die Rechnung oder die Zeilen gehören, von denen er abgeht (`serviceDeductedFrom`), jeder andere Beleg nach dem Ende der Heizperiode ist gelb
+  (`lateHeatingText`) und nennt das Jahr der Buchung, das nachweislich in die laufende führt (`lateReceiptOf`). In eine abgeschlossene getrennte Heizkostenabrechnung legt die Buchung nichts an (`closedSeasonOf`,
+  `closedHeatingRefusal`): Ohne Anlage würde die Position im offenen Objektzeitraum noch einmal verteilt.
 - **Regeln und Feiertage stehen im Rechtsregister**: `bgb.rent-due-workday` (3, § 556b Abs. 1),
   `bgb.rent-due-saturday` (Samstag zählt nicht, VIII ZR 129/09), `bgb.deadline-on-workday`
   (§ 193 BGB), je Feiertag `holiday.*` in [shared/law/feiertagsgesetze.ts](../../shared/law/feiertagsgesetze.ts).

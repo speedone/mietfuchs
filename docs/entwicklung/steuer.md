@@ -173,7 +173,14 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   auf diesem einen Jahr des Abflusses. Kein Datum bei
   `external`, an Zuführung und Entnahme der Erhaltungsrücklage (#96) und am Abzug beim Betriebsstrom (er folgt seiner
   Stromrechnung, Quelle `bill`, #267).
-  Die Belegbuchung belegt es nie vor (Rechnungsdatum ≠ Zahlungsdatum). Teilzahlungen kommen mit
+  Die Belegbuchung belegt es nie vor (Rechnungsdatum ≠ Zahlungsdatum), trägt aber bei einem Beleg mit Datum an jeder neuen Position, bei
+  einer Teilung an jedem Teil, das Jahr der Zahlung als `taxYear`: das des Zahlungsdatums am Beleg, sonst das der Rechnung, gleich ob der
+  Leistungszeitraum an der Zeile oder am Beleg steht (#1033, `bookingTaxYear`); sonst läge dieselbe Rechnung je nach Schreibort in zwei
+  Jahren. Ohne jedes Datum, also von Hand erfasst, bleibt das Abrechnungsjahr, ebenso wo es kein Zahlungsdatum gibt (`allowsPaidOn`,
+  etwa Hausgeld). Um den Jahreswechsel nennt die Vorschau die Zehn-Tage-Regel (`tenDayWindow`), bei einer
+  Rechnung vom 18. bis 31.12. ohne Zahlungsdatum auch, dass der Tag der Zahlung entscheidet (`lateInvoice`). **Verknüpfen**: Ersetzen die Zeilen den
+  Betrag ganz (Schätzung), übernimmt die Position das Jahr der Rechnung; ein eingetragenes `paidOn` bleibt. Kommen sie zu Zeilen anderer
+  Belege und weicht das Jahr ab, fragt der Planer (`paidYearPatch`). Bestand ändert sich nicht. Teilzahlungen kommen mit
   #292 über dieselbe Funktion. Über alle Jahre ändert ein Datum weder Summe noch privaten Teil
   (invariant-steuer-summe-zahlungsdatum.test.ts).
 - **Verteilung nach § 82b EStDV** (#262, Entwurf `2026-10-30-erhaltungsaufwand-verteilen-design.md`): Die Wahl steht

@@ -7,10 +7,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AssessmentView, EInvoiceView, UploadInfo } from '../../shared/types.ts'
+import type { AssessmentView, EInvoiceView, UploadInfo, UploadLinks } from '../../shared/types.ts'
 import type { JournalGroupView } from '../src/db/journal.ts'
-import { type ClientSettings, LONG_TEXT, PDF, type UploadBody, chatRequests, fileOf, jsonOf, startServer, withOllama, type Server } from '../testing/api.ts'
-import { invoice, xmlOf } from '../testing/eInvoiceXml.ts'
+import { type ClientSettings, LONG_TEXT, PDF, type UploadBody, chatRequests, fileOf, inDatabase, jsonOf, startServer, withOllama, type Server } from '../testing/api.ts'
+import { properties } from '../src/db/schema.ts'
+import { invoice, line, xmlOf } from '../testing/eInvoiceXml.ts'
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'e-invoice')
 const KOSIT_CII = fs.readFileSync(path.join(FIXTURES, '03.06a-INVOICE_uncefact.xml'))
@@ -155,9 +156,13 @@ const SVG_MIT_SKRIPT = '<svg xmlns="http://www.w3.org/2000/svg"><script>fetch("/
 // Systemprüfung: Die Jahresrechnung eines Versorgers (14 Zeilen, bezahlte Abschläge) ließ sich nicht als eine Position
 // buchen: Jede Zeile war wegen der Notiz zu den Abschlägen rot, und nach dem Anlegen der ersten bot keine weitere deren
 // Position an.
+// Dieselbe Rechnung ohne den Leistungszeitraum ihrer Positionen (BT-134, BT-135): Es gilt der der Rechnung (#1033).
+const withoutLinePeriods = (xml: string): string => xml.replace(/<ram:IncludedSupplyChainTradeLineItem>[\s\S]*?<\/ram:IncludedSupplyChainTradeLineItem>/g,
+  (item) => item.replace(/<ram:BillingSpecifiedPeriod>[\s\S]*?<\/ram:BillingSpecifiedPeriod>/, ''))
+
 test('E-Rechnung mit vielen Zeilen: bezahlte Abschläge färben nicht rot, und die Zeilen lassen sich zu einer Position buchen', async () => {
   await withOllama(async (s) => {
-    const r = await send(s, '/api/intake', { xml: fs.readFileSync(path.join(FIXTURES, '03.01a-INVOICE_uncefact.xml')), text: LONG_TEXT })
+    const r = await send(s, '/api/intake', { xml: withoutLinePeriods(fs.readFileSync(path.join(FIXTURES, '03.01a-INVOICE_uncefact.xml'), 'utf8')), text: LONG_TEXT })
     assert.equal(r.status, 200, JSON.stringify(r.body))
     const a = assessmentOf(r.body)
     assert.equal(a.lines.length, 14)
@@ -336,4 +341,68 @@ test('Rechnungsansicht: GET /api/e-invoice/:file liefert die gelesene Rechnung, 
   } finally {
     s.stop()
   }
+})
+
+test('E-Rechnung: der Leistungszeitraum einer Position kommt an ihrer Zeile an und entscheidet, wohin sie bucht (#1033)', async () => {
+  await withOllama(async (s) => {
+    const xml = xmlOf(invoice({
+      syntax: 'cii', periodStart: '2025-07-01', periodEnd: '2026-06-30',
+      lines: [line(10000, 'Hauswart 2025', { periodStart: '2025-07-01', periodEnd: '2025-12-31' }), line(10000, 'Hauswart 2026', { periodStart: '2026-01-01' }), line(10000, 'Hauswart gesamt')],
+    }))
+    const r = await send(s, '/api/intake', { xml })
+    const a = assessmentOf(r.body)
+    assert.deepEqual(a.lines.map((l) => [l.serviceFrom, l.serviceTo, l.place]), [['2025-07-01', '2025-12-31', '2025-01'], ['2026-01-01', '2026-06-30', '2026-01'], [null, null, '2025-07-01/2026-06-30']])
+    const links = (await s.api<UploadInfo[]>('/api/uploads')) as unknown as { assessment: { periods: string[] } }[]
+    assert.deepEqual(links[0]?.assessment.periods, ['2025-01', '2026-01'])
+    // Nach Zahlung (Durchsicht): alles in das Jahr des Rechnungsdatums, auch der Beleg im Eingang
+    const put = async (body: unknown) => {
+      const res = await fetch(`${s.base}/api/assessments/${a.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      return { status: res.status, body: await jsonOf<AssessmentView>(res) }
+    }
+    const paidYear = Number(a.invoiceDate?.slice(0, 4))
+    const paid = await put({ byPayment: true })
+    assert.deepEqual([paid.status, paid.body.year, paid.body.targetPeriod, paid.body.paymentChoice?.active], [200, paidYear, `${paidYear}-01`, true])
+    const after = ((await s.api<UploadInfo[]>('/api/uploads')) as unknown as (UploadInfo & { assessment: UploadLinks['assessment'] })[])[0]
+    assert.deepEqual([after?.year, after?.assessment?.periods, after?.assessment?.placement?.byPayment], [paidYear, [`${paidYear}-01`], true])
+    assert.deepEqual([(await put({ byPayment: 'ja' })).status, (await put({ byPayment: true, year: 2025 })).status], [400, 400])
+    // Das Zahlungsdatum (Nachprüfung #1033): nur zusammen mit der Wahl und nur als Tag
+    assert.deepEqual([(await put({ paidOn: '2026-02-10' })).status, (await put({ byPayment: false, paidOn: '2026-02-10' })).status, (await put({ byPayment: true, paidOn: '2026-02-30' })).status], [400, 400, 400])
+    // Bei abweichendem Abrechnungsjahr bestimmt es den Zeitraum; das Jahr der Buchung geht dann nicht mehr
+    const period = await fetch(`${s.base}/api/assessments/${a.id}`)
+    assert.equal((await jsonOf<AssessmentView>(period)).paymentChoice?.paidOn, undefined, 'Kalenderjahr: kein Zahlungsdatum')
+    // Vertippte Jahre: mehr als zehn Jahre neben der Rechnung
+    for (const paidOn of ['0002-02-10', '0202-02-10', '9999-02-10', `${paidYear + 11}-01-01`, `${paidYear - 11}-12-31`]) {
+      const typo = await fetch(`${s.base}/api/assessments/${a.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ byPayment: true, paidOn }) })
+      assert.equal(typo.status, 400, paidOn)
+      assert.match((await jsonOf<{ error: string }>(typo)).error, /Bitte prüfen Sie das Jahr des Zahlungsdatums/)
+    }
+    const day = await put({ byPayment: true, paidOn: '2027-02-10' })
+    assert.deepEqual([day.status, day.body.year, day.body.targetPeriod, day.body.paidOn], [200, 2027, '2027-01', '2027-02-10'])
+    const year = await put({ year: 2026 })
+    assert.deepEqual([year.status, year.body.targetPeriod, year.body.paidOn], [200, '2026-01', null], 'ein von Hand gesetztes Jahr löst das Zahlungsdatum ab')
+    await inDatabase(s, async (db) => { await db.update(properties).set({ periodStartMonth: 5 }) })
+    const may = await put({ byPayment: true, paidOn: '2027-02-10' })
+    assert.deepEqual([may.status, may.body.targetPeriod, may.body.paymentChoice?.paidOn], [200, '2026-05', '2027-02-10'])
+    const refused = await fetch(`${s.base}/api/assessments/${a.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ year: 2027 }) })
+    assert.equal(refused.status, 400)
+    assert.match((await jsonOf<{ error: string }>(refused)).error, /entscheidet darüber das Zahlungsdatum/)
+  })
+})
+
+test('E-Rechnung mit Positionen je Kalenderjahr: jede kommt ganz in ihr Jahr, nichts wird nach Tagen geteilt (#1033)', async () => {
+  await withOllama(async (s) => {
+    const r = await send(s, '/api/intake', { xml: fs.readFileSync(path.join(FIXTURES, '03.01a-INVOICE_uncefact.xml')), text: LONG_TEXT })
+    const a = assessmentOf(r.body)
+    const decisions = a.lines.map((l) => ({ idx: l.idx, action: 'create', despiteCandidates: true, fields: { ...(l.suggestion?.fields ?? assert.fail()), category: 'Allgemeinstrom', labor35aCents: null } }))
+    const post = async (route: string, body: unknown) => {
+      const res = await fetch(`${s.base}/api/assessments/${a.id}/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      return { status: res.status, body: await jsonOf<{ token?: string }>(res) }
+    }
+    const plan = await post('plan', { decisions })
+    const done = await post('book', { decisions, token: plan.body.token })
+    assert.equal(done.status, 200, JSON.stringify([plan.body, done.body]))
+    const items = await jsonOf<{ amountCents: number, sourceId?: string, period: string }[]>(await fetch(`${s.base}/api/costItems`))
+    const sumOf = (period: string) => items.filter((i) => i.period === period).reduce((t, i) => t + i.amountCents, 0)
+    assert.deepEqual([items.length, sumOf('2018-01'), sumOf('2019-01'), items.some((i) => i.sourceId)], [14, 66087, 14399, false])
+  })
 })

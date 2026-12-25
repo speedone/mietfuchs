@@ -2892,6 +2892,10 @@ export const assessments = sqliteTable(
     // Der Leistungsbeginn, wenn die Auswertung nur ihn und kein Ende gelesen hat (#1028); nie zusammen mit dem
     // Leistungszeitraum (`serviceOfExtraction` in assessment.ts). Ohne Bedingung wie die beiden davor.
     serviceStart: text('service_start'),
+    // Nach Zahlung statt nach Leistungszeitraum buchen (#1033)
+    byPayment: integer('by_payment', { mode: 'boolean' }).notNull().default(false),
+    // Wann gezahlt wurde (nur mit `byPayment`), sonst gilt das Rechnungsdatum. Ohne Bedingung, geprüft in der Route.
+    paidOn: text('paid_on'),
     vendor: text('vendor'),
     invoiceDate: text('invoice_date'),
     totalGrossCents: integer('total_gross_cents'),
@@ -2945,6 +2949,9 @@ export const assessmentLines = sqliteTable(
     // Die Spanne zum Betrag prüft toRaw.ts beim Lesen, und an der Position sichert sie `cost_items_input_vat_valid`.
     inputVatCents: integer('input_vat_cents'),
     inputVatByRate: text('input_vat_by_rate', { mode: 'json' }).$type<VatByRate[]>(),
+    // Der Leistungszeitraum der Zeile laut E-Rechnung (#1033), wie sie ihn nennt; ohne Bedingung wie an `assessments`.
+    serviceFrom: text('service_from'),
+    serviceTo: text('service_to'),
   },
   (t) => [
     primaryKey({ columns: [t.assessmentId, t.idx] }),

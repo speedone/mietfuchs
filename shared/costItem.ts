@@ -21,8 +21,14 @@ export const euro = (cents: number): string => (cents / 100).toLocaleString('de-
 // in der Belegbuchung, „Betrag prüfen“ im Belegordner), sagen beide es mit diesem Satz. Bewusst
 // mit Bedingung: Die Abweichung (`deviation`, settlementDiff.ts) vergleicht nur die Salden der
 // Mieter, eine Änderung, die beim Vermieter bleibt, erscheint dort nicht (Durchsicht).
-export const closedPeriodNotice = (label: string): string =>
-  `Die Abrechnung ${label} ist abgeschlossen und bleibt, wie sie verschickt wurde; ändert sich dadurch der Saldo eines Mieters, zeigt die Abrechnungsseite das als Abweichung.`
+// `what`: „Heizkostenabrechnung“ für die getrennte Abrechnung einer Heizperiode (#1315).
+export const closedPeriodNotice = (label: string, what = 'Abrechnung'): string =>
+  `Die ${what} ${label} ist abgeschlossen und bleibt, wie sie verschickt wurde; ändert sich dadurch der Saldo eines Mieters, zeigt die Abrechnungsseite das als Abweichung.`
+// Eine neue Heizposition für eine abgeschlossene getrennte Heizkostenabrechnung (#1315): Sie käme nicht mehr hinein, sondern stünde
+// ohne Anlage in der offenen Abrechnung `target` und würde dort auf Mieter verteilt, die für diese Heizperiode schon abgerechnet sind.
+// `way`: der Satz, wie ein Beleg ohne Leistungszeitraum in die laufende Heizperiode kommt (`runningSeasonWay`); er steht vor dem Öffnen.
+export const closedHeatingRefusal = (label: string, target: string, way: string | null = null): string =>
+  `Die Heizkostenabrechnung ${label} ist abgeschlossen. Eine neue Position käme dort nicht mehr hinein, sondern würde in der Abrechnung ${target} auf die Mieter verteilt, die für diese Heizperiode schon eine Abrechnung haben. ${way === null ? 'Öffnen' : `${way}. Sonst öffnen`} Sie sie auf der Seite Abrechnung wieder und buchen Sie den Beleg danach`
 // Die Notiz an der Kostenposition (#703): so lang wie die Notiz an einer Arbeit oder einem Gerät (shared/works.ts,
 // shared/equipment.ts). Der Server lehnt Längeres mit Satz ab (`readCostNote` in server/src/db/repository.ts), das
 // Formular lässt nicht mehr eintippen.

@@ -167,6 +167,12 @@ export const estgShortPeriodDays: LawParam<number, 'periodStart'> = {
   describe: (v) => `kurze Zeit vor Beginn oder nach Ende des Kalenderjahres: bis zu ${v} Tage`,
 }
 
+// Was `RECURRING_PAYMENT` als Beispiel nennt (#1033): Regelmäßig wiederkehrend ist, was nicht nur einmal oder rein zufällig mehrmals
+// anfällt; eine gleiche Höhe ist nicht nötig (BFH, Urteil vom 01.08.2007, XI R 48/05, Rn. 19 f., am 25.12.2026 in der Wiedergabe bei
+// lexetius.com gelesen). Zu einem Beitrag, der einmal im Jahr fällig ist, ist keine Entscheidung des BFH gelesen, nur ein Beispiel bei
+// Haufe („Sonderausgaben-ABC, Abflussprinzip“). Deshalb steht er als Auslegung da.
+export const RECURRING_PAYMENT = 'Eine regelmäßig wiederkehrende Zahlung, etwa ein Abschlag oder, nach Auslegung von Mietfuchs, auch ein jährlicher Versicherungsbeitrag'
+
 // **Private Veräußerung eines Grundstücks** (#802, Archivieren, Rechtsgrundlagen 2026-12-05 Abschnitt 3). § 23 Abs. 1
 // Satz 1 Nr. 1 Satz 1 EStG am 05.12.2026 gelesen: „… bei denen der Zeitraum zwischen Anschaffung und Veräußerung nicht mehr
 // als zehn Jahre beträgt.“ Maßgeblich sind für beide Zeitpunkte die obligatorischen Verträge (BFH, Urteil vom 10.02.2015,
