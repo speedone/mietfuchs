@@ -10,7 +10,7 @@
 // Server und Oberfläche rechnen mit dieser Datei, deshalb liegt sie in shared/ (ein Laufzeitanteil
 // wie heating.ts und glossary.ts). Sie hängt an keiner Uhr und an keiner Locale.
 
-import { isCalendarDay } from './calendarDay.ts'
+import { isCalendarDay, isCalendarMonth } from './calendarDay.ts'
 import { dayNumber } from './time/day.ts'
 import { firstDay, lastDay, monthAt, monthNumber } from './time/month.ts'
 import type { BillingPeriod, PeriodKey, PeriodRules, SettlementPeriod } from './types.ts'
@@ -30,10 +30,12 @@ const pad = (n: number, width: number): string => String(n).padStart(width, '0')
 const indexOf = (year: number, month: number): number => (Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12 && year >= 0 && year <= 9999 ? monthNumber(`${pad(year, 4)}-${pad(month, 2)}`) : NaN)
 const monthOfYear = (index: number): number => Number(monthAt(index).slice(5, 7))
 const monthText = (index: number): string => (Number.isInteger(index) ? monthAt(index) : String(index))
-const firstOf = (index: number): string => firstDay(monthAt(index))
-const lastOf = (index: number): string => lastDay(monthAt(index))
-// Der Monat eines Tages oder Schlüssels, aus dem Text: Der 30.02. eines alten Bestands bleibt im Februar.
-const indexOfDate = (date: string): number => monthNumber(date.slice(0, 7))
+const firstOf = (index: number): string => (Number.isInteger(index) ? firstDay(monthAt(index)) : `${index}-01`)
+const lastOf = (index: number): string => (Number.isInteger(index) ? lastDay(monthAt(index)) : `${index}-31`)
+// Der Monat eines Tages oder Schlüssels, aus dem Text: Der 30.02. eines alten Bestands bleibt im Februar. Ein Text ohne
+// lesbaren Monat ist `NaN`: `periodsBetween` und `periodMonths` ergeben dann wie bisher nichts (ein Leistungszeitraum
+// aus einem alten Bestand, ein leeres Jahr), `periodContaining` scheitert an `periodKey`.
+const indexOfDate = (date: string): number => (isCalendarMonth(date.slice(0, 7)) ? monthNumber(date.slice(0, 7)) : NaN)
 const germanDate = (date: string): string => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`
 
 // Die beiden einzigen Stellen, an denen aus Text ein Schlüssel wird.
