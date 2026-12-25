@@ -24,7 +24,7 @@
 
 import { degreeDayPermille, yearDaysFrom } from '../../shared/degreeDays.ts'
 import { measure } from '../../shared/time/measure.ts'
-import { union as unionOf, type Span } from '../../shared/time/span.ts'
+import { union as unionSpans, type Span } from '../../shared/time/span.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import type { BillingPeriod } from '../../shared/types.ts'
@@ -85,7 +85,7 @@ export function annualFactors(
     coldGroups.set(kindOf(c), [...(coldGroups.get(kindOf(c)) ?? []), { item: c, range: own }])
   }
   for (const group of coldGroups.values()) {
-    const union = unionOf(group.map((g) => g.range))
+    const union = unionSpans(group.map((g) => g.range))
     const factor = yearDaysFrom(union[0]?.from ?? period.from) / measure('days', union)
     for (const g of group) factors.set(g.item.id, factor)
   }
@@ -117,7 +117,7 @@ export function annualFactors(
     const groupRanges = group.map(rangeOf)
     let factor: number
     if (groupRanges.every((r): r is Span => r !== null)) {
-      const union = unionOf(groupRanges)
+      const union = unionSpans(groupRanges)
       factor = yearDaysFrom(union[0]?.from ?? period.from) / measure('days', union)
     } else {
       factor = fromPrevious(group, previous, (c) => c.category === HEATING_CATEGORY && kindOf(c) === kind) ?? 0

@@ -1,6 +1,7 @@
 // Hauswarttätigkeiten eines Mieters (#830): was er selbst übernehmen kann, mit dem Wortlaut für die Oberfläche. Beide
 // Seiten brauchen dieselbe Liste (Prüfung beim Speichern, Auswahl im Formular, Berechnung).
 import type { CaretakerTask, CaretakerTaskSpan } from './types.ts'
+import { lastDay } from './time/month.ts'
 import { days as spanDays, daysIn } from './time/span.ts'
 
 // Die Kostenart der Arbeit und wie die Oberfläche sie nennt. Nur Arbeiten, deren Kosten nach § 2 BetrKV umlagefähig sind
@@ -24,10 +25,7 @@ export const caretakerTaskLabel = (task: CaretakerTask): string => CARETAKER_TAS
 // Der erste und letzte Tag einer Tätigkeit (#830, Durchsicht M3): ab dem Ersten von `from`, bis zum Letzten von `until`.
 export const caretakerSpanFrom = (span: Pick<CaretakerTaskSpan, 'from'>): string => `${span.from}-01`
 export function caretakerSpanUntil(span: Pick<CaretakerTaskSpan, 'until'>): string | null {
-  if (span.until === undefined) return null
-  const [y, m] = span.until.split('-').map(Number)
-  const last = new Date(Date.UTC(y ?? 0, m ?? 1, 0)).getUTCDate()
-  return `${span.until}-${String(last).padStart(2, '0')}`
+  return span.until === undefined ? null : lastDay(span.until)
 }
 
 // An wie vielen Tagen von `from` bis `to` (inklusiv, ISO) der Mieter die Tätigkeit erledigt. Einträge derselben Tätigkeit

@@ -33,6 +33,7 @@ import { ustgSmallInvoiceLimit, ustgStandardRate } from './law/ustg.ts'
 import { coversDate, valueAt } from './law/register.ts'
 import { compareText, largestRemainder } from './apportion.ts'
 import { tenancySpan } from './monthRate.ts'
+import { addMonths, lastDay } from './time/month.ts'
 import { daysIn } from './time/span.ts'
 
 export { monthSollWithVat, vatOfRate, type MonthSollVat } from './monthRate.ts'
@@ -211,15 +212,6 @@ export function vatInPaid(slices: readonly PaidSlice[], soll: ReadonlyMap<string
 
 // ---------- Gewichte der Monate ----------
 
-const lastDayOf = (month: string): string => {
-  const days = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
-  return `${month}-${String(days).padStart(2, '0')}`
-}
-const nextMonth = (month: string): string => {
-  const y = Number(month.slice(0, 4))
-  const m = Number(month.slice(5, 7))
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
-}
 
 // Je Monat des Zeitraums `from`..`to` (ISO-Tage, inklusiv) das Gewicht des Mietverhältnisses darin: Tage im
 // Mietverhältnis und im Zeitraum durch die Tage des Kalendermonats (wie `monthShare`, #311). Monate ohne Tag fehlen. Die
@@ -228,9 +220,9 @@ const nextMonth = (month: string): string => {
 export function monthWeights(t: { start: string; end: string | null }, from: string, to: string): { month: string; weight: number }[] {
   const out: { month: string; weight: number }[] = []
   const last = to.slice(0, 7)
-  for (let month = from.slice(0, 7); month <= last; month = nextMonth(month)) {
+  for (let month = from.slice(0, 7); month <= last; month = addMonths(month, 1)) {
     const first = `${month}-01`
-    const end = lastDayOf(month)
+    const end = lastDay(month)
     const days = daysIn(tenancySpan(t), { from: first < from ? from : first, to: end > to ? to : end })
     if (days > 0) out.push({ month, weight: days / Number(end.slice(8, 10)) })
   }
