@@ -148,7 +148,7 @@ export async function measureKernel(seeds: number): Promise<{ reached: CoveredCh
   const reached: CoveredChars = new Map()
   driver.runAllStocks(seeds)
   mergeCovered(reached, coverage.take(), masks)
-  const lines = driver.readCalls()
+  const lines = [...driver.readCalls(), ...driver.readCalls(driver.MUTATIONS_FILE)]
   lines.forEach((line, k) => {
     driver.replay(driver.decodeCall(line))
     if (k % 25 === 24 || k === lines.length - 1) mergeCovered(reached, coverage.take(), masks)

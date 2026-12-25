@@ -88,6 +88,10 @@ export const decodeCall = (text: string): KernelCall => JSON.parse(text, (_key, 
   }
   return v
 })
+// Abgewandelte Aufrufe, die etwas erreichen, was kein mitgeschriebener erreicht (kernelFuzz.ts, scripts/kern-abwandeln.mjs).
+export const MUTATIONS_FILE = path.join(path.dirname(CALLS_FILE), 'abwandlungen.jsonl.gz')
+export const encodeCall = (call: KernelCall): string => JSON.stringify(call, (_key, v: unknown) => (v instanceof Map ? { __map: [...v] } : v instanceof Set ? { __set: [...v] } : typeof v === 'function' ? { __fn: true } : v))
+export const moduleOf = (call: KernelCall): object => MODULES[call.mod ?? 'calc.ts'] ?? {}
 export function readCalls(file = CALLS_FILE): string[] {
   if (!fs.existsSync(file)) return []
   return zlib.gunzipSync(fs.readFileSync(file)).toString('utf8').split('\n').filter((line) => line !== '')
@@ -101,7 +105,7 @@ export function replay(call: KernelCall): void {
   try { Reflect.apply(fn, undefined, call.args) } catch { /* gehört zum Aufruf */ }
 }
 export function replayAll(): number {
-  const lines = readCalls()
+  const lines = [...readCalls(), ...readCalls(MUTATIONS_FILE)]
   for (const line of lines) replay(decodeCall(line))
   return lines.length
 }
