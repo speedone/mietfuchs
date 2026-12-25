@@ -27,5 +27,15 @@ export async function openDatabaseWithStock(dataDir: string, stock: StraightDb):
   } finally {
     connection.close()
   }
-  return openDatabase({ dataDir })
+  const opened = await openDatabase({ dataDir })
+  await readPendingInput()
+  return opened
+}
+
+// Die Migrationskette rechnet ohne Unterbrechung, unter Last über sechs Sekunden. So lange hält der Server eine ruhende
+// Verbindung, danach schließt er sie wie angekündigt. Schickte der Test gleich danach eine Anfrage, nahm `fetch` die längst
+// geschlossene Verbindung, denn ihr Ende war noch nicht gelesen: „other side closed“ (#866). Zwei Runden der
+// Ereignisschleife, denn erst die zweite liegt sicher ganz hinter dem Lesen der Verbindungen.
+async function readPendingInput(): Promise<void> {
+  for (let i = 0; i < 2; i++) await new Promise((resolve) => setImmediate(resolve))
 }

@@ -22,7 +22,7 @@ import { LAW_AS_OF } from '../../shared/law/register.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import type { CostItem, Settlement, TaxReport, Tenancy, Unit, UpdateStatus } from '../../shared/types.ts'
 import {
-  type ClientSettings, type GitHub, type HealthReport, type Server, dataDirAtBaseline, databaseOfV080, errorFrom, fakeGitHub, fakeOllama, startServerBeside, until, withOllama, inDatabase, jsonOf, listenInTestRange, listening, portOf, removeDataDir, restore, serverRoot, startServer, startServerIn, startServerRaw, storedDb, waitForExit,
+  type ClientSettings, type GitHub, type HealthReport, type Server, dataDirAtBaseline, databaseOfV080, errorFrom, fakeGitHub, fakeOllama, firstAnswer, startServerBeside, until, withOllama, inDatabase, jsonOf, listenInTestRange, listening, portOf, removeDataDir, restore, serverRoot, startServer, startServerIn, startServerRaw, storedDb, waitForExit, waitForOutput,
 } from '../testing/api.ts'
 
 let srv: Awaited<ReturnType<typeof startServerIn>>
@@ -228,9 +228,7 @@ test('Belegter Port: sitzt dort etwas anderes, bleibt es bei der Fehlermeldung',
   try {
     // Die Programmdatei lässt die Meldung zehn Sekunden stehen, bevor sie endet. Geprüft wird
     // deshalb die Meldung, nicht das Ende.
-    const deadline = Date.now() + 15000
-    while (!/bereits belegt/.test(start.out()) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100))
-    assert.match(start.out(), /bereits belegt/)
+    await waitForOutput(start, /bereits belegt/)
   } finally {
     start.child.kill()
     fremder.close()
@@ -324,23 +322,13 @@ test('Belegter Port (#244): ein zweiter Start, während der erste noch die Daten
   // Der Testgriff hält den ersten Start in diesem Fenster fest.
   const port = String(await freePort())
   const ersterOrdner = await dataDirWithPendingWork('migration')
-  const erster = startServerRaw(ersterOrdner, { NKA_PORT: port, NKA_RUNTIME: 'binary', NKA_TEST_START_DELAY_MS: '3000' })
+  // Vor dem ersten Start angelegt: Unter Last dauerte das länger als das Fenster, und der erste war schon fertig (#866)
   const dataDir = await dataDirWithPendingWork('migration')
+  const erster = startServerRaw(ersterOrdner, { NKA_PORT: port, NKA_RUNTIME: 'binary', NKA_TEST_START_DELAY_MS: '3000' })
   try {
-    const deadline = Date.now() + 15000
-    let report: { app?: string, status?: string } = {}
-    let status = 0
-    while (Date.now() < deadline) {
-      try {
-        const res = await fetch(`http://127.0.0.1:${port}/healthz`)
-        status = res.status
-        report = await jsonOf<typeof report>(res)
-        break
-      } catch {
-        await new Promise((r) => setTimeout(r, 50))
-      }
-    }
-    assert.equal(status, 503, erster.out())
+    const res = await firstAnswer(erster, `http://127.0.0.1:${port}/healthz`)
+    const report = await jsonOf<{ app?: string, status?: string }>(res)
+    assert.equal(res.status, 503, erster.out())
     assert.deepEqual([report.app, report.status], ['mietfuchs', 'starting'])
     // Der erste hat in diesem Augenblick noch nichts angefasst.
     assert.equal(fs.readdirSync(ersterOrdner).some((name) => name.includes('.vor-')), false)
@@ -383,17 +371,7 @@ test('Start: /healthz während des Startens über einen Proxy auf demselben Rech
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-start-proxy-'))
   const start = startServerRaw(dataDir, { NKA_PORT: port, NKA_TEST_START_DELAY_MS: '3000' })
   try {
-    const deadline = Date.now() + 15000
-    let res: Response | null = null
-    while (Date.now() < deadline) {
-      try {
-        res = await fetch(`http://127.0.0.1:${port}/healthz`, { headers: { 'x-forwarded-for': '192.168.1.9' } })
-        break
-      } catch {
-        await new Promise((r) => setTimeout(r, 50))
-      }
-    }
-    if (!res) return assert.fail(start.out())
+    const res = await firstAnswer(start, `http://127.0.0.1:${port}/healthz`, { headers: { 'x-forwarded-for': '192.168.1.9' } })
     assert.equal(res.status, 503, start.out())
     assert.deepEqual(await res.json(), { app: 'mietfuchs', status: 'starting' })
     const here = await jsonOf<{ status: string, dataDir?: string }>(await fetch(`http://127.0.0.1:${port}/healthz`))
@@ -431,7 +409,7 @@ test('Belegter Port (#244): antwortet Mietfuchs dort erst nach Sekunden, wartet 
   const vorher = folderFingerprint(dataDir)
   const zweiter = startServerRaw(dataDir, { NKA_PORT: port, NKA_RUNTIME: 'binary' })
   try {
-    assert.equal(await waitForExit(zweiter.child, 30000), 0, zweiter.out())
+    assert.equal(await waitForExit(zweiter.child), 0, zweiter.out())
     assert.match(zweiter.out(), /läuft bereits/)
     assert.doesNotMatch(zweiter.out(), /anderes Programm/)
     assert.ok(anfragen >= 2, `nur ${anfragen} Anfrage(n): Der zweite Start hat nicht nachgefragt`)

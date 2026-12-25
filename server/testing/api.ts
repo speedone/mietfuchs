@@ -479,7 +479,7 @@ export function httpsFetch(base: string, urlPath: string, { method = 'GET', head
 // **Auch wenn er schon beendet ist** (#694): 'exit' kommt genau einmal. Wer erst eine Anfrage abwartet, die am Ende des
 // Prozesses scheitert, und danach hier wartet, hängte sich sonst unter Last zu spät an und lief in die Wartezeit, obwohl
 // der Prozess längst weg war. Die Wartezeit ist deshalb nur ein Netz für einen Prozess, der wirklich nicht endet.
-export const waitForExit = (child: ChildProcess, timeoutMs = 15000): Promise<number | null> =>
+export const waitForExit = (child: ChildProcess, timeoutMs = 60000): Promise<number | null> =>
   new Promise((resolve, reject) => {
     if (child.exitCode !== null || child.signalCode !== null) return void resolve(child.exitCode)
     const timer = setTimeout(() => reject(new Error('Der Prozess hat sich nicht beendet')), timeoutMs)
@@ -504,6 +504,28 @@ export function startServerRaw(dataDir: string, env: NodeJS.ProcessEnv = {}, { s
   child.stderr?.on('data', (c: Buffer) => { output += c })
   return { child, out: () => output }
 }
+
+export type RawStart = ReturnType<typeof startServerRaw>
+
+// Fragt nach, bis `attempt` etwas liefert oder der Prozess endet. Die Wartezeit ist nur ein Netz, wie bei `readStartUrl`:
+// Unter Last braucht ein Start über 20 Sekunden (#694, #866).
+async function whileStarting<T>(start: RawStart, attempt: () => T | null | Promise<T | null>, timeoutMs = 60000): Promise<T> {
+  const end = Date.now() + timeoutMs
+  for (;;) {
+    // Vor dem Versuch gelesen: Was ein beendeter Prozess noch ausgab, sieht der letzte Versuch
+    const over = start.child.exitCode !== null || start.child.signalCode !== null || Date.now() > end
+    const found = await attempt()
+    if (found !== null) return found
+    if (over) throw new Error(`Darauf wartete der Test vergeblich (Code ${start.child.exitCode}): ${start.out()}`)
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
+
+// Wartet, bis die Konsole `pattern` zeigt.
+export const waitForOutput = (start: RawStart, pattern: RegExp): Promise<true> => whileStarting(start, () => pattern.test(start.out()) || null)
+
+// Die erste Antwort unter `url`, sobald der startende Server den Port hält.
+export const firstAnswer = (start: RawStart, url: string, init?: RequestInit): Promise<Response> => whileStarting(start, () => fetch(url, init).catch(() => null))
 
 // ---------- Zweiter Start auf belegtem Port fasst die Daten nicht an (#244) ----------
 
