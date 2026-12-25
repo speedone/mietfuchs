@@ -296,9 +296,6 @@ export function measuredBetween(sorted: readonly SelfReading[], a: SelfReading, 
   return sum < 0 ? { problem: 'negative' } : { value: sum }
 }
 
-// Ein Datum n Monate später (n negativ: früher), am Monatsende abgeschnitten (31.01. + 1 Monat =
-// 28.02.). Dieselbe Rechnung wie die Fristen (`shiftMonths` in shared/time, Prüfung K1).
-export const addMonths = (iso: string, n: number): string => shiftMonths(iso, n)
 
 // Wie weit eine Ablesung neben ihrer Grenze liegt: Tage, Gradtagsanteil der Tage dazwischen (ohne
 // den früheren der beiden Tage, denn eine Ablesung gilt zum Tagesende) und ob die Warngrenze erreicht
@@ -310,7 +307,7 @@ export function readingOff(boundary: string, date: string, table: DegreeDayTable
   const days = dayNumber(late) - dayNumber(early)
   if (days === 0) return { days: 0, permille: 0, far: false }
   const permille = degreeDays(dayAfter(early), late, table)
-  const monthAway = date > boundary ? date >= addMonths(boundary, rule.months) : date <= addMonths(boundary, -rule.months)
+  const monthAway = date > boundary ? date >= shiftMonths(boundary, rule.months) : date <= shiftMonths(boundary, -rule.months)
   let winter = false
   for (let t = dayNumber(dayAfter(early)); t <= dayNumber(late) && !winter; t++) {
     winter = rule.winterMonths.includes(dayOf(t).slice(5, 7))

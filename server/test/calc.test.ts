@@ -14,7 +14,6 @@ import {
   consumptionInPeriod,
   consumptionOverview,
   meterSegments,
-  overlapDays,
   daysInYear,
   personDaysInPeriod,
   isNotAllocable,
@@ -30,7 +29,8 @@ import type { AllocationTrace, ComputedSettlement, Recipient } from '../src/calc
 import { snapshotFor, snapshotFromDb, snapshotOf, type PropertyScopedSource, type SnapshotEquipment, type SnapshotSource } from '../src/snapshot.ts'
 import type { ClosedSettlement, Db } from '../src/store.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
-import { days as spanDays } from '../../shared/time/span.ts'
+import { days as spanDays, daysIn } from '../../shared/time/span.ts'
+import { tenancySpan } from '../../shared/monthRate.ts'
 import type { CaretakerTaskSpan, CostKey, CostModel, MeterRest, MeterRestTarget, MeterType, Payment, Reading, Settings, TaxExpenseGroup, TaxReport, Tenancy, UnitUsage } from '../../shared/types.ts'
 // Die Tests bauen eine db.json; deren Wohnungen, Zähler und Kosten tragen kein Objekt (#92).
 import type { LegacyCostItem as CostItem, LegacyCostKey, LegacyMeter as Meter, LegacyMeterType, LegacyUnit as Unit } from '../src/store.ts'
@@ -110,12 +110,14 @@ function makeDb(): Db {
   }
 }
 
-test('overlapDays: volles Jahr, Teiljahr, kein Überlapp', () => {
-  assert.equal(overlapDays('2020-01-01', null, 2025), 365)
-  assert.equal(overlapDays('2025-07-01', null, 2025), 184)
-  assert.equal(overlapDays('2020-01-01', '2025-03-31', 2025), 90)
-  assert.equal(overlapDays('2026-01-01', null, 2025), 0)
-  assert.equal(daysInYear(2024), 366)
+test('Tage eines Mietverhältnisses im Jahr: volles Jahr, Teiljahr, kein Überlapp', () => {
+  const year = { from: '2025-01-01', to: '2025-12-31' }
+  assert.equal(daysIn(tenancySpan({ start: '2020-01-01', end: null }), year), 365)
+  assert.equal(daysIn(tenancySpan({ start: '2025-07-01', end: null }), year), 184)
+  assert.equal(daysIn(tenancySpan({ start: '2020-01-01', end: '2025-03-31' }), year), 90)
+  assert.equal(daysIn(tenancySpan({ start: '2026-01-01', end: null }), year), 0)
+  // Ein leeres Ende heißt offen, wie in einem alten Bestand.
+  assert.equal(daysIn(tenancySpan({ start: '2025-07-01', end: '' }), year), 184)
 })
 
 // ---------- Die Schnappschuss-Grenze ----------
@@ -194,7 +196,7 @@ test('Schnappschuss: Wohnungen, Zähler, Mietverhältnisse und Zahlungen bleiben
   // Wohnungen und Zähler tragen kein Jahr: sie gehören zum Haus, nicht zur Abrechnung.
   assert.deepEqual(sorted(snap.units.map((u) => u.id)), ['u1', 'u2', 'u3'])
   assert.deepEqual(sorted(snap.meters.map((m) => m.id)), ['mh'])
-  // Ob ein Mietverhältnis ins Jahr fällt, entscheidet overlapDays in der Berechnung, und ob
+  // Ob ein Mietverhältnis ins Jahr fällt, entscheiden die Tage im Zeitraum (`daysIn`) in der Berechnung, und ob
   // eine Zahlung dazuzählt, entscheidet das Mietkonto. Beides bleibt dort, wo es geprüft ist.
   assert.deepEqual(sorted(snap.tenancies.map((t) => t.id)), ['t0', 't2', 't3'])
   assert.deepEqual(sorted(snap.payments.map((p) => p.date)), ['2024-12-05', '2025-03-05'])

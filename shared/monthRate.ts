@@ -1,5 +1,6 @@
 import type { MonthVat } from './types.ts'
 import { monthPart } from './time/measure.ts'
+import type { OpenSpan } from './time/span.ts'
 
 // Die Staffel einer Kaltmiete oder Vorauszahlung: ab dem Monat `from` ('JJJJ-MM') gilt `monthlyCents`.
 export type MonthlySchedule = { from: string, monthlyCents: number }
@@ -25,9 +26,14 @@ export type MonthlySchedule = { from: string, monthlyCents: number }
 // tatsächlich geleistet hat (BGH VIII ZR 240/10 vom 18.05.2011, Rn. 16); dafür ist die Jahreskorrektur
 // da, und `prepayment.partial-month` weist darauf hin.
 export function monthShare(t: { start: string, end: string | null }, month: string): { days: number, of: number } {
-  // Ein leeres Ende zählt wie bisher als offen.
+  // Ein leeres Ende zählt wie bisher als offen (`tenancySpan`).
   return monthPart(t.start, t.end ? t.end : null, month)
 }
+
+// Die Zeit eines Mietverhältnisses für die gemeinsame Zeitlogik. **Ein leeres oder fehlendes Ende heißt offen**: Ein alter
+// oder von Hand gebauter Bestand trägt dort '' statt `null`, ohne Hinweis (readableDays.ts), und der Kern las das immer so.
+// shared/time selbst kennt nur `null` und wirft bei ''.
+export const tenancySpan = (t: { start: string, end?: string | null }): OpenSpan => ({ from: t.start, to: t.end ? t.end : null })
 
 // Staffelbetrag, der am Monatsersten gilt (für Kaltmiete oder Vorauszahlung).
 // `schedule`: Array aus { from: 'YYYY-MM', monthlyCents }. firstMonth: 'YYYY-MM'.
