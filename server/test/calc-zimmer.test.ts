@@ -255,6 +255,27 @@ test('Wohnungszähler nach Personentagen: Zimmer 3 halbes Jahr leer, sein leerer
   assert.equal(half.selfUsedShareCents, 0)
 })
 
+// Zimmer 3 (160 € von 400 €) gehört ab dem 1. Juli nicht mehr zur Abrechnung; 184 von 365 Tagen sind 80,66 €
+const partlyRoom = (items: SnapshotCostItem[], main = 150): SnapshotSource => {
+  const src = waterHouse({ tenancies: [tenancy('t-a', 'a'), tenancy('t-z1', 'z1'), tenancy('t-z2', 'z2'), tenancy('t-z3', 'z3', { end: '2025-06-30' })] }, items)
+  return {
+    ...src, readings: [...used('zh', main), ...used('za', 50), ...used('zw', 100)],
+    units: src.units.map((u) => (u.id === 'z3' ? { ...u, usageChanges: [{ from: '2025-07-01', usage: 'ausgenommen' as const }] } : u)),
+  }
+}
+test('Zeitweise ausgenommenes Zimmer am Zähler der Wohnung (#1367): Seine Zeit außerhalb nimmt nichts vom Rest auf', () => {
+  for (const roomSplit of ['area', 'persons'] as const) {
+    const s = settle(partlyRoom([water({ amountCents: 75000, roomSplit, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'meter', unitIds: null, subMeters: [] } })], 187.5))
+    // 4 € je m³. Außerhalb: 184 Tage von Zimmer 3; der Rest von 37,5 m³ geht auf alles Übrige
+    const room = roomSplit === 'area' ? 40 : 100 / 3
+    const outside = (room * 184) / 365
+    const factor = 400 * (1 + 37.5 / (150 - outside))
+    assert.ok(Math.abs(shareOf(s, 't-a') - 50 * factor) <= 1, `${roomSplit}: ${shareOf(s, 't-a')} statt ${50 * factor}`)
+    assert.ok(Math.abs(shareOf(s, 't-z3') - (room - outside) * factor) <= 1, `${roomSplit}: ${shareOf(s, 't-z3')}`)
+    assert.ok(Math.abs(s.landlord.totalCents - outside * 400) <= 1, `${roomSplit}: ${s.landlord.totalCents} statt ${outside * 400}`)
+  }
+})
+
 test('Zimmer nicht in den Teilnehmern: sein Teil beim Vermieter, Hinweis rooms.outside-basis mit Betrag', () => {
   const s = settle(waterHouse({}, [water({ participantUnitIds: ['a', 'z1', 'z3'] })]))
   assert.equal(shareOf(s, 't-a'), 20000)

@@ -1,11 +1,13 @@
 // Bezugszähler und verteilter Rest (#98): Zähler für einen Teil des Hauses.
 
 import { calendarPeriod } from '../../shared/period.ts'
+import { dayBefore } from '../../shared/law/register.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
 import { consumptionOverview, taxReport } from '../src/calc.ts'
 import type { MeterRest } from '../../shared/types.ts'
+import { makeRng } from '../testing/taxStock.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotMeter, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 
 const tenancy = (id: string, unitId: string): SnapshotTenancy => ({
@@ -127,6 +129,76 @@ test("Messdifferenz im Verhältnis der Zähler ('meter'): genau die heutigen Ant
     const made = run(pair(main, a, b), [water(amount, rest({ key: 'meter' }))])
     assert.deepEqual([share(made, 't-a'), share(made, 't-b'), made.landlord.totalCents], [share(today, 't-a'), share(today, 't-b'), today.landlord.totalCents], `${main}/${a}/${b}`)
   }
+})
+
+// #1367: B gehört nur im zweiten Halbjahr zur Abrechnung; ihr Zähler zeigt vorher 20 und danach 20 m³, A 40, der Hauptzähler 100.
+const partlyOutside = (over: Partial<SnapshotSource> = {}): Partial<SnapshotSource> => ({
+  units: [room('a', 50), room('b', 50, { participates: false, usageChanges: [{ from: '2025-07-01', usage: 'vermietet' }] })],
+  tenancies: [lease('t-a', 'a'), lease('t-b', 'b', '2025-07-01')],
+  meters: [gauge('za', 'a', 'kaltwasser'), gauge('zb', 'b', 'kaltwasser'), gauge('zm', null, 'kaltwasser')],
+  readings: [...used('za', 40), { meterId: 'zb', date: '2024-12-31', value: 0 }, { meterId: 'zb', date: '2025-06-30', value: 20 }, { meterId: 'zb', date: '2025-12-31', value: 40 }, ...used('zm', 100)],
+  ...over,
+})
+test('Zeitweise ausgenommene Einheit (#1367): Ihre Zeit außerhalb nimmt nichts vom Rest auf, wie eine Einheit, die immer außerhalb ist', () => {
+  const s = run(partlyOutside(), [water(100000, rest({ key: 'meter' }))])
+  // 200 € gemessen außerhalb; der Rest von 20 m³ geht auf 40 und 20 m³
+  assert.deepEqual([share(s, 't-a'), share(s, 't-b'), part(s, 'outsideUnit'), s.landlord.totalCents], [53333, 26667, 20000, 20000])
+  // Dasselbe mit zwei Einheiten statt einer mit Wechsel
+  const p = partlyOutside()
+  const two = run({
+    ...p, units: [room('a', 50), room('b', 50), room('x', 50, { participates: false })], tenancies: [lease('t-a', 'a'), lease('t-b', 'b')],
+    meters: [...(p.meters ?? []), gauge('zx', 'x', 'kaltwasser')], readings: [...used('za', 40), ...used('zb', 20), ...used('zx', 20), ...used('zm', 100)],
+  }, [water(100000, rest({ key: 'meter' }))])
+  assert.deepEqual([share(two, 't-a'), share(two, 't-b'), part(two, 'outsideUnit')], [53333, 26667, 20000])
+  // Ohne Angabe und „wie bisher“ nehmen die Zähler außerhalb weiter teil: 20 von 80 m³
+  for (const chosen of [null, rest({ key: 'standard' })]) {
+    const old = run(partlyOutside(), [water(100000, chosen)])
+    assert.deepEqual([share(old, 't-a'), share(old, 't-b'), part(old, 'outsideUnit')], [50000, 25000, 25000])
+  }
+})
+test('Zeitweise ausgenommene Einheit (#1367): Zeigen die Zähler nur in der Zeit außerhalb etwas, bleibt der Rest beim Vermieter', () => {
+  const p = partlyOutside()
+  const s = run({ ...p, readings: [...used('za', 0), { meterId: 'zb', date: '2024-12-31', value: 0 }, { meterId: 'zb', date: '2025-06-30', value: 20 }, { meterId: 'zb', date: '2025-12-31', value: 20 }, ...used('zm', 100)] }, [water(100000, rest({ key: 'meter' }))])
+  assert.deepEqual([share(s, 't-a'), share(s, 't-b'), part(s, 'outsideUnit'), part(s, 'mainMeterRest')], [0, 0, 20000, 80000])
+})
+
+// Maßstab unabhängig von der Berechnung: Menge je Einheit und Nutzung aus den Ablesungen am Tag des Wechsels, der Rest auf alles
+// Gemessene innerhalb. Ohne Wechsel im Bestand dieselbe Formel, also auch dieselben Zahlen wie bisher.
+test('Invariante (#1367): Der Rest nach den Zählern geht nur auf Verbrauch innerhalb der Abrechnung, bei zufälligen Nutzungswechseln', () => {
+  const r = makeRng(1367)
+  const int = (n: number): number => Math.floor(r() * n)
+  let changed = 0
+  let own = 0
+  for (let k = 0; k < 400; k++) {
+    const day = `2025-${String(2 + int(11)).padStart(2, '0')}-01`
+    const eve = dayBefore(day)
+    const list = Array.from({ length: 2 + int(4) }, (_, i) => ({ id: `u${i}`, before: 1 + int(60), after: 1 + int(60), kind: i === 0 ? 'rented' : (['rented', 'joins', 'leaves', 'ownThenOut', 'out', 'empty'] as const)[int(6)] ?? 'rented' }))
+    const usages = { rented: ['vermietet', 'vermietet'], empty: ['vermietet', 'vermietet'], joins: ['ausgenommen', 'vermietet'], leaves: ['vermietet', 'ausgenommen'], ownThenOut: ['eigen', 'ausgenommen'], out: ['ausgenommen', 'ausgenommen'] } as const
+    const measured = list.reduce((a, u) => a + u.before + u.after, 0)
+    const extra = int(40)
+    const cents = (r() < 0.2 ? -1 : 1) * (10000 + int(300000))
+    const s = run({
+      units: list.map((u) => room(u.id, 50, { participates: usages[u.kind][0] === 'vermietet', selfUsed: usages[u.kind][0] === 'eigen', ...(usages[u.kind][0] === usages[u.kind][1] ? {} : { usageChanges: [{ from: day, usage: usages[u.kind][1] }] }) })),
+      tenancies: list.flatMap((u) => (u.kind === 'rented' ? [lease(`t-${u.id}`, u.id)] : u.kind === 'joins' ? [lease(`t-${u.id}`, u.id, day)] : u.kind === 'leaves' ? [lease(`t-${u.id}`, u.id, '2025-01-01', eve)] : [])),
+      meters: [...list.map((u) => gauge(`z${u.id}`, u.id, 'kaltwasser')), gauge('zm', null, 'kaltwasser')],
+      readings: [...list.flatMap((u) => [{ meterId: `z${u.id}`, date: '2024-12-31', value: 0 }, { meterId: `z${u.id}`, date: eve, value: u.before }, { meterId: `z${u.id}`, date: '2025-12-31', value: u.before + u.after }]), ...used('zm', measured + extra)],
+    }, [water(cents, rest({ key: 'meter' }))])
+    const sum = (use: string): number => list.reduce((a, u) => a + (usages[u.kind][0] === use ? u.before : 0) + (usages[u.kind][1] === use ? u.after : 0), 0)
+    const outside = sum('ausgenommen')
+    const per = cents / (measured + extra)
+    const factor = per * (1 + extra / (measured - outside))
+    const near = (got: number, raw: number, what: string): void => assert.ok(Math.abs(got - raw) < 1.001, `Fall ${k}, ${what}: ${got} statt ${raw}`)
+    for (const u of list) {
+      const qty = u.kind === 'rented' ? u.before + u.after : u.kind === 'joins' ? u.after : u.kind === 'leaves' ? u.before : null
+      if (qty !== null) near(share(s, `t-${u.id}`) ?? assert.fail(u.id), qty * factor, u.kind)
+    }
+    near(part(s, 'outsideUnit'), outside * per, 'außerhalb')
+    near(part(s, 'selfUse'), sum('eigen') * factor, 'Eigennutzung')
+    near(part(s, 'vacancy'), list.filter((u) => u.kind === 'empty').reduce((a, u) => a + u.before + u.after, 0) * factor, 'Leerstand')
+    if (extra > 0 && list.some((u) => u.kind === 'joins' || u.kind === 'leaves')) changed++
+    if (sum('eigen') > 0) own++
+  }
+  assert.ok(changed > 100 && own > 50, `${changed} ${own}`)
 })
 
 // Gewerbe mit Zähler, zwei Wohnungen ohne (50/50 m²).
