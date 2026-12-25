@@ -2,7 +2,7 @@
 // Die Belegbuchung im Browser (#170): Eingang und Kosten benutzen dieselbe Komponente
 // „Auswertung prüfen“, und die Zahlen kommen vom (nachgebauten) Server mit dem echten Planer.
 // Die vier Abnahmefälle der Spezifikation stehen hier als „Abnahme A“ bis „Abnahme D“.
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { AssessmentView, CostItem, Extraction, LineFields, LineSuggestion, Unit } from '../types'
@@ -1216,4 +1216,102 @@ test('#1033: die Rückfrage zum Steuerjahr steht schon in der Vorschau, und der 
   const dialog = await screen.findByRole('alertdialog', {}, SLOW)
   expect(within(dialog).getByRole('heading').textContent).toBe('In einem anderen Steuerjahr?')
   expect(within(dialog).queryByText('Schon erfasst?')).toBeNull()
+})
+
+// ---------- Betrag einer abgerechneten Position (#1360) ----------
+
+const taxItem = (amountCents: number): CostItem => ({ id: 'g', propertyId: 'objekt-1', period: calendarPeriod(YEAR), category: 'Grundsteuer', description: 'Grundsteuer', amountCents, key: 'area', taxYear: YEAR } as CostItem)
+const settledYear = [{ propertyId: 'objekt-1', period: calendarPeriod(YEAR) }]
+function Live({ first }: { first: AssessmentView }) {
+  const [view, setView] = useState(first)
+  return <AssessmentReview assessment={view} units={UNITS} onChange={setView} />
+}
+const review = (first: AssessmentView) => render(<PeriodProvider><PropertyProvider><UIProvider><Live first={first} /></UIProvider></PropertyProvider></PeriodProvider>)
+
+test('#1360: Statt den abgerechneten Betrag zu ersetzen, legt „Zusätzlich anlegen“ die Zeile neu an, ohne zweite Rückfrage', async () => {
+  fake = fakeBooking({ items: [taxItem(200000)], units: UNITS, closed: settledYear })
+  review(fake.evaluate('nach.pdf', invoice([{ description: 'Grundsteuer Nachveranlagung', category: 'Grundsteuer', amountEur: 300 }]), { year: YEAR }))
+  fireEvent.change(await actionOf('Grundsteuer Nachveranlagung'), { target: { value: 'link:g' } })
+  await previewAndBook()
+  const dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  expect(within(dialog).getByRole('heading').textContent).toBe('Betrag ersetzen oder zusätzlich anlegen?')
+  expect(within(dialog).getByText(/2\.000,00\s€.*300,00\s€.*2\.300,00\s€/)).toBeTruthy()
+  expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Abbrechen', 'Zusätzlich anlegen', 'Betrag ersetzen'])
+  expect(document.activeElement?.textContent).toBe('Abbrechen')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Zusätzlich anlegen' }))
+  // Noch nichts gebucht: Die Zeile steht auf „Neu anlegen“, und die Vorschau zeigt die neue Position
+  expect(await screen.findByText(/Neu für .*Grundsteuer Nachveranlagung.*300,00/, {}, SLOW)).toBeTruthy()
+  expect((await actionOf('Grundsteuer Nachveranlagung')).value).toBe('create')
+  expect(screen.queryByText(/Vor dem Buchen fragt Mietfuchs nach/)).toBeNull()
+  expect(fake.items).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+  await screen.findByLabelText('Gebucht', {}, SLOW)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(fake.items.map((i) => i.amountCents)).toEqual([200000, 30000])
+})
+
+test('#1360: Wählt der Vermieter danach selbst neu, gilt die Antwort nicht weiter; „Betrag ersetzen“ ersetzt', async () => {
+  fake = fakeBooking({ items: [taxItem(200000)], units: UNITS, closed: settledYear })
+  review(fake.evaluate('nach.pdf', invoice([{ description: 'Grundsteuer Nachveranlagung', category: 'Grundsteuer', amountEur: 300 }]), { year: YEAR }))
+  const action = () => actionOf('Grundsteuer Nachveranlagung')
+  fireEvent.change(await action(), { target: { value: 'link:g' } })
+  await previewAndBook()
+  fireEvent.click(await screen.findByRole('button', { name: 'Zusätzlich anlegen' }, SLOW))
+  await screen.findByText(/Neu für /, {}, SLOW)
+  fireEvent.change(await action(), { target: { value: '' } })
+  fireEvent.change(await action(), { target: { value: 'create' } })
+  await previewAndBook()
+  expect(within(await screen.findByRole('alertdialog', {}, SLOW)).getByRole('heading').textContent).toBe('Schon erfasst?')
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+  fireEvent.change(await action(), { target: { value: 'link:g' } })
+  await previewAndBook()
+  fireEvent.click(await screen.findByRole('button', { name: 'Betrag ersetzen' }, SLOW))
+  await screen.findByLabelText('Gebucht', {}, SLOW)
+  expect(fake.items.map((i) => i.amountCents)).toEqual([30000])
+})
+
+test('#1360: Auch das Lösen fragt, wenn es den Betrag einer abgerechneten Position ändert, dort ohne „Zusätzlich anlegen“', async () => {
+  fake = fakeBooking({ items: [], units: UNITS, closed: settledYear })
+  const first = fake.evaluate('muell.pdf', invoice([{ description: 'Restmüll', category: 'Müllabfuhr', amountEur: 1500 }, { description: 'Biomüll', category: 'Müllabfuhr', amountEur: 200 }]), { year: YEAR })
+  const send = async (decisions: object[]) => {
+    const post = async (step: string, body: object) => await (await fake.handle(`/api/assessments/${first.id}/${step}`, { method: 'POST', body: JSON.stringify(body) }))?.json()
+    return (await post('book', { decisions, token: (await post('plan', { decisions })).token })).assessment
+  }
+  await send([{ idx: 0, action: 'create', fields: first.lines[0]?.suggestion?.fields }])
+  const item = fake.items[0] ?? assert.fail('nicht gebucht')
+  const linked = await send([{ idx: 1, action: 'link', costItemId: item.id, despiteCandidates: true }])
+  // Von Hand auf 2.000 € gesetzt
+  Object.assign(fake.items[0] ?? assert.fail('nicht verknüpft'), { amountCents: 200000 })
+  review(linked)
+  fireEvent.click(await screen.findByLabelText('„Biomüll“ lösen', {}, SLOW))
+  await previewAndBook()
+  const dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  expect(within(dialog).getByRole('heading').textContent).toBe('Betrag ersetzen?')
+  expect(within(dialog).getByText(/2\.000,00\s€.*1\.500,00\s€/)).toBeTruthy()
+  expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Abbrechen', 'Betrag ersetzen'])
+  expect(fake.items[0]?.amountCents).toBe(200000)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Betrag ersetzen' }))
+  await screen.findByLabelText('Gebucht', {}, SLOW)
+  expect(fake.items.map((x) => x.amountCents)).toEqual([150000])
+})
+
+test('#1360: Auch „Alle offenen Zeilen“ fragt, wenn dabei ein von Hand geänderter abgerechneter Betrag ersetzt würde', async () => {
+  fake = fakeBooking({ items: [], units: UNITS, closed: settledYear })
+  const first = fake.evaluate('muell.pdf', invoice([{ description: 'Restmüll', category: 'Müllabfuhr', amountEur: 700 }, { description: 'Biomüll', category: 'Müllabfuhr', amountEur: 200 }, { description: 'Papier', category: 'Müllabfuhr', amountEur: 100 }]), { year: YEAR })
+  const decisions = [{ idx: 0, action: 'create', fields: first.lines[0]?.suggestion?.fields }]
+  const send = async (step: string, body: object) => await (await fake.handle(`/api/assessments/${first.id}/${step}`, { method: 'POST', body: JSON.stringify(body) }))?.json()
+  const { token } = await send('plan', { decisions })
+  const { assessment } = await send('book', { decisions, token })
+  const item = fake.items[0] ?? assert.fail('nicht gebucht')
+  item.amountCents = 90000
+  review(assessment)
+  fireEvent.click(await screen.findByRole('button', { name: /offenen Zeilen/ }, SLOW))
+  await screen.findByLabelText('Vorschau', {}, SLOW)
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Buchen' }).disabled).toBe(false), SLOW)
+  fireEvent.click(screen.getByRole('button', { name: 'Buchen' }))
+  const dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  // 900 € von Hand, dazu 300 €: ersetzt durch 700 + 200 + 100
+  expect(within(dialog).getByText(/900,00\s€.*1\.000,00\s€.*300,00\s€.*1\.200,00\s€/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Zusätzlich anlegen' }))
+  await waitFor(() => expect(screen.getAllByText(/^Neu für /)).toHaveLength(2), SLOW)
 })

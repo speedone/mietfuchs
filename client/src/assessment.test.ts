@@ -562,8 +562,12 @@ describe('Wohnung beim Buchen (#932)', () => {
 })
 
 it('die Rückfrage vor dem Buchen heißt nach dem, was gefragt wird (#1033)', () => {
-  const q = (...topics: ('duplicate' | 'taxYear' | undefined)[]) => confirmTitle(topics.map((topic) => ({ idx: 0, message: 'x', ...(topic ? { topic } : {}) })))
+  const q = (...topics: ('duplicate' | 'taxYear' | 'replace' | undefined)[]) => confirmTitle(topics.map((topic) => ({ idx: 0, message: 'x', ...(topic ? { topic } : {}) })))
   expect(q('duplicate', 'duplicate')).toBe('Schon erfasst?')
+  expect(confirmTitle([{ idx: 0, message: 'x', topic: 'replace', besides: 'g' }])).toBe('Betrag ersetzen oder zusätzlich anlegen?')
+  // Beim Lösen und in einer abgeschlossenen Heizkostenabrechnung gibt es kein „zusätzlich“
+  expect(q('replace')).toBe('Betrag ersetzen?')
+  expect(withConfirmed([{ idx: 0, action: 'release' }, { idx: 1, action: 'release' }], [0])).toEqual([{ idx: 0, action: 'release', despiteCandidates: true }, { idx: 1, action: 'release' }])
   expect(q('taxYear')).toBe('In einem anderen Steuerjahr?')
   expect(q('duplicate', 'taxYear')).toBe('So buchen?')
   expect(q(undefined)).toBe('So buchen?')

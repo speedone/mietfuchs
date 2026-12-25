@@ -4,7 +4,7 @@
 // aus dem echten Planer und dem echten `bookingResponse`, und ein Test der Oberfläche prüft keine
 // Fassung der Regeln, die es nur im Test gibt.
 // Bewusst kein `*.test.ts`: vitest führt diese Datei nicht als Test aus.
-import type { AssessmentView, CostItem, Extraction, Meter, StoredAssessment, StoredAssessmentLine, Unit } from '../types'
+import type { AssessmentView, CostItem, Extraction, Meter, PeriodKey, StoredAssessment, StoredAssessmentLine, Unit } from '../types'
 import { describeAssessment, detectedYear, linesFromExtraction, withoutBooked, type BookedLine } from '../../../server/src/assessment.ts'
 import { CALENDAR_RULES, calendarPeriod } from '../../../shared/period.ts'
 import { bookingResponse, parseDecisions, planBooking, previewWith, settle, tokenSource, type BookingWrite } from '../../../server/src/bookingPlan.ts'
@@ -14,7 +14,7 @@ const fieldOf = (v: unknown, key: string): unknown => (v !== null && typeof v ==
 
 export type FakeBooking = ReturnType<typeof fakeBooking>
 
-export function fakeBooking(start: { items: CostItem[]; units: Unit[]; meters?: Meter[]; propertyId?: string }) {
+export function fakeBooking(start: { items: CostItem[]; units: Unit[]; meters?: Meter[]; propertyId?: string; closed?: { propertyId: string; period: PeriodKey }[] }) {
   const propertyId = start.propertyId ?? 'objekt-1'
   let items = [...start.items]
   const records: Stored[] = []
@@ -121,7 +121,7 @@ export function fakeBooking(start: { items: CostItem[]; units: Unit[]; meters?: 
       const parsed = parseDecisions(fieldOf(body, 'decisions'))
       if ('error' in parsed) return json({ error: parsed.error }, 400)
       const planned = planBooking({
-        assessment: r.assessment, lines: r.lines, items, booked: booked(), units: start.units, twinFiles: [], fileNames: new Map(), closed: [], rules: CALENDAR_RULES,
+        assessment: r.assessment, lines: r.lines, items, booked: booked(), units: start.units, twinFiles: [], fileNames: new Map(), closed: start.closed ?? [], rules: CALENDAR_RULES,
       }, parsed.decisions, () => `neu-${++next}`)
       // Der echte Server bildet die Marke als SHA-256 der Quelle; für den Vergleich genügt die Quelle.
       const preview = previewWith(planned, tokenSource(planned))

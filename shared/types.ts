@@ -4348,11 +4348,13 @@ export type LineFields = {
 export type LineDecision =
   // `joined` (#1315): weitere Zeilen derselben neuen Position („Alle Zeilen als eine Position anlegen“). `fields` nennt dann
   // Betrag und Lohnanteil der ganzen Position, also die Summe aller Zeilen; der Planer bucht alle oder keine.
-  | { idx: number; action: 'create'; fields: LineFields; despiteCandidates?: boolean; joined?: number[] }
+  | { idx: number; action: 'create'; fields: LineFields; despiteCandidates?: boolean; joined?: number[]; besides?: string }
+  // `besides` (#1360): bewusst zusätzlich zu dieser Position; nach ihr fragt der Planer dann nicht mehr, nach jeder anderen schon.
   // `labor35aKind` (#698): nur für eine Position, die noch keine Art und keine verknüpfte Zeile hat (`laborKindOpen`).
   | { idx: number; action: 'link'; costItemId: string; amountCents?: number | null; labor35aCents?: number | null; labor35aKind?: Labor35aKind; despiteCandidates?: boolean }
   | { idx: number; action: 'dismiss' }
-  | { idx: number; action: 'release' }
+  // `despiteCandidates` (#1360): bestätigt, dass sich der Betrag einer abgerechneten Position ändert.
+  | { idx: number; action: 'release'; despiteCandidates?: boolean }
 
 // Eine Position, die dieselbe Rechnung sein könnte (shared/duplicates.ts). `formOnly`: Ihr Betrag
 // hängt an weiteren Angaben (Einzelbeträge, Gemeinschaft, Teil einer aufgeteilten Rechnung), sie wird im Formular gepflegt.
@@ -4438,7 +4440,8 @@ export type PreviewItem = {
   afterLabor35aCents: number | null
 }
 // `topic`: worum eine Rückfrage geht, danach heißt der Dialog (`confirmTitle` in client/src/assessment.ts)
-export type PreviewProblem = { idx: number | null; message: string; openItemId?: string; topic?: 'duplicate' | 'taxYear' }
+// `besides` (#1360): Statt den Betrag dieser Position zu ersetzen, lassen sich die Zeilen zusätzlich anlegen (`LineDecision.besides`).
+export type PreviewProblem = { idx: number | null; message: string; openItemId?: string; topic?: 'duplicate' | 'taxYear' | 'replace'; besides?: string }
 
 // Die Vorschau des Servers. `token` bindet eine Buchung an genau diesen Stand: Hat er sich bis
 // zum Buchen geändert, antwortet der Server mit 409 und einer neuen Vorschau.
