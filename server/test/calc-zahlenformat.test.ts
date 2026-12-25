@@ -1,10 +1,11 @@
 // Zahlenformat des Rechenwegs (Leistungsprüfung, Befund 3): Die Formate werden einmal als Intl.NumberFormat
 // angelegt statt je Zahl über `toLocaleString`, das jedes Mal ein neues Intl-Objekt baut. Die Ausgabe muss
 // Zeichen für Zeichen gleich bleiben; verglichen wird hier mit dem früheren Aufruf, über feste Grenzfälle und
-// zufällige Werte mit festem Startwert. Ebenso das Zerlegen der Datumstexte mit Zwischenspeicher (`toUTC`).
+// zufällige Werte mit festem Startwert. Ebenso das Zerlegen der Datumstexte mit Zwischenspeicher (`dayNumber` in shared/time).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STEP_FORMATS, toUTC } from '../src/calc.ts'
+import { STEP_FORMATS } from '../src/calc.ts'
+import { dayNumber } from '../../shared/time/day.ts'
 import { rngOf } from '../testing/revertFlows.ts'
 
 // Die früheren Fassungen, wörtlich
@@ -43,13 +44,14 @@ test('Zahlenformat des Rechenwegs: zeichengleich mit toLocaleString, für Grenzf
   }
 })
 
-test('toUTC mit Zwischenspeicher: gleiche Zahl wie Date.UTC, auch wiederholt und für Ungültiges', () => {
+test('Nummer des Tages mit Zwischenspeicher: gleiche Zahl wie Date.UTC, auch wiederholt; was kein Tag ist, wirft', () => {
   const old = (iso: string) => {
     const [y, m, d] = iso.split('-').map(Number)
     return Date.UTC(y as number, (m as number) - 1, d as number)
   }
   const rng = rngOf(7)
-  const dates = ['2024-02-29', '2025-02-29', '2025-12-31', '2026-01-01', '1970-01-01', '0099-05-05', '2025-1-5', '', 'kein Datum', '2025-07-01T00:00:00.000Z', '2025-13-01']
+  // '2025-13-01' und der 31. eines kurzen Monats laufen über wie bei `Date.UTC`.
+  const dates = ['2024-02-29', '2025-02-29', '2025-12-31', '2026-01-01', '1970-01-01', '2025-13-01']
   for (let i = 0; i < 3000; i++) {
     const y = 2000 + Math.floor(rng() * 40)
     const m = 1 + Math.floor(rng() * 12)
@@ -57,6 +59,7 @@ test('toUTC mit Zwischenspeicher: gleiche Zahl wie Date.UTC, auch wiederholt und
     dates.push(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`)
   }
   for (let round = 0; round < 3; round++) {
-    for (const iso of dates) assert.ok(Object.is(toUTC(iso), old(iso)), `toUTC(${JSON.stringify(iso)})`)
+    for (const iso of dates) assert.equal(dayNumber(iso) * 86400000, old(iso), `dayNumber(${JSON.stringify(iso)})`)
+    for (const iso of ['2025-1-5', '', 'kein Datum', '2025-07-01T00:00:00.000Z']) assert.throws(() => dayNumber(iso), RangeError, iso)
   }
 })

@@ -29,7 +29,8 @@ import { degreeDayPermille } from '../../shared/degreeDays.ts'
 import { hkvHeatPumpCapture, hkvRenewableExemption, type DegreeDayTable, type HeatPumpCapture } from '../../shared/law/heizkostenv.ts'
 import { generatorEnergy } from '../../shared/heatDelivery.ts'
 import type { ReadingOffWarning } from '../../shared/law/practice.ts'
-import { dayAfter, dayBefore, law, shiftMonths, type LawLog, type Period } from '../../shared/law/register.ts'
+import { law, shiftMonths, type LawLog, type Period } from '../../shared/law/register.ts'
+import { dayAfter, dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
 import { dhwInputOf, dhwShareOf, type DhwContext, type DhwProblem } from './dhw.ts'
 import { lineRoot, type SelfSpanned } from '../../shared/heatingPeriod.ts'
 import type { PeriodMismatch } from '../../shared/period.ts'
@@ -168,8 +169,6 @@ export type SelfWeights = { heating: number; water: number; both: number }
 
 export const POT_METER: Record<SelfPot, MeterType> = { heating: 'waerme', water: 'warmwasser' }
 
-const MS_DAY = 86400000
-const dayNumber = (iso: string): number => Math.round(Date.parse(`${iso}T00:00:00Z`) / MS_DAY)
 const spanDays = (from: string, to: string): number => dayNumber(to) - dayNumber(from) + 1
 const maxText = (a: string, b: string): string => (a > b ? a : b)
 const minText = (a: string, b: string): string => (a < b ? a : b)
@@ -310,7 +309,7 @@ export function readingOff(boundary: string, date: string, table: DegreeDayTable
   const monthAway = date > boundary ? date >= addMonths(boundary, rule.months) : date <= addMonths(boundary, -rule.months)
   let winter = false
   for (let t = dayNumber(dayAfter(early)); t <= dayNumber(late) && !winter; t++) {
-    winter = rule.winterMonths.includes(new Date(t * MS_DAY).toISOString().slice(5, 7))
+    winter = rule.winterMonths.includes(dayOf(t).slice(5, 7))
   }
   return { days, permille, far: monthAway && winter }
 }

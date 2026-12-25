@@ -22,6 +22,7 @@ import type {
   DhwFactorKind, DhwHeatingValue, DhwMethod, DhwStatement, FuelDelivery, FuelDeliveryPart, HeatGeneration, HeatingEnergy, HeatingValueTable, HeatingValueUnit,
 } from '../../shared/types.ts'
 import { law, type LawLog, type Period } from '../../shared/law/register.ts'
+import { dayNumber } from '../../shared/time/day.ts'
 import { hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvHeatingValues } from '../../shared/law/heizkostenv.ts'
 import { FUEL_GRADE_LABELS, HEATING_VALUE_UNIT_TEXT, isBoiler } from '../../shared/fuelGrades.ts'
 import { andList } from '../../shared/wording.ts'
@@ -44,10 +45,6 @@ export type DhwProblem = 'noDhwHeat' | 'heatPumpBasis' | 'noFuelEnergy' | 'fuelG
 
 // ---------- Tage (UTC, inklusive Grenzen, wie calc.ts) ----------
 
-const dayNumber = (iso: string): number => {
-  const [y, m, d] = iso.split('-').map(Number)
-  return Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1) / 86_400_000
-}
 const daysInclusive = (from: string, to: string): number => dayNumber(to) - dayNumber(from) + 1
 // Der letzte Tag des Jahres, das an `from` beginnt (aus 2025-05-01 wird 2026-04-30).
 function yearEndFrom(from: string): string {

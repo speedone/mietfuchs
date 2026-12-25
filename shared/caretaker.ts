@@ -1,7 +1,7 @@
 // Hauswarttätigkeiten eines Mieters (#830): was er selbst übernehmen kann, mit dem Wortlaut für die Oberfläche. Beide
 // Seiten brauchen dieselbe Liste (Prüfung beim Speichern, Auswahl im Formular, Berechnung).
 import type { CaretakerTask, CaretakerTaskSpan } from './types.ts'
-import { overlapDays } from './monthRate.ts'
+import { days as spanDays, daysIn } from './time/span.ts'
 
 // Die Kostenart der Arbeit und wie die Oberfläche sie nennt. Nur Arbeiten, deren Kosten nach § 2 BetrKV umlagefähig sind
 // und die ein Mieter üblicherweise selbst erledigt: Straßenreinigung samt Winterdienst (Nr. 8), Gebäudereinigung (Nr. 9)
@@ -33,8 +33,8 @@ export function caretakerSpanUntil(span: Pick<CaretakerTaskSpan, 'until'>): stri
 // An wie vielen Tagen von `from` bis `to` (inklusiv, ISO) der Mieter die Tätigkeit erledigt. Einträge derselben Tätigkeit
 // überschneiden sich nicht (Prüfung beim Speichern); die Summe ist trotzdem auf die Tage der Spanne begrenzt.
 export function caretakerDays(spans: readonly CaretakerTaskSpan[] | undefined, task: string, from: string, to: string): number {
-  const days = (spans ?? []).filter((s) => s.task === task).reduce((a, s) => a + overlapDays(caretakerSpanFrom(s), caretakerSpanUntil(s), from, to), 0)
-  return Math.min(days, overlapDays(from, to, from, to))
+  const days = (spans ?? []).filter((s) => s.task === task).reduce((a, s) => a + daysIn({ from: caretakerSpanFrom(s), to: caretakerSpanUntil(s) }, { from, to }), 0)
+  return Math.min(days, spanDays({ from, to }))
 }
 
 // Überschneiden sich zwei Einträge derselben Tätigkeit? Für die Prüfung beim Speichern und das Formular.

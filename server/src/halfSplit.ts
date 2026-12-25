@@ -3,7 +3,8 @@
 // protokolliert sie); hier steht kein Datum und keine Rechtszahl (law-literals.test.ts).
 import type { DayRange } from '../../shared/degreeDays.ts'
 import type { HalfSplitValue } from '../../shared/law/co2kostaufg.ts'
-import { dayAfter, dayBefore, eventPeriodEnd, shiftMonths } from '../../shared/law/register.ts'
+import { eventPeriodEnd, shiftMonths } from '../../shared/law/register.ts'
+import { dayAfter, dayBefore } from '../../shared/time/day.ts'
 
 export type HalfSplitFacts = {
   gmodg43InstalledOn: string | null

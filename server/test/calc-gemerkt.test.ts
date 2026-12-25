@@ -8,7 +8,8 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { overlapDays, rateAtMonth, rateInMonth, type MonthlySchedule } from '../../shared/monthRate.ts'
+import { rateAtMonth, rateInMonth, type MonthlySchedule } from '../../shared/monthRate.ts'
+import { daysIn } from '../../shared/time/span.ts'
 
 test('Gemerkt: eine veränderte, nicht eingefrorene Staffel ergibt die neue Rate', () => {
   const schedule: MonthlySchedule[] = [{ from: '2024-01', monthlyCents: 15000 }]
@@ -40,17 +41,17 @@ test('Gemerkt: eine eingefrorene Staffel ergibt dieselben Raten wie eine offene,
 
 test('Gemerkt: Tagesüberlappung über Monats-, Jahres- und Schaltjahrgrenzen wie ohne Merken', () => {
   const days = (a: string, b: string): number => Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 86400000) + 1
-  const cases: [string, string, string, string | null][] = [
-    ['2024-02-01', '2024-02-29', '2024-01-15', null],
+  const cases: [string, string | null, string, string][] = [
+    ['2024-01-15', null, '2024-02-01', '2024-02-29'],
     ['2023-12-31', '2024-01-01', '2023-12-31', '2024-01-01'],
     ['2024-03-01', '2024-03-31', '2024-03-15', '2024-03-15'],
   ]
   for (let round = 0; round < 3; round++) {
     for (const [aS, aE, bS, bE] of cases) {
       const from = aS > bS ? aS : bS
-      const to = bE === null || aE < bE ? aE : bE
-      assert.equal(overlapDays(aS, aE, bS, bE), to < from ? 0 : days(from, to), `${aS}..${aE} / ${bS}..${bE}`)
+      const to = aE === null || bE < aE ? bE : aE
+      assert.equal(daysIn({ from: aS, to: aE }, { from: bS, to: bE }), to < from ? 0 : days(from, to), `${aS}..${aE} / ${bS}..${bE}`)
     }
   }
-  assert.equal(overlapDays('2024-05-01', '2024-04-30', '2024-01-01', null), 0)
+  assert.equal(daysIn({ from: '2024-05-01', to: '2024-04-30' }, { from: '2024-01-01', to: '2024-12-31' }), 0)
 })

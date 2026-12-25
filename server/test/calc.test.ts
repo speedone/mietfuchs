@@ -30,7 +30,7 @@ import type { AllocationTrace, ComputedSettlement, Recipient } from '../src/calc
 import { snapshotFor, snapshotFromDb, snapshotOf, type PropertyScopedSource, type SnapshotEquipment, type SnapshotSource } from '../src/snapshot.ts'
 import type { ClosedSettlement, Db } from '../src/store.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
-import { overlapDays as rangeOverlapDays } from '../../shared/monthRate.ts'
+import { days as spanDays } from '../../shared/time/span.ts'
 import type { CaretakerTaskSpan, CostKey, CostModel, MeterRest, MeterRestTarget, MeterType, Payment, Reading, Settings, TaxExpenseGroup, TaxReport, Tenancy, UnitUsage } from '../../shared/types.ts'
 // Die Tests bauen eine db.json; deren Wohnungen, Zähler und Kosten tragen kein Objekt (#92).
 import type { LegacyCostItem as CostItem, LegacyCostKey, LegacyMeter as Meter, LegacyMeterType, LegacyUnit as Unit } from '../src/store.ts'
@@ -2237,7 +2237,7 @@ test('Invariante: Hauswarttätigkeit verschiebt nur zum Vermieter, die Verrechnu
       const daysOf = (t: Tenancy) => {
         const from = t.start > '2025-01-01' ? t.start : '2025-01-01'
         const to = t.end === null || t.end > '2025-12-31' ? '2025-12-31' : t.end
-        return from > to ? { days: 0, of: 0 } : { days: caretakerDays(t.caretakerTasks, item.category, from, to), of: rangeOverlapDays(from, to, from, to) }
+        return from > to ? { days: 0, of: 0 } : { days: caretakerDays(t.caretakerTasks, item.category, from, to), of: spanDays({ from, to }) }
       }
       const doing = new Set(item.doneByCaretaker !== true ? [] : db.tenancies.filter((t) => daysOf(t).days > 0 && !(item.notAgreedTenancyIds ?? []).includes(t.id)).map((t) => t.id))
       const whole = new Set([...doing].filter((id) => { const t = db.tenancies.find((x) => x.id === id); return t !== undefined && daysOf(t).days >= daysOf(t).of }))

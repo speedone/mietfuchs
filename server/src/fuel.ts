@@ -17,7 +17,8 @@
 // Ist die andere abgeschlossen, gilt, was sie eingefroren hat; hat sie stattdessen eine Schätzung
 // eingefroren, steht die Differenz beim Vermieter; hat sie nichts, trägt er den ganzen Teil.
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
-import { dayAfter, dayBefore } from '../../shared/law/register.ts'
+import { dayAfter, dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
+import { days } from '../../shared/time/span.ts'
 import { degreeDayPermille, unionOf, type DayRange } from '../../shared/degreeDays.ts'
 import { isTariffSwitch, tariffOldEnd, tariffValue } from '../../shared/tariffs.ts'
 import { formatDayRange, parsePeriodKey, periodContaining, periodOfKey, periodsBetween } from '../../shared/period.ts'
@@ -43,10 +44,7 @@ export type FuelDeliveryInput = Pick<
 export const energyKwhOf = (d: Pick<FuelDeliveryInput, 'energyKwh' | 'parts'>): number | null =>
   d.energyKwh ?? (d.parts.length > 0 && d.parts.every((p) => p.energyKwh !== null) ? d.parts.reduce((a, p) => a + (p.energyKwh ?? 0), 0) : null)
 
-const MS_DAY = 86400000
-const toUTC = (iso: string): number => Date.parse(`${iso}T00:00:00Z`)
-const isoOf = (t: number): string => new Date(t).toISOString().slice(0, 10)
-const daysOf = (r: DayRange): number => (r.from > r.to ? 0 : Math.round((toUTC(r.to) - toUTC(r.from)) / MS_DAY) + 1)
+const daysOf = days
 const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate()
 const intersect = (a: DayRange, b: DayRange): DayRange | null => {
   const from = a.from > b.from ? a.from : b.from
@@ -80,8 +78,8 @@ export function rangeOf(d: Pick<FuelDelivery, 'invoiceFrom' | 'invoiceTo' | 'del
 export function localDegreeDaySum(range: DayRange, values: ReadonlyMap<string, number>): number | null {
   if (values.size === 0) return null
   let sum = 0
-  for (let t = toUTC(range.from); t <= toUTC(range.to); t += MS_DAY) {
-    const iso = isoOf(t)
+  for (let n = dayNumber(range.from), last = dayNumber(range.to); n <= last; n++) {
+    const iso = dayOf(n)
     const v = values.get(iso.slice(0, 7))
     if (v === undefined) return null
     sum += v / daysInMonth(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)))
@@ -477,8 +475,8 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
         const all = degreeDayPermille([er], ctx.table)
         const weight = (day: string) => (all > 0 ? degreeDayPermille([{ from: day, to: day }], ctx.table) / all : 1 / daysOf(er))
         const raw = new Map<string, number>()
-        for (let t = toUTC(er.from); t <= toUTC(er.to); t += MS_DAY) {
-          const day = isoOf(t)
+        for (let n = dayNumber(er.from), last = dayNumber(er.to); n <= last; n++) {
+          const day = dayOf(n)
           const here = covering.filter((x) => rangeFor(x).from <= day && day <= rangeFor(x).to)
           for (const x of here) raw.set(x.id, (raw.get(x.id) ?? 0) + weight(day) / here.length)
         }

@@ -16,7 +16,8 @@
 // solange ein Mietverhältnis läuft, dessen Kaltmiete nicht erfasst ist (`noRent`).
 import type { Property } from '../../shared/types.ts'
 import type { NetGap, OwnCosts, PropertyReturn, PropertyReturnYear } from '../../shared/propertyReturn.ts'
-import { monthShare, monthSollWithVat, overlapDays, vatMonthOf } from '../../shared/monthRate.ts'
+import { monthShare, monthSollWithVat, vatMonthOf } from '../../shared/monthRate.ts'
+import { daysIn } from '../../shared/time/span.ts'
 import { kindAt } from '../../shared/unitKind.ts'
 import { usageAt, usageChangesOf, usageDays } from '../../shared/unitUsage.ts'
 import { compareText } from './apportion.ts'
@@ -99,7 +100,7 @@ export function propertyReturnOf({ property, snapshot: { units, tenancies, owner
     if (window && isEmptyWindow(window)) break
     const { from, to } = window ?? { from: `${year}-01-01`, to: `${year}-12-31` }
     const months = monthsOf(year)
-    const rents = owned.filter((t) => overlapDays(t.start, t.end, from, to) > 0).map((t) => ({ t, byMonth: months.map((m) => rentOfMonth(t, m)) }))
+    const rents = owned.filter((t) => daysIn({ from: t.start, to: t.end }, { from, to }) > 0).map((t) => ({ t, byMonth: months.map((m) => rentOfMonth(t, m)) }))
     const sumOf = (list: readonly number[]): number => list.reduce((a, c) => a + c, 0)
     const rentCents = rents.reduce((a, r) => a + sumOf(r.byMonth), 0)
     // Nach dem Archivieren steht ein Jahr ohne Miete nicht mehr da

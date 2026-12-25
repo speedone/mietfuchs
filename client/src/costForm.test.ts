@@ -1922,6 +1922,10 @@ describe('Vom Mieter als Hauswart erledigt', () => {
     expect(caretakerTenancies({ category: 'Gebäudereinigung' }, units, [garten], year)).toEqual([])
     expect(caretakerTenancies({ category: 'Gartenpflege' }, units, [mieter({ caretakerTasks: [{ task: 'Gartenpflege', from: '2026-01' }] })], year)).toEqual([])
     expect(caretakerTenancies({ category: 'Gartenpflege' }, units, [mieter()], year)).toEqual([])
+    // Ein krumm gespeicherter Tag oder Monat (alter Bestand, #1363): kein Haken und kein Absturz des Formulars.
+    for (const krumm of [{ start: '2025-1-5' }, { end: '31.12.2025' }, { caretakerTasks: [{ task: 'Gartenpflege' as const, from: '2025-7' }] }, { caretakerTasks: [{ task: 'Gartenpflege' as const, from: '2025-01', until: 'Ende' }] }]) {
+      expect(caretakerTenancies({ category: 'Gartenpflege' }, units, [mieter({ caretakerTasks: [{ task: 'Gartenpflege', from: '2025-07' }], ...krumm })], year)).toEqual([])
+    }
     expect(showsDoneByCaretaker({ category: 'Gartenpflege', doneByCaretaker: false }, [])).toBe(false)
     expect(showsDoneByCaretaker({ category: 'Gartenpflege', doneByCaretaker: true }, [])).toBe(true)
     expect(showsDoneByCaretaker({ category: 'Grundsteuer', doneByCaretaker: true }, [])).toBe(false)

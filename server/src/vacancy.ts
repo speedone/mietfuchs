@@ -20,15 +20,13 @@
 //   Stichtag ist der des Mietkontos (`asOf`, heute), nicht genau der 31.12.; die Texte nennen ihn (Durchsicht C1).
 import type { Property, RentLedger, Tenancy, Unit, VacancyRentEntry } from '../../shared/types.ts'
 import { countWindow } from '../../shared/countWindow.ts'
+import { dayNumber, dayOf } from '../../shared/time/day.ts'
 import { rentIn, statesOnGrouped, tenanciesByUnit, unitTree } from '../../shared/occupancy.ts'
 import { withParkingUse, type OccupyingTenancy } from '../../shared/parking.ts'
 import { ledgerArrears } from '../../shared/rentArrears.ts'
 import type { VacancyBasis, VacancyReport, VacancySpan, VacancyUnit } from '../../shared/vacancy.ts'
 import { requireTenancyStarts } from './snapshot.ts'
 
-const MS_DAY = 86400000
-const dayNumber = (iso: string): number => Math.round(Date.parse(`${iso}T00:00:00Z`) / MS_DAY)
-const isoOf = (n: number): string => new Date(n * MS_DAY).toISOString().slice(0, 10)
 const daysInMonth = (month: string): number => {
   const [y, m] = month.split('-').map(Number) as [number, number]
   return new Date(Date.UTC(y, m, 0)).getUTCDate()
@@ -81,7 +79,7 @@ export function vacancyOfUnits(units: readonly Unit[], tenancies: readonly Occup
   }]))
   const last = window === null ? 0 : dayNumber(window.to)
   for (let n = window === null ? 1 : dayNumber(window.from); n <= last; n++) {
-    const day = isoOf(n)
+    const day = dayOf(n)
     const states = statesOnGrouped(tree, own, day)
     // Wohnungen, die an diesem Tag als Ganze frei sind und mit eigener Miete schätzen
     const flatBasis = new Map<string, Basis | null>()
