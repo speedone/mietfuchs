@@ -13,7 +13,7 @@
 // 2. Falsch gespeichert und dazu ein Tippfehler, ein Zwischengerät, das am selben Tag lief, oder das wieder eingebaute alte
 //    Gerät: 0.29.0 hatte dort einen Teil der Zeiträume richtig und einen falsch
 //    (meist negativ). Umgestellt stimmt der bisher falsche Teil, und der Tippfehler steht jetzt im anderen. In allen
-//    Zeiträumen richtig war 0.29.0 an so einem Zähler nie.
+//    Zeiträumen richtig war 0.29.0 an so einem Zähler hier nie (feste Startwerte, siehe unten).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { consumptionInPeriod } from '../src/calc.ts'
@@ -109,7 +109,9 @@ function run(seed: number, count: number, real: boolean): Record<string, number>
         // Ausnahme 2: falsch gespeichert und dazu Tippfehler, Zwischenverbrauch oder Wiedereinbau
         assert.ok(typo !== '-', message)
         seen.wrongStoredChanged = (seen.wrongStoredChanged ?? 0) + 1
-        // In allen Zeiträumen richtig war 0.29.0 dort nie.
+        // In allen Zeiträumen richtig war 0.29.0 dort an den festen Startwerten nie. Mit anderen kommt es vereinzelt vor
+        // (1 von 54.530 in der Durchsicht): der eine Tag harmlos anders gespeichert, am Rand des nächsten ein Tippfehler.
+        // Das ist der Sache nach Ausnahme 1; `richtig gespeichert` gilt hier über alle Tage zusammen.
         assert.ok(!eq(o, want), message)
       }
       if (isTrue) seen.trueStored = (seen.trueStored ?? 0) + 1
