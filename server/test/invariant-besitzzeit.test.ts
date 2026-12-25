@@ -583,3 +583,35 @@ test('Nach Verbrauch: Der Rest des Hauptzählers zählt neben Leerstand nur einm
   near(left({ sold: '2026-06-30' }, change), 38462, 1, 'Nutzungswechsel, Verkauf')
   near(left({ bought: '2026-07-01' }, change), 12821, 1, 'Nutzungswechsel, Kauf')
 })
+
+// Stromzähler mit zwei Tarifen (#1023): A verbraucht bis Ende Juni HT 100 und NT 200 kWh, danach 200 und 100; B steht leer mit HT 300
+// und NT 400, danach je 50. Strom 1.200 €.
+test('Nach Verbrauch mit zwei Tarifen: Im Kauf- oder Verkaufsjahr zählt die Summe aus HT und NT', () => {
+  const s = stock([tenancy('A', { prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })], [item('w', { key: 'meter', meterType: 'strom', category: 'Allgemeinstrom', amountCents: 120000 })], 65000)
+  const meter = (id: string) => ({ id, propertyId: H, name: id, unitId: `u${id.toUpperCase()}`, type: 'strom' as const, unit: 'kWh', twoTariffs: true })
+  const stand = (id: string, date: string, high: number, low: number) => ({ ...reading(id, date, high + low), lowValue: low })
+  const MID = '2026-06-30'
+  const a = [stand('a', D0, 1000, 500), stand('a', MID, 1100, 700), stand('a', D1, 1300, 800)]
+  const two: TaxSource = {
+    ...s, units: [...s.units.map((u) => ({ ...u, areaM2: 50 })), { id: 'uB', propertyId: H, name: 'uB', areaM2: 50, participates: true, localRents: [] }],
+    meters: [meter('a'), meter('b')], readings: [...a, stand('b', D0, 0, 0), stand('b', MID, 300, 400), stand('b', D1, 350, 450)],
+  }
+  const cut = (stock: TaxSource, o: Owned): { cents: number; paid: number } => {
+    const r = report(stock, o)
+    return { cents: cutOf(r, 'w'), paid: first(r).entgeltCents / first(r).comparisonCents }
+  }
+  // Verkauf: 300 von 1.000 kWh = 360 € (nur HT wären 100 von 400), Kauf: 300 von 400 kWh = 900 € (nur HT 200 von 250)
+  for (const [o, share] of [[{ sold: MID }, 36000], [{ bought: '2026-07-01' }, 90000]] as [Owned, number][]) {
+    const got = cut(two, o)
+    near(got.cents, share * (1 - got.paid), 1, JSON.stringify(o))
+    // Wie ein Zähler mit einem Tarif, der die Summe zeigt
+    const one = { ...two, meters: two.meters.map(({ twoTariffs: _, ...m }) => m), readings: two.readings.map(({ lowValue: _, ...x }) => x) }
+    assert.deepEqual(got, cut(one, o))
+  }
+  // A erst Ende Juni umgestellt: Bis dahin ist nur HT bekannt, 100 von 800 kWh = 150 €; danach wieder die Summe
+  const late = { ...two, readings: [reading('a', D0, 1000), { ...stand('a', MID, 1100, 700), replacement: true, oldEndValue: 1100 }, ...two.readings.slice(2)] }
+  for (const [o, share] of [[{ sold: MID }, 15000], [{ bought: '2026-07-01' }, 90000]] as [Owned, number][]) {
+    const got = cut(late, o)
+    near(got.cents, share * (1 - got.paid), 1, `umgestellt, ${JSON.stringify(o)}`)
+  }
+})

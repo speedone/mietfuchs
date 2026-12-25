@@ -7,13 +7,17 @@ import type { Meter, MeterType, Reading } from './types'
 import { latestReading, readingQuestionLines } from '../../shared/readingQuestion.ts'
 import { asksCalibration } from './meterForm'
 import type { StaleFields } from './staleRecord'
+import { isStandProblem, parseTariffs, tariffDay } from './tariffInput'
+import { highOf, isTariffSwitch, singleStandHint, standKind, staysSum, switchAfter, tariffStart, tariffValue, withoutSwitch } from '../../shared/tariffs.ts'
 
 // `newCalibratedUntil`: das Eichjahr des neuen Zählers beim Wechsel (Praxistest), als Text wie das Jahresfeld.
 // `estimated` und `estimateReason` (#98): Der Stand ist geschätzt; die Begründung ist dann Pflicht und steht beim
 // Verbrauch des Mieters.
-export type ReadingForm = { date: string; value: string; replacement: boolean; oldEndValue: string; newCalibratedUntil: string; note: string; estimated: boolean; estimateReason: string }
+// Zwei Tarife (#1023): `value` und `oldEndValue` sind dann die Stände HT, `lowValue` und `oldEndLowValue` die Stände NT.
+// `newTwoTariffs`: Der neue Zähler hat zwei Tarife, der bisherige hatte einen.
+export type ReadingForm = { date: string; value: string; replacement: boolean; oldEndValue: string; newCalibratedUntil: string; note: string; estimated: boolean; estimateReason: string; lowValue: string; oldEndLowValue: string; newTwoTariffs: boolean }
 
-export const EMPTY_READING: ReadingForm = { date: '', value: '', replacement: false, oldEndValue: '', newCalibratedUntil: '', note: '', estimated: false, estimateReason: '' }
+export const EMPTY_READING: ReadingForm = { date: '', value: '', replacement: false, oldEndValue: '', newCalibratedUntil: '', note: '', estimated: false, estimateReason: '', lowValue: '', oldEndLowValue: '', newTwoTariffs: false }
 
 export type ReadingBody = {
   meterId: string
@@ -23,6 +27,9 @@ export type ReadingBody = {
   oldEndValue: number | null | undefined
   note: string | undefined
   newCalibratedUntil?: number
+  lowValue?: number
+  oldEndLowValue?: number
+  newTwoTariffs?: true
   estimated?: true
   estimateReason?: string
 }
@@ -39,15 +46,62 @@ export type ReadingBody = {
 // sonst die Warnung des ausgebauten stehen. Gefragt nur beim Wechsel eines eichpflichtigen Zählers (`asksYear`, nie
 // am Heizkostenverteiler); leer heißt „nicht bekannt“ und lässt das bisherige Jahr stehen, gesendet wird dann nichts.
 // Geschätzt (#98): Ohne Haken geht nichts davon in den Rumpf, der Rumpf bleibt wie bisher.
-export type ReadingField = 'date' | 'value' | 'oldEndValue' | 'newCalibratedUntil' | 'estimateReason'
-export function buildReadingBody(form: ReadingForm, meterId: string, asksYear = false): { problems: Problem<ReadingField>[] } | { body: ReadingBody } {
+export type ReadingField = 'date' | 'value' | 'oldEndValue' | 'newCalibratedUntil' | 'estimateReason' | 'lowValue' | 'oldEndLowValue'
+// Welche Stände das Fenster zweimal fragt (HT und NT): der Stand dieses Tages und der Endstand des alten Zählers.
+// `switched`: Die bearbeitete Ablesung ist die Umstellung auf zwei Tarife am selben Gerät; einen alten Endstand gibt es nicht.
+// `isSum`: Die bearbeitete Ablesung kennt nur die Summe aus HT und NT; das Feld heißt so, und der Rumpf sagt es dazu.
+// `laterLow`: die letzte Ablesung vor der Umstellung; NT ist freiwillig und rückt die Umstellung auf sie vor.
+// `hint`: Vor der Umstellung oder dem Wechsel gibt es nur einen Wert, der Satz sagt welchen.
+export type AskedTariffs = { value: boolean; oldEnd: boolean; switched?: true; isSum?: true; laterLow?: true; hint?: string }
+export const ONE_TARIFF_ASKED: AskedTariffs = { value: false, oldEnd: false }
+export const asksNewTwoTariffs = (meter: Pick<Meter, 'type' | 'twoTariffs'>): boolean => meter.type === 'strom' && meter.twoTariffs !== true
+export function askedTariffs(form: Pick<ReadingForm, 'date' | 'replacement' | 'newTwoTariffs' | 'lowValue'>, meter: Pick<Meter, 'id' | 'type' | 'twoTariffs'>, readings: readonly Reading[], edited: Reading | null): AskedTariffs {
+  const others = readings.filter((r) => r.meterId === meter.id && r.id !== edited?.id)
+  const day = tariffDay(form.date)
+  if (edited && isTariffSwitch(edited)) return { value: true, oldEnd: false, switched: true }
+  if (meter.twoTariffs !== true) return { value: edited === null && form.replacement && form.newTwoTariffs && asksNewTwoTariffs(meter), oldEnd: false }
+  const kind = standKind(meter, day, others)
+  const hint = singleStandHint(kind)
+  if (hint !== null) {
+    if (edited !== null && edited.lowValue == null && kind.kind === 'highOnly' && switchAfter({ date: day }, others) !== null) return { value: form.lowValue.trim() !== '', oldEnd: false, laterLow: true }
+    return { value: false, oldEnd: false, hint }
+  }
+  if (edited !== null && edited.lowValue == null && form.replacement === (edited.replacement === true) && (day === edited.date || staysSum(edited, day, others))) return { value: false, oldEnd: false, isSum: true }
+  // Der Wechsel von einem Zähler mit einem Tarif: Sein Endstand hat nur einen Wert
+  const isStart = edited !== null && tariffStart([...others, edited]) === edited
+  return { value: true, oldEnd: form.replacement && !isStart }
+}
+// Die Rückfrage vergleicht mit dem, was nach dem Speichern gilt: Mit nachgetragenem NT ist die bisherige Umstellung eine
+// gewöhnliche Ablesung mit HT und NT.
+export function readingsForQuestion(readings: readonly Reading[], meterId: string, tariffs: AskedTariffs, date: string, editedId: string | undefined): readonly Reading[] {
+  if (!tariffs.laterLow || !tariffs.value) return readings
+  const from = switchAfter({ date }, readings.filter((r) => r.meterId === meterId && r.id !== editedId))
+  return from === null ? readings : readings.map((r) => (r === from ? withoutSwitch(r) : r))
+}
+
+export function buildReadingBody(form: ReadingForm, meterId: string, asksYear = false, tariffs: AskedTariffs = ONE_TARIFF_ASKED): { problems: Problem<ReadingField>[] } | { body: ReadingBody } {
   const problems: Problem<ReadingField>[] = []
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) problems.push({ field: 'date', short: 'Datum fehlt', text: 'Bitte das Datum der Ablesung angeben.' })
-  const value = form.value.trim() ? parseQuantity(form.value) : null
-  if (!form.value.trim()) problems.push({ field: 'value', short: 'Zählerstand fehlt', text: 'Bitte den Zählerstand eintragen.' })
+  const both = tariffs.value ? parseTariffs(form.value, form.lowValue) : null
+  const value = tariffs.value ? (both !== null && !isStandProblem(both) ? both.value : null) : form.value.trim() ? parseQuantity(form.value) : null
+  if (tariffs.value) {
+    if (both === null) problems.push({ field: 'value', short: 'Stand HT fehlt', text: 'Bitte tragen Sie beide Zählerstände ein, HT und NT.' }, { field: 'lowValue', short: 'Stand NT fehlt', text: 'Bitte tragen Sie auch den Stand NT ein.' })
+    else if (isStandProblem(both)) problems.push({ field: both.tariff === 'low' ? 'lowValue' : 'value', short: both.short, text: both.text })
+  } else if (!form.value.trim()) problems.push({ field: 'value', short: 'Zählerstand fehlt', text: 'Bitte den Zählerstand eintragen.' })
   else if (value === null || value < 0) problems.push({ field: 'value', short: 'Keine Zahl', text: 'Den Zählerstand bitte als Zahl angeben, z. B. 1.234,5.' })
   let oldEndValue: number | null | undefined
-  if (form.replacement) {
+  let oldEndLowValue: number | undefined
+  if (tariffs.switched) {
+    // Der Stand HT endet und beginnt mit demselben Wert, auch wenn er hier berichtigt wird
+    if (both !== null && !isStandProblem(both)) oldEndValue = highOf(both.value, both.lowValue ?? 0)
+  } else if (form.replacement && tariffs.oldEnd) {
+    const end = parseTariffs(form.oldEndValue, form.oldEndLowValue)
+    if (isStandProblem(end)) problems.push({ field: end.tariff === 'low' ? 'oldEndLowValue' : 'oldEndValue', short: end.short, text: `Endstand alter Zähler: ${end.text}` })
+    else {
+      oldEndValue = end?.value ?? null
+      oldEndLowValue = end?.lowValue
+    }
+  } else if (form.replacement) {
     if (!form.oldEndValue.trim()) oldEndValue = null
     else {
       oldEndValue = parseQuantity(form.oldEndValue)
@@ -73,6 +127,9 @@ export function buildReadingBody(form: ReadingForm, meterId: string, asksYear = 
       replacement: form.replacement || undefined,
       oldEndValue,
       note: form.note.trim() || undefined,
+      ...(both !== null && !isStandProblem(both) ? { lowValue: both.lowValue } : {}),
+      ...(oldEndLowValue !== undefined ? { oldEndLowValue } : {}),
+      ...(tariffs.value && form.replacement && form.newTwoTariffs ? { newTwoTariffs: true as const } : {}),
       ...(year?.kind === 'year' ? { newCalibratedUntil: year.year } : {}),
       ...(form.estimated ? { estimated: true as const, estimateReason: reason } : {}),
     },
@@ -102,9 +159,12 @@ const quantityText = (n: number): string => n.toLocaleString('de-DE', { useGroup
 export function readingToForm(r: Reading): ReadingForm {
   return {
     date: r.date,
-    value: quantityText(r.value),
+    value: quantityText(tariffValue(r, 'high') ?? r.value),
+    lowValue: r.lowValue == null ? '' : quantityText(r.lowValue),
+    oldEndLowValue: r.oldEndLowValue == null ? '' : quantityText(r.oldEndLowValue),
+    newTwoTariffs: false,
     replacement: r.replacement === true,
-    oldEndValue: r.oldEndValue == null ? '' : quantityText(r.oldEndValue),
+    oldEndValue: r.oldEndValue == null ? '' : quantityText(r.oldEndLowValue == null ? r.oldEndValue : highOf(r.oldEndValue, r.oldEndLowValue)),
     newCalibratedUntil: '',
     note: r.note ?? '',
     estimated: r.estimated === true,
@@ -117,8 +177,10 @@ export function readingToForm(r: Reading): ReadingForm {
 export const READING_STALE_FIELDS: StaleFields = {
   date: 'Datum',
   value: { label: 'Zählerstand', now: (v) => (typeof v === 'number' ? quantityText(v) : null) },
+  lowValue: { label: 'Zählerstand NT', now: (v) => (typeof v === 'number' ? quantityText(v) : null) },
   replacement: 'Zählerwechsel',
   oldEndValue: 'Endstand alter Zähler',
+  oldEndLowValue: 'Endstand NT alter Zähler',
   estimated: 'Schätzung',
   estimateReason: 'Begründung der Schätzung',
   note: 'Hinweis',
@@ -134,11 +196,14 @@ export type ReadingUpdate = {
   replacement: true | null
   oldEndValue: number | null
   note: string | null
+  lowValue?: number
+  oldEndLowValue?: number | null
+  valueIsSum?: true
   estimated: boolean
   estimateReason?: string
 }
-export function buildReadingUpdate(form: ReadingForm): { problems: Problem<ReadingField>[] } | { body: ReadingUpdate } {
-  const built = buildReadingBody(form, '')
+export function buildReadingUpdate(form: ReadingForm, tariffs: AskedTariffs = ONE_TARIFF_ASKED): { problems: Problem<ReadingField>[] } | { body: ReadingUpdate } {
+  const built = buildReadingBody(form, '', false, tariffs)
   if ('problems' in built) return built
   const b = built.body
   return {
@@ -148,6 +213,9 @@ export function buildReadingUpdate(form: ReadingForm): { problems: Problem<Readi
       replacement: form.replacement ? true : null,
       oldEndValue: form.replacement ? b.oldEndValue ?? null : null,
       note: b.note ?? null,
+      ...(b.lowValue !== undefined ? { lowValue: b.lowValue } : {}),
+      ...(tariffs.isSum ? { valueIsSum: true as const } : {}),
+      ...(tariffs.oldEnd ? { oldEndLowValue: b.oldEndLowValue ?? null } : {}),
       estimated: form.estimated,
       ...(b.estimateReason !== undefined ? { estimateReason: b.estimateReason } : {}),
     },
@@ -164,7 +232,7 @@ export function buildReadingUpdate(form: ReadingForm): { problems: Problem<Readi
 // CutoffReadingForm.tsx) statt des Hakens „Zählerwechsel“.
 export type ReadingQuestion = { title: string; message: string; confirmLabel: string }
 export function readingQuestion(
-  candidate: { meterId: string; date: string; value: number; replacement: boolean; oldEndValue?: number | null },
+  candidate: { meterId: string; date: string; value: number; replacement: boolean; oldEndValue?: number | null; lowValue?: number | null; oldEndLowValue?: number | null },
   readings: readonly Reading[],
   // `elsewhere` (#761): gefragt außerhalb der Seite Zähler (Mieterwechsel); der Rat nennt dann die Seite, auf der Haken und
   // Stichtagswert stehen, statt eines Bedienelements, das es im Fenster nicht gibt.

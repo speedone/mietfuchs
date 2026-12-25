@@ -9,6 +9,7 @@ import { localToday } from '../periodForm'
 import { startPrint, type PrintOutput } from '../printJob'
 import { useSheetPdf } from './PrintButtons'
 import Table from './Table'
+import { tariffNote } from '../tariffInput'
 import type { CalibrationMark, ReadingSheet as Sheet } from '../readingSheet'
 
 export function markText(mark: CalibrationMark): string {
@@ -41,9 +42,9 @@ export default function ReadingSheet({ sheet, propertyName, subtitle }: { sheet:
                   <td>{r.meterNumber}</td>
                   <td>{r.typeLabel}</td>
                   <td>{r.unit}</td>
-                  <td>{r.last ? <>{r.last.value.toLocaleString('de-DE')}<br />{fmtDate(r.last.date)}</> : '-'}</td>
+                  <td>{r.last ? <>{r.last.value.toLocaleString('de-DE')}{tariffNote(r.last) && <><br />{tariffNote(r.last)}</>}<br />{fmtDate(r.last.date)}</> : '-'}</td>
                   <td className="reading-fill" />
-                  <td className="reading-fill" />
+                  <td className="reading-fill">{r.twoTariffs && <>HT:<br /><br />NT:</>}</td>
                   <td className="reading-fill" />
                 </tr>
               ))}

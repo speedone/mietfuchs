@@ -16,6 +16,7 @@ import { dayAfter, germanDate, LAW_AS_OF, valueAt } from '../../shared/law/regis
 import { co2SelfSupply, halfSplitEnactedOn } from '../../shared/law/co2kostaufg.ts'
 import { lineRoot, sameLine, unitBasisOf } from '../../shared/heatingPeriod.ts'
 import { parseMeterValue } from './tenantChange'
+import { isStandProblem, lowKey, parseTariffs, type Stand } from './tariffInput'
 import { ambiguousText, ambiguousThousands, parseNumberDe } from './numbers'
 import { asksCo2Facts } from './fuelForm'
 import { kindAt, type KindUnit } from '../../shared/unitKind.ts'
@@ -704,7 +705,7 @@ export function heatingPlantBody(form: HeatingForm, units: readonly UnitInfo[], 
 // Heizung PR 16: Contracting und die Angaben zur Umstellung (`contractingSwap`); fehlen sie, fragt der Tausch nicht.
 export type SwapForm = { date: string; energy: HeatingEnergy | ''; name: string; previousName: string; takesOverStock: 'yes' | 'no'; meterValues?: Record<string, string>
   contracting?: boolean; deliverySince?: string; previousSupply?: '' | PreviousSupply; announcedOn?: string }
-export type SwapBody = { date: string; energy: HeatingEnergy; name: string; previousName: string; takesOverStock?: boolean; meterReadings?: { meterId: string; value: number }[]
+export type SwapBody = { date: string; energy: HeatingEnergy; name: string; previousName: string; takesOverStock?: boolean; meterReadings?: ({ meterId: string } & Stand)[]
   contracting?: boolean; heatDeliverySince?: string; previousSupply?: PreviousSupply; switchAnnouncedOn?: string }
 
 // Bei der eigenen Heizkostenabrechnung fragt der Tausch die Stände der Zähler der Anlage (Wärme am
@@ -729,11 +730,17 @@ export const canSwap = (p: Pick<HeatingPlant, 'endsOn' | 'supply' | 'separateSpa
 // Vorbelegung „Ja“: Wer den Kessel tauscht, verheizt den Brennstoff im Tank meist weiter.
 export const emptySwapForm = (p: Pick<HeatingPlant, 'name'>): SwapForm => ({ date: '', energy: '', name: '', previousName: p.name, takesOverStock: 'yes' })
 
-export function swapBody(form: SwapForm, previous: Pick<HeatingPlant, 'energy'>, plantMeters: readonly Pick<Meter, 'id' | 'name'>[] = []): { body: SwapBody } | { error: string } {
+export function swapBody(form: SwapForm, previous: Pick<HeatingPlant, 'energy'>, plantMeters: readonly Pick<Meter, 'id' | 'name'>[] = [], both: ReadonlySet<string> = new Set()): { body: SwapBody } | { error: string } {
   if (form.date === '') return { error: 'Bitte wählen Sie den Tag, an dem die neue Heizung in Betrieb ging.' }
   if (form.energy === '') return { error: 'Womit heizt die neue Heizung?' }
-  const meterReadings: { meterId: string; value: number }[] = []
+  const meterReadings: ({ meterId: string } & Stand)[] = []
   for (const m of plantMeters) {
+    if (both.has(m.id)) {
+      const stand = parseTariffs(form.meterValues?.[m.id] ?? '', form.meterValues?.[lowKey(m.id)] ?? '')
+      if (isStandProblem(stand)) return { error: `Zähler „${m.name}“: ${stand.text}` }
+      if (stand !== null) meterReadings.push({ meterId: m.id, ...stand })
+      continue
+    }
     const text = (form.meterValues?.[m.id] ?? '').trim()
     if (text === '') continue
     const value = parseMeterValue(text)

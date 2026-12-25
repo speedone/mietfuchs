@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  extractReadingList, listPagesOf, READING_CHECK_COLUMN, READING_LIST_MAX_PAGES, READING_LIST_PROMPT, READING_LIST_SCHEMA, READING_READ_COLUMN, READING_SOURCE_COLUMN, readingListCsv, readingListFromAnswer,
+  extractReadingList, listPagesOf, READING_CHECK_COLUMN, READING_LIST_MAX_PAGES, READING_LIST_PROMPT, READING_LIST_SCHEMA, READING_READ_COLUMN, READING_SOURCE_COLUMN, readingListCsv, readingListFromAnswer, readingListRequest,
   type ReadingListRow,
 } from '../src/extractReadingList.ts'
 import { readCsv } from '../src/tableImport/csv.ts'
@@ -433,4 +433,46 @@ test('Antwort: laufende Nummer, Uhrzeit und Monat zählen nicht als Stand', () =
   }
   // Ohne Zählernummer dahinter ist die Zahl am Anfang keine laufende Nummer: Sie kann der Stand sein.
   assert.deepEqual(readingListFromAnswer({ readings: [{ meterNumber: '4711', date: '31.12.2025', value: '1234', text: '4711 Hauptzähler 31.12.2025 1234' }] }, 1).rows.map((r) => r.check), [undefined])
+})
+
+// ---------- Zwei Tarife (#1023) ----------
+
+test('Zwei Tarife: Anfrage und Antwort ohne Zähler mit zwei Tarifen bleiben, wie sie waren', () => {
+  assert.deepEqual(readingListRequest(false), { prompt: READING_LIST_PROMPT, schema: READING_LIST_SCHEMA })
+  assert.ok(!READING_LIST_PROMPT.includes('NT'))
+  const two = readingListRequest(true)
+  assert.match(two.prompt, /"lowValue"/)
+  assert.ok(two.schema.properties.readings.items.required.includes('lowValue'))
+  // Ungefragt gelieferte Angaben kommen nicht weiter
+  const { rows } = readingListFromAnswer({ readings: [{ meterNumber: 'ST-1', date: '31.12.2025', value: '1400', lowValue: '700', text: 'ST-1 31.12.2025 1400' }] }, 1)
+  assert.equal('lowValue' in (rows[0] ?? {}), false)
+})
+
+test('Zwei Tarife: HT und NT aus einer Zeile, beide gegengeprüft; der andere Tarif ist keine Rückfrage', () => {
+  const answer = (value: string, lowValue: string, text: string) => ({ readings: [{ meterNumber: 'ST-1', meterName: '', unit: '', date: '31.12.2025', value, lowValue, text }] })
+  const read = (value: string, lowValue: string, text: string, page?: string) => readingListFromAnswer(answer(value, lowValue, text), 1, page, true)
+  const line = 'ST-1 31.12.2025 HT 1.400,5 NT 700,25'
+  const good = read('1.400,5', '700,25', line, `Ablesung\n${line}`)
+  assert.deepEqual(good.dropped, [])
+  assert.deepEqual([good.rows[0]?.value, good.rows[0]?.lowValue, good.rows[0]?.check], ['1.400,5', '700,25', undefined])
+  // Eine dritte Zahl bleibt eine Rückfrage
+  assert.match(read('1400', '700', 'ST-1 31.12.2025 1400 700 2100').rows[0]?.check ?? '', /mehrere Zahlen/)
+  // Erfunden oder doppelt genommen: weg, mit Grund
+  assert.match(read('1400', '701', 'ST-1 31.12.2025 1400 700').dropped[0]?.reason ?? '', /701 steht nicht/)
+  assert.match(read('1400', '1400', 'ST-1 31.12.2025 1400 700').dropped[0]?.reason ?? '', /nur einmal/)
+  assert.deepEqual(read('0', '0', 'ST-1 31.12.2025 0 0').rows.map((r) => [r.value, r.lowValue]), [['0', '0']])
+  assert.match(read('1400', '700', 'ST-1 31.12.2025 1400 700', 'ST-1 31.12.2025 1400\nST-2 31.12.2025 700').dropped[0]?.reason ?? '', /nicht in derselben Zeile/)
+  assert.match(read('1400', 'x', 'ST-1 31.12.2025 1400 x').dropped[0]?.reason ?? '', /„x“ ist keine Zahl/)
+  // Eine Zeile mit einem Stand (Wasser) hat kein NT
+  assert.equal('lowValue' in (read('5', '', 'ST-1 31.12.2025 5').rows[0] ?? {}), false)
+})
+
+test('Zwei Tarife: Die gelesene Liste trägt die Spalte „Stand NT“ nur, wenn eine Zeile sie hat', () => {
+  const row = { page: 1, meterNumber: 'ST-1', meterName: '', unit: '', date: '31.12.2025', value: '1400', text: 'x' }
+  assert.ok(!readingListCsv([row], { pages: 1 }).includes('NT'))
+  const csv = readingListCsv([{ ...row, lowValue: '700' }, { ...row, meterNumber: 'KW-1' }], { pages: 1 })
+  const [head, first, second] = csv.split('\r\n')
+  assert.match(head ?? '', /Datum;Stand;Stand NT;Text aus der Datei/)
+  assert.match(first ?? '', /31\.12\.2025;1400;700;x/)
+  assert.match(second ?? '', /31\.12\.2025;1400;;x/)
 })

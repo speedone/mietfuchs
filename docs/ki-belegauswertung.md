@@ -56,7 +56,9 @@ Steht in der Zeile nur der Vorjahresstand ohne Datum und das Ablesedatum nur im 
 erkennen; dann ist die Vorschau mit dem Text der Datei neben jedem Stand deine Kontrolle. Ist der Text einer Seite länger als 20000 Zeichen, liest Mietfuchs ihn gekürzt und sagt es dir. Danach geht die Liste denselben Weg wie eine Tabelle: Vorschau mit
 dem Text der Datei neben jedem Stand (bei einem Foto „Von der KI gelesene Zeile“; ein Datum aus dem Kopf der Liste ist
 markiert), Auswahl der Zähler, Rückfragen, schon erfasste Stände übersprungen, „Rückgängig“ im Verlauf. Gespeichert wird
-erst mit „Einlesen“, die Liste selbst gar nicht. Bei einem Dienst im Internet geht die Liste (Text und Seitenbilder) erst
+erst mit „Einlesen“, die Liste selbst gar nicht. Hat das Objekt einen Stromzähler mit zwei Tarifen, fragt Mietfuchs die KI auch
+nach dem Stand NT und prüft beide Stände genauso; HT und NT müssen in derselben Zeile stehen. Von einem Zählerfoto liest sie nur
+einen Stand, den anderen trägst du ein. Bei einem Dienst im Internet geht die Liste (Text und Seitenbilder) erst
 nach der Bestätigung unten dorthin; mit einem Dienst auf dem eigenen Rechner bleibt sie dort. Für dichte Listen schickt der Browser Seitenbilder mit 1800 Bildpunkten
 statt 1200; die Bilder dürfen zusammen höchstens 60 MB groß sein, und die ganze Liste darf höchstens eine Stunde dauern.
 

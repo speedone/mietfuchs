@@ -1839,6 +1839,23 @@ export const GLOSSARY = {
     norm: '§ 40 Abs. 2 Nr. 5 EnWG',
     needed: 'Freiwillig. Sie brauchen sie, wenn Sie einen Stromzähler anmelden, ummelden oder seinen Stand melden, etwa für den Allgemeinstrom oder eine leere Wohnung. Sie steht auf der Stromrechnung. Verbrauch und Abrechnung nutzen sie nicht.',
   },
+  // #1023: Wortlaut § 556a Abs. 1 Satz 2 BGB gelesen am 25.12.2026. Ein Urteil zu HT und NT fand sich nicht; dass die Summe
+  // genügt, steht deshalb als Auslegung da.
+  twoTariffs: {
+    topic: 'meters',
+    title: 'Zwei Tarife (HT und NT)',
+    short: 'Ein Stromzähler mit zwei Tarifen zeigt zwei Stände: HT (Hochtarif, meist tagsüber) und NT (Niedertarif, meist nachts). Mietfuchs fragt beide ab, zeigt den Verbrauch je Tarif und verteilt die Kosten nach der Summe.',
+    more: [
+      'Kosten, die vom erfassten Verbrauch abhängen, sind nach einem Maßstab umzulegen, der dem unterschiedlichen Verbrauch Rechnung trägt (§ 556a Abs. 1 Satz 2 BGB). Dass dafür die Summe aus HT und NT genügt, ist eine Auslegung; ein Urteil dazu haben wir nicht gefunden.',
+      'Getrennte Preise je Tarif rechnet Mietfuchs nicht. Ist der Strom nachts viel günstiger und verbrauchen die Wohnungen nachts sehr unterschiedlich viel, zahlt mit der Summe die eine etwas zu viel und die andere etwas zu wenig.',
+      'Viele Zähler zeigen Kennzahlen statt HT und NT: 1.8.1 und 1.8.2 sind die beiden Tarife. Welcher davon HT ist, ist je nach Netzbetreiber verschieden. Vergleichen Sie die Stände mit Ihrer Stromrechnung oder fragen Sie den Messstellenbetreiber. 1.8.0 ist die Summe; sie gehört weder zu HT noch zu NT. Verteilt wird die Summe; wichtig ist, die Tarife immer gleich zuzuordnen.',
+      'Haben Sie bisher nur HT abgelesen, wählen Sie das beim Umstellen im Formular des Zählers aus und tragen den Stand NT am Tag der letzten Ablesung nach. Bis dahin zählt HT, danach die Summe. Zählt deshalb in einem Abrechnungszeitraum nur HT, weist die Abrechnung darauf hin.',
+      'Wird ein Zähler mit einem Tarif gegen einen mit zweien getauscht, erfassen Sie einen Zählerwechsel und haken „Der neue Zähler hat zwei Tarife“ an. Zwei getrennte Zähler für HT und NT, die Sie schon angelegt haben, können so bleiben; verteilt wird gleich.',
+    ],
+    example: 'Am 31.12.2024 zeigt der Zähler HT 4.000 und NT 2.000 kWh, am 31.12.2025 HT 5.200 und NT 2.800 kWh. Verbraucht sind 1.200 kWh in HT und 800 kWh in NT, verteilt wird nach 2.000 kWh.',
+    norm: '§ 556a Abs. 1 BGB',
+    needed: 'Nur, wenn der Zähler zwei Stände zeigt, etwa bei einer Wärmepumpe, einer Nachtspeicherheizung oder einem Vertrag mit Nachtstrom. Wählen Sie im Formular des Zählers bei „Tarife“ zwei Tarife.',
+  },
   // Heizung PR 21 (#98): Eichfrist. Wortlaut § 34, Anlage 7 und 8 MessEV, §§ 33, 37 MessEG und der Leitsatz c
   // von BGH VIII ZR 112/10 gelesen am 12.10.2026.
   meterCalibration: {

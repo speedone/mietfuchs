@@ -46,6 +46,8 @@ const FIELD_NAMES: Record<string, string> = {
   percent: 'Anteil in Prozent',
   value: 'Zählerstand',
   old_end_value: 'Endstand des alten Zählers',
+  low_value: 'Zählerstand NT',
+  old_end_low_value: 'Endstand NT des alten Zählers',
   deposit_cents: 'Kaution',
   name: 'Name',
   tenant_name: 'Name des Mieters',

@@ -38,7 +38,9 @@ export type SheetRow = {
   meterNumber: string
   typeLabel: string
   unit: string
-  last: { value: number; date: string } | null
+  last: { value: number; lowValue?: number; date: string } | null
+  // Zwei Tarife (#1023): zwei Stände zum Eintragen
+  twoTariffs: boolean
   mark: CalibrationMark | null
 }
 
@@ -48,7 +50,7 @@ export type ReadingSheet = { groups: SheetGroup[]; count: number }
 
 function lastReading(meterId: string, readings: readonly Reading[]): SheetRow['last'] {
   const last = lastReadingOf(meterId, readings)
-  return last === null ? null : { value: last.value, date: last.date }
+  return last === null ? null : { value: last.value, ...(last.lowValue != null ? { lowValue: last.lowValue } : {}), date: last.date }
 }
 
 /** Die Wohnungen, an denen eigene Zähler hängen (ohne die der Heizanlage): nur für sie gibt es ein Blatt. */
@@ -83,6 +85,7 @@ export function buildReadingSheet(input: {
     typeLabel: METER_TYPE_LABELS[m.type],
     unit: m.unit,
     last: lastReading(m.id, readings),
+    twoTariffs: m.twoTariffs === true,
     mark: calibrationMark(m, year),
   })
   const groups: SheetGroup[] = []

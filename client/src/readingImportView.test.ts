@@ -1,6 +1,6 @@
 // Zählerstände einlesen (#695): Antworten, Sätze und die Auswahl der gezeigten Zeilen, ohne DOM.
 import { expect, test } from 'vitest'
-import { dateNotInLine, linesText, numberOptions, numberQuestionHint, readingDecisionsOf, readingDoneText, readingOpenText, readingPreviewText, shownRows, SKIP_METER, sourceColumnLabel, standText } from './readingImportView'
+import { dateNotInLine, linesText, numberOptions, numberQuestionHint, readingDecisionsOf, readingDoneText, readingOpenText, readingPreviewText, shownRows, SKIP_METER, sourceColumnLabel, standLines, standText } from './readingImportView'
 import type { ReadingImportSummary } from './types'
 
 const summary = (over: Partial<ReadingImportSummary> = {}): ReadingImportSummary =>
@@ -89,4 +89,12 @@ test('Schreibweise wählen: beide Lesarten mit ihrem Zeichen, die mit Nachkommas
   ])
   expect(numberQuestionHint({ lines: [2, 7], conflict: false })).toBe('Kein anderer Stand der Spalte entscheidet es. Betrifft Zeilen 2, 7; die Wahl gilt für alle Stände dieser Art in der Datei.')
   expect(numberQuestionHint({ lines: [3], conflict: true })).toMatch(/^Die Spalte enthält Stände in beiden Schreibweisen\. Betrifft Zeile 3;/)
+})
+
+test('Zwei Tarife (#1023): Summe, beide Stände und der Text der Datei, wenn er anders aussieht', () => {
+  expect(standLines({ value: 2100, lowValue: 700, valueText: '1400', lowText: '700' }, 'kWh')).toEqual(['2100 kWh', 'HT 1400, NT 700'])
+  expect(standLines({ value: 2100.5, lowValue: 700, valueText: '1.400,5', lowText: '700' }, 'kWh')).toEqual(['2100,5 kWh', 'HT 1400,5, NT 700', 'Datei: HT 1.400,5, NT 700'])
+  expect(standLines({ valueText: '1.400', lowText: '700' }, 'kWh')).toEqual(['HT 1.400, NT 700'])
+  expect(standLines({ valueText: '', lowText: '700' }, 'kWh')).toEqual(['HT -, NT 700'])
+  expect(standLines({ value: 123.456, valueText: '123.456' }, 'm³')).toEqual(['123,456 m³ (Datei: 123.456)'])
 })

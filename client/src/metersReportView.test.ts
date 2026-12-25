@@ -95,9 +95,9 @@ test('Blatt: auf Wunsch zwei leere Spalten zum Eintragen, sonst dieselben Zellen
 test('Datei: feste Spalten, Zahlen mit Komma, Belegung und Schätzung als Wort', () => {
   const lines = metersCsv(view([linden], filter('meter:strom'))).split('\r\n')
   expect(lines[0]).toBe(`\ufeff${METERS_CSV_HEADER}`)
-  expect(lines[1]).toBe('Lindenweg;Strom (Allgemein);Hausstrom;ST-1;Haus (Hauptzähler);;1234,5;kWh;31.12.2025;;;')
-  expect(lines[4]).toBe('Lindenweg;Strom (Allgemein);Strom OG;ST-3;OG;leer;77;kWh;30.11.2026;ja;;41373559241')
-  expect(METERS_CSV_HEADER.split(';')).toHaveLength(12)
+  expect(lines[1]).toBe('Lindenweg;Strom (Allgemein);Hausstrom;ST-1;Haus (Hauptzähler);;1234,5;kWh;31.12.2025;;;;')
+  expect(lines[4]).toBe('Lindenweg;Strom (Allgemein);Strom OG;ST-3;OG;leer;77;kWh;30.11.2026;ja;;41373559241;')
+  expect(METERS_CSV_HEADER.split(';')).toHaveLength(13)
 })
 
 // Durchsicht #1267

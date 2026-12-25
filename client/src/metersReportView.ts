@@ -1,5 +1,6 @@
 // Bericht „Zähler“ (#1262), als reine Regel: alle Zähler eines oder mehrerer Objekte, je Zählerart eine Tabelle, mit letztem Stand.
-// Keine Summe: Ein Hauptzähler misst, was die Wohnungszähler auch messen. HT und NT sind in Mietfuchs zwei Zähler, also zwei Zeilen.
+// Keine Summe: Ein Hauptzähler misst, was die Wohnungszähler auch messen. Sind HT und NT als zwei Zähler angelegt, sind es zwei
+// Zeilen; ein Zähler mit zwei Tarifen (#1023) nennt beide Stände unter der Summe.
 import { csvField, textField } from '../../shared/csv.ts'
 import { isRetired, lastReadingOf } from '../../shared/meterState.ts'
 import { METER_TYPE_LABELS } from '../../shared/wording.ts'
@@ -9,6 +10,7 @@ import type { PrintList } from './printList'
 import { meterTest, stateTest, unitTest, type GroupingId, type MeterPlace, type ReportFilter, type UnitFacts } from './reportFilter'
 import { printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
 import { namesText } from './tenantResultsView'
+import { tariffNote } from './tariffInput'
 import type { HeatingPlant, Meter, MeterType, Reading, Tenancy, Unit } from './types'
 import { unitFactsOf } from './unitFacts'
 
@@ -61,7 +63,7 @@ export function meterLines(parts: readonly MetersPart[], today: string): MeterLi
 const lastCell = (l: MeterLine): string[] => {
   const { last, meter } = l
   if (last === null) return ['noch nicht abgelesen', meter.unit ? `zählt ${meter.unit}` : '']
-  return [`${last.value.toLocaleString('de-DE', { maximumFractionDigits: 3 })}${meter.unit ? `\u00a0${meter.unit}` : ''}`, `${fmtDate(last.date)}${last.estimated ? ', geschätzt' : ''}`]
+  return [`${last.value.toLocaleString('de-DE', { maximumFractionDigits: 3 })}${meter.unit ? `\u00a0${meter.unit}` : ''}`, tariffNote(last) ?? '', `${fmtDate(last.date)}${last.estimated ? ', geschätzt' : ''}`]
 }
 const columnsFor = (lines: readonly MeterLine[], across: boolean): ReportColumn<MeterLine>[] => [
   ...(across ? [{ label: 'Objekt', lines: (l: MeterLine) => [l.part.name] }] : []),
@@ -108,12 +110,13 @@ export function metersView(parts: readonly MetersPart[], all: readonly MeterLine
 // ---------- Datei und Blatt ----------
 
 // Die Kopfzeile fällt unter die Zusage der übrigen Dateien (docs/daten-backup.md)
-export const METERS_CSV_HEADER = 'Objekt;Zählerart;Zähler;Zählernummer;Zuordnung;Belegung;Letzter Stand;Einheit;Abgelesen am;Geschätzt;Ausgebaut;Marktlokation'
+export const METERS_CSV_HEADER = 'Objekt;Zählerart;Zähler;Zählernummer;Zuordnung;Belegung;Letzter Stand;Einheit;Abgelesen am;Geschätzt;Ausgebaut;Marktlokation;Davon NT'
 export function metersCsv(v: Pick<MetersView, 'lines'>): string {
   const rows = v.lines.map((l) => [
     textField(l.part.name), csvField(METER_TYPE_LABELS[l.meter.type]), textField(l.meter.name), textField(l.meter.meterNumber ?? ''), textField([l.where, l.room].filter(Boolean).join(', ')),
     l.place === 'vacant' ? 'leer' : l.place === 'occupied' ? 'belegt' : '', l.last === null ? '' : String(l.last.value).replace('.', ','), textField(l.meter.unit),
     l.last === null ? '' : fmtDate(l.last.date), l.last?.estimated ? 'ja' : '', l.retired ? 'ja' : '', textField(l.meter.marketLocation ?? ''),
+    l.last?.lowValue == null ? '' : String(l.last.lowValue).replace('.', ','),
   ].join(';'))
   return `\ufeff${[METERS_CSV_HEADER, ...rows].join('\r\n')}\r\n`
 }

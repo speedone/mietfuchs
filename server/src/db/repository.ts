@@ -53,6 +53,8 @@ import { cleanLockKeyKind, LOCK_KEY_COUNT_MAX, LOCK_KEY_KIND_MAX, LOCK_KEYS_MAX,
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
 import { normalizeMarketLocation } from '../../../shared/marketLocation.ts'
+import { latestReading } from '../../../shared/readingQuestion.ts'
+import { BACK_TO_ONE_TARIFF, BOTH_NEEDED, highOf, isTariffSwitch, singleStandsAfter, singleStandsText, SWITCH_NEEDS_REPLACEMENT, switchAfter, tariffProblem, tariffRemoval, withLowFrom, withoutSwitch } from '../../../shared/tariffs.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodOfService, periodsBetween, servicePeriodQuestion, rulesOf, spansTwoYears, startYearOf } from '../../../shared/period.ts'
 import { heatingPeriodsEndingIn, isObjectPeriod, plantRules, plantSpan, servesUnit, spanOf } from '../../../shared/heatingPeriod.ts'
@@ -1069,6 +1071,17 @@ function mergeMarketLocation(type: MeterType, current: Meter, body: unknown): st
   return sent
 }
 
+// #1023: nur am Stromzähler. Wechselt die Sparte, fällt die Angabe weg (Stände mit zwei Tarifen lehnt `guardTwoTariffs` dann ab).
+function mergeTwoTariffs(type: MeterType, current: Meter, body: unknown): boolean {
+  const sent = merged(body, 'twoTariffs', type === 'strom' && current.twoTariffs === true, (v) => {
+    if (v === null || v === undefined || v === false) return false
+    if (v === true) return true
+    throw new HeatingError(400, 'Ob der Zähler zwei Tarife hat, geben Sie mit ja oder nein an (twoTariffs: true oder false).')
+  })
+  if (sent && type !== 'strom') throw new HeatingError(400, 'Zwei Tarife (HT und NT) gibt es nur am Stromzähler. Wählen Sie einen Tarif oder die Sparte Strom.')
+  return sent
+}
+
 function mergeMeter(current: Meter, body: unknown): Meter {
   const heatingPlantId = merged(body, 'heatingPlantId', current.heatingPlantId ?? null, asNullableFilled)
   const type = merged(body, 'type', current.type, (v) => oneOfOrUndefined(METER_TYPES, v) ?? current.type)
@@ -1109,6 +1122,7 @@ function mergeMeter(current: Meter, body: unknown): Meter {
     // Was ein Zähler ohne Wohnung misst (#98): gespeichert wird nur `common`; `property` und `null` sind das Bisherige.
     ...(scope === 'common' ? { scope } : {}),
     marketLocation: mergeMarketLocation(type, current, body),
+    ...(mergeTwoTariffs(type, current, body) ? { twoTariffs: true as const } : {}),
   }
 }
 
@@ -1118,18 +1132,42 @@ function mergeReading(current: Reading, body: unknown): Reading {
   if (current.meterId !== '' && has(body, 'newCalibratedUntil')) {
     throw new HeatingError(400, 'Das Eichjahr eines neuen Zählers lässt sich nur beim Erfassen des Zählerwechsels mitgeben. Ändern Sie es über „Zähler bearbeiten“.')
   }
+  if (current.meterId !== '' && has(body, 'newTwoTariffs')) {
+    throw new HeatingError(400, 'Dass der neue Zähler zwei Tarife hat, lässt sich nur beim Erfassen des Zählerwechsels mitgeben.')
+  }
+  const low = mergeLowValue(current, body, 'value', 'lowValue', current.value)
+  // Die Umstellung auf zwei Tarife (#1023) bleibt eine: Ihr Stand HT endet und beginnt mit demselben Wert
+  const switchHigh = isTariffSwitch(current) && !has(body, 'oldEndValue') && low !== undefined ? highOf(merged(body, 'value', current.value, (v) => asNumber(v, 0)), low) : current.oldEndValue
+  const oldEndValue = merged(body, 'oldEndValue', switchHigh, asOptionalNumber)
+  const oldEndLow = mergeLowValue(current, body, 'oldEndValue', 'oldEndLowValue', current.oldEndValue)
   return {
     id: current.id,
     meterId: merged(body, 'meterId', current.meterId, (v) => asText(v, '')),
     date: merged(body, 'date', current.date, (v) => dayInput(DAY_LABELS.readingDate)(v) ?? ''),
     value: merged(body, 'value', current.value, (v) => asNumber(v, 0)),
     replacement: merged(body, 'replacement', current.replacement, asOptionalBoolean),
-    oldEndValue: merged(body, 'oldEndValue', current.oldEndValue, asOptionalNumber),
+    oldEndValue,
+    ...(low !== undefined ? { lowValue: low } : {}),
+    ...(oldEndLow !== undefined && oldEndValue !== undefined ? { oldEndLowValue: oldEndLow } : {}),
     note: merged(body, 'note', current.note, asOptionalText),
     // Grenze einer Ablesung aus dem Mieterwechsel (Heizung PR 10): der letzte Tag des bisherigen Nutzers.
     interimFor: merged(body, 'interimFor', current.interimFor, (v) => (typeof v === 'string' && ISO_DATE.test(v) ? v : undefined)),
     ...mergeReadingEstimate(current, body),
   }
+}
+
+// Der Teil NT eines Stands (#1023). Was keine Zahl ist, wird nicht still geleert. Ändert ein Rumpf die Summe und nennt den
+// Teil nicht (ein alter Tab), landete der ganze Unterschied still bei HT: Er wird abgelehnt.
+function mergeLowValue(current: Reading, body: unknown, sumKey: 'value' | 'oldEndValue', key: 'lowValue' | 'oldEndLowValue', sum: number | undefined): number | undefined {
+  const known = current[key]
+  if (known !== undefined && !has(body, key) && has(body, sumKey) && raw(body, sumKey) !== sum && typeof raw(body, sumKey) === 'number') {
+    throw new HeatingError(400, `${BOTH_NEEDED} Bitte laden Sie die Seite neu.`)
+  }
+  return merged(body, key, known, (v) => {
+    if (v === null || v === undefined) return undefined
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v
+    throw new HeatingError(400, 'Der Stand NT ist keine Zahl ab 0.')
+  })
 }
 
 // Geschätzte Ablesung (#98). `estimated` nur als Wahrheitswert; was keiner ist, wird abgelehnt statt still zu „abgelesen“,
@@ -1598,7 +1636,53 @@ async function guardSupplyReading(db: Executor, reading: Pick<Reading, 'meterId'
   }
 }
 
-async function guardReading(db: Executor, before: Reading | null, after: Reading): Promise<void> {
+// Zwei Tarife (#1023, shared/tariffs.ts): Jeder Weg zu einer Ablesung kommt hier vorbei. `switching`: Der Zähler bekommt
+// im selben Vorgang zwei Tarife, mit dieser Ablesung als Übergang (`createReading`, `meterCollection`).
+const readingsOfMeter = async (db: Executor, meterId: string, without: string): Promise<Reading[]> =>
+  (await readReadings(db)).filter((r) => r.meterId === meterId && r.id !== without)
+async function guardTariffs(db: Executor, before: Reading | null, after: Reading, switching = false, isSum = false): Promise<void> {
+  const [m] = await db.select({ twoTariffs: meters.twoTariffs }).from(meters).where(eq(meters.id, after.meterId))
+  const twoTariffs = switching || m?.twoTariffs === true
+  if (!twoTariffs && after.lowValue === undefined && after.oldEndLowValue === undefined) return
+  if (switching && after.lowValue === undefined) throw new HeatingError(400, BOTH_NEEDED)
+  const others = await readingsOfMeter(db, after.meterId, after.id)
+  const known = before !== null && before.meterId === after.meterId ? before : null
+  // NT an der letzten Ablesung vor der Umstellung nachgetragen: Geprüft wird, was `moveSwitch` danach schreibt
+  const from = known !== null && known.lowValue === undefined && after.lowValue !== undefined && after.oldEndLowValue === undefined ? switchAfter(after, others) : null
+  if (from !== null) {
+    const problem = tariffProblem({ twoTariffs }, movedSwitch(after), others.map((r) => (r.id === from.id ? withoutSwitch(r) : r)), { switching: true })
+    if (problem !== null) throw new HeatingError(400, problem)
+    return
+  }
+  const problem = tariffProblem(twoTariffs ? { twoTariffs } : {}, after, others, { switching, before: known, isSum })
+  if (problem !== null) throw new HeatingError(400, problem)
+  const single = singleStandsAfter(after, others)
+  if (single.length > 0) throw new HeatingError(409, singleStandsText(single))
+}
+
+const movedSwitch = (r: Reading): Reading => {
+  const { lowValue, ...single } = r
+  return lowValue === undefined ? r : withLowFrom({ ...single, value: highOf(r.value, lowValue) }, lowValue)
+}
+// Die Umstellung rückt auf die Ablesung vor, deren Stand NT nachgetragen wurde: HT und NT zählen dann ab ihr.
+async function moveSwitch(db: Executor, before: Reading, after: Reading): Promise<void> {
+  if (before.meterId !== after.meterId || before.lowValue !== undefined || after.lowValue === undefined) return
+  const from = switchAfter(after, await readingsOfMeter(db, after.meterId, after.id))
+  if (from === null) return
+  await guardSupplyReading(db, from)
+  await readingCollection.replace(db, movedSwitch(after))
+  await readingCollection.replace(db, withoutSwitch(from))
+}
+
+// Der Übergang auf zwei Stände bleibt, solange Stände mit NT an ihm hängen (`tariffRemoval`); mit dem letzten Stand NT
+// verliert der Zähler auch den zweiten Tarif, und das Umstellen fragt wieder, was die bisherigen Stände sind.
+async function releaseTariffStart(db: Executor, r: Reading): Promise<void> {
+  const answer = tariffRemoval(r, await readingsOfMeter(db, r.meterId, r.id))
+  if ('problem' in answer) throw new HeatingError(409, answer.problem)
+  if (answer.toOneTariff) await db.update(meters).set({ twoTariffs: null }).where(eq(meters.id, r.meterId))
+}
+
+async function guardReading(db: Executor, before: Reading | null, after: Reading, switching = false, isSum = false): Promise<void> {
   // Nur die Form: Rückfragen zu Rücklauf und Zukunft gehören nicht hierher.
   requireDay(before?.date, after.date, DAY_LABELS.readingDate, true)
   if (before === null || before.meterId !== after.meterId) {
@@ -1606,6 +1690,8 @@ async function guardReading(db: Executor, before: Reading | null, after: Reading
     if (!m) throw new HeatingError(400, goneText('Der Zähler dieser Ablesung'))
   }
   guardReadingEstimate(after)
+  if (before !== null && before.meterId !== after.meterId) await releaseTariffStart(db, before)
+  await guardTariffs(db, before, after, switching, isSum)
   if (before) await guardSupplyReading(db, before)
   await guardSupplyReading(db, after)
 }
@@ -2498,7 +2584,23 @@ async function closedHcaPeriodOf(db: Executor, m: Meter): Promise<string | null>
   return null
 }
 
-async function guardMeter(db: Executor, before: Meter | null, after: Meter): Promise<void> {
+// Ein Zähler mit Ständen bekommt oder verliert zwei Tarife (#1023). Meist wurde das Gerät getauscht, dann gehört ein
+// Zählerwechsel dazu: Sonst zählte der erste Stand des neuen Geräts gegen den letzten des alten. Dass die bisherigen
+// Stände schon die Summe aus HT und NT sind (`readingsAreSum`) oder nur HT (`lastLowValue`: der Stand NT am Tag des letzten,
+// geschrieben in `afterReplace`), sagt nur der Vermieter.
+async function guardTwoTariffs(db: Executor, before: Meter | null, after: Meter, body: unknown): Promise<void> {
+  const low = raw(body, 'lastLowValue') ?? undefined
+  if (low !== undefined && !(typeof low === 'number' && Number.isFinite(low) && low >= 0)) throw new HeatingError(400, 'Der Stand NT ist keine Zahl ab 0.')
+  const readingsAreSum = raw(body, 'readingsAreSum') === true
+  if (low !== undefined && readingsAreSum) throw new HeatingError(400, 'Die bisherigen Stände sind entweder die Summe aus HT und NT oder nur HT. Bitte geben Sie nur eines davon an.')
+  if (before === null || (before.twoTariffs === true) === (after.twoTariffs === true)) return
+  const own = await db.select({ lowValue: readings.lowValue, oldEndLowValue: readings.oldEndLowValue }).from(readings).where(eq(readings.meterId, before.id))
+  if (after.twoTariffs === true && own.length > 0 && !readingsAreSum && low === undefined) throw new HeatingError(409, SWITCH_NEEDS_REPLACEMENT)
+  if (after.twoTariffs !== true && own.some((r) => r.lowValue !== null || r.oldEndLowValue !== null)) throw new HeatingError(409, BACK_TO_ONE_TARIFF)
+}
+
+async function guardMeter(db: Executor, before: Meter | null, after: Meter, body?: unknown): Promise<void> {
+  await guardTwoTariffs(db, before, after, body)
   requireDay(before === null ? undefined : before.installedOn ?? null, after.installedOn, DAY_LABELS.installedOn, false)
   await sameProperty(db, after.propertyId, after.unitId ? [after.unitId] : [], 'Der Zähler')
   await guardRoomMeter(db, after)
@@ -3991,10 +4093,12 @@ const meterRow = (m: Meter) => ({
   heatingPlantId: m.heatingPlantId ?? null, heatingRole: m.heatingRole ?? null, remoteReadable: m.remoteReadable ?? null, installedOn: m.installedOn ?? null,
   hcaScale: m.hcaScale ?? null, ratingFactor: m.ratingFactor ?? null, calibratedUntil: m.calibratedUntil ?? null,
   scope: m.scope === 'common' ? ('common' as const) : null, marketLocation: m.marketLocation ?? null,
+  twoTariffs: m.twoTariffs === true ? true : null,
 })
 const readingRow = (r: Reading) => ({
   id: r.id, meterId: r.meterId, date: r.date, value: r.value,
   replacement: orNull(r.replacement), oldEndValue: orNull(r.oldEndValue), note: orNull(r.note),
+  lowValue: orNull(r.lowValue), oldEndLowValue: orNull(r.oldEndLowValue),
   interimFor: orNull(r.interimFor),
   estimated: r.estimated === true ? true : null, estimateReason: r.estimated === true ? orNull(r.estimateReason) : null,
 })
@@ -4318,6 +4422,16 @@ const meterCollection: Collection<Meter> = {
   merge: mergeMeter,
   insert: async (db, m) => { await db.insert(meters).values(meterRow(m)) },
   replace: async (db, m) => { await db.update(meters).set(meterRow(m)).where(eq(meters.id, m.id)) },
+  // #1023: Bisher war nur HT abgelesen; der Stand NT kommt an den letzten Stand (`withLowFrom`).
+  afterReplace: async (db, before, after, body) => {
+    const low = raw(body, 'lastLowValue')
+    if (typeof low !== 'number' || before.twoTariffs === true || after.twoTariffs !== true) return
+    const last = latestReading((await readReadings(db)).filter((r) => r.meterId === after.id))
+    if (!last) return
+    const next = withLowFrom(last, low)
+    await guardReading(db, last, next, true)
+    await readingCollection.replace(db, next)
+  },
   // Heizung PR 12 (Durchsicht von #241, M1): Ein Heizkostenverteiler, der in einer abgeschlossenen
   // Heizperiode zählt, bleibt; mit ihm fielen seine Ablesungen (CASCADE).
   remove: async (db, id) => {
@@ -4334,7 +4448,9 @@ const meterCollection: Collection<Meter> = {
 }
 
 const readingCollection: Collection<Reading> = {
-  guard: guardReading,
+  // `valueIsSum` (#1023): Das Feld fragte beim Berichtigen ausdrücklich nach der Summe aus HT und NT
+  guard: (db, before, after, body) => guardReading(db, before, after, false, raw(body, 'valueIsSum') === true),
+  afterReplace: moveSwitch,
   read: readReadings,
   empty: emptyReading,
   merge: mergeReading,
@@ -4342,8 +4458,11 @@ const readingCollection: Collection<Reading> = {
   replace: async (db, r) => { await db.update(readings).set(readingRow(r)).where(eq(readings.id, r.id)) },
   // Eine Ablesung des Versorgungszählers in einer abgeschlossenen Heizperiode bleibt (Heizung PR 7).
   remove: async (db, id) => {
-    const [r] = await db.select({ meterId: readings.meterId, date: readings.date }).from(readings).where(eq(readings.id, id))
-    if (r) await guardSupplyReading(db, r)
+    const r = (await readReadings(db)).find((x) => x.id === id)
+    if (r) {
+      await guardSupplyReading(db, r)
+      await releaseTariffStart(db, r)
+    }
     await db.delete(readings).where(eq(readings.id, id))
   },
 }
@@ -4420,23 +4539,28 @@ export async function createEntity(db: Database, coll: CollectionName, id: strin
 // Wechsel die Warnung des ausgebauten Geräts stehen, und wer sie ernst nahm, musste den Zähler eigens bearbeiten.
 // `newCalibratedUntil` ist keine Spalte der Ablesung, sondern ein Teilrumpf für den Zähler: Ablesung und Jahr gehen in
 // einer Transaktion hinein, eine abgelehnte Jahreszahl nimmt also die Ablesung mit. Ohne den Schlüssel bleibt alles
-// wie bisher (createEntity). Nur bei einem Wechsel, denn sonst ist es dasselbe Gerät und das Jahr gehört ins
+// wie bisher (createEntity). `newTwoTariffs` ebenso (#1023): Das neue Gerät hat zwei Tarife. Nur bei einem Wechsel, denn sonst ist es dasselbe Gerät und das Jahr gehört ins
 // Zählerformular; geprüft wird das Jahr wie dort (`guardMeter`, auch: nie am Heizkostenverteiler). `null` gilt wie
 // nicht gesendet (Durchsicht): Es löschte sonst still das Jahr am Zähler, und die Oberfläche sendet ein leeres Feld nie.
 export async function createReading(db: Database, id: string, body: unknown): Promise<CollectionEntity> {
-  const { newCalibratedUntil, ...rest } = isObject(body) ? Object(body) as Record<string, unknown> : {}
-  if (newCalibratedUntil === undefined || newCalibratedUntil === null) return createEntity(db, 'readings', id, isObject(body) ? rest : body)
+  const { newCalibratedUntil: year, newTwoTariffs, ...rest } = isObject(body) ? Object(body) as Record<string, unknown> : {}
+  const newCalibratedUntil = year ?? undefined
+  const switching = newTwoTariffs === true
+  const already = switching && (await readMeters(db)).some((m) => m.id === raw(body, 'meterId') && m.twoTariffs === true)
+  if (newCalibratedUntil === undefined && !switching) return createEntity(db, 'readings', id, isObject(body) ? rest : body)
   const reading = mergeReading(emptyReading(id), rest)
+  if (reading.replacement !== true && switching) throw new HeatingError(400, 'Zwei Tarife bekommt ein Zähler hier nur mit einem Zählerwechsel. Haken Sie „Zählerwechsel“ an.')
   if (reading.replacement !== true) {
     throw new HeatingError(400, 'Das Eichjahr eines neuen Zählers gibt es nur bei einem Zählerwechsel. Ändern Sie das Eichjahr sonst über „Zähler bearbeiten“.')
   }
   await db.transaction(async (tx) => {
-    await guardReading(tx, null, reading)
+    await guardReading(tx, null, reading, switching && !already)
     await readingCollection.insert(tx, reading)
     const meter = (await readMeters(tx)).find((m) => m.id === reading.meterId)
     if (!meter) return
-    const next = mergeMeter(meter, { calibratedUntil: newCalibratedUntil })
-    await guardMeter(tx, meter, next)
+    const next = mergeMeter(meter, { ...(newCalibratedUntil !== undefined ? { calibratedUntil: newCalibratedUntil } : {}), ...(switching ? { twoTariffs: true } : {}) })
+    // Der Zählerwechsel steht jetzt da, die Stände davor gehören zum alten Gerät
+    await guardMeter(tx, meter, next, { readingsAreSum: switching })
     await meterCollection.replace(tx, next)
   })
   const gespeichert = await findEntity(db, 'readings', id)
@@ -5086,12 +5210,13 @@ export async function changeTenant(
     if (value === undefined) throw new TenantChangeError(400, `Der Zählerstand für „${meter.name}“ ist keine gültige Zahl.`)
     if (gesehen.has(meter.id)) throw new TenantChangeError(400, `Für den Zähler „${meter.name}“ stehen zwei Stände da.`)
     gesehen.add(meter.id)
+    const lowValue = raw(angabe, 'lowValue')
     const datum = raw(angabe, 'date')
     if (datum !== undefined && datum !== null && !isIsoDate(datum)) {
       throw new TenantChangeError(400, `Das Ablesedatum für „${meter.name}“ ist kein Datum. Bitte wählen Sie es im Kalender.`)
     }
     ablesungen.push(mergeReading(emptyReading(nextId()), {
-      meterId: meter.id, date: typeof datum === 'string' ? datum : end, value, note: `Zwischenablesung Mieterwechsel ${current.tenantName}`, interimFor: end,
+      meterId: meter.id, date: typeof datum === 'string' ? datum : end, value, ...(lowValue != null ? { lowValue } : {}), note: `Zwischenablesung Mieterwechsel ${current.tenantName}`, interimFor: end,
     }))
   }
   // Keine Zwischenablesung: nicht möglich oder nicht durchgeführt (Heizung PR 10, Abweichung 8).
@@ -5127,7 +5252,16 @@ export async function changeTenant(
   await db.transaction(async (tx) => {
     await guardTenancy(tx, current, beendet, { end })
     await keepingArrears(tx, () => tenancyCollection.replace(tx, beendet))
-    for (const ablesung of ablesungen) await readingCollection.insert(tx, ablesung)
+    for (const ablesung of ablesungen) {
+      try {
+        await guardTariffs(tx, null, ablesung)
+      } catch (e) {
+        // Mehrere Zähler in einem Formular: Der Satz nennt den gemeinten
+        if (e instanceof HeatingError) throw new TenantChangeError(400, `${zaehler.find((m) => m.id === ablesung.meterId)?.name ?? 'Zähler'}: ${e.message}`)
+        throw e
+      }
+      await readingCollection.insert(tx, ablesung)
+    }
     if (luecke) {
       await tx.delete(interimReadingGaps).where(and(eq(interimReadingGaps.unitId, current.unitId), eq(interimReadingGaps.date, end)))
       await tx.insert(interimReadingGaps).values({ unitId: current.unitId, date: end, status: luecke.status, reason: luecke.reason })

@@ -9,6 +9,7 @@
 // seit dem letzten Wechsel: Das Eichjahr ist eine Angabe zum heutigen Gerät (Plan PR 21, Abweichung 6).
 // Weil „nach Ablauf“ mit dem Datum nur zunimmt, genügt die jüngste benutzte Ablesung.
 import { dayBefore } from '../../shared/law/register.ts'
+import { isTariffSwitch } from '../../shared/tariffs.ts'
 import type { SnapshotReading } from './snapshot.ts'
 
 type Period = { from: string; to: string }
@@ -41,6 +42,7 @@ export function readingsUsedFor(readings: readonly SnapshotReading[], period: Pe
 // alten Geräts (Prüfung des Plans, K8). Sonst genügt die jüngste benutzte Ablesung: Sie stammt vom heutigen
 // Gerät, und weil die Ablesungen des alten Geräts früher liegen, ist keine davon nach Ablauf, ohne dass es
 // die jüngste auch ist. Eine eigene Auswahl der Ablesungen je Gerät fände also nichts zusätzlich.
+// Eine Umstellung auf zwei Tarife (#1023) ist kein Wechsel: Das Gerät und sein Eichjahr bleiben.
 export function calibrationOverdue(
   calibratedUntil: number | null | undefined,
   readings: readonly SnapshotReading[],
@@ -48,7 +50,7 @@ export function calibrationOverdue(
 ): { lastDate: string } | null {
   if (calibratedUntil === null || calibratedUntil === undefined) return null
   const used = readingsUsedFor(readings, period)
-  const lastReplacement = used.filter((x) => x.replacement === true).at(-1)
+  const lastReplacement = used.filter((x) => x.replacement === true && !isTariffSwitch(x)).at(-1)
   if (lastReplacement && lastReplacement.date >= period.to) return null
   const last = used.at(-1)
   return last && last.date > `${calibratedUntil}-12-31` ? { lastDate: last.date } : null

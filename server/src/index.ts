@@ -156,7 +156,7 @@ import { decisionsOf, importToken, planBankImport, type ImportDecision, type Imp
 import { looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/read.ts'
 import { suggestForQuestion } from './bank/importSuggest.ts'
 import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
-import { planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
+import { hasTwoTariffMeter, planReadingImport, READING_TEMPLATE, READING_TEMPLATE_TWO_TARIFFS, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
 import { closedForReadings, closedHeatingOf } from './tableImport/closedReadings.ts'
 import { heatingClosedForTenancy } from './tableImport/heatingClosed.ts'
 import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportTitle, tenancyImportToken, tenancyTableProblem, type TenancyImportPlan } from './tableImport/tenancyImport.ts'
@@ -1713,11 +1713,11 @@ async function readingTablePlanOf(db: Database, req: Request): Promise<ReadingTa
   if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
   const read = readCsv(file.buffer)
   if ('problem' in read) throw new RouteProblem(400, read.problem)
-  const problem = readingTableProblem(read.table)
-  if (problem !== null) throw new RouteProblem(400, problem)
   const propertyId = await propertyOf(db, req)
   const stock = await readStock(db)
   const scoped = narrowToProperty(stock, propertyId)
+  const problem = readingTableProblem(read.table, hasTwoTariffMeter(scoped.meters))
+  if (problem !== null) throw new RouteProblem(400, problem)
   const plan = await planReadingImport(read.table, scoped, decisions, {
     today: today(),
     ...closedForReadings(stock, propertyId),
@@ -1726,10 +1726,16 @@ async function readingTablePlanOf(db: Database, req: Request): Promise<ReadingTa
   return { plan, token: readingImportToken(plan, decisions) }
 }
 const readingTablePreview = ({ plan, token }: ReadingTablePlan): ReadingImportPreview =>
-  ({ rows: plan.rows, choices: plan.choices, meters: plan.meters, ...(plan.numberQuestion ? { numberQuestion: plan.numberQuestion } : {}), summary: plan.summary, ready: plan.ready, token })
-app.get('/api/import/readings/template', (_req, res) => {
+  ({ rows: plan.rows, choices: plan.choices, meters: plan.meters, ...(plan.numberQuestion ? { numberQuestion: plan.numberQuestion } : {}), ...(plan.tariffHints ? { tariffHints: plan.tariffHints } : {}), summary: plan.summary, ready: plan.ready, token })
+// Hat das Objekt einen Zähler mit zwei Tarifen (#1023), kennen Vorlage und Ableseliste die Spalte „Stand NT“.
+const hasTwoTariffs = async (db: Database, req: Request): Promise<boolean> => {
+  const stock = await readStock(db)
+  return hasTwoTariffMeter((typeof req.query.property === 'string' ? narrowToProperty(stock, await propertyOf(db, req)) : stock).meters)
+}
+app.get('/api/import/readings/template', async (req, res) => {
+  const two = await readData((db) => hasTwoTariffs(db, req))
   res.set('Content-Disposition', 'attachment; filename="zaehlerstaende-vorlage.csv"')
-  res.type('text/csv; charset=utf-8').send(csvTemplate(READING_TEMPLATE))
+  res.type('text/csv; charset=utf-8').send(csvTemplate(two ? READING_TEMPLATE_TWO_TARIFFS : READING_TEMPLATE))
 })
 app.post('/api/import/readings/plan', tableUpload.single('table'), inRequest, async (req, res) => {
   res.json(await readData(async (db) => readingTablePreview(await readingTablePlanOf(db, req))))
@@ -1765,7 +1771,7 @@ app.post('/api/readings/on-date', async (req, res) => {
   if (new Set(meterIds).size !== meterIds.length) throw new RouteProblem(400, 'Ein Zähler steht zweimal in der Liste.')
   const result = await writeData(async (db) => {
     const meters = new Map((await readStock(db)).meters.map((m) => [m.id, m]))
-    const bodies = entries.map((r) => ({ meterId: r.meterId, date, value: r.value, ...(typeof r.note === 'string' && r.note.trim() !== '' ? { note: r.note } : {}) }))
+    const bodies = entries.map((r) => ({ meterId: r.meterId, date, value: r.value, ...(r.lowValue != null ? { lowValue: r.lowValue } : {}), ...(typeof r.note === 'string' && r.note.trim() !== '' ? { note: r.note } : {}) }))
     const refusals: string[] = []
     // Ein Lauf gehört zu einem Objekt, auch ohne `?property=` (Durchsicht S4): Die Route ist neu, kein alter Aufrufer
     // schickt Zähler mehrerer Objekte, und ein Eintrag im Verlauf über zwei Häuser wäre schwer zu verstehen.
@@ -1829,10 +1835,11 @@ app.post('/api/import/readings/read', listTotalLimit, listUpload.array('pages', 
   if (images.reduce((sum, i) => sum + i.size, 0) > LIST_TOTAL_MAX_BYTES) return res.status(413).json({ error: LIST_TOTAL_TOO_BIG })
   const read = listPagesOf(bodyObject(req).layout, images, bodyObject(req).shortened)
   if ('problem' in read) return res.status(400).json({ error: read.problem })
+  const twoTariffs = await readData((db) => hasTwoTariffs(db, req))
   const answer = aiResponse(req, res)
   const { signal, stats, onProgress } = answer
   try {
-    const result = await extractReadingList(read, effectiveSettings(), { signal, stats, onProgress })
+    const result = await extractReadingList(read, effectiveSettings(), { signal, stats, onProgress, twoTariffs })
     answer.done({ ...result, stats })
   } catch (err) {
     const service = isProviderError(err) ? err.service : undefined

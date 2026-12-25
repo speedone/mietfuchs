@@ -2110,6 +2110,8 @@ export const meters = sqliteTable(
     scope: text('scope', { enum: METER_SCOPES }),
     // Marktlokation (#1263), nur beim Strom (`mergeMeter`). Ohne Bedingung: Eine unstimmige Nummer ist nur ein Hinweis.
     marketLocation: text('market_location'),
+    // Zwei Tarife (#1023): nur `1` oder `NULL` (ein Tarif)
+    twoTariffs: integer('two_tariffs', { mode: 'boolean' }),
   },
   () => [
     oneOf('meters_scope_known', 'scope', METER_SCOPES),
@@ -2154,6 +2156,10 @@ export const readings = sqliteTable(
     // Geschätzte Ablesung (#98): nur `1` oder `NULL` (abgelesen), die Begründung nur und immer bei einer Schätzung.
     estimated: integer('estimated', { mode: 'boolean' }),
     estimateReason: text('estimate_reason'),
+    // Zwei Tarife (#1023): der Teil NT der Summe in `value` und `old_end_value`. Die Regeln prüft das Repository
+    // (shared/tariffs.ts), denn sie hängen am Zähler und an den übrigen Ablesungen.
+    lowValue: real('low_value'),
+    oldEndLowValue: real('old_end_low_value'),
   },
   (t) => [
     // Ein Zählerstand ist eine ablesbare Menge und läuft nicht unter null. Der negative

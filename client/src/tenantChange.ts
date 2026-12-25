@@ -12,6 +12,7 @@ import { FLAT_WORD, nominative, thisDative, type UnitWord } from './unitWord'
 import type { InterimGapStatus, Meter, Reading, SelfSupplyKind, Tenancy, UnitKind } from './types'
 import type { Problem } from './formProblems'
 import { readingQuestion, type ReadingQuestion } from './readingForm'
+import { isStandProblem, lowKey, parseTariffs, type Stand } from './tariffInput'
 
 // `heatingPrepayment` nur bei getrennter Heizkostenabrechnung (Heizung PR 5): dann ist `prepayment`
 // die übrige Vorauszahlung.
@@ -24,7 +25,7 @@ export const EMPTY_NEW_TENANT: NewTenantForm = { name: '', start: '', persons: '
 export type TenantChangeBody = {
   end: string
   // `date`: eigenes Ablesedatum neben dem Auszug (Heizung PR 10); fehlt es, gilt der Auszugstag.
-  readings: { meterId: string; value: number; date?: string }[]
+  readings: { meterId: string; value: number; lowValue?: number; date?: string }[]
   // Keine Zwischenablesung bei eigener Heizkostenabrechnung: nicht möglich oder nicht durchgeführt (Heizung PR 10).
   interimGap?: { status: InterimGapStatus; reason: string }
   newTenancy: {
@@ -104,6 +105,16 @@ export function parseMeterValue(text: string): number | null {
   return value === null || value < 0 ? null : value
 }
 
+// Der Stand eines Zählers, bei zwei Tarifen aus beiden Feldern; null, wenn er fehlt oder unlesbar ist.
+export function standOf(meterId: string, values: Record<string, string>, both: ReadonlySet<string> | undefined): Stand | null {
+  if (both?.has(meterId)) {
+    const stand = parseTariffs(values[meterId] ?? '', values[lowKey(meterId)] ?? '')
+    return isStandProblem(stand) ? null : stand
+  }
+  const value = parseMeterValue(values[meterId] ?? '')
+  return value === null ? null : { value }
+}
+
 // Einzug des Nachmieters: standardmäßig der Tag nach dem Auszug.
 export function defaultStart(end: string): string {
   const d = new Date(`${end}T00:00:00Z`)
@@ -118,8 +129,14 @@ export function endProblem(endDate: string, tenancy: Pick<Tenancy, 'start'>): st
 }
 
 // Schritt 2: die Zählerstände. Ein leeres Feld ist erlaubt, ein unlesbares nicht.
-export function meterProblem(meters: Pick<Meter, 'id' | 'name'>[], values: Record<string, string>): string | null {
+// `both`: die Zähler, die am Tag der Ablesung zwei Stände brauchen (#1023), der Stand NT unter `lowKey`.
+export function meterProblem(meters: Pick<Meter, 'id' | 'name'>[], values: Record<string, string>, both: ReadonlySet<string> = new Set()): string | null {
   for (const m of meters) {
+    if (both.has(m.id)) {
+      const stand = parseTariffs(values[m.id] ?? '', values[lowKey(m.id)] ?? '')
+      if (isStandProblem(stand)) return `Zähler „${m.name}“: ${stand.text}`
+      continue
+    }
     const v = values[m.id]
     if (v?.trim() && parseMeterValue(v) === null) return `Zählerstand für „${m.name}“ ist keine gültige Zahl.`
   }
@@ -140,7 +157,7 @@ export function gapProblem(heatIds: readonly string[], meterValues: Record<strin
 }
 
 export type TenantChangeInput = Parameters<typeof buildTenantChange>[0]
-export type TenantChangeField = 'end' | 'correspondenceAddress' | 'email' | 'phone' | 'name' | 'start' | 'persons' | 'baseRent' | 'prepayment' | 'heatingPrepayment' | 'gapStatus' | 'gapReason' | `meter:${string}` | `meterDate:${string}`
+export type TenantChangeField = 'end' | 'correspondenceAddress' | 'email' | 'phone' | 'name' | 'start' | 'persons' | 'baseRent' | 'prepayment' | 'heatingPrepayment' | 'gapStatus' | 'gapReason' | `meter:${string}` | `meterLow:${string}` | `meterDate:${string}`
 
 // Der Mieterwechsel im Seitenfenster (#346 Schritt 7): alle Angaben auf einmal, je mit Feld, kurze Fassung am Feld und
 // Satz mit Ort für die Sammelmeldung. Dieselben Regeln wie buildTenantChange, das danach den Rumpf baut; ist die
@@ -155,6 +172,11 @@ export function tenantChangeProblems(input: TenantChangeInput): Problem<TenantCh
   }
   problems.push(...contactProblems(input.tenancy, input.contact))
   for (const m of meters) {
+    if (input.bothTariffs?.has(m.id)) {
+      const stand = parseTariffs(meterValues[m.id] ?? '', meterValues[lowKey(m.id)] ?? '')
+      if (isStandProblem(stand)) problems.push({ field: `${stand.tariff === 'low' ? 'meterLow' : 'meter'}:${m.id}`, short: stand.short, text: `Zähler „${m.name}“: ${stand.text}` })
+      continue
+    }
     const v = meterValues[m.id]
     if (v?.trim() && parseMeterValue(v) === null) problems.push({ field: `meter:${m.id}`, short: 'Keine Zahl', text: `Zählerstand für „${m.name}“ ist keine gültige Zahl.` })
   }
@@ -205,6 +227,8 @@ export function buildTenantChange(input: {
   // dort ein Stand fehlt.
   meterDates?: Record<string, string>
   heatMeterIds?: string[]
+  // Zähler, die beide Stände brauchen, HT und NT (#1023)
+  bothTariffs?: ReadonlySet<string>
   interimGap?: { status: InterimGapStatus | ''; reason: string } | null
   // #880: die Art der Einheit am Einzug des Nachmieters; ohne Wohnzweck ist die Personenzahl keine Pflicht, leer gilt 0.
   unitKind?: UnitKind | null
@@ -212,14 +236,14 @@ export function buildTenantChange(input: {
   const { tenancy, endDate, meters, meterValues, vacancy, newTenant } = input
   const ende = endProblem(endDate, tenancy)
   if (ende) return { error: ende }
-  const zaehler = meterProblem(meters, meterValues)
+  const zaehler = meterProblem(meters, meterValues, input.bothTariffs)
   if (zaehler) return { error: zaehler }
   const readings: TenantChangeBody['readings'] = []
   for (const m of meters) {
-    const value = parseMeterValue(meterValues[m.id] ?? '')
+    const stand = standOf(m.id, meterValues, input.bothTariffs)
     const date = input.meterDates?.[m.id] ?? ''
     if (date !== '' && !ISO_DATE.test(date)) return { error: `Das Ablesedatum für „${m.name}“ ist kein Datum.` }
-    if (value !== null) readings.push({ meterId: m.id, value, ...(date !== '' ? { date } : {}) })
+    if (stand !== null) readings.push({ meterId: m.id, ...stand, ...(date !== '' ? { date } : {}) })
   }
   // Eigene Heizkostenabrechnung (Heizung PR 10, Entwurf 3.5): fehlt ein Stand, sagt der Vermieter warum.
   const heatIds = input.heatMeterIds ?? []
@@ -302,7 +326,7 @@ export function tenantChangeReadingQuestion(
 ): ReadingQuestion | null {
   const lines = readings.flatMap((r) => {
     const meter = meters.find((m) => m.id === r.meterId)
-    const q = readingQuestion({ meterId: r.meterId, date: r.date ?? endDate, value: r.value, replacement: false }, existing, { today, unit: meter?.unit, meterType: meter?.type, elsewhere: true })
+    const q = readingQuestion({ meterId: r.meterId, date: r.date ?? endDate, value: r.value, lowValue: r.lowValue, replacement: false }, existing, { today, unit: meter?.unit, meterType: meter?.type, elsewhere: true })
     return q ? [`„${meter?.name || 'Zähler'}“: ${q.message}`] : []
   })
   if (lines.length === 0) return null

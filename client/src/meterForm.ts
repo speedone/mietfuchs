@@ -1,6 +1,6 @@
 // Das Formular eines Zählers, ohne DOM prüfbar (meterForm.test.ts).
 import { billingEnergy } from '../../shared/heatDelivery.ts'
-import type { HcaScale, HeatingPlant, HeatingRole, Meter, MeterType } from './types'
+import type { HcaScale, HeatingPlant, HeatingRole, Meter, MeterType, Reading } from './types'
 import { EMPTY_HCA_FIELDS, hcaFieldsBody, hcaFieldsOf, type HcaFieldsForm } from './hcaForm'
 import { hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit } from '../../shared/law/heizkostenv.ts'
 import { dayBefore, germanDate, LAW_AS_OF, onlyVersion, valueAt } from '../../shared/law/register.ts'
@@ -12,6 +12,7 @@ import { marketLocationProblem, normalizeMarketLocation } from '../../shared/mar
 import type { Unit } from './types'
 import { APARTMENT_METER_TYPES, DELETE_UNDO, flatIdsWithRooms } from './unitForm'
 import type { Problem } from './formProblems'
+import { parseQuantity } from './costForm'
 import { parseYearText } from './yearText'
 import { YEAR_MAX, YEAR_MIN } from './monthText'
 
@@ -56,6 +57,15 @@ export type MeterForm = {
   calibratedUntil: string
   // #98: Was ein Zähler ohne Wohnung misst: das ganze Haus (Hauptzähler, wie bisher) oder einen Teil davon.
   scope: 'property' | 'common'
+  // #1023: zwei Tarife, nur beim Strom; `keptTwoTariffs` ist die gespeicherte Angabe, `hasReadings` ob es schon Stände gibt
+  twoTariffs: boolean
+  keptTwoTariffs: boolean
+  hasReadings: boolean
+  // Warum ein Zähler mit Ständen zwei Tarife bekommt: Er wurde getauscht (dann gehört ein Zählerwechsel dazu), oder die
+  // bisherigen Stände sind schon die Summe aus HT und NT. Voreingestellt ist die sichere Seite.
+  tariffReason: 'replaced' | 'sum' | 'highOnly'
+  // Bei `highOnly`: der Stand NT am Tag des letzten alten Stands
+  lastLow: string
 }
 
 // Die Einheit, die ein Zähler seiner Sparte nach meist zeigt (#142). Vorher stand für jede Sparte
@@ -123,9 +133,10 @@ export function marketLocationDropped(form: Pick<MeterForm, 'marketLocation' | '
 
 export const emptyMeterForm = (): MeterForm => ({
   name: '', unitId: '', type: 'kaltwasser', meterNumber: '', marketLocation: '', unit: defaultMeterUnit('kaltwasser'), keptUnit: '', unitDropped: '', keptType: '', heatingRole: '', keptRole: '', remote: '', installedOn: '', heatingPlantId: '', hca: EMPTY_HCA_FIELDS, keptScale: '', calibratedUntil: '', scope: 'property',
+  twoTariffs: false, keptTwoTariffs: false, hasReadings: false, tariffReason: 'replaced', lastLow: '',
 })
 
-export const meterToForm = (m: Meter): MeterForm => ({
+export const meterToForm = (m: Meter, hasReadings = false): MeterForm => ({
   id: m.id,
   name: m.name,
   unitId: m.unitId ?? '',
@@ -147,7 +158,34 @@ export const meterToForm = (m: Meter): MeterForm => ({
   keptScale: m.type === 'hkv' ? (m.hcaScale ?? '') : '',
   calibratedUntil: m.calibratedUntil == null ? '' : String(m.calibratedUntil),
   scope: m.scope === 'common' ? 'common' : 'property',
+  twoTariffs: m.twoTariffs === true,
+  keptTwoTariffs: m.twoTariffs === true,
+  hasReadings,
+  tariffReason: 'replaced',
+  lastLow: '',
 })
+
+// Zwei Tarife (#1023): Ein Zähler mit Ständen wird nicht still umgestellt, sonst zählte der erste Stand des neuen Geräts
+// gegen den letzten des alten. Dieselbe Regel wie `guardTwoTariffs` am Server.
+export const asksTariffReason = (form: Pick<MeterForm, 'type' | 'twoTariffs' | 'keptTwoTariffs' | 'hasReadings'>): boolean =>
+  form.type === 'strom' && form.twoTariffs && !form.keptTwoTariffs && form.hasReadings
+export const TARIFF_REPLACED_TEXT = 'Ein getauschter Zähler braucht einen Zählerwechsel mit dem Endstand des alten Zählers. Dabei stellen Sie ihn auf zwei Tarife um.'
+export const TARIFF_REASON_OPTIONS: { value: MeterForm['tariffReason']; label: string }[] = [
+  { value: 'replaced', label: 'Der Zähler wurde getauscht' },
+  { value: 'sum', label: 'Derselbe Zähler, die bisherigen Stände sind die Summe aus HT und NT' },
+  { value: 'highOnly', label: 'Derselbe Zähler, bisher wurde nur HT abgelesen' },
+]
+export const TARIFF_REASON_HINT: Record<MeterForm['tariffReason'], string> = {
+  replaced: TARIFF_REPLACED_TEXT,
+  sum: 'Nur wählen, wenn das Gerät dasselbe geblieben ist. Mietfuchs rechnet dann von der letzten Summe zur nächsten weiter.',
+  highOnly: 'Bis zum letzten alten Stand zählt wie bisher nur HT, danach HT und NT. Dieser Stand heißt in der Liste dann „Umstellung auf zwei Tarife“.',
+}
+export const LAST_LOW_HINT = 'Er steht meist auf der Stromrechnung zu diesem Tag. Kennen Sie ihn nicht, lassen Sie den Zähler noch bei einem Tarif und erfassen eine Ablesung von heute mit dem Stand HT. Stellen Sie danach um und tragen hier den Stand NT von heute ein.'
+
+// Der Stand NT kommt an den letzten Stand. Ist der ein Zählerwechsel, fehlte NT am alten Zähler, falls schon er zwei Tarife hatte.
+export const lastLowHint = (last: Pick<Reading, 'date' | 'replacement'> | undefined): string =>
+  last?.replacement !== true ? LAST_LOW_HINT
+    : `${LAST_LOW_HINT} Am ${germanDate(last.date)} steht ein Zählerwechsel. Hatte schon der alte Zähler zwei Tarife, fehlte sein Verbrauch in NT: Notieren und löschen Sie dann zuerst diese Ablesung, stellen Sie mit dem Stand NT der Ablesung davor um und erfassen Sie den Zählerwechsel neu, mit HT und NT auch beim Endstand.`
 
 // #98: Die Frage „Misst dieser Zähler das ganze Haus oder einen Teil?“ nur bei einem Zähler ohne Wohnung, der nicht zur
 // Heizanlage gehört (der Server nimmt `common` nur dann an), und nur in den Sparten mit Bezugszähler (Kaltwasser, Strom,
@@ -230,6 +268,10 @@ export type MeterBody = {
   calibratedUntil: number | null
   // #98: `common` nur, wo gefragt wird (`asksScope`); sonst `null`, der Hauptzähler bzw. ein Zähler einer Wohnung.
   scope: 'common' | null
+  // #1023: nur im Rumpf, wenn der Zähler zwei Tarife hat oder hatte
+  twoTariffs?: boolean
+  readingsAreSum?: true
+  lastLowValue?: number
 }
 
 // Der Hilfetext am Einbaudatum, mit den Stichtagen aus dem Register (Durchsicht von #230, M5).
@@ -244,7 +286,7 @@ export const REMOTE_RULE_TEXT =
 // Die Anlage eines Zählers mit Rolle an der Heizanlage (Heizung PR 9): bei einer Anlage diese, ab zwei
 // die gewählte. Ohne Rolle gehört der Zähler zu keiner.
 // Die Felder des Zählerformulars, an denen eine Meldung stehen kann (#346, Schritt 3).
-export type MeterField = 'name' | 'unitId' | 'unit' | 'heatingPlantId' | 'calibratedUntil' | 'hcaScale' | 'hcaFactor'
+export type MeterField = 'name' | 'unitId' | 'unit' | 'heatingPlantId' | 'calibratedUntil' | 'hcaScale' | 'hcaFactor' | 'twoTariffs' | 'lastLow'
 // `problems` nennt alle Angaben auf einmal (#346, Schritt 3); `error`, `field` und `short` sind die erste davon.
 type MeterError = { error: string; field?: MeterField; short?: string; problems: Problem<MeterField>[] }
 const failed = (problems: Problem<MeterField>[]): MeterError => {
@@ -332,7 +374,13 @@ export function meterBody(form: MeterForm, plantId: string | null, hasPlant: boo
       : 'Bitte tragen Sie das Eichjahr vierstellig ein, so wie es der Messdienst oder der Eichschein nennt, oder lassen Sie das Feld leer.'
     problems.push({ text, field: 'calibratedUntil', short: until.short })
   }
+  if (asksTariffReason(form) && form.tariffReason === 'replaced') problems.push({ text: `${TARIFF_REPLACED_TEXT} Klicken Sie dafür auf „Zählerwechsel erfassen“.`, field: 'twoTariffs', short: 'Zählerwechsel nötig' })
+  const highOnly = asksTariffReason(form) && form.tariffReason === 'highOnly'
+  const lastLow = highOnly ? parseQuantity(form.lastLow) : null
+  if (highOnly && form.lastLow.trim() === '') problems.push({ text: 'Bitte tragen Sie den Stand NT am Tag der letzten Ablesung ein.', field: 'lastLow', short: 'Stand NT fehlt' })
+  else if (highOnly && (lastLow === null || lastLow < 0)) problems.push({ text: 'Den Stand NT bitte als Zahl angeben, z. B. 1.234,5.', field: 'lastLow', short: 'Keine Zahl' })
   if (problems.length > 0 || 'error' in hca) return failed(problems)
+  const twoTariffs = form.type === 'strom' && form.twoTariffs
   return {
     body: {
       name: form.name.trim(),
@@ -355,6 +403,8 @@ export function meterBody(form: MeterForm, plantId: string | null, hasPlant: boo
       // Ablesungen. Die Regeln zur Fernablesbarkeit lesen es weiter nur bei Geräten nach § 5 HeizkostenV mit Antwort
       // „nicht fernablesbar“ (remoteReading.ts, monthlyInfo.ts), für andere Zähler ändert es dort nichts.
       installedOn: form.installedOn !== '' ? form.installedOn : null,
+      ...(twoTariffs || form.keptTwoTariffs ? { twoTariffs } : {}),
+      ...(lastLow !== null ? { lastLowValue: lastLow } : asksTariffReason(form) ? { readingsAreSum: true as const } : {}),
       ...hca.body,
     },
   }

@@ -200,3 +200,12 @@ test('Durchsicht S1: Übergang als eigene Auslegung, ohne Zuschreibung an Eichbe
     if (file.endsWith('.md') || file.startsWith('shared/')) assert.ok(text.replace(/\s*\n\s*(\/\/ )?/g, ' ').includes(satz), `${file}: der Satz zum Übergang fehlt`)
   }
 })
+
+test('Umstellung auf zwei Tarife (#1023) ist kein neues Gerät: Die abgelaufene Eichfrist bleibt gemeldet', () => {
+  const vorher = { meterId: 'z', date: '2023-12-31', value: 3000 }
+  const umgestellt = { meterId: 'z', date: '2024-12-31', value: 6000, lowValue: 2000, replacement: true, oldEndValue: 4000 }
+  const jahr = { from: '2024-01-01', to: '2024-12-31' }
+  assert.deepEqual(calibrationOverdue(2022, [vorher, umgestellt], jahr), { lastDate: '2024-12-31' })
+  // Ein echter Tausch gegen einen Zähler mit zwei Tarifen: Das neue Gerät misst in diesem Jahr nichts
+  assert.equal(calibrationOverdue(2022, [vorher, { ...umgestellt, value: 5, lowValue: 2 }], jahr), null)
+})

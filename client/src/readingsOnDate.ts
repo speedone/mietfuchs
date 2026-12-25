@@ -7,26 +7,33 @@
 // (`readingQuestionLines`), je Zähler mit seinem Namen, als eine Frage für den ganzen Lauf.
 import { parseQuantity } from './costForm'
 import type { Checked, Problem } from './formProblems'
+import { isStandProblem, lowKey, parseTariffs } from './tariffInput'
 import type { Meter, Reading } from './types'
 import { readingQuestionLines } from '../../shared/readingQuestion.ts'
 import { germanDate } from '../../shared/law/register.ts'
 
 export type OnDateForm = { date: string; values: Record<string, string> }
-export type OnDateField = 'date' | `value:${string}`
-export type OnDateBody = { date: string; readings: { meterId: string; value: number }[] }
+export type OnDateField = 'date' | `value:${string}` | `low:${string}`
+export type OnDateBody = { date: string; readings: { meterId: string; value: number; lowValue?: number }[] }
 
-export function buildOnDateBody(form: OnDateForm, meters: readonly Pick<Meter, 'id' | 'name'>[]): Checked<OnDateBody, OnDateField> {
+export function buildOnDateBody(form: OnDateForm, meters: readonly Pick<Meter, 'id' | 'name'>[], both: ReadonlySet<string> = new Set()): Checked<OnDateBody, OnDateField> {
   const problems: Problem<OnDateField>[] = []
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) problems.push({ field: 'date', short: 'Datum fehlt', text: 'Bitte das Datum der Ablesung angeben.' })
   const readings: OnDateBody['readings'] = []
   for (const m of meters) {
+    if (both.has(m.id)) {
+      const stand = parseTariffs(form.values[m.id] ?? '', form.values[lowKey(m.id)] ?? '')
+      if (isStandProblem(stand)) problems.push({ field: `${stand.tariff === 'low' ? 'low' : 'value'}:${m.id}`, short: stand.short, text: `${m.name}: ${stand.text}` })
+      else if (stand !== null) readings.push({ meterId: m.id, ...stand })
+      continue
+    }
     const raw = (form.values[m.id] ?? '').trim()
     if (raw === '') continue
     const value = parseQuantity(raw)
     if (value === null || value < 0) problems.push({ field: `value:${m.id}`, short: 'Keine Zahl', text: `${m.name}: Den Zählerstand bitte als Zahl angeben, z. B. 1.234,5.` })
     else readings.push({ meterId: m.id, value })
   }
-  if (readings.length === 0 && !problems.some((p) => p.field?.startsWith('value:'))) problems.push({ text: 'Bitte tragen Sie mindestens einen Zählerstand ein.' })
+  if (readings.length === 0 && !problems.some((p) => p.field !== undefined && p.field !== 'date')) problems.push({ text: 'Bitte tragen Sie mindestens einen Zählerstand ein.' })
   return problems.length > 0 ? { problems } : { body: { date: form.date, readings } }
 }
 
@@ -34,7 +41,7 @@ export type OnDateQuestion = { title: string; lines: string[]; confirmLabel: str
 export function onDateQuestion(body: OnDateBody, meters: readonly Meter[], readings: readonly Reading[], today: string): OnDateQuestion | null {
   const lines = body.readings.flatMap((r) => {
     const meter = meters.find((m) => m.id === r.meterId)
-    const found = readingQuestionLines({ meterId: r.meterId, date: body.date, value: r.value, replacement: false }, readings,
+    const found = readingQuestionLines({ meterId: r.meterId, date: body.date, value: r.value, lowValue: r.lowValue, replacement: false }, readings,
       { today, unit: meter?.unit, meterType: meter?.type, elsewhere: true })
     return found.length === 0 ? [] : [`${meter?.name ?? 'Zähler'}: ${found.join(' ')}`]
   })

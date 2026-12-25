@@ -318,6 +318,20 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   ohne Zähler, Wortlaut unverändert. Je Zähler einmal (der Zähler einer Wohnung mit Zimmern nennt seine Zimmer, dann
   mit dem Rat zum fehlenden Anschluss). Neben „Kein Verbrauch erfasst“ steht er zusätzlich. Im Zweig mit Bezugszähler
   (`meterRest`) bleibt es beim bisherigen Text.
+- **Zwei Tarife** (#1023, [shared/tariffs.ts](../../shared/tariffs.ts)): Verteilt wird die Summe HT + NT (`Reading.value`), HT und NT
+  stehen nur in der Übersicht (`ConsumptionOverviewRow.tariffs`, Warnung `meter.tariff-negative`). Ein solcher Zähler verteilt auf den Cent
+  wie zwei einzelne Zähler (calc-zwei-tarife.test.ts); beide Wege gelten. **Beide Stände sind an jedem neuen und geänderten Stand Pflicht**, außer vor dem
+  Übergang (`tariffStart`: Umstellung oder Wechsel von einem Tarif); dort gibt es genau einen Wert, und Feld oder Meldung sagen, welchen
+  (`singleStandHint`). Ein Wert ohne Übergang im Bestand ist deshalb immer eine Summe, und der Übergang ist nicht löschbar, solange
+  Stände mit NT an ihm hängen (`tariffRemoval`); mit dem letzten verliert der Zähler den zweiten Tarif. **Umgestellt wird ein Zähler mit Ständen nur mit einem Zählerwechsel** (`newTwoTariffs`), sonst zählte der erste
+  Stand des neuen Geräts gegen den letzten des alten; `readingsAreSum` ist die ausdrückliche Ausnahme für dasselbe Gerät. War bisher nur
+  HT abgelesen (`lastLowValue`), steht am letzten alten Stand ein Zählerwechsel von HT auf die Summe (`withLowFrom`), sonst wäre der ganze
+  Stand NT auf einmal Verbrauch. Ein neues Gerät ist das nicht: `isTariffSwitch` erkennt die Umstellung daran, dass HT dort weiterläuft, wo es
+  endete; Eichfrist, Liste und Schnittstelle (`tariffSwitch`) unterscheiden danach. Zählt deshalb im Zeitraum nur HT, warnt `meter.tariffs-mixed`
+  an der Abrechnung; NT an der Ablesung davor nachgetragen rückt die Umstellung vor (`moveSwitch`). Eine Stromrechnung über zwei
+  Heizperioden mit der Umstellung darin teilt fuel.ts nach HT allein (`comparableQuantities`), nie HT gegen HT und NT. Die Folgen von
+  Eingaben prüft invariant-zwei-tarife.test.ts. Stände ohne NT nach einem Wechsel auf zwei Tarife lehnt `singleStandsAfter` ab. Dass die Summe
+  § 556a Abs. 1 Satz 2 BGB genügt, ist Auslegung, ein Urteil fand sich nicht (gesucht 25.12.2026). Eigene Preise je Tarif: #1318.
 - **Einheiten** (#342, [shared/meterUnits.ts](../../shared/meterUnits.ts)): Text am Zähler, beim Lesen
   normiert (`unitKey`), keine Migration. Wärme kWh/MWh/GJ, Wasser m³/l, Strom kWh/MWh als exakte
   Brüche; Heizkostenverteiler und „Sonstiges“ (auch Gas) ohne Umrechnung. **Leitsatz: Ein Bestand,

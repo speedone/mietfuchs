@@ -3,6 +3,7 @@
 // **Keine eigene Rechnung**: Verbrauch, Lücken und Schätzungen kommen aus den Funktionen der Seite „Zähler“
 // (`consumptionOverview`) und des Berichts „Verbrauch je Wohnung“ (`unitConsumption`). Dessen Angaben nennen Zähler nur
 // beim Namen; hinaus gehen Kennungen, die Lücken je Zähler deshalb aus `consumptionOverview`.
+import { isTariffSwitch } from '../../../shared/tariffs.ts'
 import { isNotAllocable } from '../../../shared/categories.ts'
 import { dayBefore } from '../../../shared/law/register.ts'
 import { isRetired, lastReadingOf, meterTypesInUse } from '../../../shared/meterState.ts'
@@ -65,8 +66,9 @@ const meters = action(listMeters, async ({ propertyId }, caller, source) => {
         retired: isRetired(m, list, known, stock.heatingPlants, today),
         calibratedUntil: m.type === 'hkv' ? null : m.calibratedUntil ?? null, remoteReadable: m.remoteReadable ?? null,
         hcaScale: m.hcaScale ?? null, ratingFactor: m.ratingFactor ?? null,
-        replacements: own.filter((r) => r.replacement === true).sort((a, b) => byText(a.date, b.date)).map((r) => ({ on: r.date, oldEndValue: r.oldEndValue ?? null, newStartValue: r.value })),
-        lastReading: last && { date: last.date, value: last.value, estimated: last.estimated === true },
+        replacements: own.filter((r) => r.replacement === true).sort((a, b) => byText(a.date, b.date)).map((r) => ({ on: r.date, oldEndValue: r.oldEndValue ?? null, newStartValue: r.value, oldEndLowValue: r.oldEndLowValue ?? null, newStartLowValue: r.lowValue ?? null, tariffSwitch: isTariffSwitch(r) })),
+        lastReading: last && { date: last.date, value: last.value, estimated: last.estimated === true, lowValue: last.lowValue ?? null },
+        twoTariffs: m.twoTariffs === true,
         name: m.name, meterNumber: m.meterNumber, marketLocation: m.marketLocation ?? undefined,
       }
     }),
@@ -96,7 +98,7 @@ const readings = action(listReadings, async ({ propertyId, meterId, from, to, of
       const m = byId.get(r.meterId)
       return {
         id: r.id, meterId: r.meterId, date: r.date, value: r.value, unit: m ? unitOf(m.type, m.unit) : null,
-        estimated: r.estimated === true, replacement: r.replacement === true, oldEndValue: r.oldEndValue ?? null, interimFor: dayOf(r.interimFor), estimateReason: r.estimateReason,
+        estimated: r.estimated === true, replacement: r.replacement === true, tariffSwitch: isTariffSwitch(r), oldEndValue: r.oldEndValue ?? null, lowValue: r.lowValue ?? null, oldEndLowValue: r.oldEndLowValue ?? null, interimFor: dayOf(r.interimFor), estimateReason: r.estimateReason,
       }
     }),
   }

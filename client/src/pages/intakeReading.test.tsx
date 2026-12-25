@@ -16,10 +16,12 @@ const METERS: Meter[] = [{ id: 'm1', propertyId: 'objekt-1', name: 'Wasser EG', 
 let reading: MeterReadingExtraction
 let posted: Record<string, unknown>[]
 let metersServed: boolean
+let meters: Meter[]
 
 beforeEach(() => {
   posted = []
   metersServed = false
+  meters = METERS
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url === '/api/upload') return uploadAnswer(init)
     const method = init?.method ?? 'GET'
@@ -29,7 +31,7 @@ beforeEach(() => {
     const path = url.split('?')[0]
     if (method === 'GET' && path === '/api/meters') {
       metersServed = true
-      return json(METERS)
+      return json(meters)
     }
     return json(method === 'GET' ? [] : { ok: true })
   })
@@ -110,4 +112,19 @@ test('was nicht gesendet wurde, steht nicht als übernommen da', async () => {
   expect(await screen.findByText(/Nicht übernommen/, {}, { timeout: 5000 })).toBeTruthy()
   expect(posted).toHaveLength(0)
   expect(screen.queryByText('✓ übernommen')).toBeNull()
+})
+
+// #1023: Vom Foto liest die KI einen Stand. Der zweite ist Pflicht, und hinaus geht die Summe mit dem Teil NT.
+test('Zähler mit zwei Tarifen: erst mit Stand NT lässt sich die Ablesung übernehmen', async () => {
+  meters = [{ id: 'm1', propertyId: 'objekt-1', name: 'Strom EG', unitId: 'u1', type: 'strom', unit: 'kWh', meterNumber: '4711', twoTariffs: true }]
+  reading = { meterNumber: '4711', value: 1400, dateOnImage: '2025-12-31' }
+  await evaluate()
+  const adopt = () => screen.getByRole<HTMLButtonElement>('button', { name: /Ablesung übernehmen/ })
+  expect(screen.getByLabelText<HTMLInputElement>('Stand HT').value).toBe('1400')
+  expect(adopt().disabled).toBe(true)
+  expect(screen.getByText(/Stand HT und Stand NT eintragen/)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Stand NT'), { target: { value: '700,5' } })
+  await waitFor(() => expect(adopt().disabled).toBe(false))
+  fireEvent.click(adopt())
+  await waitFor(() => expect(posted).toEqual([{ meterId: 'm1', date: '2025-12-31', value: 2100.5, lowValue: 700.5 }]))
 })

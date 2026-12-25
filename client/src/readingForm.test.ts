@@ -82,7 +82,7 @@ describe('Ablesung bearbeiten: Formular aus der Ablesung und Rumpf für PUT', ()
   const stored: Reading = { id: 'r1', meterId: 'm1', date: '2025-06-30', value: 1234.5, replacement: true, oldEndValue: 980, note: 'Tausch', estimated: true, estimateReason: 'Zähler defekt' }
 
   test('das Formular zeigt die gespeicherten Werte in deutscher Schreibweise', () => {
-    expect(readingToForm(stored)).toEqual({ date: '2025-06-30', value: '1234,5', replacement: true, oldEndValue: '980', newCalibratedUntil: '', note: 'Tausch', estimated: true, estimateReason: 'Zähler defekt' })
+    expect(readingToForm(stored)).toEqual({ ...EMPTY_READING, date: '2025-06-30', value: '1234,5', replacement: true, oldEndValue: '980', newCalibratedUntil: '', note: 'Tausch', estimated: true, estimateReason: 'Zähler defekt' })
     expect(readingToForm({ id: 'r2', meterId: 'm1', date: '2025-01-01', value: 12.3456 })).toEqual({ ...EMPTY_READING, date: '2025-01-01', value: '12,3456' })
     // Ein Wechsel ohne Endstand bleibt einer ohne Endstand (leer, nicht 0).
     expect(readingToForm({ id: 'r3', meterId: 'm1', date: '2025-01-01', value: 3, replacement: true }).oldEndValue).toBe('')

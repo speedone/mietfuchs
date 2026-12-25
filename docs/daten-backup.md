@@ -498,11 +498,12 @@ Die Datei heißt `verbrauch-je-wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Ze
 ### Zähler als CSV (Seite „Berichte“, „Zähler“, „Als CSV“)
 
 Je Zähler eine Zeile, ohne Summe, in der Reihenfolge des Berichts. Die Spalten:
-`Objekt;Zählerart;Zähler;Zählernummer;Zuordnung;Belegung;Letzter Stand;Einheit;Abgelesen am;Geschätzt;Ausgebaut;Marktlokation`.
+`Objekt;Zählerart;Zähler;Zählernummer;Zuordnung;Belegung;Letzter Stand;Einheit;Abgelesen am;Geschätzt;Ausgebaut;Marktlokation;Davon NT`.
 
 `Belegung` ist `leer` oder `belegt` am Tag des Exports, bei Zählern des Hauses und der Heizanlage leer. `Letzter Stand` ist die jüngste
 Ablesung bis zu diesem Tag, ohne Ablesung leer. `Geschätzt` und `Ausgebaut` enthalten `ja` oder nichts; ausgebaute Zähler stehen nur mit
-dem Haken „Auch ausgebaute Zähler zeigen“ darin. Die leeren Spalten zum Eintragen gibt es nur im Druck.
+dem Haken „Auch ausgebaute Zähler zeigen“ darin. Bei einem Zähler mit zwei Tarifen ist `Letzter Stand` die Summe aus HT und NT, `Davon
+NT` der Teil NT; bei allen anderen ist die Spalte leer. Die leeren Spalten zum Eintragen gibt es nur im Druck.
 Die Datei heißt `zaehler-<Objekt, Alle-Objekte oder 3-Objekte>-<Datum>.csv`.
 
 ### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV“)
