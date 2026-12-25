@@ -6,6 +6,7 @@ import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithi
 import { measure } from '../../shared/time/measure.ts'
 import { addMonths } from '../../shared/time/month.ts'
 import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffReadings } from '../../shared/tariffs.ts'
+import { orderReadings } from '../../shared/readingOrder.ts'
 import { claimIncome } from '../../shared/claims.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { labor35aByKind } from '../../shared/labor35a.ts'
@@ -879,7 +880,8 @@ function fmtDay(iso: string): string {
 }
 
 export function meterSegments(readings: SnapshotReading[]): { segments: MeterSegment[], notices: Notice[], warnings: string[] } {
-  const sorted = readings.slice().sort((a, b) => compareText(a.date, b.date))
+  // Nach dem Tag; mehrere Zählerwechsel eines Tages in der Reihenfolge, in der ihre Stände aneinander anschließen (#1361).
+  const sorted = orderReadings(readings)
   const segments: MeterSegment[] = []
   const notices: Notice[] = []
   const warn = (code: NoticeCode, text: string, subject?: NoticeSubject) => notices.push(makeNotice(code, text, subject))

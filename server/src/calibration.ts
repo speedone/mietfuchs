@@ -9,13 +9,11 @@
 // seit dem letzten Wechsel: Das Eichjahr ist eine Angabe zum heutigen Gerät (Plan PR 21, Abweichung 6).
 // Weil „nach Ablauf“ mit dem Datum nur zunimmt, genügt die jüngste benutzte Ablesung.
 import { dayBefore } from '../../shared/law/register.ts'
+import { orderReadings } from '../../shared/readingOrder.ts'
 import { isTariffSwitch } from '../../shared/tariffs.ts'
 import type { SnapshotReading } from './snapshot.ts'
 
 type Period = { from: string; to: string }
-
-// ISO-Daten Zeichen für Zeichen, wie compareText in calc.ts.
-const byDate = (a: SnapshotReading, b: SnapshotReading): number => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
 
 // Die Ablesungen, aus denen der Verbrauch eines Zeitraums entsteht (wie consumptionInPeriod in calc.ts):
 // jede Ablesung im Zeitraum (ab dem Vortag des Beginns, denn eine Ablesung gilt zum Tagesende), dazu die
@@ -23,7 +21,9 @@ const byDate = (a: SnapshotReading, b: SnapshotReading): number => (a.date < b.d
 // ihnen wird der Stand an der Grenze interpoliert. Eine Ablesung davor oder danach ohne Gegenstück ergibt
 // keinen Verbrauch und zählt nicht.
 export function readingsUsedFor(readings: readonly SnapshotReading[], period: Period): SnapshotReading[] {
-  const sorted = [...readings].sort(byDate)
+  // In der Reihenfolge, in der gerechnet wird (#1361): An einem Tag mit mehreren Wechseln zählt davor der erste der Kette,
+  // danach der letzte.
+  const sorted = orderReadings(readings)
   const startDay = dayBefore(period.from)
   const inside = sorted.filter((x) => x.date >= startDay && x.date <= period.to)
   const before = inside.some((x) => x.date === startDay) ? undefined : sorted.filter((x) => x.date < startDay).at(-1)
