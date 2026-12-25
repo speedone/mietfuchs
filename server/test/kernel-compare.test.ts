@@ -12,7 +12,7 @@ import {
   ALLOWED_DIFFERENCES, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, EMPTY_STOCK, hangs029, orderedOf, sameDaySwapCase, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, EMPTY_STOCK, hangs029, orderedOf, sameDayBackCase, sameDaySwapCase, straightOf, withYearlySteps, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, outputsInChild, readCovered, unfinished } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { withoutFunctions } from '../testing/kernelChild.ts'
@@ -342,9 +342,25 @@ test('Zwei Zählerwechsel am selben Tag: gedeckt ist nur, was heute herauskommt 
     }
     return null
   }, made.options)
-  // Derselbe Bestand mit den Wechseln in der wirklichen Reihenfolge braucht den Eintrag nicht: Dort bindet er nichts.
+  // Derselbe Bestand mit den Wechseln in der wirklichen Reihenfolge braucht den Eintrag nicht: Dort bindet er nichts, und
+  // gegen 0.29.0 weicht nichts Unerklärtes ab. Ein Fehler an jedem Tag mit zwei Wechseln fiele also hier auf, obwohl er
+  // am umgekehrten Bestand gedeckt wäre (dort misst der Eintrag nur an diesem Bestand).
   const ordered = orderedOf(made.stock) ?? assert.fail('kein geordneter Bestand')
-  assert.equal(compareStock(KERNELS.kern029, 'kern029', ordered, made.options).used.get(a.id) ?? 0, 0)
+  const right = compareStock(KERNELS.kern029, 'kern029', ordered, made.options)
+  assert.deepEqual([right.used.get(a.id) ?? 0, right.unexplained.map((d) => d.path)], [0, []])
+  const swaps = (ordered.readings as unknown as { date: string; replacement?: boolean }[]).filter((r) => r.date === '2026-03-15' && r.replacement === true).length
+  assert.ok(swaps >= 4, `${swaps} Wechsel am selben Tag`)
+})
+
+test('Altes Gerät am selben Tag wieder eingebaut, richtig eingetragen: gegen 0.29.0 weicht nichts ab, der Eintrag bindet nichts', () => {
+  const a = allowed('zaehlerwechsel-selber-tag')
+  for (const seed of [1, 3]) {
+    const made = sameDayBackCase(seed)
+    const c = compareStock(KERNELS.kern029, 'kern029', made.stock, made.options)
+    assert.deepEqual([c.used.get(a.id) ?? 0, c.unexplained.map((d) => d.path)], [0, []], `Startwert ${seed}`)
+    const swaps = (made.stock.readings as unknown as { date: string; replacement?: boolean }[]).filter((r) => r.date === '2026-03-15' && r.replacement === true).length
+    assert.ok(swaps >= 4, `${swaps} Wechsel am selben Tag`)
+  }
 })
 
 test('Krumm geschriebene Tage und Monate: gedeckt ist nur, was der Kern von heute am richtig geschriebenen Bestand genauso ausgibt', () => {
