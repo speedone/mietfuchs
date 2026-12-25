@@ -30,14 +30,15 @@ export type Coverage = { from: string; to: string } | { gapAfter: string; gapBef
 
 type DaySum = Pick<BankDay, 'date' | 'importId' | 'creditCents' | 'debitCents'>
 
-// Ein Anhaltspunkt zur Differenz: Steht im Zeitraum des Auszugs genau ein Umsatz über ihren Betrag samt Richtung, oder derselbe
-// mehrfach (gleicher Tag, gleicher Text, gleiche Gegenseite), kann er der doppelte sein. Ein fehlender Umsatz hat keinen: Er steht
-// ja nicht da. Passen verschiedene Umsätze, bleibt es ungesagt.
+// Ein Anhaltspunkt zur Differenz: Steht im Zeitraum des Auszugs derselbe Umsatz über ihren Betrag samt Richtung mindestens
+// zweimal da (gleicher Tag, gleicher Text, gleiche Gegenseite), kann einer davon der doppelte sein. Ein einzeln gespeicherter
+// kann es nie sein: Fehlt ein Umsatz, zeigte er sonst auf einen richtigen, oft in Gegenrichtung. Passen verschiedene Umsätze,
+// bleibt es ungesagt. Auch zwei gleiche können beide echt sein (zwei Mieten am selben Tag); der Satz fragt deshalb nur.
 export function candidateOf(u: Unbalanced, transactions: readonly Pick<BankTransaction, 'bookingDate' | 'amountCents' | 'purpose' | 'counterpartyName'>[]): Unbalanced['candidate'] {
   const fitting = transactions.filter((t) => t.amountCents === u.differenceCents && compareText(u.fromDate, t.bookingDate) <= 0 && compareText(t.bookingDate, u.toDate) <= 0)
   const [first] = fitting
   if (!first || fitting.some((t) => t.bookingDate !== first.bookingDate || t.purpose !== first.purpose || t.counterpartyName !== first.counterpartyName)) return undefined
-  return { bookingDate: first.bookingDate, count: fitting.length }
+  return fitting.length < 2 ? undefined : { bookingDate: first.bookingDate, count: fitting.length }
 }
 
 // Die Tagessummen eines Kontos, einmal nach Datum geordnet: Jede Prüfung liest nur den Ausschnitt ihres Zeitraums, sonst wüchse
@@ -96,6 +97,11 @@ function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   // Nachgebuchtes steht mit seinem Buchungstag da, die Bank hat es aber an einem Tag im Zeitraum seines Imports gebucht. Jeder
   // Auszug, der diesen Zeitraum berührt, kann den Umsatz in seinen Salden haben, ohne dass er an einem seiner Tage steht: der
   // Import selbst und jeder überlappende, über den der Umsatz zuerst eingelesen wurde oder der ihn nur bestätigt hat.
+  // **Bekannter Rest**: Liegt der Buchungstag im Zeitraum des Imports, über den die Zeile gespeichert ist (ein längerer Auszug,
+  // zuerst eingelesen), sieht ihr niemand an, dass sie nachgebucht ist. Ein kürzerer überlappender Auszug, der erst nach dem
+  // Buchungstag beginnt, den Tag der Bank aber enthält, meldet dann ihren Betrag als Abweichung. Zeilen vor dem Beginn als
+  // „darf dazugehören“ mitzunehmen, behöbe es, verschwiege aber jeden fehlenden Umsatz, dessen Betrag dort vorkommt (dieselbe
+  // Miete eine Woche früher); deshalb bleibt es dabei.
   if (index.late.some((o) => compareText(o.fromDate, i.toDate) <= 0 && compareText(i.fromDate, o.toDate) <= 0)) return null
   const within = index.between(i.fromDate, i.toDate)
   for (const d of within) {
