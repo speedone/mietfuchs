@@ -456,3 +456,28 @@ Hintergrund und Entscheidungen zu `scripts/`. Verbindliche Regeln stehen in `scr
   leeren Liste ab. „Ans Release anhängen“ wartet auf alles, auch auf den Browserlauf. Von Hand und nicht in der CI: der
   [Praxislauf der Kopplung mit Caddy](programmfenster.md#programmfenster-517) einmal vor dem Merge einer Änderung an Kopplung, Proxy oder
   compose.caddy.yml (braucht Docker).
+
+## Vergleichsstände des Rechenkerns
+
+Für den Umbau des Rechenkerns (#1339) liegen zwei Stände des Kerns als je eine erzeugte, gepackte Datei unter
+`server/testing/`: `kernBasis.mjs.gz` (der Kern unmittelbar vor dem Umbau) und `kern029.mjs.gz` (v0.29.0, für den
+Vergleich beim Update; er rechnet nie an Stelle des Kerns von heute). Beide sind nur für Tests da und kommen in kein
+Paket und nicht ins Docker-Image; wie `kern029` für den Prüfbericht des Updates ins Programm kommt, entscheidet der
+Schritt, der den Bericht baut.
+
+- **[kernel-bundle.mjs](../../scripts/kernel-bundle.mjs)** erzeugt sie aus Git: `node scripts/kernel-bundle.mjs basis`
+  nach jeder Korrektur am Kern, bis der Umbau beginnt (danach bleibt die Datei stehen), `… 029` nie wieder. Gebündelt
+  wird mit dem esbuild, das mit drizzle-kit kommt. Die Datenbankschicht und fremde Pakete sind im Bündel Platzhalter;
+  welche, steht mit der Prüfsumme des Klartexts in `server/testing/kernelBundles.json`
+  ([kernel-bundle.test.ts](../../server/test/kernel-bundle.test.ts)). Gepackt, damit der erzeugte Quelltext nicht in
+  Suche, Unterschieden und Codeanalyse steht; [kernelBundles.ts](../../server/testing/kernelBundles.ts) entpackt ihn
+  für einen Lauf in einen Wegwerfordner.
+- **Der Vergleichslauf** ([kernelCompare.ts](../../server/testing/kernelCompare.ts)) rechnet einen Bestand mit einem
+  Stand und mit dem Kern von heute. Gegen `kernBasis` muss alles gleich sein, gegen `kern029` darf nur abweichen, was
+  mit Issue, Bedingung und Satz in [kernelDifferences.ts](../../server/testing/kernelDifferences.ts) steht. Feste
+  Bestände, die Liste und die Proben, dass der Vergleich Fehler findet:
+  [kernel-compare.test.ts](../../server/test/kernel-compare.test.ts). Die 300 Zufallsbestände laufen in vier Dateien
+  `kernel-compare-teil1` bis `-teil4.test.ts`, je eine in jedem der vier Teile der Servertests; der lange Lauf und seine
+  Teile stehen im Kopf von [kernelRun.ts](../../server/testing/kernelRun.ts).
+- **[kernel-compare-db.mjs](../../scripts/kernel-compare-db.mjs)** lässt denselben Vergleich auf einer SQLite-Datei
+  laufen. Es arbeitet auf einer eigenen Kopie und gibt nur Zahlen aus, keine Namen.
