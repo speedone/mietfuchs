@@ -20,3 +20,7 @@ server/drizzle/*.sql text eol=lf
 # melden. Gedacht für angefügte Zeilen; ändern zwei PRs dieselbe Zeile, stehen danach beide Fassungen da
 # und gehören von Hand bereinigt. Der Merge auf GitHub kennt diesen Treiber nicht, nur das lokale Git.
 CHANGELOG.md merge=union
+
+# Die beiden festgehaltenen Stände des Rechenkerns (#1339, scripts/kernel-bundle.mjs) liegen gepackt im Repo: keine
+# Umstellung von Zeilenenden, kein Textvergleich.
+server/testing/*.mjs.gz binary
