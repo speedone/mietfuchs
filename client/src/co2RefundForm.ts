@@ -1,6 +1,7 @@
 // Die Entscheidungslogik der Karte „CO₂-Erstattung“ (Heizung PR 19, #97), ohne DOM prüfbar (co2RefundForm.test.ts).
 // Erfasst wird die Anzeige eines Mieters, der selbst heizt, nach § 6 Abs. 2 CO2KostAufG; der Server prüft und rechnet
 // nach (server/src/db/co2Refunds.ts, server/src/co2Refund.ts).
+import { isCalendarDay } from '../../shared/calendarDay.ts'
 import { fmtDate, parseEuro } from './api'
 import { parseDecimal } from './co2Form'
 import type { Co2Refund, Co2Restriction, PeriodKey } from './types'
@@ -96,11 +97,16 @@ export function refundBody(f: Co2RefundForm, period: PeriodKey): { body: Record<
   }
 }
 
-export type RefundRow = Co2Refund & { settleLabel: string | null; refundDue: string | null }
+export type RefundRow = Co2Refund & { settleLabel: string | null; refundDue: string | null; unreadableDay?: true }
+// Ein gespeicherter Tag der Erstattung ist kein Datum (#1374): Die Abrechnung zählt sie dann nicht mit.
+export const REFUND_UNREADABLE = 'ein Datum dieser Erstattung lässt sich nicht lesen; sie zählt in der Abrechnung nicht mit, bis Sie es berichtigen'
+// Ein gespeicherter Tag für die Liste: als Datum, oder wörtlich, wenn er keines ist.
+export const refundDayText = (day: string): string => (isCalendarDay(day) ? fmtDate(day) : `„${day}“`)
 
 // Der Stand einer Erstattung in der Liste.
 export function refundStatus(r: RefundRow, period: PeriodKey): string {
-  if (r.paidOutOn !== null) return `ausgezahlt am ${fmtDate(r.paidOutOn)}`
+  if (r.unreadableDay) return REFUND_UNREADABLE
+  if (r.paidOutOn !== null) return `ausgezahlt am ${refundDayText(r.paidOutOn)}`
   if (r.settlePeriod === period) return 'in dieser Abrechnung verrechnet'
   if (r.settlePeriod !== null) return `verrechnet in der Abrechnung ${r.settleLabel ?? r.settlePeriod}`
   return r.refundDue ? `offen, spätestens am ${fmtDate(r.refundDue)} zu erstatten` : 'offen'

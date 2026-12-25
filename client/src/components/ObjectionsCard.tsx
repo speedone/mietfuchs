@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { api, errorText, fmtDate } from '../api'
 import type { JumpProps } from '../focus'
 import {
-  deadlineText, lateText, objectionBody, objectionFormOf, objectionVersion, OBJECTIONS_INTRO, STATUS_LABEL, type ObjectionField,
+  deadlineText, lateText, sentDayText, unreadableSentText, objectionBody, objectionFormOf, objectionVersion, OBJECTIONS_INTRO, STATUS_LABEL, type ObjectionField,
 } from '../objectionView'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
@@ -38,7 +38,8 @@ export function ObjectionsCard({ list, jump, onEdit, onAdd }: { list: Settlement
             <tr key={o.id}>
               <td data-label="Mieter">
                 {o.tenantName}
-                {o.earlier && <div className="muted">{`gegen die frühere Fassung${o.sentAt ? `, versendet am ${fmtDate(o.sentAt)}` : ''}`}</div>}
+                {o.earlier && <div className="muted">{`gegen die frühere Fassung${o.sentAt ? `, versendet am ${sentDayText(o.sentAt)}` : ''}`}</div>}
+                {o.sentAtUnreadable && <div className="muted">{unreadableSentText(o.sentAt)}</div>}
               </td>
               <td data-label="Eingegangen am">
                 {fmtDate(o.receivedOn)}
@@ -127,7 +128,7 @@ export function ObjectionDrawer({ path, propertyId, objection, list, onSaved, on
             </select>
           </Field>
         )}
-        {settled?.earlier && settled.sentAt && <p className="muted m-0">{`Es geht um die frühere Fassung der Abrechnung, versendet am ${fmtDate(settled.sentAt)}.`}</p>}
+        {settled?.earlier && settled.sentAt && <p className="muted m-0">{`Es geht um die frühere Fassung der Abrechnung, versendet am ${sentDayText(settled.sentAt)}.`}</p>}
         <Field label="Eingegangen am" required width="s" {...errors.field('receivedOn')} hint={(settled && deadlineText(settled)) ?? undefined}>
           <input type="date" value={form.receivedOn} onChange={(e) => setForm({ ...form, receivedOn: e.target.value })} />
         </Field>

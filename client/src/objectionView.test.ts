@@ -1,6 +1,6 @@
 // Einwendungen (#1016): Hinweis auf die verspätete, Vorbelegung und Prüfung des Fensters.
 import { describe, expect, test } from 'vitest'
-import { deadlineText, lateText, objectionBody, objectionFormOf, objectionVersion } from './objectionView'
+import { deadlineText, lateText, objectionBody, objectionFormOf, objectionVersion, sentDayText } from './objectionView'
 import { versionFor } from '../../shared/objection.ts'
 import type { ObjectionTenant, SettlementObjection } from './types'
 
@@ -68,4 +68,17 @@ test('Bearbeiten: Ein geänderter Tag wählt die Fassung neu, der gespeicherte u
   expect(at(late, '2026-03-01', [])).toBe(late)
   expect(at(null, '2026-03-01')).toBe(old)
   expect(at(null, '', [])).toBeNull()
+})
+
+// #1374: ein gespeichertes Versanddatum, das kein Tag ist
+describe('Versanddatum unlesbar', () => {
+  test('kein geratenes Datum, sondern ein Satz, der sagt, wo es zu berichtigen ist', () => {
+    const text = deadlineText({ sentAt: '2025-07', deadline: null, sentAtUnreadable: true })
+    expect(text).toBe('Das Versanddatum dieser Abrechnung („2025-07“) lässt sich nicht als Datum lesen. Deshalb nennt Mietfuchs keine Einwendungsfrist. Tragen Sie das Versanddatum an der Abrechnung neu ein.')
+    expect(deadlineText({ sentAt: '', deadline: null, sentAtUnreadable: true })).toMatch(/^Das Versanddatum dieser Abrechnung lässt sich nicht/)
+    expect(deadlineText({ sentAt: '2026-01-20', deadline: '2027-01-20' })).toMatch(/bis etwa 20\.01\.2027/)
+    expect(sentDayText('2025-13-01')).toBe('„2025-13-01“')
+    expect(sentDayText('2026-01-20')).toBe('20.01.2026')
+    expect(lateText('2027-02-02', { deadline: null, lastDay: null })).toBeNull()
+  })
 })

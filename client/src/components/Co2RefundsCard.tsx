@@ -8,7 +8,7 @@ import { useConfirm, useToast } from './feedback'
 import Term from './Term'
 import { RESTRICTION_OPTIONS } from '../fuelForm'
 import { localToday } from '../periodForm'
-import { emptyRefundForm, refundAreaOf, refundBody, refundStatus, refundTenancies, refundToForm, SETTLE_OPTIONS, type Co2RefundForm, type RefundRow } from '../co2RefundForm'
+import { emptyRefundForm, refundAreaOf, refundBody, refundStatus, refundTenancies, refundToForm, SETTLE_OPTIONS, type Co2RefundForm, type RefundRow, refundDayText } from '../co2RefundForm'
 import type { PeriodKey } from '../types'
 import { ErrorSummary, useFormError } from './ErrorSummary'
 import Card from './Card'
@@ -98,7 +98,7 @@ export default function Co2RefundsCard({ propertyId, period, tenancies, units }:
         <ul>
           {rows.map((r) => (
             <li key={r.id}>
-              {`${r.tenantName} (${r.unitName}): ${fmtEuro(r.amountCents)}, verlangt am ${fmtDate(r.claimedAt)}, ${refundStatus(r, period.key)}`}
+              {`${r.tenantName} (${r.unitName}): ${fmtEuro(r.amountCents)}, verlangt am ${refundDayText(r.claimedAt)}, ${refundStatus(r, period.key)}`}
               {r.proposalCents !== null && r.proposalExcluded === null && r.proposalCents !== r.amountCents && <span className="muted">{` · nach den Angaben gerechnet: ${fmtEuro(r.proposalCents)}`}</span>}
               {(r.settlePeriod === null || r.settlePeriod === period.key) && (
                 <>

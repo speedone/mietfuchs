@@ -6,6 +6,7 @@
 //
 // Nicht hier: die einmalige Nachrüstfrist fernablesbarer Erfassung (§ 5 Abs. 3 HeizkostenV, Entwurf 4.4). Sie nennt
 // schon die Abrechnung als Hinweis der Heizung; eine zweite Zeile wäre dieselbe Frist zweimal.
+import { readDay } from '../../shared/readDay.ts'
 import { DUTY_SPECS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
 import { dutiesOf, type DutyDone, type DutyListItem, type DutySetting } from '../../shared/maintenance/duties.ts'
 import { meterDutyId } from '../../shared/dutySettings.ts'
@@ -34,8 +35,11 @@ export type WorkDone = { equipmentId: string; dutyKey: string; doneOn: string }
 export function mergeDone(fromSettings: Readonly<Record<string, DutyDone>>, fromWorks: readonly Pick<WorkDone, 'dutyKey' | 'doneOn'>[]): Record<string, DutyDone> {
   const out: Record<string, DutyDone> = { ...fromSettings }
   for (const w of fromWorks) {
+    // Der Tag einer Arbeit kommt, wie er gespeichert ist: gelesen wie an der Grenze (#1374). Lässt er sich nicht lesen,
+    // zählt die Arbeit für die Frist nicht; die Pflicht steht dann als „letzte Prüfung fehlt“ da, nicht mit geratener Frist.
+    const on = readDay(w.doneOn)
     const own = out[w.dutyKey]
-    if (!own || w.doneOn > own.on) out[w.dutyKey] = { on: w.doneOn }
+    if (on !== null && (!own || on > own.on)) out[w.dutyKey] = { on }
   }
   return out
 }
@@ -49,7 +53,8 @@ export function dutyInputsOf(settings: readonly EquipmentDutySetting[]): { done:
   const done: Record<string, DutyDone> = {}
   const own: Record<string, DutySetting> = {}
   for (const s of settings) {
-    if (s.lastDoneOn) done[s.dutyKey] = { on: s.lastDoneOn, optimizationNeeded: s.optimizationNeeded ?? null, dueMonth: s.lastDueMonth ?? null }
+    const on = readDay(s.lastDoneOn)
+    if (on !== null) done[s.dutyKey] = { on, optimizationNeeded: s.optimizationNeeded ?? null, dueMonth: s.lastDueMonth ?? null }
     own[s.dutyKey] = { intervalMonths: s.intervalMonths ?? null, dueOverride: s.dueOverride ?? null, disabled: s.disabledReason ?? null }
   }
   return { done, settings: own }

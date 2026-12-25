@@ -4842,10 +4842,13 @@ export type ObjectionStatus = 'open' | 'done'
 export type SettlementObjection = {
   id: string; tenancyId: string; tenantName: string; receivedOn: string; status: ObjectionStatus; note: string | null
   sentAt: string | null; deadline: string | null; lastDay: string | null; earlier: boolean
+  // Das gespeicherte Versanddatum lässt sich nicht als Tag lesen (alter oder bearbeiteter Bestand): keine Frist, die
+  // Oberfläche sagt es (#1374)
+  sentAtUnreadable?: true
 }
 // `tenants`: für wen sich eine Einwendung eintragen lässt, je Mieter die Fassungen, die er bekommen hat, die jüngste zuerst;
 // welche gilt, sagt der Tag des Eingangs (`versionFor` in shared/objection.ts)
-export type ObjectionVersion = Pick<SettlementObjection, 'deadline' | 'lastDay' | 'earlier'> & { sentAt: string }
+export type ObjectionVersion = Pick<SettlementObjection, 'deadline' | 'lastDay' | 'earlier' | 'sentAtUnreadable'> & { sentAt: string }
 export type ObjectionTenant = Pick<SettlementObjection, 'tenancyId' | 'tenantName'> & { versions: ObjectionVersion[] }
 // Eine Einwendung in der Akte ihres Mieters, offen oder erledigt; die übrigen Felder wie `openObjection` in „Demnächst fällig“
 export type TenancyObjection = Omit<Extract<UpcomingDeadline, { kind: 'openObjection' }>, 'kind'> & { status: ObjectionStatus }

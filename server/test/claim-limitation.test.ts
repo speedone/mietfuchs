@@ -54,3 +54,14 @@ test('§ 548 (Durchsicht #1071): Monatsende und Schaltjahr nach § 188 Abs. 3 BG
     assert.equal(claimLimitation('damage', '2026-01-01', { end: '2026-12-31', returnedOn })?.returnUntil, until, returnedOn)
   }
 })
+
+// #1374: Auszug und Rückgabe kommen, wie sie gespeichert sind. Gelesen wird wie an der Grenze: Ein Monat 13 hat die
+// Form eines Tages und ist keiner (vorher warf die Frist), ein lesbar-krummer Tag zählt als der gelesene.
+test('Auszug oder Rückgabe unlesbar: kein Datum statt eines Fehlers; lesbar-krumm zählt der gelesene Tag', () => {
+  for (const bad of ['2025-13-01', '2025-00-10', '2025-07', '', 'im Sommer']) {
+    assert.deepEqual(claimLimitation('damage', '2025-01-10', { end: bad }), { rule: 'return', returnFrom: null, returnBasis: null, returnUntil: null, regularUntil: null }, bad)
+    assert.equal(claimLimitation('damage', '2025-01-10', { end: '2025-06-30', returnedOn: bad }).returnUntil, '2025-12-30', `Rückgabe ${bad}: es gilt das Mietende`)
+    assert.equal(claimLimitation('other', bad, { end: '2025-06-30' }).regularUntil, null, `Tag der Forderung ${bad}`)
+  }
+  assert.deepEqual(claimLimitation('damage', '2025-01-10', { end: '2025-6-30', returnedOn: '02.07.2025' }), { rule: 'return', returnFrom: '2025-07-02', returnBasis: 'returned', returnUntil: '2026-01-02', regularUntil: null })
+})

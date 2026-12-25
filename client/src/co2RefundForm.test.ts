@@ -38,6 +38,9 @@ test('Hin und zurück, und der Stand in der Liste', () => {
   expect(refundStatus({ ...r, settlePeriod: periodKey('2026-01'), settleLabel: '2026', refundDue: '2026-03-01' }, P)).toBe('verrechnet in der Abrechnung 2026')
   expect(refundStatus({ ...r, settlePeriod: null, settleLabel: null, refundDue: '2026-03-01' }, P)).toBe('offen, spätestens am 01.03.2026 zu erstatten')
   expect(refundStatus({ ...r, settlePeriod: null, paidOutOn: '2025-04-01', settleLabel: null, refundDue: '2026-03-01' }, P)).toBe('ausgezahlt am 01.04.2025')
+  // #1374: ein gespeicherter Tag, der keiner ist
+  expect(refundStatus({ ...r, claimedAt: '2025-13-01', settlePeriod: null, settleLabel: null, refundDue: null, unreadableDay: true }, P)).toBe('ein Datum dieser Erstattung lässt sich nicht lesen; sie zählt in der Abrechnung nicht mit, bis Sie es berichtigen')
+  expect(refundStatus({ ...r, settlePeriod: null, paidOutOn: '2025-4-1', settleLabel: null, refundDue: null }, P)).toBe('ausgezahlt am „2025-4-1“')
 })
 
 test('Prüfung M4, S5: wählbar sind nur Mieter, die selbst heizen; die Fläche aller Wohnungen desselben Mieters (Auslegung)', () => {

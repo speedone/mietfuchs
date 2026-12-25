@@ -2,6 +2,7 @@
 // hier, vor jedem Schreiben: eine Erstattung nur an einem Mietverhältnis mit „Mieter heizt selbst“ (Prüfung M4,
 // § 6 Abs. 2 Satz 1 CO2KostAufG), verrechnet nur in einem Zeitraum des Objekts, in dem der Mieter wohnte, und nie in
 // einem abgeschlossenen; eine dort verrechnete Erstattung bleibt, wie sie ist (Prüfung S9).
+import { withReadableDays } from '../readableDays.ts'
 import { eq } from 'drizzle-orm'
 import type { Database } from './client.ts'
 import { co2Refunds, tenancies, units, CO2_RESTRICTIONS } from './schema.ts'
@@ -25,6 +26,8 @@ export type Co2RefundView = Co2Refund & {
   refundDue: string | null
   proposalCents: number | null
   proposalExcluded: RefundExclusion | null
+  // Ein gespeicherter Tag dieser Erstattung lässt sich nicht lesen (#1374): keine Frist und kein Vorschlag, bis er berichtigt ist
+  unreadableDay?: true
 }
 
 // Die Rechtswerte ohne Protokoll, für die Liste (in der Abrechnung fragt calc.ts mit Protokoll).
@@ -52,19 +55,24 @@ export async function listRefunds(db: Database, propertyId: string): Promise<Co2
   for (const r of await readCo2Refunds(db)) {
     const t = await tenancyInfo(db, r.tenancyId)
     if (!t || t.propertyId !== propertyId) continue
-    const self = coversDate(co2SelfSupply, r.supplierBilledAt) ? valueAt(co2SelfSupply, r.supplierBilledAt) : null
-    const law = refundLawAt(r, plainAsk)
-    const proposal = law ? refundProposal(r, law) : null
+    // Die Liste zeigt, was gespeichert ist; gerechnet wird mit den gelesenen Tagen (#1374, wie die Abrechnung). Ist die
+    // Abrechnung des Lieferanten oder die Anzeige kein Tag, zählt die Erstattung dort nicht: hier dann ohne Frist und
+    // ohne Vorschlag, mit `unreadableDay`, statt einer geratenen Frist.
+    const read = withReadableDays({ co2Refunds: [r] }).source.co2Refunds[0]
+    const self = read && coversDate(co2SelfSupply, read.supplierBilledAt) ? valueAt(co2SelfSupply, read.supplierBilledAt) : null
+    const law = read ? refundLawAt(read, plainAsk) : null
+    const proposal = read && law ? refundProposal(read, law) : null
     const p = r.settlePeriod === null ? null : periodOfKey(rules, r.settlePeriod)
     out.push({
       ...r,
       tenantName: t.tenantName,
       unitName: t.unitName,
       settleLabel: p ? periodLabel(p) : null,
-      claimDeadline: self ? claimDeadline(r.supplierBilledAt, self.claimMonths) : null,
-      refundDue: self ? refundDueDate(r.claimedAt, self.refundMonths) : null,
+      claimDeadline: read && self ? claimDeadline(read.supplierBilledAt, self.claimMonths) : null,
+      refundDue: read && self ? refundDueDate(read.claimedAt, self.refundMonths) : null,
       proposalCents: proposal?.cents ?? null,
       proposalExcluded: proposal?.excluded ?? null,
+      ...(read ? {} : { unreadableDay: true as const }),
     })
   }
   return out

@@ -16,6 +16,7 @@
 // nach E13 den Tag; nach „Erledigt“ rückt der Termin weiter und bekommt eine neue UID. Eine importierte Reihe mit der
 // alten UID liefe im Kalender weiter und verdoppelte jeden folgenden Termin. Je Termin steht deshalb nur der nächste
 // Tag da, die Wiederholung im Text; das Abo bringt den nächsten von selbst.
+import { isCalendarDay } from '../../shared/calendarDay.ts'
 import type { UpcomingDeadline } from '../../shared/types.ts'
 import { germanDate } from '../../shared/law/register.ts'
 import { dayAfter } from '../../shared/time/day.ts'
@@ -226,7 +227,10 @@ function bundledWording(wording: Wording, group: readonly DutyItem[]): Wording {
 const allProperties = (item: UpcomingDeadline): boolean => item.kind === 'custom' && item.allProperties
 
 // Die ganze Datei. Ein Termin für alle Objekte steht einmal da, auch wenn er in jedem Objekt vorkommt.
-export function calendarText(entries: readonly CalendarEntry[], { stamp, names }: CalendarOptions): string {
+export function calendarText(all: readonly CalendarEntry[], { stamp, names }: CalendarOptions): string {
+  // Ein Termin braucht einen Tag: Ein Eintrag, dessen gespeichertes Datum keiner ist (#1374), steht nicht im Kalender; in
+  // Mietfuchs steht er weiter in seiner Liste, wo er sich berichtigen lässt.
+  const entries = all.filter((e) => isCalendarDay(e.item.date))
   // Ohne Einträge nur der Rahmen: Streng nach RFC 5545 (3.6) fehlt dann eine Komponente, aber ein erfundener
   // Platzhalter stünde im Kalender des Nutzers (Durchsicht K1).
   const lines = [
