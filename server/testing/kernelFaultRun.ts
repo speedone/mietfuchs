@@ -24,7 +24,13 @@ export type Inputs = {
   touch: (id: string) => void
   // Der Kern von heute gegen kernBasis: `true`, wenn sie sich unterscheiden.
   differs: (id: string) => boolean
+  // Dasselbe an einem beliebigen Aufruf, und der Aufruf hinter einer Kennung (`null` für einen Startwert): für die
+  // Suche nach einer Eingabe, an der ein Fehler auffällt (faultSearch.ts).
+  callOf: (id: string) => KernelCall | null
+  callDiffers: (call: KernelCall) => boolean
+  driver: typeof import('./coverageDriver.ts')
 }
+type KernelCall = import('./coverageDriver.ts').KernelCall
 
 export async function openInputs(): Promise<Inputs> {
   const driver: typeof import('./coverageDriver.ts') = await import('./coverageDriver.ts')
@@ -37,12 +43,18 @@ export async function openInputs(): Promise<Inputs> {
     ...Array.from({ length: CI_FRESH.count }, (_, i) => `f:${i}`), ...Array.from({ length: CI_SEEDS }, (_, i) => `s:${i + 1}`),
     ...Array.from({ length: LONG.fresh }, (_, i) => `F:${i}`), ...Array.from({ length: LONG.seeds }, (_, i) => `S:${CI_SEEDS + i + 1}`),
   ]
-  const callOf = (id: string): import('./coverageDriver.ts').KernelCall | null => {
+  const callOf = (id: string): KernelCall | null => {
     const n = Number(id.slice(2))
+    if (id[0] === 's' || id[0] === 'S') return null
     if (id[0] === 'a') return driver.decodeCall(calls[n] ?? '')
     if (id[0] === 'm') return driver.decodeCall(saved[n] ?? '')
     const fresh = freshCall(driver, pool, donors, id[0] === 'f' ? CI_FRESH.seed : LONG.seed, n)
     return fresh === null ? null : { ...fresh.call, args: fresh.mutated.args }
+  }
+  const callDiffers = (call: KernelCall): boolean => {
+    const [fn, old]: unknown[] = [Reflect.get(driver.moduleOf(call), call.fn), basisFn(basis, call)]
+    if (typeof fn !== 'function' || typeof old !== 'function') return false
+    return !sameOutcome(outcomeOf(fn as Fn, call.args), outcomeOf(old as Fn, call.args))
   }
   // Der Bestandsvergleich bringt beide festgehaltenen Stände und die Erzeuger mit; geladen wird er erst, wenn ein
   // Startwert an der Reihe ist.
@@ -70,10 +82,8 @@ export async function openInputs(): Promise<Inputs> {
         return false
       }
       const call = callOf(id)
-      if (call === null) return false
-      const [fn, old]: unknown[] = [Reflect.get(driver.moduleOf(call), call.fn), basisFn(basis, call)]
-      if (typeof fn !== 'function' || typeof old !== 'function') return false
-      return !sameOutcome(outcomeOf(fn as Fn, call.args), outcomeOf(old as Fn, call.args))
+      return call !== null && callDiffers(call)
     },
+    callOf, callDiffers, driver,
   }
 }

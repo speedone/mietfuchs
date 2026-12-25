@@ -30,7 +30,26 @@ export const FAULT_KINDS: Record<FaultKind, string> = {
   summand: 'Summand weggelassen',
 }
 // `start` und `end` sind Stellen im Quelltext der Datei (das Abstreifen der Typen verschiebt nichts); `text` steht danach dort.
-export type Fault = { id: string, file: string, line: number, start: number, end: number, text: string, kind: FaultKind, was: string, area: string }
+// `equivalent`: Der Fehler ändert nachweislich nie ein Ergebnis, mit dem Grund; er wird nicht eingebaut und nicht gezählt.
+export type Fault = { id: string, file: string, line: number, start: number, end: number, text: string, kind: FaultKind, was: string, area: string, equivalent?: string }
+
+// Gleichwertig allein nach der Form, ohne den Bestand zu kennen. Jede Regel hier muss für jede Eingabe gelten; was nur
+// meistens nichts ändert, bleibt als Fehler drin.
+// Regel 1, Auswahl des kleineren oder größeren zweier Werte: `a < b ? a : b` und `a <= b ? a : b` unterscheiden sich nur
+// bei a = b, und dann sind beide Zweige derselbe Wert (Zahlen und Texte; `compareText` ist 0 genau bei gleichen Texten).
+const PICK: { pattern: RegExp, operator: number }[] = [
+  { pattern: /([\w.$]+) (<=?|>=?) ([\w.$]+) \? (?:\1 : \3|\3 : \1)(?![\w.$([])/g, operator: 2 },
+  { pattern: /compareText\(([\w.$]+), ([\w.$]+)\) (<=?|>=?) 0 \? (?:\1 : \2|\2 : \1)(?![\w.$([])/g, operator: 3 },
+]
+function pickReason(line: string, at: number): string | undefined {
+  for (const { pattern, operator } of PICK) {
+    pattern.lastIndex = 0
+    for (let m = pattern.exec(line); m; m = pattern.exec(line)) {
+      if (m.index + m[0].indexOf(` ${m[operator] ?? ''} `) + 1 === at) return 'Auswahl des kleineren oder größeren zweier Werte: Mit und ohne Gleichheit unterscheidet sich nur der Fall gleicher Werte, und dann sind beide Zweige derselbe Wert.'
+    }
+  }
+  return undefined
+}
 
 // Der Quelltext ohne Typen, und derselbe mit Leerzeichen an jeder Stelle, die kein Code ist.
 export function codeOnly(source: string): { js: string, code: string } {
@@ -149,7 +168,8 @@ export function faultsOf(file: string, source: string = fs.readFileSync(path.joi
       for (let m = rule.pattern.exec(line); m; m = rule.pattern.exec(line)) {
         rule.make(m).forEach((r, n) => {
           const start = at0 + r.at
-          faults.push({ id: `${file}:${k + 1}:${r.at}:${rule.kind}${n > 0 ? `:${n}` : ''}:${r.text.trim().slice(0, 12)}`, file, line: k + 1, start, end: start + r.length, text: r.text, kind: rule.kind, was: js.slice(start, start + r.length), area: areaOf(k + 1) })
+          const equivalent = rule.kind === 'vergleich' ? pickReason(line, r.at) : undefined
+          faults.push({ ...(equivalent !== undefined ? { equivalent } : {}), id: `${file}:${k + 1}:${r.at}:${rule.kind}${n > 0 ? `:${n}` : ''}:${r.text.trim().slice(0, 12)}`, file, line: k + 1, start, end: start + r.length, text: r.text, kind: rule.kind, was: js.slice(start, start + r.length), area: areaOf(k + 1) })
         })
         if (m[0].length === 0) rule.pattern.lastIndex++
       }
@@ -157,7 +177,9 @@ export function faultsOf(file: string, source: string = fs.readFileSync(path.joi
   })
   return faults
 }
-export const allFaults = (files: readonly string[] = KERNEL_FILES): Fault[] => files.flatMap((file) => faultsOf(file))
+// Ohne die nachweislich gleichwertigen; `equivalentFaults` nennt sie mit ihrem Grund.
+export const allFaults = (files: readonly string[] = KERNEL_FILES): Fault[] => files.flatMap((file) => faultsOf(file)).filter((f) => f.equivalent === undefined)
+export const equivalentFaults = (files: readonly string[] = KERNEL_FILES): Fault[] => files.flatMap((file) => faultsOf(file)).filter((f) => f.equivalent !== undefined)
 
 // Eine Stichprobe mit festem Startwert: je Bereich gleich viele, darin reihum über die Arten, damit keine Art (es gibt
 // weit mehr Zahlen als Divisionen) die anderen verdrängt.
