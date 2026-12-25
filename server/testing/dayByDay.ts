@@ -167,7 +167,13 @@ export type DayByDayResult =
 export function supports(snapshot: Snapshot, item: SnapshotCostItem): boolean {
   if (NOT_ALLOCABLE.includes(item.category)) return false
   if (item.key === 'heatingSystem') return false
-  if (item.commercialShare || item.fuelDeliveryId) return false
+  if (item.fuelDeliveryId) return false
+  // Vorwegabzug für Gewerbe: nicht mit Zimmern, nicht nach Geräten, und nur, wenn es an irgendeinem Tag Gewerbe gibt.
+  if (item.commercialShare) {
+    if (snapshot.rooms || item.key === 'devices' || item.participantUnitIds) return false
+    const days = eachDay(snapshot.period.from, snapshot.period.to)
+    if (!snapshot.units.some((u) => days.some((d) => kindOn(u, d) === 'gewerbe'))) return false
+  }
   // Verteilter Rest nur am Hauptzähler, ohne Zwischenzähler, und nicht als Eigenanteil (dessen Zulässigkeit hängt an
   // Regeln, die nur im Code stehen).
   const rest = item.meterRest
@@ -218,8 +224,47 @@ function roomsOf(snapshot: Snapshot) {
   }
 }
 
+// Art der Einheit am Tag: die Angabe an der Einheit, jede Stufe gilt ab ihrem Tag (wie die Nutzung).
+export function kindOn(unit: SnapshotUnit, day: string): string | null {
+  let kind: string | null = unit.kind ?? null
+  let since = ''
+  for (const c of unit.kindChanges ?? []) if (c.from <= day && c.from >= since) { kind = c.kind; since = c.from }
+  return kind
+}
+
 export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem): DayByDayResult {
   const days = eachDay(snapshot.period.from, snapshot.period.to)
+  if (item.commercialShare) {
+    // Vorwegabzug für Gewerbe (docs/funktionsweise.md, „Vorwegabzug für Gewerbe“, #1015): Ein fester Betrag oder ein
+    // Prozentsatz der Rechnung geht vorweg an die Gewerbeeinheiten (unter mehreren nach Fläche, bei „nach Einheiten“
+    // nach Einheiten), den Rest verteilt der Schlüssel unter den übrigen.
+    // Ist eine Einheit nur einen Teil des Zeitraums Gewerbe, zählt sie an diesen Tagen zu den Gewerbeeinheiten und an
+    // den übrigen zum Rest, gewogen nach Fläche mal Tagen (bei Personen nach Personentagen, bei Einheiten nach Tagen).
+    const share = item.commercialShare
+    // Der Prozentsatz ergibt einen Betrag in ganzen Cent (dass kaufmännisch gerundet wird, steht **nur im Code**).
+    const deducted = share.mode === 'amount' ? share.amountCents : Math.round((item.amountCents * share.basisPoints) / 10000)
+    const sides: { amount: number, loads: Loads }[] = [{ amount: deducted, loads: new Map() }, { amount: item.amountCents - deducted, loads: new Map() }]
+    let overlap = false
+    for (const day of days) {
+      for (const unit of snapshot.units) {
+        if (usageOn(unit, day) === 'ausgenommen') continue
+        const shop = kindOn(unit, day) === 'gewerbe'
+        const side = sides[shop ? 0 : 1]
+        if (!side) continue
+        const holders = holdersOn(snapshot, item, unit, day)
+        if (holders.length > 1) overlap = true
+        for (const h of holders) {
+          const weight = item.key === 'units' ? 1 : shop || item.key === 'area' ? unit.areaM2
+            : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, unit.selfPersons ?? 0) : isDwellingIn(snapshot, unit, days) ? 1 : 0
+          add(side.loads, h.recipient, weight)
+        }
+      }
+    }
+    if (sides.some((x) => x.amount !== 0 && total(x.loads) === 0)) return { kind: 'noBasis' }
+    const exact = new Map<string, number>()
+    for (const x of sides) for (const [recipient, load] of x.loads) add(exact, recipient, x.amount * (load / total(x.loads)))
+    return { kind: 'shares', exact, selfRest: 0, flatVacancy: 0, overlap }
+  }
   const rooms = roomsOf(snapshot)
   // Verteilbasis: alle Einheiten, mit Teilnehmern nur diese (verteilung.md, „Verteilbasis je Position“).
   const members = snapshot.units.filter((u) => !rooms.isFlat(u) && (!item.participantUnitIds || item.participantUnitIds.includes(u.id)))
