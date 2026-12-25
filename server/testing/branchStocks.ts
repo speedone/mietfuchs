@@ -341,7 +341,7 @@ export function vatStock(seed: number): { source: BranchStock, year: number } {
     { id: 'grundsteuer', propertyId: P, period: key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: int(30000, 90000), key: 'area' },
     { id: 'hauswart', propertyId: P, period: key, category: 'Hauswart', description: 'Hauswart', amountCents: 119000, key: 'area', inputVatCents: 19000 },
   ]
-  return { source: { properties: [property()], units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [], landlordVatStatus: [{ from: '2015-01', status: 'regular' }] }, year }
+  return { source: { properties: [property()], units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [], landlordVatStatus: [{ from: '2015-01-01', status: 'regular' }] }, year }
 }
 
 // Jeder Erzeuger dieser Datei unter einem Namen, für den Vergleich alt gegen neu und die Messung der Abdeckung.
