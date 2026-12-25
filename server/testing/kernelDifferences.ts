@@ -16,8 +16,7 @@
 import type { AllowedDifference, Difference, DifferenceContext } from './kernelCompare.ts'
 import { baseCompareStock, branchCase, distributionCase, withCheapRent, withLateClosing, withPurchase, withRentGap, type CompareStock } from './kernelStocks.ts'
 import { heatingSnapshotFor, snapshotFor, type Snapshot, type SnapshotCostItem } from '../src/snapshot.ts'
-import { periodOfKey, periodsBetween, rulesOf } from '../../shared/period.ts'
-import type { PeriodKey } from '../../shared/types.ts'
+import { parsePeriodKey, periodOfKey, periodsBetween, rulesOf } from '../../shared/period.ts'
 import { dayByDay, eachDay, personsOn, supports } from './dayByDay.ts'
 
 type Loose = Record<string, unknown>
@@ -226,7 +225,8 @@ function verifiedAt(stock: CompareStock, c: DifferenceContext): Verified | null 
     const property = (stock.properties ?? []).find((p) => p.id === propertyId)
     let snapshot: Snapshot | null = null
     if (plantId === null) {
-      const period = periodOfKey(rulesOf(property), periodKeyText as PeriodKey)
+      const parsed = parsePeriodKey(periodKeyText)
+      const period = parsed === null ? null : periodOfKey(rulesOf(property), parsed)
       snapshot = period ? snapshotFor(stock, propertyId, period) : null
     } else {
       const plant = (stock.heatingPlants ?? []).find((p) => p.id === plantId)
@@ -257,6 +257,16 @@ function verifiedAt(stock: CompareStock, c: DifferenceContext): Verified | null 
         if (Math.abs((line?.exact ?? 0) - expected) > noise(item.amountCents) || Math.abs((line?.cents ?? 0) - expected) >= 1 + noise(item.amountCents)) right = false
         tenantShift = Math.max(tenantShift, Math.abs((line?.cents ?? 0) - (before?.lines.find((l) => l.recipient === id)?.cents ?? 0)))
       }
+      // Die Gründe des Vermieters einzeln: jeder genau, was der Rechner sagt. Zwei Lagen kennt der Rechner nur zusammen:
+      // bei überschneidenden Mietverhältnissen alle Reste des Vermieters, und an einer Position nach Verbrauch „Rest des
+      // Hauptzählers“ mit „Leerstand“ (der Kern führt dort einen Teil des Rests in der Spur doppelt, #1351).
+      const landlord = trace.lines.filter((l) => !tenantIds.has(l.recipient))
+      const folded = own.overlap ? ['outsideUnit', 'customRest', 'mainMeterRest', 'noDevices', 'vacancy'] : item.key === 'meter' ? ['mainMeterRest', 'vacancy'] : []
+      const expectedOf = (recipients: readonly string[]): number => recipients.reduce((a, r) => a + (own.exact.get(r) ?? 0), 0)
+      const exactOf = (recipients: readonly string[]): number => landlord.filter((l) => recipients.includes(l.recipient)).reduce((a, l) => a + l.exact, 0)
+      const single = [...new Set([...landlord.map((l) => l.recipient), ...[...own.exact.keys()].filter((r) => !tenantIds.has(r))])].filter((r) => !folded.includes(r))
+      const slack = noise(item.amountCents) + (own.overlap ? 0.5 : 0)
+      if (single.some((r) => Math.abs(exactOf([r]) - expectedOf([r])) > slack) || Math.abs(exactOf(folded) - expectedOf(folded)) > slack) right = false
     }
     if (old.some((t) => !now.some((n) => n.costItemId === t.costItemId))) return null
     return { snapshot, changed, right, tenantShift }
@@ -317,6 +327,20 @@ function distributionChange(issue: number, stock: CompareStock, c: DifferenceCon
       const x = v.changed.get(String(r.costItemId))
       return x === undefined || num(r, 'shareCents') === (x.now.lines.find((l) => l.recipient === st.tenancyId)?.cents ?? 0)
     }))
+    // Und beim Vermieter je Grund die Cent der Rohwerte; nur „Rest des Hauptzählers“ und „Leerstand“ stehen zusammen
+    // (die Abrechnung nennt den Leerstand beim Namen, die Spur führt ihn dort als Rest, #1331).
+    && records(at(settlement, '.landlord.rows')).every((r) => {
+      const x = v.changed.get(String(r.costItemId))
+      // Der Export nennt beim Vermieter nur die Summe der Position, keine Gründe.
+      if (x === undefined || !Array.isArray(r.landlordParts)) return true
+      const together = ['mainMeterRest', 'vacancy']
+      const tenants = new Set(v.snapshot.tenancies.map((t) => t.id))
+      const parts = new Map(records(r.landlordParts).map((p) => [String(p.reason), num(p, 'cents')]))
+      const lines = new Map(x.now.lines.filter((l) => !tenants.has(l.recipient)).map((l) => [l.recipient, l.cents]))
+      const reasons = [...new Set([...parts.keys(), ...lines.keys()])].filter((reason) => !together.includes(reason))
+      const both = (m: Map<string, number>): number => sum(together.map((reason) => m.get(reason) ?? 0))
+      return reasons.every((reason) => (parts.get(reason) ?? 0) === (lines.get(reason) ?? 0)) && both(parts) === both(lines)
+    })
 }
 const DISTRIBUTION_PATH = (extra: string): RegExp => new RegExp(`^(abrechnung|export|rohwerte)/[^/]+/(anlage:[^/]+/)?[^/.]+(\\.json)?(\\[\\d+\\]\\.lines(\\.length|\\[\\d+\\]\\.(exact|cents|laborExact|laborCents|recipient|landlord))|\\.(statements\\[\\d+\\]|landlord)\\.rows\\[\\d+\\]\\..+|\\.statements\\[\\d+\\]\\.(totalShareCents|total35aCents|balanceCents|suggestedMonthlyCents|charge\\..+${extra})|\\.landlord\\.(totalCents|parts\\[\\d+\\]\\..+)|\\.(selfUsedShareCents|vacancyShareCents))$`)
 
@@ -558,25 +582,5 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     sentence: 'Verbrauch: Bei einem Stromzähler mit zwei Tarifen nennt die Übersicht jetzt HT und NT einzeln. Verteilt wird wie bisher die Summe (#1023).',
     example: () => distributionCase(1).stock,
     exampleOptions: () => distributionCase(1).options,
-  },
-  {
-    id: 'rechtswert-leerstandspersonen-genannt',
-    issue: 1367,
-    kernel: 'kern029',
-    kinds: ['abrechnung'],
-    path: /^abrechnung\/[^/]+\/(anlage:[^/]+\/)?[^/.]+\.legalBasis\.values(\.length|\[\d+\]\.value)$/,
-    // **Befund, kein gewollter Betrag.** Seit #1367 fragt die Verteilung nach Personen den Rechtswert „Personen je
-    // Leerstandstag“ auch dann ab, wenn kein Leerstandstag zählt (calc.ts, `Math.min(vacant, …) * vacancyPersons(r)`); die
-    // Abrechnung nennt ihn dann unter den Rechtswerten, obwohl er nichts bestimmt hat. Gedeckt ist nur genau das: Die Liste
-    // von heute ist die von 0.29.0 mit diesem einen Wert zusätzlich. Wird die Stelle berichtigt, deckt der Eintrag nichts
-    // mehr und fällt im Test auf.
-    when: (_d, _stock, c) => {
-      const [before, after] = [records(at(c.old, '.legalBasis.values')), records(at(c.now, '.legalBasis.values'))]
-      const extra = after.filter((v) => v.id === 'practice.vacancy-persons')
-      return extra.length === 1 && !before.some((v) => v.id === 'practice.vacancy-persons') && JSON.stringify(after.filter((v) => v.id !== 'practice.vacancy-persons').map((v) => [v.id, v.value])) === JSON.stringify(before.map((v) => [v.id, v.value]))
-    },
-    sentence: 'Abrechnung: Unter den Rechtswerten steht bei Kosten nach Personen jetzt auch „Personen je Leerstandstag“, selbst wenn im Zeitraum keine Wohnung leer stand. Kein Betrag ändert sich (#1367).',
-    example: () => distributionCase(31, 'Zimmer').stock,
-    exampleOptions: () => distributionCase(31, 'Zimmer').options,
   },
 ]

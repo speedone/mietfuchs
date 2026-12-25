@@ -267,7 +267,26 @@ test('Verteilung (#1362, #1367, #1368): ein Betrag neben dem unabhängigen Rechn
   })
 })
 
-test('Vermieteranteil, Heizinformation, zwei Tarife, Rechtswert: Werte neben der Definition sind nicht gedeckt', () => {
+test('Vermieteranteil, Heizinformation, zwei Tarife: Werte neben der Definition sind nicht gedeckt', () => {
+  // Leerstand und Eigenanteil getauscht, Cent gleich (für die Steuer erheblich): an der Position, deren Gründe sich
+  // gegenüber 0.29.0 geändert haben (#1331), und an einer Position, deren Verteilung sich geändert hat (#1368).
+  const swapReasons = (now: Outputs, wanted: (row: Loose, key: string) => boolean): string | null => firstOf(now, 'abrechnung', (value, key) => {
+    const row = records(isRecord(value.landlord) ? value.landlord.rows : []).find((r) => wanted(r, key) && records(r.landlordParts).some((p) => p.reason === 'vacancy'))
+    const vacancy = records(row?.landlordParts).find((p) => p.reason === 'vacancy')
+    const self = records(row?.landlordParts).find((p) => p.reason === 'selfUse')
+    if (!vacancy) return undefined
+    vacancy.reason = 'selfUse'
+    if (self) self.reason = 'vacancy'
+    return `${key}: Leerstand und Eigenanteil an einer Vermieterzeile getauscht, Cent gleich`
+  }) ?? null
+  mustNotCover('leerstand-statt-rest-des-hauptzaehlers', allowed('leerstand-statt-rest-des-hauptzaehlers').example(), (now, old) => swapReasons(now, (row, key) => {
+    const before = records(isRecord(old[key]) && isRecord(old[key].landlord) ? old[key].landlord.rows : []).find((r) => r.costItemId === row.costItemId)
+    return JSON.stringify(before?.landlordParts) !== JSON.stringify(row.landlordParts)
+  }))
+  mustNotCover('leeres-zimmer-leerstand', allowed('leeres-zimmer-leerstand').example(), (now, old) => swapReasons(now, (row, key) => {
+    const traces = (side: Outputs): string => JSON.stringify(records(side[key.replace('abrechnung/', 'rohwerte/')]).find((t) => t.costItemId === row.costItemId))
+    return traces(old) !== traces(now)
+  }))
   mustNotCover('leerstand-statt-rest-des-hauptzaehlers', allowed('leerstand-statt-rest-des-hauptzaehlers').example(), (now, old) => firstOf(now, 'abrechnung', (value, key) => {
     const before = records(isRecord(old[key]) && isRecord(old[key].landlord) ? old[key].landlord.rows : [])
     const row = records(isRecord(value.landlord) ? value.landlord.rows : []).find((r, i) => JSON.stringify(r.landlordParts) !== JSON.stringify(before[i]?.landlordParts))
@@ -294,13 +313,6 @@ test('Vermieteranteil, Heizinformation, zwei Tarife, Rechtswert: Werte neben der
     }
     return null
   })
-  mustNotCover('rechtswert-leerstandspersonen-genannt', allowed('rechtswert-leerstandspersonen-genannt').example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
-    const values = records(isRecord(value.legalBasis) ? value.legalBasis.values : [])
-    const other = values.find((v) => v.id !== 'practice.vacancy-persons')
-    if (!other || typeof other.value !== 'number') return undefined
-    other.value += 1
-    return `${key}: ein anderer Rechtswert um eins höher`
-  }) ?? null)
 })
 
 // ---------- Der Vergleich findet Fehler ----------
@@ -340,12 +352,19 @@ test('Rohwerte zählen bitgleich: Eine Abweichung in der letzten Stelle, ein and
   assert.deepEqual(differencesOf(new Map([['a', 1]]), new Map([['a', 2]])).map((d) => d.path), ['[0][1]'])
   // Gegen kern029 keine Sätze, aber jede Zahl, auch unter einem Feld, das sonst Sätze trägt (Durchsicht: `lines` stand
   // unter den Satzfeldern, und damit fielen die Rohwerte und die Zeilen der Rechnung ganz aus dem Vergleich).
-  assert.deepEqual(differencesOf({ warnings: ['alt'], cents: 1, name: 'Ein Satz von früher' }, { warnings: ['neu'], cents: 2, name: 'Ein Satz von heute' }, { numbersOnly: true }).map((d) => d.path), ['.cents'])
+  assert.deepEqual(differencesOf({ warnings: ['Ein alter Hinweis.'], cents: 1, name: 'Ein Satz von früher' }, { warnings: ['Ein neuer Hinweis.'], cents: 2, name: 'Ein Satz von heute' }, { numbersOnly: true }).map((d) => d.path), ['.cents'])
   assert.deepEqual(differencesOf({ lines: [{ recipient: 't1', exact: 1.5, cents: 2 }] }, { lines: [{ recipient: 't1', exact: 1.5000000000000002, cents: 2 }] }, { numbersOnly: true }).map((d) => d.path), ['.lines[0].exact'])
-  assert.deepEqual(differencesOf({ legalBasis: { rate: 30, text: 'alt' }, info: { cents: 1 } }, { legalBasis: { rate: 40, text: 'neu' }, info: { cents: 2 } }, { numbersOnly: true }).map((d) => d.path), ['.info.cents', '.legalBasis.rate'])
-  assert.deepEqual(differencesOf({ notices: [{ code: 'a', text: 'alt', cents: 5 }] }, { notices: [{ code: 'a', text: 'neu', cents: 6 }] }, { numbersOnly: true }).map((d) => d.path), ['.notices[0].cents'])
+  assert.deepEqual(differencesOf({ legalBasis: { rate: 30, text: 'höchstens 30 Tage' }, info: { cents: 1 } }, { legalBasis: { rate: 40, text: 'höchstens 40 Tage' }, info: { cents: 2 } }, { numbersOnly: true }).map((d) => d.path), ['.info.cents', '.legalBasis.rate'])
+  assert.deepEqual(differencesOf({ notices: [{ code: 'a', text: 'Ein alter Satz.', cents: 5 }] }, { notices: [{ code: 'a', text: 'Ein neuer Satz.', cents: 6 }] }, { numbersOnly: true }).map((d) => d.path), ['.notices[0].cents'])
+  // Eine Kennung ist kein Satz, auch unter einem Feld, das sonst Sätze trägt (Durchsicht: Der Grund einer Vermieterzeile,
+  // Leerstand gegen Eigenanteil getauscht bei gleichen Cent, blieb gegen kern029 still; für die Steuer ist er erheblich).
+  assert.deepEqual(differencesOf({ landlordParts: [{ reason: 'vacancy', cents: 5 }] }, { landlordParts: [{ reason: 'selfUse', cents: 5 }] }, { numbersOnly: true }).map((d) => d.path), ['.landlordParts[0].reason'])
+  assert.deepEqual(differencesOf({ notices: [{ code: 'a.b', text: 'Ein Satz.' }] }, { notices: [{ code: 'a.c', text: 'Ein anderer Satz.' }] }, { numbersOnly: true }).map((d) => d.path), ['.notices[0].code'])
+  assert.deepEqual(differencesOf({ info: { missing: ['1b', '4'] } }, { info: { missing: ['1b'] } }, { numbersOnly: true }).map((d) => d.path), ['.info.missing.length'])
+  assert.deepEqual(differencesOf({ reason: 'vacancy' }, { reason: 'Ein Satz als Grund' }, { numbersOnly: true }).map((d) => d.path), ['.reason'])
+  assert.deepEqual(differencesOf({ reason: 'Wegen des Auszugs' }, { reason: 'Wegen des Auszugs im Mai' }, { numbersOnly: true }), [])
   // Eine Liste von Sätzen darf gegen kern029 länger oder kürzer sein (neuere Hinweise); eine Liste mit Zahlen nicht.
-  assert.deepEqual(differencesOf({ warnings: ['a'] }, { warnings: ['a', 'b'] }, { numbersOnly: true }), [])
+  assert.deepEqual(differencesOf({ warnings: ['Ein Hinweis.'] }, { warnings: ['Ein Hinweis.', 'Noch ein Hinweis.'] }, { numbersOnly: true }), [])
   assert.deepEqual(differencesOf({ lines: [{ cents: 1 }] }, { lines: [{ cents: 1 }, { cents: 2 }] }, { numbersOnly: true }).map((d) => d.path), ['.lines.length'])
   assert.deepEqual(differencesOf({ id: 'a' }, { id: 'b' }, { numbersOnly: true }).map((d) => d.path), ['.id'])
   // Eine Ausgabe, die nur eine Seite hat, ist eine Abweichung und keine Lücke.
