@@ -6,7 +6,7 @@ export const SERVER_BUNDLE: string
 export const SERVER_LICENSES: string
 export const CLIENT_PACK: string
 export function rewriteImportMeta(code: string, id: string, where: { root: string, bundleFile: string }): string | null
-export function bundleServer(stageDir: string): Promise<{ file: string, licenses: string, modules: number }>
+export function bundleServer(stageDir: string, input?: string): Promise<{ file: string, licenses: string, modules: number }>
 export function packClient(clientDist: string, stageDir: string): number
 export const ARCHIVE_FOLDER: string
 export function asarFiles(file: string): { path: string, unpacked: boolean, integrity: boolean }[]
