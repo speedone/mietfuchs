@@ -7,6 +7,7 @@ import type { Problem } from './formProblems'
 import { centsInput } from './installmentForm'
 import { parseNumberDe } from '../../shared/numbers.ts'
 import { paymentFromInitialRepayment } from '../../shared/loanEstimate.ts'
+import { dayAfter, readableOr, rollsToDay } from '../../shared/time/day.ts'
 import type { LoanTerm, LoanTermKind } from '../../shared/types.ts'
 
 // `initial`: anfängliche Tilgung in Prozent, nur zum Umrechnen in die Rate; gespeichert wird die Rate.
@@ -17,7 +18,8 @@ export const newTermForm = (): LoanTermForm => ({ validFrom: '', rate: '', kind:
 const rateInput = (milli: number | null): string => (milli === null ? '' : String(milli / 1000).replace('.', ','))
 export function termsToForm(terms: readonly LoanTerm[]): LoanTermForm[] {
   const stages = terms.map((t, i): LoanTermForm => ({
-    validFrom: t.validFrom ?? '', rate: rateInput(t.rateMilli), payment: t.paymentCents === null ? '' : centsInput(t.paymentCents), initial: '',
+    // Einen Tag, den es nicht gibt, zeigt das Datumsfeld leer an (#1394): Leer übernommen fragt das Speichern nach ihm
+    validFrom: rollsToDay(t.validFrom) ? t.validFrom : '', rate: rateInput(t.rateMilli), payment: t.paymentCents === null ? '' : centsInput(t.paymentCents), initial: '',
     // Ohne jede Angabe ist die gleichbleibende Rate nur die Vorbelegung (`termsBody`), sonst fehlt die Art sichtbar
     kind: t.repaymentKind ?? (t.rateMilli === null && t.paymentCents === null ? 'annuity' : ''),
     fixedUntil: i === terms.length - 1 ? '' : t.fixedUntil ?? '',
@@ -28,7 +30,8 @@ export function termsToForm(terms: readonly LoanTerm[]): LoanTermForm[] {
 export const hasTerms = (terms: readonly Pick<LoanTerm, 'rateMilli' | 'paymentCents' | 'repaymentKind'>[]): boolean =>
   terms.some((t) => t.rateMilli !== null || t.paymentCents !== null || t.repaymentKind !== null)
 
-const nextDay = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+// Ein Tag, den es nicht gibt (alter Bestand), belegt nichts vor
+const nextDay = (iso: string): string => readableOr(() => dayAfter(iso), '')
 type Stages = { terms: LoanTermForm[]; fixedUntil: string }
 // Eine neue Stufe schließt an die Zinsbindung der letzten an und übernimmt ihre Werte, auch eine Rate, die erst aus der
 // Anfangstilgung gerechnet ist (`amount` wie beim Speichern); ihre eigene Zinsbindung ist offen.

@@ -106,6 +106,17 @@ describe('Jahrestabelle', () => {
     const r = loanTable(loanOf({ terms: [term({ validFrom: '2026-01-01' })] }), 'a', TODAY).rows[0]
     expect(r?.kind === 'none' && r.reason).toBe('Die eingetragenen Konditionen gelten erst ab dem 01.01.2026. Für die Zeit davor fehlen Sollzins und Rate.')
   })
+  test('#1394: Ein „Gilt ab“, das es nicht gibt, steht als Grund da, das Formular fragt nach dem Tag, und Bankwerte bleiben', () => {
+    const l = loanOf({ terms: [term(), term({ validFrom: '2025-13-01' })], years: [{ year: 2024, interestCents: 1, principalCents: 2, balanceCents: 29_000_000 }] })
+    const t = loanTable(l, 'a', TODAY)
+    expect(t.rows.map((r) => line(r).slice(0, 3))).toEqual([['none', 2025, 2026], ['bank', 2024, 1]])
+    expect(t.rows[0]?.kind === 'none' && t.rows[0].reason).toMatch(/„Gilt ab“ \(Konditionen\) „2025-13-01“, und diesen Tag gibt es nicht/)
+    expect(loanToForm(l).terms.map((x) => x.validFrom)).toEqual(['', ''])
+    expect(termsOf(loanToForm(l))).toEqual(['term-from-1'])
+    // Die Bindung bleibt im Formular stehen und wird beim Speichern abgelehnt, statt still wegzufallen
+    expect(termsOf(addTerm(formOf({ fixedUntil: '2025-13-01' })))).toEqual(['term-from-1'])
+    expect(fixedEnd(loanOf({ terms: [term({ fixedUntil: '2027-13-01' })] }), 'a', TODAY)).toBeNull()
+  })
   test('laufendes Jahr: Der Anteil zählt nur die Tage bis heute, eine künftige Aufteilung gar nicht', () => {
     const own = (validFrom: string) => {
       const l = loanOf({ paidOutOn: '2024-12-31', splits: [{ validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: 30_000_000 }] }, { validFrom, parts: [{ propertyId: 'b', unitId: null, amountCents: 30_000_000 }] }] })

@@ -2,7 +2,7 @@
 // Invarianten über zufällige Darlehen. Startwerte über INV_FROM/INV_TO, Vorgabe 1 bis 400.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { estimateLoanBalance, estimateLoanYears, paymentFromInitialRepayment } from '../../shared/loanEstimate.ts'
+import { estimateLoanBalance, estimateLoanYears, estimateReasonText, paymentFromInitialRepayment } from '../../shared/loanEstimate.ts'
 import type { LoanEstimateInput, LoanEstimateYear } from '../../shared/loanEstimate.ts'
 import type { LoanTerm, LoanYear } from '../../shared/types.ts'
 import { makeRng } from '../testing/taxStock.ts'
@@ -551,4 +551,30 @@ test('Invariante: Das erste angefragte Jahr ändert nichts, und estimateLoanBala
       }
     }
   }
+})
+
+// #1394: Ein Tag, den es nicht gibt („2025-13-01“), war ein Absturz („Invalid time value“) oder eine geratene Zahl. Jetzt steht
+// an jedem Jahr, das geschätzt würde, der Grund mit dem gespeicherten Wert; Werte der Bank bleiben.
+test('Kondition ab einem Tag, den es nicht gibt: Hinweis in jedem geschätzten Jahr, nie die übrigen Konditionen allein', () => {
+  const l = loan({ terms: [term({}), term({ validFrom: '2025-13-01', rateMilli: 5000 })], years: [bank(2025, 1_100_000, 600_000, 29_400_000)] })
+  assert.deepEqual(estimateLoanYears(l, 2025, '2027-06-30').years.map((y) => [y.year, y.source === 'none' ? y.reason : y.source]), [[2025, 'bank'], [2026, 'unreadableDay'], [2027, 'unreadableDay']])
+  const y = yearOf(l, 2026)
+  assert.ok(y.source === 'none')
+  assert.equal(estimateReasonText(y), 'Beim Darlehen steht unter „Gilt ab“ (Konditionen) „2025-13-01“, und diesen Tag gibt es nicht. Deshalb schätzt Mietfuchs nichts. Tragen Sie den Tag über „✎ Bearbeiten“ neu ein.')
+  assert.deepEqual(estimateLoanBalance(l, '2028-06-30'), { reason: 'unreadableDay', unreadable: { field: 'validFrom', value: '2025-13-01' } })
+})
+
+test('jeder Tag eines Darlehens, den es nicht gibt, ergibt den Grund und keine Zahl; ein überlaufender zählt weiter', () => {
+  const cases: [Partial<LoanEstimateInput>, string][] = [
+    [{ terms: [term({ fixedUntil: '2030-00-10' })] }, 'fixedUntil'], [{ paidOutOn: '2023-13-01' }, 'paidOutOn'], [{ firstPaymentOn: '2025-01-32' }, 'firstPaymentOn'],
+    [{ endsOn: '2030-13-01' }, 'endsOn'], [{ repayments: [extra('2025-13-01', 100_000)] }, 'repayment'],
+  ]
+  for (const [over, field] of cases) {
+    const y = yearOf(loan(over), 2026)
+    assert.ok(y.source === 'none' && y.reason === 'unreadableDay', `${field}: ${JSON.stringify(y)}`)
+    assert.equal(y.unreadable?.field, field)
+    assert.match(estimateReasonText(y), /diesen Tag gibt es nicht/)
+  }
+  // Der 31. April ist der 1. Mai (Regel 2 in shared/time/day.ts)
+  assert.equal(yearOf(loan({ terms: [term({}), term({ validFrom: '2025-04-31', rateMilli: 5000 })] }), 2026).source, 'estimate')
 })

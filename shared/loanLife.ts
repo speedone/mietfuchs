@@ -14,6 +14,7 @@
 // Alle Fälle stehen als Wahrheitstabelle in client/src/loanLife.test.ts.
 import { estimateLoanBalance, estimateLoanYears, paidAfter, payoffBeforeEndText, payoffDoubt, payoffDoubtText, payoffLaterText, payoffShortText, payoffTooHighText, type LoanEstimate, type LoanEstimateGap, type LoanSettled } from './loanEstimate.ts'
 import { matchesEnd, openBalance, owedFrom, paidOffLate } from './loans.ts'
+import { rollsToDay } from './time/day.ts'
 import type { Loan } from './types.ts'
 
 export type LoanSpan = Pick<Loan, 'amountCents' | 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'years' | 'repayments' | 'terms'>
@@ -112,7 +113,7 @@ export function openFixedRateEnd(loan: LoanSpan): string | null {
 // zu Ende oder getilgt ist
 export type LoanFixedEnd = { date: string } & ({ balanceCents: number } | LoanEstimateGap)
 export function nextFixedEnd(loan: LoanSpan, today: string): LoanFixedEnd | null {
-  const date = loan.terms.flatMap((t) => (t.fixedUntil !== null && t.fixedUntil >= today ? [t.fixedUntil] : [])).sort()[0]
+  const date = loan.terms.flatMap((t) => (t.fixedUntil !== null && rollsToDay(t.fixedUntil) && t.fixedUntil >= today ? [t.fixedUntil] : [])).sort()[0]
   const end = loanEnd(loan)
   if (date === undefined || (end !== null && end <= date)) return null
   const at = estimateLoanBalance(loan, date)
