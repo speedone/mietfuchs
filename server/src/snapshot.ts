@@ -1334,6 +1334,19 @@ export function requireTenancyStarts(tenancies: readonly Pick<Tenancy, 'tenantNa
   }
 }
 
+// **Die eine Stelle, an der ein Schnappschuss seinen Bestand liest** (`snapshotFor`, `heatingSnapshotFor`, `snapshotOf`):
+// Tage lesbar machen und den Einzug prüfen, **bevor** irgendetwas damit rechnet. Die Abrechnung einer Heizanlage rechnet
+// schon vor dem gemeinsamen Unterbau mit den Mietverhältnissen (übernommene Vorauszahlungen, Umsatzsteuer je Monat) und
+// scheiterte sonst mitten darin mit der Meldung der Zeitlogik statt mit dem Satz. Mit `propertyId` gilt die Prüfung den
+// Mietverhältnissen dieses Objekts; ein anderes Objekt rechnet weiter.
+function readForSnapshot<S extends { units: readonly (Pick<Unit, 'id' | 'name'> & { propertyId?: string })[]; tenancies: readonly Pick<Tenancy, 'tenantName' | 'unitId' | 'start'>[] }>(stored: S, propertyId?: string) {
+  const read = withReadableDays(stored)
+  const units = propertyId === undefined ? read.source.units : read.source.units.filter((u) => u.propertyId === propertyId)
+  const own = new Set(units.map((u) => u.id))
+  requireTenancyStarts(propertyId === undefined ? read.source.tenancies : read.source.tenancies.filter((t) => own.has(t.unitId)), units)
+  return read
+}
+
 // Der Status des Vermieters an einem Tag steht in shared/vat.ts, weil der Server ihn auch beim Speichern fragt (E6).
 export { landlordStatusAt } from '../../shared/vat.ts'
 
@@ -1422,7 +1435,7 @@ export function snapshotFor(
   propertyId: string,
   period: BillingPeriod,
 ): Snapshot {
-  const { source, notes } = withReadableDays(stored)
+  const { source, notes } = readForSnapshot(stored, propertyId)
   const found = source.properties?.find((p) => p.id === propertyId)
   const objectRules = rulesOf(found)
   const narrowed = withVatMonths(narrowToProperty(source, propertyId), found, source.landlordVatStatus, period)
@@ -1523,7 +1536,7 @@ function dayNotesOf(notes: DayNote[], propertyId: string, own: { units: { id: st
 // Heizkostenabrechnung und nie der einer Abrechnung des Objekts mit zufällig gleichem Schlüssel.
 // Ob die Heizperiode wirklich getrennt abgerechnet wird, prüft die Route; `null` ohne Anlage.
 export function heatingSnapshotFor(stored: Parameters<typeof snapshotFor>[0], propertyId: string, plantId: string, h: BillingPeriod): Snapshot | null {
-  const { source, notes } = withReadableDays(stored)
+  const { source, notes } = readForSnapshot(stored, propertyId)
   const found = source.properties?.find((p) => p.id === propertyId)
   const objectRules = rulesOf(found)
   const plants = withSelfBegin((source.heatingPlants ?? []).filter((p) => p.propertyId === propertyId).map(asBilledPlant), () => [String(h.key)])
@@ -1654,7 +1667,7 @@ export function snapshotOfPeriod(source: SnapshotSource, period: BillingPeriod, 
 // Der Eingang im Kalenderjahr: db.json, Umstieg, Regression und Tests. Die db.json kannte nichts
 // anderes, und hier ist der Vorzeitraum wirklich das Vorjahr.
 export function snapshotOf(stored: SnapshotSource, year: number): Snapshot {
-  const { source, notes } = withReadableDays(stored)
+  const { source, notes } = readForSnapshot(stored)
   return { ...snapshotOfPeriod(source, calendarYearPeriod(year), calendarYearPeriod(year - 1)), ...(notes.length > 0 ? { dayNotes: notes } : {}) }
 }
 
