@@ -17,9 +17,9 @@
 // Ist die andere abgeschlossen, gilt, was sie eingefroren hat; hat sie stattdessen eine Schätzung
 // eingefroren, steht die Differenz beim Vermieter; hat sie nichts, trägt er den ganzen Teil.
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
-import { dayAfter, dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
-import { days } from '../../shared/time/span.ts'
-import { degreeDayPermille, unionOf, type DayRange } from '../../shared/degreeDays.ts'
+import { dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
+import { cut, days, gaps as gapsIn, minus, union, type Span } from '../../shared/time/span.ts'
+import { degreeDayPermille } from '../../shared/degreeDays.ts'
 import { isTariffSwitch, tariffOldEnd, tariffValue } from '../../shared/tariffs.ts'
 import { formatDayRange, parsePeriodKey, periodContaining, periodOfKey, periodsBetween } from '../../shared/period.ts'
 import type { BillingPeriod, FuelDelivery, FuelDeliveryLine, FuelGap, FuelMethod, HeatingEnergy, HeatingMethod, PeriodRules } from '../../shared/types.ts'
@@ -46,36 +46,18 @@ export const energyKwhOf = (d: Pick<FuelDeliveryInput, 'energyKwh' | 'parts'>): 
 
 const daysOf = days
 const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate()
-const intersect = (a: DayRange, b: DayRange): DayRange | null => {
-  const from = a.from > b.from ? a.from : b.from
-  const to = a.to < b.to ? a.to : b.to
-  return from <= to ? { from, to } : null
-}
 // Kaufmännisch, auch für negative Beträge (eine Gutschrift ist das Spiegelbild der Rechnung).
 const roundHalf = (x: number): number => (Math.sign(x) * Math.round(Math.abs(x))) || 0
-const isRange = (r: DayRange | null): r is DayRange => r !== null
-// Die Tage von `r`, die keine der (vereinigten, aufsteigenden) Spannen abdeckt.
-function subtractRanges(r: DayRange, union: readonly DayRange[]): DayRange[] {
-  const out: DayRange[] = []
-  let cursor = r.from
-  for (const u of union) {
-    if (u.to < cursor || u.from > r.to) continue
-    if (u.from > cursor) out.push({ from: cursor, to: dayBefore(u.from) })
-    if (u.to >= cursor) cursor = dayAfter(u.to)
-  }
-  if (cursor <= r.to) out.push({ from: cursor, to: r.to })
-  return out
-}
-
+const isRange = (r: Span | null): r is Span => r !== null
 // Der Zeitraum einer Lieferung: der Rechnungszeitraum, sonst der Tag der Lieferung.
-export function rangeOf(d: Pick<FuelDelivery, 'invoiceFrom' | 'invoiceTo' | 'deliveredAt'>): DayRange | null {
+export function rangeOf(d: Pick<FuelDelivery, 'invoiceFrom' | 'invoiceTo' | 'deliveredAt'>): Span | null {
   if (d.invoiceFrom && d.invoiceTo) return { from: d.invoiceFrom, to: d.invoiceTo }
   return d.deliveredAt ? { from: d.deliveredAt, to: d.deliveredAt } : null
 }
 
 // Die Gradtagzahlen des Orts über eine Spanne (Stufe 4): je Tag der Monatswert ÷ Tage des Monats, wie
 // bei der Tabelle (3.5). `null`, wenn ein Monat fehlt; dann gilt die Tabelle.
-export function localDegreeDaySum(range: DayRange, values: ReadonlyMap<string, number>): number | null {
+export function localDegreeDaySum(range: Span, values: ReadonlyMap<string, number>): number | null {
   if (values.size === 0) return null
   let sum = 0
   for (let n = dayNumber(range.from), last = dayNumber(range.to); n <= last; n++) {
@@ -90,7 +72,7 @@ export function localDegreeDaySum(range: DayRange, values: ReadonlyMap<string, n
 // Die Menge am Versorgungszähler zwischen dem Ende des Tages vor `from` und dem Ende von `to` (Stufe 1).
 // Nur mit Ablesungen genau an diesen beiden Tagen; je Tag gilt die letzte. Ein Zählerwechsel zählt mit
 // seinem Endstand; ohne Endstand ist die Menge unbekannt, und erfunden wird nichts (wie #83).
-export function meterQuantity(readings: readonly FuelReading[], range: DayRange): number | null {
+export function meterQuantity(readings: readonly FuelReading[], range: Span): number | null {
   const start = dayBefore(range.from)
   const sorted = readings.map((r, i) => ({ r, i })).sort((a, b) => (a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : a.i - b.i)).map((x) => x.r)
   const lastOn = (date: string): FuelReading | undefined => sorted.filter((r) => r.date === date).at(-1)
@@ -114,7 +96,7 @@ export function meterQuantity(readings: readonly FuelReading[], range: DayRange)
 // kennt der Bestand vor diesem Tag nur HT: Liegt etwas davon in den Spannen, zählt in allen nur HT, sonst stünde vor der
 // Umstellung HT gegen HT und NT danach. `highOnly`: der Tag der Umstellung, wenn deshalb HT zählt,
 // obwohl es in den Spannen auch einen Stand NT gibt.
-export function comparableQuantities(readings: readonly FuelReading[], ranges: readonly DayRange[]): { quantities: (number | null)[]; highOnly: string | null } {
+export function comparableQuantities(readings: readonly FuelReading[], ranges: readonly Span[]): { quantities: (number | null)[]; highOnly: string | null } {
   const change = readings.find(isTariffSwitch)
   const high = change !== undefined && ranges.some((r) => dayBefore(r.from) < change.date)
   const basis = high
@@ -126,25 +108,25 @@ export function comparableQuantities(readings: readonly FuelReading[], ranges: r
 export type VariableShare = { share: number; method: FuelMethod; highOnly?: string }
 
 // Der verbrauchsabhängige Anteil eines Abschnitts an einer Heizperiode, Stufen 1, 2, 4 und 5.
-export function variableShare(seg: DayRange, h: DayRange, ctx: ShareContext): VariableShare {
-  const cut = intersect(seg, h)
-  if (!cut) return { share: 0, method: 'inside' }
-  if (cut.from === seg.from && cut.to === seg.to) return { share: 1, method: 'inside' }
+export function variableShare(seg: Span, h: Span, ctx: ShareContext): VariableShare {
+  const common = cut(seg, h)
+  if (!common) return { share: 0, method: 'inside' }
+  if (common.from === seg.from && common.to === seg.to) return { share: 1, method: 'inside' }
   if (ctx.readings) {
-    const { quantities: [all = null, part = null], highOnly } = comparableQuantities(ctx.readings, [seg, cut])
+    const { quantities: [all = null, part = null], highOnly } = comparableQuantities(ctx.readings, [seg, common])
     if (all !== null && part !== null && all > 0) return { share: part / all, method: 'measured', ...(highOnly ? { highOnly } : {}) }
   }
   const localAll = localDegreeDaySum(seg, ctx.local)
-  const localPart = localDegreeDaySum(cut, ctx.local)
+  const localPart = localDegreeDaySum(common, ctx.local)
   if (localAll !== null && localPart !== null && localAll > 0) return { share: localPart / localAll, method: 'localDegreeDays' }
   const all = degreeDayPermille([seg], ctx.table)
-  return { share: all > 0 ? degreeDayPermille([cut], ctx.table) / all : daysOf(cut) / daysOf(seg), method: 'degreeDays' }
+  return { share: all > 0 ? degreeDayPermille([common], ctx.table) / all : daysOf(common) / daysOf(seg), method: 'degreeDays' }
 }
 
 // Der Anteil nach Tagen, für feste Preisbestandteile (R1).
-export function dayShare(seg: DayRange, h: DayRange): number {
-  const cut = intersect(seg, h)
-  return cut ? daysOf(cut) / daysOf(seg) : 0
+export function dayShare(seg: Span, h: Span): number {
+  const common = cut(seg, h)
+  return common ? daysOf(common) / daysOf(seg) : 0
 }
 
 // `ratio`: Anteil des Betrags an der Heizperiode, feste Teile nach Tagen; `kgShare`: Anteil von Menge,
@@ -153,7 +135,7 @@ export type DeliveryShare = { ratio: number; kgShare: number; method: FuelMethod
 
 // Der Teil einer Lieferung an einer Heizperiode. `entered`: der eingetragene Anteil des
 // verbrauchsabhängigen Teils für diese Heizperiode in Promille (Stufe 0), oder `null`.
-export function deliveryShare(d: FuelDeliveryInput, totalCents: number, h: DayRange, ctx: ShareContext, entered: number | null): DeliveryShare {
+export function deliveryShare(d: FuelDeliveryInput, totalCents: number, h: Span, ctx: ShareContext, entered: number | null): DeliveryShare {
   const range = rangeOf(d)
   if (!range) return { ratio: 0, kgShare: 0, method: 'inside', fixedKnown: true, split: false }
   const money = (fixed: number, variable: number, ds: number, vs: number, total: number): number => (total !== 0 ? (fixed * ds + variable * vs) / total : vs)
@@ -191,17 +173,10 @@ export function deliveryShare(d: FuelDeliveryInput, totalCents: number, h: DayRa
 }
 
 // Abdeckung einer Heizperiode durch Rechnungen in Promille ihrer Gradtage, und die Lücken (3.3).
-export function coverageOf(h: DayRange, ranges: readonly DayRange[], table: DegreeDayTable): { permille: number; gaps: DayRange[] } {
-  const inside = unionOf(ranges.map((r) => intersect(r, h)).filter(isRange))
-  const gaps: DayRange[] = []
-  let cursor = h.from
-  for (const r of inside) {
-    if (r.from > cursor) gaps.push({ from: cursor, to: dayBefore(r.from) })
-    if (r.to >= cursor) cursor = dayAfter(r.to)
-  }
-  if (cursor <= h.to) gaps.push({ from: cursor, to: h.to })
+export function coverageOf(h: Span, ranges: readonly Span[], table: DegreeDayTable): { permille: number; gaps: Span[] } {
+  const inside = union(ranges.map((r) => cut(r, h)).filter(isRange))
   const all = degreeDayPermille([h], table)
-  return { permille: all > 0 ? (degreeDayPermille(inside, table) / all) * 1000 : 0, gaps }
+  return { permille: all > 0 ? (degreeDayPermille(inside, table) / all) * 1000 : 0, gaps: [...gapsIn(inside, h)] }
 }
 
 export type FuelItem = { id: string; period: string; amountCents: number; fuelDeliveryId?: string | null }
@@ -332,12 +307,12 @@ export function notInvoiceDeliveries(method: HeatingMethod, deliveries: readonly
 // übrigen Tage, dieselbe Regel wie `estimatesIn` unten.
 export function estimateFactors(deliveries: readonly Pick<FuelDeliveryInput, 'id' | 'estimated' | 'invoiceFrom' | 'invoiceTo' | 'deliveredAt'>[], cancelled: ReadonlySet<string>, table: DegreeDayTable): Map<string, number> {
   const real = deliveries.filter((d) => !d.estimated && !cancelled.has(d.id))
-  const realUnion = unionOf(real.map(rangeOf).filter(isRange))
+  const realUnion = union(real.map(rangeOf).filter(isRange))
   const estimateFactor = new Map<string, number>()
   for (const d of deliveries.filter((x) => x.estimated)) {
     const r = rangeOf(d)
     if (!r) continue
-    const rest = subtractRanges(r, realUnion)
+    const rest = minus(r, realUnion)
     const all = degreeDayPermille([r], table)
     estimateFactor.set(d.id, all > 0 ? degreeDayPermille(rest, table) / all : rest.reduce((a, x) => a + daysOf(x), 0) / daysOf(r))
   }
@@ -369,7 +344,7 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
   // Ein eingefrorener Wert gilt nur für eine abgeschlossene Heizperiode (Abweichung 7).
   const frozenOf = (id: string, key: string): FuelFrozen | null =>
     input.closed.has(key) ? (input.frozen.find((f) => f.deliveryId === id && f.period === key) ?? null) : null
-  const rangeFor = (d: FuelDeliveryInput): DayRange => rangeOf(d) ?? { from: h.from, to: h.from }
+  const rangeFor = (d: FuelDeliveryInput): Span => rangeOf(d) ?? { from: h.from, to: h.from }
   const share = (d: FuelDeliveryInput, target: BillingPeriod): DeliveryShare => {
     const r = rangeFor(d)
     const touched = periodsBetween(rules, r.from, r.to)
@@ -377,7 +352,7 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
     const entered = d.sharePermille !== null && touched.length === 2 ? (target.key === end.key ? d.sharePermille : 1000 - d.sharePermille) : null
     return deliveryShare(d, totalOf(d), target, ctx, entered)
   }
-  const touchesH = (d: FuelDeliveryInput): boolean => intersect(rangeFor(d), h) !== null
+  const touchesH = (d: FuelDeliveryInput): boolean => cut(rangeFor(d), h) !== null
   const labelOf = (d: FuelDeliveryInput): string => d.label || formatDayRange(rangeFor(d).from, rangeFor(d).to)
 
   // Bewertung: je Lieferung, die die Heizperiode berührt, Anteil, Ausstoß und CO₂-Kosten.
@@ -460,7 +435,7 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
       const key = parsePeriodKey(itemsOf(x.id)[0]?.period)
       return ((key && periodOfKey(rules, key)) ?? periodContaining(rules, rangeFor(x).to)).key
     }
-    const estimatesIn = (other: BillingPeriod, r: DayRange, id: string): NonNullable<FuelCarry['estimate']> => {
+    const estimatesIn = (other: BillingPeriod, r: Span, id: string): NonNullable<FuelCarry['estimate']> => {
       let cents = 0
       const ids: string[] = []
       const ratios: number[] = []
@@ -469,9 +444,9 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
         const er = rangeOf(e)
         const f = frozenOf(e.id, other.key)
         if (!er || !f || er.from < other.from || er.to > other.to) continue
-        if (!intersect(er, r)) continue
+        if (!cut(er, r)) continue
         // Die Rechnungen, die diese Schätzung von einer anderen Heizperiode aus ablösen, dazu diese.
-        const covering = ranged.filter((x) => !x.estimated && (x.id === id || (!notInvoice(x) && ownerKeyOf(x) !== other.key)) && intersect(rangeFor(x), er) !== null)
+        const covering = ranged.filter((x) => !x.estimated && (x.id === id || (!notInvoice(x) && ownerKeyOf(x) !== other.key)) && cut(rangeFor(x), er) !== null)
         const all = degreeDayPermille([er], ctx.table)
         const weight = (day: string) => (all > 0 ? degreeDayPermille([{ from: day, to: day }], ctx.table) / all : 1 / daysOf(er))
         const raw = new Map<string, number>()
@@ -708,8 +683,8 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
         basedOn: labelOf(t), byMeter, factorPermille: Math.round(factor * 100000) / 100,
       }
     }
-    const zero = zeroInvoices.filter((z) => intersect(z.range, g) !== null).map((z) => z.label)
-    const credit = creditOnly.filter((z) => intersect(z.range, g) !== null).map((z) => z.label)
+    const zero = zeroInvoices.filter((z) => cut(z.range, g) !== null).map((z) => z.label)
+    const credit = creditOnly.filter((z) => cut(z.range, g) !== null).map((z) => z.label)
     return { from: g.from, to: g.to, days: daysOf(g), permille, estimate, ...(zero.length > 0 ? { zeroInvoices: zero } : {}), ...(credit.length > 0 ? { creditOnly: credit } : {}), ...(shortTemplate ? { shortTemplate } : {}) }
   })
 

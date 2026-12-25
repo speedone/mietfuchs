@@ -1,7 +1,7 @@
 // Berechnungs-Engine für die Nebenkostenabrechnung.
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
 import { addDays, dayAfter, dayBefore, dayNumber, isDay } from '../../shared/time/day.ts'
-import { clip, days as spanDays, daysIn as daysWithin, union } from '../../shared/time/span.ts'
+import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, union, type Span } from '../../shared/time/span.ts'
 import { measure } from '../../shared/time/measure.ts'
 import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffReadings } from '../../shared/tariffs.ts'
 import { claimIncome } from '../../shared/claims.ts'
@@ -88,13 +88,13 @@ import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, car
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, isTracked, isTrackedMonth, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, rentElsewhereOf, isUnclaimedElsewhere, openingBalance, rentGapMatters, rentGapOf, type AllocationSlice, type AllocationTenancy, type MonthCoverage } from './rentAllocation.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
-import { applicableRanges, blendedPermille, halfAmounts, halfSplitStatus, intersect as intersectRange, termsFromDeliveries, termsFromPieces, termsWeight, tightMarketIn, twoFamilyOf, type HalfDelivery, type HalfSplitStatus, type HalfSplitTerm, type Piece, type TwoFamily } from './halfSplit.ts'
+import { applicableRanges, blendedPermille, halfAmounts, halfSplitStatus, termsFromDeliveries, termsFromPieces, termsWeight, tightMarketIn, twoFamilyOf, type HalfDelivery, type HalfSplitStatus, type HalfSplitTerm, type Piece, type TwoFamily } from './halfSplit.ts'
 import { CO2_EMISSIONS_FIELD, CO2_RELIEF_LABEL, ENCLOSED_SELF_USED, enclosedCondition, includesWaterProbeText } from '../../shared/co2Probe.ts'
 import { allowsIncludesWater, combinedLineText, waterTwiceText } from '../../shared/includesWater.ts'
 import { ausweisGaps, CO2_FUELS, co2Assessment, co2Required, NO_CO2_FUELS, co2DeductionsOf, FORMULA_METHODS, co2PotsOf, itemBasisUnits, L_TOLERANCE_CENTS, perUnitClassification, perUnitExceeding, perUnitReliefs, gmodgKeyOf, HALF_SPLIT_TOLERANCE_PERMILLE, reliefKeysOf, reliefsByShare, spanningPlants, type PerUnitFuel, restage, selfSplit, SERVICE_FUEL_TOLERANCE_CENTS, shownReliefs, stageRanges, tableFactor, tenantLines as co2TenantLines, type Co2Pot, type ReliefShare } from './co2.ts'
 // Zahlen und Daten der Rechtsregeln kommen aus dem Rechtsregister (Heizung PR 1) und stehen hier
 // nicht als Literal; server/test/law-literals.test.ts wacht darüber.
-import { coversDate, createLawLog, germanDate, law, LAW_AS_OF, onlyVersion, recordVersionAt, VALUE_CHANGE_LABEL, valueAt, type LawLog, type Period } from '../../shared/law/register.ts'
+import { coversDate, createLawLog, germanDate, law, LAW_AS_OF, onlyVersion, recordVersionAt, VALUE_CHANGE_LABEL, valueAt, type LawLog } from '../../shared/law/register.ts'
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths } from '../../shared/law/bgb-betrkv.ts'
 import { switchFindings, switchText } from './heatDelivery.ts'
 import { cheapRentOf, type LastOwned } from './cheapRent.ts'
@@ -118,7 +118,7 @@ import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector
 import type { TermId } from '../../shared/glossary.ts'
 import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUnits } from '../../shared/allocation.ts'
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
-import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
+import { tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt, unitNounOf } from '../../shared/unitKind.ts'
 import { heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel } from '../../shared/heatingUnitWords.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageChangesOf, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
@@ -145,7 +145,7 @@ import { GENERAL_POWER_CATEGORY } from '../../shared/operatingPower.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
 import { fuelFromDeliveries, fuelFromStock, isFuelMarked, looseCentsOf, measuredOffset, problemText, settledByDefault, stockKeysOf, stockOf, stockTemplateOfLine, stockTouched, stockVatOf, valueOf as stockValueOf, withLayerVat, type FuelFigures, type StockPeriodInput, type StockResult } from './fuelStock.ts'
 import { isStockEnergy, STOCK_FUEL_NAMES, STOCK_UNIT_TEXT } from '../../shared/fuelStock.ts'
-import { degreeDayPermille, yearDaysFrom, type DayRange } from '../../shared/degreeDays.ts'
+import { degreeDayPermille, yearDaysFrom } from '../../shared/degreeDays.ts'
 import { claimDeadline, nextSettlement, prepaymentAgreed, refundDueDate, refundLawAt, refundProposal, refundSteps, type LawAsk } from './co2Refund.ts'
 import { annualFactors, type AnnualBasis } from './prepaymentSuggestion.ts'
 import {
@@ -201,8 +201,16 @@ export function overlapDays(start: string, end: string | null, year: number): nu
 // ist der Leerstand (#177).
 export function occupiedDays(tenancies: { start: string, end: string | null }[], from: string, to: string): number {
   const within = { from, to }
-  return measure('days', union(tenancies.flatMap((t) => clip({ from: t.start, to: t.end }, within) ?? [])))
+  return measure('days', union(tenancies.flatMap((t) => clipSpan({ from: t.start, to: t.end }, within) ?? [])))
 }
+
+// Die Grenzen eines Mietverhältnisses in einem Zeitraum: der spätere Beginn, das frühere Ende; ein offenes Ende reicht bis
+// zum Ende des Zeitraums. **Auch ohne gemeinsamen Tag**: Dann liegt das Ende vor dem Beginn, und die Spanne hat keinen
+// Tag (Abrechnung nur über Heizkosten nach dem Auszug; `consumptionInPeriod` ergibt dafür 0). Wer wissen muss, ob es
+// einen Tag gibt, nimmt `clip` aus shared/time.
+const boundsOf = (a: Span, b: Span): Span => ({ from: a.from > b.from ? a.from : b.from, to: a.to < b.to ? a.to : b.to })
+const boundsIn = (t: { start: string, end: string | null }, within: Span): Span =>
+  ({ from: t.start > within.from ? t.start : within.from, to: t.end && t.end < within.to ? t.end : within.to })
 
 // ---------- Sortieren ----------
 //
@@ -1017,36 +1025,35 @@ const keyScale = (meters: readonly SnapshotMeter[], readingsOf: (meterId: string
 // `deviceRaws`, `splitFlat`); **ändert sich dort, wonach geteilt wird, gehört es auch hierher** (Invariante „jeder Tag“ in
 // invariant-besitzzeit.test.ts). Näherung nach Fläche und Tagen bleiben die eigene Heizkostenabrechnung, ein anders verteilter Rest
 // des Hauptzählers (`meterRest`) und der Vorwegabzug für Gewerbe.
-function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange): KeyUsage {
+function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): KeyUsage {
   const roomsOf = snapshot.rooms?.roomsOf ?? new Map<string, SnapshotUnit[]>()
   const flatOf = new Map([...roomsOf].flatMap(([flatId, rooms]) => rooms.map((r): [string, string] => [r.id, flatId])))
   const roomWeight = new Map([...roomsOf.values()].flatMap((rooms) => [...roomShares(rooms.map((r) => ({ id: r.id, areaM2: snapshot.rooms?.rawArea.get(r.id) ?? 0 })))]))
   const unitById = new Map(snapshot.units.map((u) => [u.id, u]))
   const only = item.participantUnitIds ? new Set(item.participantUnitIds) : null
   const members = snapshot.units.filter((u) => !roomsOf.has(u.id) && (only === null || only.has(u.id)))
-  const daysOf = (r: DayRange): number => (isEmptyWindow(r) ? 0 : spanDays({ from: r.from, to: r.to }))
-  const clip = (r: DayRange, x: DayRange): DayRange => ({ from: r.from > x.from ? r.from : x.from, to: r.to < x.to ? r.to : x.to })
-  const sumOf = (ranges: readonly DayRange[], f: (r: DayRange) => number): number => ranges.reduce((a, r) => a + (isEmptyWindow(r) ? 0 : f(r)), 0)
+  const daysOf = spanDays
+  const sumOf = (ranges: readonly Span[], f: (r: Span) => number): number => ranges.reduce((a, r) => a + (isEmptyWindow(r) ? 0 : f(r)), 0)
   const isTenancy = (by: UsedBy): by is SnapshotTenancy => typeof by === 'object'
 
   // Gradtage bei „nur Heizung“ mit freiem Schlüssel, wie `dayShare` in der Verteilung
   const plant = item.category === HEATING_CATEGORY && item.heatingTarget === 'heating' ? (snapshot.heatingPlants ?? []).find((p) => p.id === item.heatingPlantId && p.method === 'manual') : undefined
   const table = plant && (plant.changeSplit ?? 'degreeDays') === 'degreeDays' && ['area', 'units', 'custom', 'direct'].includes(item.key)
     ? law(hkvDegreeDays, { period: year }, createLawLog()) : null
-  const measure = (r: DayRange): number => (table ? degreeDayPermille([r], table) : daysOf(r))
+  const measure = (r: Span): number => (table ? degreeDayPermille([r], table) : daysOf(r))
 
   // Personentage: Mieter mit ihrer Staffel, Eigennutzung mit den eigenen Personen, eine leere Wohnung mit einer Person (#177)
   const selfPersons = (u: SnapshotUnit): number => Math.max(0, Number(u.selfPersons) || 0)
   const dwelling = new Set(snapshot.units.filter((u) => u.areaM2 > 0 || (usageRanges(u, 'eigen', year).length > 0 && selfPersons(u) > 0)
     || snapshot.tenancies.some((t) => t.unitId === u.id && personDaysInPeriod(t, year.from, year.to) > 0)).map((u) => u.id))
-  const personAmount = (u: SnapshotUnit, ranges: readonly DayRange[], by: UsedBy): number => sumOf(ranges, (r) => (isTenancy(by) ? personDaysInPeriod(by, r.from, r.to)
+  const personAmount = (u: SnapshotUnit, ranges: readonly Span[], by: UsedBy): number => sumOf(ranges, (r) => (isTenancy(by) ? personDaysInPeriod(by, r.from, r.to)
     : daysOf(r) * (by === 'self' ? selfPersons(u) : dwelling.has(u.id) ? 1 : 0)))
 
   // Geräte an einer Wohnung, an der Wohnung mit Zimmern nach deren Anteil
   const devices = item.key === 'devices' ? (snapshot.equipment ?? []).filter((e) => e.kind === item.deviceKind && countsForDeviceKey(e)).map((e) => ({ e, ...deviceSpan(e) })) : []
-  const deviceAmount = (unitId: string, ranges: readonly DayRange[]): number => devices.reduce((a, d) => (d.e.unitId === unitId
-    ? a + d.e.quantity * sumOf(ranges, (r) => daysOf(clip(r, { from: d.from ?? r.from, to: d.to ?? r.to }))) : a), 0)
-  const flatDevices = (u: SnapshotUnit, ranges: readonly DayRange[]): number => {
+  const deviceAmount = (unitId: string, ranges: readonly Span[]): number => devices.reduce((a, d) => (d.e.unitId === unitId
+    ? a + d.e.quantity * sumOf(ranges, (r) => daysWithin({ from: d.from ?? r.from, to: d.to ?? r.to }, r)) : a), 0)
+  const flatDevices = (u: SnapshotUnit, ranges: readonly Span[]): number => {
     const flatId = flatOf.get(u.id)
     return flatId === undefined ? 0 : deviceAmount(flatId, ranges) * (roomWeight.get(u.id) ?? 0)
   }
@@ -1058,7 +1065,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
   const flatQuantity = new Map<string, { qty: number; persons: number }>()
   const readings = new Map<string, SnapshotReading[]>()
   let mains: SnapshotMeter[] = []
-  let use = (_m: SnapshotMeter, _r: DayRange): number => 0
+  let use = (_m: SnapshotMeter, _r: Span): number => 0
   if (type) {
     for (const r of snapshot.readings) {
       const list = readings.get(r.meterId)
@@ -1080,12 +1087,12 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
       if (!(qty > 0)) continue
       const persons = item.roomSplit === 'persons' ? rooms.reduce((a, u) => a + personAmount(u, usageRanges(u, 'eigen', year), 'self')
         + personAmount(u, [...vacantRanges(u, snapshot.tenancies, year, year), ...usageRanges(u, 'ausgenommen', year)], 'vacant')
-        + snapshot.tenancies.filter((t) => t.unitId === u.id).reduce((b, t) => b + personAmount(u, [costDays(t, u, year)], t), 0), 0) : 0
+        + snapshot.tenancies.filter((t) => t.unitId === u.id).reduce((b, t) => b + personAmount(u, [costDays(t, u, year)].filter((d) => d !== null), t), 0), 0) : 0
       flatQuantity.set(flatId, { qty, persons })
     }
   }
-  const metered = (unitId: string, ranges: readonly DayRange[]): number => (meters.get(unitId) ?? []).reduce((a, m) => a + sumOf(ranges, (r) => use(m, r)), 0)
-  const flatPart = (u: SnapshotUnit, ranges: readonly DayRange[], by: UsedBy): number => {
+  const metered = (unitId: string, ranges: readonly Span[]): number => (meters.get(unitId) ?? []).reduce((a, m) => a + sumOf(ranges, (r) => use(m, r)), 0)
+  const flatPart = (u: SnapshotUnit, ranges: readonly Span[], by: UsedBy): number => {
     const flat = flatQuantity.get(flatOf.get(u.id) ?? '')
     if (!flat) return 0
     return item.roomSplit === 'persons' ? (flat.persons > 0 ? (flat.qty * personAmount(u, ranges, by === 'outside' ? 'vacant' : by)) / flat.persons : 0)
@@ -1101,7 +1108,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
     if (item.key === 'external' && item.externalBasis?.measure === 'mea') return Math.max(0, Number(u.mea) || 0)
     return Math.max(0, u.areaM2 || 0)
   }
-  const plain = (u: SnapshotUnit, ranges: readonly DayRange[], by: UsedBy): number => {
+  const plain = (u: SnapshotUnit, ranges: readonly Span[], by: UsedBy): number => {
     if (type) return metered(u.id, ranges) + flatPart(u, ranges, by)
     if (item.key === 'persons') return personAmount(u, ranges, by)
     if (item.key === 'devices') return deviceAmount(u.id, ranges) + flatDevices(u, ranges)
@@ -1109,8 +1116,8 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
   }
   // Zimmer außerhalb der Basis neben einem darin (`roomsBeside`): Ihr Teil der Wohnung bleibt beim Vermieter.
   const besides = byUnits || item.key === 'devices' ? [...roomsOf.values()].flatMap((rooms) => (rooms.some((r) => members.includes(r)) ? rooms : [])) : []
-  const outsideRanges = (u: SnapshotUnit, r: DayRange): DayRange[] => (members.includes(u) ? usageRanges(u, 'ausgenommen', r) : [r])
-  const beside = (r: DayRange): number => besides.reduce((a, u) => a + (byUnits ? plain(u, outsideRanges(u, r), 'outside') : flatDevices(u, outsideRanges(u, r))), 0)
+  const outsideRanges = (u: SnapshotUnit, r: Span): Span[] => (members.includes(u) ? usageRanges(u, 'ausgenommen', r) : [r])
+  const beside = (r: Span): number => besides.reduce((a, u) => a + (byUnits ? plain(u, outsideRanges(u, r), 'outside') : flatDevices(u, outsideRanges(u, r))), 0)
 
   // Wechselt eine Einheit im Jahr zwischen drinnen und außerhalb (#259), teilt die Verteilung den Betrag erst nach Tagen auf die
   // Abschnitte gleicher Basis und dann in jedem Abschnitt nach Gewicht (`segmented`); eine Menge zählt dort entsprechend mehr oder weniger.
@@ -1122,16 +1129,16 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
     const basis = members.reduce((a, u) => a + plain(u, [...usageRanges(u, 'vermietet', pool), ...usageRanges(u, 'eigen', pool)], 'outside'), 0) + beside(pool)
     return { pool, factor: basis > 0 ? measure(pool) / basis : 0 }
   })
-  const perPool = (ranges: readonly DayRange[], f: (part: readonly DayRange[]) => number): number =>
-    (pools === null ? f(ranges) : pools.reduce((a, { pool, factor }) => a + factor * f(ranges.map((r) => clip(r, pool)).filter((r) => !isEmptyWindow(r))), 0))
+  const perPool = (ranges: readonly Span[], f: (part: readonly Span[]) => number): number =>
+    (pools === null ? f(ranges) : pools.reduce((a, { pool, factor }) => a + factor * f(ranges.flatMap((r) => cutSpan(r, pool) ?? [])), 0))
 
-  const mainRest = (ranges: readonly DayRange[]): number => (mains.length === 0 ? 0
+  const mainRest = (ranges: readonly Span[]): number => (mains.length === 0 ? 0
     : Math.max(0, sumOf(ranges, (r) => mains.reduce((a, m) => a + use(m, r), 0) - [...meters.values()].flat().reduce((a, m) => a + use(m, r), 0))))
   const read = (unitId: string): boolean => (meters.get(unitId) ?? []).some((m) => m.type === type && coveredDays(readings.get(m.id) ?? [], year.from, year.to) > 0)
   const steadyPersons = (): boolean => snapshot.tenancies.every((t) => {
     const u = unitById.get(t.unitId)
     const d = costDays(t, u, year)
-    return isEmptyWindow(d) || personHistoryOf(t).every((h) => h.persons === personsAt(t, d.from) || h.from > d.to || h.from <= d.from)
+    return d === null || personHistoryOf(t).every((h) => h.persons === personsAt(t, d.from) || h.from > d.to || h.from <= d.from)
   })
   return {
     byDays: !type && table === null && pools === null && (item.key === 'persons' ? steadyPersons()
@@ -3246,7 +3253,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     usageByItem.set(item.id, known)
     return known
   }
-  const settledShares = (item: SnapshotCostItem, settlement: ComputedSettlement, window: DayRange): Map<string, number> => {
+  const settledShares = (item: SnapshotCostItem, settlement: ComputedSettlement, window: Span): Map<string, number> => {
     const hit = ownedByItem.get(item.id)
     if (hit) return hit
     const shares = new Map<string, number>()
@@ -3264,7 +3271,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // Die Umlagen eines Mieters in der Quote, die auf die Besitzzeit entfallen, **mit demselben Zeitmaß wie die Miete**: nach Monaten,
   // ein angebrochener nach Tagen (`monthFactor`, #1330). Der Anteil an der Position folgt dagegen der Menge (`usageFactor`). Nicht
   // gerundet, damit die Quote auf der Grenze nicht am Tag des Kaufs hängt.
-  const ownedCharges = (st: Statement, window: DayRange): number => {
+  const ownedCharges = (st: Statement, window: Span): number => {
     const t = tenancyById.get(st.tenancyId)
     if (!t) return 0
     const whole = monthFactor(t, {}, wholeYear, window)
@@ -5130,7 +5137,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // erst dort, wo ein Wert wirklich gebraucht wird, damit nur Benutztes einfriert. `lawPeriod`
   // spannt den Abrechnungszeitraum (#208).
   const lawLog = createLawLog(snapshot.lawOverrides ?? [])
-  const lawPeriod: Period = { from: yFrom, to: yTo }
+  const lawPeriod: Span = { from: yFrom, to: yTo }
   // Zeitraum und Vorzeitraum für den Vergleich der Schlüssel und der Doppelungen (#141).
   const at = contextOf(period, snapshot.previousPeriod)
   // Heizung PR 5. `scope`: 'heatingPart' ist die Heizperiode, die eine Abrechnung P nach Weg b in sich
@@ -5181,16 +5188,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const dwellerUnits: SnapshotUnit[] = periodUnits.map((u) => (usageIn(u).phased && u.selfUsed ? { ...u, selfUsed: false } : u))
   // Die Tage, an denen alle diese Einheiten selbstgenutzt sind (Schnitt ihrer Abschnitte der Eigennutzung).
   const daysAllSelf = (us: readonly SnapshotUnit[]): number => {
-    let common: Period[] = [{ from: yFrom, to: yTo }]
+    let common: Span[] = [{ from: yFrom, to: yTo }]
     for (const u of us) {
       const own = usageIn(u).spans.filter((x) => x.usage === 'eigen')
-      common = common.flatMap((c) => own.flatMap((x) => {
-        const f = c.from > x.from ? c.from : x.from
-        const t = c.to < x.to ? c.to : x.to
-        return f <= t ? [{ from: f, to: t }] : []
-      }))
+      common = common.flatMap((c) => own.flatMap((x) => cutSpan(c, x) ?? []))
     }
-    return common.reduce((a, c) => a + spanDays({ from: c.from, to: c.to }), 0)
+    return common.reduce((a, c) => a + spanDays(c), 0)
   }
   // Ganz selbstgenutzt im Zeitraum: Nur dann wird der Rest des Hauptzählers Eigenanteil (#116).
   const wholeSelf = (u: { id: string }): boolean => usageIn(u).self >= diy
@@ -5264,10 +5267,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const costTenancies: TenancyWithUnit[] = tenancies.flatMap((t) => {
     const x = usageIn(t.unit)
     if (!x.phased) return t.unit.participates ? [t] : []
-    const from = t.start > yFrom ? t.start : yFrom
-    const to = t.end !== null && t.end < yTo ? t.end : yTo
-    const pieces = x.spans.filter((sp) => sp.usage === 'vermietet' && sp.from <= to && sp.to >= from)
-      .map((sp) => ({ from: sp.from > from ? sp.from : from, to: sp.to < to ? sp.to : to }))
+    const { from, to } = boundsIn(t, period)
+    const pieces = x.spans.flatMap((sp) => (sp.usage === 'vermietet' ? cutSpan(sp, { from, to }) ?? [] : []))
     const first = pieces[0]
     const days = first ? daysWithin({ from: first.from, to: first.to }, { from: yFrom, to: yTo }) : 0
     const rentedDays = pieces.reduce((a, p) => a + daysWithin({ from: p.from, to: p.to }, { from: yFrom, to: yTo }), 0)
@@ -5312,7 +5313,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Zeitraum. Statement und Frist fragen die Art an diesem Tag (Durchsicht M2): Wer vor dem Umbau auszieht, behält seine Art.
   const kindOn = (u: SnapshotUnit, day: string): UnitKind | null => kindAt(u, day, snapshot.rooms?.flatOf.get(u.id))
   const lastDayIn = (t: Pick<SnapshotTenancy, 'end'>): string => (t.end !== null && compareText(t.end, yTo) < 0 ? t.end : yTo)
-  const firstDayIn = (t: Pick<SnapshotTenancy, 'start'>): string => (compareText(t.start, yFrom) > 0 ? t.start : yFrom)
   const unitKindOf = (u: SnapshotUnit, t: Pick<SnapshotTenancy, 'end'>): { unitKind?: UnitKind } => {
     const kind = kindOn(u, lastDayIn(t))
     return kind === null ? {} : { unitKind: kind }
@@ -5918,9 +5918,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Paar rechnet für sich, als gäbe es das dritte nicht. Der Fall ist selten und jedes Paar für
   // sich ein Fehler; der Betrag je Meldung stimmt für dieses Paar.
   const overlaps = tenancyOverlaps(tenancies).flatMap((o) => {
-    const inYear = commonPeriod({ start: o.from, end: o.to }, { start: yFrom, end: yTo })
-    // Das Ende ist nie offen, weil das Jahr eines hat; `?? yTo` sagt das nur dem Übersetzer.
-    return inYear ? [{ ...o, inYear: { from: inYear.from, to: inYear.to ?? yTo }, extra: { first: { cost: 0, credit: 0 }, second: { cost: 0, credit: 0 } } }] : []
+    const inYear = clipSpan(o, period)
+    return inYear ? [{ ...o, inYear, extra: { first: { cost: 0, credit: 0 }, second: { cost: 0, credit: 0 } } }] : []
   })
   // Was eine Position der Wohnung für die doppelt belegten Tage zu viel berechnet. „Zu viel“ heißt:
   // gegenüber derselben Verteilung ohne die Überschneidungstage eines der beiden Mietverhältnisse.
@@ -5960,8 +5959,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (!booked[i]) return 0
       if (item.key === 'meter') {
         const meters = allMeters.filter((m) => m.unitId === t.unitId && m.type === item.meterType)
-        const pFrom = t.start > yFrom ? t.start : yFrom
-        const pTo = t.end && t.end < yTo ? t.end : yTo
+        const { from: pFrom, to: pTo } = boundsIn(t, period)
         // In der gemeinsamen Einheit (#342): Küche in Litern, Bad in m³.
         const scaleOf = b.consumptionByType[item.meterType as MeterType]?.scaleOf ?? (() => 1)
         const all = meters.reduce((a, m) => a + consumptionInPeriod(readingsOf(m.id), pFrom, pTo) * scaleOf(m.id), 0)
@@ -7857,7 +7855,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const degreeTable = manualPlant && (manualPlant.changeSplit ?? 'degreeDays') === 'degreeDays' ? law(hkvDegreeDays, { period: lawPeriod }, lawLog) : null
     const fullDegree = degreeTable ? degreeDayPermille([{ from: yFrom, to: yTo }], degreeTable) : 0
     const degreeOf = (t: TenancyWithUnit, table: DegreeDayTable): number =>
-      degreeDayPermille([{ from: t.start > yFrom ? t.start : yFrom, to: t.end !== null && t.end < yTo ? t.end : yTo }], table)
+      degreeDayPermille([boundsIn(t, period)], table)
     const dayShare = (t: TenancyWithUnit): number => (degreeTable && fullDegree > 0 ? degreeOf(t, degreeTable) / fullDegree : t.days / diy)
     const partOfYear = (t: TenancyWithUnit) => (t.days >= diy ? ''
       : degreeTable ? ` · ${fmtNum(Math.round(degreeOf(t, degreeTable) * 10) / 10)} von ${fmtNum(Math.round(fullDegree * 10) / 10)} ‰ Gradtage`
@@ -7870,7 +7868,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // in der übrigen Zeit hat; eine ganzjährig außerhalb liegende Einheit belastet die übrigen ja ebenso voll.
     // Dass die Kosten gleichmäßig über den Zeitraum anfallen, ist eine Auslegung (Hinweis `usage.changed`).
     // Ein Wechsel nur zwischen vermietet und selbstgenutzt ändert die Basis nicht und braucht keine Abschnitte.
-    const segmentsOf = (units: SnapshotUnit[]): Period[] | null => {
+    const segmentsOf = (units: SnapshotUnit[]): Span[] | null => {
       const inside = (k: UnitUsage) => k !== 'ausgenommen'
       const cuts = new Set<string>()
       for (const u of units) {
@@ -7891,29 +7889,24 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // nach Geräten die Abschnitte gleicher Basis, `segmentsOf`) seinen Teil nach Tagen, und darin zählt jeder Abschnitt nach
     // Gewicht mal Tagen (Gerätetage): Eine Zeit ohne Geräte trägt nichts, statt Leerstand zu werden. Ein Topf ganz ohne
     // Gewicht verteilt nichts; sein Teil steht in `gaps` (der Aufrufer bucht ihn mit eigenem Grund).
-    const segmented = (segs: Period[], units: SnapshotUnit[], weight: (u: SnapshotUnit, seg: Period, extra: boolean) => number, byDegree: boolean, amountRaw: number, partTenancies: TenancyWithUnit[],
-      fill?: (members: SnapshotUnit[]) => SnapshotUnit[], pools?: Period[]) => {
-      const days = (r: Period) => spanDays({ from: r.from, to: r.to })
-      const measure = (r: Period): number => (byDegree && degreeTable && fullDegree > 0 ? degreeDayPermille([r], degreeTable) : days(r))
+    const segmented = (segs: Span[], units: SnapshotUnit[], weight: (u: SnapshotUnit, seg: Span, extra: boolean) => number, byDegree: boolean, amountRaw: number, partTenancies: TenancyWithUnit[],
+      fill?: (members: SnapshotUnit[]) => SnapshotUnit[], pools?: Span[]) => {
+      const days = (r: Span) => spanDays({ from: r.from, to: r.to })
+      const measure = (r: Span): number => (byDegree && degreeTable && fullDegree > 0 ? degreeDayPermille([r], degreeTable) : days(r))
       const full = byDegree && degreeTable && fullDegree > 0 ? fullDegree : diy
-      const cut = (r: Period, from: string, to: string): Period | null => {
-        const f = r.from > from ? r.from : from
-        const e = r.to < to ? r.to : to
-        return f <= e ? { from: f, to: e } : null
-      }
       const tenants = new Map<string, { raw: number, parts: { from: string, to: string, w: number, total: number }[] }>()
       let self = 0
       const outside = new Map<string, { unit: SnapshotUnit; raw: number }>()
-      const segTotal = (seg: Period) => {
-        const members = units.filter((u) => usageIn(u).spans.some((x) => x.usage !== 'ausgenommen' && cut(seg, x.from, x.to) !== null))
+      const segTotal = (seg: Span) => {
+        const members = units.filter((u) => usageIn(u).spans.some((x) => x.usage !== 'ausgenommen' && cutSpan(seg, x) !== null))
         const extra = fill ? fill(members) : []
         return { members, extra, total: members.reduce((a, u) => a + weight(u, seg, false), 0) + extra.reduce((a, u) => a + weight(u, seg, true), 0) }
       }
-      const poolOf = (seg: Period) => pools?.find((p) => p.from <= seg.from && seg.to <= p.to)
-      const poolWeight = new Map<Period, number>()
+      const poolOf = (seg: Span) => pools?.find((p) => p.from <= seg.from && seg.to <= p.to)
+      const poolWeight = new Map<Span, number>()
       const gaps: { from: string, to: string, raw: number }[] = []
       if (pools) {
-        const occupied = new Set<Period>()
+        const occupied = new Set<Span>()
         for (const seg of segs) {
           const p = poolOf(seg)
           if (!p) continue
@@ -7937,7 +7930,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }
         for (const t of partTenancies) {
           if (!members.some((u) => u.id === t.unitId)) continue
-          const o = cut(seg, t.start > yFrom ? t.start : yFrom, t.end !== null && t.end < yTo ? t.end : yTo)
+          const o = cutSpan(seg, boundsIn(t, period))
           if (!o) continue
           const e = tenants.get(t.id) ?? { raw: 0, parts: [] }
           e.raw += amount * (weight(t.unit, seg, false) / total) * (measure(o) / segMeasure)
@@ -7946,7 +7939,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }
         for (const u of members) {
           const selfMeasure = usageIn(u).spans.filter((x) => x.usage === 'eigen')
-            .reduce((a, x) => { const o = cut(seg, x.from, x.to); return a + (o ? measure(o) : 0) }, 0)
+            .reduce((a, x) => { const o = cutSpan(seg, x); return a + (o ? measure(o) : 0) }, 0)
           self += amount * (weight(u, seg, false) / total) * (selfMeasure / segMeasure)
         }
       }
@@ -8075,13 +8068,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       for (const p of segmentsOf(basis.basisUnits) ?? []) if (p.from > yFrom) cuts.add(p.from)
       for (const d of extraCuts) if (d > yFrom && d <= yTo) cuts.add(d)
       const starts = [yFrom, ...[...cuts].sort(compareText)]
-      const segs: Period[] = starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : yTo }))
-      const weight = (u: SnapshotUnit, seg: Period, extra: boolean): number => {
+      const segs: Span[] = starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : yTo }))
+      const weight = (u: SnapshotUnit, seg: Span, extra: boolean): number => {
         if (only && !only(u, seg.from)) return 0
         const flatId = flatIdOfRoom.get(u.id)
         return (extra ? 0 : countOn(u.id, seg.from)) + (flatId === undefined ? 0 : countOn(flatId, seg.from) * unitWeight(u))
       }
-      const daysOf = (r: Period) => spanDays({ from: r.from, to: r.to })
+      const daysOf = (r: Span) => spanDays({ from: r.from, to: r.to })
       const segTotal = new Map<string, number>()
       for (const seg of segs) {
         const members = basis.basisUnits.filter((u) => usageIn(u).spans.some((x) => x.usage !== 'ausgenommen' && x.from <= seg.to && x.to >= seg.from))
@@ -8091,7 +8084,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (!segs.some((seg) => (segTotal.get(seg.from) ?? 0) > 0)) return { none: true }
       // Töpfe sind die Abschnitte gleicher Basis (`segmentsOf`), ohne Wechsel der ganze Zeitraum; darin zählen Gerätetage.
       const pools = segmentsOf(basis.basisUnits) ?? [{ from: yFrom, to: yTo }]
-      const poolDays = (seg: Period) => {
+      const poolDays = (seg: Span) => {
         const p = pools.find((x) => x.from <= seg.from && seg.to <= x.to)
         return p ? segs.filter((g) => p.from <= g.from && g.to <= p.to).reduce((a, g) => a + (segTotal.get(g.from) ?? 0) * daysOf(g), 0) : 0
       }
@@ -8359,7 +8352,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const inSide = (side: CommercialSide, u: SnapshotUnit, day: string): boolean => (side === 'commercial') === isShopOn(u, day)
       const kindCutDays = [...new Set(b.basisUnits.flatMap((u) => [u, snapshot.rooms?.flatOf.get(u.id)].flatMap((x) => x?.kindChanges ?? []).map((c) => c.from)))]
         .filter((d) => d > yFrom && d <= yTo).sort(compareText)
-      const kindSegs = (units: SnapshotUnit[]): Period[] => {
+      const kindSegs = (units: SnapshotUnit[]): Span[] => {
         const cuts = new Set(kindCutDays)
         for (const p of segmentsOf(units) ?? []) if (p.from > yFrom) cuts.add(p.from)
         const starts = [yFrom, ...[...cuts].sort(compareText)]
@@ -8374,7 +8367,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const dayKeyRaws = (side: CommercialSide, key: 'area' | 'units' | 'persons', amount: number, basis: typeof fullBasis): GroupRaws => {
         const segs = kindSegs(basis.basisUnits)
         const segsOf = (u: SnapshotUnit) => segs.filter((seg) => inSide(side, u, seg.from))
-        const daysIn = (u: SnapshotUnit, k: UnitUsage, seg: Period) => usageIn(u).spans.filter((x) => x.usage === k).reduce((a, x) => a + daysWithin({ from: x.from, to: x.to }, { from: seg.from, to: seg.to }), 0)
+        const daysIn = (u: SnapshotUnit, k: UnitUsage, seg: Span) => usageIn(u).spans.filter((x) => x.usage === k).reduce((a, x) => a + daysWithin({ from: x.from, to: x.to }, { from: seg.from, to: seg.to }), 0)
         if (key === 'persons') {
           const pd = new Map(basis.partTenancies.map((t) => [t.id, segsOf(t.unit).reduce((a, seg) => a + personDaysInPeriod(t, seg.from, seg.to), 0)]))
           const selfPD = basis.selfUnits.reduce((a, u) => a + selfPersonsOf(u) * segsOf(u).reduce((x, seg) => x + daysIn(u, 'eigen', seg), 0), 0)
@@ -8837,7 +8830,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           accs.set(t.id, e)
           return e
         }
-        const periodOf = (t: TenancyWithUnit) => ({ from: t.start > yFrom ? t.start : yFrom, to: t.end !== null && t.end < yTo ? t.end : yTo })
+        const periodOf = (t: TenancyWithUnit) => boundsIn(t, period)
         // Der Zähler einer Wohnung hinter dem Bezug geht auf ihre Zimmer (#573); die Zimmer zählen danach wie Einheiten
         // mit eigenem Zähler.
         const splits = new Map([...roomsOfFlat.keys()].flatMap((flatId) => {
@@ -9181,8 +9174,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           let c = 0
           for (const m of meters) {
             const readings = readingsOf(m.id)
-            const pFrom = t.start > yFrom ? t.start : yFrom
-            const pTo = t.end && t.end < yTo ? t.end : yTo
+            const { from: pFrom, to: pTo } = boundsIn(t, period)
             c += consumptionInPeriod(readings, pFrom, pTo) * data.scaleOf(m.id)
           }
           const fromFlat = splits.find((sp) => sp.tenancy.has(t.id))
@@ -9224,7 +9216,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
               // Durchsicht S3 (#259): Ein Mietverhältnis ganz in einer Zeit ohne Vermietung hat keine Abrechnung; sein
               // Anteil gehört dann, wie die Nutzung des Tages sagt, zur Eigennutzung bzw. nach außerhalb.
               const own = x.spans.filter((y) => y.from <= u.to && y.to >= u.from)
-                .map((y) => ({ usage: y.usage, days: daysWithin({ from: y.from > u.from ? y.from : u.from, to: y.to < u.to ? y.to : u.to }, { from: yFrom, to: yTo }) }))
+                .map((y) => ({ usage: y.usage, days: daysWithin(boundsOf(y, u), period) }))
               const all = own.reduce((a, y) => a + y.days, 0)
               const selfPart = all > 0 ? own.filter((y) => y.usage === 'eigen').reduce((a, y) => a + y.days, 0) / all : 0
               selfRaw += raw * selfPart
@@ -9318,8 +9310,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // den Rest trägt der Vermieter (`notCommercial`).
     const kindCut = targets.map((x, i) => {
       if (item.category !== GEWERBE_ONLY_CATEGORY || forced === 'noBasis' || !booked[i]) return 0
-      const from = firstDayIn(x.t)
-      const to = lastDayIn(x.t)
+      const { from, to } = boundsIn(x.t, period)
       const total = spanDays({ from, to })
       const days = gewerbeDays(x.t.unit, from, to)
       return total > 0 && days < total ? (x.raw * (total - days)) / total : 0
@@ -10585,10 +10576,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   type PotHalf = {
     status: HalfSplitStatus
     two: TwoFamily
-    applicable: DayRange[]
-    piecesOf: (r: DayRange) => readonly Piece[]
-    weigh: (r: DayRange) => number
-    share: (id: string, r: DayRange) => number
+    applicable: Span[]
+    piecesOf: (r: Span) => readonly Piece[]
+    weigh: (r: Span) => number
+    share: (id: string, r: Span) => number
     deliveries: (afterService: boolean, ownLines: readonly { deliveryId: string; sharePermille: number }[]) => HalfDelivery[]
     rules: { emergencyMonths: number | null; emergencyBefore: string | null; applicationFrom: string | null; maxDwellings: number | null }
     // Belieferung mit Gas (§ 5a Abs. 1 Nr. 1): nach dem Brennstoff, bei Contracting dem des Lieferanten
@@ -10599,7 +10590,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     status: { kind: 'none' }, two: { kind: 'notApplicable' }, applicable: [], piecesOf: () => [], weigh: () => 0, share: () => 0,
     deliveries: () => [], rules: { emergencyMonths: null, emergencyBefore: null, applicationFrom: null, maxDwellings: null }, gas: false,
   }
-  const halfSplitOf = (plant: SnapshotHeatingPlant | undefined, h: DayRange): PotHalf => {
+  const halfSplitOf = (plant: SnapshotHeatingPlant | undefined, h: Span): PotHalf => {
     const installed = plant?.gmodg43InstalledOn ?? null
     if (!plant || installed === null || h.to < halfSplitFirstDay()) return NO_HALF
     law(gmodgHeating43, { date: installed }, lawLog)
@@ -10637,12 +10628,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }, maxDwellings, h.from)
     }
     const table = law(hkvDegreeDays, { period: lawPeriod }, lawLog)
-    const weigh = (r: DayRange): number => degreeDayPermille([r], table)
-    const piecesOf = (r: DayRange): readonly Piece[] =>
+    const weigh = (r: Span): number => degreeDayPermille([r], table)
+    const piecesOf = (r: Span): readonly Piece[] =>
       law(co2HalfSplit, { period: r, weights: weigh }, lawLog).map(({ from, to, value }) => ({ from, to, value }))
     const entry = fuelResults.get(plant.id)
     const byId = new Map((snapshot.fuel?.deliveries ?? []).filter((d) => d.plantId === plant.id).map((d) => [d.id, d]))
-    const share = (id: string, r: DayRange): number => {
+    const share = (id: string, r: Span): number => {
       const d = byId.get(id)
       return d && entry ? deliveryShare(d, 0, r, entry.ctx, null).kgShare : 0
     }
@@ -10650,7 +10641,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       [...byId.values()].flatMap((d) => {
         if (afterService && !d.usedByService) return []
         const range = rangeOf(d)
-        const base = range ? (afterService ? range : intersectRange(range, h)) : null
+        const base = range ? (afterService ? range : cutSpan(range, h)) : null
         const portion = afterService ? 1 : (ownLines.find((l) => l.deliveryId === d.id)?.sharePermille ?? 0) / 1000
         if (!base || portion <= 0) return []
         return [{ id: d.id, label: d.label, base, portion, co2Cents: d.co2CostCents, gridFeeCents: d.gridFeeCents ?? null, bioCostCents: d.bioCostCents ?? null }]
@@ -10664,7 +10655,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
   }
   // Die Hinweise zu §§ 5a, 5b, 5d je Topf (Heizung PR 18, Entwurf 10.1): was gilt, ab wann und warum nicht.
-  const halfSplitNotices = (pot: Co2Pot, half: PotHalf, byDays: readonly HalfSplitTerm[], where: string, plantSubject: NoticeSubject, ids: ReadonlySet<string>, hPeriod: DayRange, potPlant: SnapshotHeatingPlant | undefined): void => {
+  const halfSplitNotices = (pot: Co2Pot, half: PotHalf, byDays: readonly HalfSplitTerm[], where: string, plantSubject: NoticeSubject, ids: ReadonlySet<string>, hPeriod: Span, potPlant: SnapshotHeatingPlant | undefined): void => {
     if (half.status.kind === 'excluded') {
       warn('co2.half-split',
         `${where}: Für dieses Gebäude wurde der Bauantrag, der Antrag auf Zustimmung oder die Bauanzeige vor dem ${fmtDay(half.rules.applicationFrom ?? '')} gestellt. Dann gilt § 5b nicht, und es bleibt beim Stufenmodell (§ 5b Satz 2 CO2KostAufG).`,
@@ -12018,7 +12009,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     '4': 'der Vergleich mit einem normierten oder durch Vergleichstests ermittelten Durchschnittsnutzer (Nr. 4)',
     '5': 'der witterungsbereinigte Vergleich mit dem vorhergehenden Abrechnungszeitraum in grafischer Form (Nr. 5)',
   }
-  const exemptionText = (e: HeatingExemption, hPeriod: Period): string => exemptionTextOf(e, hPeriod, lawLog)
+  const exemptionText = (e: HeatingExemption, hPeriod: Span): string => exemptionTextOf(e, hPeriod, lawLog)
   // Die Ausnahme, unter der das CO2KostAufG nicht gilt, im Wortlaut der Abrechnung (§ 2 Abs. 7 CO2KostAufG): für
   // das Blatt für den Messdienst, das sie liest statt sie herzuleiten (#246).
   for (const report of heatingStatements) {
@@ -12030,7 +12021,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Ist ein Gerät in der Heizperiode in Betrieb? Seine Ablesungen überdecken sie (wie bei Heizkostenverteilern,
   // Durchsicht von #241, C1), oder es hat noch keine; ein ausgebautes Gerät zählt nicht.
   // Je Zähler aus `readingsOf` (#651) statt jedes Mal durch alle Ablesungen; dieselben Ablesungen in derselben Reihenfolge.
-  const deviceInUse = (meterId: string, h: Period): boolean => readingsOf(meterId).length === 0 || coversPeriod(meterId, readingsOf(meterId), h)
+  const deviceInUse = (meterId: string, h: Span): boolean => readingsOf(meterId).length === 0 || coversPeriod(meterId, readingsOf(meterId), h)
   const lineGroups = new Map<string, HeatingStatement[]>()
   for (const report of heatingStatements) {
     const plant = plants.find((p) => p.id === report.plantId)

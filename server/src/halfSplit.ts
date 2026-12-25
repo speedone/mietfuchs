@@ -1,10 +1,9 @@
 // Hälftige Teilung nach §§ 5a, 5b, 5d CO2KostAufG (Heizung PR 18, #215; Entwurf 3.9, 3.13, 4.3, 15.1 Nr. 13,
 // Nr. 20, Nr. 24, Nr. 26). Reine Funktionen. Rechtswerte reicht der Aufrufer aus dem Register herein (`law()`
 // protokolliert sie); hier steht kein Datum und keine Rechtszahl (law-literals.test.ts).
-import type { DayRange } from '../../shared/degreeDays.ts'
 import type { HalfSplitValue } from '../../shared/law/co2kostaufg.ts'
 import { eventPeriodEnd, shiftMonths } from '../../shared/law/register.ts'
-import { dayAfter, dayBefore } from '../../shared/time/day.ts'
+import { cut, minus, union, type Span } from '../../shared/time/span.ts'
 
 export type HalfSplitFacts = {
   gmodg43InstalledOn: string | null
@@ -67,36 +66,18 @@ export function halfSplitStatus(f: HalfSplitFacts, rules: HalfSplitRules): HalfS
   return { kind: 'applies', basis, from: installed, excluded, assumed, ...(boundary ? { emergencyBoundary: true as const } : {}) }
 }
 
-export function intersect(a: DayRange, b: DayRange): DayRange | null {
-  const from = a.from > b.from ? a.from : b.from
-  const to = a.to < b.to ? a.to : b.to
-  return from <= to ? { from, to } : null
-}
-
 // Die Tage eines Bereichs, an denen die Anlage für § 5a in Frage kommt: ab dem Einbau, ohne die Zeiten nach
 // § 5a Abs. 4. Ob eine Fassung von `co2.half-split` dort teilt, entscheiden die Teile (`Piece`).
-export function applicableRanges(s: HalfSplitStatus, span: DayRange): DayRange[] {
+export function applicableRanges(s: HalfSplitStatus, span: Span): Span[] {
   if (s.kind !== 'applies') return []
-  const start = intersect(span, { from: s.from, to: span.to })
-  if (!start) return []
-  let out: DayRange[] = [start]
-  for (const x of [...s.excluded].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))) {
-    out = out.flatMap((r) => {
-      const cut = intersect(r, x)
-      if (!cut) return [r]
-      const parts: DayRange[] = []
-      if (r.from < cut.from) parts.push({ from: r.from, to: dayBefore(cut.from) })
-      if (cut.to < r.to) parts.push({ from: dayAfter(cut.to), to: r.to })
-      return parts
-    })
-  }
-  return out
+  const start = cut(span, { from: s.from, to: span.to })
+  return start ? [...minus(start, union(s.excluded))] : []
 }
 
 // Ob das Gebäude in der Heizperiode in einem Gebiet liegt, das eine Verordnung nach § 556d Abs. 2 Satz 1,
 // § 558 Abs. 3 Satz 3 oder § 577a Abs. 2 Satz 2 BGB bestimmt (Abweichung 4): bei „ja“, wenn die Verordnung an
 // einem Tag von H gilt (Festlegung zulasten des Vermieters); `null` heißt unbekannt.
-export function tightMarketIn(p: { tightMarket?: boolean | null; tightMarketFrom?: string | null; tightMarketTo?: string | null } | null | undefined, h: DayRange): boolean | null {
+export function tightMarketIn(p: { tightMarket?: boolean | null; tightMarketFrom?: string | null; tightMarketTo?: string | null } | null | undefined, h: Span): boolean | null {
   const answer = p?.tightMarket ?? null
   if (answer !== true) return answer
   return (p?.tightMarketFrom ?? h.from) <= h.to && (p?.tightMarketTo ?? h.to) >= h.from
@@ -164,7 +145,7 @@ export type HalfSplitTerm = { permille: number; weight: number }
 
 // Die Teile, in denen eine Kostenart hälftig geteilt wird, gewichtet nach `weigh` (Gradtage der Heizperiode):
 // für die CO₂-Kosten ohne Lieferungen (Messdienst, Vorrat; Abweichung 2).
-export function termsFromPieces(pieces: readonly Piece[], applicable: readonly DayRange[], weigh: (r: DayRange) => number, pick: (v: HalfSplitValue) => number | null): HalfSplitTerm[] {
+export function termsFromPieces(pieces: readonly Piece[], applicable: readonly Span[], weigh: (r: Span) => number, pick: (v: HalfSplitValue) => number | null): HalfSplitTerm[] {
   const first = pieces[0]
   const last = pieces.at(-1)
   if (!first || !last) return []
@@ -175,7 +156,7 @@ export function termsFromPieces(pieces: readonly Piece[], applicable: readonly D
     const permille = pick(p.value)
     if (permille === null) continue
     for (const a of applicable) {
-      const r = intersect(p, a)
+      const r = cut(p, a)
       const w = r ? weigh(r) / total : 0
       if (w > 0) terms.push({ permille, weight: w })
     }
@@ -183,12 +164,12 @@ export function termsFromPieces(pieces: readonly Piece[], applicable: readonly D
   return terms
 }
 
-export type HalfDelivery = { id: string; label: string; base: DayRange | null; portion: number; co2Cents: number | null; gridFeeCents: number | null; bioCostCents: number | null }
+export type HalfDelivery = { id: string; label: string; base: Span | null; portion: number; co2Cents: number | null; gridFeeCents: number | null; bioCostCents: number | null }
 
 // Der Teil einer Lieferung, der im Bereich `base` auf Tage mit hälftiger Teilung fällt, je Fassung (§ 5a
 // Abs. 1 „angefallen“, umgerechnet wie Facette 2; Abweichung 2). `share(id, r)` ist der Anteil des
 // verbrauchsabhängigen Teils der Lieferung an `r` nach den Stufen 1–5.
-function halfFractions(d: HalfDelivery, piecesOf: (r: DayRange) => readonly Piece[], applicable: readonly DayRange[], share: (id: string, r: DayRange) => number, pick: (v: HalfSplitValue) => number | null): HalfSplitTerm[] {
+function halfFractions(d: HalfDelivery, piecesOf: (r: Span) => readonly Piece[], applicable: readonly Span[], share: (id: string, r: Span) => number, pick: (v: HalfSplitValue) => number | null): HalfSplitTerm[] {
   if (!d.base) return []
   const whole = share(d.id, d.base)
   if (whole <= 0) return []
@@ -197,7 +178,7 @@ function halfFractions(d: HalfDelivery, piecesOf: (r: DayRange) => readonly Piec
     const permille = pick(p.value)
     if (permille === null) continue
     for (const a of applicable) {
-      const r = intersect(p, a)
+      const r = cut(p, a)
       const w = r ? share(d.id, r) / whole : 0
       if (w > 0) out.push({ permille, weight: w })
     }
@@ -206,7 +187,7 @@ function halfFractions(d: HalfDelivery, piecesOf: (r: DayRange) => readonly Piec
 }
 
 // CO₂ nach Lieferungen: jede Lieferung mit ihren CO₂-Kosten im Zeitraum (C · Anteil) gewogen.
-export function termsFromDeliveries(list: readonly HalfDelivery[], piecesOf: (r: DayRange) => readonly Piece[], applicable: readonly DayRange[], share: (id: string, r: DayRange) => number, pick: (v: HalfSplitValue) => number | null): HalfSplitTerm[] {
+export function termsFromDeliveries(list: readonly HalfDelivery[], piecesOf: (r: Span) => readonly Piece[], applicable: readonly Span[], share: (id: string, r: Span) => number, pick: (v: HalfSplitValue) => number | null): HalfSplitTerm[] {
   const total = list.reduce((a, d) => a + (d.co2Cents ?? 0) * d.portion, 0)
   if (total <= 0) return []
   return list.flatMap((d) => halfFractions(d, piecesOf, applicable, share, pick).map((t) => ({ permille: t.permille, weight: (t.weight * (d.co2Cents ?? 0) * d.portion) / total })))
@@ -231,7 +212,7 @@ export type HalfAmounts = { gridFeeRaw: number; bioRaw: number; missingGrid: str
 // Verteilung. `portion`: der Teil der Lieferung, der in diese Heizperiode gehört (bei freien Schlüsseln der
 // abgegrenzte Anteil, beim Messdienst die ganze angesetzte Rechnung). Fehlt ein Betrag an einer Lieferung mit
 // Tagen in der Teilung, steht ihr Name in `missing…` (Abweichung 9).
-export function halfAmounts(list: readonly HalfDelivery[], piecesOf: (r: DayRange) => readonly Piece[], applicable: readonly DayRange[], share: (id: string, r: DayRange) => number, gas: boolean): HalfAmounts {
+export function halfAmounts(list: readonly HalfDelivery[], piecesOf: (r: Span) => readonly Piece[], applicable: readonly Span[], share: (id: string, r: Span) => number, gas: boolean): HalfAmounts {
   const out: HalfAmounts = { gridFeeRaw: 0, bioRaw: 0, missingGrid: [], missingBio: [] }
   for (const d of list) {
     if (gas) {
