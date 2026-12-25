@@ -24,13 +24,24 @@ const terms = (known: boolean): Loan['terms'] =>
 const payoff = (date: string, amountCents: number): LoanRepayment => ({ id: date, kind: 'payoff', date, amountCents, newLoanId: null })
 const balance = (year: number, balanceCents: number): LoanYear => ({ year, interestCents: null, principalCents: null, balanceCents })
 
-function report(l: Loan, year: number, estimates: boolean): CashRow {
-  const loans = loanFlowsOf([l], 'p', year, loanEstimatesOf([l], 2020, TODAY))
+// Bericht und Schätzung sind reine Funktionen der Angaben, und kein Test ändert ein Darlehen nachträglich. Je Darlehen einmal
+// gerechnet statt für jedes Jahr und jede Prüfung neu: Der Zufallstest lief unter Last sonst in die Zeitgrenze (#866).
+const once = <T>(cache: WeakMap<Loan, Map<string, T>>, l: Loan, key: string, compute: () => T): T => {
+  const known = cache.get(l) ?? new Map<string, T>()
+  cache.set(l, known)
+  const value = known.get(key) ?? compute()
+  known.set(key, value)
+  return value
+}
+const estimatesCache = new WeakMap<Loan, Map<string, ReturnType<typeof loanEstimatesOf>>>()
+const reportCache = new WeakMap<Loan, Map<string, CashRow>>()
+const report = (l: Loan, year: number, estimates: boolean): CashRow => once(reportCache, l, `${year} ${estimates}`, () => {
+  const loans = loanFlowsOf([l], 'p', year, once(estimatesCache, l, 'alle', () => loanEstimatesOf([l], 2020, TODAY)))
   const openPayoffs = openPayoffsOf([l], 'p', year)
   const row = cashRows([{ name: 'Haus', years: [{ year, ok: true, lines: { ...noLines(), rent: FLOW }, financing: [], undated: [], ...(loans.length > 0 ? { loans } : {}), openPayoffs }] }], false, estimates)[0]
   if (!row) throw new Error(`${year} fehlt`)
   return row
-}
+})
 const CONFLICT = /liegt nach der Ablösung|nach dem „Ende des Darlehens“|deckt nur einen Teil|Laut Bank besteht später/
 // - zu Ende, F gilt als zu Ende, und der Bericht fragt nach, s geschätzt, T ebenso, und Bericht und Karte nennen die Teilablösung oder das spätere Ende,
 // ? Jahreswerte fehlen, ! sie fehlen, und der Bericht nennt die Ursache
@@ -234,9 +245,10 @@ test('Teilablösung, Restschuld null laut Bank vor dem eingetragenen Ende: Der H
   expect(said).not.toMatch(/bis dahin/)
 })
 
-test('Zufall: Bericht, Jahrestabelle, Karte und Erinnerung sind sich in jedem Jahr einig', () => {
+// 1500 Startwerte in drei Teilen, jeder mit eigener Zeitgrenze; jeder Teil trifft alle Fälle oft genug
+test.each([1, 501, 1001])('Zufall: Bericht, Jahrestabelle, Karte und Erinnerung sind sich in jedem Jahr einig, 500 Startwerte ab %i', (first) => {
   const seen = { ended: 0, open: 0, late: 0, conflict: 0 }
-  for (let seed = 1; seed <= 1500; seed++) {
+  for (let seed = first; seed < first + 500; seed++) {
     let st = (seed * 48271) % 2147483647
     const rnd = (): number => (st = (st * 48271) % 2147483647) / 2147483647
     const int = (n: number): number => Math.floor(rnd() * n)
@@ -253,5 +265,5 @@ test('Zufall: Bericht, Jahrestabelle, Karte und Erinnerung sind sich in jedem Ja
     if (all.includes('!')) seen.conflict++
     if (/![-F]/.test(all)) seen.late++
   }
-  for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(20)
+  for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(10)
 })

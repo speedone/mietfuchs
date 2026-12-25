@@ -18,7 +18,7 @@ import { setHeatingSentAt } from '../src/db/heatingSettlements.ts'
 import { periodKey } from '../../shared/period.ts'
 import { openPriceClock, openPriceYear } from '../testing/openPrice.ts'
 import {
-  type Server, errorFrom, inDatabase, jsonOf, removeDataDir, startServer, startServerIn, startServerRaw, until, waitForExit, wechsel, withProperties,
+  type Server, errorFrom, inDatabase, jsonOf, removeDataDir, startServer, startServerIn, startServerRaw, until, waitForExit, waitForOutput, wechsel, withProperties,
 } from '../testing/api.ts'
 
 // ---------- Heizanlage (Heizung PR 4) ----------
@@ -723,7 +723,7 @@ test('Start: NKA_TEST_TODAY mit ungültigem Datum bricht ab; ein gültiges nennt
   const okDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-heute-'))
   const ok = startServerRaw(okDir, { NKA_TEST_TODAY: '2027-01-02' })
   try {
-    for (let i = 0; i < 100 && !/Testgriff NKA_TEST_TODAY aktiv/.test(ok.out()); i++) await new Promise((r) => setTimeout(r, 100))
+    await waitForOutput(ok, /Testgriff NKA_TEST_TODAY aktiv/)
     assert.match(ok.out(), /Testgriff NKA_TEST_TODAY aktiv: Der Server rechnet mit dem 2027-01-02 als heute\./)
   } finally {
     ok.child.kill()
