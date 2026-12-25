@@ -668,3 +668,22 @@ test('Rest des Hauptzählers im Kaufjahr: In der Besitzzeit kann er größer sei
   // Verkauf zum 30.06.: Der Hauptzähler misst 59,51 m³, die Wohnung 80; der Rest wäre negativ und zählt als 0, A trägt alles.
   near(ownedShareOf(main, { sold: '2026-06-30' }, 'w'), 120000, 2, 'Verkauf')
 })
+
+// Geräte mit zwei Abschnitten, von Hand (Regel in steuer.md: nicht neu verteilen, jeder Abschnitt mit seiner eigenen Basis, jeder
+// Empfänger mit seiner Menge in der Besitzzeit). Rauchwarnmelder 365 €. A: 1 Gerät. B leer: 3 Geräte, am 31.01. ausgebaut. C leer:
+// 1 Gerät, ab 01.07. ausgenommen. Abschnitt Januar bis Juni: 181 €, Gerätetage A 181, B 93, C 181 = 455, ein Gerätetag 181/455 €.
+// Abschnitt Juli bis Dezember: 184 €, nur A, ein Gerätetag 1 €. Kauf am 01.02.: In der Besitzzeit fallen an bei A 150 × 181/455 + 184 =
+// 243,67 €, bei C 59,67 €, bei B nichts. Anteil von A: 243,67 / 303,34 = 80,33 % = 293,20 €. Verteilte man die 365 € über die
+// Besitzzeit neu (Februar bis Juni 163,92 € auf 300 Gerätetage), kämen 283,04 € heraus: Die im Januar ausgebauten Geräte von B
+// trügen dann nichts mehr, und ein Gerätetag kostete mehr als in der Abrechnung.
+test('Nach Geräten mit Nutzungswechsel im Kaufjahr: Ein Gerätetag zählt, was er in der Abrechnung kostet', () => {
+  const s = stock([tenancy('A', { prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })], [item('g', { key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten', amountCents: 36500, keyAgreedTenancyIds: ['A'] })], 65000)
+  const device = (id: string, unitId: string, quantity: number, removedOn: string | null) => ({ id, propertyId: H, unitId, kind: 'smokeAlarm' as const, label: 'RWM', quantity, installedOn: '2020-01-01', removedOn, ownership: 'landlord' as const, responsible: 'landlord' as const, tenantReimbursed: false })
+  const two: TaxSource = {
+    ...s, units: [...s.units, { id: 'uB', propertyId: H, name: 'uB', areaM2: 50, participates: true, localRents: [] },
+      { id: 'uC', propertyId: H, name: 'uC', areaM2: 50, participates: true, localRents: [], usageChanges: [{ from: '2026-07-01', usage: 'ausgenommen' as const }] }],
+    equipment: [device('a', 'uA', 1, null), device('b', 'uB', 3, '2026-01-31'), device('c', 'uC', 1, null)] as unknown as NonNullable<TaxSource['equipment']>,
+  }
+  const a = (150 * 181) / 455 + 184
+  near(ownedShareOf(two, { bought: '2026-02-01' }, 'g'), (36500 * a) / (a + (150 * 181) / 455), 2, 'Kauf am 01.02.')
+})
