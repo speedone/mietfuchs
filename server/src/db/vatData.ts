@@ -4,6 +4,7 @@
 // **Abgelehnt, nicht still geradegerückt**: Eine Angabe zur Steuer, die nicht passt, ist eine 400 mit Satz. Fiele sie
 // still weg, rechnete Mietfuchs ohne Steuer weiter, und niemand merkte es. Einzige Ausnahme wie bei allen Staffeln:
 // Zwei Stufen zum selben Stichtag, dann gilt die letzte (server/src/schedule.ts).
+import { isCalendarDay as isDay } from '../../../shared/calendarDay.ts'
 import { eq } from 'drizzle-orm'
 import type { LandlordVatStep, PrepaymentInvoicedStep, Tenancy, TenancyVatStep, VatByRate, VatConfirmation } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
@@ -29,11 +30,6 @@ export class VatDataError extends Error {
 
 const RELOAD = 'Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.'
 const isMonth = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v)
-const isDay = (v: unknown): v is string => {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const d = new Date(`${v}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
-}
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((x) => x === v)
 const record = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null)
 const list = (v: unknown, what: string): unknown[] => {

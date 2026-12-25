@@ -3,6 +3,7 @@
 // Abrechnung in höchstens einer Vereinbarung, und höchstens, was beim Anlegen offen ist (`limits`, gerechnet von der Route
 // aus Mietkonto und offenen Posten, damit hier keine zweite Rechnung entsteht). Den Stand je Rate rechnet
 // server/src/installments.ts.
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { asc, eq, inArray } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { INSTALLMENT_SUBJECTS, installmentPlanMonths, installmentPlanRates, installmentPlans, tenancies, units } from './schema.ts'
@@ -21,12 +22,6 @@ export const NO_INSTALLMENT_PLAN = 'Diese Ratenvereinbarung gibt es nicht (mehr)
 const NOTE_MAX = 500
 const MAX_RATES = 120
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
-// Wie `isCalendarDay` in repository.ts; hier eigens, weil read.ts diese Datei liest und repository.ts read.ts.
-const isCalendarDay = (v: string): boolean => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const d = new Date(`${v}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
-}
 const euro = (cents: number): string => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
 const germanDay = (day: string): string => `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}`
 

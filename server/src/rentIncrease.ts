@@ -17,6 +17,7 @@
 //   (§ 558 Abs. 1 Satz 3, § 557b Abs. 2 Satz 1 BGB), die erste Stufe der Staffel zählt immer: Beginnt die Staffel nach dem
 //   Mietbeginn, ist unbekannt, was davor galt, und der spätere Tag ist die sichere Seite. Fehlt die Art, gilt
 //   `agreement` (zählt).
+import { isCalendarDay as isDay } from '../../shared/calendarDay.ts'
 import type {
   FederalState, Property, RentCapAnswer, RentCapDerivation, RentChangeReason, RentComparisonDerivation, RentEntry,
   RentEvents, RentFeature, RentFeatureEffect, RentIncrease, RentIncreaseConsent, RentIncreaseNeed, RentIncreasePlan, RentIncreaseRequest, RentIndexValue,
@@ -657,11 +658,6 @@ export function nextRentEvents(input: { today: string; tenancy: RentIncreaseTena
 
 // ---------- Eingaben der Route ----------
 
-const isDay = (x: unknown): x is string => {
-  if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return false
-  const t = Date.parse(`${x}T00:00:00Z`)
-  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === x
-}
 const isMonth = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(x)
 const isCents = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0 && x <= AMOUNT_MAX_CENTS
 const AREA_MAX = 10000

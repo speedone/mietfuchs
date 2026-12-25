@@ -32,6 +32,7 @@
 // der seine Erwartung aus den Spalten des Schemas ableitet: Eine Liste von Hand vergisst der
 // nächste, der eine Spalte hinzufügt.
 
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { storedClaimProblemIn } from './tenantClaims.ts'
 import { askMovedUnit, keepingArrears } from './rentElsewhere.ts'
 import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
@@ -190,13 +191,7 @@ export const asNullableFilled = (value: unknown): string | null => {
 }
 
 export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
-// Ein Kalendertag in der Form JJJJ-MM-TT, den es gibt (Durchsicht #96 PR 2, K2): `Date` rollt den 31.02. auf den 03.03.,
-// deshalb der Vergleich mit dem Zurückgeschriebenen; ein Monat 13 ergibt kein Datum. Wie `headerDateText` im Formular.
-export const isCalendarDay = (v: string): boolean => {
-  if (!ISO_DATE.test(v)) return false
-  const d = new Date(`${v}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
-}
+export { isCalendarDay }
 
 // Eines der 16 Kürzel oder leer (shared/holidays.ts); sonst ein Satz statt eines Datenbankfehlers.
 // HeatingError, weil die Fehlerbehandlung ihren Status weitergibt, wie bei isoDateOrNull.
@@ -533,8 +528,6 @@ export class LocalRentError extends Error {
   status = 400
 }
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
-const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
-const isRealDay = (v: string): boolean => DAY_KEY.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v
 function readLocalRents(value: unknown): LocalRentEntry[] | undefined {
   if (value === null) return undefined
   if (!Array.isArray(value)) throw new LocalRentError('Die ortsübliche Miete wird als Liste von Einträgen erwartet.')
@@ -546,7 +539,7 @@ function readLocalRents(value: unknown): LocalRentEntry[] | undefined {
     if (typeof from !== 'string' || !MONTH_KEY.test(from)) throw new LocalRentError('Ortsübliche Miete: Geben Sie den Monat an, ab dem der Wert gilt, etwa 01.2025.')
     if (typeof monthlyCents !== 'number' || !Number.isInteger(monthlyCents) || monthlyCents <= 0) throw new LocalRentError('Ortsübliche Miete: Geben Sie die ortsübliche Warmmiete im Monat als Betrag über 0 € ein.')
     if (typeof source !== 'string' || source.trim() === '') throw new LocalRentError('Ortsübliche Miete: Nennen Sie die Quelle, etwa den Mietspiegel mit Jahr und Spanne.')
-    if (typeof sourceDate !== 'string' || !isRealDay(sourceDate)) throw new LocalRentError('Ortsübliche Miete: Geben Sie das Datum der Quelle an.')
+    if (typeof sourceDate !== 'string' || !isCalendarDay(sourceDate)) throw new LocalRentError('Ortsübliche Miete: Geben Sie das Datum der Quelle an.')
     return { from, monthlyCents, source: source.trim(), sourceDate }
   })
   const kept = lastPerFrom(entries).sort((a, b) => compareText(a.from, b.from))
@@ -1152,7 +1145,7 @@ function mergeReading(current: Reading, body: unknown): Reading {
     ...(oldEndLow !== undefined && oldEndValue !== undefined ? { oldEndLowValue: oldEndLow } : {}),
     note: merged(body, 'note', current.note, asOptionalText),
     // Grenze einer Ablesung aus dem Mieterwechsel (Heizung PR 10): der letzte Tag des bisherigen Nutzers.
-    interimFor: merged(body, 'interimFor', current.interimFor, (v) => (typeof v === 'string' && ISO_DATE.test(v) ? v : undefined)),
+    interimFor: merged(body, 'interimFor', current.interimFor, (v) => (isCalendarDay(v) ? v : undefined)),
     ...mergeReadingEstimate(current, body),
   }
 }
@@ -2235,7 +2228,7 @@ async function requireServiceAndTax(db: Executor, before: CostItem | null, after
     throw new PeriodError(`Für ${what} fehlt ein Ende des Leistungszeitraums. Bitte tragen Sie Beginn und Ende ein oder lassen Sie beide leer.`)
   }
   if (from !== undefined && to !== undefined) {
-    if (!isIsoDate(from) || !isIsoDate(to)) throw new PeriodError(`Der Leistungszeitraum von ${what} ist kein gültiges Datum.`)
+    if (!isCalendarDay(from) || !isCalendarDay(to)) throw new PeriodError(`Der Leistungszeitraum von ${what} ist kein gültiges Datum.`)
     if (from > to) throw new PeriodError(`Der Leistungszeitraum von ${what} endet vor seinem Beginn.`)
   }
   if (after.heatingPart !== undefined && after.category !== HEATING_CATEGORY) {
@@ -5055,7 +5048,7 @@ async function splitBase(db: Database, propertyId: string | null, body: unknown,
   if (base.category === HEATING_CATEGORY) {
     throw new PeriodError('Heizkosten teilt Mietfuchs nicht nach Tagen auf: Sie müssen den Verbrauch im Abrechnungszeitraum abbilden (BGH VIII ZR 156/11).')
   }
-  if (base.serviceFrom === undefined || base.serviceTo === undefined || !isIsoDate(base.serviceFrom) || !isIsoDate(base.serviceTo) || base.serviceFrom > base.serviceTo) {
+  if (base.serviceFrom === undefined || base.serviceTo === undefined || !isCalendarDay(base.serviceFrom) || !isCalendarDay(base.serviceTo) || base.serviceFrom > base.serviceTo) {
     throw new PeriodError(`Zum Aufteilen braucht „${base.description}“ einen Leistungszeitraum mit Beginn und Ende.`)
   }
   return { base, from: base.serviceFrom, to: base.serviceTo }
@@ -5172,8 +5165,6 @@ export type TenantChange = { ended: Tenancy, newTenancy: Tenancy | null, reading
 function isoToGerman(iso: string): string {
   return iso.split('-').reverse().join('.')
 }
-const isIsoDate = (value: unknown): value is string =>
-  typeof value === 'string' && ISO_DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
 
 // Neue Anschrift, E-Mail und Telefon des ausziehenden Mieters (#229), alles freiwillig und in den Feldern, die das
 // Mietverhältnis schon hat. Nur, was mitkommt, ändert sich (wie bei `PUT`); leer entfernt die Angabe. Die Anschrift ist
@@ -5220,7 +5211,7 @@ export async function changeTenant(
   }
 
   const end = raw(body, 'end')
-  if (!isIsoDate(end) || end < current.start) {
+  if (!isCalendarDay(end) || end < current.start) {
     throw new TenantChangeError(400, 'Bitte ein gültiges Auszugsdatum angeben, das nicht vor dem Einzug liegt.')
   }
 
@@ -5243,7 +5234,7 @@ export async function changeTenant(
     gesehen.add(meter.id)
     const lowValue = raw(angabe, 'lowValue')
     const datum = raw(angabe, 'date')
-    if (datum !== undefined && datum !== null && !isIsoDate(datum)) {
+    if (datum !== undefined && datum !== null && !isCalendarDay(datum)) {
       throw new TenantChangeError(400, `Das Ablesedatum für „${meter.name}“ ist kein Datum. Bitte wählen Sie es im Kalender.`)
     }
     ablesungen.push(mergeReading(emptyReading(nextId()), {
@@ -5274,7 +5265,7 @@ export async function changeTenant(
     // auch wenn ein Formular sie mitschickt; sie werden für ihn neu beantwortet.
     const { vat: _vat, vatConfirmations: _confirmations, prepaymentInvoiced: _invoiced, ...ohneSteuer } = Object(nachmieterRumpf) as Record<string, unknown>
     nachmieter = mergeTenancy(emptyTenancy(nextId()), { ...ohneSteuer, unitId: current.unitId, end: null })
-    if (!isIsoDate(nachmieter.start) || nachmieter.start <= end) {
+    if (!isCalendarDay(nachmieter.start) || nachmieter.start <= end) {
       throw new TenantChangeError(400, 'Der Einzug des neuen Mieters muss ein gültiges Datum nach dem Auszug sein.')
     }
   }

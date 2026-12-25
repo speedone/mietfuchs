@@ -96,7 +96,7 @@ test('Ungültige Datumsangaben werden mit einem Satz abgelehnt: Einzug, Auszug, 
     refused(await send(s, 'POST', '/api/payments', { tenancyId: t.id, date: 'irgendwann', amountCents: 100 }), /Zahlung.*kein Datum/)
     refused(await send(s, 'POST', '/api/payments', { tenancyId: t.id, amountCents: 100 }), /Datum der Zahlung fehlt/)
     const p = await post<Payment>(s, '/api/payments', { tenancyId: t.id, date: '2025-01-03', amountCents: 100 })
-    refused(await send(s, 'PUT', `/api/payments/${p.id}`, { date: '2025-02-30' }), /Zahlung.*kein Datum/)
+    refused(await send(s, 'PUT', `/api/payments/${p.id}`, { date: '2025-02-30' }), /30\.02\.2025 ist kein Datum/)
 
     const m = await post<Meter>(s, '/api/meters', { name: 'Wasser EG', unitId: eg.id, type: 'kaltwasser', unit: 'm³' })
     refused(await send(s, 'POST', '/api/readings', { meterId: m.id, date: 'gestern', value: 1 }), /Ablesung.*kein Datum/)

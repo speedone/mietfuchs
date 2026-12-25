@@ -1,6 +1,7 @@
 // Freie Briefe (#1226, #1227, #1228): Betreff, Anrede, Text und Gruß, Platzhalter je Empfänger, Vorlagen und der fertige
 // Brief, wie er gedruckt und auf Wunsch in den Unterlagen abgelegt wird. Eine Stelle für Server und Oberfläche; Prüfen und
 // Einsetzen in letterTextSet.ts. Mietfuchs prüft den Inhalt freier Briefe nicht.
+import { isCalendarDay as isDay } from './calendarDay.ts'
 import { LETTER_LINE_MAX, normalizeText, textProblems, type LetterTextBlock, type LetterTextSet } from './letterTextSet.ts'
 import type { FreeLetterAudience, FreeLetterBlock, FreeLetterContent, FreeLetterTexts } from './types.ts'
 
@@ -88,7 +89,6 @@ export function parseFreeLetterTemplate(input: unknown): { template: FreeLetterT
 // ---------- Fertiger Brief ----------
 
 const LINE = 500
-const isDay = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x)) && new Date(x).toISOString().startsWith(x)
 const text = (x: unknown, max: number): string | null => (typeof x === 'string' && x.length <= max ? x : null)
 
 // Der Brief, wie er gedruckt wurde, zum Ablegen: nur die erwarteten Felder in ihren Grenzen, sonst `null`.

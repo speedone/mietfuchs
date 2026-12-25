@@ -1,6 +1,7 @@
 // Werte eines Ablesedienstes je Wohnung und Nutzungszeitraum (Heizung PR 12, Entwurf 5.6, 8.1). Der
 // Rumpf ersetzt alle Zeilen der Heizperiode in einer Transaktion: Die Karte zeigt und schickt immer die
 // ganze Liste.
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { eq } from 'drizzle-orm'
 import type { HeatingPlant, HeatingServiceValue, Unit } from '../../../shared/types.ts'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
@@ -10,7 +11,7 @@ import { selfActive } from '../heating.ts'
 import { closedText, ensureHeatingPeriod, heatingPeriodClosed, heatingPeriodOf, plantContext } from './heatingPeriodContext.ts'
 import type { Database } from './client.ts'
 import { readUnits } from './read.ts'
-import { HeatingError, ISO_DATE, raw } from './repository.ts'
+import { HeatingError, raw } from './repository.ts'
 import { heatingServiceValues } from './schema.ts'
 
 type Row = Omit<HeatingServiceValue, 'plantId' | 'period'>
@@ -31,7 +32,7 @@ function readRow(item: unknown, h: Span, propertyUnits: readonly Unit[], plant: 
   }
   const from = raw(item, 'from')
   const to = raw(item, 'to')
-  if (typeof from !== 'string' || typeof to !== 'string' || !ISO_DATE.test(from) || !ISO_DATE.test(to) || from > to) {
+  if (!isCalendarDay(from) || !isCalendarDay(to) || from > to) {
     throw new HeatingError(400, `Bei „${unit.name}“ ist der Zeitraum kein gültiger Zeitraum: Beginn und Ende sind Daten, und das Ende liegt nicht vor dem Beginn. Gespeichert wurde nichts.`)
   }
   if (from < h.from || to > h.to) {

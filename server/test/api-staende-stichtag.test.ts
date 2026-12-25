@@ -82,7 +82,7 @@ test('Stände zu einem Stichtag: Notiz je Stand, ein unmögliches Datum einmal g
     const { cold, main } = await house(s)
     const bad = await post(s, { date: '2025-02-30', readings: [{ meterId: cold.id, value: 1 }, { meterId: main.id, value: 2 }] })
     assert.equal(bad.status, 400)
-    assert.equal(await errorFrom(bad), 'Bitte geben Sie das Datum der Ablesung an.')
+    assert.match(await errorFrom(bad), /^Der 30\.02\.2025 ist kein Datum/)
     const res = await post(s, { date: '2025-12-31', readings: [{ meterId: cold.id, value: 130, note: 'abgelesen vom Mieter' }] })
     assert.equal(res.status, 200)
     const stored = (await s.api<Reading[]>('/api/readings')).find((r) => r.date === '2025-12-31') ?? assert.fail('kein Stand')

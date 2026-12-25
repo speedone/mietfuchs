@@ -1,0 +1,106 @@
+// Krumm gespeicherte Tage vor der Berechnung (#1363): gelesen oder weggelassen, immer mit Hinweis, nie still und nie Abbruch.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { computeSettlement, consumptionOverview, rentLedger } from '../src/calc.ts'
+import { readDay, withReadableDays } from '../src/readableDays.ts'
+import { calendarPeriod } from '../../shared/period.ts'
+import { snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
+
+const unit = (id: string) => ({ id, name: id.toUpperCase(), areaM2: 50, participates: true })
+const tenancy = (id: string, unitId: string) => ({
+  id, unitId, tenantName: `Mieter ${id}`, persons: 2, personHistory: [{ from: '2020-01-05', persons: 2 }], start: '2020-01-05', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2020-01', monthlyCents: 50000 }],
+})
+const stock = (change: (s: SnapshotSource) => void = () => {}): SnapshotSource => {
+  const s: SnapshotSource = {
+    units: [unit('a'), unit('b')], tenancies: [tenancy('1', 'a'), tenancy('2', 'b')],
+    costItems: [
+      { id: 'c1', period: calendarPeriod(2025), category: 'Wasser', description: 'Wasser', amountCents: 100000, key: 'persons', serviceFrom: '2025-01-01', serviceTo: '2025-12-31', paidOn: '2025-06-01' },
+      { id: 'c2', period: calendarPeriod(2025), category: 'Wasser', description: 'Zähler', amountCents: 30000, key: 'meter', meterType: 'kaltwasser' },
+    ],
+    meters: [{ id: 'm1', unitId: 'a', type: 'kaltwasser', name: 'KW A', installedOn: '2023' }, { id: 'm2', unitId: 'b', type: 'kaltwasser', name: 'KW B' }],
+    readings: ['m1', 'm2'].flatMap((meterId) => [{ meterId, date: '2024-12-31', value: 0 }, { meterId, date: '2025-12-31', value: meterId === 'm1' ? 10 : 30 }]),
+    payments: [{ id: 'p1', tenancyId: '1', date: '2025-03-05', amountCents: 50000 }],
+    closedSettlements: [],
+  }
+  change(s)
+  return s
+}
+type Loose = Record<string, unknown>
+const set = (o: object | undefined, field: string, value: unknown): void => { (o as Loose)[field] = value }
+const settle = (s: SnapshotSource) => computeSettlement(snapshotOf(s, 2025))
+const shares = (s: SnapshotSource): unknown => settle(s).statements.map((x) => [x.tenancyId, x.rows.map((r) => [r.costItemId, r.shareCents])])
+const notes = (s: SnapshotSource): string[] => settle(s).notices.filter((n) => n.code.startsWith('stock.')).map((n) => `${n.level}: ${n.text}`)
+
+test('readDay: eindeutig Lesbares als dieser Tag, 30.02. läuft über, sonst null', () => {
+  const cases: [unknown, string | null][] = [['2024-02-29', '2024-02-29'], ['2020-1-5', '2020-01-05'], ['2025-03-05T10:00:00Z', '2025-03-05'], ['2025-03-05 23:59', '2025-03-05'], ['05.01.2020', '2020-01-05'], ['2025-02-30', '2025-03-02'],
+    ['2025-13-01', '2026-01-01'], ['31.02.2025', null], ['unbekannt', null], ['', null], ['2025', null], ['2025-03', null], ['2025-03-05x', null], [undefined, null], [20250305, null]]
+  for (const [stored, day] of cases) assert.equal(readDay(stored), day, String(stored))
+})
+
+test('ein gültiger Bestand kommt als derselbe Gegenstand zurück, ohne Hinweis', () => {
+  const s = stock()
+  const { source, notes: none } = withReadableDays(s)
+  assert.equal(source, s)
+  assert.deepEqual(none, [])
+  assert.deepEqual(notes(s), [])
+  // Ein leerer Auszug heißt offen, ohne Hinweis
+  for (const end of ['', undefined]) {
+    const open = stock((x) => set(x.tenancies[0], 'end', end))
+    assert.deepEqual([shares(open), notes(open)], [shares(s), []])
+  }
+})
+
+test('eindeutig Lesbares rechnet wie das richtige Datum, mit Warnung', () => {
+  const right = shares(stock())
+  assert.deepEqual(right, [['1', [['c1', 50000], ['c2', 7500]]], ['2', [['c1', 50000], ['c2', 22500]]]])
+  const cases: [(s: SnapshotSource) => void, RegExp][] = [
+    [(s) => set(s.tenancies[0], 'start', '2020-1-5'), /^warning: Mietverhältnis „Mieter 1“, Einzug: Gespeichert ist „2020-1-5“\. Mietfuchs rechnet mit dem 05\.01\.2020\. Berichtigen Sie das Datum auf der Seite „Stammdaten“\.$/],
+    [(s) => set(s.tenancies[0]?.personHistory?.[0], 'from', ''), /Personenzahl 2 gültig ab: Gespeichert ist kein Datum\. Mietfuchs rechnet mit dem 05\.01\.2020/],
+    [(s) => set(s.readings[1], 'date', '2025-12-31T08:15:00.000Z'), /Zähler „KW A“, Ablesung mit Stand 10: .*31\.12\.2025/],
+    [(s) => set(s.costItems[0], 'paidOn', '1.6.2025'), /Kostenposition „Wasser“, Zahlung/],
+    [(s) => set(s.costItems[0], 'serviceFrom', '2025-1-1'), /Beginn der Leistung/],
+    [(s) => { s.payments[0]!.date = '2025-03-05 10:00' }, /Zahlung über 500,00 €: .*05\.03\.2025/],
+  ]
+  for (const [change, text] of cases) {
+    const s = stock(change)
+    assert.deepEqual(shares(s), right, String(text))
+    const found = notes(s)
+    assert.equal(found.length, 1, String(text))
+    assert.match(found[0] ?? '', text)
+  }
+  // Der Verbrauch und das Mietkonto lesen denselben Schnappschuss
+  const timed = snapshotOf(stock((s) => { s.readings[1]!.date = '2025-12-31T08:15'; s.payments[0]!.date = '2025-03-05T08:15' }), 2025)
+  const clean = snapshotOf(stock(), 2025)
+  assert.deepEqual(consumptionOverview(timed), consumptionOverview(clean))
+  assert.deepEqual(rentLedger(timed), rentLedger(clean))
+  // Ein Tag, den es nicht gibt, läuft über
+  const over = (d: string) => shares(stock((s) => { s.tenancies[0]!.end = d }))
+  assert.deepEqual(over('2025-02-30'), over('2025-03-02'))
+})
+
+test('Unlesbares fällt mit einem Fehler weg, ohne Abbruch', () => {
+  const without = (change: (s: SnapshotSource) => void) => shares(stock(change))
+  const cases: [string, (s: SnapshotSource) => void, unknown, RegExp][] = [
+    ['Auszug', (s) => set(s.tenancies[0], 'end', 'bald'), shares(stock()), /zählt als laufend/],
+    ['Personenzahl', (s) => { s.tenancies[0]!.personHistory!.push({ from: 'Sommer', persons: 5 }) }, shares(stock()), /Personenzahl 5 gültig ab: .*Diese Personenzahl zählt nicht/],
+    ['Nutzung', (s) => { s.units[0]!.usageChanges = [{ from: '', usage: 'eigen' }] }, shares(stock()), /Dieser Wechsel zählt nicht/],
+    ['Ablesung', (s) => { s.readings[1]!.date = 'Silvester' }, without((s) => { s.readings.splice(1, 1) }), /Diese Ablesung zählt nicht/],
+    ['Zahlung', (s) => { s.payments[0]!.date = 'März' }, without((s) => { s.payments = [] }), /Diese Zahlung zählt nicht/],
+    ['Leistung', (s) => set(s.costItems[0], 'serviceTo', 'Ende'), without((s) => { delete s.costItems[0]!.serviceFrom; delete s.costItems[0]!.serviceTo }), /ohne Leistungszeitraum/],
+  ]
+  for (const [name, change, expected, text] of cases) {
+    const s = stock(change)
+    assert.deepEqual(shares(s), expected, name)
+    const found = notes(s).filter((n) => n.startsWith('error: '))
+    assert.equal(found.length, 1, name)
+    assert.match(found[0] ?? '', text, name)
+  }
+})
+
+test('Tage der Heizanlage: gelesen oder ohne Angabe', () => {
+  const plant = { id: 'h', name: 'Keller', energy: 'gas', endsOn: '2025-6-30', captureInstalledOn: 'alt', heatPumpInstalledOn: '' }
+  const { source, notes: found } = withReadableDays({ ...stock(), heatingPlants: [plant as never] })
+  const [p] = source.heatingPlants as unknown as (typeof plant)[]
+  assert.deepEqual([p?.endsOn, p?.captureInstalledOn, p?.heatPumpInstalledOn], ['2025-06-30', null, null])
+  assert.deepEqual(found.map((n) => [n.stored, n.read]), [['2025-6-30', '2025-06-30'], ['alt', null]])
+})

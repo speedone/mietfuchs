@@ -1,6 +1,7 @@
 // Monatliche Verbrauchsinformation (Heizung PR 22): Vergleichswert und Tag der Mitteilung je Anlage und
 // Monat speichern; die Monate einer Heizperiode für die Seite Heizkosten zusammenstellen. Die Rechnung steht
 // in server/src/monthlyInfo.ts, die Bedingungen der Tabelle in schema.ts sind das Netz darunter.
+import { isCalendarDay as isDay } from '../../../shared/calendarDay.ts'
 import { and, eq } from 'drizzle-orm'
 import type { HeatingPlant, MonthlyInfoRow, MonthlyInfoView } from '../../../shared/types.ts'
 import { createLawLog, dayAfter, germanDate } from '../../../shared/law/register.ts'
@@ -19,7 +20,6 @@ import { roomView } from '../../../shared/rooms.ts'
 import { REFERENCE_SOURCE_TEXT, REFERENCE_SOURCE_TEXT_OWN } from './heatingInfo.ts'
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
-const isDay = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text) && new Date(`${text}T00:00:00Z`).toISOString().slice(0, 10) === text
 
 // Die Anlagen der Linie einer Anlage (Kesseltausch), in der Reihenfolge des Bestands.
 const lineOf = <P extends Pick<HeatingPlant, 'id' | 'replacesPlantId'>>(plant: P, plants: readonly P[]): P[] =>

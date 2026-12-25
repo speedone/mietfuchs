@@ -88,7 +88,7 @@ test('Eigene Termine: anlegen, ändern, erledigen mit und ohne Wiederholung, fü
     assert.equal(yearly.propertyId, null)
 
     await refused(await send(s, 'POST', '/api/custom-reminders', { title: '', dueOn: '2026-12-20' }), 400, /Titel/)
-    await refused(await send(s, 'POST', '/api/custom-reminders', { title: 'x', dueOn: '2026-13-01' }), 400, /JJJJ-MM-TT/)
+    await refused(await send(s, 'POST', '/api/custom-reminders', { title: 'x', dueOn: '2026-13-01' }), 400, /01\.13\.2026 ist kein Datum/)
     await refused(await send(s, 'POST', '/api/custom-reminders', { title: 'x', dueOn: '2026-12-01', allProperties: true, unitId: unit.id }), 400, /keiner Wohnung/)
     await refused(await send(s, 'PUT', `/api/custom-reminders/${yearly.id}`, { allProperties: false }), 400, /nachträglich/)
 

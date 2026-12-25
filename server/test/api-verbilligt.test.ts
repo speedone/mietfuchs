@@ -25,7 +25,7 @@ test('Ortsübliche Miete: gespeichert, sortiert, Teilrumpf lässt sie stehen, nu
     for (const bad of [{ ...neu, source: ' ' }, { ...neu, monthlyCents: 0 }, { ...neu, from: '2025-13' }, { ...neu, sourceDate: '2024-02-30' }]) {
       const res = await fetch(`${s.base}/api/units/${a.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ localRents: [bad] }) })
       assert.equal(res.status, 400, JSON.stringify(bad))
-      assert.match((await jsonOf<{ error: string }>(res)).error, /^Ortsübliche Miete: /)
+      assert.match((await jsonOf<{ error: string }>(res)).error, /^Ortsübliche Miete: |^Stand der ortsüblichen Miete: Der 30\.02\.2024 ist kein Datum/)
     }
     assert.equal((await s.api<Unit[]>('/api/units')).find((u) => u.id === a.id)?.localRents?.length, 2, 'nach der Ablehnung unverändert')
 

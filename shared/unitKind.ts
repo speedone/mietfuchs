@@ -7,6 +7,7 @@
 // (`isGarageLike` in calc.ts, `outsideHeating`). Mit gewählter Art entscheidet nur noch die Art. Ein Zimmer einer Wohnung
 // (#573) hat die Art der Wohnung (Spezifikation 7, Stelle 50).
 
+import { isCalendarDay } from './calendarDay.ts'
 import type { Unit, UnitKind, UnitKindChange } from './types.ts'
 
 export const UNIT_KINDS: readonly UnitKind[] = ['wohnung', 'gewerbe', 'stellplatz', 'lager']
@@ -33,16 +34,10 @@ export const isUnitKind = (x: unknown): x is UnitKind => typeof x === 'string' &
 
 export type KindUnit = Partial<Pick<Unit, 'kind' | 'kindChanges' | 'parentUnitId'>>
 
-const validDay = (d: unknown): d is string => {
-  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false
-  const t = Date.parse(`${d}T00:00:00Z`)
-  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d
-}
-
 // Die Wechsel nach Datum, am selben Tag der letzte; ungültige fallen weg (krumm, nicht kaputt), wie `usageChangesOf`.
 export function kindChangesOf(u: Pick<KindUnit, 'kindChanges'>): UnitKindChange[] {
   const last = new Map<string, UnitKindChange>()
-  for (const c of u.kindChanges ?? []) if (validDay(c.from) && isUnitKind(c.kind)) last.set(c.from, { from: c.from, kind: c.kind })
+  for (const c of u.kindChanges ?? []) if (isCalendarDay(c.from) && isUnitKind(c.kind)) last.set(c.from, { from: c.from, kind: c.kind })
   return [...last.values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
 }
 

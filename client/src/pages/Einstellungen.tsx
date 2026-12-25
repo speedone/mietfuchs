@@ -2,7 +2,8 @@ import { inWindow, keepArrivalNotes, reloadWithArrival, type Arrival } from '../
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dataFolder, type HealthReport } from '../database'
 import type { BackupStatus, MissingFile, Settings } from '../types'
-import { asBackupStatus, backupFailureText, missingFilesText, moreMissingText, removeEntryQuestion, frameMessage, lastBackupLine, recheckUntilChanged } from '../backupView'
+import { impossibleDayText } from '../../../shared/calendarDay.ts'
+import { asBackupStatus, impossibleDaysTitle, impossibleDaysAction, moreDaysText, backupFailureText, missingFilesText, moreMissingText, removeEntryQuestion, frameMessage, lastBackupLine, recheckUntilChanged } from '../backupView'
 import { NoticeBox } from '../components/Notice'
 import { api, errorText } from '../api'
 import { todayIso } from '../readingSheet'
@@ -410,6 +411,14 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
         </div>
         {backupError && <NoticeBox level="error" title="Das Backup wurde nicht erstellt" action={backupError} />}
         {backup?.failure && <NoticeBox level="error" title="Das letzte Backup ist unvollständig" action={backupFailureText(backup.failure.file)} />}
+        {backup?.days && (
+          <NoticeBox level="warning" title={impossibleDaysTitle(backup.days)} action={impossibleDaysAction(backup.days)}>
+            <ul role="list" className="list-none m-0 mt-2 p-0 grid gap-2">
+              {backup.days.items.map((d, i) => <li key={i} className="wrap-anywhere">{impossibleDayText(d)} (Seite „{d.page}“)</li>)}
+              {moreDaysText(backup.days) && <li>{moreDaysText(backup.days)}</li>}
+            </ul>
+          </NoticeBox>
+        )}
         {backup?.missing && (
           <NoticeBox level="warning" title={backup.missing.count === 1 ? 'Eine Datei fehlt im Backup' : `${backup.missing.count} Dateien fehlen im Backup`} action={missingFilesText(backup.missing)}>
             <ul role="list" className="list-none m-0 mt-2 p-0 grid gap-2">

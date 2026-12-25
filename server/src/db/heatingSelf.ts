@@ -13,6 +13,7 @@
 // nur mit Vereinbarung (§ 10, Heizung PR 14: Häkchen `above70Agreed`), nie über 100 %.
 //
 // **Fehlende Zwischenablesung** (Abweichung 8): die Antwort je Wohnung und Grenze.
+import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { and, eq, ne } from 'drizzle-orm'
 import { hkvConsumptionShare, hkvConsumptionShareForced } from '../../../shared/law/heizkostenv.ts'
 import { dayAfter, germanDate, valueAt } from '../../../shared/law/register.ts'
@@ -29,7 +30,7 @@ import { readCostItems, readHeatingEstimates, readHeatingPlants, readHeatingServ
 import { guardHeatingPlant, pinSelfSpans, placeUnitValues, plantRow, withUnitValues, writePlantUnits, writeSelfSpans } from './heating.ts'
 import { CAPTURE_TEXT, estimateFits, hotWaterOf, lineServiceRows } from '../hca.ts'
 import { andList } from '../../../shared/wording.ts'
-import { has, HeatingError, insertEntityIn, ISO_DATE, oneOfOrUndefined, patchCostItemIn, raw } from './repository.ts'
+import { has, HeatingError, insertEntityIn, oneOfOrUndefined, patchCostItemIn, raw } from './repository.ts'
 import { costItems, heatingPeriods, heatingPlants, INSULATION_RULES, INTERIM_GAP_STATUS, interimReadingGaps, units } from './schema.ts'
 import { beforeBeginText, earlierSpanText, lineRowsOf } from './selfLine.ts'
 import { roomView } from '../../../shared/rooms.ts'
@@ -461,7 +462,7 @@ async function unusedAfterCapture(db: Executor, current: HeatingPlant, after: He
 
 // `null`, wenn es die Wohnung nicht gibt.
 export async function saveInterimGap(db: Database, unitId: string, date: string, body: unknown): Promise<InterimGap | null> {
-  if (!ISO_DATE.test(date)) throw new HeatingError(400, 'Das Datum der Grenze ist kein Datum.')
+  if (!isCalendarDay(date)) throw new HeatingError(400, 'Das Datum der Grenze ist kein Datum.')
   const status = oneOfOrUndefined(INTERIM_GAP_STATUS, raw(body, 'status'))
   if (status === undefined) throw new HeatingError(400, 'Bitte wählen Sie, ob die Zwischenablesung nicht möglich war oder nicht durchgeführt wurde.')
   const [unit] = await db.select({ id: units.id }).from(units).where(eq(units.id, unitId))

@@ -7,6 +7,7 @@
 // - Die Frage nach dem qualifizierten Mietspiegel ist Pflicht (M6); „weiß nicht“ lässt kein Schreiben zu.
 // - Alle Vermieter und alle Mieter (S4): zwei Bestätigungen, die Empfängerzeile ist eingebbar.
 // - Felder, die zur gewählten Begründung nicht gehören, werden geleert, damit `basis` nur trägt, was gedruckt wird.
+import { isCalendarDay as isDay } from './calendarDay.ts'
 import { valueAt } from './law/register.ts'
 import { bgbRentSurveyUpdateYears } from './law/bgb-betrkv.ts'
 import { isRentLetterBlock, rentLetterOwnTexts } from './rentLetterTexts.ts'
@@ -26,11 +27,6 @@ const QUALIFIED: readonly RentQualifiedSurveyAnswer[] = ['yes', 'no', 'unknown']
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const text = (x: unknown): string => (typeof x === 'string' ? x.trim() : '')
 const isMonth = (x: string): boolean => /^\d{4}-(0[1-9]|1[0-2])$/.test(x)
-const isDay = (x: string): boolean => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(x)) return false
-  const ms = Date.parse(`${x}T00:00:00Z`)
-  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === x
-}
 const cents = (x: unknown): number | null => (typeof x === 'number' && Number.isSafeInteger(x) && x >= 0 ? x : null)
 
 function surveyOf(raw: unknown, at: string, label: string, problems: RentLetterProblem[]): RentSurveyInfo | null {

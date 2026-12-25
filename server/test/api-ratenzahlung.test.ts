@@ -89,7 +89,7 @@ test('Mietrückstand in Raten: abgelehnt wird, was keine Vereinbarung ist', () =
     assert.match(await errorFrom(res), text, JSON.stringify(patch))
   }
   await refused({ subject: 'kaution' }, 400, /worüber/)
-  await refused({ agreedOn: '2026-02-30' }, 400, /Tag der Vereinbarung/)
+  await refused({ agreedOn: '2026-02-30' }, 400, /Ratenvereinbarung: Der 30\.02\.2026 ist kein Datum/)
   await refused({ rates: [] }, 400, /mindestens eine Rate/)
   await refused({ rates: [{ dueOn: '2026-02-19', cents: 95000 }] }, 400, /vor dem Tag der Vereinbarung/)
   await refused({ rates: [{ dueOn: '2026-04-15', cents: 45000 }, { dueOn: '2026-03-15', cents: 50000 }] }, 400, /ordnen/)

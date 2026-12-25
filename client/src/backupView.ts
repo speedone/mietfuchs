@@ -16,7 +16,8 @@ export function asBackupStatus(value: unknown): BackupStatus | null {
   if (!lastOk || !reminderOk) return null
   const missing = v.missing && typeof v.missing.count === 'number' && Array.isArray(v.missing.files) ? v.missing : null
   const failure = v.failure && typeof v.failure.file === 'string' ? v.failure : null
-  return { lastDownloadAt: v.lastDownloadAt ?? null, reminder: v.reminder ?? null, ...(missing ? { missing } : {}), ...(failure ? { failure } : {}) }
+  const days = v.days && typeof v.days.count === 'number' && Array.isArray(v.days.items) ? v.days : null
+  return { lastDownloadAt: v.lastDownloadAt ?? null, reminder: v.reminder ?? null, ...(missing ? { missing } : {}), ...(failure ? { failure } : {}), ...(days ? { days } : {}) }
 }
 
 const dateOf = (iso: string): string => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -51,6 +52,13 @@ export const missingFilesText = ({ count, folders }: Missing): string => {
   return `Im Datenordner ${one ? 'ist diese Datei' : 'sind diese Dateien'} nicht da oder nicht zu lesen. ${one ? 'Liegt sie' : 'Liegen sie'} auf einem anderen Datenträger, schließen Sie ihn an und laden Sie das Backup danach herunter.${mostly}`
 }
 export const moreMissingText = ({ count, files }: Missing): string | null => (count > files.length ? `und ${count - files.length === 1 ? 'eine' : count - files.length} weitere` : null)
+
+// Gespeicherte Tage, die es nicht gibt (#1363). Jeder steht mit seiner Seite in der Liste darunter.
+type Days = NonNullable<BackupStatus['days']>
+export const impossibleDaysTitle = ({ count }: Days): string => (count === 1 ? 'Ein gespeichertes Datum stimmt nicht' : `${count} gespeicherte Daten stimmen nicht`)
+export const impossibleDaysAction = ({ count }: Days): string =>
+  `Bitte berichtigen Sie ${count === 1 ? 'es auf der genannten Seite' : 'sie auf den genannten Seiten'}. Bis dahin können Berechnungen damit falsch sein.`
+export const moreDaysText = ({ count, items }: Days): string | null => (count > items.length ? `und ${count - items.length === 1 ? 'ein weiteres' : `${count - items.length} weitere`}` : null)
 
 // Die Rückfrage vor „Eintrag entfernen“: was danach fehlt, und dass die Datei selbst dadurch nicht wiederkommt
 export function removeEntryQuestion(f: MissingFile, today: string): { title: string, message: string } {

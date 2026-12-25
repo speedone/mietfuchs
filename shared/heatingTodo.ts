@@ -181,6 +181,8 @@ export const HEATING_TODO_CODES: Readonly<Record<string, TodoCodeRule>> = {
   // #1022: an der Abrechnung, Bezug ist der Gaszähler der Anlage; ein Hinweis ohne eigene Zeile
   'meter.gas-unit-m3': step('other'),
   'meter.gas-unit-kwh': step('other'),
+  'stock.day-read': step('other'),
+  'stock.day-dropped': step('other'),
   'meter.negative-in-key': COLD,
   'meter.reading-future': COLD,
   'meter.tariffs-mixed': COLD,
