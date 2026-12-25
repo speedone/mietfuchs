@@ -1,7 +1,7 @@
 // Berechnungs-Engine für die Nebenkostenabrechnung.
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
 import { addDays, dayAfter, dayBefore, dayNumber, isDay } from '../../shared/time/day.ts'
-import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, union, type Span } from '../../shared/time/span.ts'
+import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, union, type Span } from '../../shared/time/span.ts'
 import { measure } from '../../shared/time/measure.ts'
 import { addMonths } from '../../shared/time/month.ts'
 import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffReadings } from '../../shared/tariffs.ts'
@@ -205,6 +205,11 @@ export function occupiedDays(tenancies: { start: string, end: string | null }[],
   return measure('days', union(tenancies.flatMap((t) => clipSpan({ from: t.start, to: t.end }, within) ?? [])))
 }
 
+// **Stufen „gültig ab“**: aus aufsteigenden Stichtagen die Abschnitte, jeder vom Stichtag bis zum Tag vor dem nächsten, der
+// letzte bis `end`. Für Abschnitte gleicher Verteilbasis (Nutzungswechsel, Art der Einheit, Geräte).
+const sectionsFrom = (starts: readonly string[], end: string): Span[] =>
+  starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : end }))
+
 // Die Grenzen eines Mietverhältnisses in einem Zeitraum: der spätere Beginn, das frühere Ende; ein offenes Ende reicht bis
 // zum Ende des Zeitraums. **Auch ohne gemeinsamen Tag**: Dann liegt das Ende vor dem Beginn, und die Spanne hat keinen
 // Tag (Abrechnung nur über Heizkosten nach dem Auszug; `consumptionInPeriod` ergibt dafür 0). Wer wissen muss, ob es
@@ -247,17 +252,14 @@ function personHistoryOf(tenancy: SnapshotTenancy): PersonEntry[] {
 // Personentage eines Mietverhältnisses im Zeitraum [from, to] (inklusiv)
 export function personDaysInPeriod(tenancy: SnapshotTenancy, from: string, to: string): number {
   const h = personHistoryOf(tenancy)
+  const own = clipSpan({ from: tenancy.start, to: tenancy.end ? tenancy.end : null }, { from, to })
+  const first = h[0]
+  if (own === null || first === undefined) return 0
+  // Die erste Stufe gilt ab Einzug, und auch eine spätere zählt nie vor ihm (#1362): Verschiebt sich der Einzug nach
+  // hinten, liegen mehrere Stufen davor, und es gilt die letzte. Genau das ist die Zeitleiste über die Tage des
+  // Mietverhältnisses im Zeitraum, mit der ersten Stufe als Ausgangswert.
   let sum = 0
-  for (let i = 0; i < h.length; i++) {
-    // Die erste Stufe gilt ab Einzug, und auch eine spätere zählt nie vor ihm (#1362): Verschiebt sich der Einzug nach
-    // hinten, liegen mehrere Stufen davor, und es gilt die letzte.
-    const segStart = i === 0 ? tenancy.start : maxText(tenancy.start, h[i].from)
-    const segEnd: string | null = i + 1 < h.length
-      ? dayBefore(h[i + 1].from)
-      : tenancy.end
-    const effEnd = tenancy.end && (!segEnd || segEnd > tenancy.end) ? tenancy.end : segEnd
-    sum += h[i].persons * daysWithin({ from: segStart, to: effEnd }, { from: from, to: to })
-  }
+  for (const stage of timeline(own, first.persons, h.slice(1).map((x) => ({ from: x.from, value: x.persons })))) sum += stage.value * spanDays(stage)
   return sum
 }
 
@@ -1125,8 +1127,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
   const changes = ['area', 'units', 'external', 'devices'].includes(item.key)
     ? [...new Set(members.flatMap((u) => usageRanges(u, 'ausgenommen', year)).flatMap((r) => [r.from, dayAfter(r.to)]))].filter((d) => d > year.from && d <= year.to).sort(compareText) : []
   const starts = [year.from, ...changes]
-  const pools = changes.length === 0 ? null : starts.map((from, i) => {
-    const pool = { from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] ?? from) : year.to }
+  const pools = changes.length === 0 ? null : sectionsFrom(starts, year.to).map((pool) => {
     const basis = members.reduce((a, u) => a + plain(u, [...usageRanges(u, 'vermietet', pool), ...usageRanges(u, 'eigen', pool)], 'outside'), 0) + beside(pool)
     return { pool, factor: basis > 0 ? measure(pool) / basis : 0 }
   })
@@ -7870,7 +7871,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }
       if (cuts.size === 0) return null
       const starts = [yFrom, ...[...cuts].sort()]
-      return starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : yTo }))
+      return sectionsFrom(starts, yTo)
     }
     // `fill` (#573, Einheiten-Schlüssel): Gewichte, die im Abschnitt zur Basis zählen, ohne dass ihre Einheit darin liegt
     // (die Zimmer außerhalb einer Wohnung, deren übrige Zimmer darin liegen); ihr Teil steht in `outside`.
@@ -8061,7 +8062,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       for (const p of segmentsOf(basis.basisUnits) ?? []) if (p.from > yFrom) cuts.add(p.from)
       for (const d of extraCuts) if (d > yFrom && d <= yTo) cuts.add(d)
       const starts = [yFrom, ...[...cuts].sort(compareText)]
-      const segs: Span[] = starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : yTo }))
+      const segs: Span[] = sectionsFrom(starts, yTo)
       const weight = (u: SnapshotUnit, seg: Span, extra: boolean): number => {
         if (only && !only(u, seg.from)) return 0
         const flatId = flatIdOfRoom.get(u.id)
@@ -8349,7 +8350,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const cuts = new Set(kindCutDays)
         for (const p of segmentsOf(units) ?? []) if (p.from > yFrom) cuts.add(p.from)
         const starts = [yFrom, ...[...cuts].sort(compareText)]
-        return starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : yTo }))
+        return sectionsFrom(starts, yTo)
       }
       const sideDays = (side: CommercialSide, t: TenancyWithUnit): number => kindSegs([t.unit]).filter((seg) => inSide(side, t.unit, seg.from))
         .reduce((a, seg) => a + daysWithin({ from: t.start, to: t.end }, { from: seg.from, to: seg.to }), 0)
