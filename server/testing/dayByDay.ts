@@ -232,8 +232,13 @@ export function kindOn(unit: SnapshotUnit, day: string): string | null {
   return kind
 }
 
-export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem): DayByDayResult {
-  const days = eachDay(snapshot.period.from, snapshot.period.to)
+// `window`: nur diese Tage des Zeitraums zählen (für die Besitzzeit bei Kauf oder Verkauf im Jahr, docs/entwicklung/
+// steuer.md: Jeder Empfänger zählt mit dem Teil seiner Menge in der Besitzzeit, das Verhältnis dieser Teile ist der Anteil).
+export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { from: string, to: string }): DayByDayResult {
+  const days = eachDay(window && window.from > snapshot.period.from ? window.from : snapshot.period.from, window && window.to < snapshot.period.to ? window.to : snapshot.period.to)
+  if (days.length === 0) return { kind: 'noBasis' }
+  // Was eine Einheit im Zeitraum ist (Wohnung, bewohnt, abgelesen), hängt am ganzen Zeitraum, nicht am Fenster.
+  const periodDays = eachDay(snapshot.period.from, snapshot.period.to)
   if (item.commercialShare) {
     // Vorwegabzug für Gewerbe (docs/funktionsweise.md, „Vorwegabzug für Gewerbe“, #1015): Ein fester Betrag oder ein
     // Prozentsatz der Rechnung geht vorweg an die Gewerbeeinheiten (unter mehreren nach Fläche, bei „nach Einheiten“
@@ -255,7 +260,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem): DayByDayRe
         if (holders.length > 1) overlap = true
         for (const h of holders) {
           const weight = item.key === 'units' ? 1 : shop || item.key === 'area' ? unit.areaM2
-            : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, unit.selfPersons ?? 0) : isDwellingIn(snapshot, unit, days) ? 1 : 0
+            : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, unit.selfPersons ?? 0) : isDwellingIn(snapshot, unit, periodDays) ? 1 : 0
           add(side.loads, h.recipient, weight)
         }
       }
@@ -341,7 +346,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem): DayByDayRe
     // Eigennutzung mit den eigenen Personen, eine leere Wohnung mit einer Person je Tag (#177, Auslegung an genau
     // einer Stelle, verteilung.md, „Leerstand beim Personenschlüssel“). Außerhalb zählt nicht. Bei einer Überschneidung
     // zählen die Personen beider Mietverhältnisse, „es wird neu geteilt“.
-    const dwelling = new Set(members.filter((u) => isDwellingIn(snapshot, u, days, rooms.area(u))).map((u) => u.id))
+    const dwelling = new Set(members.filter((u) => isDwellingIn(snapshot, u, periodDays, rooms.area(u))).map((u) => u.id))
     wholePeriod((day, loads) => {
       for (const unit of inside(day)) {
         const holders = holdersOn(snapshot, item, unit, day)
@@ -370,13 +375,13 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem): DayByDayRe
     const usedOn = (meterId: string, day: string): number => useOf.get(meterId)?.get(day) ?? 0
     // Ein Zähler ohne Ablesung im Zeitraum zählt nicht: Die Einheit gilt dann als ohne Zähler (verteilung.md,
     // „Verbrauchsschlüssel“).
-    const read = (meterId: string): boolean => days.some((d) => useOf.get(meterId)?.has(d))
+    const read = (meterId: string): boolean => periodDays.some((d) => useOf.get(meterId)?.has(d))
     const unitMeters = (u: SnapshotUnit) => snapshot.meters.filter((m) => m.unitId === u.id && m.type === item.meterType && read(m.id))
     // Hauptzähler: ohne Einheit, derselben Art, kein Zähler der Heizanlage und keiner „für einen Teil des Hauses“.
     const mains = snapshot.meters.filter((m) => m.unitId === null && m.type === item.meterType && !m.heatingPlantId && m.scope !== 'common')
     // Fehlt einer bewohnten Einheit der Zähler, wird der Hauptzähler zur Basis; mit Teilnehmern nie (verteilung.md,
     // „Verbrauchsschlüssel“, #116). Bewohnt: an einem Tag des Zeitraums vermietet oder selbstgenutzt.
-    const occupied = (u: SnapshotUnit): boolean => days.some((d) => holdersOn(snapshot, item, u, d).some((h) => h.recipient !== 'vacancy' && h.recipient !== 'outsideUnit'))
+    const occupied = (u: SnapshotUnit): boolean => periodDays.some((d) => holdersOn(snapshot, item, u, d).some((h) => h.recipient !== 'vacancy' && h.recipient !== 'outsideUnit'))
     // Der Zähler einer Wohnung mit Zimmern misst alle ihre Zimmer; ihnen fehlt dann kein Zähler.
     const flatMeters = (flatId: string) => snapshot.meters.filter((m) => m.unitId === flatId && m.type === item.meterType && read(m.id))
     const measuredByFlat = (u: SnapshotUnit): boolean => flatMeters(snapshot.rooms?.flatOf.get(u.id)?.id ?? '').length > 0
@@ -400,7 +405,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem): DayByDayRe
         for (const room of rooms.roomsIn(flatId)) {
           const inBasis = members.includes(room)
           for (const h of holdersOn(snapshot, item, room, day)) {
-            const weight = item.roomSplit !== 'persons' ? (noArea ? rooms.unitWeight(room) : rooms.area(room)) : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, room.selfPersons ?? 0) : isDwellingIn(snapshot, room, days, rooms.area(room)) ? 1 : 0
+            const weight = item.roomSplit !== 'persons' ? (noArea ? rooms.unitWeight(room) : rooms.area(room)) : h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, room.selfPersons ?? 0) : isDwellingIn(snapshot, room, periodDays, rooms.area(room)) ? 1 : 0
             add(parts, inBasis ? h.recipient : 'outsideUnit', weight)
           }
         }
@@ -432,7 +437,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem): DayByDayRe
       } else if (key === 'area' || key === 'persons' || key === 'units') {
         // Der Rest geht wie eine eigene Position mit diesem Schlüssel auf seine Empfänger, in Mengen.
         const { meterRest: _rest, ...plain } = item
-        const part = dayByDay(snapshot, { ...plain, key, amountCents: 1, ...(item.meterRest.unitIds ? { participantUnitIds: item.meterRest.unitIds } : {}) })
+        const part = dayByDay(snapshot, { ...plain, key, amountCents: 1, ...(item.meterRest.unitIds ? { participantUnitIds: item.meterRest.unitIds } : {}) }, window)
         if (part.kind !== 'shares') return { kind: 'noBasis' }
         for (const [recipient, fraction] of part.exact) add(loads, recipient, rest * fraction)
       }

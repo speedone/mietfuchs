@@ -1,4 +1,4 @@
-// Drei Handrechnungen zur eigenen Heizkostenabrechnung (#1340), weil der unabhängige Rechner (dayByDay.ts) die
+// Handrechnungen zur eigenen Heizkostenabrechnung (#1340), weil der unabhängige Rechner (dayByDay.ts) die
 // Heizkostenverordnung nicht deckt. Jede Erwartung ist aus Verordnung und Gesetz hergeleitet, nicht aus dem Code; der
 // Rechenweg steht in fixtures/heating/<Fixture>/README.md, jede Zahl hier steht dort.
 import { test } from 'node:test'
@@ -70,7 +70,7 @@ test('F19: Mieterwechsel mit Zwischenablesung, Grundkosten der Wohnung nach Grad
   assert.deepEqual([s.total('A'), s.total('B1'), s.total('B2'), s.landlord], [150000, 83250, 66750, 0])
 })
 
-test('F20: CO₂-Kosten nach dem Stufenmodell, 30 kg je m²: Vermieter 40 % (§ 5 und § 7 CO2KostAufG)', () => {
+test('F20: CO₂-Kosten nach dem Stufenmodell, 30 kg je m²: Vermieter 40 % (§ 5 Abs. 2 mit Anlage, § 7 Abs. 1 CO2KostAufG)', () => {
   const s = settle({
     units: [selfUnit('a', 180), selfUnit('b', 120)],
     tenancies: [selfTenancy('A', 'a', '2020-01-01', null), selfTenancy('B', 'b', '2020-01-01', null)],
@@ -83,4 +83,53 @@ test('F20: CO₂-Kosten nach dem Stufenmodell, 30 kg je m²: Vermieter 40 % (§ 
   assert.deepEqual([s.row('A', 'gas'), s.row('B', 'gas')], [212500, 287500])
   assert.deepEqual([s.row('A', 'co2Relief'), s.row('B', 'co2Relief')], [-10200, -13800])
   assert.deepEqual([s.total('A'), s.total('B'), s.landlord], [202300, 273700, 24000])
+})
+
+test('F21: Gas nach dem Brennwert abgerechnet, Wärme für das Warmwasser mal 1,11 (§ 9 Abs. 2 Satz 6 Nr. 1 HeizkostenV)', () => {
+  const s = settle({
+    units: [selfUnit('a', 60), selfUnit('b', 40)],
+    tenancies: [selfTenancy('A', 'a', '2020-01-01', null), selfTenancy('B', 'b', '2020-01-01', null)],
+    devices: [heat('a', 6000), heat('b', 4000), water('a', 50), water('b', 150)],
+    costItems: [gas(400000, { heatingTarget: 'both' })],
+    plant: { heatGeneration: 'single' },
+    row: { dhwMethod: 'volumeFormula', dhwUnmeasurable: true, dhwVolumeM3: 200, dhwTempC: 60 },
+    delivery: { energyKwh: 50000, gasBasis: 'hs' },
+  })
+  // Q = 25.000 × 1,11 = 27.750 kWh von 50.000 kWh: 55,5 %. A 1.068,00 + 788,10, B 712,00 + 1.431,90.
+  assert.deepEqual([s.total('A'), s.total('B'), s.landlord], [185610, 214390, 0])
+})
+
+test('F22: Eine Abrechnung, die nicht glatt aufgeht: einmal gerundet, der Restcent an den größten Rest', () => {
+  const s = settle({
+    units: [selfUnit('a', 50), selfUnit('b', 60), selfUnit('c', 70)],
+    tenancies: [selfTenancy('A', 'a', '2020-01-01', null), selfTenancy('B', 'b', '2020-01-01', null), selfTenancy('C', 'c', '2020-01-01', null)],
+    devices: [heat('a', 1000), heat('b', 1000), heat('c', 1000)],
+    costItems: [gas(100000)],
+    plant: noWater, row: { dhwMethod: null }, delivery: { energyKwh: 4000 },
+  })
+  // Genau 316,6667 / 333,3333 / 350,00 €; abgerundet fehlen 0,01 €, sie gehen an A.
+  assert.deepEqual([s.total('A'), s.total('B'), s.total('C'), s.landlord], [31667, 33333, 35000, 0])
+})
+
+test('F23: Die Stufentabelle des CO2KostAufG, jede Stufe an beiden Rändern, und die Rundung auf eine Nachkommastelle (§ 5 mit Anlage)', () => {
+  // kg CO₂ je m² und Jahr → Anteil des Vermieters in Prozent, wie die Anlage sie nennt.
+  const TABLE: [number, number][] = [
+    [0.1, 0], [11.9, 0], [12, 10], [16.9, 10], [17, 20], [21.9, 20], [22, 30], [26.9, 30], [27, 40], [31.9, 40],
+    [32, 50], [36.9, 50], [37, 60], [41.9, 60], [42, 70], [46.9, 70], [47, 80], [51.9, 80], [52, 95], [80, 95],
+    // § 5 Abs. 1: auf eine Nachkommastelle gerundet.
+    [11.94, 0], [11.96, 10], [31.94, 40], [31.96, 50],
+  ]
+  for (const [kgPerM2, landlordPercent] of TABLE) {
+    const s = settle({
+      units: [selfUnit('a', 500), selfUnit('b', 500)],
+      tenancies: [selfTenancy('A', 'a', '2020-01-01', null), selfTenancy('B', 'b', '2020-01-01', null)],
+      devices: [heat('a', 10000), heat('b', 10000)],
+      costItems: [gas(1000000)],
+      plant: noWater, row: { dhwMethod: null, heatConsumptionPct: 50 },
+      delivery: { energyKwh: 90000, emissionsKg: Math.round(kgPerM2 * 1000), co2CostCents: 100000 },
+    })
+    const landlord = 1000 * landlordPercent
+    assert.deepEqual([s.landlord, s.row('A', 'co2Relief'), s.row('B', 'co2Relief')], [landlord, landlord === 0 ? 0 : -landlord / 2, landlord === 0 ? 0 : -landlord / 2], `${kgPerM2} kg je m²: Vermieter ${landlordPercent} %`)
+    assert.deepEqual([s.total('A'), s.total('B')], [500000 - landlord / 2, 500000 - landlord / 2], `${kgPerM2} kg je m²`)
+  }
 })

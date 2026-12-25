@@ -1,115 +1,164 @@
-// Welche Zweige von `computeSettlement` die Zufallsbestände erreichen (#1340), je Phase der Funktion. Lässt die Bestände
-// der Gegenprobe (server/testing/distributionStocks.ts) und der Zweige (branchStocks.ts) mit der Abdeckung von V8 laufen
-// und zählt die Zeilen, die kein Bestand ausführt.
+// Welche Zeichen der Rechenmodule die Bestände erreichen (#1340): die Zufallsbestände (server/testing/distributionStocks.ts,
+// branchStocks.ts) und die Aufrufe, die die vorhandenen Tests am Kern machen (server/test/fixtures/kern/aufrufe.jsonl.gz).
 //
-//   node scripts/kern-abdeckung.mjs [--seeds 60] [--zweige]     (--zweige nennt je Phase die nicht erreichten Stellen)
+//   node scripts/kern-abdeckung.mjs [--seeds 12] [--luecken]   Abdeckung je Modul; --luecken nennt jede Lücke
+//   node scripts/kern-abdeckung.mjs --liste                   schreibt die Liste der Lücken neu (luecken.json)
+//   node scripts/kern-abdeckung.mjs --ernten <Ordner>          schreibt mit, womit die Tests den Kern aufrufen (dauert)
+//   node scripts/kern-abdeckung.mjs --waehlen <Ordner>         wählt daraus die Aufrufe, die etwas Neues erreichen, und
+//                                                              legt sie als Bestand ab
+//   … --waehlen <Ordner> --teil 0/4 --nach <Ordner2>           nur eine Vorauswahl über jede vierte Datei (nebeneinander
+//                                                              für 0 bis 3 starten, danach --waehlen <Ordner2>)
 //
-// Die Phasen sind an Zeilen von calc.ts verankert (ANCHORS); fehlt ein Anker nach einem Umbau, bricht das Skript ab.
+// Gemessen wird mit der genauen Abdeckung von V8 im selben Prozess, in ausführbaren Zeichen (server/testing/kernelCoverage.ts).
+// Nach einem Umbau, der die Aufrufe ungültig macht (anderer Schnappschuss): erst --ernten, dann --waehlen.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
+import readline from 'node:readline'
+import zlib from 'node:zlib'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+process.removeAllListeners('warning')
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
-const calc = path.join(root, 'server', 'src', 'calc.ts')
-const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback }
-const seeds = Number(arg('--seeds', '60'))
+const server = path.join(root, 'server')
+const arg = (/** @type {string} */ name, /** @type {string} */ fallback) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] ?? fallback : fallback }
+const load = (/** @type {string} */ file) => import(pathToFileURL(path.join(server, 'testing', file)).href)
 
-// Das Kind: rechnet alle Bestände; V8 schreibt die Abdeckung beim Beenden nach NODE_V8_COVERAGE.
-if (process.env.KERN_ABDECKUNG_KIND === '1') {
-  const { runAllStocks } = await import(pathToFileURL(path.join(root, 'server', 'testing', 'coverageDriver.ts')).href)
-  const done = runAllStocks(seeds)
-  console.log(`${done.stocks} Bestände, ${done.settlements} Abrechnungen`)
-  process.exit(0)
+if (process.argv.includes('--ernten')) {
+  // Jede Testdatei, die den Kern unmittelbar ruft; die API-Tests rufen ihn im Serverprozess und zählen nicht.
+  const dir = path.resolve(arg('--ernten', ''))
+  fs.mkdirSync(dir, { recursive: true })
+  const tests = fs.readdirSync(path.join(server, 'test')).filter((f) => f.endsWith('.test.ts') && !f.startsWith('api-') && !f.startsWith('kern')
+    && /computeSettlement|rentLedger|taxReport|consumptionOverview|rentStatement|selfSnapshot|baseRentArrears/.test(fs.readFileSync(path.join(server, 'test', f), 'utf8')))
+  console.log(`${tests.length} Testdateien`)
+  const run = spawnSync(process.execPath, ['--import', './testing/kernelRecorder.mjs', '--test', '--test-concurrency=3', ...tests.map((f) => `test/${f}`)],
+    { cwd: server, env: { ...process.env, KERN_ERNTE_DIR: dir }, encoding: 'utf8', maxBuffer: 1 << 28 })
+  console.log(run.stdout.split('\n').filter((l) => /^ℹ (pass|fail)/.test(l)).join('\n'))
+  process.exit(run.status ?? 1)
 }
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kern-abdeckung-'))
-try {
-  const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--seeds', String(seeds)], { env: { ...process.env, NODE_V8_COVERAGE: dir, KERN_ABDECKUNG_KIND: '1' }, encoding: 'utf8' })
-  if (child.status !== 0) { console.error(child.stdout, child.stderr); process.exit(1) }
-  process.stdout.write(child.stdout)
+const { openKernelCoverage, coverageOf, mergeCovered, kernelMasks, measureKernel } = await load('kernelCoverage.ts')
+const seeds = Number(arg('--seeds', '12'))
+/** @type {Map<string, Uint8Array>} */
+let reached = new Map()
 
-  const source = fs.readFileSync(calc, 'utf8')
-  /** @type {any} */
-  let entry = null
-  for (const file of fs.readdirSync(dir)) {
-    /** @type {any} */
-    const report = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))
-    entry = report.result.find((/** @type {any} */ r) => r.url === pathToFileURL(calc).href) ?? entry
-  }
-  if (!entry) throw new Error('Die Abdeckung enthält calc.ts nicht.')
-  const main = entry.functions.find((/** @type {any} */ f) => f.functionName === 'computeSettlement')
-  if (!main) throw new Error('computeSettlement fehlt in der Abdeckung.')
-  const [from, to] = [main.ranges[0].startOffset, main.ranges[0].endOffset]
-
-  // Zähler je Zeichen: Jede Funktion in computeSettlement trägt ihre Bereiche, innere überschreiben äußere.
-  const counts = new Int32Array(to - from).fill(-1)
-  const inside = entry.functions.filter((/** @type {any} */ f) => f.ranges[0].startOffset >= from && f.ranges[0].endOffset <= to)
-    .sort((/** @type {any} */ a, /** @type {any} */ b) => a.ranges[0].startOffset - b.ranges[0].startOffset || b.ranges[0].endOffset - a.ranges[0].endOffset)
-  for (const f of inside) for (const r of f.ranges) counts.fill(r.count, r.startOffset - from, r.endOffset - from)
-
-  // Zeilen: eine Zeile mit Code gilt als nicht erreicht, wenn keines ihrer Zeichen ausgeführt wurde.
-  const lineOf = (/** @type {number} */ offset) => source.slice(0, offset).split('\n').length
-  const firstLine = lineOf(from)
-  const lines = source.slice(from, to).split('\n')
-  /** @type {{ line: number, text: string, code: boolean, hit: boolean }[]} */
-  const rows = []
-  let offset = 0
-  for (const [k, text] of lines.entries()) {
-    const trimmed = text.trim()
-    const code = trimmed !== '' && !trimmed.startsWith('//') && !/^[)\]}.,;]+$/.test(trimmed)
-    let hit = false
-    for (let i = 0; i < text.length; i++) if (text[i] !== ' ' && (counts[offset + i] ?? 0) > 0) { hit = true; break }
-    rows.push({ line: firstLine + k, text: trimmed, code, hit })
-    offset += text.length + 1
-  }
-
-  /** @type {[string, RegExp][]} */
-  const ANCHORS = [
-    ['Zeitraum, Rechtsprotokoll', /^(export )?function computeSettlement\(/],
-    ['Nutzung, Zimmer, Verteilbasis', /^const usageById = /],
-    ['Mietverhältnisse, Leerstand, Personentage', /^const tenancies: /],
-    ['Zähler', /^const readingsByMeter = /],
-    ['Hinweise, negative Stände im Schlüssel', /^const warn = /],
-    ['Vorauszahlungen, Heizmonate, Überschneidungen', /^const statements = new Map/],
-    ['Positionen, Brennstoff, Vorrat', /^const items = /],
-    ['Heizung: Regeln, eigene Heizkostenabrechnung', /^\/\/ ---------- Angaben je Heizperiode/],
-    ['Prüfungen der Basis', /^const fullBasis = /],
-    ['Positionsschleife', /^for \(const item of \[\.\.\.items, \.\.\.fuelSynthetic\]\)/],
-    ['Hinweise nach der Schleife, Lieferungen', /^\/\/ ---------- Einheit des Gaszählers/],
-    ['Heizung: CO₂, Kürzungen, hälftige Teilung', /^\/\/ ---------- CO₂ und Warmwasser je Heizanlage/],
-    ['Hinweise der Heizung, Schätzung, Pflichtangaben', /^\/\/ ---------- Hinweise der eigenen Heizkostenabrechnung/],
-    ['Zeitraum, eigene Heizperiode', /^\/\/ ---------- Zeitraum \(#208/],
-    ['Nicht Abgerechnete, Mietkonto, Ergebnis', /^const notSettled/],
-  ]
-  const starts = ANCHORS.map(([name, pattern]) => {
-    const row = rows.find((r) => pattern.test(r.text))
-    if (!row) throw new Error(`Der Anker der Phase „${name}“ fehlt in calc.ts.`)
-    return row.line
-  })
-  let [allCode, allMissed] = [0, 0]
-  for (const [k, [name]] of ANCHORS.entries()) {
-    const part = rows.filter((r) => r.line >= (starts[k] ?? 0) && r.line < (starts[k + 1] ?? Infinity))
-    const code = part.filter((r) => r.code)
-    const missed = code.filter((r) => !r.hit)
-    allCode += code.length
-    allMissed += missed.length
-    console.log(`${String(starts[k]).padStart(6)}  ${name.padEnd(48)} ${String(code.length).padStart(5)} Zeilen, nicht erreicht ${String(missed.length).padStart(5)} (${((100 * missed.length) / Math.max(1, code.length)).toFixed(1)} %)`)
-    if (!process.argv.includes('--zweige')) continue
-    // Zusammenhängende nicht erreichte Stellen, die längsten zuerst.
-    /** @type {{ line: number, text: string, size: number }[]} */
-    const spans = []
-    for (const r of part) {
-      if (!r.code) continue
-      const last = spans[spans.length - 1]
-      if (r.hit) { spans.push({ line: -1, text: '', size: 0 }); continue }
-      if (last && last.line >= 0) last.size++
-      else spans.push({ line: r.line, text: r.text, size: 1 })
+if (process.argv.includes('--waehlen')) {
+  const coverage = openKernelCoverage()
+  const driver = await load('coverageDriver.ts')
+  const masks = kernelMasks()
+  console.log(JSON.stringify(driver.runAllStocks(seeds)))
+  mergeCovered(reached, coverage.take(), masks)
+  // Jeder mitgeschriebene Aufruf läuft einmal; behalten wird, was Zeichen erreicht, die bis dahin keiner erreichte.
+  const dir = path.resolve(arg('--waehlen', ''))
+  const seen = new Set()
+  /** @type {{ line: string, hit: Map<string, Uint8Array> }[]} */
+  const kept = []
+  let total = 0
+  const [part, parts] = arg('--teil', '0/1').split('/').map(Number)
+  /** @type {{ head: string, line: string }[]} */
+  const preselected = []
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).sort().filter((_, k) => k % (parts ?? 1) === (part ?? 0))) {
+    for await (const row of readline.createInterface({ input: fs.createReadStream(path.join(dir, file)) })) {
+      const tab = row.indexOf('\t')
+      /** @type {any} */
+      const head = JSON.parse(row.slice(0, tab))
+      if (seen.has(head.hash)) continue
+      seen.add(head.hash)
+      total++
+      const line = row.slice(tab + 1)
+      driver.replay(driver.decodeCall(line))
+      const hit = coverage.take()
+      if (mergeCovered(reached, hit, masks) > 0) { kept.push({ line, hit }); preselected.push({ head: row.slice(0, tab), line }) }
+      if (total % 1000 === 0) console.log(`${total} Aufrufe, behalten ${kept.length}`)
     }
-    for (const s of spans.filter((x) => x.line >= 0).sort((a, b) => b.size - a.size).slice(0, 12)) console.log(`          ${s.line} (${s.size} Zeilen): ${s.text.slice(0, 110)}`)
   }
-  console.log(`computeSettlement: ${allCode} Zeilen mit Code, nicht erreicht ${allMissed} (${((100 * allMissed) / allCode).toFixed(1)} %)`)
-} finally {
-  fs.rmSync(dir, { recursive: true, force: true })
+  if (process.argv.includes('--teil')) {
+    const out = path.resolve(arg('--nach', ''))
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(path.join(out, `teil-${part}.jsonl`), preselected.map((x) => `${x.head}\t${x.line}\n`).join(''))
+    console.log(`${total} Aufrufe, ${kept.length} vorgewählt`)
+    process.exit(0)
+  }
+  // Zweiter Gang: gierig von vorn, ohne die früheren Aufrufe. Was ein späterer Aufruf ganz mit abdeckt, fällt weg.
+  // Dafür je Aufruf ein Bitfeld über die ausführbaren Zeichen aller Module.
+  const order = [...masks.keys()]
+  const pack = (/** @type {Map<string, Uint8Array>} */ hit) => {
+    /** @type {number[]} */
+    const words = []
+    let [word, bit] = [0, 0]
+    for (const file of order) {
+      const m = masks.get(file)
+      const h = hit.get(file)
+      if (!m) continue
+      for (let i = 0; i < m.length; i++) {
+        if (!m[i]) continue
+        if (h?.[i]) word |= 1 << bit
+        if (++bit === 32) { words.push(word); word = 0; bit = 0 }
+      }
+    }
+    words.push(word)
+    return Int32Array.from(words)
+  }
+  const popcount = (/** @type {number} */ v) => { v -= (v >>> 1) & 0x55555555; v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24 }
+  const rest = kept.map((c) => ({ line: c.line, bits: pack(c.hit) }))
+  const base = new Int32Array(rest[0]?.bits.length ?? 0)
+  const gainOf = (/** @type {Int32Array} */ bits) => { let n = 0; for (let i = 0; i < bits.length; i++) n += popcount((bits[i] ?? 0) & ~(base[i] ?? 0)); return n }
+  /** @type {string[]} */
+  const chosen = []
+  while (rest.length > 0) {
+    let [best, gain] = [-1, 0]
+    for (let k = rest.length - 1; k >= 0; k--) {
+      const n = gainOf(rest[k]?.bits ?? base)
+      // Aufrufe ohne Gewinn kommen nie wieder in Frage.
+      if (n === 0) { rest.splice(k, 1); if (best > k) best--; continue }
+      if (n > gain) { best = k; gain = n }
+    }
+    const pick = rest[best]
+    if (best < 0 || !pick) break
+    chosen.push(pick.line)
+    for (let i = 0; i < base.length; i++) base[i] = (base[i] ?? 0) | (pick.bits[i] ?? 0)
+    rest.splice(best, 1)
+  }
+  fs.mkdirSync(path.dirname(driver.CALLS_FILE), { recursive: true })
+  fs.writeFileSync(driver.CALLS_FILE, zlib.gzipSync(`${chosen.join('\n')}\n`, { level: 9 }))
+  console.log(`${total} verschiedene Aufrufe, ${kept.length} mit Neuem, ${chosen.length} gewählt, ${(fs.statSync(driver.CALLS_FILE).size / 1024).toFixed(0)} KiB`)
+  coverage.stop()
+} else {
+  // Dieselbe Messung wie der Test kern-abdeckung.test.ts.
+  const measured = await measureKernel(seeds)
+  reached = measured.reached
+  console.log(`${measured.calls} mitgeschriebene Aufrufe`)
+}
+
+let [executable, covered] = [0, 0]
+for (const f of coverageOf(reached)) {
+  executable += f.executable
+  covered += f.covered
+  console.log(`${f.file.padEnd(20)} ${String(f.executable).padStart(8)} Zeichen, erreicht ${((100 * f.covered) / f.executable).toFixed(1).padStart(5)} %, ${String(f.gaps.length).padStart(5)} Lücken`)
+  if (process.argv.includes('--luecken')) for (const g of f.gaps) console.log(`    ${g.file}:${g.line} (${g.chars}) [${g.fn}]: ${g.text}`)
+}
+console.log(`zusammen ${executable} ausführbare Zeichen, erreicht ${((100 * covered) / executable).toFixed(1)} %`)
+
+if (process.argv.includes('--liste')) {
+  // Die Liste der Lücken: jede mit Art und Grund. Ein Grund, der schon von Hand eingetragen ist, bleibt.
+  const gaps = await load('kernelGaps.ts')
+  const file = path.join(server, 'test', 'fixtures', 'kern', 'luecken.json')
+  /** @type {any[]} */
+  const before = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []
+  const kept = new Map(before.map((/** @type {any} */ g) => [gaps.keyOf(g), g.grund]))
+  const seen = new Set()
+  /** @type {any[]} */
+  const list = []
+  for (const f of coverageOf(reached)) for (const g of f.gaps) {
+    const key = gaps.keyOf(g)
+    if (seen.has(key)) continue
+    seen.add(key)
+    const art = gaps.artOf(g)
+    const auto = gaps.reasonOf(g, art)
+    const old = kept.get(key)
+    list.push({ file: g.file, fn: g.fn, text: g.text, zeichen: g.chars, art, grund: typeof old === 'string' && art === 'Rechnung' && auto === gaps.OPEN_REASON ? old : auto })
+  }
+  fs.writeFileSync(file, `[\n${list.map((g) => `  ${JSON.stringify(g)}`).join(',\n')}\n]\n`)
+  const count = (/** @type {string} */ art) => list.filter((g) => g.art === art).length
+  console.log(`${list.length} Lücken: Hinweis ${count('Hinweis')}, Abwehr ${count('Abwehr')}, Rechnung ${count('Rechnung')}, davon offen ${list.filter((g) => g.grund === gaps.OPEN_REASON).length}`)
 }

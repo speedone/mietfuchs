@@ -12,12 +12,14 @@
 // Die eigene Heizkostenabrechnung geht von Beispiel A aus (selfHeating.ts), dessen Zahlen von Hand hergeleitet sind,
 // und würfelt Flächen, Verbrauch, Beträge, Mieterwechsel und Leerstand darum herum.
 import { computeSettlement, type AllocationTrace, type ComputedSettlement } from '../src/calc.ts'
-import { heatingSnapshotFor, snapshotFor, type Snapshot } from '../src/snapshot.ts'
+import { frozenSettlementOf, heatingSnapshotFor, snapshotFor, type Snapshot } from '../src/snapshot.ts'
+import { stampFrozen } from '../src/frozenStand.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { CALENDAR_RULES, periodKey, periodsBetween } from '../../shared/period.ts'
 import type { BillingPeriod, CostItem, FuelDelivery, HeatingPeriodData, HeatingPlant, Meter, PeriodRules, Reading, Tenancy, Unit } from '../../shared/types.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from './taxStock.ts'
+import { distributionStock } from './distributionStocks.ts'
 import { selfDelivery, selfMeter, selfReading, selfRow, selfTenancy, selfUnit } from './selfHeating.ts'
 
 export type BranchStock = TaxSource
@@ -236,6 +238,11 @@ export function commercialStock(seed: number): { source: BranchStock, year: numb
     const amountCents = int(20000, 400000)
     costItems.push({ id, propertyId: P, period: key, category, description: id, amountCents, key: costKey, ...(chance(0.75) ? { commercialShare: share(amountCents) } : {}), ...(chance(0.2) ? { labor35aCents: Math.floor(amountCents / 3) } : {}) })
   }
+  // Ein Abzug des Betriebsstroms beim Allgemeinstrom ohne eigene Angabe: Er folgt dem Vorwegabzug seiner Stromrechnung
+  // im selben Verhältnis (docs/funktionsweise.md, „Vorwegabzug für Gewerbe“).
+  const power = int(30000, 200000)
+  costItems.push({ id: 'strom', propertyId: P, period: key, category: 'Beleuchtung/Allgemeinstrom', description: 'Hausstrom', amountCents: power, key: 'area', commercialShare: share(power) })
+  costItems.push({ id: 'strom-abzug', propertyId: P, period: key, category: 'Beleuchtung/Allgemeinstrom', description: 'Abzug Betriebsstrom', amountCents: -int(1000, Math.floor(power / 4)), key: 'area', operatingPower: 'deduction', operatingPowerGeneralId: 'strom' })
   return { source: { properties: [property()], units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [] }, year }
 }
 
@@ -309,6 +316,22 @@ export function settleAll(source: BranchStock, years: { from: number, to: number
   return out
 }
 
+// Dasselbe mit dem Bestand der Gegenprobe (distributionStocks.ts) im Kalenderjahr: jeder Schlüssel, Mieterwechsel,
+// Leerstand, Nutzungswechsel. Kauf und Verkauf liegen am Monatsersten oder ab dem 8. (dann ist die Miete des Monats schon
+// fällig gewesen, und die Besitzzeit endet mit dem Monat; in der ersten Woche hinge es an Werktagen und Feiertagen).
+export function ownershipDistributionStock(seed: number): { source: BranchStock, year: number, bought: string | null, sold: string | null } {
+  const { int, chance } = dice(seed, 1167)
+  const year = 2024 + (seed % 5)
+  const base = distributionStock(seed, { calendarYear: year })
+  const day = (lo: number, hi: number): string => `${year}-${String(int(lo, hi)).padStart(2, '0')}-${chance(0.4) ? '01' : String(int(8, 28)).padStart(2, '0')}`
+  const kind = seed % 3
+  const bought = kind !== 1 ? day(1, 6) : null
+  const sold = kind !== 0 ? day(7, 12) : null
+  const units = base.source.units.map((u) => ({ ...u, localRents: [{ from: '2000-01', monthlyCents: int(150000, 400000), source: 'Mietspiegel', sourceDate: '2024-01-01' }] }))
+  const properties = (base.source.properties ?? []).map((p) => ({ ...p, ...(bought ? { ownershipTransferOn: bought } : {}), ...(sold ? { archivedOn: sold, archiveReason: 'verkauft' as const } : {}) }))
+  return { source: { ...base.source, units, properties } as BranchStock, year, bought, sold }
+}
+
 // ---------- Umsatzsteuer auf die Miete ----------
 
 // Ein Haus mit ein bis zwei Gewerbeeinheiten, deren Mieter zur Umsatzsteuer optiert haben (§ 9 UStG), und einer Wohnung
@@ -332,7 +355,18 @@ export function vatStock(seed: number): { source: BranchStock, year: number } {
       ...selfTenancy(`t-g${i}`, `g${i}`, start, end), persons: 0, personHistory: [{ from: start, persons: 0 }],
       baseRents: [{ from, monthlyCents: int(50001, 299999) }, ...(chance(0.5) && step > from ? [{ from: step, monthlyCents: int(50001, 299999) }] : [])],
       prepayments: [{ from, monthlyCents: int(5001, 39999) }],
-      vat: [{ from, treatment: 'opted', onTop: chance(0.6) ? 'yes' : 'no', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }],
+      // Weitere Bestandteile der Miete: Heizvorauszahlung, Pauschale, Stellplatz als eigener Posten.
+      ...(chance(0.5) ? { heatingPrepayments: [{ from, monthlyCents: int(3001, 14999) }] } : {}),
+      ...(chance(0.3) ? { flatRates: [{ from, monthlyCents: int(1001, 8999) }] } : {}),
+      ...(chance(0.4) ? { parking: 'separate' as const, parkingRents: [{ from, monthlyCents: int(3001, 8999) }] } : {}),
+      // Die Staffel der Steuer: Option von Beginn an, bei einem Teil mit einer späteren Stufe im Jahr (die Option endet,
+      // oder die Steuer steckt ab dann im Betrag statt hinzuzukommen).
+      vat: [
+        { from, treatment: 'opted', onTop: chance(0.6) ? 'yes' : 'no', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null },
+        ...(chance(0.4) && step > from ? [chance(0.5)
+          ? { from: step, treatment: 'exempt' as const, onTop: 'no' as const, amountsBasis: 'net' as const, optedAreaM2: null, endReason: 'withdrawn' as const, consentOn: null }
+          : { from: step, treatment: 'opted' as const, onTop: chance(0.5) ? 'yes' as const : 'no' as const, amountsBasis: 'net' as const, optedAreaM2: null, endReason: null, consentOn: null }] : []),
+      ],
     })
   }
   units.push(selfUnit('w0', int(40, 110), { kind: 'wohnung' }))
@@ -344,6 +378,129 @@ export function vatStock(seed: number): { source: BranchStock, year: number } {
   return { source: { properties: [property()], units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [], landlordVatStatus: [{ from: '2015-01-01', status: 'regular' }] }, year }
 }
 
+// ---------- Etagenheizungen auf Vertrag des Vermieters ----------
+
+// Je Wohnung eine Gastherme, der Gasvertrag läuft auf den Vermieter (§ 5 Abs. 1 Satz 2 CO2KostAufG): je Wohnung eine
+// Gasrechnung mit Ausstoß und CO₂-Kosten und eine Position als Direktzuordnung. Eingestuft wird über die vermieteten
+// Wohnungen mit Rechnung zusammen. Dazu Mieterwechsel mit Leerstand, eine selbstgenutzte und eine Wohnung ohne Rechnung.
+export function perUnitStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance } = dice(seed, 238)
+  const year = 2024 + (seed % 5)
+  const key = periodKey(`${year}-01`)
+  const units: Unit[] = []
+  const tenancies: Tenancy[] = []
+  const costItems: CostItem[] = []
+  const deliveries: FuelDelivery[] = []
+  for (let i = 0, n = int(2, 4); i < n; i++) {
+    const id = `w${i}`
+    const kind = i === 0 ? 0 : int(0, 4)
+    units.push(selfUnit(id, int(40, 110), kind === 3 ? { participates: false, selfUsed: true, selfPersons: 2 } : {}))
+    const tenant = (start: string, end: string | null): void => { tenancies.push({ ...selfTenancy(`t${tenancies.length}`, id, start, end), prepayments: [{ from: '2020-01', monthlyCents: int(8000, 25000) }], baseRents: [{ from: '2020-01', monthlyCents: int(40000, 90000) }] }) }
+    if (kind === 0) tenant('2020-01-01', null)
+    else if (kind === 1) { const e = iso(Date.UTC(year, int(1, 9), int(1, 28))); tenant('2020-01-01', e); tenant(addDays(e, int(1, 70)), null) } else if (kind === 2) tenant(iso(Date.UTC(year, int(1, 9), int(2, 28))), null)
+    // Eine Wohnung ohne Gasrechnung im Jahr (kind 4) zählt bei der Einstufung nicht.
+    if (kind === 4) { tenant('2020-01-01', null); continue }
+    const kg = int(800, 4000)
+    deliveries.push(selfDelivery({ id: `d-${id}`, plantId: 'hp', unitId: id, label: `Gas ${id}`, energyKwh: null, emissionsKg: kg, co2CostCents: Math.round(kg * 7.4) + int(0, 99), fixedCents: null }, year))
+    costItems.push({ id: `gas-${id}`, propertyId: P, period: key, category: HEATING_CATEGORY, description: `Gas ${id}`, amountCents: int(60000, 250000), key: 'direct', directUnitId: id, heatingPlantId: 'hp', heatingPart: 'fuel', fuelDeliveryId: `d-${id}` })
+  }
+  costItems.push({ id: 'grundsteuer', propertyId: P, period: key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: int(30000, 90000), key: 'area' })
+  const plant = selfPlant('hp', year, { name: 'Gasthermen', method: 'manual', supply: 'perUnit', selfSpans: [], units: units.map((u) => ({ unitId: u.id, heatedAreaM2: null, volumeM3: null })), ...(chance(0.3) ? { gmodg43InstalledOn: `${year - 1}-03-01` } : {}) })
+  return { source: { properties: [property()], units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [], heatingPlants: [plant], fuelDeliveries: deliveries }, year }
+}
+
+// ---------- Ratenvereinbarung über einen Mietrückstand ----------
+
+// Ein Mieter zahlt einige Monate nicht; danach wird der Rückstand in Raten vereinbart (docs/entwicklung/kaution-raten.md,
+// „Stundung in der Tilgung“). Die Zahlungen danach kommen ohne Bestimmung an beliebigen Tagen, vor und nach den
+// Fälligkeitstagen der Raten, mal die Miete, mal Miete und Rate, mal nur ein Teil: Jede tilgt anders als ohne Vereinbarung.
+export function installmentStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance } = dice(seed, 988)
+  const year = 2024 + (seed % 5)
+  const key = periodKey(`${year}-01`)
+  const month = (m: number): string => `${year}-${String(m).padStart(2, '0')}`
+  const rent = int(40000, 90000)
+  const prepayment = int(8000, 20000)
+  const soll = rent + prepayment
+  const tenancies: Tenancy[] = [
+    { ...selfTenancy('t0', 'w0', '2020-01-01', chance(0.2) ? `${month(int(9, 12))}-15` : null), baseRents: [{ from: '2020-01', monthlyCents: rent }], prepayments: [{ from: '2020-01', monthlyCents: prepayment }] },
+    { ...selfTenancy('t1', 'w1', '2020-01-01', null), baseRents: [{ from: '2020-01', monthlyCents: int(40000, 90000) }], prepayments: [{ from: '2020-01', monthlyCents: int(8000, 20000) }] },
+  ]
+  // Rückstand: zwei bis drei Monate von Februar bis April bleiben offen oder nur zum Teil gezahlt.
+  const missed = [2, 3, 4].filter(() => chance(0.75)).slice(0, 3)
+  if (missed.length === 0) missed.push(3)
+  const partly = new Map(missed.map((m) => [m, chance(0.3) ? int(1, soll - 1) : 0]))
+  const payments: BranchStock['payments'] = []
+  const pay = (date: string, amountCents: number): void => { payments.push({ id: `p${String(payments.length).padStart(3, '0')}`, tenancyId: 't0', date, amountCents, kind: 'rent' }) }
+  for (let m = 1; m <= 4; m++) { const part = partly.get(m); if (part === undefined) pay(`${month(m)}-0${int(1, 5)}`, soll); else if (part > 0) pay(`${month(m)}-0${int(1, 5)}`, part) }
+  const created = `${month(5)}-${String(int(1, 20)).padStart(2, '0')}`
+  const months = missed.map((m) => ({ month: month(m), cents: soll - (partly.get(m) ?? 0) }))
+  const totalCents = months.reduce((a, m) => a + m.cents, 0)
+  // Zwei bis acht Raten ab Juli; bei vielen reichen sie ins Folgejahr, und am Jahresende ist noch ein Teil gestundet.
+  const count = int(2, 8)
+  const due = (k: number): string => (7 + k <= 12 ? month(7 + k) : `${year + 1}-${String(7 + k - 12).padStart(2, '0')}`)
+  const rates = Array.from({ length: count }, (_, k) => ({ dueOn: `${due(k)}-${String(int(1, 28)).padStart(2, '0')}`, cents: k === count - 1 ? totalCents - Math.floor(totalCents / count) * (count - 1) : Math.floor(totalCents / count) }))
+  // Ab Mai: jede Zahlung an einem beliebigen Tag, mit oder ohne Rate, manchmal ein Monat ganz aus. Im Juni kommt immer
+  // eine: Sie liegt nach der Vereinbarung und vor der ersten Rate und tilgt deshalb die laufende Miete.
+  for (let m = 5; m <= 12; m++) {
+    const r = m === 6 ? int(1, 9) : int(0, 9)
+    if (r === 0) continue
+    const rate = rates.find((x) => x.dueOn.startsWith(month(m)))
+    pay(`${month(m)}-${String(int(1, 28)).padStart(2, '0')}`, r <= 2 ? soll : r <= 7 ? soll + (rate?.cents ?? 0) : int(1, soll))
+    if (rate && r === 3) pay(`${month(m)}-${String(int(1, 28)).padStart(2, '0')}`, rate.cents)
+  }
+  const costItems: CostItem[] = [{ id: 'grundsteuer', propertyId: P, period: key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: int(30000, 90000), key: 'area' }]
+  return {
+    source: {
+      properties: [property()], units: [selfUnit('w0', int(40, 110)), selfUnit('w1', int(40, 110))], tenancies, costItems, meters: [], readings: [], payments, closedSettlements: [],
+      installmentPlans: [{ id: 'raten', tenancyId: 't0', subject: 'arrears', agreedOn: created, createdOn: created, totalCents, rates, months, acceleration: false }],
+    },
+    year,
+  }
+}
+
+// ---------- Vorauszahlungen im Saldo einer abgeschlossenen Abrechnung ----------
+
+// Ein Mieter, der mietfrei wohnt und nur die Nebenkosten trägt (Vorauszahlung und Heizvorauszahlung, keine Kaltmiete:
+// sonst tilgte jede Zahlung erst die Vorauszahlungen und ließe die Miete offen), zahlt im Jahr weniger als vereinbart; die Abrechnung setzt das
+// Gezahlte an (Jahreskorrektur) und wird abgeschlossen, der Rest steckt damit in ihrer Nachzahlung (#790). Der Mieter
+// zieht zum Jahresende aus. Im Folgejahr kommt eine Zahlung ohne Bestimmung: Sie findet keine fällige und keine künftige
+// Miete und tilgt deshalb die Vorauszahlungen im Saldo der Abrechnung, älteste zuerst, je Monat die Vorauszahlung vor der
+// Heizvorauszahlung, höchstens bis zur Anrechnung.
+export function absorbedStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance } = dice(seed, 790)
+  const year = 2024 + (seed % 4)
+  const key = periodKey(`${year}-01`)
+  const [prepayment, heating] = [int(8000, 20000), int(4000, 12000)]
+  const paidShare = int(3, 9) / 12
+  const tenancies: Tenancy[] = [
+    {
+      ...selfTenancy('t0', 'w0', '2020-01-01', `${year}-12-31`), baseRents: [], prepayments: [{ from: '2020-01', monthlyCents: prepayment }],
+      heatingPrepayments: [{ from: '2020-01', monthlyCents: heating }],
+      // Angesetzt wird, was gezahlt ist: ein Teil der vereinbarten Vorauszahlungen.
+      prepaymentOverrides: { [key]: Math.round(12 * prepayment * paidShare) },
+    },
+    { ...selfTenancy('t1', 'w1', '2020-01-01', null), baseRents: [{ from: '2020-01', monthlyCents: int(40000, 90000) }], prepayments: [{ from: '2020-01', monthlyCents: int(8000, 20000) }] },
+  ]
+  const costItems: CostItem[] = [
+    { id: 'grundsteuer', propertyId: P, period: key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: int(60000, 200000), key: 'area' },
+    { id: 'gas', propertyId: P, period: key, category: HEATING_CATEGORY, description: 'Gas', amountCents: int(100000, 300000), key: 'area' },
+  ]
+  const payments: BranchStock['payments'] = []
+  // Im Jahr: jeden Monat nur ein Teil der Vorauszahlungen.
+  for (let m = 1; m <= 12; m++) payments.push({ id: `p${String(m).padStart(2, '0')}`, tenancyId: 't0', date: `${year}-${String(m).padStart(2, '0')}-03`, amountCents: Math.round((prepayment + heating) * paidShare), kind: 'rent' })
+  const open: BranchStock = { properties: [property()], units: [selfUnit('w0', int(40, 110)), selfUnit('w1', int(40, 110))], tenancies, costItems, meters: [], readings: [], payments, closedSettlements: [] }
+  const period = periodsBetween(CALENDAR_RULES, `${year}-01-01`, `${year}-01-01`)[0]
+  if (!period) throw new Error('kein Zeitraum')
+  const settled = computeSettlement(snapshotFor(open, P, period), { asOf: BRANCH_STOCK_TODAY })
+  const stored: unknown = JSON.parse(JSON.stringify(stampFrozen({ ...settled, letters: {} }, '0.29.0')))
+  const closedSettlements = [{ id: `abschluss-${key}`, propertyId: P, period: key, closedAt: `${year + 1}-03-01T10:00:00.000Z`, sentAt: `${year + 1}-03-05`, ...frozenSettlementOf(stored), settlement: stored }]
+  // Nach dem Abschluss: eine Zahlung ohne Bestimmung bis zur Höhe des Offenen, manchmal zwei.
+  const late = [{ id: 'p-spaet', tenancyId: 't0', date: `${year + 1}-0${int(4, 9)}-1${int(0, 9)}`, amountCents: int(1, Math.round(12 * (prepayment + heating) * (1 - paidShare))), kind: 'rent' as const },
+    ...(chance(0.4) ? [{ id: 'p-spaet2', tenancyId: 't0', date: `${year + 1}-10-2${int(0, 8)}`, amountCents: int(1, 3 * (prepayment + heating)), kind: 'rent' as const }] : [])]
+  return { source: { ...open, payments: [...payments, ...late], closedSettlements } as BranchStock, year }
+}
+
 // Jeder Erzeuger dieser Datei unter einem Namen, für den Vergleich alt gegen neu und die Messung der Abdeckung.
 export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchStock, year?: number }> = {
   'eigene Heizkostenabrechnung': selfHeatingStock,
@@ -352,4 +509,7 @@ export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchSto
   'abweichende Heizperiode': heatingPeriodStock,
   'Kauf und Verkauf': ownershipStock,
   'Umsatzsteuer auf die Miete': vatStock,
+  'Etagenheizungen auf Vertrag des Vermieters': perUnitStock,
+  'Ratenvereinbarung über einen Mietrückstand': installmentStock,
+  'Vorauszahlungen im Saldo einer abgeschlossenen Abrechnung': absorbedStock,
 }

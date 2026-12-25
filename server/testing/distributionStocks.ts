@@ -23,14 +23,19 @@ export const PLANT_TIME = 'anlage-zeit'
 export type DistributionStock = { source: TaxSource, period: BillingPeriod, snapshot: Snapshot, marks: string[] }
 // `avoid`: Nummern bekannter Fehler des Kerns, deren Lage nicht erzeugt werden soll (#1362: Personenstufen vor dem Einzug,
 // #1367: Rest „nach den Zählern“ neben einer zeitweise ausgenommenen Einheit). Ohne Angabe entsteht alles.
-export type DistributionOptions = { avoid?: ReadonlySet<string> }
+// `calendarYear`: statt eines beliebigen Zeitraums dieses Kalenderjahr (die Steuer rechnet im Kalenderjahr).
+export type DistributionOptions = { avoid?: ReadonlySet<string>, calendarYear?: number }
 export const DISTRIBUTION_PROPERTY = TAX_STOCK_PROPERTY
 const P = DISTRIBUTION_PROPERTY
 const scoped = <T extends object>(list: readonly T[]): (T & { propertyId: string })[] => list.map((x) => ({ ...x, propertyId: P }))
 
 // Ein Abrechnungszeitraum: irgendein Beginn von 2016 bis 2031 in irgendeinem Monat, zwölf Monate oder ein Rumpf nach
 // einem Wechsel des Rhythmus (ein bis elf Monate).
-function randomPeriod(int: (lo: number, hi: number) => number, chance: (p: number) => boolean): { period: BillingPeriod, rules: PeriodRules } {
+function randomPeriod(int: (lo: number, hi: number) => number, chance: (p: number) => boolean, calendarYear?: number): { period: BillingPeriod, rules: PeriodRules } {
+  if (calendarYear !== undefined) {
+    const rules = { startMonth: 1, changes: [] }
+    return { period: periodsBetween(rules, `${calendarYear}-01-01`, `${calendarYear}-01-01`)[0] ?? assert.fail('kein Zeitraum'), rules }
+  }
   const year = int(2016, 2031)
   const startMonth = int(1, 12)
   const month = (m: number): string => String(m).padStart(2, '0')
@@ -51,7 +56,7 @@ export function distributionStock(seed: number, options: DistributionOptions = {
   const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
   const chance = (p: number): boolean => rnd() < p
   const some = <T>(list: readonly T[]): T => list[int(0, list.length - 1)] ?? assert.fail('leere Liste')
-  const { period, rules } = randomPeriod(int, chance)
+  const { period, rules } = randomPeriod(int, chance, options.calendarYear)
   const days = eachDay(period.from, period.to)
   const last = days.length - 1
   const marks: string[] = []
