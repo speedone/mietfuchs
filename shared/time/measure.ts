@@ -4,6 +4,7 @@
 
 import type { DegreeDayTable } from '../law/heizkostenv.ts'
 import { canonical, dayNumber, monthBounds, monthIndex, monthLength } from './calendar.ts'
+import type { Day } from './day.ts'
 import type { Month } from './month.ts'
 import { listOf, type OpenSpan, type Span, type Time } from './span.ts'
 
@@ -37,6 +38,17 @@ export function daysInMonthOf(o: OpenSpan, m: Month): number {
   const oTo = o.to === null ? last : dayNumber(o.to)
   const n = (oTo <= last ? oTo : last) - (oFrom >= first ? oFrom : first) + 1
   return n > 0 ? n : 0
+}
+
+// Zähler und Nenner der Monatsregel in einem Zug: Tage von `start` bis `end` (`null`: offen) im Monat und Tage des Monats.
+// Dieselben Zahlen wie `daysInMonthOf` und `daysInMonth`; eigens, weil Mietkonto, Tilgung und Steuer das je
+// Mietverhältnis und Monat zehntausendfach fragen und der Monat so nur einmal nachgesehen wird.
+export function monthPart(start: Day, end: Day | null, m: Month): { days: number; of: number } {
+  const { first, last } = monthBounds(m)
+  const from = dayNumber(start)
+  const to = end === null ? last : dayNumber(end)
+  const n = (to <= last ? to : last) - (from >= first ? from : first) + 1
+  return { days: n > 0 ? n : 0, of: last - first + 1 }
 }
 
 // Die Monate, die eine Spanne berührt, der Reihe nach: je Monat Jahr, Monat, Tage des Monats und wie viele davon

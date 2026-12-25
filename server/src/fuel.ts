@@ -18,6 +18,7 @@
 // eingefroren, steht die Differenz beim Vermieter; hat sie nichts, trägt er den ganzen Teil.
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
+import { daysInMonth } from '../../shared/time/month.ts'
 import { cut, days, gaps as gapsIn, minus, union, type Span } from '../../shared/time/span.ts'
 import { degreeDayPermille } from '../../shared/degreeDays.ts'
 import { isTariffSwitch, tariffOldEnd, tariffValue } from '../../shared/tariffs.ts'
@@ -45,7 +46,6 @@ export const energyKwhOf = (d: Pick<FuelDeliveryInput, 'energyKwh' | 'parts'>): 
   d.energyKwh ?? (d.parts.length > 0 && d.parts.every((p) => p.energyKwh !== null) ? d.parts.reduce((a, p) => a + (p.energyKwh ?? 0), 0) : null)
 
 const daysOf = days
-const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate()
 // Kaufmännisch, auch für negative Beträge (eine Gutschrift ist das Spiegelbild der Rechnung).
 const roundHalf = (x: number): number => (Math.sign(x) * Math.round(Math.abs(x))) || 0
 const isRange = (r: Span | null): r is Span => r !== null
@@ -64,7 +64,7 @@ export function localDegreeDaySum(range: Span, values: ReadonlyMap<string, numbe
     const iso = dayOf(n)
     const v = values.get(iso.slice(0, 7))
     if (v === undefined) return null
-    sum += v / daysInMonth(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)))
+    sum += v / daysInMonth(iso.slice(0, 7))
   }
   return sum
 }

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { addDays, dayAfter, dayBefore, dayNumber, dayOf, isDay, type Day } from '../../shared/time/day.ts'
 import { addMonths, daysInMonth, firstDay, lastDay, monthOf, monthsOf, shiftMonths } from '../../shared/time/month.ts'
 import { clip, cut, days, daysIn, gaps, minus, timeline, union, where, type OpenSpan, type Span, type Spans } from '../../shared/time/span.ts'
-import { daysInMonthOf, measure, share, TIME_RULES } from '../../shared/time/measure.ts'
+import { daysInMonthOf, measure, monthPart, share, TIME_RULES } from '../../shared/time/measure.ts'
 import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
 import { onlyVersion } from '../../shared/law/register.ts'
 import { makeRng } from '../testing/taxStock.ts'
@@ -153,6 +153,7 @@ test('Kein Datum: jede Funktion wirft, keine rechnet still weiter', () => {
     fails(() => daysInMonth(bad), 'daysInMonth')
     fails(() => addMonths(bad, 1), 'addMonths')
     fails(() => daysInMonthOf(year, bad), 'daysInMonthOf')
+    fails(() => monthPart(year.from, null, bad), 'monthPart')
   }
   // Aus keiner Nummer wird ein Text, und kein Monat liegt außerhalb der Jahre 0000 bis 9999.
   for (const n of [NaN, Infinity, 0.5, dayNumber('0000-01-01') - 1, dayNumber('9999-12-31') + 1]) assert.throws(() => dayOf(n), RangeError)
@@ -514,6 +515,7 @@ test('Zeitmaß: additiv über getrennte Spannen, ein voller Monat ist 1, Anteile
     // Der Anteil an einem Monat: Tage im Monat, über alle berührten Monate das Maß der Spanne.
     const o: OpenSpan = r.open()
     assert.equal(daysInMonthOf(o, m), daysIn(o, { from: firstDay(m), to: lastDay(m) }))
+    assert.deepEqual(monthPart(o.from, o.to, m), { days: daysInMonthOf(o, m), of: daysInMonth(m) })
     let sum = 0
     for (let k = monthOf(whole.from); k <= monthOf(whole.to); k = addMonths(k, 1)) sum += daysInMonthOf(whole, k) / daysInMonth(k)
     assert.equal(sum, measure('monthShares', whole))

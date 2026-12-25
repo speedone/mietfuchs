@@ -17,15 +17,12 @@
 import { monthSoll, rateInMonth } from '../../shared/monthRate.ts'
 import { compareText } from './apportion.ts'
 import { ledgerStartOf, recordingStart, rentElsewhereOf } from './rentAllocation.ts'
+import { addMonths } from '../../shared/time/month.ts'
 import type { SnapshotPayment, SnapshotTenancy } from './snapshot.ts'
 
 export const CARETAKER_OFFSET_PREFIX = 'hauswart:'
 
-const nextMonth = (month: string): string => {
-  const y = Number(month.slice(0, 4))
-  const m = Number(month.slice(5, 7))
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
-}
+const nextMonth = (month: string): string => addMonths(month, 1)
 
 // Die Vergütung eines Monats, geteilt in den Teil, der mit der Miete verrechnet wird, und den Rest (Durchsicht S1).
 // **Verrechnet wird höchstens das Soll des Monats** (Kaltmiete, Vorauszahlungen, Pauschale und ein Stellplatz als eigener
@@ -44,11 +41,7 @@ export function caretakerFeeInMonth(t: FeeTenancy, month: string): { offsetCents
   return { offsetCents, excessCents: fee - offsetCents }
 }
 
-const previousMonth = (month: string): string => {
-  const y = Number(month.slice(0, 4))
-  const m = Number(month.slice(5, 7))
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
-}
+const previousMonth = (month: string): string => addMonths(month, -1)
 
 // Tilgt die Verrechnung die ganze Forderung des Monats (je Bestandteil das Soll, ein negatives als 0, wie die Tilgung)?
 export function fullyOffset(t: FeeTenancy, month: string): boolean {

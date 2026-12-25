@@ -53,6 +53,7 @@ import { monthShare, monthSoll, type MonthlySchedule, type MonthSoll, type SollC
 import { compareText, largestRemainder } from './apportion.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { createLawLog, law } from '../../shared/law/register.ts'
+import { addMonths, daysInMonth, lastDay } from '../../shared/time/month.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { effectiveRentDue, type RentDueTerms } from '../../shared/rentDue.ts'
 
@@ -203,7 +204,6 @@ export function recordingStart(objectPayments: readonly (Pick<AllocationPayment,
   return first === null ? { start: `${String(year).padStart(4, '0')}-01-01`, fromPayment: false } : { start: `${first.slice(0, 7)}-01`, fromPayment: true }
 }
 
-const lastDayOf = (month: string): number => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
 
 // **Dauerauftrag zum Monatsende** (Integrationsdurchsicht 0.14, M1; Durchsicht S1 bis S4): Entschieden **je
 // Mietverhältnis**. Beginnt sein Konto im Monat M (Beginn der Erfassung im Objekt, siehe oben) und liegt seine erste eigene
@@ -369,7 +369,7 @@ function standingOrderStart(t: StartTenancy, own: readonly StartPayment[], recSt
   const first = own.reduce<string | null>((a, p) => (a === null || compareText(p.date, a) < 0 ? p.date : a), null)
   if (first === null || first.slice(0, 7) !== month) return null
   const days = law(estgShortPeriodDays, { period: calendarYearPeriod(Number(next.slice(0, 4))) }, createLawLog())
-  if (Number(first.slice(8, 10)) <= lastDayOf(month) - days) return null
+  if (Number(first.slice(8, 10)) <= daysInMonth(month) - days) return null
   const namedThatDay = own.filter((p) => p.date === first && p.designatedMonth != null && p.designatedMonth !== '').map((p) => p.designatedMonth)
   if (namedThatDay.some((m) => m !== next.slice(0, 7))) return null
   const nextEarly = `${next.slice(0, 8)}${String(days).padStart(2, '0')}`
@@ -461,10 +461,7 @@ export function asIfKept<T extends AllocationTenancy>(tracked: T): T {
 }
 
 // Der letzte Tag vor einem Monat ('JJJJ-MM').
-const dayBefore = (month: string): string => {
-  const last = monthAt(monthIndex(month) - 1)
-  return `${last}-${String(lastDayOf(last)).padStart(2, '0')}`
-}
+const dayBefore = (month: string): string => lastDay(addMonths(month, -1))
 
 // **Mieteinzug in einem anderen Programm** (#1119): Das Konto endet mit dem Monat vor `rentElsewhereFrom`, wie es vor der
 // Erfassung nicht beginnt; fehlende Erfassung ist keine Nichtzahlung. Ein Monat ab dort ist nie offen: Er zählt nur, soweit
