@@ -7,7 +7,7 @@ import type { LetterTemplates, Settings } from '../types'
 import { DEFAULT_LETTER_TEXTS } from '../../../shared/letter.ts'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
-import { BACKUP_TARGET, LANDLORD_SETTINGS_TARGET } from '../jumpTargets'
+import { BACKUP_TARGET, LANDLORD_SETTINGS_TARGET, LETTER_TEMPLATES_TARGET } from '../jumpTargets'
 import type { JumpTarget } from '../focus'
 import Einstellungen from './Einstellungen'
 
@@ -65,6 +65,15 @@ test('Sprung auf Vermieter und Bankverbindung aus einem anderen gemerkten Reiter
   const tab = await screen.findByRole('tab', { name: 'Vermieter & Briefe' }, SLOW)
   await waitFor(() => expect(tab.getAttribute('aria-selected')).toBe('true'), SLOW)
   await waitFor(() => expect(document.querySelector('[data-jump="landlord"]')?.classList.contains('focus-target')).toBe(true), SLOW)
+})
+
+test('#1309 „Vorlagen verwalten“ führt auf die Karte „Vorlagen für Schreiben“ mit den eigenen Vorlagen', async () => {
+  sessionStorage.setItem('mietfuchs.einstellungen.reiter', 'ueber')
+  open(LETTER_TEMPLATES_TARGET)
+  const own = await screen.findByRole('region', { name: 'Eigene Vorlagen' }, SLOW)
+  const card = own.closest('.card')
+  await waitFor(() => expect(card?.classList.contains('focus-target')).toBe(true), SLOW)
+  expect(card?.querySelector('h2')?.textContent).toBe('Vorlagen für Schreiben')
 })
 
 test('Entwurf unter Vermieter & Zahlung überlebt den Reiterwechsel', async () => {

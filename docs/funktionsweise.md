@@ -531,7 +531,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Freie Briefe** ([#1226](https://github.com/speedone/mietfuchs/issues/1226)): „Brief schreiben …“ am Mietverhältnis unter „Mehr“
    oder in der Akte des Mieters öffnet einen Brief mit deinem Absender, seiner Anschrift und Anrede; Betreff und Text schreibst
    du selbst, mit `{Name}`, `{Wohnung}`, `{Objekt}` und `{Datum}`. Fehlt etwas, etwa die neue Anschrift nach dem Auszug, steht es
-   vor dem Druck da. Einen Text, den du öfter brauchst, speicherst du als Vorlage für alle Objekte. Mit dem Haken „In den
+   vor dem Druck da. Einen Text, den du öfter brauchst, speicherst du als Vorlage für alle Objekte. Alle
+   Vorlagen, auch die für Dienstleister, legst du in den Einstellungen unter „Vorlagen für Schreiben“ an und änderst,
+   kopierst oder löschst sie dort ([#1309](https://github.com/speedone/mietfuchs/issues/1309)). Mit dem Haken „In den
    Unterlagen des Mieters ablegen“ liegt der Brief beim Drucken dort; „Brief öffnen“ zeigt ihn wieder, so wie er gedruckt wurde.
    Für eine Mitteilung an alle, etwa einen Termin im Haus, schreibst du über „Brief an mehrere Mieter …“ (Reiter „Mietverhältnisse“)
    einen Text für viele ([#1227](https://github.com/speedone/mietfuchs/issues/1227)): „Ganzes Objekt“ wählt alle, die gerade

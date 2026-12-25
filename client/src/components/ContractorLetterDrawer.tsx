@@ -20,12 +20,13 @@ import LoadGate from './LoadGate'
 
 type Facts = { contractor: Contractor | null; filed: FiledLetterRef[]; invoiceNumbers: string[] }
 
-export default function ContractorLetterDrawer({ name, work, units, property, settings, onClose }: {
+export default function ContractorLetterDrawer({ name, work, units, property, settings, onManageTemplates, onClose }: {
   name: string
   work: WorkEntry | null
   units: readonly Unit[]
   property: Property | null
   settings: Settings
+  onManageTemplates?: (() => void) | undefined
   onClose: () => void
 }) {
   const [facts, setFacts] = useState<Facts | null>(null)
@@ -76,7 +77,7 @@ export default function ContractorLetterDrawer({ name, work, units, property, se
 
   return (
     <FreeLetterDrawer audience="contractor" initial={work ? WORK_LETTER : EMPTY_FREE_LETTER} title={title} recipients={[recipient]} propertyName={() => property?.name ?? ''}
-      filed={facts.filed} fileLabel={work ? 'In den Unterlagen an dieser Arbeit ablegen.' : `In den Unterlagen von „${property?.name ?? ''}“ ablegen.`} onClose={onClose}
+      filed={facts.filed} fileLabel={work ? 'In den Unterlagen an dieser Arbeit ablegen.' : `In den Unterlagen von „${property?.name ?? ''}“ ablegen.`} onManageTemplates={onManageTemplates} onClose={onClose}
       beforePrint={saveAddress} pickerValue={unsaved && typed !== '' ? address : null}
       picker={asks && (
         <div className="field-group">

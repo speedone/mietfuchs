@@ -21,6 +21,12 @@ describe('Seiten und Lexikon', () => {
     }
   })
 
+  it('findet die Vorlagen für Briefe unter dem Namen der Karte und des Knopfes (#1309)', () => {
+    for (const q of ['Vorlagen für Schreiben', 'Vorlagen verwalten', 'eigene Vorlagen', 'Briefvorlage']) {
+      expect(localSearch(q, { hasHeatingPlant: false }).some((h) => h.kind === 'setting' && h.target === 'einstellungen:briefe'), q).toBe(true)
+    }
+  })
+
   // Durchsicht #1128: Die Seite „Berichte“ hieß vorher „Auswertungen“; beide Wörter und „Reports“ finden sie
   it('findet die Seite „Berichte“ unter ihrem alten Namen und als „Reports“', () => {
     for (const q of ['Auswertungen', 'Reports']) {

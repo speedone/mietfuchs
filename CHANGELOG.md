@@ -8,6 +8,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Eigene Vorlagen für Briefe in den Einstellungen: Unter *Einstellungen*, Reiter „Vermieter & Briefe“, stehen Ihre Vorlagen für
+  Briefe an Mieter und Dienstleister jetzt unter „Vorlagen für Schreiben“. Sie legen sie dort an, ändern, kopieren und
+  löschen sie, mit Vorschau aus Beispielwerten. Im Fenster „Brief schreiben“ bleibt alles wie bisher, „Vorlagen verwalten“
+  führt von dort zur Liste
+  ([#1309](https://github.com/speedone/mietfuchs/issues/1309)).
 - Belege aus Paperless-ngx holen: Verbinden Sie Ihr Paperless-ngx unter *Einstellungen*, Reiter „Daten & Sicherung“, dann holt
   Mietfuchs alle Dokumente mit einem Schlagwort Ihrer Wahl als Kopie in den Eingang, auf Knopfdruck oder auf Wunsch jede
   Stunde. Jeder Beleg kommt nur einmal, auch wenn Sie ihn schon von Hand hochgeladen oder in Mietfuchs wieder gelöscht haben.
@@ -75,6 +80,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Einstellungen nach „Rückgängig“ im Verlauf: Vorlagen für Schreiben, Logo und Briefpapier und eigene Rechtswerte zeigten bis zum
+  nächsten Öffnen der Seite den alten Stand; wer ihn bearbeitete, schrieb das Zurückgenommene wieder hinein
+  ([#1309](https://github.com/speedone/mietfuchs/issues/1309)).
 - Scheitert eine Umstellung der Datenbank oder ein Speichern, etwa weil die Platte voll ist, nennt die Meldung jetzt den
   eigentlichen Grund. Bisher konnte dort nur „cannot rollback - no transaction is active“ stehen
   ([#1301](https://github.com/speedone/mietfuchs/issues/1301)).

@@ -8,11 +8,13 @@ import { insertToken } from '../letterTextsForm'
 import type { useFormError } from './ErrorSummary'
 import Field from './Field'
 
-export default function FreeLetterFields({ audience, texts, errors, onChange, offered = () => true }: {
+export default function FreeLetterFields({ audience, texts, errors, onChange, subjectRequired = true, offered = () => true }: {
   audience: FreeLetterAudience
   texts: FreeLetterTexts
   errors: ReturnType<typeof useFormError<string>>
   onChange: (next: FreeLetterTexts) => void
+  // Eine Vorlage braucht keinen Betreff, ein Brief zum Drucken schon
+  subjectRequired?: boolean
   // Welche Platzhalter als Chip angeboten werden; eintippen lässt sich jeder
   offered?: (field: string) => boolean
 }) {
@@ -33,7 +35,7 @@ export default function FreeLetterFields({ audience, texts, errors, onChange, of
     <>
       {set.blocks.map((b) => (
         <div key={b.id} className="letter-edit">
-          <Field label={b.label} width="full" required={b.id === 'subject' || b.id === 'body'} {...errors.field(`texts.${b.id}`)}
+          <Field label={b.label} width="full" required={b.id === 'body' || (b.id === 'subject' && subjectRequired)} {...errors.field(`texts.${b.id}`)}
             {...(b.id === 'body' ? { hint: 'Eine Leerzeile beginnt einen neuen Absatz. Die Platzhalter setzt Mietfuchs beim Drucken ein.' } : {})}>
             {b.multiline
               ? <textarea ref={(el) => { refs.current[b.id] = el }} rows={12} value={texts[b.id]} onChange={(e) => change(b.id, e.target.value)} />

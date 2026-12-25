@@ -38,7 +38,7 @@ Hintergrund: `docs/entwicklung/oberflaeche-navigation.md`, Sprungziele auch in `
 - **Bericht oder Arbeitsansicht**: Unter „Berichte“ steht nur, was gelesen, gedruckt oder exportiert wird. Ein Bericht rechnet nichts selbst; ein Jahr mit Fehler oder eine Lücke ist ein Strich (in der CSV leer), nie 0. Eingeengt wird mit `sel.applied`, nie `sel.filter`, sonst wirkt eine graue Marke.
 - **Neuer Bericht an vier Stellen**: `REPORTS` (reports.ts), `REPORT_VIEWS` (reportViews.tsx), `REPORT_SOURCES` (reportSources.ts), `PAGE_VIEWS.berichte` (nav.ts).
 - **Objekt und Zeitraum im Menüblatt wechseln, ohne es zu schließen**: Ein Auswahlfeld sendet bei jeder Pfeiltaste `change`.
-- **Wer den Bestand der App ändert** (Wohnungen, Mietverhältnisse, Einstellungen, Heizanlagen), ruft danach deren `reload` auf; Seiten bekommen es als Rückruf (`onReverted`, `onStockChanged`). Sonst zeigen andere Seiten Altes.
+- **Wer den Bestand der App ändert** (Wohnungen, Mietverhältnisse, Einstellungen, Heizanlagen), ruft danach deren `reload` auf; Seiten bekommen es als Rückruf (`onReverted`, `onStockChanged`). Sonst zeigen andere Seiten Altes. Eine Karte der Einstellungen, die ihren Stand selbst lädt, braucht `useReloadAfterRevert` (revertReload.ts): Sie bleibt neben dem Reiter „Verlauf“ geladen.
 
 ## Eingang und Warteschlange
 - **Ein Beleg wird gespeichert, bevor er ausgewertet wird** (`/api/upload`, dann `existingFile`); das gilt auch ohne Schlange (`storeReceipt` in aiUpload.ts). So kostet ein Abbruch nur die Auswertung, nie den Beleg.

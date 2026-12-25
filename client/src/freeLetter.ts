@@ -1,7 +1,7 @@
 // Freie Briefe (#1226), ohne DOM: aus den Texten mit Platzhaltern und einem Empfänger wird der fertige Brief. Briefkopf,
 // Anschrift und Anrede wie bei den übrigen Schreiben (`frameOf`, rentLetter.ts). Was einem Empfänger fehlt, sagt das Fenster
 // vor dem Druck (`letterGaps`); ein leerer Platzhalter druckt nie stillschweigend nichts.
-import { EMPTY_FREE_LETTER, freeLetterSet, type LetterSubject } from '../../shared/freeLetter.ts'
+import { EMPTY_FREE_LETTER, FREE_LETTER_NAME_MAX, freeLetterSet, type LetterSubject } from '../../shared/freeLetter.ts'
 import { entranceOf, recipientLines, returnLine, unitAddress, type EffectiveLandlord, type EntranceUnit } from '../../shared/landlord.ts'
 import { normalizeText, resolveText, textProblems } from '../../shared/letterTextSet.ts'
 import type { Contractor, FreeLetterAudience, FreeLetterBlock, FreeLetterContent, FreeLetterTexts, WorkEntry } from '../../shared/types.ts'
@@ -124,6 +124,29 @@ export function freeLetterProblems(audience: FreeLetterAudience, texts: FreeLett
     return found.length > 0 ? [{ field: `texts.${id}`, short: found[0], text: `${label}: ${found.join(' ')}` }] : []
   })
 }
+
+// Was vor dem Speichern als Vorlage nicht stimmt, dazu der Name am Feld `name`
+export const templateProblems = (audience: FreeLetterAudience, name: string, texts: FreeLetterTexts): Problem<string>[] => [
+  ...(name.trim() === '' ? [{ field: 'name', short: 'Bitte geben Sie der Vorlage einen Namen.', text: 'Name der Vorlage: Bitte geben Sie der Vorlage einen Namen.' }] : []),
+  ...freeLetterProblems(audience, texts, false),
+]
+
+// Der Name einer Kopie, den es unter `taken` noch nicht gibt: „Termin (Kopie)“, „Termin (Kopie 2)“
+export function copyName(name: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((t) => t.toLowerCase()))
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? ' (Kopie)' : ` (Kopie ${n})`
+    const next = `${name.slice(0, FREE_LETTER_NAME_MAX - suffix.length).trimEnd()}${suffix}`
+    if (!used.has(next.toLowerCase())) return next
+  }
+}
+
+// Eine Vorlage ohne Empfänger (#1309): mit den Beispielwerten der Platzhalter
+export const sampleLetter = (audience: FreeLetterAudience, texts: FreeLetterTexts, signature: string): FreeLetterContent => freeLetter(texts, {
+  key: 'beispiel', propertyId: null, subject: null, name: '', unitName: '', residential: false, gaps: [], signature,
+  head: { sender: signature, senderAddress: '', returnLine: '', recipient: [], info: [] },
+  values: Object.fromEntries(freeLetterSet(audience).fields.map((f) => [f.id, f.example])),
+})
 
 export const sameTexts = (a: FreeLetterTexts, b: FreeLetterTexts): boolean => a.subject === b.subject && a.salutation === b.salutation && a.body === b.body && a.greeting === b.greeting
 export const textsOf = (x: FreeLetterTexts): FreeLetterTexts => ({ subject: x.subject, salutation: x.salutation, body: x.body, greeting: x.greeting })

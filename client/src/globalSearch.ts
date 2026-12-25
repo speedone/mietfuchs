@@ -48,7 +48,7 @@ const PAGE_WORDS: Partial<Record<NavTarget, string>> = {
   'berichte:occupancy': 'Stellplatzübersicht Stellplätze Garagen Leerstand',
 }
 const SETTING_WORDS: Record<keyof typeof PAGE_VIEWS.einstellungen, string> = {
-  briefe: 'Vermieter Bankverbindung IBAN Briefpapier Logo Vorlagen Umsatzsteuer',
+  briefe: 'Vermieter Bankverbindung IBAN Briefpapier Logo Vorlagen für Schreiben verwalten Briefvorlagen eigene Briefe Umsatzsteuer',
   ki: 'KI Anbieter Schlüssel Modell Ollama',
   daten: 'Backup Sicherung einspielen Export Datenordner Rechtswerte',
   verlauf: 'Rückgängig Änderungen Protokoll',

@@ -7,6 +7,7 @@ import { api, errorText } from '../api'
 import { draftOf, earlyHint, fieldLabel, overrideBody, statusText, type OverrideDraft } from '../lawOverrideForm'
 import { useToast } from './feedback'
 import { useDraft } from '../useDraft'
+import { useReloadAfterRevert } from '../revertReload'
 import { localToday } from '../periodForm'
 import DraftActions from './DraftActions'
 import Card from './Card'
@@ -28,6 +29,7 @@ export default function LawOverridesCard() {
     setSlots(await api<LawOverrideSlot[]>('/api/law-overrides'))
   }
   useEffect(() => { load().catch((e: unknown) => setError(errorText(e), { focus: false })) }, [setError])
+  useReloadAfterRevert(() => load().catch((e: unknown) => setError(errorText(e), { focus: false })))
   async function save(s: LawOverrideSlot, d: OverrideDraft) {
     const r = overrideBody(d)
     if ('error' in r) throw new Error(r.error)

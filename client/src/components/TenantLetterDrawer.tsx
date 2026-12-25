@@ -9,11 +9,12 @@ import { localToday } from '../periodForm'
 import type { Property, Settings, Tenancy, Unit } from '../types'
 import FreeLetterDrawer from './FreeLetterDrawer'
 
-export default function TenantLetterDrawer({ tenancy, units, property, settings, onClose }: {
+export default function TenantLetterDrawer({ tenancy, units, property, settings, onManageTemplates, onClose }: {
   tenancy: Tenancy
   units: readonly Unit[]
   property: Property | null
   settings: Settings
+  onManageTemplates?: (() => void) | undefined
   onClose: () => void
 }) {
   const [filed, setFiled] = useState<FiledLetterRef[]>([])
@@ -28,6 +29,6 @@ export default function TenantLetterDrawer({ tenancy, units, property, settings,
   const recipient = tenantRecipient({ tenancy, unit, units, property, landlord: effectiveLandlord(property, settings), today: localToday() })
   return (
     <FreeLetterDrawer title={`Brief schreiben: ${tenancy.tenantName}`} recipients={[recipient]} propertyName={() => property?.name ?? ''} filed={filed}
-      fileLabel="In den Unterlagen des Mieters ablegen." onClose={onClose} />
+      fileLabel="In den Unterlagen des Mieters ablegen." onManageTemplates={onManageTemplates} onClose={onClose} />
   )
 }

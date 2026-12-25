@@ -10,6 +10,7 @@ export const SETTINGS_TABS = ['briefe', 'ki', 'daten', 'verlauf', 'zugang', 'ueb
 const SECTION_TABS: Partial<Record<SectionId, SettingsTab>> = {
   landlord: 'briefe',
   vat: 'briefe',
+  letterTemplates: 'briefe',
   ai: 'ki',
   backup: 'daten',
   documentArchive: 'daten',

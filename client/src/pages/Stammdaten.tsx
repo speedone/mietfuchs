@@ -85,6 +85,7 @@ import { useTableView } from '../useTableView'
 import { tenancyTableSpec } from '../tenancyTable'
 import type { NavTarget } from '../nav'
 import HeatingCard from '../components/HeatingCard'
+import { LETTER_TEMPLATES_TARGET } from '../jumpTargets'
 import { focusOpener, useDrawerTarget, useFocusTarget, useNewTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import { splitTenancies } from '../tenancyList'
 import { personStages } from '../../../shared/personStages.ts'
@@ -612,6 +613,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // „Nutzung prüfen“, „Anteile eintragen“ (mehrere Wohnungen) und „Stammdaten prüfen“, „Anschrift eintragen“ (mehrere
   // Mietverhältnisse) aus dem Cockpit: zur Karte (#554).
   const jumpAt = useSectionJump(focus, STAMMDATEN_SECTIONS, true, onFocusDone)
+  const manageTemplates = onNavigate && (() => onNavigate('einstellungen', LETTER_TEMPLATES_TARGET))
 
   async function saveUnit() {
     if (!unitForm) return
@@ -1966,9 +1968,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           onChanged={() => { setDepositVersion((v) => v + 1); void reload() }} onClose={() => setDepositFor(null)} />
       )}
 
-      {lettersOpen && settings && <TenantsLetterDrawer settings={settings} onClose={() => setLettersOpen(false)} />}
+      {lettersOpen && settings && <TenantsLetterDrawer settings={settings} onManageTemplates={manageTemplates} onClose={() => setLettersOpen(false)} />}
       {letterTenancy && settings && (
-        <TenantLetterDrawer key={letterTenancy.id} tenancy={letterTenancy} units={units} property={property ?? null} settings={settings} onClose={() => setLetterFor(null)} />
+        <TenantLetterDrawer key={letterTenancy.id} tenancy={letterTenancy} units={units} property={property ?? null} settings={settings} onManageTemplates={manageTemplates} onClose={() => setLetterFor(null)} />
       )}
 
       {installmentTenancy && (

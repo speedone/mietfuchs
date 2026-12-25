@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { LetterDesigns } from '../../../shared/types.ts'
 import { api, errorText } from '../api'
+import { useReloadAfterRevert } from '../revertReload'
 import TemplateRow from './TemplateRow'
 import LetterDesignDrawer, { designSummary, sendLetterDesign } from './LetterDesignDrawer'
 import { asLetterDesigns } from '../letterDesignView'
@@ -15,6 +16,7 @@ export default function LetterDesignCard() {
   const toast = useToast()
   const load = useCallback(() => api<unknown>('/api/letter-design').then((d) => { setDesigns(asLetterDesigns(d)); setError('') }).catch((e) => setError(errorText(e))), [])
   useEffect(() => { void load() }, [load])
+  useReloadAfterRevert(load, open)
 
   return (
     <TemplateRow title="Logo und Briefpapier" error={error} onEdit={designs ? () => setOpen(true) : null} status={designs && designSummary(designs.installation)}>

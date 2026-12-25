@@ -10,6 +10,7 @@ import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
 import LetterTextFields from './LetterTextFields'
+import { useReloadAfterRevert } from '../revertReload'
 import TemplateRow from './TemplateRow'
 
 type Props<B extends string, F extends string> = {
@@ -32,6 +33,7 @@ export default function LetterTextTemplateCard<B extends string, F extends strin
   const toast = useToast()
   const load = useCallback(() => api<unknown>(url).then((t) => { setTemplates(asTextTemplates<B>(t)); setError('') }).catch((e) => setError(errorText(e))), [url])
   useEffect(() => { void load() }, [load])
+  useReloadAfterRevert(load, open)
 
   const own = templates ? set.blocks.filter((b) => typeof templates.installation[b.id] === 'string').length : 0
   return (

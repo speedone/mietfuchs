@@ -18,6 +18,7 @@ import { ibanChanged, ibanForSave, ibanToInput } from '../ibanField'
 import { IBAN_LABELS } from '../../../shared/iban.ts'
 import Card from '../components/Card'
 import Field from '../components/Field'
+import OwnLetterTemplates from '../components/OwnLetterTemplates'
 import LetterTemplateCard from '../components/LetterTemplateCard'
 import RentLetterTemplateCard from '../components/RentLetterTemplateCard'
 import DemandLetterTemplateCard from '../components/DemandLetterTemplateCard'
@@ -38,6 +39,7 @@ import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import { PAGE_VIEWS } from '../nav'
 import { SETTINGS_TABS, tabOfSection, type SettingsTab } from '../settingsTabs'
 import Verlauf from './Verlauf'
+import { RevertCount } from '../revertReload'
 import { useSectionJump, type FocusProps } from '../focus'
 import { pasteAsLine } from '../pasteLine'
 import { addressFieldGap } from '../../../shared/invoiceAddress.ts'
@@ -58,7 +60,7 @@ type Props = { settings: Settings; reload: () => Promise<void>; update: UpdateSt
 // Der unsichtbare Rahmen, in den der Backup-Link lädt (siehe dort)
 const BACKUP_FRAME = 'mietfuchs-backup'
 
-const SETTINGS_SECTIONS = ['landlord', 'vat', 'ai', 'about', 'access', 'backup', 'documentArchive'] as const
+const SETTINGS_SECTIONS = ['landlord', 'letterTemplates', 'vat', 'ai', 'about', 'access', 'backup', 'documentArchive'] as const
 // Die Reiter (#991, Schritt 2); Beschriftungen aus nav.ts, wo ein Sprung `einstellungen:<Reiter>` sie findet.
 const TAB_DEFS: TabDef<SettingsTab>[] = SETTINGS_TABS.map((id) => ({ id, label: PAGE_VIEWS.einstellungen[id] }))
 // Was die Karten dieser Seite aus den Einstellungen der App füllen (settingsSeen.ts, `useFreshSettings`).
@@ -92,7 +94,13 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
   const wanted = focus?.kind === 'section' ? tabOfSection(focus.section) : null
   useEffect(() => { if (wanted !== null) setTab(wanted) }, [focus, wanted, setTab])
   const jumpAt = useSectionJump(focus, SETTINGS_SECTIONS, wanted === null || wanted === tab, onFocusDone)
-  const { properties } = useProperty()
+  const { properties, reload: reloadProperties } = useProperty()
+  // Rücksprünge im Reiter „Verlauf“: Karten mit eigenem Stand laden danach neu (revertReload.ts)
+  const [reverts, setReverts] = useState(0)
+  const afterRevert = async () => {
+    setReverts((n) => n + 1)
+    await (onReverted ?? reloadProperties)()
+  }
   const toast = useToast()
   const confirm = useConfirm()
   const [form, setForm] = useState(() => landlordForm({ ...settings }))
@@ -281,7 +289,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
   }
 
   return (
-    <>
+    <RevertCount.Provider value={reverts}>
       {/* Die Kontextzeile nennt das Objekt nur im Reiter „Verlauf“: Er zeigt die Änderungen dieses Objekts. */}
       <PageHeader context={tab === 'verlauf' ? 'property' : 'none'} title="Einstellungen" subtitle="Vermieter und Briefe, KI-Belegauswertung, Daten und Sicherung, Verlauf der Änderungen, Zugang und Updates." />
       <Tabs label="Bereich der Einstellungen" idPrefix="einstellungen" tabs={TAB_DEFS} value={tab} onChange={setTab} />
@@ -342,8 +350,11 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
         </div>
       </Card>
 
-      {/* Eine Liste statt vier Karten (#991): je Vorlage Stand und „Bearbeiten“, die Erklärung im Fenster */}
-      <Card title="Vorlagen für Schreiben">
+      {/* Eine Liste statt vier Karten (#991): je Vorlage Stand und „Bearbeiten“, die Erklärung im Fenster.
+          Die eigenen Vorlagen (#1309) zuerst: Die Zeilen darunter laden nach und schöben sie nach einem Sprung aus dem Bild. */}
+      <Card title="Vorlagen für Schreiben" {...jumpAt('letterTemplates')}>
+        <OwnLetterTemplates landlordName={settings.landlordName} />
+        <h3 className="m-0 text-l text-text">Vorlagen von Mietfuchs</h3>
         <ul className="list-none m-0 p-0">
           <LetterTemplateCard reload={reload} vatFields={installationVatFields(settings, properties)} paymentDeadlineDays={settings.paymentDeadlineDays} />
           <RentLetterTemplateCard kind="comparison" />
@@ -472,7 +483,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       </TabPanel>
 
       <TabPanel idPrefix="einstellungen" id="verlauf" value={tab}>
-        <Verlauf embedded onReverted={onReverted} />
+        <Verlauf embedded onReverted={afterRevert} />
       </TabPanel>
 
       <TabPanel idPrefix="einstellungen" id="zugang" value={tab}>
@@ -514,6 +525,6 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
         </p>
       </Card>
       </TabPanel>
-    </>
+    </RevertCount.Provider>
   )
 }

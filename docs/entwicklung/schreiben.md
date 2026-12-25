@@ -359,7 +359,9 @@ Entwurf: [docs/superpowers/specs/2026-11-09-zahlungs-qr-design.md](../superpower
 - **Ein Fenster für alle Empfänger** ([FreeLetterDrawer.tsx](../../client/src/components/FreeLetterDrawer.tsx)): Der Aufrufer reicht
   fertige Empfänger (`LetterRecipient`, [freeLetter.ts](../../client/src/freeLetter.ts)) mit Briefkopf, Werten der Platzhalter und
   fehlenden Angaben herein. Jeder Brief entsteht nur aus seinem Empfänger; so steht nie etwas über einen anderen darin.
-- **Vorlagen** (`free_letter_templates`) gelten für alle Objekte, getrennt nach Empfängerart; sie behalten die Platzhalter.
+- **Vorlagen** (`free_letter_templates`) gelten für alle Objekte, getrennt nach Empfängerart; sie behalten die Platzhalter. Verwaltet
+  werden sie im Fenster selbst und in den Einstellungen (#1309, [OwnLetterTemplates.tsx](../../client/src/components/OwnLetterTemplates.tsx));
+  Felder, Prüfung und Speichern haben beide aus FreeLetterFields.tsx, LetterTemplateParts.tsx und letterTemplates.ts.
 - **Ablage**: ein Eintrag „von Mietfuchs“ in den Unterlagen (Zusatz `#brief` am Bezug, nicht im Steuer-ZIP) und dazu in `filed_letters` der
   fertige Brief. Er geht mit dem Eintrag. Abgelegt wird vor dem Druck; scheitert das, wird nicht gedruckt. Derselbe Brief desselben
   Tages bleibt ein Eintrag; mit gleichem Betreff und anderem Text fragt das Fenster, ob er ersetzt oder dazugelegt wird
