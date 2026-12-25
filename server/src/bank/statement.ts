@@ -36,6 +36,7 @@ export type BankEntry = {
 export type BankStatement = {
   format: 'camt.052' | 'camt.053' | 'camt.054' | 'mt940'
   statementId: string | null
+  page?: number // Seite des Auszugs, wo die Datei sie eigens nennt (camt); MT940 schreibt sie in die Auszugsnummer („6/2“)
   accountIban: string | null
   accountOtherId: string | null // Kontokennung ohne IBAN (camt `Othr/Id`, MT940 `BLZ/Konto`)
   createdAt: string | null
@@ -44,11 +45,16 @@ export type BankStatement = {
   // mitten am Tag beginnen; sein erster Tag ist dann nicht vollständig. Ohne Uhrzeit gilt der ganze Tag.
   fromWholeDay: boolean
   toDate: string | null
+  // Nur bei camt.053 ohne Anfangs- oder ohne Endsaldo: Das ist eine Seite, nicht der ganze Auszug (#1324). Mit den Salden der
+  // Seite, wo die Zwischensalden sie belegen; am Import stehen sie nicht, die Salden unten bleiben die des Auszugs.
+  partial?: { opening: number | null; closing: number | null }
   // Anfangs- und Endsaldo, soweit der Auszug sie nennt. Anfang + Summe der Umsätze = Ende ist die
   // Probe darauf, dass kein Umsatz fehlt oder falsch gelesen wurde.
   openingBalanceCents: number | null
   closingBalanceCents: number | null
   entries: BankEntry[]
+  file?: string // Name im ZIP-Archiv
+  again?: boolean // Byte für Byte dieselbe Datei steht weiter vorn im ZIP
 }
 
 export type BankProblem = {
@@ -87,7 +93,10 @@ const PURPOSE_KEY_LENGTH = 100
 // Auch die Lesart der Gegenseite geht in den gespeicherten Fingerabdruck ein (Beispiel: MT940 liest „IBAN+“ bei Eingängen, #769).
 // Heute vergleicht nichts den Fingerabdruck mit dem Bestand (ein gespeicherter Tag wird nach Anzahl und Summen, dieselbe Datei
 // nach der Prüfsumme erkannt); solange das so ist, braucht eine geänderte Lesart keine neue Fassung.
-export const FINGERPRINT_VERSION = 1
+// 2 (#1324): Die Normierung ist die von 1, aber jeder Tag kommt aus genau einem Auszug der Datei. Nach doppelten Umsätzen sucht
+// duplicates.ts nur in Importen davor.
+export const FINGERPRINT_VERSION = 2
+export const SINGLE_SOURCE_VERSION = 2
 
 export function purposeKey(purpose: string): string {
   return purpose.toLowerCase()
@@ -165,3 +174,6 @@ export function clipEntry(e: BankEntry): BankEntry {
     batch: e.batch && { ...e.batch, reference: clipOrNull(e.batch.reference, TEXT_LIMITS.reference) },
   }
 }
+
+// Der Tag, an dem die Bank den Auszug erstellt hat, nach ihrer Ortszeit, wie er dasteht; sonst leer
+export const createdOn = (s: BankStatement): string => (s.createdAt && /^\d{4}-\d{2}-\d{2}/.test(s.createdAt) ? s.createdAt.slice(0, 10) : '')

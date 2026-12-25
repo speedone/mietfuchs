@@ -345,6 +345,7 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   bank_imports_from_valid: 'Der Beginn des Auszugs ist kein Datum in der Form JJJJ-MM-TT. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   bank_imports_to_valid: 'Das Ende des Auszugs ist kein Datum in der Form JJJJ-MM-TT. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   bank_days_date_valid: 'Der Buchungstag ist kein Datum in der Form JJJJ-MM-TT. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
+  bank_open_lines_booking_date_valid: 'Der Buchungstag des offenen Umsatzes ist kein Datum in der Form JJJJ-MM-TT. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   bank_transactions_amount_valid: 'Ein Umsatz über 0 € wird nicht gespeichert. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   bank_transactions_booking_date_valid: 'Der Buchungstag des Umsatzes ist kein Datum in der Form JJJJ-MM-TT. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   bank_transactions_value_date_valid: 'Die Wertstellung des Umsatzes ist kein Datum in der Form JJJJ-MM-TT. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',

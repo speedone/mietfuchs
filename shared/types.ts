@@ -6014,6 +6014,23 @@ export type BankCoverage = { from: string; to: string } | { gapAfter: string; ga
 
 export type BankImportInfo = { id: string; fileName: string; format: string; fromDate: string; toDate: string; importedAt: string }
 
+// Umsätze eines Imports, die durch einen früheren Fehler doppelt dastehen (#1324, bank/duplicates.ts). `certain`: Die Salden
+// zeigen es, sonst ist es eine Frage. `booked`: so viele Umsätze des Imports sind zugeordnet, vor dem Zurücknehmen zu lösen.
+export type BankDuplicates = {
+  importId: string
+  fileName: string
+  fromDate: string
+  toDate: string
+  certain: boolean
+  booked: number
+  // `ids`: alle gespeicherten Fassungen; ihr Vorschlag ist nie grün, damit „Alle grünen übernehmen“ keine bucht
+  transactions: { id: string; ids: string[]; bookingDate: string; amountCents: number; counterpartyName: string | null; purpose: string; times: number }[]
+}
+
+// Umsätze einer Datei, bei denen offen ist, ob sie schon dastehen (#1324); eingelesen sind sie nicht. `amountCents` fehlt, wenn der
+// Umsatz auf einem Mischkonto nicht zur Vermietung gehört: Privates steht nirgends einzeln.
+export type BankOpenLineInfo = { id: string; bookingDate: string; amountCents: number | null; count: number; fileName: string }
+
 export type BankAccountInfo = {
   id: string
   iban: string | null
@@ -6022,12 +6039,20 @@ export type BankAccountInfo = {
   kind: 'mixed' | 'rental'
   rentalConfirmedAt: string | null
   coverage: BankCoverage | null
+  duplicates?: BankDuplicates[]
+  openLines?: BankOpenLineInfo[]
   imports: BankImportInfo[]
 }
 
 export type BankImportQuestion =
   | { type: 'account'; iban: string | null; otherId: string | null }
   | { type: 'entry'; key: string; bookingDate: string; amountCents: number; counterpartyName: string | null; counterpartyIban: string | null; purpose: string; suggestion?: { tenancyId: string; reason: string } }
+  // #1324: Zwei Auszüge zeigen vielleicht denselben Umsatz. `other`: der andere; ohne ihn steht die Zeile nur in einem von zwei
+  // Auszügen, die denselben Tag zeigen. Sie hält das Einlesen der übrigen nicht auf. `count`: so viele
+  // gleiche Zeilen meint die Frage.
+  | ({ type: 'line'; key: string; bookingDate: string; amountCents: number; count: number; other: BankImportLine | null } & BankImportLine)
+// `parts`: Posten einer Sammelbuchung, sonst 0; `place`: wo die Zeile steht
+export type BankImportLine = { counterpartyName: string | null; counterpartyIban: string | null; purpose: string; parts: number; place: string }
 
 // Ein gemerkter Zahler eines Mietverhältnisses (Rückfrage beim Einlesen, „Dieses Konto als Zahler merken“).
 export type BankPayerView = { id: string; tenancyId: string; iban: string; name: string | null }
@@ -6035,11 +6060,15 @@ export type BankPayerView = { id: string; tenancyId: string; iban: string; name:
 export type BankImportDecision =
   | { type: 'account'; iban: string; accept: boolean; rental?: boolean }
   | { type: 'entry'; key: string; as: 'rent' | 'deposit' | 'private'; tenancyId?: string; rememberPayer?: boolean }
+  // `separate`: Die Zeilen kommen dazu. Von mehreren gleichen nur `extra`, ohne die Angabe alle
+  | { type: 'line'; key: string; separate: boolean; extra?: number }
 
+// `error`: verhindert das Einlesen des Auszugs; `warning`: gut zu wissen
+export type BankImportFinding = { where: string; message: string; level: 'error' | 'warning' }
 export type BankImportPreview = {
   questions: BankImportQuestion[]
-  findings: { where: string; message: string }[]
-  summary: { stored: number; knownDays: number; pending: number; alreadyImportedOn?: string }
+  findings: BankImportFinding[]
+  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string }
   sentence: string
   ready: boolean
   token: string

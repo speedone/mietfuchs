@@ -4,7 +4,8 @@
 // Browserspeicher; Schließen verwirft alles.
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, fmtEuro } from '../api'
-import { importDecisionsOf, importDoneText, importPreviewText, LATER_HINT, LATER_OPTION, NO_TENANCY_YET, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
+import { importDecisionsOf, importDoneText, importPreviewText, LATER_HINT, LATER_OPTION, LINE_HINT, lineQuestionView, NO_TENANCY_YET, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
+import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportPreview, BankImportQuestion } from '../types'
 import Drawer from './Drawer'
 import Field, { FieldMessage } from './Field'
@@ -126,7 +127,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
               (`importPreviewText`), mit demselben Wort wie die Mitteilung danach; `sentence` des Servers dient nur dem Vergleich darunter. */}
           {(preview.ready || preview.questions.length === 0) && <p role="status">{importPreviewText(preview.summary)}</p>}
           {/* Was der Satz zum Ergebnis schon sagt ("schon eingelesen"), steht nicht noch einmal als Befund (Klicktest B2). */}
-          {preview.findings.filter((f) => f.message !== preview.sentence).map((f, i) => <NoticeBox key={i} level="error" context={f.where} action={f.message} />)}
+          {preview.findings.filter((f) => f.message !== preview.sentence).map((f, i) => <NoticeBox key={i} level={f.level} context={f.where} action={f.message} />)}
           {/* Nachtrag 13.11.: Hundert private Eingänge sollen nicht hundert Klicks kosten. „privat“ ist die sichere Wahl, davon
               bleibt nur die Tagessumme; gegebene Antworten und Vorschläge bleiben stehen. */}
           {unanswered.length > 1 && (
@@ -137,6 +138,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
               }}>{`Alle übrigen als privat (${unanswered.length})`}</button>
             </div>
           )}
+          {shown.some((q) => q.type === 'line') && <p className="muted" id="bank-import-line">{LINE_HINT}</p>}
           {shown.map((q) => {
             const key = questionKey(q)
             const a = answers[key] ?? {}
@@ -144,7 +146,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
               return (
                 <fieldset key={key} className="field-group">
                   <legend className="sr-only">Konto</legend>
-                  <p>{`Das Konto ${q.iban ?? q.otherId ?? ''} wurde noch nie eingelesen. Ist es Ihr Konto für Mieteingänge?`}</p>
+                  <p>{`Das Konto ${q.iban ? formatIban(q.iban) : q.otherId ?? ''} wurde noch nie eingelesen. Ist es Ihr Konto für Mieteingänge?`}</p>
                   <p className="muted">Ein Kautionskonto lesen Sie hier bitte nicht ein.</p>
                   {/* Untereinander: nebeneinander liefen die beiden Antworten am schmalen Fenster in eine Zeile (Klicktest 13.11.). */}
                   <div className="flex flex-col gap-1">
@@ -154,6 +156,26 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
                     <label><input type="radio" name={key} checked={a.accept === true && a.rental === true} aria-describedby={`${key}-rental`} onChange={() => answer(key, { accept: true, rental: true })} /> Ja, ein Konto nur für die Vermietung</label>
                     <p id={`${key}-rental`} className="muted m-0">{RENTAL_QUESTION}</p>
                     <label><input type="radio" name={key} checked={a.accept === false} onChange={() => answer(key, { accept: false, rental: false })} /> Nein, nicht einlesen</label>
+                  </div>
+                </fieldset>
+              )
+            }
+            if (q.type === 'line') {
+              const v = lineQuestionView(q)
+              return (
+                <fieldset key={key} className="field-group" aria-describedby="bank-import-line">
+                  <legend className="field-legend">{v.title}</legend>
+                  <p className="m-0">{v.text}</p>
+                  <ul>{v.places.map((p, i) => <li key={i}>{p}</li>)}</ul>
+                  {v.field && (
+                    <Field label={v.field} hint={`Eine Zahl von 0 bis ${q.count}. Bei 0 kommt keiner dazu.`} error={open.find((p) => p.field === key)?.text}>
+                      <input value={a.extra ?? ''} inputMode="numeric" onChange={(e) => answer(key, { extra: e.target.value })} />
+                    </Field>
+                  )}
+                  <div className="flex flex-col gap-1">
+                    {v.options.map((o) => (
+                      <label key={o.label}><input type="radio" name={key} checked={a.separate === o.separate} onChange={() => answer(key, { separate: o.separate })} /> {o.label}</label>
+                    ))}
                   </div>
                 </fieldset>
               )
@@ -199,7 +221,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
               </fieldset>
             )
           })}
-          {!ready && !planning && <p id="bank-import-why" className="muted">{open.length > 0 ? 'Bitte beantworten Sie zuerst die Rückfragen.' : 'In dieser Datei ist nichts einzulesen.'}</p>}
+          {!ready && !planning && <p id="bank-import-why" className="muted">{open.length > 0 ? (open.every((p) => p.field?.startsWith('line:')) ? 'Bitte berichtigen Sie zuerst die Anzahl.' : 'Bitte beantworten Sie zuerst die Rückfragen.') : 'In dieser Datei ist nichts einzulesen.'}</p>}
         </>
       )}
     </Drawer>

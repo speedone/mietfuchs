@@ -174,6 +174,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Sie eine ältere Abrechnung nach einer jüngeren abgeschlossen, verteilt sich dadurch nach dem Aktualisieren auf beide anders,
   was offen ist; insgesamt bleibt es gleich. Bitte sehen Sie die Karte „Nachzahlungen und Guthaben aus Abrechnungen“ dann
   einmal durch ([#1336](https://github.com/speedone/mietfuchs/issues/1336)).
+- Kontoauszüge als ZIP: Enthielten zwei Auszüge in einer ZIP-Datei dieselben Tage, etwa ein Tagesauszug und der Monatsauszug,
+  speicherte Mietfuchs die Umsätze dieser Tage doppelt, auch eine Miete. Jetzt zählt jeder Umsatz einmal. Kann Mietfuchs nicht
+  erkennen, ob zwei gleiche Umsätze eine Zahlung sind oder zwei, etwa auf zwei Blättern eines Auszugs, fragt die Vorschau; bis zur
+  Antwort bleibt nur dieser Umsatz zurück und steht unter „Konten“ als offen. Ihre Antwort merkt sich Mietfuchs für diese
+  Datei. Sind Umsätze schon doppelt gespeichert, steht es im Reiter „Kontoauszug“ unter „Konten“, mit dem Weg, wie Sie es
+  berichtigen; gelöscht wird von selbst nichts
+  ([#1324](https://github.com/speedone/mietfuchs/issues/1324)).
+- Kontoauszüge zurücknehmen: Stehen die Umsätze eines Tages in zwei Dateien, gehört jeder zu der Datei, mit der er kam. Nehmen Sie
+  eine zurück, bleiben die Umsätze der anderen stehen ([#1324](https://github.com/speedone/mietfuchs/issues/1324)).
 - Einstellungen nach „Rückgängig“ im Verlauf: Vorlagen für Schreiben, Logo und Briefpapier und eigene Rechtswerte zeigten bis zum
   nächsten Öffnen der Seite den alten Stand; wer ihn bearbeitete, schrieb das Zurückgenommene wieder hinein
   ([#1309](https://github.com/speedone/mietfuchs/issues/1309)).

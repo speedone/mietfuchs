@@ -540,10 +540,32 @@ test('camt: der Zusatztext eines strukturierten Zwecks (Strd/AddtlRmtInf) wird Ã
   assert.equal(withRemittance('<Strd><CdtrRefInf><Ref>RF18539007547034</Ref></CdtrRefInf></Strd>').purpose, 'RF18539007547034')
 })
 
-
 test('camt: ein Buchungstag, den es nicht gibt, wird kein Umsatz (#1363)', () => {
   for (const booking of ['<Dt>2025-02-30</Dt>', '<DtTm>2025-02-30T00:00:00</DtTm>']) {
     const dates = entriesOf(readCamt(camt053([ntry({ booking })]))).map((e) => e.bookingDate)
     assert.deepEqual(dates, [], booking)
   }
+})
+
+test('#1324 Seite eines Auszugs: am Auszug oder, bei nur einem, an der Nachricht', () => {
+  const pageOf = (xml: string) => readCamt(xml).statements[0]?.page
+  const xml = camt053([ntry()])
+  assert.equal(pageOf(xml), undefined)
+  assert.equal(pageOf(xml.replace('<Stmt>', '<Stmt><StmtPgntn><PgNb>2</PgNb><LastPgInd>true</LastPgInd></StmtPgntn>')), 2)
+  assert.equal(pageOf(xml.replace(/(<GrpHdr>[^]*?<\/GrpHdr>)?<Stmt>/, '<GrpHdr><MsgPgntn><PgNb>3</PgNb><LastPgInd>true</LastPgInd></MsgPgntn></GrpHdr><Stmt>')), 3)
+})
+
+test('#1324 Zwischensalden einer Seite gelten nur, wenn sie mit den UmsÃ¤tzen aufgehen; die Salden des Auszugs bleiben leer', () => {
+  const bal = (code: string, euro: string) => `<Bal><Tp><CdOrPrtry><Cd>${code}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${euro}</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>`
+  const read = (...balances: string[]) => {
+    const r = readCamt(camt053([ntry({ amount: '850.00' })]).replace('</Acct>', `</Acct>${balances.join('')}`))
+    const s = r.statements[0]
+    return [s?.openingBalanceCents, s?.closingBalanceCents, s?.partial, r.problems.length]
+  }
+  assert.deepEqual(read(bal('ITBD', '10.00'), bal('ITBD', '860.00')), [null, null, { opening: 1000, closing: 86000 }, 0])
+  assert.deepEqual(read(bal('OPBD', '10.00'), bal('ITBD', '860.00')), [1000, null, { opening: 1000, closing: 86000 }, 0])
+  assert.deepEqual(read(bal('ITBD', '10.00'), bal('CLBD', '860.00')), [null, 86000, { opening: 1000, closing: 86000 }, 0])
+  assert.deepEqual(read(bal('ITBD', '10.00'), bal('ITBD', '11.00')), [null, null, { opening: null, closing: null }, 0])
+  assert.deepEqual(read(bal('OPBD', '10.00'), bal('CLBD', '860.00')), [1000, 86000, undefined, 0])
+  assert.deepEqual(read(), [null, null, undefined, 0])
 })

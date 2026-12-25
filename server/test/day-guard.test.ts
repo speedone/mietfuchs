@@ -13,7 +13,7 @@ const NOW = new RegExp(String.raw`new Date\((?:Date\.now\(\))?\)\s*\.toISOString
 // Ein Feld, das auf `At` endet; `sentAt` und `claimedAt` sind reine Tage
 const STAMP = new RegExp(String.raw`\b(?!sentAt\b|claimedAt\b)[a-z]\w*At\b!?(?:\s*\?\?\s*''\))?${CUT}`)
 // Die Bank nennt den Zeitpunkt ihres Auszugs selbst nach Ortszeit
-const ALLOWED = [['server/src/bank/importPlan.ts', 's.createdAt.slice(0, 10)']] as const
+const ALLOWED = [['server/src/bank/statement.ts', 's.createdAt.slice(0, 10)']] as const
 
 const files = (dir: string): string[] => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
   const at = path.posix.join(dir, e.name)

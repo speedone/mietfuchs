@@ -2,10 +2,12 @@
 // die Entscheidungen, Auswahllisten und Sätze. Rechnet kein Geld; Vorschlag, offener Betrag und Ergebnis kommen fertig
 // vom Server. Nichts davon wird im Browser abgelegt: Private Umsätze stehen nur in den Rückfragen der Vorschau.
 
+import { fmtEuro } from './api'
 import { CLAIM_WITH_ARREARS_LABEL } from './tenantClaimForm'
 import type { Problem } from './formProblems'
 import { parseMonthText } from './monthText'
-import type { BankAccountInfo, BankImportDecision, BankImportQuestion, BankLinkDecision, BankLinkTarget, BankSetAside, BankTransactionView } from './types'
+import { formatIban } from '../../shared/iban.ts'
+import type { BankAccountInfo, BankDuplicates, BankOpenLineInfo, BankImportDecision, BankImportLine, BankImportQuestion, BankLinkDecision, BankLinkTarget, BankSetAside, BankTransactionView } from './types'
 
 export type RowTarget = 'rent' | 'settlement' | 'claim' | 'depositReceived' | 'depositRefunded' | 'depositHandedOver' | 'existingPayment' | 'existingDeposit'
 
@@ -250,11 +252,13 @@ const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7
 // aber erst unter „Offene Umsätze“. Beide Sätze entstehen deshalb hier aus den Zahlen der Antwort, mit demselben Wort:
 // die Vorschau sagt, was das Einlesen tun wird, die Mitteilung, was geschah und was als Nächstes zu tun ist. Auf dem
 // Mischkonto sind die gezählten Umsätze die der Vermietung.
-export type ImportSummary = { stored: number; knownDays: number; pending: number; alreadyImportedOn?: string }
+export type ImportSummary = { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string }
 const importParts = (summary: ImportSummary) => {
-  const { stored, knownDays, pending } = summary
+  const { stored, knownDays, pending, open = 0, settled = 0 } = summary
   const more = [
     ...(knownDays > 0 ? [knownDays === 1 ? '1 Tag ist schon eingelesen' : `${knownDays} Tage sind schon eingelesen`] : []),
+    ...(open > 0 ? [open === 1 ? '1 Umsatz mit offener Frage bleibt zurück' : `${open} Umsätze mit offener Frage bleiben zurück`] : []),
+    ...(settled > 0 ? [settled === 1 ? '1 Umsatz stand schon da' : `${settled} Umsätze standen schon da`] : []),
     ...(pending > 0 ? [pending === 1 ? '1 Umsatz kommt mit dem Tagesauszug' : `${pending} Umsätze kommen mit dem Tagesauszug`] : []),
   ]
   return { count: stored === 1 ? '1 Umsatz' : `${stored} Umsätze`, more: more.length > 0 ? ` (${more.join(', ')})` : '' }
@@ -273,18 +277,91 @@ export function importDoneText(summary: ImportSummary): string {
   return `${count} eingelesen, gebucht ist noch nichts${more}. Ordnen Sie ${summary.stored === 1 ? 'ihn' : 'sie'} unter „Offene Umsätze“ zu und klicken Sie dort auf „Buchen“.`
 }
 
-// Wortlaut der Spec: nie „Einnahmen vollständig“, nur ob das Konto lückenlos eingelesen ist.
-export function coverageText(a: Pick<BankAccountInfo, 'coverage'>): string {
+// Wortlaut der Spec: nie „Einnahmen vollständig“, nur ob das Konto lückenlos eingelesen ist. Mit offener Frage (#1324) fehlt
+// vielleicht ein Umsatz; dann schließen nur die Auszüge aneinander an.
+export function coverageText(a: Pick<BankAccountInfo, 'coverage' | 'openLines'>): string {
   const c = a.coverage
+  if (c !== null && 'from' in c && a.openLines?.length) return `Die Auszüge vom ${germanDay(c.from)} bis ${germanDay(c.to)} schließen aneinander an, aber es sind noch Umsätze offen.`
   if (c === null) return 'Ob das Konto lückenlos eingelesen ist, lässt sich erst mit Auszügen sagen, die Anfangs- und Endsaldo nennen.'
   if ('from' in c) return `Konto lückenlos eingelesen vom ${germanDay(c.from)} bis ${germanDay(c.to)}.`
   return `Zwischen ${germanDay(c.gapAfter)} und ${germanDay(c.gapBefore)} fehlt ein Auszug oder die Salden schließen nicht an.`
 }
 
-export type QuestionAnswer = { accept?: boolean; rental?: boolean; as?: 'rent' | 'deposit' | 'private'; tenancyId?: string; rememberPayer?: boolean; rememberAuto?: boolean }
-export const questionKey = (q: BankImportQuestion): string => (q.type === 'account' ? `account:${q.iban ?? q.otherId ?? ''}` : `entry:${q.key}`)
+// Umsätze mit offener Frage (#1324): was fehlt und wo man antwortet. Die Antwort gibt man beim Einlesen derselben Datei.
+export function openLinesView(lines: readonly BankOpenLineInfo[]): { title: string; text: string; lines: { id: string; text: string }[]; way: string } {
+  const total = lines.reduce((sum, l) => sum + l.count, 0)
+  const files = [...new Set(lines.map((l) => `„${l.fileName}“`))]
+  const what = (l: BankOpenLineInfo): string => l.amountCents === null
+    ? (l.count === 1 ? 'ein Umsatz, der nicht zur Vermietung gehört' : `${l.count} Umsätze, die nicht zur Vermietung gehören`)
+    : `${l.count > 1 ? `${l.count}-mal ` : ''}${fmtEuro(l.amountCents)}`
+  return {
+    title: total === 1 ? '1 Umsatz mit offener Frage' : `${total} Umsätze mit offener Frage`,
+    text: total === 1 ? 'Dieser Umsatz ist nicht eingelesen, weil er vielleicht schon dasteht:' : 'Diese Umsätze sind nicht eingelesen, weil sie vielleicht schon dastehen:',
+    lines: lines.map((l) => ({ id: l.id, text: `${germanDay(l.bookingDate)}: ${what(l)}` })),
+    way: `Lesen Sie ${files.join(' und ')} noch einmal ein und beantworten Sie dort ${total === 1 ? 'die Frage' : 'die Fragen'}.`,
+  }
+}
 
-// Jede Rückfrage braucht eine Antwort; „Mieteingang“ und „Kaution“ brauchen ein Mietverhältnis nur, wenn das Konto als Zahler
+// Doppelt gespeicherte Umsätze aus einem ZIP (#1324): Was los ist und was zu tun ist. Ohne Beweis durch die Salden ist es eine
+// Frage. Ist aus dem Import schon gebucht, ließe er sich erst nach dem Lösen jeder Zuordnung zurücknehmen; kürzer ist es, nur
+// die doppelten Umsätze zu berichtigen.
+export function duplicatesView(d: BankDuplicates): { title: string; text: string; lines: string[]; way: string } {
+  const one = d.transactions.length === 1
+  const lines = d.transactions.map((t) => [`${germanDay(t.bookingDate)}: ${fmtEuro(t.amountCents)}`, t.counterpartyName, t.purpose].filter(Boolean).join(', ') + (t.times > 1 ? ` (${t.times}-mal gespeichert)` : ''))
+  const cause = `In „${d.fileName}“ standen dieselben Tage in zwei Auszügen`
+  const way = d.booked === 0
+    ? `nehmen Sie den Import „${germanDay(d.fromDate)} bis ${germanDay(d.toDate)}, ${d.fileName}“ unten mit „Zurücknehmen …“ zurück und lesen Sie die Datei neu ein. Gebucht ist daraus noch nichts.`
+    : 'öffnen Sie unter „Offene Umsätze“ die Liste „Erledigte Umsätze zeigen“. Ist ein Umsatz dort mehrfach gebucht, lösen Sie die überzähligen Zuordnungen mit „Lösen …“ und wählen Sie „Lösen und Zahlung löschen“. Danach stehen sie unter „Offene Umsätze“, dort wieder mit einem Vorschlag: Übernehmen Sie ihn nicht, sonst ist die Zahlung noch einmal gebucht. Wählen Sie bei „Beiseitelegen“ „Sonstiges“ und klicken Sie erst dann auf „Buchen“.'
+  return d.certain
+    ? {
+        title: one ? 'Umsatz mehrfach gespeichert' : 'Umsätze mehrfach gespeichert',
+        text: `${cause}, und eine frühere Version von Mietfuchs hat beide übernommen. Die Salden Ihrer Bank zeigen, dass ${one ? 'dieser Umsatz zu oft dasteht' : 'diese Umsätze zu oft dastehen'}.`,
+        lines, way: `So berichtigen Sie es: Bitte ${way}`,
+      }
+    : {
+        title: one ? 'Steht dieser Umsatz zu oft da?' : 'Stehen diese Umsätze zu oft da?',
+        text: `Vielleicht standen in „${d.fileName}“ dieselben Tage in zwei Auszügen, und eine frühere Version von Mietfuchs hat beide übernommen. Bitte vergleichen Sie mit Ihrem Konto. Sind es dort wirklich mehrere gleiche Umsätze, müssen Sie nichts tun.`,
+        lines, way: `Steht dort nur einer: Bitte ${way}`,
+      }
+}
+
+// `extra`: der Text im Feld „Wie viele davon …“ bei mehreren gleichen Umsätzen
+export type QuestionAnswer = { separate?: boolean; extra?: string; accept?: boolean; rental?: boolean; as?: 'rent' | 'deposit' | 'private'; tenancyId?: string; rememberPayer?: boolean; rememberAuto?: boolean }
+export const questionKey = (q: BankImportQuestion): string => (q.type === 'account' ? `account:${q.iban ?? q.otherId ?? ''}` : `${q.type}:${q.key}`)
+
+// Die Frage, ob zwei Auszüge denselben Umsatz zeigen (#1324): was dasteht und die beiden Antworten. `separate`: Die Antwort
+// übernimmt den Umsatz zusätzlich.
+export const LINE_HINT = 'Sehen Sie auf Ihrem Konto nach, wie oft die Zahlung dort steht. Sie können auch ohne Antwort einlesen: Dieser Umsatz bleibt dann zurück, steht unter „Konten“ als offen, und beim nächsten Einlesen der Datei wird wieder gefragt.'
+type LineQuestion = Extract<BankImportQuestion, { type: 'line' }>
+export function lineQuestionView(q: LineQuestion): { title: string; text: string; places: string[]; options: { separate: boolean; label: string }[]; field?: string } {
+  const who = (l: BankImportLine): string => l.counterpartyName ?? (l.counterpartyIban ? formatIban(l.counterpartyIban) : l.parts > 0 ? `Sammelbuchung mit ${l.parts} Posten` : 'ohne Namen')
+  const placeText = (l: BankImportLine): string => `${l.place}: ${[who(l), l.purpose].filter(Boolean).join(', ')}`
+  const title = `${germanDay(q.bookingDate)}: ${q.count > 1 ? `${q.count}-mal ` : ''}${fmtEuro(q.amountCents)}`
+  // Viele gleiche Zeilen sind eine Frage mit Anzahl
+  if (q.count > 1) {
+    return q.other
+      ? { title, text: `Diese ${q.count} gleichen Umsätze stehen an zwei Stellen. Vielleicht sind es dieselben.`, places: [placeText(q.other), placeText(q)], options: [], field: 'Wie viele davon sind zusätzliche Zahlungen?' }
+      : { title, text: `Zwei Auszüge zeigen diesen Tag, aber nur in einem stehen diese ${q.count} gleichen Umsätze.`, places: [placeText(q)], options: [], field: 'Wie viele davon stehen auf Ihrem Konto?' }
+  }
+  return q.other
+    ? {
+        title, text: 'Dieser Umsatz steht an zwei Stellen. Ist es derselbe?', places: [placeText(q.other), placeText(q)],
+        options: [{ separate: false, label: 'Das ist eine Zahlung' }, { separate: true, label: 'Das sind zwei Zahlungen' }],
+      }
+    : {
+        title, text: 'Zwei Auszüge zeigen diesen Tag, aber nur in einem steht dieser Umsatz. Steht er auf Ihrem Konto?', places: [placeText(q)],
+        options: [{ separate: true, label: 'Ja, übernehmen' }, { separate: false, label: 'Nein, weglassen' }],
+      }
+}
+
+// Die eingetragene Anzahl; `null`: keine ganze Zahl von 0 bis `count`, `undefined`: noch nichts eingetragen
+function extraOf(q: LineQuestion, a: QuestionAnswer | undefined): number | null | undefined {
+  const text = a?.extra?.trim() ?? ''
+  if (text === '') return undefined
+  return /^\d{1,6}$/.test(text) && Number(text) <= q.count ? Number(text) : null
+}
+
+// Jede andere Rückfrage braucht eine Antwort; „Mieteingang“ und „Kaution“ brauchen ein Mietverhältnis nur, wenn das Konto als Zahler
 // gemerkt werden soll (#769).
 
 // Die Sätze am Feld „Mietverhältnis“ des Einlesefensters (#769).
@@ -295,9 +372,13 @@ export function questionProblems(questions: readonly BankImportQuestion[], answe
   const out: Problem[] = []
   for (const q of questions) {
     const key = questionKey(q)
+    if (q.type === 'line') { // ohne Antwort hält sie das Einlesen der übrigen Umsätze nicht auf
+      if (extraOf(q, answers[key]) === null) out.push({ field: key, text: `Bitte eine ganze Zahl von 0 bis ${q.count}.`, short: `Bitte eine ganze Zahl von 0 bis ${q.count}.` })
+      continue
+    }
     const a = answers[key]
     if (q.type === 'account') {
-      if (a?.accept === undefined) out.push({ field: key, text: `Bitte sagen Sie, ob ${q.iban ?? q.otherId ?? 'das Konto'} Ihr Konto für Mieteingänge ist.`, short: 'Bitte wählen Sie.' })
+      if (a?.accept === undefined) out.push({ field: key, text: `Bitte sagen Sie, ob ${q.iban ? formatIban(q.iban) : q.otherId ?? 'das Konto'} Ihr Konto für Mieteingänge ist.`, short: 'Bitte wählen Sie.' })
     } else if (!a?.as) {
       out.push({ field: key, text: `Bitte sagen Sie, was der Eingang vom ${germanDay(q.bookingDate)} ist.`, short: 'Bitte wählen Sie.' })
     } else if (a.as !== 'private' && a.rememberPayer === true && !a.tenancyId) {
@@ -314,6 +395,11 @@ export function importDecisionsOf(questions: readonly BankImportQuestion[], answ
   return questions.flatMap((q): BankImportDecision[] => {
     const a = answers[questionKey(q)]
     if (q.type === 'account') return a?.accept === undefined ? [] : [{ type: 'account' as const, iban: q.iban ?? q.otherId ?? '', accept: a.accept, ...(a.accept && a.rental ? { rental: true } : {}) }]
+    if (q.type === 'line' && q.count > 1) {
+      const extra = extraOf(q, a)
+      return extra === undefined || extra === null ? [] : [{ type: 'line' as const, key: q.key, separate: extra > 0, ...(extra > 0 ? { extra } : {}) }]
+    }
+    if (q.type === 'line') return a?.separate === undefined ? [] : [{ type: 'line' as const, key: q.key, separate: a.separate }]
     if (!a?.as) return []
     return [{ type: 'entry' as const, key: q.key, as: a.as, ...(a.tenancyId ? { tenancyId: a.tenancyId } : {}), ...(a.rememberPayer && (a.as === 'rent' || a.as === 'deposit') ? { rememberPayer: true } : {}) }]
   })

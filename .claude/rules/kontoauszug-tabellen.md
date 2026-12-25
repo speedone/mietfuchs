@@ -23,7 +23,8 @@ Hintergrund: `docs/entwicklung/kontoauszug-tabellen.md` (vor größeren Änderun
 
 - **Kontoauszüge gehen nie an die KI**: Kein Modul unter `bank/` importiert aus `ai/`, und `ai/` nimmt höchstens `looksLikeBankFile`. Jede neue Route, die Dateien annimmt, weist Auszüge mit `refuseBankFile` ab.
 - **Mischkonto ist die Voreinstellung**: Gespeichert wird nur, was zur Vermietung gehört. Unbekannte Eingänge sind Rückfragen, Ausgänge an Unbekannt privat und werden nicht gespeichert.
-- **Einheit des Abgleichs ist der abgeschlossene Buchungstag je Konto.** Ein bekannter Tag wird nie neu geschrieben, sonst doppeln sich Umsätze.
+- **Einheit des Abgleichs ist der abgeschlossene Buchungstag je Konto, Quelle die einzelne Seite** (`bank/overlap.ts`, eine Regel für ZIP, Datei und gespeicherten Tag). Eine Kennung der Bank entscheidet zuerst; weglassen darf nur ein Beweis über Kennung, Salden oder gleichen Inhalt; sonst ist es eine Frage (`line`), nie still. Keine Sonderregel je Aufteilung ergänzen, die Invariante in bank-overlap.test.ts erweitern.
+- **`bank_days` ist der Beitrag eines Imports**, die Tagessumme die Summe aller Importe: nie eine Zeile allein als Tag lesen.
 - **Trockenlauf, dann Schreiben**: Geschrieben wird neu geplant in der Schreibschlange und nur mit der Marke der Vorschau, sonst 409.
 - **Nie „Einnahmen vollständig“** sagen: `coverage.ts` prüft nur die Lücken zwischen Auszügen mit Salden.
 

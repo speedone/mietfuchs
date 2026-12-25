@@ -4,11 +4,12 @@
 import { dayOfStamp } from '../../../shared/today.ts'
 import { useState } from 'react'
 import { api, errorText, fmtDate } from '../api'
-import { accountLabelProblem, accountRemoveBlock, coverageText } from '../bankView'
-import type { BankAccountInfo } from '../types'
+import { accountLabelProblem, accountRemoveBlock, coverageText, duplicatesView, openLinesView } from '../bankView'
+import type { BankAccountInfo, BankDuplicates, BankOpenLineInfo } from '../types'
 import Card from './Card'
 import Drawer from './Drawer'
 import Field from './Field'
+import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 import { useConfirm, useToast } from './feedback'
@@ -71,6 +72,32 @@ function AccountDrawer({ account, others, onClose, onSaved }: { account: BankAcc
   )
 }
 
+function DuplicatesNotice({ duplicates }: { duplicates: BankDuplicates }) {
+  const { title, text, lines, way } = duplicatesView(duplicates)
+  const [all, setAll] = useState(false)
+  const shown = all ? lines : lines.slice(0, 5)
+  return (
+    <NoticeBox level={duplicates.certain ? 'warning' : 'hint'} title={title} action={text}>
+      <ul className="wrap-anywhere">{shown.map((line, i) => <li key={duplicates.transactions[i]?.id}>{line}</li>)}</ul>
+      {lines.length > shown.length && <div><button type="button" className="btn small secondary" onClick={() => setAll(true)}>{`Alle ${lines.length} zeigen`}</button></div>}
+      <p className="m-0 wrap-anywhere">{way}</p>
+    </NoticeBox>
+  )
+}
+
+function OpenLinesNotice({ open }: { open: readonly BankOpenLineInfo[] }) {
+  const { title, text, lines, way } = openLinesView(open)
+  const [all, setAll] = useState(false)
+  const shown = all ? lines : lines.slice(0, 5)
+  return (
+    <NoticeBox level="warning" title={title} action={text}>
+      <ul className="wrap-anywhere">{shown.map((l) => <li key={l.id}>{l.text}</li>)}</ul>
+      {lines.length > shown.length && <div><button type="button" className="btn small secondary" onClick={() => setAll(true)}>{`Alle ${lines.length} zeigen`}</button></div>}
+      <p className="m-0 wrap-anywhere">{way}</p>
+    </NoticeBox>
+  )
+}
+
 export default function BankAccountsCard({ accounts, onChanged }: { accounts: readonly BankAccountInfo[]; onChanged: () => void }) {
   const confirm = useConfirm()
   const toast = useToast()
@@ -97,6 +124,8 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
             ? <><Term id="mixedAccount">Mischkonto</Term>: Private Umsätze stehen nur als Tagessumme da.</>
             : <><Term id="rentalAccount">nur für die Vermietung</Term>: Jeder Umsatz wird einzeln gespeichert.</>}</p>
           <p className="m-0">{coverageText(a)} <Term id="bankCoverage">Was heißt lückenlos?</Term></p>
+          {a.openLines && a.openLines.length > 0 && <OpenLinesNotice open={a.openLines} />}
+          {a.duplicates?.map((d) => <DuplicatesNotice key={`${d.importId}:${d.certain}`} duplicates={d} />)}
           <ul>
             {a.imports.map((i) => (
               <li key={i.id} className="flex flex-wrap items-baseline gap-2">

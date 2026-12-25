@@ -1,19 +1,20 @@
 // Kontoauszug in der Datenbank (#188): den Bestand lesen, gegen den bank/importPlan.ts plant, und den Plan schreiben.
 
-import { eq, inArray, sql } from 'drizzle-orm'
+import { eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
 import {
-  bankAccounts, bankDays, bankImports, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers, units,
+  bankAccounts, bankDays, bankImports, bankOpenLines, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers, units,
 } from './schema.ts'
 import { normalizeIban } from '../bank/statement.ts'
 import { coverageOf, type Coverage } from '../bank/coverage.ts'
+import { duplicatesOf } from '../bank/duplicates.ts'
 import type { BankAccount, BankImport, BankStock } from '../bank/model.ts'
 import type { ImportWrite } from '../bank/importPlan.ts'
 import type { LinkWrite, SetAsideReason } from '../bank/linkPlan.ts'
 import { ibanHits, linkedCents, lookupTenancy, openCents, suggestWithSettlement, type MatchContext, type Suggestion } from '../bank/match.ts'
 import type { BankTransaction } from '../bank/model.ts'
 import { claimsInPurpose } from '../bank/purposeClaims.ts'
-import type { BankLinkView, BankNoSuggestion, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
+import type { BankDuplicates, BankLinkView, BankNoSuggestion, BankOpenLineInfo, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { readDepositEntries, readPayments } from './read.ts'
@@ -47,26 +48,37 @@ export async function applyBankImport(db: Database, writes: ImportWrite): Promis
   await db.transaction(async (tx) => {
     await insertChunked(writes.accounts, (rows) => tx.insert(bankAccounts).values(rows))
     await insertChunked(writes.imports, (rows) => tx.insert(bankImports).values(rows))
-    await insertChunked(writes.days, (rows) => tx.insert(bankDays).values(rows))
+    await insertChunked(writes.days, (rows) => tx.insert(bankDays).values(rows).onConflictDoUpdate({
+      target: [bankDays.accountId, bankDays.date, bankDays.importId],
+      set: { entryCount: sql`${bankDays.entryCount} + excluded.entry_count`, creditCents: sql`${bankDays.creditCents} + excluded.credit_cents`, debitCents: sql`${bankDays.debitCents} + excluded.debit_cents` },
+    }))
     await insertChunked(writes.transactions, (rows) => tx.insert(bankTransactions).values(rows))
     for (const r of writes.replaced) {
       await tx.delete(bankTransactions).where(eq(bankTransactions.id, r.removeId))
       await insertChunked(r.parts, (rows) => tx.insert(bankTransactions).values(rows))
     }
+    for (let i = 0; i < writes.openLines.removeIds.length; i += CHUNK) await tx.delete(bankOpenLines).where(inArray(bankOpenLines.id, writes.openLines.removeIds.slice(i, i + CHUNK)))
+    await insertChunked(writes.openLines.add, (rows) => tx.insert(bankOpenLines).values(rows))
     await insertChunked(writes.payers, (rows) => tx.insert(tenancyPayers).values(rows))
   })
 }
 
-export type BankAccountView = BankAccount & { coverage: Coverage | null; imports: BankImport[] }
+export type BankAccountView = BankAccount & { coverage: Coverage | null; duplicates?: BankDuplicates[]; openLines?: BankOpenLineInfo[]; imports: BankImport[] }
 
 export async function readBankAccounts(db: Executor): Promise<BankAccountView[]> {
-  const [accounts, imports] = await Promise.all([
+  const [accounts, imports, days, transactions, links, openLines] = await Promise.all([
     db.select().from(bankAccounts).orderBy(INSERTION_ORDER),
     db.select().from(bankImports).orderBy(bankImports.fromDate, bankImports.toDate),
+    db.select().from(bankDays),
+    db.select().from(bankTransactions).orderBy(INSERTION_ORDER),
+    db.select().from(bankTransactionLinks),
+    db.select().from(bankOpenLines).where(isNull(bankOpenLines.sameAsImportId)).orderBy(bankOpenLines.bookingDate, INSERTION_ORDER),
   ])
   return accounts.map((a) => {
     const own = imports.filter((i) => i.accountId === a.id)
-    return { ...a, coverage: coverageOf(own), imports: own }
+    const duplicates = duplicatesOf(a.id, { imports, days, transactions, links })
+    const open = openLines.filter((o) => o.accountId === a.id).map((o) => ({ id: o.id, bookingDate: o.bookingDate, amountCents: o.amountCents, count: o.lineCount, fileName: o.fileName }))
+    return { ...a, coverage: coverageOf(own), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
   })
 }
 
@@ -142,12 +154,13 @@ const ibanSet = (values: readonly (string | null)[]): string[] =>
   [...new Set(values.filter((v): v is string => v !== null && v.trim() !== '').map(normalizeIban))]
 
 export async function readBankStock(db: Executor): Promise<BankStock> {
-  const [accounts, imports, days, transactions, links, payers, tenancyRows, settingRows, propertyRows] = await Promise.all([
+  const [accounts, imports, days, transactions, links, openLines, payers, tenancyRows, settingRows, propertyRows] = await Promise.all([
     db.select().from(bankAccounts).orderBy(INSERTION_ORDER),
     db.select().from(bankImports).orderBy(INSERTION_ORDER),
     db.select().from(bankDays).orderBy(bankDays.accountId, bankDays.date),
     db.select().from(bankTransactions).orderBy(INSERTION_ORDER),
     db.select().from(bankTransactionLinks).orderBy(INSERTION_ORDER),
+    db.select().from(bankOpenLines).orderBy(INSERTION_ORDER),
     db.select().from(tenancyPayers).orderBy(INSERTION_ORDER),
     db.select({ id: tenancies.id, iban: tenancies.iban }).from(tenancies).orderBy(INSERTION_ORDER),
     db.select({ iban: settings.iban }).from(settings),
@@ -159,6 +172,7 @@ export async function readBankStock(db: Executor): Promise<BankStock> {
     days,
     transactions,
     links,
+    openLines,
     payers: payers.map((p) => ({ ...p, iban: normalizeIban(p.iban) })),
     tenancyIbans: tenancyRows.flatMap((t) => (t.iban && t.iban.trim() !== '' ? [{ tenancyId: t.id, iban: normalizeIban(t.iban) }] : [])),
     ownIbans: ibanSet([...settingRows.map((s) => s.iban), ...propertyRows.map((p) => p.iban)]),
@@ -335,7 +349,13 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
       }
       return { ...tx, openCents: open, links, suggestion, ...(suggestion === null && noSuggestion !== null ? { noSuggestion } : {}) }
     })
-  return { ctx, views }
+  // Ein doppelt gespeicherter Umsatz (#1324) ist nie grün, sonst buchte „Alle grünen übernehmen“ die Miete ein zweites Mal
+  const doubled = new Set(stock.accounts.flatMap((a) => duplicatesOf(a.id, stock)).flatMap((d) => d.transactions.flatMap((t) => t.ids)))
+  return {
+    ctx,
+    views: views.map((v) => (v.suggestion?.light === 'green' && doubled.has(v.id)
+      ? { ...v, suggestion: { ...v.suggestion, light: 'yellow' as const, reason: `Steht vielleicht doppelt da, siehe Hinweis unter „Konten“; ${v.suggestion.reason}` } } : v)),
+  }
 }
 
 export const bookedTitle = (count: number): string =>

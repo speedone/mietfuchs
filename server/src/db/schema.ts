@@ -2447,7 +2447,7 @@ export const bankImports = sqliteTable('bank_imports', {
   closingBalanceCents: integer('closing_balance_cents'),
   importedAt: text('imported_at').notNull(),
   // Die Fassung der Normierung des Fingerabdrucks (bank/statement.ts, FINGERPRINT_VERSION), mit der die Umsätze
-  // dieses Imports gespeichert sind.
+  // dieses Imports gespeichert sind; vor 2 kann ein Tag aus zwei Auszügen stammen (#1324).
   fingerprintVersion: integer('fingerprint_version').notNull(),
 }, (t) => [
   uniqueIndex('bank_imports_file_idx').on(t.accountId, t.fileSha256, t.fromDate, t.toDate),
@@ -2456,8 +2456,9 @@ export const bankImports = sqliteTable('bank_imports', {
   isoDate('bank_imports_to_valid', 'to_date'),
 ])
 
-// Ein abgeschlossener Buchungstag eines Kontos laut Auszug: Anzahl der Umsätze und ihre Summen, private eingeschlossen.
-// Er ist die Einheit des Abgleichs beim zweiten Einlesen. Nur Tage mit Umsätzen haben eine Zeile.
+// Was ein Import zu einem abgeschlossenen Buchungstag beiträgt: Anzahl der Umsätze und ihre Summen, private eingeschlossen.
+// Die Summe eines Tages ist die aller Importe (#1324): Bringt ein zweiter Auszug weitere Umsätze, stehen sie unter ihm, und
+// wer einen der beiden zurücknimmt, nimmt genau dessen Umsätze zurück. Nur Tage mit Umsätzen haben eine Zeile.
 export const bankDays = sqliteTable('bank_days', {
   accountId: text('account_id').notNull().references(() => bankAccounts.id, { onDelete: 'cascade' }),
   date: text('date').notNull(),
@@ -2466,11 +2467,34 @@ export const bankDays = sqliteTable('bank_days', {
   creditCents: integer('credit_cents').notNull(),
   debitCents: integer('debit_cents').notNull(),
 }, (t) => [
-  primaryKey({ columns: [t.accountId, t.date] }),
+  primaryKey({ columns: [t.accountId, t.date, t.importId] }),
   check('bank_days_entry_count_not_negative', sql.raw('"entry_count" >= 0')),
   check('bank_days_credit_not_negative', sql.raw('"credit_cents" >= 0')),
   check('bank_days_debit_not_negative', sql.raw('"debit_cents" >= 0')),
   isoDate('bank_days_date_valid', 'date'),
+])
+
+// Umsätze eines Auszugs, die vielleicht schon dastehen (#1324): gefragt ist, ob es dieselbe Zahlung ist. Ohne `sameAsImportId` ist
+// die Frage offen, die Karte „Konten“ nennt den Umsatz. Mit ihr ist sie beantwortet: derselbe wie einer aus diesem Import, beim
+// nächsten Einlesen der Datei wird nicht wieder gefragt. **Nimmt der Vermieter jenen Import zurück, ist die Frage wieder offen**
+// (SET NULL), sonst fehlte die Zahlung still. `importId`: der Import derselben Datei, wenn sie einen hat.
+export const bankOpenLines = sqliteTable('bank_open_lines', {
+  id: text('id').primaryKey().notNull(),
+  accountId: text('account_id').notNull().references(() => bankAccounts.id, { onDelete: 'cascade' }),
+  importId: text('import_id').references(() => bankImports.id, { onDelete: 'cascade' }),
+  sameAsImportId: text('same_as_import_id').references(() => bankImports.id, { onDelete: 'set null' }),
+  fileSha256: text('file_sha256').notNull(),
+  fileName: text('file_name').notNull(),
+  // Die Stelle in der Datei, an der die Zeile zuerst steht (bank/importPlan.ts), und wie viele gleiche es sind
+  lineKey: text('line_key').notNull(),
+  bookingDate: text('booking_date').notNull(),
+  // NULL: auf einem Mischkonto ein Umsatz, der nicht zur Vermietung gehört; er steht nirgends einzeln.
+  amountCents: integer('amount_cents'),
+  lineCount: integer('line_count').notNull(),
+}, (t) => [
+  index('bank_open_lines_account_date_idx').on(t.accountId, t.bookingDate),
+  check('bank_open_lines_line_count_positive', sql.raw('"line_count" > 0')),
+  isoDate('bank_open_lines_booking_date_valid', 'booking_date'),
 ])
 
 // Ein gespeicherter Umsatz: auf einem Mischkonto nur einer der Vermietung, auf einem Mietkonto jeder.

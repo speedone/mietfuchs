@@ -1,0 +1,860 @@
+// #1324: Überschneiden sich Auszüge in einem ZIP, zählt jeder Tag einmal. Die Auszüge sind erfunden und als Leseergebnis
+// gebaut; den Weg über ein echtes ZIP prüft api-kontoauszug-zip.test.ts.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { coverageOf } from '../src/bank/coverage.ts'
+import { planBankImport, type ImportDecision, type ImportPlan } from '../src/bank/importPlan.ts'
+import type { BankAccount, BankStock } from '../src/bank/model.ts'
+import AdmZip from 'adm-zip'
+import { readBankFile } from '../src/bank/read.ts'
+import { fingerprintOf, type BankEntry, type BankStatement } from '../src/bank/statement.ts'
+
+const OWN = ['DE89370400440532013000', 'DE75512108001245126199']
+const TENANT = 'DE02120300000000202051'
+
+function entry(bookingDate: string, amountCents: number, purpose = 'Miete', over: Partial<BankEntry> = {}): BankEntry {
+  const base = {
+    bookingDate, valueDate: bookingDate, amountCents, counterpartyName: 'Erika Beispiel', counterpartyIban: TENANT, ultimatePartyName: null,
+    purpose, bankReference: null, endToEndId: null, reversal: false, bookingDateEstimated: false, batch: null, ...over,
+  }
+  return { ...base, fingerprint: fingerprintOf(base) }
+}
+const net = (entries: readonly BankEntry[]): number => entries.reduce((a, e) => a + e.amountCents, 0)
+
+// Ein Tagesauszug über einen Zeitraum aus dem, was auf dem Konto steht, mit den Salden dazu
+function statement(ledger: readonly BankEntry[], fromDate: string, toDate: string, over: Partial<BankStatement> = {}): BankStatement {
+  const opening = net(ledger.filter((e) => e.bookingDate < fromDate))
+  const entries = ledger.filter((e) => e.bookingDate >= fromDate && e.bookingDate <= toDate)
+  return {
+    format: 'camt.053', statementId: `${fromDate}/${toDate}`, accountIban: OWN[0] ?? null, accountOtherId: null, createdAt: null, fromWholeDay: true,
+    fromDate, toDate, openingBalanceCents: opening, closingBalanceCents: opening + net(entries), entries, ...over,
+  }
+}
+// Ein Tagesbericht: ohne geltende Salden, erstellt am letzten Tag, der deshalb noch läuft
+const report = (ledger: readonly BankEntry[], fromDate: string, toDate: string): BankStatement =>
+  statement(ledger, fromDate, toDate, { format: 'camt.052', createdAt: `${toDate}T12:00:00+02:00`, openingBalanceCents: null, closingBalanceCents: null })
+
+const account = (n: number): BankAccount => ({ id: `konto-${n}`, iban: OWN[n] ?? null, otherId: null, label: `Konto ${n}`, kind: 'rental', rentalConfirmedAt: '2025-01-01T00:00:00Z' })
+const empty = (): BankStock => ({ accounts: [account(0), account(1)], imports: [], days: [], transactions: [], links: [], payers: [], tenancyIbans: [{ tenancyId: 't1', iban: TENANT }], ownIbans: [] })
+
+let ids = 0
+const plan = (statements: BankStatement[], stock: BankStock, sha = 'zip', decisions: ImportDecision[] = []): ImportPlan =>
+  planBankImport({ statements, problems: [], pendingSkipped: 0 }, stock, decisions, { sha256: sha, name: 'auszuege.zip' }, () => `id-${++ids}`, '2025-08-01T08:00:00Z')
+const apply = (s: BankStock, p: ImportPlan): BankStock =>
+  ({ ...s, imports: [...s.imports, ...p.writes.imports], days: [...s.days, ...p.writes.days], transactions: [...s.transactions, ...p.writes.transactions],
+    openLines: [...(s.openLines ?? []).filter((o) => !p.writes.openLines.removeIds.includes(o.id)), ...p.writes.openLines.add] })
+const read = (...statements: BankStatement[]): BankStock => apply(empty(), plan(statements, empty()))
+// Fragen, ob zwei Auszüge denselben Umsatz zeigen; ein Fall ist still, wenn es weder Frage noch Befund gibt
+type LineQuestion = Extract<ImportPlan['questions'][number], { type: 'line' }>
+const asked = (p: ImportPlan): LineQuestion[] => p.questions.filter((q) => q.type === 'line')
+const trouble = (p: ImportPlan): number => p.findings.length + asked(p).length
+const booked = (s: BankStock): string[] => s.transactions.map((t) => `${t.accountId} ${t.bookingDate} ${t.amountCents} ${t.purpose}`).sort()
+const daysOf = (s: BankStock): string[] => s.days.map((d) => `${d.accountId} ${d.date} ${d.entryCount} ${d.creditCents} ${d.debitCents}`).sort()
+
+const june = [entry('2025-06-02', 100), entry('2025-06-03', 85000), entry('2025-06-04', 700), entry('2025-06-05', 900)]
+const bothWays = (statements: BankStatement[]): BankStatement[][] => [statements, [...statements].reverse()]
+
+test('#1324 Tagesbericht bis zum 4. neben dem Tagesauszug bis zum 3.: jeder Tag einmal, die Salden bleiben', () => {
+  for (const files of bothWays([report(june, '2025-06-01', '2025-06-04'), statement(june, '2025-06-01', '2025-06-03')])) {
+    const s = read(...files)
+    assert.deepEqual(s.transactions.map((t) => [t.bookingDate, t.amountCents]), [['2025-06-02', 100], ['2025-06-03', 85000]])
+    assert.deepEqual(s.imports.map((i) => i.format), ['camt.053'])
+    const next = apply(s, plan([statement(june, '2025-06-04', '2025-06-05')], s, 'danach'))
+    assert.deepEqual(coverageOf(next.imports), { from: '2025-06-01', to: '2025-06-05' })
+  }
+})
+
+test('#1324 Tagesauszug neben dem Monatsauszug: jeder Tag einmal, das Konto ist lückenlos', () => {
+  for (const files of bothWays([statement(june, '2025-06-03', '2025-06-03'), statement(june, '2025-06-01', '2025-06-30')])) {
+    const s = read(...files)
+    assert.deepEqual(s.transactions.map((t) => t.amountCents), [100, 85000, 700, 900])
+    assert.deepEqual(coverageOf(s.imports), { from: '2025-06-01', to: '2025-06-30' })
+  }
+})
+
+test('#1324 zwei Tagesberichte mit gleitendem Zeitraum: jeder Tag einmal', () => {
+  for (const files of bothWays([report(june, '2025-06-01', '2025-06-04'), report(june, '2025-06-01', '2025-06-05')])) {
+    assert.deepEqual(read(...files).transactions.map((t) => t.amountCents), [100, 85000, 700])
+  }
+})
+
+test('#1324 überlappende Auszüge: ein Import je Zeitraum, gleich in welcher Reihenfolge', () => {
+  const ledger = [entry('2025-06-05', 85000), entry('2025-06-12', 700)]
+  for (const files of bothWays([statement(ledger, '2025-06-05', '2025-06-20'), statement(ledger, '2025-06-01', '2025-06-10')])) {
+    const s = read(...files)
+    assert.equal(s.transactions.length, 2)
+    assert.deepEqual(s.imports.map((i) => [i.fromDate, i.toDate]).sort(), [['2025-06-01', '2025-06-10'], ['2025-06-05', '2025-06-20']])
+  }
+})
+
+test('#1324 dieselbe Datei noch einmal: schon eingelesen, auch für den Auszug ohne eigenen Import', () => {
+  const files = [statement(june, '2025-06-03', '2025-06-03'), statement(june, '2025-06-01', '2025-06-30')]
+  const s = read(...files)
+  const again = plan(files, s)
+  assert.equal(again.summary.alreadyImportedOn, '2025-08-01')
+  assert.deepEqual([again.writes.imports, again.writes.days, again.writes.transactions], [[], [], []])
+})
+
+test('#1324 weichen zwei Auszüge derselben Datei für einen Tag ab: Der Umsatz, der nur in einem steht, ist eine Frage', () => {
+  const files = [statement([entry('2025-06-03', 85000), entry('2025-06-03', 100, 'fehlt')], '2025-06-03', '2025-06-03'), statement(june, '2025-06-01', '2025-06-30')]
+  const p = plan(files, empty())
+  assert.deepEqual([p.writes.transactions.length, p.findings, p.ready], [4, [], true])
+  assert.deepEqual(asked(p).map((q) => [q.bookingDate, q.amountCents, q.purpose, q.place, q.other]), [['2025-06-03', 100, 'fehlt', 'Auszug 2025-06-03/2025-06-03', null]])
+  const key = asked(p)[0]?.key ?? ''
+  assert.equal(plan(files, empty(), 'zip', [{ type: 'line', key, separate: true }]).writes.transactions.length, 5)
+  const without = plan(files, empty(), 'zip', [{ type: 'line', key, separate: false }])
+  assert.deepEqual([without.writes.transactions.length, asked(without).length], [4, 0])
+})
+
+test('#1324 nachgebuchte Umsätze stehen nicht in Datumsfolge: zwei gleiche Zeilen auf zwei Seiten gehen nicht still verloren', () => {
+  const cash: Partial<BankEntry> = { counterpartyName: null, counterpartyIban: null }
+  const late = [entry('2025-06-05', 85000, 'Miete', cash), entry('2025-06-05', 85000, 'Miete', cash), entry('2025-06-04', 700), entry('2025-06-06', 900)]
+  const page = (entries: BankEntry[], opening: number | null, closing: number | null, over: Partial<BankStatement> = {}): BankStatement =>
+    statement([], '2025-06-01', '2025-06-30', { entries, openingBalanceCents: opening, closingBalanceCents: closing, createdAt: '2025-07-01T08:00:00+02:00', ...over })
+  const pages = [page(late.slice(0, 1), 0, 85000, { statementId: 'P-1' }), page(late.slice(1), 85000, 171600, { statementId: 'P-2' })]
+  // In einer Datei fehlt keine Seite, die Salden beweisen sie
+  const one = plan(pages, empty())
+  assert.deepEqual([one.writes.transactions.length, asked(one).length], [4, 0])
+  const named = pages.map((s, i) => ({ ...s, file: `${i}.xml` }))
+  // Ohne Salden je Seite ebenso
+  const bare = named.map((s, i) => ({ ...s, statementId: 'P', fromDate: i === 0 ? s.fromDate : null, toDate: i === 1 ? s.toDate : null, openingBalanceCents: null, closingBalanceCents: null, partial: { opening: i === 0 ? 0 : null, closing: i === 1 ? 171600 : null } }))
+  for (const files of [...bothWays(named), ...bothWays(bare)]) {
+    const p = plan(files, empty())
+    assert.equal(p.writes.transactions.length + asked(p).length, 4)
+    let [stock, open] = [empty(), 0]
+    for (const [i, f] of files.entries()) {
+      const q = plan([f], stock, `einzeln-${i}`)
+      stock = apply(stock, q)
+      open += asked(q).length
+    }
+    assert.equal(stock.transactions.length + open, 4)
+  }
+})
+
+// Zwei Seiten, die denselben Tag zeigen, ohne dass Salden oder Kennungen sagen, ob die gleichen Zeilen dieselben sind
+const unclear = (n: number, page: number, over: Partial<BankEntry> = {}): BankStatement =>
+  statement(Array.from({ length: n }, () => entry('2025-06-03', 85000, 'Miete', over)), '2025-06-03', '2025-06-03', { statementId: `9/${page}`, format: 'camt.053', openingBalanceCents: null, closingBalanceCents: null })
+const openOf = (s: BankStock) => (s.openLines ?? []).map((o) => [o.bookingDate, o.amountCents, o.lineCount, o.sameAsImportId === null ? 'offen' : 'dieselbe'])
+
+test('#1324 zwei verschiedene Seiteneinteilungen überlappen sich teilweise: die gemeinsame Miete ist eine Frage, nicht zwei Zahlungen', () => {
+  const rent = entry('2025-06-03', 85000)
+  const page = (entries: BankEntry[], opening: number, id: string): BankStatement =>
+    statement([], '2025-06-01', '2025-06-30', { entries, statementId: id, openingBalanceCents: opening, closingBalanceCents: opening + net(entries) })
+  for (const files of bothWays([page([rent, rent], 100000, 'A-1'), page([rent, entry('2025-06-03', -12055, 'Rechnung')], 185000, 'B-2')])) {
+    let [stock, open] = [empty(), 0]
+    for (const [i, f] of files.entries()) {
+      const p = plan([f], stock, `teil-${i}`)
+      stock = apply(stock, p)
+      open += asked(p).length
+    }
+    assert.ok(open > 0)
+    assert.equal(stock.transactions.filter((t) => t.amountCents === 85000).length + open, 3)
+  }
+})
+
+test('#1324 nachgebucht: Auszüge mit getrennten Zeiträumen, deren Salden aneinander schließen, sind keine Kopien', () => {
+  const late = entry('2025-06-02', 85000)
+  const days = [
+    statement([entry('2025-06-02', 85000, 'Miete', { bankReference: 'R1' })], '2025-06-02', '2025-06-02', { statementId: 'T1', openingBalanceCents: 0, closingBalanceCents: 85000 }),
+    statement([entry('2025-06-03', -85000)], '2025-06-03', '2025-06-03', { statementId: 'T2', openingBalanceCents: 85000, closingBalanceCents: 0 }),
+    statement([], '2025-06-04', '2025-06-04', { statementId: 'T3', entries: [late], openingBalanceCents: 0, closingBalanceCents: 85000 }),
+  ]
+  const rents = (stock: BankStock): number => stock.transactions.filter((t) => t.amountCents === 85000).length
+  const run = (files: BankStatement[][]): [number, number] => {
+    let [stock, open] = [empty(), 0]
+    for (const [i, f] of files.entries()) {
+      const p = plan(f, stock, `nach-${i}`)
+      stock = apply(stock, p)
+      open += trouble(p)
+    }
+    return [rents(stock), open]
+  }
+  assert.deepEqual(run([days]), [2, 0])
+  assert.deepEqual(run(days.map((d) => [d])), [2, 0])
+  // Fehlt der Auszug dazwischen, ist es nicht bewiesen: Dann fragt es
+  const [first, , last] = days
+  assert.ok(first && last)
+  for (const files of [[[first, last]], [[first], [last]], [[last], [first]]]) assert.deepEqual(run(files), [1, 1])
+})
+
+test('#1324 zwei Formate: Eine Zeile steht nie für zwei Auszüge, die keine Kopien voneinander sind', () => {
+  const rent = entry('2025-06-02', 85000)
+  const at = (from: string, to: string, opening: number, entries: BankEntry[], over: Partial<BankStatement>): BankStatement =>
+    statement([], from, to, { entries, openingBalanceCents: opening, closingBalanceCents: opening + net(entries), ...over })
+  const own = [at('2025-06-02', '2025-06-02', 0, [rent, rent], { statementId: '1/1', format: 'mt940' }), at('2025-06-04', '2025-06-05', 170000, [rent], { statementId: '2/1', format: 'mt940' })]
+  const other = at('2025-06-02', '2025-06-02', 0, [rent, rent], { statementId: 'T' })
+  for (const files of [[[other, ...own]], [[other], own], [[report([rent], '2025-06-02', '2025-06-03')], own]]) {
+    let [stock, open] = [empty(), 0]
+    for (const [i, f] of files.entries()) {
+      const p = plan(f, stock, `format-${i}`)
+      stock = apply(stock, p)
+      open += asked(p).reduce((sum, q) => sum + q.count, 0)
+    }
+    assert.equal(stock.transactions.length + open, 3)
+  }
+})
+
+test('#1324 nachgebucht neben einem Auszug aus Seiten ohne eigenen Zeitraum: gilt als enthalten, nicht als weitere Zahlung', () => {
+  const late = entry('2025-06-05', 85000, 'Miete')
+  const day = (date: string, opening: number, entries: BankEntry[]): BankStatement =>
+    statement([], date, date, { statementId: `T${date}`, entries, openingBalanceCents: opening, closingBalanceCents: opening + net(entries), file: `${date}.xml` })
+  const [first, second, last] = [entry('2025-06-01', 100), entry('2025-06-05', -200), entry('2025-06-09', 300)]
+  const daily = [day('2025-05-31', 99000, [entry('2025-05-31', 1000)]), day('2025-06-01', 100000, [first]), day('2025-06-05', 100100, [second]), day('2025-06-07', 99900, [{ ...late, bankReference: 'R1' }])]
+  // Zwischen den Tagen der beiden Seiten liegt der Tag, an dem nachgebucht wurde
+  const pages = pagesOf([[first, second, late], [last]], (n) => ({ statementId: `P-${n}`, fromDate: null, toDate: null, file: `s${n}.xml` }), true)
+  const p = plan([...pages, ...daily], empty())
+  assert.equal(p.writes.transactions.filter((t) => t.amountCents === 85000).length, 1)
+})
+
+test('#1324 der Saldo kehrt zurück: Gleiche Salden allein beweisen keine Kopie, es wird gefragt', () => {
+  const page = (opening: number, entries: BankEntry[], over: Partial<BankStatement> = {}): BankStatement =>
+    statement([], '2025-06-01', '2025-06-30', { statementId: 'M', entries, openingBalanceCents: opening, closingBalanceCents: opening + net(entries), ...over })
+  const loose = { fromDate: null, toDate: null }
+  const [up, down] = [(day: string, cents = 100) => entry(day, cents), (day: string, cents = 100) => entry(day, -cents)]
+  const cases: [string, BankStatement[], number][] = [
+    // Eine 100 vom 2. steht auf der ersten und eine zweite auf der nächsten Seite
+    ['ohne Zeitraum', [page(100000, [up('2025-06-01', 200), up('2025-06-02')], loose), page(100200, [up('2025-06-02'), up('2025-06-03', 200)], loose), page(100300, [down('2025-06-02')], loose)], 2],
+    // Zwei Seiten zeigen dieselbe Zeile zwischen denselben Salden; dazwischen lag eine, die sie zurückführte
+    ['mit Zeitraum', [page(100000, [up('2025-06-01', 400)]), page(100400, [up('2025-06-02')]), page(100400, [up('2025-06-02')])], 2],
+  ]
+  for (const [name, pages, wanted] of cases) {
+    let [stock, open] = [empty(), 0]
+    for (const [i, p] of pages.entries()) {
+      const next = plan([p], stock, `${name}-${i}`)
+      open += trouble(next)
+      stock = apply(stock, next)
+    }
+    const got = stock.transactions.filter((t) => t.amountCents === 100).length
+    assert.ok(open > 0 || got === wanted, `${name}: ${got} von ${wanted} ohne Frage`)
+  }
+})
+
+test('#1324 ohne Antwort eingelesen: Der Umsatz steht als offen am Konto, bis die Frage beantwortet ist', () => {
+  const [one, two] = [apply(empty(), plan([unclear(1, 1)], empty(), 'a')), [unclear(1, 2, MAX)]]
+  const stock = { ...one, transactions: one.transactions.map((t) => ({ ...t, counterpartyIban: null, counterpartyName: null })) }
+  const p = plan(two, stock, 'b')
+  assert.equal(asked(p).length, 1)
+  const later = apply(stock, p)
+  assert.deepEqual(openOf(later), [['2025-06-03', 85000, 1, 'offen']])
+  // Noch einmal ohne Antwort: Es bleibt bei einem Eintrag
+  assert.deepEqual(openOf(apply(later, plan(two, later, 'b'))), openOf(later))
+  const key = asked(plan(two, later, 'b'))[0]?.key ?? ''
+  const yes = plan(two, later, 'b', [{ type: 'line', key, separate: true }])
+  assert.deepEqual([yes.writes.transactions.length, openOf(apply(later, yes))], [1, []])
+})
+
+test('#1324 „eine Zahlung“ ist gemerkt: dieselbe Datei fragt nicht wieder, eine andere schon; ohne das Gegenstück ist sie wieder offen', () => {
+  const first = apply(empty(), plan([unclear(1, 1)], empty(), 'a'))
+  const stock = { ...first, transactions: first.transactions.map((t) => ({ ...t, counterpartyIban: null, counterpartyName: null })) }
+  const two = [unclear(1, 2, MAX)]
+  const key = asked(plan(two, stock, 'b'))[0]?.key ?? ''
+  const same = plan(two, stock, 'b', [{ type: 'line', key, separate: false }])
+  assert.deepEqual([same.ready, same.summary.settled, same.writes.transactions.length], [true, 1, 0])
+  const kept = apply(stock, same)
+  assert.deepEqual(openOf(kept), [['2025-06-03', 85000, 1, 'dieselbe']])
+  const again = plan(two, kept, 'b')
+  assert.deepEqual([asked(again).length, again.writes.openLines], [0, { removeIds: [], add: [] }])
+  assert.equal(asked(plan(two, kept, 'c')).length, 1)
+  // Der Import des Gegenstücks ist zurückgenommen (die Datenbank leert den Verweis): Die Zahlung kommt jetzt mit dieser Datei
+  const gone = { ...kept, imports: [], days: [], transactions: [], openLines: (kept.openLines ?? []).map((o) => ({ ...o, sameAsImportId: null })) }
+  const back = plan(two, gone, 'b')
+  assert.deepEqual([back.writes.transactions.length, openOf(apply(gone, back))], [1, []])
+})
+
+test('#1324 viele gleiche Zeilen sind eine Frage mit Anzahl', () => {
+  const first = apply(empty(), plan([unclear(300, 1)], empty(), 'a'))
+  const stock = { ...first, transactions: first.transactions.map((t) => ({ ...t, counterpartyIban: null, counterpartyName: null })) }
+  const two = [unclear(300, 2, MAX)]
+  const [q, ...rest] = asked(plan(two, stock, 'b'))
+  assert.deepEqual([q?.count, rest], [300, []])
+  const p = plan(two, stock, 'b', [{ type: 'line', key: q?.key ?? '', separate: true, extra: 120 }])
+  assert.deepEqual([p.writes.transactions.length, p.summary.settled, asked(p).length], [120, 180, 0])
+  assert.deepEqual(openOf(apply(stock, p)), [['2025-06-03', 85000, 180, 'dieselbe']])
+  assert.equal(plan(two, stock, 'b', [{ type: 'line', key: q?.key ?? '', separate: true }]).writes.transactions.length, 300)
+})
+
+test('#1324 offene Frage auf dem Mischkonto: Privates steht ohne Betrag', () => {
+  const mixed = { ...empty(), accounts: [{ ...account(0), kind: 'mixed' as const, rentalConfirmedAt: null }] }
+  const priv = (page: number): BankStatement => ({ ...unclear(0, page), entries: [entry('2025-06-03', -4200, 'Einkauf', { counterpartyIban: 'DE91100000000123456789', counterpartyName: page === 1 ? null : 'Laden' })] })
+  const one = apply(mixed, plan([priv(1)], mixed, 'a'))
+  const p = plan([priv(2)], one, 'b')
+  assert.deepEqual(p.writes.openLines.add.map((o) => [o.bookingDate, o.amountCents]), [['2025-06-03', null]])
+})
+
+test('#1324 Seiten: zwei gleiche Umsätze eines Tages auf zwei Seiten bleiben zwei', () => {
+  const [a, b, c] = [entry('2025-06-03', 85000), entry('2025-06-03', 85000), entry('2025-06-03', 85000)]
+  const page = (e: BankEntry, n: number, over: Partial<BankStatement> = {}) => statement([e], '2025-06-03', '2025-06-03', { statementId: `7/${n}`, openingBalanceCents: (n - 1) * 85000, closingBalanceCents: n * 85000, ...over })
+  const pages = [page(a, 1), page(b, 2), page(c, 3)]
+  for (const files of bothWays(pages)) {
+    const s = read(...files, statement([a, b, c], '2025-06-01', '2025-06-30'))
+    assert.equal(s.transactions.length, 3)
+    assert.deepEqual(coverageOf(read(...files).imports), { from: '2025-06-03', to: '2025-06-03' })
+    assert.deepEqual(read(...files).imports.map((i) => [i.openingBalanceCents, i.closingBalanceCents]), [[0, 255000]])
+  }
+  // Der Anfangssaldo nur auf der ersten, der Endsaldo nur auf der letzten Seite
+  assert.equal(read(page(a, 1, { closingBalanceCents: null }), page(b, 2, { openingBalanceCents: null })).transactions.length, 2)
+  // Tagesbericht ohne Salden: derselbe Zeitraum, am selben Tag erstellt, verschiedene Umsätze
+  const reportPage = (entries: BankEntry[]) => ({ ...report([], '2025-06-01', '2025-06-05'), entries })
+  assert.equal(read(reportPage([entry('2025-06-02', 1), entry('2025-06-03', 2)]), reportPage([entry('2025-06-03', 3), entry('2025-06-04', 4)])).transactions.length, 4)
+})
+
+test('#1324 Seiten in beliebiger Reihenfolge und jede doppelt unter anderer Nummer: jeder Umsatz einmal', () => {
+  const pages = (id: string) => [
+    statement([entry('2025-06-03', 85000)], '2025-06-03', '2025-06-03', { statementId: `${id}/1`, openingBalanceCents: 0, closingBalanceCents: 85000 }),
+    statement([entry('2025-06-03', 700)], '2025-06-03', '2025-06-03', { statementId: `${id}/2`, openingBalanceCents: 85000, closingBalanceCents: 85700 }),
+  ]
+  for (const files of bothWays([...pages('A'), ...pages('B')])) assert.deepEqual(read(...files).transactions.map((t) => t.amountCents).sort(), [700, 85000])
+})
+
+test('#1324 ein Tag, an dem sich die Umsätze aufheben: Kopie und nächste Seite sehen gleich aus, also eine Frage', () => {
+  const ledger = [entry('2025-06-03', 85000), entry('2025-06-03', -85000, 'Rücklastschrift')]
+  const day = statement(ledger, '2025-06-03', '2025-06-03')
+  for (const files of [[{ ...day, file: 'a.xml' }, { ...day, statementId: 'Kopie', file: 'b.xml' }], [day, { ...day, statementId: 'Seite 2' }]]) {
+    const p = plan(files, empty())
+    assert.deepEqual([p.writes.transactions.length, asked(p).length, p.findings], [2, 2, []])
+  }
+  assert.equal(read({ ...day, file: 'a.xml' }, statement(ledger, '2025-06-03', '2025-06-30', { file: 'b.xml' })).transactions.length, 2)
+})
+
+// Zwei Blätter eines Auszugs in zwei Dateien (Durchsicht H1): Auf dem ersten heben sich Rücklastschrift und Miete auf, das zweite
+// beginnt deshalb mit demselben Saldo und trägt eine zweite, gleiche Miete.
+const sheetMt940 = (id: string, day: string, lines: [day: string, mark: 'C' | 'D', amount: string, ref?: string][], to: string, closing: string): Buffer =>
+  Buffer.from([':20:STARTUMSE', `:25:${OWN[0]}EUR`, `:28C:${id}`, `:60F:C${day}EUR1000,00`,
+    ...lines.flatMap(([d, mark, amount, ref]) => [`:61:${d}${d.slice(2)}${mark}${amount}NTRFNONREF${ref ? `//${ref}` : ''}`, `:86:166?00GUTSCHRIFT?20Miete Juni?31${TENANT}?32Erika Beispiel`]),
+    `:62F:C${to}EUR${closing}`, '-', ''].join('\r\n'))
+const sheets = (ids: [string, string], refs: [string?, string?] = []): Buffer[] => [
+  sheetMt940(ids[0], '250602', [['250602', 'D', '850,00'], ['250603', 'C', '850,00', refs[0]]], '250603', '1000,00'),
+  sheetMt940(ids[1], '250603', [['250603', 'C', '850,00', refs[1]], ['250604', 'C', '5,00']], '250604', '1855,00'),
+]
+const parsed = (data: Buffer, file: string): BankStatement[] => readBankFile(data, file).statements.map((s) => ({ ...s, file }))
+const rents = (s: BankStock): number => s.transactions.filter((t) => t.amountCents === 85000).length
+
+test('#1324 H1: Blätter eines Auszugs in zwei Dateien: Blattnummer oder Kennungen der Bank zeigen, dass beide Mieten echt sind', () => {
+  for (const [a, b] of [sheets(['6/1', '6/2']), sheets(['00006/001', '00006/002']), sheets(['A', 'B'], ['R1', 'R2'])]) {
+    if (!a || !b) assert.fail()
+    for (const files of bothWays([...parsed(a, 'a.sta'), ...parsed(b, 'b.sta')])) {
+      const p = plan(files, empty())
+      assert.equal(rents(apply(empty(), p)), 2)
+      assert.deepEqual(p.findings, [])
+    }
+  }
+})
+
+test('#1324 dieselbe Datei zweimal im ZIP zählt einmal, ohne Befund', () => {
+  const [a, b] = sheets(['A', 'B'])
+  if (!a || !b) assert.fail()
+  const zip = new AdmZip()
+  for (const [name, data] of [['a.sta', a], ['kopie/a.sta', a]] as const) zip.addFile(name, data)
+  const p = plan(readBankFile(zip.toBuffer(), 'auszuege.zip').statements, empty())
+  assert.deepEqual([p.writes.transactions.length, p.findings], [2, []])
+})
+
+test('#1324 H1: camt.053 mit Seitenzahl', () => {
+  const page = (n: number, entries: BankEntry[], from: string, to: string, closing: number) =>
+    statement([], from, to, { statementId: 'AZ', page: n, entries, openingBalanceCents: 100000, closingBalanceCents: closing, file: `${n}.xml` })
+  const files = [page(1, [entry('2025-06-02', -85000), entry('2025-06-03', 85000)], '2025-06-02', '2025-06-03', 100000), page(2, [entry('2025-06-03', 85000), entry('2025-06-04', 500)], '2025-06-03', '2025-06-04', 185500)]
+  for (const order of bothWays(files)) assert.equal(rents(read(...order)), 2)
+})
+
+test('#1324 H1: auch ohne Blattnummer und mit gleicher Kennung beweist der Saldo die zweite Miete, zusammen und einzeln', () => {
+  for (const pair of [sheets(['A', 'B']), sheets(['6/1', '6/2'], ['R1', 'R1']), sheets(['6/1', '6/2']), sheets(['A', 'B'], ['R1', 'R2']), sheets(['6/1', '6/2'], ['SEPA', 'SEPA'])]) {
+    for (const [first, second] of [pair, [...pair].reverse()]) {
+      if (!first || !second) assert.fail()
+      const zip = plan([...parsed(first, 'a.sta'), ...parsed(second, 'b.sta')], empty())
+      assert.deepEqual([rents(apply(empty(), zip)), trouble(zip)], [2, 0])
+      const s = apply(empty(), plan(parsed(first, 'a.sta'), empty(), 'erste'))
+      const p = plan(parsed(second, 'b.sta'), s, 'zweite')
+      assert.deepEqual([rents(apply(s, p)), trouble(p)], [2, 0])
+      // Dieselbe Datei unter anderem Namen ist kein zweites Blatt
+      const again = plan(parsed(first, 'c.sta'), apply(s, p), 'dritte')
+      assert.deepEqual([again.writes.transactions, again.findings], [[], []])
+    }
+  }
+})
+
+test('#1324 zwei camt-Seiten, auf denen sich dasselbe aufhebt, einzeln eingelesen: eine Frage', () => {
+  const page = (over: Partial<BankStatement>) => statement([entry('2025-06-03', 170000), entry('2025-06-03', -170000)], '2025-06-01', '2025-06-30', over)
+  for (const [one, two] of [[page({ statementId: 'B2' }), page({ statementId: 'B3' })], [page({ statementId: 'AZ', page: 2 }), page({ statementId: 'AZ', page: 3 })]]) {
+    if (!one || !two) assert.fail()
+    const s = apply(empty(), plan([one], empty(), 'erste'))
+    const p = plan([two], s, 'zweite')
+    assert.deepEqual([p.writes.transactions.length, asked(p).length], [0, 2])
+  }
+})
+
+test('#1324 Monats- nach Tagesauszügen einzeln eingelesen: bekannte Tage ohne Befund, auch wenn MT940 den Vortag nennt', () => {
+  const day = (d: string, before: string) => ({ ...statement(june, d, d, { format: 'mt940', statementId: d }), fromDate: before })
+  let s = empty()
+  for (const [d, before] of [['2025-06-02', '2025-06-01'], ['2025-06-03', '2025-06-02'], ['2025-06-04', '2025-06-03']] as const) s = apply(s, plan([day(d, before)], s, d))
+  const p = plan([statement(june, '2025-06-01', '2025-06-30', { format: 'mt940', statementId: 'M' })], s, 'monat')
+  assert.deepEqual(p.findings, [])
+  assert.equal(apply(s, p).transactions.length, 4)
+})
+
+test('#1324 eine Kopie unter anderer Nummer, deren Umsätze sich aufheben: eine Frage je Umsatz', () => {
+  const ledger = [entry('2025-06-02', 85000), entry('2025-06-03', 100), entry('2025-06-04', -85100)]
+  const p = plan([statement(ledger, '2025-06-01', '2025-06-30', { statementId: 'A', file: 'a' }), statement(ledger, '2025-06-01', '2025-06-30', { statementId: 'B', file: 'b' })], empty())
+  assert.equal(p.writes.transactions.length, 3)
+  assert.ok(trouble(p) <= 3)
+})
+
+test('#1324 Tag für Tag dieselbe Blattnummer: kein Beweis für ein zweites Blatt', () => {
+  const day = (d: string, over: Partial<BankStatement> = {}) => statement(june, d, d, { statementId: '1/1', format: 'mt940', ...over })
+  const files = [day('2025-06-02'), day('2025-06-03'), statement(june, '2025-06-03', '2025-06-30', { statementId: '1/2', format: 'mt940' })]
+  assert.equal(read(...files.map((f, i) => ({ ...f, file: `${i}` }))).transactions.length, 4)
+})
+
+function random(seed: number): () => number {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ (t + t)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+test('Invariante #1324: ein ZIP ergibt dieselben Umsätze wie die Auszüge einzeln und wie das Konto', () => {
+  const rnd = random(1324)
+  const int = (n: number) => Math.floor(rnd() * n)
+  const day = (n: number) => new Date(Date.UTC(2025, 5, 1 + n)).toISOString().slice(0, 10)
+  const shuffled = <T>(list: readonly T[]): T[] => list.map((v) => ({ v, k: rnd() })).sort((a, b) => a.k - b.k).map(({ v }) => v)
+  for (let round = 0; round < 400; round++) {
+    // Je Eintrag eine Datei: ein Auszug oder die Seiten eines Auszugs
+    const files: BankStatement[][] = []
+    const expected: string[] = []
+    for (const [n, iban] of OWN.entries()) {
+      // Wenige Beträge und Zwecke, damit gleiche Umsätze an einem Tag vorkommen
+      const ledger = Array.from({ length: int(25) }, () => entry(day(int(12)), (rnd() < 0.7 ? 1 : -1) * (1 + int(3)) * 100, `Zweck ${int(2)}`))
+        .sort((a, b) => (a.bookingDate < b.bookingDate ? -1 : a.bookingDate > b.bookingDate ? 1 : 0))
+      const covered = new Set<string>()
+      for (let k = 0; k < 1 + int(4); k++) {
+        const from = int(12)
+        const to = from + int(12 - from)
+        const kind = int(4)
+        const cover = (last: number) => { for (let d = from; d <= last; d++) covered.add(day(d)) }
+        if (kind === 0) {
+          files.push([{ ...report(ledger, day(from), day(to)), accountIban: iban }])
+          cover(to - 1)
+        } else if (kind === 1) {
+          const whole = statement(ledger, day(from), day(to), { accountIban: iban })
+          const cut = int(whole.entries.length + 1)
+          const middle = (whole.openingBalanceCents ?? 0) + net(whole.entries.slice(0, cut))
+          files.push([
+            { ...whole, statementId: `${k}/1`, entries: whole.entries.slice(0, cut), closingBalanceCents: middle },
+            { ...whole, statementId: `${k}/2`, entries: whole.entries.slice(cut), openingBalanceCents: middle },
+          ])
+          cover(to)
+        } else {
+          files.push([statement(ledger, day(from), day(to), { accountIban: iban, format: kind === 2 ? 'mt940' : 'camt.053' })])
+          cover(to)
+        }
+      }
+      expected.push(...ledger.filter((e) => covered.has(e.bookingDate)).map((e) => `konto-${n} ${e.bookingDate} ${e.amountCents} ${e.purpose}`))
+    }
+    expected.sort()
+    let single = empty()
+    for (const [i, f] of shuffled(files).entries()) single = apply(single, plan(f, single, `einzeln-${i}`))
+    assert.deepEqual(booked(single), expected, `einzeln, Runde ${round}`)
+    for (let order = 0; order < 3; order++) {
+      const zip = read(...shuffled(files.flatMap((f, i) => f.map((x) => ({ ...x, file: `${i}.xml` })))))
+      assert.deepEqual(booked(zip), expected, `ZIP, Runde ${round}`)
+      assert.deepEqual(daysOf(zip), daysOf(single), `Tage, Runde ${round}`)
+      // Jeder Tag hängt an einem Import der Datei, dessen Zeitraum ihn enthält
+      for (const d of zip.days) assert.ok(zip.imports.some((i) => i.id === d.importId && i.accountId === d.accountId && i.fromDate <= d.date && d.date <= i.toDate))
+      assert.equal(new Set(zip.imports.map((i) => `${i.accountId}|${i.fromDate}|${i.toDate}`)).size, zip.imports.length)
+    }
+  }
+})
+
+test('Invariante #1324: Blätter auf Dateien verteilt: fehlt etwas oder ist etwas zu viel, sagt es ein Befund', () => {
+  const rnd = random(13240)
+  const int = (n: number) => Math.floor(rnd() * n)
+  const day = (n: number) => new Date(Date.UTC(2025, 5, 1 + n)).toISOString().slice(0, 10)
+  const shuffled = <T>(list: readonly T[]): T[] => list.map((v) => ({ v, k: rnd() })).sort((a, b) => a.k - b.k).map(({ v }) => v)
+  for (let round = 0; round < 800; round++) {
+    // Wenige Beträge, die sich oft aufheben. Kennungen: keine, je Umsatz eine eigene, überall derselbe Text oder nur manchmal
+    const refs = int(4)
+    const format = int(2) === 0 ? 'mt940' : 'camt.053'
+    // Nummern: keine, „6/1“ oder (camt) eine Seitenzahl
+    const numbering = int(format === 'mt940' ? 2 : 3)
+    const ledger = Array.from({ length: 1 + int(10) }, () => entry(day(int(4)), (rnd() < 0.5 ? 1 : -1) * (1 + int(2)) * 100, 'Miete'))
+      .sort((a, b) => (a.bookingDate < b.bookingDate ? -1 : a.bookingDate > b.bookingDate ? 1 : 0)).map((e, i) => ({ ...e, bankReference: refs === 1 ? `R${i}` : refs === 2 || (refs === 3 && int(2) === 0) ? 'SEPA' : null }))
+    // Das Konto in Blätter zerlegt, jedes mit dem Zeitraum seiner Umsätze oder alle mit dem ganzen
+    const whole = int(2) === 0
+    const files: BankStatement[] = []
+    let opening = 100000
+    for (let at = 0, n = 1; at < ledger.length; n++) {
+      const entries = ledger.slice(at, at + 1 + int(4))
+      at += entries.length
+      const closing = opening + net(entries)
+      files.push(statement([], whole ? day(0) : entries[0]?.bookingDate ?? '', whole ? day(3) : entries.at(-1)?.bookingDate ?? '',
+        { format, statementId: numbering === 1 ? `6/${n}` : numbering === 2 ? 'AZ' : `Blatt ${n}`, ...(numbering === 2 ? { page: n } : {}), entries, openingBalanceCents: opening, closingBalanceCents: closing, file: `${n}` }))
+      opening = closing
+    }
+    const copies = int(3) === 0 ? [statement(ledger, day(int(2)), day(2 + int(2)), { format, statementId: '99', file: 'kopie' })].map((s) => {
+      const before = 100000 + net(ledger.filter((e) => e.bookingDate < (s.fromDate ?? '')))
+      return { ...s, openingBalanceCents: before, closingBalanceCents: before + net(s.entries) }
+    }) : []
+    const expected = ledger.map((e) => `konto-0 ${e.bookingDate} ${e.amountCents} Miete`).sort()
+    const p = plan(shuffled([...files, ...copies]), empty())
+    const got = booked(apply(empty(), p))
+    if (trouble(p) === 0) assert.deepEqual(got, expected, `ZIP, Runde ${round}`)
+    if (numbering > 0 && copies.length === 0 && refs === 1) assert.deepEqual(got, expected, `ZIP mit Nummern und Kennungen, Runde ${round}`)
+    let single = empty()
+    let findings = 0
+    for (const [i, f] of shuffled([...files, ...copies]).entries()) {
+      const one = plan([f], single, `einzeln-${i}`)
+      findings += trouble(one)
+      single = apply(single, one)
+    }
+    if (findings === 0) assert.deepEqual(booked(single), expected, `einzeln, Runde ${round}`)
+  }
+})
+
+// Seiten eines Auszugs, wie Banken sie als camt.053 aufteilen: Anfangssaldo nur auf der ersten, Endsaldo nur auf der letzten,
+// dazwischen Zwischensalden (`interim`) oder nichts Verwertbares. `net` trägt die Seiten weiter.
+const MAX: Partial<BankEntry> = { counterpartyName: 'Max Muster', counterpartyIban: 'DE02300209000106531065' }
+function pagesOf(entries: BankEntry[][], over: (n: number) => Partial<BankStatement>, interim: boolean): BankStatement[] {
+  let balance = 100000
+  return entries.map((list, i) => {
+    const [opening, closing] = [balance, balance + net(list)]
+    balance = closing
+    const [first, last] = [i === 0, i === entries.length - 1]
+    return statement([], '2025-06-01', '2025-06-30', {
+      entries: list, openingBalanceCents: first ? opening : null, closingBalanceCents: last ? closing : null,
+      ...(first && last ? {} : { partial: { opening: interim || first ? opening : null, closing: interim || last ? closing : null } }), ...over(i + 1),
+    })
+  })
+}
+
+test('#1324 drei Seiten mit eigener Nummer, Umbruch mitten im Tag: auch die Miete des zweiten Mieters', () => {
+  const split = [[entry('2025-06-02', 100), entry('2025-06-03', 85000)], [entry('2025-06-03', 85000, 'Miete', MAX)], [entry('2025-06-04', 600)]]
+  for (const interim of [true, false]) {
+    for (const over of [(n: number) => ({ statementId: `M-${n}`, page: n }), (n: number) => ({ statementId: `M-${n}` }), () => ({ statementId: 'M' })]) {
+      const pages = pagesOf(split, over, interim)
+      for (const order of bothWays(pages)) {
+        const p = plan(order.map((s, i) => ({ ...s, file: `${i}.xml` })), empty())
+        assert.equal(p.writes.transactions.length, 4)
+        assert.deepEqual(p.findings, [])
+        assert.equal(plan(order, empty()).writes.transactions.length, 4, 'als eine Datei')
+      }
+      // Einzeln eingelesen geht die Miete nie still verloren
+      const [first, second] = pages
+      if (!first || !second) assert.fail()
+      const p = plan([second], apply(empty(), plan([first], empty(), 'erste')), 'zweite')
+      assert.equal(p.writes.transactions.length + asked(p).length, 1)
+    }
+  }
+})
+
+test('#1324 eine Datei mit Seiten ohne Zwischensalden: die gleiche Miete auf zwei Seiten bleibt zweimal, der Endsaldo beweist es', () => {
+  const split = [[entry('2025-06-03', 85000)], [entry('2025-06-03', 85000)], [entry('2025-06-04', 600)]]
+  const p = plan(pagesOf(split, () => ({ statementId: 'M' }), false), empty())
+  assert.deepEqual(p.writes.transactions.map((t) => t.amountCents), [85000, 85000, 600])
+  assert.deepEqual(p.findings, [])
+  // Fehlt die mittlere Seite, geht die Summe nicht auf
+  const [a, , c] = pagesOf(split, () => ({ statementId: 'M' }), false)
+  if (!a || !c) assert.fail()
+  assert.match(plan([a, c], empty()).findings.map((f) => f.message).join(), /^Die Seiten dieses Auszugs ergeben zusammen nicht seinen Endsaldo \(850,00 € zu wenig\)/)
+})
+
+test('#1324 Import zurückgenommen, Tag inzwischen aus anderer Datei: das ZIP bringt den fehlenden Umsatz', () => {
+  const zip = [statement([entry('2025-06-03', 85000), entry('2025-06-03', 85000, 'Miete', MAX)], '2025-06-01', '2025-06-15', { file: 'a' }), statement([entry('2025-06-20', 100)], '2025-06-16', '2025-06-30', { file: 'b' })]
+  const full = apply(empty(), plan(zip, empty(), 'z'))
+  const gone = full.imports.find((i) => i.toDate === '2025-06-15')?.id
+  const back = { ...full, imports: full.imports.filter((i) => i.id !== gone), days: full.days.filter((d) => d.importId !== gone), transactions: full.transactions.filter((t) => t.importId !== gone) }
+  const other = apply(back, plan([statement([entry('2025-06-03', 85000)], '2025-06-03', '2025-06-03')], back, 'andere'))
+  const p = plan(zip, other, 'z')
+  assert.deepEqual(p.writes.transactions.map((t) => t.counterpartyName), ['Max Muster'])
+  assert.deepEqual(daysOf(apply(other, p)), ['konto-0 2025-06-03 1 85000 0', 'konto-0 2025-06-03 1 85000 0', 'konto-0 2025-06-20 1 100 0'])
+})
+
+test('#1324 alte Doppelte beiseitegelegt: ein weiterer Auszug zeigt den Tag als bekannt', () => {
+  const s = read(statement(june, '2025-06-01', '2025-06-30'))
+  const rent = s.transactions.find((t) => t.amountCents === 85000)
+  if (!rent) assert.fail()
+  const old: BankStock = { ...s, imports: s.imports.map((i) => ({ ...i, fingerprintVersion: 1 })), transactions: [...s.transactions, { ...rent, id: 'doppelt', setAside: 'other' }],
+    days: s.days.map((d) => (d.date === rent.bookingDate ? { ...d, entryCount: 2, creditCents: 170000 } : d)) }
+  const p = plan([statement(june, '2025-06-03', '2025-06-04')], old, 'neu')
+  assert.deepEqual([p.findings, p.summary.knownDays], [[], 2])
+  // Zwei echte gleiche, eine davon beiseite: Ein Auszug mit beiden stimmt weiter
+  const both = plan([statement([rent, rent].map((t) => entry(t.bookingDate, t.amountCents)), '2025-06-03', '2025-06-03')], old, 'neu2')
+  assert.deepEqual(both.findings, [])
+})
+
+test('Invariante #1324: Seiten mit und ohne Zwischensalden, als ZIP, als eine Datei und einzeln: nie falsch ohne Befund', () => {
+  const rnd = random(1325)
+  const int = (n: number) => Math.floor(rnd() * n)
+  const shuffled = <T>(list: readonly T[]): T[] => list.map((v) => ({ v, k: rnd() })).sort((a, b) => a.k - b.k).map(({ v }) => v)
+  for (let round = 0; round < 800; round++) {
+    const refs = int(3)
+    const ledger = Array.from({ length: 2 + int(7) }, () => entry(`2025-06-0${1 + int(3)}`, (rnd() < 0.7 ? 1 : -1) * (1 + int(2)) * 100, 'Miete', int(2) === 0 ? MAX : {}))
+      .sort((a, b) => (a.bookingDate < b.bookingDate ? -1 : a.bookingDate > b.bookingDate ? 1 : 0)).map((e, i) => ({ ...e, bankReference: refs === 0 ? null : refs === 1 ? `R${i}` : 'SEPA' }))
+    const split: BankEntry[][] = []
+    for (let at = 0; at < ledger.length;) {
+      split.push(ledger.slice(at, at + 1 + int(3)))
+      at += split.at(-1)?.length ?? 1
+    }
+    const numbering = int(3)
+    const pages = pagesOf(split, (n) => ({ statementId: numbering === 0 ? `M-${n}` : 'M', ...(numbering === 1 ? { page: n } : {}) }), int(2) === 0)
+    const expected = ledger.map((e) => `${e.bookingDate} ${e.amountCents} ${e.counterpartyIban}`).sort()
+    const check = (s: BankStock, findings: number, how: string) => {
+      if (findings === 0) assert.deepEqual(s.transactions.map((t) => `${t.bookingDate} ${t.amountCents} ${t.counterpartyIban}`).sort(), expected, `${how}, Runde ${round}`)
+    }
+    const zip = plan(shuffled(pages.map((s, i) => ({ ...s, file: `${i}` }))), empty())
+    check(apply(empty(), zip), trouble(zip), 'ZIP')
+    const one = plan(pages, empty())
+    check(apply(empty(), one), trouble(one), 'eine Datei')
+    let single = empty()
+    let findings = 0
+    for (const [i, s] of shuffled(pages).entries()) {
+      const p = plan([s], single, `einzeln-${i}`)
+      findings += trouble(p)
+      single = apply(single, p)
+    }
+    check(single, findings, 'einzeln')
+  }
+})
+
+// Der Vermieter sieht auf seinem Konto nach und beantwortet jede Frage nach dem, was dort steht
+// Eine Sammelbuchung aus zwei gleich hohen Posten, wie die Bank sie aufschlüsselt; auf dem Konto eine Zeile
+const batchOf = (date: string, cents: number, reference: string | null): BankEntry[] => [{}, MAX].map((who, i) => entry(date, cents, 'Miete',
+  { ...who, bankReference: reference === null ? null : `${reference}-${i + 1}`, batch: { reference, part: i + 1, parts: 2, totalCents: 2 * cents } }))
+
+type Booked = { bookingDate: string; amountCents: number; counterpartyIban: string | null; counterpartyName: string | null }
+const singleKey = (l: Booked): string => `${l.bookingDate}|${l.amountCents}|${l.counterpartyIban}|${l.counterpartyName}`
+const batchKey = (date: string, cents: number): string => `${date}|${cents}|Sammelbuchung`
+function planAnswered(statements: BankStatement[], stock: BankStock, sha: string, ledger: readonly BankEntry[]): ImportPlan {
+  const decisions: ImportDecision[] = []
+  let p = plan(statements, stock, sha)
+  const held = new Map<string, number>()
+  const hold = (key: string) => held.set(key, (held.get(key) ?? 0) + 1)
+  for (const t of [...stock.transactions, ...p.writes.transactions]) if ((t.batchPart ?? 1) === 1) hold(t.batchTotalCents === null ? singleKey(t) : batchKey(t.bookingDate, t.batchTotalCents))
+  const truth = ledger.filter((e) => (e.batch?.part ?? 1) === 1).map((e) => (e.batch ? batchKey(e.bookingDate, e.batch.totalCents) : singleKey(e)))
+  while (asked(p).length > 0) {
+    for (const q of asked(p)) {
+      const key = q.parts > 0 ? batchKey(q.bookingDate, q.amountCents) : singleKey(q)
+      const extra = Math.max(0, Math.min(q.count, truth.filter((k) => k === key).length - (held.get(key) ?? 0)))
+      for (let n = 0; n < extra; n++) hold(key)
+      decisions.push({ type: 'line', key: q.key, separate: extra > 0, extra })
+    }
+    p = plan(statements, stock, sha, decisions)
+  }
+  return p
+}
+const lineTexts = (list: readonly { bookingDate: string; amountCents: number; counterpartyIban: string | null; purpose: string }[]): string[] =>
+  list.map((e) => `${e.bookingDate} ${e.amountCents} ${e.counterpartyIban} ${e.purpose}`).sort()
+const NOBODY: Partial<BankEntry> = { counterpartyName: null, counterpartyIban: null }
+
+test('#1324 vier Seiten-Dateien im ZIP, Mitte nur mit Zwischensalden: die Miete von Max neben einer gleich hohen ohne Zahler', () => {
+  for (const max of ['Miete', 'Miete Juni']) {
+    for (const first of [entry('2025-06-17', 85000, 'Miete', NOBODY), entry('2025-06-17', 85000, 'Miete', MAX)]) {
+      const split = [[entry('2025-06-16', 100), first], [entry('2025-06-17', 85000, max, MAX), entry('2025-06-17', -200)], [entry('2025-06-18', 300)], [entry('2025-06-19', 400)]]
+      for (const interim of [true, false]) {
+        const pages = pagesOf(split, (n) => ({ statementId: `P-${n}`, fromDate: null, toDate: null, file: `s${n}.xml` }), interim)
+        const p = plan(pages, empty())
+        assert.deepEqual(lineTexts(p.writes.transactions), lineTexts(split.flat()))
+        assert.equal(trouble(p), 0)
+      }
+    }
+  }
+})
+
+test('#1324 zwei Mittelseiten ohne Salden mit derselben Zeile: im ZIP zwei Umsätze, auch wenn die Dateien gleich sind', () => {
+  const twin = entry('2025-06-17', 85000)
+  const split = [[entry('2025-06-16', 100)], [twin], [twin], [entry('2025-06-18', 300)]]
+  const [a, b, c, d] = pagesOf(split, () => ({ statementId: 'P', fromDate: null, toDate: null }), false)
+  if (!a || !b || !c || !d) assert.fail()
+  for (const again of [undefined, true] as const) {
+    const p = plan([{ ...a, file: '1' }, { ...b, file: '2' }, { ...c, file: '3', ...(again ? { again } : {}) }, { ...d, file: '4' }], empty())
+    assert.deepEqual([p.writes.transactions.length, trouble(p)], [4, 0])
+  }
+  // Fehlt die letzte Seite mit dem Endsaldo, beweist nichts die zweite: eine Frage mit beiden Fundstellen
+  const open = plan([{ ...a, file: '1.xml' }, { ...b, file: '2.xml' }, { ...c, file: '3.xml' }], empty())
+  assert.equal(open.writes.transactions.length + asked(open).length, 3)
+  assert.ok(asked(open).every((q) => q.place !== q.other?.place && /„[23]\.xml“/.test(q.place)))
+})
+
+test('#1324 eine Datei, vier Stmt als Seiten eines Auszugs, ein Tag über drei Seiten: alle Umsätze', () => {
+  const [d10, d11] = ['2025-06-10', '2025-06-11']
+  const split = [[entry('2025-06-09', 100), entry(d10, 85000)], [entry(d10, 85000), entry(d10, 85000, 'Miete', MAX), entry(d10, -300)], [entry(d10, 85000), entry(d11, 500)], [entry(d11, 600), entry(d11, 700), entry(d11, 600)]]
+  for (const interim of [true, false]) {
+    for (const id of [(n: number) => ({ statementId: `S-${n}` }), () => ({ statementId: 'S' })]) {
+      const p = plan(pagesOf(split, id, interim), empty())
+      assert.deepEqual([p.writes.transactions.length, trouble(p)], [10, 0])
+    }
+  }
+})
+
+test('#1324 der Anfangssaldo des ganzen Auszugs auf jeder Seite beweist keine Kopie', () => {
+  const split = [[entry('2025-06-03', 85000)], [entry('2025-06-03', 85000, 'Miete', MAX)], [entry('2025-06-03', 600)]]
+  const pages = pagesOf(split, (n) => ({ statementId: `M-${n}` }), false).map((s) => (s.closingBalanceCents === null ? { ...s, openingBalanceCents: 100000, partial: { opening: 100000, closing: null } } : s))
+  let single = empty()
+  for (const [i, s] of pages.entries()) single = apply(single, planAnswered([s], single, `s${i}`, split.flat()))
+  assert.deepEqual(lineTexts(single.transactions), lineTexts(split.flat()))
+  assert.deepEqual(lineTexts(apply(empty(), planAnswered(pages, empty(), 'zip', split.flat())).transactions), lineTexts(split.flat()))
+})
+
+test('#1324 ein Nachtrag gehört dem Import, der ihn brachte: jeder der beiden lässt sich für sich zurücknehmen', () => {
+  const split = [[entry('2025-06-03', 85000)], [entry('2025-06-03', 85000, 'Miete', MAX)]]
+  const [one, two] = pagesOf(split, (n) => ({ statementId: `6/${n}`, partial: undefined }), true)
+  if (!one || !two) assert.fail()
+  const pages = [{ ...one, closingBalanceCents: 185000 }, { ...two, openingBalanceCents: 185000 }]
+  const without = (s: BankStock, sha: string): BankStock => {
+    const gone = new Set(s.imports.filter((i) => i.fileSha256 === sha).map((i) => i.id))
+    return { ...s, imports: s.imports.filter((i) => !gone.has(i.id)), days: s.days.filter((d) => !gone.has(d.importId)), transactions: s.transactions.filter((t) => !gone.has(t.importId)) }
+  }
+  const fromA = apply(empty(), plan(pages.slice(0, 1), empty(), 'A'))
+  const both = apply(fromA, plan(pages.slice(1), fromA, 'B'))
+  assert.deepEqual(daysOf(both), ['konto-0 2025-06-03 1 85000 0', 'konto-0 2025-06-03 1 85000 0'])
+  assert.deepEqual(daysOf(without(both, 'B')), daysOf(fromA))
+  const onlyB = without(both, 'A')
+  assert.deepEqual(onlyB.transactions.map((t) => t.counterpartyName), ['Max Muster'])
+  assert.deepEqual(daysOf(onlyB), ['konto-0 2025-06-03 1 85000 0'])
+  // Wieder eingelesen steht alles einmal da, in beiden Richtungen
+  for (const [rest, sha, page] of [[onlyB, 'A', pages[0]], [without(both, 'B'), 'B', pages[1]]] as const) {
+    if (!page) assert.fail()
+    const p = plan([page], rest, sha)
+    assert.deepEqual([lineTexts(apply(rest, p).transactions), trouble(p)], [lineTexts(split.flat()), 0])
+  }
+  // Der Monatsauszug kennt danach jeden Umsatz
+  const month = plan([statement(split.flat(), '2025-06-01', '2025-06-30', { openingBalanceCents: 100000, closingBalanceCents: 270000 })], both, 'M')
+  assert.deepEqual([month.writes.transactions, trouble(month)], [[], 0])
+})
+
+test('#1324 zwei gleiche Sammelbuchungen mit eigener Kennung: Seite 3, dann der ganze Auszug, dann Seite 2: jede einmal', () => {
+  const day = '2025-06-13'
+  const [one, two] = [batchOf(day, 85000, 'R25'), batchOf(day, 85000, 'R27')]
+  const split = [[entry('2025-06-12', 100)], one, [...two, entry('2025-06-16', 200)]]
+  const [, second, third] = pagesOf(split, (n) => ({ statementId: 'A', page: n }), false)
+  if (!second || !third) assert.fail()
+  const month = statement(split.flat(), '2025-06-01', '2025-06-15', { statementId: 'M', openingBalanceCents: 100000, closingBalanceCents: 100000 + 100 + 340000 })
+  let s = empty()
+  for (const [i, f] of [third, month, second].entries()) s = apply(s, plan([f], s, `d${i}`))
+  assert.deepEqual(s.transactions.filter((t) => t.bookingDate === day).map((t) => t.batchReference).sort(), ['R25', 'R25', 'R27', 'R27'])
+})
+
+test('Invariante #1324: ein Konto, in jeder Aufteilung eingelesen: nie still falsch, und mit Antworten stimmt es', () => {
+  const rnd = random(13241)
+  const int = (n: number) => Math.floor(rnd() * n)
+  const shuffled = <T>(list: readonly T[]): T[] => list.map((v) => ({ v, k: rnd() })).sort((a, b) => a.k - b.k).map(({ v }) => v)
+  for (let round = 0; round < 1500; round++) {
+    const who = [{}, MAX, NOBODY]
+    // Je Buchung eine Zeile oder eine Sammelbuchung in Posten; Kennungen: keine, je Buchung eine eigene oder nur manchmal eine
+    const [refs, batches] = [int(3), int(2) === 0]
+    const bookings = Array.from({ length: 2 + int(8) }, () => `2025-06-0${1 + int(3)}`).sort().map((date, i): BankEntry[] => {
+      const reference = refs === 1 || (refs === 2 && int(2) === 0) ? `R${i}` : null
+      return batches && int(3) === 0 ? batchOf(date, 100, reference) : [entry(date, (rnd() < 0.65 ? 1 : -1) * (1 + int(2)) * 100, 'Miete', { ...who[int(3)], bankReference: reference })]
+    })
+    // Manchmal steht eine nachgebuchte Buchung außer der Reihe
+    const late = int(4) === 0 && bookings.length > 4
+    if (late) bookings.splice(int(bookings.length), 0, ...bookings.splice(int(bookings.length), 1))
+    const ledger = bookings.flat()
+    const split: BankEntry[][] = []
+    for (let at = 0; at < bookings.length;) {
+      const page = bookings.slice(at, at + 1 + int(3))
+      split.push(page.flat())
+      at += page.length
+    }
+    // Salden auf jeder Seite, nur Zwischensalden, nur Anfang und Ende, oder der Anfangssaldo auf jeder Seite wiederholt
+    const [balances, numbering, mt940, ranged] = [int(4), int(4), int(4) === 0, int(3) > 0]
+    let pages = pagesOf(split, (n) => ({
+      statementId: mt940 || numbering === 0 ? `6/${n}` : numbering === 1 ? `M-${n}` : 'M', ...(numbering === 3 && !mt940 ? { page: n } : {}),
+      ...(mt940 ? { format: 'mt940' as const } : {}), ...(ranged || mt940 ? {} : { fromDate: null, toDate: null }),
+    }), balances !== 2 && balances !== 3)
+    if (balances === 0 || mt940) pages = pages.map((s) => ({ ...s, openingBalanceCents: s.openingBalanceCents ?? s.partial?.opening ?? null, closingBalanceCents: s.closingBalanceCents ?? s.partial?.closing ?? null, partial: undefined }))
+    if (mt940 && balances > 1) {
+      let balance = 100000
+      pages = pages.map((s) => ({ ...s, openingBalanceCents: balance, closingBalanceCents: (balance += net(s.entries)) }))
+    }
+    if (balances === 3 && !mt940) pages = pages.map((s) => (s.closingBalanceCents === null ? { ...s, openingBalanceCents: 100000, partial: { opening: 100000, closing: null } } : s))
+    // Daneben manchmal derselbe Zeitraum als Monatsauszug, als Tagesauszug oder als Bericht
+    // (ein Tagesauszug nennt dann andere Salden als seine Umsätze, siehe `from`)
+    const beside = late ? 4 * int(2) : int(5)
+    const day = `2025-06-0${1 + int(3)}`
+    const from = (d: string): number => 100000 + net(ledger.filter((e) => e.bookingDate < d))
+    const whole = (a: string, b: string, over: Partial<BankStatement>): BankStatement => {
+      const s = statement(ledger, a, b, over)
+      return { ...s, openingBalanceCents: from(a), closingBalanceCents: from(a) + net(s.entries) }
+    }
+    const extra = beside === 0 ? [whole('2025-06-01', '2025-06-15', { statementId: 'X' })] : beside === 1 ? [whole(day, day, { statementId: 'T' })] : beside === 2 ? [{ ...report(ledger, '2025-06-01', '2025-06-10') }] : []
+    const all = [...pages, ...extra]
+    const expected = lineTexts(ledger)
+    const check = (stock: BankStock, open: number, how: string): void => {
+      if (open === 0) assert.deepEqual(lineTexts(stock.transactions), expected, `${how}, Runde ${round}`)
+    }
+    const named = shuffled(all).map((s, i) => ({ ...s, file: `${i}.xml` }))
+    // Je Weg die Dateien, die nacheinander eingelesen werden. Nachgebuchtes nur zusammen: Kehrt dazu der Saldo zurück, verrät eine
+    // einzelne Seite nicht, dass sie außer der Reihe steht.
+    const half = int(all.length + 1)
+    const ways: [string, BankStatement[][]][] = [['ZIP', [named]], ['eine Datei', [all]], ...(late ? [] : [['einzeln', shuffled(all).map((s) => [s])] satisfies [string, BankStatement[][]]])]
+    // Halbe Auszüge in einem ZIP: Dass eine Seite fehlt, zeigen die Zwischensalden oder die Summe. Heben sich ihre Umsätze auf oder
+    // fehlen die Zwischensalden, sieht es niemand.
+    if (!late && (balances === 0 || mt940) && pages.every((s) => net(s.entries) !== 0)) ways.push(['zwei ZIP', [named.slice(0, half), named.slice(half)].filter((l) => l.length > 0)])
+    for (const [how, files] of ways) {
+      let [quiet, open] = [empty(), 0]
+      let [answered, findings] = [empty(), 0]
+      for (const [i, f] of files.entries()) {
+        const p = plan(f, quiet, `${how}-${i}`)
+        open += trouble(p)
+        quiet = apply(quiet, p)
+        const q = planAnswered(f, answered, `${how}-${i}`, ledger)
+        findings += q.findings.length
+        answered = apply(answered, q)
+      }
+      check(quiet, open, how)
+      check(answered, findings, `${how} mit Antworten`)
+      // Umsätze und Tagessummen passen immer zusammen
+      assert.equal(quiet.days.reduce((sum, d) => sum + d.entryCount, 0), quiet.transactions.filter((t) => (t.batchPart ?? 1) === 1).length)
+      // Noch einmal eingelesen ändert sich nichts, und „eine Zahlung“ bleibt es
+      // Beantwortetes ist gemerkt: Dieselbe Datei fragt nicht wieder
+      if (findings === 0) assert.equal(asked(plan(files.at(-1) ?? [], answered, `${how}-${files.length - 1}`)).length, 0, `${how} gemerkt, Runde ${round}`)
+      const again = planAnswered(files.at(-1) ?? [], answered, `${how}-${files.length - 1}`, ledger)
+      if (findings === 0) assert.deepEqual(again.writes.transactions, [], `${how} noch einmal, Runde ${round}`)
+    }
+  }
+})
+
+test('Invariante #1324: Nachgebuchtes mit Zwillingen in Tagesauszügen: nie still falsch, in einer Datei ohne Frage', () => {
+  const rnd = random(61075)
+  const int = (n: number) => Math.floor(rnd() * n)
+  for (let round = 0; round < 1500; round++) {
+    // Gebucht wird an Tag 1 bis 5; manche Buchung trägt einen früheren Buchungstag. Wenige Beträge, damit Zwillinge entstehen
+    const refs = int(3)
+    const booked = Array.from({ length: 3 + int(6) }, (_, i) => {
+      const day = 1 + int(5)
+      const reference = refs === 1 || (refs === 2 && int(2) === 0) ? `R${i}` : null
+      return { day, e: entry(`2025-06-0${int(3) === 0 ? 1 + int(day) : day}`, int(3) === 0 ? -85000 : 85000, 'Miete', { ...(int(4) === 0 ? NOBODY : MAX), bankReference: reference }) }
+    }).sort((a, b) => a.day - b.day)
+    const ledger = booked.map((b) => b.e)
+    const spanning = (a: number, b: number): BankStatement => {
+      const before = 100000 + net(booked.filter((x) => x.day < a).map((x) => x.e))
+      const own = booked.filter((x) => x.day >= a && x.day <= b).map((x) => x.e)
+      return statement([], `2025-06-0${a}`, `2025-06-0${b}`, { entries: own, statementId: `S${a}-${b}`, openingBalanceCents: before, closingBalanceCents: before + net(own) })
+    }
+    const daily = [1, 2, 3, 4, 5].filter((d) => booked.some((b) => b.day === d)).map((d) => spanning(d, d))
+    // Manchmal daneben derselbe Zeitraum in einem Stück, ein Teil davon oder ein zweiter Abruf der Tage, auch ohne Kennungen
+    const [from, bare] = [1 + int(4), int(2) === 0]
+    const second = (): BankStatement[] => daily.map((s) => ({ ...s, statementId: `Z${s.statementId}`, entries: s.entries.map((e) => (bare ? { ...e, bankReference: null } : e)) }))
+    const extra = [[], [], [spanning(1, 5)], [spanning(from, from + 1 + int(5 - from))], second(), [spanning(1, 5), ...second()]][int(6)] ?? []
+    const all = [...daily, ...extra.filter((s) => s.entries.length > 0)]
+    const mixed = all.map((s, i) => ({ s: { ...s, file: `${i}.xml` }, k: rnd() })).sort((a, b) => a.k - b.k).map(({ s }) => s)
+    const ways: [string, BankStatement[][]][] = [['eine Datei', [daily]], ['ZIP', [mixed]], ['der Reihe nach', daily.map((s) => [s])], ['einzeln', mixed.map((s) => [s])]]
+    for (const [how, files] of ways) {
+      let [quiet, open, answered, findings] = [empty(), 0, empty(), 0]
+      for (const [i, f] of files.entries()) {
+        const p = plan(f, quiet, `${how}-${i}`)
+        open += trouble(p)
+        quiet = apply(quiet, p)
+        const q = planAnswered(f, answered, `${how}-${i}`, ledger)
+        findings += q.findings.length
+        answered = apply(answered, q)
+      }
+      if (how === 'eine Datei') assert.equal(open, 0, `${how}, Runde ${round}`)
+      if (open === 0) assert.deepEqual(lineTexts(quiet.transactions), lineTexts(ledger), `${how}, Runde ${round}`)
+      // Bei einem zweiten Abruf weiß `planAnswered` nicht, ob nach der Kopie oder nach dem noch fehlenden Zwilling gefragt ist
+      if (findings === 0 && all.length === daily.length) assert.deepEqual(lineTexts(answered.transactions), lineTexts(ledger), `${how} mit Antworten, Runde ${round}`)
+    }
+  }
+})

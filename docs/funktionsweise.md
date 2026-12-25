@@ -664,7 +664,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Anteile (Reparaturen, Verwaltung) rechnest du nachvollziehbar heraus (BGH VIII ZR 27/07). Ob die Tätigkeit ein
    Arbeitsverhältnis ist (Minijob mit Anmeldung und Abgaben), prüft Mietfuchs nicht.
 9. **Kontoauszug** (im Mietkonto der Reiter „Kontoauszug“): Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
-   auch mehrere in einem ZIP). Eine Vorschau zeigt, was gespeichert wird, und fragt nach, wo Mietfuchs es
+   auch mehrere in einem ZIP; überschneiden sie sich, zählt jeder Umsatz einmal, und wo sich nicht erkennen lässt, ob zwei gleiche Umsätze eine Zahlung sind oder zwei, fragt die Vorschau). Eine Vorschau zeigt, was gespeichert wird, und fragt nach, wo Mietfuchs es
    nicht weiß: ein Konto, das noch nie eingelesen wurde, und ein Eingang von einer unbekannten IBAN
    (Mieteingang, Kaution oder privat). Nennt der Verwendungszweck die Mieternummer genau eines Mietverhältnisses
    oder passen Name und Betrag zu genau einem, ist die Antwort vorbelegt; bestätigt wird sie erst mit „Einlesen“. „Alle übrigen als privat“ beantwortet den Rest in
@@ -696,7 +696,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mietverhältnis mit dieser IBAN gehören kann (auch nicht als Miete eines anderen Monats, Kaution, Nachzahlung oder
    Rückstand, auch bei einem, das erst beginnt oder eben endete); genau die Summe der Mieten wird gelb als Aufteilung vorgeschlagen; ein Betrag, den du bisher immer
    demselben Mietverhältnis als Miete zugeordnet hast, gelb diesem. Ein Umsatz lässt sich auf mehrere Mietverhältnisse
-   aufteilen, beiseitelegen oder wieder lösen. Je Konto steht, ob es lückenlos eingelesen ist; über die
+   aufteilen, beiseitelegen oder wieder lösen. Je Konto steht, ob es lückenlos eingelesen ist und welche Umsätze noch auf eine Antwort warten; über die
    Einnahmen sagt das nichts. Das Cockpit nennt Umsätze, die noch nicht zugeordnet sind. Kontoauszüge
    gehen nie an eine KI: Der Eingang der Belege weist sie ab.
 10. **Ausstattung & Wartung**: Im Reiter „Geräte“ steht je Haus, Gemeinschaftseigentum und Wohnung, was eingebaut ist
