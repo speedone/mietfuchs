@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 // Datei → wie viele solche Zeilen, und warum sie keine Ablesungen ordnen (oder es dürfen)
 const ALLOWED: Record<string, { count: number; why: string }> = {
-  'shared/readingOrder.ts': { count: 1, why: 'die eine Stelle' },
+  'shared/readingOrder.ts': { count: 2, why: 'die eine Stelle: nach dem Tag, und für Listen je Tarif nach der entschiedenen Folge' },
   'shared/tariffs.ts': { count: 1, why: 'früheste Umstellung auf zwei Tarife: gesucht ist der Tag, nicht die Folge am Tag' },
   'server/src/monthlyInfo.ts': { count: 1, why: 'exactConsumption lehnt zwei Ablesungen am selben Tag ab' },
   'server/src/calc.ts': { count: 1, why: 'Zahlungen der Tilgung, keine Ablesungen' },

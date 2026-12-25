@@ -154,9 +154,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - **Zwei Zählerwechsel am selben Tag: Der Verbrauch hing an der Reihenfolge, in der sie eingetragen wurden.** Wurde ein Zähler
   an einem Tag zweimal gewechselt (etwa von 1.300 auf 0 und gleich danach von 0 auf 500) und der zweite Wechsel zuerst
   eingetragen, rechnete Mietfuchs einen negativen Verbrauch und ließ eine weitere Menge unverteilt; ändern ließ sich die
-  Reihenfolge nicht. Die eingetragene Reihenfolge bleibt, solange kein Stand zurückspringt; springt einer zurück und gibt es
-  genau eine Reihenfolge ohne Rücksprung, rechnet Mietfuchs mit dieser. Sonst bleibt es bei der eingetragenen Reihenfolge und
-  den Hinweisen dazu. Dasselbe gilt jetzt überall, wo der Stand eines solchen Tages gelesen wird: beim jüngsten Stand in Listen,
+  Reihenfolge nicht. Die eingetragene Reihenfolge bleibt, solange der Stand vor dem ersten Wechsel und die Ablesung nach dem
+  letzten dazu passen; springt der Stand dort zurück und gibt es genau eine Reihenfolge ohne Rücksprung, rechnet Mietfuchs mit
+  dieser. Sonst bleibt es bei der eingetragenen Reihenfolge und den Hinweisen dazu; was bisher richtig gerechnet wurde, ändert
+  sich nicht. Bei zwei Tarifen folgen HT und NT der Reihenfolge der Summe. Dasselbe gilt jetzt überall, wo der Stand eines solchen Tages gelesen wird: beim jüngsten Stand in Listen,
   Akte und Schnittstelle, bei der Rückfrage zu einem neuen Stand, beim Stromzähler einer Heizanlage an der Grenze der
   Heizperiode und beim Nachtragen des Stands NT. Abgeschlossene Abrechnungen bleiben, wie sie sind
   ([#1361](https://github.com/speedone/mietfuchs/issues/1361)).

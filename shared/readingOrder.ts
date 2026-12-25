@@ -4,28 +4,36 @@
 // Geordnet wird nach dem Tag. Am selben Tag gilt die Reihenfolge, in der die Ablesungen gespeichert sind. Die eine
 // Ausnahme sind **mehrere Zählerwechsel desselben Tages**, denn ihre Reihenfolge lässt sich in der Oberfläche nicht ändern:
 //
-// - **Die gespeicherte Reihenfolge bleibt, solange sie keinen Rücksprung ergibt**: vom Stand vor dem Tag zum Endstand des
-//   ersten Wechsels, vom neuen Stand eines Wechsels zum Endstand des nächsten, vom letzten neuen Stand zur Ablesung
-//   danach. Ein richtig eingetragener Tag wird also nie umgestellt, auch wenn eine andere Reihenfolge ebenfalls aufginge
-//   (altes Gerät zur Prüfung aus- und wieder eingebaut: von 1.300 auf 0, dann von 0,2 auf 1.300).
-// - **Ergibt sie einen Rücksprung, wird nur umgestellt, wenn genau ein anderes Ergebnis ohne Rücksprung bleibt.** Gezählt
-//   werden Ergebnisse, nicht Reihenfolgen: Bei 900 auf 0, 0 auf 0, 0 auf 0 ergeben mehrere Reihenfolgen dasselbe. Ein
-//   Ergebnis ist, mit welchem Stand der Tag beginnt und mit welchem er endet; was dazwischen liegt, summiert sich in
-//   jeder Reihenfolge gleich. Bleibt keines oder mehr als eines, bleibt die gespeicherte Reihenfolge mit ihren Hinweisen:
-//   Dann weiß nur der Vermieter, was am Zähler geschah.
+// - **Die gespeicherte Reihenfolge bleibt, solange sie am Rand nicht zurückspringt**: vom Stand vor dem ersten Wechsel des
+//   Tages zu dessen Endstand, vom neuen Stand des letzten Wechsels zur Ablesung danach. Was 0.29.0 richtig rechnete, ändert sich
+//   so nie: Ein richtig eingetragener Tag wird nicht umgestellt, auch wenn eine andere Reihenfolge ebenfalls aufginge (altes
+//   Gerät zur Prüfung aus- und wieder eingebaut: von 1.300 auf 0, dann von 0,2 auf 1.300) und auch nicht wegen eines
+//   Tippfehlers in einem Stand **zwischen** den Wechseln (1.300 auf 5 statt 0, dann 0 auf 40): Der fällt am selben Tag
+//   ohnehin heraus und ändert den Verbrauch davor und danach nicht.
+// - **Springt sie am Rand zurück, wird nur umgestellt, wenn genau ein anderes Ergebnis ganz ohne Rücksprung bleibt**, die
+//   Stände zwischen den Wechseln eingeschlossen. Gezählt werden Ergebnisse, nicht Reihenfolgen: Bei 900 auf 0, 0 auf 0,
+//   0 auf 0 ergeben mehrere Reihenfolgen dasselbe. Ein Ergebnis ist, mit welchem Stand der Tag beginnt und mit welchem er
+//   endet; was dazwischen liegt, summiert sich in jeder Reihenfolge gleich. Bleibt keines oder mehr als eines, bleibt die
+//   gespeicherte Reihenfolge mit ihren Hinweisen: Dann weiß nur der Vermieter, was am Zähler geschah.
 //
-// Fehlt die Ablesung davor oder danach, entfällt diese Prüfung; ohne beide ist jede Reihenfolge ohne Rücksprung, und die
-// gespeicherte bleibt. Gewöhnliche Ablesungen desselben Tages und ein Wechsel ohne Endstand behalten ihren Platz und
-// zählen bei der Prüfung mit. Geprüft wird der Stand, der verteilt wird (`value`, bei zwei Tarifen die Summe aus HT und
-// NT, shared/tariffs.ts); die Anzeige je Tarif ordnet ihre eigene Liste nach demselben Grundsatz.
+// Fehlt die Ablesung davor oder danach, entfällt diese Prüfung; ohne beide springt nichts zurück, und die gespeicherte
+// Reihenfolge bleibt. Gewöhnliche Ablesungen desselben Tages und ein Wechsel ohne Endstand behalten ihren Platz und
+// zählen bei der Prüfung mit.
+//
+// **Zwei Tarife** (shared/tariffs.ts): Entschieden wird einmal je Zähler und Tag, an dem Stand, der verteilt wird (`value`,
+// die Summe aus HT und NT). Die Listen je Tarif übernehmen diese Reihenfolge (`keepOrder`) und ordnen nicht für sich, sonst
+// gingen HT und NT nicht mehr in der Summe auf.
 //
 // Tage mit mehreren Wechseln unmittelbar hintereinander werden zusammen betrachtet, denn der Stand vor dem zweiten Tag ist
 // der neue Stand des letzten Wechsels am ersten; je Tag gilt dann, was über alle Anordnungen ohne Rücksprung eindeutig
 // ist. Ablesungen mehrerer Zähler in einer Liste werden je Zähler geordnet.
 //
-// **Grenze des Grundsatzes**: Eine falsch gespeicherte Reihenfolge, die zufällig keinen Rücksprung ergibt, bleibt. Das gibt
-// es ab drei Wechseln an einem Tag oder ohne Ablesung davor; mit Ablesung davor zeigt sie den Hinweis „Mehrere Ablesungen am
-// selben Tag“, weil die Stände dann nicht aneinander anschließen.
+// **Was deshalb unkorrigiert bleibt, wie in 0.29.0**: eine falsch gespeicherte Reihenfolge, die am Rand nicht zurückspringt.
+// Das sind ab drei Wechseln die in der Mitte vertauschten (derselbe Anfang und dasselbe Ende, der Verbrauch davor und
+// danach stimmt ohnehin, nur die Menge „nicht verteilt“ des Tages nicht), jede Reihenfolge ohne Ablesung davor, deren
+// letzter neuer Stand nicht über der Ablesung danach liegt, und der umgekehrt gespeicherte Wiedereinbau des alten Geräts
+// ohne Ablesung davor. Einen eigenen Hinweis gibt es dafür nicht; es bleibt bei „Mehrere Ablesungen am selben Tag“, wo
+// die Stände nicht aneinander anschließen.
 
 type Ordered = { date: string; value: number; meterId?: string | undefined; replacement?: boolean | null | undefined; oldEndValue?: number | null | undefined }
 
@@ -42,8 +50,20 @@ const ORDERS = [1, 1, 2, 6, 24, 120, 720]
 
 type Day = { from: number; to: number; places: number[] }
 
+// Ablesungen, deren Reihenfolge am Tag schon entschieden ist (Listen je Tarif): der Platz in der entschiedenen Folge.
+const DECIDED = new WeakMap<object, number>()
+/** Die Liste ist schon in der Reihenfolge, in der gerechnet wird; `orderReadings` behält sie für diese Ablesungen bei, auch in einem Ausschnitt. */
+export function keepOrder<R extends object>(ordered: readonly R[]): R[] {
+  ordered.forEach((r, n) => DECIDED.set(r, n))
+  return [...ordered]
+}
+
 // Die Ablesungen eines Zählers, nach dem Tag geordnet, in der Reihenfolge, in der gerechnet wird.
 function orderMeter<R extends Ordered>(list: R[]): R[] {
+  // Schon entschieden: nach dem Tag, am Tag nach dem Platz in der entschiedenen Folge.
+  if (list.length > 0 && list.every((r) => DECIDED.has(r))) {
+    return list.map((r, i) => ({ r, i })).sort((a, b) => (a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : (DECIDED.get(a.r) ?? 0) - (DECIDED.get(b.r) ?? 0) || a.i - b.i)).map((x) => x.r)
+  }
   // Tage mit mehreren Wechseln, unmittelbar aufeinanderfolgende als eine Gruppe
   const groups: Day[][] = []
   let previousTo = -1
@@ -64,15 +84,19 @@ function orderMeter<R extends Ordered>(list: R[]): R[] {
   let out = list
   for (const days of groups) {
     const [from, to] = [(days[0] as Day).from, (days[days.length - 1] as Day).to]
-    // Springt es an diesen Tagen irgendwo zurück: vom Stand davor, zwischen den Ablesungen, zur Ablesung danach?
-    const jumpsBack = (tried: readonly R[]): boolean => {
+    // Springt es an diesen Tagen zurück: vom Stand davor, zwischen den Ablesungen, zur Ablesung danach? `edges`: nur an den
+    // Rändern, also zum ersten Wechsel des Tages hin und vom letzten weg.
+    const edge = new Set(days.flatMap((d) => [d.places[0] as number, (d.places[d.places.length - 1] as number) + 1]))
+    const jumpsBack = (tried: readonly R[], edges: boolean): boolean => {
       for (let k = Math.max(from, 1); k <= to && k < tried.length; k++) {
+        if (edges && !edge.has(k)) continue
         const end = reached(tried[k] as R)
         if (end !== null && end - (tried[k - 1] as R).value < -NOISE) return true
       }
       return false
     }
-    if (!jumpsBack(out)) continue
+    // Der Auslöser ist bewusst eng: Nur ein Rücksprung am Rand zeigt, dass der Tag mit dem falschen Wechsel beginnt oder endet.
+    if (!jumpsBack(out, true)) continue
     if (days.reduce((a, d) => a * (ORDERS[d.places.length] ?? MAX_TRIED + 1), 1) > MAX_TRIED) continue
     // Je Tag die Ergebnisse ohne Rücksprung: womit der Tag beginnt und endet, dazu eine Reihenfolge, die es ergibt.
     const results = days.map(() => new Map<string, R[]>())
@@ -80,7 +104,7 @@ function orderMeter<R extends Ordered>(list: R[]): R[] {
     const walk = (n: number): void => {
       const day = days[n]
       if (!day) {
-        if (jumpsBack(tried)) return
+        if (jumpsBack(tried, false)) return
         days.forEach((d, m) => {
           const key = `${Math.round((reached(tried[d.from] as R) ?? NaN) / NOISE)}|${Math.round((tried[d.to - 1] as R).value / NOISE)}`
           const found = results[m] as Map<string, R[]>
