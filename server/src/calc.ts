@@ -1167,8 +1167,10 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: DayRange):
       : devices.every((d) => (d.from === null || d.from <= year.from || d.from > year.to) && (d.to === null || d.to >= year.to || d.to < year.from))),
     amount: (u, ranges, by) => perPool(ranges, (part) => plain(u, part, by)),
     outside: (r) => {
+      // Eine Direktzuordnung gilt einer Einheit; die ausgenommenen Tage jeder anderen gehen sie nichts an (#1380).
+      const concerned = item.key === 'direct' ? members.filter((u) => u.id === item.directUnitId) : members
       if (besides.length > 0) return perPool([r], (part) => part.reduce((a, x) => a + beside(x), 0))
-      const days = members.reduce((a, u) => a + plain(u, usageRanges(u, 'ausgenommen', r), 'outside'), 0)
+      const days = concerned.reduce((a, u) => a + plain(u, usageRanges(u, 'ausgenommen', r), 'outside'), 0)
       return type && only ? days + snapshot.units.reduce((a, u) => a + (only.has(u.id) ? 0 : flatPart(u, [r], 'outside')), 0) : days
     },
     mainRest,

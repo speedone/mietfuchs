@@ -144,9 +144,13 @@ export function ownedShares(input: OwnedShareInput): Map<string, number> {
 
   const affected = item.key === 'direct' ? units.filter((u) => u.id === item.directUnitId)
     : item.participantUnitIds ? units.filter((u) => item.participantUnitIds?.includes(u.id)) : units
-  const ratioOf = (amountOf: (r: DayRange) => number): number => {
+  // `beyond`: Der Teil in der Besitzzeit darf größer sein als das Ganze. Das gilt nur für den Rest des Hauptzählers (#1380): Er ist
+  // eine Differenz, und liegt der Verbrauch der Wohnungen vor allem außerhalb der Besitzzeit, misst der Hauptzähler in ihr mehr Rest
+  // als im ganzen Jahr, wo ein Teil davon gegen die Wohnungszähler aufgeht. Ein negativer Rest zählt als 0 (`mainRest`). Jede andere
+  // Menge wächst mit der Zeit, ihr Teil ist nie mehr als das Ganze.
+  const ratioOf = (amountOf: (r: DayRange) => number, beyond = false): number => {
     const all = amountOf(range)
-    return all > 0 ? (isEmptyWindow(inside) ? 0 : Math.min(1, Math.max(0, amountOf(inside) / all))) : average
+    return all > 0 ? (isEmptyWindow(inside) ? 0 : Math.min(beyond ? Infinity : 1, Math.max(0, amountOf(inside) / all))) : average
   }
   const sumUnits = (of: (u: SnapshotUnit) => number): number => affected.reduce((a, u) => a + of(u), 0)
   const unpaid = tenancies.filter((t) => (shares.get(t.id) ?? 0) === 0)
@@ -162,12 +166,12 @@ export function ownedShares(input: OwnedShareInput): Map<string, number> {
   })()
   const factorOf = (reason: LandlordReason): number => {
     switch (reason) {
-      case 'selfUse': return ratioOf((r) => selfAmount(r) + (selfRest > 0 ? selfRest * usage.mainRest([r]) : 0))
+      case 'selfUse': return ratioOf((r) => selfAmount(r) + (selfRest > 0 ? selfRest * usage.mainRest([r]) : 0), selfRest > 0)
       case 'outsideUnit': return ratioOf(usage.outside)
       case 'vacancy': return ratioOf((r) => sumUnits((u) => usage.amount(u, vacantRanges(u, tenancies, year, r), 'vacant')))
       case 'flatRate': case 'inclusive': case 'notAgreed': return ratioOf((r) => sumUnits((u) => unpaid.filter((t) => t.unitId === u.id)
         .reduce((a, t) => { const days = cut(costDays(t, u, year), r); return a + (isEmptyWindow(days) ? 0 : usage.amount(u, [days], t)) }, 0)))
-      case 'mainMeterRest': return ratioOf((r) => usage.mainRest([r]))
+      case 'mainMeterRest': return ratioOf((r) => usage.mainRest([r]), true)
       case 'customRest': return whole
       default: return average
     }

@@ -133,7 +133,7 @@ test('Kauf und Verkauf mit verbilligter Vermietung: Die Anlage V kürzt, und jed
 // Miete) kommt aus dem Bericht; **die Tage und Mengen der Besitzzeit rechnet der unabhängige Rechner**. Ein Tag zu früh
 // oder zu spät verschiebt den Anteil um rund ein 365stel der Position und fällt damit auf.
 test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der Besitzzeit, Tag für Tag gezählt', () => {
-  const seen = { checked: 0, cut: 0, bought: 0, sold: 0, firstOfMonth: 0, midMonth: 0, keys: new Set<string>() }
+  const seen = { checked: 0, negativeRest: 0, cut: 0, bought: 0, sold: 0, firstOfMonth: 0, midMonth: 0, keys: new Set<string>() }
   const failures: string[] = []
   for (let seed = 1; seed <= SEEDS * 3; seed++) {
     const { source, year, bought, sold } = ownershipDistributionStock(seed)
@@ -149,15 +149,22 @@ test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der 
     // bleiben hier aus.
     if (split.some((t) => { const own = source.tenancies.find((x) => x.id === t.tenancyId); return own?.costModel === 'flatRate' || own?.costModel === 'inclusive' })) continue
     for (const item of snapshot.costItems) {
-      // Nur Positionen, deren Anteil nach der Regel der Menge folgt: die gewöhnlichen Schlüssel ohne Sonderfall.
-      // **Nicht dabei: Direktzuordnung und Verbrauch.** Dort weicht der Kern in einem Teil der Bestände ab (Einheit zeitweise
-      // außerhalb, Rest des Hauptzählers), und welche Lesart die Regel meint, ließ sich nicht unabhängig klären (#1340).
-      if (!['area', 'units', 'persons', 'custom', 'devices', 'external'].includes(item.key)) continue
-      if (item.meterRest || item.doneByCaretaker || (item.notAgreedTenancyIds ?? []).length > 0 || item.serviceFrom !== undefined) continue
+      // Nur Positionen, deren Anteil nach der Regel der Menge folgt: die gewöhnlichen Schlüssel ohne Sonderfall, die
+      // Direktzuordnung und der Verbrauch (#1380). Beim Verbrauch nicht dabei ist ein Rest, der nach Zählern, Fläche, Personen
+      // oder Einheiten verteilt wird: Er folgt auch in der Besitzzeit dem Aufschlag des ganzen Jahres (steuer.md), Tag
+      // für Tag gerechnet käme etwas anderes heraus. Ein Rest, der beim Vermieter bleibt, und der Hauptzähler als Basis
+      // sind dabei.
+      if (!['area', 'units', 'persons', 'custom', 'devices', 'external', 'direct', 'meter'].includes(item.key)) continue
+      if ((item.meterRest && item.meterRest.key !== 'landlord') || item.doneByCaretaker || (item.notAgreedTenancyIds ?? []).length > 0 || item.serviceFrom !== undefined) continue
       const row = report.expenses.items.find((r) => r.costItemId === item.id)
       const own = dayByDay(snapshot, item, window)
       const whole = dayByDay(snapshot, item)
       if (!row || own.kind !== 'shares' || whole.kind !== 'shares' || whole.overlap) continue
+      // Misst der Hauptzähler im Jahr oder in der Besitzzeit weniger als die Wohnungszähler, ist der Rest negativ. Die
+      // Steuer zählt ihn dann als 0 (steuer.md); der Rechner hier zöge ihn von der Basis ab. Diese Bestände bleiben aus:
+      // Über 1.500 Startwerte waren sie die einzigen Abweichungen beim Verbrauch.
+      const negativeRest = (r: typeof own): boolean => (r.exact.get('mainMeterRest') ?? 0) * item.amountCents < 0 || r.selfRest * item.amountCents < 0
+      if (item.key === 'meter' && (negativeRest(own) || negativeRest(whole))) { seen.negativeRest++; continue }
       // Die Quote, wie der Bericht sie nennt (auf zwei Stellen abgeschnitten); unentgeltlich ist höchstens alles, auch wenn
       // das Entgelt durch Gutschriften unter 0 fällt.
       const raw = split.reduce((a, t) => a + (own.exact.get(t.tenancyId) ?? 0) * Math.min(1, 1 - (t.quotePercent ?? 100) / 100), 0)
@@ -174,7 +181,7 @@ test('Kauf und Verkauf: Gekürzt wird je Position der Anteil des Mieters in der 
   }
   if (process.env.INV_SHOW) console.log(failures.join("\n"))
   assert.deepEqual(failures.slice(0, 5), [], `${failures.length} Abweichungen`)
-  assert.ok(seen.cut > SEEDS && seen.bought > 0 && seen.sold > 0 && seen.firstOfMonth > 0 && seen.midMonth > 0 && seen.keys.size >= 6, `geprüft ${seen.checked}, gekürzt ${seen.cut}, Kauf ${seen.bought}, Verkauf ${seen.sold}, Monatserster ${seen.firstOfMonth}, im Monat ${seen.midMonth}, Schlüssel ${[...seen.keys]}`)
+  assert.ok(seen.cut > SEEDS && seen.bought > 0 && seen.sold > 0 && seen.firstOfMonth > 0 && seen.midMonth > 0 && seen.keys.size >= 8 && seen.negativeRest < seen.checked / 20, `negativer Rest ${seen.negativeRest}, geprüft ${seen.checked}, gekürzt ${seen.cut}, Kauf ${seen.bought}, Verkauf ${seen.sold}, Monatserster ${seen.firstOfMonth}, im Monat ${seen.midMonth}, Schlüssel ${[...seen.keys]}`)
 })
 
 // Umsatzsteuer auf die Miete je Monat, eigens gerechnet: Der Regelsatz ist 19 % (§ 12 Abs. 1 UStG). Bemessungsgrundlage ist
