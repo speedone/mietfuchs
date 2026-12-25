@@ -1288,11 +1288,11 @@ export const GLOSSARY = {
     points: [
       'Der eigene Posten steht im Mietkonto im Soll und in der Steuer bei der Miete.',
       'In die Betriebskostenabrechnung geht die Stellplatzmiete nie ein.',
-      'Ist der Stellplatz als eigene Einheit angelegt, wählen Sie ihn bei „Angelegter Stellplatz“: Er gilt dann für diese Zeit als vermietet. Einen Anteil an Kosten tragen weiter Sie.',
       'Eine Mieterhöhung der Wohnung lässt den eigenen Posten unverändert.',
     ],
     example: 'Kaltmiete 600 €, Stellplatz als eigener Posten 50 €, Vorauszahlung 200 €: Im Mietkonto stehen 850 € Soll je Monat, in der Steuer 7.800 € Miete im Jahr, davon 600 € Stellplatz.',
     more: [
+      { heading: 'Als Einheit angelegter Stellplatz', text: 'Haben Sie den Stellplatz als eigene Einheit angelegt, wählen Sie ihn am Mietverhältnis bei „Angelegter Stellplatz“. Er gilt dann für diese Zeit als vermietet. Seinen Anteil an den Kosten tragen weiter Sie.' },
       { heading: 'Ein Vertrag, ein Mietverhältnis', text: 'Stehen Wohnung und Stellplatz in einem Vertrag, ist das ein Mietverhältnis über Wohnraum, auch wenn die Stellplatzmiete getrennt ausgewiesen ist; der getrennte Betrag legt nur die Kalkulation offen. Die Vorschriften über die Mieterhöhung gelten deshalb auch für den Stellplatz (BGH, Beschluss vom 22.10.2024, VIII ZR 249/23, Rn. 24 bis 26). Eine Garage mit eigenem Vertrag legen Sie dagegen als eigene Einheit mit eigenem Mietverhältnis an.' },
       { heading: 'Bei der Mieterhöhung', text: 'Mietfuchs rechnet die Erhöhung der Kaltmiete der Wohnung und lässt den eigenen Posten unverändert. Eine Änderung der Stellplatzmiete zählt bei der Wartefrist mit. Die Kappungsgrenze gilt für die Kaltmiete von Wohnung und Stellplatz zusammen (BGH, VIII ZR 249/23, Rn. 42, 44): Mietfuchs rechnet sie auf die Summe am Stichtag und zieht den Stellplatz ab, wie er bleibt. Beispiel: 500 € Kaltmiete und 50 € Stellplatz am Stichtag, 20 % ergeben 660 €; kostet der Stellplatz inzwischen 60 €, darf die Kaltmiete auf höchstens 600 € steigen. Ist der Stellplatz in der Kaltmiete enthalten, vergleichen Sie mit einer Wohnung mit Stellplatz. Offen gelassen hat der BGH nur, wie die Vergleichsmiete dann zu bestimmen ist (Rn. 43).' },
       { heading: 'Bei der Kaution', text: 'Für die Höchstgrenze der Kaution zählt der eigene Posten zur Monatsmiete (Ableitung von Mietfuchs, siehe Kaution).' },
