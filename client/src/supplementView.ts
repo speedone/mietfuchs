@@ -71,6 +71,21 @@ export function excuseText(p: Pick<SupplementPreview, 'lateCents' | 'stand'>, de
   return 'Die Abrechnungsfrist ist abgelaufen. Der Vorbehalt hilft nur, soweit Sie ohne Ihr Verschulden nicht früher abrechnen konnten, etwa weil der Bescheid erst jetzt kam. Bewahren Sie den Nachweis über den Eingang auf.'
 }
 
+// Woher der Unterschied kommt (#1373). Kommt er nur aus der Rechnung von Mietfuchs, liegt keine neue Rechnung vor: Dann rät
+// Mietfuchs von der Nachberechnung nicht ab, aber auch nicht zu ihr. `null`, wenn es dazu nichts zu sagen gibt.
+export function supplementCauseNotice(p: Pick<SupplementPreview, 'cause'>): { level: 'warning' | 'hint'; title: string; text: string } | null {
+  const c = p.cause
+  if (!c || c.kind === 'inputs') return null
+  if (c.kind === 'unknown') {
+    return { level: 'hint', title: 'Woher kommt der Unterschied?', text: `Ob er aus der neuen Rechnung kommt oder daraus, dass Mietfuchs heute anders rechnet als beim Abschluss, lässt sich nicht feststellen: ${c.unknownReason === 'tooManyChanges' ? 'Seitdem wurde zu viel geändert, um es nachzurechnen' : 'Der Verlauf reicht nicht lückenlos zurück'}. Prüfen Sie die Beträge unten gegen die Rechnung.` }
+  }
+  if (c.kind === 'calculation') {
+    return { level: 'warning', title: 'Keine neue Rechnung, Mietfuchs rechnet nur anders', text: 'Seit dem Abschluss hat sich an diesen Kosten nichts geändert. Der Unterschied kommt nur daraus, dass Mietfuchs heute anders rechnet als damals. Dafür ist der Vorbehalt nicht gedacht: Er gilt Kosten, deren Rechnung noch fehlte. Steht sie noch aus, warten Sie mit der Nachberechnung.' }
+  }
+  const part = c.calculationCents ?? 0
+  return { level: 'hint', title: 'Mietfuchs rechnet auch anders als beim Abschluss', text: `Der Unterschied kommt nicht nur aus geänderten Angaben.${part === 0 ? ' Einen Teil macht aus, dass Mietfuchs heute anders rechnet; über alle Mieter gleicht er sich aus.' : ` Daraus, dass Mietfuchs heute anders rechnet, stammen über alle Mieter zusammen ${fmtEuro(Math.abs(part))} zugunsten ${part > 0 ? 'der Mieter' : 'des Vermieters'}.`}` }
+}
+
 // Neue Kosten nach der Frist, die entfallene derselben Kostenart ersetzen können (BGH VIII ZR 190/06, Rn. 13)
 export const REPLACEMENT_INTRO = 'In derselben Kostenart ist eine Position neu und eine abgerechnete entfallen. Nach Ablauf der Frist fordert Mietfuchs neue Kosten nicht und kürzt mit ihnen auch kein Guthaben. ' +
   'Hat die neue Position eine frühere nur ersetzt, etwa der Bescheid die Schätzung, ordnen Sie sie zu; dann zählt nur der Unterschied. Sind es andere Kosten, etwa die Haftpflicht statt der Gebäudeversicherung, ordnen Sie nichts zu.'

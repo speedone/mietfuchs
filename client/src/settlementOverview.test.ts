@@ -155,6 +155,8 @@ test('checkZones: oben Fehler, Warnungen und Abweichung, unten die Hinweise; der
   expect(checkZones(checkList([n('warning')]), false)).toEqual({ top: true, bottom: false, jump: 'top' })
   expect(checkZones(checkList([]), true)).toEqual({ top: true, bottom: false, jump: 'top' })
   expect(checkZones(checkList([]), false)).toEqual({ top: false, bottom: false, jump: null })
+  // #1373: ein Cent aus dem Runden steht nur bei den Hinweisen
+  expect(checkZones(checkList([]), false, true)).toEqual({ top: false, bottom: true, jump: 'bottom' })
 })
 
 // #762: Gewählt ist eine Anpassung, das Mietverhältnis endet aber vor ihrem Monat: Die Zeile sagt, warum der Brief nichts

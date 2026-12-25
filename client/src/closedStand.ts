@@ -34,7 +34,8 @@ export type DeviationSum = {
 // `null`, wenn sich nichts vergleichen ließ; sonst auch ohne Abweichung ein Ergebnis mit leeren Zeilen.
 export function deviationSum(cmp: SettlementComparison | undefined): DeviationSum | null {
   if (!cmp || !cmp.comparable) return null
-  const both = cmp.deviations.filter((d) => d.direction === 'tenant' || d.direction === 'landlord')
+  // Ein Cent aus dem Runden (#1373) ist kein Unterschied, den jemand prüfen müsste
+  const both = cmp.deviations.filter((d) => !d.rounding && (d.direction === 'tenant' || d.direction === 'landlord'))
   // Gleiche Namen (Durchsicht K4) mit der Wohnung unterschieden
   const nameOf = (d: { tenantName: string; unitName: string }) => d.tenantName || d.unitName
   const twice = new Set(cmp.deviations.map(nameOf).filter((n, i, all) => all.indexOf(n) !== i))
@@ -46,7 +47,7 @@ export function deviationSum(cmp: SettlementComparison | undefined): DeviationSu
     vat: both.flatMap((d) => (d.vat && d.vat.frozenVatCents !== d.vat.currentVatCents
       ? [{ name: label(d), frozenVatCents: d.vat.frozenVatCents, currentVatCents: d.vat.currentVatCents, sameAmount: d.differenceCents === 0, frozenBalanceCents: d.frozenBalanceCents, currentBalanceCents: d.currentBalanceCents }]
       : [])),
-    invoiceNumbers: [...new Set(cmp.deviations.flatMap((d) => (d.invoiceNumber ? [d.invoiceNumber] : [])))],
+    invoiceNumbers: [...new Set(cmp.deviations.flatMap((d) => (d.invoiceNumber && !d.rounding ? [d.invoiceNumber] : [])))],
   }
 }
 
@@ -57,7 +58,11 @@ export function deviationSentence(cmp: SettlementComparison | undefined): string
   if (cmp && !cmp.comparable) return 'Ob die heutige Rechnung abweicht, lässt sich nicht vergleichen (abgeschlossen mit einer älteren Version, oder die heutige Rechnung ist nicht möglich).'
   const sum = deviationSum(cmp)
   if (sum === null) return ''
-  if (sum.lines.length === 0 && sum.oneSided.length === 0 && sum.vat.length === 0) return 'Die heutige Rechnung ergibt dieselben Beträge wie der abgeschlossene Stand.'
+  if (sum.lines.length === 0 && sum.oneSided.length === 0 && sum.vat.length === 0) {
+    return cmp?.deviations.some((d) => d.rounding)
+      ? 'Die heutige Rechnung ergibt dieselben Beträge wie der abgeschlossene Stand, bis auf einen Cent durch Runden.'
+      : 'Die heutige Rechnung ergibt dieselben Beträge wie der abgeschlossene Stand.'
+  }
   const parts: string[] = []
   if (sum.lines.length > 0) {
     // Bei vielen Mietern die drei größten Unterschiede und die Zahl der übrigen (Durchsicht K4); die Summe steht immer da.
@@ -82,6 +87,8 @@ export function deviationSentence(cmp: SettlementComparison | undefined): string
       ? `${dir > 0 ? 'Im Guthaben' : 'In der Nachzahlung'} von ${v.name} stecken heute ${fmtEuro(Math.abs(v.currentVatCents))} Umsatzsteuer statt ${fmtEuro(Math.abs(v.frozenVatCents))}${tail}.`
       : `${v.name}: Umsatzsteuer im Ergebnis heute ${fmtEuro(v.currentVatCents)} statt ${fmtEuro(v.frozenVatCents)}${tail}.`)
   }
+  // Woher der Unterschied kommt (#1373), ausführlich auf der Seite Abrechnung
+  if (cmp?.cause === 'calculation') parts.push('Das liegt nur an der Rechnung von Mietfuchs, nicht an geänderten Angaben.')
   if (sum.invoiceNumbers.length > 0) {
     parts.push(sum.invoiceNumbers.length === 1
       ? `Schließen Sie neu ab, ist die Rechnung Nr. ${sum.invoiceNumbers[0] ?? ''} zu berichtigen.`

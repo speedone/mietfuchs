@@ -2,7 +2,8 @@
 // was der Mieter bekommen hat, und bleibt unberührt. Diese Datei sagt nur, ob die heutige
 // Rechnung je Mieter einen anderen Saldo ergäbe, und in welche Richtung. Warum, sagt sie nicht:
 // Eine Abweichung entsteht aus einer Korrektur an Mietfuchs ebenso wie aus einer Eingabe, die nach
-// dem Abschluss geändert wurde, und beides sieht an den Zahlen gleich aus.
+// dem Abschluss geändert wurde, und beides sieht an den Zahlen gleich aus. Den Grund ergänzt
+// `withCause` (deviationCause.ts, #1373) aus dem Verlauf; hier steht nur, was allein gerundet ist.
 //
 // Der eingefrorene Stand ist `unknown`: Er stammt womöglich aus einer früheren Version. Lässt er
 // sich nicht lesen, ist das Ergebnis „nicht vergleichbar“ und nicht „keine Abweichung“, denn das
@@ -16,7 +17,8 @@ import { openFrozen } from './frozenStand.ts'
 // `vat`: netto und Steuer im Saldo, nur mit Umsatzsteuer (`charge.balance`); `invoiceNumber` die Nummer der Rechnung.
 type Saldo = { tenancyId: string, tenantName: string, unitName: string, balanceCents: number, vat?: { netCents: number, vatCents: number }, invoiceNumber?: string }
 type CurrentSaldo = { tenancyId: string, tenantName: string, unitName: string, balanceCents: number, charge?: { balance: { netCents: number, vatCents: number } } }
-type Current = { statements: readonly CurrentSaldo[], legalBasis?: { values?: readonly AppliedValue[] } }
+type RoundingRow = { costItemId: string, totalCents: number, shareCents: number, labor35aCents?: number }
+type Current = { statements: readonly (CurrentSaldo & { prepaymentCents?: number, rows?: readonly RoundingRow[] })[], legalBasis?: { values?: readonly AppliedValue[] } }
 type FrozenValue = { id: string, title: string, text: string, value: unknown, validFrom: string | undefined, checkOnly: boolean | undefined }
 
 // Die eingefrorenen Rechtswerte (Heizung PR 1). Fehlt das Feld, wurde vor 0.11.0 abgeschlossen;
@@ -57,6 +59,50 @@ function valueChanges(frozen: FrozenValue[], current: readonly AppliedValue[]): 
   })
 }
 
+// Eine Position eines Mieters, soweit sie für „nur gerundet“ zählt (#1373)
+export type RoundedPart = { totalCents: number, shareCents: number, laborCents: number, laborKind?: string }
+// Nur gerundet: dieselben Kosten hinter jeder Position, und weder an einer Position noch insgesamt mehr als ein Cent Unterschied,
+// beim Anteil wie beim Lohnanteil nach § 35a EStG. Verschiebt sich zwischen zwei Positionen mehr, ist es kein Runden, auch wenn
+// der Saldo gleich bleibt.
+export function onlyRounded(was: ReadonlyMap<string, RoundedPart>, is: ReadonlyMap<string, RoundedPart>): boolean {
+  let total = 0
+  for (const id of new Set([...was.keys(), ...is.keys()])) {
+    const a = was.get(id)
+    const b = is.get(id)
+    const share = (b?.shareCents ?? 0) - (a?.shareCents ?? 0)
+    const labor = (b?.laborCents ?? 0) - (a?.laborCents ?? 0)
+    if (![a?.shareCents, b?.shareCents, a?.laborCents, b?.laborCents].some(Boolean)) continue
+    if ((a?.totalCents ?? 0) !== (b?.totalCents ?? 0) || Math.abs(share) > 1 || Math.abs(labor) > 1) return false
+    if ((a?.laborCents || b?.laborCents) && a?.laborKind !== b?.laborKind) return false
+    total += share
+  }
+  return Math.abs(total) <= 1
+}
+
+// Was hinter dem Saldo eines Mieters steht: Vorauszahlung und Positionen. Null, wenn der Stand es nicht nennt.
+type Basis = { prepaymentCents: number, parts: Map<string, RoundedPart> }
+const basisOf = (st: unknown, billed?: ReadonlyMap<string, RoundedPart>): Basis | null => {
+  const rows: unknown = st !== null && typeof st === 'object' ? Reflect.get(st, 'rows') : null
+  const prepayment: unknown = st !== null && typeof st === 'object' ? Reflect.get(st, 'prepaymentCents') : null
+  if (!Array.isArray(rows) || typeof prepayment !== 'number') return null
+  const parts = new Map<string, RoundedPart>()
+  for (const r of rows as unknown[]) {
+    if (r === null || typeof r !== 'object') return null
+    const [id, totalCents, shareCents]: unknown[] = ['costItemId', 'totalCents', 'shareCents'].map((k): unknown => Reflect.get(r, k))
+    const [labor, kind]: unknown[] = ['labor35aCents', 'labor35aKind'].map((k): unknown => Reflect.get(r, k))
+    if (typeof id !== 'string' || typeof totalCents !== 'number' || typeof shareCents !== 'number') return null
+    parts.set(id, { totalCents, shareCents, laborCents: typeof labor === 'number' ? labor : 0, ...(typeof kind === 'string' ? { laborKind: kind } : {}) })
+  }
+  for (const [id, part] of billed ?? []) parts.set(id, part)
+  return { prepaymentCents: prepayment, parts }
+}
+export const frozenBases = (raw: unknown, billed?: BilledParts): Map<string, Basis | null> => {
+  const list: unknown = Reflect.get(openFrozen(raw) ?? {}, 'statements')
+  return new Map(Array.isArray(list) ? list.map((st: unknown) => { const id = String(st !== null && typeof st === 'object' ? Reflect.get(st, 'tenancyId') : ''); return [id, basisOf(st, billed?.get(id))] }) : [])
+}
+// Je Mietverhältnis die Positionen, wie eine Nachberechnung sie zuletzt berechnet hat (Anteil 0: entfallen)
+export type BilledParts = ReadonlyMap<string, ReadonlyMap<string, RoundedPart>>
+
 function readStatements(raw: unknown): Saldo[] | null {
   const value = openFrozen(raw)
   if (value === null) return null
@@ -93,7 +139,7 @@ function readStatements(raw: unknown): Saldo[] | null {
 // eingefrorene Stand trotzdem lesbar, und das Ergebnis heißt „nicht vergleichbar“.
 // `invoiceNumbers` (D3): je Mieter die geltende Rechnung aus dem Archiv; sie geht der Nummer im Stand vor (eine nach dem
 // Abschluss ausgestellte steht nicht darin).
-export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (() => Current), deadline: string, today: string, invoiceNumbers?: ReadonlyMap<string, string>, supplements?: ReadonlyMap<string, number>): SettlementComparison {
+export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (() => Current), deadline: string, today: string, invoiceNumbers?: ReadonlyMap<string, string>, supplements?: ReadonlyMap<string, number>, billedParts?: BilledParts): SettlementComparison {
   const deadlinePassed = today > deadline
   // #1021: Eine Nachberechnung hat den Saldo schon fortgeschrieben; verglichen wird mit beidem zusammen.
   const before = readStatements(frozen)?.map((s) => ({ ...s, balanceCents: s.balanceCents + (supplements?.get(s.tenancyId) ?? 0) }))
@@ -109,6 +155,8 @@ export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (
     ...(s.charge ? { vat: { netCents: s.charge.balance.netCents, vatCents: s.charge.balance.vatCents } } : {}),
   }]))
   const then = new Map(before.map((s) => [s.tenancyId, s]))
+  const bases = frozenBases(frozen, billedParts)
+  const currentBases = new Map(current.statements.map((s) => [s.tenancyId, basisOf(s)]))
   const ids = [...new Set([...then.keys(), ...now.keys()])]
   const deviations: SettlementDeviation[] = []
   for (const id of ids) {
@@ -123,6 +171,10 @@ export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (
     if (!a && !b) continue
     const who = b ?? a
     if (!who) continue
+    const basis = bases.get(id) ?? null
+    const nowBasis = currentBases.get(id) ?? null
+    const rounding = a !== undefined && b !== undefined && Math.abs(difference) <= 1 && (vat === null || Math.abs(vat.frozenVatCents - vat.currentVatCents) <= 1) &&
+      basis !== null && nowBasis !== null && basis.prepaymentCents === nowBasis.prepaymentCents && onlyRounded(basis.parts, nowBasis.parts)
     deviations.push({
       tenancyId: id,
       tenantName: who.tenantName,
@@ -133,6 +185,7 @@ export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (
       direction: !a ? 'added' : !b ? 'removed' : difference > 0 ? 'tenant' : 'landlord',
       ...(vat ? { vat } : {}),
       ...(a && (invoiceNumbers?.get(id) ?? a.invoiceNumber) ? { invoiceNumber: invoiceNumbers?.get(id) ?? a.invoiceNumber } : {}),
+      ...(rounding ? { rounding: true as const } : {}),
     })
   }
   return { comparable: true, deviations, valueChanges: valueChanges(readValues(frozen), current.legalBasis?.values ?? []), deadline, deadlinePassed }

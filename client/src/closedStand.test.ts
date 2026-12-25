@@ -112,3 +112,13 @@ test('#699: Versand je Mieter im Titel und in der Rückfrage vor dem Wiederöffn
   expect(q.message).toContain('Versendet ist diese Abrechnung an Adler am 12.03.2026, noch nicht an Berger.')
   expect(q.message).toContain('„Noch nicht versendet“ gilt nur für diese Fassung: Nach dem neuen Abschluss tragen Sie es bei Berger wieder ein.')
 })
+
+test('#1373: Ein Cent aus dem Runden ist kein Unterschied; kommt er nur aus der Rechnung von Mietfuchs, steht es dabei', () => {
+  const cent: SettlementDeviation = { ...dev('Clemens', -1000, -1001), rounding: true }
+  expect(deviationSentence(cmp([cent]))).toBe('Die heutige Rechnung ergibt dieselben Beträge wie der abgeschlossene Stand, bis auf einen Cent durch Runden.')
+  expect(deviationSum(cmp([cent]))?.lines).toEqual([])
+  const text = deviationSentence({ ...cmp([cent, dev('Anna', -1000, -3000)]), cause: 'calculation' })
+  expect(text).toMatch(/nur an der Rechnung von Mietfuchs, nicht an geänderten Angaben/)
+  expect(text).not.toMatch(/Clemens/)
+  expect(deviationSentence({ ...cmp([dev('Anna', -1000, -3000)]), cause: 'unknown' })).not.toMatch(/Das liegt/)
+})

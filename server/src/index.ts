@@ -53,7 +53,7 @@ import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { FREE_LETTER_REQUEST_LIMIT } from '../../shared/freeLetter.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { LedgerAccounts } from './api/ledger.ts'
-import type { SupplementPreview, SupplementsAnswer, TenantClaims, TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, DemandLetterKind, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { SettlementComparison, SupplementPreview, SupplementsAnswer, TenantClaims, TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, DemandLetterKind, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -74,7 +74,9 @@ import { insertObjection, objectionClosings, openObjections, readObjections, rem
 import { objectionLate, versionFor } from '../../shared/objection.ts'
 import { setDispatch } from './db/settlementDispatches.ts'
 import { insertSupplement, readSupplements, removeSupplement, setSupplementSentAt } from './db/supplements.ts'
-import { openReservations, reservationsIn, supplementBalances, supplementOf, withHeatingPlants } from './supplement.ts'
+import { openReservations, reservationsIn, supplementBalances, supplementOf, supplementParts, withHeatingPlants } from './supplement.ts'
+import { closedVersionOf, frozenReplayed, replayedOf, supplementCause, withCause, type Replayed } from './deviationCause.ts'
+import { measureAtClosing, REPLAY_LIMIT, type ReplayAnchor } from './db/closingReplay.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately, monthSpanText } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
@@ -3501,7 +3503,8 @@ async function heatingSettlementAnswer(target: { plant: HeatingPlant, period: Bi
     const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     const statements = withArchivedInvoices(frozenStatements, archive)
-    const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
+    const compared = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
+    const deviation = await explainDeviation(stock, closed, 'closed_heating_settlements', target.plant.propertyId, compared, (s) => computeHeating(s, s.heatingPlants.find((p) => p.id === target.plant.id) ?? target.plant, target.period))
     const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true, letters: frozenLettersOf(stand) }) : []
     return { selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending }
@@ -3651,6 +3654,45 @@ app.put('/api/properties/:id/period', async (req, res) => {
 
 const supplementsOfClosed = (stock: Stock, closedId: string) => (stock.supplements ?? []).filter((x) => x.closedId === closedId)
 const supplementBalancesOf = (stock: Stock, closedId: string) => supplementBalances(supplementsOfClosed(stock, closedId).map((x) => x.stand))
+const billedPartsOf = (stock: Stock, closedId: string) => supplementParts(supplementsOfClosed(stock, closedId).map((x) => x.stand))
+
+// Was die heutige Berechnung aus den Angaben von damals macht (#1373, db/closingReplay.ts). Gemerkt je Datenbank: Das Ergebnis
+// hängt nur an Abschluss und Tag, denn spätere Änderungen nimmt der Verlauf ja zurück. Aus demselben Grund gilt auch ein
+// gescheiterter oder zu langer Versuch für den Tag; nach jeder Änderung wiederholt, stünde der Server immer wieder.
+type ReplayedStatements = Parameters<typeof replayedOf>[0]
+const REPLAYS_KEPT = 200
+const replays = new WeakMap<Database, Map<string, Replayed | 'tooMany' | null>>()
+async function replayAt(db: Database, anchor: ReplayAnchor, propertyId: string, compute: (stock: Stock) => ReplayedStatements, limit: number): Promise<Replayed | 'tooMany' | null> {
+  const memo = replays.get(db) ?? new Map<string, Replayed | 'tooMany' | null>()
+  replays.set(db, memo)
+  const key = `${anchor.table}:${anchor.id}:${today()}`
+  const known = memo.get(key)
+  if (known !== undefined) return known
+  const value = await measureAtClosing(db, anchor, propertyId, (stock) => replayedOf(compute(stock)), limit)
+  if (memo.size >= REPLAYS_KEPT) memo.clear()
+  memo.set(key, value)
+  return value
+}
+// Den Grund ergänzen, nur wenn etwas abweicht: Alles andere kostet nichts.
+async function explainDeviation(stock: Stock, closed: { id: string; settlement: unknown }, table: ReplayAnchor['table'], propertyId: string, cmp: SettlementComparison, compute: (stock: Stock) => ReplayedStatements): Promise<SettlementComparison> {
+  if (!cmp.comparable || cmp.deviations.length === 0) return cmp
+  const supplements = table === 'closed_settlements' ? supplementsOfClosed(stock, closed.id) : []
+  const then = await readData((db) => replaysOf(db, { table, id: closed.id }, supplements, propertyId, compute))
+  const explained = withCause(cmp, frozenReplayed(closed.settlement), replayedOf(compute(stock)), then.replays, supplements.map((x) => x.stand))
+  return { ...explained, versions: { closed: closedVersionOf(closed.settlement), current: APP_VERSION }, ...(then.tooMany && explained.cause === 'unknown' ? { unknownReason: 'tooManyChanges' as const } : {}) }
+}
+// Je Ereignis (Abschluss, dann jede Nachberechnung) ein Versuch; die Obergrenze teilen sie sich, denn alle halten den Server auf.
+async function replaysOf(db: Database, closing: ReplayAnchor, supplements: readonly { id: string }[], propertyId: string, compute: (stock: Stock) => ReplayedStatements): Promise<{ replays: (Replayed | null)[]; tooMany: boolean }> {
+  const anchors: ReplayAnchor[] = [closing, ...supplements.map((x) => ({ table: 'supplementary_settlements' as const, id: x.id }))]
+  const out: (Replayed | null)[] = []
+  let tooMany = false
+  for (const anchor of anchors) {
+    const value = await replayAt(db, anchor, propertyId, compute, Math.floor(REPLAY_LIMIT / anchors.length))
+    if (value === 'tooMany') tooMany = true
+    out.push(value === 'tooMany' ? null : value)
+  }
+  return { replays: out, tooMany }
+}
 
 // Liefert die abgeschlossene (eingefrorene) Abrechnung, falls vorhanden - sonst live berechnet.
 // Eine Funktion für die Route der Oberfläche und die Schnittstelle (#1244): Beide zeigen dieselben Zahlen.
@@ -3682,7 +3724,8 @@ async function settlementAnswer(property: string, period: BillingPeriod): Promis
     const archive = await readData((db) => archivedInvoices(db, property, period.key))
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     const statements = withArchivedInvoices(frozenStatements, archive)
-    const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers, supplementBalancesOf(stock, closed.id))
+    const compared = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers, supplementBalancesOf(stock, closed.id), billedPartsOf(stock, closed.id))
+    const deviation = await explainDeviation(stock, closed, 'closed_settlements', property, compared, (s) => settlementOf(s, property, period))
     const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true, letters: frozenLettersOf(stand) }) : []
     return { selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending }
@@ -3899,9 +3942,11 @@ async function overviewPartFor(stock: Stock, property: Property, period: Billing
       operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }, await ends(stand.statements, null)), `objekt:${property.id}`, period.key)
       // Die Abweichung braucht keine Datenbank (Integrationsdurchsicht 0.28, C1): auch ohne `io`, für die Auswertung
       // „Ergebnisse der Abrechnungen über die Jahre“ außerhalb der Schlange
-      const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day, undefined, supplementBalancesOf(stock, closed.id)))
-      if (changed && changed.comparable && changed.deviations.length > 0) {
-        deviation = `Die heutige Rechnung ergäbe bei ${changed.deviations.length === 1 ? 'einem Mietverhältnis' : `${changed.deviations.length} Mietverhältnissen`} andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.`
+      const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day, undefined, supplementBalancesOf(stock, closed.id), billedPartsOf(stock, closed.id)))
+      // Ein Cent aus dem Runden (#1373) ist keine Abweichung, die jemand prüfen müsste
+      const differing = changed?.comparable ? changed.deviations.filter((d) => !d.rounding).length : 0
+      if (differing > 0) {
+        deviation = `Die heutige Rechnung ergäbe bei ${differing === 1 ? 'einem Mietverhältnis' : `${differing} Mietverhältnissen`} andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.`
       }
     }
   } else {
@@ -5785,7 +5830,15 @@ app.get('/api/settlement/:period/supplements', async (req, res) => {
   res.json(await readData((db) => supplementsNow(db, req)))
 })
 app.post('/api/settlement/:period/supplements/preview', async (req, res) => {
-  res.json(await readData(async (db) => computeSupplement(db, req, await supplementScope(db, req))))
+  res.json(await readData(async (db) => {
+    const scope = await supplementScope(db, req)
+    const preview = await computeSupplement(db, req, scope)
+    if (preview.stand.statements.every((s) => s.rows.every((r) => r.differenceCents === 0))) return preview
+    // #1373: woher der Unterschied kommt. Nur in der Vorschau; Beträge und Marke hängen nicht daran.
+    const then = await replaysOf(db, { table: 'closed_settlements', id: scope.closed.id }, scope.supplements, scope.property, (s) => settlementOf(s, scope.property, scope.period))
+    const cause = supplementCause(preview.stand, then.replays, scope.supplements.map((x) => x.stand))
+    return cause === undefined ? preview : { ...preview, cause: { ...cause, ...(cause.kind === 'unknown' && then.tooMany ? { unknownReason: 'tooManyChanges' as const } : {}) } }
+  }))
 })
 app.post('/api/settlement/:period/supplements', async (req, res) => {
   res.status(201).json(await writeData(async (db) => {

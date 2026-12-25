@@ -41,7 +41,7 @@ describe('Abweichung eines abgeschlossenen Jahres (#56)', () => {
     expect(allein?.lines).toEqual([{ id: 'law:hkv.cut.not-by-consumption', text: 'Rechtswert geändert: Kürzung bei nicht verbrauchsabhängiger Abrechnung von 15 % auf 12 %.' }])
     const mit = deviationView(cmp({ valueChanges: [change], deviations: [{ tenancyId: 't', tenantName: 'Meier', unitName: 'EG', frozenBalanceCents: 0, currentBalanceCents: 100, differenceCents: 100, direction: 'tenant' }] }))
     expect(mit?.title).toBe('Die heutige Berechnung weicht vom abgeschlossenen Stand ab')
-    expect(mit?.lines.map((l) => l.id)).toEqual(['t', 'law:hkv.cut.not-by-consumption'])
+    expect(mit?.lines.map((l) => l.id)).toEqual(['t', 'objection', 'law:hkv.cut.not-by-consumption'])
   })
 
   // Durchsicht von #246, G-K6: Mit einem Wert, der nur der Prüfung dient, wurde nichts gerechnet.
@@ -54,5 +54,60 @@ describe('Abweichung eines abgeschlossenen Jahres (#56)', () => {
     expect(v?.lines).toEqual([{ id: 'law:co2.price', text: 'Prüfwert geändert: CO₂-Preis je Tonne (Plausibilität) von 64,20 €/t auf 65,10 €/t.' }])
     // N1 (Runde 2): dieselbe Beschriftung, die der Hinweis `law.value-overridden` nennt.
     expect(v?.lines[0]?.text.startsWith(`${VALUE_CHANGE_LABEL.check}:`)).toBe(true)
+  })
+
+  // #1373: woher der Unterschied kommt
+  const adler = { tenancyId: 'a', tenantName: 'Adler', unitName: 'EG', frozenBalanceCents: -34959, currentBalanceCents: -38292, differenceCents: -3333, direction: 'landlord' as const }
+  const versions = { closed: '0.29.0', current: '0.30.0' }
+
+  test('nur die Rechnung von Mietfuchs: sagt es, nennt beide Versionen und drängt nicht zur Nachberechnung', () => {
+    const c = cmp({ deviations: [{ ...adler, cause: 'calculation', calculationCents: -3333 }], cause: 'calculation', versions })
+    const v = deviationView(c)
+    expect(v?.level).toBe('warning')
+    expect(v?.title).toBe('Mietfuchs rechnet heute anders als beim Abschluss')
+    expect(v?.intro).toMatch(/nur aus der Rechnung von Mietfuchs.*Version 0\.29\.0.*Version 0\.30\.0.*Eine Nachberechnung brauchen Sie deswegen nicht.*öffnen Sie sie/)
+    expect(v?.lines[0]?.text).not.toMatch(/Davon|Das kommt nur/)
+    expect(deviationView(cmp({ ...c, versions: { closed: '0.30.0', current: '0.30.0' } }))?.intro).not.toMatch(/Version/)
+    expect(deviationView(c, { sent: true })?.intro).toMatch(/Die verschickte Abrechnung bleibt.*öffnen Sie sie wieder/)
+    expect(deviationView(c, { sent: true, supplemented: true })?.intro).toMatch(/noch nicht verschickt, löschen Sie sie.*Ist sie verschickt, .*gesondert/)
+    expect(v?.intro).toMatch(/Die heutige Rechnung ist die berichtigte/)
+  })
+
+  test('geänderte Angaben, beides oder nicht feststellbar: je ein eigener Satz, keine Vermutung als Tatsache', () => {
+    const inputs = deviationView(cmp({ deviations: [{ ...adler, cause: 'inputs', calculationCents: 0 }], cause: 'inputs', versions }))
+    expect(inputs?.intro).toMatch(/haben sich Angaben geändert.*Seite Verlauf/)
+    expect(inputs?.intro).not.toMatch(/rechnet heute/)
+    const both = deviationView(cmp({ deviations: [{ ...adler, differenceCents: -1000, cause: 'both', calculationCents: -3333 }, { ...adler, tenancyId: 'b', tenantName: 'Berger', cause: 'inputs', calculationCents: 0 }], cause: 'both', versions }))
+    expect(both?.lines[0]?.text).toMatch(/Davon aus der Rechnung von Mietfuchs 33,33\s€ zugunsten des Vermieters, aus geänderten Angaben 23,33\s€ zugunsten des Mieters\./)
+    expect(both?.lines[1]?.text).toMatch(/Das kommt nur aus geänderten Angaben\./)
+    const open = deviationView(cmp({ deviations: [adler], cause: 'unknown', versions: { closed: null, current: '0.30.0' } }))
+    expect(open?.intro).toMatch(/Entweder .* oder .*lässt sich hier nicht feststellen/)
+    expect(open?.intro).not.toMatch(/Version/)
+  })
+
+  test('zu viele Änderungen: eigener Satz statt „reicht nicht zurück“', () => {
+    const v = deviationView(cmp({ deviations: [adler], cause: 'unknown', unknownReason: 'tooManyChanges', versions }))
+    expect(v?.intro).toMatch(/seit dem Abschluss wurde zu viel geändert/)
+    expect(v?.intro).not.toMatch(/reicht nicht lückenlos/)
+  })
+
+  test('zugunsten des Mieters: bis zum Ende der Einwendungsfrist kann er es verlangen, danach in der Regel nicht mehr', () => {
+    const v = deviationView(cmp({ deviations: [{ ...adler, differenceCents: 3333, direction: 'tenant', cause: 'calculation', calculationCents: 3333 }], cause: 'calculation', versions }))
+    const all = v?.lines.map((l) => l.text).join(' ') ?? ''
+    expect(all).toMatch(/zwölf Monate.*§ 556 Abs\. 3 Satz 5 und 6 BGB.*danach/i)
+    expect(all).not.toMatch(/geboten/)
+    // Einmal für alle, und nur, wenn etwas zugunsten eines Mieters abweicht
+    expect(v?.lines.at(-1)?.id).toBe('objection')
+    expect(deviationView(cmp({ deviations: [{ ...adler, cause: 'calculation' }], cause: 'calculation' }))?.lines.some((l) => l.id === 'objection')).toBe(false)
+  })
+
+  test('ein Cent aus dem Runden: ruhiger Hinweis, neben anderen Unterschieden eine Zeile', () => {
+    const cent = { ...adler, tenancyId: 'c', tenantName: 'Clemens', differenceCents: -1, rounding: true as const }
+    const only = deviationView(cmp({ deviations: [cent], cause: 'calculation', versions }))
+    expect([only?.level, only?.lines]).toEqual(['hint', []])
+    expect(only?.intro).toMatch(/Clemens \(EG\).*beim Runden.*nichts zu tun/)
+    const mixed = deviationView(cmp({ deviations: [cent, { ...adler, cause: 'calculation', calculationCents: -3333 }], cause: 'calculation', versions }))
+    expect(mixed?.level).toBe('warning')
+    expect(mixed?.lines.map((l) => l.id)).toEqual(['a', 'rounding'])
   })
 })

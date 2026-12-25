@@ -13,7 +13,7 @@ import { startPrint, type PrintOutput } from '../printJob'
 import { withProperty } from '../property'
 import { sentAtRefusal } from '../sentAtStep'
 import { softBreak } from '../softBreak'
-import { backdatedText, choiceOf, confirmedReplaces, effectText, excuseText, keyChanges, lateEarlierText, lateShippingText, lateText, NOT_REPLACED, replacementLabel, REPLACEMENT_INTRO, reservationText, resultText, supplementLetterView, supplementTitle, type Choice, type SupplementLetterView } from '../supplementView'
+import { backdatedText, choiceOf, confirmedReplaces, effectText, excuseText, keyChanges, lateEarlierText, lateShippingText, lateText, NOT_REPLACED, replacementLabel, REPLACEMENT_INTRO, reservationText, resultText, supplementCauseNotice, supplementLetterView, supplementTitle, type Choice, type SupplementLetterView } from '../supplementView'
 import type { Supplement, SupplementPreview, SupplementsAnswer } from '../types'
 import { useSaving } from '../useSaving'
 import Card from './Card'
@@ -146,6 +146,7 @@ function NewSupplementDrawer({ path, propertyId, answer, onSaved, onClose }: Com
   const late = p ? lateText(p, answer.deadline) : null
   const earlier = p ? lateEarlierText(p) : null
   const excuse = p ? excuseText(p, answer.deadlinePassed) : null
+  const cause = p ? supplementCauseNotice(p) : null
   const keys = p ? keyChanges(p.stand) : []
   async function submit() {
     if (categories.length === 0) { errors.report([{ field: 'categories', short: 'Kostenart wählen', text: 'Wählen Sie mindestens eine Kostenart.' }]); return }
@@ -162,7 +163,7 @@ function NewSupplementDrawer({ path, propertyId, answer, onSaved, onClose }: Com
   }
   return (
     <Drawer open title="Nachberechnung anlegen" width={720} onClose={onClose} value={{ categories, receivedOn, claimLate, chosen }} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
-      actions={<button type="button" className="btn" disabled={saving.busy || !p} onClick={() => void saving.run(submit)}>Nachberechnung anlegen</button>}>
+      actions={<button type="button" className={p?.cause?.kind === 'calculation' ? 'btn secondary' : 'btn'} disabled={saving.busy || !p} onClick={() => void saving.run(submit)}>Nachberechnung anlegen</button>}>
       <div className="field-group">
         <p className="muted m-0">Mietfuchs rechnet den Zeitraum mit den heute erfassten Kosten und stellt nur den Unterschied bei den gewählten Kostenarten in Rechnung. Die Abrechnung selbst bleibt, wie sie versandt wurde.</p>
         <fieldset className="field-group">
@@ -187,6 +188,7 @@ function NewSupplementDrawer({ path, propertyId, answer, onSaved, onClose }: Com
             <div>Das Schreiben rechnet mit dem neuen Schlüssel. War der Wechsel nicht gewollt oder nicht vereinbart, stellen Sie auf der Seite Kosten zuerst den bisherigen Schlüssel ein.</div>
           </NoticeBox>
         )}
+        {cause && <NoticeBox level={cause.level} title={cause.title} action={cause.text} />}
         {excuse && <NoticeBox level="hint" title="Nach der Abrechnungsfrist" action={excuse} />}
         {p?.notes.map((n) => <NoticeBox key={n} level="hint" title="Bitte prüfen" action={n} />)}
         {replacements.length > 0 && (

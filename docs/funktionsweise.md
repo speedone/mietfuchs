@@ -461,7 +461,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Was bis dahin nicht abgerechnet ist, lässt sich danach in der Regel nicht mehr nachfordern (§ 556 Abs. 3 BGB, BGH
    VIII ZR 190/06), außer die Verspätung ist nicht zu vertreten.
    Vor dem Versand wird die Abrechnung **abgeschlossen** und damit eingefroren; ändert sich danach
-   etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Ist sie
+   etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Dabei steht der Grund:
+   Du hast seitdem Angaben geändert, eine neuere Version von Mietfuchs rechnet anders, oder beides. Reicht der Verlauf
+   nicht lückenlos bis zum Abschluss zurück (er hält zwölf Monate, und das Einspielen eines Backups unterbricht ihn) oder wurde seitdem sehr viel geändert, sagt
+   Mietfuchs, dass sich der Grund nicht feststellen lässt. Rechnet nur Mietfuchs anders, brauchst du deswegen keine
+   Nachberechnung; ein einzelner Cent aus dem Runden ist nur ein Hinweis
+   ([#1373](https://github.com/speedone/mietfuchs/issues/1373)). Ist sie
    an die Mieter gegangen, hältst du das mit „Als versendet markieren“ und dem Datum des Versands fest;
    ein Datum nach heute oder vor dem Ende des Abrechnungszeitraums nimmt Mietfuchs nicht an.
    Ging die Abrechnung an einen Mieter an einem anderen Tag oder noch gar nicht, trägst du das mit „Versand …“ in seiner
