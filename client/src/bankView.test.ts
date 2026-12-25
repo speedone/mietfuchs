@@ -152,6 +152,12 @@ describe('Sätze', () => {
     expect(coverageText(account({ gapAfter: '2025-01-31', gapBefore: '2025-02-02' }))).toBe('Zwischen 31.01.2025 und 02.02.2025 fehlt ein Auszug oder die Salden schließen nicht an.')
     expect(coverageText(account({ gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true }))).toBe('Zwei Auszüge überschneiden sich vom 08.06.2025 bis 10.06.2025, ihre Salden passen aber nicht zu den eingelesenen Umsätzen. Fehlt dort ein Umsatz, lesen Sie einen Auszug ein, der diese Tage ganz enthält, etwa den Monatsauszug. Steht einer doppelt da, nennt Mietfuchs ihn bei diesem Konto eigens, mit dem Auszug, den Sie dafür zurücknehmen.')
     expect(coverageText(account({ gapAfter: '2025-06-08', gapBefore: '2025-06-08', overlapping: true }))).toMatch(/überschneiden sich am 08\.06\.2025,/)
+    // #1384: Die Auszüge schließen an, aber in einem passen die Umsätze nicht zum Endsaldo
+    const off = (differenceCents: number, toDate = '2025-06-30') => ({ unbalanced: { fromDate: '2025-06-01', toDate, fileName: 'juni.xml', differenceCents }, chain: { from: '2025-01-01', to: '2025-06-30' } })
+    expect(coverageText(account(off(-85000))).replace(/\u00a0/g, ' ')).toBe('Im Auszug vom 01.06.2025 bis 30.06.2025 („juni.xml“) ergeben Anfangssaldo und eingelesene Umsätze 850,00 € weniger als den Endsaldo: Dort fehlt wohl ein Umsatz. Lesen Sie die Datei noch einmal ein. Bleibt der Hinweis, nehmen Sie den Auszug unten mit „Zurücknehmen …“ zurück und lesen Sie sie neu ein.')
+    expect(coverageText(account(off(100, '2025-06-01')))).toMatch(/^Im Auszug vom 01\.06\.2025 \(„juni\.xml“\) ergeben Anfangssaldo und eingelesene Umsätze 1,00\s€ mehr als den Endsaldo: Dort steht wohl ein Umsatz doppelt da\./)
+    expect(coverageText(account(off(-85000)))).not.toMatch(/lückenlos/)
+    expect(coverageText({ ...account(off(-85000)), openLines: [{ id: 'o', bookingDate: '2025-06-03', amountCents: 85000, count: 1, fileName: 'juni.xml' }] })).toBe('Die Auszüge vom 01.01.2025 bis 30.06.2025 schließen aneinander an, aber es sind noch Umsätze offen.')
     expect(coverageText(account(null))).toBe('Ob das Konto lückenlos eingelesen ist, lässt sich erst mit Auszügen sagen, die Anfangs- und Endsaldo nennen.')
     for (const c of [null, { from: '2025-01-01', to: '2025-03-31' }]) expect(coverageText(account(c))).not.toMatch(/vollständig|GoBD|revisionssicher/)
   })

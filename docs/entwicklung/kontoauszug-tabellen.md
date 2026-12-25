@@ -75,6 +75,12 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   früheren mit diesen Tagessummen selbst aufgehen; sonst ist es eine Lücke über die Tage der Überlappung (`overlapping`).
   Gleiche Salden an den Enden genügen weiter wie zuvor, auch in einer Überlappung (Anfangssaldo auf dem Vortag); die neue
   Regel schließt nur zusätzlich an und macht aus keinem „lückenlos“ eine Lücke.
+- **Geht ein Auszug auf?** (#1384, `unbalancedOf`): Je Auszug der Kette Anfangssaldo plus Tagessummen gegen den Endsaldo; geht
+  es sicher nicht auf, heißt das Konto nicht „lückenlos“, sondern nennt Auszug und Differenz (`unbalanced`). **Kein Fehlalarm
+  geht vor**: Sicher zum Auszug gehören nur seine eigenen Zeilen an inneren Tagen; Zeilen am ersten und letzten Tag (Vortag,
+  Ende um 00:00 Uhr) und Zeilen anderer Auszüge (dasselbe oder dort nachgebucht) dürfen dazugehören oder nicht. Ungesagt bleibt
+  es bei CSV und Tagesbericht im Zeitraum, ausgelassenen Tagen, Nachgebuchtem und bei Importen, zu denen schon die Meldung
+  über doppelte Umsätze (#1324) spricht; mit offenen Umsätzen gilt deren Satz.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
   des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün

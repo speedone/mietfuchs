@@ -66,7 +66,8 @@ async function shown(s: Server): Promise<Shown> {
   } finally { close() }
   assert.deepEqual(files.map((f) => f.id).sort(), account.imports.map((i) => i.id).sort(), 'die Route nennt jeden gespeicherten Auszug')
   const c = account.coverage
-  return { files, booked, said: c === null ? {} : 'from' in c ? { covered: c } : { gap: c } }
+  // Geht ein Auszug nicht auf (#1384), ist das Konto weder lückenlos noch hat es eine Lücke; die Probe sieht es an den Salden
+  return { files, booked, said: c === null || 'unbalanced' in c ? {} : 'from' in c ? { covered: c } : { gap: c } }
 }
 
 type World = { truth: Entry[]; start: number; slices: { from: string; to: string }[]; left: { from: string; to: string } | null }
@@ -213,6 +214,48 @@ test('P3 (#1383): zwei teilweise überlappende Auszüge gelten als lückenlos; p
       assert.deepEqual(healed.said, whole, `${fault}: der Hinweis ist weg`)
       assert.deepEqual(onceProbe(truth, healed.booked), [], `${fault}: jeder Umsatz wieder genau einmal`)
       assert.deepEqual(statementProbe(healed.files, healed.booked, healed.said), [], fault)
+    } finally { await s.stop() }
+  }
+})
+
+// #1384: Ein Auszug, dessen Anfangssaldo und eingelesene Umsätze nicht den Endsaldo ergeben, macht das Konto nicht „lückenlos“.
+// Über die Routen, mit dem Weg, den der Satz der Karte nennt: noch einmal einlesen, sonst zurücknehmen und neu einlesen.
+test('P3 (#1384): fehlt in einem Auszug ein Umsatz oder steht einer doppelt da, nennt das Konto Zeitraum und Differenz, und der genannte Weg behebt es', async () => {
+  const truth: Entry[] = [['2025-06-02', 100], ['2025-06-09', 85_000], ['2025-06-15', 700]].map(([d, c], k) => ({ bookingDate: String(d), amountCents: Number(c), purpose: `Umsatz ${k}` }))
+  const month = statement(truth, 0, '2025-06-01', '2025-06-30')
+  const whole = { covered: { from: '2025-06-01', to: '2025-06-30' } }
+  const said = async (s: Server) => (await s.api<BankAccountInfo[]>('/api/bank/accounts'))[0]?.coverage ?? assert.fail('keine Aussage')
+  for (const fault of ['Umsatz fehlt', 'Umsatz doppelt'] as const) {
+    const s = await fixedServer()
+    try {
+      assert.equal(await read(s, month, 'juni.xml'), 200)
+      assert.deepEqual((await shown(s)).said, whole)
+      const { db, close } = await besideServer(s.dataDir)
+      try {
+        if (fault === 'Umsatz fehlt') {
+          await db.delete(bankTransactions).where(eq(bankTransactions.bookingDate, '2025-06-09'))
+          await db.delete(bankDays).where(eq(bankDays.date, '2025-06-09'))
+        } else {
+          // Ein doppelter Umsatz in einem Bestand von heute; für die aus 0.29.0 gibt es die eigene Meldung (#1324)
+          const [rent] = await db.select().from(bankTransactions).where(eq(bankTransactions.bookingDate, '2025-06-09'))
+          await db.insert(bankTransactions).values({ ...(rent ?? assert.fail('kein Umsatz')), id: 'doppelt' })
+          await db.update(bankDays).set({ entryCount: 2, creditCents: 170_000 }).where(eq(bankDays.date, '2025-06-09'))
+        }
+      } finally { close() }
+      const difference = fault === 'Umsatz fehlt' ? -85_000 : 85_000
+      assert.deepEqual(await said(s), { unbalanced: { fromDate: '2025-06-01', toDate: '2025-06-30', fileName: 'juni.xml', differenceCents: difference }, chain: whole.covered }, fault)
+      // Erster Schritt des Satzes: die Datei noch einmal einlesen
+      await read(s, month, 'juni.xml')
+      if (fault === 'Umsatz doppelt') {
+        assert.ok('unbalanced' in await said(s), 'noch einmal einlesen nimmt keinen Umsatz weg')
+        // Zweiter Schritt: zurücknehmen und neu einlesen
+        const account = (await s.api<BankAccountInfo[]>('/api/bank/accounts'))[0] ?? assert.fail('kein Konto')
+        for (const i of account.imports) assert.equal((await fetch(`${s.base}/api/bank/imports/${i.id}`, { method: 'DELETE' })).status, 200)
+        assert.equal(await read(s, month, 'juni.xml'), 200)
+      }
+      const healed = await shown(s)
+      assert.deepEqual(healed.said, whole, `${fault}: der Hinweis ist weg`)
+      assert.deepEqual(onceProbe(truth, healed.booked), [], `${fault}: jeder Umsatz genau einmal`)
     } finally { await s.stop() }
   }
 })
