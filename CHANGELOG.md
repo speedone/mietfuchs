@@ -78,6 +78,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Zu welchem Haus oder welcher Wohnung ein Darlehen gehört, wählen Sie jetzt direkt im Feld „Gehört zu“, beim Anlegen und
+  später. Jahreswerte und Dokumente ziehen mit um. Stehen beim bisherigen Haus Zinsen als Kostenposition, nennt Mietfuchs
+  sie vor dem Speichern und verschiebt sie nicht, weil sie in die Steuerübersicht eingehen
+  ([#1312](https://github.com/speedone/mietfuchs/issues/1312)).
+- Nach dem Anlegen eines Darlehens öffnet sich gleich „Jahreswerte und Dokumente“, wo Sie Verträge und Jahresauszüge ablegen.
+  Das Fenster „Darlehen anlegen“ weist darauf hin ([#1308](https://github.com/speedone/mietfuchs/issues/1308)).
 - Der Bericht „Belegung“ nennt die Kaltmiete von heute in der Liste, ohne dass Sie „Mieter“ aufklappen. Darunter steht, was
   dazugehört: ein Stellplatz, enthaltene Nebenkosten, hinzukommende oder enthaltene Umsatzsteuer
   ([#1276](https://github.com/speedone/mietfuchs/issues/1276)).

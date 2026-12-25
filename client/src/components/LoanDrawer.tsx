@@ -1,12 +1,15 @@
 // Das Seitenfenster „Darlehen anlegen/bearbeiten“ (#1148, Schritt 3): die Stammdaten und, erst über „Auf mehrere aufteilen“,
 // die Aufteilung auf Objekte und Wohnungen. Prüfung und Rumpf in loanForm.ts. Jahreswerte stehen im LoanYearsDrawer.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
-import { addPart, addSplit, amountChangeOf, amountHint, divide, effectiveForm, isTopUp, loanBody, loanToForm, newLoanForm, placeGroups, removeLoanQuestion, removePart, removeSplit, restText, setPart, setSplitFrom, topUpForm, undivide, type LoanField, type LoanForm, type PlaceGroup } from '../loanForm'
+import { candidateText, interestLeftBehind, itemYear } from '../financingForm'
+import { addPart, addSplit, amountChangeOf, amountHint, divide, effectiveForm, isTopUp, leftProperties, loanBody, loanToForm, newLoanForm, placeGroups, removeLoanQuestion, removePart, removeSplit, restText, savedText, setPart, setSplitFrom, setWholePlace, topUpForm, undivide, undividedPlace, wholePlace, type LoanField, type LoanForm, type PlaceGroup } from '../loanForm'
+import { loanPropertyIds } from '../../../shared/loans.ts'
 import { hasTerms } from '../loanTermsForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, refreshSeen, staleText, type StaleFields } from '../staleRecord'
-import type { Loan, Property, Unit } from '../../../shared/types.ts'
+import type { CostItem, ItemFinancing, Loan, Property, Unit } from '../../../shared/types.ts'
+import { andList } from '../../../shared/wording.ts'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
 import { useFormError, type FormErrors } from './ErrorSummary'
@@ -14,6 +17,7 @@ import { useConfirm, useToast } from './feedback'
 import Field, { FieldMessage } from './Field'
 import IbanInput from './IbanInput'
 import LoanTermsFields from './LoanTermsFields'
+import { NoticeBox } from './Notice'
 import Term from './Term'
 
 const STALE_FIELDS: StaleFields = {
@@ -21,10 +25,34 @@ const STALE_FIELDS: StaleFields = {
 }
 type Name = Pick<Property, 'id' | 'name'>
 
+// Zinsen, die bei einem verlassenen Objekt als Kostenposition stehen (#1312); `null`: ließ sich nicht prüfen
+type Behind = { propertyId: string; items: CostItem[] | null; assigned: boolean }
+// So lange wartet das Speichern höchstens auf diese Prüfung
+const CHECK_LIMIT_MS = 4_000
+// Lehnt nie ab: Eine gescheiterte Prüfung hält das Speichern nicht auf.
+const interestBehind = (left: string, loanId: string): Promise<Behind[]> => Promise.all(left.split(' ').map(async (id) => {
+  try {
+    const [items, saved] = await Promise.all([api<CostItem[]>(withProperty('/api/costItems', id)), api<ItemFinancing[]>(withProperty('/api/item-financing', id))])
+    const found = interestLeftBehind(items, saved, loanId)
+    return { propertyId: id, items: found, assigned: found.some((c) => saved.some((s) => s.costItemId === c.id)) }
+  } catch {
+    return { propertyId: id, items: null, assigned: false }
+  }
+}))
+function inTime(check: Promise<Behind[]>, left: string): Promise<Behind[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<Behind[]>((resolve) => { timer = setTimeout(() => resolve(left.split(' ').map((propertyId) => ({ propertyId, items: null, assigned: false }))), CHECK_LIMIT_MS) })
+  return Promise.race([check, late]).finally(() => clearTimeout(timer))
+}
+// Doppelt zählt nur eine zugeordnete Position; eine andere nimmt der Bericht als „vermutlich Finanzierung“ heraus.
+const behindText = (name: string, assigned: boolean): string =>
+  `Dort stehen Kostenpositionen mit Darlehenszinsen. Mietfuchs verschiebt sie nicht, weil sie in die Steuerübersicht eingehen. Gehören sie zu diesem Darlehen, erfassen Sie sie beim neuen Objekt und löschen Sie sie bei „${name}“ unter „Kosten“.${assigned ? ' Die Zinsen zählen im Bericht „Rendite und Geldfluss“ sonst doppelt.' : ''}`
+const BehindList = ({ items }: { items: readonly CostItem[] }) => <ul className="m-0">{items.map((c) => <li key={c.id}>{`${itemYear(c)}: ${candidateText(c)}`}</li>)}</ul>
+
 // Verglichen werden nur die Angaben dieses Fensters; der Server nennt bei einem alten Stand auch nur sie.
 const staleView = ({ years: _years, repayments: _repayments, files: _files, id: _id, ...core }: Loan) => core
 
-export default function LoanDrawer({ loan, start = null, openTerms = false, propertyId, properties, onClose, onSaved, onTopUp, onStale }: {
+export default function LoanDrawer({ loan, start = null, openTerms = false, propertyId, properties, onClose, onSaved, onCreated, onTopUp, onStale }: {
   loan: Loan | null
   // Vorbelegung eines neuen Darlehens: der Mehrbetrag einer Aufstockung
   start?: LoanForm | null
@@ -34,6 +62,8 @@ export default function LoanDrawer({ loan, start = null, openTerms = false, prop
   properties: readonly Name[]
   onClose: () => void
   onSaved: () => void
+  // Ein neues Darlehen steht: Weiter geht es bei seinen Jahreswerten und Dokumenten (#1308)
+  onCreated: (loan: Loan) => void
   // Das Darlehen wurde aufgestockt: gespeichert ist der Rest, der Mehrbetrag wird ein zweites
   onTopUp: (start: LoanForm) => void
   onStale: () => void
@@ -53,17 +83,46 @@ export default function LoanDrawer({ loan, start = null, openTerms = false, prop
     if (seen.current) refreshSeen(seen, seen.current, { load: () => api<Loan[]>(withProperty('/api/loans', propertyId)), adopt: (now) => { setForm(loanToForm(now)); setStored(now) } }, () => alive)
     return () => { alive = false }
   }, [propertyId])
-  // Die Wohnungen aller Objekte, sobald aufgeteilt wird: Ein Darlehen reicht über das gewählte Objekt hinaus.
+  // Die Wohnungen aller Objekte: Ein Darlehen reicht über das gewählte Objekt hinaus.
   const ids = properties.map((p) => p.id).join(' ')
   useEffect(() => {
-    if (!form.divided) return
     let alive = true
     Promise.all(ids.split(' ').map((id) => api<Unit[]>(withProperty('/api/units', id)))).then(
       (lists) => { if (alive) { setUnits(lists.flat()); setUnitsMissing(false) } },
       () => { if (alive) setUnitsMissing(true) },
     )
     return () => { alive = false }
-  }, [form.divided, ids])
+  }, [ids])
+  const nameOf = (id: string) => properties.find((p) => p.id === id)?.name || 'Ohne Namen'
+  // Zinsen beim bisherigen Objekt, sobald es nicht mehr beteiligt wäre (#1312). `behind` gilt nur für sein `left`.
+  const left = leftProperties(form, stored).join(' ')
+  const loanId = loan?.id
+  const [behind, setBehind] = useState<{ left: string; found: Behind[] } | null>(null)
+  const check = useRef<Promise<Behind[]> | null>(null)
+  useEffect(() => {
+    setBehind(null)
+    check.current = null
+    if (left === '' || loanId === undefined) return
+    let alive = true
+    check.current = interestBehind(left, loanId)
+    check.current.then((found) => { if (alive) setBehind({ left, found }) }, () => { /* lehnt nie ab */ })
+    return () => { alive = false }
+  }, [left, loanId])
+  const shown = behind?.left === left ? behind.found : null
+  // Wer schneller speichert, als die Prüfung antwortet, hat den Hinweis nicht gesehen: Dann kommt er als Rückfrage.
+  // `null`: nicht speichern; sonst der Zusatz zur Meldung, falls sich etwas nicht prüfen ließ.
+  async function askForBehind(): Promise<string | null> {
+    if (left === '' || shown !== null || check.current === null) return ''
+    const found = await inTime(check.current, left)
+    const standing = found.flatMap((b) => (b.items && b.items.length > 0 ? [{ ...b, items: b.items }] : []))
+    if (standing.length > 0 && !(await confirm({
+      title: `Zinsen bei ${andList(standing.map((b) => `„${nameOf(b.propertyId)}“`))} stehen lassen?`,
+      message: <>{standing.map((b) => <div key={b.propertyId}><p>{behindText(nameOf(b.propertyId), b.assigned)}</p><BehindList items={b.items} /></div>)}</>,
+      confirmLabel: 'Trotzdem speichern',
+    }))) return null
+    const unknown = found.filter((b) => b.items === null).map((b) => `„${nameOf(b.propertyId)}“`)
+    return unknown.length === 0 ? '' : ` Ob bei ${andList(unknown)} noch Zinsen dieses Darlehens stehen, ließ sich nicht prüfen.`
+  }
 
   async function save() {
     const checked = loanBody(form, seen.current ?? null)
@@ -72,15 +131,25 @@ export default function LoanDrawer({ loan, start = null, openTerms = false, prop
       return
     }
     errors.clear()
+    const unchecked = await askForBehind()
+    if (unchecked === null) return
     try {
-      if (loan) await api(withProperty(`/api/loans/${loan.id}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...checked.body, ...ifUnchanged(seen.current) }) })
-      else await api(withProperty('/api/loans', propertyId), { method: 'POST', body: JSON.stringify(checked.body) })
+      let updated: Loan | null = null
+      if (loan) updated = await api<Loan>(withProperty(`/api/loans/${loan.id}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...checked.body, ...ifUnchanged(seen.current) }) })
+      else {
+        // Angelegt wird bei einem beteiligten Objekt; das gewählte muss es nicht sein (#1312)
+        const owners = loanPropertyIds(checked.body)
+        const created = await api<Loan>(withProperty('/api/loans', owners.includes(propertyId) ? propertyId : owners[0]), { method: 'POST', body: JSON.stringify(checked.body) })
+        toast(savedText('Darlehen angelegt.', created, properties))
+        onCreated(created)
+        return
+      }
       if (loan && seen.current && isTopUp(form, seen.current)) {
-        toast('Das Darlehen behält seinen Betrag. Legen Sie jetzt den Mehrbetrag an.')
+        toast('Das Darlehen behält seinen Betrag. Legen Sie jetzt den Mehrbetrag an.' + unchecked)
         onTopUp(topUpForm(form, seen.current, propertyId))
         return
       }
-      toast(loan ? 'Darlehen gespeichert.' : 'Darlehen angelegt.')
+      toast((updated ? savedText('Darlehen gespeichert.', updated, properties) : 'Darlehen gespeichert.') + unchecked)
       onSaved()
     } catch (e) {
       errors.show(staleText(e, seen.current && staleView(seen.current), STALE_FIELDS) ?? errorText(e))
@@ -106,13 +175,22 @@ export default function LoanDrawer({ loan, start = null, openTerms = false, prop
       {start && <p role="status">Der Mehrbetrag der Aufstockung ist noch nicht gespeichert. Die Aufteilung des ersten Darlehens gilt hier nicht: Hat der Mehrbetrag mehrere Häuser oder Wohnungen bezahlt, teilen Sie ihn unten neu auf.</p>}
       <LoanFields form={form} setForm={setForm} errors={errors} stored={stored} storedIban={loan?.iban ?? null} propertyId={propertyId}
         propertyName={properties.find((p) => p.id === propertyId)?.name || 'dieses Objekt'}
-        places={placeGroups(properties, units, form.splits.flatMap((s) => s.parts.map((p) => p.place)))} unitsMissing={unitsMissing} openTerms={openTerms} />
+        places={placeGroups(properties, units, [form.wholeBefore, ...form.splits.flatMap((s) => s.parts.map((p) => p.place))])} unitsMissing={unitsMissing} openTerms={openTerms}
+        notice={(shown ?? []).filter((b) => b.items === null || b.items.length > 0).map((b) => (
+        <NoticeBox key={b.propertyId} level="warning" title={`Zinsen bei „${nameOf(b.propertyId)}“ prüfen`}
+          action={b.items === null
+            ? 'Die Kosten dort ließen sich nicht laden. Sehen Sie unter „Kosten“ nach, ob dort Zinsen dieses Darlehens stehen: Mietfuchs verschiebt sie nicht.'
+            : behindText(nameOf(b.propertyId), b.assigned)}>
+          {b.items !== null && <BehindList items={b.items} />}
+        </NoticeBox>
+      ))} />
+      {!loan && <p className="muted">Verträge und Jahresauszüge legen Sie im nächsten Schritt ab: Nach „Anlegen“ öffnet sich „Jahreswerte und Dokumente“.</p>}
     </Drawer>
   )
 }
 
 // Exportiert für die Musterseite (pages/Muster.tsx).
-export function LoanFields({ form, setForm, errors, stored = null, storedIban, propertyId, propertyName, places, unitsMissing = false, openTerms = false }: {
+export function LoanFields({ form, setForm, errors, stored = null, storedIban, propertyId, propertyName, places, unitsMissing = false, openTerms = false, notice }: {
   form: LoanForm
   setForm: (f: LoanForm) => void
   errors: FormErrors<LoanField>
@@ -123,6 +201,8 @@ export function LoanFields({ form, setForm, errors, stored = null, storedIban, p
   places: readonly PlaceGroup[]
   unitsMissing?: boolean
   openTerms?: boolean
+  // Unter der Zuordnung: Zinsen, die beim bisherigen Objekt stehen bleiben
+  notice?: ReactNode
 }) {
   // Eine Änderung an der Aufteilung kann Zeilen verschieben: Meldungen an ihnen gälten dann der falschen.
   const change = (next: LoanForm) => { errors.clear(); setForm(next) }
@@ -132,6 +212,9 @@ export function LoanFields({ form, setForm, errors, stored = null, storedIban, p
   const zeros = amountHint(form)
   // Bei einer Aufstockung rechnet die Aufteilung dieses Darlehens weiter mit seinem bisherigen Betrag
   const counted = effectiveForm(form, stored)
+  // Das gewählte Objekt mit seinem Namen; jede andere Wahl heißt wie im Feld „Gehört zu“
+  const back = undividedPlace(form, propertyId)
+  const wholeName = back === undividedPlace({ ...form, wholeBefore: '' }, propertyId) ? propertyName : places.flatMap((g) => g.options).find((o) => o.value === back)?.label ?? propertyName
   return (
     <div className="stack">
       <Field label="Bezeichnung" required hint="Wie Sie das Darlehen nennen, etwa „Kauf 2019“." {...errors.field('label')}>
@@ -176,24 +259,32 @@ export function LoanFields({ form, setForm, errors, stored = null, storedIban, p
       <fieldset className="field-group" id={errors.idFor('splits')} tabIndex={-1}>
         <legend className="field-legend">Wofür das Geld verwendet wurde</legend>
         {errors.field('splits').error && <FieldMessage error={errors.field('splits').error ?? ''} className="inline-message" />}
+        {unitsMissing && <p>Die Wohnungen ließen sich nicht laden. Schließen Sie das Fenster und öffnen Sie es noch einmal, um eine Wohnung zu wählen.</p>}
         {!form.divided ? (
           <>
-            <p>{`Das Darlehen gehört ganz zu „${propertyName}“.`}</p>
-            <div><button type="button" className="btn small secondary" onClick={() => change(divide(form))}>Auf mehrere aufteilen</button></div>
-            <p className="muted">Nötig, wenn ein Darlehen mehrere Häuser oder Wohnungen bezahlt hat oder ein Teil privat ist.</p>
+            <Field label="Gehört zu" hint={stored ? 'Eine Änderung gilt für alle Jahre. Gilt sie erst ab einem Tag, nehmen Sie „+ weitere Aufteilung ab einem Tag“.' : 'Das Haus oder die Wohnung, die Sie damit bezahlt haben.'}>
+              <select value={wholePlace(form)} onChange={(e) => change(setWholePlace(form, e.target.value))}>
+                {places.map((g) => <optgroup key={g.label} label={g.label}>{g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>)}
+              </select>
+            </Field>
+            <div className="flex gap-2 flex-wrap">
+              <button type="button" className="btn small secondary" onClick={() => change(divide(form))}>Auf mehrere aufteilen</button>
+              {stored && <button type="button" className="btn small secondary" onClick={() => change(addSplit(form))}>+ weitere Aufteilung ab einem Tag</button>}
+            </div>
+            <p className="muted">Aufteilen müssen Sie nur, wenn ein Darlehen mehrere Häuser oder Wohnungen bezahlt hat oder ein Teil privat ist.</p>
           </>
         ) : (
           <>
             <p className="muted">Tragen Sie je Haus oder Wohnung ein, wie viel Euro des Darlehens dafür verwendet wurden. Es zählt die Verwendung, nicht, auf welchem Haus die Grundschuld liegt. Was übrig bleibt, gilt als privat oder nicht zugeordnet.</p>
-            {unitsMissing && <p>Die Wohnungen ließen sich nicht laden. Schließen Sie das Fenster und öffnen Sie es noch einmal, um eine Wohnung zu wählen.</p>}
             {form.splits.map((s, i) => <SplitFields key={i} form={form} counted={counted} index={i} change={change} edit={edit} errors={errors} places={places} />)}
             <div className="flex gap-2 flex-wrap">
               <button type="button" className="btn small secondary" onClick={() => change(addSplit(form))}>+ weitere Aufteilung ab einem Tag</button>
-              <button type="button" className="btn small ghost" onClick={() => change(undivide(form, propertyId))}>{`Nicht aufteilen, ganz zu „${propertyName}“`}</button>
+              <button type="button" className="btn small ghost" onClick={() => change(undivide(form, propertyId))}>{`Nicht aufteilen, ganz zu „${wholeName}“`}</button>
             </div>
             <p className="muted">Eine neue Aufteilung brauchen Sie nur, wenn sich etwas ändert, etwa beim Verkauf einer Wohnung. Frühere Jahre rechnen weiter mit der bisherigen.</p>
           </>
         )}
+        {notice}
       </fieldset>
       <Field label="Bank">
         <input value={form.lender} maxLength={120} onChange={(e) => setForm({ ...form, lender: e.target.value })} />

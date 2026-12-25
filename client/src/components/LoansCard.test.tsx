@@ -21,27 +21,38 @@ let calls: Call[]
 let loans: Loan[]
 let conflict: unknown
 let costs: unknown[]
+let financing: unknown[]
+let answered: Loan
+// Hält die Antwort der Kostenpositionen auf (#1312)
+let costsGate: Promise<void> | null
+let costsFail: boolean
 beforeEach(() => {
   calls = []
   loans = []
   conflict = null
   costs = []
+  financing = []
+  answered = saved
+  costsGate = null
+  costsFail = false
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const path = url.split('?')[0] ?? ''
     if (method !== 'GET') calls.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
     if (conflict && method === 'PUT') return new Response(JSON.stringify(conflict), { status: 409, headers: { 'content-type': 'application/json' } })
+    if (path === '/api/costItems' && costsGate) await costsGate
+    if (path === '/api/costItems' && costsFail) return new Response('{}', { status: 500 })
     const year = /^\/api\/loans\/l1\/years\/(\d+)$/.exec(path)
     const answer: unknown = path === '/api/properties' ? [house('a', 'Haus A'), house('b', 'Haus B')]
       : path === '/api/units' ? (url.includes('property=b') ? [{ id: 'b1', propertyId: 'b', name: 'EG', areaM2: 50, participates: true }] : [])
-        : path === '/api/costItems' ? costs : path === '/api/upload' ? { file: 'neu.pdf' }
+        : path === '/api/costItems' ? costs : path === '/api/item-financing' ? financing : path === '/api/upload' ? { file: 'neu.pdf' }
           : path === '/api/loans' && method === 'GET' ? loans
             : year ? { ...saved, years: [{ year: Number(year[1]), interestCents: 0, principalCents: null, balanceCents: null }], files: [{ file: 'a.pdf', year: Number(year[1]), originalName: 'Auszug.pdf', inUse: false }] }
-              : path.startsWith('/api/loans') ? saved : []
+              : path.startsWith('/api/loans') ? answered : []
     return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
   })
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear() })
 const show = () => render(<PropertyProvider><UIProvider><LoansCard today="2026-12-05" /></UIProvider></PropertyProvider>)
 
 test('ohne Darlehen steht nur ein Satz; anlegen braucht nur die Bezeichnung und gehört ganz zum Objekt', async () => {
@@ -49,7 +60,9 @@ test('ohne Darlehen steht nur ein Satz; anlegen braucht nur die Bezeichnung und 
   await screen.findByText(/Noch kein Darlehen eingetragen/)
   fireEvent.click(screen.getByRole('button', { name: '+ Darlehen anlegen' }))
   const drawer = await screen.findByRole('dialog')
-  expect(within(drawer).getByText('Das Darlehen gehört ganz zu „Haus A“.')).toBeTruthy()
+  const place = within(drawer).getByLabelText('Gehört zu') as HTMLSelectElement
+  expect([place.value, place.selectedOptions[0]?.textContent]).toEqual(['a/', 'Haus A: ganzes Objekt'])
+  expect(within(drawer).queryByText(/gilt für alle Jahre/)).toBeNull()
   expect(within(drawer).queryByText(/Grundschuld/)).toBeNull()
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
   await within(drawer).findAllByText(/Geben Sie dem Darlehen eine Bezeichnung/)
@@ -271,4 +284,149 @@ test('Frage nach erfassten Zinsen: Ein Beleg, der schon als Auszug eines anderen
   expect(screen.queryByText(/beim Darlehen ablegen/)).toBeNull()
   rerender(question(cost('neu', 'b.pdf')))
   expect(screen.getByText(/beim Darlehen ablegen/)).toBeTruthy()
+})
+
+test('#1308: „Darlehen anlegen“ sagt, dass Dokumente danach kommen, und führt gleich zu „Jahreswerte und Dokumente“', async () => {
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: '+ Darlehen anlegen' }))
+  const drawer = await screen.findByRole('dialog')
+  expect(within(drawer).getByText(/Verträge und Jahresauszüge legen Sie im nächsten Schritt ab/)).toBeTruthy()
+  fireEvent.change(within(drawer).getByLabelText(/^Bezeichnung/), { target: { value: 'Kauf' } })
+  loans = [saved]
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  expect(await screen.findByRole('button', { name: '+ Dokument anlegen' })).toBeTruthy()
+  expect(calls.map((c) => c.url)).toEqual(['/api/loans?property=a'])
+  fireEvent.click(screen.getAllByRole('button', { name: 'Schließen' })[0] ?? document.body)
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  expect(within(await screen.findByRole('dialog')).queryByText(/im nächsten Schritt ab/)).toBeNull()
+})
+
+// ---------- Objekt direkt wählen und ändern (#1312) ----------
+const inB = (unitId: string | null) => [{ validFrom: null, parts: [{ propertyId: 'b', unitId, amountCents: null }] }]
+test('#1312: „Gehört zu“ stellt das Darlehen in einem Schritt um, nennt danach das Objekt und vorher die Zinsen beim bisherigen', async () => {
+  loans = [saved]
+  answered = { ...saved, splits: inB('b1') }
+  const cost = { id: 'k1', propertyId: 'a', period: '2025', category: 'Nicht umlagefähig', description: 'Zahlung an die Bank', key: 'area', amountCents: 480_000 }
+  costs = [cost, { ...cost, id: 'k2', description: 'Darlehenszinsen', amountCents: 100 }, { ...cost, id: 'k3', description: 'Darlehenszinsen anderes' }, { ...cost, id: 'k4', description: 'Dach' }]
+  financing = [{ costItemId: 'k1', decision: 'interest', loanId: 'l1' }, { costItemId: 'k3', decision: 'interest', loanId: 'l2' }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  const drawer = await screen.findByRole('dialog')
+  expect(within(drawer).getByText(/Eine Änderung gilt für alle Jahre/)).toBeTruthy()
+  await within(drawer).findByRole('option', { name: 'Haus B: EG' })
+  expect(within(drawer).queryByText(/verschiebt sie nicht/)).toBeNull()
+  fireEvent.change(within(drawer).getByLabelText('Gehört zu'), { target: { value: 'b/b1' } })
+  const note = (await within(drawer).findByText(/verschiebt sie nicht/)).closest('.notice-item')?.textContent ?? ''
+  expect(note).toContain('Haus A')
+  expect(note).toContain('Zahlung an die Bank')
+  expect(note).toContain('Darlehenszinsen, 1,00')
+  expect(note).not.toContain('Dach')
+  expect(note).not.toContain('anderes')
+  expect(note).toContain('löschen Sie sie bei „Haus A“ unter „Kosten“')
+  expect(note).toContain('im Bericht „Rendite und Geldfluss“ sonst doppelt')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await screen.findByText('Darlehen gespeichert. Es steht bei „Haus B“.')
+  expect(calls).toHaveLength(1)
+  expect(calls[0]).toMatchObject({ method: 'PUT', url: '/api/loans/l1?property=a', body: { splits: inB('b1') } })
+})
+test('#1312: beim Anlegen für ein anderes Haus gehen Dokumente gleich an das richtige Objekt, und die Karte hier bleibt leer', async () => {
+  answered = { ...saved, splits: inB(null), files: [] }
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: '+ Darlehen anlegen' }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText(/^Bezeichnung/), { target: { value: 'Kauf' } })
+  fireEvent.change(within(drawer).getByLabelText('Gehört zu'), { target: { value: 'b/' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await screen.findByText('Darlehen angelegt. Es steht bei „Haus B“.')
+  fireEvent.click(await screen.findByRole('button', { name: '+ Dokument anlegen' }))
+  fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Datei'), { target: { files: [new File(['%PDF'], 'v.pdf', { type: 'application/pdf' })] } })
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(calls).toHaveLength(3))
+  // Der Server legt nur bei einem beteiligten Objekt an
+  expect([calls[0]?.url, calls[2]?.url]).toEqual(['/api/loans?property=b', '/api/loans/l1/files?property=b'])
+  expect(screen.getByText(/Noch kein Darlehen eingetragen/)).toBeTruthy()
+})
+test('#1312: ab einem Tag statt für alle Jahre: „+ weitere Aufteilung ab einem Tag“ steht auch ohne Aufteilung da', async () => {
+  loans = [saved]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  const drawer = await screen.findByRole('dialog')
+  await within(drawer).findByRole('option', { name: 'Haus B: EG' })
+  fireEvent.click(within(drawer).getByRole('button', { name: '+ weitere Aufteilung ab einem Tag' }))
+  fireEvent.change(within(drawer).getByLabelText(/^Gilt ab/), { target: { value: '2026-01-01' } })
+  const places = within(drawer).getAllByLabelText('1. Teil: Haus oder Wohnung')
+  fireEvent.change(places[1] ?? drawer, { target: { value: 'b/' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]?.body).toMatchObject({ splits: [saved.splits[0], { ...inB(null)[0], validFrom: '2026-01-01' }] })
+})
+
+// Öffnet das Darlehen, stellt es auf Haus B um und speichert, bevor die Kosten von Haus A geladen sind.
+async function moveAndSave(): Promise<HTMLElement> {
+  loans = [saved]
+  answered = { ...saved, splits: inB(null) }
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText('Gehört zu'), { target: { value: 'b/' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  return drawer
+}
+const interest = { id: 'k1', propertyId: 'a', period: '2025', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', key: 'area', amountCents: 480_000 }
+test('#1312: wer vor dem Hinweis speichert, wird nach den Zinsen gefragt; Abbrechen speichert nichts', async () => {
+  costs = [interest]
+  let open = () => { /* gleich gesetzt */ }
+  costsGate = new Promise((resolve) => { open = resolve })
+  const drawer = await moveAndSave()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(calls).toEqual([])
+  open()
+  const ask = await screen.findByRole('alertdialog')
+  expect(ask.textContent).toContain('Darlehenszinsen, 4.800,00')
+  expect(ask.textContent).toContain('löschen Sie sie bei „Haus A“')
+  // Nicht zugeordnet nimmt der Bericht sie als „vermutlich Finanzierung“ heraus, dann zählt nichts doppelt
+  expect(ask.textContent).not.toContain('doppelt')
+  fireEvent.click(within(ask).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect((within(drawer).getByRole('button', { name: 'Speichern' }) as HTMLButtonElement).disabled).toBe(false))
+  expect(calls).toEqual([])
+  // Jetzt steht der Hinweis im Formular: keine zweite Frage
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await screen.findByText('Darlehen gespeichert. Es steht bei „Haus B“.')
+  expect(calls).toHaveLength(1)
+})
+test('#1312: „Trotzdem speichern“ speichert', async () => {
+  costs = [interest]
+  costsGate = new Promise((resolve) => setTimeout(resolve, 50))
+  await moveAndSave()
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Trotzdem speichern' }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+})
+test('#1312: scheitert die Prüfung der Zinsen, wird gespeichert, und die Meldung sagt es', async () => {
+  costsGate = new Promise((resolve) => setTimeout(resolve, 50))
+  costsFail = true
+  await moveAndSave()
+  await screen.findByText('Darlehen gespeichert. Es steht bei „Haus B“. Ob bei „Haus A“ noch Zinsen dieses Darlehens stehen, ließ sich nicht prüfen.')
+  expect(calls).toHaveLength(1)
+})
+test('#1312: antwortet die Prüfung nicht, wird nach kurzer Zeit trotzdem gespeichert', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  costsGate = new Promise(() => { /* antwortet nie */ })
+  await moveAndSave()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(calls).toEqual([])
+  await vi.advanceTimersByTimeAsync(5_000)
+  await waitFor(() => expect(calls).toHaveLength(1))
+})
+test('#1312: „Nicht aufteilen“ stellt die vorige Wahl wieder her und nennt sie', async () => {
+  loans = [{ ...saved, splits: [{ validFrom: null, parts: [{ propertyId: 'a', unitId: null, amountCents: null }] }] }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten: Kauf/ }))
+  const drawer = await screen.findByRole('dialog')
+  await within(drawer).findByRole('option', { name: 'Haus B: EG' })
+  fireEvent.change(within(drawer).getByLabelText('Gehört zu'), { target: { value: 'b/b1' } })
+  for (const button of ['Auf mehrere aufteilen', '+ weitere Aufteilung ab einem Tag']) {
+    fireEvent.click(within(drawer).getByRole('button', { name: button }))
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Nicht aufteilen, ganz zu „Haus B: EG“' }))
+    expect((within(drawer).getByLabelText('Gehört zu') as HTMLSelectElement).value).toBe('b/b1')
+  }
 })

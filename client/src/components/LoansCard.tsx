@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react'
 import { api } from '../api'
 import { useFocusTarget, type FocusProps } from '../focus'
 import { loanSummary, otherProperties, type LoanForm } from '../loanForm'
+import { loanPropertyIds } from '../../../shared/loans.ts'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import type { Loan } from '../../../shared/types.ts'
@@ -23,6 +24,9 @@ export default function LoansCard({ today = localToday(), focus, onFocusDone }: 
   const propertyId = property?.id ?? null
   const [loans, setLoans] = useState<Loan[]>([])
   const [open, setOpen] = useState<Open | null>(null)
+  // Ein Darlehen, das hier für ein anderes Objekt angelegt wurde (#1312): Es steht nicht in der Liste, sein Fenster geht
+  // trotzdem auf, und geschrieben wird bei seinem Objekt.
+  const [away, setAway] = useState<{ loan: Loan; propertyId: string } | null>(null)
   const load = useCallback(async (signal: AbortSignal) => {
     if (propertyId === null) return
     const list = await api<Loan[]>(withProperty('/api/loans', propertyId), { signal })
@@ -33,9 +37,24 @@ export default function LoansCard({ today = localToday(), focus, onFocusDone }: 
   useFocusTarget(focus, 'loan', loans, (l) => l.id, (l) => setOpen({ kind: 'years', id: l.id, ...(focus?.kind === 'loan' && focus.year !== undefined ? { year: focus.year } : {}) }), onFocusDone)
   if (!property || propertyId === null) return null
   // Das Fenster arbeitet mit der Antwort jeder Änderung weiter; die Liste folgt ihr sofort.
-  const changed = (loan: Loan) => setLoans((list) => (list.some((l) => l.id === loan.id) ? list.map((l) => (l.id === loan.id ? loan : l)) : [...list, loan]))
+  const changed = (loan: Loan) => {
+    if (away?.loan.id === loan.id) setAway({ ...away, loan })
+    else inList(loan)
+  }
+  const inList = (loan: Loan) => setLoans((list) => (list.some((l) => l.id === loan.id) ? list.map((l) => (l.id === loan.id ? loan : l)) : [...list, loan]))
   const refresh = () => { reload().catch(() => { /* der Fehler steht im Zustand der Karte */ }) }
-  const current = open !== null && open.kind !== 'new' ? loans.find((l) => l.id === open.id) ?? null : null
+  const created = (loan: Loan) => {
+    const owners = loanPropertyIds(loan)
+    const other = owners.includes(propertyId) ? undefined : owners[0]
+    if (other === undefined) inList(loan)
+    else setAway({ loan, propertyId: other })
+    setOpen({ kind: 'years', id: loan.id })
+    refresh()
+  }
+  const elsewhere = open !== null && open.kind !== 'new' && away?.loan.id === open.id ? away : null
+  const current = elsewhere?.loan ?? (open !== null && open.kind !== 'new' ? loans.find((l) => l.id === open.id) ?? null : null)
+  const place = elsewhere?.propertyId ?? propertyId
+  const placeName = properties.find((p) => p.id === place)?.name ?? property.name
 
   return (
     <Card title="Darlehen" aside={<button type="button" className="btn small secondary" onClick={() => setOpen({ kind: 'new' })}>+ Darlehen anlegen</button>}>
@@ -45,12 +64,13 @@ export default function LoansCard({ today = localToday(), focus, onFocusDone }: 
           : <div className="stack">{loans.map((l) => <LoanItem key={l.id} loan={l} others={otherProperties(l, propertyId, properties)} propertyId={propertyId} today={today} onEdit={() => setOpen({ kind: 'edit', id: l.id })} onYears={() => setOpen({ kind: 'years', id: l.id })} />)}</div>}
       </LoadGate>
       {(open?.kind === 'new' || (open?.kind === 'edit' && current)) && (
-        <LoanDrawer key={current?.id ?? 'neu'} loan={current} start={open.kind === 'new' ? open.start ?? null : null} openTerms={open.kind === 'edit' && open.terms === true} propertyId={propertyId} properties={properties}
+        <LoanDrawer key={current?.id ?? 'neu'} loan={current} start={open.kind === 'new' ? open.start ?? null : null} openTerms={open.kind === 'edit' && open.terms === true} propertyId={place} properties={properties}
           onTopUp={(start) => { setOpen({ kind: 'new', start }); refresh() }}
-          onClose={() => setOpen(null)} onStale={refresh} onSaved={() => { setOpen(null); refresh() }} />
+          onClose={() => setOpen(null)} onStale={refresh} onSaved={() => { setOpen(null); refresh() }}
+          onCreated={created} />
       )}
       {open?.kind === 'years' && current && (
-        <LoanYearsDrawer key={`${current.id}:${open.year ?? ''}`} loan={current} startYear={open.year} loans={loans} propertyId={propertyId} propertyName={property.name} properties={properties} today={today}
+        <LoanYearsDrawer key={`${current.id}:${open.year ?? ''}`} loan={current} startYear={open.year} loans={elsewhere ? [elsewhere.loan] : loans} propertyId={place} propertyName={placeName} properties={properties} today={today}
           onClose={() => setOpen(null)} onStale={refresh} onChanged={changed} onTerms={() => setOpen({ kind: 'edit', id: current.id, terms: true })} />
       )}
     </Card>

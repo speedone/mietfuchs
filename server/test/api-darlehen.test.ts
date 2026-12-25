@@ -409,3 +409,22 @@ test('Darlehen: Backup hin und zurück ist zeilengleich, ein krummes wird abgele
     assert.equal(propertyCents((loanYearShares(saved[0] ?? assert.fail(), 2025)?.parts ?? []).map((p) => ({ ...p, cents: p.balanceCents ?? 0 })), h.a), 0)
   })
 })
+
+test('#1312: Ein Darlehen mit Jahreswerten, Sondertilgung und Dokument wechselt in einem Schritt das Haus, nichts geht verloren', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const h = await houses(s)
+    const q = `?property=${h.a}`
+    const { id } = await post<Loan>(s, `/api/loans${q}`, { label: 'Kauf', amountCents: 10_000_000 })
+    await put(s, `/api/loans/${id}/years/2025${q}`, { interestCents: 300_000, principalCents: 200_000, balanceCents: 9_000_000 })
+    await post(s, `/api/loans/${id}/repayments${q}`, { kind: 'extra', date: '2025-06-30', amountCents: 50_000 })
+    const file = await uploadBelegFile(s, '%PDF-1.4\nvertrag', 'vertrag.pdf', { propertyId: h.a, year: '2025' })
+    const before = await post<Loan>(s, `/api/loans/${id}/files${q}`, { file, year: null })
+    const splits = [{ validFrom: null, parts: [{ propertyId: h.b, unitId: h.b1, amountCents: null }] }]
+    const moved = await put<Loan>(s, `/api/loans/${id}${q}`, { splits, ifUnchanged: before })
+    assert.deepEqual(moved, { ...before, splits })
+    assert.deepEqual(await s.api<Loan[]>(`/api/loans${q}`), [])
+    assert.deepEqual(await s.api<Loan[]>(`/api/loans?property=${h.b}`), [moved])
+    assert.ok(inUploads(s, file))
+    assert.deepEqual(loanYearShares(moved, 2025)?.parts.map((p) => [p.propertyId, p.unitId, p.interestCents]), [[h.b, h.b1, 300_000]])
+  })
+})
