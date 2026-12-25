@@ -490,4 +490,11 @@ Schritt, der den Bericht baut.
   Bestand in `server/test/fixtures/kern/gedeckt.json` (neu schreiben mit `KERNEL_COMPARE_UPDATE=1`); ein neuer Erzeuger
   bekommt dort seinen eigenen Abschnitt und verschiebt die übrigen nicht.
 - **[kernel-compare-db.mjs](../../scripts/kernel-compare-db.mjs)** lässt denselben Vergleich auf einer SQLite-Datei
-  laufen. Es arbeitet auf einer eigenen Kopie und gibt nur Zahlen aus, keine Namen.
+  laufen. Es arbeitet auf einer eigenen Kopie und schreibt einen Bericht für den Vermieter: was verglichen wurde, was
+  gleich blieb, was sich mit welchem Grund geändert hat, was ohne Grund abweicht und was dann zu tun ist; ohne Namen,
+  mit `--technisch` zusätzlich Stelle und beide Werte.
+- **Krumm gespeicherte Tage und Monate** (#1363, #1374): Der Vergleich schreibt einen Bestand krumm (2025-7-1,
+  01.07.2025, Monat 2025-7, leerer Auszug) und misst den Kern von heute am richtig geschriebenen Ausgang; nur dann gilt
+  eine Abweichung gegen 0.29.0 als erklärt. 0.29.0 kann an solchen Werten hängen bleiben und läuft dort in einem
+  eigenen Prozess mit Frist ([kernelChild.ts](../../server/testing/kernelChild.ts)); feste Zahlen gibt es für diese
+  Bestände deshalb nicht.

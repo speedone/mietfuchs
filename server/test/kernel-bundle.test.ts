@@ -52,9 +52,9 @@ test('Beide Stände tragen die Module des Kerns und importieren nur Node', () =>
   }
   // kernBasis trägt jedes Modul aus `KERNEL_MODULES` (scripts/kernel-bundle.mjs). kern029 fehlt die Nachberechnung: Die
   // gibt es erst seit #1021; der Vergleich nennt ihre Ausgaben gegen kern029 „nicht vergleichbar“.
-  const modules = ['calc', 'caretaker', 'cheapRent', 'co2', 'co2Refund', 'co2Sheet', 'dhw', 'dryRun', 'frozenStand', 'fuel', 'halfSplit', 'heating', 'invoice', 'ledgerStatements', 'meterRest', 'outflow', 'ownedWindow', 'propertyMemo', 'rentAllocation', 'settlementClaims', 'settlementExport', 'snapshot', 'supplement', 'unitConsumption']
+  const modules = ['calc', 'caretaker', 'cheapRent', 'co2', 'co2Refund', 'co2Sheet', 'dhw', 'dryRun', 'frozenStand', 'fuel', 'halfSplit', 'heating', 'invoice', 'ledgerStatements', 'meterRest', 'outflow', 'ownedWindow', 'propertyMemo', 'readableDays', 'rentAllocation', 'settlementClaims', 'settlementExport', 'snapshot', 'supplement', 'unitConsumption']
   assert.deepEqual([...kernBasis.entry.modules].sort(), modules)
-  assert.deepEqual([...kern029.entry.modules].sort(), modules.filter((m) => m !== 'supplement'))
+  assert.deepEqual([...kern029.entry.modules].sort(), modules.filter((m) => m !== 'supplement' && m !== 'readableDays'))
 })
 
 test('Die Datenbankschicht ist in beiden Ständen ein Platzhalter: nach dem Laden wirft jeder Zugriff mit dem Namen des Moduls', async () => {

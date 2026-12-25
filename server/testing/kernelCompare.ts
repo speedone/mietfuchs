@@ -39,6 +39,7 @@ import * as invoice from '../src/invoice.ts'
 import * as settlementExport from '../src/settlementExport.ts'
 import * as frozenStand from '../src/frozenStand.ts'
 import * as supplement from '../src/supplement.ts'
+import * as readableDays from '../src/readableDays.ts'
 import * as dryRun from '../src/db/dryRun.ts'
 import * as dhw from '../src/dhw.ts'
 import * as fuel from '../src/fuel.ts'
@@ -58,14 +59,14 @@ import { calendarYearPeriod, parsePeriodKey, periodLabel, periodsBetween, rulesO
 import { plantRules } from '../../shared/heatingPeriod.ts'
 import type { BillingPeriod, PeriodKey } from '../../shared/types.ts'
 import type { Db } from '../src/store.ts'
-import { COMPARE_TODAY, type CompareStock } from './kernelStocks.ts'
+import { COMPARE_TODAY, straightOf, type CompareStock } from './kernelStocks.ts'
 import { ALLOWED_DIFFERENCES } from './kernelDifferences.ts'
 
 export { ALLOWED_DIFFERENCES }
 export { COMPARE_TODAY, randomCompareStock, type CompareStock } from './kernelStocks.ts'
 
 // Der Kern von heute, in derselben Form wie ein Bündel (`KERNEL_MODULES` in scripts/kernel-bundle.mjs).
-export const CURRENT_KERNEL = { calc, snapshot, propertyMemo, ledgerStatements, settlementClaims, unitConsumption, co2Sheet, invoice, settlementExport, frozenStand, supplement, heating, dhw, co2, co2Refund, halfSplit, fuel, ownedWindow, cheapRent, outflow, rentAllocation, meterRest, caretaker, dryRun }
+export const CURRENT_KERNEL = { calc, snapshot, propertyMemo, ledgerStatements, settlementClaims, unitConsumption, co2Sheet, invoice, settlementExport, frozenStand, supplement, readableDays, heating, dhw, co2, co2Refund, halfSplit, fuel, ownedWindow, cheapRent, outflow, rentAllocation, meterRest, caretaker, dryRun }
 export type Kernel = typeof CURRENT_KERNEL
 export type KernelName = 'kernBasis' | 'kern029'
 
@@ -123,7 +124,12 @@ function yearsOf(stock: CompareStock, asOf: string): number[] {
 // und Probelauf (für Bestände der Verteilung ohne Zahlungen, an denen diese Ausgaben nichts tragen und viel kosten).
 export type OutputOptions = { strict?: boolean; rotate?: number; period?: BillingPeriod; year?: number; distributionOnly?: boolean }
 export function outputsOf(k: Kernel, source: CompareStock, asOf: string, options: OutputOptions = {}): Outputs {
-  const stock = structuredClone(source)
+  // Wie im Betrieb: Der Bestand kommt aus `readStock`, und das gibt seit #1363 den Bestand mit lesbar gemachten Tagen
+  // heraus (readableDays.ts). Ein Stand, der das Modul nicht kennt (0.29.0), rechnete mit dem Gespeicherten.
+  const readable = (k.readableDays as Loose | undefined)?.withReadableDays
+  if (typeof readable !== 'function' && options.strict) throw new Error('Vergleichslauf: readableDays.withReadableDays gibt es im Kern von heute nicht mehr. server/testing/kernelCompare.ts anpassen.')
+  const copy = structuredClone(source)
+  const stock = typeof readable === 'function' ? (readable as typeof readableDays.withReadableDays)(copy).source : copy
   const out: Outputs = {}
   const has = (module: keyof Kernel, name: string): boolean => {
     const found = typeof (k[module] as Loose | undefined)?.[name] === 'function'
@@ -168,6 +174,9 @@ export function outputsOf(k: Kernel, source: CompareStock, asOf: string, options
           return result
         })
         out[`rohwerte/${key}`] = traces
+        // Der Probelauf ist dieselbe Abrechnung ohne Tag (er fragt „heute“ selbst); mit `rotate` einmal je Bestand, an der
+        // ersten Abrechnung, ob sie gelingt oder nicht (sonst stünde er je Kern an einer anderen).
+        if (!options.distributionOnly && (focus === undefined || dryRuns++ === 0)) put(`probelauf/${key}`, [['dryRun', 'outcomeOf']], () => k.dryRun.outcomeOf(loose(stock), pid, period, plantId))
         const settled = result as calc.ComputedSettlement | null
         if (settled === null) return
         put(`export/${key}`, [['settlementExport', 'settlementExportJson'], ['settlementExport', 'settlementExportCsv']], () => {
@@ -178,8 +187,6 @@ export function outputsOf(k: Kernel, source: CompareStock, asOf: string, options
           put(`rechnung/${key}/${st.tenancyId}`, [['invoice', 'invoiceModelOf'], ['invoice', 'invoiceContextOf']], () =>
             k.invoice.invoiceModelOf(st, k.invoice.invoiceContextOf(loose(full), pid, period, st, asOf, plantId !== null), 'RE-1', asOf, null))
         }
-        // Der Probelauf ist dieselbe Abrechnung ohne Tag (er fragt „heute“ selbst); mit `rotate` einmal je Bestand.
-        if (!options.distributionOnly && (focus === undefined || dryRuns++ === 0)) put(`probelauf/${key}`, [['dryRun', 'outcomeOf']], () => k.dryRun.outcomeOf(loose(stock), pid, period, plantId))
         // Nachberechnung (#1021): zu einer mit Vorbehalt abgeschlossenen Abrechnung des Objekts, was sich für die
         // vorbehaltenen Kostenarten seither geändert hat, gerechnet wie die Route, ohne frühere Nachberechnung. Die
         // Anschreiben entstehen auf beiden Seiten mit dem Code von heute aus der Abrechnung der jeweiligen Seite.
@@ -459,6 +466,7 @@ export function differencesOf(old: unknown, now: unknown, options: { numbersOnly
       const pairs = keyed(a, b, name)
       if (pairs !== null) {
         for (const [key, x, y] of pairs) {
+          if (found.length >= limit) return
           if (x === undefined || y === undefined) found.push({ path: `${at}${key}`, old: x, now: y })
           else walk(x, y, `${at}${key}`, inText)
         }
@@ -519,7 +527,9 @@ export const kindOf = (pathText: string): string => pathText.slice(0, pathText.i
 // Feld des Mietkontos gegen den Auszug, den der alte Kern schon kannte).
 // `snapshot`: bei einem mitgeschriebenen Aufruf der Schnappschuss, mit dem der Kern gerufen wurde (sonst entsteht er aus dem
 // Bestand).
-export type DifferenceContext = { at: string; inner: string; old: unknown; now: unknown; all: { old: Outputs; now: Outputs }; asOf: string; snapshot?: snapshot.Snapshot }
+// `reference`: was der Kern von heute am von Hand richtig geschriebenen Bestand ausgibt, wenn der verglichene Bestand
+// krumm geschriebene Tage trägt (`straightOf` in kernelStocks.ts).
+export type DifferenceContext = { at: string; inner: string; old: unknown; now: unknown; all: { old: Outputs; now: Outputs }; asOf: string; snapshot?: snapshot.Snapshot; reference?: Outputs }
 
 export type AllowedDifference = {
   id: string
@@ -572,7 +582,7 @@ export function hasContent(value: unknown): boolean {
 }
 
 // `nowOutputs`: die Ausgaben des Kerns von heute, wenn der Aufrufer sie schon hat (ein Bestand gegen zwei Stände).
-export type CompareOptions = { asOf?: string; now?: Kernel; rotate?: number; period?: BillingPeriod; year?: number; distributionOnly?: boolean; nowOutputs?: Outputs }
+export type CompareOptions = { asOf?: string; now?: Kernel; rotate?: number; period?: BillingPeriod; year?: number; distributionOnly?: boolean; nowOutputs?: Outputs; reference?: Outputs; oldOutputs?: Outputs }
 const outputOptions = (options: CompareOptions): OutputOptions => ({
   ...(options.rotate === undefined ? {} : { rotate: options.rotate }), ...(options.period === undefined ? {} : { period: options.period }), ...(options.year === undefined ? {} : { year: options.year }), ...(options.distributionOnly ? { distributionOnly: true } : {}),
 })
@@ -580,11 +590,15 @@ export const currentOutputs = (stock: CompareStock, options: CompareOptions = {}
   outputsOf(options.now ?? CURRENT_KERNEL, stock, options.asOf ?? COMPARE_TODAY, { strict: true, ...outputOptions(options) })
 
 export function compareStock(old: Kernel, kernel: KernelName, stock: CompareStock, options: CompareOptions = {}): Comparison {
-  return judge(kernel, stock, outputsOf(old, stock, options.asOf ?? COMPARE_TODAY, outputOptions(options)), options.nowOutputs ?? currentOutputs(stock, options), options.asOf ?? COMPARE_TODAY)
+  // Zu einem krumm geschriebenen Bestand rechnet der Kern von heute auch den richtig geschriebenen: das Maß für die Liste.
+  const straight = kernel === 'kern029' ? straightOf(stock) : undefined
+  const reference = straight === undefined ? undefined : (options.reference ?? currentOutputs(straight, { ...(options.asOf === undefined ? {} : { asOf: options.asOf }), ...outputOptions(options) }))
+  // `oldOutputs`: die Ausgaben des Stands, wenn der Aufrufer sie schon hat (in einem eigenen Prozess gerechnet).
+  return judge(kernel, stock, options.oldOutputs ?? outputsOf(old, stock, options.asOf ?? COMPARE_TODAY, outputOptions(options)), options.nowOutputs ?? currentOutputs(stock, options), options.asOf ?? COMPARE_TODAY, null, reference)
 }
 
 // Zwei Läufe gegeneinander: jede Abweichung, und welche davon kein Eintrag der Liste deckt.
-export function judge(kernel: KernelName, stock: CompareStock, before: Outputs, after: Outputs, asOf: string = COMPARE_TODAY, given: snapshot.Snapshot | null = null): Comparison {
+export function judge(kernel: KernelName, stock: CompareStock, before: Outputs, after: Outputs, asOf: string = COMPARE_TODAY, given: snapshot.Snapshot | null = null, reference?: Outputs): Comparison {
   const { differences, notComparable, refused } = compareOutputs(before, after, { numbersOnly: kernel === 'kern029' })
   const allowed = ALLOWED_DIFFERENCES.filter((a) => a.kernel === kernel)
   const used = new Map<string, number>()
@@ -592,7 +606,7 @@ export function judge(kernel: KernelName, stock: CompareStock, before: Outputs, 
   for (const d of differences) {
     const kind = kindOf(d.path)
     const at = d.at ?? d.path
-    const context: DifferenceContext = { at, inner: d.path.slice(at.length), old: before[at], now: after[at], all: { old: before, now: after }, asOf, ...(given === null ? {} : { snapshot: given }) }
+    const context: DifferenceContext = { at, inner: d.path.slice(at.length), old: before[at], now: after[at], all: { old: before, now: after }, asOf, ...(given === null ? {} : { snapshot: given }), ...(reference === undefined ? {} : { reference }) }
     const entry = allowed.find((a) => (a.kinds as readonly string[]).includes(kind) && a.path.test(d.path) && a.when(d, stock, context))
     if (entry) used.set(entry.id, (used.get(entry.id) ?? 0) + 1)
     else unexplained.push(d)

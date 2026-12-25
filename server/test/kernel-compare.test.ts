@@ -11,7 +11,7 @@ import {
   ALLOWED_DIFFERENCES, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
   type CompareOptions, type Kernel, type Outputs,
 } from '../testing/kernelCompare.ts'
-import { baseCompareStock, EMPTY_STOCK, type CompareStock } from '../testing/kernelStocks.ts'
+import { baseCompareStock, EMPTY_STOCK, straightOf, type CompareStock } from '../testing/kernelStocks.ts'
 import { compareVatStock, KERNEL_NAMES, KERNELS, readCovered } from '../testing/kernelRun.ts'
 import { loadFixtures } from '../testing/fixtures.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
@@ -23,8 +23,8 @@ const allowed = (id: string) => ALLOWED_DIFFERENCES.find((a) => a.id === id) ?? 
 
 test('Der Vergleich liest die Module, die die Stände tragen', () => {
   assert.deepEqual(Object.keys(KERNELS.kernBasis).filter((k) => k !== 'KERNEL_STAND').sort(), Object.keys(CURRENT_KERNEL).sort(), 'KERNEL_MODULES in scripts/kernel-bundle.mjs und CURRENT_KERNEL in kernelCompare.ts gehören zusammen')
-  // kern029 fehlt nur die Nachberechnung (#1021, nach 0.29.0).
-  assert.deepEqual(Object.keys(CURRENT_KERNEL).filter((k) => !(k in KERNELS.kern029)), ['supplement'])
+  // kern029 fehlen die Nachberechnung (#1021) und das Lesen krummer Tage (#1363): beides gab es in 0.29.0 nicht.
+  assert.deepEqual(Object.keys(CURRENT_KERNEL).filter((k) => !(k in KERNELS.kern029)), ['supplement', 'readableDays'])
 })
 
 test('Laden mit Option zur Umsatzsteuer: Abrechnung, Rechnung, Steuer und Export wie in beiden Ständen', () => {
@@ -93,7 +93,8 @@ test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an d
     assert.ok(a.kinds.length > 0 && a.path.source.startsWith('^') && a.path.source.endsWith('$'), `${a.id}: Der Pfad ist an beiden Enden verankert`)
     assert.ok(a.path.source.startsWith(`^${a.kinds.length === 1 ? a.kinds[0] : '('}`), `${a.id}: Der Pfad beginnt mit der Art der Ausgabe`)
     // Über alle Teile der CI deckt jeder Eintrag etwas; sonst sähe niemand, wenn seine Bedingung nie mehr zutrifft.
-    assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
+    // Die krumm geschriebenen Bestände haben keine festen Zahlen (kernelRun.ts); dass der Eintrag greift, steht unten am Beispiel.
+    if (a.id !== 'krumme-daten') assert.ok((total.get(a.id) ?? 0) > 0, `${a.id}: deckt in keinem Teil der CI und an keinem Aufruf etwas`)
     // Ein Eintrag, der nur an mitgeschriebenen Aufrufen greift, hat keinen erzeugten Bestand (kernel-compare-aufrufe.test.ts).
     if (a.exampleCall !== undefined) continue
     const c = compareStock(KERNELS[a.kernel], a.kernel, a.example(), a.exampleOptions?.() ?? {})
@@ -111,10 +112,12 @@ function mustNotCover(id: string, stock: CompareStock, change: (now: Outputs, ol
   const asOf = options.asOf ?? COMPARE_TODAY
   const old = outputsOf(KERNELS.kern029, stock, asOf, options)
   const now = currentOutputs(stock, options)
-  assert.deepEqual(judge('kern029', stock, old, now, asOf).unexplained.slice(0, 3), [], `${id}: Der Bestand ist ohne den eingebauten Fehler erklärt`)
+  const straight = straightOf(stock)
+  const reference = straight === undefined ? undefined : currentOutputs(straight, options)
+  assert.deepEqual(judge('kern029', stock, old, now, asOf, null, reference).unexplained.slice(0, 3), [], `${id}: Der Bestand ist ohne den eingebauten Fehler erklärt`)
   const broken = structuredClone(now)
   const what = change(broken, old) ?? assert.fail(`${id}: Der Bestand hat die Stelle nicht, an der der Fehler eingebaut wird`)
-  assert.ok(judge('kern029', stock, old, broken, asOf).unexplained.length > 0, `${id} deckt einen falschen Wert: ${what}`)
+  assert.ok(judge('kern029', stock, old, broken, asOf, null, reference).unexplained.length > 0, `${id} deckt einen falschen Wert: ${what}`)
 }
 // Die erste Ausgabe einer Art, an der `pick` etwas findet.
 function firstOf<T>(outputs: Outputs, kind: string, pick: (value: Loose, key: string) => T | undefined): T | undefined {
@@ -318,6 +321,23 @@ test('Vermieteranteil, Heizinformation, zwei Tarife: Werte neben der Definition 
     }
     return null
   })
+})
+
+test('Krumm geschriebene Tage und Monate: gedeckt ist nur, was der Kern von heute am richtig geschriebenen Bestand genauso ausgibt', () => {
+  const a = allowed('krumme-daten')
+  // Am krummen Bestand weicht 0.29.0 ab oder lehnt ab; erklärt ist es, weil heute dasselbe herauskommt wie richtig geschrieben.
+  const c = compareStock(KERNELS.kern029, 'kern029', a.example(), a.exampleOptions?.() ?? {})
+  assert.ok((c.used.get(a.id) ?? 0) > 20 && c.unexplained.length === 0, `${c.used.get(a.id) ?? 0} gedeckt, ${c.unexplained.length} unerklärt`)
+  // Ein Cent neben dem richtig geschriebenen Bestand ist nicht gedeckt, auch wenn 0.29.0 dort ohnehin abweicht.
+  mustNotCover(a.id, a.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const st = records(value.statements)[0]
+    if (!st) return undefined
+    st.balanceCents = numberOf(st, 'balanceCents') + 1
+    return `${key}: ein Cent neben dem Ergebnis am richtig geschriebenen Bestand`
+  }) ?? null)
+  // Ohne den richtig geschriebenen Bestand als Maß deckt der Eintrag nichts: Derselbe krumme Bestand, unbekannter Herkunft.
+  const orphan = structuredClone(a.example())
+  assert.ok(compareStock(KERNELS.kern029, 'kern029', orphan, a.exampleOptions?.() ?? {}).unexplained.length > 0)
 })
 
 // ---------- Der Vergleich findet Fehler ----------
