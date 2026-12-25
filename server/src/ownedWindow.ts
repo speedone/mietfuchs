@@ -11,7 +11,9 @@
 // Anteile zusammen sind nie mehr als die Position.
 import type { LandlordPart, LandlordReason } from '../../shared/types.ts'
 import type { Snapshot, SnapshotCostItem, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
-import { monthShare } from '../../shared/monthRate.ts'
+import { dayBefore } from '../../shared/time/day.ts'
+import { measure } from '../../shared/time/measure.ts'
+import { firstDay } from '../../shared/time/month.ts'
 import { clip, cut, daysIn as daysWithin, minus, union, type Span } from '../../shared/time/span.ts'
 import type { UnitUsage } from '../../shared/types.ts'
 import { usageSpans } from '../../shared/unitUsage.ts'
@@ -23,7 +25,7 @@ export function ownedWindow(ownership: Snapshot['ownership'], year: number): Spa
   const bought = ownership?.from
   const sold = ownership?.transferMonth
   const from = bought !== undefined && bought > first && bought <= last ? bought : first
-  const to = sold !== undefined && sold <= `${year}-12` ? new Date(Date.parse(`${sold}-01T00:00:00Z`) - 86400000).toISOString().slice(0, 10) : last
+  const to = sold !== undefined && sold <= `${year}-12` ? dayBefore(firstDay(sold)) : last
   return from === first && to === last ? null : { from, to }
 }
 export const isEmptyWindow = (w: Span): boolean => w.to < w.from
@@ -50,12 +52,7 @@ const tenancyFactor = (t: Times, item: Pick<SnapshotCostItem, 'serviceFrom' | 's
 
 // Nach Monaten wie Miete und ortsübliche Miete, ein angebrochener nach seinen Kalendertagen (`monthShare`): für die Umlagen in der
 // Quote. Nach Tagen gezählt (181/365 statt 6/12), kippte sie allein durch den Tag des Verkaufs (#1330).
-const monthsIn = (t: Times, r: Span | null): number => {
-  const days = r === null ? null : clip({ from: t.start, to: t.end }, r)
-  if (days === null) return 0
-  const year = days.from.slice(0, 4)
-  return Array.from({ length: 12 }, (_, i) => monthShare({ start: days.from, end: days.to }, `${year}-${String(i + 1).padStart(2, '0')}`)).reduce((a, m) => a + m.days / m.of, 0)
-}
+const monthsIn = (t: Times, r: Span | null): number => (r === null ? 0 : measure('monthShares', clip({ from: t.start, to: t.end }, r)))
 export const monthFactor = (t: Times, item: Pick<SnapshotCostItem, 'serviceFrom' | 'serviceTo'>, year: Span, owned: Span): number => timeFactor(t, item, year, owned, monthsIn)
 
 // Die Tage einer Wohnung mit dieser Nutzung in einer Spanne.

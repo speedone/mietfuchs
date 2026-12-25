@@ -21,16 +21,13 @@
 import type { Property, RentLedger, Tenancy, Unit, VacancyRentEntry } from '../../shared/types.ts'
 import { countWindow } from '../../shared/countWindow.ts'
 import { dayNumber, dayOf } from '../../shared/time/day.ts'
+import { daysInMonth } from '../../shared/time/month.ts'
 import { rentIn, statesOnGrouped, tenanciesByUnit, unitTree } from '../../shared/occupancy.ts'
 import { withParkingUse, type OccupyingTenancy } from '../../shared/parking.ts'
 import { ledgerArrears } from '../../shared/rentArrears.ts'
 import type { VacancyBasis, VacancyReport, VacancySpan, VacancyUnit } from '../../shared/vacancy.ts'
 import { requireTenancyStarts } from './snapshot.ts'
 
-const daysInMonth = (month: string): number => {
-  const [y, m] = month.split('-').map(Number) as [number, number]
-  return new Date(Date.UTC(y, m, 0)).getUTCDate()
-}
 export const daysInYear = (year: number): number => dayNumber(`${year + 1}-01-01`) - dayNumber(`${year}-01-01`)
 
 export { countWindow }

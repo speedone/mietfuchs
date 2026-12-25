@@ -1,22 +1,8 @@
 import type { MonthVat } from './types.ts'
+import { monthPart } from './time/measure.ts'
 
 // Die Staffel einer Kaltmiete oder Vorauszahlung: ab dem Monat `from` ('JJJJ-MM') gilt `monthlyCents`.
 export type MonthlySchedule = { from: string, monthlyCents: number }
-
-const MS_DAY = 86400000
-// Gemerkt wie `toUTC` in server/src/calc.ts (#651): Der Wert hängt nur am Text, und Mietkonto und Steuer
-// zerlegen dieselben Monatsgrenzen zehntausendfach (im Profil der Steuer aller Objekte 13 % der Zeit). Begrenzt,
-// damit ein lange laufender Server nicht wächst; beim Überlauf wird geleert, das Ergebnis bleibt dasselbe.
-const UTC_CACHE = new Map<string, number>()
-const UTC_CACHE_MAX = 20000
-const toUTC = (iso: string): number => {
-  const hit = UTC_CACHE.get(iso)
-  if (hit !== undefined) return hit
-  const value = Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))
-  if (UTC_CACHE.size >= UTC_CACHE_MAX) UTC_CACHE.clear()
-  UTC_CACHE.set(iso, value)
-  return value
-}
 
 // **Die Monatsregel (#311), eine Stelle für Abrechnung, Mietkonto und das Formular des
 // Mietverhältnisses** (server/src/calc.ts rechnet damit, client/src/tenancyModel.ts zeigt den Anteil
@@ -39,23 +25,8 @@ const toUTC = (iso: string): number => {
 // tatsächlich geleistet hat (BGH VIII ZR 240/10 vom 18.05.2011, Rn. 16); dafür ist die Jahreskorrektur
 // da, und `prepayment.partial-month` weist darauf hin.
 export function monthShare(t: { start: string, end: string | null }, month: string): { days: number, of: number } {
-  // Wie `overlapDays(t.start, t.end, 'JJJJ-MM-01', 'JJJJ-MM-<letzter>')`, die Grenzen des Monats gemerkt (#651): Mietkonto,
-  // Tilgung und Steuer fragen dieselben Monate zehntausendfach.
-  const { from, to, of } = monthBounds(month)
-  const s = Math.max(toUTC(t.start), from)
-  const e = Math.min(t.end ? toUTC(t.end) : Infinity, to)
-  return { days: e < s ? 0 : Math.round((e - s) / MS_DAY) + 1, of }
-}
-const MONTH_BOUNDS = new Map<string, { from: number, to: number, of: number }>()
-function monthBounds(month: string): { from: number, to: number, of: number } {
-  const hit = MONTH_BOUNDS.get(month)
-  if (hit !== undefined) return hit
-  const of = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
-  // Dieselben Texte wie zuvor zerlegt, damit auch ein krummer Monat dasselbe ergibt.
-  const value = { from: toUTC(`${month}-01`), to: toUTC(`${month}-${String(of).padStart(2, '0')}`), of }
-  if (MONTH_BOUNDS.size >= UTC_CACHE_MAX) MONTH_BOUNDS.clear()
-  MONTH_BOUNDS.set(month, value)
-  return value
+  // Ein leeres Ende zählt wie bisher als offen.
+  return monthPart(t.start, t.end ? t.end : null, month)
 }
 
 // Staffelbetrag, der am Monatsersten gilt (für Kaltmiete oder Vorauszahlung).

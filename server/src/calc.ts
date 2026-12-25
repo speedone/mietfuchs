@@ -3,6 +3,7 @@
 import { addDays, dayAfter, dayBefore, dayNumber, isDay } from '../../shared/time/day.ts'
 import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, union, type Span } from '../../shared/time/span.ts'
 import { measure } from '../../shared/time/measure.ts'
+import { addMonths } from '../../shared/time/month.ts'
 import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffReadings } from '../../shared/tariffs.ts'
 import { claimIncome } from '../../shared/claims.ts'
 import { compareName } from '../../shared/compareName.ts'
@@ -1636,7 +1637,7 @@ export type LedgerOptions = { asOf?: string, maturityAsOf?: string, paymentsUnti
 // geprüften Tagen, sonst ab der sicheren Grenze ohne Feiertage. Die ist nie später als der Erste des übernächsten Monats;
 // ab dann ist jeder Monat Rückstand, ohne zu rechnen. `t` ist das vereinbarte Mietverhältnis, nicht das geführte.
 type DueContext = { asOf?: string, state: FederalState | null, holidaysChecked?: (date: string) => boolean, log?: LawLog }
-const monthAfterNext = (month: string): string => nextMonthOf(nextMonthOf(month))
+const monthAfterNext = (month: string): string => addMonths(month, 2)
 function monthIsArrears(t: SnapshotTenancy, month: string, ctx: DueContext): boolean {
   const asOf = ctx.asOf
   if (asOf === undefined) return true
@@ -1664,10 +1665,6 @@ const minText = (a: string, b: string): string => (compareText(a, b) <= 0 ? a : 
 function asOfSource<S extends { payments: SnapshotPayment[] }>(source: S, asOf: string | undefined): S {
   const payments = caretakerOffsetsAsOf(source.payments, asOf)
   return payments === source.payments ? source : { ...source, payments }
-}
-const nextMonthOf = (month: string): string => {
-  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7))
-  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
 }
 
 type NotDemandableVerdict = { reason: NotDemandableReason, differenceCents?: number }
@@ -2882,7 +2879,7 @@ function possibleDepositsOf(t: SnapshotTenancy, own: readonly SnapshotPayment[],
   const deposit = t.depositCents
   if (typeof deposit !== 'number' || deposit <= 0) return []
   const startMonth = t.start.slice(0, 7)
-  const fullMonth = t.start.slice(8, 10) === '01' ? startMonth : nextMonthKey(startMonth)
+  const fullMonth = t.start.slice(8, 10) === '01' ? startMonth : addMonths(startMonth, 1)
   const soll = monthSoll(t, fullMonth)
   if (soll.baseRent + soll.prepayment + soll.heatingPrepayment + soll.flatRate + soll.parkingRent === deposit) return []
   const from = addDays(t.start, -DEPOSIT_WINDOW_DAYS)
@@ -2891,10 +2888,6 @@ function possibleDepositsOf(t: SnapshotTenancy, own: readonly SnapshotPayment[],
     .filter((p) => isRentPayment(p) && inYear(p.date) && p.amountCents === deposit && p.date >= from && p.date <= to)
     .filter((p) => !slices.some((s) => s.paymentId === p.id && s.month !== null && s.month >= fullMonth && s.month < p.date.slice(0, 7)))
     .map((p) => ({ tenancyId: t.id, tenantName: t.tenantName, paidOn: p.date, cents: p.amountCents, paymentId: p.id }))
-}
-const nextMonthKey = (month: string): string => {
-  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7))
-  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
 }
 
 export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], options: TaxReportOptions = {}): TaxReport {

@@ -29,7 +29,8 @@ import { degreeDayPermille } from '../../shared/degreeDays.ts'
 import { hkvHeatPumpCapture, hkvRenewableExemption, type DegreeDayTable, type HeatPumpCapture } from '../../shared/law/heizkostenv.ts'
 import { generatorEnergy } from '../../shared/heatDelivery.ts'
 import type { ReadingOffWarning } from '../../shared/law/practice.ts'
-import { law, shiftMonths, type LawLog, type Period } from '../../shared/law/register.ts'
+import { law, type LawLog, type Period } from '../../shared/law/register.ts'
+import { shiftMonths } from '../../shared/time/month.ts'
 import { dayAfter, dayBefore, dayNumber, dayOf } from '../../shared/time/day.ts'
 import { dhwInputOf, dhwShareOf, type DhwContext, type DhwProblem } from './dhw.ts'
 import { lineRoot, type SelfSpanned } from '../../shared/heatingPeriod.ts'
@@ -293,7 +294,7 @@ export function measuredBetween(sorted: readonly SelfReading[], a: SelfReading, 
 }
 
 // Ein Datum n Monate später (n negativ: früher), am Monatsende abgeschnitten (31.01. + 1 Monat =
-// 28.02.). Seit Heizung PR 18 dieselbe Rechnung wie `shiftMonths` im Rechtsregister (Prüfung K1).
+// 28.02.). Dieselbe Rechnung wie die Fristen (`shiftMonths` in shared/time, Prüfung K1).
 export const addMonths = (iso: string, n: number): string => shiftMonths(iso, n)
 
 // Wie weit eine Ablesung neben ihrer Grenze liegt: Tage, Gradtagsanteil der Tage dazwischen (ohne

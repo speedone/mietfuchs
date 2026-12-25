@@ -2,7 +2,8 @@
 // Nr. 20, Nr. 24, Nr. 26). Reine Funktionen. Rechtswerte reicht der Aufrufer aus dem Register herein (`law()`
 // protokolliert sie); hier steht kein Datum und keine Rechtszahl (law-literals.test.ts).
 import type { HalfSplitValue } from '../../shared/law/co2kostaufg.ts'
-import { eventPeriodEnd, shiftMonths } from '../../shared/law/register.ts'
+import { eventPeriodEnd } from '../../shared/law/register.ts'
+import { shiftMonths } from '../../shared/time/month.ts'
 import { cut, minus, union, type Span } from '../../shared/time/span.ts'
 
 export type HalfSplitFacts = {
