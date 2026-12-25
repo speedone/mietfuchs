@@ -16,6 +16,16 @@ import { stripTypeScriptTypes } from 'node:module'
 import { KERNEL_FILES } from './kernelCoverage.ts'
 
 const SRC = path.join(import.meta.dirname, '..', 'src')
+// Wo Fehler eingebaut werden: die Rechenmodule und, was sie an Zeit, Monaten und Nutzung aus `shared/` rechnen lassen
+// (Namen wie in KERNEL_FILES unter server/src, deshalb `../../shared/…`). Was es in einem Stand nicht gibt, entfällt.
+const EXTRA_FILES = [
+  'prepaymentSuggestion.ts', 'propertyReturn.ts', 'vacancy.ts',
+  ...['calendar.ts', 'day.ts', 'measure.ts', 'month.ts', 'span.ts'].map((name) => `../../shared/time/${name}`),
+  ...['degreeDays.ts', 'monthRate.ts', 'unitUsage.ts', 'caretaker.ts', 'vat.ts'].map((name) => `../../shared/${name}`),
+]
+export const FAULT_FILES: readonly string[] = [...KERNEL_FILES, ...EXTRA_FILES.filter((file) => fs.existsSync(path.join(SRC, file)))]
+// Der Name einer Datei, wie ein Mensch ihn liest und wie Git ihn kennt.
+export const repoPath = (file: string): string => path.posix.normalize(`server/src/${file}`)
 
 export type FaultKind = 'rechenzeichen' | 'vergleich' | 'gleichheit' | 'plusminus1' | 'faktor' | 'bedingung' | 'rueckfall' | 'seiten' | 'summand'
 export const FAULT_KINDS: Record<FaultKind, string> = {
@@ -155,7 +165,7 @@ export function areasOfCalc(source: string): (line: number) => string {
 
 export function faultsOf(file: string, source: string = fs.readFileSync(path.join(SRC, file), 'utf8')): Fault[] {
   const { js, code } = codeOnly(source)
-  const areaOf = file === 'calc.ts' ? areasOfCalc(source) : () => file
+  const areaOf = file === 'calc.ts' ? areasOfCalc(source) : () => file.replace('../../', '')
   const faults: Fault[] = []
   let offset = 0
   js.split('\n').forEach((text, k) => {
@@ -178,8 +188,8 @@ export function faultsOf(file: string, source: string = fs.readFileSync(path.joi
   return faults
 }
 // Ohne die nachweislich gleichwertigen; `equivalentFaults` nennt sie mit ihrem Grund.
-export const allFaults = (files: readonly string[] = KERNEL_FILES): Fault[] => files.flatMap((file) => faultsOf(file)).filter((f) => f.equivalent === undefined)
-export const equivalentFaults = (files: readonly string[] = KERNEL_FILES): Fault[] => files.flatMap((file) => faultsOf(file)).filter((f) => f.equivalent !== undefined)
+export const allFaults = (files: readonly string[] = FAULT_FILES): Fault[] => files.flatMap((file) => faultsOf(file)).filter((f) => f.equivalent === undefined)
+export const equivalentFaults = (files: readonly string[] = FAULT_FILES): Fault[] => files.flatMap((file) => faultsOf(file)).filter((f) => f.equivalent !== undefined)
 
 // Eine Stichprobe mit festem Startwert: je Bereich gleich viele, darin reihum über die Arten, damit keine Art (es gibt
 // weit mehr Zahlen als Divisionen) die anderen verdrängt.

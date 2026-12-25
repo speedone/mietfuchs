@@ -60,7 +60,16 @@ export function executableMask(source: string): Uint8Array {
 // Die laufende Messung: `take` liefert je Modul, welche Zeichen seit dem letzten `take` liefen (als 0/1 je Zeichen des
 // Quelltexts) und setzt die Zähler zurück; `stop` beendet sie.
 export type CoveredChars = Map<string, Uint8Array>
-export function openKernelCoverage(): { take: () => CoveredChars, stop: () => void } {
+// Welche Zeichen eines Skripts liefen, aus den Bereichen, die V8 je Funktion meldet (innere Bereiche überschreiben äußere).
+export function charsHit(script: ScriptCoverage, size: number): Uint8Array {
+  const counts = new Int32Array(size)
+  const functions = [...script.functions].sort((a, b) => (a.ranges[0]?.startOffset ?? 0) - (b.ranges[0]?.startOffset ?? 0) || (b.ranges[0]?.endOffset ?? 0) - (a.ranges[0]?.endOffset ?? 0))
+  for (const f of functions) for (const r of f.ranges) counts.fill(r.count, r.startOffset, r.endOffset)
+  return Uint8Array.from(counts, (c) => (c > 0 ? 1 : 0))
+}
+export type { ScriptCoverage }
+// `files`: Namen unter server/src (auch `../../shared/…`); Voreinstellung sind die Rechenmodule.
+export function openKernelCoverage(files: readonly string[] = KERNEL_FILES): { take: () => CoveredChars, stop: () => void } {
   // V8 räumt den Bytecode lange nicht gerufener Funktionen weg und mit ihm ihre Zähler; wann, hängt am Speicher. Für
   // die Messung bleibt er liegen, sonst fehlten je nach Rechner einzelne Funktionen.
   v8.setFlagsFromString('--no-flush-bytecode')
@@ -68,8 +77,8 @@ export function openKernelCoverage(): { take: () => CoveredChars, stop: () => vo
   session.connect()
   session.post('Profiler.enable')
   session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: true })
-  const urls = new Map(KERNEL_FILES.map((file) => [pathToFileURL(path.join(SRC, file)).href, file]))
-  const sizes = new Map(KERNEL_FILES.map((file) => [file, fs.readFileSync(path.join(SRC, file), 'utf8').length]))
+  const urls = new Map(files.map((file) => [pathToFileURL(path.join(SRC, file)).href, file]))
+  const sizes = new Map(files.map((file) => [file, fs.readFileSync(path.join(SRC, file), 'utf8').length]))
   return {
     take: () => {
       let result: ScriptCoverage[] = []
@@ -78,11 +87,8 @@ export function openKernelCoverage(): { take: () => CoveredChars, stop: () => vo
       for (const script of result) {
         const file = urls.get(script.url)
         if (file === undefined) continue
-        const counts = new Int32Array(sizes.get(file) ?? 0)
         if (!FUNCTIONS.has(file)) FUNCTIONS.set(file, script.functions.filter((f) => f.functionName !== '').map((f) => ({ name: f.functionName, start: f.ranges[0]?.startOffset ?? 0, end: f.ranges[0]?.endOffset ?? 0 })))
-        const functions = [...script.functions].sort((a, b) => (a.ranges[0]?.startOffset ?? 0) - (b.ranges[0]?.startOffset ?? 0) || (b.ranges[0]?.endOffset ?? 0) - (a.ranges[0]?.endOffset ?? 0))
-        for (const f of functions) for (const r of f.ranges) counts.fill(r.count, r.startOffset, r.endOffset)
-        out.set(file, Uint8Array.from(counts, (c) => (c > 0 ? 1 : 0)))
+        out.set(file, charsHit(script, sizes.get(file) ?? 0))
       }
       return out
     },
