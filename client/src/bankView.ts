@@ -300,7 +300,7 @@ export function coverageText(a: Pick<BankAccountInfo, 'coverage' | 'openLines'>)
   // #1383: Zwei Auszüge überschneiden sich, aber der Saldo des späteren passt nicht zu den Umsätzen davor
   if (c.overlapping) {
     const days = c.gapAfter === c.gapBefore ? `am ${germanDay(c.gapAfter)}` : `vom ${germanDay(c.gapAfter)} bis ${germanDay(c.gapBefore)}`
-    return `Zwei Auszüge überschneiden sich ${days}, ihre Salden passen aber nicht zu den eingelesenen Umsätzen. Vielleicht fehlt dort ein Umsatz oder einer steht doppelt da; lesen Sie einen Auszug über diese Tage noch einmal ein.`
+    return `Zwei Auszüge überschneiden sich ${days}, ihre Salden passen aber nicht zu den eingelesenen Umsätzen. Fehlt dort ein Umsatz, lesen Sie einen Auszug ein, der diese Tage ganz enthält, etwa den Monatsauszug. Steht einer doppelt da, nennt Mietfuchs ihn bei diesem Konto eigens, mit dem Auszug, den Sie dafür zurücknehmen.`
   }
   return `Zwischen ${germanDay(c.gapAfter)} und ${germanDay(c.gapBefore)} fehlt ein Auszug oder die Salden schließen nicht an.`
 }

@@ -174,23 +174,45 @@ test('P3 schlägt an: der doppelte Umsatz aus #1324, ein fehlender Umsatz und ei
 // Aus dieser Probe gefunden und behoben (#1383): Zwei Auszüge, die sich nur teilweise überlappen, decken zusammen jeden Tag,
 // und ihre Salden passen. Vorher verglich `coverageOf` den Endsaldo des früheren mit dem Anfangssaldo des späteren, der
 // einige Tage davor liegt, und meldete eine Lücke „nach dem 10.06., vor dem 08.06.“.
-test('P3 (#1383): zwei teilweise überlappende Auszüge gelten als lückenlos; fehlt in der Überlappung ein Umsatz, nennt das Konto ihre Tage', async () => {
+test('P3 (#1383): zwei teilweise überlappende Auszüge gelten als lückenlos; passen die Salden nicht zu den Umsätzen, nennt das Konto die Tage, und der genannte Weg behebt es', async () => {
   const truth: Entry[] = [['2025-06-02', 100], ['2025-06-09', 85_000], ['2025-06-15', 700]].map(([d, c], k) => ({ bookingDate: String(d), amountCents: Number(c), purpose: `Umsatz ${k}` }))
-  const s = await fixedServer()
-  try {
-    assert.equal(await read(s, statement(truth, 0, '2025-06-01', '2025-06-10'), 'a.xml'), 200)
-    assert.equal(await read(s, statement(truth, 0, '2025-06-08', '2025-06-20'), 'b.xml'), 200)
-    const now = await shown(s)
-    assert.deepEqual([onceProbe(truth, now.booked), statementProbe(now.files, now.booked, now.said)], [[], []])
-    assert.deepEqual(now.said, { covered: { from: '2025-06-01', to: '2025-06-20' } })
-    // Der Umsatz vom 09.06. geht verloren: Die Salden passen nicht mehr zu den Umsätzen, und das Konto sagt, wo
-    const { db, close } = await besideServer(s.dataDir)
+  const files = { 'a.xml': statement(truth, 0, '2025-06-01', '2025-06-10'), 'b.xml': statement(truth, 0, '2025-06-08', '2025-06-20') }
+  const whole = { covered: { from: '2025-06-01', to: '2025-06-20' } }
+  const gap = { gap: { gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true as const } }
+  for (const fault of ['Umsatz fehlt', 'Umsatz doppelt'] as const) {
+    const s = await fixedServer()
     try {
-      await db.delete(bankTransactions).where(eq(bankTransactions.bookingDate, '2025-06-09'))
-      await db.delete(bankDays).where(eq(bankDays.date, '2025-06-09'))
-    } finally { close() }
-    const less = await shown(s)
-    assert.deepEqual(less.said, { gap: { gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true } })
-    assert.ok(less.said.gap && less.said.gap.gapAfter <= less.said.gap.gapBefore)
-  } finally { await s.stop() }
+      for (const [name, file] of Object.entries(files)) assert.equal(await read(s, file, name), 200)
+      const now = await shown(s)
+      assert.deepEqual([onceProbe(truth, now.booked), statementProbe(now.files, now.booked, now.said), now.said], [[], [], whole])
+      const { db, close } = await besideServer(s.dataDir)
+      try {
+        if (fault === 'Umsatz fehlt') {
+          await db.delete(bankTransactions).where(eq(bankTransactions.bookingDate, '2025-06-09'))
+          await db.delete(bankDays).where(eq(bankDays.date, '2025-06-09'))
+        } else {
+          // Wie 0.29.0 es schrieb (#1324)
+          const [rent] = await db.select().from(bankTransactions).where(eq(bankTransactions.bookingDate, '2025-06-09'))
+          await db.insert(bankTransactions).values({ ...(rent ?? assert.fail('kein Umsatz')), id: 'doppelt' })
+          await db.update(bankDays).set({ entryCount: 2, creditCents: 170_000 }).where(eq(bankDays.date, '2025-06-09'))
+          await db.update(bankImports).set({ fingerprintVersion: 1 })
+        }
+      } finally { close() }
+      assert.deepEqual((await shown(s)).said, gap, fault)
+      if (fault === 'Umsatz fehlt') {
+        // Der Weg aus dem Satz der Karte: ein Auszug, der die Tage ganz enthält
+        assert.equal(await read(s, statement(truth, 0, '2025-06-01', '2025-06-20'), 'monat.xml'), 200)
+      } else {
+        // Einen doppelten Umsatz nennt das Konto eigens (#1324), mit dem Import, der zurückzunehmen und neu einzulesen ist
+        const account = (await s.api<BankAccountInfo[]>('/api/bank/accounts'))[0] ?? assert.fail('kein Konto')
+        const named = account.duplicates?.[0] ?? assert.fail(`der doppelte Umsatz ist nicht genannt: ${JSON.stringify(account).slice(0, 400)}`)
+        assert.equal((await fetch(`${s.base}/api/bank/imports/${named.importId}`, { method: 'DELETE' })).status, 200)
+        assert.equal(await read(s, files[named.fileName === 'a.xml' ? 'a.xml' : 'b.xml'], named.fileName), 200)
+      }
+      const healed = await shown(s)
+      assert.deepEqual(healed.said, whole, `${fault}: der Hinweis ist weg`)
+      assert.deepEqual(onceProbe(truth, healed.booked), [], `${fault}: jeder Umsatz wieder genau einmal`)
+      assert.deepEqual(statementProbe(healed.files, healed.booked, healed.said), [], fault)
+    } finally { await s.stop() }
+  }
 })

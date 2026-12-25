@@ -189,7 +189,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kontoauszug: Überlappen sich zwei Auszüge nur teilweise, etwa 01.06. bis 10.06. und 08.06. bis 20.06., meldete Mietfuchs
   eine Lücke „zwischen 10.06. und 08.06.“, obwohl kein Umsatz fehlte, und das Konto galt nie als lückenlos eingelesen. Jetzt
   schließen solche Auszüge an, wenn ihre Salden zu den eingelesenen Umsätzen passen; passen sie nicht, nennt Mietfuchs die Tage
-  der Überschneidung. Betroffen ist auch 0.29.0; an Umsätzen und Zahlungen ändert sich nichts
+  der Überschneidung und den Weg, sie zu beheben. Was bisher als lückenlos galt, gilt weiter. Betroffen ist auch 0.29.0; an
+  Umsätzen und Zahlungen ändert sich nichts
   ([#1383](https://github.com/speedone/mietfuchs/issues/1383)).
 - Mietkonto: Eine bezahlte Abrechnung bleibt bezahlt, wenn Sie danach die Abrechnung eines früheren Zeitraums abschließen.
   Bisher, auch in 0.29.0, rückte die Zahlung dann zur älteren Abrechnung, und die bezahlte stand wieder als offen da. Eine

@@ -73,6 +73,8 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   „Einnahmen vollständig“. Überlappen sich zwei nur teilweise (#1383), schließt der spätere an, wenn sein Anfangssaldo dem
   Saldo des früheren am Tag davor gleicht (dessen Anfangssaldo plus die Tagessummen des Kontos davor) und die Salden des
   früheren mit diesen Tagessummen selbst aufgehen; sonst ist es eine Lücke über die Tage der Überlappung (`overlapping`).
+  Gleiche Salden an den Enden genügen weiter wie zuvor, auch in einer Überlappung (Anfangssaldo auf dem Vortag); die neue
+  Regel schließt nur zusätzlich an und macht aus keinem „lückenlos“ eine Lücke.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
   des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün
