@@ -5,6 +5,7 @@ import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
 import { PropertyProvider } from '../property'
+import { formatIban } from '../../../shared/iban.ts'
 import type { BankAccountInfo, BankImportPreview, BankLinkPreview, BankTransactionView } from '../types'
 import Kontoauszug from './Kontoauszug'
 
@@ -101,7 +102,7 @@ test('Einlesen: Vorschau mit Rückfrage zum Konto, Antwort plant neu, „Einlese
   renderPage()
   await chooseFile()
   const drawer = await screen.findByRole('dialog')
-  expect(within(drawer).getByText(`Das Konto ${OWN} wurde noch nie eingelesen. Ist es Ihr Konto für Mieteingänge?`)).toBeTruthy()
+  expect(within(drawer).getByText(`Das Konto ${formatIban(OWN)} wurde noch nie eingelesen. Ist es Ihr Konto für Mieteingänge?`)).toBeTruthy()
   expect(within(drawer).getByText('Ein Kautionskonto lesen Sie hier bitte nicht ein.')).toBeTruthy()
   // #644: Mit offener Rückfrage steht noch kein Satz zum Ergebnis da
   expect(within(drawer).queryByText(/Umsätze (übernommen|werden eingelesen)/)).toBeNull()
@@ -334,8 +335,62 @@ test('Integration D3: ein Konto nur für die Vermietung lässt sich zum Mischkon
   await waitFor(() => expect(sent.find((s) => s.method === 'PUT' && s.url === '/api/bank/accounts/a1')?.body).toEqual({ kind: 'mixed' }))
 })
 
+test('#1324: dieselbe Zahlung an zwei Stellen: Auswahl ohne Voreinstellung, „Einlesen“ geht auch ohne Antwort', async () => {
+  const line = { counterpartyName: 'Max Muster', counterpartyIban: null, purpose: 'Miete', parts: 0, place: 'Seite 2' }
+  planReply = (d) => preview({
+    questions: (d as { type: string }[]).some((x) => x.type === 'line') ? [] : [{ type: 'line', key: '1:2025-06-17:1', bookingDate: '2025-06-17', amountCents: 85000, count: 1, ...line, other: { ...line, counterpartyName: null, place: 'Seite 1' } }],
+    findings: [{ level: 'warning', where: 'juni.xml, Seite 1', message: 'Bitte vergleichen.' }], ready: true, summary: { stored: 8, knownDays: 0, pending: 0, open: 1 }, token: 'marke-frage',
+  })
+  renderPage()
+  await chooseFile()
+  const drawer = await screen.findByRole('dialog')
+  const group = await within(drawer).findByRole('group', { name: /17\.06\.2025: 850,00\s€/ })
+  expect(within(group).getByText('Seite 1: ohne Namen, Miete')).toBeTruthy()
+  expect(within(group).getByText('Seite 2: Max Muster, Miete')).toBeTruthy()
+  const [one, two] = [within(group).getByLabelText('Das ist eine Zahlung') as HTMLInputElement, within(group).getByLabelText('Das sind zwei Zahlungen') as HTMLInputElement]
+  expect([one.checked, two.checked]).toEqual([false, false])
+  expect(within(drawer).getByText(/8 Umsätze werden eingelesen.*1 Umsatz mit offener Frage bleibt zurück/)).toBeTruthy()
+  // Nichts davon verhindert das Einlesen, also gelb statt rot
+  expect(drawer.querySelector('.error')).toBeNull()
+  await waitFor(() => expect((within(drawer).getByRole('button', { name: 'Einlesen' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(two)
+  await waitFor(() => expect(lastDecisions()).toEqual([{ type: 'line', key: '1:2025-06-17:1', separate: true }]))
+  // Die beantwortete Frage bleibt stehen und lässt sich ändern
+  expect((within(drawer).getByLabelText('Das sind zwei Zahlungen') as HTMLInputElement).checked).toBe(true)
+})
+
+test('#1324: viele gleiche Zeilen sind eine Frage: Man trägt ein, wie viele davon zusätzliche Zahlungen sind', async () => {
+  const line = { counterpartyName: 'Max Muster', counterpartyIban: null, purpose: 'Miete', parts: 0, place: 'Seite 2' }
+  planReply = (d) => preview({ questions: (d as { type: string }[]).some((x) => x.type === 'line') ? [] : [{ type: 'line', key: 'k', bookingDate: '2025-06-17', amountCents: 85000, count: 12, ...line, other: { ...line, place: 'Seite 1' } }], ready: true, summary: { stored: 0, knownDays: 0, pending: 0, open: 12 } })
+  renderPage()
+  await chooseFile()
+  const group = await screen.findByRole('group', { name: /17\.06\.2025: 12-mal 850,00\s€/ })
+  const field = within(group).getByLabelText(/Wie viele davon sind zusätzliche Zahlungen/) as HTMLInputElement
+  expect(field.value).toBe('')
+  fireEvent.change(field, { target: { value: '13' } })
+  expect(await within(group).findByText('Bitte eine ganze Zahl von 0 bis 12.')).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Einlesen' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(field, { target: { value: '5' } })
+  await waitFor(() => expect(lastDecisions()).toEqual([{ type: 'line', key: 'k', separate: true, extra: 5 }]))
+  fireEvent.change(field, { target: { value: '0' } })
+  await waitFor(() => expect(lastDecisions()).toEqual([{ type: 'line', key: 'k', separate: false }]))
+})
+
+test('#1324: Umsätze mit offener Frage stehen am Konto mit Tag und Betrag und dem Weg dorthin, nicht „lückenlos eingelesen“', async () => {
+  accounts = [account({ coverage: { from: '2025-06-01', to: '2025-06-30' }, openLines: [
+    { id: 'o1', bookingDate: '2025-06-17', amountCents: 85000, count: 2, fileName: 'juni.zip' },
+    { id: 'o2', bookingDate: '2025-06-18', amountCents: null, count: 1, fileName: 'juni.zip' },
+  ] })]
+  renderPage()
+  expect(await screen.findByText('3 Umsätze mit offener Frage')).toBeTruthy()
+  expect(screen.queryByText(/Konto lückenlos eingelesen/)).toBeNull()
+  expect(screen.getByText(/17\.06\.2025: 2-mal 850,00\s€/)).toBeTruthy()
+  expect(screen.getByText('18.06.2025: ein Umsatz, der nicht zur Vermietung gehört')).toBeTruthy()
+  expect(screen.getByText(/Lesen Sie „juni\.zip“ noch einmal ein/)).toBeTruthy()
+})
+
 test('Klicktest B2: „schon eingelesen“ steht einmal, ohne Fehlerrahmen', async () => {
-  planReply = () => preview({ questions: [], ready: true, sentence: 'Dieser Auszug wurde am 13.11.2026 schon eingelesen.', summary: { stored: 0, knownDays: 0, pending: 0, alreadyImportedOn: '2026-11-13' }, findings: [{ where: 'juni.xml, Auszug 2025-06', message: 'Dieser Auszug wurde am 13.11.2026 schon eingelesen.' }] })
+  planReply = () => preview({ questions: [], ready: true, sentence: 'Dieser Auszug wurde am 13.11.2026 schon eingelesen.', summary: { stored: 0, knownDays: 0, pending: 0, alreadyImportedOn: '2026-11-13' }, findings: [{ level: 'warning', where: 'juni.xml, Auszug 2025-06', message: 'Dieser Auszug wurde am 13.11.2026 schon eingelesen.' }] })
   renderPage()
   await chooseFile()
   const drawer = await screen.findByRole('dialog')
@@ -709,4 +764,25 @@ test('Kaution an den Erwerber: bei mehreren Rückfragen steht der Mieter davor, 
   const asked = (await screen.findByRole('alertdialog')).textContent
   expect(asked).toContain('Paul Probe, DG (Haus B): Das Mietverhältnis endete')
   expect(asked).toContain('Rita Rest, EG (Haus B): Das Mietverhältnis endete')
+})
+
+const doubled = { importId: 'i1', fileName: 'auszuege.zip', fromDate: '2025-06-01', toDate: '2025-06-30', certain: true, booked: 0, transactions: [{ id: 'd1', ids: ['d1', 'd2'], bookingDate: '2025-06-03', amountCents: 85000, counterpartyName: 'Erika Beispiel', purpose: 'Miete Juni', times: 2 }] }
+
+test('#1324 doppelt gespeicherte Umsätze: Hinweis am Konto mit Umsatz und Weg; löschen tut er nichts', async () => {
+  accounts = [account({ duplicates: [doubled] })]
+  renderPage()
+  const box = (await screen.findByText('Umsatz mehrfach gespeichert')).closest('.notice-item')
+  assert(box instanceof HTMLElement)
+  expect(within(box).getByText(/^03\.06\.2025: 850,00\s€, Erika Beispiel, Miete Juni \(2-mal gespeichert\)$/)).toBeTruthy()
+  expect(within(box).getByText(/Bitte nehmen Sie den Import „01\.06\.2025 bis 30\.06\.2025, auszuege\.zip“ unten mit „Zurücknehmen …“ zurück und lesen Sie die Datei neu ein/)).toBeTruthy()
+  expect(sent.filter((x) => x.method !== 'GET')).toEqual([])
+})
+
+test('#1324 schon gebucht: der Weg nennt das Lösen; ohne Beweis ist es eine Frage', async () => {
+  accounts = [account({ duplicates: [{ ...doubled, certain: false, booked: 2 }] })]
+  renderPage()
+  const box = (await screen.findByText('Steht dieser Umsatz zu oft da?')).closest('.notice-item')
+  assert(box instanceof HTMLElement)
+  expect(within(box).getByText(/Sind es dort wirklich mehrere gleiche Umsätze, müssen Sie nichts tun/)).toBeTruthy()
+  expect(within(box).getByText(/Steht dort nur einer: Bitte öffnen Sie .*„Lösen und Zahlung löschen“.*„Beiseitelegen“/)).toBeTruthy()
 })

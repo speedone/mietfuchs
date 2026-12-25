@@ -2,6 +2,7 @@
 // ZIP-Archiv mit mehreren solchen Dateien. Das Format wird am Inhalt erkannt, nicht an der Endung;
 // Banken und Programme benennen dieselben Dateien verschieden (.xml, .sta, .txt, .940, .mt940).
 
+import crypto from 'node:crypto'
 import AdmZip from 'adm-zip'
 import { readCamtFile } from './camt.ts'
 import { readMt940 } from './mt940.ts'
@@ -226,6 +227,9 @@ export function readBankFile(data: Buffer, uploadedName: string): BankReadResult
     // In fester Reihenfolge, damit das Ergebnis nicht an der Packreihenfolge hängt.
     .sort((a, b) => (a.entryName < b.entryName ? -1 : a.entryName > b.entryName ? 1 : 0))
   if (files.length === 0) return problemOnly(fileName, 'Das ZIP-Archiv enthält keinen Kontoauszug.')
+  // Byte für Byte dieselbe Datei zählt einmal (#1324). Nur bei einer Seite ohne Anfangs- und Endsaldo beweist das nichts: Zwei
+  // Seiten mit derselben Miete können gleich aussehen. Darüber entscheidet der Endsaldo (overlap.ts).
+  const seen = new Set<string>()
   const results = files.map((e) => {
     const where = `${fileName}: ${e.entryName}`
     if (e.header.size > MAX_FILE_BYTES) return problemOnly(where, FILE_TOO_BIG)
@@ -235,9 +239,15 @@ export function readBankFile(data: Buffer, uploadedName: string): BankReadResult
     } catch {
       return problemOnly(where, 'Die Datei im ZIP-Archiv ist beschädigt. Bitte laden Sie diesen Auszug erneut bei Ihrer Bank herunter und einzeln hoch.')
     }
+    const hash = crypto.createHash('sha256').update(content).digest('hex')
+    const again = seen.has(hash)
+    seen.add(hash)
     // Eine Textdatei, die kein MT940 ist (etwa eine Liesmich), gehört nicht zu den Auszügen;
     // eine XML-Datei, die kein camt ist, meldet readCamt selbst.
-    return readSingle(content, where)
+    const result = readSingle(content, where)
+    const statements = result?.statements.map((s) => ({ ...s, file: e.entryName })) ?? []
+    if (again) return { statements: statements.filter((s) => s.format === 'camt.053' && (s.openingBalanceCents === null || s.closingBalanceCents === null)).map((s) => ({ ...s, again })), problems: [], pendingSkipped: 0 }
+    return result && { ...result, statements }
   }).filter((r): r is BankReadResult => r !== null)
   if (results.length === 0) return problemOnly(fileName, 'Das ZIP-Archiv enthält keinen Kontoauszug.')
   return {

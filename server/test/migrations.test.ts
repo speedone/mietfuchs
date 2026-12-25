@@ -439,6 +439,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0189_zwei_tarife': '42820396e446b127f19bd4108152dc2058992ccace82b183fdb085ffcf672d9d',
   // Leistungszeitraum je Zeile einer E-Rechnung, Buchen nach Zahlung (#1033).
   '0190_zeilenzeitraum': '8fa0a111d04b4c2d996711674c7a669e9ec83a99464cbe79fc0f080d88dd8076',
+  // Tagessummen je Import und Umsätze mit offener Frage (#1324).
+  '0191_bank_tage_je_import': '7e5952733a3f4ae58dedefbfe4eb5c5bbdd1149807507758b87c80c65f4ff319',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

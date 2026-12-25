@@ -2,12 +2,13 @@
 // sie; was die Seite braucht, kommt mit PR 3 nach shared/.
 
 import type {
-  bankAccounts, bankDays, bankImports, bankTransactionLinks, bankTransactions, tenancyPayers,
+  bankAccounts, bankDays, bankImports, bankOpenLines, bankTransactionLinks, bankTransactions, tenancyPayers,
 } from '../db/schema.ts'
 
 export type BankAccount = typeof bankAccounts.$inferSelect
 export type BankImport = typeof bankImports.$inferSelect
 export type BankDay = typeof bankDays.$inferSelect
+export type BankOpenLine = typeof bankOpenLines.$inferSelect
 export type BankTransaction = typeof bankTransactions.$inferSelect
 export type BankLink = typeof bankTransactionLinks.$inferSelect
 export type TenancyPayer = typeof tenancyPayers.$inferSelect
@@ -21,6 +22,7 @@ export type BankStock = {
   days: BankDay[]
   transactions: BankTransaction[]
   links: BankLink[]
+  openLines?: BankOpenLine[]
   payers: TenancyPayer[]
   tenancyIbans: TenancyIban[]
   // IBANs des Vermieters aus den Einstellungen und den Objekten, genormt.

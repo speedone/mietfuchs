@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
+import { finishChain, migrateUpTo } from '../testing/migrateUpTo.ts'
 import { readBankStock } from '../src/db/bank.ts'
 
 const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-kontoauszug-'))
@@ -37,6 +38,27 @@ const transaction = (id: string, amount: number, extra = ''): string =>
 
 const count = (c: Awaited<ReturnType<typeof connect>>, table: string): number => Number(c.rows(`SELECT count(*) FROM ${table}`)[0]?.[0])
 
+test('#1324 Migration: Tagessummen und Umsätze bleiben erhalten', async () => {
+  const dir = tempDir()
+  try {
+    const c = await migrateUpTo(dir, '0191_bank_tage_je_import')
+    c.exec(`INSERT INTO bank_accounts (id, iban, label, kind) VALUES ('a', 'DE89370400440532013000', 'Girokonto', 'mixed')`)
+    c.exec(`INSERT INTO bank_imports (id, account_id, file_sha256, file_name, format, from_date, to_date, imported_at, fingerprint_version)
+            VALUES ('i', 'a', 'abc', 'auszug.xml', 'camt.053', '2025-06-01', '2025-06-30', '2025-07-01T08:00:00Z', 1)`)
+    c.exec(`INSERT INTO bank_days (account_id, date, import_id, entry_count, credit_cents, debit_cents)
+            VALUES ('a', '2025-06-03', 'i', 1, 0, 700), ('a', '2025-06-02', 'i', 2, 85000, 1200)`)
+    c.exec(transaction('x1', 85000))
+    const stock = () => [c.rows('SELECT account_id, date, import_id, entry_count, credit_cents, debit_cents FROM bank_days ORDER BY date'), c.rows('SELECT * FROM bank_transactions'), c.rows('SELECT * FROM bank_imports')]
+    const before = stock()
+    await finishChain(c)
+    assert.deepEqual(stock(), before)
+    assert.deepEqual(c.rows('PRAGMA foreign_key_check'), [])
+    c.close()
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('Kontoauszug: Bedingungen der Tabellen', async () => {
   await withRaw((c) => {
     assert.throws(() => c.exec(transaction('x0', 0)), /bank_transactions_amount_valid/)
@@ -48,6 +70,12 @@ test('Kontoauszug: Bedingungen der Tabellen', async () => {
     assert.throws(() => c.exec(`INSERT INTO bank_accounts (id, iban, label, kind) VALUES ('b', 'DE89370400440532013000', 'B', 'mixed')`), /UNIQUE/)
     c.exec(`INSERT INTO bank_accounts (id, iban, label, kind, rental_confirmed_at) VALUES ('b', 'DE1', 'B', 'rental', '2025-07-01T08:00:00Z')`)
     assert.throws(() => c.exec(`INSERT INTO bank_days (account_id, date, import_id, entry_count, credit_cents, debit_cents) VALUES ('a', '2025-06-02', 'i', 1, 1, 0)`), /UNIQUE|PRIMARY/)
+    // Ein zweiter Import darf zum selben Tag beitragen (#1324), und mit ihm geht nur sein Beitrag
+    c.exec(`INSERT INTO bank_imports (id, account_id, file_sha256, file_name, format, from_date, to_date, imported_at, fingerprint_version)
+            VALUES ('n', 'a', 'nachtrag', 'seite2.xml', 'camt.053', '2025-06-01', '2025-06-30', '2025-07-02T08:00:00Z', 1)`)
+    c.exec(`INSERT INTO bank_days (account_id, date, import_id, entry_count, credit_cents, debit_cents) VALUES ('a', '2025-06-02', 'n', 1, 100, 0)`)
+    c.exec(`DELETE FROM bank_imports WHERE id = 'n'`)
+    assert.equal(count(c, 'bank_days'), 1)
     assert.throws(() => c.exec(`INSERT INTO bank_days (account_id, date, import_id, entry_count, credit_cents, debit_cents) VALUES ('a', '2025-06-03', 'i', 1, -1, 0)`), /bank_days_credit_not_negative/)
     assert.throws(() => c.exec(`INSERT INTO bank_days (account_id, date, import_id, entry_count, credit_cents, debit_cents) VALUES ('a', '2025-06-03', 'i', 1, 0, -1)`), /bank_days_debit_not_negative/)
     assert.throws(() => c.exec(`INSERT INTO bank_imports (id, account_id, file_sha256, file_name, format, from_date, to_date, imported_at, fingerprint_version)
@@ -99,7 +127,7 @@ test('Kontoauszug: readBankStock liest einen leeren Bestand', async () => {
   const opened = await openFreshDatabase(dir)
   try {
     await opened.write(async (db) => {
-      assert.deepEqual(await readBankStock(db), { accounts: [], imports: [], days: [], transactions: [], links: [], payers: [], tenancyIbans: [], ownIbans: [] })
+      assert.deepEqual(await readBankStock(db), { accounts: [], imports: [], days: [], transactions: [], links: [], openLines: [], payers: [], tenancyIbans: [], ownIbans: [] })
     })
   } finally {
     opened.close()

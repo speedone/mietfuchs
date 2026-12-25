@@ -14,8 +14,25 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Datei. **Kein Modul unter `bank/` importiert aus `ai/`**, und `ai/` nimmt aus `bank/` höchstens `looksLikeBankFile`
   (bank-waechter.test.ts).
 - **Einlesen** (`bank/importPlan.ts`, `planBankImport`): planen gegen den Bestand, Regeln 1 bis 9 der Spec mit
-  Nummer im Code. Einheit des Abgleichs ist der abgeschlossene Buchungstag je Konto; ein bekannter Tag wird nie neu
-  geschrieben, derselbe Tag auf mehreren Seiten einer Datei ist einer. Auf dem **Mischkonto** (Voreinstellung) wird nur
+  Nummer im Code. Einheit des Abgleichs ist der abgeschlossene Buchungstag je Konto; Quelle ist die einzelne
+  Seite (#1324): `bank/overlap.ts` entscheidet für ein ZIP, für die Seiten einer Datei und gegen den gespeicherten Tag mit
+  derselben Regel. `assemble` beweist über den Endsaldo, welche Seiten ein Auszug sind; `relate` sagt je Tag, ob zwei Quellen
+  dasselbe zeigen, aneinander anschließen oder ob es offen ist. Verschiedene Formate werden nie addiert (Vorrang 053, MT940,
+  052). Sonst gelten alle Zeilen, und können zwei dieselbe Zahlung sein, ist es eine Frage vom Typ `line`; sie hält das Einlesen
+  nicht auf, nur diese Zeile bleibt zurück. Gleiche Zeilen sind eine Frage mit Anzahl. `bank_open_lines` hält je Datei und Tag, was
+  offen blieb (Karte „Konten“ nennt es statt „lückenlos“) und was als „eine Zahlung“ beantwortet ist; gemerkt gilt das nur für
+  dieselbe Datei (Prüfsumme) und den Import des Gegenstücks. Wird dieser zurückgenommen, ist die Frage wieder offen (SET NULL).
+  Privates auf dem Mischkonto steht dort ohne Betrag. Vorher stand hier ein Erkennen von Reihen, das für jede neue Aufteilung eine Ausnahme brauchte und still
+  Umsätze verlor. Ein Saldo gilt nur als Beweis, wenn er zu dieser Seite gehört: Manche Bank wiederholt den Anfangssaldo des
+  ganzen Auszugs auf jeder Seite. Nennt die Bank Kennungen, entscheiden sie in jedem Durchgang vor den Salden, auch bei
+  Sammelbuchungen. Steht Nachgebuchtes außer der Datumsfolge, sagt der Saldo nichts über den einzelnen Tag.
+  Zwei Auszüge mit getrennten Zeiträumen, deren Salden aneinander schließen (`chainsOf`, auch über schon Eingelesenes), sind nie
+  Kopien voneinander; ist das nicht bewiesen, wird nach einer Zeile mit Buchungstag außerhalb ihres Zeitraums gefragt. Gleiche Salden
+  allein beweisen keine Kopie, denn der Saldo kann zurückkehren. `bank_days` hält den Beitrag **je Import**; ein Nachtrag gehört dem Import, der ihn brachte, und
+  geht mit ihm. Nicht erkennbar bleiben eine fehlende
+  Seite, deren Umsätze sich aufheben, zwei Seiten mit gleichen Zeilen und gleichen Salden ohne Kennung im selben ZIP und Nachgebuchtes auf
+  einer Seite, die einzeln neben Tagesauszügen oder einem Tagesbericht eingelesen wird. Alte Doppelte (bis 0.29) findet `bank/duplicates.ts` an Importen mit
+  `fingerprint_version` 1: sicher über die Salden, sonst als Frage. Auf dem **Mischkonto** (Voreinstellung) wird nur
   gespeichert, was von oder an Mieter- bzw. Zahler-IBANs geht oder per Antwort zur Vermietung gehört; Eingänge
   unbekannter Herkunft sind Rückfragen, Ausgänge an Unbekannt privat. camt.054 zerlegt nur eine gespeicherte,
   unverknüpfte Sammelbuchung desselben Tags, vollständig und auf dem Mischkonto nur mit Mieter-Posten. Routen

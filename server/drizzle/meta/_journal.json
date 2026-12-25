@@ -1338,6 +1338,13 @@
       "when": 1798172394825,
       "tag": "0190_zeilenzeitraum",
       "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "6",
+      "when": 1798176067313,
+      "tag": "0191_bank_tage_je_import",
+      "breakpoints": true
     }
   ]
 }

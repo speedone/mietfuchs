@@ -659,6 +659,7 @@ const TITLE_LABEL: Record<string, (image: Image, resolver: Resolver, own: Map<st
   rent_increases: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), typeof r.effective_from === 'string' ? `ab ${monthName(r.effective_from)}` : null]),
   bank_accounts: async (r) => text(r.label),
   bank_imports: async (r) => text(r.file_name),
+  bank_open_lines: async (r) => text(r.file_name),
   closed_settlements: closedPeriodLabel,
   // #699, #1016: wer und welche Abrechnung
   settlement_dispatches: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), await closingLabel(r, resolver, own)]),
@@ -723,7 +724,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   cost_item_meter_rest: 'costs', cost_item_meter_rest_units: 'costs', cost_item_meter_rest_behind: 'costs', cost_item_meter_rest_subs: 'costs',
   meters: 'meters', readings: 'meters', interim_reading_gaps: 'meters',
   payments: 'payments', deposit_entries: 'payments', installment_plans: 'payments', tenant_claims: 'payments', claim_numbers: 'payments', installment_plan_rates: 'payments', installment_plan_months: 'payments',
-  bank_accounts: 'payments', bank_imports: 'payments', bank_days: 'payments', bank_transactions: 'payments',
+  bank_accounts: 'payments', bank_imports: 'payments', bank_days: 'payments', bank_open_lines: 'payments', bank_transactions: 'payments',
   bank_transaction_links: 'payments', tenancy_payers: 'payments',
   heating_plants: 'heating', heating_plant_units: 'heating', heating_periods: 'heating', heating_period_changes: 'heating',
   heating_separate_spans: 'heating', heating_self_spans: 'heating', heating_service_values: 'heating',

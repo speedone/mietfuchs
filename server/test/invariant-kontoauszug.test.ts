@@ -53,7 +53,7 @@ test('Invariante: die Verknüpfungen übersteigen nie den Umsatz', async () => {
           accounts: [{ id: 'a', iban: 'DE89370400440532013000', otherId: null, label: 'Konto', kind: 'rental', rentalConfirmedAt: '2025-01-01T00:00:00Z' }],
           imports: [{ id: 'i', accountId: 'a', fileSha256: 's', fileName: 'x.xml', format: 'camt.053', statementId: null, fromDate: '2025-03-01', toDate: '2025-03-31', openingBalanceCents: null, closingBalanceCents: null, importedAt: '2025-04-01T00:00:00Z', fingerprintVersion: 1 }],
           days: txs.map((t) => ({ accountId: 'a', date: t.bookingDate, importId: 'i', entryCount: 1, creditCents: Math.max(0, t.amountCents), debitCents: Math.max(0, -t.amountCents) })),
-          transactions: txs, replaced: [], payers: [],
+          transactions: txs, replaced: [], payers: [], openLines: { removeIds: [], add: [] },
         })
       })
       for (let step = 0; step < STEPS; step++) {

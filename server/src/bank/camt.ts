@@ -302,6 +302,22 @@ function balanceDate(item: unknown, codes: string[]): string | null {
   return bal ? civilDate(at(bal, 'Dt')) : null
 }
 
+// Eine Seite mitten im Auszug nennt statt Anfangs- oder Endsaldo Zwischensalden (ITBD), erst den der vorigen, dann den dieser
+// Seite. Welcher welcher ist, steht nicht dabei; sie gelten nur, wenn sie mit den Umsätzen aufgehen (#1324).
+function pageOf(item: unknown, s: BankStatement): BankStatement['partial'] {
+  const interim = all(item, 'Bal').filter((b) => (text(at(b, 'Tp', 'CdOrPrtry', 'Cd')) ?? text(at(b, 'Tp', 'CdOrPrtry', 'Prtry'))) === 'ITBD')
+    .flatMap((b) => balanceOf({ Bal: b }, ['ITBD']) ?? [])
+  const { openingBalanceCents: opening, closingBalanceCents: closing } = s
+  if ((opening !== null && closing !== null) || (opening === null && closing === null && interim.length === 0)) return undefined
+  const open = { opening, closing }
+  const net = s.entries.reduce((sum, e) => sum + e.amountCents, 0)
+  const from = opening !== null ? [opening] : interim
+  const found = from.find((start) => (closing !== null ? [closing] : interim).includes(start + net))
+  // Ein einzelner Saldo ist nicht zugleich Anfang und Ende, auch wenn sich die Umsätze aufheben
+  if (found === undefined || (opening === null && closing === null && interim.length < 2)) return open
+  return { opening: found, closing: found + net }
+}
+
 // ---------- ein Dokument ----------
 
 export function readCamt(xml: string, name = 'Datei'): BankReadResult {
@@ -335,12 +351,21 @@ export function readCamt(xml: string, name = 'Datei'): BankReadResult {
   if (items.length === 0) {
     result.problems.push({ where: name, message: 'Die Datei enthält keinen Auszug.' })
   }
+  // Die Seite steht am Auszug oder, bei nur einem Auszug, an der Nachricht
+  const pageNumberOf = (item: unknown): number | null => {
+    const page = Number(text(at(item, 'StmtPgntn', 'PgNb')) ?? text(at(item, 'RptPgntn', 'PgNb')) ?? (items.length === 1 ? text(at(doc, found.root, 'GrpHdr', 'MsgPgntn', 'PgNb')) : null))
+    // „Seite 1 und zugleich die letzte“ ist ein ganzer Auszug, keine Seite
+    const last = text(at(item, 'StmtPgntn', 'LastPgInd')) ?? text(at(item, 'RptPgntn', 'LastPgInd')) ?? (items.length === 1 ? text(at(doc, found.root, 'GrpHdr', 'MsgPgntn', 'LastPgInd')) : null)
+    return Number.isInteger(page) && page > 0 && !(page === 1 && (last === 'true' || last === '1')) ? page : null
+  }
   items.forEach((item, si) => {
     const statementId = clipOrNull(text(at(item, 'Id')), TEXT_LIMITS.reference)
     const label = `${name}, Auszug ${statementId ?? si + 1}`
+    const page = pageNumberOf(item)
     const statement: BankStatement = {
       format: found.kind,
       statementId,
+      ...(page !== null ? { page } : {}),
       accountIban: ibanOrNull(iban(at(item, 'Acct', 'Id', 'IBAN'))),
       accountOtherId: clipOrNull(text(at(item, 'Acct', 'Id', 'Othr', 'Id')), TEXT_LIMITS.reference),
       createdAt: clipOrNull(text(at(item, 'CreDtTm')), TEXT_LIMITS.reference),
@@ -378,7 +403,11 @@ export function readCamt(xml: string, name = 'Datei'): BankReadResult {
     })
     // camt.052 kann vorgemerkte Umsätze im Saldo führen, die hier nicht gelesen werden; geprüft
     // wird deshalb nur der Tagesauszug.
-    if (found.kind === 'camt.053') checkBalance(statement, label, result.problems)
+    if (found.kind === 'camt.053') {
+      checkBalance(statement, label, result.problems)
+      const partial = pageOf(item, statement)
+      if (partial) statement.partial = partial
+    }
     result.statements.push(statement)
   })
   return result

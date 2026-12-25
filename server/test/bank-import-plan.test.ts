@@ -75,7 +75,7 @@ test('2 schon eingelesen: gleiche Prüfsumme am Konto schreibt nichts und nennt 
   const r = read(statement([entry('2025-06-02', 85000)]))
   const first = plan(r, stock())
   const second = plan(r, apply(stock(), first))
-  assert.deepEqual(second.writes, { accounts: [], imports: [], days: [], transactions: [], replaced: [], payers: [] })
+  assert.deepEqual(second.writes, { accounts: [], imports: [], days: [], transactions: [], replaced: [], payers: [], openLines: { removeIds: [], add: [] } })
   assert.equal(second.sentence, 'Dieser Auszug wurde am 01.07.2025 schon eingelesen.')
   // Die Oberfläche baut ihre Sätze aus den Zahlen (Durchsicht): Der Tag steht deshalb auch als Angabe da, nur in diesem Fall.
   assert.deepEqual(second.summary, { stored: 0, knownDays: 0, pending: 0, alreadyImportedOn: '2025-07-01' })
@@ -93,7 +93,7 @@ test('3 unbekanntes Konto ist eine Rückfrage; ja legt ein Mischkonto an, nein �
   assert.equal(yes.writes.accounts[0]?.kind, 'mixed')
   assert.equal(yes.writes.transactions.length, 1)
   const no = plan(r, stock({ accounts: [] }), [{ type: 'account', iban: OWN, accept: false }])
-  assert.deepEqual(no.writes, { accounts: [], imports: [], days: [], transactions: [], replaced: [], payers: [] })
+  assert.deepEqual(no.writes, { accounts: [], imports: [], days: [], transactions: [], replaced: [], payers: [], openLines: { removeIds: [], add: [] } })
 })
 
 test('3 Datei mit zwei Konten: das bekannte wird übernommen, vom abgelehnten nichts', () => {
@@ -144,16 +144,19 @@ test('5 camt.054 zerlegt eine gespeicherte Sammelbuchung; zugeordnet bleibt sie,
   assert.equal(twice.writes.replaced.length, 0)
 })
 
-test('6 Tagesabgleich: bekannt und gleich wird übersprungen, bekannt und abweichend ist ein Befund ohne Schreiben', () => {
+test('6 Tagesabgleich: bekannt und gleich wird übersprungen, bekannt mit weiterem Umsatz bringt nur ihn, bekannt mit weniger ist ein Befund ohne Schreiben', () => {
   const june = [entry('2025-06-02', 85000), entry('2025-06-03', 85000)]
   const base = apply(stock(), plan(read(statement(june)), stock()))
   const same = plan(read(statement(june)), base, [], 'sha-2')
   assert.equal(same.summary.knownDays, 2)
   assert.equal(same.writes.days.length, 0)
   assert.equal(same.writes.imports.length, 0)
-  const differing = plan(read(statement([...june, entry('2025-06-03', 100, { counterpartyIban: STRANGER })])), base, [], 'sha-3')
-  assert.equal(differing.writes.transactions.length, 0)
-  assert.ok(differing.findings.some((f) => f.message === 'Der 03.06.2025 sieht in dieser Datei anders aus (2 Umsätze statt 1). Übernommen ist der frühere Stand; nehmen Sie den früheren Import unter „Konten“ zurück, wenn dieser Auszug gelten soll.'))
+  const more = plan(read(statement([...june, entry('2025-06-03', 100)])), base, [], 'sha-3')
+  assert.deepEqual([more.writes.transactions.map((t) => t.amountCents), more.writes.days.map((d) => [d.date, d.entryCount, d.creditCents]), more.findings], [[100], [['2025-06-03', 1, 100]], []])
+  const wide = apply(stock(), plan(read(statement([...june, entry('2025-06-03', 100), entry('2025-06-04', 200)])), stock()))
+  const less = plan(read(statement([entry('2025-06-03', 85000)], { openingBalanceCents: 185000, closingBalanceCents: 270000 })), wide, [], 'sha-4')
+  assert.deepEqual([less.writes.transactions, less.writes.days], [[], []])
+  assert.deepEqual(less.findings.map((f) => f.message), ['Der 03.06.2025 sieht in dieser Datei anders aus (1 Umsatz statt 2). Übernommen ist der frühere Stand; nehmen Sie den früheren Import unter „Konten“ zurück, wenn dieser Auszug gelten soll.'])
 })
 
 test('7 Mischkonto: Mieter und Zahler gespeichert, Privates nur in der Tagessumme, Unbekanntes ist eine Rückfrage', () => {

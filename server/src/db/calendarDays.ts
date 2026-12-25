@@ -48,6 +48,7 @@ export const DAY_COLUMNS: Readonly<Record<string, DayTable>> = {
   tenant_claims: { page: RENTS, what: tenancy(), columns: { date: 'Forderung' } },
   installment_plans: { page: RENTS, what: tenancy(), columns: { agreed_on: 'Ratenvereinbarung' } },
   installment_plan_rates: { page: RENTS, what: `(SELECT ${tenancy('p."tenancy_id"')} FROM "installment_plans" p WHERE p."id" = x."plan_id")`, columns: { due_on: 'Rate fällig' } },
+  bank_open_lines: { page: RENTS, what: word('Kontoauszug, offener Umsatz'), columns: { booking_date: 'Buchung' } },
   bank_transactions: { page: RENTS, what: word('Kontoauszug'), columns: { booking_date: 'Buchung', value_date: 'Wertstellung' } },
   bank_days: { page: RENTS, what: word('Kontoauszug'), columns: { date: 'Tag im Auszug' } },
   bank_imports: { page: RENTS, what: own('Kontoauszug', 'file_name'), columns: { from_date: 'Beginn', to_date: 'Ende' } },
