@@ -88,6 +88,7 @@ const FIXED_VALUES = new Set<string>([
 const WITHOUT_MARK = new Set<string>(['cost_items.operating_power_basis'])
 // Was `fill` und die Merkworte nicht von selbst treffen, als SQL; `null` lässt die Spalte weg
 const mark = (what: string) => `'${MARK}-${what}-1'`
+const SUPPLEMENT_STAND = `'{"title":"${MARK}-titel","categories":["${MARK}-kostenart"],"receivedOn":null,"limit":"2025-12-31","statements":[],"letters":{}}'`
 const ROWS: Record<string, Record<string, string | null>> = {
   damages: { kind: "'request'" },
   equipment: { answers: "'{}'", tenant_tenancy_id: null },
@@ -100,6 +101,7 @@ const ROWS: Record<string, Record<string, string | null>> = {
   // Beide verweisen auf genau einen Abschluss
   settlement_dispatches: { heating_closed_id: null, history_id: null, heating_history_id: null },
   settlement_objections: { heating_closed_id: null, history_id: null, heating_history_id: null },
+  supplementary_settlements: { settlement: SUPPLEMENT_STAND },
   law_overrides: { value_json: "'{}'" },
   report_views: { settings: "'{}'" },
   api_sendings: { answer: "'{}'" },
@@ -108,6 +110,7 @@ const ROWS: Record<string, Record<string, string | null>> = {
 }
 const JSON_MARK = (column: string) => `'{"x":"${MARK}-${column}"}'`
 const SPECIAL: Record<string, string> = {
+  'supplementary_settlements.settlement': `UPDATE supplementary_settlements SET settlement = ${SUPPLEMENT_STAND}`,
   'filed_letters.content': `UPDATE filed_letters SET content = ${JSON_MARK('filed_letters')}`,
   'rent_increases.basis': `UPDATE rent_increases SET basis = ${JSON_MARK('rent_increases')}`,
   'issued_invoices.model': `UPDATE issued_invoices SET model = ${JSON_MARK('issued_invoices')}`,

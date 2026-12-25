@@ -158,7 +158,7 @@ export const unassignedText = (u: UnassignedSettlementPayment): string =>
 // Cockpit: der Stand je Mieter einer abgeschlossenen Abrechnung des Objekts (nicht der Heizkostenabrechnung nach Weg d,
 // die eine eigene Seite hat). `null`, wenn es keinen Posten gibt (Ergebnis 0 oder noch nicht geladen).
 export function cockpitClaimText(claims: SettlementClaims | null, period: PeriodKey, tenancyId: string): string | null {
-  const c = claims?.claims.find((x) => x.tenancyId === tenancyId && x.source.kind === 'property' && x.source.period === period)
+  const c = claims?.claims.find((x) => x.tenancyId === tenancyId && x.source.kind === 'property' && x.source.supplement === undefined && x.source.period === period)
   if (!c) return null
   const v = claimView(c)
   return v.badge.text
@@ -182,7 +182,7 @@ export function offsetHints(claims: readonly SettlementClaim[]): string[] {
     if (!back || !credit) return []
     const name = back.claim.tenantName
     const diff = back.cents + credit.cents
-    const pays = diff > 0 ? `Zahlt ${name} nur die Differenz von ${fmtEuro(diff)}` : `Erstatten Sie nur die Differenz von ${fmtEuro(-diff)}`
+    const pays = diff === 0 ? 'Beides hebt sich auf; soll es verrechnet werden' : diff > 0 ? `Zahlt ${name} nur die Differenz von ${fmtEuro(diff)}` : `Erstatten Sie nur die Differenz von ${fmtEuro(-diff)}`
     // Der Rest folgt nicht immer dem Ergebnis (zugeordnete Zahlung, Durchsicht B1): wie er heißt, sagt die Richtung beider.
     const backWord = back.claim.dueCents > 0 ? 'eine Nachzahlung' : 'ein zurückzufordernder Betrag'
     const creditWord = credit.claim.dueCents < 0 || (credit.claim.laterPrepaymentCents ?? 0) > 0 ? 'ein Guthaben' : 'ein zu erstattender Betrag'

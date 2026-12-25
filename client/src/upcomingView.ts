@@ -15,7 +15,8 @@ import { fmtDate, fmtEuro } from './api'
 import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
-import { DISPATCH_TARGET, OBJECTIONS_TARGET, SENT_AT_TARGET } from './jumpTargets'
+import { DISPATCH_TARGET, OBJECTIONS_TARGET, SENT_AT_TARGET, SUPPLEMENT_TARGET } from './jumpTargets'
+import { quotedCategories } from '../../shared/supplement.ts'
 import { andList } from '../../shared/wording.ts'
 import { DEPOSIT_TERMINATION_TEXT } from './depositForm'
 import { CAPPED_TEXT } from './installmentForm'
@@ -106,10 +107,28 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action,
       })
     }
+    case 'reservation': {
+      // #1021: Nachberechnung zu einer Abrechnung unter Vorbehalt; nie „versäumt“, denn nach der Frist zählt der Eingang der Rechnung.
+      const action: UpcomingAction = { label: 'Zur Nachberechnung', tab: 'abrechnung', period: item.period, focus: SUPPLEMENT_TARGET }
+      const what = quotedCategories(item.categories)
+      const when = overdue ? `Frist am ${date} abgelaufen` : `Frist bis ${date} (${dueText(item.date, today)})`
+      if (item.unsent) return row(overdue ? 'overdue' : 'open', {
+        title: `Nachberechnung zur Abrechnung ${item.label} versenden`, when,
+        detail: `Die Nachberechnung für ${what} ist angelegt, aber noch ohne Versanddatum. Es zählt der Zugang beim Mieter, nicht das Absenden.`,
+        action,
+      })
+      return row('open', {
+        title: `Nachberechnung zur Abrechnung ${item.label} offen`, when,
+        detail: `Vorbehalten ist noch ${what}. ${overdue
+          ? 'Eine Nachzahlung können Sie nur noch verlangen, wenn Sie die Verspätung nicht zu vertreten haben (§ 556 Abs. 3 Satz 3 BGB), im Regelfall innerhalb von drei Monaten, nachdem Rechnung oder Bescheid vorliegen.'
+          : `Bis dahin muss die Nachberechnung den Mietern zugehen; kommt die Rechnung ohne Ihr Verschulden später, im Regelfall innerhalb von drei Monaten danach.`}`,
+        action,
+      })
+    }
     case 'objection': {
       // #1234: Auch die getrennte Heizkostenabrechnung hat ihre Einwendungsfrist; der Klick führt in sie.
-      const noun = item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'
-      const action: UpcomingAction = { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period, ...(item.heating ? { focus: { kind: 'heatingSettlement', id: item.heating } } : {}) }
+      const noun = item.supplement ? 'Nachberechnung' : item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'
+      const action: UpcomingAction = { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period, ...(item.supplement ? { focus: SUPPLEMENT_TARGET } : item.heating ? { focus: { kind: 'heatingSettlement', id: item.heating } } : {}) }
       // #316 (Durchsicht S2): Nur Gewerbe, Stellplatz oder Lager: § 556 Abs. 3 BGB gilt nicht.
       if (item.nonResidential) return row('info', {
         title: `Einwendungen der Mieter, ${noun} ${item.label}`,

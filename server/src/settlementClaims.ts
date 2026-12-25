@@ -36,7 +36,7 @@ import { dayOfStamp } from '../../shared/today.ts'
 import { plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { periodLabel, periodOfKey, rulesOf } from '../../shared/period.ts'
 import { tenantSentAt } from '../../shared/sentAt.ts'
-import type { BillingPeriod, HeatingPlant, Payment, PeriodKey, Property, SettlementClaim, SettlementClaims, SettlementClaimSource, SettlementDispatch, Tenancy, Unit, UnassignedSettlementPayment } from '../../shared/types.ts'
+import type { BillingPeriod, HeatingPlant, Payment, PeriodKey, Property, SettlementClaim, SettlementClaims, SettlementClaimSource, SettlementDispatch, SupplementStand, Tenancy, Unit, UnassignedSettlementPayment } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { standExtract } from './db/standText.ts'
 import { openFrozen } from './frozenStand.ts'
@@ -67,6 +67,9 @@ export type ClosedBalance = {
   dueVatCents?: number
   // Nummer der Rechnung im Stand (`Statement.invoice.number`), nur wenn ausgestellt.
   invoiceNumber?: string
+  // Nachberechnung (#1021): Sie entsteht erst mit Versand bzw. Anlegen, oft nach der Abrechnung des Folgejahrs, und steht
+  // deshalb in der Tilgung nicht nach ihrem Zeitraum (`settlementLedgerOf`).
+  supplement?: true
 }
 
 // Woher der Abschluss stammt: Abrechnung des Objekts oder getrennte Heizkostenabrechnung einer Anlage (Weg d).
@@ -223,6 +226,8 @@ export function closedBalancesOf(input: {
   designated?: ReadonlySet<string>
   // N4: das Archiv der ausgestellten Rechnungen; ohne die Angabe gilt die Nummer im Stand.
   issuedInvoices?: readonly ArchiveRow[]
+  // Nachberechnungen (#1021), je Abrechnung die älteste zuerst
+  supplements?: readonly SupplementArchive[]
 }): SourcedBalance[] {
   const out: SourcedBalance[] = []
   const archiveOf = (propertyId: string, period: string, plantId: string | null): Map<string, ArchivedInvoice> | undefined =>
@@ -252,6 +257,25 @@ export function closedBalancesOf(input: {
     const p = periodOfKey(rulesOfProperty(c.propertyId), c.period)
     if (p !== null) add(`objekt:${c.propertyId}`, c, p, { kind: 'property', propertyId: c.propertyId, period: c.period })
   }
+  // Je Nachberechnung ein eigener Posten neben dem der Abrechnung, die ihren Saldo behält. Bestimmt wird er über ihre Nummer:
+  // Gelöscht wird nur die letzte, und eine neu angelegte steht wieder an derselben Stelle.
+  const numbers = new Map<string, number>()
+  for (const c of input.supplements ?? []) {
+    const p = periodOfKey(rulesOfProperty(c.propertyId), c.period)
+    const about = `${c.propertyId}|${c.period}`
+    const supplement = (numbers.get(about) ?? 0) + 1
+    numbers.set(about, supplement)
+    if (p === null) continue
+    for (const { tenancyId, balanceCents } of c.stand.statements) {
+      const key = `${supplementDesignation(c.propertyId, c.period, supplement)}|${tenancyId}`
+      const designated = input.designated?.has(key) === true
+      if (balanceCents === 0 && !designated) continue
+      out.push({
+        key, tenancyId, label: `Nachberechnung zur Abrechnung ${periodLabel(p)}${supplement > 1 ? ` (${supplement}.)` : ''}`, periodTo: p.to, sentAt: c.sentAt, closedOn: dayOfStamp(c.createdAt),
+        dueCents: balanceCents === 0 ? 0 : -balanceCents, source: { kind: 'property', propertyId: c.propertyId, period: c.period, supplement }, supplement: true, ...(designated ? { designatedPayment: true as const } : {}),
+      })
+    }
+  }
   // Eine Heizperiode zählt nur, solange sie getrennt abgerechnet wird (wie `depositStatements` in db/deposits.ts).
   for (const c of input.closedHeating) {
     const plant = input.heatingPlants.find((x) => x.id === c.plantId)
@@ -263,6 +287,13 @@ export function closedBalancesOf(input: {
   return out
 }
 
+type SupplementArchive = { propertyId: string; period: PeriodKey; createdAt: string; sentAt: string | null; stand: Pick<SupplementStand, 'statements'> }
+// `objekt:<Objekt>|supplement-<Nummer>|<Zeitraum>`: Die Bedingung der Spalte (`objekt:…|JJJJ-MM`) gilt auch dafür, und sortiert
+// steht der Posten nach dem der Abrechnung.
+export const supplementDesignation = (propertyId: string, period: string, supplement: number): string => `objekt:${propertyId}|supplement-${supplement}|${period}`
+export const SETTLEMENT_DESIGNATION = /^(objekt|anlage):[^|]+\|\d{4}-\d{2}$|^objekt:[^|]+\|supplement-[1-9]\d*\|\d{4}-\d{2}$/
+export const supplementNumberOf = (part: string | undefined): number | null => { const m = /^supplement-([1-9]\d*)$/.exec(part ?? ''); return m ? Number(m[1]) : null }
+
 type SettlementPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind'> & Partial<Pick<Payment, 'designatedSettlement'>>
 
 // Die Schlüssel der Posten, auf die eine Zahlung der Art „Abrechnung“ mit Zuordnung zeigt (für `closedBalancesOf`).
@@ -273,6 +304,27 @@ export const designationKeysOf = (payments: readonly SettlementPayment[]): Set<s
 // Postens ohne Mietverhältnis, also `objekt:<Objekt>|<Zeitraum>` bzw. `anlage:<Anlage>|<Heizperiode>`.
 export const designationOf = (b: Pick<ClosedBalance, 'key' | 'tenancyId'>): string => b.key.slice(0, b.key.length - b.tenancyId.length - 1)
 
+// Seit wann es einen Posten gibt: ab dem Versand, ohne Versanddatum ab dem Abschluss bzw. Anlegen (wie `eligible` in
+// bank/settlementMatch.ts).
+// Eine Nachberechnung nie vor dem Anlegen: Ein früheres Versanddatum (außerhalb verschickt und hier nachgetragen) ist erlaubt,
+// verdrängte in der Tilgung aber eine Abrechnung, die inzwischen bezahlt ist.
+const dueSince = (o: ClosedBalance): string => (o.sentAt === null || (o.supplement === true && compareText(o.sentAt, o.closedOn) < 0) ? o.closedOn : o.sentAt)
+// Die Reihenfolge, in der Zahlungen ohne Bestimmung tilgen, je Mietverhältnis: Abrechnungen nach dem Ende ihres Zeitraums.
+// Eine Nachberechnung ist jünger als jede Abrechnung, die es bei ihrem Entstehen schon gab (§ 366 Abs. 2 BGB: die ältere
+// Schuld zuerst), und steht hinter der letzten davon. Ohne Nachberechnung ändert sich nichts.
+function repaymentOrder<O extends ClosedBalance>(open: readonly O[]): Map<string, O[]> {
+  const out = new Map<string, O[]>()
+  for (const o of [...open].sort((a, b) => compareText(a.periodTo, b.periodTo) || compareText(a.key, b.key))) {
+    if (!o.supplement) out.set(o.tenancyId, [...(out.get(o.tenancyId) ?? []), o])
+  }
+  for (const o of open.filter((x) => x.supplement).sort((a, b) => compareText(dueSince(a), dueSince(b)) || compareText(a.periodTo, b.periodTo) || compareText(a.key, b.key))) {
+    const list = out.get(o.tenancyId) ?? []
+    const after = list.findLastIndex((x) => compareText(dueSince(x), dueSince(o)) <= 0)
+    out.set(o.tenancyId, [...list.slice(0, after + 1), o, ...list.slice(after + 1)])
+  }
+  return out
+}
+
 export type UnassignedPart = ClaimPayment & { tenancyId: string }
 
 // Regel 2: der offene Rest je Abrechnung, die angerechneten Teile jeder Zahlung und der Rest, der keiner Abrechnung
@@ -280,7 +332,7 @@ export type UnassignedPart = ClaimPayment & { tenancyId: string }
 // **Bestimmung des Mieters zuerst** (§ 366 Abs. 1 BGB, Durchsicht M1): Eine Zahlung, die für eine Abrechnung bestimmt ist
 // (`designatedSettlement`), zählt ganz bei deren Posten dieses Mietverhältnisses, in jeder Richtung (Regel 2); sie
 // tilgt nie still einen anderen Posten, und zu viel Gezahltes ist dort zu erstatten bzw. zurückzufordern. Erst danach tilgen die
-// Zahlungen ohne Bestimmung nach § 366 Abs. 2 BGB, die älteste Abrechnung zuerst. Gibt es den bestimmten Posten nicht
+// Zahlungen ohne Bestimmung nach § 366 Abs. 2 BGB, die älteste Abrechnung zuerst (`repaymentOrder`). Gibt es den bestimmten Posten nicht
 // (wieder geöffnet, Zeitraum gelöscht, anderes Mietverhältnis), gilt die Zahlung als unbestimmt (`stale`).
 export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B[], payments: readonly SettlementPayment[]): {
   open: (B & { openCents: number; payments: ClaimPayment[] })[]
@@ -294,7 +346,7 @@ export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B
   // Regel 3 bleibt alles wie vorher.
   const open = balances.map((b) => ({ ...b, openCents: b.dueCents - (b.laterPrepaymentCents ?? 0), payments: [] as ClaimPayment[] }))
   const room = new Map(open.map((o) => [o, { byTenant: Math.max(0, o.dueCents), toTenant: Math.max(0, -o.dueCents) + (o.laterPrepaymentCents ?? 0) }]))
-  const oldestFirst = [...open].sort((a, b) => compareText(a.periodTo, b.periodTo) || compareText(a.key, b.key))
+  const order = repaymentOrder(open)
   const byKey = new Map(open.map((o) => [o.key, o]))
   const settlementPayments = payments.filter((p) => p.kind === 'settlement' && p.amountCents !== 0)
     .sort((a, b) => compareText(a.date, b.date) || compareText(a.id, b.id))
@@ -349,9 +401,12 @@ export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B
   for (const p of undesignated) {
     const sign = Math.sign(p.amountCents)
     let rest = Math.abs(p.amountCents)
-    for (const o of oldestFirst) {
+    // Eine Nachberechnung, die es beim Eingang noch nicht gab, kommt erst nach allem anderen dran (#1021): Sonst stünde eine
+    // bezahlte Folgeabrechnung wieder offen, sobald zum Vorjahr eine Nachberechnung entsteht.
+    const own = (order.get(p.tenancyId) ?? []).filter((o) => compareText(o.periodTo, p.date) < 0)
+    const later = (o: B) => o.supplement === true && compareText(dueSince(o), p.date) > 0
+    for (const o of [...own.filter((x) => !later(x)), ...own.filter(later)]) {
       if (rest === 0) break
-      if (o.tenancyId !== p.tenancyId || compareText(o.periodTo, p.date) >= 0) continue
       rest = take(o, p, sign, rest)
     }
     if (rest > 0) unassigned.push({ paymentId: p.id, tenancyId: p.tenancyId, date: p.date, cents: sign * rest })
@@ -375,6 +430,7 @@ export function claimsOfStock(stock: {
   // Regel 3 (index.ts, `laterPrepaymentsOfStock`); ohne die Angabe keine.
   laterPrepayments?: ReadonlyMap<string, number>
   issuedInvoices?: readonly ArchiveRow[]
+  supplements?: readonly SupplementArchive[]
 }) {
   return settlementLedgerOf(closedBalancesOf({
     properties: stock.properties,
@@ -384,6 +440,7 @@ export function claimsOfStock(stock: {
     ...(stock.laterPrepayments ? { laterPrepayments: stock.laterPrepayments } : {}),
     designated: designationKeysOf(stock.payments),
     ...(stock.issuedInvoices ? { issuedInvoices: stock.issuedInvoices } : {}),
+    ...(stock.supplements ? { supplements: stock.supplements } : {}),
   }), stock.payments)
 }
 

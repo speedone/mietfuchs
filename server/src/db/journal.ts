@@ -59,6 +59,7 @@ const NOT_JOURNALED = new Set(['change_groups', 'change_log', '__drizzle_migrati
 export const OMITTED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   closed_settlements: ['settlement'],
   closed_settlement_history: ['settlement'],
+  supplementary_settlements: ['settlement'],
   closed_heating_settlements: ['settlement'],
   closed_heating_settlement_history: ['settlement'],
 }
@@ -661,6 +662,7 @@ const TITLE_LABEL: Record<string, (image: Image, resolver: Resolver, own: Map<st
   closed_settlements: closedPeriodLabel,
   // #699, #1016: wer und welche Abrechnung
   settlement_dispatches: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), await closingLabel(r, resolver, own)]),
+  supplementary_settlements: closingLabel,
   settlement_objections: async (r, resolver, own) => joined([text(r.tenant_name), await closingLabel(r, resolver, own)]),
 }
 
@@ -734,7 +736,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   equipment: 'equipment', equipment_units: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment', work_equipment: 'equipment', damages: 'equipment', contractors: 'equipment',
   custom_reminders: 'reminders',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
-  closed_heating_settlement_history: 'settlements', settlement_dispatches: 'settlements', settlement_objections: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
+  closed_heating_settlement_history: 'settlements', settlement_dispatches: 'settlements', supplementary_settlements: 'settlements', settlement_objections: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
   tenancy_letter_texts: 'settlements', tenancy_letter_adjustments: 'settlements', tenancy_letter_taken_steps: 'settlements', letter_design: 'settlements',
   tenancy_letter_offsets: 'settlements', letter_offset_payments: 'settlements',
   property_letter_designs: 'settlements', letter_adjust_rules: 'settlements', property_letter_adjust_rules: 'settlements',

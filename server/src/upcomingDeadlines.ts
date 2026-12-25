@@ -64,13 +64,14 @@ import { isDamageClosed, isRequest } from '../../shared/damages.ts'
 import { openFixedRateEnd } from '../../shared/loanLife.ts'
 import { splitAt } from '../../shared/loanShares.ts'
 import { limitationReminderDay } from '../../shared/claimLimitation.ts'
-import type { ArchiveReason, Loan, InstallmentPlanView, RentEvents, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, SettlementDispatch, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { ArchiveReason, Loan, InstallmentPlanView, RentEvents, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, SettlementDispatch, SupplementStand, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { dispatchOf, frozenTenantsOf } from './settlementDispatch.ts'
 import { getsObjectSettlement, getsPlantSettlement, isHeatingRecorded, isHeatingRecordedInObject, plantServes, type BooksFuel, type RecipientItem, type RecipientStock } from './settlementRecipients.ts'
 import { isOpen } from './rentIncreaseSave.ts'
+import { openReservations, reservationsIn } from './supplement.ts'
 
 export const UPCOMING_HORIZON_DAYS = 90
 export const CALIBRATION_LEAD_MONTHS = 12
@@ -128,6 +129,8 @@ export type UpcomingInput = {
   closedHeating?: readonly (UpcomingInput['closed'][number] & { plantId: string })[]
   // Forderungen gegen die Mieter des Objekts (#1071, `tenantClaimsView`) mit ihrer Verjährung; ohne Angabe keine.
   claims?: readonly TenantClaimView[]
+  // Nachberechnungen zu Abrechnungen des Objekts (#1021), die älteste zuerst; ohne Angabe keine.
+  supplements?: readonly { period: PeriodKey; sentAt: string | null; stand: SupplementStand }[]
   // Offene Einwendungen gegen Abrechnungen des Objekts (#1016), fertig gerechnet; ohne Angabe keine.
   openObjections?: readonly Omit<Extract<UpcomingDeadline, { kind: 'openObjection' }>, 'kind'>[]
   // Ratenvereinbarungen der Mietverhältnisse des Objekts mit ihrem Stand heute (#1036, `planViews`); ohne Angabe keine.
@@ -264,6 +267,30 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
         ...(plant ? { period: periodContaining(input.rules, p.to).key, label: heatingLabel(plants, plant, p), heating: `${plant.id}|${c.period}` } : { period: c.period, label: periodLabel(p) }),
         ...(nonResidential ? { nonResidential: true } : {}), ...(apart ? { tenants: g.tenants.map((t) => t.tenantName) } : {}),
       })
+    }
+  }
+
+  // Abrechnung unter Vorbehalt (#1021): was noch offen ist, bis zur Abrechnungsfrist und danach wie eine versäumte
+  // Abrechnung; eine angelegte, aber nicht versandte Nachberechnung ohne Fenster, denn sie ist fertig. Nur wo § 556 Abs. 3 BGB
+  // gilt, also nicht, wenn alle Beteiligten Gewerbe, Stellplatz oder Lager sind.
+  for (const c of input.closed) {
+    const reservations = c.settlement === undefined ? [] : reservationsIn(c.settlement)
+    const p = reservations.length === 0 ? null : periodOfKey(input.rules, c.period)
+    if (!p) continue
+    const recipients = frozenTenantsOf(c).map((m) => input.tenancies.find((t) => t.id === m.tenancyId))
+    if (recipients.length > 0 && recipients.every((t) => t !== undefined && allNonResidential(input.units, [t], p.to))) continue
+    const own = (input.supplements ?? []).filter((s) => s.period === c.period)
+    const open = openReservations(reservations, own.map((s) => s.stand))
+    const deadline = settlementDeadline(p)
+    const base = { period: c.period, label: periodLabel(p) }
+    if (open.length > 0 && compareText(deadline, until) <= 0 && compareText(p.to, lookback) >= 0) items.push({ kind: 'reservation', id: `reservation:${c.period}`, date: deadline, ...base, categories: open })
+    for (const [i, s] of own.entries()) {
+      if (s.sentAt === null) {
+        items.push({ kind: 'reservation', id: `reservation:${c.period}:${i + 1}`, date: s.stand.limit, ...base, categories: s.stand.categories, unsent: true })
+        continue
+      }
+      const end = objectionDeadline(s.sentAt)
+      if (compareText(s.sentAt, today) <= 0 && compareText(end, today) >= 0 && compareText(end, until) <= 0) items.push({ kind: 'objection', id: `objection:${c.period}:supplement-${i + 1}`, date: end, sentAt: s.sentAt, ...base, supplement: true })
     }
   }
 

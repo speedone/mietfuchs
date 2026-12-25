@@ -1153,6 +1153,36 @@ export const CLOSING_STEPS: readonly Step[] = [
       if (second) await send(s, 'DELETE', `${url}/${second.id}${Q}`)
     },
   },
+  // #1021: Abrechnung 2020 mit Vorbehalt, danach teurere Grundsteuer und die Nachberechnung dazu; einmal versandt, wieder
+  // gelöscht und neu angelegt. Eigener Bestand, ohne Zug aus `ctx.rng`, nur im festen Teil.
+  {
+    name: 'Abrechnung 2020 mit Vorbehalt und Nachberechnung', fixedOnly: true,
+    routes: ['POST /api/settlement/:period/supplements', 'PUT /api/settlement/:period/supplements/:id', 'DELETE /api/settlement/:period/supplements/:id'],
+    run: async ({ s }) => {
+      const unit = await json<Row>(await send(s, 'POST', '/api/units', { propertyId: P, name: 'Altbau 2020', areaM2: 80, participates: true, selfUsed: false }))
+      if (!unit) return
+      await send(s, 'POST', '/api/tenancies', { unitId: unit.id, tenantName: 'Mieter Vorbehalt', persons: 1, start: '2020-01-01', end: '2020-12-31', prepayments: [{ from: '2020-01', monthlyCents: 5000 }] })
+      const tax = { propertyId: P, period: '2020-01', category: 'Grundsteuer', description: 'Grundsteuer 2020', amountCents: 50000, key: 'direct', directUnitId: unit.id }
+      const item = await json<Row>(await send(s, 'POST', '/api/costItems', tax))
+      if (!item) return
+      const close = { reservations: ['Grundsteuer'] }
+      const closed = await send(s, 'POST', `/api/settlement/2020-01/close${Q}`, close)
+      const question = closed.status === 409 ? await json<{ errorToken?: string }>(closed) : null
+      if (question?.errorToken) await send(s, 'POST', `/api/settlement/2020-01/close${Q}`, { ...close, despiteErrors: question.errorToken })
+      await send(s, 'PUT', `/api/costItems/${item.id}`, { ...tax, amountCents: 60000 })
+      const url = '/api/settlement/2020-01/supplements'
+      const create = async () => {
+        const wish = { categories: ['Grundsteuer'], claimLate: true }
+        const preview = await json<{ token: string }>(await send(s, 'POST', `${url}/preview${Q}`, wish))
+        const answer = preview && await json<{ supplements: { id: string }[] }>(await send(s, 'POST', `${url}${Q}`, { ...wish, token: preview.token }))
+        return answer?.supplements.at(-1)?.id
+      }
+      const id = await create()
+      for (const sentAt of ['2021-03-01', null]) await send(s, 'PUT', `${url}/${id}${Q}`, { sentAt })
+      await send(s, 'DELETE', `${url}/${id}${Q}`)
+      await create()
+    },
+  },
   // #901: Dienstleister, mit dem neuen Namen an einer Arbeit. Ohne Zug aus `ctx.rng`, nur im festen Teil.
   {
     name: 'Dienstleister anlegen, umbenennen und löschen', fixedOnly: true,

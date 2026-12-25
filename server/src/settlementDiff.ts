@@ -93,9 +93,10 @@ function readStatements(raw: unknown): Saldo[] | null {
 // eingefrorene Stand trotzdem lesbar, und das Ergebnis heißt „nicht vergleichbar“.
 // `invoiceNumbers` (D3): je Mieter die geltende Rechnung aus dem Archiv; sie geht der Nummer im Stand vor (eine nach dem
 // Abschluss ausgestellte steht nicht darin).
-export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (() => Current), deadline: string, today: string, invoiceNumbers?: ReadonlyMap<string, string>): SettlementComparison {
+export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (() => Current), deadline: string, today: string, invoiceNumbers?: ReadonlyMap<string, string>, supplements?: ReadonlyMap<string, number>): SettlementComparison {
   const deadlinePassed = today > deadline
-  const before = readStatements(frozen)
+  // #1021: Eine Nachberechnung hat den Saldo schon fortgeschrieben; verglichen wird mit beidem zusammen.
+  const before = readStatements(frozen)?.map((s) => ({ ...s, balanceCents: s.balanceCents + (supplements?.get(s.tenancyId) ?? 0) }))
   if (!before) return { comparable: false, deviations: [], valueChanges: [], deadline, deadlinePassed }
   let current: Current
   try {

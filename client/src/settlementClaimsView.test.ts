@@ -111,6 +111,26 @@ test('#763 K5: Guthaben und Nachzahlung desselben Mieters offen: ein Satz, wie d
   expect(offsetHints([back])).toEqual([])
 })
 
+test('#1021: Nachzahlung 100 € neben gleich hohem Guthaben der Nachberechnung: nichts zu zahlen; Hinweis vor der Erinnerung', async () => {
+  const { offsetHints } = await import('./settlementClaimsView')
+  const { reminderCreditNote } = await import('./settlementReminder')
+  const back = claim({ dueCents: 40000, openCents: 10000 })
+  const credit = claim({ key: 'objekt:h|supplement-1|2025-01|t1', label: 'Nachberechnung zur Abrechnung 2025', dueCents: -10000, openCents: -10000 })
+  expect(offsetHints([back, credit]).map(plain)[0]).toMatch(/offen\. Beides hebt sich auf; soll es verrechnet werden, erfassen Sie zwei Zahlungen der Art „Abrechnung“: 100,00 € für die Abrechnung 2025 und -100,00 €/)
+  expect(plain(reminderCreditNote([back, credit], back) ?? '')).toBe('Jonas Hartmann hat zugleich ein Guthaben von 100,00 € (Nachberechnung zur Abrechnung 2025) bei Ihnen offen. Die Erinnerung nennt es nicht und bittet um 100,00 €. Klären Sie zuerst, ob beides verrechnet wird: Dann ist nichts mehr zu zahlen.')
+  const part = { ...credit, openCents: -4000 }
+  expect(plain(reminderCreditNote([back, part], back) ?? '')).toContain('Dann sind noch 60,00 € zu zahlen.')
+  expect(reminderCreditNote([back, { ...credit, tenancyId: 'x' }], back)).toBeNull()
+  // Zwei Nachzahlungen (100 und 150 €), ein Guthaben über 100 €: Es zählt nur einmal, an beiden Erinnerungen dieselbe Summe
+  const second = claim({ key: 'objekt:h|2026-01|t1', label: 'Abrechnung 2026', dueCents: 15000, openCents: 15000 })
+  for (const c of [back, second]) expect(plain(reminderCreditNote([back, second, credit], c) ?? '')).toContain('Dann sind aus Abrechnung 2025 und Abrechnung 2026 zusammen noch 150,00 € zu zahlen statt 250,00 €.')
+  expect(reminderCreditNote([back], back)).toBeNull()
+  // 300 € in Raten, fällig sind 50 €: Der Satz sagt, dass der ganze offene Betrag gemeint ist
+  const plan = claim({ dueCents: 30000, openCents: 30000, installmentPlanId: 'r', installmentOverdueCents: 5000 })
+  expect(plain(reminderCreditNote([plan, credit], plan) ?? '')).toContain('bittet um 50,00 €. Klären Sie zuerst, ob beides verrechnet wird: Dann sind noch 200,00 € zu zahlen, die noch nicht fälligen Raten eingerechnet.')
+  expect(plain(reminderCreditNote([plan, second, credit], second) ?? '')).toContain('zusammen noch 350,00 € zu zahlen statt 450,00 €, die noch nicht fälligen Raten eingerechnet.')
+})
+
 test('#790: nicht angerechnete gezahlte Vorauszahlungen erhöhen das Guthaben, ohne als Erstattung zu gelten', () => {
   const v = plain(claimView(claim({ dueCents: -10000, laterPrepaymentCents: 10000, openCents: -20000 })))
   expect(v).toEqual({

@@ -130,8 +130,10 @@ export async function closeWithQuestions(
   post: (body: Record<string, unknown>) => Promise<unknown>,
   ask: (q: CloseQuestion) => Promise<CloseAnswer>,
   choose?: (list: PrepaymentArrear[]) => Promise<Record<string, PrepaymentChoice> | null>,
+  // #1021: was schon vor der ersten Rückfrage feststeht (der Vorbehalt); geht bei jeder Antwort mit
+  initial: Record<string, unknown> = {},
 ): Promise<boolean> {
-  let body: Record<string, unknown> = {}
+  let body: Record<string, unknown> = initial
   for (let asked = 0; ; asked++) {
     try {
       await post(body)

@@ -10,6 +10,7 @@
 // Ein Umsatz lässt sich auf mehrere Mietverhältnisse aufteilen; die Teile ergeben höchstens seinen offenen Betrag, der
 // Rest bleibt offen.
 
+import { SETTLEMENT_DESIGNATION } from '../settlementClaims.ts'
 import crypto from 'node:crypto'
 import { claimTargetOf } from '../../../shared/claims.ts'
 import { depositDelta, depositProblem } from '../../../shared/deposit.ts'
@@ -202,7 +203,6 @@ export function linkToken(plan: LinkPlan, decisions: readonly LinkDecision[]): s
 const UNREADABLE = 'Die Zuordnungen sind nicht lesbar. Bitte laden Sie die Seite neu.'
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const DESIGNATED_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
-const DESIGNATED_SETTLEMENT = /^(objekt|anlage):[^|]+\|\d{4}-\d{2}$/
 const PAYMENT_KIND_SET: ReadonlySet<string> = new Set<PaymentKind>(['rent', 'settlement', 'tenantClaim'])
 
 function targetOf(raw: unknown): LinkTarget | null {
@@ -211,7 +211,7 @@ function targetOf(raw: unknown): LinkTarget | null {
     // #763: die bestimmte Abrechnung, hier nur in der Form des Schlüssels; ob es sie gibt, prüft `designationProblem` in der
     // Vorschau (#791) und das Repository beim Schreiben.
     const settlement = raw.designatedSettlement
-    if (settlement !== undefined && (typeof settlement !== 'string' || !DESIGNATED_SETTLEMENT.test(settlement))) return null
+    if (settlement !== undefined && (typeof settlement !== 'string' || !SETTLEMENT_DESIGNATION.test(settlement))) return null
     // #1035, #900: die bestimmte Forderung, ebenso nur in der Form; ob es sie gibt, prüft `claimProblem`.
     const claim = raw.designatedClaim
     if (claim !== undefined && (typeof claim !== 'string' || claimTargetOf(claim) === null)) return null

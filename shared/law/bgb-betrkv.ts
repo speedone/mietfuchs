@@ -84,6 +84,23 @@ export const bgbObjectionMonths: LawParam<number, 'eventDate'> = {
   describe: (v) => `Einwendungen bis zum Ablauf des ${v}. Monats nach Zugang der Abrechnung`,
 }
 
+// Nachforderung nach Ablauf der Abrechnungsfrist (#1021): Konnte der Vermieter eine Position ohne sein Verschulden nicht
+// fristgerecht abrechnen (§ 556 Abs. 3 Satz 3 BGB), muss er sie „im Regelfall“ innerhalb von drei Monaten nach Wegfall des
+// Hindernisses nachfordern (BGH VIII ZR 220/05, Rn. 17 bis 20; für den Vorbehalt der Grundsteuer VIII ZR 264/12, Rn. 11).
+// Eine Regel der Rechtsprechung, keine Frist des Gesetzes. `eventDate`: der Tag, an dem Rechnung oder Bescheid eingingen.
+export const bgbSupplementMonths: LawParam<number, 'eventDate'> = {
+  id: 'bgb.supplement-months',
+  title: 'Nachforderung nach Wegfall des Hindernisses',
+  norm: '§ 556 Abs. 3 Satz 3 BGB',
+  timing: 'eventDate',
+  versions: [{
+    value: 3,
+    source: { rank: 'court', cite: 'BGH, Urteil vom 05.07.2006, VIII ZR 220/05, Rn. 17 bis 20; BGH, Urteil vom 12.12.2012, VIII ZR 264/12, Rn. 11', url: 'https://www.bundesgerichtshof.de/SharedDocs/Entscheidungen/DE/Zivilsenate/VIII_ZS/2005/VIII_ZR_220-05.pdf?__blob=publicationFile', retrieved: '2026-12-24', checked: 'checked' },
+    enacted: '§ 556 Abs. 3 BGB',
+  }],
+  describe: (v) => `im Regelfall innerhalb von ${v} Monaten nach Eingang der Unterlagen`,
+}
+
 // Umstellung auf Wärmelieferung im laufenden Mietverhältnis (Heizung PR 16, #213). Wortlaut am 11.10.2026
 // gelesen: § 556c BGB (Abs. 1 Satz 2: „Beträgt der Jahresnutzungsgrad der bestehenden Anlage vor der
 // Umstellung mindestens 80 Prozent, kann sich der Wärmelieferant … auf die Verbesserung der Betriebsführung

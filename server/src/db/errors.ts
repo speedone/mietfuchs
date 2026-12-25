@@ -172,6 +172,9 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   settlement_dispatches_closing_valid: 'Der Versand gehört zu genau einer abgeschlossenen Abrechnung. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
   settlement_dispatches_sent_at_valid: 'Das Versanddatum ist kein Datum in der Form JJJJ-MM-TT. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
   settlement_dispatches_own_date_valid: 'Ohne eigenes Versanddatum gilt das gemeinsame Datum der Abrechnung. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
+  // #1021: Nachberechnung; die Route setzt beides selbst, die Bedingungen sind das Netz.
+  supplementary_settlements_sent_at_valid: 'Das Versanddatum der Nachberechnung ist kein Datum in der Form JJJJ-MM-TT. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
+  supplementary_settlements_settlement_is_json: 'Die Nachberechnung ließ sich nicht speichern. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
   // #1016: Einwendungen des Mieters; die Routen prüfen vorher, die Bedingungen sind das Netz.
   settlement_objections_closing_valid: 'Die Einwendung gehört zu genau einer abgeschlossenen Abrechnung. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
   settlement_objections_received_on_valid: 'Der Tag des Eingangs ist kein Datum in der Form JJJJ-MM-TT. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',

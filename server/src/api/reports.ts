@@ -32,6 +32,7 @@ type Meaning = 'due' | 'ends' | 'from' | 'since'
 const TITLES: Record<UpcomingDeadline['kind'], [title: string, meaning: Meaning | null]> = {
   settlement: ['Abrechnung an die Mieter versenden', 'due'],
   objection: ['Einwendungsfrist der Mieter endet', 'ends'],
+  reservation: ['Nachberechnung zu einer Abrechnung unter Vorbehalt', 'due'],
   openObjection: ['Offene Einwendung gegen eine Abrechnung', 'since'],
   deposit: ['Kaution nach dem Auszug abrechnen', 'since'],
   calibration: ['Eichfrist eines Zählers endet', 'ends'],
@@ -52,6 +53,7 @@ function titleOf(i: UpcomingDeadline): string {
   const [title] = TITLES[i.kind]
   switch (i.kind) {
     case 'settlement': return i.heating ? 'Heizkostenabrechnung an die Mieter versenden' : title
+    case 'objection': return i.supplement ? 'Einwendungsfrist der Mieter gegen eine Nachberechnung endet' : title
     case 'deposit': return i.acquirer ? 'Kaution abrechnen oder dem Erwerber übergeben' : title
     case 'rentIncrease': return i.increaseKind === 'index' ? 'Anpassung der Indexmiete möglich' : title
     case 'rentConsent': return i.stage === 'running' && !i.answer ? title : i.stage === 'lapsed' ? 'Klagefrist zur Mieterhöhung verstrichen' : 'Klagefrist zur Mieterhöhung endet'
@@ -85,6 +87,7 @@ function detailsOf(i: UpcomingDeadline, all: boolean, stock: ApiStock, property:
   switch (i.kind) {
     case 'settlement': return { ...NONE, ...periodsOf(i), guidelineOnly: i.nonResidential === true, stage: i.missing ? 'partlySent' as const : i.closed ? 'notSent' as const : 'notClosed' as const, tenantNames: i.missing }
     case 'objection': return { ...NONE, ...periodsOf(i), guidelineOnly: i.nonResidential === true, tenantNames: i.tenants }
+    case 'reservation': return { ...NONE, periodKey: i.period, stage: i.unsent ? 'notSent' as const : 'notClosed' as const }
     case 'openObjection': return { ...NONE, ...periodsOf(i), stage: i.late ? 'receivedLate' as const : 'received' as const }
     case 'deposit': return { ...NONE, heldCents: i.balanceCents, stage: i.acquirer ? 'settleOrHandOver' as const : 'settle' as const }
     case 'calibration': return { ...NONE, meterId: i.meterId, subject: i.meterName }

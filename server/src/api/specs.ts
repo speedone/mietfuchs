@@ -214,6 +214,7 @@ export const getSettlement = describeAction({
   output: z.object({
     ...stand,
     closedAt: z.string().nullable().describe('Zeitpunkt des Abschlusses'),
+    supplementCount: z.int().describe('Zahl der Nachberechnungen zu dieser abgeschlossenen Abrechnung. Ihre Beträge stehen nicht in diesen Zahlen, sondern je Mieter als eigene Forderung der Art supplement in den offenen Posten'),
     deadline: day.describe('Ende der Frist, bis zu der die Abrechnung beim Mieter sein muss'),
     totalCostsCents: cents('Gesamtkosten laut Rechnungen, brutto. Sie ergeben sich aus dem Anteil des Vermieters, undistributed und je Mieter costsCents minus vatAddedCents plus inputVatDeductedCents,'),
     statements: z.array(StatementSumSchema),

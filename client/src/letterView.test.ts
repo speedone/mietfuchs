@@ -2,6 +2,7 @@
 // § 35a EStG, ohne DOM geprüft. Die Werte kommen aus dem Anschreiben (abgeschlossen also eingefroren) und der Abrechnung.
 import { describe, expect, test } from 'vitest'
 import type { Statement, StatementLetter } from './types'
+import { reservationParagraph } from '../../shared/reservation.ts'
 import { balanceLabel, contactRows, correctionLine, letterDateOf, footnoteText, infoRows, labor35aTable, labor35aKindMissing, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice, payOnOf, tenantNumberShown } from './letterView'
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
@@ -355,4 +356,21 @@ test('#1011: Mieternummer im Informationsblock und im Kopf der Aufstellung, nur 
   const head = statementHeadRows(st(), letter(), { period: vatPeriod, persons: null, tenantNumber: 'M-4711' })
   expect(head.slice(0, 2)).toEqual([{ label: 'Mieter', value: st().tenantName }, { label: 'Mieternummer', value: 'M-4711' }])
   expect(statementHeadRows(st(), letter(), { period: vatPeriod, persons: null }).map((r) => r.label)).not.toContain('Mieternummer')
+})
+
+// #1021: Der Vorbehalt steht nach Ergebnis und Anpassung, mit und ohne Anschreiben; ohne ihn bleibt alles gleich.
+test('Vorbehalt je Kostenart: ein fester Absatz nach dem Ergebnis', () => {
+  const texts = { ...letter({}).texts, subject: 'S', intro: 'I', backPayment: 'N', receipts: 'B', greeting: 'G' }
+  const reservation = reservationParagraph(['Grundsteuer'])
+  const print = { date: '2026-03-01', attachments: 0 }
+  const blocks = (l: ReturnType<typeof letter>) => letterParagraphs(l, -100, print).map((p) => p.block)
+  const plainBlocks = blocks(letter({ texts }))
+  const withIt = blocks(letter({ texts, reservation }))
+  expect(withIt.filter((b) => b !== 'reservation')).toEqual(plainBlocks)
+  expect(withIt[withIt.indexOf('reservation') - 1]).toBe('backPayment')
+  expect(withIt[withIt.indexOf('reservation') + 1]).toBe('receipts')
+  expect(statementParagraphs(letter({ texts, reservation }), -100, print).map((p) => p.block)).toContain('reservation')
+  expect(reservation).toContain('„Grundsteuer“')
+  // ohne jeden Baustein danach
+  expect(blocks(letter({ texts: Object.fromEntries(Object.keys(texts).map((k) => [k, ''])) as typeof texts, reservation }))).toEqual(['reservation'])
 })

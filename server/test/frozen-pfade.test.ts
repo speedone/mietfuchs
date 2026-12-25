@@ -37,6 +37,7 @@ const filled = (x: unknown): boolean => x !== undefined && x !== null && !(Array
 // Pfade des Formats 2, die die Stände dieses Tests nicht füllen, mit Grund. Die Rechnung (#316, S1-7.1) legt der Abschluss
 // nur für Mieter mit Umsatzsteuer an; der Beispielbestand hat keinen. Gefüllt und zurückgelesen in api-rechnung.test.ts.
 const NOT_YET_WRITTEN: Record<string, string> = {
+  reservations: 'nur mit Vorbehalt beim Abschließen (api-nachberechnung.test.ts)',
   // #947: Den Grund, aus dem die Vorgabe der Vorlage zurückhält, schreibt der Brief nur mit eigenen Vorgaben.
   'letters.*.dates': 'der Beispielbestand hat keine Termine der Vorlage (api-anschreiben.test.ts, prepayment-steps.test.ts, „#1038“)',
   'letters.*.dates.adjustFromMonths': 'der Beispielbestand hat keine Termine der Vorlage (api-anschreiben.test.ts, prepayment-steps.test.ts, „#1038“)',

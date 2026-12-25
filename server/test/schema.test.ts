@@ -448,6 +448,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'settlement_dispatches',
       'settlement_objections',
       'sqlite_sequence',
+      'supplementary_settlements',
       'tenancies',
       'tenancy_caretaker_fees',
       'tenancy_caretaker_tasks',

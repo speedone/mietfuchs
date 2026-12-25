@@ -20,6 +20,7 @@ import { plantRules, servesUnit, settledSeparately } from '../../../shared/heati
 import { handOverProblem } from '../../../shared/archive.ts'
 import { depositDelta, depositProblem } from '../../../shared/deposit.ts'
 import { settlesHeating } from '../../../shared/heatingModel.ts'
+import { readSupplements } from './supplements.ts'
 import { getsObjectSettlement, getsPlantSettlement, lastHeatingDay, plantItemReaches } from '../settlementRecipients.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -314,6 +315,7 @@ export async function depositStatements(db: Executor, propertyId: string, today:
   const closed = (await readClosedSettlements(db)).filter((c) => c.propertyId === propertyId)
   const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
   const closedHeating = await readClosedHeatingSettlements(db)
+  const supplements = (await readSupplements(db)).filter((x) => x.propertyId === propertyId)
   const noHeat = new Set((await db.select({ unitId: unitNoConnection.unitId }).from(unitNoConnection).where(eq(unitNoConnection.meterType, 'waerme'))).map((r) => r.unitId))
   const rows = await db.select({ id: tenancies.id, start: tenancies.start, end: tenancies.end, costModel: tenancies.costModel, heatingModel: tenancies.heatingModel, unitId: units.id, parentUnitId: units.parentUnitId }).from(tenancies)
     .innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(units.propertyId, propertyId))
@@ -345,7 +347,9 @@ export async function depositStatements(db: Executor, propertyId: string, today:
         continue
       }
       const balance = balanceOf(frozen.settlement, t.id)
-      if (balance !== null) last = lastOf(periodLabel(p), balance, `objekt:${propertyId}|${p.key}|${t.id}`)
+      // #1021: Ergebnis samt Nachberechnungen
+      const added = supplements.filter((x) => x.period === p.key).flatMap((x) => x.stand.statements.filter((st) => st.tenancyId === t.id).map((st) => st.balanceCents))
+      if (balance !== null) last = lastOf(`${periodLabel(p)}${added.length > 0 ? ' mit Nachberechnung' : ''}`, added.reduce((a, b) => a + b, balance), `objekt:${propertyId}|${p.key}|${t.id}`)
     }
     let lastHeating: DepositStatementInfo['lastHeating'] = null
     let lastHeatingTo = ''

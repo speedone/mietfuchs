@@ -175,8 +175,11 @@ export const noticesOf = ({ notices }: Stand) => notices.map((n) => ({ code: not
 const settlement = action(getSettlement, async (input, caller, source) => {
   const stand = await standOf(input, caller, source)
   const { settlement: s } = stand
+  const stock = await source.stock()
+  const { id } = propertyFor(stock, caller, input.propertyId)
+  const supplementCount = (stock.supplements ?? []).filter((x) => x.propertyId === id && x.period === stand.head.period.key).length
   return {
-    ...stand.head, closedAt: stand.closedAt, deadline: stand.deadline, totalCostsCents: s.totalCostsCents,
+    ...stand.head, closedAt: stand.closedAt, supplementCount, deadline: stand.deadline, totalCostsCents: s.totalCostsCents,
     statements: s.statements.map((st) => sumOf(st, stand)),
     landlord: landlordOf(stand), undistributed: undistributedOf(stand),
     withoutSettlement: (s.notSettled ?? []).map((n) => ({ tenancyId: n.tenancyId, tenantName: n.tenantName, costModel: n.costModel })),

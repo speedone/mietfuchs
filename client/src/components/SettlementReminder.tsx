@@ -85,8 +85,10 @@ function ReminderPrint({ title, output, pdfName, view, propertyId, onDone }: { t
   )
 }
 
-export default function SettlementReminderDrawer({ claim, tenancy, property, unit = null, units = [], landlord, onClose }: {
+export default function SettlementReminderDrawer({ claim, tenancy, property, unit = null, units = [], landlord, creditNote = null, onClose }: {
   claim: SettlementClaim
+  // #1021: Dem Mieter steht zugleich ein Guthaben zu (`reminderCreditNote`)
+  creditNote?: string | null
   tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
   property: (Pick<Property, 'id' | 'name' | 'address'>) | null
   // #964: die Wohnung des Mietverhältnisses, für die Briefanschrift ohne abweichende Anschrift
@@ -134,6 +136,7 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, uni
         {blocked !== null && <span id="settlement-reminder-blocked" className="muted">{blocked}</span>}
       </>}>
       <p className="m-0">{view.summary}</p>
+      {creditNote && <NoticeBox level="warning" title="Guthaben desselben Mieters offen" action={creditNote} />}
       <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>
         <input type="date" value={payBy} onChange={(e) => setPayBy(e.target.value)} />
       </Field>

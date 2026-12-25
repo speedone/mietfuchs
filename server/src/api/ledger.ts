@@ -75,7 +75,7 @@ function dueOf(c: Pick<SettlementClaim, 'openCents' | 'installmentPlanId' | 'ins
 function settlementClaim(c: SettlementClaim, { today, deadlineDays, plans, property }: Frame) {
   const heating = c.source.kind === 'heating'
   return {
-    kind: heating ? 'heatingSettlement' as const : 'settlement' as const, periodKey: heating ? periodContaining(rulesOf(property), c.periodTo).key : c.source.period,
+    kind: c.source.kind === 'heating' ? 'heatingSettlement' as const : c.source.supplement !== undefined ? 'supplement' as const : 'settlement' as const, periodKey: heating ? periodContaining(rulesOf(property), c.periodTo).key : c.source.period,
     heatingPeriodKey: heating ? c.source.period : null, heatingPlantId: c.source.kind === 'heating' ? c.source.plantId : null, claimId: null, costItemId: null,
     date: c.periodTo, sentOn: c.sentAt, tenantOwesCents: c.dueCents, laterPrepaymentCents: c.laterPrepaymentCents ?? 0, tenantStillOwesCents: c.openCents,
     ...dueOf(c, settlementDue(c.sentAt, deadlineDays, today), plans),

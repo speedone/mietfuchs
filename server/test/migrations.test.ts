@@ -433,6 +433,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0186_ausweis_wohnungen': 'f9bd30ab3fde114dbe8ca7f19329fdf04de23ff8760d95819b7c8d6759ba3d24',
   // Der angelegte Stellplatz am Mietverhältnis (#1313).
   '0187_stellplatz_einheit': 'af22fc597dec2c90805c1ac025ea4fec29f557ce203202f8563206db909a80fa',
+  // Nachberechnung (#1021)
+  '0188_nachberechnung': '031bfbc8386b31dd6ea84147fb8b3fe757393131a9c5f57d34c04cda9d6c3632',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

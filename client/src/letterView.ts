@@ -19,7 +19,8 @@ export const asTemplates = (x: unknown): LetterTemplates | null =>
 
 // `provisional` (#760): der feste Satz zum vorläufigen Stand, kein Baustein mit eigenem Text (die Bausteine stehen in der
 // Datenbank fest, LETTER_BLOCKS). `correction` (#316, S1-7.2): ebenso fest, der Absatz zur Berichtigung (Art K).
-export type LetterParagraph = { block: LetterBlock | 'provisional' | 'correction', text: string }
+// `reservation` (#1021): ebenso fest, die vorbehaltenen Kostenarten, nach Ergebnis und Anpassung.
+export type LetterParagraph = { block: LetterBlock | 'provisional' | 'correction' | 'reservation', text: string }
 
 // Das Anschreiben eines Mieters, wie es gedruckt wird: die Bausteine, die Mietfuchs für ihn wählt, mit
 // Datum und Zahl der Belege. Ohne Anschreiben in der Antwort (ein älterer Server) entsteht es aus den
@@ -72,8 +73,10 @@ function provisionalOf(blocks: readonly LetterBlock[], letter: StatementLetter, 
   const paragraphs: LetterParagraph[] = []
   const correction = letter.correction ? correctionParagraph(letter.correction, balanceCents) : null
   const at = blocks.findIndex((b) => !HEAD_BLOCKS.includes(b))
+  const after = blocks.findIndex((b) => !HEAD_BLOCKS.includes(b) && !RESULT_BLOCKS.includes(b) && b !== 'creditOffset')
   blocks.forEach((block, i) => {
     if (correction !== null && i === at) paragraphs.push({ block: 'correction', text: correction })
+    if (letter.reservation && i === after) paragraphs.push({ block: 'reservation', text: letter.reservation })
     if (u && RESULT_BLOCKS.includes(block)) {
       if (!paragraphs.some((p) => p.block === 'provisional')) paragraphs.push({ block: 'provisional', text: provisionalText(u) })
       return
@@ -83,6 +86,7 @@ function provisionalOf(blocks: readonly LetterBlock[], letter: StatementLetter, 
     paragraphs.push({ block, text: renderLetterText(letter.texts[block], { ...print, ...letterPrintDays(letter) }) })
   })
   if (correction !== null && at < 0) paragraphs.push({ block: 'correction', text: correction })
+  if (letter.reservation && after < 0) paragraphs.push({ block: 'reservation', text: letter.reservation })
   return paragraphs
 }
 

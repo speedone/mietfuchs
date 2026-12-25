@@ -37,10 +37,10 @@ export const PaymentPartSchema = z.object({
   date: day.describe('Tag der Zahlung'), receivedCents: cents('vom Mieter gezahlt; negativ an ihn ausgezahlt oder zurückgebucht,'),
 }).meta({ id: 'PaymentPart' })
 export const TenantClaimKindSchema = z.enum(['smallRepair', 'damage', 'key', 'arrears', 'other'])
-export const ClaimKindSchema = z.enum(['settlement', 'heatingSettlement', ...TenantClaimKindSchema.options])
+export const ClaimKindSchema = z.enum(['settlement', 'supplement', 'heatingSettlement', ...TenantClaimKindSchema.options])
 export const ClaimSchema = z.object({
-  kind: ClaimKindSchema.describe('settlement Ergebnis der Betriebskostenabrechnung, heatingSettlement Ergebnis einer getrennten Heizkostenabrechnung, smallRepair Kleinreparatur, damage Schaden, key Schlüssel, arrears Mietrückstand aus einem anderen Programm (nicht im Mietkonto enthalten), other Sonstiges'),
-  periodKey: z.string().nullable().describe('bei einer Abrechnung der Beginn des Abrechnungszeitraums des Objekts als JJJJ-MM, die Angabe period: bei settlement für get_settlement, bei heatingSettlement für get_heating_settlements (der Zeitraum, in dem die Heizperiode endet)'),
+  kind: ClaimKindSchema.describe('settlement Ergebnis der Betriebskostenabrechnung, supplement Nachberechnung dazu (zusätzlich zum Ergebnis der Abrechnung), heatingSettlement Ergebnis einer getrennten Heizkostenabrechnung, smallRepair Kleinreparatur, damage Schaden, key Schlüssel, arrears Mietrückstand aus einem anderen Programm (nicht im Mietkonto enthalten), other Sonstiges'),
+  periodKey: z.string().nullable().describe('bei einer Abrechnung der Beginn des Abrechnungszeitraums des Objekts als JJJJ-MM, die Angabe period: bei settlement und supplement für get_settlement, bei heatingSettlement für get_heating_settlements (der Zeitraum, in dem die Heizperiode endet)'),
   heatingPeriodKey: z.string().nullable().describe('bei heatingSettlement der Beginn der Heizperiode als JJJJ-MM; er ist keine Angabe period'),
   heatingPlantId: z.string().nullable().describe('bei heatingSettlement die Heizanlage'),
   claimId: z.string().nullable().describe('Kennung einer eingetragenen Forderung'),

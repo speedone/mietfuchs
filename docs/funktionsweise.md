@@ -455,6 +455,18 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zeile ein, auf Wunsch mit dem Weg der Zustellung. Die Fristen laufen je Mieter: Solange einer ohne Versanddatum ist,
    bleibt die Abrechnungsfrist offen, und das Cockpit nennt ihn. Für die Frist zählt der Zugang beim Mieter; den kennt
    Mietfuchs nicht, das Versanddatum ist nur eine Näherung.
+   Steht beim Abschließen noch eine Rechnung aus, etwa der Grundsteuerbescheid, wählst du in der Rückfrage die Kostenart
+   unter „Eine Rechnung steht noch aus?“. Das Anschreiben behält sie dann ausdrücklich vor. Kommt die Rechnung, erfasst du
+   sie bei den Kosten dieses Zeitraums und legst auf der Seite Abrechnung in der Karte „Nachberechnung“ die Nachberechnung
+   an: Sie enthält je Mieter nur den Unterschied bei den vorbehaltenen Kostenarten, mit eigenem Schreiben; die versandte
+   Abrechnung bleibt, wie sie ist. Nachzahlung oder Guthaben stehen als eigener Posten im Mietkonto. Nach Ablauf der
+   Abrechnungsfrist gibt Mietfuchs von sich aus nur Guthaben weiter; eine Nachzahlung forderst du nur, wenn du die
+   Verspätung nicht zu vertreten hast, im Regelfall innerhalb von drei Monaten nach Eingang der Unterlagen (§ 556 Abs. 3
+   Satz 3 BGB, BGH VIII ZR 220/05). Lagen sie dir noch vor Ablauf der Frist vor, gelten die drei Monate nicht. Hast du
+   eine Schätzung gelöscht und die Rechnung neu erfasst, bestätigst du nach der Frist, dass beide dieselbe Leistung betreffen;
+   sonst bleibt die neue Position außen vor. Für eine getrennte Heizkostenabrechnung und für Mieter mit Umsatzsteuer gibt es
+   keine Nachberechnung; dort öffnest du die Abrechnung wieder und versendest eine berichtigte
+   ([#1021](https://github.com/speedone/mietfuchs/issues/1021)).
    Widerspricht ein Mieter der Abrechnung, trägst du es unter „Mehr“ mit „Einwendung eintragen“ ein: Tag des Eingangs,
    offen oder erledigt, Notiz. Danach steht die Karte „Einwendungen“ auf der Seite, und das Cockpit nennt jede offene.
    Bekam der Mieter eine berichtigte Fassung, zählt die, die am Tag des Eingangs schon versendet war. Eine Einwendung nach
