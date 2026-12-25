@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { periodKey } from '../../shared/period.ts'
 import type { Payment, Property } from '../../shared/types.ts'
-import { closedBalancesOf, designationOf, settlementClaimsView, settlementLedgerOf, type ClosedBalance } from '../src/settlementClaims.ts'
+import { closedBalancesOf, designationOf, settlementClaimsView, settlementLedgerOf, settlementVatInYear, type ClosedBalance } from '../src/settlementClaims.ts'
 
 const balance = (over: Partial<ClosedBalance> = {}): ClosedBalance =>
   ({ key: 'objekt:h|2025-01|t1', tenancyId: 't1', label: 'Abrechnung 2025', periodTo: '2025-12-31', sentAt: '2026-02-15', closedOn: '2026-02-10', dueCents: 30000, ...over })
@@ -84,6 +84,59 @@ test('#1021: eine Zahlung ohne Zuordnung tilgt zuerst, was bei ihrem Eingang sch
   assert.deepEqual(open([{ ...y25, dueCents: -5000 }, extra(-7000), { ...y26, dueCents: -9000 }], [pay('a', '2026-04-01', -5000), pay('b', '2027-04-01', -9000)]), [0, -7000, 0, 0])
   // Nachzahlung und Guthaben nebeneinander: Eine Zahlung des Mieters mindert kein Guthaben
   assert.deepEqual(open([y25, extra(-10000)], [pay('a', '2026-04-01', 30000)]), [10000, -10000, 0])
+})
+
+// #1336: dieselbe Regel für gewöhnliche Abrechnungen. Zuerst zählt, was es beim Eingang der Zahlung gab.
+const older = (over: Partial<ClosedBalance> = {}) => balance({ key: 'objekt:h|2024-01|t1', label: 'Abrechnung 2024', periodTo: '2024-12-31', sentAt: null, closedOn: '2026-06-01', dueCents: 15000, ...over })
+const younger = (over: Partial<ClosedBalance> = {}) => balance({ sentAt: '2026-03-01', closedOn: '2026-02-20', dueCents: 20000, ...over })
+const restOf = (list: ClosedBalance[], payments: Payment[]) => {
+  const r = settlementLedgerOf(list, payments)
+  return [...list.map((b) => r.open.find((o) => o.key === b.key)?.openCents), r.unassigned.reduce((a, u) => a + u.cents, 0)]
+}
+
+test('#1336: 2025 ist bezahlt, danach wird 2024 abgeschlossen: 2025 bleibt bezahlt, 2024 ist offen', () => {
+  const paid = [pay('a', '2026-03-10', 20000)]
+  assert.deepEqual(restOf([older(), younger()], paid), [15000, 0, 0])
+  // Überzahlt: Der Rest deckt die spätere Abrechnung
+  assert.deepEqual(restOf([older(), younger()], [pay('a', '2026-03-10', 25000)]), [10000, 0, 0])
+  // Guthaben ebenso: Die Auszahlung zu 2025 deckt nicht das später entstandene Guthaben 2024
+  assert.deepEqual(restOf([older({ dueCents: -15000 }), younger({ dueCents: -20000 })], [pay('a', '2026-03-10', -20000)]), [-15000, 0, 0])
+  // 2024 war schon abgeschlossen: die ältere Schuld zuerst, wie bisher
+  assert.deepEqual(restOf([older({ closedOn: '2025-05-01' }), younger()], paid), [0, 15000, 0])
+  // Beide am selben Tag abgeschlossen (Einrichtung), Zahlung davor oder danach: nach dem Zeitraum, wie bisher
+  for (const date of ['2026-03-10', '2026-07-10']) assert.deepEqual(restOf([older(), younger({ sentAt: null, closedOn: '2026-06-01' })], [pay('a', date, 20000)]), [0, 15000, 0], date)
+})
+
+test('#1336: außerhalb verschickt und erst nach der Zahlung abgeschlossen', () => {
+  const paid = [pay('a', '2026-03-10', 20000)]
+  // 2025 versandt am 01.03., bezahlt am 10.03., abgeschlossen erst am 15.03.; 2024 am 12.03. abgeschlossen und nie versandt
+  assert.deepEqual(restOf([older({ closedOn: '2026-03-12' }), younger({ closedOn: '2026-03-15' })], paid), [15000, 0, 0])
+  // 2024 nachgetragen und mit früherem Versand: Die beim Eingang abgeschlossene 2025 bleibt bezahlt
+  assert.deepEqual(restOf([older({ sentAt: '2026-02-01' }), younger()], paid), [15000, 0, 0])
+  // Eine neue Zahlung nach beiden tilgt die früher versandte zuerst (§ 366 Abs. 2 BGB)
+  assert.deepEqual(restOf([older({ sentAt: '2025-05-01' }), younger()], [pay('a', '2026-07-01', 15000)]), [0, 20000, 0])
+})
+
+test('#1336: wieder geöffnet und neu abgeschlossen: Es zählt der erste Abschluss, für den Mieter, der damals eine Abrechnung hatte', () => {
+  const stand = (cents: number, ids = ['t1']) => ({ statements: ids.map((tenancyId) => ({ tenancyId, balanceCents: -cents })) })
+  const of = (tenancyIds: string[]) => closedBalancesOf({
+    properties: [{ id: 'h', periodRules: { startMonth: 1, changes: [] } }], heatingPlants: [], closedHeating: [],
+    closed: [
+      { propertyId: 'h', period: periodKey('2024-01'), closedAt: '2026-06-01T08:00:00.000Z', sentAt: null, settlement: stand(15000) },
+      { propertyId: 'h', period: periodKey('2025-01'), closedAt: '2026-08-01T08:00:00.000Z', sentAt: null, settlement: stand(20000) },
+    ],
+    earlierClosings: [{ owner: 'objekt:h', period: periodKey('2025-01'), closedAt: '2026-02-20T08:00:00.000Z', sentAt: '2026-03-01', tenancyIds }],
+  })
+  assert.deepEqual(restOf(of(['t1']), [pay('a', '2026-03-10', 20000)]), [15000, 0, 0])
+  assert.deepEqual(restOf(of(['t2']), [pay('a', '2026-03-10', 20000)]), [0, 15000, 0])
+})
+
+test('#1336: Die Umsatzsteuer einer Zahlung bleibt bei der Abrechnung, die sie bezahlt hat', () => {
+  const vat = (list: ClosedBalance[]) => settlementVatInYear(settlementLedgerOf(list, [pay('a', '2026-03-10', 20000)]).open, 2026).get('t1')
+  const y25 = younger({ dueVatCents: 3193 })
+  assert.equal(vat([y25]), 3193)
+  // Die später abgeschlossene 2024 trägt keine Steuer; sie nimmt der vereinnahmten Steuer nichts weg
+  assert.equal(vat([older(), y25]), 3193)
 })
 
 // Integrationsdurchsicht vor 0.20.0: Ein gelöschtes Mietverhältnis verliert seine Zahlungen (Kaskade); sein Ergebnis im
@@ -179,8 +232,8 @@ test(`#763 Invarianten (${RUNS} Bestände, Startwert 763): Rest = Ergebnis minus
     }
     assert.deepEqual(settlementLedgerOf(balances, []).open.map((o) => o.openCents), balances.map((b) => b.dueCents), `Lauf ${run}: ohne Zahlung alles offen`)
     // #1021: Eine Nachberechnung ändert nichts daran, was die Zahlungen vor ihr getilgt haben, und die übrigen Posten bekommen nie
-    // weniger als zuvor aus Zahlungen vor ihr. Ohne sie ist die Reihenfolge die nach dem Zeitraum.
-    const since = `${2024 + (run % 4)}-06-15`
+    // weniger als zuvor aus Zahlungen vor ihr. Sie entsteht nach allen Abrechnungen des Bestands.
+    const since = `${2026 + (run % 2)}-06-15`
     const extra = balance({ key: 'objekt:h|supplement-1|2023-01|t1', periodTo: '2023-12-31', dueCents: run % 3 === 0 ? -20000 : 20000, sentAt: null, closedOn: since, supplement: true })
     const withExtra = settlementLedgerOf([...balances, extra], payments).open
     const early = (o: { payments: { date: string; cents: number }[] } | undefined) => (o?.payments ?? []).filter((x) => x.date < since)
@@ -562,4 +615,60 @@ test('USt: ohne Steuer im Stand (Wohnung, alter Abschluss) keine Felder der Umsa
   assert.equal(c?.dueVatCents, undefined)
   assert.equal(c?.openVatCents, undefined)
   assert.deepEqual(c?.payments, [{ paymentId: 'a', date: '2026-03-05', cents: 50000 }])
+})
+
+// ---------- #1336: Reihenfolge nach dem Entstehen ----------
+
+const day = (r: () => number, from: number, years: number) => `${from + Math.floor(r() * years)}-${String(1 + Math.floor(r() * 12)).padStart(2, '0')}-${String(1 + Math.floor(r() * 28)).padStart(2, '0')}`
+const minDay = (...d: (string | null | undefined)[]): string => d.filter((x): x is string => typeof x === 'string').sort()[0] ?? assert.fail()
+const closedFirst = (b: ClosedBalance): string => minDay(b.closedOn, b.firstClosedOn)
+const arisen = (b: ClosedBalance): string => minDay(b.closedOn, b.firstClosedOn, b.sentAt, b.firstSentAt)
+function datedWorld(r: () => number): { balances: ClosedBalance[]; payments: Payment[] } {
+  const { balances, payments } = world(r)
+  return {
+    payments,
+    balances: balances.map((b): ClosedBalance => {
+      const year = Number(b.periodTo.slice(0, 4)) + 1
+      return { ...b, closedOn: day(r, year, 3), sentAt: r() < 0.4 ? null : day(r, year, 2), ...(r() < 0.2 ? { firstClosedOn: `${year}-01-02` } : {}) }
+    }),
+  }
+}
+// Die Reihenfolge bis 0.29.0: nur nach dem Zeitraum. So rechnet die Regel, wenn alle Posten am selben Tag entstanden sind
+// (einmalig gegen den Stand v0.29.0 geprüft).
+const byPeriod = (list: readonly ClosedBalance[]): ClosedBalance[] => list.map((b) => ({ ...b, closedOn: '2000-01-01', firstClosedOn: '2000-01-01', sentAt: null }))
+const openOf = (list: readonly ClosedBalance[], payments: readonly Payment[]) => new Map(settlementLedgerOf(list, payments).open.map((o) => [o.key, o.openCents]))
+
+test('#1336 Invarianten (4.000 Bestände): Ein später hinzukommender Posten öffnet keinen bezahlten; anders als bisher nur, wenn die ältere später entstand', () => {
+  const r = random(1336)
+  let differing = 0
+  let added = 0
+  for (let run = 0; run < 4000; run++) {
+    const { balances, payments } = datedWorld(r)
+    const now = openOf(balances, payments)
+    // Alt gegen neu
+    const before = openOf(byPeriod(balances), payments)
+    const same = [...now].every(([k, v]) => before.get(k) === v)
+    const inverted = balances.some((a) => balances.some((b) => a.tenancyId === b.tenancyId && a.periodTo < b.periodTo && (closedFirst(a) > closedFirst(b) || arisen(a) > arisen(b))))
+    if (!inverted) assert.ok(same, `Lauf ${run}: in der Folge der Zeiträume entstanden, also wie bisher`)
+    if (!same) differing++
+    // Unter dem Strich ändert die Reihenfolge nichts: je Mietverhältnis und Richtung ist dieselbe Summe offen, solange jede Zahlung
+    // nach allen Zeiträumen liegt (sonst entscheidet das Ende des Zeitraums mit).
+    const late = payments.map((p) => ({ ...p, date: `2027${p.date.slice(4)}` }))
+    const sum = (m: Map<string, number>) => [...m.values()].reduce((a, v) => a + v, 0)
+    assert.equal(sum(openOf(balances, late)), sum(openOf(byPeriod(balances), late)), `Lauf ${run}: Summe`)
+    // Neu entstanden nach allen Zahlungen: Kein anderer Posten wird offener, in keiner Richtung.
+    const q = balance({ key: 'objekt:h|2022-01|t1', periodTo: '2022-12-31', dueCents: (run % 2 === 0 ? 1 : -1) * (1 + Math.floor(r() * 90000)), sentAt: null, closedOn: '2030-06-01' })
+    const withQ = openOf([...balances, q], payments)
+    for (const [k, v] of now) assert.equal(withQ.get(k), v, `Lauf ${run}: ${k} bleibt`)
+    added++
+    // Mit nachgetragenem früherem Versand: gilt, wenn die anderen Posten bei den Zahlungen schon versandt waren.
+    const sent = balances.map((b) => ({ ...b, sentAt: `${Number(b.periodTo.slice(0, 4)) + 1}-01-01` }))
+    const sentNow = openOf(sent, payments)
+    const sentQ = openOf([...sent, { ...q, sentAt: day(r, 2023, 4) }], payments)
+    for (const [k, v] of sentNow) assert.equal(sentQ.get(k), v, `Lauf ${run}: ${k} bleibt, auch mit früherem Versand`)
+    // Wieder geöffnet und neu abgeschlossen: nichts verschiebt sich.
+    const again = balances.map((b, i) => (i === run % balances.length ? { ...b, closedOn: '2031-01-01', firstClosedOn: closedFirst(b), sentAt: null, ...(b.sentAt === null ? {} : { firstSentAt: b.sentAt }) } : b))
+    assert.deepEqual(openOf(again, payments), now, `Lauf ${run}: neu abgeschlossen`)
+  }
+  assert.ok(differing > 100 && added === 4000, `nur ${differing} Bestände mit Unterschied`)
 })

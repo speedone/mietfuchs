@@ -313,10 +313,9 @@ fehlt beides. Die Nachberechnung (`supplementary_settlements`, `SupplementStand`
 - **Anderer Umlageschlüssel als in der Abrechnung** (`beforeKeyLabel`): Die Vorschau warnt mit beiden Schlüsseln, das Schreiben
   behauptet dann nicht, es sei derselbe.
 - Dass ein Vorbehalt ausdrücklich erklärt sein muss, sagt der BGH nicht (VIII ZR 264/12 lässt ihn zu); er ist der sichere Weg.
-- **Offener Posten** je Nachberechnung mit `objekt:<Objekt>|supplement-<Nummer>|<Zeitraum>` als Bestimmung. Zahlungen
-  ohne Bestimmung tilgen ihn nach jeder Abrechnung, die es bei seinem Entstehen schon gab, und eine Zahlung von vorher erst, wenn
-  sonst nichts offen ist (`repaymentOrder`); sonst stünde eine bezahlte Folgeabrechnung wieder offen. Ein
-  Versanddatum vor dem Anlegen ist erlaubt (außerhalb verschickt), zählt dafür aber nicht. Eine frühere Überzahlung deckt so von selbst eine
+- **Offener Posten** je Nachberechnung mit `objekt:<Objekt>|supplement-<Nummer>|<Zeitraum>` als Bestimmung. In der
+  Tilgung gilt für ihn dieselbe Regel wie für jede Abrechnung (`repaymentOrder` in settlementClaims.ts, #1336): zuerst, was beim
+  Eingang der Zahlung schon abgeschlossen war. Eine frühere Überzahlung deckt so von selbst eine
   spätere Nachberechnung; streng genommen wäre das eine Aufrechnung, die der Vermieter erklären müsste (§ 388 BGB). Löschbar ist nur die
   letzte, und nur ohne zugeordnete Zahlung und Ratenvereinbarung (`supplementKeep`): Die nächste bekommt dieselbe Nummer.
 - **„Ergebnis je Mieter“ und die Ergebnisse über die Jahre** zählen Nachberechnungen nicht mit und sagen es (`deviation`, #1310).

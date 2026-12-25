@@ -322,3 +322,31 @@ test('Zweite Durchsicht 1: Rückzahlung lässt sich einem Posten mit Ergebnis 0 
   assert.equal(res.status, 201, await res.clone().text())
   assert.deepEqual((await claims(s)).claims.map((c) => [c.label, c.openCents]), [['Abrechnung 2025', 0], ['Abrechnung 2024', 10000]])
 }))
+
+test('#1336: 2025 bezahlt, danach 2024 abgeschlossen: überall bleibt 2025 bezahlt, auch nach Wiederöffnen und neuem Abschluss ohne Versanddatum', () => withEnv({ NKA_TEST_TODAY: '2026-12-01' }, async (s) => {
+  const a = await tenancy(s, 'EG', { start: '2024-01-01', end: '2025-12-31', prepayments: [{ from: '2024-01', monthlyCents: 15000 }] })
+  // Vorauszahlung je Jahr 1.800 €: Nachzahlung 2024 150 €, 2025 200 €
+  for (const [year, amountCents] of [[2024, 195000], [2025, 200000]] as const) {
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: `${year}-01`, category: 'Grundsteuer', description: 'Grundsteuer', amountCents, key: 'area' }) })
+  }
+  const closeYear = async (year: number, sentAt?: string) => {
+    const url = `/api/settlement/${year}-01/close`
+    const res = await json(s, 'POST', url, {})
+    assert.equal(res.status, 201, await res.clone().text())
+    if (sentAt !== undefined) assert.equal((await json(s, 'PUT', url, { sentAt })).status, 200)
+  }
+  const open = async () => {
+    const list = (await claims(s)).claims
+    const overview = async (year: number) => { const r = (await s.api<SettlementOverview>(`/api/settlement-overview?scope=property&period=${year}`)).parts[0]?.rows.find((x) => x.settled && x.tenancyId === a.id); return r?.settled ? r.openBalanceCents : null }
+    const deposit = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((x) => x.tenancyId === a.id)?.last
+    return { claims: list.map((c) => [c.label, c.openCents]), overview: [await overview(2024), await overview(2025)], deposit: deposit?.openCents }
+  }
+  await closeYear(2025, '2026-03-01')
+  await pay(s, a.id, '2026-03-10', 20000)
+  await closeYear(2024)
+  const expected = { claims: [['Abrechnung 2025', 0], ['Abrechnung 2024', 15000]], overview: [-15000, 0], deposit: 0 }
+  assert.deepEqual(await open(), expected)
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  await closeYear(2025)
+  assert.deepEqual(await open(), expected)
+}))
