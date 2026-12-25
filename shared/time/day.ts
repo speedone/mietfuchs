@@ -11,13 +11,15 @@
 //    Kosten trüge der Leerstand. Ein Fehler mit dem Text fällt auf, ein falscher Betrag nicht. Die bisherigen
 //    Fassungen ergaben `NaN` (`toUTC`, `overlapDays`) oder warfen (jeder „Tag davor“). Wer unsichere Texte hat
 //    (Formular, Backup, Tabelle), fragt vorher `isDay`.
-// 2. **Die Form stimmt, den Tag gibt es nicht** ('2025-02-30', '2025-13-01'): **Er zählt als der Tag, auf den er
-//    überläuft** (der 30. Februar ist der 2. März), wie bisher in `toUTC` von calc.ts und monthRate.ts. Altbestände
+// 2. **Die Form stimmt, Tag (01 bis 31) und Monat (01 bis 12) sind für sich möglich, den Tag gibt es nicht**
+//    ('2025-02-30', '2025-04-31'): **Er zählt als der Tag, auf den er überläuft** (der 30. Februar ist der 2. März), wie
+//    bisher in `toUTC` von calc.ts und monthRate.ts. Ein Monat 13 oder ein Tag 0 fällt dagegen unter Regel 1, wie beim
+//    Lesen an der Grenze (#1374, readableDays.ts). Altbestände
 //    können so einen Wert enthalten, und ihre Beträge dürfen sich nicht ändern. Verglichen und gezählt wird deshalb
 //    überall über die Nummer, nie über den Text, und jedes Ergebnis nennt den Tag, wie der Kalender ihn schreibt
 //    ('2025-03-02'). `isDay` lehnt ihn ab.
 
-import { dayNumber, dayOf, isRealDay, UnreadableDate } from './calendar.ts'
+import { dayNumber, dayOf, isCountable, isRealDay, UnreadableDate } from './calendar.ts'
 
 export type Day = string
 
@@ -53,3 +55,6 @@ export function readableOr<T>(compute: () => T, otherwise: T): T {
 
 // Ein Text 'JJJJ-MM-TT', den es im Kalender gibt. **Die Prüfung an der Grenze**; wirft nie.
 export const isDay: (value: unknown) => value is Day = isRealDay
+// Ein Text, mit dem die Zeitlogik rechnet, ohne zu werfen (Regel 2): ein Tag des Kalenders oder einer, der auf einen
+// überläuft ('2025-02-30'). Für Stellen, die mit dem gespeicherten Bestand fragen, bevor er gelesen ist; wirft nie.
+export const rollsToDay: (value: unknown) => value is string = isCountable
