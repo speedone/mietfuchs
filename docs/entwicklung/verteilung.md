@@ -185,7 +185,7 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Zimmers (§ 556a Abs. 1 Satz 2 BGB): Er geht beim Schlüssel `meter` zuerst auf die Wohnung und innerhalb auf **alle** Zimmer nach
   `CostItem.roomSplit` (`area`, Voreinstellung: wirksame Fläche mal Tage; `persons`: Personentage mit Leerstand nach #177), in Mengen,
   das Geld entsteht danach einmal gerundet (#202). Der Teil leerer Tage, ausgenommener Zimmer und Zimmer außerhalb der Basis steht beim
-  Vermieter und geht nie an die übrigen Zimmer. Hat ein Zimmer einen eigenen Zähler **derselben Art**, misst der der Wohnung ihn mit:
+  Vermieter und geht nie an die übrigen Zimmer, die leeren Tage als Leerstand, das Übrige als außerhalb (#1368). Hat ein Zimmer einen eigenen Zähler **derselben Art**, misst der der Wohnung ihn mit:
   die Position wird nicht verteilt (Fehler, Betrag beim Vermieter). Ein Warmwasserzähler im Zimmer neben dem Kaltwasserzähler der
   Wohnung misst eine eigene Leitung (wie `measures` bei jeder Wohnung): Das Zimmer zahlt seinen Teil der Wohnung und sein Warmwasser,
   in beiden Zweigen (mit und ohne Bezugszähler). Beheizte Fläche und umbauter Raum einer Heizanlage, die nur für die Wohnung

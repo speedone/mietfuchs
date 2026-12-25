@@ -93,7 +93,7 @@ export type KeyUsage = {
   byDays: boolean
   amount: (u: SnapshotUnit, ranges: readonly DayRange[], by: UsedBy) => number
   // Was die Abrechnung unter „außerhalb der Abrechnungseinheit“ führt: Tage außerhalb, dazu beim Zähler einer Wohnung mit
-  // Zimmern deren leere Tage (#1323) und der Teil von Zimmern, die an der Position nicht teilnehmen.
+  // Zimmern der Teil von Zimmern, die an der Position nicht teilnehmen. Ihre leeren Tage sind Leerstand (#1368).
   outside: (r: DayRange) => number
   // Was der Hauptzähler über die Wohnungszähler hinaus misst, und sein ganzer Verbrauch im Jahr, wenn eine selbstgenutzte Wohnung ohne
   // Zähler am Rest teilhat (sonst 0)

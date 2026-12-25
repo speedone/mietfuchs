@@ -251,8 +251,21 @@ test('Wohnungszähler nach Personentagen: Zimmer 3 halbes Jahr leer, sein leerer
   assert.ok(Math.abs(shareOf(half, 't-z3') - 6612) <= 1, String(shareOf(half, 't-z3')))
   const landlord = half.landlord.totalCents
   assert.ok(Math.abs(landlord - (40000 - 13333 * 2 - 6612)) <= 2, String(landlord))
-  assert.equal(landlordPart(half, 'outsideUnit'), landlord)
+  assert.deepEqual([landlordPart(half, 'vacancy'), landlordPart(half, 'outsideUnit')], [landlord, 0])
   assert.equal(half.selfUsedShareCents, 0)
+})
+
+test('Leeres Zimmer am Zähler der Wohnung (#1368): Leerstand, nicht „außerhalb“', () => {
+  for (const roomSplit of ['area', 'persons'] as const) {
+    for (const key of [null, 'meter', 'area', 'standard'] as const) {
+      const s = settle(source({
+        units: [unit('wg', { name: 'WG', areaM2: 40, participates: false }), unit('z1', { areaM2: 20, parentUnitId: 'wg' }), unit('z2', { areaM2: 20, parentUnitId: 'wg' })],
+        tenancies: [tenancy('t-z1', 'z1')], meters: [gauge('zh', null), gauge('zw', 'wg')], readings: [...used('zh', 100), ...used('zw', 80)],
+        costItems: [water({ amountCents: 10000, roomSplit, ...(key ? { meterRest: { referenceMeterId: null, behindMeterIds: null, key, unitIds: null, subMeters: [] } } : {}) })],
+      }))
+      assert.deepEqual([shareOf(s, 't-z1'), landlordPart(s, 'vacancy'), landlordPart(s, 'outsideUnit')], [5000, 5000, 0], `${roomSplit} ${key}`)
+    }
+  }
 })
 
 // Zimmer 3 (160 € von 400 €) gehört ab dem 1. Juli nicht mehr zur Abrechnung; 184 von 365 Tagen sind 80,66 €
@@ -273,6 +286,19 @@ test('Zeitweise ausgenommenes Zimmer am Zähler der Wohnung (#1367): Seine Zeit 
     assert.ok(Math.abs(shareOf(s, 't-a') - 50 * factor) <= 1, `${roomSplit}: ${shareOf(s, 't-a')} statt ${50 * factor}`)
     assert.ok(Math.abs(shareOf(s, 't-z3') - (room - outside) * factor) <= 1, `${roomSplit}: ${shareOf(s, 't-z3')}`)
     assert.ok(Math.abs(s.landlord.totalCents - outside * 400) <= 1, `${roomSplit}: ${s.landlord.totalCents} statt ${outside * 400}`)
+  }
+})
+
+test('Zimmer erst leer, dann ausgenommen (#1368): Leerstand und „außerhalb“ stehen getrennt', () => {
+  for (const roomSplit of ['area', 'persons'] as const) {
+    for (const key of [null, 'standard'] as const) {
+      const src = partlyRoom([water({ roomSplit, ...(key ? { meterRest: { referenceMeterId: null, behindMeterIds: null, key, unitIds: null, subMeters: [] } } : {}) })], 165)
+      const s = settle({ ...src, tenancies: src.tenancies.filter((t) => t.id !== 't-z3') })
+      const room = roomSplit === 'area' ? 16000 : 40000 / 3
+      const where = `${roomSplit} ${key}`
+      assert.ok(Math.abs(landlordPart(s, 'vacancy') - (room * 181) / 365) <= 1, `${where}: ${landlordPart(s, 'vacancy')}`)
+      assert.ok(Math.abs(landlordPart(s, 'outsideUnit') - (room * 184) / 365) <= 1, `${where}: ${landlordPart(s, 'outsideUnit')}`)
+    }
   }
 })
 
