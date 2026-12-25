@@ -687,3 +687,22 @@ test('Nach Geräten mit Nutzungswechsel im Kaufjahr: Ein Gerätetag zählt, was 
   const a = (150 * 181) / 455 + 184
   near(ownedShareOf(two, { bought: '2026-02-01' }, 'g'), (36500 * a) / (a + (150 * 181) / 455), 2, 'Kauf am 01.02.')
 })
+
+// Kostentage (#1390): Ein Mietverhältnis in einer Einheit, die in seiner Zeit nicht vermietet ist, hat keinen Kostenanteil
+// (`costTenancies` in der Abrechnung) und zählt deshalb auch in der Besitzzeit bei niemandem mit. Drei Wohnungen je 50 m²,
+// Gartenpflege 12.000 € nach Fläche, Kauf am 01.07.: C verbilligt mit Abrechnung, A mit Pauschale, die dritte Wohnung
+// selbstgenutzt. Der Anteil von C in der Besitzzeit ist ein Drittel, 4.000 €, gleich ob und wie lange in der
+// selbstgenutzten Wohnung ein Mietverhältnis eingetragen ist. Mit einem bis 30.06. waren es 4.496,92 €: Es zählte
+// unter „Pauschale“ mit, weil es keinen Anteil hat.
+test('Kostentage im Kaufjahr: Ein Mietverhältnis in einer selbstgenutzten Wohnung ändert keinen Anteil', () => {
+  const flat = tenancy('A', { costModel: 'flatRate', flatRates: [{ from: '2024-01', monthlyCents: 5000 }] })
+  const of = (inSelfUsed: Tenancy[]): number => {
+    const s = stock([tenancy('C'), flat, ...inSelfUsed], [item('g', { amountCents: 1200000 })], HIGH)
+    const own: TaxSource = { ...s, units: s.units.map((u) => ({ ...u, areaM2: 50, ...(u.id === 'uB' ? { participates: false, selfUsed: true, selfPersons: 1 } : {}) })) }
+    const withUnit: TaxSource = inSelfUsed.length > 0 ? own : { ...own, units: [...own.units, { id: 'uB', propertyId: H, name: 'uB', areaM2: 50, participates: false, selfUsed: true, selfPersons: 1, localRents: [] }] }
+    return ownedShareOf(withUnit, { bought: '2026-07-01' }, 'g')
+  }
+  near(of([]), 400000, 2, 'ohne Mietverhältnis in der selbstgenutzten Wohnung')
+  near(of([tenancy('B', { end: '2026-06-30' })]), 400000, 2, 'mit einem bis 30.06.')
+  near(of([tenancy('B')]), 400000, 2, 'mit einem über das ganze Jahr')
+})

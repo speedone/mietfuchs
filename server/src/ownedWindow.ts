@@ -63,13 +63,17 @@ export const monthFactor = (t: Times, item: Pick<SnapshotCostItem, 'serviceFrom'
 export const usageRanges = (u: SnapshotUnit, usage: UnitUsage, r: Span): Span[] =>
   (isEmptyWindow(r) ? [] : usageSpans(u, r.from, r.to).filter((s) => s.usage === usage).map(({ from, to }) => ({ from, to })))
 
-// Die Tage, für die ein Mietverhältnis Kosten trägt: der erste vermietete Abschnitt seiner Wohnung im Jahr, wie `costTenancies`
-// in calc.ts. Ohne einen solchen das ganze Mietverhältnis.
+// **Die Kostentage eines Mietverhältnisses, eine Regel für Abrechnung und Besitzzeit** (#259, #1390): der erste vermietete
+// Abschnitt seiner Wohnung in seiner Zeit. Spätere vermietete Abschnitte bleiben beim Vermieter. **Ohne einen vermieteten
+// Tag trägt es keine Kosten** (`null`): Ein Mietverhältnis in einer selbstgenutzten oder ausgenommenen Wohnung bekam nie
+// einen Kostenanteil. `rented`: die vermieteten Abschnitte der Wohnung, aufsteigend; `own`: die Tage des Mietverhältnisses.
+export const costSpan = (rented: readonly Span[], own: Span | null): Span | null => (own === null ? null : rented.flatMap((s) => cut(s, own) ?? [])[0] ?? null)
+
+// Die Kostentage im Jahr für die Besitzzeit, über `costSpan` wie `costTenancies` in calc.ts. Ohne die Wohnung (gelöscht) das
+// ganze Mietverhältnis.
 export function costDays(t: SnapshotTenancy, u: SnapshotUnit | undefined, year: Span): Span | null {
   const own = clipped(t, year)
-  if (own === null) return null
-  const rented = u ? usageRanges(u, 'vermietet', year).flatMap((s) => cut(s, own) ?? [])[0] : undefined
-  return rented ?? own
+  return u ? costSpan(usageRanges(u, 'vermietet', year), own) : own
 }
 
 // Die leeren Tage: vermietet, aber ohne Mietverhältnis.
