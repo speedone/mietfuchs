@@ -1,5 +1,6 @@
 // Gemeinsame Bausteine des Einlesens aus einer Tabelle (#695): Spaltennamen und Namen aus dem Bestand vergleichen und
 // einen Kalendertag lesen. Rein, für Zählerstände (readingImport.ts) und Mietverhältnisse (tenancyImport.ts).
+import { isDay } from '../../../shared/time/day.ts'
 
 export const fold = (s: string): string => s.toLowerCase()
   .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
@@ -27,8 +28,7 @@ export function parseDay(raw: string): { day: string } | { problem: string } {
       : `„${raw.trim()}“ ist kein Datum. Bitte schreiben Sie es als 31.12.2025 oder 2025-12-31.` }
   }
   const day = `${parts[0]}-${String(parts[1]).padStart(2, '0')}-${String(parts[2]).padStart(2, '0')}`
-  const d = new Date(`${day}T00:00:00Z`)
-  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day) return { problem: `Das Datum „${raw.trim()}“ gibt es nicht.` }
+  if (!isDay(day)) return { problem: `Das Datum „${raw.trim()}“ gibt es nicht.` }
   const year = Number(parts[0])
   if (year < DAY_YEAR_MIN || year > DAY_YEAR_MAX) return { problem: `Das Datum „${raw.trim()}“ liegt außerhalb der Jahre ${DAY_YEAR_MIN} bis ${DAY_YEAR_MAX}.` }
   return { day }

@@ -1,3 +1,4 @@
+import { isDay } from '../../shared/time/day.ts'
 import type { LockKey } from '../../shared/types.ts'
 import { lockKeysText } from '../../shared/lockKeys.ts'
 import { lockKeyRows, lockKeysBody, type LockKeyField, type LockKeyRow } from './lockKeysForm'
@@ -113,8 +114,7 @@ export function headerDateText(text: string): { date: string | null } | { error:
   const [y, m, d] = iso ? [iso[1], iso[2], iso[3]] : de ? [de[3], de[2], de[1]] : []
   if (y === undefined || m === undefined || d === undefined) return { error: 'kein Datum; bitte als TT.MM.JJJJ oder im Kalender wählen' }
   const date = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
-  const check = new Date(`${date}T00:00:00Z`)
-  if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== date) return { error: 'diesen Tag gibt es nicht' }
+  if (!isDay(date)) return { error: 'diesen Tag gibt es nicht' }
   return { date }
 }
 

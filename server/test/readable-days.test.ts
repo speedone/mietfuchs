@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, consumptionOverview, rentLedger } from '../src/calc.ts'
 import { readDay, withReadableDays } from '../src/readableDays.ts'
-import { calendarPeriod } from '../../shared/period.ts'
-import { snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
+import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
+import { snapshotFor, snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
 
 const unit = (id: string) => ({ id, name: id.toUpperCase(), areaM2: 50, participates: true })
 const tenancy = (id: string, unitId: string) => ({
@@ -103,4 +103,36 @@ test('Tage der Heizanlage: gelesen oder ohne Angabe', () => {
   const [p] = source.heatingPlants as unknown as (typeof plant)[]
   assert.deepEqual([p?.endsOn, p?.captureInstalledOn, p?.heatPumpInstalledOn], ['2025-06-30', null, null])
   assert.deepEqual(found.map((n) => [n.stored, n.read]), [['2025-6-30', '2025-06-30'], ['alt', null]])
+})
+
+test('Verkaufstag, Versand, Rückgabe und Einbau: gelesen oder mit Hinweis ohne Angabe (#1374)', () => {
+  const property = { id: 'o', name: 'Haus', archivedOn: '2025-9-30' }
+  const s = { ...stock(), properties: [property] } as unknown as SnapshotSource
+  const own = <T extends object>(list: T[]): T[] => list.map((e) => ({ ...e, propertyId: 'o' }))
+  const sold = (archivedOn: string) => ({ ...s, properties: [{ ...property, archivedOn }], units: own(s.units), meters: own(s.meters), costItems: own(s.costItems) }) as unknown as Parameters<typeof snapshotFor>[0]
+  type Whole = ReturnType<typeof sold>
+  const settled = (x: Whole) => computeSettlement(snapshotFor(x, 'o', calendarYearPeriod(2025)))
+  const amounts = (x: Whole) => settled(x).statements.map((y) => [y.tenancyId, y.rows.map((r) => r.shareCents)])
+  assert.deepEqual(amounts(sold('2025-9-30')), amounts(sold('2025-09-30')))
+  assert.match(settled(sold('2025-9-30')).notices.find((n) => n.code === 'stock.day-read')?.text ?? '', /^Objekt „Haus“, Archiviert zum: .*30\.09\.2025/)
+  assert.match(settled(sold('verkauft')).notices.find((n) => n.code === 'stock.day-dropped')?.text ?? '', /zählt als nicht archiviert/)
+  // Ohne Einfluss auf einen Betrag nur eine Warnung
+  assert.match(notes(stock((x) => set(x.tenancies[0], 'returnedOn', 'neulich')))[0] ?? '', /^warning: .*Rückgabe der Wohnung: .*nicht angegeben/)
+  assert.doesNotMatch(notes(stock((x) => set(x.tenancies[0], 'returnedOn', 'neulich')))[0] ?? '', /Beträge/)
+  // Ein Jahr oder ein Monat genügt beim Einbau
+  for (const [installedOn, count] of [['2023', 0], ['2025-07', 0], ['2025-7-1', 1], ['2023-13', 1], ['alt', 1]] as const) assert.equal(notes(stock((x) => set(x.meters[0], 'installedOn', installedOn))).length, count, installedOn)
+})
+
+test('Gerät mit unlesbarem Einbautag: Es zählt weiter mit, mit Hinweis (#1374)', () => {
+  const device = (installedOn: string | null) => ({ id: 'g', propertyId: 'o', unitId: 'a', kind: 'smokeAlarm', label: 'Melder', quantity: 2, installedOn, removedOn: null })
+  const read = (installedOn: string | null) => withReadableDays({ equipment: [device(installedOn)] } as never) as unknown as { source: { equipment: { installedOn: string | null }[] }; notes: { read: string | null }[] }
+  for (const fine of ['2023', '2025-07', '2025-07-01', null]) assert.deepEqual([read(fine).source.equipment[0]?.installedOn, read(fine).notes.length], [fine, 0])
+  assert.deepEqual([read('2025-13').source.equipment[0]?.installedOn, read('2025-13').notes.length], [null, 1])
+  assert.equal(read('2025-02-30').source.equipment[0]?.installedOn, '2025-03-02')
+})
+
+test('ein bereinigter Bestand trägt seine Hinweise durch jeden Ausschnitt, ohne sie zu verdoppeln', () => {
+  const once = withReadableDays(stock((s) => { s.tenancies[0]!.end = '2025-6-30' }))
+  const again = withReadableDays({ ...once.source })
+  assert.deepEqual([once.notes.length, again.notes], [1, once.notes])
 })

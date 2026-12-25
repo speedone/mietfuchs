@@ -21,6 +21,7 @@
 // Zeile ohne Text lässt sich nicht gegenprüfen und fällt weg. Was durchfällt,
 // ist erfunden oder verlesen und wird mit Grund verworfen. Den Text zeigt die Vorschau neben dem gelesenen Wert, denn
 // ein falsch gelesener Stand verschiebt die Abrechnung.
+import { isDay } from '../../shared/time/day.ts'
 import type { AiSettings, ReadingListDropped } from '../../shared/types.ts'
 import type { ProviderImage } from './ai/index.ts'
 import { providerError } from './ai/errors.ts'
@@ -213,8 +214,7 @@ const DATE_PATTERN = new RegExp(
 function dayOf(year: string, month: number, day: number): string | null {
   const full = year.length === 2 ? `20${year}` : year
   const iso = `${full}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-  const d = new Date(`${iso}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null
+  return isDay(iso) ? iso : null
 }
 // Jedes Datum im Text mit seiner Stelle; `day` ist `null`, wenn es den Tag nicht gibt (die Stelle zählt trotzdem nicht
 // als Stand).

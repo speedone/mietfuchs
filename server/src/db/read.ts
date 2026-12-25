@@ -44,6 +44,7 @@ import { standExtract, UNOPENED } from './standText.ts'
 import { deepFreeze, freezeTree, markFrozenThrough, stockChangedRowsOf, stockCountsOf, stockRowLogSeqOf, stockStateOf } from './stockCache.ts'
 import { listeningToSql, type Executor } from './client.ts'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { withReadableDays, type DayNote } from '../readableDays.ts'
 import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../frozenStand.ts'
 import {
   aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, closedHeatingSettlementHistory, closedSettlementHistory, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, unitLockKeys, propertyLockKeys, meters, payments,
@@ -133,6 +134,8 @@ export type Stock = Omit<SnapshotSource, 'claimPayments'> & {
   // höbe die Verrechnung mit „Mietrückstand“ einen Rückstand aus einem anderen Programm stillschweigend auf.
   depositPaymentIds?: string[]
   settings: MigratedSettings
+  // Krumm gespeicherte Tage, mit welchem Tag gerechnet wird und was wegfällt (readableDays.ts); fehlt ohne solche.
+  dayNotes?: DayNote[]
 }
 
 // Ein fehlendes Feld kommt aus der Datenbank als NULL zurück. Im Datenmodell steht dort ein
@@ -414,8 +417,8 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     ...(t.letterSalutation === null ? {} : { letterSalutation: t.letterSalutation }),
     iban: orUndefined(t.iban),
     contractDate: orUndefined(t.contractDate),
-    // Tag der Rückgabe (#1071); nur mit gültigem Wert, die db.json kennt das Feld nicht (keine Bedingung in der Tabelle).
-    ...(typeof t.returnedOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.returnedOn) ? { returnedOn: t.returnedOn } : {}),
+    // Tag der Rückgabe (#1071); nur mit Wert, die db.json kennt das Feld nicht. Einen krummen liest readableDays.ts.
+    ...(t.returnedOn === null || t.returnedOn === '' ? {} : { returnedOn: t.returnedOn }),
     // Mitteilung nach § 5d Abs. 4 CO2KostAufG (Heizung PR 18); nur mit Wert, die db.json kennt das Feld nicht.
     ...(t.halfSplitNoticeOn === null ? {} : { halfSplitNoticeOn: t.halfSplitNoticeOn }),
     // An Angehörige vermietet (#96 PR 2); nur „ja“, die db.json kennt das Feld nicht.
@@ -998,7 +1001,12 @@ const STOCK_ROW_READERS: Partial<Record<keyof Stock, RowReader>> = {
 // Ab so vielen geänderten Zeilen wird die Sammlung wieder ganz gelesen (ein Wiederherstellen, ein großes Einlesen).
 const ROW_PATCH_LIMIT = 2000
 
-export async function readStock(db: Executor): Promise<Stock> {
+// Der Bestand für jede Auswertung: mit lesbaren Tagen (#1374, readableDays.ts). Ohne krumme Tage derselbe Gegenstand wie
+// `readStoredStock`.
+export const readStock = async (db: Executor): Promise<Stock> => withReadableDays(await readStoredStock(db)).source
+
+// Der Bestand, wie er gespeichert ist: für die Listen und Formulare, in denen man einen krummen Tag berichtigt.
+export async function readStoredStock(db: Executor): Promise<Stock> {
   const state = stockStateOf(db)
   if (state === null) return deepFreeze(await readWholeStock(db))
   const kept = keptStocks.get(db)
@@ -1159,7 +1167,7 @@ const STOCK_READERS = {
   claimNumbers: readClaimNumbers,
   depositPaymentIds: readDepositPaymentIds,
   settings: readSettings,
-} satisfies { [K in keyof Stock]-?: (db: Executor) => Promise<NonNullable<Stock[K]>> }
+} satisfies { [K in Exclude<keyof Stock, 'dayNotes'>]-?: (db: Executor) => Promise<NonNullable<Stock[K]>> }
 const STOCK_PARTS: readonly (readonly [string, (db: Executor) => Promise<unknown>])[] = Object.entries(STOCK_READERS)
 
 // Setzt den Bestand aus den Sammlungen zusammen; der Status des Vermieters zur Umsatzsteuer steht nur mit Stufen darin.

@@ -2,6 +2,7 @@
 // Grenzen, Beschriftungen, die Form von „Eingebaut seit“, die Fragen des Katalogs mit ihren Antworten, die
 // Voreinstellung der Zuständigkeit und der Satz zu den Rauchwarnmeldern nach Landesrecht. Die Arten und welche Art
 // welche Frage stellt, stehen im Katalog (shared/maintenance/catalog.ts).
+import { isDay } from './time/day.ts'
 import { kindSpec, EQUIPMENT_KINDS } from './maintenance/catalog.ts'
 import { bimschvMeasurementOilGas, gmodgHeatingCheck, SMOKE_ALARM_BY_STATE, SMOKE_ALARM_NATIONWIDE, trinkwvLegionella } from './law/maintenance.ts'
 import { type LawParam, valueAt } from './law/register.ts'
@@ -107,10 +108,7 @@ export function isPartialDate(value: unknown): value is string {
   if (m[2] === undefined) return true
   const month = Number(m[2])
   if (month < 1 || month > 12) return false
-  if (m[3] === undefined) return true
-  const day = Number(m[3])
-  const d = new Date(Date.UTC(year, month - 1, day))
-  return d.getUTCMonth() === month - 1 && d.getUTCDate() === day
+  return m[3] === undefined || isDay(value)
 }
 export const isFullDay = (value: string | null | undefined): value is string => typeof value === 'string' && value.length === 10 && isPartialDate(value)
 

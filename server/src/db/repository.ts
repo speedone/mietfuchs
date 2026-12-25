@@ -238,7 +238,7 @@ const dayInput = (what: string) => (v: unknown): string | null => {
   return v
 }
 const DAY_LABELS = {
-  start: 'Der Einzug', end: 'Der Auszug', contractDate: 'Das Vertragsdatum', returnedOn: 'Der Tag der Rückgabe der Wohnung', paymentDate: 'Das Datum der Zahlung',
+  start: 'Der Einzug', personsFrom: 'Der Tag, ab dem die Personenzahl gilt,', end: 'Der Auszug', contractDate: 'Das Vertragsdatum', returnedOn: 'Der Tag der Rückgabe der Wohnung', paymentDate: 'Das Datum der Zahlung',
   readingDate: 'Das Datum der Ablesung', installedOn: 'Der Tag, an dem der Zähler eingebaut wurde,',
 } as const
 
@@ -307,8 +307,15 @@ const readSchedule = <T extends { from: string }>(value: unknown, entry: (row: u
 // **Die Personen-Staffel bekommt ihre eigene Regel**, und dafür braucht sie den Einzugstag:
 // „es gilt der letzte“ würde hier Personentage verschieben, weil die erste Stufe ab Einzug gilt.
 // Die Begründung steht in schedule.ts und ist nachgemessen.
-const readPersonHistory = (value: unknown, start: string): PersonEntry[] =>
-  straightenPersonHistory(readEntries(value, personEntry), start)
+// Jede Stufe braucht einen Tag, den es gibt (#1374); eine schon so gespeicherte darf unverändert mitkommen (`requireDay`).
+function readPersonHistory(value: unknown, start: string, stored: readonly PersonEntry[]): PersonEntry[] {
+  for (const row of Array.isArray(value) ? value : []) {
+    const from = raw(row, 'from')
+    if (typeof from === 'string' && stored.some((e) => e.from === from)) continue
+    requireDay(undefined, dayInput(DAY_LABELS.personsFrom)(from), DAY_LABELS.personsFrom, true)
+  }
+  return straightenPersonHistory(readEntries(value, personEntry), start)
+}
 
 const personEntry = (row: unknown): PersonEntry | null => {
   const from = asOptionalText(raw(row, 'from'))
@@ -792,7 +799,7 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
   // Rumpf kann beides stehen.
   const start = merged(body, 'start', current.start, (v) => dayInput(DAY_LABELS.start)(v) ?? '')
   const { rentDue, rentDueDay } = mergedRentDue(current, body)
-  const persons = merged(body, 'personHistory', current.personHistory, (v) => readPersonHistory(v, start))
+  const persons = merged(body, 'personHistory', current.personHistory, (v) => readPersonHistory(v, start, current.personHistory))
   return {
     id: current.id,
     unitId: merged(body, 'unitId', current.unitId, (v) => asText(v, '')),

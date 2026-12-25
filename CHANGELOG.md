@@ -151,8 +151,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Uhrzeit) schon in alten Daten oder in einem Backup, bleibt es gespeichert, und die Abrechnung sagt, mit welchem Tag sie rechnet.
   Vorher fiel ein Mieter mit so einem Einzug still aus der Verteilung, und eine Ablesung mit Uhrzeit ergab keinen Verbrauch. Was
   sich nicht lesen lässt, zählt nicht mit und steht als Fehler an der Abrechnung. Alle diese Daten nennt Mietfuchs auch nach dem
-  Einspielen und unter *Einstellungen*, Reiter „Daten & Sicherung“, mit der Seite zum Berichtigen
-  ([#1363](https://github.com/speedone/mietfuchs/issues/1363)).
+  Einspielen und unter *Einstellungen*, Reiter „Daten & Sicherung“, mit der Seite zum Berichtigen. Das gilt auch für
+  Verkaufstag, Versanddatum, Rückgabe der Wohnung und Einbautag eines Zählers oder Geräts, und Leerstand und Berichte rechnen
+  mit denselben Tagen wie die Abrechnung. Mit einem krummen Verkaufstag ließ sich das Objekt vorher gar nicht abrechnen
+  ([#1363](https://github.com/speedone/mietfuchs/issues/1363), [#1374](https://github.com/speedone/mietfuchs/issues/1374)).
 - Eingang: Ersetzt eine Belegzeile beim Verknüpfen den Betrag einer Position, deren Abrechnung schon abgeschlossen ist, fragt
   Mietfuchs jetzt vorher nach, mit altem und neuem Betrag. Kommt etwa zur abgerechneten Grundsteuer über 2.000 € eine
   Nachveranlagung über 300 €, wählen Sie „Zusätzlich anlegen“; bisher standen danach 300 € statt 2.300 € da, und die Nachberechnung
