@@ -73,14 +73,14 @@
   },
   "kernBasis": {
     "file": "server/testing/kernBasis.mjs.gz",
-    "rev": "stapel/sammel-1",
-    "commit": "d2c7e68f09287d88343ab2a7e1934e60bf77ae79",
+    "rev": "HEAD",
+    "commit": "aa55e202c862b2cb991112dd7c3a63cab6c9f6fb",
     "trees": {
-      "server/src": "00f1b6533b68512f35fd6a92223a780a1450fd38",
+      "server/src": "e279c394318bfbb8dfa5d4766a810def49ffecd9",
       "shared": "a9ea1df585f4169c75cbac2ecaf4fa2baa5c614e"
     },
-    "sha256": "a659339102231587869a1133f8a5185142d533698fd9b349466941409a4396ec",
-    "bytes": 1637469,
+    "sha256": "6de21f9be9be0b7b1d68e1dfb6e19c4fc4d9a34d781f6c74a6a00f5b214e9a92",
+    "bytes": 1637486,
     "esbuild": "0.25.12",
     "modules": [
       "calc",

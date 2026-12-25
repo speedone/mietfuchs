@@ -70,7 +70,7 @@ const LETTER_SOURCE = { settings: { landlordName: 'V', iban: '', paymentDeadline
 
 // Der Rhythmus einer Anlage; einem Bestand aus einem Erzeuger dürfen die Angaben fehlen (dann der des Objekts).
 const rhythmOf = (plant: Loose): { periodStartMonth: number | null; periodChanges: PeriodKey[] } =>
-  ({ periodStartMonth: typeof plant.periodStartMonth === 'number' ? plant.periodStartMonth : null, periodChanges: Array.isArray(plant.periodChanges) ? plant.periodChanges as PeriodKey[] : [] })
+  ({ periodStartMonth: typeof plant.periodStartMonth === 'number' ? plant.periodStartMonth : null, periodChanges: (Array.isArray(plant.periodChanges) ? plant.periodChanges : []).flatMap((key: unknown) => { const parsed = parsePeriodKey(key); return parsed === null ? [] : [parsed] }) })
 
 // ---------- Ausgaben ----------
 
@@ -286,9 +286,9 @@ export function frozenReadersOf(k: Kernel, settlement: unknown, options: { stric
 // `path` beginnt mit dem Schlüssel der Ausgabe (`at`, etwa `steuer/objekt-1/2026`), danach der Pfad darin.
 export type Difference = { path: string; old: unknown; now: unknown; at?: string }
 
-// Felder, die Sätze für Menschen tragen. Gegen `kern029` wird **eine Zeichenkette** unter einem solchen Feld nicht
-// verglichen (0.29.0 kennt neuere Hinweise nicht und formuliert manche anders), gegen `kernBasis` schon. Jede Zahl, jeder
-// Wahrheitswert und der Aufbau darunter zählen weiter: Unter `lines` stehen die Rohwerte der Verteilung und die Zeilen
+// Felder, die Sätze für Menschen tragen. Gegen `kern029` wird **ein Satz** unter einem solchen Feld nicht verglichen und
+// darf dort auch fehlen (0.29.0 kennt neuere Hinweise nicht und formuliert manche anders), gegen `kernBasis` schon. Jede
+// Zahl, jeder Wahrheitswert, jede Kennung (Zeichenkette ohne Leerzeichen) und der Aufbau darunter zählen weiter: Unter `lines` stehen die Rohwerte der Verteilung und die Zeilen
 // der Rechnung, unter `steps` Zwischenwerte, unter `legalBasis` Rechtswerte.
 export const TEXT_KEYS: ReadonlySet<string> = new Set([
   'notices', 'warnings', 'steps', 'basisText', 'keyLabel', 'label', 'text', 'note', 'notes', 'hint', 'hints', 'title', 'reason', 'explanation', 'legalBasis', 'csv', 'description',
@@ -299,11 +299,15 @@ function isPlain(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Map) && !(v instanceof Set)
 }
 const shown = (v: unknown): unknown => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v)
-const isText = (v: unknown): boolean => typeof v === 'string' || v === undefined
-const allText = (list: readonly unknown[]): boolean => list.every((x) => typeof x === 'string')
+// Ein Satz ist eine Zeichenkette mit Leerzeichen. Eine Zeichenkette ohne ist eine Kennung (ein Grund wie `vacancy`, ein
+// Code eines Hinweises, eine Nummer einer fehlenden Angabe) und zählt wie eine Zahl.
+const isSentence = (v: unknown): boolean => typeof v === 'string' && /\s/.test(v)
+const isText = (v: unknown): boolean => isSentence(v) || v === undefined
+const allText = (list: readonly unknown[]): boolean => list.every(isSentence)
 
-// Jede Stelle, an der `old` und `now` auseinandergehen. `numbersOnly`: ohne die Sätze (Zeichenketten unter `TEXT_KEYS`
-// und Zeichenketten mit Leerzeichen); eine Liste nur aus Sätzen darf dann auch verschieden lang sein.
+// Jede Stelle, an der `old` und `now` auseinandergehen. `numbersOnly`: ohne die Sätze (Zeichenketten mit Leerzeichen;
+// unter `TEXT_KEYS` darf ein Satz auch nur auf einer Seite stehen); eine Liste nur aus Sätzen darf dann auch verschieden
+// lang sein.
 // Funktionen (etwa `sentAtOf` an einer Abrechnung des Mietkontos) sind keine Ausgabe und zählen nicht.
 export function differencesOf(old: unknown, now: unknown, options: { numbersOnly?: boolean; limit?: number } = {}): Difference[] {
   const found: Difference[] = []
@@ -335,7 +339,7 @@ export function differencesOf(old: unknown, now: unknown, options: { numbersOnly
       // Ein Satz gegen einen anderen Satz oder gegen „fehlt“; eine Liste von Sätzen gegen „fehlt“.
       if (inText && isText(a) && isText(b)) return
       if (inText && ((a === undefined && Array.isArray(b) && allText(b)) || (b === undefined && Array.isArray(a) && allText(a)))) return
-      if (typeof a === 'string' && typeof b === 'string' && /\s/.test(a) && /\s/.test(b)) return
+      if (isSentence(a) && isSentence(b)) return
     }
     found.push({ path: at, old: a, now: b })
   }

@@ -6,7 +6,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { loadKernelBundle } from '../testing/kernelBundles.ts'
+import os from 'node:os'
+import { bundleDirPrefix, loadKernelBundle, readKernelBundle, removeStaleBundleDirs } from '../testing/kernelBundles.ts'
 import { walkFiles } from '../testing/kernelFiles.ts'
 
 const ROOT = path.join(import.meta.dirname, '..', '..')
@@ -88,4 +89,27 @@ test('Kein Stand des Kerns hat einen Aufrufer im Programm, und beide liegen gepa
   const unpacked = walkFiles(path.join(ROOT, 'server'), (f) => /kern(029|Basis)\.mjs$/.test(f)).map((f) => path.relative(ROOT, f).replaceAll('\\', '/'))
   assert.deepEqual(unpacked, [])
   assert.match(fs.readFileSync(path.join(ROOT, '.gitattributes'), 'utf8'), /^server\/testing\/\*\.mjs\.gz binary$/m)
+})
+
+test('Ein Stand wird nur mit der Prüfsumme aus kernelBundles.json ausgeführt', () => {
+  // Der Lader vergleicht vor dem Import; hier, dass er dieselbe Summe bildet wie das Skript, und für kern029 die feste.
+  assert.equal(readKernelBundle('kern029').sha256, KERN029_SHA256)
+  assert.equal(readKernelBundle('kernBasis').sha256, kernBasis.entry.sha256)
+  assert.match(fs.readFileSync(path.join(ROOT, 'server/testing/kernelBundles.ts'), 'utf8'), /if \(sha256 !== entry\.sha256\) \{\s+throw new Error/)
+})
+
+test('Wegwerfordner toter Läufe räumt der nächste weg, die lebender und fremde Ordner bleiben', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-kern-test-'))
+  try {
+    for (const name of ['mietfuchs-kern-111-abc', 'mietfuchs-kern-222-def', 'mietfuchs-frozen-333', 'anderes']) fs.mkdirSync(path.join(tmp, name))
+    fs.writeFileSync(path.join(tmp, 'mietfuchs-kern-111-abc', 'kern029.mjs'), 'x')
+    assert.deepEqual(removeStaleBundleDirs(tmp, (pid) => pid === 222), ['mietfuchs-kern-111-abc'])
+    assert.deepEqual(fs.readdirSync(tmp).sort(), ['anderes', 'mietfuchs-frozen-333', 'mietfuchs-kern-222-def'])
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+  // Der eigene Ordner dieses Laufs steht, trägt die eigene Prozessnummer und bleibt beim Aufräumen.
+  const own = fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith(bundleDirPrefix()))
+  assert.equal(own.length, 1)
+  assert.ok(!removeStaleBundleDirs().includes(own[0] ?? ''))
 })
