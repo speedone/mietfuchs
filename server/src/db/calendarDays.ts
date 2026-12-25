@@ -2,7 +2,8 @@
 // vor der Prüfung. **Sie bleiben, wie sie sind** (krumm, nicht kaputt): Nichts wird umgerechnet und kein Backup deswegen
 // abgelehnt. Genannt werden sie nach dem Einspielen und in den Einstellungen, mit der Seite, auf der man sie berichtigt.
 //
-// `DAY_COLUMNS` nennt jede Spalte mit einem Tag, den jemand eingibt; api-kalendertag.test.ts vergleicht mit dem Schema.
+// `DAY_COLUMNS` nennt jede Spalte mit einem Tag, den jemand eingibt, dazu jede mit einem Monat, deren Form die Datenbank
+// nicht prüft (`MONTHS`, #1374); api-kalendertag.test.ts vergleicht mit dem Schema.
 import { inArray, sql } from 'drizzle-orm'
 import { getTableConfig, SQLiteTable, type SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { ImpossibleDay } from '../../../shared/types.ts'
@@ -27,6 +28,9 @@ const [MASTER, METERS, COSTS, INBOX, RENTS, HEATING, SETTLEMENT, FILES, UPKEEP, 
 export const DAY_COLUMNS: Readonly<Record<string, DayTable>> = {
   tenancies: { page: MASTER, what: tenancy('x."id"'), columns: { start: 'Einzug', end: 'Auszug', returned_on: 'Rückgabe der Wohnung', contract_date: 'Vertragsdatum', half_split_notice_on: 'Mitteilung nach § 5d Abs. 4 CO2KostAufG' } },
   person_history: { page: MASTER, what: tenancy(), columns: { from: 'Personenzahl gültig ab' } },
+  prepayments: { page: MASTER, what: tenancy(), columns: { from: 'Vorauszahlung gültig ab' } },
+  base_rents: { page: MASTER, what: tenancy(), columns: { from: 'Kaltmiete gültig ab' } },
+  flat_rates: { page: MASTER, what: tenancy(), columns: { from: 'Pauschale gültig ab' } },
   tenancy_vat: { page: MASTER, what: tenancy(), columns: { approved_on: 'Zustimmung des Finanzamts' } },
   tenancy_vat_confirmations: { page: MASTER, what: tenancy(), columns: { confirmed_on: 'Bestätigung der Nutzung' } },
   tenancy_letter_offsets: { page: SETTLEMENT, what: tenancy(), columns: { benefits_confirmed_on: 'Bestätigung im Anschreiben' } },
@@ -37,6 +41,7 @@ export const DAY_COLUMNS: Readonly<Record<string, DayTable>> = {
     page: MASTER, what: property('x."id"'), columns: {
       tight_market_from: 'Beginn der Verordnung', tight_market_to: 'Ende der Verordnung', purchase_contract_on: 'Kaufvertrag', ownership_transfer_on: 'Übergang von Nutzen und Lasten',
       building_application_on: 'Bauantrag', completed_on: 'Fertigstellung', archived_on: 'Archiviert zum', sale_contract_on: 'Kaufvertrag des Verkaufs',
+      rent_elsewhere_from: 'Mieteinzug in einem anderen Programm ab',
     },
   },
   property_vat_status: { page: MASTER, what: property(), columns: { from: 'Umsatzsteuer gültig ab' } },
@@ -108,20 +113,25 @@ const FORM = '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
 // (api-kalendertag.test.ts); eine neue Spalte ohne Prüfung gehört hierher, sonst bliebe ein krummer Wert ungenannt.
 export const ANY_TEXT: ReadonlySet<string> = new Set([
   'assessment_lines.service_from', 'assessment_lines.service_to', 'assessments.service_from', 'assessments.service_to', 'assessments.service_start', 'assessments.paid_on', 'assessments.invoice_date',
+  'base_rents.from', 'flat_rates.from', 'prepayments.from', 'properties.rent_elsewhere_from',
   'closed_heating_settlement_history.sent_at', 'closed_heating_settlements.sent_at', 'closed_settlement_history.sent_at', 'closed_settlements.sent_at',
   'heating_plants.capture_installed_on', 'heating_plants.ends_on', 'heating_plants.heat_pump_installed_on', 'meters.installed_on', 'payments.date', 'person_history.from',
   'properties.archived_on', 'properties.sale_contract_on', 'readings.date', 'readings.interim_for',
   'tenancies.start', 'tenancies.end', 'tenancies.returned_on', 'tenancies.contract_date', 'tenancy_letter_offsets.benefits_confirmed_on', 'uploads.invoice_date',
 ])
+// Hier steht ein Monat, kein Tag
+export const MONTHS: ReadonlySet<string> = new Set(['prepayments.from', 'base_rents.from', 'flat_rates.from', 'properties.rent_elsewhere_from'])
 // Ohne diese Tage geht es nicht; überall sonst heißt leer: keine Angabe
-const REQUIRED = new Set(['tenancies.start', 'person_history.from', 'readings.date', 'payments.date'])
+const REQUIRED = new Set(['tenancies.start', 'person_history.from', 'readings.date', 'payments.date', 'prepayments.from', 'base_rents.from', 'flat_rates.from'])
 // Hier genügt ein Jahr oder ein Monat (`isPartialDate`); `equipment` prüft die Form in der Datenbank
 const COARSE = new Set(['meters.installed_on', 'equipment.installed_on', 'equipment.removed_on'])
 const YEAR = '[0-9][0-9][0-9][0-9]'
 const condition = (key: string, column: string): string => {
   const x = `x."${column}"`
   const wrong = `date(${x}) IS NOT ${x}`
-  if (COARSE.has(key)) return `${x} <> '' AND ${x} NOT GLOB '${YEAR}' AND NOT (${x} GLOB '${YEAR}-[0-9][0-9]' AND date(${x} || '-01') IS ${x} || '-01') AND ${wrong}`
+  const noMonth = `NOT (${x} GLOB '${YEAR}-[0-9][0-9]' AND date(${x} || '-01') IS ${x} || '-01')`
+  if (MONTHS.has(key)) return REQUIRED.has(key) ? noMonth : `${x} <> '' AND ${noMonth}`
+  if (COARSE.has(key)) return `${x} <> '' AND ${x} NOT GLOB '${YEAR}' AND ${noMonth} AND ${wrong}`
   if (!ANY_TEXT.has(key)) return `${x} GLOB '${FORM}' AND ${wrong}`
   return REQUIRED.has(key) ? wrong : `${x} <> '' AND ${wrong}`
 }

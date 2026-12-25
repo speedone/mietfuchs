@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, consumptionOverview, rentLedger } from '../src/calc.ts'
-import { readDay, withReadableDays } from '../src/readableDays.ts'
+import { readDay, readMonth, withReadableDays } from '../src/readableDays.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
 import { snapshotFor, snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
 
@@ -135,4 +135,49 @@ test('ein bereinigter Bestand trägt seine Hinweise durch jeden Ausschnitt, ohne
   const once = withReadableDays(stock((s) => { s.tenancies[0]!.end = '2025-6-30' }))
   const again = withReadableDays({ ...once.source })
   assert.deepEqual([once.notes.length, again.notes], [1, once.notes])
+})
+
+// ---------- Monate (#1374) ----------
+
+test('readMonth: eindeutig Lesbares als dieser Monat, 2025-13 läuft über, sonst null', () => {
+  const cases: [unknown, string | null][] = [['2025-07', '2025-07'], ['2025-7', '2025-07'], [' 2025-7 ', '2025-07'], ['2025-07-01', '2025-07'], ['2025-7-15T10:00', '2025-07'], ['07.2025', '2025-07'], ['7/2025', '2025-07'], ['1.7.2025', '2025-07'],
+    ['2025-13', '2026-01'], ['13.2025', null], ['2025', null], ['Juli 2025', null], ['', null], [null, null], [202507, null]]
+  for (const [stored, month] of cases) assert.equal(readMonth(stored), month, String(stored))
+})
+
+// Vorauszahlung 100 € im Monat, ab Juli 200 €: 6 × 100 + 6 × 200
+const stepped = (from: unknown, first: unknown = '2020-01') => stock((s) => set(s.tenancies[0], 'prepayments', [{ from: first, monthlyCents: 10000 }, { from, monthlyCents: 20000 }]))
+const prepaid = (s: SnapshotSource): number | undefined => settle(s).statements.find((x) => x.tenancyId === '1')?.prepaymentCents
+
+test('Vorauszahlung mit krummem Monat zählt ab diesem Monat, mit Hinweis', () => {
+  assert.equal(prepaid(stepped('2025-07')), 180000)
+  assert.deepEqual(notes(stepped('2025-07')), [])
+  for (const from of ['2025-7', '2025-07-01', '07.2025']) {
+    assert.equal(prepaid(stepped(from)), 180000, from)
+    assert.deepEqual(notes(stepped(from)), [`warning: Mietverhältnis „Mieter 1“, Vorauszahlung 200,00 € gültig ab: Gespeichert ist „${from}“. Mietfuchs rechnet mit dem Monat 07.2025. Berichtigen Sie den Monat auf der Seite „Stammdaten“.`])
+  }
+  // Eine leere erste Stufe gilt ab Einzug; ein unlesbarer Monat wird nicht geraten, auch nicht bei der einzigen
+  assert.equal(prepaid(stepped('2025-07', '')), 180000)
+  assert.match(notes(stepped('2025-07', ''))[0] ?? '', /^warning: .*Gespeichert ist kein Monat\. Mietfuchs rechnet mit dem Monat 01\.2020\./)
+  assert.equal(prepaid(stepped('Sommer')), 120000)
+  assert.match(notes(stepped('Sommer'))[0] ?? '', /^error: .*nicht als Monat lesen\. Diese Stufe zählt nicht\. Die Beträge/)
+  const single = stock((s) => set(s.tenancies[0], 'prepayments', [{ from: 'Sommer', monthlyCents: 20000 }]))
+  assert.deepEqual([prepaid(single), notes(single).length], [0, 1])
+})
+
+test('die Reihenfolge der Monate zählt, nicht die der Texte: 2025-7 vor 2025-10', () => {
+  const s = (seven: string) => stock((x) => set(x.tenancies[0], 'prepayments', [{ from: '2020-01', monthlyCents: 10000 }, { from: '2025-10', monthlyCents: 40000 }, { from: seven, monthlyCents: 20000 }]))
+  assert.equal(prepaid(s('2025-07')), 240000)
+  assert.equal(prepaid(s('2025-7')), 240000)
+  assert.deepEqual(withReadableDays(s('2025-7')).source.tenancies[0]?.prepayments.map((e) => e.from), ['2020-01', '2025-07', '2025-10'])
+})
+
+test('Kaltmiete, Pauschale und Mieteinzug anderswo: derselbe Monat wie richtig geschrieben', () => {
+  const rent = (from: string) => stock((s) => set(s.tenancies[0], 'baseRents', [{ from: '2020-01', monthlyCents: 50000 }, { from, monthlyCents: 60000 }]))
+  assert.deepEqual(rentLedger(snapshotOf(rent('2025-7'), 2025)), rentLedger(snapshotOf(rent('2025-07'), 2025)))
+  const flat = (from: string) => withReadableDays(stock((s) => set(s.tenancies[0], 'flatRates', [{ from, monthlyCents: 5000 }]))).source.tenancies[0]
+  assert.deepEqual(flat('2025-7'), flat('2025-07'))
+  const elsewhere = (rentElsewhereFrom: string) => withReadableDays({ properties: [{ id: 'o', name: 'Haus', rentElsewhereFrom }] } as never) as unknown as { source: { properties: { rentElsewhereFrom?: string }[] }; notes: { harmless?: true }[] }
+  assert.equal(elsewhere('2025-7').source.properties[0]?.rentElsewhereFrom, '2025-07')
+  assert.equal(elsewhere('bald').source.properties[0]?.rentElsewhereFrom, undefined)
 })

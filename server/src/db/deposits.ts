@@ -14,6 +14,7 @@ import type { Database, Executor } from './client.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { linkedTargetRefusal } from './bankGuard.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readStock, readTenancies } from './read.ts'
+import { rentElsewhereFromOf } from './readable.ts'
 import { claimDesignationProblem, insertEntityIn, isCalendarDay, replaceBoundPaymentIn, rulesForProperty } from './repository.ts'
 import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEntries, payments, properties, tenancies, unitNoConnection, units } from './schema.ts'
 import { plantRules, servesUnit, settledSeparately } from '../../../shared/heatingPeriod.ts'
@@ -173,11 +174,11 @@ async function guardApplied(db: Executor, before: DepositEntry | null, after: De
   }
   if (boundKind(after) !== 'rent' || (before && boundKind(before) === 'rent' && after.amountCents <= before.amountCents)) return
   const propertyId = await propertyOfTenancy(db, after.tenancyId)
-  const [property] = propertyId === null ? [] : await db.select({ from: properties.rentElsewhereFrom }).from(properties).where(eq(properties.id, propertyId))
-  if (propertyId === null || !property || property.from === null) return
+  const elsewhereFrom = propertyId === null ? null : await rentElsewhereFromOf(db, propertyId)
+  if (propertyId === null || elsewhereFrom === null) return
   const open = openBeforeElsewhere(await readStock(db), propertyId, after.tenancyId, retentionToday(), before?.paymentId)
   if (after.amountCents <= open) return
-  throw new DepositError(400, `Die Mieten ziehen Sie ab ${monthSpanText([property.from])} in einem anderen Programm ein. Im Mietkonto sind aus der Zeit davor ${euro(open)} offen; mehr lässt sich so nicht verrechnen. ` +
+  throw new DepositError(400, `Die Mieten ziehen Sie ab ${monthSpanText([elsewhereFrom])} in einem anderen Programm ein. Im Mietkonto sind aus der Zeit davor ${euro(open)} offen; mehr lässt sich so nicht verrechnen. ` +
     'Einen Mietrückstand, den das Mietkonto nicht führt, wählen Sie hier bei „Für Forderung“; steht er dort nicht, legen Sie ihn zuerst im Mietkonto mit „+ Forderung anlegen“ an.')
 }
 export const BOUND_PAYMENT_NOTE = 'Aus der Kaution verrechnet'

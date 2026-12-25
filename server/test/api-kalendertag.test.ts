@@ -7,7 +7,7 @@ import { getTableConfig, SQLiteSyncDialect, SQLiteTable, type SQLiteColumn } fro
 import * as schema from '../src/db/schema.ts'
 import { connect } from '../src/db/client.ts'
 import { databaseFile } from '../src/db/open.ts'
-import { ANY_TEXT, DAY_COLUMNS, impossibleDays } from '../src/db/calendarDays.ts'
+import { ANY_TEXT, DAY_COLUMNS, impossibleDays, MONTHS } from '../src/db/calendarDays.ts'
 import { impossibleDaysIn, isDayField } from '../src/dayGuard.ts'
 import { ROUTE_SENTENCES } from '../src/journalRoutes.ts'
 import { toExtraction } from '../src/extract.ts'
@@ -26,12 +26,16 @@ const NOT_ENTERED = new Set([
   'closed_settlement_history.closed_at', 'closed_settlement_history.reopened_at', 'closed_settlements.closed_at',
   'document_folders.created_at', 'documents.created_at', 'documents.locked_until', 'fetched_documents.fetched_at', 'issued_invoices.issued_at', 'issued_invoices.locked_until',
   'installment_plans.created_on', 'law_overrides.entered_at', 'rent_increase_rounds.created_on', 'supplementary_settlements.created_at', 'uploads.uploaded_at',
-  // Monate
-  'base_rents.from', 'flat_rates.from', 'heating_prepayments.from', 'parking_rents.from', 'prepayments.from', 'properties.rent_elsewhere_from', 'rent_increases.effective_from',
+])
+// Monate, deren Form die Datenbank prüft; eine Spalte ohne diese Prüfung gehört in DAY_COLUMNS und MONTHS (db/calendarDays.ts)
+const CHECKED_MONTHS = new Set([
+  'base_rents.index_month', 'degree_day_values.month', 'equipment_duty_settings.last_due_month', 'heating_monthly_info.month', 'heating_period_changes.from_month', 'heating_prepayment_overrides.from_month',
+  'heating_prepayment_overrides.to_month', 'heating_separate_spans.from_month', 'installment_plan_months.month', 'payments.designated_month', 'period_changes.from_month', 'tenancy_letter_adjustments.from_month',
+  'tenancy_letter_taken_steps.from_month', 'heating_prepayments.from', 'parking_rents.from', 'rent_increases.effective_from',
   'tenancy_caretaker_fees.from', 'tenancy_caretaker_tasks.from', 'tenancy_caretaker_tasks.until', 'tenancy_direct_charges.from', 'tenancy_prepayment_invoiced.from', 'tenancy_vat.from',
   'unit_local_rents.from', 'unit_vacancy_rents.from',
 ])
-const NAMED = /(^|_)(date|on|from|to|until|since|start|end|at|day|override|use|for)$/
+const NAMED = /(^|_)(date|on|from|to|until|since|start|end|at|day|month|override|use|for)$/
 const dayColumns = (): { key: string; property: string }[] => Object.values(schema).flatMap((t) => {
   if (!(t instanceof SQLiteTable)) return []
   const { name } = getTableConfig(t)
@@ -43,7 +47,7 @@ test('jede Spalte mit einem eingegebenen Tag ist bekannt und jedes Feld dazu gep
   const listed = Object.entries(DAY_COLUMNS).flatMap(([t, { columns }]) => Object.keys(columns).map((c) => `${t}.${c}`))
   const inSchema = dayColumns()
   assert.ok(inSchema.length > 90, `nur ${inSchema.length} Spalten gefunden`)
-  assert.deepEqual(inSchema.map((c) => c.key).filter((k) => !NOT_ENTERED.has(k)).sort(), listed.sort(), 'neue Spalte mit einem Tag: in DAY_COLUMNS (db/calendarDays.ts) eintragen')
+  assert.deepEqual(inSchema.map((c) => c.key).filter((k) => !NOT_ENTERED.has(k) && !CHECKED_MONTHS.has(k)).sort(), listed.sort(), 'neue Spalte mit einem Tag: in DAY_COLUMNS (db/calendarDays.ts) eintragen')
   assert.deepEqual(inSchema.filter((c) => !NOT_ENTERED.has(c.key) && !isDayField(c.property)).map((c) => c.property), [], 'Feldname in dayGuard.ts unbekannt')
 })
 
@@ -54,11 +58,15 @@ test('jede Tagesspalte ohne Prüfung der Form steht in ANY_TEXT', () => {
     const { name, checks } = getTableConfig(t)
     const conditions = checks.map((c) => new SQLiteSyncDialect().sqlToQuery(c.value).sql).join('\n')
     // Prüft die Datenbank eine Form, dann die eines Tages: Ein Monat unter den Tagen fiele beim Lesen als unlesbar weg
+    for (const c of [...CHECKED_MONTHS].flatMap((k) => (k.startsWith(`${name}.`) ? [k.slice(name.length + 1)] : []))) {
+      assert.ok(conditions.includes(`"${c}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'`), `${name}.${c}: Die Datenbank prüft den Monat nicht, also in DAY_COLUMNS und MONTHS eintragen`)
+    }
     const columns = Object.keys(DAY_COLUMNS[name]?.columns ?? {})
     for (const c of columns.filter((x) => conditions.includes(`"${x}" GLOB`))) assert.ok([`-[0-9][0-9]-[0-9][0-9]'`, `-01-01'`].some((end) => conditions.includes(`"${c}" GLOB '[0-9][0-9][0-9][0-9]${end}`)), `${name}.${c} trägt keinen Tag`)
     return columns.filter((c) => !conditions.includes(`"${c}" GLOB`)).map((c) => `${name}.${c}`)
   })
   assert.deepEqual(free.sort(), [...ANY_TEXT].sort())
+  assert.deepEqual([...MONTHS].filter((k) => !ANY_TEXT.has(k)), [])
 })
 
 test('eine einzige Prüfung für Kalendertage im Code: isDay aus shared/time', () => {
@@ -93,6 +101,8 @@ test('Schnittstelle: jede schreibende Route und jedes Datumsfeld lehnt einen Tag
     assert.ok(routes > 100, `nur ${routes} Routen`)
     for (const { key, property } of dayColumns()) if (!NOT_ENTERED.has(key)) assert.match(await send('POST', '/api/tenancies', { list: [{ [property]: BAD }] }), /^400 .*30\.02\.2025/, key)
     assert.match(await send('POST', '/api/tenancies', { start: '2025-13-01' }), /^400 .*Einzug: Der 01\.13\.2025 ist kein Datum/)
+    // Ein Monat, den es nicht gibt (#1374)
+    assert.match(await send('POST', '/api/tenancies', { heatingPrepayments: [{ from: '2025-13' }] }), /^400 .*Der 13\.2025 ist kein Monat/)
     // Der Tag im Pfad
     assert.match(await send('PUT', `/api/units/x/interim-gaps/${BAD}`, { status: 'notDone' }), /^400 .*kein Datum/)
   } finally { s.stop() }
@@ -181,6 +191,44 @@ test('Personenstaffel: nur Tage, die es gibt; ein gespeicherter krummer gilt nur
     assert.match(await put(b.id, { contractDate: BAD }), /^400 .*30\.02\.2025/)
     assert.match(await put(b.id, { personHistory: [{ from: 'Sommer', persons: 2 }] }), /^400 .*Personenzahl/)
     assert.match(await send(again, 'POST', '/api/tenancies', { ...tenancy('C', '2020-01-01', '2020-01-01'), contractDate: BAD }), /^400 .*30\.02\.2025/)
+  } finally { again.stop() }
+})
+
+test('Geldstaffeln: nur Monate, die es gibt; ein gespeicherter krummer darf unverändert mitkommen und wird genannt (#1374)', async () => {
+  const s = await startServer()
+  const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 80, participates: true }) })
+  const send = async (x: Server, method: string, route: string, body: unknown): Promise<string> => {
+    const res = await fetch(`${x.base}${route}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    return `${res.status} ${await res.text()}`
+  }
+  const base = { unitId: unit.id, tenantName: 'Muster', persons: 2, start: '2020-01-01', end: null }
+  for (const list of ['prepayments', 'heatingPrepayments', 'flatRates', 'baseRents']) {
+    for (const from of ['', '2025-7', '2025-13', '2025-07-01', 'unbekannt', null]) assert.match(await send(s, 'POST', '/api/tenancies', { ...base, [list]: [{ from, monthlyCents: 100 }] }), /^400 .*Monat/, `${list} ${from}`)
+  }
+  const steps = (from: string) => [{ from: '2020-01', monthlyCents: 10000 }, { from, monthlyCents: 20000 }]
+  const t = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({ ...base, prepayments: steps('2025-07'), baseRents: steps('2025-07') }) })
+  s.child.kill()
+  await waitForExit(s.child)
+  const db = await connect(databaseFile(s.dataDir))
+  db.exec(`UPDATE prepayments SET "from" = '2025-7' WHERE "from" = '2025-07'`)
+  db.exec(`UPDATE properties SET rent_elsewhere_from = '2027-1'`)
+  db.close()
+  const again = await startServerIn(s.dataDir)
+  try {
+    const result = await again.api<{ statements: { prepaymentCents: number }[]; notices: { code: string }[] }>('/api/settlement/2025')
+    assert.equal(result.statements[0]?.prepaymentCents, 180000)
+    assert.deepEqual(result.notices.map((n) => n.code).filter((c) => c.startsWith('stock.')), ['stock.day-read', 'stock.day-read'])
+    const days = async () => (await again.api<BackupStatus>('/api/backup/status?files=1')).days?.items
+    assert.deepEqual((await days())?.map((d) => [d.field, d.day]), [['Vorauszahlung gültig ab', '2025-7'], ['Mieteinzug in einem anderen Programm ab', '2027-1']])
+    // Das Objekt trägt nach außen den gelesenen Monat, und eine andere Angabe zu speichern ändert den gespeicherten nicht
+    const [property] = await again.api<{ id: string; rentElsewhereFrom?: string }[]>('/api/properties')
+    assert.equal(property?.rentElsewhereFrom, '2027-01')
+    assert.match(await send(again, 'PUT', `/api/properties/${property?.id}`, { address: 'Musterweg 1' }), /^200/)
+    assert.equal((await days())?.length, 2)
+    assert.match(await send(again, 'PUT', `/api/tenancies/${t.id}`, { prepayments: steps('2025-7'), phone: '1' }), /^200/)
+    assert.match(await send(again, 'PUT', `/api/tenancies/${t.id}`, { baseRents: steps('2025-7') }), /^400 .*Kaltmiete/)
+    assert.match(await send(again, 'PUT', `/api/tenancies/${t.id}`, { prepayments: steps('2025-07') }), /^200/)
+    assert.equal((await days())?.length, 1)
   } finally { again.stop() }
 })
 

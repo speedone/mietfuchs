@@ -9,16 +9,19 @@
 // - Unlesbares wird nicht geraten, sondern weggelassen: Hinweis `stock.day-dropped`, ein Fehler; wo kein Betrag der
 //   Abrechnung daran hängt, `stock.day-ignored`, eine Warnung. Einzige Ausnahme ist der Einzug: Ohne ihn stimmt keine
 //   Verteilung und keine Einnahme, das sagt `requireTenancyStarts` mit einem Satz.
+// - **Ein Monat wird gelesen wie ein Tag** (2025-7, 07.2025, 2025-07-01 zählen als Juli 2025; `readMonth`): Vorher ging eine
+//   Vorauszahlung ab „2025-7“ still verloren. Danach steht jede Staffel wieder in der Reihenfolge ihrer Monate.
 // - Leer heißt bei einer freiwilligen Angabe keine Angabe, ohne Hinweis (ein leerer Auszug: offen).
 //
 // **Ein Bestand ohne krumme Tage kommt als derselbe Gegenstand zurück**, damit alles daran Gemerkte gilt.
-import { isCalendarDay } from '../../shared/calendarDay.ts'
+import { compareText } from '../../shared/apportion.ts'
+import { isCalendarDay, isCalendarMonth } from '../../shared/calendarDay.ts'
 import type { NoticeSubject } from '../../shared/types.ts'
 import type { Stock } from './db/read.ts'
 import { markFrozenThrough } from './db/stockCache.ts'
 
 // `read`: womit gerechnet wird; `null` heißt weggelassen, `consequence` sagt dann, was fehlt
-export type DayNote = { stored: string; read: string | null; what: string; field: string; page: string; consequence: string; harmless?: true; owner: string; subject?: NoticeSubject }
+export type DayNote = { stored: string; read: string | null; what: string; field: string; page: string; consequence: string; harmless?: true; month?: true; owner: string; subject?: NoticeSubject }
 
 export function readDay(stored: unknown): string | null {
   if (typeof stored !== 'string') return null
@@ -36,11 +39,24 @@ export function readDay(stored: unknown): string | null {
   return isCalendarDay(day) ? day : null
 }
 
+// Der Monat zu einem gespeicherten Text; 2025-13 läuft über wie ein Tag, den es nicht gibt
+export function readMonth(stored: unknown): string | null {
+  if (isCalendarMonth(stored)) return stored
+  if (typeof stored !== 'string') return null
+  const text: string = String(stored).trim()
+  const german = /^(\d{1,2})[./](\d{4})$/.exec(text)
+  if (german) {
+    const month = `${german[2]}-${(german[1] ?? '').padStart(2, '0')}`
+    return isCalendarMonth(month) ? month : null
+  }
+  return readDay(/^\d{4}-\d{1,2}$/.test(text) ? `${text}-1` : text)?.slice(0, 7) ?? null
+}
+
 // ---------- Welche Felder einen Tag tragen ----------
 //
 // **Der Übersetzer erzwingt die Vollständigkeit** (#1374): `Rules` verlangt für jedes Feld des Bestands, das nach seinem
 // Namen einen Tag trägt, eine Regel, auch in Listen und Angaben darin. Ein neues Feld ohne Regel ist ein Typfehler.
-type DayName = 'date' | 'on' | 'from' | 'to' | 'until' | 'since' | 'start' | 'end' | 'day' | `${string}${'Date' | 'On' | 'From' | 'To' | 'Until' | 'Since' | 'Start' | 'End' | 'At' | 'Day' | 'Override' | 'Use' | 'For'}`
+type DayName = 'date' | 'on' | 'from' | 'to' | 'until' | 'since' | 'start' | 'end' | 'day' | 'month' | `${string}${'Date' | 'On' | 'From' | 'To' | 'Until' | 'Since' | 'Start' | 'End' | 'At' | 'Day' | 'Month' | 'Override' | 'Use' | 'For'}`
 type Plain<T> = T extends object ? (T extends readonly unknown[] ? never : T) : never
 type Inner<V> = NonNullable<V> extends readonly (infer E)[] ? Plain<E> : string extends keyof NonNullable<V> ? never : Plain<NonNullable<V>>
 type IsText<V> = [Extract<NonNullable<V>, string>] extends [never] ? false : true
@@ -50,9 +66,9 @@ type HasDays<T, Depth extends 1[] = []> = Depth['length'] extends 3 ? false
 // `without`: was aus einem unlesbaren Tag wird. `null`/`unset`: keine Angabe, `entry`: der ganze Eintrag fällt weg,
 // `keep`: er bleibt stehen (nur der Einzug). `coarse`: Ein Jahr oder Monat genügt und bleibt so stehen.
 // `field` darf in geschweiften Klammern ein anderes Feld des Eintrags nennen („Personenzahl {persons} gültig ab“)
-type DayRule = { field: string; without: 'null' | 'unset' | 'entry' | 'keep'; then: string; harmless?: true; coarse?: true }
-// `month`: ein Monat; `made`: bildet der Server selbst, niemand gibt es ein
-type Rule = DayRule | 'month' | 'made'
+type DayRule = { field: string; without: 'null' | 'unset' | 'entry' | 'keep'; then: string; harmless?: true; coarse?: true; month?: true }
+// `month`: Das Feld trägt einen Monat, keinen Tag; `made`: bildet der Server selbst, niemand gibt es ein
+type Rule = DayRule | 'made'
 // `first`: Ein Eintrag ohne lesbaren Tag am Anfang, oder der einzige, gilt ab diesem Feld des Elternteils
 type Nested<R> = { each: R; first?: 'start' }
 type Rules<T> = {
@@ -81,6 +97,8 @@ const unitOf = (e: { unitId: string }): Names => (n) => named('Wohnung', n.units
 const optional = (field: string, then: string, more: Partial<DayRule> = {}): DayRule => ({ field, without: 'null', then, ...more })
 const extra = (field: string, then: string, more: Partial<DayRule> = {}): DayRule => ({ field, without: 'unset', then, ...more })
 const step = (field: string, then: string): DayRule => ({ field, without: 'entry', then })
+// Eine Stufe je Monat; ohne lesbaren Monat zählt sie nicht
+const monthly = (what: string, then = 'Diese Stufe zählt nicht.') => ({ first: 'start' as const, each: { from: { ...step(`${what} gültig ab`, then), month: true as const } } })
 const NO_CLAIM = 'Es zählt als nicht angegeben.'
 const quiet = { harmless: true } as const
 const tenancySubject = (id: string): NoticeSubject => ({ kind: 'tenancy', id })
@@ -88,7 +106,7 @@ const dispatches = { each: { sentAt: optional('Versanddatum', 'Die Abrechnung gi
 const euro = (cents: number): string => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`
 const payment = {
   page: RENTS, what: tenancyOf, owner: (p: { tenancyId: string }) => p.tenancyId, subject: (p: { tenancyId: string }) => tenancySubject(p.tenancyId),
-  days: { date: step('Zahlung', 'Diese Zahlung zählt nicht.') },
+  days: { date: step('Zahlung', 'Diese Zahlung zählt nicht.'), designatedMonth: extra('Zahlung für den Monat', 'Sie zählt ohne Monat.', { month: true }) },
 }
 const closing = { closedAt: 'made', sentAt: optional('Versanddatum', 'Die Abrechnung gilt als nicht versandt.'), dispatches } as const
 
@@ -100,14 +118,14 @@ const RULES: { [C in WithDays]: Collection<Entry<C>> } = {
       purchaseContractOn: extra('Kaufvertrag', NO_CLAIM, quiet), ownershipTransferOn: extra('Übergang von Nutzen und Lasten', NO_CLAIM),
       buildingApplicationOn: extra('Bauantrag', NO_CLAIM, quiet), completedOn: extra('Fertigstellung', NO_CLAIM),
       tightMarketFrom: optional('Beginn der Verordnung', NO_CLAIM, quiet), tightMarketTo: optional('Ende der Verordnung', NO_CLAIM, quiet),
-      rentElsewhereFrom: 'month', vatStatus: { each: { from: step('Umsatzsteuer gültig ab', 'Diese Angabe zählt nicht.') } },
+      rentElsewhereFrom: extra('Mieteinzug in einem anderen Programm ab', NO_CLAIM, { month: true }), vatStatus: { each: { from: step('Umsatzsteuer gültig ab', 'Diese Angabe zählt nicht.') } },
     },
   },
   units: {
     page: MASTER, what: (u) => named('Wohnung', u.name), owner: (u) => u.id, subject: (u) => ({ kind: 'unit', id: u.id }),
     days: {
       usageChanges: { each: { from: step('Nutzung gültig ab', 'Dieser Wechsel zählt nicht.') } }, kindChanges: { each: { from: step('Art der Einheit gültig ab', 'Dieser Wechsel zählt nicht.') } },
-      localRents: { each: { from: 'month', sourceDate: step('Stand der ortsüblichen Miete', 'Diese Miete zählt nicht.') } }, vacancyRents: { each: { from: 'month' } },
+      localRents: { each: { from: { ...step('Ortsübliche Miete gültig ab', 'Diese Miete zählt nicht.'), month: true }, sourceDate: step('Stand der ortsüblichen Miete', 'Diese Miete zählt nicht.') } }, vacancyRents: { each: { from: { ...step('Miete bei Leerstand gültig ab', 'Diese Miete zählt nicht.'), month: true } } },
     },
   },
   tenancies: {
@@ -116,11 +134,13 @@ const RULES: { [C in WithDays]: Collection<Entry<C>> } = {
       start: { field: 'Einzug', without: 'keep', then: '' }, end: optional('Auszug', 'Das Mietverhältnis zählt als laufend.'),
       personHistory: { first: 'start', each: { from: step('Personenzahl {persons} gültig ab', 'Diese Personenzahl zählt nicht.') } },
       returnedOn: extra('Rückgabe der Wohnung', NO_CLAIM, quiet), contractDate: extra('Vertragsdatum', NO_CLAIM), halfSplitNoticeOn: extra('Mitteilung nach § 5d Abs. 4 CO2KostAufG', NO_CLAIM),
-      vat: { each: { from: 'month', consentOn: optional('Zustimmung zur Umsatzsteuer', NO_CLAIM) } },
+      vat: { each: { from: { ...step('Umsatzsteuer gültig ab', 'Diese Angabe zählt nicht.'), month: true }, consentOn: optional('Zustimmung zur Umsatzsteuer', NO_CLAIM) } },
       vatConfirmations: { each: { confirmedOn: step('Bestätigung der Nutzung', 'Diese Bestätigung zählt nicht.') } },
-      prepayments: { each: { from: 'month' } }, heatingPrepayments: { each: { from: 'month' } }, baseRents: { each: { from: 'month' } }, flatRates: { each: { from: 'month' } },
-      parkingRents: { each: { from: 'month' } }, directCharges: { each: { from: 'month' } }, prepaymentInvoiced: { each: { from: 'month' } },
-      caretakerFees: { each: { from: 'month' } }, caretakerTasks: { each: { from: 'month', until: 'month' } },
+      prepayments: monthly('Vorauszahlung {monthlyCents}'), heatingPrepaymentOverrides: { each: { fromMonth: optional('Vorauszahlung der Heizkosten vorläufig ab', NO_CLAIM, { month: true }), toMonth: optional('Vorauszahlung der Heizkosten vorläufig bis', NO_CLAIM, { month: true }) } },
+      heatingPrepayments: monthly('Heizkostenvorauszahlung {monthlyCents}'), baseRents: { first: 'start', each: { ...monthly('Kaltmiete {monthlyCents}').each, index: { each: { month: { ...step('Monat des Indexwerts', 'Dieser Indexwert zählt nicht.'), harmless: true, month: true } } } } }, flatRates: monthly('Pauschale {monthlyCents}'),
+      parkingRents: monthly('Stellplatzmiete {monthlyCents}'), directCharges: monthly('Direkt gezahlte Kosten {monthlyCents}'), prepaymentInvoiced: monthly('Rechnung über die Vorauszahlung', 'Diese Angabe zählt nicht.'),
+      caretakerFees: monthly('Vergütung für Hauswarttätigkeiten {monthlyCents}'),
+      caretakerTasks: { each: { from: { ...step('Hauswarttätigkeit ab', 'Diese Tätigkeit zählt nicht.'), month: true }, until: extra('Hauswarttätigkeit bis', 'Sie zählt als weiter vereinbart.', { month: true }) } },
     },
   },
   costItems: {
@@ -154,7 +174,8 @@ const RULES: { [C in WithDays]: Collection<Entry<C>> } = {
   heatingPeriodRows: { page: HEATING, what: plantOf, owner: (r) => r.plantId, days: { closingMeasuredOn: optional('Endbestand gemessen', NO_CLAIM) } },
   interimGaps: { page: HEATING, what: unitOf, owner: (g) => g.unitId, days: { date: step('Fehlende Zwischenablesung', 'Diese Antwort zählt nicht.') } },
   heatingServiceValues: { page: HEATING, what: unitOf, owner: (v) => v.unitId, days: { from: step('Werte des Messdienstes ab', 'Diese Werte zählen nicht.'), to: step('Werte des Messdienstes bis', 'Diese Werte zählen nicht.') } },
-  monthlyInfoRows: { page: HEATING, what: plantOf, owner: (r) => r.plantId, days: { sentOn: optional('Verbrauchsinformation gesendet', 'Sie gilt als nicht mitgeteilt.') } },
+  monthlyInfoRows: { page: HEATING, what: plantOf, owner: (r) => r.plantId, days: { month: { ...step('Verbrauchsinformation für den Monat', 'Diese Angabe zählt nicht.'), month: true }, sentOn: optional('Verbrauchsinformation gesendet', 'Sie gilt als nicht mitgeteilt.') } },
+  degreeDayValues: { page: HEATING, what: () => 'Eigene Gradtagszahl', owner: (v) => v.propertyId, days: { month: { ...step('Monat', 'Diese Zahl zählt nicht.'), month: true } } },
   fuelDeliveries: {
     page: HEATING, what: plantOf, owner: (d) => d.plantId,
     days: {
@@ -184,7 +205,7 @@ const RULES: { [C in WithDays]: Collection<Entry<C>> } = {
   },
   installmentPlans: {
     page: RENTS, what: tenancyOf, owner: (p) => p.tenancyId, subject: (p) => tenancySubject(p.tenancyId),
-    days: { agreedOn: step('Ratenvereinbarung', 'Diese Vereinbarung zählt nicht.'), createdOn: 'made', rates: { each: { dueOn: step('Rate fällig', 'Diese Rate zählt nicht.') } } },
+    days: { agreedOn: step('Ratenvereinbarung', 'Diese Vereinbarung zählt nicht.'), createdOn: 'made', months: { each: { month: { ...step('Monat der Ratenvereinbarung', 'Dieser Monat zählt nicht.'), month: true } } }, rates: { each: { dueOn: step('Rate fällig', 'Diese Rate zählt nicht.') } } },
   },
   tenantClaims: { page: RENTS, what: tenancyOf, owner: (c) => c.tenancyId, subject: (c) => tenancySubject(c.tenancyId), days: { date: step('Forderung', 'Diese Forderung zählt nicht.') } },
 }
@@ -196,16 +217,17 @@ type Loose = Record<string, unknown>
 interface LooseRules { readonly [key: string]: Rule | Nested<LooseRules> }
 type At = Pick<DayNote, 'what' | 'page' | 'owner' | 'subject'>
 const isNested = (rule: Rule | Nested<LooseRules>): rule is Nested<LooseRules> => typeof rule === 'object' && 'each' in rule
-const labelOf = (rule: DayRule, e: Loose): string => rule.field.replace(/\{(\w+)\}/, (_, key: string) => String(e[key] ?? ''))
+const labelOf = (rule: DayRule, e: Loose): string => rule.field.replace(/\{(\w+)\}/, (_, key: string) => (key === 'monthlyCents' ? euro(Number(e[key])) : String(e[key] ?? '')))
 const blank = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' && v.trim() === '')
+const readAs = (rule: DayRule, v: unknown): string | null => (rule.month === true ? readMonth(v) : readDay(v))
 const fineDay = (v: unknown, rule: DayRule): boolean =>
-  isCalendarDay(v) || (rule.without === 'null' && v === null) || (rule.without === 'unset' && (v === null || v === undefined)) || (rule.without === 'null' && v === undefined) ||
+  (rule.month === true ? isCalendarMonth(v) : isCalendarDay(v)) || (rule.without === 'null' && v === null) || (rule.without === 'unset' && (v === null || v === undefined)) || (rule.without === 'null' && v === undefined) ||
   (rule.coarse === true && typeof v === 'string' && COARSE.test(v))
 
 function fine(e: Loose, days: LooseRules): boolean {
   for (const key in days) {
     const rule = days[key]
-    if (rule === undefined || rule === 'month' || rule === 'made') continue
+    if (rule === undefined || rule === 'made') continue
     const value = e[key]
     if (!isNested(rule)) {
       if (!fineDay(value, rule)) return false
@@ -234,13 +256,13 @@ function cleaned(e: Loose, days: LooseRules, at: At, notes: DayNote[], detail = 
   const found: DayNote[] = []
   for (const key of Object.keys(days)) {
     const rule = days[key]
-    if (rule === undefined || rule === 'month' || rule === 'made' || isNested(rule)) continue
+    if (rule === undefined || rule === 'made' || isNested(rule)) continue
     const stored = e[key]
     if (fineDay(stored, rule)) continue
     if (blank(stored) && (rule.without === 'null' || rule.without === 'unset')) { put(next, key, rule.without === 'null' ? null : undefined); continue }
-    const read = readDay(stored)
+    const read = readAs(rule, stored)
     if (read === null && rule.without === 'keep') continue
-    found.push({ stored: String(stored ?? ''), read, consequence: read === null ? rule.then : '', ...at, field: `${labelOf(rule, e)}${detail}`, ...(read === null && rule.harmless ? { harmless: true as const } : {}) })
+    found.push({ stored: String(stored ?? ''), read, consequence: read === null ? rule.then : '', ...at, field: `${labelOf(rule, e)}${detail}`, ...(read === null && rule.harmless ? { harmless: true as const } : {}), ...(rule.month ? { month: true as const } : {}) })
     if (read !== null) put(next, key, read)
     else if (rule.without === 'entry') { notes.push(...found); return null }
     else put(next, key, rule.without === 'null' ? null : undefined)
@@ -249,21 +271,26 @@ function cleaned(e: Loose, days: LooseRules, at: At, notes: DayNote[], detail = 
   for (const key of Object.keys(days)) {
     const rule = days[key]
     const value = e[key]
-    if (rule === undefined || rule === 'month' || rule === 'made' || !isNested(rule)) continue
+    if (rule === undefined || rule === 'made' || !isNested(rule)) continue
     if (Array.isArray(value)) {
       const list: unknown[] = value
+      const each = rule.each.from
+      const label = typeof each === 'object' && !isNested(each) ? each : undefined
       const entries = list.flatMap((inner, i) => {
         if (typeof inner !== 'object' || inner === null) return [inner]
         const entry = inner as Loose
-        const from = rule.first === undefined ? undefined : next[rule.first]
-        // Ohne Tag steht die Stufe vorn, und die erste gilt ab Einzug; ebenso die einzige
-        if (isCalendarDay(from) && readDay(entry.from) === null && (list.length === 1 || (i === 0 && blank(entry.from)))) {
-          const label = rule.each.from
-          notes.push({ stored: String(entry.from ?? ''), read: from, consequence: '', ...at, field: typeof label === 'object' && 'field' in label ? labelOf(label, entry) : key })
+        const start = rule.first === undefined ? undefined : next[rule.first]
+        // Ohne Tag steht die Stufe vorn, und die erste gilt ab Einzug; ebenso die einzige Personenzahl. Ein unlesbarer Monat
+        // zu einem Betrag wird nie geraten
+        if (label && isCalendarDay(start) && readAs(label, entry.from) === null && (blank(entry.from) ? i === 0 : list.length === 1 && !label.month)) {
+          const from = label.month ? start.slice(0, 7) : start
+          notes.push({ stored: String(entry.from ?? ''), read: from, consequence: '', ...at, field: labelOf(label, entry), ...(label.month ? { month: true as const } : {}) })
           return [{ ...entry, from }]
         }
         return cleaned(entry, rule.each, at, notes) ?? []
       })
+      // „2025-7“ steht in der Datenbank hinter „2025-10“; gerechnet wird in der Reihenfolge der Monate
+      if (label?.month) entries.sort((a, b) => compareText(String(Reflect.get(Object(a), 'from')), String(Reflect.get(Object(b), 'from'))))
       put(next, key, Object.isFrozen(list) ? Object.freeze(entries) : entries)
     } else if (typeof value === 'object' && value !== null) put(next, key, cleaned(value as Loose, rule.each, at, notes) ?? undefined)
   }

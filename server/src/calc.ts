@@ -5648,11 +5648,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     return notices.push(makeNotice(code, text, subject))
   }
   for (const n of snapshot.dayNotes ?? []) {
-    const stored = `${n.what}, ${n.field}: Gespeichert ist ${n.stored.trim() === '' ? 'kein Datum' : `„${n.stored}“`}. `
-    const todo = `${TODO}Berichtigen Sie das Datum auf der Seite „${n.page}“.`
-    if (n.read !== null) warn('stock.day-read', `${stored}Mietfuchs rechnet mit dem ${fmtDay(n.read)}. ${todo}`, n.subject)
-    else if (n.harmless) warn('stock.day-ignored', `${stored}Das lässt sich nicht als Tag lesen. ${n.consequence} ${todo}`, n.subject)
-    else warn('stock.day-dropped', `${stored}Das lässt sich nicht als Tag lesen. ${n.consequence} Die Beträge dieser Abrechnung können deshalb falsch sein. ${todo}`, n.subject)
+    const stored = `${n.what}, ${n.field}: Gespeichert ist ${n.stored.trim() === '' ? `kein ${n.month ? 'Monat' : 'Datum'}` : `„${n.stored}“`}. `
+    const todo = `${TODO}Berichtigen Sie ${n.month ? 'den Monat' : 'das Datum'} auf der Seite „${n.page}“.`
+    const unread = `Das lässt sich nicht als ${n.month ? 'Monat' : 'Tag'} lesen.`
+    if (n.read !== null) warn('stock.day-read', `${stored}Mietfuchs rechnet mit dem ${n.month ? `Monat ${n.read.slice(5)}.${n.read.slice(0, 4)}` : fmtDay(n.read)}. ${todo}`, n.subject)
+    else if (n.harmless) warn('stock.day-ignored', `${stored}${unread} ${n.consequence} ${todo}`, n.subject)
+    else warn('stock.day-dropped', `${stored}${unread} ${n.consequence} Die Beträge dieser Abrechnung können deshalb falsch sein. ${todo}`, n.subject)
   }
   // Zählerstände, die in den Verbrauchsschlüssel einer Position eingehen (Systemprüfung).
   // **Negativer Verbrauch: Fehler, und die Position wird nicht verteilt** (wie `meter.sub-incomplete`, nicht wie
