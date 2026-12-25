@@ -14,10 +14,12 @@ import path from 'node:path'
 import { KERNEL_FILES, openKernelCoverage } from './kernelCoverage.ts'
 
 const ROOT = path.join(import.meta.dirname, '..')
-// Was das Verzeichnis ungültig macht: der Quelltext des Kerns, die Aufrufe und alles, was die Eingaben erzeugt.
+// Was das Verzeichnis ungültig macht: der Quelltext des Kerns, die Aufrufe, das Abwandeln und die Erzeuger der Bestände.
+// Wer in kernelFaultRun.ts oder kernelFuzz.ts ändert, welche Eingaben es gibt (Zahl, Startwert, Auswahl), baut es von
+// Hand neu; diese Dateien zählen nicht mit, sonst kostete jede Änderung an einem Helfer dort zwanzig Minuten.
 const HASHED = [
   ...KERNEL_FILES.map((file) => `src/${file}`), 'test/fixtures/kern/aufrufe.jsonl.gz', 'test/fixtures/kern/abwandlungen.jsonl.gz',
-  'testing/kernelMutate.ts', 'testing/kernelFuzz.ts', 'testing/kernelFaultRun.ts', 'testing/kernelStocks.ts', 'testing/branchStocks.ts', 'testing/distributionStocks.ts', 'testing/taxStock.ts',
+  'testing/kernelMutate.ts', 'testing/kernelStocks.ts', 'testing/branchStocks.ts', 'testing/distributionStocks.ts', 'testing/taxStock.ts',
 ]
 export function indexHash(): string {
   const hash = createHash('sha256')

@@ -18,7 +18,13 @@
 //        node scripts/kern-fangquote.mjs --alle --dateien fuel.ts,dhw.ts --nach /tmp/fang.jsonl   nach einem Umbauschritt
 //      --je N        Stichprobe: N Fehler je Bereich (Modul, in calc.ts der Abschnitt), sonst --alle
 //      --dateien     nur Fehler in diesen Modulen         --fehler <kennung>   nur dieser eine
+//      --muster <regex>   nur Fehler in Zeilen, auf deren Quelltext das Muster passt (etwa die Datumshelfer)
 //      --ohne-lang   nach der CI aufhören                 --alles   nicht nur die Eingaben laut Verzeichnis, sondern jede
+//   2b. Zu den übersehenen Fehlern eine Eingabe suchen, an der sie auffallen (je Fehler höchstens so viele Sekunden):
+//        node scripts/kern-fangquote.mjs --suchen 60 --aus /tmp/fang-1.jsonl,/tmp/fang-2.jsonl --funde /tmp/funde.jsonl --nach /tmp/suche.jsonl
+//        node scripts/kern-fangquote.mjs --aufnehmen /tmp/funde.jsonl     nimmt sie zu den festgehaltenen Abwandlungen
+//      Danach das Verzeichnis neu bauen. Was auch so niemand findet, ist gleichwertig (mit Grund) oder braucht einen
+//      gebauten Fall.
 //   3. Auswerten:  node scripts/kern-fangquote.mjs --bericht /tmp/fang-*.jsonl [--offen]
 //
 // Das Verzeichnis liegt in --ordner (Voreinstellung: mietfuchs-fangquote im Temp-Ordner des Systems, rund 20 MB).
@@ -79,6 +85,17 @@ if (has('--verzeichnis')) {
   process.exit(0)
 }
 
+if (has('--aufnehmen')) {
+  const zlib = await import('node:zlib')
+  const target = path.join(root, 'server', 'test', 'fixtures', 'kern', 'abwandlungen.jsonl.gz')
+  const lines = (/** @type {string} */ text) => text.split('\n').filter((l) => l.trim() !== '')
+  const saved = lines(zlib.gunzipSync(fs.readFileSync(target)).toString('utf8'))
+  const fresh = [...new Set(lines(fs.readFileSync(arg('--aufnehmen') ?? '', 'utf8')))].filter((l) => !saved.includes(l))
+  fs.writeFileSync(target, zlib.gzipSync(`${[...saved, ...fresh].join('\n')}\n`, { level: 9 }))
+  console.log(`${fresh.length} Aufrufe aufgenommen, zusammen ${saved.length + fresh.length}`)
+  process.exit(0)
+}
+
 const { allFaults, sampleFaults } = await load('kernelFaults.ts')
 const { readIndex } = await load('kernelFaultIndex.ts')
 const { isCiInput } = await load('kernelFaultRun.ts')
@@ -86,6 +103,14 @@ const index = readIndex(dir)
 const files = arg('--dateien')?.split(',')
 /** @type {any[]} */
 let faults = allFaults().filter((/** @type {any} */ f) => files === undefined || files.includes(f.file))
+if (arg('--muster') !== undefined) {
+  const pattern = new RegExp(arg('--muster') ?? '')
+  /** @type {Map<string, string[]>} */
+  const sources = new Map()
+  const lineOf = (/** @type {any} */ f) => { if (!sources.has(f.file)) sources.set(f.file, fs.readFileSync(path.join(root, 'server', 'src', f.file), 'utf8').split('\n')); return sources.get(f.file)?.[f.line - 1] ?? '' }
+  faults = faults.filter((f) => pattern.test(lineOf(f)))
+}
+if (has('--zaehlen')) { console.log(`${faults.length} Fehler`); process.exit(0) }
 if (arg('--fehler') !== undefined) faults = faults.filter((f) => f.id === arg('--fehler'))
 else if (!has('--alle')) faults = sampleFaults(faults, Number(arg('--je') ?? '12'), Number(arg('--seed') ?? '1'))
 faults = faults.filter((_, k) => k % parts === part - 1)
@@ -125,6 +150,41 @@ function runChild(/** @type {any} */ fault, /** @type {string[]} */ ids) {
 const started = Date.now()
 /** @type {Record<string, number>} */
 const counts = {}
+
+if (arg('--suchen') !== undefined) {
+  const seconds = Number(arg('--suchen'))
+  const finds = arg('--funde')
+  if (finds === undefined || out === undefined) throw new Error('--suchen braucht --aus, --funde und --nach.')
+  /** @type {Map<string, any>} */
+  const missed = new Map()
+  for (const file of (arg('--aus') ?? '').split(',')) for (const line of fs.readFileSync(file, 'utf8').split('\n')) if (line.trim() !== '') { const r = JSON.parse(line); if (r.outcome !== 'ci' && r.outcome !== 'ungueltig') missed.set(r.id, r) }
+  const byId = new Map(allFaults().map((/** @type {any} */ f) => [f.id, f]))
+  const todo = [...missed.keys()].filter((id) => byId.has(id) && !done.has(id)).filter((_, k) => k % parts === part - 1)
+  for (const id of todo) {
+    const fault = byId.get(id)
+    const ids = index.reaching(fault.file, fault.line, fault.start).filter((/** @type {string} */ x) => !/^[sS]:/.test(x))
+    const known = fs.existsSync(finds) ? fs.readFileSync(finds, 'utf8').split('\n').filter((l) => l.trim() !== '') : []
+    /** @type {any} */
+    const result = await new Promise((resolve) => {
+      const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(testing, 'faultHook.mjs')).href, path.join(testing, 'faultSearch.ts')], {
+        cwd: path.join(root, 'server'), stdio: ['pipe', 'pipe', 'ignore'],
+        env: { ...process.env, KERN_FEHLER: JSON.stringify({ file: fault.file, start: fault.start, end: fault.end, was: fault.was, text: fault.text }) },
+      })
+      let buffer = ''
+      const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ hang: true }) }, (seconds + 90) * 1000)
+      child.stdout.on('data', (chunk) => { buffer += String(chunk) })
+      child.on('close', () => { clearTimeout(timer); const line = buffer.split('\n').find((l) => l.startsWith('=')); resolve(line ? JSON.parse(line.slice(1)) : { hang: true }) })
+      child.stdin.end(JSON.stringify({ ids, known, seconds, seed: Number(arg('--seed') ?? '1') }))
+    })
+    const found = result.line !== undefined ? 'neu' : result.known !== undefined ? 'bekannt' : result.hang ? 'hängt' : 'nichts'
+    if (result.line !== undefined) fs.appendFileSync(finds, `${result.line}\n`)
+    counts[found] = (counts[found] ?? 0) + 1
+    fs.appendFileSync(out, `${JSON.stringify({ id, found, tries: result.tries, plain: result.plain, changes: result.changes, bases: ids.length, failed: result.failed })}\n`)
+  }
+  console.log(`Teil ${part}/${parts}: ${todo.length} Fehler in ${Math.round((Date.now() - started) / 1000)} s: ${Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(', ')}`)
+  process.exit(0)
+}
+
 for (const fault of faults) {
   if (done.has(fault.id)) continue
   const t0 = Date.now()
