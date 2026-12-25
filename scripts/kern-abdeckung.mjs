@@ -32,7 +32,7 @@ if (process.argv.includes('--ernten')) {
   fs.mkdirSync(dir, { recursive: true })
   const tests = fs.readdirSync(path.join(server, 'test')).filter((f) => f.endsWith('.test.ts') && !f.startsWith('api-') && !f.startsWith('kern')
     && /computeSettlement|rentLedger|taxReport|consumptionOverview|rentStatement|selfSnapshot|baseRentArrears|from '\.\.\/src\/(heating|dhw|co2|co2Refund|halfSplit|fuel|ownedWindow|cheapRent|outflow|rentAllocation|meterRest|caretaker)\.ts'/.test(fs.readFileSync(path.join(server, 'test', f), 'utf8'))
-    && (!process.argv.includes('--nur') || new RegExp(arg('--nur', '.')).test(f)))
+    && (!process.argv.includes('--nur') || arg('--nur', '').split(',').some((part) => f.includes(part))))
   console.log(`${tests.length} Testdateien`)
   const run = spawnSync(process.execPath, ['--import', './testing/kernelRecorder.mjs', '--test', '--test-concurrency=3', ...tests.map((f) => `test/${f}`)],
     { cwd: server, env: { ...process.env, KERN_ERNTE_DIR: dir }, encoding: 'utf8', maxBuffer: 1 << 28 })

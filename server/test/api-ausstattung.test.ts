@@ -43,7 +43,7 @@ test('Ausstattung: anlegen, lesen, Voreinstellungen und Prüfungen beim Anlegen'
     await refused(await send(s, 'POST', '/api/equipment', { unitId: null, kind: 'spaceship', quantity: 1 }), 400, /Art/)
     await refused(await send(s, 'POST', '/api/equipment', { unitId: unit.id, kind: 'bathroom', quantity: 0 }), 400, /Anzahl/)
     await refused(await send(s, 'POST', '/api/equipment', { unitId: unit.id, kind: 'bathroom', quantity: 1.5 }), 400, /Anzahl/)
-    await refused(await send(s, 'POST', '/api/equipment', { unitId: unit.id, kind: 'bathroom', quantity: 1, installedOn: '2019-13' }), 400, /Eingebaut seit/)
+    await refused(await send(s, 'POST', '/api/equipment', { unitId: unit.id, kind: 'bathroom', quantity: 1, installedOn: '2019-13' }), 400, /^Einbau: Der 13\.2019 ist kein Monat/)
     await refused(await send(s, 'POST', '/api/equipment', { unitId: unit.id, kind: 'elevator', quantity: 1 }), 400, /zum Haus/)
     await refused(await send(s, 'POST', '/api/equipment', { unitId: null, kind: 'bathroom', quantity: 1 }), 400, /Wohnung/)
     await refused(await send(s, 'POST', '/api/equipment', { unitId: null, kind: 'elevator', quantity: 1, answers: { fuel: 'gas' } }), 400, /stellt Mietfuchs/)

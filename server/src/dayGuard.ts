@@ -12,7 +12,7 @@ const DAY_FIELD = /^(date|on|from|to|until|since|start|end|day|today|month)$|[a-
 export const isDayField = (key: string): boolean => DAY_FIELD.test(key)
 
 // Diese Staffeln lehnen einen falschen Monat selbst ab, mit einem Satz, der die Angabe beim Namen nennt
-const NAMED_MONTHS: ReadonlySet<string> = new Set(['caretakerFees', 'parkingRents'])
+const NAMED_MONTHS: ReadonlySet<string> = new Set(['caretakerFees', 'caretakerTasks', 'directCharges', 'localRents', 'parkingRents', 'vacancyRents'])
 
 // `list`: die Angabe, in der das Feld steht (`personHistory`), leer auf der obersten Ebene; `ids`: die Kennungen der Einträge darum
 const impossible = (v: string, list: string): boolean =>
