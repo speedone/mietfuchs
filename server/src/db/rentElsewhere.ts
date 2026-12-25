@@ -2,7 +2,7 @@
 // (rentElsewhere.ts), in derselben Schreibtransaktion wie das Speichern. Ändert er etwas, fragt der Server einmal nach (409,
 // `question: 'rentElsewhere'`) und speichert erst mit `confirmRentElsewhere: true`.
 import type { Database, Executor } from './client.ts'
-import { readStock, type Stock } from './read.ts'
+import { readProperties, readStock, type Stock } from './read.ts'
 import type { Unit } from '../../../shared/types.ts'
 import { euro } from '../../../shared/operatingPower.ts'
 import { retentionToday } from '../retention.ts'
@@ -36,6 +36,8 @@ export async function rentElsewhereChange(db: Database, propertyId: string, body
   if (wanted === undefined) return undefined
   const stock = await readStock(db)
   const property = stock.properties.find((p) => p.id === propertyId)
+  // Ein unlesbarer Monat zählt als keine Angabe (#1374); wer so speichert, nimmt ihn zurück
+  if (property && !wanted && property.rentElsewhereFrom === undefined && (await readProperties(db)).some((p) => p.id === propertyId && p.rentElsewhereFrom !== undefined)) return null
   if (!property || (property.rentElsewhereFrom !== undefined) === wanted) return undefined
   if (!wanted) {
     const own = new Set(tenancyClaimsScope(stock, propertyId))

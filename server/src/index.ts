@@ -118,7 +118,7 @@ import { HEAD_BYTES, submitReading, submitReceipt, sentFileName, sentFileProblem
 import { apiErrors, apiRouter, apiWrite } from './api/routes.ts'
 import { addReading, addReceipt } from './api/writes.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readMeters, readProperties as readStoredProperties, readReadings, readSettings, readStock, readStoredStock, readTenancies as readStoredTenancies, readUnits as readStoredUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
-import { listEquipment, listProperties, readHeatingPlants, readProperties, readTenancies, readUnits } from './db/readable.ts'
+import { listEquipment, listProperties, readHeatingPlants, readProperties, readTenancies, readUnits, shownProperty } from './db/readable.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
 import { readInstallationDemandLetterTexts, readPropertyDemandLetterTexts, saveInstallationDemandLetterTexts, savePropertyDemandLetterTexts } from './db/demandLetterTexts.ts'
@@ -1245,7 +1245,7 @@ app.post('/api/unit-features/delete', async (req, res) => {
 // ---------- Objekte (#92) ----------
 
 app.get('/api/properties', async (req, res) => {
-  res.json(await readData(listStoredProperties))
+  res.json((await readData(listStoredProperties)).map(shownProperty))
 })
 app.post('/api/properties', async (req, res) => {
   res.status(201).json(await writeData(async (db) => {
@@ -1258,7 +1258,8 @@ app.post('/api/properties', async (req, res) => {
 app.put('/api/properties/:id', async (req, res) => {
   const property = await writeData(async (db) => {
     const elsewhere = await rentElsewhereChange(db, req.params.id, bodyObject(req), today())
-    return updateProperty(db, req.params.id, bodyObject(req), elsewhere === undefined ? {} : { rentElsewhereFrom: elsewhere })
+    const saved = await updateProperty(db, req.params.id, bodyObject(req), elsewhere === undefined ? {} : { rentElsewhereFrom: elsewhere })
+    return saved && shownProperty(saved)
   })
   if (!property) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
   res.json(property)

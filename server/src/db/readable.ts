@@ -1,10 +1,13 @@
 // Einzelne Sammlungen für Auswertungen, mit lesbaren Tagen wie in `readStock` (#1374, readableDays.ts). Berichte und
 // Übersichten lesen hier; wer ein Formular füllt oder einen Eintrag zurückschreibt, liest den gespeicherten Stand (read.ts,
 // repository.ts), sonst ginge ein unlesbarer Tag beim Speichern verloren.
-import { withReadableDays } from '../readableDays.ts'
+import { eq } from 'drizzle-orm'
+import type { Property } from '../../../shared/types.ts'
+import { readMonth, withReadableDays } from '../readableDays.ts'
 import type { Executor } from './client.ts'
 import { listEquipment as storedEquipment } from './equipment.ts'
 import * as stored from './read.ts'
+import { properties } from './schema.ts'
 import { listProperties as storedProperties } from './repository.ts'
 
 export const listProperties = async (db: Executor): ReturnType<typeof storedProperties> => withReadableDays({ properties: await storedProperties(db) }).source.properties
@@ -13,3 +16,15 @@ export const readUnits = async (db: Executor): ReturnType<typeof stored.readUnit
 export const readTenancies = async (db: Executor): ReturnType<typeof stored.readTenancies> => withReadableDays({ tenancies: await stored.readTenancies(db) }).source.tenancies
 export const readHeatingPlants = async (db: Executor): ReturnType<typeof stored.readHeatingPlants> => withReadableDays({ heatingPlants: await stored.readHeatingPlants(db) }).source.heatingPlants
 export const listEquipment = async (db: Executor, propertyId: string): ReturnType<typeof storedEquipment> => withReadableDays({ equipment: await storedEquipment(db, propertyId) }).source.equipment
+
+// Ab wann ein anderes Programm die Mieten führt (#1119). Den Monat gibt niemand ein, das Formular zeigt nur das Häkchen dazu;
+// deshalb bekommt auch die Oberfläche den gelesenen (#1374). `null`: Mietfuchs führt sie.
+export async function rentElsewhereFromOf(db: Executor, propertyId: string): Promise<string | null> {
+  const [property] = await db.select({ from: properties.rentElsewhereFrom }).from(properties).where(eq(properties.id, propertyId))
+  return readMonth(property?.from)
+}
+export function shownProperty(p: Property): Property {
+  const { rentElsewhereFrom, ...rest } = p
+  const from = readMonth(rentElsewhereFrom)
+  return from === null ? rest : { ...rest, rentElsewhereFrom: from }
+}

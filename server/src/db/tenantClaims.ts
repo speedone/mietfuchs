@@ -9,6 +9,7 @@ import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { and, asc, eq, gt, notExists } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { readStock } from './read.ts'
+import { rentElsewhereFromOf } from './readable.ts'
 import { arrearsSuperseded, monthsLedBefore } from '../tenantClaims.ts'
 import { damages, depositEntries, installmentPlans, payments, properties, STORED_CLAIM_KINDS, tenancies, tenantClaims, units } from './schema.ts'
 import { claimTargetOf, storedClaimDesignation } from '../../../shared/claims.ts'
@@ -59,8 +60,7 @@ export async function keepsRentLedger(db: Executor, propertyId: string): Promise
 // #1119: Führt ab `rentElsewhereFrom` ein anderes Programm die Mieten, gilt dieselbe Regel wie beim Lesen
 // (`arrearsSuperseded`): Was dann nicht zählte, wird auch nicht angelegt. Der Satz nennt den Monat.
 async function arrearsRefusal(db: Executor, propertyId: string, tenancyId: string, date: string): Promise<string | null> {
-  const [property] = await db.select({ from: properties.rentElsewhereFrom }).from(properties).where(eq(properties.id, propertyId))
-  const from = property?.from ?? undefined
+  const from = await rentElsewhereFromOf(db, propertyId) ?? undefined
   if (from === undefined) return (await keepsRentLedger(db, propertyId)) ? ARREARS_FROM_LEDGER : null
   const stock = await readStock(db)
   const all: readonly Pick<Unit, 'id' | 'propertyId'>[] = stock.units
@@ -181,8 +181,7 @@ export async function removeTenantClaim(db: Executor, id: string): Promise<boole
 async function arrearsPayable(db: Executor, tenancyId: string, date: string): Promise<boolean> {
   const propertyId = await propertyOfTenancy(db, tenancyId)
   if (propertyId === null) return false
-  const [property] = await db.select({ from: properties.rentElsewhereFrom }).from(properties).where(eq(properties.id, propertyId))
-  return property !== undefined && property.from !== null && (await arrearsRefusal(db, propertyId, tenancyId, date)) === null
+  return (await rentElsewhereFromOf(db, propertyId)) !== null && (await arrearsRefusal(db, propertyId, tenancyId, date)) === null
 }
 
 // Passt die Forderung zum Zweck der Verrechnung mit der Kaution (#1119)? „Mietrückstand“ und die Forderung „Mietrückstand aus

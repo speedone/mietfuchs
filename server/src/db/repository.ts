@@ -32,7 +32,7 @@
 // der seine Erwartung aus den Spalten des Schemas ableitet: Eine Liste von Hand vergisst der
 // nächste, der eine Spalte hinzufügt.
 
-import { isCalendarDay } from '../../../shared/calendarDay.ts'
+import { isCalendarDay, isCalendarMonth } from '../../../shared/calendarDay.ts'
 import { storedClaimProblemIn } from './tenantClaims.ts'
 import { askMovedUnit, keepingArrears } from './rentElsewhere.ts'
 import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
@@ -301,8 +301,16 @@ function readEntries<T>(value: unknown, entry: (row: unknown) => T | null): T[] 
 }
 
 // Vorauszahlung und Kaltmiete: Es gilt der letzte.
-const readSchedule = <T extends { from: string }>(value: unknown, entry: (row: unknown) => T | null): T[] =>
-  lastPerFrom(readEntries(value, entry))
+// Jede Stufe braucht einen Monat, den es gibt (#1374), sonst ginge ihr Betrag verloren; eine schon so gespeicherte darf
+// unverändert mitkommen, wie bei der Personenzahl.
+function readSchedule<T extends { from: string }>(value: unknown, entry: (row: unknown) => T | null, stored: readonly { from: string }[] | undefined, what: string): T[] {
+  for (const row of Array.isArray(value) ? value : []) {
+    const from = raw(row, 'from')
+    if (isCalendarMonth(from) || (typeof from === 'string' && stored?.some((e) => e.from === from))) continue
+    throw new RentDataError(`${what}: ${from === undefined || from === null || from === '' ? 'Der Monat, ab dem der Betrag gilt, fehlt' : 'Der Monat, ab dem der Betrag gilt, ist kein Monat, den es gibt'}. Bitte geben Sie ihn an, etwa 01.2025.`)
+  }
+  return lastPerFrom(readEntries(value, entry))
+}
 
 // **Die Personen-Staffel bekommt ihre eigene Regel**, und dafür braucht sie den Einzugstag:
 // „es gilt der letzte“ würde hier Personentage verschieben, weil die erste Stufe ab Einzug gilt.
@@ -813,8 +821,8 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
     start,
     // Ein leerer Auszug heißt wie `null`: Das Mietverhältnis läuft.
     end: merged(body, 'end', current.end, (v) => asNullableFilled(dayInput(DAY_LABELS.end)(v))),
-    prepayments: merged(body, 'prepayments', current.prepayments, (v) => readSchedule<PrepaymentEntry>(v, moneyEntry)),
-    flatRates: merged(body, 'flatRates', current.flatRates, (v) => (v === null ? undefined : readSchedule<PrepaymentEntry>(v, moneyEntry))),
+    prepayments: merged(body, 'prepayments', current.prepayments, (v) => readSchedule<PrepaymentEntry>(v, moneyEntry, current.prepayments, 'Vorauszahlung')),
+    flatRates: merged(body, 'flatRates', current.flatRates, (v) => (v === null ? undefined : readSchedule<PrepaymentEntry>(v, moneyEntry, current.flatRates, 'Pauschale'))),
     // #257: wie die Pauschale ganz ersetzt; `null` entfernt. Ein Monat, der keiner ist, oder ein negativer Betrag ist
     // eine 400 mit eigenem Satz, denn sonst schlüge der Fremdschlüssel- oder Prüfbedingungsfehler durch.
     directCharges: merged(body, 'directCharges', current.directCharges, readDirectCharges),
@@ -830,10 +838,10 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
       return read.clause
     })),
     // Heizstaffel und Heizkorrekturen (Heizung PR 5): wie die Pauschale ganz ersetzt.
-    heatingPrepayments: merged(body, 'heatingPrepayments', current.heatingPrepayments, (v) => (v === null ? undefined : readSchedule<PrepaymentEntry>(v, moneyEntry))),
+    heatingPrepayments: merged(body, 'heatingPrepayments', current.heatingPrepayments, (v) => (v === null ? undefined : readSchedule<PrepaymentEntry>(v, moneyEntry, current.heatingPrepayments, 'Heizkostenvorauszahlung'))),
     heatingPrepaymentOverrides: merged(body, 'heatingPrepaymentOverrides', current.heatingPrepaymentOverrides, readHeatingOverrides),
     prepaymentOverrides: merged(body, 'prepaymentOverrides', current.prepaymentOverrides, readOverrides),
-    baseRents: merged(body, 'baseRents', current.baseRents, (v) => readSchedule<RentEntry>(v, rentEntry)),
+    baseRents: merged(body, 'baseRents', current.baseRents, (v) => readSchedule<RentEntry>(v, rentEntry, current.baseRents, 'Kaltmiete')),
     email: merged(body, 'email', current.email, asOptionalText),
     phone: merged(body, 'phone', current.phone, asOptionalText),
     correspondenceAddress: merged(body, 'correspondenceAddress', current.correspondenceAddress, asOptionalText),
