@@ -120,7 +120,8 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   settlementClaims.ts, siehe Mietkonto): offen ist je Mietverhältnis und
   **aktuellem** Abschluss (Objekt und getrennte Heizkostenabrechnung, nie `closed_settlement_history`, nie die
   Live-Berechnung) der Saldo abzüglich der Zahlungen der Art „Abrechnung“, abgeleitet, nie gespeichert. Eine Zahlung trägt
-  keinen Zeitraum: Sie tilgt Abrechnungen, deren Zeitraum vor ihrem Datum endete, die älteste zuerst, nur in ihrer
+  keinen Zeitraum: Sie tilgt Abrechnungen, deren Zeitraum vor ihrem Datum endete, zuerst was es bei ihrem Eingang schon gab
+  (`repaymentOrder`, #1336), nur in ihrer
   Richtung; ein Rest ohne passende Abrechnung bleibt unbeachtet. Vorschlag gelb, nur bei genauem Betrag, nur wenn genau eine
   Abrechnung passt, nach dem Ende des Zeitraums und ab dem Versand, ohne Versanddatum ab dem Tag des Abschlusses (den Abzug
   gebuchter Zahlungen begrenzt das nicht). Archive gelesen wie `creditedByTenancy` (`scope`) und `depositStatements`

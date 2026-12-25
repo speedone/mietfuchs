@@ -38,13 +38,15 @@ import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
 import { isEquipmentKind } from '../../../shared/equipment.ts'
 import { dispatchesByClosing, dispatchesIn } from './settlementDispatches.ts'
 import { readSupplements, type StoredSupplement } from './supplements.ts'
+import type { EarlierClosing } from '../settlementClaims.ts'
+import { settledTenantsIn } from '../settlementDispatch.ts'
 import { standExtract, UNOPENED } from './standText.ts'
 import { deepFreeze, freezeTree, markFrozenThrough, stockChangedRowsOf, stockCountsOf, stockRowLogSeqOf, stockStateOf } from './stockCache.ts'
 import { listeningToSql, type Executor } from './client.ts'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../frozenStand.ts'
 import {
-  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, unitLockKeys, propertyLockKeys, meters, payments,
+  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, closedHeatingSettlementHistory, closedSettlementHistory, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, unitLockKeys, propertyLockKeys, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, tenancyParkingUnits, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
   propertyVatStatus, tenancyPrepaymentInvoiced, tenancyVat, tenancyVatConfirmations, vatStatus,
@@ -110,6 +112,8 @@ export type Stock = Omit<SnapshotSource, 'claimPayments'> & {
   closedHeatingSettlements: StoredClosedHeatingSettlement[]
   // Nachberechnungen (#1021), die älteste zuerst; ein Bestand ohne (Umstieg, Tests) hat keine.
   supplements?: StoredSupplement[]
+  // Tage früherer Abschlüsse wieder geöffneter Abrechnungen (#1336), für die Reihenfolge der offenen Posten
+  earlierClosings?: EarlierClosing[]
   // Das Archiv der ausgestellten Rechnungen (#316, N4): Die offenen Posten nennen die geltende Rechnung daraus, nicht die
   // Nummer im eingefrorenen Stand (`closedBalancesOf`).
   issuedInvoices?: IssuedInvoiceRow[]
@@ -880,6 +884,15 @@ export async function readClosedHeatingSettlements(db: Executor): Promise<Stored
   return rows.map((c) => withFrozenStand({ id: c.id, plantId: c.plantId, period: c.period, closedAt: c.closedAt, sentAt: c.sentAt, ...dispatchesIn(dispatches, c.id) }, c.settlement))
 }
 
+// Frühere Abschlüsse beider Arten: nur Tage und die Mieter mit Abrechnung (#1336), der Stand selbst bleibt nicht im Bestand.
+export async function readEarlierClosings(db: Executor): Promise<EarlierClosing[]> {
+  const [own, heating] = [await db.select().from(closedSettlementHistory).orderBy(INSERTION_ORDER), await db.select().from(closedHeatingSettlementHistory).orderBy(INSERTION_ORDER)]
+  const [ofOwn, ofHeating] = [await dispatchesByClosing(db, 'history'), await dispatchesByClosing(db, 'heatingHistory')]
+  const entry = (owner: string, c: (typeof own)[number] | (typeof heating)[number], dispatches: typeof ofOwn): EarlierClosing =>
+    ({ owner, period: c.period, closedAt: c.closedAt, sentAt: c.sentAt, ...dispatchesIn(dispatches, c.id), tenancyIds: settledTenantsIn(c.settlement).map((t) => t.tenancyId) })
+  return [...own.map((c) => entry(`objekt:${c.propertyId}`, c, ofOwn)), ...heating.map((c) => entry(`anlage:${c.plantId}`, c, ofHeating))]
+}
+
 // Der eingefrorene Stand als Text, wie er in der Spalte steht (#1084): Drizzle entpackte ihn sonst beim Lesen.
 const SETTLEMENT_TEXT = (column: SQLiteColumn) => sql<string>`${column}`
 
@@ -1138,6 +1151,7 @@ const STOCK_READERS = {
   closedSettlements: readClosedSettlements,
   closedHeatingSettlements: readClosedHeatingSettlements,
   supplements: readSupplements,
+  earlierClosings: readEarlierClosings,
   issuedInvoices: readIssuedInvoices,
   equipment: readEquipmentForStock,
   installmentPlans: readInstallmentPlans,

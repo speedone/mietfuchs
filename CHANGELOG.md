@@ -152,6 +152,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Heizen in einem Objekt mehrere Heizanlagen, warnt die Abrechnung jetzt bei jeder Heizposition ohne Heizanlage, die auch Mieter
   an einer anderen Anlage zahlen, mit den Beträgen und dem Weg zur Zuordnung. Das gilt auch für früher erfasste Positionen; an der
   Verteilung ändert sich nichts ([#1315](https://github.com/speedone/mietfuchs/issues/1315)).
+- Mietkonto: Eine bezahlte Abrechnung bleibt bezahlt, wenn Sie danach die Abrechnung eines früheren Zeitraums abschließen.
+  Bisher, auch in 0.29.0, rückte die Zahlung dann zur älteren Abrechnung, und die bezahlte stand wieder als offen da. Eine
+  Zahlung ohne Zuordnung gleicht jetzt zuerst aus, was es bei ihrem Eingang schon gab, das zuerst Entstandene zuerst. Haben
+  Sie eine ältere Abrechnung nach einer jüngeren abgeschlossen, verteilt sich dadurch nach dem Aktualisieren auf beide anders,
+  was offen ist; insgesamt bleibt es gleich. Bitte sehen Sie die Karte „Nachzahlungen und Guthaben aus Abrechnungen“ dann
+  einmal durch ([#1336](https://github.com/speedone/mietfuchs/issues/1336)).
 - Einstellungen nach „Rückgängig“ im Verlauf: Vorlagen für Schreiben, Logo und Briefpapier und eigene Rechtswerte zeigten bis zum
   nächsten Öffnen der Seite den alten Stand; wer ihn bearbeitete, schrieb das Zurückgenommene wieder hinein
   ([#1309](https://github.com/speedone/mietfuchs/issues/1309)).

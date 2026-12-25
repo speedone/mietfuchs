@@ -449,7 +449,8 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   bank/settlementMatch.ts); die Auszahlung eines Postens mit Ergebnis 0 wird ohne Bestimmung vorgeschlagen.
 - **Offene Posten aus der Abrechnung** (#763, [settlementClaims.ts](../../server/src/settlementClaims.ts), rein, **die eine Stelle**):
   je Mietverhältnis und aktuellem Abschluss (Objekt und Weg d) Nachzahlung oder Guthaben, die angerechneten Zahlungen der
-  Art „Abrechnung“ (nach dem Ende des Zeitraums, in ihrer Richtung, die älteste Abrechnung zuerst) und der offene Rest;
+  Art „Abrechnung“ (nach dem Ende des Zeitraums, in ihrer Richtung, zuerst was beim Eingang schon
+  abgeschlossen war, das früher Entstandene zuerst, `repaymentOrder`, #1336) und der offene Rest;
   was keiner Abrechnung zuzuordnen ist, steht in `unassigned`. **Zuerst die bestimmten Zahlungen** (`designated_settlement`,
   § 366 Abs. 1 BGB, nur gegen ihren Posten und **immer ganz**, in jeder Richtung: offen = Ergebnis − Nachgezahltes −
   zugeordnete Zahlungen; nach Wiederöffnen mit kleinerem oder umgekehrtem Ergebnis wechselt der Rest das Vorzeichen, ein

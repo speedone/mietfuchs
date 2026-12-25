@@ -9,12 +9,12 @@
 //
 // Fachliche Regeln (Issue #308 mit dem Kommentar dazu, #763):
 // 1. Es zählt nur der aktuelle Abschluss, also das, was der Mieter bekommen hat. Eine Live-Berechnung kann sich noch
-//    ändern; eine wieder geöffnete Abrechnung steht nicht mehr unter den Abschlüssen, und ein alter Stand aus
-//    `closed_settlement_history` wird nie gelesen. Nach erneutem Abschluss rechnen schon gebuchte Zahlungen gegen den
+//    ändern; eine wieder geöffnete Abrechnung steht nicht mehr unter den Abschlüssen, und Beträge aus einem alten Stand
+//    (`closed_settlement_history`) zählen nie, nur seine Tage (Regel 2, `EarlierClosing`). Nach erneutem Abschluss rechnen schon gebuchte Zahlungen gegen den
 //    neuen Stand. Solange sie offen ist, steht eine schon gebuchte Zahlung als „nicht zugeordnet“ da (`unassigned`).
 // 2. Offen ist die Nachzahlung (bzw. das Guthaben) abzüglich der Zahlungen der Art „Abrechnung“. Eine Zahlung trägt
-//    keinen Zeitraum; sie gehört deshalb zu den Abrechnungen, deren Zeitraum vor ihrem Datum endete, und tilgt davon die
-//    älteste zuerst (wie § 366 Abs. 2 BGB bei gleichartigen Forderungen ohne Bestimmung: zuletzt die ältere). Eine Zahlung
+//    keinen Zeitraum; sie gehört deshalb zu den Abrechnungen, deren Zeitraum vor ihrem Datum endete, und tilgt davon
+//    zuerst, was es bei ihrem Eingang schon gab, die älteste zuerst (§ 366 Abs. 2 BGB, `repaymentOrder`). Eine Zahlung
 //    mindert nur Beträge ihrer Richtung: Eine Nachzahlung des Mieters kein Guthaben, eine Auszahlung keine Nachzahlung.
 //    Ohne Zuordnung ist das die einzige sichere Lesart (eine Zahlung des Mieters bei einem alten Guthaben ist meist die
 //    Nachzahlung einer anderen Abrechnung oder eine falsch eingeordnete Miete). **Ausnahme: eine Zahlung, die ausdrücklich
@@ -67,8 +67,10 @@ export type ClosedBalance = {
   dueVatCents?: number
   // Nummer der Rechnung im Stand (`Statement.invoice.number`), nur wenn ausgestellt.
   invoiceNumber?: string
-  // Nachberechnung (#1021): Sie entsteht erst mit Versand bzw. Anlegen, oft nach der Abrechnung des Folgejahrs, und steht
-  // deshalb in der Tilgung nicht nach ihrem Zeitraum (`settlementLedgerOf`).
+  // Der erste Abschluss und der früheste Versand, wenn die Abrechnung danach wieder geöffnet wurde (#1336); sonst fehlend.
+  firstClosedOn?: string
+  firstSentAt?: string
+  // Nachberechnung (#1021)
   supplement?: true
 }
 
@@ -228,7 +230,16 @@ export function closedBalancesOf(input: {
   issuedInvoices?: readonly ArchiveRow[]
   // Nachberechnungen (#1021), je Abrechnung die älteste zuerst
   supplements?: readonly SupplementArchive[]
+  earlierClosings?: readonly EarlierClosing[]
 }): SourcedBalance[] {
+  const earlier = new Map<string, EarlierClosing[]>()
+  for (const c of input.earlierClosings ?? []) earlier.set(`${c.owner}|${c.period}`, [...(earlier.get(`${c.owner}|${c.period}`) ?? []), c])
+  const firstDays = (about: string, tenancyId: string): Pick<ClosedBalance, 'firstClosedOn' | 'firstSentAt'> => {
+    const own = (earlier.get(about) ?? []).filter((c) => c.tenancyIds.includes(tenancyId))
+    const closed = own.map((c) => dayOfStamp(c.closedAt)).sort(compareText)[0]
+    const sent = own.flatMap((c) => tenantSentAt(c, tenancyId) ?? []).sort(compareText)[0]
+    return { ...(closed === undefined ? {} : { firstClosedOn: closed }), ...(sent === undefined ? {} : { firstSentAt: sent }) }
+  }
   const out: SourcedBalance[] = []
   const archiveOf = (propertyId: string, period: string, plantId: string | null): Map<string, ArchivedInvoice> | undefined =>
     input.issuedInvoices === undefined ? undefined : archiveFromRows(input.issuedInvoices, propertyId, period, plantId)
@@ -246,6 +257,7 @@ export function closedBalancesOf(input: {
       const label = heating ? `Abrechnung Heizkosten ${periodLabel(p)}` : `Abrechnung ${periodLabel(p)}`
       out.push({
         key, tenancyId, label, periodTo: p.to, sentAt: tenantSentAt(c, tenancyId), closedOn: dayOfStamp(c.closedAt), dueCents: cents === 0 ? 0 : -cents, source,
+        ...firstDays(`${owner}|${c.period}`, tenancyId),
         ...(later > 0 ? { laterPrepaymentCents: later } : {}),
         ...(input.designated?.has(key) ? { designatedPayment: true as const } : {}),
         ...(vat.has(tenancyId) ? { dueVatCents: -(vat.get(tenancyId) ?? 0) } : {}),
@@ -287,6 +299,9 @@ export function closedBalancesOf(input: {
   return out
 }
 
+// Ein früherer Abschluss (Verlauf nach dem Wiederöffnen), nur mit seinen Tagen und den Mietern, die damals eine Abrechnung
+// bekamen: Seitdem gibt es die Forderung (#1336). Beträge daraus zählen nie (Regel 1). `owner` wie im Schlüssel des Postens.
+export type EarlierClosing = { owner: string; period: PeriodKey; closedAt: string; sentAt: string | null; dispatches?: SettlementDispatch[]; tenancyIds: string[] }
 type SupplementArchive = { propertyId: string; period: PeriodKey; createdAt: string; sentAt: string | null; stand: Pick<SupplementStand, 'statements'> }
 // `objekt:<Objekt>|supplement-<Nummer>|<Zeitraum>`: Die Bedingung der Spalte (`objekt:…|JJJJ-MM`) gilt auch dafür, und sortiert
 // steht der Posten nach dem der Abrechnung.
@@ -304,25 +319,28 @@ export const designationKeysOf = (payments: readonly SettlementPayment[]): Set<s
 // Postens ohne Mietverhältnis, also `objekt:<Objekt>|<Zeitraum>` bzw. `anlage:<Anlage>|<Heizperiode>`.
 export const designationOf = (b: Pick<ClosedBalance, 'key' | 'tenancyId'>): string => b.key.slice(0, b.key.length - b.tenancyId.length - 1)
 
-// Seit wann es einen Posten gibt: ab dem Versand, ohne Versanddatum ab dem Abschluss bzw. Anlegen (wie `eligible` in
-// bank/settlementMatch.ts).
-// Eine Nachberechnung nie vor dem Anlegen: Ein früheres Versanddatum (außerhalb verschickt und hier nachgetragen) ist erlaubt,
-// verdrängte in der Tilgung aber eine Abrechnung, die inzwischen bezahlt ist.
-const dueSince = (o: ClosedBalance): string => (o.sentAt === null || (o.supplement === true && compareText(o.sentAt, o.closedOn) < 0) ? o.closedOn : o.sentAt)
-// Die Reihenfolge, in der Zahlungen ohne Bestimmung tilgen, je Mietverhältnis: Abrechnungen nach dem Ende ihres Zeitraums.
-// Eine Nachberechnung ist jünger als jede Abrechnung, die es bei ihrem Entstehen schon gab (§ 366 Abs. 2 BGB: die ältere
-// Schuld zuerst), und steht hinter der letzten davon. Ohne Nachberechnung ändert sich nichts.
-function repaymentOrder<O extends ClosedBalance>(open: readonly O[]): Map<string, O[]> {
-  const out = new Map<string, O[]>()
-  for (const o of [...open].sort((a, b) => compareText(a.periodTo, b.periodTo) || compareText(a.key, b.key))) {
-    if (!o.supplement) out.set(o.tenancyId, [...(out.get(o.tenancyId) ?? []), o])
-  }
-  for (const o of open.filter((x) => x.supplement).sort((a, b) => compareText(dueSince(a), dueSince(b)) || compareText(a.periodTo, b.periodTo) || compareText(a.key, b.key))) {
-    const list = out.get(o.tenancyId) ?? []
-    const after = list.findLastIndex((x) => compareText(dueSince(x), dueSince(o)) <= 0)
-    out.set(o.tenancyId, [...list.slice(0, after + 1), o, ...list.slice(after + 1)])
-  }
-  return out
+const earliest = (...days: (string | null | undefined)[]): string => days.filter((d) => d !== null && d !== undefined).sort(compareText)[0] ?? ''
+// Seit wann Mietfuchs den Posten kennt: der erste Abschluss bzw. das Anlegen der Nachberechnung.
+const knownSince = (o: ClosedBalance): string => earliest(o.closedOn, o.firstClosedOn)
+// Seit wann es die Forderung gibt: Fällig wird sie mit dem Zugang der Abrechnung (BGH, Urteil vom 28.05.2008, VIII ZR 261/07).
+// Dafür steht der Versand; ohne Datum oder bei früherem Abschluss der Abschluss. Oft ist außerhalb verschickt und hier später
+// abgeschlossen.
+const existsSince = (o: ClosedBalance): string => earliest(knownSince(o), o.sentAt, o.firstSentAt)
+// Die Reihenfolge, in der eine Zahlung ohne Bestimmung tilgt, **eine Regel für Abrechnung, Heizkostenabrechnung und
+// Nachberechnung** (#1021, #1336):
+// 1. was beim Eingang schon abgeschlossen war, das früher Entstandene zuerst (§ 366 Abs. 2 BGB: die fällige Schuld, unter gleichen
+//    die ältere),
+// 2. was da schon versandt war, hier aber erst später abgeschlossen wurde. Rechtlich stünde es bei 1. Dahinter steht es, damit ein
+//    nachgetragener Abschluss eine schon bezahlte Abrechnung nicht wieder öffnet; anders ordnet die Bestimmung an der Zahlung.
+// 3. was es noch nicht gab (vorausgezahlt oder überzahlt).
+// Bei 2 und 3 das zuerst Abgeschlossene zuerst: So stellt sich ein neuer Posten hinten an. Entstanden mehrere am selben Tag (die
+// Einrichtung mit allen Jahren), entscheidet das Ende des Zeitraums.
+function repaymentOrder<O extends ClosedBalance>(open: readonly O[], date: string): O[] {
+  return open.map((o) => {
+    const [known, exists] = [knownSince(o), existsSince(o)]
+    const rank = compareText(known, date) <= 0 ? 1 : compareText(exists, date) <= 0 ? 2 : 3
+    return { o, rank, since: rank === 1 ? exists : known }
+  }).sort((a, b) => a.rank - b.rank || compareText(a.since, b.since) || compareText(a.o.periodTo, b.o.periodTo) || compareText(a.o.key, b.o.key)).map((x) => x.o)
 }
 
 export type UnassignedPart = ClaimPayment & { tenancyId: string }
@@ -332,7 +350,7 @@ export type UnassignedPart = ClaimPayment & { tenancyId: string }
 // **Bestimmung des Mieters zuerst** (§ 366 Abs. 1 BGB, Durchsicht M1): Eine Zahlung, die für eine Abrechnung bestimmt ist
 // (`designatedSettlement`), zählt ganz bei deren Posten dieses Mietverhältnisses, in jeder Richtung (Regel 2); sie
 // tilgt nie still einen anderen Posten, und zu viel Gezahltes ist dort zu erstatten bzw. zurückzufordern. Erst danach tilgen die
-// Zahlungen ohne Bestimmung nach § 366 Abs. 2 BGB, die älteste Abrechnung zuerst (`repaymentOrder`). Gibt es den bestimmten Posten nicht
+// Zahlungen ohne Bestimmung nach § 366 Abs. 2 BGB (`repaymentOrder`). Gibt es den bestimmten Posten nicht
 // (wieder geöffnet, Zeitraum gelöscht, anderes Mietverhältnis), gilt die Zahlung als unbestimmt (`stale`).
 export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B[], payments: readonly SettlementPayment[]): {
   open: (B & { openCents: number; payments: ClaimPayment[] })[]
@@ -346,7 +364,8 @@ export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B
   // Regel 3 bleibt alles wie vorher.
   const open = balances.map((b) => ({ ...b, openCents: b.dueCents - (b.laterPrepaymentCents ?? 0), payments: [] as ClaimPayment[] }))
   const room = new Map(open.map((o) => [o, { byTenant: Math.max(0, o.dueCents), toTenant: Math.max(0, -o.dueCents) + (o.laterPrepaymentCents ?? 0) }]))
-  const order = repaymentOrder(open)
+  const byTenancy = new Map<string, typeof open>()
+  for (const o of open) byTenancy.set(o.tenancyId, [...(byTenancy.get(o.tenancyId) ?? []), o])
   const byKey = new Map(open.map((o) => [o.key, o]))
   const settlementPayments = payments.filter((p) => p.kind === 'settlement' && p.amountCents !== 0)
     .sort((a, b) => compareText(a.date, b.date) || compareText(a.id, b.id))
@@ -401,11 +420,7 @@ export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B
   for (const p of undesignated) {
     const sign = Math.sign(p.amountCents)
     let rest = Math.abs(p.amountCents)
-    // Eine Nachberechnung, die es beim Eingang noch nicht gab, kommt erst nach allem anderen dran (#1021): Sonst stünde eine
-    // bezahlte Folgeabrechnung wieder offen, sobald zum Vorjahr eine Nachberechnung entsteht.
-    const own = (order.get(p.tenancyId) ?? []).filter((o) => compareText(o.periodTo, p.date) < 0)
-    const later = (o: B) => o.supplement === true && compareText(dueSince(o), p.date) > 0
-    for (const o of [...own.filter((x) => !later(x)), ...own.filter(later)]) {
+    for (const o of repaymentOrder((byTenancy.get(p.tenancyId) ?? []).filter((x) => compareText(x.periodTo, p.date) < 0), p.date)) {
       if (rest === 0) break
       rest = take(o, p, sign, rest)
     }
@@ -431,6 +446,7 @@ export function claimsOfStock(stock: {
   laterPrepayments?: ReadonlyMap<string, number>
   issuedInvoices?: readonly ArchiveRow[]
   supplements?: readonly SupplementArchive[]
+  earlierClosings?: readonly EarlierClosing[]
 }) {
   return settlementLedgerOf(closedBalancesOf({
     properties: stock.properties,
@@ -441,6 +457,7 @@ export function claimsOfStock(stock: {
     designated: designationKeysOf(stock.payments),
     ...(stock.issuedInvoices ? { issuedInvoices: stock.issuedInvoices } : {}),
     ...(stock.supplements ? { supplements: stock.supplements } : {}),
+    ...(stock.earlierClosings ? { earlierClosings: stock.earlierClosings } : {}),
   }), stock.payments)
 }
 
