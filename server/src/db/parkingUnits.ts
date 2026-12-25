@@ -7,7 +7,7 @@ import { isParkingUnit, linkedWithoutRent, parkingSpans, spansOverlap } from '..
 import type { Tenancy, Unit } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
 import { CrossPropertyError, HeatingError } from './repository.ts'
-import { readTenancies, readUnits } from './read.ts'
+import { readTenancies, readUnits } from './readable.ts'
 import { tenancies, tenancyParkingUnits, units } from './schema.ts'
 
 const day = (iso: string): string => iso.split('-').reverse().join('.')

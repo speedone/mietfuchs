@@ -37,7 +37,9 @@ import type { BillingPeriod, CostItem, HeatingPlant, PeriodEffect, PeriodKey, Pe
 import type { Database, Executor, Transaction } from './client.ts'
 import { dryRun, lostClaims, outcomeOf, shownEffects, type Outcome } from './dryRun.ts'
 import { monthsText, passedDeadlineText } from './periodChange.ts'
-import { readClosedSettlements, readCostItems, readHeatingPlants, readProperties, readStock, readTenancies, readUnits, type StoredClosedSettlement } from './read.ts'
+import { readCostItems, readStock, readTenancies as readStoredTenancies, type StoredClosedSettlement } from './read.ts'
+import { asStored } from '../readableDays.ts'
+import { readClosedSettlements, readHeatingPlants, readProperties, readTenancies, readUnits } from './readable.ts'
 import { tenancyMonths } from '../calc.ts'
 import { PeriodError } from './repository.ts'
 import { dropOpenHeatingLetters } from './letters.ts'
@@ -504,11 +506,14 @@ async function withEffects(db: Database, plantId: string, p: Plan, today: string
 // `compact`: Eine neue Stufe, die nur den Betrag wiederholt, der vor ihr gilt, wird nicht geschrieben (Durchsicht von #704,
 // K1). Nur bei H = P, wo sich erneut aufteilen lässt und jede Runde sonst eine gleiche Stufe anhängte; bei Weg d bleibt
 // die Staffel, wie sie bisher geschrieben wurde. An keinem Monat ändert sich der Betrag.
-async function writeSchedule(tx: Executor, table: typeof prepayments | typeof heatingPrepayments, t: Tenancy, keep: readonly PrepaymentEntry[], rows: readonly PrepaymentEntry[], compact = false): Promise<void> {
-  await tx.delete(table).where(eq(table.tenancyId, t.id))
+async function writeSchedule(tx: Executor, field: 'prepayments' | 'heatingPrepayments', t: Tenancy, keep: readonly PrepaymentEntry[], rows: readonly PrepaymentEntry[], compact = false): Promise<void> {
+  const table = field === 'prepayments' ? prepayments : heatingPrepayments
   const all = [...keep]
   for (const row of rows) if (!compact || rate(all, row.from) !== row.monthlyCents) all.push(row)
-  if (all.length > 0) await tx.insert(table).values(all.map((e) => ({ tenancyId: t.id, from: e.from, monthlyCents: e.monthlyCents })))
+  // Stufen davor bleiben, wie sie gespeichert sind, auch mit krummem oder unlesbarem Monat (#1374)
+  const entries = asStored('tenancies', (await readStoredTenancies(tx)).find((x) => x.id === t.id), { ...t, [field]: all })[field] ?? []
+  await tx.delete(table).where(eq(table.tenancyId, t.id))
+  if (entries.length > 0) await tx.insert(table).values(entries.map((e) => ({ tenancyId: t.id, from: e.from, monthlyCents: e.monthlyCents })))
 }
 
 async function setTotal(tx: Executor, tenancyId: string, period: PeriodKey, cents: number | null): Promise<void> {
@@ -605,8 +610,8 @@ async function writeSeparateIn(tx: Transaction, plantId: string, p: Plan, { step
           return isCents(v) ? v : 0
         }
         const compact = p.way === 'samePeriod'
-        await writeSchedule(tx, prepayments, s.tenancy, s.tenancy.prepayments.filter((e) => e.from < s.first), s.rows.map((r) => ({ from: r.from, monthlyCents: r.totalCents - z(r.from) })), compact)
-        await writeSchedule(tx, heatingPrepayments, s.tenancy, (s.tenancy.heatingPrepayments ?? []).filter((e) => e.from < s.first), s.rows.map((r) => ({ from: r.from, monthlyCents: z(r.from) })), compact)
+        await writeSchedule(tx, 'prepayments', s.tenancy, s.tenancy.prepayments.filter((e) => e.from < s.first), s.rows.map((r) => ({ from: r.from, monthlyCents: r.totalCents - z(r.from) })), compact)
+        await writeSchedule(tx, 'heatingPrepayments', s.tenancy, (s.tenancy.heatingPrepayments ?? []).filter((e) => e.from < s.first), s.rows.map((r) => ({ from: r.from, monthlyCents: z(r.from) })), compact)
       }
       for (const e of p.overrides) {
         const total = objectOr(totalAnswers[e.tenancy.id])[e.period.key]
@@ -636,12 +641,12 @@ async function writeSeparateIn(tx: Transaction, plantId: string, p: Plan, { step
         for (const m of p.merges) {
           const heat = m.tenancy.heatingPrepayments ?? []
           const before = heat.filter((e) => e.from < m.from)
-          await writeSchedule(tx, prepayments, m.tenancy, m.tenancy.prepayments.filter((e) => e.from < m.from), m.rows.map((r) => ({ from: r.from, monthlyCents: r.prepaymentCents })), p.way === 'samePeriod')
+          await writeSchedule(tx, 'prepayments', m.tenancy, m.tenancy.prepayments.filter((e) => e.from < m.from), m.rows.map((r) => ({ from: r.from, monthlyCents: r.prepaymentCents })), p.way === 'samePeriod')
           // Die Stufe genau im Monat des Zusammenführens fällt weg; ob danach noch ein Heizbetrag gälte, sagen deshalb nur die
           // Stufen davor (Nachprüfung von #704, B: Eine 0-Stufe in diesem Monat ließ sonst den früheren Betrag wieder aufleben).
           // Nachprüfung 2 zu M1: Heizstufen in Monaten einer getrennt abgerechneten Heizperiode bleiben (`mergeRowsOf`); geschrieben
           // wird nur, wo sich der Betrag gegenüber dem davor ändert.
-          await writeSchedule(tx, heatingPrepayments, m.tenancy, before, m.rows.map((r) => ({ from: r.from, monthlyCents: r.heatingCents })), true)
+          await writeSchedule(tx, 'heatingPrepayments', m.tenancy, before, m.rows.map((r) => ({ from: r.from, monthlyCents: r.heatingCents })), true)
         }
       }
     }

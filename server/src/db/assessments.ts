@@ -8,7 +8,15 @@ import type { Database, Executor } from './client.ts'
 import { assessmentLines, assessments } from './schema.ts'
 import { periodsOfService, rulesOf } from '../../../shared/period.ts'
 import { bookingPeriod, chosenOtherPeriod, movedPayment, ownPlace, paidYear, periodAfterPlacing as predictPeriod, placeLine, receiptBooking, requestedPeriodFor, serviceSplitOf, type PlacementChange } from '../../../shared/assessment.ts'
-import { readHeatingPlants, readProperties } from './read.ts'
+import { readHeatingPlants, readProperties } from './readable.ts'
+import { readDay } from '../readableDays.ts'
+
+// Die Tage einer Auswertung und ihrer Zeilen, wie alle Auswertungen sie lesen (#1374): Unlesbares zählt nicht, gespeichert
+// bleibt es. Wer schreibt, schreibt nur die Felder, die sich ändern.
+type ServiceDays = { serviceFrom: string | null; serviceTo: string | null }
+const readableLine = <T extends ServiceDays>(l: T): T => ({ ...l, serviceFrom: readDay(l.serviceFrom), serviceTo: readDay(l.serviceTo) })
+const readableHead = <T extends ServiceDays & { serviceStart: string | null; paidOn: string | null; invoiceDate: string | null }>(a: T): T =>
+  ({ ...readableLine(a), serviceStart: readDay(a.serviceStart), paidOn: readDay(a.paidOn), invoiceDate: readDay(a.invoiceDate) })
 
 export type AssessmentRecord = { assessment: StoredAssessment; lines: StoredAssessmentLine[] }
 // Der gewählte Zeitraum entsteht hier aus dem gewählten Jahr und dem Objekt. Der Aufrufer darf einen
@@ -34,17 +42,17 @@ async function requestedPeriodOf(db: Executor, propertyId: string | null, reques
 }
 
 async function linesOf(db: Executor, assessmentId: string): Promise<StoredAssessmentLine[]> {
-  return db.select().from(assessmentLines).where(eq(assessmentLines.assessmentId, assessmentId)).orderBy(asc(assessmentLines.idx))
+  return (await db.select().from(assessmentLines).where(eq(assessmentLines.assessmentId, assessmentId)).orderBy(asc(assessmentLines.idx))).map(readableLine)
 }
 
 export async function readAssessment(db: Executor, id: string): Promise<AssessmentRecord | null> {
   const [assessment] = await db.select().from(assessments).where(eq(assessments.id, id))
-  return assessment ? { assessment, lines: await linesOf(db, assessment.id) } : null
+  return assessment ? { assessment: readableHead(assessment), lines: await linesOf(db, assessment.id) } : null
 }
 
 export async function readAssessmentOfFile(db: Executor, file: string): Promise<AssessmentRecord | null> {
   const [assessment] = await db.select().from(assessments).where(eq(assessments.file, file))
-  return assessment ? { assessment, lines: await linesOf(db, assessment.id) } : null
+  return assessment ? { assessment: readableHead(assessment), lines: await linesOf(db, assessment.id) } : null
 }
 
 // Die Rechnungsnummern aller Auswertungen, die eine tragen (E-Rechnung, #189): Dieselbe Rechnung in einem zweiten
@@ -63,7 +71,7 @@ export async function invoiceNumbers(db: Executor): Promise<InvoiceNumberRow[]> 
 export async function listAssessments(db: Executor, propertyId: string): Promise<AssessmentRecord[]> {
   const rows = await db.select().from(assessments).where(eq(assessments.propertyId, propertyId)).orderBy(asc(assessments.createdAt), asc(sql`rowid`))
   const out: AssessmentRecord[] = []
-  for (const assessment of rows) out.push({ assessment, lines: await linesOf(db, assessment.id) })
+  for (const assessment of rows) out.push({ assessment: readableHead(assessment), lines: await linesOf(db, assessment.id) })
   return out
 }
 
@@ -132,7 +140,7 @@ export async function bookedLines(db: Executor): Promise<BookedLine[]> {
     .innerJoin(assessments, eq(assessments.id, assessmentLines.assessmentId))
     .where(isNotNull(assessmentLines.costItemId))
     .orderBy(asc(assessments.createdAt), asc(assessmentLines.idx))
-  return rows.map((r) => ({ ...r.line, file: r.file }))
+  return rows.map((r) => ({ ...readableLine(r.line), file: r.file }))
 }
 
 export async function forgetAssessment(db: Executor, file: string): Promise<void> {
@@ -172,7 +180,8 @@ export async function placeAssessment(db: Database, id: string, change: { year?:
   const requestedYear = change.year !== undefined ? change.year : current.assessment.requestedYear
   const kept = period ?? (propertyId === current.assessment.propertyId ? current.assessment.requestedPeriod : null)
   const rules = propertyId === null ? null : rulesOf((await readProperties(db)).find((p) => p.id === propertyId))
-  await db.update(assessments).set({ ...placement, ...movedPayment(rules, current.assessment, change), requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
+  const { paidOn, year } = movedPayment(rules, current.assessment, change)
+  await db.update(assessments).set({ ...placement, year, ...(paidOn === current.assessment.paidOn ? {} : { paidOn }), requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
   return 'ok'
 }
 
@@ -210,8 +219,8 @@ export async function bookedFiles(db: Executor): Promise<Map<string, string[]>> 
 // Buchen nach Tagen teilte (#1027; ohne Kostenart, denn der Eingang ordnet den ganzen Beleg zu). Nur ohne gebuchte Zeile:
 // Ein Beleg mit gebuchter Zeile steht nicht im Posteingang, seine Zeiträume sagen die Positionen.
 export async function uploadLinks(db: Executor): Promise<Map<string, UploadLinks>> {
-  const all = await db.select().from(assessments)
-  const lines = await db.select().from(assessmentLines)
+  const all = (await db.select().from(assessments)).map(readableHead)
+  const lines = (await db.select().from(assessmentLines)).map(readableLine)
   const rules = new Map((await readProperties(db)).map((p) => [p.id, rulesOf(p)]))
   const plants = await readHeatingPlants(db)
   const links = new Map<string, UploadLinks>()

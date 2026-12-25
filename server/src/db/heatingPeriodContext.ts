@@ -9,7 +9,7 @@ import { heatingPeriodsEndingIn, plantRules, settledSeparately } from '../../../
 import { parsePeriodKey, periodContaining, periodLabel, periodOfKey, rulesOf } from '../../../shared/period.ts'
 import { newId } from '../store.ts'
 import type { Database, Executor } from './client.ts'
-import { readHeatingPlants, readProperties } from './read.ts'
+import { readHeatingPlants, readProperties } from './readable.ts'
 import { HeatingError } from './repository.ts'
 import { closedHeatingSettlements, closedSettlements, co2Statements, fuelCarryFrozen, heatingEstimates, heatingPeriods, heatingServiceValues } from './schema.ts'
 

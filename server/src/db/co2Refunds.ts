@@ -7,6 +7,7 @@ import type { Database } from './client.ts'
 import { co2Refunds, tenancies, units, CO2_RESTRICTIONS } from './schema.ts'
 import { asNullableFilled, findClosedSettlement, HeatingError, ISO_DATE, merged, oneOfOrUndefined, PeriodError, rulesForProperty } from './repository.ts'
 import { readCo2Refunds, readStock } from './read.ts'
+import { readTenancies } from './readable.ts'
 import { computeSettlement } from '../calc.ts'
 import { snapshotFor } from '../snapshot.ts'
 import { parsePeriodKey, periodLabel, periodOfKey } from '../../../shared/period.ts'
@@ -41,7 +42,8 @@ async function tenancyInfo(db: Database, tenancyId: string) {
   const [row] = await db
     .select({ tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end, heatingModel: tenancies.heatingModel, unitName: units.name, propertyId: units.propertyId, participates: units.participates, selfUsed: units.selfUsed })
     .from(tenancies).innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(tenancies.id, tenancyId))
-  return row
+  const known = row === undefined ? undefined : (await readTenancies(db)).find((t) => t.id === tenancyId)
+  return row && known ? { ...row, start: known.start, end: known.end } : row
 }
 
 export async function listRefunds(db: Database, propertyId: string): Promise<Co2RefundView[]> {

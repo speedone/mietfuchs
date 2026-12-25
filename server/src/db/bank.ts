@@ -17,7 +17,9 @@ import { claimsInPurpose } from '../bank/purposeClaims.ts'
 import type { BankDuplicates, BankLinkView, BankNoSuggestion, BankOpenDays, BankOpenLineInfo, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
 import { retitleCurrentGroup } from './journal.ts'
-import { readDepositEntries, readPayments } from './read.ts'
+import { readDepositEntries } from './read.ts'
+import { readPayments } from './readable.ts'
+import { readDay } from '../readableDays.ts'
 import { offsetPaymentIds } from './letterOffsets.ts'
 import { insertEntityIn } from './repository.ts'
 import { keepingArrears } from './rentElsewhere.ts'
@@ -203,7 +205,7 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
   // Ebenso die Buchungen der Aufrechnung im Anschreiben (#1013, Durchsicht M2): Dort fließt kein Geld.
   const bound = new Set([...deposits.flatMap((d) => (d.paymentId ? [d.paymentId] : [])), ...offsets])
   const ctx: MatchContext = {
-    tenancies: tenancyRows.map((t) => ({ id: t.id, iban: t.iban, start: t.start, end: t.end, ...(t.depositCents !== null ? { depositCents: t.depositCents } : {}), ...(t.depositStatus !== null ? { depositStatus: t.depositStatus } : {}), ...(t.depositForm !== null ? { depositForm: t.depositForm } : {}), handOverProblem: handOverProblem(t), handOverDoubt: handOverQuestion(t, t) !== null })),
+    tenancies: tenancyRows.map((t) => ({ id: t.id, iban: t.iban, start: readDay(t.start) ?? t.start, end: readDay(t.end), ...(t.depositCents !== null ? { depositCents: t.depositCents } : {}), ...(t.depositStatus !== null ? { depositStatus: t.depositStatus } : {}), ...(t.depositForm !== null ? { depositForm: t.depositForm } : {}), handOverProblem: handOverProblem(t), handOverDoubt: handOverQuestion(t, t) !== null })),
     payers: stock.payers,
     payments: paymentList.filter((p) => !bound.has(p.id)),
     linkedPaymentIds: new Set(stock.links.flatMap((l) => (l.paymentId ? [l.paymentId] : []))),

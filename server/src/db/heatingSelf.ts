@@ -26,8 +26,9 @@ import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { consumptionSharesOf, OIL_OR_GAS, POT_METER, selfActive, selfFromOf, targetProblem, type ShareRow } from '../heating.ts'
 import type { Database, Executor } from './client.ts'
 import { closedHeatingKeys, closedText, ensureHeatingPeriod, heatingPeriodClosed, heatingPeriodOf, plantContext, type PlantContext } from './heatingPeriodContext.ts'
-import { readCostItems, readHeatingEstimates, readHeatingPlants, readHeatingServiceValues, readMeters, readReadings, readUnits } from './read.ts'
-import { guardHeatingPlant, pinSelfSpans, placeUnitValues, plantRow, withUnitValues, writePlantUnits, writeSelfSpans } from './heating.ts'
+import { readCostItems, readHeatingEstimates, readHeatingServiceValues } from './read.ts'
+import { readHeatingPlants, readMeters, readReadings, readUnits } from './readable.ts'
+import { guardHeatingPlant, pinSelfSpans, placeUnitValues, storedPlantRow, withUnitValues, writePlantUnits, writeSelfSpans } from './heating.ts'
 import { CAPTURE_TEXT, estimateFits, hotWaterOf, lineServiceRows } from '../hca.ts'
 import { andList } from '../../../shared/wording.ts'
 import { has, HeatingError, insertEntityIn, oneOfOrUndefined, patchCostItemIn, raw } from './repository.ts'
@@ -354,7 +355,7 @@ export async function setUpSelf(db: Database, plantId: string, body: unknown, to
 
   const createdIds: string[] = []
   await db.transaction(async (tx) => {
-    await tx.update(heatingPlants).set(plantRow(after)).where(eq(heatingPlants.id, plantId))
+    await tx.update(heatingPlants).set(await storedPlantRow(tx, after)).where(eq(heatingPlants.id, plantId))
     if (withValues) await writePlantUnits(tx, after)
     await writeSelfSpans(tx, plantId, spans)
     for (const a of answers) {

@@ -103,6 +103,8 @@ import {
   readClosedSettlements, readCostItems, readHeatingPlants, readMeters, readPayments, readProperties, readReadings, readTenancies,
   readUnits, type StoredClosedSettlement,
 } from './read.ts'
+import { readHeatingPlants as readableHeatingPlants, readReadings as readableReadings, readTenancies as readableTenancies } from './readable.ts'
+import { asStored, readDay } from '../readableDays.ts'
 import { dispatchesByClosing, dispatchesIn, moveClosingRows } from './settlementDispatches.ts'
 import {
   aiSlots, assessmentLines, assessments, baseRents, installmentPlans, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
@@ -1281,7 +1283,7 @@ async function guardPaymentFields(db: Executor, before: Payment | null, after: P
   if (after.kind === 'tenantClaim') throw new PaymentError('Eine Zahlung auf eine Forderung gilt der Forderung, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck oder stellen Sie die Art auf Miete.')
   if (after.kind === 'settlement') throw new PaymentError('Eine Zahlung aus der Abrechnung gilt dem Saldo, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck oder stellen Sie die Art auf Miete.')
   if (before !== null && before.designatedMonth === month && before.tenancyId === after.tenancyId) return
-  const [t] = await db.select({ start: tenancies.start, end: tenancies.end }).from(tenancies).where(eq(tenancies.id, after.tenancyId))
+  const t = (await readableTenancies(db)).find((x) => x.id === after.tenancyId)
   // Ein unbekanntes Mietverhältnis meldet der Fremdschlüssel beim Schreiben.
   if (!t) return
   const first = t.start.slice(0, 7)
@@ -1569,7 +1571,8 @@ export async function plantSpanOf(db: Executor, plantId: string): Promise<{ from
   const before = p.replacesPlantId === null
     ? []
     : await db.select({ id: heatingPlants.id, endsOn: heatingPlants.endsOn, replacesPlantId: heatingPlants.replacesPlantId }).from(heatingPlants).where(eq(heatingPlants.id, p.replacesPlantId))
-  return { ...plantSpan(p, before), name: p.name }
+  const readable = <T extends { endsOn: string | null }>(x: T): T => ({ ...x, endsOn: readDay(x.endsOn) })
+  return { ...plantSpan(readable(p), before.map(readable)), name: p.name }
 }
 
 const PER_UNIT_DIRECT = 'Die Kosten einer Etagenheizung gehören zu genau einer Wohnung. Bitte wählen Sie den Schlüssel „Direktzuordnung“ und die Wohnung, deren Heizung die Rechnung betrifft.'
@@ -1599,8 +1602,9 @@ export async function itemPeriodClosed(db: Executor, c: Pick<CostItem, 'heatingP
 // unmittelbar an den Tabellen.
 export async function heatingPeriodAt(db: Executor, plantId: string, date: string): Promise<{ period: BillingPeriod; closed: boolean } | null> {
   const heating = await heatingRulesOf(db, plantId)
-  if (!heating) return null
-  const h = periodContaining(heating.rules, date)
+  const day = readDay(date)
+  if (!heating || day === null) return null
+  const h = periodContaining(heating.rules, day)
   if (!heating.own) return { period: h, closed: await isPeriodClosed(db, heating.propertyId, h.key) }
   const zu = await db.select({ id: closedHeatingSettlements.id }).from(closedHeatingSettlements)
     .where(and(eq(closedHeatingSettlements.plantId, plantId), eq(closedHeatingSettlements.period, h.key)))
@@ -1614,8 +1618,9 @@ export async function heatingPeriodAt(db: Executor, plantId: string, date: strin
 // bleiben; Beträge dürfen sich ändern. Gibt die Bezeichnung der Folgeperiode zurück, sonst `null`.
 export async function stockTakenOverBy(db: Executor, plantId: string, date: string): Promise<{ label: string } | null> {
   const heating = await heatingRulesOf(db, plantId)
-  if (!heating) return null
-  const h = periodContaining(heating.rules, date)
+  const day = readDay(date)
+  if (!heating || day === null) return null
+  const h = periodContaining(heating.rules, day)
   const next = periodContaining(heating.rules, dayAfterIso(h.to))
   const [zu] = await db.select({ settlement: closedHeatingSettlements.settlement }).from(closedHeatingSettlements)
     .where(and(eq(closedHeatingSettlements.plantId, plantId), eq(closedHeatingSettlements.period, next.key)))
@@ -1648,7 +1653,7 @@ async function guardSupplyReading(db: Executor, reading: Pick<Reading, 'meterId'
 // Zwei Tarife (#1023, shared/tariffs.ts): Jeder Weg zu einer Ablesung kommt hier vorbei. `switching`: Der Zähler bekommt
 // im selben Vorgang zwei Tarife, mit dieser Ablesung als Übergang (`createReading`, `meterCollection`).
 const readingsOfMeter = async (db: Executor, meterId: string, without: string): Promise<Reading[]> =>
-  (await readReadings(db)).filter((r) => r.meterId === meterId && r.id !== without)
+  (await readableReadings(db)).filter((r) => r.meterId === meterId && r.id !== without)
 async function guardTariffs(db: Executor, before: Reading | null, after: Reading, switching = false, isSum = false): Promise<void> {
   const [m] = await db.select({ twoTariffs: meters.twoTariffs }).from(meters).where(eq(meters.id, after.meterId))
   const twoTariffs = switching || m?.twoTariffs === true
@@ -1680,7 +1685,7 @@ async function moveSwitch(db: Executor, before: Reading, after: Reading): Promis
   if (from === null) return
   await guardSupplyReading(db, from)
   await readingCollection.replace(db, movedSwitch(after))
-  await readingCollection.replace(db, withoutSwitch(from))
+  await readingCollection.replace(db, asStored('readings', (await readReadings(db)).find((r) => r.id === from.id), withoutSwitch(from)))
 }
 
 // Der Übergang auf zwei Stände bleibt, solange Stände mit NT an ihm hängen (`tariffRemoval`); mit dem letzten Stand NT
@@ -1838,7 +1843,7 @@ export async function plantForNewItem(db: Executor, c: CostItem): Promise<string
     const [d] = await db.select({ plantId: fuelDeliveries.plantId }).from(fuelDeliveries).where(eq(fuelDeliveries.id, c.fuelDeliveryId))
     if (d) return d.plantId
   }
-  const plants = await db.select({ id: heatingPlants.id, endsOn: heatingPlants.endsOn, replacesPlantId: heatingPlants.replacesPlantId }).from(heatingPlants).where(eq(heatingPlants.propertyId, c.propertyId))
+  const plants = (await readableHeatingPlants(db)).filter((p) => p.propertyId === c.propertyId)
   if (plants.length === 0) return null
   const named = await namedUnitsOf(db, c)
   // Ohne Liste tragen die Zeilen nur Werte für die Grundkosten (#322): zählt nur bei `units_limited`.
@@ -2597,8 +2602,8 @@ async function closedHcaPeriodOf(db: Executor, m: Meter): Promise<string | null>
   if (!m.unitId) return null
   const unit = (await db.select({ id: units.id, propertyId: units.propertyId }).from(units).where(eq(units.id, m.unitId)))[0]
   if (!unit) return null
-  const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === unit.propertyId && servesUnit(p, unit))
-  const own = (await db.select({ meterId: readings.meterId, date: readings.date }).from(readings).where(eq(readings.meterId, m.id)))
+  const plants = (await readableHeatingPlants(db)).filter((p) => p.propertyId === unit.propertyId && servesUnit(p, unit))
+  const own = (await db.select({ meterId: readings.meterId, date: readings.date }).from(readings).where(eq(readings.meterId, m.id))).flatMap((r) => { const date = readDay(r.date); return date === null ? [] : [{ ...r, date }] })
   const dates = own.map((r) => r.date).sort()
   const first = dates[0]
   const last = dates[dates.length - 1]
@@ -2809,7 +2814,7 @@ async function guardSmallRepair(db: Executor, before: CostItem | null, after: Co
   const what = `„${after.description || 'Kostenposition'}“: `
   if (after.category !== SMALL_REPAIR_CATEGORY) throw new ContractError(`${what}Eine Kleinreparatur ordnen Sie nur einer Reparatur der Kostenart „${SMALL_REPAIR_CATEGORY}“ zu.`)
   if (after.sourceId !== undefined) throw new ContractError(`${what}Die Rechnung ist auf mehrere Abrechnungszeiträume aufgeteilt. Eine Kleinreparatur ordnen Sie nur einer ganzen Rechnung zu, denn die Grenze je Reparatur gilt für die ganze Rechnung.`)
-  const [t] = await db.select({ unitId: tenancies.unitId, start: tenancies.start, end: tenancies.end }).from(tenancies).where(eq(tenancies.id, a.tenancyId))
+  const t = (await readableTenancies(db)).find((x) => x.id === a.tenancyId)
   if (t === undefined) throw new ContractError(`${what}Das Mietverhältnis der Kleinreparatur gibt es nicht (mehr).`)
   await sameProperty(db, after.propertyId, [t.unitId], 'Die Kostenposition')
   const b = before?.smallRepair
@@ -3289,8 +3294,7 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   if ((await countParkingLinks(db, after.id)) > 0) haengt.push('Zuordnungen als Stellplatz an einem Mietverhältnis')
   if ((await countParkingOfTenanciesIn(db, after.id)) > 0) haengt.push('Stellplätze, die ihren Mietverhältnissen zugeordnet sind')
   if ((await countLoansOfUnit(db, after.id)) > 0) haengt.push('Anteile an einem Darlehen')
-  const ihreMietverhaeltnisse = await db.select({ id: tenancies.id, tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end })
-    .from(tenancies).where(eq(tenancies.unitId, after.id))
+  const ihreMietverhaeltnisse = (await readableTenancies(db)).filter((t) => t.unitId === after.id)
   const tenancyIds = ihreMietverhaeltnisse.map((t) => t.id)
   if (tenancyIds.length > 0) {
     const co2 = await db.select({ n: count() }).from(co2TenantReliefs).where(inArray(co2TenantReliefs.tenancyId, tenancyIds))
@@ -3381,8 +3385,9 @@ async function guardTenancy(db: Executor, before: Tenancy | null, after: Tenancy
   // Auszug vor Einzug: Der Mieter stünde in keiner Abrechnung, und sein Anteil liefe still als Leerstand zum Vermieter.
   // Geprüft wie die Tage selbst nur, wenn eines der beiden Daten neu oder geändert ist.
   const moved = before === null || before.start !== after.start || before.end !== after.end
-  if (moved && after.end !== null && isCalendarDay(after.end) && isCalendarDay(after.start) && compareText(after.end, after.start) < 0) {
-    throw new HeatingError(400, `Der Auszug (${isoToGerman(after.end)}) liegt vor dem Einzug (${isoToGerman(after.start)}). Bitte prüfen Sie beide Daten; gespeichert wurde nichts.`)
+  const [moveIn, moveOut] = [readDay(after.start), readDay(after.end)]
+  if (moved && moveIn !== null && moveOut !== null && compareText(moveOut, moveIn) < 0) {
+    throw new HeatingError(400, `Der Auszug (${isoToGerman(moveOut)}) liegt vor dem Einzug (${isoToGerman(moveIn)}). Bitte prüfen Sie beide Daten; gespeichert wurde nichts.`)
   }
   const rentProblem = rentScheduleProblem(after)
   if (rentProblem !== null) throw new RentDataError(rentProblem)
@@ -4460,7 +4465,9 @@ const meterCollection: Collection<Meter> = {
   afterReplace: async (db, before, after, body) => {
     const low = raw(body, 'lastLowValue')
     if (typeof low !== 'number' || before.twoTariffs === true || after.twoTariffs !== true) return
-    const last = latestReading((await readReadings(db)).filter((r) => r.meterId === after.id))
+    const stored = (await readReadings(db)).filter((r) => r.meterId === after.id)
+    const latest = latestReading((await readableReadings(db)).filter((r) => r.meterId === after.id))
+    const last = stored.find((r) => r.id === latest?.id)
     if (!last) return
     const next = withLowFrom(last, low)
     await guardReading(db, last, next, true)
@@ -4889,12 +4896,23 @@ export async function insertCostItems(db: Database, writes: readonly CostImportW
 // #317: die angekündigte Anpassung als Stufe der Staffel, innerhalb der Transaktion der Route, mit derselben
 // Verschmelzung und demselben Wächter wie `PUT /api/tenancies/:id`.
 export async function patchTenancyIn(tx: Executor, current: Tenancy, body: unknown): Promise<void> {
-  const entity = mergeTenancy(current, body)
-  await guardTenancy(tx, current, entity, body)
+  // Die Aufrufer rechnen mit dem bereinigten Stand; was sie nicht ändern, bleibt, wie es gespeichert ist (#1374)
+  const stored = (await readTenancies(tx)).find((t) => t.id === current.id)
+  const before = asStored('tenancies', stored, current)
+  const entity = asStored('tenancies', stored, mergeTenancy(before, body))
+  await guardTenancy(tx, before, entity, body)
   await tenancyCollection.replace(tx, entity)
 }
 
-export async function patchCostItemIn(tx: Executor, current: CostItem, body: unknown): Promise<void> {
+// Die Position, wie sie gespeichert ist, nur wenn einer ihrer Tage krumm ist; sonst gibt es nichts zu bewahren
+async function storedCostItem(tx: Executor, id: string): Promise<CostItem | undefined> {
+  const [row] = await tx.select({ a: costItems.serviceFrom, b: costItems.serviceTo, c: costItems.paidOn, d: costItems.invoiceDate, e: costItemSmallRepair.repairedOn }).from(costItems)
+    .leftJoin(costItemSmallRepair, eq(costItemSmallRepair.costItemId, costItems.id)).where(eq(costItems.id, id))
+  return row === undefined || Object.values(row).every((day) => day === null || isCalendarDay(day)) ? undefined : (await readCostItems(tx)).find((c) => c.id === id)
+}
+export async function patchCostItemIn(tx: Executor, read: CostItem, body: unknown): Promise<void> {
+  // Wie bei `patchTenancyIn`
+  const current = asStored('costItems', await storedCostItem(tx, read.id), read)
   const entity = mergeCostItem(current, body)
   await guardCostItem(tx, current, entity, body)
   await costItemCollection.replace(tx, entity)
@@ -5226,7 +5244,8 @@ export async function changeTenant(
   }
 
   const end = raw(body, 'end')
-  if (!isCalendarDay(end) || end < current.start) {
+  // Ohne lesbaren Einzug lässt sich nichts vergleichen; ihn nennt die Abrechnung als Fehler
+  if (!isCalendarDay(end) || end < (readDay(current.start) ?? '')) {
     throw new TenantChangeError(400, 'Bitte ein gültiges Auszugsdatum angeben, das nicht vor dem Einzug liegt.')
   }
 
