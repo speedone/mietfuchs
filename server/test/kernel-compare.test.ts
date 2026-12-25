@@ -1,0 +1,284 @@
+// Vergleichslauf alt gegen neu (#1339): feste Bestände durch die beiden festgehaltenen Stände des Rechenkerns und durch
+// den Quelltext von heute, die Liste gewollter Abweichungen, und die Proben, dass der Vergleich Fehler findet.
+//   - Gegen `kernBasis` (Kern unmittelbar vor dem Umbau) muss alles gleich sein, jede Zahl bitgleich und jeder Text.
+//   - Gegen `kern029` (v0.29.0) zählen Zahlen, Wahrheitswerte, Kennungen und Daten; abweichen darf nur, was in
+//     ALLOWED_DIFFERENCES steht (server/testing/kernelDifferences.ts).
+// Die Zufallsbestände laufen in kernel-compare-teil1 bis -teil4.test.ts (server/testing/kernelRun.ts). Was verglichen
+// wird, steht in server/testing/kernelCompare.ts.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  ALLOWED_DIFFERENCES, compareOutputs, compareStock, COMPARE_TODAY, currentOutputs, CURRENT_KERNEL, differencesOf, fileOutputsOf, frozenReadersOf, judge, outputsOf, reportOf, shrinkStock,
+  type Kernel, type Outputs,
+} from '../testing/kernelCompare.ts'
+import { baseCompareStock, EMPTY_STOCK, type CompareStock } from '../testing/kernelStocks.ts'
+import { compareVatStock, COVERED_IN_CI, KERNEL_NAMES, KERNELS } from '../testing/kernelRun.ts'
+import { loadFixtures } from '../testing/fixtures.ts'
+import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
+
+type Loose = Record<string, unknown>
+const isRecord = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v)
+const records = (v: unknown): Loose[] => (Array.isArray(v) ? v.filter(isRecord) : [])
+const allowed = (id: string) => ALLOWED_DIFFERENCES.find((a) => a.id === id) ?? assert.fail(`kein Eintrag ${id}`)
+
+test('Der Vergleich liest die Module, die die Stände tragen', () => {
+  assert.deepEqual(Object.keys(KERNELS.kernBasis).filter((k) => k !== 'KERNEL_STAND').sort(), Object.keys(CURRENT_KERNEL).sort(), 'KERNEL_MODULES in scripts/kernel-bundle.mjs und CURRENT_KERNEL in kernelCompare.ts gehören zusammen')
+  // kern029 fehlt nur die Nachberechnung (#1021, nach 0.29.0).
+  assert.deepEqual(Object.keys(CURRENT_KERNEL).filter((k) => !(k in KERNELS.kern029)), ['supplement'])
+})
+
+test('Laden mit Option zur Umsatzsteuer: Abrechnung, Rechnung, Steuer und Export wie in beiden Ständen', () => {
+  for (const name of KERNEL_NAMES) compareVatStock(name)
+})
+
+test('Prüfkatalog: jede Fixture durch beide Stände, Abrechnung mit Rohwerten, Verbrauch und Mietkonto', () => {
+  const fixtures = loadFixtures()
+  assert.ok(fixtures.length >= 11)
+  for (const f of fixtures) {
+    const now = fileOutputsOf(CURRENT_KERNEL, f.db(), f.year, COMPARE_TODAY, { strict: true })
+    for (const name of KERNEL_NAMES) {
+      const c = judge(name, EMPTY_STOCK, fileOutputsOf(KERNELS[name], f.db(), f.year, COMPARE_TODAY), now)
+      assert.deepEqual(c.unexplained.slice(0, 5), [], `${f.name}, ${name}`)
+      assert.deepEqual(c.notComparable, [], `${f.name}, ${name}`)
+    }
+  }
+})
+
+test('Leser eingefrorener Abschlüsse: jeder Stand aus den Fixtures veröffentlichter Versionen wird von beiden Ständen gelesen wie heute', () => {
+  let stands = 0
+  let values = 0
+  for (const fixture of releaseFixtures()) {
+    for (const stand of frozenStandsOf(fixture)) {
+      stands++
+      const where = `${fixture}/${stand.table}/${stand.owner}/${stand.period}`
+      const now = frozenReadersOf(CURRENT_KERNEL, stand.settlement, { strict: true })
+      values += Object.keys(now).length
+      for (const name of KERNEL_NAMES) {
+        const c = judge(name, EMPTY_STOCK, Object.fromEntries(Object.entries(frozenReadersOf(KERNELS[name], stand.settlement)).map(([k, v]) => [`abschluss-leser/${k}`, v])), Object.fromEntries(Object.entries(now).map(([k, v]) => [`abschluss-leser/${k}`, v])))
+        assert.deepEqual(c.unexplained.slice(0, 5), [], `${where}, ${name}`)
+        assert.deepEqual(c.notComparable, name === 'kern029' ? ['abschluss-leser/vorbehalte'] : [], `${where}, ${name}`)
+        assert.deepEqual(c.refused, [], `${where}, ${name}: ein Leser lehnt den Stand ab`)
+      }
+    }
+  }
+  assert.ok(stands >= 30 && values >= stands * 13, `${stands} Stände, ${values} Auszüge`)
+})
+
+// ---------- Die Liste gewollter Abweichungen ----------
+
+test('Die Liste gewollter Abweichungen ist für kernBasis leer', () => {
+  assert.deepEqual(ALLOWED_DIFFERENCES.filter((a) => a.kernel === 'kernBasis').map((a) => a.id), [], 'Der Umbau ändert keine Zahl. Ein Eintrag hier braucht ein Issue, das die alte Rechnung als falsch belegt, und einen Bestand, der es zeigt.')
+})
+
+test('Jeder Eintrag der Liste hat Issue, Bedingung, Satz und einen Bestand, an dem er greift; ohne ihn wäre die Abweichung unerklärt', () => {
+  for (const part of [1, 2, 3, 4]) assert.deepEqual(Object.keys(COVERED_IN_CI[part] ?? {}).sort(), ALLOWED_DIFFERENCES.map((a) => a.id).sort(), `COVERED_IN_CI nennt in Teil ${part} jeden Eintrag`)
+  assert.equal(new Set(ALLOWED_DIFFERENCES.map((a) => a.id)).size, ALLOWED_DIFFERENCES.length, 'jede Kennung einmal')
+  for (const a of ALLOWED_DIFFERENCES) {
+    assert.ok(Number.isInteger(a.issue) && a.issue > 0, `${a.id}: Issue`)
+    assert.ok(a.sentence.includes(`#${a.issue}`) && a.sentence.length > 60, `${a.id}: Der Satz für den Vermieter nennt das Issue`)
+    assert.ok(a.kinds.length > 0 && a.path.source.startsWith('^') && a.path.source.endsWith('$'), `${a.id}: Der Pfad ist an beiden Enden verankert`)
+    assert.ok(a.path.source.startsWith(`^${a.kinds.length === 1 ? a.kinds[0] : '('}`), `${a.id}: Der Pfad beginnt mit der Art der Ausgabe`)
+    // Über alle Teile der CI deckt jeder Eintrag etwas; sonst sähe niemand, wenn seine Bedingung nie mehr zutrifft.
+    assert.ok([1, 2, 3, 4].some((part) => (COVERED_IN_CI[part]?.[a.id] ?? 0) > 0), `${a.id}: deckt in keinem Teil der CI etwas`)
+    const c = compareStock(KERNELS[a.kernel], a.kernel, a.example())
+    assert.ok((c.used.get(a.id) ?? 0) > 0, `${a.id}: Der Eintrag deckt an seinem Bestand nichts mehr. Ist die Abweichung weg, gehört er gestrichen.`)
+    assert.deepEqual(c.unexplained.slice(0, 5), [], `${a.id}: An seinem Bestand bleibt etwas unerklärt`)
+    // Der Pfad allein reicht nicht: An einem leeren Bestand deckt die Bedingung dieselbe Abweichung nicht.
+    const first = c.differences.find((d) => a.path.test(d.path)) ?? assert.fail(`${a.id}: keine Abweichung auf seinem Pfad`)
+    assert.equal(a.when(first, EMPTY_STOCK, { at: first.at ?? '', inner: first.path.slice((first.at ?? '').length), old: undefined, now: undefined, all: { old: {}, now: {} }, asOf: COMPARE_TODAY }), false, `${a.id}: Die Bedingung gilt auch an einem leeren Bestand; sie prüft nichts.`)
+  }
+})
+
+// Ein falscher Wert unter einem Pfad, den ein Eintrag der Liste deckt: Der Eintrag darf ihn nicht decken. `change` ändert
+// die Ausgaben von heute an einer Stelle und sagt, was es getan hat; `null`, wenn der Bestand die Stelle nicht hat.
+function mustNotCover(id: string, stock: CompareStock, change: (now: Outputs, old: Outputs) => string | null): void {
+  const old = outputsOf(KERNELS.kern029, stock, COMPARE_TODAY)
+  const now = currentOutputs(stock)
+  assert.deepEqual(judge('kern029', stock, old, now).unexplained.slice(0, 3), [], `${id}: Der Bestand ist ohne den eingebauten Fehler erklärt`)
+  const broken = structuredClone(now)
+  const what = change(broken, old) ?? assert.fail(`${id}: Der Bestand hat die Stelle nicht, an der der Fehler eingebaut wird`)
+  assert.ok(judge('kern029', stock, old, broken).unexplained.length > 0, `${id} deckt einen falschen Wert: ${what}`)
+}
+// Die erste Ausgabe einer Art, an der `pick` etwas findet.
+function firstOf<T>(outputs: Outputs, kind: string, pick: (value: Loose, key: string) => T | undefined): T | undefined {
+  for (const key of Object.keys(outputs).sort()) {
+    const value = outputs[key]
+    if (!key.startsWith(`${kind}/`) || !isRecord(value)) continue
+    const found = pick(value, key)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+const numberOf = (o: Loose, key: string): number => (typeof o[key] === 'number' ? o[key] : assert.fail(`${key} ist keine Zahl`))
+
+test('Anlage V: 100 Cent von abziehbar nach gekürzt, eine Quote von 99 % und Umlagen um die Hälfte höher sind nicht gedeckt', () => {
+  const a = allowed('anlage-v-besitzzeit')
+  // Das Jahr, in dem der Eintrag am Bestand greift (Kauf im Jahr).
+  const year = compareStock(KERNELS.kern029, 'kern029', a.example()).differences.find((d) => a.path.test(d.path))?.at ?? assert.fail('kein Jahr mit Abweichung')
+  const sheet = (now: Outputs): Loose => (isRecord(now[year]) ? now[year] : assert.fail(year))
+  const tenancy = (now: Outputs): Loose => records(records(isRecord(sheet(now).cheapRent) ? (sheet(now).cheapRent as Loose).units : []).find((u) => records(u.tenancies).length > 0)?.tenancies)[0] ?? assert.fail('keine Quote')
+  mustNotCover(a.id, a.example(), (now) => {
+    const item = records((sheet(now).expenses as Loose).items).find((i) => numberOf(i, 'deductibleCents') >= 100)
+    if (!item) return null
+    item.deductibleCents = numberOf(item, 'deductibleCents') - 100
+    item.gratuitousCents = numberOf(item, 'gratuitousCents') + 100
+    return `${year}: 100 Cent einer Position von abziehbar nach gekürzt`
+  })
+  mustNotCover(a.id, a.example(), (now) => {
+    tenancy(now).quotePercent = 99
+    return `${year}: Quote 99 %`
+  })
+  mustNotCover(a.id, a.example(), (now) => {
+    const t = tenancy(now)
+    const more = Math.round(numberOf(t, 'chargesCents') / 2)
+    t.chargesCents = numberOf(t, 'chargesCents') + more
+    t.entgeltCents = numberOf(t, 'entgeltCents') + more
+    t.quotePercent = Math.floor((numberOf(t, 'entgeltCents') / numberOf(t, 'comparisonCents')) * 10000) / 100
+    return `${year}: Umlagen der Quote um die Hälfte höher, Entgelt und Quote passend dazu`
+  })
+  // Derselbe Fehler in einem Jahr ohne Kauf und Verkauf: Dort deckt der Eintrag gar nichts.
+  mustNotCover(a.id, a.example(), (now) => firstOf(now, 'steuer', (value, key) => {
+    if (key === year || !isRecord(value.cheapRent)) return undefined
+    const t = records(records(value.cheapRent.units).find((u) => records(u.tenancies).length > 0)?.tenancies)[0]
+    if (!t) return undefined
+    t.chargesCents = numberOf(t, 'chargesCents') + 1
+    t.entgeltCents = numberOf(t, 'entgeltCents') + 1
+    return `${key}: ein Cent mehr Umlagen in einem Jahr ohne Kauf`
+  }) ?? null)
+})
+
+test('Offene Posten: ein Cent zwischen zwei Posten und eine um 500 Cent höher angerechnete Zahlung sind nicht gedeckt', () => {
+  const a = allowed('abrechnung-bleibt-bezahlt')
+  const claimsOf = (now: Outputs): Loose[] => firstOf(now, 'offene-posten', (value) => (records(value.claims).length > 1 ? records(value.claims) : undefined)) ?? assert.fail('keine Posten')
+  mustNotCover(a.id, a.example(), (now) => {
+    const claims = claimsOf(now)
+    const one = claims.find((c) => claims.some((d) => d !== c && d.tenancyId === c.tenancyId))
+    const other = claims.find((d) => d !== one && d.tenancyId === one?.tenancyId)
+    if (!one || !other) return null
+    one.openCents = numberOf(one, 'openCents') + 1
+    other.openCents = numberOf(other, 'openCents') - 1
+    return 'ein Cent von einem Posten zum anderen desselben Mieters, Summe gleich'
+  })
+  mustNotCover(a.id, a.example(), (now) => {
+    const claim = claimsOf(now).find((c) => records(c.payments).length > 0)
+    const part = records(claim?.payments)[0]
+    if (!claim || !part) return null
+    part.cents = numberOf(part, 'cents') + 500
+    claim.openCents = numberOf(claim, 'openCents') - 500
+    return 'eine Zahlung um 500 Cent höher angerechnet, offen entsprechend weniger'
+  })
+})
+
+test('Mietkonto: ein Guthaben, ein Kennzeichen und ein „etwa mehr offen“, die nicht zu ihrer Definition passen, sind nicht gedeckt', () => {
+  const credit = allowed('guthaben-nach-auszug')
+  mustNotCover(credit.id, credit.example(), (now) => firstOf(now, 'mietkonto', (value, key) => {
+    const entry = records(value.creditOnly)[0]
+    if (!entry) return undefined
+    entry.creditCents = numberOf(entry, 'creditCents') + 1
+    return `${key}: Guthaben einen Cent höher als der Endsaldo, den 0.29.0 im Auszug nannte`
+  }) ?? null)
+  const gap = allowed('rueckstand-evtl-mehr')
+  mustNotCover(gap.id, gap.example(), (now) => firstOf(now, 'auszug', (value, key) => {
+    if (!isRecord(value.rentGap)) return undefined
+    value.rentGap.possiblyMoreCents = 1_000_000_000
+    return `${key}: mehr „etwa mehr offen“, als der Mieter je gezahlt hat`
+  }) ?? null)
+  mustNotCover(gap.id, gap.example(), (now) => firstOf(now, 'auszug', (value, key) => {
+    if (!isRecord(value.rentGap)) return undefined
+    value.rentGap.to = '2028-12'
+    return `${key}: Zeitraum ohne Kaltmiete bis nach der ersten hinterlegten Kaltmiete`
+  }) ?? null)
+  // Ein Kennzeichen „Kaltmiete fehlt“ an einem Mietverhältnis, dessen Kaltmiete von Anfang an hinterlegt ist.
+  const unknown = allowed('kaltmiete-fehlt')
+  mustNotCover(unknown.id, baseCompareStock(2), (now) => firstOf(now, 'mietkonto', (value, key) => {
+    const row = records(value.rows)[0]
+    if (!row) return undefined
+    row.rentUnknown = true
+    return `${key}: „Kaltmiete fehlt“ ohne Lücke in der Kaltmiete`
+  }) ?? null)
+  // Und an seinem eigenen Bestand an einer Zeile, deren Konto 0.29.0 nicht im Guthaben sah.
+  mustNotCover(unknown.id, unknown.example(), (now, old) => firstOf(now, 'mietkonto', (value, key) => {
+    const before = records(isRecord(old[key]) ? old[key].rows : [])
+    const at = records(value.rows).findIndex((row, i) => row.rentUnknown !== true && numberOf(before[i] ?? {}, 'openingBalanceCents') <= 0 && numberOf(before[i] ?? {}, 'closingBalanceCents') <= 0)
+    const row = records(value.rows)[at]
+    if (!row) return undefined
+    row.rentUnknown = true
+    return `${key}: „Kaltmiete fehlt“ an einem Konto ohne Guthaben`
+  }) ?? null)
+})
+
+// ---------- Der Vergleich findet Fehler ----------
+
+// Ein Kern, der sich in genau einer Funktion vom Kern von heute unterscheidet.
+const brokenKernel = (change: (result: ReturnType<Kernel['calc']['computeSettlement']>) => void): Kernel => ({
+  ...CURRENT_KERNEL,
+  calc: {
+    ...CURRENT_KERNEL.calc,
+    computeSettlement: (snapshot, options) => {
+      const result = CURRENT_KERNEL.calc.computeSettlement(snapshot, options)
+      change(result)
+      return result
+    },
+  },
+})
+
+test('Ein Cent an einem Mieter fällt auf: mit Pfad, beiden Werten und einem verkleinerten Bestand', () => {
+  const stock = baseCompareStock(3)
+  const oneCent = brokenKernel((r) => { const st = r.statements[0]; if (st) st.balanceCents += 1 })
+  const c = compareStock(KERNELS.kernBasis, 'kernBasis', stock, { now: oneCent })
+  assert.ok(c.unexplained.some((d) => /^abrechnung\/objekt-1\/[^.]+\.statements\[0\]\.balanceCents$/.test(d.path) && typeof d.old === 'number' && d.now === d.old + 1), JSON.stringify(c.unexplained.slice(0, 3)))
+  const report = reportOf(KERNELS.kernBasis, 'kernBasis', stock, c, 'Probe', { now: oneCent })
+  assert.match(report, /statements\[0\]\.balanceCents\n\s+kernBasis: -?\d+\n\s+heute: +-?\d+/)
+  assert.match(report, /Bestand zum Nachstellen: .*mietfuchs-kernvergleich-kernBasis-Probe\.json/)
+  const sizes = /Verkleinert auf: (.*)\./.exec(report)?.[1] ?? assert.fail(report)
+  const items = Number(/costItems (\d+)/.exec(sizes)?.[1] ?? 0)
+  assert.ok(items < stock.costItems.length / 2, `verkleinert auf ${sizes}, vorher ${stock.costItems.length} Kostenpositionen`)
+})
+
+test('Rohwerte zählen bitgleich: Eine Abweichung in der letzten Stelle, ein anderes Vorzeichen der Null und ein fehlendes Feld fallen auf', () => {
+  assert.deepEqual(differencesOf({ exact: 0.1 + 0.2 }, { exact: 0.3 }).map((d) => d.path), ['.exact'])
+  assert.deepEqual(differencesOf({ exact: 0 }, { exact: -0 }).map((d) => d.path), ['.exact'])
+  assert.deepEqual(differencesOf({ exact: Number.NaN }, { exact: Number.NaN }), [])
+  assert.deepEqual(differencesOf({ a: 1 }, { a: 1, b: 2 }), [{ path: '.b', old: undefined, now: 2 }])
+  assert.deepEqual(differencesOf([1, 2], [1, 2, 3]).map((d) => d.path), ['.length'])
+  assert.deepEqual(differencesOf(new Map([['a', 1]]), new Map([['a', 2]])).map((d) => d.path), ['[0][1]'])
+  // Gegen kern029 keine Sätze, aber jede Zahl, auch unter einem Feld, das sonst Sätze trägt (Durchsicht: `lines` stand
+  // unter den Satzfeldern, und damit fielen die Rohwerte und die Zeilen der Rechnung ganz aus dem Vergleich).
+  assert.deepEqual(differencesOf({ warnings: ['alt'], cents: 1, name: 'Ein Satz von früher' }, { warnings: ['neu'], cents: 2, name: 'Ein Satz von heute' }, { numbersOnly: true }).map((d) => d.path), ['.cents'])
+  assert.deepEqual(differencesOf({ lines: [{ recipient: 't1', exact: 1.5, cents: 2 }] }, { lines: [{ recipient: 't1', exact: 1.5000000000000002, cents: 2 }] }, { numbersOnly: true }).map((d) => d.path), ['.lines[0].exact'])
+  assert.deepEqual(differencesOf({ legalBasis: { rate: 30, text: 'alt' }, info: { cents: 1 } }, { legalBasis: { rate: 40, text: 'neu' }, info: { cents: 2 } }, { numbersOnly: true }).map((d) => d.path), ['.info.cents', '.legalBasis.rate'])
+  assert.deepEqual(differencesOf({ notices: [{ code: 'a', text: 'alt', cents: 5 }] }, { notices: [{ code: 'a', text: 'neu', cents: 6 }] }, { numbersOnly: true }).map((d) => d.path), ['.notices[0].cents'])
+  // Eine Liste von Sätzen darf gegen kern029 länger oder kürzer sein (neuere Hinweise); eine Liste mit Zahlen nicht.
+  assert.deepEqual(differencesOf({ warnings: ['a'] }, { warnings: ['a', 'b'] }, { numbersOnly: true }), [])
+  assert.deepEqual(differencesOf({ lines: [{ cents: 1 }] }, { lines: [{ cents: 1 }, { cents: 2 }] }, { numbersOnly: true }).map((d) => d.path), ['.lines.length'])
+  assert.deepEqual(differencesOf({ id: 'a' }, { id: 'b' }, { numbersOnly: true }).map((d) => d.path), ['.id'])
+  // Eine Ausgabe, die nur eine Seite hat, ist eine Abweichung und keine Lücke.
+  assert.equal(compareOutputs({ 'steuer/x/2025': 1 }, {}).differences.length, 1)
+})
+
+test('Ein Rohwert, der sich nur vor der Rundung ändert, fällt auf, auch wenn jeder Cent gleich bleibt', () => {
+  const stock = baseCompareStock(3)
+  const before = outputsOf(CURRENT_KERNEL, stock, COMPARE_TODAY, { rotate: 1 })
+  const after = structuredClone(before)
+  const key = Object.keys(after).find((k) => k.startsWith('rohwerte/') && Array.isArray(after[k]) && (after[k] as unknown[]).length > 0) ?? assert.fail('keine Rohwerte')
+  const line = (after[key] as { lines: { exact: number }[] }[])[0]?.lines[0] ?? assert.fail('keine Zeile')
+  line.exact = line.exact * (1 + Number.EPSILON)
+  const c = judge('kernBasis', stock, before, after)
+  assert.deepEqual(c.unexplained.map((d) => d.path), [`${key}[0].lines[0].exact`])
+})
+
+test('Verkleinern lässt nur stehen, woran die Abweichung hängt', () => {
+  const stock = baseCompareStock(4)
+  const target = stock.costItems[Math.floor(stock.costItems.length / 2)] ?? assert.fail('leer')
+  const small = shrinkStock(stock, (s) => s.costItems.some((c) => c.id === target.id), 400)
+  assert.deepEqual(small.costItems.map((c) => c.id), [target.id])
+  assert.equal(small.payments.length, 0)
+})
+
+test('Fehlt im Kern von heute eine Funktion, die der Vergleich liest, scheitert der Lauf, statt beide Seiten „nicht vergleichbar“ zu nennen', () => {
+  const renamed = { ...CURRENT_KERNEL, calc: { ...CURRENT_KERNEL.calc, taxReportFor: undefined } } as unknown as Kernel
+  assert.throws(() => outputsOf(renamed, baseCompareStock(1), COMPARE_TODAY, { strict: true, rotate: 1 }), /calc\.taxReportFor gibt es im Kern von heute nicht mehr/)
+  // Einem Stand darf sie fehlen; die Ausgabe heißt dann „nicht vergleichbar“ und zählt nicht als gleich.
+  const c = compareStock(renamed, 'kern029', baseCompareStock(1), { rotate: 1 })
+  assert.ok(c.notComparable.some((k) => k.startsWith('steuer/')))
+})

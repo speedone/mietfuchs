@@ -1,0 +1,139 @@
+// Bestände für den Vergleichslauf alt gegen neu (#1339, kernelCompare.ts).
+import * as calc from '../src/calc.ts'
+import * as snapshot from '../src/snapshot.ts'
+import * as frozenStand from '../src/frozenStand.ts'
+import type { BillingPeriod } from '../../shared/types.ts'
+import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, withPaymentVariety, type TaxSource } from './taxStock.ts'
+import { caseCOption } from './vatCases.ts'
+
+// Der Bestand, wie `snapshotFor` ihn nimmt.
+export type CompareStock = TaxSource
+type Loose = Record<string, unknown>
+
+// Der Tag, zu dem beide Seiten rechnen: nach dem letzten Zeitraum der Zufallsbestände (bis 2028), damit jede Frist
+// abgelaufen und jede Abrechnungsreife eingetreten ist.
+export const COMPARE_TODAY = '2029-03-15'
+
+export const EMPTY_STOCK: CompareStock = { units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [] }
+
+// Ein Zufallsbestand für den Vergleich, aus dem Startwert: der Bestand der Steuer-Invarianten (Zeiträume jeder Art,
+// Anlage ohne, mit eigener und mit getrennter Heizperiode, Öl mit Vorrat, Eigennutzung, Gutschriften, Betriebsstrom) mit
+// Zahlungen jeder schiefen Art, Stellplatz und Hauswartvergütung. Dazu, je nach Startwert:
+//   - Wasserzähler je Wohnung mit Ablesungen zum Jahresende oder einige Tage daneben, einer Lücke und einem Zählerwechsel;
+//     das Wasser wird dann nach Verbrauch verteilt (sonst bliebe die Verbrauchsübersicht leer);
+//   - die ersten beiden Zeiträume abgeschlossen, mit Versand und einer Zahlung auf die Abrechnung (sonst gäbe es keine
+//     offenen Posten und im Mietkonto keine Abrechnungsreife). Eingefroren wird der Stand des Kerns von heute, beide
+//     Seiten lesen denselben. Die meisten Abschlüsse tragen einen Vorbehalt für das Wasser, und die Wasserrechnung
+//     ändert sich danach: der Stoff der Nachberechnung.
+// Weitere Erzeuger (eigene Heizkostenabrechnung, § 5a, Gewerbe, Zimmer) bringt Schritt 3 des Umbaus.
+export function baseCompareStock(seed: number): CompareStock {
+  const base = randomTaxStock(makeRng(seed * 7919 + 1339))
+  let stock = withPaymentVariety(base.source, seed, { extras: true })
+  const rnd = makeRng(seed * 31337 + 7)
+  if (seed % 3 === 0) stock = withWaterMeters(stock, rnd)
+  // Je vier Startwerte abwechselnd mit und ohne Abschlüsse, damit jeder der vier Teile der CI beides bekommt.
+  if (Math.floor(seed / 4) % 2 === 0) stock = withClosedPeriods(stock, base.periods.slice(0, 2), rnd)
+  return stock
+}
+
+// Der Bestand des Laufs: der Grundbestand, bei einem Teil der Startwerte mit einer der Lagen, an denen sich seit 0.29.0
+// ein Betrag geändert hat (kernelDifferences.ts) und an denen der Umbau am ehesten etwas verschiebt: verbilligte
+// Vermietung, Kauf oder Verkauf im Jahr, eine ältere Abrechnung nach der jüngeren abgeschlossen, Mietzeit ohne Kaltmiete.
+export function randomCompareStock(seed: number): CompareStock {
+  let stock = baseCompareStock(seed)
+  if (seed % 7 === 1) stock = withPurchase(withCheapRent(stock), seed)
+  else if (seed % 7 === 4) stock = withSale(withCheapRent(stock), seed)
+  else if (seed % 7 === 6) stock = withCheapRent(stock)
+  if (seed % 10 === 8) stock = withLateClosing(stock)
+  if (seed % 9 === 5) stock = withRentGap(stock)
+  return stock
+}
+
+const mapList = (stock: CompareStock, key: 'properties' | 'units' | 'tenancies' | 'payments' | 'closedSettlements', change: (entry: Loose, index: number) => Loose): CompareStock =>
+  ({ ...stock, [key]: ((stock as Loose)[key] as Loose[] | undefined ?? []).map(change) }) as CompareStock
+
+// Jede Wohnung weit unter der ortsüblichen Miete: Die Anlage V kürzt dann die Werbungskosten (§ 21 Abs. 2 EStG).
+export const withCheapRent = (stock: CompareStock): CompareStock =>
+  mapList(stock, 'units', (u) => ({ ...u, localRents: [{ from: '2020-01', monthlyCents: 5000000, source: 'Mietspiegel', sourceDate: '2024-01-01' }] }))
+// Übergang von Nutzen und Lasten im Lauf eines Jahres.
+export const withPurchase = (stock: CompareStock, seed: number): CompareStock =>
+  mapList(stock, 'properties', (p) => ({ ...p, ownershipTransferOn: `${2025 + (seed % 3)}-0${1 + (seed % 8)}-15` }))
+// Verkauf im Lauf eines Jahres.
+export const withSale = (stock: CompareStock, seed: number): CompareStock =>
+  mapList(stock, 'properties', (p) => ({ ...p, archivedOn: `${2026 + (seed % 2)}-0${1 + (seed % 8)}-20`, archiveReason: 'verkauft' }))
+// Die Abrechnung des ersten Zeitraums wird erst lange nach der des zweiten abgeschlossen, und keine Zahlung nennt ihre
+// Abrechnung: die Lage von #1336.
+export const withLateClosing = (stock: CompareStock): CompareStock =>
+  mapList(mapList(stock, 'closedSettlements', (c, i) => (i === 0 ? { ...c, closedAt: '2028-09-01T10:00:00.000Z', sentAt: '2028-09-02' } : c)),
+    'payments', (p) => (p.kind === 'settlement' ? { ...p, designatedMonth: undefined } : p))
+// Die Kaltmiete ist erst ab Juli 2025 hinterlegt, die Mietzeit beginnt früher: die Lage von #1295 und #1297.
+export const withRentGap = (stock: CompareStock): CompareStock =>
+  mapList(stock, 'tenancies', (t) => ({ ...t, baseRents: ((t.baseRents as Loose[] | undefined) ?? []).map((b) => ({ ...b, from: '2025-07' })) }))
+
+function withWaterMeters(stock: CompareStock, rnd: () => number): CompareStock {
+  const meters: Loose[] = []
+  const readings: Loose[] = []
+  for (const u of stock.units) {
+    const id = `wz-${u.id}`
+    meters.push({ id, propertyId: u.propertyId, unitId: u.id, name: `Wasser ${u.id}`, type: 'kaltwasser', unit: 'm³', heatingPlantId: null, heatingRole: null })
+    let value = Math.floor(rnd() * 500)
+    const swap = rnd() < 0.3 ? 2025 + Math.floor(rnd() * 3) : null
+    const gap = rnd() < 0.2 ? 2024 + Math.floor(rnd() * 4) : null
+    const offDay = rnd() < 0.5
+    for (let year = 2023; year <= 2028; year++) {
+      // Bei einem Teil der Zähler liegt die Ablesung nicht am Stichtag, sondern bis drei Wochen davor oder danach: Nur dann
+      // zählt, ob der erste und der letzte Tag des Zeitraums mitgerechnet werden (gefunden mit einem eingebauten Fehler).
+      const day = offDay ? new Date(Date.UTC(year, 11, 31 + Math.floor(rnd() * 43) - 21)).toISOString().slice(0, 10) : `${year}-12-31`
+      if (year !== gap) readings.push({ id: `${id}@${year}`, meterId: id, date: day, value })
+      if (year + 1 === swap) {
+        const oldEnd = value + Math.round(rnd() * 30 * 10) / 10
+        value = Math.floor(rnd() * 5)
+        readings.push({ id: `${id}@w${swap}`, meterId: id, date: `${swap}-06-30`, value, replacement: true, oldEndValue: oldEnd })
+      }
+      value += Math.round((20 + rnd() * 90) * 10) / 10
+    }
+  }
+  const costItems = stock.costItems.map((c) => (c.id.startsWith('ww') ? { ...c, key: 'meter', meterType: 'kaltwasser' } : c))
+  return { ...stock, costItems, meters, readings } as CompareStock
+}
+
+function withClosedPeriods(stock: CompareStock, periods: readonly BillingPeriod[], rnd: () => number): CompareStock {
+  const closed: Loose[] = []
+  const payments: Loose[] = []
+  const late = new Map<string, number>()
+  let current: CompareStock = stock
+  for (const p of periods) {
+    const settled = calc.computeSettlement(snapshot.snapshotFor(current, TAX_STOCK_PROPERTY, p), { asOf: COMPARE_TODAY })
+    // Vier von fünf Abschlüssen mit Vorbehalt für das Wasser (#1021); die Wasserrechnung kommt danach höher oder
+    // niedriger (unten), damit die Nachberechnung etwas zu rechnen hat.
+    const reserved = rnd() < 0.8
+    const stored: unknown = JSON.parse(JSON.stringify(frozenStand.stampFrozen({ ...settled, letters: {}, ...(reserved ? { reservations: ['Wasser/Abwasser'] } : {}) }, '0.29.0')))
+    if (reserved) late.set(`ww${p.key}`, Math.round((rnd() - 0.3) * 40000))
+    const year = Number(p.to.slice(0, 4)) + 1
+    const sentAt = rnd() < 0.8 ? `${year}-0${3 + Math.floor(rnd() * 6)}-15` : null
+    closed.push({ id: `abschluss-${p.key}`, propertyId: TAX_STOCK_PROPERTY, period: p.key, closedAt: `${year}-03-01T10:00:00.000Z`, sentAt, ...snapshot.frozenSettlementOf(stored), settlement: stored })
+    for (const st of settled.statements) {
+      // Nachzahlung ganz, zum Teil oder gar nicht gezahlt; ein Guthaben manchmal ausgezahlt.
+      const r = rnd()
+      if (st.balanceCents === 0 || r < 0.3) continue
+      const cents = r < 0.7 ? -st.balanceCents : Math.round(-st.balanceCents * 0.4)
+      payments.push({ id: `${st.tenancyId}-abr-${p.key}`, tenancyId: st.tenancyId, date: `${year}-07-10`, amountCents: cents, kind: 'settlement', ...(rnd() < 0.5 ? { designatedMonth: `objekt:${TAX_STOCK_PROPERTY}|${p.key}` } : {}) })
+    }
+    current = { ...current, closedSettlements: closed.slice() } as CompareStock
+  }
+  const costItems = current.costItems.map((c) => (late.has(c.id) ? { ...c, amountCents: c.amountCents + (late.get(c.id) ?? 0) } : c))
+  return { ...current, costItems, payments: [...current.payments, ...payments] } as CompareStock
+}
+
+// Ein Laden mit Option zur Umsatzsteuer und zwei Wohnungen (Fall C der Umsatzsteuer-Goldens, vatCases.ts) als Bestand
+// mit Objekt: der eine Bestand des Laufs, an dem eine Rechnung entsteht. Die Zufallsbestände kennen keine Umsatzsteuer;
+// dort lehnt die Rechnung auf beiden Seiten mit derselben Meldung ab.
+export function vatCompareStock(year = 2025): CompareStock {
+  const source = caseCOption({ year, c5: true })
+  return {
+    ...source,
+    properties: [{ id: TAX_STOCK_PROPERTY, kind: 'mfh', cableBuiltBeforeDec2021: null }],
+    units: source.units.map((u) => ({ ...u, propertyId: TAX_STOCK_PROPERTY })),
+    costItems: source.costItems.map((c) => ({ ...c, propertyId: TAX_STOCK_PROPERTY })),
+  } as CompareStock
+}
