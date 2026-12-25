@@ -211,3 +211,25 @@ test('Mieternummer: geht die Nummer beim Mieterwechsel mit, zählt das längst b
   // Kurz nach dem Wechsel laufen beide noch im Zeitfenster: kein Vorschlag aus der Nummer.
   assert.equal(suggestForQuestion(stranger('Miete W-4711', { bookingDate: '2025-02-03' }), moved, soll), null)
 })
+
+// Nachzug zu #1374: Ein Mietverhältnis, dessen Objekt sich nicht rechnen lässt (unlesbarer Einzug), hat kein Soll und fiele
+// deshalb still aus der Suche; das andere mit demselben Namen stünde als eindeutig da. Passt ein gesperrtes nach Name oder
+// Nummer, bleibt die Frage leer. (Nach IBAN fragt die Vorschau gar nicht erst, Regel 1 oben in importSuggest.ts.)
+test('#1374: passt ein gesperrtes Mietverhältnis nach Name oder Nummer, belegt die Rückfrage kein anderes vor', () => {
+  const twice: SuggestTenancy[] = [
+    { id: 'h1', tenantName: 'Erika Schmidt', start: '2025-01-01', end: null },
+    { id: 'h2', tenantName: 'Erika Schmidt', start: '2025-13-01', end: null, tenantNumber: 'W-4711' },
+    { id: 'x', tenantName: 'Anna Becker', start: '2025-01-01', end: null, tenantNumber: 'W-9' },
+  ]
+  const rent = (id: string) => (id === 'h2' ? null : 85000)
+  const q = question({ bookingDate: '2025-06-03', amountCents: 85000, counterpartyName: 'Erika Schmidt' })
+  const blocked = new Set(['h2'])
+  // Ohne die Sperre (beide lesbar, gleiche Miete) ist es ohnehin mehrdeutig; mit ihr darf Haus 1 nicht eindeutig werden
+  assert.equal(suggestForQuestion(q, twice, rent, blocked), null)
+  // Die Nummer des gesperrten im Zweck: weder dieses noch eines nach Name und Betrag
+  assert.equal(suggestForQuestion({ ...q, counterpartyName: 'Sozialamt', purpose: 'Miete W-4711' }, twice, rent, blocked), null)
+  assert.equal(suggestForQuestion({ ...q, counterpartyName: 'Anna Becker', purpose: 'Miete W-4711' }, twice, rent, blocked), null)
+  // Wer zu keinem gesperrten passt, bekommt seinen Vorschlag weiter
+  assert.equal(suggestForQuestion({ ...q, counterpartyName: 'Anna Becker' }, twice, rent, blocked)?.tenancyId, 'x')
+  assert.equal(suggestForQuestion({ ...q, counterpartyName: 'Sozialamt', purpose: 'Miete W-9' }, twice, rent, blocked)?.tenancyId, 'x')
+})

@@ -116,8 +116,18 @@ export function suggestForQuestion(
   q: Extract<BankImportQuestion, { type: 'entry' }>,
   tenancies: readonly SuggestTenancy[],
   monthlySollCents: (tenancyId: string, month: string) => number | null,
+  blocked: ReadonlySet<string> = new Set(),
 ): ImportSuggestion | null {
   if (q.amountCents <= 0) return null
+  // `blocked` (#1374): Mietverhältnisse eines Objekts, das sich nicht rechnen lässt (unlesbarer Einzug). Sie haben kein Soll
+  // und kein Zeitfenster, fielen also still aus der Suche, und ein anderes mit demselben Namen stünde als eindeutig da. Passt
+  // eines von ihnen nach Nummer oder Name (ohne Betrag und Fenster, die kennt hier niemand), bleibt die Frage leer. Nach der
+  // IBAN muss niemand sehen: Bei bekannter IBAN fragt die Vorschau nicht (Regel 1 oben).
+  if (blocked.size > 0) {
+    const payer = new Set(nameTokens(q.counterpartyName ?? ''))
+    const fits = (t: SuggestTenancy): boolean => { const tenant = nameTokens(t.tenantName); return tenant.length > 0 && tenant.every((w) => payer.has(w)) }
+    if (numberHits(q.purpose, tenancies).some((t) => blocked.has(t.id)) || tenancies.some((t) => blocked.has(t.id) && fits(t))) return null
+  }
   const inWindow = (t: SuggestTenancy): boolean =>
     t.start <= addIsoDays(q.bookingDate, 31) && (t.end === null || addIsoDays(t.end, AFTER_END_DAYS) >= q.bookingDate)
   // Verschiedene Nummern im Zweck: kein Vorschlag. Dieselbe an mehreren Mietverhältnissen: die Nummer sagt nichts.
