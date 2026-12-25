@@ -50,11 +50,10 @@
 // Rechtszahlen stehen hier nicht (law-literals.test.ts), sie kommen aus shared/law/estg.ts.
 import type { CalcStep, CheapRentReport, CheapRentTenancy, CheapRentUnit, CheapRentVerdict, CostKey, LocalRentEntry, RentLedgerRow, Statement, Unit } from '../../shared/types.ts'
 import { estgCheapRent } from '../../shared/law/estg.ts'
-import type { DayRange } from '../../shared/degreeDays.ts'
 import { isEmptyWindow } from './ownedWindow.ts'
 import { coversDate, createLawLog, germanDate, law, yearStart } from '../../shared/law/register.ts'
 import { monthShare, rateInMonth } from '../../shared/monthRate.ts'
-import { days as spanDays, daysIn } from '../../shared/time/span.ts'
+import { days as spanDays, daysIn, type Span } from '../../shared/time/span.ts'
 import { selfUsedThroughout, usageDays } from '../../shared/unitUsage.ts'
 
 type CheapUnit = { id: string; name: string; areaM2: number; participates: boolean; selfUsed?: boolean; localRents?: LocalRentEntry[]; usageChanges?: Unit['usageChanges'] }
@@ -71,7 +70,7 @@ export type CheapRentInput = {
   ledgerRows: readonly RentLedgerRow[]
   // Bei Kauf oder Verkauf im Jahr (#1161, #1167): die Besitzzeit (ownedWindow.ts). Quote und Zeitanteile zählen nur ihre Tage,
   // die übrigen sind kein Leerstand. `to` vor `from`: kein Tag im Besitz, dann gilt `lastOwned`.
-  owned?: DayRange
+  owned?: Span
   lastOwned?: LastOwned
   // Die Mieterzeilen der Abrechnung über genau das Kalenderjahr, sonst `null`.
   statements: readonly Statement[] | null

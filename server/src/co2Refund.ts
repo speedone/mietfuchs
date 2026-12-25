@@ -6,12 +6,12 @@
 // und steht im Rechenweg; weicht sie ab, meldet die Abrechnung das (`co2.refund-differs`). Gerechnet wird mit
 // derselben Einstufung wie bei der eigenen Aufteilung des Vermieters (`selfSplit`, Heizung PR 7 und 18): Stufe,
 // § 8, § 9 und die hälftige Teilung nach § 5a gemischt nach Gradtagen, § 9 nur auf den Teil nach Stufen.
-import type { DayRange } from '../../shared/degreeDays.ts'
 import type { Co2Refund, Co2StageRange, PeriodKey } from '../../shared/types.ts'
 import type { Co2Stage } from '../../shared/law/co2kostaufg.ts'
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { eventPeriodEnd, shiftMonths } from '../../shared/law/register.ts'
 import { dayBefore } from '../../shared/time/day.ts'
+import type { Span } from '../../shared/time/span.ts'
 import { degreeDayPermille } from '../../shared/degreeDays.ts'
 import { selfSplit, stageRanges, tableFactor } from './co2.ts'
 import { termsFromPieces, type Piece } from './halfSplit.ts'
@@ -32,20 +32,20 @@ export type RefundLaw = {
   restriction: { factor: number; bothSplit: boolean } | null
   cutPercent: number
   pieces: readonly Piece[]
-  weigh: (r: DayRange) => number
+  weigh: (r: Span) => number
   overYear: boolean
 }
 
 // Wie die Rechtswerte erfragt werden: in der Abrechnung mit Protokoll (`law`), in der Liste der Erstattungen ohne
 // (`valueAt`).
 export type LawAsk = {
-  applicable: (period: DayRange) => boolean
-  stageTable: (period: DayRange) => readonly Co2Stage[]
-  decimals: (period: DayRange) => number
-  restriction: (period: DayRange) => { factor: number; bothSplit: boolean }
+  applicable: (period: Span) => boolean
+  stageTable: (period: Span) => readonly Co2Stage[]
+  decimals: (period: Span) => number
+  restriction: (period: Span) => { factor: number; bothSplit: boolean }
   selfSupply: (date: string) => { nonResidentialPermille: number; ownAppliancesCutPercent: number }
-  pieces: (period: DayRange) => readonly Piece[]
-  degreeDays: (period: DayRange) => DegreeDayTable
+  pieces: (period: Span) => readonly Piece[]
+  degreeDays: (period: Span) => DegreeDayTable
 }
 
 // Die Rechtswerte für die Nachrechnung; `null`, wenn der Zeitraum des Lieferanten fehlt.
@@ -97,7 +97,7 @@ export function refundProposal(b: RefundBasis, l: RefundLaw): RefundProposal | n
   if (b.commercialUse && !b.commercialMetered) return none('commercialUnmetered')
   // § 6 Abs. 2 Satz 1 n. F. mit § 5a Abs. 3: ab dem Tag, der für die Heizung des Mieters gilt.
   const span = { from: b.billedFrom, to: b.billedTo }
-  const applicable: DayRange[] = b.halfSplitFrom !== null && b.halfSplitFrom <= span.to
+  const applicable: Span[] = b.halfSplitFrom !== null && b.halfSplitFrom <= span.to
     ? [{ from: b.halfSplitFrom > span.from ? b.halfSplitFrom : span.from, to: span.to }]
     : []
   const terms = (pick: (v: Piece['value']) => number | null) => termsFromPieces(l.pieces, applicable, l.weigh, pick)
