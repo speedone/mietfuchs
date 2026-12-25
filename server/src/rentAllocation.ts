@@ -445,7 +445,7 @@ export function ledgerTenancy<T extends AllocationTenancy & { id?: string }>(t: 
 // gezahlt an: Was der Mieter dem Erwerber zahlt, zählt für ihn, und ob er es tat, weiß Mietfuchs nicht. Nur das Nachgezahlte
 // (laterPrepayments.ts) prüft daneben das Konto ohne den Übergang (`asIfKept`).
 function untilTransfer<T extends AllocationTenancy>(t: T, from: string, contractEnd: string | null): T {
-  const last = dayBefore(from)
+  const last = lastDayBefore(from)
   return {
     ...t, end: t.end !== null && compareText(t.end, last) < 0 ? t.end : last,
     elsewhere: { from: t.elsewhere !== undefined && compareText(t.elsewhere.from, from) < 0 ? t.elsewhere.from : from, end: contractEnd },
@@ -461,14 +461,14 @@ export function asIfKept<T extends AllocationTenancy>(tracked: T): T {
 }
 
 // Der letzte Tag vor einem Monat ('JJJJ-MM').
-const dayBefore = (month: string): string => lastDay(addMonths(month, -1))
+const lastDayBefore = (month: string): string => lastDay(addMonths(month, -1))
 
 // **Mieteinzug in einem anderen Programm** (#1119): Das Konto endet mit dem Monat vor `rentElsewhereFrom`, wie es vor der
 // Erfassung nicht beginnt; fehlende Erfassung ist keine Nichtzahlung. Ein Monat ab dort ist nie offen: Er zählt nur, soweit
 // eine eigene Zahlung ihn tilgt (`elsewhere`), damit eine Vorauszahlung in ihrem Monat und Steuerjahr bleibt. Ist vor dem
 // Monat nichts geführt (`rentElsewhereOf`), liegt das Ende vor dem Mietbeginn, sonst stünden die Monate davor offen.
 function ledgerEnd(t: Pick<AllocationTenancy, 'start' | 'end'>, from: string, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): string {
-  const end = dayBefore(rentElsewhereOf({ rentElsewhereFrom: from }, objectPayments, year, objectTenancies)?.from ?? t.start.slice(0, 7))
+  const end = lastDayBefore(rentElsewhereOf({ rentElsewhereFrom: from }, objectPayments, year, objectTenancies)?.from ?? t.start.slice(0, 7))
   return t.end !== null && compareText(t.end, end) < 0 ? t.end : end
 }
 

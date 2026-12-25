@@ -32,7 +32,6 @@ function around(snapshot: Snapshot): void {
   calc.consumptionOverview(snapshot, { asOf })
   // Kleine Helfer, die nur die Routen rufen.
   calc.daysInYear(snapshot.year)
-  calc.overlapDays(snapshot.period.from, null, snapshot.year)
   for (const t of snapshot.tenancies.slice(0, 2)) {
     calc.rentStatement(snapshot, t.id, { asOf })
     calc.rentSlicesOf(snapshot, t.id)

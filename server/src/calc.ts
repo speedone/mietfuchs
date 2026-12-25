@@ -1,6 +1,7 @@
 // Berechnungs-Engine für die Nebenkostenabrechnung.
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
 import { addDays, dayAfter, dayBefore, dayNumber, isDay } from '../../shared/time/day.ts'
+import { isDayForm } from '../../shared/calendarDay.ts'
 import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, union, type Span } from '../../shared/time/span.ts'
 import { measure } from '../../shared/time/measure.ts'
 import { addMonths } from '../../shared/time/month.ts'
@@ -83,7 +84,7 @@ import { rulesFor } from '../../shared/law/rules.ts'
 import { co2ApplicableFrom, co2CostsBefore, co2CostsCountedFrom, co2CostsExcludedUntil, co2CutMissing, co2DistrictEtsNew, co2FirstPeriodStart, co2HalfSplit, co2HalfSplitEmergency, co2HalfSplitNewBuildings, co2HalfSplitTwoFamily, co2NonResidential, co2Restriction, co2RoundingDecimals, co2SelfSupply, co2StageTable, halfSplitBioFirstDay, halfSplitEnactedOn, halfSplitFirstDay } from '../../shared/law/co2kostaufg.ts'
 import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 import { compareText, largestRemainder } from './apportion.ts'
-import { monthShare, monthSoll, monthSollWithVat, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
+import { monthShare, monthSoll, monthSollWithVat, tenancySpan, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
@@ -119,7 +120,7 @@ import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector
 import type { TermId } from '../../shared/glossary.ts'
 import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUnits } from '../../shared/allocation.ts'
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
-import { tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
+import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt, unitNounOf } from '../../shared/unitKind.ts'
 import { heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel } from '../../shared/heatingUnitWords.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageChangesOf, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
@@ -192,17 +193,12 @@ export function daysInYear(year: number): number {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365
 }
 
-// Belegte Tage eines Mietverhältnisses innerhalb des Abrechnungsjahres
-export function overlapDays(start: string, end: string | null, year: number): number {
-  return daysWithin({ from: start, to: end }, { from: `${year}-01-01`, to: `${year}-12-31` })
-}
-
 // Tage im Zeitraum [from, to], an denen mindestens eines der Mietverhältnisse besteht. Überlappen
 // sie sich (ein Auszug nach dem nächsten Einzug), zählt jeder Tag nur einmal; die Lücke dazwischen
 // ist der Leerstand (#177).
 export function occupiedDays(tenancies: { start: string, end: string | null }[], from: string, to: string): number {
   const within = { from, to }
-  return measure('days', union(tenancies.flatMap((t) => clipSpan({ from: t.start, to: t.end }, within) ?? [])))
+  return measure('days', union(tenancies.flatMap((t) => clipSpan(tenancySpan(t), within) ?? [])))
 }
 
 // **Stufen „gültig ab“**: aus aufsteigenden Stichtagen die Abschnitte, jeder vom Stichtag bis zum Tag vor dem nächsten, der
@@ -252,7 +248,7 @@ function personHistoryOf(tenancy: SnapshotTenancy): PersonEntry[] {
 // Personentage eines Mietverhältnisses im Zeitraum [from, to] (inklusiv)
 export function personDaysInPeriod(tenancy: SnapshotTenancy, from: string, to: string): number {
   const h = personHistoryOf(tenancy)
-  const own = clipSpan({ from: tenancy.start, to: tenancy.end ? tenancy.end : null }, { from, to })
+  const own = clipSpan(tenancySpan(tenancy), { from, to })
   const first = h[0]
   if (own === null || first === undefined) return 0
   // Die erste Stufe gilt ab Einzug, und auch eine spätere zählt nie vor ihm (#1362): Verschiebt sich der Einzug nach
@@ -1462,8 +1458,10 @@ export { compareText, largestRemainder }
 // der angebrochene Ein- und Auszugsmonat. Die Rückfragen beim Wechsel des Zeitraums, der Heizperiode
 // und der getrennten Heizkostenabrechnung zählen mit dieser Funktion, damit sie dieselben Monate
 // abfragen, die die Abrechnung anrechnet (Durchsicht #311, M1/S1).
+// Die Planer für den Wechsel des Zeitraums (db/periodChange.ts und Verwandte) fragen mit dem gespeicherten Bestand: Ein
+// Einzug oder Auszug, der kein Tag der Form JJJJ-MM-TT ist, hat wie bisher keinen Monat (die Zeitlogik würfe sonst).
 export const tenancyMonths = (t: { start: string, end: string | null }, p: Pick<BillingPeriod, 'from' | 'to'>): string[] =>
-  periodMonths(p).filter((m) => monthShare(t, m).days > 0)
+  (!isDayForm(t.start) || (t.end && !isDayForm(t.end)) ? [] : periodMonths(p).filter((m) => monthShare(t, m).days > 0))
 
 // Ein angebrochener Monat, in dem eine Abrechnung Vorauszahlung anteilig anrechnet (#311): `cents` ist
 // der angesetzte Betrag, `fullCents` die volle Rate desselben Monats, beides für das, was diese
@@ -1889,7 +1887,7 @@ export function ledgerRows(
   // Der Schnappschuss führt alle Zahlungen. Die Tilgung braucht sie ab Beginn; welche Zahlung zum
   // Jahr zählt (`paidYearCents`), entscheidet diese Rechnung nach ihrem Datum.
   return source.tenancies
-    .filter((t) => daysWithin({ from: t.start, to: t.end }, { from: span.from, to: span.to }) > 0)
+    .filter((t) => daysWithin(tenancySpan(t), { from: span.from, to: span.to }) > 0)
     .map((t) => {
       const own = paymentsOfTenancy(source.payments, t.id)
       // Geführt ab der ersten erfassten Mietzahlung (rentAllocation.ts, `ledgerStart`); das Soll der Zeile bleibt das des
@@ -2816,7 +2814,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     if (extra.length === 0 && !own.some((p) => inYear(p.date)) && !movedIn) continue
     // Im Kalenderjahr gemessen, wenn das Mietverhältnis darin besteht (wie Kennzahl 62, Nachdurchsicht K1); sonst über
     // seine Dauer, damit die Nachzahlung einer ausgezogenen Angehörigen in Zeile 23 bleibt.
-    const overlaps = daysWithin({ from: t.start, to: t.end }, { from: yFrom, to: yTo }) > 0
+    const overlaps = daysWithin(tenancySpan(t), { from: yFrom, to: yTo }) > 0
     const relative = overlaps
       ? relativeForHousing(t, yFrom, yTo)
       : relativeForHousing(t, t.start, t.end ?? (compareText(yTo, t.start) >= 0 ? yTo : t.start))
@@ -4239,7 +4237,7 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
   // die Fläche zählt also das ganze Jahr als privat (F5).
   // Eine Einheit mit eingetragenem Nutzungswechsel (#259) meldet sich eigens (`usageChangedUnits`).
   const selfIds = new Set(units.filter(isSelf).filter((u) => !usageChangedIds.has(u.id)).map((u) => u.id))
-  const selfUseChangedInYear = from <= to && snapshot.tenancies.some((t) => selfIds.has(t.unitId) && daysWithin({ from: t.start, to: t.end }, { from: from, to: to }) > 0)
+  const selfUseChangedInYear = from <= to && snapshot.tenancies.some((t) => selfIds.has(t.unitId) && daysWithin(tenancySpan(t), { from: from, to: to }) > 0)
   const usageChangedUnits = snapshot.units.filter((u) => usageChangedIds.has(u.id)).map((u) => u.name)
   // Davon die, deren Nutzung von „vermietet“ weg wechselt (#262, Durchsicht K2): nur dort kann § 82b Abs. 2 greifen.
   const usageLeftRentalUnits = snapshot.units.filter((u) => usageChangedIds.has(u.id) && leavesRentalWithin(u, snapshot.period.from, snapshot.period.to)).map((u) => u.name)
@@ -5245,7 +5243,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Fiele das `unit` später aus ihr heraus, übersetzte das weiterhin, und die Engine stürzte
   // ab, sobald eine gelöschte Wohnung ein Mietverhältnis hinterlässt (`t.unit` unten).
   const tenancies: TenancyWithUnit[] = snapshot.tenancies.flatMap((t) => {
-    const days = daysWithin({ from: t.start, to: t.end }, { from: yFrom, to: yTo })
+    const days = daysWithin(tenancySpan(t), { from: yFrom, to: yTo })
     const unit = unitById.get(t.unitId)
     return days > 0 && unit ? [{ ...t, days, unit }] : []
   })
@@ -5912,8 +5910,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Paar rechnet für sich, als gäbe es das dritte nicht. Der Fall ist selten und jedes Paar für
   // sich ein Fehler; der Betrag je Meldung stimmt für dieses Paar.
   const overlaps = tenancyOverlaps(tenancies).flatMap((o) => {
-    const inYear = clipSpan(o, period)
-    return inYear ? [{ ...o, inYear, extra: { first: { cost: 0, credit: 0 }, second: { cost: 0, credit: 0 } } }] : []
+    const inYear = commonPeriod({ start: o.from, end: o.to }, { start: yFrom, end: yTo })
+    // Das Ende ist nie offen, weil das Jahr eines hat; `?? yTo` sagt das nur dem Übersetzer.
+    return inYear ? [{ ...o, inYear: { from: inYear.from, to: inYear.to ?? yTo }, extra: { first: { cost: 0, credit: 0 }, second: { cost: 0, credit: 0 } } }] : []
   })
   // Was eine Position der Wohnung für die doppelt belegten Tage zu viel berechnet. „Zu viel“ heißt:
   // gegenüber derselben Verteilung ohne die Überschneidungstage eines der beiden Mietverhältnisse.
@@ -8353,7 +8352,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         return sectionsFrom(starts, yTo)
       }
       const sideDays = (side: CommercialSide, t: TenancyWithUnit): number => kindSegs([t.unit]).filter((seg) => inSide(side, t.unit, seg.from))
-        .reduce((a, seg) => a + daysWithin({ from: t.start, to: t.end }, { from: seg.from, to: seg.to }), 0)
+        .reduce((a, seg) => a + daysWithin(tenancySpan(t), { from: seg.from, to: seg.to }), 0)
       const sideText = (side: CommercialSide) => (side === 'commercial' ? 'Tage als Gewerbe' : 'Tage ohne Gewerbe')
       type GroupRaws = { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps?: { from: string, to: string, raw: number }[]; vacancies?: Vacancy[] } | { noBasis: string } | { none: true }
       // Fläche, Einheiten oder Personen nach Tagen der Gruppe: Eine Einheit zählt in jedem Abschnitt nur, wenn sie dort zur

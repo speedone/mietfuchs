@@ -184,9 +184,10 @@ test('Ausschnitt je Objekt: offene Grundmiete der Aufrechnung gleich der je Miet
   }
 })
 
-// Durchsicht: die Staffelrate rechnet wie vorher, auch bei einem krummen Datum (dann NaN wie zuvor, nicht 0).
-test('Staffelrate: ein krummes Datum ergibt wie vorher keine Zahl, auch ohne Staffel', () => {
-  assert.ok(Number.isNaN(rateInMonth([], { start: '2025-xx-01', end: null }, '2025-03')))
+// Durchsicht: Bei einem krummen Datum ergibt die Staffelrate nie still 0. Seit die Monatsregel über shared/time rechnet (#1343),
+// wirft sie dort mit dem Text (vorher NaN); der Bestand kommt bereinigt an (readableDays.ts).
+test('Staffelrate: ein krummes Datum ergibt keine Zahl, sondern einen Fehler mit dem Text, auch ohne Staffel', () => {
+  assert.throws(() => rateInMonth([], { start: '2025-xx-01', end: null }, '2025-03'), /2025-xx-01/)
   assert.equal(rateInMonth([], { start: '2025-01-01', end: null }, '2025-03'), 0)
 })
 

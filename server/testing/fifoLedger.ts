@@ -9,7 +9,7 @@
 // Liegt in testing/ und nicht in test/, weil `node --test` jede Datei unter test/ ausführt.
 import type { BillingPeriod, RentLedgerRow, RentMonth } from '../../shared/types.ts'
 import { periodMonths } from '../../shared/period.ts'
-import { monthShare, monthSoll } from '../../shared/monthRate.ts'
+import { monthShare, monthSoll, tenancySpan } from '../../shared/monthRate.ts'
 import { daysIn } from '../../shared/time/span.ts'
 import { compareName, isRentPayment } from '../src/calc.ts'
 import type { Snapshot } from '../src/snapshot.ts'
@@ -31,7 +31,7 @@ export function fifoLedgerRows(
   // Der Schnappschuss führt alle Zahlungen. Welche zur Spanne zählt, entscheidet diese Rechnung
   // nach ihrem Datum, und diese Regel bleibt bewusst an dieser Stelle.
   return source.tenancies
-    .filter((t) => daysIn({ from: t.start, to: t.end }, span) > 0)
+    .filter((t) => daysIn(tenancySpan(t), span) > 0)
     .map((t) => {
       const isDue = (mm: string): boolean => asOf === undefined || (monthShare(t, mm).days > 0 && asOf >= oracleArrearsFrom(t, mm, options.state ?? null, options.checked ?? false))
       const dueMonths = new Set(months.flatMap((mm, k) => (isDue(mm) ? [k] : [])))

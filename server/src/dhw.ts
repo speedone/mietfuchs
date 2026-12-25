@@ -47,8 +47,6 @@ export type DhwProblem = 'noDhwHeat' | 'heatPumpBasis' | 'noFuelEnergy' | 'fuelG
 // ---------- Tage (UTC, inklusive Grenzen, wie calc.ts) ----------
 
 const daysInclusive = (from: string, to: string): number => dayNumber(to) - dayNumber(from) + 1
-// Der letzte Tag des Jahres, das an `from` beginnt (aus 2025-05-01 wird 2026-04-30).
-const yearEndFrom = (from: string): string => dayBefore(yearAfter(from))
 
 // Welcher Teil eines Jahres die Heizperiode ist, bei einem Kesseltausch die Laufzeit der Anlage in ihr.
 // Eine Heizperiode von zwölf Monaten ist genau ein Jahr, auch im Schaltjahr; nur ein Rumpf oder eine
@@ -56,7 +54,8 @@ const yearEndFrom = (from: string): string => dayBefore(yearAfter(from))
 // Kosten des Warmwasserverbrauchs zeitanteilig teilt: Warmwasser hängt nicht an der Witterung
 // (Abweichung 3, Festlegung F7 im Entwurf 15.2, ⟨Norm offen: VDI 2077⟩).
 export function yearShare(h: Span, running: Span = h): { share: number; days: number; yearDays: number } {
-  const end = yearEndFrom(h.from)
+  // Der letzte Tag des Jahres, das mit der Heizperiode beginnt (aus 2025-05-01 wird 2026-04-30).
+  const end = dayBefore(yearAfter(h.from))
   const yearDays = daysInclusive(h.from, end)
   const from = running.from > h.from ? running.from : h.from
   const to = running.to < h.to ? running.to : h.to

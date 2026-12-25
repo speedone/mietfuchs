@@ -52,7 +52,7 @@ import type { CalcStep, CheapRentReport, CheapRentTenancy, CheapRentUnit, CheapR
 import { estgCheapRent } from '../../shared/law/estg.ts'
 import { isEmptyWindow } from './ownedWindow.ts'
 import { coversDate, createLawLog, germanDate, law, yearStart } from '../../shared/law/register.ts'
-import { monthShare, rateInMonth } from '../../shared/monthRate.ts'
+import { monthShare, rateInMonth, tenancySpan } from '../../shared/monthRate.ts'
 import { days as spanDays, daysIn, type Span } from '../../shared/time/span.ts'
 import { selfUsedThroughout, usageDays } from '../../shared/unitUsage.ts'
 
@@ -175,7 +175,7 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
       // Tage in einer Zeit der Eigennutzung zählen nicht (#259): Dort ist die Wohnung privat und nicht vermietet.
       const tFrom = own.start > from ? own.start : from
       const tTo = own.end !== null && own.end < to ? own.end : to
-      const days = daysIn({ from: own.start, to: own.end }, { from, to }) - (tFrom <= tTo ? usageDays(u, tFrom, tTo).eigen : 0)
+      const days = daysIn(tenancySpan(own), { from, to }) - (tFrom <= tTo ? usageDays(u, tFrom, tTo).eigen : 0)
       const complete = missingMonths.length === 0 && comparisonCents > 0
       const quote = complete ? entgeltCents / comparisonCents : null
       // In ganzen Cent verglichen, nicht über die Gleitkommaquote: 594 € von 900 € sind genau die Grenze. Bei Kauf oder Verkauf im
