@@ -36,6 +36,7 @@ import { useTableView } from '../useTableView'
 import { meterTableSpecOf, type MeterTableRow } from '../meterTable'
 import HcaFields from '../components/HcaFields'
 import CutoffReadingForm from '../components/CutoffReadingForm'
+import { CROSSED_LABEL, CROSSED_TITLE, CROSSED_TITLE_HCA, crossedReplacement, replacementUndo, SAME_DEVICE_LABEL, UNDO_TITLE } from '../../../shared/meterReplacement.ts'
 import { hcaSummary, isCutoffReading, ratedText } from '../hcaForm'
 import { isSubject, useFocusTarget, useScrollToFocus, type FocusProps } from '../focus'
 import { gapNotice, heatingDeviceMeter, reportedMeters, type MeterConsumption } from '../meterCheck'
@@ -273,8 +274,17 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
       { today: todayIso(), unit: meter?.unit, editingId: editedReading?.id, meterType: meter?.type },
     )
     if (question && !(await confirm(question))) return
+    // Der Haken „Zählerwechsel“ ist weg (#1334): Ob wirklich nicht getauscht wurde, weiß nur der Vermieter
+    const after = { date: built.body.date, value: built.body.value, replacement: built.body.replacement === true }
+    const neighbors = readings.filter((r) => r.meterId === meterId && r.id !== editedReading?.id)
+    const undo = editedReading && meter ? replacementUndo(meter.type, editedReading, after, neighbors) : null
+    const sameDevice = undo !== null && 'question' in undo
+    if (sameDevice && !(await confirm({ title: UNDO_TITLE, message: undo.question, confirmLabel: SAME_DEVICE_LABEL }))) return
+    // Das neue Datum liegt auf der anderen Seite eines Wechsels; lehnt der Server ohnehin ab, fragt hier niemand
+    const crossed = editedReading && meter && !(undo && 'problem' in undo) ? crossedReplacement(meter.type, editedReading, after, neighbors, meter.unit) : null
+    if (crossed && !(await confirm({ title: meter?.type === 'hkv' ? CROSSED_TITLE_HCA : CROSSED_TITLE, message: crossed.question, confirmLabel: CROSSED_LABEL }))) return
     try {
-      if (editedReading) await api(withProperty(`/api/readings/${editedReading.id}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...built.body, ...ifUnchanged(seenReading.current) }) })
+      if (editedReading) await api(withProperty(`/api/readings/${editedReading.id}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...built.body, ...(sameDevice ? { sameDevice: true } : {}), ...(crossed ? { otherDevice: true } : {}), ...ifUnchanged(seenReading.current) }) })
       else await api(withProperty('/api/readings', propertyId), { method: 'POST', body: JSON.stringify(built.body) })
     } catch (e) {
       readingError.show(staleText(e, seenReading.current, READING_STALE_FIELDS) ?? errorText(e))
@@ -293,7 +303,10 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   async function deleteReading(r: Reading) {
     const removal = tariffRemoval(r, readings.filter((x) => x.meterId === r.meterId && x.id !== r.id))
     const dropsTariffs = 'toOneTariff' in removal && removal.toOneTariff
-    const ok = await confirm({
+    const type = meters.find((m) => m.id === r.meterId)?.type
+    const undo = type === undefined ? null : replacementUndo(type, r, null, readings.filter((x) => x.meterId === r.meterId && x.id !== r.id))
+    const sameDevice = undo !== null && 'question' in undo && !('problem' in removal)
+    const ok = await confirm(sameDevice ? { title: UNDO_TITLE, message: undo.question, confirmLabel: type === 'hkv' ? 'Nicht auf null gesetzt, löschen' : 'Kein Zähler getauscht, löschen', danger: true } : {
       title: 'Ablesung löschen?',
       message: `Ablesung vom ${fmtDate(r.date)} wird gelöscht.${dropsTariffs ? ' Damit gibt es keinen Stand NT mehr; der Zähler hat danach wieder einen Tarif.' : ''}`,
       confirmLabel: 'Löschen',
@@ -302,7 +315,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
     if (!ok) return
     const inDrawer = editedReading?.id === r.id
     try {
-      await api(withProperty(`/api/readings/${r.id}`, propertyId), { method: 'DELETE' })
+      await api(withProperty(`/api/readings/${r.id}${sameDevice ? '?sameDevice=1' : ''}`, propertyId), { method: 'DELETE' })
     } catch (e) {
       // Aus dem Fenster gelöscht in dessen Sammelmeldung, sonst (Stichtagswert in der Zeile) als Mitteilung (H3)
       if (inDrawer) readingError.show(errorText(e))

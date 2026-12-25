@@ -1121,7 +1121,7 @@ for (const coll of COLLECTIONS) {
       : undefined
     const geloescht = await writeData(async (db) => {
       await requireInProperty(db, req, coll, req.params.id)
-      return removeEntity(db, coll, req.params.id, keep)
+      return removeEntity(db, coll, req.params.id, keep, { sameDevice: req.query.sameDevice === '1' })
     })
     if (!geloescht) return res.status(404).json({ error: 'Nicht gefunden' })
     for (const file of trashed) {

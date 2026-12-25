@@ -54,6 +54,7 @@ import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
 import { normalizeMarketLocation } from '../../../shared/marketLocation.ts'
 import { latestReading } from '../../../shared/readingQuestion.ts'
+import { crossedReplacement, replacementUndo } from '../../../shared/meterReplacement.ts'
 import { BACK_TO_ONE_TARIFF, BOTH_NEEDED, highOf, isTariffSwitch, singleStandsAfter, singleStandsText, SWITCH_NEEDS_REPLACEMENT, switchAfter, tariffProblem, tariffRemoval, withLowFrom, withoutSwitch } from '../../../shared/tariffs.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodOfService, periodsBetween, servicePeriodQuestion, rulesOf, spansTwoYears, startYearOf } from '../../../shared/period.ts'
@@ -1680,6 +1681,22 @@ async function releaseTariffStart(db: Executor, r: Reading): Promise<void> {
   const answer = tariffRemoval(r, await readingsOfMeter(db, r.meterId, r.id))
   if ('problem' in answer) throw new HeatingError(409, answer.problem)
   if (answer.toOneTariff) await db.update(meters).set({ twoTariffs: null }).where(eq(meters.id, r.meterId))
+}
+
+// Einen Zählerwechsel löschen, abhaken oder verschieben (#1334, shared/meterReplacement.ts). `sameDevice` im Rumpf: Der
+// Vermieter sagt ausdrücklich, dass nicht getauscht wurde.
+async function guardReplacementUndo(db: Executor, before: Reading, after: Reading | null, body: unknown): Promise<void> {
+  const kept = after !== null && after.meterId === before.meterId ? after : null
+  if (before.replacement !== true && (kept === null || kept.date === before.date)) return
+  const [m] = await db.select({ type: meters.type, unit: meters.unit }).from(meters).where(eq(meters.id, before.meterId))
+  if (!m) return
+  const others = await readingsOfMeter(db, before.meterId, before.id)
+  const undo = replacementUndo(m.type, before, kept, others)
+  if (undo !== null && 'problem' in undo) throw new HeatingError(409, undo.problem)
+  if (undo !== null && raw(body, 'sameDevice') !== true) throw new HeatingError(409, undo.needed)
+  // Eine Ablesung auf der anderen Seite eines Wechsels: `otherDevice` bestätigt, dass ihr Stand dort stimmt
+  const crossed = kept === null ? null : crossedReplacement(m.type, before, kept, others, m.unit ?? '')
+  if (crossed !== null && raw(body, 'otherDevice') !== true) throw new HeatingError(409, crossed.needed)
 }
 
 async function guardReading(db: Executor, before: Reading | null, after: Reading, switching = false, isSum = false): Promise<void> {
@@ -4260,7 +4277,8 @@ type Collection<T extends CollectionEntity> = {
   merge: (current: T, body: unknown) => T
   insert: (db: Executor, entity: T) => Promise<void>
   replace: (db: Executor, entity: T) => Promise<void>
-  remove: (db: Executor, id: string) => Promise<void>
+  // `body`: was die Löschanfrage dazu sagt (Ablesung: `sameDevice`, #1334)
+  remove: (db: Executor, id: string, body?: unknown) => Promise<void>
   // Was nach dem Ändern an anderen Zeilen mitgeht, in derselben Transaktion (#262: die Wahl der Verteilung an allen
   // Teilen einer Quelle).
   afterReplace?: (db: Executor, before: T, after: T, body: unknown) => Promise<void>
@@ -4457,7 +4475,10 @@ const meterCollection: Collection<Meter> = {
 
 const readingCollection: Collection<Reading> = {
   // `valueIsSum` (#1023): Das Feld fragte beim Berichtigen ausdrücklich nach der Summe aus HT und NT
-  guard: (db, before, after, body) => guardReading(db, before, after, false, raw(body, 'valueIsSum') === true),
+  guard: async (db, before, after, body) => {
+    await guardReading(db, before, after, false, raw(body, 'valueIsSum') === true)
+    if (before !== null) await guardReplacementUndo(db, before, after, body)
+  },
   afterReplace: moveSwitch,
   read: readReadings,
   empty: emptyReading,
@@ -4465,11 +4486,12 @@ const readingCollection: Collection<Reading> = {
   insert: async (db, r) => { await db.insert(readings).values(readingRow(r)) },
   replace: async (db, r) => { await db.update(readings).set(readingRow(r)).where(eq(readings.id, r.id)) },
   // Eine Ablesung des Versorgungszählers in einer abgeschlossenen Heizperiode bleibt (Heizung PR 7).
-  remove: async (db, id) => {
+  remove: async (db, id, body) => {
     const r = (await readReadings(db)).find((x) => x.id === id)
     if (r) {
       await guardSupplyReading(db, r)
       await releaseTariffStart(db, r)
+      await guardReplacementUndo(db, r, null, body)
     }
     await db.delete(readings).where(eq(readings.id, id))
   },
@@ -4736,14 +4758,14 @@ export async function deleteCostItems(db: Database, propertyId: string, body: un
 // Jahres; sie mitzulöschen veränderte die Summe einer bereits abgerechneten Vergangenheit.
 // `before` läuft im selben Vorgang vor dem Löschen (#802: Unterlagen von Wohnung und Mietverhältnis zusammenhalten);
 // scheitert das Löschen, ist auch das zurückgenommen.
-export async function removeEntity(db: Database, coll: CollectionName, id: string, before?: (tx: Executor) => Promise<void>): Promise<boolean> {
+export async function removeEntity(db: Database, coll: CollectionName, id: string, before?: (tx: Executor) => Promise<void>, body?: unknown): Promise<boolean> {
   return withCollection<Promise<boolean>>(coll, async (c) => {
     if (!(await c.read(db)).some((eintrag) => eintrag.id === id)) return false
     await db.transaction(async (tx) => {
       if (before) await before(tx)
       // Auch ohne eine Miete kann ein Konto früher beginnen (Regel zum Dauerauftrag) und einen Mietrückstand ablösen (#1119)
       if (coll === 'payments') await keepingArrears(tx, () => c.remove(tx, id))
-      else await c.remove(tx, id)
+      else await c.remove(tx, id, body)
     })
     return true
   })

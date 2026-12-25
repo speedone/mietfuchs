@@ -1,14 +1,14 @@
 // Zwei Tarife (#1023): Zufällige Folgen von Eingaben an einem Zähler (nachtragen, ändern, löschen, umstellen, NT nachtragen,
 // wechseln) ergeben den wahren Verbrauch oder eine Ablehnung. Vor der Umstellung ist „wahr“, was der Vermieter abgelesen hat
-// (nur HT); dass NT dort fehlt, muss die Abrechnung sagen. Das Muster von main bleibt draußen: Löscht jemand den Wechsel
-// zwischen zwei Zählern mit gleich vielen Tarifen, zählen deren Stände gegeneinander, auch bei einem Tarif.
+// (nur HT); dass NT dort fehlt, muss die Abrechnung sagen. Einen echten Zählerwechsel
+// zurückzunehmen prüft api-zaehlerwechsel-loeschen.test.ts (#1334).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { calendarPeriod } from '../../shared/period.ts'
-import { isTariffSwitch, standKind, switchAfter, tariffRemoval, tariffStart, tariffSum } from '../../shared/tariffs.ts'
+import { isTariffSwitch, standKind, switchAfter, tariffStart, tariffSum } from '../../shared/tariffs.ts'
 import type { Meter } from '../../shared/types.ts'
 import { computeSettlement, meterSegments } from '../src/calc.ts'
 import { readReadings, readStock } from '../src/db/read.ts'
@@ -98,15 +98,18 @@ test('Invariante: Jede Folge von Eingaben ergibt den wahren Verbrauch oder eine 
           else await attempt('Wechsel mit einem Endstand', () => add({ date: day, ...bothValues(day), replacement: true, oldEndValue: oneValue(day), newTwoTariffs: true }))
         } else if (op < 0.55 && own.length > 0) {
           const target = (r() < 0.4 ? tariffStart(own) : null) ?? pick(own)
-          // Der getauschte Zähler: Nur der Übergang auf zwei Tarife ist geschützt, das übrige ist die Lücke von main (oben)
-          if (swaps.includes(target.date) && 'toOneTariff' in tariffRemoval(target, own.filter((o) => o.id !== target.id))) continue
+          // Ein echter Wechsel ist nur am Rand löschbar (#1334); dann verlöre die Folge hier ihre Wahrheit
+          if (swaps.includes(target.date)) {
+            if (own.some((o) => o.date < target.date) && own.some((o) => o.date > target.date)) assert.equal(await attempt('Wechsel löschen', () => opened.write((db) => removeEntity(db, 'readings', target.id))), false, log.join(', '))
+            continue
+          }
           await attempt('löschen', () => opened.write((db) => removeEntity(db, 'readings', target.id)))
         } else if (op < 0.75 && own.length > 0) {
           const target = (r() < 0.4 ? tariffStart(own) : null) ?? pick(own)
           if (swaps.includes(target.date)) continue
           const change = r()
           if (change < 0.25) await attempt('Hinweis ändern', () => opened.write((db) => updateEntity(db, 'readings', target.id, { note: 'x' })))
-          else if (change < 0.45) await attempt('Wechsel abhaken', () => opened.write((db) => updateEntity(db, 'readings', target.id, { replacement: null, oldEndValue: null })))
+          else if (change < 0.45) await attempt('Wechsel abhaken', () => opened.write((db) => updateEntity(db, 'readings', target.id, { replacement: null, oldEndValue: null, sameDevice: true })))
           else if (change < 0.6 && target.lowValue !== undefined) await attempt('NT leeren', () => opened.write((db) => updateEntity(db, 'readings', target.id, { value: at(target.date).high, lowValue: null })))
           else if (free.length > 0) {
             const day = pick(free)
@@ -154,7 +157,7 @@ test('Invariante: Jede Folge von Eingaben ergibt den wahren Verbrauch oder eine 
     opened.close()
     fs.rmSync(dir, { recursive: true, force: true })
   }
-  for (const what of ['eintragen', 'ein Stand abgelehnt', 'zwei Stände abgelehnt', 'löschen', 'löschen abgelehnt', 'umstellen', 'Zähler getauscht', 'gegen zwei Tarife getauscht', 'Umstellung vorgerückt', 'NT nachtragen abgelehnt', 'Wechsel abhaken abgelehnt', 'Datum ändern', 'Datum ändern abgelehnt', 'Warnung']) {
-    assert.ok((seen[what] ?? 0) > 3 || process.env.INV_TO, `${what} kam nur ${seen[what] ?? 0}-mal vor: ${JSON.stringify(seen)}`)
+  for (const what of ['eintragen', 'ein Stand abgelehnt', 'zwei Stände abgelehnt', 'löschen', 'löschen abgelehnt', 'Wechsel löschen abgelehnt', 'umstellen', 'Zähler getauscht', 'gegen zwei Tarife getauscht', 'Umstellung vorgerückt', 'NT nachtragen abgelehnt', 'Wechsel abhaken abgelehnt', 'Datum ändern', 'Datum ändern abgelehnt', 'Warnung']) {
+    assert.ok((seen[what] ?? 0) > 1 || process.env.INV_TO, `${what} kam nur ${seen[what] ?? 0}-mal vor: ${JSON.stringify(seen)}`)
   }
 })

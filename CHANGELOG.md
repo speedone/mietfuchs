@@ -237,6 +237,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Hängen an einer Heizanlage mehrere Versorgungszähler, etwa HT und NT der Wärmepumpe getrennt, teilt Mietfuchs eine Rechnung
   über zwei Heizperioden nach Gradtagen. Die Hinweise rieten trotzdem, einen Zählerstand abzulesen. Jetzt sagen sie, warum
   die Stände dort nicht zählen und wo Sie den Anteil selbst eintragen ([#1023](https://github.com/speedone/mietfuchs/issues/1023)).
+- Zähler: Wer eine Ablesung mit Zählerwechsel löschte, den Haken „Zählerwechsel“ entfernte oder ihr Datum über andere Ablesungen
+  hinweg verschob, ließ Mietfuchs den Stand des neuen Zählers gegen den des alten rechnen; Verbrauch und Verteilung waren
+  falsch. Das lehnt Mietfuchs jetzt ab und sagt, wie Sie den Wechsel berichtigen. War der Eintrag ein Versehen, fragt es nach, ob
+  wirklich kein Zähler getauscht wurde. Bekommt eine andere Ablesung ein Datum auf der anderen Seite eines Zählerwechsels, fragt
+  Mietfuchs, ob ihr Stand zu diesem Zähler gehört ([#1334](https://github.com/speedone/mietfuchs/issues/1334)).
 
 ## [0.29.0] – 2026-12-24
 
