@@ -24,7 +24,8 @@ const ROUTES = [...fs.readFileSync(path.join(import.meta.dirname, '..', 'src', '
 const SENTENCE = /fehlt der Einzug oder er ist kein Datum/
 // Antworten mit 200, die den Satz selbst tragen: Übersichten über mehrere Objekte oder Zeiträume, in denen das eine
 // Objekt seinen Grund nennt und die übrigen nicht aufhält.
-const SAYS_IT = new Set(['/api/tax/overview', '/api/tax/overview/years', '/api/cost-per-area', '/api/result-history'])
+// `/api/bank/tenancies`: die Auswahl im Kontoauszug, ein Konto empfängt Mieten mehrerer Häuser (Nachzug zu #1374).
+const SAYS_IT = new Set(['/api/tax/overview', '/api/tax/overview/years', '/api/cost-per-area', '/api/result-history', '/api/bank/tenancies'])
 // Ausnahmen mit Begründung.
 const EXCEPT = new Map([
   ['/api/archive', 'zeigt den gespeicherten Bestand selbst'],

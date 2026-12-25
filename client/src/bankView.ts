@@ -95,6 +95,12 @@ export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 
     const label = tenancies.find((t) => t.id === why.tenancyIds[0])?.label
     return `${tx.amountCents < 0 ? 'Vermutlich eine Rücklastschrift' : 'Vermutlich eine Miete'}${label === undefined ? '' : ` von ${label}`}. Die Mieten dieses Objekts ziehen Sie in einem anderen Programm ein; legen Sie den Umsatz unter „Beiseitelegen“ beiseite. Ist es etwas anderes, wählen Sie das Mietverhältnis.`
   }
+  // #1374: Die IBAN steht (auch) bei einem Mietverhältnis, dessen Objekt sich nicht rechnen lässt. Ohne dessen Soll wäre ein
+  // Vorschlag für ein anderes geraten; den Satz mit dem Mietverhältnis ohne Einzug nennt die Seite oben.
+  if (why.reason === 'unreadableStart') {
+    const label = tenancies.find((t) => t.id === why.tenancyIds[0])?.label
+    return `Kein Vorschlag: Die IBAN steht bei ${label ?? 'einem Mietverhältnis'}, und für dessen Objekt lässt sich nichts berechnen, weil bei einem Mietverhältnis der Einzug fehlt oder kein Datum ist. Tragen Sie ihn in den Stammdaten ein, oder wählen Sie das Mietverhältnis selbst.`
+  }
   // Ein Ausgang ohne Bezug ist meist ein Einkauf: Hier die IBAN beim Mietverhältnis einzutragen hieße, künftig jede Abbuchung
   // dorthin als Auszahlung an den Mieter vorzuschlagen.
   if (tx.amountCents < 0) return 'Ausgang ohne Bezug zu einem Mietverhältnis. Gehört er nicht zur Vermietung, legen Sie ihn unter „Beiseitelegen“ beiseite.'

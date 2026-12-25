@@ -2192,6 +2192,29 @@ const claimsLedgerOf = (stock: Stock, asOf: string): ReturnType<typeof claimsOfS
 // Seite Mietkonto) der Buchungsmonat und der Rückstand heute (Ansicht des laufenden Jahres, über alle Jahre), und aus den
 // aktuellen Abschlüssen die offenen Nachzahlungen und Guthaben (settlementClaims.ts). `sollOnly`: nur das Soll, für
 // den Vorschlag zur Rückfrage beim Einlesen.
+// Objekte mit einem Mietverhältnis ohne lesbaren Einzug (#1374): ihre Kennungen, alle ihre Mietverhältnisse (`blocked`: für sie
+// gibt es im Kontoauszug kein Soll und keinen Vorschlag) und je betroffenem Mietverhältnis der Satz von `requireTenancyStarts`.
+function unreadableStartsOf(tenancies: readonly Pick<Tenancy, 'id' | 'tenantName' | 'unitId' | 'start'>[], units: readonly Pick<Unit, 'id' | 'name' | 'propertyId'>[]): { propertyIds: string[]; blocked: Set<string>; sentences: Map<string, string> } {
+  const propertyOfUnit = new Map(units.map((u) => [u.id, u.propertyId]))
+  const sentences = new Map<string, string>()
+  for (const t of tenancies) {
+    try {
+      requireTenancyStarts([t], units)
+    } catch (e) {
+      if (!(e instanceof TenancyStartMissing)) throw e
+      sentences.set(t.id, e.message)
+    }
+  }
+  const propertyIds = [...new Set(tenancies.flatMap((t) => { const id = propertyOfUnit.get(t.unitId); return sentences.has(t.id) && id !== undefined ? [id] : [] }))]
+  return { propertyIds, blocked: new Set(tenancies.filter((t) => propertyIds.includes(propertyOfUnit.get(t.unitId) ?? '')).map((t) => t.id)), sentences }
+}
+async function blockedTenanciesOf(db: Database): Promise<Set<string>> {
+  const [rows, unitRows] = await Promise.all([
+    db.select({ id: tenanciesTable.id, tenantName: tenanciesTable.tenantName, unitId: tenanciesTable.unitId, start: tenanciesTable.start }).from(tenanciesTable),
+    db.select({ id: unitsTable.id, name: unitsTable.name, propertyId: unitsTable.propertyId }).from(unitsTable),
+  ])
+  return unreadableStartsOf(rows, unitRows).blocked
+}
 async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sollOnly = false } = {}): Promise<Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'rentElsewhere' | 'monthChangesNothing' | 'openTenantClaims'>> {
   const stock = await readStock(db)
   const asOf = today()
@@ -2215,7 +2238,11 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   // #1119: je Mietverhältnis, ab wann ein anderes Programm die Mieten führt (`from: null`: alle Monate).
   const elsewhere = new Map<string, { from: string | null }>()
   // Die Abschlüsse liest `ledgerStatementsOfYear`, wie in `ledgerInputOf`.
+  // #1374: Ein Objekt mit unlesbarem Einzug lässt sich nicht rechnen. Es trägt kein Soll bei und hält die übrigen nicht auf;
+  // `unreadableStartsOf` nennt seine Mietverhältnisse, damit kein Umsatz, der ihnen gehören könnte, einen Vorschlag bekommt.
+  const unreadable = new Set(unreadableStartsOf(stock.tenancies, stock.units).propertyIds)
   for (const property of stock.properties) {
+    if (unreadable.has(property.id)) continue
     for (const year of years) {
       const span = calendarYearPeriod(year)
       const snapshot = snapshotFor(stock, property.id, span)
@@ -2264,6 +2291,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   // mit 0: Der Zweck einer Überweisung kann sie noch nennen (#1220).
   const otherClaims = new Map<string, { designation: string; label: string; openCents: number; number?: string }[]>()
   for (const property of stock.properties) {
+    if (unreadable.has(property.id)) continue
     for (const c of tenantClaimsView(stock, property.id).claims) {
       // Auf einen Mietrückstand aus einem anderen Programm nur mit der Angabe am Objekt (#900, #1119).
       if (takesPayment(c)) otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents, ...(c.number !== undefined ? { number: c.number } : {}) }])
@@ -2307,13 +2335,15 @@ app.get('/api/bank/tenant-claims', async (_req, res) => {
 app.get('/api/bank/tenancies', async (_req, res) => {
   res.json(await readData(async (db) => {
     const [rows, unitRows, propertyRows] = await Promise.all([
-      db.select({ id: tenanciesTable.id, tenantName: tenanciesTable.tenantName, unitId: tenanciesTable.unitId, end: tenanciesTable.end }).from(tenanciesTable),
+      db.select({ id: tenanciesTable.id, tenantName: tenanciesTable.tenantName, unitId: tenanciesTable.unitId, start: tenanciesTable.start, end: tenanciesTable.end }).from(tenanciesTable),
       db.select({ id: unitsTable.id, name: unitsTable.name, propertyId: unitsTable.propertyId }).from(unitsTable),
       db.select({ id: propertiesTable.id, name: propertiesTable.name, archivedOn: propertiesTable.archivedOn, archiveReason: propertiesTable.archiveReason }).from(propertiesTable),
     ])
     const unitOf = new Map(unitRows.map((u) => [u.id, u]))
     const propertyById = new Map(propertyRows.map((p) => [p.id, p]))
     const day = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+    // #1374: der Satz zum unlesbaren Einzug am Mietverhältnis; die Seite nennt ihn, statt ganz gesperrt zu sein
+    const { sentences } = unreadableStartsOf(rows, unitRows)
     return rows.map((t) => {
       const unit = unitOf.get(t.unitId)
       const owner = unit ? propertyById.get(unit.propertyId) : undefined
@@ -2321,7 +2351,7 @@ app.get('/api/bank/tenancies', async (_req, res) => {
       const place = unit ? `, ${unit.name}${property ? ` (${property})` : ''}` : ''
       // `mayHandOver` (#1169): Die Auswahl „Kaution an den Erwerber übergeben“ gibt es nur hier; `handOverQuestion` fragt die Seite vorher
       const question = owner ? handOverQuestion(t, owner) : null
-      return { id: t.id, label: `${t.tenantName}${place}${t.end ? `, bis ${day(t.end)}` : ''}`, ...(owner && handOverProblem(owner) === null ? { mayHandOver: true as const } : {}), ...(question !== null ? { handOverQuestion: question } : {}) }
+      return { id: t.id, label: `${t.tenantName}${place}${t.end ? `, bis ${day(t.end)}` : ''}`, ...(owner && handOverProblem(owner) === null ? { mayHandOver: true as const } : {}), ...(question !== null ? { handOverQuestion: question } : {}), ...(sentences.has(t.id) ? { problem: sentences.get(t.id) } : {}) }
     }).sort((a, b) => compareName(a.label, b.label))
   }))
 })
@@ -2332,7 +2362,7 @@ app.get('/api/bank/open-count', async (_req, res) => {
 app.get('/api/bank/transactions', async (req, res) => {
   const state = req.query.state === 'done' ? 'done' : 'open'
   res.json(await readData(async (db) => {
-    const { views } = await readBankState(db, await bankLedgerOf(db))
+    const { views } = await readBankState(db, await bankLedgerOf(db), await blockedTenanciesOf(db))
     return views.filter((v) => (state === 'open' ? v.openCents !== 0 : v.openCents === 0))
   }))
 })
