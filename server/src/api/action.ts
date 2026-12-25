@@ -1,4 +1,4 @@
-// Was jede Aktion der Schnittstelle benutzt (#1244): Quelle, Aufrufer, Fehler, Objektgrenze, neutrale Bezeichnungen. Die
+// Was jede Aktion der Schnittstelle benutzt (#1244): Quelle, Aufrufer, Fehler, Objektgrenze. Die
 // Regeln dazu stehen im Kopf von handlers.ts, der Weg zu einer neuen Aktion in actions.ts.
 import type * as z from 'zod'
 import type { KeyPermission } from '../../../shared/accessKeys.ts'
@@ -6,7 +6,7 @@ import type { BillingPeriod, CostItem, HeatingPlant, Meter, Payment, Property, R
 import type { Stock } from '../db/read.ts'
 import type { CostSource } from './costs.ts'
 import type { ActionSpec } from './define.ts'
-import type { LabelKind } from './keys.ts'
+import type { FindSource } from './find.ts'
 import type { LedgerSource } from './ledger.ts'
 import type { MeterSource } from './meters.ts'
 import type { ReportSource } from './reports.ts'
@@ -27,14 +27,13 @@ export type Source = {
   costs: CostSource
   ledger: LedgerSource
   reports: ReportSource
+  find: FindSource
 }
 export type Caller = {
   // Die Kennung des Zugangs, für das Gedächtnis seiner Sendungen (sendings.ts)
   keyId: string
   granted: ReadonlySet<KeyPermission>
   properties: 'all' | readonly string[]
-  // Neutrale Bezeichnungen, stabil je Zugang (keys.ts)
-  labels: (kind: LabelKind, ids: readonly string[]) => ReadonlyMap<string, string>
 }
 
 // Ein Satz, der so an das fremde Programm geht: ohne Namen und ohne das, was es geschickt hat
@@ -65,14 +64,6 @@ export function propertyFor(stock: ApiStock, caller: Caller, id: string): Proper
   return property
 }
 
-export type Naming = (id: string, name: string) => string
-// Mit dem Recht der Name, ohne die Bezeichnung. `ids` ist die ganze Gruppe in fester Reihenfolge, damit die Buchstaben
-// nicht davon abhängen, welche Aktion zuerst kam.
-export function naming(caller: Caller, kind: LabelKind, ids: readonly string[]): Naming {
-  if (caller.granted.has('names')) return (_id, name) => name
-  const labels = caller.labels(kind, ids)
-  return (id) => labels.get(id) ?? ''
-}
 export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 export const unitsOf = (stock: ApiStock, propertyId: string): Unit[] => stock.units.filter((u) => u.propertyId === propertyId)
 export function tenanciesOf(stock: ApiStock, propertyId: string): Tenancy[] {

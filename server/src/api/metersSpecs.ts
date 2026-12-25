@@ -1,9 +1,7 @@
 // Die Aktionen zu Zählern und Ablesungen (#1244), nur beschrieben; Rümpfe in meters.ts. Stände und Verbräuche stehen in der
 // Einheit, die daneben steht, nie umgerechnet.
 //
-// **Zählernummer und Marktlokation verlangen „Namen und Kontaktdaten“**: Sie sind Kennnummern einer Verbrauchsstelle, über die
-// Netzbetreiber, Lieferant oder Messdienst den Anschlussnutzer finden (personenbezogen nach Art. 4 Nr. 1 DSGVO, die dort
-// ausdrücklich „Kennnummer“ nennt). Mit Bankdaten haben sie nichts zu tun. Der Name eines Zählers ist Freitext („Bad Weber“).
+// **Die Marktlokation verlangt „Kontakt- und Bankdaten“**: Über sie findet ein Lieferant oder Netzbetreiber den Anschlussnutzer.
 import * as z from 'zod'
 import type { ConsumptionProblem, HcaScale, HeatingRole, Meter, MeterType, Reading, UnitConsumptionReport, UnitConsumptionRow } from '../../../shared/types.ts'
 import { describeAction, inputOf, only, text, type Assert, type Flat, type Same } from './define.ts'
@@ -44,9 +42,9 @@ export const MeterSchema = z.object({
     newStartValue: z.number().describe('Anfangsstand des neuen Geräts'),
   })).describe('Tausch des Geräts unter derselben Kennung. Wurde das neue Gerät als eigener Zähler angelegt, steht es als eigener Eintrag in der Liste'),
   lastReading: z.object({ date: day.describe('Tag der Ablesung'), value: z.number().describe('Stand'), estimated: z.boolean().describe('true: geschätzt statt abgelesen') }).nullable().describe('jüngster Stand bis heute, in der Einheit des Zählers'),
-  name: only('names', z.string(), 'Bezeichnung, die der Vermieter vergeben hat'),
-  meterNumber: only('names', z.string(), 'Zählernummer des heutigen Geräts'),
-  marketLocation: only('names', z.string(), 'Marktlokation (MaLo), elfstellige Nummer der Verbrauchsstelle beim Strom'),
+  name: z.string().optional().describe('Bezeichnung, die der Vermieter vergeben hat'),
+  meterNumber: z.string().optional().describe('Zählernummer des heutigen Geräts'),
+  marketLocation: only('bank', z.string(), 'Marktlokation (MaLo), elfstellige Nummer der Verbrauchsstelle beim Strom'),
 }).meta({ id: 'Meter' })
 
 export const listMeters = describeAction({
@@ -70,7 +68,7 @@ export const ReadingSchema = z.object({
   replacement: z.boolean().describe('true: An diesem Tag wurde das Gerät getauscht'),
   oldEndValue: z.number().nullable().describe('bei replacement der Endstand des alten Geräts; null, wenn er fehlt'),
   interimFor: day.nullable().describe('Zwischenablesung zu einem Mieterwechsel: letzter Tag des bisherigen Nutzers'),
-  estimateReason: only('names', z.string(), 'Begründung einer Schätzung'),
+  estimateReason: z.string().optional().describe('Begründung einer Schätzung'),
 }).meta({ id: 'Reading' })
 
 export const listReadings = describeAction({

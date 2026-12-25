@@ -1,6 +1,6 @@
 // OpenAPI 3.1 aus den Beschreibungen (#1244); 3.1 nimmt JSON Schema 2020-12 unmittelbar.
 import * as z from 'zod'
-import { PERMISSION_LABELS, type ActionSpec } from './define.ts'
+import { permissionText, type ActionSpec } from './define.ts'
 import { REFUSALS } from './writes.ts'
 
 type Json = Record<string, unknown>
@@ -11,7 +11,7 @@ const ERRORS: Record<string, string> = {
   404: 'Das Gesuchte gibt es nicht, oder der Zugang umfasst es nicht.',
   409: 'Der gespeicherte Stand lässt sich nicht lesen.',
   423: 'Der Datenordner ist umgezogen.',
-  429: 'Zu viele Versuche mit ungültigen Schlüsseln.',
+  429: 'Zu viele Abfragen dieses Zugangs auf einmal oder zu viele Versuche mit ungültigen Schlüsseln; Retry-After sagt, nach wie vielen Sekunden es wieder geht.',
   500: 'Unerwarteter Fehler.',
   503: 'Mietfuchs hat gerade keinen Zugriff auf seine Daten.',
 }
@@ -50,7 +50,7 @@ export function openApi(specs: readonly ActionSpec[], version: string): Json {
       paths[spec.path] = {
         post: {
           operationId: spec.name, summary: spec.title, 'x-mietfuchs-writes': true,
-          description: `SCHREIBT: ${spec.description} Nötiges Recht: „${PERMISSION_LABELS[spec.permission]}“.`,
+          description: `SCHREIBT: ${spec.description} ${permissionText(spec.permission)}`,
           requestBody: { required: true, content: { [form ? 'multipart/form-data' : 'application/json']: { schema } } },
           responses: { 201: { description: 'Angenommen, oder schon früher angenommen (dieselbe Antwort)', content: { 'application/json': { schema: convert(spec.output, 'output') } } }, ...failed, ...refused },
         },
@@ -63,7 +63,7 @@ export function openApi(specs: readonly ActionSpec[], version: string): Json {
     }))
     paths[spec.path] = {
       get: {
-        operationId: spec.name, summary: spec.title, description: `${spec.description} Nötiges Recht: „${PERMISSION_LABELS[spec.permission]}“.`, parameters,
+        operationId: spec.name, summary: spec.title, description: `${spec.description} ${permissionText(spec.permission)}`, parameters,
         responses: { 200: { description: 'Die Antwort', content: { 'application/json': { schema: convert(spec.output, 'output') } } }, ...failed },
       },
     }

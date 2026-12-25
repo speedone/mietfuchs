@@ -11,8 +11,7 @@ import { keyBody, newDir } from '../testing/apiV1.ts'
 import { apiErrors } from '../src/api/routes.ts'
 import { RouteProblem } from '../src/requestContext.ts'
 import { createAccessKeys } from '../src/api/keysServer.ts'
-import { bearerOf, carriesKey, createKeyStore, KEYS_FILE, keyHashOf, letterOf, newKey } from '../src/api/keys.ts'
-import { safeBasis, safeCategory, safeKeyLabel, safeSteps } from '../src/api/safeText.ts'
+import { bearerOf, carriesKey, createKeyStore, KEYS_FILE, keyHashOf, newKey } from '../src/api/keys.ts'
 
 const TODAY = '2026-05-10'
 function setup({ now = Date.parse(`${TODAY}T10:00:00Z`) } = {}) {
@@ -57,7 +56,7 @@ test('Zugang: widerrufen und abgelaufen gelten nicht, am letzten Tag noch', () =
 
 test('Zugang: Eine beschädigte Datei öffnet nichts, ein unbekanntes Recht gilt nicht', () => {
   const t = setup()
-  const { key } = t.open().create(keyBody({ permissions: ['read', 'names'] }), [])
+  const { key } = t.open().create(keyBody({ permissions: ['read', 'bank'] }), [])
   const good = t.read()
   const write = (change: (entry: any) => void) => {
     const next = structuredClone(good)
@@ -108,11 +107,11 @@ test('Zugang: Angaben werden geprüft', () => {
   assert.throws(() => store.create(null, []), /Namen/)
   store.create(keyBody({ name: 'Doppelt' }), [])
   refused({ name: 'doppelt' }, /gibt es schon/)
-  // Jedes Recht nur auf Wunsch; Namen und Bankdaten bringen das Lesen mit, Schreiben nicht
+  // Jedes Recht nur auf Wunsch; Kontakt- und Bankdaten bringen das Lesen mit, Schreiben nicht
   refused({ permissions: [] }, /mindestens ein Recht/)
   const rights = (name: string, permissions: KeyPermission[]) => store.create(keyBody({ name, permissions }), []).entry.permissions
   assert.deepEqual(rights('liest', ['read']), ['read'])
-  assert.deepEqual(rights('nennt', ['names']), ['read', 'names'])
+  assert.deepEqual(rights('Bank', ['bank']), ['read', 'bank'])
   assert.deepEqual(rights('schreibt', ['addReceipts', 'writeReadings']), ['writeReadings', 'addReceipts'])
 })
 
@@ -132,20 +131,19 @@ test('Zugang: Zuletzt benutzt steht genau in der Liste und höchstens stündlich
   assert.notEqual(t.read().keys[0].lastUsedAt, first)
 })
 
-test('Zugang: Bezeichnungen bleiben, wenn Mietverhältnisse dazukommen oder wegfallen, und gelten je Zugang', () => {
+// Die erste Vorschau kannte das Recht `names` und merkte sich je Zugang Bezeichnungen wie „Mieter A“
+test('Zugang: Ein Eintrag aus einer früheren Vorschau gilt weiter, überzählige Angaben zählen nicht', () => {
   const t = setup()
+  const { key, entry } = t.open().create(keyBody(), [])
+  const file = t.read()
+  Object.assign(file.keys[0], { permissions: ['read', 'names'], labels: { property: ['o'], unit: [], tenancy: ['t1'] } })
+  fs.writeFileSync(t.file, JSON.stringify(file))
   const store = t.open()
-  const a = store.create(keyBody({ name: 'A' }), []).entry.id
-  const b = store.create(keyBody({ name: 'B' }), []).entry.id
-  assert.deepEqual([...store.labels(a, 'tenancy', ['t1', 't2'])], [['t1', 'Mieter A'], ['t2', 'Mieter B']])
-  // t1 ist gelöscht, t0 kommt dazu: Der Buchstabe A wird nicht neu vergeben
-  const later = t.open().labels(a, 'tenancy', ['t0', 't2'])
-  assert.equal(later.get('t2'), 'Mieter B')
-  assert.equal(later.get('t0'), 'Mieter C')
-  // Ein anderer Zugang zählt für sich: Aus Lücken lässt sich nicht auf Objekte schließen, die er nicht sieht
-  assert.equal(store.labels(b, 'tenancy', ['t2']).get('t2'), 'Mieter A')
-  assert.equal(store.labels(b, 'unit', ['u9']).get('u9'), 'Einheit 1')
-  assert.deepEqual([0, 25, 26, 51, 52, 701, 702].map(letterOf), ['A', 'Z', 'AA', 'AZ', 'BA', 'ZZ', 'AAA'])
+  assert.equal(store.problem(), null)
+  const m = store.match(key)
+  assert.deepEqual(m.status === 'ok' && m.key.permissions, ['read'])
+  store.noteUsed(entry.id)
+  assert.equal(t.open().match(key).status, 'ok')
 })
 
 test('Zugang: Die Kopfzeile Authorization', () => {
@@ -155,25 +153,6 @@ test('Zugang: Die Kopfzeile Authorization', () => {
   for (const other of [undefined, '', 'Bearer', 'Basic abc', key, `Bearer ${key} noch etwas`]) assert.equal(bearerOf(other), null, String(other))
   assert.equal(carriesKey(`Bearer ${key}x`), true, 'auch ein ungültiger')
   assert.equal(carriesKey('Bearer etwas-anderes'), false, 'die Anmeldung eines Proxys davor zählt nicht')
-})
-
-test('Texte ohne Namensrecht: nur bekannte Formen, Freitext in keiner Verkleidung', () => {
-  for (const ok of ['62,5 von 240 m²', '1 von 3 Einheiten · 181/365 Tage', '365 von 1.095 Personentagen (davon 31 Leerstand)', '62 von 240 m² 01.01.–30.06.2025; 62 von 180 m² 01.07.–31.12.2025', '85 von 1.000 MEA · Kosten der Gemeinschaft 7.200,00 €']) {
-    assert.equal(safeBasis(ok), ok)
-  }
-  for (const bad of ['Direktzuordnung EG links', 'Direktzuordnung 0170 1234567', '62 von 240 m²; Frau Weber', '62 von 240 m²\nFrau Weber', '12 von 40 Weber', '12 von 40 m³ (gemessen); geschätzt: „Bad Weber“ Stand vom 31.12.2025', 'Anzeige vom 01.02.2025']) {
-    assert.equal(safeBasis(bad), null, bad)
-  }
-  const step = (label: string, value: string) => ({ label, value })
-  const good = [step('Rechnungsbetrag', '1.234,56 €'), step('Umlageschlüssel', 'Wohnfläche'), step('Rechnung', '1.234,56 € × 25,123456 % = 310,1655 €'), step('Ergebnis, auf Cent gerundet', '-0,05 €')]
-  assert.deepEqual(safeSteps(good), { steps: good, complete: true })
-  for (const bad of [step('Grundlage der Schätzung', '1,00 €'), step('Rechnungsbetrag', 'Weber'), step('Rechnungsbetrag', '1,00 € Weber'), step('Umlageschlüssel', 'Weber'), step('constructor', '1,00 €'), step('davon Leerstand', 'EG rechts: 31 Tage × 1 Person = 31 Personentage')]) {
-    assert.deepEqual(safeSteps([bad]), { steps: [], complete: false }, JSON.stringify(bad))
-  }
-  assert.equal(safeCategory('Grundsteuer'), 'Grundsteuer')
-  assert.equal(safeCategory('Hausmeister Weber'), 'Andere Kostenart')
-  assert.equal(safeKeyLabel({ key: 'area', keyLabel: 'Fläche Weber' }), 'Wohnfläche')
-  assert.equal(safeKeyLabel({ keyLabel: 'Weber' }), 'Anderer Schlüssel')
 })
 
 test('Zugang: Wer während des Anlegens die Berechtigung verliert, bekommt keinen', async () => {

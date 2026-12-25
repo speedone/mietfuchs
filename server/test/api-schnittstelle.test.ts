@@ -1,5 +1,5 @@
 // Die Schnittstelle /api/v1 (#1244) gegen den echten Server: Tür, Verwaltung der Zugänge, Objektgrenze, Zahlen gegen die
-// interne Route, OpenAPI gegen echte Antworten. Was ohne das Recht auf Namen fehlt, prüft api-schnittstelle-namen.test.ts.
+// interne Route, OpenAPI gegen echte Antworten. Welche Texte hinausgehen, prüft api-schnittstelle-texte.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -197,9 +197,6 @@ test('Schnittstelle: Die Objektgrenze gilt für jede Aktion und jeden Verweis, d
     const across = await call(s, key, `/properties/${first.id}/settlements/2024/statements/${foreignTenancy}`)
     assert.equal(across.status, 404)
     assert.ok(!(await crawl(s, key, [2024, 2025])).some((a) => a.text.includes(second.id) || a.text.includes(foreignTenancy)))
-    // Bezeichnungen zählen je Zugang ab A
-    const { key: other } = await createKey(s, { name: 'zwei', properties: [second.id] })
-    assert.equal((await call(s, other, `/properties/${second.id}/tenancies`)).body.tenancies[0].tenantName, 'Mieter A')
   } finally {
     await s.stop()
   }
@@ -283,7 +280,7 @@ for (const fixture of ['0.13.1', '0.19.0+heizung', '0.28.0', '0.28.0+heizung']) 
     try {
       const { key } = await createKey(s)
       assert.ok(await assertSameNumbers(s, key, [2023, 2024, 2025]) > 5)
-      const { key: full } = await createKey(s, { name: 'alles', permissions: ['read', 'names', 'bank'] })
+      const { key: full } = await createKey(s, { name: 'alles', permissions: ['read', 'bank'] })
       const { body: doc } = await call(s, key, '/openapi.json')
       assert.equal(doc.openapi, '3.1.0')
       assert.deepEqual(Object.keys(doc.paths), [...ACTIONS.map((a) => a.spec), ...WRITES].map((x) => x.path))
@@ -479,7 +476,7 @@ test('Schnittstelle: Ein festgeschriebener Stand mit unbekannten Werten gibt den
   }
 })
 
-test('Schnittstelle: Ein Stellplatz als eigener Posten steht mit Miete da, seine Bezeichnung nur mit Namensrecht', async () => {
+test('Schnittstelle: Ein Stellplatz als eigener Posten steht mit Miete und Bezeichnung da', async () => {
   const s = await startFixture('0.28.0')
   try {
     const c = await besideServer(s.dataDir)
@@ -487,15 +484,11 @@ test('Schnittstelle: Ein Stellplatz als eigener Posten steht mit Miete da, seine
     c.exec(`INSERT INTO tenancy_parking (tenancy_id, mode, label) VALUES ('${first}', 'separate', 'Garage Weber'), ('${second}', 'included', 'Hof Weber')`)
     c.exec(`INSERT INTO parking_rents (tenancy_id, "from", monthly_cents) VALUES ('${first}', '2025-01', 6000)`)
     c.close()
-    const list = async (permissions: ('read' | 'names')[]) => {
-      const { key } = await createKey(s, { name: permissions.join(), permissions })
-      const all: any[] = []
-      for (const p of (await call(s, key, '/properties')).body.properties) all.push(...(await call(s, key, `/properties/${p.id}/tenancies`)).body.tenancies)
-      return [first, second].map((id) => all.find((t) => t.id === id)).map((t) => [t.parkingRents, t.parkingLabel])
-    }
+    const { key } = await createKey(s)
+    const all: any[] = []
+    for (const p of (await call(s, key, '/properties')).body.properties) all.push(...(await call(s, key, `/properties/${p.id}/tenancies`)).body.tenancies)
     const rents = [{ from: '2025-01', monthlyCents: 6000, basis: null }]
-    assert.deepEqual(await list(['read']), [[rents, undefined], [[], undefined]])
-    assert.deepEqual(await list(['read', 'names']), [[rents, 'Garage Weber'], [[], 'Hof Weber']])
+    assert.deepEqual([first, second].map((id) => all.find((t) => t.id === id)).map((t) => [t.parkingRents, t.parkingLabel]), [[rents, 'Garage Weber'], [[], 'Hof Weber']])
   } finally {
     await s.stop()
   }

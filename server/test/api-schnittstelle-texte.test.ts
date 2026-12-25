@@ -1,10 +1,10 @@
-// Ohne das Recht auf Namen und Kontaktdaten verlässt kein Name, keine Anschrift, keine IBAN und kein Freitext Mietfuchs
-// (#1244). Zwei Netze, beide gelten von selbst für jede neue Aktion in `ACTIONS`:
+// Was die Schnittstelle an Texten herausgibt (#1244). Kontakt- und Bankdaten stehen nur mit ihrem Recht in einer Antwort, Notizen
+// nie, und Texte eines Objekts nie bei einem Zugang für ein anderes. Beide Netze gelten von selbst für jede neue Aktion:
 //
-// - **Am Schema**: Jedes Textfeld ohne `only` steht mit Grund in `OPEN_TEXT`. Ein neues fällt hier auf, auch wenn kein Bestand
-//   es füllt.
-// - **Am Bestand**: Jede Spalte mit Freitext trägt ein eindeutiges Merkwort, leere Tabellen bekommen dafür eine Zeile. Was
-//   sich nicht füllen lässt, steht ausdrücklich in `WITHOUT_MARK`; ausgenommen sind Kennungen, Tage und Auswahlwerte.
+// - **Am Schema**: Ein Feld, das nach E-Mail, Telefon, abweichender Anschrift, IBAN oder Marktlokation heißt, trägt `only('bank', …)`.
+// - **Am Bestand**: Jede Spalte mit Freitext trägt ein eindeutiges Merkwort, leere Tabellen bekommen dafür eine Zeile. Welche
+//   Spalten hinausgehen, steht in `FREED` und in den Themen; jede andere ist ein Fehler. Was sich nicht füllen lässt, steht
+//   ausdrücklich in `WITHOUT_MARK`; ausgenommen sind Kennungen, Tage und Auswahlwerte.
 import * as z from 'zod'
 import { neededFor, only } from '../src/api/define.ts'
 import { ACTIONS } from '../src/api/actions.ts'
@@ -15,94 +15,31 @@ import { besideServer, rawRequest, type Server } from '../testing/api.ts'
 import { bearer, call, crawl, createKey, startFixture, THEMES, type Answer } from '../testing/apiV1.ts'
 
 // ---------- Am Schema ----------
-// Grund, warum ein Textfeld ohne eigenes Recht hinausgehen darf → `aktion.feld` (Listen ohne Klammern)
-const OPEN_TEXT: Record<string, readonly string[]> = {
-  'Kennung eines Datensatzes': [
-    'get_settlement.landlord.rows.costItemId', 'get_settlement.statements.tenancyId', 'get_settlement.statements.unitId',
-    'get_settlement.undistributed.costItemId', 'get_settlement.undistributed.tenancyIds', 'get_settlement.withoutSettlement.tenancyId',
-    'get_statement.rows.costItemId', 'get_statement.tenancyId', 'get_statement.unitId', 'list_properties.properties.id', 'list_tenancies.tenancies.id',
-    'list_tenancies.tenancies.unitId', 'list_units.units.id', 'list_units.units.parentUnitId', 'list_units.units.propertyId',
-    'list_meters.meters.id', 'list_meters.meters.unitId', 'list_meters.meters.heatingPlantId', 'list_readings.readings.id', 'list_readings.readings.meterId',
-    'get_consumption.rows.unitId', 'get_consumption.rows.meterIds', 'get_consumption.rows.tenants.tenancyId', 'get_consumption.meters.meterId',
-    'get_consumption.subMeters.costItemId', 'get_consumption.subMeters.mainMeterId', 'get_consumption.subMeters.unitMeterIds',
-    'get_consumption.subMeters.commonMeterIds', 'list_costs.costs.id', 'list_costs.costs.unitIds', 'get_heating_settlements.settlements.heatingPlantId',
-    'get_heating_settlements.settlements.statements.tenancyId', 'get_heating_settlements.settlements.statements.unitId',
-    'get_heating_settlements.settlements.statements.rows.costItemId', 'get_heating_settlements.settlements.landlord.rows.costItemId',
-    'get_heating_settlements.settlements.undistributed.costItemId', 'get_heating_settlements.settlements.undistributed.tenancyIds',
-    'get_heating_settlements.settlements.withoutSettlement.tenancyId', 'list_open_items.accounts.tenancyId', 'list_open_items.accounts.unitId',
-    'list_open_items.accounts.claims.claimId', 'list_open_items.accounts.claims.heatingPlantId', 'get_rent_account.claims.heatingPlantId', 'list_open_items.accounts.claims.costItemId', 'list_open_items.accounts.claims.installmentPlanId',
-    'list_open_items.accounts.claims.payments.paymentId', 'get_rent_account.tenancyId', 'get_rent_account.unitId', 'get_rent_account.months.payments.paymentId',
-    'get_rent_account.payments.id', 'get_rent_account.claims.claimId', 'get_rent_account.claims.costItemId', 'get_rent_account.claims.installmentPlanId',
-    'get_rent_account.claims.payments.paymentId', 'get_rent_account.unassignedPayments.paymentId', 'list_installment_plans.plans.id',
-    'list_installment_plans.plans.tenancyId', 'list_installment_plans.plans.unitId', 'list_deposits.deposits.tenancyId', 'list_deposits.deposits.unitId',
-    'list_deposits.deposits.entries.id', 'list_deadlines.deadlines.id', 'list_deadlines.deadlines.tenancyId', 'list_deadlines.deadlines.unitId',
-    'list_deadlines.deadlines.heatingPlantId', 'list_deadlines.deadlines.meterId', 'get_vacancy.units.unitId',
-    'get_vacancy.units.parentUnitId',
-  ],
-  'Kennung aus dem Stand, nur wenn es sie im Objekt gibt (`subjectOf`)': ['list_notices.notices.subjectId'],
-  'Zeitpunkt, Monat oder Bezeichnung des Zeitraums, von Mietfuchs gebildet': [
-    'get_settlement.closedAt', 'get_settlement.period.key', 'get_settlement.period.label', 'get_statement.period.key', 'get_statement.period.label',
-    'list_properties.properties.currentPeriod.key', 'list_properties.properties.currentPeriod.label', 'list_properties.properties.previousPeriod.key',
-    'list_properties.properties.previousPeriod.label', 'list_tenancies.tenancies.baseRents.from', 'list_tenancies.tenancies.flatRates.from',
-    'list_tenancies.tenancies.heatingPrepayments.from', 'list_tenancies.tenancies.prepayments.from',
-    'list_tenancies.tenancies.parkingRents.from', 'get_consumption.period.key', 'get_consumption.period.label', 'get_consumption.previousPeriod.key',
-    'get_consumption.previousPeriod.label', 'list_costs.period.key', 'list_costs.period.label', 'list_costs.costs.heatingPeriod.key',
-    'list_costs.costs.heatingPeriod.label', 'get_cost_comparison.current.period.key', 'get_cost_comparison.current.period.label',
-    'get_cost_comparison.previous.period.key', 'get_cost_comparison.previous.period.label', 'get_heating_settlements.period.key',
-    'get_heating_settlements.period.label', 'get_heating_settlements.settlements.heatingPeriod.key', 'get_heating_settlements.settlements.heatingPeriod.label',
-    'get_heating_settlements.settlements.closedAt', 'list_open_items.rentElsewhereFrom', 'list_open_items.accounts.rent.arrearsMonths.month',
-    'list_open_items.accounts.claims.periodKey', 'list_open_items.accounts.claims.heatingPeriodKey', 'get_rent_account.rentElsewhereFrom',
-    'get_rent_account.recordedFrom', 'get_rent_account.arrearsMonths.month', 'get_rent_account.months.month', 'get_rent_account.payments.designatedMonth',
-    'get_rent_account.claims.periodKey', 'get_rent_account.claims.heatingPeriodKey', 'list_installment_plans.plans.months.month',
-    'list_deadlines.deadlines.periodKey', 'list_deadlines.deadlines.heatingPeriodKey', 'list_deadlines.deadlines.effectiveFrom', 'list_notices.period.key',
-    'list_notices.period.label',
-  ],
-  'fester Wortlaut von Mietfuchs (NOTICE_KINDS, Titel der Fristen, CASH_LABELS, Fundstellen); ein code aus dem Stand nur, wenn NOTICE_KINDS ihn kennt': [
-    'get_settlement.notices.code', 'get_settlement.notices.title',
-    'get_consumption.meters.notices.code', 'get_consumption.meters.notices.title', 'get_heating_settlements.settlements.notices.code',
-    'get_heating_settlements.settlements.notices.title', 'list_deadlines.deadlines.title', 'list_deadlines.deadlines.norm', 'list_notices.notices.code',
-    'list_notices.notices.title', 'get_cash_flow.years.income.label', 'get_cash_flow.years.expenses.label',
-  ],
-  'Bezeichnung: ohne das Recht neutral (`naming`)': [
-    'get_settlement.statements.tenantName', 'get_settlement.statements.unitName', 'get_settlement.withoutSettlement.tenantName',
-    'get_statement.tenantName', 'get_statement.unitName', 'list_properties.properties.name', 'list_tenancies.tenancies.tenantName',
-    'list_units.units.name',
-    'list_meters.meters.unitName', 'get_consumption.rows.unitName', 'get_consumption.rows.tenants.tenantName',
-    'get_heating_settlements.settlements.statements.tenantName', 'get_heating_settlements.settlements.statements.unitName',
-    'get_heating_settlements.settlements.withoutSettlement.tenantName', 'list_open_items.accounts.tenantName', 'list_open_items.accounts.unitName',
-    'get_rent_account.tenantName', 'get_rent_account.unitName', 'list_installment_plans.plans.tenantName', 'list_installment_plans.plans.unitName',
-    'list_deposits.deposits.tenantName', 'list_deposits.deposits.unitName', 'list_deadlines.deadlines.tenantName', 'list_deadlines.deadlines.unitName',
-    'get_vacancy.units.unitName',
-  ],
-  'ohne das Recht nur bekannte Formen (safeText.ts)': [
-    'get_settlement.landlord.rows.category', 'get_statement.rows.basisText', 'get_statement.rows.category', 'get_statement.rows.keyLabel',
-    'get_statement.rows.steps.label', 'get_statement.rows.steps.value',
-    'list_meters.meters.unit', 'list_readings.readings.unit', 'get_consumption.rows.unit', 'get_consumption.meters.unit', 'list_costs.costs.category',
-    'list_costs.costs.keyLabel', 'get_cost_comparison.categories.category', 'get_heating_settlements.settlements.statements.rows.category',
-    'get_heating_settlements.settlements.statements.rows.keyLabel', 'get_heating_settlements.settlements.statements.rows.basisText',
-    'get_heating_settlements.settlements.statements.rows.steps.label', 'get_heating_settlements.settlements.statements.rows.steps.value',
-    'get_heating_settlements.settlements.landlord.rows.category',
-  ],
-}
-// Jedes Textfeld einer Antwort, das nicht an ein weiteres Recht gebunden ist. Eine Art, die hier nicht steht, ist ein Fehler:
-// Was `z.unknown()` oder `z.record()` heraus lässt, sieht niemand.
-function openTextOf(schema: z.core.$ZodType, at: string): string[] {
-  if (neededFor(schema) !== undefined) return []
-  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) return openTextOf(schema.unwrap(), at)
-  if (schema instanceof z.ZodArray) return openTextOf(schema.element, at)
-  if (schema instanceof z.ZodObject) return Object.entries(schema.shape).flatMap(([k, field]) => openTextOf(field as z.core.$ZodType, `${at}.${k}`))
-  if (schema instanceof z.ZodString) return [at]
+// Jedes Textfeld einer Antwort mit dem Recht, das es verlangt. Eine Art, die hier nicht steht, ist ein Fehler: Was `z.unknown()`
+// oder `z.record()` heraus lässt, sieht niemand.
+type TextField = { at: string, need: string | undefined }
+function textsOf(schema: z.core.$ZodType, at: string, above?: string): TextField[] {
+  const need = neededFor(schema) ?? above
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) return textsOf(schema.unwrap(), at, need)
+  if (schema instanceof z.ZodArray) return textsOf(schema.element, at, need)
+  if (schema instanceof z.ZodObject) return Object.entries(schema.shape).flatMap(([k, field]) => textsOf(field as z.core.$ZodType, `${at}.${k}`, need))
+  if (schema instanceof z.ZodString) return [{ at, need }]
   if (schema instanceof z.ZodEnum || schema instanceof z.ZodNumber || schema instanceof z.ZodBoolean || schema instanceof z.ZodLiteral || schema instanceof z.ZodISODate) return []
   return assert.fail(`${at}: Art ${schema._zod.def.type} kennt die Prüfung nicht`)
 }
-test('Schema: Jedes Textfeld ohne eigenes Recht steht mit Grund in der Liste', () => {
-  const found = ACTIONS.flatMap((a) => openTextOf(a.spec.output, a.spec.name)).sort()
-  assert.deepEqual(found, Object.values(OPEN_TEXT).flat().sort(), 'Neues Textfeld: mit `only` an ein Recht binden oder hier mit Grund eintragen')
+const CONTACT = /\.(?:\w*(?:iban|mail|phone|marketlocation|contact|correspondence)\w*)$/i
+test('Schema: Kontakt- und Bankdaten tragen ihr Recht, sonst nichts', () => {
+  const fields = ACTIONS.flatMap((a) => textsOf(a.spec.output, a.spec.name))
+  assert.deepEqual(fields.filter((x) => (x.need === 'bank') !== CONTACT.test(x.at)), [])
+  assert.deepEqual(fields.filter((x) => x.need !== undefined).map((x) => x.at).sort(), [
+    'list_meters.meters.marketLocation', 'list_properties.properties.iban', 'list_tenancies.tenancies.correspondenceAddress', 'list_tenancies.tenancies.email', 'list_tenancies.tenancies.iban',
+    'list_tenancies.tenancies.phone', 'search_records.hits.contact', 'search_records.hits.iban',
+  ])
 })
-test('Schema: Die Prüfung findet ein Textfeld ohne Recht, in Listen und verschachtelt, und übergeht das mit Recht', () => {
-  const label = z.object({ parkingLabel: z.string().nullable(), checked: only('names', z.string(), 'Name') })
-  assert.deepEqual(openTextOf(z.object({ tenancies: z.array(label) }), 'list_tenancies'), ['list_tenancies.tenancies.parkingLabel'])
-  assert.throws(() => openTextOf(z.object({ rest: z.unknown() }), 'x'), /x\.rest/)
+test('Schema: Die Prüfung findet eine IBAN ohne Recht, in Listen und verschachtelt', () => {
+  const tenancy = z.object({ iban: z.string().nullable(), email: only('bank', z.string(), 'E-Mail') })
+  assert.deepEqual(textsOf(z.object({ tenancies: z.array(tenancy) }), 'x'), [{ at: 'x.tenancies.iban', need: undefined }, { at: 'x.tenancies.email', need: 'bank' }])
+  assert.throws(() => textsOf(z.object({ rest: z.unknown() }), 'x'), /x\.rest/)
 })
 
 // Jeder Auswahlwert, der hinausgeht, ist an seiner Stelle erklärt: Ein Programm oder eine KI sieht nur den Code. `said` sind
@@ -144,7 +81,7 @@ const FIXED_VALUES = new Set<string>([
   'heating_plants.heat_delivery_since', 'heating_plants.new_building_first_use', 'letter_design.logo_file', 'letter_design.paper_file', 'letter_design.paper_next_file',
   'property_letter_designs.logo_file', 'property_letter_designs.paper_file', 'property_letter_designs.paper_next_file', 'properties.code', 'tenancies.code', 'payments.designated_settlement',
   'payments.designated_claim', 'payments.designated_component', 'installment_plans.designation', 'equipment.kind', 'damages.kind', 'documents.lock_rule', 'documents.retain_rule', 'issued_invoices.lock_rule', 'cost_items.input_vat_by_rate', 'law_overrides.value_json',
-  'report_views.report', 'equipment_duty_settings.duty_key', 'equipment_duty_settings.due_override',
+  'report_views.report', 'equipment_duty_settings.duty_key', 'equipment_duty_settings.due_override', 'uploads.file', 'assessments.file', 'assessment_lines.input_vat_by_rate',
 ])
 // Freitext, der in keinem der beiden Bestände ein Merkwort bekommt (`*`: die ganze Tabelle). Wer etwas davon über die
 // Schnittstelle herausgibt, legt es in `ROWS` oder `SPECIAL` an und streicht es hier.
@@ -176,6 +113,7 @@ const SPECIAL: Record<string, string> = {
   'issued_invoices.model': `UPDATE issued_invoices SET model = ${JSON_MARK('issued_invoices')}`,
   'equipment.answers': `UPDATE equipment SET answers = ${JSON_MARK('equipment')}`,
   'report_views.settings': `UPDATE report_views SET settings = ${JSON_MARK('report_views')}`,
+  'assessments.e_invoice_notes': `UPDATE assessments SET e_invoice_notes = '["${MARK}-e_invoice_notes"]'`,
   'api_sendings.answer': `UPDATE api_sendings SET answer = ${JSON_MARK('api_sendings')}`,
   'documents.text': `UPDATE documents SET kind = 'notiz', file = NULL, text = ${mark('documents-text')} WHERE rowid = (SELECT max(rowid) FROM documents)`,
   'readings.estimate_reason': `UPDATE readings SET estimated = 1, estimate_reason = ${mark('readings-estimate_reason')} WHERE rowid = (SELECT max(rowid) FROM readings)`,
@@ -238,7 +176,7 @@ async function poison(s: Server): Promise<Set<string>> {
   const c = await besideServer(s.dataDir)
   const marked = new Set<string>()
   try {
-    for (const theme of THEMES) theme.seed?.(c)
+    for (const theme of THEMES) theme.seed?.(c, s.dataDir)
     const tables = c.rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map(([t]) => String(t)).filter((t) => !SKIPPED_TABLES.test(t))
     const isEmpty = (t: string): boolean => c.rows(`SELECT 1 FROM ${quote(t)} LIMIT 1`).length === 0
     const free = new Map(tables.map((t) => [t, columnsOf(c, t).filter((k) => isFree(t, k) && choicesOf(sqlOf(c, t), k.name) === undefined)]))
@@ -290,39 +228,55 @@ async function everything(s: Server, key: string): Promise<Answer[]> {
   return answers
 }
 
+// Spalten, deren Text mit „Daten lesen“ hinausgeht; dazu die der Themen (`THEMES[].texts`)
+const FREED = [
+  'tenancies.tenant_name', 'tenancies.tenant_number', 'units.name', 'units.floor', 'units.address', 'properties.name', 'properties.address', 'properties.landlord_name',
+  'cost_items.description', 'cost_items.category', 'tenancy_parking.label',
+]
+// Nur in Hinweisen, die nicht jeder Bestand auslöst
+const IN_NOTICES = ['fuel_deliveries.label']
+const BANK = ['properties.iban', 'tenancies.iban', 'tenancies.email', 'tenancies.phone', 'tenancies.correspondence_address', 'meters.market_location']
+const wordOf = (column: string): string => column.replace('.', '-')
+// Der Text einer Spalte und die Zeile, aus der er kommt
+const wordsIn = (answers: readonly Answer[]) => answers.flatMap((a) => [...a.text.matchAll(new RegExp(`${MARK}-([a-z_]+-[a-z_]+)-(\\d+)`, 'g'))].map((m) => ({ word: m[1] ?? '', row: Number(m[2]), at: a.path })))
+
 for (const fixture of ['0.28.0', '0.28.0+heizung']) {
-  test(`Ohne Namensrecht: kein Merkwort in keiner Antwort, Bestand der Version ${fixture}`, async () => {
+  test(`Texte: Kontakt- und Bankdaten nur mit Recht, Notizen nie, nichts aus einem anderen Objekt, Bestand der Version ${fixture}`, async () => {
     const s = await startFixture(fixture)
     try {
       const marked = await poison(s)
-      const needed = ['tenancies.tenant_name', 'tenancies.email', 'tenancies.phone', 'tenancies.correspondence_address', 'tenancies.letter_salutation', 'tenancies.iban', 'tenancies.notes', 'tenancies.tenant_number', 'tenancies.deposit_hold_note',
-        'units.name', 'units.floor', 'units.address', 'units.notes', 'properties.name', 'properties.address', 'properties.landlord_name', 'properties.iban', 'cost_items.description', 'cost_items.vendor', 'cost_items.note', 'cost_items.category', 'settings.landlord_name', 'settings.iban']
+      const needed = [...FREED, ...BANK.slice(0, 5), 'tenancies.letter_salutation', 'tenancies.notes', 'tenancies.deposit_hold_note', 'units.notes', 'cost_items.note', 'settings.landlord_name', 'settings.iban']
       for (const column of [...needed, ...(fixture.includes('heizung') ? ['heating_plants.name'] : ['meters.name', 'readings.note']), ...THEMES.flatMap((t) => t.marked ?? [])]) assert.ok(marked.has(column), `${column} trägt kein Merkwort`)
+      const texts = [...new Set([...FREED, ...THEMES.flatMap((t) => t.texts ?? [])])].map(wordOf)
 
       const { key } = await createKey(s, { name: 'nur lesen' })
-      for (const a of await everything(s, key)) {
-        const found = new RegExp(`.{0,80}${MARK}.{0,80}`, 'i').exec(a.text)
-        assert.equal(found, null, `${a.path}: ${found?.[0]}`)
-      }
+      const plain = await everything(s, key)
+      const words = wordsIn(plain)
+      assert.deepEqual(words.filter((x) => ![...texts, ...IN_NOTICES.map(wordOf)].includes(x.word)), [], 'Neuer Text: in FREED oder beim Thema eintragen, wenn er hinausgehen soll')
+      for (const word of texts) assert.ok(words.some((x) => x.word === word), word)
+      assert.ok(plain.some((a) => a.text.includes(`${MARK}-stand`)), 'Text aus einem festgeschriebenen Stand')
+      for (const a of plain) if (a.path !== '/openapi.json') assert.doesNotMatch(a.text, /"(?:iban|email|phone|marketLocation|contact|correspondenceAddress)":/, a.path)
       for (const urlPath of ['/api/v1/properties', '/api/v1/unbekannt']) {
         const { headers } = await rawRequest(s.base, { urlPath, headers: bearer(key) })
         assert.ok(!JSON.stringify(headers).includes(MARK))
       }
 
-      // Mit dem Recht sind sie da (die Suche oben greift also), Bankdaten und Notizen aber nicht
-      const { key: named } = await createKey(s, { name: 'mit Namen', permissions: ['read', 'names'] })
-      const freed = THEMES.flatMap((t) => t.names ?? []).map((x) => x.replace('.', '-'))
-      const withNames = (await everything(s, named)).map((a) => a.text).join('\n')
-      for (const word of ['tenancies-tenant_name', 'tenancies-email', 'tenancies-phone', 'tenancies-correspondence_address', 'units-name', 'units-floor', 'properties-name', 'properties-address', 'cost_items-description', 'stand', ...freed]) assert.ok(withNames.includes(`${MARK}-${word}`), word)
-      assert.ok(!/iban/i.test(withNames.replaceAll(/"description":"[^"]*nur mit dem Recht[^"]*"/g, '').replaceAll(/"iban":\{/g, '')), 'keine IBAN')
-      // Notizen gibt es nie, außer ein Thema nennt die Spalte ausdrücklich
-      const rest = freed.reduce((text, word) => text.replaceAll(`${MARK}-${word}-`, ''), withNames)
-      for (const word of ['notes', 'hold_note', 'vendor', '_note-']) assert.ok(!rest.includes(word), word)
-
-      // Bankdaten sind für sich zu vergeben und bringen keine Namen mit
       const { key: bank } = await createKey(s, { name: 'Bank', permissions: ['read', 'bank'] })
-      const words = new Set((await everything(s, bank)).flatMap((a) => [...a.text.matchAll(new RegExp(`${MARK}-([a-z_]+-[a-z_]+)`, 'g'))].map((m) => m[1])))
-      assert.deepEqual([...words].sort(), [...new Set(['properties-iban', 'tenancies-iban', ...THEMES.flatMap((t) => t.bank ?? []).map((x) => x.replace('.', '-'))])].sort())
+      const more = new Set(wordsIn(await everything(s, bank)).map((x) => x.word))
+      assert.deepEqual([...more].filter((x) => ![...texts, ...IN_NOTICES.map(wordOf)].includes(x)).sort(), BANK.map(wordOf).sort())
+
+      // Ein Zugang für das eine Objekt nennt keinen Text aus dem anderen
+      const c = await besideServer(s.dataDir)
+      const [own, ...others] = c.rows('SELECT id FROM properties ORDER BY rowid').map(([id]) => String(id))
+      assert.ok(own !== undefined && others.length > 0)
+      const at = `property_id <> '${own}'`
+      const foreign = new Map([['properties', `id <> '${own}'`], ['units', at], ['cost_items', at], ['meters', at], ['heating_plants', at], ['tenancies', `unit_id IN (SELECT id FROM units WHERE ${at})`]]
+        .map(([table, where]) => [table, new Set(c.rows(`SELECT rowid FROM ${table} WHERE ${where}`).map(([id]) => Number(id)))] as const))
+      c.close()
+      const { key: one } = await createKey(s, { name: 'ein Objekt', permissions: ['read', 'bank'], properties: [own] })
+      const seen = wordsIn(await everything(s, one))
+      assert.ok(seen.length > 0 && wordsIn(plain).some((x) => foreign.get(x.word.split('-')[0] ?? '')?.has(x.row)))
+      assert.deepEqual(seen.filter((x) => foreign.get(x.word.split('-')[0] ?? '')?.has(x.row)), [])
     } finally {
       await s.stop()
     }
@@ -336,24 +290,23 @@ test('Jede Spalte mit Freitext trug in einem der Bestände ein Merkwort oder ste
   assert.deepEqual([...WITHOUT_MARK].filter((x) => !missing.some((k) => k === x || `${k.split('.')[0]}.*` === x)), [], 'Eintrag in WITHOUT_MARK ohne Anlass; streichen')
 })
 
-// Stände, wie frühere Versionen sie schrieben: Hier stehen die echten (erfundenen) Namen des Bestands
+// Stände, wie frühere Versionen sie schrieben: Hier stehen die echten (erfundenen) Angaben des Bestands
 for (const fixture of ['0.13.1', '0.19.0+heizung', '0.24.0']) {
-  test(`Ohne Namensrecht: kein Name aus dem Bestand der Version ${fixture}`, async () => {
+  test(`Texte: E-Mail, Telefon und IBAN nur mit Recht, Bestand der Version ${fixture}`, async () => {
     const s = await startFixture(fixture)
     try {
       const c = await besideServer(s.dataDir)
-      const values = ['tenancies.tenant_name', 'tenancies.email', 'tenancies.phone', 'tenancies.iban', 'units.name', 'units.notes', 'properties.address', 'properties.iban', 'cost_items.description', 'meters.name', 'meters.meter_number', 'settings.landlord_name', 'settings.address', 'settings.iban']
+      const values = ['tenancies.email', 'tenancies.phone', 'tenancies.iban', 'properties.iban', 'settings.iban']
         .flatMap((x) => { const [t, col] = x.split('.'); return c.rows(`SELECT DISTINCT ${col} FROM ${t}`).map((r) => r[0]) })
         .filter((v): v is string => typeof v === 'string' && v.length > 3)
       c.close()
-      assert.ok(values.length > 8, `nur ${values.length} Werte`)
+      assert.ok(values.length > 0)
       const { key } = await createKey(s)
-      // Eine Beschreibung, die wie eine Kostenart heißt, ist keine Auskunft
-      const vocabulary = JSON.stringify((await import('../../shared/categories.ts')).CATEGORIES) + JSON.stringify((await import('../src/calc.ts')).NOTICE_KINDS)
-      for (const a of await everything(s, key)) {
-        if (a.path === '/openapi.json') continue
-        for (const v of values) if (!vocabulary.includes(v)) assert.ok(!a.text.includes(JSON.stringify(v).slice(1, -1)), `${a.path}: „${v}“`)
-      }
+      const text = (await crawl(s, key, YEARS)).map((a) => a.text).join('\n')
+      assert.deepEqual(values.filter((v) => text.includes(v)), [])
+      const { key: bank } = await createKey(s, { name: 'Bank', permissions: ['bank'] })
+      const all = (await crawl(s, bank, YEARS)).map((a) => a.text).join('\n')
+      assert.ok(values.some((v) => all.includes(v)))
     } finally {
       await s.stop()
     }

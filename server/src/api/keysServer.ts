@@ -81,7 +81,7 @@ export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, wr
     }
     if (movedAway()) return void res.status(423).json({ error: 'Die Daten sind an einen anderen Ort umgezogen; dieses Mietfuchs gibt keine mehr heraus.' })
     const { key } = match
-    callers.set(req, { keyId: key.id, granted: new Set(key.permissions), properties: key.properties, labels: (kind, ids) => store.labels(key.id, kind, ids) })
+    callers.set(req, { keyId: key.id, granted: new Set(key.permissions), properties: key.properties })
     setRequestActor(req, { kind: key.kind === 'ai' ? 'ai' : 'key', name: key.name })
     store.noteUsed(key.id)
     if (writes !== undefined) {
@@ -136,8 +136,9 @@ export function createAccessKeys({ dataDir, today, mayManage, atThisComputer, wr
       const caller = callers.get(req)
       // Ohne Tür keine Daten, auch wenn jemand die Routen einmal anders einhängt
       if (!caller) throw new Error('Schnittstelle ohne geprüften Schlüssel aufgerufen')
-      // Ein Beleg braucht eine Weile durchs Netz: Was inzwischen widerrufen, zurückgesetzt oder abgelaufen ist, trägt nichts mehr ein
-      if (req.method === 'POST' && store.match(bearerOf(req.headers.authorization) ?? '').status !== 'ok') throw new ApiProblem(401, WRONG_KEY)
+      // Ein Beleg braucht eine Weile durchs Netz, eine Abfrage wartet vielleicht (turns.ts): Was inzwischen widerrufen,
+      // zurückgesetzt oder abgelaufen ist, liest und schreibt nichts mehr
+      if (store.match(bearerOf(req.headers.authorization) ?? '').status !== 'ok') throw new ApiProblem(401, WRONG_KEY)
       return caller
     },
   }

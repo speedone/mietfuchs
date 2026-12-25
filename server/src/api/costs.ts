@@ -14,7 +14,6 @@ import type { StoredClosedSettlement } from '../db/read.ts'
 import { action, ApiProblem, byText, propertyFor, unitsOf, type Action, type ApiStock, type Caller } from './action.ts'
 import { getCostComparison, getHeatingSettlements, listCosts } from './costsSpecs.ts'
 import { landlordOf, noticesOf, standFrom, sumOf, tenantRow, undistributedOf } from './handlers.ts'
-import { safeCategory } from './safeText.ts'
 
 // Was dieses Thema außer dem Bestand braucht, gefüllt in index.ts (`source.costs`)
 export type CostSource = {
@@ -28,16 +27,14 @@ export type CostSource = {
 const NO_HEATING_STATEMENT = 'Für dieses Mietverhältnis gibt es in diesem Zeitraum keine getrennte Heizkostenabrechnung.'
 
 type Scope = { stock: ApiStock, property: Property, rules: PeriodRules, period: BillingPeriod, plants: HeatingPlant[], items: CostItem[] }
-// Die Positionen des Objekts; ohne das Recht auf Namen mit der freigegebenen Kostenart, damit auch Summen nur sie kennen
 function scopeOf(stock: ApiStock, caller: Caller, input: { propertyId: string, period: string }): Scope {
   const property = propertyFor(stock, caller, input.propertyId)
   const rules = rulesOf(property)
   const resolved = resolvePeriodParam(rules, input.period)
   if ('error' in resolved) throw new ApiProblem(resolved.status, resolved.error)
-  const own = stock.costItems.filter((c) => c.propertyId === property.id)
   return {
     stock, property, rules, period: resolved.period, plants: stock.heatingPlants.filter((p) => p.propertyId === property.id),
-    items: caller.granted.has('names') ? own : own.map((c) => ({ ...c, category: safeCategory(c.category) })),
+    items: stock.costItems.filter((c) => c.propertyId === property.id),
   }
 }
 const allocationOf = (category: string) => (isNotAllocable(category) ? 'notAllocable' as const : category === GEWERBE_ONLY_CATEGORY ? 'commercialOnly' as const : 'allocable' as const)
@@ -113,21 +110,20 @@ const comparison = action(getCostComparison, async (input, caller, source) => {
 
 const heating = action(getHeatingSettlements, async (input, caller, source) => {
   const { stock, property, rules, period, items } = scopeOf(await source.stock(), caller, input)
-  const named = caller.granted.has('names')
   const ending = (await source.costs.heatingSettlements(property.id)).filter((h) => periodContaining(rules, h.period.to).key === period.key)
   const settlements = await Promise.all(ending.map(async (h) => {
     const stand = standFrom(await source.costs.heatingSettlement(h.plantId, h.period), {
       stock, propertyId: property.id, period: h.period, today: source.today(), costsRecorded: items.some((c) => c.heatingPlantId === h.plantId && c.period === h.period.key),
-    }, caller)
+    })
     const { period: heatingPeriod, closed, draft, draftReasons } = stand.head
     return {
       heatingPlantId: h.plantId, heatingPlantName: h.plantName, heatingPeriod, closed, draft, draftReasons, closedAt: stand.closedAt, deadline: stand.deadline, totalCostsCents: stand.settlement.totalCostsCents,
       statements: stand.settlement.statements.filter((st) => input.tenancyId === undefined || st.tenancyId === input.tenancyId)
-        .map((st) => ({ ...sumOf(st, stand), rows: input.tenancyId === undefined ? null : st.rows.map((r) => tenantRow(r, named)) })),
-      landlord: landlordOf(stand, named), undistributed: undistributedOf(stand),
+        .map((st) => ({ ...sumOf(st, stand), rows: input.tenancyId === undefined ? null : st.rows.map((r) => tenantRow(r)) })),
+      landlord: landlordOf(stand), undistributed: undistributedOf(stand),
       // Ein früherer Stand kennt `heatingModel` nicht
       withoutSettlement: (stand.settlement.notSettled ?? []).map((n: Omit<NotSettled, 'heatingModel'> & Partial<Pick<NotSettled, 'heatingModel'>>) => (
-        { tenancyId: n.tenancyId, tenantName: stand.tenant(n.tenancyId, n.tenantName), costModel: n.costModel, heatingModel: n.heatingModel ?? null })),
+        { tenancyId: n.tenancyId, tenantName: n.tenantName, costModel: n.costModel, heatingModel: n.heatingModel ?? null })),
       notices: noticesOf(stand),
     }
   }))

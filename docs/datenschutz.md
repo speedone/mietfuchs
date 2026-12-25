@@ -138,14 +138,16 @@ in den Einstellungen eine neue.
 ## Zugänge für andere Programme
 
 Legen Sie in den Einstellungen einen Zugang an, liest das andere Programm damit Objekte, Wohnungen, Mietverhältnisse,
-Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Zahlungen und Rückständen, Kautionen, Fristen und Berichte. Namen und Kontaktdaten, dazu Zählernummern, Rechnungssteller und Ihre eigenen Bezeichnungen, sowie Bankdaten
-bekommt es nur, wenn Sie das jeweils ankreuzen, und neue Zählerstände oder Belege nimmt Mietfuchs von ihm nur mit einem eigenen Recht an. Notizen, Verwendungszwecke und Dateien gibt Mietfuchs nie heraus. Auch ohne Namen können Mieten, Flächen und Daten auf einen Mieter schließen lassen. Mietfuchs schickt dabei
-selbst nichts ins Internet, das andere Programm kann es aber tun: Bei einer KI gehen die gelesenen Daten an das Modell, das
+Abrechnungen, Kosten, Zähler und Ablesungen, Mietkonten mit Zahlungen und Rückständen, Kautionen, Fristen, Berichte und die Belege im Eingang, die noch keiner Position zugeordnet sind. Dabei stehen die Namen Ihrer Mieter, Mieternummern, Anschriften Ihrer Objekte, Zählernummern, Rechnungssteller, Dateinamen von Belegen und
+Ihre eigenen Bezeichnungen und Beschreibungen. Telefon, E-Mail, abweichende Anschrift und IBAN Ihrer Mieter, Ihre IBAN und die Marktlokation der Zähler bekommt es nur, wenn Sie
+„Kontakt- und Bankdaten“ ankreuzen; in freien Texten filtert Mietfuchs nichts. Neue Zählerstände oder Belege nimmt Mietfuchs von
+ihm nur mit einem eigenen Recht an. Notizen, Verwendungszwecke und Dateien gibt Mietfuchs nie heraus. Mietfuchs schickt dabei
+selbst nichts ins Internet, das andere Programm kann es aber tun: Bei einer KI gehen die gelesenen Daten, auch die Namen Ihrer Mieter, an das Modell, das
 Sie dort gewählt haben. Verantwortlich für diese Weitergabe sind Sie als Vermieter; bei einem Dienst im Internet brauchen
 Sie dafür in der Regel einen Vertrag zur Auftragsverarbeitung mit dem Anbieter.
 
 Gespeichert sind in `schnittstelle.json` im Datenordner Name, Art, Rechte und Objekte des Zugangs, wann er angelegt und zuletzt
-benutzt wurde, sein Ablaufdatum, welche neutrale Bezeichnung („Mieter A“) zu welcher Kennung gehört, und ein Hash des
+benutzt wurde, sein Ablaufdatum und ein Hash des
 Schlüssels, nie der Schlüssel selbst. Die Datei geht nicht in Backups und Vorversionen ein. Mit „Widerrufen …“ gilt ein Zugang
 sofort nicht mehr; ein geändertes Passwort und „Auf allen Geräten abmelden“ lassen ihn gelten, das Zurücksetzen des
 Passworts löscht alle Zugänge.

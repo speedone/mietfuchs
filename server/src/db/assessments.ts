@@ -230,3 +230,10 @@ export async function uploadLinks(db: Executor): Promise<Map<string, UploadLinks
   }
   return links
 }
+
+// Je Beleg, was die Auswertung vom Kopf der Rechnung gelesen hat, für den Posteingang der Schnittstelle (#1304)
+export type AssessmentHead = Pick<StoredAssessment, 'vendor' | 'invoiceDate' | 'totalGrossCents'>
+export async function assessmentHeads(db: Executor): Promise<Map<string, AssessmentHead>> {
+  const rows = await db.select({ file: assessments.file, vendor: assessments.vendor, invoiceDate: assessments.invoiceDate, totalGrossCents: assessments.totalGrossCents }).from(assessments)
+  return new Map(rows.map(({ file, ...head }) => [file, head]))
+}

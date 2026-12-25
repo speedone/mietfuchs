@@ -1,4 +1,4 @@
-// Prüfungen der Schnittstelle, Thema Kosten und Heizkostenabrechnung (#1244); benutzt von `crawl` und der Namenssuche
+// Prüfungen der Schnittstelle, Thema Kosten und Heizkostenabrechnung (#1244); benutzt von `crawl` und der Textprüfung
 import type { ThemeCheck } from './theme.ts'
 
 const MARK = 'Merkwort-heizstand'
@@ -25,7 +25,7 @@ export const costsCheck: ThemeCheck = {
     return out
   },
   // Eine getrennt abgerechnete Heizung samt festgeschriebenem Stand; dessen Freitext bekommt sein Merkwort hier, weil die
-  // Namenssuche die Stände der Heizkostenabrechnung nicht füllt
+  // Textprüfung die Stände der Heizkostenabrechnung nicht füllt
   seed: (c) => {
     const text = (value: unknown) => `'${String(value).replaceAll("'", "''")}'`
     const one = (sql: string): string => String(c.rows(sql)[0]?.[0])
@@ -40,5 +40,5 @@ export const costsCheck: ThemeCheck = {
     }
   },
   marked: ['cost_items.vendor', 'cost_items.description', 'heating_plants.name', 'uploads.original_name', 'assessments.vendor', 'assessments.invoice_number', 'assessment_lines.description'],
-  names: ['cost_items.vendor', 'cost_items.description', 'heating_plants.name'],
+  texts: ['cost_items.vendor', 'cost_items.description', 'heating_plants.name'],
 }

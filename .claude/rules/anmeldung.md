@@ -31,9 +31,10 @@ Hintergrund: `docs/entwicklung/anmeldung.md` (vor größeren Änderungen den pas
 ## Schnittstelle /api/v1
 
 - **Ein Schlüssel öffnet nur `/api/v1`**, eine Sitzung öffnet sie nie. Jede andere geschützte Route lehnt eine Anfrage mit Schlüssel ab, auch lokal ohne Passwort.
-- **Neue Felder stehen im Schema** (`specs.ts`, je Thema `<thema>Specs.ts`); was Namen, Freitext oder eine IBAN enthalten kann, trägt `only('names' | 'bank', …)`. Texte der Berechnung gehen nur über `safeText.ts` hinaus. Fehler nennen nie Eingabe oder innere Meldung.
+- **Neue Felder stehen im Schema** (`specs.ts`, je Thema `<thema>Specs.ts`); E-Mail, Telefon, abweichende Anschrift, IBAN und Marktlokation tragen `only('bank', …)`. Notizen gehen nie hinaus; ein Text, der ein anderes Objekt nennen kann, nur bei Zugängen für alle Objekte. Fehler nennen nie Eingabe oder innere Meldung.
 - **Schreiben nur über `API_WRITES`** (`access.ts`), Route mit ganzem Pfad in `index.ts`. Es legt nur an, ändert nie; eine Rückfrage der Oberfläche ist hier eine Ablehnung mit `reason`, ohne vorhandene Werte zu nennen (der Zugang darf vielleicht nicht lesen).
 - **Gesperrtes Objekt und unbekanntes Objekt** antworten gleich (404).
+- **Die Suche liest nur den fertig beschränkten Treffer** (`restrict` vor dem Vergleich, find.ts), auch die Zahl der Treffer. Ein Vergleich mit dem Bestand verriete eine IBAN oder ein gesperrtes Objekt. `permission: null` nur für feste Texte ohne eine Angabe des Vermieters.
 
 ## Geheimnisse
 

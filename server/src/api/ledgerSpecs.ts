@@ -55,7 +55,7 @@ export const ClaimSchema = z.object({
   installmentPlanId: planId,
   arrearsOffsetCents: cents('nur bei einem Guthaben aus einer Abrechnung: der Teil, der sich mit dem Mietrückstand ausgleicht und nicht auszuzahlen ist; null: nicht bekannt, weil das Mietkonto bei einem anderen Objekt steht,').nullable(),
   payments: z.array(PaymentPartSchema).describe('Zahlungen auf diese Forderung'),
-  label: only('names', z.string(), 'Bezeichnung mit dem eingetragenen Grund'),
+  label: z.string().optional().describe('Bezeichnung mit dem eingetragenen Grund'),
 }).meta({ id: 'Claim' })
 
 // ---------- Offene Posten ----------
@@ -190,7 +190,7 @@ export const InstallmentPlanSchema = z.object({
   accelerationSince: day.nullable().describe('nur mit Verfallklausel: Tag der ersten überfälligen Rate; Mietfuchs stellt den Rest nicht von selbst fällig'),
   needsReview: z.boolean().describe('true: Es ist weniger offen, als die Raten verlangen und Zahlungen erklären (paidCents unter settledCents), die Vereinbarung ist zu prüfen'),
   rates: z.array(RateSchema),
-  label: only('names', z.string(), 'Bezeichnung dessen, worüber die Raten vereinbart sind'),
+  label: z.string().optional().describe('Bezeichnung dessen, worüber die Raten vereinbart sind'),
 }).meta({ id: 'InstallmentPlan' })
 
 export const listInstallmentPlans = describeAction({

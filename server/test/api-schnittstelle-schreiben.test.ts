@@ -184,7 +184,7 @@ test('Schreiben: Jedes Recht für sich, Lesen gehört nicht dazu, und die Objekt
   const body = { meterId: meter.id, date: '2026-06-15', value: 160, sendingId: 'a' }
   const only = await writer(s, { name: 'nur Ablesungen', permissions: ['writeReadings'] })
   const receiptsOnly = await writer(s, { name: 'nur Belege', permissions: ['addReceipts'] })
-  const reader = await writer(s, { name: 'nur lesen', permissions: ['read', 'names', 'bank'] })
+  const reader = await writer(s, { name: 'nur lesen', permissions: ['read', 'bank'] })
   for (const key of [receiptsOnly, reader]) {
     const a = await send(s, key, body)
     assert.equal(a.status, 403)
@@ -448,7 +448,7 @@ test('Feste Grenze: Schreibbar sind genau die beschriebenen Adressen, und jede i
   for (const a of ACTIONS) assert.equal(a.spec.writes, undefined, a.spec.name)
   const s = await startServer()
   try {
-    const key = await writer(s, { permissions: ['read', 'names', 'bank', 'writeReadings', 'addReceipts'] })
+    const key = await writer(s, { permissions: ['read', 'bank', 'writeReadings', 'addReceipts'] })
     const settings = JSON.stringify(await s.api('/api/settings'))
     for (const [method, urlPath] of [['PUT', '/api/settings'], ['POST', '/api/restore'], ['POST', '/api/auth/password'], ['POST', '/api/access-keys'], ['POST', '/api/readings'], ['POST', '/api/upload'], ['PUT', '/api/v1/readings'], ['DELETE', '/api/v1/readings'],
       ['POST', '/api/v1/readings/'], ['POST', '/API/v1/readings'], ['POST', '/api/v1/settings'], ['POST', '/api/v1/access-keys']] as const) {

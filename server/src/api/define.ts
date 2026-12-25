@@ -15,7 +15,8 @@ export type ActionSpec<I extends z.ZodObject = z.ZodObject, O extends z.ZodObjec
   description: string
   path: string
   // Das Recht für die Aktion selbst; Felder, die mehr verlangen, stehen mit `only` im Schema
-  permission: KeyPermission
+  // `null`: fester Text von Mietfuchs ohne eine Angabe des Vermieters, jeder gültige Schlüssel genügt
+  permission: KeyPermission | null
   input: I
   output: O
   // Schreibt (#1247): Angaben im Rumpf statt in der Adresse, als JSON oder als Formular mit einer Datei `file`
@@ -25,7 +26,9 @@ export const describeAction = <I extends z.ZodObject, O extends z.ZodObject>(spe
 
 // ---------- Felder, die ein weiteres Recht verlangen ----------
 
-export const PERMISSION_LABELS: Record<KeyPermission, string> = { read: 'Lesen', names: 'Namen und Kontaktdaten', bank: 'Bankdaten', writeReadings: 'Ablesungen schreiben', addReceipts: 'Belege ablegen' }
+export const PERMISSION_LABELS: Record<KeyPermission, string> = { read: 'Lesen', bank: 'Kontakt- und Bankdaten', writeReadings: 'Ablesungen schreiben', addReceipts: 'Belege ablegen' }
+// Der Satz zum Recht in der Beschreibung
+export const permissionText = (permission: KeyPermission | null): string => (permission === null ? 'Kein besonderes Recht nötig, ein gültiger Schlüssel genügt.' : `Nötiges Recht: „${PERMISSION_LABELS[permission]}“.`)
 const needed = new WeakMap<z.core.$ZodType, KeyPermission>()
 export const neededFor = (schema: z.core.$ZodType): KeyPermission | undefined => needed.get(schema)
 

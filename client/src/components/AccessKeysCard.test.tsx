@@ -51,7 +51,7 @@ test('Leer: ein Satz und ein Knopf; anlegen zeigt den Schlüssel bis „Fertig�
   expect(await screen.findByText(EMPTY_TEXT)).toBeTruthy()
   const drawer = await openDrawer()
   const boxes = within(drawer).getAllByRole('checkbox') as HTMLInputElement[]
-  expect(boxes.map((b) => b.checked)).toEqual([true, false, false, false, false])
+  expect(boxes.map((b) => b.checked)).toEqual([true, false, false, false])
   fireEvent.change(within(drawer).getByRole('textbox', { name: /Name/ }), { target: { value: 'Tabelle' } })
   chooseKind(drawer, 'program')
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
@@ -77,6 +77,7 @@ test('Ein Zugang nur für Ablesungen: angelegt ohne Lesen, danach stehen die Ken
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
   fireEvent.click(within(drawer).getByRole('checkbox', { name: /^Ablesungen schreiben/ }))
   expect(drawer.textContent).toContain('nur über HTTPS')
+  expect(drawer.textContent).toContain('Rechtsregeln und Lexikon')
   // Der abgelehnte erste Versuch läuft noch einen Takt
   await waitFor(() => expect((within(drawer).getByRole('button', { name: 'Anlegen' }) as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))

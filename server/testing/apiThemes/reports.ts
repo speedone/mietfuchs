@@ -1,4 +1,4 @@
-// Prüfungen der Schnittstelle, Thema Fristen, Hinweise und Berichte (#1244); benutzt von `crawl` und der Namenssuche
+// Prüfungen der Schnittstelle, Thema Fristen, Hinweise und Berichte (#1244); benutzt von `crawl` und der Textprüfung
 import type { ThemeCheck } from './theme.ts'
 
 const inDays = (days: number): string => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
@@ -17,7 +17,7 @@ export const reportsCheck: ThemeCheck = {
     }
     return out
   },
-  // Einträge, die heute als Frist in der Liste stehen; alles Übrige füllt die Namenssuche selbst
+  // Einträge, die heute als Frist in der Liste stehen; alles Übrige füllt die Textprüfung selbst
   seed: (c) => {
     const one = (sql: string): string => String(c.rows(sql)[0]?.[0])
     const property = one('SELECT id FROM properties ORDER BY rowid LIMIT 1')
@@ -38,5 +38,5 @@ export const reportsCheck: ThemeCheck = {
     'custom_reminders.title', 'custom_reminders.note', 'loans.label', 'loans.lender', 'loans.note', 'equipment.label', 'equipment.note', 'works.description',
     'damages.title', 'damages.description', 'damages.reported_by', 'tenant_claims.note', 'installment_plans.note', 'deposit_entries.note', 'settlement_objections.tenant_name',
   ],
-  names: ['custom_reminders.title', 'loans.label', 'equipment.label', 'tenant_claims.reason'],
+  texts: ['custom_reminders.title', 'loans.label', 'equipment.label', 'tenant_claims.reason'],
 }

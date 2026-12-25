@@ -5,10 +5,10 @@ import { apiReachText, EMPTY_KEY_FORM, keyInput, keyProblems, meterIdGroups, met
 
 const TODAY = '2026-12-24'
 
-test('Anfangs liest ein Zugang nur, ohne Namen und ohne Bankdaten', () => {
+test('Anfangs liest ein Zugang nur, ohne Kontakt- und Bankdaten', () => {
   expect(keyInput({ ...EMPTY_KEY_FORM, name: ' Tabelle ', kind: 'program' })).toEqual({ name: 'Tabelle', kind: 'program', permissions: ['read'], properties: 'all', expiresOn: null })
-  expect(keyInput({ ...EMPTY_KEY_FORM, name: 'x', kind: 'ai', names: true, bank: true, scope: 'some', properties: ['a'], expiresOn: '2027-01-31' }))
-    .toEqual({ name: 'x', kind: 'ai', permissions: ['read', 'names', 'bank'], properties: ['a'], expiresOn: '2027-01-31' })
+  expect(keyInput({ ...EMPTY_KEY_FORM, name: 'x', kind: 'ai', bank: true, scope: 'some', properties: ['a'], expiresOn: '2027-01-31' }))
+    .toEqual({ name: 'x', kind: 'ai', permissions: ['read', 'bank'], properties: ['a'], expiresOn: '2027-01-31' })
 })
 
 test('Eintragen darf ein Zugang nur auf Wunsch, auch ohne zu lesen; ganz ohne Recht geht es nicht (#1247)', () => {
@@ -16,10 +16,10 @@ test('Eintragen darf ein Zugang nur auf Wunsch, auch ohne zu lesen; ganz ohne Re
   expect([form.read, form.writeReadings, form.addReceipts]).toEqual([true, false, false])
   expect(keyInput({ ...form, writeReadings: true, addReceipts: true }).permissions).toEqual(['read', 'writeReadings', 'addReceipts'])
   // Ohne „Daten lesen“ gelten auch die beiden Zusätze nicht, die dann nicht mehr dastehen
-  expect(keyInput({ ...form, read: false, names: true, bank: true, writeReadings: true }).permissions).toEqual(['writeReadings'])
-  expect(keyProblems({ ...form, read: false, names: true }, TODAY).map((p) => p.field)).toEqual(['rights'])
+  expect(keyInput({ ...form, read: false, bank: true, writeReadings: true }).permissions).toEqual(['writeReadings'])
+  expect(keyProblems({ ...form, read: false, bank: true }, TODAY).map((p) => p.field)).toEqual(['rights'])
   expect(keyProblems({ ...form, read: false, addReceipts: true }, TODAY)).toEqual([])
-  expect(scopeLine({ kind: 'program', permissions: ['writeReadings', 'addReceipts'], properties: 'all' }, [])).toBe('Programm, liest nichts, schreibt Ablesungen, legt Belege ab · alle Objekte')
+  expect(scopeLine({ kind: 'program', permissions: ['writeReadings', 'addReceipts'], properties: 'all' }, [])).toBe('Programm, liest keine Daten, schreibt Ablesungen, legt Belege ab · alle Objekte')
 })
 
 test('Kennungen stehen nur für Objekte da, in denen ein Zugang Ablesungen schreibt (#1247)', () => {
@@ -50,8 +50,8 @@ test('Alle Probleme auf einmal, je mit Feld', () => {
 
 test('Die Zeile sagt, was der Zugang liest und wo', () => {
   const properties = [{ id: 'a', name: 'Lindenweg 12' }, { id: 'b', name: '' }]
-  expect(scopeLine({ kind: 'program', permissions: ['read'], properties: 'all' }, properties)).toBe('Programm, ohne Namen · alle Objekte')
-  expect(scopeLine({ kind: 'ai', permissions: ['read', 'names', 'bank'], properties: ['a', 'b', 'weg'] }, properties)).toBe('KI, mit Namen und Kontaktdaten, mit Bankdaten · Lindenweg 12, Ohne Namen')
+  expect(scopeLine({ kind: 'program', permissions: ['read'], properties: 'all' }, properties)).toBe('Programm, liest Daten · alle Objekte')
+  expect(scopeLine({ kind: 'ai', permissions: ['read', 'bank'], properties: ['a', 'b', 'weg'] }, properties)).toBe('KI, liest Daten samt Kontakt- und Bankdaten · Lindenweg 12, Ohne Namen')
   expect(scopeLine({ kind: 'program', permissions: ['read'], properties: ['weg'] }, properties)).toContain('kein Objekt mehr')
 })
 
