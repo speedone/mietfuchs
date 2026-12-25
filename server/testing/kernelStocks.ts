@@ -274,6 +274,34 @@ export function sameDaySwapCase(seed: number): CompareCase {
   return { label: SAME_DAY_LABEL, stock, options: { asOf: COMPARE_TODAY, rotate: seed } }
 }
 
+// Derselbe Bestand mit den Wechseln in der wirklichen Reihenfolge. Er läuft eigens durch den Vergleich: 0.29.0 rechnete ihn
+// richtig, also darf dort nichts abweichen. Sonst deckte der Eintrag der Liste einen Fehler, der an jedem Tag mit zwei
+// Wechseln greift, denn er misst den umgekehrten Bestand nur an diesem.
+export const SAME_DAY_ORDERED_LABEL = 'Zählerwechsel am selben Tag, richtig eingetragen'
+export function sameDayOrderedCase(seed: number): CompareCase {
+  const made = sameDaySwapCase(seed)
+  return { label: SAME_DAY_ORDERED_LABEL, stock: orderedOf(made.stock) ?? made.stock, options: made.options }
+}
+// Das alte Gerät wird zur Prüfung ausgebaut und am selben Tag wieder eingebaut; das Ersatzgerät lief dazwischen 0,2. Richtig
+// eingetragen (vom laufenden Stand auf 0, dann von 0,2 auf den laufenden Stand). Umgekehrt gelesen schlössen die Stände
+// lückenlos aneinander an, und doch ist es falsch: Die gespeicherte Reihenfolge springt nirgends zurück und bleibt.
+export const SAME_DAY_BACK_LABEL = 'Zählerwechsel am selben Tag, altes Gerät zurück'
+export function sameDayBackCase(seed: number): CompareCase {
+  const straight = baseCompareStock(seed * 3)
+  const all = (straight.readings as unknown as Loose[]) ?? []
+  const readings: Loose[] = [...all]
+  for (const m of (straight.meters as unknown as Loose[]) ?? []) {
+    const own = all.filter((r) => r.meterId === m.id)
+    const before = own.filter((r) => String(r.date) < '2026-03-15').sort((a, b) => (String(a.date) < String(b.date) ? -1 : 1)).at(-1)
+    const after = own.filter((r) => String(r.date) > '2026-03-15').sort((a, b) => (String(a.date) < String(b.date) ? -1 : 1))[0]
+    if (!before || !after || after.replacement === true || typeof before.value !== 'number' || typeof after.value !== 'number' || after.value <= before.value) continue
+    const running = Math.round(((before.value + after.value) / 2) * 10) / 10
+    readings.push({ id: `${String(m.id)}@a`, meterId: m.id, date: '2026-03-15', value: 0, replacement: true, oldEndValue: running },
+      { id: `${String(m.id)}@b`, meterId: m.id, date: '2026-03-15', value: running, replacement: true, oldEndValue: 0.2 })
+  }
+  return { label: SAME_DAY_BACK_LABEL, stock: { ...straight, readings } as unknown as CompareStock, options: { asOf: COMPARE_TODAY, rotate: seed } }
+}
+
 // Der Bestand der Gegenprobe der Verteilung bzw. die Wohnung mit Zimmern zu einem Startwert, mit ihrem Zeitraum.
 export function distributionCase(seed: number, kind: 'Verteilung' | 'Zimmer' = 'Verteilung'): CompareCase {
   const made = (kind === 'Zimmer' ? roomStock : distributionStock)(seed)
@@ -303,5 +331,8 @@ export function compareCases(seed: number): CompareCase[] {
   for (const name of Object.keys(BRANCH_STOCKS).sort()) if (runsBranch(name, seed)) cases.push(branchCase(name, seed))
   // Zwei Zählerwechsel am selben Tag, umgekehrt eingetragen (#1361), bei jedem achten Startwert wie ein Erzeuger oben.
   if (runsBranch(SAME_DAY_LABEL, seed)) cases.push(sameDaySwapCase(seed))
+  // Dazu derselbe Bestand richtig eingetragen und der Wiedereinbau des alten Geräts: Beide rechnete 0.29.0 richtig.
+  if (runsBranch(SAME_DAY_ORDERED_LABEL, seed)) cases.push(sameDayOrderedCase(seed))
+  if (runsBranch(SAME_DAY_BACK_LABEL, seed)) cases.push(sameDayBackCase(seed))
   return cases
 }

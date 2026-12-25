@@ -394,7 +394,9 @@ function personDaysOf(snapshot: Snapshot, tenancyId: unknown): number | null {
 const EMPTY_NOTICE_STOCK: CompareStock = { units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [] }
 
 const sameAsReference = new WeakMap<object, { reference: object; same: boolean }>()
-// Stehen an einem Zähler mehrere Wechsel eines Tages anders im Bestand, als ihre Stände aneinander anschließen (#1361)?
+// Liest der Kern an einem Zähler mehrere Wechsel eines Tages in anderer Reihenfolge, als sie gespeichert sind (#1361)? Das tut
+// er nur, wo die gespeicherte Reihenfolge einen Rücksprung ergibt und genau ein anderes Ergebnis ohne Rücksprung bleibt
+// (shared/readingOrder.ts). Ein Tag mit zwei Wechseln allein genügt nicht: Richtig eingetragen deckt der Eintrag nichts.
 function swapsOutOfOrder(stock: CompareStock): boolean {
   const byMeter = new Map<string, { date: string; value: number; replacement?: boolean; oldEndValue?: number | null }[]>()
   for (const r of stock.readings) byMeter.set(r.meterId, [...(byMeter.get(r.meterId) ?? []), r])
@@ -735,8 +737,10 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     kernel: 'kern029',
     kinds: ['abrechnung', 'rohwerte', 'export', 'rechnung', 'probelauf', 'verbrauch', 'verbrauch-wohnung', 'co2-blatt', 'steuer', 'nachberechnung', 'abschluss-leser'],
     path: /^(abrechnung|rohwerte|export|rechnung|probelauf|verbrauch|verbrauch-wohnung|co2-blatt|steuer|nachberechnung|abschluss-leser)\/.+$/,
-    // Nur an einem Bestand, in dem ein Zähler an einem Tag mehrfach gewechselt wurde und die Wechsel nicht in der
-    // Reihenfolge gespeichert sind, in der ihre Stände aneinander anschließen (genau der Fall, den 0.29.0 falsch las).
+    // Nur an einem Bestand, in dem ein Zähler an einem Tag mehrfach gewechselt wurde und die gespeicherte Reihenfolge der
+    // Wechsel einen Rücksprung ergibt, den genau eine andere behebt (der Fall, den 0.29.0 falsch las). Derselbe Bestand
+    // richtig eingetragen und der Wiedereinbau des alten Geräts laufen eigens gegen 0.29.0 und brauchen keinen Eintrag
+    // (kernelStocks.ts, `sameDayOrderedCase`, `sameDayBackCase`).
     // Gedeckt ist eine Abweichung nur, wenn der Kern von heute dort **dasselbe ausgibt wie an demselben Bestand mit den
     // Wechseln in der wirklichen Reihenfolge** (`reference`): jede Zahl, jede Kennung, jeder Hinweis.
     when: (_d, stock, c) => {
@@ -748,7 +752,7 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
       if (key !== null) sameAsReference.set(key, { reference: c.reference, same })
       return same
     },
-    sentence: 'Verbrauch: Wurde ein Zähler an einem Tag zweimal gewechselt und der zweite Wechsel zuerst eingetragen, rechnete Version 0.29.0 einen negativen Verbrauch und ließ eine weitere Menge unverteilt. Jetzt gilt die Reihenfolge, in der die Stände aneinander anschließen; Verbrauch und Anteile in offenen Abrechnungen ändern sich entsprechend (#1361).',
+    sentence: 'Verbrauch: Wurde ein Zähler an einem Tag zweimal gewechselt und der zweite Wechsel zuerst eingetragen, rechnete Version 0.29.0 einen negativen Verbrauch und ließ eine weitere Menge unverteilt. Jetzt gilt in diesem Fall die Reihenfolge, in der kein Stand zurückspringt; Verbrauch und Anteile in offenen Abrechnungen ändern sich entsprechend (#1361).',
     example: () => sameDaySwapCase(1).stock,
     exampleOptions: () => sameDaySwapCase(1).options,
   },
