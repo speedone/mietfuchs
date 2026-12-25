@@ -9,7 +9,8 @@
 //
 // **Eine Fassung wird nie geändert, nur eine neue angelegt** (4.4). Was ausgeliefert ist, hält
 // server/test/law-history.test.ts als Zahl fest.
-import { addDays, dayNumber, isDay } from '../time/day.ts'
+import { readDay } from '../readDay.ts'
+import { addDays, dayNumber, dayOf, isDay, rollsToDay } from '../time/day.ts'
 import { firstDay, lastDay, monthOf, shiftMonths } from '../time/month.ts'
 import type { Span } from '../time/span.ts'
 import type { AppliedValue, LawOverride, LawValue } from '../types.ts'
@@ -76,22 +77,27 @@ export function germanDate(iso: string): string {
 }
 
 // **Gezählt wird in shared/time** (#1343): der Tag davor und danach (`dayBefore`, `dayAfter`), derselbe Tag Monate
-// später (`shiftMonths`). Hier stehen nur die Fristen, benannt nach dem, was das Gesetz meint; jede wirft bei einem
-// Text, der kein Tag ist (shared/time/day.ts), statt still etwas zu ergeben.
+// später (`shiftMonths`). Hier stehen nur die Fristen, benannt nach dem, was das Gesetz meint.
+//
+// **Eine Frist beginnt oft an einem gespeicherten Tag** (Versanddatum einer Abrechnung, Einbau, Ankündigung), und die
+// Listen fragen mit dem Bestand, wie er gespeichert ist. Der Tag wird deshalb gelesen wie an der Grenze (#1374,
+// shared/readDay.ts): „2025-2-1“ ist der 01.02.2025, der 30.02. der 02.03.; was sich so nicht lesen lässt, wirft mit
+// Satz, statt still etwas zu ergeben (vorher ergab ein leerer Text den 31.12.1899).
+const stored = (iso: string): string => (rollsToDay(iso) ? iso : readDay(iso) ?? dayOf(dayNumber(iso)))
 
 // Das Ende eines Zeitraums von `months` Monaten ab einem Ereignis (Einbau, Abrechnung, Anzeige): Der Tag
 // des Ereignisses zählt nicht mit (§ 187 Abs. 1 BGB), der Zeitraum endet mit Ablauf des Tages, der ihm
 // durch seine Zahl entspricht (§ 188 Abs. 2 BGB), fehlt er, mit dem Monatsletzten (§ 188 Abs. 3 BGB).
 // § 186 BGB erstreckt das auf Fristen in Gesetzen.
-export const eventPeriodEnd = (eventIso: string, months: number): string => shiftMonths(eventIso, months)
+export const eventPeriodEnd = (eventIso: string, months: number): string => shiftMonths(stored(eventIso), months)
 
 // Dasselbe in Jahren und in Tagen bzw. Wochen (Prüfpflichten, #801): Die Umrechnung steht hier, weil
 // shared/maintenance/ keine Zahl einer Frist im Code tragen darf (law-literals.test.ts).
-export const shiftYears = (iso: string, years: number): string => shiftMonths(iso, years * 12)
-export const shiftDays = (iso: string, days: number): string => addDays(iso, days)
-export const shiftWeeks = (iso: string, weeks: number): string => addDays(iso, weeks * 7)
+export const shiftYears = (iso: string, years: number): string => shiftMonths(stored(iso), years * 12)
+export const shiftDays = (iso: string, days: number): string => addDays(stored(iso), days)
+export const shiftWeeks = (iso: string, weeks: number): string => addDays(stored(iso), weeks * 7)
 // Der letzte Tag des Monats, in dem `iso` liegt (AwSV Anl. 5 Fn. 5: bis zum Ende des Fälligkeitsmonats).
-export const monthEnd = (iso: string): string => lastDay(monthOf(iso))
+export const monthEnd = (iso: string): string => lastDay(monthOf(stored(iso)))
 // Der 31.12. des Jahres `year` („einmal in jedem n-ten Kalenderjahr“: fällig bis Jahresende).
 export const yearEnd = (year: number): string => `${String(year).padStart(4, '0')}-12-31`
 // Ein ungenaues Datum ('JJJJ', 'JJJJ-MM', 'JJJJ-MM-TT') als Tag: das Jahr als 01.01., der Monat als dessen Erster
@@ -110,7 +116,7 @@ export function partialDayEnd(value: string | null | undefined): string | null {
   return value.length === start.length ? start : value.length > 4 ? monthEnd(start) : yearEnd(yearOf(start))
 }
 // Der Erste des Monats, in dem `iso` liegt.
-export const monthStart = (iso: string): string => firstDay(monthOf(iso))
+export const monthStart = (iso: string): string => firstDay(monthOf(stored(iso)))
 export function yearOf(iso: string): number { return Number(iso.slice(0, 4)) }
 
 // ---------- Abfrage ----------
