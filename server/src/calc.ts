@@ -9009,7 +9009,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Rechenweg (#114): Bezugszähler mit Anfangs- und Endstand, Zähler dahinter, Zwischenzähler, Rest, Schlüssel.
         const steps: CalcStep[] = []
         for (const m of refMeters) {
-          const rs = [...readingsOf(m.id)].sort((x, y) => compareText(x.date, y.date))
+          const rs = orderReadings(readingsOf(m.id))
           const start = [...rs].reverse().find((r) => r.date <= dayBefore(yFrom)) ?? rs[0]
           const end = rs.find((r) => r.date >= yTo) ?? rs[rs.length - 1]
           const stands = start && end ? ` (Stand ${fmtMeter(start.value)} am ${fmtDay(start.date)}, ${fmtMeter(end.value)} am ${fmtDay(end.date)})` : ''

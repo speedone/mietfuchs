@@ -1,14 +1,13 @@
 // Was sich über einen Zähler aus Ablesungen und Kostenpositionen sagen lässt: letzter Stand, ausgebaut, wird nach ihm umgelegt.
 // In shared/, weil Oberfläche (Bericht „Zähler“, Ableseblatt, Cockpit) und Schnittstelle (server/src/api/meters.ts, #1244)
 // dieselbe Antwort geben müssen.
+import { latestOf } from './readingOrder.ts'
 import { isNotAllocable } from './categories.ts'
 import type { CostItem, HeatingPlant, Meter, MeterType, Reading } from './types.ts'
 
-/** Der jüngste Stand; bei gleichem Datum gilt der spätere in der Liste, wie die Berechnung ihn liest. */
+/** Der jüngste Stand; am selben Tag der letzte in der Reihenfolge, in der die Berechnung liest (shared/readingOrder.ts). */
 export function lastReadingOf(meterId: string, readings: readonly Reading[]): Reading | null {
-  let last: Reading | null = null
-  for (const r of readings) if (r.meterId === meterId && (last === null || r.date >= last.date)) last = r
-  return last
+  return latestOf(readings.filter((r) => r.meterId === meterId))
 }
 
 /**

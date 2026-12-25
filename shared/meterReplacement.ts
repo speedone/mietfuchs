@@ -3,6 +3,7 @@
 // wirklich getauscht wurde, weiß nur der Vermieter: Sagt er ausdrücklich, dass es dasselbe Gerät ist (`sameDevice`), geht
 // es, solange die Stände dem nicht widersprechen. Wie beim Übergang auf zwei Tarife (tariffs.ts, `tariffRemoval`); die
 // Umstellung am selben Gerät ist kein Wechsel und bleibt bei jener Regel.
+import { orderReadings } from './readingOrder.ts'
 import { germanDate } from './law/register.ts'
 import { isCutoffReading } from './readingQuestion.ts'
 import { isTariffSwitch } from './tariffs.ts'
@@ -40,7 +41,9 @@ export function replacementUndo(type: MeterType, before: Stand, after: Stand | n
   // Derselbe Wechsel zweimal eingetragen (ein falscher Wert wird so ersetzt): Der andere hält die Grenze. Nicht, wenn der eine
   // beim Stand des anderen weiterläuft, dann sind es zwei Wechsel an einem Tag.
   if (after === null && others.some((o) => o.date === at.date && o.replacement === true && o.oldEndValue !== at.value && o.value !== at.oldEndValue)) return null
-  const sorted = [...others].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  // Geordnet mit der Ablesung selbst, wie der Bestand heute gelesen wird (shared/readingOrder.ts), dann ohne sie: Ohne sie spränge
+  // der Bestand womöglich schon zurück, und mehrere Wechsel eines Tages ließen sich nicht mehr ordnen (#1361).
+  const sorted = orderReadings([...others, before]).filter((o) => o !== before)
   const previous = sorted.filter((o) => o.date <= at.date).at(-1)
   const next = sorted.find((o) => o.date > at.date)
   // Gelöscht am Rand steht nichts Falsches gegeneinander. Ohne Haken fehlt der Wechsel auch einem Stand, der erst später davor eingetragen wird

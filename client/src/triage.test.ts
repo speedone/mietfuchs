@@ -94,3 +94,10 @@ test('Zählerstand: nach einem Zählerwechsel kein Vergleich mit der Vorperiode'
   // Der Wechsel kurz vor der letzten Ablesung: 2 m³ sind kein Maßstab für ein Jahr
   expect(readingHints(42, ['2025-12-10', 0, 100], ['2025-12-31', 2])).toEqual([])
 })
+
+// #1361: Zwei Zählerwechsel am selben Tag, der zweite zuerst eingetragen: Verglichen wird mit dem Stand nach beiden (500).
+test('Zählerstand: nach zwei Wechseln am selben Tag gilt der Stand des letzten, auch umgekehrt eingetragen', () => {
+  for (const day of [[['2025-07-01', 0, 1300], ['2025-07-01', 500, 0]], [['2025-07-01', 500, 0], ['2025-07-01', 0, 1300]]] as [string, number, number][][]) {
+    expect(readingHints(300, ['2024-12-31', 1000], ...day)).toEqual(['Stand 300 < letzter Stand 500 - Zählerwechsel?'])
+  }
+})

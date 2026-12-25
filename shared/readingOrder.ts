@@ -1,60 +1,137 @@
-// Die Reihenfolge der Ablesungen eines Zählers (#1361). **Die eine Stelle dafür**: Verbrauch (`meterSegments` in
-// server/src/calc.ts) und eigene Heizkostenabrechnung (`sortReadings` in server/src/heating.ts) rechnen von einer
-// Ablesung zur nächsten, und beim Zählerwechsel vom Stand davor zum Endstand des alten Geräts.
+// Die Reihenfolge der Ablesungen eines Zählers (#1361). **Die eine Stelle dafür**: Wer von einer Ablesung zur nächsten
+// rechnet, den jüngsten Stand sucht oder Ablesungen eines Tages zeigt, ordnet hier (Wächter: readingOrder-guard.test.ts).
 //
-// Geordnet wird nach dem Tag. Am selben Tag gilt die Reihenfolge, in der die Ablesungen gespeichert sind, mit einer
-// Ausnahme: **Mehrere Zählerwechsel eines Tages werden verkettet.** Der Endstand des alten Geräts eines Wechsels
-// schließt an den neuen Stand des Wechsels davor an (von 1.300 auf 0, dann von 0 auf 500). Trägt jemand die beiden in
-// umgekehrter Reihenfolge ein, ergab die gespeicherte Reihenfolge einen negativen Verbrauch und eine Menge, die „nicht
-// verteilt“ herausfiel; ändern ließ sich die Reihenfolge nicht. Gibt es genau eine Kette über alle Wechsel des Tages,
-// gilt sie. Gibt es keine oder mehr als eine, bleibt die gespeicherte Reihenfolge, mit den Hinweisen wie bisher: Dann
-// weiß nur der Vermieter, was am Zähler geschah.
+// Geordnet wird nach dem Tag. Am selben Tag gilt die Reihenfolge, in der die Ablesungen gespeichert sind. Die eine
+// Ausnahme sind **mehrere Zählerwechsel desselben Tages**, denn ihre Reihenfolge lässt sich in der Oberfläche nicht ändern:
 //
-// Bei zwei Tarifen (shared/tariffs.ts) müssen Summe und NT anschließen. Damit ergeben die Summe und HT dieselbe
-// Reihenfolge; NT allein kann eine Kette sehen, wo die Summe keine hat, das betrifft nur die Anzeige je Tarif.
-// Gewöhnliche Ablesungen desselben Tages und ein Wechsel ohne Endstand behalten ihren Platz.
+// - **Die gespeicherte Reihenfolge bleibt, solange sie keinen Rücksprung ergibt**: vom Stand vor dem Tag zum Endstand des
+//   ersten Wechsels, vom neuen Stand eines Wechsels zum Endstand des nächsten, vom letzten neuen Stand zur Ablesung
+//   danach. Ein richtig eingetragener Tag wird also nie umgestellt, auch wenn eine andere Reihenfolge ebenfalls aufginge
+//   (altes Gerät zur Prüfung aus- und wieder eingebaut: von 1.300 auf 0, dann von 0,2 auf 1.300).
+// - **Ergibt sie einen Rücksprung, wird nur umgestellt, wenn genau ein anderes Ergebnis ohne Rücksprung bleibt.** Gezählt
+//   werden Ergebnisse, nicht Reihenfolgen: Bei 900 auf 0, 0 auf 0, 0 auf 0 ergeben mehrere Reihenfolgen dasselbe. Ein
+//   Ergebnis ist, mit welchem Stand der Tag beginnt und mit welchem er endet; was dazwischen liegt, summiert sich in
+//   jeder Reihenfolge gleich. Bleibt keines oder mehr als eines, bleibt die gespeicherte Reihenfolge mit ihren Hinweisen:
+//   Dann weiß nur der Vermieter, was am Zähler geschah.
+//
+// Fehlt die Ablesung davor oder danach, entfällt diese Prüfung; ohne beide ist jede Reihenfolge ohne Rücksprung, und die
+// gespeicherte bleibt. Gewöhnliche Ablesungen desselben Tages und ein Wechsel ohne Endstand behalten ihren Platz und
+// zählen bei der Prüfung mit. Geprüft wird der Stand, der verteilt wird (`value`, bei zwei Tarifen die Summe aus HT und
+// NT, shared/tariffs.ts); die Anzeige je Tarif ordnet ihre eigene Liste nach demselben Grundsatz.
+//
+// Tage mit mehreren Wechseln unmittelbar hintereinander werden zusammen betrachtet, denn der Stand vor dem zweiten Tag ist
+// der neue Stand des letzten Wechsels am ersten; je Tag gilt dann, was über alle Anordnungen ohne Rücksprung eindeutig
+// ist. Ablesungen mehrerer Zähler in einer Liste werden je Zähler geordnet.
+//
+// **Grenze des Grundsatzes**: Eine falsch gespeicherte Reihenfolge, die zufällig keinen Rücksprung ergibt, bleibt. Das gibt
+// es ab drei Wechseln an einem Tag oder ohne Ablesung davor; mit Ablesung davor zeigt sie den Hinweis „Mehrere Ablesungen am
+// selben Tag“, weil die Stände dann nicht aneinander anschließen.
 
-type Ordered = { date: string; value: number; replacement?: boolean | null | undefined; oldEndValue?: number | null | undefined; lowValue?: number | null | undefined; oldEndLowValue?: number | null | undefined }
+type Ordered = { date: string; value: number; meterId?: string | undefined; replacement?: boolean | null | undefined; oldEndValue?: number | null | undefined }
 
-// Zwei Stände sind derselbe, wenn sie sich um weniger unterscheiden, als ein Zählwerk anzeigt (sechs Stellen wie `clean`
-// in tariffs.ts); HT entsteht dort als Differenz und trägt deren Rundung.
-const same = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6
-const chained = (r: Ordered): boolean => r.replacement === true && r.oldEndValue != null
-// Schließt `next` an `prev` an? Der Endstand des alten Geräts ist der neue Stand des Wechsels davor, bei zwei Tarifen auch NT.
-const follows = (prev: Ordered, next: Ordered): boolean =>
-  same(next.oldEndValue ?? NaN, prev.value) && (prev.lowValue == null || next.oldEndLowValue == null || same(next.oldEndLowValue, prev.lowValue))
+// Weniger, als ein Zählwerk anzeigt (sechs Stellen wie `clean` in tariffs.ts), ist kein Rücksprung und kein anderes Ergebnis.
+const NOISE = 1e-6
+const isSwap = (r: Ordered): boolean => r.replacement === true && r.oldEndValue != null
+// Bis zu welchem Stand das Gerät bis zu dieser Ablesung lief: beim Wechsel der Endstand des alten, ohne ihn unbekannt
+const reached = (r: Ordered): number | null => (r.replacement === true ? r.oldEndValue ?? null : r.value)
+// Mehr ordnet niemand um: sechs Wechsel an einem Tag sind 720 Reihenfolgen, und so viele dürfen es auch über
+// aufeinanderfolgende solche Tage zusammen sein. Darüber bleibt die gespeicherte Reihenfolge.
+const MAX_SWAPS = 6
+const MAX_TRIED = 720
+const ORDERS = [1, 1, 2, 6, 24, 120, 720]
 
-// Die eine Reihenfolge, in der jeder Wechsel an den vorigen anschließt; `null`, wenn es keine oder mehrere gibt. Mehr als
-// sechs Wechsel an einem Tag ordnet niemand um.
-function chainOf<R extends Ordered>(swaps: readonly R[]): R[] | null {
-  if (swaps.length > 6) return null
-  let found: R[] | null = null
-  let count = 0
-  const walk = (done: R[], rest: readonly R[]): void => {
-    if (count > 1) return
-    if (rest.length === 0) { count++; found = done; return }
-    const last = done[done.length - 1]
-    rest.forEach((r, i) => { if (last === undefined || follows(last, r)) walk([...done, r], [...rest.slice(0, i), ...rest.slice(i + 1)]) })
+type Day = { from: number; to: number; places: number[] }
+
+// Die Ablesungen eines Zählers, nach dem Tag geordnet, in der Reihenfolge, in der gerechnet wird.
+function orderMeter<R extends Ordered>(list: R[]): R[] {
+  // Tage mit mehreren Wechseln, unmittelbar aufeinanderfolgende als eine Gruppe
+  const groups: Day[][] = []
+  let previousTo = -1
+  for (let i = 0; i < list.length;) {
+    let j = i + 1
+    while (j < list.length && (list[j] as R).date === (list[i] as R).date) j++
+    const places: number[] = []
+    for (let k = i; k < j; k++) if (isSwap(list[k] as R)) places.push(k)
+    if (places.length > 1 && places.length <= MAX_SWAPS) {
+      const last = groups[groups.length - 1]
+      if (last && previousTo === i) last.push({ from: i, to: j, places })
+      else groups.push([{ from: i, to: j, places }])
+      previousTo = j
+    }
+    i = j
   }
-  walk([], swaps)
-  return count === 1 ? found : null
+  if (groups.length === 0) return list
+  let out = list
+  for (const days of groups) {
+    const [from, to] = [(days[0] as Day).from, (days[days.length - 1] as Day).to]
+    // Springt es an diesen Tagen irgendwo zurück: vom Stand davor, zwischen den Ablesungen, zur Ablesung danach?
+    const jumpsBack = (tried: readonly R[]): boolean => {
+      for (let k = Math.max(from, 1); k <= to && k < tried.length; k++) {
+        const end = reached(tried[k] as R)
+        if (end !== null && end - (tried[k - 1] as R).value < -NOISE) return true
+      }
+      return false
+    }
+    if (!jumpsBack(out)) continue
+    if (days.reduce((a, d) => a * (ORDERS[d.places.length] ?? MAX_TRIED + 1), 1) > MAX_TRIED) continue
+    // Je Tag die Ergebnisse ohne Rücksprung: womit der Tag beginnt und endet, dazu eine Reihenfolge, die es ergibt.
+    const results = days.map(() => new Map<string, R[]>())
+    const tried = out.slice()
+    const walk = (n: number): void => {
+      const day = days[n]
+      if (!day) {
+        if (jumpsBack(tried)) return
+        days.forEach((d, m) => {
+          const key = `${Math.round((reached(tried[d.from] as R) ?? NaN) / NOISE)}|${Math.round((tried[d.to - 1] as R).value / NOISE)}`
+          const found = results[m] as Map<string, R[]>
+          if (!found.has(key)) found.set(key, d.places.map((k) => tried[k] as R))
+        })
+        return
+      }
+      const swaps = day.places.map((k) => out[k] as R)
+      const fill = (at: number, rest: readonly R[]): void => {
+        if (rest.length === 0) { walk(n + 1); return }
+        rest.forEach((r, i) => { tried[day.places[at] as number] = r; fill(at + 1, [...rest.slice(0, i), ...rest.slice(i + 1)]) })
+      }
+      fill(0, swaps)
+    }
+    walk(0)
+    days.forEach((d, m) => {
+      const found = results[m] as Map<string, R[]>
+      const [only] = found.values()
+      if (found.size !== 1 || !only) return
+      if (out === list) out = list.slice()
+      d.places.forEach((k, at) => { out[k] = only[at] as R })
+    })
+  }
+  return out
 }
 
 export function orderReadings<R extends Ordered>(readings: readonly R[]): R[] {
   // Stabil: Am selben Tag bleibt die gespeicherte Reihenfolge.
   const sorted = readings.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-  for (let i = 0; i < sorted.length;) {
-    let j = i + 1
-    while (j < sorted.length && (sorted[j] as R).date === (sorted[i] as R).date) j++
-    if (j - i > 1) {
-      const places: number[] = []
-      for (let k = i; k < j; k++) if (chained(sorted[k] as R)) places.push(k)
-      if (places.length > 1) {
-        const chain = chainOf(places.map((k) => sorted[k] as R))
-        if (chain) places.forEach((k, n) => { sorted[k] = chain[n] as R })
-      }
-    }
-    i = j
+  // Je Zähler die Plätze seiner Ablesungen in der Liste; die geordneten kommen auf dieselben Plätze zurück.
+  const byMeter = new Map<string, number[]>()
+  sorted.forEach((r, k) => {
+    const list = byMeter.get(r.meterId ?? '')
+    if (list) list.push(k)
+    else byMeter.set(r.meterId ?? '', [k])
+  })
+  for (const slots of byMeter.values()) {
+    const own = slots.map((k) => sorted[k] as R)
+    const ordered = orderMeter(own)
+    if (ordered !== own) ordered.forEach((r, n) => { sorted[slots[n] as number] = r })
   }
   return sorted
+}
+
+/** Die jüngste Ablesung, am selben Tag die letzte in der Reihenfolge, in der gerechnet wird. Für einen Zähler. */
+export function latestOf<R extends Ordered>(readings: readonly R[]): R | null {
+  let last: string | null = null
+  for (const r of readings) if (last === null || r.date > last) last = r.date
+  if (last === null) return null
+  // Ohne zweiten Wechsel am Tag entscheidet nichts als die gespeicherte Reihenfolge.
+  const day = readings.filter((r) => r.date === last)
+  if (day.filter(isSwap).length < 2) return day[day.length - 1] ?? null
+  return orderReadings(readings).at(-1) ?? null
 }

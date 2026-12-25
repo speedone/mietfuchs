@@ -5,6 +5,7 @@
 // einem Tarif sieht aus wie immer. HT und NT gibt es nur zum Anzeigen und Nachprüfen.
 //
 // Die Regel, wann beide Stände Pflicht sind, steht hier, weil Formular, Einlesen und Server dieselbe Antwort geben müssen.
+import { latestOf } from './readingOrder.ts'
 import { germanDate } from './law/register.ts'
 import type { Meter, Reading } from './types.ts'
 
@@ -50,7 +51,7 @@ export function tariffStart<R extends Stand>(readings: readonly R[]): R | null {
   const starts = readings.filter((r) => {
     if (r.replacement !== true || r.lowValue == null || r.oldEndLowValue != null) return false
     if (r.oldEndValue != null) return true
-    const before = readings.filter((o) => o.date < r.date).reduce<R | null>((a, o) => (a === null || o.date >= a.date ? o : a), null)
+    const before = latestOf(readings.filter((o) => o.date < r.date))
     return before !== null && before.lowValue == null
   })
   return starts.reduce<R | null>((a, r) => (a === null || r.date < a.date ? r : a), null)

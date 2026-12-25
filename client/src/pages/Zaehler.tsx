@@ -8,6 +8,7 @@ import { METER_TYPE_LABELS } from '../types'
 import { askedTariffs, asksNewTwoTariffs, asksReplacementCalibration, buildReadingBody, buildReadingUpdate, EMPTY_READING, ESTIMATE_HELP, latestReading, newReadingForm, PREFILLED_DATE_HINT, READING_STALE_FIELDS, readingQuestion, readingsForQuestion, readingToForm, replacementCalibrationHint, type ReadingField, type ReadingForm } from '../readingForm'
 import { asksTariffReason, lastLowHint, TARIFF_REASON_HINT, TARIFF_REASON_OPTIONS, asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, MARKED_YEAR_HINT, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, marketLocationDropped, marketLocationHint, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withHeatingPlant, withHeatingRole, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
 import { plantOptions } from '../heatingForm'
+import { orderReadings } from '../../../shared/readingOrder.ts'
 import { isTariffSwitch, TARIFF_SWITCH_LABEL, tariffRemoval } from '../../../shared/tariffs.ts'
 import { standText, TARIFF_CODES, TARIFF_HELP, TARIFF_PAIR, tariffNote } from '../tariffInput'
 import { api, errorText, fmtDate } from '../api'
@@ -340,8 +341,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
       if (list) list.push(r)
       else map.set(r.meterId, [r])
     }
-    for (const list of map.values()) list.sort((a, b) => b.date.localeCompare(a.date))
-    return map
+    // Jüngste zuerst; mehrere Zählerwechsel eines Tages in der Folge, in der gerechnet wird (#1361)
+    return new Map([...map].map(([id, list]) => [id, orderReadings(list).reverse()]))
   }, [readings])
   const meterRows = useMemo(() => meters.map((m): MeterTableRow => {
     const c = consumptionOf.get(m.id)
