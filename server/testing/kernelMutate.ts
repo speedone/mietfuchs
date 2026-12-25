@@ -212,3 +212,39 @@ export function firstDifference(a: Outcome, b: Outcome): string {
   while (i < a.text.length && a.text[i] === b.text[i]) i++
   return `ab Zeichen ${i}: …${a.text.slice(Math.max(0, i - 80), i + 60)}… gegen …${b.text.slice(Math.max(0, i - 80), i + 60)}…`
 }
+
+// ---------- Die eine benannte Abweichung: strenger bei unlesbaren Tagen (#1343) ----------
+
+// Seit der Kern die gemeinsame Zeitlogik nutzt, wirft er `UnreadableDate`, wo der Stand davor mit einem fehlenden oder
+// krummen Tag still weiterrechnete (NaN, negativer Anteil). Das ist gewollt, und kein gelesener Bestand kommt dorthin
+// (scripts/kern-datumsfelder.mjs prüft das Feld für Feld). **Eng gefasst**, damit kein Rechenfehler darunter verschwindet:
+// nur genau dieser Fehler, und nur wenn die Eingabe den Wert, den die Meldung in „…“ nennt, wirklich an einem Datumsfeld
+// trägt und er dort kein Tag ist, oder wenn dort nichts steht („undefined“, „null“, leer). Wirft der Kern `UnreadableDate`
+// zu einem Wert, den er selbst gebildet hat, oder irgendeinen anderen Fehler, bleibt es eine Abweichung.
+const DAY_KEY = /^(date|on|from|to|until|since|start|end|day|month)$|(Date|On|From|To|Until|Since|Start|End|At|Day|Month)$/
+const isRealDay = (text: string): boolean => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  if (!m) return false
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  return d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3])
+}
+export function stricterOnUnreadableDay(args: unknown[], now: Outcome, then: Outcome): boolean {
+  if (now.kind !== 'error' || now.name !== 'UnreadableDate') return false
+  // Lehnte auch der Stand mit einem Satz ab, vergleicht `sameOutcome` die beiden Sätze. Hier geht es um „rechnete vorher“
+  // und um „stürzte vorher ab“ (ein TypeError am fehlenden Feld ist jetzt der benannte Fehler).
+  if (then.kind !== 'value' && !isCrash(then)) return false
+  const quoted = /„([^“]*)“/.exec(now.message)?.[1]
+  if (quoted === undefined) return false
+  let [absent, crooked] = [false, false]
+  const walk = (v: unknown, key: string): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, key); return }
+    if (v instanceof Map) { for (const x of v.values()) walk(x, key); return }
+    if (v !== null && typeof v === 'object') { for (const [k, x] of Object.entries(v)) walk(x, k); return }
+    if (!DAY_KEY.test(key)) return
+    if (typeof v === 'string' && v === quoted && !isRealDay(v)) crooked = true
+    if ((v === null || v === undefined || v === '') && String(v) === quoted) absent = true
+  }
+  walk(args, '')
+  // Ein Feld, das ganz fehlt, hinterlässt in der Eingabe keine Spur; der Kern nennt dann „undefined“.
+  return crooked || absent || quoted === 'undefined'
+}
