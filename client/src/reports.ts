@@ -141,7 +141,7 @@ export const REPORTS: readonly ReportEntry[] = [
   },
   {
     kind: 'report', id: 'wasteReport', group: 'belegung', title: 'Müllmeldung',
-    text: 'Personen je Wohnung und Monat, mit Summe je Eingang und für das Objekt.',
+    text: 'Personen je Wohnung und Monat, mit Summe je Eingang und für das Objekt, oder nur die Summen.',
     view: 'wasteReport', fits: needsUnit,
   },
   // #1108: Leerstand nach der Regel der Belegung, Schätzung der entgangenen Miete, Rückstand aus dem Mietkonto

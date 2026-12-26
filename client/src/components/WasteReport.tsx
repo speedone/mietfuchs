@@ -2,7 +2,7 @@
 // eigene Meldung (Satzung und Entsorger können verschieden sein), deshalb ohne Summe über alle. Lädt `GET /api/waste-report` je
 // Objekt und rechnet nichts selbst; Blatt (wasteReportView.ts) und Datei (shared/wasteReportCsv.ts) entstehen in der Seite.
 // Zähltag und Selbstnutzung sind Angaben dieses Berichts und stehen deshalb nicht in der gemeinsamen Leiste.
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { api } from '../api'
 import { saveBlob } from '../download'
 import { useReportSelection } from '../reportFilterState'
@@ -11,7 +11,7 @@ import type { ReportViewProps } from '../reportViews'
 import { COUNT_DAY_CHOICE, COUNT_SELF_CHOICE, useStoredChoice, useStoredDay, useStoredFlag, WASTE_SHORT_CHOICE, WASTE_SUMS_CHOICE } from '../storedChoice'
 import { useReportParts, useWhenFresh } from '../useReportParts'
 import {
-  cellText, countedText, emptyMonthsText, sumTexts, untilText, WASTE_DAY_DEFAULT, WASTE_SEPARATE_NOTE, WASTE_SHORT_NOTE, WASTE_SHORT_SUMS_NOTE, WASTE_SOURCE_NOTE, WASTE_SUMS_NOTE, wasteBlocks, wasteCsvNote, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wasteOmitted, wasteOmittedElsewhere, wasteOmittedShort, wastePrint, wasteReportPath, type WastePart,
+  cellText, countedText, emptyMonthsText, sumTexts, untilText, WASTE_DAY_DEFAULT, WASTE_SEPARATE_NOTE, WASTE_SHORT_NOTE, WASTE_SHORT_SUMS_NOTE, WASTE_SOURCE_NOTE, WASTE_SUMS_NOTE, wasteBlocks, wasteCsvNote, wasteDayOptions, wasteEmptyNotes, wasteFacts, wasteIssues, wasteMissing, wasteOmitted, wasteOmittedElsewhere, wasteOmittedShort, wastePrint, wasteReportPath, type WastePart,
 } from '../wasteReportView'
 import type { WasteReport } from '../../../shared/wasteReport.ts'
 import { wasteReportsCsv } from '../../../shared/wasteReportCsv.ts'
@@ -34,7 +34,7 @@ function WasteReportTables({ report: r, place, short, sums }: { report: WasteRep
       <Table key={b.key} className="sticky-first waste-report-table" aria-label={[`Müllmeldung ${r.year}: Personen je ${sums ? 'Eingang' : 'Einheit'} und Monat`, about, place].filter((t) => t !== null).join(', ')}>
         <thead>
           <tr>
-            <th scope="col">{b.entrances.length > 0 ? 'Eingang' : 'Einheit'}</th>
+            <th scope="col">{b.groups.length > 0 ? 'Einheit' : 'Eingang'}</th>
             {b.months.map((m) => <th key={m.index} scope="col" className="num">{m.label}{m.until !== null && <>{' '}<small className="waste-until">{untilText(m)}</small></>}</th>)}
             <th scope="col" className="num">Personen&shy;monate</th>
           </tr>
@@ -61,7 +61,7 @@ function WasteReportTables({ report: r, place, short, sums }: { report: WasteRep
             </tbody>
           )
         })}
-        {b.entrances.length > 0 && (
+        {(b.head !== null || b.entrances.length > 0) && (
           <tbody>
             {b.head !== null && <tr className="waste-group-head"><th scope="colgroup" colSpan={span}>{b.head}</th></tr>}
             {b.entrances.map((g) => <tr key={g.address}><th scope="row">{g.address}</th>{sumCells(g.sums)}<td className="num">{g.personMonths}</td></tr>)}
@@ -102,9 +102,14 @@ export default function WasteReportView({ onClose }: ReportViewProps) {
   const print = () => wastePrint(parts, several, year, reportFacts(sel, failed, [{ label: 'Kalenderjahr', value: String(year) }, ...wasteFacts({ day, includeSelf, short, sums })]), chosen.length, short, sums)
   const shown = useWhenFresh({ filled, several, failed, none: chosen.length === 0, missing: [...wasteMissing(parts, year, several), ...wasteOmittedElsewhere(parts, several)] }, fresh)
   const issues = shown.filled.flatMap((p) => wasteIssues(p.report).map((t) => (shown.several ? `${p.name}, ${t}` : t)))
+  const check = useRef<HTMLDivElement>(null)
+  // `scrollIntoView` fehlt in jsdom
+  const toIssues = () => { check.current?.focus({ preventScroll: true }); check.current?.scrollIntoView?.({ block: 'center' }) }
   return (
     <ReportFrame title="Müllmeldung" subtitle={sums ? 'Personen je Monat als Summe je Eingang und für das Objekt.' : 'Personen je Einheit und Monat, mit Summe je Eingang und für das Objekt.'} onClose={onClose}>
       <ReportBar sel={sel} choices={{ ...(day === WASTE_DAY_DEFAULT ? {} : { [COUNT_DAY_CHOICE.id]: day }), [COUNT_SELF_CHOICE.id]: includeSelf, ...(short ? { [WASTE_SHORT_CHOICE.id]: true } : {}), ...(sums ? { [WASTE_SUMS_CHOICE.id]: true } : {}) }} groups={[]} ranges={[]} rows={0} print={filled.length > 0 ? print : null} csv={filled.length > 0 ? csv : null} wait={fresh ? null : WAIT_TEXT} />
+      {/* Der Kasten steht unter den Angaben, am Telefon weit unter den Knöpfen: Vor dem Drucken soll man ihn kennen */}
+      {issues.length > 0 && <NoticeBox level="warning" title={issues.length === 1 ? 'Vor dem Melden ist ein Hinweis zu prüfen' : `Vor dem Melden sind ${issues.length} Hinweise zu prüfen`} fix={{ label: 'Hinweise ansehen', onClick: toIssues }} />}
       <div className="field-grid">
         <Field label="Gezählt am" hint="Viele Satzungen zählen am Monatsersten; eine Änderung zählt dann ab dem Folgemonat.">
           <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
@@ -131,13 +136,14 @@ export default function WasteReportView({ onClose }: ReportViewProps) {
         <div className="stack">
           {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
           <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
-          {issues.length > 0 && <NoticeBox level="warning" title="Vor dem Melden prüfen" action={<><ul>{issues.map((t) => <li key={t}>{t}</li>)}</ul></>} />}
+          {issues.length > 0 && <div ref={check} tabIndex={-1}><NoticeBox level="warning" title="Vor dem Melden prüfen" action={<><ul>{issues.map((t) => <li key={t}>{t}</li>)}</ul></>} /></div>}
           {shown.several && shown.filled.length > 0 && <p className="m-0">{WASTE_SEPARATE_NOTE}</p>}
           {shown.filled.map((p) => (
             <section key={p.id} aria-label={p.name}>
               {shown.several && <h3>{p.name}</h3>}
               {countedText(p.report) !== null && <p className="m-0">{countedText(p.report)}</p>}
               <WasteReportTables report={p.report} place={shown.several ? p.name : null} short={short} sums={sums} />
+              {sums && wasteEmptyNotes(p.report).map((t) => <p key={t} className="muted m-0">{t}</p>)}
               {wasteOmitted(p.report) !== null && <p className="muted m-0">{wasteOmitted(p.report)}</p>}
             </section>
           ))}

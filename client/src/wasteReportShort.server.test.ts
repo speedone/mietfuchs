@@ -85,6 +85,12 @@ test('Nur Summen gegen ganze Tabelle (#1392), 400 Zufallsbestände: jede Summe g
       // Was die ganze Tabelle an Summen nennt: je Eingang, ab zwei Eingängen dazu die gesamte
       const full = (wastePrint(parts, false, 2025, []).sections?.[0]?.groups ?? []).map((g) => g.foot?.slice(1))
       const wanted = r.groups.length > 1 ? full : full.slice(0, -1)
+      // Was die Zahl verfälschen kann, steht auf dem Blatt, nur ohne Namen
+      const notes = (sheet.sections?.[0]?.notes ?? []).join('\n')
+      const rowsOf = r.groups.flatMap((g) => g.rows)
+      expect(notes.includes('fehlt die Personenzahl')).toBe(rowsOf.some((x) => x.cells.some((c) => c.status === 'personsMissing')))
+      expect(notes.includes('überschneiden sich')).toBe(rowsOf.some((x) => x.cells.some((c) => c.overlap)))
+      expect(notes.includes('Keine Bewohner')).toBe(r.groups.some((g) => g.empty.some(Boolean)))
       const [group] = sheet.sections?.[0]?.groups ?? []
       const rows = [...(group?.rows ?? []), ...(group?.foot ? [group.foot] : [])].map((row) => row.slice(1))
       expect(sheet.sections).toHaveLength(1)

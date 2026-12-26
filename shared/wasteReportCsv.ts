@@ -42,8 +42,23 @@ export function rowNote(year: number, row: Pick<WasteRow, 'cells' | 'missingStar
   return notes.join('; ')
 }
 
+// Was eine Summe verfälschen kann, ohne Namen (#1392): `flag` je Monat, sobald es eine Einheit trifft. Auch für das Blatt (wasteReportView.ts)
+export function sumIssues(rows: readonly Pick<WasteRow, 'cells' | 'missingStart'>[]): { overlap: boolean[]; personsMissing: boolean[]; missingStart: boolean } {
+  const months = (flag: (c: WasteCell) => boolean): boolean[] => Array.from({ length: 12 }, (_, i) => rows.some((row) => { const c = row.cells[i]; return c !== undefined && flag(c) }))
+  return { overlap: months((c) => c.overlap === true), personsMissing: months((c) => c.status === 'personsMissing'), missingStart: rows.some((row) => row.missingStart === true) }
+}
+function sumNotes(year: number, rows: readonly Pick<WasteRow, 'cells' | 'missingStart'>[]): string[] {
+  const issues = sumIssues(rows)
+  const [overlap, missing] = [monthSpans(year, issues.overlap), monthSpans(year, issues.personsMissing)]
+  return [
+    ...(overlap !== '' ? [`bei mindestens einer Wohnung überschneiden sich Mietverhältnisse, gezählt sind beide: ${overlap}`] : []),
+    ...(missing !== '' ? [`bei mindestens einer vermieteten Wohnung fehlt die Personenzahl, sie zählt 0: ${missing}`] : []),
+    ...(issues.missingStart ? ['bei mindestens einem Mietverhältnis fehlt das Einzugsdatum'] : []),
+  ]
+}
+
 const headOf = (r: WasteReport): string[] => ['Eingang', 'Einheit', ...r.days.map((d) => `${d.slice(5, 7)}.${r.year}`), 'Personenmonate', 'Vermerk']
-// `sums` (#1392): nur die Summen, ohne Zeilen und Vermerke der Einheiten. Die Spalten bleiben (docs/daten-backup.md). Bei einem
+// `sums` (#1392): nur die Summen, ohne Zeilen der Einheiten; was sie verfälschen kann, steht ohne Namen im Vermerk. Die Spalten bleiben (docs/daten-backup.md). Bei einem
 // einzigen Eingang trägt die Summe gesamt seine Anschrift, seine eigene Summe wäre dieselbe Zeile noch einmal.
 function linesOf(r: WasteReport, sums: boolean): string[] {
   const lines: string[] = []
@@ -56,9 +71,9 @@ function linesOf(r: WasteReport, sums: boolean): string[] {
   for (const g of only ? [] : r.groups) {
     const where = textField(g.address)
     if (!sums) for (const row of g.rows) lines.push([where, textField(row.unitName), ...cells(row.cells.map((c) => c.persons)), String(row.personMonths), csvField(rowNote(r.year, row))].join(';'))
-    lines.push([where, 'Summe Eingang', ...cells(g.sums), String(g.personMonths), csvField(emptyNote(g).join('; '))].join(';'))
+    lines.push([where, 'Summe Eingang', ...cells(g.sums), String(g.personMonths), csvField([...emptyNote(g), ...(sums ? sumNotes(r.year, g.rows) : [])].join('; '))].join(';'))
   }
-  const totalNotes = [...(only ? emptyNote(only) : []), ...(outside === '' ? [] : [`${NOTE_LABELS.outside}: ${outside}`])]
+  const totalNotes = [...(only ? emptyNote(only) : []), ...(sums ? sumNotes(r.year, r.groups.flatMap((g) => g.rows)) : []), ...(outside === '' ? [] : [`${NOTE_LABELS.outside}: ${outside}`])]
   lines.push([only ? textField(only.address) : 'Alle Eingänge', 'Summe gesamt', ...cells(r.sums), r.counted === null ? '' : String(r.personMonths), csvField(totalNotes.join('; '))].join(';'))
   return lines
 }

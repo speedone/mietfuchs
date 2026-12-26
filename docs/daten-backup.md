@@ -334,6 +334,8 @@ Objekt hat seine eigene Zeile `Summe gesamt`, denn jedes ist eine eigene Meldung
 Sie enthält immer alle zwölf Monate, auch wenn der Bericht nur die mit einer Änderung zeigt.
 Mit dem Haken „Nur Summen zeigen“ fehlen die Zeilen der Einheiten, die Spalten bleiben gleich. Hat ein Objekt nur einen Eingang,
 steht dann eine einzige Zeile da: `Summe gesamt` mit der Anschrift des Eingangs statt `Alle Eingänge`.
+Im `Vermerk` der Summen steht dann ohne Namen, was sonst an der Einheit steht: fehlende Personenzahl, überschneidende Mietverhältnisse, fehlendes
+Einzugsdatum.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
 
 ### Überschuss je Jahr als CSV (Seite „Berichte“, „Überschuss je Objekt über die Jahre“, „Als CSV“)

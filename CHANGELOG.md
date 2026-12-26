@@ -111,7 +111,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   nichts ([#1313](https://github.com/speedone/mietfuchs/issues/1313)).
 - Müllmeldung nur mit Summen: Mit dem Haken „Nur Summen zeigen“ stehen im Bericht, auf dem Blatt und in der CSV-Datei nur die
   Summen je Eingang und für das Objekt, ohne einzelne Wohnungen. Das geht auch zusammen mit „Nur Monate mit Änderung zeigen“;
-  Hinweise zu einer Wohnung bleiben am Bildschirm ([#1392](https://github.com/speedone/mietfuchs/issues/1392)).
+  Fehlt etwa eine Personenzahl, steht das auf Blatt und Datei je Eingang, ohne die Wohnung zu nennen. Über dem Bericht sagt jetzt
+  ein Satz bei den Knöpfen, wenn vor dem Melden etwas zu prüfen ist ([#1392](https://github.com/speedone/mietfuchs/issues/1392)).
 
 ### Geändert
 
