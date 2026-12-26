@@ -97,7 +97,7 @@ import { coversDate, createLawLog, germanDate, law, LAW_AS_OF, onlyVersion, reco
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths } from '../../shared/law/bgb-betrkv.ts'
 import { switchFindings, switchText } from './heatDelivery.ts'
 import { cheapRentOf, type LastOwned } from './cheapRent.ts'
-import { costDays, costSpan, isEmptyWindow, monthFactor, ownedShares, ownedWindow, usageRanges, vacantRanges, type KeyUsage, type UsedBy } from './ownedWindow.ts'
+import { costDays, isEmptyWindow, monthFactor, ownedShares, ownedWindow, usageRanges, vacantRanges, type KeyUsage, type UsedBy } from './ownedWindow.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvInfoDistrict, hkvMonthlyInfo, hkvHeatPumpCapture, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, type DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { plantDevices, remoteReadingVerdict, servedUnitIds } from './remoteReading.ts'
 import { monthlyInfoMonths, openMonths } from './monthlyInfo.ts'
@@ -161,7 +161,7 @@ import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import { fmtDay, makeNotice, NOTICE_KINDS, noticeKinds, type NoticeCode } from './kernel/notices.ts'
 import { consumptionInPeriod, coveredDays, daysAfterIn, fmtMeter, isHouseMeter, keyScale, measuresType, meterSegments, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
-import { buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, unitsById } from './kernel/context.ts'
+import { boundsIn, buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type TenancyWithUnit } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
@@ -198,13 +198,8 @@ export { consumptionInPeriod, coveredDays, daysAfterIn, meterSegments, occupiedD
 const sectionsFrom = (starts: readonly string[], end: string): Span[] =>
   starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : end }))
 
-// Die Grenzen eines Mietverhältnisses in einem Zeitraum: der spätere Beginn, das frühere Ende; ein offenes Ende reicht bis
-// zum Ende des Zeitraums. **Auch ohne gemeinsamen Tag**: Dann liegt das Ende vor dem Beginn, und die Spanne hat keinen
-// Tag (Abrechnung nur über Heizkosten nach dem Auszug; `consumptionInPeriod` ergibt dafür 0). Wer wissen muss, ob es
-// einen Tag gibt, nimmt `clip` aus shared/time.
+// Der spätere Beginn und das frühere Ende zweier Spannen, auch ohne gemeinsamen Tag (wie `boundsIn` in kernel/context.ts).
 const boundsOf = (a: Span, b: Span): Span => ({ from: a.from > b.from ? a.from : b.from, to: a.to < b.to ? a.to : b.to })
-const boundsIn = (t: { start: string, end: string | null }, within: Span): Span =>
-  ({ from: t.start > within.from ? t.start : within.from, to: t.end && t.end < within.to ? t.end : within.to })
 
 // ---------- Sortieren ----------
 //
@@ -1123,7 +1118,7 @@ export function ledgerRows(
   // Der Schnappschuss führt alle Zahlungen. Die Tilgung braucht sie ab Beginn; welche Zahlung zum
   // Jahr zählt (`paidYearCents`), entscheidet diese Rechnung nach ihrem Datum.
   return source.tenancies
-    .filter((t) => daysWithin(tenancySpan(t), { from: span.from, to: span.to }) > 0)
+    .filter((t) => tenancyDaysIn(t, span) > 0)
     .map((t) => {
       const own = paymentsOfTenancy(source.payments, t.id)
       // Geführt ab der ersten erfassten Mietzahlung (rentAllocation.ts, `ledgerStart`); das Soll der Zeile bleibt das des
@@ -2050,7 +2045,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     if (extra.length === 0 && !own.some((p) => inYear(p.date)) && !movedIn) continue
     // Im Kalenderjahr gemessen, wenn das Mietverhältnis darin besteht (wie Kennzahl 62, Nachdurchsicht K1); sonst über
     // seine Dauer, damit die Nachzahlung einer ausgezogenen Angehörigen in Zeile 23 bleibt.
-    const overlaps = daysWithin(tenancySpan(t), { from: yFrom, to: yTo }) > 0
+    const overlaps = tenancyDaysIn(t, { from: yFrom, to: yTo }) > 0
     const relative = overlaps
       ? relativeForHousing(t, yFrom, yTo)
       : relativeForHousing(t, t.start, t.end ?? (compareText(yTo, t.start) >= 0 ? yTo : t.start))
@@ -3894,10 +3889,6 @@ const MEASURE_LABELS: Record<ExternalMeasure, string> = { mea: 'MEA', area: 'm²
 
 // ---------- Abrechnung ----------
 
-// Mietverhältnis, ergänzt um die im Jahr belegten Tage und die zugehörige Wohnung: das
-// Ergebnis der Vorbereitung unten, sobald Mietverhältnisse ohne (mehr) vorhandene Wohnung
-// herausgefiltert sind.
-type TenancyWithUnit = SnapshotTenancy & { days: number, unit: SnapshotUnit }
 
 // Die Texte zum angebrochenen Monat (#311). Beträge je Monat „82,26 € statt 150,00 €“; der Heizanteil
 // steht dabei, wenn ihn dieselbe Abrechnung anrechnet, sonst als eigener Satz (Weg d).
@@ -4384,41 +4375,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
   }
 
-  // Mietverhältnisse mit Überlappung im Jahr, bewusst mit flatMap statt map().filter(): Erst so
-  // prüft der Übersetzer mit, dass jedes übriggebliebene Mietverhältnis wirklich eine Wohnung
-  // hat. Weder eine Zusicherung `as TenancyWithUnit[]` noch ein Prädikat
-  // `(t): t is TenancyWithUnit` täte das - beide sind bloße Behauptungen über die Bedingung.
-  // Fiele das `unit` später aus ihr heraus, übersetzte das weiterhin, und die Engine stürzte
-  // ab, sobald eine gelöschte Wohnung ein Mietverhältnis hinterlässt (`t.unit` unten).
-  const tenancies: TenancyWithUnit[] = snapshot.tenancies.flatMap((t) => {
-    const days = daysWithin(tenancySpan(t), { from: yFrom, to: yTo })
-    const unit = unitById.get(t.unitId)
-    return days > 0 && unit ? [{ ...t, days, unit }] : []
-  })
-  // **Für die Kosten zählt ein Mietverhältnis nur in der vermieteten Zeit seiner Wohnung (#259).** Das ist die
-  // bisherige Regel, verallgemeinert: Ein Mietverhältnis in einer selbstgenutzten oder ausgenommenen Wohnung
-  // bekam nie einen Kostenanteil. Bei einem Wechsel im Zeitraum wird es auf seinen ersten vermieteten Abschnitt
-  // beschnitten (`costTenancies`); die übrigen Tage bleiben beim Vermieter, nie bei anderen Mietern, und
-  // `usage.tenancy-conflict` nennt sie. Abrechnung und Vorauszahlungen bleiben am ganzen Mietverhältnis
-  // (`partTenancies`), denn gezahlt hat der Mieter. Ohne Wechsel ist beides dasselbe Objekt.
-  // `days`: Tage in einer Zeit ohne Vermietung; `later`: Tage in einem späteren vermieteten Abschnitt, den das
-  // Mietverhältnis über einen Wechsel hinweg erreicht (Durchsicht, Befund 2).
-  const usageConflicts: { t: TenancyWithUnit, days: number, later: number }[] = []
-  const costTenancies: TenancyWithUnit[] = tenancies.flatMap((t) => {
-    const x = usageIn(t.unit)
-    if (!x.phased) return t.unit.participates ? [t] : []
-    const { from, to } = boundsIn(t, period)
-    const rented = x.spans.filter((sp) => sp.usage === 'vermietet')
-    const pieces = rented.flatMap((sp) => cutSpan(sp, { from, to }) ?? [])
-    // Die eine Regel für die Kostentage, auch für die Besitzzeit (ownedWindow.ts, #1390): der erste vermietete Abschnitt.
-    const first = costSpan(rented, { from, to })
-    const days = first ? daysWithin({ from: first.from, to: first.to }, { from: yFrom, to: yTo }) : 0
-    const rentedDays = pieces.reduce((a, p) => a + daysWithin({ from: p.from, to: p.to }, { from: yFrom, to: yTo }), 0)
-    if (t.days > days) usageConflicts.push({ t, days: t.days - rentedDays, later: rentedDays - days })
-    if (!first) return []
-    return [{ ...t, start: first.from > from ? first.from : t.start, end: first.to < to ? first.to : t.end, days }]
-  })
-  const costIds = new Set(costTenancies.map((t) => t.id))
+  const { inPeriod: tenancies, cost: costTenancies, costIds, part: partTenancies, conflicts: usageConflicts } = ctx.tenancies
   // #1287: Ein Stellplatz oder Lager ohne Fläche hat im Formular kein Feld für die Heizung (`asksHeatingModel`, #890).
   const noHeatingChoice = (t: TenancyWithUnit): boolean => settlesHeating(t.heatingModel) &&
     garageLike(kindAt(t.unit, t.start, unitById.get(t.unit.parentUnitId ?? '')), false, t.unit.areaM2)
@@ -4439,7 +4396,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const unrented = (usage: UnitUsage): TenancyWithUnit[] => (scope === 'heatingPart' ? [] : tenancies.filter((t) =>
     !costIds.has(t.id) && !usageIn(t.unit).phased && usageIn(t.unit).spans[0]?.usage === usage && wouldSettle(t)))
   const inSelfUse = unrented('eigen')
-  const partTenancies = tenancies.filter((t) => costIds.has(t.id))
   // Garage-artig (#135): keine Fläche, und im Jahr ausdrücklich mit 0 Personen genutzt, also
   // mindestens ein Mietverhältnis und keines mit Personen (bei Eigennutzung ausdrücklich 0 eigene
   // Personen). Dann ist eine 0 eine Angabe (Garage, Stellplatz, Lager) und keine vergessene Zahl;

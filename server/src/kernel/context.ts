@@ -1,6 +1,6 @@
 // Die Grundlagen einer Abrechnung (Schritt 7 des Umbaus, #1344): Zeitraum, Einheiten, Mietverhältnisse, Personentage und
 // Zähler entstehen hier einmal, `computeSettlement` liest daraus. Bindet calc.ts nicht ein.
-import { clip as clipSpan, cut as cutSpan, days as spanDays, timeline, union, type Span } from '../../../shared/time/span.ts'
+import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, union, type Span } from '../../../shared/time/span.ts'
 import { measure } from '../../../shared/time/measure.ts'
 import { tenancySpan } from '../../../shared/monthRate.ts'
 import { CALENDAR_RULES, contextOf, periodDays, periodLabel, type PeriodContext } from '../../../shared/period.ts'
@@ -8,6 +8,7 @@ import { kindAt } from '../../../shared/unitKind.ts'
 import { baseUsage, usageFlags, usageSpans, type UsageSpan } from '../../../shared/unitUsage.ts'
 import type { BillingPeriod, PeriodRules, PersonEntry, UnitKind, UnitUsage } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
+import { costSpan } from '../ownedWindow.ts'
 import type { Snapshot, SnapshotHeatingPlant, SnapshotTenancy, SnapshotUnit } from '../snapshot.ts'
 
 // ---------- Belegung und Personen ----------
@@ -75,6 +76,7 @@ export type SettlementContext = {
   readonly objectRules: PeriodRules
   readonly plants: SnapshotHeatingPlant[]
   readonly units: ContextUnits
+  readonly tenancies: ContextTenancies
 }
 
 // Je Einheit die Abschnitte gleicher Nutzung im Zeitraum und die Tage je Nutzung. `phased`: Die Nutzung wechselt im Zeitraum.
@@ -113,7 +115,8 @@ export function buildContext(snapshot: Snapshot): SettlementContext {
   const objectRules = snapshot.objectRules ?? CALENDAR_RULES
   const plants = snapshot.heatingPlants ?? []
   const units = buildUnits(snapshot, period, days)
-  return { period, days, label, at, scope, objectRules, plants, units }
+  const tenancies = buildTenancies(snapshot, period, units)
+  return { period, days, label, at, scope, objectRules, plants, units, tenancies }
 }
 
 // Einheiten nach ihrer Kennung: die eine Stelle dafür, auch für Mietkonto, Steuer und Kontoauszüge.
@@ -213,4 +216,73 @@ function buildUnits(snapshot: Snapshot, period: BillingPeriod, diy: number): Con
     basis: basisUnits, self: selfUnits, basisArea, selfArea, dwellers: dwellerUnits, selfDays: selfDaysOf, wholeSelf, daysAllSelf, kindOn,
     rooms: { ofFlat: roomsOfFlat, flatIdOf: flatIdOfRoom, weight: unitWeight },
   }
+}
+
+// ---------- Mietverhältnisse im Zeitraum ----------
+
+// Mietverhältnis, ergänzt um die im Jahr belegten Tage und die zugehörige Wohnung: das
+// Ergebnis der Vorbereitung unten, sobald Mietverhältnisse ohne (mehr) vorhandene Wohnung
+// herausgefiltert sind.
+export type TenancyWithUnit = SnapshotTenancy & { days: number, unit: SnapshotUnit }
+// `days`: Tage in einer Zeit ohne Vermietung; `later`: Tage in einem späteren vermieteten Abschnitt, den das
+// Mietverhältnis über einen Wechsel hinweg erreicht (Durchsicht, Befund 2).
+export type UsageConflict = { t: TenancyWithUnit, days: number, later: number }
+
+export type ContextTenancies = {
+  // Jedes Mietverhältnis mit einem Tag im Zeitraum, dessen Einheit es gibt.
+  readonly inPeriod: TenancyWithUnit[]
+  // Für die Kosten: nur in der vermieteten Zeit der Einheit, bei einem Wechsel auf den ersten vermieteten Abschnitt beschnitten.
+  readonly cost: TenancyWithUnit[]
+  readonly costIds: Set<string>
+  // Für Abrechnung und Vorauszahlungen: dieselben Mietverhältnisse wie `cost`, aber ganz (gezahlt hat der Mieter).
+  readonly part: TenancyWithUnit[]
+  readonly conflicts: UsageConflict[]
+}
+
+// Die Tage eines Mietverhältnisses in einer Spanne: die eine Frage „besteht es im Zeitraum“, auch für Mietkonto und Steuer.
+export const tenancyDaysIn = (t: { start: string, end: string | null }, within: Span): number => daysWithin(tenancySpan(t), within)
+
+// Die Grenzen eines Mietverhältnisses in einem Zeitraum: der spätere Beginn, das frühere Ende; ein offenes Ende reicht bis
+// zum Ende des Zeitraums. **Auch ohne gemeinsamen Tag**: Dann liegt das Ende vor dem Beginn, und die Spanne hat keinen
+// Tag (Abrechnung nur über Heizkosten nach dem Auszug; `consumptionInPeriod` ergibt dafür 0). Wer wissen muss, ob es
+// einen Tag gibt, nimmt `clip` aus shared/time.
+export const boundsIn = (t: { start: string, end: string | null }, within: Span): Span =>
+  ({ from: t.start > within.from ? t.start : within.from, to: t.end && t.end < within.to ? t.end : within.to })
+
+function buildTenancies(snapshot: Snapshot, period: BillingPeriod, units: ContextUnits): ContextTenancies {
+  const within: Span = { from: period.from, to: period.to }
+  // Mietverhältnisse mit Überlappung im Jahr, bewusst mit flatMap statt map().filter(): Erst so
+  // prüft der Übersetzer mit, dass jedes übriggebliebene Mietverhältnis wirklich eine Wohnung
+  // hat. Weder eine Zusicherung `as TenancyWithUnit[]` noch ein Prädikat
+  // `(t): t is TenancyWithUnit` täte das - beide sind bloße Behauptungen über die Bedingung.
+  // Fiele das `unit` später aus ihr heraus, übersetzte das weiterhin, und die Engine stürzte
+  // ab, sobald eine gelöschte Wohnung ein Mietverhältnis hinterlässt (`t.unit` unten).
+  const tenancies: TenancyWithUnit[] = snapshot.tenancies.flatMap((t) => {
+    const days = tenancyDaysIn(t, within)
+    const unit = units.byId.get(t.unitId)
+    return days > 0 && unit ? [{ ...t, days, unit }] : []
+  })
+  // **Für die Kosten zählt ein Mietverhältnis nur in der vermieteten Zeit seiner Wohnung (#259).** Das ist die
+  // bisherige Regel, verallgemeinert: Ein Mietverhältnis in einer selbstgenutzten oder ausgenommenen Wohnung
+  // bekam nie einen Kostenanteil. Bei einem Wechsel im Zeitraum wird es auf seinen ersten vermieteten Abschnitt
+  // beschnitten (`costTenancies`); die übrigen Tage bleiben beim Vermieter, nie bei anderen Mietern, und
+  // `usage.tenancy-conflict` nennt sie. Abrechnung und Vorauszahlungen bleiben am ganzen Mietverhältnis
+  // (`partTenancies`), denn gezahlt hat der Mieter. Ohne Wechsel ist beides dasselbe Objekt.
+  const usageConflicts: UsageConflict[] = []
+  const costTenancies: TenancyWithUnit[] = tenancies.flatMap((t) => {
+    const x = units.usageIn(t.unit)
+    if (!x.phased) return t.unit.participates ? [t] : []
+    const { from, to } = boundsIn(t, period)
+    const rented = x.spans.filter((sp) => sp.usage === 'vermietet')
+    const pieces = rented.flatMap((sp) => cutSpan(sp, { from, to }) ?? [])
+    // Die eine Regel für die Kostentage, auch für die Besitzzeit (ownedWindow.ts, #1390): der erste vermietete Abschnitt.
+    const first = costSpan(rented, { from, to })
+    const days = first ? daysWithin({ from: first.from, to: first.to }, within) : 0
+    const rentedDays = pieces.reduce((a, p) => a + daysWithin({ from: p.from, to: p.to }, within), 0)
+    if (t.days > days) usageConflicts.push({ t, days: t.days - rentedDays, later: rentedDays - days })
+    if (!first) return []
+    return [{ ...t, start: first.from > from ? first.from : t.start, end: first.to < to ? first.to : t.end, days }]
+  })
+  const costIds = new Set(costTenancies.map((t) => t.id))
+  return { inPeriod: tenancies, cost: costTenancies, costIds, part: tenancies.filter((t) => costIds.has(t.id)), conflicts: usageConflicts }
 }
