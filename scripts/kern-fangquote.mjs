@@ -19,6 +19,8 @@
 //      --je N        Stichprobe: N Fehler je Bereich (Modul, in calc.ts der Abschnitt), sonst --alle
 //      --dateien     nur Fehler in diesen Modulen         --fehler <kennung>   nur dieser eine
 //      --muster <regex>   nur Fehler in Zeilen, auf deren Quelltext das Muster passt (etwa die Datumshelfer)
+//      --arten <a,b>   nur diese Fehlerarten; `zweite`: die der zweiten Runde (falsches Ende einer Spanne, vertauschte
+//                      Argumente, weggelassener Aufruf, weggelassene Verneinung). Ohne die Angabe die der ersten Runde.
 //      --offene-aus <dateien>   nur die Fehler, die in diesen Ergebnissen übersehen wurden
 //      --ohne-lang   nach der CI aufhören                 --alles   nicht nur die Eingaben laut Verzeichnis, sondern jede
 //   2b. Zu den übersehenen Fehlern eine Eingabe suchen, an der sie auffallen (je Fehler höchstens so viele Sekunden):
@@ -149,6 +151,13 @@ if (arg('--offene-aus') !== undefined) {
   const open = new Set()
   for (const file of (arg('--offene-aus') ?? '').split(',')) for (const line of fs.readFileSync(file, 'utf8').split('\n')) if (line.trim() !== '') { const r = JSON.parse(line); if (r.outcome !== 'ci' && r.outcome !== 'tests' && r.outcome !== 'ungueltig') open.add(r.id) }
   faults = faults.filter((f) => open.has(f.id))
+}
+// Nur diese Fehlerarten (`--arten grenze,argumente`), `zweite` für die der zweiten Runde (kernelFaults.ts); ohne die Angabe
+// die der ersten Runde, damit frühere Messungen dieselbe Menge behalten.
+{
+  const { SECOND_ROUND } = await load('kernelFaults.ts')
+  const kinds = arg('--arten') === 'zweite' ? SECOND_ROUND : arg('--arten')?.split(',')
+  faults = faults.filter((f) => (kinds === undefined ? !SECOND_ROUND.includes(f.kind) : kinds.includes(f.kind)))
 }
 if (has('--zaehlen')) { console.log(`${faults.length} Fehler`); process.exit(0) }
 if (arg('--fehler') !== undefined) faults = faults.filter((f) => f.id === arg('--fehler'))
