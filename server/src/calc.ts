@@ -120,7 +120,7 @@ import { invoicesOf, possibleDuplicates, receiptedSources, separateService } fro
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt, unitNounOf } from '../../shared/unitKind.ts'
 import { heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel } from '../../shared/heatingUnitWords.ts'
-import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageChangesOf, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
+import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageChangesOf, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
 import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, MonthVat, VatFallback, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, lastPaymentDay, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
@@ -161,7 +161,7 @@ import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import { fmtDay, makeNotice, NOTICE_KINDS, noticeKinds, type NoticeCode } from './kernel/notices.ts'
 import { consumptionInPeriod, coveredDays, daysAfterIn, fmtMeter, isHouseMeter, keyScale, measuresType, meterSegments, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
-import { buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt } from './kernel/context.ts'
+import { buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, unitsById } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
@@ -351,7 +351,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
   const roomsOf = snapshot.rooms?.roomsOf ?? new Map<string, SnapshotUnit[]>()
   const flatOf = new Map([...roomsOf].flatMap(([flatId, rooms]) => rooms.map((r): [string, string] => [r.id, flatId])))
   const roomWeight = new Map([...roomsOf.values()].flatMap((rooms) => [...roomShares(rooms.map((r) => ({ id: r.id, areaM2: snapshot.rooms?.rawArea.get(r.id) ?? 0 })))]))
-  const unitById = new Map(snapshot.units.map((u) => [u.id, u]))
+  const unitById = unitsById(snapshot.units)
   const only = item.participantUnitIds ? new Set(item.participantUnitIds) : null
   const members = snapshot.units.filter((u) => !roomsOf.has(u.id) && (only === null || only.has(u.id)))
   const daysOf = spanDays
@@ -365,11 +365,10 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
   const measure = (r: Span): number => (table ? degreeDayPermille([r], table) : daysOf(r))
 
   // Personentage: Mieter mit ihrer Staffel, Eigennutzung mit den eigenen Personen, eine leere Wohnung mit einer Person (#177)
-  const selfPersons = (u: SnapshotUnit): number => Math.max(0, Number(u.selfPersons) || 0)
-  const dwelling = new Set(snapshot.units.filter((u) => u.areaM2 > 0 || (usageRanges(u, 'eigen', year).length > 0 && selfPersons(u) > 0)
+  const dwelling = new Set(snapshot.units.filter((u) => u.areaM2 > 0 || (usageRanges(u, 'eigen', year).length > 0 && selfPersonsOf(u) > 0)
     || snapshot.tenancies.some((t) => t.unitId === u.id && personDaysInPeriod(t, year.from, year.to) > 0)).map((u) => u.id))
   const personAmount = (u: SnapshotUnit, ranges: readonly Span[], by: UsedBy): number => sumOf(ranges, (r) => (isTenancy(by) ? personDaysInPeriod(by, r.from, r.to)
-    : daysOf(r) * (by === 'self' ? selfPersons(u) : dwelling.has(u.id) ? 1 : 0)))
+    : daysOf(r) * (by === 'self' ? selfPersonsOf(u) : dwelling.has(u.id) ? 1 : 0)))
 
   // Geräte an einer Wohnung, an der Wohnung mit Zimmern nach deren Anteil
   const devices = item.key === 'devices' ? (snapshot.equipment ?? []).filter((e) => e.kind === item.deviceKind && countsForDeviceKey(e)).map((e) => ({ e, ...deviceSpan(e) })) : []
@@ -1120,7 +1119,7 @@ export function ledgerRows(
   source = asOfSource(source, options.asOf)
   const months = periodMonths(span)
   const due = dueContextOf(source, options)
-  const unitById = new Map(source.units.map((u) => [u.id, u]))
+  const unitById = unitsById(source.units)
   // Der Schnappschuss führt alle Zahlungen. Die Tilgung braucht sie ab Beginn; welche Zahlung zum
   // Jahr zählt (`paidYearCents`), entscheidet diese Rechnung nach ihrem Datum.
   return source.tenancies
@@ -1432,7 +1431,7 @@ export function rentLedger(snapshot: Snapshot, options: LedgerOptions = {}): Ren
   // dann hier, sonst fehlten sie im Mietkonto ganz. Eigene Liste statt Zeile: Eine Zeile ohne Soll
   // zählte in der Steuerübersicht als Mietverhältnis des Jahres (`costModels`).
   const withRow = new Set(rows.map((r) => r.tenancyId))
-  const unitById = new Map(snapshot.units.map((u) => [u.id, u]))
+  const unitById = unitsById(snapshot.units)
   const settlementPayments = snapshot.payments.filter((p) => !isRentPayment(p) && p.date >= span.from && p.date <= span.to)
   const settlementOnly: RentLedger['settlementOnly'] = snapshot.tenancies
     .filter((t) => !withRow.has(t.id))
@@ -1948,7 +1947,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     turnOfYear: { forwardCents: 0, forwardAllocationsCents: 0, fromPreviousCents: 0, fromPreviousAllocationsCents: 0, forwardOldLeaseCents: 0, lateDecemberCents: 0 },
     byUnit: [], byTenancy: [], relatives: emptyRelatives(), possibleDeposits: [], totalCents: 0, unassignedCents: 0,
   }
-  const unitById = new Map(snapshot.units.map((u) => [u.id, u]))
+  const unitById = unitsById(snapshot.units)
   const known = new Set(snapshot.tenancies.map((t) => t.id))
   for (const t of snapshot.tenancies) {
     const own = paymentsOfTenancy(snapshot.payments, t.id)
@@ -3286,7 +3285,7 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
   const usage = taxUsage(units, snapshot.period.from, snapshot.period.to)
   const labelOf = (u: SnapshotUnit): SnapshotUnit => unitAsOf(u, snapshot.period.to)
   const usageChangedIds = new Set(snapshot.units.filter((u) => usageChangesWithin(u, snapshot.period.from, snapshot.period.to)).map((u) => u.id))
-  const unitById = new Map(units.map((u) => [u.id, u]))
+  const unitById = unitsById(units)
   const isSelf = (u: SnapshotUnit) => usage.selfShare(u) > 0
   const areaOf = (u: SnapshotUnit) => u.areaM2 || 0
 
@@ -4366,73 +4365,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const combineSignatures = new WeakMap<SettlementRow, string>()
   // `lawPeriod` spannt den Abrechnungszeitraum (#208).
   const lawPeriod: Span = { from: yFrom, to: yTo }
-  // **Nutzungswechsel (#259).** Je Einheit die Abschnitte gleicher Nutzung im Zeitraum (shared/unitUsage.ts,
-  // die eine Stelle für „Nutzung am Tag t“) und die Tage je Nutzung. `phased`: Die Nutzung wechselt im
-  // Zeitraum. Für jede andere Einheit gilt eine Nutzung über den ganzen Zeitraum, und jede Formel unten ergibt
-  // für sie wörtlich dieselben Zahlen wie vor #259 (Faktor genau 1 oder 0). Entwurf:
-  // docs/superpowers/specs/2026-10-23-nutzungswechsel-design.md
-  type UnitPeriodUsage = { spans: UsageSpan[], phased: boolean, rented: number, self: number, outside: number }
-  const usageById = new Map(snapshot.units.map((u): [string, UnitPeriodUsage] => {
-    const spans = usageSpans(u, yFrom, yTo)
-    const days = (k: UnitUsage) => spans.filter((x) => x.usage === k).reduce((a, x) => a + x.days, 0)
-    return [u.id, { spans, phased: spans.length > 1, rented: days('vermietet'), self: days('eigen'), outside: days('ausgenommen') }]
-  }))
-  const usageIn = (u: { id: string }): UnitPeriodUsage => usageById.get(u.id) ?? { spans: [], phased: false, rented: 0, self: 0, outside: 0 }
-  // Die Einheiten mit den Kennzeichen dieses Zeitraums, für alle Ja/Nein-Fragen (§ 2 HeizkostenV, Garage, Wohnung):
-  // Gilt im ganzen Zeitraum die Angabe an der Einheit, dasselbe Objekt. Bei einem Wechsel im Zeitraum heißt
-  // `participates` „an einem Tag vermietet“ und `selfUsed` „an einem Tag selbstgenutzt“; selbst bewohnt im Sinne
-  // von `selfUsed && !participates` ist sie dann nur, wenn sie an keinem Tag vermietet ist (die vorsichtige
-  // Lesart, Entwurf 2). Ohne Wechselliste, damit niemand aus der Ansicht eine Staffel rechnet.
-  const periodUnits: SnapshotUnit[] = snapshot.units.map((u) => {
-    const x = usageIn(u)
-    if (!x.phased) return x.spans[0]?.usage === baseUsage(u) ? u : { ...u, ...usageFlags(x.spans[0]?.usage ?? baseUsage(u)), usageChanges: [] }
-    return { ...u, participates: x.rented > 0, selfUsed: x.self > 0, usageChanges: [] }
-  })
-  // Anteil der Tage, an denen die Einheit zur Abrechnungseinheit gehört bzw. selbstgenutzt ist; ohne Wechsel
-  // genau 1 oder 0, damit keine Gleitkommazahl wandert.
-  const inShare = (u: { id: string }): number => {
-    const x = usageIn(u)
-    return x.phased ? (x.rented + x.self) / diy : (x.rented + x.self > 0 ? 1 : 0)
-  }
-  const selfShare = (u: { id: string }): number => {
-    const x = usageIn(u)
-    return x.phased ? x.self / diy : (x.self > 0 ? 1 : 0)
-  }
-  const outsideShare = (u: { id: string }): number => {
-    const x = usageIn(u)
-    return x.phased ? x.outside / diy : (x.outside > 0 ? 1 : 0)
-  }
-  // „Selbst bewohnt“ im Sinne von § 2 HeizkostenV und § 5d Abs. 3 CO2KostAufG (Durchsicht S4): nur eine Einheit,
-  // die an jedem Tag des Zeitraums selbstgenutzt ist. Eine mit Wechsel im Zeitraum zählt nicht, auch wenn sie an
-  // keinem Tag vermietet ist; die Ausnahmen greifen nur, wenn ihre Voraussetzung den ganzen Zeitraum besteht.
-  const dwellerUnits: SnapshotUnit[] = periodUnits.map((u) => (usageIn(u).phased && u.selfUsed ? { ...u, selfUsed: false } : u))
-  // Die Tage, an denen alle diese Einheiten selbstgenutzt sind (Schnitt ihrer Abschnitte der Eigennutzung).
-  const daysAllSelf = (us: readonly SnapshotUnit[]): number => {
-    let common: Span[] = [{ from: yFrom, to: yTo }]
-    for (const u of us) {
-      const own = usageIn(u).spans.filter((x) => x.usage === 'eigen')
-      common = common.flatMap((c) => own.flatMap((x) => cutSpan(c, x) ?? []))
-    }
-    return common.reduce((a, c) => a + spanDays(c), 0)
-  }
-  // Ganz selbstgenutzt im Zeitraum: Nur dann wird der Rest des Hauptzählers Eigenanteil (#116).
-  const wholeSelf = (u: { id: string }): boolean => usageIn(u).self >= diy
-  const unitById = new Map(periodUnits.map((u) => [u.id, u]))
-  // **Zimmer einer Wohnung (#573).** Je Wohnung mit Zimmern ihre Zimmer (mit den Kennzeichen dieses Zeitraums) und je
-  // Zimmer seine Wohnung; ohne `parentUnitId` beide leer, und keine Formel unten ändert eine Zahl.
-  const roomsOfFlat = new Map<string, SnapshotUnit[]>()
-  for (const [flatId, rooms] of snapshot.rooms?.roomsOf ?? []) roomsOfFlat.set(flatId, rooms.flatMap((r) => unitById.get(r.id) ?? []))
-  const flatIdOfRoom = new Map<string, string>([...roomsOfFlat].flatMap(([flatId, rooms]) => rooms.map((r): [string, string] => [r.id, flatId])))
-  // Gewicht im Einheiten-Schlüssel: eine Wohnung mit Zimmern zählt als eine Einheit, ein Zimmer mit seinem Anteil an der
-  // eingetragenen Fläche der Zimmer seiner Wohnung (alle 0: zu gleichen Teilen); jede andere Einheit mit 1.
-  const unitWeight = (u: { id: string }): number => {
-    const flatId = flatIdOfRoom.get(u.id)
-    const rooms = flatId === undefined ? undefined : roomsOfFlat.get(flatId)
-    if (!rooms || rooms.length === 0) return 1
-    const raw = (id: string) => Math.max(0, snapshot.rooms?.rawArea.get(id) ?? 0)
-    const sum = rooms.reduce((a, r) => a + raw(r.id), 0)
-    return sum > 0 ? raw(u.id) / sum : 1 / rooms.length
-  }
+  const {
+    all: periodUnits, byId: unitById, usageIn, basis: basisUnits, self: selfUnits, basisArea, selfArea, dwellers: dwellerUnits,
+    selfDays: selfDaysOf, wholeSelf, daysAllSelf, kindOn,
+  } = ctx.units
+  const { in: inShare, self: selfShare, outside: outsideShare } = ctx.units.share
+  const { ofFlat: roomsOfFlat, flatIdOf: flatIdOfRoom, weight: unitWeight } = ctx.units.rooms
   // Rechenweg (#573): die wirksame Fläche eines Zimmers aus der eingetragenen und der Fläche der Wohnung, für den
   // Flächenschlüssel und die Grundkosten der Heizung nach Fläche (der Entwurf: „der Rechenweg nennt beides“).
   const roomAreaStep = (unitId: string, areaM2: number): CalcStep | null => {
@@ -4445,24 +4383,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       term: 'distributionBasis',
     }
   }
-  // Selbstgenutzte Wohnungen (`selfUsed`) haben kein Mietverhältnis, bilden aber die
-  // Verteilbasis mit: Kosten einer Rechnung über das ganze Haus dürfen nur anteilig auf die
-  // Mieter umgelegt werden, der auf die selbstgenutzte Wohnung entfallende Teil bleibt beim
-  // Vermieter (Eigenanteil) - wie bei Leerstand. Wohnungen ohne beide Kennzeichen gehören
-  // nicht zur Abrechnungseinheit und bleiben ganz außen vor.
-  // `participates` hat Vorrang: eine vermietete Wohnung ist nie Eigennutzung, auch wenn ein
-  // von Hand bearbeiteter Datenbestand beide Kennzeichen trägt (siehe usageOf in types.ts).
-  // Mit Nutzungswechsel (#259): selbstgenutzt an mindestens einem Tag bzw. an einem Tag in der Abrechnungseinheit,
-  // gewichtet mit dem Anteil dieser Tage.
-  const selfUnits = periodUnits.filter((u) => usageIn(u).self > 0)
-  const basisUnits = periodUnits.filter((u) => usageIn(u).rented + usageIn(u).self > 0)
-  const basisArea = basisUnits.reduce((a, u) => a + (u.areaM2 || 0) * inShare(u), 0)
-  const selfArea = selfUnits.reduce((a, u) => a + (u.areaM2 || 0) * selfShare(u), 0)
-  // Die Tage der Eigennutzung einer Einheit aus `selfUnits`; ohne Wechsel der ganze Zeitraum.
-  const selfDaysOf = (u: { id: string }): number => (usageIn(u).phased ? usageIn(u).self : diy)
-  // Werte aus der Datei defensiv behandeln: negative oder unsinnige Personenzahlen dürfen die
-  // Verteilbasis nicht verkleinern - das würde die Mieteranteile über 100 % treiben.
-  const selfPersonsOf = (u: SnapshotUnit) => Math.max(0, Number(u.selfPersons) || 0)
 
   // Mietverhältnisse mit Überlappung im Jahr, bewusst mit flatMap statt map().filter(): Erst so
   // prüft der Übersetzer mit, dass jedes übriggebliebene Mietverhältnis wirklich eine Wohnung
@@ -4533,7 +4453,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Die gewählte Art am Ende des Zeitraums, für die Statements (nur mit Wahl, sonst bleibt das Feld weg).
   // #316: Die Art einer Einheit (ein Zimmer nach seiner Wohnung) und der letzte eigene Tag eines Mietverhältnisses im
   // Zeitraum. Statement und Frist fragen die Art an diesem Tag (Durchsicht M2): Wer vor dem Umbau auszieht, behält seine Art.
-  const kindOn = (u: SnapshotUnit, day: string): UnitKind | null => kindAt(u, day, snapshot.rooms?.flatOf.get(u.id))
   const lastDayIn = (t: Pick<SnapshotTenancy, 'end'>): string => (t.end !== null && compareText(t.end, yTo) < 0 ? t.end : yTo)
   const unitKindOf = (u: SnapshotUnit, t: Pick<SnapshotTenancy, 'end'>): { unitKind?: UnitKind } => {
     const kind = kindOn(u, lastDayIn(t))
