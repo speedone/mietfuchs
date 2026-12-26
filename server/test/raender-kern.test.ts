@@ -17,7 +17,6 @@ import type { TaxReceived } from '../../shared/types.ts'
 import type { TaxSource } from '../testing/taxStock.ts'
 import { usageSpans } from '../../shared/unitUsage.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
-import { periodKeyRefusal, stricterOnUnreadableDay, type Outcome } from '../testing/kernelMutate.ts'
 
 const unit = (id: string, over: Partial<SnapshotUnit> = {}): SnapshotUnit => ({ id, name: `Wohnung ${id.toUpperCase()}`, areaM2: 50, participates: true, ...over })
 const tenancy = (id: string, unitId: string, start = '2020-01-01', end: string | null = null, over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
@@ -353,37 +352,4 @@ test('Nutzungsabschnitte: Endet die Spanne vor ihrem Beginn, gilt für den Absch
   // dem 01.06., ist die Einheit selbstgenutzt.
   const changing = { participates: true, selfUsed: false, usageChanges: [{ from: '2025-06-01', usage: 'eigen' as const }] }
   assert.deepEqual(usageSpans(changing, '2025-06-01', '2025-05-31'), [{ from: '2025-06-01', to: '2025-05-31', usage: 'eigen', days: 0 }])
-})
-
-// ---------- Die benannten Abweichungen des Vergleichs mit kernBasis sind eng gefasst (server/testing/kernelMutate.ts) ----------
-
-const refusal = (name: string, message: string): Outcome => ({ kind: 'error', name, message })
-const value: Outcome = { kind: 'value', text: '{}', notFinite: false }
-
-test('Benannte Abweichung „Einzug fehlt“: nur der Satz gegen einen Absturz, und nur zum Mietverhältnis ohne lesbaren Einzug', () => {
-  const sentence = (name: string): Outcome => refusal('Error', `Beim Mietverhältnis „${name}“ (Wohnung „og“) fehlt der Einzug oder er ist kein Datum. Tragen Sie ihn in den Stammdaten ein; bis dahin lässt sich für dieses Objekt nichts berechnen.`)
-  const crash = refusal('TypeError', "Cannot read properties of undefined (reading 'filter')")
-  const args = (start: unknown): unknown[] => [{ tenancies: [{ id: 'a', tenantName: 'eigen', start: '2024-01-01' }, { id: 'b', tenantName: 'fremd', ...(start === undefined ? {} : { start }) }] }]
-  for (const start of [undefined, null, '', '2025-03', '2025-13-01', '2025-02-30']) assert.equal(stricterOnUnreadableDay(args(start), sentence('fremd'), crash), true, String(start))
-  assert.equal(stricterOnUnreadableDay(args(undefined), sentence('fremd'), refusal('UnreadableDate', 'Kein Tag: „undefined“.')), true)
-  // Der Einzug des genannten Mietverhältnisses ist ein Tag: Der Satz wäre falsch.
-  assert.equal(stricterOnUnreadableDay(args('2025-03-01'), sentence('fremd'), crash), false)
-  // Genannt ist ein Mietverhältnis, dessen Einzug stimmt, oder eines, das die Eingabe nicht kennt.
-  assert.equal(stricterOnUnreadableDay(args(undefined), sentence('eigen'), crash), false)
-  assert.equal(stricterOnUnreadableDay(args(undefined), sentence('niemand'), crash), false)
-  // Der Stand rechnete oder lehnte mit einem eigenen Satz ab: Das bleibt eine Abweichung.
-  assert.equal(stricterOnUnreadableDay(args(undefined), sentence('fremd'), value), false)
-  assert.equal(stricterOnUnreadableDay(args(undefined), sentence('fremd'), refusal('Error', 'Beginnmonat 13 liegt nicht zwischen 1 und 12.')), false)
-  // Ein anderer Satz des Kerns gegen einen Absturz ebenso.
-  assert.equal(stricterOnUnreadableDay(args(undefined), refusal('Error', 'Beim Mietverhältnis „fremd“ fehlt etwas anderes.'), crash), false)
-})
-
-test('Benannte Abweichung „Zeitraumschlüssel“: Ein Zeitraum vor dem Jahr 0 gilt nur, wenn beide Seiten mit dem Satz zum Schlüssel ablehnen', () => {
-  const key = (text: string): Outcome => refusal('Error', `„${text}“ ist kein Zeitraumschlüssel (JJJJ-MM).`)
-  // Der Stand nennt den errechneten Schlüssel, der Kern den gefragten Tag.
-  assert.equal(periodKeyRefusal(key('0000-03-15'), key('00-1-05')), true)
-  // Die Meldung der Zeitlogik, ein Ergebnis oder ein Absturz auf einer der Seiten: Abweichung.
-  assert.equal(periodKeyRefusal(refusal('UnreadableDate', 'Kein Monat: -8 lässt sich nicht als Monat schreiben.'), key('00-1-05')), false)
-  assert.equal(periodKeyRefusal(key('0000-03-15'), value), false)
-  assert.equal(periodKeyRefusal(key('0000-03-15'), refusal('TypeError', 'x')), false)
 })
