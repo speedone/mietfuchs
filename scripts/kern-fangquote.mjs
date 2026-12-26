@@ -21,6 +21,7 @@
 //      --muster <regex>   nur Fehler in Zeilen, auf deren Quelltext das Muster passt (etwa die Datumshelfer)
 //      --arten <a,b>   nur diese Fehlerarten; `zweite`: die der zweiten Runde (falsches Ende einer Spanne, vertauschte
 //                      Argumente, weggelassener Aufruf, weggelassene Verneinung). Ohne die Angabe die der ersten Runde.
+//      --bereich <datei:von-bis,…>   nur Fehler in diesen Zeilen (für einen Schritt, der noch nicht gebaut ist)
 //      --offene-aus <dateien>   nur die Fehler, die in diesen Ergebnissen übersehen wurden
 //      --ohne-lang   nach der CI aufhören                 --alles   nicht nur die Eingaben laut Verzeichnis, sondern jede
 //   2b. Zu den übersehenen Fehlern eine Eingabe suchen, an der sie auffallen (je Fehler höchstens so viele Sekunden):
@@ -145,6 +146,11 @@ if (arg('--zeilen') !== undefined) {
     if (m) { const set = changed.get(current) ?? new Set(); for (let i = 0; i < Number(m[2] ?? '1'); i++) set.add(Number(m[1]) + i); changed.set(current, set) }
   }
   faults = faults.filter((f) => changed.get(repoPath(f.file))?.has(f.line))
+}
+if (arg('--bereich') !== undefined) {
+  // Zeilen von Hand: `--bereich calc.ts:5116-5607,calc.ts:1029-1159` (Name wie bei --dateien).
+  const ranges = (arg('--bereich') ?? '').split(',').map((text) => { const m = /^(.+):(\d+)-(\d+)$/.exec(text); if (!m) throw new Error(`--bereich „${text}“: erwartet ist etwa calc.ts:100-200.`); return { file: m[1], from: Number(m[2]), to: Number(m[3]) } })
+  faults = faults.filter((f) => ranges.some((r) => r.file === f.file && r.from <= f.line && f.line <= r.to))
 }
 if (arg('--offene-aus') !== undefined) {
   // Nur die Fehler, die ein früherer Lauf übersehen hat (nachmessen, nachdem Fälle dazugekommen sind).
