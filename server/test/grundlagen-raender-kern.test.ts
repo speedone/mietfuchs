@@ -8,7 +8,8 @@
 // Hand hergeleitet, der Rechenweg steht am Fall.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, consumptionInPeriod, consumptionOverview, coveredDays, meterSegments, unitCoveredDays, type ComputedSettlement, type ConsumptionOverviewRow } from '../src/calc.ts'
+import { computeSettlement, consumptionOverview, type ComputedSettlement, type ConsumptionOverviewRow } from '../src/calc.ts'
+import { consumptionInPeriod, coveredDays, meterSegments, unitCoveredDays } from '../src/kernel/readings.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotMeter, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 
