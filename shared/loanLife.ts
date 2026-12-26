@@ -11,18 +11,24 @@
 // - Kam die Ablösung mehr als 31 Tage nach dem eingetragenen Ende, besteht es bis zu ihr.
 // - Eine Schätzung allein beendet nichts: Sagt sie „getilgt“, wird weiter nach dem Wert der Bank gefragt.
 //
+// Eine Auszahlung oder ein Ende mit einem Tag, den es nicht gibt (#1398), zählt wie nicht angegeben (`known`); die Karte nennt ihn.
 // Alle Fälle stehen als Wahrheitstabelle in client/src/loanLife.test.ts.
 import { estimateLoanBalance, estimateLoanYears, paidAfter, payoffBeforeEndText, payoffDoubt, payoffDoubtText, payoffLaterText, payoffShortText, payoffTooHighText, type LoanEstimate, type LoanEstimateGap, type LoanSettled } from './loanEstimate.ts'
 import { matchesEnd, openBalance, owedFrom, paidOffLate } from './loans.ts'
-import { rollsToDay } from './time/day.ts'
+import { readDay } from './readDay.ts'
 import type { Loan } from './types.ts'
 
 export type LoanSpan = Pick<Loan, 'amountCents' | 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'years' | 'repayments' | 'terms'>
 const yearOf = (iso: string): number => Number(iso.slice(0, 4))
 
-const lastPayoff = (loan: LoanSpan): string | null => loan.repayments.flatMap((r) => (r.kind === 'payoff' ? [r.date] : [])).sort().at(-1) ?? null
+function known<L extends LoanSpan>(loan: L): L {
+  const [paidOutOn, endsOn] = [readDay(loan.paidOutOn), readDay(loan.endsOn)]
+  return paidOutOn === loan.paidOutOn && endsOn === loan.endsOn ? loan : { ...loan, paidOutOn, endsOn }
+}
+const lastPayoff = (loan: LoanSpan): string | null => loan.repayments.flatMap((r) => (r.kind === 'payoff' && readDay(r.date) !== null ? [r.date] : [])).sort().at(-1) ?? null
 
-function payoffOf(loan: LoanSpan): Pick<LoanEstimate, 'settled' | 'short'> {
+function payoffOf(stored: LoanSpan): Pick<LoanEstimate, 'settled' | 'short'> {
+  const loan = known(stored)
   const last = lastPayoff(loan)?.slice(0, 4)
   return last === undefined ? { settled: null, short: null } : estimateLoanYears(loan, Number(last), `${last}-12-31`)
 }
@@ -31,7 +37,8 @@ export const settledBy = (loan: LoanSpan): LoanSettled | null => payoffOf(loan).
 
 // Der Tag, an dem das Darlehen endet oder geendet hat, `null` ohne Anhalt: das eingetragene Ende, eine Ablösung oder eine
 // Restschuld von null am 31.12., was zuerst kommt. Eine Null vor der Auszahlung (Bereitstellungszinsen) ist kein Ende.
-export function loanEnd(loan: LoanSpan): string | null {
+export function loanEnd(stored: LoanSpan): string | null {
+  const loan = known(stored)
   const payoff = settledBy(loan)?.date ?? null
   const { endsOn } = loan
   const paid = payoff ?? lastPayoff(loan)
@@ -47,13 +54,15 @@ export function loanEnd(loan: LoanSpan): string | null {
 
 // Ob es das Darlehen in diesem Jahr gab, und sei es nur einen Tag. Am 31.12. ausgezahlt zählt erst ab dem nächsten Jahr: An
 // diesem einen Tag fällt weder Zins noch Rate an, und niemand braucht dafür einen Auszug.
-export function loanExistedIn(loan: LoanSpan, year: number): boolean {
+export function loanExistedIn(stored: LoanSpan, year: number): boolean {
+  const loan = known(stored)
   const end = loanEnd(loan)
   return (loan.paidOutOn === null || loan.paidOutOn < `${year}-12-31`) && (end === null || end >= `${year}-01-01`)
 }
 
 // Warum nach dem eingetragenen Ende noch Jahreswerte fehlen, sonst `null`
-export function endConflict(loan: LoanSpan, year: number): LoanEstimateGap | null {
+export function endConflict(stored: LoanSpan, year: number): LoanEstimateGap | null {
+  const loan = known(stored)
   if (loan.endsOn === null || year < yearOf(loan.endsOn) || !loanExistedIn(loan, year)) return null
   const payoff = settledBy(loan)?.date ?? null
   if (payoff !== null && paidOffLate(loan.endsOn, payoff)) return { reason: 'paidOffLate', paidOffOn: payoff }
@@ -70,7 +79,8 @@ export function endConflict(loan: LoanSpan, year: number): LoanEstimateGap | nul
 // `later`: Es gilt als abgelöst, danach ist aber noch eine Tilgung oder Zahlung eingetragen, gleich wie hoch die Ablösung war. Ein
 // passendes Ende oder eine Restschuld laut Bank vom Jahr der Ablösung an beantwortet alles; eine Null gilt erst ab ihrem Jahr.
 export type OpenPayoff = { kind: 'short' | 'doubt' | 'later'; date: string } | { kind: 'tooHigh'; date: string; withTerms: boolean } | { kind: 'beforeEnd'; date: string; endsOn: string }
-export function openPayoff(loan: LoanSpan, year: number): OpenPayoff | null {
+export function openPayoff(stored: LoanSpan, year: number): OpenPayoff | null {
+  const loan = known(stored)
   const { settled, short } = payoffOf(loan)
   const date = short ?? settled?.date ?? null
   // Nach dem Ende ohne Ablösung erst spät und nur zum Teil bezahlt: Dann fehlen die Werte schon seit dem Ende
@@ -98,22 +108,32 @@ export function openPayoffText(p: OpenPayoff): string {
   return { short: payoffShortText, doubt: payoffDoubtText, later: payoffLaterText }[p.kind](p.date)
 }
 
+const lastFixed = (loan: LoanSpan): number => loan.terms.reduce((last, t, i) => (t.fixedUntil === null ? last : i), -1)
 // Das Ende der Zinsbindung, nach dem noch etwas zu regeln ist: das der jüngsten Stufe mit einer Angabe. `null`, wenn das
 // Darlehen bis dahin endet oder schon eine Stufe danach eingetragen ist (die Anschlussfinanzierung steht dann fest).
 export function openFixedRateEnd(loan: LoanSpan): string | null {
-  const at = loan.terms.reduce((last, t, i) => (t.fixedUntil === null ? last : i), -1)
-  const fixedUntil = loan.terms[at]?.fixedUntil ?? null
+  const at = lastFixed(loan)
+  const fixedUntil = readDay(loan.terms[at]?.fixedUntil ?? null)
   if (fixedUntil === null) return null
   const end = loanEnd(loan)
   if (end !== null && end <= fixedUntil) return null
-  return loan.terms.slice(at + 1).some((t) => t.validFrom !== null && t.validFrom >= fixedUntil) ? null : fixedUntil
+  return loan.terms.slice(at + 1).some((t) => { const from = readDay(t.validFrom); return from !== null && from >= fixedUntil }) ? null : fixedUntil
+}
+// Dasselbe Ende, wenn sein gespeicherter Tag keiner ist (#1398), wörtlich: Eine Erinnerung kann es dann nicht geben. `null` auch,
+// wenn eine spätere Stufe eingetragen ist oder das Darlehen schon zu Ende ist.
+export function unreadableFixedRateEnd(loan: LoanSpan, today: string): string | null {
+  const at = lastFixed(loan)
+  const stored = loan.terms[at]?.fixedUntil ?? null
+  if (stored === null || readDay(stored) !== null || at < loan.terms.length - 1) return null
+  const end = loanEnd(loan)
+  return end !== null && end < today ? null : stored
 }
 
 // Das nächste Ende einer Zinsbindung mit der Restschuld an diesem Tag; `null`, wenn keines bevorsteht oder das Darlehen dann
 // zu Ende oder getilgt ist
 export type LoanFixedEnd = { date: string } & ({ balanceCents: number } | LoanEstimateGap)
 export function nextFixedEnd(loan: LoanSpan, today: string): LoanFixedEnd | null {
-  const date = loan.terms.flatMap((t) => (t.fixedUntil !== null && rollsToDay(t.fixedUntil) && t.fixedUntil >= today ? [t.fixedUntil] : [])).sort()[0]
+  const date = loan.terms.flatMap((t) => { const d = readDay(t.fixedUntil); return d !== null && d >= today ? [d] : [] }).sort()[0]
   const end = loanEnd(loan)
   if (date === undefined || (end !== null && end <= date)) return null
   const at = estimateLoanBalance(loan, date)

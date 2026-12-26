@@ -1033,12 +1033,14 @@ export type UpcomingDeadline =
   // Rate der Kaution (#1036, shared/depositRates.ts) mit offenem Betrag; `expectedBy` ist der letzte Tag, an dem eine
   // pünktlich beauftragte Überweisung ankommt, überfällig ist sie erst danach. `termination`: § 569 Abs. 2a BGB erreicht.
   | { kind: 'depositRate'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; rate: number; count: number; openCents: number; expectedBy: string; termination?: true }
-  // Offene Forderung, offene Rate oder eigener Termin mit einem gespeicherten Tag, den es nicht gibt (#1395): `stored` nennt ihn
+  // Offene Forderung, offene Rate, eigener Termin oder Zinsbindung mit einem gespeicherten Tag, den es nicht gibt (#1395, #1398): `stored` nennt ihn
   // wörtlich. Kein Termin, kein Ereignis der Kalenderdatei; `date` ist heute.
   | { kind: 'unreadableDay'; id: string; date: string; stored: string } & (
     | { about: 'claim'; tenancyId: string; unitName: string; tenantName: string; label: string; openCents: number; uncounted?: true }
     | { about: 'installment'; tenancyId: string; unitName: string; tenantName: string; planId: string; label: string; rate: number; count: number; openCents: number }
     | { about: 'custom'; reminderId: string; title: string; unitName: string | null; allProperties: boolean }
+    // #1398: das Ende einer Zinsbindung; gehört wie `loanFixedRate` keinem Objekt allein
+    | { about: 'loan'; loanId: string; label: string; propertyIds: string[] }
   )
 export type UpcomingDeadlineKind = UpcomingDeadline['kind']
 // `today` ist der Tag des Servers (NKA_TEST_TODAY in Tests), `until` das Ende des Fensters für Abrechnungs- und

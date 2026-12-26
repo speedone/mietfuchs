@@ -135,7 +135,7 @@ export function upcomingOfAll(loads: readonly PropertyLoad[]): OverviewUpcoming 
         shared.add(item.id)
         return [{ item, order, row: { ...row, key: `all:${row.id}`, propertyId: property.id, propertyName: 'Alle Objekte' } }]
       }
-      if (item.kind === 'loanFixedRate') {
+      if (item.kind === 'loanFixedRate' || (item.kind === 'unreadableDay' && item.about === 'loan')) {
         if (shared.has(item.id)) return []
         shared.add(item.id)
         const names = loads.filter((l) => item.propertyIds.includes(l.property.id)).map((l) => nameOf(l.property))

@@ -404,6 +404,11 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         detail: `Eigener Termin${item.allProperties ? ' für alle Objekte' : ''}. Ohne gültiges Datum erinnert Mietfuchs nicht an ihn, und er steht nicht im Kalender. Tragen Sie es im Termin bei „Am“ neu ein.`,
         action: { label: 'Termin öffnen', tab: 'wartung', focus: { kind: 'reminder', id: item.reminderId } },
       })
+      if (item.about === 'loan') return row('open', {
+        title: `Zinsbindung, ${item.label}: Datum nicht lesbar`, when,
+        detail: 'Ohne gültiges Datum erinnert Mietfuchs nicht an das Ende der Zinsbindung, und es steht nicht im Kalender. Tragen Sie es beim Darlehen unter „Zinsbindung bis“ neu ein.',
+        action: { label: 'Darlehen öffnen', tab: 'stammdaten:objekt', focus: { kind: 'loan', id: item.loanId } },
+      })
       if (item.about === 'installment') return row('open', {
         title: `Rate ${item.rate + 1} von ${item.count}, ${item.unitName}: Datum nicht lesbar`, when,
         detail: `${item.label}, ${item.tenantName}: offen ${fmtEuro(item.openCents)}. Ohne gültiges Datum gilt die Rate nie als überfällig und steht nicht im Kalender. Tragen Sie es in der Vereinbarung über „✎ Bearbeiten“ neu ein.`,

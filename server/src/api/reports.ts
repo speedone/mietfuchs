@@ -59,7 +59,7 @@ function titleOf(i: UpcomingDeadline): string {
     case 'rentIncrease': return i.increaseKind === 'index' ? 'Anpassung der Indexmiete möglich' : title
     case 'rentConsent': return i.stage === 'running' && !i.answer ? title : i.stage === 'lapsed' ? 'Klagefrist zur Mieterhöhung verstrichen' : 'Klagefrist zur Mieterhöhung endet'
     case 'claimLimitation': return i.rule === 'either' ? 'Forderung gegen den Mieter verjährt möglicherweise' : title
-    case 'unreadableDay': return i.about === 'claim' ? 'Forderung gegen den Mieter mit einem Datum, das es nicht gibt' : i.about === 'installment' ? 'Rate einer Ratenvereinbarung mit einem Datum, das es nicht gibt' : 'Eigener Termin mit einem Datum, das es nicht gibt'
+    case 'unreadableDay': return i.about === 'claim' ? 'Forderung gegen den Mieter mit einem Datum, das es nicht gibt' : i.about === 'installment' ? 'Rate einer Ratenvereinbarung mit einem Datum, das es nicht gibt' : i.about === 'loan' ? 'Ende einer Zinsbindung mit einem Datum, das es nicht gibt' : 'Eigener Termin mit einem Datum, das es nicht gibt'
     case 'duty': {
       const known = Object.entries(DUTY_SPECS).find(([key]) => i.dutyId === `${i.equipmentId}:${key}`)?.[1].title ?? title
       return i.byCommunity ? `Nachweis der Gemeinschaft: ${known}` : known
@@ -99,7 +99,7 @@ function detailsOf(i: UpcomingDeadline, all: boolean, stock: ApiStock, property:
     case 'rentConsent': return { ...NONE, stage: i.answer?.status ?? ({ running: 'consentRunning', suit: 'suitRunning', lapsed: 'lapsed' } as const)[i.stage] }
     case 'duty': return { ...NONE, latestDate: i.latest, dutyRank: i.rank, norm: i.norm, subject: i.equipmentLabel }
     case 'dutiesMissingDate': return { ...NONE, count: i.count }
-    case 'unreadableDay': return i.about === 'custom' ? { ...NONE, subject: all || !i.allProperties ? i.title : undefined } : { ...NONE, openCents: i.about === 'claim' && i.uncounted ? null : i.openCents, subject: i.label }
+    case 'unreadableDay': return i.about === 'loan' ? { ...NONE, subject: all || i.propertyIds.length === 1 ? i.label : undefined } : i.about === 'custom' ? { ...NONE, subject: all || !i.allProperties ? i.title : undefined } : { ...NONE, openCents: i.about === 'claim' && i.uncounted ? null : i.openCents, subject: i.label }
     case 'requestsOpen': return { ...NONE, count: i.count }
     case 'custom': return { ...NONE, subject: all || !i.allProperties ? i.title : undefined }
     // Mit `plantId` ist `period` die Heizperiode

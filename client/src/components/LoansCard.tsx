@@ -5,7 +5,7 @@
 import { useCallback, useState } from 'react'
 import { api } from '../api'
 import { useFocusTarget, type FocusProps } from '../focus'
-import { loanSummary, otherProperties, type LoanForm } from '../loanForm'
+import { loanSummary, otherProperties, unreadableLoanText, type LoanForm } from '../loanForm'
 import { loanPropertyIds } from '../../../shared/loans.ts'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
@@ -80,6 +80,7 @@ export default function LoansCard({ today = localToday(), focus, onFocusDone }: 
 // Exportiert für die Musterseite (pages/Muster.tsx).
 export function LoanItem({ loan, others = [], propertyId, today, onEdit, onYears }: { loan: Loan; others?: readonly string[]; propertyId: string; today: string; onEdit: () => void; onYears: () => void }) {
   const s = loanSummary(loan, propertyId, today)
+  const unreadable = unreadableLoanText(loan)
   const about = <span className="sr-only">{`: ${loan.label}`}</span>
   const rows = [
     ...(s.share ? [{ label: 'Anteil', value: s.share }] : []),
@@ -96,6 +97,7 @@ export function LoanItem({ loan, others = [], propertyId, today, onEdit, onYears
       <dl className="m-0 grid gap-x-8 gap-y-3 sm:grid-cols-2">
         {rows.map((r) => <div key={r.label}><dt className="text-xs text-muted">{r.label}</dt><dd className="m-0">{r.value}</dd></div>)}
       </dl>
+      {unreadable && <NoticeBox level="warning" title="Datum nicht lesbar" action={unreadable} />}
       {s.overAmount && <NoticeBox level="info" title="Restschuld über dem Darlehensbetrag" action="Das kommt vor, etwa bei gestundeten Zinsen. Prüfen Sie sonst Betrag und Restschuld." />}
       <div className="flex gap-2 flex-wrap">
         <button type="button" className="btn small secondary" onClick={onYears}>Jahreswerte und Dokumente{about}</button>

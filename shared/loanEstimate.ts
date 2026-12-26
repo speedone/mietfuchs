@@ -69,7 +69,7 @@ export type LoanEstimateReason =
 // Der Tag zum Grund: `termsUntil` bei `fixedRateEnded` der letzte Tag mit Konditionen, `termsFrom` bei `missingRate` der erste,
 // wenn nur spätere eingetragen sind, `paidOffOn` bei `paidOffLate` und `payoffShort` die Ablösung
 type GapDay = { termsUntil?: string; termsFrom?: string; paidOffOn?: string; unreadable?: UnreadableLoanDay }
-export type UnreadableLoanDay = { field: 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'validFrom' | 'fixedUntil' | 'repayment'; value: string }
+export type UnreadableLoanDay = { field: 'paidOutOn' | 'firstPaymentOn' | 'endsOn' | 'validFrom' | 'fixedUntil' | 'repayment' | 'split'; value: string }
 export type LoanEstimateGap = { reason: LoanEstimateReason } & GapDay
 
 // `settled`: abgelöst, höchstens 2 % neben der Schätzung. `partial`: mehr darunter, das Darlehen läuft weiter. `excess`: mehr
@@ -161,6 +161,10 @@ function unreadableDayOf(loan: LoanEstimateInput): UnreadableLoanDay | null {
   for (const [field, value] of days) if (value != null && !rollsToDay(value)) return { field, value }
   return null
 }
+
+// Dasselbe für die Karte des Darlehens (#1398), auch für den Tag einer Aufteilung, den die Schätzung nicht braucht
+export const unreadableLoanDay = (loan: LoanEstimateInput & Pick<Loan, 'splits'>): UnreadableLoanDay | null =>
+  unreadableDayOf(loan) ?? loan.splits.flatMap((s) => (s.validFrom !== null && !rollsToDay(s.validFrom) ? [{ field: 'split' as const, value: s.validFrom }] : []))[0] ?? null
 
 // Bricht die Rechnung mit einem Grund ab, bleibt er bis zum nächsten Bankwert stehen.
 function guarded(run: () => State): State {
@@ -514,13 +518,14 @@ export const payoffDoubtText = (date: string): string => `Die Ablösung vom ${ge
 const LOAN_DAY_PLACES: Record<UnreadableLoanDay['field'], [where: string, button: string]> = {
   validFrom: ['unter „Gilt ab“ (Konditionen)', '✎ Bearbeiten'], fixedUntil: ['unter „Zinsbindung bis“', '✎ Bearbeiten'], paidOutOn: ['unter „Ausgezahlt am“', '✎ Bearbeiten'],
   firstPaymentOn: ['unter „Erste Rate am, falls bekannt“', '✎ Bearbeiten'], endsOn: ['unter „Ende des Darlehens“', '✎ Bearbeiten'],
-  repayment: ['bei einer Sondertilgung, einem Zuschuss oder einer Ablösung', 'Jahreswerte und Dokumente'],
+  repayment: ['bei einer Sondertilgung, einem Zuschuss oder einer Ablösung', 'Jahreswerte und Dokumente'], split: ['unter „Gilt ab“ (Aufteilung)', '✎ Bearbeiten'],
+}
+export function unreadableLoanDayText({ field, value }: UnreadableLoanDay, effect: string): string {
+  const [where, button] = LOAN_DAY_PLACES[field]
+  return `Beim Darlehen steht ${where} „${value}“, und diesen Tag gibt es nicht. ${effect} Tragen Sie den Tag über „${button}“ neu ein.`
 }
 export function estimateReasonText({ reason, termsUntil, termsFrom, paidOffOn, unreadable }: LoanEstimateGap): string {
-  if (unreadable !== undefined) {
-    const [where, button] = LOAN_DAY_PLACES[unreadable.field]
-    return `Beim Darlehen steht ${where} „${unreadable.value}“, und diesen Tag gibt es nicht. Deshalb schätzt Mietfuchs nichts. Tragen Sie den Tag über „${button}“ neu ein.`
-  }
+  if (unreadable !== undefined) return unreadableLoanDayText(unreadable, 'Deshalb schätzt Mietfuchs nichts.')
   if (termsUntil !== undefined) return `Die eingetragenen Konditionen reichen bis zum ${germanDate(termsUntil)}. Ab dem ${germanDate(dayAfter(termsUntil))} fehlen die neuen Konditionen.`
   if (termsFrom !== undefined) return `Die eingetragenen Konditionen gelten erst ab dem ${germanDate(termsFrom)}. Für die Zeit davor fehlen Sollzins und Rate.`
   if (reason === 'payoffShort' && paidOffOn !== undefined) return payoffShortText(paidOffOn)

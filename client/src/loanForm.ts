@@ -2,7 +2,9 @@
 // Die Aufteilung prüft `splitProblem` (shared/loans.ts), Anteile rechnet shared/loanShares.ts; hier steht nur, was das
 // Formular daraus macht. **Ohne „Auf mehrere aufteilen“ gehört das Darlehen ganz zu einem Haus oder einer Wohnung**
 // („Gehört zu“, #1312), voreingestellt ist das gewählte Objekt. Ein einziger Teil ohne Betrag heißt „das ganze Darlehen“ (`amountCents: null`), er folgt dem Betrag.
-import { fmtDate, fmtEuro, parseEuro } from './api'
+import { dayText, fmtDate, fmtEuro, parseEuro } from './api'
+import { unreadableLoanDay, unreadableLoanDayText } from '../../shared/loanEstimate.ts'
+import { readDay } from '../../shared/readDay.ts'
 import type { Checked, Problem } from './formProblems'
 import { ibanForSave, ibanToInput } from './ibanField'
 import { centsInput } from './installmentForm'
@@ -199,6 +201,14 @@ export const isShared = (loan: Pick<Loan, 'splits'>, propertyId: string): boolea
 export const otherProperties = (loan: Pick<Loan, 'splits'>, propertyId: string, properties: readonly Pick<Property, 'id' | 'name'>[]): string[] =>
   loanPropertyIds(loan).filter((id) => id !== propertyId).map((id) => nameOf(properties.find((p) => p.id === id)?.name))
 
+// #1398: ein gespeicherter Tag, den es nicht gibt, mit dem Weg zum Berichtigen
+export function unreadableLoanText(loan: Loan): string | null {
+  const day = unreadableLoanDay(loan)
+  return day === null ? null : unreadableLoanDayText(day, day.field === 'split' ? 'Mietfuchs rechnet, als gäbe es diese Aufteilung nicht.'
+    : day.field === 'fixedUntil' ? 'Deshalb erinnert Mietfuchs nicht an das Ende der Zinsbindung und schätzt nichts.'
+      : day.field === 'paidOutOn' || day.field === 'endsOn' ? 'Mietfuchs rechnet, als wäre er nicht angegeben, und schätzt nichts.' : 'Deshalb schätzt Mietfuchs nichts.')
+}
+
 export type LoanSummary = { share: string | null; balance: string; fixedUntil: string | null; ended: string | null; paidOffOn: string | null; overAmount: boolean }
 export function loanSummary(loan: Loan, propertyId: string, today: string): LoanSummary {
   const shared = isShared(loan, propertyId)
@@ -214,9 +224,10 @@ export function loanSummary(loan: Loan, propertyId: string, today: string): Loan
     : shared ? `${fmtEuro(propertyCents(last.shares, propertyId))} von ${fmtEuro(last.cents)} am 31.12.${last.year}` : `${fmtEuro(last.cents)} am 31.12.${last.year}`
   const fixed = loan.terms.at(-1)?.fixedUntil ?? null
   const payoff = settledBy(loan)?.date ?? null
+  const end = readDay(loan.endsOn)
   return {
     paidOffOn: payoff === null ? null : fmtDate(payoff),
-    share, balance, fixedUntil: fixed === null ? null : fmtDate(fixed), ended: loan.endsOn !== null && loan.endsOn < today ? fmtDate(loan.endsOn) : null,
+    share, balance, fixedUntil: fixed === null ? null : dayText(fixed), ended: end !== null && end < today ? fmtDate(end) : null,
     // Kein Fehler (etwa gestundete Zinsen), aber meist ein Tippfehler
     overAmount: amount !== null && last !== null && last.cents > amount,
   }
