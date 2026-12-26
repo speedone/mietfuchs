@@ -3,6 +3,7 @@
 import { namesText } from './tenantResultsView'
 import { NOT_COUNTED_REASON } from '../../shared/countWindow.ts'
 import { dayText } from '../../shared/vacancy.ts'
+import { sumIssues } from '../../shared/wasteReportCsv.ts'
 import { countedMonths, type WasteCell, type WasteGroup, type WasteReport, type WasteRow } from '../../shared/wasteReport.ts'
 import { MONTH_SHORT } from './monthText'
 import type { PrintColumn, PrintList, PrintSection } from './printList'
@@ -78,10 +79,15 @@ function monthsWith(r: Pick<WasteReport, 'days' | 'counted'>, changed: (i: numbe
 
 // Die Tabellen eines Objekts, für Schirm und Blatt gleich. Ganz: eine mit allen Eingängen. Kurz: je Eingang eine, denn jeder hat seine
 // Monate, und ab zwei Eingängen zuletzt ihre Summen (`entrances`). `total`: Hier steht die Summe gesamt.
-// Nur Summen (`sums`, #1392): eine Tabelle, je Eingang eine Zeile; bei einem Eingang ist sie schon die Summe gesamt.
+// Nur Summen (`sums`, #1392): eine Tabelle, je Eingang eine Zeile; bei einem Eingang nur die Summe gesamt unter seiner Anschrift.
 export type WasteBlock = { key: string; head: string | null; months: readonly ShownMonth[]; groups: readonly WasteGroup[]; entrances: readonly WasteGroup[]; total: boolean }
 export function wasteBlocks(r: WasteReport, short: boolean, sums = false): WasteBlock[] {
-  if (sums) return r.groups.length === 0 ? [] : [{ key: 'summen', head: null, months: short ? shownSumMonths(r) : ALL_MONTHS, groups: [], entrances: r.groups, total: r.groups.length > 1 }]
+  if (sums) {
+    const [first, second] = r.groups
+    if (first === undefined) return []
+    const only = second === undefined
+    return [{ key: 'summen', head: only ? `Eingang ${first.address}` : null, months: short ? shownSumMonths(r) : ALL_MONTHS, groups: [], entrances: only ? [] : r.groups, total: true }]
+  }
   if (!short) return [{ key: 'alle', head: null, months: ALL_MONTHS, groups: r.groups, entrances: [], total: true }]
   const several = r.groups.length > 1
   return [
@@ -92,7 +98,7 @@ export function wasteBlocks(r: WasteReport, short: boolean, sums = false): Waste
 export const ENTRANCES_TITLE = 'Alle Eingänge'
 export const WASTE_SHORT_NOTE = 'Kurzfassung: Gezeigt sind je Eingang der erste und der letzte gezählte Monat und jeder Monat, in dem sich an einer Einheit etwas geändert hat. Die Personenmonate zählen alle Monate.'
 export const WASTE_SHORT_SUMS_NOTE = 'Kurzfassung: Gezeigt sind der erste und der letzte gezählte Monat und jeder Monat, in dem sich die Summe eines Eingangs geändert hat. Die Personenmonate zählen alle Monate.'
-export const WASTE_SUMS_NOTE = 'Nur Summen: Einzelne Wohnungen und die Hinweise zu ihnen stehen weder auf dem Blatt noch in der CSV-Datei.'
+export const WASTE_SUMS_NOTE = 'Nur Summen: Blatt und CSV-Datei nennen keine einzelne Wohnung. Was vor dem Melden zu prüfen ist, etwa eine fehlende Personenzahl, steht dort nur je Eingang.'
 // Was die Meldung nach „Als CSV“ zum Umfang der Datei sagt, oder `null`
 export const wasteCsvNote = (short: boolean, sums: boolean): string | null => (sums ? `Die Datei enthält nur die Summen${short ? ', für alle Monate' : ''}.` : short ? 'Die Datei enthält alle Monate.' : null)
 
@@ -120,6 +126,28 @@ export function wasteIssues(r: WasteReport): string[] {
     return out
   }))
 }
+
+// Nur Summen (#1392): dieselben Fälle je Eingang ohne Namen, denn eine 0 aus fehlender Personenzahl läse sich auf dem Blatt als leer.
+// Davor die Monate ohne Bewohner, die in der ganzen Ansicht am Eingang stehen.
+export const wasteEmptyNotes = (r: Pick<WasteReport, 'groups'>): string[] => r.groups.flatMap((g) => { const text = emptyMonthsText(g.empty); return text === null ? [] : [`Eingang ${g.address} · ${text}`] })
+export function wasteSumIssues(r: Pick<WasteReport, 'groups'>): string[] {
+  return r.groups.flatMap((g) => {
+    const issues = sumIssues(g.rows)
+    const [overlap, missing] = [monthRanges(issues.overlap), monthRanges(issues.personsMissing)]
+    return [
+      ...(overlap !== '' ? [`In mindestens einer Wohnung überschneiden sich zwei Mietverhältnisse (${overlap}); gezählt sind beide.`] : []),
+      ...(missing !== '' ? [`Für mindestens eine vermietete Wohnung fehlt die Personenzahl (${missing}); sie zählt hier 0.`] : []),
+      ...(issues.missingStart ? ['Bei mindestens einem Mietverhältnis fehlt das Einzugsdatum; es zählt in jedem Monat bis zum Auszug.'] : []),
+    ].map((t) => `Eingang ${g.address}: ${t}`)
+  })
+}
+// „Jan bis Apr, Dez“
+const monthRanges = (flags: readonly boolean[]): string => flags.flatMap((on, i) => {
+  if (!on || flags[i - 1]) return []
+  const off = flags.indexOf(false, i)
+  const last = (off < 0 ? flags.length : off) - 1
+  return [last === i ? MONTH_SHORT[i] ?? '' : `${MONTH_SHORT[i] ?? ''} bis ${MONTH_SHORT[last] ?? ''}`]
+}).join(', ')
 
 // #1204: die Einheiten ohne gewählte Art, die der Server als Garage oder Stellplatz weglässt, oder `null`. Keine Warnung,
 // denn meist stimmt es; still fehlen dürfte eine Wohnung aber nicht.
@@ -168,7 +196,7 @@ export const wasteOmittedElsewhere = (parts: readonly WastePart[], several: bool
 
 // A4 quer (ListPrint): je Objekt ein Teil auf eigener Seite, darin je Eingang eine Gruppe mit Summe, zuletzt die Summe gesamt. In der
 // Kurzfassung (`short`) je Tabelle ein Teil mit eigenen Spalten; die Hinweise stehen unter der letzten des Objekts.
-// Nur Summen (`sums`, #1392): Das Blatt geht an den Entsorger und nennt keine Einheit, auch nicht in einem Hinweis.
+// Nur Summen (`sums`, #1392): Das Blatt geht an den Entsorger und nennt keine Einheit, auch nicht in einem Hinweis (`wasteSumIssues`).
 // `chosen`: wie viele Objekte gewählt sind, auch die nicht geladenen
 const wasteColumns = (months: readonly ShownMonth[], first = 'Einheit'): PrintColumn[] => [
   { label: first }, ...months.map((m) => ({ label: [m.label, untilText(m)].filter((t) => t !== null).join(', '), num: true as const, wraps: true as const })), { label: 'Personen\u00admonate', num: true, wraps: true },
@@ -183,16 +211,16 @@ export function wastePrint(parts: readonly WastePart[], several: boolean, year: 
       const pick = (texts: readonly string[]): string[] => b.months.map((m) => texts[m.index] ?? '')
       return {
         // Steht im Tabellenkopf und damit auf jeder Seite: Jedes Blatt geht für sich an die Gemeinde
-        title: `${name} · Müllmeldung ${year} · Zähltag ${r.countDay}.`, ...(k === 0 ? { ownPage: true } : { headed: true }), ...(short || sums ? { columns: wasteColumns(b.months, b.entrances.length > 0 ? 'Eingang' : 'Einheit') } : {}),
-        notes: k < blocks.length - 1 ? [] : [countedText(r), ...(sums ? [] : [...wasteIssues(r), wasteOmitted(r)])].filter((n) => n !== null),
+        title: `${name} · Müllmeldung ${year} · Zähltag ${r.countDay}.`, ...(k === 0 ? { ownPage: true } : { headed: true }), ...(short || sums ? { columns: wasteColumns(b.months, b.groups.length > 0 ? 'Einheit' : 'Eingang') } : {}),
+        notes: k < blocks.length - 1 ? [] : [countedText(r), ...(sums ? [...wasteEmptyNotes(r), ...wasteSumIssues(r)] : [...wasteIssues(r), wasteOmitted(r)])].filter((n) => n !== null),
         groups: [
           ...b.groups.map((g) => ({
             head: [`Eingang ${g.address}`, emptyMonthsText(g.empty)].filter((t) => t !== null).join(' · '),
             rows: g.rows.map((row) => [row.unitName, ...pick(row.cells.map(cellText)), String(row.personMonths)]), foot: ['Summe Eingang', ...pick(sumTexts(r, g.sums)), String(g.personMonths)],
           })),
-          ...(b.total || b.entrances.length > 0 ? [{
+          ...(b.total ? [{
             head: b.head, rows: b.entrances.map((g) => [g.address, ...pick(sumTexts(r, g.sums)), String(g.personMonths)]),
-            ...(b.total ? { foot: ['Summe gesamt', ...pick(sumTexts(r, r.sums)), String(r.personMonths)] } : {}),
+            foot: ['Summe gesamt', ...pick(sumTexts(r, r.sums)), String(r.personMonths)],
           }] : []),
         ],
       }

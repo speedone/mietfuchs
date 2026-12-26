@@ -195,14 +195,16 @@ test('Nur Summen: zwei Eingänge und die Summe gesamt in einer Tabelle, dieselbe
   expect(sheet.sections?.[0]?.groups).toEqual([{
     head: null, rows: [['Weg 1', ...texts([5, 3], [7, 4]), '43'], ['Weg 3', ...texts([8, 1], [4, 0]), '8']], foot: ['Summe gesamt', ...texts([5, 4], [3, 5], [4, 4]), '51'],
   }])
-  expect(sheet.sections?.[0]?.notes).toEqual([])
+  // „Keine Bewohner“ wie in der ganzen Ansicht und in der Datei
+  expect(sheet.sections?.[0]?.notes).toEqual(['Eingang Weg 3 · Keine Bewohner: Sep, Okt, Nov, Dez'])
 })
 
 test('Nur Summen: Ein Eingang ist eine Zeile, die Summe gesamt stünde doppelt da', () => {
   const r = waste({ 'Weg 1': [year([12, 2])] })
   const [block] = wasteBlocks(r, false, true)
-  expect([block?.groups.length, block?.entrances.length, block?.total]).toEqual([0, 1, false])
-  expect(wastePrint([{ id: 'a', name: 'Haus A', report: r }], false, 2025, [], 1, false, true).sections?.[0]?.groups).toEqual([{ head: null, rows: [['Weg 1', ...Array(12).fill('2'), '24']] }])
+  expect([block?.head, block?.groups.length, block?.entrances.length, block?.total]).toEqual(['Eingang Weg 1', 0, 0, true])
+  expect(wastePrint([{ id: 'a', name: 'Haus A', report: r }], false, 2025, [], 1, false, true).sections?.[0]?.groups).toEqual([{ head: 'Eingang Weg 1', rows: [], foot: ['Summe gesamt', ...Array(12).fill('2'), '24'] }])
+  expect(wastePrint([{ id: 'a', name: 'Haus A', report: r }], false, 2025, [], 1, false, true).sections?.[0]?.columns?.[0]?.label).toBe('Eingang')
   expect(wasteReportsCsv([{ property: 'Haus A', report: r }], false, true).split('\r\n').slice(1)).toEqual(['Weg 1;Summe gesamt;2;2;2;2;2;2;2;2;2;2;2;2;24;', ''])
 })
 
@@ -218,7 +220,7 @@ test('Nur Summen als Kurzfassung: Ein Tausch im Eingang ist keine Änderung, ein
   expect(sheet.notes?.[0]).not.toContain('Einheit')
 })
 
-test('Nur Summen: Hinweise und weggelassene Einheiten stehen nicht auf dem Blatt, der gezählte Zeitraum schon', () => {
+test('Nur Summen: Hinweise stehen ohne Namen auf dem Blatt, weggelassene Einheiten gar nicht', () => {
   const r = waste({ 'Weg 1': [year([12, 2])] }, { counted: { from: '2025-01-01', to: '2025-06-30' }, omitted: ['Garage 1'] })
   const row = r.groups[0]?.rows[0]
   if (!row) throw new Error('Zeile fehlt')
@@ -226,10 +228,34 @@ test('Nur Summen: Hinweise und weggelassene Einheiten stehen nicht auf dem Blatt
   const parts = [{ id: 'a', name: 'Haus A', report: r }, { id: 'b', name: 'Hof', report: { ...r, groups: [] } }]
   expect(wasteIssues(r)).toHaveLength(1)
   const sheet = wastePrint(parts, true, 2025, [], 2, false, true)
-  expect(sheet.sections?.[0]?.notes).toEqual(['Gezählt ist nur vom 01.01.2025 bis 30.06.2025 (Eigentumsübergang oder Archivierung).'])
+  expect(sheet.sections?.[0]?.notes).toEqual(['Gezählt ist nur vom 01.01.2025 bis 30.06.2025 (Eigentumsübergang oder Archivierung).', 'Eingang Weg 1: Bei mindestens einem Mietverhältnis fehlt das Einzugsdatum; es zählt in jedem Monat bis zum Auszug.'])
   expect(sheet.notes?.[0]).toBe('Ohne Wohnung und deshalb nicht dabei: Hof.')
   expect(JSON.stringify(sheet)).not.toMatch(/W1|Garage/)
-  expect(wasteReportsCsv(parts.slice(0, 1).map((p) => ({ property: p.name, report: p.report })), true, true)).toMatch(/\r\nWeg 1;Summe gesamt;2;2;2;2;2;2;;;;;;;24;nicht gezählt \([^;]*\): 07\.2025 bis 12\.2025;Haus A\r\n$/)
+  expect(wasteReportsCsv(parts.slice(0, 1).map((p) => ({ property: p.name, report: p.report })), true, true)).toMatch(/\r\nWeg 1;Summe gesamt;2;2;2;2;2;2;;;;;;;24;"bei mindestens einem Mietverhältnis fehlt das Einzugsdatum; nicht gezählt \([^;]*\): 07\.2025 bis 12\.2025";Haus A\r\n$/)
   expect(wasteFacts({ day: 1, includeSelf: true, sums: true }).at(-1)).toEqual({ label: 'Umfang', value: 'nur Summen, ohne einzelne Wohnungen' })
   expect(wasteFacts({ day: 1, includeSelf: true, short: true, sums: true }).at(-1)).toEqual({ label: 'Umfang', value: 'nur Summen, ohne einzelne Wohnungen; nur Monate mit geänderter Summe, dazu der erste und der letzte' })
+})
+
+// Durchsicht #1392 M1: Eine 0 aus fehlender Personenzahl läse sich sonst beim Entsorger als leer
+test('Nur Summen: fehlende Personenzahl und Überschneidung stehen je Eingang neutral auf Blatt und Datei, auch bei einer Wohnung je Eingang', () => {
+  const r = waste({ 'Weg 1': [year([12, 2])], 'Weg 3': [year([12, 0])] })
+  const [a, b] = r.groups.map((g) => g.rows[0])
+  if (!a || !b) throw new Error('Zeile fehlt')
+  a.cells = a.cells.map((c, i) => (i === 8 ? { ...c, overlap: true as const } : c))
+  b.cells = b.cells.map((c, i) => (i < 4 || i === 11 ? { persons: 0, status: 'personsMissing' as const } : c))
+  const third = r.groups[1]
+  if (third) third.empty = b.cells.map((c) => c.status === 'vacant')
+  for (const short of [false, true]) {
+    const sheet = wastePrint([{ id: 'a', name: 'Haus A', report: r }], false, 2025, [], 1, short, true)
+    expect(sheet.sections?.[0]?.notes).toEqual([
+      'Eingang Weg 3 · Keine Bewohner: Mai, Jun, Jul, Aug, Sep, Okt, Nov',
+      'Eingang Weg 1: In mindestens einer Wohnung überschneiden sich zwei Mietverhältnisse (Sep); gezählt sind beide.',
+      'Eingang Weg 3: Für mindestens eine vermietete Wohnung fehlt die Personenzahl (Jan bis Apr, Dez); sie zählt hier 0.',
+    ])
+    expect(JSON.stringify(sheet)).not.toContain('W1')
+  }
+  const lines = wasteReportsCsv([{ property: 'Haus A', report: r }], false, true).trimEnd().split('\r\n').slice(1).map((l) => l.split(';').slice(15).join(';'))
+  const missing = 'bei mindestens einer vermieteten Wohnung fehlt die Personenzahl, sie zählt 0: 01.2025 bis 04.2025, 12.2025'
+  const overlap = 'bei mindestens einer Wohnung überschneiden sich Mietverhältnisse, gezählt sind beide: 09.2025'
+  expect(lines).toEqual([overlap, `"keine Bewohner: 05.2025 bis 11.2025; ${missing}"`, `"${overlap}; ${missing}"`])
 })

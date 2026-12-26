@@ -205,6 +205,9 @@ test('Nur Summen (#1392): keine Einheit in Tabelle, Blatt und Datei; Hinweise mi
   expect(within(report).getByText(/^Einheit Nord: Ein Mietverhältnis hat kein Einzugsdatum/)).toBeTruthy()
   expect(within(report).getByText(/^Nicht aufgeführt, .*Garage 1/)).toBeTruthy()
   expect(asked).toHaveLength(before)
+  // Der Hinweis steht unter den Knöpfen und führt zu den Sätzen mit Namen (Durchsicht)
+  fireEvent.click(within(report).getByRole('button', { name: 'Hinweise ansehen' }))
+  expect(document.activeElement?.textContent).toContain('Einheit Nord: Ein Mietverhältnis')
   // Mit der Kurzfassung zusammen
   fireEvent.click(within(report).getByRole('checkbox', { name: /^Nur Monate mit Änderung zeigen/ }))
   expect(within(within(report).getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Eingang', 'Jan unverändert bis Mär', 'Apr unverändert bis Nov', 'Dez', 'Personen\u00admonate'])
@@ -214,6 +217,7 @@ test('Nur Summen (#1392): keine Einheit in Tabelle, Blatt und Datei; Hinweise mi
   expect(`${saved[0]?.name} ${saved[0]?.text}`).not.toMatch(/Einheit Nord|Garage/)
   fireEvent.click(within(report).getByRole('button', { name: 'Drucken' }))
   await waitFor(() => expect(document.querySelector('.list-print')?.textContent).toContain('ohne einzelne Wohnungen'))
+  expect(document.querySelector('.list-print')?.textContent).toContain('Lindenweg 12a, 12345 Musterstadt: Bei mindestens einem Mietverhältnis fehlt das Einzugsdatum')
   expect(`${document.title} ${document.querySelector('.list-print')?.outerHTML}`).not.toMatch(/Einheit Nord|Garage/)
   // Gilt weiter wie die Kurzfassung; ausgeschaltet ist es wieder die Vorgabe
   cleanup()
@@ -223,4 +227,14 @@ test('Nur Summen (#1392): keine Einheit in Tabelle, Blatt und Datei; Hinweise mi
   expect(kept.checked).toBe(true)
   fireEvent.click(kept)
   expect(sessionStorage.getItem('mietfuchs.berichte.nursummen')).toBeNull()
+})
+
+test('Nur Summen mit einem Eingang: „Summe gesamt“ unter seiner Anschrift, einmal; ohne Hinweise kein Satz bei den Knöpfen', async () => {
+  const report = await openReport()
+  await within(report).findByRole('table')
+  expect(within(report).queryByRole('button', { name: 'Hinweise ansehen' })).toBeNull()
+  fireEvent.click(within(report).getByRole('checkbox', { name: /^Nur Summen zeigen/ }))
+  const table = within(report).getByRole('table')
+  expect([...table.querySelectorAll('tbody th, tfoot th')].map((h) => h.textContent)).toEqual(['Eingang Lindenweg 12a, 12345 Musterstadt', 'Summe gesamt'])
+  expect(within(report).getByText(/^Eingang Lindenweg 12a, 12345 Musterstadt · Keine Bewohner: Apr/)).toBeTruthy()
 })
