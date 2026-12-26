@@ -260,6 +260,11 @@ export function stricterOnUnreadableDay(args: unknown[], now: Outcome, then: Out
 //     darunter, denn heute gibt es dann kein Ergebnis.
 const PERIOD_KEY = /^„([^“]*)“ ist kein Zeitraumschlüssel \(JJJJ-MM\)\.$/
 export function periodKeyRefusal(now: Outcome, then: Outcome): boolean {
+  // 3. Ein Zeitraum vor dem Jahr 0 (Jahr 1 oder kleiner, dazu das Vorjahr): Der Stand lehnte mit dem Satz zum
+  //    Zeitraumschlüssel ab und schrieb das Jahr negativ („00-1-02“); der Kern lehnt jetzt schon beim Monat ab, der sich
+  //    nicht schreiben lässt. Gilt nur für genau dieses Paar von Sätzen.
+  if (now.kind === 'error' && now.name === 'UnreadableDate' && /^Kein Monat: -\d+ lässt sich nicht als Monat schreiben\.$/.test(now.message)
+    && then.kind === 'error' && then.name === 'Error' && /^0*-\d+-\d\d$/.test(PERIOD_KEY.exec(then.message)?.[1] ?? '')) return true
   if (now.kind !== 'error' || now.name !== 'Error') return false
   const key = PERIOD_KEY.exec(now.message)?.[1]
   if (key === undefined) return false

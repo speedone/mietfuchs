@@ -10,7 +10,7 @@
 // der Fehler eingesetzt sein (faultHook.mjs).
 import { loadKernelBundle } from './kernelBundles.ts'
 import { basisFn, CI_FRESH, freshCall, freshPool } from './kernelFuzz.ts'
-import { outcomeOf, sameOutcome } from './kernelMutate.ts'
+import { outcomeOf, periodKeyRefusal, sameOutcome, stricterOnUnreadableDay } from './kernelMutate.ts'
 
 export const CI_SEEDS = 300
 export const LONG = { seed: 7, fresh: 4000, seeds: 200 }
@@ -54,7 +54,9 @@ export async function openInputs(): Promise<Inputs> {
   const callDiffers = (call: KernelCall): boolean => {
     const [fn, old]: unknown[] = [Reflect.get(driver.moduleOf(call), call.fn), basisFn(basis, call)]
     if (typeof fn !== 'function' || typeof old !== 'function') return false
-    return !sameOutcome(outcomeOf(fn as Fn, call.args), outcomeOf(old as Fn, call.args))
+    const [now, then] = [outcomeOf(fn as Fn, call.args), outcomeOf(old as Fn, call.args)]
+    // Wie im Lauf der CI: Die benannten Abweichungen (unlesbarer Tag, Zeitraumschlüssel) sind keine.
+    return !sameOutcome(now, then) && !stricterOnUnreadableDay(call.args, now, then) && !periodKeyRefusal(now, then)
   }
   // Der Bestandsvergleich bringt beide festgehaltenen Stände und die Erzeuger mit; geladen wird er erst, wenn ein
   // Startwert an der Reihe ist.

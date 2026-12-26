@@ -43,8 +43,11 @@ const DAY_NAME = /^(date|on|from|to|until|since|start|end|day|month)$|(Date|On|F
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const MONTH = /^\d{4}-\d{2}$/
-export type Variant = 'fehlt' | 'leer' | 'krumm'
-export const VARIANTS: readonly Variant[] = ['fehlt', 'leer', 'krumm']
+// `gerollt`: ein Tag, den es im Monat nicht gibt („2025-02-30“, „2025-04-31“). Er wird gelesen wie der Tag, auf den er
+// rollt (02.03., 01.05.; so entschieden in #1374); der Versuch setzt ihn ein und erwartet wie überall nur, dass alt und
+// neu dasselbe tun. Nur an Tagesfeldern.
+export type Variant = 'fehlt' | 'leer' | 'krumm' | 'gerollt-februar' | 'gerollt-april'
+export const VARIANTS: readonly Variant[] = ['fehlt', 'leer', 'krumm', 'gerollt-februar', 'gerollt-april']
 type Site = { path: string, set: (value: unknown) => void, remove: () => void, value: string }
 // Jede Stelle eines Bestands mit Tag oder Monat, je Weg höchstens `perPath` (der erste und ein weiterer Eintrag).
 export function daySites(stock: unknown, perPath = 2): Site[] {
@@ -100,7 +103,10 @@ export async function probeDayFields(part = 1, parts = 1, log: (text: string) =>
         if (site === undefined) continue
         paths.add(site.path)
         if (n++ % parts !== part - 1) continue
+        const rolled = variant === 'gerollt-februar' ? '02-30' : variant === 'gerollt-april' ? '04-31' : null
+        if (rolled !== null && !DAY.test(site.value)) continue
         if (variant === 'fehlt') site.remove()
+        else if (rolled !== null) site.set(`${site.value.slice(0, 4)}-${rolled}`)
         else site.set(variant === 'leer' ? '' : DAY.test(site.value) ? site.value.slice(0, 7) : site.value.slice(0, 4))
         variants++
         const { differences } = compareOutputs(run(basis, stock, c.options), run(CURRENT_KERNEL, stock, c.options))
