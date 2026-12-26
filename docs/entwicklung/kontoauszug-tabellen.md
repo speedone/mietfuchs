@@ -88,6 +88,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   bleibt, bis der Vermieter ihn erledigt (`done`, am Import, fällt mit ihm). **Mietfuchs rechnet nicht aus, ob die Buchung
   inzwischen in Euro dasteht**: Über mehrere Dateien, offene Fragen und Rücknahmen hinweg brauchte das Merker an vielen Importen
   ohne fremde Währung, für einen seltenen Fall.
+  `coverageOf` rechnet mit dem Rest: Ein Auszug gilt als aufgegangen, wenn seine Umsätze ohne oder mit genau diesem Rest die Salden
+  ergeben. Ob das Konto lückenlos heißen darf, entscheidet danach nur der offene Hinweis (`coverageText`). Ohne bekannten Rest
+  (mehrere Seiten oder Auszüge in einem Import) bleibt eine teilweise Überlappung eine Lücke, auch nach „Erledigt“.
 - **Geht ein Auszug auf?** (#1384, `unbalancedOf`): Je Auszug der Kette Anfangssaldo plus Tagessummen gegen den Endsaldo; geht
   es sicher nicht auf, heißt das Konto nicht „lückenlos“, sondern nennt Auszug und Differenz (`unbalanced`). **Kein Fehlalarm
   geht vor**: Sicher zum Auszug gehören nur seine eigenen Zeilen an inneren Tagen; Zeilen am ersten und letzten Tag (Vortag,

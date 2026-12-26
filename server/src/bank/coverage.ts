@@ -90,6 +90,7 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[]): Day
 // letzte ebenso (Ende um 00:00 Uhr steht als Folgetag da). Unsicher ist es, sobald im Zeitraum etwas steht, das nicht aus einem
 // Auszug mit Salden stammt (CSV, Tagesbericht: dort kann Vorgemerktes stehen), etwas nachgebucht ist, ein Import einen Tag
 // ausgelassen hat oder ein Import ohne Buchungstage dasteht (Fassung vor den Tagessummen).
+// Eine nicht übernommene Buchung in fremder Währung, deren Tag außerhalb des Auszugs liegt (#1387), fehlt mit genau ihrem Rest.
 function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   if (i.openingBalanceCents === null || i.closingBalanceCents === null) return null
   const inRange = (date: string): boolean => compareText(i.fromDate, date) <= 0 && compareText(date, i.toDate) <= 0
@@ -110,6 +111,7 @@ function unbalancedOf(i: BankImport, index: DayIndex): number | null {
     if (compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0) return null
   }
   const expected = i.closingBalanceCents - i.openingBalanceCents
+  const rest = foreignRestOf(i)
   const net = (list: readonly DaySum[]): number => list.reduce((sum, d) => sum + d.creditCents - d.debitCents, 0)
   // Sicher zum Auszug gehört nur, was er selbst zu seinen inneren Tagen gebracht hat. Am ersten und am letzten Tag kann jede Zeile
   // dazugehören oder nicht (Anfangssaldo auf dem Vortag, Ende um 00:00 Uhr als Folgetag), und was ein anderer Auszug zu einem Tag
@@ -120,7 +122,8 @@ function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   const open = within.filter((d) => !sure(d)).map((d) => d.creditCents - d.debitCents).filter((cents) => cents !== 0)
   if (open.length > 12) return null
   for (let pick = 0; pick < 1 << open.length; pick++) {
-    if (open.reduce((sum, cents, k) => (pick & (1 << k) ? sum + cents : sum), inner) === expected) return null
+    const missing = expected - open.reduce((sum, cents, k) => (pick & (1 << k) ? sum + cents : sum), inner)
+    if (missing === 0 || missing === rest) return null
   }
   // Ein Auszug, der seinen Beginn zurückdatiert (camt.053 mit PRCD: der Tag des vorigen Endsaldos, über ein Wochenende auch Tage
   // davor): Schließt er mit seinem Anfangssaldo an den Endsaldo eines früheren an, zählen nur die Tage danach.
@@ -132,12 +135,18 @@ function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   return net(within) - expected
 }
 
+// Was laut den Salden auf die nicht übernommenen Buchungen in fremder Währung entfällt (#1387); 0, wenn keine oder unbekannt
+const foreignRestOf = (i: BankImport): number => i.skippedDays?.find((s) => s.foreign && s.rest)?.rest ?? 0
+
 // Schließt `later` in der Überlappung an `earlier` an? Manche Banken datieren den Anfangssaldo auf den Vortag (MT940 mit
 // :60F:, camt.053 mit PRCD statt FrToDt; wie `balanceBefore` in importPlan.ts): Dann gehört der erste Tag des Auszugs nicht zu
 // seinen Umsätzen. Dem Import sieht man das nicht an, deshalb gelten beide Lesarten; es muss ja der Saldo auf den Cent passen.
+// Fehlt genau der Rest der fremden Buchungen (#1387), geht `earlier` ebenso auf. Vor dem Beginn des späteren fehlt dann nichts, alles
+// oder, wenn sie davor und danach liegen, ein Teil davon; sie haben alle dieselbe Richtung (`addBookings`). Ob ihr Hinweis noch offen
+// ist, sagt `coverageText`.
 function joinsInOverlap(earlier: BankImport, later: BankImport, index: DayIndex): boolean {
-  const [opening, closing] = [earlier.openingBalanceCents, earlier.closingBalanceCents]
-  if (opening === null || closing === null || later.openingBalanceCents === null) return false
+  const [opening, closing, start] = [earlier.openingBalanceCents, earlier.closingBalanceCents, later.openingBalanceCents]
+  if (opening === null || closing === null || start === null) return false
   const within = index.between(earlier.fromDate, earlier.toDate)
   // Nachgebuchtes steht später auf dem Konto, als sein Buchungstag sagt: Dann ist der Saldo vor einem Tag unbekannt
   if (within.some((d) => compareText(d.date, index.byId.get(d.importId)?.fromDate ?? '') < 0)) return false
@@ -145,7 +154,18 @@ function joinsInOverlap(earlier: BankImport, later: BankImport, index: DayIndex)
   const own = [within, within.filter((d) => compareText(d.date, earlier.fromDate) > 0)]
   // Der Anfangssaldo des späteren: am Morgen seines ersten Tages oder am Abend (Vortag)
   const until = [later.fromDate, addIsoDays(later.fromDate, 1)]
-  return own.some((counted) => net(counted) === closing && until.some((before) => net(counted.filter((d) => compareText(d.date, before) < 0)) === later.openingBalanceCents))
+  const rest = foreignRestOf(earlier)
+  const foreign = (earlier.skippedDays ?? []).filter((s) => s.foreign)
+  return own.some((counted) => {
+    const missing = closing - net(counted)
+    if (missing !== 0 && missing !== rest) return false
+    return until.some((before) => {
+      const share = start - net(counted.filter((d) => compareText(d.date, before) < 0))
+      const earlierOnes = missing === 0 ? 0 : foreign.filter((s) => compareText(s.day, before) < 0).length
+      if (earlierOnes === 0) return share === 0
+      return earlierOnes === foreign.length ? share === rest : share * rest > 0 && Math.abs(share) < Math.abs(rest)
+    })
+  })
 }
 
 // `days`: die Tagessummen aller Importe des Kontos, private Umsätze eingeschlossen; ohne sie gilt jede teilweise Überlappung als

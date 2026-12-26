@@ -260,7 +260,7 @@ const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7
 // aber erst unter „Offene Umsätze“. Beide Sätze entstehen deshalb hier aus den Zahlen der Antwort, mit demselben Wort:
 // die Vorschau sagt, was das Einlesen tun wird, die Mitteilung, was geschah und was als Nächstes zu tun ist. Auf dem
 // Mischkonto sind die gezählten Umsätze die der Vermietung.
-export type ImportSummary = { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays }
+export type ImportSummary = { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number }
 // `csv`: Eine Umsatzliste ist kein Tagesauszug, der offene Tag kommt mit der nächsten Datei (#1018)
 const importParts = (summary: ImportSummary, csv: boolean) => {
   const next = csv ? 'mit Ihrer nächsten Datei' : 'mit dem Tagesauszug'
@@ -307,15 +307,16 @@ export function foreignDaysView(all: readonly BankForeignDay[]): { text: string;
     return count === 1 ? `laut den Salden ${amount}` : `${what}, laut den Salden zusammen ${amount}`
   }
   return {
-    text: `${one ? 'Ein Umsatz' : `${total} Umsätze`} in fremder Währung ${one ? 'ist' : 'sind'} nicht eingelesen, denn Mietfuchs führt nur Euro:`,
+    text: `${one ? 'Ein Auszug zeigt einen Umsatz in fremder Währung, den' : `Ihre Auszüge zeigen ${total} Umsätze in fremder Währung, die`} Mietfuchs daraus nicht in Euro übernehmen konnte:`,
     lines: days.map((d) => ({ day: d.day, text: `${germanDay(d.day)}: ${line(d)}` })),
-    way: `${one ? 'Gehört er' : 'Gehört einer'} zur Vermietung, sehen Sie zuerst nach, ob er unter „Offene Umsätze“ oder „Erledigte Umsätze“ schon in Euro dasteht. Fehlt er, erfassen Sie ihn von Hand mit dem Betrag in Euro: Mieteingänge im Mietkonto mit „+ Zahlung anlegen“, Ausgaben auf der Seite „Kosten“. Klicken Sie danach auf „Erledigt“, ebenso, wenn er nicht zur Vermietung gehört.${days.some((d) => !d.rest) ? ' Ist der Betrag noch nicht bekannt, lesen Sie zuerst einen Auszug mit Anfangs- und Endsaldo (MT940 oder camt.053) ein: Er kann den Umsatz noch in Euro bringen.' : ''}`,
+    way: `${one ? 'Gehört er' : 'Gehört einer'} zur Vermietung, sehen Sie zuerst nach, ob er unter „Offene Umsätze“ oder „Erledigte Umsätze“ schon in Euro dasteht. Fehlt er, erfassen Sie ihn von Hand mit dem Betrag in Euro: Mieteingänge im Mietkonto mit „+ Zahlung anlegen“, Ausgaben auf der Seite „Kosten“, wenn sie dort nicht schon als Kostenposition stehen. Klicken Sie danach auf „Erledigt“, ebenso, wenn er nicht zur Vermietung gehört.${days.some((d) => !d.rest) ? ' Ist der Betrag noch nicht bekannt, lesen Sie zuerst einen Auszug mit Anfangs- und Endsaldo (MT940 oder camt.053) ein: Er kann den Umsatz noch in Euro bringen.' : ''}`,
     done: all.filter((d) => d.done).map((d) => d.day),
   }
 }
 const withOpen = (text: string, summary: ImportSummary): string => (summary.openDays ? `${text} ${openDaysText(summary.openDays)}` : text)
 export const importPreviewText = (summary: ImportSummary, csv = false): string => withOpen(previewText(summary, csv), summary)
-export const importDoneText = (summary: ImportSummary, csv = false): string => withOpen(doneText(summary, csv), summary)
+const foreignDoneText = (n: number): string => ` ${n === 1 ? 'Eine Buchung in fremder Währung ist nicht dabei; der Hinweis dazu steht' : `${n} Buchungen in fremder Währung sind nicht dabei; die Hinweise dazu stehen`} in der Karte „Konten“.`
+export const importDoneText = (summary: ImportSummary, csv = false): string => withOpen(doneText(summary, csv), summary) + (summary.foreign ? foreignDoneText(summary.foreign) : '')
 
 // Wortlaut der Spec: nie „Einnahmen vollständig“, nur ob das Konto lückenlos eingelesen ist. Mit offener Frage (#1324) fehlt
 // vielleicht ein Umsatz; dann schließen nur die Auszüge aneinander an.
@@ -340,8 +341,9 @@ export function coverageText(a: Pick<BankAccountInfo, 'coverage' | 'openLines' |
       + ' Lesen Sie die Datei zuerst noch einmal ein: Das holt einen fehlenden Umsatz nach und ändert sonst nichts. Bleibt der Hinweis, sichern Sie Ihre Daten, lösen Sie die Zuordnungen dieses Auszugs mit „Lösen, Zahlung behalten“, nehmen Sie ihn unten mit „Zurücknehmen …“ zurück und lesen Sie ihn neu ein; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt die Schritte.'
   }
   if (c === null) return 'Ob das Konto lückenlos eingelesen ist, lässt sich erst mit Auszügen sagen, die Anfangs- und Endsaldo nennen.'
-  // #1387: Lückenlos wäre zu viel gesagt, solange dazwischen ein Hinweis zu fremder Währung offen ist
-  if ('from' in c && a.foreignDays?.some((d) => !d.done && c.from <= d.day && d.day <= c.to)) return `Die Auszüge vom ${germanDay(c.from)} bis ${germanDay(c.to)} schließen aneinander an, aber es ist noch ein Hinweis zu fremder Währung offen.`
+  // #1387: Lückenlos wäre zu viel gesagt, solange dazwischen ein Hinweis zu fremder Währung offen ist. Der Tag kann neben dem
+  // Auszug liegen, in dessen Salden die Buchung steckt; dann zählt dessen Zeitraum.
+  if ('from' in c && a.foreignDays?.some((d) => !d.done && c.from <= (d.rest?.toDate ?? d.day) && (d.rest?.fromDate ?? d.day) <= c.to)) return `Die Auszüge vom ${germanDay(c.from)} bis ${germanDay(c.to)} schließen aneinander an, aber es ist noch ein Hinweis zu fremder Währung offen.`
   if ('from' in c) return `Konto lückenlos eingelesen vom ${germanDay(c.from)} bis ${germanDay(c.to)}.`
   // #1383: Zwei Auszüge überschneiden sich, aber der Saldo des späteren passt nicht zu den Umsätzen davor
   if (c.overlapping) {

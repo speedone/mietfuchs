@@ -107,9 +107,11 @@ function ForeignDaysNotice({ days, onDone }: { days: readonly BankForeignDay[]; 
         <NoticeBox level="hint" title="Fremde Währung" action={view.text}>
           <ul>
             {view.lines.map((l) => (
-              <li key={l.day} className="flex flex-wrap items-baseline gap-2">
-                <span>{l.text}</span>
-                <button type="button" className="btn small secondary ml-auto" onClick={() => onDone(l.day, true)}>Erledigt<span className="sr-only">: fremde Währung am {fmtDate(l.day)}</span></button>
+              <li key={l.day}>
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span>{l.text}</span>
+                  <button type="button" className="btn small secondary ml-auto" onClick={() => onDone(l.day, true)}>Erledigt<span className="sr-only">: fremde Währung am {fmtDate(l.day)}</span></button>
+                </div>
               </li>
             ))}
           </ul>

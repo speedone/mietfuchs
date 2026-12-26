@@ -157,13 +157,17 @@ describe('Sätze', () => {
     expect(coverageText({ ...account({ from: '2025-01-01', to: '2025-03-31' }), foreignDays })).toBe('Die Auszüge vom 01.01.2025 bis 31.03.2025 schließen aneinander an, aber es ist noch ein Hinweis zu fremder Währung offen.')
     expect(coverageText({ ...account({ from: '2025-01-01', to: '2025-03-31' }), foreignDays: [{ day: '2025-02-09', count: 1, done: true as const }] })).toMatch(/^Konto lückenlos/)
     expect(coverageText({ ...account({ from: '2025-02-10', to: '2025-03-31' }), foreignDays })).toMatch(/^Konto lückenlos/)
+    // Der Tag liegt vor dem Auszug, in dessen Salden die Buchung steckt
+    expect(coverageText({ ...account({ from: '2025-02-10', to: '2025-03-31' }), foreignDays: [{ day: '2025-02-09', count: 1, rest: { fromDate: '2025-02-10', toDate: '2025-02-28', cents: -4321 } }] })).toMatch(/noch ein Hinweis zu fremder Währung offen/)
+    expect(importDoneText({ stored: 1, knownDays: 0, pending: 0, foreign: 1 })).toMatch(/ Eine Buchung in fremder Währung ist nicht dabei; der Hinweis dazu steht in der Karte „Konten“\.$/)
+    expect(importDoneText({ stored: 0, knownDays: 0, pending: 0, foreign: 2 })).toMatch(/ 2 Buchungen in fremder Währung sind nicht dabei; die Hinweise dazu stehen in der Karte „Konten“\.$/)
     const rest = { fromDate: '2025-02-01', toDate: '2025-02-28', cents: -8642 }
     const plainLines = (days: Parameters<typeof foreignDaysView>[0]) => foreignDaysView(days)?.lines.map((l) => l.text.replace(/\u00a0/g, ' '))
     expect(foreignDaysView([])).toBeNull()
     expect(foreignDaysView(foreignDays)).toEqual({
-      text: 'Ein Umsatz in fremder Währung ist nicht eingelesen, denn Mietfuchs führt nur Euro:',
+      text: 'Ein Auszug zeigt einen Umsatz in fremder Währung, den Mietfuchs daraus nicht in Euro übernehmen konnte:',
       lines: [{ day: '2025-02-09', text: '09.02.2025: ein Umsatz, Betrag in Euro noch nicht bekannt' }],
-      way: 'Gehört er zur Vermietung, sehen Sie zuerst nach, ob er unter „Offene Umsätze“ oder „Erledigte Umsätze“ schon in Euro dasteht. Fehlt er, erfassen Sie ihn von Hand mit dem Betrag in Euro: Mieteingänge im Mietkonto mit „+ Zahlung anlegen“, Ausgaben auf der Seite „Kosten“. Klicken Sie danach auf „Erledigt“, ebenso, wenn er nicht zur Vermietung gehört. Ist der Betrag noch nicht bekannt, lesen Sie zuerst einen Auszug mit Anfangs- und Endsaldo (MT940 oder camt.053) ein: Er kann den Umsatz noch in Euro bringen.',
+      way: 'Gehört er zur Vermietung, sehen Sie zuerst nach, ob er unter „Offene Umsätze“ oder „Erledigte Umsätze“ schon in Euro dasteht. Fehlt er, erfassen Sie ihn von Hand mit dem Betrag in Euro: Mieteingänge im Mietkonto mit „+ Zahlung anlegen“, Ausgaben auf der Seite „Kosten“, wenn sie dort nicht schon als Kostenposition stehen. Klicken Sie danach auf „Erledigt“, ebenso, wenn er nicht zur Vermietung gehört. Ist der Betrag noch nicht bekannt, lesen Sie zuerst einen Auszug mit Anfangs- und Endsaldo (MT940 oder camt.053) ein: Er kann den Umsatz noch in Euro bringen.',
       done: [],
     })
     expect(plainLines([{ day: '2025-02-09', count: 1, rest }, { day: '2025-02-10', count: 2, rest }, { day: '2025-02-11', count: 1, rest: { ...rest, shared: true } }, { day: '2025-02-12', count: 1, done: true }])).toEqual([
