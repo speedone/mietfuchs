@@ -290,7 +290,8 @@ export function ownershipStock(seed: number): { source: BranchStock, kind: typeo
 }
 
 // Derselbe Bestand mit den Lagen im Jahr des Kaufs oder Verkaufs, an denen die Besitzzeit falsch war (#1405, #1406, #1410, #1411), wo das
-// Objekt im Kalenderjahr abrechnet, je mit eigenen Würfeln: eine Position nur für eine Wohnung, die zeitweise außerhalb ist; und
+// Objekt im Kalenderjahr abrechnet, je mit eigenen Würfeln: eine Position nur für eine Wohnung, die zeitweise außerhalb ist (auch
+// neben einer Einheit, die beim Schlüssel nichts wiegt); und
 // hinter dem Hauptzähler eine Wohnung mit Zimmern, deren abgelesener Zähler 0 zeigt, mit einem selbstgenutzten Zimmer, das nur
 // sein Warmwasser misst. Gerechnet wird dann das Jahr des Kaufs oder Verkaufs.
 export function ownershipEdgeStock(seed: number): { source: BranchStock, year?: number } {
@@ -305,6 +306,7 @@ export function ownershipEdgeStock(seed: number): { source: BranchStock, year?: 
   const [before, last] = [`${year - 1}-12-31`, `${year}-12-31`]
   const units = [...source.units]
   let { tenancies, meters, readings, costItems } = source
+  let equipment: unknown[] = [...((source as { equipment?: unknown[] }).equipment ?? [])]
   const item = (id: string, over: Record<string, unknown>) => ({ id, propertyId: P, period, category: 'Gartenpflege', description: id, amountCents: 120000, key: 'area' as const, ...over }) as BranchStock['costItems'][number]
   const tenant = (id: string, unitId: string, start: string, end: string | null): BranchStock['tenancies'][number] =>
     ({ ...pattern, id, unitId, tenantName: id, start, end, persons: 1, personHistory: [{ from: start, persons: 1 }], prepaymentOverrides: {} })
@@ -318,6 +320,16 @@ export function ownershipEdgeStock(seed: number): { source: BranchStock, year?: 
     units.push({ ...like, id: 'zeitweise', name: 'Zeitweise außerhalb', participates: false, selfUsed: false, usageChanges: [{ from, usage: 'vermietet' }] })
     tenancies = [...tenancies, tenant('t-zeitweise', 'zeitweise', from, null)]
     costItems = [...costItems, item('nur-zeitweise', { participantUnitIds: ['zeitweise'] }), item('nur-zeitweise-einheiten', { key: 'units', participantUnitIds: ['zeitweise'] })]
+    // Dasselbe mit einer zweiten Einheit, die das ganze Jahr in der Basis ist, aber beim Schlüssel nichts wiegt (0 m², keine
+    // Geräte): Bis die Wohnung dazukommt, ist die Summe der Gewichte 0, und die Abrechnung verteilt nichts. Eigene Würfel.
+    const zero = warmed(6140600)
+    if (zero.chance(0.5)) {
+      units.push({ ...like, id: 'ohne-gewicht', name: 'Stellplatz ohne Fläche', areaM2: 0, participates: true, selfUsed: false, localRents: [], usageChanges: [] })
+      equipment = [...equipment, { id: 'rwm-zeitweise', propertyId: P, unitId: 'zeitweise', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: zero.int(1, 4), installedOn: `${year - 3}-01-01`, removedOn: null,
+        ownership: 'owned', responsible: 'landlord', tenantReimbursed: false }]
+      costItems = [...costItems, item('ohne-gewicht-flaeche', { participantUnitIds: ['zeitweise', 'ohne-gewicht'] }),
+        item('ohne-gewicht-geraete', { key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten', participantUnitIds: ['zeitweise', 'ohne-gewicht'] })]
+    }
   }
   // #1405
   const flat = warmed(9140500)
@@ -355,7 +367,7 @@ export function ownershipEdgeStock(seed: number): { source: BranchStock, year?: 
     costItems = [...costItems, item('personen-kammer', { key: 'persons', category: 'Müllbeseitigung' })]
   }
   if (units.length === source.units.length) return { source }
-  return { source: { ...source, units, tenancies, meters, readings, costItems }, year }
+  return { source: { ...source, units, tenancies, meters, readings, costItems, ...(equipment.length > 0 ? { equipment } : {}) } as BranchStock, year }
 }
 
 // ---------- Hauptzähler mit überschneidenden Mietverhältnissen ----------
