@@ -1,4 +1,4 @@
-import { plansToShow, unreadableOf, withStoredDays } from './unreadableEntries.ts'
+import { plansToShow, stockForTaxes, unreadableOf, withStoredDays } from './unreadableEntries.ts'
 import { takenClaimNumbers, tenantClaimsView } from './tenantClaims.ts'
 import { smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleCount, smallRepairOpted, smallRepairOutsideNotes, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
@@ -6315,7 +6315,7 @@ const settlementOf = (stock: Stock, property: string, period: BillingPeriod, day
 const taxReportOf = (stock: Stock, property: string, year: number) => {
   // #830, Durchsicht M1: Verrechnungen der Hauswartvergütung nach dem heutigen Tag zählen nicht als Einnahme.
   const day = today()
-  return taxReportOfStock(stock, property, year, day, settlementVatOf(stock, year, day))
+  return taxReportOfStock(stockForTaxes(stock), property, year, day, settlementVatOf(stock, year, day))
 }
 // Umsatzsteuer (#316, S1-6c, Durchsicht M2): die Steuer der Zahlungen aus der Abrechnung im Jahr, aus denselben Posten wie
 // `GET /api/settlement-claims` (nur mit einem Mietverhältnis mit Steuerstaffel; sonst nichts gerechnet). Installationsweit,
@@ -7609,7 +7609,7 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
     // dieselbe Auswahl der Positionen: das Jahr der Zahlung (#208, seit #255 für jedes Objekt über die Teile).
     // Die Teile einmal, für Übersicht und Auswahl (Durchsicht von #255 PR 1, K5).
     const parts = taxPartsFor(whole, propertyId, year)
-    const report = taxReportFor(whole, propertyId, year, parts, { asOf: today() })
+    const report = taxReportFor(stockForTaxes(whole), propertyId, year, parts, { asOf: today() })
     const split = new Map(report.expenses.items.map((i) => [i.costItemId, i]))
     const items = taxArchiveItems(stock.costItems, parts)
     // #268 und Heizung PR 19 (N-4): Zeilen der Übersicht ohne Position (Ausgleich beim Betriebsstrom, ausgezahlte
