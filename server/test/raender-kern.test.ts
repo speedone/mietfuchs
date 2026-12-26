@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, consumptionOverview, taxReport, taxReportFor, type ComputedSettlement, type ConsumptionOverviewRow } from '../src/calc.ts'
 import { coverageOf, variableShare } from '../src/fuel.ts'
 import { annualFactors } from '../src/prepaymentSuggestion.ts'
+import { costDays } from '../src/ownedWindow.ts'
 import { snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotMeter, type SnapshotPayment, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod, calendarYearPeriod, periodContaining, periodKey, periodOfKey, periodOfService, periodsBetween, periodsOfService, previousPeriod, resolvePeriodParam, settlementDeadline } from '../../shared/period.ts'
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
@@ -237,6 +238,30 @@ test('Vorschlag der Vorauszahlung: Ein Leistungszeitraum wird auf das Jahr ab se
   const item: SnapshotCostItem = { id: 'm', period: calendarPeriod(2024), category: 'Müllabfuhr', description: 'Müll', amountCents: 12100, key: 'area', serviceFrom: '2024-01-01', serviceTo: '2024-04-30' }
   const basis = annualFactors(calendarYearPeriod(2024), [item], null, () => real)
   assert.equal(basis.ok && basis.factors.get('m'), 366 / 121)
+})
+
+// ---------- Leerer Auszug aus einem alten Bestand ('' statt „offen“) ----------
+
+test('Leerer Auszug: In der Abrechnung gilt er als offen, auch bei einem Nutzungswechsel der Wohnung', () => {
+  // Wohnung b: bis 30.06.2025 vermietet, danach selbstgenutzt. Das Mietverhältnis läuft seit 2020, der Auszug ist leer.
+  // 1.000 € nach Fläche, je 50 m²: Für die Kosten zählen Januar bis Juni, 500 € × 181/365 = 247,95 €. Mit offenem Auszug
+  // dasselbe.
+  for (const end of [null, '']) {
+    const s = computeSettlement(snapshotOf(source({
+      units: [unit('a'), unit('b', { usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] })],
+      tenancies: [tenancy('t-a', 'a'), tenancy('t-b', 'b', '2020-01-01', end)],
+      costItems: [{ ...grundsteuer, amountCents: 100000 }],
+    }), 2025))
+    assert.equal(s.statements.find((st) => st.tenancyId === 't-b')?.totalShareCents, 24795, JSON.stringify(end))
+  }
+})
+
+test('Leerer Auszug: In der Besitzzeit hat das Mietverhältnis seit jeher keinen Kostentag', () => {
+  const year = { from: '2026-01-01', to: '2026-12-31' }
+  assert.equal(costDays(tenancy('t', 'a', '2024-01-01', ''), undefined, year), null)
+  // Offen oder mit Auszug im Jahr: die Tage im Jahr.
+  assert.deepEqual(costDays(tenancy('t', 'a', '2024-01-01', null), undefined, year), year)
+  assert.deepEqual(costDays(tenancy('t', 'a', '2024-01-01', '2026-03-31'), undefined, year), { from: '2026-01-01', to: '2026-03-31' })
 })
 
 // ---------- Brennstoff: Anteil einer Lieferung und Abdeckung einer Heizperiode (fuel.ts) ----------
