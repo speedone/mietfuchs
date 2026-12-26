@@ -25,6 +25,32 @@
   "7": {},
   "8": {}
  },
+ "Hauptzähler mit überschneidenden Mietverhältnissen": {
+  "1": {
+   "zaehler-lueckenlos-bei-ueberschneidung": 91
+  },
+  "2": {
+   "zaehler-lueckenlos-bei-ueberschneidung": 29
+  },
+  "3": {
+   "zaehler-lueckenlos-bei-ueberschneidung": 29
+  },
+  "4": {
+   "zaehler-lueckenlos-bei-ueberschneidung": 8
+  },
+  "5": {
+   "zaehler-lueckenlos-bei-ueberschneidung": 32
+  },
+  "6": {
+   "zaehler-lueckenlos-bei-ueberschneidung": 71
+  },
+  "7": {
+   "zaehler-lueckenlos-bei-ueberschneidung": 71
+  },
+  "8": {
+   "zaehler-lueckenlos-bei-ueberschneidung": 52
+  }
+ },
  "Kauf und Verkauf": {
   "1": {
    "anlage-v-besitzzeit": 43,
@@ -44,6 +70,29 @@
   "6": {
    "anlage-v-besitzzeit": 21,
    "kaltmiete-fehlt": 10
+  },
+  "7": {},
+  "8": {}
+ },
+ "Kauf und Verkauf mit Zimmern hinter dem Hauptzähler und Zeit ohne Basis": {
+  "1": {
+   "anlage-v-besitzzeit": 107,
+   "kaltmiete-fehlt": 10
+  },
+  "2": {
+   "anlage-v-besitzzeit": 129,
+   "kaltmiete-fehlt": 4
+  },
+  "3": {},
+  "4": {
+   "anlage-v-besitzzeit": 137
+  },
+  "5": {
+   "anlage-v-besitzzeit": 112,
+   "kaltmiete-fehlt": 8
+  },
+  "6": {
+   "anlage-v-besitzzeit": 51
   },
   "7": {},
   "8": {}

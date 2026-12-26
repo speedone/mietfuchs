@@ -11,7 +11,7 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { vatOfRate } from '../../shared/monthRate.ts'
 import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
 import { dayByDay, eachDay, nextDay, supports } from '../testing/dayByDay.ts'
-import { absorbedStock, commercialStock, halfSplitStock, heatingPeriodStock, installmentStock, ownershipDistributionStock, ownershipStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
+import { absorbedStock, commercialStock, halfSplitStock, heatingPeriodStock, installmentStock, ownershipDistributionStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 36)
 
@@ -346,7 +346,7 @@ test('Vorauszahlungen im Saldo einer Abrechnung: Eine späte Zahlung tilgt sie, 
 })
 
 test('Jeder Erzeuger steht in der Liste für den Vergleich alt gegen neu, mit dem einen Objekt', () => {
-  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, vatStock, perUnitStock, installmentStock, absorbedStock])
+  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, overlapMeterStock, vatStock, perUnitStock, installmentStock, absorbedStock])
   for (const [name, make] of Object.entries(BRANCH_STOCKS)) {
     const { source } = make(1)
     assert.deepEqual((source.properties ?? []).map((p) => p.id), [TAX_STOCK_PROPERTY], name)

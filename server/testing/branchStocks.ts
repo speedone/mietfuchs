@@ -289,6 +289,118 @@ export function ownershipStock(seed: number): { source: BranchStock, kind: typeo
   return { source: { ...base.source, units, properties } as BranchStock, kind }
 }
 
+// Derselbe Bestand mit den Lagen im Jahr des Kaufs oder Verkaufs, an denen die Besitzzeit falsch war (#1405, #1406, #1410, #1411), wo das
+// Objekt im Kalenderjahr abrechnet, je mit eigenen Würfeln: eine Position nur für eine Wohnung, die zeitweise außerhalb ist; und
+// hinter dem Hauptzähler eine Wohnung mit Zimmern, deren abgelesener Zähler 0 zeigt, mit einem selbstgenutzten Zimmer, das nur
+// sein Warmwasser misst. Gerechnet wird dann das Jahr des Kaufs oder Verkaufs.
+export function ownershipEdgeStock(seed: number): { source: BranchStock, year?: number } {
+  const { source } = ownershipStock(seed)
+  const property = source.properties?.find((p) => p.id === P) as { ownershipTransferOn?: string, archivedOn?: string, periodRules?: PeriodRules } | undefined
+  const year = Number((property?.ownershipTransferOn ?? property?.archivedOn ?? '').slice(0, 4))
+  const rules = property?.periodRules ?? CALENDAR_RULES
+  const pattern = source.tenancies[0]
+  const like = source.units[0]
+  const period = year ? periodsBetween(rules, `${year}-01-01`, `${year}-12-31`)[0]?.key : undefined
+  if (!year || rules !== CALENDAR_RULES || !pattern || !like || period === undefined) return { source }
+  const [before, last] = [`${year - 1}-12-31`, `${year}-12-31`]
+  const units = [...source.units]
+  let { tenancies, meters, readings, costItems } = source
+  const item = (id: string, over: Record<string, unknown>) => ({ id, propertyId: P, period, category: 'Gartenpflege', description: id, amountCents: 120000, key: 'area' as const, ...over }) as BranchStock['costItems'][number]
+  const tenant = (id: string, unitId: string, start: string, end: string | null): BranchStock['tenancies'][number] =>
+    ({ ...pattern, id, unitId, tenantName: id, start, end, persons: 1, personHistory: [{ from: start, persons: 1 }], prepaymentOverrides: {} })
+  const meter = (id: string, unitId: string | null, type: 'kaltwasser' | 'warmwasser' = 'kaltwasser') => ({ id, propertyId: P, unitId, type, name: id, unit: 'm³' }) as BranchStock['meters'][number]
+  // Die erste Zahl dieses Zufallsgenerators hängt fast linear am Startwert: je zwei Züge vorweg, sonst fielen die Würfe zusammen.
+  const warmed = (salt: number) => { const d = dice(seed, salt); d.rnd(); d.rnd(); return d }
+  // #1406
+  const part = warmed(5140600)
+  if (part.chance(0.6)) {
+    const from = `${year}-${String(part.int(2, 9)).padStart(2, '0')}-01`
+    units.push({ ...like, id: 'zeitweise', name: 'Zeitweise außerhalb', participates: false, selfUsed: false, usageChanges: [{ from, usage: 'vermietet' }] })
+    tenancies = [...tenancies, tenant('t-zeitweise', 'zeitweise', from, null)]
+    costItems = [...costItems, item('nur-zeitweise', { participantUnitIds: ['zeitweise'] }), item('nur-zeitweise-einheiten', { key: 'units', participantUnitIds: ['zeitweise'] })]
+  }
+  // #1405
+  const flat = warmed(9140500)
+  if (flat.chance(0.6)) {
+    // Die übrigen Wohnungen haben keinen Wasseranschluss: Sonst gälten sie als Wohnungen ohne Zähler.
+    for (let i = 0; i < units.length; i++) { const u = units[i]; if (u) units[i] = { ...u, noConnection: ['kaltwasser'] } }
+    const warm = flat.int(3, 8)
+    units.push({ ...like, id: 'gemessen', name: 'Wohnung mit Zähler' }, { ...like, id: 'wg', name: 'Wohnung mit Zimmern', areaM2: 45, localRents: [] },
+      { ...like, id: 'wg-a', name: 'Zimmer A', areaM2: 20, parentUnitId: 'wg', participates: false, selfUsed: true, selfPersons: 1, localRents: [] },
+      { ...like, id: 'wg-b', name: 'Zimmer B', areaM2: 25, parentUnitId: 'wg', localRents: [] })
+    tenancies = [...tenancies, tenant('t-gemessen', 'gemessen', `${year - 2}-01-01`, null), tenant('t-zimmer', 'wg-b', `${year - 2}-01-01`, null)]
+    meters = [...meters, meter('z-haupt', null), meter('z-gemessen', 'gemessen'), meter('z-wg', 'wg'), meter('z-wg-a-warm', 'wg-a', 'warmwasser')]
+    readings = [...readings, { meterId: 'z-haupt', date: before, value: 1000 }, { meterId: 'z-haupt', date: `${year}-06-30`, value: 1000 + flat.int(100, 200) }, { meterId: 'z-haupt', date: last, value: 1400 },
+      { meterId: 'z-gemessen', date: before, value: 0 }, { meterId: 'z-gemessen', date: `${year}-06-30`, value: flat.int(10, 30) }, { meterId: 'z-gemessen', date: last, value: 60 },
+      { meterId: 'z-wg', date: before, value: 500 }, { meterId: 'z-wg', date: last, value: 500 + flat.some([0, 0, 0.003]) },
+      { meterId: 'z-wg-a-warm', date: before, value: 10 }, { meterId: 'z-wg-a-warm', date: `${year}-0${flat.int(3, 8)}-15`, value: 10 + warm / 3 }, { meterId: 'z-wg-a-warm', date: last, value: 10 + warm }]
+    costItems = [...costItems, item('wasser', { category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser' })]
+    // #1410: Bei jedem zweiten dieser Bestände sind beide Zimmer ab einem Monatsersten außerhalb der Abrechnungseinheit; die Wohnung
+    // zählt danach nicht mehr als Einheit. Dazu Positionen nach Einheiten und laut Gemeinschaft nach Wohneinheiten.
+    if (flat.chance(0.5)) {
+      const month = flat.int(4, 9)
+      const out = [{ from: `${year}-${String(month).padStart(2, '0')}-01`, usage: 'ausgenommen' as const }]
+      for (let i = 0; i < units.length; i++) { const u = units[i]; if (u && (u.id === 'wg-a' || u.id === 'wg-b')) units[i] = { ...u, usageChanges: out } }
+      tenancies = tenancies.map((t) => (t.id === 't-zimmer' ? { ...t, end: `${year}-${String(month - 1).padStart(2, '0')}-28` } : t))
+      costItems = [...costItems, item('einheiten-zimmer', { key: 'units' }), item('gemeinschaft-zimmer', { key: 'external', externalBasis: { measure: 'units', total: 6, totalCents: 240000 } })]
+    }
+  }
+  // #1411: eine Einheit ohne Fläche, im Januar vermietbar und leer, ab 01.02. außerhalb, mit einem Mietverhältnis ab 01.02., das
+  // keine Kosten trägt; daneben eine Wohnung, die im Dezember leer steht, und eine Position nach Personen.
+  const room = warmed(3141100)
+  if (room.chance(0.6)) {
+    units.push({ ...like, id: 'kammer', name: 'Kammer ohne Fläche', areaM2: 0, localRents: [], usageChanges: [{ from: `${year}-02-01`, usage: 'ausgenommen' }] },
+      { ...like, id: 'leer-im-dezember', name: 'Im Dezember leer', localRents: [] })
+    tenancies = [...tenancies, tenant('t-kammer', 'kammer', `${year}-02-01`, null), tenant('t-bis-november', 'leer-im-dezember', `${year - 2}-01-01`, `${year}-11-${room.int(10, 30)}`)]
+    costItems = [...costItems, item('personen-kammer', { key: 'persons', category: 'Müllbeseitigung' })]
+  }
+  if (units.length === source.units.length) return { source }
+  return { source: { ...source, units, tenancies, meters, readings, costItems }, year }
+}
+
+// ---------- Hauptzähler mit überschneidenden Mietverhältnissen ----------
+
+// Wasser nach Verbrauch hinter einem Hauptzähler (#1408): eine Wohnung mit Zähler, in der der Nachmieter einzieht, bevor der
+// Vormieter auszieht; ihr Zähler ist bis zum Auszug des Nachmieters abgelesen und deckt damit jeden bewohnten Tag, nicht das
+// ganze Jahr. Daneben eine selbstgenutzte Wohnung ohne Zähler, der der Rest gehört, und bei jedem dritten Bestand eine
+// vermietete ohne Zähler (dann bleibt der Rest beim Vermieter, und nur der Hinweis zur Lücke entfällt). Bei jedem dritten
+// Bestand dazu eine Wohnung, die ab dem 02.01. außerhalb der Abrechnungseinheit ist, deren Mieter bis Ende Juli bleibt und
+// deren Zähler nur bis zum 10.04. abgelesen ist: Er hat eine Lücke, auch wenn das Mietverhältnis nur einen Tag Kosten trägt.
+export function overlapMeterStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance, some } = dice(seed, 7140800)
+  const year = 2024 + (seed % 5)
+  const [before, last] = [`${year - 1}-12-31`, `${year}-12-31`]
+  const month = String(int(4, 9)).padStart(2, '0')
+  const left = `${year}-${String(int(10, 11)).padStart(2, '0')}-30`
+  const unit = (id: string, over: Record<string, unknown> = {}) => ({ id, propertyId: P, name: id, areaM2: int(40, 90), participates: true, ...over }) as BranchStock['units'][number]
+  const tenant = (id: string, unitId: string, start: string, end: string | null): BranchStock['tenancies'][number] => ({
+    id, unitId, tenantName: id, persons: int(1, 3), personHistory: [], start, end, prepayments: [{ from: start.slice(0, 7), monthlyCents: int(50, 200) * 100 }], prepaymentOverrides: {},
+    baseRents: [{ from: start.slice(0, 7), monthlyCents: int(400, 900) * 100 }],
+  })
+  const meter = (id: string, unitId: string | null) => ({ id, propertyId: P, unitId, type: 'kaltwasser', name: id, unit: 'm³' }) as BranchStock['meters'][number]
+  const item = (id: string, over: Record<string, unknown>) => ({ id, propertyId: P, period: `${year}-01`, category: 'Wasser/Abwasser', description: id, amountCents: int(500, 3000) * 100, key: 'meter', meterType: 'kaltwasser', ...over }) as BranchStock['costItems'][number]
+  const rented = chance(1 / 3)
+  const leaves = chance(1 / 3)
+  const [first, second, other] = [int(20, 80), int(10, 60), int(20, 90)]
+  return {
+    year,
+    source: {
+      properties: [property()],
+      units: [unit('a'), unit('doppelt'), unit('eigen', { participates: false, selfUsed: true, selfPersons: int(1, 3) }), ...(rented ? [unit('ohne')] : []),
+        ...(leaves ? [unit('spaeter', { usageChanges: [{ from: `${year}-01-02`, usage: 'ausgenommen' }] })] : [])],
+      tenancies: [tenant('t-a', 'a', `${year - 2}-01-01`, null), tenant('t-vor', 'doppelt', `${year - 2}-01-01`, `${year}-${month}-${some(['15', '28'])}`), tenant('t-nach', 'doppelt', `${year}-${month}-01`, left),
+        ...(rented ? [tenant('t-ohne', 'ohne', `${year - 1}-01-01`, null)] : []), ...(leaves ? [tenant('t-spaeter', 'spaeter', `${year - 2}-01-01`, `${year}-07-31`)] : [])],
+      costItems: [item('wasser', {}), item('garten', { category: 'Gartenpflege', key: 'area' })],
+      meters: [meter('z-haupt', null), meter('z-a', 'a'), meter('z-doppelt', 'doppelt'), ...(leaves ? [meter('z-spaeter', 'spaeter')] : [])],
+      readings: [{ meterId: 'z-haupt', date: before, value: 1000 }, { meterId: 'z-haupt', date: last, value: 1000 + first + second + other + int(20, 200) },
+        { meterId: 'z-a', date: before, value: 0 }, { meterId: 'z-a', date: last, value: other },
+        { meterId: 'z-doppelt', date: before, value: 100 }, { meterId: 'z-doppelt', date: `${year}-${month}-01`, value: 100 + first }, { meterId: 'z-doppelt', date: left, value: 100 + first + second },
+        ...(leaves ? [{ meterId: 'z-spaeter', date: before, value: 0 }, { meterId: 'z-spaeter', date: `${year}-04-10`, value: 12 }] : [])],
+      payments: [], closedSettlements: [],
+    } as BranchStock,
+  }
+}
+
 // ---------- Alle Abrechnungen eines Bestands ----------
 
 export type Settled = { label: string, snapshot: Snapshot, settlement: ComputedSettlement, traces: AllocationTrace[] }
@@ -348,7 +460,45 @@ export function ownershipDistributionStock(seed: number): { source: BranchStock,
     // denen ein verbilligter Mieter eine Pauschale hat.
     if (flat) for (const u of units) if (u.id === flat.unitId) u.localRents = [{ from: '2000-01', monthlyCents: 5000, source: 'Mietspiegel', sourceDate: '2024-01-01' }]
   }
-  return { source: { ...base.source, units, tenancies, properties } as BranchStock, year, bought, sold }
+  // #1406, #1408: zwei Lagen, an denen die Besitzzeit oder der Rest des Hauptzählers falsch war, je mit eigenen Würfeln.
+  let { meters, readings, costItems } = base.source
+  // Die erste Zahl dieses Zufallsgenerators hängt fast linear am Startwert: je zwei Züge vorweg, sonst fielen die Würfe zusammen.
+  const warmed = (salt: number) => { const d = dice(seed, salt); d.rnd(); d.rnd(); return d }
+  const [before, last] = [`${year - 1}-12-31`, `${year}-12-31`]
+  const meterLike = meters.find((m) => m.unitId && m.type === 'kaltwasser')
+  const areaItem = costItems.find((c) => c.id === 'flaeche')
+  const hasMain = meters.some((m) => m.id === 'z-haupt')
+  const tenantOf = (id: string, unitId: string, name: string, start: string, end: string | null): typeof tenancies[number] | null => {
+    if (!pattern) return null
+    const { costModel: _model, flatRates: _rates, ...plain } = pattern as typeof pattern & { costModel?: unknown, flatRates?: unknown }
+    return { ...plain, id, unitId, tenantName: name, start, end, personHistory: [{ from: start, persons: 1 }], persons: 1, prepaymentOverrides: {} }
+  }
+  // #1406: zwei Positionen nur für eine Wohnung, die bis zu einem Monatsersten außerhalb der Abrechnungseinheit ist: Davor
+  // rechnet für sie keine Einheit mit, der Teil bleibt als Rest beim Vermieter.
+  const part = warmed(5140600)
+  const partTenant = tenantOf('t-zeitweise', 'zeitweise', 'Mieter der zeitweise ausgenommenen Wohnung', `${year}-${String(part.int(2, 9)).padStart(2, '0')}-01`, null)
+  if (like && areaItem && partTenant && part.chance(0.5)) {
+    units.push({ ...like, id: 'zeitweise', name: 'Zeitweise außerhalb', participates: false, selfUsed: false, usageChanges: [{ from: partTenant.start, usage: 'vermietet' }], localRents: units[0]?.localRents ?? [] })
+    tenancies = [...tenancies, partTenant]
+    costItems = [...costItems, { ...areaItem, id: 'nur-zeitweise', description: 'Nur die zeitweise ausgenommene Wohnung', participantUnitIds: ['zeitweise'] },
+      { ...areaItem, id: 'nur-zeitweise-einheiten', description: 'Nur die zeitweise ausgenommene Wohnung, nach Einheiten', key: 'units', participantUnitIds: ['zeitweise'] }]
+  }
+  // #1405 (Wohnung mit Zimmern hinter dem Hauptzähler) steht nicht hier, sondern in `ownershipEdgeStock`: Der unabhängige
+  // Rechner der Gegenprobe kennt den Warmwasserzähler eines Zimmers neben dem Zähler seiner Wohnung nicht.
+  // #1408: hinter dem Hauptzähler eine selbstgenutzte Wohnung ohne Zähler und eine vermietete mit Zähler, in der der Nachmieter
+  // einzieht, bevor der Vormieter auszieht.
+  const twice = warmed(2140800)
+  const month = String(twice.int(4, 9)).padStart(2, '0')
+  const [leaving, coming] = [tenantOf('t-doppelt-1', 'doppelt', 'Vormieter', `${year - 2}-01-01`, `${year}-${month}-${twice.some(['15', '28'])}`), tenantOf('t-doppelt-2', 'doppelt', 'Nachmieter', `${year}-${month}-01`, `${year}-11-30`)]
+  if (like && meterLike && leaving && coming && hasMain && twice.chance(0.5)) {
+    units.push({ ...like, id: 'doppelt', name: 'Wohnung mit Überschneidung', localRents: [], usageChanges: [] },
+      { ...like, id: 'eigen-ohne', name: 'Eigene Wohnung ohne Zähler', participates: false, selfUsed: true, selfPersons: 2, localRents: [], usageChanges: [] })
+    tenancies = [...tenancies, leaving, coming]
+    meters = [...meters, { ...meterLike, id: 'z-doppelt', unitId: 'doppelt', name: 'Wohnung mit Überschneidung' }]
+    // Abgelesen bis zum Auszug des Nachmieters am 30.11.: Der Zähler deckt jeden bewohnten Tag, aber nicht das ganze Jahr.
+    readings = [...readings, { meterId: 'z-doppelt', date: before, value: 100 }, { meterId: 'z-doppelt', date: `${year}-11-30`, value: 100 + twice.int(10, 40) }]
+  }
+  return { source: { ...base.source, units, tenancies, properties, meters, readings, costItems } as BranchStock, year, bought, sold }
 }
 
 // ---------- Umsatzsteuer auf die Miete ----------
@@ -527,6 +677,8 @@ export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchSto
   'Vorwegabzug Gewerbe': commercialStock,
   'abweichende Heizperiode': heatingPeriodStock,
   'Kauf und Verkauf': ownershipStock,
+  'Kauf und Verkauf mit Zimmern hinter dem Hauptzähler und Zeit ohne Basis': ownershipEdgeStock,
+  'Hauptzähler mit überschneidenden Mietverhältnissen': overlapMeterStock,
   'Umsatzsteuer auf die Miete': vatStock,
   'Etagenheizungen auf Vertrag des Vermieters': perUnitStock,
   'Ratenvereinbarung über einen Mietrückstand': installmentStock,

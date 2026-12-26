@@ -406,6 +406,23 @@ function swapsOutOfOrder(stock: CompareStock): boolean {
   })
 }
 
+// ---------- Hauptzähler mit überschneidenden Mietverhältnissen (#1408) ----------
+
+// Das Objekt hat einen Hauptzähler (Zähler ohne Wohnung und ohne Anlage) und eine Position nach Verbrauch, und im Jahr der Ausgabe
+// zählen die bewohnten Tage einer Wohnung anders als in 0.29.0: Zwei Mietverhältnisse überschneiden sich, oder eine Wohnung mit
+// Mietverhältnis wechselt im Jahr nach außerhalb der Abrechnungseinheit.
+function occupiedDaysDiffer(stock: CompareStock, c: DifferenceContext): boolean {
+  const year = (c.at.split('/')[2] ?? '').slice(0, 4)
+  if (!/^\d{4}$/.test(year)) return false
+  if (!listOf(stock, 'meters').some((m) => (m.unitId ?? null) === null && (m.heatingPlantId ?? null) === null)) return false
+  if (!listOf(stock, 'costItems').some((x) => x.key === 'meter')) return false
+  const [from, to] = [`${year}-01-01`, `${year}-12-31`]
+  const inYear = listOf(stock, 'tenancies').filter((t) => String(t.start) <= to && (t.end === null || t.end === undefined || String(t.end) >= from))
+  const overlap = inYear.some((a) => inYear.some((b) => a !== b && a.unitId === b.unitId && String(a.start) <= String(b.end ?? '9999-12-31') && String(b.start) <= String(a.end ?? '9999-12-31')))
+  const leaves = listOf(stock, 'units').some((u) => records(u.usageChanges).some((x) => x.usage === 'ausgenommen' && String(x.from) >= from && String(x.from) <= to) && inYear.some((t) => t.unitId === u.id))
+  return overlap || leaves
+}
+
 export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
   {
     id: 'anlage-v-besitzzeit',
@@ -729,6 +746,55 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     sentence: 'Abrechnung: Steht bei einem Stromzähler mit zwei Tarifen der Stand NT erst ab einer späteren Ablesung, sagt die Abrechnung das jetzt. Verteilt wird wie bisher die Summe (#1023).',
     example: () => EMPTY_NOTICE_STOCK,
     exampleCall: 'computeSettlement mit Zähler, dessen Stand NT erst später beginnt',
+  },
+  // ---------- Hauptzähler mit überschneidenden Mietverhältnissen ----------
+  {
+    id: 'zaehler-lueckenlos-bei-ueberschneidung',
+    issue: 1408,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'probelauf', 'rohwerte', 'steuer'],
+    path: /^(abrechnung|export|probelauf|rohwerte|steuer)\/[^/]+\/[^/.[{]+(\.json)?(\[\d+\]\.lines\[\d+\]\.(cents|exact)|\.notices\{[-+]meter\.unit-partial@[^}]+\}|\.selfUsedShareCents|\.landlord\.(totalCents|rows\[\d+\]\.(shareCents|landlordParts(\.length|\[\d+\]\.(cents|reason))))|\.statements\[\d+\]\.(balanceCents|totalShareCents|rows\[\d+\]\.(shareCents|steps\[\d+\]\.term)|charge\.(costsCents|exemptCents|balance\.(grossCents|netCents)))|\.claimsCents|\.tenants\[\d+\]\.balanceCents|\.expenses\.((items|groups)\[\d+\]\.(categories\[\d+\]\.)?)?(deductibleCents|privateCents|deductiblePercent)|\.surplus(Paid|Received|Soll)Cents)$/,
+    // Nur an einem Bestand mit Hauptzähler und einer Position nach Verbrauch, in dem sich im Jahr der Ausgabe zwei Mietverhältnisse
+    // einer Wohnung überschneiden oder eine Wohnung mit Mietverhältnis im Lauf des Jahres außerhalb der Abrechnungseinheit ist
+    // (`occupiedDaysDiffer`). Und nur, was daraus folgt:
+    //   - der Hinweis `meter.unit-partial` entfällt oder kommt dazu;
+    //   - beim Vermieter wechselt der Grund einer Position nach Verbrauch (Rest des Hauptzählers, Eigenanteil, Leerstand), die
+    //     Summe seiner Gründe bleibt bis auf einen Cent;
+    //   - die Rohwerte ändern sich nur in Zeilen des Vermieters, die eines Mieters höchstens um den Rest-Cent;
+    //   - Anteile, Summen und Salden der Mieter weichen höchstens um einen Cent ab;
+    //   - in der Anlage V wandert nur zwischen abziehbar und privat (ihre Summe bleibt je Position, Kostenart, Gruppe und im
+    //     Ganzen), und der Überschuss ändert sich genau um das, was anders abziehbar ist.
+    when: (d, stock, c) => {
+      if (!occupiedDaysDiffer(stock, c)) return false
+      const numbers = typeof d.old === 'number' && typeof d.now === 'number'
+      const cent = numbers && Math.abs((d.now as number) - (d.old as number)) <= 1
+      const meterItem = (id: unknown): boolean => (stock.costItems as { id: string; key?: string }[]).some((x) => x.id === id && x.key === 'meter')
+      if (c.inner.includes('.notices{')) return c.inner.includes('.notices{-') ? d.now === undefined : d.old === undefined
+      if (c.at.startsWith('steuer/')) {
+        if (c.inner === '.selfUsedShareCents') return numbers
+        if (/\.surplus\w+Cents$/.test(c.inner)) return numbers && (d.now as number) - (d.old as number) === num(at(c.old, '.expenses'), 'deductibleCents') - num(at(c.now, '.expenses'), 'deductibleCents')
+        const [before, after] = [at(c.old, parentOf(c.inner)), at(c.now, parentOf(c.inner))]
+        const both = (x: unknown): number => num(x, 'deductibleCents') + num(x, 'privateCents')
+        return both(before) === both(after)
+      }
+      if (c.at.startsWith('rohwerte/')) {
+        const trace = at(c.now, c.inner.slice(0, c.inner.indexOf('.lines')))
+        const line = at(c.now, parentOf(c.inner))
+        return isRecord(trace) && meterItem(trace.costItemId) && isRecord(line) && (line.landlord === true || (c.inner.endsWith('.cents') && cent))
+      }
+      if (c.inner.endsWith('.selfUsedShareCents')) return numbers
+      if (c.inner.includes('.landlordParts')) {
+        const rowPath = c.inner.slice(0, c.inner.indexOf('.landlordParts'))
+        const [before, after] = [at(c.old, rowPath), at(c.now, rowPath)]
+        const total = (row: unknown): number => sum(records(isRecord(row) ? row.landlordParts : []).map((x) => num(x, 'cents')))
+        return isRecord(before) && isRecord(after) && before.costItemId === after.costItemId && meterItem(after.costItemId) && Math.abs(total(before) - total(after)) <= 1
+      }
+      if (c.inner.endsWith('.term')) { const row = at(c.now, c.inner.slice(0, c.inner.indexOf('.steps'))); return isRecord(row) && meterItem(row.costItemId) }
+      return cent
+    },
+    sentence: 'Kosten nach Verbrauch hinter einem Hauptzähler: Überschnitten sich zwei Mietverhältnisse einer Wohnung, hielt Version 0.29.0 ihren Zähler für lückenhaft und ließ den Rest des Hauptzählers als abziehbaren Anteil beim Vermieter. Jetzt zählt jeder Tag je Wohnung einmal: Der Rest ist Eigenanteil der selbstgenutzten Wohnung ohne Zähler, der private Anteil in der Anlage V steigt, und der Anteil eines Mieters an der Position kann sich um einen Cent verschieben (#1408). Bitte sehen Sie Abrechnung und Anlage V dieses Zeitraums neu an.',
+    example: () => branchCase('Hauptzähler mit überschneidenden Mietverhältnissen', 1).stock,
+    exampleOptions: () => branchCase('Hauptzähler mit überschneidenden Mietverhältnissen', 1).options,
   },
   // ---------- Zwei Zählerwechsel am selben Tag ----------
   {
