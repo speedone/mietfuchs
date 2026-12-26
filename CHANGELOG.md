@@ -151,6 +151,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- **Hauptzähler: Überschneiden sich zwei Mietverhältnisse einer Wohnung, galt ihr Zähler als lückenhaft.** Zog ein Mieter ein,
+  bevor der Vormieter ausgezogen war, zählte Mietfuchs die gemeinsamen Tage doppelt und verlangte vom Zähler der Wohnung mehr
+  Tage, als dort jemand wohnte. Die Folge war der Hinweis, der Zähler decke nicht die ganze Zeit ab (etwa „304 von 335 Tagen“), und
+  der Rest des Hauptzählers blieb als abziehbarer Anteil beim Vermieter, statt Eigenanteil der selbstgenutzten Wohnung ohne
+  eigenen Zähler zu sein. Jetzt zählt jeder Tag je Wohnung einmal. Das ändert den privaten Anteil in der Anlage V des Jahres; die
+  Anteile der Mieter an dieser Position können sich dabei um einen Cent beim Runden verschieben. Abgeschlossene Abrechnungen
+  bleiben, wie sie sind. Betroffen ist auch Version 0.29.0 ([#1408](https://github.com/speedone/mietfuchs/issues/1408)).
 - **Zwei Zählerwechsel am selben Tag: Der Verbrauch hing an der Reihenfolge, in der sie eingetragen wurden.** Wurde ein Zähler
   an einem Tag zweimal gewechselt (etwa von 1.300 auf 0 und gleich danach von 0 auf 500) und der zweite Wechsel zuerst
   eingetragen, rechnete Mietfuchs einen negativen Verbrauch und ließ eine weitere Menge unverteilt; ändern ließ sich die

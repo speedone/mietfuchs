@@ -365,3 +365,31 @@ test('§ 2 HeizkostenV: bei einer Eigentumswohnung kein Rat, die eigene Wohnung 
   const efh = computeSettlement({ ...base, property: { kind: 'efh', cableBuiltBeforeDec2021: null } })
   assert.match(efh.warnings.join(' '), /Wohnen Sie selbst im Haus/)
 })
+
+// #1408: Wie viele Tage ein Zähler decken muss, zählt je Wohnung jeden Tag einmal, auch wenn sich zwei Mietverhältnisse
+// überschneiden (Mieter bis 31.07., Nachmieter schon ab 01.07.).
+test('Überschneiden sich zwei Mietverhältnisse, gilt der Zähler der Wohnung nicht als lückenhaft: Der Rest bleibt Eigenanteil (#1408)', () => {
+  const parts = (s: ComputedSettlement) => Object.fromEntries(s.landlord.rows.flatMap((r) => r.landlordParts ?? []).map((p) => [p.reason, p.cents]))
+  const run = (firstEnds: string, zw: SnapshotReading[] = [{ meterId: 'zw', date: '2024-12-31', value: 0 }, { meterId: 'zw', date: '2025-10-31', value: 100 }]) => settle({
+    units: [hauptwohnung, unit('el')],
+    tenancies: [{ ...tenancy('t1', 'el'), end: firstEnds }, { ...tenancy('t2', 'el'), start: '2025-07-01', end: '2025-10-31' }],
+    meters: [meter('hz', null), meter('zw', 'el')],
+    readings: [...used('hz', 300), ...zw],
+  })
+  // Wasser 1.000 €, Hauptzähler 300 m³. Der Zähler der Wohnung zeigt 100 m³ vom 01.01. bis 31.10., das sind alle 304 Tage, an
+  // denen dort jemand wohnte. Ohne Überschneidung (Mieter bis 30.06.): 181 und 123 Tage, 198,46 € und 134,87 €; der Rest von
+  // 200 m³ gehört der selbstgenutzten Wohnung ohne Zähler, 666,67 € Eigenanteil.
+  const apart = run('2025-06-30')
+  assert.deepEqual([share(apart, 't1'), share(apart, 't2'), parts(apart), apart.selfUsedShareCents, codes(apart)], [19846, 13487, { selfUse: 66667 }, 66667, []])
+  // Mit Überschneidung im Juli (Mieter bis 31.07., 212 Tage) gibt es weiter keine Lücke: Der Zähler deckt jeden bewohnten Tag, der
+  // Rest bleibt mit 666,67 € Eigenanteil. Den Juli tragen beide Mieter (das meldet der Hinweis zur Überschneidung): ungerundet
+  // 232,456 € und 134,868 €, zusammen mit dem Eigenanteil 33,991 € mehr als die Rechnung; so viel steht beim Vermieter als negativer
+  // Rest. Gerundet auf die Summe 1.000,00 €: 232,45 €, 134,87 €, 666,67 € und −33,99 € (die drei Rest-Cent gehen an die größten
+  // Nachkommateile, der kleinste gehört dem ersten Mieter).
+  const over = run('2025-07-31')
+  assert.deepEqual([share(over, 't1'), share(over, 't2'), parts(over), over.selfUsedShareCents, codes(over)], [23245, 13487, { selfUse: 66667, vacancy: -3399 }, 66667, ['tenancy.overlap']])
+  // Gegenprobe: Endet die Ablesung schon am 30.09., fehlen 31 der 304 Tage, mit und ohne Überschneidung.
+  const short = run('2025-07-31', [{ meterId: 'zw', date: '2024-12-31', value: 0 }, { meterId: 'zw', date: '2025-09-30', value: 100 }])
+  assert.equal(short.selfUsedShareCents, 0)
+  assert.match(short.notices.find((n) => n.code === 'meter.unit-partial')?.text ?? '', /273 von 304 Tagen/)
+})
