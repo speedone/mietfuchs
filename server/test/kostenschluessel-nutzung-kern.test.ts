@@ -356,6 +356,29 @@ test('Zeitweise außerhalb, ein Abschnitt ganz ohne Basis: Sein Teil bleibt beim
   assert.equal(shareOf(report(empty), 'zb'), 32850000)
 })
 
+test('Zeitweise außerhalb, ein Abschnitt nur mit Einheiten ohne Gewicht: Auch sein Teil zählt mit seinen eigenen Tagen (#1406)', () => {
+  // Das erste Beispiel von oben, dazu eine teilnehmende Einheit, die beim Schlüssel nichts wiegt. Von Januar bis März ist dann
+  // zwar eine Einheit in der Basis, aber die Summe der Gewichte ist 0: Die Abrechnung verteilt in diesem Abschnitt nichts, die
+  // 9.000 € der 90 Tage bleiben beim Vermieter, A trägt 27.500 €. Gekauft am 01.07.: Die 90 Tage liegen ganz davor, in der
+  // Besitzzeit trägt A allein, 36.500 €, wie ohne die zweite Einheit. Zählte der Rest wie der Durchschnitt der Mieter, wären es
+  // 27.500 €.
+  const flat = unit('uA', { ...CHEAP, ...LATE })
+  const a = [tenancy('A', { start: '2026-04-01' })]
+  const cases: [string, Unit[], Item, Partial<TaxSource>, string][] = [
+    // Fläche: eine Garage mit 0 m²
+    ['Fläche', [flat, unit('uG', { areaM2: 0 })], item('zb', { amountCents: 3650000 }), {}, 'vacancy'],
+    // Gemeinschaft nach Miteigentumsanteilen: die zweite Einheit hat keinen
+    ['Miteigentumsanteile', [{ ...flat, mea: 100 }, unit('uG', { mea: 0 })], item('zb', { amountCents: 3650000, key: 'external', externalBasis: { measure: 'mea', total: 100, totalCents: 3650000 } }), {}, 'vacancy'],
+    // Geräte: Die zweite Wohnung hat keine. Die Abrechnung nennt den Teil „ohne Geräte“ statt Leerstand.
+    ['Geräte', [flat, unit('uG')], item('zb', { amountCents: 3650000, key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten' }), { equipment: [device('a', 'uA', 2)] }, 'noDevices'],
+  ]
+  for (const [name, units, costItem, over, reason] of cases) {
+    const s = stock(units, a, [costItem], over)
+    assert.deepEqual(settled(s, 'zb'), { A: 2750000, [reason]: 900000 }, name)
+    assert.equal(shareOf(report(s), 'zb'), 3650000, name)
+  }
+})
+
 // ---------- Gradtage ----------
 
 test('Nur Heizung mit freiem Schlüssel: Mieter und Leerstand zählen in der Besitzzeit nach Gradtagen, nicht nach Tagen', () => {

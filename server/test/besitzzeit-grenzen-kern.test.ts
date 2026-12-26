@@ -64,7 +64,7 @@ const near = (a: number, b: number, slack: number, where: string): void => asser
 
 const daysOf = (r: Range): number => (Date.parse(`${r.to}T00:00:00Z`) - Date.parse(`${r.from}T00:00:00Z`)) / 86400000 + 1
 // Jeder Tag zählt gleich (Fläche, Einheiten, feste Personenzahl).
-const BY_DAYS: KeyUsage = { byDays: true, amount: () => 0, outside: () => 0, unassigned: () => 0, mainRest: () => 0, mainTotal: 0, measure: daysOf }
+const BY_DAYS: KeyUsage = { byDays: true, amount: () => 0, outside: () => 0, unassigned: () => 0, noDevices: () => 0, mainRest: () => 0, mainTotal: 0, measure: daysOf }
 // Eine Menge je Wohnung und Tag (Verbrauch): `rateOf` nennt, was ein Tag der Wohnung zählt.
 const byRate = (rateOf: (unitId: string, day: string) => number): KeyUsage => ({
   ...BY_DAYS, byDays: false,

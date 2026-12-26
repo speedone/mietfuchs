@@ -77,6 +77,7 @@ function check(snapshot: Snapshot, where: string, findings: Finding[]): { ratios
       selfUse: () => sumUnits((u) => usage.amount(u, usageRanges(u, 'eigen', year), 'self')),
       vacancy: () => sumUnits((u) => usage.amount(u, vacantRanges(u, snapshot.tenancies, year, year), 'vacant')) + usage.unassigned(year),
       outsideUnit: () => usage.outside(year),
+      noDevices: () => usage.noDevices(year),
     }
     const byReason = new Map<string, number>()
     for (const part of landlord) byReason.set(part.reason, (byReason.get(part.reason) ?? 0) + part.cents)
