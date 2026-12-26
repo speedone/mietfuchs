@@ -1,7 +1,8 @@
 // Müllmeldung (#964): Adresse, Zähltag und Texte der Zellen.
 import { expect, test } from 'vitest'
-import { cellText, emptyMonthsText, shownMonths, WASTE_SHORT_NOTE, wasteBlocks, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wasteOmitted, wasteOmittedElsewhere, wastePrint, wasteReportPath } from './wasteReportView'
+import { cellText, emptyMonthsText, shownMonths, WASTE_SHORT_NOTE, WASTE_SHORT_SUMS_NOTE, wasteBlocks, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wasteOmitted, wasteOmittedElsewhere, wastePrint, wasteReportPath } from './wasteReportView'
 import type { WasteReport } from '../../shared/wasteReport.ts'
+import { wasteReportsCsv } from '../../shared/wasteReportCsv.ts'
 
 test('Zähltag: 1 bis 31, der Erste als Vorgabe benannt', () => {
   const o = wasteDayOptions()
@@ -181,4 +182,54 @@ test('Blatt der Kurzfassung: je Eingang eigene Spalten, Personenmonate über all
   expect(sheet.notes).toEqual([WASTE_SHORT_NOTE, ...(full.notes ?? [])])
   expect(full.sections?.[0]?.columns).toBeUndefined()
   expect(wasteFacts({ day: 1, includeSelf: true, short: true }).at(-1)).toEqual({ label: 'Umfang', value: 'nur Monate mit Änderung, dazu der erste und der letzte' })
+})
+
+// #1392: nur Summen, ohne Zeilen der Einheiten
+test('Nur Summen: zwei Eingänge und die Summe gesamt in einer Tabelle, dieselben Zahlen, keine Einheit', () => {
+  const r = waste({ 'Weg 1': [year([5, 2], [7, 3]), year([12, 1])], 'Weg 3': [year([8, 1], [4, 0])] }, { omitted: ['Garage 1'] })
+  const sheet = wastePrint([{ id: 'a', name: 'Haus A', report: r }], false, 2025, [], 1, false, true)
+  expect(sheet.sections).toHaveLength(1)
+  expect(sheet.sections?.[0]?.title).toBe('Haus A · Müllmeldung 2025 · Zähltag 1.')
+  expect(sheet.sections?.[0]?.columns?.map((c) => c.label)).toEqual(['Eingang', 'Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez', 'Personen\u00admonate'])
+  const texts = (...spans: [number, number][]) => year(...spans).map(String)
+  expect(sheet.sections?.[0]?.groups).toEqual([{
+    head: null, rows: [['Weg 1', ...texts([5, 3], [7, 4]), '43'], ['Weg 3', ...texts([8, 1], [4, 0]), '8']], foot: ['Summe gesamt', ...texts([5, 4], [3, 5], [4, 4]), '51'],
+  }])
+  expect(sheet.sections?.[0]?.notes).toEqual([])
+})
+
+test('Nur Summen: Ein Eingang ist eine Zeile, die Summe gesamt stünde doppelt da', () => {
+  const r = waste({ 'Weg 1': [year([12, 2])] })
+  const [block] = wasteBlocks(r, false, true)
+  expect([block?.groups.length, block?.entrances.length, block?.total]).toEqual([0, 1, false])
+  expect(wastePrint([{ id: 'a', name: 'Haus A', report: r }], false, 2025, [], 1, false, true).sections?.[0]?.groups).toEqual([{ head: null, rows: [['Weg 1', ...Array(12).fill('2'), '24']] }])
+  expect(wasteReportsCsv([{ property: 'Haus A', report: r }], false, true).split('\r\n').slice(1)).toEqual(['Weg 1;Summe gesamt;2;2;2;2;2;2;2;2;2;2;2;2;24;', ''])
+})
+
+test('Nur Summen als Kurzfassung: Ein Tausch im Eingang ist keine Änderung, einer zwischen zwei Eingängen schon', () => {
+  const labels = (r: WasteReport) => wasteBlocks(r, true, true).map((b) => b.months.map((m) => [m.label, m.until]))
+  expect(labels(waste({ a: [year([6, 1], [6, 2]), year([6, 2], [6, 1])] }))).toEqual([[['Jan', 'Nov'], ['Dez', null]]])
+  // Die Summe gesamt bleibt gleich, die der Eingänge nicht
+  const r = waste({ a: [year([6, 1], [6, 2])], b: [year([6, 2], [6, 1])] })
+  expect(labels(r)).toEqual([[['Jan', 'Jun'], ['Jul', 'Nov'], ['Dez', null]]])
+  expect(labels(waste({ a: [year([3, 0], [9, 2])] }, { counted: { from: '2025-04-01', to: '2025-10-31' } }))).toEqual([[['Apr', 'Sep'], ['Okt', null]]])
+  const sheet = wastePrint([{ id: 'a', name: 'Haus A', report: r }], false, 2025, [], 1, true, true)
+  expect(sheet.notes?.[0]).toBe(WASTE_SHORT_SUMS_NOTE)
+  expect(sheet.notes?.[0]).not.toContain('Einheit')
+})
+
+test('Nur Summen: Hinweise und weggelassene Einheiten stehen nicht auf dem Blatt, der gezählte Zeitraum schon', () => {
+  const r = waste({ 'Weg 1': [year([12, 2])] }, { counted: { from: '2025-01-01', to: '2025-06-30' }, omitted: ['Garage 1'] })
+  const row = r.groups[0]?.rows[0]
+  if (!row) throw new Error('Zeile fehlt')
+  row.missingStart = true
+  const parts = [{ id: 'a', name: 'Haus A', report: r }, { id: 'b', name: 'Hof', report: { ...r, groups: [] } }]
+  expect(wasteIssues(r)).toHaveLength(1)
+  const sheet = wastePrint(parts, true, 2025, [], 2, false, true)
+  expect(sheet.sections?.[0]?.notes).toEqual(['Gezählt ist nur vom 01.01.2025 bis 30.06.2025 (Eigentumsübergang oder Archivierung).'])
+  expect(sheet.notes?.[0]).toBe('Ohne Wohnung und deshalb nicht dabei: Hof.')
+  expect(JSON.stringify(sheet)).not.toMatch(/W1|Garage/)
+  expect(wasteReportsCsv(parts.slice(0, 1).map((p) => ({ property: p.name, report: p.report })), true, true)).toMatch(/\r\nWeg 1;Summe gesamt;2;2;2;2;2;2;;;;;;;24;nicht gezählt \([^;]*\): 07\.2025 bis 12\.2025;Haus A\r\n$/)
+  expect(wasteFacts({ day: 1, includeSelf: true, sums: true }).at(-1)).toEqual({ label: 'Umfang', value: 'nur Summen, ohne einzelne Wohnungen' })
+  expect(wasteFacts({ day: 1, includeSelf: true, short: true, sums: true }).at(-1)).toEqual({ label: 'Umfang', value: 'nur Summen, ohne einzelne Wohnungen; nur Monate mit geänderter Summe, dazu der erste und der letzte' })
 })

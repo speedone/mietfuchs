@@ -183,6 +183,7 @@ test('Ansicht von vor der Kurzfassung und den Filtern der Kautionen: öffnet vol
   expect(isChanged('wasteReport', waste, EMPTY_REPORT_FILTER, [A], { self: true, short: true }, { self: true, short: true })).toBe(true)
   const short = settingsOf('wasteReport', EMPTY_REPORT_FILTER, [A], { self: true, short: true })
   expect(summaryText('wasteReport', short, [A])).toBe('Müllmeldung · jeweils Vorjahr · nur Monate mit Änderung')
+  expect(summaryText('wasteReport', settingsOf('wasteReport', EMPTY_REPORT_FILTER, [A], { self: true, sums: true }), [A])).toBe('Müllmeldung · jeweils Vorjahr · nur Summen ohne Einheiten')
   // Aus dem Haken genommen, fehlt die Angabe: Die Ansicht hat sich geändert
   expect(isChanged('wasteReport', short, EMPTY_REPORT_FILTER, [A], { self: true }, { self: true })).toBe(true)
   const deposits = { v: 1 as const, properties: { kind: 'current' as const }, time: { kind: 'default' as const }, filters: ['deposit:todo'] }

@@ -109,6 +109,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Gibt der Mieter ihn zurück und mietet ihn später wieder, ist er in den Monaten mit 0 € frei.
   Eine doppelte Vergabe lehnt Mietfuchs ab und nennt Mieter und Zeitraum. An Abrechnung, Mietkonto und Steuer ändert die Auswahl
   nichts ([#1313](https://github.com/speedone/mietfuchs/issues/1313)).
+- Müllmeldung nur mit Summen: Mit dem Haken „Nur Summen zeigen“ stehen im Bericht, auf dem Blatt und in der CSV-Datei nur die
+  Summen je Eingang und für das Objekt, ohne einzelne Wohnungen. Das geht auch zusammen mit „Nur Monate mit Änderung zeigen“;
+  Hinweise zu einer Wohnung bleiben am Bildschirm ([#1392](https://github.com/speedone/mietfuchs/issues/1392)).
 
 ### Geändert
 

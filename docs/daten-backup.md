@@ -332,6 +332,8 @@ leer, auch in den Summen, mit Grund in `Vermerk`; ein Objekt ganz ohne gezählte
 Objekt hat seine eigene Zeile `Summe gesamt`, denn jedes ist eine eigene Meldung. Die Datei heißt
 `muellmeldung-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit dem Zusatz `-unvollständig` wie oben.
 Sie enthält immer alle zwölf Monate, auch wenn der Bericht nur die mit einer Änderung zeigt.
+Mit dem Haken „Nur Summen zeigen“ fehlen die Zeilen der Einheiten, die Spalten bleiben gleich. Hat ein Objekt nur einen Eingang,
+steht dann eine einzige Zeile da: `Summe gesamt` mit der Anschrift des Eingangs statt `Alle Eingänge`.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
 
 ### Überschuss je Jahr als CSV (Seite „Berichte“, „Überschuss je Objekt über die Jahre“, „Als CSV“)

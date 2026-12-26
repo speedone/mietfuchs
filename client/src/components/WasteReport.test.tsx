@@ -187,3 +187,40 @@ test('Kurzfassung mit zwei Eingängen: die Tabelle ihrer Summen trägt sichtbar 
   const tables = within(report).getAllByRole('table')
   expect(tables.map((t) => t.querySelector('.waste-group-head')?.textContent)).toEqual(['Eingang Lindenweg 12a, 12345 Musterstadt', 'Eingang Lindenweg 12b, 12345 Musterstadt', 'Alle Eingänge'])
 })
+
+test('Nur Summen (#1392): keine Einheit in Tabelle, Blatt und Datei; Hinweise mit ihrem Namen bleiben am Bildschirm', async () => {
+  change = (r) => ({
+    ...r, omitted: ['Garage 1'],
+    groups: r.groups.flatMap((g) => [{ ...g, rows: g.rows.map((row) => ({ ...row, unitName: 'Einheit Nord', missingStart: true as const })) }, { ...g, rows: [], address: 'Lindenweg 12b, 12345 Musterstadt' }]),
+  })
+  const report = await openReport()
+  await within(report).findByRole('table')
+  const box = within(report).getByRole<HTMLInputElement>('checkbox', { name: /^Nur Summen zeigen/ })
+  expect(box.checked).toBe(false)
+  const before = asked.length
+  fireEvent.click(box)
+  const table = within(report).getByRole('table')
+  expect(within(table).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Lindenweg 12a, 12345 Musterstadt', 'Lindenweg 12b, 12345 Musterstadt', 'Summe gesamt'])
+  expect(table.getAttribute('aria-label')).not.toContain('Einheit')
+  expect(within(report).getByText(/^Einheit Nord: Ein Mietverhältnis hat kein Einzugsdatum/)).toBeTruthy()
+  expect(within(report).getByText(/^Nicht aufgeführt, .*Garage 1/)).toBeTruthy()
+  expect(asked).toHaveLength(before)
+  // Mit der Kurzfassung zusammen
+  fireEvent.click(within(report).getByRole('checkbox', { name: /^Nur Monate mit Änderung zeigen/ }))
+  expect(within(within(report).getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Eingang', 'Jan unverändert bis Mär', 'Apr unverändert bis Nov', 'Dez', 'Personen\u00admonate'])
+  fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(await screen.findByText(/Die Datei enthält nur die Summen, für alle Monate\./)).toBeTruthy()
+  await waitFor(() => expect(saved[0]?.text).toContain('Summe gesamt'))
+  expect(`${saved[0]?.name} ${saved[0]?.text}`).not.toMatch(/Einheit Nord|Garage/)
+  fireEvent.click(within(report).getByRole('button', { name: 'Drucken' }))
+  await waitFor(() => expect(document.querySelector('.list-print')?.textContent).toContain('ohne einzelne Wohnungen'))
+  expect(`${document.title} ${document.querySelector('.list-print')?.outerHTML}`).not.toMatch(/Einheit Nord|Garage/)
+  // Gilt weiter wie die Kurzfassung; ausgeschaltet ist es wieder die Vorgabe
+  cleanup()
+  const again = await openReport()
+  await within(again).findByRole('table')
+  const kept = within(again).getByRole<HTMLInputElement>('checkbox', { name: /^Nur Summen zeigen/ })
+  expect(kept.checked).toBe(true)
+  fireEvent.click(kept)
+  expect(sessionStorage.getItem('mietfuchs.berichte.nursummen')).toBeNull()
+})
