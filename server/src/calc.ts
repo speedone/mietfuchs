@@ -160,7 +160,7 @@ import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
 import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import { fmtDay, makeNotice, NOTICE_KINDS, noticeKinds, type NoticeCode } from './kernel/notices.ts'
-import { consumptionInPeriod, coveredDays, daysAfterIn, fmtMeter, isHouseMeter, keyScale, measuresType, meterSegments, READING_ROUNDING, unitCoveredDays } from './kernel/readings.ts'
+import { consumptionInPeriod, coveredDays, daysAfterIn, fmtMeter, isHouseMeter, keyScale, measuresType, meterSegments, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
 import { occupiedDays, personDaysInPeriod, personHistoryOf, personsAt } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
@@ -385,17 +385,11 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
   const type = item.key === 'meter' ? item.meterType : null
   const meters = new Map<string, SnapshotMeter[]>()
   const flatQuantity = new Map<string, { qty: number; persons: number }>()
-  const readings = new Map<string, SnapshotReading[]>()
+  // Ohne Zählerschlüssel fragt niemand danach, dann wird auch nichts gruppiert.
+  const readingsOf = readingsByMeter(type ? snapshot.readings : [])
   let mains: SnapshotMeter[] = []
   let use = (_m: SnapshotMeter, _r: Span): number => 0
   if (type) {
-    for (const r of snapshot.readings) {
-      const list = readings.get(r.meterId)
-      if (list) list.push(r)
-      else readings.set(r.meterId, [r])
-    }
-    for (const list of readings.values()) Object.freeze(list)
-    const readingsOf = (id: string): SnapshotReading[] => readings.get(id) ?? []
     // Der Zähler einer Wohnung mit Zimmern gehört dazu, sobald eines ihrer Zimmer teilnimmt (#573).
     const own = snapshot.meters.filter((m) => m.unitId && measuresType(type, m) && (only === null || only.has(m.unitId) || (roomsOf.get(m.unitId) ?? []).some((r) => only.has(r.id))))
     mains = only ? [] : snapshot.meters.filter((m) => m.type === type && isHouseMeter(m))
@@ -455,7 +449,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
 
   const mainRest = (ranges: readonly Span[]): number => (mains.length === 0 ? 0
     : Math.max(0, sumOf(ranges, (r) => mains.reduce((a, m) => a + use(m, r), 0) - [...meters.values()].flat().reduce((a, m) => a + use(m, r), 0))))
-  const read = (unitId: string): boolean => (meters.get(unitId) ?? []).some((m) => m.type === type && coveredDays(readings.get(m.id) ?? [], year.from, year.to) > 0)
+  const read = (unitId: string): boolean => (meters.get(unitId) ?? []).some((m) => m.type === type && coveredDays(readingsOf(m.id), year.from, year.to) > 0)
   const steadyPersons = (): boolean => snapshot.tenancies.every((t) => {
     const u = unitById.get(t.unitId)
     const d = costDays(t, u, year)
@@ -575,12 +569,8 @@ function tariffConsumption(m: SnapshotMeter, readings: SnapshotReading[], from: 
 // `asOf` (JJJJ-MM-TT) wie bei der Abrechnung: der Stichtag für Ablesungen mit Datum in der Zukunft; die Route setzt heute.
 export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string } = {}): ConsumptionOverviewRow[] {
   const { from, to } = snapshot.period
-  const datesOf = new Map<string, string[]>()
-  for (const r of snapshot.readings) {
-    const list = datesOf.get(r.meterId)
-    if (list) list.push(r.date)
-    else datesOf.set(r.meterId, [r.date])
-  }
+  const readingsOf = readingsByMeter(snapshot.readings)
+  const datesOf = (meterId: string): string[] => readingsOf(meterId).map((r) => r.date)
   // Derselbe Platz: an derselben Wohnung, ohne Wohnung derselbe Umfang (Hauptzähler durch Hauptzähler) und dieselbe Anlage.
   const samePlace = (a: SnapshotMeter, b: SnapshotMeter): boolean => a.type === b.type && (a.unitId ?? null) === (b.unitId ?? null) &&
     (a.unitId ? true : (a.scope ?? 'property') === (b.scope ?? 'property') && (a.heatingPlantId ?? null) === (b.heatingPlantId ?? null) && (a.heatingRole ?? null) === (b.heatingRole ?? null))
@@ -591,8 +581,8 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
   // sind der Normalfall, und ein Monate später eingebauter zweiter verdeckte sonst den fehlenden Endstand des ersten.
   const follows = (next: SnapshotMeter, old: SnapshotMeter): boolean => {
     if (next.id === old.id || !samePlace(next, old)) return false
-    const oldDates = datesOf.get(old.id) ?? []
-    const nextDates = datesOf.get(next.id) ?? []
+    const oldDates = datesOf(old.id)
+    const nextDates = datesOf(next.id)
     const oldLast = oldDates.reduce<string | null>((a, d) => (a === null || compareText(d, a) > 0 ? d : a), null)
     const nextFirst = nextDates.reduce<string | null>((a, d) => (a === null || compareText(d, a) < 0 ? d : a), null)
     return oldLast !== null && nextFirst !== null && compareText(nextFirst, oldLast) >= 0 && nextDates.some((d) => compareText(d, oldLast) > 0) &&
@@ -613,14 +603,14 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
     return earliest !== undefined && compareText(earliest, from) > 0 ? earliest : null
   }
   return snapshot.meters.map((m) => {
-    const readings = snapshot.readings.filter((r) => r.meterId === m.id)
+    const readings = readingsOf(m.id)
     const { notices, warnings } = meterSegments(readings)
     const tariffs = tariffConsumption(m, readings, from, to)
     if (tariffs.notice && !notices.some((n) => n.code === 'meter.negative')) {
       notices.push(tariffs.notice)
       warnings.push(tariffs.notice.text)
     }
-    const dates = (datesOf.get(m.id) ?? []).slice().sort(compareText)
+    const dates = datesOf(m.id).sort(compareText)
     const first = dates[0] ?? null
     const last = dates[dates.length - 1] ?? null
     // Ende der Spanne: der Zeitraum, oder die letzte Ablesung, wenn ein Nachfolger anschließt.
@@ -4276,11 +4266,11 @@ function plantActiveIn(plant: SnapshotHeatingPlant, plants: readonly SnapshotHea
 // Die Lieferungen einer Anlage in einer Heizperiode (`plantFuel`) mit allem, was der Schnappschuss dazu weiß. Die Abrechnung
 // und die Frage der Fristen (`booksFuel`) rechnen damit dasselbe. `items`: die Positionen dieser Heizperiode.
 function plantFuelIn(
-  snapshot: Pick<Snapshot, 'meters' | 'readings' | 'objectRules'>,
+  snapshot: Pick<Snapshot, 'meters' | 'objectRules'>,
   fuel: NonNullable<Snapshot['fuel']>,
   plant: SnapshotHeatingPlant,
   period: BillingPeriod,
-  { plants, items, table }: { plants: readonly SnapshotHeatingPlant[]; items: readonly SnapshotCostItem[]; table: ShareContext['table'] },
+  { plants, items, table, readingsOf }: { plants: readonly SnapshotHeatingPlant[]; items: readonly SnapshotCostItem[]; table: ShareContext['table']; readingsOf: (meterId: string) => SnapshotReading[] },
 ): { result: FuelResult | null; ctx: ShareContext } {
   const deliveries = fuel.deliveries.filter((d) => d.plantId === plant.id)
   const deliveryIds = new Set(deliveries.map((d) => d.id))
@@ -4289,7 +4279,7 @@ function plantFuelIn(
   const ctx: ShareContext = {
     table,
     local: new Map(fuel.degreeDays.map((v) => [v.month, v.value])),
-    readings: supplyMeter ? snapshot.readings.filter((r) => r.meterId === supplyMeter.id) : null,
+    readings: supplyMeter ? readingsOf(supplyMeter.id) : null,
   }
   const span = plantSpan(plant, plants)
   const from = span.from !== null && span.from > period.from ? span.from : period.from
@@ -4330,7 +4320,7 @@ export function booksFuel(snapshot: Snapshot, plantId: string, h: BillingPeriod)
   if (!isStockEnergy(plant.energy)) {
     if (!snapshot.fuel?.deliveries.some((d) => d.plantId === plantId)) return false
     const table = law(hkvDegreeDays, { period: { from: h.from, to: h.to } }, lawLog)
-    return plantFuelIn(snapshot, snapshot.fuel, plant, h, { plants, items, table }).result?.carries.some((c) => c.cents !== 0) ?? false
+    return plantFuelIn(snapshot, snapshot.fuel, plant, h, { plants, items, table, readingsOf: readingsByMeter(snapshot.readings) }).result?.carries.some((c) => c.cents !== 0) ?? false
   }
   const template = stockTemplateOfLine(items, part?.previousItems ?? snapshot.previousCostItems ?? [], sameFuelLine(plant, plants), HEATING_CATEGORY, stockKeysOf(plant.method))
   if (template === null) return false
@@ -4650,19 +4640,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Bewohnt im Jahr: selbstgenutzt oder mit einem Mietverhältnis. Nur bei ihnen fehlt ein
   // Zähler wirklich; eine leere Wohnung oder eine unvermietete Garage verbraucht nichts (#116).
   const occupied = new Set([...periodUnits.filter((u) => u.selfUsed).map((u) => u.id), ...tenancies.map((t) => t.unitId)])
-  // Je Zähler einmal gruppiert statt bei jedem Aufruf alle Ablesungen zu durchsuchen (#651; bei zehn Jahren und
-  // 60 Wohnungen über 20.000 Ablesungen, im Profil rund ein Zehntel der Abrechnung). Die Reihenfolge innerhalb eines
-  // Zählers bleibt die des Bestands, wie beim früheren `filter`; sie entscheidet bei zwei Ablesungen am selben Tag.
-  // Eingefroren, weil alle Aufrufer dieselbe Liste bekommen; wer sortieren will, kopiert (so schon an jeder Stelle).
-  const readingsByMeter = new Map<string, SnapshotReading[]>()
-  for (const r of allReadings) {
-    const list = readingsByMeter.get(r.meterId)
-    if (list) list.push(r)
-    else readingsByMeter.set(r.meterId, [r])
-  }
-  for (const list of readingsByMeter.values()) Object.freeze(list)
-  const noReadings: SnapshotReading[] = Object.freeze([]) as unknown as SnapshotReading[]
-  const readingsOf = (meterId: string): SnapshotReading[] => readingsByMeter.get(meterId) ?? noReadings
+  const readingsOf = readingsByMeter(allReadings)
   // Geschätzte Ablesungen (#98) beim Verbrauch eines Mieters: die Zähler der Sparte an seiner Einheit und an der Wohnung,
   // in der sie als Zimmer liegt (#573), dazu `extra` (Haupt- oder Bezugszähler, an denen sein Anteil hängt). Nur ein Text,
   // keine Zahl; ohne Kennzeichnung im Bestand leer, die Texte bleiben dann wortgleich.
@@ -5282,7 +5260,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (isStockEnergy(plant.energy)) continue
       const deliveries = fuel.deliveries.filter((d) => d.plantId === plant.id)
       if (deliveries.length === 0) continue
-      const { result, ctx } = plantFuelIn(snapshot, fuel, plant, period, { plants, items, table: law(hkvDegreeDays, { period: lawPeriod }, lawLog) })
+      const { result, ctx } = plantFuelIn(snapshot, fuel, plant, period, { plants, items, table: law(hkvDegreeDays, { period: lawPeriod }, lawLog), readingsOf })
       if (!result) continue
       fuelResults.set(plant.id, { plant, result, ctx })
       for (const carry of result.carries) {
@@ -5948,7 +5926,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (sc.problem) plantUnitProblems.push(sc.problem)
       let sum = 0
       for (const m of ms) {
-        const sorted = sortReadings(snapshot.readings.filter((r) => r.meterId === m.id))
+        const sorted = sortReadings(readingsOf(m.id))
         const at = boundaryReadingsOf(sorted, [dayBefore(period.from), period.to], [neighbors.before, dayBefore(period.from), period.to, neighbors.after])
         const exact = (day: string) => sorted.find((r) => r.date === day) ?? null
         const a = swapStart !== null ? exact(swapStart) : (at.get(dayBefore(period.from)) ?? null)
@@ -9176,7 +9154,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const supply = snapshot.meters.filter((m) => m.heatingPlantId === plant.id && m.heatingRole === 'supply')
     const meter = supply.length === 1 ? supply[0] : undefined
     if (!meter || meter.type !== 'sonstig') continue
-    const readings = snapshot.readings.filter((r) => r.meterId === meter.id)
+    const readings = readingsOf(meter.id)
     for (const d of fuel?.deliveries ?? []) {
       if (d.plantId !== plant.id || d.estimated) continue
       const kwh = d.energyKwh ?? (d.quantityUnit === 'kWh' ? d.quantity ?? null : null)
