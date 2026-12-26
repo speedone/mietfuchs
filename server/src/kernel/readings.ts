@@ -247,3 +247,21 @@ export function unitCoveredDays(readingsPerMeter: SnapshotReading[][], from: str
   }
   return Math.min(...chains.map((c) => c.days))
 }
+
+// **Die Ablesungen je Zähler, die eine Stelle dafür.** Einmal gruppiert statt bei jeder Frage alle Ablesungen zu
+// durchsuchen (#651; bei zehn Jahren und 60 Wohnungen über 20.000 Ablesungen, im Profil rund ein Zehntel der Abrechnung).
+// Die Reihenfolge innerhalb eines Zählers bleibt die des Bestands, wie bei einem `filter`; sie entscheidet bei zwei
+// Ablesungen am selben Tag. Eingefroren, weil alle Aufrufer dieselbe Liste bekommen (wer sortieren will, kopiert) und
+// weil `coveredDays` und der Verbrauch sich nur zu einer eingefrorenen Liste etwas merken. Die leere Liste entsteht je
+// Aufruf neu: An einer gemeinsamen hinge der Speicher der Tagesabdeckung für immer.
+export function readingsByMeter(readings: readonly SnapshotReading[]): (meterId: string) => SnapshotReading[] {
+  const byMeter = new Map<string, SnapshotReading[]>()
+  for (const r of readings) {
+    const list = byMeter.get(r.meterId)
+    if (list) list.push(r)
+    else byMeter.set(r.meterId, [r])
+  }
+  for (const list of byMeter.values()) Object.freeze(list)
+  const none: SnapshotReading[] = Object.freeze([]) as unknown as SnapshotReading[]
+  return (meterId) => byMeter.get(meterId) ?? none
+}

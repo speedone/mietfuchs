@@ -15,6 +15,7 @@ import type { BillingPeriod, ConsumptionProblem, ConsumptionValue, MeterExchange
 import { compareText } from './apportion.ts'
 import { consumptionInPeriod, consumptionOverview, coveredDays, meterSegments, READING_EDGE_DAYS, readingSlackDays, unitCoveredDays, type ConsumptionOverviewRow } from './calc.ts'
 import { readingsUsedFor } from './calibration.ts'
+import { readingsByMeter } from './kernel/readings.ts'
 import { meterFactor, ratingOf } from './hca.ts'
 import type { Snapshot, SnapshotMeter, SnapshotReading } from './snapshot.ts'
 
@@ -29,9 +30,8 @@ const placeOf = (m: SnapshotMeter): UnitConsumptionRow['place'] => (m.unitId ? '
 
 export function unitConsumption(snapshot: Snapshot, options: { asOf?: string } = {}): UnitConsumptionReport {
   const { period, previousPeriod: previous } = snapshot
-  const readings = new Map<string, SnapshotReading[]>()
-  for (const r of snapshot.readings) readings.set(r.meterId, [...(readings.get(r.meterId) ?? []), r])
-  const readingsOf = (m: SnapshotMeter): SnapshotReading[] => readings.get(m.id) ?? []
+  const byMeter = readingsByMeter(snapshot.readings)
+  const readingsOf = (m: SnapshotMeter): SnapshotReading[] => byMeter(m.id)
   const overviewOf = (p: BillingPeriod): Map<string, ConsumptionOverviewRow> => new Map(consumptionOverview({ ...snapshot, period: p }, options).map((r) => [r.meterId, r]))
   const overviews = { current: overviewOf(period), previous: overviewOf(previous) }
   const measures = (m: SnapshotMeter, p: Span): boolean => coveredDays(readingsOf(m), p.from, p.to) > 0
