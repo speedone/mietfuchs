@@ -293,7 +293,9 @@ export function assemble(parts: readonly StatementPart[]): Assembled {
       continue
     }
     sources.push(...group)
-    const ends = group.some((p) => !complete(p.s)) ? endsOf(group) : null
+    // Mit den Salden, die dastehen, auch wenn eine Buchung in fremder Währung fehlt (#1387)
+    const stated = group.map((p) => (p.s.heldBalances ? { ...p, s: { ...p.s, openingBalanceCents: p.s.heldBalances.opening, closingBalanceCents: p.s.heldBalances.closing } } : p))
+    const ends = stated.some((p) => !complete(p.s)) ? endsOf(stated) : null
     const cents = ends ? (ends.opening ?? 0) + group.reduce((sum, p) => sum + entriesNet(p.closed), 0) - (ends.closing ?? 0) : 0
     if (cents !== 0) incomplete.push({ pages: group, cents })
   }
@@ -367,13 +369,15 @@ function pagesInOrder(p: StatementPart): boolean {
 export function segOf(p: StatementPart, date: string, lines: Line[], amongPages: boolean): DaySeg<StatementPart> {
   const foreign = date < p.fromDate || date > p.toDate
   const last = p.closed.reduce((max, e) => (e.bookingDate > max ? e.bookingDate : max), '')
-  const whole = !amongPages && !p.unordered && (p.pages.length > 0 || ((showsWholeDay(p.s.format, p.fromDate, last, date) || (complete(p.s) && p.s.fromDate !== null && p.s.toDate !== null)) && (sheetOf(p.s)?.page ?? 1) === 1 && p.s.page === undefined))
+  // Fehlt eine Buchung in fremder Währung (#1387), zeigt die Datei den Tag nie ganz
+  const lacking = (p.pages.length > 0 ? p.pages : [p]).some((q) => q.s.foreign?.some((f) => f.date === date))
+  const whole = !lacking && !amongPages && !p.unordered && (p.pages.length > 0 || ((showsWholeDay(p.s.format, p.fromDate, last, date) || (complete(p.s) && p.s.fromDate !== null && p.s.toDate !== null)) && (sheetOf(p.s)?.page ?? 1) === 1 && p.s.page === undefined))
   // Steht etwas außer der Datumsfolge, ist der Saldo vor dem Tag unbekannt, und auf einer einzelnen Seite heißt „davor und danach“ nichts
   const ordered = !p.unordered && (p.pages.length > 0 ? p.pages : [p]).every((q) => inDateOrder(q.s.entries)) && pagesInOrder(p)
   const start = !ordered || p.opening === null || p.closing === null ? null : p.opening + entriesNet(p.closed.filter((e) => e.bookingDate < date))
   return {
     source: p, format: p.s.format, lines, start, end: start === null ? null : start + netOf(lines),
-    inner: (whole || ordered) && p.closed.some((e) => e.bookingDate < date) && p.closed.some((e) => e.bookingDate > date),
+    inner: !lacking && (whole || ordered) && p.closed.some((e) => e.bookingDate < date) && p.closed.some((e) => e.bookingDate > date),
     whole,
     numbered: p.s.page !== undefined, extents: (p.pages.length > 0 ? p.pages : [p]).map(extentOf), stored: false, own: false, hidden: null, ids: idsOf(p.closed), chain: [p.chain ?? null], foreign,
   }

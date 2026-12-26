@@ -75,11 +75,32 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   früheren mit diesen Tagessummen selbst aufgehen; sonst ist es eine Lücke über die Tage der Überlappung (`overlapping`).
   Gleiche Salden an den Enden genügen weiter wie zuvor, auch in einer Überlappung (Anfangssaldo auf dem Vortag); die neue
   Regel schließt nur zusätzlich an und macht aus keinem „lückenlos“ eine Lücke.
+- **Fremde Währung** (#1387, `addBookings` in `bank/statement.ts`): Eine Buchung ohne sicheren Eurobetrag bleibt draußen, der
+  Auszug gilt trotzdem. Seine Salden enthalten ihren Eurowert und passen nicht zu den gelesenen Umsätzen; beim Abgleich gilt er
+  deshalb wie einer ohne Salden (`heldBalances`), am Import stehen die Salden der Bank. Dass außer ihr noch ein Umsatz fehlt, ist
+  nur an der Richtung der Differenz zu erkennen (dann lehnt die Saldenprobe ab, ebenso bei fremden Ein- und Ausgängen in einem
+  Auszug, denn dann passt jede Differenz); sonst nennt die Vorschau die Differenz, und der Vermieter vergleicht. Ein Eurobetrag der
+  Bank (`TxAmt`, `CntrValAmt`, nie `InstdAmt`) gilt nur, wenn die Salden ihn bestätigen, im Tagesbericht also nie: Er kann vor dem
+  Entgelt stehen. MT940 nennt immer den Betrag in Kontowährung, sein Kennbuchstabe belegt nichts. Ein Tag mit fremder Buchung gilt
+  in overlap.ts nie als ganz (`lacking`), sonst erledigte die Datei die offene Frage zum Eurobetrag aus einer anderen.
+  Am Import stehen nur Tag, Anzahl und der Rest laut Salden (`skippedDays`), denn Privates steht auf einem Mischkonto nie einzeln
+  da; der Tag gilt als eingelesen und öffnet `openDaysOf` nicht. Der Hinweis am Konto (`foreignDaysOf`) fasst je Tag zusammen und
+  bleibt, bis der Vermieter ihn erledigt (`done`, am Import, fällt mit ihm). **Mietfuchs rechnet nicht aus, ob die Buchung
+  inzwischen in Euro dasteht**: Über mehrere Dateien, offene Fragen und Rücknahmen hinweg brauchte das Merker an vielen Importen
+  ohne fremde Währung, für einen seltenen Fall.
+  `coverageOf` rechnet mit dem Rest: Ein Auszug gilt als aufgegangen, wenn seine Umsätze ohne oder mit genau diesem Rest die Salden
+  ergeben. Ob das Konto lückenlos heißen darf, entscheidet danach nur der offene Hinweis (`coverageText`). Ohne bekannten Rest
+  (mehrere Seiten oder Auszüge in einem Import) bleibt eine teilweise Überlappung eine Lücke, auch nach „Erledigt“, und
+  `unbalancedOf` sagt zu diesem Auszug nichts. Zeigt ein Auszug mehrere fremde Buchungen und steht nur eine davon über eine andere
+  Datei in Euro da, geht er weder ohne noch mit dem Rest auf: Die Differenz wird genannt, der Satz erklärt sie. Einen Teil des
+  Rests gelten zu lassen, verschwiege fehlende Euro-Umsätze. Nimmt jemand einen Import zurück, gehen erledigte Hinweise zu den
+  Tagen, die er brachte, wieder auf: Er kann die Buchung in Euro gebracht haben.
 - **Geht ein Auszug auf?** (#1384, `unbalancedOf`): Je Auszug der Kette Anfangssaldo plus Tagessummen gegen den Endsaldo; geht
   es sicher nicht auf, heißt das Konto nicht „lückenlos“, sondern nennt Auszug und Differenz (`unbalanced`). **Kein Fehlalarm
-  geht vor**: Sicher zum Auszug gehören nur seine eigenen Zeilen an inneren Tagen; Zeilen am ersten und letzten Tag (Vortag,
-  Ende um 00:00 Uhr) und Zeilen anderer Auszüge (dasselbe oder dort nachgebucht) dürfen dazugehören oder nicht. Ungesagt bleibt
-  es bei CSV und Tagesbericht im Zeitraum, ausgelassenen Tagen, Nachgebuchtem und bei Importen, zu denen schon die Meldung
+  geht vor**: Sicher zum Auszug gehören seine eigenen Zeilen; Zeilen anderer Importe (dasselbe oder dort
+  nachgebucht, am Rand Vortag und Ende um 00:00 Uhr) dürfen dazugehören oder nicht, bei mehr als zwölf nur die am ersten und
+  letzten Tag. CSV und Tagesbericht im Zeitraum zählen dabei mit, sonst bliebe nach dem Zurücknehmen eines Imports verschwiegen,
+  dass seine Umsätze fehlen (#1387). Ungesagt bleibt es bei ausgelassenen Tagen, Nachgebuchtem und bei Importen, zu denen schon die Meldung
   über doppelte Umsätze (#1324) spricht; mit offenen Umsätzen gilt deren Satz. Nachgebuchtes macht jeden Auszug
   unsicher, der den Zeitraum des Imports berührt, über den es gespeichert ist: Die Zeile steht an ihrem Buchungstag, in den
   Salden steht der Umsatz am Tag, an dem die Bank ihn gebucht hat. **Das Vorzeichen der Differenz deutet nichts**: Ein fehlender

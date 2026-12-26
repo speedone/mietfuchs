@@ -898,7 +898,7 @@ export const STEPS: readonly Step[] = [
   // ---------- Kontoauszug (#188) ----------
   {
     name: 'Kontoauszug einlesen, Konto ändern, Import zurücknehmen, gemerkten Zahler entfernen',
-    routes: ['POST /api/bank/import', 'PUT /api/bank/accounts/:id', 'DELETE /api/bank/accounts/:id', 'DELETE /api/bank/imports/:id', 'DELETE /api/bank/payers/:id'],
+    routes: ['POST /api/bank/import', 'PUT /api/bank/accounts/:id', 'PUT /api/bank/accounts/:id/foreign-days/:day', 'DELETE /api/bank/accounts/:id', 'DELETE /api/bank/imports/:id', 'DELETE /api/bank/payers/:id'],
     run: async (ctx) => {
       const file = fs.readFileSync(path.join(import.meta.dirname, '..', 'test', 'fixtures', 'camt', 'kontoauszug-juni.xml'))
       const form = (fields: Record<string, string>): FormData => {
@@ -930,6 +930,22 @@ export const STEPS: readonly Step[] = [
       const account = accounts?.[0]
       if (!account) return
       await send(ctx.s, 'PUT', `/api/bank/accounts/${account.id}`, ctx.rng() < 0.3 ? { kind: 'rental', confirm: true } : { label: `Konto ${word(ctx.rng)}` })
+      // Eine Buchung in fremder Währung (#1387, ohne `ctx.rng`): Hinweis erledigen und wieder öffnen.
+      // Danach geht dieser Import wieder, sonst hielte er das Konto fest und es würde unten nie entfernt
+      const abroad = (await (await fetch(`${ctx.s.base}/api/bank/accounts`)).json() as { iban: string }[])[0]
+      const dollars = `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.08"><BkToCstmrAcctRpt><Rpt><Id>USD</Id><CreDtTm>2025-09-01T08:00:00+02:00</CreDtTm><Acct><Id><IBAN>${abroad?.iban ?? ''}</IBAN></Id><Ccy>EUR</Ccy></Acct><Ntry><Amt Ccy="USD">50.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>2025-08-20</Dt></BookgDt></Ntry></Rpt></BkToCstmrAcctRpt></Document>`
+      const usd = (token?: string): FormData => {
+        const fd = new FormData()
+        fd.append('statement', new Blob([dollars]), 'dollar.xml')
+        if (token) fd.append('token', token)
+        return fd
+      }
+      const planned = await json<{ token: string }>(await fetch(`${ctx.s.base}/api/bank/import/plan`, { method: 'POST', body: usd() }))
+      if (planned) await fetch(`${ctx.s.base}/api/bank/import`, { method: 'POST', body: usd(planned.token) })
+      for (const done of [true, false]) await send(ctx.s, 'PUT', `/api/bank/accounts/${account.id}/foreign-days/2025-08-20`, { done })
+      const now = await json<typeof accounts>(await send(ctx.s, 'GET', '/api/bank/accounts'))
+      const extra = now?.find((x) => x.id === account.id)?.imports.find((i) => !account.imports.some((x) => x.id === i.id))
+      if (extra) await send(ctx.s, 'DELETE', `/api/bank/imports/${extra.id}`)
       const last = account.imports[account.imports.length - 1]
       if (last && ctx.rng() < 0.5) {
         const removed = await send(ctx.s, 'DELETE', `/api/bank/imports/${last.id}`)

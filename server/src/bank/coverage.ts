@@ -15,7 +15,7 @@
 // ist nichts zu sagen (`null`).
 
 import { compareText } from '../apportion.ts'
-import type { BankOpenDays } from '../../../shared/types.ts'
+import type { BankForeignDay, BankOpenDays } from '../../../shared/types.ts'
 import type { BankDay, BankImport, BankTransaction } from './model.ts'
 
 // Ein Kalendertag 'JJJJ-MM-TT' plus `days` Tage, in UTC. Reine Datumsrechnung, ohne Feiertage.
@@ -87,13 +87,15 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[]): Day
 
 // Geht ein Auszug mit den eingelesenen Umsätzen auf (#1384)? Die Differenz, wenn sicher nicht; `null`, wenn er aufgeht oder es
 // sich nicht sicher sagen lässt. **Kein Fehlalarm geht vor**: Der erste Tag darf fehlen (Anfangssaldo auf dem Vortag), der
-// letzte ebenso (Ende um 00:00 Uhr steht als Folgetag da). Unsicher ist es, sobald im Zeitraum etwas steht, das nicht aus einem
-// Auszug mit Salden stammt (CSV, Tagesbericht: dort kann Vorgemerktes stehen), etwas nachgebucht ist, ein Import einen Tag
-// ausgelassen hat oder ein Import ohne Buchungstage dasteht (Fassung vor den Tagessummen).
+// letzte ebenso (Ende um 00:00 Uhr steht als Folgetag da). Unsicher ist es, sobald im Zeitraum etwas nachgebucht ist, ein Import
+// einen Tag ausgelassen hat oder ein Import ohne Buchungstage dasteht (Fassung vor den Tagessummen). Zeilen aus einer CSV-Datei
+// oder einem Tagesbericht zählen wie die eines anderen Auszugs: Nahm man sie als unsicher, blieb nach dem Zurücknehmen eines Imports
+// verschwiegen, dass seine Umsätze fehlen (#1387).
+// Eine nicht übernommene Buchung in fremder Währung (#1387) darf genau mit ihrem Rest fehlen; ist er nicht bekannt, bleibt es ungesagt.
 function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   if (i.openingBalanceCents === null || i.closingBalanceCents === null) return null
   const inRange = (date: string): boolean => compareText(i.fromDate, date) <= 0 && compareText(date, i.toDate) <= 0
-  if (index.skipping.some((o) => (o.skippedDays ?? []).some((x) => inRange(x.day)))) return null
+  if (index.skipping.some((o) => (o.skippedDays ?? []).some((x) => !x.foreign && inRange(x.day)))) return null
   // Nachgebuchtes steht mit seinem Buchungstag da, die Bank hat es aber an einem Tag im Zeitraum seines Imports gebucht. Jeder
   // Auszug, der diesen Zeitraum berührt, kann den Umsatz in seinen Salden haben, ohne dass er an einem seiner Tage steht: der
   // Import selbst und jeder überlappende, über den der Umsatz zuerst eingelesen wurde oder der ihn nur bestätigt hat.
@@ -104,40 +106,45 @@ function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   // Miete eine Woche früher); deshalb bleibt es dabei.
   if (index.late.some((o) => compareText(o.fromDate, i.toDate) <= 0 && compareText(i.fromDate, o.toDate) <= 0)) return null
   const within = index.between(i.fromDate, i.toDate)
-  for (const d of within) {
-    const owner = index.byId.get(d.importId)
-    if (!owner || owner.format === 'csv' || owner.format === 'camt.052' || owner.openingBalanceCents === null || owner.closingBalanceCents === null) return null
-    if (compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0) return null
-  }
+  if (within.some((d) => !index.byId.has(d.importId))) return null
   const expected = i.closingBalanceCents - i.openingBalanceCents
+  const rest = foreignRestOf(i)
+  if (rest === 0 && i.skippedDays?.some((s) => s.foreign)) return null
   const net = (list: readonly DaySum[]): number => list.reduce((sum, d) => sum + d.creditCents - d.debitCents, 0)
-  // Sicher zum Auszug gehört nur, was er selbst zu seinen inneren Tagen gebracht hat. Am ersten und am letzten Tag kann jede Zeile
-  // dazugehören oder nicht (Anfangssaldo auf dem Vortag, Ende um 00:00 Uhr als Folgetag), und was ein anderer Auszug zu einem Tag
-  // gebracht hat, ist entweder dasselbe (er wurde zuerst eingelesen) oder dort nachgebucht. Nur wenn keine Auswahl dieser Zeilen
-  // aufgeht, fehlt sicher etwas oder steht doppelt da; bei zu vielen solchen Zeilen bleibt es ungesagt.
-  const sure = (d: DaySum): boolean => d.importId === i.id && d.date !== i.fromDate && d.date !== i.toDate
-  const inner = net(within.filter(sure))
-  const open = within.filter((d) => !sure(d)).map((d) => d.creditCents - d.debitCents).filter((cents) => cents !== 0)
+  const fits = (sum: number): boolean => sum === expected || sum === expected - rest
+  // Was der Auszug selbst gebracht hat, steckt in seinen Salden. Am ersten und am letzten Tag kann eine Zeile eines anderen
+  // dazugehören oder nicht (Anfangssaldo auf dem Vortag, Ende um 00:00 Uhr als Folgetag); an den Tagen dazwischen ist sie dasselbe
+  // (er wurde zuerst eingelesen) oder dort nachgebucht. Nur wenn keine Auswahl dieser Zeilen aufgeht, fehlt sicher etwas.
+  // Bei vielen gelten nur die Randtage als offen; sonst bliebe ein langer Auszug über mehrere kurze ungeprüft.
+  const others = within.filter((d) => d.importId !== i.id && d.creditCents !== d.debitCents)
+  const open = others.length <= 12 ? others : others.filter((d) => d.date === i.fromDate || d.date === i.toDate)
   if (open.length > 12) return null
+  const sure = net(within.filter((d) => !open.includes(d)))
   for (let pick = 0; pick < 1 << open.length; pick++) {
-    if (open.reduce((sum, cents, k) => (pick & (1 << k) ? sum + cents : sum), inner) === expected) return null
+    if (fits(open.reduce((sum, d, k) => (pick & (1 << k) ? sum + d.creditCents - d.debitCents : sum), sure))) return null
   }
   // Ein Auszug, der seinen Beginn zurückdatiert (camt.053 mit PRCD: der Tag des vorigen Endsaldos, über ein Wochenende auch Tage
   // davor): Schließt er mit seinem Anfangssaldo an den Endsaldo eines früheren an, zählen nur die Tage danach.
   for (const o of index.byClosing.get(i.openingBalanceCents) ?? []) {
     if (o.id === i.id || compareText(o.toDate, i.fromDate) < 0 || compareText(o.toDate, i.toDate) >= 0) continue
     const after = within.filter((d) => compareText(d.date, o.toDate) > 0)
-    if (net(after) === expected || net(after.filter((d) => d.date !== i.toDate)) === expected) return null
+    if (fits(net(after)) || fits(net(after.filter((d) => d.date !== i.toDate)))) return null
   }
-  return net(within) - expected
+  return net(within) - expected + rest
 }
+
+// Was laut den Salden auf die nicht übernommenen Buchungen in fremder Währung entfällt (#1387); 0, wenn keine oder unbekannt
+const foreignRestOf = (i: BankImport): number => i.skippedDays?.find((s) => s.foreign && s.rest)?.rest ?? 0
 
 // Schließt `later` in der Überlappung an `earlier` an? Manche Banken datieren den Anfangssaldo auf den Vortag (MT940 mit
 // :60F:, camt.053 mit PRCD statt FrToDt; wie `balanceBefore` in importPlan.ts): Dann gehört der erste Tag des Auszugs nicht zu
 // seinen Umsätzen. Dem Import sieht man das nicht an, deshalb gelten beide Lesarten; es muss ja der Saldo auf den Cent passen.
+// Fehlt genau der Rest der fremden Buchungen (#1387), geht `earlier` ebenso auf. Vor dem Beginn des späteren fehlt dann nichts, alles
+// oder, wenn sie davor und danach liegen, ein Teil davon; sie haben alle dieselbe Richtung (`addBookings`). Ob ihr Hinweis noch offen
+// ist, sagt `coverageText`.
 function joinsInOverlap(earlier: BankImport, later: BankImport, index: DayIndex): boolean {
-  const [opening, closing] = [earlier.openingBalanceCents, earlier.closingBalanceCents]
-  if (opening === null || closing === null || later.openingBalanceCents === null) return false
+  const [opening, closing, start] = [earlier.openingBalanceCents, earlier.closingBalanceCents, later.openingBalanceCents]
+  if (opening === null || closing === null || start === null) return false
   const within = index.between(earlier.fromDate, earlier.toDate)
   // Nachgebuchtes steht später auf dem Konto, als sein Buchungstag sagt: Dann ist der Saldo vor einem Tag unbekannt
   if (within.some((d) => compareText(d.date, index.byId.get(d.importId)?.fromDate ?? '') < 0)) return false
@@ -145,7 +152,18 @@ function joinsInOverlap(earlier: BankImport, later: BankImport, index: DayIndex)
   const own = [within, within.filter((d) => compareText(d.date, earlier.fromDate) > 0)]
   // Der Anfangssaldo des späteren: am Morgen seines ersten Tages oder am Abend (Vortag)
   const until = [later.fromDate, addIsoDays(later.fromDate, 1)]
-  return own.some((counted) => net(counted) === closing && until.some((before) => net(counted.filter((d) => compareText(d.date, before) < 0)) === later.openingBalanceCents))
+  const rest = foreignRestOf(earlier)
+  const foreign = (earlier.skippedDays ?? []).filter((s) => s.foreign)
+  return own.some((counted) => {
+    const missing = closing - net(counted)
+    if (missing !== 0 && missing !== rest) return false
+    return until.some((before) => {
+      const share = start - net(counted.filter((d) => compareText(d.date, before) < 0))
+      const earlierOnes = missing === 0 ? 0 : foreign.filter((s) => compareText(s.day, before) < 0).length
+      if (earlierOnes === 0) return share === 0
+      return earlierOnes === foreign.length ? share === rest : share * rest > 0 && Math.abs(share) < Math.abs(rest)
+    })
+  })
 }
 
 // `days`: die Tagessummen aller Importe des Kontos, private Umsätze eingeschlossen; ohne sie gilt jede teilweise Überlappung als
@@ -208,7 +226,7 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   const settled = (day: string): boolean => balanced.some((o) => o.fromDate <= day && day <= o.toDate
     && (day < o.toDate || o.fromDate === o.toDate || balanced.some((n) => n.toDate > day && n.fromDate === addIsoDays(day, 1) && n.openingBalanceCents === o.closingBalanceCents)))
   const passedOver = (i: OpenDaysImport, day: string): boolean => {
-    const others = imports.filter((o) => o.id !== i.id && !o.skippedDays?.some((s) => s.day === day))
+    const others = imports.filter((o) => o.id !== i.id && !o.skippedDays?.some((s) => s.day === day && !s.foreign))
     if (others.some((o) => o.fromDate <= day && day <= o.toDate)) return true
     // Vorgemerktes als älteste Zeile, davor war nichts eingelesen: Eine Datei ab diesem Tag beginnt mit dem ersten gebuchten danach
     if (i.fromDate < day || imports.some((o) => o.fromDate < day && o.importedAt <= i.importedAt)) return false
@@ -218,8 +236,8 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   const open = new Map<string, string>()
   let late = false
   for (const i of imports) {
-    for (const { day, pendingOnly } of i.skippedDays ?? []) {
-      if (known.has(day) || settled(day) || (pendingOnly && passedOver(i, day))) continue
+    for (const { day, pendingOnly, foreign } of i.skippedDays ?? []) {
+      if (foreign || known.has(day) || settled(day) || (pendingOnly && passedOver(i, day))) continue
       if (!pendingOnly) open.set(day, day)
       else if (!open.has(day)) open.set(day, [...known].filter((k) => k < day).sort(compareText).at(-1) ?? day)
       late ||= imports.some((o) => o.id !== i.id && o.fromDate > day)
@@ -227,4 +245,24 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   }
   const [from] = [...open.values()].sort(compareText)
   return from === undefined ? undefined : { days: [...open.keys()].sort(compareText), from, ...(late ? { late: true } : {}) }
+}
+
+// Tage mit Buchungen in fremder Währung, die nicht übernommen sind (#1387): ein Eintrag je Tag, auch wenn mehrere Dateien ihn zeigen.
+// Ob die Buchung inzwischen in Euro dasteht, rechnet Mietfuchs nicht aus; das sieht der Vermieter nach und erledigt den Hinweis
+// (`setForeignDayDone`). Danach zählt nur eine Datei wieder, die an dem Tag mehr fremde Buchungen zeigt. Den Betrag nennt der Auszug
+// über den kürzesten Zeitraum, denn auf ihn entfallen die wenigsten Buchungen.
+export function foreignDaysOf(imports: readonly BankImport[]): BankForeignDay[] {
+  const span = (i: BankImport): number => Date.parse(i.toDate) - Date.parse(i.fromDate)
+  const notes = [...imports].sort((a, b) => span(a) - span(b) || compareText(a.id, b.id)).flatMap((i) => (i.skippedDays ?? []).filter((s) => s.foreign).map((s, _, all) => ({ i, s, all })))
+  return [...new Set(notes.map((n) => n.s.day))].sort(compareText).map((day): BankForeignDay => {
+    const own = notes.filter((n) => n.s.day === day)
+    const most = (list: typeof own): number => Math.max(0, ...list.map((n) => n.s.foreign ?? 0))
+    const count = most(own)
+    const priced = own.find((n) => n.s.rest && n.s.foreign === count)
+    return {
+      day, count,
+      ...(priced?.s.rest ? { rest: { fromDate: priced.i.fromDate, toDate: priced.i.toDate, cents: priced.s.rest, ...(priced.all.length > 1 ? { shared: true as const } : {}) } } : {}),
+      ...(most(own.filter((n) => n.s.done)) === count ? { done: true as const } : {}),
+    }
+  })
 }

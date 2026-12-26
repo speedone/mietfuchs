@@ -79,7 +79,7 @@ test('MT940: unlesbare Zeile, fremde Währung und keine MT940-Datei ergeben Befu
   assert.equal(bad.statements[0].entries.length, 0)
   assert.match(bad.problems[0].message, /Umsatzzeile/)
   const usd = readMt940([':20:X', ':25:DE00123456789012345678', ':60F:C250101USD0,00', ':61:2501010101C1,00NTRFX', ':62F:C250101USD1,00'].join('\n'))
-  assert.equal(usd.statements[0].entries.length, 0)
+  assert.deepEqual(usd.statements, [], 'ein Konto in fremder Währung wird nicht eingelesen (#1387)')
   assert.match(usd.problems[0].message, /USD/)
   assert.match(readBankFile(Buffer.from('Hallo Welt'), 'x.txt').problems[0].message, /kein Kontoauszug/)
 })

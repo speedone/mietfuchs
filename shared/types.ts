@@ -6068,6 +6068,10 @@ export type BankCoverage = { from: string; to: string } | { gapAfter: string; ga
 // Datei beginnen muss; `late` (nur unter „Konten“): Ein anderer Import beginnt schon danach
 export type BankOpenDays = { days: string[]; from: string; late?: true }
 
+// Tage mit Buchungen in fremder Währung, die nicht übernommen sind (#1387). `rest`: was laut den Salden eines Auszugs darauf
+// entfällt (Ausgang negativ), mit `shared` für alle seine fremden Buchungen zusammen. `done`: vom Vermieter erledigt
+export type BankForeignDay = { day: string; count: number; rest?: { fromDate: string; toDate: string; cents: number; shared?: true }; done?: true }
+
 export type BankImportInfo = { id: string; fileName: string; format: string; fromDate: string; toDate: string; importedAt: string }
 
 // Umsätze eines Imports, die durch einen früheren Fehler doppelt dastehen (#1324, bank/duplicates.ts). `certain`: Die Salden
@@ -6096,6 +6100,7 @@ export type BankAccountInfo = {
   rentalConfirmedAt: string | null
   coverage: BankCoverage | null
   openDays?: BankOpenDays
+  foreignDays?: BankForeignDay[]
   duplicates?: BankDuplicates[]
   openLines?: BankOpenLineInfo[]
   imports: BankImportInfo[]
@@ -6125,7 +6130,7 @@ export type BankImportFinding = { where: string; message: string; level: 'error'
 export type BankImportPreview = {
   questions: BankImportQuestion[]
   findings: BankImportFinding[]
-  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays }
+  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number }
   sentence: string
   ready: boolean
   token: string

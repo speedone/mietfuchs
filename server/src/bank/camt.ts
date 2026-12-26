@@ -11,7 +11,7 @@
 // - **Nur Gebuchtes.** Vorgemerkte Umsätze (`PDNG`) können sich noch ändern oder verschwinden
 //   und werden nur gezählt.
 // - **Nichts wird geraten.** Ein Betrag, der sich nicht centgenau lesen lässt, eine fremde
-//   Währung oder ein fehlendes Buchungsdatum ergibt einen Befund, und der Umsatz fehlt. Ein
+//   Währung ohne Eurobetrag der Bank (#1387) oder ein fehlendes Buchungsdatum ergibt einen Befund, und der Umsatz fehlt. Ein
 //   Umsatz, der still falsch übernommen wird, landet im Mietkonto und in der Steuer.
 // - **Geld in Cent, ohne Gleitkomma.** Der Betrag wird als Zeichenkette gelesen und zerlegt.
 // - **Ob ein Umsatz schon bekannt ist, entscheidet der Parser nicht.** Er liefert dafür nur
@@ -27,8 +27,8 @@
 import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { all, at, decodeXml, isNode, list, makeParser, refuseUnsafe, text } from '../xml.ts'
 import {
-  checkBalance, clip, clipEntry, clipOrNull, decimalToCents, fingerprintOf, ibanOrNull, normalizeIban, problemOnly, squash, TEXT_LIMITS,
-  type BankBatch, type BankEntry, type BankProblem, type BankReadResult, type BankStatement,
+  addBookings, checkBalance, clip, clipEntry, clipOrNull, decimalToCents, fingerprintOf, foreignAccountText, ibanOrNull, normalizeIban, problemOnly, squash, TEXT_LIMITS,
+  type BankBatch, type BankEntry, type BankProblem, type BankReadResult, type BankStatement, type ForeignBooking, type ReadBooking,
 } from './statement.ts'
 
 // Diese Angaben sagen „keine Referenz“, obwohl ein Wert dasteht.
@@ -173,7 +173,24 @@ function chargesCentsOf(...nodes: unknown[]): number {
   return 0
 }
 
-function readEntry(ntry: unknown, ctx: EntryContext): BankEntry[] | null {
+// Der Eurobetrag, den die Bank zu einer Buchung in fremder Währung selbst nennt (#1387): am Umsatz oder an jedem seiner Posten.
+// Der Auftragsbetrag (`InstdAmt`) zählt nicht, er steht vor Umrechnung und Entgelt. Auch dieser Betrag gilt erst, wenn die Salden
+// ihn bestätigen (`addBookings`): Manche Bank nennt ihn vor dem Entgelt.
+function namedEuroCents(ntry: unknown): number | null {
+  const euroOf = (...amounts: unknown[]): number | null => {
+    const amt = amounts.find((a) => isNode(a) && text(a['@Ccy']) === 'EUR')
+    const raw = text(amt)
+    return raw ? amountToCents(raw) : null
+  }
+  const detailsOf = (node: unknown): unknown[] => [at(node, 'AmtDtls', 'TxAmt', 'Amt'), at(node, 'AmtDtls', 'CntrValAmt', 'Amt')]
+  const own = euroOf(...detailsOf(ntry))
+  if (own !== null) return own
+  const sign = signOf(at(ntry, 'CdtDbtInd'))
+  const parts = all(ntry, 'NtryDtls', 'TxDtls').map((tx) => ((signOf(at(tx, 'CdtDbtInd')) ?? sign) === sign ? euroOf(at(tx, 'Amt'), ...detailsOf(tx)) : null))
+  return parts.length === 0 || parts.includes(null) ? null : parts.reduce<number>((sum, c) => sum + (c ?? 0), 0)
+}
+
+function readEntry(ntry: unknown, ctx: EntryContext): ReadBooking | null {
   const amt = at(ntry, 'Amt')
   const currency = isNode(amt) ? text(amt['@Ccy']) : null
   const raw = text(amt)
@@ -183,12 +200,14 @@ function readEntry(ntry: unknown, ctx: EntryContext): BankEntry[] | null {
     ctx.problems.push({ where: ctx.where, message: 'Betrag oder Richtung (Eingang/Ausgang) fehlt.' })
     return null
   }
-  if (currency !== 'EUR') {
-    ctx.problems.push({ where: ctx.where, message: `Der Umsatz ist in ${currency === null ? 'unbekannter Währung' : clip(currency, 10)}; Mietfuchs führt nur Euro.` })
+  if (currency === null) {
+    ctx.problems.push({ where: ctx.where, message: 'Der Umsatz ist in unbekannter Währung; Mietfuchs führt nur Euro.' })
     return null
   }
-  const cents = amountToCents(raw)
+  const foreign: ForeignBooking | null = currency === 'EUR' || !bookingDate ? null : { date: bookingDate, outgoing: sign < 0, amount: raw, currency: clip(currency, 10) }
+  const cents = foreign ? namedEuroCents(ntry) : amountToCents(raw)
   if (cents === null) {
+    if (foreign) return { entries: [], foreign }
     ctx.problems.push({ where: ctx.where, message: `Der Betrag „${clip(raw, 40)}“ lässt sich nicht centgenau lesen.` })
     return null
   }
@@ -225,6 +244,8 @@ function readEntry(ntry: unknown, ctx: EntryContext): BankEntry[] | null {
     })
   }
 
+  const booking = (entries: BankEntry[]): ReadBooking => (foreign ? { entries, foreign } : { entries })
+
   // Eine Sammelbuchung (mehrere Posten unter einem Umsatz) wird zerlegt, aber nur, wenn jeder
   // Posten einen lesbaren Euro-Betrag trägt und die Summe genau den Umsatz ergibt. Jeder Posten
   // trägt dann Referenz und Summe der Sammelbuchung, denn dieselbe Bank meldet sie in camt.052
@@ -239,9 +260,9 @@ function readEntry(ntry: unknown, ctx: EntryContext): BankEntry[] | null {
       parts.push({ tx, cents: c * s, sign: s })
     }
     if (parts.length === txs.length && parts.reduce((a, p) => a + p.cents, 0) === cents * sign) {
-      return parts.map((p, i) => one(p.tx, p.cents, p.sign,
+      return booking(parts.map((p, i) => one(p.tx, p.cents, p.sign,
         reference(at(p.tx, 'Refs', 'AcctSvcrRef')),
-        { reference: entryRef, totalCents: cents * sign, part: i + 1, parts: parts.length }))
+        { reference: entryRef, totalCents: cents * sign, part: i + 1, parts: parts.length })))
     }
     ctx.problems.push({
       where: ctx.where,
@@ -262,18 +283,19 @@ function readEntry(ntry: unknown, ctx: EntryContext): BankEntry[] | null {
     const charges = chargesCentsOf(txs[0], ntry)
     const afterCharges = partCents === null ? null : partCents - sign * charges
     const sameAmount = partCents !== null && partSign === sign && (partCents === cents || (charges > 0 && afterCharges === cents))
-    const mismatch = (a !== null && !sameAmount) || (Number.isFinite(announced) && announced > 1)
+    // Bei fremder Währung kann der Posten sie statt des Eurobetrags nennen
+    const mismatch = (a !== null && !sameAmount && !foreign) || (Number.isFinite(announced) && announced > 1)
     if (mismatch) {
       ctx.problems.push({
         where: ctx.where,
         message: 'Sammelbuchung, von der die Datei nur einen Teil der Posten nennt; sie wird als ein Umsatz ohne einzelne Gegenseite übernommen.',
       })
-      return [one(undefined, cents * sign, sign, entryRef, null)]
+      return booking([one(undefined, cents * sign, sign, entryRef, null)])
     }
   }
   // Eine nicht zerlegte Sammelbuchung ist ein Umsatz ohne einzelne Gegenseite: Name, IBAN und Zweck
   // des ersten Postens zu nehmen, ließe den Fingerabdruck an der Reihenfolge der Posten hängen.
-  return [one(txs.length > 1 ? undefined : txs[0], cents * sign, sign, entryRef ?? reference(at(txs[0], 'Refs', 'AcctSvcrRef')), null)]
+  return booking([one(txs.length > 1 ? undefined : txs[0], cents * sign, sign, entryRef ?? reference(at(txs[0], 'Refs', 'AcctSvcrRef')), null)])
 }
 
 // Saldo eines Auszugs nach Art: OPBD (Anfangssaldo), PRCD (Endsaldo des Vortags, gilt als
@@ -295,6 +317,12 @@ function balanceOf(item: unknown, codes: string[]): number | null {
 function unreadableBalance(item: unknown, codes: string[]): boolean {
   const present = all(item, 'Bal').some((b) => codes.includes(text(at(b, 'Tp', 'CdOrPrtry', 'Cd')) ?? text(at(b, 'Tp', 'CdOrPrtry', 'Prtry')) ?? ''))
   return present && balanceOf(item, codes) === null
+}
+
+// Die Währung des Kontos (#1387): aus den Salden, sonst aus der Angabe am Konto
+function accountCurrency(item: unknown): string | null {
+  const ofBalances = all(item, 'Bal').map((b) => at(b, 'Amt')).flatMap((amt) => (isNode(amt) ? text(amt['@Ccy']) ?? [] : []))
+  return ofBalances.find((c) => c !== 'EUR') ?? ofBalances[0] ?? text(at(item, 'Acct', 'Ccy'))
 }
 
 function balanceDate(item: unknown, codes: string[]): string | null {
@@ -376,6 +404,11 @@ export function readCamt(xml: string, name = 'Datei'): BankReadResult {
       closingBalanceCents: balanceOf(item, ['CLBD']),
       entries: [],
     }
+    const currency = accountCurrency(item)
+    if (currency !== null && currency !== 'EUR') {
+      result.problems.push({ where: label, message: foreignAccountText(clip(currency, 10)) })
+      return
+    }
     if (unreadableBalance(item, ['OPBD', 'PRCD'])) result.problems.push({ where: label, message: 'Der Anfangssaldo lässt sich nicht lesen.' })
     if (unreadableBalance(item, ['CLBD'])) result.problems.push({ where: label, message: 'Der Endsaldo lässt sich nicht lesen.' })
     if (!statement.accountIban) {
@@ -386,6 +419,8 @@ export function readCamt(xml: string, name = 'Datei'): BankReadResult {
           : 'Der Auszug nennt das Konto nicht.',
       })
     }
+    const bookings: ReadBooking[] = []
+    let dropped = false
     all(item, 'Ntry').forEach((ntry, ni) => {
       const where = `${label}, Umsatz ${ni + 1}`
       // Der Status ist Pflicht: Text bis .02, `Cd` oder `Prtry` ab .08. Fehlt er, ist offen, ob
@@ -393,19 +428,29 @@ export function readCamt(xml: string, name = 'Datei'): BankReadResult {
       const status = text(at(ntry, 'Sts')) ?? text(at(ntry, 'Sts', 'Cd')) ?? text(at(ntry, 'Sts', 'Prtry'))
       if (!status) {
         result.problems.push({ where, message: 'Der Umsatz hat keinen Status; ob er gebucht ist, ist offen.' })
+        dropped = true
         return
       }
       if (status !== 'BOOK') {
         result.pendingSkipped++
         return
       }
-      statement.entries.push(...(readEntry(ntry, { where, problems: result.problems, accountIban: statement.accountIban }) ?? []))
+      const read = readEntry(ntry, { where, problems: result.problems, accountIban: statement.accountIban })
+      if (read) bookings.push(read)
+      else dropped = true
     })
+    // Nennt der Auszug die Währung des Kontos nicht und bucht nur in einer fremden, ist es ein Konto in dieser Währung
+    const [first] = bookings
+    if (currency === null && first?.foreign && bookings.every((b) => b.foreign?.currency === first.foreign?.currency)) {
+      result.problems.push({ where: label, message: foreignAccountText(first.foreign.currency) })
+      return
+    }
+    addBookings(statement, bookings, { dropped, balanced: found.kind === 'camt.053' }, label, result.problems)
     // camt.052 kann vorgemerkte Umsätze im Saldo führen, die hier nicht gelesen werden; geprüft
     // wird deshalb nur der Tagesauszug.
     if (found.kind === 'camt.053') {
       checkBalance(statement, label, result.problems)
-      const partial = pageOf(item, statement)
+      const partial = statement.heldBalances ? undefined : pageOf(item, statement)
       if (partial) statement.partial = partial
     }
     result.statements.push(statement)

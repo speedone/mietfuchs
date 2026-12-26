@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import { candidateOf, coverageOf, openDaysOf } from '../src/bank/coverage.ts'
+import { addIsoDays, candidateOf, coverageOf, foreignDaysOf, openDaysOf } from '../src/bank/coverage.ts'
 import { looksLikeBankFile } from '../src/bank/read.ts'
 import { readMt940 } from '../src/bank/mt940.ts'
 import type { BankDay, BankImport } from '../src/bank/model.ts'
@@ -240,4 +240,66 @@ test('#1384: der Betrag der Differenz nennt den einen eingelesenen Umsatz, zu de
   assert.equal(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-12', -5_000)]), undefined)
   assert.equal(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-09', -5_000, 'Gas')]), undefined)
   assert.equal(candidateOf(u, [tx('2025-07-01', -5_000), tx('2025-06-10', 5_000)]), undefined)
+})
+
+test('#1387: foreignDaysOf nennt je Tag einen Eintrag, den Betrag aus dem kürzesten Auszug und „erledigt“ nur für so viele Buchungen', () => {
+  const noting = (from: string, to: string, ...skippedDays: NonNullable<BankImport['skippedDays']>): BankImport => ({ ...imp(from, to, 0, 0), skippedDays })
+  const long = noting('2025-06-01', '2025-06-30', { day: '2025-06-09', foreign: 1, rest: -9_000 }, { day: '2025-06-20', foreign: 1, rest: -9_000 })
+  const short = noting('2025-06-05', '2025-06-12', { day: '2025-06-09', foreign: 1, rest: -7_000 })
+  assert.deepEqual(foreignDaysOf([long, short]), [
+    { day: '2025-06-09', count: 1, rest: { fromDate: '2025-06-05', toDate: '2025-06-12', cents: -7_000 } },
+    { day: '2025-06-20', count: 1, rest: { fromDate: '2025-06-01', toDate: '2025-06-30', cents: -9_000, shared: true } },
+  ])
+  const two = { day: '2025-06-09', foreign: 2 }
+  assert.deepEqual(foreignDaysOf([noting('2025-06-01', '2025-06-10', { ...two, foreign: 1, done: true }), noting('2025-06-01', '2025-06-11', two)]), [{ day: '2025-06-09', count: 2 }])
+  assert.deepEqual(foreignDaysOf([noting('2025-06-01', '2025-06-10', { ...two, done: true }), noting('2025-06-01', '2025-06-11', { ...two, foreign: 1 })]), [{ day: '2025-06-09', count: 2, done: true }])
+  assert.deepEqual([foreignDaysOf([{ ...long, skippedDays: [{ day: '2025-06-09' }] }]), openDaysOf([short], new Set())], [[], undefined])
+})
+
+test('#1387: Auszüge mit fremder Buchung schließen in der Überlappung an, wenn ihr Rest die Salden erklärt', () => {
+  const [after, whole] = [imp('2025-06-08', '2025-06-20', 60, 760), { from: '2025-06-01', to: '2025-06-20' }]
+  const days = (first: BankImport) => [day('2025-06-02', 100, first.id), day('2025-06-09', 500, first.id), day('2025-06-15', 200, after.id)]
+  const first = (rest: number | undefined, ...on: string[]): BankImport => ({ ...imp('2025-06-01', '2025-06-10', 0, 560), skippedDays: on.map((d) => ({ day: d, foreign: 1, ...(rest ? { rest } : {}) })) })
+  const joined = (i: BankImport, later = after) => coverageOf([i, later], days(i))
+  assert.deepEqual(joined(first(-40, '2025-06-05')), whole)
+  // Ein anderer Rest oder keiner erklärt die Salden nicht
+  const gap = { gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true }
+  assert.deepEqual([joined(first(-41, '2025-06-05')), joined(first(undefined, '2025-06-05'))], [gap, gap])
+  // Die fremde Buchung liegt erst in der Überlappung: Davor darf nichts fehlen
+  assert.deepEqual(joined(first(-40, '2025-06-09')), gap)
+  const later = (openingBalanceCents: number): BankImport => ({ ...after, openingBalanceCents, skippedDays: [{ day: '2025-06-09', foreign: 1, rest: 60 - openingBalanceCents }] })
+  assert.deepEqual(joined(first(-40, '2025-06-09'), later(100)), whole)
+  // Je eine davor und danach: Der Anteil davor liegt zwischen nichts und dem ganzen Rest
+  const both = first(-40, '2025-06-05', '2025-06-09')
+  assert.deepEqual([90, 60, 100, 110].map((openingBalanceCents) => joined(both, later(openingBalanceCents))), [whole, gap, gap, gap])
+  // Steht die Buchung inzwischen in Euro da, gehen die Umsätze ohne den Rest auf
+  const euro = first(-40, '2025-06-05')
+  assert.deepEqual(coverageOf([euro, after], [...days(euro), day('2025-06-05', -40, after.id)]), gap)
+  assert.deepEqual(coverageOf([euro, after], [...days(euro), day('2025-06-05', -40, euro.id)]), whole)
+})
+
+test('#1387: liegt der Tag der fremden Buchung außerhalb des Auszugs, ist genau ihr Rest keine Abweichung', () => {
+  const june = (rest: number): BankImport => ({ ...JUNE, closingBalanceCents: 92_500, skippedDays: [{ day: '2025-05-31', foreign: 1, rest }] })
+  assert.deepEqual(coverageOf([june(-4_000)], JUNE_DAYS), chain)
+  // Was darüber hinaus fehlt, wird genannt; ohne bekannten Rest lässt sich nichts sagen
+  assert.deepEqual(coverageOf([june(-3_000)], JUNE_DAYS), off(1_000))
+  assert.deepEqual(coverageOf([{ ...june(0), skippedDays: [{ day: '2025-05-31', foreign: 1 }] }], JUNE_DAYS), chain)
+})
+
+test('#1387: nach dem Zurücknehmen eines Imports fehlen seine Umsätze, auch wenn ein anderer Auszug dieselben Tage nennt', () => {
+  // Der Bericht liegt noch da, gebracht hat er nur einen Tag; die übrigen Umsätze des Juni kamen mit dem zurückgenommenen Import
+  const report: BankImport = { ...imp('2025-06-10', '2025-06-20', null, null), id: 'bericht', format: 'camt.052' }
+  assert.deepEqual(coverageOf([JUNE, report], [day('2025-06-20', -9_000, report.id)]), off(-95_500))
+  assert.deepEqual(coverageOf([JUNE, report], [...JUNE_DAYS.filter((d) => d.date !== '2025-06-20'), day('2025-06-20', -9_000, report.id)]), chain)
+  // Ein langer Auszug über viele Tagesauszüge
+  const daily = Array.from({ length: 28 }, (_, k) => imp(addIsoDays('2025-06-02', k), addIsoDays('2025-06-02', k), 100 * k, 100 * (k + 1)))
+  const month = imp('2025-06-01', '2025-06-30', 0, 2_800)
+  const days = daily.map((i) => day(i.fromDate, 100, i.id))
+  assert.deepEqual(coverageOf([month, ...daily], days), chain)
+  const kept = daily.filter((_, k) => k !== 9)
+  assert.deepEqual(coverageOf([month, ...kept], days.filter((d) => kept.some((i) => i.id === d.importId))), off(-100, month))
+  // Eine fremde Buchung am Auszug entschuldigt nur ihren eigenen Rest
+  const foreign: BankImport = { ...JUNE, skippedDays: [{ day: '2025-06-20', foreign: 1, rest: -9_000, done: true }] }
+  assert.deepEqual(coverageOf([foreign], []), off(-95_500, foreign))
+  assert.deepEqual(coverageOf([foreign], JUNE_DAYS.filter((d) => d.date !== '2025-06-20')), chain)
 })

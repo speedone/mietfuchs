@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, openDaysText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankSuggestion, BankTransactionView } from './types'
@@ -152,6 +152,28 @@ describe('Sätze', () => {
     expect(coverageText(account({ gapAfter: '2025-01-31', gapBefore: '2025-02-02' }))).toBe('Zwischen 31.01.2025 und 02.02.2025 fehlt ein Auszug oder die Salden schließen nicht an.')
     expect(coverageText(account({ gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true }))).toBe('Zwei Auszüge überschneiden sich vom 08.06.2025 bis 10.06.2025, ihre Salden passen aber nicht zu den eingelesenen Umsätzen. Fehlt dort ein Umsatz, lesen Sie einen Auszug ein, der diese Tage ganz enthält, etwa den Monatsauszug. Steht einer doppelt da, nennt Mietfuchs ihn bei diesem Konto eigens, mit dem Auszug, den Sie dafür zurücknehmen.')
     expect(coverageText(account({ gapAfter: '2025-06-08', gapBefore: '2025-06-08', overlapping: true }))).toMatch(/überschneiden sich am 08\.06\.2025,/)
+    // #1387: Mit einer Buchung in fremder Währung dazwischen ist das Konto nicht lückenlos
+    const foreignDays = [{ day: '2025-02-09', count: 1 }]
+    expect(coverageText({ ...account({ from: '2025-01-01', to: '2025-03-31' }), foreignDays })).toBe('Die Auszüge vom 01.01.2025 bis 31.03.2025 schließen aneinander an, aber es ist noch ein Hinweis zu fremder Währung offen.')
+    expect(coverageText({ ...account({ from: '2025-01-01', to: '2025-03-31' }), foreignDays: [{ day: '2025-02-09', count: 1, done: true as const }] })).toMatch(/^Konto lückenlos/)
+    expect(coverageText({ ...account({ from: '2025-02-10', to: '2025-03-31' }), foreignDays })).toMatch(/^Konto lückenlos/)
+    // Der Tag liegt vor dem Auszug, in dessen Salden die Buchung steckt
+    expect(coverageText({ ...account({ from: '2025-02-10', to: '2025-03-31' }), foreignDays: [{ day: '2025-02-09', count: 1, rest: { fromDate: '2025-02-10', toDate: '2025-02-28', cents: -4321 } }] })).toMatch(/noch ein Hinweis zu fremder Währung offen/)
+    expect(importDoneText({ stored: 1, knownDays: 0, pending: 0, foreign: 1 })).toMatch(/ Eine Buchung in fremder Währung ist nicht dabei; der Hinweis dazu steht in der Karte „Konten“\.$/)
+    expect(importDoneText({ stored: 0, knownDays: 0, pending: 0, foreign: 2 })).toMatch(/ 2 Buchungen in fremder Währung sind nicht dabei; die Hinweise dazu stehen in der Karte „Konten“\.$/)
+    const rest = { fromDate: '2025-02-01', toDate: '2025-02-28', cents: -8642 }
+    const plainLines = (days: Parameters<typeof foreignDaysView>[0]) => foreignDaysView(days)?.lines.map((l) => l.text.replace(/\u00a0/g, ' '))
+    expect(foreignDaysView([])).toBeNull()
+    expect(foreignDaysView(foreignDays)).toEqual({
+      text: 'Ein Auszug zeigt einen Umsatz in fremder Währung, den Mietfuchs daraus nicht in Euro übernehmen konnte:',
+      lines: [{ day: '2025-02-09', text: '09.02.2025: ein Umsatz, Betrag in Euro noch nicht bekannt' }],
+      way: 'Gehört er zur Vermietung, sehen Sie zuerst nach, ob er unter „Offene Umsätze“ oder „Erledigte Umsätze“ schon in Euro dasteht. Fehlt er, erfassen Sie ihn von Hand mit dem Betrag in Euro: Mieteingänge im Mietkonto mit „+ Zahlung anlegen“, Ausgaben auf der Seite „Kosten“, wenn sie dort nicht schon als Kostenposition stehen. Klicken Sie danach auf „Erledigt“, ebenso, wenn er nicht zur Vermietung gehört. Ist der Betrag noch nicht bekannt, lesen Sie zuerst einen Auszug mit Anfangs- und Endsaldo (MT940 oder camt.053) ein: Er kann den Umsatz noch in Euro bringen.',
+      done: [],
+    })
+    expect(plainLines([{ day: '2025-02-09', count: 1, rest }, { day: '2025-02-10', count: 2, rest }, { day: '2025-02-11', count: 1, rest: { ...rest, shared: true } }, { day: '2025-02-12', count: 1, done: true }])).toEqual([
+      '09.02.2025: laut den Salden ein Ausgang von 86,42 €', '10.02.2025: 2 Umsätze, laut den Salden zusammen ein Ausgang von 86,42 €',
+      '11.02.2025: ein Umsatz, laut den Salden mit den übrigen in fremder Währung vom 01.02.2025 bis 28.02.2025 zusammen ein Ausgang von 86,42 €'])
+    expect(foreignDaysView([{ day: '2025-02-12', count: 1, done: true }])).toMatchObject({ lines: [], done: ['2025-02-12'] })
     // #1384: Die Auszüge schließen an, aber in einem passen die Umsätze nicht zum Endsaldo
     const off = (differenceCents: number, toDate = '2025-06-30') => ({ unbalanced: { fromDate: '2025-06-01', toDate, fileName: 'juni.xml', differenceCents }, chain: { from: '2025-01-01', to: '2025-06-30' } })
     const way = ' Lesen Sie die Datei zuerst noch einmal ein: Das holt einen fehlenden Umsatz nach und ändert sonst nichts. Bleibt der Hinweis, sichern Sie Ihre Daten, lösen Sie die Zuordnungen dieses Auszugs mit „Lösen, Zahlung behalten“, nehmen Sie ihn unten mit „Zurücknehmen …“ zurück und lesen Sie ihn neu ein; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt die Schritte.'
@@ -162,6 +184,10 @@ describe('Sätze', () => {
     }
     expect(plain(account(off(100, '2025-06-01')))).toMatch(/^Im Auszug vom 01\.06\.2025 \(„juni\.xml“\) weichen die eingelesenen Umsätze um 1,00 € von den Salden ab/)
     // Anhaltspunkt: der eine eingelesene Umsatz über genau den Betrag
+    // #1387: Mehrere fremde Buchungen, davon vielleicht nur eine schon in Euro
+    const abroad = (count: number) => coverageText({ ...account(off(-5000)), foreignDays: [{ day: '2025-06-09', count, done: true }] })
+    expect(abroad(2)).toMatch(/liegen 2 Umsätze in fremder Währung: Steht nur ein Teil davon schon in Euro da, kann das die Abweichung erklären/)
+    expect(abroad(1)).not.toMatch(/fremder Währung/)
     const hinted = (differenceCents: number, count: number) => { const o = off(differenceCents); return account({ ...o, unbalanced: { ...o.unbalanced, candidate: { bookingDate: '2025-06-09', count } } }) }
     expect(plain(hinted(85000, 2))).toBe(`Im Auszug vom 01.06.2025 bis 30.06.2025 („juni.xml“) weichen die eingelesenen Umsätze um 850,00 € von den Salden ab: Dort fehlt ein Umsatz, oder einer steht doppelt da. Ein Anhaltspunkt: Am 09.06.2025 steht ein Eingang über genau diesen Betrag zweimal mit demselben Text da. Prüfen Sie am Auszug Ihrer Bank, ob es wirklich zwei waren.${way}`)
     expect(plain(hinted(-85000, 3))).toMatch(/Am 09\.06\.2025 steht ein Ausgang über genau diesen Betrag 3-mal mit demselben Text da\. Prüfen Sie am Auszug Ihrer Bank, ob es wirklich 3 waren\. Lesen Sie/)
