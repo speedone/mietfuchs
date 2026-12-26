@@ -28,7 +28,7 @@ test('Ein anderer Betrag ist nie eine benannte Abweichung', () => {
 test('Unlesbarer Tag: gilt, wenn die Eingabe den genannten Wert an einem Zeitfeld trägt und er dort ungültig ist', () => {
   assert.equal(stricterOnUnreadableDay(input(tenancy({ start: '2025-13-01' })), noSuchDay('2025-13-01'), value), true)
   assert.equal(stricterOnUnreadableDay(input(tenancy({ start: 'Sommer' })), noDay('Sommer'), crash), true)
-  assert.equal(stricterOnUnreadableDay(input(tenancy({ end: '' })), noDay(''), value), true)
+  assert.equal(stricterOnUnreadableDay(input(tenancy({ start: '' })), noDay(''), value), true)
   // Ein Monat, wo ein Tag stehen muss, und ein Tag, wo ein Monat stehen muss.
   assert.equal(stricterOnUnreadableDay(input(tenancy({ start: '2025-03' })), noDay('2025-03'), value), true)
   assert.equal(stricterOnUnreadableDay(input(tenancy({ baseRents: [{ from: '2024-01-15', monthlyCents: 1 }] })), noMonth('2024-01-15'), value), true)
@@ -61,6 +61,23 @@ test('Form 2: Ein gültiger Monat an einem Monatsfeld ist kein krummer Tag', () 
 test('Form 3: Ein offener Auszug (null) ist gültig; „null“ gilt nur an einem Pflichtfeld', () => {
   assert.equal(stricterOnUnreadableDay(VALID, noDay('null'), value), false)
   assert.equal(stricterOnUnreadableDay(input(tenancy({ start: null })), noDay('null'), value), true)
+})
+
+test('Ein leerer Text ist nur an einem Pflichtfeld ein Fehler der Eingabe; an einer freiwilligen Angabe heißt er „keine Angabe“', () => {
+  assert.equal(stricterOnUnreadableDay(input(tenancy({ end: '' })), noDay(''), value), false, 'leerer Auszug: offen')
+  assert.equal(stricterOnUnreadableDay([{ costItems: [{ id: 'c', serviceFrom: '', serviceTo: '' }] }], noDay(''), value), false, 'Leistungszeitraum')
+  assert.equal(stricterOnUnreadableDay([{ meters: [{ id: 'm', installedOn: '' }] }], noDay(''), value), false, 'Einbau')
+  assert.equal(stricterOnUnreadableDay([{ readings: [{ meterId: 'm', date: '', value: 1 }] }], noDay(''), value), true, 'Ablesung ohne Tag')
+})
+
+test('Ein Text, der kein Tag, Monat oder Jahr ist, gilt nur an einem Feld der Listen', () => {
+  // Der Abschluss trägt einen Zeitstempel, die Quelle der ortsüblichen Miete einen Namen: beides gültig.
+  assert.equal(stricterOnUnreadableDay([{ closedSettlements: [{ closedAt: '2028-09-01T10:00:00.000Z' }] }], noDay('2028-09-01T10:00:00.000Z'), value), false)
+  assert.equal(stricterOnUnreadableDay([{ note: [{ basedOn: 'Mietspiegel' }] }], noDay('Mietspiegel'), value), false)
+  assert.equal(stricterOnUnreadableDay([{ equipment: [{ id: 'e', removedOn: 'bald' }] }], noDay('bald'), value), false, 'Feld steht in keiner Liste')
+  // An einem Tagesfeld und an einem Monatsfeld der Listen gilt er.
+  assert.equal(stricterOnUnreadableDay(input(tenancy({ end: 'bald' })), noDay('bald'), value), true)
+  assert.equal(stricterOnUnreadableDay(input(tenancy({ baseRents: [{ from: 'bald', monthlyCents: 1 }] })), noMonth('bald'), value), true)
 })
 
 test('Form 5: Ein überlaufender Tag (30.02.) zählt im Kern und ist kein krummer Tag', () => {
