@@ -90,7 +90,14 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   ohne fremde Währung, für einen seltenen Fall.
   `coverageOf` rechnet mit dem Rest: Ein Auszug gilt als aufgegangen, wenn seine Umsätze ohne oder mit genau diesem Rest die Salden
   ergeben. Ob das Konto lückenlos heißen darf, entscheidet danach nur der offene Hinweis (`coverageText`). Ohne bekannten Rest
-  (mehrere Seiten oder Auszüge in einem Import) bleibt eine teilweise Überlappung eine Lücke, auch nach „Erledigt“.
+  (mehrere Seiten oder Auszüge in einem Import) bleibt eine teilweise Überlappung eine Lücke, auch nach „Erledigt“. Nimmt jemand
+  einen Import zurück, gehen erledigte Hinweise zu den Tagen, die er brachte, wieder auf: Er kann die Buchung in Euro gebracht haben.
+- **Zurückgenommener Import** (#1403, `lostDaysOf`): Jeder Import merkt sich in `skippedDays` mit `known` die Tage seiner Datei, die
+  schon ein anderer gebracht hatte. Hat kein vorhandener Import mehr etwas zu so einem Tag, heißt das Konto nicht lückenlos und
+  nennt die Datei, die ihn enthält; noch einmal eingelesen, bringt sie ihn. Beträge spielen keine Rolle, darum stimmt es auch auf dem
+  Mischkonto, neben Nachgebuchtem und neben fremder Währung. Zwei Grenzen: Brachten zwei Importe je einen Teil eines Tages, fällt
+  das Fehlen eines Teils so nicht auf. Importe aus der Zeit vor `known` tragen nichts. In beiden Fällen bleibt nur
+  `unbalancedOf`, und das schweigt neben Nachgebuchtem und bei unbekanntem Rest.
 - **Geht ein Auszug auf?** (#1384, `unbalancedOf`): Je Auszug der Kette Anfangssaldo plus Tagessummen gegen den Endsaldo; geht
   es sicher nicht auf, heißt das Konto nicht „lückenlos“, sondern nennt Auszug und Differenz (`unbalanced`). **Kein Fehlalarm
   geht vor**: Sicher zum Auszug gehören nur seine eigenen Zeilen an inneren Tagen; Zeilen am ersten und letzten Tag (Vortag,

@@ -731,11 +731,13 @@ function notesText(raw: string): string {
 }
 
 // Ausgelassene Tage einer Datei der Bank (#1018), als JSON-Liste mit `day`. Mit `foreign` (#1387) ist der Tag eingelesen, nur
-// Umsätze in fremder Währung fehlen.
+// Umsätze in fremder Währung fehlen. Mit `known` (#1403) hatte ihn schon ein anderer Import gebracht.
 function skippedDaysWords(value: string): string {
   try {
-    const days = JSON.parse(value) as { day: string; foreign?: number; done?: true }[]
-    return days.map((d) => `${fmtDate(d.day)}${d.foreign ? ` (nur ${d.foreign === 1 ? 'ein Umsatz' : `${d.foreign} Umsätze`} in fremder Währung${d.done ? ', erledigt' : ''})` : ''}`).join(', ') || value
+    const days = JSON.parse(value) as { day: string; foreign?: number; done?: true; known?: true }[]
+    const known = days.filter((d) => d.known).map((d) => fmtDate(d.day))
+    const left = days.filter((d) => !d.known).map((d) => `${fmtDate(d.day)}${d.foreign ? ` (nur ${d.foreign === 1 ? 'ein Umsatz' : `${d.foreign} Umsätze`} in fremder Währung${d.done ? ', erledigt' : ''})` : ''}`).join(', ')
+    return [left, known.length > 0 ? `schon aus einem anderen Import vorhanden: ${known.join(', ')}` : ''].filter(Boolean).join('; ') || value
   } catch {
     return value
   }

@@ -2,7 +2,7 @@
 // gebaut; den Weg über ein echtes ZIP prüft api-kontoauszug-zip.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { coverageOf } from '../src/bank/coverage.ts'
+import { coverageOf, openDaysOf } from '../src/bank/coverage.ts'
 import { planBankImport, type ImportDecision, type ImportPlan } from '../src/bank/importPlan.ts'
 import type { BankAccount, BankStock } from '../src/bank/model.ts'
 import AdmZip from 'adm-zip'
@@ -59,8 +59,9 @@ test('#1324 Tagesbericht bis zum 4. neben dem Tagesauszug bis zum 3.: jeder Tag 
   for (const files of bothWays([report(june, '2025-06-01', '2025-06-04'), statement(june, '2025-06-01', '2025-06-03')])) {
     const s = read(...files)
     assert.deepEqual(s.transactions.map((t) => [t.bookingDate, t.amountCents]), [['2025-06-02', 100], ['2025-06-03', 85000]])
-    // Der Tagesbericht hat einen eigenen Import nur für den laufenden Tag, der noch fehlt (#1321)
-    assert.deepEqual(s.imports.map((i) => [i.format, i.skippedDays]), [['camt.053', null], ['camt.052', [{ day: '2025-06-04' }]]])
+    // Der Tagesbericht hat einen eigenen Import nur für den laufenden Tag, der noch fehlt (#1321); die Tage davor brachte der Auszug (#1403)
+    assert.deepEqual(s.imports.map((i) => [i.format, i.skippedDays]), [['camt.053', null], ['camt.052', [{ day: '2025-06-04' }, { day: '2025-06-02', known: true }, { day: '2025-06-03', known: true }]]])
+    assert.deepEqual(openDaysOf(s.imports, new Set(s.days.map((d) => d.date)))?.days, ['2025-06-04'])
     const next = apply(s, plan([statement(june, '2025-06-04', '2025-06-05')], s, 'danach'))
     assert.deepEqual(coverageOf(next.imports), { from: '2025-06-01', to: '2025-06-05' })
   }

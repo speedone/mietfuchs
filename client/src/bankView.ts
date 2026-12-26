@@ -323,6 +323,13 @@ export const importDoneText = (summary: ImportSummary, csv = false): string => w
 export function coverageText(a: Pick<BankAccountInfo, 'coverage' | 'openLines' | 'foreignDays'>): string {
   const c = a.coverage
   const open = (r: { from: string; to: string }): string => `Die Auszüge vom ${germanDay(r.from)} bis ${germanDay(r.to)} schließen aneinander an, aber es sind noch Umsätze offen.`
+  // #1403: Der Import, der diese Tage brachte, ist zurückgenommen. Geht jeder anderen Aussage vor, denn der Weg ist sicher
+  if (c !== null && 'lost' in c) {
+    const [first = '', last = first] = [c.lost.days[0], c.lost.days.at(-1)]
+    const when = c.lost.days.length > 3 ? `von ${c.lost.days.length} Tagen zwischen ${germanDay(first)} und ${germanDay(last)}`
+      : `vom ${c.lost.days.map(germanDay).join(', ').replace(/, ([^,]*)$/, ' und $1')}`
+    return `Das Konto ist nicht lückenlos: Die Umsätze ${when} kamen aus einem Import, den Sie zurückgenommen haben. Lesen Sie „${c.lost.fileName}“ noch einmal ein, die Datei enthält sie.`
+  }
   if (c !== null && 'from' in c && a.openLines?.length) return open(c)
   // #1384: In einem Auszug ergeben Anfangssaldo und eingelesene Umsätze nicht den Endsaldo. Ein Sachverhalt, eine Meldung: Sind
   // Umsätze offen (#1324), erklärt das die Differenz, und die Karte dazu nennt den Weg.

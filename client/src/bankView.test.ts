@@ -151,6 +151,11 @@ describe('Sätze', () => {
     expect(coverageText(account({ from: '2025-01-01', to: '2025-03-31' }))).toBe('Konto lückenlos eingelesen vom 01.01.2025 bis 31.03.2025.')
     expect(coverageText(account({ gapAfter: '2025-01-31', gapBefore: '2025-02-02' }))).toBe('Zwischen 31.01.2025 und 02.02.2025 fehlt ein Auszug oder die Salden schließen nicht an.')
     expect(coverageText(account({ gapAfter: '2025-06-08', gapBefore: '2025-06-10', overlapping: true }))).toBe('Zwei Auszüge überschneiden sich vom 08.06.2025 bis 10.06.2025, ihre Salden passen aber nicht zu den eingelesenen Umsätzen. Fehlt dort ein Umsatz, lesen Sie einen Auszug ein, der diese Tage ganz enthält, etwa den Monatsauszug. Steht einer doppelt da, nennt Mietfuchs ihn bei diesem Konto eigens, mit dem Auszug, den Sie dafür zurücknehmen.')
+    // #1403: Der Import, der die Tage brachte, ist zurückgenommen
+    const lost = (...days: string[]) => coverageText(account({ lost: { days, fileName: 'juni.xml' } }))
+    expect(lost('2025-06-03')).toBe('Das Konto ist nicht lückenlos: Die Umsätze vom 03.06.2025 kamen aus einem Import, den Sie zurückgenommen haben. Lesen Sie „juni.xml“ noch einmal ein, die Datei enthält sie.')
+    expect(lost('2025-06-03', '2025-06-04', '2025-06-09')).toMatch(/vom 03\.06\.2025, 04\.06\.2025 und 09\.06\.2025 kamen/)
+    expect(lost('2025-06-03', '2025-06-04', '2025-06-09', '2025-06-15')).toMatch(/Die Umsätze von 4 Tagen zwischen 03\.06\.2025 und 15\.06\.2025 kamen/)
     expect(coverageText(account({ gapAfter: '2025-06-08', gapBefore: '2025-06-08', overlapping: true }))).toMatch(/überschneiden sich am 08\.06\.2025,/)
     // #1387: Mit einer Buchung in fremder Währung dazwischen ist das Konto nicht lückenlos
     const foreignDays = [{ day: '2025-02-09', count: 1 }]

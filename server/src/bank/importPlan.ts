@@ -459,10 +459,15 @@ export function planBankImport(
   for (const t of taken.values()) {
     if (t.existing) continue
     const { s, accountId, fromDate, toDate } = t.source
+    // Tage der Datei, die schon ein anderer Import gebracht hat (#1403)
+    const elsewhere = new Set([...stock.days, ...writes.days].flatMap((d) => (d.accountId === accountId && d.importId !== t.importId ? [d.date] : [])))
+    for (const d of writes.days) if (d.importId === t.importId) elsewhere.delete(d.date)
+    const inFile = new Set(sources.flatMap((p) => (taken.get(rowKey(p)) === t ? p.closed.map((e) => e.bookingDate) : [])))
+    const seen = [...inFile].filter((day) => elsewhere.has(day)).sort(compareText).map((day): SkippedDay => ({ day, known: true }))
     const row: BankImport = {
       id: t.importId, accountId, fileSha256: file.sha256, fileName: file.name, format: s.format, statementId: s.statementId,
       fromDate, toDate, openingBalanceCents: t.opening, closingBalanceCents: t.closing, importedAt: now, fingerprintVersion: FINGERPRINT_VERSION,
-      skippedDays: t.skipped.size > 0 ? [...t.skipped.values()] : null,
+      skippedDays: t.skipped.size + seen.length > 0 ? [...t.skipped.values(), ...seen] : null,
     }
     // Ohne neuen Umsatz entsteht ein Import nur, wenn er einen offenen Tag bringt oder schließt oder eine Buchung in fremder
     // Währung nennt, die noch nirgends steht oder noch keinen Betrag hat

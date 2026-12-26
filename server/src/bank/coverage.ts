@@ -26,7 +26,9 @@ export const addIsoDays = (date: string, days: number): string =>
 // nicht den Endsaldo; `differenceCents` ist das Eingelesene minus das laut Salden Erwartete. **Das Vorzeichen sagt nicht, ob etwas
 // fehlt oder doppelt dasteht**: Ein fehlender Ausgang macht es positiv wie ein doppelter Eingang. `candidate`: siehe `candidateOf`.
 export type Unbalanced = { fromDate: string; toDate: string; fileName: string; differenceCents: number; candidate?: { bookingDate: string; count: number } }
-export type Coverage = { from: string; to: string } | { gapAfter: string; gapBefore: string; overlapping?: true } | { unbalanced: Unbalanced; chain: { from: string; to: string } }
+export type Coverage = { from: string; to: string } | { gapAfter: string; gapBefore: string; overlapping?: true } | { unbalanced: Unbalanced; chain: { from: string; to: string } } | { lost: Lost }
+// Tage, die nur ein inzwischen zurückgenommener Import gebracht hatte (#1403); `fileName`: ein vorhandener Import, dessen Datei sie enthält
+export type Lost = { days: string[]; fileName: string }
 
 type DaySum = Pick<BankDay, 'date' | 'importId' | 'creditCents' | 'debitCents'>
 
@@ -80,7 +82,7 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[]): Day
     between: (from, to) => sorted.slice(position(from, false), position(to, true)),
     byId,
     late: imports.filter((i) => lateIds.has(i.id)),
-    skipping: imports.filter((i) => (i.skippedDays ?? []).length > 0),
+    skipping: imports.filter((i) => i.skippedDays?.some((x) => !x.known)),
     byClosing,
   }
 }
@@ -94,7 +96,7 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[]): Day
 function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   if (i.openingBalanceCents === null || i.closingBalanceCents === null) return null
   const inRange = (date: string): boolean => compareText(i.fromDate, date) <= 0 && compareText(date, i.toDate) <= 0
-  if (index.skipping.some((o) => (o.skippedDays ?? []).some((x) => inRange(x.day)))) return null
+  if (index.skipping.some((o) => (o.skippedDays ?? []).some((x) => !x.known && inRange(x.day)))) return null
   // Nachgebuchtes steht mit seinem Buchungstag da, die Bank hat es aber an einem Tag im Zeitraum seines Imports gebucht. Jeder
   // Auszug, der diesen Zeitraum berührt, kann den Umsatz in seinen Salden haben, ohne dass er an einem seiner Tage steht: der
   // Import selbst und jeder überlappende, über den der Umsatz zuerst eingelesen wurde oder der ihn nur bestätigt hat.
@@ -204,6 +206,8 @@ export function coverageOf(imports: readonly BankImport[], given?: readonly DayS
     current = previous
   }
   if (given !== undefined) {
+    const lost = lostDaysOf(imports, given, from, to)
+    if (lost) return { lost }
     // Der früheste Auszug der Kette, in dem es nicht aufgeht
     for (const i of [...balanced].sort((a, b) => compareText(a.fromDate, b.fromDate) || compareText(a.toDate, b.toDate))) {
       if (compareText(i.fromDate, from) < 0 || compareText(i.toDate, to) > 0 || explained.has(i.id)) continue
@@ -212,6 +216,20 @@ export function coverageOf(imports: readonly BankImport[], given?: readonly DayS
     }
   }
   return { from, to }
+}
+
+// Fehlen Tage, weil der Import zurückgenommen ist, der sie brachte (#1403)? Die übrigen Auszüge schließen dann noch aneinander an.
+// Gefragt wird nur, ob zu dem Tag noch irgendein Import etwas gebracht hat, nie nach Beträgen: Das stimmt auch auf dem Mischkonto,
+// neben Nachgebuchtem und neben fremder Währung. Bekannte Grenze: Brachten zwei Importe je einen Teil des Tages, fällt einer nicht auf.
+function lostDaysOf(imports: readonly BankImport[], days: readonly DaySum[], from: string, to: string): Lost | undefined {
+  const present = new Set(days.map((d) => d.date))
+  const inside = (first: string, last: string): boolean => compareText(from, first) <= 0 && compareText(last, to) <= 0
+  for (const i of imports) {
+    // Nachgebuchtes liegt vor dem Auszug, der es enthält, und gehört trotzdem zu ihm
+    const lost = (i.skippedDays ?? []).filter((s) => s.known && !present.has(s.day) && (inside(s.day, s.day) || inside(i.fromDate, i.toDate))).map((s) => s.day)
+    if (lost.length > 0) return { days: lost, fileName: i.fileName }
+  }
+  return undefined
 }
 
 // Ausgelassene Tage einer CSV-Datei (#1018) oder eines Tagesberichts (camt.052, #1321): Ohne Salden fiele sonst niemandem auf,
@@ -228,7 +246,7 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   const settled = (day: string): boolean => balanced.some((o) => o.fromDate <= day && day <= o.toDate
     && (day < o.toDate || o.fromDate === o.toDate || balanced.some((n) => n.toDate > day && n.fromDate === addIsoDays(day, 1) && n.openingBalanceCents === o.closingBalanceCents)))
   const passedOver = (i: OpenDaysImport, day: string): boolean => {
-    const others = imports.filter((o) => o.id !== i.id && !o.skippedDays?.some((s) => s.day === day && !s.foreign))
+    const others = imports.filter((o) => o.id !== i.id && !o.skippedDays?.some((s) => s.day === day && !s.foreign && !s.known))
     if (others.some((o) => o.fromDate <= day && day <= o.toDate)) return true
     // Vorgemerktes als älteste Zeile, davor war nichts eingelesen: Eine Datei ab diesem Tag beginnt mit dem ersten gebuchten danach
     if (i.fromDate < day || imports.some((o) => o.fromDate < day && o.importedAt <= i.importedAt)) return false
@@ -238,8 +256,8 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   const open = new Map<string, string>()
   let late = false
   for (const i of imports) {
-    for (const { day, pendingOnly, foreign } of i.skippedDays ?? []) {
-      if (foreign || known.has(day) || settled(day) || (pendingOnly && passedOver(i, day))) continue
+    for (const { day, pendingOnly, foreign, known: elsewhere } of i.skippedDays ?? []) {
+      if (foreign || elsewhere || known.has(day) || settled(day) || (pendingOnly && passedOver(i, day))) continue
       if (!pendingOnly) open.set(day, day)
       else if (!open.has(day)) open.set(day, [...known].filter((k) => k < day).sort(compareText).at(-1) ?? day)
       late ||= imports.some((o) => o.id !== i.id && o.fromDate > day)

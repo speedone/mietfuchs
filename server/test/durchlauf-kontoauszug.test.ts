@@ -67,7 +67,7 @@ async function shown(s: Server): Promise<Shown> {
   assert.deepEqual(files.map((f) => f.id).sort(), account.imports.map((i) => i.id).sort(), 'die Route nennt jeden gespeicherten Auszug')
   const c = account.coverage
   // Geht ein Auszug nicht auf (#1384), ist das Konto weder lückenlos noch hat es eine Lücke; die Probe sieht es an den Salden
-  return { files, booked, said: c === null || 'unbalanced' in c ? {} : 'from' in c ? { covered: c } : { gap: c } }
+  return { files, booked, said: c === null || 'unbalanced' in c || 'lost' in c ? {} : 'from' in c ? { covered: c } : { gap: c } }
 }
 
 type World = { truth: Entry[]; start: number; slices: { from: string; to: string }[]; left: { from: string; to: string } | null }

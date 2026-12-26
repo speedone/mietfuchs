@@ -175,6 +175,9 @@ test('Verlauf: die Angaben der E-Rechnung stehen lesbar da (#189)', () => {
   expect(formatValue('e_invoice_notes', '[]', 'assessments')).toBe('keine')
   expect(formatValue('skipped_days', '[{"day":"2025-06-05"},{"day":"2025-06-08","pendingOnly":true}]', 'bank_imports')).toBe('05.06.2025, 08.06.2025')
   expect(formatValue('skipped_days', '[{"day":"2025-06-09","foreign":2,"rest":-4321},{"day":"2025-06-10","foreign":1,"done":true}]', 'bank_imports')).toBe('09.06.2025 (nur 2 Umsätze in fremder Währung), 10.06.2025 (nur ein Umsatz in fremder Währung, erledigt)')
+  // #1403: Tage, die schon ein anderer Import gebracht hatte
+  expect(formatValue('skipped_days', '[{"day":"2025-06-09","foreign":1},{"day":"2025-06-03","known":true},{"day":"2025-06-09","known":true}]', 'bank_imports')).toBe('09.06.2025 (nur ein Umsatz in fremder Währung); schon aus einem anderen Import vorhanden: 03.06.2025, 09.06.2025')
+  expect(formatValue('skipped_days', '[{"day":"2025-06-03","known":true}]', 'bank_imports')).toBe('schon aus einem anderen Import vorhanden: 03.06.2025')
 })
 
 test('Verlauf: die Angaben zur Mieterhöhung stehen lesbar da (#191)', () => {
