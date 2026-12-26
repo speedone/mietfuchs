@@ -339,7 +339,8 @@ const fmtPermille = (pm: number): string => NF_FIX1.format(Math.round(pm * 10) /
 // `deviceRaws`, `splitFlat`); **ändert sich dort, wonach geteilt wird, gehört es auch hierher** (Invariante „jeder Tag“ in
 // invariant-besitzzeit.test.ts). Näherung nach Fläche und Tagen bleiben die eigene Heizkostenabrechnung, ein anders verteilter Rest
 // des Hauptzählers (`meterRest`) und der Vorwegabzug für Gewerbe.
-function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): KeyUsage {
+// Ausgeführt für die Invariante in invariant-schluesselmenge.test.ts: Betrag je Menge ist bei allen Mietern einer Position gleich.
+export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): KeyUsage {
   const roomsOf = snapshot.rooms?.roomsOf ?? new Map<string, SnapshotUnit[]>()
   const flatOf = new Map([...roomsOf].flatMap(([flatId, rooms]) => rooms.map((r): [string, string] => [r.id, flatId])))
   const roomWeight = new Map([...roomsOf.values()].flatMap((rooms) => [...roomShares(rooms.map((r) => ({ id: r.id, areaM2: snapshot.rooms?.rawArea.get(r.id) ?? 0 })))]))
