@@ -433,11 +433,16 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
   const starts = [year.from, ...changes]
   const pools = changes.length === 0 ? null : sectionsFrom(starts, year.to).map((pool) => {
     const basis = members.reduce((a, u) => a + plain(u, [...usageRanges(u, 'vermietet', pool), ...usageRanges(u, 'eigen', pool)], 'outside'), 0) + beside(pool)
-    return { pool, factor: basis > 0 ? measure(pool) / basis : 0 }
+    // `open`: Im Abschnitt rechnet keine Einheit der Position mit (`members.length === 0` in `segmented`).
+    return { pool, factor: basis > 0 ? measure(pool) / basis : 0, open: members.every((u) => usageRanges(u, 'vermietet', pool).length + usageRanges(u, 'eigen', pool).length === 0) }
   })
   const perPool = (ranges: readonly Span[], f: (part: readonly Span[]) => number): number =>
     (pools === null ? f(ranges) : pools.reduce((a, { pool, factor }) => a + factor * f(ranges.flatMap((r) => cutSpan(r, pool) ?? [])), 0))
 
+  // Ein Abschnitt ohne Einheit in der Basis verteilt nichts: Sein Teil des Betrags (nach Tagen bzw. Gradtagen, wie jeder Abschnitt)
+  // bleibt als Rest beim Vermieter, die Abrechnung führt ihn unter „Leerstand“. Er hat seine eigene Zeit und zählt mit ihr, in
+  // derselben Einheit wie die Mengen der Töpfe (#1406).
+  const unassigned = (r: Span): number => (pools === null ? 0 : pools.reduce((a, p) => { const part = p.open ? cutSpan(r, p.pool) : null; return a + (part === null ? 0 : measure(part)) }, 0))
   const mainRest = (ranges: readonly Span[]): number => (mains.length === 0 ? 0
     : Math.max(0, sumOf(ranges, (r) => mains.reduce((a, m) => a + use(m, r), 0) - [...meters.values()].flat().reduce((a, m) => a + use(m, r), 0))))
   // **Gemessen ist eine Einheit nach derselben Regel wie in der Abrechnung** (`measuredUnitIds`, #116, #573): mit einem abgelesenen
@@ -460,6 +465,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
       const days = concerned.reduce((a, u) => a + plain(u, usageRanges(u, 'ausgenommen', r), 'outside'), 0)
       return type && only ? days + snapshot.units.reduce((a, u) => a + (only.has(u.id) ? 0 : flatPart(u, [r], 'outside')), 0) : days
     },
+    unassigned,
     mainRest,
     mainTotal: type && members.some((u) => !measured.has(u.id) && !(u.noConnection ?? []).includes(type) && usageRanges(u, 'eigen', year).length > 0)
       ? mains.reduce((a, m) => a + use(m, year), 0) : 0,

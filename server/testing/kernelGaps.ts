@@ -79,6 +79,7 @@ const GROUPS: { file?: RegExp, fn?: RegExp, text?: RegExp, grund: string }[] = [
   { fn: /^(taxReport|taxReportFor|receivedIncome|withVatLines|asStatedYear|carryShareCents)/, grund: 'Steuer in Sonderlagen (Angehörige mit Inklusivmiete, Rumpfjahr, Übertrag aus dem Vorrat): Die Bestände der Steuer sind die der Abrechnung, ohne diese Angaben.' },
   { fn: /^(statementCharge|atRatio|vatNotices|splitCharge)/, grund: 'Umsatzsteuer je Mieter mit Rechnung und Vereinnahmung: Die Bestände mit Umsatzsteuer haben keine Zahlungen auf die Abrechnung und keine archivierte Rechnung.' },
   { fn: /^(tenancyAccount|ledgerRows|rentLedger|rentStatement|rentOpenByMonth)/, grund: 'Mietkonto in Sonderlagen (übernommene Rückstände, Verjährung, Übergang an den Erwerber im laufenden Monat): Kein Bestand trägt sie.' },
+  { fn: /^unassigned$/, grund: 'Besitzzeit mit einem Abschnitt, in dem keine Einheit der Position mitrechnet (#1406): Kein Zufallsbestand trägt eine Position nur für Einheiten, die zeitweise außerhalb sind; die gebauten Fälle stehen in kostenschluessel-nutzung-kern.test.ts.' },
   { fn: /^(keyUsageOf|flatPart|flatDevices|dayKeyRaws|commercialSplit|direct)$/, grund: 'Verteilung in einer Kombination, die kein Bestand trägt (Zimmer mit Geräteschlüssel oder Hauptzähler in der Besitzzeit, Vorwegabzug mit Nutzungswechsel, Direktzuordnung an mehrere Zimmer).' },
 ]
 export function reasonOf(gap: Gap, art: GapArt): string {
