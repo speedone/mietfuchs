@@ -349,7 +349,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   niedrig sein.** Betroffen sind Sie, wenn Sie ein Objekt im Lauf eines Jahres gekauft oder verkauft haben, die Miete unter
   der Hälfte der ortsüblichen lag und eines davon zutrifft: Kosten nach Verbrauch bei zeitweise leeren Wohnungen oder Zimmern, mit
   Zählerwechsel, Ablesung im Lauf des Jahres oder Zählern in verschiedenen Einheiten; Kosten nach Personen oder Geräten, deren Zahl sich
-  geändert hat; Heizkosten nach Gradtagen; eine Wohnung, die nur einen Teil des Jahres zur Abrechnung gehörte, auch wenn die Kosten nur für sie galten; eine
+  geändert hat; Heizkosten nach Gradtagen; eine Wohnung, die nur einen Teil des Jahres zur Abrechnung gehörte, auch wenn die Kosten nur für sie galten oder daneben nur für Einheiten ohne Fläche oder ohne Geräte; eine
   selbstgenutzte Wohnung ohne eigenen Zähler hinter dem Hauptzähler, während eine andere leer stand; ein selbstgenutztes Zimmer hinter dem
   Hauptzähler in einer Wohnung, deren eigener Zähler abgelesen ist und keinen Verbrauch zeigt; Kosten nach Einheiten oder Geräten
   neben einer Wohnung mit Zimmern, die nur einen Teil des Jahres zur Abrechnung gehörte; Kosten nach Personen mit einer leeren

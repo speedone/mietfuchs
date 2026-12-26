@@ -101,8 +101,11 @@ export type KeyUsage = {
   // Was die Abrechnung unter „außerhalb der Abrechnungseinheit“ führt: Tage außerhalb, dazu beim Zähler einer Wohnung mit
   // Zimmern der Teil von Zimmern, die an der Position nicht teilnehmen. Ihre leeren Tage sind Leerstand (#1368).
   outside: (r: Span) => number
-  // Die Zeit, in der keine Einheit der Position in der Basis ist: Ihr Teil steht in der Abrechnung als Rest unter „Leerstand“ (#1406)
+  // Die Zeit, in der die Abrechnung nichts verteilt, weil keine Einheit der Position in der Basis ist oder keine davon beim
+  // Schlüssel etwas wiegt: Ihr Teil steht in der Abrechnung als Rest unter „Leerstand“ (#1406)
   unassigned: (r: Span) => number
+  // Dasselbe für einen Abschnitt, den die Abrechnung „ohne Geräte“ nennt (Schlüssel nach Geräten).
+  noDevices: (r: Span) => number
   // Was der Hauptzähler über die Wohnungszähler hinaus misst, und sein ganzer Verbrauch im Jahr, wenn eine selbstgenutzte Wohnung ohne
   // Zähler am Rest teilhat (sonst 0)
   mainRest: (ranges: readonly Span[]) => number
@@ -181,6 +184,8 @@ export function ownedShares(input: OwnedShareInput): Map<string, number> {
       case 'vacancy': return ratioOf((r) => sumUnits((u) => usage.amount(u, vacantRanges(u, tenancies, year, r), 'vacant')) + usage.unassigned(r))
       case 'flatRate': case 'inclusive': case 'notAgreed': return ratioOf((r) => sumUnits((u) => unpaid.filter((t) => t.unitId === u.id)
         .reduce((a, t) => { const own = costDays(t, u, year); const days = own === null ? null : cut(own, r); return a + (days === null ? 0 : usage.amount(u, [days], t)) }, 0)))
+      // „Ohne Geräte“: ein Abschnitt, in dem keine Einheit der Basis ein Gerät hat; er zählt mit seiner eigenen Zeit (#1406).
+      case 'noDevices': return ratioOf(usage.noDevices)
       case 'mainMeterRest': return ratioOf((r) => usage.mainRest([r]), true)
       case 'customRest': return whole
       default: return average
