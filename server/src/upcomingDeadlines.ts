@@ -333,9 +333,10 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
 
   rentItems(input, today, until, items)
   dutyItems(input.duties ?? [], today, until, calendar, items)
-  reminderItems(input, until, items)
+  reminderItems(input, today, until, calendar, items)
   claimLimitationItems(input.claims ?? [], today, until, items)
-  installmentItems(input.installments ?? [], until, items)
+  installmentItems(input.installments ?? [], today, until, calendar, items)
+  if (!calendar) unreadableClaimItems(input.claims ?? [], today, items)
   depositRateItems(input, today, until, items)
   if (!calendar) requestItems(input, today, items)
 
@@ -495,14 +496,30 @@ function claimLimitationItems(claims: readonly TenantClaimView[], today: string,
   }
 }
 
+// Offene Forderungen, deren gespeicherter Tag keiner ist (#1395): Verjährung und Alter lassen sich nicht nennen.
+function unreadableClaimItems(claims: readonly TenantClaimView[], today: string, items: UpcomingDeadline[]): void {
+  for (const c of claims) {
+    if (!c.dateUnreadable || c.openCents <= 0 || c.superseded) continue
+    items.push({ kind: 'unreadableDay', about: 'claim', id: `unreadableDay:claim:${c.tenancyId}|${c.designation}`, date: today, stored: c.date, tenancyId: c.tenancyId, unitName: c.unitName, tenantName: c.tenantName, label: c.label, openCents: c.openCents })
+  }
+}
+
 // Raten einer Ratenvereinbarung (#1036, Entwurf docs/superpowers/specs/2026-12-18-ratenzahlung-design.md, Schritt 2): je
 // Rate, die nicht ganz bezahlt ist, überfällig ohne Fenster nach hinten (eine Schuld erledigt sich nicht von selbst) oder
 // fällig bis `until`. Offen ist der Rest dieser Rate laut Stand (`planStatus`, das Gezahlte der Reihe nach auf die Raten).
 // Nicht unterdrückt nach dem Übergang eines archivierten Objekts: Die Forderung bleibt die des Veräußerers.
-function installmentItems(plans: readonly InstallmentPlanView[], until: string, items: UpcomingDeadline[]): void {
+// Eine Rate ohne lesbaren Tag (#1395) hat keinen Termin: nur im Cockpit, mit dem gespeicherten Wert.
+function installmentItems(plans: readonly InstallmentPlanView[], today: string, until: string, calendar: boolean, items: UpcomingDeadline[]): void {
   for (const p of plans) {
     p.rates.forEach((r, k) => {
       const openCents = rateOpenCents(r)
+      if (r.dueOnUnreadable) {
+        if (openCents > 0 && !calendar) items.push({
+          kind: 'unreadableDay', about: 'installment', id: `unreadableDay:installment:${p.id}:${k}`, date: today, stored: r.dueOn, tenancyId: p.tenancyId, unitName: p.unitName,
+          tenantName: p.tenantName, planId: p.id, label: p.label, rate: k, count: p.rates.length, openCents,
+        })
+        return
+      }
       if (openCents <= 0 || compareText(r.dueOn, until) > 0) return
       items.push({
         kind: 'installment', id: `installment:${p.id}:${k}`, date: r.dueOn, tenancyId: p.tenancyId, unitName: p.unitName, tenantName: p.tenantName,
@@ -537,11 +554,18 @@ function depositRateItems(input: UpcomingInput, today: string, until: string, it
 }
 
 // Eigene Termine (Entwurf 9.2): solange nicht erledigt, überfällig oder im Fenster.
-function reminderItems(input: UpcomingInput, until: string, items: UpcomingDeadline[]): void {
+// Die Termine kommen wie gespeichert: Ein überlaufender Tag („30.02.“) zählt als der, auf den er fällt, wie überall (#1374).
+// Einer, den es gar nicht gibt, ist kein Termin; das Cockpit bittet, ihn neu einzutragen (#1395).
+function reminderItems(input: UpcomingInput, today: string, until: string, calendar: boolean, items: UpcomingDeadline[]): void {
   for (const r of input.reminders ?? []) {
-    if (r.doneOn !== null || compareText(r.dueOn, until) > 0) continue
+    const date = readDay(r.dueOn)
+    if (r.doneOn !== null || (date !== null && compareText(date, until) > 0)) continue
     const unitName = r.unitId === null ? null : input.units.find((u) => u.id === r.unitId)?.name ?? null
-    items.push({ kind: 'custom', id: `custom:${r.id}`, date: r.dueOn, reminderId: r.id, title: r.title, unitName, repeatMonths: r.repeatMonths, allProperties: r.propertyId === null, note: r.note })
+    if (date === null) {
+      if (!calendar && !endsWithTransfer(today, input.archivedOn)) items.push({ kind: 'unreadableDay', about: 'custom', id: `unreadableDay:custom:${r.id}`, date: today, stored: r.dueOn, reminderId: r.id, title: r.title, unitName, allProperties: r.propertyId === null })
+      continue
+    }
+    items.push({ kind: 'custom', id: `custom:${r.id}`, date, reminderId: r.id, title: r.title, unitName, repeatMonths: r.repeatMonths, allProperties: r.propertyId === null, note: r.note })
   }
 }
 

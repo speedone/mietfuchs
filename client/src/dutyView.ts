@@ -12,7 +12,8 @@
 //   oder Wartung ohne feste Frist im Fenster steht unter „Empfohlen in den nächsten 90 Tagen“, nicht bei „Jetzt“. Die
 //   Gemeinschaft geht der offenen Frage vor (Eigentumswohnung). Je Gruppe fasst `bundles` gleiche Pflichten gleicher
 //   Art und gleichen Termins zusammen („Rauchwarnmelder: 6 Wohnungen“), die Wohnungen stehen darunter.
-import { fmtDate } from './api'
+import { readDay } from '../../shared/readDay.ts'
+import { dayText, fmtDate } from './api'
 import { RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import type { CustomReminder, Damage } from '../../shared/types.ts'
@@ -204,15 +205,17 @@ export function reminderRow(r: CustomReminder, today: string, places: ReminderPl
     r.unitId ? places.units.get(r.unitId) ?? null : null,
   ].filter((s): s is string => !!s)
   const repeat = r.repeatMonths ? (r.repeatMonths === 1 ? 'jeden Monat' : r.repeatMonths % 12 === 0 && r.repeatMonths > 12 ? `alle ${r.repeatMonths / 12} Jahre` : r.repeatMonths === 12 ? 'jährlich' : `alle ${r.repeatMonths} Monate`) : 'einmalig'
-  const due = fmtDate(r.dueOn)
+  const due = dayText(r.dueOn)
+  // #1395: ein Tag, den es nicht gibt, ist weder fällig noch fern; er ist einzutragen
+  const lost = !done && readDay(r.dueOn) === null
   return {
     id: r.id,
     title: r.title,
-    when: done ? `erledigt am ${fmtDate(r.doneOn ?? r.dueOn)}` : r.dueOn < today ? `seit ${due} fällig` : `am ${due}`,
+    when: done ? `erledigt am ${fmtDate(r.doneOn ?? r.dueOn)}` : lost ? `${due} ist kein Tag im Kalender, bitte neu eintragen` : r.dueOn < today ? `seit ${due} fällig` : `am ${due}`,
     detail: [repeat, ...where].join(', '),
     repeat,
     place: where.join(', '),
-    level: done ? 'neutral' : r.dueOn < today ? 'overdue' : r.dueOn <= addDaysStrict(today, DUTY_SOON_DAYS) ? 'open' : 'neutral',
+    level: done ? 'neutral' : lost ? 'open' : r.dueOn < today ? 'overdue' : r.dueOn <= addDaysStrict(today, DUTY_SOON_DAYS) ? 'open' : 'neutral',
     done,
     reminder: r,
     // Die Meldung oder der Schaden dazu (#1224)

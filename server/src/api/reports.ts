@@ -48,6 +48,7 @@ const TITLES: Record<UpcomingDeadline['kind'], [title: string, meaning: Meaning 
   claimLimitation: ['Forderung gegen den Mieter verjährt', 'ends'],
   installment: ['Rate einer Ratenvereinbarung fällig', 'due'],
   depositRate: ['Rate der Kaution fällig', 'due'],
+  unreadableDay: ['Eintrag mit einem Datum, das es nicht gibt', null],
 }
 function titleOf(i: UpcomingDeadline): string {
   const [title] = TITLES[i.kind]
@@ -58,6 +59,7 @@ function titleOf(i: UpcomingDeadline): string {
     case 'rentIncrease': return i.increaseKind === 'index' ? 'Anpassung der Indexmiete möglich' : title
     case 'rentConsent': return i.stage === 'running' && !i.answer ? title : i.stage === 'lapsed' ? 'Klagefrist zur Mieterhöhung verstrichen' : 'Klagefrist zur Mieterhöhung endet'
     case 'claimLimitation': return i.rule === 'either' ? 'Forderung gegen den Mieter verjährt möglicherweise' : title
+    case 'unreadableDay': return i.about === 'claim' ? 'Forderung gegen den Mieter mit einem Datum, das es nicht gibt' : i.about === 'installment' ? 'Rate einer Ratenvereinbarung mit einem Datum, das es nicht gibt' : 'Eigener Termin mit einem Datum, das es nicht gibt'
     case 'duty': {
       const known = Object.entries(DUTY_SPECS).find(([key]) => i.dutyId === `${i.equipmentId}:${key}`)?.[1].title ?? title
       return i.byCommunity ? `Nachweis der Gemeinschaft: ${known}` : known
@@ -97,6 +99,7 @@ function detailsOf(i: UpcomingDeadline, all: boolean, stock: ApiStock, property:
     case 'rentConsent': return { ...NONE, stage: i.answer?.status ?? ({ running: 'consentRunning', suit: 'suitRunning', lapsed: 'lapsed' } as const)[i.stage] }
     case 'duty': return { ...NONE, latestDate: i.latest, dutyRank: i.rank, norm: i.norm, subject: i.equipmentLabel }
     case 'dutiesMissingDate': return { ...NONE, count: i.count }
+    case 'unreadableDay': return i.about === 'custom' ? { ...NONE, subject: all || !i.allProperties ? i.title : undefined } : { ...NONE, openCents: i.openCents, subject: i.label }
     case 'requestsOpen': return { ...NONE, count: i.count }
     case 'custom': return { ...NONE, subject: all || !i.allProperties ? i.title : undefined }
     // Mit `plantId` ist `period` die Heizperiode
@@ -118,7 +121,7 @@ const deadlines = action(listDeadlines, async ({ propertyId, days }, caller, sou
     const unitId = tenancy?.unitId ?? (i.kind === 'calibration' ? stock.meters.find((m) => m.id === i.meterId)?.unitId : found.unitOf.get(i.id)) ?? null
     const home = units.find((u) => u.id === unitId)
     return {
-      id: i.id, kind: i.kind, title: titleOf(i), date: i.kind === 'dutiesMissingDate' ? null : i.kind === 'requestsOpen' ? i.oldest : i.date, dateMeaning: TITLES[i.kind][1],
+      id: i.id, kind: i.kind, title: titleOf(i), date: i.kind === 'dutiesMissingDate' || i.kind === 'unreadableDay' ? null : i.kind === 'requestsOpen' ? i.oldest : i.date, dateMeaning: TITLES[i.kind][1],
       tenancyId: tenancy?.id ?? null, tenantName: tenancy?.tenantName ?? null,
       unitId: home?.id ?? null, unitName: home?.name ?? null, ...detailsOf(i, caller.properties === 'all', stock, property),
       ...(i.kind === 'rentStep' && tenancy ? { newRentBasis: basisOf(stock, property, tenancy)?.at(i.date.slice(0, 7)) ?? null } : {}),

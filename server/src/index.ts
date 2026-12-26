@@ -1,3 +1,4 @@
+import { plansToShow, unreadableOf, withStoredDays } from './unreadableEntries.ts'
 import { takenClaimNumbers, tenantClaimsView } from './tenantClaims.ts'
 import { smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleCount, smallRepairOpted, smallRepairOutsideNotes, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
@@ -111,7 +112,7 @@ import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
 import { costPerAreaFilename } from '../../shared/costPerArea.ts'
-import { storedClaimDesignation, takesPayment } from '../../shared/claims.ts'
+import { everyClaim, storedClaimDesignation, takesPayment } from '../../shared/claims.ts'
 import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRentElsewhere } from './db/rentElsewhere.ts'
 import { readKeysFile } from './api/keys.ts'
 import { createAccessKeys } from './api/keysServer.ts'
@@ -2293,7 +2294,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   const otherClaims = new Map<string, { designation: string; label: string; openCents: number; number?: string }[]>()
   for (const property of stock.properties) {
     if (unreadable.has(property.id)) continue
-    for (const c of tenantClaimsView(stock, property.id).claims) {
+    for (const c of everyClaim(tenantClaimsView(stock, property.id))) {
       // Auf einen Mietrückstand aus einem anderen Programm nur mit der Angabe am Objekt (#900, #1119).
       if (takesPayment(c)) otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents, ...(c.number !== undefined ? { number: c.number } : {}) }])
     }
@@ -2326,7 +2327,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
 app.get('/api/bank/tenant-claims', async (_req, res) => {
   res.json(await readData(async (db) => {
     const stock = await readStock(db)
-    return onStock(stock, 'tenantClaims:alle', () => stock.properties.flatMap((p) => tenantClaimsView(stock, p.id).claims
+    return onStock(stock, 'tenantClaims:alle', () => stock.properties.flatMap((p) => everyClaim(tenantClaimsView(stock, p.id))
       .filter(takesPayment)
       .map((c) => ({ tenancyId: c.tenancyId, designation: c.designation, label: c.label, openCents: c.openCents, ...(c.kind === 'arrears' ? { arrears: true as const } : {}) }))))
   }))
@@ -2751,11 +2752,11 @@ function archiveClaimsOf(stock: Stock): TenantClaimView[] {
     const tenancyProperty = new Map(stock.tenancies.map((t) => [t.id, unitProperty.get(t.unitId)]))
     const touched = new Set<string | undefined>([
       ...(stock.costItems as readonly CostItem[]).filter((c) => c.smallRepair).map((c) => c.propertyId),
-      ...((stock.tenantClaims ?? []) as readonly StoredTenantClaim[]).map((c) => tenancyProperty.get(c.tenancyId)),
+      ...([...(stock.tenantClaims ?? []), ...unreadableOf(stock).tenantClaims] as readonly StoredTenantClaim[]).map((c) => tenancyProperty.get(c.tenancyId)),
       ...stock.claimPayments.map((p) => tenancyProperty.get(p.tenancyId)),
     ])
     // Je Objekt dasselbe Gemerkte wie GET /api/tenant-claims (Durchsicht #1083 K6).
-    return stock.properties.filter((p) => touched.has(p.id)).flatMap((p) => onStock(stock, `tenantClaims:${p.id}`, () => tenantClaimsView(stock, p.id)).claims)
+    return stock.properties.filter((p) => touched.has(p.id)).flatMap((p) => everyClaim(onStock(stock, `tenantClaims:${p.id}`, () => tenantClaimsView(stock, p.id))))
   })
 }
 // Die Seite Unterlagen (#802, Entwurf 5) baut daraus den Baum, sucht und filtert selbst; installationsweit, nur lesend.
@@ -2802,7 +2803,7 @@ app.get('/api/archive/discardable', async (_req, res) => {
       const arrears = ledgerFactsOfStock(stock, day).arrears
       // #1035, #900 (Durchsicht des Entwurfs S2): offene sonstige Forderungen halten die Unterlagen wie ein offener Posten,
       // auch zu viel gezahlte (Integrationsdurchsicht 0.27): Dann schuldet der Vermieter die Erstattung.
-      const otherClaims = tenantClaimsView(stock, property.id).claims
+      const otherClaims = everyClaim(tenantClaimsView(stock, property.id))
       for (const t of ended) {
         const end = t.end as string
         const sent = periodsBetween(rules, t.start, end)
@@ -3405,10 +3406,10 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     heatingPlants: stock.heatingPlants.filter((p) => p.propertyId === propertyId),
     closedHeating: stock.closedHeatingSettlements,
     // #1071: Verjährung der Forderungen, aus derselben Stelle wie das Mietkonto (gemerkt am Bestand)
-    claims: onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId)).claims,
+    claims: everyClaim(onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId))),
     // #1036: Raten der Vereinbarungen mit ihrem Stand heute; gerechnet nur, wenn das Objekt eine hat (das Mietkonto dafür
     // kostet), gemerkt am Bestand wie die Forderungen.
-    installments: tenancies.some((t) => (stock.installmentPlans ?? []).some((p) => p.tenancyId === t.id))
+    installments: tenancies.some((t) => [...(stock.installmentPlans ?? []), ...unreadableOf(stock).installmentPlans].some((p) => p.tenancyId === t.id))
       ? onStock(stock, `installmentViews:${propertyId}:${day}`, () => installmentViewsFor(installmentContextFor(stock, propertyId, day)))
       : [],
   }, day, horizonDays)
@@ -3827,7 +3828,7 @@ const API_SOURCE: Source = {
   find: {
     claims: (propertyId) => readData(async (db) => {
       const stock = await readStock(db)
-      return onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId)).claims
+      return everyClaim(onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId)))
     }),
     inbox: () => readData(async (db) => {
       const [rows, links, heads, loanFiles, stock] = [await uploadRows(db), await uploadLinks(db), await assessmentHeads(db), await loanFileProperties(db), await readStock(db)]
@@ -6090,15 +6091,15 @@ async function ledgerAccounts(property: string, year: number): Promise<LedgerAcc
     statementOf: statementViews(sources),
     settlements: claimsViewOf(stock, property, asOf),
     claims: tenantClaimsOf(stock, property, asOf),
-    plans: installmentViewsFor({ ...installmentContextFor(stock, property, asOf), plans: plansAt(stock, property) }),
+    plans: installmentViewsFor({ ...installmentContextFor(stock, property, asOf), plans: plansAt(stock, property, asOf) }),
   }
 }
 // Zog ein Mietverhältnis in ein anderes Objekt um, bleibt die Vereinbarung über eine Nachzahlung bei der Abrechnung, wie die
 // Nachzahlung selbst (`settlementClaimsView`); alles andere geht mit dem Mietverhältnis.
-function plansAt(stock: Stock, property: string): InstallmentPlan[] {
+function plansAt(stock: Stock, property: string, asOf: string): InstallmentPlan[] {
   const homeOf = new Map((stock.units as readonly Unit[]).map((u) => [u.id, u.propertyId]))
   const own = new Set(stock.tenancies.filter((t) => homeOf.get(t.unitId) === property).map((t) => t.id))
-  return (stock.installmentPlans ?? []).filter((p) => (settledAt(p, stock) ?? (own.has(p.tenancyId) ? property : null)) === property)
+  return plansToShow(stock, asOf).filter((p) => (settledAt(p, stock) ?? (own.has(p.tenancyId) ? property : null)) === property)
 }
 const settledAt = (p: InstallmentPlan, stock: Stock): string | null => (p.subject !== 'settlement' || p.designation === undefined ? null
   : stock.properties.find((x) => p.designation?.startsWith(`objekt:${x.id}|`))?.id ?? stock.heatingPlants.find((x) => p.designation?.startsWith(`anlage:${x.id}|`))?.propertyId ?? null)
@@ -6109,7 +6110,7 @@ const settledAt = (p: InstallmentPlan, stock: Stock): string | null => (p.subjec
 const claimsViewOf = (stock: Stock, property: string, asOf: string): SettlementClaims =>
   onStock(stock, `claims:${property}:${asOf}`, (): SettlementClaims => {
     const view = settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property, claimsLedgerOf(stock, asOf))
-    return { ...view, claims: withInstallments(view.claims, stock.installmentPlans ?? [], asOf) }
+    return { ...view, claims: withInstallments(view.claims, plansToShow(stock, asOf), asOf) }
   })
 
 // ---------- Ratenvereinbarung (#988) ----------
@@ -6123,13 +6124,14 @@ function installmentContextFor(stock: Stock, property: string, asOf: string): In
   const snapshot = snapshotFor(stock, property, calendarYearPeriod(Number(asOf.slice(0, 4))))
   const ids = new Set(snapshot.tenancies.map((t) => t.id))
   // #1036: die sonstigen Forderungen, dieselbe gemerkte Ansicht wie GET /api/tenant-claims.
-  const tenantClaims = onStock(stock, `tenantClaims:${property}`, () => tenantClaimsView(stock, property)).claims
-  return { stock, property, asOf, snapshot, claims: claimsViewOf(stock, property, asOf), tenantClaims, plans: (stock.installmentPlans ?? []).filter((p) => ids.has(p.tenancyId)) }
+  // Auch die mit unlesbarem Tag (#1395), damit ihre Raten nicht als erledigt gelten; vereinbaren lässt sich darüber nichts Neues.
+  const tenantClaims = everyClaim(onStock(stock, `tenantClaims:${property}`, () => tenantClaimsView(stock, property)))
+  return { stock, property, asOf, snapshot, claims: claimsViewOf(stock, property, asOf), tenantClaims, plans: plansToShow(stock, asOf).filter((p) => ids.has(p.tenancyId)) }
 }
 function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
   const ledger = ledgerInputFor(ctx.stock, ctx.property, Number(ctx.asOf.slice(0, 4)), ctx.asOf)
   const openCache = new Map<string, Map<string, number>>()
-  return planViews(ctx.plans, {
+  return withStoredDays(ctx.stock, planViews(ctx.plans, {
     today: ctx.asOf,
     claims: ctx.claims.claims,
     tenantClaims: ctx.tenantClaims,
@@ -6149,7 +6151,7 @@ function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
       const t = ctx.snapshot.tenancies.find((x) => x.id === id)
       return { tenantName: t?.tenantName ?? '-', unitName: ctx.snapshot.units.find((u) => u.id === t?.unitId)?.name ?? '-' }
     },
-  })
+  }))
 }
 // Was sich für ein Mietverhältnis vereinbaren lässt: offene Nachzahlungen ohne Vereinbarung, Monate mit mahnfähigem
 // Rückstand heute, die in keiner Vereinbarung stehen (dieselbe Zahl wie die Zahlungserinnerung, `rentStatement`), und
@@ -6168,7 +6170,7 @@ async function installmentOptionsOf(db: Database, req: Request, tenancyId: strin
       .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents })),
     months: (statement?.open ?? []).filter((m) => m.openCents > 0 && !taken.has(m.month)).map((m) => ({ month: m.month, cents: m.openCents })),
     claims: ctx.tenantClaims
-      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded && takesPayment(c) && !own.some((p) => p.subject === 'claim' && p.designation === c.designation))
+      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded && !c.dateUnreadable && takesPayment(c) && !own.some((p) => p.subject === 'claim' && p.designation === c.designation))
       .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents, ...(c.kind === 'arrears' ? { arrears: true as const } : {}) })),
   }
 }
@@ -6474,7 +6476,7 @@ app.get('/api/tenant-claims', async (req, res) => {
 function tenantClaimsOf(stock: Stock, propertyId: string, asOf: string): TenantClaims {
   const view = onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId))
   // #1036: Forderungen in Raten tragen ihre Vereinbarung und den überfälligen Teil (Stand heute, nicht gemerkt).
-  return { ...view, claims: withClaimInstallments(view.claims, stock.installmentPlans ?? [], asOf) }
+  return { ...view, claims: withClaimInstallments(view.claims, plansToShow(stock, asOf), asOf) }
 }
 // Gespeicherte Forderungen (#900): Schaden, Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges. Prüfungen in
 // db/tenantClaims.ts; das Mietverhältnis liegt im Objekt der Anfrage.
@@ -6517,7 +6519,7 @@ app.put('/api/claim-numbers', async (req, res) => {
     const body = bodyObject(req)
     await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
     const tenancyId = typeof body.tenancyId === 'string' ? body.tenancyId : ''
-    const claims = tenantClaimsView(await readStock(db), await propertyOf(db, req)).claims
+    const claims = everyClaim(tenantClaimsView(await readStock(db), await propertyOf(db, req)))
     const known = new Set(claims.filter((c) => c.tenancyId === tenancyId).map((c) => c.designation))
     await db.transaction((tx) => saveClaimNumbers(tx, tenancyId, body.numbers, known))
   })

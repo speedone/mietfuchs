@@ -59,7 +59,7 @@ export const nameOf = (property: Pick<Property, 'name'>): string => property.nam
 
 // Die Einträge, die eine Frist mit Datum sind: Die Kaution hat keine (ihr Tag ist der Auszug), und was nur zur
 // Kenntnis dasteht, ist nichts, was der Vermieter versäumen kann.
-const isDeadline = (row: UpcomingRow, item: UpcomingDeadline): boolean => item.kind !== 'deposit' && item.kind !== 'openObjection' && row.level !== 'info'
+const isDeadline = (row: UpcomingRow, item: UpcomingDeadline): boolean => item.kind !== 'deposit' && item.kind !== 'openObjection' && item.kind !== 'unreadableDay' && row.level !== 'info'
 
 export function overviewRow(load: PropertyLoad, shared: OverviewShared): OverviewRow {
   const { property, view, data } = load
@@ -130,7 +130,7 @@ export function upcomingOfAll(loads: readonly PropertyLoad[]): OverviewUpcoming 
   const shared = new Set<string>()
   const all = lists.flatMap(({ property, list }, order) => {
     return upcomingEntries(list).flatMap(({ row, item }): { item: UpcomingDeadline; order: number; row: OverviewUpcomingRow }[] => {
-      if (item.kind === 'custom' && item.allProperties) {
+      if ((item.kind === 'custom' || (item.kind === 'unreadableDay' && item.about === 'custom')) && item.allProperties) {
         if (shared.has(item.id)) return []
         shared.add(item.id)
         return [{ item, order, row: { ...row, key: `all:${row.id}`, propertyId: property.id, propertyName: 'Alle Objekte' } }]

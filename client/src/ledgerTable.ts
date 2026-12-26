@@ -6,7 +6,7 @@ import { RENT_UNKNOWN_STATUS, closingLines, creditYearsText, deferredText, fully
 import { arrearsOffsetNote, claimView, payoutCents } from './settlementClaimsView'
 import { centsSearchText, type TableSpec } from './tableView'
 import { SUPERSEDED_TEXT } from './tenantClaimForm'
-import { claimRowView, limitationText } from './tenantClaimsView'
+import { claimRowView, limitationText, unreadableClaimText } from './tenantClaimsView'
 import type { NotDemandable, RentLedger, RentLedgerRow, SettlementClaim, TenantClaimView } from './types'
 import { LIMITATION_IN_RATES } from './claimLetter'
 
@@ -243,7 +243,7 @@ export function claimTableSpec(today: string): TableSpec<TenantClaimView> {
     const v = claimRowView(c)
     const limit = limitationText(c.limitation, today)
     return sentences([
-      v.paid && `${v.paid}.`, c.superseded && SUPERSEDED_TEXT, v.installment, limit?.text,
+      unreadableClaimText(c), v.paid && `${v.paid}.`, c.superseded && SUPERSEDED_TEXT, v.installment, limit?.text,
       limit && c.installmentPlanId !== undefined && c.limitation?.rule !== 'regular' && LIMITATION_IN_RATES,
     ])
   }
@@ -255,7 +255,7 @@ export function claimTableSpec(today: string): TableSpec<TenantClaimView> {
       { id: 'tenant', label: 'Mieter', value: (c) => c.tenantName, then: (c) => c.date },
       { id: 'unit', label: 'Wohnung', value: (c) => c.unitName, in: ['print', 'csv'] },
       { id: 'claim', label: 'Forderung', value: (c) => c.label },
-      { id: 'date', label: 'entstanden am', value: (c) => c.date, format: 'date', in: ['print', 'csv'] },
+      { id: 'date', label: 'entstanden am', value: (c) => (c.dateUnreadable ? null : c.date), format: 'date', in: ['print', 'csv'] },
       { id: 'amount', label: 'Betrag', value: (c) => c.amountCents, format: 'cents' },
       { id: 'open', label: 'noch offen', value: openOf, format: 'cents', in: ['csv'] },
       { id: 'status', label: 'Stand', value: (c) => openOf(c), show: status },

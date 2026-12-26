@@ -45,7 +45,7 @@ export const ClaimSchema = z.object({
   heatingPlantId: z.string().nullable().describe('bei heatingSettlement die Heizanlage'),
   claimId: z.string().nullable().describe('Kennung einer eingetragenen Forderung'),
   costItemId: z.string().nullable().describe('bei einer Kleinreparatur die Kostenposition'),
-  date: day.describe('Tag, an dem die Forderung entstand; bei einer Abrechnung das Ende des Zeitraums'),
+  date: day.nullable().describe('Tag, an dem die Forderung entstand; bei einer Abrechnung das Ende des Zeitraums; null, wenn der gespeicherte Tag nicht im Kalender steht'),
   sentOn: day.nullable().describe('nur bei Abrechnungen: Tag des Versands an den Mieter; null, wenn keiner eingetragen ist'),
   tenantOwesCents: cents('ursprünglicher Betrag, brutto, vor allen Zahlungen; positiv schuldet der Mieter, negativ ist es sein Guthaben. Bei Abrechnungen derselbe Wert wie dort,'),
   laterPrepaymentCents: cents('nur bei Abrechnungen: Vorauszahlungen, die erst nach dem Abschluss eingingen und den offenen Betrag mindern,'),
@@ -167,7 +167,7 @@ export const getRentAccount = describeAction({
 // ---------- Ratenvereinbarungen ----------
 export const RateStateSchema = z.enum(['paid', 'partial', 'open', 'overdue', 'untracked'])
 const rateFields = {
-  dueOn: day.describe('Tag, an dem die Rate fällig ist'),
+  dueOn: day.nullable().describe('Tag, an dem die Rate fällig ist; null, wenn der gespeicherte Tag nicht im Kalender steht (die Rate ist dann nie überfällig)'),
   amountCents: cents('Höhe der Rate'),
   settledCents: cents('davon erledigt, durch Zahlung oder anders (vereinbart minus offen); was gezahlt ist, sagt bei einer Ratenvereinbarung deren paidCents,'),
   openCents: cents('davon offen'),
@@ -180,7 +180,7 @@ export const InstallmentPlanSchema = z.object({
   ...claimant,
   subject: InstallmentSubjectSchema.describe('worüber: settlement Nachzahlung aus einer Abrechnung, arrears Mietrückstand, claim sonstige Forderung'),
   months: z.array(z.object({ month, amountCents: cents('vereinbarter Betrag') })).describe('bei einem Mietrückstand die Monate; sonst leer'),
-  agreedOn: day.describe('Tag der Vereinbarung'),
+  agreedOn: day.nullable().describe('Tag der Vereinbarung; null, wenn der gespeicherte Tag nicht im Kalender steht'),
   totalCents: cents('vereinbarter Betrag'),
   settledCents: cents('davon erledigt, durch Zahlung oder anders (vereinbart minus offen und ohne untrackedCents),'),
   paidCents: cents('davon durch Zahlungen seit der Vereinbarung belegt, auch aus der Kaution oder verrechnet. Weniger als settledCents (dann ist needsReview true): Der Rest hat sich anders erledigt, etwa weil er in eine Abrechnung überging oder eine ältere Zahlung nachgetragen wurde,'),

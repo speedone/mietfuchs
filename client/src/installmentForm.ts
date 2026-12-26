@@ -4,10 +4,11 @@
 //
 // Mietfuchs berät nicht: Die Verfallklausel ist nie vorgewählt, und Mietfuchs rechnet nicht selbst mit ihr (Entwurf,
 // Punkt 4). Was offen ist und sich vereinbaren lässt, sagt der Server (`InstallmentOptions`).
+import { andList } from '../../shared/wording.ts'
 import { isDay } from '../../shared/time/day.ts'
 import { CLAIM_WITH_ARREARS_LABEL } from './tenantClaimForm'
 import { equalRates, monthAfter, paidParts, type PaidParts } from '../../shared/installments.ts'
-import { fmtDate, fmtEuro, parseEuro } from './api'
+import { dayInput, dayText, fmtDate, fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import { monthLabel } from './monthText'
 import type { InstallmentMonth, InstallmentOptions, InstallmentPlan, InstallmentPlanView, InstallmentRateState, InstallmentSubject, InstallmentUntracked } from './types'
@@ -84,10 +85,10 @@ export function installmentFormOf(plan: Pick<InstallmentPlan, 'subject' | 'desig
     designation: plan.designation ?? '',
     amount: centsInput(plan.totalCents),
     months: (plan.months ?? []).map((m) => m.month),
-    agreedOn: plan.agreedOn,
+    agreedOn: dayInput(plan.agreedOn),
     count: String(plan.rates.length),
-    firstDue: plan.rates[0]?.dueOn ?? '',
-    rates: plan.rates.map((r) => ({ dueOn: r.dueOn, amount: centsInput(r.cents) })),
+    firstDue: dayInput(plan.rates[0]?.dueOn ?? ''),
+    rates: plan.rates.map((r) => ({ dueOn: dayInput(r.dueOn), amount: centsInput(r.cents) })),
     acceleration: plan.acceleration,
     note: plan.note ?? '',
   }
@@ -254,7 +255,7 @@ export const rateStateTone = (s: InstallmentRateState): 'green' | 'red' | 'neutr
 // Ist der vereinbarte Betrag höher als der noch offene (`capped`, Durchsicht S1), heißt offen 0,00 € nicht „Alles bezahlt“.
 export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents' | 'capped' | 'untracked' | 'explainedCents'>): string {
   const n = v.rates.length
-  const head = `Vereinbart am ${fmtDate(v.agreedOn)}: ${fmtEuro(v.totalCents)} in ${n === 1 ? 'einer Rate' : `${n} Raten`}.`
+  const head = `Vereinbart am ${dayText(v.agreedOn)}: ${fmtEuro(v.totalCents)} in ${n === 1 ? 'einer Rate' : `${n} Raten`}.`
   if (v.openCents === 0 && !v.capped && !v.untracked) return `${head} Alles bezahlt.`
   const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
   return `${head} Gezahlt ${paidText(v)}, offen ${fmtEuro(v.openCents)}${overdue}${untrackedPart(v)}.`
@@ -310,6 +311,18 @@ export function arrearsPlanLine(v: Pick<InstallmentPlanView, 'label' | 'totalCen
 // Rückstand); der Vermieter soll die Vereinbarung dann ansehen.
 export const CAPPED_TEXT = 'Der vereinbarte Betrag ist höher als der noch offene; prüfen Sie die Vereinbarung.'
 
+// #1395: Ein gespeicherter Tag der Vereinbarung steht nicht im Kalender. Was das bewirkt und wo er zu berichtigen ist. Im
+// Mietkonto stundet eine solche Rate nichts (server/src/readableDays.ts), deshalb der Satz bei einem Mietrückstand.
+export function unreadableDaysText(v: Pick<InstallmentPlanView, 'agreedOn' | 'agreedOnUnreadable' | 'rates' | 'subject'>): string | null {
+  const rates = v.rates.flatMap((r, k) => (r.dueOnUnreadable ? [`bei Rate ${k + 1} „${r.dueOn}“`] : []))
+  if (!v.agreedOnUnreadable && rates.length === 0) return null
+  const one = rates.length === 1
+  const wrong = [...(v.agreedOnUnreadable ? [`bei „Vereinbart am“ „${v.agreedOn}“`] : []), ...rates]
+  const never = rates.length === 0 ? '' : ` ${one ? 'Diese Rate gilt' : 'Diese Raten gelten'} deshalb nie als überfällig, und Mietfuchs erinnert nicht an ${one ? 'sie' : 'ihre Termine'}.`
+  const ledger = v.subject !== 'arrears' ? '' : ` Im Mietkonto zählt ${v.agreedOnUnreadable ? 'der ganze Betrag' : one ? 'ihr Betrag' : 'der Betrag dieser Raten'} bis dahin als Rückstand.`
+  return `Gespeichert ist ${andList(wrong)}, und das gibt es im Kalender nicht.${never}${ledger} Tragen Sie ${wrong.length === 1 ? 'den Tag' : 'die Tage'} über „✎ Bearbeiten“ neu ein; bis dahin lässt sich die Vereinbarung nicht drucken.`
+}
+
 // Mit Verfallklausel und überfälliger Rate: was nach der Klausel verlangt werden kann. Mietfuchs rechnet nicht damit.
 export function lapsedText(v: Pick<InstallmentPlanView, 'lapsedOn' | 'openCents'>): string | null {
   if (!v.lapsedOn || v.openCents <= 0) return null
@@ -340,6 +353,6 @@ export const NOTHING_TO_AGREE =
 export function removeQuestion(v: Pick<InstallmentPlanView, 'label' | 'agreedOn' | 'totalCents'>): { title: string; message: string } {
   return {
     title: 'Ratenvereinbarung löschen?',
-    message: `Die Vereinbarung über ${v.label} (${fmtEuro(v.totalCents)}, vom ${fmtDate(v.agreedOn)}) wird gelöscht. Der Betrag gilt danach wieder als ganz fällig, im Mietkonto und in den offenen Posten. Gebuchte Zahlungen bleiben.`,
+    message: `Die Vereinbarung über ${v.label} (${fmtEuro(v.totalCents)}, vom ${dayText(v.agreedOn)}) wird gelöscht. Der Betrag gilt danach wieder als ganz fällig, im Mietkonto und in den offenen Posten. Gebuchte Zahlungen bleiben.`,
   }
 }

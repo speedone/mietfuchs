@@ -5,6 +5,7 @@
 // Quelle (searchIndex.ts): Gebaut wird ein Teil beim ersten Suchen nach einem Schreiben an seinen Quellen. Rein, ohne
 // Datenbank, damit der Test der Leistung (500 Wohnungen in 50 Objekten) ohne Server läuft. Welche Felder je Art
 // durchsucht werden, steht im Entwurf, Abschnitt 1; Seiten, Einstellungen und Lexikon sucht der Client selbst.
+import { readDay } from '../../shared/readDay.ts'
 import { normalizeMarketLocation } from '../../shared/marketLocation.ts'
 import { compareText } from '../../shared/apportion.ts'
 import type { Contractor, CostItem, Damage, Equipment, Meter, Payment, Property, StoredDocument, Tenancy, TenantClaimView, UploadInfo, Unit } from '../../shared/types.ts'
@@ -93,7 +94,7 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   }
   for (const c of src.claims ?? []) {
     add('claim', `${c.tenancyId}|${c.designation}`, c.propertyId, c.label, join(c.unitName, c.tenantName, c.number ? `Nummer ${c.number}` : null), c.note ?? '', {
-      amountCents: c.amountCents, date: c.date, calendarYear: Number(c.date.slice(0, 4)),
+      amountCents: c.amountCents, ...(readDay(c.date) === null ? {} : { date: c.date, calendarYear: Number(c.date.slice(0, 4)) }),
     })
   }
   for (const m of src.meters) {

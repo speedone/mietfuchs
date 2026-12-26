@@ -1,6 +1,7 @@
 // Die Akte eines Mietverhältnisses (#1168) als reine Regel: was offen ist, die Eckdaten und der Verlauf. Sie rechnet nichts
 // neu, sondern sammelt, was der Server für „Stand des Mietverhältnisses“ (#1140) schon liefert, dazu Mieterhöhungen,
 // Meldungen, Schäden und Arbeiten. Jede Zeile nennt den Ort, an dem man sie bearbeitet; die Akte selbst ändert nichts.
+import { everyClaim } from '../../shared/claims.ts'
 import { fmtDate, fmtEuro } from './api'
 import { depositKindText, depositStateText, formWithoutMoney } from './depositForm'
 import { DEPOSIT_ATTENTION_LABELS, depositAttention, depositEnded, depositMissing } from './depositOverview'
@@ -131,7 +132,7 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     if (!assignable && !settled && !reopened.has(u.paymentId)) continue
     out.push({ key: `loose:${u.paymentId}`, title: 'Zahlung ohne Abrechnung', tone: 'neutral', text: `${fmtEuro(u.cents)} am ${fmtDate(u.date)}, ${assignable ? 'keiner Abrechnung zugeordnet' : 'steht derzeit keiner Abrechnung gegenüber'}`, jump: settlementJump(yearOf(u.date)) })
   }
-  for (const c of own(i.claims.claims, id)) {
+  for (const c of own(everyClaim(i.claims), id)) {
     if (c.openCents === 0 || c.superseded) continue
     const v = claimRowView(c)
     const overdue = c.installmentOverdueCents ?? 0
@@ -264,8 +265,9 @@ export function fileHistory(i: TenancyFileInput): FileEvent[] {
   }
   // Den Tag der Erledigung hält Mietfuchs nicht fest; die Einwendung steht am Tag ihres Eingangs
   for (const o of own(i.objections, t.id)) out.push({ key: o.id, date: o.date, text: `Einwendung gegen die ${objectedTo(o)} eingegangen (${o.status === 'open' ? 'noch offen' : 'erledigt'})`, jump: objectionJump(o) })
-  for (const c of own(i.claims.claims, t.id)) {
-    out.push({ key: `claim:${c.designation}`, date: c.date, text: `${withKind('Forderung', c.label)}${numberOf(c)}, ${fmtEuro(c.amountCents)}${c.superseded ? ' (abgelöst)' : ''}`, jump: claimJump(yearOf(c.date)) })
+  for (const c of own(everyClaim(i.claims), t.id)) {
+    // Ohne lesbaren Tag (#1395) hat sie keinen Platz im Verlauf; ihre Zahlungen schon, und offen steht sie oben
+    if (!c.dateUnreadable) out.push({ key: `claim:${c.designation}`, date: c.date, text: `${withKind('Forderung', c.label)}${numberOf(c)}, ${fmtEuro(c.amountCents)}${c.superseded ? ' (abgelöst)' : ''}`, jump: claimJump(yearOf(c.date)) })
     // Eine Verrechnung mit der Kaution steht schon bei der Kaution
     for (const p of c.payments) {
       if (!p.fromDeposit) out.push({ key: `claim:${c.designation}:${p.paymentId}`, date: p.date, text: `${c.label}: ${fmtEuro(Math.abs(p.cents))} ${p.cents < 0 ? 'erstattet' : 'gezahlt'}`, jump: claimJump(yearOf(p.date)) })
@@ -273,7 +275,7 @@ export function fileHistory(i: TenancyFileInput): FileEvent[] {
   }
   for (const p of own(i.claims.stale, t.id)) out.push({ key: `stale:${p.paymentId}`, date: p.date, text: `Zahlung zu einer Forderung, die es nicht mehr gibt: ${fmtEuro(p.cents)}`, jump: claimJump(yearOf(p.date)) })
   for (const p of i.settlements.unassigned) if (p.tenancyId === t.id) out.push({ key: `loose:${p.paymentId}`, date: p.date, text: `Zahlung zu einer Abrechnung, keiner zugeordnet: ${fmtEuro(p.cents)}`, jump: settlementJump(yearOf(p.date)) })
-  for (const p of own(i.plans, t.id)) out.push({ key: `plan:${p.id}`, date: p.agreedOn, text: `${withKind('Ratenvereinbarung', p.label)}, ${fmtEuro(p.totalCents)}`, jump: { label: 'Ratenvereinbarung öffnen', target: 'stammdaten', focus: { kind: 'installments', tenancyId: t.id } } })
+  for (const p of own(i.plans, t.id)) if (!p.agreedOnUnreadable) out.push({ key: `plan:${p.id}`, date: p.agreedOn, text: `${withKind('Ratenvereinbarung', p.label)}, ${fmtEuro(p.totalCents)}`, jump: { label: 'Ratenvereinbarung öffnen', target: 'stammdaten', focus: { kind: 'installments', tenancyId: t.id } } })
   for (const e of own(i.deposits, t.id)) out.push({ key: `deposit:${e.id}`, date: e.date, text: `Kaution, ${depositKindText(e)}: ${fmtEuro(e.amountCents)}`, jump: depositJump(t.id) })
   out.push(...own(i.damages, t.id).flatMap(damageEvents))
   for (const { work: w, damage } of ownWorks(i)) {

@@ -903,7 +903,8 @@ export type InstallmentPlan = {
 // `untracked` (#1185): Der ganze Rest der Rate liegt auf Monaten, die das Mietkonto nicht mehr führt.
 export type InstallmentRateState = 'paid' | 'partial' | 'open' | 'overdue' | 'untracked'
 // `untrackedCents` (#1185): dieser Teil der Rate, weder gezahlt noch offen; offen ist `rateOpenCents` (shared/installments.ts).
-export type InstallmentRateView = InstallmentRate & { paidCents: number; untrackedCents?: number; state: InstallmentRateState }
+// `dueOnUnreadable` (#1395): `dueOn` ist kein Tag des Kalenders und steht wie gespeichert da; die Rate ist dann nie überfällig.
+export type InstallmentRateView = InstallmentRate & { paidCents: number; untrackedCents?: number; state: InstallmentRateState; dueOnUnreadable?: true }
 // #1185: Monate einer Vereinbarung ab `from` ('JJJJ-MM'), die das Mietkonto nicht mehr führt, und was davon nicht gezahlt ist:
 // die Miete gebührt dem Erwerber (#1161), läuft in einem anderen Programm (#1119) oder liegt vor der Erfassung (#1188).
 export type InstallmentUntracked = { reason: 'acquirer' | 'elsewhere' | 'unrecorded'; from: string; cents: number }
@@ -912,6 +913,8 @@ export type InstallmentUntracked = { reason: 'acquirer' | 'elsewhere' | 'unrecor
 // ganzen offenen Rest verlangen. Fehlt sonst.
 export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   rates: InstallmentRateView[]
+  // #1395: `agreedOn` ist kein Tag des Kalenders und steht wie gespeichert da
+  agreedOnUnreadable?: true
   tenantName: string
   unitName: string
   label: string
@@ -1030,6 +1033,13 @@ export type UpcomingDeadline =
   // Rate der Kaution (#1036, shared/depositRates.ts) mit offenem Betrag; `expectedBy` ist der letzte Tag, an dem eine
   // pünktlich beauftragte Überweisung ankommt, überfällig ist sie erst danach. `termination`: § 569 Abs. 2a BGB erreicht.
   | { kind: 'depositRate'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; rate: number; count: number; openCents: number; expectedBy: string; termination?: true }
+  // Offene Forderung, offene Rate oder eigener Termin mit einem gespeicherten Tag, den es nicht gibt (#1395): `stored` nennt ihn
+  // wörtlich. Kein Termin, kein Ereignis der Kalenderdatei; `date` ist heute.
+  | { kind: 'unreadableDay'; id: string; date: string; stored: string } & (
+    | { about: 'claim'; tenancyId: string; unitName: string; tenantName: string; label: string; openCents: number }
+    | { about: 'installment'; tenancyId: string; unitName: string; tenantName: string; planId: string; label: string; rate: number; count: number; openCents: number }
+    | { about: 'custom'; reminderId: string; title: string; unitName: string | null; allProperties: boolean }
+  )
 export type UpcomingDeadlineKind = UpcomingDeadline['kind']
 // `today` ist der Tag des Servers (NKA_TEST_TODAY in Tests), `until` das Ende des Fensters für Abrechnungs- und
 // Einwendungsfrist; die Oberfläche rechnet „in N Tagen“ gegen `today`, damit Server und Anzeige denselben Tag meinen.
@@ -1189,7 +1199,9 @@ export type TenantClaimView = {
   unitName: string
   kind: TenantClaimKind
   label: string
+  // Mit `dateUnreadable` (#1395) der gespeicherte Text, kein Tag; das Label nennt dann keinen
   date: string
+  dateUnreadable?: true
   amountCents: number
   paidCents: number
   openCents: number
@@ -1236,7 +1248,9 @@ export type ClaimLimitation = {
 // Zahlungen der Art „Forderung“, deren Ziel es nicht (mehr) gibt (Position gelöscht, Zuordnung entfernt). Sie bleiben
 // gebucht; die Seite bittet, sie einer Forderung zuzuordnen.
 export type StaleClaimPayment = { paymentId: string; tenancyId: string; date: string; cents: number; designatedClaim: string }
-export type TenantClaims = { claims: TenantClaimView[]; stale: StaleClaimPayment[] }
+// `unreadable` (#1395): Forderungen, deren gespeicherter Tag keiner ist. Sie stehen für sich, damit
+// niemand ihren Tag für einen hält; wo der Tag nicht zählt, gehören sie dazu (`everyClaim`). Fehlt ohne solche.
+export type TenantClaims = { claims: TenantClaimView[]; stale: StaleClaimPayment[]; unreadable?: TenantClaimView[] }
 
 // ---------- Mietkonto / Zahlungs-Tracking ----------
 

@@ -1,7 +1,7 @@
 // Die Karte „Sonstige Forderungen“ im Mietkonto (#1035, #900): was der Mieter außer Miete und Abrechnung schuldet
 // (Kleinreparatur, Schaden …), mit Zahlungen und offenem Rest. Gerechnet hat der Server (server/src/tenantClaims.ts); hier
 // stehen Auswahl, Texte und das vorbelegte Formular. Die Seite rendert nur.
-import { takesPayment } from '../../shared/claims.ts'
+import { everyClaim, takesPayment } from '../../shared/claims.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { demandCents } from './claimLetter'
 import { fmtDate, fmtEuro } from './api'
@@ -13,8 +13,12 @@ import type { ClaimLimitation, DepositPurpose, TenantClaimView, TenantClaims } f
 // eine Zahlung hat. Eine längst beglichene aus früheren Jahren fehlt; sie steht in den Jahren, in denen sich etwas tat.
 export function otherClaimsForYear(claims: readonly TenantClaimView[], year: number): TenantClaimView[] {
   const inYear = (d: string): boolean => d.startsWith(`${year}-`)
-  return claims.filter((c) => c.openCents !== 0 || inYear(c.date) || c.payments.some((p) => inYear(p.date)))
+  return claims.filter((c) => c.openCents !== 0 || c.dateUnreadable || inYear(c.date) || c.payments.some((p) => inYear(p.date)))
 }
+
+// #1395: Der gespeicherte Tag steht nicht im Kalender. Verjährung und Schreiben brauchen ihn; der Weg gilt auch in den Unterlagen.
+export const unreadableClaimText = (c: Pick<TenantClaimView, 'date' | 'dateUnreadable'>): string | null => (!c.dateUnreadable ? null
+  : `Als Datum ist „${c.date}“ gespeichert, und diesen Tag gibt es nicht. Verjährung und Schreiben sind deshalb nicht möglich. Tragen Sie das Datum im Mietkonto über „✎ Bearbeiten“ neu ein.`)
 
 // `installment` (#1036): die Forderung ist in Raten vereinbart, mit dem überfälligen Teil (wie an der Nachzahlung).
 export type ClaimRowView = { amount: string; paid: string | null; badge: { text: string; tone: 'red' | 'green' | 'neutral' }; installment?: string }
@@ -74,8 +78,8 @@ export const claimsFolderText = (tenancy: string): string =>
 // Das Jahr, in dem „Im Mietkonto öffnen“ die Karte „Sonstige Forderungen“ zeigt (Durchsicht #1083 S1): das späteste Jahr,
 // in dem eine Forderung entstand oder bezahlt wurde. Offene stehen in jedem Jahr dort, beglichene nur in diesen Jahren
 // (`otherClaimsForYear`).
-export function claimsLedgerYear(claims: readonly Pick<TenantClaimView, 'date' | 'payments'>[]): number | null {
-  const days = claims.flatMap((c) => [c.date, ...c.payments.map((p) => p.date)]).sort()
+export function claimsLedgerYear(claims: readonly (Pick<TenantClaimView, 'date' | 'payments'> & Partial<Pick<TenantClaimView, 'dateUnreadable'>>)[]): number | null {
+  const days = claims.flatMap((c) => [...(c.dateUnreadable ? [] : [c.date]), ...c.payments.map((p) => p.date)]).sort()
   const last = days.at(-1)
   return last === undefined ? null : Number(last.slice(0, 4))
 }
@@ -97,7 +101,7 @@ export const NO_LEDGER_TEXT = 'Sie erfassen in diesem Objekt keine Mieten. Einen
 // Die Beschriftung der bestimmten Forderung an einer Zahlung, oder `null`, wenn es sie nicht (mehr) gibt.
 export function claimLabelOf(claims: TenantClaims | null, p: { tenancyId: string; designatedClaim?: string | null }): string | null {
   if (!p.designatedClaim) return null
-  return claims?.claims.find((c) => c.designation === p.designatedClaim && c.tenancyId === p.tenancyId)?.label ?? null
+  return claims && everyClaim(claims).find((c) => c.designation === p.designatedClaim && c.tenancyId === p.tenancyId)?.label || null
 }
 
 // Was in der Spalte „Für Monat“ einer Zahlung der Art „Forderung“ steht. Ohne geladene Forderungen (Route gescheitert,

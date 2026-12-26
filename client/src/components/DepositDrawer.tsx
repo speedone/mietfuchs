@@ -1,6 +1,7 @@
 // Das Seitenfenster „Kaution“ eines Mietverhältnisses (#228): Stand in einem Satz, die Kautionsbuchungen und das
 // Formular für eine neue oder, nach „Ändern“ an einer Zeile, für diese. Logik in depositForm.ts und shared/deposit.ts;
 // gespeichert wird je Buchung über /api/deposit-entries, der Aufrufer lädt danach neu (`onChanged`).
+import { everyClaim } from '../../../shared/claims.ts'
 import { readableOr } from '../../../shared/time/day.ts'
 import { useEffect, useRef, useState } from 'react'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../../shared/deposit.ts'
@@ -113,7 +114,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   useEffect(() => {
     let alive = true
     api<TenantClaims>(withProperty('/api/tenant-claims', propertyId))
-      .then((c) => { if (alive) setClaims(tenantClaimsOf(c)?.claims ?? []) })
+      .then((a) => { const c = tenantClaimsOf(a); if (alive) setClaims(c ? everyClaim(c) : []) })
       .catch(() => { if (alive) setClaims([]) })
     return () => { alive = false }
   }, [propertyId, entriesKey])

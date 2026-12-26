@@ -6,6 +6,7 @@
 //
 // **Eine Nachzahlung steht beim Objekt ihrer Abrechnung**, auch wenn das Mietverhältnis inzwischen in ein anderes umgezogen ist
 // (`movedAway`), wie im Bericht. Von dort kommt dann nichts weiter: keine Wohnung, kein Ende, kein Rückstand.
+import { everyClaim } from '../../../shared/claims.ts'
 import { arrearsSince, claimDueCents, settlementDue, tenantClaimDue, type ClaimDue } from '../../../shared/claimDue.ts'
 import { depositMissing, depositsAfterMoveOut, depositState } from '../../../shared/deposit.ts'
 import { depositRates } from '../../../shared/depositRates.ts'
@@ -67,9 +68,10 @@ const partOf = ({ paymentId, date, cents }: { paymentId: string, date: string, c
 type Frame = { today: string, deadlineDays: number, plans: readonly InstallmentPlanView[], property: Property }
 function dueOf(c: Pick<SettlementClaim, 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>, { dueOn, due }: ClaimDue, plans: Frame['plans']) {
   const plan = plans.find((p) => p.id === c.installmentPlanId)
+  const next = plan?.rates.find((r) => rateOpenCents(r) > 0)
   return {
     dueCents: claimDueCents(c.openCents, due, plan ? c.installmentOverdueCents ?? 0 : null),
-    dueOn: c.openCents <= 0 ? null : plan?.rates.find((r) => rateOpenCents(r) > 0)?.dueOn ?? dueOn,
+    dueOn: c.openCents <= 0 ? null : next?.dueOnUnreadable ? null : next?.dueOn ?? dueOn,
   }
 }
 function settlementClaim(c: SettlementClaim, { today, deadlineDays, plans, property }: Frame) {
@@ -85,7 +87,7 @@ function settlementClaim(c: SettlementClaim, { today, deadlineDays, plans, prope
 function tenantClaim(c: TenantClaimView, { today, plans }: Frame) {
   return {
     kind: c.kind, periodKey: null, heatingPeriodKey: null, heatingPlantId: null, claimId: c.claimId ?? null, costItemId: c.costItemId ?? null,
-    date: c.date, sentOn: null, tenantOwesCents: c.amountCents, laterPrepaymentCents: 0, tenantStillOwesCents: c.openCents,
+    date: c.dateUnreadable ? null : c.date, sentOn: null, tenantOwesCents: c.amountCents, laterPrepaymentCents: 0, tenantStillOwesCents: c.openCents,
     ...dueOf(c, tenantClaimDue(c.date, today), plans),
     installmentPlanId: c.installmentPlanId ?? null, arrearsOffsetCents: 0, payments: c.payments.map(partOf), label: c.label,
   }
@@ -94,7 +96,7 @@ function tenantClaim(c: TenantClaimView, { today, plans }: Frame) {
 function claimsOf(a: LedgerAccounts, tenancyId: string, frame: Frame) {
   return [
     ...a.settlements.claims.filter((c) => c.tenancyId === tenancyId).map((c) => settlementClaim(c, frame)),
-    ...a.claims.claims.filter((c) => c.tenancyId === tenancyId && !c.superseded).map((c) => tenantClaim(c, frame)),
+    ...everyClaim(a.claims).filter((c) => c.tenancyId === tenancyId && !c.superseded).map((c) => tenantClaim(c, frame)),
   ]
 }
 const frameOf = (stock: ApiStock, property: Property, a: LedgerAccounts): Frame =>
@@ -219,7 +221,7 @@ const rentAccount = action(getRentAccount, async (input, caller, source) => {
 
 // ---------- Raten und Kautionen ----------
 
-const rateOf = (r: InstallmentRateView) => ({ dueOn: r.dueOn, amountCents: r.cents, settledCents: r.paidCents, openCents: rateOpenCents(r), state: r.state })
+const rateOf = (r: InstallmentRateView) => ({ dueOn: r.dueOnUnreadable ? null : r.dueOn, amountCents: r.cents, settledCents: r.paidCents, openCents: rateOpenCents(r), state: r.state })
 
 const installmentPlans = action(listInstallmentPlans, async ({ propertyId }, caller, source) => {
   const stock = await source.stock()
@@ -232,7 +234,7 @@ const installmentPlans = action(listInstallmentPlans, async ({ propertyId }, cal
     plans: a.plans.flatMap((p) => {
       const t = byId.get(p.tenancyId)
       return t === undefined ? [] : [{
-        id: p.id, ...claimHeadOf(t), subject: p.subject, months: (p.months ?? []).map(({ month, cents }) => ({ month, amountCents: cents })), agreedOn: p.agreedOn,
+        id: p.id, ...claimHeadOf(t), subject: p.subject, months: (p.months ?? []).map(({ month, cents }) => ({ month, amountCents: cents })), agreedOn: p.agreedOnUnreadable ? null : p.agreedOn,
         totalCents: p.totalCents, settledCents: p.paidCents, paidCents: paidParts(p).paid, openCents: p.openCents, dueCents: p.overdueCents, untrackedCents: sum(p.untracked ?? [], (u) => u.cents),
         accelerationSince: p.lapsedOn ?? null, needsReview: p.capped === true, rates: p.rates.map(rateOf), label: p.label,
       }]

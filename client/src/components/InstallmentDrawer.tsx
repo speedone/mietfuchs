@@ -4,10 +4,10 @@
 // (InstallmentLetter.tsx). Den Stand je Rate rechnet der Server (GET /api/installment-plans), das Fenster rechnet nichts.
 import { ratePaidParts } from '../../../shared/installments.ts'
 import { useCallback, useEffect, useState } from 'react'
-import { api, errorText, fmtDate, fmtEuro } from '../api'
+import { api, dayText, errorText, fmtDate, fmtEuro } from '../api'
 import {
   ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, CAPPED_TEXT, NOTHING_TO_AGREE, SUBJECT_LABELS, subjectLabel, differenceText, installmentBody,
-  installmentFormOf, lapsedText, newInstallmentForm, otherwiseText, planSummary, rateStateLabel, rateStateTone, removeQuestion, suggestRates, targetCents, withDesignation, withSubject,
+  installmentFormOf, lapsedText, newInstallmentForm, otherwiseText, planSummary, rateStateLabel, rateStateTone, removeQuestion, suggestRates, targetCents, unreadableDaysText, withDesignation, withSubject,
   untrackedText, type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
 import { installmentLetterView } from '../installmentLetter'
@@ -243,6 +243,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
       {plans.map((p) => {
         const lapsed = lapsedText(p)
         const untracked = untrackedText(p)
+        const unreadable = unreadableDaysText(p)
         const parts = ratePaidParts(p)
         return (
           <section key={p.id} className="field-group" aria-label={p.label}>
@@ -250,6 +251,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
             <p className="m-0">{planSummary(p)}</p>
             {p.acceleration && <p className="muted m-0">Mit Verfallklausel.</p>}
             {p.capped && <NoticeBox level="warning" title="Vereinbarung prüfen" action={[otherwiseText(p), CAPPED_TEXT].filter((t) => t !== null).join(' ')} />}
+            {unreadable && <NoticeBox level="warning" title="Datum prüfen" action={unreadable} />}
             {untracked && <NoticeBox level="warning" title="Nicht mehr im Mietkonto geführt" action={untracked} />}
             {lapsed && <NoticeBox level="warning" title="Rate überfällig" action={lapsed} />}
             {/* Durchsicht C3: am Handy (unter 640 px) jede Rate als Karte, sonst rollte das schmale Fenster seitlich */}
@@ -262,7 +264,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
                   const busy = preparing === `${p.id}:${k}`
                   return (
                     <tr key={k}>
-                      <td data-label="Fällig am">{fmtDate(r.dueOn)}</td>
+                      <td data-label="Fällig am">{dayText(r.dueOn)}</td>
                       <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
                       <td className="num" data-label="Gezahlt">{fmtEuro(parts[k]?.paid ?? 0)}
                         {/* Unter dem Betrag statt als Spalte: sonst rollte die Tabelle im Fenster seitlich */}
@@ -278,7 +280,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
             <div className="flex gap-2 flex-wrap">
               <button className="btn small secondary" disabled={printBusy} onClick={() => onEdit(p)}>✎ Bearbeiten<span className="sr-only">{`: ${p.label}`}</span></button>
               <PrintButtons className="btn small secondary" pdfClassName="btn small secondary" label={<>Vereinbarung drucken<span className="sr-only">{`: ${p.label}`}</span></>} about={p.label}
-                disabled={printBusy} onPrint={(output) => onPrint(p, output)} />
+                disabled={printBusy || unreadable !== null} onPrint={(output) => onPrint(p, output)} />
             </div>
           </section>
         )

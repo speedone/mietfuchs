@@ -3,7 +3,7 @@
 // stehen in server/src/db/tenantClaims.ts.
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { claimNumberOf, claimNumberProblem } from '../../shared/claimNumber.ts'
-import { fmtEuro, parseEuro } from './api'
+import { dayInput, fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import type { StoredClaimKind, TenantClaimView } from './types'
 
@@ -47,7 +47,7 @@ export function emptyClaimForm(tenancyId: string, today: string): TenantClaimFor
 
 export function claimFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'kind' | 'date' | 'amountCents' | 'reason' | 'damageId' | 'taxable' | 'note' | 'number'>): TenantClaimForm {
   return {
-    tenancyId: c.tenancyId, kind: c.kind === 'smallRepair' ? '' : c.kind, date: c.date,
+    tenancyId: c.tenancyId, kind: c.kind === 'smallRepair' ? '' : c.kind, date: dayInput(c.date),
     amount: fmtEuro(c.amountCents).replace(/\s?€$/, ''), reason: c.reason ?? '', damageId: c.damageId ?? '', taxable: c.taxable ?? true, note: c.note ?? '', number: c.number ?? '',
   }
 }
