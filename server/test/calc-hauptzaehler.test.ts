@@ -421,3 +421,56 @@ test('Wohnung außerhalb der Abrechnungseinheit mit Mietverhältnis: Der Zähler
   assert.deepEqual([share(d, 'tx'), parts(d), d.selfUsedShareCents], [63, { selfUse: 66667, outsideUnit: 13270 }, 66667])
   for (const s of [c, d]) assert.equal(s.notices.some((n) => n.code === 'meter.unit-partial'), false)
 })
+
+// #1408, dieselbe Regel in der anderen Richtung: Jeder Nutzungswechsel einer Wohnung mit Mietverhältnis zählt die bewohnten Tage,
+// nicht nur die Tage, für die das Mietverhältnis Kosten trägt.
+test('Nutzungswechsel mit Mietverhältnis: Wohnt der Mieter länger dort, als die Wohnung mitrechnet, muss der Zähler auch diese Zeit decken (#1408)', () => {
+  const parts = (s: ComputedSettlement) => Object.fromEntries(s.landlord.rows.flatMap((r) => r.landlordParts ?? []).map((p) => [p.reason, p.cents]))
+  // Wasser 1.000 €, Hauptzähler 300 m³. Wohnung x: Mieter das ganze Jahr, ihr Zähler zeigt 60 m³ und ist nur für einen Teil des
+  // Jahres abgelesen. Daneben die selbstgenutzte Wohnung ohne Zähler. Der Rest von 240 m³ (800,00 €) enthält dann auch, was in x in
+  // der nicht abgelesenen Zeit verbraucht wurde: Er ist nicht der Verbrauch der eigenen Wohnung und bleibt beim Vermieter.
+  const run = (x: SnapshotUnit, zx: [string, string]) => settle({
+    units: [hauptwohnung, x],
+    tenancies: [tenancy('tx', 'x')],
+    meters: [meter('hz', null), meter('zx', 'x')],
+    readings: [...used('hz', 300), { meterId: 'zx', date: zx[0], value: 0 }, { meterId: 'zx', date: zx[1], value: 60 }],
+  })
+  // Bis 31.03. außerhalb der Abrechnungseinheit, ab 01.04. darin; abgelesen erst ab 31.03. (275 von 365 bewohnten Tagen). Der
+  // Mieter trägt die 60 m³ seiner Kostentage: 200,00 €.
+  const joins = unit('x', { participates: false, usageChanges: [{ from: '2025-04-01', usage: 'vermietet' }] })
+  const a = run(joins, ['2025-03-31', '2025-12-31'])
+  assert.deepEqual([share(a, 'tx'), parts(a), a.selfUsedShareCents], [20000, { mainMeterRest: 80000 }, 0])
+  assert.match(a.notices.find((n) => n.code === 'meter.unit-partial')?.text ?? '', /275 von 365 Tagen/)
+  // Gegenprobe: das ganze Jahr abgelesen. 60 m³ über 365 Tage, davon 275 in der Abrechnung: 200 € × 275/365 = 150,68 € beim
+  // Mieter, 49,32 € außerhalb, der Rest ist Eigenanteil.
+  const b = run(joins, ['2024-12-31', '2025-12-31'])
+  assert.deepEqual([share(b, 'tx'), parts(b), b.selfUsedShareCents, codes(b).includes('meter.unit-partial')], [15068, { selfUse: 80000, outsideUnit: 4932 }, 80000, false])
+  // Im März als selbstgenutzt eingetragen, das Mietverhältnis läuft durch; abgelesen bis 30.06. (181 von 365 Tagen). 60 m³ über
+  // 181 Tage: Januar und Februar (59 Tage) 65,19 € beim Mieter, März (31 Tage) 34,25 € Eigenanteil, April bis Juni (91 Tage)
+  // 100,55 €, die der Mieter nicht trägt, weil seine Kostentage mit dem ersten vermieteten Abschnitt enden (Leerstand).
+  // Ungerundet 65,193 €, 34,254 € und 100,552 €: Der fehlende Cent geht an den größten Nachkommateil, den Eigenanteil (34,26 €).
+  const between = unit('x', { usageChanges: [{ from: '2025-03-01', usage: 'eigen' }, { from: '2025-04-01', usage: 'vermietet' }] })
+  const c = run(between, ['2024-12-31', '2025-06-30'])
+  assert.deepEqual([share(c, 'tx'), parts(c), c.selfUsedShareCents], [6519, { selfUse: 3426, mainMeterRest: 80000, vacancy: 10055 }, 3426])
+  assert.match(c.notices.find((n) => n.code === 'meter.unit-partial')?.text ?? '', /181 von 365 Tagen/)
+})
+
+test('Selbstgenutzte Wohnung mit eigenem Zähler: Er muss das ganze Jahr decken, sonst bleibt der Rest des Hauptzählers beim Vermieter', () => {
+  const parts = (s: ComputedSettlement) => Object.fromEntries(s.landlord.rows.flatMap((r) => r.landlordParts ?? []).map((p) => [p.reason, p.cents]))
+  // Wasser 1.000 €, Hauptzähler 300 m³, Einliegerwohnung 60 m³ (200,00 €). Zwei selbstgenutzte Wohnungen: eine ohne Zähler, eine
+  // mit Zähler, der 40 m³ zeigt (133,33 €, Eigenanteil). Rest 200 m³ (666,67 €).
+  const run = (readUntil: string) => settle({
+    units: [hauptwohnung, unit('zweite', { participates: false, selfUsed: true, selfPersons: 1 }), unit('el')],
+    tenancies: [tenancy('t', 'el')],
+    meters: [meter('hz', null), meter('zz', 'el'), meter('ze', 'zweite')],
+    readings: [...used('hz', 300), ...used('zz', 60), { meterId: 'ze', date: '2024-12-31', value: 0 }, { meterId: 'ze', date: readUntil, value: 40 }],
+  })
+  // Das ganze Jahr abgelesen: Der Rest gehört der Wohnung ohne Zähler, alles Eigenanteil (800,00 €).
+  const whole = run('2025-12-31')
+  assert.deepEqual([share(whole, 't'), parts(whole), whole.selfUsedShareCents, codes(whole)], [20000, { selfUse: 80000 }, 80000, []])
+  // Nur bis 30.06. abgelesen (181 von 365 Tagen): Im Rest steckt auch der Verbrauch der zweiten Wohnung im zweiten Halbjahr. Eine
+  // selbstgenutzte Wohnung ist das ganze Jahr bewohnt, ihr Zähler muss alle 365 Tage decken.
+  const half = run('2025-06-30')
+  assert.deepEqual([share(half, 't'), parts(half), half.selfUsedShareCents], [20000, { selfUse: 13333, mainMeterRest: 66667 }, 13333])
+  assert.match(half.notices.find((n) => n.code === 'meter.unit-partial')?.text ?? '', /181 von 365 Tagen/)
+})

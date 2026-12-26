@@ -410,7 +410,9 @@ function swapsOutOfOrder(stock: CompareStock): boolean {
 
 // Das Objekt hat einen Hauptzähler (Zähler ohne Wohnung und ohne Anlage) und eine Position nach Verbrauch, und im Jahr der Ausgabe
 // zählen die bewohnten Tage einer Wohnung anders als in 0.29.0: Zwei Mietverhältnisse überschneiden sich, oder eine Wohnung mit
-// Mietverhältnis wechselt im Jahr nach außerhalb der Abrechnungseinheit.
+// Mietverhältnis wechselt im Jahr ihre Nutzung, gleich in welche Richtung (nach außerhalb der Abrechnungseinheit, von dort
+// herein, zeitweise selbstgenutzt). 0.29.0 zählte dort nur die Kostentage der Mietverhältnisse; wohnt ein Mieter länger in der
+// Wohnung, als sie mitrechnet, sind es jetzt mehr Tage. Fremd ist der Eintrag an jedem Bestand ohne eine dieser Lagen.
 function occupiedDaysDiffer(stock: CompareStock, c: DifferenceContext): boolean {
   const year = (c.at.split('/')[2] ?? '').slice(0, 4)
   if (!/^\d{4}$/.test(year)) return false
@@ -419,8 +421,8 @@ function occupiedDaysDiffer(stock: CompareStock, c: DifferenceContext): boolean 
   const [from, to] = [`${year}-01-01`, `${year}-12-31`]
   const inYear = listOf(stock, 'tenancies').filter((t) => String(t.start) <= to && (t.end === null || t.end === undefined || String(t.end) >= from))
   const overlap = inYear.some((a) => inYear.some((b) => a !== b && a.unitId === b.unitId && String(a.start) <= String(b.end ?? '9999-12-31') && String(b.start) <= String(a.end ?? '9999-12-31')))
-  const leaves = listOf(stock, 'units').some((u) => records(u.usageChanges).some((x) => x.usage === 'ausgenommen' && String(x.from) >= from && String(x.from) <= to) && inYear.some((t) => t.unitId === u.id))
-  return overlap || leaves
+  const changes = listOf(stock, 'units').some((u) => records(u.usageChanges).some((x) => String(x.from) >= from && String(x.from) <= to) && inYear.some((t) => t.unitId === u.id))
+  return overlap || changes
 }
 
 export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
@@ -432,6 +434,8 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     // Die Kürzung bei verbilligter Vermietung und alles, was aus ihr folgt: je Position, Kostenart und Gruppe der
     // abziehbare und der gekürzte Teil, die Summe der Werbungskosten, der Überschuss.
     path: /^steuer\/[^/]+\/\d{4}\.(cheapRent\.units\[\d+\]\.(gratuitousCents|paidFactor|tenancies\[\d+\]\.(chargesCents|entgeltCents|quotePercent|verdict))|expenses\.((items|groups)\[\d+\]\.(categories\[\d+\]\.)?)?(deductibleCents|gratuitousCents)|surplus(Paid|Received|Soll)Cents)$/,
+    // Dazu gehören die späteren Korrekturen an derselben Aufteilung: #1405 (Zimmer hinter dem Hauptzähler), #1406 (Zeit ohne
+    // Einheit in der Basis), #1410 (Wohnung mit Zimmern zeitweise außerhalb) und #1411 (Wohnung beim Personenschlüssel).
     // Nur im Jahr eines Kaufs oder Verkaufs (nach dem Verkauf auch später, siehe `ownedPartOfYear`) und nur mit
     // verbilligter Vermietung. In der Sache, am ganzen Blatt des Jahres: die Summenproben der Kürzung (`taxSumsHold`), die
     // Quote nach ihrer Definition (`cheapRentHolds`), und der Überschuss ändert sich genau um das, was an Werbungskosten
@@ -755,8 +759,9 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     kinds: ['abrechnung', 'export', 'probelauf', 'rohwerte', 'steuer'],
     path: /^(abrechnung|export|probelauf|rohwerte|steuer)\/[^/]+\/[^/.[{]+(\.json)?(\[\d+\]\.lines\[\d+\]\.(cents|exact)|\.notices\{[-+]meter\.unit-partial@[^}]+\}|\.selfUsedShareCents|\.landlord\.(totalCents|rows\[\d+\]\.(shareCents|landlordParts(\.length|\[\d+\]\.(cents|reason))))|\.statements\[\d+\]\.(balanceCents|totalShareCents|rows\[\d+\]\.(shareCents|steps\[\d+\]\.term)|charge\.(costsCents|exemptCents|balance\.(grossCents|netCents)))|\.claimsCents|\.tenants\[\d+\]\.balanceCents|\.expenses\.((items|groups)\[\d+\]\.(categories\[\d+\]\.)?)?(deductibleCents|privateCents|deductiblePercent)|\.surplus(Paid|Received|Soll)Cents)$/,
     // Nur an einem Bestand mit Hauptzähler und einer Position nach Verbrauch, in dem sich im Jahr der Ausgabe zwei Mietverhältnisse
-    // einer Wohnung überschneiden oder eine Wohnung mit Mietverhältnis im Lauf des Jahres außerhalb der Abrechnungseinheit ist
-    // (`occupiedDaysDiffer`). Und nur, was daraus folgt:
+    // einer Wohnung überschneiden oder eine Wohnung mit Mietverhältnis im Lauf des Jahres ihre Nutzung wechselt
+    // (`occupiedDaysDiffer`). Beide Richtungen: Bei der Überschneidung entfällt der Hinweis, und der Rest wird Eigenanteil; beim
+    // Nutzungswechsel kommt er dazu, und der Rest bleibt abziehbar. Und nur, was daraus folgt:
     //   - der Hinweis `meter.unit-partial` entfällt oder kommt dazu;
     //   - beim Vermieter wechselt der Grund einer Position nach Verbrauch (Rest des Hauptzählers, Eigenanteil, Leerstand), die
     //     Summe seiner Gründe bleibt bis auf einen Cent;
@@ -792,7 +797,7 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
       if (c.inner.endsWith('.term')) { const row = at(c.now, c.inner.slice(0, c.inner.indexOf('.steps'))); return isRecord(row) && meterItem(row.costItemId) }
       return cent
     },
-    sentence: 'Kosten nach Verbrauch hinter einem Hauptzähler: Überschnitten sich zwei Mietverhältnisse einer Wohnung, hielt Version 0.29.0 ihren Zähler für lückenhaft und ließ den Rest des Hauptzählers als abziehbaren Anteil beim Vermieter. Jetzt zählt jeder Tag je Wohnung einmal: Der Rest ist Eigenanteil der selbstgenutzten Wohnung ohne Zähler, der private Anteil in der Anlage V steigt, und der Anteil eines Mieters an der Position kann sich um einen Cent verschieben (#1408). Bitte sehen Sie Abrechnung und Anlage V dieses Zeitraums neu an.',
+    sentence: 'Kosten nach Verbrauch hinter einem Hauptzähler: Überschnitten sich zwei Mietverhältnisse einer Wohnung, hielt Version 0.29.0 ihren Zähler für lückenhaft und ließ den Rest des Hauptzählers als abziehbaren Anteil beim Vermieter. Jetzt zählt jeder Tag je Wohnung einmal: Der Rest ist Eigenanteil der selbstgenutzten Wohnung ohne Zähler, der private Anteil in der Anlage V steigt, und der Anteil eines Mieters an der Position kann sich um einen Cent verschieben. Umgekehrt bei einer Wohnung, deren Nutzung im Lauf des Zeitraums wechselte (zeitweise außerhalb der Abrechnungseinheit oder selbstgenutzt), während dort ein Mieter wohnte: Version 0.29.0 verlangte vom Zähler nur die Tage, für die der Mieter Kosten trägt. Jetzt muss er die ganze bewohnte Zeit decken; fehlt ein Teil, erscheint der Hinweis dazu, der Rest bleibt als abziehbarer Anteil beim Vermieter, und der private Anteil in der Anlage V sinkt (#1408). Bitte sehen Sie Abrechnung und Anlage V dieses Zeitraums neu an.',
     example: () => branchCase('Hauptzähler mit überschneidenden Mietverhältnissen', 1).stock,
     exampleOptions: () => branchCase('Hauptzähler mit überschneidenden Mietverhältnissen', 1).options,
   },
