@@ -88,7 +88,7 @@ if (has('--bericht')) {
 // Die Servertests, die den Kern rechnen lassen: alles, was ein Rechenmodul, die Zeitlogik oder den unabhängigen Rechner
 // einbindet. Ohne die Tests, die einen Server starten, und ohne die Vergleichsläufe selbst (die zählt der Vergleich).
 const testFiles = () => fs.readdirSync(path.join(root, 'server', 'test')).filter((name) => name.endsWith('.test.ts') && !/^(api-|kern-|kernel-)/.test(name))
-  .filter((name) => /src\/(calc|heating|dhw|co2|co2Refund|halfSplit|fuel|ownedWindow|cheapRent|outflow|rentAllocation|meterRest|caretaker|prepaymentSuggestion|propertyReturn|vacancy)\.ts|shared\/(time|degreeDays|monthRate|unitUsage|caretaker|vat)|testing\/(dayByDay|distributionStocks|branchStocks)/.test(fs.readFileSync(path.join(root, 'server', 'test', name), 'utf8')))
+  .filter((name) => /src\/(calc|heating|dhw|co2|co2Refund|halfSplit|fuel|ownedWindow|cheapRent|outflow|rentAllocation|meterRest|caretaker|prepaymentSuggestion|propertyReturn|vacancy)\.ts|shared\/(time|degreeDays|monthRate|period|unitUsage|caretaker|vat)|testing\/(dayByDay|distributionStocks|branchStocks)/.test(fs.readFileSync(path.join(root, 'server', 'test', name), 'utf8')))
   .map((name) => `test/${name}`).sort()
 
 if (has('--testverzeichnis')) {
