@@ -60,7 +60,7 @@ function allKeys(seed: number): TaxSource {
   const [a80, a100] = [amount(), amount()]
   return {
     ...base, units,
-    equipment: unitIds.map((unitId, i) => ({ id: `e${i}`, propertyId: H, unitId, kind: 'smokeAlarm' as const, label: 'RWM', quantity: 1 + int(4), installedOn: '2020-01-01', removedOn: null, ownership: 'landlord' as const, responsible: 'landlord' as const, tenantReimbursed: false })) as unknown as NonNullable<TaxSource['equipment']>,
+    equipment: unitIds.map((unitId, i) => ({ id: `e${i}`, propertyId: H, unitId, kind: 'smokeAlarm' as const, label: 'RWM', quantity: 1 + int(4), installedOn: '2020-01-01', removedOn: null, ownership: 'owned' as const, responsible: 'landlord' as const, tenantReimbursed: false })),
     meters: unitIds.map((unitId, i) => ({ id: `m${i}`, propertyId: H, name: `m${i}`, unitId, type: 'kaltwasser' as const, unit: 'm³' })) as TaxSource['meters'],
     readings: unitIds.flatMap((_, i) => [{ id: `r${i}a`, meterId: `m${i}`, date: '2025-12-31', value: 0 }, { id: `r${i}b`, meterId: `m${i}`, date: '2026-12-31', value: 10 + int(90) }]),
     costItems: [
@@ -494,7 +494,7 @@ function dayCase(kind: (typeof DAY_CASES)[number], seed: number): DayCase {
     const rows = list.flatMap((t, i) => Array.from({ length: 2 }, (_, k) => ({ unitId: t.unitId, quantity: 1 + int(3), from: k === 0 ? '2020-01-01' : day(10, 350), to: int(3) === 0 ? day(200, 360) : null, id: `e${i}${k}` })))
       .map((x) => (x.to !== null && x.to < x.from ? { ...x, to: null } : x))
     const count = (unitId: string, d: string): number => rows.reduce((x, e) => x + (e.unitId === unitId && e.from <= d && (e.to === null || d <= e.to) ? e.quantity : 0), 0)
-    const equipment = rows.map((e) => ({ id: e.id, propertyId: H, unitId: e.unitId, kind: 'smokeAlarm' as const, label: 'RWM', quantity: e.quantity, installedOn: e.from, removedOn: e.to, ownership: 'landlord' as const, responsible: 'landlord' as const, tenantReimbursed: false })) as unknown as NonNullable<TaxSource['equipment']>
+    const equipment = rows.map((e) => ({ id: e.id, propertyId: H, unitId: e.unitId, kind: 'smokeAlarm' as const, label: 'RWM', quantity: e.quantity, installedOn: e.from, removedOn: e.to, ownership: 'owned' as const, responsible: 'landlord' as const, tenantReimbursed: false }))
     return { s: { ...base, equipment, costItems: [item('x', { key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten', amountCents })] }, perDay: false, first: (d) => (here(a, d) ? count(a.unitId, d) : 0), all: (d) => sumOf((t) => count(t.unitId, d)) }
   }
   if (kind === 'degree') {
@@ -678,11 +678,11 @@ test('Rest des Hauptzählers im Kaufjahr: In der Besitzzeit kann er größer sei
 // trügen dann nichts mehr, und ein Gerätetag kostete mehr als in der Abrechnung.
 test('Nach Geräten mit Nutzungswechsel im Kaufjahr: Ein Gerätetag zählt, was er in der Abrechnung kostet', () => {
   const s = stock([tenancy('A', { prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })], [item('g', { key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten', amountCents: 36500, keyAgreedTenancyIds: ['A'] })], 65000)
-  const device = (id: string, unitId: string, quantity: number, removedOn: string | null) => ({ id, propertyId: H, unitId, kind: 'smokeAlarm' as const, label: 'RWM', quantity, installedOn: '2020-01-01', removedOn, ownership: 'landlord' as const, responsible: 'landlord' as const, tenantReimbursed: false })
+  const device = (id: string, unitId: string, quantity: number, removedOn: string | null) => ({ id, propertyId: H, unitId, kind: 'smokeAlarm' as const, label: 'RWM', quantity, installedOn: '2020-01-01', removedOn, ownership: 'owned' as const, responsible: 'landlord' as const, tenantReimbursed: false })
   const two: TaxSource = {
     ...s, units: [...s.units, { id: 'uB', propertyId: H, name: 'uB', areaM2: 50, participates: true, localRents: [] },
       { id: 'uC', propertyId: H, name: 'uC', areaM2: 50, participates: true, localRents: [], usageChanges: [{ from: '2026-07-01', usage: 'ausgenommen' as const }] }],
-    equipment: [device('a', 'uA', 1, null), device('b', 'uB', 3, '2026-01-31'), device('c', 'uC', 1, null)] as unknown as NonNullable<TaxSource['equipment']>,
+    equipment: [device('a', 'uA', 1, null), device('b', 'uB', 3, '2026-01-31'), device('c', 'uC', 1, null)],
   }
   const a = (150 * 181) / 455 + 184
   near(ownedShareOf(two, { bought: '2026-02-01' }, 'g'), (36500 * a) / (a + (150 * 181) / 455), 2, 'Kauf am 01.02.')
