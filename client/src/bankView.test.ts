@@ -184,6 +184,10 @@ describe('Sätze', () => {
     }
     expect(plain(account(off(100, '2025-06-01')))).toMatch(/^Im Auszug vom 01\.06\.2025 \(„juni\.xml“\) weichen die eingelesenen Umsätze um 1,00 € von den Salden ab/)
     // Anhaltspunkt: der eine eingelesene Umsatz über genau den Betrag
+    // #1387: Mehrere fremde Buchungen, davon vielleicht nur eine schon in Euro
+    const abroad = (count: number) => coverageText({ ...account(off(-5000)), foreignDays: [{ day: '2025-06-09', count, done: true }] })
+    expect(abroad(2)).toMatch(/liegen 2 Umsätze in fremder Währung: Steht nur ein Teil davon schon in Euro da, kann das die Abweichung erklären/)
+    expect(abroad(1)).not.toMatch(/fremder Währung/)
     const hinted = (differenceCents: number, count: number) => { const o = off(differenceCents); return account({ ...o, unbalanced: { ...o.unbalanced, candidate: { bookingDate: '2025-06-09', count } } }) }
     expect(plain(hinted(85000, 2))).toBe(`Im Auszug vom 01.06.2025 bis 30.06.2025 („juni.xml“) weichen die eingelesenen Umsätze um 850,00 € von den Salden ab: Dort fehlt ein Umsatz, oder einer steht doppelt da. Ein Anhaltspunkt: Am 09.06.2025 steht ein Eingang über genau diesen Betrag zweimal mit demselben Text da. Prüfen Sie am Auszug Ihrer Bank, ob es wirklich zwei waren.${way}`)
     expect(plain(hinted(-85000, 3))).toMatch(/Am 09\.06\.2025 steht ein Ausgang über genau diesen Betrag 3-mal mit demselben Text da\. Prüfen Sie am Auszug Ihrer Bank, ob es wirklich 3 waren\. Lesen Sie/)

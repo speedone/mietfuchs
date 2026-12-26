@@ -87,14 +87,15 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[]): Day
 
 // Geht ein Auszug mit den eingelesenen Umsätzen auf (#1384)? Die Differenz, wenn sicher nicht; `null`, wenn er aufgeht oder es
 // sich nicht sicher sagen lässt. **Kein Fehlalarm geht vor**: Der erste Tag darf fehlen (Anfangssaldo auf dem Vortag), der
-// letzte ebenso (Ende um 00:00 Uhr steht als Folgetag da). Unsicher ist es, sobald im Zeitraum etwas steht, das nicht aus einem
-// Auszug mit Salden stammt (CSV, Tagesbericht: dort kann Vorgemerktes stehen), etwas nachgebucht ist, ein Import einen Tag
-// ausgelassen hat oder ein Import ohne Buchungstage dasteht (Fassung vor den Tagessummen).
-// Eine nicht übernommene Buchung in fremder Währung, deren Tag außerhalb des Auszugs liegt (#1387), fehlt mit genau ihrem Rest.
+// letzte ebenso (Ende um 00:00 Uhr steht als Folgetag da). Unsicher ist es, sobald im Zeitraum etwas nachgebucht ist, ein Import
+// einen Tag ausgelassen hat oder ein Import ohne Buchungstage dasteht (Fassung vor den Tagessummen). Zeilen aus einer CSV-Datei
+// oder einem Tagesbericht zählen wie die eines anderen Auszugs: Nahm man sie als unsicher, blieb nach dem Zurücknehmen eines Imports
+// verschwiegen, dass seine Umsätze fehlen (#1387).
+// Eine nicht übernommene Buchung in fremder Währung (#1387) darf genau mit ihrem Rest fehlen; ist er nicht bekannt, bleibt es ungesagt.
 function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   if (i.openingBalanceCents === null || i.closingBalanceCents === null) return null
   const inRange = (date: string): boolean => compareText(i.fromDate, date) <= 0 && compareText(date, i.toDate) <= 0
-  if (index.skipping.some((o) => (o.skippedDays ?? []).some((x) => inRange(x.day)))) return null
+  if (index.skipping.some((o) => (o.skippedDays ?? []).some((x) => !x.foreign && inRange(x.day)))) return null
   // Nachgebuchtes steht mit seinem Buchungstag da, die Bank hat es aber an einem Tag im Zeitraum seines Imports gebucht. Jeder
   // Auszug, der diesen Zeitraum berührt, kann den Umsatz in seinen Salden haben, ohne dass er an einem seiner Tage steht: der
   // Import selbst und jeder überlappende, über den der Umsatz zuerst eingelesen wurde oder der ihn nur bestätigt hat.
@@ -105,34 +106,31 @@ function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   // Miete eine Woche früher); deshalb bleibt es dabei.
   if (index.late.some((o) => compareText(o.fromDate, i.toDate) <= 0 && compareText(i.fromDate, o.toDate) <= 0)) return null
   const within = index.between(i.fromDate, i.toDate)
-  for (const d of within) {
-    const owner = index.byId.get(d.importId)
-    if (!owner || owner.format === 'csv' || owner.format === 'camt.052' || owner.openingBalanceCents === null || owner.closingBalanceCents === null) return null
-    if (compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0) return null
-  }
+  if (within.some((d) => !index.byId.has(d.importId))) return null
   const expected = i.closingBalanceCents - i.openingBalanceCents
   const rest = foreignRestOf(i)
+  if (rest === 0 && i.skippedDays?.some((s) => s.foreign)) return null
   const net = (list: readonly DaySum[]): number => list.reduce((sum, d) => sum + d.creditCents - d.debitCents, 0)
-  // Sicher zum Auszug gehört nur, was er selbst zu seinen inneren Tagen gebracht hat. Am ersten und am letzten Tag kann jede Zeile
-  // dazugehören oder nicht (Anfangssaldo auf dem Vortag, Ende um 00:00 Uhr als Folgetag), und was ein anderer Auszug zu einem Tag
-  // gebracht hat, ist entweder dasselbe (er wurde zuerst eingelesen) oder dort nachgebucht. Nur wenn keine Auswahl dieser Zeilen
-  // aufgeht, fehlt sicher etwas oder steht doppelt da; bei zu vielen solchen Zeilen bleibt es ungesagt.
-  const sure = (d: DaySum): boolean => d.importId === i.id && d.date !== i.fromDate && d.date !== i.toDate
-  const inner = net(within.filter(sure))
-  const open = within.filter((d) => !sure(d)).map((d) => d.creditCents - d.debitCents).filter((cents) => cents !== 0)
+  const fits = (sum: number): boolean => sum === expected || sum === expected - rest
+  // Was der Auszug selbst gebracht hat, steckt in seinen Salden. Am ersten und am letzten Tag kann eine Zeile eines anderen
+  // dazugehören oder nicht (Anfangssaldo auf dem Vortag, Ende um 00:00 Uhr als Folgetag); an den Tagen dazwischen ist sie dasselbe
+  // (er wurde zuerst eingelesen) oder dort nachgebucht. Nur wenn keine Auswahl dieser Zeilen aufgeht, fehlt sicher etwas.
+  // Bei vielen gelten nur die Randtage als offen; sonst bliebe ein langer Auszug über mehrere kurze ungeprüft.
+  const others = within.filter((d) => d.importId !== i.id && d.creditCents !== d.debitCents)
+  const open = others.length <= 12 ? others : others.filter((d) => d.date === i.fromDate || d.date === i.toDate)
   if (open.length > 12) return null
+  const sure = net(within.filter((d) => !open.includes(d)))
   for (let pick = 0; pick < 1 << open.length; pick++) {
-    const missing = expected - open.reduce((sum, cents, k) => (pick & (1 << k) ? sum + cents : sum), inner)
-    if (missing === 0 || missing === rest) return null
+    if (fits(open.reduce((sum, d, k) => (pick & (1 << k) ? sum + d.creditCents - d.debitCents : sum), sure))) return null
   }
   // Ein Auszug, der seinen Beginn zurückdatiert (camt.053 mit PRCD: der Tag des vorigen Endsaldos, über ein Wochenende auch Tage
   // davor): Schließt er mit seinem Anfangssaldo an den Endsaldo eines früheren an, zählen nur die Tage danach.
   for (const o of index.byClosing.get(i.openingBalanceCents) ?? []) {
     if (o.id === i.id || compareText(o.toDate, i.fromDate) < 0 || compareText(o.toDate, i.toDate) >= 0) continue
     const after = within.filter((d) => compareText(d.date, o.toDate) > 0)
-    if (net(after) === expected || net(after.filter((d) => d.date !== i.toDate)) === expected) return null
+    if (fits(net(after)) || fits(net(after.filter((d) => d.date !== i.toDate)))) return null
   }
-  return net(within) - expected
+  return net(within) - expected + rest
 }
 
 // Was laut den Salden auf die nicht übernommenen Buchungen in fremder Währung entfällt (#1387); 0, wenn keine oder unbekannt

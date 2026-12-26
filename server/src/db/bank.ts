@@ -120,7 +120,7 @@ export async function updateBankAccount(db: Database, id: string, body: Record<s
 // einlesen. Nicht, solange ein Umsatz daraus zugeordnet ist: Die Zahlung bliebe, und der Umsatz fehlte.
 export async function removeBankImport(db: Database, id: string): Promise<void> {
   await db.transaction(async (tx) => {
-    const [found] = await tx.select({ id: bankImports.id }).from(bankImports).where(eq(bankImports.id, id))
+    const [found] = await tx.select({ id: bankImports.id, accountId: bankImports.accountId }).from(bankImports).where(eq(bankImports.id, id))
     if (!found) throw new BankError(404, 'Diesen Import gibt es nicht mehr. Bitte laden Sie die Seite neu.')
     const transactionIds = (await tx.select({ id: bankTransactions.id }).from(bankTransactions).where(eq(bankTransactions.importId, id))).map((t) => t.id)
     for (let i = 0; i < transactionIds.length; i += CHUNK) {
@@ -128,7 +128,11 @@ export async function removeBankImport(db: Database, id: string): Promise<void> 
         .where(inArray(bankTransactionLinks.transactionId, transactionIds.slice(i, i + CHUNK))).limit(1)
       if (linked.length > 0) throw new BankError(409, IMPORT_LINKED_TEXT)
     }
+    // Brachte er zu einem Tag Umsätze, kann darunter eine Buchung in fremder Währung in Euro gewesen sein: Der erledigte Hinweis
+    // eines anderen Imports geht wieder auf (#1387)
+    const dates = new Set((await tx.select({ date: bankDays.date }).from(bankDays).where(eq(bankDays.importId, id))).map((d) => d.date))
     await tx.delete(bankImports).where(eq(bankImports.id, id))
+    await markForeignDays(tx, found.accountId, (day) => dates.has(day), false)
   })
 }
 
@@ -421,15 +425,20 @@ export async function removeBankLink(db: Database, id: string, deleteTarget: boo
   })
 }
 
+// Setzt `done` an allen Hinweisen eines Kontos zu den gemeinten Tagen; `false`, wenn es keinen gibt
+async function markForeignDays(tx: Executor, accountId: string, meant: (day: string) => boolean, done: boolean): Promise<boolean> {
+  const own = (await tx.select().from(bankImports).where(eq(bankImports.accountId, accountId))).filter((i) => i.skippedDays?.some((s) => s.foreign && meant(s.day)))
+  for (const i of own) {
+    const skippedDays = (i.skippedDays ?? []).map(({ done: before, ...s }) => ({ ...s, ...((s.foreign && meant(s.day) ? done : before) ? { done: true as const } : {}) }))
+    if (JSON.stringify(skippedDays) !== JSON.stringify(i.skippedDays)) await tx.update(bankImports).set({ skippedDays }).where(eq(bankImports.id, i.id))
+  }
+  return own.length > 0
+}
+
 // Den Hinweis zu Buchungen in fremder Währung an einem Tag (#1387) erledigen oder wieder öffnen. Es steht am Import und fällt mit ihm.
 export async function setForeignDayDone(db: Database, accountId: string, day: string, done: boolean): Promise<void> {
   await db.transaction(async (tx) => {
-    const own = (await tx.select().from(bankImports).where(eq(bankImports.accountId, accountId))).filter((i) => i.skippedDays?.some((s) => s.day === day && s.foreign))
-    if (own.length === 0) throw new BankError(404, 'Diesen Hinweis gibt es nicht mehr. Bitte laden Sie die Seite neu.')
-    for (const i of own) {
-      const skippedDays = (i.skippedDays ?? []).map(({ done: before, ...s }) => ({ ...s, ...((s.day === day && s.foreign ? done : before) ? { done: true as const } : {}) }))
-      await tx.update(bankImports).set({ skippedDays }).where(eq(bankImports.id, i.id))
-    }
+    if (!await markForeignDays(tx, accountId, (d) => d === day, done)) throw new BankError(404, 'Diesen Hinweis gibt es nicht mehr. Bitte laden Sie die Seite neu.')
     if (!done) await retitleCurrentGroup(tx, 'Hinweis zu fremder Währung wieder geöffnet')
   })
 }

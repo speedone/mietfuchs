@@ -337,7 +337,10 @@ export function coverageText(a: Pick<BankAccountInfo, 'coverage' | 'openLines' |
     const direction = u.differenceCents > 0 ? 'Eingang' : 'Ausgang'
     // Auch zwei gleiche Umsätze können beide echt sein; der Satz fragt deshalb und rät nicht zum Löschen
     const hint = !k ? '' : ` Ein Anhaltspunkt: Am ${germanDay(k.bookingDate)} steht ein ${direction} über genau diesen Betrag ${k.count === 2 ? 'zweimal' : `${k.count}-mal`} mit demselben Text da. Prüfen Sie am Auszug Ihrer Bank, ob es wirklich ${k.count === 2 ? 'zwei' : k.count} waren.`
-    return `Im Auszug ${span} („${u.fileName}“) weichen die eingelesenen Umsätze um ${fmtEuro(Math.abs(u.differenceCents))} von den Salden ab: Dort fehlt ein Umsatz, oder einer steht doppelt da.${hint}`
+    // #1387: Bekannt ist nur, was die Salden für alle fremden Buchungen zusammen ergeben
+    const abroad = (a.foreignDays ?? []).reduce((sum, d) => sum + (u.fromDate <= d.day && d.day <= u.toDate ? d.count : 0), 0)
+    const partly = abroad < 2 ? '' : ` In diesem Zeitraum liegen ${abroad} Umsätze in fremder Währung: Steht nur ein Teil davon schon in Euro da, kann das die Abweichung erklären; vergleichen Sie dann zuerst die Beträge mit dem Auszug Ihrer Bank.`
+    return `Im Auszug ${span} („${u.fileName}“) weichen die eingelesenen Umsätze um ${fmtEuro(Math.abs(u.differenceCents))} von den Salden ab: Dort fehlt ein Umsatz, oder einer steht doppelt da.${hint}${partly}`
       + ' Lesen Sie die Datei zuerst noch einmal ein: Das holt einen fehlenden Umsatz nach und ändert sonst nichts. Bleibt der Hinweis, sichern Sie Ihre Daten, lösen Sie die Zuordnungen dieses Auszugs mit „Lösen, Zahlung behalten“, nehmen Sie ihn unten mit „Zurücknehmen …“ zurück und lesen Sie ihn neu ein; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt die Schritte.'
   }
   if (c === null) return 'Ob das Konto lückenlos eingelesen ist, lässt sich erst mit Auszügen sagen, die Anfangs- und Endsaldo nennen.'

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import AdmZip from 'adm-zip'
 import type { BankAccountInfo, BankImportDecision, BankImportPreview } from '../../shared/types.ts'
 import { startServer, type Server } from '../testing/api.ts'
+import { newest, revert } from '../testing/revert.ts'
 
 const OWN = 'DE89370400440532013000'
 type Row = { day: string; cents: number; ccy?: string; amount?: string; details?: string; unreadable?: true }
@@ -287,3 +288,33 @@ test('#1387 ein weiterer Auszug überlappt den mit der fremden Buchung: nach „
     assert.deepEqual([b?.coverage, b?.foreignDays?.[0]?.done], [whole, true])
   })
 })
+
+test('#1387 der Import, der die Umsätze brachte, wird zurückgenommen: das Konto ist nicht lückenlos, der Hinweis wieder offen', () => withServer(async (s) => {
+  const lines = [':61:2506030603C850,00NTRFNONREF', ':86:166?00GUTSCHRIFT?20Miete', ':61:2506090609D43,21NMSCNONREF', ':86:005?00LASTSCHRIFT?20Hotel', ':61:2506150615D70,00NDDTNONREF', ':86:005?00LASTSCHRIFT?20Gas']
+  await read(s, mt940(lines, '1736,79'), 'juni.sta')
+  assert.equal((await booked(s)).length, 3)
+  const june = camt([RENT, DOLLAR, GAS])
+  // Hat der Auszug schon alle Umsätze, bringt er nur den Hinweis; je nach Text fragt er nach, ob es dieselben sind
+  const { questions } = await (await send(s, 'import/plan', june, 'juni.xml')).json() as BankImportPreview
+  await read(s, june, 'juni.xml', 'rental', questions.flatMap((q): BankImportDecision[] => (q.type === 'line' ? [{ type: 'line', key: q.key, separate: false }] : [])))
+  assert.equal((await booked(s)).length, 3)
+  const [a] = await accounts(s)
+  const put = await fetch(`${s.base}/api/bank/accounts/${a?.id}/foreign-days/2025-06-09`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ done: true }) })
+  assert.equal(put.status, 200)
+  assert.deepEqual((await accounts(s))[0]?.coverage, { from: '2025-06-01', to: '2025-06-30' })
+  await s.api(`/api/bank/imports/${a?.imports.find((i) => i.fileName === 'juni.sta')?.id}`, { method: 'DELETE' })
+  const [b] = await accounts(s)
+  assert.equal((await booked(s)).length, 0)
+  assert.deepEqual(b?.coverage && 'unbalanced' in b.coverage && b.coverage.unbalanced.differenceCents, -78_000)
+  assert.deepEqual(b?.foreignDays, [{ day: '2025-06-09', count: 1, rest: JUNE }])
+  // Rückgängig im Verlauf bringt Umsätze und „Erledigt“ zusammen zurück
+  await revert(s, (await newest(s)).id)
+  const [back] = await accounts(s)
+  assert.deepEqual([(await booked(s)).length, back?.foreignDays?.[0]?.done, back?.coverage], [3, true, { from: '2025-06-01', to: '2025-06-30' }])
+  await revert(s, (await newest(s)).id)
+  assert.equal((await booked(s)).length, 0)
+  // Der genannte Weg wirkt: noch einmal eingelesen sind die Umsätze da
+  await read(s, june, 'juni.xml')
+  const [c] = await accounts(s)
+  assert.deepEqual([await booked(s), c?.coverage], [inEuro, { from: '2025-06-01', to: '2025-06-30' }])
+}))

@@ -221,7 +221,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kontoauszug: „Konto lückenlos eingelesen“ prüfte nur, ob die Salden der Auszüge aneinander anschließen, nicht, ob die
   eingelesenen Umsätze eines Auszugs zu seinen Salden passen. Fehlte in einem Auszug ein Umsatz oder stand einer doppelt da,
   hieß das Konto trotzdem lückenlos. Jetzt nennt Mietfuchs den Auszug und die Differenz und sagt, wie Sie es beheben. Der Weg
-  dorthin kostet keine Zahlung; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt ihn Schritt für Schritt. Wo es
+  dorthin kostet keine Zahlung; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt ihn Schritt für Schritt. Das
+  gilt auch, wenn Sie einen Import zurücknehmen und ein anderer Auszug dieselben Tage enthält: Seine Umsätze fehlen dann, und der
+  übrige Auszug bringt sie, wenn Sie ihn noch einmal einlesen ([#1387](https://github.com/speedone/mietfuchs/issues/1387)). Wo es
   sich nicht sicher sagen lässt, bleibt die bisherige Aussage. Betroffen ist auch 0.29.0; an Umsätzen und Zahlungen ändert
   sich nichts ([#1384](https://github.com/speedone/mietfuchs/issues/1384)).
 - Kontoauszug: Eine einzige Buchung in fremder Währung verhinderte, dass Mietfuchs den Auszug übernahm; damit fehlten auch alle
