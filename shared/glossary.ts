@@ -1095,6 +1095,7 @@ export const GLOSSARY = {
     topic: 'operation',
     title: 'Lückenlos eingelesen',
     short: 'Der Satz am Konto sagt, für welchen Zeitraum Mietfuchs jeden Auszug kennt: Die Salden schließen aneinander an, kein Tag fehlt, und die Umsätze passen zu den Salden. Dafür braucht es Auszüge mit Anfangs- und Endsaldo; camt.052 ohne Salden zählt nicht mit. Über Ihre Einnahmen sagt er nichts: Eine Miete auf ein anderes Konto oder bar fehlt trotzdem.',
+    more: ['Solange ein Hinweis zu fremder Währung offen ist, heißt das Konto nicht lückenlos.'],
     example: 'Sie lesen die Auszüge von Januar bis März ein, den Februar aber nicht. Die Karte sagt dann: „Zwischen 31.01.2026 und 01.03.2026 fehlt ein Auszug oder die Salden schließen nicht an.“ Lesen Sie den Februar nach, steht da „Konto lückenlos eingelesen vom 01.01.2026 bis 31.03.2026.“',
     needed: 'Wenn Sie sicher sein wollen, dass Ihnen kein Eingang auf diesem Konto entgangen ist, etwa vor der Steuererklärung.',
   },

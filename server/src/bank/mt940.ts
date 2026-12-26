@@ -19,7 +19,7 @@
 import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { checkIban } from '../../../shared/iban.ts'
 import {
-  checkBalance, clip, clipEntry, clipOrNull, decimalToCents, fingerprintOf, normalizeIban, squash, TEXT_LIMITS,
+  checkBalance, clip, clipEntry, clipOrNull, decimalToCents, fingerprintOf, foreignAccountText, normalizeIban, squash, TEXT_LIMITS,
   type BankEntry, type BankProblem, type BankReadResult, type BankStatement,
 } from './statement.ts'
 
@@ -272,6 +272,7 @@ export function readMt940(text: string, name = 'Datei'): BankReadResult {
   }
 
   const reportedAccounts = new Set<string>()
+  const foreignAccounts = new Set<string>()
   groups.forEach((group, gi) => {
     const get = (tag: string) => group.find((f) => f.tag === tag)?.value.trim()
     const statementId = clipOrNull(get('28C') ?? get('28') ?? get('20') ?? null, TEXT_LIMITS.reference)
@@ -319,8 +320,9 @@ export function readMt940(text: string, name = 'Datei'): BankReadResult {
       })
     }
     if (currency !== 'EUR') {
-      result.problems.push({ where: label, message: `Der Auszug ist in ${currency ?? 'unbekannter Währung'}; Mietfuchs führt nur Euro.` })
-      result.statements.push(statement)
+      if (currency === null) result.problems.push({ where: label, message: 'Der Auszug ist in unbekannter Währung; Mietfuchs führt nur Euro.' })
+      else if (!foreignAccounts.has(`${account}|${currency}`)) result.problems.push({ where: label, message: foreignAccountText(currency) })
+      if (currency !== null) foreignAccounts.add(`${account}|${currency}`)
       return
     }
 
@@ -330,6 +332,7 @@ export function readMt940(text: string, name = 'Datei'): BankReadResult {
       n++
       const where = `${label}, Umsatz ${n}`
       const entry = readLine61(f.value, group[i + 1]?.tag === '86' ? group[i + 1].value : undefined, where, result.problems, accountIban)
+      // Der Betrag steht immer in der Währung des Kontos. Ein anderer Kennbuchstabe als „R“ belegt keine fremde Buchung (#1387)
       if (entry) statement.entries.push(entry)
     })
     checkBalance(statement, label, result.problems)

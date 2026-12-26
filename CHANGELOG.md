@@ -224,6 +224,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   dorthin kostet keine Zahlung; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt ihn Schritt für Schritt. Wo es
   sich nicht sicher sagen lässt, bleibt die bisherige Aussage. Betroffen ist auch 0.29.0; an Umsätzen und Zahlungen ändert
   sich nichts ([#1384](https://github.com/speedone/mietfuchs/issues/1384)).
+- Kontoauszug: Eine einzige Buchung in fremder Währung verhinderte, dass Mietfuchs den Auszug übernahm; damit fehlten auch alle
+  Umsätze in Euro. Jetzt werden die Umsätze in Euro eingelesen. Nennt die Bank zur Buchung den Eurobetrag und bestätigen ihn die
+  Salden, zählt er. Sonst nennt die Vorschau Tag, Betrag und Währung, und unter „Konten“ steht ein Hinweis mit dem Tag und, wenn
+  der Auszug Salden hat, dem Betrag in Euro. Sie sehen nach, ob der Umsatz schon dasteht, erfassen ihn sonst von Hand und klicken
+  auf „Erledigt“; das lässt sich wieder öffnen. Bis dahin heißt das Konto nicht lückenlos. Passen die Salden nicht dazu oder
+  enthält ein Auszug Ein- und Ausgänge in fremder Währung, wird er weiter nicht übernommen. Ein Konto, das ganz in fremder Währung
+  geführt wird, lehnt Mietfuchs mit einem verständlichen Satz ab. Betroffen ist auch 0.29.0
+  ([#1387](https://github.com/speedone/mietfuchs/issues/1387)).
 - Kontoauszug: Überlappen sich zwei Auszüge nur teilweise, etwa 01.06. bis 10.06. und 08.06. bis 20.06., meldete Mietfuchs
   eine Lücke „zwischen 10.06. und 08.06.“, obwohl kein Umsatz fehlte, und das Konto galt nie als lückenlos eingelesen. Jetzt
   schließen solche Auszüge an, wenn ihre Salden zu den eingelesenen Umsätzen passen; passen sie nicht, nennt Mietfuchs die Tage

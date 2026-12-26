@@ -85,7 +85,7 @@ test('#1018 ein Tag mit Vorgemerktem oder Unlesbarem bleibt ganz aus, eine fremd
   assert.deepEqual(entries(r).map((e) => e[1]), [1000, 4000])
   assert.match(notes(r), /Zeile 6: „zehn“.* Der 02\.02\.2026 bleibt deshalb ganz aus/)
   assert.match(notes(r), /Am 03\.02\.2026 fehlt noch ein vorgemerkter Umsatz.* ab dem 03\.02\.2026 herunter/)
-  assert.match(notes(r), /nur Euro\. Nicht eingelesen: USD in Zeile 8/)
+  assert.match(notes(r), /Zeile 8: Nicht eingelesen wird eine Buchung in fremder Währung, denn Mietfuchs führt nur Euro: Eingang über 50,00 USD am 01\.02\.2026/)
   assert.match(read(CAMT_HEAD + camtRow('04.02.26', '10,00') + camtRow('32.02.26', '10,00')).preview.problem ?? '', /Zeile 3.*Buchungstag/)
 })
 

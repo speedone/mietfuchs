@@ -730,6 +730,17 @@ function notesText(raw: string): string {
   return raw
 }
 
+// Ausgelassene Tage einer Datei der Bank (#1018), als JSON-Liste mit `day`. Mit `foreign` (#1387) ist der Tag eingelesen, nur
+// Umsätze in fremder Währung fehlen.
+function skippedDaysWords(value: string): string {
+  try {
+    const days = JSON.parse(value) as { day: string; foreign?: number; done?: true }[]
+    return days.map((d) => `${fmtDate(d.day)}${d.foreign ? ` (nur ${d.foreign === 1 ? 'ein Umsatz' : `${d.foreign} Umsätze`} in fremder Währung${d.done ? ', erledigt' : ''})` : ''}`).join(', ') || value
+  } catch {
+    return value
+  }
+}
+
 // `table` und `refs` sind optional, damit sich ein einzelner Wert auch ohne Zusammenhang lesen lässt.
 export function formatValue(column: string, value: unknown, table?: string, refs?: Record<string, string>): string {
   // Meldungen (#893): ohne Art ist der Eintrag ein Schaden.
@@ -758,8 +769,7 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   if (column === 'report' && table === 'report_views') return reportTitle(String(value))
   if (column === 'settings' && table === 'report_views' && typeof value === 'string') return settingsWords(value)
   if (column === 'e_invoice_notes' && typeof value === 'string') return notesText(value)
-  // Ausgelassene Tage einer CSV-Datei der Bank (#1018), als JSON-Liste mit `day`
-  if (column === 'skipped_days' && typeof value === 'string') return [...value.matchAll(/"day":"(\d{4}-\d{2}-\d{2})"/g)].map((m) => fmtDate(m[1] ?? '')).join(', ') || value
+  if (column === 'skipped_days' && typeof value === 'string') return skippedDaysWords(value)
   if (typeof value === 'string' && ISO_MONTH.test(value) && MONTH_COLUMNS.has(column)) return column === 'period' ? `ab ${monthLabel(value)}` : monthLabel(value)
   if (typeof value === 'string') {
     const labels = (table ? TABLE_ENUM_LABELS[table]?.[column] : undefined) ?? ENUM_LABELS[column]
