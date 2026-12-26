@@ -35,8 +35,11 @@ export function dayFieldPaths(collections: readonly string[]): string[] {
     for (const path of asked) found.add(path)
     nested = new Set([...nested, ...asked])
   }
-  return [...found].sort()
+  // Gefragt wird auch nach Feldern, die nur den Eintrag benennen (Name, Kennung, Betrag). Einen Tag trägt, was nach
+  // seinem Namen einen trägt: dieselbe Regel wie `DayName` in readableDays.ts, die der Übersetzer dort erzwingt.
+  return [...found].filter((path) => !/\.(toString|valueOf)$/.test(path) && DAY_NAME.test(path.slice(path.lastIndexOf('.') + 1))).sort()
 }
+const DAY_NAME = /^(date|on|from|to|until|since|start|end|day|month)$|(Date|On|From|To|Until|Since|Start|End|At|Day|Month|Override|Use|For)$/
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const MONTH = /^\d{4}-\d{2}$/
