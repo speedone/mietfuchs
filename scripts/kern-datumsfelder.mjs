@@ -1,10 +1,10 @@
 // Feldversuch zu krummen Tagen (#1340, #1343, server/testing/dayFieldProbe.ts): setzt an jedem Datumsfeld der Bestände
-// einen fehlenden, einen leeren und einen krummen Wert ein („2025-03“ statt eines Tages) und rechnet den Bestand auf
+// einen fehlenden, einen leeren und einen krummen Wert ein („2025-03“ statt eines Tages), dazu den 30.02. und den 31.04. und rechnet den Bestand auf
 // dem festgehaltenen Stand kernBasis und auf dem Kern von heute, über den Weg des Betriebs. Vor jedem Umbauschritt und
 // danach laufen lassen: Jede Abweichung heißt, dass der Umbau etwas ändert, das ein Bestand erreichen kann (der eine
 // rechnet, wo der andere ablehnt, oder der Satz der Ablehnung ist ein anderer).
 //
-//   node scripts/kern-datumsfelder.mjs                 alles, rund zehn Minuten
+//   node scripts/kern-datumsfelder.mjs                 alles, rund fünfzehn Minuten
 //   for i in 1 2 3; do node scripts/kern-datumsfelder.mjs --teil $i/3 & done; wait
 //   node scripts/kern-datumsfelder.mjs --felder         nur die Liste: welche Datumsfelder des Modells (laut
 //                                                       server/src/readableDays.ts) in keinem Bestand vorkommen

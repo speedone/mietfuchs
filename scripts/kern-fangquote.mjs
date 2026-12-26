@@ -19,6 +19,7 @@
 //      --je N        Stichprobe: N Fehler je Bereich (Modul, in calc.ts der Abschnitt), sonst --alle
 //      --dateien     nur Fehler in diesen Modulen         --fehler <kennung>   nur dieser eine
 //      --muster <regex>   nur Fehler in Zeilen, auf deren Quelltext das Muster passt (etwa die Datumshelfer)
+//      --offene-aus <dateien>   nur die Fehler, die in diesen Ergebnissen übersehen wurden
 //      --ohne-lang   nach der CI aufhören                 --alles   nicht nur die Eingaben laut Verzeichnis, sondern jede
 //   2b. Zu den übersehenen Fehlern eine Eingabe suchen, an der sie auffallen (je Fehler höchstens so viele Sekunden):
 //        node scripts/kern-fangquote.mjs --suchen 60 --aus /tmp/fang-1.jsonl,/tmp/fang-2.jsonl --funde /tmp/funde.jsonl --nach /tmp/suche.jsonl
@@ -143,6 +144,12 @@ if (arg('--zeilen') !== undefined) {
   }
   faults = faults.filter((f) => changed.get(repoPath(f.file))?.has(f.line))
 }
+if (arg('--offene-aus') !== undefined) {
+  // Nur die Fehler, die ein früherer Lauf übersehen hat (nachmessen, nachdem Fälle dazugekommen sind).
+  const open = new Set()
+  for (const file of (arg('--offene-aus') ?? '').split(',')) for (const line of fs.readFileSync(file, 'utf8').split('\n')) if (line.trim() !== '') { const r = JSON.parse(line); if (r.outcome !== 'ci' && r.outcome !== 'tests' && r.outcome !== 'ungueltig') open.add(r.id) }
+  faults = faults.filter((f) => open.has(f.id))
+}
 if (has('--zaehlen')) { console.log(`${faults.length} Fehler`); process.exit(0) }
 if (arg('--fehler') !== undefined) faults = faults.filter((f) => f.id === arg('--fehler'))
 else if (!has('--alle')) faults = sampleFaults(faults, Number(arg('--je') ?? '12'), Number(arg('--seed') ?? '1'))
@@ -209,7 +216,13 @@ if (arg('--suchen') !== undefined) {
       child.on('close', () => { clearTimeout(timer); const line = buffer.split('\n').find((l) => l.startsWith('=')); resolve(line ? JSON.parse(line.slice(1)) : { hang: true }) })
       child.stdin.end(JSON.stringify({ ids, known, seconds, seed: Number(arg('--seed') ?? '1') }))
     })
-    const found = result.line !== undefined ? 'neu' : result.known !== undefined ? 'bekannt' : result.hang ? 'hängt' : 'nichts'
+    // Ein Fund zählt nur, wenn der Aufruf ohne eingesetzten Fehler dasselbe ergibt wie der Stand; sonst zeigte er an
+    // jedem Fehler eine Abweichung, die mit dem Fehler nichts zu tun hat.
+    if (result.line !== undefined) {
+      const clean = spawnSync(process.execPath, [path.join(testing, 'faultSearch.ts')], { cwd: path.join(root, 'server'), input: JSON.stringify({ ids: [], known: [result.line], seconds: 0, seed: 0 }), encoding: 'utf8', env: { ...process.env, KERN_FEHLER: 'null' } })
+      if (!/^=\{\}$/m.test(clean.stdout)) { result.line = undefined; result.baseline = true }
+    }
+    const found = result.line !== undefined ? 'neu' : result.known !== undefined ? 'bekannt' : result.hang ? 'hängt' : result.baseline ? 'weicht-ohne-fehler-ab' : 'nichts'
     if (result.line !== undefined) fs.appendFileSync(finds, `${result.line}\n`)
     counts[found] = (counts[found] ?? 0) + 1
     fs.appendFileSync(out, `${JSON.stringify({ id, found, tries: result.tries, plain: result.plain, changes: result.changes, bases: ids.length, failed: result.failed })}\n`)
