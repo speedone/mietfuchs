@@ -14,8 +14,8 @@ Abrechnung), Personentage mit Leerstand, Zähler mit dem Verbrauch je Sparte. `c
 nichts davon selbst. [readings.ts](../../server/src/kernel/readings.ts) trägt die Rechnung an den Ablesungen eines Zählers
 (Segmente, Verbrauch, Tagesabdeckung) und `readingsByMeter`, die eine Gruppierung je Zähler für Abrechnung, Besitzzeit,
 Zählerübersicht und Verbrauch je Einheit. [notices.ts](../../server/src/kernel/notices.ts) trägt die Tabelle der
-Hinweiscodes. Kein Baustein bindet calc.ts ein (kernel-richtung.test.ts); calc.ts reicht nur die Namen weiter, die Tests
-und Routen dort kennen.
+Hinweiscodes. Kein Baustein bindet calc.ts ein (kernel-richtung.test.ts), und calc.ts reicht keinen von ihnen weiter: Routen,
+übrige Module und Tests nehmen, was sie brauchen, unmittelbar aus dem Baustein.
 
 - **`persons()` und `meters()` rechnen erst beim Aufruf** (kernel-context.test.ts), und `computeSettlement` ruft sie an
   der Stelle, an der die Werte früher entstanden. Für `persons()` hängt daran eine Ausgabe: Bei Leerstand fragt die
