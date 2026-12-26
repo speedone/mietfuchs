@@ -96,6 +96,20 @@ test('Personenschlüssel: Personentage der Mieter, eine Person je Leerstandstag 
   assert.equal(shareOf(report(s), 'p'), 88868)
 })
 
+test('Personenschlüssel: Was eine Wohnung ist, entscheidet die Besitzzeit wie die Abrechnung, nach den Mietverhältnissen mit Kostentagen (#1411)', () => {
+  // Müll nach Personen, 1.095 €, ein Euro je Personentag, gekauft am 01.08. (153 Tage Besitz). A: 2 Personen, 730 Personentage,
+  // in der Besitzzeit 153/365 davon (306 €). B: 1 Person bis 10.12. (344 Tage, davon 132 ab 01.08.), danach steht die Wohnung
+  // 21 Tage leer: 21 Personentage Leerstand, alle in der Besitzzeit. uK hat keine Fläche, ist im Januar vermietbar und leer und
+  // ab 01.02. außerhalb; ihr Mietverhältnis beginnt erst am 01.02. und trägt keinen Tag Kosten. Sie ist keine Wohnung, ihr leerer
+  // Januar kein Leerstand. In der Besitzzeit: 306 + 132 + 21 = 459 €, Anteil A = 1.095 € × 306 / 459 = 730,00 €.
+  // Zählte der Januar von uK als Leerstand (52 statt 21 Personentage), wären es 750,47 €.
+  const units = [unit('uA', CHEAP), unit('uB'), unit('uK', { areaM2: 0, usageChanges: [{ from: '2026-02-01', usage: 'ausgenommen' }] })]
+  const tenancies = [tenancy('A', { persons: 2 }), tenancy('B', { end: '2026-12-10' }), tenancy('K', { unitId: 'uK', start: '2026-02-01' })]
+  const s = stock(units, tenancies, [item('p', { key: 'persons', amountCents: 109500 })], { properties: [{ id: H, kind: 'mfh', cableBuiltBeforeDec2021: null, ownershipTransferOn: '2026-08-01' }] })
+  assert.deepEqual(settled(s, 'p'), { A: 73000, B: 34400, vacancy: 2100 })
+  assert.equal(shareOf(report(s), 'p'), 73000)
+})
+
 // ---------- Gerätetage ----------
 
 type Device = NonNullable<TaxSource['equipment']>[number]

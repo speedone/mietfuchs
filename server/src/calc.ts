@@ -161,7 +161,7 @@ import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import { fmtDay, makeNotice, noticeLevel, type NoticeCode } from './kernel/notices.ts'
 import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, measuredUnitIds, measuresType, meterSegments, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
-import { boundsIn, buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type ConsumptionByType, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
+import { boundsIn, buildContext, occupiedDays, once, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type ConsumptionByType, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
@@ -357,10 +357,14 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
   const measure = (r: Span): number => (table ? degreeDayPermille([r], table) : daysOf(r))
 
   // Personentage: Mieter mit ihrer Staffel, Eigennutzung mit den eigenen Personen, eine leere Wohnung mit einer Person (#177)
-  const dwelling = new Set(snapshot.units.filter((u) => u.areaM2 > 0 || (usageRanges(u, 'eigen', year).length > 0 && selfPersonsOf(u) > 0)
-    || snapshot.tenancies.some((t) => t.unitId === u.id && personDaysInPeriod(t, year.from, year.to) > 0)).map((u) => u.id))
+  // **Was eine Wohnung ist und mit wie vielen Personen ein Leerstandstag zählt, entscheidet der Kontext der Abrechnung**
+  // (`isDwelling`, `vacancyPersons` in kernel/context.ts), nicht eine zweite Regel hier (#1411): nach den Mietverhältnissen mit
+  // Kostentagen, und mit dem Wert aus dem Rechtsregister. Der Kontext gilt dem Zeitraum des Schnappschusses; die Besitzzeit
+  // rechnet im Kalenderjahr, das ist derselbe (taxReport prüft es).
+  const context = once(() => buildContext(snapshot, createLawLog(snapshot.lawOverrides ?? [])))
+  const vacantPersons = (u: SnapshotUnit): number => { const ctx = context(); const own = ctx.units.byId.get(u.id) ?? u; return ctx.isDwelling(own) ? ctx.vacancyPersons(own) : 0 }
   const personAmount = (u: SnapshotUnit, ranges: readonly Span[], by: UsedBy): number => sumOf(ranges, (r) => (isTenancy(by) ? personDaysInPeriod(by, r.from, r.to)
-    : daysOf(r) * (by === 'self' ? selfPersonsOf(u) : dwelling.has(u.id) ? 1 : 0)))
+    : daysOf(r) * (by === 'self' ? selfPersonsOf(u) : vacantPersons(u))))
 
   // Geräte an einer Wohnung, an der Wohnung mit Zimmern nach deren Anteil
   const devices = item.key === 'devices' ? (snapshot.equipment ?? []).filter((e) => e.kind === item.deviceKind && countsForDeviceKey(e)).map((e) => ({ e, ...deviceSpan(e) })) : []
