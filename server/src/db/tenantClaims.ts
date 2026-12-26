@@ -5,6 +5,7 @@
 // Rechtlich ist die Forderung aus einem Schaden ein Anspruch auf Schadensersatz (§ 280 Abs. 1, § 535 BGB, Obhutspflicht
 // des Mieters), kein Posten der Betriebskostenabrechnung (§ 1 Abs. 2 Nr. 2 BetrKV: Instandsetzung ist keine
 // Betriebskostenart). Den Betrag setzt der Vermieter; einen Abzug „neu für alt“ rechnet Mietfuchs nicht.
+import { readDay } from '../../../shared/readDay.ts'
 import { isCalendarDay } from '../../../shared/calendarDay.ts'
 import { and, asc, eq, gt, notExists } from 'drizzle-orm'
 import type { Executor } from './client.ts'
@@ -178,6 +179,10 @@ export async function removeTenantClaim(db: Executor, id: string): Promise<boole
   return true
 }
 
+async function rentsElsewhere(db: Executor, tenancyId: string): Promise<boolean> {
+  const propertyId = await propertyOfTenancy(db, tenancyId)
+  return propertyId !== null && (await rentElsewhereFromOf(db, propertyId)) !== null
+}
 async function arrearsPayable(db: Executor, tenancyId: string, date: string): Promise<boolean> {
   const propertyId = await propertyOfTenancy(db, tenancyId)
   if (propertyId === null) return false
@@ -204,6 +209,7 @@ export async function storedClaimProblemIn(db: Executor, tenancyId: string, clai
   const [row] = await db.select({ tenancyId: tenantClaims.tenancyId, kind: tenantClaims.kind, date: tenantClaims.date }).from(tenantClaims).where(eq(tenantClaims.id, claimId))
   if (!row) return 'Diese Forderung gibt es nicht (mehr). Wählen Sie bei „Für Forderung“ eine andere.'
   if (row.tenancyId !== tenancyId) return 'Diese Forderung gehört zu einem anderen Mietverhältnis. Wählen Sie das Mietverhältnis der Forderung oder eine andere Forderung.'
+  if (row.kind === 'arrears' && readDay(row.date) === null && (await rentsElsewhere(db, tenancyId))) return `Bei diesem Mietrückstand ist als Datum „${row.date}“ gespeichert, und diesen Tag gibt es nicht. Vielleicht enthält ihn das Mietkonto schon, dann stünde der Betrag doppelt da. Tragen Sie zuerst das Datum der Forderung im Mietkonto über „✎ Bearbeiten“ neu ein.`
   if (row.kind === 'arrears' && !(await arrearsPayable(db, tenancyId, row.date))) return 'Auf einen Mietrückstand aus einem anderen Programm erfassen Sie hier keine Zahlung; ändern Sie stattdessen Betrag und Stand der Forderung. Zahlungen nimmt er nur an, wenn am Objekt „Die Mieten ziehe ich in einem anderen Programm ein“ angegeben ist und das Mietkonto den Rückstand nicht schon führt.'
   return null
 }

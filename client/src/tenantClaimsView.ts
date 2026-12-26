@@ -16,14 +16,16 @@ export function otherClaimsForYear(claims: readonly TenantClaimView[], year: num
   return claims.filter((c) => c.openCents !== 0 || c.dateUnreadable || inYear(c.date) || c.payments.some((p) => inYear(p.date)))
 }
 
-// #1395: Der gespeicherte Tag steht nicht im Kalender. Verjährung und Schreiben brauchen ihn; der Weg gilt auch in den Unterlagen.
-export const unreadableClaimText = (c: Pick<TenantClaimView, 'date' | 'dateUnreadable'>): string | null => (!c.dateUnreadable ? null
-  : `Als Datum ist „${c.date}“ gespeichert, und diesen Tag gibt es nicht. Verjährung und Schreiben sind deshalb nicht möglich. Tragen Sie das Datum im Mietkonto über „✎ Bearbeiten“ neu ein.`)
+export const UNCOUNTED_TEXT = 'Deshalb zählt der Rückstand in keiner Summe mit und nimmt keine Zahlung an: Vielleicht enthält ihn das Mietkonto schon, dann stünde er doppelt da.'
+// #1395: Der gespeicherte Tag steht nicht im Kalender. Verjährung und Schreiben brauchen ihn; ein Mietrückstand aus einem anderen
+// Programm zählt ohne ihn nicht mit (`uncounted`). Der Weg gilt auch in den Unterlagen.
+export const unreadableClaimText = (c: Pick<TenantClaimView, 'date' | 'dateUnreadable' | 'uncounted'>): string | null => (!c.dateUnreadable ? null
+  : `Als Datum ist „${c.date}“ gespeichert, und diesen Tag gibt es nicht. ${c.uncounted ? UNCOUNTED_TEXT : 'Mietfuchs kann deshalb nicht sagen, wann die Forderung verjährt, und kein Schreiben dazu drucken.'} Tragen Sie das Datum im Mietkonto über „✎ Bearbeiten“ neu ein.`)
 
 // `installment` (#1036): die Forderung ist in Raten vereinbart, mit dem überfälligen Teil (wie an der Nachzahlung).
 export type ClaimRowView = { amount: string; paid: string | null; badge: { text: string; tone: 'red' | 'green' | 'neutral' }; installment?: string }
 
-export function claimRowView(c: Pick<TenantClaimView, 'amountCents' | 'paidCents' | 'openCents' | 'payments'> & Partial<Pick<TenantClaimView, 'superseded' | 'installmentPlanId' | 'installmentOverdueCents'>>): ClaimRowView {
+export function claimRowView(c: Pick<TenantClaimView, 'amountCents' | 'paidCents' | 'openCents' | 'payments'> & Partial<Pick<TenantClaimView, 'superseded' | 'uncounted' | 'installmentPlanId' | 'installmentOverdueCents'>>): ClaimRowView {
   // #1083: Eine Verrechnung mit der Kaution heißt so, nicht „gezahlt“.
   const paid = c.payments.length === 0 ? null
     : c.payments.map((p, i) => {
@@ -38,7 +40,7 @@ export function claimRowView(c: Pick<TenantClaimView, 'amountCents' | 'paidCents
   // (Integrationsdurchsicht 0.27, etwa eine Kleinreparatur, deren Anteil durch eine später erfasste frühere sank) schuldet
   // der Vermieter zurück.
   const settled = fromDeposit > 0 ? (byTenant ? 'beglichen, teils mit der Kaution verrechnet' : 'mit der Kaution verrechnet') : 'beglichen'
-  const badge = c.superseded ? { text: 'abgelöst', tone: 'neutral' as const } : c.openCents > 0
+  const badge = c.superseded ? { text: 'abgelöst', tone: 'neutral' as const } : c.uncounted ? { text: 'zählt nicht mit', tone: 'neutral' as const } : c.openCents > 0
     ? { text: `offen ${fmtEuro(c.openCents)}`, tone: 'red' as const }
     : c.openCents < 0 ? { text: `zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}`, tone: 'neutral' as const } : { text: settled, tone: 'green' as const }
   const installment = c.installmentPlanId !== undefined && c.openCents > 0 ? { installment: installmentText(c.installmentOverdueCents ?? 0) } : {}

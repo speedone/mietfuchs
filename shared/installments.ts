@@ -1,6 +1,7 @@
 // Ratenvereinbarung (#988): was Server und Oberfläche gleich rechnen müssen. Rein, in UTC.
 
 import { shiftMonths } from './time/month.ts'
+import type { InstallmentPlanView } from './types.ts'
 
 // Der Tag `months` Monate nach `day` ('JJJJ-MM-TT'); gibt es den Tag im Zielmonat nicht, dessen letzter Tag. Gezählt wird
 // immer vom ersten Tag aus, damit aus dem 31.01. nicht über den 28.02. der 28.03. wird.
@@ -21,6 +22,12 @@ export function equalRates(totalCents: number, count: number, firstDue: string):
 
 // Was von einer Rate noch zu zahlen ist: ohne den Teil auf Monaten, die das Mietkonto nicht mehr führt (#1185).
 export const rateOpenCents = (r: { cents: number; paidCents: number; untrackedCents?: number }): number => r.cents - r.paidCents - (r.untrackedCents ?? 0)
+
+// Was eine Vereinbarung über Miete noch stundet, für „Offene Posten“ und die Schnittstelle. Eine Rate ohne lesbaren Tag stundet
+// im Mietkonto nichts, ohne lesbares „Vereinbart am“ die ganze nicht (#1395): Der Betrag steht schon im Rückstand und zählte
+// hier sonst doppelt.
+export const deferredCents = (plan: Pick<InstallmentPlanView, 'agreedOnUnreadable' | 'openCents' | 'overdueCents' | 'rates'>): number => (plan.agreedOnUnreadable ? 0
+  : plan.openCents - plan.overdueCents - plan.rates.reduce((a, r) => a + (r.dueOnUnreadable ? rateOpenCents(r) : 0), 0))
 
 // Was Zahlungen belegen und was sich anders erledigt hat (#1289): `paidCents` ist vereinbart minus noch offen und enthält auch,
 // was in eine Abrechnung überging oder nachgetragen wurde. Eine Regel für Fenster, Blätter und Schnittstelle.

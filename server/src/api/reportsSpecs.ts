@@ -46,7 +46,7 @@ export const DeadlineSchema = z.object({
   effectiveFrom: z.string().nullable().describe('bei rentIncrease der früheste Monat der neuen Miete (JJJJ-MM)'),
   newRentCents: z.int().nullable().describe('bei rentStep die neue Kaltmiete je Monat in Cent'),
   newRentBasis: AmountBasisSchema.describe('ob newRentCents net (zuzüglich Umsatzsteuer) oder gross (Endbetrag) ist; null: ohne Umsatzsteuer oder keine neue Miete'),
-  openCents: z.int().nullable().describe('was der Mieter noch schuldet, in Cent, bei claimLimitation, installment und depositRate, bei unreadableDay für Forderung und Rate'),
+  openCents: z.int().nullable().describe('was der Mieter noch schuldet, in Cent, bei claimLimitation, installment und depositRate, bei unreadableDay für Forderung und Rate; null, wenn ein Mietrückstand ohne gültiges Datum vielleicht schon im Mietkonto steht und deshalb nicht mitzählt'),
   heldCents: z.int().nullable().describe('bei deposit die Kaution, die noch beim Vermieter liegt, in Cent; er schuldet dem Mieter die Abrechnung darüber'),
   count: z.int().nullable().describe('Anzahl bei dutiesMissingDate und requestsOpen'),
   subject: z.string().optional().describe('Bezeichnung des Zählers, Geräts, Darlehens, eigenen Termins oder der Forderung; nennt der Eintrag weitere Objekte, nur bei einem Zugang für alle Objekte'),

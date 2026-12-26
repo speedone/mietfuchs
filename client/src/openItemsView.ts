@@ -14,7 +14,7 @@ import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { dayText, fmtDate, fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { claimKey, claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, type LedgerTableRow } from './ledgerTable'
-import { rateOpenCents, ratePaidParts } from '../../shared/installments.ts'
+import { deferredCents, rateOpenCents, ratePaidParts } from '../../shared/installments.ts'
 import { creditYearsText, deferredText, possiblyMoreText, rentTransferNote, rentTransferText } from './ledgerView'
 import { listCsv } from './listExport'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
@@ -24,7 +24,7 @@ import { hintText, NO_AMOUNT, printTable, reportTable, tenantIn, type ReportColu
 import { archivedNotes, neverRecordedNote, rentMissingNote, unknownArrearsNote } from './reportNotes'
 import { claimView } from './settlementClaimsView'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
-import { claimRowView } from './tenantClaimsView'
+import { claimRowView, unreadableClaimText } from './tenantClaimsView'
 import { unsent } from './tenancyStanding'
 import { namesText } from './tenantResultsView'
 import type { InstallmentPlanView, RentLedger, RentMonth, RentStatementOpenMonth, SettlementClaim, Tenancy, TenantClaims } from './types'
@@ -96,10 +96,6 @@ function ageText(i: OpenItem, today: string): string {
 // Was der Server als überfällig zählt, ist fällig, auch wenn die Uhr dieses Rechners einen Tag nachgeht
 const ageLate = (dueOn: string, today: string): ItemAge => { const age = ageOf(dueOn, today); return age === 'notDue' ? 'd30' : age }
 
-// Was eine Vereinbarung über Miete noch stundet. Eine Rate ohne lesbaren Tag stundet im Mietkonto nichts, ohne lesbares „Vereinbart
-// am“ die ganze nicht (#1395): Der Betrag steht schon im Rückstand und zählte hier sonst doppelt.
-const deferredCents = (plan: InstallmentPlanView): number => (plan.agreedOnUnreadable ? 0
-  : plan.openCents - plan.overdueCents - plan.rates.reduce((a, r) => a + (r.dueOnUnreadable ? rateOpenCents(r) : 0), 0))
 type Slice = Pick<OpenItem, 'dueOn' | 'openCents' | 'lines' | 'dueHint' | 'age'>
 // Ein Posten in Raten: je offener Rate eine Zeile mit ihrem eigenen Tag, was gezahlt ist, mindert die älteste (der Server verteilt es
 // so). **Fällig ist genau `lateCents`**, der Betrag, den das Mietkonto als überfällig nennt; eine Rate gehört dazu, sobald der Server
@@ -284,13 +280,15 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
       // Ein Guthaben hat kein Alter: Wer danach filtert, fragt nur nach Offenem
       credits: allCredits.filter((c) => kept(c.tenancyId) && (!byKind || byKind(c.kind)) && !byAge),
       account: account.filter((r) => kept(r.tenancyId)),
+      // #1395: Mietrückstände ohne lesbaren Tag zählen nicht mit, der Hinweis sagt es
+      uncounted: everyClaim(p.claims).filter((c) => c.uncounted && kept(c.tenancyId)).map((c) => ({ ...person(c), key: `${claimKey(c)}:ohneTag`, text: `${c.label}, ${fmtEuro(c.amountCents)}. ${unreadableClaimText(c) ?? ''}` })),
       stale: p.claims.stale.filter((s) => kept(s.tenancyId)),
       awaited: p.ledger.rows.filter((r) => kept(r.tenancyId)).map((r) => r.months.filter((m) => isAwaited(m, p.ledger.asOf ?? today)).reduce((a, m) => a + m.sollCents - m.paidCents - (m.deferredCents ?? 0), 0)).filter((c) => c > 0),
     }
   })
   // „Alle Objekte“ nimmt archivierte mit; ohne Offenes stehen sie nur als Name da. „Nichts mehr offen“ gilt nur, wo Mietfuchs die Mieten
   // kennt: Ein Objekt mit anderem Programm oder ohne je erfasste Miete bleibt in der Tabelle, mit Strich
-  const quiet = (x: (typeof list)[number]): boolean => several && x.p.archivedOn !== null && x.allItems.length + x.allCredits.length === 0 && x.whole !== 'unknown' && !x.p.rentElsewhere
+  const quiet = (x: (typeof list)[number]): boolean => several && x.p.archivedOn !== null && x.uncounted.length === 0 && x.allItems.length + x.allCredits.length === 0 && x.whole !== 'unknown' && !x.p.rentElsewhere
   const shown = list.filter((x) => !quiet(x))
   // Der Mieter mit dem höchsten fälligen Betrag zuerst, seine Posten beieinander, der älteste zuerst
   const sorted = (items: readonly OpenItem[]): OpenItem[] => {
@@ -357,7 +355,8 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
   const spans = (own: readonly OpenItem[]) => own.filter((i) => i.kind === 'rent' && i.from !== '').map((i) => ({ label: '', from: i.from, to: i.from }))
   const gaps = withRent && !byAge ? shown.flatMap((x) => x.gaps) : []
   // Wer mit Miete in der Liste steht, trägt den Hinweis an seinem Posten; in der Kurzfassung stehen alle hier
-  const warnings = gaps.filter((g) => !withItems || !items.some((i) => i.kind === 'rent' && personKey(i) === personKey(g)))
+  const uncounted = !byKind || byKind('otherRent') ? shown.flatMap((x) => x.uncounted) : []
+  const warnings = [...gaps.filter((g) => !withItems || !items.some((i) => i.kind === 'rent' && personKey(i) === personKey(g))), ...uncounted]
     .map((g) => ({ key: g.key, who: who(g, several).filter((t) => t !== '').join(', '), text: g.text }))
   const notes = [
     ...(awaited.length > 0 ? [`Miete, die schon fällig ist, deren Eingang aber noch erwartet wird, steht nicht in der Liste: ${fmtEuro(awaited.reduce((a, c) => a + c, 0))} bei ${awaited.length} ${awaited.length === 1 ? 'Mieter' : 'Mietern'}.`] : []),

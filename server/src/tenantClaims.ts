@@ -122,7 +122,8 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
   const elsewhereFrom = stock.properties?.find((p) => p.id === propertyId)?.rentElsewhereFrom
   const tenancyOf = new Map(tenancies.map((t) => [t.id, t]))
   // #1395: Eine Forderung ohne lesbaren Tag steht für sich (`unreadable`), mit ihrem Stand, aber ohne Tag und Frist. Abgelöst ist
-  // sie nur, wo der Tag keine Rolle spielt.
+  // sie nur, wo der Tag keine Rolle spielt. Führt ein anderes Programm die Mieten, hängt am Tag, ob das Mietkonto den Rückstand
+  // schon enthält: Bis er stimmt, zählt sie nicht (`uncounted`, offen 0) und nimmt nichts an, sonst stünde der Betrag doppelt da.
   const unreadable: TenantClaimView[] = []
   for (const c of [...(stock.tenantClaims ?? []), ...unreadableOf(stock).tenantClaims]) {
     const t = tenancyOf.get(c.tenancyId)
@@ -132,14 +133,15 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
     const mine = payments.filter((p) => p.tenancyId === t.id && p.designatedClaim === designation)
     const paidCents = mine.reduce((sum, p) => sum + p.amountCents, 0)
     const superseded = c.kind === 'arrears' && (readable || elsewhereFrom === undefined) && arrearsSuperseded(c, elsewhereFrom, stock.payments ?? [], tenancies, fromDeposit)
+    const uncounted = c.kind === 'arrears' && !readable && elsewhereFrom !== undefined
     ;(readable ? claims : unreadable).push({
       designation, tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '',
       kind: c.kind, label: `${STORED_CLAIM_LABELS[c.kind]}: ${c.reason}${readable ? ` vom ${germanDay(c.date)}` : ''}`,
-      date: c.date, ...(readable ? {} : { dateUnreadable: true as const }), amountCents: c.amountCents, paidCents, openCents: superseded ? 0 : c.amountCents - paidCents,
+      date: c.date, ...(readable ? {} : { dateUnreadable: true as const }), amountCents: c.amountCents, paidCents, openCents: superseded || uncounted ? 0 : c.amountCents - paidCents,
       payments: mine.map(paymentOf),
       claimId: c.id, reason: c.reason, ...(c.damageId !== undefined ? { damageId: c.damageId } : {}), taxable: c.taxable,
-      ...(c.note !== undefined ? { note: c.note } : {}), ...(superseded ? { superseded: true as const } : {}),
-      ...(c.kind === 'arrears' && elsewhereFrom !== undefined && !superseded ? { payable: true as const } : {}),
+      ...(c.note !== undefined ? { note: c.note } : {}), ...(superseded ? { superseded: true as const } : {}), ...(uncounted ? { uncounted: true as const } : {}),
+      ...(c.kind === 'arrears' && elsewhereFrom !== undefined && !superseded && !uncounted ? { payable: true as const } : {}),
     })
   }
   const numbers = new Map((stock.claimNumbers ?? []).map((n) => [`${n.tenancyId}|${n.designation}`, n.number]))

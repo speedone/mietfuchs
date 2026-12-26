@@ -10,7 +10,7 @@ import { everyClaim } from '../../../shared/claims.ts'
 import { arrearsSince, claimDueCents, settlementDue, tenantClaimDue, type ClaimDue } from '../../../shared/claimDue.ts'
 import { depositMissing, depositsAfterMoveOut, depositState } from '../../../shared/deposit.ts'
 import { depositRates } from '../../../shared/depositRates.ts'
-import { paidParts, rateOpenCents } from '../../../shared/installments.ts'
+import { deferredCents, paidParts, rateOpenCents } from '../../../shared/installments.ts'
 import { effectiveLandlord } from '../../../shared/landlord.ts'
 import { periodContaining, rulesOf } from '../../../shared/period.ts'
 import { ledgerArrears } from '../../../shared/rentArrears.ts'
@@ -92,11 +92,12 @@ function tenantClaim(c: TenantClaimView, { today, plans }: Frame) {
     installmentPlanId: c.installmentPlanId ?? null, arrearsOffsetCents: 0, payments: c.payments.map(partOf), label: c.label,
   }
 }
-// Ein Mietrückstand aus einem anderen Programm, den das eigene Mietkonto abgelöst hat, zählt nirgends mehr
+// Ein Mietrückstand aus einem anderen Programm, den das eigene Mietkonto abgelöst hat, zählt nirgends mehr; ohne lesbaren Tag
+// zählt er noch nicht (`uncounted`), auf ihn weisen die Fristen hin
 function claimsOf(a: LedgerAccounts, tenancyId: string, frame: Frame) {
   return [
     ...a.settlements.claims.filter((c) => c.tenancyId === tenancyId).map((c) => settlementClaim(c, frame)),
-    ...everyClaim(a.claims).filter((c) => c.tenancyId === tenancyId && !c.superseded).map((c) => tenantClaim(c, frame)),
+    ...everyClaim(a.claims).filter((c) => c.tenancyId === tenancyId && !c.superseded && !c.uncounted).map((c) => tenantClaim(c, frame)),
   ]
 }
 const frameOf = (stock: ApiStock, property: Property, a: LedgerAccounts): Frame =>
@@ -120,7 +121,7 @@ function rentArrearsOf(a: LedgerAccounts, tenancyId: string, view: RentStatement
     arrearsSince: arrearsSince(view?.reminder.open ?? [], plans, view?.reminder.totalCents ?? 0),
     arrearsMonths,
     arrearsOffsetCents: view?.reminder.arrearsOffset?.cents ?? 0,
-    deferredCents: sum(plans, (p) => p.openCents - p.overdueCents),
+    deferredCents: sum(plans, deferredCents),
     possiblyMoreDueCents: known ? a.ledger.rentGaps?.find((g) => g.tenancyId === tenancyId)?.possiblyMoreCents ?? 0 : null,
   }
 }

@@ -133,11 +133,11 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     out.push({ key: `loose:${u.paymentId}`, title: 'Zahlung ohne Abrechnung', tone: 'neutral', text: `${fmtEuro(u.cents)} am ${fmtDate(u.date)}, ${assignable ? 'keiner Abrechnung zugeordnet' : 'steht derzeit keiner Abrechnung gegenüber'}`, jump: settlementJump(yearOf(u.date)) })
   }
   for (const c of own(everyClaim(i.claims), id)) {
-    if (c.openCents === 0 || c.superseded) continue
+    if ((c.openCents === 0 && !c.uncounted) || c.superseded) continue
     const v = claimRowView(c)
     const overdue = c.installmentOverdueCents ?? 0
     const inRates = c.installmentPlanId !== undefined && c.openCents > 0
-    out.push({ key: `claim:${c.designation}`, title: `${c.label}${numberOf(c)}`, tone: (inRates ? overdue > 0 : v.badge.tone === 'red') ? 'red' : 'neutral', text: inRates ? ratesText(c.openCents, overdue) : v.badge.text, jump: claimJump(now) })
+    out.push({ key: `claim:${c.designation}`, title: `${c.label}${numberOf(c)}`, tone: (inRates ? overdue > 0 : v.badge.tone === 'red') ? 'red' : 'neutral', text: inRates ? ratesText(c.openCents, overdue) : c.uncounted ? `${v.amount}, ${v.badge.text}, bis das Datum stimmt` : v.badge.text, jump: claimJump(now) })
   }
   for (const p of own(i.claims.stale, id)) {
     out.push({ key: `stale:${p.paymentId}`, title: 'Zahlung ohne Forderung', tone: 'neutral', text: `${fmtEuro(p.cents)} am ${fmtDate(p.date)}, zu einer Forderung, die es nicht mehr gibt`, jump: claimJump(yearOf(p.date)) })

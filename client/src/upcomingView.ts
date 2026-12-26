@@ -18,6 +18,7 @@ import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
 import { DISPATCH_TARGET, OBJECTIONS_TARGET, SENT_AT_TARGET, SUPPLEMENT_TARGET } from './jumpTargets'
 import { quotedCategories } from '../../shared/supplement.ts'
 import { andList } from '../../shared/wording.ts'
+import { UNCOUNTED_TEXT } from './tenantClaimsView'
 import { DEPOSIT_TERMINATION_TEXT } from './depositForm'
 import { CAPPED_TEXT } from './installmentForm'
 import { INVOICE_DUE_SENTENCE } from '../../shared/invoiceNumber.ts'
@@ -399,18 +400,18 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       // #1395: kein Termin, sondern die Bitte, den Tag zu berichtigen; nie „abgelaufen“.
       const when = `gespeichert ist „${item.stored}“, diesen Tag gibt es nicht`
       if (item.about === 'custom') return row('open', {
-        title: `${item.title}${item.unitName ? ` (${item.unitName})` : ''}: Datum fehlt`, when,
-        detail: `Eigener Termin${item.allProperties ? ' für alle Objekte' : ''}. Ohne Datum erinnert Mietfuchs nicht an ihn, und er steht nicht im Kalender. Tragen Sie es im Termin bei „Am“ neu ein.`,
+        title: `${item.title}${item.unitName ? ` (${item.unitName})` : ''}: Datum nicht lesbar`, when,
+        detail: `Eigener Termin${item.allProperties ? ' für alle Objekte' : ''}. Ohne gültiges Datum erinnert Mietfuchs nicht an ihn, und er steht nicht im Kalender. Tragen Sie es im Termin bei „Am“ neu ein.`,
         action: { label: 'Termin öffnen', tab: 'wartung', focus: { kind: 'reminder', id: item.reminderId } },
       })
       if (item.about === 'installment') return row('open', {
-        title: `Rate ${item.rate + 1} von ${item.count}, ${item.unitName}: Datum fehlt`, when,
-        detail: `${item.label}, ${item.tenantName}: offen ${fmtEuro(item.openCents)}. Ohne Datum gilt die Rate nie als überfällig und steht nicht im Kalender. Tragen Sie es in der Vereinbarung über „✎ Bearbeiten“ neu ein.`,
+        title: `Rate ${item.rate + 1} von ${item.count}, ${item.unitName}: Datum nicht lesbar`, when,
+        detail: `${item.label}, ${item.tenantName}: offen ${fmtEuro(item.openCents)}. Ohne gültiges Datum gilt die Rate nie als überfällig und steht nicht im Kalender. Tragen Sie es in der Vereinbarung über „✎ Bearbeiten“ neu ein.`,
         action: { label: 'Ratenvereinbarung öffnen', tab: 'stammdaten', focus: { kind: 'installments', tenancyId: item.tenancyId } },
       })
       return row('open', {
-        title: `Forderung, ${item.unitName}: Datum fehlt`, when,
-        detail: `${item.label}, ${item.tenantName}: offen ${fmtEuro(item.openCents)}. Ohne Datum nennt Mietfuchs keine Verjährung. Tragen Sie es im Mietkonto über „✎ Bearbeiten“ neu ein.`,
+        title: `Forderung, ${item.unitName}: Datum nicht lesbar`, when,
+        detail: `${item.label}, ${item.tenantName}: ${item.uncounted ? `${fmtEuro(item.openCents)}. ${UNCOUNTED_TEXT}` : `offen ${fmtEuro(item.openCents)}. Mietfuchs kann nicht sagen, wann sie verjährt.`} Tragen Sie das Datum im Mietkonto über „✎ Bearbeiten“ neu ein.`,
         action: { label: 'Forderung öffnen', tab: 'mietkonto', focus: { kind: 'section', section: 'tenantClaims' } },
       })
     }
@@ -474,6 +475,6 @@ export function upcomingIntro(rows: readonly Pick<UpcomingRow, 'id'>[], until: s
   const requests = rows.some((r) => r.id === 'requestsOpen')
   const loans = rows.some((r) => r.id.startsWith('loanFixedRate:'))
   const lost = rows.some((r) => r.id.startsWith('unreadableDay:'))
-  const extra = andList([maintenance ? 'Prüfungen und eigene Termine' : null, requests ? 'offene Meldungen' : null, lost ? 'Einträge, deren Datum fehlt' : null].filter((x) => x !== null))
+  const extra = andList([maintenance ? 'Prüfungen und eigene Termine' : null, requests ? 'offene Meldungen' : null, lost ? 'Einträge, deren Datum nicht lesbar ist' : null].filter((x) => x !== null))
   return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen${loans ? ' und Zinsbindungen' : ''} ein Jahr vorher${extra ? `, dazu ${extra}` : ''}.`
 }
