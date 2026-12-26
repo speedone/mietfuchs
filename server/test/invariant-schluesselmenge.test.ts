@@ -16,7 +16,10 @@ import { BRANCH_STOCK_TODAY, ownershipDistributionStock, ownershipEdgeStock, ove
 import { roomStock } from '../testing/distributionStocks.ts'
 import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
 
-const SEEDS = Number(process.env.INV_TO ?? 25)
+// 200 Startwerte (rund 460 Bestände, 7 Sekunden): Die Wohnung, deren Zimmer im Kauf- oder Verkaufsjahr nach außerhalb wechseln
+// (#1410), kommt zuerst bei Startwert 41 vor; mit 200 fängt die Invariante jede der Korrekturen #1406, #1410 und #1411 an
+// Dutzenden Beständen, wenn man sie zurücknimmt.
+const SEEDS = Number(process.env.INV_TO ?? 200)
 
 type Finding = { rule: 1 | 2; text: string }
 // Die beiden Aussagen an einem Schnappschuss über ein Kalenderjahr; gibt zurück, wie viele Vergleiche es waren.
@@ -39,10 +42,10 @@ function check(snapshot: Snapshot, where: string, findings: Finding[]): { ratios
       for (const r of st.rows) if (r.costItemId === item.id) cents.set(st.tenancyId, (cents.get(st.tenancyId) ?? 0) + r.shareCents)
     }
     const landlord = settlement.landlord.rows.filter((r) => r.costItemId === item.id).flatMap((r) => r.landlordParts ?? [])
-    // 2. Besitzzeit gleich Jahr. Nicht bei Einzelbeträgen, deren Leistungszeitraum ganz außerhalb des Jahres liegt: Sie folgen
-    // dann dem Jahr, und das ist eine Auslegung für die Besitzzeit, keine Aussage der Abrechnung.
-    const outsideYear = item.key === 'amounts' && ((item.serviceTo ?? year.to) < year.from || (item.serviceFrom ?? year.from) > year.to)
-    if (!outsideYear && !overlapping) {
+    // 2. Besitzzeit gleich Jahr. Das gilt auch für Einzelbeträge, deren Leistungszeitraum außerhalb liegt: Mit dem ganzen Jahr
+    // als Besitzzeit bleibt jedem Mieter sein Betrag. (Dass ein Leistungszeitraum ganz außerhalb einer kürzeren Besitzzeit „dem
+    // Jahr folgt“, ist eine Auslegung in ownedWindow.ts `coveredRange` und keine Aussage der Abrechnung; hier nicht geprüft.)
+    if (!overlapping) {
       const whole = ownedShares({ item, year, owned: year, units: snapshot.units, tenancies: snapshot.tenancies, usage, shares: cents, landlord })
       for (const [id, c] of cents) {
         shares++
