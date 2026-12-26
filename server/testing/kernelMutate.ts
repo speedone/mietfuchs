@@ -227,8 +227,8 @@ export function firstDifference(a: Outcome, b: Outcome): string {
 //    (`MONTH_FIELDS`), und nur zur passenden Meldung („Kein Datum …“ für den Tag, „Kein Monat …“ für den Monat). Ein
 //    Feld, das in keiner der beiden Listen steht, gilt nicht: Dann bleibt es eine Abweichung, bis jemand das Feld
 //    nachgesehen und eingetragen hat.
-//  - „undefined“ und „null“ gelten nur, wenn in der Eingabe ein Pflichtfeld (`REQUIRED`) fehlt oder `null` ist. Ein
-//    offener Auszug (`end: null`) ist gültig und kein Anlass; ein leerer Text ist an keinem Zeitfeld gültig.
+//  - „undefined“, „null“ und ein leerer Text gelten nur, wenn in der Eingabe ein Pflichtfeld (`REQUIRED`) fehlt, `null`
+//    oder leer ist. Ein offener Auszug (`end: null` oder leer) ist gültig und kein Anlass.
 //  - Eine Meldung ohne Wert in „…“ (der Kern hat die Größe selbst gebildet) gilt nie.
 const DAY_KEY = /^(date|on|from|to|until|since|start|end|day|month)$|(Date|On|From|To|Until|Since|Start|End|At|Day|Month)$/
 // Ein Tag, den der Kern zählt (shared/time/calendar.ts `isCountable`), und ein Monat.
@@ -243,7 +243,6 @@ const DAY_FIELDS = new Set(['tenancies.start', 'tenancies.end', 'personHistory.f
 const REQUIRED = new Set(['tenancies.start', 'personHistory.from', 'usageChanges.from', 'kindChanges.from', 'readings.date', 'payments.date', 'period.from', 'period.to', 'heatingServiceValues.from', 'heatingServiceValues.to', 'co2Refunds.claimedAt', ...MONTH_LISTS.map((list) => `${list}.from`)])
 // Felder, die leer sein dürfen (`null`), aber dastehen müssen: Fehlen sie ganz, liest der Kern `undefined`.
 const PRESENT = new Set(['chain.closingMeasuredOn'])
-const isMonthField = (path: string, key: string): boolean => MONTH_FIELDS.has(path) || /(^m|M)onth$/.test(key)
 
 // Jedes Blatt der Eingabe mit seinem Feld („Liste.Name“), dazu jede Angabe (für fehlende Pflichtfelder).
 function eachField(args: unknown, leaf: (value: unknown, path: string, key: string) => void, entry: (o: object, parent: string) => void): void {
@@ -265,10 +264,14 @@ export function unreadableInInput(args: unknown[], message: string): boolean {
     if (found || !DAY_KEY.test(key)) return
     if (quoted === 'null') { found = value === null && REQUIRED.has(path); return }
     if (typeof value !== 'string' || value !== quoted) return
-    if (value === '') { found = true; return }
-    if (isCountedDay(value)) found = kind === 'month' && isMonthField(path, key)
+    // Ein leerer Text heißt an einer freiwilligen Angabe „keine Angabe“ (ein leerer Auszug: offen) und ist dort gültig;
+    // ein Fehler der Eingabe ist er nur an einem Pflichtfeld.
+    if (value === '') { found = REQUIRED.has(path); return }
+    if (isCountedDay(value)) found = kind === 'month' && MONTH_FIELDS.has(path)
     else if (isMonthText(value)) found = kind === 'day' && DAY_FIELDS.has(path)
-    else found = !isYearText(value)
+    // Jeder andere Text nur an einem Feld der Listen: Ein Name auf …On oder …At macht noch kein Zeitfeld (`basedOn`), und
+    // ein Zeitstempel an `closedAt` ist dort gültig.
+    else found = !isYearText(value) && (DAY_FIELDS.has(path) || MONTH_FIELDS.has(path))
   }, (o, parent) => {
     if (found || quoted !== 'undefined') return
     for (const path of [...REQUIRED, ...PRESENT]) { const [list, name] = path.split('.'); if (list === parent && name !== undefined && Reflect.get(o, name) === undefined) found = true }
