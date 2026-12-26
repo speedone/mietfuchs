@@ -433,6 +433,59 @@ const brokenKernel = (change: (result: ReturnType<Kernel['calc']['computeSettlem
   },
 })
 
+// ---------- Hauptzähler: bewohnte Tage bei Überschneidung und Nutzungswechsel (#1408) ----------
+
+// Wasser 1.000 € nach Verbrauch, Hauptzähler 300 m³, eine selbstgenutzte Wohnung ohne Zähler und die Wohnung x mit Zähler (60 m³).
+const meterStock = (o: { x?: Loose, tenancies: [string, string, string | null][], read: [string, string], may?: boolean }): CompareStock => {
+  const [period, from, to] = o.may ? ['2025-05', '2025-04-30', '2026-04-30'] : ['2026-01', '2025-12-31', '2026-12-31']
+  const unit = (id: string, over: Loose) => ({ id, propertyId: 'h', name: id, areaM2: 50, participates: true, localRents: [], ...over })
+  return {
+    properties: [{ id: 'h', name: 'Haus', kind: 'mfh', cableBuiltBeforeDec2021: null, ...(o.may ? { periodRules: { startMonth: 5, changes: [] } } : {}) }],
+    units: [unit('eigen', { participates: false, selfUsed: true, selfPersons: 2 }), unit('x', o.x ?? {})],
+    tenancies: o.tenancies.map(([id, start, end]) => ({ id, unitId: 'x', tenantName: id, persons: 1, personHistory: [], start, end, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2024-01', monthlyCents: 50000 }] })),
+    costItems: [{ id: 'w', propertyId: 'h', period, category: 'Wasser/Abwasser', description: 'Wasser', amountCents: 100000, key: 'meter', meterType: 'kaltwasser' }],
+    meters: [{ id: 'hz', propertyId: 'h', unitId: null, type: 'kaltwasser', name: 'Haupt', unit: 'm³' }, { id: 'zx', propertyId: 'h', unitId: 'x', type: 'kaltwasser', name: 'x', unit: 'm³' }],
+    readings: [{ id: 'r1', meterId: 'hz', date: from, value: 0 }, { id: 'r2', meterId: 'hz', date: to, value: 300 }, { id: 'r3', meterId: 'zx', date: o.read[0], value: 0 }, { id: 'r4', meterId: 'zx', date: o.read[1], value: 60 }],
+    payments: [], closedSettlements: [],
+  } as unknown as CompareStock
+}
+const METER_ENTRY = 'zaehler-lueckenlos-bei-ueberschneidung'
+const against029 = (stock: CompareStock, options: CompareOptions = {}) => compareStock(KERNELS.kern029, 'kern029', stock, { asOf: '2028-06-30', ...options })
+
+test('Hauptzähler (#1408): gedeckt im Abrechnungszeitraum des Falls, auch wenn er nicht das Kalenderjahr ist', () => {
+  const covered = (name: string, stock: CompareStock, options: CompareOptions = {}): void => {
+    const c = against029(stock, options)
+    assert.ok((c.used.get(METER_ENTRY) ?? 0) > 5, `${name}: der Eintrag deckt ${c.used.get(METER_ENTRY) ?? 0} Abweichungen`)
+    assert.deepEqual(c.unexplained.map((d) => d.path), [], name)
+  }
+  // Kalenderjahr: Wohnung ab 01.04. außerhalb, der Mieter bleibt, Zähler bis 30.06.
+  covered('Nutzungswechsel im Kalenderjahr', meterStock({ x: { usageChanges: [{ from: '2026-04-01', usage: 'ausgenommen' }] }, tenancies: [['t', '2024-01-01', null]], read: ['2025-12-31', '2026-06-30'] }), { year: 2026 })
+  // Mai bis April: Der Wechsel am 01.02.2026 und die Überschneidung im Februar 2026 liegen im Zeitraum 2025/26, nicht im Jahr 2025.
+  covered('Nutzungswechsel, Mai bis April', meterStock({ may: true, x: { usageChanges: [{ from: '2026-02-01', usage: 'ausgenommen' }] }, tenancies: [['t', '2024-01-01', null]], read: ['2025-04-30', '2026-01-31'] }))
+  covered('Überschneidung, Mai bis April', meterStock({ may: true, tenancies: [['t1', '2024-01-01', '2026-02-28'], ['t2', '2026-02-01', '2026-03-31']], read: ['2025-04-30', '2026-03-31'] }))
+  // Ein Wechsel am ersten Tag des Zeitraums ist keiner: Dort weicht nichts ab, und der Eintrag bindet nichts.
+  const first = against029(meterStock({ x: { participates: false, usageChanges: [{ from: '2026-01-01', usage: 'vermietet' }] }, tenancies: [['t', '2024-01-01', null]], read: ['2026-03-31', '2026-12-31'] }), { year: 2026 })
+  assert.deepEqual([first.differences.length, first.used.size], [0, 0])
+})
+
+test('Hauptzähler (#1408): Jede Lage deckt nur ihre Richtung, ein fremder Fehler in die andere bleibt unerklärt', () => {
+  // Ein Kern, der eine Lücke übergeht: Was heute als Rest des Hauptzählers beim Vermieter bleibt, macht er zum Eigenanteil.
+  const ignoresGap: Kernel = brokenKernel((r) => {
+    const rest = r.landlord.rows.find((x) => x.costItemId === 'w')?.landlordParts?.find((p) => p.reason === 'mainMeterRest')
+    if (rest) { rest.reason = 'selfUse'; r.selfUsedShareCents += rest.cents }
+  })
+  // Wohnung x ab 01.04. außerhalb, ihr Zähler lückenlos; daneben eine zweite selbstgenutzte Wohnung, deren eigener Zähler nur bis
+  // 31.05. abgelesen ist. 0.29.0 und der Kern von heute lassen den Rest deshalb beim Vermieter. Der fehlerhafte Kern erhöht den
+  // Eigenanteil. Ein Nutzungswechsel deckt nur „Eigenanteil gesunken“: Das bleibt unerklärt.
+  const gap = meterStock({ x: { usageChanges: [{ from: '2026-04-01', usage: 'ausgenommen' }] }, tenancies: [['t', '2024-01-01', null]], read: ['2025-12-31', '2026-12-31'] })
+  const second = { ...gap, units: [...gap.units, { id: 'e2', propertyId: 'h', name: 'e2', areaM2: 50, participates: false, selfUsed: true, selfPersons: 1, localRents: [] }],
+    meters: [...gap.meters, { id: 'ze', propertyId: 'h', unitId: 'e2', type: 'kaltwasser', name: 'e2', unit: 'm³' }],
+    readings: [...gap.readings, { id: 'r5', meterId: 'ze', date: '2025-12-31', value: 0 }, { id: 'r6', meterId: 'ze', date: '2026-05-31', value: 20 }] } as unknown as CompareStock
+  assert.deepEqual(against029(second, { year: 2026 }).differences.length, 0, 'ohne Fehler weicht hier nichts ab')
+  const up = against029(second, { year: 2026, now: ignoresGap }).unexplained.map((d) => d.path)
+  assert.ok(up.some((p) => p.endsWith('.selfUsedShareCents')), `Nutzungswechsel mit gestiegenem Eigenanteil bleibt unerklärt: ${JSON.stringify(up)}`)
+})
+
 test('Ein Cent an einem Mieter fällt auf: mit Pfad, beiden Werten und einem verkleinerten Bestand', () => {
   const stock = baseCompareStock(3)
   const oneCent = brokenKernel((r) => { const st = r.statements[0]; if (st) st.balanceCents += 1 })
