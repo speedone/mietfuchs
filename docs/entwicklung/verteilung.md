@@ -7,6 +7,26 @@ Hintergrund und Entscheidungen zu `server/src/`. Verbindliche Regeln stehen in `
 [calc.ts](../../server/src/calc.ts), das Herzstück. Heizungsregeln (Betriebsstrom, Contracting, § 5a, Mieter heizt
 selbst) stehen in [docs/heizung.md](../heizung.md).
 
+**Bausteine unter `server/src/kernel/` (#1344, Umbau des Rechenkerns).** Was eine Abrechnung über Zeitraum und Bestand
+weiß, bevor die erste Position verteilt wird, baut `buildContext` in [context.ts](../../server/src/kernel/context.ts):
+Zeitraum, Einheiten mit Nutzung und Anteilen, Zimmer, Mietverhältnisse (alle, für die Kosten beschnitten, für die
+Abrechnung), Personentage mit Leerstand, Zähler mit dem Verbrauch je Sparte. `computeSettlement` liest daraus und baut
+nichts davon selbst. [readings.ts](../../server/src/kernel/readings.ts) trägt die Rechnung an den Ablesungen eines Zählers
+(Segmente, Verbrauch, Tagesabdeckung) und `readingsByMeter`, die eine Gruppierung je Zähler für Abrechnung, Besitzzeit,
+Zählerübersicht und Verbrauch je Einheit. [notices.ts](../../server/src/kernel/notices.ts) trägt die Tabelle der
+Hinweiscodes. Kein Baustein bindet calc.ts ein (kernel-richtung.test.ts); calc.ts reicht nur die Namen weiter, die Tests
+und Routen dort kennen.
+
+- **`persons()` und `meters()` rechnen erst beim Aufruf**, und `computeSettlement` ruft sie an der Stelle, an der die
+  Werte früher entstanden. Zwei Dinge hängen an der Reihenfolge: Bei Leerstand fragt die Rechnung das Rechtsregister, und
+  jede Frage steht danach in `legalBasis.values` (ohne Leerstand also nicht); und bei einem krummen Bestand lehnt die
+  Stelle ab, die zuerst darauf stößt, mit ihrer Meldung. Wer einen Teil früher baut, ändert eine dieser Ausgaben.
+- **Der Kontext ist fest, sobald er gebaut ist.** Hinweise, Zeilen, Brennstoff, Heizpläne und Texte gehören nicht hinein.
+  Mietkonto und Steuer bauen keinen Kontext; sie nehmen nur die geteilten Helfer (`readingsByMeter`, `unitsById`,
+  `tenancyDaysIn`).
+- **Was bewusst noch doppelt steht** (Hauptzähler, „Wohnung“ beim Personenschlüssel, Zimmer und ihre Wohnung,
+  Kostentage, Gradtagstabelle der Besitzzeit), nennt der Kopf von context.ts mit dem Unterschied der Fassungen.
+
 ## Nicht vereinbart (#258)
 
 `CostItem.notAgreedTenancyIds` (Mieter, die die Kosten laut Vertrag nicht tragen) und `namedTenancyIds`
