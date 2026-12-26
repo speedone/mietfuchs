@@ -40,9 +40,8 @@ export type FuzzResult = {
   // Nur unter `node --test`: Hinweise, deren Gliederung die Prüfung aus src/noticeParts.ts ablehnt (#1014), je Meldung
   // einmal. Der festgehaltene Stand prüft das nicht, im Betrieb prüft es niemand; es ist ein Befund am Text, keine Abweichung.
   notices: string[]
-  // Die benannten Abweichungen, gezählt und nicht als Abweichung gemeldet: Der Kern von heute lehnt einen fehlenden oder
-  // krummen Tag ab, mit dem der Stand noch rechnete, oder nennt zu einem Jahr, das keins ist, den Zeitraumschlüssel
-  // anders (`namedDeviation` in kernelMutate.ts).
+  // Die benannten Abweichungen, gezählt und nicht als Abweichung gemeldet (`namedDeviation` in kernelMutate.ts; die Liste
+  // ist zurzeit leer, die Zahl also 0).
   stricter: number
 }
 const NOTICE = /^Hinweis (\S+) ist nicht richtig gegliedert \(#1014\)/
