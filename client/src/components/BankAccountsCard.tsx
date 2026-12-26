@@ -4,8 +4,8 @@
 import { dayOfStamp } from '../../../shared/today.ts'
 import { useState } from 'react'
 import { api, errorText, fmtDate } from '../api'
-import { accountLabelProblem, accountRemoveBlock, coverageText, openDaysText, duplicatesView, openLinesView } from '../bankView'
-import type { BankAccountInfo, BankDuplicates, BankOpenLineInfo } from '../types'
+import { accountLabelProblem, accountRemoveBlock, coverageText, foreignDaysView, openDaysText, duplicatesView, openLinesView } from '../bankView'
+import type { BankAccountInfo, BankDuplicates, BankForeignDay, BankOpenLineInfo } from '../types'
 import Card from './Card'
 import Drawer from './Drawer'
 import Field from './Field'
@@ -98,6 +98,34 @@ function OpenLinesNotice({ open }: { open: readonly BankOpenLineInfo[] }) {
   )
 }
 
+function ForeignDaysNotice({ days, onDone }: { days: readonly BankForeignDay[]; onDone: (day: string, done: boolean) => void }) {
+  const view = foreignDaysView(days)
+  if (!view) return null
+  return (
+    <>
+      {view.lines.length > 0 && (
+        <NoticeBox level="hint" title="Fremde Währung" action={view.text}>
+          <ul>
+            {view.lines.map((l) => (
+              <li key={l.day} className="flex flex-wrap items-baseline gap-2">
+                <span>{l.text}</span>
+                <button type="button" className="btn small secondary ml-auto" onClick={() => onDone(l.day, true)}>Erledigt<span className="sr-only">: fremde Währung am {fmtDate(l.day)}</span></button>
+              </li>
+            ))}
+          </ul>
+          <p className="m-0 wrap-anywhere">{view.way}</p>
+        </NoticeBox>
+      )}
+      {view.done.map((day) => (
+        <div key={day} className="flex flex-wrap items-baseline gap-2">
+          <span>Hinweis zu fremder Währung am {fmtDate(day)} ist erledigt.</span>
+          <button type="button" className="btn small ghost ml-auto" onClick={() => onDone(day, false)}>Wieder öffnen<span className="sr-only">: fremde Währung am {fmtDate(day)}</span></button>
+        </div>
+      ))}
+    </>
+  )
+}
+
 export default function BankAccountsCard({ accounts, onChanged }: { accounts: readonly BankAccountInfo[]; onChanged: () => void }) {
   const confirm = useConfirm()
   const toast = useToast()
@@ -125,6 +153,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
             : <><Term id="rentalAccount">nur für die Vermietung</Term>: Jeder Umsatz wird einzeln gespeichert.</>}</p>
           <p className="m-0">{coverageText(a)} <Term id="bankCoverage">Was heißt lückenlos?</Term></p>
           {a.openDays && <NoticeBox level={a.openDays.late ? 'warning' : 'hint'} title={a.openDays.late ? 'Tage fehlen' : 'Noch offen'} action={openDaysText(a.openDays)} />}
+          <ForeignDaysNotice days={a.foreignDays ?? []} onDone={(day, done) => void run(() => api(`/api/bank/accounts/${a.id}/foreign-days/${day}`, { method: 'PUT', body: JSON.stringify({ done }) }), done ? 'Hinweis erledigt.' : 'Hinweis wieder geöffnet.')} />
           {a.openLines && a.openLines.length > 0 && <OpenLinesNotice open={a.openLines} />}
           {a.duplicates?.map((d) => <DuplicatesNotice key={`${d.importId}:${d.certain}`} duplicates={d} />)}
           <ul>

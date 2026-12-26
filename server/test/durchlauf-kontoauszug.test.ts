@@ -264,8 +264,8 @@ test('P3 (#1384): fehlt in einem Auszug ein Umsatz oder steht einer doppelt da, 
 })
 
 // Nachzug zu #1384: ein Konto in Euro mit einem Umsatz in fremder Währung. Nennt die Bank den Eurobetrag an der Buchung und
-// den Dollarbetrag nur als Auftrag, zählt der Eurobetrag, und der Auszug geht auf. Steht die Buchung selbst in Dollar da, liest
-// Mietfuchs den Auszug nicht ein, statt einen Umsatz auszulassen und danach einen Fehlbetrag zu melden.
+// den Dollarbetrag nur als Auftrag, zählt der Eurobetrag, und der Auszug geht auf. Steht die Buchung selbst in Dollar da, fehlt
+// nur sie, und das Konto nennt ihren Tag (#1387) statt eines Fehlbetrags.
 test('P3 (#1384): ein Umsatz in fremder Währung ergibt keinen Fehlbetrag', async () => {
   const truth: Entry[] = [['2025-06-02', 100], ['2025-06-09', -4_321], ['2025-06-15', 700]].map(([d, c], k) => ({ bookingDate: String(d), amountCents: Number(c), purpose: `Umsatz ${k}` }))
   const month = statement(truth, 50_000, '2025-06-01', '2025-06-30').toString('utf8')
@@ -283,6 +283,8 @@ test('P3 (#1384): ein Umsatz in fremder Währung ergibt keinen Fehlbetrag', asyn
   const t = await fixedServer()
   try {
     await read(t, Buffer.from(month.replace(euro, '<Ntry><Amt Ccy="USD">50.00</Amt>')), 'juni.xml')
-    assert.deepEqual(await t.api<BankAccountInfo[]>('/api/bank/accounts'), [], 'nichts eingelesen, also auch kein Fehlbetrag')
+    const [account] = await t.api<BankAccountInfo[]>('/api/bank/accounts')
+    assert.deepEqual([account?.coverage, account?.foreignDays], [{ from: '2025-06-01', to: '2025-06-30' }, [{ day: '2025-06-09', count: 1, rest: { fromDate: '2025-06-01', toDate: '2025-06-30', cents: -4_321 } }]])
+    assert.deepEqual(onceProbe(truth.filter((e) => e.amountCents !== -4_321), (await shown(t)).booked), [], 'die Umsätze in Euro stehen genau einmal da')
   } finally { await t.stop() }
 })

@@ -156,10 +156,11 @@ import type { OpenSettlement, RentAccount } from './bank/settlementMatch.ts'
 import { supplementDesignation, claimsOfStock, settlementClaimsView, settlementVatInYear, withArrearsOffsets } from './settlementClaims.ts'
 import { laterPrepayments } from './laterPrepayments.ts'
 import { designationChangesNothing } from './bank/monthEffect.ts'
-import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
+import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setForeignDayDone, setTransactionAside, updateBankAccount } from './db/bank.ts'
 import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision, type LinkPlan } from './bank/linkPlan.ts'
 import { decisionsOf, importToken, planBankImport, type ImportPlan } from './bank/importPlan.ts'
 import { isTableFile, looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/read.ts'
+import { OTHERS_READ } from './bank/statement.ts'
 import { bankAccountChoices, bankTableDecisionsOf, readBankTable } from './bank/table.ts'
 import { suggestForQuestion } from './bank/importSuggest.ts'
 import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
@@ -1679,9 +1680,11 @@ async function bankPlanOf(db: Database, req: Request): Promise<BankPlan> {
     read = result.read
   }
   read ??= readBankFile(file.buffer, file.originalname)
-  if (read.statements.length === 0) throw new RouteProblem(400, read.problems.map((p) => p.message).join(' ') || 'Die Datei enthält keinen Kontoauszug.')
+  if (read.statements.length === 0) throw new RouteProblem(400, [...new Set(read.problems.map((p) => p.message))].join(' ') || 'Die Datei enthält keinen Kontoauszug.')
   const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex')
   const plan = planBankImport(read, stock, decisions, { sha256, name: file.originalname }, newId, new Date().toISOString())
+  // Bringt die CSV-Datei nichts Neues, werden auch keine „übrigen Umsätze“ eingelesen (#1387)
+  if (table && plan.questions.length === 0 && plan.writes.days.length === 0) table = { ...table, notices: table.notices.map((n) => ({ ...n, text: n.text.replace(OTHERS_READ, '') })) }
   return { plan, token: importToken(plan, decisions), ...(table ? { table } : {}) }
 }
 const bankPreview = ({ plan, token, table }: BankPlan) => ({
@@ -2118,6 +2121,12 @@ app.get('/api/bank/accounts', async (_req, res) => {
 })
 app.put('/api/bank/accounts/:id', async (req, res) => {
   res.json(await writeData((db) => updateBankAccount(db, req.params.id, bodyObject(req), new Date().toISOString())))
+})
+app.put('/api/bank/accounts/:id/foreign-days/:day', async (req, res) => {
+  const { done } = bodyObject(req)
+  if (typeof done !== 'boolean') throw new RouteProblem(400, 'Der Hinweis ist entweder erledigt oder offen.')
+  await writeData((db) => setForeignDayDone(db, req.params.id, req.params.day, done))
+  res.json({ ok: true })
 })
 // Gemerkte Zahler (Rückfrage beim Einlesen): ansehen und entfernen. Entfernt fragt das nächste Einlesen wieder nach;
 // schon gespeicherte Umsätze und Zuordnungen bleiben.

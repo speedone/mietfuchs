@@ -684,11 +684,16 @@ Kurzfassung steht im [README](../README.md#funktionen).
    ([#1018](https://github.com/speedone/mietfuchs/issues/1018)) prüfst du zuerst, was in welcher Spalte steht; Mietfuchs schlägt es vor,
    zeigt die ersten Umsätze mit den Summen und merkt sich deine Zuordnung in diesem Browser für das nächste Mal. Es fragt, was die Datei nicht sagt: welches Konto
    es ist und ob du sie erst nach dem letzten Tag darin heruntergeladen hast. Ein Tag mit einem vorgemerkten oder nicht lesbaren Umsatz
-   bleibt ganz aus und wird genannt, ein Umsatz in fremder Währung ebenso. Bis ein ausgelassener Tag eingelesen ist, steht unter „Konten“,
+   bleibt ganz aus und wird genannt. Bis ein ausgelassener Tag eingelesen ist, steht unter „Konten“,
    ab welchem Tag deine nächste Datei beginnen muss. Lade ganze Tage ohne Suche und Filter herunter, denn dass
    in der Datei ein Umsatz fehlt, kann Mietfuchs nicht erkennen. Danach läuft alles wie bei camt, und kein Umsatz kommt doppelt, auch wenn er schon
    aus einer camt-Datei stammt; ist unklar, ob zwei Zeilen dieselbe Zahlung sind, fragt die Vorschau. Deine eigene Liste ist kein Kontoauszug, die liest „Zahlungen einlesen“ im Reiter „Zahlungen“. Die Karte „Gemerkte Zahler“ zeigt alle gemerkten Konten
-   und nimmt eines mit „Löschen …“ wieder heraus. Jedes Konto gilt als **Mischkonto**, bis du es als Konto nur für die
+   und nimmt eines mit „Löschen …“ wieder heraus. Mietfuchs führt nur Euro: Eine Buchung in fremder Währung,
+   zu der die Bank keinen Eurobetrag nennt, den die Salden bestätigen, übernimmt es nicht, die übrigen Umsätze des Auszugs schon
+   ([#1387](https://github.com/speedone/mietfuchs/issues/1387)). Die Vorschau nennt Tag, Betrag und Währung. Unter „Konten“ steht danach je Tag ein Hinweis,
+   wo der Auszug Salden hat, mit dem Betrag in Euro, der laut ihnen darauf entfällt. Sieh nach, ob der Umsatz schon in Euro dasteht, etwa aus einer anderen Datei,
+   erfasse ihn sonst von Hand, wenn er zur Vermietung gehört, und klicke auf „Erledigt“; erst dann kann das Konto lückenlos heißen. Stehen in einem Auszug Ein- und Ausgänge in fremder Währung, übernimmt Mietfuchs ihn nicht, weil dann ein fehlender Umsatz nicht mehr auffiele. Ein Konto, das ganz in fremder Währung geführt wird, liest Mietfuchs nicht ein.
+   Jedes Konto gilt als **Mischkonto**, bis du es als Konto nur für die
    Vermietung bestätigst. Auf einem Mischkonto speichert Mietfuchs nur Umsätze mit deinen Mietern und
    gemerkten Zahlern und Eingänge, die du als Mieteingang oder Kaution einordnest; alles andere nur als
    Summe des Tages. Zweimal eingelesene Tage ändern nichts. Zu jedem offenen Umsatz

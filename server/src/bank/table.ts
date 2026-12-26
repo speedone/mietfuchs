@@ -20,7 +20,7 @@ import { readCsv, type CsvOptions, type CsvTable } from '../tableImport/csv.ts'
 import { decisionsOf } from '../tableImport/importPlan.ts'
 import { fold, plain } from '../tableImport/tableText.ts'
 import { addIsoDays } from './coverage.ts'
-import { clipEntry, fingerprintOf, squash, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
+import { BY_HAND, clipEntry, fingerprintOf, foreignMessage, OTHERS_READ, squash, type BankEntry, type BankReadResult, type BankStatement, type ForeignBooking } from './statement.ts'
 import type { BankStock, SkippedDay } from './model.ts'
 import { decodeText } from './text.ts'
 
@@ -290,7 +290,7 @@ export function readBankTable(data: Buffer, decisions: BankTableDecisions, ctx: 
     const days = omitted.get(account) ?? new Map<string, boolean>()
     omitted.set(account, days.set(day, isBooked || days.get(day) === true))
   }
-  const skipped: { balances: { line: number; text: string }[]; failed: number[]; other: number[]; foreign: { line: number; currency: string }[] } = { balances: [], failed: [], other: [], foreign: [] }
+  const skipped: { balances: { line: number; text: string }[]; failed: number[]; other: number[]; foreign: { line: number; account: string; booking: ForeignBooking }[] } = { balances: [], failed: [], other: [], foreign: [] }
   const amountsAs = amountStyleOf([...cellsOf('amount'), ...cellsOf('debit'), ...cellsOf('credit')])
   const sample = amountsAs.sample ?? ''
   const amountAnswer = amountsAs.asks ? choose({ id: 'amountStyle', label: `Wie sind Beträge wie „${sample}“ zu lesen?`, hint: 'Jeder Betrag der Datei hat drei Stellen nach dem Trennzeichen.', options: amountChoices(sample) }) : null
@@ -345,7 +345,13 @@ export function readBankTable(data: Buffer, decisions: BankTableDecisions, ctx: 
       return stop(`Zeile ${r.line.toLocaleString('de-DE')}: ${'problem' in read ? read.problem : `„${dayText}“ ist kein eindeutiges Datum.`} Solange der Buchungstag fehlt, liest Mietfuchs die Datei nicht ein, denn der Umsatz fehlte an seinem Tag. Prüfen Sie die Spalte „Buchungstag“.`)
     }
     const currency = cell(r, 'currency').toUpperCase()
-    if (currency !== '' && currency !== 'EUR' && currency !== 'EURO' && currency !== '€') { skipped.foreign.push({ line: r.line, currency: currency.slice(0, 10) }); continue }
+    if (currency !== '' && currency !== 'EUR' && currency !== 'EURO' && currency !== '€') {
+      const foreign = amountOf(r)
+      const cents = 'cents' in foreign ? foreign.cents : null
+      const amount = cents === null ? moneyIn(r) : `${Math.floor(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`
+      skipped.foreign.push({ line: r.line, account: cell(r, 'account'), booking: { date: day, outgoing: (cents ?? 0) < 0, amount, currency: currency.slice(0, 10) } })
+      continue
+    }
     const amount = amountOf(r)
     const extra = r.cells.slice(width).some((c) => c !== '')
     if ('problem' in amount || extra) {
@@ -364,7 +370,7 @@ export function readBankTable(data: Buffer, decisions: BankTableDecisions, ctx: 
   if (skipped.balances.length > 0) say('hint', `Salden und Summen sind keine Umsätze und werden nicht eingelesen: ${skipped.balances.slice(0, 5).map((b) => b.text).join('; ')}${skipped.balances.length > 5 ? ` und ${(skipped.balances.length - 5).toLocaleString('de-DE')} weitere` : ''}.`)
   if (skipped.failed.length > 0) say('hint', `Nicht ausgeführte Umsätze (${linesText(skipped.failed)}) werden nicht eingelesen.`)
   if (skipped.other.length > 0) say('hint', `Ohne Buchungstag und Betrag: ${linesText(skipped.other)}. Das wird nicht eingelesen.`)
-  if (skipped.foreign.length > 0) say('warning', `Mietfuchs führt nur Euro. Nicht eingelesen: ${andList([...new Set(skipped.foreign.map((f) => f.currency))])} in ${linesText(skipped.foreign.map((f) => f.line))}.`)
+  if (skipped.foreign.length > 0) say('warning', `${linesText(skipped.foreign.map((f) => f.line))}: ${booked.length > 0 && held.size === 0 && pending.length === 0 ? OTHERS_READ : ''}${foreignMessage(skipped.foreign.map((f) => f.booking))}`)
   for (const [day, why] of held) say('warning', `${why} Der ${germanDate(day)} bleibt deshalb ganz aus.`)
   const dayPending = new Set(pending.flatMap((p) => p.day ?? []))
   const kept = booked.filter((b) => !held.has(b.day))
@@ -380,6 +386,7 @@ export function readBankTable(data: Buffer, decisions: BankTableDecisions, ctx: 
   const sum = (list: readonly number[]): number => list.reduce((a, c) => a + c, 0)
   const days = entries.map((e) => e.day).sort(compareText)
   const [from, last] = [days[0], days[days.length - 1]]
+  if ((from === undefined || last === undefined) && skipped.foreign.length > 0 && booked.length === 0 && pending.length === 0) return stop(`Alle Umsätze der Datei sind in ${andList([...new Set(skipped.foreign.map((f) => f.booking.currency))])}. Mietfuchs führt nur Euro und liest sie nicht ein. ${BY_HAND}`)
   if (from === undefined || last === undefined) return stop('In der Datei bleibt kein Umsatz, der sich einlesen lässt. Laden Sie sie später noch einmal ab demselben Tag herunter.')
   const [credits, debits] = [money.filter((c) => c > 0), money.filter((c) => c < 0)]
   const preview: BankTablePreview = {
@@ -466,9 +473,10 @@ export function readBankTable(data: Buffer, decisions: BankTableDecisions, ctx: 
     // Eine Zeile ohne lesbares Konto gehört zum einzigen der Datei
     const own = [...omitted].filter(([account]) => accountOf.get(account) === key || (oneAccount && !accountOf.has(account))).flatMap(([, days]) => [...days])
     const skippedDays = [...new Set(own.map(([day]) => day))].sort(compareText).map((day): SkippedDay => (own.some(([d, isBooked]) => d === day && isBooked) ? { day } : { day, pendingOnly: true }))
+    const foreign = skipped.foreign.filter((f) => accountOf.get(f.account) === key || (oneAccount && !accountOf.has(f.account))).map((f) => f.booking)
     return {
       format: 'csv', statementId: null, accountIban: iban, accountOtherId: iban === null ? key : null, createdAt,
-      fromDate: null, fromWholeDay: true, toDate: null, ...endsOf(entries.filter((e) => accountOf.get(e.account) === key)), ...(skippedDays.length > 0 ? { skippedDays } : {}),
+      fromDate: null, fromWholeDay: true, toDate: null, ...endsOf(entries.filter((e) => accountOf.get(e.account) === key)), ...(skippedDays.length > 0 ? { skippedDays } : {}), ...(foreign.length > 0 ? { foreign } : {}),
       entries: entries.filter((e) => accountOf.get(e.account) === key).map((e): BankEntry => {
         const bookingText = cell(e.r, 'bookingText')
         const raw = targets.flatMap((t, i) => (t === 'purpose' ? [e.r.cells[i] ?? ''] : [])).join(' ')

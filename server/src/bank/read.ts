@@ -233,8 +233,9 @@ export function readBankFile(data: Buffer, uploadedName: string): BankReadResult
     // Eine Textdatei, die kein MT940 ist (etwa eine Liesmich), gehört nicht zu den Auszügen;
     // eine XML-Datei, die kein camt ist, meldet readCamt selbst.
     const result = readSingle(content, where)
-    const statements = result?.statements.map((s) => ({ ...s, file: e.entryName })) ?? []
-    if (again) return { statements: statements.filter((s) => s.format === 'camt.053' && (s.openingBalanceCents === null || s.closingBalanceCents === null)).map((s) => ({ ...s, again })), problems: [], pendingSkipped: 0 }
+    // Derselbe Auszug, keine Kopie: Ein Befund verweist mit `of` auf ihn
+    const statements = result?.statements.map((s) => Object.assign(s, { file: e.entryName })) ?? []
+    if (again) return { statements: statements.filter((s) => s.format === 'camt.053' && (s.openingBalanceCents === null || s.closingBalanceCents === null) && !(s.heldBalances && s.heldBalances.opening !== null && s.heldBalances.closing !== null)).map((s) => ({ ...s, again })), problems: [], pendingSkipped: 0 }
     return result && { ...result, statements }
   }).filter((r): r is BankReadResult => r !== null)
   if (results.length === 0) return problemOnly(fileName, 'Das ZIP-Archiv enthält keinen Kontoauszug.')

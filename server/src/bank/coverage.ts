@@ -15,7 +15,7 @@
 // ist nichts zu sagen (`null`).
 
 import { compareText } from '../apportion.ts'
-import type { BankOpenDays } from '../../../shared/types.ts'
+import type { BankForeignDay, BankOpenDays } from '../../../shared/types.ts'
 import type { BankDay, BankImport, BankTransaction } from './model.ts'
 
 // Ein Kalendertag 'JJJJ-MM-TT' plus `days` Tage, in UTC. Reine Datumsrechnung, ohne Feiertage.
@@ -208,7 +208,7 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   const settled = (day: string): boolean => balanced.some((o) => o.fromDate <= day && day <= o.toDate
     && (day < o.toDate || o.fromDate === o.toDate || balanced.some((n) => n.toDate > day && n.fromDate === addIsoDays(day, 1) && n.openingBalanceCents === o.closingBalanceCents)))
   const passedOver = (i: OpenDaysImport, day: string): boolean => {
-    const others = imports.filter((o) => o.id !== i.id && !o.skippedDays?.some((s) => s.day === day))
+    const others = imports.filter((o) => o.id !== i.id && !o.skippedDays?.some((s) => s.day === day && !s.foreign))
     if (others.some((o) => o.fromDate <= day && day <= o.toDate)) return true
     // Vorgemerktes als älteste Zeile, davor war nichts eingelesen: Eine Datei ab diesem Tag beginnt mit dem ersten gebuchten danach
     if (i.fromDate < day || imports.some((o) => o.fromDate < day && o.importedAt <= i.importedAt)) return false
@@ -218,8 +218,8 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   const open = new Map<string, string>()
   let late = false
   for (const i of imports) {
-    for (const { day, pendingOnly } of i.skippedDays ?? []) {
-      if (known.has(day) || settled(day) || (pendingOnly && passedOver(i, day))) continue
+    for (const { day, pendingOnly, foreign } of i.skippedDays ?? []) {
+      if (foreign || known.has(day) || settled(day) || (pendingOnly && passedOver(i, day))) continue
       if (!pendingOnly) open.set(day, day)
       else if (!open.has(day)) open.set(day, [...known].filter((k) => k < day).sort(compareText).at(-1) ?? day)
       late ||= imports.some((o) => o.id !== i.id && o.fromDate > day)
@@ -227,4 +227,24 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   }
   const [from] = [...open.values()].sort(compareText)
   return from === undefined ? undefined : { days: [...open.keys()].sort(compareText), from, ...(late ? { late: true } : {}) }
+}
+
+// Tage mit Buchungen in fremder Währung, die nicht übernommen sind (#1387): ein Eintrag je Tag, auch wenn mehrere Dateien ihn zeigen.
+// Ob die Buchung inzwischen in Euro dasteht, rechnet Mietfuchs nicht aus; das sieht der Vermieter nach und erledigt den Hinweis
+// (`setForeignDayDone`). Danach zählt nur eine Datei wieder, die an dem Tag mehr fremde Buchungen zeigt. Den Betrag nennt der Auszug
+// über den kürzesten Zeitraum, denn auf ihn entfallen die wenigsten Buchungen.
+export function foreignDaysOf(imports: readonly BankImport[]): BankForeignDay[] {
+  const span = (i: BankImport): number => Date.parse(i.toDate) - Date.parse(i.fromDate)
+  const notes = [...imports].sort((a, b) => span(a) - span(b) || compareText(a.id, b.id)).flatMap((i) => (i.skippedDays ?? []).filter((s) => s.foreign).map((s, _, all) => ({ i, s, all })))
+  return [...new Set(notes.map((n) => n.s.day))].sort(compareText).map((day): BankForeignDay => {
+    const own = notes.filter((n) => n.s.day === day)
+    const most = (list: typeof own): number => Math.max(0, ...list.map((n) => n.s.foreign ?? 0))
+    const count = most(own)
+    const priced = own.find((n) => n.s.rest && n.s.foreign === count)
+    return {
+      day, count,
+      ...(priced?.s.rest ? { rest: { fromDate: priced.i.fromDate, toDate: priced.i.toDate, cents: priced.s.rest, ...(priced.all.length > 1 ? { shared: true as const } : {}) } } : {}),
+      ...(most(own.filter((n) => n.s.done)) === count ? { done: true as const } : {}),
+    }
+  })
 }

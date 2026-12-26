@@ -270,12 +270,13 @@ test('camt: fremde Währung, unlesbarer Betrag, fehlendes Datum und fehlender St
   ]))
   assert.equal(onlyEntry(r).purpose, 'gültig')
   assert.equal(r.problems.length, 5)
-  assert.match(r.problems[0].message, /USD/)
-  assert.match(r.problems[1].message, /850\.123/)
-  assert.match(r.problems[2].message, /Buchungsdatum/)
-  assert.match(r.problems[3].message, /Richtung/)
-  assert.match(r.problems[4].message, /Status/)
-  assert.match(r.problems[0].where, /Umsatz 1/, 'der Befund nennt den Umsatz')
+  assert.match(r.problems[0].message, /850\.123/)
+  assert.match(r.problems[1].message, /Buchungsdatum/)
+  assert.match(r.problems[2].message, /Richtung/)
+  assert.match(r.problems[3].message, /Status/)
+  assert.match(r.problems[0].where, /Umsatz 2/, 'der Befund nennt den Umsatz')
+  // #1387: Die fremde Währung steht je Auszug in einem Befund, mit Betrag und Tag
+  assert.match(r.problems[4].message, /Eingang über 850,00 USD am 03\.03\.2025/)
 })
 
 test('camt: keine camt-Datei, kaputtes XML und Dokumenttyp-Erklärung werden abgelehnt', () => {
