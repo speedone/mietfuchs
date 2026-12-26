@@ -345,13 +345,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Zählerwechsel, Ablesung im Lauf des Jahres oder Zählern in verschiedenen Einheiten; Kosten nach Personen oder Geräten, deren Zahl sich
   geändert hat; Heizkosten nach Gradtagen; eine Wohnung, die nur einen Teil des Jahres zur Abrechnung gehörte, auch wenn die Kosten nur für sie galten; eine
   selbstgenutzte Wohnung ohne eigenen Zähler hinter dem Hauptzähler, während eine andere leer stand; ein selbstgenutztes Zimmer hinter dem
-  Hauptzähler in einer Wohnung, deren eigener Zähler abgelesen ist und keinen Verbrauch zeigt. Jetzt zählt jeder
+  Hauptzähler in einer Wohnung, deren eigener Zähler abgelesen ist und keinen Verbrauch zeigt; Kosten nach Einheiten oder Geräten
+  neben einer Wohnung mit Zimmern, die nur einen Teil des Jahres zur Abrechnung gehörte. Jetzt zählt jeder
   Tag Ihres Besitzes so, wie ihn die Abrechnung verteilt. Außerdem konnte allein der Tag des Kaufs oder Verkaufs die Quote aus Miete und
   ortsüblicher Miete unter oder über 50 % schieben. Miete und Umlagen zählen dafür jetzt nach demselben Zeitmaß; dadurch ändert sich
   der abziehbare Betrag eines solchen Jahres auch in den übrigen Fällen, meist nur um wenige Euro. Die Beträge in den Abrechnungen der
   Mieter waren nie betroffen. Die Fehler stecken auch in Version 0.29.0. Wenn Sie verbilligt vermieten, sehen Sie sich die Anlage V jedes
   Jahres mit Kauf oder Verkauf auf der Seite *Steuer* neu an, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu
-  berichtigen ist ([#1317](https://github.com/speedone/mietfuchs/issues/1317), [#1319](https://github.com/speedone/mietfuchs/issues/1319), [#1323](https://github.com/speedone/mietfuchs/issues/1323), [#1326](https://github.com/speedone/mietfuchs/issues/1326), [#1327](https://github.com/speedone/mietfuchs/issues/1327), [#1330](https://github.com/speedone/mietfuchs/issues/1330), [#1331](https://github.com/speedone/mietfuchs/issues/1331), [#1405](https://github.com/speedone/mietfuchs/issues/1405), [#1406](https://github.com/speedone/mietfuchs/issues/1406)).
+  berichtigen ist ([#1317](https://github.com/speedone/mietfuchs/issues/1317), [#1319](https://github.com/speedone/mietfuchs/issues/1319), [#1323](https://github.com/speedone/mietfuchs/issues/1323), [#1326](https://github.com/speedone/mietfuchs/issues/1326), [#1327](https://github.com/speedone/mietfuchs/issues/1327), [#1330](https://github.com/speedone/mietfuchs/issues/1330), [#1331](https://github.com/speedone/mietfuchs/issues/1331), [#1405](https://github.com/speedone/mietfuchs/issues/1405), [#1406](https://github.com/speedone/mietfuchs/issues/1406), [#1410](https://github.com/speedone/mietfuchs/issues/1410)).
 - Vermieteranteil: Steht eine Wohnung leer und wird eine andere ohne eigenen Zähler hinter dem Hauptzähler selbst genutzt, heißt der Leerstand
   jetzt auch so und nicht mehr „Rest des Hauptzählers“. Die Beträge für Mieter und Vermieter bleiben gleich ([#1331](https://github.com/speedone/mietfuchs/issues/1331)).
 - Zählerstand vom Foto: Nach einem Zählerwechsel meldet Mietfuchs nicht mehr fälschlich, der Verbrauch sei deutlich höher

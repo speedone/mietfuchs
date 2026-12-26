@@ -422,9 +422,16 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
     return weight(u) * sumOf(ranges, measure)
   }
   // Zimmer außerhalb der Basis neben einem darin (`roomsBeside`): Ihr Teil der Wohnung bleibt beim Vermieter.
-  const besides = byUnits || item.key === 'devices' ? [...roomsOf.values()].flatMap((rooms) => (rooms.some((r) => members.includes(r)) ? rooms : [])) : []
+  // **Je Abschnitt gefragt, wie in der Abrechnung** (`roomsBeside` je Abschnitt in `segmented`, #1410): Die Wohnung zählt nur, solange
+  // eines ihrer Zimmer in der Basis ist. Sind alle ihre Zimmer in einem Abschnitt außerhalb, zählt sie dort nicht als Einheit, und
+  // ihr Teil ist nicht „daneben“. `r` liegt in einem Abschnitt gleicher Basis (oder es gibt keinen Wechsel), jedes Zimmer ist
+  // darin also an jedem Tag in der Basis oder an keinem.
+  const flatsBeside = byUnits || item.key === 'devices' ? [...roomsOf.values()].filter((rooms) => rooms.some((r) => members.includes(r))) : []
+  const besides = flatsBeside.flat()
+  const inBasis = (u: SnapshotUnit, r: Span): boolean => usageRanges(u, 'vermietet', r).length + usageRanges(u, 'eigen', r).length > 0
   const outsideRanges = (u: SnapshotUnit, r: Span): Span[] => (members.includes(u) ? usageRanges(u, 'ausgenommen', r) : [r])
-  const beside = (r: Span): number => besides.reduce((a, u) => a + (byUnits ? plain(u, outsideRanges(u, r), 'outside') : flatDevices(u, outsideRanges(u, r))), 0)
+  const beside = (r: Span): number => flatsBeside.reduce((a, rooms) => (rooms.some((u) => members.includes(u) && inBasis(u, r))
+    ? rooms.reduce((b, u) => b + (byUnits ? plain(u, outsideRanges(u, r), 'outside') : flatDevices(u, outsideRanges(u, r))), a) : a), 0)
 
   // Wechselt eine Einheit im Jahr zwischen drinnen und außerhalb (#259), teilt die Verteilung den Betrag erst nach Tagen auf die
   // Abschnitte gleicher Basis und dann in jedem Abschnitt nach Gewicht (`segmented`); eine Menge zählt dort entsprechend mehr oder weniger.
