@@ -222,7 +222,7 @@ const rentAccount = action(getRentAccount, async (input, caller, source) => {
 
 // ---------- Raten und Kautionen ----------
 
-const rateOf = (r: InstallmentRateView) => ({ dueOn: r.dueOnUnreadable ? null : r.dueOn, amountCents: r.cents, settledCents: r.paidCents, openCents: rateOpenCents(r), state: r.state })
+const rateOf = (r: InstallmentRateView) => ({ dueOn: r.dueOnUnreadable ? null : r.dueOn, amountCents: r.cents, settledCents: r.paidCents, openCents: r.state === 'undetermined' ? 0 : rateOpenCents(r), state: r.state })
 
 const installmentPlans = action(listInstallmentPlans, async ({ propertyId }, caller, source) => {
   const stock = await source.stock()

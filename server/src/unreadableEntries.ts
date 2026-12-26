@@ -5,7 +5,8 @@
 // **Gerechnet wird damit keine Frist**: Eine Rate ohne lesbaren Tag ist nie fällig und nie überfällig.
 import { readDay } from '../../shared/readDay.ts'
 import { dayAfter } from '../../shared/time/day.ts'
-import type { InstallmentPlan, InstallmentPlanView, StoredTenantClaim } from '../../shared/types.ts'
+import { storedClaimDesignation } from '../../shared/claims.ts'
+import type { InstallmentPlan, InstallmentPlanView, Payment, StoredTenantClaim, Tenancy, UndatedClaim, Unit } from '../../shared/types.ts'
 
 export type UnreadableEntries = { tenantClaims: readonly StoredTenantClaim[]; installmentPlans: readonly InstallmentPlan[] }
 const NONE: UnreadableEntries = Object.freeze({ tenantClaims: Object.freeze([]), installmentPlans: Object.freeze([]) })
@@ -46,6 +47,18 @@ export function stockForTaxes<S extends Source>(stock: S): S {
   const result = Object.isFrozen(stock) ? Object.freeze(out) : out
   if (Object.isFrozen(stock)) forTaxes.set(stock, result)
   return result
+}
+
+// Welche davon den Hinweis „nicht steuerbare Forderungen“ des Jahres betreffen, damit die Steuerseite sie nennt (#1397). Eine
+// Verrechnung mit der Kaution zählt immer als Einnahme und gehört nicht dazu, wie in `claimIncome`.
+type TaxStock = Source & { claimPayments?: readonly Pick<Payment, 'id' | 'date' | 'designatedClaim'>[]; depositPaymentIds?: readonly string[]; tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName'>[]; units: readonly Pick<Unit, 'id' | 'propertyId'>[] }
+export function undatedNotTaxed(stock: TaxStock, propertyId: string, year: number): UndatedClaim[] {
+  return unreadableOf(stock).tenantClaims.flatMap((c) => {
+    const t = stock.tenancies.find((x) => x.id === c.tenancyId)
+    const here = stock.units.some((u) => u.id === t?.unitId && u.propertyId === propertyId)
+    const paid = (stock.claimPayments ?? []).some((p) => p.designatedClaim === storedClaimDesignation(c.id) && p.date.startsWith(`${year}-`) && !stock.depositPaymentIds?.includes(p.id))
+    return t && here && paid && !c.taxable && c.kind !== 'arrears' ? [{ tenantName: t.tenantName, reason: c.reason, stored: c.date }] : []
+  })
 }
 
 // Die Vereinbarungen für die Ansichten, die unlesbaren vollständig. Damit sich mit ihnen rechnen lässt, steht für den Tag einer

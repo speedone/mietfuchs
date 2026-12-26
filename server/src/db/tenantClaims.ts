@@ -147,8 +147,9 @@ export async function mergeTenantClaim(db: Executor, current: StoredTenantClaim 
   if (kind === 'arrears') {
     // Neu oder zum Rückstand gemacht: nur ohne Mietkonto. Eine gespeicherte bleibt änderbar (Stand nachziehen), auch
     // wenn das Mietkonto inzwischen begonnen hat; sie zählt dann in keiner Summe (`superseded`).
+    // Ohne lesbaren bisherigen Tag (#1395) zählte sie schon nicht mit: Der wahre Tag lässt sich immer eintragen.
     const refusal = await arrearsRefusal(db, propertyId, tenancyId, date)
-    if (refusal !== null && (!current || current.kind !== 'arrears' || (current.date !== date && (await arrearsRefusal(db, propertyId, tenancyId, current.date)) === null))) throw new TenantClaimError(409, refusal)
+    if (refusal !== null && (!current || current.kind !== 'arrears' || (current.date !== date && readDay(current.date) !== null && (await arrearsRefusal(db, propertyId, tenancyId, current.date)) === null))) throw new TenantClaimError(409, refusal)
   }
 
   return {
@@ -202,6 +203,19 @@ export async function claimPurposeProblem(db: Executor, designation: string, pur
     : 'Mit „Mietrückstand“ verrechnen Sie nur einen Mietrückstand aus einem anderen Programm. Wählen Sie bei „Verrechnet mit“ „Schaden“ oder „Sonstiges“ oder eine andere Forderung.'
 }
 
+// #1395: Ohne lesbaren Tag nimmt ein Mietrückstand aus einem anderen Programm nichts an, auch nicht mehr auf eine schon gebuchte
+// Zahlung (`claimIncreaseProblem`).
+async function undatedArrearsProblem(db: Executor, tenancyId: string, row: { kind: string; date: string }): Promise<string | null> {
+  if (row.kind !== 'arrears' || readDay(row.date) !== null || !(await rentsElsewhere(db, tenancyId))) return null
+  return `Bei diesem Mietrückstand ist als Datum „${row.date}“ gespeichert, und diesen Tag gibt es nicht. Vielleicht enthält ihn das Mietkonto schon, dann stünde der Betrag doppelt da. Tragen Sie zuerst das Datum der Forderung im Mietkonto über „✎ Bearbeiten“ neu ein.`
+}
+export async function claimIncreaseProblem(db: Executor, tenancyId: string, designation: string): Promise<string | null> {
+  const target = claimTargetOf(designation)
+  if (target?.kind !== 'stored') return null
+  const [row] = await db.select({ kind: tenantClaims.kind, date: tenantClaims.date }).from(tenantClaims).where(eq(tenantClaims.id, target.claimId))
+  return row ? undatedArrearsProblem(db, tenancyId, row) : null
+}
+
 // Ob eine gespeicherte Forderung eine Zahlung des Mietverhältnisses annimmt, als Satz oder null (repository.ts,
 // `claimDesignationProblem`). Auf einen Mietrückstand aus einem anderen Programm nur mit der Angabe am
 // Objekt, dass die Mieten dort eingezogen werden (#1119), und nur, solange er zählt (dieselbe Regel wie `payable`).
@@ -209,7 +223,8 @@ export async function storedClaimProblemIn(db: Executor, tenancyId: string, clai
   const [row] = await db.select({ tenancyId: tenantClaims.tenancyId, kind: tenantClaims.kind, date: tenantClaims.date }).from(tenantClaims).where(eq(tenantClaims.id, claimId))
   if (!row) return 'Diese Forderung gibt es nicht (mehr). Wählen Sie bei „Für Forderung“ eine andere.'
   if (row.tenancyId !== tenancyId) return 'Diese Forderung gehört zu einem anderen Mietverhältnis. Wählen Sie das Mietverhältnis der Forderung oder eine andere Forderung.'
-  if (row.kind === 'arrears' && readDay(row.date) === null && (await rentsElsewhere(db, tenancyId))) return `Bei diesem Mietrückstand ist als Datum „${row.date}“ gespeichert, und diesen Tag gibt es nicht. Vielleicht enthält ihn das Mietkonto schon, dann stünde der Betrag doppelt da. Tragen Sie zuerst das Datum der Forderung im Mietkonto über „✎ Bearbeiten“ neu ein.`
+  const undated = await undatedArrearsProblem(db, tenancyId, row)
+  if (undated !== null) return undated
   if (row.kind === 'arrears' && !(await arrearsPayable(db, tenancyId, row.date))) return 'Auf einen Mietrückstand aus einem anderen Programm erfassen Sie hier keine Zahlung; ändern Sie stattdessen Betrag und Stand der Forderung. Zahlungen nimmt er nur an, wenn am Objekt „Die Mieten ziehe ich in einem anderen Programm ein“ angegeben ist und das Mietkonto den Rückstand nicht schon führt.'
   return null
 }

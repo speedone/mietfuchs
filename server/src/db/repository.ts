@@ -33,7 +33,7 @@
 // nächste, der eine Spalte hinzufügt.
 
 import { isCalendarDay, isCalendarMonth } from '../../../shared/calendarDay.ts'
-import { storedClaimProblemIn } from './tenantClaims.ts'
+import { claimIncreaseProblem, storedClaimProblemIn } from './tenantClaims.ts'
 import { askMovedUnit, keepingArrears } from './rentElsewhere.ts'
 import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { serialViolations } from './serials.ts'
@@ -1318,7 +1318,11 @@ async function guardClaimDesignation(db: Executor, before: Payment | null, after
     return
   }
   if (d === undefined) throw new PaymentError('Wählen Sie bei „Für Forderung“, auf welche Forderung der Mieter gezahlt hat.')
-  if (before !== null && before.kind === 'tenantClaim' && (before.designatedClaim ?? undefined) === d && before.tenancyId === after.tenancyId) return
+  if (before !== null && before.kind === 'tenantClaim' && (before.designatedClaim ?? undefined) === d && before.tenancyId === after.tenancyId) {
+    const refusal = after.amountCents > before.amountCents ? await claimIncreaseProblem(db, after.tenancyId, d) : null
+    if (refusal !== null) throw new PaymentError(refusal)
+    return
+  }
   const problem = await claimDesignationProblem(db, after.tenancyId, d)
   if (problem !== null) throw new PaymentError(problem)
 }

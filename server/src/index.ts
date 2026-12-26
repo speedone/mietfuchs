@@ -1,4 +1,4 @@
-import { plansToShow, stockForTaxes, unreadableOf, withStoredDays } from './unreadableEntries.ts'
+import { plansToShow, stockForTaxes, undatedNotTaxed, unreadableOf, withStoredDays } from './unreadableEntries.ts'
 import { takenClaimNumbers, tenantClaimsView } from './tenantClaims.ts'
 import { smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleCount, smallRepairOpted, smallRepairOutsideNotes, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
@@ -6335,7 +6335,10 @@ app.get('/api/taxreport/:year', async (req, res) => {
   res.json(await readData(async (db) => {
     const stock = await readStock(db)
     const propertyId = await propertyOf(db, req)
-    const report = await withoutBoundDeposits(db, taxReportOf(stock, propertyId, year))
+    const computed = await withoutBoundDeposits(db, taxReportOf(stock, propertyId, year))
+    const { received } = computed.income
+    const undated = received ? undatedNotTaxed(stock, propertyId, year) : []
+    const report = received && undated.length > 0 ? { ...computed, income: { ...computed.income, received: { ...received, claimsNotTaxedUndated: undated } } } : computed
     // Die Summe zur 15-%-Grenze (#801, PR 7) nur mit Anschaffungskosten des Gebäudes; sonst bleibt der Bericht, wie er war.
     const property = (await listProperties(db)).find((p) => p.id === propertyId)
     if (!property || property.buildingAcquisitionCostCents == null) return report

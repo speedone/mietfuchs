@@ -266,7 +266,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
                     <tr key={k}>
                       <td data-label="Fällig am">{dayText(r.dueOn)}</td>
                       <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
-                      <td className="num" data-label="Gezahlt">{fmtEuro(parts[k]?.paid ?? 0)}
+                      <td className="num" data-label="Gezahlt">{p.undetermined ? '-' : fmtEuro(parts[k]?.paid ?? 0)}
                         {/* Unter dem Betrag statt als Spalte: sonst rollte die Tabelle im Fenster seitlich */}
                         {(parts[k]?.otherwise ?? 0) > 0 && <><br /><span className="muted fine">anders erledigt:<br />{fmtEuro(parts[k]?.otherwise ?? 0)}</span></>}</td>
                       <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{rateStateLabel(r.state, parts[k])}</span></td>

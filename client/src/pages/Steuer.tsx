@@ -323,7 +323,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
               return arrears && <NoticeBox level="hint" title="Gezahlte Mietrückstände" action={arrears} />
             })()}
             {(() => {
-              const notTaxed = claimsNotTaxedText(data.income.received?.claimsNotTaxedCents)
+              const notTaxed = claimsNotTaxedText(data.income.received?.claimsNotTaxedCents, data.income.received?.claimsNotTaxedUndated)
               return notTaxed && <NoticeBox level="hint" title="Nicht steuerbare Forderungen" action={notTaxed} />
             })()}
             {hints.includes('formerYears') && (
