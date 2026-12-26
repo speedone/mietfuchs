@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, consumptionOverview, taxReport, taxReportFor, type ComputedSettlement, type ConsumptionOverviewRow } from '../src/calc.ts'
 import { coverageOf, variableShare } from '../src/fuel.ts'
 import { snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotMeter, type SnapshotPayment, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
-import { calendarPeriod, periodKey, periodOfKey, previousPeriod } from '../../shared/period.ts'
+import { calendarPeriod, calendarYearPeriod, periodContaining, periodKey, periodOfKey, periodOfService, periodsBetween, periodsOfService, previousPeriod, resolvePeriodParam } from '../../shared/period.ts'
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import type { TaxReceived } from '../../shared/types.ts'
 import type { TaxSource } from '../testing/taxStock.ts'
@@ -245,6 +245,47 @@ test('Vorzeitraum: Ist der Zeitraum davor ein Rumpf von einem Monat, ist er der 
   const rules = { startMonth: 1, changes: ['2025-02'] }
   const february = periodOfKey(rules, periodKey('2025-02')) ?? assert.fail('im Februar 2025 beginnt kein Zeitraum')
   assert.deepEqual(previousPeriod(rules, february), { key: '2025-01', from: '2025-01-01', to: '2025-01-31', short: true })
+})
+
+test('Leistungszeitraum von einem einzigen Tag: Er liegt in genau einem Abrechnungszeitraum', () => {
+  const calendar = { startMonth: 1, changes: [] }
+  // Eine Leistung am 15.03.2025 (Beginn und Ende am selben Tag) gehört ins Kalenderjahr 2025.
+  assert.deepEqual(periodsOfService(calendar, '2025-03-15', '2025-03-15'), [calendarYearPeriod(2025)])
+  assert.equal(periodOfService(calendar, '2025-03-15', '2025-03-15')?.key, '2025-01')
+  // Ende vor dem Beginn: kein Zeitraum.
+  assert.deepEqual(periodsOfService(calendar, '2025-03-15', '2025-03-14'), [])
+})
+
+test('Beginnmonat des Rhythmus: 1 bis 12 gelten, alles andere wird mit dem Satz abgelehnt', () => {
+  const containing = (startMonth: number) => periodContaining({ startMonth, changes: [] }, '2025-06-15')
+  // Beginn im Dezember: Der 15.06.2025 liegt im Zeitraum Dezember 2024 bis November 2025. Beginn im Januar: 2025.
+  assert.deepEqual(containing(12), { key: '2024-12', from: '2024-12-01', to: '2025-11-30', short: false })
+  assert.deepEqual(containing(1), calendarYearPeriod(2025))
+  for (const bad of [0, 13, -1, 1.5, NaN]) assert.throws(() => containing(bad), { message: `Beginnmonat ${bad} liegt nicht zwischen 1 und 12.` }, String(bad))
+})
+
+test('Wechsel des Rhythmus: Ein ungültiger fällt weg, und die Reihenfolge der Einträge ist gleichgültig', () => {
+  // „Sommer“ und der Monat 13 sind keine Wechsel: Es bleibt beim Kalenderjahr.
+  assert.deepEqual(periodContaining({ startMonth: 1, changes: ['Sommer', '2025-13'] }, '2025-06-15'), calendarYearPeriod(2025))
+  // Wechsel auf Februar ab 02/2025 und auf März ab 03/2026, in verkehrter Reihenfolge eingetragen. Der Januar 2025 ist
+  // ein Rumpf von einem Monat, dann Februar 2025 bis Januar 2026, der Februar 2026 wieder ein Rumpf (der Wechsel im März
+  // kommt vor Ablauf von zwölf Monaten), danach März bis Februar.
+  const rules = { startMonth: 1, changes: ['2026-03', '2025-02'] }
+  assert.deepEqual(periodsBetween(rules, '2025-01-01', '2026-12-31').map((p) => [p.key, p.to, p.short]),
+    [['2025-01', '2025-01-31', true], ['2025-02', '2026-01-31', false], ['2026-02', '2026-02-28', true], ['2026-03', '2027-02-28', false]])
+  // Nach beiden Wechseln gilt der spätere, wie auch immer die Liste geordnet ist: Der 15.06.2026 liegt im Zeitraum ab
+  // März 2026, der 15.06.2025 in dem ab Februar 2025.
+  for (const changes of [['2026-03', '2025-02'], ['2025-02', '2026-03']]) {
+    assert.equal(periodContaining({ startMonth: 1, changes }, '2026-06-15').key, '2026-03', changes.join())
+    assert.equal(periodContaining({ startMonth: 1, changes }, '2025-06-15').key, '2025-02', changes.join())
+  }
+})
+
+test('Zeitraum einer Anfrage: Beginnt im genannten Monat keiner, nennt die Ablehnung den Monat mit Namen, auch Oktober bis Dezember', () => {
+  // Zeiträume ab Mai. Im Oktober 2025 beginnt keiner; der 01.10.2025 liegt in Mai 2025 bis April 2026.
+  assert.deepEqual(resolvePeriodParam({ startMonth: 5, changes: [] }, '2025-10'),
+    { status: 404, error: 'Einen Abrechnungszeitraum, der im Oktober 2025 beginnt, gibt es für dieses Objekt nicht; meinen Sie 2025/2026 (2025-05)?' })
+  assert.match(JSON.stringify(resolvePeriodParam({ startMonth: 5, changes: [] }, '2025-12')), /der im Dezember 2025 beginnt/)
 })
 
 // ---------- Die benannten Abweichungen des Vergleichs mit kernBasis sind eng gefasst (server/testing/kernelMutate.ts) ----------
