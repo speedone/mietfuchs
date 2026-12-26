@@ -126,7 +126,7 @@ import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../.
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, lastPaymentDay, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
 import { tenantSentAt } from '../../shared/sentAt.ts'
-import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMismatch, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext, type PeriodMismatch } from '../../shared/period.ts'
+import { CALENDAR_RULES, calendarYearPeriod, formatDayRange, periodContaining, periodDays, periodLabel, periodMismatch, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext, type PeriodMismatch } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
 import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY, looksLikeRepayment, looksLikeReserveContribution, looksLikeReserveWithdrawal } from '../../shared/categories.ts'
 import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialDeduction, commercialDeductionCents } from '../../shared/commercialShare.ts'
@@ -161,7 +161,7 @@ import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import { fmtDay, makeNotice, NOTICE_KINDS, noticeKinds, type NoticeCode } from './kernel/notices.ts'
 import { consumptionInPeriod, coveredDays, daysAfterIn, fmtMeter, isHouseMeter, keyScale, measuresType, meterSegments, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
-import { occupiedDays, personDaysInPeriod, personHistoryOf, personsAt } from './kernel/context.ts'
+import { buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
@@ -4350,31 +4350,22 @@ const UNKNOWN_TENANCY = 'ein Mietverhältnis'
 
 export function computeSettlement(snapshot: Snapshot, options: SettlementOptions = {}): ComputedSettlement {
   snapshot = asOfSource(snapshot, options.asOf)
-  // Der Abrechnungszeitraum (#208). Grenzen, Tage und Monate kommen von hier; `year` ist das
-  // Kalenderjahr des Beginns und steht nur noch im Ergebnis und an den Kabelzeilen (siehe dort).
-  const period = snapshot.period
+  // Das Protokoll der Rechtswerte dieser Abrechnung (Heizung PR 1, Entwurf 4.2): Jede Abfrage
+  // trägt ein, was sie bekommen hat, und am Ende steht es in `legalBasis.values`. Abgefragt wird
+  // erst dort, wo ein Wert wirklich gebraucht wird, damit nur Benutztes einfriert.
+  const lawLog = createLawLog(snapshot.lawOverrides ?? [])
+  // Die Grundlagen (kernel/context.ts): Zeitraum, Einheiten, Mietverhältnisse, Personentage, Zähler.
+  const ctx = buildContext(snapshot)
+  const { period, days: diy, label, at, scope, objectRules, plants } = ctx
+  // `year` ist das Kalenderjahr des Beginns und steht nur noch im Ergebnis und an den Kabelzeilen (siehe dort).
   const year = snapshot.year
-  const diy = periodDays(period)
   const yFrom = period.from
   const yTo = period.to
-  const label = periodLabel(period)
   // #946: die Verteilung je Zeile eines Mieters (`distributionSignature`), für `combinedRows` am Ende. Nach der Identität
   // der Zeile, damit nichts davon in die Abrechnung gelangt.
   const combineSignatures = new WeakMap<SettlementRow, string>()
-  // Das Protokoll der Rechtswerte dieser Abrechnung (Heizung PR 1, Entwurf 4.2): Jede Abfrage
-  // trägt ein, was sie bekommen hat, und am Ende steht es in `legalBasis.values`. Abgefragt wird
-  // erst dort, wo ein Wert wirklich gebraucht wird, damit nur Benutztes einfriert. `lawPeriod`
-  // spannt den Abrechnungszeitraum (#208).
-  const lawLog = createLawLog(snapshot.lawOverrides ?? [])
+  // `lawPeriod` spannt den Abrechnungszeitraum (#208).
   const lawPeriod: Span = { from: yFrom, to: yTo }
-  // Zeitraum und Vorzeitraum für den Vergleich der Schlüssel und der Doppelungen (#141).
-  const at = contextOf(period, snapshot.previousPeriod)
-  // Heizung PR 5. `scope`: 'heatingPart' ist die Heizperiode, die eine Abrechnung P nach Weg b in sich
-  // aufnimmt (ohne Vorauszahlungen, ohne eigene Hinweise zum Mietkonto), 'heating' die
-  // Heizkostenabrechnung einer Heizperiode nach Weg d; ohne Angabe die Betriebskostenabrechnung.
-  const scope = snapshot.scope?.kind ?? 'all'
-  const objectRules = snapshot.objectRules ?? CALENDAR_RULES
-  const plants = snapshot.heatingPlants ?? []
   // **Nutzungswechsel (#259).** Je Einheit die Abschnitte gleicher Nutzung im Zeitraum (shared/unitUsage.ts,
   // die eine Stelle für „Nutzung am Tag t“) und die Tage je Nutzung. `phased`: Die Nutzung wechselt im
   // Zeitraum. Für jede andere Einheit gilt eine Nutzung über den ganzen Zeitraum, und jede Formel unten ergibt

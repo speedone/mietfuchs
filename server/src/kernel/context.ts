@@ -3,9 +3,10 @@
 import { clip as clipSpan, days as spanDays, timeline, union } from '../../../shared/time/span.ts'
 import { measure } from '../../../shared/time/measure.ts'
 import { tenancySpan } from '../../../shared/monthRate.ts'
-import type { PersonEntry } from '../../../shared/types.ts'
+import { CALENDAR_RULES, contextOf, periodDays, periodLabel, type PeriodContext } from '../../../shared/period.ts'
+import type { BillingPeriod, PeriodRules, PersonEntry } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
-import type { SnapshotTenancy } from '../snapshot.ts'
+import type { Snapshot, SnapshotHeatingPlant, SnapshotTenancy } from '../snapshot.ts'
 
 // ---------- Belegung und Personen ----------
 
@@ -52,4 +53,31 @@ export function personsAt(tenancy: SnapshotTenancy, dateIso: string): number {
   let p = h[0]?.persons ?? 0
   for (const e of h) if (e.from <= dateIso) p = e.persons
   return p
+}
+
+// ---------- Grundlagen der Abrechnung ----------
+
+// Was eine Abrechnung über ihren Zeitraum und ihren Bestand weiß, bevor die erste Position verteilt wird. Alles ist
+// fest, sobald es gebaut ist: Hinweise, Zeilen und alles andere, was beim Rechnen wächst, gehören nicht hierher.
+export type SettlementContext = {
+  // Der Abrechnungszeitraum (#208). Grenzen, Tage und Monate kommen von hier.
+  readonly period: BillingPeriod
+  readonly days: number
+  readonly label: string
+  // Zeitraum und Vorzeitraum für den Vergleich der Schlüssel und der Doppelungen (#141).
+  readonly at: PeriodContext
+  // Heizung PR 5: 'heatingPart' ist die Heizperiode, die eine Abrechnung P nach Weg b in sich aufnimmt (ohne
+  // Vorauszahlungen, ohne eigene Hinweise zum Mietkonto), 'heating' die Heizkostenabrechnung einer Heizperiode nach Weg d,
+  // 'all' die Betriebskostenabrechnung.
+  readonly scope: NonNullable<Snapshot['scope']>['kind'] | 'all'
+  readonly objectRules: PeriodRules
+  readonly plants: SnapshotHeatingPlant[]
+}
+
+export function buildContext(snapshot: Snapshot): SettlementContext {
+  const period = snapshot.period
+  const days = periodDays(period)
+  const label = periodLabel(period)
+  const at = contextOf(period, snapshot.previousPeriod)
+  return { period, days, label, at, scope: snapshot.scope?.kind ?? 'all', objectRules: snapshot.objectRules ?? CALENDAR_RULES, plants: snapshot.heatingPlants ?? [] }
 }
