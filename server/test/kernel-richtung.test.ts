@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runtimeImports } from '../testing/timeGuard.ts'
+import { findingsIn, runtimeImports } from '../testing/timeGuard.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const CALC = 'server/src/calc.ts'
@@ -33,6 +33,12 @@ function reached(start: string, readFile: (file: string) => string = read): Map<
 // Jeder Import von calc.ts in einer Datei, auch `import type`.
 const namesCalc = (file: string, source: string): boolean => [...source.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].some(([, target = '']) => target.startsWith('.') && resolveFrom(file, target) === CALC)
 
+// Bausteine, die noch niemand liest (ein Schritt des Umbaus baut sie erst neben das Bestehende). Bis calc.ts sie
+// einbindet, prüft dieser Test ihre Zeitlogik selbst; mit dem ersten Leser fällt der Eintrag.
+const NOT_YET_READ: Record<string, string> = {
+  'server/src/kernel/occupancy.ts': 'Schritt 8 (#1345), Commit 1: die Belegung steht neben den heutigen Stellen, umgestellt wird danach',
+}
+
 const kernelFiles = fs.readdirSync(path.join(ROOT, 'server/src/kernel')).filter((f) => f.endsWith('.ts')).map((f) => `server/src/kernel/${f}`).sort()
 
 test('Kein Baustein unter server/src/kernel/ bindet calc.ts ein, und calc.ts bindet jeden ein', () => {
@@ -42,8 +48,12 @@ test('Kein Baustein unter server/src/kernel/ bindet calc.ts ein, und calc.ts bin
     const way = reached(file).get(CALC)
     assert.equal(way, undefined, `${file} erreicht calc.ts: ${way?.join(' -> ')}`)
     assert.ok(!namesCalc(file, read(file)), `${file} importiert aus calc.ts (auch ein Typ gehört in den Baustein oder nach shared/)`)
-    assert.ok(fromCalc.has(file), `${file} hängt nicht an calc.ts: Der Wächter der Zeitlogik läse die Datei nicht`)
+    if (file in NOT_YET_READ) {
+      assert.ok(!fromCalc.has(file), `${file} hängt inzwischen an calc.ts: Eintrag in NOT_YET_READ streichen`)
+      assert.deepEqual(findingsIn(read(file)).map((f) => `${f.line}: ${f.why}`), [], `${file} rechnet selbst mit dem Datum`)
+    } else assert.ok(fromCalc.has(file), `${file} hängt nicht an calc.ts: Der Wächter der Zeitlogik läse die Datei nicht`)
   }
+  for (const file of Object.keys(NOT_YET_READ)) assert.ok(kernelFiles.includes(file), `${file} gibt es nicht (mehr): Eintrag streichen`)
 })
 
 test('Der Wächter erkennt den Rückweg, unmittelbar, über ein Modul dazwischen und als Typimport', () => {
