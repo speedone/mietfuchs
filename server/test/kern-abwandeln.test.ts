@@ -18,10 +18,9 @@ const show = (f: FuzzFinding): string => `${f.id}, ${f.fn}\n  geändert: ${f.cha
 test('Die festgehaltenen Abwandlungen ergeben auf dem Kern von heute dasselbe wie auf kernBasis', async () => {
   const { compared, differences, stricter } = await compareSaved()
   assert.ok(compared > 100, `nur ${compared} festgehaltene Abwandlungen verglichen`)
-  // Die benannten Abweichungen (`stricterOnUnreadableDay`, `periodKeyRefusal` in kernelMutate.ts): Ein fehlender oder
-  // krummer Tag und ein Jahr, das keins ist, werden abgelehnt statt verrechnet. Sie bleiben selten; werden sie häufig,
-  // lehnt der Kern etwas ab, das kein krummer Tag ist.
-  assert.ok(stricter <= compared / 20, `${stricter} von ${compared} festgehaltenen Abwandlungen lehnt der Kern von heute wegen eines unlesbaren Tags ab`)
+  // Benannte Abweichungen gibt es keine mehr (`namedDeviation` in kernelMutate.ts ist leer, seit kernBasis vom Stand nach
+  // Schritt 7 erzeugt ist): Jede Abwandlung ergibt dasselbe.
+  assert.equal(stricter, 0, `${stricter} von ${compared} festgehaltenen Abwandlungen fallen unter eine benannte Abweichung, die Liste ist aber leer`)
   assert.deepEqual(differences.slice(0, 5).map(show), [], `${differences.length} Abweichungen`)
 })
 
@@ -32,6 +31,6 @@ test('Frische Abwandlungen mit festem Startwert ergeben auf dem Kern von heute d
   // Hinweise, die kein gewöhnlicher Test bildet.
   assert.deepEqual(result.notices, [])
   // Der Lauf vergleicht wirklich: die meisten Abwandlungen rechnen durch, ein Teil wird von beiden abgelehnt.
-  assert.ok(result.stricter <= result.compared / 20, `${result.stricter} von ${result.compared} frischen Abwandlungen fallen unter eine benannte Abweichung`)
+  assert.equal(result.stricter, 0, `${result.stricter} von ${result.compared} frischen Abwandlungen fallen unter eine benannte Abweichung, die Liste ist aber leer`)
   assert.ok(result.compared > COUNT / 2 && result.refusedBoth < result.compared / 2, `verglichen ${result.compared}, von beiden abgelehnt ${result.refusedBoth}`)
 })
