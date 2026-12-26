@@ -13,8 +13,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src')
 // Die Module, die der Umbau des Rechenkerns anfasst: Abrechnung, Mietkonto und Steuer (calc.ts), Heizung, Warmwasser,
-// CO₂, Brennstoff, Besitzzeit, Zahlungszuordnung und ihre Helfer.
-export const KERNEL_FILES = ['calc.ts', 'heating.ts', 'dhw.ts', 'co2.ts', 'co2Refund.ts', 'halfSplit.ts', 'fuel.ts', 'ownedWindow.ts', 'cheapRent.ts', 'outflow.ts', 'rentAllocation.ts', 'meterRest.ts', 'caretaker.ts'] as const
+// CO₂, Brennstoff, Besitzzeit, Zahlungszuordnung und ihre Helfer. `kernel/`: was der Umbau aus calc.ts herauslöst.
+export const KERNEL_FILES = ['calc.ts', 'kernel/context.ts', 'kernel/readings.ts', 'kernel/notices.ts', 'heating.ts', 'dhw.ts', 'co2.ts', 'co2Refund.ts', 'halfSplit.ts', 'fuel.ts', 'ownedWindow.ts', 'cheapRent.ts', 'outflow.ts', 'rentAllocation.ts', 'meterRest.ts', 'caretaker.ts'] as const
 
 // `fn`: die innerste benannte Funktion, in der die Lücke beginnt; `context`: die Quelltextzeile, in der sie beginnt.
 export type Gap = { file: string, line: number, chars: number, text: string, fn: string, context: string }

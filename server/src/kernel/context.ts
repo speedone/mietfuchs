@@ -1,5 +1,18 @@
 // Die Grundlagen einer Abrechnung (Schritt 7 des Umbaus, #1344): Zeitraum, Einheiten, Mietverhältnisse, Personentage und
-// Zähler entstehen hier einmal, `computeSettlement` liest daraus. Bindet calc.ts nicht ein.
+// Zähler entstehen hier einmal, `computeSettlement` liest daraus. Bindet calc.ts nicht ein (kernel-richtung.test.ts).
+//
+// **Was daneben noch ein zweites Mal steht.** Nicht zusammengelegt, weil die Fassungen nicht dasselbe fragen und jede
+// Angleichung eine Zahl ändern könnte; wer eine davon ändert, sieht die andere an:
+// - Hauptzähler: `isHouseMeter` (readings.ts, jede Sparte, „ohne Einheit“ heißt leer) und `meters.main(type)` (eine
+//   Sparte, „ohne Einheit“ heißt `null`).
+// - „Wohnung“ beim Personenschlüssel: `isDwelling` hier (Kostenmietverhältnisse und Nutzung im Zeitraum) und `dwelling`
+//   in `keyUsageOf` (calc.ts, alle Mietverhältnisse des Jahres) für die Besitzzeit.
+// - Zimmer und ihre Wohnung: `units.rooms.flatIdOf` hier (aus den Einheiten des Zeitraums), `flatOf` in `keyUsageOf` und
+//   `snapshot.rooms.flatOf` (die Wohnung selbst statt ihrer Kennung).
+// - Kostentage: `tenancies.cost` schneidet im Abrechnungszeitraum, `costDays` (ownedWindow.ts) im Kalenderjahr; beide
+//   nehmen den ersten vermieteten Abschnitt aus `costSpan`.
+// - Gradtagstabelle: `keyUsageOf` fragt sie mit einem eigenen, leeren Rechtsprotokoll. Die Tabelle ist dieselbe, sie
+//   steht dann nur nicht in `legalBasis.values` der Abrechnung.
 import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, union, type Span } from '../../../shared/time/span.ts'
 import { measure } from '../../../shared/time/measure.ts'
 import { tenancySpan } from '../../../shared/monthRate.ts'

@@ -126,7 +126,7 @@ import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../.
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, lastPaymentDay, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
 import { tenantSentAt } from '../../shared/sentAt.ts'
-import { CALENDAR_RULES, calendarYearPeriod, formatDayRange, periodContaining, periodDays, periodLabel, periodMismatch, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext, type PeriodMismatch } from '../../shared/period.ts'
+import { CALENDAR_RULES, calendarYearPeriod, formatDayRange, periodContaining, periodLabel, periodMismatch, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext, type PeriodMismatch } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
 import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY, looksLikeRepayment, looksLikeReserveContribution, looksLikeReserveWithdrawal } from '../../shared/categories.ts'
 import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialDeduction, commercialDeductionCents } from '../../shared/commercialShare.ts'
@@ -4303,7 +4303,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // trägt ein, was sie bekommen hat, und am Ende steht es in `legalBasis.values`. Abgefragt wird
   // erst dort, wo ein Wert wirklich gebraucht wird, damit nur Benutztes einfriert.
   const lawLog = createLawLog(snapshot.lawOverrides ?? [])
-  // Die Grundlagen (kernel/context.ts): Zeitraum, Einheiten, Mietverhältnisse, Personentage, Zähler.
+  // Die Grundlagen (kernel/context.ts): Zeitraum, Einheiten, Mietverhältnisse, Personentage, Zähler. Gebaut wird hier
+  // nichts davon; die Namen unten sind die, unter denen der Rest der Funktion sie seit jeher liest.
   const ctx = buildContext(snapshot, lawLog)
   const { period, days: diy, label, at, scope, objectRules, plants } = ctx
   // `year` ist das Kalenderjahr des Beginns und steht nur noch im Ergebnis und an den Kabelzeilen (siehe dort).
@@ -4390,7 +4391,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
   // Die Position, wie sie erfasst ist, für den Vergleich mit dem Vorjahr (Durchsicht S1).
   const recordedItem = new Map(snapshot.costItems.map((c) => [c.id, c]))
-  const isGarageLike = (u: SnapshotUnit): boolean => garageLike(kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id)), presumedGarageLike(u), u.areaM2)
+  const isGarageLike = (u: SnapshotUnit): boolean => garageLike(kindOn(u, yTo), presumedGarageLike(u), u.areaM2)
   const presumedGarageLike = (u: SnapshotUnit): boolean => {
     if (u.areaM2 > 0) return false
     // Mit Wechsel im Zeitraum (#259): eigene Personen ausdrücklich 0 und die vermietete Zeit ohne Personen.
@@ -4403,6 +4404,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const own = tenancies.filter((t) => t.unitId === u.id)
     return own.length > 0 && own.every((t) => !(personDaysInPeriod(t, yFrom, yTo) > 0))
   }
+  // Erst hier gerechnet, nach den Fragen oben: Bei Leerstand kommt damit der erste Eintrag ins Rechtsprotokoll.
   const { self: selfPersonDays, vacancies, vacancy: vacancyPersonDays, occupant: occupantPersonDays, basis: basisPersonDays } = ctx.persons()
   const { isDwelling, vacancyPersons } = ctx
   const personsLabel = (n: number) => `${fmtNum(n)} ${n === 1 ? 'Person' : 'Personen'}`
@@ -4410,11 +4412,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const vacancyText = (vs: Vacancy[]) =>
     vs.map((v) => `${v.unit.name}: ${daysLabel(v.days)} × ${personsLabel(v.persons)} = ${fmtNum(v.personDays)} ${v.personDays === 1 ? 'Personentag' : 'Personentage'}`).join('; ')
 
-  // Verbrauch je Zählertyp vorbereiten (nur Wohnungszähler bilden die Verteilbasis)
-  // Alle Ablesungen, nicht nur die des Jahres: Der Anfangsstand steht im Vorjahr (siehe
-  // snapshot.ts). `consumptionInPeriod` schneidet den Zeitraum tagesanteilig heraus.
+  // Alle Zähler und Ablesungen des Bestands, für die Texte und Hinweise unten.
   const allMeters = snapshot.meters
   const allReadings = snapshot.readings
+  // Verbrauch je Zählertyp (nur Wohnungszähler bilden die Verteilbasis). Erst hier gebaut, nach den Personentagen (dieselbe Reihenfolge wie vor dem Kontext).
   const { readingsOf, occupied, anyEstimated, house: houseMeters, main: mainMeterIds, neededDays, consumptionFor, byType: consumptionByType } = ctx.meters()
   // Geschätzte Ablesungen (#98) beim Verbrauch eines Mieters: die Zähler der Sparte an seiner Einheit und an der Wohnung,
   // in der sie als Zimmer liegt (#573), dazu `extra` (Haupt- oder Bezugszähler, an denen sein Anteil hängt). Nur ein Text,
@@ -5224,18 +5225,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   //   solange das Haus im Zeitraum die Voraussetzung des § 2 erfüllt; sonst gilt die Verordnung.
   // Für eine Etagenheizung gilt die Verordnung ohnehin nicht (§ 1 Abs. 1); dort gibt es keine dieser Angaben.
   const ruleRows: RuleRow[] = (snapshot.heatingPeriodRows ?? []).map((r) => ({ ...r, period: String(r.period) }))
-  const rulePlants = snapshot.heatingPlants ?? []
   const rulesCache = new Map<string, HeatingRules>()
   const periodRulesFor = (plantId: string, key: string): HeatingRules => {
     const k = `${plantId}@${key}`
     const hit = rulesCache.get(k)
     if (hit) return hit
-    const r = heatingRulesOf(ruleRows, rulePlants, plantId, key)
+    const r = heatingRulesOf(ruleRows, plants, plantId, key)
     rulesCache.set(k, r)
     return r
   }
   const centralPlant = (plantId: string | null | undefined): SnapshotHeatingPlant | undefined => {
-    const p = plantId ? rulePlants.find((x) => x.id === plantId) : undefined
+    const p = plantId ? plants.find((x) => x.id === plantId) : undefined
     return p && (p.supply ?? 'central') === 'central' ? p : undefined
   }
   // Bereitet die Anlage in der Heizperiode kein Warmwasser, betrifft eine Ausnahme der Wärme die ganze Anlage
@@ -5370,7 +5370,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const potTypes: MeterType[] = [capture === 'hca' ? 'hkv' : 'waerme', ...(hotWater === 'none' ? [] : ['warmwasser' as const])]
     const unitMeters = snapshot.meters.flatMap((m) => (m.unitId !== null && (m.heatingPlantId ?? null) === null && potTypes.includes(m.type) ? [{ ...m, unitId: m.unitId }] : []))
     // `period.key` ist der Schlüssel der Heizperiode dieser Rechnung, derselbe wie `heating_periods.period` der Zeilen.
-    const serviceRows = capture === 'serviceValues' ? lineServiceRows(snapshot.heatingServiceValues ?? [], snapshot.heatingPlants ?? [], plant.id, String(period.key)) : []
+    const serviceRows = capture === 'serviceValues' ? lineServiceRows(snapshot.heatingServiceValues ?? [], plants, plant.id, String(period.key)) : []
     const served = snapshot.units.filter((u) => servesUnit(plant, u) && ((u.areaM2 || 0) > 0 || unitMeters.some((m) => m.unitId === u.id)))
     const servedIds = new Set(served.map((u) => u.id))
     const svcHeat = capture === 'serviceValues' ? serviceMeters(serviceRows, served, 'heat') : null
@@ -5403,10 +5403,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Schätzungen nach § 9a (Heizung PR 13): nur angeschlossene Wohnungen, nur Töpfe der Anlage. Wie die Werte
     // eines Ablesedienstes gelten sie für die Linie (nach einem Kesseltausch lesen beide Anlagen dieselben
     // Geräte); steht für dieselbe Wohnung und denselben Topf an mehreren Anlagen eine, gilt die eigene.
-    const linePlants = snapshot.heatingPlants ?? []
     const inLine = (id: string): boolean => {
-      const other = linePlants.find((p) => p.id === id)
-      return id === plant.id || (!!other && lineRoot(other, linePlants) === lineRoot(plant, linePlants))
+      const other = plants.find((p) => p.id === id)
+      return id === plant.id || (!!other && lineRoot(other, plants) === lineRoot(plant, plants))
     }
     const lineEstimates = (snapshot.heatingEstimates ?? [])
       .filter((e) => inLine(e.plantId) && e.period === period.key && servedIds.has(e.unitId) && (hotWater !== 'none' || e.part === 'heat'))
@@ -5489,10 +5488,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const rows = (snapshot.heatingPeriodRows ?? []).filter((r) => r.plantId === plant.id)
     // Der Anteil gehört zur Linie (Durchsicht von #239, I3): Nach einem Kesseltausch gilt der der alten
     // Anlage weiter, ebenso ihr Verfahren für den Warmwasseranteil.
-    const allPlants = snapshot.heatingPlants ?? []
-    const lineIds = new Set([plant.id, ...allPlants.filter((p) => lineRoot(p, allPlants) === lineRoot(plant, allPlants)).map((p) => p.id)])
+    const lineIds = new Set([plant.id, ...plants.filter((p) => lineRoot(p, plants) === lineRoot(plant, plants)).map((p) => p.id)])
     const lineShares = consumptionSharesOf(
-      lineShareRows((snapshot.heatingPeriodRows ?? []).map((r) => ({ plantId: r.plantId, period: String(r.period), heatConsumptionPct: r.heatConsumptionPct ?? null, waterConsumptionPct: r.waterConsumptionPct ?? null, insulationRule: r.insulationRule ?? null, above70Agreed: r.above70Agreed ?? null })), allPlants, plant.id),
+      lineShareRows((snapshot.heatingPeriodRows ?? []).map((r) => ({ plantId: r.plantId, period: String(r.period), heatConsumptionPct: r.heatConsumptionPct ?? null, waterConsumptionPct: r.waterConsumptionPct ?? null, insulationRule: r.insulationRule ?? null, above70Agreed: r.above70Agreed ?? null })), plants, plant.id),
       period.key, plant.energy, () => law(hkvConsumptionShareForced, { period: lawPeriod }, lawLog),
     )
     // Vereinbarung nach § 2 (Durchsicht von #243, G-W3): „nach Wohnfläche“ verteilt die eigene Abrechnung ganz nach
@@ -5508,7 +5506,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Läuft die Anlage nur einen Teil der Heizperiode (Kesseltausch), gilt die Wärme am Speicher nur
     // für ihre Laufzeit (I3); dafür braucht es den Stand am Tag des Tauschs. Die Zähler der Anlage
     // gehören zur Linie, denn der Speicher bleibt, wenn der Kessel getauscht wird.
-    const predecessor = plant.replacesPlantId ? allPlants.find((p) => p.id === plant.replacesPlantId) : undefined
+    const predecessor = plant.replacesPlantId ? plants.find((p) => p.id === plant.replacesPlantId) : undefined
     const startsOn = predecessor?.endsOn ? dayAfter(predecessor.endsOn) : null
     const swapStart = startsOn !== null && startsOn > period.from && startsOn <= period.to ? dayBefore(startsOn) : null
     const swapEnd = plant.endsOn && plant.endsOn >= period.from && plant.endsOn < period.to ? plant.endsOn : null
@@ -5549,7 +5547,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Lieferungen der Vorgängerin(nen) gleicher Energie; ihr Heizwert gilt für ihn mit.
     const stockLine = new Set<string>([plant.id])
     for (let cur: SnapshotHeatingPlant | undefined = plant; cur?.takesOverStock === true && cur.replacesPlantId;) {
-      const prev: SnapshotHeatingPlant | undefined = allPlants.find((x) => x.id === cur?.replacesPlantId)
+      const prev: SnapshotHeatingPlant | undefined = plants.find((x) => x.id === cur?.replacesPlantId)
       if (!prev || prev.energy !== plant.energy || stockLine.has(prev.id)) break
       stockLine.add(prev.id)
       cur = prev
@@ -5794,7 +5792,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // Monatsersten, und ein Schaltjahr macht ein Kalenderjahr nicht unvergleichbar.
       prevMismatch: periodMismatch(prev, period),
       changeSplit: plant.changeSplit ?? 'degreeDays',
-      hDays: periodDays(period),
+      hDays: diy,
       hDegree: degreeDayPermille([{ from: period.from, to: period.to }], table),
       userByKey: new Map(plan.units.flatMap((u) => u.users.map((x): [string, SelfUserPlan] => [x.key, x]))),
     })
@@ -10398,7 +10396,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
   for (const sp of selfPlans.values()) {
     const plant = sp.plant
-    const root = lineRoot(plant, snapshot.heatingPlants ?? [])
+    const root = lineRoot(plant, plants)
     const where = `${plant.name ? `Heizanlage „${plant.name}“` : 'Heizanlage'}, Heizperiode ${label}`
     const subject: NoticeSubject = { kind: 'heatingCosts', id: plant.id }
     const potWord = (pot: SelfPot) => (pot === 'heating' ? 'für die Heizung' : 'für das Warmwasser')
@@ -11393,7 +11391,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (plant && unit && !servesUnit(plant, unit)) outside.set(st.tenancyId, plantsHere(plant.id))
     }
   }
-  const heatingWords = heatingUnitWordsOf(snapshot.units.map((u) => kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id))))
+  const heatingWords = heatingUnitWordsOf(snapshot.units.map((u) => kindOn(u, yTo)))
   for (const [tenancyId, descriptions] of conflicts) {
     const st = statements.get(tenancyId)
     if (!st) continue
@@ -11498,8 +11496,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Heizung PR 14: Eine Anlage, deren Wärme und Warmwasser nach § 11 ausgenommen sind, fällt nicht unter § 5;
   // sind alle Anlagen des Objekts so ausgenommen, gibt es keinen Hinweis. Eine Vereinbarung nach § 2 lässt die
   // Pflicht unberührt.
-  const remotePlants = (snapshot.heatingPlants ?? []).filter((p) => exemptionScopeOf(p.id, String(period.key)) !== 'both')
-  const allExempt = (snapshot.heatingPlants ?? []).length > 0 && remotePlants.length === 0
+  const remotePlants = plants.filter((p) => exemptionScopeOf(p.id, String(period.key)) !== 'both')
+  const allExempt = plants.length > 0 && remotePlants.length === 0
   // Ist nach § 11 nur die Wärme ausgenommen, zählen nur die Warmwassergeräte, und gekürzt wird nur der Anteil
   // Warmwasser (Durchsicht von #243, G-W2, R-K12).
   const heatOnlyPlants = new Set(remotePlants.filter((p) => exemptionScopeOf(p.id, String(period.key)) === 'heat').map((p) => p.id))
@@ -11522,7 +11520,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Die Kürzung je Mieter auf seine gedruckten Heizzeilen, kaufmännisch gerundet (Entwurf 6.5).
     // Mietfuchs zieht nichts ab; erklären muss die Kürzung der Mieter.
     // Nur Mieter in Wohnungen an der Anlage (Durchsicht von #230).
-    const served = servedUnitIds(snapshot.heatingPlants ?? [], snapshot.units)
+    const served = servedUnitIds(plants, snapshot.units)
     const heatOnlyItems = new Set(co2Pots.filter((x) => heatOnlyPlants.has(x.plantId)).flatMap((x) => [...x.items.map((c) => c.id), ...reliefKeysOf(x)]))
     let remoteUnknown = false
     const cuts = [...statements.values()].filter((st) => served.has(st.unitId)).flatMap((st) => {
@@ -11806,7 +11804,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           comparableCostItems: part.comparableItems,
           heatingParts: [],
           // Je Heizperiode entschieden, ob die eigene Abrechnung schon gilt (Durchsicht von #239, N3).
-          heatingPlants: (snapshot.heatingPlants ?? []).map((p) => selfAt(p, String(part.period.key))),
+          heatingPlants: plants.map((p) => selfAt(p, String(part.period.key))),
           closedSettlement: null,
           scope: { kind: 'heatingPart', plant: selfAt(plant, String(part.period.key)) },
         }, options)

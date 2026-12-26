@@ -1,0 +1,62 @@
+// Wächter (#1344, Umbau des Rechenkerns Schritt 7): **Die Bausteine unter server/src/kernel/ binden calc.ts nicht ein**,
+// weder unmittelbar noch über ein anderes Modul, auch nicht für einen Typ. calc.ts liest aus ihnen, nie umgekehrt; sonst
+// entstünde ein Importkreis, und ein Baustein ließe sich nicht mehr ohne die ganze Abrechnung laden und prüfen.
+// Jeder Baustein hängt zugleich an calc.ts, damit der Wächter der Zeitlogik (zeitlogik-waechter.test.ts) ihn mitliest.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { runtimeImports } from '../testing/timeGuard.ts'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const CALC = 'server/src/calc.ts'
+const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8')
+const resolveFrom = (file: string, target: string): string => path.relative(ROOT, path.resolve(ROOT, path.dirname(file), target)).split(path.sep).join('/')
+
+// Alles, was eine Datei zur Laufzeit erreicht, mit dem Weg dorthin.
+function reached(start: string, readFile: (file: string) => string = read): Map<string, string[]> {
+  const ways = new Map<string, string[]>([[start, [start]]])
+  const todo = [start]
+  while (todo.length > 0) {
+    const file = todo.pop() as string
+    for (const target of runtimeImports(readFile(file))) {
+      if (!target.startsWith('.')) continue
+      const next = resolveFrom(file, target)
+      if (ways.has(next)) continue
+      ways.set(next, [...(ways.get(file) ?? []), next])
+      todo.push(next)
+    }
+  }
+  return ways
+}
+// Jeder Import von calc.ts in einer Datei, auch `import type`.
+const namesCalc = (file: string, source: string): boolean => [...source.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].some(([, target = '']) => target.startsWith('.') && resolveFrom(file, target) === CALC)
+
+const kernelFiles = fs.readdirSync(path.join(ROOT, 'server/src/kernel')).filter((f) => f.endsWith('.ts')).map((f) => `server/src/kernel/${f}`).sort()
+
+test('Kein Baustein unter server/src/kernel/ bindet calc.ts ein, und calc.ts bindet jeden ein', () => {
+  assert.ok(kernelFiles.includes('server/src/kernel/context.ts') && kernelFiles.includes('server/src/kernel/readings.ts'), kernelFiles.join(', '))
+  const fromCalc = reached(CALC)
+  for (const file of kernelFiles) {
+    const way = reached(file).get(CALC)
+    assert.equal(way, undefined, `${file} erreicht calc.ts: ${way?.join(' -> ')}`)
+    assert.ok(!namesCalc(file, read(file)), `${file} importiert aus calc.ts (auch ein Typ gehört in den Baustein oder nach shared/)`)
+    assert.ok(fromCalc.has(file), `${file} hängt nicht an calc.ts: Der Wächter der Zeitlogik läse die Datei nicht`)
+  }
+})
+
+test('Der Wächter erkennt den Rückweg, unmittelbar, über ein Modul dazwischen und als Typimport', () => {
+  const files: Record<string, string> = {
+    'server/src/kernel/a.ts': "import { b } from '../b.ts'\nexport const a = b",
+    'server/src/b.ts': "import { computeSettlement } from './calc.ts'\nexport const b = computeSettlement",
+    'server/src/kernel/c.ts': "import type { ComputedSettlement } from '../calc.ts'\nexport type C = ComputedSettlement",
+    [CALC]: 'export const computeSettlement = 1',
+  }
+  const fake = (file: string): string => files[file] ?? assert.fail(`${file} gibt es in der Probe nicht`)
+  assert.deepEqual(reached('server/src/kernel/a.ts', fake).get(CALC), ['server/src/kernel/a.ts', 'server/src/b.ts', CALC])
+  // Ein reiner Typimport läuft nicht, der Weg ist deshalb leer; die zweite Prüfung fängt ihn.
+  assert.equal(reached('server/src/kernel/c.ts', fake).get(CALC), undefined)
+  assert.ok(namesCalc('server/src/kernel/c.ts', fake('server/src/kernel/c.ts')))
+  assert.ok(!namesCalc('server/src/kernel/a.ts', fake('server/src/kernel/a.ts')))
+})

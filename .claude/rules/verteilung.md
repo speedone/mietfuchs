@@ -1,6 +1,7 @@
 ---
 paths:
   - "server/src/calc.ts"
+  - "server/src/kernel/*.ts"
   - "server/src/meterRest.ts"
   - "server/src/calibration.ts"
   - "server/src/readingEstimate.ts"
