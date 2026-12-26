@@ -160,7 +160,7 @@ import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
 import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import { fmtDay, makeNotice, noticeLevel, type NoticeCode } from './kernel/notices.ts'
-import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, measuresType, meterSegments, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
+import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, measuredUnitIds, measuresType, meterSegments, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
 import { boundsIn, buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type ConsumptionByType, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
@@ -440,7 +440,10 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
 
   const mainRest = (ranges: readonly Span[]): number => (mains.length === 0 ? 0
     : Math.max(0, sumOf(ranges, (r) => mains.reduce((a, m) => a + use(m, r), 0) - [...meters.values()].flat().reduce((a, m) => a + use(m, r), 0))))
-  const read = (unitId: string): boolean => (meters.get(unitId) ?? []).some((m) => m.type === type && coveredDays(readingsOf(m.id), year.from, year.to) > 0)
+  // **Gemessen ist eine Einheit nach derselben Regel wie in der Abrechnung** (`measuredUnitIds`, #116, #573): mit einem abgelesenen
+  // Zähler genau dieser Sparte, dem eigenen oder als Zimmer dem ihrer Wohnung. Ob der Zähler Verbrauch zeigt, zählt nicht: Auch mit
+  // 0 m³ bekommt das Zimmer keinen Rest des Hauptzählers (#1405).
+  const measured = type ? measuredUnitIds([...meters.values()].flat(), type, year.from, year.to, readingsOf, roomsOf) : new Set<string>()
   const steadyPersons = (): boolean => snapshot.tenancies.every((t) => {
     const u = unitById.get(t.unitId)
     const d = costDays(t, u, year)
@@ -458,7 +461,7 @@ function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Span): Key
       return type && only ? days + snapshot.units.reduce((a, u) => a + (only.has(u.id) ? 0 : flatPart(u, [r], 'outside')), 0) : days
     },
     mainRest,
-    mainTotal: type && members.some((u) => !read(u.id) && !flatQuantity.has(flatOf.get(u.id) ?? '') && !(u.noConnection ?? []).includes(type) && usageRanges(u, 'eigen', year).length > 0)
+    mainTotal: type && members.some((u) => !measured.has(u.id) && !(u.noConnection ?? []).includes(type) && usageRanges(u, 'eigen', year).length > 0)
       ? mains.reduce((a, m) => a + use(m, year), 0) : 0,
     measure,
   }

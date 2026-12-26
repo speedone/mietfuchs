@@ -332,3 +332,33 @@ test('Nur Heizung mit freiem Schlüssel: Mieter und Leerstand zählen in der Bes
   assert.deepEqual(settled(s, 'deg'), { A: 1200000, B: 432000, vacancy: 768000 })
   assert.equal(shareOf(report(s), 'deg'), 1200000)
 })
+
+test('Nach Verbrauch mit Hauptzähler: Ein Zimmer hat einen Zähler, sobald der Kaltwasserzähler seiner Wohnung abgelesen ist, auch wenn er 0 zeigt (#1405)', () => {
+  // Wasser 120.000 €. Hauptzähler 60 und 13,5 m³; A 30 und 10 m³ (in der Besitzzeit 10 von 40). Eine Wohnung mit zwei gleich großen
+  // Zimmern: Zimmer 1 selbstgenutzt mit eigenem Warmwasserzähler (2 und 3 m³), Zimmer 2 vermietet. Der Kaltwasserzähler der Wohnung
+  // ist abgelesen: Beide Zimmer gelten als gemessen, einen Rest am Hauptzähler bekommt keines. Der Eigenanteil ist das Warmwasser
+  // und der Teil des Zimmers am Zähler der Wohnung, und nur damit zählt er in der Besitzzeit.
+  type Flat = { type: Meter['type']; use: [number, number]; main?: [number, number]; secondRoom?: Partial<Unit> }
+  const flatWater = (f: Flat): TaxSource => stock(
+    [unit('uA', CHEAP), unit('wg', { areaM2: 40 }), unit('uZ1', { areaM2: 20, parentUnitId: 'wg', ...SELF }), unit('uZ2', { areaM2: 20, parentUnitId: 'wg', ...f.secondRoom })],
+    [tenancy('A'), ...(f.secondRoom?.selfUsed ? [] : [tenancy('Z2')])], [WATER],
+    { meters: [meter('hz', null), meter('ma', 'uA'), meter('ws', 'uZ1', 'warmwasser'), meter('mw', 'wg', f.type)],
+      readings: [...halves('hz', ...(f.main ?? [60, 13.5])), ...halves('ma', 30, 10), ...halves('ws', 2, 3), ...halves('mw', ...f.use)] })
+  // Der Zähler der Wohnung zeigt 0: verteilt werden 40 + 5 m³. Eigenanteil 5 m³, in der Besitzzeit 3.
+  const zero = flatWater({ type: 'kaltwasser', use: [0, 0] })
+  assert.deepEqual(settled(zero, 'w'), { A: 10666667, selfUse: 1333333 })
+  assert.equal(shareOf(report(zero), 'w'), ownedShare({ cents: 10666667, owned: 10, year: 40 }, { cents: 1333333, owned: 3, year: 5 }))
+  // Er zeigt 0,003 m³, je Zimmer 0,0015 m³ über das Jahr nach Tagen: verteilt werden 45,003 m³. Mieter von Zimmer 2 4,00 €.
+  const little = flatWater({ type: 'kaltwasser', use: [0.001, 0.002] })
+  assert.deepEqual(settled(little, 'w'), { A: 10665956, Z2: 400, selfUse: 1333644 })
+  assert.equal(shareOf(report(little), 'w'), ownedShare({ cents: 10665956, owned: 10, year: 40 }, { cents: 400, owned: 184, year: 365 }, { cents: 1333644, owned: 3 + 0.0015 * 184 / 365, year: 5.0015 }))
+  // Beide Ergebnisse liegen beieinander: 92.307,70 € und 92.296,96 €.
+  assert.deepEqual([shareOf(report(zero), 'w'), shareOf(report(little), 'w')], [9230770, 9229696])
+  // Die Wohnung hat nur einen Warmwasserzähler (1 und 1 m³), beide Zimmer sind selbstgenutzt, Hauptzähler 60 und 15 m³: Ein
+  // Warmwasserzähler ist kein Zähler für das Kaltwasser, den Zimmern gehört der Rest, 75 − 40 − 5 − 2 = 28 m³, davon 15 − 10 − 3 − 1
+  // = 1 m³ in der Besitzzeit. A 64.000 €, Eigenanteil 35 m³ (56.000 €), in der Besitzzeit 3 + 2 × 184/365 (der Zähler der Wohnung
+  // geht nach Tagen auf die Zimmer) + 1.
+  const warm = flatWater({ type: 'warmwasser', use: [1, 1], main: [60, 15], secondRoom: SELF })
+  assert.deepEqual(settled(warm, 'w'), { A: 6400000, selfUse: 5600000 })
+  assert.equal(shareOf(report(warm), 'w'), ownedShare({ cents: 6400000, owned: 10, year: 40 }, { cents: 5600000, owned: 3 + 2 * 184 / 365 + 1, year: 35 }))
+})

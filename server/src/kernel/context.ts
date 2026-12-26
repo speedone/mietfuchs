@@ -27,7 +27,7 @@ import { compareText } from '../apportion.ts'
 import { planMeterRest, selfRestShare } from '../meterRest.ts'
 import { costSpan } from '../ownedWindow.ts'
 import type { Snapshot, SnapshotHeatingPlant, SnapshotMeter, SnapshotReading, SnapshotTenancy, SnapshotUnit } from '../snapshot.ts'
-import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, measuresType, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './readings.ts'
+import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, measuredUnitIds, measuresType, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './readings.ts'
 
 // ---------- Belegung und Personen ----------
 
@@ -511,8 +511,10 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
       const use = (m: SnapshotMeter, from: string, to: string): number => consumptionInPeriod(readingsOf(m.id), from, to) * scaleOf(m.id)
       // Verbrauch je Wohnung, für den Eigenanteil; beim Kaltwasser samt Warmwasser.
       const usage = new Map<string, number>()
-      // Wohnungen mit einem abgelesenen Zähler genau dieses Typs (#116, G-B8).
-      const perUnit = new Map<string, number>()
+      // Wohnungen mit einem abgelesenen Zähler genau dieses Typs und ihre Zimmer (`measuredUnitIds`, #116, G-B8, #573), je mit dem
+      // Verbrauch ihrer eigenen Zähler; ein Zimmer unter dem Zähler seiner Wohnung steht mit 0 da, geteilt wird erst in der
+      // Position (`splitFlat`).
+      const perUnit = new Map<string, number>([...measuredUnitIds(meters, type, yFrom, yTo, readingsOf, roomsOfFlat)].map((id) => [id, 0]))
       let basis = 0
       for (const m of meters) {
         const readings = readingsOf(m.id)
@@ -524,11 +526,6 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
           usage.set(m.unitId, (usage.get(m.unitId) || 0) + c)
           if (m.type === type) perUnit.set(m.unitId, (perUnit.get(m.unitId) || 0) + c)
         }
-      }
-      // Zimmer einer Wohnung mit abgelesenem Zähler dieser Sparte gelten als gemessen (#573): Ihr Verbrauch steckt im
-      // Zähler der Wohnung, nicht im Rest des Hauptzählers (#116). Geteilt wird er erst in der Position (`splitFlat`).
-      for (const [flatId, rooms] of roomsOfFlat) {
-        if (perUnit.has(flatId)) for (const r of rooms) if (!perUnit.has(r.id)) perUnit.set(r.id, 0)
       }
       // Die Zähler, die den Verbrauch einer Einheit messen: ihre eigenen, beim Zimmer ohne eigenen der Zähler der Wohnung.
       const metersOfType = (unitId: string) => {
