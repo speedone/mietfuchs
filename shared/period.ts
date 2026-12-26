@@ -148,7 +148,14 @@ export function periodsBetween(rules: PeriodRules, from: string, to: string): Bi
   const r = rhythmOf(rules)
   const end = indexOfDate(to)
   const result: BillingPeriod[] = []
-  for (let start = startOf(r, indexOfDate(from)); start <= end; start = nextStart(r, start)) result.push(periodAt(r, start))
+  try {
+    for (let start = startOf(r, indexOfDate(from)); start <= end; start = nextStart(r, start)) result.push(periodAt(r, start))
+  } catch (e) {
+    // Führt die Rechnung aus den Jahren 0000 bis 9999 hinaus, der Satz mit dem gefragten Wert wie in `asked`: Der erste
+    // Zeitraum liegt am Beginn der Spanne (vor dem Jahr 0000), jeder weitere an ihrem Ende (nach 9999). Ein Text ohne
+    // lesbaren Monat kommt hier nicht an, mit ihm läuft die Schleife nicht.
+    throw e instanceof UnreadableDate ? notKey(result.length === 0 ? from : to) : e
+  }
   return result
 }
 

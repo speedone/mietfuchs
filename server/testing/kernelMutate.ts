@@ -285,18 +285,10 @@ export function tenancyStartSentence(args: unknown[], now: Outcome, then: Outcom
 //  2. Ein Jahr mit Nachkommastellen (2025,5) wird abgelehnt, wo der Stand damit noch rechnete oder einen anderen Satz
 //     nannte. Gilt nur, wenn der genannte Schlüssel ein solches Jahr trägt; ein Ergebnis mit anderem Betrag fällt nie
 //     darunter, denn heute gibt es dann kein Ergebnis.
+// Ein Zeitraum vor dem Jahr 0 fällt seit der Berichtigung von `periodsBetween` unter 1.: Beide Seiten lehnen mit dem Satz
+// ab, der Stand nennt den errechneten Schlüssel („00-1-05“), der Kern den gefragten Tag.
 const PERIOD_KEY = /^„([^“]*)“ ist kein Zeitraumschlüssel \(JJJJ-MM\)\.$/
 export function periodKeyRefusal(now: Outcome, then: Outcome): boolean {
-  // 3. Ein Zeitraum vor dem Jahr 0 (Jahr 1 oder kleiner, dazu das Vorjahr): Der Stand lehnte mit dem Satz zum
-  //    Zeitraumschlüssel ab und schrieb das Jahr negativ („00-1-02“); der Kern lehnt jetzt schon beim Monat ab, der sich
-  //    nicht schreiben lässt. Gilt nur für genau dieses Paar von Sätzen, und nur wenn beide denselben Monat meinen:
-  //    Der Kern nennt ihn als fortlaufende Zahl (Jahr × 12 + Monat - 1, also -11 für den Februar des Jahres -1), der
-  //    Stand als Schlüssel („00-1-02“). Scheitert der Kern an einem anderen Monat als der Stand, bleibt es eine Abweichung.
-  if (now.kind === 'error' && now.name === 'UnreadableDate' && then.kind === 'error' && then.name === 'Error') {
-    const index = /^Kein Monat: (-\d+) lässt sich nicht als Monat schreiben\.$/.exec(now.message)?.[1]
-    const key = /^0*(-\d+)-(\d\d)$/.exec(PERIOD_KEY.exec(then.message)?.[1] ?? '')
-    if (index !== undefined && key !== null && Number(index) === Number(key[1]) * 12 + Number(key[2]) - 1) return true
-  }
   if (now.kind !== 'error' || now.name !== 'Error') return false
   const key = PERIOD_KEY.exec(now.message)?.[1]
   if (key === undefined) return false

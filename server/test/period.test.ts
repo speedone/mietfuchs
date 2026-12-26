@@ -259,6 +259,13 @@ test('Kein Zeitraumschlüssel: die Meldung nennt den Wert, wie er hereinkam, nie
   // Vor dem Jahr 0000 gibt es keinen Zeitraum: derselbe Satz mit dem Wert, nicht die Meldung der Zeitlogik.
   assert.equal(said(() => periodContaining(may, '0000-01-01')), key('0000-01-01'))
   assert.equal(said(() => previousPeriod(rules, calendarYearPeriod(0))), key('0000-01'))
+  // Ebenso die Liste der Zeiträume einer Spanne: Beginnt der erste vor dem Jahr 0000, nennt der Satz den Beginn der
+  // Spanne; reicht ein späterer über das Jahr 9999 hinaus, ihr Ende. Eine Spanne ohne lesbaren Monat bleibt leer.
+  assert.equal(said(() => periodsBetween(may, '0000-03-15', '0000-08-01')), key('0000-03-15'))
+  assert.equal(said(() => periodsBetween(may, '9998-06-01', '9999-06-30')), key('9999-06-30'))
+  assert.deepEqual(periodsBetween(may, '0000-05-01', '0000-06-01').map((p) => p.key), ['0000-05'])
+  assert.deepEqual(periodsBetween(may, 'Sommer', '2025-06-30'), [])
+  assert.deepEqual(periodsBetween(may, '2025-06-30', 'Sommer'), [])
   // Kein Fehler, aber auch kein „NaN“ im Ergebnis: Tage eines unlesbaren Zeitraums wie bisher keine Zahl.
   assert.equal(periodDays({ from: '2025-01-01', to: 'Sommer' }), NaN)
   assert.equal(periodDays({ from: '2025-01-01', to: '2025-12-31' }), 365)

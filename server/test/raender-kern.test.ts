@@ -270,16 +270,12 @@ test('Benannte Abweichung „Einzug fehlt“: nur der Satz gegen einen Absturz, 
   assert.equal(stricterOnUnreadableDay(args(undefined), refusal('Error', 'Beim Mietverhältnis „fremd“ fehlt etwas anderes.'), crash), false)
 })
 
-test('Benannte Abweichung „Zeitraum vor dem Jahr 0“: nur wenn Kern und Stand am selben Monat scheitern', () => {
-  const month = (index: number): Outcome => refusal('UnreadableDate', `Kein Monat: ${index} lässt sich nicht als Monat schreiben.`)
+test('Benannte Abweichung „Zeitraumschlüssel“: Ein Zeitraum vor dem Jahr 0 gilt nur, wenn beide Seiten mit dem Satz zum Schlüssel ablehnen', () => {
   const key = (text: string): Outcome => refusal('Error', `„${text}“ ist kein Zeitraumschlüssel (JJJJ-MM).`)
-  // Februar des Jahres -1: -1 × 12 + 2 - 1 = -11. Mai des Jahres -1: -8. Januar des Jahres -2: -24.
-  assert.equal(periodKeyRefusal(month(-11), key('00-1-02')), true)
-  assert.equal(periodKeyRefusal(month(-8), key('00-1-05')), true)
-  assert.equal(periodKeyRefusal(month(-24), key('00-2-01')), true)
-  // Ein anderer Monat, ein gewöhnlicher Schlüssel, ein Ergebnis des Stands: Abweichung.
-  assert.equal(periodKeyRefusal(month(-11), key('00-1-03')), false)
-  assert.equal(periodKeyRefusal(month(-11), key('2025-13')), false)
-  assert.equal(periodKeyRefusal(month(-11), value), false)
-  assert.equal(periodKeyRefusal(month(-11), refusal('TypeError', 'x')), false)
+  // Der Stand nennt den errechneten Schlüssel, der Kern den gefragten Tag.
+  assert.equal(periodKeyRefusal(key('0000-03-15'), key('00-1-05')), true)
+  // Die Meldung der Zeitlogik, ein Ergebnis oder ein Absturz auf einer der Seiten: Abweichung.
+  assert.equal(periodKeyRefusal(refusal('UnreadableDate', 'Kein Monat: -8 lässt sich nicht als Monat schreiben.'), key('00-1-05')), false)
+  assert.equal(periodKeyRefusal(key('0000-03-15'), value), false)
+  assert.equal(periodKeyRefusal(key('0000-03-15'), refusal('TypeError', 'x')), false)
 })
