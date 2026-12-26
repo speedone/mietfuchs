@@ -1,0 +1,334 @@
+// Die Menge je Kostenschlüssel für einen Teil des Jahres (calc.ts `keyUsageOf`, #1340, #1344): Personentage, Gerätetage,
+// Verbrauch, Gewicht je Tag. Gelesen wird sie nur von der Besitzzeit bei Kauf oder Verkauf (ownedWindow.ts), also über die
+// Anlage V: der Anteil des verbilligten Mieters an einer Position in der Besitzzeit, wie ihn der Rechenweg nennt.
+//
+// Wenige dichte Bestände, jeder Sollwert von Hand hergeleitet. **Die Regel** (ownedWindow.ts): Jeder Empfänger der Abrechnung
+// des Jahres (Mieter, Leerstand, Eigennutzung, außerhalb) zählt mit dem Teil seiner Menge, der in die Besitzzeit fällt; der
+// Anteil eines Mieters an der ganzen Position ist sein Teil durch die Summe aller Teile.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { computeSettlement, taxReportFor } from '../src/calc.ts'
+import { snapshotFor } from '../src/snapshot.ts'
+import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
+import type { TaxReport } from '../../shared/types.ts'
+
+type TaxSource = Parameters<typeof snapshotFor>[0]
+type Tenancy = TaxSource['tenancies'][number]
+type Unit = TaxSource['units'][number]
+type Item = TaxSource['costItems'][number]
+
+const H = 'h'
+const YEAR = 2026
+// 2026 hat 365 Tage. Gekauft wird am 01.07.: 181 Tage davor, 184 in der Besitzzeit.
+const BOUGHT = '2026-07-01'
+
+const tenancy = (id: string, over: Partial<Tenancy> = {}): Tenancy => ({
+  id, unitId: `u${id}`, tenantName: id, persons: 1, personHistory: [], start: '2024-01-01', end: null, prepayments: [], prepaymentOverrides: {},
+  baseRents: [{ from: '2024-01', monthlyCents: 20000 }], ...over,
+})
+const unit = (id: string, over: Partial<Unit> = {}): Unit => ({ id, propertyId: H, name: id, areaM2: 50, participates: true, localRents: [], ...over })
+const item = (id: string, over: Partial<Item>): Item => ({ id, propertyId: H, period: calendarPeriod(YEAR), category: 'Gartenpflege', description: id, amountCents: 120000, key: 'area', ...over })
+// Die ortsübliche Miete der Wohnung von A ist so hoch, dass A weit unter der Grenze liegt: A ist der verbilligte Mieter.
+const LOCAL_RENT = { from: '2020-01', monthlyCents: 1000000000, source: 'Mietspiegel', sourceDate: '2024-01-01' }
+const CHEAP = { localRents: [LOCAL_RENT] }
+const stock = (units: Unit[], tenancies: Tenancy[], costItems: Item[], over: Partial<TaxSource> = {}): TaxSource => ({
+  properties: [{ id: H, kind: 'mfh', cableBuiltBeforeDec2021: null, ownershipTransferOn: BOUGHT }],
+  units, tenancies, costItems, meters: [], readings: [], payments: [], closedSettlements: [], ...over,
+})
+const report = (s: TaxSource): TaxReport => taxReportFor(s, H, YEAR)
+// Der Anteil von A an einer Position in der Besitzzeit laut Rechenweg der Steuer, in ganzen Cent.
+function shareOf(r: TaxReport, costItemId: string): number {
+  const entry = r.expenses.items.find((i) => i.costItemId === costItemId) ?? assert.fail(`Position ${costItemId} fehlt`)
+  const found = entry.steps.flatMap((x) => [...x.value.matchAll(/^(-?[\d.]+,\d\d) € Anteil A laut Abrechnung/g)])
+  const text = found[0]?.[1] ?? assert.fail(`Position ${costItemId}: kein Anteil laut Abrechnung in ${JSON.stringify(entry.steps.map((x) => x.value))}`)
+  return Math.round(Number(text.replace(/\./g, '').replace(',', '.')) * 100)
+}
+// Was die Abrechnung des Jahres bucht: je Mietverhältnis und je Grund beim Vermieter, in Cent.
+function settled(s: TaxSource, costItemId: string): Record<string, number> {
+  const result = computeSettlement(snapshotFor({ ...s, properties: [{ id: H, kind: 'mfh', cableBuiltBeforeDec2021: null }] }, H, calendarYearPeriod(YEAR)))
+  const out: Record<string, number> = {}
+  for (const st of result.statements) for (const row of st.rows) if (row.costItemId === costItemId && row.shareCents !== 0) out[st.tenancyId] = (out[st.tenancyId] ?? 0) + row.shareCents
+  for (const row of result.landlord.rows) if (row.costItemId === costItemId) for (const p of row.landlordParts ?? []) if (p.cents !== 0) out[p.reason] = (out[p.reason] ?? 0) + p.cents
+  return out
+}
+
+// Der Anteil des ersten Empfängers in der Besitzzeit: Jeder zählt mit seinem Betrag laut Abrechnung (ganze Cent) mal dem Teil
+// seiner Menge in der Besitzzeit; der Anteil ist sein Teil durch die Summe, bezogen auf die ganze Position.
+type Part = { cents: number; owned: number; year: number }
+const ownedShare = (mine: Part, ...others: Part[]): number => {
+  const partOf = (p: Part): number => (p.year === 0 ? 0 : p.cents * p.owned / p.year)
+  const all = [mine, ...others]
+  return Math.round(all.reduce((a, p) => a + p.cents, 0) * partOf(mine) / all.reduce((a, p) => a + partOf(p), 0))
+}
+
+const near = (a: number, b: number, slack: number, where: string): void => assert.ok(Math.abs(a - b) <= slack, `${where}: ${a} statt ${b} (± ${slack})`)
+
+// ---------- Personentage ----------
+
+test('Personenschlüssel: Personentage der Mieter, eine Person je Leerstandstag nur in Wohnungen, die Personen der Eigennutzung', () => {
+  // Müll nach Personen, 3.377 €, ein Euro je Personentag. Was eine Wohnung ist (und im Leerstand mit einer Person zählt):
+  // Fläche über 0, oder im Jahr selbstgenutzt mit eigenen Personen, oder ein Mietverhältnis mit Personentagen im Jahr.
+  //   uA  A mit 2 Personen, ab 01.10. mit 3: 273 × 2 + 92 × 3 = 822 Personentage, in der Besitzzeit 92 × 2 + 92 × 3 = 460
+  //   uS  ganzjährig selbstgenutzt mit 3 Personen: 1.095, in der Besitzzeit 552
+  //   uB  1 m², leer: 365 Leerstandstage, in der Besitzzeit 184
+  //   uN1 0 m², bis 31.03. selbstgenutzt mit 1 Person (90 Tage, 0 in der Besitzzeit), danach leer: 275, in der Besitzzeit 184
+  //   uN2 0 m², 2 eigene Personen eingetragen, aber nie selbstgenutzt; bis 30.09. außerhalb, danach leer: keine Wohnung, 0
+  //   uN3 0 m², bis 31.03. selbstgenutzt mit 0 Personen, bis 30.09. außerhalb, danach leer: keine Wohnung, 0
+  //   uN4 0 m², X (1 Person) nur am 01.01.: 1 Personentag, 0 in der Besitzzeit; danach leer: 364, in der Besitzzeit 184
+  //   uN5 0 m², Z mit 0 Personen bis 31.03., danach leer: keine Wohnung, 0
+  //   uN6 0 m², Y (1 Person) nur am 31.12.: 1 Personentag, 1 in der Besitzzeit; davor leer: 364, in der Besitzzeit 183
+  // Jahr: A 822, X 1, Y 1, Eigennutzung 1.095 + 90 = 1.185, Leerstand 365 + 275 + 364 + 364 = 1.368, zusammen 3.377.
+  // Besitzzeit: A 460, X 0, Y 1, Eigennutzung 552, Leerstand 184 + 184 + 184 + 183 = 735, zusammen 1.748.
+  // Anteil A = 3.377 € × 460 / 1.748 = 888,68 €.
+  const units = [
+    unit('uA', CHEAP), unit('uS', { participates: false, selfUsed: true, selfPersons: 3 }), unit('uB', { areaM2: 1 }),
+    unit('uN1', { areaM2: 0, participates: false, selfUsed: true, selfPersons: 1, usageChanges: [{ from: '2026-04-01', usage: 'vermietet' }] }),
+    unit('uN2', { areaM2: 0, participates: false, selfUsed: false, selfPersons: 2, usageChanges: [{ from: '2026-10-01', usage: 'vermietet' }] }),
+    unit('uN3', { areaM2: 0, participates: false, selfUsed: true, selfPersons: 0, usageChanges: [{ from: '2026-04-01', usage: 'ausgenommen' }, { from: '2026-10-01', usage: 'vermietet' }] }),
+    unit('uN4', { areaM2: 0 }), unit('uN5', { areaM2: 0 }), unit('uN6', { areaM2: 0 }),
+  ]
+  const tenancies = [
+    tenancy('A', { persons: 2, personHistory: [{ from: '2024-01-01', persons: 2 }, { from: '2026-10-01', persons: 3 }] }),
+    tenancy('X', { unitId: 'uN4', end: '2026-01-01' }), tenancy('Z', { unitId: 'uN5', persons: 0, end: '2026-03-31' }), tenancy('Y', { unitId: 'uN6', start: '2026-12-31' }),
+  ]
+  const s = stock(units, tenancies, [item('p', { key: 'persons', amountCents: 337700 })])
+  assert.deepEqual(settled(s, 'p'), { A: 82200, X: 100, Y: 100, selfUse: 118500, vacancy: 136800 })
+  assert.equal(shareOf(report(s), 'p'), 88868)
+})
+
+// ---------- Gerätetage ----------
+
+type Device = NonNullable<TaxSource['equipment']>[number]
+const device = (id: string, unitId: string, quantity: number, over: Partial<Device> = {}): Device =>
+  ({ id, propertyId: H, unitId, kind: 'smokeAlarm', label: 'RWM', quantity, installedOn: '2020-01-01', removedOn: null, ownership: 'owned', responsible: 'landlord', tenantReimbursed: false, ...over })
+const ALARMS = item('d', { key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten' })
+
+test('Nach Geräten: Ein Gerät zählt mit seinen Tagen im Jahr, sobald es im Jahr dazukommt oder wegfällt; andere Arten und Geräte des Mieters zählen nicht', () => {
+  // Rauchwarnmelder, 1.200 €. A hat 2 Melder das ganze Jahr: 730 Gerätetage, 368 in der Besitzzeit. B wohnt auch das ganze Jahr;
+  // seine Melder wechseln im Jahr. Anteil A = 1.200 € × 368 / (368 + Gerätetage von B in der Besitzzeit), bis auf den Cent, um den
+  // die Abrechnung rundet (im ersten Fall 799,99 € statt 800,00 €). Nach Tagen der Mieter gezählt bliebe es beim Anteil des
+  // Jahres, 1.200 € × 730 / (730 + Gerätetage von B im Jahr).
+  const cases: { what: string; ofB: Device; year: number; owned: number; ofA?: Partial<Device> }[] = [
+    { what: '2 Melder, eingebaut am 01.10.', ofB: device('b', 'uB', 2, { installedOn: '2026-10-01' }), year: 184, owned: 184 },
+    { what: '2 Melder, eingebaut am 01.10., Ausbau erst 2027', ofB: device('b', 'uB', 2, { installedOn: '2026-10-01', removedOn: '2027-06-30' }), year: 184, owned: 184 },
+    { what: '100 Melder, eingebaut am 31.12.', ofB: device('b', 'uB', 100, { installedOn: '2026-12-31' }), year: 100, owned: 100 },
+    { what: '2 Melder, ausgebaut am 31.03.', ofB: device('b', 'uB', 2, { removedOn: '2026-03-31' }), year: 180, owned: 0 },
+    { what: '2 Melder, ausgebaut am 31.03., die von A erst 2027', ofB: device('b', 'uB', 2, { removedOn: '2026-03-31' }), year: 180, owned: 0, ofA: { removedOn: '2027-06-30' } },
+    { what: '2 Melder ohne Einbaudatum, ausgebaut am 31.03.', ofB: device('b', 'uB', 2, { installedOn: null, removedOn: '2026-03-31' }), year: 180, owned: 0 },
+    { what: 'kein Melder mit Einbaudatum, die von B ausgebaut am 31.03.', ofB: device('b', 'uB', 2, { installedOn: null, removedOn: '2026-03-31' }), year: 180, owned: 0, ofA: { installedOn: null } },
+    { what: '100 Melder, ausgebaut am 01.01.', ofB: device('b', 'uB', 100, { removedOn: '2026-01-01' }), year: 100, owned: 0 },
+  ]
+  for (const c of cases) {
+    // Dazu bei B seit dem 01.10. fünf Herde und fünf eigene Melder des Mieters: Beide zählen nicht.
+    const others = [device('herd', 'uB', 5, { kind: 'stove', installedOn: '2026-10-01' }), device('eigen', 'uB', 5, { ownership: 'tenant', installedOn: '2026-10-01' })]
+    const s = stock([unit('uA', CHEAP), unit('uB')], [tenancy('A'), tenancy('B')], [ALARMS], { equipment: [device('a', 'uA', 2, c.ofA), c.ofB, ...others] })
+    const ofA = Math.round(120000 * 730 / (730 + c.year))
+    assert.deepEqual(settled(s, 'd'), { A: ofA, B: 120000 - ofA }, `${c.what}: Abrechnung des Jahres`)
+    assert.equal(shareOf(report(s), 'd'), ownedShare({ cents: ofA, owned: 368, year: 730 }, { cents: 120000 - ofA, owned: c.owned, year: c.year }), c.what)
+  }
+})
+
+test('Nach Geräten in einer Wohnung mit Zimmern: Geräte der Wohnung gehen nach Fläche auf die Zimmer, eigene Geräte eines Zimmers kommen dazu', () => {
+  // A 2 Melder (730 Gerätetage, 368 in der Besitzzeit). Die Wohnung hat 2 Melder, je Zimmer (gleich groß) einer. Zimmer 1 hat seit
+  // dem 01.10. einen eigenen dazu: 365 + 92 = 457, in der Besitzzeit 184 + 92 = 276. Zimmer 2: 365, in der Besitzzeit 184.
+  // Anteil A = 1.200 € × 368 / (368 + 276 + 184) = 533,33 €.
+  const units = [unit('uA', CHEAP), unit('wg', { areaM2: 40 }), unit('uZ1', { areaM2: 20, parentUnitId: 'wg' }), unit('uZ2', { areaM2: 20, parentUnitId: 'wg' })]
+  const s = stock(units, [tenancy('A'), tenancy('Z1'), tenancy('Z2')], [ALARMS], { equipment: [device('a', 'uA', 2), device('w', 'wg', 2), device('z', 'uZ1', 1, { installedOn: '2026-10-01' })] })
+  assert.deepEqual(settled(s, 'd'), { A: Math.round(120000 * 730 / 1552), Z1: Math.round(120000 * 457 / 1552), Z2: Math.round(120000 * 365 / 1552) })
+  assert.equal(shareOf(report(s), 'd'), 53333)
+})
+
+// ---------- Verbrauch: Wohnungszähler, Hauptzähler und sein Rest ----------
+
+type Meter = TaxSource['meters'][number]
+const D0 = '2025-12-31'
+const MID = '2026-06-30'
+const D1 = '2026-12-31'
+const meter = (id: string, unitId: string | null, type: Meter['type'] = 'kaltwasser', unitOf = 'm³'): Meter => ({ id, propertyId: H, name: id, unitId, type, unit: unitOf })
+const read = (meterId: string, ...steps: [string, number][]): TaxSource['readings'] => steps.map(([date, value]) => ({ id: `${meterId}@${date}`, meterId, date, value }))
+// Stand 0 am 31.12.2025, `half` am 30.06., `half + rest` am 31.12.2026: Verbrauch vor und in der Besitzzeit.
+const halves = (meterId: string, half: number, rest: number): TaxSource['readings'] => read(meterId, [D0, 0], [MID, half], [D1, half + rest])
+const WATER = item('w', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser', amountCents: 12000000 })
+const SELF = { participates: false, selfUsed: true, selfPersons: 1 }
+
+test('Nach Verbrauch mit Hauptzähler: Der Rest gehört der selbstgenutzten Wohnung ohne Zähler und zählt mit dem, was der Hauptzähler in der Besitzzeit über die Wohnungszähler hinaus misst', () => {
+  // Wasser 120.000 €. Hauptzähler: 60 m³ bis 30.06., 13,5 m³ danach, zusammen 73,5 m³. A (Zähler in Litern): 30 und 10 m³, in der
+  // Besitzzeit also 10 von 40. Am Haus und bei A hängt je ein Stromzähler, der mit Wasser nichts zu tun hat.
+  const base = { meters: [meter('hz', null), meter('hs', null, 'strom', 'kWh'), meter('za', 'uA', 'kaltwasser', 'l'), meter('sa', 'uA', 'strom', 'kWh')],
+    readings: [...halves('hz', 60, 13.5), ...halves('hs', 8000, 1000), ...halves('za', 30000, 10000), ...read('sa', [D0, 0], [D1, 5000])] }
+  const ofA = (cents: number): Part => ({ cents, owned: 10, year: 40 })
+  const warm = { meters: [meter('ws', 'uS', 'warmwasser')], readings: halves('ws', 2, 3) }
+  const cold = (...steps: [string, number][]) => ({ meters: [meter('ks', 'uS')], readings: read('ks', ...steps) })
+  const cases: { what: string; more?: Unit[]; tenants?: Tenancy[]; main?: TaxSource['readings']; ofS: { meters: Meter[]; readings: TaxSource['readings'] }; settled: Record<string, number>; others: Part[] }[] = [
+    // S misst nur Warmwasser (2 und 3 m³) und hat sonst keinen Zähler: Ihr gehört der Rest, 73,5 − 40 − 5 = 28,5 m³, davon 13,5 − 10 − 3
+    // = 0,5 m³ in der Besitzzeit. Eigenanteil 33,5 m³, in der Besitzzeit 3 + 0,5 = 3,5.
+    { what: 'Warmwasserzähler, Rest ganz Eigenanteil', ofS: warm, settled: { A: 6530612, selfUse: 5469388 }, others: [{ cents: 5469388, owned: 3.5, year: 33.5 }] },
+    // Dazu eine vermietete Wohnung ohne Zähler: Der Rest lässt sich nicht aufteilen und bleibt beim Vermieter (28,5 m³, in der
+    // Besitzzeit 0,5), Eigenanteil ist nur das Warmwasser (5 m³, in der Besitzzeit 3).
+    { what: 'Rest nicht aufteilbar', more: [unit('uR')], tenants: [tenancy('R')], ofS: warm, settled: { A: 6530612, selfUse: 816327, mainMeterRest: 4653061 },
+      others: [{ cents: 816327, owned: 3, year: 5 }, { cents: 4653061, owned: 0.5, year: 28.5 }] },
+    // S hat einen Kaltwasserzähler, der nie abgelesen wurde: kein Zähler. Rest 33,5 m³, in der Besitzzeit 13,5 − 10 = 3,5.
+    { what: 'Zähler ohne Ablesung', ofS: cold(), settled: { A: 6530612, selfUse: 5469388 }, others: [{ cents: 5469388, owned: 3.5, year: 33.5 }] },
+    // S hat einen abgelesenen Kaltwasserzähler mit 20 m³, auch wenn er nur einen Teil des Jahres deckt: Verteilt wird dann über die
+    // Wohnungszähler (60 m³), einen Rest gibt es nicht, und S zählt mit dem eigenen Verbrauch: bis 30.09. abgelesen 92 von 273
+    // Tagen in der Besitzzeit, ab 31.03. abgelesen 184 von 275, nur am 31.12. abgelesen 1 von 1.
+    { what: 'abgelesen bis 30.09.', ofS: cold([D0, 0], ['2026-09-30', 20]), settled: { A: 8000000, selfUse: 4000000 }, others: [{ cents: 4000000, owned: 92, year: 273 }] },
+    { what: 'abgelesen ab 31.03.', ofS: cold(['2026-03-31', 0], [D1, 20]), settled: { A: 8000000, selfUse: 4000000 }, others: [{ cents: 4000000, owned: 184, year: 275 }] },
+    // Der Hauptzähler ist erst ab dem 15.01. abgelesen und taugt nicht als Basis: Verteilt wird über die Zähler der Wohnungen
+    // (40 + 5 m³), einen Rest gibt es nicht, Eigenanteil ist das Warmwasser (5 m³, in der Besitzzeit 3).
+    { what: 'Hauptzähler deckt das Jahr nicht', main: read('hz', ['2026-01-15', 0], [MID, 56.5], [D1, 70]), ofS: warm, settled: { A: 10666667, selfUse: 1333333 }, others: [{ cents: 1333333, owned: 3, year: 5 }] },
+    { what: 'abgelesen nur am 31.12.', ofS: cold(['2026-12-30', 0], [D1, 20]), settled: { A: 8000000, selfUse: 4000000 }, others: [{ cents: 4000000, owned: 1, year: 1 }] },
+  ]
+  for (const c of cases) {
+    const s = stock([unit('uA', CHEAP), unit('uS', SELF), ...(c.more ?? [])], [tenancy('A'), ...(c.tenants ?? [])], [WATER], { meters: [...base.meters, ...c.ofS.meters], readings: [...base.readings.filter((r) => c.main === undefined || r.meterId !== 'hz'), ...(c.main ?? []), ...c.ofS.readings] })
+    assert.deepEqual(settled(s, 'w'), c.settled, `${c.what}: Abrechnung des Jahres`)
+    // Ein Cent Spielraum: Im zweiten Fall liegt der Wert genau auf einem halben Cent.
+    near(shareOf(report(s), 'w'), ownedShare(ofA(c.settled.A ?? NaN), ...c.others), 1, c.what)
+  }
+  // Die ersten drei ergeben 88.888,89 €.
+  assert.equal(ownedShare(ofA(6530612), { cents: 5469388, owned: 3.5, year: 33.5 }), 8888889)
+})
+
+test('Nach Verbrauch mit Hauptzähler in MWh: Ohne selbstgenutzte Wohnung ohne Zähler zählt die Eigennutzung nur mit ihrem eigenen Verbrauch', () => {
+  // Allgemeinstrom nach Zählern, 1.200 €. Hauptzähler 0,6 und 0,3 MWh; A 0,2 und 0,1 MWh; die selbstgenutzte Wohnung gleichmäßig
+  // 0,3 MWh. Beide Wohnungen sind gemessen, verteilt wird über ihre Zähler (0,6 MWh): je 600 €. In der Besitzzeit A 0,1 von 0,3,
+  // die Eigennutzung 184 von 365 Tagen.
+  const power = item('s', { key: 'meter', meterType: 'strom', category: 'Beleuchtung/Allgemeinstrom' })
+  const s = stock([unit('uA', CHEAP), unit('uS', SELF)], [tenancy('A')], [power], {
+    meters: [meter('hm', null, 'strom', 'MWh'), meter('ma', 'uA', 'strom', 'MWh'), meter('ms', 'uS', 'strom', 'MWh')],
+    readings: [...halves('hm', 0.6, 0.3), ...halves('ma', 0.2, 0.1), ...read('ms', [D0, 0], [D1, 0.3])],
+  })
+  assert.deepEqual(settled(s, 's'), { A: 60000, selfUse: 60000 })
+  assert.equal(shareOf(report(s), 's'), ownedShare({ cents: 60000, owned: 0.1, year: 0.3 }, { cents: 60000, owned: 184, year: 365 }))
+})
+
+test('Nach Verbrauch, Zähler einer Wohnung mit Zimmern: Der Teil eines Zimmers hat neben gemessenem Verbrauch anderer Wohnungen sein richtiges Gewicht', () => {
+  // Wasser 120.000 €. A misst 30 und 10 m³ (in der Besitzzeit 10 von 40). B misst 12 und 8 m³, die Wohnung ist bis 30.09. leer:
+  // Leerstand 12 + 8 × 92/184 = 16 m³, davon 4 in der Besitzzeit; Mieter B (ab 01.10.) 4 m³, alle in der Besitzzeit. Die Wohnung mit
+  // zwei gleich großen Zimmern misst `flat` m³ für das Jahr, geteilt wird nach Tagen des Jahres, nicht nach Messung. Zimmer 1:
+  // 2 Personen, ganzjährig (184 von 365 Tagen in der Besitzzeit). Zimmer 2: bis 31.03. leer (90 Tage, keiner in der Besitzzeit), dann
+  // 1 Person (275 Tage, davon 184).
+  const cases: { what: string; split: 'area' | 'persons'; flat: [number, number]; settled: Record<string, number>; emptyRoom: number }[] = [
+    // Nach Fläche: je Zimmer 30 m³; der Leerstand von Zimmer 2 ist 30 × 90/365 = 7,3973 m³. 100.000 Cent je m³.
+    { what: 'nach Fläche', split: 'area', flat: [20, 40], emptyRoom: 30 * 90 / 365, settled: { A: 4000000, B: 400000, Z1: 3000000, Z2: 2260274, vacancy: 2339726 } },
+    // Nach Personen: 730 + 90 (eine Person je Leerstandstag) + 275 = 1.095 Personentage; Zimmer 1 40 m³, Leerstand 60 × 90/1.095 = 4,9315 m³.
+    { what: 'nach Personen', split: 'persons', flat: [20, 40], emptyRoom: 60 * 90 / 1095, settled: { A: 4000000, B: 400000, Z1: 4000000, Z2: 1506849, vacancy: 2093151 } },
+    // Die Wohnung misst nur 0,9 m³: Leerstand von Zimmer 2 0,9 × 90/1.095 = 0,074 m³; 12.000.000 / 60,9 Cent je m³.
+    { what: 'nach Personen, 0,9 m³', split: 'persons', flat: [0.3, 0.6], emptyRoom: 0.9 * 90 / 1095, settled: { A: 7881773, B: 788177, Z1: 118227, Z2: 44538, vacancy: 3167285 } },
+  ]
+  for (const c of cases) {
+    const units = [unit('uA', CHEAP), unit('uB'), unit('wg', { areaM2: 40 }), unit('uZ1', { areaM2: 20, parentUnitId: 'wg' }), unit('uZ2', { areaM2: 20, parentUnitId: 'wg' })]
+    const tenancies = [tenancy('A'), tenancy('B', { start: '2026-10-01' }), tenancy('Z1', { persons: 2 }), tenancy('Z2', { start: '2026-04-01' })]
+    const s = stock(units, tenancies, [{ ...WATER, roomSplit: c.split }], { meters: [meter('ma', 'uA'), meter('mb', 'uB'), meter('mw', 'wg')], readings: [...halves('ma', 30, 10), ...halves('mb', 12, 8), ...halves('mw', ...c.flat)] })
+    assert.deepEqual(settled(s, 'w'), c.settled, `${c.what}: Abrechnung des Jahres`)
+    const of = (id: string): number => c.settled[id] ?? assert.fail(id)
+    const want = ownedShare({ cents: of('A'), owned: 10, year: 40 }, { cents: of('B'), owned: 4, year: 4 }, { cents: of('Z1'), owned: 184, year: 365 }, { cents: of('Z2'), owned: 184, year: 275 },
+      { cents: of('vacancy'), owned: 4, year: 16 + c.emptyRoom })
+    assert.equal(shareOf(report(s), 'w'), want, c.what)
+  }
+})
+
+test('Nach Verbrauch, Zähler in Litern neben Zählern in m³: umgerechnet wird auch der Zähler, der das Jahr nur zum Teil deckt', () => {
+  // Wasser 120.000 €. A hat einen Kaltwasserzähler in Litern mit 30.000 l über einen Teil des Jahres und einen Warmwasserzähler
+  // (1 und 5 m³), zusammen 36 m³; B misst gleichmäßig 24 m³ (184 von 365 Tagen in der Besitzzeit). A 72.000 €, B 48.000 €.
+  const cases: { what: string; steps: [string, number][]; owned: number }[] = [
+    // Abgelesen vom 31.12. bis 30.09. (273 Tage): in der Besitzzeit 30 × 92/273 m³ kalt und 5 m³ warm.
+    { what: 'bis 30.09.', steps: [[D0, 0], ['2026-09-30', 30000]], owned: 30 * 92 / 273 + 5 },
+    // Abgelesen vom 31.03. bis 31.12. (275 Tage): 30 × 184/275 m³ kalt und 5 m³ warm.
+    { what: 'ab 31.03.', steps: [['2026-03-31', 0], [D1, 30000]], owned: 30 * 184 / 275 + 5 },
+  ]
+  for (const c of cases) {
+    const s = stock([unit('uA', CHEAP), unit('uB')], [tenancy('A'), tenancy('B')], [WATER], {
+      meters: [meter('ka', 'uA', 'kaltwasser', 'l'), meter('wa', 'uA', 'warmwasser'), meter('mb', 'uB')], readings: [...read('ka', ...c.steps), ...halves('wa', 1, 5), ...read('mb', [D0, 0], [D1, 24])],
+    })
+    assert.deepEqual(settled(s, 'w'), { A: 7200000, B: 4800000 }, `${c.what}: Abrechnung des Jahres`)
+    assert.equal(shareOf(report(s), 'w'), ownedShare({ cents: 7200000, owned: c.owned, year: 36 }, { cents: 4800000, owned: 184, year: 365 }), c.what)
+  }
+})
+
+// ---------- Gewicht je Tag: Fläche, freier Schlüssel, Einheiten ----------
+
+test('Fläche, freier Schlüssel und Einheiten: Der Leerstand mehrerer Wohnungen zählt mit dem Gewicht jeder einzelnen', () => {
+  // A wohnt das ganze Jahr. uV1 (30 m²) ist bis 30.09. leer (273 Tage, davon 92 in der Besitzzeit), dann Mieter V1 (92 Tage, alle
+  // in der Besitzzeit). uV2 (0 m²) ist bis 30.06. vermietet und danach leer (184 Tage, alle in der Besitzzeit). Die Wohnung mit
+  // zwei Zimmern (je 20 m² wirksam, je eine halbe Einheit): Zimmer 1 ganzjährig vermietet, Zimmer 2 bis 31.03. leer (90 Tage,
+  // keiner in der Besitzzeit), dann vermietet (275 Tage, davon 184). Jeder Empfänger zählt hier mit Gewicht mal Tagen, und weil A
+  // das ganze Jahr wohnt, bleibt sein Anteil der des Jahres, solange jedes Gewicht stimmt:
+  //   Fläche (120 m², 43.800 €, 1 € je m² und Tag): A 50 × 365 = 18.250 €, in der Besitzzeit 9.200 €; V1 2.760 €; Zimmer je 3.680 €;
+  //     Leerstand (30 × 273 + 20 × 90 = 9.990 €, uV2 hat keine Fläche) 30 × 92 = 2.760 €; zusammen 22.080 € = 120 × 184.
+  //   Frei (A 10 %, uV1 30 %, 36.500 €): A 3.650 €, in der Besitzzeit 1.840 €; V1 2.760 €; Leerstand uV1 8.190 € × 92/273
+  //     = 2.760 €; der nicht verteilte Rest von 60 % (21.900 €) nach Tagen 11.040 €; zusammen 18.400 €.
+  //   Einheiten (4 Einheiten, 14.600 €, 10 € je Einheit und Tag): A 3.650 €, in der Besitzzeit 1.840 €; V1 920 €; V2 0 €; Zimmer je
+  //     920 €; Leerstand (2.730 + 1.840 + 450 = 5.020 €) 920 + 1.840 + 0 = 2.760 €; zusammen 7.360 € = 4 × 184 × 10.
+  const units = [unit('uA', CHEAP), unit('uV1', { areaM2: 30 }), unit('uV2', { areaM2: 0 }), unit('wg', { areaM2: 40 }), unit('uZ1', { areaM2: 20, parentUnitId: 'wg' }), unit('uZ2', { areaM2: 20, parentUnitId: 'wg' })]
+  const tenancies = [tenancy('A'), tenancy('V1', { start: '2026-10-01' }), tenancy('V2', { end: '2026-06-30' }), tenancy('Z1'), tenancy('Z2', { start: '2026-04-01' })]
+  const s = stock(units, tenancies, [item('fl', { amountCents: 4380000 }), item('fr', { key: 'custom', customShares: { uA: 10, uV1: 30 }, amountCents: 3650000 }), item('ei', { key: 'units', amountCents: 1460000 })])
+  assert.deepEqual(settled(s, 'fl'), { A: 1825000, V1: 276000, Z1: 730000, Z2: 550000, vacancy: 999000 })
+  assert.deepEqual(settled(s, 'fr'), { A: 365000, V1: 276000, customRest: 2190000, vacancy: 819000 })
+  assert.deepEqual(settled(s, 'ei'), { A: 365000, V1: 92000, V2: 181000, Z1: 182500, Z2: 137500, vacancy: 502000 })
+  const r = report(s)
+  assert.deepEqual([shareOf(r, 'fl'), shareOf(r, 'fr'), shareOf(r, 'ei')], [1825000, 365000, 365000])
+})
+
+// ---------- Einheiten, die im Jahr zeitweise außerhalb der Abrechnungseinheit sind ----------
+
+const outFrom = (from: string, backOn?: string): NonNullable<Unit['usageChanges']> => [{ from, usage: 'ausgenommen' }, ...(backOn ? [{ from: backOn, usage: 'vermietet' as const }] : [])]
+// Bis 31.03. außerhalb, ab 01.04. vermietet.
+const LATE = { participates: false, usageChanges: [{ from: '2026-04-01', usage: 'vermietet' as const }] }
+
+test('Zeitweise außerhalb: Die Abrechnung teilt erst nach Tagen auf die Abschnitte gleicher Basis, dann nach Gewicht; die Besitzzeit zählt ebenso', () => {
+  // Vier Wohnungen je 50 m², 438.000 € (1.200 € je Tag), nur für diese vier. uX ist vom 01.04. bis 30.09. außerhalb, uY am 31.12.,
+  // uW bis zum 31.03. Abschnitte: Januar bis März (90 Tage, A, X, Y), April bis September (183 Tage, A, Y, W), 01.10. bis 30.12.
+  // (91 Tage, alle vier), der 31.12. (A, X, W). Je Tag trägt eine Wohnung ein Drittel bzw. ein Viertel:
+  //   A 30 + 61 + 22,75 + 1/3 = 114,0833 Tage, in der Besitzzeit (ab 01.07.) 92/3 + 22,75 + 1/3 = 53,75
+  //   X (Mieter bis 31.03.) 30, in der Besitzzeit 0; uX danach leer: 22,75 + 1/3 = 23,0833, alle in der Besitzzeit
+  //   Y 30 + 61 + 22,75 = 113,75, in der Besitzzeit 53,4167; W (ab 01.04.) 61 + 22,75 + 1/3 = 84,0833, in der Besitzzeit 53,75
+  // Zusammen 365 Tage, in der Besitzzeit 184. Anteil A = 438.000 € × 53,75 / 184 = 127.948,37 €.
+  const flat = [unit('wg', { areaM2: 40 }), unit('uZ1', { areaM2: 20, parentUnitId: 'wg' }), unit('uZ2', { areaM2: 20, parentUnitId: 'wg' })]
+  const units = [unit('uA', CHEAP), unit('uX', { usageChanges: outFrom('2026-04-01', '2026-10-01') }), unit('uY', { usageChanges: outFrom('2026-12-31') }), unit('uW', LATE), ...flat]
+  const tenancies = [tenancy('A'), tenancy('X', { end: '2026-03-31' }), tenancy('Y'), tenancy('W', { start: '2026-04-01' }), tenancy('Z1'), tenancy('Z2')]
+  // Dazu nach Einheiten nur für A und Y (die Wohnung mit Zimmern nimmt nicht teil): bis 30.12. je die Hälfte, am 31.12. A allein.
+  // A 182 + 1 = 183 Tage, in der Besitzzeit 91,5 + 1 = 92,5; Y 182, in der Besitzzeit 91,5. Anteil A = 438.000 € × 92,5 / 184 = 220.190,22 €.
+  const s = stock(units, tenancies, [item('pa', { amountCents: 43800000, participantUnitIds: ['uA', 'uX', 'uY', 'uW'] }), item('pu', { key: 'units', amountCents: 43800000, participantUnitIds: ['uA', 'uY'] })])
+  assert.deepEqual(settled(s, 'pa'), { A: 13690000, X: 3600000, Y: 13650000, W: 10090000, vacancy: 2770000 })
+  assert.deepEqual(settled(s, 'pu'), { A: 21960000, Y: 21840000 })
+  const r = report(s)
+  assert.deepEqual([shareOf(r, 'pa'), shareOf(r, 'pu')], [Math.round(43800000 * 53.75 / 184), Math.round(43800000 * 92.5 / 184)])
+  // Ein einziger Wechsel: uX ab 01.10. außerhalb, zwei Wohnungen. A 273/2 + 92 = 228,5 Tage, in der Besitzzeit 46 + 92 = 138; X 136,5,
+  // in der Besitzzeit 46. Anteil A = 438.000 € × 138 / 184 = 328.500,00 €.
+  const one = stock([unit('uA', CHEAP), unit('uX', { usageChanges: outFrom('2026-10-01') })], [tenancy('A'), tenancy('X')], [item('pa', { amountCents: 43800000 })])
+  assert.deepEqual(settled(one, 'pa'), { A: 27420000, X: 16380000 })
+  assert.equal(shareOf(report(one), 'pa'), 32850000)
+})
+
+test('Zeitweise außerhalb bei Direktzuordnung und freiem Schlüssel: Der Teil der ausgenommenen Tage zählt mit diesen Tagen', () => {
+  // A zieht am 01.04. ein, bis 31.03. ist seine Wohnung außerhalb (90 Tage, keiner in der Besitzzeit). uX ist ab 01.10. außerhalb
+  // (92 Tage, alle in der Besitzzeit), ihr Mieter X trägt bis 30.09. (273 Tage, davon 92).
+  //   Direkt für die Wohnung von A, 36.500 €: A 275 Tage (27.500 €), außerhalb 90 Tage (9.000 €). In der Besitzzeit A 184 Tage,
+  //     außerhalb 0: A trägt die ganze Position. Die ausgenommenen Tage von uX gehen die Position nichts an.
+  //   Frei, je 50 %, 36.500 €: A 13.750 €, X 13.650 €, außerhalb (90 + 92) × 50 € = 9.100 €. In der Besitzzeit A 9.200 €, X 4.600 €,
+  //     außerhalb 92 von 182 Tagen = 4.600 €. Anteil A = 36.500 € × 9.200 / 18.400 = 18.250,00 €.
+  // Beides gilt auch für eine Wohnung ohne Fläche.
+  for (const areaM2 of [50, 0]) {
+    const units = [unit('uA', { ...CHEAP, ...LATE, areaM2 }), unit('uX', { usageChanges: outFrom('2026-10-01') })]
+    const s = stock(units, [tenancy('A', { start: '2026-04-01' }), tenancy('X')], [item('dir', { key: 'direct', directUnitId: 'uA', amountCents: 3650000 }), item('cus', { key: 'custom', customShares: { uA: 50, uX: 50 }, amountCents: 3650000 })])
+    assert.deepEqual(settled(s, 'dir'), { A: 2750000, outsideUnit: 900000 })
+    assert.deepEqual(settled(s, 'cus'), { A: 1375000, X: 1365000, outsideUnit: 910000 })
+    const r = report(s)
+    assert.deepEqual([shareOf(r, 'dir'), shareOf(r, 'cus')], [3650000, 1825000], `${areaM2} m²`)
+  }
+})
+
+// ---------- Gradtage ----------
+
+test('Nur Heizung mit freiem Schlüssel: Mieter und Leerstand zählen in der Besitzzeit nach Gradtagen, nicht nach Tagen', () => {
+  // Zwei Wohnungen je 50 m², Heizkosten 24.000 € nach Fläche, beim Wechsel nach Gradtagen geteilt. A ganzjährig (1.000 Promille,
+  // 12.000 €). B zieht am 01.10. ein: Oktober bis Dezember 80 + 120 + 160 = 360 Promille (4.320 €), der Leerstand davor 640 (7.680 €).
+  // Juli bis Dezember sind 40/3 + 40/3 + 30 + 360 = 416,67 Promille: A 5.000 €, B 4.320 €, Leerstand (Juli bis September 56,67
+  // von 640 Promille) 680 €, zusammen 10.000 €. Anteil A = 24.000 € × 5.000 / 10.000 = 12.000,00 €. Nach Tagen (184/365) wären es
+  // mehr als 13.000 €.
+  const plant = { heatingPlants: [{ id: 'p', propertyId: H, name: 'Heizung', energy: 'gas', method: 'manual', changeSplit: 'degreeDays', units: [] }] as unknown as NonNullable<TaxSource['heatingPlants']> }
+  const s = stock([unit('uA', CHEAP), unit('uB')], [tenancy('A'), tenancy('B', { start: '2026-10-01' })], [item('deg', { category: 'Heizung und Warmwasser', heatingPlantId: 'p', heatingTarget: 'heating', amountCents: 2400000 })], plant)
+  assert.deepEqual(settled(s, 'deg'), { A: 1200000, B: 432000, vacancy: 768000 })
+  assert.equal(shareOf(report(s), 'deg'), 1200000)
+})
