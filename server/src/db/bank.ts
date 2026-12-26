@@ -6,7 +6,7 @@ import {
   bankAccounts, bankDays, bankImports, bankOpenLines, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers, units,
 } from './schema.ts'
 import { normalizeIban } from '../bank/statement.ts'
-import { candidateOf, coverageOf, openDaysOf, type Coverage } from '../bank/coverage.ts'
+import { candidateOf, coverageOf, foreignDaysOf, openDaysOf, type Coverage } from '../bank/coverage.ts'
 import { duplicatesOf } from '../bank/duplicates.ts'
 import type { BankAccount, BankImport, BankStock } from '../bank/model.ts'
 import type { ImportWrite } from '../bank/importPlan.ts'
@@ -14,7 +14,7 @@ import type { LinkWrite, SetAsideReason } from '../bank/linkPlan.ts'
 import { ibanHits, linkedCents, lookupTenancy, openCents, suggestWithSettlement, type MatchContext, type Suggestion } from '../bank/match.ts'
 import type { BankTransaction } from '../bank/model.ts'
 import { claimsInPurpose } from '../bank/purposeClaims.ts'
-import type { BankDuplicates, BankLinkView, BankNoSuggestion, BankOpenDays, BankOpenLineInfo, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
+import type { BankDuplicates, BankLinkView, BankNoSuggestion, BankForeignDay, BankOpenDays, BankOpenLineInfo, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { readDepositEntries } from './read.ts'
@@ -65,7 +65,7 @@ export async function applyBankImport(db: Database, writes: ImportWrite): Promis
   })
 }
 
-export type BankAccountView = BankAccount & { coverage: Coverage | null; openDays?: BankOpenDays; duplicates?: BankDuplicates[]; openLines?: BankOpenLineInfo[]; imports: BankImport[] }
+export type BankAccountView = BankAccount & { coverage: Coverage | null; openDays?: BankOpenDays; foreignDays?: BankForeignDay[]; duplicates?: BankDuplicates[]; openLines?: BankOpenLineInfo[]; imports: BankImport[] }
 
 export async function readBankAccounts(db: Executor): Promise<BankAccountView[]> {
   const [accounts, imports, days, transactions, links, openLines] = await Promise.all([
@@ -82,12 +82,13 @@ export async function readBankAccounts(db: Executor): Promise<BankAccountView[]>
     const open = openLines.filter((o) => o.accountId === a.id).map((o) => ({ id: o.id, bookingDate: o.bookingDate, amountCents: o.amountCents, count: o.lineCount, fileName: o.fileName }))
     const ownDays = days.filter((d) => d.accountId === a.id)
     const openDays = openDaysOf(own, new Set(ownDays.map((d) => d.date)))
+    const foreignDays = foreignDaysOf(own)
     // Wozu schon die Meldung über doppelte Umsätze spricht (#1324), dazu sagt die Aussage über die Salden nichts Zweites (#1384)
     const said = coverageOf(own, ownDays, new Set(duplicates.map((d) => d.importId)))
     // Der Anhaltspunkt zur Differenz braucht die Umsätze selbst, nicht nur die Tagessummen
     const candidate = said && 'unbalanced' in said ? candidateOf(said.unbalanced, transactions.filter((t) => t.accountId === a.id)) : undefined
     const coverage = said && 'unbalanced' in said && candidate ? { ...said, unbalanced: { ...said.unbalanced, candidate } } : said
-    return { ...a, coverage, ...(openDays ? { openDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
+    return { ...a, coverage, ...(openDays ? { openDays } : {}), ...(foreignDays.length > 0 ? { foreignDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
   })
 }
 
@@ -417,6 +418,19 @@ export async function removeBankLink(db: Database, id: string, deleteTarget: boo
     const { paymentId } = link
     if (paymentId) await keepingArrears(tx, async () => { await tx.delete(payments).where(eq(payments.id, paymentId)) })
     else if (link.depositEntryId) await removeDepositEntry(tx, link.depositEntryId)
+  })
+}
+
+// Den Hinweis zu Buchungen in fremder Währung an einem Tag (#1387) erledigen oder wieder öffnen. Es steht am Import und fällt mit ihm.
+export async function setForeignDayDone(db: Database, accountId: string, day: string, done: boolean): Promise<void> {
+  await db.transaction(async (tx) => {
+    const own = (await tx.select().from(bankImports).where(eq(bankImports.accountId, accountId))).filter((i) => i.skippedDays?.some((s) => s.day === day && s.foreign))
+    if (own.length === 0) throw new BankError(404, 'Diesen Hinweis gibt es nicht mehr. Bitte laden Sie die Seite neu.')
+    for (const i of own) {
+      const skippedDays = (i.skippedDays ?? []).map(({ done: before, ...s }) => ({ ...s, ...((s.day === day && s.foreign ? done : before) ? { done: true as const } : {}) }))
+      await tx.update(bankImports).set({ skippedDays }).where(eq(bankImports.id, i.id))
+    }
+    if (!done) await retitleCurrentGroup(tx, 'Hinweis zu fremder Währung wieder geöffnet')
   })
 }
 

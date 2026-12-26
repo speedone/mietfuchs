@@ -306,6 +306,16 @@ test('Konten: ein offener Tag ist ein Hinweis, eine Warnung erst mit einem spät
   expect(await box('Zweitkonto')).toMatch(/Warnung.*Tage fehlen.*ab dem 05\.06\.2025/)
 })
 
+test('#1387 Konten: ein Hinweis zu fremder Währung lässt sich je Tag erledigen und wieder öffnen', async () => {
+  accounts = [account({ foreignDays: [{ day: '2025-06-09', count: 1 }, { day: '2025-06-12', count: 1, done: true }] })]
+  renderPage()
+  expect(await screen.findByText(/aber es ist noch ein Hinweis zu fremder Währung offen/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Erledigt: fremde Währung am 09.06.2025' }))
+  await waitFor(() => expect(sent.find((s) => s.url === '/api/bank/accounts/a1/foreign-days/2025-06-09')?.body).toEqual({ done: true }))
+  fireEvent.click(screen.getByRole('button', { name: 'Wieder öffnen: fremde Währung am 12.06.2025' }))
+  await waitFor(() => expect(sent.find((s) => s.url === '/api/bank/accounts/a1/foreign-days/2025-06-12')?.body).toEqual({ done: false }))
+})
+
 test('Erledigte Umsätze: „Lösen …“ behält die Zahlung ab Werk', async () => {
   accounts = [account()]
   done = [tx('x9', 85000, { openCents: 0, suggestion: null, links: [{ id: 'l1', paymentId: 'p1', depositEntryId: null, created: true, cents: 85000, tenancyId: 't1' }] })]

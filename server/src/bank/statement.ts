@@ -3,6 +3,8 @@
 // Umsatz ist keine Zahlung: Zur Zahlung im Mietkonto wird er erst durch eine bestätigte Zuordnung.
 
 import crypto from 'node:crypto'
+import { germanDate } from '../../../shared/law/register.ts'
+import { andList } from '../../../shared/wording.ts'
 import type { SkippedDay } from './model.ts'
 
 export type BankBatch = {
@@ -59,11 +61,21 @@ export type BankStatement = {
   balanceUnsure?: true // CSV (#1018): Der Saldo je Zeile geht in beiden Zeilenfolgen auf, mit verschiedenen Salden davor
   // CSV (#1018): Tage der Datei, die der Leser ausgelassen hat
   skippedDays?: SkippedDay[]
+  // Buchungen in fremder Währung ohne sicheren Eurobetrag (#1387): nicht in `entries`. Ihr Anteil steckt in den Salden der Bank;
+  // damit niemand sie für die Salden der gelesenen Umsätze hält, stehen diese dann in `heldBalances` und oben `null`.
+  foreign?: ForeignBooking[]
+  heldBalances?: { opening: number | null; closing: number | null }
+  refused?: true // Warum die Saldenprobe scheitert, ist schon gesagt
 }
+
+// `amount` ohne Vorzeichen, wie er dasteht; `currency`: 'USD'
+export type ForeignBooking = { date: string; outgoing: boolean; amount: string; currency: string }
 
 export type BankProblem = {
   where: string // z. B. „auszug.xml, Auszug 2025-03, Umsatz 4“
   message: string
+  level?: 'warning' // hält das Einlesen nicht auf
+  of?: BankStatement // Buchung in fremder Währung (#1387): der Auszug, dessen übrige Umsätze gelten
 }
 
 export type BankReadResult = {
@@ -137,11 +149,68 @@ export const problemOnly = (where: string, message: string): BankReadResult =>
 // Auszug wird trotzdem geliefert, aber mit Befund, damit der Import ihn nicht still übernimmt.
 export function checkBalance(statement: BankStatement, where: string, problems: BankProblem[]): void {
   const { openingBalanceCents: opening, closingBalanceCents: closing } = statement
-  if (opening === null || closing === null) return
+  if (opening === null || closing === null || statement.refused) return
   const sum = statement.entries.reduce((a, e) => a + e.amountCents, 0)
   if (opening + sum !== closing) {
     problems.push({ where, message: `Anfangssaldo und Umsätze ergeben nicht den Endsaldo (Abweichung ${((opening + sum - closing) / 100).toFixed(2)} €); ein Umsatz fehlt oder ist nicht lesbar.` })
   }
+}
+
+// ---------- fremde Währung (#1387) ----------
+
+const plainAmount = (raw: string): string => {
+  const m = /^(\d+)(?:[.,](\d*))?$/.exec(raw.trim())
+  return m ? `${BigInt(m[1] ?? '0').toLocaleString('de-DE')},${(m[2] ?? '').replace(/0+$/, '').padEnd(2, '0')}` : clip(raw, 40)
+}
+const foreignText = (f: ForeignBooking): string => `${f.outgoing ? 'Ausgang' : 'Eingang'} über ${plainAmount(f.amount)} ${f.currency} am ${germanDate(f.date)}`
+
+export const BY_HAND = 'Zahlungen, die zur Vermietung gehören, erfassen Sie von Hand mit dem Betrag in Euro: Mieteingänge im Mietkonto mit „+ Zahlung anlegen“, Ausgaben auf der Seite „Kosten“.'
+export const foreignAccountText = (currency: string): string => `Das Konto wird in ${currency} geführt. Mietfuchs führt nur Euro und liest es nicht ein. ${BY_HAND}`
+
+// Steht davor, solange von den übrigen Umsätzen noch etwas einzulesen ist
+export const OTHERS_READ = 'Die übrigen Umsätze werden eingelesen. '
+
+// `restCents`: was laut Salden auf diese Buchungen entfällt. Nur daran fällt auf, dass außer ihnen noch ein Umsatz fehlt.
+export function foreignMessage(list: readonly ForeignBooking[], restCents: number | null = null): string {
+  const one = list.length === 1
+  const rest = restCents === null ? '' : ` Laut den Salden des Auszugs ${one ? 'ist das' : 'sind das zusammen'} ein ${restCents < 0 ? 'Ausgang' : 'Eingang'} von ${(Math.abs(restCents) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €. Passt das nicht zu ${one ? 'dieser Buchung' : 'diesen Buchungen'}, fehlt im Auszug noch ein anderer Umsatz.`
+  return `Nicht eingelesen ${one ? 'wird eine Buchung' : `werden ${list.length} Buchungen`} in fremder Währung, denn Mietfuchs führt nur Euro: ${andList(list.map(foreignText))}. Welcher Betrag in Euro gebucht ist, geht aus der Datei nicht sicher hervor.${rest || ` Ein Auszug mit Anfangs- und Endsaldo (MT940 oder camt.053) kann ${one ? 'sie' : 'die Buchungen'} noch in Euro bringen.`} Was zu tun ist, steht nach dem Einlesen in der Karte „Konten“.`
+}
+
+// Eine gelesene Buchung; `foreign` bei fremder Währung, dann ist `entries` ihre Lesart in Euro oder leer
+export type ReadBooking = { entries: BankEntry[]; foreign?: ForeignBooking }
+
+// Trägt die Buchungen in den Auszug ein. Ein Eurobetrag zu einer fremden Währung gilt nur, wenn die Salden ihn bestätigen: Er kann
+// vor dem Entgelt der Bank stehen. Sonst bleiben alle fremden draußen und werden genannt; der Auszug gilt trotzdem, wenn die Lücke in
+// den Salden von ihnen stammen kann. Stehen Ein- und Ausgänge darunter, passt jede Lücke zu ihnen, und ein fehlender Umsatz fiele
+// nicht auf. Dann, bei falscher Richtung und wenn ein weiterer Umsatz unlesbar ist (`dropped`), bleiben die Salden stehen, und die
+// Saldenprobe lehnt den Auszug ab wie bisher.
+export function addBookings(statement: BankStatement, bookings: readonly ReadBooking[], opts: { dropped: boolean; balanced: boolean }, where: string, problems: BankProblem[]): void {
+  const { openingBalanceCents: opening, closingBalanceCents: closing } = statement
+  const expected = opts.balanced && opening !== null && closing !== null ? closing - opening : null
+  const net = (list: readonly ReadBooking[]): number => list.reduce((sum, b) => sum + b.entries.reduce((a, e) => a + e.amountCents, 0), 0)
+  const foreign = bookings.flatMap((b) => b.foreign ?? [])
+  if (foreign.length === 0 || (expected !== null && bookings.every((b) => b.entries.length > 0) && net(bookings) === expected)) {
+    statement.entries.push(...bookings.flatMap((b) => b.entries))
+    return
+  }
+  const kept = bookings.filter((b) => !b.foreign)
+  statement.entries.push(...kept.flatMap((b) => b.entries))
+  const rest = expected === null ? null : expected - net(kept)
+  if (rest !== null && rest !== 0 && (opts.dropped || !foreign.every((f) => f.outgoing === rest < 0))) {
+    const both = new Set(foreign.map((f) => f.outgoing)).size > 1
+    const why = both ? 'Er enthält Ein- und Ausgänge in fremder Währung, und die Salden zeigen dann nicht, ob noch ein anderer Umsatz fehlt.'
+      : `Außer ${foreign.length === 1 ? 'der Buchung' : 'den Buchungen'} in fremder Währung fehlt nach den Salden noch ein anderer Umsatz.`
+    problems.push({ where, message: `Dieser Auszug wird nicht übernommen: ${why} In fremder Währung: ${andList(foreign.map(foreignText))}. Laden Sie den Auszug, wenn möglich, für einen kürzeren Zeitraum oder im Format MT940 herunter; dort stehen alle Beträge in Euro.` })
+    statement.refused = true
+    return
+  }
+  problems.push({ where, message: foreignMessage(foreign, rest === 0 ? null : rest), level: 'warning', of: statement })
+  statement.foreign = foreign
+  if (rest === null || rest === 0) return
+  statement.heldBalances = { opening, closing }
+  statement.openingBalanceCents = null
+  statement.closingBalanceCents = null
 }
 
 // Höchstlängen der Textfelder, angelehnt an camt: ein Name hat dort höchstens 140 Zeichen, eine

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import { candidateOf, coverageOf, openDaysOf } from '../src/bank/coverage.ts'
+import { candidateOf, coverageOf, foreignDaysOf, openDaysOf } from '../src/bank/coverage.ts'
 import { looksLikeBankFile } from '../src/bank/read.ts'
 import { readMt940 } from '../src/bank/mt940.ts'
 import type { BankDay, BankImport } from '../src/bank/model.ts'
@@ -240,4 +240,18 @@ test('#1384: der Betrag der Differenz nennt den einen eingelesenen Umsatz, zu de
   assert.equal(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-12', -5_000)]), undefined)
   assert.equal(candidateOf(u, [tx('2025-06-09', -5_000), tx('2025-06-09', -5_000, 'Gas')]), undefined)
   assert.equal(candidateOf(u, [tx('2025-07-01', -5_000), tx('2025-06-10', 5_000)]), undefined)
+})
+
+test('#1387: foreignDaysOf nennt je Tag einen Eintrag, den Betrag aus dem kürzesten Auszug und „erledigt“ nur für so viele Buchungen', () => {
+  const noting = (from: string, to: string, ...skippedDays: NonNullable<BankImport['skippedDays']>): BankImport => ({ ...imp(from, to, 0, 0), skippedDays })
+  const long = noting('2025-06-01', '2025-06-30', { day: '2025-06-09', foreign: 1, rest: -9_000 }, { day: '2025-06-20', foreign: 1, rest: -9_000 })
+  const short = noting('2025-06-05', '2025-06-12', { day: '2025-06-09', foreign: 1, rest: -7_000 })
+  assert.deepEqual(foreignDaysOf([long, short]), [
+    { day: '2025-06-09', count: 1, rest: { fromDate: '2025-06-05', toDate: '2025-06-12', cents: -7_000 } },
+    { day: '2025-06-20', count: 1, rest: { fromDate: '2025-06-01', toDate: '2025-06-30', cents: -9_000, shared: true } },
+  ])
+  const two = { day: '2025-06-09', foreign: 2 }
+  assert.deepEqual(foreignDaysOf([noting('2025-06-01', '2025-06-10', { ...two, foreign: 1, done: true }), noting('2025-06-01', '2025-06-11', two)]), [{ day: '2025-06-09', count: 2 }])
+  assert.deepEqual(foreignDaysOf([noting('2025-06-01', '2025-06-10', { ...two, done: true }), noting('2025-06-01', '2025-06-11', { ...two, foreign: 1 })]), [{ day: '2025-06-09', count: 2, done: true }])
+  assert.deepEqual([foreignDaysOf([{ ...long, skippedDays: [{ day: '2025-06-09' }] }]), openDaysOf([short], new Set())], [[], undefined])
 })
