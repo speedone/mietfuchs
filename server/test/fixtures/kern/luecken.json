@@ -466,5 +466,7 @@
   {"file":"rentAllocation.ts","fn":"monthCoverage","text":"?? 0","zeichen":3,"art":"Abwehr","grund":"Rückfall für eine Angabe, die in jedem Bestand gesetzt ist, oder Abbruch bei krummem Bestand."},
   {"file":"meterRest.ts","fn":"planMeterRest","text":"? []","zeichen":3,"art":"Abwehr","grund":"Rückfall für eine Angabe, die in jedem Bestand gesetzt ist, oder Abbruch bei krummem Bestand."},
   {"file":"caretaker.ts","fn":"caretakerOffsets","text":"?? []","zeichen":4,"art":"Abwehr","grund":"Rückfall für eine Angabe, die in jedem Bestand gesetzt ist, oder Abbruch bei krummem Bestand."},
-  {"file":"caretaker.ts","fn":"caretakerOffsets","text":"return []","zeichen":8,"art":"Abwehr","grund":"Rückfall für eine Angabe, die in jedem Bestand gesetzt ist, oder Abbruch bei krummem Bestand."}
+  {"file":"caretaker.ts","fn":"caretakerOffsets","text":"return []","zeichen":8,"art":"Abwehr","grund":"Rückfall für eine Angabe, die in jedem Bestand gesetzt ist, oder Abbruch bei krummem Bestand."},
+  {"file": "calc.ts", "fn": "unassigned", "text": "? cutSpan(r, p.pool)", "zeichen": 18, "art": "Rechnung", "grund": "Besitzzeit mit einem Abschnitt, in dem keine Einheit der Position mitrechnet (#1406): Kein Zufallsbestand trägt eine Position nur für Einheiten, die zeitweise außerhalb sind; die gebauten Fälle stehen in kostenschluessel-nutzung-kern.test.ts."},
+  {"file": "calc.ts", "fn": "unassigned", "text": ": measure(part)", "zeichen": 14, "art": "Rechnung", "grund": "Besitzzeit mit einem Abschnitt, in dem keine Einheit der Position mitrechnet (#1406): Kein Zufallsbestand trägt eine Position nur für Einheiten, die zeitweise außerhalb sind; die gebauten Fälle stehen in kostenschluessel-nutzung-kern.test.ts."}
 ]

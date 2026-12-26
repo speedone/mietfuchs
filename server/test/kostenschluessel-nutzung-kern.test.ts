@@ -319,6 +319,29 @@ test('Zeitweise außerhalb bei Direktzuordnung und freiem Schlüssel: Der Teil d
   }
 })
 
+test('Zeitweise außerhalb, ein Abschnitt ganz ohne Basis: Sein Teil bleibt beim Vermieter und zählt mit seinen eigenen Tagen (#1406)', () => {
+  // 36.500 € nach Fläche nur für die Wohnung von A, die bis 31.03. außerhalb ist; A mietet ab 01.04. Von Januar bis März rechnet
+  // keine Einheit mit: Die 9.000 € dieser 90 Tage bleiben beim Vermieter (die Abrechnung führt den Rest unter „Leerstand“), A
+  // trägt 275 Tage, 27.500 €. Gekauft am 01.07.: Die 90 Tage liegen ganz davor, in der Besitzzeit trägt A allein, 36.500 €.
+  const single = stock([unit('uA', { ...CHEAP, ...LATE })], [tenancy('A', { start: '2026-04-01' })], [item('zb', { amountCents: 3650000, participantUnitIds: ['uA'] })])
+  assert.deepEqual(settled(single, 'zb'), { A: 2750000, vacancy: 900000 })
+  assert.equal(shareOf(report(single), 'zb'), 3650000)
+  // 438.000 € (1.200 € je Tag) für zwei Wohnungen je 50 m², beide bis 31.03. außerhalb, uX auch ab 01.10. X mietet ab 01.04.
+  // Januar bis März (90 Tage) ohne Basis: 108.000 € beim Vermieter. April bis September (183 Tage) je die Hälfte, danach A allein:
+  // A 91,5 + 92 = 183,5 Tage (220.200 €), in der Besitzzeit 46 + 92 = 138; X 91,5 Tage (109.800 €), in der Besitzzeit 46.
+  // Anteil A = 438.000 € × 138 / 184 = 328.500,00 €.
+  const units = [unit('uA', { ...CHEAP, ...LATE }), unit('uX', { participates: false, usageChanges: [{ from: '2026-04-01', usage: 'vermietet' }, { from: '2026-10-01', usage: 'ausgenommen' }] })]
+  const two = stock(units, [tenancy('A', { start: '2026-04-01' }), tenancy('X', { start: '2026-04-01' })], [item('zb', { amountCents: 43800000 })])
+  assert.deepEqual(settled(two, 'zb'), { A: 22020000, X: 10980000, vacancy: 10800000 })
+  assert.equal(shareOf(report(two), 'zb'), 32850000)
+  // Dasselbe nach Einheiten, und mit echtem Leerstand daneben: Zieht X erst am 01.07. ein, ist uX von April bis Juni leer (91 Tage
+  // zur Hälfte, 54.600 €, keiner in der Besitzzeit). Beim Vermieter stehen dann 108.000 + 54.600 = 162.600 €, in der Besitzzeit 0.
+  // A 138 Tage, X 46 Tage (alle seine): Anteil A wieder 328.500,00 €.
+  const empty = stock(units, [tenancy('A', { start: '2026-04-01' }), tenancy('X', { start: '2026-07-01' })], [item('zb', { key: 'units', amountCents: 43800000 })])
+  assert.deepEqual(settled(empty, 'zb'), { A: 22020000, X: 5520000, vacancy: 16260000 })
+  assert.equal(shareOf(report(empty), 'zb'), 32850000)
+})
+
 // ---------- Gradtage ----------
 
 test('Nur Heizung mit freiem Schlüssel: Mieter und Leerstand zählen in der Besitzzeit nach Gradtagen, nicht nach Tagen', () => {

@@ -5,7 +5,8 @@
 // **Es wird nicht neu verteilt.** Der Anteil eines Mietverhältnisses kommt aus der unveränderten Abrechnung des Jahres. Jeder
 // Empfänger dort (Mieter, Leerstand, Eigennutzung …) zählt mit dem Teil seiner Menge, der in die Besitzzeit fällt: seiner Tage,
 // oder wo die Abrechnung nicht nach Tagen teilt, seines gemessenen Verbrauchs, seiner Personentage, Gerätetage, Gradtage
-// (`KeyUsage`, gerechnet in calc.ts `keyUsageOf`, #1326, #1327). Das Verhältnis
+// (`KeyUsage`, gerechnet in calc.ts `keyUsageOf`, #1326, #1327). Auch der Rest einer Zeit, in der keine Einheit der Position
+// mitrechnet, hat seine Tage (#1406). Das Verhältnis
 // dieser Teile ist der Anteil an der ganzen Position, denn die Kosten eines Jahres mit Kauf oder Verkauf trägt der
 // Vermieter für seine Besitzzeit. Bei durchgehend gleichen Mietern kürzt sich die Zeit heraus, bei jedem Schlüssel, und alle
 // Anteile zusammen sind nie mehr als die Position.
@@ -99,6 +100,8 @@ export type KeyUsage = {
   // Was die Abrechnung unter „außerhalb der Abrechnungseinheit“ führt: Tage außerhalb, dazu beim Zähler einer Wohnung mit
   // Zimmern der Teil von Zimmern, die an der Position nicht teilnehmen. Ihre leeren Tage sind Leerstand (#1368).
   outside: (r: Span) => number
+  // Die Zeit, in der keine Einheit der Position in der Basis ist: Ihr Teil steht in der Abrechnung als Rest unter „Leerstand“ (#1406)
+  unassigned: (r: Span) => number
   // Was der Hauptzähler über die Wohnungszähler hinaus misst, und sein ganzer Verbrauch im Jahr, wenn eine selbstgenutzte Wohnung ohne
   // Zähler am Rest teilhat (sonst 0)
   mainRest: (ranges: readonly Span[]) => number
@@ -173,7 +176,8 @@ export function ownedShares(input: OwnedShareInput): Map<string, number> {
     switch (reason) {
       case 'selfUse': return ratioOf((r) => selfAmount(r) + (selfRest > 0 ? selfRest * usage.mainRest([r]) : 0), selfRest > 0)
       case 'outsideUnit': return ratioOf(usage.outside)
-      case 'vacancy': return ratioOf((r) => sumUnits((u) => usage.amount(u, vacantRanges(u, tenancies, year, r), 'vacant')))
+      // „Leerstand“ ist in der Abrechnung der Rest beim Vermieter: die leeren Tage und die Zeit ganz ohne Basis.
+      case 'vacancy': return ratioOf((r) => sumUnits((u) => usage.amount(u, vacantRanges(u, tenancies, year, r), 'vacant')) + usage.unassigned(r))
       case 'flatRate': case 'inclusive': case 'notAgreed': return ratioOf((r) => sumUnits((u) => unpaid.filter((t) => t.unitId === u.id)
         .reduce((a, t) => { const own = costDays(t, u, year); const days = own === null ? null : cut(own, r); return a + (days === null ? 0 : usage.amount(u, [days], t)) }, 0)))
       case 'mainMeterRest': return ratioOf((r) => usage.mainRest([r]), true)
