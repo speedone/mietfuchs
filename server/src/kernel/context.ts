@@ -473,14 +473,17 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
   const readingsOf = readingsByMeter(allReadings)
   const anyEstimated = allReadings.some((r) => r.estimated === true)
   const mainMeterIds = (type: MeterType): string[] => allMeters.filter((m) => m.type === type && m.unitId === null && m.scope !== 'common' && (m.heatingPlantId ?? null) === null).map((m) => m.id)
-  // Wie viele Tage des Jahres ein Zähler der Einheit abdecken muss: das ganze Jahr bei einer
-  // selbstgenutzten, sonst die Tage ihrer Mietverhältnisse.
-  // Mit Wechsel im Zeitraum (#259): die Tage der Eigennutzung und der vermieteten Mietverhältnisse.
-  // **Jeder Tag zählt je Wohnung einmal** (#1408, `occupiedDays`): Überschneiden sich zwei Mietverhältnisse, ist die Wohnung in
-  // dieser Zeit nicht doppelt bewohnt; sonst gälte ein Zähler, der jeden bewohnten Tag deckt, als lückenhaft.
-  const neededDays = (u: SnapshotUnit) => usageIn(u).phased
-    ? Math.min(diy, usageIn(u).self + occupiedDays(tenancies.cost.filter((t) => t.unitId === u.id), yFrom, yTo))
-    : u.selfUsed ? diy : Math.min(diy, occupiedDays(tenancies.inPeriod.filter((t) => t.unitId === u.id), yFrom, yTo))
+  // Wie viele Tage des Zeitraums ein Zähler der Einheit abdecken muss: die Tage, an denen dort jemand wohnt. Das sind die Tage
+  // der Eigennutzung und die ihrer Mietverhältnisse, **jeder Tag einmal** (#1408, `occupiedDays`): Überschneiden sich zwei
+  // Mietverhältnisse, ist die Wohnung in dieser Zeit nicht doppelt bewohnt. **Gefragt ist, wer wohnt, nicht wer Kosten trägt:**
+  // Der Hauptzähler misst auch eine Wohnung außerhalb der Abrechnungseinheit, und ein Mieter verbraucht dort Wasser, ob sein
+  // Mietverhältnis für diese Tage einen Kostenanteil bekommt oder nicht; gleich, ob die Wohnung ganz oder erst ab einem Tag im
+  // Zeitraum außerhalb ist.
+  const neededDays = (u: SnapshotUnit) => {
+    if (!usageIn(u).phased && u.selfUsed) return diy
+    const selfSpans = usageIn(u).phased ? usageIn(u).spans.filter((x) => x.usage === 'eigen').map((x) => ({ start: x.from, end: x.to })) : []
+    return Math.min(diy, occupiedDays([...selfSpans, ...tenancies.inPeriod.filter((t) => t.unitId === u.id)], yFrom, yTo))
+  }
   // `only`: die Teilnehmer einer Position (#94); ohne sie alle Wohnungszähler wie bisher.
   // `basisOnes`: die Wohnungen der Verteilbasis.
   // Zähler der Heizanlage selbst (Gaszähler, Wärmezähler am Speicher; Heizung PR 4) haben keine
