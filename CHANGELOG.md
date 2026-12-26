@@ -164,7 +164,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   0 €). Dasselbe gilt für eine Kostenposition mit Bezugszähler, deren Rest Ihr Eigenanteil ist. Die Anteile der Mieter an der
   Position können sich dabei um einen Cent beim Runden verschieben. Abgeschlossene Abrechnungen bleiben, wie sie sind, und mit
   ihnen der Eigenanteil in der Anlage V ihres Jahres. Für ein Jahr, dessen Abrechnung noch nicht abgeschlossen ist, sehen Sie
-  die Anlage V bitte in beiden Fällen neu an. Betroffen ist auch Version 0.29.0
+  die Anlage V bitte in beiden Fällen neu an; ebenso, wenn die Abrechnung mit einer sehr alten Version abgeschlossen wurde oder
+  Sie den Betrag einer Kostenposition nach dem Abschluss geändert haben, denn dort rechnet die Anlage V den Eigenanteil
+  weiterhin neu. Betroffen ist auch Version 0.29.0
   ([#1408](https://github.com/speedone/mietfuchs/issues/1408)).
 - **Zwei Zählerwechsel am selben Tag: Der Verbrauch hing an der Reihenfolge, in der sie eingetragen wurden.** Wurde ein Zähler
   an einem Tag zweimal gewechselt (etwa von 1.300 auf 0 und gleich danach von 0 auf 500) und der zweite Wechsel zuerst
