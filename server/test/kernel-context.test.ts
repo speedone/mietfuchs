@@ -106,3 +106,16 @@ test('Zähler: Ablesungen je Zähler eingefroren und bei jeder Frage dieselbe Li
   const water = meters.byType.kaltwasser ?? assert.fail('kein Eintrag für Kaltwasser')
   assert.deepEqual([water.basis, water.main, water.unmetered.length, water.mainGap], [40, null, 0, { main: 100, units: 40 }])
 })
+
+test('Zähler: gebaut wird erst mit meters(); ein Bestand mit unbrauchbaren Ablesungen stört weder den Kontext noch die Personentage', () => {
+  // Ablesungen, die keine Liste sind (so wandelt der Lauf der abgewandelten Aufrufe einen Bestand ab). Bis jemand nach
+  // den Zählern fragt, fasst sie niemand an: Der Kontext steht, die Personentage rechnen, und erst meters() stürzt ab.
+  const snapshot = { ...snapshotOf(source({ units: [unit('a'), unit('b')], tenancies: [tenancy('A', 'a')] }), 2025), readings: null as unknown as SnapshotReading[] }
+  const log = createLawLog()
+  const ctx = buildContext(snapshot, log)
+  assert.equal(ctx.persons().basis, 1095)
+  assert.equal(log.values.length, 1)
+  assert.throws(() => ctx.meters(), TypeError)
+  // Nichts gemerkt: Die nächste Frage baut wieder und stürzt wieder ab.
+  assert.throws(() => ctx.meters(), TypeError)
+})

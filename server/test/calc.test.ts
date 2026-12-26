@@ -11,11 +11,8 @@ import {
   cleanRaw,
   computeSettlement,
   computePrepaymentCents,
-  consumptionInPeriod,
   consumptionOverview,
-  meterSegments,
   daysInYear,
-  personDaysInPeriod,
   isNotAllocable,
   largestRemainder,
   ledgerRows,
@@ -25,6 +22,8 @@ import {
   taxReport,
   validLabor35aCents,
 } from '../src/calc.ts'
+import { consumptionInPeriod, meterSegments } from '../src/kernel/readings.ts'
+import { personDaysInPeriod } from '../src/kernel/context.ts'
 import type { AllocationTrace, ComputedSettlement, Recipient } from '../src/calc.ts'
 import { snapshotFor, snapshotFromDb, snapshotOf, type PropertyScopedSource, type SnapshotEquipment, type SnapshotSource } from '../src/snapshot.ts'
 import type { ClosedSettlement, Db } from '../src/store.ts'

@@ -2,7 +2,8 @@
 // server/testing/selfHeating.ts, ergänzt um Stände am 31.12.2023, damit es eine Vorperiode gibt.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, meterSegments, type ComputedSettlement } from '../src/calc.ts'
+import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
+import { meterSegments } from '../src/kernel/readings.ts'
 import type { Snapshot } from '../src/snapshot.ts'
 import { selfDelivery, selfMeter, selfReading, selfRow, selfSnapshot, selfTenancy, selfUnit, type SelfSnapshotOptions } from '../testing/selfHeating.ts'
 import type { HeatingEstimate, HeatingPeriodData, HeatingServiceValue } from '../../shared/types.ts'

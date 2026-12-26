@@ -103,7 +103,8 @@ export type SettlementContext = {
   // Rechtsregister, und der Wert steht dann in `legalBasis.values`; wer nicht fragt, friert ihn nicht ein.
   persons(): PersonDays
   // Zähler und Verbrauch. **Erst beim ersten Aufruf gebaut**, wie `persons`: Die Abrechnung fragt nach den Personentagen
-  // danach, und bei einem krummen Bestand soll dieselbe Stelle zuerst ablehnen wie bisher.
+  // danach. Welche Stelle bei einem krummen Bestand zuerst ablehnt, bleibt so wie vor dem Kontext; das prüft der
+  // Vergleich der abgewandelten Aufrufe, kein eigener Test.
   meters(): ContextMeters
 }
 

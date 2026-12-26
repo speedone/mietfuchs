@@ -2,7 +2,8 @@
 // Heizposition auch in der Stromrechnung des Hauses, muss dort ein Abzug in gleicher Höhe stehen.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, NOTICE_KINDS } from '../src/calc.ts'
+import { computeSettlement } from '../src/calc.ts'
+import { NOTICE_KINDS } from '../src/kernel/notices.ts'
 import { operatingPowerFindings } from '../src/operatingPower.ts'
 import { deductionsOf, snapshotOfPeriod, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey, previousPeriod } from '../../shared/period.ts'

@@ -23,7 +23,7 @@ export function fmtDay(iso: string): string {
 // Die Stufen sind in shared/types.ts (`NoticeLevel`) fachlich bestimmt.
 // `terms`: die Begriffe des Lexikons (#113), die den Hinweis erklären, mindestens einer.
 type NoticeKind = { level: NoticeLevel, title: string, rule?: string, terms: [TermId, ...TermId[]] }
-export const noticeKinds = {
+const noticeKinds = {
   'meter.replacement-without-end': { level: 'warning', title: 'Zählerwechsel ohne Endstand', terms: ['meterReading'] },
   'meter.negative': { level: 'warning', title: 'Negativer Verbrauch', terms: ['meterReading'] },
   'meter.tariff-negative': { level: 'warning', title: 'Negativer Verbrauch in einem Tarif', terms: ['meterReading'] },
@@ -475,7 +475,10 @@ export const noticeKinds = {
   'co2.refund-not-self': { level: 'error', title: 'CO₂-Erstattung bei einem Mieter, der nicht selbst heizt', rule: 'co2-self-supply', terms: ['co2Refund'] },
 } satisfies Record<string, NoticeKind>
 export type NoticeCode = keyof typeof noticeKinds
+// Für Fragen mit einem Code von außen (Routen, eingefrorene Stände): Der Code muss nicht (mehr) in der Tabelle stehen.
 export const NOTICE_KINDS: Readonly<Record<string, NoticeKind | undefined>> = noticeKinds
+// Die Stufe eines Codes der Tabelle.
+export const noticeLevel = (code: NoticeCode): NoticeLevel => noticeKinds[code].level
 
 // #1014: Der Text trägt Marken an den Satzanfängen, ab denen „zu tun“ (`TODO`) oder die Begründung (`REASON`) beginnt;
 // `FINDING` kehrt zum Befund zurück (shared/noticeParts.ts). `text` ist der Text ohne Marken, wortgleich wie vor #1014;

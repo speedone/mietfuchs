@@ -16,7 +16,7 @@
 //    Zeiträumen richtig war 0.29.0 an so einem Zähler hier nie (feste Startwerte, siehe unten).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { consumptionInPeriod } from '../src/calc.ts'
+import { consumptionInPeriod } from '../src/kernel/readings.ts'
 import { KERNELS } from '../testing/kernelRun.ts'
 import { tariffReadings } from '../../shared/tariffs.ts'
 

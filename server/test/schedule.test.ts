@@ -7,7 +7,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { personDaysInPeriod, personsAt } from '../src/calc.ts'
+import { personDaysInPeriod, personsAt } from '../src/kernel/context.ts'
 import { lastPerFrom, straightenPersonHistory } from '../src/schedule.ts'
 import type { PersonEntry, Tenancy } from '../../shared/types.ts'
 

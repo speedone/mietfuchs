@@ -4,7 +4,7 @@
 // Schaltjahresgrenzen eingeschlossen, gegen die Rechnung über den Tag danach.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { daysAfterIn } from '../src/calc.ts'
+import { daysAfterIn } from '../src/kernel/readings.ts'
 import { dayAfter } from '../../shared/time/day.ts'
 import { daysIn } from '../../shared/time/span.ts'
 import { makeRng } from '../testing/rentStock.ts'

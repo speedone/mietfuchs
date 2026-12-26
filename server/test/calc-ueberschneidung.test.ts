@@ -5,7 +5,8 @@
 import { calendarPeriod } from '../../shared/period.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, NOTICE_KINDS } from '../src/calc.ts'
+import { computeSettlement } from '../src/calc.ts'
+import { NOTICE_KINDS } from '../src/kernel/notices.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
 

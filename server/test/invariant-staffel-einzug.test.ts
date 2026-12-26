@@ -7,7 +7,8 @@
 // Startwerte über INV_FROM/INV_TO, Vorgabe 1 bis 60.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, personDaysInPeriod, personsAt, rentLedger } from '../src/calc.ts'
+import { computeSettlement, rentLedger } from '../src/calc.ts'
+import { personDaysInPeriod, personsAt } from '../src/kernel/context.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
 
