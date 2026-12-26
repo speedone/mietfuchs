@@ -21,7 +21,7 @@ const SRC = path.join(import.meta.dirname, '..', 'src')
 const EXTRA_FILES = [
   'prepaymentSuggestion.ts', 'propertyReturn.ts', 'vacancy.ts',
   ...['calendar.ts', 'day.ts', 'measure.ts', 'month.ts', 'span.ts'].map((name) => `../../shared/time/${name}`),
-  ...['degreeDays.ts', 'monthRate.ts', 'unitUsage.ts', 'caretaker.ts', 'vat.ts'].map((name) => `../../shared/${name}`),
+  ...['degreeDays.ts', 'monthRate.ts', 'period.ts', 'unitUsage.ts', 'caretaker.ts', 'vat.ts'].map((name) => `../../shared/${name}`),
 ]
 export const FAULT_FILES: readonly string[] = [...KERNEL_FILES, ...EXTRA_FILES.filter((file) => fs.existsSync(path.join(SRC, file)))]
 // Der Name einer Datei, wie ein Mensch ihn liest und wie Git ihn kennt.
