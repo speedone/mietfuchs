@@ -219,7 +219,7 @@ export function buildContext(snapshot: Snapshot, lawLog: LawLog): SettlementCont
 }
 
 // Einmal rechnen, dann merken. Wirft die Rechnung, ist nichts gemerkt.
-function once<T>(build: () => T): () => T {
+export function once<T>(build: () => T): () => T {
   let built: { value: T } | null = null
   return () => (built ??= { value: build() }).value
 }
