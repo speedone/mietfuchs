@@ -1,0 +1,135 @@
+// Die Belegung (Schritt 8 des Umbaus, #1345): **wer eine Einheit an welchem Tag hält**, unabhängig vom Schlüssel einer
+// Position und von Personenzahlen. Je Bereich einmal gerechnet (Abrechnungszeitraum, Heizperiode nach Weg b, Kalenderjahr
+// der Besitzzeit); dieselben Einheiten haben in zwei Bereichen zwei Belegungen.
+//
+// **Die Regel** (wie `costTenancies` und der Leerstand beim Personenschlüssel seit #259, #1390):
+// - Ein Mietverhältnis hält seine Einheit nur in seinen **Kostentagen**: dem ersten vermieteten Abschnitt der Einheit in
+//   seiner Zeit (`costSpan`). Spätere vermietete Abschnitte und Tage, an denen die Einheit nicht vermietet ist, hält es
+//   nicht; es steht dort nur daneben (`besideOf`).
+// - Jeder andere Tag gehört nach der Nutzung der Einheit an dem Tag: vermietet ohne Halter ist **Leerstand** (`vacant`),
+//   selbstgenutzt `self`, ausgenommen `outside`. Ein Mietverhältnis daneben ändert daran nichts.
+// - Überschneiden sich zwei Mietverhältnisse, halten an den gemeinsamen Kostentagen beide. Die Tage der Halter zusammen
+//   liegen dann über den Tagen der Einheit; das ist ein erlaubter Fehler der Eingabe, gemeldet über `overlaps`.
+//
+// **Nicht hier:** wer bei welchem Schlüssel trägt (ein Halter ist noch kein Träger), Mengen, „bewohnt“ und „Wohnung“
+// (brauchen Personenzahlen), der Bericht „Leerstand und Mietausfall“ (shared/occupancy.ts fragt, ob Miete entgeht, und
+// liest ein Mietverhältnis vor der Nutzung).
+//
+// Noch von niemandem gelesen: Die heutigen Stellen stehen daneben, und invariant-belegung.test.ts hält fest, wo sie
+// dasselbe ergeben und wo nicht.
+import { clip, cut, days as spanDays, minus, union, type Span, type Spans } from '../../../shared/time/span.ts'
+import { tenancySpan } from '../../../shared/monthRate.ts'
+import { commonPeriod, tenancyOverlaps } from '../../../shared/tenancyOverlap.ts'
+import { usageSpans, type UsageSpan, type UsageUnit } from '../../../shared/unitUsage.ts'
+import type { UnitUsage } from '../../../shared/types.ts'
+import { costSpan } from '../ownedWindow.ts'
+
+export type OccupancyUnit = UsageUnit & { id: string }
+export type OccupancyTenancy = { id: string, unitId: string, start: string, end: string | null }
+export type OccupancyScope = { period: Span, units: readonly OccupancyUnit[], tenancies: readonly OccupancyTenancy[] }
+
+// Ein Mietverhältnis in seiner Einheit, soweit es im Bereich einen Tag hat.
+export type Stay = {
+  readonly tenancyId: string
+  // Seine Tage im Bereich. Ein leeres Ende ('' aus einem alten Bestand) heißt offen, wie überall in der Abrechnung.
+  readonly own: Span
+  // Seine Kostentage; `null`, wenn die Einheit in seiner Zeit an keinem Tag vermietet ist.
+  readonly cost: Span | null
+  // Seine Tage in vermieteter Zeit der Einheit, über alle Abschnitte; mehr als die Kostentage nur, wenn es über einen
+  // Wechsel der Nutzung hinweg in einen späteren vermieteten Abschnitt reicht.
+  readonly rentedDays: number
+}
+
+export type Overlap = { readonly first: string, readonly second: string, readonly span: Span }
+
+export type UnitOccupancy = {
+  readonly unitId: string
+  // Lückenlose Abschnitte gleicher Nutzung im Bereich (shared/unitUsage.ts).
+  readonly usage: readonly UsageSpan[]
+  // In der Reihenfolge des Bestands.
+  readonly stays: readonly Stay[]
+  // Vermietete Tage, an denen kein Mietverhältnis Kosten trägt.
+  readonly vacant: Spans
+  readonly self: Spans
+  readonly outside: Spans
+  // Paare von Mietverhältnissen mit gemeinsamen Tagen im Bereich, das früher eingezogene zuerst (shared/tenancyOverlap.ts,
+  // dieselbe Regel wie beim Speichern). Gefragt wird die ganze Zeit der Mietverhältnisse, nicht nur ihre Kostentage.
+  readonly overlaps: readonly Overlap[]
+}
+
+export type Holder =
+  | { readonly kind: 'tenancy', readonly tenancyId: string }
+  | { readonly kind: 'vacant' }
+  | { readonly kind: 'self' }
+  | { readonly kind: 'outside' }
+
+const spansOf = (usage: readonly UsageSpan[], kind: UnitUsage): Spans => union(usage.filter((s) => s.usage === kind))
+
+export function occupancyOf(scope: OccupancyScope): ReadonlyMap<string, UnitOccupancy> {
+  const { period } = scope
+  const byUnit = new Map<string, OccupancyTenancy[]>()
+  for (const t of scope.tenancies) {
+    const list = byUnit.get(t.unitId)
+    if (list) list.push(t)
+    else byUnit.set(t.unitId, [t])
+  }
+  const out = new Map<string, UnitOccupancy>()
+  for (const u of scope.units) {
+    const usage = usageSpans(u, period.from, period.to)
+    const rented = usage.filter((s) => s.usage === 'vermietet')
+    const present: OccupancyTenancy[] = []
+    const stays: Stay[] = []
+    for (const t of byUnit.get(u.id) ?? []) {
+      const own = clip(tenancySpan(t), period)
+      if (own === null) continue
+      present.push(t)
+      stays.push({ tenancyId: t.id, own, cost: costSpan(rented, own), rentedDays: rented.reduce((a, s) => a + commonDays(s, own), 0) })
+    }
+    const overlaps = tenancyOverlaps(present).flatMap((o): Overlap[] => {
+      const inside = commonPeriod({ start: o.from, end: o.to }, { start: period.from, end: period.to })
+      return inside ? [{ first: o.first.id, second: o.second.id, span: { from: inside.from, to: inside.to ?? period.to } }] : []
+    })
+    out.set(u.id, {
+      unitId: u.id, usage, stays, overlaps,
+      vacant: minus(union(rented), union(stays.flatMap((s) => s.cost ?? []))),
+      self: spansOf(usage, 'eigen'),
+      outside: spansOf(usage, 'ausgenommen'),
+    })
+  }
+  return out
+}
+const commonDays = (a: Span, b: Span): number => { const c = cut(a, b); return c === null ? 0 : spanDays(c) }
+
+// Die Halter einer Einheit mit ihren Tagen. Ohne Überschneidung ergeben sie zusammen genau die Tage des Bereichs, jeder
+// Tag einmal; mit Überschneidung zählen die gemeinsamen Kostentage bei jedem der Mietverhältnisse.
+export function holdersOf(o: UnitOccupancy): { holder: Holder, spans: Spans }[] {
+  return [
+    ...o.stays.flatMap((s) => (s.cost ? [{ holder: { kind: 'tenancy' as const, tenancyId: s.tenancyId }, spans: union([s.cost]) }] : [])),
+    { holder: { kind: 'vacant' as const }, spans: o.vacant },
+    { holder: { kind: 'self' as const }, spans: o.self },
+    { holder: { kind: 'outside' as const }, spans: o.outside },
+  ].filter((h) => h.spans.length > 0)
+}
+
+// Tage einer Liste von Spannen, auf Wunsch nur die in `within`.
+export const daysOf = (spans: Spans, within?: Span): number =>
+  spans.reduce((a, s) => a + (within ? commonDays(s, within) : spanDays(s)), 0)
+
+// Die Tage, an denen mindestens ein Mietverhältnis die Einheit hält (Überschneidungen einmal gezählt).
+export const heldDays = (o: UnitOccupancy): number => daysOf(union(o.stays.flatMap((s) => s.cost ?? [])))
+
+// Die Tage, an denen in der Einheit jemand wohnt: Eigennutzung und die ganze Zeit ihrer Mietverhältnisse, jeder Tag einmal.
+// **Gefragt ist, wer wohnt, nicht wer hält** (#1408): Ein Mieter verbraucht Wasser, ob sein Mietverhältnis für den Tag einen
+// Kostenanteil bekommt oder nicht. Daran misst sich, wie viele Tage ein Zähler der Einheit abdecken muss.
+export const livedSpans = (o: UnitOccupancy): Spans => union([...o.self, ...o.stays.map((s) => s.own)])
+
+// Die Tage, an denen ein Mietverhältnis in der Einheit besteht, ohne sie zu halten: in einer Zeit ohne Vermietung oder in
+// einem späteren vermieteten Abschnitt. An diesen Tagen hält die Einheit `vacant`, `self` oder `outside`.
+export const besideOf = (s: Stay): Spans => minus(s.own, s.cost)
+
+// Wie weit ein Mietverhältnis über seine Kostentage hinausreicht (Hinweis `usage.tenancy-conflict`): `notRented` Tage in
+// einer Zeit ohne Vermietung, `later` Tage in einem späteren vermieteten Abschnitt. Beides 0: kein Konflikt.
+export const conflictOf = (s: Stay): { notRented: number, later: number } => ({
+  notRented: spanDays(s.own) - s.rentedDays,
+  later: s.rentedDays - (s.cost ? spanDays(s.cost) : 0),
+})
