@@ -237,7 +237,7 @@ export const ledgerTableSpec = (year: number, currentYear: number = year): Table
 // ---------- Sonstige Forderungen ----------
 
 export const claimKey = (c: Pick<TenantClaimView, 'tenancyId' | 'designation'>): string => `${c.tenancyId}|${c.designation}`
-const openOf = (c: TenantClaimView): number | null => (c.superseded ? null : c.openCents)
+const openOf = (c: TenantClaimView): number | null => (c.superseded || c.uncounted ? null : c.openCents)
 export function claimTableSpec(today: string): TableSpec<TenantClaimView> {
   const remarks = (c: TenantClaimView): string[] => {
     const v = claimRowView(c)
@@ -265,7 +265,7 @@ export function claimTableSpec(today: string): TableSpec<TenantClaimView> {
     ],
     groupings: [
       { id: 'tenant', label: 'Mieter', of: (c) => ({ key: c.tenancyId, label: `${c.tenantName} · ${c.unitName}` }) },
-      { id: 'status', label: 'Stand', of: (c) => (c.superseded ? { key: 'superseded', label: 'Abgelöst', order: 3 } : c.openCents > 0 ? { key: 'open', label: 'Offen', order: 0 } : c.openCents < 0 ? { key: 'over', label: 'Zu erstatten', order: 1 } : { key: 'settled', label: 'Beglichen', order: 2 }) },
+      { id: 'status', label: 'Stand', of: (c) => (c.superseded ? { key: 'superseded', label: 'Abgelöst', order: 3 } : c.uncounted ? { key: 'uncounted', label: 'Zählt nicht mit', order: 4 } : c.openCents > 0 ? { key: 'open', label: 'Offen', order: 0 } : c.openCents < 0 ? { key: 'over', label: 'Zu erstatten', order: 1 } : { key: 'settled', label: 'Beglichen', order: 2 }) },
     ],
     // Zu viel Gezahltes steht für sich: Es mindert nicht, was andere schulden (wie `claimsTotalText`).
     sums: [
@@ -275,7 +275,7 @@ export function claimTableSpec(today: string): TableSpec<TenantClaimView> {
     filters: [
       { id: 'open', label: 'offen', group: 'Stand', test: (c) => !c.superseded && c.openCents > 0 },
       { id: 'over', label: 'zu erstatten', group: 'Stand', test: (c) => !c.superseded && c.openCents < 0 },
-      { id: 'settled', label: 'beglichen oder abgelöst', group: 'Stand', test: (c) => c.superseded === true || c.openCents === 0 },
+      { id: 'settled', label: 'beglichen oder abgelöst', group: 'Stand', test: (c) => c.superseded === true || (c.openCents === 0 && !c.uncounted) },
     ],
   }
 }

@@ -99,7 +99,7 @@ function detailsOf(i: UpcomingDeadline, all: boolean, stock: ApiStock, property:
     case 'rentConsent': return { ...NONE, stage: i.answer?.status ?? ({ running: 'consentRunning', suit: 'suitRunning', lapsed: 'lapsed' } as const)[i.stage] }
     case 'duty': return { ...NONE, latestDate: i.latest, dutyRank: i.rank, norm: i.norm, subject: i.equipmentLabel }
     case 'dutiesMissingDate': return { ...NONE, count: i.count }
-    case 'unreadableDay': return i.about === 'custom' ? { ...NONE, subject: all || !i.allProperties ? i.title : undefined } : { ...NONE, openCents: i.openCents, subject: i.label }
+    case 'unreadableDay': return i.about === 'custom' ? { ...NONE, subject: all || !i.allProperties ? i.title : undefined } : { ...NONE, openCents: i.about === 'claim' && i.uncounted ? null : i.openCents, subject: i.label }
     case 'requestsOpen': return { ...NONE, count: i.count }
     case 'custom': return { ...NONE, subject: all || !i.allProperties ? i.title : undefined }
     // Mit `plantId` ist `period` die Heizperiode

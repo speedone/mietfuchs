@@ -189,7 +189,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Steht bei einem Darlehen ein Tag, den es nicht gibt, etwa bei „Gilt ab“ der Konditionen, nennt „Rendite und Geldfluss“ ihn
   statt einer Schätzung; vorher ließ sich der Bericht nicht öffnen. Forderungen, Raten und eigene Termine mit einem Datum, das es
   nicht gibt, verschwanden bisher ohne Hinweis. Jetzt bleiben sie mit dem gespeicherten Wert stehen, ohne erfundene Frist, und
-  „Demnächst fällig“ nennt sie mit dem Weg zum Berichtigen
+  „Demnächst fällig“ nennt sie mit dem Weg zum Berichtigen. Nur ein Mietrückstand aus einem anderen Programm zählt dann nicht
+  mit, bis das Datum stimmt, denn das Mietkonto enthält ihn vielleicht schon
   ([#1363](https://github.com/speedone/mietfuchs/issues/1363), [#1374](https://github.com/speedone/mietfuchs/issues/1374),
   [#1394](https://github.com/speedone/mietfuchs/issues/1394), [#1395](https://github.com/speedone/mietfuchs/issues/1395)).
 - Eingang: Ersetzt eine Belegzeile beim Verknüpfen den Betrag einer Position, deren Abrechnung schon abgeschlossen ist, fragt

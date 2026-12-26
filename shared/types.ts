@@ -1036,7 +1036,7 @@ export type UpcomingDeadline =
   // Offene Forderung, offene Rate oder eigener Termin mit einem gespeicherten Tag, den es nicht gibt (#1395): `stored` nennt ihn
   // wörtlich. Kein Termin, kein Ereignis der Kalenderdatei; `date` ist heute.
   | { kind: 'unreadableDay'; id: string; date: string; stored: string } & (
-    | { about: 'claim'; tenancyId: string; unitName: string; tenantName: string; label: string; openCents: number }
+    | { about: 'claim'; tenancyId: string; unitName: string; tenantName: string; label: string; openCents: number; uncounted?: true }
     | { about: 'installment'; tenancyId: string; unitName: string; tenantName: string; planId: string; label: string; rate: number; count: number; openCents: number }
     | { about: 'custom'; reminderId: string; title: string; unitName: string | null; allProperties: boolean }
   )
@@ -1220,6 +1220,9 @@ export type TenantClaimView = {
   // Mietrückstand aus einem anderen Programm, seit das Objekt ein Mietkonto führt: Der Rückstand kommt aus dem Mietkonto,
   // diese Forderung zählt in keiner Summe mehr (offen 0) und steht nur noch zum Löschen da.
   superseded?: true
+  // #1395: Mietrückstand aus einem anderen Programm ohne lesbaren Tag. Vielleicht enthält ihn das Mietkonto schon; bis der Tag
+  // stimmt, zählt er in keiner Summe (offen 0) und nimmt keine Zahlung an. Zahlungen darauf bleiben ihm zugeordnet.
+  uncounted?: true
   // #1119: ein Mietrückstand aus einem anderen Programm, der Zahlung, Raten und Verrechnung annimmt (`takesPayment` in
   // shared/claims.ts): nur mit der Angabe am Objekt und nicht abgelöst.
   payable?: true

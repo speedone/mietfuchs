@@ -14,7 +14,7 @@ import { reminderTableSpec } from './maintenanceTable'
 import { openItemsView, type OpenItemsPart } from './openItemsView'
 import { EMPTY_REPORT_FILTER } from './reportFilter'
 import { claimBody, claimFormOf } from './tenantClaimForm'
-import { claimsLedgerYear, claimTargetText, otherClaimsForYear, unreadableClaimText } from './tenantClaimsView'
+import { claimPaymentFormOf, claimRowView, claimsLedgerYear, claimTargetText, otherClaimsForYear, unreadableClaimText } from './tenantClaimsView'
 import type { CustomReminder, InstallmentPlanView, RentLedger, RentLedgerRow, TenantClaimView, UpcomingDeadline } from './types'
 import { upcomingIntro, upcomingRows } from './upcomingView'
 
@@ -41,6 +41,12 @@ test('Forderung: in jedem Jahr da, mit Wert und Weg; Zahlungen nennen sie, das F
   const spec = claimTableSpec(TODAY)
   expect(spec.columns.find((c) => c.id === 'date')?.value(claim)).toBeNull()
   expect(spec.columns.find((c) => c.id === 'hint')?.value(claim)).toMatch(/„2026-13-01“/)
+  expect(unreadableClaimText(claim)).toMatch(/nicht sagen, wann die Forderung verjährt/)
+  const uncounted: TenantClaimView = { ...claim, kind: 'arrears', openCents: 0, uncounted: true }
+  expect(claimRowView(uncounted).badge).toEqual({ text: 'zählt nicht mit', tone: 'neutral' })
+  expect(claimPaymentFormOf(uncounted, TODAY)).toBeNull()
+  expect(spec.columns.find((c) => c.id === 'open')?.value(uncounted)).toBeNull()
+  expect(spec.filters?.filter((x) => x.test(uncounted))).toEqual([])
   const form = claimFormOf(claim)
   expect(form.date).toBe('')
   const checked = claimBody(form)
@@ -78,8 +84,8 @@ test('„Demnächst fällig“: nie abgelaufen, ohne Frist, mit gespeichertem We
   const rows = upcomingRows({ today: TODAY, until: '2026-05-21', items })
   expect(rows.map((r) => [r.level, r.when])).toEqual(items.map(() => ['open', 'gespeichert ist „2026-13-01“, diesen Tag gibt es nicht']))
   expect(rows.map((r) => r.action.focus)).toEqual([{ kind: 'section', section: 'tenantClaims' }, { kind: 'installments', tenancyId: 'a' }, { kind: 'reminder', id: 'r1' }])
-  expect(rows.map((r) => r.title)).toEqual(['Forderung, EG: Datum fehlt', 'Rate 1 von 2, EG: Datum fehlt', 'Dachrinne: Datum fehlt'])
-  expect(upcomingIntro(rows, '2026-05-21')).toMatch(/dazu Einträge, deren Datum fehlt/)
+  expect(rows.map((r) => r.title)).toEqual(['Forderung, EG: Datum nicht lesbar', 'Rate 1 von 2, EG: Datum nicht lesbar', 'Dachrinne: Datum nicht lesbar'])
+  expect(upcomingIntro(rows, '2026-05-21')).toMatch(/dazu Einträge, deren Datum nicht lesbar ist/)
 })
 
 test('„Offene Posten“: die Forderung zählt ohne erfundenen Tag; eine ungestundete Rate der Miete steht nicht doppelt da', () => {
@@ -87,17 +93,22 @@ test('„Offene Posten“: die Forderung zählt ohne erfundenen Tag; eine ungest
   const months = Array.from({ length: 12 }, (_, i) => ({ month: `2026-${String(i + 1).padStart(2, '0')}`, status: 'paid', sollCents: 0, paidCents: 0, openRentCents: 0, openPrepaymentCents: 0 }))
   const row = { tenancyId: 'a', tenantName: 'Becker', unitName: 'EG', months, arrearsCents: 20000, openMonths: 1, notDemandableCents: 0, notDemandable: [], openingBalanceCents: 0, closingBalanceCents: 0 } as unknown as RentLedgerRow
   const ledger: RentLedger = { year: 2026, asOf: TODAY, rows: [row], settlementOnly: [], carriedOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 } }
-  const view = (p: InstallmentPlanView, arrearsCents = 20000) => {
+  const view = (p: InstallmentPlanView, arrearsCents = 20000, unreadable = [claim]) => {
     const part: OpenItemsPart = {
-      id: 'p', name: 'Haus', ledger: { ...ledger, rows: [{ ...row, arrearsCents }] }, openMonths: new Map(), claims: { claims: [], stale: [], unreadable: [claim] }, settlements: [], plans: [p], tenancies: [{ id: 'a', start: '2020-01-01', end: null }],
+      id: 'p', name: 'Haus', ledger: { ...ledger, rows: [{ ...row, arrearsCents }] }, openMonths: new Map(), claims: { claims: [], stale: [], unreadable }, settlements: [], plans: [p], tenancies: [{ id: 'a', start: '2020-01-01', end: null }],
       units: new Map(), rentRecorded: true, rentMissing: false, deadlineDays: null, archivedOn: null, ownedFrom: null, rentElsewhere: false,
     }
-    return openItemsView([part], EMPTY_REPORT_FILTER, 'none', false, TODAY).items
+    return openItemsView([part], EMPTY_REPORT_FILTER, 'none', false, TODAY)
   }
-  const items = view(plan())
+  // Durchsicht M2: ein Mietrückstand aus einem anderen Programm ohne lesbaren Tag zählt nicht mit, der Hinweis sagt es und warum
+  const uncounted: TenantClaimView = { ...claim, designation: 'forderung:f2', claimId: 'f2', kind: 'arrears', label: 'Mietrückstand: Stand', openCents: 0, uncounted: true }
+  const counted = view(plan(), 20000, [uncounted])
+  expect(counted.items.some((i) => i.kind === 'otherRent')).toBe(false)
+  expect(counted.warnings.map((w) => w.text)).toEqual([expect.stringMatching(/^Mietrückstand: Stand, 180,00.€\. .*„2026-13-01“.*in keiner Summe.*doppelt/)])
+  const items = view(plan()).items
   expect(items.reduce((a, i) => a + i.openCents, 0)).toBe(60000 + 13000)
   expect(items.filter((i) => i.kind === 'claim').map((i) => [i.dueOn, i.openCents])).toEqual([[null, 13000]])
   expect(JSON.stringify(items)).not.toMatch(GARBLED)
   // Ohne lesbares „Vereinbart am“ stundet die Vereinbarung nichts: der ganze Betrag ist Rückstand
-  expect(view(plan({ agreedOn: BAD, agreedOnUnreadable: true }), 60000).reduce((a, i) => a + i.openCents, 0)).toBe(60000 + 13000)
+  expect(view(plan({ agreedOn: BAD, agreedOnUnreadable: true }), 60000).items.reduce((a, i) => a + i.openCents, 0)).toBe(60000 + 13000)
 })

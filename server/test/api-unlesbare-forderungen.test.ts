@@ -133,3 +133,67 @@ test('Rate eines Mietrückstands mit unlesbarem Tag: im Mietkonto ungestundet, w
   assert.equal(await arrears(), full)
   await of('installment-plans')
 }))
+
+// Durchsicht M1: Was wegen eines unlesbaren Tags nicht gestundet ist, steht schon im Rückstand und zählt nicht noch einmal
+test('Mietrückstand in Raten: fällig und nicht fällig ergeben in der Schnittstelle zusammen immer denselben Betrag', () => withEnv(NOW, async (s) => {
+  const { a, propertyId } = await house(s)
+  await post(s, '/api/payments', { tenancyId: a.id, date: '2025-01-02', amountCents: 100, kind: 'rent' })
+  const first = (await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${a.id}`)).months[0] ?? assert.fail('kein Rückstand')
+  await post(s, '/api/installment-plans', { tenancyId: a.id, subject: 'arrears', months: [first], agreedOn: '2026-01-15', rates: [{ dueOn: '2026-02-10', cents: 1_000 }, { dueOn: '2026-04-10', cents: first.cents - 1_000 }] })
+  const { key } = await createKey(s)
+  const total = async () => {
+    const o = JSON.parse((await call(s, key, `/properties/${propertyId}/open-items`)).text) as { accounts: { tenancyId: string; dueCents: number; notDueCents: number }[] }
+    const x = o.accounts.find((t) => t.tenancyId === a.id) ?? assert.fail('Mieter fehlt')
+    return x.dueCents + x.notDueCents
+  }
+  const valid = await total()
+  const cases = [["UPDATE installment_plans SET agreed_on = ? WHERE agreed_on = ?", '2026-01-15'], ['UPDATE installment_plan_rates SET due_on = ? WHERE due_on = ?', '2026-02-10'], ['UPDATE installment_plan_rates SET due_on = ? WHERE due_on = ?', '2026-04-10']] as const
+  for (const [text, day] of cases) {
+    sql(s, text, BAD, day)
+    assert.equal(await total(), valid, `${text} ${day}`)
+    sql(s, text, day, BAD)
+  }
+}))
+
+// Durchsicht M2: Ohne lesbaren Tag lässt sich nicht sagen, ob das Mietkonto die Monate schon enthält
+test('Mietrückstand aus einem anderen Programm mit unlesbarem Tag: sichtbar, zählt nirgends mit, nimmt nichts an, die Zahlungen darauf bleiben', () => withEnv(NOW, async (s) => {
+  const { a, propertyId } = await house(s)
+  await post(s, '/api/payments', { tenancyId: a.id, date: '2025-01-02', amountCents: 100, kind: 'rent' })
+  await ok(await json(s, 'PUT', `/api/properties/${propertyId}`, { rentElsewhere: true, rentElsewhereFrom: '2026-01', confirmRentElsewhere: true }))
+  const claim = await claimOf(s, a.id, { kind: 'arrears', date: '2026-01-31', amountCents: 50_000, reason: 'Stand' })
+  const designatedClaim = `forderung:${claim.id}`
+  const paid = await post<{ id: string }>(s, '/api/payments', { tenancyId: a.id, date: '2026-02-01', amountCents: 5_000, kind: 'tenantClaim', designatedClaim })
+  const { key } = await createKey(s)
+  const open = async () => JSON.parse((await call(s, key, `/properties/${propertyId}/open-items`)).text) as { accounts: { dueCents: number; notDueCents: number }[] }
+  const sum = async () => (await open()).accounts.reduce((n, x) => n + (x.dueCents ?? 0) + x.notDueCents, 0)
+  const before = await sum()
+  sql(s, 'UPDATE tenant_claims SET date = ? WHERE id = ?', BAD, claim.id)
+  assert.equal(await sum(), before - 45_000)
+  const view = await s.api<TenantClaims>('/api/tenant-claims')
+  const c = view.unreadable?.[0] ?? assert.fail('Forderung fehlt')
+  assert.deepEqual([c.uncounted, c.payable, c.openCents, c.amountCents, c.paidCents, c.payments.length, view.stale], [true, undefined, 0, 50_000, 5_000, 1, []])
+  const [row] = await unreadable(s)
+  assert.ok(row && row.about === 'claim')
+  assert.deepEqual([row.openCents, row.uncounted], [45_000, true])
+  const refused = await json(s, 'POST', '/api/payments', { tenancyId: a.id, date: '2026-02-05', amountCents: 1_000, kind: 'tenantClaim', designatedClaim })
+  assert.equal(refused.status, 400)
+  assert.match(((await refused.json()) as { error: string }).error, /„2026-13-01“.*doppelt/)
+  // Anderes bleibt möglich, solange der Tag nicht stimmt; berichtigt zählt sie wieder samt Zahlung
+  await post(s, '/api/payments', { tenancyId: a.id, date: '2025-12-05', amountCents: 200, kind: 'rent' })
+  await ok(await json(s, 'PUT', `/api/tenant-claims/${claim.id}`, { tenancyId: a.id, kind: 'arrears', date: '2026-01-31', amountCents: 50_000, reason: 'Stand', damageId: null, taxable: true, note: null }))
+  const fixed = await s.api<TenantClaims>('/api/tenant-claims')
+  assert.deepEqual([fixed.claims[0]?.openCents, fixed.claims[0]?.payable, fixed.claims[0]?.payments[0]?.paymentId], [45_000, true, paid.id])
+}))
+
+// Durchsicht, Soll a
+test('Forderung mit unlesbarem Tag in Raten: fällig ist nur die überfällige Rate, die Vereinbarung steht dabei', () => withEnv(NOW, async (s) => {
+  const { a, propertyId } = await house(s)
+  const claim = await claimOf(s, a.id)
+  const plan = await post<InstallmentPlan>(s, '/api/installment-plans', { tenancyId: a.id, subject: 'claim', designation: `forderung:${claim.id}`, agreedOn: '2026-01-15', rates: [{ dueOn: '2026-02-10', cents: 6_000 }, { dueOn: '2026-04-10', cents: 12_000 }] })
+  sql(s, 'UPDATE tenant_claims SET date = ? WHERE id = ?', BAD, claim.id)
+  const c = (await s.api<TenantClaims>('/api/tenant-claims')).unreadable?.[0]
+  assert.deepEqual([c?.installmentPlanId, c?.installmentOverdueCents], [plan.id, 6_000])
+  const { key } = await createKey(s)
+  const o = JSON.parse((await call(s, key, `/properties/${propertyId}/open-items`)).text) as { accounts: { claims: { installmentPlanId: string | null; dueCents: number }[] }[] }
+  assert.deepEqual(o.accounts.flatMap((x) => x.claims.map((k) => [k.installmentPlanId, k.dueCents])), [[plan.id, 6_000]])
+}))

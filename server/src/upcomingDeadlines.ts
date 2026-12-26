@@ -499,8 +499,10 @@ function claimLimitationItems(claims: readonly TenantClaimView[], today: string,
 // Offene Forderungen, deren gespeicherter Tag keiner ist (#1395): Verjährung und Alter lassen sich nicht nennen.
 function unreadableClaimItems(claims: readonly TenantClaimView[], today: string, items: UpcomingDeadline[]): void {
   for (const c of claims) {
-    if (!c.dateUnreadable || c.openCents <= 0 || c.superseded) continue
-    items.push({ kind: 'unreadableDay', about: 'claim', id: `unreadableDay:claim:${c.tenancyId}|${c.designation}`, date: today, stored: c.date, tenancyId: c.tenancyId, unitName: c.unitName, tenantName: c.tenantName, label: c.label, openCents: c.openCents })
+    // Was noch nicht zählt (`uncounted`), trägt hier trotzdem seinen Rest: Der Hinweis nennt den Betrag, um den es geht
+    const openCents = c.uncounted ? c.amountCents - c.paidCents : c.openCents
+    if (!c.dateUnreadable || openCents <= 0 || c.superseded) continue
+    items.push({ kind: 'unreadableDay', about: 'claim', id: `unreadableDay:claim:${c.tenancyId}|${c.designation}`, date: today, stored: c.date, tenancyId: c.tenancyId, unitName: c.unitName, tenantName: c.tenantName, label: c.label, openCents, ...(c.uncounted ? { uncounted: true as const } : {}) })
   }
 }
 

@@ -6476,7 +6476,9 @@ app.get('/api/tenant-claims', async (req, res) => {
 function tenantClaimsOf(stock: Stock, propertyId: string, asOf: string): TenantClaims {
   const view = onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId))
   // #1036: Forderungen in Raten tragen ihre Vereinbarung und den überfälligen Teil (Stand heute, nicht gemerkt).
-  return { ...view, claims: withClaimInstallments(view.claims, plansToShow(stock, asOf), asOf) }
+  const plans = plansToShow(stock, asOf)
+  const { unreadable } = view
+  return { ...view, claims: withClaimInstallments(view.claims, plans, asOf), ...(unreadable ? { unreadable: withClaimInstallments(unreadable, plans, asOf) } : {}) }
 }
 // Gespeicherte Forderungen (#900): Schaden, Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges. Prüfungen in
 // db/tenantClaims.ts; das Mietverhältnis liegt im Objekt der Anfrage.
