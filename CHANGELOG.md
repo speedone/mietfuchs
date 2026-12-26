@@ -187,12 +187,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Verjährung, Prüfpflichten und die Fristen der CO₂-Erstattung. Lässt sich ein solches Datum gar nicht lesen, nennt
   Mietfuchs für diesen Versand, diese Erstattung oder diese Prüfung keine Frist und sagt es dort, statt eine zu raten.
   Steht bei einem Darlehen ein Tag, den es nicht gibt, etwa bei „Gilt ab“ der Konditionen, nennt „Rendite und Geldfluss“ ihn
-  statt einer Schätzung; vorher ließ sich der Bericht nicht öffnen. Forderungen, Raten und eigene Termine mit einem Datum, das es
+  statt einer Schätzung; vorher ließ sich der Bericht nicht öffnen. Die Karte des Darlehens nennt ihn ebenfalls, und ohne lesbares
+  Ende der Zinsbindung weist „Demnächst fällig“ darauf hin, statt die Erinnerung still wegzulassen. Forderungen, Raten und eigene Termine mit einem Datum, das es
   nicht gibt, verschwanden bisher ohne Hinweis. Jetzt bleiben sie mit dem gespeicherten Wert stehen, ohne erfundene Frist, und
   „Demnächst fällig“ nennt sie mit dem Weg zum Berichtigen. Nur ein Mietrückstand aus einem anderen Programm zählt dann nicht
   mit, bis das Datum stimmt, denn das Mietkonto enthält ihn vielleicht schon
   ([#1363](https://github.com/speedone/mietfuchs/issues/1363), [#1374](https://github.com/speedone/mietfuchs/issues/1374),
-  [#1394](https://github.com/speedone/mietfuchs/issues/1394), [#1395](https://github.com/speedone/mietfuchs/issues/1395)).
+  [#1394](https://github.com/speedone/mietfuchs/issues/1394), [#1395](https://github.com/speedone/mietfuchs/issues/1395),
+  [#1398](https://github.com/speedone/mietfuchs/issues/1398)).
 - Eingang: Ersetzt eine Belegzeile beim Verknüpfen den Betrag einer Position, deren Abrechnung schon abgeschlossen ist, fragt
   Mietfuchs jetzt vorher nach, mit altem und neuem Betrag. Kommt etwa zur abgerechneten Grundsteuer über 2.000 € eine
   Nachveranlagung über 300 €, wählen Sie „Zusätzlich anlegen“; bisher standen danach 300 € statt 2.300 € da, und die Nachberechnung

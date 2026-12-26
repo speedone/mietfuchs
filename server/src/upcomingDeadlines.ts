@@ -64,7 +64,7 @@ import { ustgInvoiceDueMonths } from '../../shared/law/ustg.ts'
 import { objectionDeadline, periodContaining, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { isDamageClosed, isRequest } from '../../shared/damages.ts'
-import { openFixedRateEnd } from '../../shared/loanLife.ts'
+import { openFixedRateEnd, unreadableFixedRateEnd } from '../../shared/loanLife.ts'
 import { splitAt } from '../../shared/loanShares.ts'
 import { limitationReminderDay } from '../../shared/claimLimitation.ts'
 import type { ArchiveReason, Loan, InstallmentPlanView, RentEvents, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, SettlementDispatch, SupplementStand, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
@@ -324,9 +324,14 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   // Ende der Zinsbindung (#1148): zwölf Monate vorher wie die Eichfrist, denn ein Anschluss braucht Vorlauf. Verstrichen
   // steht nichts mehr da: Versäumt ist damit nichts.
   for (const loan of input.loans ?? []) {
+    const propertiesOn = (day: string): string[] => [...new Set((splitAt(loan.splits, day)?.parts ?? []).map((p) => p.propertyId))]
+    const stored = calendar ? null : unreadableFixedRateEnd(loan, today)
+    if (stored !== null && input.propertyId !== undefined && propertiesOn(today).includes(input.propertyId)) {
+      items.push({ kind: 'unreadableDay', about: 'loan', id: `unreadableDay:loan:${loan.id}`, date: today, stored, loanId: loan.id, label: loan.label, propertyIds: propertiesOn(today) })
+    }
     const end = openFixedRateEnd(loan)
     if (end === null || compareText(end, today) < 0 || compareText(end, calibrationUntil) > 0) continue
-    const propertyIds = [...new Set((splitAt(loan.splits, end)?.parts ?? []).map((p) => p.propertyId))]
+    const propertyIds = propertiesOn(end)
     if (input.propertyId === undefined || !propertyIds.includes(input.propertyId)) continue
     items.push({ kind: 'loanFixedRate', id: `loanFixedRate:${loan.id}`, date: end, loanId: loan.id, label: loan.label, propertyIds })
   }

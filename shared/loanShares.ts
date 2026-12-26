@@ -10,6 +10,8 @@
 // - Fehlend ist nicht null: Ein fehlender Jahreswert bleibt bei jedem Teil `null`.
 import { compareText, largestRemainder } from './apportion.ts'
 import { partKey } from './loans.ts'
+import { readDay } from './readDay.ts'
+import { dayNumber } from './time/day.ts'
 import type { Loan, LoanSplit } from './types.ts'
 
 // `propertyId: null` ist der Rest „privat oder nicht zugeordnet“.
@@ -21,12 +23,16 @@ export type LoanYearShares = { year: number; approximate: boolean; parts: LoanYe
 type Weighted = LoanShareKey & { key: string; weight: number }
 type LoanBase = Pick<Loan, 'amountCents' | 'splits' | 'paidOutOn' | 'endsOn'>
 
-const DAY = 86_400_000
-const dayNumber = (iso: string): number => Date.parse(`${iso}T00:00:00Z`) / DAY
 // Kommt vor jeder Kennung: Der Rest bekommt bei gleichem Nachkommateil den Rest-Cent zuerst.
 const REST_KEY = ''
 
-const sorted = (splits: readonly LoanSplit[]): LoanSplit[] => [...splits].sort((a, b) => compareText(a.validFrom ?? '', b.validFrom ?? ''))
+// Ein Tag, den es nicht gibt (#1398), zählt überall hier wie nicht angegeben: Eine Aufteilung ab einem solchen Tag gilt nicht,
+// eine Auszahlung oder ein Ende begrenzt nichts. Die Karte des Darlehens nennt ihn (`unreadableLoanDay`).
+const readable = (splits: readonly LoanSplit[]): LoanSplit[] => splits.flatMap((s) => {
+  const validFrom = s.validFrom === null ? null : readDay(s.validFrom)
+  return validFrom === s.validFrom ? [s] : validFrom === null ? [] : [{ ...s, validFrom }]
+})
+const sorted = (splits: readonly LoanSplit[]): LoanSplit[] => readable(splits).sort((a, b) => compareText(a.validFrom ?? '', b.validFrom ?? ''))
 
 // Die Aufteilung, die an einem Tag gilt.
 export function splitAt(splits: readonly LoanSplit[], day: string): LoanSplit | null {
@@ -70,8 +76,9 @@ export function sharesOnDay(loan: LoanBase, day: string, cents: number): LoanDay
 function stagesOfYear(loan: LoanBase, year: number): { split: LoanSplit | null; days: number }[] {
   const first = `${year}-01-01`
   const last = `${year}-12-31`
-  let from = loan.paidOutOn !== null && loan.paidOutOn > first ? loan.paidOutOn : first
-  let to = loan.endsOn !== null && loan.endsOn < last ? loan.endsOn : last
+  const [paidOutOn, endsOn] = [readDay(loan.paidOutOn), readDay(loan.endsOn)]
+  let from = paidOutOn !== null && paidOutOn > first ? paidOutOn : first
+  let to = endsOn !== null && endsOn < last ? endsOn : last
   if (from > to) { from = first; to = last }
   const starts = [from, ...sorted(loan.splits).flatMap((s) => (s.validFrom !== null && s.validFrom > from && s.validFrom <= to ? [s.validFrom] : []))]
   return starts.map((start, i) => {

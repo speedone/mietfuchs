@@ -4,6 +4,7 @@
 // gespeichert. Gerechnet wird in loanShares.ts. **Steuerübersicht, Abrechnung und Mietkonto lesen kein Darlehen**
 // (Wächter in server/test/darlehen-waechter.test.ts).
 import { euroText } from './exportNames.ts'
+import { looseDayNumber } from './time/day.ts'
 import type { FinancingDecision, Loan, LoanPart, LoanRepaymentKind, LoanSplit, LoanTermKind, LoanYear } from './types.ts'
 
 export const LOAN_LABEL_MAX = 120
@@ -81,6 +82,6 @@ export const owedFrom = (loan: Pick<Loan, 'endsOn' | 'terms' | 'years'>, year: n
 // So lange nach dem eingetragenen Ende gilt eine Ablösung noch als dessen Schlusszahlung, danach bestand die Schuld weiter
 export const PAYOFF_GRACE_DAYS = 31
 export const paidOffLate = (endsOn: string, payoff: string): boolean =>
-  Date.parse(`${payoff}T00:00:00Z`) - Date.parse(`${endsOn}T00:00:00Z`) > PAYOFF_GRACE_DAYS * 86_400_000
+  looseDayNumber(payoff) - looseDayNumber(endsOn) > PAYOFF_GRACE_DAYS
 // Eine Ablösung bis 31 Tage vor oder nach dem eingetragenen Ende: Beide Einträge sagen dasselbe, das Darlehen war damit zu Ende
 export const matchesEnd = (endsOn: string, payoff: string): boolean => !paidOffLate(endsOn, payoff) && !paidOffLate(payoff, endsOn)

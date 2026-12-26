@@ -1,6 +1,6 @@
 // Der Abschnitt „Konditionen“ im Fenster eines Darlehens (#1148, Schritt 5), zugeklappt, solange nichts eingetragen ist.
 // Regeln und Prüfung in loanTermsForm.ts.
-import { fmtDate, fmtEuro } from '../api'
+import { dayText, fmtEuro } from '../api'
 import type { LoanField, LoanForm } from '../loanForm'
 import { addTerm, initialPayment, removeTerm, setTerm } from '../loanTermsForm'
 import { LOAN_TERM_KIND_LABELS } from '../../../shared/loans.ts'
@@ -26,7 +26,7 @@ export default function LoanTermsFields({ form, amount, setForm, errors, open, j
       <div className="stack">
         <p className="muted m-0">Freiwillig. Mit <Term id="borrowingRate">Sollzins</Term> und Rate schätzt Mietfuchs Zinsen, Tilgung und Restschuld für Jahre, zu denen Sie keinen Wert der Bank eingetragen haben. Beides steht im Darlehensvertrag.</p>
         {form.terms.map((t, i) => {
-          const title = i === 0 && t.validFrom === '' ? 'Von Anfang an' : t.validFrom ? `Ab ${fmtDate(t.validFrom)}` : 'Neue Konditionen'
+          const title = i === 0 && t.validFrom === '' ? 'Von Anfang an' : t.validFrom ? `Ab ${dayText(t.validFrom)}` : 'Neue Konditionen'
           const last = i === form.terms.length - 1
           const payment = i === 0 ? initialPayment(amount, t) : null
           return (

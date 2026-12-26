@@ -23,7 +23,7 @@ export const DeadlineSchema = z.object({
   kind: DeadlineKindSchema.describe('settlement Abrechnung versenden, objection Einwendungsfrist des Mieters, reservation Nachberechnung zu einer Abrechnung unter Vorbehalt, openObjection offene Einwendung, deposit Kaution nach Auszug, calibration Eichfrist, '
     + 'loanFixedRate Ende der Zinsbindung, rentStep neue Stufe der Staffelmiete, rentIncrease Mieterhöhung möglich, rentConsent Zustimmung zur Mieterhöhung, duty Prüfung oder Wartung, '
     + 'dutiesMissingDate Prüfungen ohne Datum der letzten Prüfung, requestsOpen offene Meldungen von Mietern, custom eigener Termin, invoiceDue Rechnung mit Umsatzsteuer, '
-    + 'claimLimitation Verjährung einer Forderung, installment Rate einer Ratenvereinbarung, depositRate Rate der Kaution, unreadableDay Forderung, Rate oder eigener Termin mit einem gespeicherten Datum, das es nicht gibt (date ist null)'),
+    + 'claimLimitation Verjährung einer Forderung, installment Rate einer Ratenvereinbarung, depositRate Rate der Kaution, unreadableDay Forderung, Rate, eigener Termin oder Zinsbindung mit einem gespeicherten Datum, das es nicht gibt (date ist null)'),
   title: z.string().describe('worum es geht, ein fester Text von Mietfuchs'),
   date: day.nullable().describe('der Tag, dessen Bedeutung dateMeaning nennt; liegt er vor asOf, ist er vorbei. null: ohne Termin'),
   dateMeaning: z.enum(['due', 'ends', 'from', 'since']).nullable().describe('due: bis dahin zu tun; ends: an diesem Tag endet eine Frist oder Bindung; from: ab diesem Tag gilt es oder ist es möglich; since: offen seit'),

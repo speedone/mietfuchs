@@ -1,7 +1,7 @@
 // Das Seitenfenster „Darlehen anlegen/bearbeiten“ (#1148, Schritt 3): die Stammdaten und, erst über „Auf mehrere aufteilen“,
 // die Aufteilung auf Objekte und Wohnungen. Prüfung und Rumpf in loanForm.ts. Jahreswerte stehen im LoanYearsDrawer.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, errorText, fmtDate, fmtEuro } from '../api'
+import { api, errorText, dayText, fmtEuro } from '../api'
 import { candidateText, interestLeftBehind, itemYear } from '../financingForm'
 import { addPart, addSplit, amountChangeOf, amountHint, divide, effectiveForm, isTopUp, leftProperties, loanBody, loanToForm, newLoanForm, placeGroups, removeLoanQuestion, removePart, removeSplit, restText, savedText, setPart, setSplitFrom, setWholePlace, topUpForm, undivide, undividedPlace, wholePlace, type LoanField, type LoanForm, type PlaceGroup } from '../loanForm'
 import { loanPropertyIds } from '../../../shared/loans.ts'
@@ -304,7 +304,7 @@ function SplitFields({ form, counted, index: i, change, edit, errors, places }: 
   if (!split) return null
   const rest = restText(counted, i)
   const several = form.splits.length > 1
-  const title = i === 0 ? 'Von Anfang an' : split.validFrom ? `Ab ${fmtDate(split.validFrom)}` : 'Neue Aufteilung'
+  const title = i === 0 ? 'Von Anfang an' : split.validFrom ? `Ab ${dayText(split.validFrom)}` : 'Neue Aufteilung'
   return (
     <section className="field-group" aria-label={several ? `Aufteilung: ${title}` : 'Aufteilung'}>
       {several && <h4>{title}</h4>}

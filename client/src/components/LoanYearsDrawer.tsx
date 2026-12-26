@@ -4,7 +4,7 @@
 // darf an der Kostenposition der Zinsen hängen, deshalb lässt sich auch ein schon abgelegter Beleg wählen.
 import { useEffect, useRef, useState } from 'react'
 import { storeReceipt } from '../aiUpload'
-import { api, errorText, fmtDate, fmtEuro } from '../api'
+import { api, dayText, errorText, fmtDate, fmtEuro } from '../api'
 import { APPROXIMATE_TEXT, centsText, clearYearQuestion, fileYearBody, isCleared, receiptChoices, repaymentText, isShared, newRepaymentForm, newYearForm, removeFileQuestion, repaymentBody, repaymentToForm, savedYear, yearBody, yearToForm, type LoanRepaymentField, type LoanRepaymentForm, type LoanYearField, type LoanYearForm } from '../loanForm'
 import { ESTIMATE_TEXT, fixedEnd, fixedEndText, loanTable, missingEnd, type LoanTableRow } from '../loanEstimateView'
 import { hasTerms } from '../loanTermsForm'
@@ -228,7 +228,7 @@ export default function LoanYearsDrawer({ loan, loans, propertyId, propertyName,
       actions={submit ? <button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{savedYearValue || savedRepayment || mode.kind === 'fileYear' ? 'Speichern' : 'Anlegen'}</button> : undefined}
       remove={savedYearValue && loan.years.some((y) => y.year === savedYearValue.year)
         ? { onRemove: () => void remove(`years/${savedYearValue.year}`, { title: `Jahreswerte ${savedYearValue.year} löschen?`, message: 'Ein Jahresauszug zu diesem Jahr bleibt. Der Verlauf holt die Werte zurück.' }, `Jahreswerte ${savedYearValue.year} gelöscht.`) }
-        : savedRepayment ? { onRemove: () => void remove(`repayments/${savedRepayment.id}`, { title: `${LOAN_REPAYMENT_LABELS[savedRepayment.kind]} vom ${fmtDate(savedRepayment.date)} löschen?`, message: `${fmtEuro(savedRepayment.amountCents)}. Der Verlauf holt sie zurück.` }, 'Zahlung gelöscht.') } : undefined}>
+        : savedRepayment ? { onRemove: () => void remove(`repayments/${savedRepayment.id}`, { title: `${LOAN_REPAYMENT_LABELS[savedRepayment.kind]} vom ${dayText(savedRepayment.date)} löschen?`, message: `${fmtEuro(savedRepayment.amountCents)}. Der Verlauf holt sie zurück.` }, 'Zahlung gelöscht.') } : undefined}>
       <div className="stack">
         {mode.kind === 'list' && (
           <LoanYearsList loan={loan} loans={loans} propertyId={propertyId} propertyName={propertyName} today={today} onTerms={onTerms} onYear={openYear} onRepayment={openRepayment} onFile={() => { setYear({ ...year, existing: '' }); show({ kind: 'file' }) }} onFileYear={(f) => { setFileYear(f.year === null ? '' : String(f.year)); show({ kind: 'fileYear', file: f }) }} onRemoveFile={(f) => void removeFile(f)} />
@@ -391,7 +391,7 @@ export function LoanYearsList({ loan, loans = [], propertyId, propertyName, toda
             <tbody>
               {loan.repayments.map((r) => (
                 <tr key={r.id}>
-                  <td data-label="Datum">{fmtDate(r.date)}</td>
+                  <td data-label="Datum">{dayText(r.date)}</td>
                   <td data-label="Art">{repaymentText(r, loans)}</td>
                   <td className="num" data-label="Betrag">{cell(r.amountCents, shared ? propertyCents(sharesOnDay(loan, r.date, r.amountCents), propertyId) : null)}</td>
                   <td className="actions"><button type="button" className="btn small secondary" onClick={() => onRepayment(r)}>✎ Bearbeiten<span className="sr-only">{`: ${repaymentText(r, loans)} vom ${fmtDate(r.date)}`}</span></button></td>
