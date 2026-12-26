@@ -2450,7 +2450,9 @@ export const bankImports = sqliteTable('bank_imports', {
   // `openDaysOf`). `pendingOnly`: Dort stand nur Vorgemerktes, die Bank kann es an einem anderen Tag buchen.
   // `foreign` (#1387): Der Tag ist eingelesen, bis auf so viele Buchungen in fremder Währung (`foreignDaysOf`). `rest`: was laut den
   // Salden dieses Auszugs auf alle seine fremden Buchungen zusammen entfällt. `done`: Der Vermieter hat den Hinweis erledigt.
-  skippedDays: text('skipped_days', { mode: 'json' }).$type<{ day: string; pendingOnly?: true; foreign?: number; rest?: number; done?: true }[]>(),
+  // `known` (#1403): Der Tag stand in der Datei, war aber schon über einen anderen Import da; nur so fällt auf, dass er mit dessen
+  // Rücknahme fehlt (`lostDaysOf`). Importe aus der Zeit davor tragen das nicht. Ein Tag kann mit und ohne `known` dastehen.
+  skippedDays: text('skipped_days', { mode: 'json' }).$type<{ day: string; pendingOnly?: true; foreign?: number; rest?: number; done?: true; known?: true }[]>(),
   // Die Fassung der Normierung des Fingerabdrucks (bank/statement.ts, FINGERPRINT_VERSION), mit der die Umsätze
   // dieses Imports gespeichert sind; vor 2 kann ein Tag aus zwei Auszügen stammen (#1324).
   fingerprintVersion: integer('fingerprint_version').notNull(),

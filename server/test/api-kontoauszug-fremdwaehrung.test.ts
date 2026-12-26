@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import AdmZip from 'adm-zip'
 import type { BankAccountInfo, BankImportDecision, BankImportPreview } from '../../shared/types.ts'
 import { startServer, type Server } from '../testing/api.ts'
+import { newest, revert } from '../testing/revert.ts'
 
 const OWN = 'DE89370400440532013000'
 type Row = { day: string; cents: number; ccy?: string; amount?: string; details?: string; unreadable?: true }
@@ -205,11 +206,15 @@ test('#1387 ein ganzes Konto in fremder Währung bleibt draußen, mit verständl
   })
 })
 
-test('#1387 zwei Seiten eines Auszugs, eine mit Dollar: beide Seiten werden gelesen', () => withServer(async (s) => {
+// Derselbe Auszug auf zwei Seiten: Der Rest laut Salden gehört dann zu keiner Seite und bleibt unbekannt
+const twoPages = (): Buffer => {
   const whole = camt([RENT, DOLLAR, GAS]).toString()
-  const page = (n: number, drop: string, rows: RegExp) => Buffer.from(whole.replace('</FrToDt>', `</FrToDt>`).replace('</Id>', `</Id><StmtPgntn><PgNb>${n}</PgNb><LastPgInd>${n === 2}</LastPgInd></StmtPgntn>`)
+  const page = (n: number, drop: string, rows: RegExp) => Buffer.from(whole.replace('</Id>', `</Id><StmtPgntn><PgNb>${n}</PgNb><LastPgInd>${n === 2}</LastPgInd></StmtPgntn>`)
     .replace(new RegExp(`<Bal><Tp><CdOrPrtry><Cd>${drop}.*?</Bal>`), '').replace(/<Ntry>.*?<\/Ntry>/g, (m) => (rows.test(m) ? m : '')))
-  const p = await read(s, zip({ '1.xml': page(1, 'CLBD', /-0[39]</), '2.xml': page(2, 'OPBD', /-15</) }), 'seiten.zip')
+  return zip({ '1.xml': page(1, 'CLBD', /-0[39]</), '2.xml': page(2, 'OPBD', /-15</) })
+}
+test('#1387 zwei Seiten eines Auszugs, eine mit Dollar: beide Seiten werden gelesen', () => withServer(async (s) => {
+  const p = await read(s, twoPages(), 'seiten.zip')
   assert.match(said(p), /Die übrigen Umsätze werden eingelesen\. .*50,00 USD/)
   // Ob außer dem Dollar eine Seite fehlt, zeigt nur der Betrag: Die Warnung bleibt und nennt ihn
   assert.match(said(p), /ergeben zusammen nicht seinen Endsaldo \(43,21 € zu viel\).*fremder Währung/)
@@ -287,3 +292,84 @@ test('#1387 ein weiterer Auszug überlappt den mit der fremden Buchung: nach „
     assert.deepEqual([b?.coverage, b?.foreignDays?.[0]?.done], [whole, true])
   })
 })
+
+test('#1387 der Import, der die Umsätze brachte, wird zurückgenommen: der erledigte Hinweis ist wieder offen', () => withServer(async (s) => {
+  const lines = [':61:2506030603C850,00NTRFNONREF', ':86:166?00GUTSCHRIFT?20Miete', ':61:2506090609D43,21NMSCNONREF', ':86:005?00LASTSCHRIFT?20Hotel', ':61:2506150615D70,00NDDTNONREF', ':86:005?00LASTSCHRIFT?20Gas']
+  await read(s, mt940(lines, '1736,79'), 'juni.sta')
+  assert.equal((await booked(s)).length, 3)
+  const june = camt([RENT, DOLLAR, GAS])
+  // Hat der Auszug schon alle Umsätze, bringt er nur den Hinweis; je nach Text fragt er nach, ob es dieselben sind
+  const { questions } = await (await send(s, 'import/plan', june, 'juni.xml')).json() as BankImportPreview
+  await read(s, june, 'juni.xml', 'rental', questions.flatMap((q): BankImportDecision[] => (q.type === 'line' ? [{ type: 'line', key: q.key, separate: false }] : [])))
+  assert.equal((await booked(s)).length, 3)
+  const [a] = await accounts(s)
+  const put = await fetch(`${s.base}/api/bank/accounts/${a?.id}/foreign-days/2025-06-09`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ done: true }) })
+  assert.equal(put.status, 200)
+  assert.deepEqual((await accounts(s))[0]?.coverage, { from: '2025-06-01', to: '2025-06-30' })
+  await s.api(`/api/bank/imports/${a?.imports.find((i) => i.fileName === 'juni.sta')?.id}`, { method: 'DELETE' })
+  const [b] = await accounts(s)
+  assert.equal((await booked(s)).length, 0)
+  assert.deepEqual(b?.foreignDays, [{ day: '2025-06-09', count: 1, rest: JUNE }])
+  // Rückgängig im Verlauf bringt Umsätze und „Erledigt“ zusammen zurück
+  await revert(s, (await newest(s)).id)
+  const [back] = await accounts(s)
+  assert.deepEqual([(await booked(s)).length, back?.foreignDays?.[0]?.done, back?.coverage], [3, true, { from: '2025-06-01', to: '2025-06-30' }])
+  await revert(s, (await newest(s)).id)
+  assert.equal((await booked(s)).length, 0)
+  // Noch einmal eingelesen, bringt der andere Auszug die Umsätze
+  await read(s, june, 'juni.xml')
+  const [c] = await accounts(s)
+  assert.deepEqual([await booked(s), c?.coverage], [inEuro, { from: '2025-06-01', to: '2025-06-30' }])
+}))
+
+// Ein Auszug merkt sich, welche Tage er ausließ, weil ein anderer Import sie schon gebracht hatte. Geht der, fehlen sie
+const byName = async (s: Server, fileName: string): Promise<string> => (await accounts(s))[0]?.imports.find((i) => i.fileName === fileName)?.id ?? assert.fail(fileName)
+const remove = async (s: Server, fileName: string): Promise<void> => { await s.api(`/api/bank/imports/${await byName(s, fileName)}`, { method: 'DELETE' }) }
+const lostOf = async (s: Server): Promise<unknown> => { const c = (await accounts(s))[0]?.coverage; return c && 'lost' in c ? c.lost : c }
+
+test('#1387 Rücknahme: Tage, die nur der zurückgenommene Import brachte, fehlen am Konto; erneut eingelesen oder rückgängig sind sie wieder da', async () => {
+  for (const kind of ['rental', 'mixed'] as const) await withServer(async (s) => {
+    // Auf dem Mischkonto fragt die Vorschau nach jedem Eingang; als privat bleibt nur die Tagessumme
+    const take = async (file: Buffer, name: string): Promise<void> => {
+      const { questions } = await (await send(s, 'import/plan', file, name, kind === 'rental')).json() as BankImportPreview
+      await read(s, file, name, kind, questions.flatMap((q): BankImportDecision[] => (q.type === 'entry' ? [{ type: 'entry', key: q.key, as: 'private' }] : [])))
+    }
+    const whole = { from: '2025-06-01', to: '2025-07-31' }
+    const june = camt([RENT, GAS, { day: '2025-06-20', cents: -900 }])
+    await take(camt([RENT, GAS], { to: '2025-06-15' }), 'halb.xml')
+    await take(june, 'juni.xml')
+    await take(camt([{ day: '2025-07-02', cents: -500 }], { from: '2025-07-01', to: '2025-07-31', opening: 177_100 }), 'juli.xml')
+    assert.deepEqual(await lostOf(s), whole)
+    await remove(s, 'halb.xml')
+    const lost = { days: ['2025-06-03', '2025-06-15'], fileName: 'juni.xml' }
+    assert.deepEqual(await lostOf(s), lost, kind)
+    await revert(s, (await newest(s)).id)
+    assert.deepEqual(await lostOf(s), whole)
+    await revert(s, (await newest(s)).id)
+    assert.deepEqual(await lostOf(s), lost)
+    await take(june, 'juni.xml')
+    assert.deepEqual(await lostOf(s), whole)
+    // Ein unbeteiligter Import ändert nichts
+    await remove(s, 'juli.xml')
+    assert.deepEqual(await lostOf(s), { from: '2025-06-01', to: '2025-06-30' })
+  })
+})
+
+test('#1403 Rücknahme neben Nachgebuchtem', () => withServer(async (s) => {
+  await read(s, camt([RENT, GAS], { to: '2025-06-15' }), 'halb.xml')
+  await read(s, camt([{ day: '2025-05-30', cents: -900 }, RENT, GAS]), 'juni.xml')
+  await remove(s, 'halb.xml')
+  assert.deepEqual(await lostOf(s), { days: ['2025-06-03', '2025-06-15'], fileName: 'juni.xml' })
+}))
+
+test('#1403 Rücknahme neben einer fremden Buchung ohne bekannten Betrag, der Hinweis ist erledigt', () => withServer(async (s) => {
+  await read(s, camt([RENT], { to: '2025-06-05' }), 'anfang.xml')
+  // Zwei Auszüge über denselben Zeitraum werden ein Import; der Rest gehört dann zu keinem von beiden
+  await read(s, zip({ '1.xml': camt([RENT, DOLLAR]), '2.xml': camt([GAS], { opening: 180_679 }) }), 'juni.zip')
+  const [a] = await accounts(s)
+  assert.deepEqual(a?.foreignDays, [{ day: '2025-06-09', count: 1 }])
+  await fetch(`${s.base}/api/bank/accounts/${a?.id}/foreign-days/2025-06-09`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ done: true }) })
+  assert.deepEqual(await lostOf(s), { from: '2025-06-01', to: '2025-06-30' })
+  await remove(s, 'anfang.xml')
+  assert.deepEqual(await lostOf(s), { days: ['2025-06-03'], fileName: 'juni.zip' })
+}))

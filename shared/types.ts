@@ -6061,8 +6061,10 @@ export type BankTransactionView = {
 // `unbalanced` (#1384): Die Auszüge schließen aneinander an (`chain`), in einem ergeben Anfangssaldo plus eingelesene Umsätze aber
 // nicht den Endsaldo; `differenceCents`: Eingelesenes minus Erwartetes. Das Vorzeichen sagt nicht, ob etwas fehlt oder doppelt
 // dasteht (ein fehlender Ausgang macht es positiv). `candidate`: derselbe eingelesene Umsatz über genau diesen Betrag, `count`-mal (mindestens zweimal).
+// `lost` (#1403): Tage, die nur ein inzwischen zurückgenommener Import gebracht hatte; die Datei `fileName` enthält sie.
 export type BankCoverage = { from: string; to: string } | { gapAfter: string; gapBefore: string; overlapping?: true }
   | { unbalanced: { fromDate: string; toDate: string; fileName: string; differenceCents: number; candidate?: { bookingDate: string; count: number } }; chain: { from: string; to: string } }
+  | { lost: { days: string[]; fileName: string } }
 
 // Tage, die beim Einlesen einer CSV-Datei der Bank ausblieben und noch in keiner Datei kamen (#1018); `from`: ab wann die nächste
 // Datei beginnen muss; `late` (nur unter „Konten“): Ein anderer Import beginnt schon danach

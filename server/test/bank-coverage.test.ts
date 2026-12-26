@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import { candidateOf, coverageOf, foreignDaysOf, openDaysOf } from '../src/bank/coverage.ts'
+import { addIsoDays, candidateOf, coverageOf, foreignDaysOf, openDaysOf } from '../src/bank/coverage.ts'
 import { looksLikeBankFile } from '../src/bank/read.ts'
 import { readMt940 } from '../src/bank/mt940.ts'
 import type { BankDay, BankImport } from '../src/bank/model.ts'
@@ -267,10 +267,11 @@ test('#1387: Auszüge mit fremder Buchung schließen in der Überlappung an, wen
   assert.deepEqual([joined(first(-41, '2025-06-05')), joined(first(undefined, '2025-06-05'))], [gap, gap])
   // Die fremde Buchung liegt erst in der Überlappung: Davor darf nichts fehlen
   assert.deepEqual(joined(first(-40, '2025-06-09')), gap)
-  assert.deepEqual(joined(first(-40, '2025-06-09'), { ...after, openingBalanceCents: 100 }), whole)
+  const later = (openingBalanceCents: number): BankImport => ({ ...after, openingBalanceCents, skippedDays: [{ day: '2025-06-09', foreign: 1, rest: 60 - openingBalanceCents }] })
+  assert.deepEqual(joined(first(-40, '2025-06-09'), later(100)), whole)
   // Je eine davor und danach: Der Anteil davor liegt zwischen nichts und dem ganzen Rest
   const both = first(-40, '2025-06-05', '2025-06-09')
-  assert.deepEqual([90, 60, 100, 110].map((openingBalanceCents) => joined(both, { ...after, openingBalanceCents })), [whole, gap, gap, gap])
+  assert.deepEqual([90, 60, 100, 110].map((openingBalanceCents) => joined(both, later(openingBalanceCents))), [whole, gap, gap, gap])
   // Steht die Buchung inzwischen in Euro da, gehen die Umsätze ohne den Rest auf
   const euro = first(-40, '2025-06-05')
   assert.deepEqual(coverageOf([euro, after], [...days(euro), day('2025-06-05', -40, after.id)]), gap)
@@ -281,4 +282,32 @@ test('#1387: liegt der Tag der fremden Buchung außerhalb des Auszugs, ist genau
   const june = (rest: number): BankImport => ({ ...JUNE, closingBalanceCents: 92_500, skippedDays: [{ day: '2025-05-31', foreign: 1, rest }] })
   assert.deepEqual(coverageOf([june(-4_000)], JUNE_DAYS), chain)
   assert.deepEqual(coverageOf([june(-3_000)], JUNE_DAYS), off(4_000))
+})
+
+test('#1387: ein gesundes Eurokonto bleibt lückenlos, auch mit Nachgebuchtem aus dem Folgemonat und vielen Tagesauszügen', () => {
+  // Der Umsatz vom 20.05. steht erst im Juni-Auszug: Mai geht ohne ihn auf, an seinem Tag steht er trotzdem
+  const daily = Array.from({ length: 20 }, (_, k) => imp(addIsoDays('2025-05-02', k), addIsoDays('2025-05-02', k), 100 * k, 100 * (k + 1)))
+  const [may, june] = [imp('2025-05-01', '2025-05-31', 0, 2_500), imp('2025-06-01', '2025-06-30', 2_500, 84_167)]
+  const days = [...daily.map((i) => day(i.fromDate, 100, i.id)), day('2025-05-25', 500, may.id), day('2025-05-20', -3_333, june.id), day('2025-06-03', 85_000, june.id)]
+  assert.deepEqual(coverageOf([may, ...daily, june], days), { from: '2025-05-01', to: '2025-06-30' })
+  // Ein Tagesbericht zeigt Nachgebuchtes an seinem Buchungstag
+  const report: BankImport = { ...imp('2025-05-10', '2025-06-10', null, null), id: 'bericht', format: 'camt.052' }
+  assert.deepEqual(coverageOf([may, report], [day('2025-05-10', 2_500, may.id), day('2025-05-20', -3_333, report.id)]), { from: '2025-05-01', to: '2025-05-31' })
+})
+
+test('#1403: Tage aus einem zurückgenommenen Import fehlen, solange kein anderer sie bringt', () => {
+  const [half, june] = [imp('2025-06-01', '2025-06-15', 0, 100), { ...imp('2025-06-01', '2025-06-30', 0, 150), skippedDays: [{ day: '2025-06-09', foreign: 1, done: true as const }, { day: '2025-05-30', known: true as const }, { day: '2025-06-09', known: true as const }] }]
+  const own = day('2025-06-20', 50, june.id)
+  assert.deepEqual(coverageOf([half, june], [day('2025-05-30', 40, half.id), day('2025-06-09', 60, half.id), own]), { from: '2025-06-01', to: '2025-06-30' })
+  // Auch Nachgebuchtes vor dem Beginn gehört zum Auszug
+  assert.deepEqual(coverageOf([june], [own]), { lost: { days: ['2025-05-30', '2025-06-09'], fileName: june.fileName } })
+  // Irgendein Import mit dem Tag genügt; die Saldenprobe prüft trotz `known` weiter
+  const csv: BankImport = { ...imp('2025-05-30', '2025-06-09', null, null), id: 'csv', format: 'csv' }
+  assert.deepEqual(coverageOf([june, csv], [day('2025-05-30', 40, csv.id), day('2025-06-09', 60, csv.id), own]), { from: '2025-06-01', to: '2025-06-30' })
+  const known = { ...imp('2025-07-01', '2025-07-31', 0, 150), skippedDays: [{ day: '2025-07-09', known: true as const }] }
+  const said = coverageOf([known], [day('2025-07-09', 60, known.id)])
+  assert.ok(said && 'unbalanced' in said)
+  // Vor der Kette Liegendes sagt über den genannten Zeitraum nichts, und offen wie ein ausgelassener Tag ist es nie
+  assert.deepEqual(coverageOf([{ ...csv, skippedDays: [{ day: '2025-05-30', known: true as const }] }, imp('2025-06-01', '2025-06-30', 0, 0)], []), { from: '2025-06-01', to: '2025-06-30' })
+  assert.equal(openDaysOf([june, csv], new Set()), undefined)
 })
