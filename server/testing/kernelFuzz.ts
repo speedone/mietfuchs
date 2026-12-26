@@ -11,7 +11,7 @@ import zlib from 'node:zlib'
 import { loadKernelBundle } from './kernelBundles.ts'
 import { kernelMasks, mergeCovered, openKernelCoverage, type CoveredChars } from './kernelCoverage.ts'
 import type { KernelCall } from './coverageDriver.ts'
-import { collectDonors, firstDifference, isCrash, mutateArgs, outcomeOf, rngOf, sameOutcome, stricterOnUnreadableDay, type Donors, type Outcome } from './kernelMutate.ts'
+import { collectDonors, firstDifference, isCrash, mutateArgs, outcomeOf, rngOf, periodKeyRefusal, sameOutcome, stricterOnUnreadableDay, type Donors, type Outcome } from './kernelMutate.ts'
 
 export type FuzzOptions = {
   seed: number
@@ -40,8 +40,9 @@ export type FuzzResult = {
   // Nur unter `node --test`: Hinweise, deren Gliederung die Prüfung aus src/noticeParts.ts ablehnt (#1014), je Meldung
   // einmal. Der festgehaltene Stand prüft das nicht, im Betrieb prüft es niemand; es ist ein Befund am Text, keine Abweichung.
   notices: string[]
-  // Wie oft der Kern von heute einen fehlenden oder krummen Tag ablehnt, mit dem der Stand noch rechnete
-  // (`stricterOnUnreadableDay`): die eine benannte Abweichung, gezählt und nicht als Abweichung gemeldet.
+  // Die benannten Abweichungen, gezählt und nicht als Abweichung gemeldet: Der Kern von heute lehnt einen fehlenden oder
+  // krummen Tag ab, mit dem der Stand noch rechnete (`stricterOnUnreadableDay`), oder nennt zu einem Jahr, das keins
+  // ist, den Zeitraumschlüssel anders (`periodKeyRefusal`).
   stricter: number
 }
 const NOTICE = /^Hinweis (\S+) ist nicht richtig gegliedert \(#1014\)/
@@ -133,7 +134,7 @@ export async function fuzzKernel(options: FuzzOptions): Promise<FuzzResult> {
     if (now.kind === 'error' && then.kind === 'error') result.refusedBoth++
     const notice = noticeOf(now)
     if (notice !== null) { if (!result.notices.includes(notice)) result.notices.push(notice); continue }
-    if (stricterOnUnreadableDay(mutated.args, now, then)) { result.stricter++; continue }
+    if (stricterOnUnreadableDay(mutated.args, now, then) || (!sameOutcome(now, then) && periodKeyRefusal(now, then))) { result.stricter++; continue }
     if (!sameOutcome(now, then) && result.differences.length < 50) result.differences.push(finding(`heute ${firstDifference(now, then)}`))
   }
   settle()
@@ -179,7 +180,7 @@ export async function compareSaved(): Promise<{ compared: number, differences: F
     const [now, then] = [outcomeOf(fn as Fn, call.args), outcomeOf(old as Fn, call.args)]
     compared++
     if (noticeOf(now) !== null) return
-    if (stricterOnUnreadableDay(call.args, now, then)) { stricter++; return }
+    if (stricterOnUnreadableDay(call.args, now, then) || (!sameOutcome(now, then) && periodKeyRefusal(now, then))) { stricter++; return }
     if (!sameOutcome(now, then)) differences.push({ id: `festgehaltene Abwandlung ${k}`, fn: call.fn, changes: [], detail: `heute ${firstDifference(now, then)}` })
   })
   return { compared, differences, stricter }
