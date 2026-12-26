@@ -33,7 +33,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Überschneidende Mietverhältnisse, eine fehlende Personenzahl und ein fehlendes Einzugsdatum nennt der Bericht vor
    dem Melden, die CSV-Datei im Vermerk. Mit „Nur Monate mit Änderung zeigen“ ([#1251](https://github.com/speedone/mietfuchs/issues/1251))
    stehen je Eingang nur der erste und der letzte Monat da und jeder, in dem sich an einer Einheit etwas geändert hat; die
-   CSV-Datei enthält immer alle.
+   CSV-Datei enthält immer alle. Mit „Nur Summen zeigen“ ([#1392](https://github.com/speedone/mietfuchs/issues/1392))
+   stehen nur die Summen je Eingang und für das Objekt da, auch auf dem Blatt und in der CSV-Datei: Der Entsorger erfährt nicht, wie viele
+   Personen in welcher Wohnung leben. Hinweise zu einer Wohnung zeigt der Bericht dann nur am Bildschirm.
    Hat ein Objekt mehrere Hausnummern, trägst du an der Wohnung die **„Anschrift des Eingangs“** ein (etwa
    „Lindenweg 12a“; Postleitzahl und Ort kommen aus dem Objekt). Leer gilt die Anschrift des Objekts wie bisher, bei
    einem Zimmer die seiner Wohnung. Sie

@@ -857,10 +857,10 @@ export const PRINT_VIEWS = [
       await untilPrinted(page, 'Jahresplan')
     },
   },
-  // Dazu die Kurzfassung (#1251): je Eingang eigene Spalten, im Kopf „unverändert bis …“
-  ...[false, true].map((short) => ({
-    name: short ? 'muellmeldung-kurz' : 'muellmeldung',
-    label: `Müllmeldung${short ? ', Kurzfassung' : ''}, A4 quer (Seite Berichte)`,
+  // Dazu die Kurzfassung (#1251): je Eingang eigene Spalten, im Kopf „unverändert bis …“; nur Summen (#1392): die Anschrift in der ersten Spalte
+  ...[{ name: 'muellmeldung', extra: '', box: null }, { name: 'muellmeldung-kurz', extra: ', Kurzfassung', box: /^Nur Monate mit Änderung/ }, { name: 'muellmeldung-summen', extra: ', nur Summen', box: /^Nur Summen zeigen/ }].map(({ name, extra, box }) => ({
+    name,
+    label: `Müllmeldung${extra}, A4 quer (Seite Berichte)`,
     // #964: zwölf Monatsspalten, eine Wohnung mit dem langen Wort als Namen und als Anschrift des Eingangs (Kopf der
     // Gruppe), dazu eine freie Wohnung („0 frei“). Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
     landscape: true,
@@ -883,7 +883,7 @@ export const PRINT_VIEWS = [
       await clickButton(page, /^Ansehen \(Müllmeldung\)/, 'Knopf „Ansehen“ der Kachel „Müllmeldung“')
       const sheet = await report(page, 'Müllmeldung')
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Müllmeldung“')
-      if (short) await (await settled(sheet.getByRole('checkbox', { name: /^Nur Monate mit Änderung/ }))).check()
+      if (box) await (await settled(sheet.getByRole('checkbox', { name: box }))).check()
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Müllmeldung')
       await attached(page.locator('.list-print'), 'Blatt „Müllmeldung“ im Dokument')
