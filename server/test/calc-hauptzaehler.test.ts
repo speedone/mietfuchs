@@ -393,3 +393,31 @@ test('Überschneiden sich zwei Mietverhältnisse, gilt der Zähler der Wohnung n
   assert.equal(short.selfUsedShareCents, 0)
   assert.match(short.notices.find((n) => n.code === 'meter.unit-partial')?.text ?? '', /273 von 304 Tagen/)
 })
+
+// #1408, zweite Lage: Wie viele Tage der Zähler decken muss, hängt daran, wie lange in der Wohnung gewohnt wurde, nicht daran,
+// für welche Tage ihr Mietverhältnis Kosten trägt. Der Hauptzähler misst auch die Wohnung außerhalb der Abrechnungseinheit.
+test('Wohnung außerhalb der Abrechnungseinheit mit Mietverhältnis: Der Zähler muss die bewohnten Tage decken, gleich ab wann sie außerhalb ist (#1408)', () => {
+  const parts = (s: ComputedSettlement) => Object.fromEntries(s.landlord.rows.flatMap((r) => r.landlordParts ?? []).map((p) => [p.reason, p.cents]))
+  // Wasser 1.000 €, Hauptzähler 300 m³, Einliegerwohnung 60 m³ (200 €). In der Wohnung x wohnt bis 31.07. ein Mieter (212 Tage);
+  // ihr Zähler zeigt 40 m³ und ist nur bis `readUntil` abgelesen. Der Rest von 200 m³ (666,67 €) gehört der selbstgenutzten
+  // Wohnung ohne Zähler nur, wenn kein Zähler eine Lücke hat; sonst steckt deren Verbrauch im Rest, und er bleibt beim Vermieter.
+  const run = (x: SnapshotUnit, readUntil: string) => settle({
+    units: [hauptwohnung, unit('el'), x],
+    tenancies: [tenancy('t', 'el'), { ...tenancy('tx', 'x'), end: '2025-07-31' }],
+    meters: [meter('hz', null), meter('zz', 'el'), meter('zx', 'x')],
+    readings: [...used('hz', 300), ...used('zz', 60), { meterId: 'zx', date: '2024-12-31', value: 0 }, { meterId: 'zx', date: readUntil, value: 40 }],
+  })
+  const outside = unit('x', { participates: false })
+  // Nur am 01.01. vermietet, ab 02.01. außerhalb: Der Mieter trägt einen Tag (40 m³ × 1/100 Tage bzw. 1/212 Tage).
+  const later = unit('x', { usageChanges: [{ from: '2025-01-02', usage: 'ausgenommen' }] })
+  // Abgelesen bis 10.04. (100 Tage): 112 bewohnte Tage fehlen, in beiden Lagen.
+  const [a, b] = [run(outside, '2025-04-10'), run(later, '2025-04-10')]
+  assert.deepEqual([parts(a), a.selfUsedShareCents], [{ outsideUnit: 13333, mainMeterRest: 66667 }, 0])
+  assert.deepEqual([share(b, 'tx'), parts(b), b.selfUsedShareCents], [133, { outsideUnit: 13200, mainMeterRest: 66667 }, 0])
+  for (const s of [a, b]) assert.match(s.notices.find((n) => n.code === 'meter.unit-partial')?.text ?? '', /100 von 212 Tagen/)
+  // Abgelesen bis zum Auszug (212 Tage): keine Lücke, der Rest ist Eigenanteil, in beiden Lagen.
+  const [c, d] = [run(outside, '2025-07-31'), run(later, '2025-07-31')]
+  assert.deepEqual([parts(c), c.selfUsedShareCents], [{ selfUse: 66667, outsideUnit: 13333 }, 66667])
+  assert.deepEqual([share(d, 'tx'), parts(d), d.selfUsedShareCents], [63, { selfUse: 66667, outsideUnit: 13270 }, 66667])
+  for (const s of [c, d]) assert.equal(s.notices.some((n) => n.code === 'meter.unit-partial'), false)
+})
