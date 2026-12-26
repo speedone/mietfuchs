@@ -31,7 +31,6 @@ import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, measuresType,
 
 // ---------- Belegung und Personen ----------
 
-
 // Tage im Zeitraum [from, to], an denen mindestens eines der Mietverhältnisse besteht. Überlappen
 // sie sich (ein Auszug nach dem nächsten Einzug), zählt jeder Tag nur einmal; die Lücke dazwischen
 // ist der Leerstand (#177).
@@ -66,7 +65,7 @@ export function personDaysInPeriod(tenancy: SnapshotTenancy, from: string, to: s
 
 // Personen je Leerstandstag beim Personenschlüssel (#177): Wert und Begründung stehen seit
 // Heizung PR 1 im Rechtsregister (`practice.vacancy-persons`, shared/law/practice.ts), verwendet
-// über `vacancyPersons` in computeSettlement.
+// über `vacancyPersons` im Kontext (unten).
 
 // Aktuelle Personenzahl zu einem Stichtag
 export function personsAt(tenancy: SnapshotTenancy, dateIso: string): number {
