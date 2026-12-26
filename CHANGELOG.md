@@ -151,15 +151,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
-- **Hauptzähler: Überschneiden sich zwei Mietverhältnisse einer Wohnung, galt ihr Zähler als lückenhaft.** Zog ein Mieter ein,
-  bevor der Vormieter ausgezogen war, zählte Mietfuchs die gemeinsamen Tage doppelt und verlangte vom Zähler der Wohnung mehr
-  Tage, als dort jemand wohnte. Die Folge war der Hinweis, der Zähler decke nicht die ganze Zeit ab (etwa „304 von 335 Tagen“), und
-  der Rest des Hauptzählers blieb als abziehbarer Anteil beim Vermieter, statt Eigenanteil der selbstgenutzten Wohnung ohne
-  eigenen Zähler zu sein. Jetzt zählt jeder Tag je Wohnung einmal. Umgekehrt galt der Zähler einer Wohnung, die erst im Lauf des
-  Zeitraums aus der Abrechnungseinheit genommen wurde, als lückenlos, auch wenn er für die Zeit danach fehlte, in der dort
-  weiter ein Mieter wohnte; jetzt zählen die bewohnten Tage, wie bei einer Wohnung, die das ganze Jahr außerhalb ist. Das ändert den privaten Anteil in der Anlage V des Jahres; die
-  Anteile der Mieter an dieser Position können sich dabei um einen Cent beim Runden verschieben. Abgeschlossene Abrechnungen
-  bleiben, wie sie sind. Betroffen ist auch Version 0.29.0 ([#1408](https://github.com/speedone/mietfuchs/issues/1408)).
+- **Hauptzähler: Ob der Zähler einer Wohnung die ganze bewohnte Zeit abdeckt, zählte Mietfuchs in zwei Fällen falsch.** Zog ein
+  Mieter ein, bevor der Vormieter ausgezogen war, zählten die gemeinsamen Tage doppelt, und der Zähler der Wohnung sollte mehr
+  Tage decken, als dort jemand wohnte. Die Folge war der Hinweis, der Zähler decke nicht die ganze Zeit ab (etwa „304 von 335
+  Tagen“), und der Rest des Hauptzählers blieb als abziehbarer Anteil beim Vermieter, statt Eigenanteil der selbstgenutzten
+  Wohnung ohne eigenen Zähler zu sein. Jetzt zählt jeder Tag je Wohnung einmal; der private Anteil steigt. Umgekehrt bei einer
+  Wohnung, deren Nutzung im Lauf des Zeitraums wechselte, während dort ein Mieter wohnte (zeitweise außerhalb der
+  Abrechnungseinheit, gleich ob am Anfang oder am Ende, oder zeitweise als selbstgenutzt eingetragen): Verlangt wurden vom
+  Zähler nur die Tage, für die der Mieter Kosten trägt, und er galt als lückenlos, auch wenn er für die übrige bewohnte Zeit
+  fehlte. Jetzt zählen die bewohnten Tage, wie bei einer Wohnung, die das ganze Jahr außerhalb ist: Fehlt ein Teil, erscheint
+  der Hinweis, der Rest bleibt als abziehbarer Anteil beim Vermieter, und der private Anteil sinkt (im Beispiel von 800 € auf
+  0 €). Dasselbe gilt für eine Kostenposition mit Bezugszähler, deren Rest Ihr Eigenanteil ist. Die Anteile der Mieter an der
+  Position können sich dabei um einen Cent beim Runden verschieben. Abgeschlossene Abrechnungen bleiben, wie sie sind, und mit
+  ihnen der Eigenanteil in der Anlage V ihres Jahres. Für ein Jahr, dessen Abrechnung noch nicht abgeschlossen ist, sehen Sie
+  die Anlage V bitte in beiden Fällen neu an. Betroffen ist auch Version 0.29.0
+  ([#1408](https://github.com/speedone/mietfuchs/issues/1408)).
 - **Zwei Zählerwechsel am selben Tag: Der Verbrauch hing an der Reihenfolge, in der sie eingetragen wurden.** Wurde ein Zähler
   an einem Tag zweimal gewechselt (etwa von 1.300 auf 0 und gleich danach von 0 auf 500) und der zweite Wechsel zuerst
   eingetragen, rechnete Mietfuchs einen negativen Verbrauch und ließ eine weitere Menge unverteilt; ändern ließ sich die

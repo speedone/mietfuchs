@@ -382,20 +382,35 @@ export function overlapMeterStock(seed: number): { source: BranchStock, year: nu
   const rented = chance(1 / 3)
   const leaves = chance(1 / 3)
   const [first, second, other] = [int(20, 80), int(10, 60), int(20, 90)]
+  // Die Gegenrichtung zu #1408, mit eigenen Würfeln (die übrigen Bestände bleiben, wie sie sind): eine Wohnung, in der das ganze
+  // Jahr ein Mieter wohnt, die aber erst ab einem Monatsersten mitrechnet oder zwischendurch als selbstgenutzt eingetragen ist,
+  // und deren Zähler nur die Zeit deckt, für die der Mieter Kosten trägt. 0.29.0 hielt ihn für lückenlos. In diesen Beständen
+  // überschneiden sich die zwei Mietverhältnisse nicht (der Vormieter zieht im Monat davor aus): Sonst hätte 0.29.0 schon wegen
+  // der Überschneidung eine Lücke gesehen, und die Gegenrichtung zeigte sich nie.
+  const mirror = dice(seed, 7140801)
+  const joins = mirror.chance(1 / 3)
+  const joinMonth = String(mirror.int(3, 6)).padStart(2, '0')
+  const between = !joins && mirror.chance(1 / 4)
   return {
     year,
     source: {
       properties: [property()],
       units: [unit('a'), unit('doppelt'), unit('eigen', { participates: false, selfUsed: true, selfPersons: int(1, 3) }), ...(rented ? [unit('ohne')] : []),
-        ...(leaves ? [unit('spaeter', { usageChanges: [{ from: `${year}-01-02`, usage: 'ausgenommen' }] })] : [])],
-      tenancies: [tenant('t-a', 'a', `${year - 2}-01-01`, null), tenant('t-vor', 'doppelt', `${year - 2}-01-01`, `${year}-${month}-${some(['15', '28'])}`), tenant('t-nach', 'doppelt', `${year}-${month}-01`, left),
-        ...(rented ? [tenant('t-ohne', 'ohne', `${year - 1}-01-01`, null)] : []), ...(leaves ? [tenant('t-spaeter', 'spaeter', `${year - 2}-01-01`, `${year}-07-31`)] : [])],
+        ...(leaves ? [unit('spaeter', { usageChanges: [{ from: `${year}-01-02`, usage: 'ausgenommen' }] })] : []),
+        ...(joins ? [unit('frueher', { participates: false, usageChanges: [{ from: `${year}-${joinMonth}-01`, usage: 'vermietet' }] })] : []),
+        ...(between ? [unit('zwischen', { usageChanges: [{ from: `${year}-03-01`, usage: 'eigen' }, { from: `${year}-04-01`, usage: 'vermietet' }] })] : [])],
+      tenancies: [tenant('t-a', 'a', `${year - 2}-01-01`, null), tenant('t-vor', 'doppelt', `${year - 2}-01-01`, `${year}-${joins || between ? String(Number(month) - 1).padStart(2, '0') : month}-${some(['15', '28'])}`), tenant('t-nach', 'doppelt', `${year}-${month}-01`, left),
+        ...(rented ? [tenant('t-ohne', 'ohne', `${year - 1}-01-01`, null)] : []), ...(leaves ? [tenant('t-spaeter', 'spaeter', `${year - 2}-01-01`, `${year}-07-31`)] : []),
+        ...(joins ? [tenant('t-frueher', 'frueher', `${year - 2}-01-01`, null)] : []), ...(between ? [tenant('t-zwischen', 'zwischen', `${year - 2}-01-01`, null)] : [])],
       costItems: [item('wasser', {}), item('garten', { category: 'Gartenpflege', key: 'area' })],
-      meters: [meter('z-haupt', null), meter('z-a', 'a'), meter('z-doppelt', 'doppelt'), ...(leaves ? [meter('z-spaeter', 'spaeter')] : [])],
+      meters: [meter('z-haupt', null), meter('z-a', 'a'), meter('z-doppelt', 'doppelt'), ...(leaves ? [meter('z-spaeter', 'spaeter')] : []),
+        ...(joins ? [meter('z-frueher', 'frueher')] : []), ...(between ? [meter('z-zwischen', 'zwischen')] : [])],
       readings: [{ meterId: 'z-haupt', date: before, value: 1000 }, { meterId: 'z-haupt', date: last, value: 1000 + first + second + other + int(20, 200) },
         { meterId: 'z-a', date: before, value: 0 }, { meterId: 'z-a', date: last, value: other },
         { meterId: 'z-doppelt', date: before, value: 100 }, { meterId: 'z-doppelt', date: `${year}-${month}-01`, value: 100 + first }, { meterId: 'z-doppelt', date: left, value: 100 + first + second },
-        ...(leaves ? [{ meterId: 'z-spaeter', date: before, value: 0 }, { meterId: 'z-spaeter', date: `${year}-04-10`, value: 12 }] : [])],
+        ...(leaves ? [{ meterId: 'z-spaeter', date: before, value: 0 }, { meterId: 'z-spaeter', date: `${year}-04-10`, value: 12 }] : []),
+        ...(joins ? [{ meterId: 'z-frueher', date: `${year}-${joinMonth}-01`, value: 0 }, { meterId: 'z-frueher', date: last, value: mirror.int(5, 40) }] : []),
+        ...(between ? [{ meterId: 'z-zwischen', date: before, value: 0 }, { meterId: 'z-zwischen', date: `${year}-02-28`, value: mirror.int(5, 20) }] : [])],
       payments: [], closedSettlements: [],
     } as BranchStock,
   }
