@@ -15,6 +15,7 @@ import { openItemsView, type OpenItemsPart } from './openItemsView'
 import { EMPTY_REPORT_FILTER } from './reportFilter'
 import { claimBody, claimFormOf } from './tenantClaimForm'
 import { claimPaymentFormOf, claimRowView, claimsLedgerYear, claimTargetText, otherClaimsForYear, unreadableClaimText } from './tenantClaimsView'
+import { claimsNotTaxedText } from './taxIncome'
 import type { CustomReminder, InstallmentPlanView, RentLedger, RentLedgerRow, TenantClaimView, UpcomingDeadline } from './types'
 import { upcomingIntro, upcomingRows } from './upcomingView'
 
@@ -111,4 +112,17 @@ test('„Offene Posten“: die Forderung zählt ohne erfundenen Tag; eine ungest
   expect(JSON.stringify(items)).not.toMatch(GARBLED)
   // Ohne lesbares „Vereinbart am“ stundet die Vereinbarung nichts: der ganze Betrag ist Rückstand
   expect(view(plan({ agreedOn: BAD, agreedOnUnreadable: true }), 60000).items.reduce((a, i) => a + i.openCents, 0)).toBe(60000 + 13000)
+})
+
+test('Raten über einen Rückstand, der ohne lesbaren Tag nicht zählt: „nicht bestimmbar“ mit Grund und Weg, nirgends „bezahlt“', () => {
+  const p = plan({ subject: 'claim', label: 'Mietrückstand: Stand', openCents: 0, undetermined: true, rates: [{ dueOn: '2026-02-01', cents: 60000, paidCents: 0, state: 'undetermined' }] })
+  render(<PlanList plans={[p]} canCreate={false} onNew={() => {}} onEdit={() => {}} onPrint={() => {}} today={TODAY} onPay={() => {}} propertyId="p" />)
+  expect(document.body.textContent).toMatch(/nicht bestimmbar.*Datum des Rückstands.*„Sonstige Forderungen“/)
+  expect(document.body.textContent).not.toMatch(/bezahlt|Vereinbarung prüfen/)
+  expect(screen.queryByRole('button', { name: /Zahlung erfassen/ })).toBeNull()
+})
+
+test('Steuerseite: nennt nicht steuerbare Forderungen, deren Datum nicht lesbar ist, beim Namen', () => {
+  expect(claimsNotTaxedText(5000, [{ tenantName: 'Becker', reason: 'Tür ersetzt', stored: BAD }])).toMatch(/„Tür ersetzt“ \(Becker, gespeichert „2026-13-01“\).*Mietkonto/)
+  expect(claimsNotTaxedText(5000)).not.toMatch(/lesbar/)
 })

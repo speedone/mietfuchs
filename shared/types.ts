@@ -901,7 +901,8 @@ export type InstallmentPlan = {
 }
 // `overdue`: ab dem Tag nach dem Fälligkeitstag nicht ganz gezahlt; `partial`: zum Teil gezahlt und noch nicht fällig.
 // `untracked` (#1185): Der ganze Rest der Rate liegt auf Monaten, die das Mietkonto nicht mehr führt.
-export type InstallmentRateState = 'paid' | 'partial' | 'open' | 'overdue' | 'untracked'
+export type UndatedClaim = { tenantName: string; reason: string; stored: string }
+export type InstallmentRateState = 'paid' | 'partial' | 'open' | 'overdue' | 'untracked' | 'undetermined'
 // `untrackedCents` (#1185): dieser Teil der Rate, weder gezahlt noch offen; offen ist `rateOpenCents` (shared/installments.ts).
 // `dueOnUnreadable` (#1395): `dueOn` ist kein Tag des Kalenders und steht wie gespeichert da; die Rate ist dann nie überfällig.
 export type InstallmentRateView = InstallmentRate & { paidCents: number; untrackedCents?: number; state: InstallmentRateState; dueOnUnreadable?: true }
@@ -925,6 +926,9 @@ export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   // Der Gegenstand ist weniger offen, als die Raten noch verlangen (Durchsicht S1): offen und überfällig sind darauf
   // gedeckelt, die Oberfläche bittet, die Vereinbarung zu prüfen. Fehlt sonst.
   capped?: true
+  // #1395: Raten über einen Mietrückstand, der ohne lesbaren Tag nicht zählt (`TenantClaimView.uncounted`). Offen und überfällig
+  // sind 0, `paidCents` sind die Zahlungen seit der Vereinbarung, und jede Rate steht auf `undetermined`.
+  undetermined?: true
   // Nur mit `capped`: was Zahlungen seit der Vereinbarung davon belegen, weniger als `paidCents`
   explainedCents?: number
   // Nur mit `capped` und bei `arrears` (#1289): der Teil, der nicht gezahlt ist und sich nur noch über die Abrechnung verlangen lässt
@@ -3458,6 +3462,8 @@ export type TaxReceived = {
   // Zahlungen auf Forderungen, die als nicht steuerbar markiert sind (Ersatz eines Substanzschadens); nicht in
   // `totalCents`, nur für den Hinweis. Nur ≠ 0.
   claimsNotTaxedCents?: number
+  // #1397: davon Forderungen, deren gespeicherter Tag keiner ist; setzt die Route, nicht der Rechenkern
+  claimsNotTaxedUndated?: UndatedClaim[]
   // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` +
   // `smallRepairCents` + `claimCents` + `arrearsClaimCents` (Durchsicht von #312 PR 3, S1: eine Quelle für die maßgebliche Summe;
   // Kleinreparaturen #982, Forderungen #900).

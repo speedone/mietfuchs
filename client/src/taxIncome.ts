@@ -13,10 +13,11 @@
 //   die Inklusivmiete schon steckt), nicht Kaltmiete ohne Inklusivmiete.
 // - Mit Angehörigen zeigen 15/18 und 20 Ist und Soll ohne sie, 19 und 22 ihr Soll (vom Server, `received.relatives`,
 //   Durchsicht S4); jede „davon“-Zeile gehört nur zu ihrer Zeile.
-import type { TaxReceived, TaxReport } from './types'
+import type { TaxReceived, TaxReport, UndatedClaim } from './types'
 import { anlageVLines, type Line } from './anlageV'
 import { incomeLines, parkingIncome } from '../../shared/taxIncomeLines.ts'
 import { fmtDate, fmtEuro } from './api'
+import { andList } from '../../shared/wording.ts'
 import { germanDate, LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { bgbRentDueAtStart } from '../../shared/law/bgb-betrkv.ts'
@@ -245,7 +246,7 @@ export function arrearsClaimsText(cents: number | undefined, vatCents: number | 
     (vatCents ? ` Darin stecken bis zu ${fmtEuro(vatCents)} Umsatzsteuer, wenn der Rückstand ganz aus Miete mit Umsatzsteuer besteht; bei der vereinnahmten Umsatzsteuer steht sie nicht.` : '')
 }
 
-export function claimsNotTaxedText(cents: number | undefined): string | null {
+export function claimsNotTaxedText(cents: number | undefined, undated: readonly UndatedClaim[] = []): string | null {
   if (!cents) return null
-  return `Auf Forderungen gezahlt, als nicht steuerbar markiert: ${fmtEuro(cents)}. Ersatz für einen Wertverlust, den Sie nicht beseitigen lassen, ist in der Regel keine Einnahme, außer der Schaden hat zu einer Absetzung für außergewöhnliche Abnutzung (AfaA) geführt. Ersetzt die Zahlung Kosten, die Sie absetzen (Reparatur, neues Schloss), oder gab es eine solche Absetzung, markieren Sie die Forderung als steuerbar. Aus der Kaution verrechnet zählt immer.`
+  return `Auf Forderungen gezahlt, als nicht steuerbar markiert: ${fmtEuro(cents)}. Ersatz für einen Wertverlust, den Sie nicht beseitigen lassen, ist in der Regel keine Einnahme, außer der Schaden hat zu einer Absetzung für außergewöhnliche Abnutzung (AfaA) geführt. Ersetzt die Zahlung Kosten, die Sie absetzen (Reparatur, neues Schloss), oder gab es eine solche Absetzung, markieren Sie die Forderung als steuerbar. Aus der Kaution verrechnet zählt immer.${undated.length === 0 ? '' : ` Bei ${andList(undated.map((c) => `„${c.reason}“ (${c.tenantName}, gespeichert „${c.stored}“)`))} ist das Datum nicht lesbar; tragen Sie es im Mietkonto unter „Sonstige Forderungen“ neu ein.`}`
 }

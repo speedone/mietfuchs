@@ -29,7 +29,7 @@ const payableCents = (plan: InstallmentPlanView, k: number): number => {
 // Fällig (am Tag der Fälligkeit oder danach) und noch nicht gedeckt.
 export function payableRate(plan: InstallmentPlanView, k: number, today: string): boolean {
   const r = plan.rates[k]
-  return r !== undefined && r.state !== 'paid' && !r.dueOnUnreadable && compareText(r.dueOn, today) <= 0 && payableCents(plan, k) > 0
+  return r !== undefined && r.state !== 'paid' && r.state !== 'undetermined' && !r.dueOnUnreadable && compareText(r.dueOn, today) <= 0 && payableCents(plan, k) > 0
 }
 
 export const MANUAL_RATE_TEXT = 'Für diese Rate kann Mietfuchs keine Zahlung vorschlagen, die sicher ganz auf die Vereinbarung geht '

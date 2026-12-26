@@ -165,13 +165,13 @@ export const getRentAccount = describeAction({
 })
 
 // ---------- Ratenvereinbarungen ----------
-export const RateStateSchema = z.enum(['paid', 'partial', 'open', 'overdue', 'untracked'])
+export const RateStateSchema = z.enum(['paid', 'partial', 'open', 'overdue', 'untracked', 'undetermined'])
 const rateFields = {
   dueOn: day.nullable().describe('Tag, an dem die Rate fällig ist; null, wenn der gespeicherte Tag nicht im Kalender steht (die Rate ist dann nie überfällig)'),
   amountCents: cents('Höhe der Rate'),
   settledCents: cents('davon erledigt, durch Zahlung oder anders (vereinbart minus offen); was gezahlt ist, sagt bei einer Ratenvereinbarung deren paidCents,'),
   openCents: cents('davon offen'),
-  state: RateStateSchema.describe('paid ganz erledigt, partial zum Teil erledigt und nicht überfällig, open offen und nicht überfällig, overdue überfällig, untracked für Monate, die Mietfuchs nicht mehr führt'),
+  state: RateStateSchema.describe('paid ganz erledigt, partial zum Teil erledigt und nicht überfällig, open offen und nicht überfällig, overdue überfällig, untracked für Monate, die Mietfuchs nicht mehr führt, undetermined nicht bestimmbar, weil das gespeicherte Datum des Mietrückstands nicht im Kalender steht (settledCents und openCents sind dann 0)'),
 }
 export const RateSchema = z.object(rateFields).meta({ id: 'InstallmentRate' })
 export const InstallmentSubjectSchema = z.enum(['settlement', 'arrears', 'claim'])

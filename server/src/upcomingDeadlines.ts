@@ -518,6 +518,8 @@ function unreadableClaimItems(claims: readonly TenantClaimView[], today: string,
 // Eine Rate ohne lesbaren Tag (#1395) hat keinen Termin: nur im Cockpit, mit dem gespeicherten Wert.
 function installmentItems(plans: readonly InstallmentPlanView[], today: string, until: string, calendar: boolean, items: UpcomingDeadline[]): void {
   for (const p of plans) {
+    // Auf den Rückstand selbst weist schon `unreadableClaimItems` hin
+    if (p.undetermined) continue
     p.rates.forEach((r, k) => {
       const openCents = rateOpenCents(r)
       if (r.dueOnUnreadable) {

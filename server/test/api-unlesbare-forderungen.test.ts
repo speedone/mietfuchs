@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import type { CustomReminder, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Property, RentLedger, StoredTenantClaim, TaxOverview, TaxReport, TenantClaims, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { CustomReminder, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Payment, Property, RentLedger, StoredTenantClaim, TaxOverview, TaxReport, TenantClaims, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { databaseFile } from '../src/db/open.ts'
 import { withEnv, type Server } from '../testing/api.ts'
 import { call, createKey } from '../testing/apiV1.ts'
@@ -206,5 +206,67 @@ test('nicht steuerbare Forderung mit unlesbarem Tag bleibt für die Steuer nicht
   const valid = await all()
   assert.equal(valid[0].income.received?.claimsNotTaxedCents, 10_000)
   sql(s, 'UPDATE tenant_claims SET date = ? WHERE id = ?', BAD, claim.id)
-  assert.deepEqual(await all(), valid)
+  const [report, overview] = await all()
+  assert.deepEqual(overview, valid[1])
+  const { claimsNotTaxedUndated, ...received } = report.income.received ?? assert.fail('keine Zahlungen')
+  assert.deepEqual({ ...report, income: { ...report.income, received } }, valid[0])
+  assert.deepEqual(claimsNotTaxedUndated, [{ tenantName: 'Adler', reason: 'Tür ersetzt', stored: BAD }])
+}))
+
+// Nachprüfung zu M2: ein Rückstand aus einem anderen Programm mit Zahlung, Tag unlesbar
+async function undatedArrears(s: Server) {
+  const { a, propertyId } = await house(s)
+  await post(s, '/api/payments', { tenancyId: a.id, date: '2025-01-02', amountCents: 100, kind: 'rent' })
+  await ok(await json(s, 'PUT', `/api/properties/${propertyId}`, { rentElsewhere: true, rentElsewhereFrom: '2026-01', confirmRentElsewhere: true }))
+  // Den Monat wählt die Oberfläche; hier soll das Mietkonto das ganze Jahr 2025 führen
+  sql(s, "UPDATE properties SET rent_elsewhere_from = '2026-01' WHERE id = ?", propertyId)
+  const claim = await claimOf(s, a.id, { kind: 'arrears', date: '2026-01-31', amountCents: 50_000, reason: 'Stand' })
+  const designation = `forderung:${claim.id}`
+  const paid = await post<Payment>(s, '/api/payments', { tenancyId: a.id, date: '2026-02-01', amountCents: 5_000, kind: 'tenantClaim', designatedClaim: designation })
+  const garble = () => sql(s, 'UPDATE tenant_claims SET date = ? WHERE id = ?', BAD, claim.id)
+  return { a, propertyId, claim, designation, paid, garble }
+}
+
+test('Raten über einen Rückstand, der ohne lesbaren Tag nicht zählt: Stand nicht bestimmbar statt „bezahlt“, nichts zu prüfen, keine Termine', () => withEnv(NOW, async (s) => {
+  const { a, propertyId, designation, garble } = await undatedArrears(s)
+  await post(s, '/api/installment-plans', { tenancyId: a.id, subject: 'claim', designation, agreedOn: '2026-02-02', rates: [{ dueOn: '2026-02-10', cents: 20_000 }, { dueOn: '2026-03-10', cents: 25_000 }] })
+  garble()
+  const v = (await s.api<InstallmentPlanView[]>('/api/installment-plans'))[0] ?? assert.fail('Vereinbarung fehlt')
+  assert.deepEqual([v.undetermined, v.capped, v.paidCents, v.openCents, v.overdueCents], [true, undefined, 0, 0, 0])
+  assert.deepEqual(v.rates.map((r) => [r.state, r.paidCents, r.cents]), [['undetermined', 0, 20_000], ['undetermined', 0, 25_000]])
+  assert.deepEqual((await upcoming(s)).filter((i) => i.kind === 'installment'), [])
+  const { key } = await createKey(s)
+  const res = await call(s, key, `/properties/${propertyId}/installment-plans`)
+  assert.equal(res.status, 200, res.text)
+  const [p] = (JSON.parse(res.text) as { plans: { needsReview: boolean; openCents: number; rates: { state: string; openCents: number }[] }[] }).plans
+  assert.deepEqual([p?.needsReview, p?.openCents, p?.rates.map((r) => [r.state, r.openCents])], [false, 0, [['undetermined', 0], ['undetermined', 0]]])
+}))
+
+test('wahrer Tag in einem Monat, den das Mietkonto führt: speichern geht, der Rückstand gilt als abgelöst, seine Zahlung bleibt', () => withEnv(NOW, async (s) => {
+  const { a, claim, garble, paid } = await undatedArrears(s)
+  const arrears = async () => (await s.api<RentLedger>('/api/rentledger/2025')).rows.find((r) => r.tenancyId === a.id)?.arrearsCents
+  const before = await arrears()
+  const body = { tenancyId: a.id, kind: 'arrears', date: '2025-05-31', amountCents: 50_000, reason: 'Stand', damageId: null, taxable: true, note: null }
+  // Mit lesbarem Tag bleibt es beim Nein: Der Rest stünde sonst nirgends mehr
+  await ok(await json(s, 'PUT', `/api/tenant-claims/${claim.id}`, body), 409)
+  garble()
+  await ok(await json(s, 'PUT', `/api/tenant-claims/${claim.id}`, body))
+  const view = await s.api<TenantClaims>('/api/tenant-claims')
+  assert.deepEqual([view.unreadable, view.stale, view.claims.map((c) => [c.date, c.superseded, c.openCents, c.payments.map((p) => p.paymentId)])], [undefined, [], [['2025-05-31', true, 0, [paid.id]]]])
+  assert.equal(await arrears(), before)
+}))
+
+test('gebuchte Zahlung und Verrechnung auf einen Rückstand ohne lesbaren Tag: mehr wird abgelehnt wie eine neue, Notiz und weniger gehen', () => withEnv(NOW, async (s) => {
+  const { a, designation, garble, paid } = await undatedArrears(s)
+  await post(s, '/api/deposit-entries', { tenancyId: a.id, kind: 'received', date: '2025-01-02', amountCents: 20_000 })
+  const entry = { tenancyId: a.id, kind: 'applied', purpose: 'rent', date: '2026-02-03', amountCents: 1_000, designatedClaim: designation }
+  const offset = await post<{ id: string }>(s, '/api/deposit-entries', entry)
+  garble()
+  for (const [url, body] of [[`/api/payments/${paid.id}`, { ...paid, amountCents: 5_100 }], [`/api/deposit-entries/${offset.id}`, { ...entry, amountCents: 1_100 }]] as const) {
+    const res = await json(s, 'PUT', url, body)
+    assert.equal(res.status, 400, url)
+    assert.match(((await res.json()) as { error: string }).error, /„2026-13-01“.*doppelt/)
+  }
+  await ok(await json(s, 'PUT', `/api/payments/${paid.id}`, { ...paid, note: 'x' }))
+  await ok(await json(s, 'PUT', `/api/payments/${paid.id}`, { ...paid, amountCents: 4_900 }))
 }))
