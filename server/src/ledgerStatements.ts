@@ -19,6 +19,7 @@ import { tenantSentAt } from '../../shared/sentAt.ts'
 import { creditedByTenancy, creditedOf } from './absorbedPrepayments.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement } from './calc.ts'
+import { unitsById } from './kernel/context.ts'
 import { wayOf, type Snapshot } from './snapshot.ts'
 
 export type ClosedForLedger = { period: PeriodKey; sentAt: string | null; dispatches?: SettlementDispatch[]; settlement: unknown; closedAt?: string }
@@ -58,7 +59,7 @@ export function ledgerStatementsFor(
   if (first === null || compareText(first, until) > 0) return []
   const rules = snapshot.objectRules ?? rulesOf(null)
   const plants = (snapshot.heatingPlants ?? []).map((p) => ({ plant: p, way: wayOf(p) }))
-  const unitById = new Map(snapshot.units.map((u) => [u.id, u]))
+  const unitById = unitsById(snapshot.units)
   const tenancyById = new Map(snapshot.tenancies.map((t) => [t.id, t]))
   // Die Anlage, die die Wohnung eines Mietverhältnisses versorgt (wie im Hinweis `prepayment.arrears` in calc.ts).
   const plantOf = (tenancyId: string) => {
