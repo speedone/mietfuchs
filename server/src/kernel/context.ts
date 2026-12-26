@@ -476,9 +476,11 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
   // Wie viele Tage des Jahres ein Zähler der Einheit abdecken muss: das ganze Jahr bei einer
   // selbstgenutzten, sonst die Tage ihrer Mietverhältnisse.
   // Mit Wechsel im Zeitraum (#259): die Tage der Eigennutzung und der vermieteten Mietverhältnisse.
+  // **Jeder Tag zählt je Wohnung einmal** (#1408, `occupiedDays`): Überschneiden sich zwei Mietverhältnisse, ist die Wohnung in
+  // dieser Zeit nicht doppelt bewohnt; sonst gälte ein Zähler, der jeden bewohnten Tag deckt, als lückenhaft.
   const neededDays = (u: SnapshotUnit) => usageIn(u).phased
-    ? Math.min(diy, usageIn(u).self + tenancies.cost.filter((t) => t.unitId === u.id).reduce((a, t) => a + t.days, 0))
-    : u.selfUsed ? diy : Math.min(diy, tenancies.inPeriod.filter((t) => t.unitId === u.id).reduce((a, t) => a + t.days, 0))
+    ? Math.min(diy, usageIn(u).self + occupiedDays(tenancies.cost.filter((t) => t.unitId === u.id), yFrom, yTo))
+    : u.selfUsed ? diy : Math.min(diy, occupiedDays(tenancies.inPeriod.filter((t) => t.unitId === u.id), yFrom, yTo))
   // `only`: die Teilnehmer einer Position (#94); ohne sie alle Wohnungszähler wie bisher.
   // `basisOnes`: die Wohnungen der Verteilbasis.
   // Zähler der Heizanlage selbst (Gaszähler, Wärmezähler am Speicher; Heizung PR 4) haben keine
