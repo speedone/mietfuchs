@@ -385,3 +385,25 @@ test('Nach Verbrauch mit Hauptzähler: Ein Zimmer hat einen Zähler, sobald der 
   assert.deepEqual(settled(warm, 'w'), { A: 6400000, selfUse: 5600000 })
   assert.equal(shareOf(report(warm), 'w'), ownedShare({ cents: 6400000, owned: 10, year: 40 }, { cents: 5600000, owned: 3 + 2 * 184 / 365 + 1, year: 35 }))
 })
+
+test('Wohnung mit Zimmern zeitweise außerhalb: In der Zeit ohne Zimmer in der Basis zählt sie nicht als Einheit (#1410)', () => {
+  // 1.200 € über das Jahr, verkauft zum 31.10. (Besitzzeit 304 Tage). A wohnt das ganze Jahr. Die Wohnung mit zwei Zimmern ist bis
+  // 30.06. vermietet und ab 01.07. außerhalb der Abrechnungseinheit. Bis 30.06. (181 Tage) teilen sich A und die Wohnung die
+  // Kosten je zur Hälfte: 1.200 € × 181/365 / 2 = 297,53 €, je Zimmer 148,77 €. Ab 01.07. (184 Tage) trägt A allein, 604,93 €.
+  // In der Besitzzeit: A 297,53 € + 1.200 € × 123/365 (Juli bis Oktober) = 701,91 €, die Zimmer 297,53 €, zusammen 999,44 €
+  // = 1.200 € × 304/365. Anteil A = 1.200 € × 701,91 / 999,44 = 842,77 €.
+  // So nach Einheiten, nach Geräten (A 2 Melder, die Wohnung 2) und laut Gemeinschaftsabrechnung nach Wohneinheiten.
+  const sold = { properties: [{ id: H, kind: 'mfh' as const, cableBuiltBeforeDec2021: null, archivedOn: '2026-10-15', archiveReason: 'verkauft' as const }] }
+  const out = [{ from: '2026-07-01', usage: 'ausgenommen' as const }]
+  const units = [unit('uA', CHEAP), unit('wg', { areaM2: 40 }), unit('uZ1', { areaM2: 20, parentUnitId: 'wg', usageChanges: out }), unit('uZ2', { areaM2: 20, parentUnitId: 'wg', usageChanges: out })]
+  const tenancies = [tenancy('A'), tenancy('Z1', { end: '2026-06-30' }), tenancy('Z2', { end: '2026-06-30' })]
+  const items = [item('e', { key: 'units' }), item('d', { key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten' }), item('g', { key: 'external', externalBasis: { measure: 'units', total: 2, totalCents: 120000 } })]
+  const s = stock(units, tenancies, items, { ...sold, equipment: [device('a', 'uA', 2), device('w', 'wg', 2)] })
+  const r = report(s)
+  for (const id of ['e', 'd', 'g']) {
+    assert.deepEqual(settled(s, id), { A: 90246, Z1: 14877, Z2: 14877 }, id)
+    assert.equal(shareOf(r, id), ownedShare({ cents: 90246, owned: 181 / 2 + 123, year: 181 / 2 + 184 }, { cents: 14877, owned: 1, year: 1 }, { cents: 14877, owned: 1, year: 1 }), id)
+  }
+  // Mit den auf ganze Cent gerundeten Anteilen der Abrechnung sind es 842,76 €.
+  assert.equal(shareOf(r, 'e'), 84276)
+})
