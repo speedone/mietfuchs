@@ -27,7 +27,7 @@ export const FAULT_FILES: readonly string[] = [...KERNEL_FILES, ...EXTRA_FILES.f
 // Der Name einer Datei, wie ein Mensch ihn liest und wie Git ihn kennt.
 export const repoPath = (file: string): string => path.posix.normalize(`server/src/${file}`)
 
-export type FaultKind = 'rechenzeichen' | 'vergleich' | 'gleichheit' | 'plusminus1' | 'faktor' | 'bedingung' | 'rueckfall' | 'seiten' | 'summand'
+export type FaultKind = 'rechenzeichen' | 'vergleich' | 'gleichheit' | 'plusminus1' | 'faktor' | 'bedingung' | 'rueckfall' | 'seiten' | 'summand' | 'grenze' | 'argumente' | 'aufruf' | 'verneinung'
 export const FAULT_KINDS: Record<FaultKind, string> = {
   rechenzeichen: 'Rechenzeichen getauscht (+ und -, * und /)',
   vergleich: 'Vergleich mit statt ohne Gleichheit und umgekehrt',
@@ -38,7 +38,14 @@ export const FAULT_KINDS: Record<FaultKind, string> = {
   rueckfall: 'Rückfallwert geändert',
   seiten: 'Seiten vertauscht (a - b, a / b, min und max, und/oder)',
   summand: 'Summand weggelassen',
+  grenze: 'falsches Ende einer Spanne (from und to, start und end, first und last)',
+  argumente: 'zwei Argumente eines Aufrufs vertauscht',
+  aufruf: 'Aufruf weggelassen (der Tag davor oder danach, Tage oder Monate dazu, Runden)',
+  verneinung: 'Verneinung weggelassen',
 }
+// Die zweite Runde (#1340): Arten, die bei der ersten Messung eines Schritts noch nicht dabei waren. Mit ihnen lässt sich
+// prüfen, ob Fälle, die für die Fehler der ersten Runde gebaut wurden, auch andere Fehler auf denselben Zeilen finden.
+export const SECOND_ROUND: readonly FaultKind[] = ['grenze', 'argumente', 'aufruf', 'verneinung']
 // `start` und `end` sind Stellen im Quelltext der Datei (das Abstreifen der Typen verschiebt nichts); `text` steht danach dort.
 // `equivalent`: Der Fehler ändert nachweislich nie ein Ergebnis, mit dem Grund; er wird nicht eingebaut und nicht gezählt.
 export type Fault = { id: string, file: string, line: number, start: number, end: number, text: string, kind: FaultKind, was: string, area: string, equivalent?: string }
@@ -120,6 +127,7 @@ export function codeOnly(source: string): { js: string, code: string } {
 const TEXT_LINE = /`|'[^']{25,}'|"[^"]{25,}"|\b(warn|makeNotice|notTaken|noBasis|problems\.push|texts\.push|reasons\.push|gaps\.push)\(/
 
 const OPERAND = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`
+const ENDS: readonly (readonly [string, string])[] = [['from', 'to'], ['to', 'from'], ['start', 'end'], ['end', 'start'], ['first', 'last'], ['last', 'first'], ['yFrom', 'yTo'], ['yTo', 'yFrom']]
 type Rule = { kind: FaultKind, pattern: RegExp, make: (m: RegExpExecArray) => { at: number, length: number, text: string }[] }
 const swap = (kind: FaultKind, from: string, to: string): Rule => ({
   kind, pattern: new RegExp(`(?<=[\\w)\\]]) ${from.replace(/[*+?|]/g, '\\$&')} (?=[\\w(\\[!-])`, 'g'), make: (m) => [{ at: m.index + 1, length: from.length, text: to }],
@@ -139,6 +147,30 @@ const RULES: Rule[] = [
   { kind: 'seiten', pattern: new RegExp(`(?<![\\w.$)\\]] ?[-+*/] |[\\w.$)\\]])(${OPERAND}) (-|/) (${OPERAND})(?![\\w.$(\\[]| [*/])`, 'g'), make: (m) => [{ at: m.index, length: m[0].length, text: `${m[3]} ${m[2]} ${m[1]}` }] },
   { kind: 'seiten', pattern: /\bMath\.(min|max|floor|ceil)\(/g, make: (m) => [{ at: m.index, length: m[0].length, text: `Math.${{ min: 'max', max: 'min', floor: 'ceil', ceil: 'floor' }[m[1] ?? ''] ?? ''}(` }] },
   { kind: 'summand', pattern: new RegExp(`(?<=[\\w)\\]]) \\+ ${OPERAND}(?![\\w.$(\\[]| [*/])`, 'g'), make: (m) => [{ at: m.index, length: m[0].length, text: '' }] },
+  // Das falsche Ende: am Feld (`x.from`), an den Grenzen des Zeitraums und an einem Namen, der für sich steht. Nicht, wo
+  // der Name ein Feld benennt (`from: …`) oder zugewiesen wird; eine Liste `{ from, to }` ergibt keinen gültigen Quelltext.
+  ...ENDS.map(([a, b]): Rule => ({ kind: 'grenze', pattern: new RegExp(`\\.${a}(?![\\w$(])(?! =[^=])`, 'g'), make: (m) => [{ at: m.index, length: m[0].length, text: `.${b}` }] })),
+  ...ENDS.map(([a, b]): Rule => ({ kind: 'grenze', pattern: new RegExp(`(?<![\\w.$?] ?)(?<!(?:const|let|function) )${a}(?![\\w$(]| ?[:=,}][^=]| ?[:,}]$)`, 'g'), make: (m) => [{ at: m.index, length: m[0].length, text: b }] })),
+  // Zwei schlichte Argumente vertauscht. Ohne `Math.min`/`Math.max` (gleichwertig) und ohne die Kopfzeile einer Funktion.
+  { kind: 'argumente', pattern: new RegExp(`(?<!function )(?<![\\w$.])(${OPERAND})\\((${OPERAND}), (${OPERAND})\\)`, 'g'),
+    make: (m) => (m[2] === m[3] || /^(Math\.(min|max)|if|for|while|switch|catch|function|return)$/.test(m[1] ?? '') ? [] : [{ at: m.index, length: m[0].length, text: `${m[1]}(${m[3]}, ${m[2]})` }]) },
+  // Ein Aufruf fällt weg, sein erstes Argument bleibt stehen.
+  { kind: 'aufruf', pattern: /(?<![\w$.])(dayAfter|dayBefore|addDays|addMonths|addDaysStrict|shiftMonths|lastDay|firstDay|Math\.round|Math\.abs)\(/g, make: (m) => {
+    const line = m.input
+    let depth = 1
+    let firstEnd = -1
+    let i = m.index + m[0].length
+    for (; i < line.length && depth > 0; i++) {
+      const c = line[i]
+      if (c === '(' || c === '[' || c === '{') depth++
+      else if (c === ')' || c === ']' || c === '}') depth--
+      else if (c === ',' && depth === 1 && firstEnd < 0) firstEnd = i
+    }
+    if (depth !== 0) return []
+    const inner = line.slice(m.index + m[0].length, firstEnd < 0 ? i - 1 : firstEnd)
+    return inner.trim() === '' ? [] : [{ at: m.index, length: i - m.index, text: `(${inner})` }]
+  } },
+  { kind: 'verneinung', pattern: /(?<![\w$)\]])!(?=[\w$(])/g, make: (m) => [{ at: m.index, length: 1, text: '' }] },
 ]
 
 // Der Bereich einer Stelle für die Auswertung: das Modul, in calc.ts der Abschnitt. `computeSettlement` ist eine
