@@ -236,6 +236,46 @@ test('Nach Geräten: Vom Zimmer außerhalb der Basis zählt nur sein Teil an den
   }
 })
 
+test('Nach Geräten: Ein Gerät ohne Einbaudatum zählt an jedem Tag, eines mit Einbau zur Jahresmitte erst ab dann', () => {
+  // A: 2 Rauchwarnmelder ohne Einbaudatum (730 Gerätetage), B: 2 seit dem 01.07. (368). 1.200 €: A 797,81 €, B 402,19 €.
+  // In der Besitzzeit ab 01.07. hat A 368 seiner 730 Gerätetage (402,19 €), B alle (402,19 €): Anteil A = 600,00 €.
+  const alarm = (id: string, unitId: string, installedOn: string | null): NonNullable<TaxSource['equipment']>[number] =>
+    ({ id, propertyId: H, unitId, kind: 'smokeAlarm', label: 'RWM', quantity: 2, installedOn, removedOn: null, ownership: 'owned', responsible: 'landlord', tenantReimbursed: false })
+  const devices = item('d', { key: 'devices', deviceKind: 'smokeAlarm', category: 'Sonstige Betriebskosten', amountCents: 120000 })
+  const s = stock([tenancy('A'), tenancy('B')], [devices], [], { equipment: [alarm('e1', 'uA', null), alarm('e2', 'uB', '2026-07-01')] })
+  assert.equal(shareOf(report(s, BOUGHT), 'd'), 60000)
+  // Ohne Kauf steht der Anteil des Jahres da: die Kürzung ist 797,81 € mal dem unentgeltlichen Teil.
+  const whole = report(s)
+  const t = cheapTenancy(whole)
+  near((whole.expenses.items.find((i) => i.costItemId === 'd')?.gratuitousCents ?? NaN) / (1 - t.entgeltCents / t.comparisonCents), 79781, 1, 'Anteil im ganzen Jahr')
+})
+
+test('Nach Verbrauch, Zähler der Wohnung nach Personen auf die Zimmer: Ohne einen Personentag trägt kein Zimmer, sein Teil zählt nach Tagen', () => {
+  // A misst 40 m³, die Wohnung mit zwei Zimmern 60 m³, Wasser 1.200 €: A 480 €, die Wohnung 720 €. Beide Zimmer sind mit 0 Personen
+  // vermietet, die Abrechnung findet für die 720 € keine Basis und lässt sie beim Vermieter (außerhalb). Eine eigene Menge hat
+  // dieser Teil nicht, er zählt wie der Durchschnitt der Mieter: 184/365. A 480 € × 184/365 = 241,97 € von 1.200 € × 184/365
+  // = 604,93 €, Anteil A = 480,00 €.
+  const flatWater = (z1: Partial<Tenancy>): TaxSource => stock(
+    [tenancy('A'), tenancy('Z1', { persons: 0, ...z1 }), tenancy('Z2', { persons: 0 })], [{ ...WATER, roomSplit: 'persons' }],
+    [unit('wg', { areaM2: 40 }), unit('uZ1', { areaM2: 20, parentUnitId: 'wg' }), unit('uZ2', { areaM2: 20, parentUnitId: 'wg' })],
+    { meters: waterMeters(['uA', 'wg']), readings: [reading('muA', '2025-12-31', 0), reading('muA', '2026-12-31', 40), reading('mwg', '2025-12-31', 0), reading('mwg', '2026-12-31', 60)] })
+  assert.equal(shareOf(report(flatWater({}), BOUGHT), 'w'), 48000)
+  // Zieht der Mieter von Zimmer 1 erst am 01.10. ein, sind die 273 leeren Tage davor die einzigen Personentage der Wohnung (eine
+  // Person je Leerstandstag): Die 720 € sind Leerstand, davon 92 Tage (Juli bis September) in der Besitzzeit, 720 € × 92/273
+  // = 242,64 €. Anteil A = 1.200 € × 241,97 / (241,97 + 242,64) = 599,18 €.
+  assert.equal(shareOf(report(flatWater({ start: '2026-10-01' }), BOUGHT), 'w'), 59918)
+})
+
+test('Nach Verbrauch mit Teilnehmerliste: Der Teil eines Zimmers außerhalb der Teilnehmer am Zähler seiner Wohnung zählt nach Tagen', () => {
+  // A misst 40 m³, die Wohnung mit zwei gleich großen Zimmern 60 m³, Wasser 1.200 € nur für A und Zimmer 1: A 480 €, je Zimmer
+  // 360 €, der Teil von Zimmer 2 bleibt beim Vermieter (außerhalb). Zimmer 1 ist bis Ende September leer. In der Besitzzeit:
+  // A 480 € × 184/365 = 241,97 €; Mieter Zimmer 1 (92 von 92 Tagen) 90,74 €; Leerstand Zimmer 1 (92 von 273 Tagen) 90,74 €;
+  // Zimmer 2 außerhalb 360 € × 184/365 = 181,48 €. Zusammen 604,93 €, Anteil A = 480,00 €.
+  const s = stock(ROOM_TENANCIES, [{ ...WATER, participantUnitIds: ['uA', 'uZ1'] }], ROOMS,
+    { meters: waterMeters(['uA', 'wg']), readings: [reading('muA', '2025-12-31', 0), reading('muA', '2026-12-31', 40), reading('mwg', '2025-12-31', 0), reading('mwg', '2026-12-31', 60)] })
+  assert.equal(shareOf(report(s, BOUGHT), 'w'), 48000)
+})
+
 // ---------- Verbilligte Vermietung: Tage eines Mietverhältnisses (cheapRent.ts) ----------
 
 test('Eigennutzung an der Grenze: Ein Mietverhältnis, dessen einziger Tag im Jahr schon selbstgenutzt ist, hat keinen vermieteten Tag', () => {
