@@ -145,7 +145,10 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
       const row = rowOf.get(t.id)
       if (!row) continue
       // Das Mietverhältnis in der Besitzzeit: Ein Beginn am Kauftag und einer davor ergeben dasselbe.
-      const own = input.owned ? { start: t.start > owned.from ? t.start : owned.from, end: t.end !== null && t.end < owned.to ? t.end : owned.to } : t
+      // Ein leerer Auszug ('') ist offen, dieselbe Lesart wie in der Abrechnung (`tenancySpan`). Im Betrieb kommt '' nicht bis
+      // hierher, readableDays.ts macht daraus beim Lesen „läuft“.
+      const end = t.end === '' ? null : t.end
+      const own = input.owned ? { start: t.start > owned.from ? t.start : owned.from, end: end !== null && end < owned.to ? end : owned.to } : { start: t.start, end }
       if (own.end !== null && own.end < own.start) continue
       const statement = input.statements?.find((s) => s.tenancyId === t.id && s.scope !== 'heating')
       const exact = input.owned ? sollWithin(row, t, own, year, statement === undefined) : null

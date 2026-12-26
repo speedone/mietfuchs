@@ -8,7 +8,7 @@
 // der in die Besitzzeit fällt; der Anteil eines Mieters an der ganzen Position ist sein Teil durch die Summe aller Teile.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, taxReportFor } from '../src/calc.ts'
+import { computeSettlement, taxReport, taxReportFor } from '../src/calc.ts'
 import { propertyReturnOf } from '../src/propertyReturn.ts'
 import { costDays, monthFactor, ownedShares, vacantRanges, type KeyUsage, type OwnedShareInput } from '../src/ownedWindow.ts'
 import { snapshotFor, type SnapshotCostItem, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
@@ -287,6 +287,20 @@ test('Eigennutzung an der Grenze: Ein Mietverhältnis, dessen einziger Tag im Ja
   }
   assert.equal(days('2026-01-01'), 0)
   assert.equal(days('2026-01-02'), 1)
+})
+
+test('Leerer Auszug: Die verbilligte Vermietung liest ihn als offen wie die Abrechnung, mit und ohne Kauf im Jahr', () => {
+  // Im Betrieb kommt ein leerer Auszug ('') nicht bis zum Kern (readableDays.ts macht beim Lesen „läuft“ daraus); wer den Kern
+  // unmittelbar mit einem solchen Schnappschuss ruft, bekommt dieselbe Zeile wie mit offenem Auszug. 200 € Kaltmiete im Monat
+  // gegen 10.000 € ortsüblich: ohne Kauf 365 Tage und 2.400 € Entgelt, mit Kauf am 01.07. 184 Tage und 1.200 €.
+  for (const [bought, days, entgelt] of [[undefined, 365, 240000], ['2026-07-01', 184, 120000]] as const) {
+    const row = (end: string | null) => {
+      const snap = snapshotFor(withOwned(stock([tenancy('A')], []), bought ? { bought } : {}), H, calendarYearPeriod(YEAR))
+      return cheapTenancy(taxReport({ ...snap, tenancies: snap.tenancies.map((t) => ({ ...t, end })) }))
+    }
+    assert.deepEqual([row(null).days, row(null).entgeltCents], [days, entgelt], String(bought))
+    assert.deepEqual(row(''), row(null), String(bought))
+  }
 })
 
 // ---------- Rendite: Mietverhältnisse des Jahres (propertyReturn.ts) ----------
