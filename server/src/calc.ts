@@ -105,7 +105,7 @@ import { MONTHLY_INFO_GAP_TEXT, monthName, monthRanges } from '../../shared/mont
 import { heatingInfoOf, heatingRulesOf, planByConsumption, type RuleRow } from './heatingInfo.ts'
 import { co2ExemptionOf, co2OffByExemptionOf, exemptionScopeFor, exemptionText as exemptionTextOf } from './co2Exemption.ts'
 import { agreedFixedSelfText, INFO_CONTACTS, INFO_CONTACTS_CHECKED } from '../../shared/heatingInfo.ts'
-import { practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons } from '../../shared/law/practice.ts'
+import { practiceMeterRestHigh, practiceReadingOffWarning } from '../../shared/law/practice.ts'
 import { planMeterRest, selfRestShare } from './meterRest.ts'
 import { standardMisplaced, standardOnlyText } from '../../shared/meterRest.ts'
 import { isInvoicePart, partShare } from '../../shared/splitPart.ts'
@@ -161,7 +161,7 @@ import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import { fmtDay, makeNotice, NOTICE_KINDS, noticeKinds, type NoticeCode } from './kernel/notices.ts'
 import { consumptionInPeriod, coveredDays, daysAfterIn, fmtMeter, isHouseMeter, keyScale, measuresType, meterSegments, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
-import { boundsIn, buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type TenancyWithUnit } from './kernel/context.ts'
+import { boundsIn, buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
@@ -4345,7 +4345,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // erst dort, wo ein Wert wirklich gebraucht wird, damit nur Benutztes einfriert.
   const lawLog = createLawLog(snapshot.lawOverrides ?? [])
   // Die Grundlagen (kernel/context.ts): Zeitraum, Einheiten, Mietverhältnisse, Personentage, Zähler.
-  const ctx = buildContext(snapshot)
+  const ctx = buildContext(snapshot, lawLog)
   const { period, days: diy, label, at, scope, objectRules, plants } = ctx
   // `year` ist das Kalenderjahr des Beginns und steht nur noch im Ergebnis und an den Kabelzeilen (siehe dort).
   const year = snapshot.year
@@ -4444,59 +4444,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const own = tenancies.filter((t) => t.unitId === u.id)
     return own.length > 0 && own.every((t) => !(personDaysInPeriod(t, yFrom, yTo) > 0))
   }
-  // Personentage der selbstgenutzten Wohnungen: in der Zeit der Eigennutzung (#259, ohne Wechsel der ganze
-  // Zeitraum) mit der hinterlegten Personenzahl
-  const selfPersonDays = selfUnits.reduce((a, u) => a + selfPersonsOf(u) * selfDaysOf(u), 0)
-  // Wohnung ist, was Fläche hat oder im Jahr bewohnt ist; eine Einheit ohne Fläche und ohne
-  // Bewohner (Garage, Stellplatz) ist keine. Eine Regel für zwei Fragen: ob das Gebäude unter § 2
-  // HeizkostenV fällt (unten) und ob eine leere Einheit beim Personenschlüssel Leerstand ist (#177).
-  const inhabited = (u: SnapshotUnit) => usageIn(u).phased
-    ? (usageIn(u).self > 0 && selfPersonsOf(u) > 0) || costTenancies.some((t) => t.unitId === u.id && personDaysInPeriod(t, yFrom, yTo) > 0)
-    : u.selfUsed && !u.participates
-    ? selfPersonsOf(u) > 0
-    : tenancies.some((t) => t.unitId === u.id && personDaysInPeriod(t, yFrom, yTo) > 0)
-  const isDwelling = (u: SnapshotUnit) => u.areaM2 > 0 || inhabited(u)
-  // **Leerstand beim Personenschlüssel (#177).** Eine leere Wohnung hat keine Personentage und fiel
-  // deshalb aus der Verteilbasis: Ihr Anteil ging still an die übrigen Mieter, während Fläche und
-  // Einheiten ihn beim Vermieter ließen. Den Leerstand trägt der Vermieter (BGH, Urteil vom
-  // 31.05.2006, VIII ZR 159/05, dort am Flächenschlüssel entschieden; zum Personenschlüssel die
-  // fiktive Person nach BGH VIII ZR 180/12, siehe `practice.vacancy-persons` im Rechtsregister).
-  // Deshalb zählt jede vermietete Wohnung der Verteilbasis für jeden Tag ohne Mietverhältnis mit
-  // `vacancyPersons(u)` Personen; kein Mietverhältnis bekommt diese Tage, ihr Anteil bleibt also
-  // als `vacancy` beim Vermieter. Auch der Leerstand zwischen zwei Mietern zählt.
-  // Ausgenommen sind die selbstgenutzten Wohnungen (die zählen mit ihren eigenen Personen) und
-  // alles, was keine Wohnung ist (`isDwelling`, dieselbe Regel wie bei § 2 HeizkostenV): Eine
-  // Einheit ohne Fläche und ohne Bewohner, leer oder mit 0 Personen vermietet (Garage, Stellplatz,
-  // #135), bekäme sonst eine fiktive Person, und eine Tiefgarage mit vier leeren Stellplätzen
-  // verschöbe dem Vermieter einen großen Teil der Müllabfuhr. Eine ganz leere Einheit mit 0 m² meldet
-  // dafür `basis.vacancy-no-area`, denn sie kann auch eine Wohnung mit vergessener Fläche sein. Eine
-  // leere Garage **mit** eingetragener Fläche ist nach dieser Regel eine Wohnung und zählt weiter als
-  // Leerstand; wer das nicht will, nimmt sie aus der Abrechnungseinheit oder aus den Teilnehmern.
-  // Die Zahl je Wohnung kommt aus dieser einen Funktion: Wer später etwa die durchschnittliche
-  // Belegung des Hauses ansetzen will, rechnet sie hier aus (ohne die Leerstände selbst). Der Wert
-  // steht im Rechtsregister (`practice.vacancy-persons`) und wird nur bei Leerstand abgefragt.
-  const vacancyPersons = (_u: SnapshotUnit): number => law(practiceVacancyPersons, { period: lawPeriod }, lawLog)
-  type Vacancy = { unit: SnapshotUnit, days: number, persons: number, personDays: number }
-  const vacancies: Vacancy[] = basisUnits.flatMap((u) => {
-    if (!u.participates || !isDwelling(u)) return []
-    // Leerstand sind die vermieteten Tage ohne Mietverhältnis; Zeiten der Eigennutzung oder außerhalb nicht (#259).
-    const days = usageIn(u).phased
-      ? usageIn(u).rented - occupiedDays(costTenancies.filter((t) => t.unitId === u.id), yFrom, yTo)
-      : diy - occupiedDays(tenancies.filter((t) => t.unitId === u.id), yFrom, yTo)
-    if (days <= 0) return []
-    const persons = vacancyPersons(u)
-    return persons > 0 ? [{ unit: u, days, persons, personDays: days * persons }] : []
-  })
-  const vacancyPersonDays = vacancies.reduce((a, v) => a + v.personDays, 0)
+  const { self: selfPersonDays, vacancies, vacancy: vacancyPersonDays, occupant: occupantPersonDays, basis: basisPersonDays } = ctx.persons()
+  const { isDwelling, vacancyPersons } = ctx
   const personsLabel = (n: number) => `${fmtNum(n)} ${n === 1 ? 'Person' : 'Personen'}`
   const daysLabel = (n: number) => `${fmtNum(n)} ${n === 1 ? 'Tag' : 'Tage'}`
   const vacancyText = (vs: Vacancy[]) =>
     vs.map((v) => `${v.unit.name}: ${daysLabel(v.days)} × ${personsLabel(v.persons)} = ${fmtNum(v.personDays)} ${v.personDays === 1 ? 'Personentag' : 'Personentage'}`).join('; ')
-  // Personentage der Bewohner, ohne Leerstand: Fehlen sie bei vorhandenen Mietverhältnissen ganz,
-  // ist das ein Datenmangel und keine Verteilung an den Leerstand (siehe `item.no-basis`).
-  const occupantPersonDays =
-    costTenancies.reduce((a, t) => a + personDaysInPeriod(t, yFrom, yTo), 0) + selfPersonDays
-  const basisPersonDays = occupantPersonDays + vacancyPersonDays
 
   // Verbrauch je Zählertyp vorbereiten (nur Wohnungszähler bilden die Verteilbasis)
   // Alle Ablesungen, nicht nur die des Jahres: Der Anfangsstand steht im Vorjahr (siehe
