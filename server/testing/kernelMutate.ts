@@ -229,6 +229,7 @@ const isRealDay = (text: string): boolean => {
   return d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3])
 }
 export function stricterOnUnreadableDay(args: unknown[], now: Outcome, then: Outcome): boolean {
+  if (tenancyStartSentence(args, now, then)) return true
   if (now.kind !== 'error' || now.name !== 'UnreadableDate') return false
   // Lehnte auch der Stand mit einem Satz ab, vergleicht `sameOutcome` die beiden Sätze. Hier geht es um „rechnete vorher“
   // und um „stürzte vorher ab“ (ein TypeError am fehlenden Feld ist jetzt der benannte Fehler).
@@ -249,6 +250,32 @@ export function stricterOnUnreadableDay(args: unknown[], now: Outcome, then: Out
   return crooked || absent || quoted === 'undefined'
 }
 
+// Derselbe Fall am Einzug eines Mietverhältnisses: Der Schnappschuss prüft ihn jetzt, bevor irgendetwas damit rechnet
+// (`requireTenancyStarts` in snapshot.ts), und nennt Mietverhältnis und Wohnung, wo der Stand mitten im Rechnen
+// abstürzte (TypeError am fehlenden Feld) oder die Meldung der Zeitlogik durchreichte. Fällt weg, sobald kernBasis vom
+// Endstand von Schritt 6 erzeugt ist. **Eng gefasst**: nur genau dieser Satz, nur gegen einen Absturz oder
+// `UnreadableDate` des Stands (nie gegen ein Ergebnis und nie gegen einen anderen Satz), und nur wenn die Eingabe ein
+// Mietverhältnis mit dem genannten Namen trägt, dessen Einzug fehlt oder kein Tag ist.
+const START_SENTENCE = /^Beim Mietverhältnis „([^“]*)“ \(Wohnung „[^“]*“\) fehlt der Einzug oder er ist kein Datum\. /
+export function tenancyStartSentence(args: unknown[], now: Outcome, then: Outcome): boolean {
+  if (now.kind !== 'error' || now.name !== 'Error') return false
+  const name = START_SENTENCE.exec(now.message)?.[1]
+  if (name === undefined) return false
+  if (then.kind !== 'error' || !(isCrash(then) || then.name === 'UnreadableDate')) return false
+  let found = false
+  const walk = (v: unknown): void => {
+    if (found) return
+    if (Array.isArray(v)) { for (const x of v) walk(x); return }
+    if (v instanceof Map) { for (const x of v.values()) walk(x); return }
+    if (v === null || typeof v !== 'object') return
+    const start: unknown = Reflect.get(v, 'start')
+    if ('tenantName' in v && String(v.tenantName) === name && !(typeof start === 'string' && isRealDay(start))) { found = true; return }
+    for (const x of Object.values(v)) walk(x)
+  }
+  walk(args)
+  return found
+}
+
 // ---------- Benannt: der Satz zum Zeitraumschlüssel bei einem Jahr, das keins ist (#1343) ----------
 
 // Ein Zeitraum, dessen Jahr fehlt, keine ganze Zahl ist oder nicht vier Stellen hat, wird mit „„…“ ist kein
@@ -262,9 +289,14 @@ const PERIOD_KEY = /^„([^“]*)“ ist kein Zeitraumschlüssel \(JJJJ-MM\)\.$/
 export function periodKeyRefusal(now: Outcome, then: Outcome): boolean {
   // 3. Ein Zeitraum vor dem Jahr 0 (Jahr 1 oder kleiner, dazu das Vorjahr): Der Stand lehnte mit dem Satz zum
   //    Zeitraumschlüssel ab und schrieb das Jahr negativ („00-1-02“); der Kern lehnt jetzt schon beim Monat ab, der sich
-  //    nicht schreiben lässt. Gilt nur für genau dieses Paar von Sätzen.
-  if (now.kind === 'error' && now.name === 'UnreadableDate' && /^Kein Monat: -\d+ lässt sich nicht als Monat schreiben\.$/.test(now.message)
-    && then.kind === 'error' && then.name === 'Error' && /^0*-\d+-\d\d$/.test(PERIOD_KEY.exec(then.message)?.[1] ?? '')) return true
+  //    nicht schreiben lässt. Gilt nur für genau dieses Paar von Sätzen, und nur wenn beide denselben Monat meinen:
+  //    Der Kern nennt ihn als fortlaufende Zahl (Jahr × 12 + Monat - 1, also -11 für den Februar des Jahres -1), der
+  //    Stand als Schlüssel („00-1-02“). Scheitert der Kern an einem anderen Monat als der Stand, bleibt es eine Abweichung.
+  if (now.kind === 'error' && now.name === 'UnreadableDate' && then.kind === 'error' && then.name === 'Error') {
+    const index = /^Kein Monat: (-\d+) lässt sich nicht als Monat schreiben\.$/.exec(now.message)?.[1]
+    const key = /^0*(-\d+)-(\d\d)$/.exec(PERIOD_KEY.exec(then.message)?.[1] ?? '')
+    if (index !== undefined && key !== null && Number(index) === Number(key[1]) * 12 + Number(key[2]) - 1) return true
+  }
   if (now.kind !== 'error' || now.name !== 'Error') return false
   const key = PERIOD_KEY.exec(now.message)?.[1]
   if (key === undefined) return false
