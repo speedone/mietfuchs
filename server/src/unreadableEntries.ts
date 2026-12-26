@@ -33,6 +33,21 @@ export function withUnreadable<S extends Source>(stored: Source, source: S): S {
 // Nicht im Typ des Bestands: Der Rechenkern soll sie nicht sehen. Ein Ausschnitt (`{ ...stock }`) trägt sie weiter mit.
 export const unreadableOf = (stock: object): UnreadableEntries => (Reflect.get(stock, 'unreadable') as UnreadableEntries | undefined) ?? NONE
 
+// Der Bestand für die Steuer (#1397): dazu die Forderungen ohne lesbaren Tag, denn ob eine Zahlung Einnahme ist, hängt an ihrem
+// Merkmal „steuerbar“ und nicht am Tag. Ohne Mietrückstände (`arrears`): Sie sind immer Einnahme, und ihren Monat liest der
+// Rechenkern. Je Bestand einmal gebildet, damit das Gemerkte daran hängen bleibt; ohne solche Forderungen derselbe Gegenstand.
+const forTaxes = new WeakMap<object, object>()
+export function stockForTaxes<S extends Source>(stock: S): S {
+  const extra = unreadableOf(stock).tenantClaims.filter((c) => c.kind !== 'arrears')
+  if (extra.length === 0) return stock
+  const known = forTaxes.get(stock)
+  if (known) return known as S
+  const out = { ...stock, tenantClaims: Object.freeze([...(stock.tenantClaims ?? []), ...extra]) }
+  const result = Object.isFrozen(stock) ? Object.freeze(out) : out
+  if (Object.isFrozen(stock)) forTaxes.set(stock, result)
+  return result
+}
+
 // Die Vereinbarungen für die Ansichten, die unlesbaren vollständig. Damit sich mit ihnen rechnen lässt, steht für den Tag einer
 // unlesbaren Rate der von morgen (weder fällig noch überfällig) und für ein unlesbares „Vereinbart am“ der Tag des Anlegens;
 // `withStoredDays` setzt danach den gespeicherten Text wieder ein. Monate wie im bereinigten Bestand.

@@ -191,10 +191,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Ende der Zinsbindung weist „Demnächst fällig“ darauf hin, statt die Erinnerung still wegzulassen. Forderungen, Raten und eigene Termine mit einem Datum, das es
   nicht gibt, verschwanden bisher ohne Hinweis. Jetzt bleiben sie mit dem gespeicherten Wert stehen, ohne erfundene Frist, und
   „Demnächst fällig“ nennt sie mit dem Weg zum Berichtigen. Nur ein Mietrückstand aus einem anderen Programm zählt dann nicht
-  mit, bis das Datum stimmt, denn das Mietkonto enthält ihn vielleicht schon
+  mit, bis das Datum stimmt, denn das Mietkonto enthält ihn vielleicht schon. Eine
+  Zahlung auf eine nicht steuerbare Forderung gilt auch dann nicht als Einnahme, wenn deren Datum unlesbar ist
   ([#1363](https://github.com/speedone/mietfuchs/issues/1363), [#1374](https://github.com/speedone/mietfuchs/issues/1374),
   [#1394](https://github.com/speedone/mietfuchs/issues/1394), [#1395](https://github.com/speedone/mietfuchs/issues/1395),
-  [#1398](https://github.com/speedone/mietfuchs/issues/1398)).
+  [#1398](https://github.com/speedone/mietfuchs/issues/1398), [#1397](https://github.com/speedone/mietfuchs/issues/1397)).
 - Eingang: Ersetzt eine Belegzeile beim Verknüpfen den Betrag einer Position, deren Abrechnung schon abgeschlossen ist, fragt
   Mietfuchs jetzt vorher nach, mit altem und neuem Betrag. Kommt etwa zur abgerechneten Grundsteuer über 2.000 € eine
   Nachveranlagung über 300 €, wählen Sie „Zusätzlich anlegen“; bisher standen danach 300 € statt 2.300 € da, und die Nachberechnung

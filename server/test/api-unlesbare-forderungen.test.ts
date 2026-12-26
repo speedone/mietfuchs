@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import type { CustomReminder, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Property, RentLedger, StoredTenantClaim, TenantClaims, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { CustomReminder, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Property, RentLedger, StoredTenantClaim, TaxOverview, TaxReport, TenantClaims, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { databaseFile } from '../src/db/open.ts'
 import { withEnv, type Server } from '../testing/api.ts'
 import { call, createKey } from '../testing/apiV1.ts'
@@ -196,4 +196,15 @@ test('Forderung mit unlesbarem Tag in Raten: fällig ist nur die überfällige R
   const { key } = await createKey(s)
   const o = JSON.parse((await call(s, key, `/properties/${propertyId}/open-items`)).text) as { accounts: { claims: { installmentPlanId: string | null; dueCents: number }[] }[] }
   assert.deepEqual(o.accounts.flatMap((x) => x.claims.map((k) => [k.installmentPlanId, k.dueCents])), [[plan.id, 6_000]])
+}))
+
+test('nicht steuerbare Forderung mit unlesbarem Tag bleibt für die Steuer nicht steuerbar, und die Steuerseite nennt den Betrag (#1397)', () => withEnv(NOW, async (s) => {
+  const { a } = await house(s)
+  const claim = await claimOf(s, a.id, { taxable: false })
+  await post(s, '/api/payments', { tenancyId: a.id, date: '2026-02-01', amountCents: 10_000, kind: 'tenantClaim', designatedClaim: `forderung:${claim.id}` })
+  const all = async () => [await s.api<TaxReport>('/api/taxreport/2026'), await s.api<TaxOverview>('/api/tax/overview?year=2026')] as const
+  const valid = await all()
+  assert.equal(valid[0].income.received?.claimsNotTaxedCents, 10_000)
+  sql(s, 'UPDATE tenant_claims SET date = ? WHERE id = ?', BAD, claim.id)
+  assert.deepEqual(await all(), valid)
 }))
