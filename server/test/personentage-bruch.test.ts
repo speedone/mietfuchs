@@ -6,7 +6,8 @@
 // Zahlen und doppelten Stufen stimmt jeder Anteil auf den Cent.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, personDaysInPeriod } from '../src/calc.ts'
+import { computeSettlement } from '../src/calc.ts'
+import { personDaysInPeriod } from '../src/kernel/context.ts'
 import { snapshotFor, type SnapshotTenancy } from '../src/snapshot.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
 import { loadKernelBundle } from '../testing/kernelBundles.ts'

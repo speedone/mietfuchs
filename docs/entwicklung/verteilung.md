@@ -17,10 +17,11 @@ Zählerübersicht und Verbrauch je Einheit. [notices.ts](../../server/src/kernel
 Hinweiscodes. Kein Baustein bindet calc.ts ein (kernel-richtung.test.ts); calc.ts reicht nur die Namen weiter, die Tests
 und Routen dort kennen.
 
-- **`persons()` und `meters()` rechnen erst beim Aufruf**, und `computeSettlement` ruft sie an der Stelle, an der die
-  Werte früher entstanden. Zwei Dinge hängen an der Reihenfolge: Bei Leerstand fragt die Rechnung das Rechtsregister, und
-  jede Frage steht danach in `legalBasis.values` (ohne Leerstand also nicht); und bei einem krummen Bestand lehnt die
-  Stelle ab, die zuerst darauf stößt, mit ihrer Meldung. Wer einen Teil früher baut, ändert eine dieser Ausgaben.
+- **`persons()` und `meters()` rechnen erst beim Aufruf** (kernel-context.test.ts), und `computeSettlement` ruft sie an
+  der Stelle, an der die Werte früher entstanden. Für `persons()` hängt daran eine Ausgabe: Bei Leerstand fragt die
+  Rechnung das Rechtsregister, und jede Frage steht danach in `legalBasis.values` (ohne Leerstand also nicht). Für beide
+  hängt daran, welche Stelle bei einem krummen Bestand zuerst ablehnt; das hält kein eigener Test fest, sondern der
+  Vergleich der abgewandelten Aufrufe mit dem Stand vor dem Umbau. Wer einen Teil früher baut, prüft dort.
 - **Der Kontext ist fest, sobald er gebaut ist.** Hinweise, Zeilen, Brennstoff, Heizpläne und Texte gehören nicht hinein.
   Mietkonto und Steuer bauen keinen Kontext; sie nehmen nur die geteilten Helfer (`readingsByMeter`, `unitsById`,
   `tenancyDaysIn`).

@@ -5,7 +5,8 @@
 // `wz-c`, Anlage `hp`, Heizperiode 2025.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement, meterSegments, type ComputedSettlement } from '../src/calc.ts'
+import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
+import { meterSegments } from '../src/kernel/readings.ts'
 import type { Snapshot, SnapshotReading } from '../src/snapshot.ts'
 import type { CaptureMethod, CostItem, HeatingPlant, HeatingServiceValue, Meter, Reading } from '../../shared/types.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'

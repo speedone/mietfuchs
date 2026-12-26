@@ -81,7 +81,7 @@ import { rulesFor } from '../../shared/law/rules.ts'
 import { co2ApplicableFrom, co2CostsBefore, co2CostsCountedFrom, co2CostsExcludedUntil, co2CutMissing, co2DistrictEtsNew, co2FirstPeriodStart, co2HalfSplit, co2HalfSplitEmergency, co2HalfSplitNewBuildings, co2HalfSplitTwoFamily, co2NonResidential, co2Restriction, co2RoundingDecimals, co2SelfSupply, co2StageTable, halfSplitBioFirstDay, halfSplitEnactedOn, halfSplitFirstDay } from '../../shared/law/co2kostaufg.ts'
 import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 import { compareText, largestRemainder } from './apportion.ts'
-import { monthShare, monthSoll, monthSollWithVat, tenancySpan, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
+import { monthShare, monthSoll, monthSollWithVat, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
@@ -159,8 +159,8 @@ import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
 import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
-import { fmtDay, makeNotice, NOTICE_KINDS, noticeKinds, type NoticeCode } from './kernel/notices.ts'
-import { consumptionInPeriod, coveredDays, daysAfterIn, fmtMeter, isHouseMeter, keyScale, measuresType, meterSegments, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
+import { fmtDay, makeNotice, noticeLevel, type NoticeCode } from './kernel/notices.ts'
+import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, measuresType, meterSegments, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
 import { boundsIn, buildContext, occupiedDays, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type ConsumptionByType, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
@@ -190,8 +190,6 @@ export function keyLabelOf(item: { key: CostKey; deviceKind?: EquipmentKind | un
 }
 
 export { daysInYear }
-// Seit Schritt 7 (#1344) in kernel/; von hier weitergereicht, weil Tests und Routen sie unter calc.ts kennen.
-export { consumptionInPeriod, coveredDays, daysAfterIn, meterSegments, occupiedDays, personDaysInPeriod, personsAt, unitCoveredDays }
 
 // **Stufen „gültig ab“**: aus aufsteigenden Stichtagen die Abschnitte, jeder vom Stichtag bis zum Tag vor dem nächsten, der
 // letzte bis `end`. Für Abschnitte gleicher Verteilbasis (Nutzungswechsel, Art der Einheit, Geräte).
@@ -226,7 +224,6 @@ export { compareName }
 // ---------- Hinweise (#112) ----------
 
 // Tabelle der Codes und `makeNotice` stehen in kernel/notices.ts.
-export { NOTICE_KINDS, type NoticeCode }
 // Was die eigene CO₂-Aufteilung liest (Heizung PR 7 und 8): aus den Lieferungen des Versorgers oder aus
 // der Bestandsrechnung des Vorrats. `stock`: aus dem Vorrat.
 type OwnFuel = {
@@ -3468,7 +3465,7 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
   // die Fläche zählt also das ganze Jahr als privat (F5).
   // Eine Einheit mit eingetragenem Nutzungswechsel (#259) meldet sich eigens (`usageChangedUnits`).
   const selfIds = new Set(units.filter(isSelf).filter((u) => !usageChangedIds.has(u.id)).map((u) => u.id))
-  const selfUseChangedInYear = from <= to && snapshot.tenancies.some((t) => selfIds.has(t.unitId) && daysWithin(tenancySpan(t), { from: from, to: to }) > 0)
+  const selfUseChangedInYear = from <= to && snapshot.tenancies.some((t) => selfIds.has(t.unitId) && tenancyDaysIn(t, { from, to }) > 0)
   const usageChangedUnits = snapshot.units.filter((u) => usageChangedIds.has(u.id)).map((u) => u.name)
   // Davon die, deren Nutzung von „vermietet“ weg wechselt (#262, Durchsicht K2): nur dort kann § 82b Abs. 2 greifen.
   const usageLeftRentalUnits = snapshot.units.filter((u) => usageChangedIds.has(u.id) && leavesRentalWithin(u, snapshot.period.from, snapshot.period.to)).map((u) => u.name)
@@ -4438,7 +4435,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   let errorScope: Set<string> | null = null
   const undistributedByError = new Map<string, { codes: Set<string>; tenancyIds: Set<string> }>()
   const warn = (code: NoticeCode, text: string, subject?: NoticeSubject) => {
-    if (errorScope && noticeKinds[code].level === 'error') errorScope.add(code)
+    if (errorScope && noticeLevel(code) === 'error') errorScope.add(code)
     return notices.push(makeNotice(code, text, subject))
   }
   for (const n of snapshot.dayNotes ?? []) {
@@ -4860,9 +4857,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (isStockEnergy(plant.energy)) continue
       const deliveries = fuel.deliveries.filter((d) => d.plantId === plant.id)
       if (deliveries.length === 0) continue
-      const { result, ctx } = plantFuelIn(snapshot, fuel, plant, period, { plants, items, table: law(hkvDegreeDays, { period: lawPeriod }, lawLog), readingsOf })
+      const { result, ctx: shareContext } = plantFuelIn(snapshot, fuel, plant, period, { plants, items, table: law(hkvDegreeDays, { period: lawPeriod }, lawLog), readingsOf })
       if (!result) continue
-      fuelResults.set(plant.id, { plant, result, ctx })
+      fuelResults.set(plant.id, { plant, result, ctx: shareContext })
       for (const carry of result.carries) {
         const d = deliveries.find((x) => x.id === carry.deliveryId)
         const r = d ? rangeOf(d) : null
@@ -5186,7 +5183,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   if (plants.length > 1) {
     const unitOfTenancy = new Map(snapshot.tenancies.map((t) => [t.id, t.unitId]))
     const meterUnitIds = (type: string): string[] => snapshot.meters.flatMap((m) => (m.unitId && m.type === type ? [m.unitId] : []))
-    const ctx = { basisUnitIds: basisUnits.map((u) => u.id), unitOfTenancy, meterUnitIds }
+    const basisLookup = { basisUnitIds: basisUnits.map((u) => u.id), unitOfTenancy, meterUnitIds }
     const serving = plants.map((p) => ({
       id: p.id,
       name: p.name ?? '',
@@ -5203,7 +5200,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // mehrere Täusche (Durchsicht von #238, C1); das ist keine zweite Anlage im Sinne von F9. Eine Anlage,
       // die in diesem Zeitraum nicht heizt, zählt ebenso wenig.
       const ownPlant = plants.find((p) => p.id === c.heatingPlantId)
-      const others = spanningPlants(itemBasisUnits(c, ctx), c.heatingPlantId, serving.filter((p) => {
+      const others = spanningPlants(itemBasisUnits(c, basisLookup), c.heatingPlantId, serving.filter((p) => {
         const other = plants.find((x) => x.id === p.id)
         return !!other && activeIn(other) && (!ownPlant || !sameLine(ownPlant, other, plants))
       }))
@@ -7176,7 +7173,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         return sectionsFrom(starts, yTo)
       }
       const sideDays = (side: CommercialSide, t: TenancyWithUnit): number => kindSegs([t.unit]).filter((seg) => inSide(side, t.unit, seg.from))
-        .reduce((a, seg) => a + daysWithin(tenancySpan(t), { from: seg.from, to: seg.to }), 0)
+        .reduce((a, seg) => a + tenancyDaysIn(t, { from: seg.from, to: seg.to }), 0)
       const sideText = (side: CommercialSide) => (side === 'commercial' ? 'Tage als Gewerbe' : 'Tage ohne Gewerbe')
       type GroupRaws = { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps?: { from: string, to: string, raw: number }[]; vacancies?: Vacancy[] } | { noBasis: string } | { none: true }
       // Fläche, Einheiten oder Personen nach Tagen der Gruppe: Eine Einheit zählt in jedem Abschnitt nur, wenn sie dort zur
@@ -8393,7 +8390,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (forced === 'noBasis') {
       // Der Fehler einer nicht verteilbaren eigenen Heizkostenabrechnung steht an der Anlage, nicht an der Position.
       const sp = item.key === 'heatingSystem' && item.heatingPlantId ? selfPlans.get(item.heatingPlantId) : undefined
-      if (sp && sp.weights === null) for (const x of sp.blocked) if (noticeKinds[x.code].level === 'error') itemErrors.add(x.code)
+      if (sp && sp.weights === null) for (const x of sp.blocked) if (noticeLevel(x.code) === 'error') itemErrors.add(x.code)
       if (itemErrors.size > 0) {
         // Wen die Position beteiligt hätte: bei der eigenen Heizkostenabrechnung die Mieter der versorgten Wohnungen,
         // sonst die Mietverhältnisse ihrer Verteilbasis; lässt sich das nicht sagen, alle mit Abrechnung.
@@ -11303,13 +11300,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Anlage. Eine Linie von Täuschen ist eine Anlage. Kein Hinweis, wenn jede Anlage alle beteiligten Wohnungen versorgt (Heizung und
   // Warmwasser): Dann zahlt niemand für eine fremde. Einzelbeträge hat der Vermieter je Mieter angegeben.
   if (plants.length > 1) {
-    const ctx = { basisUnitIds: basisUnits.map((u) => u.id), unitOfTenancy: new Map<string, string>(), meterUnitIds: (type: string) => snapshot.meters.flatMap((m) => (m.unitId && m.type === type ? [m.unitId] : [])) }
+    const basisLookup = { basisUnitIds: basisUnits.map((u) => u.id), unitOfTenancy: new Map<string, string>(), meterUnitIds: (type: string) => snapshot.meters.flatMap((m) => (m.unitId && m.type === type ? [m.unitId] : [])) }
     const running = new Map<string, SnapshotHeatingPlant[]>()
     for (const p of plants.filter(activeIn)) running.set(lineRoot(p, plants), [...(running.get(lineRoot(p, plants)) ?? []), p])
     const unitOf = new Map(snapshot.tenancies.map((t) => [t.id, t.unitId]))
     for (const c of items) {
       if (c.category !== HEATING_CATEGORY || c.heatingPlantId || c.amountCents === 0 || c.key === 'amounts' || !settledOn(new Set([c.id]))) continue
-      const basis = itemBasisUnits(c, ctx)
+      const basis = itemBasisUnits(c, basisLookup)
       const lines = [...running.values()].flatMap((line) => {
         const served = new Set(basis.filter((id) => { const u = unitById.get(id); return u ? line.some((p) => servesUnit(p, u)) : false }))
         return served.size > 0 ? [{ name: line.find((p) => !line.some((q) => q.replacesPlantId === p.id))?.name ?? '', served }] : []

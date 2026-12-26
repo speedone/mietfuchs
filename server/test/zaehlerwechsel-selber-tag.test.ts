@@ -3,7 +3,7 @@
 // vorigen Wechsels an. Ist das nicht eindeutig, bleibt die gespeicherte Reihenfolge.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { consumptionInPeriod, meterSegments } from '../src/calc.ts'
+import { consumptionInPeriod, meterSegments } from '../src/kernel/readings.ts'
 import { readingsUsedFor } from '../src/calibration.ts'
 import { measuredBetween, sortReadings, type SelfReading } from '../src/heating.ts'
 import type { SnapshotReading } from '../src/snapshot.ts'

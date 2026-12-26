@@ -12,7 +12,7 @@ import { periodContaining, periodOfKey, rulesOf } from '../../../shared/period.t
 import { statesOn } from '../../../shared/occupancy.ts'
 import { withParkingUse } from '../../../shared/parking.ts'
 import type { NoticeSubject, PeriodKey, Property, UpcomingDeadline, UpcomingDeadlines } from '../../../shared/types.ts'
-import { NOTICE_KINDS } from '../calc.ts'
+import { NOTICE_KINDS } from '../kernel/notices.ts'
 import { vacancyReport } from '../vacancy.ts'
 import { action, ApiProblem, byText, propertyFor, tenanciesOf, unitsOf, type Action, type ApiStock } from './action.ts'
 import { basisOf, noticeCode, standOf } from './handlers.ts'

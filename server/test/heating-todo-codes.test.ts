@@ -3,7 +3,7 @@
 // Sonst sagte die Liste „erledigt“, während die Abrechnung warnt, sobald jemand einen neuen Hinweis anlegt.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { NOTICE_KINDS } from '../src/calc.ts'
+import { NOTICE_KINDS } from '../src/kernel/notices.ts'
 import { HEATING_TODO_CODES, todoRuleOf } from '../../shared/heatingTodo.ts'
 
 const PREFIXES = ['heating.', 'meter.', 'co2.', 'fuel.']
