@@ -33,9 +33,10 @@ export function ownedWindow(ownership: Snapshot['ownership'], year: number): Spa
 export const isEmptyWindow = (w: Span): boolean => w.to < w.from
 
 const daysIn = (t: { start: string; end: string | null }, r: Span | null): number => (r === null ? 0 : daysWithin(tenancySpan(t), r))
-// Die Tage eines Mietverhältnisses in einer Spanne, für Monate und Kostentage. Ein fehlendes Ende ist offen; **ein leeres ('' aus
-// einem alten Bestand) hat hier seit jeher keinen Tag**, anders als bei `daysIn`. Das bleibt so, bis es eigens entschieden ist.
-const clipped = (t: { start: string; end: string | null }, r: Span): Span | null => (t.end === '' ? null : clip({ from: t.start, to: t.end ?? null }, r))
+// Die Tage eines Mietverhältnisses in einer Spanne, für Monate und Kostentage. Ein fehlendes Ende ist offen, ein leeres ('')
+// ebenso: dieselbe Lesart wie in der Abrechnung (`tenancySpan`). Im Betrieb kommt '' nicht bis hierher, readableDays.ts macht
+// daraus beim Lesen „läuft“.
+const clipped = (t: { start: string; end: string | null }, r: Span): Span | null => clip(tenancySpan(t), r)
 
 // Wofür die Position gilt: ihr Leistungszeitraum im Jahr, sonst das ganze Jahr (so auch Einzelbeträge des Messdienstes).
 // Liegt er ganz außerhalb der Besitzzeit, sagt er nichts über sie, und es bleibt beim Jahr.

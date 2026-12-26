@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, consumptionOverview, taxReport, taxReportFor, type ComputedSettlement, type ConsumptionOverviewRow } from '../src/calc.ts'
 import { coverageOf, variableShare } from '../src/fuel.ts'
 import { annualFactors } from '../src/prepaymentSuggestion.ts'
-import { costDays } from '../src/ownedWindow.ts'
+import { costDays, monthFactor } from '../src/ownedWindow.ts'
 import { snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotMeter, type SnapshotPayment, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod, calendarYearPeriod, periodContaining, periodKey, periodOfKey, periodOfService, periodsBetween, periodsOfService, previousPeriod, resolvePeriodParam, settlementDeadline } from '../../shared/period.ts'
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
@@ -255,11 +255,17 @@ test('Leerer Auszug: In der Abrechnung gilt er als offen, auch bei einem Nutzung
   }
 })
 
-test('Leerer Auszug: In der Besitzzeit hat das Mietverhältnis seit jeher keinen Kostentag', () => {
+test('Leerer Auszug: In der Besitzzeit gilt er als offen wie in der Abrechnung', () => {
+  // Im Betrieb kommt ein leerer Auszug nicht bis hierher (der Bestand wird beim Lesen lesbar gemacht, '' wird „läuft“,
+  // readableDays.ts); wer den Kern unmittelbar ruft, bekommt dieselbe Lesart wie in der Abrechnung (`tenancySpan`).
   const year = { from: '2026-01-01', to: '2026-12-31' }
-  assert.equal(costDays(tenancy('t', 'a', '2024-01-01', ''), undefined, year), null)
-  // Offen oder mit Auszug im Jahr: die Tage im Jahr.
-  assert.deepEqual(costDays(tenancy('t', 'a', '2024-01-01', null), undefined, year), year)
+  const owned = { from: '2026-07-01', to: '2026-12-31' }
+  for (const end of [null, '']) {
+    assert.deepEqual(costDays(tenancy('t', 'a', '2024-01-01', end), undefined, year), year, JSON.stringify(end))
+    // Sechs von zwölf Monaten liegen in der Besitzzeit.
+    assert.equal(monthFactor(tenancy('t', 'a', '2024-01-01', end), {}, year, owned), 0.5, JSON.stringify(end))
+  }
+  // Mit Auszug im Jahr: die Tage bis dahin.
   assert.deepEqual(costDays(tenancy('t', 'a', '2024-01-01', '2026-03-31'), undefined, year), { from: '2026-01-01', to: '2026-03-31' })
 })
 
