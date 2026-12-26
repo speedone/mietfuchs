@@ -8,11 +8,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, consumptionOverview, taxReport, taxReportFor, type ComputedSettlement, type ConsumptionOverviewRow } from '../src/calc.ts'
 import { coverageOf, variableShare } from '../src/fuel.ts'
+import { annualFactors } from '../src/prepaymentSuggestion.ts'
 import { snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotMeter, type SnapshotPayment, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
-import { calendarPeriod, calendarYearPeriod, periodContaining, periodKey, periodOfKey, periodOfService, periodsBetween, periodsOfService, previousPeriod, resolvePeriodParam } from '../../shared/period.ts'
+import { calendarPeriod, calendarYearPeriod, periodContaining, periodKey, periodOfKey, periodOfService, periodsBetween, periodsOfService, previousPeriod, resolvePeriodParam, settlementDeadline } from '../../shared/period.ts'
 import type { DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import type { TaxReceived } from '../../shared/types.ts'
 import type { TaxSource } from '../testing/taxStock.ts'
+import { usageSpans } from '../../shared/unitUsage.ts'
 import { selfSnapshot, selfTenancy, selfUnit } from '../testing/selfHeating.ts'
 import { periodKeyRefusal, stricterOnUnreadableDay, type Outcome } from '../testing/kernelMutate.ts'
 
@@ -210,6 +212,33 @@ test('„Nur Heizung“ nach Gradtagen: Eine Position der Gemeinschaft teilt bei
   assert.deepEqual([shareOf('A'), shareOf('B')], [74795, 25205])
 })
 
+test('„Nur Heizung“ nach Gradtagen: Ein Mietverhältnis, das erst nach dem Zeitraum endet, zählt nur bis zu dessen Ende', () => {
+  // 1.000 € nach Fläche, zwei Wohnungen zu 50 m². B wohnt vom 01.07.2025 bis zum 31.03.2026. Im Zeitraum 2025 liegen
+  // Juli bis Dezember: 40 × 62/92 + 30 + 80 + 120 + 160 = 416,96 ‰, also 500 € × 0,41696 = 208,48 €. Januar bis März
+  // 2026 (450 ‰) gehören nicht dazu.
+  // Ebenso mit offenem Ende und mit einem leeren Auszug aus einem alten Bestand, der wie ein offener gilt.
+  assert.equal(Math.round(50000 * (40 * 62 / 92 + 30 + 80 + 120 + 160) / 1000), 20848)
+  for (const end of ['2026-03-31', null, '']) {
+    const s = computeSettlement(selfSnapshot({
+      plant: { method: 'manual', changeSplit: 'degreeDays', hotWater: 'none' },
+      units: [selfUnit('a', 50), selfUnit('b', 50)],
+      tenancies: [selfTenancy('A', 'a', '2020-01-01', null), selfTenancy('B', 'b', '2025-07-01', end)],
+      meters: [], readings: [], deliveries: [],
+      costItems: [{ id: 'k', propertyId: 'objekt-1', period: calendarPeriod(2025), category: 'Heizung und Warmwasser', description: 'Heizung', amountCents: 100000, key: 'area', heatingPlantId: 'hp', heatingTarget: 'heating' }],
+    }))
+    assert.equal(s.statements.find((st) => st.tenancyId === 'B')?.totalShareCents, 20848, String(end))
+    assert.equal(s.statements.find((st) => st.tenancyId === 'A')?.totalShareCents, 50000, String(end))
+  }
+})
+
+test('Vorschlag der Vorauszahlung: Ein Leistungszeitraum wird auf das Jahr ab seinem Beginn hochgerechnet, im Schaltjahr auf 366 Tage', () => {
+  // Leistung vom 01.01. bis 30.04.2024: 31 + 29 + 31 + 30 = 121 Tage. Das Jahr ab dem 01.01.2024 hat 366 Tage (mit dem
+  // 29.02.2024), das Jahr ab dem 30.04.2024 nur 365. Hochgerechnet wird ab dem Beginn: 366/121.
+  const item: SnapshotCostItem = { id: 'm', period: calendarPeriod(2024), category: 'Müllabfuhr', description: 'Müll', amountCents: 12100, key: 'area', serviceFrom: '2024-01-01', serviceTo: '2024-04-30' }
+  const basis = annualFactors(calendarYearPeriod(2024), [item], null, () => real)
+  assert.equal(basis.ok && basis.factors.get('m'), 366 / 121)
+})
+
 // ---------- Brennstoff: Anteil einer Lieferung und Abdeckung einer Heizperiode (fuel.ts) ----------
 
 // Die Tabelle des Rechtsregisters gibt jedem Tag des Jahres einen Gradtagsanteil. Eine gedachte Tabelle ohne Sommer
@@ -286,6 +315,19 @@ test('Zeitraum einer Anfrage: Beginnt im genannten Monat keiner, nennt die Ableh
   assert.deepEqual(resolvePeriodParam({ startMonth: 5, changes: [] }, '2025-10'),
     { status: 404, error: 'Einen Abrechnungszeitraum, der im Oktober 2025 beginnt, gibt es für dieses Objekt nicht; meinen Sie 2025/2026 (2025-05)?' })
   assert.match(JSON.stringify(resolvePeriodParam({ startMonth: 5, changes: [] }, '2025-12')), /der im Dezember 2025 beginnt/)
+})
+
+test('Abrechnungsfrist: Ein Ende ohne lesbaren Monat kommt zurück, wie es hereinkam', () => {
+  // Zwölf Monate nach dem 31.12.2025 ist der 31.12.2026. Ein Ende, aus dem kein Monat wird, hat keine Frist.
+  assert.equal(settlementDeadline({ from: '2025-01-01', to: '2025-12-31' }), '2026-12-31')
+  assert.equal(settlementDeadline({ from: '2025-01-01', to: 'Sommer' }), 'Sommer')
+})
+
+test('Nutzungsabschnitte: Endet die Spanne vor ihrem Beginn, gilt für den Abschnitt ohne Tag die Nutzung am Beginn', () => {
+  // Vermietet bis 31.05.2025, ab 01.06. selbstgenutzt. Gefragt wird vom 01.06. bis zum 31.05. (kein Tag): Am Beginn,
+  // dem 01.06., ist die Einheit selbstgenutzt.
+  const changing = { participates: true, selfUsed: false, usageChanges: [{ from: '2025-06-01', usage: 'eigen' as const }] }
+  assert.deepEqual(usageSpans(changing, '2025-06-01', '2025-05-31'), [{ from: '2025-06-01', to: '2025-05-31', usage: 'eigen', days: 0 }])
 })
 
 // ---------- Die benannten Abweichungen des Vergleichs mit kernBasis sind eng gefasst (server/testing/kernelMutate.ts) ----------
