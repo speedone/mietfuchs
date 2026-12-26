@@ -248,3 +248,21 @@ export function stricterOnUnreadableDay(args: unknown[], now: Outcome, then: Out
   // Ein Feld, das ganz fehlt, hinterlässt in der Eingabe keine Spur; der Kern nennt dann „undefined“.
   return crooked || absent || quoted === 'undefined'
 }
+
+// ---------- Benannt: der Satz zum Zeitraumschlüssel bei einem Jahr, das keins ist (#1343) ----------
+
+// Ein Zeitraum, dessen Jahr fehlt, keine ganze Zahl ist oder nicht vier Stellen hat, wird mit „„…“ ist kein
+// Zeitraumschlüssel (JJJJ-MM).“ abgelehnt. Zwei Dinge haben sich daran geändert, beide gewollt, keines an einem Betrag:
+//  1. Die Schreibweise des krummen Schlüssels im selben Satz: ohne Jahr „undefined-01“ statt „0NaN-NaN“, zum Jahr 0
+//     „0000-01“ statt „00-1-01“. Gilt nur, wenn beide Seiten mit genau diesem Satz ablehnen.
+//  2. Ein Jahr mit Nachkommastellen (2025,5) wird abgelehnt, wo der Stand damit noch rechnete oder einen anderen Satz
+//     nannte. Gilt nur, wenn der genannte Schlüssel ein solches Jahr trägt; ein Ergebnis mit anderem Betrag fällt nie
+//     darunter, denn heute gibt es dann kein Ergebnis.
+const PERIOD_KEY = /^„([^“]*)“ ist kein Zeitraumschlüssel \(JJJJ-MM\)\.$/
+export function periodKeyRefusal(now: Outcome, then: Outcome): boolean {
+  if (now.kind !== 'error' || now.name !== 'Error') return false
+  const key = PERIOD_KEY.exec(now.message)?.[1]
+  if (key === undefined) return false
+  if (then.kind === 'error' && then.name === 'Error' && PERIOD_KEY.test(then.message)) return true
+  return /^\d+\.\d+-\d\d$/.test(key)
+}
