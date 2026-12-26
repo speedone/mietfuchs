@@ -6130,7 +6130,7 @@ export type BankImportFinding = { where: string; message: string; level: 'error'
 export type BankImportPreview = {
   questions: BankImportQuestion[]
   findings: BankImportFinding[]
-  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays }
+  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number }
   sentence: string
   ready: boolean
   token: string

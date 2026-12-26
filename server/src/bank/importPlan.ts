@@ -16,7 +16,7 @@ import { germanDate } from '../../../shared/law/register.ts'
 import { compareText } from '../apportion.ts'
 import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportDecision, BankImportFinding, BankImportQuestion, BankOpenDays } from '../../../shared/types.ts'
-import { addIsoDays, openDaysOf } from './coverage.ts'
+import { addIsoDays, foreignDaysOf, openDaysOf } from './coverage.ts'
 import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, isReport, otherSheet, sameSums, segOf, sheetOf, showsWholeDay, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
 import { linesOf, netOf, sumsOf, type Line, type LineSums } from './lines.ts'
 import { createdOn, FINGERPRINT_VERSION, OTHERS_READ, SINGLE_SOURCE_VERSION, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
@@ -47,7 +47,8 @@ export type ImportPlan = {
   // baut ihre Sätze aus diesen Angaben (client/src/bankView.ts), nicht aus `sentence`.
   // `open`: Zeilen, über die der Vermieter noch entscheiden muss; sie bleiben zurück, bis er antwortet. `settled`: Zeilen, die er
   // eben als schon eingelesen bestätigt hat. `openDays`: ausgelassene Tage, mit denen die nächste Datei beginnen muss (#1018).
-  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays }
+  // `foreign`: Buchungen in fremder Währung, zu denen dieses Einlesen einen Hinweis am Konto bringt (#1387).
+  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number }
   sentence: string
   ready: boolean
   // Die Kennungen, die dieser Plan erzeugt hat; die Prüfmarke sieht von ihnen ab.
@@ -717,7 +718,9 @@ export function planBankImport(
   const opens = [...new Set(read.statements.flatMap((s) => accountOf(accountKeyOf(s) ?? '')?.id ?? []))].flatMap((a) => openDaysAt(a) ?? [])
   const [openFrom] = opens.map((o) => o.from).sort(compareText)
   const openDays = openFrom === undefined ? {} : { openDays: { days: [...new Set(opens.flatMap((o) => o.days))].sort(compareText), from: openFrom } }
-  const summary = { stored, knownDays, pending, ...(open > 0 ? { open } : {}), ...(settled > 0 ? { settled } : {}), ...(importedOn !== null ? { alreadyImportedOn: importedOn } : {}), ...openDays }
+  const foreign = [...new Set(writes.imports.map((i) => i.accountId))].reduce((sum, a) => sum + foreignDaysOf([...stock.imports, ...writes.imports].filter((i) => i.accountId === a))
+    .filter((d) => !d.done && writes.imports.some((i) => i.accountId === a && i.skippedDays?.some((s) => s.foreign && s.day === d.day))).reduce((n, d) => n + d.count, 0), 0)
+  const summary = { stored, knownDays, pending, ...(open > 0 ? { open } : {}), ...(settled > 0 ? { settled } : {}), ...(importedOn !== null ? { alreadyImportedOn: importedOn } : {}), ...openDays, ...(foreign > 0 ? { foreign } : {}) }
   const sentence = importedOn !== null
     ? `Dieser Auszug wurde am ${germanDate(importedOn)} schon eingelesen.`
     : [

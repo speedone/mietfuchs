@@ -271,3 +271,19 @@ test('#1387 die fremde Buchung ist die einzige ihres Tages, am Ende der CSV-Date
   await read(s, camt([RENT, GAS, { ...DOLLAR, day: '2025-07-01' }], { kind: '052', to: '2025-07-01' }), 'bericht.xml')
   assert.deepEqual((await accounts(s))[0]?.foreignDays, [{ day: '2025-06-20', count: 1 }, { day: '2025-07-01', count: 1 }])
 }))
+
+test('#1387 ein weiterer Auszug überlappt den mit der fremden Buchung: nach „Erledigt“ ist das Konto lückenlos', async () => {
+  const july: Row = { day: '2025-07-02', cents: 85_000 }
+  const [first, second] = [camt([RENT, DOLLAR, GAS]), camt([GAS, july], { from: '2025-06-12', to: '2025-07-05', opening: 180_679 })]
+  for (const files of [[first, second], [second, first]]) await withServer(async (s) => {
+    const previews = [await read(s, files[0] ?? first, 'a.xml'), await read(s, files[1] ?? second, 'b.xml')]
+    // Die Meldung nach dem Einlesen nennt die Buchung nur bei der Datei, die sie gebracht hat
+    assert.deepEqual(previews.map((p) => p.summary.foreign), files[0] === first ? [1, undefined] : [undefined, 1])
+    const [a] = await accounts(s)
+    const whole = { from: '2025-06-01', to: '2025-07-05' }
+    assert.deepEqual([a?.coverage, a?.foreignDays], [whole, [{ day: '2025-06-09', count: 1, rest: JUNE }]])
+    await s.api(`/api/bank/accounts/${a?.id}/foreign-days/2025-06-09`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ done: true }) })
+    const [b] = await accounts(s)
+    assert.deepEqual([b?.coverage, b?.foreignDays?.[0]?.done], [whole, true])
+  })
+})
