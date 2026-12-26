@@ -1,6 +1,7 @@
 // Die Akten von Wohnung und Objekt (#1168) als reine Regel, das Gegenstück zu tenancyFile.ts: was offen ist, wer dort wohnt und wohnte,
 // Zähler, Ausstattung und Verlauf. Wie dort wird nichts neu gerechnet: Belegung aus occupancy.ts, Offenes je Mietverhältnis nach
 // der Regel seiner Akte, und jede Zeile nennt den Ort, an dem man sie bearbeitet.
+import { readDay } from '../../shared/readDay.ts'
 import { latestOf } from '../../shared/readingOrder.ts'
 import { standText } from './tariffInput'
 import { fmtDate } from './api'
@@ -91,9 +92,9 @@ export function placeDue(d: PlaceData, today: string, property: Pick<Property, '
     return { key: `duty:${b.id}`, title: b.title, text: `${b.where}, ${b.when}`, tone: b.level === 'overdue' ? 'red' : 'neutral', jump }
   })
   const places = { units: new Map(d.units.map((u) => [u.id, u.name])), equipment: new Map(d.equipment.map((e) => [e.id, e.label])) }
-  const reminders = d.reminders.filter((r) => r.doneOn === null && r.dueOn < today && !gone(r.dueOn) && here(r.unitId ?? d.equipment.find((e) => e.id === r.equipmentId)?.unitId ?? null)).map((r): FileOpenItem => {
+  const reminders = d.reminders.filter((r) => r.doneOn === null && (readDay(r.dueOn) === null || (r.dueOn < today && !gone(r.dueOn))) && here(r.unitId ?? d.equipment.find((e) => e.id === r.equipmentId)?.unitId ?? null)).map((r): FileOpenItem => {
     const row = reminderRow(r, today, places)
-    return { key: `reminder:${r.id}`, title: `Termin: ${row.title}`, text: `${row.when}, ${row.detail}`, tone: 'red', jump: { label: 'Termin öffnen', target: 'wartung', focus: { kind: 'reminder', id: r.id } } }
+    return { key: `reminder:${r.id}`, title: `Termin: ${row.title}`, text: `${row.when}, ${row.detail}`, tone: row.level === 'overdue' ? 'red' : 'neutral', jump: { label: 'Termin öffnen', target: 'wartung', focus: { kind: 'reminder', id: r.id } } }
   })
   return [...duties, ...reminders]
 }

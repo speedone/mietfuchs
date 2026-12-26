@@ -3,6 +3,8 @@
 // des Mieters an einer zugeordneten Position), die übrigen stehen in `tenant_claims`. Entwurf:
 // docs/superpowers/specs/2026-12-19-forderungen-design.md.
 
+import type { TenantClaims, TenantClaimView } from './types.ts'
+
 export const SMALL_REPAIR_CLAIM_PREFIX = 'kleinreparatur:'
 export const STORED_CLAIM_PREFIX = 'forderung:'
 
@@ -12,6 +14,10 @@ export const storedClaimDesignation = (claimId: string): string => `${STORED_CLA
 // Nimmt die Forderung hier eine Zahlung, eine Ratenvereinbarung oder eine Verrechnung an? Ein Mietrückstand aus einem anderen
 // Programm nur, wenn der Server es sagt (`payable`, server/src/tenantClaims.ts): mit der Angabe am Objekt (#1119).
 export const takesPayment = (c: { kind?: string; payable?: true }): boolean => c.kind !== 'arrears' || c.payable === true
+
+// Alle Forderungen, auch die mit einem gespeicherten Tag, den es nicht gibt (#1395): wo es darum geht, ob es eine Forderung gibt
+// und was offen ist, nicht wann sie entstand. Wer den Tag liest, fragt `dateUnreadable`.
+export const everyClaim = (view: Pick<TenantClaims, 'claims' | 'unreadable'>): TenantClaimView[] => [...view.claims, ...(view.unreadable ?? [])]
 
 export type ClaimTarget = { kind: 'smallRepair'; costItemId: string } | { kind: 'stored'; claimId: string }
 

@@ -3,10 +3,11 @@ import { ClaimLimitationNote } from '../components/ClaimLimitationNote'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
 import type { Damage, InstallmentPlanView, MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
+import { everyClaim } from '../../../shared/claims.ts'
 import { arrearsPlanLine } from '../installmentForm'
-import { claimPaymentFormOf, claimTargetText, claimRowView, noLedgerText, otherClaimsForYear, otherClaimsIntro, STALE_CLAIM_TEXT, tenantClaimsOf } from '../tenantClaimsView'
+import { claimPaymentFormOf, claimTargetText, claimRowView, noLedgerText, otherClaimsForYear, otherClaimsIntro, STALE_CLAIM_TEXT, tenantClaimsOf, unreadableClaimText } from '../tenantClaimsView'
 import { claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, CLAIM_TAX_HINT, emptyClaimForm, SUPERSEDED_TEXT, type TenantClaimField, type TenantClaimForm } from '../tenantClaimForm'
-import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
+import { api, ApiError, dayText, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { ClosedStandNotesOfYear } from '../components/ClosedStandNote'
@@ -103,7 +104,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm; from?: ClaimStart; knownNumber?: string } | null>(null)
   // #1125: angelegt aus Meldung, Schaden oder Arbeit, mit dem Weg zurück dorthin
   const [claimDone, setClaimDone] = useState<{ text: string; origin: ClaimOrigin; designation: string } | null>(null)
-  const doneClaim = claimDone ? otherClaims?.claims.find((c) => c.designation === claimDone.designation) : undefined
+  // Auch die mit unlesbarem Tag (#1395): Zahlungen darauf nennen sie weiter beim Namen
+  const everyOtherClaim = useMemo(() => (otherClaims ? everyClaim(otherClaims) : []), [otherClaims])
+  const doneClaim = claimDone ? everyOtherClaim.find((c) => c.designation === claimDone.designation) : undefined
   const claimDoneRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (claimDone) claimDoneRef.current?.querySelector('button')?.focus() }, [claimDone])
   useEffect(() => { if (claimEdit) setClaimDone(null) }, [claimEdit])
@@ -492,7 +495,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Wer eine Zeile ändert, behält sie auch nach dem Speichern im Blick, bis sich Suche oder Filter ändern (Durchsicht
   // Schritt 2, M1): sonst fiele der Fokus nach dem Speichern in eine ausgeblendete Zeile.
   const pinPayment = paymentView.pin
-  const yearOtherClaims = useMemo(() => (ledger && otherClaims ? otherClaimsForYear(otherClaims.claims, ledger.year) : []), [ledger, otherClaims])
+  const yearOtherClaims = useMemo(() => (ledger && otherClaims ? otherClaimsForYear(everyClaim(otherClaims), ledger.year) : []), [ledger, otherClaims])
   const yearSettlementClaims = useMemo(() => (ledger && claims ? claimsForYear(claims.claims, ledger.year, Number(localToday().slice(0, 4))) : []), [ledger, claims])
   // Übersicht je Mieter, sonstige Forderungen und Posten aus Abrechnungen (#1139, #1140, ledgerTable.ts)
   const accountRows = useMemo(() => (ledger ? ledgerTableRows(ledger, {
@@ -662,7 +665,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       )}
       {offerNext && nextPlan && nextRate && (
         <NoticeBox level="info" title="Rate noch nicht ganz bezahlt"
-          action={`Die Rate vom ${fmtDate(nextPlan.rates[nextRate.index]?.dueOn ?? '')} (${nextPlan.tenantName}, ${nextPlan.label}) ist noch offen.`}>
+          action={`Die Rate vom ${dayText(nextPlan.rates[nextRate.index]?.dueOn ?? '')} (${nextPlan.tenantName}, ${nextPlan.label}) ist noch offen.`}>
           <div className="flex gap-2 flex-wrap">
             <button type="button" className="btn small secondary" disabled={preparingNext} onClick={() => void payNext()}>
               {preparingNext ? 'Wird vorbereitet …' : 'Nächste Zahlung dieser Rate erfassen'}
@@ -740,7 +743,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 const kind = PAYMENT_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value
                 if (kind) setForm({ ...form, kind })
               }}>
-                {paymentKindOptions(otherClaims?.claims ?? [], form.tenancyId).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {paymentKindOptions(everyOtherClaim, form.tenancyId).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </label>
             <Field label="Mietverhältnis" required {...formErrors.field('tenancyId')}>
@@ -772,7 +775,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             {form.kind === 'tenantClaim' && (
               <Field label="Für Forderung" required {...formErrors.field('designatedClaim')}>
                 <select value={form.designatedClaim ?? ''} onChange={(e) => setForm({ ...form, designatedClaim: e.target.value })}>
-                  {claimDesignationOptions(otherClaims?.claims ?? [], form.tenancyId, form.designatedClaim ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  {claimDesignationOptions(everyOtherClaim, form.tenancyId, form.designatedClaim ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </Field>
             )}
@@ -783,7 +786,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 {...formErrors.field('designatedMonth')} />
             )}
           </div>
-          {paymentFormHints(form, otherClaims?.claims).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
+          {paymentFormHints(form, everyOtherClaim).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
         </Drawer>
       )}
 
@@ -884,7 +887,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 const kind = PAYMENT_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value
                 if (kind) setEdit({ ...edit, form: { ...edit.form, kind } })
               }}>
-                {paymentKindOptions(otherClaims?.claims ?? [], edit.payment.tenancyId).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {paymentKindOptions(everyOtherClaim, edit.payment.tenancyId).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </label>
             {edit.form.kind === 'settlement' && (
@@ -897,7 +900,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             {edit.form.kind === 'tenantClaim' && (
               <Field label="Für Forderung" required {...editErrors.field('designatedClaim')}>
                 <select value={edit.form.designatedClaim ?? ''} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, designatedClaim: e.target.value } })}>
-                  {claimDesignationOptions(otherClaims?.claims ?? [], edit.payment.tenancyId, edit.form.designatedClaim ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  {claimDesignationOptions(everyOtherClaim, edit.payment.tenancyId, edit.form.designatedClaim ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </Field>
             )}
@@ -906,7 +909,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 start={edit.form.date} onChange={(designatedMonth) => setEdit({ ...edit, form: { ...edit.form, designatedMonth } })} {...editErrors.field('designatedMonth')} />
             )}
           </div>
-          {paymentFormHints(edit.form, otherClaims?.claims).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
+          {paymentFormHints(edit.form, everyOtherClaim).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
           {paymentEditNotes(edit.payment).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
         </Drawer>
       )}
@@ -1492,11 +1495,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         return (
                           <tr key={claimKey(c)} {...otherClaimsView.rowProps(claimKey(c), shownClaim.key === claimKey(c) ? 'focus-target' : undefined)} data-claim={claimKey(c)} tabIndex={-1}>
                             <td data-label="Mieter"><TenantName tenancyId={c.tenancyId} name={c.tenantName} /> <span className="muted">· {c.unitName}</span></td>
-                            <td data-label="Forderung">{c.label}{c.number !== undefined && <><br /><span className="muted">Nummer {c.number}</span></>}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
+                            <td data-label="Forderung">{c.label}{c.number !== undefined && <><br /><span className="muted">Nummer {c.number}</span></>}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}{c.dateUnreadable && <><br /><span>{unreadableClaimText(c)}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
                             <td className="num" data-label="Betrag">{v.amount}</td>
                             <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
                             <td data-label={pay || c.claimId || c.openCents > 0 || rare.length > 0 ? 'Aktionen' : undefined}>
-                              {demandCents(c) > 0 && !c.superseded && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
+                              {demandCents(c) > 0 && !c.superseded && !c.dateUnreadable && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
                               {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); otherClaimsView.pin(claimKey(c)); setForm(pay) }}>{c.openCents < 0 ? 'Erstattung anlegen' : 'Zahlung anlegen'}<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
                               {claimId !== undefined && <>{' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); otherClaimsView.pin(claimKey(c)); setClaimEdit({ id: claimId, form: claimFormOf(c), knownNumber: c.number ?? '' }) }}>✎ Bearbeiten</button></>}
                               {rare.length > 0 && <>{' '}<ActionMenu context={`${c.tenantName}, ${c.label}`} items={rare} onSelect={(id) => { if (id === 'standing') setLetterFor({ tenancyId: c.tenancyId, start: 'standing' }); else if (claimId !== undefined) void deleteClaim(claimId, c.label) }} /></>}

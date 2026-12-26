@@ -2,6 +2,7 @@
 // Druck und CSV für Erledigtes und Schäden, offene Meldungen, Geräte, Prüfungen und eigene Termine. Ohne React
 // (maintenanceTable.test.ts). Was am Bildschirm als zweite Zeile in der Zelle steht (Notiz, „gemeldet von“, Ursache), steht
 // auf dem Blatt genauso; in der Datei hat jede Angabe ihre Spalte.
+import { readDay } from '../../shared/readDay.ts'
 import { DAMAGE_STATUS_LABELS, damageNoun, isDamageClosed, isRequest } from '../../shared/damages.ts'
 import { RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import { EQUIPMENT_KINDS, kindSpec } from '../../shared/maintenance/catalog.ts'
@@ -233,7 +234,7 @@ export const reminderTableSpec: TableSpec<ReminderRow> = {
     { id: 'title', label: 'Termin', value: (r) => r.title, show: (r) => lines(r.title, reminderAbout(r), r.reminder.note), in: ['sort', 'print'] },
     { id: 'name', label: 'Termin', value: (r) => r.title, in: ['csv'] },
     { id: 'when', label: 'Wann', value: (r) => r.reminder.dueOn, show: (r) => r.when },
-    { id: 'due', label: 'Termin am', value: (r) => r.reminder.dueOn, format: 'date', in: ['csv'] },
+    { id: 'due', label: 'Termin am', value: (r) => (readDay(r.reminder.dueOn) === null ? null : r.reminder.dueOn), format: 'date', in: ['csv'] },
     { id: 'detail', label: 'Wiederholung und Ort', value: (r) => r.detail },
     { id: 'status', label: 'Stand', value: reminderStatus, in: ['print', 'csv'] },
     { id: 'note', label: 'Notiz', value: (r) => r.reminder.note, in: ['csv'] },
@@ -241,7 +242,7 @@ export const reminderTableSpec: TableSpec<ReminderRow> = {
   ],
   groupings: [
     { id: 'status', label: 'Stand', of: (r) => ({ key: reminderStatus(r), label: reminderStatus(r) }) },
-    { id: 'year', label: 'Jahr', of: (r) => ({ key: r.reminder.dueOn.slice(0, 4), label: r.reminder.dueOn.slice(0, 4) }) },
+    { id: 'year', label: 'Jahr', of: (r) => (readDay(r.reminder.dueOn) === null ? { key: 'unlesbar', label: 'Tag unlesbar' } : { key: r.reminder.dueOn.slice(0, 4), label: r.reminder.dueOn.slice(0, 4) }) },
   ],
   filters: [
     { id: 'open', label: 'offen', group: 'Stand', test: (r) => !r.done },

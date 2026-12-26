@@ -19,6 +19,7 @@ import { allLoans, loanFileProperties } from './db/loans.ts'
 import { loanPropertyIds } from '../../shared/loans.ts'
 import { uploadRows } from './db/uploads.ts'
 import { describeFolder } from './uploads.ts'
+import { everyClaim } from '../../shared/claims.ts'
 import { tenantClaimsView } from './tenantClaims.ts'
 import { onStock } from './stockMemo.ts'
 import { buildSearchIndex, type SearchIndex, type SearchSource } from './search.ts'
@@ -55,7 +56,7 @@ export async function readSearchIndex(db: Database, uploadDir: string): Promise<
     ...NONE, properties, units: stock.units, tenancies: stock.tenancies, costItems: stock.costItems,
     // #1035: Zahlungen auf Forderungen stehen im Bestand getrennt (`claimPayments`); gefunden werden sie wie jede Zahlung.
     payments: [...stock.payments, ...stock.claimPayments],
-    claims: properties.flatMap((p) => tenantClaimsView(stock, p.id).claims.map((c) => ({ ...c, propertyId: p.id }))),
+    claims: properties.flatMap((p) => everyClaim(tenantClaimsView(stock, p.id)).map((c) => ({ ...c, propertyId: p.id }))),
     meters: stock.meters, equipment: stock.equipment ?? [],
   }))
 

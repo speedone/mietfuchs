@@ -207,6 +207,8 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
     case 'dutiesMissingDate':
     // Offene Meldungen haben keinen Termin (#893, E9); die Route schickt sie nicht.
     case 'requestsOpen':
+    // Ohne lesbaren Tag kein Ereignis (#1395); die Route schickt sie nicht.
+    case 'unreadableDay':
       return null
   }
 }

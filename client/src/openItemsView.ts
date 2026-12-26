@@ -6,11 +6,12 @@
 // mit ihrem Tag. Zusammen ergeben sie den Posten, nie mehr.
 // **0,00 € heißt: nichts offen.** Wo Mietfuchs die Mieten nicht kennt (`RentState`), steht ein Strich.
 // **Ein Guthaben mindert nichts.** Es steht in einer eigenen Tabelle: Aufrechnen müsste der Vermieter erklären (§ 388 BGB).
+import { everyClaim } from '../../shared/claims.ts'
 import { claimDueCents, settlementDue, tenantClaimDue, withoutRates } from '../../shared/claimDue.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { elsewhereArrearsNote, ledgerArrears } from '../../shared/rentArrears.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
-import { fmtDate, fmtEuro } from './api'
+import { dayText, fmtDate, fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { claimKey, claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, type LedgerTableRow } from './ledgerTable'
 import { rateOpenCents, ratePaidParts } from '../../shared/installments.ts'
@@ -95,6 +96,10 @@ function ageText(i: OpenItem, today: string): string {
 // Was der Server als überfällig zählt, ist fällig, auch wenn die Uhr dieses Rechners einen Tag nachgeht
 const ageLate = (dueOn: string, today: string): ItemAge => { const age = ageOf(dueOn, today); return age === 'notDue' ? 'd30' : age }
 
+// Was eine Vereinbarung über Miete noch stundet. Eine Rate ohne lesbaren Tag stundet im Mietkonto nichts, ohne lesbares „Vereinbart
+// am“ die ganze nicht (#1395): Der Betrag steht schon im Rückstand und zählte hier sonst doppelt.
+const deferredCents = (plan: InstallmentPlanView): number => (plan.agreedOnUnreadable ? 0
+  : plan.openCents - plan.overdueCents - plan.rates.reduce((a, r) => a + (r.dueOnUnreadable ? rateOpenCents(r) : 0), 0))
 type Slice = Pick<OpenItem, 'dueOn' | 'openCents' | 'lines' | 'dueHint' | 'age'>
 // Ein Posten in Raten: je offener Rate eine Zeile mit ihrem eigenen Tag, was gezahlt ist, mindert die älteste (der Server verteilt es
 // so). **Fällig ist genau `lateCents`**, der Betrag, den das Mietkonto als überfällig nennt; eine Rate gehört dazu, sobald der Server
@@ -103,16 +108,18 @@ function rateSlices(plan: InstallmentPlanView, openCents: number, lateCents: num
   const left = { late: claimDueCents(openCents, false, lateCents), ahead: Math.max(0, openCents - lateCents) }
   const parts = ratePaidParts(plan)
   const rates = plan.rates.flatMap((r, i): Slice[] => {
+    if (r.dueOnUnreadable && plan.subject === 'arrears') return []
     const part = r.state === 'overdue' ? 'late' : 'ahead'
     const cents = Math.min(left[part], rateOpenCents(r))
     if (cents <= 0) return []
     left[part] -= cents
     const state = (parts[i]?.otherwise ?? 0) > 0 ? ', zum Teil erledigt' : r.paidCents > 0 ? ', zum Teil gezahlt' : part === 'late' ? ', nicht gezahlt' : ''
-    return [{ dueOn: r.dueOn, openCents: cents, lines: [`Rate ${i + 1} von ${plan.rates.length}${state}`], age: part === 'late' ? ageLate(r.dueOn, today) : 'notDue' }]
+    return [{ dueOn: r.dueOnUnreadable ? null : r.dueOn, openCents: cents, lines: [`Rate ${i + 1} von ${plan.rates.length}${state}${r.dueOnUnreadable ? `, als Tag ist ${dayText(r.dueOn)} gespeichert, den es nicht gibt` : ''}`], age: part === 'late' ? ageLate(r.dueOn, today) : 'notDue' }]
   })
   const outside = (cents: number, late: boolean): Slice[] => {
     if (cents <= 0) return []
     if (own && (own.age !== 'notDue') === late) return [{ ...own, openCents: cents }]
+    if (plan.agreedOnUnreadable) return [{ dueOn: null, openCents: cents, lines: ['in keiner Rate'], age: late ? 'older' : 'notDue' }]
     return [{ dueOn: plan.agreedOn, openCents: cents, lines: ['in keiner Rate'], age: late ? ageLate(plan.agreedOn, today) : 'notDue' }]
   }
   return [...outside(left.late, true), ...outside(left.ahead, false), ...rates]
@@ -220,7 +227,7 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
       const missing = arrears - inRates - items.reduce((a, i) => a + i.openCents, 0)
       if (missing > 0) items.push(item(own, 'miete:alt', 'rent', 'Mietrückstand, Monate nicht bekannt', { dueOn: null, openCents: missing, lines: [], age: 'older' }, [], ''))
       // Der überfällige Teil gehört zum Rückstand, die übrigen Raten sind gestundet
-      for (const plan of plans) rateSlices(plan, (planned.get(plan.id) ?? 0) + plan.openCents - plan.overdueCents, planned.get(plan.id) ?? 0, null, today).forEach((s, i) => {
+      for (const plan of plans) rateSlices(plan, (planned.get(plan.id) ?? 0) + deferredCents(plan), planned.get(plan.id) ?? 0, null, today).forEach((s, i) => {
         const first = plan.months?.[0]?.month
         items.push(item(own, `rate:${plan.id}:${i}`, 'rent', plan.label, s, [], first !== undefined && s.age !== 'notDue' ? `${first}-01` : ''))
       })
@@ -239,13 +246,13 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
       const parts = plan ? rateSlices(plan, c.openCents, c.installmentOverdueCents ?? 0, own, today) : [own]
       return parts.map((s, i) => item(person(c), `abrechnung:${c.key}:${i}`, 'settlement', c.label, s, i === 0 ? extra : [], c.periodTo))
     })
-    const live = p.claims.claims.filter((c) => !c.superseded)
+    const live = everyClaim(p.claims).filter((c) => !c.superseded)
     const claims = live.filter((c) => c.openCents > 0).flatMap((c): OpenItem[] => {
       const plan = planOf(c.installmentPlanId)
       const { dueOn, due } = tenantClaimDue(c.date, today)
-      const own: Slice = { dueOn, age: due ? ageOf(dueOn, today) : 'notDue', openCents: c.openCents, lines: [] }
+      const own: Slice = { dueOn, age: dueOn === null ? 'older' : due ? ageOf(dueOn, today) : 'notDue', openCents: c.openCents, lines: [] }
       const parts = plan ? rateSlices(plan, c.openCents, c.installmentOverdueCents ?? 0, own, today) : [own]
-      return parts.map((s, i) => ({ ...item(person(c), `forderung:${claimKey(c)}:${i}`, c.kind === 'arrears' ? 'otherRent' : 'claim', c.label, s, i === 0 ? claimHints(c) : [], c.date), ...(c.kind === 'arrears' && s.dueOn === c.date ? { ageHint: 'ab dem Tag des Stands, die Mieten können älter sein' } : {}) }))
+      return parts.map((s, i) => ({ ...item(person(c), `forderung:${claimKey(c)}:${i}`, c.kind === 'arrears' ? 'otherRent' : 'claim', c.label, s, i === 0 ? claimHints(c) : [], c.dateUnreadable ? '' : c.date), ...(c.kind === 'arrears' && s.dueOn === c.date ? { ageHint: 'ab dem Tag des Stands, die Mieten können älter sein' } : {}) }))
     })
     const allItems = [...rent, ...settlements, ...claims]
     const allCredits: Credit[] = [

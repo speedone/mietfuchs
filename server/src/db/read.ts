@@ -45,6 +45,7 @@ import { deepFreeze, freezeTree, markFrozenThrough, stockChangedRowsOf, stockCou
 import { listeningToSql, type Executor } from './client.ts'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { withReadableDays, type DayNote } from '../readableDays.ts'
+import { withUnreadable } from '../unreadableEntries.ts'
 import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../frozenStand.ts'
 import {
   aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, closedHeatingSettlementHistory, closedSettlementHistory, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, unitLockKeys, propertyLockKeys, meters, payments,
@@ -1003,7 +1004,11 @@ const ROW_PATCH_LIMIT = 2000
 
 // Der Bestand für jede Auswertung: mit lesbaren Tagen (#1374, readableDays.ts). Ohne krumme Tage derselbe Gegenstand wie
 // `readStoredStock`.
-export const readStock = async (db: Executor): Promise<Stock> => withReadableDays(await readStoredStock(db)).source
+// Was dabei an Forderungen und Raten wegfällt, trägt er für die Ansichten mit (#1395, unreadableEntries.ts).
+export async function readStock(db: Executor): Promise<Stock> {
+  const stored = await readStoredStock(db)
+  return withUnreadable(stored, withReadableDays(stored).source)
+}
 
 // Der Bestand, wie er gespeichert ist: für die Listen und Formulare, in denen man einen krummen Tag berichtigt.
 export async function readStoredStock(db: Executor): Promise<Stock> {

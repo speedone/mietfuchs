@@ -9,8 +9,11 @@
 // (Position gelöscht, Zuordnung entfernt), steht unter `stale` und bleibt gebucht.
 import { addMonths } from '../../shared/time/month.ts'
 import { compareText } from '../../shared/apportion.ts'
+import { germanDate } from '../../shared/law/register.ts'
+import { readDay } from '../../shared/readDay.ts'
+import { unreadableOf } from './unreadableEntries.ts'
 import { compareName } from '../../shared/compareName.ts'
-import { claimTargetOf, smallRepairDesignation, storedClaimDesignation } from '../../shared/claims.ts'
+import { claimTargetOf, everyClaim, smallRepairDesignation, storedClaimDesignation } from '../../shared/claims.ts'
 import { claimLimitation } from '../../shared/claimLimitation.ts'
 import { smallRepairCommercialOn, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairPaid, type SmallRepairYear } from '../../shared/smallRepair.ts'
 import type { ClaimNumber, TakenClaimNumber } from '../../shared/claimNumber.ts'
@@ -70,7 +73,8 @@ export function arrearsSuperseded(claim: { tenancyId: string; date: string }, fr
   return led !== null && compareText(month, led.start) >= 0
 }
 
-const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+// Ein Tag, den es nicht gibt, steht wörtlich da (Kleinreparatur aus einem alten Bestand, #1395)
+const germanDay = (iso: string): string => { const d = readDay(iso); return d === null ? `„${iso}“` : germanDate(d) }
 
 // Das Jahr der Kleinreparaturen eines Mietverhältnisses, wie die Übersicht GET /api/small-repairs es rechnet: Gewerbe am
 // Tag der Reparatur nach dem Vertrag (Durchsicht S1 zu #982), bezahlt aus den Zahlungen im Mietkonto.
@@ -117,17 +121,21 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
   // Mietkonto führt (`superseded`, offen 0); dann kommt der Rückstand von dort.
   const elsewhereFrom = stock.properties?.find((p) => p.id === propertyId)?.rentElsewhereFrom
   const tenancyOf = new Map(tenancies.map((t) => [t.id, t]))
-  for (const c of stock.tenantClaims ?? []) {
+  // #1395: Eine Forderung ohne lesbaren Tag steht für sich (`unreadable`), mit ihrem Stand, aber ohne Tag und Frist. Abgelöst ist
+  // sie nur, wo der Tag keine Rolle spielt.
+  const unreadable: TenantClaimView[] = []
+  for (const c of [...(stock.tenantClaims ?? []), ...unreadableOf(stock).tenantClaims]) {
     const t = tenancyOf.get(c.tenancyId)
     if (!t) continue
+    const readable = readDay(c.date) !== null
     const designation = storedClaimDesignation(c.id)
     const mine = payments.filter((p) => p.tenancyId === t.id && p.designatedClaim === designation)
     const paidCents = mine.reduce((sum, p) => sum + p.amountCents, 0)
-    const superseded = c.kind === 'arrears' && arrearsSuperseded(c, elsewhereFrom, stock.payments ?? [], tenancies, fromDeposit)
-    claims.push({
+    const superseded = c.kind === 'arrears' && (readable || elsewhereFrom === undefined) && arrearsSuperseded(c, elsewhereFrom, stock.payments ?? [], tenancies, fromDeposit)
+    ;(readable ? claims : unreadable).push({
       designation, tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '',
-      kind: c.kind, label: `${STORED_CLAIM_LABELS[c.kind]}: ${c.reason} vom ${germanDay(c.date)}`,
-      date: c.date, amountCents: c.amountCents, paidCents, openCents: superseded ? 0 : c.amountCents - paidCents,
+      kind: c.kind, label: `${STORED_CLAIM_LABELS[c.kind]}: ${c.reason}${readable ? ` vom ${germanDay(c.date)}` : ''}`,
+      date: c.date, ...(readable ? {} : { dateUnreadable: true as const }), amountCents: c.amountCents, paidCents, openCents: superseded ? 0 : c.amountCents - paidCents,
       payments: mine.map(paymentOf),
       claimId: c.id, reason: c.reason, ...(c.damageId !== undefined ? { damageId: c.damageId } : {}), taxable: c.taxable,
       ...(c.note !== undefined ? { note: c.note } : {}), ...(superseded ? { superseded: true as const } : {}),
@@ -135,7 +143,7 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
     })
   }
   const numbers = new Map((stock.claimNumbers ?? []).map((n) => [`${n.tenancyId}|${n.designation}`, n.number]))
-  for (const c of claims) {
+  for (const c of [...claims, ...unreadable]) {
     const number = numbers.get(`${c.tenancyId}|${c.designation}`)
     if (number !== undefined) c.number = number
   }
@@ -144,17 +152,18 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
     const t = tenancyOf.get(c.tenancyId)
     if (t && c.openCents > 0 && !c.superseded) c.limitation = claimLimitation(c.kind, c.date, t)
   }
-  const known = new Set(claims.map((c) => `${c.tenancyId}|${c.designation}`))
+  const known = new Set([...claims, ...unreadable].map((c) => `${c.tenancyId}|${c.designation}`))
   const stale = payments
     .filter((p) => p.designatedClaim === undefined || p.designatedClaim === null || claimTargetOf(p.designatedClaim) === null || !known.has(`${p.tenancyId}|${p.designatedClaim}`))
     .map((p) => ({ paymentId: p.id, tenancyId: p.tenancyId, date: p.date, cents: p.amountCents, designatedClaim: p.designatedClaim ?? '' }))
-  claims.sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName) || compareText(a.date, b.date) || compareText(a.designation, b.designation))
-  return { claims, stale }
+  const inOrder = (a: TenantClaimView, b: TenantClaimView): number => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName) || compareText(a.date, b.date) || compareText(a.designation, b.designation)
+  claims.sort(inOrder)
+  return { claims, stale, ...(unreadable.length > 0 ? { unreadable: unreadable.sort(inOrder) } : {}) }
 }
 
 // Alle vergebenen Nummern (#1250), über alle Objekte: Ein zweites Mal vergeben fällt nur auf, wenn man sie alle kennt.
 export function takenClaimNumbers(stock: Omit<ClaimStock, 'properties'> & { properties: readonly Pick<Property, 'id' | 'name' | 'rentElsewhereFrom'>[] }): TakenClaimNumber[] {
-  const labels = new Map(stock.properties.flatMap((p) => tenantClaimsView(stock, p.id).claims.map((c) => [`${c.tenancyId}|${c.designation}`, c.label] as const)))
+  const labels = new Map(stock.properties.flatMap((p) => everyClaim(tenantClaimsView(stock, p.id)).map((c) => [`${c.tenancyId}|${c.designation}`, c.label] as const)))
   return (stock.claimNumbers ?? []).map((n) => {
     const tenancy = stock.tenancies.find((t) => t.id === n.tenancyId)
     const unit = stock.units.find((u) => u.id === tenancy?.unitId)

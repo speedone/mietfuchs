@@ -8,6 +8,7 @@
 // seit #1128 ein Bericht der Seite „Berichte“ (CostsByUnitReport.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
 // eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
 // hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit anlegen“ und „Dokument anlegen“.
+import { everyClaim } from '../../../shared/claims.ts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, errorText } from '../api'
 import DamageDrawer from '../components/DamageDrawer'
@@ -167,7 +168,7 @@ export default function Wartung({ units, tenancies, settings = null, plants, foc
       api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
       api<Damage[]>(withProperty('/api/damages', propertyId), { signal }),
       api<CustomReminder[]>(withProperty('/api/custom-reminders', propertyId), { signal }),
-      api<TenantClaims>(withProperty('/api/tenant-claims', propertyId), { signal }).then((c) => tenantClaimsOf(c)?.claims ?? null, () => null),
+      api<TenantClaims>(withProperty('/api/tenant-claims', propertyId), { signal }).then((a) => { const c = tenantClaimsOf(a); return c && everyClaim(c) }, () => null),
     ])
     if (signal.aborted) return
     setAll(eqs)

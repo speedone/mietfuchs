@@ -4,7 +4,8 @@
 //
 // Geld steht nie am Schaden (E4, E30): Kosten sind die Positionen seiner Arbeiten, eine Erstattung der Versicherung eine
 // Gutschrift bei den Kosten. Die Liste zeigt die Summe der Positionen seiner Arbeiten.
-import { fmtDate } from './api'
+import { readDay } from '../../shared/readDay.ts'
+import { dayText, fmtDate } from './api'
 import type { Checked, Problem } from './formProblems'
 import { unitText } from './unitText'
 import { isFullDay } from '../../shared/equipment.ts'
@@ -309,7 +310,7 @@ export const openReminderLines = (damageId: string, reminders: readonly Pick<Cus
 export function damageReminderLines(reminders: readonly Pick<CustomReminder, 'id' | 'title' | 'dueOn' | 'doneOn'>[]): { id: string; text: string }[] {
   const open = reminders.filter((r) => r.doneOn === null).sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0))
   const done = reminders.filter((r) => r.doneOn !== null).sort((a, b) => ((a.doneOn ?? '') < (b.doneOn ?? '') ? 1 : (a.doneOn ?? '') > (b.doneOn ?? '') ? -1 : 0))
-  return [...open.map((r) => ({ id: r.id, text: `${r.title} am ${fmtDate(r.dueOn)}` })), ...done.map((r) => ({ id: r.id, text: `${r.title}, erledigt am ${fmtDate(r.doneOn ?? r.dueOn)}` }))]
+  return [...open.map((r) => ({ id: r.id, text: readDay(r.dueOn) === null ? `${r.title}, Tag unlesbar (${dayText(r.dueOn)})` : `${r.title} am ${fmtDate(r.dueOn)}` })), ...done.map((r) => ({ id: r.id, text: `${r.title}, erledigt am ${fmtDate(r.doneOn ?? r.dueOn)}` }))]
 }
 
 // ---------- Meldungen (#893) ----------

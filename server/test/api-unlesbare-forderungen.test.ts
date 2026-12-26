@@ -1,0 +1,135 @@
+// Forderung, Rate und eigener Termin mit einem gespeicherten Tag, den es nicht gibt (#1395): Sie bleiben sichtbar, nennen den
+// gespeicherten Wert, tragen keine erfundene Frist, und „Demnächst fällig“ weist auf sie hin. Im Kalender stehen sie nicht, denn
+// dort braucht jeder Eintrag einen Tag. Berichtigt über das gewohnte Formular, sind sie wieder wie jeder andere Eintrag.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import type { CustomReminder, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Property, RentLedger, StoredTenantClaim, TenantClaims, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import { databaseFile } from '../src/db/open.ts'
+import { withEnv, type Server } from '../testing/api.ts'
+import { call, createKey } from '../testing/apiV1.ts'
+import { house, json, ok, post } from '../testing/dispatchHouse.ts'
+
+const NOW = { NKA_TEST_TODAY: '2026-02-20' }
+const BAD = '2026-13-01'
+function sql(s: Server, text: string, ...values: string[]): void {
+  const db = new DatabaseSync(databaseFile(s.dataDir))
+  try { assert.ok(Number(db.prepare(text).run(...values).changes) > 0, text) } finally { db.close() }
+}
+const upcoming = async (s: Server): Promise<UpcomingDeadline[]> => (await s.api<UpcomingDeadlines>('/api/upcoming')).items
+const unreadable = async (s: Server) => (await upcoming(s)).flatMap((i) => (i.kind === 'unreadableDay' ? [i] : []))
+const calendar = async (s: Server): Promise<string> => {
+  const res = await fetch(`${s.base}/api/calendar.ics?names=1`)
+  assert.equal(res.status, 200)
+  return (await res.text()).replaceAll('\r\n ', '')
+}
+const claimOf = (s: Server, tenancyId: string, over: object = {}) => post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId, kind: 'damage', date: '2026-01-10', amountCents: 18_000, reason: 'Tür ersetzt', ...over })
+
+test('Forderung mit unlesbarem Tag: sichtbar mit dem gespeicherten Wert, ohne Frist, mit ihren Zahlungen, und wieder da nach dem Berichtigen', () => withEnv(NOW, async (s) => {
+  const { a } = await house(s)
+  const claim = await claimOf(s, a.id)
+  await post(s, '/api/payments', { tenancyId: a.id, date: '2026-02-01', amountCents: 5_000, kind: 'tenantClaim', designatedClaim: `forderung:${claim.id}` })
+  sql(s, 'UPDATE tenant_claims SET date = ? WHERE id = ?', BAD, claim.id)
+  const view = await s.api<TenantClaims>('/api/tenant-claims')
+  assert.deepEqual([view.claims, view.stale], [[], []])
+  const c = view.unreadable?.[0] ?? assert.fail('Forderung fehlt')
+  assert.deepEqual([c.claimId, c.date, c.dateUnreadable, c.label, c.amountCents, c.openCents, c.limitation], [claim.id, BAD, true, 'Schaden: Tür ersetzt', 18_000, 13_000, undefined])
+  const [row] = await unreadable(s)
+  assert.ok(row && row.about === 'claim')
+  assert.deepEqual([row.stored, row.label, row.openCents, row.date], [BAD, 'Schaden: Tür ersetzt', 13_000, '2026-02-20'])
+  assert.doesNotMatch(await calendar(s), /Tür ersetzt/)
+  // Der Weg, den der Satz nennt: „✎ Bearbeiten“ und den Tag eintragen
+  await ok(await json(s, 'PUT', `/api/tenant-claims/${claim.id}`, { tenancyId: a.id, kind: 'damage', date: '2026-01-10', amountCents: 18_000, reason: 'Tür ersetzt', damageId: null, taxable: true, note: null }))
+  const fixed = await s.api<TenantClaims>('/api/tenant-claims')
+  assert.deepEqual([fixed.claims.map((x) => [x.date, x.openCents]), fixed.unreadable], [[['2026-01-10', 13_000]], undefined])
+  assert.deepEqual(await unreadable(s), [])
+}))
+
+test('beglichene Forderung mit unlesbarem Tag: in der Liste, aber kein Eintrag unter „Demnächst fällig“', () => withEnv(NOW, async (s) => {
+  const { a } = await house(s)
+  const claim = await claimOf(s, a.id)
+  await post(s, '/api/payments', { tenancyId: a.id, date: '2026-02-01', amountCents: 18_000, kind: 'tenantClaim', designatedClaim: `forderung:${claim.id}` })
+  sql(s, 'UPDATE tenant_claims SET date = ? WHERE id = ?', BAD, claim.id)
+  assert.equal((await s.api<TenantClaims>('/api/tenant-claims')).unreadable?.[0]?.openCents, 0)
+  assert.deepEqual(await unreadable(s), [])
+}))
+
+test('Rate mit unlesbarem Tag: bleibt im Plan mit ihrem Betrag, ist nie überfällig, die übrigen Raten zählen wie zuvor', () => withEnv(NOW, async (s) => {
+  const { a } = await house(s)
+  const claim = await claimOf(s, a.id)
+  const rates = [{ dueOn: '2026-02-10', cents: 6_000 }, { dueOn: '2026-03-10', cents: 6_000 }, { dueOn: '2026-04-10', cents: 6_000 }]
+  const plan = await post<InstallmentPlan>(s, '/api/installment-plans', { tenancyId: a.id, subject: 'claim', designation: `forderung:${claim.id}`, agreedOn: '2026-01-15', rates })
+  sql(s, "UPDATE installment_plan_rates SET due_on = ? WHERE due_on = '2026-03-10'", BAD)
+  const v = (await s.api<InstallmentPlanView[]>('/api/installment-plans'))[0] ?? assert.fail('Vereinbarung fehlt')
+  assert.deepEqual(v.rates.map((r) => [r.dueOn, r.dueOnUnreadable, r.cents, r.state]), [['2026-02-10', undefined, 6_000, 'overdue'], [BAD, true, 6_000, 'open'], ['2026-04-10', undefined, 6_000, 'open']])
+  assert.deepEqual([v.openCents, v.overdueCents], [18_000, 6_000])
+  assert.equal((await s.api<TenantClaims>('/api/tenant-claims')).claims[0]?.installmentOverdueCents, 6_000)
+  const [row] = await unreadable(s)
+  assert.ok(row && row.about === 'installment')
+  assert.deepEqual([row.stored, row.rate, row.count, row.openCents, row.planId], [BAD, 1, 3, 6_000, plan.id])
+  assert.deepEqual((await upcoming(s)).flatMap((i) => (i.kind === 'installment' ? [i.date] : [])), ['2026-02-10', '2026-04-10'])
+  assert.match(await calendar(s), /Rate 3 von 3/)
+  await ok(await json(s, 'PUT', `/api/installment-plans/${plan.id}`, { agreedOn: '2026-01-15', rates, acceleration: false, note: '' }))
+  assert.deepEqual(await unreadable(s), [])
+}))
+
+test('Vereinbarung mit unlesbarem „Vereinbart am“ und Vereinbarung über eine Forderung mit unlesbarem Tag bleiben mit ihren Raten da', () => withEnv(NOW, async (s) => {
+  const { a } = await house(s)
+  const claim = await claimOf(s, a.id)
+  await post(s, '/api/installment-plans', { tenancyId: a.id, subject: 'claim', designation: `forderung:${claim.id}`, agreedOn: '2026-01-15', rates: [{ dueOn: '2026-03-10', cents: 18_000 }] })
+  sql(s, 'UPDATE installment_plans SET agreed_on = ?', BAD)
+  sql(s, 'UPDATE tenant_claims SET date = ? WHERE id = ?', BAD, claim.id)
+  const v = (await s.api<InstallmentPlanView[]>('/api/installment-plans'))[0] ?? assert.fail('Vereinbarung fehlt')
+  assert.deepEqual([v.agreedOn, v.agreedOnUnreadable, v.label, v.openCents, v.rates.map((r) => r.state)], [BAD, true, 'Schaden: Tür ersetzt', 18_000, ['open']])
+  assert.deepEqual((await upcoming(s)).flatMap((i) => (i.kind === 'installment' ? [i.date] : [])), ['2026-03-10'])
+}))
+
+test('eigener Termin mit unlesbarem Tag: Hinweis statt Datum, „Erledigt“ mit Wiederholung sagt, was fehlt; ein überlaufender Tag steht im Kalender', () => withEnv(NOW, async (s) => {
+  await house(s)
+  const make = (title: string, repeatMonths: number | null) => post<CustomReminder>(s, '/api/custom-reminders', { allProperties: false, title, dueOn: '2026-03-01', repeatMonths, note: null })
+  const bad = await make('Dachrinne reinigen', 12)
+  const rolls = await make('Heizöl bestellen', null)
+  sql(s, 'UPDATE custom_reminders SET due_on = ? WHERE id = ?', BAD, bad.id)
+  sql(s, "UPDATE custom_reminders SET due_on = '2026-02-30' WHERE id = ?", rolls.id)
+  const [row] = await unreadable(s)
+  assert.ok(row && row.about === 'custom')
+  assert.deepEqual([row.stored, row.title, row.reminderId, row.allProperties], [BAD, 'Dachrinne reinigen', bad.id, false])
+  assert.deepEqual((await upcoming(s)).flatMap((i) => (i.kind === 'custom' ? [[i.title, i.date]] : [])), [['Heizöl bestellen', '2026-03-02']])
+  const ics = await calendar(s)
+  assert.match(ics, /Heizöl bestellen/)
+  assert.doesNotMatch(ics, /Dachrinne/)
+  const done = await json(s, 'POST', `/api/custom-reminders/${bad.id}/done`, {})
+  assert.equal(done.status, 400)
+  assert.match(((await done.json()) as { error: string }).error, /„2026-13-01“.*Tragen Sie den Tag/)
+  await ok(await json(s, 'PUT', `/api/custom-reminders/${bad.id}`, { title: 'Dachrinne reinigen', dueOn: '2026-03-05', repeatMonths: 12, note: null }))
+  assert.deepEqual(await unreadable(s), [])
+}))
+
+test('Rate eines Mietrückstands mit unlesbarem Tag: im Mietkonto ungestundet, wie das Fenster es sagt; die Schnittstelle nennt keinen Tag', () => withEnv(NOW, async (s) => {
+  const { a } = await house(s)
+  await claimOf(s, a.id)
+  await post(s, '/api/payments', { tenancyId: a.id, date: '2025-01-02', amountCents: 100, kind: 'rent' })
+  const arrears = async () => { const l = await s.api<RentLedger>('/api/rentledger/2026'); return l.rows.find((r) => r.tenancyId === a.id)?.arrearsCents ?? 0 }
+  const first = (await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${a.id}`)).months[0] ?? assert.fail('kein Rückstand')
+  const full = await arrears()
+  const part = first.cents - 1_000
+  await post(s, '/api/installment-plans', { tenancyId: a.id, subject: 'arrears', months: [first], agreedOn: '2026-02-01', rates: [{ dueOn: '2026-03-10', cents: 1_000 }, { dueOn: '2026-04-10', cents: part }] })
+  assert.equal(await arrears(), full - first.cents)
+  sql(s, "UPDATE installment_plan_rates SET due_on = ? WHERE due_on = '2026-03-10'", BAD)
+  sql(s, 'UPDATE tenant_claims SET date = ?', BAD)
+  assert.equal(await arrears(), full - part)
+  const [house1] = await s.api<Property[]>('/api/properties')
+  const { key } = await createKey(s)
+  const of = async (path: string) => { const res = await call(s, key, `/properties/${house1?.id}/${path}`); assert.equal(res.status, 200, res.text); return res }
+  const plans = await of('installment-plans')
+  assert.match(plans.text, /"dueOn":null/)
+  assert.doesNotMatch(plans.text, /2026-13-01/)
+  const open = await of('open-items')
+  assert.match(open.text, /Schaden: Tür ersetzt/)
+  assert.doesNotMatch(open.text, /2026-13-01/)
+  const deadlines = await of('deadlines')
+  assert.match(deadlines.text, /"unreadableDay"/)
+  sql(s, 'UPDATE installment_plans SET agreed_on = ?', BAD)
+  assert.equal(await arrears(), full)
+  await of('installment-plans')
+}))

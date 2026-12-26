@@ -2,6 +2,7 @@
 // (client/src/openItemsView.ts) und die Schnittstelle (server/src/api/ledger.ts, #1244).
 import { payDateOf } from './letterDates.ts'
 import { rateOpenCents } from './installments.ts'
+import { readDay } from './readDay.ts'
 import { lastPaymentDay } from './rentDue.ts'
 import type { InstallmentPlanView, RentStatementOpenMonth } from './types.ts'
 
@@ -12,8 +13,9 @@ export function settlementDue(sentAt: string | null, deadlineDays: number | null
   const dueOn = payDateOf(sentAt, deadlineDays)
   return { dueOn, due: today > lastPaymentDay(dueOn) }
 }
-// Jede andere Forderung ab dem Tag, an dem sie entstand
-export const tenantClaimDue = (date: string, today: string): ClaimDue => ({ dueOn: date, due: date <= today })
+// Jede andere Forderung ab dem Tag, an dem sie entstand. Steht dort kein Tag des Kalenders (#1395), ist sie geschuldet, seit
+// wann, ist nicht bekannt.
+export const tenantClaimDue = (date: string, today: string): ClaimDue => (readDay(date) === null ? { dueOn: null, due: true } : { dueOn: date, due: date <= today })
 // Der fällige Teil. In Raten vereinbart zählt nur, was der Server davon als überfällig nennt (`overdueInRates`, sonst `null`).
 export const claimDueCents = (openCents: number, due: boolean, overdueInRates: number | null): number =>
   (openCents <= 0 ? 0 : overdueInRates !== null ? Math.min(openCents, overdueInRates) : due ? openCents : 0)
@@ -43,7 +45,7 @@ export function arrearsSince(open: readonly RentStatementOpenMonth[], plans: rea
   const { months, planned } = withoutRates(open, plans, arrears)
   const days = [
     ...months.map((m) => m.dueOn),
-    ...plans.flatMap((p) => ((planned.get(p.id) ?? 0) > 0 ? [p.rates.find((r) => r.state === 'overdue' && rateOpenCents(r) > 0)?.dueOn ?? p.agreedOn] : [])),
+    ...plans.flatMap((p) => ((planned.get(p.id) ?? 0) > 0 ? [p.rates.find((r) => r.state === 'overdue' && rateOpenCents(r) > 0)?.dueOn ?? (p.agreedOnUnreadable ? undefined : p.agreedOn)] : [])),
   ].filter((d) => d !== undefined)
   return days.sort()[0] ?? null
 }

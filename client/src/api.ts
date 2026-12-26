@@ -1,3 +1,5 @@
+import { isCalendarDay } from '../../shared/calendarDay.ts'
+import { readDay } from '../../shared/readDay.ts'
 import { parseNumberDe } from './numbers'
 import { appFetch, isOffline, isRawNetworkError, OfflineError, OFFLINE_TEXT } from './access'
 import { CHUNK_TEXT, isChunkError } from './crashReport'
@@ -93,3 +95,7 @@ export const fmtDate = (iso: string) => {
   const [y, m, d] = iso.split('-')
   return `${d}.${m}.${y}`
 }
+// Ein gespeicherter Tag für die Anzeige: Einer, den es nicht gibt, steht wörtlich da („2026-13-01“), nicht als „01.13.2026“ (#1395)
+export const dayText = (stored: string): string => (readDay(stored) === null ? `„${stored}“` : fmtDate(stored))
+// Derselbe Tag für ein Datumsfeld: leer, wenn es ihn nicht gibt, damit das Speichern nach ihm fragt
+export const dayInput = (stored: string): string => (isCalendarDay(stored) ? stored : '')

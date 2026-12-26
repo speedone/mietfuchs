@@ -9,7 +9,7 @@ import type { DutyKey } from '../../shared/maintenance/catalog.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { REMINDER_NOTE_MAX, REMINDER_REPEAT_MAX, REMINDER_TITLE_MAX } from '../../shared/reminders.ts'
 import { damageNoun } from '../../shared/damages.ts'
-import { fmtDate } from './api'
+import { dayInput, fmtDate } from './api'
 import { placeOfDamage } from './damageForm'
 import { mentionsName } from './reminderTitle'
 import type { CustomReminder, Damage, Tenancy, Unit } from '../../shared/types.ts'
@@ -170,7 +170,7 @@ export function reminderFormOf(r: CustomReminder | null, preset: ReminderPreset 
   if (!r) return { title: preset?.title ?? '', dueOn: '', repeatMonths: '', note: '', place: preset?.place ?? '', allProperties: false, damageId: preset?.damageId ?? '' }
   return {
     title: r.title,
-    dueOn: r.dueOn,
+    dueOn: dayInput(r.dueOn),
     repeatMonths: r.repeatMonths === null ? '' : String(r.repeatMonths),
     note: r.note ?? '',
     place: placeOfReminder(r),

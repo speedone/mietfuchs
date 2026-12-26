@@ -14,10 +14,11 @@
 // **Nichts verrechnet, nichts erklärt.** Rückstand, Nachzahlung, Guthaben und Kaution stehen getrennt und ohne Gesamtsumme:
 // Aufrechnen müsste der Vermieter erklären (§ 388 BGB). Damit das Blatt weder mahnt noch anerkennt, hat es keine Anrede,
 // keine Bitte um Zahlung und keine Unterschrift, nennt keine Rechtsfolge und spricht von Mieter und Vermieter, nicht von „Ihnen“.
+import { everyClaim } from '../../shared/claims.ts'
 import { depositState } from '../../shared/deposit.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { statedInSettlement } from '../../shared/notDemandable.ts'
-import { fmtDate, fmtEuro } from './api'
+import { dayText, fmtDate, fmtEuro } from './api'
 import { depositStatusLabel, formWithoutMoney } from './depositForm'
 import { ratePaidParts } from '../../shared/installments.ts'
 import { arrearsPlanLine, otherwiseText, rateStateLabel } from './installmentForm'
@@ -196,7 +197,7 @@ function settlementSection(i: TenancyStandingInput): StandingSection {
 }
 
 function claimSection(i: TenancyStandingInput): StandingSection {
-  const open = i.claims.claims.filter((c) => c.tenancyId === i.tenancy.id && !c.superseded && c.openCents !== 0)
+  const open = everyClaim(i.claims).filter((c) => c.tenancyId === i.tenancy.id && !c.superseded && c.openCents !== 0)
   const stale = i.claims.stale.filter((p) => p.tenancyId === i.tenancy.id)
   const total = claimsTotalText(open)
   return {
@@ -224,11 +225,11 @@ function installmentSection(i: TenancyStandingInput): StandingSection[] {
       const parts = ratePaidParts(p)
       const otherwise = parts.some((x) => x.otherwise > 0)
       return {
-        before: `${arrearsPlanLine(p)}, vereinbart am ${fmtDate(p.agreedOn)}. Noch offene Raten:`,
+        before: `${arrearsPlanLine(p)}, vereinbart am ${dayText(p.agreedOn)}. Noch offene Raten:`,
         table: {
           label: `Raten: ${p.label}`, head: [{ text: 'Fällig am' }, { text: 'Rate', num: true as const }, { text: 'Gezahlt', num: true as const }, ...(otherwise ? [{ text: 'Anders erledigt', num: true as const }] : []), { text: 'Stand' }],
           rows: p.rates.flatMap((r, k) => (r.state === 'paid' || r.state === 'untracked' ? []
-            : [[fmtDate(r.dueOn), fmtEuro(r.cents), fmtEuro(parts[k]?.paid ?? 0), ...(otherwise ? [fmtEuro(parts[k]?.otherwise ?? 0)] : []), rateStateLabel(r.state, parts[k])]])),
+            : [[dayText(r.dueOn), fmtEuro(r.cents), fmtEuro(parts[k]?.paid ?? 0), ...(otherwise ? [fmtEuro(parts[k]?.otherwise ?? 0)] : []), rateStateLabel(r.state, parts[k])]])),
         },
       }
     }),
@@ -289,7 +290,7 @@ export function tenancyStanding(i: TenancyStandingInput): TenancyStanding {
   const day = fmtDate(asOf)
   const where = whereOf(i.view.statement.unitName, i.property, i.unit, i.units)
   const own = <X extends { tenancyId: string }>(list: readonly X[]): X[] => list.filter((x) => x.tenancyId === t.id)
-  const later = i.view.statement.recording.afterAsOf || [...own(i.settlements.claims).flatMap((c) => c.payments), ...own(i.claims.claims).flatMap((c) => c.payments), ...own(i.settlements.unassigned), ...own(i.claims.stale), ...own(i.deposits)].some((p) => p.date > asOf)
+  const later = i.view.statement.recording.afterAsOf || [...own(i.settlements.claims).flatMap((c) => c.payments), ...own(everyClaim(i.claims)).flatMap((c) => c.payments), ...own(i.settlements.unassigned), ...own(i.claims.stale), ...own(i.deposits)].some((p) => p.date > asOf)
   return {
     head: frameOf(i).head,
     signature: '',

@@ -32,7 +32,7 @@ import { NoticeBox } from '../components/Notice'
 import { isFiledLetter } from '../../../shared/freeLetter.ts'
 import FiledLetterDrawer from '../components/FiledLetterDrawer'
 import { documentDeleteQuestion, documentFileUrl, generatedTarget, lockText, type GeneratedTarget } from '../documentForm'
-import { claimsFolderIntro, claimRowView, claimsFolderText, claimsLedgerYear, claimsTotalText } from '../tenantClaimsView'
+import { claimsFolderIntro, claimRowView, claimsFolderText, claimsLedgerYear, claimsTotalText, unreadableClaimText } from '../tenantClaimsView'
 import { SUPERSEDED_TEXT } from '../tenantClaimForm'
 import { localToday } from '../periodForm'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
@@ -428,6 +428,7 @@ function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLe
                   {c.number !== undefined && <><br /><span className="muted">Nummer {c.number}</span></>}
                   {v.paid && <><br /><span className="muted">{v.paid}</span></>}
                   {c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}
+                  {c.dateUnreadable && <><br /><span>{unreadableClaimText(c)}</span></>}
                   <ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={today} />
                   {c.note && <><br /><span className="muted">Notiz: {c.note}</span></>}
                   {damage !== null && (

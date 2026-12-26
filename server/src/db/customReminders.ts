@@ -12,6 +12,7 @@ import type { Executor } from './client.ts'
 import { customReminders, damages, equipment, properties, units } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
 import { anchorDayOf, nextReminderDue, REMINDER_NOTE_MAX, REMINDER_REPEAT_MAX, REMINDER_TITLE_MAX } from '../../../shared/reminders.ts'
+import { readDay } from '../../../shared/readDay.ts'
 import type { CustomReminder } from '../../../shared/types.ts'
 import { requireUnchanged } from './repository.ts'
 
@@ -164,7 +165,10 @@ export async function completeReminder(db: Executor, id: string, body: Body, tod
     if (current.doneOn !== null) return current
     await db.update(customReminders).set({ doneOn: on }).where(eq(customReminders.id, id))
   } else {
-    let next = nextReminderDue(current.dueOn, current.anchorDay, current.repeatMonths)
+    // Ohne lesbaren Tag gibt es keinen nächsten (#1395)
+    const due = readDay(current.dueOn)
+    if (due === null) throw new ReminderError(400, `Der gespeicherte Tag dieses Termins („${current.dueOn}“) steht nicht im Kalender, deshalb lässt sich der nächste nicht berechnen. Tragen Sie den Tag bei „Am“ neu ein.`)
+    let next = nextReminderDue(due, current.anchorDay, current.repeatMonths)
     while (next <= on) next = nextReminderDue(next, current.anchorDay, current.repeatMonths)
     await db.update(customReminders).set({ dueOn: next }).where(eq(customReminders.id, id))
   }

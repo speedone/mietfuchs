@@ -11,7 +11,7 @@ import { AmountBasisSchema, asOf, calendarYear, cents, day, noticeCode, NoticeLe
 // ---------- Fristen ----------
 export const DeadlineKindSchema = z.enum([
   'settlement', 'objection', 'reservation', 'openObjection', 'deposit', 'calibration', 'loanFixedRate', 'rentStep', 'rentIncrease', 'rentConsent',
-  'duty', 'dutiesMissingDate', 'requestsOpen', 'custom', 'invoiceDue', 'claimLimitation', 'installment', 'depositRate',
+  'duty', 'dutiesMissingDate', 'requestsOpen', 'custom', 'invoiceDue', 'claimLimitation', 'installment', 'depositRate', 'unreadableDay',
 ])
 export const DutyRankSchema = z.enum(['due', 'dutyNoInterval', 'recommended'])
 export const DeadlineStageSchema = z.enum([
@@ -23,7 +23,7 @@ export const DeadlineSchema = z.object({
   kind: DeadlineKindSchema.describe('settlement Abrechnung versenden, objection Einwendungsfrist des Mieters, reservation Nachberechnung zu einer Abrechnung unter Vorbehalt, openObjection offene Einwendung, deposit Kaution nach Auszug, calibration Eichfrist, '
     + 'loanFixedRate Ende der Zinsbindung, rentStep neue Stufe der Staffelmiete, rentIncrease Mieterhöhung möglich, rentConsent Zustimmung zur Mieterhöhung, duty Prüfung oder Wartung, '
     + 'dutiesMissingDate Prüfungen ohne Datum der letzten Prüfung, requestsOpen offene Meldungen von Mietern, custom eigener Termin, invoiceDue Rechnung mit Umsatzsteuer, '
-    + 'claimLimitation Verjährung einer Forderung, installment Rate einer Ratenvereinbarung, depositRate Rate der Kaution'),
+    + 'claimLimitation Verjährung einer Forderung, installment Rate einer Ratenvereinbarung, depositRate Rate der Kaution, unreadableDay Forderung, Rate oder eigener Termin mit einem gespeicherten Datum, das es nicht gibt (date ist null)'),
   title: z.string().describe('worum es geht, ein fester Text von Mietfuchs'),
   date: day.nullable().describe('der Tag, dessen Bedeutung dateMeaning nennt; liegt er vor asOf, ist er vorbei. null: ohne Termin'),
   dateMeaning: z.enum(['due', 'ends', 'from', 'since']).nullable().describe('due: bis dahin zu tun; ends: an diesem Tag endet eine Frist oder Bindung; from: ab diesem Tag gilt es oder ist es möglich; since: offen seit'),
@@ -46,7 +46,7 @@ export const DeadlineSchema = z.object({
   effectiveFrom: z.string().nullable().describe('bei rentIncrease der früheste Monat der neuen Miete (JJJJ-MM)'),
   newRentCents: z.int().nullable().describe('bei rentStep die neue Kaltmiete je Monat in Cent'),
   newRentBasis: AmountBasisSchema.describe('ob newRentCents net (zuzüglich Umsatzsteuer) oder gross (Endbetrag) ist; null: ohne Umsatzsteuer oder keine neue Miete'),
-  openCents: z.int().nullable().describe('was der Mieter noch schuldet, in Cent, bei claimLimitation, installment und depositRate'),
+  openCents: z.int().nullable().describe('was der Mieter noch schuldet, in Cent, bei claimLimitation, installment und depositRate, bei unreadableDay für Forderung und Rate'),
   heldCents: z.int().nullable().describe('bei deposit die Kaution, die noch beim Vermieter liegt, in Cent; er schuldet dem Mieter die Abrechnung darüber'),
   count: z.int().nullable().describe('Anzahl bei dutiesMissingDate und requestsOpen'),
   subject: z.string().optional().describe('Bezeichnung des Zählers, Geräts, Darlehens, eigenen Termins oder der Forderung; nennt der Eintrag weitere Objekte, nur bei einem Zugang für alle Objekte'),
