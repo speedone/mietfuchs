@@ -213,20 +213,67 @@ export function firstDifference(a: Outcome, b: Outcome): string {
   return `ab Zeichen ${i}: …${a.text.slice(Math.max(0, i - 80), i + 60)}… gegen …${b.text.slice(Math.max(0, i - 80), i + 60)}…`
 }
 
-// ---------- Die eine benannte Abweichung: strenger bei unlesbaren Tagen (#1343) ----------
+// ---------- Benannte Abweichungen: strenger bei unlesbaren Tagen und Monaten (#1343) ----------
 
 // Seit der Kern die gemeinsame Zeitlogik nutzt, wirft er `UnreadableDate`, wo der Stand davor mit einem fehlenden oder
 // krummen Tag still weiterrechnete (NaN, negativer Anteil). Das ist gewollt, und kein gelesener Bestand kommt dorthin
-// (scripts/kern-datumsfelder.mjs prüft das Feld für Feld). **Eng gefasst**, damit kein Rechenfehler darunter verschwindet:
-// nur genau dieser Fehler, und nur wenn die Eingabe den Wert, den die Meldung in „…“ nennt, wirklich an einem Datumsfeld
-// trägt und er dort kein Tag ist, oder wenn dort nichts steht („undefined“, „null“, leer). Wirft der Kern `UnreadableDate`
-// zu einem Wert, den er selbst gebildet hat, oder irgendeinen anderen Fehler, bleibt es eine Abweichung.
+// (scripts/kern-datumsfelder.mjs prüft das Feld für Feld). **Eng gefasst, in beide Richtungen**: Kein Rechenfehler soll
+// darunter verschwinden, und keine Ablehnung einer gültigen Eingabe. Deshalb gilt die Abweichung nur, wenn die Eingabe
+// den Fehler nachweislich trägt:
+//  - Die Meldung nennt einen Wert in „…“. Er muss in der Eingabe an einem Feld stehen, das nach seinem Namen Zeit trägt,
+//    und dort ungültig sein. Ungültig ist, was weder ein Tag ist, den der Kern zählt (JJJJ-MM-TT mit Monat 1 bis 12 und
+//    Tag 1 bis 31; der 30.02. läuft über und zählt, #1374), noch ein Monat (JJJJ-MM), noch ein Jahr. Ein Monat ist nur
+//    an einem Feld ungültig, das einen Tag verlangt (`DAY_FIELDS`), ein Tag nur an einem, das einen Monat verlangt
+//    (`MONTH_FIELDS`), und nur zur passenden Meldung („Kein Datum …“ für den Tag, „Kein Monat …“ für den Monat). Ein
+//    Feld, das in keiner der beiden Listen steht, gilt nicht: Dann bleibt es eine Abweichung, bis jemand das Feld
+//    nachgesehen und eingetragen hat.
+//  - „undefined“ und „null“ gelten nur, wenn in der Eingabe ein Pflichtfeld (`REQUIRED`) fehlt oder `null` ist. Ein
+//    offener Auszug (`end: null`) ist gültig und kein Anlass; ein leerer Text ist an keinem Zeitfeld gültig.
+//  - Eine Meldung ohne Wert in „…“ (der Kern hat die Größe selbst gebildet) gilt nie.
 const DAY_KEY = /^(date|on|from|to|until|since|start|end|day|month)$|(Date|On|From|To|Until|Since|Start|End|At|Day|Month)$/
-const isRealDay = (text: string): boolean => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
-  if (!m) return false
-  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
-  return d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3])
+// Ein Tag, den der Kern zählt (shared/time/calendar.ts `isCountable`), und ein Monat.
+const isCountedDay = (text: string): boolean => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(text); return m !== null && Number(m[1]) >= 1 && Number(m[1]) <= 12 && Number(m[2]) >= 1 && Number(m[2]) <= 31 }
+const isMonthText = (text: string): boolean => /^\d{4}-(0[1-9]|1[0-2])$/.test(text)
+const isYearText = (text: string): boolean => /^\d{4}$/.test(text)
+// Felder als „Liste oder Angabe, in der sie stehen“ und Name. Aus shared/types.ts und server/src/snapshot.ts nachgesehen;
+// die Monatsfelder sind die, die server/src/readableDays.ts mit `month: true` führt.
+const MONTH_LISTS = ['baseRents', 'prepayments', 'heatingPrepayments', 'flatRates', 'parkingRents', 'directCharges', 'prepaymentInvoiced', 'caretakerFees', 'localRents', 'vat', 'caretakerTasks']
+const MONTH_FIELDS = new Set([...MONTH_LISTS.map((list) => `${list}.from`), 'caretakerTasks.until'])
+const DAY_FIELDS = new Set(['tenancies.start', 'tenancies.end', 'personHistory.from', 'usageChanges.from', 'kindChanges.from', 'readings.date', 'payments.date', 'period.from', 'period.to', 'costItems.serviceFrom', 'costItems.serviceTo', 'heatingServiceValues.from', 'heatingServiceValues.to', 'co2Refunds.claimedAt', 'chain.closingMeasuredOn'])
+const REQUIRED = new Set(['tenancies.start', 'personHistory.from', 'usageChanges.from', 'kindChanges.from', 'readings.date', 'payments.date', 'period.from', 'period.to', 'heatingServiceValues.from', 'heatingServiceValues.to', 'co2Refunds.claimedAt', ...MONTH_LISTS.map((list) => `${list}.from`)])
+// Felder, die leer sein dürfen (`null`), aber dastehen müssen: Fehlen sie ganz, liest der Kern `undefined`.
+const PRESENT = new Set(['chain.closingMeasuredOn'])
+const isMonthField = (path: string, key: string): boolean => MONTH_FIELDS.has(path) || /(^m|M)onth$/.test(key)
+
+// Jedes Blatt der Eingabe mit seinem Feld („Liste.Name“), dazu jede Angabe (für fehlende Pflichtfelder).
+function eachField(args: unknown, leaf: (value: unknown, path: string, key: string) => void, entry: (o: object, parent: string) => void): void {
+  const walk = (v: unknown, key: string, parent: string): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, key, parent); return }
+    if (v instanceof Map) { for (const x of v.values()) walk(x, key, parent); return }
+    if (v !== null && typeof v === 'object') { entry(v, key); for (const [k, x] of Object.entries(v)) walk(x, k, key); return }
+    leaf(v, `${parent}.${key}`, key)
+  }
+  walk(args, '', '')
+}
+// Trägt die Eingabe den Fehler, den eine Meldung der Zeitlogik nennt?
+export function unreadableInInput(args: unknown[], message: string): boolean {
+  const kind = message.startsWith('Kein Datum') ? 'day' : message.startsWith('Kein Monat der Form') ? 'month' : null
+  const quoted = /„([^“]*)“/.exec(message)?.[1]
+  if (kind === null || quoted === undefined) return false
+  let found = false
+  eachField(args, (value, path, key) => {
+    if (found || !DAY_KEY.test(key)) return
+    if (quoted === 'null') { found = value === null && REQUIRED.has(path); return }
+    if (typeof value !== 'string' || value !== quoted) return
+    if (value === '') { found = true; return }
+    if (isCountedDay(value)) found = kind === 'month' && isMonthField(path, key)
+    else if (isMonthText(value)) found = kind === 'day' && DAY_FIELDS.has(path)
+    else found = !isYearText(value)
+  }, (o, parent) => {
+    if (found || quoted !== 'undefined') return
+    for (const path of [...REQUIRED, ...PRESENT]) { const [list, name] = path.split('.'); if (list === parent && name !== undefined && Reflect.get(o, name) === undefined) found = true }
+  })
+  return found
 }
 export function stricterOnUnreadableDay(args: unknown[], now: Outcome, then: Outcome): boolean {
   if (tenancyStartSentence(args, now, then)) return true
@@ -234,20 +281,7 @@ export function stricterOnUnreadableDay(args: unknown[], now: Outcome, then: Out
   // Lehnte auch der Stand mit einem Satz ab, vergleicht `sameOutcome` die beiden Sätze. Hier geht es um „rechnete vorher“
   // und um „stürzte vorher ab“ (ein TypeError am fehlenden Feld ist jetzt der benannte Fehler).
   if (then.kind !== 'value' && !isCrash(then)) return false
-  const quoted = /„([^“]*)“/.exec(now.message)?.[1]
-  if (quoted === undefined) return false
-  let [absent, crooked] = [false, false]
-  const walk = (v: unknown, key: string): void => {
-    if (Array.isArray(v)) { for (const x of v) walk(x, key); return }
-    if (v instanceof Map) { for (const x of v.values()) walk(x, key); return }
-    if (v !== null && typeof v === 'object') { for (const [k, x] of Object.entries(v)) walk(x, k); return }
-    if (!DAY_KEY.test(key)) return
-    if (typeof v === 'string' && v === quoted && !isRealDay(v)) crooked = true
-    if ((v === null || v === undefined || v === '') && String(v) === quoted) absent = true
-  }
-  walk(args, '')
-  // Ein Feld, das ganz fehlt, hinterlässt in der Eingabe keine Spur; der Kern nennt dann „undefined“.
-  return crooked || absent || quoted === 'undefined'
+  return unreadableInInput(args, now.message)
 }
 
 // Derselbe Fall am Einzug eines Mietverhältnisses: Der Schnappschuss prüft ihn jetzt, bevor irgendetwas damit rechnet
@@ -269,7 +303,7 @@ export function tenancyStartSentence(args: unknown[], now: Outcome, then: Outcom
     if (v instanceof Map) { for (const x of v.values()) walk(x); return }
     if (v === null || typeof v !== 'object') return
     const start: unknown = Reflect.get(v, 'start')
-    if ('tenantName' in v && String(v.tenantName) === name && !(typeof start === 'string' && isRealDay(start))) { found = true; return }
+    if ('tenantName' in v && String(v.tenantName) === name && !(typeof start === 'string' && isCountedDay(start))) { found = true; return }
     for (const x of Object.values(v)) walk(x)
   }
   walk(args)
@@ -281,17 +315,61 @@ export function tenancyStartSentence(args: unknown[], now: Outcome, then: Outcom
 // Ein Zeitraum, dessen Jahr fehlt, keine ganze Zahl ist oder nicht vier Stellen hat, wird mit „„…“ ist kein
 // Zeitraumschlüssel (JJJJ-MM).“ abgelehnt. Zwei Dinge haben sich daran geändert, beide gewollt, keines an einem Betrag:
 //  1. Die Schreibweise des krummen Schlüssels im selben Satz: ohne Jahr „undefined-01“ statt „0NaN-NaN“, zum Jahr 0
-//     „0000-01“ statt „00-1-01“. Gilt nur, wenn beide Seiten mit genau diesem Satz ablehnen.
+//     „0000-01“ statt „00-1-01“, vor dem Jahr 0 der gefragte Tag statt des errechneten Schlüssels. Gilt nur, wenn beide
+//     Seiten mit genau diesem Satz ablehnen.
 //  2. Ein Jahr mit Nachkommastellen (2025,5) wird abgelehnt, wo der Stand damit noch rechnete oder einen anderen Satz
-//     nannte. Gilt nur, wenn der genannte Schlüssel ein solches Jahr trägt; ein Ergebnis mit anderem Betrag fällt nie
-//     darunter, denn heute gibt es dann kein Ergebnis.
-// Ein Zeitraum vor dem Jahr 0 fällt seit der Berichtigung von `periodsBetween` unter 1.: Beide Seiten lehnen mit dem Satz
-// ab, der Stand nennt den errechneten Schlüssel („00-1-05“), der Kern den gefragten Tag.
+//     nannte.
+// **In beiden Fällen muss die Eingabe den Schlüssel tragen, den der Kern nennt** (`keyInInput`): als Jahr, aus dem er
+// entsteht (`year`, kein ganzes Jahr von 0 bis 9999 oder gar keins), oder als Text, wie er dasteht. Ein Text, der für
+// sich ein gültiger Schlüssel oder Tag ist, gilt nur am Rand der Jahre 0000 und 9999, wo die Rechnung hinausführt. Nennt
+// der Kern einen Schlüssel, den die Eingabe nicht trägt, hat er ihn selbst gebildet, und es bleibt eine Abweichung.
 const PERIOD_KEY = /^„([^“]*)“ ist kein Zeitraumschlüssel \(JJJJ-MM\)\.$/
-export function periodKeyRefusal(now: Outcome, then: Outcome): boolean {
+const isYearOfPeriod = (y: unknown): boolean => { const n = y === undefined ? NaN : Number(y); return Number.isInteger(n) && n >= 0 && n <= 9999 }
+export function keyInInput(args: unknown[], key: string): boolean {
+  // Das Jahr als Zahl unter den Argumenten selbst (`taxReportFor(bestand, objekt, jahr)`).
+  let found = args.some((a) => typeof a === 'number' && !isYearOfPeriod(a) && `${String(a).padStart(4, '0')}-01` === key)
+  eachField(args, (value, _path, name) => {
+    if (found) return
+    if (/^(y|.*Y)ear$/.test(name) && !isYearOfPeriod(value) && `${String(value).padStart(4, '0')}-01` === key) { found = true; return }
+    if (typeof value === 'string' && value === key) found = !(isMonthText(key) || isCountedDay(key)) || /^(0000|9999)-/.test(key)
+  }, (o) => {
+    // Ein Jahr, das ganz fehlt: Der Kern nennt „undefined-01“.
+    if (!found && key === 'undefined-01' && 'period' in o && Reflect.get(o, 'year') === undefined) found = true
+  })
+  // Am Rand der Jahre bildet der Kern den gefragten Tag selbst aus dem Jahr (die Steuerübersicht für das Jahr 1 fragt nach
+  // dem Vorjahr, „0000-01-01“): Dann muss die Eingabe das Jahr 0 oder 1 bzw. 9998 oder 9999 tragen, als Feld `year` oder
+  // als Zahl unter den Argumenten selbst.
+  const edge = /^(0000|9999)-/.exec(key)?.[1]
+  if (!found && edge !== undefined && (isMonthText(key) || isCountedDay(key))) {
+    const years = edge === '0000' ? [0, 1] : [9998, 9999]
+    if (args.some((a) => typeof a === 'number' && years.includes(a))) return true
+    eachField(args, (value, _path, name) => { if (/^(y|.*Y)ear$/.test(name) && typeof value === 'number' && years.includes(value)) found = true }, () => {})
+  }
+  return found
+}
+export function periodKeyRefusal(args: unknown[], now: Outcome, then: Outcome): boolean {
   if (now.kind !== 'error' || now.name !== 'Error') return false
   const key = PERIOD_KEY.exec(now.message)?.[1]
-  if (key === undefined) return false
+  if (key === undefined || !keyInInput(args, key)) return false
   if (then.kind === 'error' && then.name === 'Error' && PERIOD_KEY.test(then.message)) return true
   return /^\d+\.\d+-\d\d$/.test(key)
 }
+
+// ---------- Benannt: zwei unzulässige Angaben zugleich ----------
+
+// Trägt die Eingabe ein Jahr, das keins ist, **und** einen unlesbaren Tag, lehnen Kern und Stand beide ab, aber jeder
+// mit dem Fehler, auf den er zuerst stößt (Startwert 4711, Abwandlung 49909: der Stand am Jahr 99999, der Kern an
+// `from: '2025-01'`). Welcher zuerst kommt, ist keine Aussage über einen Betrag. Gilt nur, wenn die eine Seite den Satz
+// zum Zeitraumschlüssel nennt und die andere `UnreadableDate`, und die Eingabe **beide** Fehler trägt.
+export function twoRefusals(args: unknown[], now: Outcome, then: Outcome): boolean {
+  if (now.kind !== 'error' || then.kind !== 'error') return false
+  const pair = (day: Outcome & { kind: 'error' }, key: Outcome & { kind: 'error' }): boolean => {
+    const named = key.name === 'Error' ? PERIOD_KEY.exec(key.message)?.[1] : undefined
+    return day.name === 'UnreadableDate' && named !== undefined && unreadableInInput(args, day.message) && keyInInput(args, named)
+  }
+  return pair(now, then) || pair(then, now)
+}
+
+// Alle benannten Abweichungen an einer Stelle, für die Läufe (kernelFuzz.ts, kernelFaultRun.ts).
+export const namedDeviation = (args: unknown[], now: Outcome, then: Outcome): boolean =>
+  stricterOnUnreadableDay(args, now, then) || periodKeyRefusal(args, now, then) || twoRefusals(args, now, then)
