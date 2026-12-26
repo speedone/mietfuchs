@@ -170,6 +170,19 @@ export const isHouseMeter = (m: SnapshotMeter): boolean => !m.unitId && !m.heati
 export const keyScale = (meters: readonly SnapshotMeter[], readingsOf: (meterId: string) => SnapshotReading[], from: string, to: string): UnitScale =>
   unitScale(meters.filter((m) => coveredDays(readingsOf(m.id), from, to) > 0), 'relative')
 
+// **Welche Einheiten einen Zähler dieser Sparte haben** (#116, #573, #1405), die eine Regel für die Abrechnung (`consumptionFor`)
+// und die Besitzzeit (`keyUsageOf` in calc.ts): Eine Einheit ist gemessen mit einem im Zeitraum abgelesenen Zähler genau dieser
+// Sparte (ein Warmwasserzähler misst das Kaltwasser mit, macht die Wohnung aber nicht zur gemessenen, G-B8), und ein Zimmer auch
+// über den Zähler seiner Wohnung: Sein Verbrauch steckt dann dort und nicht im Rest des Hauptzählers. Ein angelegter, im Zeitraum
+// nie abgelesener Zähler ist kein Zähler; ein abgelesener, der 0 zeigt, ist einer.
+export function measuredUnitIds(meters: readonly SnapshotMeter[], type: string, from: string, to: string, readingsOf: (meterId: string) => SnapshotReading[],
+  roomsOf: ReadonlyMap<string, readonly { id: string }[]>): Set<string> {
+  const ids = new Set<string>()
+  for (const m of meters) if (m.unitId && m.type === type && coveredDays(readingsOf(m.id), from, to) > 0) ids.add(m.unitId)
+  for (const [flatId, rooms] of roomsOf) if (ids.has(flatId)) for (const r of rooms) ids.add(r.id)
+  return ids
+}
+
 // Tage im Zeitraum [from, to], die Segmente des Zählers abdecken (#116). Eine Ablesung gilt
 // zum Tagesende, ein Segment deckt also die Tage nach seiner ersten Ablesung bis einschließlich
 // seiner letzten. Eine Lücke, etwa ein Zählerwechsel ohne Endstand, deckt nichts ab.
