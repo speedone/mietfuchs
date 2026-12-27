@@ -428,6 +428,123 @@ export function overlapMeterStock(seed: number): { source: BranchStock, year: nu
   }
 }
 
+// ---------- Personenschlüssel: Tage, an denen keine Einheit Personen trägt (#1421), Zimmer ohne Personenzahl (#1416) ----------
+
+// Eine Wohnung, die im Lauf des Jahres aus der Abrechnungseinheit geht, mit Positionen nach Personen (auch nur für sie, auch
+// als Heizkosten einer Anlage ohne eigene Abrechnung) und nach Fläche zum Vergleich. Was daneben steht, würfelt der Erzeuger:
+// nichts (ab dann trägt niemand Personen), eine leere Garage ohne Fläche (ebenso), eine zweite Wohnung, die später selbst
+// geht, leer steht oder bewohnt ist, oder eine selbstgenutzte Wohnung mit und ohne Personenzahl. Dazu Wiedereintritt, später
+// Eintritt, Einzug des Vermieters ohne Personenzahl, eine Stufe mit 0 Personen und ein Mieter mit 0 Personen (siehe unten).
+// Bei jedem dritten Bestand ist das Jahr ein Kaufjahr mit verbilligter Vermietung (Besitzzeit, `keyUsageOf`). Bei jedem
+// dritten dazu eine Wohnung mit zwei Zimmern, deren Zähler nach Personen geteilt wird, eines davon selbst genutzt mit oder
+// ohne Personenzahl (#1416).
+export function personGapStock(seed: number): { source: BranchStock, year: number } {
+  const { int, chance, some } = dice(seed, 9142100)
+  const year = 2024 + (seed % 5)
+  const [before, last] = [`${year - 1}-12-31`, `${year}-12-31`]
+  const month = (m: number): string => String(m).padStart(2, '0')
+  const full = seed % 12 === 1
+  const leavesDrawn = int(2, 11)
+  const leaves = full ? 7 : leavesDrawn
+  const unit = (id: string, over: Record<string, unknown> = {}) => ({ id, propertyId: P, name: id, areaM2: int(40, 90), participates: true, ...over }) as BranchStock['units'][number]
+  const tenant = (id: string, unitId: string, start: string, end: string | null, persons = int(1, 4)): BranchStock['tenancies'][number] => ({
+    id, unitId, tenantName: id, persons, personHistory: [{ from: start, persons }], start, end, prepayments: [{ from: start.slice(0, 7), monthlyCents: int(50, 200) * 100 }], prepaymentOverrides: {},
+    baseRents: [{ from: start.slice(0, 7), monthlyCents: int(300, 500) * 100 }],
+  })
+  const item = (id: string, over: Record<string, unknown>) => ({ id, propertyId: P, period: `${year}-01`, category: 'Müllbeseitigung', description: id, amountCents: int(300, 2000) * 100, key: 'persons', ...over }) as BranchStock['costItems'][number]
+  const gone = { usageChanges: [{ from: `${year}-${month(leaves)}-01`, usage: 'ausgenommen' }] }
+  // Jeder zwölfte Startwert (1, 13, …) trägt die Lage ganz: Kaufjahr mit verbilligter Vermietung, daneben nichts, der Vermieter
+  // zieht ohne Personenzahl ein, und einen Monat später kommt eine zweite selbstgenutzte Einheit dazu. So erreicht auch die
+  // Messung der Abdeckung (12 Startwerte) die Tage nur mit Eigennutzung in der Besitzzeit. Gekauft am 01.02., der Mieter wohnt
+  // bis Ende Juni.
+  const cheapDrawn = chance(1 / 3)
+  const cheap = full || cheapDrawn
+  const units = [unit('geht', { ...gone, ...(cheap ? { localRents: [{ from: `${year - 4}-01`, monthlyCents: 500000, source: 'Mietspiegel', sourceDate: `${year - 1}-01-01` }] } : {}) })]
+  const tenancies = [tenant('t-geht', 'geht', `${year - 2}-01-01`, chance(0.5) ? null : `${year}-${month(leaves - 1)}-${some(['15', '28'])}`)]
+  const besideDrawn = some(['nichts', 'nichts', 'garage', 'garage-vermietet', 'geht-spaeter', 'leer', 'bewohnt', 'eigen', 'eigen-ohne-personen'] as const)
+  const beside = full ? 'nichts' : besideDrawn
+  if (beside === 'garage') units.push(unit('garage', { areaM2: 0 }))
+  if (beside === 'garage-vermietet') { units.push(unit('garage', { areaM2: 0 })); tenancies.push(tenant('t-garage', 'garage', `${year - 1}-01-01`, null, 0)) }
+  if (beside === 'geht-spaeter') { units.push(unit('zweite', { usageChanges: [{ from: `${year}-${month(Math.min(12, leaves + int(0, 2)))}-01`, usage: 'ausgenommen' }] })); tenancies.push(tenant('t-zweite', 'zweite', `${year - 1}-01-01`, null)) }
+  if (beside === 'leer') units.push(unit('zweite'))
+  if (beside === 'bewohnt') { units.push(unit('zweite')); tenancies.push(tenant('t-zweite', 'zweite', `${year - 1}-01-01`, null)) }
+  if (beside === 'eigen') units.push(unit('eigen', { participates: false, selfUsed: true, selfPersons: int(1, 3) }))
+  if (beside === 'eigen-ohne-personen') units.push(unit('eigen', { participates: false, selfUsed: true }))
+  // Dann auch eine Position nur für diese Wohnung: Im ganzen Jahr trägt dort niemand Personen, alles ist Eigenanteil.
+  const onlySelf = beside === 'eigen-ohne-personen'
+  // Weitere Lagen der Wohnung „geht“, mit eigenen Würfeln (die Bestände ohne sie bleiben, wie sie sind):
+  //   - Wiedereintritt: zwei Monate nach dem Gehen wieder vermietet, erst leer, dann mit Nachmieter (Leerstand in der zweiten
+  //     vermieteten Spanne; der erste Mieter trägt nur seinen ersten Abschnitt);
+  //   - später Eintritt: bis zum Monat außerhalb, ab dann vermietet;
+  //   - der Vermieter zieht ein, ohne Personenzahl (Tage nur mit Eigennutzung ohne Personenzahl sind Eigenanteil);
+  //   - eine Stufe mit 0 Personen in der Staffel des Mieters;
+  //   - daneben eine Wohnung mit Fläche, deren Mieter 0 Personen hat.
+  const more = dice(seed, 9142102)
+  more.rnd(); more.rnd()
+  const shapeDrawn = more.some(['wie-bisher', 'wie-bisher', 'wieder', 'spaet', 'zieht-ein', 'stufe-null', 'mieter-null'] as const)
+  const shape = full ? 'zieht-ein' : shapeDrawn
+  const first = units[0]
+  const firstTenant = tenancies[0]
+  if (first && firstTenant) {
+    if (shape === 'wieder' && leaves <= 9) {
+      units[0] = { ...first, usageChanges: [{ from: `${year}-${month(leaves)}-01`, usage: 'ausgenommen' }, { from: `${year}-${month(leaves + 2)}-01`, usage: 'vermietet' }] } as BranchStock['units'][number]
+      // Der Mieter zieht vor dem Gehen aus: Ein Mietverhältnis, das über die Zeit außerhalb läuft, trägt nur seinen ersten
+      // Abschnitt (`usage.tenancy-conflict`); das rechnet der unabhängige Rechner nicht, dafür steht ein gebauter Fall.
+      if (firstTenant.end === null) tenancies[0] = { ...firstTenant, end: `${year}-${month(leaves - 1)}-28` }
+      if (more.chance(0.5)) tenancies.push(tenant('t-geht-wieder', 'geht', `${year}-${month(leaves + 3)}-01`, null))
+    }
+    if (shape === 'spaet') {
+      units[0] = { ...first, participates: false, usageChanges: [{ from: `${year}-${month(leaves)}-01`, usage: 'vermietet' }] } as BranchStock['units'][number]
+      tenancies[0] = { ...firstTenant, start: `${year}-${month(leaves)}-01`, end: null, personHistory: [{ from: `${year}-${month(leaves)}-01`, persons: firstTenant.persons ?? 1 }], prepayments: [{ from: `${year}-${month(leaves)}`, monthlyCents: 10000 }], baseRents: [{ from: `${year}-${month(leaves)}`, monthlyCents: 40000 }] }
+    }
+    if (shape === 'zieht-ein') {
+      units[0] = { ...first, usageChanges: [{ from: `${year}-${month(leaves)}-01`, usage: 'eigen' }], ...(full ? {} : more.some([{}, { selfPersons: 0 }, { selfPersons: 2 }])) } as BranchStock['units'][number]
+      tenancies[0] = { ...firstTenant, end: `${year}-${month(leaves - 1)}-28` }
+      // Bei jedem zweiten kommt einen Monat später eine zweite selbstgenutzte Einheit ohne Personenzahl dazu: Die Tage nur
+      // mit Eigennutzung teilen sich dann in ein Stück mit einer und eines mit zwei Einheiten.
+      if (full || more.chance(0.5)) units.push(unit('eigen-spaeter', { participates: false, usageChanges: [{ from: `${year}-${month(leaves + 1)}-01`, usage: 'eigen' }] }))
+    }
+    if (shape === 'stufe-null') tenancies[0] = { ...firstTenant, personHistory: [{ from: firstTenant.start, persons: firstTenant.persons ?? 1 }, { from: `${year}-01-15`, persons: 0 }, { from: `${year}-${month(Math.max(2, leaves - 1))}-10`, persons: 2 }] }
+    if (shape === 'mieter-null' && !units.some((u) => u.id === 'zweite')) { units.push(unit('zweite')); tenancies.push(tenant('t-zweite', 'zweite', `${year - 1}-01-01`, null, 0)) }
+  }
+  // Bei jedem dritten Startwert ohne eine dieser Lagen zieht ein Nachmieter ein, bevor der Mieter auszieht: Der Mehrbetrag der
+  // Überschneidung rechnet dann mit dem Teil des Betrags, der verteilt wird.
+  const again = dice(seed, 9142101)
+  if (leaves > 2 && shape === 'wie-bisher' && seed % 3 === 0) {
+    const first = tenancies[0]
+    if (first) tenancies[0] = { ...first, end: `${year}-${month(leaves - 1)}-20` }
+    tenancies.push(tenant('t-geht-nach', 'geht', `${year}-${month(leaves - 1)}-10`, null, again.int(1, 3)))
+  }
+  const costItems = [item('muell', {}), item('muell-nur-geht', { participantUnitIds: ['geht'] }), ...(onlySelf ? [item('muell-nur-eigen', { participantUnitIds: ['eigen'] })] : []), item('garten', { category: 'Gartenpflege', key: 'area' }),
+    item('gas', { category: 'Heizung und Warmwasser', heatingPlantId: 'anlage', heatingTarget: 'heating' })]
+  const meters: BranchStock['meters'] = []
+  const readings: BranchStock['readings'] = []
+  // #1416: Wohnung mit zwei Zimmern, Zähler nach Personen geteilt, ein Zimmer selbst genutzt.
+  if (chance(1 / 3)) {
+    units.push(unit('wg', { participates: false }), unit('zimmer-1', { parentUnitId: 'wg', areaM2: 18 }),
+      unit('zimmer-2', { parentUnitId: 'wg', areaM2: 14, participates: false, selfUsed: true, ...some([{}, { selfPersons: 0 }, { selfPersons: 1 }]) }))
+    tenancies.push(tenant('t-zimmer', 'zimmer-1', `${year - 1}-01-01`, null, int(1, 2)))
+    meters.push({ id: 'z-wg', propertyId: P, unitId: 'wg', type: 'kaltwasser', name: 'z-wg', unit: 'm³' } as BranchStock['meters'][number],
+      { id: 'z-geht', propertyId: P, unitId: 'geht', type: 'kaltwasser', name: 'z-geht', unit: 'm³' } as BranchStock['meters'][number])
+    readings.push({ meterId: 'z-wg', date: before, value: 10 }, { meterId: 'z-wg', date: last, value: 10 + int(5, 60) }, { meterId: 'z-geht', date: before, value: 0 }, { meterId: 'z-geht', date: last, value: int(5, 60) })
+    costItems.push(item('wasser', { category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser', roomSplit: some(['persons', 'persons', 'area']) }))
+    // Bei jedem zweiten dieser Bestände nehmen die Zimmer an den Positionen nach Personen nicht teil: Dann meldet nur das Teilen
+    // des Zählers die fehlende Personenzahl, sonst (auch) der Personenschlüssel.
+    if (chance(0.5)) {
+      const others = units.filter((u) => !['wg', 'zimmer-1', 'zimmer-2'].includes(u.id)).map((u) => u.id)
+      for (let i = 0; i < costItems.length; i++) { const c = costItems[i]; if (c && c.key === 'persons' && !c.participantUnitIds) costItems[i] = { ...c, participantUnitIds: others } }
+    }
+  }
+  return {
+    year,
+    source: {
+      properties: [property(cheap ? { ownershipTransferOn: `${year}-${month(full ? 2 : int(2, 10))}-01` } : {})],
+      units, tenancies, costItems, meters, readings, payments: [], closedSettlements: [],
+      heatingPlants: [{ id: 'anlage', propertyId: P, name: 'Heizung', energy: 'gas', method: 'manual', changeSplit: 'degreeDays', units: [] }],
+    } as unknown as BranchStock,
+  }
+}
+
 // ---------- Alle Abrechnungen eines Bestands ----------
 
 export type Settled = { label: string, snapshot: Snapshot, settlement: ComputedSettlement, traces: AllocationTrace[] }
@@ -706,6 +823,7 @@ export const BRANCH_STOCKS: Record<string, (seed: number) => { source: BranchSto
   'Kauf und Verkauf': ownershipStock,
   'Kauf und Verkauf mit Zimmern hinter dem Hauptzähler und Zeit ohne Basis': ownershipEdgeStock,
   'Hauptzähler mit überschneidenden Mietverhältnissen': overlapMeterStock,
+  'Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl': personGapStock,
   'Umsatzsteuer auf die Miete': vatStock,
   'Etagenheizungen auf Vertrag des Vermieters': perUnitStock,
   'Ratenvereinbarung über einen Mietrückstand': installmentStock,

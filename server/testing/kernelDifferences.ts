@@ -109,7 +109,11 @@ function taxSumsHold(old: unknown, now: unknown): boolean {
   return sum(records(at(now, '.cheapRent.units')).map((u) => num(u, 'gratuitousCents'))) === cut
 }
 
-function cheapRentHolds(old: unknown, now: unknown): boolean {
+// `chargesHold`: wie weit sich die Umlagen eines Mietverhältnisses ändern dürfen (Voreinstellung `SHIFT_LIMIT`).
+// `mayFlip`: Die Einordnung darf wechseln (aufgeteilt oder nicht), weil sich die Umlagen stark ändern; dann gibt es auf einer
+// Seite keinen unentgeltlichen Teil, und es bindet nur, dass der entgeltliche Anteil genau dann unter 1 liegt, wenn heute
+// aufgeteilt wird.
+function cheapRentHolds(old: unknown, now: unknown, chargesHold: (before: number, after: number) => boolean = (before, after) => within(before, after, after), mayFlip = false): boolean {
   const [uo, un] = [records(at(old, '.cheapRent.units')), records(at(now, '.cheapRent.units'))]
   if (uo.length !== un.length) return false
   const law = at(now, '.cheapRent.law')
@@ -117,7 +121,7 @@ function cheapRentHolds(old: unknown, now: unknown): boolean {
     const [to, tn] = [records(uo[i]?.tenancies), records(u.tenancies)]
     if (to.length !== tn.length || !tn.every((t) => quoteHolds(t, law))) return false
     // Miete und ortsübliche Miete sind dieselben; nur die Umlagen zählen nach anderem Zeitmaß, und das nur begrenzt.
-    if (!tn.every((t, k) => ['tenancyId', 'days', 'baseRentCents', 'parkingRentCents', 'directChargesCents', 'comparisonCents', 'chargesSource'].every((f) => Object.is(t[f], to[k]?.[f])) && within(num(to[k], 'chargesCents'), num(t, 'chargesCents'), num(t, 'chargesCents')))) return false
+    if (!tn.every((t, k) => ['tenancyId', 'days', 'baseRentCents', 'parkingRentCents', 'directChargesCents', 'comparisonCents', 'chargesSource'].every((f) => Object.is(t[f], to[k]?.[f])) && chargesHold(num(to[k], 'chargesCents'), num(t, 'chargesCents')))) return false
     // Der entgeltliche Anteil der Wohnung: 1 abzüglich des unentgeltlichen Teils jedes aufgeteilten Mietverhältnisses,
     // gewichtet mit seinen Tagen an den Tagen der Wohnung. Die Tage der Wohnung nennt das Blatt nicht; sie sind auf
     // beiden Seiten dieselben und fallen heraus, wenn man den unentgeltlichen Teil von heute durch den von 0.29.0 teilt.
@@ -125,6 +129,7 @@ function cheapRentHolds(old: unknown, now: unknown): boolean {
     const [before, after] = [lost(to), lost(tn)]
     const factor = num(u, 'paidFactor')
     if (factor < 0 || factor > 1) return false
+    if (mayFlip && (before <= 0) !== (after <= 0)) return (after > 0) === (factor < 1)
     if (before <= 0 || after <= 0) return Object.is(u.paidFactor, uo[i]?.paidFactor) || (before <= 0) === (after <= 0)
     return Math.abs((1 - factor) * before - (1 - num(uo[i], 'paidFactor')) * after) <= 1e-9 * Math.max(before, after)
   })
@@ -341,6 +346,25 @@ const ISSUE_ITEMS: Record<number, (x: { item: SnapshotCostItem; old: Trace | und
   1367: (x) => restKey(x.item) !== null && carries(x, 'outsideUnit'),
   // #1368: Verbrauch in einem Haus mit einzeln vermieteten Zimmern.
   1368: (x, v) => x.item.key === 'meter' && hasRoom(v),
+  // #1421: nach Personen verteilt, und an mindestens einem Tag des Zeitraums trägt keine Einheit der Position Personen
+  // (Tag für Tag vom unabhängigen Rechner gezählt). Dazu die Richtung: Kein Mieter trägt mehr als in 0.29.0, und was beim
+  // Vermieter als Leerstand und Eigenanteil steht, wächst zusammen (bei einer Gutschrift umgekehrt). Der Eigenanteil allein
+  // kann sinken (sein Teil an den Tagen mit Personen) oder wachsen (Tage nur mit Eigennutzung ohne Personenzahl).
+  1421: (x, v) => {
+    if (x.item.key !== 'persons' || x.old === undefined || !supports(v.snapshot, x.item)) return false
+    const own = dayByDay(v.snapshot, x.item)
+    if (own.kind !== 'shares' || !((own.daysWithoutPersons ?? 0) > 0)) return false
+    const sign = Math.sign(x.item.amountCents) || 1
+    const exact = (t: Trace, recipient: string): number => t.lines.filter((l) => l.recipient === recipient).reduce((a, l) => a + l.exact, 0)
+    const recipients = [...new Set([...x.old.lines, ...x.now.lines].map((l) => l.recipient))]
+    const slack = noise(x.item.amountCents)
+    const landlord = (t: Trace): number => exact(t, 'vacancy') + exact(t, 'selfUse')
+    // Trägt im ganzen Zeitraum niemand Personen, ändert sich nur der Grund beim Vermieter: Leerstand wird Eigenanteil, die
+    // Summe bleibt, und kein Mieter hat an der Position einen Anteil.
+    const relabelled = Math.abs(landlord(x.now) - landlord(x.old)) <= slack && sign * (exact(x.now, 'selfUse') - exact(x.old, 'selfUse')) > slack
+      && recipients.every((r) => r === 'vacancy' || r === 'selfUse' || (Math.abs(exact(x.now, r)) <= slack && Math.abs(exact(x.old as Trace, r)) <= slack))
+    return relabelled || (sign * (landlord(x.now) - landlord(x.old)) > slack && recipients.every((r) => r === 'vacancy' || r === 'selfUse' || sign * (exact(x.old as Trace, r) - exact(x.now, r)) >= -slack))
+  },
 }
 const issuesOf = (x: { item: SnapshotCostItem; old: Trace | undefined; now: Trace }, v: Verified): number[] => Object.keys(ISSUE_ITEMS).map(Number).filter((issue) => ISSUE_ITEMS[issue]?.(x, v))
 
@@ -380,6 +404,60 @@ function distributionChange(issue: number, stock: CompareStock, c: DifferenceCon
     })
 }
 const DISTRIBUTION_PATH = (extra: string): RegExp => new RegExp(`^(abrechnung|export|rohwerte)/[^/]+/(anlage:[^/]+/)?[^/.]+(\\.json)?(\\[\\d+\\]\\.lines(\\.length|\\[\\d+\\]\\.(exact|cents|laborExact|laborCents|recipient|landlord))|\\.(statements\\[\\d+\\]|landlord)\\.rows\\[\\d+\\]\\..+|\\.statements\\[\\d+\\]\\.(totalShareCents|total35aCents|balanceCents|suggestedMonthlyCents|charge\\..+${extra})|\\.landlord\\.(totalCents|parts\\[\\d+\\]\\..+)|\\.(selfUsedShareCents|vacancyShareCents)|\\.notices\\{\\+item\\.no-basis@costItem:[^}]+\\})$`)
+
+// ---------- Personenschlüssel: Tage, an denen keine Einheit Personen trägt (#1421) ----------
+
+// Die Abrechnungen, an denen eine Ausgabe hängt: die des Zeitraums, für die Anlage V und den Probelauf des Jahres alle, die
+// das Kalenderjahr berühren. Jede muss sich nachrechnen lassen.
+function personGapSettlements(stock: CompareStock, c: DifferenceContext): Verified[] | null {
+  // Abrechnung, Export und Rohwerte: genau dieser Fall (auch die Heizkostenabrechnung einer Anlage).
+  if (/^(abrechnung|export|rohwerte)\//.test(c.at)) { const v = verifiedAt(stock, c); return v === null ? null : [v] }
+  const rules = rulesOf((stock.properties ?? []).find((p) => p.id === propertyOf(c)))
+  const text = yearOf(c).replace(/\.json$/, '')
+  const keys = /^\d{4}$/.test(text) ? periodsBetween(rules, `${text}-01-01`, `${text}-12-31`).map((p) => p.key) : [text]
+  const list = keys.map((key) => verifiedAt(stock, { ...c, at: `abrechnung/${propertyOf(c)}/${key}`, old: c.all.old[`abrechnung/${propertyOf(c)}/${key}`], now: c.all.now[`abrechnung/${propertyOf(c)}/${key}`] }))
+  return list.every((v): v is Verified => v !== null) ? list : null
+}
+// Jede Abrechnung ist vom unabhängigen Rechner bestätigt, geändert sind nur Positionen dieser Lage, und mindestens eine ist es.
+function personGapOnly(stock: CompareStock, c: DifferenceContext): Verified[] | null {
+  const list = personGapSettlements(stock, c)
+  if (list === null || list.some((v) => !v.right) || list.every((v) => v.changed.size === 0)) return null
+  return list.every((v) => [...v.changed.values()].every((x) => ISSUE_ITEMS[1421]?.(x, v) === true)) ? list : null
+}
+// Um wie viele Cent die Anteile der Mieter an den geänderten Positionen zusammen höchstens anders sind (für Summen und Salden).
+const personGapShift = (list: readonly Verified[]): number => sum(list.flatMap((v) => [...v.changed.values()].flatMap((x) => {
+  const tenants = new Set(v.snapshot.tenancies.map((t) => t.id))
+  return [...tenants].map((id) => Math.abs((x.now.lines.find((l) => l.recipient === id)?.cents ?? 0) - (x.old?.lines.find((l) => l.recipient === id)?.cents ?? 0)))
+})))
+
+// Die Summenproben der Anlage V, wenn sich auch der Eigenanteil einzelner Positionen ändern darf (#1421: Tage nur mit
+// Eigennutzung ohne Personenzahl sind Eigenanteil): Privat, abziehbar und gekürzt ergeben je Position, Kostenart, Gruppe und im
+// Ganzen denselben Betrag wie in 0.29.0; der private Teil ändert sich nur an den Positionen in `privateShift` und genau um den
+// dort genannten Betrag; die Ebenen gehen ineinander auf, und die Kürzung aller Positionen ist die aller Wohnungen.
+// **Die Höhe folgt der Zuordnung der Position** (`allocation` im Blatt): „laut Abrechnung“ ändert sich der private Teil genau
+// um die Cent des Eigenanteils der Abrechnung, „nach Fläche“ (Einheiten außerhalb der Abrechnungseinheit, das ganze Gebäude
+// zählt) gar nicht. Bei jeder anderen Zuordnung bindet der Eintrag nur Ort und Richtung.
+function taxSumsHoldWithPrivate(old: unknown, now: unknown, privateShift: ReadonlyMap<string, number>): boolean {
+  // Nach der Zuordnung der Position: „laut Abrechnung“ ist der private Teil genau der Eigenanteil der Abrechnung, „nach
+  // Fläche“ hängt er nicht an ihr und ändert sich nicht; sonst gilt die Richtung.
+  const fits = (got: number, most: number, allocation: unknown): boolean => (allocation === 'settlement' ? got === most : allocation === 'area' ? got === 0 : got === 0 || got * most > 0)
+  const [eo, en] = [at(old, '.expenses'), at(now, '.expenses')]
+  const three = (x: unknown): number => num(x, 'deductibleCents') + num(x, 'gratuitousCents') + num(x, 'privateCents')
+  const [io, inow] = [records(at(eo, '.items')), records(at(en, '.items'))]
+  const [go, gn] = [records(at(eo, '.groups')), records(at(en, '.groups'))]
+  if (three(eo) !== three(en) || io.length !== inow.length || go.length !== gn.length) return false
+  if (!inow.every((x, i) => three(x) === three(io[i]) && ['costItemId', 'amountCents'].every((f) => Object.is(x[f], io[i]?.[f]))
+    && fits(num(x, 'privateCents') - num(io[i], 'privateCents'), privateShift.get(String(x.costItemId)) ?? 0, x.allocation))) return false
+  for (const [i, g] of gn.entries()) {
+    const [co, cn] = [records(go[i]?.categories), records(g.categories)]
+    if (three(g) !== three(go[i]) || co.length !== cn.length || !cn.every((x, k) => three(x) === three(co[k]))) return false
+    if (sum(cn.map((x) => num(x, 'gratuitousCents'))) !== num(g, 'gratuitousCents') || sum(cn.map((x) => num(x, 'deductibleCents'))) !== num(g, 'deductibleCents')) return false
+  }
+  const cut = num(en, 'gratuitousCents')
+  if (sum(inow.map((x) => num(x, 'gratuitousCents'))) !== cut || sum(gn.map((x) => num(x, 'gratuitousCents'))) !== cut) return false
+  if (sum(inow.map((x) => num(x, 'deductibleCents'))) !== num(en, 'deductibleCents') || sum(inow.map((x) => num(x, 'privateCents'))) !== num(en, 'privateCents')) return false
+  return sum(records(at(now, '.cheapRent.units')).map((u) => num(u, 'gratuitousCents'))) === cut
+}
 
 // Die Personentage eines Mietverhältnisses im Zeitraum, Tag für Tag gezählt.
 function personDaysOf(snapshot: Snapshot, tenancyId: unknown): number | null {
@@ -775,6 +853,84 @@ export const ALLOWED_DIFFERENCES: readonly AllowedDifference[] = [
     sentence: 'Abrechnung: Steht bei einem Stromzähler mit zwei Tarifen der Stand NT erst ab einer späteren Ablesung, sagt die Abrechnung das jetzt. Verteilt wird wie bisher die Summe (#1023).',
     example: () => EMPTY_NOTICE_STOCK,
     exampleCall: 'computeSettlement mit Zähler, dessen Stand NT erst später beginnt',
+  },
+  // ---------- Personenschlüssel: Tage ohne Personen (#1421), Zimmer ohne Personenzahl (#1416) ----------
+  {
+    id: 'personen-tage-ohne-einheit',
+    issue: 1421,
+    kernel: 'kern029',
+    kinds: ['abrechnung', 'export', 'rohwerte', 'probelauf', 'steuer'],
+    path: new RegExp(`${DISTRIBUTION_PATH('').source.slice(0, -1)}|^(abrechnung|export)/[^/]+/(anlage:[^/]+/)?[^/.]+(\\.json)?\\.landlord\\.rows\\.length$|^abrechnung/[^/]+/(anlage:[^/]+/)?[^/.]+\\.notices\\{\\+persons\\.gap@costItem:[^}]+\\}$|^probelauf/[^/]+/[^/.]+\\.(claimsCents|tenants\\[\\d+\\]\\.balanceCents)$|^steuer/[^/]+/\\d{4}\\.(cheapRent\\.units\\[\\d+\\]\\.(gratuitousCents|paidFactor|tenancies\\[\\d+\\]\\.(chargesCents|entgeltCents|quotePercent|verdict))|expenses\\.((items|groups)\\[\\d+\\]\\.(categories\\[\\d+\\]\\.)?)?(deductibleCents|gratuitousCents|privateCents)|expenses\\.items\\[\\d+\\]\\.(steps\\.length|deductiblePercent|settlementPrivateCents)|selfUsedShareCents|surplus(Paid|Received|Soll)Cents)$`),
+    // Nur wo eine Position nach Personen an mindestens einem Tag des Zeitraums niemanden hat, der Personen trägt
+    // (`ISSUE_ITEMS[1421]`, Tag für Tag gezählt), und nur in ihrer Richtung: Die Mieter tragen weniger, Leerstand und
+    // Eigenanteil beim Vermieter zusammen mehr. Jede geänderte Position der Abrechnung liegt in dieser Lage, und der unabhängige Rechner
+    // bestätigt ihre Verteilung von heute (`personGapOnly`). Was daraus folgt:
+    //   - die Zeilen der Position bei Mietern, Vermieter und in den Rohwerten, und die Summen darüber (`distributionChange`);
+    //   - beim Vermieter eine Zeile mehr, wenn die Position dort bisher nichts hatte; jede Zeile einer anderen Position
+    //     steht unverändert da;
+    //   - der Hinweis `persons.gap` an einer solchen Position kommt dazu;
+    //   - im Probelauf Salden und Forderungen, höchstens um die Cent, die an diesen Positionen bei den Mietern anders sind;
+    //   - in der Anlage V, was aus dem kleineren Anteil des Mieters und einem anderen Eigenanteil folgt: Privat, abziehbar und
+    //     gekürzt ergeben überall denselben Betrag, der private Teil ändert sich nur an den geänderten Positionen und genau um
+    //     die Cent ihres Eigenanteils in der Abrechnung, die Quote stimmt nach ihrer Definition, und der Überschuss ändert
+    //     sich genau um das anders Abziehbare.
+    when: (d, stock, c) => {
+      const list = personGapOnly(stock, c)
+      if (list === null) return false
+      const numbers = typeof d.old === 'number' && typeof d.now === 'number'
+      const delta = numbers ? (d.now as number) - (d.old as number) : 0
+      if (c.at.startsWith('steuer/')) {
+        // Der Eigenanteil je geänderter Position, heute gegen 0.29.0, aus den Rohwerten der Abrechnungen des Jahres.
+        const selfOf = (t: Trace | undefined): number => (t?.lines ?? []).filter((l) => l.recipient === 'selfUse').reduce((a, l) => a + l.cents, 0)
+        const privateShift = new Map<string, number>()
+        for (const v of list) for (const [id, x] of v.changed) privateShift.set(id, (privateShift.get(id) ?? 0) + selfOf(x.now) - selfOf(x.old))
+        // Die Umlagen der Quote sind der Anteil des Mieters an den Positionen: Sie ändern sich hier um mehr als sonst
+        // (`SHIFT_LIMIT`), aber höchstens um die Beträge der geänderten Positionen.
+        const most = sum(list.flatMap((v) => [...v.changed.values()].map((x) => Math.abs(x.item.amountCents)))) + 2
+        if (!isRecord(c.now) || !taxSumsHoldWithPrivate(c.old, c.now, privateShift)) return false
+        if (isRecord(c.now.cheapRent) && !cheapRentHolds(c.old, c.now, (before, after) => Math.abs(after - before) <= most, true)) return false
+        if (c.inner === '.selfUsedShareCents') { const most = sum([...privateShift.values()]); return numbers && delta * most > 0 }
+        if (!/\.surplus\w+Cents$/.test(c.inner)) return true
+        return numbers && delta === num(at(c.old, '.expenses'), 'deductibleCents') - num(at(c.now, '.expenses'), 'deductibleCents')
+      }
+      if (c.at.startsWith('probelauf/')) return numbers && Math.abs((d.now as number) - (d.old as number)) <= personGapShift(list)
+      const [v] = list
+      if (v === undefined) return false
+      const notice = /^\.notices\{\+persons\.gap@costItem:([^}]+)\}$/.exec(c.inner)
+      if (notice) return d.old === undefined && v.changed.has(notice[1] ?? '')
+      if (/\.landlord\.rows(\.length|\[\d+\]\.)/.test(c.inner)) {
+        // Eine neue Zeile verschiebt die folgenden: verglichen wird je Position, nicht je Platz. Die Zeilen der geänderten
+        // Positionen prüft `distributionChange` gegen die Rohwerte (hier über die Summe des Vermieters gefragt).
+        const rowsOf = (side: unknown): Loose[] => records(at(c.at.startsWith('export/') ? at(side, '.json') : side, '.landlord.rows'))
+        const [before, after] = [rowsOf(c.old), rowsOf(c.now)]
+        const same = (id: unknown): boolean => JSON.stringify(before.find((r) => r.costItemId === id)) === JSON.stringify(after.find((r) => r.costItemId === id))
+        const ids = [...new Set([...before, ...after].map((r) => r.costItemId))]
+        return ids.every((id) => v.changed.has(String(id)) || same(id)) && before.every((r) => after.some((x) => x.costItemId === r.costItemId))
+          && distributionChange(1421, stock, { ...c, inner: `${c.at.startsWith('export/') ? '.json' : ''}.landlord.totalCents` })
+      }
+      return distributionChange(1421, stock, c)
+    },
+    sentence: 'Kosten nach Personen: Gehörte an einzelnen Tagen des Zeitraums keine Wohnung zur Abrechnung, für die Personen zählen (etwa weil die einzige Wohnung der Position ab einem Tag außerhalb der Abrechnungseinheit war), trugen die Mieter in Version 0.29.0 auch die Kosten dieser Tage. Jetzt bleibt deren Teil bei Ihnen, wie bei der Verteilung nach Wohnfläche; die Anteile der Mieter sind dadurch niedriger. Dasselbe gilt für Tage, an denen der einzige Mieter mit 0 Personen eingetragen war. Stand an solchen Tagen nur Ihre selbst genutzte Wohnung ohne eingetragene Personenzahl in der Abrechnung, ist der Teil jetzt Ihr Eigenanteil und in der Anlage V privat (#1421). Bitte sehen Sie Abrechnung und Anlage V dieses Zeitraums neu an.',
+    example: () => branchCase('Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl', 1).stock,
+    exampleOptions: () => branchCase('Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl', 1).options,
+  },
+  {
+    id: 'hinweis-zimmer-ohne-personenzahl',
+    issue: 1416,
+    kernel: 'kern029',
+    kinds: ['abrechnung'],
+    path: /^abrechnung\/[^/]+\/[^/.]+\.notices\{\+basis\.self-no-persons@unit:[^}]+\}$/,
+    // Nur der Hinweis, an einem selbst genutzten Zimmer ohne Personenzahl (auch mit ausdrücklicher 0) in einem Bestand, in dem
+    // eine Position nach Verbrauch den Zähler der Wohnung nach Personen auf die Zimmer teilt. Kein Betrag hängt daran.
+    when: (d, stock, c) => {
+      const id = /@unit:([^}]+)\}$/.exec(c.inner)?.[1]
+      const room = listOf(stock, 'units').find((u) => u.id === id)
+      return d.old === undefined && room !== undefined && typeof room.parentUnitId === 'string' && !(Number(room.selfPersons) > 0)
+        && listOf(stock, 'costItems').some((x) => x.key === 'meter' && x.roomSplit === 'persons')
+    },
+    sentence: 'Zähler nach Personen auf Zimmer geteilt: Fehlt beim selbst genutzten Zimmer die Personenzahl, sagt die Abrechnung das jetzt. Verteilt wird wie bisher; die Mieter der übrigen Zimmer tragen den Verbrauch dieses Zimmers mit, bis Sie die Personenzahl eintragen (#1416).',
+    example: () => branchCase('Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl', 10).stock,
+    exampleOptions: () => branchCase('Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl', 10).options,
   },
   // ---------- Hauptzähler mit überschneidenden Mietverhältnissen ----------
   {

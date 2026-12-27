@@ -159,7 +159,8 @@ export type DayByDayResult =
   // `flatVacancy`: der Teil des Leerstands, der auf leere Tage von Zimmern am Zähler ihrer Wohnung entfällt (für den
   // dort benannten Befund).
   // `overlap`: An dieser Position tragen an wenigstens einem Tag zwei Mietverhältnisse dieselbe Einheit.
-  | { kind: 'shares', exact: Map<string, number>, selfRest: number, flatVacancy: number, overlap: boolean }
+  // `daysWithoutPersons`: beim Personenschlüssel die Tage des Zeitraums, an denen niemand Personen trägt (#1421).
+  | { kind: 'shares', exact: Map<string, number>, selfRest: number, flatVacancy: number, overlap: boolean, daysWithoutPersons?: number }
   // Die Position hat an keinem Tag eine Verteilbasis; der Kern verteilt sie dann nicht.
   | { kind: 'noBasis' }
 
@@ -305,6 +306,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
   }
 
   const pools: Pool[] = []
+  let daysWithoutPersons: number | undefined
   let selfRestLoad = 0
   let flatVacancyLoad = 0
   // Schlüssel, bei denen jeder Tag seinen Teil des Betrags unter den an diesem Tag Beteiligten teilt (§ 556a Abs. 1
@@ -347,14 +349,49 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     // einer Stelle, verteilung.md, „Leerstand beim Personenschlüssel“). Außerhalb zählt nicht. Bei einer Überschneidung
     // zählen die Personen beider Mietverhältnisse, „es wird neu geteilt“.
     const dwelling = new Set(members.filter((u) => isDwellingIn(snapshot, u, periodDays, rooms.area(u))).map((u) => u.id))
-    wholePeriod((day, loads) => {
+    // Was an einem Tag wer an Personen trägt, und ob überhaupt jemand: ein Mieter mit mindestens einer Person, eine leere
+    // Wohnung, oder eine selbstgenutzte Einheit mit eingetragener Personenzahl. `selfUsed`: An dem Tag steht eine
+    // selbstgenutzte Einheit in der Basis (mit oder ohne Personenzahl).
+    const personsOf = (day: string): { entries: [string, number][], carried: boolean, selfUsed: boolean } => {
+      const entries: [string, number][] = []
+      let [carried, selfUsed] = [false, false]
       for (const unit of inside(day)) {
         const holders = holdersOn(snapshot, item, unit, day)
         if (holders.length > 1) overlap = true
         for (const h of holders) {
-          add(loads, h.recipient, h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, unit.selfPersons ?? 0) : dwelling.has(unit.id) ? 1 : 0)
+          const persons = h.tenancy ? personsOn(h.tenancy, day) : h.recipient === 'selfUse' ? Math.max(0, unit.selfPersons ?? 0) : dwelling.has(unit.id) ? 1 : 0
+          entries.push([h.recipient, persons])
+          if (persons > 0) carried = true
+          if (h.tenancy === null && h.recipient === 'selfUse') selfUsed = true
         }
       }
+      return { entries, carried, selfUsed }
+    }
+    // **Ein Tag, an dem niemand Personen trägt (#1421), bleibt beim Vermieter**, mit seinem Teil des Betrags nach Tagen
+    // (verteilung.md, „Tage, an denen niemand Personen trägt“): Es gibt niemanden, dem er zuzurechnen wäre, wie bei der
+    // Fläche ein Tag, an dem keine Einheit etwas wiegt. Die übrigen Tage teilen ihren Teil wie bisher nach Personentagen
+    // über den ganzen Zeitraum. In der einen Menge dieses Schlüssels heißt das: Ein solcher Tag zählt beim Vermieter mit so
+    // vielen Personentagen, wie im Zeitraum im Durchschnitt auf einen Tag mit Personen kommen; dann ist sein Anteil genau
+    // Tage ohne ÷ alle Tage. Der Durchschnitt hängt am ganzen Zeitraum, auch wenn nur ein Fenster gefragt ist.
+    // Steht an einem solchen Tag eine selbstgenutzte Einheit (ohne Personenzahl) in der Basis, ist der Teil Eigenanteil statt
+    // Leerstand: Die Wohnung ist bewohnt, vom Vermieter, und was er privat trägt, ist in der Anlage V nicht abziehbar.
+    let [carriedDays, personDays, selfDays] = [0, 0, 0]
+    daysWithoutPersons = 0
+    for (const day of periodDays) {
+      const { entries, carried, selfUsed } = personsOf(day)
+      if (carried) carriedDays++
+      else daysWithoutPersons++
+      if (!carried && selfUsed) selfDays++
+      for (const [, persons] of entries) personDays += persons
+    }
+    // Trägt im ganzen Zeitraum niemand Personen, verteilt die Position nichts. Steht dabei an einem Tag eine selbstgenutzte
+    // Einheit in der Basis, gilt je Tag dieselbe Regel (jeder Tag zählt dann gleich); ganz ohne Eigennutzung bleibt es bei
+    // „keine Verteilbasis“.
+    const perDay = carriedDays > 0 ? personDays / carriedDays : selfDays > 0 ? 1 : 0
+    wholePeriod((day, loads) => {
+      const { entries, carried, selfUsed } = personsOf(day)
+      for (const [recipient, persons] of entries) add(loads, recipient, persons)
+      if (!carried && perDay > 0) add(loads, selfUsed ? 'selfUse' : 'vacancy', perDay)
     })
   } else if (item.key === 'direct') {
     // Direktzuordnung: Die eine Einheit trägt jeden Tag alles. Ist sie an einem Tag außerhalb, steht der Tag unter
@@ -516,7 +553,7 @@ export function dayByDay(snapshot: Snapshot, item: SnapshotCostItem, window?: { 
     }
   }
   const basis = pools.length === 1 ? total(pools[0]?.loads ?? new Map()) : 0
-  return { kind: 'shares', exact, selfRest: basis === 0 ? 0 : item.amountCents * (selfRestLoad / basis), flatVacancy: basis === 0 ? 0 : item.amountCents * (flatVacancyLoad / basis), overlap }
+  return { kind: 'shares', exact, selfRest: basis === 0 ? 0 : item.amountCents * (selfRestLoad / basis), flatVacancy: basis === 0 ? 0 : item.amountCents * (flatVacancyLoad / basis), overlap, ...(daysWithoutPersons === undefined ? {} : { daysWithoutPersons }) }
 }
 
 export const isLandlord = (recipient: string): boolean => LANDLORD.has(recipient)

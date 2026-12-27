@@ -12,7 +12,7 @@ import { costDays, ownedShares, usageRanges, vacantRanges } from '../src/ownedWi
 import type { Snapshot } from '../src/snapshot.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
-import { BRANCH_STOCK_TODAY, ownershipDistributionStock, ownershipEdgeStock, overlapMeterStock } from '../testing/branchStocks.ts'
+import { BRANCH_STOCK_TODAY, ownershipDistributionStock, ownershipEdgeStock, overlapMeterStock, personGapStock } from '../testing/branchStocks.ts'
 import { roomStock } from '../testing/distributionStocks.ts'
 import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
 
@@ -123,6 +123,9 @@ test('Invariante: Betrag je Menge ist bei allen Mietern einer Position gleich, u
     if (edge.year !== undefined) run(snapshotFor(edge.source, TAX_STOCK_PROPERTY, calendarYearPeriod(edge.year)), `Kauf und Verkauf mit Zimmern, Startwert ${seed}`)
     const overlap = overlapMeterStock(seed)
     run(snapshotFor(overlap.source, TAX_STOCK_PROPERTY, calendarYearPeriod(overlap.year)), `überschneidende Mietverhältnisse, Startwert ${seed}`)
+    // Personenschlüssel mit Tagen, an denen keine Einheit Personen trägt (#1421)
+    const gap = personGapStock(seed)
+    run(snapshotFor(gap.source, TAX_STOCK_PROPERTY, calendarYearPeriod(gap.year)), `Tage ohne Personen, Startwert ${seed}`)
   }
   assert.deepEqual(findings.slice(0, 8).map((f) => `Aussage ${f.rule}: ${f.text}`), [], `${findings.length} Treffer in ${seen.stocks} Beständen`)
   assert.ok(seen.ratios > SEEDS * 20 && seen.shares > SEEDS * 40, `nur ${seen.ratios} Verhältnisse und ${seen.shares} Anteile verglichen`)

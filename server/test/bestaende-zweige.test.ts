@@ -11,7 +11,7 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { vatOfRate } from '../../shared/monthRate.ts'
 import { TAX_STOCK_PROPERTY } from '../testing/taxStock.ts'
 import { dayByDay, eachDay, nextDay, supports } from '../testing/dayByDay.ts'
-import { absorbedStock, commercialStock, halfSplitStock, heatingPeriodStock, installmentStock, ownershipDistributionStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
+import { absorbedStock, commercialStock, halfSplitStock, heatingPeriodStock, installmentStock, ownershipDistributionStock, ownershipEdgeStock, ownershipStock, overlapMeterStock, personGapStock, perUnitStock, selfHeatingStock, settleAll, vatStock, BRANCH_STOCK_TODAY, BRANCH_STOCKS, OWNERSHIP_KINDS, SELF_HEATING_KINDS, type BranchStock, type Settled } from '../testing/branchStocks.ts'
 
 const SEEDS = Number(process.env.INV_TO ?? 36)
 
@@ -92,6 +92,38 @@ test('Vorwegabzug für Gewerbe: Gewerbe trägt den Abzug, die Wohnungen den Rest
   assert.ok(sides.commercial > 0 && sides.rest > 0 && sides.both > 0 && amount > 0 && percent > 0, `Seiten ${JSON.stringify(sides)}, fester Betrag ${amount}, Prozent ${percent}`)
   assert.ok(checked.persons > SEEDS / 3 && checked.other > SEEDS / 3, `mit dem Rechner verglichen: ${JSON.stringify(checked)}`)
   assert.ok(general > SEEDS / 2, `Abzug des Betriebsstroms, der dem Vorwegabzug seiner Stromrechnung folgt: ${general} Bestände`)
+})
+
+// #1421: Tage, an denen keine Einheit der Position Personen trägt, bleiben beim Vermieter. Der unabhängige Rechner zählt sie Tag
+// für Tag und kennt die Tagesspannen des Kerns nicht.
+test('Personenschlüssel mit Tagen ohne Einheit: Jede Position wie Tag für Tag gerechnet, der Teil ohne Personen beim Vermieter', () => {
+  const seen = { persons: 0, withGap: 0, without: 0, other: 0, notice: 0 }
+  for (let seed = 1; seed <= SEEDS * 3; seed++) {
+    const { source, year } = personGapStock(seed)
+    const all = settleAll(source, { from: year, to: year })
+    sound(all, `Startwert ${seed}`)
+    const [{ snapshot, traces, settlement } = assert.fail('keine Abrechnung')] = all
+    for (const item of snapshot.costItems) {
+      if (!supports(snapshot, item)) continue
+      const own = dayByDay(snapshot, item)
+      const trace = traces.find((t) => t.costItemId === item.id) ?? assert.fail('keine Verteilung')
+      // Nach Fläche findet der Rechner keine Basis, sobald an einem Tag nur eine Einheit ohne Fläche mitrechnet (der Kern lässt
+      // den Teil dieser Tage beim Vermieter); diese Positionen bleiben hier aus.
+      if (own.kind !== 'shares') { assert.ok(trace.forced || item.key !== 'persons', `Startwert ${seed}, ${item.id}: Der Rechner findet keine Basis, der Kern verteilt`); continue }
+      // Überschneiden sich zwei Mietverhältnisse, kennt der Rechner die Reste des Vermieters nur zusammen: dort nur die Mieter.
+      const tenantIds = new Set(snapshot.tenancies.map((t) => t.id))
+      for (const recipient of new Set([...own.exact.keys(), ...trace.lines.map((l) => l.recipient)])) {
+        if (own.overlap && !tenantIds.has(recipient)) continue
+        const got = trace.lines.find((l) => l.recipient === recipient)?.exact ?? 0
+        assert.ok(Math.abs(got - (own.exact.get(recipient) ?? 0)) < 1e-4, `Startwert ${seed}, Position ${item.id} (${item.key}): ${recipient} trägt im Kern ${got} ct, Tag für Tag gerechnet ${own.exact.get(recipient) ?? 0} ct`)
+      }
+      if (item.key !== 'persons') { seen.other++; continue }
+      seen.persons++
+      const said = settlement.notices.some((n) => n.code === 'persons.gap' && n.subject?.id === item.id)
+      if (said) { seen.withGap++; seen.notice++ } else seen.without++
+    }
+  }
+  assert.ok(seen.withGap > SEEDS && seen.without > SEEDS / 2 && seen.other > SEEDS, JSON.stringify(seen))
 })
 
 test('Abweichende Heizperiode: Wer vor dem Abrechnungszeitraum auszieht, bekommt eine Abrechnung nur über seine Heizkosten', () => {
@@ -346,7 +378,7 @@ test('Vorauszahlungen im Saldo einer Abrechnung: Eine späte Zahlung tilgt sie, 
 })
 
 test('Jeder Erzeuger steht in der Liste für den Vergleich alt gegen neu, mit dem einen Objekt', () => {
-  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, overlapMeterStock, vatStock, perUnitStock, installmentStock, absorbedStock])
+  assert.deepEqual(Object.values(BRANCH_STOCKS), [selfHeatingStock, halfSplitStock, commercialStock, heatingPeriodStock, ownershipStock, ownershipEdgeStock, overlapMeterStock, personGapStock, vatStock, perUnitStock, installmentStock, absorbedStock])
   for (const [name, make] of Object.entries(BRANCH_STOCKS)) {
     const { source } = make(1)
     assert.deepEqual((source.properties ?? []).map((p) => p.id), [TAX_STOCK_PROPERTY], name)

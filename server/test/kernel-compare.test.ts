@@ -418,6 +418,44 @@ test('Woran 0.29.0 nicht fertig wird (Einzug „2023-7-1“ mit Zahlungstag „0
   assert.equal(outputsInChild('kern029', crooked, COMPARE_TODAY, options, 6000), null, '0.29.0 wird an diesem Bestand fertig: `hangs029` in kernelStocks.ts stimmt nicht mehr')
 })
 
+test('Personenschlüssel (#1421, #1416): ein Cent mehr beim Mieter, ein Hinweis an einer anderen Position und an einer Wohnung sind nicht gedeckt', () => {
+  const gap = allowed('personen-tage-ohne-einheit')
+  // Ein Mieter trägt an einer Position nach Personen einen Cent mehr, als die Rohwerte sagen.
+  mustNotCover(gap.id, gap.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const row = records(value.statements).flatMap((st) => records(st.rows)).find((r) => r.key === 'persons' && numberOf(r, 'shareCents') > 0)
+    if (!row) return undefined
+    row.shareCents = numberOf(row, 'shareCents') + 1
+    return `${key}: ein Cent mehr in der Zeile eines Mieters`
+  }) ?? null)
+  // Der Hinweis „Zeit ohne Personen“ an einer Position nach Fläche, deren Verteilung sich nicht geändert hat.
+  mustNotCover(gap.id, gap.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const said = records(value.notices).find((n) => n.code === 'persons.gap' && isRecord(n.subject))
+    if (!said || !isRecord(said.subject)) return undefined;
+    (value.notices as Loose[]).push({ ...said, subject: { ...said.subject, id: 'garten' } })
+    return `${key}: derselbe Hinweis an der Position nach Fläche`
+  }) ?? null)
+  // Anlage V: An einer Position „laut Abrechnung“ ist der private Teil 100 Cent höher als der Eigenanteil der Abrechnung, der
+  // abziehbare entsprechend niedriger (die Summe stimmt weiter).
+  mustNotCover(gap.id, gap.example(), (now) => firstOf(now, 'steuer', (value, key) => {
+    const items = records(isRecord(value.expenses) ? value.expenses.items : [])
+    const row = items.find((x) => x.allocation === 'settlement' && numberOf(x, 'deductibleCents') >= 100)
+    if (!row || !isRecord(value.expenses)) return undefined
+    row.privateCents = numberOf(row, 'privateCents') + 100
+    row.deductibleCents = numberOf(row, 'deductibleCents') - 100
+    value.expenses.privateCents = numberOf(value.expenses, 'privateCents') + 100
+    value.expenses.deductibleCents = numberOf(value.expenses, 'deductibleCents') - 100
+    return `${key}: 100 Cent von abziehbar nach privat an ${String(row.costItemId)}`
+  }) ?? null)
+  // Die fehlende Personenzahl an einer Wohnung, die kein Zimmer ist: Das deckt nur der Hinweis am Zimmer.
+  const room = allowed('hinweis-zimmer-ohne-personenzahl')
+  mustNotCover(room.id, room.example(), (now) => firstOf(now, 'abrechnung', (value, key) => {
+    const said = records(value.notices).find((n) => n.code === 'basis.self-no-persons' && isRecord(n.subject))
+    if (!said || !isRecord(said.subject)) return undefined;
+    (value.notices as Loose[]).push({ ...said, subject: { ...said.subject, id: 'geht' } })
+    return `${key}: derselbe Hinweis an der Wohnung „geht“`
+  }) ?? null)
+})
+
 // ---------- Der Vergleich findet Fehler ----------
 
 // Ein Kern, der sich in genau einer Funktion vom Kern von heute unterscheidet.
