@@ -3,6 +3,7 @@
 // vorigen Wechsels an. Ist das nicht eindeutig, bleibt die gespeicherte Reihenfolge.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import { consumptionInPeriod, meterSegments } from '../src/kernel/readings.ts'
 import { readingsUsedFor } from '../src/calibration.ts'
 import { measuredBetween, sortReadings, type SelfReading } from '../src/heating.ts'
@@ -157,6 +158,26 @@ test('Ablesungen eines Zeitraums neben dem Tag der Wechsel: der erste Wechsel de
     assert.deepEqual(readingsUsedFor(order, { from: '2025-08-01', to: '2025-12-31' }), [B, LAST], 'Zeitraum nach den Wechseln')
     assert.deepEqual(meterSegments(readingsUsedFor(order, { from: '2025-01-01', to: '2025-05-31' })).notices, [])
   }
+})
+
+// Der Ausschnitt eines Zeitraums behält die Reihenfolge der ganzen Liste (#1393). Von Hand: Stand 1.000, am 31.12.2024 Wechsel
+// 1.300 auf 0 und 0 auf 800, am Jahresende 750. Mit dem Stand 1.000 davor geht keine Reihenfolge auf, es bleibt die
+// gespeicherte: 2025 sind das 750 - 800 = -50, und der Zähler lief zurück. Der Ausschnitt für 2025 beginnt am 31.12. und kennt
+// die 1.000 nicht; für sich geordnet ginge 0 auf 800, 1.300 auf 0 auf und ergäbe 750 ohne den Hinweis.
+test('Ausschnitt eines Zeitraums: Reihenfolge der ganzen Liste, auch wo er für sich anders ausfiele, und HT + NT ergeben die Summe', () => {
+  const list = [
+    stand('2024-06-30', 1000, { lowValue: 400 }), swap('2024-12-31', 1300, 0, { oldEndLowValue: 500, lowValue: 0 }),
+    swap('2024-12-31', 0, 800, { oldEndLowValue: 0, lowValue: 300 }), stand('2025-12-31', 750, { lowValue: 280 }),
+  ]
+  const used = readingsUsedFor(list, { from: '2025-01-01', to: '2025-12-31' })
+  assert.deepEqual(used, list.slice(1))
+  assert.deepEqual(orderReadings(used), list.slice(1))
+  assert.equal(year(list), -50)
+  assert.equal(year(used), -50)
+  assert.deepEqual(codes(used), ['meter.negative'])
+  assert.deepEqual([year(tariffReadings(used, 'high')), year(tariffReadings(used, 'low'))], [-30, -20])
+  // Der Ausschnitt hinterlässt am Bestand nichts: Ohne die Ablesung davor ordnet sich der Tag neu.
+  assert.deepEqual(orderReadings(list.slice(1)).map((r) => r.value), [800, 0, 750])
 })
 
 // Die eigene Heizkostenabrechnung summiert von Ablesung zu Ablesung; über beide Wechsel hinweg ist die Summe in jeder
@@ -390,4 +411,43 @@ test('Invariante: ohne Rücksprung am Rand bleibt die gespeicherte Reihenfolge; 
   // Falsch gespeichert und am Rand unauffällig bleibt, wie in 0.29.0; ganz ohne Hinweis ist es selten.
   assert.ok(seen.silent < seen.healed / 4, JSON.stringify(seen))
   if (process.env.INV_SHOW) console.log(JSON.stringify(seen))
+})
+
+// Derselbe Grundsatz über zufällige Zähler mit zwei Tarifen, falschen Ständen und beliebigen Zeiträumen (#1393). Gerechnet ohne
+// readingOrder.ts: Der Ausschnitt ist die ganze Liste in ihrer Reihenfolge, von Hand abgeschritten.
+test('Invariante: Ausschnitt eines Zeitraums liest wie die ganze Liste, HT + NT = Summe', () => {
+  // Ein eigener Zufall (mulberry32): `makeRng` wiederholt sich zu früh und trifft die Lage hier nie.
+  let state = 1393
+  const rnd = (): number => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const int = (n: number): number => Math.floor(rnd() * n)
+  const seen = { swapDays: 0, reordered: 0 }
+  for (let seed = 0; seed < 6000; seed++) {
+    const months = [...new Set(Array.from({ length: 3 + int(4) }, () => 1 + int(24)))].sort((a, b) => a - b)
+    const two = (): { value: number; lowValue: number } => { const low = int(5) * 100; return { lowValue: low, value: low + int(8) * 100 } }
+    const list = months.flatMap((m): SnapshotReading[] => {
+      const date = new Date(Date.UTC(2024, m, 0)).toISOString().slice(0, 10)
+      if (int(2) === 0) return [stand(date, 0, two())]
+      return Array.from({ length: 2 + int(2) }, () => { const [end, start] = [two(), two()]; return swap(date, end.value, start.value, { oldEndLowValue: end.lowValue, lowValue: start.lowValue }) })
+    })
+    const whole = orderReadings(list)
+    const from = 1 + int(20)
+    const period = { from: new Date(Date.UTC(2024, from - 1, 1)).toISOString().slice(0, 10), to: new Date(Date.UTC(2024, from + int(12), 0)).toISOString().slice(0, 10) }
+    const used = readingsUsedFor(list, period)
+    if (used.length < 2) continue
+    const where = `Startwert ${seed}`
+    assert.ok(whole.some((_, k) => isDeepStrictEqual(whole.slice(k, k + used.length), used)), `${where}: zusammenhängend aus der ganzen Liste`)
+    assert.deepEqual(orderReadings(used), used, `${where}: Reihenfolge`)
+    if (used.filter((r) => r.replacement).length > 1) seen.swapDays++
+    if (!isDeepStrictEqual(orderReadings(used.map((r) => ({ ...r }))), used)) seen.reordered++
+    const sum = (rs: SnapshotReading[]): number => rounded(walk(rs).total)
+    const measured = (rs: SnapshotReading[]): number => rounded(meterSegments(rs).segments.reduce((a, s) => a + s.delta, 0))
+    assert.equal(measured(used), sum(used), `${where}: Summe`)
+    assert.equal(rounded(measured(tariffReadings(used, 'high')) + measured(tariffReadings(used, 'low'))), sum(used), `${where}: HT + NT`)
+  }
+  assert.ok(seen.swapDays > 2000 && seen.reordered > 5, JSON.stringify(seen))
 })

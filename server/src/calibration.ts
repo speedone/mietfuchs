@@ -9,7 +9,7 @@
 // seit dem letzten Wechsel: Das Eichjahr ist eine Angabe zum heutigen Gerät (Plan PR 21, Abweichung 6).
 // Weil „nach Ablauf“ mit dem Datum nur zunimmt, genügt die jüngste benutzte Ablesung.
 import { dayBefore } from '../../shared/time/day.ts'
-import { orderReadings } from '../../shared/readingOrder.ts'
+import { keepOrder, orderReadings } from '../../shared/readingOrder.ts'
 import { isTariffSwitch } from '../../shared/tariffs.ts'
 import type { Span } from '../../shared/time/span.ts'
 import type { SnapshotReading } from './snapshot.ts'
@@ -28,11 +28,14 @@ export function readingsUsedFor(readings: readonly SnapshotReading[], period: Sp
   const before = inside.some((x) => x.date === startDay) ? undefined : sorted.filter((x) => x.date < startDay).at(-1)
   const after = inside.some((x) => x.date === period.to) ? undefined : sorted.find((x) => x.date > period.to)
   const withPartner = (edge: SnapshotReading | undefined, others: number): SnapshotReading[] => (edge && others > 0 ? [edge] : [])
-  return [
+  // **Der Ausschnitt behält die Reihenfolge der ganzen Liste** (#1393), auch wenn ihn jemand noch einmal ordnet: Ohne die
+  // Ablesungen daneben fiele sie an einem Tag mit mehreren Wechseln manchmal anders aus. Kopien, weil sich die Reihenfolge an
+  // der Ablesung merkt; am Bestand bliebe sie sonst hängen, wenn eine Ablesung wegfällt.
+  return keepOrder([
     ...withPartner(before, inside.length + (after ? 1 : 0)),
     ...inside,
     ...withPartner(after, inside.length + (before ? 1 : 0)),
-  ]
+  ].map((r) => ({ ...r })))
 }
 
 // Stammt eine benutzte Ablesung des heutigen Geräts aus der Zeit nach dem Ende des Eichjahres? Dann die
