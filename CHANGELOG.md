@@ -374,6 +374,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   auch im Mietkonto, in der Akte, auf den Ausdrucken und in den CSV-Dateien. Das Fenster nennt den Grund.
   Nehmen Sie eine Abrechnung zurück, bleibt „Gezahlt“, was der Mieter darauf gezahlt hat
   ([#1289](https://github.com/speedone/mietfuchs/issues/1289)).
+- Ratenvereinbarung über einen Mietrückstand aus einem anderen Programm: Führt das Mietkonto die Monate inzwischen selbst, etwa
+  nach dem Einspielen eines Backups, hießen alle Raten „bezahlt“, auch wenn nichts gezahlt war. Jetzt heißen sie „abgelöst“, und
+  das Fenster sagt, dass der Rückstand im Mietkonto steht und was mit der Vereinbarung zu tun ist. Die Schnittstelle nennt
+  denselben Stand. Summen waren nicht betroffen ([#1400](https://github.com/speedone/mietfuchs/issues/1400)).
 - Ein Mietverhältnis lässt sich nicht mehr in eine Wohnung eines anderen Objekts umhängen, wenn Abrechnungen, Forderungen,
   Ratenvereinbarungen oder Verrechnungen der Kaution am bisherigen Objekt hängen. Die Oberfläche bot das nie an; nur ein
   unmittelbarer Aufruf des Servers konnte so Forderungen aus den Ansichten verschwinden lassen

@@ -23,6 +23,7 @@ export type PlanStatus = {
   lapsedOn?: string
   capped?: true
   undetermined?: true
+  superseded?: true
   explainedCents?: number
 }
 
@@ -147,8 +148,8 @@ export function explainedSettlement(plan: Pick<InstallmentPlan, 'agreedOn' | 'cr
 }
 
 // Durchsicht S1: was vom Gegenstand tatsächlich offen ist. Nachzahlung: der offene Posten (fehlt er, etwa nach dem
-// Wiederöffnen der Abrechnung, ist nichts offen). Forderung (#1036): ihr offener Rest aus tenantClaims.ts (gelöscht oder
-// abgelöst: nichts offen). Mietrückstand: je Monat der offene und gestundete Betrag, höchstens der vereinbarte
+// Wiederöffnen der Abrechnung, ist nichts offen). Forderung (#1036): ihr offener Rest aus tenantClaims.ts (gelöscht:
+// nichts offen; abgelöst: `statusOf`). Mietrückstand: je Monat der offene und gestundete Betrag, höchstens der vereinbarte
 // (`rentOpenByMonth` in calc.ts).
 export function openLimitOf(plan: Pick<InstallmentPlan, 'subject' | 'months'>, claim: Pick<SettlementClaim, 'openCents'> | undefined, openOfMonth: (month: string) => number): number {
   if (plan.subject === 'settlement' || plan.subject === 'claim') return Math.max(0, claim?.openCents ?? 0)
@@ -185,20 +186,22 @@ export type PlanViewContext = {
   assignedOf?: (tenancyId: string) => readonly { date: string; cents: number; designation: string }[]
   names: (tenancyId: string) => { tenantName: string; unitName: string }
 }
-type Subject = Pick<SettlementClaim, 'label' | 'openCents'> & PaidPart & { uncounted?: true }
+type Subject = Pick<SettlementClaim, 'label' | 'openCents'> & PaidPart & { uncounted?: true; superseded?: true }
 function statusOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext, 'names'>): { status: PlanStatus; claim: Subject | undefined; openOfMonth: (m: string) => number; untracked: InstallmentUntracked[] } {
   const same = (c: { tenancyId: string; designation: string }): boolean => c.tenancyId === plan.tenancyId && c.designation === plan.designation
   const claim: Subject | undefined = plan.subject === 'settlement' ? ctx.claims.find(same)
-    : plan.subject === 'claim' ? (ctx.tenantClaims ?? []).find((c) => same(c) && !c.superseded) : undefined
+    : plan.subject === 'claim' ? (ctx.tenantClaims ?? []).find(same) : undefined
   const openOfMonth = (m: string): number => (plan.subject === 'arrears' ? ctx.openOf(plan.tenancyId).get(m) ?? 0 : 0)
   const open = openLimitOf(plan, claim, openOfMonth)
   const slices = plan.subject === 'arrears' ? ctx.slicesOf(plan.tenancyId) : []
   const explained = plan.subject === 'arrears' ? explainedArrears(plan, slices, ctx.today) : explainedSettlement(plan, claim ?? { payments: (ctx.assignedOf?.(plan.tenancyId) ?? []).filter((p) => p.designation === plan.designation) }, ctx.today)
   const tracked = plan.subject === 'arrears' ? ctx.trackedOf?.(plan.tenancyId) : undefined
-  // #1395: Zählt der Rückstand ohne lesbaren Tag nicht, ist er nicht erledigt, sein Stand steht nur nicht fest
-  if (claim?.uncounted) {
-    const rates = plan.rates.map((r): InstallmentRateView => ({ dueOn: r.dueOn, cents: r.cents, paidCents: 0, state: 'undetermined' }))
-    return { status: { rates, paidCents: Math.min(plan.totalCents, explained), openCents: 0, overdueCents: 0, undetermined: true }, claim, openOfMonth, untracked: [] }
+  // #1395: Zählt der Rückstand ohne lesbaren Tag nicht, ist er nicht erledigt, sein Stand steht nur nicht fest. #1400: Hat ihn das
+  // Mietkonto abgelöst, steht er dort und nicht mehr hier. Beides ist weder bezahlt noch offen.
+  const outOfUse = claim?.superseded ? 'superseded' as const : claim?.uncounted ? 'undetermined' as const : null
+  if (outOfUse !== null) {
+    const rates = plan.rates.map((r): InstallmentRateView => ({ dueOn: r.dueOn, cents: r.cents, paidCents: 0, state: outOfUse }))
+    return { status: { rates, paidCents: Math.min(plan.totalCents, explained), openCents: 0, overdueCents: 0, [outOfUse]: true }, claim, openOfMonth, untracked: [] }
   }
   const untracked = tracked === undefined ? [] : untrackedArrears(plan, tracked, slices, ctx.today)
   const gone = untrackedSum(untracked)
