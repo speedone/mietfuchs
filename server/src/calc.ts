@@ -160,6 +160,7 @@ import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
 import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import { daysOf as daysOfSpans } from './kernel/occupancy.ts'
+import { carrierOfTenancy, restReason, USAGE_REASON } from './kernel/reasons.ts'
 import { fmtDay, makeNotice, noticeLevel, type NoticeCode } from './kernel/notices.ts'
 import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, measuredUnitIds, measuresType, meterSegments, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
 import { boundsIn, buildContext, once, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type ConsumptionByType, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
@@ -4072,18 +4073,18 @@ function landlordRecipients(
   let rest = cleanRaw(left * sign)
   if (rest * sign < 0 && rest * sign > -0.5) rest = 0
   return [
-    { key: 'selfUse', landlord: true, raw: self },
+    { key: USAGE_REASON.self, landlord: true, raw: self },
     ...(co2 === null ? [] : [{ key: 'co2Share', landlord: true, raw: co2 }]),
     { key: 'flatRate', landlord: true, raw: sum('flatRate') },
     { key: 'inclusive', landlord: true, raw: sum('inclusive') },
     { key: 'notAgreed', landlord: true, raw: sum('notAgreed') },
     ...(sum('notCommercial') !== 0 ? [{ key: 'notCommercial', landlord: true, raw: sum('notCommercial') }] : []),
-    { key: 'outsideUnit', landlord: true, raw: sum('outsideUnit') + outside },
+    { key: USAGE_REASON.outside, landlord: true, raw: sum('outsideUnit') + outside },
     { key: 'customRest', landlord: true, raw: custom },
     { key: 'mainMeterRest', landlord: true, raw: mainRest },
     ...(noWater !== 0 ? [{ key: 'noWaterConnection', landlord: true, raw: noWater }] : []),
     ...(noDevices !== 0 ? [{ key: 'noDevices', landlord: true, raw: noDevices }] : []),
-    { key: item.key === 'amounts' ? 'amountsRest' : 'vacancy', landlord: true, raw: rest },
+    { key: restReason(item.key), landlord: true, raw: rest },
   ]
 }
 
@@ -6577,7 +6578,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Anteil dieser Tage geht an den Vermieter (`caretakerCut` unten).
     const caretakerWhole = [...caretakers].filter(([, p]) => p.days >= p.of).map(([id]) => id)
     const notAgreed = caretakerWhole.length === 0 ? contractIds : new Set([...contractIds, ...caretakerWhole])
-    const bookable =(t: SnapshotTenancy) => statements.has(t.id) && !notAgreed.has(t.id) && modelFor(t, item) === 'settlement'
+    // Wer den Teil eines Mietverhältnisses an dieser Position trägt: die Tabelle in kernel/reasons.ts.
+    const carrierOf = (t: SnapshotTenancy) => carrierOfTenancy({ settled: statements.has(t.id), agreed: !notAgreed.has(t.id), model: modelFor(t, item) })
+    const bookable = (t: SnapshotTenancy) => carrierOf(t).by === 'tenant'
     if (!carry) totalCostsCents += item.amountCents
     // Anders als im Vorjahr (#141)? Nur ein Hinweis, verteilt wird wie erfasst.
     const keyChange = carry ? null : keyChangeText(recordedItem.get(item.id) ?? item, snapshot.comparableCostItems ?? snapshot.previousCostItems ?? [], at, basisUnitIds)
@@ -8165,7 +8168,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         selfRaw,
         co2ShareRaw,
         notBooked: [
-          ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => booked[i] ? [] : [{ reason: !statements.has(x.t.id) ? 'outsideUnit' : notAgreed.has(x.t.id) ? 'notAgreed' : modelFor(x.t, item), raw: x.raw }]),
+          ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => { const c = carrierOf(x.t); return booked[i] || c.by === 'tenant' ? [] : [{ reason: c.reason, raw: x.raw }] }),
           ...caretakerCut.flatMap((raw) => (raw !== 0 ? [{ reason: 'notAgreed' as const, raw }] : [])),
           ...kindCut.flatMap((raw) => (raw !== 0 ? [{ reason: 'notCommercial' as const, raw }] : [])),
         ],
@@ -8193,7 +8196,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           selfRaw: g.selfRaw,
           co2ShareRaw: null,
           notBooked: [
-            ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => booked[i] || partRaw(i) === 0 ? [] : [{ reason: !statements.has(x.t.id) ? 'outsideUnit' : notAgreed.has(x.t.id) ? 'notAgreed' : modelFor(x.t, item), raw: partRaw(i) }]),
+            ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => { const c = carrierOf(x.t); return booked[i] || c.by === 'tenant' || partRaw(i) === 0 ? [] : [{ reason: c.reason, raw: partRaw(i) }] }),
             ...targets.flatMap((_, i) => { const c = booked[i] ? cutOf(i) : 0; return c !== 0 ? [{ reason: 'notAgreed' as const, raw: c }] : [] }),
           ],
           outsideRaw: g.outsideRaw,
