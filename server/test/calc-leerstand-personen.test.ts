@@ -11,7 +11,7 @@ import { calendarPeriod } from '../../shared/period.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
-import { heldDays, occupancyOf } from '../src/kernel/occupancy.ts'
+import { daysOf, occupancyOf } from '../src/kernel/occupancy.ts'
 import { valueAt } from '../../shared/law/register.ts'
 import { practiceVacancyPersons } from '../../shared/law/practice.ts'
 import { compareWithFrozen } from '../src/settlementDiff.ts'
@@ -289,12 +289,12 @@ test('Leerstand beim Personenschlüssel: ein einzelner Leerstandstag heißt „1
 })
 
 test('Belegte Tage: Überlappung, Verschachtelung, nahtloser Wechsel und ein Tag Lücke', () => {
-  // Die Tage, an denen mindestens ein Mietverhältnis eine vermietete Wohnung hält (kernel/occupancy.ts); der Rest ist Leerstand.
+  // Die Tage, an denen mindestens ein Mietverhältnis eine vermietete Wohnung hält: das Jahr ohne ihren Leerstand (kernel/occupancy.ts).
   let n = 0
   const t = (start: string, end: string | null) => ({ id: `t${n++}`, unitId: 'a', start, end })
   const y = { from: '2025-01-01', to: '2025-12-31' }
   const occupiedDays = (tenancies: ReturnType<typeof t>[], period: typeof y): number =>
-    heldDays(occupancyOf({ period, units: [{ id: 'a', participates: true }], tenancies }).byUnit.get('a') ?? assert.fail('keine Belegung'))
+    365 - daysOf((occupancyOf({ period, units: [{ id: 'a', participates: true }], tenancies }).byUnit.get('a') ?? assert.fail('keine Belegung')).vacant)
   assert.equal(occupiedDays([], y), 0)
   assert.equal(occupiedDays([t('2020-01-01', null)], y), 365)
   // Überlappung: bis 30.06. und ab 15.06. - jeder Tag nur einmal

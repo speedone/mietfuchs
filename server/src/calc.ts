@@ -1810,7 +1810,9 @@ export function carryShareCents(snapshot: Snapshot, carryCents: number, year: nu
 // `costModels.relativeTenancies` nur mit mindestens einem Mietverhältnis an Angehörige (#96 PR 2).
 // An Angehörige **zu Wohnzwecken** vermietet (Kz. 62 und Zeilen 19, 22, 23; Durchsicht K3 zu #489, S1 zu #312 PR 2): mit
 // Kennzeichen, und in der Spanne wohnt jemand dort. Mietfuchs kennt keine Art der Einheit, eine Garage oder ein
-// Stellplatz hat 0 Personen (#135); dieselbe Lesart wie `inhabited` in computeSettlement. Eine Stelle für beide.
+// Stellplatz hat 0 Personen (#135). Gefragt werden nur die Personentage des Mietverhältnisses selbst, nicht die Nutzung
+// der Einheit: anders als „bewohnt“ in der Abrechnung (`residenceRules` in kernel/context.ts), das bei einem
+// Nutzungswechsel nur die Kostentage zählt. Eine Stelle für Kennzahl und Zeilen.
 function relativeForHousing(t: SnapshotTenancy, from: string, to: string): boolean {
   return t.relative === true && personDaysInPeriod(t, from, to) > 0
 }
@@ -2241,7 +2243,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     // Zeile 10, Kennzahl 62 (#96 PR 2): die Mietverhältnisse des Jahres an Angehörige zu Wohnzwecken, eine Anzahl. Fehlt
     // ohne eines, damit ein Bestand ohne Kennzeichen denselben Bericht ergibt wie vorher. Zu Wohnzwecken (Durchsicht K3):
     // Im Jahr wohnt jemand dort. Mietfuchs kennt keine Art der Einheit, und eine Garage oder ein Stellplatz hat 0 Personen
-    // (#135); dieselbe Lesart wie `inhabited` in computeSettlement.
+    // (#135); `relativeForHousing` fragt die Personentage des Mietverhältnisses, nicht die Nutzung der Einheit.
     ...relativeTenanciesOf(ledger.rows.filter((r) => {
       const t = tenancyById.get(r.tenancyId)
       return t !== undefined && relativeForHousing(t, calendar.from, calendar.to)

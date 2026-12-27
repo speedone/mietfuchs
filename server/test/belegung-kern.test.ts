@@ -2,7 +2,7 @@
 // ergibt wie die heutigen Stellen der Abrechnung und der Besitzzeit, prüft invariant-belegung.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { besideOf, conflictOf, daysOf, heldDays, holdersOf, occupancyOf, type OccupancyTenancy, type OccupancyUnit, type UnitOccupancy } from '../src/kernel/occupancy.ts'
+import { conflictOf, daysOf, holdersOf, livedSpans, occupancyOf, type OccupancyTenancy, type OccupancyUnit, type UnitOccupancy } from '../src/kernel/occupancy.ts'
 import type { Span } from '../../shared/time/span.ts'
 
 const YEAR: Span = { from: '2025-01-01', to: '2025-12-31' }
@@ -17,7 +17,7 @@ test('Vermietete Einheit: Mieter halten ihre Tage, die Lücke dazwischen ist Lee
   const o = one(unit('a'), [tenancy('A', 'a', '2020-01-01', '2025-06-30'), tenancy('B', 'a', '2025-08-01')])
   assert.deepEqual(held(o), [['A', 181], ['B', 153], ['vacant', 31]])
   assert.deepEqual(plain(o.vacant), ['2025-07-01 bis 2025-07-31'])
-  assert.equal(heldDays(o), 334)
+  assert.equal(daysOf(livedSpans(o)), 334)
   assert.deepEqual(o.stays.map((s) => conflictOf(s)), [{ notRented: 0, later: 0 }, { notRented: 0, later: 0 }])
   assert.deepEqual(o.overlaps, [])
 })
@@ -37,7 +37,8 @@ test('Nutzungswechsel: Ein Mietverhältnis hält nur den ersten vermieteten Absc
   // Der spätere vermietete Abschnitt ist Leerstand, obwohl das Mietverhältnis läuft: So zählt ihn der Personenschlüssel.
   assert.deepEqual(held(o), [['T', 181], ['vacant', 92], ['self', 92]])
   assert.deepEqual(plain(o.vacant), ['2025-10-01 bis 2025-12-31'])
-  assert.deepEqual(plain(besideOf(stay)), ['2025-07-01 bis 2025-12-31'])
+  // Es läuft das ganze Jahr; daneben steht es ab 01.07.
+  assert.deepEqual([plain([stay.own]), plain(livedSpans(o))], [['2025-01-01 bis 2025-12-31'], ['2025-01-01 bis 2025-12-31']])
   assert.deepEqual(conflictOf(stay), { notRented: 92, later: 92 })
   assert.equal(stay.rentedDays, 273)
 })
@@ -56,7 +57,7 @@ test('Überschneidung: An den gemeinsamen Tagen halten beide, der Leerstand wird
   const o = one(unit('a'), [tenancy('B', 'a', '2025-07-01'), tenancy('A', 'a', '2020-01-01', '2025-07-31')])
   // Reihenfolge des Bestands; zusammen 396 Tage in einem Jahr mit 365.
   assert.deepEqual(held(o), [['B', 184], ['A', 212]])
-  assert.equal(heldDays(o), 365)
+  assert.equal(daysOf(livedSpans(o)), 365)
   assert.equal(daysOf(o.vacant), 0)
   // Das früher eingezogene zuerst.
   assert.deepEqual(o.overlaps.map((x) => [x.first.id, x.second.id, x.from, x.to, x.span]), [['A', 'B', '2025-07-01', '2025-07-31', { from: '2025-07-01', to: '2025-07-31' }]])

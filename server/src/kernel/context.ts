@@ -10,11 +10,13 @@
 // - „Bewohnt“ in der Zählerübersicht: `firstOccupied` in `consumptionOverview` (calc.ts) fragt die Kennzeichen der Einheit
 //   und liest die Mietverhältnisse ohne Prüfung der Tage; die Abrechnung fragt die Belegung (`meters().occupied`,
 //   `neededDays`). Die Übersicht antwortet auch bei einem krummen Bestand mit einer Zeile.
+// - Gradtagstabelle: `keyUsageOf` fragt sie mit einem eigenen, leeren Rechtsprotokoll. Die Tabelle ist dieselbe, sie
+//   steht dann nur nicht in `legalBasis.values` der Abrechnung.
+// - Nutzer der eigenen Heizkostenabrechnung: `usersOf` im Heizplan (heating.ts) entscheidet selbst, wer eine Einheit an
+//   welchem Tag nutzt (Mieter, Leerstand, Eigennutzung, außerhalb), aus der Nutzung, die ihm die Abrechnung hineinreicht.
 //
 // Kostentage, Leerstand und Überschneidungen stehen dagegen nur noch in kernel/occupancy.ts: Der Kontext liest die
 // Belegung des Abrechnungszeitraums, die Besitzzeit (ownedWindow.ts) die des Kalenderjahrs.
-// - Gradtagstabelle: `keyUsageOf` fragt sie mit einem eigenen, leeren Rechtsprotokoll. Die Tabelle ist dieselbe, sie
-//   steht dann nur nicht in `legalBasis.values` der Abrechnung.
 import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, type Span } from '../../../shared/time/span.ts'
 import { tenancySpan } from '../../../shared/monthRate.ts'
 import { law, type LawLog } from '../../../shared/law/register.ts'
@@ -213,7 +215,7 @@ export function buildContext(snapshot: Snapshot, lawLog: LawLog): SettlementCont
   const usage = usageOf(period, snapshot.units)
   const units = buildUnits(snapshot, period, days, usage)
   const occupancy = occupancyOf({ period, units: snapshot.units, tenancies: snapshot.tenancies }, usage)
-  const tenancies = buildTenancies(units, occupancy)
+  const tenancies = buildTenancies(period, units, occupancy)
   const { isDwelling, presumedGarage } = residenceRules(period, units, tenancies)
   const vacancyPersons = vacancyPersonsRule(period, lawLog)
   const persons = once(() => personDaysOf(period, units, tenancies, occupancy, isDwelling, vacancyPersons))
@@ -362,7 +364,7 @@ export const tenancyDaysIn = (t: { start: string, end: string | null }, within: 
 export const boundsIn = (t: { start: string, end: string | null }, within: Span): Span =>
   ({ from: t.start > within.from ? t.start : within.from, to: t.end && t.end < within.to ? t.end : within.to })
 
-function buildTenancies(units: ContextUnits, occupancy: Occupancy<SnapshotTenancy>): ContextTenancies {
+function buildTenancies(period: BillingPeriod, units: ContextUnits, occupancy: Occupancy<SnapshotTenancy>): ContextTenancies {
   // Je Aufenthalt der Belegung ein Mietverhältnis mit seinen Tagen und seiner Einheit, in der Reihenfolge des Bestands.
   // Bewusst mit flatMap statt map().filter(): Erst so prüft der Übersetzer mit, dass jedes übriggebliebene Mietverhältnis
   // wirklich eine Wohnung hat (`t.unit` unten); eine gelöschte Wohnung hinterlässt keinen Aufenthalt.
@@ -378,14 +380,18 @@ function buildTenancies(units: ContextUnits, occupancy: Occupancy<SnapshotTenanc
   // (`part`), denn gezahlt hat der Mieter. Ohne Wechsel ist beides dasselbe Objekt.
   const usageConflicts: UsageConflict[] = []
   const costTenancies: TenancyWithUnit[] = staying.flatMap(({ stay, t }) => {
-    const { cost, own } = stay
+    const { cost } = stay
     if (!units.usageIn(t.unit).phased) return cost ? [t] : []
     const days = cost ? spanDays(cost) : 0
     // Konflikte führt der Kontext nur bei einem Wechsel im Zeitraum; ohne Wechsel meldet die Abrechnung über `unrented`.
     const conflict = conflictOf(stay)
     if (t.days > days) usageConflicts.push({ t, days: conflict.notRented, later: conflict.later })
     if (!cost) return []
-    return [{ ...t, start: cost.from > own.from ? cost.from : t.start, end: cost.to < own.to ? cost.to : t.end, days }]
+    // Einzug und Auszug bleiben, wie sie erfasst sind, wo die Kostentage sie nicht beschneiden. Verglichen wird mit den
+    // erfassten Tagen (`boundsIn`), nicht mit den gelesenen: Ein Tag, den es nicht gibt (30.02.), ist erfasst etwas anderes
+    // als der Tag, als den die Zeitlogik ihn liest (02.03.), und dann gilt der gelesene.
+    const recorded = boundsIn(t, period)
+    return [{ ...t, start: cost.from > recorded.from ? cost.from : t.start, end: cost.to < recorded.to ? cost.to : t.end, days }]
   })
   const tenancies = staying.map(({ t }) => t)
   const costIds = new Set(costTenancies.map((t) => t.id))
