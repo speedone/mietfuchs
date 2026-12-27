@@ -120,6 +120,11 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Zahlungen in einem Auszug und private auf dem Mischkonto. Der Zufallslauf in bank-coverage.test.ts vergleicht gesunde Konten mit
   der Aussage ohne diese Regel (`INV_ROUNDS` für lange Läufe). Zurückzunehmen ist hier die CSV-Datei, nicht der Auszug
   (`candidate.fileName`).
+- **Abgelehnte Auszüge** (#1409, `bank_refused_statements`): Scheitert die Saldenprobe, schreibt das Einlesen Datei und Zeitraum ans
+  Konto. Fehlen kann daraus nur etwas an Tagen, die kein anderer Auszug mit Salden deckt, denn dessen Salden gehen mit allen
+  Umsätzen auf; `openPeriod` entscheidet danach, ob der Hinweis entsteht, kürzt seinen Zeitraum und nimmt ihn weg. CSV und Tagesbericht belegen
+  nichts, dafür gibt es „Erledigt“. Es zählt auch ein Auszug, der nichts Neues bringt und deshalb nicht als Import dasteht. Kein
+  Hinweis entsteht, wo das Konto unbekannt oder die Datei gar nicht lesbar ist, und solange nur die Vorschau lief.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
   des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün

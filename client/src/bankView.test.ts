@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, refusedView, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankSuggestion, BankTransactionView } from './types'
@@ -179,6 +179,13 @@ describe('Sätze', () => {
       '09.02.2025: laut den Salden ein Ausgang von 86,42 €', '10.02.2025: 2 Umsätze, laut den Salden zusammen ein Ausgang von 86,42 €',
       '11.02.2025: ein Umsatz, laut den Salden mit den übrigen in fremder Währung vom 01.02.2025 bis 28.02.2025 zusammen ein Ausgang von 86,42 €'])
     expect(foreignDaysView([{ day: '2025-02-12', count: 1, done: true }])).toMatchObject({ lines: [], done: ['2025-02-12'] })
+    // #1409: abgelehnte Auszüge
+    expect(importDoneText({ stored: 1, knownDays: 0, pending: 0, refused: 1 })).toMatch(/ Ein Auszug ist nicht übernommen; der Hinweis dazu steht in der Karte „Konten“\.$/)
+    expect(importDoneText({ stored: 0, knownDays: 0, pending: 0, refused: 2 })).toMatch(/ 2 Auszüge sind nicht übernommen; die Hinweise dazu stehen in der Karte „Konten“\.$/)
+    const refused = [{ id: 'r1', fileName: 'mai.zip', fromDate: '2025-05-01', toDate: '2025-05-31' }, { id: 'r2', fileName: 'tag.xml', fromDate: '2025-06-03', toDate: '2025-06-03' }]
+    expect(refusedView(refused.slice(0, 1))).toMatchObject({ text: 'Diesen Auszug hat Mietfuchs nicht übernommen, weil Anfangssaldo, Umsätze und Endsaldo nicht zusammenpassten. Umsätze daraus können fehlen:', lines: [{ id: 'r1', text: '01.05.2025 bis 31.05.2025, aus „mai.zip“' }] })
+    expect(refusedView(refused).text).toMatch(/^Diese Auszüge hat/)
+    expect(refusedView(refused).lines[1]?.text).toBe('03.06.2025, aus „tag.xml“')
     // #1384: Die Auszüge schließen an, aber in einem passen die Umsätze nicht zum Endsaldo
     const off = (differenceCents: number, toDate = '2025-06-30') => ({ unbalanced: { fromDate: '2025-06-01', toDate, fileName: 'juni.xml', differenceCents }, chain: { from: '2025-01-01', to: '2025-06-30' } })
     const way = ' Lesen Sie die Datei zuerst noch einmal ein: Das holt einen fehlenden Umsatz nach und ändert sonst nichts. Bleibt der Hinweis, sichern Sie Ihre Daten, lösen Sie die Zuordnungen dieses Auszugs mit „Lösen, Zahlung behalten“, nehmen Sie ihn unten mit „Zurücknehmen …“ zurück und lesen Sie ihn neu ein; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt die Schritte.'

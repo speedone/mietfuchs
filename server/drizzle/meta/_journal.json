@@ -1352,6 +1352,13 @@
       "when": 1798179509437,
       "tag": "0192_kontoauszug_csv",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "6",
+      "when": 1798392980719,
+      "tag": "0193_abgelehnte_auszuege",
+      "breakpoints": true
     }
   ]
 }

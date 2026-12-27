@@ -4,8 +4,8 @@
 import { dayOfStamp } from '../../../shared/today.ts'
 import { useState } from 'react'
 import { api, errorText, fmtDate } from '../api'
-import { accountLabelProblem, accountRemoveBlock, coverageText, foreignDaysView, openDaysText, duplicatesView, openLinesView } from '../bankView'
-import type { BankAccountInfo, BankDuplicates, BankForeignDay, BankOpenLineInfo } from '../types'
+import { accountLabelProblem, accountRemoveBlock, coverageText, foreignDaysView, openDaysText, duplicatesView, openLinesView, refusedView } from '../bankView'
+import type { BankAccountInfo, BankDuplicates, BankForeignDay, BankOpenLineInfo, BankRefusedInfo } from '../types'
 import Card from './Card'
 import Drawer from './Drawer'
 import Field from './Field'
@@ -98,6 +98,28 @@ function OpenLinesNotice({ open }: { open: readonly BankOpenLineInfo[] }) {
   )
 }
 
+function RefusedNotice({ refused, onDone }: { refused: readonly BankRefusedInfo[]; onDone: (id: string) => void }) {
+  const { text, lines, way } = refusedView(refused)
+  const [all, setAll] = useState(false)
+  const shown = all ? lines : lines.slice(0, 5)
+  return (
+    <NoticeBox level="warning" title={lines.length === 1 ? 'Auszug nicht übernommen' : `${lines.length} Auszüge nicht übernommen`} action={text}>
+      <ul>
+        {shown.map((l) => (
+          <li key={l.id}>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="wrap-anywhere">{l.text}</span>
+              <button type="button" className="btn small secondary ml-auto" onClick={() => onDone(l.id)}>Erledigt<span className="sr-only">: abgelehnter Auszug {l.text}</span></button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {lines.length > shown.length && <div><button type="button" className="btn small secondary" onClick={() => setAll(true)}>{`Alle ${lines.length} zeigen`}</button></div>}
+      <p className="m-0 wrap-anywhere">{way}</p>
+    </NoticeBox>
+  )
+}
+
 function ForeignDaysNotice({ days, onDone }: { days: readonly BankForeignDay[]; onDone: (day: string, done: boolean) => void }) {
   const view = foreignDaysView(days)
   if (!view) return null
@@ -156,6 +178,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
           <p className="m-0">{coverageText(a)} <Term id="bankCoverage">Was heißt lückenlos?</Term></p>
           {a.openDays && <NoticeBox level={a.openDays.late ? 'warning' : 'hint'} title={a.openDays.late ? 'Tage fehlen' : 'Noch offen'} action={openDaysText(a.openDays)} />}
           <ForeignDaysNotice days={a.foreignDays ?? []} onDone={(day, done) => void run(() => api(`/api/bank/accounts/${a.id}/foreign-days/${day}`, { method: 'PUT', body: JSON.stringify({ done }) }), done ? 'Hinweis erledigt.' : 'Hinweis wieder geöffnet.')} />
+          {a.refused && a.refused.length > 0 && <RefusedNotice refused={a.refused} onDone={(id) => void run(() => api(`/api/bank/refused-statements/${id}`, { method: 'DELETE' }), 'Hinweis erledigt.')} />}
           {a.openLines && a.openLines.length > 0 && <OpenLinesNotice open={a.openLines} />}
           {a.duplicates?.map((d) => <DuplicatesNotice key={`${d.importId}:${d.certain}`} duplicates={d} />)}
           <ul>

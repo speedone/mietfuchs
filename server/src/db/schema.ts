@@ -2504,6 +2504,21 @@ export const bankOpenLines = sqliteTable('bank_open_lines', {
   isoDate('bank_open_lines_booking_date_valid', 'booking_date'),
 ])
 
+// Ein Auszug, den das Einlesen abgelehnt hat (#1409): Anfangssaldo, Umsätze und Endsaldo passten nicht zusammen. Nur Datei und
+// Zeitraum, damit das Konto daran erinnert; der Eintrag geht, sobald ein Auszug mit Salden den Zeitraum deckt oder der Vermieter
+// ihn erledigt.
+export const bankRefusedStatements = sqliteTable('bank_refused_statements', {
+  id: text('id').primaryKey().notNull(),
+  accountId: text('account_id').notNull().references(() => bankAccounts.id, { onDelete: 'cascade' }),
+  fileName: text('file_name').notNull(),
+  fromDate: text('from_date').notNull(),
+  toDate: text('to_date').notNull(),
+}, (t) => [
+  index('bank_refused_statements_account_idx').on(t.accountId),
+  isoDate('bank_refused_statements_from_valid', 'from_date'),
+  isoDate('bank_refused_statements_to_valid', 'to_date'),
+])
+
 // Ein gespeicherter Umsatz: auf einem Mischkonto nur einer der Vermietung, auf einem Mietkonto jeder.
 export const bankTransactions = sqliteTable('bank_transactions', {
   id: text('id').primaryKey().notNull(),

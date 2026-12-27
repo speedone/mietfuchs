@@ -343,6 +343,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'bank_days',
       'bank_imports',
       'bank_open_lines',
+      'bank_refused_statements',
       'bank_transaction_links',
       'bank_transactions',
       'base_rents',

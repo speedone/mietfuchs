@@ -151,6 +151,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/bank/accounts/:id/foreign-days/:day': s('Hinweis zu fremder Währung erledigt', 'bank_accounts'),
   'DELETE /api/bank/accounts/:id': s('Konto entfernt', 'bank_accounts'),
   'DELETE /api/bank/imports/:id': s('Import zurückgenommen', 'bank_imports'),
+  'DELETE /api/bank/refused-statements/:id': s('Hinweis auf einen abgelehnten Auszug erledigt', 'bank_refused_statements'),
   'DELETE /api/bank/payers/:id': s('Gemerkten Zahler gelöscht', 'tenancy_payers'),
   // Teil 2: Der Buchungslauf nennt die Zahl (retitleCurrentGroup in db/bank.ts); die Vorschau (…/links/plan) liest nur.
   'POST /api/bank/links': s('Umsätze aus dem Kontoauszug gebucht', 'bank_transaction_links'),

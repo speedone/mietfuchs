@@ -231,3 +231,51 @@ test('#1324 offene Frage: steht am Konto, die Antwort ist gemerkt und fällt mit
     s.stop()
   }
 })
+
+// #1409: Ein Auszug, dessen Salden nicht aufgehen, wird abgelehnt. Fehlen können Umsätze nur, wo kein anderer Auszug mit Salden seine
+// Tage deckt: Dessen Salden gehen mit allen Umsätzen auf, also steht dort jeder. Deshalb erinnert das Konto genau so lange.
+test('#1409 abgelehnter Auszug: das Konto nennt Datei und Zeitraum, bis Auszüge mit Salden seine Tage decken', async () => {
+  const s = await startServer()
+  const broken = (from: string, to: string): Buffer => Buffer.from(statement('053', from, to).toString('utf8').replace(/(<Cd>CLBD<\/Cd><\/CdOrPrtry><\/Tp><Amt Ccy="EUR">)/, '$19'))
+  const refused = async () => (await account(s)).refused?.map((r) => [r.fileName, r.fromDate, r.toDate])
+  try {
+    // Der Monatsauszug scheitert, daneben gilt nur ein Tagesauszug: Umsätze vom 02., 04. und 20. fehlen
+    await read(s, zip(broken('2025-06-01', '2025-06-30'), statement('053', '2025-06-03', '2025-06-03')), 'juni.zip')
+    assert.deepEqual(await stored(s), [['2025-06-03', 850]])
+    assert.deepEqual(await refused(), [['juni.zip', '2025-06-01', '2025-06-30']])
+    // Noch einmal dieselbe Datei: weiter ein Hinweis, nicht zwei
+    await read(s, zip(broken('2025-06-01', '2025-06-30'), statement('053', '2025-06-03', '2025-06-03')), 'juni.zip')
+    assert.equal((await refused())?.length, 1)
+    // Ein Tagesbericht hat keine Salden und belegt nichts; ein Auszug über einen Teil genügt nicht
+    await read(s, statement('052', '2025-06-01', '2025-06-30'), 'bericht.xml')
+    assert.deepEqual(await refused(), [['juni.zip', '2025-06-01', '2025-06-30']])
+    await read(s, statement('053', '2025-06-01', '2025-06-10'), 'anfang.xml')
+    // Der Anfang ist damit belegt, offen bleibt der Rest
+    assert.deepEqual(await refused(), [['juni.zip', '2025-06-11', '2025-06-30']])
+    // Der Rest deckt den Zeitraum. Er bringt nichts Neues und steht nicht als Import da, belegt es aber trotzdem
+    await read(s, statement('053', '2025-06-11', '2025-06-30'), 'ende.xml')
+    assert.deepEqual([await refused(), await stored(s)], [undefined, BOOKINGS])
+  } finally { await s.stop() }
+})
+
+test('#1409 abgelehnter Auszug neben einem gültigen über dieselben Tage: kein Umsatz fehlt, kein Hinweis; ohne den gültigen lässt er sich erledigen', async () => {
+  const s = await startServer()
+  const good = statement('053', '2025-06-01', '2025-06-30')
+  const broken = Buffer.from(good.toString('utf8').replace(/<Ntry>.*?<\/Ntry>/, ''))
+  try {
+    await read(s, zip(broken, good))
+    const a = await account(s)
+    assert.deepEqual([await stored(s), a.coverage, a.refused], [BOOKINGS, { from: '2025-06-01', to: '2025-06-30' }, undefined])
+    // Allein eingelesen, wenn das Konto schon bekannt ist
+    for (const i of a.imports) assert.equal((await fetch(`${s.base}/api/bank/imports/${i.id}`, { method: 'DELETE' })).status, 200)
+    await read(s, broken, 'juni.xml')
+    const [note, ...more] = (await account(s)).refused ?? []
+    assert.ok(note && more.length === 0)
+    const done = () => fetch(`${s.base}/api/bank/refused-statements/${note.id}`, { method: 'DELETE' })
+    assert.deepEqual([(await done()).status, (await done()).status, (await account(s)).refused], [200, 404, undefined])
+    // Der Hinweis hält das Konto nicht fest
+    await read(s, broken, 'juni.xml')
+    assert.equal((await fetch(`${s.base}/api/bank/accounts/${a.id}`, { method: 'DELETE' })).status, 200)
+    assert.deepEqual(await s.api('/api/bank/accounts'), [])
+  } finally { await s.stop() }
+})

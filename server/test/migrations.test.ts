@@ -443,6 +443,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0191_bank_tage_je_import': '7e5952733a3f4ae58dedefbfe4eb5c5bbdd1149807507758b87c80c65f4ff319',
   // Kontoauszug als CSV: Format und ausgelassene Tage (#1018, #1321).
   '0192_kontoauszug_csv': '3dd54e2707eb5e196d725832ca0047f98ecae7df6b3c11469b2aa20c91757ee5',
+  // Abgelehnte Auszüge, an die das Konto erinnert (#1409).
+  '0193_abgelehnte_auszuege': '99659eae46192dc31b4b588d2097d658faaf39778b02b67b3f659363394bf0cd',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

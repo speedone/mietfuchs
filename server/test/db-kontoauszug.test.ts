@@ -152,7 +152,7 @@ test('Kontoauszug: readBankStock liest einen leeren Bestand', async () => {
   const opened = await openFreshDatabase(dir)
   try {
     await opened.write(async (db) => {
-      assert.deepEqual(await readBankStock(db), { accounts: [], imports: [], days: [], transactions: [], links: [], openLines: [], payers: [], tenancyIbans: [], ownIbans: [] })
+      assert.deepEqual(await readBankStock(db), { accounts: [], imports: [], days: [], transactions: [], links: [], openLines: [], refused: [], payers: [], tenancyIbans: [], ownIbans: [] })
     })
   } finally {
     opened.close()

@@ -354,6 +354,21 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   return from === undefined ? undefined : { days: [...open.keys()].sort(compareText), from, ...(late ? { late: true } : {}) }
 }
 
+// Was von einem abgelehnten Auszug (#1409) noch offen ist: sein Zeitraum ohne die Tage am Anfang und Ende, die Auszüge mit Anfangs- und
+// Endsaldo enthalten; `null`, wenn sie jeden Tag enthalten. Nur deren Salden belegen, dass aus dem abgelehnten nichts fehlt; eine
+// CSV-Datei oder ein Tagesbericht belegt es nicht.
+type Period = { fromDate: string; toDate: string }
+export function openPeriod(period: Period, balanced: readonly Period[]): Period | null {
+  let { fromDate, toDate } = period
+  for (const b of [...balanced].sort((a, c) => compareText(a.fromDate, c.fromDate))) {
+    if (compareText(b.fromDate, fromDate) <= 0 && compareText(b.toDate, fromDate) >= 0) fromDate = addIsoDays(b.toDate, 1)
+  }
+  for (const b of [...balanced].sort((a, c) => compareText(c.toDate, a.toDate))) {
+    if (compareText(b.toDate, toDate) >= 0 && compareText(b.fromDate, toDate) <= 0) toDate = addIsoDays(b.fromDate, -1)
+  }
+  return compareText(fromDate, toDate) > 0 ? null : { fromDate, toDate }
+}
+
 // Tage mit Buchungen in fremder Währung, die nicht übernommen sind (#1387): ein Eintrag je Tag, auch wenn mehrere Dateien ihn zeigen.
 // Ob die Buchung inzwischen in Euro dasteht, rechnet Mietfuchs nicht aus; das sieht der Vermieter nach und erledigt den Hinweis
 // (`setForeignDayDone`). Danach zählt nur eine Datei wieder, die an dem Tag mehr fremde Buchungen zeigt. Den Betrag nennt der Auszug

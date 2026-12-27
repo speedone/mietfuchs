@@ -296,6 +296,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kontoauszug: Nahmen Sie einen Import zurück, dessen Tage auch in einer anderen eingelesenen Datei standen, konnte das Konto weiter
   lückenlos heißen, obwohl die Umsätze fehlten. Jetzt nennt es die Tage und die Datei, die Sie dafür noch einmal einlesen. Das gilt
   für Dateien, die Sie ab dieser Fassung einlesen ([#1403](https://github.com/speedone/mietfuchs/issues/1403)).
+- Kontoauszug: Lehnte Mietfuchs einen Auszug ab, weil Anfangssaldo, Umsätze und Endsaldo nicht zusammenpassten, stand das nur in
+  der Vorschau. Nach dem Einlesen der übrigen erinnerte nichts mehr daran, dass Umsätze fehlen können. Jetzt nennt die Karte
+  „Konten“ Datei und Zeitraum, bis Auszüge mit Anfangs- und Endsaldo alle Tage enthalten; mit „Erledigt“ nehmen Sie den Hinweis
+  selbst weg. Deckt ein anderer Auszug mit Salden dieselben Tage, fehlt nichts, und es steht kein Hinweis da. Das gilt für Dateien,
+  die Sie ab dieser Fassung einlesen ([#1409](https://github.com/speedone/mietfuchs/issues/1409)).
 - Kontoauszug: Überlappen sich zwei Auszüge nur teilweise, etwa 01.06. bis 10.06. und 08.06. bis 20.06., meldete Mietfuchs
   eine Lücke „zwischen 10.06. und 08.06.“, obwohl kein Umsatz fehlte, und das Konto galt nie als lückenlos eingelesen. Jetzt
   schließen solche Auszüge an, wenn ihre Salden zu den eingelesenen Umsätzen passen; passen sie nicht, nennt Mietfuchs die Tage
