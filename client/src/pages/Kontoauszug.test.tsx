@@ -39,6 +39,7 @@ let planReply: (decisions: unknown, table: BankTableDecisions) => BankImportPrev
 let importReply: () => Response
 let linkPlanReply: (decisions: unknown) => BankLinkPreview
 let linkReply: () => Response
+let deleteStatus: number // für „Erledigt“ am abgelehnten Auszug
 let payers: { id: string; tenancyId: string; iban: string; name: string | null }[]
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
@@ -48,6 +49,7 @@ beforeEach(() => {
   done = []
   accounts = []
   payers = []
+  deleteStatus = 200
   moreTenancies = []
   planReply = (d) => preview(Array.isArray(d) && d.length > 0 ? { questions: [], ready: true, token: 'marke-2' } : {})
   importReply = () => json({ ok: true, sentence: '2 Umsätze übernommen.' })
@@ -69,6 +71,7 @@ beforeEach(() => {
     if (path === '/api/bank/import') return importReply()
     if (path === '/api/bank/links/plan') return json(linkPlanReply((body as { decisions: unknown }).decisions))
     if (path === '/api/bank/links') return linkReply()
+    if (path?.startsWith('/api/bank/refused-statements/') && deleteStatus !== 200) return json({ error: 'Das ging nicht.' }, deleteStatus)
     return json({ ok: true })
   })
 })
@@ -317,7 +320,7 @@ test('#1387 Konten: ein Hinweis zu fremder Währung lässt sich je Tag erledigen
 })
 
 test('#1409 Konten: ein abgelehnter Auszug steht mit Datei und Zeitraum da und lässt sich erledigen, viele stehen eingeklappt', async () => {
-  const refusal = (n: number) => ({ id: `r${n}`, fileName: `auszug-${n}.xml`, fromDate: `2025-0${n}-01`, toDate: `2025-0${n}-28` })
+  const refusal = (n: number) => ({ id: `r${n}`, fileName: `auszug-${n}.xml`, innerFile: null, fromDate: `2025-0${n}-01`, toDate: `2025-0${n}-28` })
   accounts = [account({ refused: [refusal(5)] }), account({ id: 'a2', label: 'Zweitkonto', refused: [1, 2, 3, 4, 5, 6, 7].map(refusal) })]
   renderPage()
   const first = await screen.findByRole('region', { name: account().label })
@@ -329,6 +332,35 @@ test('#1409 Konten: ein abgelehnter Auszug steht mit Datei und Zeitraum da und l
   expect(second.textContent).toMatch(/auszug-7/)
   fireEvent.click(screen.getAllByRole('button', { name: 'Erledigt: abgelehnter Auszug 01.05.2025 bis 28.05.2025, aus „auszug-5.xml“' })[0] ?? expect.fail())
   await waitFor(() => expect(sent.find((s) => s.url === '/api/bank/refused-statements/r5')?.method).toBe('DELETE'))
+})
+
+test('#1409 Konten: ist der Hinweis schon weg, geht die Zeile; andere Fehler lassen sie stehen', async () => {
+  accounts = [account({ refused: [{ id: 'r1', fileName: 'auszuege.zip', innerFile: 'mai.xml', fromDate: '2025-05-01', toDate: '2025-05-31' }] })]
+  renderPage()
+  const region = await screen.findByRole('region', { name: account().label })
+  expect(region.textContent).toMatch(/01\.05\.2025 bis 31\.05\.2025, aus „mai\.xml“ in „auszuege\.zip“/)
+  const button = () => screen.getByRole('button', { name: /^Erledigt: abgelehnter Auszug/ })
+  deleteStatus = 500
+  fireEvent.click(button())
+  await screen.findByText('Das ging nicht.')
+  expect(button()).toBeTruthy()
+  deleteStatus = 404
+  accounts = [account()]
+  fireEvent.click(button())
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Erledigt: abgelehnter Auszug/ })).toBeNull())
+  expect(screen.getByText('Hinweis erledigt.')).toBeTruthy()
+})
+
+test('#1437 Konten: viele Importe stehen eingeklappt, die jüngsten sind zu sehen', async () => {
+  const [one = expect.fail()] = account().imports
+  const days = Array.from({ length: 12 }, (_, n) => `2025-06-${String(n + 1).padStart(2, '0')}`)
+  accounts = [account({ imports: days.map((d) => ({ ...one, id: d, fileName: `tag-${d}.xml`, fromDate: d, toDate: d })) })]
+  renderPage()
+  const region = await screen.findByRole('region', { name: account().label })
+  expect(region.textContent).toMatch(/tag-2025-06-12/)
+  expect(region.textContent).not.toMatch(/tag-2025-06-02/)
+  fireEvent.click(screen.getByRole('button', { name: /^Alle 12 Importe zeigen/ }))
+  expect(region.textContent).toMatch(/tag-2025-06-01/)
 })
 
 test('Erledigte Umsätze: „Lösen …“ behält die Zahlung ab Werk', async () => {

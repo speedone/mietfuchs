@@ -444,7 +444,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // Kontoauszug als CSV: Format und ausgelassene Tage (#1018, #1321).
   '0192_kontoauszug_csv': '3dd54e2707eb5e196d725832ca0047f98ecae7df6b3c11469b2aa20c91757ee5',
   // Abgelehnte Auszüge, an die das Konto erinnert (#1409).
-  '0193_abgelehnte_auszuege': '99659eae46192dc31b4b588d2097d658faaf39778b02b67b3f659363394bf0cd',
+  '0193_abgelehnte_auszuege': 'b657a05b135b9a1dc0095308064dd69c40e4d9285c55ddd7e9394e25921bba84',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

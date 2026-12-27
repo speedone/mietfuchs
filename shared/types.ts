@@ -6098,7 +6098,7 @@ export type BankDuplicates = {
 export type BankOpenLineInfo = { id: string; bookingDate: string; amountCents: number | null; count: number; fileName: string }
 
 // Ein Auszug, den das Einlesen abgelehnt hat und dessen Zeitraum noch kein Auszug mit Salden deckt (#1409)
-export type BankRefusedInfo = { id: string; fileName: string; fromDate: string; toDate: string }
+export type BankRefusedInfo = { id: string; fileName: string; innerFile: string | null; fromDate: string; toDate: string }
 
 export type BankAccountInfo = {
   id: string

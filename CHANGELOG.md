@@ -299,11 +299,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kontoauszug: Wer zuerst die CSV-Datei und danach den Auszug mit Anfangs- und Endsaldo einlas, bekam keine Aussage, ob das Konto
   lückenlos ist, weil der Auszug keine neuen Umsätze brachte. Jetzt zählen seine Salden in jeder Reihenfolge, und auch eine doppelte
   Zahlung aus der CSV-Datei fällt dann auf. Haben Sie Ihre Auszüge schon so eingelesen, lesen Sie den Auszug noch einmal ein; es wird
-  nichts doppelt übernommen ([#1437](https://github.com/speedone/mietfuchs/issues/1437)).
+  nichts doppelt übernommen. Bei mehr als zehn Importen zeigt die Karte „Konten“ die letzten zehn, die übrigen auf Klick
+  ([#1437](https://github.com/speedone/mietfuchs/issues/1437)).
 - Kontoauszug: Lehnte Mietfuchs einen Auszug ab, weil Anfangssaldo, Umsätze und Endsaldo nicht zusammenpassten, stand das nur in
   der Vorschau. Nach dem Einlesen der übrigen erinnerte nichts mehr daran, dass Umsätze fehlen können. Jetzt nennt die Karte
   „Konten“ Datei und Zeitraum, bis Auszüge mit Anfangs- und Endsaldo alle Tage enthalten; mit „Erledigt“ nehmen Sie den Hinweis
-  selbst weg. Deckt ein anderer Auszug mit Salden dieselben Tage, fehlt nichts, und es steht kein Hinweis da. Das gilt für Dateien,
+  selbst weg. Deckt ein anderer Auszug mit Salden dieselben Tage, fehlt nichts, und es steht kein Hinweis da; nehmen Sie
+  ihn zurück, kommt der Hinweis wieder. Bei einem ZIP nennt er auch die Datei darin. Das gilt für Dateien,
   die Sie ab dieser Fassung einlesen ([#1409](https://github.com/speedone/mietfuchs/issues/1409)).
 - Kontoauszug: Überlappen sich zwei Auszüge nur teilweise, etwa 01.06. bis 10.06. und 08.06. bis 20.06., meldete Mietfuchs
   eine Lücke „zwischen 10.06. und 08.06.“, obwohl kein Umsatz fehlte, und das Konto galt nie als lückenlos eingelesen. Jetzt

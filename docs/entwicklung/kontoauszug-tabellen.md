@@ -116,7 +116,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   sich genau erklärt: Der Auszug geht in keiner Lesart seiner Salden auf (`balancesOf`: ohne ersten oder letzten Tag,
   zurückdatiert), und die Differenz ist der Betrag eines Umsatzes, der mehrfach gleich dasteht. Gegenprobe für zwei echte gleiche,
   von denen die Bank einen später bucht: Geht der nächste Auszug nicht auf, bleibt es ungesagt; in den letzten zwei Wochen des
-  jüngsten Auszugs wartet die Aussage. Neben Tagesauszügen entscheidet der längere. Ungesagt bleiben zwei verschiedene doppelte
+  jüngsten Auszugs wartet die Aussage. Ungesagt bleiben zwei verschiedene doppelte
   Zahlungen in einem Auszug und private auf dem Mischkonto. Der Zufallslauf in bank-coverage.test.ts vergleicht gesunde Konten mit
   der Aussage ohne diese Regel (`INV_ROUNDS` für lange Läufe). Zurückzunehmen ist hier die CSV-Datei, nicht der Auszug
   (`candidate.fileName`).
@@ -124,12 +124,16 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Import da, denn nur seine Salden belegen „lückenlos“. Nicht, wenn andere Auszüge mit Salden jeden seiner Tage enthalten. So ein
   Import hat keine Tagessummen: Zurückgenommen, nimmt er nur die Salden mit. Beim Abgleich der Umsätze (`bringing` in
   `bank/importPlan.ts`) redet er nicht mit, sonst fragte dieselbe Datei beim zweiten Mal anders. Dass jede Reihenfolge dasselbe ergibt,
-  prüft die Invariante in bank-import-plan.test.ts (`INV_ROUNDS`).
+  prüft die Invariante in bank-import-plan.test.ts (`INV_ROUNDS`). Bestätigt er nur Nachgebuchtes (Buchungstag vor seinem Beginn), gilt
+  er in `indexDays` selbst als Import mit Nachgebuchtem. Eine Differenz ohne Erklärung meldet er nie: Seine Umsätze waren ja da, übrig
+  bleibt meist etwas, das die Bank erst nach seinem Ende gebucht hat. **Bekannte Grenze**: Schließen zwei Auszüge nicht aneinander an und
+  liest jemand danach einen dritten, dessen Tage beide schon enthalten, wird der nicht gemerkt und schließt die Kette nicht.
 - **Abgelehnte Auszüge** (#1409, `bank_refused_statements`): Scheitert die Saldenprobe, schreibt das Einlesen Datei und Zeitraum ans
-  Konto. Fehlen kann daraus nur etwas an Tagen, die kein anderer Auszug mit Salden deckt, denn dessen Salden gehen mit allen
-  Umsätzen auf; `openPeriod` entscheidet danach, ob der Hinweis entsteht, kürzt seinen Zeitraum und nimmt ihn weg. CSV und Tagesbericht belegen
-  nichts, dafür gibt es „Erledigt“. Kein
-  Hinweis entsteht, wo das Konto unbekannt oder die Datei gar nicht lesbar ist, und solange nur die Vorschau lief.
+  Konto, bei einem ZIP auch die Datei darin. Fehlen kann daraus nur etwas an Tagen, die kein anderer Auszug mit Salden deckt, denn dessen
+  Salden gehen mit allen Umsätzen auf. Das entscheidet `openPeriod` **beim Lesen**: Gespeichert ist immer der ganze Zeitraum, sonst fehlte
+  der Hinweis, wenn der gute Auszug zurückgenommen wird. Für denselben Zeitraum gilt der letzte Versuch. CSV und Tagesbericht belegen
+  nichts, dafür gibt es „Erledigt“. Kein Hinweis entsteht, wo das Konto unbekannt oder die Datei gar nicht lesbar ist, und solange nur die
+  Vorschau lief.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
   des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün
