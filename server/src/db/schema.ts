@@ -2505,12 +2505,13 @@ export const bankOpenLines = sqliteTable('bank_open_lines', {
 ])
 
 // Ein Auszug, den das Einlesen abgelehnt hat (#1409): Anfangssaldo, Umsätze und Endsaldo passten nicht zusammen. Nur Datei und
-// Zeitraum, damit das Konto daran erinnert; der Eintrag geht, sobald ein Auszug mit Salden den Zeitraum deckt oder der Vermieter
-// ihn erledigt.
+// Zeitraum, damit das Konto daran erinnert. Er bleibt stehen, bis der Vermieter ihn erledigt; solange Auszüge mit Salden den Zeitraum
+// decken, zeigt ihn das Konto nicht (`openPeriod`).
 export const bankRefusedStatements = sqliteTable('bank_refused_statements', {
   id: text('id').primaryKey().notNull(),
   accountId: text('account_id').notNull().references(() => bankAccounts.id, { onDelete: 'cascade' }),
   fileName: text('file_name').notNull(),
+  innerFile: text('inner_file'), // die Datei im ZIP
   fromDate: text('from_date').notNull(),
   toDate: text('to_date').notNull(),
 }, (t) => [

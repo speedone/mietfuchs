@@ -3,7 +3,7 @@
 // Umsatz einzeln gespeichert.
 import { dayOfStamp } from '../../../shared/today.ts'
 import { useState } from 'react'
-import { api, errorText, fmtDate } from '../api'
+import { api, ApiError, errorText, fmtDate } from '../api'
 import { accountLabelProblem, accountRemoveBlock, coverageText, foreignDaysView, openDaysText, duplicatesView, openLinesView, refusedView } from '../bankView'
 import type { BankAccountInfo, BankDuplicates, BankForeignDay, BankOpenLineInfo, BankRefusedInfo } from '../types'
 import Card from './Card'
@@ -150,10 +150,14 @@ function ForeignDaysNotice({ days, onDone }: { days: readonly BankForeignDay[]; 
   )
 }
 
+// Tagesauszüge eines Jahres sind 250 Importe: Zu sehen sind die jüngsten, die übrigen auf Klick
+const IMPORTS_SHOWN = 10
+
 export default function BankAccountsCard({ accounts, onChanged }: { accounts: readonly BankAccountInfo[]; onChanged: () => void }) {
   const confirm = useConfirm()
   const toast = useToast()
   const [editing, setEditing] = useState<BankAccountInfo | null>(null)
+  const [allImports, setAllImports] = useState<readonly string[]>([]) // Konten, deren ganze Importliste offen ist
   const run = async (work: () => Promise<unknown>, done: string) => {
     try {
       await work()
@@ -178,11 +182,15 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
           <p className="m-0">{coverageText(a)} <Term id="bankCoverage">Was heißt lückenlos?</Term></p>
           {a.openDays && <NoticeBox level={a.openDays.late ? 'warning' : 'hint'} title={a.openDays.late ? 'Tage fehlen' : 'Noch offen'} action={openDaysText(a.openDays)} />}
           <ForeignDaysNotice days={a.foreignDays ?? []} onDone={(day, done) => void run(() => api(`/api/bank/accounts/${a.id}/foreign-days/${day}`, { method: 'PUT', body: JSON.stringify({ done }) }), done ? 'Hinweis erledigt.' : 'Hinweis wieder geöffnet.')} />
-          {a.refused && a.refused.length > 0 && <RefusedNotice refused={a.refused} onDone={(id) => void run(() => api(`/api/bank/refused-statements/${id}`, { method: 'DELETE' }), 'Hinweis erledigt.')} />}
+          {a.refused && a.refused.length > 0 && <RefusedNotice refused={a.refused} onDone={(id) => void run(async () => {
+            // Ist er schon weg (in einem anderen Fenster erledigt), ist das Ziel erreicht: Die Seite lädt neu, und die Zeile geht
+            try { await api(`/api/bank/refused-statements/${id}`, { method: 'DELETE' }) } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }
+          }, 'Hinweis erledigt.')} />}
           {a.openLines && a.openLines.length > 0 && <OpenLinesNotice open={a.openLines} />}
           {a.duplicates?.map((d) => <DuplicatesNotice key={`${d.importId}:${d.certain}`} duplicates={d} />)}
+          {a.imports.length > IMPORTS_SHOWN && !allImports.includes(a.id) && <div><button type="button" className="btn small secondary" onClick={() => setAllImports([...allImports, a.id])}>{`Alle ${a.imports.length} Importe zeigen`}<span className="sr-only">{`: ${a.label}`}</span></button></div>}
           <ul>
-            {a.imports.map((i) => (
+            {(allImports.includes(a.id) ? a.imports : a.imports.slice(-IMPORTS_SHOWN)).map((i) => (
               <li key={i.id} className="flex flex-wrap items-baseline gap-2">
                 <span>{`${fmtDate(i.fromDate)} bis ${fmtDate(i.toDate)}, ${i.fileName}, eingelesen am ${fmtDate(dayOfStamp(i.importedAt))}`}</span>
                 <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void (async () => {

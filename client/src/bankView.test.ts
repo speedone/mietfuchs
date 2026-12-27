@@ -185,8 +185,8 @@ describe('Sätze', () => {
     // #1409: abgelehnte Auszüge
     expect(importDoneText({ stored: 1, knownDays: 0, pending: 0, refused: 1 })).toMatch(/ Ein Auszug ist nicht übernommen; der Hinweis dazu steht in der Karte „Konten“\.$/)
     expect(importDoneText({ stored: 0, knownDays: 0, pending: 0, refused: 2 })).toMatch(/ 2 Auszüge sind nicht übernommen; die Hinweise dazu stehen in der Karte „Konten“\.$/)
-    const refused = [{ id: 'r1', fileName: 'mai.zip', fromDate: '2025-05-01', toDate: '2025-05-31' }, { id: 'r2', fileName: 'tag.xml', fromDate: '2025-06-03', toDate: '2025-06-03' }]
-    expect(refusedView(refused.slice(0, 1))).toMatchObject({ text: 'Diesen Auszug hat Mietfuchs nicht übernommen, weil Anfangssaldo, Umsätze und Endsaldo nicht zusammenpassten. Umsätze daraus können fehlen:', lines: [{ id: 'r1', text: '01.05.2025 bis 31.05.2025, aus „mai.zip“' }] })
+    const refused = [{ id: 'r1', fileName: 'mai.zip', innerFile: 'mai.xml', fromDate: '2025-05-01', toDate: '2025-05-31' }, { id: 'r2', fileName: 'tag.xml', innerFile: null, fromDate: '2025-06-03', toDate: '2025-06-03' }]
+    expect(refusedView(refused.slice(0, 1))).toMatchObject({ text: 'Diesen Auszug hat Mietfuchs nicht übernommen, weil Anfangssaldo, Umsätze und Endsaldo nicht zusammenpassten. Umsätze daraus können fehlen:', lines: [{ id: 'r1', text: '01.05.2025 bis 31.05.2025, aus „mai.xml“ in „mai.zip“' }] })
     expect(refusedView(refused).text).toMatch(/^Diese Auszüge hat/)
     expect(refusedView(refused).lines[1]?.text).toBe('03.06.2025, aus „tag.xml“')
     // #1384: Die Auszüge schließen an, aber in einem passen die Umsätze nicht zum Endsaldo

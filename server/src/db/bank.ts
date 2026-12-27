@@ -6,7 +6,7 @@ import {
   bankAccounts, bankDays, bankImports, bankOpenLines, bankRefusedStatements, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers, units,
 } from './schema.ts'
 import { normalizeIban } from '../bank/statement.ts'
-import { candidateOf, coverageOf, foreignDaysOf, openDaysOf, type Coverage } from '../bank/coverage.ts'
+import { candidateOf, coverageOf, foreignDaysOf, openDaysOf, openPeriod, withBalancesOf, type Coverage } from '../bank/coverage.ts'
 import { duplicatesOf } from '../bank/duplicates.ts'
 import type { BankAccount, BankImport, BankStock } from '../bank/model.ts'
 import type { ImportWrite } from '../bank/importPlan.ts'
@@ -85,7 +85,11 @@ export async function readBankAccounts(db: Executor): Promise<BankAccountView[]>
     const own = imports.filter((i) => i.accountId === a.id)
     const duplicates = duplicatesOf(a.id, { imports, days, transactions, links })
     const open = openLines.filter((o) => o.accountId === a.id).map((o) => ({ id: o.id, bookingDate: o.bookingDate, amountCents: o.amountCents, count: o.lineCount, fileName: o.fileName }))
-    const refused = refusals.filter((r) => r.accountId === a.id).map(({ accountId: _, ...r }) => r)
+    const balanced = withBalancesOf(own)
+    const refused = refusals.filter((r) => r.accountId === a.id).flatMap(({ accountId: _, ...r }) => {
+      const open = openPeriod(r, balanced)
+      return open ? [{ ...r, ...open }] : []
+    })
     const ownDays = days.filter((d) => d.accountId === a.id)
     const openDays = openDaysOf(own, new Set(ownDays.map((d) => d.date)))
     const foreignDays = foreignDaysOf(own)

@@ -338,6 +338,9 @@ test('#1404: eine Zahlung, die aus einer CSV-Datei oder einem Tagesbericht ein z
   // Andere Zahlungen über denselben Betrag, etwa die gleiche Miete eines zweiten Mieters, verdecken sie nicht
   const two = { ...MAY, closingBalanceCents: 264_000 }
   assert.deepEqual(doubled([paid('2025-05-05', 85_000, MAY.id), paid('2025-05-06', 85_000, MAY.id, 'Max Muster'), cost, paid('2025-05-05', 85_000, 'csv')], two, sheet('csv')), extra('csv', '2025-05-05', 85_000, two))
+  // Am selben Tag zwei Mieter mit gleicher Miete: Doppelt ist nur die eine, und zwei verschiedene sind nie eine doppelte
+  assert.deepEqual(doubled([paid('2025-05-05', 85_000, MAY.id), paid('2025-05-05', 85_000, MAY.id, 'Max Muster'), cost, paid('2025-05-05', 85_000, 'csv')], two, sheet('csv')), extra('csv', '2025-05-05', 85_000, two))
+  assert.deepEqual(doubled([paid('2025-05-05', 85_000, MAY.id), cost, paid('2025-05-05', 85_000, 'csv', 'Max Muster')], MAY, sheet('csv')), { from: '2025-05-01', to: '2025-05-31' })
   // Der Anfangssaldo steht auf dem Vortag: Der Umsatz des ersten Tages gehört nicht dazu
   assert.deepEqual(doubled([paid('2025-05-01', 1_234, 'csv', 'Bank'), paid('2025-05-05', 85_000, MAY.id), cost, paid('2025-05-05', 85_000, 'csv')], MAY, sheet('csv')), extra('csv', '2025-05-05'))
 })

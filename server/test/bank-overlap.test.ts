@@ -67,6 +67,18 @@ test('#1324 Tagesbericht bis zum 4. neben dem Tagesauszug bis zum 3.: jeder Tag 
   }
 })
 
+test('#1437 ein Auszug, der nur seine Salden brachte, redet beim Abgleich nicht mit: noch einmal eingelesen, fragt er nichts', () => {
+  const rows = [entry('2025-06-03', 200), entry('2025-06-03', -100)]
+  const known = read(report(rows, '2025-06-01', '2025-06-10'))
+  // Eine Seite ohne Zeitraum: Als eigene Quelle sähe sie beim zweiten Mal wie eine andere Seite desselben Auszugs aus
+  const page = [statement(rows, '2025-06-03', '2025-06-03', { statementId: 'M', fromDate: null, toDate: null })]
+  const first = plan(page, known, 'seite')
+  assert.deepEqual([trouble(first), first.writes.imports.length, first.writes.days], [0, 1, []])
+  const again = plan(page, apply(known, first), 'seite')
+  assert.deepEqual([trouble(again), again.writes.imports, again.writes.days], [1, [], []], again.findings.map((f) => f.message).join())
+  assert.match(again.sentence, /schon eingelesen/)
+})
+
 test('#1324 Tagesauszug neben dem Monatsauszug: jeder Tag einmal, das Konto ist lückenlos', () => {
   for (const files of bothWays([statement(june, '2025-06-03', '2025-06-03'), statement(june, '2025-06-01', '2025-06-30')])) {
     const s = read(...files)

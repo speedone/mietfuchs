@@ -16,7 +16,7 @@ import { germanDate } from '../../../shared/law/register.ts'
 import { compareText } from '../apportion.ts'
 import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportDecision, BankImportFinding, BankImportQuestion, BankOpenDays } from '../../../shared/types.ts'
-import { addIsoDays, foreignDaysOf, openDaysOf, openPeriod } from './coverage.ts'
+import { addIsoDays, foreignDaysOf, openDaysOf, openPeriod, withBalancesOf } from './coverage.ts'
 import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, isReport, otherSheet, sameSums, segOf, sheetOf, showsWholeDay, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
 import { linesOf, netOf, sumsOf, type Line, type LineSums } from './lines.ts'
 import { createdOn, FINGERPRINT_VERSION, OTHERS_READ, SINGLE_SOURCE_VERSION, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
@@ -431,7 +431,7 @@ export function planBankImport(
   let balancesOnly = false
   const spanOf = ({ source }: Taken): number => Date.parse(source.toDate) - Date.parse(source.fromDate)
   for (const t of [...taken.values()].sort((a, b) => spanOf(b) - spanOf(a))) {
-    if (t.used || t.existing || !hasBalances(t) || openPeriod(t.source, balancedAt(t.source.accountId, (o) => o.used)) === null) continue
+    if (t.used || t.existing || !hasBalances(t) || openPeriod(t.source, balancedAt(t.source.accountId)) === null) continue
     t.used = true
     balancesOnly = true
   }
@@ -496,11 +496,13 @@ export function planBankImport(
   let refusedCount = 0
   planRefused()
 
-  // Abgelehnte Auszüge (#1409): An die Datei erinnert das Konto, bis Auszüge mit Salden ihren Zeitraum decken. Deckt einer
-  // nur einen Teil, wird der offene Zeitraum gleich kürzer.
+  // Abgelehnte Auszüge (#1409): Jeder wird mit seinem ganzen Zeitraum gemerkt. Was davon Auszüge mit Salden decken, blendet erst das
+  // Lesen aus (db/bank.ts), sonst fehlte der Hinweis, wenn der Vermieter einen davon zurücknimmt. Für denselben Zeitraum gilt der
+  // letzte Versuch, sonst stünde nach jedem neuen Herunterladen ein weiterer da.
   function planRefused(): void {
     const known = stock.refused ?? []
     const add: BankRefused[] = []
+    const removeIds: string[] = []
     for (const { s, key } of refused) {
       const accountId = accountOf(key)?.id
       const dates = s.entries.map((e) => e.bookingDate).sort(compareText)
@@ -508,30 +510,26 @@ export function planBankImport(
       const start = s.format === 'mt940' && s.fromDate !== null && s.toDate !== null && s.fromDate < s.toDate && !dates.includes(s.fromDate) ? addIsoDays(s.fromDate, 1) : s.fromDate
       const [fromDate, toDate] = [start ?? dates[0], s.toDate ?? dates.at(-1)]
       if (accountId === undefined || fromDate === undefined || toDate === undefined || fromDate > toDate) continue
-      const open = openPeriod({ fromDate, toDate }, balancedAt(accountId))
-      // Dieselbe Datei noch einmal: Der Hinweis steht schon da, vielleicht mit kürzerem Zeitraum
-      if (!open || [...known, ...add].some((r) => r.accountId === accountId && r.fileName === file.name && fromDate <= r.fromDate && r.toDate <= toDate)) continue
-      add.push({ id: id(), accountId, fileName: file.name, ...open })
+      const same = (r: BankRefused): boolean => r.accountId === accountId && r.fromDate === fromDate && r.toDate === toDate
+      if (add.some(same)) continue
+      if (openPeriod({ fromDate, toDate }, balancedAt(accountId)) !== null) refusedCount++
+      const before = known.filter(same)
+      const innerFile = s.file ?? null
+      if (before.some((r) => r.fileName === file.name && r.innerFile === innerFile)) continue
+      removeIds.push(...before.map((r) => r.id))
+      add.push({ id: id(), accountId, fileName: file.name, innerFile, fromDate, toDate })
     }
-    refusedCount = add.length
-    const removeIds: string[] = []
-    for (const r of known) {
-      const open = openPeriod(r, balancedAt(r.accountId))
-      if (open && open.fromDate === r.fromDate && open.toDate === r.toDate) continue
-      removeIds.push(r.id)
-      if (open) add.push({ ...r, ...open })
-    }
-    if (add.length > 0 || removeIds.length > 0) writes.refused = { removeIds, add }
+    if (add.length > 0) writes.refused = { removeIds, add }
   }
 
   function hasBalances(t: Taken): boolean {
     return !isReport(t.source.s.format) && t.opening !== null && t.closing !== null
   }
-  // Die Zeiträume der Auszüge mit Salden eines Kontos: gespeicherte und die dieser Datei, für die `counts` gilt
-  function balancedAt(accountId: string, counts: (t: Taken) => boolean = () => true): { fromDate: string; toDate: string }[] {
+  // Die Zeiträume der Auszüge mit Salden eines Kontos, wie sie nach diesem Einlesen dastehen
+  function balancedAt(accountId: string): { fromDate: string; toDate: string }[] {
     return [
-      ...stock.imports.filter((i) => i.accountId === accountId && !isReport(i.format) && i.openingBalanceCents !== null && i.closingBalanceCents !== null),
-      ...[...taken.values()].filter((t) => t.source.accountId === accountId && hasBalances(t) && counts(t)).map((t) => t.source),
+      ...withBalancesOf(stock.imports.filter((i) => i.accountId === accountId)),
+      ...[...taken.values()].filter((t) => t.source.accountId === accountId && hasBalances(t) && t.used).map((t) => t.source),
     ]
   }
 
@@ -777,7 +775,7 @@ export function planBankImport(
 
   const stored = writes.transactions.length + writes.replaced.reduce((a, r) => a + r.parts.length - 1, 0)
   const open = stillOpen
-  const nothingElse = open === 0 && settled === 0 && stored === 0 && knownDays === 0 && pending === 0 && writes.days.length === 0
+  const nothingElse = !balancesOnly && refusedCount === 0 && open === 0 && settled === 0 && stored === 0 && knownDays === 0 && pending === 0 && writes.days.length === 0
   const importedOn = nothingElse && alreadyImported.length > 0 ? dayOfStamp(alreadyImported[0] ?? '') : null
   const opens = [...new Set(read.statements.flatMap((s) => accountOf(accountKeyOf(s) ?? '')?.id ?? []))].flatMap((a) => openDaysAt(a) ?? [])
   const [openFrom] = opens.map((o) => o.from).sort(compareText)

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readMt940 } from '../src/bank/mt940.ts'
 import { fingerprintOf, type BankEntry, type BankReadResult, type BankStatement } from '../src/bank/statement.ts'
-import { addIsoDays, coverageOf } from '../src/bank/coverage.ts'
+import { addIsoDays, coverageOf, openPeriod, withBalancesOf } from '../src/bank/coverage.ts'
 import { importToken, MISSING_DAY_STATEMENT, planBankImport, type ImportDecision, type ImportPlan } from '../src/bank/importPlan.ts'
 import type { BankAccount, BankStock } from '../src/bank/model.ts'
 
@@ -490,9 +490,57 @@ test('7 MT940: „IBAN+“ eines anderen eigenen Kontos bei einem Eingang ist ei
   assert.equal(p.writes.days[0]?.creditCents, 12000)
 })
 
+test('#1437 Nachgebuchtes, das ein Tagesbericht schon zeigte: der Auszug, der es bestätigt, meldet keine Abweichung', () => {
+  const rent = [entry('2025-06-03', 85000)]
+  const report = statement(rent, { format: 'camt.052', createdAt: '2025-06-11', fromDate: '2025-06-01', toDate: '2025-06-10', openingBalanceCents: null, closingBalanceCents: null })
+  // Gebucht hat die Bank die Miete am 05.06., mit Buchungstag 03.06.
+  const daily = statement(rent, { fromDate: '2025-06-05', toDate: '2025-06-05' })
+  for (const files of [[report, daily], [daily, report]]) {
+    let s = stock({ accounts: [account('rental')] })
+    for (const [n, one] of files.entries()) s = apply(s, plan(read(one), s, [], `datei-${n}`))
+    assert.deepEqual([s.transactions.length, coverageOf(s.imports, s.days, new Set(), s.transactions)], [1, { from: '2025-06-05', to: '2025-06-05' }])
+  }
+})
+
+test('#1437 ein kürzerer Auszug, dessen Umsätze schon da sind, meldet nicht, was die Bank erst nach seinem Ende gebucht hat', () => {
+  const [cost, rent] = [entry('2025-06-03', -6000), entry('2025-06-03', 85000)]
+  // Die Miete mit Buchungstag 03.06. ist erst am 05.06. gebucht: Sie steht im Monatsauszug, nicht im Auszug bis zum 04.06. Beide
+  // Umsätze stecken in derselben Tagessumme. Der kürzere beginnt am Vortag, deshalb wird er gemerkt
+  const month = (fromDate: string) => read(statement([cost, rent], { fromDate, toDate: '2025-06-30' }))
+  let s = stock({ accounts: [account('rental')] })
+  s = apply(s, plan(month('2025-06-01'), s, [], 'monat'))
+  s = apply(s, plan(read(statement([cost], { fromDate: '2025-05-31', toDate: '2025-06-04' })), s, [], 'kurz'))
+  const said = () => [s.imports.length, s.transactions.length, coverageOf(s.imports, s.days, new Set(), s.transactions)]
+  assert.deepEqual(said(), [2, 2, { from: '2025-06-01', to: '2025-06-30' }])
+  // Den Monatsauszug zurückgenommen und ab dem Vortag neu heruntergeladen
+  const kept = (of: { importId: string }): boolean => of.importId !== s.imports[0]?.id
+  s = { ...s, imports: s.imports.slice(1), days: s.days.filter(kept), transactions: s.transactions.filter(kept) }
+  s = apply(s, plan(month('2025-05-31'), s, [], 'monat-2'))
+  assert.deepEqual(said(), [2, 2, { from: '2025-05-31', to: '2025-06-30' }])
+})
+
+test('#1437 Tages- und Monatsauszug in einer Datei, alle Tage schon bekannt: gemerkt wird nur der längste', () => {
+  const rows = [entry('2025-06-03', 85000), entry('2025-06-12', -6000)]
+  const csv = statement(rows, { format: 'csv', createdAt: '2025-07-01', fromDate: null, toDate: null, openingBalanceCents: null, closingBalanceCents: null })
+  const known = apply(stock({ accounts: [account('rental')] }), plan(read(csv), stock({ accounts: [account('rental')] }), [], 'csv'))
+  const [day, month] = [statement(rows.slice(0, 1), { fromDate: '2025-06-03', toDate: '2025-06-03' }), statement(rows, { fromDate: '2025-06-01', toDate: '2025-06-30' })]
+  for (const files of [[day, month], [month, day]]) assert.deepEqual(plan(read(...files), known, [], 'zip').writes.imports.map((i) => [i.fromDate, i.toDate]), [['2025-06-01', '2025-06-30']])
+})
+
+test('#1437 eine Datei mit schon eingelesenem Juni und leerem Juli oder abgelehntem Juli: die Meldung widerspricht sich nicht', () => {
+  const june = statement([entry('2025-06-03', 85000)], { fromDate: '2025-06-01', toDate: '2025-06-30' })
+  const july = statement([], { fromDate: '2025-07-01', toDate: '2025-07-31', openingBalanceCents: 185000, closingBalanceCents: 185000 })
+  const known = apply(stock(), plan(read(june), stock(), [], 'zip'))
+  assert.deepEqual(plan(read(june, july), known, [], 'zip').summary, { stored: 0, knownDays: 0, pending: 0, balances: true })
+  const failing = { ...july, closingBalanceCents: 1 }
+  const p = plan(read(june, failing), known, [], 'zip')
+  assert.deepEqual([p.summary, p.sentence], [{ stored: 0, knownDays: 0, pending: 0, refused: 1 }, '0 Umsätze übernommen.'])
+})
+
 // #1437: Ob zuerst die CSV-Dateien oder zuerst die Auszüge eingelesen sind, ändert weder die Umsätze noch die Aussage am Konto, auch nicht mit
 // einer Zeile, die eine CSV-Datei doppelt zeigt (#1404) oder nach einem abgelehnten Auszug (#1409). Zurücknehmen lässt sich der Auszug,
-// der nur Salden brachte, ohne dass ein Umsatz fehlt.
+// der nur Salden brachte, ohne dass ein Umsatz fehlt. Mit Nachgebuchtem (gebucht wird Tage nach dem Buchungstag) sagt jede Reihenfolge
+// dieselben Umsätze, und keine meldet an einem gesunden Konto eine Abweichung.
 test('#1437 Invariante: jede Reihenfolge von CSV-Dateien und Auszügen ergibt dieselbe Aussage und dieselben Umsätze', () => {
   let state = 1437
   const rnd = (): number => {
@@ -503,28 +551,45 @@ test('#1437 Invariante: jede Reihenfolge von CSV-Dateien und Auszügen ergibt di
   }
   const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
   const MONTHS = [['2025-05-01', '2025-05-31'], ['2025-06-01', '2025-06-30'], ['2025-07-01', '2025-07-31']] as const
-  const seen = { gapless: 0, named: 0, silent: 0, balancesOnly: 0, refused: 0 }
+  const seen = { gapless: 0, named: 0, silent: 0, balancesOnly: 0, refused: 0, late: 0 }
   for (let round = 0; round < Number(process.env.INV_ROUNDS ?? 600); round++) {
     const truth = MONTHS.flatMap(([from]) => [entry(addIsoDays(from, int(0, 6)), 85000), ...Array.from({ length: int(0, 6) }, (_, k) => entry(addIsoDays(from, int(0, 29)), (rnd() < 0.6 ? -1 : 1) * int(1, 90000), { purpose: `Umsatz ${from} ${k}` }))])
       .sort((a, b) => (a.bookingDate < b.bookingDate ? -1 : a.bookingDate > b.bookingDate ? 1 : 0))
+    // Der Tag, an dem die Bank bucht: Danach richten sich Auszüge und Salden, der Buchungstag liegt davor
+    const bookedOn = new Map(truth.map((e) => [e, e.bookingDate]))
+    const late = rnd() < 0.4
+    if (late) for (const e of truth) if (rnd() < 0.2) bookedOn.set(e, addIsoDays(e.bookingDate, int(1, 10)))
+    const onBooks = (e: BankEntry): string => bookedOn.get(e) ?? e.bookingDate
     const within = (from: string, to: string): BankEntry[] => truth.filter((e) => from <= e.bookingDate && e.bookingDate <= to)
-    const balance = (before: string): number => truth.reduce((sum, e) => (e.bookingDate < before ? sum + e.amountCents : sum), 500000)
-    const booked = (from: string, to: string): BankStatement => statement(within(from, to), { fromDate: from, toDate: to, openingBalanceCents: balance(from), closingBalanceCents: balance(addIsoDays(to, 1)) })
+    const balance = (before: string): number => truth.reduce((sum, e) => (onBooks(e) < before ? sum + e.amountCents : sum), 500000)
+    const booked = (from: string, to: string): BankStatement => statement(truth.filter((e) => from <= onBooks(e) && onBooks(e) <= to), { fromDate: from, toDate: to, openingBalanceCents: balance(from), closingBalanceCents: balance(addIsoDays(to, 1)) })
     type File = { sha: string; statement: BankStatement }
     const statements: File[] = MONTHS.slice(0, int(1, 3)).map(([from, to]) => ({ sha: `auszug-${from}`, statement: booked(from, to) }))
     if (rnd() < 0.2) statements.push({ sha: 'tag', statement: booked('2025-05-12', '2025-05-12') })
+    // Der Tagesauszug zu etwas Nachgebuchtem
+    const [behind] = truth.filter((e) => onBooks(e) !== e.bookingDate)
+    if (behind && rnd() < 0.7) statements.push({ sha: 'tag-spaeter', statement: booked(onBooks(behind), onBooks(behind)) })
     // Ein Auszug, der über den Juni nicht aufgeht
     const refusal = rnd() < 0.3
     if (refusal) statements.push({ sha: 'kaputt', statement: { ...booked('2025-06-01', '2025-06-30'), closingBalanceCents: -1 } })
-    const lists: File[] = [['2025-05-01', addIsoDays('2025-06-10', int(0, 50))] as const].map(([from, to]) => ({ sha: 'csv', statement: statement(within(from, to), { format: rnd() < 0.7 ? 'csv' : 'camt.052', createdAt: '2025-08-01', fromDate: null, toDate: null, openingBalanceCents: null, closingBalanceCents: null }) }))
-    const double = rnd() < 0.5
-    if (double) for (const { statement: s } of lists) { const e = s.entries[int(0, s.entries.length - 1)]; if (e) s.entries.splice(s.entries.indexOf(e), 0, { ...e }) }
+    const lists: File[] = [['2025-05-01', addIsoDays('2025-06-10', int(0, 50))] as const].map(([from, to]) => ({ sha: 'csv', statement: statement(within(from, to).filter((e) => onBooks(e) <= to), { format: rnd() < 0.7 ? 'csv' : 'camt.052', createdAt: '2025-08-01', fromDate: null, toDate: null, openingBalanceCents: null, closingBalanceCents: null }) }))
+    const double = !late && rnd() < 0.5
+    const [list = assert.fail()] = lists.map((f) => f.statement.entries)
+    const twice = double ? list[int(0, list.length - 1)] : undefined
+    if (twice) list.splice(list.indexOf(twice), 0, { ...twice })
     const shuffled = [...statements, ...lists].map((f) => ({ f, at: rnd() })).sort((a, b) => a.at - b.at).map((x) => x.f)
     const results = [[...statements, ...lists], [...lists, ...statements], shuffled].map((files) => {
       let s = stock({ accounts: [account('rental')], refused: [] })
       for (const { sha, statement: one } of files) {
         const file = (decisions: ImportDecision[]): ImportPlan => planBankImport(read(one), s, decisions, { sha256: sha, name: sha }, counter(sha), '2025-08-01T08:00:00Z')
-        const p = file(file([]).questions.flatMap((q) => (q.type === 'line' ? [{ type: 'line' as const, key: q.key, separate: true }] : [])))
+        // Beantwortet wird, wie oft die Zahlung noch fehlt; die doppelte Zeile der CSV-Datei gilt dem Vermieter als zweite Zahlung
+        const open = file([])
+        const p = file(open.questions.flatMap((q) => {
+          if (q.type !== 'line') return []
+          const same = (t: { bookingDate: string; amountCents: number; purpose: string }): boolean => t.bookingDate === q.bookingDate && t.amountCents === q.amountCents && t.purpose === q.purpose
+          const extra = Math.max(0, [...truth, ...(twice ? [twice] : [])].filter(same).length - [...s.transactions, ...open.writes.transactions].filter(same).length)
+          return [{ type: 'line' as const, key: q.key, separate: extra > 0, extra }]
+        }))
         if (p.summary.balances) {
           seen.balancesOnly++
           assert.deepEqual([p.writes.days, p.writes.transactions, p.writes.imports.length], [[], [], 1], `Runde ${round}`)
@@ -534,10 +599,18 @@ test('#1437 Invariante: jede Reihenfolge von CSV-Dateien und Auszügen ergibt di
       }
       return {
         order: files.map((f) => f.sha),
-        said: { coverage: coverageOf(s.imports, s.days, new Set(), s.transactions), refused: (s.refused ?? []).map((r) => [r.fromDate, r.toDate]), rows: s.transactions.map((t) => `${t.bookingDate} ${t.amountCents} ${t.purpose}`).sort() },
+        said: { coverage: coverageOf(s.imports, s.days, new Set(), s.transactions), refused: (s.refused ?? []).flatMap((r) => openPeriod(r, withBalancesOf(s.imports)) ?? []), rows: s.transactions.map((t) => `${t.bookingDate} ${t.amountCents} ${t.purpose}`).sort() },
       }
     })
     const [first = assert.fail()] = results
+    if (late) {
+      seen.late++
+      for (const r of results) {
+        assert.deepEqual([r.said.rows, r.said.refused], [first.said.rows, first.said.refused], `Runde ${round}: ${r.order.join(', ')}`)
+        assert.ok(!r.said.coverage || !('unbalanced' in r.said.coverage), `Runde ${round}: ${r.order.join(', ')}: ${JSON.stringify(r.said.coverage)}`)
+      }
+      continue
+    }
     for (const r of results) assert.deepEqual(r.said, first.said, `Runde ${round}: ${r.order.join(', ')} gegen ${first.order.join(', ')}`)
     const { coverage, refused } = first.said
     if (refused.length > 0) seen.refused++

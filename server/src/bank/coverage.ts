@@ -54,6 +54,7 @@ type DayIndex = {
   skipping: readonly BankImport[]
   byClosing: ReadonlyMap<number, readonly BankImport[]>
   repeated: readonly Repeated[]
+  onlyKnown: (i: BankImport) => boolean // seine Umsätze waren alle schon da (#1437), er brachte nur seine Salden
 }
 type Row = Pick<BankTransaction, 'bookingDate' | 'amountCents' | 'purpose' | 'counterpartyName' | 'counterpartyIban' | 'importId'>
 // Derselbe Umsatz mehrfach (Tag, Betrag, Gegenseite), mindestens einmal aus einem Import ohne Salden. Den Text vergleicht es nur, wo die
@@ -96,11 +97,14 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[], rows
     return lo
   }
   const byId = new Map(imports.map((i) => [i.id, i]))
+  const owners = new Set(sorted.map((d) => d.importId))
   const lateIds = new Set<string>()
   for (const d of sorted) {
     const owner = byId.get(d.importId)
     if (owner && (compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0)) lateIds.add(owner.id)
   }
+  // Ebenso, wenn die Zeile schon über einen anderen Import da war und dieser sie nur bestätigt (#1437)
+  for (const i of imports) if (i.skippedDays?.some((s) => s.known && (compareText(s.day, i.fromDate) < 0 || compareText(s.day, i.toDate) > 0))) lateIds.add(i.id)
   const byClosing = new Map<number, BankImport[]>()
   for (const i of imports) {
     if (i.closingBalanceCents === null) continue
@@ -115,6 +119,7 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[], rows
     skipping: imports.filter((i) => i.skippedDays?.some((x) => !x.known)),
     byClosing,
     repeated: repeatedOf(rows, byId),
+    onlyKnown: (i) => !owners.has(i.id) && i.skippedDays?.some((s) => s.known) === true,
   }
 }
 
@@ -142,7 +147,9 @@ function unbalancedOf(i: BankImport, index: DayIndex): Off | null {
   // Miete eine Woche früher); deshalb bleibt es dabei.
   if (index.late.some((o) => compareText(o.fromDate, i.toDate) <= 0 && compareText(i.fromDate, o.toDate) <= 0)) return null
   const within = index.between(i.fromDate, i.toDate)
-  let unsure = skipping.length > 0
+  // Waren alle seine Umsätze schon da (#1437), kommt eine Differenz eher von Nachgebuchtem, dem es niemand ansieht. Fehlende Tage nennt
+  // `lostDaysOf`, doppelte Zahlungen `repeatedIn`.
+  let unsure = skipping.length > 0 || index.onlyKnown(i)
   for (const d of within) {
     const owner = index.byId.get(d.importId)
     if (!owner || compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0) return null
@@ -208,8 +215,6 @@ function repeatedIn(i: BankImport, within: readonly DaySum[], index: DayIndex): 
     if (!found || more.length > 0) continue
     const settledBy = addIsoDays(found.date, LATE_DAYS)
     if (compareText(i.toDate, settledBy) < 0 && !others.some((o) => compareText(settledBy, o.toDate) <= 0)) continue
-    // Neben einem längeren über dieselben Tage (Tagesauszug neben Monatsauszug) entscheidet der längere
-    if (others.some((o) => compareText(o.fromDate, i.fromDate) <= 0 && compareText(i.toDate, o.toDate) < 0)) return null
     // Der nächste Auszug geht selbst nicht auf (ihm fehlt dann oft genau dieser Betrag), oder ein anderer mit dieser Zahlung geht auf:
     // Dann können es zwei echte sein
     if (others.some((o) => {
@@ -266,9 +271,11 @@ export function coverageOf(imports: readonly BankImport[], given?: readonly DayS
   const balanced = imports.filter((i) => i.format !== 'csv' && i.openingBalanceCents !== null && i.closingBalanceCents !== null)
   // Ein Auszug, der ganz in einem anderen liegt (etwa März neben Februar bis März), sagt nichts Neues über die Lücken;
   // bei gleichem Zeitraum bleibt der erste. Ohne diese Regel stieße die Kette auf zwei Auszüge mit gleichem Ende.
+  // Waren alle seine Umsätze schon da (#1437), zählt der Vortag seines Beginns nicht: Meist steht dort nur der Anfangssaldo, und ein
+  // Auszug, der nichts brachte, soll keine Lücke aufreißen.
   const contained = (i: BankImport, k: number): boolean => balanced.some((o, j) => j !== k
-    && compareText(o.fromDate, i.fromDate) <= 0 && compareText(i.toDate, o.toDate) <= 0
-    && (o.fromDate !== i.fromDate || o.toDate !== i.toDate || j < k))
+    && (compareText(o.fromDate, i.fromDate) <= 0 || (index.onlyKnown(i) && o.fromDate === addIsoDays(i.fromDate, 1) && i.toDate !== o.toDate))
+    && compareText(i.toDate, o.toDate) <= 0 && (o.fromDate !== i.fromDate || o.toDate !== i.toDate || j < k))
   const withBalances = balanced.filter((i, k) => !contained(i, k))
     .sort((a, b) => compareText(a.toDate, b.toDate) || compareText(a.fromDate, b.fromDate))
   let current = withBalances[withBalances.length - 1]
@@ -354,6 +361,9 @@ export function openDaysOf(imports: readonly OpenDaysImport[], known: ReadonlySe
   const [from] = [...open.values()].sort(compareText)
   return from === undefined ? undefined : { days: [...open.keys()].sort(compareText), from, ...(late ? { late: true } : {}) }
 }
+
+// Die Auszüge mit Anfangs- und Endsaldo: Nur sie belegen, dass an ihren Tagen nichts fehlt
+export const withBalancesOf = (imports: readonly BankImport[]): BankImport[] => imports.filter((i) => !withoutBalances(i))
 
 // Was von einem abgelehnten Auszug (#1409) noch offen ist: sein Zeitraum ohne die Tage am Anfang und Ende, die Auszüge mit Anfangs- und
 // Endsaldo enthalten; `null`, wenn sie jeden Tag enthalten. Nur deren Salden belegen, dass aus dem abgelehnten nichts fehlt; eine
