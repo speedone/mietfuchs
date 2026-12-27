@@ -61,6 +61,8 @@ type Collection<T> = {
   owner: (e: T) => string
   subject?: (e: T) => NoticeSubject
   days: Rules<T>
+  // Was das Weglassen des Eintrags bedeutet, wo es am Bestand hängt und nicht nur am Feld
+  dropped?: (e: T, source: object) => Pick<DayNote, 'consequence' | 'harmless'>
 }
 // Was der Server einfriert (`settlement`, `stand`), trägt nur Tage, die er selbst gebildet hat
 type Frozen = 'settlement' | 'stand' | 'selfUseByItem' | 'itemTotals'
@@ -87,6 +89,15 @@ const payment = {
   days: { date: step('Zahlung', 'Diese Zahlung zählt nicht.'), designatedMonth: extra('Zahlung für den Monat', 'Sie zählt ohne Monat.', { month: true }) },
 }
 const closing = { closedAt: 'made', sentAt: optional('Versanddatum', 'Die Abrechnung gilt als nicht versandt.'), dispatches } as const
+
+const NOT_COUNTED_ARREARS = 'Dieser Mietrückstand aus einem anderen Programm zählt deshalb in keiner Summe mit: Vielleicht enthält ihn das Mietkonto schon.'
+// Führt für das Objekt dieses Mietverhältnisses ab einem Monat ein anderes Programm die Mieten (#1119)?
+function rentElsewhereAt(tenancyId: string, source: object): boolean {
+  const { tenancies = [], units = [], properties = [] } = source as { tenancies?: readonly { id: string; unitId: string }[]; units?: readonly { id: string; propertyId?: string }[]; properties?: Stock['properties'] }
+  const unitId = tenancies.find((t) => t.id === tenancyId)?.unitId
+  const propertyId = units.find((u) => u.id === unitId)?.propertyId
+  return properties.some((p) => p.id === propertyId && p.rentElsewhereFrom !== undefined)
+}
 
 const RULES: { [C in WithDays]: Collection<Entry<C>> } = {
   properties: {
@@ -185,7 +196,15 @@ const RULES: { [C in WithDays]: Collection<Entry<C>> } = {
     page: RENTS, what: tenancyOf, owner: (p) => p.tenancyId, subject: (p) => tenancySubject(p.tenancyId),
     days: { agreedOn: step('Ratenvereinbarung', 'Diese Vereinbarung zählt nicht.'), createdOn: 'made', months: { each: { month: { ...step('Monat der Ratenvereinbarung', 'Dieser Monat zählt nicht.'), month: true } } }, rates: { each: { dueOn: step('Rate fällig', 'Diese Rate zählt nicht.') } } },
   },
-  tenantClaims: { page: RENTS, what: tenancyOf, owner: (c) => c.tenancyId, subject: (c) => tenancySubject(c.tenancyId), days: { date: step('Forderung', 'Diese Forderung zählt nicht.') } },
+  tenantClaims: { page: RENTS, what: tenancyOf, owner: (c) => c.tenancyId, subject: (c) => tenancySubject(c.tenancyId), days: { date: step('Forderung', NOT_COUNTED_ARREARS) },
+    // #1399: Weg ist sie nur für den Rechenkern. Mietkonto und Steuer führen sie weiter (unreadableEntries.ts, tenantClaims.ts), außer
+    // einem Mietrückstand, solange ein anderes Programm die Mieten führt (`uncounted`). Kein Betrag der Abrechnung hängt daran; bei
+    // diesem Rückstand fehlt ihr aber der Hinweis auf offene Vorauszahlungen, deshalb bleibt es dort ein Fehler.
+    dropped: (c, source) => c.kind !== 'arrears'
+      ? { consequence: 'Die Forderung zählt im Mietkonto trotzdem mit, und auch für die Steuer ändert sich nichts. Mietfuchs kann nur nicht sagen, wann sie verjährt.', harmless: true }
+      : rentElsewhereAt(c.tenancyId, source) ? { consequence: NOT_COUNTED_ARREARS }
+        : { consequence: 'Am Stand des Mietrückstands im Mietkonto und in der Steuer ändert das nichts. Mietfuchs kann nur nicht sagen, wann er verjährt.', harmless: true },
+  },
 }
 const COARSE = /^\d{4}(-(0[1-9]|1[0-2]))?$/
 
@@ -325,7 +344,9 @@ function read<S extends object>(source: S): { source: S; notes: DayNote[] } {
       const what = spec.what(e)
       names ??= { tenancies: nameMap('tenancies', 'tenantName'), units: nameMap('units', 'name'), meters: nameMap('meters', 'name'), plants: nameMap('heatingPlants', 'name') }
       const at: At = { what: typeof what === 'string' ? what : what(names), page: spec.page, owner: spec.owner(e), ...(spec.subject ? { subject: spec.subject(e) } : {}) }
+      const first = notes.length
       const next = cleaned(e, days, at, notes, details[key]?.(e))
+      if (next === null && spec.dropped) for (const n of notes.slice(first)) if (n.read === null) Object.assign(n, spec.dropped(e, { ...source, ...changes }))
       const pair = PAIRS[key]
       if (next !== null && next !== e && pair && pair.some((k) => blank(next[k])) && !pair.every((k) => blank(next[k])) && !pair.some((k) => blank(e[k]))) {
         const half = { ...next }
