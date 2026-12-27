@@ -18,13 +18,13 @@ import { law, type LawLog } from '../../../shared/law/register.ts'
 import { practiceVacancyPersons } from '../../../shared/law/practice.ts'
 import { CALENDAR_RULES, contextOf, periodDays, periodLabel, type PeriodContext } from '../../../shared/period.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
-import { baseUsage, usageFlags, usageSpans, type UsageSpan } from '../../../shared/unitUsage.ts'
+import { baseUsage, usageFlags, type UsageSpan } from '../../../shared/unitUsage.ts'
 import type { UnitScale } from '../../../shared/meterUnits.ts'
 import type { BillingPeriod, MeterType, PeriodRules, PersonEntry, UnitKind, UnitUsage } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
 import { planMeterRest, selfRestShare } from '../meterRest.ts'
-import { costSpan } from '../ownedWindow.ts'
 import type { Snapshot, SnapshotHeatingPlant, SnapshotMeter, SnapshotReading, SnapshotTenancy, SnapshotUnit } from '../snapshot.ts'
+import { conflictOf, daysOf, occupancyOf, usageOf, type Occupancy, type UsageByUnit } from './occupancy.ts'
 import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, measuredUnitIds, measuresType, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './readings.ts'
 
 // ---------- Belegung und Personen ----------
@@ -91,6 +91,9 @@ export type SettlementContext = {
   readonly objectRules: PeriodRules
   readonly plants: SnapshotHeatingPlant[]
   readonly units: ContextUnits
+  // Wer jede Einheit an welchem Tag des Zeitraums hält (kernel/occupancy.ts): Kostentage, Leerstand, Eigennutzung,
+  // außerhalb. Mietverhältnisse und Leerstand unten sind daraus gelesen.
+  readonly occupancy: Occupancy<SnapshotTenancy>
   readonly tenancies: ContextTenancies
   // Wohnung ist, was Fläche hat oder im Zeitraum bewohnt ist (eine Regel für § 2 HeizkostenV und den Leerstand, #177).
   isDwelling(u: SnapshotUnit): boolean
@@ -207,13 +210,17 @@ export function buildContext(snapshot: Snapshot, lawLog: LawLog): SettlementCont
   const scope = snapshot.scope?.kind ?? 'all'
   const objectRules = snapshot.objectRules ?? CALENDAR_RULES
   const plants = snapshot.heatingPlants ?? []
-  const units = buildUnits(snapshot, period, days)
-  const tenancies = buildTenancies(snapshot, period, units)
+  // Erst die Nutzung, dann die Einheiten, dann die Mietverhältnisse: in dieser Reihenfolge wird der Bestand gelesen, und
+  // bei einem krummen Tag lehnt die Stelle ab, die zuerst darauf stößt.
+  const usage = usageOf(period, snapshot.units)
+  const units = buildUnits(snapshot, period, days, usage)
+  const occupancy = occupancyOf({ period, units: snapshot.units, tenancies: snapshot.tenancies }, usage)
+  const tenancies = buildTenancies(units, occupancy)
   const isDwelling = dwellingRule(period, units, tenancies)
   const vacancyPersons = vacancyPersonsRule(period, lawLog)
-  const persons = once(() => personDaysOf(period, days, units, tenancies, isDwelling, vacancyPersons))
+  const persons = once(() => personDaysOf(period, units, tenancies, occupancy, isDwelling, vacancyPersons))
   const meters = once(() => buildMeters(snapshot, period, days, units, tenancies))
-  return { period, days, label, at, scope, objectRules, plants, units, tenancies, isDwelling, vacancyPersons, persons, meters }
+  return { period, days, label, at, scope, objectRules, plants, units, occupancy, tenancies, isDwelling, vacancyPersons, persons, meters }
 }
 
 // Einmal rechnen, dann merken. Wirft die Rechnung, ist nichts gemerkt.
@@ -229,7 +236,7 @@ export const unitsById = <U extends { id: string }>(units: readonly U[]): Map<st
 // Verteilbasis nicht verkleinern - das würde die Mieteranteile über 100 % treiben.
 export const selfPersonsOf = (u: SnapshotUnit): number => Math.max(0, Number(u.selfPersons) || 0)
 
-function buildUnits(snapshot: Snapshot, period: BillingPeriod, diy: number): ContextUnits {
+function buildUnits(snapshot: Snapshot, period: BillingPeriod, diy: number, usage: UsageByUnit): ContextUnits {
   const yFrom = period.from
   const yTo = period.to
   // **Nutzungswechsel (#259).** Je Einheit die Abschnitte gleicher Nutzung im Zeitraum (shared/unitUsage.ts,
@@ -237,10 +244,11 @@ function buildUnits(snapshot: Snapshot, period: BillingPeriod, diy: number): Con
   // Zeitraum. Für jede andere Einheit gilt eine Nutzung über den ganzen Zeitraum, und jede Formel unten ergibt
   // für sie wörtlich dieselben Zahlen wie vor #259 (Faktor genau 1 oder 0). Entwurf:
   // docs/superpowers/specs/2026-10-23-nutzungswechsel-design.md
-  const usageById = new Map(snapshot.units.map((u): [string, UnitPeriodUsage] => {
-    const spans = usageSpans(u, yFrom, yTo)
+  const usageById = new Map([...usage].map(([unitId, list]): [string, UnitPeriodUsage] => {
+    // Eine eigene Liste: `spans` ist seit jeher veränderlich getypt, die Belegung gibt ihre nicht her.
+    const spans = [...list]
     const days = (k: UnitUsage) => spans.filter((x) => x.usage === k).reduce((a, x) => a + x.days, 0)
-    return [u.id, { spans, phased: spans.length > 1, rented: days('vermietet'), self: days('eigen'), outside: days('ausgenommen') }]
+    return [unitId, { spans, phased: spans.length > 1, rented: days('vermietet'), self: days('eigen'), outside: days('ausgenommen') }]
   }))
   const usageIn = (u: { id: string }): UnitPeriodUsage => usageById.get(u.id) ?? { spans: [], phased: false, rented: 0, self: 0, outside: 0 }
   // Die Einheiten mit den Kennzeichen dieses Zeitraums, für alle Ja/Nein-Fragen (§ 2 HeizkostenV, Garage, Wohnung):
@@ -352,40 +360,32 @@ export const tenancyDaysIn = (t: { start: string, end: string | null }, within: 
 export const boundsIn = (t: { start: string, end: string | null }, within: Span): Span =>
   ({ from: t.start > within.from ? t.start : within.from, to: t.end && t.end < within.to ? t.end : within.to })
 
-function buildTenancies(snapshot: Snapshot, period: BillingPeriod, units: ContextUnits): ContextTenancies {
-  const within: Span = { from: period.from, to: period.to }
-  // Mietverhältnisse mit Überlappung im Jahr, bewusst mit flatMap statt map().filter(): Erst so
-  // prüft der Übersetzer mit, dass jedes übriggebliebene Mietverhältnis wirklich eine Wohnung
-  // hat. Weder eine Zusicherung `as TenancyWithUnit[]` noch ein Prädikat
-  // `(t): t is TenancyWithUnit` täte das - beide sind bloße Behauptungen über die Bedingung.
-  // Fiele das `unit` später aus ihr heraus, übersetzte das weiterhin, und die Engine stürzte
-  // ab, sobald eine gelöschte Wohnung ein Mietverhältnis hinterlässt (`t.unit` unten).
-  const tenancies: TenancyWithUnit[] = snapshot.tenancies.flatMap((t) => {
-    const days = tenancyDaysIn(t, within)
-    const unit = units.byId.get(t.unitId)
-    return days > 0 && unit ? [{ ...t, days, unit }] : []
+function buildTenancies(units: ContextUnits, occupancy: Occupancy<SnapshotTenancy>): ContextTenancies {
+  // Je Aufenthalt der Belegung ein Mietverhältnis mit seinen Tagen und seiner Einheit, in der Reihenfolge des Bestands.
+  // Bewusst mit flatMap statt map().filter(): Erst so prüft der Übersetzer mit, dass jedes übriggebliebene Mietverhältnis
+  // wirklich eine Wohnung hat (`t.unit` unten); eine gelöschte Wohnung hinterlässt keinen Aufenthalt.
+  const staying = occupancy.stays.flatMap((stay) => {
+    const unit = units.byId.get(stay.tenancy.unitId)
+    return unit ? [{ stay, t: { ...stay.tenancy, days: spanDays(stay.own), unit } }] : []
   })
   // **Für die Kosten zählt ein Mietverhältnis nur in der vermieteten Zeit seiner Wohnung (#259).** Das ist die
   // bisherige Regel, verallgemeinert: Ein Mietverhältnis in einer selbstgenutzten oder ausgenommenen Wohnung
-  // bekam nie einen Kostenanteil. Bei einem Wechsel im Zeitraum wird es auf seinen ersten vermieteten Abschnitt
-  // beschnitten (`costTenancies`); die übrigen Tage bleiben beim Vermieter, nie bei anderen Mietern, und
+  // bekam nie einen Kostenanteil. Bei einem Wechsel im Zeitraum wird es auf seine Kostentage beschnitten (der erste
+  // vermietete Abschnitt, `Stay.cost` der Belegung); die übrigen Tage bleiben beim Vermieter, nie bei anderen Mietern, und
   // `usage.tenancy-conflict` nennt sie. Abrechnung und Vorauszahlungen bleiben am ganzen Mietverhältnis
-  // (`partTenancies`), denn gezahlt hat der Mieter. Ohne Wechsel ist beides dasselbe Objekt.
+  // (`part`), denn gezahlt hat der Mieter. Ohne Wechsel ist beides dasselbe Objekt.
   const usageConflicts: UsageConflict[] = []
-  const costTenancies: TenancyWithUnit[] = tenancies.flatMap((t) => {
-    const x = units.usageIn(t.unit)
-    if (!x.phased) return t.unit.participates ? [t] : []
-    const { from, to } = boundsIn(t, period)
-    const rented = x.spans.filter((sp) => sp.usage === 'vermietet')
-    const pieces = rented.flatMap((sp) => cutSpan(sp, { from, to }) ?? [])
-    // Die eine Regel für die Kostentage, auch für die Besitzzeit (ownedWindow.ts, #1390): der erste vermietete Abschnitt.
-    const first = costSpan(rented, { from, to })
-    const days = first ? daysWithin({ from: first.from, to: first.to }, within) : 0
-    const rentedDays = pieces.reduce((a, p) => a + daysWithin({ from: p.from, to: p.to }, within), 0)
-    if (t.days > days) usageConflicts.push({ t, days: t.days - rentedDays, later: rentedDays - days })
-    if (!first) return []
-    return [{ ...t, start: first.from > from ? first.from : t.start, end: first.to < to ? first.to : t.end, days }]
+  const costTenancies: TenancyWithUnit[] = staying.flatMap(({ stay, t }) => {
+    const { cost, own } = stay
+    if (!units.usageIn(t.unit).phased) return cost ? [t] : []
+    const days = cost ? spanDays(cost) : 0
+    // Konflikte führt der Kontext nur bei einem Wechsel im Zeitraum; ohne Wechsel meldet die Abrechnung über `unrented`.
+    const conflict = conflictOf(stay)
+    if (t.days > days) usageConflicts.push({ t, days: conflict.notRented, later: conflict.later })
+    if (!cost) return []
+    return [{ ...t, start: cost.from > own.from ? cost.from : t.start, end: cost.to < own.to ? cost.to : t.end, days }]
   })
+  const tenancies = staying.map(({ t }) => t)
   const costIds = new Set(costTenancies.map((t) => t.id))
   return { inPeriod: tenancies, cost: costTenancies, costIds, part: tenancies.filter((t) => costIds.has(t.id)), conflicts: usageConflicts }
 }
@@ -429,7 +429,7 @@ function dwellingRule(period: BillingPeriod, units: ContextUnits, tenancies: Con
 // Zählers einer Wohnung auf ihre Zimmer nach Personen fragt hier.
 const vacancyPersonsRule = (period: BillingPeriod, lawLog: LawLog) => (_u: SnapshotUnit): number => law(practiceVacancyPersons, { period: { from: period.from, to: period.to } }, lawLog)
 
-function personDaysOf(period: BillingPeriod, diy: number, units: ContextUnits, tenancies: ContextTenancies, isDwelling: (u: SnapshotUnit) => boolean, vacancyPersons: (u: SnapshotUnit) => number): PersonDays {
+function personDaysOf(period: BillingPeriod, units: ContextUnits, tenancies: ContextTenancies, occupancy: Occupancy, isDwelling: (u: SnapshotUnit) => boolean, vacancyPersons: (u: SnapshotUnit) => number): PersonDays {
   const yFrom = period.from
   const yTo = period.to
   // Personentage der selbstgenutzten Wohnungen: in der Zeit der Eigennutzung (#259, ohne Wechsel der ganze
@@ -437,10 +437,10 @@ function personDaysOf(period: BillingPeriod, diy: number, units: ContextUnits, t
   const selfPersonDays = units.self.reduce((a, u) => a + selfPersonsOf(u) * units.selfDays(u), 0)
   const vacancies: Vacancy[] = units.basis.flatMap((u) => {
     if (!u.participates || !isDwelling(u)) return []
-    // Leerstand sind die vermieteten Tage ohne Mietverhältnis; Zeiten der Eigennutzung oder außerhalb nicht (#259).
-    const days = units.usageIn(u).phased
-      ? units.usageIn(u).rented - occupiedDays(tenancies.cost.filter((t) => t.unitId === u.id), yFrom, yTo)
-      : diy - occupiedDays(tenancies.inPeriod.filter((t) => t.unitId === u.id), yFrom, yTo)
+    // Leerstand sind die vermieteten Tage, an denen kein Mietverhältnis hält; Zeiten der Eigennutzung oder außerhalb
+    // nicht (#259). Aus der Belegung, wie die leeren Tage der Besitzzeit.
+    const held = occupancy.byUnit.get(u.id)
+    const days = held ? daysOf(held.vacant) : 0
     if (days <= 0) return []
     const persons = vacancyPersons(u)
     return persons > 0 ? [{ unit: u, days, persons, personDays: days * persons }] : []
