@@ -20,7 +20,6 @@ import { tenancySpan } from '../../../shared/monthRate.ts'
 import { commonPeriod, tenancyOverlaps } from '../../../shared/tenancyOverlap.ts'
 import { usageSpans, type UsageSpan, type UsageUnit } from '../../../shared/unitUsage.ts'
 import type { UnitUsage } from '../../../shared/types.ts'
-import { costSpan } from '../ownedWindow.ts'
 
 export type OccupancyUnit = UsageUnit & { id: string }
 export type OccupancyTenancy = { id: string, unitId: string, start: string, end: string | null }
@@ -66,6 +65,12 @@ export type Holder =
   | { readonly kind: 'vacant' }
   | { readonly kind: 'self' }
   | { readonly kind: 'outside' }
+
+// **Die Kostentage eines Mietverhältnisses, eine Regel für Abrechnung und Besitzzeit** (#259, #1390): der erste vermietete
+// Abschnitt seiner Wohnung in seiner Zeit. Spätere vermietete Abschnitte bleiben beim Vermieter. **Ohne einen vermieteten
+// Tag trägt es keine Kosten** (`null`): Ein Mietverhältnis in einer selbstgenutzten oder ausgenommenen Wohnung bekam nie
+// einen Kostenanteil. `rented`: die vermieteten Abschnitte der Wohnung, aufsteigend; `own`: die Tage des Mietverhältnisses.
+export const costSpan = (rented: readonly Span[], own: Span | null): Span | null => (own === null ? null : rented.flatMap((s) => cut(s, own) ?? [])[0] ?? null)
 
 const spansOf = (usage: readonly UsageSpan[], kind: UnitUsage): Spans => union(usage.filter((s) => s.usage === kind))
 
