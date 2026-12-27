@@ -29,7 +29,12 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   052). Sonst gelten alle Zeilen, und können zwei dieselbe Zahlung sein, ist es eine Frage vom Typ `line`; sie hält das Einlesen
   nicht auf, nur diese Zeile bleibt zurück. Gleiche Zahlungen eines Tages sind eine Frage, auch aus mehreren
   Auszügen (`paymentsOf`, #1449), und sie zählt mit, was schon übernommen ist (`counted`): Zwei Fragen zur selben Zahlung beantwortet jeder
-  zweimal mit dem, was auf seinem Konto steht, und hätte danach eine zu viel. Bei privaten Umsätzen eines Mischkontos fehlt `counted`. `bank_open_lines` hält je Datei und Tag, was
+  zweimal mit dem, was auf seinem Konto steht, und hätte danach eine zu viel. Dieselbe Zahlung heißt dabei `samePayment` (lines.ts):
+  gleicher Betrag, verträglicher Zahler und derselbe Text, zwischen zwei Formaten auch ein gekürzter; Miete und Garage zählen getrennt.
+  Kann das Gegenstück nur eine Zeile mit anderem Text sein, nennt die Frage die Stelle, aber keine Zahl. Eine Antwort, die nicht zur
+  Anzahl passt, gilt nicht, und die Frage bleibt. Bei privaten Umsätzen eines Mischkontos fehlt `counted`, denn dort steht nur die
+  Tagessumme: Wer dieselbe Frage nach dem Zurücknehmen oder beim nächsten Einlesen noch einmal mit „zwei“ beantwortet, hat in der
+  Tagessumme eine zu viel. Betroffen ist nur die Aussage zu diesem Tag, keine Zahlung eines Mieters. `bank_open_lines` hält je Datei und Tag, was
   offen blieb (Karte „Konten“ nennt es statt „lückenlos“) und was als „eine Zahlung“ beantwortet ist; gemerkt gilt das nur für
   dieselbe Datei (Prüfsumme) und den Import des Gegenstücks. Wird dieser zurückgenommen, ist die Frage wieder offen (SET NULL).
   Privates auf dem Mischkonto steht dort ohne Betrag. Vorher stand hier ein Erkennen von Reihen, das für jede neue Aufteilung eine Ausnahme brauchte und still
@@ -37,7 +42,14 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   ganzen Auszugs auf jeder Seite. Nennt die Bank Kennungen, entscheiden sie in jedem Durchgang vor den Salden, auch bei
   Sammelbuchungen. Steht Nachgebuchtes außer der Datumsfolge, sagt der Saldo nichts über den einzelnen Tag.
   Zwei Auszüge mit getrennten Zeiträumen, deren Salden aneinander schließen (`chainsOf`, auch über schon Eingelesenes), sind nie
-  Kopien voneinander; ist das nicht bewiesen, wird nach einer Zeile mit Buchungstag außerhalb ihres Zeitraums gefragt. Gleiche Salden
+  Kopien voneinander; ist das nicht bewiesen, wird nach einer Zeile mit Buchungstag außerhalb ihres Zeitraums gefragt. Ebenso (#1459), auch
+  bei zwei Formaten, wenn sich die Salden vor dem Tag widersprechen, der eine Auszug mit dem Endsaldo des anderen beginnt oder der Text ein ganz
+  anderer ist. Die Zahlung eines Mieters gilt nur dann als Teil einer privaten Tagessumme, wenn diese genau aufgeht. Ein Tagesbericht und
+  eine CSV-Datei gelten bis zum Tag vor dem Abruf: Was bis dahin nachgebucht ist, steht darin. **Bekannte Grenze**: Zwei gleiche
+  Zahlungen desselben Buchungstags, eine nachgebucht, und ein Auszug mit der zweiten, dessen Anfangssaldo auf diesen Tag oder wenige Tage
+  davor datiert ist (MT940, camt.053 ohne `FrToDt`). Die zweite fehlt still, wenn kein Saldo sie von der ersten trennt: weil die erste nur aus
+  einem Tagesbericht oder einer CSV-Datei bekannt ist oder weitere Nachbuchungen den Saldo vor dem Tag unbekannt machen. Manche Bank
+  datiert den Anfangssaldo auf den ersten Tag des Auszugs; eine Frage käme dann zu jeder Miete am Monatsersten. Gleiche Salden
   allein beweisen keine Kopie, denn der Saldo kann zurückkehren. `bank_days` hält den Beitrag **je Import**; ein Nachtrag gehört dem Import, der ihn brachte, und
   geht mit ihm. Nicht erkennbar bleiben eine fehlende
   Seite, deren Umsätze sich aufheben, zwei Seiten mit gleichen Zeilen und gleichen Salden ohne Kennung im selben ZIP und Nachgebuchtes auf
@@ -127,8 +139,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Import hat keine Tagessummen: Zurückgenommen, nimmt er nur die Salden mit. Beim Abgleich der Umsätze (`bringing` in
   `bank/importPlan.ts`) redet er nicht mit, sonst fragte dieselbe Datei beim zweiten Mal anders. Dass jede Reihenfolge dasselbe ergibt,
   prüft die Invariante in bank-import-plan.test.ts (`INV_ROUNDS`). Bestätigt er nur Nachgebuchtes (Buchungstag vor seinem Beginn), gilt
-  er in `indexDays` selbst als Import mit Nachgebuchtem. Eine Differenz ohne Erklärung meldet er nie: Seine Umsätze waren ja da, übrig
-  bleibt meist etwas, das die Bank erst nach seinem Ende gebucht hat. **Bekannte Grenze**: Schließen zwei Auszüge nicht aneinander an und
+  er in `indexDays` selbst als Import mit Nachgebuchtem. Eine Differenz ohne Erklärung meldet er für sich nie: Seine Umsätze waren ja da, übrig
+  bleibt meist etwas, das die Bank erst nach seinem Ende gebucht hat. Passt er in einer Überlappung nicht an einen anderen, geht die Kette
+  ohne ihn weiter, sonst hieße ein gesundes Konto „Salden passen nicht“. **Bekannte Grenze**: Schließen zwei Auszüge nicht aneinander an und
   liest jemand danach einen dritten, dessen Tage beide schon enthalten, wird der nicht gemerkt und schließt die Kette nicht.
 - **Bekannte Grenze der doppelten Zahlung** (#1404): Zwei echte gleiche Zahlungen am selben Tag, eine davon nachgebucht, und ein Auszug, dessen
   Beginn auf diesem Tag liegt (MT940, auch camt.053 mit Beginn am Vortag). Die erste steckt dann schon im Anfangssaldo, die zweite bringt

@@ -108,6 +108,18 @@ const HINTS: readonly ((a: Traits, b: Traits) => boolean)[] = [
 ]
 const traitsOf = (l: Line): Traits => ({ iban: l.iban, name: nameOf(l), purpose: purposeKey(l.purpose) })
 
+// Meint beides dieselbe Zahlung, so wie der Vermieter sie auf seinem Konto zählt (#1449)? Im selben Format zählen Zahler und Text,
+// Schreibung und Satzzeichen ausgenommen; die IBAN nennt nicht jeder Abruf. Zwei Formate kürzen verschieden (`shortened`): Dann genügt
+// ein Teil des Textes. Miete und Garage desselben Mieters bleiben getrennt.
+export function samePayment(a: Line, b: Line, shortened: boolean): boolean {
+  if (!mayBeSame(a, b, 'format')) return false
+  const [x, y] = [purposeKey(a.purpose), purposeKey(b.purpose)]
+  if (shortened) return x === y || x === '' || y === '' || alike(x, y)
+  return x === y && a.parts.length === b.parts.length && nameOf(a) === nameOf(b) && (a.iban === b.iban || nameOf(a) !== '')
+}
+// Betrag und Text einer Zeile, um sie in einem anderen Auszug wörtlich wiederzufinden
+export const textOf = (l: Line): string => `${l.cents}|${purposeKey(l.purpose)}`
+
 // Jeder Zeile höchstens ein Gegenstück und umgekehrt, so viele wie möglich: erst die gleichen, dann über Tauschwege, damit die
 // Reihenfolge nichts ausmacht. Zeilen mit verschiedenen Kennungen kommen zusammen, wenn sonst nichts übrig ist.
 export function match(lines: readonly Line[], pool: readonly Line[], how: Compare): Map<Line, Line> {

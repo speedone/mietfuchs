@@ -462,7 +462,7 @@ test('#1449: kennt Mietfuchs die Zahlung schon, fragt es, wie oft sie insgesamt 
   renderPage()
   await chooseFile()
   const group = await screen.findByRole('group', { name: /03\.06\.2025: 850,00\s€/ })
-  expect(within(group).getByText(/Mit dieser Datei zählt Mietfuchs diese Zahlung schon einmal/)).toBeTruthy()
+  expect(within(group).getByText(/Mietfuchs hat diese Zahlung schon einmal, diese Datei mitgerechnet/)).toBeTruthy()
   expect(within(group).getByText('Auszug 2: Max Muster, Miete')).toBeTruthy()
   const field = within(group).getByLabelText(/Wie oft steht sie insgesamt auf Ihrem Konto/) as HTMLInputElement
   fireEvent.change(field, { target: { value: '0' } })
