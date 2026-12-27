@@ -156,7 +156,7 @@ import type { OpenSettlement, RentAccount } from './bank/settlementMatch.ts'
 import { supplementDesignation, claimsOfStock, settlementClaimsView, settlementVatInYear, withArrearsOffsets } from './settlementClaims.ts'
 import { laterPrepayments } from './laterPrepayments.ts'
 import { designationChangesNothing } from './bank/monthEffect.ts'
-import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setForeignDayDone, setTransactionAside, updateBankAccount } from './db/bank.ts'
+import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeRefusedStatement, removeTenancyPayer, setForeignDayDone, setTransactionAside, updateBankAccount } from './db/bank.ts'
 import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision, type LinkPlan } from './bank/linkPlan.ts'
 import { decisionsOf, importToken, planBankImport, type ImportPlan } from './bank/importPlan.ts'
 import { isTableFile, looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/read.ts'
@@ -2126,6 +2126,10 @@ app.put('/api/bank/accounts/:id/foreign-days/:day', async (req, res) => {
   const { done } = bodyObject(req)
   if (typeof done !== 'boolean') throw new RouteProblem(400, 'Der Hinweis ist entweder erledigt oder offen.')
   await writeData((db) => setForeignDayDone(db, req.params.id, req.params.day, done))
+  res.json({ ok: true })
+})
+app.delete('/api/bank/refused-statements/:id', async (req, res) => {
+  await writeData((db) => removeRefusedStatement(db, req.params.id))
   res.json({ ok: true })
 })
 // Gemerkte Zahler (Rückfrage beim Einlesen): ansehen und entfernen. Entfernt fragt das nächste Einlesen wieder nach;

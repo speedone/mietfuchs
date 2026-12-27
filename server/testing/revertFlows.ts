@@ -898,7 +898,7 @@ export const STEPS: readonly Step[] = [
   // ---------- Kontoauszug (#188) ----------
   {
     name: 'Kontoauszug einlesen, Konto ändern, Import zurücknehmen, gemerkten Zahler entfernen',
-    routes: ['POST /api/bank/import', 'PUT /api/bank/accounts/:id', 'PUT /api/bank/accounts/:id/foreign-days/:day', 'DELETE /api/bank/accounts/:id', 'DELETE /api/bank/imports/:id', 'DELETE /api/bank/payers/:id'],
+    routes: ['POST /api/bank/import', 'PUT /api/bank/accounts/:id', 'PUT /api/bank/accounts/:id/foreign-days/:day', 'DELETE /api/bank/accounts/:id', 'DELETE /api/bank/imports/:id', 'DELETE /api/bank/refused-statements/:id', 'DELETE /api/bank/payers/:id'],
     run: async (ctx) => {
       const file = fs.readFileSync(path.join(import.meta.dirname, '..', 'test', 'fixtures', 'camt', 'kontoauszug-juni.xml'))
       const form = (fields: Record<string, string>): FormData => {
@@ -946,6 +946,18 @@ export const STEPS: readonly Step[] = [
       const now = await json<typeof accounts>(await send(ctx.s, 'GET', '/api/bank/accounts'))
       const extra = now?.find((x) => x.id === account.id)?.imports.find((i) => !account.imports.some((x) => x.id === i.id))
       if (extra) await send(ctx.s, 'DELETE', `/api/bank/imports/${extra.id}`)
+      // Ein Auszug, dessen Salden nicht aufgehen (#1409, ohne `ctx.rng`): Das Konto nennt ihn, der Hinweis lässt sich erledigen
+      const wrong = (token?: string): FormData => {
+        const fd = new FormData()
+        fd.append('statement', new Blob([file.toString('utf8').replace('2650.01', '9999.99').replaceAll('2025-06', '2025-10').replaceAll('2025-07', '2025-11')]), 'oktober.xml')
+        if (token) fd.append('token', token)
+        return fd
+      }
+      const rejected = await json<{ token: string }>(await fetch(`${ctx.s.base}/api/bank/import/plan`, { method: 'POST', body: wrong() }))
+      if (rejected) await fetch(`${ctx.s.base}/api/bank/import`, { method: 'POST', body: wrong(rejected.token) })
+      const noted = await json<{ id: string, refused?: { id: string }[] }[]>(await send(ctx.s, 'GET', '/api/bank/accounts'))
+      const refusal = noted?.find((x) => x.id === account.id)?.refused?.[0]
+      if (refusal) await send(ctx.s, 'DELETE', `/api/bank/refused-statements/${refusal.id}`)
       const last = account.imports[account.imports.length - 1]
       if (last && ctx.rng() < 0.5) {
         const removed = await send(ctx.s, 'DELETE', `/api/bank/imports/${last.id}`)

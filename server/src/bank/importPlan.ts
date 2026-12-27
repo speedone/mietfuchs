@@ -16,11 +16,11 @@ import { germanDate } from '../../../shared/law/register.ts'
 import { compareText } from '../apportion.ts'
 import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportDecision, BankImportFinding, BankImportQuestion, BankOpenDays } from '../../../shared/types.ts'
-import { addIsoDays, foreignDaysOf, openDaysOf } from './coverage.ts'
+import { addIsoDays, foreignDaysOf, openDaysOf, openPeriod } from './coverage.ts'
 import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, isReport, otherSheet, sameSums, segOf, sheetOf, showsWholeDay, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
 import { linesOf, netOf, sumsOf, type Line, type LineSums } from './lines.ts'
 import { createdOn, FINGERPRINT_VERSION, OTHERS_READ, SINGLE_SOURCE_VERSION, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
-import type { BankAccount, BankDay, BankImport, BankOpenLine, BankStock, BankTransaction, SkippedDay, TenancyPayer } from './model.ts'
+import type { BankAccount, BankDay, BankImport, BankOpenLine, BankRefused, BankStock, BankTransaction, SkippedDay, TenancyPayer } from './model.ts'
 
 export type ImportDecision = BankImportDecision
 
@@ -34,6 +34,7 @@ export type ImportWrite = {
   replaced: { removeId: string; parts: BankTransaction[] }[]
   payers: TenancyPayer[]
   openLines: { removeIds: string[]; add: BankOpenLine[] } // offene und beantwortete Fragen, ob zwei Zeilen dieselbe Zahlung sind
+  refused?: { removeIds: string[]; add: BankRefused[] } // abgelehnte Auszüge, an die das Konto erinnert (#1409)
 }
 
 // `level`: Nur was das Einlesen verhindert, ist ein Fehler
@@ -47,8 +48,9 @@ export type ImportPlan = {
   // baut ihre Sätze aus diesen Angaben (client/src/bankView.ts), nicht aus `sentence`.
   // `open`: Zeilen, über die der Vermieter noch entscheiden muss; sie bleiben zurück, bis er antwortet. `settled`: Zeilen, die er
   // eben als schon eingelesen bestätigt hat. `openDays`: ausgelassene Tage, mit denen die nächste Datei beginnen muss (#1018).
-  // `foreign`: Buchungen in fremder Währung, zu denen dieses Einlesen einen Hinweis am Konto bringt (#1387).
-  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number }
+  // `foreign`: Buchungen in fremder Währung, zu denen dieses Einlesen einen Hinweis am Konto bringt (#1387); `refused`: ebenso
+  // abgelehnte Auszüge (#1409).
+  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number; refused?: number }
   sentence: string
   ready: boolean
   // Die Kennungen, die dieser Plan erzeugt hat; die Prüfmarke sieht von ihnen ab.
@@ -183,6 +185,7 @@ export function planBankImport(
   const skippedOf = new Map<StatementPart, SkippedDay[]>()
   const seen = new Set<string>()
   const breakdowns: { s: BankStatement; key: string; where: string }[] = []
+  const refused: { s: BankStatement; key: string }[] = []
   for (const { s, index } of ordered) {
     const where = whereOf(s, index)
     const key = accountKeyOf(s)
@@ -199,6 +202,7 @@ export function planBankImport(
     // Regel 1: Saldenprobe. Der Leser meldet sie; übernommen wird der Auszug dann nicht.
     if (balanceFails(s)) {
       if (!s.refused) findings.push({ where, message: 'Dieser Auszug wird nicht übernommen, weil Anfangssaldo, Umsätze und Endsaldo nicht zusammenpassen.', level: 'error' })
+      refused.push({ s, key })
       continue
     }
     // Regel 3: Konto.
@@ -475,6 +479,41 @@ export function planBankImport(
     if (t.used || [...t.skipped.values()].some((d) => !noted(d)) || JSON.stringify(openDaysAt(accountId)) !== JSON.stringify(openDaysAt(accountId, row))) writes.imports.push(row)
   }
   for (const b of breakdowns) planBreakdown(b.s, b.key, b.where)
+  let refusedCount = 0
+  planRefused()
+
+  // Abgelehnte Auszüge (#1409): An die Datei erinnert das Konto, bis Auszüge mit Salden ihren Zeitraum decken. Es zählt auch einer
+  // dieser Datei, der nichts Neues brachte und deshalb nicht als Import dasteht; damit er beim nächsten Einlesen nicht vergessen
+  // ist, wird der offene Zeitraum gleich kürzer.
+  function planRefused(): void {
+    const balancedAt = (accountId: string): { fromDate: string; toDate: string }[] => [
+      ...stock.imports.filter((i) => i.accountId === accountId && !isReport(i.format) && i.openingBalanceCents !== null && i.closingBalanceCents !== null),
+      ...[...taken.values()].filter((t) => t.source.accountId === accountId && !isReport(t.source.s.format) && t.opening !== null && t.closing !== null).map((t) => t.source),
+    ]
+    const known = stock.refused ?? []
+    const add: BankRefused[] = []
+    for (const { s, key } of refused) {
+      const accountId = accountOf(key)?.id
+      const dates = s.entries.map((e) => e.bookingDate).sort(compareText)
+      // MT940 nennt als Beginn den Tag des Anfangssaldos, also meist den Vortag
+      const start = s.format === 'mt940' && s.fromDate !== null && s.toDate !== null && s.fromDate < s.toDate && !dates.includes(s.fromDate) ? addIsoDays(s.fromDate, 1) : s.fromDate
+      const [fromDate, toDate] = [start ?? dates[0], s.toDate ?? dates.at(-1)]
+      if (accountId === undefined || fromDate === undefined || toDate === undefined || fromDate > toDate) continue
+      const open = openPeriod({ fromDate, toDate }, balancedAt(accountId))
+      // Dieselbe Datei noch einmal: Der Hinweis steht schon da, vielleicht mit kürzerem Zeitraum
+      if (!open || [...known, ...add].some((r) => r.accountId === accountId && r.fileName === file.name && fromDate <= r.fromDate && r.toDate <= toDate)) continue
+      add.push({ id: id(), accountId, fileName: file.name, ...open })
+    }
+    refusedCount = add.length
+    const removeIds: string[] = []
+    for (const r of known) {
+      const open = openPeriod(r, balancedAt(r.accountId))
+      if (open && open.fromDate === r.fromDate && open.toDate === r.toDate) continue
+      removeIds.push(r.id)
+      if (open) add.push({ ...r, ...open })
+    }
+    if (add.length > 0 || removeIds.length > 0) writes.refused = { removeIds, add }
+  }
 
   // Offene Tage eines Kontos, wie sie nach diesem Einlesen dastehen
   function openDaysAt(accountId: string, more?: BankImport): BankOpenDays | undefined {
@@ -725,7 +764,7 @@ export function planBankImport(
   const openDays = openFrom === undefined ? {} : { openDays: { days: [...new Set(opens.flatMap((o) => o.days))].sort(compareText), from: openFrom } }
   const foreign = [...new Set(writes.imports.map((i) => i.accountId))].reduce((sum, a) => sum + foreignDaysOf([...stock.imports, ...writes.imports].filter((i) => i.accountId === a))
     .filter((d) => !d.done && writes.imports.some((i) => i.accountId === a && i.skippedDays?.some((s) => s.foreign && s.day === d.day))).reduce((n, d) => n + d.count, 0), 0)
-  const summary = { stored, knownDays, pending, ...(open > 0 ? { open } : {}), ...(settled > 0 ? { settled } : {}), ...(importedOn !== null ? { alreadyImportedOn: importedOn } : {}), ...openDays, ...(foreign > 0 ? { foreign } : {}) }
+  const summary = { stored, knownDays, pending, ...(open > 0 ? { open } : {}), ...(settled > 0 ? { settled } : {}), ...(importedOn !== null ? { alreadyImportedOn: importedOn } : {}), ...openDays, ...(foreign > 0 ? { foreign } : {}), ...(refusedCount > 0 ? { refused: refusedCount } : {}) }
   const sentence = importedOn !== null
     ? `Dieser Auszug wurde am ${germanDate(importedOn)} schon eingelesen.`
     : [

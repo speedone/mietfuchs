@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import { addIsoDays, candidateOf, coverageOf, foreignDaysOf, openDaysOf } from '../src/bank/coverage.ts'
+import { addIsoDays, candidateOf, coverageOf, foreignDaysOf, openDaysOf, openPeriod } from '../src/bank/coverage.ts'
 import { looksLikeBankFile } from '../src/bank/read.ts'
 import { readMt940 } from '../src/bank/mt940.ts'
 import type { BankDay, BankImport } from '../src/bank/model.ts'
@@ -439,4 +439,16 @@ test('Invariante #1404: gesunde Konten behalten ihre Aussage, eine doppelte Zahl
   if (process.env.INV_ROUNDS) console.log(seen, missed.length, missed.slice(0, 12))
   assert.ok(seen.pairs > 500 && seen.late > 500 && seen.lateTwin > 100 && seen.faulty > 500, JSON.stringify(seen))
   assert.ok(missed.length < seen.faulty * 0.3, `${missed.length} von ${seen.faulty} nicht genannt: ${missed.slice(0, 5).join('; ')}`)
+})
+
+test('#1409: von einem abgelehnten Auszug bleibt offen, was Auszüge mit Salden nicht enthalten', () => {
+  const p = (fromDate: string, toDate: string) => ({ fromDate, toDate })
+  const june = p('2025-06-01', '2025-06-30')
+  assert.deepEqual(openPeriod(june, []), june)
+  assert.equal(openPeriod(june, [june]), null)
+  assert.equal(openPeriod(june, [p('2025-06-16', '2025-07-02'), p('2025-05-20', '2025-06-10'), p('2025-06-11', '2025-06-15')]), null)
+  assert.deepEqual(openPeriod(june, [p('2025-06-12', '2025-06-30'), p('2025-06-01', '2025-06-10')]), p('2025-06-11', '2025-06-11'))
+  // Nur die Mitte: Es bleibt beim ganzen Zeitraum
+  assert.deepEqual(openPeriod(june, [p('2025-06-10', '2025-06-20')]), june)
+  assert.deepEqual(openPeriod(june, [p('2025-05-01', '2025-05-31'), p('2025-07-01', '2025-07-31')]), june)
 })

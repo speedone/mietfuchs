@@ -3,7 +3,7 @@
 import { eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
 import {
-  bankAccounts, bankDays, bankImports, bankOpenLines, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers, units,
+  bankAccounts, bankDays, bankImports, bankOpenLines, bankRefusedStatements, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers, units,
 } from './schema.ts'
 import { normalizeIban } from '../bank/statement.ts'
 import { candidateOf, coverageOf, foreignDaysOf, openDaysOf, type Coverage } from '../bank/coverage.ts'
@@ -14,7 +14,7 @@ import type { LinkWrite, SetAsideReason } from '../bank/linkPlan.ts'
 import { ibanHits, linkedCents, lookupTenancy, openCents, suggestWithSettlement, type MatchContext, type Suggestion } from '../bank/match.ts'
 import type { BankTransaction } from '../bank/model.ts'
 import { claimsInPurpose } from '../bank/purposeClaims.ts'
-import type { BankDuplicates, BankLinkView, BankNoSuggestion, BankForeignDay, BankOpenDays, BankOpenLineInfo, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
+import type { BankDuplicates, BankLinkView, BankNoSuggestion, BankForeignDay, BankOpenDays, BankOpenLineInfo, BankPayerView, BankRefusedInfo, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { readDepositEntries } from './read.ts'
@@ -61,25 +61,31 @@ export async function applyBankImport(db: Database, writes: ImportWrite): Promis
     }
     for (let i = 0; i < writes.openLines.removeIds.length; i += CHUNK) await tx.delete(bankOpenLines).where(inArray(bankOpenLines.id, writes.openLines.removeIds.slice(i, i + CHUNK)))
     await insertChunked(writes.openLines.add, (rows) => tx.insert(bankOpenLines).values(rows))
+    if (writes.refused) {
+      if (writes.refused.removeIds.length > 0) await tx.delete(bankRefusedStatements).where(inArray(bankRefusedStatements.id, writes.refused.removeIds))
+      await insertChunked(writes.refused.add, (rows) => tx.insert(bankRefusedStatements).values(rows))
+    }
     await insertChunked(writes.payers, (rows) => tx.insert(tenancyPayers).values(rows))
   })
 }
 
-export type BankAccountView = BankAccount & { coverage: Coverage | null; openDays?: BankOpenDays; foreignDays?: BankForeignDay[]; duplicates?: BankDuplicates[]; openLines?: BankOpenLineInfo[]; imports: BankImport[] }
+export type BankAccountView = BankAccount & { coverage: Coverage | null; openDays?: BankOpenDays; foreignDays?: BankForeignDay[]; duplicates?: BankDuplicates[]; openLines?: BankOpenLineInfo[]; refused?: BankRefusedInfo[]; imports: BankImport[] }
 
 export async function readBankAccounts(db: Executor): Promise<BankAccountView[]> {
-  const [accounts, imports, days, transactions, links, openLines] = await Promise.all([
+  const [accounts, imports, days, transactions, links, openLines, refusals] = await Promise.all([
     db.select().from(bankAccounts).orderBy(INSERTION_ORDER),
     db.select().from(bankImports).orderBy(bankImports.fromDate, bankImports.toDate),
     db.select().from(bankDays),
     db.select().from(bankTransactions).orderBy(INSERTION_ORDER),
     db.select().from(bankTransactionLinks),
     db.select().from(bankOpenLines).where(isNull(bankOpenLines.sameAsImportId)).orderBy(bankOpenLines.bookingDate, INSERTION_ORDER),
+    db.select().from(bankRefusedStatements).orderBy(bankRefusedStatements.fromDate, bankRefusedStatements.toDate, INSERTION_ORDER),
   ])
   return accounts.map((a) => {
     const own = imports.filter((i) => i.accountId === a.id)
     const duplicates = duplicatesOf(a.id, { imports, days, transactions, links })
     const open = openLines.filter((o) => o.accountId === a.id).map((o) => ({ id: o.id, bookingDate: o.bookingDate, amountCents: o.amountCents, count: o.lineCount, fileName: o.fileName }))
+    const refused = refusals.filter((r) => r.accountId === a.id).map(({ accountId: _, ...r }) => r)
     const ownDays = days.filter((d) => d.accountId === a.id)
     const openDays = openDaysOf(own, new Set(ownDays.map((d) => d.date)))
     const foreignDays = foreignDaysOf(own)
@@ -89,7 +95,7 @@ export async function readBankAccounts(db: Executor): Promise<BankAccountView[]>
     // Der Anhaltspunkt zur Differenz braucht die Umsätze selbst, nicht nur die Tagessummen
     const candidate = said && 'unbalanced' in said ? said.unbalanced.candidate ?? candidateOf(said.unbalanced, ownTransactions) : undefined
     const coverage = said && 'unbalanced' in said && candidate ? { ...said, unbalanced: { ...said.unbalanced, candidate } } : said
-    return { ...a, coverage, ...(openDays ? { openDays } : {}), ...(foreignDays.length > 0 ? { foreignDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
+    return { ...a, coverage, ...(openDays ? { openDays } : {}), ...(foreignDays.length > 0 ? { foreignDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), ...(refused.length > 0 ? { refused } : {}), imports: own }
   })
 }
 
@@ -137,6 +143,12 @@ export async function removeBankImport(db: Database, id: string): Promise<void> 
   })
 }
 
+// Den Hinweis auf einen abgelehnten Auszug (#1409) erledigen: für den, der die Tage anders eingelesen hat oder nicht braucht.
+export async function removeRefusedStatement(db: Database, id: string): Promise<void> {
+  const removed = await db.delete(bankRefusedStatements).where(eq(bankRefusedStatements.id, id)).returning({ id: bankRefusedStatements.id })
+  if (removed.length === 0) throw new BankError(404, 'Diesen Hinweis gibt es nicht mehr. Bitte laden Sie die Seite neu.')
+}
+
 // Entfernt ein Konto, an dem kein Import mehr hängt (#764). Tage und Umsätze gehören immer zu einem Import; ohne ihn gibt es
 // keine, also auch keine Zuordnung, die verwaiste. Das Zurücknehmen des letzten Imports lässt das Konto stehen.
 export const ACCOUNT_IMPORTS_TEXT = 'An diesem Konto hängen noch eingelesene Auszüge. Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück.'
@@ -169,13 +181,14 @@ const ibanSet = (values: readonly (string | null)[]): string[] =>
   [...new Set(values.filter((v): v is string => v !== null && v.trim() !== '').map(normalizeIban))]
 
 export async function readBankStock(db: Executor): Promise<BankStock> {
-  const [accounts, imports, days, transactions, links, openLines, payers, tenancyRows, settingRows, propertyRows] = await Promise.all([
+  const [accounts, imports, days, transactions, links, openLines, refused, payers, tenancyRows, settingRows, propertyRows] = await Promise.all([
     db.select().from(bankAccounts).orderBy(INSERTION_ORDER),
     db.select().from(bankImports).orderBy(INSERTION_ORDER),
     db.select().from(bankDays).orderBy(bankDays.accountId, bankDays.date),
     db.select().from(bankTransactions).orderBy(INSERTION_ORDER),
     db.select().from(bankTransactionLinks).orderBy(INSERTION_ORDER),
     db.select().from(bankOpenLines).orderBy(INSERTION_ORDER),
+    db.select().from(bankRefusedStatements).orderBy(INSERTION_ORDER),
     db.select().from(tenancyPayers).orderBy(INSERTION_ORDER),
     db.select({ id: tenancies.id, iban: tenancies.iban }).from(tenancies).orderBy(INSERTION_ORDER),
     db.select({ iban: settings.iban }).from(settings),
@@ -188,6 +201,7 @@ export async function readBankStock(db: Executor): Promise<BankStock> {
     transactions,
     links,
     openLines,
+    refused,
     payers: payers.map((p) => ({ ...p, iban: normalizeIban(p.iban) })),
     tenancyIbans: tenancyRows.flatMap((t) => (t.iban && t.iban.trim() !== '' ? [{ tenancyId: t.id, iban: normalizeIban(t.iban) }] : [])),
     ownIbans: ibanSet([...settingRows.map((s) => s.iban), ...propertyRows.map((p) => p.iban)]),

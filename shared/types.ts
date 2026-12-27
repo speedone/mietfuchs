@@ -6097,6 +6097,9 @@ export type BankDuplicates = {
 // Umsatz auf einem Mischkonto nicht zur Vermietung gehört: Privates steht nirgends einzeln.
 export type BankOpenLineInfo = { id: string; bookingDate: string; amountCents: number | null; count: number; fileName: string }
 
+// Ein Auszug, den das Einlesen abgelehnt hat und dessen Zeitraum noch kein Auszug mit Salden deckt (#1409)
+export type BankRefusedInfo = { id: string; fileName: string; fromDate: string; toDate: string }
+
 export type BankAccountInfo = {
   id: string
   iban: string | null
@@ -6109,6 +6112,7 @@ export type BankAccountInfo = {
   foreignDays?: BankForeignDay[]
   duplicates?: BankDuplicates[]
   openLines?: BankOpenLineInfo[]
+  refused?: BankRefusedInfo[]
   imports: BankImportInfo[]
 }
 
@@ -6136,7 +6140,7 @@ export type BankImportFinding = { where: string; message: string; level: 'error'
 export type BankImportPreview = {
   questions: BankImportQuestion[]
   findings: BankImportFinding[]
-  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number }
+  summary: { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number; refused?: number }
   sentence: string
   ready: boolean
   token: string

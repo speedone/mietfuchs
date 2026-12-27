@@ -316,6 +316,21 @@ test('#1387 Konten: ein Hinweis zu fremder Währung lässt sich je Tag erledigen
   await waitFor(() => expect(sent.find((s) => s.url === '/api/bank/accounts/a1/foreign-days/2025-06-12')?.body).toEqual({ done: false }))
 })
 
+test('#1409 Konten: ein abgelehnter Auszug steht mit Datei und Zeitraum da und lässt sich erledigen, viele stehen eingeklappt', async () => {
+  const refusal = (n: number) => ({ id: `r${n}`, fileName: `auszug-${n}.xml`, fromDate: `2025-0${n}-01`, toDate: `2025-0${n}-28` })
+  accounts = [account({ refused: [refusal(5)] }), account({ id: 'a2', label: 'Zweitkonto', refused: [1, 2, 3, 4, 5, 6, 7].map(refusal) })]
+  renderPage()
+  const first = await screen.findByRole('region', { name: account().label })
+  expect(first.textContent).toMatch(/Warnung.*Auszug nicht übernommen.*01\.05\.2025 bis 28\.05\.2025, aus „auszug-5\.xml“/)
+  const second = await screen.findByRole('region', { name: 'Zweitkonto' })
+  expect(second.textContent).toMatch(/7 Auszüge nicht übernommen/)
+  expect(second.textContent).not.toMatch(/auszug-6/)
+  fireEvent.click(screen.getByRole('button', { name: 'Alle 7 zeigen' }))
+  expect(second.textContent).toMatch(/auszug-7/)
+  fireEvent.click(screen.getAllByRole('button', { name: 'Erledigt: abgelehnter Auszug 01.05.2025 bis 28.05.2025, aus „auszug-5.xml“' })[0] ?? expect.fail())
+  await waitFor(() => expect(sent.find((s) => s.url === '/api/bank/refused-statements/r5')?.method).toBe('DELETE'))
+})
+
 test('Erledigte Umsätze: „Lösen …“ behält die Zahlung ab Werk', async () => {
   accounts = [account()]
   done = [tx('x9', 85000, { openCents: 0, suggestion: null, links: [{ id: 'l1', paymentId: 'p1', depositEntryId: null, created: true, cents: 85000, tenancyId: 't1' }] })]

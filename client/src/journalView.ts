@@ -84,6 +84,7 @@ const TABLE_LABELS: Record<string, string> = {
   bank_imports: 'Kontoauszug',
   bank_days: 'Buchungstag',
   bank_open_lines: 'Offener Umsatz',
+  bank_refused_statements: 'Abgelehnter Auszug',
   bank_transactions: 'Kontoumsatz',
   bank_transaction_links: 'Zuordnung eines Kontoumsatzes',
   tenancy_payers: 'Zahler',

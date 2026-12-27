@@ -9,7 +9,7 @@ import { parseMonthText } from './monthText'
 import { formatIban } from '../../shared/iban.ts'
 import { andList } from '../../shared/wording.ts'
 import type { BankForeignDay, BankOpenDays } from '../../shared/types.ts'
-import type { BankAccountInfo, BankDuplicates, BankOpenLineInfo, BankImportDecision, BankImportLine, BankImportQuestion, BankLinkDecision, BankLinkTarget, BankSetAside, BankTransactionView } from './types'
+import type { BankAccountInfo, BankDuplicates, BankOpenLineInfo, BankRefusedInfo, BankImportDecision, BankImportLine, BankImportQuestion, BankLinkDecision, BankLinkTarget, BankSetAside, BankTransactionView } from './types'
 
 export type RowTarget = 'rent' | 'settlement' | 'claim' | 'depositReceived' | 'depositRefunded' | 'depositHandedOver' | 'existingPayment' | 'existingDeposit'
 
@@ -260,7 +260,7 @@ const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7
 // aber erst unter „Offene Umsätze“. Beide Sätze entstehen deshalb hier aus den Zahlen der Antwort, mit demselben Wort:
 // die Vorschau sagt, was das Einlesen tun wird, die Mitteilung, was geschah und was als Nächstes zu tun ist. Auf dem
 // Mischkonto sind die gezählten Umsätze die der Vermietung.
-export type ImportSummary = { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number }
+export type ImportSummary = { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number; refused?: number }
 // `csv`: Eine Umsatzliste ist kein Tagesauszug, der offene Tag kommt mit der nächsten Datei (#1018)
 const importParts = (summary: ImportSummary, csv: boolean) => {
   const next = csv ? 'mit Ihrer nächsten Datei' : 'mit dem Tagesauszug'
@@ -317,6 +317,17 @@ const withOpen = (text: string, summary: ImportSummary): string => (summary.open
 export const importPreviewText = (summary: ImportSummary, csv = false): string => withOpen(previewText(summary, csv), summary)
 const foreignDoneText = (n: number): string => ` ${n === 1 ? 'Eine Buchung in fremder Währung ist nicht dabei; der Hinweis dazu steht' : `${n} Buchungen in fremder Währung sind nicht dabei; die Hinweise dazu stehen`} in der Karte „Konten“.`
 export const importDoneText = (summary: ImportSummary, csv = false): string => withOpen(doneText(summary, csv), summary) + (summary.foreign ? foreignDoneText(summary.foreign) : '')
+  + (!summary.refused ? '' : ` ${summary.refused === 1 ? 'Ein Auszug ist nicht übernommen; der Hinweis dazu steht' : `${summary.refused} Auszüge sind nicht übernommen; die Hinweise dazu stehen`} in der Karte „Konten“.`)
+
+// Abgelehnte Auszüge (#1409): welche Datei, welcher Zeitraum und wie der Hinweis wieder geht
+export function refusedView(refused: readonly BankRefusedInfo[]): { text: string; lines: { id: string; text: string }[]; way: string } {
+  const one = refused.length === 1
+  return {
+    text: `${one ? 'Diesen Auszug' : 'Diese Auszüge'} hat Mietfuchs nicht übernommen, weil Anfangssaldo, Umsätze und Endsaldo nicht zusammenpassten. Umsätze daraus können fehlen:`,
+    lines: refused.map((r) => ({ id: r.id, text: `${r.fromDate === r.toDate ? germanDay(r.fromDate) : `${germanDay(r.fromDate)} bis ${germanDay(r.toDate)}`}, aus „${r.fileName}“` })),
+    way: `Laden Sie für diese Tage bei Ihrer Bank noch einmal einen Auszug mit Anfangs- und Endsaldo herunter (MT940 oder camt.053), wenn möglich über einen kürzeren Zeitraum, und lesen Sie ihn ein; sind alle Tage enthalten, geht der Hinweis von selbst. Haben Sie die Umsätze auf anderem Weg erfasst oder brauchen Sie die Tage nicht, klicken Sie auf „Erledigt“.`,
+  }
+}
 
 // Wortlaut der Spec: nie „Einnahmen vollständig“, nur ob das Konto lückenlos eingelesen ist. Mit offener Frage (#1324) fehlt
 // vielleicht ein Umsatz; dann schließen nur die Auszüge aneinander an.
