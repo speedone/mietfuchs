@@ -428,13 +428,15 @@ type LineQuestion = Extract<BankImportQuestion, { type: 'line' }>
 const asksTotal = (q: LineQuestion): q is LineQuestion & { counted: number } => q.counted !== undefined && (q.count > 1 || q.counted > 1 || (q.counted === 1 && !q.other))
 export function lineQuestionView(q: LineQuestion): { title: string; text: string; places: string[]; options: { separate: boolean; label: string }[]; field?: string; hint?: string } {
   const who = (l: BankImportLine): string => l.counterpartyName ?? (l.counterpartyIban ? formatIban(l.counterpartyIban) : l.parts > 0 ? `Sammelbuchung mit ${l.parts} Posten` : 'ohne Namen')
-  const placeText = (l: BankImportLine): string => `${l.place}: ${[who(l), l.purpose].filter(Boolean).join(', ')}`
+  // Steckt das Gegenstück in einer Tagessumme, ist außer der Stelle nichts bekannt
+  const known = (l: BankImportLine): boolean => l.counterpartyName !== null || l.counterpartyIban !== null || l.purpose !== '' || l.parts > 0
+  const placeText = (l: BankImportLine): string => (known(l) || l === q ? `${l.place}: ${[who(l), l.purpose].filter(Boolean).join(', ')}` : l.place)
   const places = [...(q.other ? [q.other] : []), q, ...(q.also ?? [])].map(placeText)
   // Wer auf seinem Konto nachsieht, zählt alle: Die Frage sagt deshalb, was schon da ist, und zählt es mit (#1449)
   if (asksTotal(q)) {
     return {
       title: `${germanDay(q.bookingDate)}: ${fmtEuro(q.amountCents)}`, places, options: [], field: 'Wie oft steht sie insgesamt auf Ihrem Konto?',
-      text: q.counted > 0 ? `Mit dieser Datei zählt Mietfuchs diese Zahlung schon ${q.counted === 1 ? 'einmal' : `${q.counted}-mal`}. Vielleicht gibt es sie öfter.` : 'Diese Zahlung steht an mehreren Stellen. Vielleicht ist es immer dieselbe.',
+      text: q.counted > 0 ? `Mietfuchs hat diese Zahlung schon ${q.counted === 1 ? 'einmal' : `${q.counted}-mal`}, diese Datei mitgerechnet. Vielleicht gibt es sie öfter.` : 'Diese Zahlung steht an mehreren Stellen. Vielleicht ist es immer dieselbe.',
       hint: `Eine Zahl von ${q.counted} bis ${q.counted + q.count}.${q.counted > 0 ? ' Zählen Sie alle mit, auch schon eingelesene.' : ''}`,
     }
   }
@@ -480,7 +482,10 @@ export function questionProblems(questions: readonly BankImportQuestion[], answe
     const key = questionKey(q)
     if (q.type === 'line') { // ohne Antwort hält sie das Einlesen der übrigen Umsätze nicht auf
       if (extraOf(q, answers[key]) === null) {
-        const text = `Bitte eine ganze Zahl von ${rangeOf(q).join(' bis ')}.`
+        const [from, to] = rangeOf(q)
+        // Auf dem Konto kann schon eine weitere stehen, die noch in keiner Datei war
+        const more = asksTotal(q) && /^\d{1,6}$/.test(answers[key]?.extra?.trim() ?? '') && Number(answers[key]?.extra) > to
+        const text = `Bitte eine ganze Zahl von ${from} bis ${to}.${more ? ` Stehen mehr auf Ihrem Konto, tragen Sie ${to} ein; die übrigen kommen mit einer späteren Datei.` : ''}`
         out.push({ field: key, text, short: text })
       }
       continue

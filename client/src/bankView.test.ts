@@ -1,10 +1,10 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, refusedView, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, refusedView, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, lineQuestionView, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
   type BankRow,
 } from './bankView'
-import type { BankAccountInfo, BankSuggestion, BankTransactionView } from './types'
+import type { BankAccountInfo, BankImportQuestion, BankSuggestion, BankTransactionView } from './types'
 
 const tx = (id: string, amountCents: number, suggestion: BankSuggestion | null = null): BankTransactionView => ({
   id, bookingDate: '2025-06-02', valueDate: null, amountCents, counterpartyName: 'Erika Beispiel', counterpartyIban: 'DE02120300000000202051',
@@ -435,4 +435,26 @@ test('Miete in einem anderen Programm (#1119): der Grund nennt den Weg', () => {
   const list = [{ id: 't1', label: 'Muster (EG)' }]
   expect(noSuggestionText({ amountCents: 80000, noSuggestion: { reason: 'rentElsewhere', tenancyIds: ['t1'] } }, list)).toMatch(/^Vermutlich eine Miete von Muster \(EG\)\. .*Beiseitelegen/)
   expect(noSuggestionText({ amountCents: -80000, noSuggestion: { reason: 'rentElsewhere', tenancyIds: ['t1'] } }, list)).toMatch(/^Vermutlich eine Rücklastschrift/)
+})
+
+describe('Rückfrage zu gleichen Zahlungen (#1449)', () => {
+  const line = (over: Partial<Extract<BankImportQuestion, { type: 'line' }>>): Extract<BankImportQuestion, { type: 'line' }> => ({
+    type: 'line', key: 'k', bookingDate: '2025-06-03', amountCents: 85000, count: 1, counterpartyName: 'Erika Beispiel', counterpartyIban: null, purpose: 'Miete', parts: 0, place: 'Auszug 1', other: null, ...over,
+  })
+  test('sagt, wie oft Mietfuchs die Zahlung schon hat', () => {
+    expect(lineQuestionView(line({ counted: 2 })).text).toContain('Mietfuchs hat diese Zahlung schon 2-mal, diese Datei mitgerechnet.')
+    expect(lineQuestionView(line({ counted: 2 })).hint).toContain('Eine Zahl von 2 bis 3.')
+  })
+  test('sagt, was einzutragen ist, wenn auf dem Konto mehr stehen, als die Dateien zeigen', () => {
+    const problem = (extra: string) => questionProblems([line({ counted: 1, count: 2 })], { 'line:k': { extra } })[0]?.text
+    expect(problem('4')).toBe('Bitte eine ganze Zahl von 1 bis 3. Stehen mehr auf Ihrem Konto, tragen Sie 3 ein; die übrigen kommen mit einer späteren Datei.')
+    expect(problem('0')).toBe('Bitte eine ganze Zahl von 1 bis 3.')
+    expect(problem('3')).toBeUndefined()
+  })
+  test('nennt bei einem Gegenstück in der Tagessumme nur die Stelle', () => {
+    const place = 'schon eingelesen, in der Tagessumme der privaten Umsätze'
+    const view = lineQuestionView(line({ other: { counterpartyName: null, counterpartyIban: null, purpose: '', parts: 0, place } }))
+    expect(view.places).toEqual([place, 'Auszug 1: Erika Beispiel, Miete'])
+    expect(view.options).toHaveLength(2)
+  })
 })

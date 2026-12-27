@@ -323,7 +323,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   speicherte Mietfuchs die Umsätze dieser Tage doppelt, auch eine Miete. Jetzt zählt jeder Umsatz einmal. Kann Mietfuchs nicht
   erkennen, ob zwei gleiche Umsätze eine Zahlung sind oder zwei, etwa auf zwei Blättern eines Auszugs, fragt die Vorschau; bis zur
   Antwort bleibt nur dieser Umsatz zurück und steht unter „Konten“ als offen. Kommt dieselbe Zahlung mehrmals vor, tragen Sie ein, wie
-  oft sie insgesamt auf Ihrem Konto steht ([#1449](https://github.com/speedone/mietfuchs/issues/1449)). Ihre Antwort merkt sich Mietfuchs für diese
+  oft sie insgesamt auf Ihrem Konto steht ([#1449](https://github.com/speedone/mietfuchs/issues/1449)). Gefragt wird auch, wenn zwei
+  gleiche Zahlungen in Auszügen verschiedener Formate stehen und die Salden für zwei sprechen
+  ([#1459](https://github.com/speedone/mietfuchs/issues/1459)). Ihre Antwort merkt sich Mietfuchs für diese
   Datei. Sind Umsätze schon doppelt gespeichert, steht es im Reiter „Kontoauszug“ unter „Konten“, mit dem Weg, wie Sie es
   berichtigen; gelöscht wird von selbst nichts
   ([#1324](https://github.com/speedone/mietfuchs/issues/1324)).

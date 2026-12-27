@@ -18,7 +18,7 @@ import { formatIban } from '../../../shared/iban.ts'
 import type { BankImportDecision, BankImportFinding, BankImportQuestion, BankOpenDays } from '../../../shared/types.ts'
 import { addIsoDays, foreignDaysOf, openDaysOf, openPeriod, withBalancesOf } from './coverage.ts'
 import { addSums, assemble, chainsOf, compareParts, decideDay, hasGap, idsOf, inOrder, isReport, otherSheet, sameSums, segOf, sheetOf, showsWholeDay, type DaySeg, type Link, type OpenLine, type StatementPart } from './overlap.ts'
-import { linesOf, netOf, sumsOf, type Line, type LineSums } from './lines.ts'
+import { linesOf, netOf, samePayment, sumsOf, textOf, type Line, type LineSums } from './lines.ts'
 import { createdOn, FINGERPRINT_VERSION, OTHERS_READ, SINGLE_SOURCE_VERSION, type BankEntry, type BankReadResult, type BankStatement } from './statement.ts'
 import type { BankAccount, BankDay, BankImport, BankOpenLine, BankRefused, BankStock, BankTransaction, SkippedDay, TenancyPayer } from './model.ts'
 
@@ -129,24 +129,16 @@ type KeptOpen = { dk: string; date: string; accountId: string; group: string; am
 const linePlaceOf = (l: Line): { counterpartyName: string | null; counterpartyIban: string | null; purpose: string; parts: number; place: string } =>
   ({ counterpartyName: l.name, counterpartyIban: l.iban, purpose: l.purpose, parts: l.parts.length, place: l.place })
 
-// Dieselbe Zahlung an einem Tag: Betrag, Gegenseite und Text, gleich in welcher Datei
-const paymentKey = (l: Line): string => JSON.stringify([l.cents, l.name, l.iban, l.purpose, l.parts.length])
-
-// Offene Zeilen, die dieselbe Zahlung meinen können: gleich, oder die eine ist das Gegenstück der anderen
-function paymentsOf<T>(open: readonly OpenLine<T>[]): OpenLine<T>[][] {
-  const parent = new Map<string, string>()
-  const rootOf = (key: string): string => {
-    let at = key
-    for (let up = parent.get(at); up !== undefined; up = parent.get(at)) at = up
-    return at
+// Offene Zeilen, die dieselbe Zahlung meinen: Zu ihnen gibt es eine Frage. `lookOf`: gleich aussehende vergleicht es nur einmal.
+function paymentsOf<T>(open: readonly OpenLine<T>[], lookOf: (l: Line) => string, same: (a: Line, b: Line) => boolean): OpenLine<T>[][] {
+  const groups: { looks: Line[]; lines: OpenLine<T>[] }[] = []
+  for (const lines of groupedBy(open, (o) => lookOf(o.line)).values()) {
+    const [{ line } = assertNever()] = lines
+    const mine = groups.filter((g) => g.looks.some((x) => same(x, line)))
+    for (const g of mine) groups.splice(groups.indexOf(g), 1)
+    groups.push({ looks: [...mine.flatMap((g) => g.looks), line], lines: [...mine.flatMap((g) => g.lines), ...lines] })
   }
-  const lines = new Set(open.map((o) => o.line))
-  for (const { line, other } of open) {
-    if (!other || !lines.has(other)) continue
-    const [a, b] = [rootOf(paymentKey(line)), rootOf(paymentKey(other))]
-    if (a !== b) parent.set(b, a)
-  }
-  return [...groupedBy(open, (o) => rootOf(paymentKey(o.line))).values()]
+  return groups.map((g) => g.lines)
 }
 
 export function planBankImport(
@@ -175,10 +167,10 @@ export function planBankImport(
   const answered = new Map<string, Pick<BankTransaction, 'answerTenancyId' | 'answerAs'>>()
   const accountDecision = new Map<string, { accept: boolean; rental: boolean }>()
   const entryDecision = new Map<string, Extract<ImportDecision, { type: 'entry' }>>()
-  const lineDecision = new Map<string, number>()
+  const lineDecision = new Map<string, number | 'all'>()
   for (const d of decisions) {
     if (d.type === 'account') accountDecision.set(d.iban, { accept: d.accept, rental: d.accept && d.rental === true })
-    else if (d.type === 'line') lineDecision.set(d.key, d.separate ? d.extra ?? Infinity : 0)
+    else if (d.type === 'line') lineDecision.set(d.key, d.separate ? d.extra ?? 'all' : 0)
     else entryDecision.set(d.key, d)
   }
 
@@ -401,31 +393,46 @@ export function planBankImport(
       asked.push(o)
     }
     const counting = [...importOf].filter(([, i]) => typeof i === 'string').map(([l]) => l).concat(added.map((a) => a.line))
+    const formatOf = (l: Line): string | undefined => {
+      const owner = importOf.get(l)
+      return typeof owner === 'string' ? importById.get(owner)?.format : owner?.source.s.format
+    }
+    const texts = new Set([...importOf.keys()].map((l) => `${formatOf(l)}|${textOf(l)}`))
+    // Steht der Text im anderen Format wörtlich so da, ist er dort nicht gekürzt
+    const samePaymentOf = (a: Line, b: Line): boolean => samePayment(a, b, formatOf(a) !== formatOf(b)
+      && (textOf(a) === textOf(b) || (!texts.has(`${formatOf(b)}|${textOf(a)}`) && !texts.has(`${formatOf(a)}|${textOf(b)}`))))
+    const lookOf = (l: Line): string => JSON.stringify([formatOf(l), l.cents, linePlaceOf(l)])
     let asking = 0
-    for (const same of paymentsOf(asked)) {
+    for (const same of paymentsOf(asked, lookOf, samePaymentOf)) {
       const [o = assertNever()] = same
       const key = groupOf.get(o.line) ?? ''
-      const answer = lineDecision.get(key)
+      const given = lineDecision.get(key)
+      // Eine Antwort, die nicht zur Anzahl passt, gilt nicht: Die Frage bleibt, statt dass eine Zahlung zu viel oder zu wenig gilt
+      const answer = given === 'all' ? (same.length === 1 ? 1 : undefined) : given !== undefined && given > same.length ? undefined : given
       if (answer === undefined) {
         asking += same.length
-        const looks = new Set(same.map((x) => paymentKey(x.line)))
-        const others = new Set(same.flatMap((x) => x.other ?? []))
-        const counted = counting.filter((l) => others.has(l) || looks.has(paymentKey(l)))
-        const [other = same.find((x) => x.other)?.other ?? null] = counted
+        const looks = [...new Map(same.map((x) => [lookOf(x.line), x.line])).values()]
+        const counted = counting.filter((l) => looks.some((x) => samePaymentOf(x, l)))
+        // Steht dort ein anderer Text, weiß niemand, ob der Vermieter es mitzählt: Dann nennt die Frage die Stelle, aber keine Zahl
+        const unlike = counted.length > 0 ? null : same.find((x) => x.other && !same.some((y) => y.line === x.other))?.other ?? null
+        const other = counted[0] ?? unlike
         const shown = new Set([o.line, other].map((l) => l && JSON.stringify(linePlaceOf(l))))
         const also = [...new Map([...counted, ...same.map((x) => x.line)].map((l) => [JSON.stringify(linePlaceOf(l)), linePlaceOf(l)]))].flatMap(([look, l]) => (shown.has(look) ? [] : [l]))
         questions.push({
           type: 'line', key, bookingDate: date, amountCents: o.line.cents, count: same.length, ...linePlaceOf(o.line), other: other && linePlaceOf(other),
           // Private Umsätze eines Mischkontos stehen nur in der Tagessumme: Wie oft diese Zahlung darin steckt, weiß niemand
-          ...(isPrivate(account, o.line) ? {} : { counted: counted.length }), ...(also.length > 0 ? { also } : {}),
+          ...(isPrivate(account, o.line) || unlike ? {} : { counted: counted.length }), ...(also.length > 0 ? { also } : {}),
         })
         keep(o, same.length, null)
         continue
       }
-      const extra = Math.min(answer, same.length)
-      news.push(...same.slice(0, extra))
-      settled += same.length - extra
-      for (const x of same.slice(extra)) keep(x, 1, (x.other && importOf.get(x.other)) ?? rows[0]?.importId ?? (added[0] && importOf.get(added[0].line)) ?? null)
+      // Nennt die Bank Kennungen, kommt die Zeile dazu, deren Kennung noch nicht dasteht; sonst brächte die nächste Datei sie noch einmal
+      const refs = new Set(counting.flatMap((l) => l.reference ?? []))
+      const there = (x: OpenLine<StatementPart | null>): boolean => x.line.reference !== null && refs.has(x.line.reference)
+      const inOrder = [...same.filter((x) => !there(x)), ...same.filter(there)]
+      news.push(...inOrder.slice(0, answer))
+      settled += same.length - answer
+      for (const x of inOrder.slice(answer)) keep(x, 1, (x.other && importOf.get(x.other)) ?? rows[0]?.importId ?? (added[0] && importOf.get(added[0].line)) ?? null)
     }
     stillOpen += asking
     if (news.length === 0 && asking === 0 && !differs) unchanged.add(dk)
@@ -645,6 +652,7 @@ export function planBankImport(
         whole: !i.skippedDays?.some((x) => x.day === date && x.foreign) && (showsWholeDay(i.format, i.fromDate, lastDayOf(i), date) || (i.format !== 'csv' && alone !== null && (sheetOf(i)?.page ?? 1) === 1)), numbered: false,
         extents: [{ fromDate: i.fromDate, toDate: i.toDate, loose: false, sheet: sheetOf(i), page: null, opening: i.openingBalanceCents, closing: i.closingBalanceCents }], stored: true, own: ofFile.has(i.id), hidden: hidden.entryCount > 0 ? hidden : null, ids: idsOfImport(i),
         chain: [importChain.get(i.id) ?? null], foreign: date < i.fromDate || date > i.toDate,
+        vague: i.skippedDays?.some((s) => s.known && s.day < i.fromDate && s.day < date) === true,
       }]
     })
     const [first] = segs
@@ -671,7 +679,7 @@ export function planBankImport(
     const { inner, start, format, first: firstSheet } = agreed ? proof : { inner: false, start: null, format: first.format, first: false }
     return [{
       ...first, format, lines: segs.flatMap((x) => x.lines), start, end: start === null ? null : start + rows.reduce((sum, r) => sum + r.creditCents - r.debitCents, 0), inner,
-      chain: segs.flatMap((x) => x.chain), foreign: segs.some((x) => x.foreign),
+      chain: segs.flatMap((x) => x.chain), foreign: segs.some((x) => x.foreign), vague: segs.some((x) => x.vague),
       whole: agreed && (first.whole || inner), balanced: firstSheet, extents: segs.flatMap((x) => x.extents),
       ids: new Set(segs.flatMap((x) => [...x.ids])),
       hidden: segs.flatMap((x) => x.hidden ?? []).reduce<LineSums | null>((a, b) => (a ? addSums(a, b) : b), null),
