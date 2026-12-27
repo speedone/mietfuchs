@@ -159,9 +159,10 @@ import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
 import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
+import { daysOf as daysOfSpans } from './kernel/occupancy.ts'
 import { fmtDay, makeNotice, noticeLevel, type NoticeCode } from './kernel/notices.ts'
 import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, measuredUnitIds, measuresType, meterSegments, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
-import { boundsIn, buildContext, occupiedDays, once, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type ConsumptionByType, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
+import { boundsIn, buildContext, once, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type ConsumptionByType, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
@@ -4362,6 +4363,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
 
   const { inPeriod: tenancies, cost: costTenancies, costIds, part: partTenancies, conflicts: usageConflicts } = ctx.tenancies
+  // Die leeren Tage einer Einheit (vermietet, niemand hält sie), im Zeitraum oder in einem Teil davon: die eine Stelle dafür
+  // ist die Belegung (kernel/occupancy.ts).
+  const vacantDaysOf = (u: { id: string }, within?: Span): number => { const held = ctx.occupancy.byUnit.get(u.id); return held ? daysOfSpans(held.vacant, within) : 0 }
   // #1287: Ein Stellplatz oder Lager ohne Fläche hat im Formular kein Feld für die Heizung (`asksHeatingModel`, #890).
   const noHeatingChoice = (t: TenancyWithUnit): boolean => settlesHeating(t.heatingModel) &&
     garageLike(kindAt(t.unit, t.start, unitById.get(t.unit.parentUnitId ?? '')), false, t.unit.areaM2)
@@ -7074,8 +7078,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (excludedQty !== 0) out.excluded.set(r.id, Math.abs(excludedQty) < Math.abs(left) ? excludedQty : left)
       }
       if (item.roomSplit === 'persons') {
-        const vacancyDays = (r: SnapshotUnit) => (isDwelling(r)
-          ? Math.max(0, diy - occupiedDays(own(r), yFrom, yTo) - (selfOf(r) ? selfDaysOf(r) : 0)) : 0)
+        // Die Tage eines Zimmers, die niemand hält und die nicht Eigennutzung sind: sein Leerstand und, anders als beim
+        // Personenschlüssel des Hauses, auch seine Tage außerhalb. Beide zählen in der Basis mit den Personen eines
+        // Leerstandstags; der Teil außerhalb steht danach als `excluded` unter „außerhalb der Abrechnungseinheit“.
+        const vacancyDays = (r: SnapshotUnit) => (isDwelling(r) ? vacantDaysOf(r) + usageIn(r).outside : 0)
         const persons = rooms.map((r) => {
           const ts = own(r).map((t) => ({ t, pd: personDaysInPeriod(t, yFrom, yTo) }))
           const self = selfOf(r) ? selfPersonsOf(r) * selfDaysOf(r) : 0
@@ -7215,8 +7221,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const pd = new Map(basis.partTenancies.map((t) => [t.id, segsOf(t.unit).reduce((a, seg) => a + personDaysInPeriod(t, seg.from, seg.to), 0)]))
           const selfPD = basis.selfUnits.reduce((a, u) => a + selfPersonsOf(u) * segsOf(u).reduce((x, seg) => x + daysIn(u, 'eigen', seg), 0), 0)
           const vacancies: Vacancy[] = basis.vacancies.flatMap((v) => {
-            const ts = (usageIn(v.unit).phased ? costTenancies : tenancies).filter((t) => t.unitId === v.unit.id)
-            const days = segsOf(v.unit).reduce((a, seg) => a + Math.max(0, daysIn(v.unit, 'vermietet', seg) - occupiedDays(ts, seg.from, seg.to)), 0)
+            const days = segsOf(v.unit).reduce((a, seg) => a + vacantDaysOf(v.unit, seg), 0)
             return days > 0 ? [{ ...v, days, personDays: days * v.persons }] : []
           })
           const occupied = [...pd.values()].reduce((a, x) => a + x, 0) + selfPD
