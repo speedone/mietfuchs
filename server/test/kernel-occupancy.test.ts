@@ -9,7 +9,7 @@ const YEAR: Span = { from: '2025-01-01', to: '2025-12-31' }
 const unit = (id: string, over: Partial<OccupancyUnit> = {}): OccupancyUnit => ({ id, participates: true, ...over })
 const tenancy = (id: string, unitId: string, start: string, end: string | null = null): OccupancyTenancy => ({ id, unitId, start, end })
 const one = (u: OccupancyUnit, tenancies: OccupancyTenancy[], period: Span = YEAR): UnitOccupancy =>
-  occupancyOf({ period, units: [u], tenancies }).get(u.id) ?? assert.fail('keine Belegung')
+  occupancyOf({ period, units: [u], tenancies }).byUnit.get(u.id) ?? assert.fail('keine Belegung')
 const plain = (spans: readonly Span[]): string[] => spans.map((s) => `${s.from} bis ${s.to}`)
 const held = (o: UnitOccupancy): [string, number][] => holdersOf(o).map((h) => [h.holder.kind === 'tenancy' ? h.holder.tenancyId : h.holder.kind, daysOf(h.spans)])
 
@@ -71,13 +71,13 @@ test('Überschneidung zählt die ganze Zeit der Mietverhältnisse, nicht nur ihr
 })
 
 test('Ränder: ohne Tag im Bereich kein Aufenthalt; ein leeres Ende heißt offen; eine fremde Einheit zählt nirgends', () => {
-  const all = occupancyOf({
+  const { byUnit: all } = occupancyOf({
     period: YEAR, units: [unit('a')],
     tenancies: [tenancy('frueher', 'a', '2020-01-01', '2024-12-31'), tenancy('spaeter', 'a', '2026-01-01'), tenancy('fremd', 'weg', '2020-01-01'), tenancy('leer', 'a', '2025-12-01', '')],
   })
   assert.deepEqual([...all.keys()], ['a'])
   const o = all.get('a') ?? assert.fail('keine Belegung')
-  assert.deepEqual(o.stays.map((s) => [s.tenancyId, s.own]), [['leer', { from: '2025-12-01', to: '2025-12-31' }]])
+  assert.deepEqual(o.stays.map((s) => [s.tenancy.id, s.own]), [['leer', { from: '2025-12-01', to: '2025-12-31' }]])
   assert.deepEqual(held(o), [['leer', 31], ['vacant', 334]])
 })
 

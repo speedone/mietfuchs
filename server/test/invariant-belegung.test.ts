@@ -49,7 +49,7 @@ const snapshots = (seed: number): Snapshot[] => {
   const bases = [distributionStock(seed).snapshot, roomStock(seed).snapshot]
   return [...bases, ...bases.map((s, i) => shaken(s, seed * 2 + i))]
 }
-const occupancyIn = (s: Snapshot): ReadonlyMap<string, UnitOccupancy> => occupancyOf({ period: s.period, units: s.units, tenancies: s.tenancies })
+const occupancyIn = (s: Snapshot): ReadonlyMap<string, UnitOccupancy> => occupancyOf({ period: s.period, units: s.units, tenancies: s.tenancies }).byUnit
 const text = (spans: readonly Span[]): string => spans.map((x) => `${x.from}..${x.to}`).join(' ')
 
 test('Belegung gleich dem Kontext der Abrechnung: Mietverhältnisse, Kostentage, Konflikte, Leerstand, Zähler', () => {
@@ -66,10 +66,10 @@ test('Belegung gleich dem Kontext der Abrechnung: Mietverhältnisse, Kostentage,
       seen.stays += stays.length
 
       // Mietverhältnisse im Zeitraum, mit ihren Tagen
-      assert.deepEqual(new Map(stays.map(({ stay }) => [stay.tenancyId, spanDays(stay.own)])), new Map(ctx.tenancies.inPeriod.map((t) => [t.id, t.days])), `${where}: Mietverhältnisse im Zeitraum`)
+      assert.deepEqual(new Map(stays.map(({ stay }) => [stay.tenancy.id, spanDays(stay.own)])), new Map(ctx.tenancies.inPeriod.map((t) => [t.id, t.days])), `${where}: Mietverhältnisse im Zeitraum`)
       // Kostentage: welche Mietverhältnisse Kosten tragen, an welchen Tagen
       const costNow = new Map(ctx.tenancies.cost.map((t) => [t.id, { span: boundsIn(t, period), days: t.days }]))
-      const costThen = new Map(stays.flatMap(({ stay }) => (stay.cost ? [[stay.tenancyId, { span: stay.cost, days: spanDays(stay.cost) }] as const] : [])))
+      const costThen = new Map(stays.flatMap(({ stay }) => (stay.cost ? [[stay.tenancy.id, { span: stay.cost, days: spanDays(stay.cost) }] as const] : [])))
       assert.deepEqual(costThen, costNow, `${where}: Kostentage`)
       assert.deepEqual(ctx.tenancies.part.map((t) => t.id).sort(), [...costThen.keys()].sort(), `${where}: Mietverhältnisse mit Abrechnung`)
       seen.cut += stays.filter(({ stay }) => stay.cost !== null && spanDays(stay.cost) < spanDays(stay.own)).length
@@ -86,7 +86,7 @@ test('Belegung gleich dem Kontext der Abrechnung: Mietverhältnisse, Kostentage,
 
         // Konflikte mit der Nutzung meldet der Kontext nur bei einem Wechsel im Zeitraum (ohne Wechsel: Fall unten).
         const conflictsNow = ctx.tenancies.conflicts.filter((c) => c.t.unitId === o.unitId).map((c) => [c.t.id, c.days, c.later])
-        const conflictsThen = o.stays.flatMap((s) => { const c = conflictOf(s); return c.notRented + c.later > 0 ? [[s.tenancyId, c.notRented, c.later]] : [] })
+        const conflictsThen = o.stays.flatMap((s) => { const c = conflictOf(s); return c.notRented + c.later > 0 ? [[s.tenancy.id, c.notRented, c.later]] : [] })
         if (usage.phased) assert.deepEqual(conflictsThen, conflictsNow, `${at}: Konflikte`)
         else assert.deepEqual(conflictsNow, [], `${at}: Konflikt ohne Wechsel`)
         seen.conflicts += conflictsNow.length
@@ -141,9 +141,9 @@ test('Belegung gleich der Besitzzeit: Kostentage und leere Tage, im Zeitraum als
         const o = occupancy.get(u.id) ?? assert.fail('keine Belegung')
         const at = `Startwert ${seed}, Bestand ${k}, Einheit ${u.id}`
         const own = snapshot.tenancies.filter((t) => t.unitId === u.id)
-        assert.deepEqual(new Map(o.stays.map((s) => [s.tenancyId, s.cost])), new Map(own.flatMap((t) => (o.stays.some((s) => s.tenancyId === t.id) ? [[t.id, costDays(t, u, year)] as const] : []))), `${at}: Kostentage`)
+        assert.deepEqual(new Map(o.stays.map((s) => [s.tenancy.id, s.cost])), new Map(own.flatMap((t) => (o.stays.some((s) => s.tenancy.id === t.id) ? [[t.id, costDays(t, u, year)] as const] : []))), `${at}: Kostentage`)
         // Ohne Tag im Jahr kennt auch die Besitzzeit keinen Kostentag.
-        for (const t of own) if (!o.stays.some((s) => s.tenancyId === t.id)) assert.equal(costDays(t, u, year), null, `${at}: ${t.id}`)
+        for (const t of own) if (!o.stays.some((s) => s.tenancy.id === t.id)) assert.equal(costDays(t, u, year), null, `${at}: ${t.id}`)
         assert.equal(text(union(vacantRanges(u, snapshot.tenancies, year, year))), text(o.vacant), `${at}: leere Tage`)
         compared++
       }
@@ -190,7 +190,7 @@ test('Nötige Tage eines Zählers: wer wohnt, nicht wer hält; eine Überschneid
 test('Ein leeres Ende (alter Bestand) heißt überall offen: Abrechnung, Besitzzeit, Belegung', () => {
   const u = unit('a')
   const t = tenancy('A', 'a', { start: '2025-03-01', end: '' })
-  const o = of(occupancyOf({ period: YEAR, units: [u], tenancies: [t] }), 'a')
+  const o = of(occupancyOf({ period: YEAR, units: [u], tenancies: [t] }).byUnit, 'a')
   assert.deepEqual(o.stays.map((s) => s.cost), [{ from: '2025-03-01', to: '2025-12-31' }])
   assert.equal(buildContext(snapshotOf(source({ units: [u], tenancies: [t] }), 2025), createLawLog()).tenancies.cost[0]?.days, 306)
   assert.deepEqual(costDays(t, u, YEAR), { from: '2025-03-01', to: '2025-12-31' })
@@ -201,7 +201,7 @@ test('Unterschied: Ein Mietverhältnis mit leerem Ende hält seine Tage, übersc
   // A ohne Ende ('' aus einem alten Bestand), B ab 01.07.: Beide halten ab Juli, 184 Tage doppelt. `tenancyOverlaps`
   // (shared/tenancyOverlap.ts, auch die Rückfrage beim Speichern) kennt als offen nur `null` und findet kein Paar; die
   // Abrechnung meldet deshalb `tenancy.overlap` nicht. Hier nur festgehalten.
-  const o = of(occupancyOf({ period: YEAR, units: [unit('a')], tenancies: [tenancy('A', 'a', { end: '' }), tenancy('B', 'a', { start: '2025-07-01' })] }), 'a')
+  const o = of(occupancyOf({ period: YEAR, units: [unit('a')], tenancies: [tenancy('A', 'a', { end: '' }), tenancy('B', 'a', { start: '2025-07-01' })] }).byUnit, 'a')
   assert.deepEqual(o.stays.map((s) => (s.cost ? spanDays(s.cost) : 0)), [365, 184])
   assert.deepEqual(o.overlaps, [])
   assert.deepEqual(tenancyOverlaps([tenancy('A', 'a', { end: null }), tenancy('B', 'a', { start: '2025-07-01' })]).length, 1)
@@ -210,6 +210,6 @@ test('Unterschied: Ein Mietverhältnis mit leerem Ende hält seine Tage, übersc
 test('Unterschied: Ohne die Einheit (gelöscht) trägt ein Mietverhältnis in der Besitzzeit seine ganze Zeit, in der Belegung steht es nirgends', () => {
   const t = tenancy('A', 'weg', { end: '2025-06-30' })
   assert.deepEqual(costDays(t, undefined, YEAR), { from: '2025-01-01', to: '2025-06-30' })
-  assert.equal(occupancyOf({ period: YEAR, units: [], tenancies: [t] }).size, 0)
+  assert.equal(occupancyOf({ period: YEAR, units: [], tenancies: [t] }).byUnit.size, 0)
   assert.deepEqual(buildContext(snapshotOf(source({ tenancies: [t] }), 2025), createLawLog()).tenancies.inPeriod, [])
 })

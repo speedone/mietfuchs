@@ -35,9 +35,7 @@ const namesCalc = (file: string, source: string): boolean => [...source.matchAll
 
 // Bausteine, die noch niemand liest (ein Schritt des Umbaus baut sie erst neben das Bestehende). Bis calc.ts sie
 // einbindet, prüft dieser Test ihre Zeitlogik selbst; mit dem ersten Leser fällt der Eintrag.
-const NOT_YET_READ: Record<string, string> = {
-  'server/src/kernel/occupancy.ts': 'Schritt 8 (#1345), Commit 1: die Belegung steht neben den heutigen Stellen, umgestellt wird danach',
-}
+const NOT_YET_READ: Record<string, string> = {}
 
 const kernelFiles = fs.readdirSync(path.join(ROOT, 'server/src/kernel')).filter((f) => f.endsWith('.ts')).map((f) => `server/src/kernel/${f}`).sort()
 
