@@ -113,17 +113,22 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   ihren Ausschnitt.
 - **Doppelte Zahlung aus CSV oder Tagesbericht** (#1404, `repeatedIn`): Zeilen aus diesen Dateien einfach mitzuzählen, meldet
   gesunde Konten (Nachgebuchtes steht dort am Buchungstag, in den Salden erst im nächsten Auszug). Genannt wird deshalb nur, was
-  sich genau erklärt: Der Auszug geht in keiner Lesart seiner Salden auf (`readingsOf`: ohne ersten oder letzten Tag,
+  sich genau erklärt: Der Auszug geht in keiner Lesart seiner Salden auf (`balancesOf`: ohne ersten oder letzten Tag,
   zurückdatiert), und die Differenz ist der Betrag eines Umsatzes, der mehrfach gleich dasteht. Gegenprobe für zwei echte gleiche,
   von denen die Bank einen später bucht: Geht der nächste Auszug nicht auf, bleibt es ungesagt; in den letzten zwei Wochen des
   jüngsten Auszugs wartet die Aussage. Neben Tagesauszügen entscheidet der längere. Ungesagt bleiben zwei verschiedene doppelte
   Zahlungen in einem Auszug und private auf dem Mischkonto. Der Zufallslauf in bank-coverage.test.ts vergleicht gesunde Konten mit
   der Aussage ohne diese Regel (`INV_ROUNDS` für lange Läufe). Zurückzunehmen ist hier die CSV-Datei, nicht der Auszug
   (`candidate.fileName`).
+- **Auszug ohne neue Umsätze** (#1437): Kennt das Konto seine Tage schon aus einer CSV-Datei oder einem Tagesbericht, steht er trotzdem als
+  Import da, denn nur seine Salden belegen „lückenlos“. Nicht, wenn andere Auszüge mit Salden jeden seiner Tage enthalten. So ein
+  Import hat keine Tagessummen: Zurückgenommen, nimmt er nur die Salden mit. Beim Abgleich der Umsätze (`bringing` in
+  `bank/importPlan.ts`) redet er nicht mit, sonst fragte dieselbe Datei beim zweiten Mal anders. Dass jede Reihenfolge dasselbe ergibt,
+  prüft die Invariante in bank-import-plan.test.ts (`INV_ROUNDS`).
 - **Abgelehnte Auszüge** (#1409, `bank_refused_statements`): Scheitert die Saldenprobe, schreibt das Einlesen Datei und Zeitraum ans
   Konto. Fehlen kann daraus nur etwas an Tagen, die kein anderer Auszug mit Salden deckt, denn dessen Salden gehen mit allen
   Umsätzen auf; `openPeriod` entscheidet danach, ob der Hinweis entsteht, kürzt seinen Zeitraum und nimmt ihn weg. CSV und Tagesbericht belegen
-  nichts, dafür gibt es „Erledigt“. Es zählt auch ein Auszug, der nichts Neues bringt und deshalb nicht als Import dasteht. Kein
+  nichts, dafür gibt es „Erledigt“. Kein
   Hinweis entsteht, wo das Konto unbekannt oder die Datei gar nicht lesbar ist, und solange nur die Vorschau lief.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll

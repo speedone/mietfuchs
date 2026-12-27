@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readMt940 } from '../src/bank/mt940.ts'
 import { fingerprintOf, type BankEntry, type BankReadResult, type BankStatement } from '../src/bank/statement.ts'
-import { coverageOf } from '../src/bank/coverage.ts'
+import { addIsoDays, coverageOf } from '../src/bank/coverage.ts'
 import { importToken, MISSING_DAY_STATEMENT, planBankImport, type ImportDecision, type ImportPlan } from '../src/bank/importPlan.ts'
 import type { BankAccount, BankStock } from '../src/bank/model.ts'
 
@@ -488,4 +488,63 @@ test('7 MT940: „IBAN+“ eines anderen eigenen Kontos bei einem Eingang ist ei
   const p = planBankImport(readMt940(text), stock({ ownIbans: [OTHER] }), [], { sha256: 'o', name: 'a.sta' }, counter('o'), '2025-07-01T08:00:00Z')
   assert.equal(p.questions.length, 0)
   assert.equal(p.writes.days[0]?.creditCents, 12000)
+})
+
+// #1437: Ob zuerst die CSV-Dateien oder zuerst die Auszüge eingelesen sind, ändert weder die Umsätze noch die Aussage am Konto, auch nicht mit
+// einer Zeile, die eine CSV-Datei doppelt zeigt (#1404) oder nach einem abgelehnten Auszug (#1409). Zurücknehmen lässt sich der Auszug,
+// der nur Salden brachte, ohne dass ein Umsatz fehlt.
+test('#1437 Invariante: jede Reihenfolge von CSV-Dateien und Auszügen ergibt dieselbe Aussage und dieselben Umsätze', () => {
+  let state = 1437
+  const rnd = (): number => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ (t + t)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  const MONTHS = [['2025-05-01', '2025-05-31'], ['2025-06-01', '2025-06-30'], ['2025-07-01', '2025-07-31']] as const
+  const seen = { gapless: 0, named: 0, silent: 0, balancesOnly: 0, refused: 0 }
+  for (let round = 0; round < Number(process.env.INV_ROUNDS ?? 600); round++) {
+    const truth = MONTHS.flatMap(([from]) => [entry(addIsoDays(from, int(0, 6)), 85000), ...Array.from({ length: int(0, 6) }, (_, k) => entry(addIsoDays(from, int(0, 29)), (rnd() < 0.6 ? -1 : 1) * int(1, 90000), { purpose: `Umsatz ${from} ${k}` }))])
+      .sort((a, b) => (a.bookingDate < b.bookingDate ? -1 : a.bookingDate > b.bookingDate ? 1 : 0))
+    const within = (from: string, to: string): BankEntry[] => truth.filter((e) => from <= e.bookingDate && e.bookingDate <= to)
+    const balance = (before: string): number => truth.reduce((sum, e) => (e.bookingDate < before ? sum + e.amountCents : sum), 500000)
+    const booked = (from: string, to: string): BankStatement => statement(within(from, to), { fromDate: from, toDate: to, openingBalanceCents: balance(from), closingBalanceCents: balance(addIsoDays(to, 1)) })
+    type File = { sha: string; statement: BankStatement }
+    const statements: File[] = MONTHS.slice(0, int(1, 3)).map(([from, to]) => ({ sha: `auszug-${from}`, statement: booked(from, to) }))
+    if (rnd() < 0.2) statements.push({ sha: 'tag', statement: booked('2025-05-12', '2025-05-12') })
+    // Ein Auszug, der über den Juni nicht aufgeht
+    const refusal = rnd() < 0.3
+    if (refusal) statements.push({ sha: 'kaputt', statement: { ...booked('2025-06-01', '2025-06-30'), closingBalanceCents: -1 } })
+    const lists: File[] = [['2025-05-01', addIsoDays('2025-06-10', int(0, 50))] as const].map(([from, to]) => ({ sha: 'csv', statement: statement(within(from, to), { format: rnd() < 0.7 ? 'csv' : 'camt.052', createdAt: '2025-08-01', fromDate: null, toDate: null, openingBalanceCents: null, closingBalanceCents: null }) }))
+    const double = rnd() < 0.5
+    if (double) for (const { statement: s } of lists) { const e = s.entries[int(0, s.entries.length - 1)]; if (e) s.entries.splice(s.entries.indexOf(e), 0, { ...e }) }
+    const shuffled = [...statements, ...lists].map((f) => ({ f, at: rnd() })).sort((a, b) => a.at - b.at).map((x) => x.f)
+    const results = [[...statements, ...lists], [...lists, ...statements], shuffled].map((files) => {
+      let s = stock({ accounts: [account('rental')], refused: [] })
+      for (const { sha, statement: one } of files) {
+        const file = (decisions: ImportDecision[]): ImportPlan => planBankImport(read(one), s, decisions, { sha256: sha, name: sha }, counter(sha), '2025-08-01T08:00:00Z')
+        const p = file(file([]).questions.flatMap((q) => (q.type === 'line' ? [{ type: 'line' as const, key: q.key, separate: true }] : [])))
+        if (p.summary.balances) {
+          seen.balancesOnly++
+          assert.deepEqual([p.writes.days, p.writes.transactions, p.writes.imports.length], [[], [], 1], `Runde ${round}`)
+        }
+        const { removeIds = [], add = [] } = p.writes.refused ?? {}
+        s = { ...apply(s, p), refused: [...(s.refused ?? []).filter((r) => !removeIds.includes(r.id)), ...add] }
+      }
+      return {
+        order: files.map((f) => f.sha),
+        said: { coverage: coverageOf(s.imports, s.days, new Set(), s.transactions), refused: (s.refused ?? []).map((r) => [r.fromDate, r.toDate]), rows: s.transactions.map((t) => `${t.bookingDate} ${t.amountCents} ${t.purpose}`).sort() },
+      }
+    })
+    const [first = assert.fail()] = results
+    for (const r of results) assert.deepEqual(r.said, first.said, `Runde ${round}: ${r.order.join(', ')} gegen ${first.order.join(', ')}`)
+    const { coverage, refused } = first.said
+    if (refused.length > 0) seen.refused++
+    if (!double) assert.ok(coverage && 'from' in coverage, `Runde ${round}: ${JSON.stringify(coverage)}`)
+    if (coverage && 'from' in coverage) seen[double ? 'silent' : 'gapless']++
+    else seen.named++
+  }
+  if (process.env.INV_ROUNDS) console.log(seen)
+  assert.ok(Object.values(seen).every((n) => n > 20), JSON.stringify(seen))
 })
