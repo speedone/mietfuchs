@@ -15,6 +15,7 @@
 // ist nichts zu sagen (`null`).
 
 import { compareText } from '../apportion.ts'
+import { purposeKey } from './statement.ts'
 import type { BankForeignDay, BankOpenDays } from '../../../shared/types.ts'
 import type { BankDay, BankImport, BankTransaction } from './model.ts'
 
@@ -25,7 +26,8 @@ export const addIsoDays = (date: string, days: number): string =>
 // `unbalanced` (#1384): Die Auszüge schließen aneinander an (`chain`), aber in einem ergeben Anfangssaldo plus eingelesene Umsätze
 // nicht den Endsaldo; `differenceCents` ist das Eingelesene minus das laut Salden Erwartete. **Das Vorzeichen sagt nicht, ob etwas
 // fehlt oder doppelt dasteht**: Ein fehlender Ausgang macht es positiv wie ein doppelter Eingang. `candidate`: siehe `candidateOf`.
-export type Unbalanced = { fromDate: string; toDate: string; fileName: string; differenceCents: number; candidate?: { bookingDate: string; count: number } }
+// Mit `fileName` am `candidate` (#1404) kam mindestens eine der gleichen Zeilen aus dieser CSV-Datei oder diesem Tagesbericht (`repeatedIn`).
+export type Unbalanced = { fromDate: string; toDate: string; fileName: string; differenceCents: number; candidate?: { bookingDate: string; count: number; fileName?: string } }
 export type Coverage = { from: string; to: string } | { gapAfter: string; gapBefore: string; overlapping?: true } | { unbalanced: Unbalanced; chain: { from: string; to: string } } | { lost: Lost }
 // Tage, die nur ein inzwischen zurückgenommener Import gebracht hatte (#1403); `fileName`: ein vorhandener Import, dessen Datei sie enthält
 export type Lost = { days: string[]; fileName: string }
@@ -51,8 +53,36 @@ type DayIndex = {
   late: readonly BankImport[]
   skipping: readonly BankImport[]
   byClosing: ReadonlyMap<number, readonly BankImport[]>
+  repeated: readonly Repeated[]
 }
-function indexDays(imports: readonly BankImport[], days: readonly DaySum[]): DayIndex {
+type Row = Pick<BankTransaction, 'bookingDate' | 'amountCents' | 'purpose' | 'counterpartyName' | 'counterpartyIban' | 'importId'>
+// Derselbe Umsatz mehrfach (Tag, Betrag, Gegenseite), mindestens einmal aus einem Import ohne Salden. Den Text vergleicht es nur, wo die
+// Gegenseite fehlt: Eine CSV-Datei schreibt ihn oft anders als der Auszug.
+type Repeated = { date: string; cents: number; count: number; fileName: string; importIds: readonly string[] }
+const withoutBalances = (i: BankImport): boolean => i.format === 'csv' || i.format === 'camt.052' || i.openingBalanceCents === null || i.closingBalanceCents === null
+function sameParty(a: Row, b: Row): boolean {
+  if (a.counterpartyIban !== null && b.counterpartyIban !== null) return a.counterpartyIban === b.counterpartyIban
+  const [x, y] = [purposeKey(a.counterpartyName ?? ''), purposeKey(b.counterpartyName ?? '')]
+  return x !== '' && y !== '' ? x.startsWith(y) || y.startsWith(x) : purposeKey(a.purpose) === purposeKey(b.purpose)
+}
+function repeatedOf(rows: readonly Row[], byId: ReadonlyMap<string, BankImport>): Repeated[] {
+  const groups = new Map<string, Row[][]>()
+  for (const r of rows) {
+    const key = `${r.bookingDate}|${r.amountCents}`
+    const parties = groups.get(key) ?? []
+    const same = parties.find((list) => list.some((o) => sameParty(o, r)))
+    if (same) same.push(r)
+    else parties.push([r])
+    groups.set(key, parties)
+  }
+  return [...groups.values()].flat().flatMap((same) => {
+    const [first] = same
+    // Der zuletzt gespeicherte Umsatz ist der, der dazukam
+    const source = same.map((r) => byId.get(r.importId)).findLast((o) => o !== undefined && (o.format === 'csv' || o.format === 'camt.052'))
+    return first && same.length > 1 && source ? [{ date: first.bookingDate, cents: first.amountCents, count: same.length, fileName: source.fileName, importIds: same.map((r) => r.importId) }] : []
+  })
+}
+function indexDays(imports: readonly BankImport[], days: readonly DaySum[], rows: readonly Row[]): DayIndex {
   const sorted = [...days].sort((a, b) => compareText(a.date, b.date))
   // Die erste Stelle, deren Tag nicht vor `date` liegt (`after`: nicht bei oder vor `date`)
   const position = (date: string, after: boolean): number => {
@@ -84,6 +114,7 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[]): Day
     late: imports.filter((i) => lateIds.has(i.id)),
     skipping: imports.filter((i) => i.skippedDays?.some((x) => !x.known)),
     byClosing,
+    repeated: repeatedOf(rows, byId),
   }
 }
 
@@ -91,12 +122,16 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[]): Day
 // sich nicht sicher sagen lässt. **Kein Fehlalarm geht vor**: Der erste Tag darf fehlen (Anfangssaldo auf dem Vortag), der
 // letzte ebenso (Ende um 00:00 Uhr steht als Folgetag da). Unsicher ist es, sobald im Zeitraum etwas steht, das nicht aus einem
 // Auszug mit Salden stammt (CSV, Tagesbericht: dort kann Vorgemerktes stehen), etwas nachgebucht ist, ein Import einen Tag
-// ausgelassen hat oder ein Import ohne Buchungstage dasteht (Fassung vor den Tagessummen).
+// ausgelassen hat oder ein Import ohne Buchungstage dasteht (Fassung vor den Tagessummen). Steht nur etwas aus einer CSV-Datei oder
+// einem Tagesbericht dort, kann `repeatedIn` trotzdem eine doppelte Zahlung nennen (#1404).
 // Eine nicht übernommene Buchung in fremder Währung, deren Tag außerhalb des Auszugs liegt (#1387), fehlt mit genau ihrem Rest.
-function unbalancedOf(i: BankImport, index: DayIndex): number | null {
+type Off = Pick<Unbalanced, 'differenceCents' | 'candidate'>
+function unbalancedOf(i: BankImport, index: DayIndex): Off | null {
   if (i.openingBalanceCents === null || i.closingBalanceCents === null) return null
   const inRange = (date: string): boolean => compareText(i.fromDate, date) <= 0 && compareText(date, i.toDate) <= 0
-  if (index.skipping.some((o) => (o.skippedDays ?? []).some((x) => !x.known && inRange(x.day)))) return null
+  const skipping = index.skipping.filter((o) => (o.skippedDays ?? []).some((x) => !x.known && inRange(x.day)))
+  // Was eine CSV-Datei oder ein Tagesbericht an diesen Tagen ausließ, bringt der Auszug selbst
+  if (skipping.some((o) => o.format !== 'csv' && o.format !== 'camt.052')) return null
   // Nachgebuchtes steht mit seinem Buchungstag da, die Bank hat es aber an einem Tag im Zeitraum seines Imports gebucht. Jeder
   // Auszug, der diesen Zeitraum berührt, kann den Umsatz in seinen Salden haben, ohne dass er an einem seiner Tage steht: der
   // Import selbst und jeder überlappende, über den der Umsatz zuerst eingelesen wurde oder der ihn nur bestätigt hat.
@@ -107,11 +142,13 @@ function unbalancedOf(i: BankImport, index: DayIndex): number | null {
   // Miete eine Woche früher); deshalb bleibt es dabei.
   if (index.late.some((o) => compareText(o.fromDate, i.toDate) <= 0 && compareText(i.fromDate, o.toDate) <= 0)) return null
   const within = index.between(i.fromDate, i.toDate)
+  let unsure = skipping.length > 0
   for (const d of within) {
     const owner = index.byId.get(d.importId)
-    if (!owner || owner.format === 'csv' || owner.format === 'camt.052' || owner.openingBalanceCents === null || owner.closingBalanceCents === null) return null
-    if (compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0) return null
+    if (!owner || compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0) return null
+    unsure ||= withoutBalances(owner)
   }
+  if (unsure) return repeatedIn(i, within, index)
   const expected = i.closingBalanceCents - i.openingBalanceCents
   const rest = foreignRestOf(i)
   const net = (list: readonly DaySum[]): number => list.reduce((sum, d) => sum + d.creditCents - d.debitCents, 0)
@@ -134,7 +171,57 @@ function unbalancedOf(i: BankImport, index: DayIndex): number | null {
     const after = within.filter((d) => compareText(d.date, o.toDate) > 0)
     if (net(after) === expected || net(after.filter((d) => d.date !== i.toDate)) === expected) return null
   }
-  return net(within) - expected
+  return { differenceCents: net(within) - expected }
+}
+
+// Die Differenz eines Auszugs in jeder Lesart seiner Salden: ohne den ersten Tag (Anfangssaldo auf dem Vortag), ohne den letzten (Ende
+// um 00:00 Uhr) und zurückdatiert an einen früheren Endsaldo. `from`, `to`: die Tage, die dabei zählen.
+// Was der Auszug selbst gebracht hat, stand in seiner Datei und zählt immer: Sonst verdeckte die Miete vom Ersten eine gleich hohe doppelte.
+function balancesOf(i: BankImport, within: readonly DaySum[], index: DayIndex): { from: string; to: string; off: number }[] {
+  const expected = (i.closingBalanceCents ?? 0) - (i.openingBalanceCents ?? 0)
+  const back = (index.byClosing.get(i.openingBalanceCents ?? NaN) ?? []).filter((o) => o.id !== i.id && compareText(o.toDate, i.fromDate) >= 0 && compareText(o.toDate, i.toDate) < 0)
+  // Bringt der Auszug an seinem ersten oder letzten Tag selbst etwas, gehört der ganze Tag zu ihm
+  const brought = (date: string): boolean => within.some((d) => d.importId === i.id && d.date === date)
+  const starts = [i.fromDate, ...new Set([...(brought(i.fromDate) ? [] : [i.fromDate]), ...back.map((o) => o.toDate)].map((d) => addIsoDays(d, 1)))]
+  const ends = [i.toDate, ...(brought(i.toDate) ? [] : [addIsoDays(i.toDate, -1)])]
+  return starts.flatMap((from) => ends.map((to) => ({
+    from, to, off: within.reduce((sum, d) => (d.importId === i.id || (compareText(from, d.date) <= 0 && compareText(d.date, to) <= 0) ? sum + d.creditCents - d.debitCents : sum), -expected),
+  })))
+}
+
+// Stehen im Zeitraum Zeilen aus einer CSV-Datei oder einem Tagesbericht (#1404), sagt eine Differenz allein nichts: Dort steht
+// Nachgebuchtes an seinem Buchungstag, in den Salden erst im nächsten Auszug. Gemeldet wird nur, was sich genau erklärt: Der Auszug geht
+// in keiner Lesart auf, und die Differenz ist der Betrag eines Umsatzes, der mehrfach gleich dasteht. Zwei echte gleiche, von denen die
+// Bank einen erst später gebucht hat, verrät der spätere Auszug: Er geht ohne sie nicht auf. In den letzten zwei Wochen eines Auszugs
+// wartet die Aussage deshalb, bis ein späterer da ist. **Bekannte Grenzen**: Zwei verschiedene doppelte Zahlungen im selben Auszug
+// und private eines Mischkontos (nur in der Tagessumme) bleiben ungesagt.
+const LATE_DAYS = 14 // länger bucht eine Bank kaum nach
+function repeatedIn(i: BankImport, within: readonly DaySum[], index: DayIndex): Off | null {
+  if (!index.repeated.some((r) => compareText(i.fromDate, r.date) <= 0 && compareText(r.date, i.toDate) <= 0)) return null
+  const balances = balancesOf(i, within, index)
+  const rest = foreignRestOf(i)
+  if (balances.some((r) => r.off === 0 || r.off === -rest)) return null
+  const others = [...index.byId.values()].filter((o) => o.id !== i.id && !withoutBalances(o))
+  for (const { from, to, off } of balances) {
+    const [found, ...more] = index.repeated.filter((r) => r.cents === off && compareText(from, r.date) <= 0 && compareText(r.date, to) <= 0)
+    if (!found || more.length > 0) continue
+    const settledBy = addIsoDays(found.date, LATE_DAYS)
+    if (compareText(i.toDate, settledBy) < 0 && !others.some((o) => compareText(settledBy, o.toDate) <= 0)) continue
+    // Neben einem längeren über dieselben Tage (Tagesauszug neben Monatsauszug) entscheidet der längere
+    if (others.some((o) => compareText(o.fromDate, i.fromDate) <= 0 && compareText(i.toDate, o.toDate) < 0)) return null
+    // Der nächste Auszug geht selbst nicht auf (ihm fehlt dann oft genau dieser Betrag), oder ein anderer mit dieser Zahlung geht auf:
+    // Dann können es zwei echte sein
+    if (others.some((o) => {
+      if (compareText(o.toDate, found.date) < 0) return false
+      const all = balancesOf(o, index.between(o.fromDate, o.toDate), index)
+      const even = all.filter((r) => r.off === 0)
+      // Deckt er den Tag selbst (nicht nur als Vortag), steht der doppelte auch in ihm
+      if (even.length === 0) return (compareText(o.fromDate, settledBy) <= 0 || all.some((r) => r.off === -off)) && !(compareText(o.fromDate, found.date) < 0 && found.date !== i.fromDate && all.some((r) => r.off === off))
+      return found.importIds.includes(o.id) || even.some((r) => compareText(r.from, found.date) <= 0 && compareText(found.date, r.to) <= 0)
+    })) continue
+    return { differenceCents: off, candidate: { bookingDate: found.date, count: found.count, fileName: found.fileName } }
+  }
+  return null
 }
 
 // Was laut den Salden auf die nicht übernommenen Buchungen in fremder Währung entfällt (#1387); 0, wenn keine oder unbekannt
@@ -172,9 +259,9 @@ function joinsInOverlap(earlier: BankImport, later: BankImport, index: DayIndex)
 
 // `days`: die Tagessummen aller Importe des Kontos, private Umsätze eingeschlossen; ohne sie gilt jede teilweise Überlappung als
 // Lücke, und ob die Auszüge mit ihren Umsätzen aufgehen, bleibt ungeprüft. `explained`: Importe, zu denen schon die Meldung über
-// doppelte Umsätze (#1324) sagt, was los ist; ein Sachverhalt, eine Meldung.
-export function coverageOf(imports: readonly BankImport[], given?: readonly DaySum[], explained: ReadonlySet<string> = new Set()): Coverage | null {
-  const index = indexDays(imports, given ?? [])
+// doppelte Umsätze (#1324) sagt, was los ist; ein Sachverhalt, eine Meldung. `rows`: die einzeln gespeicherten Umsätze des Kontos (#1404).
+export function coverageOf(imports: readonly BankImport[], given?: readonly DaySum[], explained: ReadonlySet<string> = new Set(), rows: readonly Row[] = []): Coverage | null {
+  const index = indexDays(imports, given ?? [], rows)
   const balanced = imports.filter((i) => i.format !== 'csv' && i.openingBalanceCents !== null && i.closingBalanceCents !== null)
   // Ein Auszug, der ganz in einem anderen liegt (etwa März neben Februar bis März), sagt nichts Neues über die Lücken;
   // bei gleichem Zeitraum bleibt der erste. Ohne diese Regel stieße die Kette auf zwei Auszüge mit gleichem Ende.
@@ -211,8 +298,8 @@ export function coverageOf(imports: readonly BankImport[], given?: readonly DayS
     // Der früheste Auszug der Kette, in dem es nicht aufgeht
     for (const i of [...balanced].sort((a, b) => compareText(a.fromDate, b.fromDate) || compareText(a.toDate, b.toDate))) {
       if (compareText(i.fromDate, from) < 0 || compareText(i.toDate, to) > 0 || explained.has(i.id)) continue
-      const differenceCents = unbalancedOf(i, index)
-      if (differenceCents !== null) return { unbalanced: { fromDate: i.fromDate, toDate: i.toDate, fileName: i.fileName, differenceCents }, chain: { from, to } }
+      const off = unbalancedOf(i, index)
+      if (off) return { unbalanced: { fromDate: i.fromDate, toDate: i.toDate, fileName: i.fileName, ...off }, chain: { from, to } }
     }
   }
   return { from, to }

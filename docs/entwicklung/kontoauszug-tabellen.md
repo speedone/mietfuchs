@@ -102,7 +102,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   es sicher nicht auf, heißt das Konto nicht „lückenlos“, sondern nennt Auszug und Differenz (`unbalanced`). **Kein Fehlalarm
   geht vor**: Sicher zum Auszug gehören nur seine eigenen Zeilen an inneren Tagen; Zeilen am ersten und letzten Tag (Vortag,
   Ende um 00:00 Uhr) und Zeilen anderer Auszüge (dasselbe oder dort nachgebucht) dürfen dazugehören oder nicht. Ungesagt bleibt
-  es bei CSV und Tagesbericht im Zeitraum, ausgelassenen Tagen, Nachgebuchtem und bei Importen, zu denen schon die Meldung
+  es bei CSV und Tagesbericht im Zeitraum (Ausnahme: nächster Punkt), ausgelassenen Tagen, Nachgebuchtem und bei Importen, zu denen schon die Meldung
   über doppelte Umsätze (#1324) spricht; mit offenen Umsätzen gilt deren Satz. Nachgebuchtes macht jeden Auszug
   unsicher, der den Zeitraum des Imports berührt, über den es gespeichert ist: Die Zeile steht an ihrem Buchungstag, in den
   Salden steht der Umsatz am Tag, an dem die Bank ihn gebucht hat. **Das Vorzeichen der Differenz deutet nichts**: Ein fehlender
@@ -111,6 +111,15 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   verlangt gelöste Zuordnungen; den Weg danach (Backup, „Lösen, Zahlung behalten“, zurücknehmen, neu einlesen, die erfasste
   Zahlung verknüpfen) nennt die Anleitung `bankStatement`. Die Tagessummen ordnet `indexDays` einmal, jede Prüfung liest
   ihren Ausschnitt.
+- **Doppelte Zahlung aus CSV oder Tagesbericht** (#1404, `repeatedIn`): Zeilen aus diesen Dateien einfach mitzuzählen, meldet
+  gesunde Konten (Nachgebuchtes steht dort am Buchungstag, in den Salden erst im nächsten Auszug). Genannt wird deshalb nur, was
+  sich genau erklärt: Der Auszug geht in keiner Lesart seiner Salden auf (`readingsOf`: ohne ersten oder letzten Tag,
+  zurückdatiert), und die Differenz ist der Betrag eines Umsatzes, der mehrfach gleich dasteht. Gegenprobe für zwei echte gleiche,
+  von denen die Bank einen später bucht: Geht der nächste Auszug nicht auf, bleibt es ungesagt; in den letzten zwei Wochen des
+  jüngsten Auszugs wartet die Aussage. Neben Tagesauszügen entscheidet der längere. Ungesagt bleiben zwei verschiedene doppelte
+  Zahlungen in einem Auszug und private auf dem Mischkonto. Der Zufallslauf in bank-coverage.test.ts vergleicht gesunde Konten mit
+  der Aussage ohne diese Regel (`INV_ROUNDS` für lange Läufe). Zurückzunehmen ist hier die CSV-Datei, nicht der Auszug
+  (`candidate.fileName`).
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
   des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün

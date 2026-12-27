@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { BankImportPreview, Tenancy, Unit } from '../../shared/types.ts'
+import type { BankAccountInfo, BankImportPreview, Tenancy, Unit } from '../../shared/types.ts'
 import { startServer, type Server } from '../testing/api.ts'
 
 const OWN = 'DE89370400440532013000'
@@ -175,3 +175,34 @@ test('#1018 Vorgemerktes als älteste Zeile: die Datei ab diesem Tag schließt i
   await read(s, HEAD + booked('09.06.25', '-7,00', 'Gas') + booked('07.06.25', '1,00'), { decisions: ACCEPT, table: table('2025-06-09') })
   assert.equal(await openDays(s), undefined)
 }))
+
+// #1404: Der Juni-Auszug zeigt die Miete vom 03.06. einmal, die CSV-Datei zweimal, und die Rückfrage ist mit „zwei Zahlungen“
+// beantwortet. Der Weg aus dem Satz der Karte behebt es, in beiden Reihenfolgen.
+test('#1404 CSV: eine doppelt übernommene Miete nennt das Konto mit Datei, und der genannte Weg behebt es', async () => {
+  // Die CSV-Datei zeigt nur den 03.06., damit der Auszug in jeder Reihenfolge einen Tag selbst bringt
+  const csv = HEAD + row('03.06.25', '850,00', 'Miete Juni zweite Zeile') + row('03.06.25', '850,00', 'Nachzahlung Miete Juni')
+  const fields = { table: table('2025-06-03') }
+  const readCsvWith = async (s: Server, separate: boolean): Promise<void> => {
+    const { questions } = await plan(s, csv, { ...fields, decisions: ACCEPT })
+    const lines = questions.flatMap((q) => (q.type === 'line' ? [{ type: 'line', key: q.key, separate }] : []))
+    await read(s, csv, { ...fields, decisions: [...ACCEPT, ...lines] })
+  }
+  const account = async (s: Server) => (await s.api<BankAccountInfo[]>('/api/bank/accounts'))[0] ?? assert.fail('kein Konto')
+  for (const first of ['Auszug', 'CSV'] as const) {
+    await withServer(async (s) => {
+      if (first === 'CSV') await readCsvWith(s, true)
+      await read(s, JUNE, { decisions: ACCEPT }, 'juni.xml')
+      if (first === 'Auszug') await readCsvWith(s, true)
+      const rents = async () => (await transactions(s)).filter((t) => t[0] === '2025-06-03').length
+      assert.equal(await rents(), 2, first)
+      const { coverage, imports } = await account(s)
+      assert.ok(coverage && 'unbalanced' in coverage, `${first}: ${JSON.stringify(coverage)}`)
+      assert.deepEqual([coverage.unbalanced.fileName, coverage.unbalanced.differenceCents, coverage.unbalanced.candidate], ['juni.xml', 85000, { bookingDate: '2025-06-03', count: 2, fileName: 'umsaetze.csv' }], first)
+      const taken = imports.find((i) => i.fileName === 'umsaetze.csv') ?? assert.fail('CSV fehlt')
+      await s.api(`/api/bank/imports/${taken.id}`, { method: 'DELETE' })
+      await read(s, JUNE, { decisions: ACCEPT }, 'juni.xml')
+      await readCsvWith(s, false)
+      assert.deepEqual([await rents(), 'from' in ((await account(s)).coverage ?? {})], [1, true], `${first}: ${JSON.stringify((await account(s)).coverage)}`)
+    })
+  }
+})

@@ -311,3 +311,132 @@ test('#1403: Tage aus einem zurückgenommenen Import fehlen, solange kein andere
   assert.deepEqual(coverageOf([{ ...csv, skippedDays: [{ day: '2025-05-30', known: true as const }] }, imp('2025-06-01', '2025-06-30', 0, 0)], []), { from: '2025-06-01', to: '2025-06-30' })
   assert.equal(openDaysOf([june, csv], new Set()), undefined)
 })
+
+// #1404: Eine CSV-Datei oder ein Tagesbericht bringt eine Zahlung ein zweites Mal, die der Auszug mit Salden nur einmal enthält.
+// Von Hand: Mai 1.000,00 € + 850,00 € - 60,00 € = 1.790,00 €; gespeichert ist die Miete zweimal, also 850,00 € zu viel.
+type Row = Parameters<typeof coverageOf>[3] extends readonly (infer T)[] | undefined ? T : never
+const MAY = imp('2025-05-01', '2025-05-31', 100_000, 179_000)
+const sheet = (format: 'csv' | 'camt.052', from = '2025-05-01', to = '2025-05-31'): BankImport => ({ ...imp(from, to, null, null), id: format, format, fileName: `umsaetze-${format}` })
+const paid = (bookingDate: string, amountCents: number, importId: string, counterpartyName = 'Erika Beispiel'): Row => ({ bookingDate, amountCents, importId, purpose: 'Miete', counterpartyName, counterpartyIban: null })
+const daysFrom = (rows: readonly Row[]): BankDay[] => rows.map((r) => day(r.bookingDate, r.amountCents, r.importId))
+const doubled = (rows: readonly Row[], of = MAY, ...others: BankImport[]) => coverageOf([of, ...others], daysFrom(rows), new Set(), rows)
+const extra = (format: string, bookingDate: string, differenceCents = 85_000, of = MAY, count = 2) =>
+  ({ unbalanced: { fromDate: of.fromDate, toDate: of.toDate, fileName: of.fileName, differenceCents, candidate: { bookingDate, count, fileName: `umsaetze-${format}` } }, chain: { from: '2025-05-01', to: '2025-05-31' } })
+
+test('#1404: eine Zahlung, die aus einer CSV-Datei oder einem Tagesbericht ein zweites Mal kam, wird mit ihrer Datei genannt', () => {
+  const cost = paid('2025-05-12', -6_000, MAY.id, 'Werke')
+  for (const format of ['csv', 'camt.052'] as const) {
+    assert.deepEqual(doubled([paid('2025-05-05', 85_000, MAY.id), cost], MAY, sheet(format)), { from: '2025-05-01', to: '2025-05-31' }, format)
+    assert.deepEqual(doubled([paid('2025-05-05', 85_000, MAY.id), cost, paid('2025-05-05', 85_000, format)], MAY, sheet(format)), extra(format, '2025-05-05'), format)
+    // Zuerst die CSV-Datei: Beide Zeilen stammen aus ihr
+    assert.deepEqual(doubled([paid('2025-05-05', 85_000, format), paid('2025-05-05', 85_000, format), { ...cost, importId: format }], MAY, sheet(format)), extra(format, '2025-05-05'), format)
+    // Am Ersten, dem üblichen Tag der Miete
+    assert.deepEqual(doubled([paid('2025-05-01', 85_000, MAY.id), cost, paid('2025-05-01', 85_000, format)], MAY, sheet(format)), extra(format, '2025-05-01'), format)
+  }
+  // Ein doppelter Ausgang
+  assert.deepEqual(doubled([paid('2025-05-05', 85_000, MAY.id), cost, { ...cost, importId: 'csv' }], MAY, sheet('csv')), extra('csv', '2025-05-12', -6_000))
+  // Andere Zahlungen über denselben Betrag, etwa die gleiche Miete eines zweiten Mieters, verdecken sie nicht
+  const two = { ...MAY, closingBalanceCents: 264_000 }
+  assert.deepEqual(doubled([paid('2025-05-05', 85_000, MAY.id), paid('2025-05-06', 85_000, MAY.id, 'Max Muster'), cost, paid('2025-05-05', 85_000, 'csv')], two, sheet('csv')), extra('csv', '2025-05-05', 85_000, two))
+  // Der Anfangssaldo steht auf dem Vortag: Der Umsatz des ersten Tages gehört nicht dazu
+  assert.deepEqual(doubled([paid('2025-05-01', 1_234, 'csv', 'Bank'), paid('2025-05-05', 85_000, MAY.id), cost, paid('2025-05-05', 85_000, 'csv')], MAY, sheet('csv')), extra('csv', '2025-05-05'))
+})
+
+test('#1404: kein Fehlalarm bei zwei echten gleichen Zahlungen, Nachgebuchtem und Vorgemerktem neben einer CSV-Datei', () => {
+  const chainMay = { from: '2025-05-01', to: '2025-05-31' }
+  const cost = paid('2025-05-20', -6_000, MAY.id, 'Werke')
+  const pair = [paid('2025-05-05', 85_000, 'csv'), paid('2025-05-05', 85_000, 'csv'), cost]
+  // Zwei echte: Die Salden enthalten beide
+  assert.deepEqual(doubled(pair, { ...MAY, closingBalanceCents: 264_000 }, sheet('csv')), chainMay)
+  // Nachgebucht über einen anderen Betrag; die Differenz passt zu keiner doppelten Zeile
+  assert.deepEqual(doubled([...pair, paid('2025-05-10', 777, 'csv', 'Bank')], { ...MAY, closingBalanceCents: 264_000 }, sheet('csv')), chainMay)
+  // Zweimal gezahlt, die zweite hat die Bank erst im Juni gebucht: Im Juni fehlt genau dieser Betrag
+  const june = imp('2025-06-01', '2025-06-30', 179_000, 260_000)
+  assert.deepEqual(doubled([...pair, paid('2025-06-20', -4_000, 'csv', 'Werke')], MAY, june, sheet('csv', '2025-05-01', '2025-06-30')), { from: '2025-05-01', to: '2025-06-30' })
+  // In den letzten zwei Wochen kann die zweite erst im nächsten Auszug stehen; erst mit ihm lässt es sich sagen
+  const last = [paid('2025-05-28', 85_000, MAY.id), cost, paid('2025-05-28', 85_000, 'csv')]
+  assert.deepEqual(doubled(last, MAY, sheet('csv')), chainMay)
+  assert.deepEqual(doubled(last, MAY, imp('2025-06-01', '2025-06-30', 179_000, 179_000), sheet('csv')), { ...extra('csv', '2025-05-28'), chain: { from: '2025-05-01', to: '2025-06-30' } })
+  // Vorgemerktes lässt die CSV-Datei aus. Was die Bank davon gebucht hat, bringt der Auszug selbst: Zwei echte bleiben zwei echte,
+  // und die doppelte wird trotzdem genannt
+  const waiting: BankImport = { ...sheet('csv'), skippedDays: [{ day: '2025-05-30', pendingOnly: true }] }
+  assert.deepEqual(doubled(pair, { ...MAY, closingBalanceCents: 264_000 }, waiting), chainMay)
+  assert.deepEqual(doubled([paid('2025-05-05', 85_000, MAY.id), cost, paid('2025-05-05', 85_000, 'csv')], MAY, waiting), extra('csv', '2025-05-05'))
+  // Hat ein Auszug mit Salden selbst etwas ausgelassen (fremde Währung), bleibt es ungesagt
+  assert.deepEqual(doubled([paid('2025-05-05', 85_000, MAY.id), cost, paid('2025-05-05', 85_000, 'csv')], { ...MAY, skippedDays: [{ day: '2025-05-30', foreign: 1 }] }, sheet('csv')), chainMay)
+})
+
+// #1404, Zufallslauf gegen den bisherigen Stand: Ohne die einzelnen Umsätze sagt `coverageOf` dasselbe wie davor. Bei gesunden Konten
+// (Monatsauszüge, dazu Tagesauszüge, CSV-Dateien und Tagesberichte in beliebiger Folge, mit Nachgebuchtem, Vorgemerktem und echten
+// gleichen Zahlungen) muss es dabei bleiben. Kommt eine Zeile ein zweites Mal dazu, wird sie fast immer genannt, und nie eine andere.
+test('Invariante #1404: gesunde Konten behalten ihre Aussage, eine doppelte Zahlung aus einer CSV-Datei wird genannt', () => {
+  let state = 1404
+  const rnd = (): number => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ (t + t)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  const MONTHS = [['2025-05-01', '2025-05-31'], ['2025-06-01', '2025-06-30'], ['2025-07-01', '2025-07-31']] as const
+  const seen = { healthy: 0, pairs: 0, late: 0, lateTwin: 0, faulty: 0, named: 0 }
+  const missed: string[] = []
+  for (let round = 0; round < Number(process.env.INV_ROUNDS ?? 4000); round++) {
+    // `booked`: der Tag, an dem die Bank bucht; Nachgebuchtes trägt einen früheren Buchungstag
+    type Entry = { day: string; booked: string; cents: number; name: string }
+    const truth: Entry[] = []
+    const add = (day: string, cents: number, name: string, late = 0): void => { truth.push({ day, booked: addIsoDays(day, late), cents, name }) }
+    for (const [from] of MONTHS) {
+      for (const name of ['Erika Beispiel', 'Max Muster']) add(addIsoDays(from, int(0, 6)), 85_000, name)
+      for (let k = int(0, 8); k > 0; k--) add(addIsoDays(from, int(0, 29)), (rnd() < 0.6 ? -1 : 1) * int(1, 90_000), `Umsatz ${k}`)
+    }
+    if (rnd() < 0.3) { seen.pairs++; const t = truth[int(0, truth.length - 1)]; if (t) truth.push({ ...t }) }
+    if (rnd() < 0.4) { seen.late++; const t = truth[int(0, truth.length - 1)]; if (t) t.booked = addIsoDays(t.day, int(1, 12)) }
+    if (rnd() < 0.1) { seen.lateTwin++; const t = truth[int(0, truth.length - 1)]; if (t) truth.push({ ...t, booked: addIsoDays(t.day, int(1, 12)) }) }
+    const balance = (until: string): number => truth.filter((t) => t.booked <= until).reduce((sum, t) => sum + t.cents, 500_000)
+    // Manche Banken nennen als Beginn den Tag des Anfangssaldos, also den Vortag
+    const dayBefore = rnd() < 0.3
+    type File = { i: BankImport; rows: Entry[] }
+    const statement = (from: string, to: string): File => ({
+      i: { ...imp(dayBefore ? addIsoDays(from, -1) : from, to, balance(addIsoDays(from, -1)), balance(to)), id: `auszug-${from}-${to}` },
+      rows: truth.filter((t) => from <= t.booked && t.booked <= to),
+    })
+    const last = int(0, 2)
+    const files: File[] = MONTHS.slice(0, last + 1).map(([from, to]) => statement(from, to))
+    if (rnd() < 0.3) { const start = addIsoDays('2025-05-01', int(0, 20)); for (let k = 0; k < 15; k++) files.push(statement(addIsoDays(start, k), addIsoDays(start, k))) }
+    for (let k = int(1, 2); k > 0; k--) {
+      const format = rnd() < 0.5 ? 'csv' : 'camt.052'
+      const from = addIsoDays('2025-05-01', int(0, 40))
+      const to = addIsoDays(from, int(5, 50))
+      // Heute gilt für die Bank als `to`; was sie erst später bucht, ist dort vorgemerkt und bleibt draußen
+      const rows = truth.filter((t) => from <= t.day && t.day <= to && t.booked <= to)
+      const waiting = truth.filter((t) => from <= t.day && t.day <= to && t.booked > to && !rows.some((r) => r.day === t.day))
+      files.push({ i: { ...imp(from, to, null, null), id: `${format}-${k}`, format, fileName: `${format}-${k}`, skippedDays: waiting.length > 0 ? waiting.map((t) => ({ day: t.day, pendingOnly: true as const })) : null }, rows })
+    }
+    for (let k = files.length - 1; k > 0; k--) { const j = int(0, k); const [a, b] = [files[k], files[j]]; if (a && b) { files[k] = b; files[j] = a } }
+    // Jeder Umsatz ist über die Datei gespeichert, die ihn zuerst zeigt
+    const stored = files.flatMap((f, n) => f.rows.filter((t) => !files.slice(0, n).some((o) => o.rows.includes(t))).map((t) => paid(t.day, t.cents, f.i.id, t.name)))
+    const all = files.map((f) => f.i)
+    const at = `Runde ${round}`
+    const before = coverageOf(all, daysFrom(stored))
+    assert.deepEqual(coverageOf(all, daysFrom(stored), new Set(), stored), before, at)
+    seen.healthy++
+    // Die Zeile einer CSV-Datei oder eines Berichts kommt noch einmal dazu. Neben einer echten zweiten, die später gebucht ist,
+    // verdeckt der doppelte Betrag deren Gegenprobe; beides zugleich bleibt hier außen vor
+    if (truth.some((t) => truth.some((o) => o.day === t.day && o.cents === t.cents && o.name === t.name && o.booked !== t.booked))) continue
+    const open = files.filter((f) => f.i.format !== 'camt.053' && f.rows.length > 0)
+    const file = open[int(0, open.length - 1)]
+    const twice = file?.rows[int(0, file.rows.length - 1)]
+    if (!file || !twice || !before || !('from' in before) || !(before.from < twice.day && twice.day < before.to)) continue
+    const rows = [...stored, paid(twice.day, twice.cents, file.i.id, twice.name)]
+    const said = coverageOf(all, daysFrom(rows), new Set(), rows)
+    seen.faulty++
+    if (said && 'unbalanced' in said && said.unbalanced.candidate) {
+      seen.named++
+      assert.deepEqual([said.unbalanced.candidate.bookingDate, said.unbalanced.differenceCents, said.unbalanced.candidate.fileName], [twice.day, twice.cents, file.i.fileName], at)
+    } else if (!said || !('unbalanced' in said)) missed.push(`${at}: ${twice.day}, gebucht ${twice.booked}`)
+  }
+  if (process.env.INV_ROUNDS) console.log(seen, missed.length, missed.slice(0, 12))
+  assert.ok(seen.pairs > 500 && seen.late > 500 && seen.lateTwin > 100 && seen.faulty > 500, JSON.stringify(seen))
+  assert.ok(missed.length < seen.faulty * 0.3, `${missed.length} von ${seen.faulty} nicht genannt: ${missed.slice(0, 5).join('; ')}`)
+})

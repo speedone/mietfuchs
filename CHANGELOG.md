@@ -279,6 +279,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   dorthin kostet keine Zahlung; die Anleitung „Kontoauszug einlesen und Mieteingänge zuordnen“ nennt ihn Schritt für Schritt. Wo es
   sich nicht sicher sagen lässt, bleibt die bisherige Aussage. Betroffen ist auch 0.29.0; an Umsätzen und Zahlungen ändert
   sich nichts ([#1384](https://github.com/speedone/mietfuchs/issues/1384)).
+- Kontoauszug: Stand eine Zahlung doppelt da, weil sie aus einer CSV-Datei oder einem Tagesbericht (camt.052) noch einmal kam,
+  hieß das Konto trotzdem lückenlos, etwa bei einer Miete von 850,00 €, die der Monatsauszug einmal und Mietfuchs zweimal zeigt.
+  Jetzt nennt die Karte „Konten“ den Tag, den Betrag und die Datei und sagt, wie Sie es beheben. Prüfen Sie an der Bank, ob es
+  wirklich zwei Zahlungen waren. Voraussetzung ist ein Auszug mit Anfangs- und Endsaldo über diese Tage; für die letzten zwei
+  Wochen kommt der Hinweis erst mit dem nächsten Auszug. Betroffen ist auch 0.29.0; an Umsätzen und Zahlungen ändert sich von
+  selbst nichts ([#1404](https://github.com/speedone/mietfuchs/issues/1404)).
 - Kontoauszug: Eine einzige Buchung in fremder Währung verhinderte, dass Mietfuchs den Auszug übernahm; damit fehlten auch alle
   Umsätze in Euro. Jetzt werden die Umsätze in Euro eingelesen. Nennt die Bank zur Buchung den Eurobetrag und bestätigen ihn die
   Salden, zählt er. Sonst nennt die Vorschau Tag, Betrag und Währung, und unter „Konten“ steht ein Hinweis mit dem Tag und, wenn

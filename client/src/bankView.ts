@@ -342,6 +342,13 @@ export function coverageText(a: Pick<BankAccountInfo, 'coverage' | 'openLines' |
     // löscht, verliert sie. Die Schritte danach stehen ausführlich in der Anleitung (guides.ts, `bankStatement`).
     const k = u.candidate
     const direction = u.differenceCents > 0 ? 'Eingang' : 'Ausgang'
+    // #1404: Der doppelte kam aus einer CSV-Datei oder einem Tagesbericht. Diese Datei ist zurückzunehmen; den Auszug noch einmal
+    // einzulesen, hülfe nicht. Er kommt danach zuerst, damit beim Einlesen der anderen die Rückfrage kommt.
+    if (k?.fileName) {
+      const [times, real] = k.count === 2 ? ['zweimal', 'zwei Zahlungen'] : [`${k.count}-mal`, `${k.count} Zahlungen`]
+      return `Im Auszug ${span} („${u.fileName}“) weichen die eingelesenen Umsätze um ${fmtEuro(Math.abs(u.differenceCents))} von den Salden ab: Am ${germanDay(k.bookingDate)} steht ein ${direction} über genau diesen Betrag ${times} da, mindestens einmal aus „${k.fileName}“. Prüfen Sie am Auszug Ihrer Bank, ob es wirklich ${real} waren.`
+        + ` Steht dort eine weniger, sichern Sie Ihre Daten, lösen Sie die Zuordnungen der Umsätze aus „${k.fileName}“ mit „Lösen, Zahlung behalten“ und nehmen Sie diesen Import unten mit „Zurücknehmen …“ zurück. Lesen Sie danach zuerst „${u.fileName}“ und dann „${k.fileName}“ neu ein. Fragt die Vorschau nach diesem Umsatz, antworten Sie „Das ist eine Zahlung“ oder „Nein, weglassen“. Löschen Sie zuletzt im Mietkonto die Zahlung, die doppelt erfasst ist.`
+    }
     // Auch zwei gleiche Umsätze können beide echt sein; der Satz fragt deshalb und rät nicht zum Löschen
     const hint = !k ? '' : ` Ein Anhaltspunkt: Am ${germanDay(k.bookingDate)} steht ein ${direction} über genau diesen Betrag ${k.count === 2 ? 'zweimal' : `${k.count}-mal`} mit demselben Text da. Prüfen Sie am Auszug Ihrer Bank, ob es wirklich ${k.count === 2 ? 'zwei' : k.count} waren.`
     return `Im Auszug ${span} („${u.fileName}“) weichen die eingelesenen Umsätze um ${fmtEuro(Math.abs(u.differenceCents))} von den Salden ab: Dort fehlt ein Umsatz, oder einer steht doppelt da.${hint}`
