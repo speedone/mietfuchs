@@ -455,3 +455,15 @@ test('#1409: von einem abgelehnten Auszug bleibt offen, was Auszüge mit Salden 
   assert.deepEqual(openPeriod(june, [p('2025-06-10', '2025-06-20')]), june)
   assert.deepEqual(openPeriod(june, [p('2025-05-01', '2025-05-31'), p('2025-07-01', '2025-07-31')]), june)
 })
+
+test('#1437 bestätigt ein Auszug nur Nachgebuchtes aus der Zeit vor seinem Beginn, sagt eine Differenz daneben nichts', () => {
+  const month = imp('2025-06-01', '2025-06-30', 0, 85000)
+  const day = (date: string, creditCents: number): BankDay => ({ accountId: 'a', date, importId: month.id, entryCount: 1, creditCents, debitCents: 0 })
+  const days = [day('2025-06-02', 85000), day('2025-06-10', 5000), day('2025-06-28', 0)]
+  // Der zweite brachte nichts Neues; sein Umsatz stand schon da, am 10.06. oder, nachgebucht, am 03.06.
+  const second = (known: string): BankImport => ({ ...imp('2025-06-05', '2025-06-20', 0, 5000), skippedDays: [{ day: known, known: true }] })
+  const of = (known: string) => coverageOf([month, second(known)], [...days, day('2025-06-03', 0)])
+  assert.deepEqual(of('2025-06-03'), { from: '2025-06-01', to: '2025-06-30' })
+  const inside = of('2025-06-10')
+  assert.ok(inside && 'unbalanced' in inside && inside.unbalanced?.differenceCents === 5000, JSON.stringify(inside))
+})
