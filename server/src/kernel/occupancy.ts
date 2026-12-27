@@ -37,7 +37,9 @@ export type Stay<T extends OccupancyTenancy = OccupancyTenancy> = {
   readonly rentedDays: number
 }
 
-export type Overlap = { readonly first: string, readonly second: string, readonly span: Span }
+// Zwei Mietverhältnisse derselben Einheit mit gemeinsamen Tagen im Bereich, das früher eingezogene zuerst. `from`/`to`: ihre
+// gemeinsame Zeit, auch über den Bereich hinaus (`to: null`: beide laufen noch); `span`: der Teil davon im Bereich.
+export type Overlap<T extends OccupancyTenancy = OccupancyTenancy> = { readonly first: T, readonly second: T, readonly from: string, readonly to: string | null, readonly span: Span }
 
 export type UnitOccupancy<T extends OccupancyTenancy = OccupancyTenancy> = {
   readonly unitId: string
@@ -49,15 +51,18 @@ export type UnitOccupancy<T extends OccupancyTenancy = OccupancyTenancy> = {
   readonly vacant: Spans
   readonly self: Spans
   readonly outside: Spans
-  // Paare von Mietverhältnissen mit gemeinsamen Tagen im Bereich, das früher eingezogene zuerst (shared/tenancyOverlap.ts,
-  // dieselbe Regel wie beim Speichern). Gefragt wird die ganze Zeit der Mietverhältnisse, nicht nur ihre Kostentage.
-  readonly overlaps: readonly Overlap[]
+  // Überschneidungen (shared/tenancyOverlap.ts, dieselbe Regel wie beim Speichern). Gefragt wird die ganze Zeit der
+  // Mietverhältnisse, nicht nur ihre Kostentage.
+  readonly overlaps: readonly Overlap<T>[]
 }
 
 export type Occupancy<T extends OccupancyTenancy = OccupancyTenancy> = {
   readonly byUnit: ReadonlyMap<string, UnitOccupancy<T>>
   // Alle Aufenthalte in der Reihenfolge der Mietverhältnisse im Bestand, über alle Einheiten.
   readonly stays: readonly Stay<T>[]
+  // Alle Überschneidungen, über alle Einheiten nach dem Einzug des früheren Mietverhältnisses geordnet (bei gleichem Tag
+  // nach Kennung): die Reihenfolge, in der die Abrechnung sie meldet.
+  readonly overlaps: readonly Overlap<T>[]
 }
 
 export type Holder =
@@ -91,21 +96,22 @@ export function occupancyOf<T extends OccupancyTenancy>(scope: OccupancyScope<T>
     if (own === null || rented === undefined) continue
     stays.push({ unitId: t.unitId, tenancy: t, own, cost: costSpan(rented, own), rentedDays: rented.reduce((a, s) => a + commonDays(s, own), 0) })
   }
+  const overlaps = tenancyOverlaps(stays.map((s) => s.tenancy)).flatMap((o): Overlap<T>[] => {
+    const inside = commonPeriod({ start: o.from, end: o.to }, { start: period.from, end: period.to })
+    // Das Ende im Bereich ist nie offen, weil der Bereich eines hat; `?? period.to` sagt das nur dem Übersetzer.
+    return inside ? [{ first: o.first, second: o.second, from: o.from, to: o.to, span: { from: inside.from, to: inside.to ?? period.to } }] : []
+  })
   const byUnit = new Map<string, UnitOccupancy<T>>()
   for (const [unitId, spans] of usage) {
     const mine = stays.filter((s) => s.unitId === unitId)
-    const overlaps = tenancyOverlaps(mine.map((s) => s.tenancy)).flatMap((o): Overlap[] => {
-      const inside = commonPeriod({ start: o.from, end: o.to }, { start: period.from, end: period.to })
-      return inside ? [{ first: o.first.id, second: o.second.id, span: { from: inside.from, to: inside.to ?? period.to } }] : []
-    })
     byUnit.set(unitId, {
-      unitId, usage: spans, stays: mine, overlaps,
+      unitId, usage: spans, stays: mine, overlaps: overlaps.filter((o) => o.first.unitId === unitId),
       vacant: minus(union(rentedIn.get(unitId) ?? []), union(mine.flatMap((s) => s.cost ?? []))),
       self: spansOf(spans, 'eigen'),
       outside: spansOf(spans, 'ausgenommen'),
     })
   }
-  return { byUnit, stays }
+  return { byUnit, stays, overlaps }
 }
 const commonDays = (a: Span, b: Span): number => { const c = cut(a, b); return c === null ? 0 : spanDays(c) }
 

@@ -59,7 +59,7 @@ test('Überschneidung: An den gemeinsamen Tagen halten beide, der Leerstand wird
   assert.equal(heldDays(o), 365)
   assert.equal(daysOf(o.vacant), 0)
   // Das früher eingezogene zuerst.
-  assert.deepEqual(o.overlaps, [{ first: 'A', second: 'B', span: { from: '2025-07-01', to: '2025-07-31' } }])
+  assert.deepEqual(o.overlaps.map((x) => [x.first.id, x.second.id, x.from, x.to, x.span]), [['A', 'B', '2025-07-01', '2025-07-31', { from: '2025-07-01', to: '2025-07-31' }]])
 })
 
 test('Überschneidung zählt die ganze Zeit der Mietverhältnisse, nicht nur ihre Kostentage', () => {
@@ -67,7 +67,7 @@ test('Überschneidung zählt die ganze Zeit der Mietverhältnisse, nicht nur ihr
   const u = unit('a', { usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] })
   const o = one(u, [tenancy('A', 'a', '2024-01-01', '2025-08-31'), tenancy('B', 'a', '2025-08-01')])
   assert.deepEqual(o.stays.map((s) => s.cost), [{ from: '2025-01-01', to: '2025-06-30' }, null])
-  assert.deepEqual(o.overlaps, [{ first: 'A', second: 'B', span: { from: '2025-08-01', to: '2025-08-31' } }])
+  assert.deepEqual(o.overlaps.map((x) => [x.first.id, x.second.id, x.span]), [['A', 'B', { from: '2025-08-01', to: '2025-08-31' }]])
 })
 
 test('Ränder: ohne Tag im Bereich kein Aufenthalt; ein leeres Ende heißt offen; eine fremde Einheit zählt nirgends', () => {

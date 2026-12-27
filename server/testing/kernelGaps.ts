@@ -44,6 +44,7 @@ export const DEAD = 'Unerreichbar: '
 // und beide ziehen unverändert mit um.
 const CALC = /^(calc|kernel\/\w+)\.ts$/
 const GROUPS: { file?: RegExp, fn?: RegExp, text?: RegExp, grund: string }[] = [
+  { file: /^kernel\/occupancy\.ts$/, fn: /^(holdersOf|heldDays|besideOf)$/, grund: 'Sicht auf die Belegung (Halter je Tag, gehaltene Tage, Tage daneben), die in der Abrechnung noch niemand liest: Der Nachweis je Position (Schritte 9 bis 12 des Umbaus) baut darauf. Bis dahin gelesen und geprüft von kernel-occupancy.test.ts und invariant-belegung.test.ts.' },
   // ---------- calc.ts, nach Stelle ----------
   { file: CALC, fn: /^withinShares$/, grund: `${DEAD}zweiter Durchgang der Verteilung des Lohns innerhalb der Kostenanteile, soweit er noch etwas vergibt (er läuft, findet aber nie Platz, weil der erste schon alles vergeben hat). Der Kommentar am Code nennt die Messung (46 Millionen Fälle erschöpfend, 2 Millionen zufällig): Der erste Durchgang ergab immer genau den Lohn.` },
   { file: CALC, text: /periodLabel\((u\.owner|carry\.other)\)/, grund: 'Bezeichnung einer abgeschlossenen Heizperiode im Hinweis, wenn zu ihr kein Abschluss mit eigener Bezeichnung vorliegt: nur der Wortlaut, kein Betrag. Die Hinweise selbst sind erreicht, jeweils mit Abschluss.' },

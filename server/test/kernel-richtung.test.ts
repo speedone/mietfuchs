@@ -68,3 +68,25 @@ test('Der Wächter erkennt den Rückweg, unmittelbar, über ein Modul dazwischen
   assert.ok(namesCalc('server/src/kernel/c.ts', fake('server/src/kernel/c.ts')))
   assert.ok(!namesCalc('server/src/kernel/a.ts', fake('server/src/kernel/a.ts')))
 })
+
+// **Wer eine Einheit an welchem Tag hält, entscheidet nur kernel/occupancy.ts** (#1345): Kostentage (`costSpan`),
+// Überschneidungen (`tenancyOverlaps`) und die Nutzung im Bereich (`usageSpans`) ruft im Rechenkern sonst niemand
+// unmittelbar, sonst steht bald wieder eine zweite Regel daneben. Was bleibt, steht mit Zahl und Grund hier.
+const OCCUPANCY_RULES = /\b(costSpan|tenancyOverlaps|usageSpans)\(/g
+const OCCUPANCY_CALLS: Record<string, { count: number, why: string }> = {
+  'server/src/kernel/occupancy.ts': { count: 3, why: 'die eine Stelle: Nutzung, Kostentage und Überschneidungen des Bereichs' },
+  'server/src/ownedWindow.ts': { count: 2, why: '`costDays` fragt `costSpan` für ein einzelnes Mietverhältnis, auch ohne seine Einheit; `usageRanges` fragt die Nutzung in einer beliebigen Spanne der Besitzzeit' },
+  'server/src/calc.ts': { count: 1, why: 'die eigene Heizkostenabrechnung reicht dem Heizplan die Nutzung einer Einheit für seine eigenen Spannen' },
+  'server/src/heating.ts': { count: 1, why: 'der Heizplan fragt die Nutzung, die ihm die Abrechnung hineinreicht (`unit.usageSpans`), für seine Nutzer je Topf' },
+  'shared/unitUsage.ts': { count: 4, why: 'dort steht `usageSpans`, und die Fragen nach der Nutzung im Zeitraum bauen darauf' },
+}
+
+test('Die Regeln der Belegung ruft im Rechenkern nur kernel/occupancy.ts unmittelbar; Ausnahmen namentlich und gezählt', () => {
+  const found = new Map<string, number>()
+  for (const file of reached(CALC).keys()) {
+    const code = read(file).split('\n').filter((line) => !/^\s*(\/\/|\*)/.test(line)).join('\n')
+    const count = [...code.matchAll(OCCUPANCY_RULES)].length
+    if (count > 0) found.set(file, count)
+  }
+  assert.deepEqual(Object.fromEntries([...found].sort()), Object.fromEntries(Object.entries(OCCUPANCY_CALLS).map(([file, x]): [string, number] => [file, x.count]).sort()))
+})
