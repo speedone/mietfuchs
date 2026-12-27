@@ -8,6 +8,7 @@
    "hinweis-heizposition-ohne-anlage": 1,
    "hinweis-monatliche-information": 10,
    "hinweis-tarife-gemischt": 4,
+   "hinweis-zimmer-ohne-personenzahl": 1,
    "kaltmiete-fehlt": 18,
    "leeres-zimmer-leerstand": 35,
    "mietverhaeltnis-ohne-abrechnung": 31,
@@ -96,6 +97,33 @@
   },
   "7": {},
   "8": {}
+ },
+ "Personenschlüssel mit Tagen ohne Einheit und Zimmer ohne Personenzahl": {
+  "1": {
+   "personen-tage-ohne-einheit": 385
+  },
+  "2": {
+   "personen-tage-ohne-einheit": 354
+  },
+  "3": {
+   "hinweis-zimmer-ohne-personenzahl": 2,
+   "personen-tage-ohne-einheit": 268
+  },
+  "4": {
+   "personen-tage-ohne-einheit": 255
+  },
+  "5": {
+   "personen-tage-ohne-einheit": 454
+  },
+  "6": {
+   "personen-tage-ohne-einheit": 375
+  },
+  "7": {
+   "personen-tage-ohne-einheit": 299
+  },
+  "8": {
+   "personen-tage-ohne-einheit": 230
+  }
  },
  "Ratenvereinbarung über einen Mietrückstand": {
   "1": {},
