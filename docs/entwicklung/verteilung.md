@@ -17,7 +17,7 @@ Zählerübersicht und Verbrauch je Einheit. [notices.ts](../../server/src/kernel
 Hinweiscodes. Kein Baustein bindet calc.ts ein (kernel-richtung.test.ts), und calc.ts reicht keinen von ihnen weiter: Routen,
 übrige Module und Tests nehmen, was sie brauchen, unmittelbar aus dem Baustein.
 
-- **`persons()` und `meters()` rechnen erst beim Aufruf** (kernel-context.test.ts), und `computeSettlement` ruft sie an
+- **`persons()` und `meters()` rechnen erst beim Aufruf** (grundlagen-kontext.test.ts), und `computeSettlement` ruft sie an
   der Stelle, an der die Werte früher entstanden. Für `persons()` hängt daran eine Ausgabe: Bei Leerstand fragt die
   Rechnung das Rechtsregister, und jede Frage steht danach in `legalBasis.values` (ohne Leerstand also nicht). Für beide
   hängt daran, welche Stelle bei einem krummen Bestand zuerst ablehnt; das hält kein eigener Test fest, sondern der
