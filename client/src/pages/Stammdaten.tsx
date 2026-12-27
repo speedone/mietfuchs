@@ -1910,7 +1910,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
               <button className="btn small secondary field-add" onClick={() => setUnitForm({ ...unitForm, usageChanges: [...unitForm.usageChanges, { from: '', usage: unitForm.usage === 'vermietet' ? 'eigen' : 'vermietet' }] })}>+ Wechsel ab Datum …</button>
             </div>
             {usesSelf(unitForm) && personsAsked(unitForm.parentUnitId === '' ? unitForm.kind : '') && (
-              <Field label="Personen im eigenen Haushalt" hint="Nur für den Personenschlüssel; ohne Angabe bleibt die eigene Wohnung dort unberücksichtigt." {...unitErrors.field('selfPersons')}>
+              <Field label="Personen im eigenen Haushalt" hint="Für den Personenschlüssel und für Zähler, die nach Personen auf Zimmer geteilt werden. Ohne Angabe zählt Ihr Haushalt dort nicht, und die Mieter tragen seinen Anteil mit." {...unitErrors.field('selfPersons')}>
                 <input inputMode="numeric" value={unitForm.selfPersons} onChange={(e) => setUnitForm({ ...unitForm, selfPersons: e.target.value })} placeholder="z. B. 2" />
               </Field>
             )}

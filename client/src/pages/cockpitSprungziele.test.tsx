@@ -133,7 +133,7 @@ test('Verteilbasis mit dem Hinweis zur Eigennutzung ohne Personenzahl: gelb, nic
   await clickRow('Verteilbasis', /Personenzahl/)
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'u2' })
   expect(screen.queryByText(/der Eigenanteil bleibt beim Vermieter/)).toBeNull()
-  expect(document.body.textContent).toMatch(/Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit/)
+  expect(document.body.textContent).toMatch(/Mieter tragen sonst bei Kosten nach Personenzahl \(auch wo ein Zähler nach Personen auf Zimmer geteilt wird\) den Anteil Ihrer eigenen Wohnung mit/)
   // „Belege vollständig“ steht davor und ist gelb, der nächste Schritt ist trotzdem der, der eine Zahl ändert
   expect(document.body.textContent).toContain('Belege nachreichen')
   navigate.mockClear()

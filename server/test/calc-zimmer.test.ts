@@ -887,3 +887,36 @@ test("Rest als Eigenanteil ('selfUse', 'standard') bei einer über den Wohnungsz
     assert.equal(landlordPart(standard, 'mainMeterRest'), 10000, `standard ${label}`)
   }
 })
+
+// #1416: Fehlt beim selbst genutzten Zimmer die Personenzahl, hat es beim Teilen des Zählers nach Personen keinen Personentag,
+// und die Mieter der übrigen Zimmer tragen seinen Verbrauch mit. Die Beträge bleiben, die Abrechnung sagt es.
+test('Zähler nach Personen auf Zimmer: Fehlt beim selbst genutzten Zimmer die Personenzahl, meldet die Abrechnung es (#1416)', () => {
+  // Wasser 1.000 € nach Verbrauch, Wohnung A 8 m³ (800 €), Wohnung W 2 m³ (200 €). In W ist Zimmer 1 an eine Person vermietet,
+  // Zimmer 2 selbst genutzt.
+  const run = (selfPersons: number | undefined, roomSplit: 'persons' | 'area' = 'persons') => settle(source({
+    units: [unit('a', { name: 'A' }), unit('w', { name: 'W', areaM2: 40, participates: false }), unit('z1', { name: 'Zimmer 1', areaM2: 20, parentUnitId: 'w' }),
+      unit('z2', { name: 'Zimmer 2', areaM2: 20, parentUnitId: 'w', participates: false, selfUsed: true, ...(selfPersons === undefined ? {} : { selfPersons }) })],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-z1', 'z1')],
+    meters: [gauge('za', 'a'), gauge('zw', 'w')],
+    readings: [...used('za', 8), ...used('zw', 2)],
+    costItems: [water({ amountCents: 100000, roomSplit })],
+  }))
+  const hint = (s: ComputedSettlement) => s.notices.filter((n) => n.code === 'basis.self-no-persons')
+  // Ohne Angabe und mit ausdrücklicher 0: Zimmer 1 trägt die ganzen 200 €, kein Eigenanteil. Der Hinweis nennt das Zimmer, die
+  // Wohnung und die Folge und hängt am Zimmer (daran liest das Cockpit den Punkt „Verteilbasis“).
+  for (const none of [undefined, 0]) {
+    const s = run(none)
+    assert.deepEqual([shareOf(s, 't-a'), shareOf(s, 't-z1'), s.selfUsedShareCents], [80000, 20000, 0], String(none))
+    assert.equal(hint(s).length, 1, String(none))
+    assert.deepEqual(hint(s)[0]?.subject, { kind: 'unit', id: 'z2' })
+    assert.match(hint(s)[0]?.text ?? '', /Zimmer 2/)
+    assert.match(hint(s)[0]?.text ?? '', /Wohnung W/)
+    assert.match(hint(s)[0]?.text ?? '', /nach Personen/)
+    assert.match(hint(s)[0]?.text ?? '', /tr(ä|a)g(t|en) .* mit/)
+  }
+  // Gegenprobe: mit einer eingetragenen Person je die Hälfte, kein Hinweis.
+  const one = run(1)
+  assert.deepEqual([shareOf(one, 't-z1'), one.selfUsedShareCents, hint(one).length], [10000, 10000, 0])
+  // Nach Fläche geteilt zählt die Personenzahl nicht: kein Hinweis.
+  assert.equal(hint(run(undefined, 'area')).length, 0)
+})

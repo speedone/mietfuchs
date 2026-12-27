@@ -6167,6 +6167,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       unitSubject(selfNoPersons),
     )
   }
+  // Dasselbe, wo der Zähler einer Wohnung nach Personen auf ihre Zimmer geteilt wird (#1416): Ein selbst genutztes Zimmer ohne
+  // Personenzahl hat dort keinen Personentag, und die Mieter der übrigen Zimmer tragen seinen Verbrauch mit. Gemeldet an der
+  // Stelle, die teilt (`splitFlat`), je Zimmer einmal, und nicht noch einmal, wenn der Hinweis oben das Zimmer schon nennt.
+  const roomsNoPersonsNamed = new Set(selfNoPersons.length > 0 && usesKey('persons') && !personsBasisMissing ? selfNoPersons.map((u) => u.id) : [])
+  const warnRoomNoPersons = (item: SnapshotCostItem, room: SnapshotUnit, flatName: string): void => {
+    if (roomsNoPersonsNamed.has(room.id)) return
+    roomsNoPersonsNamed.add(room.id)
+    warn('basis.self-no-persons',
+      `„${item.description}“: Für das selbst genutzte Zimmer ${room.name} in der Wohnung ${flatName} ist keine Personenzahl hinterlegt. Der Zähler der Wohnung wird nach Personen auf die Zimmer geteilt; ` +
+        `ohne die Angabe zählt das Zimmer dabei nicht, und die Mieter der übrigen Zimmer tragen seinen Verbrauch mit. ${TODO}Tragen Sie bei dem Zimmer die „Personen im eigenen Haushalt“ ein.`,
+      unitSubject([room]))
+  }
   const selfNoArea = selfUnits.filter((u) => !(u.areaM2 > 0) && inKeyBasis(u.id, 'area'))
   if (selfNoArea.length > 0 && usesKey('area') && !areaBasisMissing) {
     warn('basis.self-no-area',
@@ -7080,6 +7092,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           out.noBasis = `für die Zimmer der Wohnung ${flatName} sind keine Personen hinterlegt`
           return out
         }
+        for (const x of persons) if (inside.has(x.r.id) && selfOf(x.r) && selfDaysOf(x.r) > 0 && selfPersonsOf(x.r) === 0) warnRoomNoPersons(item, x.r, flatName)
         for (const x of persons) {
           give(x.r, qty * (x.sum / total), x.ts.map(({ t, pd }) => ({
             t, q: qty * (pd / total),
