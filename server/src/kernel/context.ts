@@ -27,7 +27,7 @@ import type { BillingPeriod, MeterType, PeriodRules, PersonEntry, UnitKind, Unit
 import { compareText } from '../apportion.ts'
 import { planMeterRest, selfRestShare } from '../meterRest.ts'
 import type { Snapshot, SnapshotHeatingPlant, SnapshotMeter, SnapshotReading, SnapshotTenancy, SnapshotUnit } from '../snapshot.ts'
-import { conflictOf, daysOf, livedSpans, occupancyOf, usageOf, type Occupancy, type UsageByUnit } from './occupancy.ts'
+import { conflictOf, daysOf, livedSpans, occupancyOf, tenantSpans, usageOf, type Occupancy, type UsageByUnit } from './occupancy.ts'
 import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, measuredUnitIds, measuresType, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './readings.ts'
 
 // ---------- Personen ----------
@@ -508,10 +508,14 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
   // Der Hauptzähler misst auch eine Wohnung außerhalb der Abrechnungseinheit, und ein Mieter verbraucht dort Wasser, ob sein
   // Mietverhältnis für diese Tage einen Kostenanteil bekommt oder nicht; gleich, ob die Wohnung ganz oder erst ab einem Tag im
   // Zeitraum außerhalb ist.
+  // Ohne Wechsel im Zeitraum sagt das Kennzeichen der Einheit selbst, ob sie selbstgenutzt ist (dann jeder Tag), und sonst
+  // zählen nur ihre Mietverhältnisse: so auch, wenn zwei Einheiten eines krummen Bestands dieselbe Kennung tragen und die
+  // Belegung nur die Nutzung der späteren kennt.
   const neededDays = (u: SnapshotUnit) => {
     if (!usageIn(u).phased && u.selfUsed) return diy
     const held = occupancy.byUnit.get(u.id)
-    return held ? daysOf(livedSpans(held)) : 0
+    if (!held) return 0
+    return daysOf(usageIn(u).phased ? livedSpans(held) : tenantSpans(held))
   }
   // `only`: die Teilnehmer einer Position (#94); ohne sie alle Wohnungszähler wie bisher.
   // `basisOnes`: die Wohnungen der Verteilbasis.
