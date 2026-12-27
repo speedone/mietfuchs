@@ -27,7 +27,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   derselben Regel. `assemble` beweist über den Endsaldo, welche Seiten ein Auszug sind; `relate` sagt je Tag, ob zwei Quellen
   dasselbe zeigen, aneinander anschließen oder ob es offen ist. Verschiedene Formate werden nie addiert (Vorrang 053, MT940,
   052). Sonst gelten alle Zeilen, und können zwei dieselbe Zahlung sein, ist es eine Frage vom Typ `line`; sie hält das Einlesen
-  nicht auf, nur diese Zeile bleibt zurück. Gleiche Zeilen sind eine Frage mit Anzahl. `bank_open_lines` hält je Datei und Tag, was
+  nicht auf, nur diese Zeile bleibt zurück. Gleiche Zahlungen eines Tages sind eine Frage, auch aus mehreren
+  Auszügen (`paymentsOf`, #1449), und sie zählt mit, was schon übernommen ist (`counted`): Zwei Fragen zur selben Zahlung beantwortet jeder
+  zweimal mit dem, was auf seinem Konto steht, und hätte danach eine zu viel. Bei privaten Umsätzen eines Mischkontos fehlt `counted`. `bank_open_lines` hält je Datei und Tag, was
   offen blieb (Karte „Konten“ nennt es statt „lückenlos“) und was als „eine Zahlung“ beantwortet ist; gemerkt gilt das nur für
   dieselbe Datei (Prüfsumme) und den Import des Gegenstücks. Wird dieser zurückgenommen, ist die Frage wieder offen (SET NULL).
   Privates auf dem Mischkonto steht dort ohne Betrag. Vorher stand hier ein Erkennen von Reihen, das für jede neue Aufteilung eine Ausnahme brauchte und still
@@ -128,6 +130,11 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   er in `indexDays` selbst als Import mit Nachgebuchtem. Eine Differenz ohne Erklärung meldet er nie: Seine Umsätze waren ja da, übrig
   bleibt meist etwas, das die Bank erst nach seinem Ende gebucht hat. **Bekannte Grenze**: Schließen zwei Auszüge nicht aneinander an und
   liest jemand danach einen dritten, dessen Tage beide schon enthalten, wird der nicht gemerkt und schließt die Kette nicht.
+- **Bekannte Grenze der doppelten Zahlung** (#1404): Zwei echte gleiche Zahlungen am selben Tag, eine davon nachgebucht, und ein Auszug, dessen
+  Beginn auf diesem Tag liegt (MT940, auch camt.053 mit Beginn am Vortag). Die erste steckt dann schon im Anfangssaldo, die zweite bringt
+  der Auszug, und der Tag gilt ganz als seiner: Mietfuchs nennt eine doppelte Zahlung mit ihrer Datei, obwohl beide echt sind. Ebenso, wenn
+  neben zwei gleichen eine dritte gleich hohe erst nach dem Ende des Auszugs gebucht wird. 1 bis 3 von rund 26.000 Zufallskonten mit
+  absichtlich vielen gleichen Beträgen. Den ersten Tag auszunehmen, verschwiege die doppelte Miete vom Ersten; deshalb bleibt es dabei.
 - **Abgelehnte Auszüge** (#1409, `bank_refused_statements`): Scheitert die Saldenprobe, schreibt das Einlesen Datei und Zeitraum ans
   Konto, bei einem ZIP auch die Datei darin. Fehlen kann daraus nur etwas an Tagen, die kein anderer Auszug mit Salden deckt, denn dessen
   Salden gehen mit allen Umsätzen auf. Das entscheidet `openPeriod` **beim Lesen**: Gespeichert ist immer der ganze Zeitraum, sonst fehlte

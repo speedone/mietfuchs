@@ -79,6 +79,25 @@ test('#1437 ein Auszug, der nur seine Salden brachte, redet beim Abgleich nicht 
   assert.match(again.sentence, /schon eingelesen/)
 })
 
+test('#1449 gleiche Zahlungen eines Tages sind eine Frage, und was schon übernommen ist, zählt mit', () => {
+  // Zwei Mieten vom 03.06.; eine hat die Bank erst am 09.06. gebucht, nur sie steht im ersten Auszug
+  const rent = entry('2025-06-03', 850)
+  const known = read(statement([rent], '2025-06-05', '2025-07-04', { entries: [rent], openingBalanceCents: 850, closingBalanceCents: 1700 }))
+  const month = [statement([rent, rent], '2025-05-20', '2025-06-19')]
+  // Der Vermieter sieht auf seinem Konto zwei
+  const answer = (q: LineQuestion): ImportDecision => ({ type: 'line', key: q.key, separate: 2 - (q.counted ?? 0) > 0, extra: Math.max(0, 2 - (q.counted ?? 0)) })
+  const asking = asked(plan(month, known, 'monat'))
+  assert.equal(asking.length, 1)
+  const answered = plan(month, known, 'monat', asking.map(answer))
+  const after = apply(known, answered)
+  assert.deepEqual([answered.questions, after.transactions.length], [[], 2])
+  assert.deepEqual(plan(month, after, 'monat').questions, [])
+  // Zeigen zwei Auszüge einer Datei sie, ist es auch dann eine Frage
+  const both = plan([...month, statement([rent], '2025-05-10', '2025-06-08')], known, 'beide')
+  assert.equal(asked(both).length, 1)
+  assert.equal(apply(known, plan([...month, statement([rent], '2025-05-10', '2025-06-08')], known, 'beide', asked(both).map(answer))).transactions.length, 2)
+})
+
 test('#1324 Tagesauszug neben dem Monatsauszug: jeder Tag einmal, das Konto ist lückenlos', () => {
   for (const files of bothWays([statement(june, '2025-06-03', '2025-06-03'), statement(june, '2025-06-01', '2025-06-30')])) {
     const s = read(...files)
