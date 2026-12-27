@@ -202,6 +202,7 @@ function repeatedIn(i: BankImport, within: readonly DaySum[], index: DayIndex): 
   const rest = foreignRestOf(i)
   if (balances.some((r) => r.off === 0 || r.off === -rest)) return null
   const others = [...index.byId.values()].filter((o) => o.id !== i.id && !withoutBalances(o))
+  const inside = (o: BankImport): boolean => compareText(i.fromDate, o.fromDate) <= 0 && compareText(o.toDate, i.toDate) <= 0
   for (const { from, to, off } of balances) {
     const [found, ...more] = index.repeated.filter((r) => r.cents === off && compareText(from, r.date) <= 0 && compareText(r.date, to) <= 0)
     if (!found || more.length > 0) continue
@@ -215,8 +216,8 @@ function repeatedIn(i: BankImport, within: readonly DaySum[], index: DayIndex): 
       if (compareText(o.toDate, found.date) < 0) return false
       const all = balancesOf(o, index.between(o.fromDate, o.toDate), index)
       const even = all.filter((r) => r.off === 0)
-      // Deckt er den Tag selbst (nicht nur als Vortag), steht der doppelte auch in ihm
-      if (even.length === 0) return (compareText(o.fromDate, settledBy) <= 0 || all.some((r) => r.off === -off)) && !(compareText(o.fromDate, found.date) < 0 && found.date !== i.fromDate && all.some((r) => r.off === off))
+      // Deckt er den Tag selbst (nicht nur als Vortag), steht der doppelte auch in ihm; ebenso in einem Tagesauszug innerhalb dieses Auszugs
+      if (even.length === 0) return (compareText(o.fromDate, settledBy) <= 0 || all.some((r) => r.off === -off)) && !(((compareText(o.fromDate, found.date) < 0 && found.date !== i.fromDate) || inside(o)) && all.some((r) => r.off === off))
       return found.importIds.includes(o.id) || even.some((r) => compareText(r.from, found.date) <= 0 && compareText(found.date, r.to) <= 0)
     })) continue
     return { differenceCents: off, candidate: { bookingDate: found.date, count: found.count, fileName: found.fileName } }

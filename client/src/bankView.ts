@@ -260,7 +260,7 @@ const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7
 // aber erst unter „Offene Umsätze“. Beide Sätze entstehen deshalb hier aus den Zahlen der Antwort, mit demselben Wort:
 // die Vorschau sagt, was das Einlesen tun wird, die Mitteilung, was geschah und was als Nächstes zu tun ist. Auf dem
 // Mischkonto sind die gezählten Umsätze die der Vermietung.
-export type ImportSummary = { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number; refused?: number }
+export type ImportSummary = { stored: number; knownDays: number; pending: number; open?: number; settled?: number; alreadyImportedOn?: string; openDays?: BankOpenDays; foreign?: number; refused?: number; balances?: true }
 // `csv`: Eine Umsatzliste ist kein Tagesauszug, der offene Tag kommt mit der nächsten Datei (#1018)
 const importParts = (summary: ImportSummary, csv: boolean) => {
   const next = csv ? 'mit Ihrer nächsten Datei' : 'mit dem Tagesauszug'
@@ -314,9 +314,9 @@ export function foreignDaysView(all: readonly BankForeignDay[]): { text: string;
   }
 }
 const withOpen = (text: string, summary: ImportSummary): string => (summary.openDays ? `${text} ${openDaysText(summary.openDays)}` : text)
-export const importPreviewText = (summary: ImportSummary, csv = false): string => withOpen(previewText(summary, csv), summary)
+export const importPreviewText = (summary: ImportSummary, csv = false): string => withOpen(previewText(summary, csv) + (summary.balances ? ' Neu sind Anfangs- und Endsaldo: Damit prüft Mietfuchs, ob das Konto lückenlos eingelesen ist.' : ''), summary)
 const foreignDoneText = (n: number): string => ` ${n === 1 ? 'Eine Buchung in fremder Währung ist nicht dabei; der Hinweis dazu steht' : `${n} Buchungen in fremder Währung sind nicht dabei; die Hinweise dazu stehen`} in der Karte „Konten“.`
-export const importDoneText = (summary: ImportSummary, csv = false): string => withOpen(doneText(summary, csv), summary) + (summary.foreign ? foreignDoneText(summary.foreign) : '')
+export const importDoneText = (summary: ImportSummary, csv = false): string => withOpen(doneText(summary, csv) + (summary.balances ? ' Anfangs- und Endsaldo sind jetzt gemerkt; ob das Konto lückenlos eingelesen ist, steht in der Karte „Konten“.' : ''), summary) + (summary.foreign ? foreignDoneText(summary.foreign) : '')
   + (!summary.refused ? '' : ` ${summary.refused === 1 ? 'Ein Auszug ist nicht übernommen; der Hinweis dazu steht' : `${summary.refused} Auszüge sind nicht übernommen; die Hinweise dazu stehen`} in der Karte „Konten“.`)
 
 // Abgelehnte Auszüge (#1409): welche Datei, welcher Zeitraum und wie der Hinweis wieder geht

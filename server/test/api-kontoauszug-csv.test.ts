@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { BankAccountInfo, BankImportPreview, Tenancy, Unit } from '../../shared/types.ts'
-import { startServer, type Server } from '../testing/api.ts'
+import { restore, startServer, type Server } from '../testing/api.ts'
+import { newest, revert } from '../testing/revert.ts'
 
 const OWN = 'DE89370400440532013000'
 const TENANT = 'DE02120300000000202051'
@@ -204,5 +205,56 @@ test('#1404 CSV: eine doppelt übernommene Miete nennt das Konto mit Datei, und 
       await readCsvWith(s, false)
       assert.deepEqual([await rents(), 'from' in ((await account(s)).coverage ?? {})], [1, true], `${first}: ${JSON.stringify((await account(s)).coverage)}`)
     })
+  }
+})
+
+// #1437: Bringt der Auszug nur Tage, die eine CSV-Datei schon gebracht hat, zählen trotzdem seine Salden. Beide Reihenfolgen sagen dasselbe.
+test('#1437 CSV: ein Auszug ohne neue Umsätze zählt für „lückenlos“ und nennt die doppelte Zahlung, wie in der anderen Reihenfolge', async () => {
+  const accountOf = async (s: Server) => (await s.api<BankAccountInfo[]>('/api/bank/accounts'))[0] ?? assert.fail('kein Konto')
+  const readCsv = async (s: Server, csv: string): Promise<void> => {
+    const fields = { table: table('2025-06-03') }
+    const { questions } = await plan(s, csv, { ...fields, decisions: ACCEPT })
+    await read(s, csv, { ...fields, decisions: [...ACCEPT, ...questions.flatMap((q) => (q.type === 'line' ? [{ type: 'line', key: q.key, separate: true }] : []))] })
+  }
+  for (const [name, more] of [['gesund', ''], ['doppelt', row('03.06.25', '850,00', 'Miete Juni zweite Zeile')]] as const) {
+    const said: BankAccountInfo['coverage'][] = []
+    for (const first of ['Auszug', 'CSV'] as const) {
+      await withServer(async (s) => {
+        if (first === 'CSV') await readCsv(s, HEAD + more + JUNE_ROWS)
+        const before = await transactions(s)
+        const { summary } = await read(s, JUNE, { decisions: ACCEPT }, 'juni.xml')
+        if (first === 'Auszug') await readCsv(s, HEAD + more + JUNE_ROWS)
+        else {
+          assert.deepEqual([summary.stored, summary.balances, await transactions(s)], [0, true, before], name)
+          // Dieselbe Datei und derselbe Auszug als neue Datei: nichts kommt dazu
+          if (more === '') assert.notEqual((await plan(s, JUNE, { decisions: ACCEPT }, 'juni.xml')).summary.alreadyImportedOn, undefined)
+          const again = await read(s, Buffer.concat([JUNE, Buffer.from('\n')]), { decisions: ACCEPT }, 'juni-2.xml')
+          assert.deepEqual([again.summary.balances, (await accountOf(s)).imports.length], [undefined, 2])
+        }
+        const account = await accountOf(s)
+        said.push(account.coverage)
+        if (first === 'Auszug') return
+        const importOf = (file: string) => account.imports.find((i) => i.fileName === file)?.id ?? assert.fail(file)
+        const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+        // Zurückgenommen geht nur, was der Auszug brachte: seine Salden
+        await s.api(`/api/bank/imports/${importOf('juni.xml')}`, { method: 'DELETE' })
+        assert.deepEqual([await transactions(s), (await accountOf(s)).coverage], [before, null], name)
+        // Rücksprung und Backup bringen die Salden zurück
+        await revert(s, (await newest(s)).id)
+        assert.deepEqual([await transactions(s), (await accountOf(s)).coverage], [before, account.coverage], name)
+        await s.api(`/api/bank/imports/${importOf('juni.xml')}`, { method: 'DELETE' })
+        assert.equal((await restore(s, backup)).status, 200)
+        assert.deepEqual([await transactions(s), (await accountOf(s)).coverage], [before, account.coverage], name)
+        await s.api(`/api/bank/imports/${importOf('juni.xml')}`, { method: 'DELETE' })
+        // Ohne die CSV-Datei fehlen ihre Tage, und der Auszug bringt sie beim nächsten Einlesen
+        await read(s, JUNE, { decisions: ACCEPT }, 'juni.xml')
+        await s.api(`/api/bank/imports/${importOf('umsaetze.csv')}`, { method: 'DELETE' })
+        assert.deepEqual((await accountOf(s)).coverage, { lost: { days: ['2025-06-02', '2025-06-03'], fileName: 'juni.xml' } })
+        assert.equal((await read(s, JUNE, { decisions: ACCEPT }, 'juni.xml')).summary.stored, 2)
+        assert.deepEqual((await accountOf(s)).coverage, { from: '2025-06-01', to: '2025-06-30' })
+      })
+    }
+    assert.deepEqual(said[1], said[0], name)
+    assert.ok(said[0] && (name === 'gesund' ? 'from' in said[0] : 'unbalanced' in said[0]), JSON.stringify(said))
   }
 })

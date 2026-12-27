@@ -252,7 +252,7 @@ test('#1409 abgelehnter Auszug: das Konto nennt Datei und Zeitraum, bis Auszüge
     await read(s, statement('053', '2025-06-01', '2025-06-10'), 'anfang.xml')
     // Der Anfang ist damit belegt, offen bleibt der Rest
     assert.deepEqual(await refused(), [['juni.zip', '2025-06-11', '2025-06-30']])
-    // Der Rest deckt den Zeitraum. Er bringt nichts Neues und steht nicht als Import da, belegt es aber trotzdem
+    // Der Rest deckt den Zeitraum. Er bringt nur seine Salden (#1437)
     await read(s, statement('053', '2025-06-11', '2025-06-30'), 'ende.xml')
     assert.deepEqual([await refused(), await stored(s)], [undefined, BOOKINGS])
   } finally { await s.stop() }

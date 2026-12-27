@@ -179,6 +179,9 @@ describe('Sätze', () => {
       '09.02.2025: laut den Salden ein Ausgang von 86,42 €', '10.02.2025: 2 Umsätze, laut den Salden zusammen ein Ausgang von 86,42 €',
       '11.02.2025: ein Umsatz, laut den Salden mit den übrigen in fremder Währung vom 01.02.2025 bis 28.02.2025 zusammen ein Ausgang von 86,42 €'])
     expect(foreignDaysView([{ day: '2025-02-12', count: 1, done: true }])).toMatchObject({ lines: [], done: ['2025-02-12'] })
+    // #1437: Der Auszug bringt nur seine Salden
+    expect(importPreviewText({ stored: 0, knownDays: 2, pending: 0, balances: true })).toBe('0 Umsätze werden eingelesen (2 Tage sind schon eingelesen). Neu sind Anfangs- und Endsaldo: Damit prüft Mietfuchs, ob das Konto lückenlos eingelesen ist.')
+    expect(importDoneText({ stored: 0, knownDays: 2, pending: 0, balances: true })).toBe('0 Umsätze eingelesen (2 Tage sind schon eingelesen). Anfangs- und Endsaldo sind jetzt gemerkt; ob das Konto lückenlos eingelesen ist, steht in der Karte „Konten“.')
     // #1409: abgelehnte Auszüge
     expect(importDoneText({ stored: 1, knownDays: 0, pending: 0, refused: 1 })).toMatch(/ Ein Auszug ist nicht übernommen; der Hinweis dazu steht in der Karte „Konten“\.$/)
     expect(importDoneText({ stored: 0, knownDays: 0, pending: 0, refused: 2 })).toMatch(/ 2 Auszüge sind nicht übernommen; die Hinweise dazu stehen in der Karte „Konten“\.$/)
