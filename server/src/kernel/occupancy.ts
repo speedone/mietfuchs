@@ -136,7 +136,9 @@ export const heldDays = (o: UnitOccupancy): number => daysOf(union(o.stays.flatM
 // Die Tage, an denen in der Einheit jemand wohnt: Eigennutzung und die ganze Zeit ihrer Mietverhältnisse, jeder Tag einmal.
 // **Gefragt ist, wer wohnt, nicht wer hält** (#1408): Ein Mieter verbraucht Wasser, ob sein Mietverhältnis für den Tag einen
 // Kostenanteil bekommt oder nicht. Daran misst sich, wie viele Tage ein Zähler der Einheit abdecken muss.
-export const livedSpans = (o: UnitOccupancy): Spans => union([...o.self, ...o.stays.map((s) => s.own)])
+export const livedSpans = (o: UnitOccupancy): Spans => union([...o.self, ...tenantSpans(o)])
+// Die Tage, an denen ein Mietverhältnis in der Einheit besteht, mit oder ohne Kostenanteil, jeder Tag einmal.
+export const tenantSpans = (o: UnitOccupancy): Spans => union(o.stays.map((s) => s.own))
 
 // Die Tage, an denen ein Mietverhältnis in der Einheit besteht, ohne sie zu halten: in einer Zeit ohne Vermietung oder in
 // einem späteren vermieteten Abschnitt. An diesen Tagen hält die Einheit `vacant`, `self` oder `outside`.
