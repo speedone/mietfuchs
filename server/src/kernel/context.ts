@@ -11,8 +11,7 @@
 //   nehmen den ersten vermieteten Abschnitt aus `costSpan`.
 // - Gradtagstabelle: `keyUsageOf` fragt sie mit einem eigenen, leeren Rechtsprotokoll. Die Tabelle ist dieselbe, sie
 //   steht dann nur nicht in `legalBasis.values` der Abrechnung.
-import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, union, type Span } from '../../../shared/time/span.ts'
-import { measure } from '../../../shared/time/measure.ts'
+import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, type Span } from '../../../shared/time/span.ts'
 import { tenancySpan } from '../../../shared/monthRate.ts'
 import { law, type LawLog } from '../../../shared/law/register.ts'
 import { practiceVacancyPersons } from '../../../shared/law/practice.ts'
@@ -24,18 +23,10 @@ import type { BillingPeriod, MeterType, PeriodRules, PersonEntry, UnitKind, Unit
 import { compareText } from '../apportion.ts'
 import { planMeterRest, selfRestShare } from '../meterRest.ts'
 import type { Snapshot, SnapshotHeatingPlant, SnapshotMeter, SnapshotReading, SnapshotTenancy, SnapshotUnit } from '../snapshot.ts'
-import { conflictOf, daysOf, occupancyOf, usageOf, type Occupancy, type UsageByUnit } from './occupancy.ts'
+import { conflictOf, daysOf, livedSpans, occupancyOf, usageOf, type Occupancy, type UsageByUnit } from './occupancy.ts'
 import { consumptionInPeriod, coveredDays, isHouseMeter, keyScale, measuredUnitIds, measuresType, READING_ROUNDING, readingsByMeter, unitCoveredDays } from './readings.ts'
 
-// ---------- Belegung und Personen ----------
-
-// Tage im Zeitraum [from, to], an denen mindestens eines der Mietverhältnisse besteht. Überlappen
-// sie sich (ein Auszug nach dem nächsten Einzug), zählt jeder Tag nur einmal; die Lücke dazwischen
-// ist der Leerstand (#177).
-export function occupiedDays(tenancies: { start: string, end: string | null }[], from: string, to: string): number {
-  const within = { from, to }
-  return measure('days', union(tenancies.flatMap((t) => clipSpan(tenancySpan(t), within) ?? [])))
-}
+// ---------- Personen ----------
 
 export function personHistoryOf(tenancy: SnapshotTenancy): PersonEntry[] {
   const h = Array.isArray(tenancy.personHistory) && tenancy.personHistory.length
@@ -97,6 +88,9 @@ export type SettlementContext = {
   readonly tenancies: ContextTenancies
   // Wohnung ist, was Fläche hat oder im Zeitraum bewohnt ist (eine Regel für § 2 HeizkostenV und den Leerstand, #177).
   isDwelling(u: SnapshotUnit): boolean
+  // Die Vermutung „Garage, Stellplatz, Lager“ für eine Einheit ohne gewählte Art: keine Fläche und ausdrücklich ohne
+  // Personen genutzt. Dieselben Bewohner wie bei `isDwelling`, die Gegenfrage dazu.
+  presumedGarage(u: SnapshotUnit): boolean
   // Personen je Leerstandstag (`practice.vacancy-persons`). **Jede Frage trägt den Wert ins Rechtsprotokoll ein**, also
   // nur fragen, wo es Leerstand gibt.
   vacancyPersons(u: SnapshotUnit): number
@@ -216,11 +210,11 @@ export function buildContext(snapshot: Snapshot, lawLog: LawLog): SettlementCont
   const units = buildUnits(snapshot, period, days, usage)
   const occupancy = occupancyOf({ period, units: snapshot.units, tenancies: snapshot.tenancies }, usage)
   const tenancies = buildTenancies(units, occupancy)
-  const isDwelling = dwellingRule(period, units, tenancies)
+  const { isDwelling, presumedGarage } = residenceRules(period, units, tenancies)
   const vacancyPersons = vacancyPersonsRule(period, lawLog)
   const persons = once(() => personDaysOf(period, units, tenancies, occupancy, isDwelling, vacancyPersons))
-  const meters = once(() => buildMeters(snapshot, period, days, units, tenancies))
-  return { period, days, label, at, scope, objectRules, plants, units, occupancy, tenancies, isDwelling, vacancyPersons, persons, meters }
+  const meters = once(() => buildMeters(snapshot, period, days, units, tenancies, occupancy))
+  return { period, days, label, at, scope, objectRules, plants, units, occupancy, tenancies, isDwelling, presumedGarage, vacancyPersons, persons, meters }
 }
 
 // Einmal rechnen, dann merken. Wirft die Rechnung, ist nichts gemerkt.
@@ -392,19 +386,41 @@ function buildTenancies(units: ContextUnits, occupancy: Occupancy<SnapshotTenanc
 
 // ---------- Personentage und Leerstand ----------
 
-function dwellingRule(period: BillingPeriod, units: ContextUnits, tenancies: ContextTenancies): (u: SnapshotUnit) => boolean {
+// **Bewohnt, Wohnung, Garage: eine Regel, wer in einer Einheit mit wie vielen Personen wohnt.** Gefragt werden die eigenen
+// Personen bei Eigennutzung und die Personentage der Mietverhältnisse der Einheit: mit Nutzungswechsel im Zeitraum die mit
+// Kostentagen (in ihren Kostentagen), ohne Wechsel alle im Zeitraum.
+function residenceRules(period: BillingPeriod, units: ContextUnits, tenancies: ContextTenancies): { isDwelling: (u: SnapshotUnit) => boolean, presumedGarage: (u: SnapshotUnit) => boolean } {
   const yFrom = period.from
   const yTo = period.to
+  const tenantsOf = (u: SnapshotUnit): TenancyWithUnit[] => (units.usageIn(u).phased ? tenancies.cost : tenancies.inPeriod).filter((t) => t.unitId === u.id)
+  const withPersons = (t: TenancyWithUnit): boolean => personDaysInPeriod(t, yFrom, yTo) > 0
   // Wohnung ist, was Fläche hat oder im Jahr bewohnt ist; eine Einheit ohne Fläche und ohne
   // Bewohner (Garage, Stellplatz) ist keine. Eine Regel für zwei Fragen: ob das Gebäude unter § 2
-  // HeizkostenV fällt (unten) und ob eine leere Einheit beim Personenschlüssel Leerstand ist (#177).
+  // HeizkostenV fällt und ob eine leere Einheit beim Personenschlüssel Leerstand ist (#177).
   const inhabited = (u: SnapshotUnit) => units.usageIn(u).phased
-    ? (units.usageIn(u).self > 0 && selfPersonsOf(u) > 0) || tenancies.cost.some((t) => t.unitId === u.id && personDaysInPeriod(t, yFrom, yTo) > 0)
+    ? (units.usageIn(u).self > 0 && selfPersonsOf(u) > 0) || tenantsOf(u).some(withPersons)
     : u.selfUsed && !u.participates
     ? selfPersonsOf(u) > 0
-    : tenancies.inPeriod.some((t) => t.unitId === u.id && personDaysInPeriod(t, yFrom, yTo) > 0)
+    : tenantsOf(u).some(withPersons)
   const isDwelling = (u: SnapshotUnit) => u.areaM2 > 0 || inhabited(u)
-  return isDwelling
+  // Garage-artig (#135): keine Fläche, und im Jahr ausdrücklich mit 0 Personen genutzt, also
+  // mindestens ein Mietverhältnis und keines mit Personen (bei Eigennutzung ausdrücklich 0 eigene
+  // Personen). Dann ist eine 0 eine Angabe (Garage, Stellplatz, Lager) und keine vergessene Zahl.
+  // **Leerstand zählt nicht dazu**: Ohne Mietverhältnis lässt sich eine Garage von einer Wohnung mit
+  // vergessener Fläche nicht unterscheiden, und im zweiten Fall wanderte der Anteil des Leerstands
+  // still zu den Mietern. Eine leere Garage warnt dann eben; das ist der billigere Irrtum.
+  // „Ausdrücklich 0“ heißt bei den eigenen Personen die eingetragene 0; keine Angabe ist keine Garage, aber auch nicht bewohnt.
+  const presumedGarage = (u: SnapshotUnit): boolean => {
+    if (u.areaM2 > 0) return false
+    // Mit Wechsel im Zeitraum (#259): eigene Personen ausdrücklich 0 und die vermietete Zeit ohne Personen.
+    if (units.usageIn(u).phased) {
+      if (units.usageIn(u).self > 0 && u.selfPersons !== 0) return false
+      return (units.usageIn(u).self > 0 || tenantsOf(u).length > 0) && !tenantsOf(u).some(withPersons)
+    }
+    if (u.selfUsed) return u.selfPersons === 0
+    return tenantsOf(u).length > 0 && !tenantsOf(u).some(withPersons)
+  }
+  return { isDwelling, presumedGarage }
 }
 
 // **Leerstand beim Personenschlüssel (#177).** Eine leere Wohnung hat keine Personentage und fiel
@@ -455,7 +471,7 @@ function personDaysOf(period: BillingPeriod, units: ContextUnits, tenancies: Con
 
 // ---------- Zähler und Verbrauch ----------
 
-function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, units: ContextUnits, tenancies: ContextTenancies): ContextMeters {
+function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, units: ContextUnits, tenancies: ContextTenancies, occupancy: Occupancy): ContextMeters {
   const yFrom = period.from
   const yTo = period.to
   const { usageIn, wholeSelf, daysAllSelf } = units
@@ -472,15 +488,15 @@ function buildMeters(snapshot: Snapshot, period: BillingPeriod, diy: number, uni
   const anyEstimated = allReadings.some((r) => r.estimated === true)
   const mainMeterIds = (type: MeterType): string[] => allMeters.filter((m) => m.type === type && m.unitId === null && m.scope !== 'common' && (m.heatingPlantId ?? null) === null).map((m) => m.id)
   // Wie viele Tage des Zeitraums ein Zähler der Einheit abdecken muss: die Tage, an denen dort jemand wohnt. Das sind die Tage
-  // der Eigennutzung und die ihrer Mietverhältnisse, **jeder Tag einmal** (#1408, `occupiedDays`): Überschneiden sich zwei
+  // der Eigennutzung und die ihrer Mietverhältnisse, **jeder Tag einmal** (#1408, `livedSpans` der Belegung): Überschneiden sich zwei
   // Mietverhältnisse, ist die Wohnung in dieser Zeit nicht doppelt bewohnt. **Gefragt ist, wer wohnt, nicht wer Kosten trägt:**
   // Der Hauptzähler misst auch eine Wohnung außerhalb der Abrechnungseinheit, und ein Mieter verbraucht dort Wasser, ob sein
   // Mietverhältnis für diese Tage einen Kostenanteil bekommt oder nicht; gleich, ob die Wohnung ganz oder erst ab einem Tag im
   // Zeitraum außerhalb ist.
   const neededDays = (u: SnapshotUnit) => {
     if (!usageIn(u).phased && u.selfUsed) return diy
-    const selfSpans = usageIn(u).phased ? usageIn(u).spans.filter((x) => x.usage === 'eigen').map((x) => ({ start: x.from, end: x.to })) : []
-    return Math.min(diy, occupiedDays([...selfSpans, ...tenancies.inPeriod.filter((t) => t.unitId === u.id)], yFrom, yTo))
+    const held = occupancy.byUnit.get(u.id)
+    return held ? daysOf(livedSpans(held)) : 0
   }
   // `only`: die Teilnehmer einer Position (#94); ohne sie alle Wohnungszähler wie bisher.
   // `basisOnes`: die Wohnungen der Verteilbasis.

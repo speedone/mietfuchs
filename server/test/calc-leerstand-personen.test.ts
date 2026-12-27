@@ -11,7 +11,7 @@ import { calendarPeriod } from '../../shared/period.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
-import { occupiedDays } from '../src/kernel/context.ts'
+import { heldDays, occupancyOf } from '../src/kernel/occupancy.ts'
 import { valueAt } from '../../shared/law/register.ts'
 import { practiceVacancyPersons } from '../../shared/law/practice.ts'
 import { compareWithFrozen } from '../src/settlementDiff.ts'
@@ -289,20 +289,24 @@ test('Leerstand beim Personenschlüssel: ein einzelner Leerstandstag heißt „1
 })
 
 test('Belegte Tage: Überlappung, Verschachtelung, nahtloser Wechsel und ein Tag Lücke', () => {
-  const t = (start: string, end: string | null) => ({ start, end })
-  const y = ['2025-01-01', '2025-12-31'] as const
-  assert.equal(occupiedDays([], ...y), 0)
-  assert.equal(occupiedDays([t('2020-01-01', null)], ...y), 365)
+  // Die Tage, an denen mindestens ein Mietverhältnis eine vermietete Wohnung hält (kernel/occupancy.ts); der Rest ist Leerstand.
+  let n = 0
+  const t = (start: string, end: string | null) => ({ id: `t${n++}`, unitId: 'a', start, end })
+  const y = { from: '2025-01-01', to: '2025-12-31' }
+  const occupiedDays = (tenancies: ReturnType<typeof t>[], period: typeof y): number =>
+    heldDays(occupancyOf({ period, units: [{ id: 'a', participates: true }], tenancies }).byUnit.get('a') ?? assert.fail('keine Belegung'))
+  assert.equal(occupiedDays([], y), 0)
+  assert.equal(occupiedDays([t('2020-01-01', null)], y), 365)
   // Überlappung: bis 30.06. und ab 15.06. - jeder Tag nur einmal
-  assert.equal(occupiedDays([t('2020-01-01', '2025-06-30'), t('2025-06-15', null)], ...y), 365)
+  assert.equal(occupiedDays([t('2020-01-01', '2025-06-30'), t('2025-06-15', null)], y), 365)
   // Verschachtelt: ein kurzes Mietverhältnis innerhalb eines langen
-  assert.equal(occupiedDays([t('2025-03-01', '2025-08-31'), t('2025-04-01', '2025-04-30')], ...y), 184)
+  assert.equal(occupiedDays([t('2025-03-01', '2025-08-31'), t('2025-04-01', '2025-04-30')], y), 184)
   // nahtlos: Auszug 30.06., Einzug 01.07.
-  assert.equal(occupiedDays([t('2020-01-01', '2025-06-30'), t('2025-07-01', null)], ...y), 365)
+  assert.equal(occupiedDays([t('2020-01-01', '2025-06-30'), t('2025-07-01', null)], y), 365)
   // ein Tag Lücke: Auszug 29.06., Einzug 01.07.
-  assert.equal(occupiedDays([t('2025-07-01', null), t('2020-01-01', '2025-06-29')], ...y), 364)
+  assert.equal(occupiedDays([t('2025-07-01', null), t('2020-01-01', '2025-06-29')], y), 364)
   // außerhalb des Jahres
-  assert.equal(occupiedDays([t('2020-01-01', '2024-12-31'), t('2026-01-01', null)], ...y), 0)
+  assert.equal(occupiedDays([t('2020-01-01', '2024-12-31'), t('2026-01-01', null)], y), 0)
 })
 
 test('Leerstand beim Personenschlüssel: eine nach altem Stand abgeschlossene Abrechnung zeigt die Abweichung zugunsten der Mieter', () => {

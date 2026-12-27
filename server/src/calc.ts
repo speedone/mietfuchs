@@ -4386,13 +4386,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const unrented = (usage: UnitUsage): TenancyWithUnit[] => (scope === 'heatingPart' ? [] : tenancies.filter((t) =>
     !costIds.has(t.id) && !usageIn(t.unit).phased && usageIn(t.unit).spans[0]?.usage === usage && wouldSettle(t)))
   const inSelfUse = unrented('eigen')
-  // Garage-artig (#135): keine Fläche, und im Jahr ausdrücklich mit 0 Personen genutzt, also
-  // mindestens ein Mietverhältnis und keines mit Personen (bei Eigennutzung ausdrücklich 0 eigene
-  // Personen). Dann ist eine 0 eine Angabe (Garage, Stellplatz, Lager) und keine vergessene Zahl;
-  // siehe die Hinweise zur Verteilbasis unten. **Leerstand zählt nicht dazu**: Ohne Mietverhältnis
-  // lässt sich eine Garage von einer Wohnung mit vergessener Fläche nicht unterscheiden, und im
-  // zweiten Fall wanderte der Anteil des Leerstands still zu den Mietern. Eine leere Garage warnt
-  // dann eben; das ist der billigere Irrtum.
+  // Garage-artig (#135): ohne gewählte Art die Vermutung des Kontexts (`presumedGarage`: keine Fläche und ausdrücklich
+  // ohne Personen genutzt); siehe die Hinweise zur Verteilbasis unten.
   // **Mit gewählter Art entscheidet nur sie** (#316, shared/unitKind.ts): Stellplatz und Lager sind garagenähnlich, Wohnung
   // und Gewerbe nicht; ohne Wahl (`null`) gilt die Vermutung unten unverändert. Maßgeblich ist die Art am Ende des
   // Zeitraums (ein Zimmer fragt seine Wohnung).
@@ -4421,19 +4416,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
   // Die Position, wie sie erfasst ist, für den Vergleich mit dem Vorjahr (Durchsicht S1).
   const recordedItem = new Map(snapshot.costItems.map((c) => [c.id, c]))
-  const isGarageLike = (u: SnapshotUnit): boolean => garageLike(kindOn(u, yTo), presumedGarageLike(u), u.areaM2)
-  const presumedGarageLike = (u: SnapshotUnit): boolean => {
-    if (u.areaM2 > 0) return false
-    // Mit Wechsel im Zeitraum (#259): eigene Personen ausdrücklich 0 und die vermietete Zeit ohne Personen.
-    if (usageIn(u).phased) {
-      const mine = costTenancies.filter((t) => t.unitId === u.id)
-      if (usageIn(u).self > 0 && u.selfPersons !== 0) return false
-      return (usageIn(u).self > 0 || mine.length > 0) && mine.every((t) => !(personDaysInPeriod(t, yFrom, yTo) > 0))
-    }
-    if (u.selfUsed) return u.selfPersons === 0
-    const own = tenancies.filter((t) => t.unitId === u.id)
-    return own.length > 0 && own.every((t) => !(personDaysInPeriod(t, yFrom, yTo) > 0))
-  }
+  const isGarageLike = (u: SnapshotUnit): boolean => garageLike(kindOn(u, yTo), ctx.presumedGarage(u), u.areaM2)
   // Erst hier gerechnet, nach den Fragen oben: Bei Leerstand kommt damit der erste Eintrag ins Rechtsprotokoll.
   const { self: selfPersonDays, vacancies, vacancy: vacancyPersonDays, occupant: occupantPersonDays, basis: basisPersonDays } = ctx.persons()
   const { isDwelling, vacancyPersons } = ctx
