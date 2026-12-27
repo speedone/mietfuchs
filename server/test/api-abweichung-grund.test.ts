@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import AdmZip from 'adm-zip'
 import { sql } from 'drizzle-orm'
 import type { CostItem, Property, Reading, Settlement, SettlementComparison, SupplementPreview, SupplementsAnswer, Unit } from '../../shared/types.ts'
@@ -22,6 +23,11 @@ const WATER = 'Wasser/Abwasser'
 async function updated(work: (s: Server, homes: { main: string; shared: string }) => Promise<void>, prepare?: (dataDir: string) => Promise<void>): Promise<void> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-abweichung-'))
   new AdmZip(ZIP).extractEntryTo('mietfuchs.sqlite', dataDir)
+  // Schon das Öffnen löscht Verlauf, der nach der wirklichen Uhr älter als zwölf Monate ist (`pruneJournal`): Der der Datei ist
+  // von eben, sonst kippten die Tests ein Jahr nach ihrer Erzeugung (#1419). Darum an Mietfuchs vorbei.
+  const file = new DatabaseSync(path.join(dataDir, 'mietfuchs.sqlite'))
+  file.prepare('UPDATE change_groups SET at = ?').run(new Date().toISOString())
+  file.close()
   await prepare?.(dataDir)
   const s = await startServerIn(dataDir, { NKA_TEST_TODAY: '2026-06-01' })
   try {
@@ -106,7 +112,7 @@ test('#1373: Neben dem Cent ein neuer Lohnanteil: Die Nachberechnung weist ihn a
 
 // `count` Zeilen im Verlauf, wie sie etwa ein eingelesener Kontoauszug hinterlässt
 const logRows = (table: string, count: number) => (dataDir: string) => inDatabase({ dataDir }, async (db) => {
-  await db.run(sql`INSERT INTO change_groups (at, method, route, description, schema_steps) SELECT '2026-05-01T10:00:00.000Z', 'POST', '/api/x', 'Test', max(schema_steps) FROM change_groups`)
+  await db.run(sql`INSERT INTO change_groups (at, method, route, description, schema_steps) SELECT ${new Date().toISOString()}, 'POST', '/api/x', 'Test', max(schema_steps) FROM change_groups`)
   await db.run(sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count})
     INSERT INTO change_log (group_id, table_name, row_key, op, after) SELECT (SELECT max(id) FROM change_groups), ${table}, json_object('id', 'x' || i), 'insert', '{}' FROM n`)
 })
