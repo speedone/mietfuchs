@@ -320,7 +320,7 @@ test('#1387 Konten: ein Hinweis zu fremder Währung lässt sich je Tag erledigen
 })
 
 test('#1409 Konten: ein abgelehnter Auszug steht mit Datei und Zeitraum da und lässt sich erledigen, viele stehen eingeklappt', async () => {
-  const refusal = (n: number) => ({ id: `r${n}`, fileName: `auszug-${n}.xml`, innerFile: null, fromDate: `2025-0${n}-01`, toDate: `2025-0${n}-28` })
+  const refusal = (n: number) => ({ id: `r${n}`, fileName: `auszug-${n}.xml`, innerName: null, fromDate: `2025-0${n}-01`, toDate: `2025-0${n}-28` })
   accounts = [account({ refused: [refusal(5)] }), account({ id: 'a2', label: 'Zweitkonto', refused: [1, 2, 3, 4, 5, 6, 7].map(refusal) })]
   renderPage()
   const first = await screen.findByRole('region', { name: account().label })
@@ -335,7 +335,7 @@ test('#1409 Konten: ein abgelehnter Auszug steht mit Datei und Zeitraum da und l
 })
 
 test('#1409 Konten: ist der Hinweis schon weg, geht die Zeile; andere Fehler lassen sie stehen', async () => {
-  accounts = [account({ refused: [{ id: 'r1', fileName: 'auszuege.zip', innerFile: 'mai.xml', fromDate: '2025-05-01', toDate: '2025-05-31' }] })]
+  accounts = [account({ refused: [{ id: 'r1', fileName: 'auszuege.zip', innerName: 'mai.xml', fromDate: '2025-05-01', toDate: '2025-05-31' }] })]
   renderPage()
   const region = await screen.findByRole('region', { name: account().label })
   expect(region.textContent).toMatch(/01\.05\.2025 bis 31\.05\.2025, aus „mai\.xml“ in „auszuege\.zip“/)

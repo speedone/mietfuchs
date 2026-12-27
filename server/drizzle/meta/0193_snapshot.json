@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3338701a-00fa-42d8-b1d6-10927e57a10d",
+  "id": "bf458695-c122-47b8-83c8-cd6ffaad8e25",
   "prevId": "c3e8ec88-11b3-482c-9ce5-43759b61d85d",
   "tables": {
     "ai_slots": {
@@ -1062,8 +1062,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "inner_file": {
-          "name": "inner_file",
+        "inner_name": {
+          "name": "inner_name",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

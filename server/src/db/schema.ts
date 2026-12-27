@@ -2511,7 +2511,7 @@ export const bankRefusedStatements = sqliteTable('bank_refused_statements', {
   id: text('id').primaryKey().notNull(),
   accountId: text('account_id').notNull().references(() => bankAccounts.id, { onDelete: 'cascade' }),
   fileName: text('file_name').notNull(),
-  innerFile: text('inner_file'), // die Datei im ZIP
+  innerName: text('inner_name'), // die Datei im ZIP
   fromDate: text('from_date').notNull(),
   toDate: text('to_date').notNull(),
 }, (t) => [

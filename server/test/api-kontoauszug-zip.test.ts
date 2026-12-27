@@ -237,7 +237,7 @@ test('#1324 offene Frage: steht am Konto, die Antwort ist gemerkt und fällt mit
 test('#1409 abgelehnter Auszug: das Konto nennt Datei und Zeitraum, bis Auszüge mit Salden seine Tage decken', async () => {
   const s = await startServer()
   const broken = (from: string, to: string): Buffer => Buffer.from(statement('053', from, to).toString('utf8').replace(/(<Cd>CLBD<\/Cd><\/CdOrPrtry><\/Tp><Amt Ccy="EUR">)/, '$19'))
-  const refused = async () => (await account(s)).refused?.map((r) => [...(r.innerFile ? [r.innerFile] : []), r.fileName, r.fromDate, r.toDate])
+  const refused = async () => (await account(s)).refused?.map((r) => [...(r.innerName ? [r.innerName] : []), r.fileName, r.fromDate, r.toDate])
   try {
     // Der Monatsauszug scheitert, daneben gilt nur ein Tagesauszug: Umsätze vom 02., 04. und 20. fehlen
     await read(s, zip(broken('2025-06-01', '2025-06-30'), statement('053', '2025-06-03', '2025-06-03')), 'juni.zip')
@@ -273,7 +273,7 @@ test('#1409 abgelehnter Auszug neben einem gültigen über dieselben Tage: kein 
     // Allein eingelesen, wenn das Konto schon bekannt ist
     for (const i of a.imports) assert.equal((await fetch(`${s.base}/api/bank/imports/${i.id}`, { method: 'DELETE' })).status, 200)
     // Ohne den gültigen fehlen die Tage: Der Hinweis kommt wieder. Der neue Versuch über denselben Zeitraum tritt an seine Stelle
-    assert.deepEqual((await account(s)).refused?.map((r) => r.innerFile), ['0.xml'])
+    assert.deepEqual((await account(s)).refused?.map((r) => r.innerName), ['0.xml'])
     await read(s, broken, 'juni.xml')
     const [note, ...more] = (await account(s)).refused ?? []
     assert.ok(note && note.fileName === 'juni.xml' && more.length === 0)

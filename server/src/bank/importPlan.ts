@@ -542,10 +542,10 @@ export function planBankImport(
       if (add.some(same)) continue
       if (openPeriod({ fromDate, toDate }, balancedAt(accountId)) !== null) refusedCount++
       const before = known.filter(same)
-      const innerFile = s.file ?? null
-      if (before.some((r) => r.fileName === file.name && r.innerFile === innerFile)) continue
+      const innerName = s.file ?? null
+      if (before.some((r) => r.fileName === file.name && r.innerName === innerName)) continue
       removeIds.push(...before.map((r) => r.id))
-      add.push({ id: id(), accountId, fileName: file.name, innerFile, fromDate, toDate })
+      add.push({ id: id(), accountId, fileName: file.name, innerName, fromDate, toDate })
     }
     if (add.length > 0) writes.refused = { removeIds, add }
   }
