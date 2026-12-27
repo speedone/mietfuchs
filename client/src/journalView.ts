@@ -545,6 +545,7 @@ const FIELD_LABELS: Record<string, string> = {
   account_id: 'Konto',
   file_sha256: 'Prüfsumme der Datei',
   file_name: 'Dateiname',
+  inner_file: 'Datei im ZIP',
   format: 'Format',
   from_date: 'Von',
   to_date: 'Bis',
