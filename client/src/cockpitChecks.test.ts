@@ -201,19 +201,21 @@ test('Eigennutzung ohne Personenzahl: der Hinweis löst aus, das Cockpit nennt a
   // Der Gegenstand des Hinweises gilt allein, wenn er nicht in der eigenen Liste steht; ohne ihn keine Wohnung
   expect(selfUnitsWithoutPersons([selfFlat('eg', { selfPersons: 2 }), selfFlat('dg')], 'eg', '2025-01-01', '2025-12-31').map((u) => u.id)).toEqual(['eg'])
   expect(selfUnitsWithoutPersons([selfFlat('dg')], 'weg', '2025-01-01', '2025-12-31')).toEqual([])
+  // #1416: Auch ein selbst genutztes Zimmer, dessen Wohnungszähler nach Personen geteilt wird, ist Gegenstand des Hinweises
+  expect(selfUnitsWithoutPersons([selfFlat('z2', { parentUnitId: 'w' }), selfFlat('eg', { selfPersons: 2 })], 'z2', '2025-01-01', '2025-12-31').map((u) => u.id)).toEqual(['z2'])
 })
 
 test('Zeile „Verteilbasis“ bei Eigennutzung ohne Personenzahl: Satz in Nutzersprache mit dem Folgeschaden', () => {
   const check = selfPersonsCheck(['EG'], false)
   expect(check.cta).toBe('Personenzahl eintragen')
-  expect(check.detail).toBe('Für EG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit.')
-  expect(selfPersonsCheck(['EG', 'DG'], false).detail).toBe('Für EG und DG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnungen mit.')
+  expect(check.detail).toBe('Für EG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen Wohnung mit.')
+  expect(selfPersonsCheck(['EG', 'DG'], false).detail).toBe('Für EG und DG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen Wohnungen mit.')
 })
 
 test('Zeile „Verteilbasis“ bei abgeschlossener Abrechnung: Vergangenheit, der vorhandene Weg „Wieder öffnen“, kein neuer Rat', () => {
   const check = selfPersonsCheck(['EG'], true)
   expect(check.cta).toBe('Wohnung ansehen')
-  expect(check.detail).toBe('In der abgeschlossenen Abrechnung fehlte für EG die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.')
+  expect(check.detail).toBe('In der abgeschlossenen Abrechnung fehlte für EG die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen Wohnung mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.')
   expect(selfPersonsCheck(['EG', 'DG'], true).cta).toBe('Wohnungen ansehen')
 })
 

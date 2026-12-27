@@ -207,8 +207,8 @@ export function selfPersonsCheck(unitNames: readonly string[], closed: boolean):
   const many = unitNames.length > 1
   const flats = many ? 'Wohnungen' : 'Wohnung'
   return closed
-    ? { cta: `${flats} ansehen`, detail: `In der abgeschlossenen Abrechnung fehlte für ${names} die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl den Anteil Ihrer eigenen ${flats} mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.` }
-    : { cta: 'Personenzahl eintragen', detail: `Für ${names} fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen ${flats} mit.` }
+    ? { cta: `${flats} ansehen`, detail: `In der abgeschlossenen Abrechnung fehlte für ${names} die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen ${flats} mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.` }
+    : { cta: 'Personenzahl eintragen', detail: `Für ${names} fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen ${flats} mit.` }
 }
 
 // Der „Nächste Schritt“ der Checkliste: erst rote, dann gelbe offene Punkte, unter den gelben zuerst, was eine Zahl der

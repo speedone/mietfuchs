@@ -151,6 +151,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- **Zähler nach Personen auf Zimmer geteilt: Die Abrechnung meldet jetzt, wenn beim selbst genutzten Zimmer die Personenzahl
+  fehlt.** Ohne die Angabe zählt Ihr Zimmer beim Teilen nicht, und die Mieter der übrigen Zimmer tragen seinen Verbrauch mit;
+  bisher blieb das ohne Hinweis. Die Beträge ändern sich nicht. Erscheint der Hinweis oder im Cockpit der Punkt
+  „Verteilbasis“, tragen Sie bei dem Zimmer die „Personen im eigenen Haushalt“ ein
+  ([#1416](https://github.com/speedone/mietfuchs/issues/1416)).
 - **Hauptzähler: Ob der Zähler einer Wohnung die ganze bewohnte Zeit abdeckt, zählte Mietfuchs in zwei Fällen falsch.** Zog ein
   Mieter ein, bevor der Vormieter ausgezogen war, zählten die gemeinsamen Tage doppelt, und der Zähler der Wohnung sollte mehr
   Tage decken, als dort jemand wohnte. Die Folge war der Hinweis, der Zähler decke nicht die ganze Zeit ab (etwa „304 von 335
