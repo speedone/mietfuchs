@@ -84,9 +84,10 @@ export async function readBankAccounts(db: Executor): Promise<BankAccountView[]>
     const openDays = openDaysOf(own, new Set(ownDays.map((d) => d.date)))
     const foreignDays = foreignDaysOf(own)
     // Wozu schon die Meldung über doppelte Umsätze spricht (#1324), dazu sagt die Aussage über die Salden nichts Zweites (#1384)
-    const said = coverageOf(own, ownDays, new Set(duplicates.map((d) => d.importId)))
+    const ownTransactions = transactions.filter((t) => t.accountId === a.id)
+    const said = coverageOf(own, ownDays, new Set(duplicates.map((d) => d.importId)), ownTransactions)
     // Der Anhaltspunkt zur Differenz braucht die Umsätze selbst, nicht nur die Tagessummen
-    const candidate = said && 'unbalanced' in said ? candidateOf(said.unbalanced, transactions.filter((t) => t.accountId === a.id)) : undefined
+    const candidate = said && 'unbalanced' in said ? said.unbalanced.candidate ?? candidateOf(said.unbalanced, ownTransactions) : undefined
     const coverage = said && 'unbalanced' in said && candidate ? { ...said, unbalanced: { ...said.unbalanced, candidate } } : said
     return { ...a, coverage, ...(openDays ? { openDays } : {}), ...(foreignDays.length > 0 ? { foreignDays } : {}), ...(duplicates.length > 0 ? { duplicates } : {}), ...(open.length > 0 ? { openLines: open } : {}), imports: own }
   })
