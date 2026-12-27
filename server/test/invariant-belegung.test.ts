@@ -102,7 +102,7 @@ test('Belegung gleich dem Kontext der Abrechnung: Mietverhältnisse, Kostentage,
           const inside = commonPeriod({ start: x.from, end: x.to }, { start: period.from, end: period.to })
           return inside ? [{ first: x.first.id, second: x.second.id, span: { from: inside.from, to: inside.to ?? period.to } }] : []
         })
-        assert.deepEqual(o.overlaps, overlapsNow, `${at}: Überschneidungen`)
+        assert.deepEqual(o.overlaps.map((x) => ({ first: x.first.id, second: x.second.id, span: x.span })), overlapsNow, `${at}: Überschneidungen`)
         seen.overlaps += o.overlaps.length
 
         // Halter: ohne Überschneidung jeder Tag des Zeitraums genau einmal
@@ -115,6 +115,13 @@ test('Belegung gleich dem Kontext der Abrechnung: Mietverhältnisse, Kostentage,
         else assert.ok(all >= ctx.days, at)
         assert.equal(heldDays(o) + daysOf(o.vacant), usage.rented, `${at}: Halter und Leerstand ergeben die vermieteten Tage`)
       }
+
+      // Die Überschneidungen des Kontexts: dieselben Paare in der Reihenfolge der Meldung (über alle Einheiten nach Einzug)
+      assert.deepEqual(ctx.tenancies.overlaps.map((x) => [x.first.id, x.second.id, x.from, x.to, x.inYear]),
+        tenancyOverlaps(ctx.tenancies.inPeriod).flatMap((x) => {
+          const inside = commonPeriod({ start: x.from, end: x.to }, { start: period.from, end: period.to })
+          return inside ? [[x.first.id, x.second.id, x.from, x.to, { from: inside.from, to: inside.to ?? period.to }]] : []
+        }), `${where}: Überschneidungen im Kontext`)
 
       // Leerstand beim Personenschlüssel: jede vermietete Wohnung der Basis mit leeren Tagen, und nur sie
       const vacanciesNow = ctx.persons().vacancies.map((v) => [v.unit.id, v.days])

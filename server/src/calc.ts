@@ -117,7 +117,6 @@ import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector
 import type { TermId } from '../../shared/glossary.ts'
 import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUnits } from '../../shared/allocation.ts'
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
-import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt, unitNounOf } from '../../shared/unitKind.ts'
 import { heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel } from '../../shared/heatingUnitWords.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageChangesOf, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
@@ -4750,11 +4749,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Tagen, erscheinen drei Paare, und ihre Mehrbeträge können sich teilweise doppelt zählen: Jedes
   // Paar rechnet für sich, als gäbe es das dritte nicht. Der Fall ist selten und jedes Paar für
   // sich ein Fehler; der Betrag je Meldung stimmt für dieses Paar.
-  const overlaps = tenancyOverlaps(tenancies).flatMap((o) => {
-    const inYear = commonPeriod({ start: o.from, end: o.to }, { start: yFrom, end: yTo })
-    // Das Ende ist nie offen, weil das Jahr eines hat; `?? yTo` sagt das nur dem Übersetzer.
-    return inYear ? [{ ...o, inYear: { from: inYear.from, to: inYear.to ?? yTo }, extra: { first: { cost: 0, credit: 0 }, second: { cost: 0, credit: 0 } } }] : []
-  })
+  const overlaps = ctx.tenancies.overlaps.map((o) => ({ ...o, extra: { first: { cost: 0, credit: 0 }, second: { cost: 0, credit: 0 } } }))
   // Was eine Position der Wohnung für die doppelt belegten Tage zu viel berechnet. „Zu viel“ heißt:
   // gegenüber derselben Verteilung ohne die Überschneidungstage eines der beiden Mietverhältnisse.
   // Welches Datum falsch ist, weiß nur der Vermieter; beide Lesarten werden gerechnet und beide

@@ -25,8 +25,13 @@ Hinweiscodes. Kein Baustein bindet calc.ts ein (kernel-richtung.test.ts), und ca
 - **Der Kontext ist fest, sobald er gebaut ist.** Hinweise, Zeilen, Brennstoff, Heizpläne und Texte gehören nicht hinein.
   Mietkonto und Steuer bauen keinen Kontext; sie nehmen nur die geteilten Helfer (`readingsByMeter`, `unitsById`,
   `tenancyDaysIn`).
-- **Was bewusst noch doppelt steht** (Hauptzähler, „Wohnung“ beim Personenschlüssel, Zimmer und ihre Wohnung,
-  Kostentage, Gradtagstabelle der Besitzzeit), nennt der Kopf von context.ts mit dem Unterschied der Fassungen.
+- **Wer eine Einheit an welchem Tag hält, sagt nur [occupancy.ts](../../server/src/kernel/occupancy.ts)** (#1345):
+  ein Mietverhältnis in seinen Kostentagen, sonst nach der Nutzung des Tages Leerstand, Eigennutzung oder außerhalb. Der
+  Kontext liest die Belegung des Abrechnungszeitraums, die Besitzzeit (ownedWindow.ts) die des Kalenderjahrs; Leerstand in
+  Abrechnung und Anlage V kommt so aus derselben Funktion. Wer den Teil eines Halters trägt, steht als Tabelle in
+  [reasons.ts](../../server/src/kernel/reasons.ts), mit einem Fall je Halter und Schlüssel in reasons-kern.test.ts.
+- **Was bewusst noch doppelt steht** (Hauptzähler, Zimmer und ihre Wohnung, „bewohnt“ in der Zählerübersicht,
+  Gradtagstabelle der Besitzzeit), nennt der Kopf von context.ts mit dem Unterschied der Fassungen.
 
 ## Nicht vereinbart (#258)
 

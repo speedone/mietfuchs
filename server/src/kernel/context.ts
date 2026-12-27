@@ -7,8 +7,12 @@
 //   Sparte, „ohne Einheit“ heißt `null`).
 // - Zimmer und ihre Wohnung: `units.rooms.flatIdOf` hier (aus den Einheiten des Zeitraums), `flatOf` in `keyUsageOf` und
 //   `snapshot.rooms.flatOf` (die Wohnung selbst statt ihrer Kennung).
-// - Kostentage: `tenancies.cost` schneidet im Abrechnungszeitraum, `costDays` (ownedWindow.ts) im Kalenderjahr; beide
-//   nehmen den ersten vermieteten Abschnitt aus `costSpan`.
+// - „Bewohnt“ in der Zählerübersicht: `firstOccupied` in `consumptionOverview` (calc.ts) fragt die Kennzeichen der Einheit
+//   und liest die Mietverhältnisse ohne Prüfung der Tage; die Abrechnung fragt die Belegung (`meters().occupied`,
+//   `neededDays`). Die Übersicht antwortet auch bei einem krummen Bestand mit einer Zeile.
+//
+// Kostentage, Leerstand und Überschneidungen stehen dagegen nur noch in kernel/occupancy.ts: Der Kontext liest die
+// Belegung des Abrechnungszeitraums, die Besitzzeit (ownedWindow.ts) die des Kalenderjahrs.
 // - Gradtagstabelle: `keyUsageOf` fragt sie mit einem eigenen, leeren Rechtsprotokoll. Die Tabelle ist dieselbe, sie
 //   steht dann nur nicht in `legalBasis.values` der Abrechnung.
 import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, type Span } from '../../../shared/time/span.ts'
@@ -342,7 +346,11 @@ export type ContextTenancies = {
   // Für Abrechnung und Vorauszahlungen: dieselben Mietverhältnisse wie `cost`, aber ganz (gezahlt hat der Mieter).
   readonly part: TenancyWithUnit[]
   readonly conflicts: UsageConflict[]
+  // Überschneidungen zweier Mietverhältnisse derselben Einheit (#204), in der Reihenfolge der Meldung. `from`/`to`: die
+  // gemeinsame Zeit, `inYear`: ihr Teil im Zeitraum.
+  readonly overlaps: TenancyOverlapIn[]
 }
+export type TenancyOverlapIn = { from: string, to: string | null, first: TenancyWithUnit, second: TenancyWithUnit, inYear: { from: string, to: string } }
 
 // Die Tage eines Mietverhältnisses in einer Spanne: die eine Frage „besteht es im Zeitraum“, auch für Mietkonto und Steuer.
 export const tenancyDaysIn = (t: { start: string, end: string | null }, within: Span): number => daysWithin(tenancySpan(t), within)
@@ -381,7 +389,14 @@ function buildTenancies(units: ContextUnits, occupancy: Occupancy<SnapshotTenanc
   })
   const tenancies = staying.map(({ t }) => t)
   const costIds = new Set(costTenancies.map((t) => t.id))
-  return { inPeriod: tenancies, cost: costTenancies, costIds, part: tenancies.filter((t) => costIds.has(t.id)), conflicts: usageConflicts }
+  // Die Überschneidungen der Belegung, mit den Mietverhältnissen des Kontexts (samt Tagen und Einheit) statt denen des Bestands.
+  const inContext = new Map(staying.map(({ stay, t }) => [stay.tenancy, t]))
+  const overlaps = occupancy.overlaps.flatMap((o): TenancyOverlapIn[] => {
+    const first = inContext.get(o.first)
+    const second = inContext.get(o.second)
+    return first && second ? [{ from: o.from, to: o.to, first, second, inYear: { from: o.span.from, to: o.span.to } }] : []
+  })
+  return { inPeriod: tenancies, cost: costTenancies, costIds, part: tenancies.filter((t) => costIds.has(t.id)), conflicts: usageConflicts, overlaps }
 }
 
 // ---------- Personentage und Leerstand ----------
