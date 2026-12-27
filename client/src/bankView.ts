@@ -324,7 +324,7 @@ export function refusedView(refused: readonly BankRefusedInfo[]): { text: string
   const one = refused.length === 1
   return {
     text: `${one ? 'Diesen Auszug' : 'Diese Auszüge'} hat Mietfuchs nicht übernommen, weil Anfangssaldo, Umsätze und Endsaldo nicht zusammenpassten. Umsätze daraus können fehlen:`,
-    lines: refused.map((r) => ({ id: r.id, text: `${r.fromDate === r.toDate ? germanDay(r.fromDate) : `${germanDay(r.fromDate)} bis ${germanDay(r.toDate)}`}, aus „${r.innerFile ? `${r.innerFile}“ in „` : ''}${r.fileName}“` })),
+    lines: refused.map((r) => ({ id: r.id, text: `${r.fromDate === r.toDate ? germanDay(r.fromDate) : `${germanDay(r.fromDate)} bis ${germanDay(r.toDate)}`}, aus „${r.innerName ? `${r.innerName}“ in „` : ''}${r.fileName}“` })),
     way: `Laden Sie für diese Tage bei Ihrer Bank noch einmal einen Auszug mit Anfangs- und Endsaldo herunter (MT940 oder camt.053), wenn möglich über einen kürzeren Zeitraum, und lesen Sie ihn ein; sind alle Tage enthalten, geht der Hinweis von selbst. Haben Sie die Umsätze auf anderem Weg erfasst oder brauchen Sie die Tage nicht, klicken Sie auf „Erledigt“.`,
   }
 }

@@ -2,7 +2,7 @@ CREATE TABLE `bank_refused_statements` (
 	`id` text PRIMARY KEY NOT NULL,
 	`account_id` text NOT NULL,
 	`file_name` text NOT NULL,
-	`inner_file` text,
+	`inner_name` text,
 	`from_date` text NOT NULL,
 	`to_date` text NOT NULL,
 	FOREIGN KEY (`account_id`) REFERENCES `bank_accounts`(`id`) ON UPDATE no action ON DELETE cascade,
