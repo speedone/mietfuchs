@@ -289,7 +289,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
       detail: `Für ${andList(ohne.map((u) => u.name))} fehlen die Miteigentumsanteile, die die Gemeinschaftsabrechnung braucht.` })
   } else if (noSelfPersons.length > 0) {
     // #755: Ohne Personenzahl trägt der Vermieter bei Positionen nach Personenzahl nichts; die Mieter zahlen mit.
-    list.push({ title: 'Verteilbasis', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(noSelfPersons.map((u) => u.id)), ...verteilbasisFlags, ...selfPersonsCheck(noSelfPersons.map((u) => u.name), !!settlement.closed) })
+    list.push({ title: 'Verteilbasis', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(noSelfPersons.map((u) => u.id)), ...verteilbasisFlags, ...selfPersonsCheck(noSelfPersons.map((u) => u.name), !!settlement.closed, noSelfPersons.every((u) => typeof u.parentUnitId === 'string')) })
   } else if (units.some((u) => usageOf(u) === 'eigen')) {
     const selfUsedUnits = units.filter((u) => usageOf(u) === 'eigen')
     list.push({ title: 'Verteilbasis', level: 'gruen',

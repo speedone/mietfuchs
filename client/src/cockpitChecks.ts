@@ -202,13 +202,15 @@ export function selfUnitsWithoutPersons(units: readonly Unit[], subjectId: strin
 // Die gelbe Zeile „Verteilbasis“ dazu: was fehlt, was daraus folgt, wohin es geht. Bei abgeschlossener Abrechnung zeigt die
 // Seite den eingefrorenen Stand: Die Zeile sagt es in der Vergangenheit und nennt den vorhandenen Weg („Wieder öffnen“ auf der
 // Seite Abrechnung); eine Eintragung allein ändert den Stand nicht.
-export function selfPersonsCheck(unitNames: readonly string[], closed: boolean): { cta: string; detail: string } {
+// `rooms`: Alle genannten Einheiten sind Zimmer (#1416); dann heißt es „Zimmer“ statt „Wohnung“.
+export function selfPersonsCheck(unitNames: readonly string[], closed: boolean, rooms = false): { cta: string; detail: string } {
   const names = andList([...unitNames])
   const many = unitNames.length > 1
-  const flats = many ? 'Wohnungen' : 'Wohnung'
+  const flats = rooms ? 'Zimmer' : many ? 'Wohnungen' : 'Wohnung'
+  const own = rooms ? (many ? 'Ihrer eigenen Zimmer' : 'Ihres eigenen Zimmers') : `Ihrer eigenen ${flats}`
   return closed
-    ? { cta: `${flats} ansehen`, detail: `In der abgeschlossenen Abrechnung fehlte für ${names} die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen ${flats} mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.` }
-    : { cta: 'Personenzahl eintragen', detail: `Für ${names} fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen ${flats} mit.` }
+    ? { cta: `${flats} ansehen`, detail: `In der abgeschlossenen Abrechnung fehlte für ${names} die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil ${own} mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.` }
+    : { cta: 'Personenzahl eintragen', detail: `Für ${names} fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil ${own} mit.` }
 }
 
 // Der „Nächste Schritt“ der Checkliste: erst rote, dann gelbe offene Punkte, unter den gelben zuerst, was eine Zahl der

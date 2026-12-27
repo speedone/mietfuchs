@@ -1,7 +1,7 @@
 // Berechnungs-Engine für die Nebenkostenabrechnung.
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
 import { addDays, dayAfter, dayBefore, dayNumber, isDay, rollsToDay } from '../../shared/time/day.ts'
-import { cut as cutSpan, days as spanDays, daysIn as daysWithin, type Span } from '../../shared/time/span.ts'
+import { cut as cutSpan, days as spanDays, daysIn as daysWithin, minus, union, type Span } from '../../shared/time/span.ts'
 import { addMonths, daysInYear } from '../../shared/time/month.ts'
 import { isTariffSwitch, TARIFF_LABELS, TARIFFS, tariffReadings } from '../../shared/tariffs.ts'
 import { orderReadings } from '../../shared/readingOrder.ts'
@@ -162,7 +162,7 @@ import { daysOf as daysOfSpans } from './kernel/occupancy.ts'
 import { carrierOfTenancy, restReason, USAGE_REASON } from './kernel/reasons.ts'
 import { fmtDay, makeNotice, noticeLevel, type NoticeCode } from './kernel/notices.ts'
 import { consumptionInPeriod, coveredDays, fmtMeter, isHouseMeter, keyScale, measuredUnitIds, measuresType, meterSegments, readingsByMeter, unitCoveredDays } from './kernel/readings.ts'
-import { boundsIn, buildContext, once, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type ConsumptionByType, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
+import { boundsIn, buildContext, once, personDaySpans, personDaysInPeriod, personHistoryOf, personsAt, selfPersonsOf, tenancyDaysIn, unitsById, type ConsumptionByType, type TenancyWithUnit, type Vacancy } from './kernel/context.ts'
 import { FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
@@ -462,7 +462,35 @@ export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Spa
   // (#1406), unter dem Grund, den ihm die Abrechnung gibt.
   const restOf = (reason: LandlordReason) => (r: Span): number => (pools === null ? 0
     : pools.reduce((a, p) => { const part = p.rest === reason ? cutSpan(r, p.pool) : null; return a + (part === null ? 0 : measure(part)) }, 0))
-  const unassigned = restOf('vacancy')
+  // **Personenschlüssel (#1421):** Tage, an denen keine Einheit der Position Personen trägt, verteilt die Abrechnung nicht; ihr
+  // Teil des Betrags (nach Tagen) bleibt beim Vermieter: unter „Leerstand“, oder als Eigenanteil, wenn an dem Tag eine
+  // selbstgenutzte Einheit ohne Personenzahl in der Basis steht. Dieselben Tage wie dort (`personDaySpans` im Kontext).
+  // Die Mengen dieses Schlüssels sind Personentage; ein solcher Tag zählt deshalb mit so vielen Personentagen, wie im
+  // Durchschnitt auf einen Tag mit Personen kommen: Dann kostet ein Personentag bei jedem Empfänger dasselbe.
+  const personGapDays = once(() => {
+    const ctx = context()
+    const takes = (unitId: string): boolean => only === null || only.has(unitId)
+    const cover = personDaySpans(ctx, only)
+    const days = cover.carrying.reduce((a, x) => a + daysOf(x), 0)
+    const personDays = ctx.tenancies.cost.reduce((a, t) => a + (takes(t.unitId) ? personDaysInPeriod(t, year.from, year.to) : 0), 0)
+      + ctx.units.self.reduce((a, u) => a + (takes(u.id) ? selfPersonsOf(u) * ctx.units.selfDays(u) : 0), 0)
+      + ctx.persons().vacancies.reduce((a, v) => a + (takes(v.unit.id) ? v.personDays : 0), 0)
+    // Trägt im ganzen Jahr niemand Personen, gibt es keinen Durchschnitt; dann zählt jeder solche Tag als ein Tag.
+    return { ...cover, perDay: days === 0 ? 1 : days < daysOf(year) ? personDays / days : 0 }
+  })
+  // Der Teil einer selbstgenutzten Einheit ohne Personenzahl an den Tagen, an denen sonst niemand Personen trägt (bei mehreren
+  // zu gleichen Teilen), als Menge in Personentagen.
+  const selfOnlyAmount = (u: SnapshotUnit, ranges: readonly Span[]): number => {
+    if (item.key !== 'persons') return 0
+    const { selfOnly, perDay } = personGapDays()
+    return perDay === 0 ? 0 : perDay * selfOnly.reduce((a, x) => a + (x.unitIds.includes(u.id) ? sumOf(ranges, (r) => daysWithin(x.span, r)) / x.unitIds.length : 0), 0)
+  }
+  const unassigned = item.key === 'persons'
+    ? (r: Span): number => {
+      const { carrying, selfOnly, perDay } = personGapDays()
+      return perDay === 0 ? 0 : perDay * (daysOf(r) - carrying.reduce((a, x) => a + daysWithin(x, r), 0) - selfOnly.reduce((a, x) => a + daysWithin(x.span, r), 0))
+    }
+    : restOf('vacancy')
   const mainRest = (ranges: readonly Span[]): number => (mains.length === 0 ? 0
     : Math.max(0, sumOf(ranges, (r) => mains.reduce((a, m) => a + use(m, r), 0) - [...meters.values()].flat().reduce((a, m) => a + use(m, r), 0))))
   // **Gemessen ist eine Einheit nach derselben Regel wie in der Abrechnung** (`measuredUnitIds`, #116, #573): mit einem abgelesenen
@@ -477,7 +505,7 @@ export function keyUsageOf(snapshot: Snapshot, item: SnapshotCostItem, year: Spa
   return {
     byDays: !type && table === null && pools === null && (item.key === 'persons' ? steadyPersons()
       : devices.every((d) => (d.from === null || d.from <= year.from || d.from > year.to) && (d.to === null || d.to >= year.to || d.to < year.from))),
-    amount: (u, ranges, by) => perPool(ranges, (part) => plain(u, part, by)),
+    amount: (u, ranges, by) => perPool(ranges, (part) => plain(u, part, by)) + (by === 'self' ? selfOnlyAmount(u, ranges) : 0),
     outside: (r) => {
       // Eine Direktzuordnung gilt einer Einheit; die ausgenommenen Tage jeder anderen gehen sie nichts an (#1380).
       const concerned = item.key === 'direct' ? members.filter((u) => u.id === item.directUnitId) : members
@@ -4771,8 +4799,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Personenschlüssel neben einer Pauschale) wird zu null: Zu viel tragen sie dann nicht. Bei einer
   // Gutschrift ist der Betrag negativ, die Mieter bekommen dann zu viel gutgeschrieben.
   type OverlapPeriod = (typeof overlaps)[number]
+  // **Tage, an denen eine Einheit der Basis Personen trägt (#1421)**, und die Lücken dazwischen: Der Personenschlüssel verteilt
+  // nur den Teil des Betrags, der auf diese Tage entfällt (`keyRaws`). Trägt an jedem Tag jemand Personen, sind es alle Tage.
+  // `selfOnly`: die Tage, an denen nur eine selbstgenutzte Einheit ohne Personenzahl in der Basis steht (ihr Teil ist
+  // Eigenanteil), `gaps`: die Tage ganz ohne Einheit (ihr Teil bleibt unter „Leerstand“).
+  const personDaysOfBasis = (b: { basisUnits: readonly SnapshotUnit[], selfUnits: readonly SnapshotUnit[] }): { days: number, gaps: readonly Span[], selfOnly: readonly Span[], selfOnlyPieces: readonly { span: Span, unitIds: string[] }[] } => {
+    const cover = personDaySpans(ctx, new Set([...b.basisUnits, ...b.selfUnits].map((u) => u.id)))
+    const days = cover.carrying.reduce((a, x) => a + spanDays(x), 0)
+    const selfOnly = cover.selfOnly.map((x) => x.span)
+    return { days, selfOnly, selfOnlyPieces: cover.selfOnly, gaps: days < diy ? minus(minus({ from: yFrom, to: yTo }, cover.carrying), union(selfOnly)) : [] }
+  }
   const overlapExtra = (
-    item: SnapshotCostItem, b: { basisPersonDays: number, consumptionByType: ConsumptionByType }, targets: Target[], booked: boolean[], o: OverlapPeriod,
+    item: SnapshotCostItem, b: { basisPersonDays: number, consumptionByType: ConsumptionByType, basisUnits: readonly SnapshotUnit[], selfUnits: readonly SnapshotUnit[] }, targets: Target[], booked: boolean[], o: OverlapPeriod,
   ): { first: number, second: number } => {
     if (item.key === 'amounts' || targets.length === 0) return { first: 0, second: 0 }
     const { from, to } = o.inYear
@@ -4785,7 +4823,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const doubled = personDaysInPeriod(t, from, to)
         if (!(doubled > 0) || !(p - doubled > 0)) return 0
         const s = targets.reduce((a, y, k) => a + (booked[k] && y.t.unitId === t.unitId ? personDaysInPeriod(y.t, yFrom, yTo) : 0), 0)
-        return item.amountCents * (s / p - (s - (booked[i] ? doubled : 0)) / (p - doubled))
+        // Verteilt ist nur der Teil der Tage mit Personen (#1421). Ohne die doppelten Tage dieses Mietverhältnisses trägt dort
+        // meist das andere weiter; hat das andere keine Personen (und sonst niemand in der Basis), trüge an diesen Tagen niemand,
+        // und auch der verteilte Teil wäre kleiner.
+        const basisIds = new Set([...b.basisUnits, ...b.selfUnits].map((u) => u.id))
+        const daysOf = (cover: { carrying: readonly Span[] }): number => cover.carrying.reduce((a, x) => a + spanDays(x), 0)
+        const amountFor = (days: number): number => (days < diy ? item.amountCents * (days / diy) : item.amountCents)
+        const [withDays, withoutDays] = [daysOf(personDaySpans(ctx, basisIds)), daysOf(personDaySpans(ctx, basisIds, { tenancyId: t.id, span: { from, to } }))]
+        return amountFor(withDays) * (s / p) - amountFor(withoutDays) * ((s - (booked[i] ? doubled : 0)) / (p - doubled))
       }
       if (!booked[i]) return 0
       if (item.key === 'meter') {
@@ -6161,9 +6206,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const areaBasisMissing = !(basisArea > 0)
   const personsBasisMissing = !(occupantPersonDays > 0) && partTenancies.length > 0
   const selfNoPersons = selfUnits.filter((u) => selfPersonsOf(u) === 0 && inKeyBasis(u.id, 'persons'))
+  // Gibt es an einer Position nach Personen Tage, an denen niemand Personen trägt (#1421)? Dann sagen die Hinweise zur fehlenden
+  // Personenzahl dazu, wo der Teil dieser Tage bleibt; ohne solche Tage steht ihr Text wie bisher.
+  const personsCovers = items.filter((c) => c.key === 'persons' && !isNotAllocable(c.category)).map((c) => personDaySpans(ctx, c.participantUnitIds ? new Set(c.participantUnitIds) : null))
+  const personsSelfOnly = personsCovers.some((c) => c.selfOnly.length > 0)
+  const personsAnyGap = personsCovers.some((c) => c.carrying.reduce((a, x) => a + spanDays(x), 0) < diy)
   if (selfNoPersons.length > 0 && usesKey('persons') && !personsBasisMissing) {
     warn('basis.self-no-persons',
-      `Für die ${plural(selfNoPersons.length, 'selbstgenutzte Wohnung', 'selbstgenutzten Wohnungen')} ${andList(selfNoPersons.map((u) => u.name))} ist keine Personenzahl hinterlegt - der Personenschlüssel verteilt nur auf die Mieter.`,
+      `Für die ${plural(selfNoPersons.length, 'selbstgenutzte Wohnung', 'selbstgenutzten Wohnungen')} ${andList(selfNoPersons.map((u) => u.name))} ist keine Personenzahl hinterlegt - der Personenschlüssel verteilt nur auf die Mieter${personsSelfOnly ? '; an Tagen, an denen sonst niemand Personen trägt, ist der Teil Ihr Eigenanteil' : ''}.`,
       unitSubject(selfNoPersons),
     )
   }
@@ -6175,7 +6225,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (roomsNoPersonsNamed.has(room.id)) return
     roomsNoPersonsNamed.add(room.id)
     warn('basis.self-no-persons',
-      `„${item.description}“: Für das selbst genutzte Zimmer ${room.name} in der Wohnung ${flatName} ist keine Personenzahl hinterlegt. Der Zähler der Wohnung wird nach Personen auf die Zimmer geteilt; ` +
+      `„${item.description}“: Für ${room.name} (selbst genutzt) ist keine Personenzahl hinterlegt. Der Zähler der Wohnung ${flatName} wird nach Personen auf die Zimmer geteilt; ` +
         `ohne die Angabe zählt das Zimmer dabei nicht, und die Mieter der übrigen Zimmer tragen seinen Verbrauch mit. ${TODO}Tragen Sie bei dem Zimmer die „Personen im eigenen Haushalt“ ein.`,
       unitSubject([room]))
   }
@@ -6239,21 +6289,21 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const zero = partNoPersons.filter((t) => !(t.unit.areaM2 > 0))
     if (forgotten.length > 0) {
       warn('basis.tenancy-no-persons',
-        `Für ${andList(forgotten.map((t) => `${t.tenantName} (${t.unit.name})`))} ist keine Personenzahl hinterlegt - der Personenschlüssel verteilt deren Anteil auf die übrigen Wohnungen.`,
+        `Für ${andList(forgotten.map((t) => `${t.tenantName} (${t.unit.name})`))} ist keine Personenzahl hinterlegt - der Personenschlüssel verteilt deren Anteil auf die übrigen Wohnungen${personsAnyGap ? '; an Tagen, an denen sonst niemand Personen trägt, bleibt er beim Vermieter' : ''}.`,
         tenancySubject(forgotten),
       )
     }
     if (nonResidential.length > 0) {
       const one = nonResidential.length === 1
       warn('basis.tenancy-nonresidential-no-persons',
-        `Für ${andList(nonResidential.map((t) => `${t.tenantName} (${t.unit.name})`))} sind keine Personen eingetragen; bei ${positionsOf('persons', nonResidential.map((t) => t.unitId))} ${one ? 'trägt die Einheit nichts, ihr' : 'tragen die Einheiten nichts, ihr'} Anteil verteilt sich auf die übrigen. ` +
+        `Für ${andList(nonResidential.map((t) => `${t.tenantName} (${t.unit.name})`))} sind keine Personen eingetragen; bei ${positionsOf('persons', nonResidential.map((t) => t.unitId))} ${one ? 'trägt die Einheit nichts, ihr' : 'tragen die Einheiten nichts, ihr'} Anteil verteilt sich auf die übrigen${personsAnyGap ? '; an Tagen, an denen sonst niemand Personen trägt, bleibt er beim Vermieter' : ''}. ` +
           `${TODO}Soll${one ? ' sie' : 'en sie'} mittragen, verteilen Sie die Position nach Fläche oder tragen Sie eine Personenzahl ein.`,
         tenancySubject(nonResidential),
       )
     }
     if (zero.length > 0) {
       warn('basis.tenancy-zero',
-        `Für ${andList(zero.map((t) => `${t.tenantName} (${t.unit.name})`))} sind 0 Personen und 0 m² eingetragen; bei ${positionsOf('persons', zero.map((t) => t.unitId))} ${zero.length === 1 ? 'trägt das Mietverhältnis nichts, sein' : 'tragen die Mietverhältnisse nichts, ihr'} Anteil verteilt sich auf die übrigen. ` +
+        `Für ${andList(zero.map((t) => `${t.tenantName} (${t.unit.name})`))} sind 0 Personen und 0 m² eingetragen; bei ${positionsOf('persons', zero.map((t) => t.unitId))} ${zero.length === 1 ? 'trägt das Mietverhältnis nichts, sein' : 'tragen die Mietverhältnisse nichts, ihr'} Anteil verteilt sich auf die übrigen${personsAnyGap ? '; an Tagen, an denen sonst niemand Personen trägt, bleibt er beim Vermieter' : ''}. ` +
           `${TODO}Ist das nicht gewollt (keine Garage, kein Stellplatz, kein Lager), tragen Sie die Personenzahl ein.`,
         tenancySubject(zero),
       )
@@ -6811,6 +6861,52 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const ids = new Set(members.map((u) => u.id))
       return [...new Set(members.flatMap((u) => flatIdOfRoom.get(u.id) ?? []))].flatMap((f) => (roomsOfFlat.get(f) ?? []).filter((r) => !ids.has(r.id)))
     }
+    // Die Tage ohne Personen einer Position (#1421), von `keyRaws` gemeldet; der Hinweis entsteht nach dem Runden
+    // (`personsGapNotice`), damit sein Betrag der Zeile des Vermieters gleicht, wo die Zeile dieser Teil ist.
+    const personsGap: { gaps: readonly Span[], gapRaw: number, selfOnly: readonly Span[], selfOnlyRaw: number, selfOnlyPieces: readonly { span: Span, unitIds: string[] }[], alone?: boolean }[] = []
+    const personsGapNotice = (lineCents: (key: 'vacancy' | 'selfUse') => number | null): void => {
+      const rangesOf = (spans: readonly Span[]): string => { const r = spans.map((g) => formatDayRange(g.from, g.to)); return r.length === 1 ? r[0] ?? '' : `${r.slice(0, -1).join(', ')} und ${r[r.length - 1]}` }
+      const credit = item.amountCents < 0
+      const seen = new Set<string>()
+      for (const g of personsGap) {
+        // Der Betrag im Hinweis: der Teil, auf Cent gerundet. Liegt die Zeile des Vermieters höchstens einen Cent daneben, ist
+        // sie dieser Teil (das Restverfahren hat anders gerundet), und der Hinweis nennt ihren Betrag. Enthält die Zeile mehr
+        // (Leerstand nach Personentagen, Eigenanteil einer Einheit mit Personenzahl), bleibt es beim gerundeten Teil.
+        const centsForHint = (key: 'vacancy' | 'selfUse', raw: number): number => {
+          const [line, rounded] = [lineCents(key), roundHalfAway(raw)]
+          return line !== null && Math.abs(line - rounded) === 1 ? line : rounded
+        }
+        const gapCents = centsForHint('vacancy', g.gapRaw)
+        const selfCents = centsForHint('selfUse', g.selfOnlyRaw)
+        const parts: string[] = []
+        if (g.gaps.length > 0 && gapCents !== 0) {
+          parts.push(`Im Zeitraum ${rangesOf(g.gaps)} trägt bei dieser Position niemand Personen: In keiner der beteiligten Wohnungen wohnt in dieser Zeit jemand mit eingetragener Personenzahl, und keine steht als Wohnung leer. ` +
+            (credit ? `Die Gutschrift für diese Zeit, ${fmtCents(Math.abs(gapCents))}, bleibt beim Vermieter${g.alone ? '.' : '; die Mieter erhalten nur den Teil der übrigen Zeit.'}` : `Den Teil dieser Zeit, ${fmtCents(gapCents)}, trägt der Vermieter${g.alone ? '.' : '; die Mieter tragen nur die übrige Zeit.'}`))
+        }
+        if (g.selfOnly.length > 0 && selfCents !== 0) {
+          // Je Einheit ihre eigenen Tage (angrenzende Stücke zusammengefasst): Keine wird für Tage genannt, an denen sie nicht
+          // selbst genutzt in der Basis steht. Daneben können andere beteiligt sein, die keine Personen tragen (ein Mieter mit
+          // 0 Personen, die andere Seite beim Vorwegabzug); der Satz sagt deshalb nicht „nur“.
+          const mergedForHint = (spans: readonly Span[]): Span[] => [...spans].sort((x, y) => compareText(x.from, y.from)).reduce<Span[]>((list, x) => {
+            const last = list[list.length - 1]
+            if (last && dayAfter(last.to) >= x.from) { list[list.length - 1] = { from: last.from, to: last.to > x.to ? last.to : x.to }; return list }
+            return [...list, x]
+          }, [])
+          const whole = rangesOf(mergedForHint(g.selfOnly))
+          const own = [...new Set(g.selfOnlyPieces.flatMap((x) => x.unitIds))].map((id) => ({ name: unitById.get(id)?.name ?? DELETED_UNIT, when: rangesOf(mergedForHint(g.selfOnlyPieces.filter((x) => x.unitIds.includes(id)).map((x) => x.span))) }))
+          const who = own.every((u) => u.when === whole)
+            ? `${andList(own.map((u) => u.name))} ${own.length === 1 ? 'ist' : 'sind'} selbst genutzt, die Personenzahl fehlt`
+            : `selbst genutzt und ohne eingetragene Personenzahl sind ${andList(own.map((u) => `${u.name} (${u.when})`))}`
+          parts.push(`Im Zeitraum ${whole} wohnt in keiner der beteiligten Wohnungen jemand mit eingetragener Personenzahl; ${who}. ` +
+            (credit ? `Die Gutschrift für diese Zeit, ${fmtCents(Math.abs(selfCents))}, ist Ihr Eigenanteil${g.alone ? '.' : '; die Mieter erhalten nur den Teil der übrigen Zeit.'}` : `Den Teil dieser Zeit, ${fmtCents(selfCents)}, tragen Sie als Eigenanteil${g.alone ? '.' : '; die Mieter tragen nur die übrige Zeit.'}`))
+        }
+        if (parts.length === 0) continue
+        const text = `„${item.description}“: ${parts.join(' ')} ${TODO}${g.alone ? 'Tragen Sie bei der selbst genutzten Wohnung die „Personen im eigenen Haushalt“ ein, wenn die Position auch für andere Wohnungen gilt.' : 'Wohnte in dieser Zeit jemand in einer der beteiligten Wohnungen, tragen Sie beim Mietverhältnis oder bei der selbst genutzten Wohnung die Personenzahl ein und prüfen Sie die Nutzung der Wohnungen.'}`
+        if (seen.has(text)) continue
+        seen.add(text)
+        warn('persons.gap', text, itemSubject(item))
+      }
+    }
     const keyRaws = (key: 'area' | 'units' | 'persons', amountRaw: number, basis: typeof fullBasis):
       { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[] } | { noBasis: string } => {
       const targets: { t: TenancyWithUnit; raw: number; basisText: string }[] = []
@@ -6867,15 +6963,34 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           }
         }
       } else if (key === 'persons' && basis.basisPersonDays > 0) {
+        // **Tage, an denen keine Einheit der Basis Personen trägt (#1421):** Ihr Teil des Betrags (nach Tagen) bleibt beim
+        // Vermieter, verteilt wird nur der Teil der übrigen Tage. Trägt an jedem Tag jemand Personen, ist `carried` der
+        // ganze Betrag (Faktor genau 1), und nichts ändert sich. Welche Tage das sind: `personDaySpans` im Kontext.
+        const { days: dayCount, gaps, selfOnly, selfOnlyPieces } = personDaysOfBasis(basis)
+        const carried = dayCount < diy ? amountRaw * (dayCount / diy) : amountRaw
+        // Tage nur mit Eigennutzung ohne Personenzahl: ihr Teil ist Eigenanteil, nicht Leerstand (für die Anlage V privat).
+        const selfOnlyRaw = amountRaw * (selfOnly.reduce((a, x) => a + spanDays(x), 0) / diy)
+        if (dayCount < diy) personsGap.push({ gaps, gapRaw: amountRaw - carried - selfOnlyRaw, selfOnly, selfOnlyRaw, selfOnlyPieces })
+        const daysNote = dayCount < diy ? `, für ${fmtNum(dayCount)} von ${fmtNum(diy)} Tagen` : ''
         for (const t of basis.partTenancies) {
           const pd = personDaysInPeriod(t, yFrom, yTo)
-          const raw = amountRaw * (pd / basis.basisPersonDays)
+          const raw = carried * (pd / basis.basisPersonDays)
           // Der Leerstand steht im gedruckten Text dabei, sonst ginge die Summe der Personentage für
           // den Mieter nicht auf (#177).
           const vacancyNote = basis.vacancyPersonDays > 0 ? ` (davon ${fmtNum(basis.vacancyPersonDays)} Leerstand)` : ''
-          targets.push({ t, raw, basisText: `${fmtNum(pd)} von ${fmtNum(basis.basisPersonDays)} Personentagen${vacancyNote}` })
+          targets.push({ t, raw, basisText: `${fmtNum(pd)} von ${fmtNum(basis.basisPersonDays)} Personentagen${vacancyNote}${daysNote}` })
         }
-        selfRaw = amountRaw * (basis.selfPersonDays / basis.basisPersonDays)
+        selfRaw = carried * (basis.selfPersonDays / basis.basisPersonDays) + selfOnlyRaw
+      } else if (key === 'persons') {
+        // Im ganzen Zeitraum trägt niemand Personen: Verteilt wird nichts, alles bleibt beim Vermieter. Je Tag gilt dieselbe
+        // Regel wie oben: Steht an dem Tag eine selbstgenutzte Einheit (ohne Personenzahl) in der Basis, ist sein Teil
+        // Eigenanteil, sonst Leerstand. Sonst kippte derselbe Betrag mit einem einzigen Mietertag von abziehbar auf privat.
+        const { gaps, selfOnly, selfOnlyPieces } = personDaysOfBasis(basis)
+        const selfOnlyRaw = amountRaw * (selfOnly.reduce((a, x) => a + spanDays(x), 0) / diy)
+        selfRaw = selfOnlyRaw
+        // Gemeldet nur, wo ein Teil Eigenanteil ist (dann mit dem Teil ohne Einheit daneben); ganz ohne Eigennutzung bleibt es
+        // wie bisher ohne diesen Hinweis.
+        if (selfOnlyRaw !== 0) personsGap.push({ gaps, gapRaw: amountRaw - selfOnlyRaw, selfOnly, selfOnlyRaw, selfOnlyPieces, alone: true })
       }
       return { targets, selfRaw, outsideRooms }
     }
@@ -8330,6 +8445,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn(detector === 'rent' ? 'cost.smoke-detector-rent' : 'cost.smoke-detector-unclear', `„${item.description}“: ${smokeDetectorText(detector ?? 'unclear', fmtCents(tenantCents), NOTICE_MARKS)}`, itemSubject(item))
       }
     }
+    if (personsGap.length > 0) personsGapNotice((key) => { const k = recipients.findIndex((r) => r.landlord && r.key === key); return k < 0 ? null : cents[k] ?? 0 })
     if (item.key === 'devices' && item.deviceKind && !carry && !isNotAllocable(item.category)) devicesNotices(item.deviceKind, booked, shareOf, (() => { const k = recipients.findIndex((r) => r.key === 'noDevices'); return k < 0 ? 0 : cents[k] ?? 0 })())
     // §35a-Lohnanteil, mitverteilt in denselben Zeilen (siehe `distributeLaborCents`): Wer 55/365
     // der Rechnung trägt, trägt 55/365 des Lohnanteils (#180), ab- oder aufgerundet, nie mehr als

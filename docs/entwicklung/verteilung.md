@@ -141,7 +141,8 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   …). computeSettlement zählt je Einheit die Tage je Nutzung (`usageIn`); **ohne Wechsel im Zeitraum ist jeder
   Faktor genau 1 oder 0**, halte das ein, wenn du eine Formel anfasst. Wechselt eine Einheit zwischen drinnen und
   außerhalb, verteilen Fläche, Einheiten und Gemeinschaft **je Abschnitt** (`segmentsOf`, `segmented`; eine Rundung
-  je Position); vereinbart, direkt, Verbrauch und Personen brauchen das nicht (Begründung im Entwurf). Für die
+  je Position); vereinbart, direkt, Verbrauch und Personen brauchen das nicht (Begründung im Entwurf; beim
+  Personenschlüssel bleiben nur die Tage ganz ohne Personen beim Vermieter, #1421, siehe unten). Für die
   Kosten zählt ein Mietverhältnis nur in seinem ersten vermieteten Abschnitt (`costTenancies`; Abrechnung und
   Vorauszahlungen am ganzen, `partTenancies`), sonst `usage.tenancy-conflict` (`error`). Liegt ein Mietverhältnis ganz in
   einer Zeit ohne Vermietung, hat es keine Abrechnung; es steht dann in `notSettled` mit `usageConflict` (seine
@@ -234,6 +235,20 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   den Personentagen der Bewohner (`occupantPersonDays`). **Wohnung ist, was Fläche hat oder bewohnt
   ist** (`isDwelling`, wie bei § 2 HeizkostenV): eine leere Garage ohne Fläche ist kein Leerstand
   (eine ganz leere meldet `basis.vacancy-no-area`).
+- **Tage, an denen niemand Personen trägt** (#1421): Der Personenschlüssel teilt nach Personentagen über den ganzen
+  Zeitraum, ohne Abschnitte. Trägt an einem Tag keine Einheit der Basis der Position Personen, bleibt der Teil des Betrags
+  für diesen Tag (nach Tagen, auch bei Heizkosten mit freiem Schlüssel) beim Vermieter unter `vacancy`, mit Warnung
+  `persons.gap`; verteilt wird nur der Rest. Dieselbe Regel wie ein Abschnitt ohne Gewicht bei Fläche und Einheiten (#1406).
+  Personen trägt: ein Mietverhältnis mit Kostentag und mindestens einer Person, eine leere Wohnung in ihrer vermieteten Zeit
+  (nicht die leere Garage ohne Fläche), eine selbstgenutzte Einheit mit eingetragener Personenzahl. Steht an einem Tag ohne
+  Personen eine selbstgenutzte Einheit ohne Personenzahl in der Basis, ist der Teil `selfUse` statt `vacancy` (in der Anlage V
+  privat); trägt an dem Tag sonst jemand Personen, tragen die Mieter ihren Anteil wie bisher mit (`basis.self-no-persons`).
+  Das gilt je Tag auch, wenn im ganzen Zeitraum niemand Personen trägt und die Position deshalb nichts verteilt.
+  **Die Tage stehen an einer Stelle**, `personDaySpans` in
+  [kernel/context.ts](../../server/src/kernel/context.ts), für `keyRaws`, den Mehrbetrag einer Überschneidung und die
+  Besitzzeit (`keyUsageOf`). Trägt an jedem Tag jemand Personen, ist der Faktor genau 1 und kein Cent ändert sich. Der
+  Vorwegabzug mit Wechsel der Seite im Zeitraum (`dayKeyRaws`) rechnet bei allen drei Schlüsseln anders und ist davon
+  nicht erfasst.
 - **Überschneidende Mietverhältnisse einer Wohnung** (#204): Die Regel (ein gemeinsamer Tag) steht
   einmal in [shared/tenancyOverlap.ts](../../shared/tenancyOverlap.ts). Gerechnet wird wie erfasst,
   mit `tenancy.overlap` (`error`) und beziffertem Mehrbetrag (`overlapExtra`): je Position, was die

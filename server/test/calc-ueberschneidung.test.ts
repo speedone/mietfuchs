@@ -94,6 +94,46 @@ test('Personenschlüssel: Mehrbetrag aus der Verteilbasis nachgerechnet, beide L
     /Ist bei Xaver ein Datum falsch, tragen die Mieter dieser Wohnung 2025 bei den betroffenen Positionen zusammen 17,09 € mehr, als auf die Wohnung entfällt; ist es bei Yvonne falsch, 8,36 €\./)
 })
 
+test('Personenschlüssel mit Tagen ohne Einheit: Der Mehrbetrag rechnet mit dem Teil des Betrags, der verteilt wird (#1421)', () => {
+  // Wie oben, aber beide Wohnungen sind ab 01.11.2025 außerhalb der Abrechnungseinheit: An 61 von 365 Tagen trägt niemand
+  // Personen, verteilt werden 730 € × 304/365 = 608 €. Personentage bis 31.10.: Xaver 2 × 273 = 546, Yvonne 1 × 61 = 61,
+  // Zora 2 × 304 = 608, zusammen 1.215; Wohnung A trägt 607/1.215. Die 30 doppelten Tage (Xaver 60, Yvonne 30 Personentage)
+  // trägt auch ohne das eine Mietverhältnis das andere: An den Tagen mit Personen ändert sich nichts.
+  // ohne Xavers Tage 608 € × (607/1.215 − 547/1.155) = 15,805… € → 15,81 €,
+  // ohne Yvonnes Tage 608 € × (607/1.215 − 577/1.185) = 7,702… € → 7,70 €.
+  // Mit dem vollen Betrag von 730 € wären es 18,98 € und 9,25 €.
+  const muell: SnapshotCostItem = { id: 'm', period: calendarPeriod(2025), category: 'Müllabfuhr', description: 'Müll', amountCents: 73000, key: 'persons' }
+  const gone = { usageChanges: [{ from: '2025-11-01', usage: 'ausgenommen' as const }] }
+  const s = computeSettlement(snapshotOf({ ...source([xaver, yvonne, zora], [muell]), units: source([]).units.map((u) => ({ ...u, ...gone })) }, 2025))
+  assert.equal(Math.round(60800 * (607 / 1215 - 547 / 1155)), 1581)
+  assert.equal(Math.round(60800 * (607 / 1215 - 577 / 1185)), 770)
+  assert.match(overlapNotices(s)[0]?.text ?? '', /zusammen 15,81 € mehr, als auf die Wohnung entfällt; ist es bei Yvonne falsch, 7,70 €\./)
+})
+
+test('Personenschlüssel mit Tagen ohne Einheit: maßgeblich sind die Tage der Basis der Position, nicht die aller Wohnungen (#1421)', () => {
+  // Wie der Fall davor (A und B ab 01.11. außerhalb, 608 € verteilt, Mehrbetrag 15,81 € und 7,70 €), dazu eine Wohnung C, in der
+  // das ganze Jahr jemand wohnt, die an der Position aber nicht teilnimmt (Teilnehmerliste A und B). C füllt die 61 Tage nicht:
+  // Es bleibt bei 15,81 € und 7,70 €. Mit den Tagen aller Wohnungen gerechnet (kein Tag ohne Personen) wären es 18,98 € und 9,25 €.
+  const muell: SnapshotCostItem = { id: 'm', period: calendarPeriod(2025), category: 'Müllabfuhr', description: 'Müll', amountCents: 73000, key: 'persons', participantUnitIds: ['A', 'B'] }
+  const gone = { usageChanges: [{ from: '2025-11-01', usage: 'ausgenommen' as const }] }
+  const carla = tenancy({ id: 'c', unitId: 'C', tenantName: 'Carla', start: '2020-01-01', end: null, persons: 3 })
+  const s = computeSettlement(snapshotOf({ ...source([xaver, yvonne, zora, carla], [muell]), units: [...source([]).units.map((u) => ({ ...u, ...gone })), { id: 'C', name: 'Wohnung C', areaM2: 50, participates: true }] }, 2025))
+  assert.match(overlapNotices(s)[0]?.text ?? '', /zusammen 15,81 € mehr, als auf die Wohnung entfällt; ist es bei Yvonne falsch, 7,70 €\./)
+})
+
+test('Personenschlüssel: Hat das andere Mietverhältnis 0 Personen, trägt an den doppelten Tagen ohne das eine niemand (#1421)', () => {
+  // Eine Wohnung, Müll 730 € (2 € je Tag). Xaver mit 2 Personen bis 30.09. (273 Tage, 546 Personentage), der Nachmieter ab 01.09.
+  // ist mit 0 Personen eingetragen. Ab 01.10. trägt niemand Personen: verteilt 730 € × 273/365 = 546 €, alle bei Xaver.
+  // Ist Xavers Auszug falsch und endete er am 31.08., trüge im September niemand Personen: verteilt wären 730 € × 243/365 = 486 €.
+  // Die Wohnung trägt wegen der doppelten Tage also 60,00 € mehr. (Mit unverändert 546 € gerechnet käme 0 heraus.)
+  // Ist das Datum des Nachmieters falsch, ändert sich nichts: Er trägt keine Personentage.
+  const muell: SnapshotCostItem = { id: 'm', period: calendarPeriod(2025), category: 'Müllabfuhr', description: 'Müll', amountCents: 73000, key: 'persons' }
+  const nobody = tenancy({ id: 'n', unitId: 'A', tenantName: 'Nachmieter', start: '2025-09-01', end: null, persons: 0 })
+  const s = computeSettlement(snapshotOf({ ...source([xaver, nobody], [muell]), units: [{ id: 'A', name: 'Wohnung A', areaM2: 50, participates: true }] }, 2025))
+  assert.equal(s.statements.find((st) => st.tenancyId === 'x')?.totalShareCents, 54600)
+  assert.match(overlapNotices(s)[0]?.text ?? '', /60,00 €/)
+})
+
 test('Personenschlüssel mit Pauschale: nur eine Lesart wirkt, der Text sagt welche (Durchsicht V1)', () => {
   const muell: SnapshotCostItem = { id: 'm', period: calendarPeriod(2025), category: 'Müllabfuhr', description: 'Müll', amountCents: 73000, key: 'persons' }
   const pauschal = tenancy({ ...yvonne, costModel: 'flatRate' })

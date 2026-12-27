@@ -151,6 +151,33 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- **Personenschlüssel: Die Mieter trugen auch Tage, an denen in keiner beteiligten Wohnung jemand mit eingetragener
+  Personenzahl wohnte.** Kosten nach Personen verteilt Mietfuchs nach Personentagen über den ganzen Zeitraum. Gab es bei
+  einer Kostenposition solche Tage, trugen die Mieter der übrigen Tage auch deren Kosten. Jetzt bleibt der Teil dieser Tage
+  bei Ihnen, wie schon immer bei der Verteilung nach Wohnfläche. Beispiel: eine Wohnung, Müll 365 €, der Mieter wohnt bis
+  30.06., ab 01.07. ist die Wohnung „ausgenommen“: bisher trug er 365,00 €, jetzt 181,00 €, und 184,00 € bleiben bei Ihnen.
+  Betroffen sind Sie, wenn Sie Kosten
+  nach Personen verteilen und einer dieser Fälle an einzelnen Tagen zutrifft:
+  - Alle Wohnungen, für die die Position gilt, sind außerhalb der Abrechnungseinheit (auch bei einer Position nur für
+    bestimmte Wohnungen).
+  - In der Abrechnung steht nur noch eine leere Garage oder ein Stellplatz ohne Fläche.
+  - Der einzige Mieter ist mit 0 Personen eingetragen (auch als Stufe „ab Datum“).
+  - In der Abrechnung steht nur Ihre selbst genutzte Wohnung, und die „Personen im eigenen Haushalt“ fehlen: Bisher trug der
+    Mieter der übrigen Zeit alles (im Beispiel: Mieter bis 30.06., ab 01.07. ziehen Sie selbst ein, bisher 365,00 € beim Mieter,
+    jetzt 181,00 €). Die 184,00 € sind jetzt Ihr Eigenanteil und in der Anlage V nicht abziehbar.
+  Dasselbe gilt für Heizkosten mit dem Personenschlüssel, für den Rest eines Zählers, den Sie nach Personen verteilen, und für
+  den Vorwegabzug für Gewerbe mit Personenschlüssel (dort noch nicht, wenn eine Einheit im Zeitraum zwischen Wohnen und
+  Gewerbe wechselt). Wohnt an jedem Tag in einer beteiligten
+  Wohnung jemand mit eingetragener Personenzahl, ändert sich nichts; eine leere Wohnung zählt dabei mit einer Person.
+  **Für die Anlage V:** Gilt eine Kostenposition nach Personen im ganzen Zeitraum nur für Ihre selbst genutzte Wohnung und fehlt
+  dort die Personenzahl, stand der Betrag bisher als Leerstand in Ihrem Vermieteranteil und war abziehbar. Er ist jetzt Ihr
+  Eigenanteil und damit privat, wie mit eingetragener Personenzahl. Für die Mieter ändert das nichts.
+  Die Abrechnung nennt Zeit und Betrag in einem neuen Hinweis. Was zu tun ist: Sehen Sie offene Abrechnungen mit einem dieser
+  Fälle neu an. Abgeschlossene Abrechnungen bleiben, wie sie sind; haben Sie eine solche schon verschickt, prüfen Sie, ob Sie
+  dem Mieter zu viel berechnet haben. Vermieten Sie verbilligt (§ 21 Abs. 2 EStG), ändert sich mit dem Anteil
+  des Mieters auch die Kürzung der Werbungskosten in der Anlage V des Jahres, auch ohne Kauf oder Verkauf; im Jahr eines Kaufs
+  oder Verkaufs zählen die Tage ohne Personen jetzt mit ihrer eigenen Zeit. Betroffen ist auch Version 0.29.0
+  ([#1421](https://github.com/speedone/mietfuchs/issues/1421)).
 - **Zähler nach Personen auf Zimmer geteilt: Die Abrechnung meldet jetzt, wenn beim selbst genutzten Zimmer die Personenzahl
   fehlt.** Ohne die Angabe zählt Ihr Zimmer beim Teilen nicht, und die Mieter der übrigen Zimmer tragen seinen Verbrauch mit;
   bisher blieb das ohne Hinweis. Die Beträge ändern sich nicht. Erscheint der Hinweis oder im Cockpit der Punkt

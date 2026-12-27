@@ -62,8 +62,20 @@ außerhalb). Eine Einheit gehört zur Verteilbasis, wenn sie an einem Tag vermie
     Eigennutzung Eigenanteil.
   - **Personen**: Personentage sind schon eine Größe über die Zeit; die Basis schwankt auch ohne
     Nutzungswechsel mit jedem Ein- und Auszug, ohne dass Mietfuchs (oder die übliche Praxis) dafür
-    Abschnitte bildet. Eine Zeit außerhalb hat keine Personentage, wie eine leere Wohnung ohne fiktive
-    Person.
+    Abschnitte bildet. Eine Zeit außerhalb hat keine Personentage; die übrigen Einheiten tragen sie mit.
+    (Der frühere Vergleich „wie eine leere Wohnung ohne fiktive Person“ ist überholt: Seit #177 zählt eine leere
+    Wohnung in ihrer vermieteten Zeit mit einer Person je Tag.)
+    **Nachtrag (#1421):** Nicht entschieden war hier der Tag, an dem gar keine Einheit der Position Personen trägt
+    (die einzige Wohnung ist außerhalb, oder nur eine leere Garage ohne Fläche ist in der Basis). Für ihn gibt es
+    niemanden, der die Zeit mittragen könnte: Sein Teil des Betrags (nach Tagen) bleibt beim Vermieter, wie bei
+    Fläche und Einheiten ein Abschnitt ohne Gewicht (#1406). Abschnitte bildet der Schlüssel weiterhin nicht;
+    trägt an jedem Tag jemand Personen, ändert sich kein Cent. Steht an einem solchen Tag nur eine selbstgenutzte
+    Einheit ohne eingetragene Personenzahl in der Basis, ist der Teil des Tages Eigenanteil statt Leerstand (privat
+    in der Anlage V), bei mehreren zu gleichen Teilen. Trägt an dem Tag sonst jemand Personen, bleibt es bei der
+    bisherigen Rechnung: Die Mieter tragen den Anteil der Einheit ohne Personenzahl mit, und der Hinweis sagt es.
+    Dieselbe Regel je Tag gilt, wenn im ganzen Zeitraum niemand Personen trägt (verteilt wird dann nichts): mit
+    selbstgenutzter Einheit in der Basis Eigenanteil, sonst Leerstand. Sonst kippte derselbe Betrag mit einem einzigen
+    Mietertag von abziehbar auf privat.
 - **Leerstand** sind die vermieteten Tage ohne Mietverhältnis (`vacancy`), beim Personenschlüssel mit
   `VACANCY_PERSONS` je Tag (#177). Eine Zeit der Eigennutzung ist kein Leerstand, eine Zeit außerhalb
   auch nicht.
