@@ -246,9 +246,9 @@ test('Kaltmiete, Pauschale und Mieteinzug anderswo: derselbe Monat wie richtig g
 // #1399: Seit #1395 zählt eine Forderung ohne lesbaren Tag weiter mit. Nur ein Mietrückstand aus einem anderen Programm zählt
 // nicht, solange dieses Programm die Mieten führt: Am Tag hängt, ob das Mietkonto ihn schon enthält (`uncounted`).
 test('Forderung ohne lesbaren Tag: Der Hinweis sagt, ob sie zählt, wie das Mietkonto', () => {
-  const said = (kind: 'damage' | 'arrears', rentElsewhereFrom?: string) => {
+  const said = (kind: 'damage' | 'arrears', rentElsewhereFrom?: string, other?: string) => {
     const s = {
-      ...stock(), properties: [{ id: 'p', name: 'Haus', ...(rentElsewhereFrom === undefined ? {} : { rentElsewhereFrom }) }], claimPayments: [], depositPaymentIds: [],
+      ...stock(), properties: [{ id: 'q', name: 'Anderes Haus', ...(other === undefined ? {} : { rentElsewhereFrom: other }) }, { id: 'p', name: 'Haus', ...(rentElsewhereFrom === undefined ? {} : { rentElsewhereFrom }) }], claimPayments: [], depositPaymentIds: [],
       tenantClaims: [{ id: 'f1', tenancyId: '1', kind, date: '2025-13-01', amountCents: 18000, reason: 'Tür', taxable: true }],
     }
     s.units = s.units.map((u) => ({ ...u, propertyId: 'p' }))
@@ -264,6 +264,8 @@ test('Forderung ohne lesbaren Tag: Der Hinweis sagt, ob sie zählt, wie das Miet
   assert.equal(said('damage', '2025-07'), counted)
   // Ohne anderes Programm zählt er oder ist vom Mietkonto abgelöst, wie mit lesbarem Tag.
   assert.equal(said('arrears'), `warning: ${start}Am Stand des Mietrückstands im Mietkonto und in der Steuer ändert das nichts. Mietfuchs kann nur nicht sagen, wann er verjährt. ${todo}`)
+  // Führt das andere Programm nur die Mieten eines anderen Objekts, gilt dasselbe
+  assert.equal(said('arrears', undefined, '2025-07'), said('arrears'))
   const held = said('arrears', '2025-07')
   assert.ok(held.startsWith(`error: ${start}Dieser Mietrückstand aus einem anderen Programm zählt deshalb in keiner Summe mit: Vielleicht enthält ihn das Mietkonto schon.`) && held.endsWith(todo), held)
 })
