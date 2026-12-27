@@ -137,6 +137,8 @@ test('Kostentage bei Nutzungswechsel: Einzug und Auszug bleiben, wie sie erfasst
       tenancy('genau', 'mitte', { start: '2025-04-01', end: '2025-09-30' }),
       tenancy('alt', 'anfang', { start: '2020-01-01', end: null }),
       tenancy('offen', 'ende', { start: '2020-01-01', end: '2026-06-30' }),
+      // Ein Einzug an einem Tag, den es nicht gibt (alter Bestand): Die Zeitlogik liest den 30.02. als 02.03.
+      tenancy('unmoeglich', 'anfang', { start: '2025-02-30', end: '2025-06-30' }),
     ],
   })
   assert.deepEqual(ctx.tenancies.cost.map((t) => [t.id, t.start, t.end, t.days]), [
@@ -149,6 +151,8 @@ test('Kostentage bei Nutzungswechsel: Einzug und Auszug bleiben, wie sie erfasst
     ['alt', '2020-01-01', '2025-11-30', 334],
     // Die Kostentage reichen bis zum Ende des Zeitraums: Der Auszug im Folgejahr bleibt stehen. Vorn beschnitten.
     ['offen', '2025-02-01', '2026-06-30', 334],
+    // Erfasst ist der 30.02., gerechnet wird ab dem 02.03. (121 Tage bis 30.06.): Als Einzug gilt dann der gelesene Tag.
+    ['unmoeglich', '2025-03-02', '2025-06-30', 121],
   ])
 })
 

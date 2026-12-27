@@ -5,7 +5,7 @@
 // **Die Regel** (wie `costTenancies` und der Leerstand beim Personenschlüssel seit #259, #1390):
 // - Ein Mietverhältnis hält seine Einheit nur in seinen **Kostentagen**: dem ersten vermieteten Abschnitt der Einheit in
 //   seiner Zeit (`costSpan`). Spätere vermietete Abschnitte und Tage, an denen die Einheit nicht vermietet ist, hält es
-//   nicht; es steht dort nur daneben (`besideOf`).
+//   nicht; es steht dort nur daneben (`Stay.own` ohne `Stay.cost`).
 // - Jeder andere Tag gehört nach der Nutzung der Einheit an dem Tag: vermietet ohne Halter ist **Leerstand** (`vacant`),
 //   selbstgenutzt `self`, ausgenommen `outside`. Ein Mietverhältnis daneben ändert daran nichts.
 // - Überschneiden sich zwei Mietverhältnisse, halten an den gemeinsamen Kostentagen beide. Die Tage der Halter zusammen
@@ -130,19 +130,12 @@ export function holdersOf(o: UnitOccupancy): { holder: Holder, spans: Spans }[] 
 export const daysOf = (spans: Spans, within?: Span): number =>
   spans.reduce((a, s) => a + (within ? commonDays(s, within) : spanDays(s)), 0)
 
-// Die Tage, an denen mindestens ein Mietverhältnis die Einheit hält (Überschneidungen einmal gezählt).
-export const heldDays = (o: UnitOccupancy): number => daysOf(union(o.stays.flatMap((s) => s.cost ?? [])))
-
 // Die Tage, an denen in der Einheit jemand wohnt: Eigennutzung und die ganze Zeit ihrer Mietverhältnisse, jeder Tag einmal.
 // **Gefragt ist, wer wohnt, nicht wer hält** (#1408): Ein Mieter verbraucht Wasser, ob sein Mietverhältnis für den Tag einen
 // Kostenanteil bekommt oder nicht. Daran misst sich, wie viele Tage ein Zähler der Einheit abdecken muss.
 export const livedSpans = (o: UnitOccupancy): Spans => union([...o.self, ...tenantSpans(o)])
 // Die Tage, an denen ein Mietverhältnis in der Einheit besteht, mit oder ohne Kostenanteil, jeder Tag einmal.
 export const tenantSpans = (o: UnitOccupancy): Spans => union(o.stays.map((s) => s.own))
-
-// Die Tage, an denen ein Mietverhältnis in der Einheit besteht, ohne sie zu halten: in einer Zeit ohne Vermietung oder in
-// einem späteren vermieteten Abschnitt. An diesen Tagen hält die Einheit `vacant`, `self` oder `outside`.
-export const besideOf = (s: Stay): Spans => minus(s.own, s.cost)
 
 // Wie weit ein Mietverhältnis über seine Kostentage hinausreicht (Hinweis `usage.tenancy-conflict`): `notRented` Tage in
 // einer Zeit ohne Vermietung, `later` Tage in einem späteren vermieteten Abschnitt. Beides 0: kein Konflikt.

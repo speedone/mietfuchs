@@ -33,8 +33,9 @@ function reached(start: string, readFile: (file: string) => string = read): Map<
 // Jeder Import von calc.ts in einer Datei, auch `import type`.
 const namesCalc = (file: string, source: string): boolean => [...source.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].some(([, target = '']) => target.startsWith('.') && resolveFrom(file, target) === CALC)
 
-// Bausteine, die noch niemand liest (ein Schritt des Umbaus baut sie erst neben das Bestehende). Bis calc.ts sie
-// einbindet, prüft dieser Test ihre Zeitlogik selbst; mit dem ersten Leser fällt der Eintrag.
+// Bausteine, die noch niemand liest (ein Schritt des Umbaus baut sie erst neben das Bestehende, so die Belegung in Schritt 8
+// und die Messfunktion in Schritt 9). Bis calc.ts sie einbindet, prüft dieser Test ihre Zeitlogik selbst; mit dem ersten
+// Leser fällt der Eintrag. Zurzeit leer.
 const NOT_YET_READ: Record<string, string> = {}
 
 const kernelFiles = fs.readdirSync(path.join(ROOT, 'server/src/kernel')).filter((f) => f.endsWith('.ts')).map((f) => `server/src/kernel/${f}`).sort()
@@ -70,15 +71,21 @@ test('Der Wächter erkennt den Rückweg, unmittelbar, über ein Modul dazwischen
 })
 
 // **Wer eine Einheit an welchem Tag hält, entscheidet nur kernel/occupancy.ts** (#1345): Kostentage (`costSpan`),
-// Überschneidungen (`tenancyOverlaps`) und die Nutzung im Bereich (`usageSpans`) ruft im Rechenkern sonst niemand
-// unmittelbar, sonst steht bald wieder eine zweite Regel daneben. Was bleibt, steht mit Zahl und Grund hier.
-const OCCUPANCY_RULES = /\b(costSpan|tenancyOverlaps|usageSpans)\(/g
+// Überschneidungen (`tenancyOverlaps`), die Nutzung im Bereich und am Tag (`usageSpans`, `usageDays`, `usageAt`) und die
+// Tage eines Mietverhältnisses in einer Spanne (`tenancyDaysIn`) ruft im Rechenkern sonst niemand unmittelbar, sonst steht
+// bald wieder eine zweite Regel daneben. Was bleibt, steht mit Zahl und Grund hier.
+const OCCUPANCY_RULES = /\b(costSpan|tenancyOverlaps|usageSpans|usageDays|usageAt|tenancyDaysIn)\(/g
 const OCCUPANCY_CALLS: Record<string, { count: number, why: string }> = {
   'server/src/kernel/occupancy.ts': { count: 3, why: 'die eine Stelle: Nutzung, Kostentage und Überschneidungen des Bereichs' },
   'server/src/ownedWindow.ts': { count: 2, why: '`costDays` fragt `costSpan` für ein einzelnes Mietverhältnis, auch ohne seine Einheit; `usageRanges` fragt die Nutzung in einer beliebigen Spanne der Besitzzeit' },
-  'server/src/calc.ts': { count: 1, why: 'die eigene Heizkostenabrechnung reicht dem Heizplan die Nutzung einer Einheit für seine eigenen Spannen' },
+  'server/src/calc.ts': {
+    count: 7,
+    why: 'Mietkonto und Steuer rechnen im Kalenderjahr ohne Belegung: ob ein Mietverhältnis im Jahr besteht (`tenancyDaysIn` in ledgerRows, receivedIncome, splitForTax) und die Tage je Nutzung für die Aufteilung bei Eigennutzung (`usageDays`, zweimal in einer Funktion); '
+      + 'der Vorwegabzug für Gewerbe zählt die Tage eines Mietverhältnisses je Abschnitt gleicher Art (`tenancyDaysIn`); die eigene Heizkostenabrechnung reicht dem Heizplan die Nutzung einer Einheit für seine eigenen Spannen (`usageSpans`)',
+  },
+  'server/src/cheapRent.ts': { count: 1, why: 'die verbilligte Vermietung zieht von den Tagen eines Mietverhältnisses die der Eigennutzung ab (`usageDays`); ob dort die Kostentage gelten sollen, ist nicht entschieden' },
   'server/src/heating.ts': { count: 1, why: 'der Heizplan fragt die Nutzung, die ihm die Abrechnung hineinreicht (`unit.usageSpans`), für seine Nutzer je Topf' },
-  'shared/unitUsage.ts': { count: 4, why: 'dort steht `usageSpans`, und die Fragen nach der Nutzung im Zeitraum bauen darauf' },
+  'shared/unitUsage.ts': { count: 12, why: 'dort stehen `usageSpans`, `usageDays` und `usageAt`, und die Fragen nach der Nutzung im Zeitraum bauen darauf' },
 }
 
 test('Die Regeln der Belegung ruft im Rechenkern nur kernel/occupancy.ts unmittelbar; Ausnahmen namentlich und gezählt', () => {
