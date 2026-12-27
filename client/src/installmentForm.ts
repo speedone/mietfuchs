@@ -246,6 +246,7 @@ export const RATE_STATE_LABELS: Record<InstallmentRateState, string> = {
   overdue: 'überfällig',
   untracked: 'nicht mehr im Mietkonto',
   undetermined: 'nicht bestimmbar',
+  superseded: 'abgelöst',
 }
 // Ist ein Teil der Rate nicht durch eine Zahlung erledigt, heißt sie nicht „bezahlt“ (#1289)
 export const rateStateLabel = (s: InstallmentRateState, part: PaidParts | undefined): string =>
@@ -254,12 +255,15 @@ export const rateStateTone = (s: InstallmentRateState): 'green' | 'red' | 'neutr
 
 // #1395: Der Rückstand zählt ohne lesbaren Tag nicht mit, also ist auch nicht bekannt, was von den Raten offen ist
 export const UNDETERMINED_TEXT = 'Was davon offen ist, ist nicht bestimmbar, solange das Datum des Rückstands nicht lesbar ist. Tragen Sie es im Mietkonto unter „Sonstige Forderungen“ über „✎ Bearbeiten“ neu ein.'
+// #1400: Der Rückstand steht jetzt mit seinen Monaten im Mietkonto (`SUPERSEDED_TEXT` in tenantClaimForm.ts sagt es an der Forderung)
+export const SUPERSEDED_PLAN_TEXT = 'Den Rückstand nennt jetzt das Mietkonto, die Raten hier zählen nicht mehr. Löschen Sie die Vereinbarung über „✎ Bearbeiten“. Soll die Ratenzahlung weiter gelten, legen Sie danach über die offenen Monate eine neue an.'
 // Stand einer Vereinbarung in einem Satz.
 // Ist der vereinbarte Betrag höher als der noch offene (`capped`, Durchsicht S1), heißt offen 0,00 € nicht „Alles bezahlt“.
-export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents' | 'capped' | 'undetermined' | 'untracked' | 'explainedCents'>): string {
+export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents' | 'capped' | 'undetermined' | 'superseded' | 'untracked' | 'explainedCents'>): string {
   const n = v.rates.length
   const head = `Vereinbart am ${dayText(v.agreedOn)}: ${fmtEuro(v.totalCents)} in ${n === 1 ? 'einer Rate' : `${n} Raten`}.`
   if (v.undetermined) return `${head} ${UNDETERMINED_TEXT}`
+  if (v.superseded) return `${head}${v.paidCents > 0 ? ` Seit der Vereinbarung gezahlt: ${fmtEuro(v.paidCents)}.` : ''} ${SUPERSEDED_PLAN_TEXT}`
   if (v.openCents === 0 && !v.capped && !v.untracked) return `${head} Alles bezahlt.`
   const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
   return `${head} Gezahlt ${paidText(v)}, offen ${fmtEuro(v.openCents)}${overdue}${untrackedPart(v)}.`

@@ -902,7 +902,7 @@ export type InstallmentPlan = {
 // `overdue`: ab dem Tag nach dem Fälligkeitstag nicht ganz gezahlt; `partial`: zum Teil gezahlt und noch nicht fällig.
 // `untracked` (#1185): Der ganze Rest der Rate liegt auf Monaten, die das Mietkonto nicht mehr führt.
 export type UndatedClaim = { tenantName: string; reason: string; stored: string }
-export type InstallmentRateState = 'paid' | 'partial' | 'open' | 'overdue' | 'untracked' | 'undetermined'
+export type InstallmentRateState = 'paid' | 'partial' | 'open' | 'overdue' | 'untracked' | 'undetermined' | 'superseded'
 // `untrackedCents` (#1185): dieser Teil der Rate, weder gezahlt noch offen; offen ist `rateOpenCents` (shared/installments.ts).
 // `dueOnUnreadable` (#1395): `dueOn` ist kein Tag des Kalenders und steht wie gespeichert da; die Rate ist dann nie überfällig.
 export type InstallmentRateView = InstallmentRate & { paidCents: number; untrackedCents?: number; state: InstallmentRateState; dueOnUnreadable?: true }
@@ -929,6 +929,9 @@ export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   // #1395: Raten über einen Mietrückstand, der ohne lesbaren Tag nicht zählt (`TenantClaimView.uncounted`). Offen und überfällig
   // sind 0, `paidCents` sind die Zahlungen seit der Vereinbarung, und jede Rate steht auf `undetermined`.
   undetermined?: true
+  // #1400: Raten über einen Mietrückstand, den das Mietkonto abgelöst hat (`TenantClaimView.superseded`). Beträge wie bei
+  // `undetermined`, jede Rate steht auf `superseded`.
+  superseded?: true
   // Nur mit `capped`: was Zahlungen seit der Vereinbarung davon belegen, weniger als `paidCents`
   explainedCents?: number
   // Nur mit `capped` und bei `arrears` (#1289): der Teil, der nicht gezahlt ist und sich nur noch über die Abrechnung verlangen lässt

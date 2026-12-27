@@ -122,6 +122,16 @@ test('Raten über einen Rückstand, der ohne lesbaren Tag nicht zählt: „nicht
   expect(screen.queryByRole('button', { name: /Zahlung erfassen/ })).toBeNull()
 })
 
+// #1400
+test('Raten über einen Rückstand, den das Mietkonto abgelöst hat: „abgelöst“ mit Grund und Weg, nirgends „bezahlt“', () => {
+  const p = plan({ subject: 'claim', label: 'Mietrückstand: Stand', openCents: 0, superseded: true, rates: [{ dueOn: '2026-02-01', cents: 60000, paidCents: 0, state: 'superseded' }] })
+  render(<PlanList plans={[p]} canCreate={false} onNew={() => {}} onEdit={() => {}} onPrint={() => {}} today={TODAY} onPay={() => {}} propertyId="p" />)
+  expect(document.body.textContent).toMatch(/Den Rückstand nennt jetzt das Mietkonto.*Löschen Sie die Vereinbarung/)
+  expect(screen.getByText('abgelöst')).toBeTruthy()
+  expect(document.body.textContent).not.toMatch(/bezahlt|Vereinbarung prüfen/)
+  expect(screen.queryByRole('button', { name: /Zahlung erfassen/ })).toBeNull()
+})
+
 test('Steuerseite: nennt nicht steuerbare Forderungen, deren Datum nicht lesbar ist, beim Namen', () => {
   expect(claimsNotTaxedText(5000, [{ tenantName: 'Becker', reason: 'Tür ersetzt', stored: BAD }])).toMatch(/„Tür ersetzt“ \(Becker, gespeichert „2026-13-01“\).*Mietkonto/)
   expect(claimsNotTaxedText(5000)).not.toMatch(/lesbar/)

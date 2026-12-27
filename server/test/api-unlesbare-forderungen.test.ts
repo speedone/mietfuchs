@@ -242,6 +242,34 @@ test('Raten über einen Rückstand, der ohne lesbaren Tag nicht zählt: Stand ni
   assert.deepEqual([p?.needsReview, p?.openCents, p?.rates.map((r) => [r.state, r.openCents])], [false, 0, [['undetermined', 0], ['undetermined', 0]]])
 }))
 
+// #1400: Löst das Mietkonto den Rückstand ab, nennt es ihn selbst. Die Raten sind dann weder bezahlt noch offen. 500,00 €, 50,00 €
+// vor der Vereinbarung gezahlt, 450,00 € in zwei Raten, darauf 30,00 €: Gezahlt sind 30,00 €, und keine Rate ist erledigt.
+test('Raten über einen Rückstand, den das Mietkonto abgelöst hat: „abgelöst“ statt „bezahlt“, in Fenster und Schnittstelle gleich', () => withEnv(NOW, async (s) => {
+  const { a, propertyId, claim, designation } = await undatedArrears(s)
+  const plan = await post<InstallmentPlan>(s, '/api/installment-plans', { tenancyId: a.id, subject: 'claim', designation, agreedOn: '2026-02-02', rates: [{ dueOn: '2026-02-10', cents: 20_000 }, { dueOn: '2026-03-10', cents: 25_000 }] })
+  const { key } = await createKey(s)
+  const both = async () => {
+    const v = (await s.api<InstallmentPlanView[]>('/api/installment-plans'))[0] ?? assert.fail('Vereinbarung fehlt')
+    const res = await call(s, key, `/properties/${propertyId}/installment-plans`)
+    assert.equal(res.status, 200, res.text)
+    const p = (JSON.parse(res.text) as { plans: { id: string; label: string; needsReview: boolean; settledCents: number; paidCents: number; openCents: number; dueCents: number; rates: { state: string; settledCents: number; openCents: number }[] }[] }).plans[0] ?? assert.fail('Vereinbarung fehlt der Schnittstelle')
+    assert.deepEqual([p.id, p.label, p.needsReview, p.settledCents, p.openCents, p.dueCents, p.rates.map((r) => r.state)], [plan.id, v.label, v.capped === true, v.paidCents, v.openCents, v.overdueCents, v.rates.map((r) => r.state)])
+    return { v, p }
+  }
+  const before = await both()
+  assert.deepEqual([before.v.superseded, before.v.openCents, before.v.rates.map((r) => r.state)], [undefined, 45_000, ['overdue', 'open']])
+  for (const paid of [0, 3_000]) {
+    if (paid > 0) sql(s, "UPDATE payments SET amount_cents = 3000, date = '2026-02-12' WHERE designated_claim = ?", designation)
+    // Ein Bestand, der schon so ist (eingespieltes Backup): Der Rückstand stammt aus einem Monat, den das Mietkonto führt
+    sql(s, "UPDATE tenant_claims SET date = '2025-05-31' WHERE id = ?", claim.id)
+    const { v, p } = await both()
+    assert.deepEqual([v.superseded, v.capped, v.label, v.paidCents, v.openCents, v.overdueCents], [true, undefined, 'Mietrückstand aus einem anderen Programm: Stand vom 31.05.2025', paid, 0, 0])
+    assert.deepEqual(v.rates.map((r) => [r.state, r.paidCents, r.cents]), [['superseded', 0, 20_000], ['superseded', 0, 25_000]])
+    assert.deepEqual(p.rates.map((r) => [r.settledCents, r.openCents]), [[0, 0], [0, 0]])
+    assert.deepEqual((await upcoming(s)).filter((i) => i.kind === 'installment'), [])
+  }
+}))
+
 test('wahrer Tag in einem Monat, den das Mietkonto führt: speichern geht, der Rückstand gilt als abgelöst, seine Zahlung bleibt', () => withEnv(NOW, async (s) => {
   const { a, claim, garble, paid } = await undatedArrears(s)
   const arrears = async () => (await s.api<RentLedger>('/api/rentledger/2025')).rows.find((r) => r.tenancyId === a.id)?.arrearsCents
