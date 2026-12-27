@@ -210,6 +210,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Akte und Schnittstelle, bei der Rückfrage zu einem neuen Stand, beim Stromzähler einer Heizanlage an der Grenze der
   Heizperiode und beim Nachtragen des Stands NT. Abgeschlossene Abrechnungen bleiben, wie sie sind
   ([#1361](https://github.com/speedone/mietfuchs/issues/1361)).
+- Bericht „Verbrauch je Wohnung“: Hatte ein Zähler mehrere Wechsel am selben Tag und lag dieser Tag am Anfang oder Ende des
+  Zeitraums, konnte dort ein Hinweis fehlen oder nicht passen, etwa „Stand niedriger als der davor“. Der Bericht liest die Ablesungen jetzt in
+  derselben Reihenfolge wie die Abrechnung. Beträge und Verbräuche waren nicht betroffen, zu tun ist nichts
+  ([#1393](https://github.com/speedone/mietfuchs/issues/1393)).
 - Kosten nach Personen nach einem verschobenen Einzug: Lagen in der Personenzahl mehrere Einträge vor dem Einzug, etwa weil der
   Einzug später auf ein anderes Datum geändert wurde, zählten Tage vor dem Einzug mit, und der Mieter trug zu viel. Jetzt zählt
   kein Tag vor dem Einzug, und es gilt der letzte Eintrag davor. Abgeschlossene Abrechnungen bleiben unverändert
