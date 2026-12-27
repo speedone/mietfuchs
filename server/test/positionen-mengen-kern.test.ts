@@ -198,11 +198,265 @@ test('Personen: ein einziger Personentag im Zeitraum trägt seinen Teil, der Res
   assert.deepEqual(parts(s), { vacancy: 36400 })
 })
 
-test('Personen: ein einziger Personentag der Eigennutzung trägt die Position', () => {
-  // Nur eine selbstgenutzte Wohnung mit einer Person, ab 02.01. außerhalb der Abrechnung: Der Schlüssel teilt nach den
-  // Personentagen des Zeitraums, und es gibt nur diesen einen.
+test('Personen: ein einziger Personentag der Eigennutzung trägt nur seinen Tag (#1421)', () => {
+  // Nur eine selbstgenutzte Wohnung mit einer Person, ab 02.01. außerhalb der Abrechnung. An 364 Tagen rechnet keine Einheit
+  // mit: Deren Teil, 365 € × 364/365 = 364 €, bleibt beim Vermieter; der eine Tag ist Eigenanteil, 1 €. (Bis #1421 trug der eine
+  // Personentag die ganze Position.)
   const s = settle({ units: [own('e', { selfPersons: 1, ...out('2025-01-02') })], tenancies: [], costItems: [item({ key: 'persons', amountCents: 36500 })] })
-  assert.deepEqual(parts(s), { selfUse: 36500 })
+  assert.deepEqual(parts(s), { selfUse: 100, vacancy: 36400 })
+})
+
+// ---------- Personen: Tage, an denen keine Einheit der Position Personen trägt (#1421) ----------
+
+// Müll 365 € nach Personen, 1 € je Tag. Die Wohnung A ist bis 30.06. vermietet (181 Tage) und ab 01.07. außerhalb der Abrechnung.
+const GONE = out('2025-07-01')
+const garbage = (over: Partial<SnapshotCostItem> = {}) => item({ key: 'persons', category: 'Müllbeseitigung', description: 'Müll', amountCents: 36500, ...over })
+const gapOf = (s: ComputedSettlement) => s.notices.filter((n) => n.code === 'persons.gap')
+
+test('Personen: Die Zeit, in der keine Einheit mitrechnet, bleibt beim Vermieter, wie bei der Fläche (#1421)', () => {
+  // Das Beispiel des Issues: 181 Tage trägt der Mieter (181 €), die 184 Tage danach bleiben beim Vermieter (184 €). Bisher trug
+  // der Mieter 365 €, weil seine 181 Personentage alle Personentage des Jahres waren.
+  const s = settle({ units: [unit('a', GONE)], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30')], costItems: [garbage()] })
+  assert.equal(shareOf(s, 'A'), 18100)
+  assert.deepEqual(parts(s), { vacancy: 18400 })
+  assert.equal(rowOf(s, 'A')?.basisText, '181 von 181 Personentagen, für 181 von 365 Tagen')
+  // Der Hinweis nennt Zeit und Betrag beim Vermieter.
+  assert.equal(gapOf(s).length, 1)
+  assert.match(gapOf(s)[0]?.text ?? '', /01\.07\.[–-]31\.12\.2025/)
+  assert.match(gapOf(s)[0]?.text ?? '', /184,00 €/)
+  // Dieselbe Position nach Fläche: dieselben Beträge.
+  const area = settle({ units: [unit('a', GONE)], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30')], costItems: [garbage({ key: 'area' })] })
+  assert.deepEqual([shareOf(area, 'A'), parts(area)], [18100, { vacancy: 18400 }])
+  // Nur ein Tag in der Abrechnung (ab 02.01. außerhalb): 1 € beim Mieter, 364 € beim Vermieter.
+  const day = settle({ units: [unit('a', out('2025-01-02'))], tenancies: [tenancy('A', 'a')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(day, 'A'), parts(day)], [100, { vacancy: 36400 }])
+  // Zwei Personen ändern daran nichts: Der Mieter trägt die Tage, an denen jemand Personen trägt, nicht mehr.
+  const two = settle({ units: [unit('a', GONE)], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30', 2)], costItems: [garbage()] })
+  assert.deepEqual([shareOf(two, 'A'), parts(two)], [18100, { vacancy: 18400 }])
+})
+
+test('Personen: Solange an jedem Tag eine Einheit Personen trägt, bleibt die Rechnung, wie sie war (#1421)', () => {
+  const a = [tenancy('A', 'a', '2020-01-01', '2025-06-30')]
+  // Daneben eine leere Wohnung B (Leerstand mit einer Person je Tag): 181 Personentage von A, 365 von B. A trägt
+  // 365 € × 181/546 = 121,00 € (gerundet), der Rest ist Leerstand, 244,00 €. Kein Tag ohne Personen, kein Hinweis.
+  const vacant = settle({ units: [unit('a', GONE), unit('b')], tenancies: a, costItems: [garbage()] })
+  assert.deepEqual([shareOf(vacant, 'A'), parts(vacant), gapOf(vacant).length], [12100, { vacancy: 24400 }, 0])
+  assert.equal(rowOf(vacant, 'A')?.basisText, '181 von 546 Personentagen (davon 365 Leerstand)')
+  // Daneben eine selbstgenutzte Wohnung mit zwei Personen: 181 von 181 + 730 Personentagen, 365 € × 181/911 = 72,52 €.
+  const self = settle({ units: [unit('a', GONE), own('e', { selfPersons: 2 })], tenancies: a, costItems: [garbage()] })
+  assert.deepEqual([shareOf(self, 'A'), parts(self), gapOf(self).length], [7252, { selfUse: 29248 }, 0])
+  // Eine selbstgenutzte Wohnung ohne eingetragene Personen neben einem Mieter, der das ganze Jahr wohnt: An jedem Tag trägt
+  // jemand Personen. Es bleibt bei der bisherigen Rechnung (der Mieter trägt alles) und beim Hinweis auf die fehlende Personenzahl,
+  // mit dem bisherigen Wortlaut.
+  const noPersons = settle({ units: [unit('a'), own('e')], tenancies: [tenancy('A', 'a')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(noPersons, 'A'), parts(noPersons), gapOf(noPersons).length], [36500, {}, 0])
+  assert.equal(noPersons.notices.find((n) => n.code === 'basis.self-no-persons')?.text, 'Für die selbstgenutzte Wohnung E ist keine Personenzahl hinterlegt - der Personenschlüssel verteilt nur auf die Mieter.')
+  // Ohne Nutzungswechsel: Mieter bis 30.06., danach steht die Wohnung leer. Leerstand zählt mit einer Person (#177), jeder Tag
+  // trägt: 181 € und 184 € Leerstand, wie bisher.
+  const empty = settle({ units: [unit('a')], tenancies: a, costItems: [garbage()] })
+  assert.deepEqual([shareOf(empty, 'A'), parts(empty), gapOf(empty).length], [18100, { vacancy: 18400 }, 0])
+})
+
+test('Personen: Eine leere Einheit ohne Fläche trägt keinen Tag, und maßgeblich sind die Teilnehmer der Position (#1421)', () => {
+  const a = [tenancy('A', 'a', '2020-01-01', '2025-06-30')]
+  // Ab 01.07. ist nur noch eine leere Garage ohne Fläche in der Basis. Sie ist keine Wohnung und hat keinen Leerstand nach
+  // Personen (#177): An diesen 184 Tagen trägt niemand Personentage, ihr Teil bleibt beim Vermieter. Dieselbe Regel wie bei der
+  // Fläche, wenn im Abschnitt keine Einheit etwas wiegt (#1406).
+  const garage = settle({ units: [unit('a', GONE), unit('g', { areaM2: 0 })], tenancies: a, costItems: [garbage()] })
+  assert.deepEqual([shareOf(garage, 'A'), parts(garage), gapOf(garage).length], [18100, { vacancy: 18400 }, 1])
+  // Die Garage ist vermietet, ihr Mieter hat 0 Personen: ebenso.
+  const rented = settle({ units: [unit('a', GONE), unit('g', { areaM2: 0 })], tenancies: [...a, tenancy('G', 'g', '2020-01-01', null, 0)], costItems: [garbage()] })
+  assert.deepEqual([shareOf(rented, 'A'), parts(rented)], [18100, { vacancy: 18400 }])
+  // Die Position gilt nur für A; die bewohnte Wohnung B daneben nimmt nicht teil und füllt die Zeit nicht.
+  const only = settle({ units: [unit('a', GONE), unit('b')], tenancies: [...a, tenancy('B', 'b')], costItems: [garbage({ participantUnitIds: ['a'] })] })
+  assert.deepEqual([shareOf(only, 'A'), shareOf(only, 'B'), parts(only)], [18100, undefined, { vacancy: 18400 }])
+})
+
+test('Personen: Tage nur mit Eigennutzung ohne Personenzahl trägt der Mieter nicht, ihr Teil ist Eigenanteil (#1421)', () => {
+  const text = (s: ComputedSettlement, code: string): string => (s.notices.find((n) => n.code === code)?.text ?? '').replace(/[\uE000-\uE00F]/g, '')
+  // Der Mieter wohnt bis 30.06., ab 01.07. zieht der Vermieter ein, die Personenzahl fehlt. An den 184 Tagen danach steht nur die
+  // selbstgenutzte Wohnung ohne Personenzahl in der Basis: Ihr Teil, 365 € × 184/365 = 184 €, ist Eigenanteil (nicht Leerstand,
+  // der in der Anlage V abziehbar wäre). Der Mieter trägt seine 181 Tage, 181 €. Bisher trug er 365 €.
+  const movesIn = settle({ units: [unit('a', { usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] })], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(movesIn, 'A'), parts(movesIn), movesIn.selfUsedShareCents], [18100, { selfUse: 18400 }, 18400])
+  assert.match(text(movesIn, 'persons.gap'), /Im Zeitraum 01\.07\.–31\.12\.2025 wohnt in keiner der beteiligten Wohnungen jemand mit eingetragener Personenzahl; A ist selbst genutzt, die Personenzahl fehlt\. Den Teil dieser Zeit, 184,00 €, tragen Sie als Eigenanteil/)
+  assert.match(text(movesIn, 'basis.self-no-persons'), /verteilt nur auf die Mieter; an Tagen, an denen sonst niemand Personen trägt, ist der Teil Ihr Eigenanteil\./)
+  // Mit einer ausdrücklichen 0 dasselbe; mit einer eingetragenen Person trägt die Wohnung selbst: 181 von 365 Personentagen.
+  const zero = settle({ units: [unit('a', { selfPersons: 0, usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] })], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(zero, 'A'), parts(zero)], [18100, { selfUse: 18400 }])
+  const one = settle({ units: [unit('a', { selfPersons: 1, usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] })], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(one, 'A'), parts(one), gapOf(one).length], [18100, { selfUse: 18400 }, 0])
+  // Zwei selbstgenutzte Wohnungen ohne Personenzahl neben A (bis 30.06.), E2 erst ab 01.10. in der Basis: Juli bis Dezember sind
+  // Eigenanteil, 184 €; der Hinweis nennt beide.
+  const twoSelf = settle({ units: [unit('a', GONE), own('e'), own('f', { participates: false, selfUsed: false, usageChanges: [{ from: '2025-10-01', usage: 'eigen' }] })], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(twoSelf, 'A'), parts(twoSelf)], [18100, { selfUse: 18400 }])
+  // E steht von Juli bis Dezember allein, F erst ab Oktober: Jede wird mit ihren Tagen genannt, die angrenzenden Stücke von E
+  // (Juli bis September allein, Oktober bis Dezember mit F) als ein Zeitraum.
+  assert.match(text(twoSelf, 'persons.gap'), /Im Zeitraum 01\.07\.–31\.12\.2025 wohnt in keiner der beteiligten Wohnungen jemand mit eingetragener Personenzahl; selbst genutzt und ohne eingetragene Personenzahl sind E \(01\.07\.–31\.12\.2025\) und F \(01\.10\.–31\.12\.2025\)\./)
+  // Beide das ganze Halbjahr: Mehrzahl, ohne Klammern.
+  const bothSelf = settle({ units: [unit('a', GONE), own('e'), own('f')], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30')], costItems: [garbage()] })
+  assert.match(text(bothSelf, 'persons.gap'), /; E und F sind selbst genutzt, die Personenzahl fehlt\./)
+  // Daneben wohnt ein Mieter mit 0 Personen: Er ist beteiligt, trägt aber keine Personen. Der Satz sagt deshalb nicht „nur“.
+  const besideZero = settle({ units: [unit('a', GONE), own('e'), unit('n')], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30'), tenancy('N', 'n', '2020-01-01', null, 0)], costItems: [garbage()] })
+  assert.deepEqual([shareOf(besideZero, 'A'), parts(besideZero)], [18100, { selfUse: 18400 }])
+  assert.doesNotMatch(text(besideZero, 'persons.gap'), /nur E/)
+  // Erst Eigennutzung ohne Personenzahl (Januar bis März, 90 Tage), dann außerhalb (April bis Juni, 91 Tage), ab 01.07. Mieter:
+  // 90 € Eigenanteil, 91 € Leerstand, 184 € beim Mieter. Der Hinweis nennt beide Teile mit ihrem Betrag.
+  const mixed = settle({ units: [own('a', { usageChanges: [{ from: '2025-04-01', usage: 'ausgenommen' }, { from: '2025-07-01', usage: 'vermietet' }] })], tenancies: [tenancy('A', 'a', '2025-07-01')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(mixed, 'A'), parts(mixed)], [18400, { selfUse: 9000, vacancy: 9100 }])
+  assert.match(text(mixed, 'persons.gap'), /01\.04\.–30\.06\.2025 trägt bei dieser Position niemand Personen.*Den Teil dieser Zeit, 91,00 €, trägt der Vermieter.*01\.01\.–31\.03\.2025 wohnt in keiner der beteiligten Wohnungen.*90,00 €, tragen Sie als Eigenanteil/)
+})
+
+test('Personen: Der Hinweis nennt je Teil seinen Betrag: den Teil ohne Einheit ohne den Eigenanteil, und nie eine Zeile, die mehr enthält (#1421)', () => {
+  const text = (s: ComputedSettlement): string => (gapOf(s)[0]?.text ?? '').replace(/[\uE000-\uE00F]/g, '')
+  // A bis 31.03. (90 Tage), April bis Juni außerhalb (91), ab 01.07. Eigennutzung ohne Personenzahl (184): A 90,00 €, Leerstand
+  // 91,00 €, Eigenanteil 184,00 €. Der Hinweis nennt 91,00 € und 184,00 €.
+  const plain = settle({ units: [unit('a', { usageChanges: [{ from: '2025-04-01', usage: 'ausgenommen' }, { from: '2025-07-01', usage: 'eigen' }] })], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-03-31')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(plain, 'A'), parts(plain)], [9000, { selfUse: 18400, vacancy: 9100 }])
+  assert.match(text(plain), /01\.04\.–30\.06\.2025 trägt.*Den Teil dieser Zeit, 91,00 €, trägt der Vermieter.*01\.07\.–31\.12\.2025 wohnt.*Den Teil dieser Zeit, 184,00 €, tragen Sie als Eigenanteil/)
+  // Dasselbe, aber die Wohnung steht im April leer (30 Tage Leerstand mit einer Person) und ist nur Mai und Juni außerhalb
+  // (61 Tage). Personen trägt jemand an 120 Tagen, verteilt 120 €: A 90,00 €, Leerstand 30,00 €. Dazu 61,00 € der Tage ohne
+  // Einheit: Die Zeile „Leerstand“ zeigt 91,00 €, der Hinweis nennt nur die 61,00 € (weder die Zeile noch 61 + 184 = 245,00 €).
+  const withVacancy = settle({ units: [unit('a', { usageChanges: [{ from: '2025-05-01', usage: 'ausgenommen' }, { from: '2025-07-01', usage: 'eigen' }] })], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-03-31')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(withVacancy, 'A'), parts(withVacancy)], [9000, { selfUse: 18400, vacancy: 9100 }])
+  assert.match(text(withVacancy), /01\.05\.–30\.06\.2025 trägt.*Den Teil dieser Zeit, 61,00 €, trägt der Vermieter.*184,00 €, tragen Sie als Eigenanteil/)
+  // Eigennutzung mit Personen daneben: E1 (2 Personen) ist bis 30.06. selbstgenutzt und dann außerhalb, A wohnt bis 30.06., ab
+  // 01.07. steht nur E2 ohne Personenzahl in der Basis. Verteilt 181 €: A 181 von 543 Personentagen = 60,33 €, E1 362 von 543 =
+  // 120,67 €. Die 184,00 € der zweiten Jahreshälfte sind Eigenanteil von E2: Die Zeile „Eigenanteil“ zeigt 304,67 €, der Hinweis
+  // nennt die 184,00 €.
+  const besidePersons = settle({ units: [unit('a', GONE), own('e1', { selfPersons: 2, ...GONE }), own('e2', { participates: false, selfUsed: false, usageChanges: [{ from: '2025-07-01', usage: 'eigen' }] })],
+    tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(besidePersons, 'A'), parts(besidePersons)], [6033, { selfUse: 30467 }])
+  assert.match(text(besidePersons), /Den Teil dieser Zeit, 184,00 €, tragen Sie als Eigenanteil/)
+  assert.doesNotMatch(text(besidePersons), /304,67/)
+  // Rundet das Restverfahren den Teil beim Vermieter anders als kaufmännisch, nennt der Hinweis die Zeile: 10,66 € über 365 Tage,
+  // zwei Mieter bis 30.06. in zwei Wohnungen, beide ab 01.07. außerhalb. Je Mieter 10,66 € × 181/730 = 2,6431 €, beim Vermieter
+  // 5,3738 €. Abgerundet 2,64 + 2,64 + 5,37 = 10,65 €; der fehlende Cent geht an den größten Nachkommateil, den Vermieter:
+  // 5,38 €. Kaufmännisch gerundet wären es 5,37 €.
+  const cent = settle({ units: [unit('a', GONE), unit('b', GONE)], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30'), tenancy('B', 'b', '2020-01-01', '2025-06-30')], costItems: [garbage({ amountCents: 1066 })] })
+  assert.deepEqual([shareOf(cent, 'A'), shareOf(cent, 'B'), parts(cent)], [264, 264, { vacancy: 538 }])
+  assert.match(text(cent), /Den Teil dieser Zeit, 5,38 €, trägt der Vermieter/)
+  // Die Zusätze an den Hinweisen zur fehlenden Personenzahl richten sich nach den Teilnehmern der Position: Müll gilt nur für A
+  // (ab 01.07. außerhalb) und N (wohnt das ganze Jahr, 0 Personen). B daneben trägt jeden Tag Personen, nimmt aber nicht teil.
+  // An der Position trägt ab Juli niemand: Der Hinweis zu N sagt es. (Mit allen Wohnungen gerechnet gäbe es keinen solchen Tag.)
+  const listed = settle({ units: [unit('a', GONE), unit('b'), unit('n')], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30'), tenancy('B', 'b'), tenancy('N', 'n', '2020-01-01', null, 0)], costItems: [garbage({ participantUnitIds: ['a', 'n'] })] })
+  assert.match(listed.notices.find((n) => n.code === 'basis.tenancy-no-persons')?.text ?? '', /an Tagen, an denen sonst niemand Personen trägt, bleibt er beim Vermieter\./)
+})
+
+test('Personen: Trägt im ganzen Zeitraum niemand Personen, gilt je Tag dieselbe Regel: Eigenanteil mit selbstgenutzter Einheit, sonst Leerstand (#1421)', () => {
+  // Nur eine selbstgenutzte Wohnung ohne Personenzahl, das ganze Jahr: An jedem Tag steht sie in der Basis, die ganzen 365 € sind
+  // Eigenanteil. Bisher standen sie unter „Leerstand“ und waren in der Anlage V abziehbar; mit einem einzigen Mietertag wären
+  // sie schon bisher fast ganz Eigenanteil gewesen.
+  const whole = settle({ units: [own('e')], tenancies: [], costItems: [garbage()] })
+  assert.deepEqual([parts(whole), whole.selfUsedShareCents], [{ selfUse: 36500 }, 36500])
+  assert.match((whole.notices.find((n) => n.code === 'persons.gap')?.text ?? ''), /01\.01\.–31\.12\.2025 wohnt in keiner der beteiligten Wohnungen jemand mit eingetragener Personenzahl; E ist selbst genutzt, die Personenzahl fehlt\. Den Teil dieser Zeit, 365,00 €, tragen Sie als Eigenanteil\./)
+  // Selbstgenutzt bis 30.06., danach außerhalb: 181 Tage Eigenanteil (181,00 €), 184 Tage ohne Einheit (184,00 € Leerstand).
+  const half = settle({ units: [own('e', GONE)], tenancies: [], costItems: [garbage()] })
+  assert.deepEqual([parts(half), half.selfUsedShareCents], [{ selfUse: 18100, vacancy: 18400 }, 18100])
+  // Der Hinweis nennt beide Teile: 184,00 € ohne Einheit, 181,00 € Eigenanteil.
+  assert.match((half.notices.find((n) => n.code === 'persons.gap')?.text ?? ''), /01\.07\.–31\.12\.2025 trägt.*Den Teil dieser Zeit, 184,00 €, trägt der Vermieter\..*01\.01\.–30\.06\.2025 wohnt.*181,00 €, tragen Sie als Eigenanteil\./)
+  // Nur ein Mieter mit 0 Personen, das ganze Jahr: Die Position hat keine Verteilbasis, alles bleibt wie bisher beim Vermieter
+  // (kein Eigenanteil), und die Abrechnung meldet die fehlende Basis.
+  const zero = settle({ units: [unit('a')], tenancies: [tenancy('N', 'a', '2020-01-01', null, 0)], costItems: [garbage()] })
+  assert.deepEqual([shareOf(zero, 'N') ?? 0, zero.selfUsedShareCents, zero.landlord.totalCents], [0, 0, 36500])
+  assert.ok(codes(zero).includes('item.no-basis'))
+  // Nur eine leere Garage ohne Fläche: wie bisher alles Leerstand, kein Eigenanteil, kein Hinweis zur Zeit ohne Personen.
+  const garage = settle({ units: [unit('g', { areaM2: 0 })], tenancies: [], costItems: [garbage()] })
+  assert.deepEqual([parts(garage), garage.selfUsedShareCents, gapOf(garage).length], [{ vacancy: 36500 }, 0, 0])
+})
+
+test('Personen: Leerstand zählt je vermieteter Spanne, bewohnte Zeit nie als Leerstand, Mietverhältnisse mit ihren Kostentagen (#1421)', () => {
+  // Wohnung 50 m², Januar bis März vermietet (90 Tage), April bis Juni außerhalb (91), ab 01.07. wieder vermietet (184).
+  const back = unit('a', { usageChanges: [{ from: '2025-04-01', usage: 'ausgenommen' }, { from: '2025-07-01', usage: 'vermietet' }] })
+  // A bis 31.03., danach leer bis 30.09. (92 Tage Leerstand in der zweiten vermieteten Spanne), B ab 01.10. (92 Tage).
+  // Personen trägt jemand an 90 + 92 + 92 = 274 Tagen, verteilt werden 274 €: A 90 von 274 Personentagen = 90,00 €, B 92,00 €,
+  // Leerstand 92,00 €; dazu die 91 Tage außerhalb, 91,00 €: beim Vermieter 183,00 €.
+  const reentry = settle({ units: [back], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-03-31'), tenancy('B', 'a', '2025-10-01')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(reentry, 'A'), shareOf(reentry, 'B'), parts(reentry)], [9000, 9200, { vacancy: 18300 }])
+  assert.match(gapOf(reentry)[0]?.text ?? '', /01\.04\.–30\.06\.2025 .*91,00 €/)
+  // A läuft das ganze Jahr, für die Kosten zählt nur sein erster vermieteter Abschnitt (90 Tage); ab 01.07. ist die Wohnung für die
+  // Kosten leer (184 Tage Leerstand). 274 Tage mit Personen: A 90,00 €, Leerstand 184,00 € und 91,00 € der Zeit außerhalb: 275,00 €.
+  const through = settle({ units: [back], tenancies: [tenancy('A', 'a')], costItems: [garbage()] })
+  assert.deepEqual([shareOf(through, 'A'), parts(through)], [9000, { vacancy: 27500 }])
+  // N mit 0 Personen bis 30.06. (181 Tage ohne Personen: Die Wohnung ist bewohnt, also kein Leerstand), leer bis 30.09. (92 Tage
+  // Leerstand), Z mit 2 Personen ab 01.10. (184 Personentage). Verteilt 184 €: Z 184 von 276 Personentagen = 122,67 €,
+  // Leerstand 61,33 €; dazu 181,00 € der Tage ohne Personen: beim Vermieter 242,33 €.
+  const lived = settle({ units: [unit('a')], tenancies: [tenancy('N', 'a', '2020-01-01', '2025-06-30', 0), tenancy('Z', 'a', '2025-10-01', null, 2)], costItems: [garbage()] })
+  assert.deepEqual([shareOf(lived, 'N') ?? 0, shareOf(lived, 'Z'), parts(lived)], [0, 12267, { vacancy: 24233 }])
+  // Der Hinweis zur fehlenden Personenzahl sagt, wo der Teil dieser Tage bleibt, und der zur Zeit ohne Personen spricht nicht
+  // von einer Wohnung, die nicht zur Abrechnung gehöre.
+  assert.match(lived.notices.find((n) => n.code === 'basis.tenancy-no-persons')?.text ?? '', /auf die übrigen Wohnungen; an Tagen, an denen sonst niemand Personen trägt, bleibt er beim Vermieter\./)
+  assert.match(gapOf(lived)[0]?.text ?? '', /01\.01\.–30\.06\.2025 trägt bei dieser Position niemand Personen: In keiner der beteiligten Wohnungen wohnt in dieser Zeit jemand mit eingetragener Personenzahl/)
+  // Dasselbe sagen die Hinweise zu einem Mietverhältnis mit 0 Personen in einer Einheit ohne Fläche und in einem Gewerbe.
+  const garageTenant = settle({ units: [unit('a', GONE), unit('g', { areaM2: 0 })], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30'), tenancy('G', 'g', '2020-01-01', null, 0)], costItems: [garbage()] })
+  assert.match(garageTenant.notices.find((n) => n.code === 'basis.tenancy-zero')?.text ?? '', /Anteil verteilt sich auf die übrigen; an Tagen, an denen sonst niemand Personen trägt, bleibt er beim Vermieter\./)
+  const shopTenant = settle({ units: [unit('a', GONE), unit('g', { kind: 'gewerbe' })], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30'), tenancy('G', 'g', '2020-01-01', null, 0)], costItems: [garbage()] })
+  assert.match(shopTenant.notices.find((n) => n.code === 'basis.tenancy-nonresidential-no-persons')?.text ?? '', /Anteil verteilt sich auf die übrigen; an Tagen, an denen sonst niemand Personen trägt, bleibt er beim Vermieter\./)
+  // Ohne solche Tage (A wohnt das ganze Jahr) steht der Satz wie bisher.
+  const plain = settle({ units: [unit('a'), unit('g', { areaM2: 0 })], tenancies: [tenancy('A', 'a'), tenancy('G', 'g', '2020-01-01', null, 0)], costItems: [garbage()] })
+  assert.match(plain.notices.find((n) => n.code === 'basis.tenancy-zero')?.text ?? '', /Anteil verteilt sich auf die übrigen\. /)
+  // Eine Personenstaffel mit 0: A wohnt das ganze Jahr, von April bis Juni sind 0 Personen eingetragen (91 Tage). 274 € verteilt,
+  // alle an A; 91,00 € beim Vermieter.
+  const steps = settle({ units: [unit('a')], tenancies: [{ ...tenancy('A', 'a'), personHistory: [{ from: '2020-01-01', persons: 1 }, { from: '2025-04-01', persons: 0 }, { from: '2025-07-01', persons: 1 }] }], costItems: [garbage()] })
+  assert.deepEqual([shareOf(steps, 'A'), parts(steps)], [27400, { vacancy: 9100 }])
+})
+
+test('Personen: Der Hinweis zur Zeit ohne Personen stimmt bei Gutschrift und Teilnehmerliste, nennt den Betrag der Zeile und schweigt bei 0 Cent (#1421)', () => {
+  const a = [tenancy('A', 'a', '2020-01-01', '2025-06-30')]
+  // Gutschrift von 365 €: Der Mieter erhält 181 €, 184 € bleiben beim Vermieter; der Hinweis spricht von der Gutschrift.
+  const credit = settle({ units: [unit('a', GONE)], tenancies: a, costItems: [garbage({ amountCents: -36500 })] })
+  assert.deepEqual([shareOf(credit, 'A'), parts(credit)], [-18100, { vacancy: -18400 }])
+  assert.match(gapOf(credit)[0]?.text ?? '', /Die Gutschrift für diese Zeit, 184,00 €, bleibt beim Vermieter; die Mieter erhalten nur den Teil der übrigen Zeit\./)
+  assert.doesNotMatch(gapOf(credit)[0]?.text ?? '', /-184|−184|trägt der Vermieter/)
+  // Teilnehmerliste: B wohnt daneben und gehört zur Abrechnung, nimmt an der Position aber nicht teil. Der Hinweis spricht von
+  // den beteiligten Wohnungen, nicht davon, dass keine Wohnung zur Abrechnung gehöre.
+  const only = settle({ units: [unit('a', GONE), unit('b')], tenancies: [...a, tenancy('B', 'b')], costItems: [garbage({ participantUnitIds: ['a'] })] })
+  assert.match(gapOf(only)[0]?.text ?? '', /In keiner der beteiligten Wohnungen/)
+  assert.doesNotMatch(gapOf(only)[0]?.text ?? '', /gehört keine Wohnung zur Abrechnung/)
+  // Der Betrag im Hinweis ist der der Zeile des Vermieters, auch wo das Runden einen Cent verschiebt: 100,00 € über 365 Tage,
+  // drei Mieter mit je 1 Person bis 30.06. in drei Wohnungen, alle ab 01.07. außerhalb. Je Mieter 100 € × 181/365 / 3 =
+  // 16,5297 €, zusammen 49,59 €; beim Vermieter 50,4110 €. Auf 100,00 € gerundet: je 16,53 €, beim Vermieter 50,41 €.
+  const three = settle({ units: [unit('a', GONE), unit('b', GONE), unit('c', GONE)], tenancies: [...a, tenancy('B', 'b', '2020-01-01', '2025-06-30'), tenancy('C', 'c', '2020-01-01', '2025-06-30')], costItems: [garbage({ amountCents: 10000 })] })
+  assert.deepEqual([shareOf(three, 'A'), shareOf(three, 'B'), shareOf(three, 'C'), parts(three)], [1653, 1653, 1653, { vacancy: 5041 }])
+  assert.match(gapOf(three)[0]?.text ?? '', /50,41 €/)
+  // Eine Position über 0 €: Der Teil der Zeit ohne Personen ist 0 Cent, dazu sagt die Abrechnung nichts.
+  const nothing = settle({ units: [unit('a', GONE)], tenancies: a, costItems: [garbage({ amountCents: 0 })] })
+  assert.equal(gapOf(nothing).length, 0)
+})
+
+test('Personen: Rest des Zählers nach Personen und Vorwegabzug ohne Wechsel der Seite folgen derselben Regel (#1421)', () => {
+  const H1 = ['2020-01-01', '2025-06-30'] as const
+  const half = (meterId: string, amount: number) => [{ meterId, date: '2024-12-31', value: 0 }, { meterId, date: '2025-06-30', value: amount }, { meterId, date: '2025-12-31', value: amount }]
+  // Strom 400 €, Hauptzähler 1.000 kWh, A 100 und B 300 (bis 30.06. gemessen), beide Wohnungen ab 01.07. außerhalb. Gemessen:
+  // A 40,00 €, B 120,00 €. Der Rest von 600 kWh (240,00 €) geht nach Personen: An 184 von 365 Tagen trägt niemand Personen,
+  // 240 € × 184/365 = 120,98 € bleiben beim Vermieter; die übrigen 119,02 € je zur Hälfte, 59,51 €. A 99,51 €, B 179,51 €.
+  // Bisher trugen die Mieter den ganzen Rest: 160,00 € und 240,00 €.
+  const rest = settle({ units: [unit('a', GONE), unit('b', GONE)], tenancies: [tenancy('A', 'a', ...H1), tenancy('B', 'b', ...H1)],
+    meters: [{ id: 'za', unitId: 'a', type: 'strom' }, { id: 'zb', unitId: 'b', type: 'strom' }, { id: 'zg', unitId: null, type: 'strom' }],
+    readings: [...half('za', 100), ...half('zb', 300), ...used('zg', 1000)],
+    costItems: [item({ category: 'Beleuchtung/Allgemeinstrom', description: 'Strom', amountCents: 40000, key: 'meter', meterType: 'strom', meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'persons', unitIds: null, subMeters: [] } })] })
+  assert.deepEqual([shareOf(rest, 'A'), shareOf(rest, 'B'), parts(rest)], [9951, 17951, { vacancy: 12098 }])
+  // Der Hinweis nennt den Betrag der Zeile, 120,98 € (kaufmännisch gerundet wären es 120,99 €).
+  assert.match(gapOf(rest)[0]?.text ?? '', /120,98 €/)
+  // Müll 365 €, Vorwegabzug 40 % für das Gewerbe (146 €), der Rest (219 €) nach Personen. Wohnung A und Laden G, beide bis 30.06.
+  // vermietet und ab 01.07. außerhalb. Gewerbe nach Fläche je Abschnitt: 146 € × 181/365 = 72,40 €. Wohnen nach Personen:
+  // 219 € × 181/365 = 108,60 €. Beim Vermieter 365 − 181 = 184,00 €. Der Hinweis nennt den Teil der Seite nach Personen,
+  // 219 € × 184/365 = 110,40 €.
+  const shop = unit('g', { kind: 'gewerbe', ...GONE })
+  const pre = settle({ units: [unit('a', GONE), shop], tenancies: [tenancy('A', 'a', ...H1), tenancy('G', 'g', ...H1)], costItems: [garbage({ commercialShare: { mode: 'percent', basisPoints: 4000 } })] })
+  assert.deepEqual([shareOf(pre, 'A'), shareOf(pre, 'G'), parts(pre)], [10860, 7240, { vacancy: 18400 }])
+  assert.match(gapOf(pre)[0]?.text ?? '', /110,40 €/)
+})
+
+test('Personen bei Heizkosten mit freiem Schlüssel: Der Teil ohne Einheit geht nach Tagen, dem Maß des Schlüssels (#1421)', () => {
+  // „Nur Heizung“ einer Anlage ohne eigene Abrechnung, 365 € nach Personen. Die Gradtage gelten für Fläche, Einheiten,
+  // vereinbarte Anteile und Direktzuordnung; der Personenschlüssel rechnet nach Personentagen, also nach Tagen: 181 € und 184 €.
+  const s = computeSettlement({
+    ...snapshotOf({ units: [unit('a', GONE)], tenancies: [tenancy('A', 'a', '2020-01-01', '2025-06-30')], meters: [], readings: [], payments: [], closedSettlements: [],
+      costItems: [garbage({ category: 'Heizung und Warmwasser', description: 'Gas', heatingPlantId: 'p', heatingTarget: 'heating' })] }, 2025),
+    heatingPlants: [{ id: 'p', name: 'Heizung', energy: 'gas', method: 'manual', changeSplit: 'degreeDays', units: [] }] as unknown as NonNullable<ReturnType<typeof snapshotOf>['heatingPlants']>,
+  })
+  assert.deepEqual([shareOf(s, 'A'), parts(s)], [18100, { vacancy: 18400 }])
 })
 
 test('Fläche und Einheiten: eine einzige Einheit, die nur einen Teil des Zeitraums zur Abrechnung gehört, trägt nur ihre Tage', () => {

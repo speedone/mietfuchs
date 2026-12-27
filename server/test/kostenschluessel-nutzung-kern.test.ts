@@ -110,6 +110,64 @@ test('Personenschlüssel: Was eine Wohnung ist, entscheidet die Besitzzeit wie d
   assert.equal(shareOf(report(s), 'p'), 73000)
 })
 
+test('Personenschlüssel: Tage, an denen keine Einheit Personen trägt, zählen in der Besitzzeit mit ihrer eigenen Zeit (#1421)', () => {
+  // Müll 365 € nach Personen, 1 € je Tag. Die Wohnung von A ist ab 01.07. außerhalb der Abrechnung, A wohnt bis 30.06.: A trägt
+  // die 181 Tage (181 €), die 184 Tage danach bleiben beim Vermieter (die Abrechnung führt sie unter „Leerstand“).
+  // Gekauft am 01.04. (275 Tage Besitz): von A liegen April bis Juni darin, 91 € von 181 €; der Teil beim Vermieter liegt ganz
+  // darin, 184 €. Anteil A = 365 € × 91 / (91 + 184) = 120,78 €. Zählte der Teil beim Vermieter wie der Durchschnitt der Mieter
+  // (91/181), wären es 181,00 €.
+  const flat = unit('uA', { ...CHEAP, usageChanges: [{ from: '2026-07-01', usage: 'ausgenommen' }] })
+  const s = stock([flat], [tenancy('A', { end: '2026-06-30' })], [item('p', { key: 'persons', category: 'Müllbeseitigung', amountCents: 36500 })],
+    { properties: [{ id: H, kind: 'mfh', cableBuiltBeforeDec2021: null, ownershipTransferOn: '2026-04-01' }] })
+  assert.deepEqual(settled(s, 'p'), { A: 18100, vacancy: 18400 })
+  assert.equal(shareOf(report(s), 'p'), 12078)
+  // Mit echtem Leerstand daneben (Wohnung B leer, eine Person je Tag): Bis 30.06. teilen sich A und B die Tage, danach trägt B
+  // allein. Kein Tag ohne Personen: A 365 € × 181/546 = 121,00 €, Leerstand 244,00 €. In der Besitzzeit A 91/181 davon
+  // (60,83 €), der Leerstand 275/365 (183,84 €): Anteil A = 365 € × 60,83 / 244,67 = 90,75 €.
+  const two = stock([flat, unit('uB')], [tenancy('A', { end: '2026-06-30' })], [item('p', { key: 'persons', category: 'Müllbeseitigung', amountCents: 36500 })],
+    { properties: [{ id: H, kind: 'mfh', cableBuiltBeforeDec2021: null, ownershipTransferOn: '2026-04-01' }] })
+  assert.deepEqual(settled(two, 'p'), { A: 12100, vacancy: 24400 })
+  assert.equal(shareOf(report(two), 'p'), ownedShare({ cents: 12100, owned: 91, year: 181 }, { cents: 24400, owned: 275, year: 365 }))
+})
+
+test('Personenschlüssel: Tage ohne Personen neben Leerstand und Eigennutzung, und Tage nur mit Eigennutzung ohne Personenzahl, in der Besitzzeit (#1421)', () => {
+  const muell = item('p', { key: 'persons', category: 'Müllbeseitigung', amountCents: 36500 })
+  const bought = { properties: [{ id: H, kind: 'mfh' as const, cableBuiltBeforeDec2021: null, ownershipTransferOn: '2026-04-01' }] }
+  const gone = { usageChanges: [{ from: '2026-07-01', usage: 'ausgenommen' as const }] }
+  // uA: A (1 Person) bis 30.06., dann außerhalb. uB: leer, ab 01.10. außerhalb. uS: selbstgenutzt mit 2 Personen bis 30.06., dann
+  // außerhalb. Personen trägt jemand von Januar bis September (273 Tage), danach niemand (92 Tage, 92 €). Personentage: A 181,
+  // Leerstand 273, Eigennutzung 362, zusammen 816. Verteilt 273 €: A 60,555 €, Leerstand 91,335 €, Eigenanteil 121,110 €.
+  // Besitzzeit ab 01.04.: A 91/181 von 60,555 € = 30,445 €; Eigenanteil 91/181 = 60,890 €; Leerstand 183/273 von 91,335 € =
+  // 61,225 €, dazu die 92 € der Tage ohne Personen: 153,225 €. Anteil A = 365 € × 30,445 / 244,560 = 45,44 €.
+  // (Zählten die Personentage der Eigennutzung beim Durchschnitt je Tag nicht mit, wöge ein Tag ohne Personen zu wenig.)
+  const three = stock([unit('uA', { ...CHEAP, ...gone }), unit('uB', { usageChanges: [{ from: '2026-10-01', usage: 'ausgenommen' }] }), unit('uS', { participates: false, selfUsed: true, selfPersons: 2, ...gone })],
+    [tenancy('A', { end: '2026-06-30' })], [muell], bought)
+  assert.deepEqual(settled(three, 'p'), { A: 6056, selfUse: 12111, vacancy: 18333 })
+  assert.equal(shareOf(report(three), 'p'), 4544)
+  // Der Mieter wohnt bis 30.06., ab 01.07. zieht der Vermieter ein, die Personenzahl fehlt: A 181,00 €, Eigenanteil 184,00 €.
+  // Besitzzeit ab 01.04.: A 91 von seinen 181 Tagen (91,00 €), der Eigenanteil liegt ganz darin (184,00 €).
+  // Anteil A = 365 € × 91 / 275 = 120,78 €. Zählte der Eigenanteil ohne eigene Menge wie der Durchschnitt, wären es 181,00 €.
+  const movesIn = stock([unit('uA', { ...CHEAP, usageChanges: [{ from: '2026-07-01', usage: 'eigen' }] })], [tenancy('A', { end: '2026-06-30' })], [muell], bought)
+  assert.deepEqual(settled(movesIn, 'p'), { A: 18100, selfUse: 18400 })
+  assert.equal(shareOf(report(movesIn), 'p'), 12078)
+})
+
+test('Personenschlüssel: Nur Eigennutzung ohne Personenzahl im ganzen Jahr ist in der Anlage V privat, mit und ohne Kauf im Jahr (#1421)', () => {
+  // Müll 365 € nach Personen, im Haus nur die selbstgenutzte Wohnung, die Personenzahl fehlt. An jedem Tag steht sie in der
+  // Basis: 365,00 € Eigenanteil, in der Anlage V privat und nicht abziehbar. Genau so, wie wenn zwei Personen eingetragen wären.
+  // Bisher standen die 365,00 € unter „Leerstand“ und waren abziehbar.
+  const row = (selfPersons: number | undefined, bought: string | undefined) => {
+    const s = stock([unit('uS', { participates: false, selfUsed: true, ...(selfPersons === undefined ? {} : { selfPersons }) })], [], [item('p', { key: 'persons', category: 'Müllbeseitigung', amountCents: 36500 })],
+      { properties: [{ id: H, kind: 'mfh', cableBuiltBeforeDec2021: null, ...(bought ? { ownershipTransferOn: bought } : {}) }] })
+    const e = report(s).expenses.items.find((i) => i.costItemId === 'p') ?? assert.fail('Position fehlt')
+    return [settled(s, 'p'), e.privateCents, e.deductibleCents]
+  }
+  for (const bought of [undefined, '2026-04-01']) {
+    assert.deepEqual(row(undefined, bought), [{ selfUse: 36500 }, 36500, 0], String(bought))
+    assert.deepEqual(row(undefined, bought), row(2, bought), String(bought))
+  }
+})
+
 // ---------- Gerätetage ----------
 
 type Device = NonNullable<TaxSource['equipment']>[number]

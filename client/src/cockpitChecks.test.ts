@@ -217,6 +217,9 @@ test('Zeile „Verteilbasis“ bei abgeschlossener Abrechnung: Vergangenheit, de
   expect(check.cta).toBe('Wohnung ansehen')
   expect(check.detail).toBe('In der abgeschlossenen Abrechnung fehlte für EG die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihrer eigenen Wohnung mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.')
   expect(selfPersonsCheck(['EG', 'DG'], true).cta).toBe('Wohnungen ansehen')
+  // #1416: Sind es Zimmer, heißt es Zimmer
+  expect(selfPersonsCheck(['Zimmer 2 in der Wohnung W'], false, true).detail).toBe('Für Zimmer 2 in der Wohnung W fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl (auch wo ein Zähler nach Personen auf Zimmer geteilt wird) den Anteil Ihres eigenen Zimmers mit.')
+  expect(selfPersonsCheck(['Zimmer 2 in der Wohnung W'], true, true).cta).toBe('Zimmer ansehen')
 })
 
 test('Nächster Schritt: zuerst, was eine Zahl ändert, dann der Rest', () => {

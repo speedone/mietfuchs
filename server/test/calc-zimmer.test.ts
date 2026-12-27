@@ -912,6 +912,7 @@ test('Zähler nach Personen auf Zimmer: Fehlt beim selbst genutzten Zimmer die P
     assert.match(hint(s)[0]?.text ?? '', /Zimmer 2/)
     assert.match(hint(s)[0]?.text ?? '', /Wohnung W/)
     assert.match(hint(s)[0]?.text ?? '', /nach Personen/)
+    assert.doesNotMatch(hint(s)[0]?.text ?? '', /Zimmer Zimmer|in der Wohnung W in der Wohnung W/)
     assert.match(hint(s)[0]?.text ?? '', /tr(ä|a)g(t|en) .* mit/)
   }
   // Gegenprobe: mit einer eingetragenen Person je die Hälfte, kein Hinweis.
@@ -919,4 +920,43 @@ test('Zähler nach Personen auf Zimmer: Fehlt beim selbst genutzten Zimmer die P
   assert.deepEqual([shareOf(one, 't-z1'), one.selfUsedShareCents, hint(one).length], [10000, 10000, 0])
   // Nach Fläche geteilt zählt die Personenzahl nicht: kein Hinweis.
   assert.equal(hint(run(undefined, 'area')).length, 0)
+  // Beide Wege zugleich: Dieselben Zimmer nehmen auch an einer Position nach Personen teil (Müll 300 €). Dann meldet schon der
+  // Personenschlüssel das Zimmer; es bleibt bei dem einen Hinweis je Zimmer, kein zweiter für den Zähler. Müll: A und Zimmer 1
+  // je eine Person das ganze Jahr, Zimmer 2 ohne Personen: je 150 €. Wasser wie oben.
+  const both = settle(source({
+    units: [unit('a', { name: 'A' }), unit('w', { name: 'W', areaM2: 40, participates: false }), unit('z1', { name: 'Zimmer 1', areaM2: 20, parentUnitId: 'w' }),
+      unit('z2', { name: 'Zimmer 2', areaM2: 20, parentUnitId: 'w', participates: false, selfUsed: true })],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-z1', 'z1')],
+    meters: [gauge('za', 'a'), gauge('zw', 'w')],
+    readings: [...used('za', 8), ...used('zw', 2)],
+    costItems: [water({ amountCents: 100000, roomSplit: 'persons' }), item({ id: 'm', category: 'Müllbeseitigung', description: 'Müll', amountCents: 30000, key: 'persons' })],
+  }))
+  assert.deepEqual([shareOf(both, 't-a'), shareOf(both, 't-z1'), both.selfUsedShareCents], [80000 + 15000, 20000 + 15000, 0])
+  assert.equal(hint(both).length, 1)
+  assert.deepEqual(hint(both)[0]?.subject, { kind: 'unit', id: 'z2' })
+  assert.match(hint(both)[0]?.text ?? '', /Personenschlüssel verteilt nur auf die Mieter/)
+  // Gilt die Position nach Personen nur für A, meldet der Personenschlüssel das Zimmer nicht, das Teilen des Zählers schon.
+  const apart = settle(source({
+    units: [unit('a', { name: 'A' }), unit('w', { name: 'W', areaM2: 40, participates: false }), unit('z1', { name: 'Zimmer 1', areaM2: 20, parentUnitId: 'w' }),
+      unit('z2', { name: 'Zimmer 2', areaM2: 20, parentUnitId: 'w', participates: false, selfUsed: true })],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-z1', 'z1')],
+    meters: [gauge('za', 'a'), gauge('zw', 'w')],
+    readings: [...used('za', 8), ...used('zw', 2)],
+    costItems: [water({ amountCents: 100000, roomSplit: 'persons' }), item({ id: 'm', category: 'Müllbeseitigung', description: 'Müll', amountCents: 30000, key: 'persons', participantUnitIds: ['a'] })],
+  }))
+  assert.equal(hint(apart).length, 1)
+  assert.match(hint(apart)[0]?.text ?? '', /Zähler der Wohnung W wird nach Personen auf die Zimmer geteilt/)
+  // Der Satz nennt das Zimmer einmal bei seinem Namen (der die Wohnung schon enthält).
+  assert.match(hint(apart)[0]?.text ?? '', /„Wasser“: Für Zimmer 2 in der Wohnung W \(selbst genutzt\) ist keine Personenzahl hinterlegt\. Der Zähler der Wohnung W wird nach Personen/)
+  // Zwei Positionen teilen den Zähler nach Personen (Wasser und Abwasser): ein Hinweis je Zimmer, nicht je Position.
+  const rooms = [unit('a', { name: 'A' }), unit('w', { name: 'W', areaM2: 40, participates: false }), unit('z1', { name: 'Zimmer 1', areaM2: 20, parentUnitId: 'w' }),
+    unit('z2', { name: 'Zimmer 2', areaM2: 20, parentUnitId: 'w', participates: false, selfUsed: true })]
+  const base = { units: rooms, tenancies: [tenancy('t-a', 'a'), tenancy('t-z1', 'z1')], meters: [gauge('za', 'a'), gauge('zw', 'w')], readings: [...used('za', 8), ...used('zw', 2)] }
+  const twice = settle(source({ ...base, costItems: [water({ amountCents: 100000, roomSplit: 'persons' }), water({ id: 'w2', description: 'Abwasser', amountCents: 50000, roomSplit: 'persons' })] }))
+  assert.equal(hint(twice).length, 1)
+  // Nimmt das selbst genutzte Zimmer an der Position nicht teil (Teilnehmer: A und Zimmer 1), teilt die Position seinen Teil
+  // nicht nach seinen Personen: Er steht als „außerhalb“ beim Vermieter, und der Hinweis entfällt. Zimmer 1 trägt 200,00 €,
+  // weil nur es Personentage hat.
+  const outside = settle(source({ ...base, costItems: [water({ amountCents: 100000, roomSplit: 'persons', participantUnitIds: ['a', 'z1'] })] }))
+  assert.equal(hint(outside).length, 0)
 })

@@ -17,7 +17,8 @@
 //
 // Kostentage, Leerstand und Überschneidungen stehen dagegen nur noch in kernel/occupancy.ts: Der Kontext liest die
 // Belegung des Abrechnungszeitraums, die Besitzzeit (ownedWindow.ts) die des Kalenderjahrs.
-import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, timeline, type Span } from '../../../shared/time/span.ts'
+import { clip as clipSpan, cut as cutSpan, days as spanDays, daysIn as daysWithin, minus, timeline, union, where, type Span, type Spans } from '../../../shared/time/span.ts'
+import { dayAfter, dayBefore } from '../../../shared/time/day.ts'
 import { tenancySpan } from '../../../shared/monthRate.ts'
 import { law, type LawLog } from '../../../shared/law/register.ts'
 import { practiceVacancyPersons } from '../../../shared/law/practice.ts'
@@ -488,6 +489,57 @@ function personDaysOf(period: BillingPeriod, units: ContextUnits, tenancies: Con
   const occupantPersonDays =
     tenancies.cost.reduce((a, t) => a + personDaysInPeriod(t, yFrom, yTo), 0) + selfPersonDays
   return { self: selfPersonDays, occupant: occupantPersonDays, vacancy: vacancyPersonDays, basis: occupantPersonDays + vacancyPersonDays, vacancies }
+}
+
+// **Die Tage, an denen beim Personenschlüssel jemand Personen trägt (#1421).** Der Schlüssel teilt nach Personentagen über den
+// ganzen Zeitraum, ohne Abschnitte (Entwurf zum Nutzungswechsel). An einem Tag, an dem keine Einheit der Position Personen
+// trägt, gibt es aber niemanden, dem dieser Tag zuzurechnen wäre: Sein Teil des Betrags bleibt beim Vermieter, wie bei Fläche
+// und Einheiten ein Abschnitt, in dem keine Einheit etwas wiegt (#1406). Personen trägt an einem Tag (`carrying`):
+//   - ein Mietverhältnis mit Kostentag und mindestens einer Person;
+//   - eine leere Wohnung in ihrer vermieteten Zeit (Leerstand mit `vacancyPersons`, #177); eine leere Einheit, die keine
+//     Wohnung ist (Garage ohne Fläche), trägt nichts;
+//   - eine selbstgenutzte Einheit mit eingetragener Personenzahl.
+// `selfOnly`: die Tage, an denen niemand Personen trägt, aber eine selbstgenutzte Einheit ohne Personenzahl in der Basis steht.
+// Ihr Teil ist **Eigenanteil**, nicht Leerstand (in der Anlage V wäre er sonst abziehbar), bei mehreren solchen Einheiten am
+// selben Tag zu gleichen Teilen (`unitIds`). Trägt an dem Tag sonst jemand Personen, bleibt es bei der bisherigen Rechnung und
+// beim Hinweis `basis.self-no-persons`: Die Mieter tragen dann den Anteil der Einheit ohne Personenzahl mit.
+// Alle übrigen Tage sind Tage ohne Einheit; ihr Teil steht unter „Leerstand“.
+// `only`: die Einheiten der Basis der Position (Teilnehmerliste, Seite beim Vorwegabzug); `null` heißt alle.
+// Eine Stelle für die Abrechnung (`keyRaws`) und die Besitzzeit (`keyUsageOf`).
+export type PersonDayCover = { carrying: Spans, selfOnly: { span: Span, unitIds: string[] }[] }
+// `without`: dasselbe, als bestünde ein Mietverhältnis in einer Spanne nicht (für den Mehrbetrag einer Überschneidung: Die
+// Wohnung bleibt dort bewohnt, vom anderen Mietverhältnis).
+export function personDaySpans(ctx: SettlementContext, only: ReadonlySet<string> | null, without?: { tenancyId: string, span: Span }): PersonDayCover {
+  const takes = (unitId: string): boolean => only === null || only.has(unitId)
+  // **Wer eine Einheit an welchem Tag hält, sagt die Belegung** (kernel/occupancy.ts): Kostentage der Mietverhältnisse,
+  // Leerstand, Eigennutzung. Hier kommt nur dazu, was der Personenschlüssel braucht: die Personenzahl am Tag und ob eine
+  // leere Einheit als Wohnung zählt (`persons().vacancies`).
+  const held = (unitId: string) => ctx.occupancy.byUnit.get(unitId)
+  const found: Span[] = []
+  const selfSpans = (u: SnapshotUnit): readonly Span[] => held(u.id)?.self ?? []
+  const silent = ctx.units.self.filter((u) => takes(u.id) && !(selfPersonsOf(u) > 0))
+  for (const u of ctx.units.self) if (takes(u.id) && selfPersonsOf(u) > 0) found.push(...selfSpans(u))
+  // Nur Mietverhältnisse, die für die Kosten zählen (`tenancies.costIds`): in einer Einheit, die es gibt.
+  for (const stay of ctx.occupancy.stays) {
+    if (stay.cost === null || !takes(stay.tenancy.unitId) || !ctx.tenancies.costIds.has(stay.tenancy.id)) continue
+    const h = personHistoryOf(stay.tenancy)
+    const first = h[0]
+    if (first === undefined) continue
+    const carried = where(timeline(stay.cost, first.persons, h.slice(1).map((x) => ({ from: x.from, value: x.persons }))), (persons) => persons > 0)
+    found.push(...(without && without.tenancyId === stay.tenancy.id ? minus(carried, without.span) : carried))
+  }
+  for (const v of ctx.persons().vacancies) if (takes(v.unit.id)) found.push(...(held(v.unit.id)?.vacant ?? []))
+  const carrying = union(found)
+  // Die Tage nur mit Eigennutzung ohne Personenzahl, an jeder Grenze einer solchen Eigennutzung geschnitten, damit je Stück
+  // feststeht, welche Einheiten es sind.
+  const open = minus(union(silent.flatMap(selfSpans)), carrying)
+  const starts = [...new Set(silent.flatMap((u) => selfSpans(u).flatMap((x) => [x.from, dayAfter(x.to)])))].sort(compareText)
+  const selfOnly = open.flatMap((piece) => {
+    const edges = [piece.from, ...starts.filter((d) => d > piece.from && d <= piece.to)]
+    return edges.map((from, i): Span => ({ from, to: i + 1 < edges.length ? dayBefore(edges[i + 1] ?? from) : piece.to }))
+      .map((span) => ({ span, unitIds: silent.filter((u) => selfSpans(u).some((x) => x.from <= span.from && span.to <= x.to)).map((u) => u.id) }))
+  })
+  return { carrying, selfOnly }
 }
 
 // ---------- Zähler und Verbrauch ----------

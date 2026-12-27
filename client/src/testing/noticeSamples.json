@@ -716,6 +716,10 @@
   "text": "„Wasser 2025 (anteilig 01.01.–30.04.2025)“ ist nach Tagen auf die Abrechnungszeiträume aufgeteilt. Mit dem Zählerstand zum 30.04.2025 wäre die Aufteilung genauer."
  },
  {
+  "code": "persons.gap",
+  "text": "„Müll“: Im Zeitraum 01.04.–30.06.2025 trägt bei dieser Position niemand Personen: In keiner der beteiligten Wohnungen wohnt in dieser Zeit jemand mit eingetragener Personenzahl, und keine steht als Wohnung leer. Den Teil dieser Zeit, 91,00 €, trägt der Vermieter; die Mieter tragen nur die übrige Zeit. Im Zeitraum 01.07.–31.12.2025 wohnt in keiner der beteiligten Wohnungen jemand mit eingetragener Personenzahl; A ist selbst genutzt, die Personenzahl fehlt. Den Teil dieser Zeit, 184,00 €, tragen Sie als Eigenanteil; die Mieter tragen nur die übrige Zeit. Wohnte in dieser Zeit jemand in einer der beteiligten Wohnungen, tragen Sie beim Mietverhältnis oder bei der selbst genutzten Wohnung die Personenzahl ein und prüfen Sie die Nutzung der Wohnungen."
+ },
+ {
   "code": "prepayment.annual-assumed",
   "text": "„Gutschrift Wasser 2026-01“ hat keinen Leistungszeitraum. Für den Vorschlag der Vorauszahlung im Rumpfzeitraum 01.01.–30.04.2026 nimmt Mietfuchs den Betrag als Kosten eines ganzen Jahres und rechnet ihn nicht hoch. Deckt die Rechnung nur einen Teil des Jahres ab, tragen Sie ihren Leistungszeitraum unter „Weitere Angaben“ ein."
  },

@@ -852,6 +852,9 @@ export const GLOSSARY = {
     short: 'Beim Personenschlüssel zählt, wie viele Personen wie viele Tage im Jahr in der Wohnung gewohnt haben.',
     example: 'Zwei Personen das ganze Jahr sind 2 × 365 = 730 Personentage; zieht im Juli eine dritte ein, kommen 1 × 184 dazu.',
     needed: 'Nur beim Umlageschlüssel „Personen“. Tragen Sie Änderungen der Personenzahl mit Datum ein. Tage, an denen eine Wohnung leer steht, zählen mit einer Person; diesen Anteil tragen Sie als Vermieter (siehe Leerstand).',
+    more: [
+      { heading: 'Tage, an denen niemand Personen trägt', text: 'Wohnt an einem Tag in keiner der beteiligten Wohnungen jemand mit eingetragener Personenzahl und steht keine als Wohnung leer (etwa weil die einzige Wohnung ab diesem Tag außerhalb der Abrechnungseinheit ist), tragen Sie die Kosten dieses Tages selbst; die Mieter tragen nur die übrige Zeit. Ist an einem solchen Tag nur Ihre selbst genutzte Wohnung ohne eingetragene Personenzahl beteiligt, ist der Teil Ihr Eigenanteil. Eine leere Einheit ohne Fläche, die keine Wohnung ist, füllt einen solchen Tag nicht.' },
+    ],
   },
   prepayment: {
     topic: 'tenants',

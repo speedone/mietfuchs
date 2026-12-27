@@ -445,6 +445,8 @@ const noticeKinds = {
   'devices.date-imprecise': { level: 'hint', title: 'Einbau oder Ausbau ohne Tag', terms: ['deviceKey', 'equipment'] },
   // Ein Abschnitt gleicher Basis ohne Geräte, während andere welche haben: sein Teil geht an den Vermieter (`noDevices`).
   'devices.gap': { level: 'warning', title: 'Zeitraum ohne Geräte', terms: ['deviceKey', 'equipment'] },
+  // #1421: Personenschlüssel, Tage, an denen keine Einheit der Position Personen trägt; ihr Teil bleibt beim Vermieter.
+  'persons.gap': { level: 'warning', title: 'Zeit ohne Personen in der Abrechnung', terms: ['personDays', 'vacancy'] },
   // Abrechnungszeitraum (#208, Entwurf 3.4, 3.6, 10.1)
   'period.short': { level: 'hint', title: 'Rumpfzeitraum', terms: ['shortPeriod', 'billingPeriod'] },
   'period.item-outside': { level: 'warning', title: 'Leistungszeitraum außerhalb des Abrechnungszeitraums', terms: ['accrualPrinciple', 'billingPeriod'] },
