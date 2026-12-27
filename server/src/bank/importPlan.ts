@@ -129,6 +129,26 @@ type KeptOpen = { dk: string; date: string; accountId: string; group: string; am
 const linePlaceOf = (l: Line): { counterpartyName: string | null; counterpartyIban: string | null; purpose: string; parts: number; place: string } =>
   ({ counterpartyName: l.name, counterpartyIban: l.iban, purpose: l.purpose, parts: l.parts.length, place: l.place })
 
+// Dieselbe Zahlung an einem Tag: Betrag, Gegenseite und Text, gleich in welcher Datei
+const paymentKey = (l: Line): string => JSON.stringify([l.cents, l.name, l.iban, l.purpose, l.parts.length])
+
+// Offene Zeilen, die dieselbe Zahlung meinen können: gleich, oder die eine ist das Gegenstück der anderen
+function paymentsOf<T>(open: readonly OpenLine<T>[]): OpenLine<T>[][] {
+  const parent = new Map<string, string>()
+  const rootOf = (key: string): string => {
+    let at = key
+    for (let up = parent.get(at); up !== undefined; up = parent.get(at)) at = up
+    return at
+  }
+  const lines = new Set(open.map((o) => o.line))
+  for (const { line, other } of open) {
+    if (!other || !lines.has(other)) continue
+    const [a, b] = [rootOf(paymentKey(line)), rootOf(paymentKey(other))]
+    if (a !== b) parent.set(b, a)
+  }
+  return [...groupedBy(open, (o) => rootOf(paymentKey(o.line))).values()]
+}
+
 export function planBankImport(
   read: BankReadResult,
   stock: BankStock,
@@ -364,8 +384,9 @@ export function planBankImport(
       if (same) same.count += count
       else keptOpen.push({ dk, date, accountId, group, amountCents, count, sameAs, owner: takenOf(o.source ?? first), storedImport: rows[0]?.importId ?? null })
     }
-    // Gleiche Zeilen sind eine Frage mit Anzahl
-    const groups = new Map<string, OpenLine<StatementPart | null>[]>()
+    // Gleiche Zahlungen sind eine Frage mit Anzahl, auch aus mehreren Auszügen (#1449): Zwei Fragen zur selben Zahlung beantwortet jeder
+    // zweimal mit dem, was auf seinem Konto steht, und hätte danach eine zu viel.
+    const asked: OpenLine<StatementPart | null>[] = []
     for (const o of open) {
       // Ein Rechnungsabschluss über 0 € ist keine Zahlung: Dazu gibt es nichts zu fragen
       if (o.line.cents === 0) continue
@@ -377,20 +398,27 @@ export function planBankImport(
         keep(o, 1, seen)
         continue
       }
-      const look = JSON.stringify([groupOf.get(o.line), o.other && linePlaceOf(o.other)])
-      groups.set(look, [...(groups.get(look) ?? []), o])
+      asked.push(o)
     }
-    const used = new Set<string>()
+    const counting = [...importOf].filter(([, i]) => typeof i === 'string').map(([l]) => l).concat(added.map((a) => a.line))
     let asking = 0
-    for (const same of groups.values()) {
+    for (const same of paymentsOf(asked)) {
       const [o = assertNever()] = same
-      let key = groupOf.get(o.line) ?? ''
-      for (let n = 2; used.has(key); n++) key = `${groupOf.get(o.line) ?? ''}#${n}`
-      used.add(key)
+      const key = groupOf.get(o.line) ?? ''
       const answer = lineDecision.get(key)
       if (answer === undefined) {
         asking += same.length
-        questions.push({ type: 'line', key, bookingDate: date, amountCents: o.line.cents, count: same.length, ...linePlaceOf(o.line), other: o.other && linePlaceOf(o.other) })
+        const looks = new Set(same.map((x) => paymentKey(x.line)))
+        const others = new Set(same.flatMap((x) => x.other ?? []))
+        const counted = counting.filter((l) => others.has(l) || looks.has(paymentKey(l)))
+        const [other = same.find((x) => x.other)?.other ?? null] = counted
+        const shown = new Set([o.line, other].map((l) => l && JSON.stringify(linePlaceOf(l))))
+        const also = [...new Map([...counted, ...same.map((x) => x.line)].map((l) => [JSON.stringify(linePlaceOf(l)), linePlaceOf(l)]))].flatMap(([look, l]) => (shown.has(look) ? [] : [l]))
+        questions.push({
+          type: 'line', key, bookingDate: date, amountCents: o.line.cents, count: same.length, ...linePlaceOf(o.line), other: other && linePlaceOf(other),
+          // Private Umsätze eines Mischkontos stehen nur in der Tagessumme: Wie oft diese Zahlung darin steckt, weiß niemand
+          ...(isPrivate(account, o.line) ? {} : { counted: counted.length }), ...(also.length > 0 ? { also } : {}),
+        })
         keep(o, same.length, null)
         continue
       }

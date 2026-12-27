@@ -456,6 +456,23 @@ test('#1324: viele gleiche Zeilen sind eine Frage: Man trägt ein, wie viele dav
   await waitFor(() => expect(lastDecisions()).toEqual([{ type: 'line', key: 'k', separate: false }]))
 })
 
+test('#1449: kennt Mietfuchs die Zahlung schon, fragt es, wie oft sie insgesamt auf dem Konto steht', async () => {
+  const line = { counterpartyName: 'Max Muster', counterpartyIban: null, purpose: 'Miete', parts: 0, place: 'Auszug 1' }
+  planReply = (d) => preview({ questions: (d as { type: string }[]).some((x) => x.type === 'line') ? [] : [{ type: 'line', key: 'k', bookingDate: '2025-06-03', amountCents: 85000, count: 2, counted: 1, ...line, other: { ...line, place: 'schon eingelesen aus „tag.xml“' }, also: [{ ...line, place: 'Auszug 2' }] }], ready: true, summary: { stored: 0, knownDays: 0, pending: 0, open: 2 } })
+  renderPage()
+  await chooseFile()
+  const group = await screen.findByRole('group', { name: /03\.06\.2025: 850,00\s€/ })
+  expect(within(group).getByText(/Mit dieser Datei zählt Mietfuchs diese Zahlung schon einmal/)).toBeTruthy()
+  expect(within(group).getByText('Auszug 2: Max Muster, Miete')).toBeTruthy()
+  const field = within(group).getByLabelText(/Wie oft steht sie insgesamt auf Ihrem Konto/) as HTMLInputElement
+  fireEvent.change(field, { target: { value: '0' } })
+  expect(await within(group).findByText('Bitte eine ganze Zahl von 1 bis 3.')).toBeTruthy()
+  fireEvent.change(field, { target: { value: '2' } })
+  await waitFor(() => expect(lastDecisions()).toEqual([{ type: 'line', key: 'k', separate: true, extra: 1 }]))
+  fireEvent.change(field, { target: { value: '1' } })
+  await waitFor(() => expect(lastDecisions()).toEqual([{ type: 'line', key: 'k', separate: false }]))
+})
+
 test('#1324: Umsätze mit offener Frage stehen am Konto mit Tag und Betrag und dem Weg dorthin, nicht „lückenlos eingelesen“', async () => {
   accounts = [account({ coverage: { from: '2025-06-01', to: '2025-06-30' }, openLines: [
     { id: 'o1', bookingDate: '2025-06-17', amountCents: 85000, count: 2, fileName: 'juni.zip' },

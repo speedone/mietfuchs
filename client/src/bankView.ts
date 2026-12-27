@@ -424,32 +424,47 @@ export const questionKey = (q: BankImportQuestion): string => (q.type === 'accou
 // übernimmt den Umsatz zusätzlich.
 export const LINE_HINT = 'Sehen Sie auf Ihrem Konto nach, wie oft die Zahlung dort steht. Sie können auch ohne Antwort einlesen: Dieser Umsatz bleibt dann zurück, steht unter „Konten“ als offen, und beim nächsten Einlesen der Datei wird wieder gefragt.'
 type LineQuestion = Extract<BankImportQuestion, { type: 'line' }>
-export function lineQuestionView(q: LineQuestion): { title: string; text: string; places: string[]; options: { separate: boolean; label: string }[]; field?: string } {
+// Gefragt wird nach der Gesamtzahl, außer bei einer einzelnen Zeile mit höchstens einem Gegenstück: Dafür genügen zwei Antworten
+const asksTotal = (q: LineQuestion): q is LineQuestion & { counted: number } => q.counted !== undefined && (q.count > 1 || q.counted > 1 || (q.counted === 1 && !q.other))
+export function lineQuestionView(q: LineQuestion): { title: string; text: string; places: string[]; options: { separate: boolean; label: string }[]; field?: string; hint?: string } {
   const who = (l: BankImportLine): string => l.counterpartyName ?? (l.counterpartyIban ? formatIban(l.counterpartyIban) : l.parts > 0 ? `Sammelbuchung mit ${l.parts} Posten` : 'ohne Namen')
   const placeText = (l: BankImportLine): string => `${l.place}: ${[who(l), l.purpose].filter(Boolean).join(', ')}`
+  const places = [...(q.other ? [q.other] : []), q, ...(q.also ?? [])].map(placeText)
+  // Wer auf seinem Konto nachsieht, zählt alle: Die Frage sagt deshalb, was schon da ist, und zählt es mit (#1449)
+  if (asksTotal(q)) {
+    return {
+      title: `${germanDay(q.bookingDate)}: ${fmtEuro(q.amountCents)}`, places, options: [], field: 'Wie oft steht sie insgesamt auf Ihrem Konto?',
+      text: q.counted > 0 ? `Mit dieser Datei zählt Mietfuchs diese Zahlung schon ${q.counted === 1 ? 'einmal' : `${q.counted}-mal`}. Vielleicht gibt es sie öfter.` : 'Diese Zahlung steht an mehreren Stellen. Vielleicht ist es immer dieselbe.',
+      hint: `Eine Zahl von ${q.counted} bis ${q.counted + q.count}.${q.counted > 0 ? ' Zählen Sie alle mit, auch schon eingelesene.' : ''}`,
+    }
+  }
   const title = `${germanDay(q.bookingDate)}: ${q.count > 1 ? `${q.count}-mal ` : ''}${fmtEuro(q.amountCents)}`
   // Viele gleiche Zeilen sind eine Frage mit Anzahl
   if (q.count > 1) {
     return q.other
-      ? { title, text: `Diese ${q.count} gleichen Umsätze stehen an zwei Stellen. Vielleicht sind es dieselben.`, places: [placeText(q.other), placeText(q)], options: [], field: 'Wie viele davon sind zusätzliche Zahlungen?' }
-      : { title, text: `Zwei Auszüge zeigen diesen Tag, aber nur in einem stehen diese ${q.count} gleichen Umsätze.`, places: [placeText(q)], options: [], field: 'Wie viele davon stehen auf Ihrem Konto?' }
+      ? { title, text: `Diese ${q.count} gleichen Umsätze stehen an zwei Stellen. Vielleicht sind es dieselben.`, places, options: [], field: 'Wie viele davon sind zusätzliche Zahlungen?' }
+      : { title, text: `Zwei Auszüge zeigen diesen Tag, aber nur in einem stehen diese ${q.count} gleichen Umsätze.`, places, options: [], field: 'Wie viele davon stehen auf Ihrem Konto?' }
   }
   return q.other
     ? {
-        title, text: 'Dieser Umsatz steht an zwei Stellen. Ist es derselbe?', places: [placeText(q.other), placeText(q)],
+        title, text: 'Dieser Umsatz steht an zwei Stellen. Ist es derselbe?', places,
         options: [{ separate: false, label: 'Das ist eine Zahlung' }, { separate: true, label: 'Das sind zwei Zahlungen' }],
       }
     : {
-        title, text: 'Zwei Auszüge zeigen diesen Tag, aber nur in einem steht dieser Umsatz. Steht er auf Ihrem Konto?', places: [placeText(q)],
+        title, text: 'Zwei Auszüge zeigen diesen Tag, aber nur in einem steht dieser Umsatz. Steht er auf Ihrem Konto?', places,
         options: [{ separate: true, label: 'Ja, übernehmen' }, { separate: false, label: 'Nein, weglassen' }],
       }
 }
 
-// Die eingetragene Anzahl; `null`: keine ganze Zahl von 0 bis `count`, `undefined`: noch nichts eingetragen
+// Von wie viel bis wie viel die Antwort gehen darf
+const rangeOf = (q: LineQuestion): [from: number, to: number] => (asksTotal(q) ? [q.counted, q.counted + q.count] : [0, q.count])
+
+// Wie viele nach der eingetragenen Anzahl dazukommen; `null`: keine ganze Zahl im erlaubten Bereich, `undefined`: noch nichts eingetragen
 function extraOf(q: LineQuestion, a: QuestionAnswer | undefined): number | null | undefined {
   const text = a?.extra?.trim() ?? ''
   if (text === '') return undefined
-  return /^\d{1,6}$/.test(text) && Number(text) <= q.count ? Number(text) : null
+  const [from, to] = rangeOf(q)
+  return /^\d{1,6}$/.test(text) && Number(text) >= from && Number(text) <= to ? Number(text) - from : null
 }
 
 // Jede andere Rückfrage braucht eine Antwort; „Mieteingang“ und „Kaution“ brauchen ein Mietverhältnis nur, wenn das Konto als Zahler
@@ -464,7 +479,10 @@ export function questionProblems(questions: readonly BankImportQuestion[], answe
   for (const q of questions) {
     const key = questionKey(q)
     if (q.type === 'line') { // ohne Antwort hält sie das Einlesen der übrigen Umsätze nicht auf
-      if (extraOf(q, answers[key]) === null) out.push({ field: key, text: `Bitte eine ganze Zahl von 0 bis ${q.count}.`, short: `Bitte eine ganze Zahl von 0 bis ${q.count}.` })
+      if (extraOf(q, answers[key]) === null) {
+        const text = `Bitte eine ganze Zahl von ${rangeOf(q).join(' bis ')}.`
+        out.push({ field: key, text, short: text })
+      }
       continue
     }
     const a = answers[key]
@@ -486,7 +504,7 @@ export function importDecisionsOf(questions: readonly BankImportQuestion[], answ
   return questions.flatMap((q): BankImportDecision[] => {
     const a = answers[questionKey(q)]
     if (q.type === 'account') return a?.accept === undefined ? [] : [{ type: 'account' as const, iban: q.iban ?? q.otherId ?? '', accept: a.accept, ...(a.accept && a.rental ? { rental: true } : {}) }]
-    if (q.type === 'line' && q.count > 1) {
+    if (q.type === 'line' && (asksTotal(q) || q.count > 1)) {
       const extra = extraOf(q, a)
       return extra === undefined || extra === null ? [] : [{ type: 'line' as const, key: q.key, separate: extra > 0, ...(extra > 0 ? { extra } : {}) }]
     }

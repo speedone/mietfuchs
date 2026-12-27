@@ -193,7 +193,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
                   <p className="m-0">{v.text}</p>
                   <ul>{v.places.map((p, i) => <li key={i}>{p}</li>)}</ul>
                   {v.field && (
-                    <Field label={v.field} hint={`Eine Zahl von 0 bis ${q.count}. Bei 0 kommt keiner dazu.`} error={open.find((p) => p.field === key)?.text}>
+                    <Field label={v.field} hint={v.hint ?? `Eine Zahl von 0 bis ${q.count}. Bei 0 kommt keiner dazu.`} error={open.find((p) => p.field === key)?.text}>
                       <input value={a.extra ?? ''} inputMode="numeric" onChange={(e) => answer(key, { extra: e.target.value })} />
                     </Field>
                   )}

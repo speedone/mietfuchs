@@ -6121,8 +6121,9 @@ export type BankImportQuestion =
   | { type: 'entry'; key: string; bookingDate: string; amountCents: number; counterpartyName: string | null; counterpartyIban: string | null; purpose: string; suggestion?: { tenancyId: string; reason: string } }
   // #1324: Zwei Auszüge zeigen vielleicht denselben Umsatz. `other`: der andere; ohne ihn steht die Zeile nur in einem von zwei
   // Auszügen, die denselben Tag zeigen. Sie hält das Einlesen der übrigen nicht auf. `count`: so viele
-  // gleiche Zeilen meint die Frage.
-  | ({ type: 'line'; key: string; bookingDate: string; amountCents: number; count: number; other: BankImportLine | null } & BankImportLine)
+  // gleiche Zeilen meint die Frage. `counted`: so oft ist die Zahlung schon übernommen oder kommt sicher dazu (#1449); fehlt sie, ist das
+  // nicht bekannt. `also`: weitere Stellen, an denen sie steht.
+  | ({ type: 'line'; key: string; bookingDate: string; amountCents: number; count: number; counted?: number; other: BankImportLine | null; also?: BankImportLine[] } & BankImportLine)
 // `parts`: Posten einer Sammelbuchung, sonst 0; `place`: wo die Zeile steht
 export type BankImportLine = { counterpartyName: string | null; counterpartyIban: string | null; purpose: string; parts: number; place: string }
 
