@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createLawLog } from '../../shared/law/register.ts'
+import { computeSettlement } from '../src/calc.ts'
 import { buildContext } from '../src/kernel/context.ts'
 import { snapshotOf, type SnapshotReading, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 
@@ -118,4 +119,69 @@ test('Zähler: gebaut wird erst mit meters(); ein Bestand mit unbrauchbaren Able
   assert.throws(() => ctx.meters(), TypeError)
   // Nichts gemerkt: Die nächste Frage baut wieder und stürzt wieder ab.
   assert.throws(() => ctx.meters(), TypeError)
+})
+
+test('Kostentage bei Nutzungswechsel: Einzug und Auszug bleiben, wie sie erfasst sind, wo die Kostentage sie nicht beschneiden', () => {
+  const ctx = contextOf({
+    units: [
+      // bis 31.03. selbstgenutzt, vom 01.04. bis 30.09. vermietet (183 Tage), danach außerhalb
+      unit('mitte', { ...SELF, usageChanges: [{ from: '2025-04-01', usage: 'vermietet' }, { from: '2025-10-01', usage: 'ausgenommen' }] }),
+      // bis 30.11. vermietet (334 Tage), danach selbstgenutzt
+      unit('anfang', { usageChanges: [{ from: '2025-12-01', usage: 'eigen' }] }),
+      // erst ab 01.02. vermietet (334 Tage)
+      unit('ende', { ...SELF, usageChanges: [{ from: '2025-02-01', usage: 'vermietet' }] }),
+    ],
+    tenancies: [
+      tenancy('lang', 'mitte', { start: '2024-01-01', end: '2026-03-31' }),
+      tenancy('innen', 'mitte', { start: '2025-05-01', end: '2025-08-31' }),
+      tenancy('genau', 'mitte', { start: '2025-04-01', end: '2025-09-30' }),
+      tenancy('alt', 'anfang', { start: '2020-01-01', end: null }),
+      tenancy('offen', 'ende', { start: '2020-01-01', end: '2026-06-30' }),
+    ],
+  })
+  assert.deepEqual(ctx.tenancies.cost.map((t) => [t.id, t.start, t.end, t.days]), [
+    // vorn und hinten beschnitten
+    ['lang', '2025-04-01', '2025-09-30', 183],
+    // ganz in der vermieteten Zeit, und genau so lang wie sie: nichts ändert sich
+    ['innen', '2025-05-01', '2025-08-31', 123],
+    ['genau', '2025-04-01', '2025-09-30', 183],
+    // Die Kostentage beginnen mit dem Zeitraum: Der Einzug von 2020 bleibt stehen. Hinten beschnitten.
+    ['alt', '2020-01-01', '2025-11-30', 334],
+    // Die Kostentage reichen bis zum Ende des Zeitraums: Der Auszug im Folgejahr bleibt stehen. Vorn beschnitten.
+    ['offen', '2025-02-01', '2026-06-30', 334],
+  ])
+})
+
+test('Bewohnt und Garage in einer Einheit außerhalb der Abrechnungseinheit: ohne Wechsel zählt jedes Mietverhältnis dort, auch ohne Kostentage', () => {
+  const ctx = contextOf({
+    units: [unit('bewohnt', { ...OUTSIDE, areaM2: 0 }), unit('garage', { ...OUTSIDE, areaM2: 0 }), unit('leer', { ...OUTSIDE, areaM2: 0 })],
+    tenancies: [tenancy('B', 'bewohnt'), tenancy('G', 'garage', { persons: 0 })],
+  })
+  const [dwelling, garage, empty] = ctx.units.all
+  assert.ok(dwelling && garage && empty)
+  assert.deepEqual(ctx.tenancies.cost, [])
+  assert.deepEqual([ctx.isDwelling(dwelling), ctx.presumedGarage(dwelling)], [true, false])
+  assert.deepEqual([ctx.isDwelling(garage), ctx.presumedGarage(garage)], [false, true])
+  // Ohne Mietverhältnis weder Wohnung noch Garage.
+  assert.deepEqual([ctx.isDwelling(empty), ctx.presumedGarage(empty)], [false, false])
+})
+
+test('Nötige Tage eines Zählers: Ohne Wechsel zählt das Kennzeichen der gefragten Einheit, auch wenn eine zweite dieselbe Kennung trägt', () => {
+  // Ein krummer Bestand (so wandelt der lange Lauf der abgewandelten Aufrufe ab): zwei Einheiten „z“, die erste außerhalb,
+  // die zweite selbstgenutzt. Nach Kennung nachgeschlagen gilt die spätere; gefragt wird hier aber die Einheit selbst.
+  const base = snapshotOf(source({ units: [unit('z', OUTSIDE), unit('y', SELF)] }), 2025)
+  const [outside, self] = base.units
+  assert.ok(outside && self)
+  const snapshot = { ...base, units: [outside, { ...self, id: 'z' }] }
+  const ctx = buildContext(snapshot, createLawLog())
+  assert.deepEqual(snapshot.units.map((u) => ctx.meters().neededDays(u)), [0, 365])
+})
+
+test('Garage-artig nach der gewählten Art: Es gilt die Art am Ende des Zeitraums', () => {
+  // Ohne Fläche, bis 30.06. Wohnung, ab 01.07. Stellplatz; vermietet mit zwei Personen (die Vermutung allein sagte: keine Garage).
+  const settle = (kindChanges: SnapshotUnit['kindChanges']) => computeSettlement(snapshotOf(source({
+    units: [unit('a'), unit('p', { areaM2: 0, kind: 'wohnung', kindChanges })], tenancies: [tenancy('A', 'a'), tenancy('P', 'p')],
+  }), 2025))
+  assert.deepEqual(settle([{ from: '2025-07-01', kind: 'stellplatz' }]).garageLikeUnitIds, ['p'])
+  assert.deepEqual(settle([]).garageLikeUnitIds, [])
 })
