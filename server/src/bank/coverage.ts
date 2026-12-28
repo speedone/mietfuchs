@@ -32,7 +32,7 @@ export type Coverage = { from: string; to: string } | { gapAfter: string; gapBef
 // Tage, die nur ein inzwischen zurückgenommener Import gebracht hatte (#1403); `fileName`: ein vorhandener Import, dessen Datei sie enthält
 export type Lost = { days: string[]; fileName: string }
 
-type DaySum = Pick<BankDay, 'date' | 'importId' | 'creditCents' | 'debitCents'>
+type DaySum = Pick<BankDay, 'date' | 'importId' | 'entryCount' | 'creditCents' | 'debitCents'>
 
 // Ein Anhaltspunkt zur Differenz: Steht im Zeitraum des Auszugs derselbe Umsatz über ihren Betrag samt Richtung mindestens
 // zweimal da (gleicher Tag, gleicher Text, gleiche Gegenseite), kann einer davon der doppelte sein. Ein einzeln gespeicherter
@@ -54,6 +54,7 @@ type DayIndex = {
   skipping: readonly BankImport[]
   byClosing: ReadonlyMap<number, readonly BankImport[]>
   repeated: readonly Repeated[]
+  rowsOf: (d: DaySum) => number[] | null // die einzelnen Beträge eines Beitrags; `null`, wenn Privates darin nur als Summe steht
   onlyKnown: (i: BankImport) => boolean // seine Umsätze waren alle schon da (#1437), er brachte nur seine Salden
 }
 type Row = Pick<BankTransaction, 'bookingDate' | 'amountCents' | 'purpose' | 'counterpartyName' | 'counterpartyIban' | 'importId'>
@@ -119,6 +120,10 @@ function indexDays(imports: readonly BankImport[], days: readonly DaySum[], rows
     skipping: imports.filter((i) => i.skippedDays?.some((x) => !x.known)),
     byClosing,
     repeated: repeatedOf(rows, byId),
+    rowsOf: (d) => {
+      const own = rows.filter((r) => r.importId === d.importId && r.bookingDate === d.date).map((r) => r.amountCents)
+      return own.reduce((sum, cents) => sum + cents, 0) === d.creditCents - d.debitCents && own.length >= d.entryCount ? own : null
+    },
     onlyKnown: (i) => !owners.has(i.id) && i.skippedDays?.some((s) => s.known) === true,
   }
 }
@@ -145,17 +150,18 @@ function unbalancedOf(i: BankImport, index: DayIndex): Off | null {
   // Buchungstag beginnt, den Tag der Bank aber enthält, meldet dann ihren Betrag als Abweichung. Zeilen vor dem Beginn als
   // „darf dazugehören“ mitzunehmen, behöbe es, verschwiege aber jeden fehlenden Umsatz, dessen Betrag dort vorkommt (dieselbe
   // Miete eine Woche früher); deshalb bleibt es dabei.
-  if (index.late.some((o) => compareText(o.fromDate, i.toDate) <= 0 && compareText(i.fromDate, o.toDate) <= 0)) return null
+  // Dann zählt nur, was sich durch Nachbuchen nicht erklären lässt.
   const within = index.between(i.fromDate, i.toDate)
-  // Waren alle seine Umsätze schon da (#1437), kommt eine Differenz eher von Nachgebuchtem, dem es niemand ansieht. Fehlende Tage nennt
-  // `lostDaysOf`, doppelte Zahlungen `repeatedIn`.
-  let unsure = skipping.length > 0 || index.onlyKnown(i)
+  if (index.late.some((o) => compareText(o.fromDate, i.toDate) <= 0 && compareText(i.fromDate, o.toDate) <= 0)) return beyondLate(i, within, index)
+  let unsure = skipping.length > 0
   for (const d of within) {
     const owner = index.byId.get(d.importId)
     if (!owner || compareText(d.date, owner.fromDate) < 0 || compareText(d.date, owner.toDate) > 0) return null
     unsure ||= withoutBalances(owner)
   }
   if (unsure) return repeatedIn(i, within, index)
+  // Waren alle seine Umsätze schon da (#1437), kommt eine Differenz eher von Nachgebuchtem, dem es niemand ansieht
+  if (index.onlyKnown(i)) return beyondLate(i, within, index)
   const expected = i.closingBalanceCents - i.openingBalanceCents
   const rest = foreignRestOf(i)
   const net = (list: readonly DaySum[]): number => list.reduce((sum, d) => sum + d.creditCents - d.debitCents, 0)
@@ -179,6 +185,30 @@ function unbalancedOf(i: BankImport, index: DayIndex): Off | null {
     if (net(after) === expected || net(after.filter((d) => d.date !== i.toDate)) === expected) return null
   }
   return { differenceCents: net(within) - expected }
+}
+
+// Eine Differenz neben Nachgebuchtem: nur, wenn keine Verteilung der unsicheren Umsätze sie erklärt. Sicher im Auszug ist, was mindestens
+// zwei Wochen vor seinem Ende steht; später Datiertes kann nach seinem Ende gebucht sein, und bis zwei Wochen vor seinem Beginn
+// Datiertes kann er enthalten. Bei mehr als zwölf unsicheren Umsätzen, einer unbekannten Tagessumme darunter oder einem Import ohne
+// Salden bleibt es ungesagt.
+function beyondLate(i: BankImport, within: readonly DaySum[], index: DayIndex): Off | null {
+  const known = (i.skippedDays ?? []).filter((s) => s.known).map((s) => s.day)
+  const since = [addIsoDays(i.fromDate, -LATE_DAYS), ...known].sort(compareText)[0] ?? i.fromDate
+  const days = index.between(since, i.toDate)
+  if (days.some((d) => { const owner = index.byId.get(d.importId); return !owner || withoutBalances(owner) })) return null
+  const certain = (d: DaySum): boolean => compareText(i.fromDate, d.date) < 0 && compareText(addIsoDays(d.date, LATE_DAYS), i.toDate) <= 0
+  const net = (list: readonly DaySum[]): number => list.reduce((sum, d) => sum + d.creditCents - d.debitCents, 0)
+  const open: number[] = []
+  for (const d of days.filter((x) => !certain(x))) {
+    const single = d.entryCount === 1 ? [net([d])] : index.rowsOf(d)
+    if (single === null) return null
+    open.push(...single.filter((cents) => cents !== 0))
+  }
+  if (open.length > 12) return null
+  const missing = (i.closingBalanceCents ?? 0) - (i.openingBalanceCents ?? 0) - net(days.filter(certain))
+  let sums = new Set([0])
+  for (const cents of open) sums = new Set([...sums].flatMap((sum) => [sum, sum + cents]))
+  return sums.has(missing) ? null : { differenceCents: net(within) - (i.closingBalanceCents ?? 0) + (i.openingBalanceCents ?? 0) }
 }
 
 // Die Differenz eines Auszugs in jeder Lesart seiner Salden: ohne den ersten Tag (Anfangssaldo auf dem Vortag), ohne den letzten (Ende

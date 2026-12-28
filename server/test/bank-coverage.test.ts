@@ -459,11 +459,61 @@ test('#1409: von einem abgelehnten Auszug bleibt offen, was Auszüge mit Salden 
 test('#1437 bestätigt ein Auszug nur Nachgebuchtes aus der Zeit vor seinem Beginn, sagt eine Differenz daneben nichts', () => {
   const month = imp('2025-06-01', '2025-06-30', 0, 85000)
   const day = (date: string, creditCents: number): BankDay => ({ accountId: 'a', date, importId: month.id, entryCount: 1, creditCents, debitCents: 0 })
-  const days = [day('2025-06-02', 85000), day('2025-06-10', 5000), day('2025-06-28', 0)]
-  // Der zweite brachte nichts Neues; sein Umsatz stand schon da, am 10.06. oder, nachgebucht, am 03.06.
-  const second = (known: string): BankImport => ({ ...imp('2025-06-05', '2025-06-20', 0, 5000), skippedDays: [{ day: known, known: true }] })
+  const days = [day('2025-06-02', 85000), day('2025-06-20', 5000), day('2025-06-28', 0)]
+  // Der zweite brachte nichts Neues; sein Umsatz stand schon da, am 20.06. oder, nachgebucht, am 03.06.
+  const second = (known: string): BankImport => ({ ...imp('2025-06-05', '2025-06-25', 0, 5000), skippedDays: [{ day: known, known: true }] })
   const of = (known: string) => coverageOf([month, second(known)], [...days, day('2025-06-03', 0)])
   assert.deepEqual(of('2025-06-03'), { from: '2025-06-01', to: '2025-06-30' })
-  const inside = of('2025-06-10')
+  const inside = of('2025-06-20')
   assert.ok(inside && 'unbalanced' in inside && inside.unbalanced?.differenceCents === 5000, JSON.stringify(inside))
+})
+
+test('#1437 neben Nachgebuchtem und an einem Auszug ohne neue Umsätze: Eine Differenz, die kein Nachbuchen erklärt, bleibt sichtbar', () => {
+  // Zwei Mieten vom 02.06. stehen dreimal da; der Monatsauszug zeigt zwei und brachte nur seine Salden
+  const [late, later, early] = [imp('2025-06-09', '2025-06-23', 185000, 270000), imp('2025-06-08', '2025-06-13', 185000, 270000), imp('2025-06-01', '2025-06-06', 100000, 185000)]
+  const month = (closing: number): BankImport => ({ ...imp('2025-06-01', '2025-06-30', 100000, closing), id: 'monat', skippedDays: [{ day: '2025-06-02', known: true }] })
+  const day = (importId: string, date = '2025-06-02', entryCount = 1): BankDay => ({ accountId: 'a', date, importId, entryCount, creditCents: 85000 * entryCount, debitCents: 0 })
+  const days = [day(late.id), day(later.id), day(early.id)]
+  const of = (closing: number, list = days) => coverageOf([late, later, early, month(closing)], list)
+  const said = of(270000)
+  assert.ok(said && 'unbalanced' in said && said.unbalanced?.differenceCents === 85000, JSON.stringify(said))
+  // Ohne die dritte geht er auf
+  assert.deepEqual(of(270000, [day(late.id), day(early.id)]), { from: '2025-06-01', to: '2025-06-30' })
+  // In den letzten zwei Wochen kann die Bank eine erst nach seinem Ende gebucht haben, und bei einer Summe aus mehreren weiß es niemand
+  const near = (n: number): BankDay[] => days.map((d) => ({ ...d, date: '2025-06-20', entryCount: n }))
+  assert.ok(!('unbalanced' in (of(270000, near(1)) ?? {})))
+  assert.ok(!('unbalanced' in (of(270000, near(2)) ?? {})))
+  // Von zwei privaten am 20.06. kann einer schon gebucht sein: Ihre Summe allein sagt das nicht
+  const base = [day(late.id), day(early.id)]
+  const mixed = (n: number): BankDay => ({ accountId: 'a', date: '2025-06-20', importId: late.id, entryCount: n, creditCents: 5000, debitCents: 20000 })
+  assert.ok(!('unbalanced' in (of(275000, [...base, mixed(2)]) ?? {})))
+  assert.ok('unbalanced' in (of(275000, [...base, mixed(1)]) ?? {}))
+  // Stehen beide einzeln da, zählt jeder für sich
+  const row = (amountCents: number) => ({ bookingDate: '2025-06-20', amountCents, purpose: 'Miete', counterpartyName: null, counterpartyIban: null, importId: late.id })
+  const single = (closing: number) => coverageOf([late, later, early, month(closing)], [...base, mixed(2)], new Set(), [row(5000), row(-20000)])
+  assert.ok(!('unbalanced' in (single(275000) ?? {})))
+  assert.ok('unbalanced' in (single(276000) ?? {}))
+  // Mehr als zwei Wochen vor dem Beginn datiert, aber der Auszug zeigt es nachweislich
+  const old: BankImport = { ...imp('2025-05-01', '2025-05-31', 70000, 100000), id: 'mai' }
+  const shows: BankImport = { ...month(300000), skippedDays: [{ day: '2025-05-10', known: true }, { day: '2025-06-02', known: true }] }
+  const may: BankDay = { accountId: 'a', date: '2025-05-10', importId: old.id, entryCount: 1, creditCents: 30000, debitCents: 0 }
+  assert.deepEqual(coverageOf([old, late, later, early, shows], [may, ...base]), { from: '2025-05-01', to: '2025-06-30' })
+  // Bei mehr als zwölf unsicheren Umsätzen bleibt es ungesagt
+  const small = (n: number): BankDay[] => Array.from({ length: n }, (_, k) => ({ accountId: 'a', date: `2025-06-${17 + (k % 7)}`, importId: k < 7 ? late.id : later.id, entryCount: 1, creditCents: 100, debitCents: 0 }))
+  assert.ok('unbalanced' in (of(280000, [...base, ...small(12)]) ?? {}))
+  assert.ok(!('unbalanced' in (of(280000, [...base, ...small(13)]) ?? {})))
+  // Neben einer CSV-Datei spricht nur die Prüfung auf doppelte Zahlungen (#1404)
+  const csv: BankImport = { ...imp('2025-06-01', '2025-06-06', 0, 0), id: 'csv', format: 'csv', openingBalanceCents: null, closingBalanceCents: null }
+  const beside = coverageOf([late, later, early, csv, month(270000)], [...base, { ...day(csv.id, '2025-06-04'), creditCents: 700 }])
+  assert.ok(!('unbalanced' in (beside ?? {})), JSON.stringify(beside))
+})
+
+test('#1437 ein Auszug ohne neue Umsätze nennt eine Differenz auch dann, wenn nichts nachgebucht ist', () => {
+  // Zwei Auszüge brachten dieselbe Zahlung, jeder geht für sich auf; der Monatsauszug kennt sie nur einmal
+  const [first, second] = [imp('2025-06-01', '2025-06-10', 100000, 185000), imp('2025-06-04', '2025-06-12', 100000, 185000)]
+  const month: BankImport = { ...imp('2025-06-01', '2025-06-30', 100000, 185000), id: 'monat', skippedDays: [{ day: '2025-06-05', known: true }] }
+  const day = (importId: string): BankDay => ({ accountId: 'a', date: '2025-06-05', importId, entryCount: 1, creditCents: 85000, debitCents: 0 })
+  const said = coverageOf([first, second, month], [day(first.id), day(second.id)])
+  assert.ok(said && 'unbalanced' in said && said.unbalanced?.differenceCents === 85000, JSON.stringify(said))
+  assert.deepEqual(coverageOf([first, second, month], [day(first.id)]), { from: '2025-06-01', to: '2025-06-30' })
 })
