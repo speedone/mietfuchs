@@ -36,7 +36,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Tagessumme: Wer dieselbe Frage nach dem Zurücknehmen oder beim nächsten Einlesen noch einmal mit „zwei“ beantwortet, hat in der
   Tagessumme eine zu viel. Betroffen ist nur die Aussage zu diesem Tag, keine Zahlung eines Mieters. `bank_open_lines` hält je Datei und Tag, was
   offen blieb (Karte „Konten“ nennt es statt „lückenlos“) und was als „eine Zahlung“ beantwortet ist; gemerkt gilt das nur für
-  dieselbe Datei (Prüfsumme) und den Import des Gegenstücks. Wird dieser zurückgenommen, ist die Frage wieder offen (SET NULL).
+  dieselbe Datei (Prüfsumme) und den Import des Gegenstücks, möglichst eines, das wirklich gespeichert ist. Wird dieser zurückgenommen, ist die Frage wieder offen (SET NULL).
   Privates auf dem Mischkonto steht dort ohne Betrag. Vorher stand hier ein Erkennen von Reihen, das für jede neue Aufteilung eine Ausnahme brauchte und still
   Umsätze verlor. Ein Saldo gilt nur als Beweis, wenn er zu dieser Seite gehört: Manche Bank wiederholt den Anfangssaldo des
   ganzen Auszugs auf jeder Seite. Nennt die Bank Kennungen, entscheiden sie in jedem Durchgang vor den Salden, auch bei
@@ -44,11 +44,19 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Zwei Auszüge mit getrennten Zeiträumen, deren Salden aneinander schließen (`chainsOf`, auch über schon Eingelesenes), sind nie
   Kopien voneinander; ist das nicht bewiesen, wird nach einer Zeile mit Buchungstag außerhalb ihres Zeitraums gefragt. Ebenso (#1459), auch
   bei zwei Formaten, wenn sich die Salden vor dem Tag widersprechen, der eine Auszug mit dem Endsaldo des anderen beginnt oder der Text ein ganz
-  anderer ist. Die Zahlung eines Mieters gilt nur dann als Teil einer privaten Tagessumme, wenn diese genau aufgeht. Ein Tagesbericht und
+  anderer ist, oder wenn der andere Auszug dieselbe Zahlung öfter zeigt. Kennt der Bestand eine Zahlung schon zweimal aus Auszügen, die
+  auch dieselbe zeigen könnten, ist die dritte eine Frage (`countedTwice`, #1462): Der Vermieter hat dort mitgezählt, was er auf seinem
+  Konto sieht, vielleicht auch die, die erst jetzt kommt. Was eine Datei schon brachte, bekommt sie beim erneuten Einlesen zurück, je
+  Auszug mit demselben Zeitraum, auch die offenen Zeilen (`pairOwn`, #1463); sonst hinge eine Zahlung am falschen Import und käme aus dem
+  nächsten Auszug noch einmal. Die Zahlung eines Mieters gilt nur dann als Teil einer privaten Tagessumme, wenn diese genau aufgeht, und
+  nie, wenn schon das Private derselben Datei sie ausfüllt (`filled`). Könnte sie darin stecken, fragt Mietfuchs nicht „Ist es derselbe?“,
+  sondern ob sie einzeln übernommen werden soll (`privateSum`), auch beim Eingang eines noch unbekannten Zahlers (`unknownPayer`): Die ehrliche Antwort „eine Zahlung“ ließe sonst eine Miete weg, die
+  mit dem Privaten nichts zu tun hat. Ein Tagesbericht und
   eine CSV-Datei gelten bis zum Tag vor dem Abruf: Was bis dahin nachgebucht ist, steht darin. **Bekannte Grenze**: Zwei gleiche
   Zahlungen desselben Buchungstags, eine nachgebucht, und ein Auszug mit der zweiten, dessen Anfangssaldo auf diesen Tag oder wenige Tage
   davor datiert ist (MT940, camt.053 ohne `FrToDt`). Die zweite fehlt still, wenn kein Saldo sie von der ersten trennt: weil die erste nur aus
-  einem Tagesbericht oder einer CSV-Datei bekannt ist oder weitere Nachbuchungen den Saldo vor dem Tag unbekannt machen. Manche Bank
+  einem Tagesbericht oder einer CSV-Datei bekannt ist oder weitere Nachbuchungen den Saldo vor dem Tag unbekannt machen. Ist viel
+  nachgebucht und werden Importe zurückgenommen, kann in seltenen Fällen auch eine doppelt dastehen (Zufallsläufe im PR #1457). Manche Bank
   datiert den Anfangssaldo auf den ersten Tag des Auszugs; eine Frage käme dann zu jeder Miete am Monatsersten. Gleiche Salden
   allein beweisen keine Kopie, denn der Saldo kann zurückkehren. `bank_days` hält den Beitrag **je Import**; ein Nachtrag gehört dem Import, der ihn brachte, und
   geht mit ihm. Nicht erkennbar bleiben eine fehlende
@@ -111,15 +119,17 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   nennt die Datei, die ihn enthält; noch einmal eingelesen, bringt sie ihn. Beträge spielen keine Rolle, darum stimmt es auch auf dem
   Mischkonto, neben Nachgebuchtem und neben fremder Währung. Zwei Grenzen: Brachten zwei Importe je einen Teil eines Tages, fällt
   das Fehlen eines Teils so nicht auf. Importe aus der Zeit vor `known` tragen nichts. In beiden Fällen bleibt nur
-  `unbalancedOf`, und das schweigt neben Nachgebuchtem und bei unbekanntem Rest.
+  `unbalancedOf`, und das meldet neben Nachgebuchtem nur, was kein Nachbuchen erklärt, und schweigt bei unbekanntem Rest.
 - **Geht ein Auszug auf?** (#1384, `unbalancedOf`): Je Auszug der Kette Anfangssaldo plus Tagessummen gegen den Endsaldo; geht
   es sicher nicht auf, heißt das Konto nicht „lückenlos“, sondern nennt Auszug und Differenz (`unbalanced`). **Kein Fehlalarm
   geht vor**: Sicher zum Auszug gehören nur seine eigenen Zeilen an inneren Tagen; Zeilen am ersten und letzten Tag (Vortag,
   Ende um 00:00 Uhr) und Zeilen anderer Auszüge (dasselbe oder dort nachgebucht) dürfen dazugehören oder nicht. Ungesagt bleibt
-  es bei CSV und Tagesbericht im Zeitraum (Ausnahme: nächster Punkt), ausgelassenen Tagen, Nachgebuchtem und bei Importen, zu denen schon die Meldung
+  es bei CSV und Tagesbericht im Zeitraum (Ausnahme: nächster Punkt), ausgelassenen Tagen und bei Importen, zu denen schon die Meldung
   über doppelte Umsätze (#1324) spricht; mit offenen Umsätzen gilt deren Satz. Nachgebuchtes macht jeden Auszug
   unsicher, der den Zeitraum des Imports berührt, über den es gespeichert ist: Die Zeile steht an ihrem Buchungstag, in den
-  Salden steht der Umsatz am Tag, an dem die Bank ihn gebucht hat. **Das Vorzeichen der Differenz deutet nichts**: Ein fehlender
+  Salden steht der Umsatz am Tag, an dem die Bank ihn gebucht hat. Gemeldet wird daneben nur eine Differenz, die keine Verteilung der
+  unsicheren Umsätze erklärt (`beyondLate`, #1462): Unsicher ist, was vor dem zweiten Tag des Auszugs oder in seinen letzten zwei Wochen
+  datiert ist. Bei mehr als zwölf davon oder einer Summe aus mehreren privaten bleibt es ungesagt. **Das Vorzeichen der Differenz deutet nichts**: Ein fehlender
   Ausgang macht sie positiv wie ein doppelter Eingang, der Satz bleibt deshalb neutral; `candidateOf` nennt als Anhaltspunkt
   einen Umsatz über genau den Betrag nur, wenn er mindestens zweimal gleich dasteht. Der Satz rät zuerst nur zum erneuten Einlesen, denn Zurücknehmen
   verlangt gelöste Zuordnungen; den Weg danach (Backup, „Lösen, Zahlung behalten“, zurücknehmen, neu einlesen, die erfasste
@@ -139,8 +149,8 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Import hat keine Tagessummen: Zurückgenommen, nimmt er nur die Salden mit. Beim Abgleich der Umsätze (`bringing` in
   `bank/importPlan.ts`) redet er nicht mit, sonst fragte dieselbe Datei beim zweiten Mal anders. Dass jede Reihenfolge dasselbe ergibt,
   prüft die Invariante in bank-import-plan.test.ts (`INV_ROUNDS`). Bestätigt er nur Nachgebuchtes (Buchungstag vor seinem Beginn), gilt
-  er in `indexDays` selbst als Import mit Nachgebuchtem. Eine Differenz ohne Erklärung meldet er für sich nie: Seine Umsätze waren ja da, übrig
-  bleibt meist etwas, das die Bank erst nach seinem Ende gebucht hat. Passt er in einer Überlappung nicht an einen anderen, geht die Kette
+  er in `indexDays` selbst als Import mit Nachgebuchtem. Eine Differenz meldet er nur, wenn kein Nachbuchen sie erklärt (`beyondLate`):
+  Seine Umsätze waren ja da, übrig bleibt meist etwas, das die Bank erst nach seinem Ende gebucht hat. Passt er in einer Überlappung nicht an einen anderen, geht die Kette
   ohne ihn weiter, sonst hieße ein gesundes Konto „Salden passen nicht“. **Bekannte Grenze**: Schließen zwei Auszüge nicht aneinander an und
   liest jemand danach einen dritten, dessen Tage beide schon enthalten, wird der nicht gemerkt und schließt die Kette nicht.
 - **Bekannte Grenze der doppelten Zahlung** (#1404): Zwei echte gleiche Zahlungen am selben Tag, eine davon nachgebucht, und ein Auszug, dessen

@@ -320,17 +320,24 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   was offen ist; insgesamt bleibt es gleich. Bitte sehen Sie die Karte „Nachzahlungen und Guthaben aus Abrechnungen“ dann
   einmal durch ([#1336](https://github.com/speedone/mietfuchs/issues/1336)).
 - Kontoauszüge als ZIP: Enthielten zwei Auszüge in einer ZIP-Datei dieselben Tage, etwa ein Tagesauszug und der Monatsauszug,
-  speicherte Mietfuchs die Umsätze dieser Tage doppelt, auch eine Miete. Jetzt zählt jeder Umsatz einmal. Kann Mietfuchs nicht
+  speicherte Mietfuchs die Umsätze dieser Tage doppelt, auch eine Miete. Das passiert nicht mehr. Kann Mietfuchs nicht
   erkennen, ob zwei gleiche Umsätze eine Zahlung sind oder zwei, etwa auf zwei Blättern eines Auszugs, fragt die Vorschau; bis zur
   Antwort bleibt nur dieser Umsatz zurück und steht unter „Konten“ als offen. Kommt dieselbe Zahlung mehrmals vor, tragen Sie ein, wie
   oft sie insgesamt auf Ihrem Konto steht ([#1449](https://github.com/speedone/mietfuchs/issues/1449)). Gefragt wird auch, wenn zwei
   gleiche Zahlungen in Auszügen verschiedener Formate stehen und die Salden für zwei sprechen
-  ([#1459](https://github.com/speedone/mietfuchs/issues/1459)). Ihre Antwort merkt sich Mietfuchs für diese
+  ([#1459](https://github.com/speedone/mietfuchs/issues/1459)). Auf einem gemischten Konto fragt Mietfuchs, ob eine Zahlung
+  einzeln übernommen werden soll, wenn sie in der Tagessumme Ihrer privaten Umsätze stecken könnte. Ihre Antwort merkt sich Mietfuchs für diese
   Datei. Sind Umsätze schon doppelt gespeichert, steht es im Reiter „Kontoauszug“ unter „Konten“, mit dem Weg, wie Sie es
   berichtigen; gelöscht wird von selbst nichts
   ([#1324](https://github.com/speedone/mietfuchs/issues/1324)).
 - Kontoauszüge zurücknehmen: Stehen die Umsätze eines Tages in zwei Dateien, gehört jeder zu der Datei, mit der er kam. Nehmen Sie
-  eine zurück, bleiben die Umsätze der anderen stehen ([#1324](https://github.com/speedone/mietfuchs/issues/1324)).
+  eine zurück, bleiben die Umsätze der anderen stehen ([#1324](https://github.com/speedone/mietfuchs/issues/1324)). Lesen Sie die
+  Datei danach noch einmal ein, hängt jede Zahlung wieder an dem Auszug, der sie zeigt
+  ([#1463](https://github.com/speedone/mietfuchs/issues/1463)).
+- Kontoauszüge mit nachgebuchten Zahlungen: Zeigten zwei Auszüge dieselbe nachgebuchte Miete und hatten Sie „zwei Zahlungen“
+  geantwortet, kam die zweite mit einem späteren Auszug ohne Frage noch einmal dazu. Jetzt fragt Mietfuchs, wie oft sie auf Ihrem
+  Konto steht. Eine Differenz zwischen Umsätzen und Salden, die sich mit nachgebuchten Zahlungen nicht erklären lässt, steht
+  jetzt unter „Konten“ ([#1462](https://github.com/speedone/mietfuchs/issues/1462)).
 - Einstellungen nach „Rückgängig“ im Verlauf: Vorlagen für Schreiben, Logo und Briefpapier und eigene Rechtswerte zeigten bis zum
   nächsten Öffnen der Seite den alten Stand; wer ihn bearbeitete, schrieb das Zurückgenommene wieder hinein
   ([#1309](https://github.com/speedone/mietfuchs/issues/1309)).

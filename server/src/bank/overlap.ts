@@ -339,7 +339,7 @@ export function idsOf(list: readonly { bankReference: string | null; batch: { re
 
 // Vorrang: abgeschlossene Tagesauszüge vor Tagesberichten (camt.052) und CSV-Dateien. Dann der frühere Beginn und der längere Zeitraum, so
 // bleiben die Salden überlappender Auszüge vollständig. Der Rest macht das Ergebnis unabhängig von der Reihenfolge.
-const FORMAT_RANK: Record<Format, number> = { 'camt.053': 0, mt940: 1, 'camt.052': 2, csv: 3, 'camt.054': 4 }
+export const FORMAT_RANK: Record<Format, number> = { 'camt.053': 0, mt940: 1, 'camt.052': 2, csv: 3, 'camt.054': 4 }
 const contentOf = (p: StatementPart): string => p.closed.map((e) => e.fingerprint).sort(compareText).join()
 export const compareParts = (a: StatementPart, b: StatementPart): number =>
   compareText(a.fromDate, b.fromDate) || compareText(b.toDate, a.toDate)
@@ -545,7 +545,7 @@ function compareSegs(x: DaySeg, y: DaySeg): Relation {
   // Zeigt eine den ganzen Tag und ist die andere nach ihrem Zeitraum keine weitere Seite davon, ist sie eine Kopie. Widersprechen
   // sich dagegen ihre Salden vor dem Tag oder schließen sie aneinander an, kann eine der beiden Nachgebuchtes zeigen, auch bei zwei
   // Formaten: Dann wird gefragt (#1459)
-  if ((isFull(x) || isFull(y)) && !mayContinue(x, y)) return oneAfterOther(x, y) || (known && !overlaps && (touches || (isFull(x) && isFull(y)) || (!mayPass(x, y) && !mayPass(y, x)))) ? 'open' : 'copy'
+  if ((isFull(x) || isFull(y)) && !mayContinue(x, y)) return oneAfterOther(x, y) || (known && !overlaps && (touches || (!mayPass(x, y) && !mayPass(y, x)))) ? 'open' : 'copy'
   if (touches && !overlaps && !mayPass(x, y) && !mayPass(y, x)) return 'next'
   if ((x.inner || y.inner) && !siblings(x, y)) return 'copy'
   const numbers = x.extents.every((a) => y.extents.every((b) => otherSheet(a.sheet, b.sheet)))
@@ -580,7 +580,7 @@ function joined<T>(row: readonly DaySeg<T>[]): DaySeg<T> {
   const [first, last] = [row[0], row.at(-1)]
   if (!first || !last) throw new Error('Reihe ohne Glieder')
   const hidden = row.flatMap((x) => x.hidden ?? []).reduce<LineSums | null>((a, b) => (a ? addSums(a, b) : b), null)
-  return { ...first, end: last.end, inner: false, whole: false, numbered: row.some((x) => x.numbered), extents: row.flatMap((x) => x.extents), lines: row.flatMap((x) => x.lines), stored: row.some((x) => x.stored), hidden, ids: new Set(row.flatMap((x) => [...x.ids])), chain: row.flatMap((x) => x.chain), foreign: row.some((x) => x.foreign), vague: row.some((x) => x.vague) }
+  return { ...first, end: last.end, inner: false, whole: false, numbered: row.some((x) => x.numbered), extents: row.flatMap((x) => x.extents), lines: row.flatMap((x) => x.lines), stored: row.some((x) => x.stored), hidden, ids: new Set(row.flatMap((x) => [...x.ids])), chain: row.flatMap((x) => x.chain), foreign: row.some((x) => x.foreign) }
 }
 
 // Eine Zeile, über die der Vermieter entscheidet. `other`: der Umsatz, der derselbe sein kann; ohne ihn steht sie nur in einem von
@@ -595,8 +595,10 @@ export type DayResult<T> = {
   proven: boolean
 }
 
+const PRIVATE_SUM = 'schon eingelesen, in der Tagessumme der privaten Umsätze'
 // Das Gegenstück, wenn die Zahlung in der Tagessumme des Privaten stecken kann: Mehr als diese Stelle ist nicht bekannt
-const privateLine = (cents: number): Line => ({ cents, name: null, iban: null, purpose: '', reference: null, fingerprint: null, parts: [], items: [], place: 'schon eingelesen, in der Tagessumme der privaten Umsätze' })
+export const inPrivateSum = (l: Line): boolean => l.place === PRIVATE_SUM
+const privateLine = (cents: number): Line => ({ cents, name: null, iban: null, purpose: '', reference: null, fingerprint: null, parts: [], items: [], place: PRIVATE_SUM })
 export const sameSums = (a: LineSums, b: LineSums): boolean => a.entryCount === b.entryCount && a.creditCents === b.creditCents && a.debitCents === b.debitCents
 export const addSums = (a: LineSums, b: LineSums): LineSums => ({ entryCount: a.entryCount + b.entryCount, creditCents: a.creditCents + b.creditCents, debitCents: a.debitCents + b.debitCents })
 const fits = (a: LineSums, b: LineSums): boolean => a.entryCount <= b.entryCount && a.creditCents <= b.creditCents && a.debitCents <= b.debitCents
@@ -619,22 +621,39 @@ function summingTo(lines: readonly Line[], sums: LineSums): Line[] {
   return search(0, []) ?? []
 }
 
-// `stored`: der gespeicherte Tag, `storedSums` seine Summen; mehrere, wenn alte Doppelte beiseitegelegt sind (mit und ohne sie). `isPrivate`: Zeilen, die ein Mischkonto nicht einzeln speichert.
-export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg<T>[], storedSums: readonly LineSums[], isPrivate: (l: Line) => boolean, compare: (a: T, b: T) => number): DayResult<T> {
+// `stored`: der gespeicherte Tag, `storedSums` seine Summen; mehrere, wenn alte Doppelte beiseitegelegt sind (mit und ohne sie). `isPrivate`: Zeilen, die ein Mischkonto nicht einzeln speichert;
+// `unknownPayer`: Eingänge darunter, die auch die Miete eines noch unbekannten Zahlers sein können.
+export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg<T>[], storedSums: readonly LineSums[], isPrivate: (l: Line) => boolean, compare: (a: T, b: T) => number, unknownPayer: (l: Line) => boolean = () => false): DayResult<T> {
   // Erst die Datei für sich, dann ihr Ergebnis gegen den Bestand: So zählt eine Seite im ZIP wie einzeln eingelesen
   const alone = fold([], file)
   const result = stored.length === 0 ? alone : fold(stored, alone.segs, alone.open)
   // Eine Reihe aus mehreren Seiten nennt nur eine Quelle; geschrieben wird jede Zeile für die Seite, die sie zeigt
   const sourceOf = new Map(alone.added.map((a) => [a.line, a.source]))
-  const added = result.added.map(({ line, source }) => ({ line, source: sourceOf.get(line) ?? source }))
-  const open = result.open.map((o) => ({ ...o, source: sourceOf.get(o.line) ?? o.source }))
+  const open: OpenLine<T>[] = result.open.map((o) => ({ ...o, source: sourceOf.get(o.line) ?? o.source }))
+  const added = result.added.flatMap(({ line, source: from }) => {
+    const source = sourceOf.get(line) ?? from
+    const other = countedTwice(line, file.find((y) => y.lines.includes(line))?.format)
+    if (!other) return [{ line, source }]
+    open.push({ line, source, other })
+    return []
+  })
   const news = sumsOf(added.map((a) => a.line))
   const totals = storedSums.length > 0 ? storedSums.map((sums) => addSums(sums, news)) : [news]
+  const late = [...stored.filter((o) => o.foreign).flatMap((o) => o.lines), ...added.map((a) => a.line).filter((l) => file.some((y) => y.foreign && y.lines.includes(l)))]
   // Schließt eine andere Seite mitten am Tag an, zeigt keine der beiden den ganzen
-  const less = result.open.length > 0 ? undefined : file.find((y) => isFull(y) && !totals.some((t) => sameSums(sumsOf(y.lines), t))
-    && ![...stored, ...file].some((o) => o !== y && o.format === y.format && relate(o, y) === 'next'))
-  const proven = result.open.length === 0 && file.some((y) => isFull(y) && totals.some((t) => sameSums(sumsOf(y.lines), t)))
+  const less = open.length > 0 ? undefined : file.find((y) => isFull(y) && !totals.some((t) => sameSums(sumsOf(y.lines), t))
+    && ![...stored, ...file].some((o) => o !== y && o.format === y.format && relate(o, y) === 'next')
+    // Ebenso wenig einer, der nur Nachgebuchtes zeigt, oder wenn der Rest ohne das von anderen Nachgebuchte genau aufgeht
+    && !y.foreign && !(late.length > 0 && totals.some((t) => sameSums(addSums(sumsOf(y.lines), sumsOf(late)), t))))
+  const proven = open.length === 0 && file.some((y) => isFull(y) && totals.some((t) => sameSums(sumsOf(y.lines), t)))
   return { added, open, proven, differs: less ? { source: less.source, sums: sumsOf(less.lines), total: totals[0] ?? news } : null }
+
+  // Zeigen zwei gespeicherte Auszüge vielleicht dieselbe Zahlung und steht sie doch zweimal da, hat der Vermieter „zwei“ geantwortet und
+  // dabei womöglich eine mitgezählt, die erst jetzt in einer Datei kommt: Die dritte ist deshalb wieder eine Frage
+  function countedTwice(line: Line, format: Format | undefined): Line | undefined {
+    const holding = stored.flatMap((x) => { const l = x.lines.find((o) => samePayment(o, line, x.format !== format)); return l ? [{ x, l }] : [] })
+    return holding.find(({ x }, i) => holding.some((o, j) => j > i && !['next', 'apart'].includes(relate(x, o.x))))?.l
+  }
 
   function fold(base: readonly DaySeg<T>[], list: readonly DaySeg<T>[], openBefore: readonly OpenLine<T>[] = []) {
     const segs: DaySeg<T>[] = []
@@ -658,26 +677,33 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
       const pairs = match(rest, pool.filter((p) => !matched.has(p) && (!used.has(p) || !inBase.has(p))), how)
       return { left: rest.filter((l) => !pairs.has(l)), pairs }
     }
-    // Was diese Datei schon brachte, steht wörtlich so in ihr: erst je Auszug mit demselben Zeitraum, dann über alle, auch die offenen
-    // Zeilen. So bekommt jede ihre eigene
+    // Was diese Datei schon brachte, steht wörtlich so in ihr: erst je Auszug mit demselben Zeitraum, auch die offenen
+    // Zeilen, dann über alle. So bekommt jede ihre eigene
     const owned = segs.filter((s) => s.own)
     const ownPairs = new Map<Line, Line>()
     const pairOwn = (lines: readonly Line[], pool: readonly Line[]): void => {
       const taken = new Set(ownPairs.values())
       for (const [l, p] of match(lines.filter((l) => !ownPairs.has(l)), pool.filter((p) => !taken.has(p)), 'copy')) ownPairs.set(l, p)
     }
+    const sameSpan = (a: DaySeg, b: DaySeg): boolean => a.format === b.format && a.extents.some((x) => b.extents.some((y) => x.fromDate === y.fromDate && x.toDate === y.toDate))
+    // Die Tagessumme, die diese Datei brachte, besteht genau aus dem Privaten, das sie dort zeigt: Für die Zahlung eines Mieters ist kein Platz
+    const filled = (x: DaySeg<T>): boolean => x.own && x.hidden !== null && sameSums(sumsOf(file.filter((y) => sameSpan(x, y)).flatMap((y) => y.lines).filter(isPrivate)), x.hidden)
     if (owned.length > 0) {
-      const sameSpan = (a: DaySeg, b: DaySeg): boolean => a.format === b.format && a.extents.some((x) => b.extents.some((y) => x.fromDate === y.fromDate && x.toDate === y.toDate))
       for (const y of list) pairOwn(y.lines, owned.filter((x) => sameSpan(x, y)).flatMap((x) => x.lines))
-      pairOwn([...list.flatMap((y) => y.lines), ...openBefore.map((o) => o.line)], owned.flatMap((x) => x.lines))
+      for (const o of openBefore) {
+        const from = file.find((y) => y.source === o.source)
+        if (from) pairOwn([o.line], owned.filter((x) => sameSpan(x, from)).flatMap((x) => x.lines))
+      }
+      pairOwn(list.flatMap((y) => y.lines), owned.flatMap((x) => x.lines))
     }
     const place = (y: DaySeg<T>): void => {
       let rest = y.lines
       // Die Zahlung eines Mieters steckt nur dann sicher in der Summe des Privaten, wenn sie genau aufgeht; sonst wird gefragt (#1459)
       const intoSum = (lines: Line[], x: DaySeg<T>, sure = true): Line[] => {
+        if (filled(x)) return lines.filter((l) => !isPrivate(l))
         const kept = withoutHidden(lines, x.hidden)
         const proven = sure && x.hidden !== null ? summingTo(lines, x.hidden) : []
-        for (const line of lines) if (!kept.includes(line) && !isPrivate(line) && !proven.includes(line)) open.push({ line, source: y.source, other: privateLine(line.cents) })
+        for (const line of lines) if (!kept.includes(line) && (!isPrivate(line) || unknownPayer(line)) && !proven.includes(line)) open.push({ line, source: y.source, other: privateLine(line.cents) })
         return kept
       }
       matched = new Set()
@@ -699,9 +725,11 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
       const of = (how: Relation): DaySeg<T>[] => related.filter((r) => r.how === how).map((r) => r.x)
       const cross = others.filter((s) => s.format !== y.format)
       const copies = of('copy')
+      // Zeigt ein anderer Auszug dieser Datei den Umsatz unter derselben Kennung, ist er nicht der mit einer anderen Kennung hier
+      const elsewhere = (l: Line): boolean => { const id = l.reference; return id !== null && y.ids.size > 0 && !y.ids.has(id) && inBase.has(l) && list.some((z) => z.format === y.format && z.ids.has(id)) }
       let whole = false // Alles aus den Kopien steht auch hier: `y` zeigt mehr vom selben Abschnitt
       if (copies.length > 0) {
-        const pool = copies.flatMap((x) => x.lines)
+        const pool = copies.flatMap((x) => x.lines).filter((l) => !elsewhere(l))
         const { left, pairs } = take(rest, pool, 'copy')
         settle(pairs)
         whole = pool.every((l) => matched.has(l) || [...pairs.values()].includes(l))
@@ -724,7 +752,9 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
         const unclear = (x: DaySeg<T>): boolean => none || bookedLate(x, y) || oneAfterOther(x, y) || (x.start !== null && y.start !== null && relate(x, y) === 'open')
         // Auch ein ganz anderer Text spricht für zwei Zahlungen, solange kein Saldo vor dem Tag dagegen spricht
         const unlike = (line: Line, other: Line, x: DaySeg<T>): boolean => !samePayment(line, other, true) && (x.start === null || x.start !== y.start)
-        for (const [line, other] of pairs) if (none || cross.some((x) => x.lines.includes(other) && (unclear(x) || unlike(line, other, x)))) open.push({ line, source: y.source, other })
+        // Zeigt der andere Auszug dieselbe Zahlung öfter, zeigt dieser den Tag nicht ganz: Seine kann eine nachgebuchte sein
+        const fewer = (line: Line, x: DaySeg<T>): boolean => (x.start === null || x.start !== y.start) && x.lines.filter((l) => samePayment(l, line, true)).length > y.lines.filter((l) => l.cents === line.cents).length
+        for (const [line, other] of pairs) if (none || cross.some((x) => x.lines.includes(other) && (unclear(x) || unlike(line, other, x) || fewer(line, x)))) open.push({ line, source: y.source, other })
         rest = left
         for (const x of cross) rest = intoSum(rest, x, !unclear(x))
         for (const line of rest) open.push({ line, source: y.source, other: null })
@@ -747,7 +777,7 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
         const [first] = copies
         if (!first) return
         drop(copies)
-        segs.push({ ...y, source: first.source, extents: [...copies.flatMap((x) => x.extents), ...y.extents], chain: [...copies.flatMap((x) => x.chain), ...y.chain], lines: [...copies.flatMap((x) => x.lines), ...fresh], stored: first.stored, hidden: first.hidden, ...(fresh.length < rest.length ? { start: null, end: null } : {}) })
+        segs.push({ ...y, source: first.source, ids: new Set([...copies, y].flatMap((x) => [...x.ids])), extents: [...copies.flatMap((x) => x.extents), ...y.extents], chain: [...copies.flatMap((x) => x.chain), ...y.chain], lines: [...copies.flatMap((x) => x.lines), ...fresh], stored: first.stored, hidden: first.hidden, ...(fresh.length < rest.length ? { start: null, end: null } : {}) })
         return
       }
       if (fresh.length === 0) return
@@ -780,8 +810,12 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
     // Offen aus der Datei allein: Der Bestand kann die Zeile schon haben
     for (const o of openBefore) {
       const from = file.find((y) => y.source === o.source)
+      // Hat dieselbe Datei das Private dieses Auszugs schon ganz gebracht, steht die Zeile in seiner Summe
+      if (from && isPrivate(o.line) && owned.some((x) => sameSpan(x, from) && filled(x))) continue
       const free = (own: boolean): Line[] => base.filter((x) => x.own === own && (own || (from !== undefined && x.format === from.format && relate(x, from) === 'copy'))).flatMap((x) => x.lines).filter((l) => !used.has(l))
-      const found = [...match([o.line], free(true), 'format').values(), ...match([o.line], free(false), 'copy').values()][0]
+      // Was einer anderen offenen Zeile gehört, bleibt für sie
+      const others = new Set([...ownPairs].flatMap(([l, p]) => (l === o.line ? [] : [p])))
+      const found = [...match([o.line], free(true).filter((l) => !others.has(l)), 'format').values(), ...match([o.line], free(false), 'copy').values()][0]
       if (found) used.add(found)
       else open.push(o)
     }
@@ -791,9 +825,11 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
   // Auf dem Mischkonto steht Privates nur in der Tagessumme: Passt das Fehlende dort hinein, ist es das
   function withoutHidden(lines: Line[], hidden: LineSums | null): Line[] {
     if (hidden === null || lines.length === 0 || hidden.entryCount === 0) return lines
-    if (fits(sumsOf(lines), hidden)) return []
+    // Bei gleicher Anzahl müssen es dieselben sein, dann stimmt auch die Summe (#1459)
+    const inside = (a: LineSums): boolean => fits(a, hidden) && (a.entryCount < hidden.entryCount || sameSums(a, hidden))
+    if (inside(sumsOf(lines))) return []
     const quiet = lines.filter(isPrivate)
-    if (quiet.length > 0 && fits(sumsOf(quiet), hidden)) return lines.filter((l) => !quiet.includes(l))
+    if (quiet.length > 0 && inside(sumsOf(quiet))) return lines.filter((l) => !quiet.includes(l))
     // Steht hier mehr Privates als bisher: genau die Zeilen, die zusammen die gespeicherte Summe ergeben
     const same = summingTo(quiet, hidden)
     return lines.filter((l) => !same.includes(l))

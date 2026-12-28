@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, refusedView, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, lineQuestionView, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, foreignDaysView, noSuggestionText, openDaysText, refusedView, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, importDecisionsOf, lineHintOf, lineQuestionView, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankImportQuestion, BankSuggestion, BankTransactionView } from './types'
@@ -448,8 +448,21 @@ describe('Rückfrage zu gleichen Zahlungen (#1449)', () => {
   test('sagt, was einzutragen ist, wenn auf dem Konto mehr stehen, als die Dateien zeigen', () => {
     const problem = (extra: string) => questionProblems([line({ counted: 1, count: 2 })], { 'line:k': { extra } })[0]?.text
     expect(problem('4')).toBe('Bitte eine ganze Zahl von 1 bis 3. Stehen mehr auf Ihrem Konto, tragen Sie 3 ein; die übrigen kommen mit einer späteren Datei.')
-    expect(problem('0')).toBe('Bitte eine ganze Zahl von 1 bis 3.')
+    expect(problem('0')).toBe('Bitte eine ganze Zahl von 1 bis 3. Eine hat Mietfuchs schon, diese Datei mitgerechnet.')
+    expect(problem('zwei')).toBe('Bitte eine ganze Zahl von 1 bis 3.')
     expect(problem('3')).toBeUndefined()
+  })
+  test('Zahlung eines Mieters neben der Tagessumme des Privaten: Gefragt wird, ob sie übernommen werden soll (#1459)', () => {
+    const other = { counterpartyName: null, counterpartyIban: null, purpose: '', parts: 0, place: 'schon eingelesen, in der Tagessumme der privaten Umsätze' }
+    const view = lineQuestionView(line({ other, privateSum: true }))
+    expect(view.text).toContain('Soll sie einzeln übernommen werden?')
+    expect(view.options).toEqual([{ separate: true, label: 'Ja, übernehmen' }, { separate: false, label: 'Nein, sie ist privat' }])
+    // Nachzuzählen hilft hier nicht: Auf dem Konto steht die Miete einmal, und das ist richtig
+    expect(lineHintOf([line({ other, privateSum: true })])).not.toContain('wie oft')
+    expect(lineHintOf([line({ other, privateSum: true }), line({ counted: 1 })])).toContain('wie oft die Zahlung dort steht')
+    const several = line({ other, privateSum: true, count: 2 })
+    expect(lineQuestionView(several).field).toBe('Wie viele davon sollen einzeln übernommen werden?')
+    expect(importDecisionsOf([several], { 'line:k': { extra: '2' } })).toEqual([{ type: 'line', key: 'k', separate: true, extra: 2 }])
   })
   test('nennt bei einem Gegenstück in der Tagessumme nur die Stelle', () => {
     const place = 'schon eingelesen, in der Tagessumme der privaten Umsätze'
