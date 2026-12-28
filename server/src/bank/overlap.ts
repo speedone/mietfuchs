@@ -522,6 +522,9 @@ function relate(x: DaySeg, y: DaySeg): Relation {
   // die Auszüge selbst aneinander anschließen
   const inside = nested(a, b) && (a.fromDate !== b.fromDate || a.toDate !== b.toDate)
   if (how === 'next' && (x.foreign || y.foreign || x.vague || y.vague || inside || (isFull(x) && isFull(y) && !consecutive(x, y))) && eitherCovers(x, y)) return 'open'
+  // Zeigen beide neben einer gemeinsamen Zeile je noch eine andere, kann die gemeinsame dieselbe sein, solange die Auszüge nicht
+  // nachweislich aneinander anschließen
+  if (how !== 'copy' && !consecutive(x, y) && match(y.lines, x.lines, 'page').size > 0) return 'open'
   return how === 'copy' && bookedLate(x, y) ? 'open' : how
 }
 
@@ -700,10 +703,13 @@ export function decideDay<T>(stored: readonly DaySeg<T>[], file: readonly DaySeg
       let rest = y.lines
       // Die Zahlung eines Mieters steckt nur dann sicher in der Summe des Privaten, wenn sie genau aufgeht; sonst wird gefragt (#1459)
       const intoSum = (lines: Line[], x: DaySeg<T>, sure = true): Line[] => {
-        if (filled(x)) return lines.filter((l) => !isPrivate(l))
-        const kept = withoutHidden(lines, x.hidden)
+        if (filled(x)) return sameSpan(x, y) ? lines.filter((l) => !isPrivate(l)) : lines
+        const without = withoutHidden(lines, x.hidden)
+        // Passt von zwei gleich hohen Eingängen nur einer hinein, weiß nur der Vermieter, welcher
+        const either = (l: Line): boolean => unknownPayer(l) && lines.some((o) => unknownPayer(o) && o.cents === l.cents && without.includes(o) !== without.includes(l))
+        const kept = without.filter((l) => !either(l))
         const proven = sure && x.hidden !== null ? summingTo(lines, x.hidden) : []
-        for (const line of lines) if (!kept.includes(line) && (!isPrivate(line) || unknownPayer(line)) && !proven.includes(line)) open.push({ line, source: y.source, other: privateLine(line.cents) })
+        for (const line of lines) if (!kept.includes(line) && (!isPrivate(line) || unknownPayer(line)) && (either(line) || !proven.includes(line))) open.push({ line, source: y.source, other: privateLine(line.cents) })
         return kept
       }
       matched = new Set()

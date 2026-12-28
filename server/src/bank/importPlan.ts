@@ -424,8 +424,9 @@ export function planBankImport(
         const also = [...new Map([...counted, ...same.map((x) => x.line)].map((l) => [JSON.stringify(linePlaceOf(l)), linePlaceOf(l)]))].flatMap(([look, l]) => (shown.has(look) ? [] : [l]))
         questions.push({
           type: 'line', key, bookingDate: date, amountCents: o.line.cents, count: same.length, ...linePlaceOf(o.line), other: other && linePlaceOf(other),
-          // Private Umsätze eines Mischkontos stehen nur in der Tagessumme: Wie oft diese Zahlung darin steckt, weiß niemand
-          ...(isPrivate(account, o.line) || unlike ? {} : { counted: counted.length }), ...(also.length > 0 ? { also } : {}),
+          // Private Umsätze eines Mischkontos stehen nur in der Tagessumme: Wie oft diese Zahlung darin steckt, weiß niemand. Der Eingang
+          // eines unbekannten Zahlers kann dagegen als Miete einzeln dastehen und zählt dann mit
+          ...((isPrivate(account, o.line) && !unknownPayer(account, o.line)) || unlike ? {} : { counted: counted.length }), ...(also.length > 0 ? { also } : {}),
           ...(unlike && inPrivateSum(unlike) && (!isPrivate(account, o.line) || unknownPayer(account, o.line)) ? { privateSum: true as const } : {}),
         })
         keep(o, same.length, null)

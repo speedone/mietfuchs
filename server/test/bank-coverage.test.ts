@@ -499,7 +499,7 @@ test('#1437 neben Nachgebuchtem und an einem Auszug ohne neue Umsätze: Eine Dif
   const may: BankDay = { accountId: 'a', date: '2025-05-10', importId: old.id, entryCount: 1, creditCents: 30000, debitCents: 0 }
   assert.deepEqual(coverageOf([old, late, later, early, shows], [may, ...base]), { from: '2025-05-01', to: '2025-06-30' })
   // Bei mehr als zwölf unsicheren Umsätzen bleibt es ungesagt
-  const small = (n: number): BankDay[] => Array.from({ length: n }, (_, k) => ({ accountId: 'a', date: `2025-06-${17 + (k % 7)}`, importId: k < 7 ? late.id : later.id, entryCount: 1, creditCents: 100, debitCents: 0 }))
+  const small = (n: number): BankDay[] => Array.from({ length: n }, (_, k) => ({ accountId: 'a', date: `2025-06-${17 + (k % 7)}`, importId: late.id, entryCount: 1, creditCents: 100, debitCents: 0 }))
   assert.ok('unbalanced' in (of(280000, [...base, ...small(12)]) ?? {}))
   assert.ok(!('unbalanced' in (of(280000, [...base, ...small(13)]) ?? {})))
   // Neben einer CSV-Datei spricht nur die Prüfung auf doppelte Zahlungen (#1404)
@@ -516,4 +516,29 @@ test('#1437 ein Auszug ohne neue Umsätze nennt eine Differenz auch dann, wenn n
   const said = coverageOf([first, second, month], [day(first.id), day(second.id)])
   assert.ok(said && 'unbalanced' in said && said.unbalanced?.differenceCents === 85000, JSON.stringify(said))
   assert.deepEqual(coverageOf([first, second, month], [day(first.id)]), { from: '2025-06-01', to: '2025-06-30' })
+})
+
+test('#1462 was ein Auszug selbst zeigt, zählt zu seinen Salden, auch weit vor seinem Beginn oder nach seinem Ende', () => {
+  const day = (importId: string, date: string, cents: number): BankDay => ({ accountId: 'a', date, entryCount: 1, creditCents: Math.max(cents, 0), debitCents: Math.max(-cents, 0), importId })
+  const [juni, juli] = [imp('2025-06-01', '2025-06-30', 100000, 182000), imp('2025-07-01', '2025-07-31', 182000, 182000)]
+  // -30 € mit Buchungstag 12.05. und 850 € vom 05.06.
+  const own = [day(juni.id, '2025-05-12', -3000), day(juni.id, '2025-06-05', 85000)]
+  assert.deepEqual(coverageOf([juni, juli], own), { from: '2025-06-01', to: '2025-07-31' })
+  assert.deepEqual(coverageOf([juni, juli], [day(juni.id, '2025-07-02', -3000), day(juni.id, '2025-06-05', 85000)]), { from: '2025-06-01', to: '2025-07-31' })
+  // Fehlt daneben wirklich etwas, steht es da
+  const less = imp('2025-06-01', '2025-06-30', 100000, 180000)
+  assert.deepEqual(coverageOf([less], own), { unbalanced: { fromDate: '2025-06-01', toDate: '2025-06-30', fileName: 'x.xml', differenceCents: 5000 }, chain: { from: '2025-06-01', to: '2025-06-30' } })
+})
+
+test('#1462 eine vor langer Zeit fällige Zeile, die ein anderer Auszug nachtrug, zählt nach dessen Zeitraum', () => {
+  const day = (importId: string, date: string, cents: number): BankDay => ({ accountId: 'a', date, entryCount: 1, creditCents: Math.max(cents, 0), debitCents: Math.max(-cents, 0), importId })
+  // 10.06., gebucht am 27.06.: im ersten Auszug fehlt sie zu Recht, der zweite brachte sie
+  const [a, b] = [imp('2025-06-01', '2025-06-26', 100000, 185000), imp('2025-06-27', '2025-06-30', 185000, 182000)]
+  assert.deepEqual(coverageOf([a, b], [day(a.id, '2025-06-05', 85000), day(b.id, '2025-06-10', -3000)]), { from: '2025-06-01', to: '2025-06-30' })
+  // Brachte sie ein längerer Auszug, der daneben eine Zeile von vor seinem Beginn zeigt, meldet der kürzere sie nicht als Differenz
+  const [little, big] = [imp('2025-05-04', '2025-05-24', 100000, 100000), { ...imp('2025-05-04', '2025-06-04', 100000, 182044), id: 'lang' }]
+  assert.deepEqual(coverageOf([little, big], [day(big.id, '2025-05-01', 5000), day(big.id, '2025-05-06', 77044)]), { from: '2025-05-04', to: '2025-06-04' })
+  // Beginnt ein längerer Auszug am selben Tag wie der, der sie nachtrug, kann sein Anfangssaldo sie schon enthalten: keine Meldung über 0,00 €
+  const [short, long] = [imp('2025-05-14', '2025-05-28', 100000, 72344), { ...imp('2025-05-14', '2025-05-29', 72344, 72344), id: 'lang' }]
+  assert.deepEqual(coverageOf([short, long], [day(short.id, '2025-05-07', -27656)]), { from: '2025-05-14', to: '2025-05-29' })
 })
